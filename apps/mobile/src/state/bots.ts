@@ -1,4 +1,6 @@
 import {
+  type AssistantBot,
+  type AssistantPatch,
   DEFAULT_PERSONALITY,
   MEMBER_COLORS,
   TEAM_COLORS,
@@ -19,6 +21,8 @@ export type BotForm = {
   role: string
   engine: Engine
   model: string
+  /** 추론 강도. 비서만 고른다. */
+  effort: string
   color: string
   tone: Personality['tone']
   reporting: Personality['reporting']
@@ -29,13 +33,22 @@ export type BotForm = {
 }
 
 /** 서버의 한도와 같다. */
-export const BOT_LIMITS = { name: 64, role: 60, model: 120, instructions: 8000, trait: 40, traits: 12 } as const
+export const BOT_LIMITS = {
+  name: 64,
+  role: 60,
+  model: 120,
+  effort: 40,
+  instructions: 8000,
+  trait: 40,
+  traits: 12,
+} as const
 
 export const EMPTY_BOT: BotForm = {
   name: '',
   role: '',
   engine: 'claude',
   model: '',
+  effort: '',
   color: MEMBER_COLORS[0],
   tone: DEFAULT_PERSONALITY.tone,
   reporting: DEFAULT_PERSONALITY.reporting,
@@ -58,11 +71,12 @@ export const traitsOf = (text: string): string[] => [
 const teamsOf = (teams: Team[], memberId: string) =>
   teams.filter((t) => t.memberIds.includes(memberId)).map((t) => t.id)
 
-export const botFormOf = (m: Member, teams: Team[]): BotForm => ({
+export const botFormOf = (m: Member | AssistantBot, teams: Team[]): BotForm => ({
   name: m.name,
   role: m.role,
   engine: m.engine,
   model: m.model ?? '',
+  effort: 'effort' in m ? (m.effort ?? '') : '',
   color: m.color,
   tone: m.personality.tone,
   reporting: m.personality.reporting,
@@ -73,7 +87,7 @@ export const botFormOf = (m: Member, teams: Team[]): BotForm => ({
 })
 
 export type BotProblem = {
-  field: 'name' | 'role' | 'model' | 'instructions' | 'traits'
+  field: 'name' | 'role' | 'model' | 'effort' | 'instructions' | 'traits'
   why: 'empty' | 'long' | 'many'
 }
 
@@ -83,6 +97,7 @@ export function botProblem(f: BotForm): BotProblem | undefined {
   if (f.name.trim().length > BOT_LIMITS.name) return { field: 'name', why: 'long' }
   if (f.role.trim().length > BOT_LIMITS.role) return { field: 'role', why: 'long' }
   if (f.model.trim().length > BOT_LIMITS.model) return { field: 'model', why: 'long' }
+  if (f.effort.trim().length > BOT_LIMITS.effort) return { field: 'effort', why: 'long' }
   const traits = traitsOf(f.traits)
   if (traits.length > BOT_LIMITS.traits) return { field: 'traits', why: 'many' }
   if (traits.some((x) => x.length > BOT_LIMITS.trait)) return { field: 'traits', why: 'long' }
@@ -114,7 +129,7 @@ export function botInput(f: BotForm): MemberInput {
 }
 
 /** 바뀐 칸만 담는다. 바뀐 것이 없으면 undefined다. */
-export function botPatch(m: Member, teams: Team[], f: BotForm): MemberPatch | undefined {
+export function botPatch(m: Member | AssistantBot, teams: Team[], f: BotForm): MemberPatch | undefined {
   const patch: MemberPatch = {}
   if (f.name.trim() !== m.name) patch.name = f.name.trim()
   if (f.role.trim() !== m.role) patch.role = f.role.trim()
@@ -133,6 +148,20 @@ export function botPatch(m: Member, teams: Team[], f: BotForm): MemberPatch | un
   if (!same(sorted(f.teamIds), sorted(teamsOf(teams, m.id)))) patch.teamIds = f.teamIds
   return Object.keys(patch).length ? patch : undefined
 }
+
+/** 비서에서 바뀐 칸만 담는다. 비서는 팀에 넣지 않는다. */
+export function assistantPatch(bot: AssistantBot, f: BotForm): AssistantPatch | undefined {
+  const { teamIds: _teams, ...patch }: AssistantPatch & MemberPatch = botPatch(bot, [], f) ?? {}
+  if (f.effort.trim() !== (bot.effort ?? '')) patch.effort = f.effort.trim() || null
+  return Object.keys(patch).length ? patch : undefined
+}
+
+/** 에이전트를 고른다. 비서는 모델과 강도를 정해 두고 쓰므로, 앞 에이전트의 값을 비운다. */
+export const pickEngine = (f: BotForm, engine: Engine, assistant: boolean): BotForm => ({
+  ...f,
+  engine,
+  ...(assistant && engine !== f.engine ? { model: '', effort: '' } : {}),
+})
 
 /** 팀을 고치는 화면의 칸. 기본 작업 공간, 일 받는 방식, 워크플로는 폰에서 고치지 않는다. */
 export type TeamForm = { name: string; color: Team['color']; owns: string; memberIds: string[]; leadId: string | null }

@@ -1,10 +1,10 @@
-import type { AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
+import { visibleRequest, type AgentAnswer, type AgentModel, type PermissionMode } from '@pitter/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
 import { AgentItems, type VisualSource } from './AgentItems.js'
-import { visibleRequest } from './Assistant.js'
+import { assistantName } from './Assistant.js'
 import { Composer, type ComposerHandle } from './Composer.js'
 import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
@@ -169,9 +169,8 @@ export function AgentPane({
                       text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
                     },
                   ]
-                : tab.assistant
-                  ? view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
-                  : view.items
+                : // 새 대화로 시작하기 전의 비서 대화도 안내를 뺀다. 다른 대화의 글은 바뀌지 않는다.
+                  view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
             }
             mobile={mobile}
             working={view.working}
@@ -203,7 +202,7 @@ export function AgentPane({
         ref={composer}
         agent={tab.agent}
         fixedModel={!!tab.assistant && !sessionId}
-        agentName={tab.assistant ? t('assistant.name') : tab.memberId ? tab.title : engineOf(tab.agent).name}
+        agentName={tab.assistant ? assistantName(tab.title, t) : tab.memberId ? tab.title : engineOf(tab.agent).name}
         working={!offline && !ended && view.working}
         busy={offline || !!ended || tab.pendingText !== undefined}
         {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}

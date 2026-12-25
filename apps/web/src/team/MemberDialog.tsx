@@ -1,5 +1,12 @@
-import { DEFAULT_PERSONALITY, ENGINES, type Member, type Personality, type Team } from '@pitter/protocol'
-import { useState } from 'react'
+import {
+  DEFAULT_PERSONALITY,
+  ENGINES,
+  type AssistantBot,
+  type Member,
+  type Personality,
+  type Team,
+} from '@pitter/protocol'
+import { useState, type ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { Avatar } from '../chrome/AgentsPanel.js'
 import type { MessageKey } from '../i18n/en.js'
@@ -13,6 +20,8 @@ export type MemberDraft = {
   role: string
   engine: Member['engine']
   model: string | null
+  /** 비서만 고른다. */
+  effort?: string | null
   personality: Personality
   instructions: string
   teamIds: string[]
@@ -28,16 +37,19 @@ const TRAITS: Record<string, MessageKey> = {
 const ENGINE_SUB: Record<Member['engine'], string> = { claude: 'Anthropic', codex: 'OpenAI', gemini: 'Google' }
 
 type Props = {
-  member?: Member
+  member?: Member | AssistantBot
   teams: Team[]
   /** 이 팀원이 지금 속한 팀 id. */
   memberTeams: string[]
   onSave(d: MemberDraft): Promise<void>
-  onDelete(): Promise<void>
+  /** 없으면 지울 수 없는 Bot이다. */
+  onDelete?(): Promise<void>
   onClose(): void
   onConnectEngine(): void
   /** 이 팀원의 워크플로우를 연다(있는 팀원만). */
   onWorkflow?(): void
+  /** 비서 설정이면 비서에만 있는 칸과 바닥 단추. 워크플로우와 팀은 감춘다. */
+  assistant?: { fields: ReactNode; footer: ReactNode }
 }
 
 /** 팀원 설정(시안 4.6절). 역할 입력과 팀 칩(여러 팀)은 시안에 없어 더했다(Q8). */
@@ -50,6 +62,7 @@ export function MemberDialog({
   onClose,
   onConnectEngine,
   onWorkflow,
+  assistant,
 }: Props) {
   const { t } = useI18n()
   const [d, setD] = useState<MemberDraft>({
@@ -60,6 +73,7 @@ export function MemberDialog({
     personality: member?.personality ?? DEFAULT_PERSONALITY,
     instructions: member?.instructions ?? '',
     teamIds: memberTeams,
+    ...(assistant ? { effort: (member as AssistantBot | undefined)?.effort ?? null } : {}),
   })
   const [wrote, setWrote] = useState(false)
   const [engineOpen, setEngineOpen] = useState(false)
@@ -85,18 +99,21 @@ export function MemberDialog({
       onClose={onClose}
       footer={
         <>
-          <button
-            disabled={!member || !onWorkflow}
-            onClick={() => {
-              onClose()
-              onWorkflow?.()
-            }}
-            style={{ ...ghostBtn, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <WorkflowIcon size={14} />
-            {t('member.editWorkflow')}
-          </button>
-          {member && (
+          {assistant?.footer}
+          {!assistant && (
+            <button
+              disabled={!member || !onWorkflow}
+              onClick={() => {
+                onClose()
+                onWorkflow?.()
+              }}
+              style={{ ...ghostBtn, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <WorkflowIcon size={14} />
+              {t('member.editWorkflow')}
+            </button>
+          )}
+          {member && onDelete && (
             <button
               onClick={() => (confirm ? void onDelete().then(onClose, () => undefined) : setConfirm(true))}
               style={{ ...ghostBtn, color: 'var(--redtext)' }}
@@ -306,7 +323,11 @@ export function MemberDialog({
                   role="option"
                   aria-selected={e === d.engine}
                   onClick={() => {
-                    setD({ ...d, engine: e, model: e === d.engine ? d.model : null })
+                    setD({
+                      ...d,
+                      engine: e,
+                      ...(e === d.engine ? {} : { model: null, ...(assistant ? { effort: null } : {}) }),
+                    })
                     setEngineOpen(false)
                   }}
                   style={{
@@ -352,29 +373,43 @@ export function MemberDialog({
             onChange={(e) => setD({ ...d, model: e.target.value.trim() ? e.target.value : null })}
             style={{ ...input, height: 32, fontSize: 12 }}
           />
+          {assistant && (
+            <input
+              aria-label={t('assistant.effort')}
+              className="mono"
+              value={d.effort ?? ''}
+              maxLength={40}
+              placeholder={t('assistant.effortHint')}
+              onChange={(e) => setD({ ...d, effort: e.target.value.trim() || null })}
+              style={{ ...input, height: 32, fontSize: 12 }}
+            />
+          )}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ display: 'flex', alignItems: 'center' }}>
             <span style={fieldLabel}>{t('member.instructions')}</span>
-            <button
-              title={t('member.autoWriteHint')}
-              disabled={!d.name.trim()}
-              onClick={() => {
-                setD({ ...d, instructions: autoWrite({ name: d.name.trim(), role: d.role.trim(), team: firstTeam }) })
-                setWrote(true)
-              }}
-              style={{
-                marginLeft: 'auto',
-                height: 26,
-                padding: '0 10px',
-                borderRadius: 6,
-                border: '1px solid var(--line2)',
-                fontSize: 12,
-                color: 'var(--text3)',
-              }}
-            >
-              {wrote ? t('member.rewrite') : t('member.autoWrite')}
-            </button>
+            {/* 초안은 팀원의 역할로 쓰므로 비서에게는 맞지 않는다. */}
+            {!assistant && (
+              <button
+                title={t('member.autoWriteHint')}
+                disabled={!d.name.trim()}
+                onClick={() => {
+                  setD({ ...d, instructions: autoWrite({ name: d.name.trim(), role: d.role.trim(), team: firstTeam }) })
+                  setWrote(true)
+                }}
+                style={{
+                  marginLeft: 'auto',
+                  height: 26,
+                  padding: '0 10px',
+                  borderRadius: 6,
+                  border: '1px solid var(--line2)',
+                  fontSize: 12,
+                  color: 'var(--text3)',
+                }}
+              >
+                {wrote ? t('member.rewrite') : t('member.autoWrite')}
+              </button>
+            )}
           </span>
           <textarea
             aria-label={t('member.instructions')}
@@ -393,8 +428,11 @@ export function MemberDialog({
               font: 'inherit',
             }}
           />
-          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>{t('member.instructionsNote')}</span>
+          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+            {t(assistant ? 'assistant.instructionsNote' : 'member.instructionsNote')}
+          </span>
         </div>
+        {assistant?.fields}
       </div>
     </DialogFrame>
   )

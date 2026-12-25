@@ -1,4 +1,4 @@
-import { applyChannelAction, emptyChannels } from '@pitter/protocol'
+import { applyChannelAction, DEFAULT_ASSISTANT, emptyChannels } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
   AdminLockStatus,
@@ -710,6 +710,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       patchMember: async (id, p) => {
         const { teamIds, personality, model, ...rest } = p
         teams = {
+          ...teams,
           teams: teamIds
             ? teams.teams.map((t) => ({
                 ...t,
@@ -725,6 +726,17 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           ),
         }
         return teams
+      },
+      patchAssistant: async ({ personality, model, effort, ...rest }) => {
+        const now = teams.assistantBot ?? DEFAULT_ASSISTANT
+        const picked = { ...now, ...rest, personality: { ...now.personality, ...personality } }
+        if (model !== undefined) picked.model = model ?? undefined
+        if (effort !== undefined) picked.effort = effort ?? undefined
+        return (teams = { ...teams, assistantBot: picked })
+      },
+      renewAssistant: async () => {
+        const { assistant, assistantPast = [], ...rest } = teams
+        return (teams = assistant ? { ...rest, assistantPast: [assistant, ...assistantPast] } : teams)
       },
       deleteMember: async (id) => {
         // 서버처럼 그 팀원의 티켓을 미배정으로 돌린다.

@@ -6,6 +6,7 @@ import { t } from '../src/i18n'
 import { gate } from '../src/state/press'
 import { askKey, nextAsk } from '../src/state/talk'
 import { whoIs } from '../src/state/views'
+import { assistantName } from '../src/ui/names'
 import { AskCard } from '../src/ui/ask'
 import { Button, Note, openSession, Screen } from '../src/ui/parts'
 import { Text } from '../src/ui/theme'
@@ -38,7 +39,7 @@ export default function Answer() {
     <Screen
       sheet
       linked
-      title={who.assistant ? t('bots.assistant') : who.name}
+      title={who.assistant ? assistantName(lists) : who.name}
       subtitle={[who.host, who.branch].filter(Boolean).join(' · ')}
     >
       <View style={{ gap: SIZES['space.4'] }}>

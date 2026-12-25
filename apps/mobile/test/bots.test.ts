@@ -1,4 +1,5 @@
 import {
+  DEFAULT_ASSISTANT,
   DEFAULT_PERSONALITY,
   MemberInput,
   MemberPatch,
@@ -9,12 +10,14 @@ import {
 } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import {
+  assistantPatch,
   botFormOf,
   botInput,
   botPatch,
   botProblem,
   EMPTY_BOT,
   EMPTY_TEAM,
+  pickEngine,
   teamFormOf,
   teamInput,
   teamPatch,
@@ -101,4 +104,21 @@ test('팀도 바뀐 칸만 보내고 서버가 받는 모양이다', () => {
   expect(input).toEqual({ name: 'Ops', color: 'purple' })
   expect(teamProblem({ ...EMPTY_TEAM, name: '' })).toEqual({ field: 'name', why: 'empty' })
   expect(teamProblem({ ...EMPTY_TEAM, name: 'a', owns: 'x'.repeat(2001) })).toEqual({ field: 'owns', why: 'long' })
+})
+
+test('비서는 바뀐 칸만 보내고 팀은 보내지 않는다', () => {
+  const form = botFormOf(DEFAULT_ASSISTANT, [team])
+  expect(form).toMatchObject({ name: 'Pitter', model: 'gpt-6.2-sol', effort: 'high' })
+  expect(assistantPatch(DEFAULT_ASSISTANT, form)).toBeUndefined()
+  expect(assistantPatch(DEFAULT_ASSISTANT, { ...form, name: '하루', effort: ' ', teamIds: ['x'] })).toEqual({
+    name: '하루',
+    effort: null,
+  })
+  // 에이전트를 바꾸면 앞 에이전트의 모델과 강도를 비운다. 다른 Bot은 적은 모델을 지킨다.
+  expect(assistantPatch(DEFAULT_ASSISTANT, pickEngine(form, 'claude', true))).toEqual({
+    engine: 'claude',
+    model: null,
+    effort: null,
+  })
+  expect(pickEngine(form, 'claude', false).model).toBe('gpt-6.2-sol')
 })

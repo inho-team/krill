@@ -1,4 +1,4 @@
-import { isPendingAsk, type AgentItem } from '@pitter/protocol'
+import { isPendingAsk, visibleRequest, type AgentItem } from '@pitter/protocol'
 import { memo, useMemo, useState } from 'react'
 import { FlatList, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -113,7 +113,7 @@ function Item({ item, session }: { item: AgentItem; session: SessionRef }) {
           )}
           {!!item.text && (
             <Text selectable color="strong">
-              {item.text}
+              {visibleRequest(item.text)}
             </Text>
           )}
         </View>

@@ -17,7 +17,6 @@ import {
   type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { instructions } from '../teams/assistant.js'
 import { agentPermissionModes } from '@pitter/orca-client'
 import { sendWithFiles, startSession, type HeldFiles } from '../agents/agent-files.js'
 import type { AgentRelay } from '../agents/agent-relay.js'
@@ -169,7 +168,7 @@ export function createWsHandler(opts: WsOptions) {
         type: 'agents.changed',
         hostId,
         sessions: sessions.map((s) =>
-          opts.teams.assistant.matches(hostId, s.sessionId) ? { ...s, title: 'Pitter' } : s,
+          opts.teams.assistant.matches(hostId, s.sessionId) ? { ...s, title: opts.teams.assistant.bot.name } : s,
         ),
         available,
       })
@@ -336,10 +335,7 @@ export function createWsHandler(opts: WsOptions) {
             const worktreeId = await opts.deps.assistantWorktree(conn, name)
             const first = {
               worktreeId,
-              agent: 'codex',
-              model: 'gpt-6.2-sol',
-              effort: 'high',
-              text: instructions + '\n\n[Pitter 사용자 요청]\n' + a.text,
+              ...opts.teams.assistant.first(a.text),
               ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
             }
             const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))
