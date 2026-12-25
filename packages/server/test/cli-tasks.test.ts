@@ -62,11 +62,19 @@ async function setup(list: Fake[] = [mac()], over: Partial<OrcaDeps> = {}) {
     ...over,
   })
   const checked: string[] = []
+  /** 가짜 감시가 멈춤을 확인하는가, 대기 글이 남았다고 하는가. */
+  const halts = { confirm: true, queued: false }
   const build = () => {
     const saved = new TaskStore(t.store)
     const messages = new CliMessages(t.hosts, t.lookup, t.deps, (l) => t.logs.push(l))
     const watch = {
       check: (id: string) => void checked.push(id),
+      halt: async (id: string, cancel: () => Promise<void>) => {
+        await cancel()
+        if (!halts.confirm) return { outcome: 'unconfirmed' as const, queued: false }
+        saved.update(id, { state: 'halted' })
+        return { outcome: 'halted' as const, queued: halts.queued }
+      },
       view: (x: SavedTask) => taskView(x, 'mac', 'ok'),
       wait: async (id: string) => ({ task: taskView(saved.get(id)!, 'mac', 'ok'), timedOut: true }),
     }
@@ -74,7 +82,7 @@ async function setup(list: Fake[] = [mac()], over: Partial<OrcaDeps> = {}) {
   }
   const { saved, tasks } = build()
   const start = (x: CliTaskStart = q, by = t.lookup.local()) => tasks.start(x, by)
-  return { ...t, made, chats, sent, checked, build, saved, tasks, start }
+  return { ...t, made, chats, sent, checked, halts, build, saved, tasks, start }
 }
 
 test('장소를 정하지 않으면 지금 워크트리에서 시작한다', async () => {
@@ -417,7 +425,7 @@ test('보내지 못하면 그대로 두고, 닫힌 채팅에는 보내지 않는
   const u = await working({ state: 'question' }, [mac()])
   expect(await failure(u.send())).toEqual({
     status: 404,
-    message: '맡은 채팅이 닫혀 있다. 다시 열거나 새 일로 맡긴다.',
+    message: `맡은 채팅이 닫혀 있다. 다시 열거나 pitter task retry ${TASK} 로 새 채팅에 다시 맡긴다.`,
   })
   expect(u.sent).toHaveLength(1)
 })
@@ -580,3 +588,284 @@ test('대기 연결을 끊으면 소식이 채팅으로 온다', async () => {
   expect(tell).toBe('chat')
   await expect.poll(() => t.sent.filter((s) => s.id === 'me').length, { timeout: 9000 }).toBe(1)
 }, 15_000)
+
+const NO_EFFORT = {
+  id: 'm1',
+  label: 'm1',
+  isDefault: true,
+  efforts: [
+    { value: 'low', label: 'low' },
+    { value: 'high', label: 'high' },
+  ],
+}
+/** 채팅을 만들 때 준 강도를 그대로 돌려주는 orca. ignore면 orca처럼 모르는 값을 말없이 버린다. */
+function efforts(o: { catalog?: boolean; ignore?: boolean } = {}) {
+  const closed: string[] = []
+  const given = new Map<string, string | undefined>()
+  const over: Partial<OrcaDeps> = {
+    agentModelCatalog: async () => (o.catalog === false ? [] : [NO_EFFORT]),
+    agentOptions: async (_c, id) => ({
+      models: [NO_EFFORT],
+      current: { model: 'm1', ...(given.get(id) && !o.ignore ? { effort: given.get(id)! } : {}) },
+    }),
+    closeAgentSession: async (_c, id) => void closed.push(id),
+  }
+  return { closed, given, over }
+}
+const withEffort = async (e: ReturnType<typeof efforts>, list?: Fake[]) => {
+  const t = await setup(list, e.over)
+  const create = t.deps.createEmptyAgentSession
+  t.deps.createEmptyAgentSession = async (c, a) => {
+    e.given.set(a.sessionId, a.effort)
+    await create(c, a)
+  }
+  return t
+}
+
+test('강도를 주면 채팅에 넘기고 그 값으로 시작했는지 확인한다', async () => {
+  const e = efforts()
+  const t = await withEffort(e)
+  const r = await t.start({ ...q, model: 'm1', effort: 'high' })
+  expect(r.task).toMatchObject({ state: 'working', effort: 'high' })
+  expect(t.chats).toMatchObject([{ model: 'm1', effort: 'high' }])
+  expect(e.closed).toEqual([])
+})
+
+test('목록에 없는 강도는 아무것도 만들기 전에 거부한다', async () => {
+  const t = await withEffort(efforts())
+  expect(await failure(t.start({ ...fresh, model: 'm1', effort: 'ultra' }))).toEqual({
+    status: 400,
+    message: 'mac의 m1은 강도 ultra를 받지 않는다. 쓸 수 있는 것: low, high',
+  })
+  expect([t.made, t.chats, t.saved.all()]).toEqual([[], [], []])
+})
+
+test('목록이 비어 오면 채팅을 만든 뒤 확인하고, 아니면 닫고 글을 보내지 않는다', async () => {
+  const e = efforts({ catalog: false })
+  const t = await withEffort(e)
+  expect(await failure(t.start({ ...q, model: 'm1', effort: 'ultra' }))).toMatchObject({
+    status: 400,
+    message: 'mac의 m1은 강도 ultra를 받지 않는다. 쓸 수 있는 것: low, high',
+  })
+  expect(e.closed).toEqual([`krill-${ID}`])
+  expect([t.sent, t.saved.all()]).toEqual([[], []])
+})
+
+test('orca가 강도를 말없이 버려도 알아챈다', async () => {
+  const e = efforts({ catalog: false, ignore: true })
+  const t = await withEffort(e)
+  expect((await failure(t.start({ ...q, model: 'm1', effort: 'high' }))).status).toBe(400)
+  expect(e.closed).toEqual([`krill-${ID}`])
+  expect(t.sent).toEqual([])
+})
+
+test('강도가 없는 요청은 예전과 같은 요청으로 본다', async () => {
+  const t = await setup()
+  await t.start()
+  expect((await t.start()).task.state).toBe('working')
+  expect(t.saved.get(TASK)!.body).toBe(q.body)
+})
+
+/** 정지를 받는 orca. */
+async function stoppable(over: Partial<SavedTask> = {}, list?: Fake[]) {
+  const stops: { id: string; fence: number; how: object }[] = []
+  const closed: string[] = []
+  const t = await working(over, list)
+  t.deps.stopAgent = async (_c, id, fence, how) => void stops.push({ id, fence, how })
+  t.deps.closeAgentSession = async (_c, id) => void closed.push(id)
+  return { ...t, stops, closed, stop: (c = t.by) => t.tasks.stop(TASK, { me: 'me' }, c) }
+}
+
+test('멈추면 fence 없이 정지를 보내고 멈춤으로 둔다', async () => {
+  const t = await stoppable()
+  const r = await t.stop()
+  expect(r).toMatchObject({ outcome: 'halted', queued: false, task: { state: 'halted' } })
+  expect(t.stops).toEqual([{ id: `krill-${ID}`, fence: 0, how: { conversationStop: false } }])
+  // 멈춘 일은 네 개 제한에서 빠진다.
+  for (const n of [2, 3, 4, 5]) await t.start({ ...q, requestId: uuid(n) })
+})
+
+test('멈춘 것을 확인하지 못하면 상태를 바꾸지 않는다', async () => {
+  const t = await stoppable()
+  t.halts.confirm = false
+  expect(await t.stop()).toMatchObject({ outcome: 'unconfirmed', task: { state: 'working' } })
+})
+
+test('대기로 남은 글을 알린다', async () => {
+  const t = await stoppable()
+  t.halts.queued = true
+  expect((await t.stop()).queued).toBe(true)
+})
+
+test('시작하지 못한 일은 멈추지 못하고, 일하지 않는 일은 그대로 둔다', async () => {
+  const t = await stoppable({ state: 'starting' })
+  expect((await failure(t.stop())).message).toContain(`--retry ${ID}`)
+  const u = await stoppable({ state: 'question' })
+  expect(await u.stop()).toMatchObject({ outcome: 'idle', task: { state: 'question' } })
+  expect([t.stops, u.stops]).toEqual([[], []])
+})
+
+test('정지를 보내지 못하면 그대로 둔다', async () => {
+  const t = await stoppable()
+  t.deps.stopAgent = async () => {
+    throw new OrcaRpcError('agentSession.cancel', 'x', '안 된다')
+  }
+  expect((await failure(t.stop())).status).toBe(502)
+  expect(t.saved.get(TASK)!.state).toBe('working')
+})
+
+test('멈춤·닫기·다시 맡기기는 맡긴 채팅만 쓰고, 허용하지 않은 기기는 다른 기기의 일에 쓰지 못한다', async () => {
+  const t = await stoppable()
+  const other = { me: 'other' }
+  expect(await failure(t.tasks.stop(TASK, other, t.by))).toEqual(NOT_MINE)
+  expect(await failure(t.tasks.close(TASK, other, t.by))).toEqual(NOT_MINE)
+  expect(await failure(t.tasks.retry(TASK, { requestId: uuid(2), from: { ...q.from, me: 'other' } }, t.by))).toEqual(
+    NOT_MINE,
+  )
+  t.saved.update(TASK, { owner: { hostId: 'far', sessionId: null, chat: false } })
+  expect((await failure(t.stop(remote('far')))).message).toContain('자기 기기에서만')
+  expect((await failure(t.tasks.close(TASK, {}, remote('far')))).message).toContain('자기 기기에서만')
+  expect((await t.stop(remote('far', true))).outcome).toBe('halted')
+})
+
+test('멈춘 일에는 채팅이 목록에 없어도 이어서 보낸다', async () => {
+  const t = await stoppable({}, [mac()])
+  await t.stop()
+  expect((await t.send()).state).toBe('working')
+  expect(t.sent).toHaveLength(2)
+})
+
+test('끝난 일의 채팅을 닫고, 다시 불러도 한 번만 닫는다', async () => {
+  const t = await stoppable({ state: 'done' })
+  expect(await t.tasks.close(TASK, { me: 'me' }, t.by)).toMatchObject({ state: 'done', chatClosed: true })
+  expect((await t.tasks.close(TASK, { me: 'me' }, t.by)).chatClosed).toBe(true)
+  expect(t.closed).toEqual([`krill-${ID}`])
+  expect([t.made.length, t.saved.get(TASK)!.worktreeId]).toEqual([0, 'r1::/p/krill'])
+})
+
+test('일하는 중이면 닫지 않고, 닫지 못하면 기록하지 않는다', async () => {
+  const t = await stoppable()
+  expect((await failure(t.tasks.close(TASK, { me: 'me' }, t.by))).message).toBe(
+    `아직 일하는 중이다. pitter task stop ${TASK} 로 먼저 멈춘다.`,
+  )
+  t.saved.update(TASK, { state: 'failed' })
+  t.deps.closeAgentSession = async () => {
+    throw new OrcaRpcError('agentSession.close', 'x', '안 된다')
+  }
+  expect((await failure(t.tasks.close(TASK, { me: 'me' }, t.by))).status).toBe(502)
+  expect(t.saved.get(TASK)!.chatClosed).toBeUndefined()
+})
+
+test('닫은 채팅에는 멈춘 일이어도 보내지 않고 다시 맡기기를 알린다', async () => {
+  const t = await stoppable({}, [mac()])
+  await t.stop()
+  await t.tasks.close(TASK, { me: 'me' }, t.by)
+  expect((await failure(t.send())).message).toContain(`pitter task retry ${TASK}`)
+})
+
+const NEXT = `tk_${uuid(2)}`
+const again = (over: object = {}) => ({ requestId: uuid(2), from: q.from, ...over })
+
+test('다시 맡기면 같은 워크트리의 새 채팅에 처음 본문을 보내고 앞 작업을 끝낸다', async () => {
+  const t = await stoppable({ state: 'failed', model: 'm1' })
+  const r = await t.tasks.retry(TASK, again(), t.by)
+  expect(r).toMatchObject({
+    tell: 'chat',
+    task: { id: NEXT, state: 'working', worktreeId: 'r1::/p/krill', sessionId: `krill-${uuid(2)}`, retryOf: TASK },
+  })
+  expect(t.chats.at(-1)).toMatchObject({ sessionId: `krill-${uuid(2)}`, agent: 'codex', model: 'm1' })
+  expect(t.sent.at(-1)).toEqual({
+    host: 0,
+    id: `krill-${uuid(2)}`,
+    requestId: uuid(2),
+    text: firstText({ sender, id: NEXT, title: q.title, body: q.body, again: true }),
+  })
+  expect(t.saved.get(TASK)).toMatchObject({ state: 'retried', retriedBy: NEXT })
+  expect(t.closed).toEqual([])
+  expect((await failure(t.tasks.retry(TASK, again({ requestId: uuid(3) }), t.by))).message).toBe(
+    `이미 다시 맡긴 일이다. 새 작업: ${NEXT}`,
+  )
+})
+
+test('다시 맡길 때 에이전트를 바꾸면 앞 작업의 모델과 강도는 넘기지 않는다', async () => {
+  const e = efforts()
+  const t = await withEffort(e)
+  await t.start({ ...q, model: 'm1', effort: 'high' })
+  t.saved.update(TASK, { state: 'not_done' })
+  t.deps.listAgents = async () => ['codex', 'claude']
+  await t.tasks.retry(TASK, again({ agent: 'claude', body: '새 본문' }), t.lookup.local())
+  const made = t.chats.at(-1)!
+  expect(made).toMatchObject({ agent: 'claude' })
+  expect([made.model, (made as { effort?: string }).effort]).toEqual([undefined, undefined])
+  expect(t.sent.at(-1)!.text).toContain('새 본문')
+  expect(t.saved.get(NEXT)).toMatchObject({ body: '새 본문' })
+})
+
+test('일하는 중인 일과 본문이 남지 않은 옛 일은 다시 맡기지 않는다', async () => {
+  const t = await stoppable()
+  expect((await failure(t.tasks.retry(TASK, again(), t.by))).message).toBe(
+    `아직 일하는 중이다. pitter task stop ${TASK} 로 먼저 멈춘다.`,
+  )
+  const { body: _body, ...old } = t.saved.get(TASK)!
+  t.saved.save({ ...old, state: 'failed' })
+  expect((await failure(t.tasks.retry(TASK, again(), t.by))).message).toBe(
+    '처음 맡긴 본문이 남아 있지 않다. --body-file 로 본문을 준다.',
+  )
+  expect(t.saved.all()).toHaveLength(1)
+  await t.tasks.retry(TASK, again({ body: '다시' }), t.by)
+})
+
+test('다시 맡기다 채팅을 만들지 못하면 앞 작업을 그대로 두고, 같은 요청으로 잇는다', async () => {
+  const t = await stoppable({ state: 'failed' })
+  const create = t.deps.createEmptyAgentSession
+  t.deps.createEmptyAgentSession = async () => {
+    throw lost('agentSession.create')
+  }
+  expect((await failure(t.tasks.retry(TASK, again(), t.by))).status).toBe(504)
+  expect(t.saved.get(TASK)!.state).toBe('failed')
+  expect(t.saved.get(NEXT)!.state).toBe('starting')
+  t.deps.createEmptyAgentSession = create
+  expect((await failure(t.tasks.retry(TASK, again({ body: '다른 글' }), t.by))).message).toBe(
+    '같은 요청 ID인데 내용이 처음과 다르다.',
+  )
+  expect((await t.tasks.retry(TASK, again(), t.by)).task.state).toBe('working')
+  expect(t.saved.get(TASK)!.state).toBe('retried')
+})
+
+test('다시 맡길 때 앞 작업은 네 개 제한에 세지 않는다', async () => {
+  const t = await stoppable({ state: 'failed' })
+  for (const n of [5, 6, 7]) await t.start({ ...q, requestId: uuid(n) })
+  expect((await failure(t.start({ ...q, requestId: uuid(8) }))).status).toBe(403)
+  expect((await t.tasks.retry(TASK, again(), t.by)).task.state).toBe('working')
+})
+
+test('경로: 멈춤, 닫기, 다시 맡기기', async () => {
+  const t = await served()
+  await t.api('POST', '/hosts', { name: 'mac', pairingCode: '0' })
+  const from = { here: folder('/p/krill') }
+  await t.ask('POST', '/tasks', { ...q, worktreeId: 'r1::/p/krill', from })
+  expect(await t.ask('POST', `/tasks/${TASK}/close`, {})).toMatchObject({ status: 400 })
+  t.kid.status = 'idle'
+  t.kid.updatedAt++
+  expect(await t.ask('POST', `/tasks/${TASK}/stop`, {})).toMatchObject({
+    status: 200,
+    body: { outcome: 'idle', queued: false, task: { state: 'halted' } },
+  })
+  expect(await t.ask('POST', `/tasks/${TASK}/close`, {})).toMatchObject({
+    status: 200,
+    body: { task: { state: 'halted', chatClosed: true } },
+  })
+  expect(await t.ask('POST', `/tasks/${TASK}/retry`, { requestId: uuid(2), from })).toMatchObject({
+    status: 200,
+    body: { started: { task: { id: NEXT, retryOf: TASK, state: 'working' } } },
+  })
+  expect(await t.ask('GET', `/tasks/${TASK}`)).toMatchObject({ body: { task: { state: 'retried', retriedBy: NEXT } } })
+  for (const [path, body] of [
+    [`/tasks/${TASK}/stop`, { all: true }],
+    [`/tasks/${TASK}/close`, { all: true }],
+    [`/tasks/${TASK}/retry`, { requestId: 'x', from }],
+    [`/tasks/${TASK}/retry`, { requestId: uuid(3), body: ' ', from }],
+  ] as const)
+    expect((await t.ask('POST', path, body)).status, path).toBe(400)
+  expect((await t.ask('POST', '/tasks/tk_x/stop', {})).status).toBe(404)
+})

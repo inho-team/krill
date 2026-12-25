@@ -6,6 +6,7 @@ import { admin, RequestFailed } from '../src/connection/api'
 import { useConnection } from '../src/connection/provider'
 import { ago, t } from '../src/i18n'
 import { isPin, lockView, unlock } from '../src/state/admin'
+import { LockedDoor } from '../src/ui/app-lock'
 import { Field } from '../src/ui/field'
 import { Button, Card, Fact, Note, Screen, SectionTitle, Waiting } from '../src/ui/parts'
 import { Text, useColors } from '../src/ui/theme'
@@ -16,6 +17,14 @@ type Opened = { devices: DeviceSummary[]; remote: RemoteStatus }
 
 /** 관리 화면. PIN으로 잠금을 푼 동안만 등록한 기기와 접속 상태를 본다. */
 export default function Admin() {
+  return (
+    <LockedDoor title={t('admin.title')}>
+      <AdminBody />
+    </LockedDoor>
+  )
+}
+
+function AdminBody() {
   const { session, phase } = useConnection()
   const colors = useColors()
   const now = useNow()

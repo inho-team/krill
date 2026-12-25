@@ -15,8 +15,9 @@ import { AppState } from 'react-native'
 import { drafts } from '../state/device-drafts'
 import { applyMessage, applyTree, BadMessage, EMPTY, type Lists } from '../state/lists'
 import { Live, type Talk } from '../state/live'
+import { Rooms, type RoomsState } from '../state/rooms'
 import type { SessionRef } from '../state/views'
-import { check, claim, tree, unpair, type Credentials } from './api'
+import { channelAct, channels, check, claim, tree, unpair, type Credentials } from './api'
 import { deviceVault } from './device-vault'
 import { ServerLink, type Phase, type Socket } from './link'
 import type { PairTarget } from './pair-link'
@@ -44,6 +45,8 @@ export type Connection = {
   reload(hostId: string): Promise<void>
   /** 대화 구독과 요청. 연결이 바뀌어도 같은 것을 쓴다. */
   live: Live
+  /** 채널. 연결된 동안에만 새로 받는다. */
+  rooms: Rooms
 }
 
 const Context = createContext<Connection | undefined>(undefined)
@@ -66,6 +69,12 @@ export function useTalk(ref: SessionRef): Talk {
 export function useAsks(): PendingAsk[] | undefined {
   const { live } = useConnection()
   return useSyncExternalStore(live.subscribe, () => live.asks)
+}
+
+/** 채널의 지금 상태. */
+export function useRooms(): RoomsState {
+  const { rooms } = useConnection()
+  return useSyncExternalStore(rooms.subscribe, () => rooms.state)
 }
 
 export const appVersion = Constants.expoConfig?.version ?? ''
@@ -92,12 +101,14 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const linkRef = useRef<ServerLink>(undefined)
   const reloadRef = useRef<(hostId: string) => Promise<void>>(undefined)
   const [live] = useState(() => new Live())
+  const [rooms] = useState(() => new Rooms())
   const credentials = session.kind === 'paired' ? session.credentials : undefined
 
   const forget = useCallback(
     async (revoked: boolean) => {
       linkRef.current?.stop()
       live.clear()
+      rooms.clear()
       drafts.clear()
       setLists(EMPTY)
       setSeenAt(undefined)
@@ -105,7 +116,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       setSession({ kind: 'unpaired', revoked })
       await deviceVault.clear()
     },
-    [live],
+    [live, rooms],
   )
 
   useEffect(() => {
@@ -136,7 +147,14 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       {
         phase: (p) => {
           setPhase(p)
-          if (p.kind !== 'connected') live.closed()
+          if (p.kind !== 'connected') {
+            live.closed()
+            rooms.stop()
+          } else
+            rooms.start({
+              list: (revision) => channels(fetch, credentials, revision),
+              act: (action) => channelAct(fetch, credentials, action),
+            })
           // 끊긴 때를 `기준` 시각으로 남긴다. 다시 시도하는 동안에는 바꾸지 않는다.
           setSeenAt((at) => (p.kind === 'connected' ? undefined : (at ?? Date.now())))
         },
@@ -175,6 +193,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       else if (s === 'background') {
         l.stop()
         live.closed()
+        rooms.stop()
         drafts.save()
         // 목록은 앱이 뒤로 간 때에 멈춘다.
         setSeenAt((at) => at ?? Date.now())
@@ -185,10 +204,11 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       sub.remove()
       l.stop()
       live.closed()
+      rooms.stop()
       linkRef.current = undefined
       reloadRef.current = undefined
     }
-  }, [credentials, forget, live])
+  }, [credentials, forget, live, rooms])
 
   const value = useMemo<Connection>(
     () => ({
@@ -216,8 +236,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       retry: () => linkRef.current?.retryNow(),
       reload: (hostId) => reloadRef.current?.(hostId) ?? Promise.resolve(),
       live,
+      rooms,
     }),
-    [session, phase, lists, seenAt, problem, credentials, forget, live],
+    [session, phase, lists, seenAt, problem, credentials, forget, live, rooms],
   )
   return <Context.Provider value={value}>{children}</Context.Provider>
 }

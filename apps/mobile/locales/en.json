@@ -1,6 +1,7 @@
 {
   "ios": {
     "NSCameraUsageDescription": "Scan the pairing QR code shown on your computer.",
-    "NSPhotoLibraryUsageDescription": "Choose photos to attach to a chat."
+    "NSPhotoLibraryUsageDescription": "Choose photos to attach to a chat.",
+    "NSFaceIDUsageDescription": "Unlock the app with Face ID."
   }
 }

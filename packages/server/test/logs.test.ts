@@ -4,6 +4,7 @@ import type { OrcaLogEntry } from '@pitter/orca-client'
 import type { LogSource } from '@pitter/protocol'
 import { mountLogRoutes } from '../src/log-routes.js'
 import { LogBuffer, LogService, newTail, parseIosLine, type StreamIosLog } from '../src/logs.js'
+import { pair, start } from './external-fixture.js'
 
 const UDID = '0D1858C1-AE2A-4548-87D4-000000000000'
 const entry = (text: string) => ({ at: '', level: 'info' as const, text })
@@ -126,4 +127,21 @@ test('잘못된 물음과 읽지 못한 까닭을 알린다', async () => {
   expect((await read({ source: { kind: 'device', deviceId: 'web:1' } })).status).toBe(400)
   expect((await read({ source: phone })).status).toBe(409)
   expect(streams).toEqual([])
+})
+
+test('등록한 폰은 외부 포트에서 앱 로그를 읽고, 내 브라우저 탭의 로그는 읽지 못한다', async () => {
+  const t = await start('ok')
+  const { port } = await t.enable()
+  const read = (source: LogSource, headers: Record<string, string> = {}) =>
+    fetch(`http://127.0.0.1:${port}/api/v1/logs/read`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ source }),
+    })
+  expect((await read({ kind: 'app' })).status).toBe(401)
+  const { cookie } = await pair(t, `http://127.0.0.1:${port}`)
+  const got = await read({ kind: 'app' }, { cookie })
+  expect(got.status).toBe(200)
+  expect(await got.json()).toMatchObject({ lines: expect.any(Array) })
+  expect((await read({ kind: 'page', pageId: 'p1' }, { cookie })).status).toBe(400)
 })
