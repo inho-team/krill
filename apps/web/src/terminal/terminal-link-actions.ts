@@ -1,0 +1,150 @@
+import type { PitterSettings } from '@pitter/protocol'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import type { Terminal } from '@xterm/xterm'
+import { linkAction, type LinkAction } from '../agent/LinkMenu.js'
+import { worktreeOf, type PitterStore } from '../api/store.js'
+import { fileProvider, type FileTarget } from './terminal-files.js'
+import { browserUrl, openBrowserUrl, terminalClick } from './terminal-links.js'
+
+export type TerminalLinkAction = LinkAction & { open: () => void }
+type Options = {
+  store: PitterStore
+  hostId: string
+  terminalId: string
+  worktreeId: string | undefined
+  cwd: () => string | undefined
+  behavior: () => PitterSettings['terminalLinkClickBehavior']
+  show: (action: TerminalLinkAction | undefined) => void
+  unavailable: () => void
+  /** 마우스가 웹 링크에 올라가고 떠난 것. */
+  hover?: (uri: string | undefined) => void
+  /** Shift를 더해 누르면 앱 안 브라우저에서 연다. */
+  inApp?: ((url: string) => void) | undefined
+}
+
+export function registerTerminalLinks(term: Terminal, options: Options) {
+  const { store, hostId, terminalId, show } = options
+  const ref = () => worktreeOf(store.get(), hostId, terminalId)?.worktreeId ?? options.worktreeId
+  const el = term.element!
+  const screen = el.querySelector('.xterm-screen')
+  // xterm은 포인터가 떠나면 밑줄을 지우지만 마지막 칸을 기억해 같은 칸으로 돌아오면 링크 검사를 건너뛴다.
+  // 공개 API가 없어 현재 버전의 캐시가 있을 때만 비운다.
+  const resetCell = () => {
+    type Core = { linkifier?: { _lastBufferCell?: unknown; _activeLine?: number; _clearCurrentLink?: () => void } }
+    const links = (term as unknown as { _core?: Core })._core?.linkifier
+    if (links && '_lastBufferCell' in links) {
+      links._clearCurrentLink?.()
+      links._lastBufferCell = undefined
+      if ('_activeLine' in links) links._activeLine = -1
+    }
+  }
+  let revision = 0
+  let pending: TerminalLinkAction | undefined
+  // xterm은 mouseup에서 링크를 활성화한다. 그때 메뉴를 띄우면 뒤따르는 click이 바로 닫는다.
+  const click = () => {
+    if (pending) show(pending)
+    pending = undefined
+  }
+  // xterm이 mousedown에서 기존 선택을 없애기 전에 저장한다. 이동했다가 같은 링크로 돌아와도 드래그다.
+  let start: { x: number; y: number } | undefined
+  const clear = () => {
+    start = undefined
+  }
+  const down = (e: MouseEvent) => {
+    pending = undefined
+    start = term.hasSelection() ? undefined : { x: e.clientX, y: e.clientY }
+  }
+  const move = (e: MouseEvent) => {
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) clear()
+  }
+  const dismiss = () => {
+    revision++
+    pending = undefined
+    clear()
+    show(undefined)
+  }
+  screen?.addEventListener('mouseleave', resetCell)
+  window.addEventListener('blur', resetCell)
+  el.addEventListener('mousedown', down, true)
+  el.addEventListener('click', click)
+  document.addEventListener('mousemove', move)
+  document.addEventListener('mouseup', clear)
+  window.addEventListener('blur', clear)
+  const scroll = term.onScroll(dismiss)
+  const resize = term.onResize(dismiss)
+
+  function activate(event: MouseEvent, target: FileTarget | string) {
+    const anchor = term.textarea
+    const mode = terminalClick(event, options.behavior(), typeof target === 'string')
+    if (!anchor || mode === 'none') return
+    if (!event.metaKey && !event.ctrlKey) {
+      move(event)
+      if (!start || term.hasSelection() || term.modes.mouseTrackingMode !== 'none') return
+    }
+    const worktreeId = ref()
+    if (typeof target !== 'string' && (!worktreeId || worktreeId.startsWith('krill:'))) return
+    event.preventDefault()
+    const id = ++revision
+    const tab = store.get().activeTabId
+    const current = () =>
+      id === revision &&
+      ref() === worktreeId &&
+      tab === store.get().activeTabId &&
+      anchor.isConnected &&
+      !anchor.closest('[inert]')
+    const open = () => {
+      show(undefined)
+      if (!current()) return
+      term.focus()
+      if (typeof target === 'string')
+        return event.shiftKey && options.inApp ? options.inApp(target) : openBrowserUrl(target)
+      if (!worktreeId) return
+      const { path, line, column } = target
+      const slash = path.lastIndexOf('/')
+      void store.client.files
+        .list(hostId, worktreeId, slash < 0 ? '' : path.slice(0, slash))
+        .then((entries) => entries.some((f) => !f.dir && !f.link && f.name === path.slice(slash + 1)))
+        .catch(() => false)
+        .then((found) => {
+          if (!current()) return
+          if (!found) return options.unavailable()
+          store.openFile({ hostId, worktreeId }, path, undefined, line, column)
+        })
+    }
+    if (mode === 'open') open()
+    else pending = { ...linkAction(target, anchor, event), open }
+  }
+  const web = (event: MouseEvent, uri: string) => {
+    const url = browserUrl(uri)
+    if (url) activate(event, url)
+  }
+  const over = {
+    hover: (_event: MouseEvent, uri: string) => options.hover?.(uri),
+    leave: () => options.hover?.(undefined),
+  }
+  term.options.linkHandler = { activate: web, ...over }
+  term.loadAddon(new WebLinksAddon(web, over))
+  const files = term.registerLinkProvider(
+    fileProvider(term, activate, () => {
+      const id = ref()
+      const root = store
+        .get()
+        .trees[hostId]?.flatMap((r) => r.worktrees)
+        .find((w) => w.id === id)?.rootPath
+      return { root, cwd: options.cwd() }
+    }),
+  )
+  return () => {
+    revision++
+    screen?.removeEventListener('mouseleave', resetCell)
+    window.removeEventListener('blur', resetCell)
+    el.removeEventListener('mousedown', down, true)
+    el.removeEventListener('click', click)
+    document.removeEventListener('mousemove', move)
+    document.removeEventListener('mouseup', clear)
+    window.removeEventListener('blur', clear)
+    scroll.dispose()
+    resize.dispose()
+    files.dispose()
+  }
+}

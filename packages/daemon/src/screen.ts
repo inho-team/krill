@@ -1,4 +1,6 @@
+import { measureWideEmoji } from '@pitter/protocol'
 import serialize from '@xterm/addon-serialize'
+import unicode11 from '@xterm/addon-unicode11'
 import xterm from '@xterm/headless'
 import { AgentStatus, parseStatus, STATUS_REPLY, type SavedStatus } from './program-status.js'
 import type { AgentState } from './protocol.js'
@@ -22,6 +24,8 @@ export class Screen {
   ) {
     this.terminal = new xterm.Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true })
     this.terminal.loadAddon(this.serializer)
+    this.terminal.loadAddon(new unicode11.Unicode11Addon())
+    measureWideEmoji(this.terminal)
     const { parser } = this.terminal
     parser.registerOscHandler(7501, (body) => {
       const report = parseStatus(body)

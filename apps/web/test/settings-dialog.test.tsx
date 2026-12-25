@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { DEFAULT_SETTINGS, type HostSummary, type HostUsage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
+import { createPitterStore } from '../src/api/store.js'
 import { StatusBar } from '../src/chrome/StatusBar.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { SettingsDialog, type SettingsSection } from '../src/settings/SettingsDialog.js'
@@ -45,6 +46,7 @@ function rig(opts: { section?: SettingsSection; device?: boolean; hosts?: HostSu
     <I18nProvider lang="en">
       <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
         <SettingsDialog
+          store={createPitterStore(fake.client)}
           section={opts.section ?? 'general'}
           onSection={(s) => calls.section.push(s)}
           onClose={() => calls.close++}
@@ -69,11 +71,13 @@ test('general: theme, accent, language and font go to settings', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Light' }))
   fireEvent.click(screen.getByRole('button', { name: 'Accent #8FB4FF' }))
   fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ko' } })
+  fireEvent.change(screen.getByLabelText('Terminal and chat links'), { target: { value: 'open' } })
   fireEvent.change(screen.getByLabelText('Terminal font'), { target: { value: 'd2coding:14' } })
   await flush()
   expect(fake.settingsCalls).toEqual([
     { theme: 'light' },
     { accent: '#8FB4FF' },
+    { terminalLinkClickBehavior: 'open' },
     { terminalFont: 'd2coding', terminalSize: 14 },
   ])
   expect(calls.lang).toEqual(['ko'])

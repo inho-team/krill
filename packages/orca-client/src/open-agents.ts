@@ -10,6 +10,7 @@ export type OpenAgent = {
   kind: 'chat' | 'terminal'
   agent: string | null
   status: 'working' | 'attention' | 'idle'
+  paneKey?: string
   worktreeId: string
   workspace: string
   repo: string | null
@@ -28,6 +29,7 @@ const AgentListShape = z
           kind: z.enum(['chat', 'terminal']),
           agent: z.string().nullable(),
           state: z.enum(['working', 'blocked', 'waiting', 'done']),
+          paneKey: z.string().optional(),
           worktreeId: z.string(),
           workspace: z.string(),
           repo: z.string().optional(),
@@ -53,6 +55,7 @@ export function parseOpenAgents(result: unknown): { agents: OpenAgent[]; truncat
       kind: a.kind,
       agent: a.agent,
       status: STATUS[a.state],
+      ...(a.kind === 'terminal' && a.paneKey ? { paneKey: a.paneKey } : {}),
       worktreeId: a.worktreeId,
       workspace: a.workspace,
       repo: a.repo ?? null,

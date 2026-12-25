@@ -1,3 +1,4 @@
+import { terminalLaunchSupport } from '@pitter/orca-client'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type {
@@ -103,6 +104,11 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), read: this.deps.readAgentVisual }
   }
 
+  /** 터미널에 붙이는 파일용: 그 기기의 연결과 올리기. */
+  terminalFilesFor(id: string): { conn: OrcaConnection; files: OrcaDeps['terminalFiles'] } {
+    return { conn: this.connection(id), files: this.deps.terminalFiles }
+  }
+
   /** 음성 입력용: 그 기기의 연결과 orca 받아쓰기. */
   speechFor(id: string): { conn: OrcaConnection; speech: OrcaDeps['speech'] } {
     return { conn: this.connection(id), speech: this.deps.speech }
@@ -179,13 +185,16 @@ export class HostsService extends EventEmitter {
         .sort((a, b) => Number(b.isMain) - Number(a.isMain))
         .map((w) => ({
           id: w.id,
+          rootPath: w.path,
           branch: w.branch,
           isMain: w.isMain,
           displayName: w.displayName ?? w.branch,
           ...(w.parentId ? { parentId: w.parentId } : {}),
           ...(w.pinned ? { pinned: true as const } : {}),
           terminals: [
-            ...terminals.filter((t) => t.live && t.worktreeId === w.id).map((t) => ({ id: t.handle, title: t.title })),
+            ...terminals
+              .filter((t) => t.live && t.worktreeId === w.id)
+              .map((t) => ({ id: t.handle, title: t.title, ...(t.paneTitle ? { paneTitle: t.paneTitle } : {}) })),
             ...sessions.filter((s) => s.worktreeId === w.id).map(daemonTerminal),
           ],
         })),
@@ -293,6 +302,8 @@ function summarize(stored: StoredHost, state: HostState): HostSummary {
         ...base,
         state: 'connected',
         appVersion: state.version.appVersion,
+        terminalLaunch: terminalLaunchSupport(state.capabilities),
+        ...(state.terminalHost ? { terminalHost: state.terminalHost } : {}),
         verified: state.version.verified,
         latencyMs: state.latencyMs,
       }

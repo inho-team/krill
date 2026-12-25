@@ -721,7 +721,7 @@ const agentTip = (s: AgentSummary) => (s.lastMessage ? `${s.title}\n${s.lastMess
 function AgentRow(p: { s: AgentSummary; level: number; guide: Guide; onOpen(): void; onSpace?: () => void }) {
   const { s } = p
   return (
-    <div className="row" data-kind="agent" style={{ display: 'flex', alignItems: 'center' }}>
+    <div className="row" data-kind="agent" data-session={s.sessionId} style={{ display: 'flex', alignItems: 'center' }}>
       <Guides {...p.guide} />
       <button
         {...navRow(p.level)}

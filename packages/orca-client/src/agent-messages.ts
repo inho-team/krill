@@ -135,10 +135,20 @@ export async function waitForAgent(
 }
 
 /** 최근 대화를 오래된 것부터 읽는다. */
-export async function readAgent(conn: OrcaConnection, a: { id: string; limit: number }): Promise<ReadResult> {
+export async function readAgent(
+  conn: OrcaConnection,
+  a: { id: string; limit: number; terminalOnly?: boolean },
+): Promise<ReadResult> {
   const method = 'agent.read'
   const response = await callOrcaRaw(conn, method, { id: a.id, limit: a.limit }, { capabilities })
-  const r = expectShape(method, resultOf(method, response), ReadShape)
+  const raw = resultOf(method, response)
+  if (a.terminalOnly)
+    expectShape(
+      method,
+      raw,
+      z.object({ kind: z.literal('terminal'), source: z.literal('transcript'), orcaSessionId: z.literal(a.id) }),
+    )
+  const r = expectShape(method, raw, ReadShape)
   return {
     kind: r.kind,
     limited: r.limited,

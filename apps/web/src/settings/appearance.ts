@@ -9,9 +9,19 @@ export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLig
   root.style.setProperty('--pitter-accent', s.accent)
 }
 
-export function terminalFontOf(s: PitterSettings): { fontFamily: string; fontSize: number } {
+export function terminalFontOf(
+  s: PitterSettings,
+  platform = navigator.platform,
+): { fontFamily: string; fontSize: number } {
   const base = "'JetBrains Mono', ui-monospace, monospace"
-  return { fontFamily: s.terminalFont === 'd2coding' ? `D2Coding, ${base}` : base, fontSize: s.terminalSize }
+  const system = platform.startsWith('Win')
+    ? "'Cascadia Mono', Consolas"
+    : platform.startsWith('Linux')
+      ? "'DejaVu Sans Mono', 'Liberation Mono'"
+      : "'SF Mono', Menlo, Monaco"
+  const family =
+    s.terminalFont === 'system' ? system + ', ' + base : s.terminalFont === 'd2coding' ? 'D2Coding, ' + base : base
+  return { fontFamily: family, fontSize: s.terminalSize }
 }
 
 /** 막대 색(4.9절): 80% 이상 빨강, 60% 이상 강조색, 그 밑 초록. */
