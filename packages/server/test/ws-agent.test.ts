@@ -479,3 +479,27 @@ test('비서가 맡은 티켓과 단계는 메인 대화가 아니라 따로 연
   expect((await (await fetch(`${t.server.url}/api/v1/teams`, { headers: t.auth })).json()).assistant).toEqual(main)
   t.ws.close()
 })
+
+test('메인 대화가 열려 있으면 Bot으로 새로 연 세션은 맡은 일로 적는다', async () => {
+  const t = await open()
+  const { members } = (await (
+    await fetch(t.server.url + '/api/v1/members', {
+      method: 'POST',
+      headers: { ...t.auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: '서하', engine: 'claude' }),
+    })
+  ).json()) as { members: { id: string }[] }
+  const ask = { type: 'agent.create', hostId: t.hostId, agent: 'claude', text: 'x', memberId: members[0]!.id }
+  t.send({ ...ask, reqId: 'one', worktreeId: 'wt-1' })
+  const main = { hostId: t.hostId, worktreeId: 'wt-1', sessionId: 'sess-new' }
+  await t.until((m) => m.type === 'teams.changed' && m.members[0]?.session?.sessionId === 'sess-new')
+  await t.until(() => t.fake.statusSubs.length > 0)
+  t.fake.statusSubs[0]!.sink.onSnapshot([{ ...main, agent: 'claude', status: 'idle', title: 'x', updatedAt: 1 }])
+  t.fake.deps.createAgentSession = async () => ({ sessionId: 'sess-2', fence: 1 })
+  t.send({ ...ask, reqId: 'two', worktreeId: 'wt-2' })
+  const m = await t.until((x) => x.type === 'teams.changed' && !!x.members[0]?.works)
+  expect(m).toMatchObject({
+    members: [{ session: main, works: [{ hostId: t.hostId, worktreeId: 'wt-2', sessionId: 'sess-2' }] }, {}],
+  })
+  t.ws.close()
+})

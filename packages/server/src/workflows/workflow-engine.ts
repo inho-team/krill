@@ -10,6 +10,7 @@ import {
   unrunnable,
   type AgentStatus,
   type Member,
+  type SessionBinding,
   type TeamsSnapshot,
   type Ticket,
   type TicketPatch,
@@ -26,17 +27,15 @@ export type TicketEvent = { kind: 'created' | 'status' | 'assigned'; ticket: Tic
 /** 에이전트 세션 다루기(서버 index가 orca로 잇는다). */
 export type AgentPort = {
   /**
-   * 팀원에게 글을 보낸다. 묶인 세션이 살아 있으면 그 세션, 아니면 ref 워크트리에 새 세션을 만들어 묶는다.
-   * 보낸 세션을 돌려준다.
+   * 팀원에게 일을 맡긴다. open은 이 실행이 이미 연 세션이고, 없으면 ref 워크트리에 새 세션을 만든다.
+   * 사람과 이어 가는 메인 대화에는 보내지 않는다. 보낸 세션을 돌려준다.
    */
   dispatch(
     member: Member,
     ref: { hostId: string; worktreeId: string } | null,
     text: string,
-  ): Promise<{
-    hostId: string
-    sessionId: string
-  }>
+    open?: SessionBinding,
+  ): Promise<SessionBinding>
   status(hostId: string, sessionId: string): AgentStatus | undefined
 }
 
@@ -104,6 +103,8 @@ type Live = {
   followups?: Followups
   brief?: string
   lastMember?: string
+  /** 이 실행에서 팀원마다 연 세션. 다음 단계를 여기에 이어 보낸다. */
+  chats: Map<string, SessionBinding>
   done: boolean
   /** complete 중첩 깊이. 가장 바깥에서만 끝났는지 본다. */
   nest: number
@@ -386,6 +387,7 @@ export class WorkflowEngine {
       pending: new Set(),
       done: false,
       nest: 0,
+      chats: new Map(),
     }
     this.lives.set(run.id, l)
     this.chains.set(run.id, chain)
@@ -698,14 +700,20 @@ export class WorkflowEngine {
     const teams = this.o.teams.snapshot().teams
     const own = l.wf.scope === 'team' ? teams.find((t) => t.id === l.wf.ownerId)?.defaultSpace : undefined
     const any = teams.find((t) => t.memberIds.includes(m.id) && t.defaultSpace)?.defaultSpace
-    const bound = m.session ? { hostId: m.session.hostId, worktreeId: m.session.worktreeId } : null
+    const last = m.session ?? m.works?.[0]
+    const bound = last ? { hostId: last.hostId, worktreeId: last.worktreeId } : null
     return own ?? any ?? bound
+  }
+
+  /** 이 실행에서 이 팀원이 연 세션. 닫혔으면 없는 것으로 본다. */
+  private chatOf(l: Live, m: Member): SessionBinding | undefined {
+    const b = l.chats.get(m.id)
+    return b && this.o.agents.status(b.hostId, b.sessionId) !== undefined ? b : undefined
   }
 
   /** 이 팀원이 일할 기기의 사용량을 본다. */
   private allowance(l: Live, m: Member): Allowance {
-    const live = m.session && this.o.agents.status(m.session.hostId, m.session.sessionId) !== undefined
-    const hostId = live ? m.session?.hostId : this.spaceFor(l, m)?.hostId
+    const hostId = (this.chatOf(l, m) ?? this.spaceFor(l, m))?.hostId
     return hostId === undefined ? 'ok' : (this.o.allowance?.(hostId, m.engine) ?? 'ok')
   }
 
@@ -734,7 +742,6 @@ export class WorkflowEngine {
         (l.wf.id.startsWith('calendar:') && !(team ? team.defaultSpace : this.spaceFor(l, selected))))
     const isolated = !!this.o.work && n.kind.startsWith('agent.') && n.config.chatOnly === false
     const m = isolated || textOnly || team ? selected : this.withinLimit(l, selected)
-    const live = m.session && this.o.agents.status(m.session.hostId, m.session.sessionId) !== undefined
     const pinned = n.config.workspace as { hostId: string; worktreeId: string } | undefined
     const owner = this.o.teams.snapshot().teams.find((t) => l.wf.scope === 'team' && t.id === l.wf.ownerId)
     const ref = isolated ? (pinned ?? (team ?? owner)?.defaultSpace) : team ? team.defaultSpace : this.spaceFor(l, m)
@@ -745,13 +752,11 @@ export class WorkflowEngine {
       throw new StepError('실행할 워크트리를 지정하세요.')
     if (team && !textOnly) {
       if (!ref) throw new StepError(team.name + ' 기본 스페이스를 지정하거나 대화 전용을 선택하세요.')
-      if (!isolated && live && (ref.hostId !== m.session?.hostId || ref.worktreeId !== m.session.worktreeId))
-        throw new StepError('팀 리드의 실행 세션과 팀 스페이스가 다릅니다.')
       if (this.o.allowance && this.o.allowance(ref.hostId, m.engine) !== 'ok')
         throw new StepError('팀 리드의 사용량 설정을 확인하세요.')
     }
     if (textOnly && !this.o.chat) throw new StepError('대화 전용 실행을 지원하지 않습니다.')
-    if (!textOnly && !live && !ref) throw new StepError(`${m.name}에게 쓸 팀 기본 스페이스가 없다`)
+    if (!textOnly && !ref && !this.chatOf(l, m)) throw new StepError(`${m.name}에게 쓸 팀 기본 스페이스가 없다`)
     const ids = n.config.reviewTargets
     const sources = reviewSources(l.wf, n.id)
     const targets = Array.isArray(ids) ? ids.map((id) => sources.find((s) => s.id === id)) : []
@@ -872,16 +877,7 @@ export class WorkflowEngine {
           })
         return
       }
-      void this.o.agents
-        .dispatch(m, ref ?? null, prompt)
-        .then((s) => {
-          a.hostId = s.hostId
-          a.sessionId = s.sessionId
-        })
-        .catch((e: Error) => {
-          this.fail(l, n.id, e.message)
-          this.save(l)
-        })
+      this.dispatch(l, n, m, a, prompt, ref ?? null, !!team)
     }
     l.lastMember = m.id
     l.run.steps[n.id] = 'running'
@@ -890,6 +886,36 @@ export class WorkflowEngine {
     if (this.memberBusy(m.id, a.resource)) a.queued = send
     l.active.set(n.id, a)
     if (!a.queued) send()
+  }
+
+  /** 이 실행이 연 세션에 이어 보내거나 새 세션을 열어 맡긴다. 메인 대화는 쓰지 않는다. */
+  private dispatch(
+    l: Live,
+    n: WorkflowNode,
+    m: Member,
+    a: Extract<Active, { kind: 'agent' }>,
+    prompt: string,
+    ref: { hostId: string; worktreeId: string } | null,
+    /** 팀에 맡긴 단계는 팀 스페이스에서 한다. 다른 곳에 연 세션은 이어 쓰지 않는다. */
+    fixed: boolean,
+  ): void {
+    const open = this.chatOf(l, m)
+    const here = !fixed || (open?.hostId === ref?.hostId && open?.worktreeId === ref?.worktreeId)
+    void this.o.agents
+      .dispatch(m, ref, prompt, here ? open : undefined)
+      .then((s) => {
+        a.hostId = s.hostId
+        a.sessionId = s.sessionId
+        l.chats.set(m.id, s)
+        const sessions = (l.run.sessions ??= [])
+        if (!sessions.some((x) => x.sessionId === s.sessionId && x.nodeId === n.id))
+          sessions.push({ ...s, memberId: m.id, nodeId: n.id })
+        if (!l.done) this.save(l)
+      })
+      .catch((e: Error) => {
+        this.fail(l, n.id, e.message)
+        this.save(l)
+      })
   }
 
   private memberBusy(memberId: string, resource?: string): boolean {

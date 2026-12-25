@@ -5,6 +5,7 @@ import {
   DEFAULT_PERSONALITY,
   MemberInput,
   MemberPatch,
+  memberOf,
   memberSession,
   memberStatus,
   TeamInput,
@@ -67,6 +68,20 @@ describe('팀원 상태', () => {
     expect(memberStatus(bound, { h: [] })).toBe('idle')
     expect(memberSession(bound, { h: [session('idle')] })?.sessionId).toBe('s')
     expect(memberSession(bound, {})).toBeUndefined()
+  })
+
+  test('맡은 일의 세션도 상태에 넣고, 답을 기다리는 것을 먼저 고른다', () => {
+    const at = (sessionId: string) => ({ hostId: 'h', worktreeId: 'w', sessionId })
+    const named = (sessionId: string, status: AgentSummary['status']) => ({ ...session(status), sessionId })
+    const m = member({ session: at('main'), works: [at('new'), at('old')] })
+    const pick = (...all: AgentSummary[]) => [memberStatus(m, { h: all }), memberSession(m, { h: all })?.sessionId]
+    expect(pick(named('main', 'idle'), named('new', 'working'))).toEqual(['work', 'main'])
+    expect(pick(named('main', 'working'), named('old', 'attention'))).toEqual(['need', 'old'])
+    expect(pick(named('new', 'idle'), named('old', 'working'))).toEqual(['work', 'old'])
+    expect(pick(named('other', 'working'))).toEqual(['idle', undefined])
+    expect(memberOf([m], at('old'))).toBe(m)
+    expect(memberOf([m], { ...at('old'), hostId: 'h2' })).toBeUndefined()
+    expect(memberOf([m], { hostId: 'h', sessionId: undefined })).toBeUndefined()
   })
 
   test('첫 메시지는 지시문 뒤에 사용자 글', () => {
