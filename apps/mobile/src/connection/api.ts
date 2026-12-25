@@ -20,6 +20,8 @@ import {
   type CreatedWorktree,
   type CreateWorktree,
   type AppPaired,
+  type AppPushInput,
+  type AppPushStatus,
   type ChannelAction,
   type ChannelSnapshot,
   type ConflictFix,
@@ -312,6 +314,24 @@ export function awake(doFetch: Fetch, c: Credentials) {
   return {
     get: () => send({}),
     set: (setting: AwakeSetting) => send({ method: 'PUT', body: setting }),
+  }
+}
+
+/** 이 폰 앱의 알림 등록. 옛 서버에는 없는 주소라 거절된다. */
+export function appPush(doFetch: Fetch, c: Credentials) {
+  const send = async (init: Parameters<typeof call>[3]): Promise<AppPushStatus> => {
+    const v = (await call(doFetch, c.origin, '/api/v1/push/app', { token: c.token, ...init })) as Partial<AppPushStatus>
+    if (typeof v !== 'object' || v === null || typeof v.subscribed !== 'boolean' || !v.ready)
+      throw new RequestFailed('refused')
+    return v as AppPushStatus
+  }
+  return {
+    status: () => send({}),
+    enable: (body: AppPushInput) => send({ method: 'POST', body }),
+    disable: () => send({ method: 'DELETE' }),
+    /** Apple이나 Google이 받지 않으면 push_failed로 실패한다. */
+    test: () =>
+      call(doFetch, c.origin, '/api/v1/push/app/test', { method: 'POST', token: c.token, body: {}, timeoutMs: 25_000 }),
   }
 }
 
