@@ -28,7 +28,7 @@ const snapshot = async (id: string): Promise<Checkpoint> => {
   detach()
   return found!
 }
-const ops: Record<string, (...params: any[]) => unknown> = {
+const ops: Record<string, (...params: never[]) => unknown> = {
   list: () => manager.list(),
   create: (opts) => manager.create(opts),
   // 답한 직후 강제 종료해도 입력이 남게 호스트가 받은 것까지 확인한다. 호스트는 명령을 순서대로 처리한다.
@@ -46,7 +46,7 @@ const reply = (message: object) => writeSync(1, `${JSON.stringify(message)}\n`)
 let queue: Promise<void> = Promise.resolve()
 createInterface({ input: process.stdin }).on('line', (line) => {
   queue = queue.then(async () => {
-    const { op, params } = JSON.parse(line) as { op: string; params: unknown[] }
+    const { op, params } = JSON.parse(line) as { op: string; params: never[] }
     try {
       reply({ value: (await ops[op]!(...params)) ?? null })
     } catch (e) {
