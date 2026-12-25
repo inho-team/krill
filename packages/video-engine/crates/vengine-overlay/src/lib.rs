@@ -4,6 +4,7 @@ mod layer;
 mod page;
 mod prep;
 mod receipt;
+pub mod schema;
 mod search;
 mod spec;
 mod wrap;
