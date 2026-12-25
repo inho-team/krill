@@ -1,6 +1,53 @@
 import { expect, test } from '@playwright/test'
 
 export function registerTerminalViewsTests() {
+  for (const method of ['단추', 'Esc']) {
+    test(`터미널 채팅에서 ${method}로 작업을 멈추고 초안과 현재 칸을 유지한다`, async ({ page }) => {
+      await page.goto('/?mock=1&lang=en&chat=terminal-stop')
+      await page.locator('[data-kind="terminal"]').first().click()
+      await page.getByRole('button', { name: 'Switch to chat' }).click()
+      const card = page.locator('.terminal-compose')
+      const stop = card.getByRole('button', { name: /^Stop Codex/ })
+      const input = card.locator('textarea')
+      await expect(stop).toBeEnabled()
+      if (method === '단추') await stop.click()
+      else {
+        await input.fill('Keep the draft')
+        await expect(stop).toHaveCount(0)
+        await input.press('Escape')
+      }
+      await expect(card.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
+      await expect(input).toHaveValue(method === 'Esc' ? 'Keep the draft' : '')
+      await expect(page.getByRole('log').locator('[data-item="user"]')).toHaveCount(1)
+      await expect(page.getByRole('button', { name: 'Switch to terminal' })).toBeVisible()
+      if (method === 'Esc') await expect(card.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+    })
+  }
+
+  test('정지 응답을 잃으면 재시도를 막고 터미널로 돌아갈 수 있다', async ({ page }) => {
+    await page.goto('/?mock=1&lang=en&chat=terminal-stop-unknown')
+    await page.locator('[data-kind="terminal"]').first().click()
+    await page.getByRole('button', { name: 'Switch to chat' }).click()
+    const card = page.locator('.terminal-compose')
+    const stop = card.getByRole('button', { name: /^Stop Codex/ })
+    await stop.click()
+    await expect(card.getByRole('alert')).toContainText('Could not confirm')
+    await expect(stop).toBeDisabled()
+    await page.getByRole('button', { name: 'Switch to terminal' }).click()
+    await expect(page.locator('[data-terminal]').first()).toBeVisible()
+  })
+
+  test('터미널이 승인을 기다리면 Esc로 요청을 거절하지 않는다', async ({ page }) => {
+    await page.goto('/?mock=1&lang=en&chat=terminal-request')
+    await page.locator('[data-kind="terminal"]').first().click()
+    await page.getByRole('button', { name: 'Switch to chat' }).click()
+    const card = page.locator('.terminal-compose')
+    await expect(card.getByText(/pending request/)).toBeVisible()
+    await card.locator('textarea').press('Escape')
+    await expect(card.getByRole('button', { name: /^Stop Codex/ })).toHaveCount(0)
+    await expect(card.getByText(/pending request/)).toBeVisible()
+  })
+
   test('같은 터미널에서 20번 전환하고 초안과 입력 대상을 유지한다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind="terminal"]').first().click()

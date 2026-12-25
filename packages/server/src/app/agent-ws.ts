@@ -256,6 +256,7 @@ async function controlAgent(
         a.sessionId,
         calling(opts, a.text, opts.watcher.find(a.hostId, a.sessionId), a),
         opts.files.take(a.files),
+        !a.immediate,
       )
       if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
       return

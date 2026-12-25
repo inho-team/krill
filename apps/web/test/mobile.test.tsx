@@ -244,12 +244,16 @@ test('mobile settings: usage cards, theme, alerts, language and back', async () 
   expect(screen.getByText('62%')).toBeTruthy()
   expect(screen.getByText('1 connected')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Light' }))
+  fireEvent.change(screen.getByLabelText('Send shortcut'), { target: { value: 'shift-enter' } })
+  fireEvent.click(screen.getByLabelText('Queue follow-ups while working'))
   fireEvent.click(screen.getByLabelText('Needs-you alerts'))
   fireEvent.click(screen.getByLabelText('Alert at 80% of limit'))
   fireEvent.click(screen.getByRole('button', { name: '한국어' }))
   await flush()
   expect(fake.settingsCalls).toEqual([
     { theme: 'light' },
+    { chatSendShortcut: 'shift-enter' },
+    { chatQueueFollowUps: false },
     { notify: { needsYou: false } },
     { usage: { alert80: false } },
   ])

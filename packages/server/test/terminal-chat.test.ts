@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   resolveTerminalChat: vi.fn(),
   readTerminalChat: vi.fn(),
   sendTerminalChat: vi.fn(),
+  stopTerminalChat: vi.fn(),
 }))
 vi.mock('@pitter/orca-client', () => mocks)
 const caps = ['terminal.agent-id.v1', 'terminal.send-approval-guard.v1']
@@ -103,4 +104,17 @@ test('최근 기록이 밀려도 명령 직전 행의 ID를 유지하고 같은 
   const after = await ids('b', 'b', 'c')
   expect(after.slice(0, 2)).toEqual(before.slice(1))
   expect(after[2]).not.toBe(before[2])
+})
+
+test('정지 요청은 대상과 엔진만 받고 확인 기능이 있는 호스트로만 보낸다', async () => {
+  const action = { kind: 'stop', binding, agent: 'codex' } as const
+  const request = { v: 1, type: 'terminal.chat', reqId: 'r', hostId: 'h', terminalId: 't', action }
+  expect(ClientMessage.safeParse(request).success).toBe(true)
+  expect(ClientMessage.safeParse({ ...request, action: { ...action, text: 'ls' } }).success).toBe(false)
+  const connected = () => true
+  expect(await terminalConversation({}, [], 't', action, connected)).toBeNull()
+  expect(mocks.stopTerminalChat).not.toHaveBeenCalled()
+  await terminalConversation({}, caps, 't', action, connected)
+  expect(mocks.stopTerminalChat).toHaveBeenCalledWith({}, 't', binding, 'codex', connected)
+  expect(mocks.sendTerminalChat).not.toHaveBeenCalled()
 })

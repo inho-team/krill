@@ -285,7 +285,7 @@ export function createWsHandler(opts: WsOptions) {
                 opts.hosts.capabilities(hostId),
                 terminalId,
                 action,
-                () => Date.now() < deadline && connected(),
+                () => Date.now() < deadline && (action.kind === 'stop' ? current() : connected()),
                 action.kind === 'send' && action.files ? opts.files.take(action.files) : [],
               )
           const conversation =

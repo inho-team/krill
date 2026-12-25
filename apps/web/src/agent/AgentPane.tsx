@@ -61,6 +61,7 @@ export function AgentPane({
   const people = useMemo(() => callTargets({ teams, members }), [teams, members])
   const scroller = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
+  const queueControls = useRef<{ sendHead(): void }>(null)
   useLayoutEffect(() => {
     if (!active) return
     const quote = store.takeAgentQuote(tab)
@@ -312,6 +313,7 @@ export function AgentPane({
       <div ref={dock} className="chat-dock" data-prompts={pending.length || undefined}>
         {view.queue && (
           <QueueList
+            ref={queueControls}
             queue={view.queue}
             tight={tight}
             mobile={mobile}
@@ -408,9 +410,12 @@ export function AgentPane({
           onPermissionClick={() => toggle('permission')}
           voice={voice}
           compact={mobile}
-          onSend={(text, files) => {
+          {...(view.queue?.messages.length && active && !pending.length
+            ? { onSendHead: () => queueControls.current?.sendHead() }
+            : {})}
+          onSend={(text, files, queue) => {
             stick.follow()
-            return store.sendAgent(tab.id, text, files)
+            return store.sendAgent(tab.id, text, files, queue)
           }}
           onStop={() => store.stopAgent(tab.id)}
         />
