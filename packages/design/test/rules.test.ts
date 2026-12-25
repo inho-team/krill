@@ -75,6 +75,24 @@ test('target: 작고 붙어 있으면 걸린다', () => {
   expect(found(measured([button(0, 0, 20, 20), button(22, 0, 100, 40)]), 'target')).toEqual([])
 })
 
+test('target: 스크롤에 가려진 것은 보이는 부분만 이웃이다', () => {
+  const row = (y: number, seen?: { x: number; y: number; w: number; h: number }) => {
+    const n = button(0, y, 200, 32)
+    return { ...n, target: { inline: false, ...(seen ? { seen } : {}) } }
+  }
+  const small = button(10, 100, 20, 20)
+  expect(found(measured([small, row(112)]), 'target')).toEqual(['error 20×20'])
+  // 하단 막대 뒤로 이어진 줄: 전부 가려졌거나, 보이는 부분이 떨어져 있다.
+  expect(found(measured([small, row(112, { x: 0, y: 112, w: 200, h: 0 })]), 'target')).toEqual([])
+  expect(found(measured([small, row(70, { x: 0, y: 70, w: 200, h: 25 })]), 'target')).toEqual([])
+  // 함께 가려진 것끼리는 스크롤하면 붙어 보인다.
+  const off = (x: number) => ({
+    ...button(x, 900, 20, 20),
+    target: { inline: false, seen: { x, y: 900, w: 20, h: 0 } },
+  })
+  expect(found(measured([off(0), off(20)]), 'target')).toHaveLength(2)
+})
+
 test('target: 충분히 크거나, 홀로 있거나, 문장 속이거나, 꺼졌으면 걸리지 않는다', () => {
   expect(found(measured([button(0, 0, 24, 24), button(24, 0, 24, 24)]), 'target')).toEqual([])
   expect(found(measured([button(0, 0, 10, 10)]), 'target')).toEqual([])

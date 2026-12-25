@@ -26,6 +26,8 @@ import {
   type CliBrowserResult,
   type CliBrowserSpace,
   type CliBrowserWait,
+  type DesignSize,
+  type Measured,
 } from '@pitter/protocol'
 import { parseSite, siteOf } from './browser-site.js'
 import { BrowserError } from './browser-url.js'
@@ -33,6 +35,8 @@ import type { BrowserService } from './browser.js'
 
 export type Driver = {
   run(action: BrowserPageAction, signal: AbortSignal): Promise<ActionResult>
+  /** 지금 화면을 잰다. */
+  measure(size: DesignSize, focus: boolean, signal: AbortSignal): Promise<Measured>
   /** 조작하는 쪽을 바꾼다. */
   control(who: Operator): Promise<void>
   /** 원격 화면의 입력. */
@@ -221,11 +225,7 @@ export class BrowserAgents {
   }
 
   async act(runId: string, input: CliBrowserAct): Promise<CliBrowserResult> {
-    const s = [...this.spaces.values()].find((x) => x.run?.id === runId)
-    if (!s) throw new BrowserError('run_ended', '이 실행은 이미 끝났다. 스크립트를 다시 실행한다.')
-    const { signal } = s.run!.stop
-    // 제어권이 바뀐 실행은 돌려받은 뒤에도 이어지지 않는다.
-    signal.throwIfAborted()
+    const { s, signal } = this.running(runId)
     s.busy++
     try {
       const done = await this.perform(s, input, signal)
@@ -236,6 +236,29 @@ export class BrowserAgents {
       s.busy--
       s.used = this.now()
     }
+  }
+
+  /** 실행 중인 공간의 페이지를 잰다. 스크립트가 아니라 UI 검사만 부른다. */
+  async measure(runId: string, name: string, size: DesignSize, focus: boolean): Promise<Measured> {
+    const { s, signal } = this.running(runId)
+    s.busy++
+    try {
+      const driver = await this.driver(this.page(s, name).id)
+      signal.throwIfAborted()
+      return await driver.measure(size, focus, signal)
+    } finally {
+      s.busy--
+      s.used = this.now()
+    }
+  }
+
+  private running(runId: string): { s: Space; signal: AbortSignal } {
+    const s = [...this.spaces.values()].find((x) => x.run?.id === runId)
+    if (!s) throw new BrowserError('run_ended', '이 실행은 이미 끝났다. 스크립트를 다시 실행한다.')
+    const { signal } = s.run!.stop
+    // 제어권이 바뀐 실행은 돌려받은 뒤에도 이어지지 않는다.
+    signal.throwIfAborted()
+    return { s, signal }
   }
 
   /**

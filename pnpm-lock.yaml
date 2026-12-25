@@ -39,6 +39,9 @@ importers:
 
   apps/desktop:
     devDependencies:
+      '@pitter/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@pitter/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

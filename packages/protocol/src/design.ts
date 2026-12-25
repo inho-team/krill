@@ -34,8 +34,8 @@ export type MeasuredNode = {
   disabled?: true
   /** 말줄임표와 스크롤 없이 잘린 폭과 높이(px). */
   cut?: { x: number; y: number }
-  /** 누르는 요소. inline은 문장 속 링크다. */
-  target?: { inline: boolean }
+  /** 누르는 요소. inline은 문장 속 링크다. seen은 스크롤 상자에 일부나 전부가 가려졌을 때 보이는 부분이다. */
+  target?: { inline: boolean; seen?: { x: number; y: number; w: number; h: number } }
   /** 낱말 가운데에서 바뀐 줄. '저/장'처럼 앞뒤 글자를 적는다. */
   broken?: string[]
   /** 색을 스스로 정한 속성과 값. */

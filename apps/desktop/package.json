@@ -14,6 +14,7 @@
     "dist": "pnpm --filter @pitter/web build && node scripts/build.mjs && node ../../packages/video-engine/scripts/build.mjs && electron-builder --mac dir && bash scripts/sign-local.sh dist/mac-arm64/Pitter.app"
   },
   "devDependencies": {
+    "@pitter/design": "workspace:*",
     "@pitter/protocol": "workspace:*",
     "@pitter/server": "workspace:*",
     "@playwright/test": "^1.58.0",

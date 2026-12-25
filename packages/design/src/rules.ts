@@ -105,9 +105,16 @@ function crowded(r: Rect, other: Rect): boolean {
   return small(other) && near(o.x, o.y, TARGET_PX)
 }
 
+/** 스크롤에 가려진 줄은 자리만 이어질 뿐 보이는 단추의 이웃이 아니다. 가려진 것끼리는 온 자리로 견준다. */
+function beside(n: MeasuredNode, other: MeasuredNode): boolean {
+  const seen = other.target?.seen
+  if (n.target?.seen) return !!seen && crowded(n.rect, other.rect)
+  return (!seen || (seen.w > 0 && seen.h > 0)) && crowded(n.rect, seen ?? other.rect)
+}
+
 function target(n: MeasuredNode, targets: MeasuredNode[]): Verdict {
   if (!n.target || n.target.inline || n.disabled || !small(n.rect)) return NONE
-  if (!targets.some((o) => o !== n && crowded(n.rect, o.rect))) return NONE
+  if (!targets.some((o) => o !== n && beside(n, o))) return NONE
   const value = `${Math.round(n.rect.w)}×${Math.round(n.rect.h)}`
   return [
     {

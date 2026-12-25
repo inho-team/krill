@@ -25,6 +25,7 @@ async function rig() {
     run: async (a, signal) => (await next.shift()?.(a, signal)) ?? { receipt: {} },
     control: async (who) => void fake.calls.push(`driver ${who}`),
     input: (m) => void fake.calls.push(`input ${m.type}`),
+    measure: () => Promise.reject(new Error('재지 않는다')),
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},

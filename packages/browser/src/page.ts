@@ -1,4 +1,12 @@
-import type { BrowserMark, BrowserPageAction, BrowserPick, BrowserPickStep, BrowserReceipt } from '@pitter/protocol'
+import type {
+  BrowserMark,
+  BrowserPageAction,
+  BrowserPick,
+  BrowserPickStep,
+  BrowserReceipt,
+  DesignSize,
+  Measured,
+} from '@pitter/protocol'
 import type { Cdp } from './cdp.js'
 import { ActionError } from './errors.js'
 import { Frames, type FrameRef, type Page } from './frames.js'
@@ -15,6 +23,7 @@ import {
   setGuard,
 } from './in-page.js'
 import { parseKeys } from './keys.js'
+import { measurePage, type Probe } from './measure.js'
 import { markElements, pickElement, stepElement, type Mouse, type Picked } from './pick.js'
 import {
   parsePick,
@@ -51,6 +60,7 @@ type Problem = { error?: string; by?: string; use?: string; options?: string[] }
 const ACTION_MS = 10_000
 const LOAD_MS = 30_000
 const EVALUATE_MS = 5000
+const MEASURE_MS = 30_000
 const SNAPSHOT_MAX = 12_000
 const RESULT_MAX = 200_000
 const FULL_HEIGHT_MAX = 10_000
@@ -139,6 +149,13 @@ export class PageDriver {
   /** 한 페이지의 동작은 차례로 한다. */
   run(action: BrowserPageAction, signal: AbortSignal): Promise<ActionResult> {
     const next = this.queue.then(() => this.perform(action, signal))
+    this.queue = next.catch(() => {})
+    return next
+  }
+
+  /** 지금 화면의 글자·바탕·크기와, focus면 Tab으로 옮긴 겉모습까지 잰다. size는 이미 맞춰 둔 크기다. */
+  measure(size: DesignSize, focus: boolean, signal: AbortSignal): Promise<Measured> {
+    const next = this.queue.then(() => this.gauge(size, focus, signal))
     this.queue = next.catch(() => {})
     return next
   }
@@ -378,16 +395,7 @@ export class PageDriver {
     const run: Run = { signal, deadline: Date.now() + ms, notes: [] }
     this.check(run)
     if (action.do === 'dialog') return { receipt: await this.answer(run, action) }
-    // 붙는 동안 뜬 창도 동작을 시작하기 전이므로 같은 오류로 알린다.
-    if (!this.dialog)
-      await this.race(run, this.begin()).catch((e: unknown) => {
-        if (!(e instanceof DialogOpened) && !this.dialog) throw e
-      })
-    if (this.dialog)
-      throw new ActionError(
-        'dialog_open',
-        `${this.dialog.type} 창이 떠 있다: ${JSON.stringify(this.dialog.message)}. acceptDialog()나 dismissDialog()로 먼저 답한다.`,
-      )
+    await this.ready(run)
     this.chooser = false
     let value: unknown
     try {
@@ -409,6 +417,20 @@ export class PageDriver {
       },
       ...(run.point ? { point: run.point } : {}),
     }
+  }
+
+  /** 페이지에 붙고, 답을 기다리는 창이 없는지 본다. */
+  private async ready(run: Run): Promise<void> {
+    // 붙는 동안 뜬 창도 동작을 시작하기 전이므로 같은 오류로 알린다.
+    if (!this.dialog)
+      await this.race(run, this.begin()).catch((e: unknown) => {
+        if (!(e instanceof DialogOpened) && !this.dialog) throw e
+      })
+    if (this.dialog)
+      throw new ActionError(
+        'dialog_open',
+        `${this.dialog.type} 창이 떠 있다: ${JSON.stringify(this.dialog.message)}. acceptDialog()나 dismissDialog()로 먼저 답한다.`,
+      )
   }
 
   private async perform1(run: Run, a: Exclude<BrowserPageAction, { do: 'dialog' }>): Promise<unknown> {
@@ -501,6 +523,56 @@ export class PageDriver {
         return this.screenshot(run, a.full ?? false)
       case 'snapshot':
         return this.snapshot(run, a)
+    }
+  }
+
+  private async gauge(size: DesignSize, focus: boolean, signal: AbortSignal): Promise<Measured> {
+    const run: Run = { signal, deadline: Date.now() + MEASURE_MS, notes: [] }
+    await this.ready(run)
+    type Send = (method: string, params: object) => ReturnType<Cdp['send']>
+    const using = (send: Send, world: () => Promise<number>): Pick<Probe, 'evaluate' | 'media'> => ({
+      evaluate: async (expression) => {
+        const contextId = await world()
+        const r = await send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true })
+        if (r.exceptionDetails)
+          throw new Error(`화면을 재지 못했다: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`)
+        return r.result.value
+      },
+      media: async (features) => void (await send('Emulation.setEmulatedMedia', { features })),
+    })
+    const top = () => ({ sessionId: undefined, frameId: this.mainFrame, loaderId: this.main.loader })
+    try {
+      return await measurePage(
+        {
+          ...using(
+            (m, p) => this.call(run, m, p),
+            () => this.world(run, top()),
+          ),
+          tab: async (back) => {
+            const key = parseKeys(back ? 'Shift+Tab' : 'Tab')
+            await this.call(run, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
+            await this.call(run, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+          },
+          pause: (ms) => this.pause(run, ms),
+          cleanup: async (undo) => {
+            const raw = using(
+              (m, p) => this.cdp.send(m, p),
+              async () => this.worlds.get(this.mainFrame) ?? 0,
+            )
+            // 경고 창이 뜬 페이지는 답하지 않는다. 명령은 보내 두고 오래 붙잡히지 않는다.
+            await Promise.race([undo(raw).catch(() => {}), sleep(CONTROL_MS)])
+          },
+          gone: (e) => e instanceof Gone,
+        },
+        size,
+        focus,
+      )
+    } catch (e) {
+      if (e instanceof Gone) throw new ActionError('navigation_failed', '재는 사이에 페이지가 바뀌었다. 다시 잰다.')
+      const d = this.dialog as Dialog | undefined
+      if (e instanceof DialogOpened)
+        throw new ActionError('dialog_open', `${d?.type} 창이 떴다: ${JSON.stringify(d?.message)}. 먼저 답한다.`)
+      throw e
     }
   }
 

@@ -30,6 +30,7 @@ async function rig() {
   const driver: Driver = {
     run: async () => ({ receipt: {} }),
     control: async () => {},
+    measure: () => Promise.reject(new Error('재지 않는다')),
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},

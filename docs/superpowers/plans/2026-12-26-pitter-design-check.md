@@ -76,7 +76,7 @@ export type MeasuredNode = {
   /** 말줄임표와 스크롤 없이 잘린 폭과 높이(px). */
   cut?: { x: number; y: number }
   /** 누르는 요소. inline은 문장 속 링크다. */
-  target?: { inline: boolean }
+  target?: { inline: boolean; seen?: { x: number; y: number; w: number; h: number } } // seen: 스크롤에 가려졌을 때 보이는 부분
   /** 낱말 가운데에서 바뀐 줄. '저/장'처럼 앞뒤 글자를 적는다. */
   broken?: string[]
   /** 색을 스스로 정한 속성과 값. */
@@ -157,28 +157,34 @@ export type DesignReport = {
 
 ## 작업 5: 페이지에서 재기
 
-- [ ] `measure.ts`의 `MEASURE`: 문서를 `this`로 받아 `nodes`와 `document`를 돌려주는 글. 열린 shadow DOM 안으로 들어간다. 보이지 않는 요소는 뺀다. 5,000개에서 멈추고 남은 수를 준다.
+- [x] `measure.ts`의 `MEASURE`: 문서를 `this`로 받아 `nodes`와 `document`를 돌려주는 글. 열린 shadow DOM 안으로 들어간다. 보이지 않는 요소는 뺀다. 5,000개에서 멈추고 남은 수를 준다.
   - 글자는 자기 텍스트 노드가 있는 요소만 본다. 입력칸은 `placeholder`와 색만 보고 값은 읽지 않는다.
   - 바탕은 조상을 따라 불투명한 색이 나올 때까지 모은다. 그림, 그라데이션, `backdrop-filter`, `mix-blend-mode`, 1보다 작은 `opacity`가 끼면 `unknown`이다.
   - 화면 안에 있는 글자는 `elementsFromPoint`로 한 번 더 본다. 조상이 아닌 요소의 바탕이 글자 아래에 있으면 `unknown`이다.
   - 한글 줄바꿈은 글자마다 `Range.getClientRects`로 줄을 나눠, 앞뒤가 한글이고 사이에 빈칸이 없으면 적는다. `<br>`은 뺀다.
   - 선택자는 `id`, `data-testid`, 클래스, `nth-of-type` 순서로 만들고, 그 문서에서 하나만 맞는지 확인한다.
-- [ ] `measure.ts`의 `measure(page, size, signal)`: 움직임 줄이기를 켜고, `document.fonts.ready`를 기다리고, 틀마다 `MEASURE`를 돌려 합친다. 틀 안의 좌표는 맨 위 문서 기준으로 옮긴다. 다른 사이트의 틀과 `canvas`는 센다.
-- [ ] Tab 순서: 포커스 전 모양을 먼저 적고 Tab을 40번까지 보낸다. 이미 본 요소로 돌아오면 끝낸다. 주소가 바뀌면 멈추고 `focus: true`로 적는다. 끝나면 처음 포커스로 돌리고 움직임 설정을 되돌린다. 중간에 실패해도 되돌린다.
-- [ ] `PageDriver`에 `measure`를 잇는다. `run`과 같은 줄(`queue`)에 세워 다른 동작과 섞이지 않게 한다. 제한 시간은 30초다. `BrowserPageAction`에는 넣지 않는다.
-- [ ] `apps/desktop/test/site.ts`에 `/design-bad`(규칙마다 문제 하나)와 `/design-good`(비슷하지만 정상)을 더한다. `apps/desktop/test/design-check.test.ts`에서 심은 문제만 나오고, 정상 페이지에서는 나오지 않고, 다섯 번 재도 같은지 본다.
-- [ ] 시험: 같은 사이트의 틀, shadow DOM, 다른 사이트의 틀 개수, 입력칸의 값이 결과에 없음.
-- [ ] 커밋 `feat(browser): 페이지의 글자·바탕·크기·포커스를 잰다`
+- [x] `measure.ts`의 `measure(page, size, signal)`: 움직임 줄이기를 켜고, `document.fonts.ready`를 기다리고, 같은 출처의 틀은 `MEASURE`가 바로 들어가 재고 좌표를 맨 위 문서 기준으로 옮긴다. 다른 출처의 틀과 `canvas`는 센다. 크기는 바꾸지 않고, 부른 쪽이 바꾼 크기가 페이지에 닿았는지만 확인한다.
+- [x] Tab 순서: Tab을 40번까지 보내고, 포커스를 받았을 때와 떠난 뒤의 모양을 견준다. 포커스가 없던 페이지는 늘 첫 요소부터 본다. 이미 본 요소로 돌아오면 끝낸다. 주소가 바뀌면 멈추고 `focus: true`로 적는다. 끝나면 처음 포커스로 돌리고 움직임 설정을 되돌린다. 중간에 실패해도 되돌린다.
+- [x] `PageDriver`에 `measure`를 잇는다. `run`과 같은 줄(`queue`)에 세워 다른 동작과 섞이지 않게 한다. 제한 시간은 30초다. `BrowserPageAction`에는 넣지 않는다.
+- [x] `apps/desktop/test/site.ts`에 `/design-bad`(규칙마다 문제 하나)와 `/design-good`(비슷하지만 정상)을 더한다. `apps/desktop/test/design-check.test.ts`에서 심은 문제만 나오고, 정상 페이지에서는 나오지 않고, 다섯 번 재도 같은지 본다.
+- [x] 시험: 같은 사이트의 틀, shadow DOM, 다른 사이트의 틀 개수, 입력칸의 값이 결과에 없음.
+- [x] 커밋 `feat(browser): 페이지의 글자·바탕·크기·포커스를 잰다`
+- 만들며 정한 것
+  - 여러 줄을 적는 칸(편집기, 터미널)에서는 페이지가 Tab을 듣지 못하게 한다. 그러지 않으면 재다가 사용자의 글이 바뀐다.
+  - 글을 적는 칸은 커서가 포커스를 알리므로 `focus`로 지적하지 않는다.
+  - 다른 출처의 틀에 닿으면 Tab을 멈춘다. 그런 틀이 있으면 `focus`는 늘 "다 보지 못함"이다.
+  - 막이나 대화상자에 가려 누를 수 없는 단추는 `target`에서 빼고, 스크롤에 가려진 이웃은 보이는 부분만 견준다.
+  - 실제 앱에서 시험하려고 작업 6의 `BrowserAgents.measure`를 먼저 넣었다. `focus` 규칙을 고르지 않으면 Tab을 누르지 않는다.
 
 ## 작업 6: 서버
 
 - [ ] `BrowserAgents`에 둘을 더한다. 둘 다 그 실행이 살아 있을 때만 된다.
-  - `measure(runId, page): Promise<Measured>`
+  - [x] `measure(runId, page, size, focus): Promise<Measured>`(작업 5에서 넣음)
   - `setSize(runId, size | null)`. `null`은 원래 크기다. 사용자가 공간을 가져가면 지금 있는 `control`이 크기를 되돌린다.
 - [ ] 호스트의 크기 지우기는 `resize(spaceId, null)`로 연다. 원격 화면이 쓰는 길은 그대로 둔다.
 - [ ] `DesignChecks.check(q)`:
   1. 주소면 공간을 만들고 연다. `space`면 그 공간의 실행을 시작한다. 이미 실행 중이면 `busy`다.
-  2. 크기마다 바꾸고, `waitFor`가 있으면 기다리고, 사진을 찍고, 잰다. `focus`는 사진 뒤에 잰다.
+  2. 크기마다 바꾸고, `waitFor`가 있으면 기다리고, 사진을 찍고, 잰다. `focus`는 사진 뒤에 잰다. Tab으로 주소나 열린 창이 바뀔 수 있으므로, 주소를 받은 검사는 크기마다 페이지를 다시 연다.
   3. `@pitter/design`으로 판정하고 묶는다.
   4. 끝나거나 실패하거나 연결이 끊기면 크기를 되돌리고 실행을 끝낸다. 만든 공간은 지운다.
 - [ ] 한 번에 하나씩 돌린다. 기다리는 요청의 연결이 끊기면 줄에서 뺀다.
