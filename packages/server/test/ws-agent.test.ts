@@ -1,4 +1,4 @@
-import { resumeCommand } from '../src/ws.js'
+import { resumeCommand } from '../src/app/ws.js'
 import { SendOutcomeUnknown } from '@pitter/orca-client'
 import type { ServerMessage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'

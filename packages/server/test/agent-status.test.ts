@@ -1,6 +1,6 @@
 import type { AgentSummary, HostSummary } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { AgentStatusWatcher } from '../src/agent-status.js'
+import { AgentStatusWatcher } from '../src/agents/agent-status.js'
 import { fakeOrca } from './fake-orca.js'
 
 const host = (id: string, state: HostSummary['state'] = 'connected'): HostSummary => ({

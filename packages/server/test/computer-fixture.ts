@@ -1,10 +1,10 @@
 import { OrcaRpcError, type ComputerTarget, type OrcaApp, type OrcaComputerState } from '@pitter/orca-client'
 import type { ComputerAction } from '@pitter/protocol'
 import { vi } from 'vitest'
-import type { CliCaller } from '../src/cli-caller.js'
-import { ComputerControl } from '../src/computer-control.js'
-import { ComputerLinks } from '../src/computer-links.js'
-import type { OrcaDeps } from '../src/orca-deps.js'
+import type { CliCaller } from '../src/callers/cli-caller.js'
+import { ComputerControl } from '../src/computer/computer-control.js'
+import { ComputerLinks } from '../src/computer/computer-links.js'
+import type { OrcaDeps } from '../src/orca/orca-deps.js'
 import { cleanup, rig } from './cli-fixture.js'
 
 export const app = (id: string, pid: number, name = id.split('.').at(-1)!): OrcaApp => ({ id, pid, name })

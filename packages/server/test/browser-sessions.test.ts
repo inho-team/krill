@@ -1,6 +1,6 @@
 import { OrcaRpcError } from '@pitter/orca-client'
 import { expect, test } from 'vitest'
-import { BrowserSessions } from '../src/browser-sessions.js'
+import { BrowserSessions } from '../src/browser/browser-sessions.js'
 
 const unknown = () => new OrcaRpcError('agent.show', 'agent_unknown', '없는 에이전트')
 

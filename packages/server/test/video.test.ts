@@ -7,8 +7,8 @@ import { PassThrough } from 'node:stream'
 import { Hono } from 'hono'
 import { VIDEO_JOBS_KEPT, type VideoJob, type VideoSnapshot } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { mountVideoFileRoute, mountVideoRoutes } from '../src/video-routes.js'
-import { VideoError, VideoService, type EngineChild } from '../src/video.js'
+import { mountVideoFileRoute, mountVideoRoutes } from '../src/video/video-routes.js'
+import { VideoError, VideoService, type EngineChild } from '../src/video/video.js'
 
 /** 가짜 엔진 한 번의 실행. 시험이 출력과 종료를 정한다. */
 class FakeChild extends EventEmitter {

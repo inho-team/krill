@@ -1,8 +1,8 @@
 import type { AgentItem, ServerMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { withImages } from '@pitter/orca-client'
-import { AgentRelay } from '../src/agent-relay.js'
-import type { Viewer } from '../src/terminal-relay.js'
+import { AgentRelay } from '../src/agents/agent-relay.js'
+import type { Viewer } from '../src/terminals/terminal-relay.js'
 import { fakeOrca } from './fake-orca.js'
 
 function viewer(): Viewer & { got: ServerMessage[] } {

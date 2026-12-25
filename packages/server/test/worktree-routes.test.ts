@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@pitter/orca-client'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { GitStatus, RemovalCheck } from '@pitter/protocol'
-import type { HostsService } from '../src/hosts-service.js'
-import { WorktreeService } from '../src/worktree-service.js'
+import type { HostsService } from '../src/hosts/hosts-service.js'
+import { WorktreeService } from '../src/git/worktree-service.js'
 import { screen, startTestServer } from './helpers.js'
 
 let close: (() => Promise<void>) | undefined

@@ -2,7 +2,7 @@ import { OrcaRpcError, SAFE_WRITE_CAPABILITY, SendOutcomeUnknown, UnexpectedOrca
 import { FilePath, type TextPage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import { fakeOrca } from './fake-orca.js'
-import { textPage } from '../src/file-routes.js'
+import { textPage } from '../src/git/file-routes.js'
 import { startTestServer } from './helpers.js'
 
 let close: (() => Promise<void>) | undefined

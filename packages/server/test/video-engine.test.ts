@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { Hono } from 'hono'
 import type { VideoSnapshot } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { mountVideoFileRoute } from '../src/video-routes.js'
-import { VideoService } from '../src/video.js'
+import { mountVideoFileRoute } from '../src/video/video-routes.js'
+import { VideoService } from '../src/video/video.js'
 
 const root = fileURLToPath(new URL('../../video-engine/', import.meta.url))
 const engine = join(root, 'out/bin/vengine')

@@ -3,7 +3,7 @@ import { decodeDeviceFrame } from '@pitter/protocol'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test, vi } from 'vitest'
-import { DeviceNotRunning, DeviceService } from '../src/devices.js'
+import { DeviceNotRunning, DeviceService } from '../src/devices/devices.js'
 import { deviceFakes, fakeJpeg, fakeServeSim, fakeViewer, until } from './device-fakes.js'
 
 const conn = { endpoint: 'ws://fake' } as never

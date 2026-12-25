@@ -1,6 +1,6 @@
 import type { BrowserSnapshot } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
-import { BrowserService } from '../src/browser.js'
+import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
 function rig(saved: string[] = []) {
