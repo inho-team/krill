@@ -38,15 +38,17 @@ export function usePaneKeys(policy: 'terminal-first' | 'pitter-first' | 'vim' | 
     latest.current = { bindings, policy }
   }, [bindings, policy])
   return useCallback((element: HTMLElement, receiver: Receiver) => {
-    function onKey(e: KeyboardEvent) {
-      if (
+    function ignoreKey(e: KeyboardEvent) {
+      return (
         !(e.target instanceof Element) ||
         !e.target.closest(receiver.scope === 'editor' ? '.cm-content' : '.xterm-helper-textarea') ||
         e.defaultPrevented ||
         e.isComposing ||
         e.keyCode === 229
       )
-        return
+    }
+    function onKey(e: KeyboardEvent) {
+      if (ignoreKey(e)) return
       const pressed = chord(e)
       if (!pressed || document.querySelector('[role="dialog"]:not(aside[data-region])')) return
       const { bindings, policy } = latest.current

@@ -332,6 +332,17 @@ export function Properties(p: Props) {
         return text('text', t('wf.message'))
       case 'action.http':
         return text('url', t('wf.url'))
+      case 'action.video':
+        return (
+          <>
+            {text('episode', t('wf.episode'))}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={c.final === true} onChange={(e) => set('final', e.target.checked)} />
+              {t('wf.videoFinal')}
+            </label>
+            {number('timeoutMin', t('wf.timeout'), 1, '60')}
+          </>
+        )
       default:
         return null
     }

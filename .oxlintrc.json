@@ -1,12 +1,20 @@
 {
   "plugins": ["typescript", "react", "unicorn", "oxc"],
   "categories": { "correctness": "error" },
+  "rules": { "typescript/no-explicit-any": "error" },
+  "overrides": [
+    {
+      "files": ["apps/web/**", "apps/mobile/**"],
+      "rules": { "react/rules-of-hooks": "error", "react/exhaustive-deps": "error" }
+    }
+  ],
   "ignorePatterns": [
     "docs/references/**",
     "spikes/**",
     "**/out/**",
     "**/dist/**",
     "**/node_modules/**",
+    "engine/target/**",
     "apps/mobile/ios/**",
     "apps/mobile/android/**",
     "apps/mobile/.expo/**"

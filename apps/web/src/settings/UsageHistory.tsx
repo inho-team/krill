@@ -348,12 +348,8 @@ function ReportBody({
       copy(false)
     }
   }
-  return (
+  const reportControls = () => (
     <>
-      <div data-setting="historyTokens">
-        <Metrics entries={metrics} />
-      </div>
-      <small data-setting="historyCost">{pricing}</small>
       <div className="history-chart" data-setting="historyDaily">
         <strong>{t('settings.historyDaily')}</strong>
         <div className="history-bars" role="img" aria-label={t('settings.historyDaily')}>
@@ -401,6 +397,10 @@ function ReportBody({
           </select>
         </label>
       )}
+    </>
+  )
+  const reportTable = () => (
+    <>
       <div className="history-table" aria-label={single ? tabs[tab] : tabs.daily} role="region" tabIndex={0}>
         {!single || tab === 'daily'
           ? total.days
@@ -433,6 +433,16 @@ function ReportBody({
             : single[tab].map((row, i) => <Breakdown key={i} row={row} />)}
         {single && !single[tab].length && <small>{t('settings.historyEmpty')}</small>}
       </div>
+    </>
+  )
+  return (
+    <>
+      <div data-setting="historyTokens">
+        <Metrics entries={metrics} />
+      </div>
+      <small data-setting="historyCost">{pricing}</small>
+      {reportControls()}
+      {reportTable()}
     </>
   )
 }

@@ -20,6 +20,7 @@ import {
 } from './settings/bindings.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
+import { Videos } from './video/Videos.js'
 import { ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
@@ -539,6 +540,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
   const [calendar, setCalendar] = useState(false)
+  const [videos, setVideos] = useState(false)
   const startTicket = (id: string) => {
     const r = store.startTicket(id)
     if (r === 'no-assignee') store.notify(new Error(t('ticket.noAssignee')))
@@ -561,6 +563,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const overlay = who?.kind !== 'device' ? floating.shown : undefined
   const beside =
     !overlay && paired && (paired.source === activeTabId || paired.browser === activeTabId) ? paired : undefined
+  const visibleTabs = new Set([activeTabId, overlay?.behind, beside?.browser, beside?.source])
   const spaceLabel = (at: WorktreeRef) => spaces.find((s) => workspaceKey(s) === workspaceKey(at))?.label ?? ''
   const openMember = (id: string) => {
     if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
@@ -743,6 +746,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           })}
           onBoard={() => setBoard(true)}
           onCalendar={() => setCalendar(true)}
+          onVideos={() => setVideos(true)}
           onPhone={() => setRemoteOpen(true)}
           onSettings={() => openSettings()}
           onMove={() => setMoving(true)}
@@ -1104,13 +1108,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     minWidth: 0,
                     order: tab.id === beside?.browser ? 1 : 0,
                     borderLeft: tab.id === beside?.browser ? '1px solid var(--line2)' : undefined,
-                    display:
-                      tab.id === activeTabId ||
-                      tab.id === overlay?.behind ||
-                      tab.id === beside?.browser ||
-                      tab.id === beside?.source
-                        ? 'flex'
-                        : 'none',
+                    display: visibleTabs.has(tab.id) ? 'flex' : 'none',
                   }}
                 >
                   {overlay?.id === tab.id ? floating.header : null}
@@ -1407,6 +1405,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         />
       )}
       {calendar && <Schedule store={store} close={() => setCalendar(false)} openTicket={(id) => setTicketAt({ id })} />}
+      {videos && <Videos store={store} close={() => setVideos(false)} />}
       {board && (
         <KanbanDialog
           tickets={tickets}

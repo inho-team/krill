@@ -586,20 +586,7 @@ export function createBrowserHost(opts: {
         p.lastCheck = now
         if (elapsed >= 0 && elapsed <= 90_000) p.hiddenMs += elapsed
         if (p.hiddenMs < limitMs || p.keepAwake || p.input.at || p.next || sessions.get(p.spaceId)?.items.size) continue
-        const wc = p.view.webContents
-        if (
-          !wc ||
-          wc.isDestroyed() ||
-          wc.isLoading() ||
-          wc.isFocused() ||
-          wc.isCurrentlyAudible() ||
-          wc.isBeingCaptured() ||
-          wc.isDevToolsOpened() ||
-          wc.debugger.isAttached() ||
-          wc.mainFrame.frames.length ||
-          /\.pdf(?:$|[?#])/i.test(wc.getURL())
-        )
-          continue
+        if (isPageBusy(p.view.webContents)) continue
         ids.push(p.id)
       }
       return ids
@@ -865,4 +852,19 @@ export function createBrowserHost(opts: {
       for (const p of pages.values()) detach(p)
     },
   }
+}
+
+function isPageBusy(wc: WebContents) {
+  return (
+    !wc ||
+    wc.isDestroyed() ||
+    wc.isLoading() ||
+    wc.isFocused() ||
+    wc.isCurrentlyAudible() ||
+    wc.isBeingCaptured() ||
+    wc.isDevToolsOpened() ||
+    wc.debugger.isAttached() ||
+    wc.mainFrame.frames.length ||
+    /\.pdf(?:$|[?#])/i.test(wc.getURL())
+  )
 }

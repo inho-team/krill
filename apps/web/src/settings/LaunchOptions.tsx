@@ -92,7 +92,7 @@ export function LaunchOptions({
       loading(false)
     }
   }
-  return (
+  const launchDefaults = () => (
     <>
       <div className="prefs-list">
         <label data-setting="agentDefaultSurface">
@@ -136,6 +136,10 @@ export function LaunchOptions({
           </select>
         </label>
       </div>
+    </>
+  )
+  const agentOptions = () => (
+    <>
       <div className="prefs-list">
         <label>
           <span>{t('settings.agentPicker')}</span>
@@ -312,6 +316,12 @@ export function LaunchOptions({
           </>
         )}
       </div>
+    </>
+  )
+  return (
+    <>
+      {launchDefaults()}
+      {agentOptions()}
       {selected && (
         <LaunchAdvanced
           key={JSON.stringify([id, agent, revision])}

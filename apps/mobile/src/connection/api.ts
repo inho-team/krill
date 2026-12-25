@@ -13,10 +13,15 @@ import {
   type AwakeAnswer,
   type AwakeSetting,
   type AwakeState,
+  type DeviceListResponse,
+  type LogChunk,
+  type LogRequest,
   type BaseRefs,
   type CreatedWorktree,
   type CreateWorktree,
   type AppPaired,
+  type ChannelAction,
+  type ChannelSnapshot,
   type ConflictFix,
   type DiscardableChange,
   type DiscardResult,
@@ -64,6 +69,8 @@ export class RequestFailed extends Error {
     readonly detail?: string,
     /** 서버가 준 오류 이름. outcome_unknown이면 처리됐는지 모른다. */
     readonly code?: string,
+    /** 서버가 답한 HTTP 상태. 닿지 않았으면 없다. */
+    readonly status?: number,
   ) {
     super(detail ?? reason)
   }
@@ -112,8 +119,8 @@ async function call(
     // 다른 서버나 중간 장비가 준 401에는 토큰을 지우지 않는다.
     if (r.status === 401 && error?.code === 'unauthorized') throw new RequestFailed('revoked')
     if (r.status === 403 && error?.code === 'forbidden') throw new RequestFailed('cloudflare', error.message)
-    if (typeof error?.code === 'string') throw new RequestFailed('refused', error.message, error.code)
-    throw new RequestFailed('unreachable')
+    if (typeof error?.code === 'string') throw new RequestFailed('refused', error.message, error.code, r.status)
+    throw new RequestFailed('unreachable', undefined, undefined, r.status)
   } catch (e) {
     throw e instanceof RequestFailed ? e : new RequestFailed('unreachable')
   } finally {
@@ -311,6 +318,70 @@ export function awake(doFetch: Fetch, c: Credentials) {
   }
 }
 
+/** 서버가 도는 컴퓨터의 Pitter와 시뮬레이터가 남긴 최근 로그. */
+export function logs(doFetch: Fetch, c: Credentials) {
+  return {
+    async read(req: LogRequest, signal?: AbortSignal): Promise<LogChunk> {
+      const v = (await call(doFetch, c.origin, '/api/v1/logs/read', {
+        token: c.token,
+        method: 'POST',
+        body: req,
+        signal,
+      })) as Partial<LogChunk>
+      if (typeof v?.log !== 'string' || !Array.isArray(v.lines)) throw new RequestFailed('refused')
+      return v as LogChunk
+    },
+  }
+}
+
+/** 그 컴퓨터의 시뮬레이터와 에뮬레이터. */
+export function devices(doFetch: Fetch, c: Credentials, hostId: string) {
+  const base = `/api/v1/hosts/${encodeURIComponent(hostId)}/devices`
+  return {
+    async list(): Promise<DeviceListResponse> {
+      const v = (await call(doFetch, c.origin, base, { token: c.token })) as Partial<DeviceListResponse>
+      if (!Array.isArray(v?.devices)) throw new RequestFailed('refused')
+      return v as DeviceListResponse
+    },
+    /** 화면 세션을 연다. 꺼진 기기는 켜느라 오래 걸린다. */
+    async open(deviceId: string): Promise<string> {
+      const v = (await call(doFetch, c.origin, `${base}/${encodeURIComponent(deviceId)}/open`, {
+        token: c.token,
+        method: 'POST',
+        body: {},
+        timeoutMs: 90_000,
+      })) as { session?: unknown }
+      if (typeof v?.session !== 'string') throw new RequestFailed('refused')
+      return v.session
+    },
+  }
+}
+
+/** 에이전트 브라우저 공간을 가져오고, 돌려주고, 부탁에 답한다. 바뀐 공간은 연결로 온다. */
+export function browser(doFetch: Fetch, c: Credentials) {
+  // 돌려줄 때는 로그인을 저장하고 페이지를 떼느라 걸린다.
+  const send = async (path: string, body?: unknown, method = 'POST') =>
+    void (await call(doFetch, c.origin, `/api/v1/browser/${path}`, {
+      method,
+      token: c.token,
+      timeoutMs: 30_000,
+      ...(body === undefined ? {} : { body }),
+    }))
+  const space = (id: string) => `spaces/${encodeURIComponent(id)}`
+  const page = (id: string) => `pages/${encodeURIComponent(id)}`
+  return {
+    take: (id: string) => send(`${space(id)}/take`, { remote: true }),
+    giveBack: (id: string, saveSite?: string) =>
+      send(`${space(id)}/return`, saveSite === undefined ? {} : { saveSite }),
+    answer: (id: string, ask: string, allow: boolean) => send(`${space(id)}/answer`, { ask, allow }),
+    finish: (id: string) => send(space(id), undefined, 'DELETE'),
+    back: (id: string) => send(`${page(id)}/back`),
+    reload: (id: string) => send(`${page(id)}/reload`),
+    navigate: (id: string, url: string) => send(`${page(id)}/navigate`, { url }),
+  }
+}
+export type BrowserApi = ReturnType<typeof browser>
+
 /** 티켓을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
 export function tickets(doFetch: Fetch, c: Credentials) {
   const send = async (method: string, path: string, body?: unknown): Promise<TicketsSnapshot> => {
@@ -437,3 +508,36 @@ export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
   }
 }
 export type Git = ReturnType<typeof git>
+
+const isSnapshot = (v: unknown): v is ChannelSnapshot => {
+  const s = v as Partial<ChannelSnapshot> | null
+  return (
+    !!s &&
+    typeof s.revision === 'number' &&
+    [s.rooms, s.messages, s.runs, s.sessions].every((list) => Array.isArray(list))
+  )
+}
+
+/** 채널의 지금 상태. 바뀐 것이 없으면 null이고, 컴퓨터의 pitter가 채널을 모르면 unsupported다. */
+export async function channels(
+  doFetch: Fetch,
+  c: Credentials,
+  revision: number,
+): Promise<ChannelSnapshot | null | 'unsupported'> {
+  try {
+    const got = await call(doFetch, c.origin, `/api/v1/channels?revision=${revision}`, { token: c.token })
+    if (got === null) return null
+    if (!isSnapshot(got)) throw new RequestFailed('refused')
+    return got
+  } catch (e) {
+    if (e instanceof RequestFailed && e.status === 404) return 'unsupported'
+    throw e
+  }
+}
+
+/** 채널에 말을 올리거나 업무 절차를 고른다. 거절한 까닭은 detail에 있다. */
+export async function channelAct(doFetch: Fetch, c: Credentials, action: ChannelAction): Promise<ChannelSnapshot> {
+  const got = await call(doFetch, c.origin, '/api/v1/channels', { method: 'POST', token: c.token, body: action })
+  if (!isSnapshot(got)) throw new RequestFailed('refused')
+  return got
+}

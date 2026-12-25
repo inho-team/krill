@@ -64,7 +64,37 @@ async function complete(conn: OrcaConnection, e: Extract<McpOperation, { op: 'fi
   })
   return { ...(await mcpPage(conn)), loginFailed: result.flowId !== flowId || result.state !== 'done' }
 }
+type ManagedPage = Extract<ToolData, { page: 'mcp' }>
+type Operation<K extends McpOperation['op']> = Extract<McpOperation, { op: K }>
 export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<Extract<ToolData, { page: 'mcp' }>> {
+  switch (e.op) {
+    case 'catalog':
+    case 'catalogAdd':
+      return catalog(conn, e)
+    case 'discover':
+    case 'move':
+    case 'copy':
+      return importFromAgents(conn, e)
+    case 'sessions':
+    case 'restart':
+      return staleSessions(conn, e)
+    case 'cancelCheck':
+    case 'check':
+      return checkConnection(conn, e)
+    case 'waitLogin':
+      return waitForLogin(conn, e)
+    case 'preview':
+    case 'add':
+    case 'files':
+      return addFromSource(conn, e)
+    case 'finish':
+    case 'cancel':
+      return complete(conn, e)
+    default:
+      return changeServer(conn, e)
+  }
+}
+async function catalog(conn: OrcaConnection, e: Operation<'catalog' | 'catalogAdd'>): Promise<ManagedPage> {
   switch (e.op) {
     case 'catalog':
       return { ...(await mcpPage(conn)), catalogProjects: await projects(conn).catch(() => null) }
@@ -95,8 +125,15 @@ export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<
         z.unknown(),
         { timeoutMs: 60000 },
       )
-      break
+      return mcpPage(conn)
     }
+  }
+}
+async function importFromAgents(
+  conn: OrcaConnection,
+  e: Operation<'discover' | 'move' | 'copy'>,
+): Promise<ManagedPage> {
+  switch (e.op) {
     case 'discover':
     case 'move':
     case 'copy': {
@@ -113,8 +150,12 @@ export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<
         z.unknown(),
         { timeoutMs: 60000 },
       )
-      break
+      return mcpPage(conn)
     }
+  }
+}
+async function staleSessions(conn: OrcaConnection, e: Operation<'sessions' | 'restart'>): Promise<ManagedPage> {
+  switch (e.op) {
     case 'sessions':
     case 'restart': {
       const sessions = await callOrca(conn, 'mcpServers.sessions.stale', {}, McpSessions)
@@ -129,6 +170,10 @@ export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<
       )
       return { ...(await mcpPage(conn)), restarted }
     }
+  }
+}
+async function checkConnection(conn: OrcaConnection, e: Operation<'cancelCheck' | 'check'>): Promise<ManagedPage> {
+  switch (e.op) {
     case 'cancelCheck': {
       if (checks.get(conn)?.delete(e.token))
         await callOrca(conn, 'mcpServers.cancelProblems', { requestId: 'pitter-' + e.token }, z.unknown())
@@ -170,6 +215,10 @@ export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<
         active.delete(e.token)
       }
     }
+  }
+}
+async function waitForLogin(conn: OrcaConnection, e: Operation<'waitLogin'>): Promise<ManagedPage> {
+  switch (e.op) {
     case 'waitLogin': {
       const login = logins.get(conn)
       check(login?.routed && login.token === e.token)
@@ -206,9 +255,10 @@ export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<
         },
       }
     }
-    case 'finish':
-    case 'cancel':
-      return complete(conn, e)
+  }
+}
+async function addFromSource(conn: OrcaConnection, e: Operation<'preview' | 'add' | 'files'>): Promise<ManagedPage> {
+  switch (e.op) {
     case 'preview': {
       const servers = await preview(conn, e.source)
       return { ...(await mcpPage(conn)), preview: { servers, projects: await projects(conn).catch(() => null) } }
@@ -232,86 +282,96 @@ export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<
         z.unknown(),
         { timeoutMs: 60000 },
       )
-      break
+      return mcpPage(conn)
     }
     case 'files': {
       const { agentFiles } = await mcpList(conn)
       check(agentFiles[e.agent] === !e.allowed)
       await callOrca(conn, 'mcpServers.agentFiles.allow', { agent: e.agent, allowed: e.allowed }, z.unknown())
-      break
-    }
-    default: {
-      const { id } = e
-      const item = (await mcpList(conn)).servers.find((i) => i.id === id)
-      check(item && !item.plugin && item.name === e.name)
-      if (e.op === 'remove') {
-        await callOrca(conn, 'mcpServers.remove', { id }, z.unknown())
-        break
-      }
-      if (e.op === 'login' || e.op === 'logout') {
-        check(item.signIn && !item.keyMissing && item.transport === 'http')
-        if (e.op === 'logout') {
-          check(item.signIn.state === 'signed-in')
-          await callOrca(conn, 'mcpServers.signOut', { id }, z.unknown())
-          break
-        }
-        check(item.signIn.state !== 'signed-in')
-        const page = await mcpPage(conn)
-        const a = await callOrca(
-          conn,
-          'mcpServers.signIn.start',
-          { id, mode: e.routed ? 'routed' : 'paste' },
-          attempt,
-          { timeoutMs: 60000 },
-        )
-        if (a.state === 'done') return mcpPage(conn)
-        if (a.state === 'failed') return { ...page, loginFailed: true }
-        check(a.state === 'waiting' && a.authorizationUrl && a.redirectUri && a.expiresAt > Date.now())
-        const auth = new URL(a.authorizationUrl)
-        check(
-          auth.protocol === 'https:' &&
-            !auth.username &&
-            !auth.password &&
-            auth.searchParams.get('state') &&
-            /^http:\/\/127\.0\.0\.1:\d+\/callback$/.test(a.redirectUri),
-        )
-        const login = {
-          token: randomUUID(),
-          ...(e.routed ? { routed: true } : {}),
-          authorizationUrl: a.authorizationUrl,
-          redirectUri: a.redirectUri,
-          expiresAt: a.expiresAt,
-        }
-        logins.set(conn, { ...login, flowId: a.flowId, revision: a.revision ?? 0 })
-        return { ...page, login }
-      }
-      const d = await callOrca(conn, 'mcpServers.details', { id }, details)
-      const server = d.server
-      check(d.id === id && server.name === item.name && 'url' in server === (item.transport === 'http'))
-      const keys = 'url' in server ? server.headers : server.env
-      if (e.op === 'details') return { ...(await mcpPage(conn)), details: { version: d.version, keys } }
-      check(e.op === 'update' && d.version === e.version)
-      // 서버 주소나 실행 인수를 교체하면 이전 대상의 인증 정보를 재사용하지 않는다.
-      const dest =
-        e.location ?? ('url' in server ? { url: server.url } : { command: server.command, args: server.args })
-      const http = 'url' in dest
-      check(http === 'url' in server)
-      const names = new Set<string>()
-      for (const row of e.secrets) {
-        const name = row.key.toLowerCase()
-        check(!names.has(name) && !['constructor', 'prototype', '__proto__'].includes(name))
-        names.add(name)
-        check((http ? /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/ : /^[A-Za-z_][A-Za-z0-9_]*$/).test(row.key))
-        if ('keep' in row) check(!e.location && keys.some((k) => k.configured && k.key === row.key))
-        else if (http) check(!/[\r\n]/.test(row.value))
-      }
-      const config = {
-        name: e.newName,
-        ...dest,
-        ...(http ? { transport: 'http', headers: e.secrets } : { env: e.secrets }),
-      }
-      await callOrca(conn, 'mcpServers.update', { id, version: e.version, config }, z.unknown(), { timeoutMs: 60000 })
+      return mcpPage(conn)
     }
   }
+}
+async function changeServer(
+  conn: OrcaConnection,
+  e: Operation<'remove' | 'login' | 'logout' | 'details' | 'update'>,
+): Promise<ManagedPage> {
+  const { id } = e
+  const item = (await mcpList(conn)).servers.find((i) => i.id === id)
+  check(item && !item.plugin && item.name === e.name)
+  if (e.op === 'remove') {
+    await callOrca(conn, 'mcpServers.remove', { id }, z.unknown())
+    return mcpPage(conn)
+  }
+  if (e.op === 'login' || e.op === 'logout') {
+    check(item.signIn && !item.keyMissing && item.transport === 'http')
+    if (e.op === 'logout') {
+      check(item.signIn.state === 'signed-in')
+      await callOrca(conn, 'mcpServers.signOut', { id }, z.unknown())
+      return mcpPage(conn)
+    }
+    check(item.signIn.state !== 'signed-in')
+    return startLogin(conn, e)
+  }
+  return editServer(conn, e, item.transport)
+}
+async function startLogin(conn: OrcaConnection, e: Operation<'login'>): Promise<ManagedPage> {
+  const { id } = e
+  const page = await mcpPage(conn)
+  const a = await callOrca(conn, 'mcpServers.signIn.start', { id, mode: e.routed ? 'routed' : 'paste' }, attempt, {
+    timeoutMs: 60000,
+  })
+  if (a.state === 'done') return mcpPage(conn)
+  if (a.state === 'failed') return { ...page, loginFailed: true }
+  check(a.state === 'waiting' && a.authorizationUrl && a.redirectUri && a.expiresAt > Date.now())
+  const auth = new URL(a.authorizationUrl)
+  check(
+    auth.protocol === 'https:' &&
+      !auth.username &&
+      !auth.password &&
+      auth.searchParams.get('state') &&
+      /^http:\/\/127\.0\.0\.1:\d+\/callback$/.test(a.redirectUri),
+  )
+  const login = {
+    token: randomUUID(),
+    ...(e.routed ? { routed: true } : {}),
+    authorizationUrl: a.authorizationUrl,
+    redirectUri: a.redirectUri,
+    expiresAt: a.expiresAt,
+  }
+  logins.set(conn, { ...login, flowId: a.flowId, revision: a.revision ?? 0 })
+  return { ...page, login }
+}
+async function editServer(
+  conn: OrcaConnection,
+  e: Operation<'remove' | 'details' | 'update'>,
+  transport: string,
+): Promise<ManagedPage> {
+  const { id } = e
+  const d = await callOrca(conn, 'mcpServers.details', { id }, details)
+  const server = d.server
+  check(d.id === id && server.name === e.name && 'url' in server === (transport === 'http'))
+  const keys = 'url' in server ? server.headers : server.env
+  if (e.op === 'details') return { ...(await mcpPage(conn)), details: { version: d.version, keys } }
+  check(e.op === 'update' && d.version === e.version)
+  // 서버 주소나 실행 인수를 교체하면 이전 대상의 인증 정보를 재사용하지 않는다.
+  const dest = e.location ?? ('url' in server ? { url: server.url } : { command: server.command, args: server.args })
+  const http = 'url' in dest
+  check(http === 'url' in server)
+  const names = new Set<string>()
+  for (const row of e.secrets) {
+    const name = row.key.toLowerCase()
+    check(!names.has(name) && !['constructor', 'prototype', '__proto__'].includes(name))
+    names.add(name)
+    check((http ? /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/ : /^[A-Za-z_][A-Za-z0-9_]*$/).test(row.key))
+    if ('keep' in row) check(!e.location && keys.some((k) => k.configured && k.key === row.key))
+    else if (http) check(!/[\r\n]/.test(row.value))
+  }
+  const config = {
+    name: e.newName,
+    ...dest,
+    ...(http ? { transport: 'http', headers: e.secrets } : { env: e.secrets }),
+  }
+  await callOrca(conn, 'mcpServers.update', { id, version: e.version, config }, z.unknown(), { timeoutMs: 60000 })
   return mcpPage(conn)
 }

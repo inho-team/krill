@@ -24,7 +24,36 @@ export function exportKeys(keys: Bindings) {
   return JSON.stringify({ version: 1, format: 'pitter', keybindings }, null, 2)
 }
 const fromOrca = new Map<string, string>([...Object.entries(mapping), ...agentActions.map((id) => [id, id] as const)])
-export function importKeys(raw: string, current: Bindings, platform: 'darwin' | 'linux' | 'win32') {
+function keyCode(key: string) {
+  return /^[A-Z]$/.test(key) ? 'Key' + key : /^[0-9]$/.test(key) ? 'Digit' + key : key
+}
+function parseList(key: Action, list: unknown[], base: Bindings, mac: boolean) {
+  const result = new Set<string>()
+  let valid = true
+  for (const item of list) {
+    const p = typeof item === 'string' && item.length <= 128 ? parseKeybinding(item) : null
+    if (!p || p.doubleTapModifier || (p.mod && (p.control || p.meta)) || (indexed(key) && !/^[1-9]$/.test(p.key))) {
+      valid = false
+      break
+    }
+    const code = keyCode(p.key)
+    const value = chord({
+      code,
+      ctrlKey: p.control || (p.mod && !mac),
+      metaKey: p.meta || (p.mod && mac),
+      altKey: p.alt,
+      shiftKey: p.shift,
+    })
+    if (!value || reserved(key, value, base[key], mac)) {
+      valid = false
+      break
+    }
+    result.add(normalizeKey(key, value))
+  }
+  const value = [...result].join(' ')
+  return valid && value.length < 4096 ? value : undefined
+}
+function keyDocument(raw: string, platform: 'darwin' | 'linux' | 'win32') {
   const doc: unknown = JSON.parse(raw)
   if (
     !object(doc) ||
@@ -37,6 +66,10 @@ export function importKeys(raw: string, current: Bindings, platform: 'darwin' | 
   if (!object(common) || !object(platforms)) throw Error()
   const overrides = platform in platforms ? platforms[platform] : {}
   if (!object(overrides)) throw Error()
+  return { doc, common, overrides }
+}
+export function importKeys(raw: string, current: Bindings, platform: 'darwin' | 'linux' | 'win32') {
+  const { doc, common, overrides } = keyDocument(raw, platform)
   const mac = platform === 'darwin'
   const base = defaults(mac)
   const next = { ...current }
@@ -50,30 +83,8 @@ export function importKeys(raw: string, current: Bindings, platform: 'darwin' | 
       skipped.push(id)
       continue
     }
-    const result = new Set<string>()
-    let valid = true
-    for (const item of list) {
-      const p = typeof item === 'string' && item.length <= 128 ? parseKeybinding(item) : null
-      if (!p || p.doubleTapModifier || (p.mod && (p.control || p.meta)) || (indexed(key) && !/^[1-9]$/.test(p.key))) {
-        valid = false
-        break
-      }
-      const code = /^[A-Z]$/.test(p.key) ? 'Key' + p.key : /^[0-9]$/.test(p.key) ? 'Digit' + p.key : p.key
-      const value = chord({
-        code,
-        ctrlKey: p.control || (p.mod && !mac),
-        metaKey: p.meta || (p.mod && mac),
-        altKey: p.alt,
-        shiftKey: p.shift,
-      })
-      if (!value || reserved(key, value, base[key], mac)) {
-        valid = false
-        break
-      }
-      result.add(normalizeKey(key, value))
-    }
-    const value = [...result].join(' ')
-    if (valid && value.length < 4096) next[key] = value
+    const value = parseList(key, list, base, mac)
+    if (value !== undefined) next[key] = value
     else skipped.push(id)
   }
   const changes = actions.filter((k) => current[k] !== next[k])

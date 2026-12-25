@@ -104,38 +104,8 @@ export function Projects({
     groups.set(key, bucket)
   }
   if (!rows.length) return <p>{t('settings.noProjects')}</p>
-  return (
+  const identityFields = () => (
     <>
-      <div className="prefs-list">
-        <label>
-          <span>{t('settings.projectPicker')}</span>
-          <select disabled={busy} value={selected} onChange={(e) => select(e.target.value)}>
-            <option disabled value="">
-              {t('settings.projectPrompt')}
-            </option>
-            {Array.from(groups, ([id, members]) => {
-              const options = members
-                .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.values.displayName}
-                    {rows.some((x) => x.id !== r.id && x.values.displayName === r.values.displayName)
-                      ? ' · ' + (rows.indexOf(r) + 1)
-                      : ''}
-                  </option>
-                ))
-              return id ? (
-                <optgroup key={id} label={members[0]!.groupName!}>
-                  {options}
-                </optgroup>
-              ) : (
-                options
-              )
-            })}
-          </select>
-        </label>
-      </div>
-      {busy && <span role="status">{t('hostPrefs.saving')}</span>}
       {project && (
         <div key={project.id} className="prefs-list">
           {(['displayName', 'badgeColor'] as const).map((key) => (
@@ -230,6 +200,10 @@ export function Projects({
           )}
         </div>
       )}
+    </>
+  )
+  const projectPolicies = () => (
+    <>
       {project && (
         <ProjectAppearance
           key={JSON.stringify(['icon', id, project.id])}
@@ -302,6 +276,42 @@ export function Projects({
         ) : (
           <p>{t('settings.formatterUnavailable')}</p>
         ))}
+    </>
+  )
+  return (
+    <>
+      <div className="prefs-list">
+        <label>
+          <span>{t('settings.projectPicker')}</span>
+          <select disabled={busy} value={selected} onChange={(e) => select(e.target.value)}>
+            <option disabled value="">
+              {t('settings.projectPrompt')}
+            </option>
+            {Array.from(groups, ([id, members]) => {
+              const options = members
+                .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.values.displayName}
+                    {rows.some((x) => x.id !== r.id && x.values.displayName === r.values.displayName)
+                      ? ' · ' + (rows.indexOf(r) + 1)
+                      : ''}
+                  </option>
+                ))
+              return id ? (
+                <optgroup key={id} label={members[0]!.groupName!}>
+                  {options}
+                </optgroup>
+              ) : (
+                options
+              )
+            })}
+          </select>
+        </label>
+      </div>
+      {busy && <span role="status">{t('hostPrefs.saving')}</span>}
+      {identityFields()}
+      {projectPolicies()}
     </>
   )
 }

@@ -1,0 +1,190 @@
+import {
+  emptyChannels,
+  isPending,
+  type ChannelAction,
+  type ChannelMessage,
+  type ChannelRun,
+  type ChannelSnapshot,
+  type Member,
+} from '@pitter/protocol'
+import type { SessionRef, Status } from './views'
+
+/** 채널을 읽고 쓰는 길. 연결이 바뀌면 새로 받는다. */
+export type RoomsIo = {
+  list(revision: number): Promise<ChannelSnapshot | null | 'unsupported'>
+  act(action: ChannelAction): Promise<ChannelSnapshot>
+}
+
+export type RoomsState = {
+  /** unsupported: 컴퓨터의 pitter가 채널을 모른다. */
+  phase: 'loading' | 'ready' | 'unsupported'
+  data: ChannelSnapshot
+}
+
+const POLL_MS = 2000
+/** 채널을 모르는 컴퓨터에는 가끔만 다시 묻는다. */
+const RECHECK_MS = 60_000
+
+/** 채널의 지금 상태를 주기적으로 받아 둔다. 서버가 바뀐 것만 알려 주므로 짧게 물어도 가볍다. */
+export class Rooms {
+  state: RoomsState = { phase: 'loading', data: emptyChannels() }
+  private readonly listeners = new Set<() => void>()
+  private io: RoomsIo | undefined
+  private timer: ReturnType<typeof setTimeout> | undefined
+  /** 멈추거나 다시 시작하면 올라간다. 앞선 요청의 답을 버린다. */
+  private round = 0
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn)
+    return () => void this.listeners.delete(fn)
+  }
+
+  start(io: RoomsIo): void {
+    this.stop()
+    this.io = io
+    void this.poll(this.round)
+  }
+
+  stop(): void {
+    this.round++
+    this.io = undefined
+    clearTimeout(this.timer)
+  }
+
+  /** 등록을 해제하면 받은 것을 지운다. */
+  clear(): void {
+    this.stop()
+    this.put({ phase: 'loading', data: emptyChannels() })
+  }
+
+  async act(action: ChannelAction): Promise<void> {
+    const { io, round } = this
+    if (!io) throw new Error('offline')
+    const next = await io.act(action)
+    if (round === this.round) this.accept(next)
+  }
+
+  private async poll(round: number): Promise<void> {
+    const io = this.io
+    if (!io) return
+    let wait = POLL_MS
+    try {
+      const next = await io.list(this.state.phase === 'ready' ? this.state.data.revision : -1)
+      if (round !== this.round) return
+      if (next === 'unsupported') {
+        wait = RECHECK_MS
+        this.put({ phase: 'unsupported', data: emptyChannels() })
+      } else if (next) this.accept(next)
+      else if (this.state.phase !== 'ready') this.put({ phase: 'ready', data: this.state.data })
+    } catch {
+      // 닿지 않으면 마지막으로 받은 것을 둔다. 끊김은 연결 띠가 알린다.
+      if (round !== this.round) return
+    }
+    this.timer = setTimeout(() => void this.poll(round), wait)
+  }
+
+  private accept(next: ChannelSnapshot): void {
+    // 늦게 온 옛 답이 새 상태를 덮지 않게 한다.
+    if (this.state.phase === 'ready' && next.revision < this.state.data.revision) return
+    this.put({ phase: 'ready', data: next })
+  }
+
+  private put(state: RoomsState): void {
+    this.state = state
+    for (const fn of this.listeners) fn()
+  }
+}
+
+export type RoomRow = { id: string; name: string; people: number; waiting: boolean; working: boolean }
+
+/** 첫 화면의 채널 줄. 답을 기다리는 일이 있는 채널을 표시한다. */
+export function roomRows(s: ChannelSnapshot): RoomRow[] {
+  const roomOf = new Map(s.messages.map((m) => [m.id, m.roomId]))
+  const pending = s.runs.filter(isPending)
+  const has = (roomId: string, waiting: boolean) =>
+    pending.some((r) => (r.state === 'waiting') === waiting && roomOf.get(r.messageId) === roomId)
+  return s.rooms.map((r) => ({
+    id: r.id,
+    name: r.name,
+    people: r.participants.length,
+    waiting: has(r.id, true),
+    working: has(r.id, false),
+  }))
+}
+
+export type RunLine = {
+  run: ChannelRun
+  status: Status
+  /** 맡은 Bot의 이름. 업무 절차로 도는 일에는 없다. */
+  who?: string
+  /** 이 일이 도는 세션. 눌러서 대화를 연다. */
+  session?: SessionRef
+}
+
+export type RoomLine = {
+  message: ChannelMessage
+  /** 내가 쓴 말. */
+  mine: boolean
+  author?: Member
+  /** 스레드의 첫 말일 때 달린 답글 수. */
+  replies: number
+  runs: RunLine[]
+  /** Bot의 답이 나온 세션. */
+  session?: SessionRef
+}
+
+const RUN_STATUS: Record<ChannelRun['state'], Status> = {
+  queued: 'idle',
+  running: 'work',
+  waiting: 'need',
+  done: 'done',
+  failed: 'need',
+  unknown: 'unknown',
+}
+
+/** 채널이나 스레드 하나의 말. 채널에서는 스레드의 첫 말만, 스레드에서는 그 안의 말을 모두 보인다. */
+export function roomLines(
+  s: ChannelSnapshot,
+  roomId: string,
+  thread: string | undefined,
+  members: Member[],
+): RoomLine[] {
+  const here = s.messages.filter((m) => m.roomId === roomId)
+  const shown = here.filter((m) => (thread ? m.threadId === thread : m.id === m.threadId))
+  const sessionOf = (run: ChannelRun | undefined): SessionRef | undefined => {
+    if (!run?.sessionId) return undefined
+    const bound = s.sessions.find((x) => x.roomId === roomId && x.sessionId === run.sessionId)
+    const hostId = bound?.hostId ?? run.ref?.hostId
+    return hostId ? { hostId, sessionId: run.sessionId } : undefined
+  }
+  return shown.map((message) => {
+    const author = members.find((m) => m.id === message.author)
+    const session = sessionOf(s.runs.find((r) => r.id === message.runId))
+    const runs = s.runs
+      // 끝난 일은 답글로 보인다. 업무 절차는 끝난 뒤에도 남긴다.
+      .filter((r) => r.messageId === message.id && (r.state !== 'done' || r.flow))
+      .map((run): RunLine => {
+        const who = run.flow || run.routing ? undefined : members.find((m) => m.id === run.memberId)?.name
+        const at = sessionOf(run)
+        return { run, status: RUN_STATUS[run.state], ...(who ? { who } : {}), ...(at ? { session: at } : {}) }
+      })
+    return {
+      message,
+      mine: message.author === null,
+      ...(author ? { author } : {}),
+      replies: thread ? 0 : here.filter((m) => m.threadId === message.id && m.id !== message.id).length,
+      runs,
+      ...(session ? { session } : {}),
+    }
+  })
+}
+
+/** 서버가 같은 말을 두 번 받지 않게 붙이는 id. */
+export function newId(): string {
+  const native = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto?.randomUUID
+  if (native) return native.call((globalThis as { crypto?: unknown }).crypto)
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16)
+    return (c === 'x' ? r : (r & 3) | 8).toString(16)
+  })
+}

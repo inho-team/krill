@@ -1,9 +1,10 @@
+import { McpActions } from './McpActions.js'
 import { McpCatalogPanel } from './McpCatalogPanel.js'
 import { McpManager, type McpMode } from './McpManager.js'
 import { PluginPanel } from './PluginPanel.js'
 import { AutomationPanel } from './AutomationPanel.js'
 import { SshPanel } from './SshPanel.js'
-import { McpAgent, type ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
+import { type ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
@@ -224,9 +225,8 @@ export function DeviceTools({
       </button>
     )
   }
-  const toggle = (enabled: boolean) => t(enabled ? 'settings.toolDisable' : 'settings.toolEnable')
-  return (
-    <section className="quick-editor">
+  const instructions = () => (
+    <>
       {data.page === 'providers' && <p>{t('settings.providerInfo')}</p>}
       {data.page === 'account' && (
         <p>
@@ -260,6 +260,10 @@ export function DeviceTools({
       {data.page === 'permissions' && <p>{t('settings.permissionInfo')}</p>}
       {data.page === 'emulator' && <p>{t('settings.emulatorInfo')}</p>}
       {data.page === 'integrations' && <p>{t('settings.servicesInfo')}</p>}
+    </>
+  )
+  const profileForm = () => (
+    <>
       {data.page === 'profiles' && (
         <>
           <p>{t('settings.toolManaged')}</p>
@@ -282,6 +286,119 @@ export function DeviceTools({
           </form>
         </>
       )}
+    </>
+  )
+  const serviceRows = () => (
+    <>
+      {(data.page === 'permissions' || data.page === 'emulator') &&
+        data.items.map((i) =>
+          row({ ...i, name: displayName(i) }, null, <small>{t(`settings.check.${i.state}`)}</small>),
+        )}
+      {data.page === 'providers' &&
+        data.items.map((i) =>
+          row(
+            i,
+            [
+              { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', devin: 'Devin' }[i.provider],
+              i.active ? t('settings.providerActive') : '',
+              i.paused ? t('settings.providerPaused') : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            <>
+              {i.up &&
+                button(
+                  { kind: 'moveProvider', id: i.id, version: i.version, direction: 'up' },
+                  t('settings.providerUp'),
+                )}
+              {i.down &&
+                button(
+                  { kind: 'moveProvider', id: i.id, version: i.version, direction: 'down' },
+                  t('settings.providerDown'),
+                )}
+              {i.canPause
+                ? button(
+                    { kind: 'pauseProvider', id: i.id, version: i.version, paused: !i.paused },
+                    t(i.paused ? 'settings.providerResume' : 'settings.providerPause'),
+                  )
+                : locked}
+            </>,
+          ),
+        )}
+      {data.page === 'links' &&
+        data.items.map((i) =>
+          row(
+            i,
+            new Date(i.createdAt).toLocaleDateString(lang),
+            button({ kind: 'stopLink', id: i.id, createdAt: i.createdAt }, t('settings.stopLink')),
+          ),
+        )}
+      {data.page === 'integrations' &&
+        data.items.map((i) =>
+          row(
+            i,
+            t(`settings.check.${i.state}`),
+            i.choices.length > 0 && (
+              <select
+                aria-label={i.name}
+                disabled={busy || !!pending || i.state !== 'configured'}
+                value={i.selected ?? ''}
+                onChange={(e) => {
+                  const choice = i.choices.find((c) => c.id === e.target.value)
+                  if (choice && (i.id === 'linear' || i.id === 'jira'))
+                    ask({
+                      id: i.id,
+                      action: choice.name,
+                      edit: { kind: 'selectService', service: i.id, id: choice.id },
+                    })
+                }}
+              >
+                {!i.choices.some((c) => c.id === i.selected) && (
+                  <option disabled value={i.selected ?? ''}>
+                    {i.selected === 'all' ? t('settings.quickAll') : t('settings.chooseService')}
+                  </option>
+                )}
+                {i.choices.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            ),
+          ),
+        )}
+    </>
+  )
+  const accountRows = () => (
+    <>
+      {data.page === 'profiles' &&
+        data.items.map((i) =>
+          row(
+            i,
+            local(i.scope),
+            i.scope === 'isolated' && !i.managed
+              ? button({ kind: 'remove', id: i.id, label: i.name }, t('settings.quickDelete'))
+              : locked,
+          ),
+        )}
+      {data.page === 'account' &&
+        data.items.map((i) =>
+          row(
+            i,
+            null,
+            i.id === data.current
+              ? t('settings.toolSelected')
+              : data.state === 'signed-in'
+                ? button({ kind: 'organization', id: i.id }, t('settings.organization'))
+                : locked,
+          ),
+        )}
+    </>
+  )
+  return (
+    <section className="quick-editor">
+      {instructions()}
+      {profileForm()}
       <div className="cleanup-actions">
         <input
           type="search"
@@ -312,105 +429,8 @@ export function DeviceTools({
         </p>
       )}
       <div className="prefs-list">
-        {(data.page === 'permissions' || data.page === 'emulator') &&
-          data.items.map((i) =>
-            row({ ...i, name: displayName(i) }, null, <small>{t(`settings.check.${i.state}`)}</small>),
-          )}
-        {data.page === 'providers' &&
-          data.items.map((i) =>
-            row(
-              i,
-              [
-                { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', devin: 'Devin' }[i.provider],
-                i.active ? t('settings.providerActive') : '',
-                i.paused ? t('settings.providerPaused') : '',
-              ]
-                .filter(Boolean)
-                .join(' · '),
-              <>
-                {i.up &&
-                  button(
-                    { kind: 'moveProvider', id: i.id, version: i.version, direction: 'up' },
-                    t('settings.providerUp'),
-                  )}
-                {i.down &&
-                  button(
-                    { kind: 'moveProvider', id: i.id, version: i.version, direction: 'down' },
-                    t('settings.providerDown'),
-                  )}
-                {i.canPause
-                  ? button(
-                      { kind: 'pauseProvider', id: i.id, version: i.version, paused: !i.paused },
-                      t(i.paused ? 'settings.providerResume' : 'settings.providerPause'),
-                    )
-                  : locked}
-              </>,
-            ),
-          )}
-        {data.page === 'links' &&
-          data.items.map((i) =>
-            row(
-              i,
-              new Date(i.createdAt).toLocaleDateString(lang),
-              button({ kind: 'stopLink', id: i.id, createdAt: i.createdAt }, t('settings.stopLink')),
-            ),
-          )}
-        {data.page === 'integrations' &&
-          data.items.map((i) =>
-            row(
-              i,
-              t(`settings.check.${i.state}`),
-              i.choices.length > 0 && (
-                <select
-                  aria-label={i.name}
-                  disabled={busy || !!pending || i.state !== 'configured'}
-                  value={i.selected ?? ''}
-                  onChange={(e) => {
-                    const choice = i.choices.find((c) => c.id === e.target.value)
-                    if (choice && (i.id === 'linear' || i.id === 'jira'))
-                      ask({
-                        id: i.id,
-                        action: choice.name,
-                        edit: { kind: 'selectService', service: i.id, id: choice.id },
-                      })
-                  }}
-                >
-                  {!i.choices.some((c) => c.id === i.selected) && (
-                    <option disabled value={i.selected ?? ''}>
-                      {i.selected === 'all' ? t('settings.quickAll') : t('settings.chooseService')}
-                    </option>
-                  )}
-                  {i.choices.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              ),
-            ),
-          )}
-        {data.page === 'profiles' &&
-          data.items.map((i) =>
-            row(
-              i,
-              local(i.scope),
-              i.scope === 'isolated' && !i.managed
-                ? button({ kind: 'remove', id: i.id, label: i.name }, t('settings.quickDelete'))
-                : locked,
-            ),
-          )}
-        {data.page === 'account' &&
-          data.items.map((i) =>
-            row(
-              i,
-              null,
-              i.id === data.current
-                ? t('settings.toolSelected')
-                : data.state === 'signed-in'
-                  ? button({ kind: 'organization', id: i.id }, t('settings.organization'))
-                  : locked,
-            ),
-          )}
+        {serviceRows()}
+        {accountRows()}
         {data.page === 'mcp' &&
           data.items.map((i) =>
             row(
@@ -426,121 +446,7 @@ export function DeviceTools({
               ]
                 .filter(Boolean)
                 .join(' · '),
-              <>
-                {!i.plugin && (
-                  <div className="cleanup-actions">
-                    {i.signIn && !i.keyMissing && (
-                      <button
-                        disabled={busy || !!pending}
-                        onClick={() => manage({ op: i.signIn?.state === 'signed-in' ? 'logout' : 'login', item: i })}
-                      >
-                        {t(i.signIn.state === 'signed-in' ? 'settings.mcpLogout' : 'settings.mcpLogin')}
-                      </button>
-                    )}
-                    {!i.locked && (
-                      <button disabled={busy || !!pending} onClick={() => manage({ op: 'check', item: i })}>
-                        {t('settings.mcpCheck')}
-                      </button>
-                    )}
-                    <button disabled={busy || !!pending} onClick={() => manage({ op: 'details', item: i })}>
-                      {t('settings.quickEdit')}
-                    </button>
-                    <button disabled={busy || !!pending} onClick={() => manage({ op: 'remove', item: i })}>
-                      {t('settings.quickDelete')}
-                    </button>
-                  </div>
-                )}
-                {i.locked ? (
-                  locked
-                ) : (
-                  <div className="tool-agents">
-                    {McpAgent.options.map((agent) => (
-                      <label key={agent}>
-                        <input
-                          type="checkbox"
-                          disabled={!data.allowed.includes(agent) || busy || !!pending}
-                          checked={!i.agentsOff.includes(agent) && data.allowed.includes(agent)}
-                          onChange={(e) =>
-                            ask({
-                              id: i.id,
-                              action: agent + ' · ' + toggle(!e.target.checked),
-                              edit: { kind: 'agent', id: i.id, agent, enabled: e.target.checked },
-                            })
-                          }
-                        />
-                        {agent}
-                      </label>
-                    ))}
-                    {i.transport === 'command' && (
-                      <label>
-                        <input
-                          type="checkbox"
-                          disabled={busy || !!pending}
-                          checked={i.sharedProcess}
-                          onChange={(e) =>
-                            ask({
-                              id: i.id,
-                              action: t('settings.sharedProcess') + ' · ' + toggle(i.sharedProcess),
-                              edit: { kind: 'shared', id: i.id, enabled: e.target.checked },
-                            })
-                          }
-                        />
-                        {t('settings.sharedProcess')}
-                      </label>
-                    )}
-                    <div className="mcp-projects">
-                      {i.scope ? (
-                        <details>
-                          <summary>
-                            {t('settings.mcpWorkspaces')} · {i.scope.projects.filter((p) => p.enabled).length} /{' '}
-                            {i.scope.projects.length}
-                          </summary>
-                          <label>
-                            <span>
-                              {t('settings.mcpLater')}
-                              <small>{t('settings.mcpKeep')}</small>
-                            </span>
-                            <input
-                              type="checkbox"
-                              disabled={busy || !!pending}
-                              aria-label={t('settings.mcpLater')}
-                              checked={i.scope.later}
-                              onChange={(e) =>
-                                ask({
-                                  id: i.id,
-                                  action: t('settings.mcpLater') + ' · ' + toggle(!e.target.checked),
-                                  edit: { kind: 'workspace', id: i.id, target: null, enabled: e.target.checked },
-                                })
-                              }
-                            />
-                          </label>
-                          <div className="mcp-catalog">
-                            {i.scope.projects.map((p) => (
-                              <label key={p.id}>
-                                <span>{p.name}</span>
-                                <input
-                                  type="checkbox"
-                                  checked={p.enabled}
-                                  disabled={busy || !!pending}
-                                  onChange={(e) =>
-                                    ask({
-                                      id: i.id,
-                                      action: p.name + ' · ' + toggle(!e.target.checked),
-                                      edit: { kind: 'workspace', id: i.id, target: p.id, enabled: e.target.checked },
-                                    })
-                                  }
-                                />
-                              </label>
-                            ))}
-                          </div>
-                        </details>
-                      ) : (
-                        <small>{t('settings.mcpMissing')}</small>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </>,
+              <McpActions data={data} i={i} manage={manage} disabled={busy || !!pending} ask={ask} />,
             ),
           )}
       </div>

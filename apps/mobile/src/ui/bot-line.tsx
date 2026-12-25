@@ -6,13 +6,12 @@ import { gate } from '../state/press'
 import { answersInline, askKey } from '../state/talk'
 import type { BotRow } from '../state/views'
 import { AskCard } from './ask'
-import { Button, openSession, StatusLabel } from './parts'
+import { useGo } from './columns'
+import { Button, Face, sessionHref, StatusLabel, useSessionOpen } from './parts'
 import { Text, useColors, useLargeText } from './theme'
 import { SIZES } from './tokens'
 
 const EDGE = SIZES['space.4']
-
-const letter = (name: string) => [...name.trim()][0]?.toUpperCase() ?? '?'
 
 /** Bot이나 세션 한 줄(DESIGN.md bot-row). */
 export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: PendingAsk[] | undefined }) {
@@ -23,6 +22,8 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
   const when = row.at === undefined ? undefined : ago(t, row.at, now)
   const text = row.text ?? row.role ?? t('bots.waiting')
   const session = row.session
+  const go = useGo()
+  const on = useSessionOpen(session)
   const label = [row.name, row.lead && t('bots.lead'), t(`status.${row.status}`), when, text]
     .concat(row.terminal && need ? t('bots.answerInTerminal') : '', where)
     .filter(Boolean)
@@ -39,7 +40,7 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
   )
   // 세션이 없는 Bot을 누르면 그 Bot에게 맡길 일을 쓴다.
   const open = session
-    ? () => openSession(session)
+    ? () => go(sessionHref(session))
     : row.memberId
       ? () => router.push({ pathname: '/new', params: { member: row.memberId } })
       : undefined
@@ -47,6 +48,7 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
     <Pressable
       accessibilityRole={open ? 'button' : 'text'}
       accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
       disabled={!open}
       onPress={open}
       style={({ pressed }) => ({
@@ -56,23 +58,10 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
         paddingVertical: SIZES['space.3'],
         flexDirection: 'row',
         gap: SIZES['space.3'],
-        backgroundColor: pressed ? colors.control : need ? colors.needBg : undefined,
+        backgroundColor: pressed || on ? colors.control : need ? colors.needBg : undefined,
       })}
     >
-      <View
-        style={{
-          width: SIZES['size.avatar'],
-          height: SIZES['size.avatar'],
-          borderRadius: SIZES['size.avatar'] / 2,
-          backgroundColor: row.color ?? colors.control,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text kind="row-title" allowFontScaling={false} style={{ color: row.color ? '#ffffff' : colors.strong }}>
-          {letter(row.name)}
-        </Text>
-      </View>
+      <Face name={row.name} color={row.color} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: large ? 'column' : 'row', gap: large ? 2 : SIZES['space.2'] }}>
           <View style={{ flex: large ? undefined : 1, flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -123,7 +112,7 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
 }
 
 /** 답이 필요한 줄을 펼친 자리. 다 보이지 않는 질문은 시트에서 답한다. */
-function InlineAsk({ ask }: { ask: PendingAsk }) {
+export function InlineAsk({ ask }: { ask: PendingAsk }) {
   if (answersInline(ask.item)) return <AskCard inline session={ask} item={ask.item} />
   const text = ask.item.approval?.title ?? ask.item.ask?.questions[0]?.text ?? ''
   return (

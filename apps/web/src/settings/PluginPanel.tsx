@@ -78,25 +78,205 @@ export function PluginPanel({
       : source === 'local-path'
         ? { kind: 'local-path' as const, path: input }
         : { kind: 'catalog' as const, pluginKey: input, catalog: catalog || undefined }
+  const installFields = () => (
+    <>
+      <label>
+        {t('settings.pluginSource')}
+        <select
+          value={source}
+          onChange={(e) => {
+            choose(e.target.value)
+            write('')
+            fail(false)
+          }}
+        >
+          <option value="catalog">{t('settings.pluginCatalog')}</option>
+          <option value="git">{t('settings.pluginGit')}</option>
+          <option value="local-path">{t('settings.pluginFolder')}</option>
+          <option value="add">{t('settings.pluginAdd')}</option>
+        </select>
+      </label>
+      {source === 'catalog' && (
+        <label>
+          {t('settings.pluginCatalog')}
+          <select value={catalog} onChange={(e) => pick(e.target.value)}>
+            <option value="">{t('settings.pluginDefault')}</option>
+            {page.catalogs.map((c) => (
+              <option value={c.id} key={c.id}>
+                {c.name ?? c.url} · {c.ref}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        {t(
+          source === 'catalog'
+            ? 'settings.pluginKey'
+            : source === 'local-path'
+              ? 'settings.pluginFolder'
+              : 'settings.pluginGit',
+        )}
+        <input
+          autoComplete="off"
+          value={input}
+          placeholder={
+            source === 'catalog' ? 'publisher.id' : source === 'local-path' ? '/path/to/plugin' : 'owner/repo'
+          }
+          onChange={(e) => {
+            write(e.target.value)
+            fail(false)
+          }}
+        />
+      </label>
+      {invalid && <div role="alert">{t('settings.pluginInvalid')}</div>}
+      <div className="cleanup-actions">
+        <button
+          onClick={() => {
+            open(false)
+            fail(false)
+            write('')
+          }}
+        >
+          {t('settings.quickCancel')}
+        </button>
+        {source === 'add'
+          ? button(t('settings.pluginAdd'), { kind: 'pluginCatalogAdd', input }, input)
+          : button(
+              t('settings.pluginInstall'),
+              { kind: 'pluginInstall', source: formSource },
+              [input, source === 'catalog' && catalog].filter(Boolean).join(' · '),
+            )}
+      </div>
+    </>
+  )
+  const catalogControls = () => (
+    <>
+      <div className="cleanup-actions">
+        <input
+          type="search"
+          value={query}
+          placeholder={t('settings.toolSearch')}
+          aria-label={t('settings.toolSearch')}
+          onChange={(e) => search(e.target.value)}
+        />
+        {page.enabled && (
+          <>
+            <button
+              onClick={() => {
+                fail(false)
+                choose('catalog')
+                pick('')
+                open(true)
+              }}
+            >
+              {t('settings.pluginInstall')}
+            </button>
+            <button onClick={() => void save({ kind: 'pluginRefresh' })}>{t('settings.pluginScan')}</button>
+          </>
+        )}
+      </div>
+      {page.enabled && (
+        <details data-setting="pluginDev">
+          <summary>{t('settings.pluginDev')}</summary>
+          <p>{t('settings.pluginDevNotice')}</p>
+          <label>
+            {t('settings.pluginDevPath')}
+            <input
+              value={path}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="/path/to/plugin"
+              onChange={(e) => {
+                setPath(e.target.value)
+                fail(false)
+              }}
+            />
+          </label>
+          {invalid && <div role="alert">{t('settings.pluginDevInvalid')}</div>}
+          <div className="cleanup-actions">
+            {button(t('settings.pluginDevLoad'), { kind: 'pluginDev', action: 'load', path }, path)}
+            {button(t('settings.pluginDevUnload'), { kind: 'pluginDev', action: 'unload', path }, path)}
+          </div>
+          <small>{t('settings.pluginDevDetach')}</small>
+        </details>
+      )}
+      {page.result && (
+        <div role="status">
+          {t(
+            page.result === 'updated'
+              ? 'settings.pluginUpdated'
+              : page.result === 'pinned'
+                ? 'settings.pluginPinned'
+                : 'settings.pluginCurrent',
+          )}
+        </div>
+      )}
+    </>
+  )
+  const catalogSources = () => (
+    <>
+      {page.enabled && (
+        <>
+          <strong>{t('settings.pluginCatalog')}</strong>
+          <div className="prefs-list">
+            {page.catalogs.map((c) => (
+              <div key={c.id} className="quick-row tool-row">
+                <div>
+                  <strong>{c.name ?? c.id}</strong>
+                  <small>
+                    {[c.url, c.ref, c.official && t('settings.pluginOfficial'), c.stale && t('settings.pluginOld')]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </div>
+                {!c.official && (
+                  <div className="cleanup-actions">
+                    {button(t('settings.quickDelete'), { kind: 'pluginCatalogRemove', id: c.id }, c.url)}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="cleanup-actions">
+            <button
+              onClick={() => {
+                choose('add')
+                open(true)
+              }}
+            >
+              {t('settings.pluginAdd')}
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  )
+  const reviewDetails = () =>
+    review && (
+      <>
+        <strong>
+          {t('settings.pluginReview')} · {review.title}
+        </strong>
+        {review.stale && <p role="alert">{t('settings.pluginStale')}</p>}
+        <div>{review.why}</div>
+        <ul>
+          {review.details.map((v, i) => (
+            <li key={i}>
+              <bdi>{v}</bdi>
+            </li>
+          ))}
+        </ul>
+        {review.development && <p>{t('settings.pluginDevPending')}</p>}
+        <div>{t('settings.pluginTrust')}</div>
+      </>
+    )
   return (
     <div className="quick-editor plugin-panel">
       <fieldset disabled={busy}>
         {review ? (
           <>
-            <strong>
-              {t('settings.pluginReview')} · {review.title}
-            </strong>
-            {review.stale && <p role="alert">{t('settings.pluginStale')}</p>}
-            <div>{review.why}</div>
-            <ul>
-              {review.details.map((v, i) => (
-                <li key={i}>
-                  <bdi>{v}</bdi>
-                </li>
-              ))}
-            </ul>
-            {review.development && <p>{t('settings.pluginDevPending')}</p>}
-            <div>{t('settings.pluginTrust')}</div>
+            {reviewDetails()}
             <div className="cleanup-actions">
               {back}
               <button onClick={() => void submit({ kind: 'pluginApprove', token: review.token })}>
@@ -131,74 +311,7 @@ export function PluginPanel({
         ) : install ? (
           <>
             <strong>{t('settings.pluginInstall')}</strong>
-            <label>
-              {t('settings.pluginSource')}
-              <select
-                value={source}
-                onChange={(e) => {
-                  choose(e.target.value)
-                  write('')
-                  fail(false)
-                }}
-              >
-                <option value="catalog">{t('settings.pluginCatalog')}</option>
-                <option value="git">{t('settings.pluginGit')}</option>
-                <option value="local-path">{t('settings.pluginFolder')}</option>
-                <option value="add">{t('settings.pluginAdd')}</option>
-              </select>
-            </label>
-            {source === 'catalog' && (
-              <label>
-                {t('settings.pluginCatalog')}
-                <select value={catalog} onChange={(e) => pick(e.target.value)}>
-                  <option value="">{t('settings.pluginDefault')}</option>
-                  {page.catalogs.map((c) => (
-                    <option value={c.id} key={c.id}>
-                      {c.name ?? c.url} · {c.ref}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label>
-              {t(
-                source === 'catalog'
-                  ? 'settings.pluginKey'
-                  : source === 'local-path'
-                    ? 'settings.pluginFolder'
-                    : 'settings.pluginGit',
-              )}
-              <input
-                autoComplete="off"
-                value={input}
-                placeholder={
-                  source === 'catalog' ? 'publisher.id' : source === 'local-path' ? '/path/to/plugin' : 'owner/repo'
-                }
-                onChange={(e) => {
-                  write(e.target.value)
-                  fail(false)
-                }}
-              />
-            </label>
-            {invalid && <div role="alert">{t('settings.pluginInvalid')}</div>}
-            <div className="cleanup-actions">
-              <button
-                onClick={() => {
-                  open(false)
-                  fail(false)
-                  write('')
-                }}
-              >
-                {t('settings.quickCancel')}
-              </button>
-              {source === 'add'
-                ? button(t('settings.pluginAdd'), { kind: 'pluginCatalogAdd', input }, input)
-                : button(
-                    t('settings.pluginInstall'),
-                    { kind: 'pluginInstall', source: formSource },
-                    [input, source === 'catalog' && catalog].filter(Boolean).join(' · '),
-                  )}
-            </div>
+            {installFields()}
           </>
         ) : (
           <>
@@ -216,66 +329,7 @@ export function PluginPanel({
             </div>
             {page.enabled !== false && (
               <>
-                <div className="cleanup-actions">
-                  <input
-                    type="search"
-                    value={query}
-                    placeholder={t('settings.toolSearch')}
-                    aria-label={t('settings.toolSearch')}
-                    onChange={(e) => search(e.target.value)}
-                  />
-                  {page.enabled && (
-                    <>
-                      <button
-                        onClick={() => {
-                          fail(false)
-                          choose('catalog')
-                          pick('')
-                          open(true)
-                        }}
-                      >
-                        {t('settings.pluginInstall')}
-                      </button>
-                      <button onClick={() => void save({ kind: 'pluginRefresh' })}>{t('settings.pluginScan')}</button>
-                    </>
-                  )}
-                </div>
-                {page.enabled && (
-                  <details data-setting="pluginDev">
-                    <summary>{t('settings.pluginDev')}</summary>
-                    <p>{t('settings.pluginDevNotice')}</p>
-                    <label>
-                      {t('settings.pluginDevPath')}
-                      <input
-                        value={path}
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="/path/to/plugin"
-                        onChange={(e) => {
-                          setPath(e.target.value)
-                          fail(false)
-                        }}
-                      />
-                    </label>
-                    {invalid && <div role="alert">{t('settings.pluginDevInvalid')}</div>}
-                    <div className="cleanup-actions">
-                      {button(t('settings.pluginDevLoad'), { kind: 'pluginDev', action: 'load', path }, path)}
-                      {button(t('settings.pluginDevUnload'), { kind: 'pluginDev', action: 'unload', path }, path)}
-                    </div>
-                    <small>{t('settings.pluginDevDetach')}</small>
-                  </details>
-                )}
-                {page.result && (
-                  <div role="status">
-                    {t(
-                      page.result === 'updated'
-                        ? 'settings.pluginUpdated'
-                        : page.result === 'pinned'
-                          ? 'settings.pluginPinned'
-                          : 'settings.pluginCurrent',
-                    )}
-                  </div>
-                )}
+                {catalogControls()}
                 {!rows.length && <p>{t(page.items.length ? 'settings.autoNoMatch' : 'settings.toolEmpty')}</p>}
                 <div className="prefs-list">
                   {rows.map((i) => {
@@ -336,45 +390,7 @@ export function PluginPanel({
                     )
                   })}
                 </div>
-                {page.enabled && (
-                  <>
-                    <strong>{t('settings.pluginCatalog')}</strong>
-                    <div className="prefs-list">
-                      {page.catalogs.map((c) => (
-                        <div key={c.id} className="quick-row tool-row">
-                          <div>
-                            <strong>{c.name ?? c.id}</strong>
-                            <small>
-                              {[
-                                c.url,
-                                c.ref,
-                                c.official && t('settings.pluginOfficial'),
-                                c.stale && t('settings.pluginOld'),
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </small>
-                          </div>
-                          {!c.official && (
-                            <div className="cleanup-actions">
-                              {button(t('settings.quickDelete'), { kind: 'pluginCatalogRemove', id: c.id }, c.url)}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                    <div className="cleanup-actions">
-                      <button
-                        onClick={() => {
-                          choose('add')
-                          open(true)
-                        }}
-                      >
-                        {t('settings.pluginAdd')}
-                      </button>
-                    </div>
-                  </>
-                )}
+                {catalogSources()}
               </>
             )}
           </>

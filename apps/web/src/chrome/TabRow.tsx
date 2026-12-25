@@ -258,7 +258,7 @@ export function TabRow(props: Props) {
                     onClose(tab.id)
                     return
                   }
-                  const offset = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+                  const offset = arrowOffset(e.key)
                   if (!offset && e.key !== 'Home' && e.key !== 'End') return
                   e.preventDefault()
                   if (e.shiftKey && offset) {
@@ -401,4 +401,8 @@ export function TabRow(props: Props) {
       {props.end && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{props.end}</div>}
     </div>
   )
+}
+
+function arrowOffset(key: string) {
+  return key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0
 }

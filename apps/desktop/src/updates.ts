@@ -47,6 +47,24 @@ export function startUpdates(ko: boolean, options: () => DesktopOptions) {
   const verified = verifiedRelease(join(app.getPath('userData'), 'verified-release.txt'))
   let busy = false
   let deferred = ''
+  async function offerInstaller(file: string) {
+    const open = await dialog.showMessageBox({
+      message: t('다운로드 파일을 검증했습니다.', 'Download verified'),
+      detail:
+        process.platform === 'darwin'
+          ? t(
+              '디스크 이미지를 열고 Pitter를 종료한 뒤 Pitter를 응용 프로그램 폴더로 옮기세요. 이전 krill 앱이 있으면 지우세요.',
+              'Open the disk image, quit Pitter, then move Pitter to Applications. Delete the old krill app if you have one.',
+            )
+          : t(
+              '작업을 저장하고 Pitter를 종료한 뒤 설치를 진행하세요.',
+              'Save your work and quit Pitter before installing.',
+            ),
+      buttons: [t('설치 파일 열기', 'Open installer'), t('폴더에서 보기', 'Show in folder')],
+      cancelId: 1,
+    })
+    if (open.response !== 0 || (await shell.openPath(file))) shell.showItemInFolder(file)
+  }
   async function check(manual: boolean) {
     if (!manual && options().automaticUpdateMode === 'off') return
     if (busy) {
@@ -109,22 +127,7 @@ export function startUpdates(ko: boolean, options: () => DesktopOptions) {
       } catch {
         /* 설치 파일은 이미 검증했다. */
       }
-      const open = await dialog.showMessageBox({
-        message: t('다운로드 파일을 검증했습니다.', 'Download verified'),
-        detail:
-          process.platform === 'darwin'
-            ? t(
-                '디스크 이미지를 열고 Pitter를 종료한 뒤 Pitter를 응용 프로그램 폴더로 옮기세요. 이전 krill 앱이 있으면 지우세요.',
-                'Open the disk image, quit Pitter, then move Pitter to Applications. Delete the old krill app if you have one.',
-              )
-            : t(
-                '작업을 저장하고 Pitter를 종료한 뒤 설치를 진행하세요.',
-                'Save your work and quit Pitter before installing.',
-              ),
-        buttons: [t('설치 파일 열기', 'Open installer'), t('폴더에서 보기', 'Show in folder')],
-        cancelId: 1,
-      })
-      if (open.response !== 0 || (await shell.openPath(file))) shell.showItemInFolder(file)
+      await offerInstaller(file)
     } catch {
       if (requested) {
         const result = await dialog.showMessageBox({

@@ -195,6 +195,48 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
             </div>
             <div className="prefs-list">
               {keys.map((k) => {
+                const textSetting = (k: 'customPrefix' | 'workspaceDir' | 'minimaxGroup' | 'minimaxModels') => {
+                  const writable = state.writable.includes(k)
+                  return (
+                    <form
+                      data-setting={'host-' + k}
+                      key={k + state.values[k]}
+                      className="project-field"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        void change({ [k]: String(new FormData(e.currentTarget).get('prefix')).trim() })
+                      }}
+                    >
+                      <label>
+                        <span>
+                          {t(`hostPrefs.${k}`)}
+                          {k === 'minimaxGroup' && <small>{t('hostPrefs.minimaxGroupHint')}</small>}
+                          {k === 'minimaxModels' && <small>{t('hostPrefs.minimaxModelsHint')}</small>}
+                          {k === 'workspaceDir' && <small>{t('settings.workspaceHint')}</small>}
+                        </span>
+                        <input
+                          type="text"
+                          name="prefix"
+                          maxLength={k === 'workspaceDir' || k === 'minimaxModels' ? 4096 : 128}
+                          autoComplete="off"
+                          spellCheck={false}
+                          defaultValue={state.values[k]}
+                          disabled={
+                            saving || !writable || (k === 'customPrefix' && state.values.branchPrefix !== 'custom')
+                          }
+                        />
+                      </label>
+                      <button
+                        disabled={
+                          saving || !writable || (k === 'customPrefix' && state.values.branchPrefix !== 'custom')
+                        }
+                        type="submit"
+                      >
+                        {k === 'workspaceDir' ? t('settings.savePath') : t('file.save')}
+                      </button>
+                    </form>
+                  )
+                }
                 const writable = state.writable.includes(k)
                 if (k === 'reviewBots')
                   return (
@@ -247,45 +289,7 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
                   )
                 }
                 if (k === 'customPrefix' || k === 'workspaceDir' || k === 'minimaxGroup' || k === 'minimaxModels')
-                  return (
-                    <form
-                      data-setting={'host-' + k}
-                      key={k + state.values[k]}
-                      className="project-field"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        void change({ [k]: String(new FormData(e.currentTarget).get('prefix')).trim() })
-                      }}
-                    >
-                      <label>
-                        <span>
-                          {t(`hostPrefs.${k}`)}
-                          {k === 'minimaxGroup' && <small>{t('hostPrefs.minimaxGroupHint')}</small>}
-                          {k === 'minimaxModels' && <small>{t('hostPrefs.minimaxModelsHint')}</small>}
-                          {k === 'workspaceDir' && <small>{t('settings.workspaceHint')}</small>}
-                        </span>
-                        <input
-                          type="text"
-                          name="prefix"
-                          maxLength={k === 'workspaceDir' || k === 'minimaxModels' ? 4096 : 128}
-                          autoComplete="off"
-                          spellCheck={false}
-                          defaultValue={state.values[k]}
-                          disabled={
-                            saving || !writable || (k === 'customPrefix' && state.values.branchPrefix !== 'custom')
-                          }
-                        />
-                      </label>
-                      <button
-                        disabled={
-                          saving || !writable || (k === 'customPrefix' && state.values.branchPrefix !== 'custom')
-                        }
-                        type="submit"
-                      >
-                        {k === 'workspaceDir' ? t('settings.savePath') : t('file.save')}
-                      </button>
-                    </form>
-                  )
+                  return textSetting(k)
                 return (
                   <label key={k} data-setting={'host-' + k}>
                     <span>

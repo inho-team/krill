@@ -112,8 +112,8 @@ function ShellDetails({
   const dirty = info.windows
     ? distro.trim() !== (info.wslDistro ?? '')
     : JSON.stringify(choice.data?.posix) !== JSON.stringify(info.posix)
-  return (
-    <div className={info.windows ? 'shell-profile' : 'prefs-list shell-profile'}>
+  const shellFields = () => (
+    <>
       {info.windows ? (
         <label>
           <span>
@@ -186,6 +186,11 @@ function ShellDetails({
           )}
         </>
       )}
+    </>
+  )
+  return (
+    <div className={info.windows ? 'shell-profile' : 'prefs-list shell-profile'}>
+      {shellFields()}
       {!choice.success && <p role="alert">{t('settings.invalidShell')}</p>}
       <div className="cleanup-actions">
         {info.posix && (

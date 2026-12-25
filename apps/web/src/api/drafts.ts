@@ -67,7 +67,7 @@ export function createDrafts({ client, get, set, closeTab, keepFile }: Deps) {
     const version = over?.reason === 'changed' ? over.disk.version : d.version
     if (version === undefined) return false
     put(tabId, { ...d, saving: true })
-    if (config.editorFormatOnSave) {
+    const formatDraft = async () => {
       try {
         const result = await client.files.format(tab.hostId, {
           worktree: tab.worktreeId,
@@ -83,6 +83,7 @@ export function createDrafts({ client, get, set, closeTab, keepFile }: Deps) {
         config.onFormatFailed?.(tab.path)
       }
     }
+    if (config.editorFormatOnSave) await formatDraft()
     const live = at(tabId)
     if (!live?.saving || live.rev !== d.rev) return false
     if (tabOf(tabId)?.path !== tab.path) {
@@ -102,29 +103,32 @@ export function createDrafts({ client, get, set, closeTab, keepFile }: Deps) {
       const { saving: _s, conflict: _c, error: _e, ...rest } = now
       put(tabId, { ...rest, ...patch })
     }
-    try {
-      const r = await client.files.write(tab.hostId, {
-        worktree: tab.worktreeId,
-        path: tab.path,
-        content: sent,
-        version,
-        ...(over?.reason === 'missing' ? { recreate: true } : {}),
-      })
-      if (r.state === 'saved') {
-        done({ saved: sent, version: r.version })
-        return !!at(tabId) && !unsaved(at(tabId))
+    const writeDraft = async () => {
+      try {
+        const r = await client.files.write(tab.hostId, {
+          worktree: tab.worktreeId,
+          path: tab.path,
+          content: sent,
+          version,
+          ...(over?.reason === 'missing' ? { recreate: true } : {}),
+        })
+        if (r.state === 'saved') {
+          done({ saved: sent, version: r.version })
+          return !!at(tabId) && !unsaved(at(tabId))
+        }
+        done({
+          conflict:
+            r.reason === 'changed'
+              ? { reason: 'changed', disk: await client.files.read(tab.hostId, tab.worktreeId, tab.path) }
+              : { reason: r.reason },
+        })
+      } catch (e) {
+        const known = e instanceof ApiFailure && e.error.code !== 'outcome_unknown'
+        done({ error: { unknown: !known, message: e instanceof Error ? e.message : String(e) } })
       }
-      done({
-        conflict:
-          r.reason === 'changed'
-            ? { reason: 'changed', disk: await client.files.read(tab.hostId, tab.worktreeId, tab.path) }
-            : { reason: r.reason },
-      })
-    } catch (e) {
-      const known = e instanceof ApiFailure && e.error.code !== 'outcome_unknown'
-      done({ error: { unknown: !known, message: e instanceof Error ? e.message : String(e) } })
+      return false
     }
-    return false
+    return writeDraft()
   }
 
   return {

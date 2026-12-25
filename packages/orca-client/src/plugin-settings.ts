@@ -37,11 +37,12 @@ const rights = (caps: z.infer<typeof capabilities>) => caps.map((c) => c.kind + 
 function item(p: z.infer<typeof installedSchema>[number]): PluginPage['items'][number] {
   const managed = !!(p.requiredByTeam || p.managedByTeams?.length || p.blockedByKillList)
   const locked = managed || p.needsReconsent || !['running', 'idle', 'disabled', 'errored'].includes(p.status)
-  const removable =
+  const canRemove = () =>
     !managed &&
     p.bundled === false &&
     p.isDev === false &&
     ['marketplace', 'git', 'local-path'].includes(p.source?.kind ?? '')
+  const removable = canRemove()
   return {
     id: p.pluginKey,
     name: p.name,
@@ -146,21 +147,27 @@ function describe(edit: Request, data: unknown) {
     }
   }
   const r = pluginReview.parse(data)
-  if (edit.kind === 'pluginDev') {
-    check(edit.action === 'load' && r.action === 'dev-load' && r.isDev)
-  } else if (edit.kind === 'pluginInstall') {
-    check(r.action === 'install' && r.source?.kind === edit.source.kind)
-    if (edit.source.kind === 'catalog') check(r.pluginKey === edit.source.pluginKey)
-  } else {
-    check(
-      ((edit.kind === 'plugin' && edit.enabled) ||
-        (edit.kind === 'pluginAction' && ['review', 'update'].includes(edit.action))) &&
-        edit.id === r.pluginKey,
-    )
-    if (edit.kind === 'pluginAction' && edit.action === 'update')
-      check(r.action === 'update' && r.source && r.update?.fromVersion === edit.version)
-    else check(r.action === 'enable' && r.version === edit.version)
+  const verifyReview = () => {
+    if (edit.kind === 'pluginDev') {
+      check(edit.action === 'load' && r.action === 'dev-load' && r.isDev)
+    } else if (edit.kind === 'pluginInstall') {
+      check(r.action === 'install' && r.source?.kind === edit.source.kind)
+      if (edit.source.kind === 'catalog') check(r.pluginKey === edit.source.pluginKey)
+    } else {
+      check(
+        ((edit.kind === 'plugin' && edit.enabled) ||
+          (edit.kind === 'pluginAction' && ['review', 'update'].includes(edit.action))) &&
+          edit.id === r.pluginKey,
+      )
+      if (edit.kind === 'pluginAction' && edit.action === 'update')
+        check(r.action === 'update' && r.source && r.update?.fromVersion === edit.version)
+      else check(r.action === 'enable' && r.version === edit.version)
+    }
   }
+  verifyReview()
+  return reviewDetails(edit, r)
+}
+function reviewDetails(edit: Request, r: z.infer<typeof pluginReview>) {
   const { grants: g, source: o, update: u } = r
   const details = [
     r.action,
@@ -206,8 +213,11 @@ export async function changePlugin(conn: OrcaConnection, input: PluginEdit): Pro
   return apply(conn, a.edit, a.fingerprint)
 }
 
+function pluginApproval(fingerprint?: string) {
+  return fingerprint ? { approvalFingerprint: fingerprint } : {}
+}
 async function apply(conn: OrcaConnection, e: Request, fingerprint?: string): Promise<PluginPage> {
-  const approval = fingerprint ? { approvalFingerprint: fingerprint } : {}
+  const approval = pluginApproval(fingerprint)
   let method: string, params: unknown
   switch (e.kind) {
     case 'pluginDev':
@@ -304,6 +314,9 @@ async function apply(conn: OrcaConnection, e: Request, fingerprint?: string): Pr
       }
     }
   }
+  return runPlugin(conn, e, method, params)
+}
+async function runPlugin(conn: OrcaConnection, e: Request, method: string, params: unknown): Promise<PluginPage> {
   let result: unknown
   try {
     result = await callOrca(conn, method, params, z.unknown(), { timeoutMs: 120000 })

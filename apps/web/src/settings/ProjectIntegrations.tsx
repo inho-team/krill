@@ -138,6 +138,99 @@ export function ProjectIntegrations({
       : !jira.items.length
         ? 'noProjects'
         : 'jiraHint'
+  const integrationFields = () => (
+    <>
+      {data && (
+        <>
+          <Picker
+            key={'gh' + JSON.stringify(picked)}
+            setting="ghAccount"
+            hint={t(`binding.${ghHint}`)}
+            empty={t('binding.ambient')}
+            value={
+              picked
+                ? { value: JSON.stringify([picked.host, picked.user]), label: picked.user + ' · ' + picked.host }
+                : null
+            }
+            choices={(gh?.items ?? []).map((a) => ({
+              value: JSON.stringify([a.host, a.user]),
+              label:
+                a.user +
+                ' · ' +
+                a.host +
+                (a.active ? ' · ' + t('binding.active') : '') +
+                (a.source === 'env' ? ' · ' + t('binding.env') : ''),
+              disabled: gh?.capability !== 'supported' || a.source !== 'keyring',
+            }))}
+            save={(i) => {
+              const a = gh?.items[i]
+              save({
+                id,
+                key: 'ghAccount',
+                previous: picked ?? null,
+                value: a ? { host: a.host, user: a.user } : null,
+                confirmed: true,
+              })
+            }}
+          />
+          <Picker
+            key={'jira' + JSON.stringify(selected)}
+            setting="defaultJiraProject"
+            hint={t(`binding.${jiraHint}`)}
+            empty={t('binding.noDefault')}
+            value={
+              selected
+                ? {
+                    value: JSON.stringify([selected.siteId, selected.id]),
+                    label: selected.key + ' · ' + selected.name + ' · ' + selected.siteId,
+                  }
+                : null
+            }
+            choices={(jira?.items ?? []).map((p) => ({
+              value: JSON.stringify([p.siteId, p.id]),
+              label: p.key + ' · ' + p.name + ' · ' + (p.siteName || p.siteId),
+            }))}
+            save={(i) => {
+              const p = jira?.items[i]
+              save({
+                id,
+                key: 'defaultJiraProject',
+                previous: selected ?? null,
+                value: p ? { siteId: p.siteId, id: p.id, key: p.key, name: p.name } : null,
+                confirmed: true,
+              })
+            }}
+          />
+          <div data-setting="upstream" style={{ overflowWrap: 'anywhere' }}>
+            <div>
+              {t('binding.source')} ·{' '}
+              {data.issueSource
+                ? address(data.issueSource)
+                : t(data.issueSource === null ? 'binding.none' : 'binding.refreshSource')}
+            </div>
+            <div>
+              {t('settings.upstream')} · {active ? address(active) : t('binding.none')}
+            </div>
+            {active && (
+              <>
+                <small>{t('binding.syncHint')}</small>
+                <div className="cleanup-actions">
+                  <button onClick={sync}>{t('settings.syncFork')}</button>
+                </div>
+              </>
+            )}
+            {result && (
+              <div role="status">
+                {result.status === 'blocked'
+                  ? t(`fork.${result.reason ?? 'blocked'}`)
+                  : t(`fork.${result.status}`, { branch: result.branchName ?? 'origin', count: result.behind })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  )
   return (
     <section
       aria-label={t('settings.projectIntegrations')}
@@ -152,95 +245,7 @@ export function ProjectIntegrations({
         {loading && <span role="status">{t('binding.busy')}</span>}
         {error && <span role="alert">{error}</span>}
         {status && <span role="status">{status}</span>}
-        {data && (
-          <>
-            <Picker
-              key={'gh' + JSON.stringify(picked)}
-              setting="ghAccount"
-              hint={t(`binding.${ghHint}`)}
-              empty={t('binding.ambient')}
-              value={
-                picked
-                  ? { value: JSON.stringify([picked.host, picked.user]), label: picked.user + ' · ' + picked.host }
-                  : null
-              }
-              choices={(gh?.items ?? []).map((a) => ({
-                value: JSON.stringify([a.host, a.user]),
-                label:
-                  a.user +
-                  ' · ' +
-                  a.host +
-                  (a.active ? ' · ' + t('binding.active') : '') +
-                  (a.source === 'env' ? ' · ' + t('binding.env') : ''),
-                disabled: gh?.capability !== 'supported' || a.source !== 'keyring',
-              }))}
-              save={(i) => {
-                const a = gh?.items[i]
-                save({
-                  id,
-                  key: 'ghAccount',
-                  previous: picked ?? null,
-                  value: a ? { host: a.host, user: a.user } : null,
-                  confirmed: true,
-                })
-              }}
-            />
-            <Picker
-              key={'jira' + JSON.stringify(selected)}
-              setting="defaultJiraProject"
-              hint={t(`binding.${jiraHint}`)}
-              empty={t('binding.noDefault')}
-              value={
-                selected
-                  ? {
-                      value: JSON.stringify([selected.siteId, selected.id]),
-                      label: selected.key + ' · ' + selected.name + ' · ' + selected.siteId,
-                    }
-                  : null
-              }
-              choices={(jira?.items ?? []).map((p) => ({
-                value: JSON.stringify([p.siteId, p.id]),
-                label: p.key + ' · ' + p.name + ' · ' + (p.siteName || p.siteId),
-              }))}
-              save={(i) => {
-                const p = jira?.items[i]
-                save({
-                  id,
-                  key: 'defaultJiraProject',
-                  previous: selected ?? null,
-                  value: p ? { siteId: p.siteId, id: p.id, key: p.key, name: p.name } : null,
-                  confirmed: true,
-                })
-              }}
-            />
-            <div data-setting="upstream" style={{ overflowWrap: 'anywhere' }}>
-              <div>
-                {t('binding.source')} ·{' '}
-                {data.issueSource
-                  ? address(data.issueSource)
-                  : t(data.issueSource === null ? 'binding.none' : 'binding.refreshSource')}
-              </div>
-              <div>
-                {t('settings.upstream')} · {active ? address(active) : t('binding.none')}
-              </div>
-              {active && (
-                <>
-                  <small>{t('binding.syncHint')}</small>
-                  <div className="cleanup-actions">
-                    <button onClick={sync}>{t('settings.syncFork')}</button>
-                  </div>
-                </>
-              )}
-              {result && (
-                <div role="status">
-                  {result.status === 'blocked'
-                    ? t(`fork.${result.reason ?? 'blocked'}`)
-                    : t(`fork.${result.status}`, { branch: result.branchName ?? 'origin', count: result.behind })}
-                </div>
-              )}
-            </div>
-          </>
-        )}
+        {integrationFields()}
       </fieldset>
     </section>
   )

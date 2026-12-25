@@ -118,6 +118,41 @@ export function McpCatalogPanel({
     }
   }
   const v = entry?.variable
+  const serverLocation = () => (
+    <>
+      {v &&
+        ('choices' in v ? (
+          <label>
+            {t('settings.mcpSite')}
+            <select
+              aria-label={t('settings.mcpSite')}
+              value={site || v.default}
+              onChange={(e) => region(e.target.value)}
+            >
+              {v.choices.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.name} · {lang === 'ko' ? (places[c.place] ?? c.place) : c.place}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <>
+            <label>
+              {t('settings.mcpGitlab')}
+              <input
+                autoComplete="off"
+                spellCheck={false}
+                value={site}
+                placeholder={v.placeholder}
+                onChange={(e) => region(e.target.value)}
+              />
+            </label>
+            <small>{t('settings.mcpGitlabHint')}</small>
+          </>
+        ))}
+    </>
+  )
   if (entry)
     return (
       <section className="quick-editor mcp-manager">
@@ -129,37 +164,7 @@ export function McpCatalogPanel({
             <input value={name} maxLength={64} onChange={(e) => rename(e.target.value)} />
           </label>
           {conflict && <div role="alert">{t('settings.mcpConflict')}</div>}
-          {v &&
-            ('choices' in v ? (
-              <label>
-                {t('settings.mcpSite')}
-                <select
-                  aria-label={t('settings.mcpSite')}
-                  value={site || v.default}
-                  onChange={(e) => region(e.target.value)}
-                >
-                  {v.choices.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.name} · {lang === 'ko' ? (places[c.place] ?? c.place) : c.place}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <>
-                <label>
-                  {t('settings.mcpGitlab')}
-                  <input
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={site}
-                    placeholder={v.placeholder}
-                    onChange={(e) => region(e.target.value)}
-                  />
-                </label>
-                <small>{t('settings.mcpGitlabHint')}</small>
-              </>
-            ))}
+          {serverLocation()}
           {entry.headers && (
             <>
               <label>

@@ -1,4 +1,4 @@
-# krill 데스크톱 설치본. macOS 서명은 지금은 adhoc(package.json dist 스크립트의 codesign --sign -).
+# krill 데스크톱 설치본. macOS 서명은 묶은 뒤 scripts/sign-local.sh가 한다(package.json의 dist).
 # Windows는 맥북 krill에 붙는 원격 창이다(서명 없음, dist:win).
 appId: dev.pitter.desktop
 productName: Pitter
@@ -29,6 +29,9 @@ mac:
       to: cli
     - from: out/daemon/daemon.mjs
       to: daemon/daemon.mjs
+    # 영상 엔진(packages/video-engine). dist가 먼저 빌드한다. 이 맥의 Homebrew FFmpeg 라이브러리를 읽는다.
+    - from: ../../packages/video-engine/out/bin/vengine
+      to: video/vengine
   icon: build/icon.icns
   category: public.app-category.developer-tools
   identity: null

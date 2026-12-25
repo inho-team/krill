@@ -50,32 +50,8 @@ export function DesktopPanel() {
     fail(false)
     void awake.update(value).catch(() => fail(true))
   }
-  return (
+  const powerSettings = () => (
     <>
-      <h3 className="settings-caption">{t('settings.display')}</h3>
-      <div className="prefs-list">
-        {(['showTitlebarAppName', 'reduceVisualEffects'] as const).map((key) => (
-          <label data-setting={key} key={key}>
-            <span>{t(`settings.${key}`)}</span>
-            <input type="checkbox" checked={settings[key]} onChange={(e) => void patch({ [key]: e.target.checked })} />
-          </label>
-        ))}
-        {options && (
-          <label data-setting={tray}>
-            <span>
-              {t(`settings.${tray}`)}
-              <small>{t(tray === 'showMenuBarIcon' ? 'settings.dockHint' : 'settings.trayHint')}</small>
-            </span>
-            <input
-              aria-label={t(`settings.${tray}`)}
-              type="checkbox"
-              disabled={busy}
-              checked={options[tray]}
-              onChange={(e) => void change({ [tray]: e.target.checked })}
-            />
-          </label>
-        )}
-      </div>
       {window.pitter?.caffeinate && (
         <>
           <h3 className="settings-caption">{t('awake.title')}</h3>
@@ -118,7 +94,10 @@ export function DesktopPanel() {
           )}
         </>
       )}
-      <h3 className="settings-caption">{t('settings.updateSection')}</h3>
+    </>
+  )
+  const updateSettings = () => (
+    <>
       <div className="prefs-list">
         {options && (
           <>
@@ -181,6 +160,37 @@ export function DesktopPanel() {
           />
         </label>
       </div>
+    </>
+  )
+  return (
+    <>
+      <h3 className="settings-caption">{t('settings.display')}</h3>
+      <div className="prefs-list">
+        {(['showTitlebarAppName', 'reduceVisualEffects'] as const).map((key) => (
+          <label data-setting={key} key={key}>
+            <span>{t(`settings.${key}`)}</span>
+            <input type="checkbox" checked={settings[key]} onChange={(e) => void patch({ [key]: e.target.checked })} />
+          </label>
+        ))}
+        {options && (
+          <label data-setting={tray}>
+            <span>
+              {t(`settings.${tray}`)}
+              <small>{t(tray === 'showMenuBarIcon' ? 'settings.dockHint' : 'settings.trayHint')}</small>
+            </span>
+            <input
+              aria-label={t(`settings.${tray}`)}
+              type="checkbox"
+              disabled={busy}
+              checked={options[tray]}
+              onChange={(e) => void change({ [tray]: e.target.checked })}
+            />
+          </label>
+        )}
+      </div>
+      {powerSettings()}
+      <h3 className="settings-caption">{t('settings.updateSection')}</h3>
+      {updateSettings()}
       {state?.canCheck && (
         <div className="prefs-title">
           <button disabled={busy} onClick={() => void change()}>

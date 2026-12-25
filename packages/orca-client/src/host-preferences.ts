@@ -88,15 +88,12 @@ export function readHostPreferences(raw: unknown): HostPreferenceState {
   )
   const writable: HostPreference[] = []
   const data: Record<string, unknown> = {}
+  const hasSeparateDeletion =
+    settings.deleteOrcaChatsWithWorkspace !== undefined || settings.deleteAgentTranscriptsWithWorkspace !== undefined
   for (const key of hostPreferenceKeys) {
     const [name, scope] = fields[key]
     // 분리된 설정이 있는 기기에서 이전 통합 스위치를 쓰면 두 값이 함께 바뀐다.
-    if (
-      key === 'deleteCombined' &&
-      (settings.deleteOrcaChatsWithWorkspace !== undefined ||
-        settings.deleteAgentTranscriptsWithWorkspace !== undefined)
-    )
-      continue
+    if (key === 'deleteCombined' && hasSeparateDeletion) continue
     const value =
       key === 'externalTrees'
         ? worktreeVisibilityDefaults?.external
@@ -118,10 +115,15 @@ export function readHostPreferences(raw: unknown): HostPreferenceState {
     } else if (key === 'shellNames' && Array.isArray(value)) {
       data[key] = [...new Set(value.filter((name) => ShellVariableName.safeParse(name).success))]
     } else data[key] = value
-    if (key === 'inheritShell' && !Array.isArray(settings.nativeChatShellEnvironmentVariables)) continue
-    if (scope === 'desktop' || (key === 'bots' && botsBlockedByTeam)) continue
-    if (scope === 'host' && !hostSettingWrites?.includes(name)) continue
+    if (!canWrite(key)) continue
     writable.push(key)
+  }
+  function canWrite(key: HostPreference) {
+    const [name, scope] = fields[key]
+    if (key === 'inheritShell' && !Array.isArray(settings.nativeChatShellEnvironmentVariables)) return false
+    if (scope === 'desktop' || (key === 'bots' && botsBlockedByTeam)) return false
+    if (scope === 'host' && !hostSettingWrites?.includes(name)) return false
+    return true
   }
   return { values: expectShape('settings.get', data, HostPreferences), writable }
 }
@@ -144,6 +146,10 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferenceCha
   if ((key === 'darkPalette' || key === 'lightPalette') && !terminalPaletteNames.some((name) => name === value))
     throw new Error('기본 제공 터미널 테마를 선택하세요.')
   if (key === 'externalTrees') return { worktreeVisibilityDefaults: { external: value } }
+  validateHostValue(state, patch, key)
+  return scope === 'notification' ? { hostNotifications: { [name]: value } } : { [name]: value }
+}
+function validateHostValue(state: HostPreferenceState, patch: HostPreferenceChange, key: HostPreference) {
   if (
     patch.visibleProviders &&
     state.values.defaultTasks &&
@@ -156,6 +162,10 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferenceCha
     !state.values.visibleProviders.includes(patch.defaultTasks)
   )
     throw new Error('표시 중인 작업 제공자만 선택할 수 있습니다.')
+  validateTextValue(state, patch, key)
+}
+function validateTextValue(state: HostPreferenceState, patch: HostPreferenceChange, key: HostPreference) {
+  const value = patch[key]
   if (
     (key === 'minimaxModels' || key === 'minimaxGroup') &&
     typeof value === 'string' &&
@@ -172,7 +182,6 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferenceCha
     throw new Error('브랜치 접두사에 사용할 수 없는 값입니다.')
   if (key === 'branchPrefix' && value === 'custom' && !state.writable.includes('customPrefix'))
     throw new Error('기기에서 사용자 지정 접두사를 지원하지 않습니다.')
-  return scope === 'notification' ? { hostNotifications: { [name]: value } } : { [name]: value }
 }
 
 async function get(conn: OrcaConnection) {

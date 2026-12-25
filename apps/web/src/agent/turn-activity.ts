@@ -16,10 +16,13 @@ function summarize(items: AgentItem[]): TurnSummary {
   const files = new Map<string, FileChange>()
   const opened = new Map<string, Opened>()
   const calls = new Map<string, Set<string>>()
-  for (const item of items) {
+  function collectLinks(item: AgentItem) {
     for (const pr of item.activity?.opened ?? []) {
       if (/^https?:\/\//i.test(pr.url)) opened.set(pr.url, pr)
     }
+  }
+  for (const item of items) {
+    collectLinks(item)
     for (const edit of item.activity?.edits ?? []) {
       const { path, oldPath, owner, callId } = edit
       if (owner && calls.get(owner)?.has(path)) continue

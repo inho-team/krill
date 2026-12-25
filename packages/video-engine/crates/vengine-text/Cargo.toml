@@ -1,0 +1,13 @@
+[package]
+name = "vengine-text"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vengine-core = { path = "../vengine-core" }
+tiny-skia.workspace = true
+thiserror.workspace = true
+cosmic-text = "=0.17.0"
+
+[dev-dependencies]
+rayon.workspace = true

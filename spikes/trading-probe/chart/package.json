@@ -1,0 +1,10 @@
+{
+  "name": "trading-probe-chart",
+  "private": true,
+  "type": "module",
+  "description": "버리는 시험 C1: 공개 차트 라이브러리로 캔들 수만 개와 그리기 도구가 되는지 본다",
+  "dependencies": {
+    "klinecharts": "^10.1.1",
+    "lightweight-charts": "5.4.0"
+  }
+}

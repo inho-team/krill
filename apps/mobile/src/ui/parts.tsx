@@ -9,14 +9,17 @@ import {
   type PressableProps,
   type ViewProps,
 } from 'react-native'
-import { router } from 'expo-router'
+import { router, type Href } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useUpdates } from 'expo-updates'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConnection } from '../connection/provider'
 import { t } from '../i18n'
+import { isOpen } from '../state/layout'
 import type { SessionRef, Status } from '../state/views'
 import { applyUpdate } from '../updates'
-import { Icon, StatusShape } from './icons'
+import { useColumns, useFirst, useGo, useOpened, useWindowInsets } from './columns'
+import { Icon, StatusShape, type IconName } from './icons'
 import { Text, useColors, useLargeText } from './theme'
 import { SIZES } from './tokens'
 
@@ -31,9 +34,13 @@ export function Screen({
   fill = false,
   wide = false,
   sheet = false,
+  brand = false,
+  side = false,
   back,
   linked,
   action,
+  below,
+  floating,
   children,
   footer,
 }: {
@@ -45,72 +52,97 @@ export function Screen({
   wide?: boolean
   /** 아래에서 올라온 화면이다. 위쪽 안전 여백이 필요 없고 닫기로 끝낸다. */
   sheet?: boolean
+  /** 탭 화면의 보라색 머리. 글자는 흰색이다. */
+  brand?: boolean
+  /** 첫 화면처럼 목록의 바탕도 보라색이다. */
+  side?: boolean
   back?: boolean
   /** 컴퓨터에서 받은 목록이다. 끊기면 띠를 띄우고 내용을 흐리게 둔다. */
   linked?: boolean
   action?: ReactNode
+  /** 머리 안, 제목 아래에 놓는 것. */
+  below?: ReactNode
+  /** 내용 위에 떠 있는 단추. */
+  floating?: ReactNode
   children: ReactNode
   footer?: ReactNode
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const strip = useWindowInsets().top - insets.top
+  const strips = useColumns() !== 'one'
+  const first = useFirst()
   const offline = useConnection().phase.kind === 'offline'
-  const side = { paddingLeft: EDGE + insets.left, paddingRight: EDGE + insets.right }
+  const pad = { paddingLeft: EDGE + insets.left, paddingRight: EDGE + insets.right }
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: colors.canvas,
-        paddingTop: sheet && Platform.OS === 'ios' ? SIZES['space.2'] : insets.top,
-      }}
-    >
+    <View style={{ flex: 1, backgroundColor: side ? colors.brandSide : colors.canvas }}>
+      {/* 보라색 머리 위에서는 시계와 배터리를 흰색으로 둔다. */}
+      <StatusBar style={brand || strips ? 'light' : 'auto'} />
       <View
-        style={[
-          side,
-          !wide && COLUMN,
-          { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: SIZES['space.2'] },
-        ]}
+        style={{
+          backgroundColor: brand ? colors.brandBar : undefined,
+          paddingTop: sheet && Platform.OS === 'ios' ? SIZES['space.2'] : insets.top,
+          paddingBottom: below ? SIZES['space.3'] : 0,
+        }}
       >
-        {back && (
-          <IconButton name="back" label={t('common.back')} onPress={() => router.back()} style={{ marginLeft: -12 }} />
-        )}
-        <View style={{ flex: 1 }}>
-          <Text
-            kind={back || sheet ? 'row-title' : 'screen-title'}
-            color="strong"
-            accessibilityRole="header"
-            {...(fill ? { numberOfLines: 1 } : {})}
-          >
-            {title}
-          </Text>
-          {subtitle && (
-            <Text kind="location" color="muted" numberOfLines={2}>
-              {subtitle}
+        <View
+          style={[
+            pad,
+            !wide && COLUMN,
+            { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: SIZES['space.2'] },
+          ]}
+        >
+          {back && !first && (
+            <IconButton
+              name="back"
+              label={t('common.back')}
+              onPress={() => router.back()}
+              style={{ marginLeft: -12 }}
+            />
+          )}
+          <View style={{ flex: 1 }}>
+            <Text
+              kind={back || sheet ? 'row-title' : 'screen-title'}
+              color={brand ? 'brandOn' : 'strong'}
+              accessibilityRole="header"
+              {...(fill ? { numberOfLines: 1 } : {})}
+            >
+              {title}
             </Text>
+            {subtitle && (
+              <Text kind="location" color="muted" numberOfLines={2}>
+                {subtitle}
+              </Text>
+            )}
+          </View>
+          {action}
+          {sheet && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.back()}
+              style={{ minHeight: SIZES['size.touch'], justifyContent: 'center', paddingLeft: SIZES['space.3'] }}
+            >
+              <Text kind="section" color="accentText">
+                {t('common.close')}
+              </Text>
+            </Pressable>
           )}
         </View>
-        {action}
-        {sheet && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.back()}
-            style={{ minHeight: SIZES['size.touch'], justifyContent: 'center', paddingLeft: SIZES['space.3'] }}
-          >
-            <Text kind="section" color="accentText">
-              {t('common.close')}
-            </Text>
-          </Pressable>
-        )}
+        {below && <View style={[pad, COLUMN]}>{below}</View>}
       </View>
       {fill ? (
-        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <View style={[side, !wide && COLUMN]}>{linked && <ConnectionBanner />}</View>
+        <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={strip} style={{ flex: 1 }}>
+          <View style={[pad, !wide && COLUMN]}>{linked && <ConnectionBanner />}</View>
           <View style={{ flex: 1 }}>{children}</View>
           {footer}
         </KeyboardAvoidingView>
       ) : (
         <ScrollView
-          contentContainerStyle={[side, COLUMN, { paddingBottom: SIZES['space.8'] }]}
+          contentContainerStyle={[
+            pad,
+            COLUMN,
+            { paddingTop: brand ? SIZES['space.3'] : 0, paddingBottom: SIZES['space.8'] },
+          ]}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           // 글 칸 아래의 단추를 보려고 내리면 자판이 내려간다.
@@ -122,6 +154,7 @@ export function Screen({
         </ScrollView>
       )}
       {!fill && footer}
+      {floating}
     </View>
   )
 }
@@ -129,9 +162,10 @@ export function Screen({
 export function IconButton({
   name,
   label,
+  color,
   style,
   ...rest
-}: PressableProps & { name: 'back' | 'settings' | 'search'; label: string; style?: ViewProps['style'] }) {
+}: PressableProps & { name: IconName; label: string; color?: string; style?: ViewProps['style'] }) {
   const colors = useColors()
   const touch = SIZES['size.touch']
   return (
@@ -142,11 +176,11 @@ export function IconButton({
       style={({ pressed }) => [
         { width: touch, height: touch, borderRadius: SIZES['radius.control'] },
         { alignItems: 'center', justifyContent: 'center' },
-        pressed && { backgroundColor: colors.control },
+        pressed && { backgroundColor: color ? '#ffffff29' : colors.control },
         style,
       ]}
     >
-      <Icon name={name} color={colors.muted} />
+      <Icon name={name} color={color ?? colors.muted} />
     </Pressable>
   )
 }
@@ -259,9 +293,12 @@ export function Row({
   first = false,
   onPress,
   label,
+  on = false,
   children,
 }: {
   first?: boolean
+  /** 이 줄의 화면이 옆 칸에 열려 있다. */
+  on?: boolean
   onPress?(): void
   /** 화면 낭독기가 읽을 말. */
   label?: string
@@ -288,8 +325,9 @@ export function Row({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={({ pressed }) => [style, pressed && { backgroundColor: colors.control }]}
+      style={({ pressed }) => [style, (pressed || on) && { backgroundColor: colors.control }]}
     >
       {children}
       <Icon name="next" size={20} color={colors.muted} />
@@ -326,8 +364,17 @@ export function Note({ title, children, action }: { title?: string; children?: s
   )
 }
 
-export const openSession = (s: SessionRef) =>
-  router.push({ pathname: '/session/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
+export const sessionHref = (s: SessionRef): Href => ({
+  pathname: '/session/[host]/[id]',
+  params: { host: s.hostId, id: s.sessionId },
+})
+export const openSession = (s: SessionRef) => router.push(sessionHref(s))
+
+/** 목록 칸에서 이 대화가 옆에 열려 있는가. */
+export function useSessionOpen(s: SessionRef | undefined): boolean {
+  const opened = useOpened()
+  return !!s && isOpen(opened, 'session/[host]/[id]', { host: s.hostId, id: s.sessionId })
+}
 
 export const openOptions = (s: SessionRef) =>
   router.push({ pathname: '/options/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
@@ -366,10 +413,6 @@ export const openFile = (hostId: string, worktreeId: string, path: string, line?
     pathname: '/file/[host]/[id]',
     params: { host: hostId, id: worktreeId, path, ...(line === undefined ? {} : { line: String(line) }) },
   })
-
-/** 12:40처럼 적는다. toLocaleTimeString은 앱 언어가 아니라 기기 설정을 따라 iOS에서 `AM`이 섞인다. */
-const clock = (at: number) =>
-  [new Date(at).getHours(), new Date(at).getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')
 
 /** 끊겼거나 읽지 못한 것이 있을 때만 보이는 띠(DESIGN.md connection-banner). */
 function ConnectionBanner() {
@@ -444,13 +487,71 @@ export function Waiting() {
   )
 }
 
-export function SettingsButton() {
-  return <IconButton name="settings" label={t('common.settings')} onPress={() => router.push('/settings')} />
+/** 보라색 머리 위에서는 on을 준다. */
+export function SettingsButton({ on = false }: { on?: boolean }) {
+  const colors = useColors()
+  const go = useGo()
+  return (
+    <IconButton
+      name="settings"
+      label={t('common.settings')}
+      onPress={() => go('/settings')}
+      {...(on ? { color: colors.brandOn } : {})}
+    />
+  )
 }
 
-export function JumpButton() {
-  return <IconButton name="search" label={t('jump.title')} onPress={() => router.push('/jump')} />
+/** 보라색 머리 위에서는 on을 준다. */
+export function JumpButton({ on = false }: { on?: boolean }) {
+  const colors = useColors()
+  return (
+    <IconButton
+      name="search"
+      label={t('jump.title')}
+      onPress={() => router.push('/jump')}
+      {...(on ? { color: colors.brandOn } : {})}
+    />
+  )
 }
+
+const letter = (name: string) => [...name.trim()][0]?.toUpperCase() ?? '?'
+
+/** 얼굴 그림. 모서리가 둥근 네모에 이름의 첫 글자를 적는다. */
+export function Face({
+  name,
+  color,
+  size = SIZES['size.avatar'],
+}: {
+  name: string
+  color?: string | undefined
+  size?: number
+}) {
+  const colors = useColors()
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size / 4),
+        backgroundColor: color ?? colors.control,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text
+        kind={size >= 32 ? 'row-title' : 'caption'}
+        allowFontScaling={false}
+        style={{ color: color ? '#ffffff' : colors.strong }}
+      >
+        {letter(name)}
+      </Text>
+    </View>
+  )
+}
+
+/** 12:40처럼 적는다. toLocaleTimeString은 앱 언어가 아니라 기기 설정을 따라 iOS에서 `AM`이 섞인다. */
+export const clock = (at: number) =>
+  [new Date(at).getHours(), new Date(at).getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')
 
 /** 받아 둔 새 버전이 있을 때만 보인다. 누르지 않아도 다음에 앱을 켤 때 적용된다. */
 export function UpdateNotice() {

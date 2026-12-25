@@ -6,6 +6,7 @@ import {
   BellIcon,
   WorkflowIcon,
   CalendarIcon,
+  FilmIcon,
   GearIcon,
   KanbanIcon,
   LayersIcon,
@@ -32,6 +33,7 @@ type Props = {
   onBoard(): void
   onAutomations?: (() => void) | undefined
   onCalendar(): void
+  onVideos(): void
   onPhone(): void
   onSettings(): void
   /** 빠른 이동(⌘K). */
@@ -91,6 +93,9 @@ export function AppRail(p: Props) {
         )}
         <RailButton label={t('cal.title')} onClick={p.onCalendar}>
           <CalendarIcon size={20} stroke={1.75} />
+        </RailButton>
+        <RailButton label={t('video.title')} onClick={p.onVideos}>
+          <FilmIcon size={20} stroke={1.75} />
         </RailButton>
         {p.onAutomations && (
           <RailButton label={t('settings.openAutomations')} onClick={p.onAutomations}>

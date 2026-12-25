@@ -86,8 +86,8 @@ export function SshPanel({
             const diag = d?.id === id ? d : undefined
             const status = diag ? diag.status : (i.connectionStatus ?? (i.connected ? 'connected' : 'disconnected'))
             const platform = diag?.platform ?? i.remotePlatform
-            return (
-              <div key={id} className="quick-row tool-row ssh-row">
+            const connectionSummary = () => (
+              <>
                 <div>
                   <strong>{i.name}</strong>
                   <small>
@@ -103,6 +103,11 @@ export function SshPanel({
                   )}
                   {(i.managedServer || !generation) && <small>{t('settings.toolLocked')}</small>}
                 </div>
+              </>
+            )
+            return (
+              <div key={id} className="quick-row tool-row ssh-row">
+                {connectionSummary()}
                 {pending?.id === id && generation ? (
                   <div className="cleanup-actions" role="alert">
                     {t('settings.toolConfirm')}
@@ -224,6 +229,77 @@ function Editor({
       else if (target) void save({ kind: 'sshUpdate', id, generation, revision, target, clearProxy })
     } else if (target) void save({ kind: 'sshAdd', target })
   }
+  const connectionOptions = () => (
+    <>
+      <details>
+        <summary>{t('settings.sshAdvanced')}</summary>
+        <div className="ssh-options">
+          <div className="ssh-grid">
+            {text('configHost', t('settings.sshAlias'))}
+            {text('jumpHost', t('settings.sshJump'))}
+          </div>
+          {text('proxyCommand', t('settings.sshProxy'))}
+          {detail?.hasProxy && (
+            <>
+              <small>{t('settings.sshProxyKeep')}</small>
+              <label className="quick-check">
+                <input
+                  type="checkbox"
+                  checked={clearProxy}
+                  onChange={(e) => {
+                    clear(e.target.checked)
+                    patch({ proxyCommand: undefined })
+                  }}
+                />
+                {t('settings.sshClear')}
+              </label>
+            </>
+          )}
+          {toggle('systemSshConnectionReuse', t('settings.sshReuse'))}
+          {toggle('systemSshProxyConnectionReuse', t('settings.sshProxyReuse'))}
+          <div className="ssh-grid">
+            <label>
+              {t('settings.sshRuntime')}
+              <select
+                aria-label={t('settings.sshRuntime')}
+                value={fields.remoteRuntime ?? ''}
+                onChange={(e) => patch({ remoteRuntime: (e.target.value || undefined) as SshFields['remoteRuntime'] })}
+              >
+                <option value="">{t('settings.sshDefault')}</option>
+                <option value="pinned-node">Pinned Node.js</option>
+                <option value="legacy">Legacy Node.js</option>
+              </select>
+            </label>
+            <label>
+              {t('settings.sshGrace')}
+              <input
+                type="number"
+                min={0}
+                max={604800}
+                placeholder="0"
+                value={fields.relayGracePeriodSeconds ?? ''}
+                onChange={(e) =>
+                  patch({ relayGracePeriodSeconds: e.target.value === '' ? undefined : e.target.valueAsNumber })
+                }
+              />
+            </label>
+          </div>
+          <small>{t('settings.sshGraceHelp')}</small>
+        </div>
+      </details>
+    </>
+  )
+  const targetSummary = () => (
+    <>
+      <p>
+        {target?.username && target.username + '@'}
+        {target?.host} · {target?.port}
+      </p>
+      {target?.allowRemoteCliControl && <p>{t('settings.sshCli')}</p>}
+      {(target?.proxyCommand || (detail?.hasProxy && !clearProxy)) && <p>{t('settings.sshTrust')}</p>}
+      {clearProxy && <p>{t('settings.sshClear')}</p>}
+    </>
+  )
   return (
     <section className="quick-editor ssh-panel">
       <h3>{t(detail ? 'settings.sshEdit' : 'settings.sshAdd')}</h3>
@@ -231,19 +307,7 @@ function Editor({
       {confirm ? (
         <div role="group" aria-label={t('settings.sshReview')}>
           <strong>{confirm === 'remove' ? detail?.target.label : target?.label}</strong>
-          {confirm === 'remove' ? (
-            <p role="alert">{t('settings.sshDelete')}</p>
-          ) : (
-            <>
-              <p>
-                {target?.username && target.username + '@'}
-                {target?.host} · {target?.port}
-              </p>
-              {target?.allowRemoteCliControl && <p>{t('settings.sshCli')}</p>}
-              {(target?.proxyCommand || (detail?.hasProxy && !clearProxy)) && <p>{t('settings.sshTrust')}</p>}
-              {clearProxy && <p>{t('settings.sshClear')}</p>}
-            </>
-          )}
+          {confirm === 'remove' ? <p role="alert">{t('settings.sshDelete')}</p> : <>{targetSummary()}</>}
           <div className="cleanup-actions">
             <button autoFocus disabled={busy} onClick={() => ask(undefined)}>
               {t('settings.quickCancel')}
@@ -285,64 +349,7 @@ function Editor({
             </div>
             {toggle('identitiesOnly', t('settings.sshOnly'))}
             {toggle('gssapiAuthentication', t('settings.sshGss'))}
-            <details>
-              <summary>{t('settings.sshAdvanced')}</summary>
-              <div className="ssh-options">
-                <div className="ssh-grid">
-                  {text('configHost', t('settings.sshAlias'))}
-                  {text('jumpHost', t('settings.sshJump'))}
-                </div>
-                {text('proxyCommand', t('settings.sshProxy'))}
-                {detail?.hasProxy && (
-                  <>
-                    <small>{t('settings.sshProxyKeep')}</small>
-                    <label className="quick-check">
-                      <input
-                        type="checkbox"
-                        checked={clearProxy}
-                        onChange={(e) => {
-                          clear(e.target.checked)
-                          patch({ proxyCommand: undefined })
-                        }}
-                      />
-                      {t('settings.sshClear')}
-                    </label>
-                  </>
-                )}
-                {toggle('systemSshConnectionReuse', t('settings.sshReuse'))}
-                {toggle('systemSshProxyConnectionReuse', t('settings.sshProxyReuse'))}
-                <div className="ssh-grid">
-                  <label>
-                    {t('settings.sshRuntime')}
-                    <select
-                      aria-label={t('settings.sshRuntime')}
-                      value={fields.remoteRuntime ?? ''}
-                      onChange={(e) =>
-                        patch({ remoteRuntime: (e.target.value || undefined) as SshFields['remoteRuntime'] })
-                      }
-                    >
-                      <option value="">{t('settings.sshDefault')}</option>
-                      <option value="pinned-node">Pinned Node.js</option>
-                      <option value="legacy">Legacy Node.js</option>
-                    </select>
-                  </label>
-                  <label>
-                    {t('settings.sshGrace')}
-                    <input
-                      type="number"
-                      min={0}
-                      max={604800}
-                      placeholder="0"
-                      value={fields.relayGracePeriodSeconds ?? ''}
-                      onChange={(e) =>
-                        patch({ relayGracePeriodSeconds: e.target.value === '' ? undefined : e.target.valueAsNumber })
-                      }
-                    />
-                  </label>
-                </div>
-                <small>{t('settings.sshGraceHelp')}</small>
-              </div>
-            </details>
+            {connectionOptions()}
             {toggle('allowRemoteCliControl', t('settings.sshCli'))}
             {!target && fields.host && <small role="alert">{t('settings.sshInvalid')}</small>}
             {detail && active && <small>{t('settings.sshDisconnect')}</small>}

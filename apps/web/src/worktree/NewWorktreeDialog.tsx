@@ -130,55 +130,8 @@ export function NewWorktreeDialog(p: {
   }
 
   const field = fieldOf(phone)
-  return (
-    <Frame
-      title={t('wt.new')}
-      phone={phone}
-      onClose={p.onClose}
-      footer={
-        <>
-          <CloseButton phone={phone} onClose={p.onClose} />
-          {phase === 'unknown' ? (
-            <Button phone={phone} kind="primary" onClick={() => void send(true)}>
-              {t('wt.check')}
-            </Button>
-          ) : (
-            <Button phone={phone} kind="primary" disabled={locked || !ready} onClick={() => void send(false)}>
-              {phase === 'sending'
-                ? seconds >= SLOW_S
-                  ? t('wt.creatingFor', { seconds })
-                  : t('wt.creating')
-                : t('wt.create')}
-            </Button>
-          )}
-        </>
-      }
-    >
-      <span style={{ fontSize: 13, color: 'var(--muted)' }}>{p.at.repoName}</span>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span style={fieldLabel}>{t('wt.name')}</span>
-          <input
-            autoFocus
-            value={name}
-            disabled={locked}
-            maxLength={200}
-            autoCapitalize="off"
-            autoCorrect="off"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={t('wt.namePlaceholder')}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && ready && !locked) void send(false)
-            }}
-            style={field}
-          />
-        </label>
-        {trimmed !== '' && !isWorktreeName(trimmed) && (
-          <span style={{ fontSize: 12, color: 'var(--redtext)' }}>{t('wt.badName')}</span>
-        )}
-      </div>
+  const branchFields = () => (
+    <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={fieldLabel}>{t('wt.base')}</span>
@@ -240,6 +193,10 @@ export function NewWorktreeDialog(p: {
           </div>
         )}
       </div>
+    </>
+  )
+  const creationOptions = () => (
+    <>
       {policy && !query && base && (
         <fieldset disabled={locked || loading} className="wt-hooks">
           <legend>
@@ -290,6 +247,59 @@ export function NewWorktreeDialog(p: {
           )}
         </fieldset>
       )}
+    </>
+  )
+  return (
+    <Frame
+      title={t('wt.new')}
+      phone={phone}
+      onClose={p.onClose}
+      footer={
+        <>
+          <CloseButton phone={phone} onClose={p.onClose} />
+          {phase === 'unknown' ? (
+            <Button phone={phone} kind="primary" onClick={() => void send(true)}>
+              {t('wt.check')}
+            </Button>
+          ) : (
+            <Button phone={phone} kind="primary" disabled={locked || !ready} onClick={() => void send(false)}>
+              {phase === 'sending'
+                ? seconds >= SLOW_S
+                  ? t('wt.creatingFor', { seconds })
+                  : t('wt.creating')
+                : t('wt.create')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <span style={{ fontSize: 13, color: 'var(--muted)' }}>{p.at.repoName}</span>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={fieldLabel}>{t('wt.name')}</span>
+          <input
+            autoFocus
+            value={name}
+            disabled={locked}
+            maxLength={200}
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t('wt.namePlaceholder')}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && ready && !locked) void send(false)
+            }}
+            style={field}
+          />
+        </label>
+        {trimmed !== '' && !isWorktreeName(trimmed) && (
+          <span style={{ fontSize: 12, color: 'var(--redtext)' }}>{t('wt.badName')}</span>
+        )}
+      </div>
+      {branchFields()}
+      {creationOptions()}
       {error && (
         <span role="alert" style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--redtext)' }}>
           {error}

@@ -51,36 +51,8 @@ export function BranchCompare(p: {
   const chosen = base || result?.base || ''
   const names = p.branches.map((b) => b.name)
   const size = p.touch ? 44 : 32
-  return (
-    <div data-branch-compare style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
-        <span style={{ flex: 'none' }}>{t('compare.base')}</span>
-        <select
-          className="mono"
-          value={chosen}
-          onChange={(e) => setBase(e.target.value)}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            height: size,
-            padding: '0 8px',
-            borderRadius: 6,
-            border: '1px solid var(--line2)',
-            background: 'var(--bg)',
-            color: 'var(--text)',
-            fontSize: p.touch ? 16 : 12,
-          }}
-        >
-          {base && <option value="">{t('settings.automaticBase')}</option>}
-          {!chosen && <option value="">{t('compare.pick')}</option>}
-          {chosen && !names.includes(chosen) && <option value={chosen}>{chosen}</option>}
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
+  const comparison = () => (
+    <>
       {error !== undefined ? (
         <div role="alert" style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--redtext)' }}>
           {error}
@@ -129,6 +101,39 @@ export function BranchCompare(p: {
           </div>
         </>
       )}
+    </>
+  )
+  return (
+    <div data-branch-compare style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
+        <span style={{ flex: 'none' }}>{t('compare.base')}</span>
+        <select
+          className="mono"
+          value={chosen}
+          onChange={(e) => setBase(e.target.value)}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: size,
+            padding: '0 8px',
+            borderRadius: 6,
+            border: '1px solid var(--line2)',
+            background: 'var(--bg)',
+            color: 'var(--text)',
+            fontSize: p.touch ? 16 : 12,
+          }}
+        >
+          {base && <option value="">{t('settings.automaticBase')}</option>}
+          {!chosen && <option value="">{t('compare.pick')}</option>}
+          {chosen && !names.includes(chosen) && <option value={chosen}>{chosen}</option>}
+          {names.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      {comparison()}
       {p.uncommitted > 0 && <Muted text={t('compare.uncommitted', { n: p.uncommitted })} />}
     </div>
   )

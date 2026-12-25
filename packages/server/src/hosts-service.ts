@@ -119,7 +119,7 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), usage: this.deps.usage }
   }
 
-  terminalShell(id: string): TerminalShellInfo {
+  private shellOptions(id: string) {
     const host = this.live.get(id)
     if (!host) throw new HostNotFound(id)
     const daemon = this.daemons?.get(id)
@@ -136,10 +136,14 @@ export class HostsService extends EventEmitter {
           this.capabilities(id).includes('session-tabs.terminal-shell-choices.v1')
         ? WindowsShell.options.filter((k) => k !== 'git-bash' || win.gitBashAvailable !== false)
         : []
+    const posixShells = daemon?.terminals && !windows && daemon.state === 'connected' ? daemon.posixShells : []
+    return { daemon, current, windows, choices, posixShells }
+  }
+  terminalShell(id: string): TerminalShellInfo {
+    const { daemon, current, windows, choices, posixShells } = this.shellOptions(id)
+    const supportsWslDistro = !!daemon?.terminals && daemon.supportsWslDistro && choices.includes('wsl.exe')
     const raw = this.store.getSetting<unknown>('terminalShell.' + id, null)
     const saved = ShellChoice.safeParse(typeof raw === 'string' ? { shell: raw } : raw).data
-    const posixShells = daemon?.terminals && !windows && daemon.state === 'connected' ? daemon.posixShells : []
-    const supportsWslDistro = !!daemon?.terminals && daemon.supportsWslDistro && choices.includes('wsl.exe')
 
     return {
       provider: daemon?.terminals ? 'daemon' : 'orca',

@@ -23,13 +23,15 @@
 
 ### Design direction
 
-- 검정에 가까운 바탕
+- 검정에 가까운 바탕에 보라색 머리와 목록(데스크톱 채널 화면과 같은 색)
 
 - 밝기 차이로 나눈 층
 
 - 촘촘하지만 누르기 쉬운 목록
 
-- 색은 행동과 상태에만
+- 색은 행동과 상태, 그리고 첫 화면의 머리와 목록에만
+
+- 첫 화면은 채널, 다이렉트 메시지, 워크트리를 한 목록으로 보인다
 
 ### Principles
 
@@ -63,13 +65,19 @@
 <!-- design-md:claim foundations kind=rules-or-constraints lang=ko -->
 ### Semantic tokens
 
-- **color.dark.accent.fill**: `#e8b86b` — 어두운 테마. 화면에서 가장 중요한 단추 하나의 바탕
-- **color.dark.accent.on**: `#1b1306` — 어두운 테마. 강조 단추 위의 글자
-- **color.dark.accent.text**: `#e8b86b` — 어두운 테마. 고른 탭, 링크, 커서, 포커스 테두리
+- **color.dark.accent.fill**: `#72407f` — 어두운 테마. 화면에서 가장 중요한 단추 하나의 바탕
+- **color.dark.accent.on**: `#ffffff` — 어두운 테마. 강조 단추 위의 글자
+- **color.dark.accent.text**: `#d9a9e4` — 어두운 테마. 고른 탭, 링크, 커서, 포커스 테두리
 - **color.dark.bg.canvas**: `#08090a` — 어두운 테마. 화면 바탕
 - **color.dark.bg.card**: `#16181b` — 어두운 테마. 카드와 시트
 - **color.dark.bg.control**: `#212429` — 어두운 테마. 단추, 고른 줄, 누른 상태
 - **color.dark.bg.raised**: `#101214` — 어두운 테마. 머리, 하단 탭, 입력 줄
+- **color.dark.brand.bar**: `#47204f` — 어두운 테마. 탭 화면의 머리
+- **color.dark.brand.ink**: `#f7eefa` — 어두운 테마. 첫 화면 목록의 글자
+- **color.dark.brand.muted**: `#d4bed9` — 어두운 테마. 첫 화면 목록의 묶음 이름과 보조 글자
+- **color.dark.brand.on**: `#ffffff` — 어두운 테마. 머리와 고른 줄 위의 글자
+- **color.dark.brand.selected**: `#72407f` — 어두운 테마. 첫 화면 목록에서 누르거나 고른 줄
+- **color.dark.brand.side**: `#342438` — 어두운 테마. 첫 화면 목록의 바탕
 - **color.dark.code.call**: `#8fb4ff` — 어두운 테마. 함수
 - **color.dark.code.comment**: `#8d939d` — 어두운 테마. 주석
 - **color.dark.code.keyword**: `#c9a2f2` — 어두운 테마. 예약어
@@ -89,13 +97,19 @@
 - **color.dark.text.body**: `#d0d6e0` — 어두운 테마. 본문
 - **color.dark.text.muted**: `#9197a1` — 어두운 테마. 시각, 위치, 도움말
 - **color.dark.text.strong**: `#f7f8f8` — 어두운 테마. 제목과 이름
-- **color.light.accent.fill**: `#e8b86b` — 밝은 테마. 화면에서 가장 중요한 단추 하나의 바탕
-- **color.light.accent.on**: `#1b1306` — 밝은 테마. 강조 단추 위의 글자
-- **color.light.accent.text**: `#7a5200` — 밝은 테마. 고른 탭, 링크, 커서, 포커스 테두리
+- **color.light.accent.fill**: `#702979` — 밝은 테마. 화면에서 가장 중요한 단추 하나의 바탕
+- **color.light.accent.on**: `#ffffff` — 밝은 테마. 강조 단추 위의 글자
+- **color.light.accent.text**: `#702979` — 밝은 테마. 고른 탭, 링크, 커서, 포커스 테두리
 - **color.light.bg.canvas**: `#f7f8f8` — 밝은 테마. 화면 바탕
 - **color.light.bg.card**: `#ffffff` — 밝은 테마. 카드와 시트
 - **color.light.bg.control**: `#eceef1` — 밝은 테마. 단추, 고른 줄, 누른 상태
 - **color.light.bg.raised**: `#ffffff` — 밝은 테마. 머리, 하단 탭, 입력 줄
+- **color.light.brand.bar**: `#682971` — 밝은 테마. 탭 화면의 머리
+- **color.light.brand.ink**: `#332238` — 밝은 테마. 첫 화면 목록의 글자
+- **color.light.brand.muted**: `#684f6d` — 밝은 테마. 첫 화면 목록의 묶음 이름과 보조 글자
+- **color.light.brand.on**: `#ffffff` — 밝은 테마. 머리와 고른 줄 위의 글자
+- **color.light.brand.selected**: `#702979` — 밝은 테마. 첫 화면 목록에서 누르거나 고른 줄
+- **color.light.brand.side**: `#f0e6f1` — 밝은 테마. 첫 화면 목록의 바탕
 - **color.light.code.call**: `#2d5bc9` — 밝은 테마. 함수
 - **color.light.code.comment**: `#5c626b` — 밝은 테마. 주석
 - **color.light.code.keyword**: `#7442b8` — 밝은 테마. 예약어
@@ -134,6 +148,8 @@
 - **size.avatar**: `40px` — Bot 얼굴 그림. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.edge**: `20px` — 터미널과 컴퓨터 화면에서 비우는 왼쪽 가장자리. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.icon**: `24px` — 아이콘. px는 iOS의 pt, Android의 dp로 읽는다
+- **size.list**: `320px` — 세 칸 배치의 목록 너비. px는 iOS의 pt, Android의 dp로 읽는다
+- **size.rail**: `76px` — 넓은 화면의 왼쪽 레일 너비. 왼쪽 안전 영역은 따로 더한다. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.row.bot**: `84px` — Bot 줄의 최소 높이. 글자가 커지면 늘어난다. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.tabbar**: `56px` — 하단 탭 높이. 안전 영역은 따로 더한다. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.touch**: `48px` — 누르는 자리의 최소 크기. px는 iOS의 pt, Android의 dp로 읽는다
@@ -183,6 +199,14 @@
 - color.dark.text.muted on color.dark.status.need-bg: minimum 4.5:1
 - color.dark.accent.on on color.dark.accent.fill: minimum 4.5:1
 - color.dark.danger.on on color.dark.danger.fill: minimum 4.5:1
+- color.dark.brand.on on color.dark.brand.bar: minimum 4.5:1
+- color.dark.brand.on on color.dark.brand.selected: minimum 4.5:1
+- color.dark.brand.ink on color.dark.brand.side: minimum 4.5:1
+- color.dark.brand.muted on color.dark.brand.side: minimum 4.5:1
+- color.dark.status.need on color.dark.brand.side: minimum 4.5:1
+- color.dark.status.work on color.dark.brand.side: minimum 4.5:1
+- color.dark.status.done on color.dark.brand.side: minimum 4.5:1
+- color.dark.status.idle on color.dark.brand.side: minimum 4.5:1
 - color.dark.code.keyword on color.dark.bg.canvas: minimum 4.5:1
 - color.dark.code.keyword on color.dark.diff.add.bg: minimum 4.5:1
 - color.dark.code.keyword on color.dark.diff.del.bg: minimum 4.5:1
@@ -242,6 +266,14 @@
 - color.light.text.muted on color.light.status.need-bg: minimum 4.5:1
 - color.light.accent.on on color.light.accent.fill: minimum 4.5:1
 - color.light.danger.on on color.light.danger.fill: minimum 4.5:1
+- color.light.brand.on on color.light.brand.bar: minimum 4.5:1
+- color.light.brand.on on color.light.brand.selected: minimum 4.5:1
+- color.light.brand.ink on color.light.brand.side: minimum 4.5:1
+- color.light.brand.muted on color.light.brand.side: minimum 4.5:1
+- color.light.status.need on color.light.brand.side: minimum 4.5:1
+- color.light.status.work on color.light.brand.side: minimum 4.5:1
+- color.light.status.done on color.light.brand.side: minimum 4.5:1
+- color.light.status.idle on color.light.brand.side: minimum 4.5:1
 - color.light.code.keyword on color.light.bg.canvas: minimum 4.5:1
 - color.light.code.keyword on color.light.diff.add.bg: minimum 4.5:1
 - color.light.code.keyword on color.light.diff.del.bg: minimum 4.5:1
@@ -352,6 +384,52 @@ Required.
 | error | applicable |  |
 | success | applicable |  |
 
+### Component: channel-row
+
+**Semantics:** 첫 화면 목록에서 채널, Bot, 워크트리 하나를 고른다
+
+- Anatomy: 앞 표시(#, 얼굴 그림, ›), 이름, 상태나 참여자 수, 답 필요 수
+- Variants: 채널, 다이렉트 메시지, 워크트리
+- States: default, hover, focus-visible, pressed, selected
+- Token references: color.dark.brand.side, color.light.brand.side, color.dark.brand.ink, color.light.brand.ink, color.dark.brand.muted, color.light.brand.muted, color.dark.brand.selected, color.light.brand.selected, color.dark.brand.on, color.light.brand.on, color.dark.status.need, color.light.status.need, size.touch
+
+- Interaction kind: interactive
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | applicable |  |
+| focus-visible | applicable |  |
+| disabled | not-applicable | 열 수 없는 줄은 목록에 두지 않는다 |
+| loading | not-applicable | 목록 단위로 불러온다 |
+| error | not-applicable | 오류는 연결 띠에 보인다 |
+| success | not-applicable | 이동에는 성공 표시가 필요 없다 |
+
+### Component: message-row
+
+**Semantics:** 채널에 올라온 말 하나와 그 말로 시작된 일을 읽는다
+
+- Anatomy: 얼굴 그림, 이름, 시각, 본문, 맡은 Bot과 진행 상태, 업무 절차 고르기, 답글 수, 세션 열기
+- Variants: 내 말, Bot의 말, 스레드의 첫 말
+- States: default, hover, focus-visible, pressed
+- Token references: color.dark.text.strong, color.light.text.strong, color.dark.text.body, color.light.text.body, color.dark.text.muted, color.light.text.muted, color.dark.accent.text, color.light.accent.text, color.dark.status.need, color.light.status.need, color.dark.status.work, color.light.status.work, size.avatar, size.touch
+
+- Interaction kind: interactive
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | applicable |  |
+| focus-visible | applicable |  |
+| disabled | not-applicable | 읽는 줄이다. 누르는 것은 안의 단추다 |
+| loading | not-applicable | 진행은 상태 표시로 보인다 |
+| error | applicable |  |
+| success | not-applicable | 끝난 일은 답글로 보인다 |
+
 ### Component: status-label
 
 **Semantics:** 상태를 모양과 글자로 알린다
@@ -460,7 +538,7 @@ Required.
 **Semantics:** 같은 층의 화면을 오간다
 
 - Anatomy: 아이콘, 이름, 답 필요 수
-- Variants: 첫 화면의 네 칸, 작업 화면의 다섯 칸, 태블릿의 왼쪽 레일
+- Variants: 첫 화면의 네 칸(홈, DM, 활동, 더보기), 작업 화면의 다섯 칸, 태블릿의 왼쪽 레일
 - States: default, hover, focus-visible, pressed, selected
 - Token references: color.dark.bg.raised, color.light.bg.raised, color.dark.accent.text, color.light.accent.text, color.dark.text.muted, color.light.text.muted, color.dark.status.need, color.light.status.need, size.tabbar, size.touch
 
@@ -687,7 +765,9 @@ Required.
 
 - 640 이하는 하단 탭과 한 화면이다.
 
-- 641부터 899까지는 왼쪽 레일과 한 화면이며 목록은 서랍으로 연다.
+- 641부터 899까지는 왼쪽 레일과 한 화면이다. 레일을 누르면 열린 화면을 닫고 목록을 보인다.
+
+- 레일은 하단 탭과 같은 선 아이콘과 이름을 쓴다. 바탕은 첫 화면의 머리와 같은 보라색이고, 화면을 열어도 남는다.
 
 - 900부터 1159까지는 레일, 목록, 작업 화면을 나란히 둔다.
 
@@ -736,6 +816,9 @@ Required.
 | 대기 | 시작하지 않은 상태 |
 | 에이전트 | Claude Code나 Codex처럼 실제로 실행되는 엔진과 세션 |
 | 진행 중 | 일하고 있는 상태 |
+| 채널 | 여러 Bot과 함께 말하는 방. 이름 앞에 #을 붙인다 |
+| DM | Bot 한 명과 나누는 대화. 풀어 쓸 때는 다이렉트 메시지 |
+| 활동 | 답을 기다리는 질문과 승인을 모은 화면 |
 | 컴퓨터 | pitter가 붙은 기기 |
 
 ### Locale: ko (supported)

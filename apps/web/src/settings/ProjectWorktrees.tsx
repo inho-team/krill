@@ -52,57 +52,62 @@ export function ProjectWorktrees({ host, project, worktrees, busy, change }: Pro
     updates: { symlinkPaths: next },
     previousLinks: links,
   }).success
+  const baseBranchFields = () => (
+    <>
+      {current !== undefined && (
+        <>
+          <label data-setting="worktreeBaseRef">
+            <span>{t('settings.searchBase')}</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                receive(undefined)
+                search(e.target.value)
+              }}
+            />
+          </label>
+          <label>
+            <span>{t('settings.worktreeBaseRef')}</span>
+            <select value={ref} onChange={(e) => pick(e.target.value)}>
+              {!choices.includes(ref) && (
+                <option value={ref} disabled>
+                  {ref || t('settings.default')}
+                </option>
+              )}
+              {choices.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+            {result === null && <small role="alert">{t('settings.baseFailed')}</small>}
+          </label>
+          <div className="cleanup-actions">
+            <button
+              disabled={!choices.includes(ref) || ref === current}
+              onClick={() => void change({ worktreeBaseRef: ref })}
+            >
+              {t('settings.saveBase')}
+            </button>
+            {result?.defaultRef && choices.includes(result.defaultRef) && (
+              <button
+                disabled={current === result.defaultRef}
+                onClick={() => {
+                  pick(result.defaultRef!)
+                  void change({ worktreeBaseRef: result.defaultRef! })
+                }}
+              >
+                {t('settings.setDetected')} · {result.defaultRef}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  )
   return (
     <section className="quick-editor">
       <fieldset disabled={busy}>
-        {current !== undefined && (
-          <>
-            <label data-setting="worktreeBaseRef">
-              <span>{t('settings.searchBase')}</span>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => {
-                  receive(undefined)
-                  search(e.target.value)
-                }}
-              />
-            </label>
-            <label>
-              <span>{t('settings.worktreeBaseRef')}</span>
-              <select value={ref} onChange={(e) => pick(e.target.value)}>
-                {!choices.includes(ref) && (
-                  <option value={ref} disabled>
-                    {ref || t('settings.default')}
-                  </option>
-                )}
-                {choices.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-              {result === null && <small role="alert">{t('settings.baseFailed')}</small>}
-            </label>
-            <div className="cleanup-actions">
-              <button
-                disabled={!choices.includes(ref) || ref === current}
-                onClick={() => void change({ worktreeBaseRef: ref })}
-              >
-                {t('settings.saveBase')}
-              </button>
-              {result?.defaultRef && choices.includes(result.defaultRef) && (
-                <button
-                  disabled={current === result.defaultRef}
-                  onClick={() => {
-                    pick(result.defaultRef!)
-                    void change({ worktreeBaseRef: result.defaultRef! })
-                  }}
-                >
-                  {t('settings.setDetected')} · {result.defaultRef}
-                </button>
-              )}
-            </div>
-          </>
-        )}
+        {baseBranchFields()}
         {directory !== undefined && (
           <>
             <label data-setting="worktreeBasePath">

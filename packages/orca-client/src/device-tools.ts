@@ -181,27 +181,31 @@ async function get(conn: OrcaConnection, page: ToolPage): Promise<ToolData> {
     case 'automations':
       return automationPage(conn)
     case 'account': {
-      const a = await callOrca(
-        conn,
-        'orcaAccount.status',
-        undefined,
-        z.object({
-          state: str,
-          orgId: str.optional(),
-          organizations: z.array(z.object({ orgId: str, name: str })).optional(),
-          storage: z.object({ kind: str }),
-        }),
-      )
-      return {
-        page,
-        state: a.state,
-        storage: a.storage.kind,
-        current: a.orgId ?? null,
-        items: (a.organizations ?? []).map((o) => ({ id: o.orgId, name: o.name })),
-      }
+      return accountStatus(conn)
     }
     case 'mcp':
       return mcpPage(conn)
+  }
+}
+async function accountStatus(conn: OrcaConnection): Promise<ToolData> {
+  const page = 'account'
+  const a = await callOrca(
+    conn,
+    'orcaAccount.status',
+    undefined,
+    z.object({
+      state: str,
+      orgId: str.optional(),
+      organizations: z.array(z.object({ orgId: str, name: str })).optional(),
+      storage: z.object({ kind: str }),
+    }),
+  )
+  return {
+    page,
+    state: a.state,
+    storage: a.storage.kind,
+    current: a.orgId ?? null,
+    items: (a.organizations ?? []).map((o) => ({ id: o.orgId, name: o.name })),
   }
 }
 function check(ok: unknown): asserts ok {
@@ -209,6 +213,56 @@ function check(ok: unknown): asserts ok {
 }
 async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData> {
   const edit = ToolChange.parse(input)
+  switch (edit.kind) {
+    case 'plugin':
+    case 'pluginSystem':
+    case 'pluginDev':
+    case 'pluginInstall':
+    case 'pluginRefresh':
+    case 'pluginAction':
+    case 'pluginCancel':
+    case 'pluginApprove':
+    case 'pluginCatalogAdd':
+    case 'pluginCatalogRemove':
+      return changePlugin(conn, edit)
+    case 'schedule':
+    case 'scheduleNew':
+    case 'scheduleCreate':
+    case 'scheduleUpdate':
+    case 'scheduleRuns':
+    case 'scheduleDelete':
+      return changeAutomation(conn, edit)
+    default:
+      return changeDevice(conn, edit)
+  }
+}
+async function changeDevice(
+  conn: OrcaConnection,
+  edit: Extract<
+    ToolChange,
+    {
+      kind:
+        | 'taskSelection'
+        | 'pauseProvider'
+        | 'moveProvider'
+        | 'selectService'
+        | 'stopLink'
+        | 'create'
+        | 'remove'
+        | 'sshInspect'
+        | 'sshState'
+        | 'sshAdd'
+        | 'sshUpdate'
+        | 'sshRemove'
+        | 'connect'
+        | 'organization'
+        | 'mcpManage'
+        | 'workspace'
+        | 'shared'
+        | 'agent'
+    }
+  >,
+): Promise<ToolData> {
   switch (edit.kind) {
     case 'taskSelection':
       return saveTaskScope(conn, edit)
@@ -257,17 +311,31 @@ async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData
       )
       return get(conn, 'profiles')
     }
-    case 'plugin':
-    case 'pluginSystem':
-    case 'pluginDev':
-    case 'pluginInstall':
-    case 'pluginRefresh':
-    case 'pluginAction':
-    case 'pluginCancel':
-    case 'pluginApprove':
-    case 'pluginCatalogAdd':
-    case 'pluginCatalogRemove':
-      return changePlugin(conn, edit)
+    default:
+      return changeConnection(conn, edit)
+  }
+}
+async function changeConnection(
+  conn: OrcaConnection,
+  edit: Extract<
+    ToolChange,
+    {
+      kind:
+        | 'sshInspect'
+        | 'sshState'
+        | 'sshAdd'
+        | 'sshUpdate'
+        | 'sshRemove'
+        | 'connect'
+        | 'organization'
+        | 'mcpManage'
+        | 'workspace'
+        | 'shared'
+        | 'agent'
+    }
+  >,
+): Promise<ToolData> {
+  switch (edit.kind) {
     case 'sshInspect':
     case 'sshState':
     case 'sshAdd':
@@ -283,13 +351,6 @@ async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData
       await callOrca(conn, 'ssh.connect', { targetId: edit.id, automatic: false }, z.unknown())
       return get(conn, 'ssh')
     }
-    case 'schedule':
-    case 'scheduleNew':
-    case 'scheduleCreate':
-    case 'scheduleUpdate':
-    case 'scheduleRuns':
-    case 'scheduleDelete':
-      return changeAutomation(conn, edit)
     case 'organization': {
       const data = await get(conn, 'account')
       check(
@@ -300,6 +361,15 @@ async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData
       await callOrca(conn, 'orcaAccount.selectOrg', { orgId: edit.id }, z.unknown())
       return get(conn, 'account')
     }
+    default:
+      return changeMcp(conn, edit)
+  }
+}
+async function changeMcp(
+  conn: OrcaConnection,
+  edit: Extract<ToolChange, { kind: 'mcpManage' | 'workspace' | 'shared' | 'agent' }>,
+): Promise<ToolData> {
+  switch (edit.kind) {
     case 'mcpManage':
       return manageMcp(conn, edit.action)
     case 'workspace':

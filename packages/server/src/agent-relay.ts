@@ -257,7 +257,7 @@ export class AgentRelay {
     for (const v of e.viewers) v.send(this.snapshot(e, v))
   }
 
-  private onBatch(e: Entry, b: AgentBatch): void {
+  private applyBatch(e: Entry, b: AgentBatch) {
     const changed: AgentItem[] = []
     for (const item of b.items) {
       const old = e.items.get(item.id)
@@ -271,6 +271,10 @@ export class AgentRelay {
     if (b.turnId) e.turnId = b.turnId
     if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
     if (b.queue) e.queue = b.queue
+    return changed
+  }
+  private onBatch(e: Entry, b: AgentBatch): void {
+    const changed = this.applyBatch(e, b)
     const msg = {
       v: 1 as const,
       type: 'agent.items' as const,

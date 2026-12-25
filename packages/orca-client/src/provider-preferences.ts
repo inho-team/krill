@@ -55,7 +55,7 @@ async function read(conn: OrcaConnection) {
       return (a.managedAuthRuntime ?? a.managedHomeRuntime ?? 'host') === 'host'
     })
     const version = digest([provider, order, paused, host])
-    for (const [n, raw] of host.entries()) {
+    const addAccount = (raw: string, n: number) => {
       const account = records.get(raw)!
       const id = digest([provider, raw])
       const alias = (account.displayName ?? account.label ?? '').trim()
@@ -80,6 +80,7 @@ async function read(conn: OrcaConnection) {
         adjacent: [n > 0 ? order.indexOf(host[n - 1]!) : -1, n + 1 < host.length ? order.indexOf(host[n + 1]!) : -1],
       })
     }
+    host.forEach(addAccount)
   }
   return { items, refs }
 }

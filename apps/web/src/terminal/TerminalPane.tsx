@@ -368,11 +368,8 @@ export function TerminalPane({ store, pane, control, focus, mobile, phone, note,
     return () => cancelAnimationFrame(id)
   }, [light, accent, fontFamily, fontSize, palette])
 
-  return (
-    <div
-      className="terminal-surface"
-      style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
-    >
+  const paneTools = () => (
+    <>
       {search && (
         <TerminalSearch
           terminal={search}
@@ -405,6 +402,14 @@ export function TerminalPane({ store, pane, control, focus, mobile, phone, note,
           }}
         />
       )}
+    </>
+  )
+  return (
+    <div
+      className="terminal-surface"
+      style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+    >
+      {paneTools()}
       {offline && (
         <div role="status" style={{ padding: '6px 12px', color: 'var(--redtext)' }}>
           {t('term.reconnecting')}

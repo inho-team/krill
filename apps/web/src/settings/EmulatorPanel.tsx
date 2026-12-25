@@ -39,81 +39,87 @@ export function EmulatorPanel({ client, id }: { client: Pick<PitterClient, 'sett
       live = false
     }
   }, [client, id, attempt, mode, enabled])
-  return (
+  const openingMode = () => (
     <>
-      <div className="prefs-list">
-        <label data-setting="emulatorEnable">
+      <label data-setting="emulatorEnable">
+        <span>
+          {t('settings.emulatorEnable')}
+          <small>{t('settings.emulatorHint')}</small>
+        </span>
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={!loaded}
+          onChange={(e) => {
+            retry((n) => n + 1)
+            update({ enabled: e.target.checked })
+          }}
+        />
+      </label>
+      <label data-setting="emulatorMode">
+        <span>{t('settings.emulatorMode')}</span>
+        <select
+          value={mode}
+          disabled={!enabled || !loaded}
+          aria-label={t('settings.emulatorMode')}
+          onChange={(e) => {
+            const v = e.target.value
+            retry((n) => n + 1)
+            update({ mode: v === 'ask' || v === 'specific' ? v : 'last-used' })
+          }}
+        >
+          <option value="last-used">{t('settings.emulatorLast')}</option>
+          <option value="ask">{t('settings.emulatorAsk')}</option>
+          <option value="specific">{t('settings.emulatorSpecific')}</option>
+        </select>
+      </label>
+    </>
+  )
+  const devicePicker = () => (
+    <>
+      {mode === 'specific' && (
+        <label data-setting="emulatorDefault">
           <span>
-            {t('settings.emulatorEnable')}
-            <small>{t('settings.emulatorHint')}</small>
+            {t('settings.emulatorDefault')}
+            <small>{t('settings.emulatorFallback')}</small>
           </span>
-          <input
-            type="checkbox"
-            checked={enabled}
-            disabled={!loaded}
-            onChange={(e) => {
-              retry((n) => n + 1)
-              update({ enabled: e.target.checked })
-            }}
-          />
-        </label>
-        <label data-setting="emulatorMode">
-          <span>{t('settings.emulatorMode')}</span>
           <select
-            value={mode}
-            disabled={!enabled || !loaded}
-            aria-label={t('settings.emulatorMode')}
+            aria-label={t('settings.emulatorDefault')}
+            disabled={!enabled || !loaded || !list}
+            value={fixed?.id ?? (profile.fixed ? 'missing' : '')}
             onChange={(e) => {
-              const v = e.target.value
-              retry((n) => n + 1)
-              update({ mode: v === 'ask' || v === 'specific' ? v : 'last-used' })
+              const d = list?.devices.find((d) => d.id === e.target.value && d.hostId === id)
+              update({ fixed: d ? identity(d) : null })
             }}
           >
-            <option value="last-used">{t('settings.emulatorLast')}</option>
-            <option value="ask">{t('settings.emulatorAsk')}</option>
-            <option value="specific">{t('settings.emulatorSpecific')}</option>
+            <option value="">{enabled && !list && !error ? t('device.pick.loading') : t('device.pick.title')}</option>
+            {profile.fixed && !fixed && (
+              <option value="missing" disabled>
+                {profile.fixed.name}
+                {list ? ' · ' + t('settings.emulatorNotFound') : ''}
+              </option>
+            )}
+            {list?.devices
+              .filter((d) => d.hostId === id)
+              .map((d) => (
+                <option key={d.id} value={d.id} disabled={!eligible(list, d) || !identity(d)}>
+                  {d.platform === 'ios' ? runtimeName(d.runtime) : 'Android'} · {d.name} ·{' '}
+                  {t(
+                    !eligible(list, d) || !identity(d)
+                      ? 'settings.emulatorUnavailable'
+                      : d.state === 'booted'
+                        ? 'device.state.booted'
+                        : 'device.state.shutdown',
+                  )}
+                </option>
+              ))}
           </select>
         </label>
-        {mode === 'specific' && (
-          <label data-setting="emulatorDefault">
-            <span>
-              {t('settings.emulatorDefault')}
-              <small>{t('settings.emulatorFallback')}</small>
-            </span>
-            <select
-              aria-label={t('settings.emulatorDefault')}
-              disabled={!enabled || !loaded || !list}
-              value={fixed?.id ?? (profile.fixed ? 'missing' : '')}
-              onChange={(e) => {
-                const d = list?.devices.find((d) => d.id === e.target.value && d.hostId === id)
-                update({ fixed: d ? identity(d) : null })
-              }}
-            >
-              <option value="">{enabled && !list && !error ? t('device.pick.loading') : t('device.pick.title')}</option>
-              {profile.fixed && !fixed && (
-                <option value="missing" disabled>
-                  {profile.fixed.name}
-                  {list ? ' · ' + t('settings.emulatorNotFound') : ''}
-                </option>
-              )}
-              {list?.devices
-                .filter((d) => d.hostId === id)
-                .map((d) => (
-                  <option key={d.id} value={d.id} disabled={!eligible(list, d) || !identity(d)}>
-                    {d.platform === 'ios' ? runtimeName(d.runtime) : 'Android'} · {d.name} ·{' '}
-                    {t(
-                      !eligible(list, d) || !identity(d)
-                        ? 'settings.emulatorUnavailable'
-                        : d.state === 'booted'
-                          ? 'device.state.booted'
-                          : 'device.state.shutdown',
-                    )}
-                  </option>
-                ))}
-            </select>
-          </label>
-        )}
-      </div>
+      )}
+    </>
+  )
+  const recentDevices = () => (
+    <>
       {mode === 'specific' && enabled && (
         <div className="cleanup-actions">
           {error && <span role="alert">{error}</span>}
@@ -150,6 +156,15 @@ export function EmulatorPanel({ client, id }: { client: Pick<PitterClient, 'sett
           <Examples />
         </>
       )}
+    </>
+  )
+  return (
+    <>
+      <div className="prefs-list">
+        {openingMode()}
+        {devicePicker()}
+      </div>
+      {recentDevices()}
     </>
   )
 }

@@ -51,17 +51,20 @@ export function applyModel(
     action,
   } = edit
   if (!model || !agentId) return
-  const choice = model.id
-    ? listing
-      ? listing.models.find((m) => m.id === model.id)
-      : orca.getCommitMessageModel(agentId, model.id)
-    : undefined
-  if (model.id && !choice) throw new Error('이 에이전트가 지원하는 모델을 선택하세요.')
-  if (
-    model.effort &&
-    !(choice && ('levels' in choice ? choice.levels : choice.thinkingLevels)?.some((t) => t.id === model.effort))
-  )
-    throw new Error('모델이 지원하는 추론 강도를 선택하세요.')
+  const validateModel = () => {
+    const choice = model.id
+      ? listing
+        ? listing.models.find((m) => m.id === model.id)
+        : orca.getCommitMessageModel(agentId, model.id)
+      : undefined
+    if (model.id && !choice) throw new Error('이 에이전트가 지원하는 모델을 선택하세요.')
+    if (
+      model.effort &&
+      !(choice && ('levels' in choice ? choice.levels : choice.thinkingLevels)?.some((t) => t.id === model.effort))
+    )
+      throw new Error('모델이 지원하는 추론 강도를 선택하세요.')
+  }
+  validateModel()
   function write(
     change:
       { field: 'model'; value: string | undefined } | { field: 'effort'; modelId: string; value: string | undefined },

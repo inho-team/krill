@@ -1,0 +1,310 @@
+/* 영상 대화상자. 넓은 화면에서만 연다. 전역 초기화(.kr button)보다 앞서도록 .kr을 붙인다. */
+.kr .video-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kr .video-dialog {
+  width: min(1040px, 100%);
+  height: min(720px, 100%);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--menu);
+  border: 1px solid var(--line3);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+}
+.kr .video-head {
+  display: flex;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.kr .video-close {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.kr .video-close:hover {
+  background: var(--hover);
+}
+.kr .video-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.kr .video-list {
+  flex: none;
+  width: 280px;
+  padding: 12px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kr .video-new,
+.kr .video-row {
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.kr .video-new {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--line2);
+  margin-bottom: 8px;
+}
+.kr .video-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kr .video-new:hover,
+.kr .video-row:hover {
+  background: var(--hover);
+}
+.kr .video-new[aria-current='true'],
+.kr .video-row[aria-current='true'] {
+  background: var(--active);
+}
+.kr .video-row-title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kr .video-row-meta {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.kr .video-row[data-status='failed'] .video-row-meta,
+.kr .video-state[data-status='failed'] {
+  color: var(--redtext);
+}
+.kr .video-row[data-status='done'] .video-row-meta,
+.kr .video-state[data-status='done'] {
+  color: var(--green);
+}
+.kr .video-empty {
+  padding: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.kr .video-bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line2);
+  overflow: hidden;
+}
+.kr .video-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s ease-out;
+}
+.kr .video-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+.kr .video-form,
+.kr .video-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 640px;
+}
+.kr .video-h {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kr .video-note {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+.kr .video-state {
+  font-size: 13px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.kr .video-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text3);
+}
+.kr .video-input {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line2);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  width: 100%;
+}
+.kr .video-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+.kr .video-check input {
+  margin-top: 3px;
+}
+.kr .video-check small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.kr .video-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.kr .video-why {
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--redtext);
+}
+.kr .video-ghost,
+.kr .video-primary {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.kr .video-ghost {
+  border: 1px solid var(--line2);
+}
+.kr .video-ghost:hover:not(:disabled) {
+  background: var(--hover);
+}
+.kr .video-primary {
+  background: var(--accent);
+  color: #1a1408;
+  font-weight: 600;
+}
+.kr .video-ghost:disabled,
+.kr .video-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.kr .video-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--redline);
+  background: var(--redrow);
+  font-size: 13px;
+}
+.kr .video-result[data-ok='true'] {
+  border-color: var(--line2);
+  background: var(--surface);
+}
+.kr .video-result ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.kr .video-warnings {
+  color: var(--muted);
+}
+.kr .video-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--redtext);
+}
+.kr .video-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--amberline);
+  background: var(--amberrow);
+  font-size: 13px;
+}
+.kr .video-player {
+  width: 100%;
+  max-height: 360px;
+  border-radius: 8px;
+  background: #000;
+}
+.kr .video-log {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--redline);
+  background: var(--redrow);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.kr .video-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.kr .video-facts dt {
+  color: var(--muted);
+}
+.kr .video-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.kr .video-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+}
+.kr .video-files li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  font-size: 13px;
+}
+.kr .video-files li + li {
+  border-top: 1px solid var(--line);
+}
+.kr .video-files .video-ghost {
+  height: 30px;
+  padding: 0 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kr .video-bar > span {
+    transition: none;
+  }
+}
