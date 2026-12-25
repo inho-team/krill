@@ -950,6 +950,8 @@ export const ko: Record<MessageKey, string> = {
   'settings.autoWarn': '활성화하면 사용자 확인 없이 에이전트가 실행되며 사용량이 발생할 수 있습니다.',
   'settings.autoSave': '자동화 저장',
   'settings.autoReview': '일정 확인',
+  'settings.confirmations': '확인 메시지',
+  'settings.skipDeleteAutomationConfirm': '일시 중지한 자동화를 삭제할 때 확인 생략',
   'settings.autoDelete': '자동화 삭제',
   'settings.autoDeleteWarn': '이 자동화를 삭제하면 예약된 실행을 되돌릴 수 없습니다.',
   'settings.autoBad': '시간대와 반복 규칙, 입력값을 확인하세요.',

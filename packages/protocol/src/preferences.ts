@@ -167,6 +167,7 @@ export const PREFERENCE_OPTIONS = {
   nativeChatTurnDiffSummary: enabled,
   pinnedWorktreePlacement: ['original', 'pinned', 'both'],
   rightSidebarOpenByDefault: enabled,
+  skipDeleteAutomationConfirm: toggle,
   showTasksButton: enabled,
   showAutomationsButton: enabled,
   showMobileButton: enabled,

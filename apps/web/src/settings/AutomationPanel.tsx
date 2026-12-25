@@ -38,6 +38,7 @@ export function AutomationPanel({
   refresh: ReactNode
 }) {
   const { t, lang } = useI18n()
+  const { settings } = usePitterSettings()
   const [screen, open] = useState<Screen>()
   const [pending, ask] = useState<{ edit: Change; name: string }>()
   const [query, search] = useState('')
@@ -192,9 +193,11 @@ export function AutomationPanel({
                       {i.timing && !i.enabled && (
                         <button
                           disabled={!!pending}
-                          onClick={() =>
-                            ask({ name: t('settings.autoDelete'), edit: { kind: 'scheduleDelete', ...ref } })
-                          }
+                          onClick={() => {
+                            const edit = { kind: 'scheduleDelete' as const, ...ref }
+                            if (settings.skipDeleteAutomationConfirm) void send(edit)
+                            else ask({ name: t('settings.autoDelete'), edit })
+                          }}
                         >
                           {t('settings.autoDelete')}
                         </button>

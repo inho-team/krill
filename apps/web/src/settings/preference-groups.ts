@@ -1,13 +1,17 @@
 import type { HostPreference } from '@pitter/protocol'
 import type { PreferenceKey } from '@pitter/protocol'
 export function visiblePreference(key: PreferenceKey, local: boolean) {
-  return local || !['showPluginsButton', 'showAutomationsButton', 'showMobileButton'].includes(key)
+  return (
+    local ||
+    !['showPluginsButton', 'showAutomationsButton', 'showMobileButton', 'skipDeleteAutomationConfirm'].includes(key)
+  )
 }
 export const preferenceGroups = {
   launch: { promptCache: ['promptCacheTimerEnabled', 'promptCacheTtlMs'] },
   general: {
     workspaceSidebar: ['pinnedWorktreePlacement', 'rightSidebarOpenByDefault'],
     railDestinations: ['showTasksButton', 'showAutomationsButton', 'showPluginsButton', 'showMobileButton'],
+    confirmations: ['skipDeleteAutomationConfirm'],
     selectionPaste: ['primarySelectionMiddleClickPaste'],
   },
   linkRouting: {

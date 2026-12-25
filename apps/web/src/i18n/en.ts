@@ -953,6 +953,8 @@ export const en = {
   'settings.autoWarn': 'Enabled schedules can run an agent unattended and consume usage.',
   'settings.autoSave': 'Save automation',
   'settings.autoReview': 'Review schedule',
+  'settings.confirmations': 'Confirmations',
+  'settings.skipDeleteAutomationConfirm': 'Skip confirmation when deleting a paused automation',
   'settings.autoDelete': 'Delete automation',
   'settings.autoDeleteWarn': 'Deleting this automation permanently removes its schedule.',
   'settings.autoBad': 'Check the time zone, recurrence and form values.',
