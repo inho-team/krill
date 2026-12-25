@@ -91,7 +91,7 @@ const look = (image: string) =>
     }
   }, image)
 
-beforeEach(async () => {
+const open = async () => {
   // 앞 시험의 페이지가 다 닫힌 다음에 연다. 늦게 닫히면 주소가 같은 새 페이지와 헷갈린다.
   await app.evaluate(() => {
     const browser = globalThis.pitterBrowser
@@ -107,7 +107,8 @@ beforeEach(async () => {
     .poll(() => at<string>('js', 'document.readyState + !!document.getElementById("low")').catch(() => ''))
     .toBe('completetrue')
   await place(page)
-})
+}
+beforeEach(open)
 
 test('내 탭에서 누른 요소를 받고, 페이지는 눌리지 않고, 디버거는 떨어진다', async () => {
   const got = pick()
@@ -360,6 +361,18 @@ test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', as
   await app.evaluate((_e, p) => globalThis.pitterBrowser.closePage(p), page)
   expect(await got).toEqual({ element: null })
 })
+
+test('고르는 중에 탭을 거듭 닫아도 앱이 죽지 않는다', async () => {
+  for (let i = 0; i < 25; i++) {
+    const got = pick()
+    await attached()
+    // 정리하는 명령과 닫히는 때가 여러 모양으로 겹치게 한다.
+    await new Promise((r) => setTimeout(r, (i * 7) % 60))
+    await app.evaluate((_e, p) => globalThis.pitterBrowser.closePage(p), page)
+    expect(await got).toEqual({ element: null })
+    await open()
+  }
+}, 60_000)
 
 test('멈춘 페이지에서 취소해도 디버거가 떨어진다', async () => {
   const cut = win.evaluate((i) => {

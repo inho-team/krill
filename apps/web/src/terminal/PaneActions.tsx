@@ -1,3 +1,4 @@
+import { isOrcaTerminal } from '../api/terminal-id.js'
 import { useI18n } from '../i18n/index.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
 import { DaemonBanner, GapBanner } from './GapBanner.js'
@@ -93,7 +94,7 @@ export function PaneActions({
   return (
     <>
       {' '}
-      {!disabled && !terminalId.startsWith('krill:') && (
+      {!disabled && isOrcaTerminal(terminalId) && (
         <QuickLauncher
           key={hostId + ':' + terminalId}
           store={store}
@@ -104,7 +105,7 @@ export function PaneActions({
           }}
         />
       )}
-      {!disabled && !terminalId.startsWith('krill:') && (
+      {!disabled && isOrcaTerminal(terminalId) && (
         <TerminalDictation
           key={JSON.stringify([hostId, terminalId])}
           store={store}

@@ -1,0 +1,138 @@
+import type {
+  Connection,
+  ConnectionResult,
+  ConnectionTerminal,
+  ConnectionUpdate,
+  HostKey,
+  ServerMessage,
+} from '@pitter/protocol'
+import { ApiFailure } from './client.js'
+import type { ConnectionsClient } from './connections.js'
+import { sshHostOf } from './terminal-id.js'
+
+const NONE = { password: false, privateKey: false, passphrase: false }
+const key = (letter: string): HostKey => ({ algorithm: 'ssh-ed25519', fingerprint: `SHA256:${letter.repeat(43)}` })
+const base = { kind: 'ssh' as const, port: 22, production: false, saved: NONE, createdAt: 0 }
+
+/** 붙는 모습이 서로 다른 가짜 서버. 주소는 예시용으로 정해진 것만 쓴다. */
+export const MOCK_CONNECTIONS: Connection[] = [
+  {
+    ...base,
+    id: 'c-dev',
+    name: '개발 서버',
+    host: 'dev.example.com',
+    user: 'dev',
+    auth: 'password',
+    saved: { ...NONE, password: true },
+    group: '사내',
+    color: '#22c55e',
+  },
+  {
+    ...base,
+    id: 'c-prod',
+    name: '운영 웹',
+    host: '203.0.113.10',
+    port: 2222,
+    user: 'deploy',
+    auth: 'key',
+    keyPath: '~/.ssh/example_ed25519',
+    group: '운영',
+    production: true,
+    via: 'c-dev',
+  },
+  { ...base, id: 'c-moved', name: '옮긴 서버', host: 'moved.example.com', user: 'ops', auth: 'agent' },
+  { ...base, id: 'c-down', name: '꺼진 서버', host: 'down.example.com', user: 'ops', auth: 'keyboard' },
+]
+
+/** 가짜 연결. 운영 웹은 처음 보는 키와 암호를, 옮긴 서버는 바뀐 키를 묻고, 꺼진 서버는 열리지 않는다. */
+export function createMockConnections(
+  emit: (m: ServerMessage) => void,
+  admin: <T>(run: () => T) => Promise<T> = async (run) => run(),
+  first: Connection[] = MOCK_CONNECTIONS,
+): { client: ConnectionsClient; closed(terminalId: string): void } {
+  let connections = first
+  let terminals: ConnectionTerminal[] = []
+  let seq = 0
+  const trusted = new Set<string>()
+  const changed = () => emit({ v: 1, type: 'connections.changed' })
+  const find = (id: string) => {
+    const c = connections.find((x) => x.id === id)
+    if (!c) throw new ApiFailure({ code: 'not_found', message: '연결을 찾을 수 없다.' })
+    return c
+  }
+  const opened = (connectionId: string): ConnectionResult => {
+    const terminal = {
+      connectionId,
+      hostId: sshHostOf(connectionId),
+      terminalId: `ssh:mock-${++seq}`,
+      openedAt: Date.now(),
+    }
+    terminals = [...terminals, terminal]
+    changed()
+    return { state: 'opened', terminal }
+  }
+  const client: ConnectionsClient = {
+    snapshot: async () => ({ connections, terminals }),
+    create: ({ secrets, ...q }) =>
+      admin(() => {
+        const c: Connection = { ...q, id: `c-new${++seq}`, saved: savedOf(NONE, secrets), createdAt: Date.now() }
+        connections = [...connections, c]
+        changed()
+        return c
+      }),
+    update: (id, { secrets, ...q }) =>
+      admin(() => {
+        const next = { ...find(id), ...q } as Record<string, unknown>
+        for (const [name, value] of Object.entries(next)) if (value === null) delete next[name]
+        const c = { ...(next as Connection), saved: savedOf(find(id).saved, secrets) }
+        connections = connections.map((x) => (x.id === id ? c : x))
+        changed()
+        return c
+      }),
+    remove: (id) =>
+      admin(() => {
+        find(id)
+        const user = connections.find((x) => x.via === id)
+        if (user)
+          throw new ApiFailure({
+            code: 'bad_request',
+            message: `"${user.name}" 연결이 이 연결을 거쳐 간다. 먼저 그 연결을 고친다.`,
+          })
+        connections = connections.filter((x) => x.id !== id)
+        for (const x of terminals.filter((x) => x.connectionId === id))
+          emit({ v: 1, type: 'terminal.ended', hostId: x.hostId, terminalId: x.terminalId, reason: 'end' })
+        terminals = terminals.filter((x) => x.connectionId !== id)
+        changed()
+      }),
+    open: async (id) => {
+      const c = find(id)
+      if (c.id === 'c-down') return { state: 'failed', connectionId: id, failure: 'timeout', message: '답이 없다' }
+      if (c.id === 'c-moved' && !trusted.has(id))
+        return {
+          state: 'host_key',
+          question: { kind: 'changed', connectionId: id, seen: key('B'), previous: key('A') },
+        }
+      if (c.id !== 'c-prod') return opened(id)
+      if (!trusted.has(id)) return { state: 'host_key', question: { kind: 'first', connectionId: id, seen: key('C') } }
+      const prompts = [{ prompt: '', echo: false }]
+      return { state: 'prompt', prompt: { attempt: 'mock', connectionId: id, kind: 'passphrase', prompts } }
+    },
+    answer: async ({ answers }) => (answers ? opened('c-prod') : { state: 'canceled' }),
+    trust: async (id, { accept }) => {
+      if (accept) trusted.add(id)
+    },
+  }
+  return {
+    client,
+    closed: (terminalId) => {
+      if (!terminals.some((x) => x.terminalId === terminalId)) return
+      terminals = terminals.filter((x) => x.terminalId !== terminalId)
+      changed()
+    },
+  }
+}
+
+function savedOf(before: Connection['saved'], secrets: ConnectionUpdate['secrets']): Connection['saved'] {
+  const of = (name: keyof typeof before) => (secrets?.[name] === undefined ? before[name] : secrets[name] !== null)
+  return { password: of('password'), privateKey: of('privateKey'), passphrase: of('passphrase') }
+}

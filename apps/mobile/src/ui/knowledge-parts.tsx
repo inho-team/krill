@@ -11,7 +11,7 @@ import { Field } from './field'
 import { Button, Card } from './parts'
 import { Text } from './theme'
 import { SIZES } from './tokens'
-import type { Act } from './use-knowledge'
+import type { Act } from './use-work'
 
 /** 바로 읽어 줄 문제. */
 export function Problem({ children }: { children: string | undefined }) {
@@ -69,7 +69,8 @@ export function UnlockCard({ act }: { act: Act }) {
   return act.locked ? <PinForm onOpen={act.unlocked} onCancel={act.giveUp} /> : null
 }
 
-function PinForm({ onOpen, onCancel }: { onOpen(): void; onCancel(): void }) {
+/** 관리 PIN을 받아 잠금을 푸는 카드. */
+export function PinForm({ onOpen, onCancel }: { onOpen(): void; onCancel(): void }) {
   const { session, phase } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
   const api = useMemo(() => (c ? admin(fetch, c) : undefined), [c])
