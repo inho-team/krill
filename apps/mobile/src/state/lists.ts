@@ -1,4 +1,12 @@
-import type { AgentSummary, HostSummary, ServerMessage, TeamsSnapshot, Ticket, TreeRepo } from '@pitter/protocol'
+import type {
+  AgentSummary,
+  BrowserSpaceView,
+  HostSummary,
+  ServerMessage,
+  TeamsSnapshot,
+  Ticket,
+  TreeRepo,
+} from '@pitter/protocol'
 
 /** 컴퓨터 하나의 저장소와 워크트리. error면 읽지 못했다. */
 export type HostTree = { repos: TreeRepo[]; error?: true }
@@ -12,6 +20,8 @@ export type Lists = {
   /** 컴퓨터마다 시작할 수 있는 에이전트. */
   available: Record<string, string[]>
   trees: Record<string, HostTree>
+  /** 에이전트가 만든 브라우저 공간. available이 false면 이 컴퓨터의 Pitter가 브라우저를 띄울 수 없다. */
+  browser?: { available: boolean; spaces: BrowserSpaceView[] }
 }
 
 export const EMPTY: Lists = { sessions: {}, available: {}, trees: {} }
@@ -62,6 +72,9 @@ export function applyMessage(l: Lists, m: ServerMessage): Lists {
     case 'tickets.changed':
       need(Array.isArray(m.tickets))
       return { ...l, tickets: m.tickets }
+    case 'browser.changed':
+      need(Array.isArray(m.spaces))
+      return { ...l, browser: { available: m.available, spaces: m.spaces } }
     default:
       return l
   }
