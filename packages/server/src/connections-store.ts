@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Connection, ConnectionCreate, ConnectionSecrets, ConnectionUpdate, HostKey } from '@pitter/protocol'
+import type { SavedConnection, SavedHostKey, SavedSecrets, SecretName } from './storage/records.js'
 import type { Store } from './store.js'
 
 type ConnectionTables = Pick<Store, 'connections' | 'connectionSecrets' | 'connectionHostKeys'>
@@ -18,12 +19,7 @@ export class ConnectionRefused extends Error {
   }
 }
 
-export type SavedConnection = Omit<Connection, 'saved'>
-const SECRET_NAMES = ['password', 'privateKey', 'passphrase'] as const
-type SecretName = (typeof SECRET_NAMES)[number]
-/** 잠근 값(base64). 평문은 저장하지 않는다. */
-export type SavedSecrets = { id: string } & Partial<Record<SecretName, string>>
-export type SavedHostKey = { id: string; key: HostKey; trustedAt: number }
+const SECRET_NAMES = ['password', 'privateKey', 'passphrase'] as const satisfies readonly SecretName[]
 
 /** 호스트 키는 서버 주소마다 하나다. 같은 서버를 가리키는 연결들이 함께 쓴다. */
 const endpoint = (c: { host: string; port: number }) => `[${c.host.toLowerCase()}]:${c.port}`

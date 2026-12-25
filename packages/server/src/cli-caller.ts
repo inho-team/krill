@@ -1,4 +1,6 @@
-import { LookupError, type At } from './cli-lookup.js'
+import { LookupError } from './shared/errors.js'
+
+export type At = { hostId: string; host: string }
 
 /** 명령을 부른 기기. 서버가 토큰으로 정한다. 명령이 보낸 값으로 정하지 않는다. */
 export type CliCaller = {

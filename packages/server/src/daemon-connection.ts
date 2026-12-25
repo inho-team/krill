@@ -1,8 +1,9 @@
 import { EventEmitter } from 'node:events'
 import { CLOSE, FromDaemon, type ScreenInfo, type Session, type ToDaemon } from '@pitter/daemon/protocol'
-import type { TerminalEnd } from '@pitter/orca-client'
+import type { TerminalEnd, TerminalSnapshot } from '@pitter/orca-client'
 import WebSocket from 'ws'
-import type { RelaySnapshot } from './terminal-relay.js'
+
+export type RelaySnapshot = TerminalSnapshot & { gap?: boolean; answered?: boolean }
 
 export type DaemonStreamSink = {
   onSnapshot(s: RelaySnapshot): void

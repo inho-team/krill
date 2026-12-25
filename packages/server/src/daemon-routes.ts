@@ -3,7 +3,7 @@ import type { Hono } from 'hono'
 import * as z from 'zod'
 import { LinkRefused, ScreenFailed, UpdateFailed, type DaemonLinks } from './daemon-links.js'
 import type { HostsService } from './hosts-service.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 /** 기기에 Pitter 데몬을 붙이고 뗀다. 기기 추가처럼 관리 기능이라 폰에서는 잠금을 풀어야 한다. */
 export function mountDaemonRoutes(app: Hono, hosts: HostsService, links: DaemonLinks): void {

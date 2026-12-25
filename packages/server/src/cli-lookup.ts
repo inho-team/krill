@@ -14,17 +14,8 @@ import {
 import type { CliCaller } from './cli-caller.js'
 import { contains, depthBelow } from './cli-paths.js'
 import type { HostsService } from './hosts-service.js'
-
-/** 조회하거나 보낼 수 없다. 504는 처리됐는지 모르는 경우다. 문구를 명령이 그대로 보여 준다. */
-export class LookupError extends Error {
-  constructor(
-    readonly status: 400 | 403 | 404 | 502 | 504,
-    message: string,
-    cause?: unknown,
-  ) {
-    super(message, { cause })
-  }
-}
+import { LookupError } from './shared/errors.js'
+import { type At } from './cli-caller.js'
 
 /** 기기 하나가 제한 시간 안에 답하지 않았다. */
 class Timeout extends Error {}
@@ -35,8 +26,6 @@ const HOST_TIMEOUT_MS = 7000
 const realpathNative = promisify(realpath.native)
 /** 링크를 푼 경로. 없는 경로면 받은 그대로. */
 const real = (path: string) => realpathNative(path).catch(() => path)
-
-export type At = { hostId: string; host: string }
 
 /** 한 기기에만 있으면 그것. 한 기기에서 여러 곳에 열려 있는 것은 같은 세션이다. */
 export function only<T extends At>(found: T[], what: string): T {
