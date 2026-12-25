@@ -49,9 +49,10 @@ fn resolve_model(model: Option<&Path>) -> Result<PathBuf> {
         return expand(Path::new(&path));
     }
     if let Some(directory) = std::env::var_os("VENGINE_CACHE_DIR").filter(|path| !path.is_empty()) {
-        return Ok(PathBuf::from(directory)
-            .join("whisper")
-            .join(Path::new(DEFAULT_MODEL).file_name().unwrap()));
+        let name = Path::new(DEFAULT_MODEL)
+            .file_name()
+            .ok_or_else(|| Error::Audio("기본 모델 경로에 파일 이름이 없다".into()))?;
+        return Ok(PathBuf::from(directory).join("whisper").join(name));
     }
     expand(Path::new(DEFAULT_MODEL))
 }

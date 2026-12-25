@@ -9,6 +9,7 @@ pub struct Sample {
 pub struct Route {
     points: Vec<[f64; 2]>,
     distance: Vec<f64>,
+    length: f64,
 }
 impl Route {
     /// 경로 path를 따라 위치를 계산할 보간 자료를 준비한다.
@@ -30,7 +31,11 @@ impl Route {
             distance.push(next);
             total = next;
         }
-        Ok(Self { points, distance })
+        Ok(Self {
+            points,
+            distance,
+            length: total,
+        })
     }
     /// 진행률 progress에서 경로 위의 위치를 구한다.
     pub fn sample(&self, progress: f64) -> Sample {
@@ -38,7 +43,7 @@ impl Route {
             0.
         } else {
             progress.clamp(0., 1.)
-        } * self.distance.last().unwrap();
+        } * self.length;
         let j = self.distance.partition_point(|&x| x < d).max(1);
         let i = j - 1;
         let [x, y] = self.points[i];

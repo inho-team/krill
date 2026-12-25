@@ -2,6 +2,8 @@ use regex::Regex;
 use std::{collections::HashSet, sync::LazyLock};
 use vengine_core::Line;
 
+// 고정된 정규식이라 입력에 따라 실패하지 않는다. 틀리면 통화 시험이 바로 멈춘다.
+#[allow(clippy::unwrap_used)]
 static MONEY: LazyLock<Regex> = LazyLock::new(|| {
     let digit = "[0-9영공일이삼사오육칠팔구십백천만억조경]";
     let number = format!(

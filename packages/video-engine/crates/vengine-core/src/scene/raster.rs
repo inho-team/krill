@@ -74,10 +74,13 @@ impl RasterSlot {
 
     /// 폴더 dir에서 key가 일치하는 파일을 찾고 없으면 빈 자리나 가장 오래된 파일을 고른다.
     fn select(dir: &Path, key: &Key) -> PathBuf {
+        let slot = |offset| {
+            let index = (key[0] % SLOTS + offset) % SLOTS;
+            dir.join(format!("{index}.bin"))
+        };
         let mut victim = None;
         for offset in 0..PROBES {
-            let index = (key[0] % SLOTS + offset) % SLOTS;
-            let path = dir.join(format!("{index}.bin"));
+            let path = slot(offset);
             let Ok(mut file) = File::open(&path) else {
                 return path;
             };
@@ -90,7 +93,7 @@ impl RasterSlot {
                 victim = Some((modified, path));
             }
         }
-        victim.expect("후보 슬롯이 하나 이상 있다").1
+        victim.map_or_else(|| slot(0), |(_, path)| path)
     }
 
     /// 실행 파일 exe, 원본 source, 변환 조건 variant와 채널 수 channels를 묶는다.

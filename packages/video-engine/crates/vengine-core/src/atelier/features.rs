@@ -167,11 +167,7 @@ impl Canvas<'_> {
             if top >= bottom {
                 continue;
             }
-            let color = |y: usize| {
-                self.target.data()[4 * (y * tw + x)..4 * (y * tw + x) + 4]
-                    .try_into()
-                    .unwrap()
-            };
+            let color = |y: usize| pixel_at(self.target.data(), 4 * (y * tw + x));
             let (a, b) = (color(top), color(bottom));
             for y in top + 1..bottom {
                 let t = (y - top) as f32 / (bottom - top) as f32;
@@ -547,9 +543,7 @@ impl Canvas<'_> {
         let last = columns.iter().rposition(|c| !c.is_empty()).unwrap_or(first);
         let axis = (first + last) / 2;
         let paper_cut = matches!(self.finish, Finish::Print | Finish::Ink)
-            && self.colors.cloth[..3].iter().max().unwrap()
-                - self.colors.cloth[..3].iter().min().unwrap()
-                < 21;
+            && channel_range(self.colors.cloth) < 21;
         let mut x = 0;
         while x < w {
             if columns[x].len() < 2 {

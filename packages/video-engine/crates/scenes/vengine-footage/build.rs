@@ -33,7 +33,7 @@ fn main() {
         .file("cpp/decoder.cpp")
         .std("c++17")
         .flag("-isystem")
-        .flag(include.to_str().expect("FFmpeg 경로가 UTF-8이 아니다"))
+        .flag(&include)
         .flag_if_supported("-Wall")
         .flag_if_supported("-Wextra")
         .compile("vengine-footage-cpp");

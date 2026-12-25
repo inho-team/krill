@@ -297,7 +297,7 @@ impl Canvas<'_> {
     ) -> Rgba {
         let (w, h) = (base.width() as usize, base.height() as usize);
         let i = y * w + x;
-        let eye = base.data()[4 * i..4 * i + 4].try_into().unwrap();
+        let eye = pixel_at(base.data(), 4 * i);
         let mut sum = [0usize; 3];
         let mut count = 0;
         for row in [y.saturating_sub(radius * 2), (y + radius * 2).min(h - 1)] {

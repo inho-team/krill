@@ -36,6 +36,15 @@ struct Targets {
     depth_group: w::BindGroup,
     color_group: w::BindGroup,
 }
+
+impl Targets {
+    /// 움직이는 정점의 버퍼. 변형하는 물체가 있으면 렌더 대상을 얻을 때 만들어 둔다.
+    fn animated(&self) -> Result<&w::Buffer, String> {
+        self.animated
+            .as_ref()
+            .ok_or_else(|| "움직이는 정점의 버퍼가 준비되지 않았습니다".into())
+    }
+}
 pub struct Renderer {
     gpu: Arc<Gpu>,
     cinema: Option<crate::cinema::Cinema>,
@@ -376,11 +385,15 @@ impl Renderer {
                 };
                 let far = eye.distance(self.center) + 2. * r;
                 let near = (eye.distance(target) * 0.001).min(far * 0.01);
-                let proj = if let Some(height) = ortho_height {
-                    let h = height * 0.5;
-                    Mat4::orthographic_rh(-aspect * h, aspect * h, -h, h, near, far)
-                } else {
-                    Mat4::perspective_rh(fov_y.unwrap().to_radians(), aspect, near, far)
+                let proj = match (ortho_height, fov_y) {
+                    (Some(height), _) => {
+                        let h = height * 0.5;
+                        Mat4::orthographic_rh(-aspect * h, aspect * h, -h, h, near, far)
+                    }
+                    (None, Some(fov)) => Mat4::perspective_rh(fov.to_radians(), aspect, near, far),
+                    (None, None) => {
+                        return Err("고정 카메라에 fov_y와 ortho_height가 모두 없습니다".into());
+                    }
                 };
                 (
                     proj * Mat4::look_at_rh(eye, target, up),
@@ -463,10 +476,10 @@ impl Renderer {
             Some(guard) => guard,
             None => gpu.targets[slot].lock().map_err(|e| e.to_string())?,
         };
-        if guard.as_ref().map(|t| t.size) != Some(size) {
-            *guard = Some(gpu.targets(size));
+        if guard.as_ref().is_some_and(|t| t.size != size) {
+            *guard = None;
         }
-        let t = guard.as_mut().unwrap();
+        let t = guard.get_or_insert_with(|| gpu.targets(size));
         if self.animated_bytes > 0
             && t.animated
                 .as_ref()
@@ -491,7 +504,7 @@ impl Renderer {
             .filter(|c| c.samples > 1 && (c.shutter > 0. || c.aperture_mm > 0.))
         else {
             let slot = self.acquire(size)?;
-            return self.draw_sample(slot.as_ref().unwrap(), pm, time, time, 0);
+            return self.draw_sample(slot.as_ref(), pm, time, time, 0);
         };
         let mut sum = vec![0f32; pm.data().len()];
         let lut: [f32; 256] = std::array::from_fn(|i| (i as f32 / 255.).powf(2.2));
@@ -507,13 +520,7 @@ impl Renderer {
                     &local
                 };
                 // 단계는 프레임의 가운데 시각으로 고른다. 두 단계가 겹쳐 보이지 않는다.
-                self.draw_sample(
-                    slot.as_ref().unwrap(),
-                    pm,
-                    (time + dt).clamp(0., 1.),
-                    time,
-                    i,
-                )?;
+                self.draw_sample(slot.as_ref(), pm, (time + dt).clamp(0., 1.), time, i)?;
             }
             for (v, b) in sum.iter_mut().zip(pm.data()) {
                 *v += lut[*b as usize];
@@ -526,10 +533,16 @@ impl Renderer {
         Ok(())
     }
     /// 묶음 하나를 pass에 그린다. 그림자에는 재질을 쓰지 않는다.
-    fn draw_batch(&self, pass: &mut w::RenderPass, t: &Targets, index: usize, shadow: bool) {
+    fn draw_batch(
+        &self,
+        pass: &mut w::RenderPass,
+        t: &Targets,
+        index: usize,
+        shadow: bool,
+    ) -> Result<(), String> {
         let b = &self.batches[index];
         let base = if let Some(offset) = self.offsets[index] {
-            pass.set_vertex_buffer(0, t.animated.as_ref().unwrap().slice(offset..));
+            pass.set_vertex_buffer(0, t.animated()?.slice(offset..));
             b.vertices.start
         } else {
             pass.set_vertex_buffer(0, self.vertices.slice(..));
@@ -540,21 +553,23 @@ impl Renderer {
                 b.vertices.start - base..b.vertices.end - base,
                 b.instances.clone(),
             );
-            return;
+            return Ok(());
         }
         for (map, range) in &self.surfaces[index] {
             pass.set_bind_group(2, &self.maps[*map as usize], &[]);
             pass.draw(range.start - base..range.end - base, b.instances.clone());
         }
+        Ok(())
     }
     fn draw_sample(
         &self,
-        t: &Targets,
+        targets: Option<&Targets>,
         pm: &mut Pixmap,
         time: f32,
         stage_time: f32,
         sample: u32,
     ) -> Result<(), String> {
+        let t = targets.ok_or("3D 렌더 대상이 준비되지 않았습니다")?;
         let gpu = &self.gpu;
         let size = t.size;
         let data = self.uniforms(size.0 as f32 / size.1 as f32, time, sample)?;
@@ -564,7 +579,7 @@ impl Renderer {
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let update_geometry = sample == 0 || self.cinema.as_ref().is_some_and(|c| c.shutter > 0.);
         if update_geometry && !self.rigs.is_empty() {
-            let buffer = t.animated.as_ref().unwrap();
+            let buffer = t.animated()?;
             let mut offset = 0;
             for obj in &self.rigs {
                 let frame = obj.sample(time)?;
@@ -620,7 +635,7 @@ impl Renderer {
             }
             pass.set_vertex_buffer(1, self.instances.slice(..));
             for &i in &solid {
-                self.draw_batch(&mut pass, t, i, shadow);
+                self.draw_batch(&mut pass, t, i, shadow)?;
             }
             if shadow {
                 continue;
@@ -628,7 +643,7 @@ impl Renderer {
             for &i in &clear {
                 let a = f64::from(self.opacity[self.batches[i].part as usize]);
                 pass.set_pipeline(&gpu.front);
-                self.draw_batch(&mut pass, t, i, false);
+                self.draw_batch(&mut pass, t, i, false)?;
                 pass.set_pipeline(&gpu.blend);
                 pass.set_blend_constant(w::Color {
                     r: a,
@@ -636,7 +651,7 @@ impl Renderer {
                     b: a,
                     a,
                 });
-                self.draw_batch(&mut pass, t, i, false);
+                self.draw_batch(&mut pass, t, i, false)?;
             }
         }
         encoder.copy_texture_to_buffer(

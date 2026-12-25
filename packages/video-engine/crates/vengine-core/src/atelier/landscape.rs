@@ -28,7 +28,7 @@ impl Canvas<'_> {
                 let u = j as f32 / 12.;
                 path.line_to(x + w * u, z + height * (0.042 + self.random() * 0.031));
             }
-            self.paint(path.finish().unwrap(), c, color, 0.);
+            self.fill(path.finish(), c, color);
         }
     }
     /// 밑동 좌표 x, y에서 높이 h와 색 color에 맞춰 처진 가지와 잎을 가진 전경 소나무를 그린다.
@@ -38,7 +38,7 @@ impl Canvas<'_> {
         trunk.move_to(x - h * 0.011, y);
         trunk.line_to(x + bend, y - h);
         trunk.line_to(x + h * 0.011, y);
-        self.paint(trunk.finish().unwrap(), color, color, 0.);
+        self.fill(trunk.finish(), color, color);
         for i in 0..58 {
             let t = (i as f32 + self.random()) / 61.;
             let side = if i % 2 == 0 { -1. } else { 1. };
@@ -74,7 +74,7 @@ impl Canvas<'_> {
                     tip.line_to(bx + side * w * angle.cos(), by + w * angle.sin() * 0.8);
                 }
                 tip.close();
-                self.paint(tip.finish().unwrap(), tint, color, 0.);
+                self.fill(tip.finish(), tint, color);
             }
         }
     }
@@ -250,9 +250,8 @@ impl Canvas<'_> {
             ..
         } = self.colors;
         let neon = cloth[0] as i32 - cloth[1] as i32 > 130 && glow[1] as i32 - glow[0] as i32 > 100;
-        let neutral = cloth[..3].iter().max().unwrap() - cloth[..3].iter().min().unwrap() < 25;
-        let chroma =
-            |c: Rgba| (*c[..3].iter().max().unwrap() - *c[..3].iter().min().unwrap()) as f32 / 255.;
+        let neutral = channel_range(cloth) < 25;
+        let chroma = |c: Rgba| channel_range(c) as f32 / 255.;
         let glow_value = (glow[0] as f32 + glow[1] as f32 + glow[2] as f32) / 765.;
         let sky_value = (sky[0] as f32 + sky[1] as f32 + sky[2] as f32) / 765.;
         let backlight = ((glow_value - sky_value) * 1.76).clamp(0., 1.);
@@ -283,11 +282,10 @@ impl Canvas<'_> {
         } else {
             mix(glow, sky, 0.63 * dusk)
         };
-        self.paint(
-            PathBuilder::from_rect(Rect::from_xywh(0., 0., 1000., 1000.).unwrap()),
+        self.fill(
+            Rect::from_xywh(0., 0., 1000., 1000.).map(PathBuilder::from_rect),
             sky_top,
             horizon,
-            0.,
         );
         let u = if neon {
             0.5 - (sun - 0.5) * 0.11
@@ -345,7 +343,7 @@ impl Canvas<'_> {
                     };
                 let offset = ((row + (height - size) / 2) * width + col + (width - size) / 2) * 4;
                 let rgb = mix(
-                    pixels[offset..offset + 4].try_into().unwrap(),
+                    pixel_at(pixels, offset),
                     if neon { cloth } else { sky },
                     veil,
                 );
@@ -470,17 +468,14 @@ impl Canvas<'_> {
             let y = waterline - 2. - radius * 0.32 + self.random() * 6.;
             self.outcrop(x, y, radius, if neon { cloth } else { glow });
         }
-        self.paint(
-            PathBuilder::from_rect(
-                Rect::from_xywh(0., waterline, 1000., 1000. - waterline).unwrap(),
-            ),
+        self.fill(
+            Rect::from_xywh(0., waterline, 1000., 1000. - waterline).map(PathBuilder::from_rect),
             glow,
             if neon {
                 mix(glow, dark, 0.58)
             } else {
                 mix(sky, dark, dusk * 0.46)
             },
-            0.,
         );
         let left = (width - size) / 2;
         let top = (height - size) / 2;

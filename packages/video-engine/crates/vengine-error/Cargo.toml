@@ -7,3 +7,6 @@ edition.workspace = true
 thiserror.workspace = true
 serde_json.workspace = true
 hound.workspace = true
+
+[lints]
+workspace = true

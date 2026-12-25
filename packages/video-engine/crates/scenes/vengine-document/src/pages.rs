@@ -172,12 +172,14 @@ impl Ready {
     }
 
     pub(super) fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
-        let ready = |i: usize| self.pages[i].doc.ready.as_ref().unwrap();
+        let ready = |i: usize| self.pages[i].doc.ready.as_ref();
         if self.layout == Layout::Compare {
-            let d = ready(0).desk;
-            pm.fill(Color::from_rgba8(d[0], d[1], d[2], 255));
-            for i in 0..self.pages.len() {
-                DocumentScene::draw_page(ready(i), pm, ctx, log);
+            let desk = ready(0).map_or(Color::BLACK, |r| {
+                Color::from_rgba8(r.desk[0], r.desk[1], r.desk[2], 255)
+            });
+            pm.fill(desk);
+            for page in (0..self.pages.len()).filter_map(ready) {
+                DocumentScene::draw_page(page, pm, ctx, log);
             }
             return;
         }
@@ -200,7 +202,9 @@ impl Ready {
             return;
         }
 
-        let Some(mut outgoing) = Pixmap::new(pm.width(), pm.height()) else {
+        let (Some(old), Some(mut outgoing)) =
+            (ready(index - 1), Pixmap::new(pm.width(), pm.height()))
+        else {
             current.doc.draw_logged(pm, ctx, log);
             return;
         };
@@ -208,7 +212,6 @@ impl Ready {
         self.pages[index - 1]
             .doc
             .draw_logged(&mut outgoing, ctx, &mut previous_boxes);
-        let old = ready(index - 1);
         let (_, sy, _, sh) = old.stage;
         let (_, x, top) = place(
             View {
