@@ -147,11 +147,7 @@ export function applyMarkdownTextEdit(text: string, { changes }: MarkdownTextEdi
   return result + text.slice(copied)
 }
 
-export function markdownReturnEdit(
-  before: string,
-  after: string,
-  caret: number,
-): { text: string; caret: number } | null {
+export function markdownReturnEdit(before: string, after: string, caret: number): MarkdownTextEdit | null {
   if (after.length !== before.length + 1) {
     return null
   }
@@ -163,5 +159,5 @@ export function markdownReturnEdit(
     return null
   }
   const text = applyMarkdownTextEdit(before, edit)
-  return text === after ? null : { text, caret: edit.selection.end }
+  return text === after ? null : edit
 }

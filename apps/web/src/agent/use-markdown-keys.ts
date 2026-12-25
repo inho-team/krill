@@ -62,6 +62,7 @@ export function useMarkdownKeys(
     settings: { chatSendShortcut: shortcut },
   } = usePitterSettings()
   const { prompt, setPrompt, setText } = draft
+  const returnAt = useRef<number>(undefined)
   const lastEdit = useRef<string>(undefined)
   useEffect(() => {
     const field = box.current
@@ -70,6 +71,7 @@ export function useMarkdownKeys(
     // 자동 편집을 되돌린 요청 안에서만 두 번째 취소를 막는다.
     let timer: ReturnType<typeof setTimeout> | undefined
     const guard = (e: InputEvent) => {
+      returnAt.current = e.inputType === 'insertLineBreak' ? field.selectionStart : undefined
       if (e.inputType !== 'historyUndo') return
       if (timer !== undefined) e.preventDefault()
       else if (lastEdit.current === field.value)
@@ -113,13 +115,21 @@ export function useMarkdownKeys(
     const { value, selectionStart } = e.currentTarget
     const input = e.nativeEvent as InputEvent
     onInput?.()
-    // 일부 화면 키보드는 keydown 없이 줄바꿈을 먼저 반영한다.
+    // 연속 개행 사이에는 같은 결과를 만드는 위치가 둘이다. 입력 전 위치를 우선하고,
+    // beforeinput이 없으면 DOM의 커서 바로 앞에 삽입된 개행을 찾는다.
+    const at = returnAt.current ?? (value[selectionStart - 1] === '\n' ? selectionStart - 1 : selectionStart)
+    returnAt.current = undefined
     const line =
       compact && !pickerOpen && !input.isComposing && input.inputType === 'insertLineBreak'
-        ? markdownReturnEdit(prompt.text, value, selectionStart)
+        ? markdownReturnEdit(prompt.text, value, at)
         : null
-    if (line) pendingCaretRef.current = line.caret
-    setText(line?.text ?? value, line?.caret ?? selectionStart)
+    if (!line) return setText(value, selectionStart)
+    // 화면 키보드도 번호마다 별도로 편집해야 중간에 있는 그림 참조가 남는다.
+    const next = editMarkdownPrompt(prompt, line)
+    if (e.currentTarget.maxLength >= 0 && next.text.length > e.currentTarget.maxLength)
+      return setText(value, selectionStart)
+    pendingCaretRef.current = line.selection
+    setPrompt(next)
   }
   return { pendingCaretRef, key, change }
 }

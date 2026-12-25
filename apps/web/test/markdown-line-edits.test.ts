@@ -7,6 +7,11 @@ import {
   type MarkdownKey,
 } from '../src/agent/markdown-line-edits.js'
 
+function returnResult(before: string, after: string, caret: number) {
+  const edit = markdownReturnEdit(before, after, caret)
+  return edit && { text: applyMarkdownTextEdit(before, edit), caret: edit.selection.end }
+}
+
 const key = (name: MarkdownKey, shift: boolean) => (marked: string) => {
   const caret = marked.indexOf('|')
   const start = caret === -1 ? marked.indexOf('«') : caret
@@ -31,15 +36,15 @@ const shiftArrowDown = key('ArrowDown', true)
 
 describe('markdown line edits', () => {
   it('휴대폰 줄바꿈을 커서 이동 전후에 모두 처리한다', () => {
-    expect(markdownReturnEdit('- a', '- a\n', 3)).toEqual({ text: '- a\n- ', caret: 6 })
-    expect(markdownReturnEdit('- a', '- a\n', 4)).toEqual({ text: '- a\n- ', caret: 6 })
-    expect(markdownReturnEdit('```\nx\n\n', '```\nx\n\n\n', 8)).toEqual({
+    expect(returnResult('- a', '- a\n', 3)).toEqual({ text: '- a\n- ', caret: 6 })
+    expect(returnResult('- a', '- a\n', 4)).toEqual({ text: '- a\n- ', caret: 6 })
+    expect(returnResult('```\nx\n\n', '```\nx\n\n\n', 8)).toEqual({
       text: '```\nx\n```\n',
       caret: 10,
     })
-    expect(markdownReturnEdit('a', 'a\n', 1)).toBeNull()
-    expect(markdownReturnEdit('- a', '- ab', 3)).toBeNull()
-    expect(markdownReturnEdit('- a\n\nz', '- a\nz', 4)).toBeNull()
+    expect(returnResult('a', 'a\n', 1)).toBeNull()
+    expect(returnResult('- a', '- ab', 3)).toBeNull()
+    expect(returnResult('- a\n\nz', '- a\nz', 4)).toBeNull()
   })
 
   it('코드 블록 안에서 Enter로 들여쓰기를 유지한다', () => {
