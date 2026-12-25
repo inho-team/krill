@@ -32,9 +32,9 @@ test('문구는 기기 언어로 쓴다', () => {
     body: 'Open Pitter to answer.',
   })
   expect(alertText('ko', { kind: 'needsYou', name: '서하', tag: 't' }).title).toBe('서하 님이 기다려요')
-  expect(alertText('ko', { kind: 'phone', detail: 'KRL-1 끝', tag: 't' })).toEqual({
+  expect(alertText('ko', { kind: 'phone', detail: 'PIT-1 끝', tag: 't' })).toEqual({
     title: 'Pitter',
-    body: 'KRL-1 끝',
+    body: 'PIT-1 끝',
   })
   for (const lang of ['en', 'ko'] as const)
     for (const kind of ['needsYou', 'workDone', 'inbox', 'pushPr', 'alert80', 'phone', 'test'] as const) {

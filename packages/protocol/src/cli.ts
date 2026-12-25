@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { HostSummary } from './hosts.js'
-import { TICKET_KEY_PREFIX, TICKET_STATUSES, TicketInput } from './ticket.js'
+import { OLD_TICKET_KEY_PREFIX, TICKET_KEY_PREFIX, TICKET_STATUSES, TicketInput } from './ticket.js'
 
 /** 서버가 데이터 폴더의 cli.json에 쓰는 명령 접속 정보. 앱을 켤 때마다 새로 만든다. */
 export const CliConnection = z.object({ v: z.literal(1), url: z.url(), token: z.string().min(1) })
@@ -57,9 +57,9 @@ export const CliTicket = z.object({
 })
 export type CliTicket = z.infer<typeof CliTicket>
 
-/** KRL-12 → 12. 대소문자를 가리지 않는다. 키가 아니면 undefined. */
+/** PIT-12와 옛 KRL-12 → 12. 대소문자를 가리지 않는다. 키가 아니면 undefined. */
 export function parseTicketKey(s: string): number | undefined {
-  const m = new RegExp(`^${TICKET_KEY_PREFIX}-([1-9]\\d*)$`, 'i').exec(s)
+  const m = new RegExp(`^(?:${TICKET_KEY_PREFIX}|${OLD_TICKET_KEY_PREFIX})-([1-9]\\d*)$`, 'i').exec(s)
   const n = m ? Number(m[1]) : NaN
   return Number.isSafeInteger(n) ? n : undefined
 }

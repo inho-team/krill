@@ -139,8 +139,8 @@ test('첫 워크플로우 스냅샷의 기다리는 실행은 기준선이다', 
 
 test('Phone alert 노드는 끈 항목과 무관하게 보낸다', () => {
   const t = setup({ notify: { ...DEFAULT_SETTINGS.notify, needsYou: false, workDone: false, inbox: false } })
-  t.a.onNotice('KRL-1 is done')
-  expect(t.sent).toEqual([{ kind: 'phone', detail: 'KRL-1 is done', tag: expect.stringMatching(/^notice-/) }])
+  t.a.onNotice('PIT-1 is done')
+  expect(t.sent).toEqual([{ kind: 'phone', detail: 'PIT-1 is done', tag: expect.stringMatching(/^notice-/) }])
 })
 
 test('사용량 창이 80%를 넘을 때 한 번, 내려갔다 다시 넘으면 다시', () => {

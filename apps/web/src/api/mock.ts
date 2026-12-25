@@ -354,7 +354,7 @@ const conversation: AgentItem[] = [
     id: 'a2',
     revision: 1,
     kind: 'assistant',
-    text: 'Items still needing hands-on checks are filed as KRL-41 and KRL-44 on the right.',
+    text: 'Items still needing hands-on checks are filed as PIT-41 and PIT-44 on the right.',
   },
 ]
 
@@ -379,7 +379,7 @@ function mockWorkflows(members: Member[]): WorkflowsSnapshot {
     ...workflowTemplate('member', 'routine', people(['m1', 'm6'])),
   }
   const run = (over: Partial<WorkflowRun> & Pick<WorkflowRun, 'id' | 'workflowId' | 'number'>): WorkflowRun => ({
-    trigger: 'KRL-40 · status',
+    trigger: 'PIT-40 · status',
     ticketId: 'k40',
     status: 'done',
     steps: {},
@@ -419,7 +419,7 @@ function mockWorkflows(members: Member[]): WorkflowsSnapshot {
         workflowId: 'wf-routine',
         number: 3,
         status: 'running',
-        trigger: 'KRL-44 · assigned',
+        trigger: 'PIT-44 · assigned',
         ticketId: 'k44',
         steps: { a1: 'done', a2: 'done', a3: 'running' },
         startedAt: now - 6 * 60_000,
