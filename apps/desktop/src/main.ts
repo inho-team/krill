@@ -69,7 +69,7 @@ import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
 import { tellTrackpad, watchTrackpad } from './swipe/trackpad.js'
 import { systemMedia } from './system-media.js'
-import { isColor, loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
+import { followBackground, loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 // 옛 이름의 환경 변수도 받는다. 못 읽으면 격리해 띄운 앱이 설치본의 데이터를 연다.
@@ -275,13 +275,7 @@ function showWindow(): void {
     },
   })
   bindTabSwitch(w.webContents, () => w.webContents)
-  // 화면은 고른 스킨의 바탕을 theme-color로 알린다. 창도 같은 색을 쓰고 다음에 켤 때까지 기억한다.
-  let background = restored.background
-  w.webContents.on('did-change-theme-color', (_e, color) => {
-    if (!isColor(color)) return
-    background = color
-    w.setBackgroundColor(color)
-  })
+  const background = followBackground(w, restored.background)
   win = w
   browser?.windowMade(w)
   const origin = () => (remote ? (remoteUrl ? new URL(remoteUrl).origin : '') : new URL(server!.url).origin)
@@ -328,7 +322,7 @@ function showWindow(): void {
     quitting = true
   })
   w.on('close', (e) => {
-    saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized(), background })
+    saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized(), background: background() })
     if (!quitting && process.platform !== 'darwin' && !desktop.get().minimizeToTrayOnClose) {
       quitting = true
       e.preventDefault()
