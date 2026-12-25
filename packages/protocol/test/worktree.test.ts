@@ -33,3 +33,9 @@ test('만들 수 있는 이름', () => {
   expect(['fix', 'feat/로그인', 'a b'].map(isWorktreeName)).toEqual([true, true, true])
   expect(['', ' ', '-f', 'a\nb'].map(isWorktreeName)).toEqual([false, false, false, false])
 })
+
+test('병합된 작업은 브랜치도 지울 때 커밋을 세지 않지만, 파일과 분리된 HEAD는 그대로 센다', () => {
+  expect(needsForce({ ...safe, unpushed: null }, true, true)).toBe(false)
+  expect(needsForce({ ...safe, unpushed: 2, branch: null }, true, true)).toBe(true)
+  expect(needsForce({ ...safe, changes: 1 }, true, true)).toBe(true)
+})

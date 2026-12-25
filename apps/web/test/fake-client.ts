@@ -266,6 +266,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       },
     },
     worktrees: {
+      merged: async () => [],
       checkRemoval: async () => worktrees.check,
       remove: async (_h, w) => {
         worktrees.removals.push(w)

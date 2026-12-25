@@ -14,6 +14,7 @@ import type {
   CreateWorktree,
   RemovalChanged,
   RemovalCheck,
+  TidyCandidate,
   RemovedWorktree,
   RemoveWorktree,
   BrowserPage,
@@ -269,6 +270,8 @@ export interface PitterClient {
     /** 새 워크트리의 기준으로 쓸 브랜치. */
     refs(hostId: string, repoId: string, query: string): Promise<BaseRefs>
     create(hostId: string, w: CreateWorktree): Promise<CreatedWorktree>
+    /** 병합이 끝나 정리할 수 있는 워크트리. */
+    merged(hostId: string): Promise<TidyCandidate[]>
     /** 지우면 잃을 것을 확인한다. */
     checkRemoval(hostId: string, worktreeId: string): Promise<RemovalCheck>
     /** 확인한 상태 그대로일 때만 지운다. 바뀌었으면 지우지 않고 새 상태를 준다. */
@@ -644,6 +647,7 @@ export function createHttpClient(
     worktrees: {
       refs: (id, repo, query) => call(`${host(id)}/worktrees/refs?${q({ repo, query })}`),
       create: (id, w) => call(`${host(id)}/worktrees`, { method: 'POST', body: JSON.stringify(w) }),
+      merged: (id) => call(`${host(id)}/worktrees/merged`),
       checkRemoval: (id, worktree) => call(`${host(id)}/worktrees/removal?${q({ worktree })}`),
       remove: (id, w) =>
         admin<RemovedWorktree>(`${host(id)}/worktrees/remove`, { method: 'POST', body: JSON.stringify(w) }).catch(
