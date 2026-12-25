@@ -40,9 +40,6 @@ import {
   type RemoveWorktree,
   type ResolveConflictResult,
   type TextPage,
-  type TicketInput,
-  type TicketPatch,
-  type TicketsSnapshot,
   type TreeRepo,
   type WhoAmI,
   type WriteFileResult,
@@ -51,7 +48,6 @@ import {
   type TeamInput,
   type TeamPatch,
   type TeamsSnapshot,
-  type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import type { PairTarget } from './pair-link'
 
@@ -81,7 +77,7 @@ const TIMEOUT_MS = 10_000
 
 export type Fetch = typeof fetch
 
-async function call(
+export async function call(
   doFetch: Fetch,
   origin: string,
   path: string,
@@ -382,46 +378,6 @@ export function browser(doFetch: Fetch, c: Credentials) {
   }
 }
 export type BrowserApi = ReturnType<typeof browser>
-
-/** 티켓을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
-export function tickets(doFetch: Fetch, c: Credentials) {
-  const send = async (method: string, path: string, body?: unknown): Promise<TicketsSnapshot> => {
-    const v = await call(doFetch, c.origin, `/api/v1/tickets${path}`, {
-      method,
-      token: c.token,
-      ...(body === undefined ? {} : { body }),
-    })
-    if (typeof v !== 'object' || v === null || !Array.isArray((v as TicketsSnapshot).tickets))
-      throw new RequestFailed('refused')
-    return v as TicketsSnapshot
-  }
-  return {
-    create: (input: TicketInput) => send('POST', '', input),
-    patch: (id: string, patch: TicketPatch) => send('PATCH', `/${encodeURIComponent(id)}`, patch),
-    remove: (id: string) => send('DELETE', `/${encodeURIComponent(id)}`),
-  }
-}
-export type Tickets = ReturnType<typeof tickets>
-
-/** 워크플로를 켜고 끄고 돌리고, 도는 실행에 답한다. 바뀐 목록은 연결로도 온다. */
-export function workflows(doFetch: Fetch, c: Credentials) {
-  const send = async (path: string, body: unknown = {}): Promise<WorkflowsSnapshot> => {
-    const v = await call(doFetch, c.origin, `/api/v1${path}`, { method: 'POST', token: c.token, body })
-    const s = v as WorkflowsSnapshot | null
-    if (typeof s !== 'object' || !Array.isArray(s?.workflows) || !Array.isArray(s.runs))
-      throw new RequestFailed('refused')
-    return s
-  }
-  const flow = (id: string) => `/workflows/${encodeURIComponent(id)}`
-  const run = (id: string) => `/runs/${encodeURIComponent(id)}`
-  return {
-    setOn: (id: string, on: boolean) => send(`${flow(id)}/on`, { on }),
-    run: (id: string) => send(`${flow(id)}/run`),
-    decide: (id: string, option: string) => send(`${run(id)}/decide`, { option }),
-    cancel: (id: string) => send(`${run(id)}/cancel`),
-  }
-}
-export type WorkflowsApi = ReturnType<typeof workflows>
 
 /** 대화에 붙일 파일을 맡기고, 보낸 그림을 다시 읽는다. */
 export function chat(doFetch: Fetch, c: Credentials) {

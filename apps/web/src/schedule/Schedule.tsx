@@ -1,6 +1,7 @@
 import {
   calendarTrigger,
   occurs,
+  quickEvent,
   ticketKey,
   type ScheduleItem,
   type CalendarEvent,
@@ -17,7 +18,6 @@ import './schedule.css'
 import { useGoogle, googleError } from './Google.js'
 import { Planner, type View } from './Planner.js'
 import { Automation } from './Automation.js'
-import { quickEvent } from './quick-event.js'
 const todayIn = (timeZone?: string) => new Date().toLocaleDateString('sv-SE', { timeZone })
 const blank = (date: string): ScheduleItem => ({
   date,
