@@ -73,7 +73,12 @@ export class BrowserSession {
   stop(): void {
     this.running = false
     this.drop()
-    this.set({ state: 'opening', prompt: null })
+    this.set({ state: 'opening', prompt: this.kept() })
+  }
+
+  /** 파일을 고르는 창이 뜨면 앱이 잠깐 뒤로 가 끊긴다. 고른 것을 잃지 않게 물음을 두고, 다시 이으면 서버가 알려 준 것을 따른다. */
+  private kept(): BrowserPrompt | null {
+    return this.view.prompt?.kind === 'file' ? this.view.prompt : null
   }
 
   reopen(): void {
@@ -180,7 +185,7 @@ export class BrowserSession {
   private lost(code: number): void {
     this.drop()
     const delay = FINAL.has(code) ? undefined : RETRY_DELAYS[this.retries++]
-    this.set({ state: delay === undefined ? 'lost' : 'retrying', prompt: null })
+    this.set(delay === undefined ? { state: 'lost', prompt: null } : { state: 'retrying', prompt: this.kept() })
     if (delay !== undefined) this.timer = setTimeout(() => this.running && this.pageReady && this.connect(), delay)
   }
 

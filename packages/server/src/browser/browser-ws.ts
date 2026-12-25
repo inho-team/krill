@@ -7,7 +7,7 @@ import { BrowserError } from './browser-url.js'
 export const BROWSER_WS_UNKNOWN_PAGE = 4404
 
 /**
- * /api/v1/browser-ws?page=<id> 한 연결. 서버→화면: 그림(기기 프레임)과 BrowserScreenMessage,
+ * /api/v1/browser-ws?page=<id>[&files=1] 한 연결. 서버→화면: 그림(기기 프레임)과 BrowserScreenMessage,
  * 화면→서버: BrowserScreenInput. 인증·Origin 확인은 ws.ts가 먼저 한다.
  */
 export function browserSocket(
@@ -17,6 +17,8 @@ export function browserSocket(
   isRevoked: () => boolean,
   /** 등록한 폰이면 그 ID. 빌린 내 탭을 볼 수 있다. */
   device?: string,
+  /** 페이지가 달라는 파일을 올릴 수 있는 화면이다. */
+  files = false,
 ): void {
   const open = () => ws.readyState === ws.OPEN && !isRevoked()
   const gone = () => ws.close(BROWSER_WS_UNKNOWN_PAGE, 'unknown page')
@@ -27,6 +29,7 @@ export function browserSocket(
       message: (m: BrowserScreenMessage) => void (open() && ws.send(JSON.stringify(m))),
       bufferedAmount: () => ws.bufferedAmount,
       gone,
+      files,
     }
     screen = screens.attach(pageId ?? '', viewer, device)
   } catch (e) {

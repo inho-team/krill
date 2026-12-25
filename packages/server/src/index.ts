@@ -22,6 +22,7 @@ import { BrowserError } from './browser/browser-url.js'
 import { BrowserAgents } from './browser/browser-agent.js'
 import { LentTabs } from './browser/browser-lent.js'
 import { BrowserScreens } from './browser/browser-screen.js'
+import { BrowserUploads } from './browser/browser-uploads.js'
 import { BrowserImporter } from './browser/browser-import/index.js'
 import { BrowserPicker } from './browser/browser-pick.js'
 import { BrowserSessions } from './browser/browser-sessions.js'
@@ -480,7 +481,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     },
   })
   const lentTabs = new LentTabs(browser)
-  const screens = new BrowserScreens(browser, browserAgents, lentTabs)
+  const files = new HeldFiles()
+  const uploads = new BrowserUploads(browser, join(opts.dataDir, 'browser-uploads'), (ids) => files.take(ids))
+  const screens = new BrowserScreens(browser, browserAgents, lentTabs, uploads)
   const lookup = new CliLookup(hosts, log)
   const computerLinks = new ComputerLinks(store, hosts, deps, log)
   const computer = new ComputerControl({
@@ -515,7 +518,6 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     log,
   })
   const scenes = new SceneService({ store, dir: join(opts.dataDir, 'scenes'), kitDir: opts.sceneKit, log })
-  const files = new HeldFiles()
   const knowledge =
     opts.knowledge &&
     new KnowledgeService({

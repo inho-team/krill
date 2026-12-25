@@ -6,6 +6,7 @@ import { t } from '../i18n'
 import { hostOf, type Point } from '../state/browser'
 import { PromptSheet, useBrief, useBrowser } from './browser-view'
 import { DeviceView } from './device-view'
+import { FileSheet } from './file-sheet'
 import { KeyButton } from './key-row'
 import { Button } from './parts'
 import { Text, useColors } from './theme'
@@ -162,7 +163,16 @@ export function LivePage({
           <TypeSink ref={sink} live={live} onInput={web.send} onTyping={onTyping} />
         </View>
       )}
-      {control && prompt && (
+      {control && prompt?.kind === 'file' && (
+        <FileSheet
+          key={prompt.id}
+          prompt={prompt}
+          live={live}
+          host={hostOf(page.url)}
+          onAnswer={(value) => web.answer(prompt.id, value)}
+        />
+      )}
+      {control && prompt && prompt.kind !== 'file' && (
         <PromptSheet
           key={prompt.id}
           prompt={prompt}

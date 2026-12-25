@@ -1,6 +1,6 @@
 import { PageDriver, type AttachOptions, type Cdp, type PageInput } from '@pitter/browser'
 import { UNLOCK_MS, type BrowserPage } from '@pitter/protocol'
-import type { Driver, Prompt } from './browser-agent.js'
+import { pickedOf, type Answer, type AskFile, type Driver, type Prompt } from './browser-agent.js'
 import { BrowserError } from './browser-url.js'
 import type { BrowserService } from './browser.js'
 
@@ -27,8 +27,8 @@ export class LentTabs {
   private readonly attach: (cdp: Cdp, o: AttachOptions) => Promise<Hand>
   private readonly idleMs: number
   /** 폰에 묻고 알린다. BrowserScreens가 넣는다. */
-  prompt: (pageId: string, p: Prompt) => Promise<boolean | string | number[] | undefined> = async () => undefined
-  notice: (pageId: string, code: 'file') => void = () => {}
+  prompt: (pageId: string, p: Prompt) => Promise<Answer | undefined> = async () => undefined
+  file: AskFile = async () => undefined
 
   constructor(
     private readonly browser: BrowserService,
@@ -146,11 +146,8 @@ export class LentTabs {
       who: 'remote',
       // 내 탭의 경고 창은 페이지 정보(prompt)로 알린다. 글을 받는 창과 로그인도 그 길로 답한다.
       onDialog: async () => undefined,
-      onPick: async (pick) => {
-        const v = await this.prompt(pageId, pick)
-        return typeof v === 'boolean' ? undefined : v
-      },
-      onFile: () => this.notice(pageId, 'file'),
+      onPick: async (pick) => pickedOf(await this.prompt(pageId, pick)),
+      onFile: (f) => this.file(pageId, f),
     })
     return { cdp, driver, started: driver.control('remote').catch(() => {}), done }
   }

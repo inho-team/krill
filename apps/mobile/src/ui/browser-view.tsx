@@ -8,14 +8,12 @@ import type { FromPage, ToPage } from '../device/bridge'
 import { t } from '../i18n'
 import { BrowserSession, type BrowserView as View_, type Point, type PromptAnswer } from '../state/browser'
 import { pickerAnswer, pickerPage } from '../state/picker'
-import { CoveredModal } from './app-lock'
-import { useWindowInsets } from './columns'
+import { AskSheet } from './ask-sheet'
 import type { DeviceControl } from './device-view'
 import { Choice } from './field'
 import { Button, Card } from './parts'
 import { encode, NativeSocket } from './screen-view'
 import { Text, useColors } from './theme'
-import { SIZES } from './tokens'
 
 export type BrowserControl = {
   view: View_
@@ -42,7 +40,7 @@ export function useBrowser(
     session.use({
       socket: () =>
         new NativeSocket(
-          `${c.origin.replace(/^http/, 'ws')}/api/v1/browser-ws?page=${encodeURIComponent(pageId)}`,
+          `${c.origin.replace(/^http/, 'ws')}/api/v1/browser-ws?page=${encodeURIComponent(pageId)}&files=1`,
           [],
           {
             headers: { authorization: `Bearer ${c.token}` },
@@ -107,13 +105,12 @@ export function PromptSheet({
   host,
   onAnswer,
 }: {
-  prompt: BrowserPrompt
+  prompt: Exclude<BrowserPrompt, { kind: 'file' }>
   /** 물은 페이지. Pitter가 묻는 것으로 보이지 않게 함께 보인다. */
   host: string
   onAnswer(value: PromptAnswer): void
 }) {
   const colors = useColors()
-  const insets = useWindowInsets()
   const [value, setValue] = useState(prompt.kind === 'input' ? prompt.value : '')
   // 값이 바뀔 때마다 웹뷰가 문서를 다시 읽지 않게 처음 것을 둔다.
   const [picker] = useState(() => ({
@@ -129,70 +126,54 @@ export function PromptSheet({
       : t(prompt.kind === 'select' ? 'browser.ask.option' : 'browser.ask.value')
   const ok = prompt.kind === 'input' ? value : prompt.kind === 'dialog' && dialog !== 'prompt' ? true : undefined
   return (
-    <CoveredModal transparent animationType="fade" onRequestClose={() => onAnswer(false)}>
-      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' }}>
-        <View
-          accessibilityViewIsModal
-          style={{
-            alignSelf: 'center',
-            width: '100%',
-            maxWidth: 560,
-            maxHeight: '80%',
-            gap: SIZES['space.3'],
-            padding: SIZES['space.4'],
-            paddingBottom: SIZES['space.4'] + insets.bottom,
-            borderTopLeftRadius: SIZES['radius.card'],
-            borderTopRightRadius: SIZES['radius.card'],
-            backgroundColor: colors.raised,
-          }}
-        >
-          <Text kind="row-title" color="strong" accessibilityRole="header">
-            {title}
-          </Text>
-          {prompt.kind === 'dialog' && (
-            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }}>
-              <Text>{dialog === 'beforeunload' ? t('browser.ask.leave') : prompt.message}</Text>
-              {dialog === 'prompt' && <Text color="muted">{t('browser.ask.noText')}</Text>}
-            </ScrollView>
-          )}
-          {prompt.kind === 'select' && (
-            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }}>
-              <Card>
-                {prompt.options.map((o, i) => (
-                  <Choice
-                    key={i}
-                    first={i === 0}
-                    label={o.label || ' '}
-                    on={!!o.selected}
-                    disabled={!!o.disabled}
-                    onPress={() => onAnswer([i])}
-                  />
-                ))}
-              </Card>
-            </ScrollView>
-          )}
-          {prompt.kind === 'input' && (
-            // 날짜, 시각, 색 고르개는 웹뷰의 글 칸이 운영체제의 것을 띄운다.
-            <View style={{ height: 52 }}>
-              <WebView<object>
-                source={picker}
-                originWhitelist={['about:*']}
-                onShouldStartLoadWithRequest={(r) => r.url === 'about:blank'}
-                onMessage={(e) => {
-                  const next = pickerAnswer(e.nativeEvent.data)
-                  if (next !== undefined) setValue(next)
-                }}
-                scrollEnabled={false}
-                style={{ flex: 1, backgroundColor: 'transparent' }}
+    <AskSheet
+      title={title}
+      onClose={() => onAnswer(false)}
+      actions={
+        <>
+          {dialog !== 'alert' && <Button label={t('browser.ask.cancel')} onPress={() => onAnswer(false)} />}
+          {ok !== undefined && <Button kind="primary" label={t('browser.ask.ok')} onPress={() => onAnswer(ok)} />}
+        </>
+      }
+    >
+      {prompt.kind === 'dialog' && (
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }}>
+          <Text>{dialog === 'beforeunload' ? t('browser.ask.leave') : prompt.message}</Text>
+          {dialog === 'prompt' && <Text color="muted">{t('browser.ask.noText')}</Text>}
+        </ScrollView>
+      )}
+      {prompt.kind === 'select' && (
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }}>
+          <Card>
+            {prompt.options.map((o, i) => (
+              <Choice
+                key={i}
+                first={i === 0}
+                label={o.label || ' '}
+                on={!!o.selected}
+                disabled={!!o.disabled}
+                onPress={() => onAnswer([i])}
               />
-            </View>
-          )}
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: SIZES['space.2'] }}>
-            {dialog !== 'alert' && <Button label={t('browser.ask.cancel')} onPress={() => onAnswer(false)} />}
-            {ok !== undefined && <Button kind="primary" label={t('browser.ask.ok')} onPress={() => onAnswer(ok)} />}
-          </View>
+            ))}
+          </Card>
+        </ScrollView>
+      )}
+      {prompt.kind === 'input' && (
+        // 날짜, 시각, 색 고르개는 웹뷰의 글 칸이 운영체제의 것을 띄운다.
+        <View style={{ height: 52 }}>
+          <WebView<object>
+            source={picker}
+            originWhitelist={['about:*']}
+            onShouldStartLoadWithRequest={(r) => r.url === 'about:blank'}
+            onMessage={(e) => {
+              const next = pickerAnswer(e.nativeEvent.data)
+              if (next !== undefined) setValue(next)
+            }}
+            scrollEnabled={false}
+            style={{ flex: 1, backgroundColor: 'transparent' }}
+          />
         </View>
-      </View>
-    </CoveredModal>
+      )}
+    </AskSheet>
   )
 }

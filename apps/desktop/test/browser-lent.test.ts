@@ -86,7 +86,7 @@ afterEach(async () => {
 
 /** 폰의 화면 하나. */
 async function watch(id: string) {
-  const ws = new WebSocket(`${ext.replace('http', 'ws')}/api/v1/browser-ws?page=${id}`, {
+  const ws = new WebSocket(`${ext.replace('http', 'ws')}/api/v1/browser-ws?page=${id}&files=1`, {
     headers: { authorization: `Bearer ${token}` },
   } as unknown as string[])
   open.push(ws)
@@ -122,6 +122,32 @@ const openHere = async (path: string) => {
   return id
 }
 const take = async (id: string) => expect((await phone('POST', `/browser/mine/${id}/take`)).status).toBe(200)
+
+test('폰에서 고른 파일을 페이지의 파일 칸에 넣는다', async () => {
+  const id = await openHere('/signin')
+  await take(id)
+  const s = await watch(id)
+  await expect.poll(() => inPage('/signin', 'innerWidth')).toBe(W)
+  await expect.poll(() => s.frames).toBeGreaterThan(0)
+  await inPage('/signin', "window.f = document.querySelector('input[type=file]'); f.multiple = true; 0")
+  s.tap(100, 460)
+  await expect.poll(() => s.prompt).toMatchObject({ kind: 'file', multiple: true })
+  const hold = async (name: string, text: string) => {
+    const r = await fetch(`${ext}/api/v1/files?name=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+      body: text,
+    })
+    return ((await r.json()) as { id: string }).id
+  }
+  s.send({ type: 'answer', id: s.prompt!.id, value: [await hold('영수증.txt', '삼천 원'), await hold('b.txt', 'b')] })
+  await expect
+    .poll(() => inPage('/signin', 'Promise.all([...f.files].map(async (x) => [x.name, await x.text()]))'))
+    .toEqual([
+      ['영수증.txt', '삼천 원'],
+      ['b.txt', 'b'],
+    ])
+}, 40_000)
 
 test('로그인된 내 탭을 폰에서 조작하고 돌려준다', async () => {
   const id = await openHere('/login?as=kim')

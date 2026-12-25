@@ -18,6 +18,7 @@ import type {
   BrowserPageAction,
   BrowserPickStep,
   BrowserPrompt,
+  BrowserScreenInput,
   BrowserReceipt,
   BrowserSpaceView,
   CliBrowserAct,
@@ -77,6 +78,14 @@ type Space = Meta & {
 type Ask = BrowserAsk & { answer?: (allow: boolean | undefined) => void }
 type Request<T = BrowserAsk> = T extends BrowserAsk ? Omit<T, 'id'> : never
 
+/** 원격 화면에 파일을 묻고, 고른 파일을 이 컴퓨터에 둔 경로를 준다. */
+export type AskFile = (pageId: string, f: { multiple?: boolean }) => Promise<string[] | undefined>
+export type Answer = Extract<BrowserScreenInput, { type: 'answer' }>['value']
+/** 드롭다운과 날짜에 온 답만 고른다. */
+export const pickedOf = (v: Answer | undefined) =>
+  typeof v === 'boolean' || (Array.isArray(v) && typeof v[0] === 'string')
+    ? undefined
+    : (v as string | number[] | undefined)
 export type Prompt<T = BrowserPrompt> = T extends BrowserPrompt ? Omit<T, 'id'> : never
 
 const SPACES_KEY = 'browser.spaces'
@@ -103,9 +112,9 @@ export class BrowserAgents {
   private readonly attach: (cdp: Cdp, opts: AttachOptions) => Promise<Driver>
   private readonly now: () => number
   /** 원격 화면에 묻는다. 답 없이 끝나면 undefined. BrowserScreens가 넣는다. */
-  prompt: (pageId: string, p: Prompt) => Promise<boolean | string | number[] | undefined> = async () => undefined
+  prompt: (pageId: string, p: Prompt) => Promise<Answer | undefined> = async () => undefined
   /** 원격 화면에 잠깐 알린다. */
-  notice: (pageId: string, code: 'file') => void = () => {}
+  file: AskFile = async () => undefined
   /** 곧 조작할 자리를 보는 화면에 알린다. 보는 화면이 없으면 undefined. BrowserScreens가 넣는다. */
   aim: (pageId: string, p: { x: number; y: number; press: boolean }) => Promise<void> | undefined = () => undefined
 
@@ -620,9 +629,9 @@ export class BrowserAgents {
           },
           onPick: async (pick) => {
             const v = await this.prompt(pageId, pick)
-            return typeof v === 'boolean' ? undefined : v
+            return pickedOf(v)
           },
-          onFile: () => this.notice(pageId, 'file'),
+          onFile: (f) => this.file(pageId, f),
           onAim: (p) => this.aim(pageId, p),
         }),
       )
