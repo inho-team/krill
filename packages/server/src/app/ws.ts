@@ -88,7 +88,7 @@ export function createWsHandler(opts: WsOptions) {
         deviceSocket(ws, opts.devices!, q.get('session'), gone, who.kind === 'device', q.get('h264') === '1')
       else if (browserPath) {
         const device = who.kind === 'device' ? who.id : undefined
-        browserSocket(ws, opts.screens!, q.get('page'), gone, q.get('cursor') === '1', device)
+        browserSocket(ws, opts.screens!, q.get('page'), gone, q.get('cursor') === '1', device, q.get('files') === '1')
       } else if (screenPath) {
         const open = () => {
           const daemon = opts.daemons.openScreen(url.searchParams.get('host') ?? '')

@@ -34,6 +34,8 @@ async function rig() {
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},
+    pickAt: async () => undefined,
+    stepAt: async () => undefined,
     input: (m) => void calls.push(`${m.type}${'phase' in m ? ` ${m.phase}` : ''}${'x' in m ? ` ${m.x},${m.y}` : ''}`),
     dispose: () => {},
   }
@@ -270,7 +272,7 @@ test('맥에서 가져가거나 페이지 쪽에서 끝나면 물음을 거둔�
   expect(v.asked.at(-1)).toEqual({ type: 'prompt', prompt: null })
   // 맥에서 조작할 때의 경고 창은 맥에 띄운다.
   expect(await onDialog!({ type: 'alert', message: '다' })).toBe(true)
-  onFile!()
+  expect(await onFile!({ multiple: false })).toBeUndefined()
   expect(v.asked.at(-1)).toEqual({ type: 'notice', code: 'file' })
 })
 

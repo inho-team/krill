@@ -190,6 +190,7 @@ test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async ()
     ['POST', '/api/v1/browser/login/reset'],
     ['POST', `${P}/me-p1/pick`],
     ['POST', `${P}/me-p1/pick/step`, { from: 'f:1', to: 'parent' }],
+    ['POST', `${P}/me-p1/pick/at`, { x: 0.5, y: 0.5 }],
     ['PUT', `${P}/me-p1/marks`, { marks: [] }],
     ['POST', `${P}/me-p1/act`, { do: 'forward' }],
     ['GET', '/api/v1/browser/history'],
@@ -197,7 +198,6 @@ test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async ()
     ['POST', '/api/v1/browser/reopen'],
     ['PUT', '/api/v1/browser/search', { engine: 'bing' }],
     ['POST', '/api/v1/browser/downloads/d1', { do: 'reveal' }],
-    ['POST', '/api/v1/browser/send', { hostId: 'h', sessionId: 's', text: '글' }],
   ] as const)
     expect((await from(method, path, body)).status).toBe(404)
   expect(fake.calls).toEqual([])
@@ -310,6 +310,12 @@ test('관리 잠금을 푼 폰만 내 탭을 보고 빌리며, 다른 폰은 그
   expect((await a.from('POST', `${P}/me-p1/act`, { do: 'forward' })).status).toBe(200)
   expect((await a.from('POST', `${P}/me-p1/act`, { do: 'devtools' })).status).toBe(400)
   expect((await b.from('POST', `${P}/me-p1/navigate`, { url: 'evil.example' })).status).toBe(404)
+  for (const [path, body] of [
+    ['at', { x: 0.5, y: 0.5 }],
+    ['step', { from: 'f:1', to: 'parent' }],
+  ] as const)
+    expect((await b.from('POST', `${P}/me-p1/pick/${path}`, body)).status).toBe(404)
+  expect((await a.from('POST', `${P}/me-p1/pick/at`, { x: 2, y: 0 })).status).toBe(400)
   expect((await b.from('POST', `${MINE}/me-p1/return`)).status).toBe(404)
   expect((await b.from('DELETE', `${MINE}/me-p1`)).status).toBe(403)
   expect(fake.calls).not.toContain('navigate me-p1 https://evil.example/')
@@ -369,12 +375,17 @@ test('화면 전송은 로컬 창과 등록한 폰만 받고, 해제하면 바�
   expect((await open(at(ext, page), { cookie, origin: 'https://evil.example' })).status).toBe(403)
   expect((await open(at(server.url, page, `&token=${TOKEN}`))).status).toBe(101)
   expect(await (await open(at(ext, 'me-p1'), { cookie, origin: ext })).closed).toBe(4404)
-  // 커서에 답하는 화면이라는 표는 주소로 받는다.
+  // 커서에 답하는 화면, 파일을 올릴 수 있는 화면이라는 표는 주소로 받는다.
   const attach = vi.spyOn(BrowserScreens.prototype, 'attach')
   await open(at(ext, page, '&cursor=1'), { cookie, origin: ext })
+  await open(at(ext, page, '&files=1'), { cookie, origin: ext })
   const ok = await open(at(ext, page), { cookie, origin: ext })
   expect(ok.status).toBe(101)
-  expect(attach.mock.calls.map(([, v]) => v.arrives)).toEqual([true, false])
+  expect(attach.mock.calls.map(([, v, device]) => [v.arrives, v.files, !!device])).toEqual([
+    [true, false, true],
+    [false, true, true],
+    [false, false, true],
+  ])
   attach.mockRestore()
   const { body } = await call<{ id: string }[]>('GET', '/api/v1/devices')
   await call('DELETE', `/api/v1/devices/${body[0]!.id}`)
@@ -406,6 +417,11 @@ test('고른 요소를 화면에서 본 글 그대로, 그림과 함께 채팅�
   ])
   expect(await send({ ...body, sessionId: '없음' })).toMatchObject({ status: 404, body: { code: 'session_gone' } })
   expect((await send({ ...body, extra: 1 })).status).toBe(400)
+  // 등록한 폰도 같은 길로 보낸다.
+  const { ext, from } = await phone(call)
+  expect((await from('POST', '/api/v1/browser/send', body)).status).toBe(200)
+  expect(did()).toHaveLength(4)
+  expect((await call('POST', '/api/v1/browser/send', body, {}, ext)).status).toBe(401)
 })
 
 test('화면이 붙은 채 서버를 닫아도 남은 타이머가 지운 공간을 읽지 않는다', async () => {

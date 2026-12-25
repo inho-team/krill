@@ -26,6 +26,8 @@ function rig(settings = new Map<string, unknown>()) {
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},
+    pickAt: async () => undefined,
+    stepAt: async () => undefined,
     input: () => {},
     dispose: () => void acts.push('dispose'),
   }

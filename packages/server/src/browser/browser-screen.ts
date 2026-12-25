@@ -6,8 +6,9 @@ import {
   type BrowserScreenInput,
   type BrowserScreenMessage,
 } from '@pitter/protocol'
-import type { BrowserAgents, Prompt } from './browser-agent.js'
+import type { Answer, BrowserAgents, Prompt } from './browser-agent.js'
 import type { LentTabs } from './browser-lent.js'
+import type { BrowserUploads } from './browser-uploads.js'
 import { BrowserError } from './browser-url.js'
 import type { BrowserService } from './browser.js'
 
@@ -18,10 +19,11 @@ export type ScreenViewer = {
   bufferedAmount(): number
   /** 페이지가 닫혔다. */
   gone(): void
+  /** 페이지가 달라는 파일을 올릴 수 있다. */
+  files?: boolean
   /** 커서를 그리고, 닿으면 arrived로 답한다고 알린 화면. */
   arrives?: boolean
 }
-type Answer = Extract<BrowserScreenInput, { type: 'answer' }>['value']
 type View = {
   viewer: ScreenViewer
   pageId: string
@@ -69,10 +71,11 @@ export class BrowserScreens {
     private readonly browser: BrowserService,
     private readonly agents: BrowserAgents,
     private readonly lent: LentTabs,
+    private readonly uploads?: Pick<BrowserUploads, 'put'>,
   ) {
     agents.prompt = (pageId, p) => this.prompt(pageId, p)
     agents.aim = (pageId, p) => this.aim(pageId, p)
-    agents.notice = lent.notice = (pageId, code) => this.tell(this.groupOf(pageId), { type: 'notice', code })
+    agents.file = lent.file = (pageId, f) => this.file(pageId, f)
     lent.prompt = agents.prompt
     browser.on('pages', () => this.sync())
   }
@@ -120,7 +123,8 @@ export class BrowserScreens {
     cast.views.add(view)
     if (cast.last) viewer.frame(cast.last)
     const ask = this.waiting.get(view.spaceId)?.[0]
-    if (ask) viewer.message({ type: 'prompt', prompt: ask.prompt })
+    // 파일을 고르느라 끊겼다 돌아온 화면은 그 사이 끝난 물음을 모른다.
+    if (ask || viewer.files) this.show(view, ask?.prompt ?? null)
     this.start(pageId, cast)
     return { input: (m) => this.input(view, m), close: () => this.detach(view) }
   }
@@ -318,6 +322,27 @@ export class BrowserScreens {
     for (const { views } of this.casts.values()) for (const v of views) if (v.spaceId === spaceId) v.viewer.message(m)
   }
 
+  /** 파일을 묻는 것은 올릴 수 있는 화면에만 보인다. */
+  private show(v: View, prompt: BrowserPrompt | null): void {
+    if (prompt?.kind === 'file' && !v.viewer.files) return v.viewer.message({ type: 'notice', code: 'file' })
+    v.viewer.message({ type: 'prompt', prompt })
+  }
+
+  private ask(spaceId: string, prompt: BrowserPrompt | null): void {
+    for (const { views } of this.casts.values()) for (const v of views) if (v.spaceId === spaceId) this.show(v, prompt)
+  }
+
+  private async file(pageId: string, { multiple }: { multiple?: boolean }): Promise<string[] | undefined> {
+    const id = this.groupOf(pageId)
+    const able = [...this.casts.values()].some((c) => [...c.views].some((v) => v.spaceId === id && v.viewer.files))
+    if (!this.uploads || multiple === undefined || !able) {
+      this.tell(id, { type: 'notice', code: 'file' })
+      return undefined
+    }
+    const held = await this.prompt(pageId, { kind: 'file', multiple })
+    return Array.isArray(held) ? this.uploads.put(pageId, held as string[]) : undefined
+  }
+
   private prompt(pageId: string, p: Prompt): Promise<Answer | undefined> {
     const id = this.groupOf(pageId)
     if (this.closed || !this.remote(id)) return Promise.resolve(undefined)
@@ -325,19 +350,14 @@ export class BrowserScreens {
     this.waiting.set(id, all)
     return new Promise((done) => {
       all.push({ pageId, prompt: { ...p, id: `q${++this.last}` } as BrowserPrompt, done })
-      if (all.length === 1) this.tell(id, { type: 'prompt', prompt: all[0]!.prompt })
+      if (all.length === 1) this.ask(id, all[0]!.prompt)
     })
   }
 
   private answer(spaceId: string, id: string, value: Answer): void {
     const w = this.waiting.get(spaceId)?.find((x) => x.prompt.id === id)
     if (!w) return
-    const fits =
-      value === false ||
-      (w.prompt.kind === 'dialog'
-        ? value === true
-        : (w.prompt.kind === 'select') === Array.isArray(value) && value !== true)
-    if (fits) this.drop(spaceId, w, value)
+    if (value === false || fits(w.prompt, value)) this.drop(spaceId, w, value)
   }
 
   /** 물음을 끝내고 다음 것을 보인다. */
@@ -347,7 +367,7 @@ export class BrowserScreens {
     all.splice(all.indexOf(w), 1)
     if (!all.length) this.waiting.delete(spaceId)
     w.done(value)
-    if (first) this.tell(spaceId, { type: 'prompt', prompt: all[0]?.prompt ?? null })
+    if (first) this.ask(spaceId, all[0]?.prompt ?? null)
   }
 
   /** 페이지 쪽에서 이미 끝난 물음을 거둔다. */
@@ -356,6 +376,14 @@ export class BrowserScreens {
     for (const w of (this.waiting.get(id) ?? []).slice())
       if (w.pageId === pageId && (w.prompt.kind === 'dialog') === (what === 'dialog')) this.drop(id, w)
   }
+}
+
+function fits(p: BrowserPrompt, v: Answer): boolean {
+  if (p.kind === 'dialog') return v === true
+  if (p.kind === 'input') return typeof v === 'string'
+  if (!Array.isArray(v)) return false
+  if (p.kind === 'select') return v.every((x) => typeof x === 'number')
+  return v.length > 0 && (p.multiple || v.length === 1) && v.every((x) => typeof x === 'string')
 }
 
 /** `sp_x-p1` → `sp_x`. 공간 id에도 `-`가 들어간다. */

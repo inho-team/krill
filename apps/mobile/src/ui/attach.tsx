@@ -35,8 +35,8 @@ export type Attachments = {
   upload(): Promise<string[]>
 }
 
-/** 보내기 전에 고른 사진과 파일. 화면을 떠나면 사라진다(쓰던 글과 달리 폰에 남기지 않는다). */
-export function useAttachments(): Attachments {
+/** 보내기 전에 고른 사진과 파일. 화면을 떠나면 사라진다(쓰던 글과 달리 폰에 남기지 않는다). one이면 새로 고른 것으로 바꾼다. */
+export function useAttachments(one = false): Attachments {
   const source = useChat()
   const [picked, setPicked] = useState<Picked[]>([])
   const [problem, setProblem] = useState('')
@@ -51,7 +51,7 @@ export function useAttachments(): Attachments {
   }
   const add = (more: Omit<Picked, 'key'>[]) => {
     const next = addPicked(
-      list.current,
+      one ? [] : list.current,
       more.map((m) => ({ ...m, key: `a${++serial.current}` })),
     )
     put(next.picked)
@@ -78,7 +78,7 @@ export function useAttachments(): Attachments {
         // 사진 고르는 창은 시스템이 띄우므로 사진첩 권한을 묻지 않는다.
         const r = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ['images'],
-          allowsMultipleSelection: true,
+          allowsMultipleSelection: !one,
           quality: 1,
           // 에이전트가 읽지 못하는 HEIC 대신 JPEG로 받는다.
           preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
@@ -92,7 +92,7 @@ export function useAttachments(): Attachments {
       }),
     addFiles: () =>
       void pick(async () => {
-        const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true })
+        const r = await DocumentPicker.getDocumentAsync({ multiple: !one, copyToCacheDirectory: true })
         if (r.canceled) return undefined
         return r.assets.map((a) => ({ uri: a.uri, name: a.name, ...(a.size ? { size: a.size } : {}) }))
       }),
