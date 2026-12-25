@@ -24,6 +24,8 @@ import { mountVideoFileRoute, mountVideoRoutes } from '../video/video-routes.js'
 import type { VideoService } from '../video/video.js'
 import { mountSceneRoutes } from '../scenes/scene-routes.js'
 import type { SceneService } from '../scenes/scenes.js'
+import { mountKnowledgeFileRoute, mountKnowledgeRoutes } from '../knowledge/knowledge-routes.js'
+import type { KnowledgeService } from '../knowledge/knowledge.js'
 import { mountTerminalFileRoutes } from '../terminals/terminal-files.js'
 
 function tokenFrom(header: string | undefined, cookie: string | undefined): string | undefined {
@@ -54,8 +56,8 @@ export type ApiOptions = {
   channels?: ChannelService
   /** 봇이 만든 도구. */
   botTools?: BotTools
-  /** 폰에서 도구를 바꿔도 되는가(관리 잠금). 없으면 막지 않는다. */
-  botToolsUnlocked?: (c: Context) => boolean
+  /** 폰에서 관리 잠금을 풀었는가. 봇 도구와 지식이 쓴다. 맥 창에서는 없고 막지 않는다. */
+  unlocked?: (c: Context) => boolean
   runner: WorkflowRunner
   /** 채팅 메시지에 붙인 그림. */
   chatImage: ReadImage
@@ -63,6 +65,8 @@ export type ApiOptions = {
   video?: VideoService
   /** 3D 장면. */
   scenes?: SceneService
+  /** 지식. */
+  knowledge?: KnowledgeService
   /** 기기 칸(시뮬레이터·에뮬레이터). */
   devices?: DeviceService
   /** 폰(외부 리스너)에서 온 요청이다. 기기 화면을 폰 크기로 연다. */
@@ -112,6 +116,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   opts.before?.(app)
   // 산출물 주소는 토큰이 곧 인증이라 인증 미들웨어 밖에 둔다.
   if (opts.video) mountVideoFileRoute(app, opts.video)
+  if (opts.knowledge) mountKnowledgeFileRoute(app, opts.knowledge)
   app.use('/api/*', async (c, next) => {
     if (!opts.auth(c)) return c.json({ code: 'unauthorized', message: '인증이 필요하다.' } satisfies ApiError, 401)
     await next()
@@ -150,10 +155,11 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   )
   mountSettingsRoutes(app, hosts, opts.store)
   if (opts.channels) mountChannels(app, opts.channels)
-  if (opts.botTools) mountBotTools(app, opts.botTools, opts.botToolsUnlocked)
+  if (opts.botTools) mountBotTools(app, opts.botTools, opts.unlocked)
   mountTeamsRoutes(app, opts.teams, opts.tickets)
   mountWorkflowRoutes(app, opts.workflows, opts.runner)
   if (opts.video) mountVideoRoutes(app, opts.video)
   if (opts.scenes) mountSceneRoutes(app, opts.scenes)
+  if (opts.knowledge) mountKnowledgeRoutes(app, opts.knowledge, opts.unlocked)
   return app
 }

@@ -9,6 +9,7 @@ import {
   type BrowserSnapshot,
   type ComputerSnapshot,
   type HostSummary,
+  type KnowledgeServerMessage,
   type NotesSnapshot,
   type ServerMessage,
   type TeamsSnapshot,
@@ -41,6 +42,7 @@ import { screenSocket } from '../computer/screen-ws.js'
 import type { Terminals } from '../terminals/terminals.js'
 import type { VideoService } from '../video/video.js'
 import type { SceneService } from '../scenes/scenes.js'
+import type { KnowledgeService } from '../knowledge/knowledge.js'
 
 export type WsOptions = AgentWsOptions & {
   relay: TerminalRelay
@@ -64,6 +66,8 @@ export type WsOptions = AgentWsOptions & {
   video?: VideoService
   /** 3D 장면. 폰에는 아직 보내지 않는다. */
   scenes?: SceneService
+  /** 지식. 바뀌었다는 것과 개수만 보낸다. */
+  knowledge?: KnowledgeService
   /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
   screens?: BrowserScreens
   /** 기기의 Pitter 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
@@ -190,7 +194,7 @@ export function createWsHandler(opts: WsOptions) {
     opts.workflows.on('notice', onNotice)
     const onAlert = (alert: Alert) => send({ v: 1, type: 'alert', alert })
     opts.alerts?.on('alert', onAlert)
-    const { browser, computer, video } = opts
+    const { browser, computer, video, knowledge } = opts
     const onPages = (snap: BrowserSnapshot) =>
       send({
         v: 1,
@@ -205,6 +209,8 @@ export function createWsHandler(opts: WsOptions) {
     const scenes = device ? undefined : opts.scenes
     const onScenes = (snap: SceneSnapshot) => send({ v: 1, type: 'scenes.changed', ...snap })
     scenes?.on('scenes', onScenes)
+    const onKnowledge = (m: KnowledgeServerMessage) => send(m)
+    knowledge?.on('knowledge', onKnowledge)
     // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -219,6 +225,7 @@ export function createWsHandler(opts: WsOptions) {
     if (computer) onComputer(computer.snapshot())
     if (video) onVideo(video.snapshot())
     if (scenes) onScenes(scenes.snapshot())
+    if (knowledge) onKnowledge(knowledge.message())
     for (const h of opts.watcher.hosts()) {
       onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
       void opts.watcher.reconcile(h)
@@ -410,6 +417,7 @@ export function createWsHandler(opts: WsOptions) {
       browser?.off('pages', onPages)
       video?.off('video', onVideo)
       scenes?.off('scenes', onScenes)
+      knowledge?.off('knowledge', onKnowledge)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
