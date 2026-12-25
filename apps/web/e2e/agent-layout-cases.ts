@@ -152,9 +152,11 @@ export function registerAgentLayoutTests() {
       await expect(page.locator('[data-queued="m2"]')).toHaveCount(0)
       await expect(cards).toHaveCount(3)
 
+      const stop = page.getByRole('button', { name: /정지$/ })
+      await expect(stop).toBeVisible()
       await page.locator('[data-composer] textarea').fill('하나 더')
       await expect(page.getByRole('button', { name: '보내기', exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: /정지$/ })).toBeVisible()
+      await expect(stop).toHaveCount(0)
       await shot('queue-typing')
     })
 
@@ -251,12 +253,14 @@ export function registerAgentLayoutTests() {
       await openMember(page, 390)
       await page.setViewportSize({ width, height: 640 })
       const box = page.locator('[data-composer]')
-      await box.locator('textarea').fill('하나 더')
-      const outer = (await box.boundingBox())!
-      for (const name of ['파일 · 이미지 첨부', /^권한/, '음성 입력', /정지$/, '보내기']) {
-        const b = (await box.getByRole('button', { name, exact: true }).boundingBox())!
-        expect(b.width).toBeGreaterThanOrEqual(36)
-        expect(b.x + b.width).toBeLessThanOrEqual(outer.x + outer.width)
+      for (const draft of ['', '하나 더']) {
+        await box.locator('textarea').fill(draft)
+        const outer = (await box.boundingBox())!
+        for (const name of ['파일 · 이미지 첨부', /^권한/, '음성 입력', draft ? '보내기' : /정지$/]) {
+          const b = (await box.getByRole('button', { name, exact: true }).boundingBox())!
+          expect(b.width).toBeGreaterThanOrEqual(36)
+          expect(b.x + b.width).toBeLessThanOrEqual(outer.x + outer.width)
+        }
       }
       if (process.env.PITTER_E2E_SHOTS)
         await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/narrow-${width}.png` })
