@@ -49,7 +49,7 @@ const run = (over: Partial<WorkflowRun> = {}): WorkflowRun => ({
   id: 'r10',
   workflowId: 'w1',
   number: 10,
-  trigger: 'KRL-40 · status',
+  trigger: 'PIT-40 · status',
   ticketId: 'k40',
   status: 'waiting',
   steps: { n1: 'done', n6: 'waiting' },

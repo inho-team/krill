@@ -44,6 +44,9 @@ mac:
   identity: null
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  # 웹 파일과 글꼴 1,200여 개에 하나씩 서명하면 한 시간이 걸린다. 앱 전체 서명에 들어가므로 따로 하지 않는다.
+  signIgnore:
+    - /Contents/Resources/(web|assets|scrcpy)/
   extendInfo:
     LSUIElement: false
     NSMicrophoneUsageDescription: 채팅에 음성으로 입력하거나, 브라우저에서 허용한 사이트가 마이크를 쓸 때 필요합니다.

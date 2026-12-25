@@ -49,7 +49,11 @@ export type BrowserReceipt = z.infer<typeof BrowserReceipt>
 
 /** 로그인을 부탁할 사이트(주소나 호스트). 서버가 등록 도메인으로 줄인다. */
 const site = z.string().trim().min(1).max(300)
-const ticketKey = z.string().regex(/^KRL-[1-9]\d*$/)
+/** 옛 명령이 보내는 KRL-12도 받아 PIT-12로 고친다. */
+const ticketKey = z
+  .string()
+  .regex(/^(?:PIT|KRL)-[1-9]\d*$/)
+  .transform((s) => s.replace(/^KRL/, 'PIT'))
 /** 에이전트 공간 만들기. me는 부른 에이전트 세션이며 구분용일 뿐 신원 증명이 아니다. */
 export const CliBrowserCreate = z
   .object({

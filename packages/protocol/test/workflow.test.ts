@@ -76,6 +76,6 @@ test('WorkflowInput은 모르는 종류와 없는 노드를 잇는 선을 거절
 
 test('fillVars는 티켓 변수를 채우고 모르는 변수는 그대로 둔다', () => {
   const t = { number: 7, title: 'Fix', body: 'b', status: 'todo', tag: 'bug' } as Ticket
-  expect(fillVars('{{ticket.key}} {{ ticket.title }} {{ticket.body}} {{x}}', t)).toBe('KRL-7 Fix b {{x}}')
+  expect(fillVars('{{ticket.key}} {{ ticket.title }} {{ticket.body}} {{x}}', t)).toBe('PIT-7 Fix b {{x}}')
   expect(fillVars('{{ticket.key}}', null)).toBe('')
 })

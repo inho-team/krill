@@ -80,9 +80,9 @@ test.each([
   ['본문 없음', ['task', 'start', '--agent', 'codex', '--title', 'a']],
   ['모르는 명령', ['task', 'pause', ID]],
   ['모델 없는 --effort', [...start, '--effort', 'high']],
-  ['작업 ID가 아닌 멈춤', ['task', 'stop', 'KRL-1']],
+  ['작업 ID가 아닌 멈춤', ['task', 'stop', 'PIT-1']],
   ['빈 --agent로 다시 맡기기', ['task', 'retry', ID, '--agent', ' ']],
-  ['작업 ID가 아님', ['task', 'show', 'KRL-1']],
+  ['작업 ID가 아님', ['task', 'show', 'PIT-1']],
   ['긴 대기', [...wait, '--timeout', '601']],
 ])('사용법 오류: %s', async (_name, argv) => {
   const r = rig({ stdin: 'a' })

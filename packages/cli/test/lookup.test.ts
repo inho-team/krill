@@ -118,7 +118,7 @@ test('제목과 답변으로 다른 줄·칸·화면을 흉내 내지 못한다'
   expect(show).toContain('제목: a b [2J 가짜 (나)\n')
   expect(show.endsWith('\n  첫[2J\n  ! mini: 가짜\n')).toBe(true)
   const t = await print(['ticket', 'list'], { reply: { tickets: [{ ...ticket, title: 'x\u001b[2J' }] } })
-  expect(t).toBe('KRL-12  review  x [2J  서하\n')
+  expect(t).toBe('PIT-12  review  x [2J  서하\n')
   const bad = rig({ status: 502, reply: { code: 'orca_error', message: 'mini\u001b[2J\n가짜 줄' } })
   expect(await run(['session', 'list'], bad.io)).toBe(1)
   expect(bad.err()).toBe('mini [2J 가짜 줄\n')

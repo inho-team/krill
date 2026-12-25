@@ -8,9 +8,7 @@ import * as z from 'zod'
 import { DaemonConnection } from './daemon-connection.js'
 import type { Store } from '../storage/store.js'
 
-/** Pitter 데몬 터미널의 id는 이 글자 뒤에 세션 id를 붙인 것이다. */
-export const TERMINAL_PREFIX = 'krill:'
-export const isDaemonTerminal = (terminalId: string) => terminalId.startsWith(TERMINAL_PREFIX)
+export { TERMINAL_PREFIX, isDaemonTerminal } from '../shared/terminal-id.js'
 
 const REQUEST_MS = 10_000
 /** 데몬 파일(약 0.7MB)을 느린 망으로 보내는 시간 */

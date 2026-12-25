@@ -28,8 +28,8 @@ const STATUS = '[sp_abc-1 "요금제 조사" agent: p1 "요금제", p2 "결제" 
 
 test('공간을 만들고, 보고, 끝낸다', async () => {
   const c = rig({ me: 's1' })
-  expect(await run(['browser', 'create', '--name', '요금제 조사', '--ticket', 'KRL-12'], c.io)).toBe(0)
-  expect(c.calls[0]).toMatchObject({ method: 'POST', body: { name: '요금제 조사', ticket: 'KRL-12', me: 's1' } })
+  expect(await run(['browser', 'create', '--name', '요금제 조사', '--ticket', 'PIT-12'], c.io)).toBe(0)
+  expect(c.calls[0]).toMatchObject({ method: 'POST', body: { name: '요금제 조사', ticket: 'PIT-12', me: 's1' } })
   expect(c.out()).toBe('만듦: sp_abc-1 "요금제 조사"\n')
   const l = rig({ me: 's1' })
   expect(await run(['browser', 'list'], l.io)).toBe(0)

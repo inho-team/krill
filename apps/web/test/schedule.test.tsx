@@ -40,7 +40,7 @@ test('반복 일정은 해당 날짜만 완료하고 연결한 티켓을 연다'
   await screen.findByRole('checkbox', { name: 'Standup', checked: true })
   fireEvent.click(screen.getByRole('button', { name: '2026-12-27' }))
   expect(screen.getByRole('checkbox', { name: 'Standup', checked: false })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'KRL-1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'PIT-1' }))
   expect(open).toHaveBeenCalledWith(id)
 })
 

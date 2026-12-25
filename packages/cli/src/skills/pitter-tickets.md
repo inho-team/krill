@@ -1,13 +1,13 @@
 # Pitter tickets
 
-Tickets live in the user's Pitter app and are shown on its board. Their keys look like `KRL-12`. Statuses are `todo`, `progress`, `review` and `done`. Add `--json` when you need to parse the output.
+Tickets live in the user's Pitter app and are shown on its board. Their keys look like `PIT-12`. Statuses are `todo`, `progress`, `review` and `done`. Add `--json` when you need to parse the output.
 
 ## Read first
 
 Read the current ticket before you plan or change anything. The prompt that gave you the ticket may be out of date.
 
 ```bash
-pitter ticket show KRL-12
+pitter ticket show PIT-12
 ```
 
 To look for a ticket when the user did not give a key:
@@ -22,7 +22,7 @@ pitter ticket list --status todo
 Only when the status is `todo` and you are about to do the work, move it to `progress`:
 
 ```bash
-pitter ticket update KRL-12 --status progress
+pitter ticket update PIT-12 --status progress
 ```
 
 Leave any other status as it is when you start. If the ticket is `review` or `done`, ask the user whether to reopen it, unless they already asked you to continue it.
@@ -36,8 +36,8 @@ When the work is done and you have checked it:
 3. Summarize the result and how you checked it in the chat. Tickets have no comments.
 
 ```bash
-pitter ticket update KRL-12 --status review --link "PR #52"
-pitter ticket update KRL-12 --status review
+pitter ticket update PIT-12 --status review --link "PR #52"
+pitter ticket update PIT-12 --status review
 ```
 
 `done` is the user's decision. Set it only when the user asks you to.
