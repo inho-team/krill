@@ -1,5 +1,6 @@
 import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@pitter/orca-client'
 import {
+  composeFirstMessage,
   flat,
   type CliRead,
   type CliSend,
@@ -12,6 +13,7 @@ import { allow, type CliCaller } from './cli-caller.js'
 import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
+import type { TeamsService } from './teams.js'
 
 export type Sender = {
   host?: string
@@ -72,6 +74,11 @@ export class CliMessages {
     private readonly lookup: CliLookup,
     private readonly deps: OrcaDeps,
     private readonly log: (line: string) => void,
+    /** 팀원으로 여는 채팅(--member)에 쓴다. */
+    private readonly bots?: {
+      teams: Pick<TeamsService, 'snapshot' | 'bindSession'>
+      open(hostId: string, sessionId: string): boolean
+    },
   ) {}
 
   async send(id: string, q: CliSend, caller: CliCaller): Promise<CliSent> {
@@ -90,9 +97,31 @@ export class CliMessages {
     const [to, from] = await Promise.all([this.lookup.worktree(q.worktreeId, q.host), this.sender(q.from, caller)])
     allow(caller, to)
     const sessionId = `krill-${q.requestId}`
-    await this.openChat(to, { sessionId, worktreeId: q.worktreeId, agent: q.agent })
+    const member =
+      q.member === undefined ? undefined : this.bots?.teams.snapshot().members.find((m) => m.id === q.member)
+    if (q.member !== undefined && !member) throw new LookupError(404, '그 ID의 팀원이 없다.')
+    // 열린 대화를 두고 새로 묶으면 사용자가 보던 대화가 팀원에게서 떨어진다.
+    const bound = member?.session
+    if (bound && bound.sessionId !== sessionId && this.bots!.open(bound.hostId, bound.sessionId))
+      throw new LookupError(
+        400,
+        `그 팀원은 이미 열린 채팅이 있다. pitter session send ${bound.sessionId} --host ${bound.hostId} 로 보낸다.`,
+      )
+    await this.openChat(to, {
+      sessionId,
+      worktreeId: q.worktreeId,
+      agent: member?.engine ?? q.agent!,
+      ...(member?.model ? { model: member.model } : {}),
+    })
     try {
-      return await this.deliver(to, sessionId, q, from)
+      const text = this.header(q.requestId, from) + q.body
+      const sent = await this.post(to, {
+        id: sessionId,
+        text: member ? composeFirstMessage(member, text) : text,
+        requestId: q.requestId,
+      })
+      if (member) this.bots!.teams.bindSession(member.id, { hostId: to.hostId, worktreeId: q.worktreeId, sessionId })
+      return sent
     } catch (e) {
       if (!(e instanceof LookupError)) throw e
       const what = {

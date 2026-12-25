@@ -553,6 +553,8 @@ const ws = new WebSocket(`${server.url.replace('http', 'ws')}/api/v1/ws?token=${
 await new Promise((r) => ws.once('open', r))
 const made = new Map<string, string>()
 let people: Member[] = []
+/** 채널에서 @로 부를 수 있는 팀. */
+let squads: TeamsSnapshot['teams'] = []
 for (const m of members) {
   // 만들기의 답은 팀과 팀원 전체 목록이다.
   const all = await call<TeamsSnapshot>('POST', '/members', {
@@ -585,10 +587,11 @@ for (const m of members) {
 for (const x of teams) {
   const all = await call<TeamsSnapshot>('POST', '/teams', { name: x.name, color: x.color })
   const team = all.teams.find((v) => v.name === x.name)!
-  await call('PATCH', `/teams/${team.id}`, {
+  const now = await call<TeamsSnapshot>('PATCH', `/teams/${team.id}`, {
     memberIds: x.memberIds.map((id) => made.get(id)),
     leadId: made.get(x.leadId!),
   })
+  squads = now.teams
 }
 for (const x of tickets)
   await call('POST', '/tickets', {
@@ -765,10 +768,10 @@ const read = (req: IncomingMessage) =>
     let text = ''
     req.on('data', (d) => (text += d)).on('end', () => done(text))
   })
-// 앱이 붙는 앞단. 채널만 여기서 답하고 나머지는 실제 서버로 넘긴다.
+// 앱이 붙는 앞단. 채널만 여기서 답하고, 채널 스킬 목록과 나머지는 실제 서버로 넘긴다.
 createServer(async (req, res) => {
   const url = req.url ?? ''
-  if (!url.startsWith('/api/v1/channels')) {
+  if (!url.startsWith('/api/v1/channels') || url === '/api/v1/channels/skills') {
     const inner = request(
       { host: '127.0.0.1', port: INNER_PORT, path: url, method: req.method, headers: req.headers },
       (r) => {
@@ -796,7 +799,7 @@ createServer(async (req, res) => {
       work(run)
     } else {
       const before = new Set(chan.runs.map((r) => r.id))
-      applyChannelAction(chan, action.data, people)
+      applyChannelAction(chan, action.data, people, squads)
       for (const run of chan.runs) if (!before.has(run.id)) work(run)
     }
     json(200, chan)

@@ -1,5 +1,5 @@
 import { SendOutcomeUnknown } from '@pitter/orca-client'
-import type { ServerMessage } from '@pitter/protocol'
+import { withoutCalls, type ServerMessage, type TeamsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { startTestServer, TOKEN } from './helpers.js'
@@ -259,4 +259,28 @@ test('터미널 작업 넘기기는 사용 가능한 에이전트만 새 터미�
   } finally {
     t.ws.close()
   }
+})
+
+test('@로 부른 팀원의 정보를 보내는 글에 붙이고, 화면에 보일 글은 그대로 둔다', async () => {
+  const t = await open()
+  const made = await fetch(`${t.server.url}/api/v1/members`, {
+    method: 'POST',
+    headers: { ...t.auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: '민수', engine: 'codex' }),
+  })
+  const { members } = (await made.json()) as TeamsSnapshot
+  t.send({
+    type: 'agent.create',
+    reqId: 'r1',
+    hostId: t.hostId,
+    worktreeId: 'wt-1',
+    agent: 'claude',
+    text: '@민수 확인',
+  })
+  await t.until((m) => m.type === 'agent.created')
+  const [sent] = t.fake.agentCalls.find((c) => c.method === 'create')!.args as [{ text: string }]
+  expect(withoutCalls(sent.text)).toBe('@민수 확인')
+  expect(sent.text).toContain(`"id":"${members[0]!.id}"`)
+  expect(sent.text).toContain(`"worktree":{"host":"${t.hostId}","id":"wt-1"}`)
+  t.ws.close()
 })

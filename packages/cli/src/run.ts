@@ -51,7 +51,7 @@ const USAGE = `사용법:
   pitter worktree current [--json]
   pitter session list [--host 기기] [--worktree ID] [--status ${CLI_SESSION_STATUSES.join('|')}] [--json]
   pitter session show <세션 ID> [--host 기기] [--json]
-  pitter session start --agent claude --worktree ID --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
+  pitter session start (--agent claude | --member 팀원ID) --worktree ID --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   pitter session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   pitter session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
   pitter session read <세션 ID> [--limit 개수] [--host 기기] [--json]

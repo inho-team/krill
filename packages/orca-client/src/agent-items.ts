@@ -1,4 +1,11 @@
-import type { AgentAnswer, AgentItem, AgentQuestion, AgentStatus, AgentSummary } from '@pitter/protocol'
+import {
+  withoutCalls,
+  type AgentAnswer,
+  type AgentItem,
+  type AgentQuestion,
+  type AgentStatus,
+  type AgentSummary,
+} from '@pitter/protocol'
 import type * as z from 'zod'
 import { orca } from './orca-runtime.js'
 import { fileName, splitReferences } from './agent-files.js'
@@ -92,7 +99,7 @@ function mapMessage(base: { id: string; revision: number }, body: Obj, raw: Obj)
         (isObj(body.command) && body.command.idle)
           ? { excludeFromRecall: true as const }
           : {}),
-        text: images.length ? orca.stripSentImagePromptMarkers(said.text, images.length) : said.text,
+        text: withoutCalls(images.length ? orca.stripSentImagePromptMarkers(said.text, images.length) : said.text),
         ...(files.length ? { files } : {}),
       },
       images.map((b) => str(b.path) ?? ''),

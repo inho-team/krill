@@ -147,7 +147,7 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
               onClick={() =>
                 void Promise.resolve()
                   .then(() => navigator.clipboard.writeText(recovery.prompt))
-                  .then(() => store.notify(t('fork.copied')))
+                  .then(() => store.notify(t('fork.copied'), 'info'))
                   .catch(() => store.notify(t('notes.copyFailed')))
               }
             >

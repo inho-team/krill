@@ -93,6 +93,7 @@ test('바뀐 것만 받고, 늦게 온 옛 답은 버린다', async () => {
   rooms.start({
     list: async (revision) => (asked.push(revision), next),
     act: async () => ({ ...snapshot(), revision: 2 }),
+    skills: async () => [],
   })
   await vi.advanceTimersByTimeAsync(0)
   expect(rooms.state.phase).toBe('ready')
@@ -109,7 +110,7 @@ test('바뀐 것만 받고, 늦게 온 옛 답은 버린다', async () => {
 test('채널을 모르는 컴퓨터에는 자주 묻지 않는다', async () => {
   const rooms = new Rooms()
   let asked = 0
-  rooms.start({ list: async () => (asked++, 'unsupported'), act: async () => snapshot() })
+  rooms.start({ list: async () => (asked++, 'unsupported'), act: async () => snapshot(), skills: async () => [] })
   await vi.advanceTimersByTimeAsync(10_000)
   expect(rooms.state.phase).toBe('unsupported')
   expect(asked).toBe(1)
@@ -127,6 +128,7 @@ test('닿지 않는 동안에는 마지막으로 받은 것을 둔다', async ()
       return snapshot()
     },
     act: async () => snapshot(),
+    skills: async () => [],
   })
   await vi.advanceTimersByTimeAsync(0)
   fail = true

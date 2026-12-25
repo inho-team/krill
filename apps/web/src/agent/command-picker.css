@@ -1,4 +1,5 @@
-.chat .command-picker {
+.command-picker.command-picker {
+  display: block;
   position: absolute;
   z-index: 50;
   bottom: calc(100% + 4px);
@@ -17,12 +18,15 @@
   border-radius: 10px;
   box-shadow: 0 8px 24px #0002;
 }
-.chat .command-picker [role='option'] {
+.command-picker.command-picker [role='option'] {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   width: 100%;
+  min-width: 0;
+  height: auto;
   padding: 6px 8px;
+  font-weight: 400;
   text-align: left;
   color: inherit;
   font-size: 13px;
@@ -30,32 +34,32 @@
   border: 1px solid transparent;
   border-radius: 8px;
 }
-.chat .command-picker [aria-disabled='true'] {
+.command-picker.command-picker [aria-disabled='true'] {
   opacity: 0.5;
   cursor: default;
 }
-.chat .command-picker [aria-selected='true'] {
+.command-picker.command-picker [aria-selected='true'] {
   border-color: var(--menu-line);
   background: var(--menu-active);
   --menu-muted: currentColor;
 }
-.chat .command-picker [role='option'] > span {
+.command-picker.command-picker [role='option'] > span {
   min-width: 0;
   flex: 1;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.chat .command-picker strong {
+.command-picker.command-picker strong {
   font-weight: 500;
   font-size: 12px;
 }
-.chat .command-picker code {
+.command-picker.command-picker code {
   font-size: 11px;
   color: var(--menu-muted);
 }
-.chat .command-picker small,
-.chat .command-picker [role='status'] {
+.command-picker.command-picker small,
+.command-picker.command-picker [role='status'] {
   display: block;
   font-size: 12px;
   line-height: 16px;
@@ -63,37 +67,48 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.chat .command-picker [role='status'] {
+.command-picker.command-picker [role='status'] {
   padding: 6px 8px;
 }
 
-.light .chat .command-picker {
+.light .command-picker.command-picker {
   --menu-line: #e5e5e5;
   --menu-muted: #737373;
   --menu-active: #f5f5f5;
   background: white;
 }
-.light .chat .command-picker [aria-selected='true'] {
+.light .command-picker.command-picker [aria-selected='true'] {
   color: #171717;
 }
-.chat .command-name {
+.command-name {
   display: flex;
   align-items: baseline;
   gap: 6px;
 }
-.chat .command-name strong,
-.chat .command-name code {
+.command-name strong,
+.command-name code {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 16px;
   font-family: 'SF Mono', Menlo, Consolas, monospace;
 }
-.chat .command-name strong[data-localized] {
+.command-name strong[data-localized] {
   font-family: inherit;
 }
-.chat .command-picker svg {
+.command-picker.command-picker svg {
   flex: none;
   margin-top: 2px;
   color: var(--menu-muted);
+}
+.command-picker.command-picker em {
+  flex: none;
+  margin-top: 1px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 18px;
+  color: var(--text4);
+  background: var(--taggray);
 }

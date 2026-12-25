@@ -18,6 +18,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { PitterClient } from '../api/client.js'
+import type { NoticeTone } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { applyAppearance, clampPercent } from './appearance.js'
 
@@ -72,7 +73,7 @@ export function SettingsProvider({
 }: {
   client: PitterClient
   hosts: HostSummary[]
-  notify(e: unknown): void
+  notify(e: unknown, tone?: NoticeTone): void
   children: ReactNode
 }) {
   const { t } = useI18n()
@@ -185,6 +186,7 @@ export function SettingsProvider({
                 pct: clampPercent(w.usedPercent),
               }),
             ),
+            'warn',
           )
         }
       }

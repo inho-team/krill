@@ -542,7 +542,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
-  const messages = new CliMessages(hosts, lookup, deps, log)
+  const messages = new CliMessages(hosts, lookup, deps, log, {
+    teams,
+    open: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
+  })
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
   const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })

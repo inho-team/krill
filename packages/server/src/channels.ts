@@ -5,7 +5,7 @@ import type { WorkflowEngine } from './workflow-engine.js'
 import type { WorkflowsService } from './workflows.js'
 import type { WorkflowRun, Workflow, Team } from '@pitter/protocol'
 import { chat } from './channel-chat.js'
-import { skills, guidance } from './bot-skills.js'
+import { calledSkills, skills, guidance } from './bot-skills.js'
 import { randomUUID } from 'node:crypto'
 import {
   applyChannelAction,
@@ -418,7 +418,7 @@ export class ChannelService {
   act(input: ChannelAction) {
     if (input.kind === 'choose') return this.choose(input)
     const next = structuredClone(this.data)
-    applyChannelAction(next, input, this.o.members())
+    applyChannelAction(next, input, this.o.members(), this.o.teams())
     if (next.revision === this.data.revision) return
     this.o.store.setSetting(key, next)
     // 실행 중인 작업의 객체를 유지한다.
@@ -489,7 +489,8 @@ export class ChannelService {
           .map((x) => [x.name || '사용자', x.text.slice(-2000)])
         const prompt = [
           marker,
-          guidance(profile?.skills ?? []),
+          // 사용자가 /로 고른 스킬은 배정하지 않은 것도 이번 답에 쓴다.
+          guidance([...new Set([...(msg.author ? [] : calledSkills(msg.text)), ...(profile?.skills ?? [])])]),
           ref
             ? (this.o.toolGuide?.(m.id) ?? '')
             : '스페이스 없는 대화입니다. 텍스트로만 답하고 파일, 도구, 외부 작업을 실행하거나 완료했다고 말하지 마세요.',

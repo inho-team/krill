@@ -1,4 +1,4 @@
-import type { AgentQueue, QueuedMessage } from '@pitter/protocol'
+import { withoutCalls, type AgentQueue, type QueuedMessage } from '@pitter/protocol'
 import { fileName, splitReferences } from './agent-files.js'
 import { badShape } from './agent-items.js'
 import { orca } from './orca-runtime.js'
@@ -8,7 +8,7 @@ import { orca } from './orca-runtime.js'
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** tail은 화면에 보이지 않는 첨부 참조다. 글을 고칠 때 그대로 다시 붙인다. 서버만 안다. */
+/** tail은 화면에 보이지 않는 첨부 참조다. 글을 고칠 때 그대로 다시 붙인다. @로 부른 대상의 정보는 고친 글로 새로 만든다. 서버만 안다. */
 export type QueuedCard = QueuedMessage & { tail: string }
 export type QueueState = { cards: QueuedCard[]; paused: boolean }
 
@@ -32,7 +32,7 @@ function mapCard(method: string, sessionId: string, raw: unknown): QueuedCard & 
   return {
     id: raw.messageId,
     position: typeof raw.position === 'number' ? raw.position : 0,
-    text: said.text,
+    text: withoutCalls(said.text),
     ...(files.length ? { files } : {}),
     version: orca.agentSessionSendBodyFingerprint(sessionId, body),
     state: raw.state,

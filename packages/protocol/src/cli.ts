@@ -138,7 +138,15 @@ export const CliSend = z
   .strict()
 export type CliSend = z.infer<typeof CliSend>
 
-export const CliStart = CliSend.extend({ agent: z.string().min(1), worktreeId: z.string().min(1) }).strict()
+export const CliStart = CliSend.extend({
+  /** member가 있으면 그 팀원의 엔진을 쓰므로 비운다. */
+  agent: z.string().min(1).optional(),
+  /** 팀원으로 연다. 서버가 지시문과 모델을 적용하고 세션을 팀원에 묶는다. */
+  member: z.string().min(1).optional(),
+  worktreeId: z.string().min(1),
+})
+  .strict()
+  .refine((q) => (q.agent === undefined) !== (q.member === undefined), 'agent와 member 가운데 하나만 준다.')
 export type CliStart = z.infer<typeof CliStart>
 
 /** 접수됐다는 뜻이다. 상대가 읽거나 답했다는 뜻은 아니다. */

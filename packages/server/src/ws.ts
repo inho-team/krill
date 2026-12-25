@@ -29,6 +29,7 @@ import {
 } from '@pitter/orca-client'
 import { sendWithFiles, startSession, type HeldFiles } from './agent-files.js'
 import type { AgentRelay } from './agent-relay.js'
+import { withCalls } from './calls.js'
 import type { AgentStatusWatcher } from './agent-status.js'
 import type { AskWatcher } from './asks.js'
 import { deviceSocket } from './device-ws.js'
@@ -163,6 +164,18 @@ export function createWsHandler(opts: WsOptions) {
     const send = (m: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m))
     }
+    /** 사용자가 @로 부른 팀과 팀원의 정보를 글에 붙인다. */
+    const calling = (
+      text: string,
+      place?: { hostId: string; worktreeId: string },
+      self?: { hostId: string; sessionId: string },
+    ) =>
+      withCalls(text, {
+        people: opts.teams.snapshot(),
+        place,
+        ...(self ? { self } : {}),
+        open: (hostId, sessionId) => !!opts.watcher.find(hostId, sessionId),
+      })
     const connected = () => !closed && !revoked.has(ws) && ws.readyState === ws.OPEN
     const images = terminalImages(opts.hosts, connected)
     const watches = terminalWatches(
@@ -419,7 +432,7 @@ export function createWsHandler(opts: WsOptions) {
               agent: 'codex',
               model: 'gpt-6.2-sol',
               effort: 'high',
-              text: instructions + '\n\n[Pitter 사용자 요청]\n' + a.text,
+              text: instructions + '\n\n[Pitter 사용자 요청]\n' + calling(a.text),
               ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
             }
             const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))
@@ -435,7 +448,7 @@ export function createWsHandler(opts: WsOptions) {
           const first = {
             worktreeId: a.worktreeId,
             agent: a.agent,
-            text: member ? composeFirstMessage(member, a.text) : a.text,
+            text: member ? composeFirstMessage(member, calling(a.text, a)) : calling(a.text, a),
             ...(a.model ? { model: a.model } : {}),
             ...(a.effort ? { effort: a.effort } : {}),
             ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
@@ -493,7 +506,14 @@ export function createWsHandler(opts: WsOptions) {
           opts.agents.detach(viewer, a.hostId, a.sessionId)
           return
         case 'agent.send':
-          await sendWithFiles(opts.deps, opts.agents, target, a.sessionId, a.text, opts.files.take(a.files))
+          await sendWithFiles(
+            opts.deps,
+            opts.agents,
+            target,
+            a.sessionId,
+            calling(a.text, opts.watcher.find(a.hostId, a.sessionId), a),
+            opts.files.take(a.files),
+          )
           if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
           return
         case 'agent.stop': {
@@ -523,7 +543,13 @@ export function createWsHandler(opts: WsOptions) {
           send({ v: 1, type: 'agent.done', reqId: a.reqId })
           return
         case 'agent.queue':
-          await opts.agents.changeQueue(a.hostId, a.sessionId, a.action)
+          await opts.agents.changeQueue(
+            a.hostId,
+            a.sessionId,
+            a.action.op === 'edit'
+              ? { ...a.action, text: calling(a.action.text, opts.watcher.find(a.hostId, a.sessionId), a) }
+              : a.action,
+          )
           send({ v: 1, type: 'agent.done', reqId: a.reqId })
           return
         case 'agent.options': {

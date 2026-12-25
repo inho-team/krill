@@ -112,6 +112,7 @@
   text-decoration: underline;
 }
 .room-compose {
+  position: relative;
   flex: none;
   margin: 0 20px 18px;
   border: 1px solid var(--line4);
@@ -158,15 +159,6 @@
   padding: 0 10px;
   border-radius: 8px;
   min-height: 34px;
-}
-.room-compose .room-pick {
-  flex-wrap: wrap;
-  max-height: 20vh;
-  overflow: auto;
-}
-.kr .room-pick button {
-  font-size: 13px;
-  color: var(--blue);
 }
 .room-intro {
   padding: 36px 26px;

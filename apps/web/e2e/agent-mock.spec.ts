@@ -621,7 +621,7 @@ test('파일 멘션으로 현재 워크트리의 경로만 초안에 넣는다',
   await page.goto('/?mock=1&lang=en&chat=work')
   await openMember(page, 1440)
   const box = page.locator('[data-composer] textarea')
-  const list = page.getByRole('listbox', { name: 'Files and folders' })
+  const list = page.getByRole('listbox', { name: 'Teams, agents and files' })
   await box.fill('@')
   await list.getByRole('option', { name: 'docs/' }).click()
   await expect(box).toHaveValue('@docs/ ')
