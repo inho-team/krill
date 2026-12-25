@@ -10,7 +10,7 @@ import {
   type WorkflowRun,
 } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { Alerter } from '../src/alerts.js'
+import { Alerter } from '../src/remote/alerts.js'
 
 function setup(settings: Partial<PitterSettings> = {}) {
   const sent: Alert[] = []

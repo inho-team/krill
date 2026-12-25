@@ -10,8 +10,8 @@ import type {
   WorkflowNode,
 } from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { WorkflowEngine, type AgentPort, type TicketEvent, type VideoPort } from '../src/workflow-engine.js'
-import { WorkflowsService } from '../src/workflows.js'
+import { WorkflowEngine, type AgentPort, type TicketEvent, type VideoPort } from '../src/workflows/workflow-engine.js'
+import { WorkflowsService } from '../src/workflows/workflows.js'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())

@@ -2,8 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { RemoteAccess } from '../src/remote.js'
-import { openStore } from '../src/store.js'
+import { RemoteAccess } from '../src/remote/remote.js'
+import { openStore } from '../src/storage/store.js'
 
 const make = () => {
   const store = openStore(mkdtempSync(join(tmpdir(), 'krill-remote-')))

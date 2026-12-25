@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createTailscale, TAILSCALE_HTTPS_PORT } from '../src/tailscale.js'
+import { createTailscale, TAILSCALE_HTTPS_PORT } from '../src/remote/tailscale.js'
 
 function fakeExec(out: Record<string, string>, fail = false) {
   const runs: string[][] = []

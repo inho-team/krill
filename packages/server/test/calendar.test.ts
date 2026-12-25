@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { expect, test, vi } from 'vitest'
-import { mountCalendar, CalendarConflict } from '../src/calendar.js'
+import { mountCalendar, CalendarConflict } from '../src/schedule/calendar.js'
 import { ScheduleChange } from '@pitter/protocol'
 
 const event = { title: '회의', date: '2026-12-22', time: '09:00', end: '10:00', note: '메모', repeat: 'once' }

@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { createCloudflared, type Cloudflared } from '../src/cloudflared.js'
+import { createCloudflared, type Cloudflared } from '../src/remote/cloudflared.js'
 
 // 가짜 cloudflared: 인자·TUNNEL_TOKEN을 기록하고, --metrics 주소에서 /ready를 연다.
 // FAKE_READY=0이면 503, FAKE_EXIT_MS가 있으면 그 뒤 스스로 끝난다.

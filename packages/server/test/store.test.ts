@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, renameSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { openStore } from '../src/store.js'
+import { openStore } from '../src/storage/store.js'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'krill-store-'))
 

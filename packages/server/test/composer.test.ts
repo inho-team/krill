@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'vitest'
-import { HeldFiles, safeName } from '../src/agent-files.js'
+import { HeldFiles, safeName } from '../src/agents/agent-files.js'
 import { screen, startTestServer } from './helpers.js'
 
 let close: (() => Promise<void>) | undefined

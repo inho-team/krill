@@ -1,7 +1,7 @@
 import type { AwakeSetting } from '@pitter/protocol'
 import { Hono } from 'hono'
 import { expect, test } from 'vitest'
-import { mountAwakeRoutes } from '../src/awake-routes.js'
+import { mountAwakeRoutes } from '../src/agents/awake-routes.js'
 import { pair, start } from './external-fixture.js'
 
 function rig(supported = true) {

@@ -6,8 +6,8 @@ import { type ChannelSnapshot, type TeamsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test, vi } from 'vitest'
 import { startTestServer } from './helpers.js'
 
-import { chat } from '../src/channel-chat.js'
-vi.mock('../src/channel-chat.js', () => ({ chat: vi.fn() }))
+import { chat } from '../src/channels/channel-chat.js'
+vi.mock('../src/channels/channel-chat.js', () => ({ chat: vi.fn() }))
 let close: (() => Promise<void>) | undefined
 afterEach(async () => {
   await close?.()
