@@ -8,11 +8,16 @@ import { connectedHost, fakeClient } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
-test('applyAppearance toggles light and sets the accent', () => {
+test('applyAppearance toggles light and sets the skin and a picked accent', () => {
   const root = document.createElement('div')
   applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'light', accent: '#8FB4FF' }, false)
   expect(root.classList.contains('light')).toBe(true)
-  expect(root.style.getPropertyValue('--pitter-accent')).toBe('#8FB4FF')
+  expect(root.style.getPropertyValue('--pitter-accent-fill')).toBe('#8FB4FF')
+  // 밝은 바탕의 글자는 같은 계열의 짙은 색이다.
+  expect(root.style.getPropertyValue('--pitter-accent')).toBe('#2d5bc9')
+  applyAppearance(root, { ...DEFAULT_SETTINGS, skin: 'sea' }, false)
+  expect(root.dataset.skin).toBe('sea')
+  expect(root.style.getPropertyValue('--pitter-accent')).toBe('')
   applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'system' }, true)
   expect(root.classList.contains('light')).toBe(true)
   applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'system' }, false)
@@ -38,8 +43,8 @@ test('terminal font follows the setting', () => {
 
 test('bar colours switch at 60 and 80 and percent is clamped', () => {
   expect(barColor(59)).toBe('var(--green)')
-  expect(barColor(60)).toBe('var(--accent)')
-  expect(barColor(79.6)).toBe('var(--accent)')
+  expect(barColor(60)).toBe('var(--hash)')
+  expect(barColor(79.6)).toBe('var(--hash)')
   expect(barColor(80)).toBe('#F2685E')
   expect(clampPercent(112.4)).toBe(100)
   expect(clampPercent(28.4)).toBe(28)

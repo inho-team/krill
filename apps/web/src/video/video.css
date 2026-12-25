@@ -204,8 +204,8 @@
   background: var(--hover);
 }
 .kr .video-primary {
-  background: var(--accent);
-  color: #1a1408;
+  background: var(--accent-fill);
+  color: var(--accent-on);
   font-weight: 600;
 }
 .kr .video-ghost:disabled,

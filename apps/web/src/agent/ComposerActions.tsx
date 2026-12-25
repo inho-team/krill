@@ -144,8 +144,8 @@ export function ComposerActions({ p, sending, ready, hasDraft, attach, controls,
           })}
           style={{
             ...iconBtn,
-            color: listening ? '#1b1c1f' : 'var(--chat-faint)',
-            background: listening ? 'var(--accent)' : voice.setup ? 'var(--hover)' : 'transparent',
+            color: listening ? 'var(--accent-on)' : 'var(--chat-faint)',
+            background: listening ? 'var(--accent-fill)' : voice.setup ? 'var(--hover)' : 'transparent',
           }}
         >
           <Mic size={16} />

@@ -149,8 +149,8 @@ export function ConflictBar(p: {
           style={{
             ...button,
             border: 0,
-            background: 'var(--accent)',
-            color: '#1A1408',
+            background: 'var(--accent-fill)',
+            color: 'var(--accent-on)',
             fontWeight: 600,
             opacity: busy || files.length ? 0.45 : 1,
           }}

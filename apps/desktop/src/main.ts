@@ -69,7 +69,7 @@ import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
 import { tellTrackpad, watchTrackpad } from './swipe/trackpad.js'
 import { systemMedia } from './system-media.js'
-import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
+import { followBackground, loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 // 옛 이름의 환경 변수도 받는다. 못 읽으면 격리해 띄운 앱이 설치본의 데이터를 연다.
@@ -263,7 +263,7 @@ function showWindow(): void {
     trafficLightPosition: { x: 16, y: 13 },
     // Windows 단추: 바탕은 화면이 비치고, 기호는 밝은 테마와 어두운 테마에서 모두 보이는 회색이다.
     titleBarOverlay: { color: '#00000000', symbolColor: '#858a94', height: 40 },
-    backgroundColor: '#272727',
+    backgroundColor: restored.background,
     webPreferences: {
       preload: join(here, 'preload.cjs'),
       contextIsolation: true,
@@ -275,6 +275,7 @@ function showWindow(): void {
     },
   })
   bindTabSwitch(w.webContents, () => w.webContents)
+  const background = followBackground(w, restored.background)
   win = w
   browser?.windowMade(w)
   const origin = () => (remote ? (remoteUrl ? new URL(remoteUrl).origin : '') : new URL(server!.url).origin)
@@ -321,7 +322,7 @@ function showWindow(): void {
     quitting = true
   })
   w.on('close', (e) => {
-    saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized() })
+    saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized(), background: background() })
     if (!quitting && process.platform !== 'darwin' && !desktop.get().minimizeToTrayOnClose) {
       quitting = true
       e.preventDefault()

@@ -186,7 +186,13 @@ export function ChecksList(p: {
                     <button
                       disabled={mine.details === undefined}
                       onClick={() => setHanding(checkMessage(t, p.pr, c, mine.details ?? null))}
-                      style={{ ...button, border: 0, background: 'var(--accent)', color: '#1A1408', fontWeight: 600 }}
+                      style={{
+                        ...button,
+                        border: 0,
+                        background: 'var(--accent-fill)',
+                        color: 'var(--accent-on)',
+                        fontWeight: 600,
+                      }}
                     >
                       {t('ci.hand')}
                     </button>

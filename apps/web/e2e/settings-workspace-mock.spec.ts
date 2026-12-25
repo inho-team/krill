@@ -283,7 +283,7 @@ test('사이드바 배경과 강도를 바꾸고 레일을 가장자리에서 �
   await expect(d.getByLabel('사이드바 색상')).toHaveValue('#18181b')
   await mode.selectOption('match-terminal')
   await expect(strength).toHaveCount(0)
-  await expect(left).toHaveCSS('background-color', 'rgb(39, 39, 39)')
+  await expect(left).toHaveCSS('background-color', 'rgb(17, 24, 39)')
   await mode.selectOption('default')
   await expect.poll(() => color(left)).toBe(original)
   await page.keyboard.press('Escape')

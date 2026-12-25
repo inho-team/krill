@@ -7,6 +7,7 @@ import { AppLockCard } from '../src/ui/app-lock'
 import { AwakeCard } from '../src/ui/awake'
 import { Button, Card, Fact, Screen } from '../src/ui/parts'
 import { PushCard } from '../src/ui/push'
+import { SkinCard } from '../src/ui/skin'
 import { SIZES } from '../src/ui/tokens'
 import { UpdateCheck, UpdateFact } from '../src/ui/update'
 
@@ -35,6 +36,7 @@ export default function Settings() {
           <UpdateFact />
         </Card>
         <UpdateCheck />
+        <SkinCard />
         <AwakeCard />
         <PushCard />
         <AppLockCard />

@@ -121,7 +121,7 @@
   padding: 12px 14px;
 }
 .room-compose:focus-within {
-  border-color: var(--purple);
+  border-color: var(--accent);
 }
 .room-compose textarea {
   width: 100%;
@@ -154,7 +154,7 @@
 .kr .room-compose .room-send,
 .kr .room-save {
   background: var(--ch-selected);
-  color: white;
+  color: var(--ch-on);
   margin-left: auto;
   padding: 0 10px;
   border-radius: 8px;
@@ -241,8 +241,8 @@
   outline: none;
 }
 .kr .room-compose:focus-within {
-  border-color: var(--purple);
-  box-shadow: 0 0 0 1px var(--purple);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .room-form .bot-text,
 .bot-skills {
@@ -270,8 +270,8 @@
   flex-wrap: wrap;
 }
 .kr .bot-assigned button {
-  background: var(--tagpurple);
-  color: var(--purple);
+  background: var(--pick);
+  color: var(--brand-ink);
   border-radius: 6px;
   padding: 4px 8px;
   font-size: 12px;

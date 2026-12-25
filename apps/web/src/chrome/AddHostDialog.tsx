@@ -162,8 +162,8 @@ export function AddHostDialog({ hasLocal, onClose, onAdd, onConnectLocal }: Prop
                 height: 36,
                 padding: '0 14px',
                 borderRadius: 8,
-                background: 'var(--accent)',
-                color: '#1A1408',
+                background: 'var(--accent-fill)',
+                color: 'var(--accent-on)',
                 fontWeight: 600,
               }}
             >

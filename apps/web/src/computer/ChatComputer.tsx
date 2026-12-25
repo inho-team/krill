@@ -183,7 +183,7 @@ function Card({
         <button
           disabled={busy}
           onClick={() => onAnswer(true)}
-          style={{ ...button, background: 'var(--accent)', color: '#fff', fontWeight: 600 }}
+          style={{ ...button, background: 'var(--accent-fill)', color: 'var(--accent-on)', fontWeight: 600 }}
         >
           {t(ask.kind === 'use' ? 'computer.ask.allow' : 'computer.ask.allowOnce')}
         </button>

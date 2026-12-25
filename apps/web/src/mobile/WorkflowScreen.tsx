@@ -233,7 +233,7 @@ export function WorkflowScreen(p: Props) {
                         borderRadius: 999,
                         fontSize: 11.5,
                         border: '1px solid var(--line2)',
-                        color: '#F2685E',
+                        color: 'var(--redtext)',
                       }}
                     >
                       {`${e.label} → ${title(e.to)}`}

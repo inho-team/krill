@@ -47,9 +47,9 @@ export function SpacePane({ store, tab, active }: { store: PitterStore; tab: Spa
           onClick={s.giveBack}
           style={{
             ...small,
-            background: 'var(--accent)',
+            background: 'var(--accent-fill)',
             borderColor: 'transparent',
-            color: '#fff',
+            color: 'var(--accent-on)',
             opacity: busy ? 0.45 : 1,
           }}
         >

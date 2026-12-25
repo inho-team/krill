@@ -230,7 +230,7 @@ export function NewTabMenu({
                     height: 8,
                     borderRadius: '50%',
                     background:
-                      s.status === 'attention' ? '#F2685E' : s.status === 'working' ? 'var(--accent)' : 'var(--line4)',
+                      s.status === 'attention' ? '#F2685E' : s.status === 'working' ? 'var(--hash)' : 'var(--line4)',
                   }}
                 />
               }

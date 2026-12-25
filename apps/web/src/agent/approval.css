@@ -23,32 +23,25 @@
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-  --approval-muted: #929292;
-  --approval-detail: #cfcfcf;
-  --approval-secondary: #d6d6d6;
-  --approval-primary: #e5e5e5;
-  --approval-on-primary: #171717;
+  --approval-muted: var(--muted);
+  --approval-detail: var(--text2);
+  --approval-secondary: var(--text2);
+  --approval-primary: var(--text);
+  --approval-on-primary: var(--deep);
   flex: none;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 6px 10px 8px;
-  border: 1px solid #f0f0f01a;
+  border: 1px solid var(--deep-line);
   border-radius: 10px;
-  background: #212121;
-  color: #f0f0f0;
+  background: var(--deep-raised);
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 .light .chat .approval-card {
-  --approval-muted: #696969;
-  --approval-detail: #2f2f2f;
-  --approval-secondary: #272727;
-  --approval-primary: #171717;
-  --approval-on-primary: #fafafa;
-  border-color: #e5e5e5;
-  background: #fff;
-  color: #0a0a0a;
+  background: var(--deep);
 }
 .chat .approval-header {
   display: flex;

@@ -1,13 +1,24 @@
-import type { HostSummary, HostUsage, PitterSettings } from '@pitter/protocol'
+import { SKIN_COLORS, type HostSummary, type HostUsage, type PitterSettings } from '@pitter/protocol'
+import { pickedAccent } from '../theme/skin-tokens.js'
 
-/** 테마·강조색을 화면 뿌리(html)에 건다. .kr 토큰은 --pitter-accent를 읽는다. */
+/** 스킨·테마·강조색을 화면 뿌리(html)에 건다. 스킨의 색은 theme/skins.css가 data-skin으로 고른다. */
 export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLight: boolean): void {
   const light = s.theme === 'light' || (s.theme === 'system' && prefersLight)
   root.classList.toggle('reduce-effects', s.reduceVisualEffects)
   root.classList.toggle('light', light)
-  // 설치한 앱(PWA)의 상태 표시줄 색도 테마를 따른다.
-  root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#FAFAF8' : '#272727')
-  root.style.setProperty('--pitter-accent', s.accent)
+  root.dataset.skin = s.skin
+  // 설치한 앱(PWA)의 상태 표시줄과 데스크톱 창의 바탕도 스킨을 따른다.
+  root.ownerDocument
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', SKIN_COLORS[s.skin][light ? 'light' : 'dark'].canvas)
+  const accent = pickedAccent(s.accent, light)
+  for (const [name, color] of [
+    ['--pitter-accent', accent?.text],
+    ['--pitter-accent-fill', accent?.fill],
+    ['--pitter-accent-on', accent?.on],
+  ] as const)
+    if (color) root.style.setProperty(name, color)
+    else root.style.removeProperty(name)
   if (s.appFontFamily === 'default') root.style.removeProperty('--app-family')
   else root.style.setProperty('--app-family', s.appFontFamily + ', system-ui, sans-serif')
   root.style.setProperty('--app-size', s.appFontSize + 'px')
@@ -59,9 +70,9 @@ export function terminalFontOf(
   }
 }
 
-/** 막대 색(4.9절): 80% 이상 빨강, 60% 이상 강조색, 그 밑 초록. */
+/** 막대 색(4.9절): 80% 이상 빨강, 60% 이상 노랑, 그 밑 초록. */
 export function barColor(pct: number): string {
-  return pct >= 80 ? '#F2685E' : pct >= 60 ? 'var(--accent)' : 'var(--green)'
+  return pct >= 80 ? '#F2685E' : pct >= 60 ? 'var(--hash)' : 'var(--green)'
 }
 
 export const clampPercent = (pct: number): number => Math.min(100, Math.max(0, Math.round(pct)))

@@ -27,8 +27,8 @@ const btn = (primary: boolean): CSSProperties => ({
   fontSize: 15,
   fontWeight: 600,
   border: primary ? 'none' : '1px solid var(--line2)',
-  background: primary ? 'var(--accent)' : 'transparent',
-  color: primary ? '#1A1408' : 'var(--text)',
+  background: primary ? 'var(--accent-fill)' : 'transparent',
+  color: primary ? 'var(--accent-on)' : 'var(--text)',
 })
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

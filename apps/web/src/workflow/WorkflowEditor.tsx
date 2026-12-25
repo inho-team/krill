@@ -295,7 +295,13 @@ export function WorkflowEditor(p: Props) {
         <button
           onClick={save}
           disabled={!dirty || busy}
-          style={{ ...btn, border: 'none', background: 'var(--accent)', color: '#1A1A1A', fontWeight: 600 }}
+          style={{
+            ...btn,
+            border: 'none',
+            background: 'var(--accent-fill)',
+            color: 'var(--accent-on)',
+            fontWeight: 600,
+          }}
         >
           {t('wf.save')}
         </button>

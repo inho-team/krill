@@ -1,14 +1,13 @@
 /* 채팅 본문. 크기·간격·색의 비율은 orca 채팅에서 가져왔다(NOTICE.md). 넓은 표·코드는 안에서 옆으로 스크롤한다. */
 .chat {
   container-type: size;
-  --bg: #151515;
-  --chat-muted: #acacac;
+  --bg: var(--deep);
+  --chat-muted: var(--muted);
   --chat-faint: color-mix(in srgb, var(--chat-muted) 83%, var(--bg));
   --chat-hint: color-mix(in srgb, var(--chat-faint) 67%, var(--bg));
   --chat-secondary: color-mix(in srgb, var(--text) 8%, var(--bg));
-  --chat-primary: #e5e5e5;
-  --chat-primary-text: #171717;
-  --text: #f0f0f0;
+  --chat-primary: var(--text);
+  --chat-primary-text: var(--deep);
   --text2: color-mix(in srgb, var(--text) 88%, var(--bg));
   --chat-strong: color-mix(in srgb, var(--text) 98%, var(--bg));
   --chat-composer: color-mix(in srgb, var(--text) 4%, transparent);
@@ -17,8 +16,8 @@
   color: var(--text);
   --chat-bubble: color-mix(in srgb, var(--text) 7%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--text) 6%, transparent);
-  --chat-table-edge: rgb(255 255 255 / 7%);
-  --chat-table-head: #262626;
+  --chat-table-edge: var(--deep-line);
+  --chat-table-head: var(--deep-raised);
   --chat-code: color-mix(in srgb, var(--text) 3.5%, transparent);
   --chat-code-line: color-mix(in srgb, var(--text) 7%, transparent);
   --chat-inline-fill: color-mix(in srgb, var(--text) 10%, transparent);
@@ -27,18 +26,11 @@
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 .light .chat {
-  --bg: #fff;
-  --chat-muted: #696969;
   --chat-faint: var(--chat-muted);
   --chat-hint: color-mix(in srgb, var(--chat-faint) 72%, var(--bg));
   --chat-secondary: var(--chat-bubble);
-  --chat-primary: #171717;
-  --chat-primary-text: #fafafa;
-  --text: #0a0a0a;
   --chat-bubble: color-mix(in srgb, var(--text) 4%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--text) 7%, transparent);
-  --chat-table-edge: #e5e5e5;
-  --chat-table-head: #f5f5f5;
   --chat-code: color-mix(in srgb, var(--text) 2%, var(--bg));
   --chat-inline-fill: color-mix(in srgb, var(--text) 6%, transparent);
   --chat-chip: var(--chat-bubble);

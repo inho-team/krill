@@ -111,10 +111,10 @@
 }
 .rail-preview {
   --rail-focus: 100px;
-  --rail-accent: #4493f8;
-  --rail-hover: #404040;
-  --rail-border: rgb(255 255 255 / 9%);
-  --rail-line: rgb(255 255 255 / 7%);
+  --rail-accent: var(--accent);
+  --rail-hover: var(--deep-active);
+  --rail-border: var(--deep-line);
+  --rail-line: var(--deep-line);
   position: absolute;
   right: 44px;
   pointer-events: auto;
@@ -125,17 +125,12 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: 12px;
-  background: #171717;
+  background: var(--deep);
   color: var(--text);
   box-sizing: border-box;
   box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
 }
 .light .rail-preview {
-  --rail-accent: #0969da;
-  --rail-hover: #f5f5f5;
-  --rail-border: rgb(0 0 0 / 7%);
-  --rail-line: #e5e5e5;
-  background: white;
   box-shadow:
     0 1px 2px #0000000a,
     0 8px 24px #00000014;

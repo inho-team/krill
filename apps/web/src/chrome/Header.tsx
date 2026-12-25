@@ -1,3 +1,4 @@
+import { BrandMark } from '../theme/BrandMark.js'
 import { SidePanelIcon } from '../theme/icons.js'
 
 /**
@@ -25,7 +26,7 @@ export function BrandRow(p: {
         borderBottom: '1px solid var(--line)',
       }}
     >
-      <img src="./pitter-mark.svg" alt="Pitter" style={{ width: 30, height: 18, flex: 'none', objectFit: 'contain' }} />
+      <BrandMark height={20} />
       {p.showName && (
         <span data-app-name style={{ minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', fontWeight: 600 }}>
           Pitter
