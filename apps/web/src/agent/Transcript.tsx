@@ -53,7 +53,6 @@ export function Transcript({ scroller, log, items, stick, mobile, children, repl
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
-            fontSize: mobile ? 14 : undefined,
           }}
         >
           <TranscriptContext.Provider value={viewport}>{children}</TranscriptContext.Provider>

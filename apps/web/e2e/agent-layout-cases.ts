@@ -36,6 +36,24 @@ export function registerAgentLayoutTests() {
     expect([attach.x - c.x, attach.y - c.y, attach.width, attach.height]).toEqual([7, 57, 32, 32])
   })
 
+  for (const width of [390, 1440]) {
+    test(`채팅 표와 문장 안 코드가 Orca의 본문 크기와 간격을 유지한다(${width})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/?mock=1&lang=ko&chat=work')
+      await openMember(page, width)
+      const table = page.locator('.md table').first()
+      const cell = table.locator('td').first()
+      await expect(cell).toHaveCSS('padding', '6px 8px')
+      await expect(cell).toHaveCSS('line-height', '20px')
+      expect(await cell.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo((13 * 13) / 14, 3)
+      const code = page.locator('.md li code').first()
+      await expect(code).toHaveCSS('padding', '1px 4px')
+      await expect(code).toHaveCSS('border-radius', '4px')
+      await expect(code).toHaveCSS('line-height', '11.7px')
+      await expect(code).toHaveCSS('border-top-width', '0px')
+    })
+  }
+
   test('넓은 표와 코드는 안에서 스크롤하고 채팅은 옆으로 밀리지 않는다', async ({ page }) => {
     await page.goto('/?mock=1&lang=ko&chat=markdown')
     await page.getByRole('button', { name: 'Bots', exact: true }).click()

@@ -30,6 +30,8 @@ SOFTWARE.
 
 ## Orca 터미널과 채팅 탐색
 
+Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `native-chat/markdown/native-chat-markdown.css`와 `comment-markdown/comment-markdown-element-renderers.tsx`를 참고해 `src/agent/markdown.css`의 제목과 표, 문장 안 코드 스타일을 맞췄다. 아래 MIT 라이선스가 적용된다.
+
 Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `src/renderer/src/components/terminal-pane/terminal-xterm-overrides.css`를 Pitter 터미널에 맞게 `src/terminal/terminal-xterm.css`로 옮겼다. 기본 대체 글꼴 순서는 같은 커밋의 `src/shared/styles/monospace-font-family.ts`를 참고했다. 아래 MIT 라이선스가 적용된다.
 
 웹 작성창은 Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `src/shared/native-chat/input/composer/native-chat-markdown-{lines,list-items,line-edits}.ts`와 편집 시험을 `apps/web/src/agent`와 `apps/web/test`에 옮겼다. 아래 MIT 라이선스가 적용된다.
