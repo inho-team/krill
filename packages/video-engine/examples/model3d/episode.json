@@ -1,0 +1,42 @@
+{
+  "channel": "example",
+  "format": { "aspect": "16:9", "fps": 30 },
+  "timing": { "lead_in": 0, "outro": 0.5 },
+  "lines": [
+    { "id": "n01", "narration": "구멍 두 개가 뚫린 브래킷입니다." },
+    { "id": "n02", "narration": "볼트를 끼우면 벽에 고정됩니다." }
+  ],
+  "scenes": [
+    {
+      "kind": "model3d",
+      "lines": ["n01", "n02"],
+      "background": "#E9EEF4",
+      "camera": { "azimuth": [-70, -20], "elevation": [38, 46], "zoom": [0.85, 0.85] },
+      "parts": [
+        { "file": "bracket.glb", "node": "bracket", "rights": "직접 제작", "at": [-25, -20, 0] },
+        {
+          "file": "bracket.glb",
+          "node": "bolt",
+          "rights": "직접 제작",
+          "at": [-15, 14, 0],
+          "animation": [
+            { "time": 0, "position": [0, 0, 40] },
+            { "time": "n02.start", "position": [0, 0, 40] },
+            { "time": "n02.end-0.5", "position": [0, 0, 0], "ease": "smooth" }
+          ]
+        },
+        {
+          "file": "bracket.glb",
+          "node": "bolt",
+          "rights": "직접 제작",
+          "at": [25, -12.5, 0],
+          "animation": [
+            { "time": 0, "position": [0, 0, 40] },
+            { "time": "n02.start", "position": [0, 0, 40] },
+            { "time": "n02.end-0.5", "position": [0, 0, 0], "ease": "smooth" }
+          ]
+        }
+      ]
+    }
+  ]
+}

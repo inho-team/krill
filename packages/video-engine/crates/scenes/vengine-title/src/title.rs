@@ -712,6 +712,10 @@ fn load_logo(path: &Path, size: (u32, u32), big: bool) -> Result<Pixmap> {
 }
 
 impl SceneRenderer for Signed {
+    fn failure(&self) -> Option<String> {
+        self.inner.failure()
+    }
+
     /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         self.inner.prepare(ctx)?;

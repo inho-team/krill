@@ -3,8 +3,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { existsSync, statSync } from 'node:fs'
-import { delimiter, dirname, isAbsolute, join } from 'node:path'
+import { existsSync, renameSync, rmSync, statSync } from 'node:fs'
+import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import {
   isVideoJobOver,
   VIDEO_JOBS_KEPT,
@@ -17,9 +17,12 @@ import {
   type VideoJob,
   type VideoJobCreate,
   type VideoLink,
+  type VideoModel,
+  type VideoModelRequest,
   type VideoSnapshot,
   type VideoStatus,
 } from '@pitter/protocol'
+import { readSculta, SCULTA } from './sculta.js'
 import type { Store } from './store.js'
 
 /** 영상 명령을 받지 못한 이유. status는 HTTP 상태다. */
@@ -105,12 +108,14 @@ export class VideoService extends EventEmitter {
   }
 
   status(): VideoStatus {
-    const has = (name: string) => this.dirs.some((d) => existsSync(join(d, name)))
+    const has = (name: string) => this.tool(name) !== undefined
     return {
       engine: !!this.opts.engine && existsSync(this.opts.engine),
       ffmpeg: has('ffmpeg'),
       whisper: has('whisper-cli'),
       uv: has('uv'),
+      // sculta는 Node 스크립트라 node도 있어야 돈다.
+      sculta: has('sculta') && has('node'),
     }
   }
 
@@ -270,6 +275,41 @@ export class VideoService extends EventEmitter {
     }
   }
 
+  /** `.sculta` 모델을 GLB로 만든다. 성공했을 때만 앞서 만든 GLB를 바꾼다. 엔진과 ffmpeg는 필요 없다. */
+  async model(q: VideoModelRequest): Promise<VideoModel> {
+    const sculta = this.tool('sculta')
+    const looked = `찾은 곳: ${this.dirs.join(', ')}`
+    if (!sculta)
+      throw new VideoError('video_unavailable', `sculta가 없다. \`npm install -g ${SCULTA}\`로 설치한다. ${looked}`)
+    if (!this.tool('node'))
+      throw new VideoError('video_unavailable', `sculta(${sculta})를 돌릴 node가 없다. Node.js가 필요하다. ${looked}`)
+    const model = this.file(q.model, '모델')
+    if (!model.endsWith('.sculta')) throw new VideoError('bad_request', '모델은 .sculta 파일이어야 한다.')
+    const out = q.out ? this.path(q.out, '출력') : model.replace(/\.sculta$/, '.glb')
+    if (!out.endsWith('.glb')) throw new VideoError('bad_request', '출력은 .glb 파일이어야 한다.')
+    if (!existsSync(dirname(out))) throw new VideoError('bad_request', `출력 폴더가 없다: ${dirname(out)}`)
+    if (existsSync(out) && !statSync(out).isFile()) throw new VideoError('bad_request', `출력이 파일이 아니다: ${out}`)
+
+    const temp = join(dirname(out), `.${basename(out, '.glb')}.${randomBytes(6).toString('hex')}.glb`)
+    try {
+      const r = await this.quick(
+        ['eval', model, '--unit', 'mm', '--scene', '--strict', '--critique', '--json', '--out', temp],
+        sculta,
+        '모델이 제한 시간 안에 만들어지지 않았다. 부품을 나누거나 원과 곡면의 분할 수를 줄인다.',
+      )
+      const made = readSculta(
+        r.code === 0 ? parseJson(r.out) : { ...parseJson(r.out), ok: false },
+        r.err || `sculta가 끝났다(종료 코드 ${r.code})`,
+      )
+      if ('error' in made) throw new VideoError('bad_request', made.error.slice(0, MESSAGE_MAX), r.code)
+      if (!existsSync(temp)) throw new VideoError('bad_request', 'sculta가 GLB를 쓰지 않았다.')
+      renameSync(temp, out)
+      return { out, ...made }
+    } finally {
+      rmSync(temp, { force: true })
+    }
+  }
+
   /** 산출물 하나를 받을 주소를 만든다. 작업의 산출물 목록에 있는 이름만 된다. */
   link(id: string, name: string): VideoLink {
     const job = this.get(id)
@@ -296,6 +336,10 @@ export class VideoService extends EventEmitter {
     this.closed = true
     this.queue.length = 0
     if (this.running) this.kill(this.running.child)
+  }
+
+  private tool(name: string): string | undefined {
+    return this.dirs.map((d) => join(d, name)).find((p) => existsSync(p))
   }
 
   private ready(split = false): void {
@@ -422,15 +466,19 @@ export class VideoService extends EventEmitter {
   }
 
   /** 짧은 명령 하나를 끝까지 돌린다. 제한 시간을 넘기면 끝내고 오류를 낸다. */
-  private quick(args: string[]): Promise<{ code: number | null; out: string; err: string }> {
+  private quick(
+    args: string[],
+    bin = this.opts.engine!,
+    late = '엔진이 제한 시간 안에 끝나지 않았다.',
+  ): Promise<{ code: number | null; out: string; err: string }> {
     return new Promise((resolve, reject) => {
-      const child = this.spawnEngine(this.opts.engine!, args, this.env)
+      const child = this.spawnEngine(bin, args, this.env)
       let out = ''
       let err = ''
       let done = false
       const timer = setTimeout(() => {
         this.kill(child)
-        settle(() => reject(new VideoError('bad_request', '엔진이 제한 시간 안에 끝나지 않았다.')))
+        settle(() => reject(new VideoError('bad_request', late)))
       }, this.opts.quickMs ?? 60_000)
       const settle = (fn: () => void) => {
         if (done) return
@@ -443,7 +491,8 @@ export class VideoService extends EventEmitter {
       child.stderr?.setEncoding('utf8')
       child.stderr?.on('data', (d: string) => (err += d))
       child.once('error', (e: Error) => settle(() => reject(new VideoError('video_unavailable', e.message))))
-      child.once('exit', (code: number | null) =>
+      // exit는 출력이 다 오기 전에 날 수 있다. 긴 JSON이 잘리지 않게 close를 기다린다.
+      child.once('close', (code: number | null) =>
         settle(() => resolve({ code, out, err: err.trim().slice(-MESSAGE_MAX) })),
       )
     })

@@ -56,6 +56,8 @@ export type ApiErrorCode =
   | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed' | 'update_reverted' | 'update_timeout' | 'update_older' | 'screen_failed'}`
   /** 다른 기기에 pitter 명령을 설치할 수 없다. */
   | `cli_${'tailscale_missing' | 'tailscale_error' | 'port_busy' | 'no_bundle'}`
+  /** Apple이나 Google이 알림을 받지 않았다. */
+  | 'push_failed'
   /** 영상 엔진이나 준비물(ffmpeg 등)이 이 컴퓨터에 없다. */
   | 'video_unavailable'
   /** 기기의 앱 조작을 켤 수 없다. */

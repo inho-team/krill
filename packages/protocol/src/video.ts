@@ -114,12 +114,24 @@ export type VideoDraftRequest = z.infer<typeof VideoDraftRequest>
 export const VideoDraft = z.object({ audio: z.string(), lines: z.number(), totalSecs: z.number() })
 export type VideoDraft = z.infer<typeof VideoDraft>
 
-/** 이 컴퓨터에 엔진과 준비물이 있는가. whisper와 uv는 split에만 필요하다. */
+export const VideoModelRequest = z.object({ model: FilePath, out: FilePath.optional() }).strict()
+export type VideoModelRequest = z.infer<typeof VideoModelRequest>
+/** `.sculta`로 만든 GLB. 부품 이름은 `model3d`의 `node`에 적는 이름이고, 크기는 mm다. */
+export const VideoModel = z.object({
+  out: z.string(),
+  parts: z.array(z.object({ name: z.string(), size: z.tuple([z.number(), z.number(), z.number()]), tris: z.number() })),
+  /** 형상 점검의 지적. 종류마다 하나로 묶는다. 실패는 아니다. */
+  notes: z.array(z.object({ code: z.string(), message: z.string(), parts: z.array(z.string()) })),
+})
+export type VideoModel = z.infer<typeof VideoModel>
+
+/** 이 컴퓨터에 엔진과 준비물이 있는가. whisper와 uv는 split에만, sculta(와 node)는 model에만 필요하다. */
 export const VideoStatus = z.object({
   engine: z.boolean(),
   ffmpeg: z.boolean(),
   whisper: z.boolean(),
   uv: z.boolean(),
+  sculta: z.boolean(),
 })
 export type VideoStatus = z.infer<typeof VideoStatus>
 

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { tempStore } from './temp-store.js'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -36,6 +36,7 @@ class FakeChild extends EventEmitter {
     this.exitCode = code
     this.signalCode = signal
     this.emit('exit', code, signal)
+    this.emit('close', code, signal)
   }
 }
 
@@ -203,7 +204,7 @@ test('준비물이 없으면 작업을 만들지 않고 이유를 알린다', ()
   const noFfmpeg = setup({ tools: [] })
   expect(() => noFfmpeg.video.create({ kind: 'render', episode: noFfmpeg.episode })).toThrow(/ffmpeg가 없다/)
   const noWhisper = setup({ tools: ['ffmpeg', 'uv'] })
-  expect(noWhisper.video.status()).toEqual({ engine: true, ffmpeg: true, whisper: false, uv: true })
+  expect(noWhisper.video.status()).toEqual({ engine: true, ffmpeg: true, whisper: false, uv: true, sculta: false })
   expect(() => noWhisper.video.create({ kind: 'split', episode: noWhisper.episode, take: '/t.wav' })).toThrow(
     /whisper-cli가 없다/,
   )
@@ -321,6 +322,101 @@ test('미리보기는 풀린 시각과 장면, 전체 길이를 준다', async (
   t.children[0]!.stdout.write('{"ok":true,"time":2.0,"frame":60,"scene":0,"kind":"card","total":17.2}\n')
   await t.children[0]!.exit(0)
   expect(await framing).toEqual({ out, time: 2, frame: 60, scene: 0, kind: 'card', totalSecs: 17.2 })
+})
+
+/** sculta가 있는 기기와 모델 하나. */
+function modeling() {
+  const t = setup({ tools: ['sculta', 'node'], engine: false })
+  const model = join(t.dir, 'ep', 'part.sculta')
+  writeFileSync(model, '')
+  const glb = join(t.dir, 'ep', 'part.glb')
+  writeFileSync(glb, 'OLD')
+  /** 가짜 sculta가 --out에 GLB를 쓰고 JSON을 낸 뒤 끝난다. */
+  const answer = async (report: object, code = 0, write = true) => {
+    const c = t.children.at(-1)!
+    if (write) writeFileSync(c.args.at(-1)!, 'NEW')
+    c.stdout.write(JSON.stringify(report) + '\n')
+    await c.exit(code)
+  }
+  return { ...t, model, glb, answer, files: () => readdirSync(dirname(model)).sort() }
+}
+const part = { tris: 12, size: [10, 20, 30], watertight: true, verts: 8 }
+const FILES = ['episode.json', 'part.glb', 'part.sculta']
+
+test('모델: 임시 파일에 만든 뒤 GLB를 바꾸고, 지적은 종류별로 묶는다(엔진과 ffmpeg 없이)', async () => {
+  const t = modeling()
+  expect(t.video.status()).toMatchObject({ engine: false, sculta: true })
+  const making = t.video.model({ model: t.model })
+  const args = t.children[0]!.args
+  expect(args.slice(0, -1)).toEqual([
+    'eval',
+    t.model,
+    '--unit',
+    'mm',
+    '--scene',
+    '--strict',
+    '--critique',
+    '--json',
+    '--out',
+  ])
+  expect(args.at(-1)).not.toBe(t.glb)
+  expect(dirname(args.at(-1)!)).toBe(dirname(t.glb))
+  const finding = (p: string) => ({ code: 'PART_INTERSECTION', message: '겹친다', part: p, severity: 'warn' })
+  await t.answer({
+    ok: true,
+    parts: { s0: part, s1: part },
+    warnings: [],
+    lint: { findings: [finding('s0<->s1'), finding('s0<->s2')] },
+  })
+  expect(await making).toEqual({
+    out: t.glb,
+    parts: ['s0', 's1'].map((name) => ({ name, size: [10, 20, 30], tris: 12 })),
+    notes: [{ code: 'PART_INTERSECTION', message: '겹친다', parts: ['s0<->s1', 's0<->s2'] }],
+  })
+  expect(readFileSync(t.glb, 'utf8')).toBe('NEW')
+  expect(t.files()).toEqual(FILES)
+})
+
+test.each([
+  ['문법 오류', { ok: false, error: "line 2: expected ')'" }, 1, /모델 오류: line 2: expected/],
+  [
+    '열린 부품',
+    { ok: true, parts: { a: { ...part, watertight: false } }, warnings: [], lint: { findings: [] } },
+    0,
+    /닫히지 않은 부품: a/,
+  ],
+  ['경고', { ok: true, parts: { a: part }, warnings: ['근사했다'], lint: { findings: [] } }, 0, /근사했다/],
+  ['모르는 응답', { ok: true, pieces: 3 }, 0, /응답을 읽지 못했다.*"pieces":3/],
+])('모델 실패(%s): 이유를 알리고 앞서 만든 GLB를 남긴다', async (_name, report, code, why) => {
+  const t = modeling()
+  const making = t.video.model({ model: t.model }).catch((e: unknown) => e)
+  await t.answer(report, code)
+  const e = await making
+  expect(e).toBeInstanceOf(VideoError)
+  expect((e as Error).message).toMatch(why)
+  expect(readFileSync(t.glb, 'utf8')).toBe('OLD')
+  expect(t.files()).toEqual(FILES)
+})
+
+test('모델이 제한 시간을 넘기면 끝내고 줄이는 방법을 알린다', async () => {
+  const t = modeling()
+  await expect(t.video.model({ model: t.model })).rejects.toThrow(/분할 수를 줄인다/)
+  expect(t.children[0]!.signals[0]).toBe('SIGTERM')
+  expect(readFileSync(t.glb, 'utf8')).toBe('OLD')
+})
+
+test('모델: sculta나 node가 없거나 경로가 틀리면 띄우지 않는다', async () => {
+  const none = setup({ tools: ['node'] })
+  await expect(none.video.model({ model: '/a.sculta' })).rejects.toThrow(/npm install -g sculta-3d@/)
+  const noNode = setup({ tools: ['sculta'] })
+  expect(noNode.video.status().sculta).toBe(false)
+  await expect(noNode.video.model({ model: '/a.sculta' })).rejects.toThrow(/node가 없다/)
+  const t = modeling()
+  await expect(t.video.model({ model: 'part.sculta' })).rejects.toThrow(/절대 경로/)
+  await expect(t.video.model({ model: t.episode })).rejects.toThrow(/\.sculta/)
+  await expect(t.video.model({ model: t.model, out: join(t.dir, 'a.obj') })).rejects.toThrow(/\.glb/)
+  await expect(t.video.model({ model: t.model, out: join(t.dir, 'none/a.glb') })).rejects.toThrow(/출력 폴더가 없다/)
+  expect([...none.children, ...noNode.children, ...t.children]).toHaveLength(0)
 })
 
 test('산출물 주소는 그 작업의 파일만 가리키고 만료된다', async () => {

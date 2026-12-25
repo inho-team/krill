@@ -3,3 +3,6 @@
 /android/
 .expo/
 expo-env.d.ts
+
+# Firebase가 준 Android 앱 설정. 저장소에 올리지 않는다.
+google-services.json

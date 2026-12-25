@@ -39,6 +39,7 @@ import { SAFE_WRITE_CAPABILITY } from '../../../packages/orca-client/src/files.j
 import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
 import { realBrowser, samplePages } from './fake-browser.mjs'
 import { fakeCalendar } from './fake-calendar.mjs'
+import { fakePushKeys, pushToSimulator } from './fake-push.mjs'
 import { sampleFiles } from './fake-files.mjs'
 import { sampleGit } from './fake-git.mjs'
 
@@ -505,13 +506,16 @@ fake.deps.git.status = async (conn, worktreeId) => {
 let awakeNow: AwakeSetting = { mode: 'agents', screen: false }
 const chrome = await realBrowser()
 const site = await samplePages()
+const dataDir = mkdtempSync(join(tmpdir(), 'pitter-fake-'))
+fakePushKeys(dataDir)
 const server = await startPitterServer({
   ...(chrome ? { browser: chrome } : {}),
   awake: {
     get: () => ({ ...awakeNow, active: awakeNow.mode === 'on' }),
     set: (s) => ((awakeNow = s), { ...s, active: s.mode === 'on' }),
   },
-  dataDir: mkdtempSync(join(tmpdir(), 'pitter-fake-')),
+  dataDir,
+  pushApns: pushToSimulator,
   sessionToken: TOKEN,
   port: 0,
   externalPort: INNER_PORT,

@@ -26,6 +26,10 @@ impl SceneRenderer for Overlaid {
         self.layer.prepare(ctx)
     }
 
+    fn failure(&self) -> Option<String> {
+        self.inner.failure()
+    }
+
     fn set_min_text_px(&mut self, px: f32) {
         self.inner.set_min_text_px(px);
     }
