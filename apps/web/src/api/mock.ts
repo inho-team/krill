@@ -1197,6 +1197,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       returnSpace: async () => {},
       answerSpace: async () => {},
       pick: async () => null,
+      pickStep: async () => null,
+      mark: async () => {},
       send: async () => {},
       resetLogin: async () => {},
     },

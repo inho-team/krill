@@ -13,8 +13,10 @@ import {
 import type {
   BrowserActivity,
   BrowserAsk,
+  BrowserMark,
   BrowserPage,
   BrowserPageAction,
+  BrowserPickStep,
   BrowserPrompt,
   BrowserReceipt,
   BrowserSpaceView,
@@ -36,6 +38,8 @@ export type Driver = {
   input(m: PageInput): void
   /** 사용자가 요소 하나를 고르게 한다. */
   pickOne(signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined>
+  stepOne(step: BrowserPickStep): Promise<Picked | undefined>
+  mark(marks: BrowserMark[]): Promise<void>
   dispose(): void
   /** 답을 기다리는 경고 창. */
   readonly waitingDialog?: { type: string; message: string } | undefined
@@ -339,6 +343,16 @@ export class BrowserAgents {
   async pickOne(pageId: string, signal: AbortSignal, mouse: Mouse): Promise<Picked | undefined> {
     const d = await this.driver(pageId)
     return this.pickable(pageId) ? d.pickOne(signal, mouse) : undefined
+  }
+
+  async stepOne(pageId: string, step: BrowserPickStep): Promise<Picked | undefined> {
+    const d = await this.driver(pageId)
+    return this.pickable(pageId) ? d.stepOne(step) : undefined
+  }
+
+  async mark(pageId: string, marks: BrowserMark[]): Promise<void> {
+    const d = await this.driver(pageId)
+    if (this.pickable(pageId)) await d.mark(marks)
   }
 
   /** 페이지를 원격 화면의 크기로 바꾼다. */

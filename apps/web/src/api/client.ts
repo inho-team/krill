@@ -32,7 +32,9 @@ import type {
   BrowserImportFail,
   BrowserImportSite,
   BrowserImportSource,
+  BrowserMark,
   BrowserPage,
+  BrowserPickStep,
   BrowserPermissionSet,
   BrowserPlace,
   BrowserPrefsPatch,
@@ -475,6 +477,10 @@ export interface PitterClient {
     answerSpace(id: string, ask: string, allow: boolean): Promise<void>
     /** 사용자가 페이지에서 요소를 고르게 한다. 고르지 않고 끝나면 null. signal로 취소한다. */
     pick(id: string, signal: AbortSignal): Promise<PickedElement | null>
+    /** 고른 요소의 바깥이나 안의 요소. 더 갈 곳이 없으면 null. */
+    pickStep(id: string, step: BrowserPickStep): Promise<PickedElement | null>
+    /** 페이지 위의 번호를 바꾼다. */
+    mark(id: string, marks: BrowserMark[]): Promise<void>
     /** 고른 요소와 할 말을 채팅에 보낸다. */
     send(m: BrowserSend): Promise<void>
     /** 열지 못한 로그인을 지우고 새로 저장하기 시작한다. */
@@ -1122,6 +1128,14 @@ export function createHttpClient(
         call(space(id, '/answer'), { method: 'POST', body: JSON.stringify({ ask, allow }) }),
       pick: async (id, signal) =>
         (await call<{ element: PickedElement | null }>(page(id, '/pick'), { method: 'POST', signal })).element,
+      pickStep: async (id, step) =>
+        (
+          await call<{ element: PickedElement | null }>(page(id, '/pick/step'), {
+            method: 'POST',
+            body: JSON.stringify(step),
+          })
+        ).element,
+      mark: (id, marks) => call(page(id, '/marks'), { method: 'PUT', body: JSON.stringify({ marks }) }),
       send: async (m) => {
         await call('/api/v1/browser/send', { method: 'POST', body: JSON.stringify(m) })
       },

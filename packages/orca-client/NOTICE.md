@@ -94,6 +94,13 @@ SOFTWARE.
 
 위 MIT 라이선스 아래 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 내용을 옮긴 것이다.
 
+## 브라우저의 메모 관련 orca 파일
+
+- `src/renderer/src/components/browser-pane/describe-page/browser-annotation-geometry.ts`: 카드를 둘 쪽을 고르는 규칙을 `apps/web/src/browser/note-place.ts`에 옮겨 적었다.
+- `src/shared/browser/element-grab/browser-dom-navigation.ts`, `src/shared/browser/annotations/browser-annotation-viewport-bridge.ts`: 바깥·안쪽 요소로 옮기는 규칙과 번호의 자리·모양을 `packages/browser/src/pick.ts`에 옮겨 적었다.
+
+위 MIT 라이선스 아래 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 내용이다.
+
 ## 브라우저의 확장 프로그램 관련 orca 파일
 
 - `src/main/browser/extensions/`와 이 폴더가 부르는 파일: `apps/desktop/scripts/extensions.mjs`가 묶어 데스크톱 앱에 그대로 싣는다. 확장의 워커와 콘텐츠 스크립트에 넣는 코드도 같은 폴더의 것이다. 묶을 때 고치는 곳은 그 스크립트에 수와 함께 적혀 있고, 앱의 다른 부분(탭, 창, 설정)을 부르는 모듈은 `apps/desktop/src/extensions/orca-shims.ts`가 대신한다.

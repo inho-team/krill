@@ -41,6 +41,13 @@ export const PuzzleIcon = (p: P) => (
     <path d="M4 8.5h4.2a2.4 2.4 0 1 1 4.6 0H17v4.2a2.4 2.4 0 1 1 0 4.6V20h-4.4a2.3 2.3 0 1 0-4.2 0H4v-3.9a2.3 2.3 0 1 0 0-4.2z" />
   </Svg>
 )
+export const CutIcon = (p: P) => (
+  <Svg {...p}>
+    <circle cx="6" cy="6.5" r="2.5" />
+    <circle cx="6" cy="17.5" r="2.5" />
+    <path d="M8 8l12 10M8 16L20 6" />
+  </Svg>
+)
 export const PersonPlusIcon = (p: P) => (
   <Svg {...p}>
     <circle cx="9" cy="8" r="3.5" />

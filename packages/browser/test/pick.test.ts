@@ -22,7 +22,12 @@ test('고른 요소를 격리된 환경에서 읽고 검사를 끈다', async ()
   await sleep(20)
   expect(modes(p.sent)).toEqual(['searchForNode'])
   p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
-  expect(await picking).toEqual({ ...INFO, rect: { x: 10, y: 10, width: 50, height: 20 } })
+  expect(await picking).toEqual({
+    ...INFO,
+    ref: 'f:5',
+    rect: { x: 10, y: 10, width: 50, height: 20 },
+    box: { x: 10 / 800, y: 10 / 600, width: 50 / 800, height: 20 / 600 },
+  })
   expect(p.sent.find((s) => s.method === 'DOM.resolveNode')!.params).toEqual({
     backendNodeId: 5,
     executionContextId: 7,
@@ -53,7 +58,9 @@ test('누른 자리를 알리면 검사를 켠 뒤에만 움직임과 누름을 
     { type: 'mousePressed', x: 3, y: 4, button: 'left', clickCount: 1 },
   ])
   p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
-  expect((await picking)!.selector).toBe('#b')
+  const got = await picking
+  expect(got!.selector).toBe('#b')
+  expect(got).not.toHaveProperty('more')
   // 끝난 뒤의 누름은 보내지 않는다. 검사가 꺼져 페이지가 받게 된다.
   press({ x: 3, y: 4 })
   await sleep(20)
@@ -132,4 +139,14 @@ test('공간에서 다시 고르면 앞의 고르기를 다 끈 다음에 켠다
   expect(modes(p.sent)).toEqual(['searchForNode', 'none', 'searchForNode'])
   p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
   expect((await second)!.selector).toBe('#b')
+})
+
+test('Shift를 누른 채 고르면 더 고르겠다고 알린다', async () => {
+  const p = page(answers)
+  let press: (at: { x: number; y: number; shift?: boolean }) => void = () => {}
+  const picking = pickOnce(p.cdp, new AbortController().signal, { onPress: (l) => (press = l) })
+  await sleep(20)
+  press({ x: 3, y: 4, shift: true })
+  p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
+  expect(await picking).toMatchObject({ selector: '#b', more: true })
 })

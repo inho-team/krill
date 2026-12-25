@@ -7,7 +7,9 @@ import {
   BrowserImportFile,
   BrowserPermissionSet,
   BrowserDocOpen,
+  BrowserMarks,
   BrowserOpen,
+  BrowserPickStep,
   BrowserProfileName,
   BrowserProfilePick,
   BrowserPrefsPatch,
@@ -202,11 +204,24 @@ export function mountBrowserRoutes(
       return run(c, () => importer.file(body.data.text, body.data.into))
     })
   }
-  // 연결을 끊으면 고르기도 끝난다.
-  if (picker)
+  if (picker) {
+    // 연결을 끊으면 고르기도 끝난다.
     app.post(`${pages}/:id/pick`, (c) =>
       run(c, async () => ({ element: (await picker.pick(id(c), c.req.raw.signal)) ?? null })),
     )
+    app.post(`${pages}/:id/pick/step`, async (c) => {
+      const body = BrowserPickStep.safeParse(await c.req.json().catch(() => null))
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: '옮길 요소가 필요하다.' } satisfies ApiError, 400)
+      return run(c, async () => ({ element: (await picker.step(id(c), body.data)) ?? null }))
+    })
+    app.put(`${pages}/:id/marks`, async (c) => {
+      const body = BrowserMarks.safeParse(await c.req.json().catch(() => null))
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: '붙일 번호가 잘못됐다.' } satisfies ApiError, 400)
+      return run(c, () => picker.mark(id(c), body.data.marks))
+    })
+  }
   if (send)
     app.post('/api/v1/browser/send', async (c) => {
       const body = BrowserSend.safeParse(await c.req.json().catch(() => null))

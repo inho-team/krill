@@ -1,15 +1,26 @@
-import { notesMessage, type BrowserSpaceView, type PageNote } from '@pitter/protocol'
+import {
+  notesMessage,
+  PAGE_IMAGES_MAX,
+  type BrowserSpaceView,
+  type PageNote,
+  type PickedElement,
+} from '@pitter/protocol'
 import { useState } from 'react'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { DialogFrame, fieldLabel, ghostBtn, input, primaryBtn } from '../team/DialogFrame.js'
 import { browserErrorText } from './AddressBar.js'
+import { PastedImages, pastedImages } from './NoteCard.js'
 
 const keyOf = (s: { hostId: string; sessionId: string }) => `${s.hostId}/${s.sessionId}`
 const box = { borderRadius: 8, border: '1px solid var(--line2)', background: 'var(--bg)' } as const
 
-export type Note = PageNote & { id: number; withImage: boolean }
-const imageOf = (n: Note) => ('element' in n ? n.element.image : n.drawing.image)
+/** images: 사용자가 붙인 그림. withImage를 꺼도 보낸다. */
+export type Note = PageNote & { id: number; withImage: boolean; images?: string[] }
+type NotePatch = Partial<Pick<Note, 'say' | 'ask' | 'withImage' | 'images'>>
+export const elementsOf = (n: PageNote): PickedElement[] => ('element' in n ? [n.element, ...(n.others ?? [])] : [])
+const picturesOf = (n: Note): string[] =>
+  'element' in n ? elementsOf(n).flatMap((e) => e.image ?? []) : [n.drawing.image]
 
 /** 그림(base64 PNG)을 클립보드에 넣는다. */
 export async function copyImage(png: string): Promise<void> {
@@ -59,14 +70,13 @@ export function NotesDialog({
   const only = chats.length === 1 ? chats[0] : undefined
   const to = chats.find((c) => c.key === (picked ?? first)) ?? (picked === undefined ? only : undefined)
   const images: string[] = []
-  const at = notes.map((n) => {
-    const image = n.withImage ? imageOf(n) : undefined
-    return image ? images.push(image) : undefined
-  })
+  const at = notes.map((n) =>
+    [...(n.withImage ? picturesOf(n) : []), ...(n.images ?? [])].map((image) => images.push(image)),
+  )
+  const tooMany = images.length > PAGE_IMAGES_MAX
   const text = notesMessage(notes, at)
-  const ready = state === 'edit' && !!to && notes.every((n) => n.say.trim())
-  const patch = (id: number, p: Partial<Pick<Note, 'say' | 'ask' | 'withImage'>>) =>
-    onChange(notes.map((n) => (n.id === id ? { ...n, ...p } : n)))
+  const ready = state === 'edit' && !!to && !tooMany && notes.every((n) => n.say.trim())
+  const patch = (id: number, p: NotePatch) => onChange(notes.map((n) => (n.id === id ? { ...n, ...p } : n)))
   const drop = (id: number) => {
     const rest = notes.filter((n) => n.id !== id)
     onChange(rest)
@@ -131,9 +141,9 @@ export function NotesDialog({
       onClose={onClose}
       footer={
         <>
-          {failed && (
+          {(failed || tooMany) && (
             <span role="alert" style={{ flex: 1, fontSize: 12, color: 'var(--redtext)' }}>
-              {failed}
+              {tooMany ? t('pick.tooManyImages', { n: PAGE_IMAGES_MAX }) : failed}
             </span>
           )}
           <button onClick={() => copy('text', navigator.clipboard.writeText(text.trimStart()))} style={ghostBtn}>
@@ -161,6 +171,7 @@ export function NotesDialog({
             onPatch={(p) => patch(n.id, p)}
             onCopy={(png) => copy(n.id, copyImage(png))}
             onDrop={() => drop(n.id)}
+            onFail={store.notify}
           />
         ))}
         {chats.length === 0 ? (
@@ -211,14 +222,19 @@ function NoteFields(p: {
   index?: number
   focus: boolean
   copied: boolean
-  onPatch(p: Partial<Pick<Note, 'say' | 'ask' | 'withImage'>>): void
+  onPatch(p: NotePatch): void
+  onFail(e: unknown): void
   onCopy(png: string): void
   onDrop(): void
 }) {
   const { t } = useI18n()
   const { note } = p
-  const image = imageOf(note)
-  const name = 'element' in note ? note.element.selector : t('pick.drawing')
+  const pictures = picturesOf(note)
+  const elements = elementsOf(note)
+  const name =
+    elements.length > 1
+      ? t('pick.elements', { n: elements.length, first: elements[0]!.selector })
+      : (elements[0]?.selector ?? t('pick.drawing'))
   return (
     <div role="group" aria-label={p.index ? `${p.index}. ${name}` : name} className="browser-note">
       {p.index && (
@@ -238,15 +254,17 @@ function NoteFields(p: {
           placeholder={t(note.ask ? 'pick.askHint' : 'pick.sayHint')}
           value={note.say}
           onChange={(e) => p.onPatch({ say: e.target.value })}
+          onPaste={(e) => pastedImages(e, (more) => p.onPatch({ images: [...(note.images ?? []), ...more] }), p.onFail)}
           style={{ ...input, height: 'auto', padding: '8px 12px', lineHeight: 1.5, resize: 'vertical' }}
         />
       </label>
+      <PastedImages images={note.images ?? []} onChange={(images) => p.onPatch({ images })} />
       <div className="browser-note-row">
         <label>
           <input type="checkbox" checked={note.ask === true} onChange={(e) => p.onPatch({ ask: e.target.checked })} />
           {t('pick.ask')}
         </label>
-        {image && 'element' in note && (
+        {pictures.length > 0 && 'element' in note && (
           <label>
             <input
               type="checkbox"
@@ -257,8 +275,8 @@ function NoteFields(p: {
           </label>
         )}
         <span style={{ flex: 1 }} />
-        {image && (
-          <button type="button" className="text" onClick={() => p.onCopy(image)}>
+        {pictures[0] && (
+          <button type="button" className="text" onClick={() => p.onCopy(pictures[0]!)}>
             {t(p.copied ? 'pick.copied' : 'pick.copyImage')}
           </button>
         )}
@@ -266,22 +284,24 @@ function NoteFields(p: {
           {t('pick.drop')}
         </button>
       </div>
-      {image ? (
+      {pictures.map((image, i) => (
         <img
+          key={i}
           alt=""
           src={`data:image/png;base64,${image}`}
           style={{
             ...box,
             alignSelf: 'flex-start',
             maxWidth: '100%',
-            maxHeight: 200,
+            maxHeight: elements.length > 1 ? 90 : 200,
             objectFit: 'contain',
             opacity: note.withImage ? 1 : 0.35,
           }}
         />
-      ) : (
+      ))}
+      {elements.some((e) => !e.image) && (
         <p style={{ margin: 0, fontSize: 12, color: 'var(--text4)' }}>
-          {t('element' in note && note.element.noImage === 'secret' ? 'pick.secret' : 'pick.noImage')}
+          {t(elements.some((e) => e.noImage === 'secret') ? 'pick.secret' : 'pick.noImage')}
         </p>
       )}
     </div>

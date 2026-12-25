@@ -1,6 +1,12 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { pickOnce, type Mouse, type Picked } from '@pitter/browser'
-import { addressOf, type PickedElement } from '@pitter/protocol'
+import { markElements, pickOnce, stepElement, withFrames, type Cdp, type Picked } from '@pitter/browser'
+import {
+  addressOf,
+  type BrowserMark,
+  type BrowserPage,
+  type BrowserPickStep,
+  type PickedElement,
+} from '@pitter/protocol'
 import type { BrowserAgents } from './browser-agent.js'
 import type { BrowserService } from './browser.js'
 import { readDocUrl } from './browser-docs.js'
@@ -12,6 +18,8 @@ const OLD_MS = 2000
 /** 사용자가 맥의 krill 창에 보이는 페이지에서 요소를 고르게 한다. 한 번에 하나만 고른다. */
 export class BrowserPicker {
   private last: { stop: AbortController; done: Promise<unknown> } | undefined
+  /** 번호를 붙여 둔 페이지. 요소를 찍기 전에 지운다. */
+  private readonly marked = new Set<string>()
 
   constructor(
     private readonly browser: BrowserService,
@@ -35,11 +43,57 @@ export class BrowserPicker {
     }
   }
 
-  private async pickNow(pageId: string, signal: AbortSignal, abort: () => void): Promise<PickedElement | undefined> {
-    const page = () => {
-      const p = this.agents.pickable(pageId)
-      return p && !p.sleeping && !p.error ? p : undefined
+  /** 고른 요소의 바깥이나 안의 요소. 페이지가 정지 화면에 가려 있으므로 그림은 화면이 스스로 자른다. */
+  async step(pageId: string, step: BrowserPickStep): Promise<PickedElement | undefined> {
+    const picked = await this.after(pageId, () =>
+      this.browser.isMine(pageId)
+        ? this.attached(pageId, (cdp) => withFrames(cdp, (f) => stepElement(cdp, f, step)))
+        : this.agents.stepOne(pageId, step),
+    )
+    const now = this.page(pageId)
+    return picked && now ? shaped(picked, now) : undefined
+  }
+
+  /** 이 페이지에 붙인 번호를 바꾼다. 화면은 요소를 고른 뒤마다 다시 붙인다. */
+  mark(pageId: string, marks: BrowserMark[]): Promise<void> {
+    return this.after(pageId, () => this.markNow(pageId, marks))
+  }
+
+  private async markNow(pageId: string, marks: BrowserMark[]): Promise<void> {
+    if (!marks.length && !this.marked.has(pageId)) return
+    if (marks.length) this.marked.add(pageId)
+    else this.marked.delete(pageId)
+    if (this.browser.isMine(pageId))
+      await this.attached(pageId, (cdp) => withFrames(cdp, (f) => markElements(cdp, f, marks)))
+    else await this.agents.mark(pageId, marks)
+  }
+
+  private page(pageId: string): BrowserPage | undefined {
+    const p = this.agents.pickable(pageId)
+    return p && !p.sleeping && !p.error ? p : undefined
+  }
+
+  /** 디버거는 한 곳에서만 쓰므로 앞의 일이 끝난 다음에 한다. 고르는 중이면 다 고를 때까지 기다린다. */
+  private async after<T>(pageId: string, work: () => Promise<T>): Promise<T> {
+    const old = this.last
+    const stop = new AbortController()
+    // 뒤에 온 고르기가 이 일을 밀어내면, 이 일이 기다리는 고르기를 끝낸다.
+    stop.signal.addEventListener('abort', () => old?.stop.abort())
+    const run = Promise.resolve(old?.done).then(() => {
+      if (!this.page(pageId)) throw new BrowserError('page_closed', `고를 수 있는 페이지가 아니다: ${pageId}`)
+      return work()
+    })
+    const mine = { stop, done: run.catch(() => {}) }
+    this.last = mine
+    try {
+      return await run
+    } finally {
+      if (this.last === mine) this.last = undefined
     }
+  }
+
+  private async pickNow(pageId: string, signal: AbortSignal, abort: () => void): Promise<PickedElement | undefined> {
+    const page = () => this.page(pageId)
     if (!page()) throw new BrowserError('page_closed', `고를 수 있는 페이지가 아니다: ${pageId}`)
     const watch = () => {
       if (!page()) abort()
@@ -49,32 +103,38 @@ export class BrowserPicker {
     try {
       this.browser.focus(pageId)
       const picked = this.browser.isMine(pageId)
-        ? await this.mine(pageId, signal, mouse)
+        ? await this.attached(pageId, (cdp) => pickOnce(cdp, signal, mouse))
         : await this.agents.pickOne(pageId, signal, mouse)
       const now = page()
       if (!picked || signal.aborted || !now) return undefined
-      const { rect, secret, url, ...rest } = picked
+      // 붙여 둔 번호가 그림에 들어가지 않게 한다.
+      await this.markNow(pageId, []).catch(() => {})
+      const { rect, secret } = picked
       const image = secret || !rect ? '' : await this.browser.shot(pageId, rect).catch(() => '')
       // 찍는 사이 다른 쪽이 가져갔으면 보여 주지 않는다.
       if (signal.aborted || !page()) return undefined
-      return {
-        url: addressOf(now),
-        ...(url === now.url ? {} : { frame: readDocUrl(url)?.path ?? url }),
-        ...rest,
-        ...(image ? { image } : { noImage: secret ? 'secret' : 'failed' }),
-      }
+      return shaped(picked, now, image)
     } finally {
       mouse.done()
       this.browser.off('pages', watch)
     }
   }
 
-  private async mine(pageId: string, signal: AbortSignal, mouse: Mouse): Promise<Picked | undefined> {
+  private async attached<T>(pageId: string, work: (cdp: Cdp) => Promise<T>): Promise<T> {
     const { cdp, done } = await this.browser.inspect(pageId)
     try {
-      return await pickOnce(cdp, signal, mouse)
+      return await work(cdp)
     } finally {
       done()
     }
+  }
+}
+
+function shaped({ rect: _rect, secret, url, ...rest }: Picked, now: BrowserPage, image = ''): PickedElement {
+  return {
+    ...rest,
+    url: addressOf(now),
+    ...(url === now.url ? {} : { frame: readDocUrl(url)?.path ?? url }),
+    ...(image ? { image } : { noImage: secret ? 'secret' : 'failed' }),
   }
 }

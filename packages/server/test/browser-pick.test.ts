@@ -22,6 +22,7 @@ async function rig() {
   const store = { getSetting: <T>(_k: string, f: T) => f, setSetting: () => {} }
   /** 고른 것을 넣는 손. 신호가 오면 고르지 않은 것으로 끝난다. */
   let choose: (p: Picked | undefined) => void = () => {}
+  const marks: string[][] = []
   const driver: Driver = {
     run: async () => ({ receipt: {} }),
     control: async () => {},
@@ -31,6 +32,8 @@ async function rig() {
         choose = r
         signal.addEventListener('abort', () => r(undefined))
       }),
+    stepOne: async () => PICKED,
+    mark: async (m) => void marks.push(m.map((x) => x.label)),
     dispose: () => {},
   }
   const browser = new BrowserService({ store, host: fake.host, pitterPorts: () => [] })
@@ -39,7 +42,7 @@ async function rig() {
   const { id } = agents.create({ name: '조사' })
   await agents.act(agents.start(id).id, { open: 'https://a.example/' })
   fake.events.state(`${id}-p1`, { url: 'https://a.example/', loading: false })
-  return { fake, browser, agents, picker, id, page: `${id}-p1`, choose: (p?: Picked) => choose(p) }
+  return { fake, browser, agents, picker, marks, id, page: `${id}-p1`, choose: (p?: Picked) => choose(p) }
 }
 
 /** 내 탭에 붙는 CDP. 검사를 켜면 바로 Esc를 누른 것으로 친다. */
@@ -145,4 +148,54 @@ test('고르는 중에 폰이 가져가거나 공간이 끝나거나 다시 고�
   await agents.finish(id)
   expect(await c).toBeUndefined()
   choose()
+})
+
+test('붙여 둔 번호는 그림을 찍기 전에 지우고, 고르는 중에 온 번호는 다 고른 뒤에 붙인다', async () => {
+  const { agents, fake, picker, marks, id, page, choose } = await rig()
+  await agents.take(id)
+  const mark = (label: string) => ({ label, selector: '#b' })
+  // 붙인 적이 없으면 지울 것도 없다.
+  await picker.mark(page, [])
+  expect(marks).toEqual([])
+  await picker.mark(page, [mark('1')])
+  const shot = fake.host.shot
+  fake.host.shot = async (...a) => {
+    marks.push(['찍음'])
+    return shot(...a)
+  }
+  const one = picker.pick(page, live())
+  await soon()
+  const later = picker.mark(page, [mark('1'), mark('2')])
+  await soon()
+  choose(PICKED)
+  await one
+  await later
+  expect(marks).toEqual([['1'], [], ['찍음'], ['1', '2']])
+})
+
+test('기다리는 번호가 있어도 다시 고르면 앞의 고르기가 바로 끝난다', async () => {
+  const { agents, picker, id, page, choose } = await rig()
+  await agents.take(id)
+  const one = picker.pick(page, live())
+  await soon()
+  const later = picker.mark(page, [])
+  const two = picker.pick(page, live())
+  expect(await Promise.race([one.then(() => '끝'), new Promise((r) => setTimeout(r, 500, '멈춤'))])).toBe('끝')
+  await later
+  await soon()
+  choose(PICKED)
+  expect(await two).toMatchObject({ selector: '#b' })
+})
+
+test('바깥 요소로 옮기면 그림 없이 주고, 고를 수 없는 페이지는 거절한다', async () => {
+  const { agents, picker, id, page } = await rig()
+  await expect(picker.step(page, { from: 'f:5', to: 'parent' })).rejects.toThrow(code('page_closed'))
+  await agents.take(id)
+  expect(await picker.step(page, { from: 'f:5', to: 'parent' })).toEqual({
+    url: 'https://a.example/',
+    selector: '#b',
+    html: PICKED.html,
+    styles: {},
+    noImage: 'failed',
+  })
 })

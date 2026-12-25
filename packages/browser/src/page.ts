@@ -1,4 +1,4 @@
-import type { BrowserPageAction, BrowserPick, BrowserReceipt } from '@pitter/protocol'
+import type { BrowserMark, BrowserPageAction, BrowserPick, BrowserPickStep, BrowserReceipt } from '@pitter/protocol'
 import type { Cdp } from './cdp.js'
 import { ActionError } from './errors.js'
 import { Frames, type FrameRef, type Page } from './frames.js'
@@ -15,7 +15,7 @@ import {
   setGuard,
 } from './in-page.js'
 import { parseKeys } from './keys.js'
-import { pickElement, type Mouse, type Picked } from './pick.js'
+import { markElements, pickElement, stepElement, type Mouse, type Picked } from './pick.js'
 import {
   parsePick,
   PICK_CALL,
@@ -187,6 +187,16 @@ export class PageDriver {
     } finally {
       if (this.picking === mine) this.picking = undefined
     }
+  }
+
+  async stepOne(step: BrowserPickStep): Promise<Picked | undefined> {
+    await this.begin()
+    return stepElement(this.cdp, this.frames, step)
+  }
+
+  async mark(marks: BrowserMark[]): Promise<void> {
+    await this.begin()
+    await markElements(this.cdp, this.frames, marks)
   }
 
   /** 원격 화면의 입력. 원격이 조작할 때만 듣는다. */

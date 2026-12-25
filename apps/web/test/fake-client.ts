@@ -17,6 +17,7 @@ import type {
   BrowserSend,
   BrowserSitePermissions,
   BrowserVisit,
+  BrowserMark,
   PickedElement,
   DeviceSummary,
   HostSummary,
@@ -183,6 +184,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const visits: BrowserVisit[] = []
   const screens: FakeScreen[] = []
   const picks: ((e: PickedElement | null) => void)[] = []
+  /** 바깥이나 안으로 옮길 때 차례로 줄 요소. */
+  const steps: PickedElement[] = []
+  const marks: BrowserMark[][] = []
   const elements: BrowserSend[] = []
   const browserFail: { error?: Error } = {}
   const computerCalls: string[] = []
@@ -607,6 +611,11 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
           })
         })
       },
+      pickStep: async (id, s) => {
+        await browser(`step ${id} ${s.from} ${s.to}`)
+        return steps.shift() ?? null
+      },
+      mark: async (_id, m) => void marks.push(m),
       send: async (m) => {
         await browser('send')
         elements.push(m)
@@ -914,6 +923,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     visits,
     /** 고르기를 끝내는 손과, 채팅에 보낸 요소. */
     picks,
+    steps,
+    marks,
     elements,
     screens,
     browserFail,

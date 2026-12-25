@@ -179,6 +179,8 @@ test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async ()
     ['DELETE', `${P}/me-p1`],
     ['POST', '/api/v1/browser/login/reset'],
     ['POST', `${P}/me-p1/pick`],
+    ['POST', `${P}/me-p1/pick/step`, { from: 'f:1', to: 'parent' }],
+    ['PUT', `${P}/me-p1/marks`, { marks: [] }],
     ['POST', `${P}/me-p1/act`, { do: 'forward' }],
     ['GET', '/api/v1/browser/history'],
     ['DELETE', '/api/v1/browser/history'],
