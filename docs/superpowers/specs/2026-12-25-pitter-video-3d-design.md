@@ -1,7 +1,7 @@
 # Pitter 3D 장면 설계
 
 - 날짜: 2026-12-25
-- 상태: 검토 대기
+- 상태: D1 구현함. D2와 D3는 하지 않았다
 - 앞 설계: [영상 엔진 설계](2026-12-25-pitter-video-engine-design.md). 거기서 "이번에 하지 않는 것"으로 둔 3D를 잇는다.
 - 원본: 비공개 저장소 `inho-team/videos`의 `engine/crates/vengine-3d`(커밋 `1157b625`)
 
@@ -202,6 +202,17 @@ pitter video model <모델.sculta> [--out <glb>] [--json]
 - 엔진 실행 파일의 크기와 빌드 시간이 얼마나 느는지
 - 더해지는 Rust 크레이트의 라이선스
 - Finder에서 켠 앱이 Homebrew 밖(nvm 등)에 설치한 Node와 Sculta를 찾는지
+
+### D1에서 확인한 것
+
+| 확인 | 결과 |
+| --- | --- |
+| 격리한 데이터 폴더로 띄운 앱에서 `check --deep`·`draft`·`frame`·`render --wait` | 예제가 1920×1080, 5.7초 MP4로 나온다 |
+| 없는 노드를 적은 회차 | `check --deep`이 있는 이름을 알리고, 렌더 작업은 실패로 끝난다 |
+| 엔진 실행 파일 크기 | 13.3MB에서 19.0MB |
+| 새 크레이트의 라이선스 | 모두 MIT, Apache-2.0, BSD, Zlib, ISC, CC0 같은 허용적 라이선스 |
+| GitHub 맥 실행기의 GPU | 확인하지 않았다. 푸시한 뒤 CI에서 본다 |
+| 설치본(dmg)에서 렌더 | 확인하지 않았다 |
 
 ## 완료 기준
 

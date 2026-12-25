@@ -78,7 +78,7 @@ A line that starts with `!` after `끝남` names sentences that did not match th
 
 ## Not available
 
-`model3d` scenes, automatic review of a finished video, shorts, thumbnails and channel themes are not part of this engine. Map scenes need map data on that Mac; if `check` says that it is missing, tell the user.
+Automatic review of a finished video, shorts, thumbnails and channel themes are not part of this engine. `model3d` scenes draw only GLB files: CAD solids, `.3dm` files, physics and Blender renders do not work, and there is no Pitter command that makes a GLB. Map scenes need map data on that Mac; if `check` says that it is missing, tell the user.
 
 ## Errors
 

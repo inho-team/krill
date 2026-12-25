@@ -194,6 +194,7 @@ pub fn draw_frame(
         Pixmap::new(size.0, size.1).ok_or_else(|| Error::Scene("프레임 크기가 0이다".into()))?;
     let mut boxes = Vec::new();
     comp.draw(&mut pm, t, frame, &mut boxes);
+    comp.drawn()?;
     let ctx = comp.ctx(t, frame);
     for o in overlays {
         o.draw(&mut pm, &ctx, &mut boxes);
