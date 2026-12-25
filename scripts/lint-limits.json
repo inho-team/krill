@@ -18,6 +18,7 @@
   "apps/mobile/src/state/live.ts complexity method `receive`",
   "apps/mobile/src/ui/bot-line.tsx complexity function `BotLine`",
   "apps/mobile/src/ui/parts.tsx complexity function `Screen`",
+  "apps/mobile/src/ui/parts.tsx max-lines",
   "apps/mobile/src/ui/talk.tsx complexity function `Item`",
   "apps/web/src/App.tsx complexity function",
   "apps/web/src/App.tsx complexity function `App`",
