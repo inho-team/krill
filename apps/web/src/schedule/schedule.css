@@ -60,8 +60,8 @@
 }
 .kr .sc .primary,
 .kr .sc-grid button[aria-pressed='true'] {
-  background: var(--accent);
-  color: #191611;
+  background: var(--accent-fill);
+  color: var(--accent-on);
   font-weight: 600;
 }
 .sc-body {

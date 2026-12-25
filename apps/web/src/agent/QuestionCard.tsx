@@ -316,8 +316,8 @@ export function QuestionCard({
                     borderRadius: mobile ? 10 : 6,
                     fontSize: mobile ? 14 : 12.5,
                     fontWeight: 500,
-                    background: 'var(--accent)',
-                    color: '#1b1c1f',
+                    background: 'var(--accent-fill)',
+                    color: 'var(--accent-on)',
                     opacity: ready ? 1 : 0.45,
                   }
             }

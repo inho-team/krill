@@ -58,7 +58,7 @@
   flex: 1;
   min-width: 120px;
   overflow-wrap: anywhere;
-  color: #f2685e;
+  color: var(--redtext);
   user-select: text;
 }
 .kr .scene-bar button,
@@ -123,6 +123,6 @@
   color: var(--muted);
 }
 .kr .scene-list li > button.scene-danger:not(.scene-open) {
-  border-color: #f2685e;
-  color: #f2685e;
+  border-color: var(--redtext);
+  color: var(--redtext);
 }

@@ -1,17 +1,13 @@
 .ch-mode {
-  --ch-rail: #47204f;
-  --ch-side: #342438;
-  --ch-selected: #72407f;
-  --ch-ink: #f7eefa;
-  --ch-secondary: #d4bed9;
+  --ch-rail: var(--brand-bar);
+  --ch-side: var(--brand-side);
+  --ch-selected: var(--brand-selected);
+  --ch-on: var(--brand-on);
+  --ch-ink: var(--brand-ink);
+  --ch-secondary: var(--brand-muted);
 }
 .light .ch-mode {
-  --ch-rail: #682971;
-  --ch-side: #f0e6f1;
-  --ch-selected: #702979;
-  --ch-ink: #332238;
-  --ch-secondary: #684f6d;
-  --bg: #fff;
+  --bg: var(--deep);
 }
 .ch-top,
 .ch-head,
@@ -27,7 +23,7 @@
 }
 .ch-mode .ch-top {
   background: var(--ch-rail);
-  color: white;
+  color: var(--ch-on);
   min-height: max(44px, env(titlebar-area-height, 0px));
   justify-content: center;
   position: relative;
@@ -43,13 +39,13 @@
 .ch-top input[type='search'] {
   background: none;
   border: none;
-  color: white;
+  color: var(--ch-on);
   flex: 1;
   min-width: 0;
   height: 30px;
 }
 .ch-top input::placeholder {
-  color: #f6eff9;
+  color: color-mix(in srgb, var(--ch-on) 85%, var(--ch-rail));
 }
 .ch-mode .ch-top button {
   position: absolute;
@@ -66,10 +62,10 @@
 }
 .ch-mode .rail {
   background: var(--ch-rail);
-  --muted: #f6eafa;
+  --muted: color-mix(in srgb, var(--ch-on) 88%, var(--ch-rail));
   --active: #ffffff32;
   --hover: #ffffff25;
-  --text: white;
+  --text: var(--ch-on);
   --line: transparent;
 }
 .ch-mode .rail-items {
@@ -114,7 +110,7 @@
 }
 .ch-list .ch-row[aria-pressed='true'] {
   background: var(--ch-selected);
-  color: white;
+  color: var(--ch-on);
   font-weight: 650;
 }
 .ch-list .ch-row[aria-current='true'] {
@@ -177,8 +173,8 @@
   padding-inline: 8px;
 }
 .ch-mode .tab-strip [data-active='true'] {
-  background: var(--tagpurple);
-  color: var(--purple);
+  background: var(--pick);
+  color: var(--brand-ink);
 }
 .ch-mode [data-agent-pane] [role='log'],
 .ch-mode [data-agent-pane] div:has(> [data-composer]) {
@@ -206,8 +202,8 @@
   height: 34px;
   display: grid;
   place-items: center;
-  background: var(--tagpurple);
-  color: var(--purple);
+  background: var(--pick);
+  color: var(--brand-ink);
   border-radius: 8px;
 }
 .ch-mode [data-item='user'] > div:last-child {

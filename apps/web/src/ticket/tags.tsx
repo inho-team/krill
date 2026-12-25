@@ -5,7 +5,7 @@ import type { CSSProperties } from 'react'
 const TAGS: Record<string, { bg: string; fg: string }> = {
   gui: { bg: 'var(--tagblue)', fg: 'var(--blue)' },
   editor: { bg: 'var(--taggreen)', fg: 'var(--green)' },
-  windows: { bg: 'var(--tagamber)', fg: '#E8B86B' },
+  windows: { bg: 'var(--tagamber)', fg: 'var(--hash)' },
   wiki: { bg: 'var(--tagpurple)', fg: 'var(--purple)' },
 }
 export const KNOWN_TAGS = ['GUI', 'Editor', 'Windows', 'Wiki', 'Release']
@@ -25,7 +25,7 @@ export function TagPill({ tag, style }: { tag: string; style?: CSSProperties }) 
 /** 칸반 열 점 색(시안 4.7절). */
 export const STATUS_DOT: Record<TicketStatus, string> = {
   todo: 'var(--muted2)',
-  progress: 'var(--accent)',
+  progress: 'var(--hash)',
   review: 'var(--purple)',
   done: 'var(--blue)',
 }
@@ -37,7 +37,7 @@ export const LIST_ORDER: TicketStatus[] = ['progress', 'todo', 'review', 'done']
 export function assigneeDot(m: Member | undefined, agents: Record<string, AgentSummary[]>): string {
   if (!m) return 'var(--muted2)'
   const s = memberStatus(m, agents)
-  return s === 'need' ? '#F2685E' : s === 'work' ? 'var(--accent)' : s === 'done' ? 'var(--blue)' : 'var(--muted2)'
+  return s === 'need' ? '#F2685E' : s === 'work' ? 'var(--hash)' : s === 'done' ? 'var(--blue)' : 'var(--muted2)'
 }
 
 export const assigneeOf = (t: Ticket, members: Member[]) =>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { ACCENTS, DEFAULT_SETTINGS, mergeSettings, SettingsPatch } from '../src/index.js'
+import { ACCENTS, DEFAULT_SETTINGS, mergeSettings, readStoredSettings, SettingsPatch, SKINS } from '../src/index.js'
 
 describe('설정', () => {
   test('링크 설정이 없는 기기는 메뉴를 띄우고 다른 설정을 바꿔도 선택을 보존한다', () => {
@@ -22,7 +22,8 @@ describe('설정', () => {
 
   test('기본값', () => {
     expect(DEFAULT_SETTINGS.theme).toBe('dark')
-    expect(DEFAULT_SETTINGS.accent).toBe(ACCENTS[0])
+    expect(DEFAULT_SETTINGS.skin).toBe('pitter')
+    expect(DEFAULT_SETTINGS.accent).toBe('skin')
     expect(DEFAULT_SETTINGS.terminalSize).toBe(14)
     expect(DEFAULT_SETTINGS.notify).toEqual({
       needsYou: true,
@@ -150,4 +151,23 @@ test('이전 설정에는 Enter와 대기열을 적용하며 잘못된 키를 �
   const saved = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse(choice))
   expect(mergeSettings(saved, { chatSendShortcut: 'invalid', theme: 'light' })).toMatchObject(choice)
   expect(SettingsPatch.safeParse({ chatSendShortcut: 'alt-enter' }).success).toBe(false)
+})
+
+test('스킨이 없던 설정은 기본 스킨으로 읽고, 직접 고른 것이 분명한 강조색만 남긴다', () => {
+  const old = { theme: 'light', terminalSize: 16 }
+  expect(readStoredSettings({ ...old, accent: '#8FB4FF' })).toMatchObject({ ...old, skin: 'pitter', accent: '#8FB4FF' })
+  // 옛 기본값이라 골랐는지 알 수 없다.
+  expect(readStoredSettings({ ...old, accent: ACCENTS[0] })).toMatchObject({ ...old, skin: 'pitter', accent: 'skin' })
+  expect(readStoredSettings(null)).toEqual(DEFAULT_SETTINGS)
+})
+
+test('강조색을 고르면 스킨을 바꿔도 남고 스킨의 색으로 되돌릴 수 있다', () => {
+  const gold = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse({ accent: ACCENTS[0] }))
+  // 새로 고른 금색은 저장한 뒤 다시 읽어도 남는다.
+  expect(readStoredSettings(JSON.parse(JSON.stringify(gold))).accent).toBe(ACCENTS[0])
+  for (const skin of SKINS)
+    expect(mergeSettings(gold, SettingsPatch.parse({ skin }))).toMatchObject({ skin, accent: ACCENTS[0] })
+  expect(mergeSettings(gold, SettingsPatch.parse({ accent: 'skin' })).accent).toBe('skin')
+  expect(SettingsPatch.safeParse({ skin: 'neon' }).success).toBe(false)
+  expect(mergeSettings(DEFAULT_SETTINGS, { skin: 'neon' }).skin).toBe('pitter')
 })

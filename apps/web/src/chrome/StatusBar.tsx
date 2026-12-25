@@ -85,7 +85,7 @@ export function StatusBar({
                     style={{
                       fontSize: 12,
                       fontWeight: 600,
-                      color: pct !== undefined && pct >= 80 ? '#F2685E' : 'var(--text)',
+                      color: pct !== undefined && pct >= 80 ? 'var(--redtext)' : 'var(--text)',
                     }}
                   >
                     {pct ?? '–'}

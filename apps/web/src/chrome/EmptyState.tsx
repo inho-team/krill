@@ -9,7 +9,13 @@ export function NoHosts({ onConnectLocal, onAdd }: { onConnectLocal(): void; onA
       <span style={{ fontSize: 12, lineHeight: 1.5 }}>{t('empty.noHostsBody')}</span>
       <button
         onClick={onConnectLocal}
-        style={{ height: 30, borderRadius: 8, background: 'var(--accent)', color: '#1A1408', fontWeight: 600 }}
+        style={{
+          height: 30,
+          borderRadius: 8,
+          background: 'var(--accent-fill)',
+          color: 'var(--accent-on)',
+          fontWeight: 600,
+        }}
       >
         {t('empty.connectThisMac')}
       </button>

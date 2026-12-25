@@ -7,14 +7,11 @@
   --chat-muted: var(--ch-secondary);
   --chat-faint: var(--ch-secondary);
   --chat-primary: var(--ch-selected);
-  --chat-primary-text: var(--ch-ink);
+  --chat-primary-text: var(--ch-on);
   --chat-composer-line: color-mix(in srgb, var(--ch-secondary) 32%, transparent);
   --chat-composer: color-mix(in srgb, var(--ch-side) 25%, var(--bg));
   --chat-bubble: color-mix(in srgb, var(--ch-selected) 22%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--ch-secondary) 16%, transparent);
-}
-.light .kr.ch-mode .chat {
-  --chat-primary-text: var(--bg);
 }
 .kr.ch-mode .chat [data-composer]:focus-within {
   outline: 1px solid var(--ch-secondary);

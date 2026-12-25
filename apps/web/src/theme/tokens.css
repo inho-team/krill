@@ -1,12 +1,65 @@
-/* 색 토큰. 이름은 시안(01-design-mockup 3.1절)을 따르고, 다크 값은 orca 앱 화면의 중립 회색(본문 #272727, 옆 패널 #2d2d2d)에 맞췄다. 다크가 기본, html.light(설정 테마)면 라이트. 강조색은 --pitter-accent. */
+/* 색 토큰. 스킨마다 다른 색(바탕, 글자, 선, 강조)은 skins.css에 있고, 여기에는 모든 스킨에서 같은 상태·분류 색만 둔다.
+   다크가 기본, html.light(설정 테마)면 라이트. 강조색을 직접 고르면 --pitter-accent*가 스킨의 강조색을 덮는다. */
+@import './skins.css';
+:root,
 .kr,
 .terminal-colors [data-terminal-mode='dark'],
 .code-editor[data-editor-theme='dark'] {
   --engc: #e39a6b;
-  --bg: #272727;
   --terminal-divider: #3f3f46;
   --pane-warning: #eab308;
   --pane-warning-text: var(--pane-warning);
+  --green: #7fd1a0;
+  --blue: #8fb4ff;
+  --purple: #c9a2f2;
+  --hash: #e8c468;
+  --ref: #f39a8d;
+  --redtext: #f8a59e;
+  --redbg: #432e2d;
+  --redrow: #352a2a;
+  --redline: #7a4744;
+  --tagblue: #33415c;
+  --taggreen: #2f4438;
+  --tagamber: #463a28;
+  --tagpurple: #443857;
+  --amberline: #6a5634;
+  --amberbg: #40372a;
+  --amberrow: #353028;
+  /* 글자·선·점에 쓰는 강조. 단추의 바탕은 --accent-fill, 그 위의 글자는 --accent-on이다. */
+  --accent: var(--pitter-accent, var(--skin-accent));
+  --accent-fill: var(--pitter-accent-fill, var(--skin-accent-fill));
+  --accent-on: var(--pitter-accent-on, var(--skin-accent-on));
+}
+:root.light,
+.kr.light,
+.light .kr,
+.terminal-colors [data-terminal-mode='light'],
+.code-editor[data-editor-theme='light'] {
+  --engc: #a9521f;
+  --terminal-divider: #d4d4d8;
+  --pane-warning: #ca8a04;
+  --pane-warning-text: color-mix(in srgb, var(--pane-warning) 70%, #0a0a0a);
+  --green: #1e7446;
+  --blue: #2d5bc9;
+  --purple: #7442b8;
+  --hash: #8f6300;
+  --ref: #b4432f;
+  --redtext: #b3261e;
+  --redbg: #fbe8e6;
+  --redrow: #fdf1f0;
+  --redline: #f0c2bd;
+  --tagblue: #e5ecfb;
+  --taggreen: #e2f3e8;
+  --tagamber: #f9edd8;
+  --tagpurple: #efe6f9;
+  --amberline: #e8cf9f;
+  --amberbg: #f9edd8;
+  --amberrow: #fdf7ec;
+}
+/* 터미널 색 미리 보기와, 편집기 테마를 어둡게·밝게로 직접 고른 편집기는 스킨을 따르지 않는다. */
+.terminal-colors [data-terminal-mode='dark'],
+.code-editor[data-editor-theme='dark'] {
+  --bg: #272727;
   --panel: #2d2d2d;
   --surface: #313131;
   --hover: #363636;
@@ -22,35 +75,13 @@
   --muted: #b4b4b4;
   --muted2: #a0a0a0;
   --muted3: #949494;
-  --green: #7fd1a0;
-  --blue: #8fb4ff;
-  --purple: #c9a2f2;
-  --hash: #e8c468;
-  --ref: #f39a8d;
-  --redtext: #f8a59e;
-  --redbg: #432e2d;
-  --redrow: #352a2a;
-  --redline: #7a4744;
-  --tagblue: #33415c;
-  --taggreen: #2f4438;
-  --tagamber: #463a28;
-  --tagpurple: #443857;
   --taggray: #434343;
-  --amberline: #6a5634;
-  --amberbg: #40372a;
-  --amberrow: #353028;
   --menu: #333333;
-  --accent: var(--pitter-accent, #e8b86b);
+  --accent: var(--pitter-accent-fill, #e8b86b);
 }
-.kr.light,
-.light .kr,
 .terminal-colors [data-terminal-mode='light'],
 .code-editor[data-editor-theme='light'] {
-  --engc: #b4592c;
   --bg: #fafaf8;
-  --terminal-divider: #d4d4d8;
-  --pane-warning: #ca8a04;
-  --pane-warning-text: color-mix(in srgb, var(--pane-warning) 70%, #0a0a0a);
   --panel: #f3f3f0;
   --surface: #ffffff;
   --hover: #e9e9e5;
@@ -66,24 +97,18 @@
   --muted: #6a6f79;
   --muted2: #8d9199;
   --muted3: #a3a6ac;
-  --green: #1e8049;
-  --blue: #2d5bc9;
-  --purple: #7442b8;
-  --hash: #956800;
-  --ref: #b4432f;
-  --redtext: #b3261e;
-  --redbg: #fbe8e6;
-  --redrow: #fdf1f0;
-  --redline: #f0c2bd;
-  --tagblue: #e5ecfb;
-  --taggreen: #e2f3e8;
-  --tagamber: #f9edd8;
-  --tagpurple: #efe6f9;
   --taggray: #ecece8;
-  --amberline: #e8cf9f;
-  --amberbg: #f9edd8;
-  --amberrow: #fdf7ec;
   --menu: #ffffff;
+  --accent: var(--pitter-accent, #7d5700);
+}
+.brand-mark-fold {
+  fill: #fff4e6;
+}
+.light .brand-mark-fold {
+  fill: #111827;
+}
+.kr {
+  accent-color: var(--accent-fill);
 }
 /* 줄 높이를 정하지 않으면 한글과 영문의 글꼴 높이가 달라 나란한 글자의 밑선이 어긋난다. */
 .kr {
@@ -109,7 +134,7 @@ body,
   height: 100%;
 }
 body {
-  background: var(--bg, #272727);
+  background: var(--bg);
   /* macOS가 획을 두껍게 덧그려 받침이 뭉치는 것을 막는다. */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -161,7 +186,7 @@ a,
   color: var(--blue);
 }
 .kr a:hover {
-  color: #b9d0ff;
+  color: color-mix(in srgb, var(--blue) 60%, var(--text));
 }
 .kr button {
   font: inherit;

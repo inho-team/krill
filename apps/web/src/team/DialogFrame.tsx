@@ -107,8 +107,8 @@ export const primaryBtn = {
   height: 36,
   padding: '0 18px',
   borderRadius: 8,
-  background: 'var(--accent)',
-  color: '#1A1408',
+  background: 'var(--accent-fill)',
+  color: 'var(--accent-on)',
   fontSize: 13,
   fontWeight: 600,
 } as const

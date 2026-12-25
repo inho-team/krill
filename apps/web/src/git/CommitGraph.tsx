@@ -150,7 +150,7 @@ function RefChip({ r, lane, unpushed }: { r: GitRef; lane: number; unpushed?: bo
         ? { background: 'transparent', color: laneColor, borderColor: laneColor }
         : r.kind === 'remote'
           ? { background: 'var(--hover)', color: 'var(--text4)', borderColor: 'var(--line3)' }
-          : { background: 'var(--tagamber)', color: '#E8B86B', borderColor: 'var(--amberline)' }
+          : { background: 'var(--tagamber)', color: 'var(--hash)', borderColor: 'var(--amberline)' }
   const prefix = unpushed ? '' : r.kind === 'remote' ? '☁ ' : r.kind === 'tag' ? '⌂ ' : ''
   return (
     <span

@@ -96,7 +96,7 @@ export function NewTabSheet({
                 width: 9,
                 height: 9,
                 borderRadius: '50%',
-                background: s.status === 'attention' ? '#F2685E' : 'var(--accent)',
+                background: s.status === 'attention' ? '#F2685E' : 'var(--hash)',
               }}
             />
           }

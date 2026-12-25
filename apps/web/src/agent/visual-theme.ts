@@ -8,7 +8,8 @@ const TOKENS: Record<string, string> = {
   '--card-foreground': '--text',
   '--popover': '--menu',
   '--popover-foreground': '--text',
-  '--primary': '--accent',
+  '--primary': '--accent-fill',
+  '--primary-foreground': '--accent-on',
   '--secondary': '--hover',
   '--secondary-foreground': '--text',
   '--muted': '--panel',
@@ -31,7 +32,6 @@ const TOKENS: Record<string, string> = {
 export function readVisualTheme(el: Element): VisualTheme {
   const style = getComputedStyle(el)
   const tokens: Record<string, string> = {
-    '--primary-foreground': '#1a1408',
     '--radius': '8px',
     '--font-sans': style.fontFamily || 'system-ui, sans-serif',
     '--font-mono': "'JetBrains Mono', ui-monospace, monospace",

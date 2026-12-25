@@ -151,7 +151,7 @@ function ResourcesTool({ client, hosts, openTerminals, nameOf }: Props) {
                 <span
                   style={{
                     width: `${Math.min(100, percent)}%`,
-                    background: percent >= 90 ? 'var(--redtext)' : percent >= 75 ? 'var(--accent)' : 'var(--green)',
+                    background: percent >= 90 ? 'var(--redtext)' : percent >= 75 ? 'var(--hash)' : 'var(--green)',
                   }}
                 />
               </div>

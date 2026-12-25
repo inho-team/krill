@@ -1,79 +1,53 @@
-/** DESIGN.md의 값. test/tokens.test.ts가 문서와 같은지 확인한다. */
-const dark = {
-  canvas: '#08090a',
-  raised: '#101214',
-  card: '#16181b',
-  control: '#212429',
-  lineSubtle: '#24272b',
-  lineControl: '#6b7078',
-  strong: '#f7f8f8',
-  body: '#d0d6e0',
-  muted: '#9197a1',
-  accentFill: '#72407f',
-  accentOn: '#ffffff',
-  accentText: '#d9a9e4',
-  brandBar: '#47204f',
-  brandSide: '#342438',
-  brandSelected: '#72407f',
-  brandOn: '#ffffff',
-  brandInk: '#f7eefa',
-  brandMuted: '#d4bed9',
-  need: '#ff9a90',
-  needBg: '#2c1614',
-  work: '#8fb4ff',
-  done: '#7fd1a0',
-  idle: '#9197a1',
-  dangerFill: '#c9382c',
-  dangerOn: '#ffffff',
-  codeKeyword: '#c9a2f2',
-  codeString: '#7fd1a0',
-  codeNumber: '#e8c468',
-  codeCall: '#8fb4ff',
-  codeComment: '#8d939d',
-  diffAdd: '#10271a',
-  diffDel: '#331715',
-}
-export type Palette = typeof dark
+import { SKIN_COLORS, SKINS, type Skin, type SkinColors } from '@pitter/protocol'
 
-const light: Palette = {
-  canvas: '#f7f8f8',
-  raised: '#ffffff',
-  card: '#ffffff',
-  control: '#eceef1',
-  lineSubtle: '#e0e3e7',
-  lineControl: '#7d838c',
-  strong: '#08090a',
-  body: '#33373e',
-  muted: '#5c626b',
-  accentFill: '#702979',
-  accentOn: '#ffffff',
-  accentText: '#702979',
-  brandBar: '#682971',
-  brandSide: '#f0e6f1',
-  brandSelected: '#702979',
-  brandOn: '#ffffff',
-  brandInk: '#332238',
-  brandMuted: '#684f6d',
-  need: '#b3261e',
-  needBg: '#fdeae8',
-  work: '#2d5bc9',
-  done: '#1e7446',
-  idle: '#5c626b',
-  dangerFill: '#b3261e',
-  dangerOn: '#ffffff',
-  codeKeyword: '#7442b8',
-  codeString: '#1a6b40',
-  codeNumber: '#7a5200',
-  codeCall: '#2d5bc9',
-  codeComment: '#5c626b',
-  diffAdd: '#e3f5ea',
-  diffDel: '#fdeae8',
+/** DESIGN.md의 값. test/tokens.test.ts가 문서와 같은지 확인한다. 스킨마다 다른 색은 데스크톱과 함께 쓰는 @pitter/protocol의 표에 있다. */
+const FIXED = {
+  dark: {
+    need: '#ff9a90',
+    needBg: '#2c1614',
+    work: '#8fb4ff',
+    done: '#7fd1a0',
+    dangerFill: '#c9382c',
+    dangerOn: '#ffffff',
+    codeKeyword: '#c9a2f2',
+    codeString: '#7fd1a0',
+    codeNumber: '#e8c468',
+    codeCall: '#8fb4ff',
+    codeComment: '#8d939d',
+    diffAdd: '#10271a',
+    diffDel: '#331715',
+  },
+  light: {
+    need: '#b3261e',
+    needBg: '#fdeae8',
+    work: '#2d5bc9',
+    done: '#1e7446',
+    dangerFill: '#b3261e',
+    dangerOn: '#ffffff',
+    codeKeyword: '#7442b8',
+    codeString: '#1a6b40',
+    codeNumber: '#7a5200',
+    codeCall: '#2d5bc9',
+    codeComment: '#5c626b',
+    diffAdd: '#e3f5ea',
+    diffDel: '#fdeae8',
+  },
 }
+export type Palette = Record<keyof (typeof FIXED)['dark'] | keyof SkinColors | 'idle', string>
+export type Theme = 'dark' | 'light'
 
-export const PALETTES = { dark, light }
+const palette = (skin: Skin, theme: Theme): Palette => {
+  const colors = SKIN_COLORS[skin][theme]
+  return { ...FIXED[theme], ...colors, idle: colors.muted }
+}
+/** 스킨과 테마마다 하나. 같은 조합은 늘 같은 객체라 화면이 헛되이 다시 그려지지 않는다. */
+export const SKIN_PALETTES = Object.fromEntries(
+  SKINS.map((skin) => [skin, { dark: palette(skin, 'dark'), light: palette(skin, 'light') }]),
+) as Record<Skin, Record<Theme, Palette>>
 
 /** DESIGN.md의 토큰 이름. */
 export const COLOR_NAMES: Record<keyof Palette, string> = {
+  deep: 'bg.deep',
   canvas: 'bg.canvas',
   raised: 'bg.raised',
   card: 'bg.card',

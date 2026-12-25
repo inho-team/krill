@@ -22,6 +22,7 @@ import type { NoticeTone } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { decodeFonts, pickFonts, routeFontPatch, storeFonts, useDeviceFonts } from './device-fonts.js'
 import { applyAppearance, clampPercent } from './appearance.js'
+import { firstSettings, rememberLook } from './look.js'
 
 export const USAGE_POLL_MS = 60_000
 
@@ -31,7 +32,7 @@ type Value = {
   settings: PitterSettings
   /** 실제로 라이트로 그리는가(System이면 OS 설정을 따른다). */
   light: boolean
-  /** 서버에서 설정을 읽었는가(읽기 전에는 기본값). */
+  /** 서버에서 설정을 읽었는가(읽기 전에는 지난번의 색과 기본값). */
   loaded: boolean
   /** 바로 반영하고, 저장에 실패하면 되돌린 뒤 알린다. */
   patch(p: SettingsPatch): Promise<void>
@@ -82,7 +83,7 @@ export function SettingsProvider({
   children: ReactNode
 }) {
   const { t } = useI18n()
-  const [shared, setSettings] = useState<PitterSettings>(DEFAULT_SETTINGS)
+  const [shared, setSettings] = useState<PitterSettings>(firstSettings)
   const rawFonts = useDeviceFonts()
   const fonts = useMemo(() => decodeFonts(rawFonts), [rawFonts])
   const settings = useMemo(() => (fonts ? { ...shared, ...fonts } : shared), [shared, fonts])
@@ -112,6 +113,10 @@ export function SettingsProvider({
 
   const prefersLight = usePrefersLight()
   useEffect(() => applyAppearance(document.documentElement, settings, prefersLight), [settings, prefersLight])
+
+  useEffect(() => {
+    if (loaded) rememberLook(shared)
+  }, [loaded, shared])
 
   // 겹친 저장: 마지막 요청의 응답만 화면에 건다. 실패하면 서버 값을 다시 읽어 맞춘다(다른 저장은 이미 반영됐을 수 있다).
   const patchSeq = useRef(0)

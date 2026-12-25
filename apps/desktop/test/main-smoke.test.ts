@@ -58,7 +58,7 @@ test('화면에 보이는 이름과 키체인을 정하는 이름이 모두 Pitt
 
 test('창 맨 위는 제목 줄이 아니라 Pitter 화면이다', async () => {
   await expectNoTitleBar(await app.firstWindow(), [
-    '.titlebar-left img',
+    '.titlebar-left .brand-mark',
     '.rail button',
     '[data-region="right"] [role="tab"]',
   ])
@@ -72,7 +72,7 @@ test('왼쪽 패널을 가장 좁게 줄여도 버전이 다 보이고 창 단�
   const version = win.locator('[data-app-version]')
   expect(await version.textContent()).toMatch(/^v\d+\.\d+\.\d+/)
   expect(await version.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
-  await expectNoTitleBar(win, ['.titlebar-left img', '[data-app-version]', '.titlebar-left button'])
+  await expectNoTitleBar(win, ['.titlebar-left .brand-mark', '[data-app-version]', '.titlebar-left button'])
 })
 
 test('묶은 pitter 명령이 켜진 앱의 티켓을 만들고 읽는다', async () => {

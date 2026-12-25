@@ -62,7 +62,13 @@ export function ReviewBar({
     textDecoration: 'none',
     color: 'var(--text)',
   }
-  const main: CSSProperties = { ...quiet, border: 0, background: 'var(--accent)', color: '#1A1408', fontWeight: 600 }
+  const main: CSSProperties = {
+    ...quiet,
+    border: 0,
+    background: 'var(--accent-fill)',
+    color: 'var(--accent-on)',
+    fontWeight: 600,
+  }
 
   const action = (s: ReviewStatus): ReactNode => {
     const link = webUrl(s.link?.url)

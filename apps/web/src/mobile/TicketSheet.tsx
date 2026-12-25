@@ -31,8 +31,8 @@ const btn = (primary: boolean): CSSProperties => ({
   fontSize: 15,
   fontWeight: 600,
   border: primary ? 'none' : '1px solid var(--line2)',
-  background: primary ? 'var(--accent)' : 'transparent',
-  color: primary ? '#1A1408' : 'var(--text)',
+  background: primary ? 'var(--accent-fill)' : 'transparent',
+  color: primary ? 'var(--accent-on)' : 'var(--text)',
 })
 
 /** 모바일 티켓 시트(시안에 없어 만든 것). 데스크톱 대화상자와 같은 항목, 상태는 네 칸 세그먼트. */
