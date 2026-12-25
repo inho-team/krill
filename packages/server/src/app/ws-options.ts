@@ -20,6 +20,7 @@ import type { TerminalRelay } from '../terminals/terminal-relay.js'
 import { type DaemonLinks } from '../hosts/daemon-links.js'
 import type { Terminals } from '../terminals/terminals.js'
 import type { VideoService } from '../video/video.js'
+import type { KnowledgeService } from '../knowledge/knowledge.js'
 
 export type WsOptions = {
   onBell?: (hostId: string, terminalId: string) => void
@@ -47,6 +48,8 @@ export type WsOptions = {
   /** 영상 작업. */
   video?: VideoService
   scenes?: SceneService
+  /** 지식. 바뀌었다는 것과 개수만 보낸다. */
+  knowledge?: KnowledgeService
   /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
   screens?: BrowserScreens
   /** 기기의 krill 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */

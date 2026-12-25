@@ -441,6 +441,51 @@ export async function closeAgentSession(conn: OrcaConnection, sessionId: string)
   await call(conn, 'agentSession.close', { sessionId })
 }
 
+/** 채팅에 걸려 있는 것. 기기가 알려 주지 않은 값은 null이다(없다는 뜻이 아니다). */
+export type AgentLoad = {
+  /** 차례가 도는가. 답을 기다리는 차례도 도는 것이다. */
+  working: boolean | null
+  /** 답을 기다리는 승인과 질문의 수. */
+  asks: number | null
+  /** 대기 중인 글의 수. */
+  queued: number | null
+  /** 도는 백그라운드 작업의 수. */
+  background: number | null
+}
+
+// 이 이름을 밝히지 않으면 orca가 멈출 수 없는 백그라운드 작업을 빼고 준다.
+const LOAD_CAPABILITIES = [
+  ...AGENT_CLIENT_CAPABILITIES,
+  'agent-session.background-task-stop.v1',
+  'agent-session.background-task-row-stop.v1',
+]
+
+/** 구독하지 않고 채팅에 걸려 있는 것을 한 번 읽는다. */
+export async function agentLoad(conn: OrcaConnection, sessionId: string): Promise<AgentLoad> {
+  const method = 'agentSession.history'
+  const params = { sessionId, direction: 'tail', limit: 1 }
+  const response = await callOrcaRaw(conn, method, params, { ...opts, capabilities: LOAD_CAPABILITIES })
+  // ok가 false여도 page가 온다(reset). 거절이 아니므로 unwrap을 쓰지 않는다.
+  if (!response.ok) throw new OrcaRpcError(method, response.error.code, response.error.message, response.error.data)
+  const page = isObj(response.result) ? response.result.page : undefined
+  if (!isObj(page)) throw badShape(method, response.result, 'page가 없다')
+  return {
+    working: typeof page.working === 'boolean' ? page.working : null,
+    asks: Array.isArray(page.actionablePromptIds) ? page.actionablePromptIds.length : null,
+    queued: parseQueue(method, sessionId, page)?.cards.length ?? null,
+    background: backgroundCount(method, page.backgroundTasks),
+  }
+}
+
+function backgroundCount(method: string, state: unknown): number | null {
+  if (state === undefined) return null
+  if (state === null) return 0
+  if (!isObj(state)) throw badShape(method, state, 'backgroundTasks가 객체가 아니다')
+  // 목록이 없거나, 비었는데 빠진 것이 있다고 하면 수를 모른다.
+  if (!Array.isArray(state.tasks) || (state.incomplete === true && !state.tasks.length)) return null
+  return state.tasks.length
+}
+
 /** 오래된 호스트(subscribe-installs-host.v1 없음)에서 기존 세션을 구독하기 전에 세션을 띄워 둔다. */
 export async function holdAgentSession(conn: OrcaConnection, sessionId: string, holderId: string): Promise<void> {
   await call(conn, 'agentSession.hold', { sessionId, holderId })

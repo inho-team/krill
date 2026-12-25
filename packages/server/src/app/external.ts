@@ -21,6 +21,7 @@ import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { createApi } from './http.js'
 import { cookieValue } from '../shared/http.js'
 import type { VideoService } from '../video/video.js'
+import type { KnowledgeService } from '../knowledge/knowledge.js'
 import type { TeamsService } from '../teams/teams.js'
 import type { TicketsService } from '../teams/tickets.js'
 import type { WorkflowsService } from '../workflows/workflows.js'
@@ -120,6 +121,8 @@ export type ExternalOptions = {
   computer?: ComputerControl
   /** 영상 작업. 폰에서도 같은 API로 보고 시작하고 취소한다. */
   video?: VideoService
+  /** 지식. 폰에서는 지우기와 AI 전송 바꾸기만 관리 잠금 뒤에 둔다. */
+  knowledge?: KnowledgeService
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
   /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
@@ -269,12 +272,9 @@ export class ExternalAccess {
       tickets: this.opts.tickets,
       workflows: this.opts.workflows,
       ...(this.opts.channels ? { channels: this.opts.channels } : {}),
-      ...(this.opts.botTools
-        ? {
-            botTools: this.opts.botTools,
-            botToolsUnlocked: (c: Context) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
-          }
-        : {}),
+      ...(this.opts.botTools ? { botTools: this.opts.botTools } : {}),
+      ...(this.opts.knowledge ? { knowledge: this.opts.knowledge } : {}),
+      unlocked: (c) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
       runner: this.opts.runner,
       suggestions: this.opts.suggestions,
       chatImage: this.opts.chatImage,

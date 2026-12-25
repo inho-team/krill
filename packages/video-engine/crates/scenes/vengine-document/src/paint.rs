@@ -1,0 +1,206 @@
+//! 쪽 그림과 형광펜, 흐림과 가장자리 처리
+
+use super::*;
+
+pub(super) struct PageLevel {
+    pub(super) scale: f32,
+    pub(super) image: Pixmap,
+    pub(super) bands: Option<Vec<Rect>>,
+}
+
+/// 글자 층 image의 불투명 픽셀 주위에 Bicubic 표본 반경과 반올림 여유를 남기고 겹치는 행을 합친다.
+pub(super) fn text_bands(image: &Pixmap) -> Option<Vec<Rect>> {
+    const MARGIN_PX: usize = 3;
+    let width = image.width() as usize;
+    let height = image.height() as usize;
+    let mut bands: Vec<Rect> = Vec::new();
+    for (y, row) in image.pixels().chunks_exact(width).enumerate() {
+        let inked = |p: &tiny_skia::PremultipliedColorU8| p.alpha() != 0;
+        let (Some(first), Some(last)) = (row.iter().position(inked), row.iter().rposition(inked))
+        else {
+            continue;
+        };
+        let rect = Rect::from_ltrb(
+            first.saturating_sub(MARGIN_PX) as f32,
+            y.saturating_sub(MARGIN_PX) as f32,
+            (last + 1 + MARGIN_PX).min(width) as f32,
+            (y + 1 + MARGIN_PX).min(height) as f32,
+        )?;
+        if let Some(prev) = bands.last_mut().filter(|b| b.bottom() >= rect.top()) {
+            *prev = Rect::from_ltrb(
+                prev.left().min(rect.left()),
+                prev.top(),
+                prev.right().max(rect.right()),
+                rect.bottom(),
+            )?;
+        } else {
+            bands.push(rect);
+        }
+    }
+    Some(bands)
+}
+
+impl PageLevel {
+    /// 페이지 원본 좌표를 유지하며 변환 tr로 화면 pm에 글자 띠 또는 사진 전체를 그린다.
+    pub(super) fn draw(&self, pm: &mut Pixmap, tr: Transform) {
+        let Some(bands) = &self.bands else {
+            let paint = PixmapPaint {
+                quality: FilterQuality::Bicubic,
+                ..PixmapPaint::default()
+            };
+            pm.draw_pixmap(0, 0, self.image.as_ref(), &paint, tr, None);
+            return;
+        };
+        let paint = Paint {
+            shader: tiny_skia::Pattern::new(
+                self.image.as_ref(),
+                SpreadMode::Pad,
+                FilterQuality::Bicubic,
+                1.,
+                Transform::identity(),
+            ),
+            anti_alias: false,
+            ..Paint::default()
+        };
+        for &rect in bands {
+            pm.fill_rect(rect, &paint, tr, None);
+        }
+    }
+}
+
+/// 시각 t초에서 형광펜 m의 진행률과 불투명도를 구한다.
+pub(super) fn mark_state(m: &Mark, t: f32) -> (f32, f32) {
+    (
+        ease(prog(t, m.at, m.at + m.dur)),
+        exit_alpha(t, m.until, EXIT_FADE),
+    )
+}
+
+/// 시각 t초의 형광펜 m을 좌표 변환 to_screen과 배율 z에 맞춰 pm에 그린다.
+pub(super) fn draw_mark(
+    pm: &mut Pixmap,
+    m: &Mark,
+    t: f32,
+    to_screen: &dyn Fn(f32, f32) -> (f32, f32),
+    z: f32,
+) {
+    let (u, a) = mark_state(m, t);
+    if u <= 0.0 || a <= 0.0 {
+        return;
+    }
+    let total: f32 = m.rects.iter().map(|r| r[2]).sum();
+    let mut left = u * total;
+    for r in &m.rects {
+        if left <= 0.0 {
+            break;
+        }
+        let wv = r[2].min(left);
+        left -= wv;
+        let (x, y) = to_screen(r[0], r[1]);
+        let Some(path) = rounded_rect(x, y, wv * z, r[3] * z, 6.0 * z) else {
+            continue;
+        };
+        let mut p = Paint::default();
+        p.set_color_rgba8(
+            m.color[0],
+            m.color[1],
+            m.color[2],
+            (255.0 * HL_ALPHA * a) as u8,
+        );
+        p.blend_mode = BlendMode::Multiply;
+        p.anti_alias = true;
+        pm.fill_path(
+            &path,
+            &p,
+            tiny_skia::FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
+    }
+}
+
+pub(super) fn fill(pm: &mut Pixmap, r: [f32; 4], c: [u8; 4], alpha: f32, blend: BlendMode) {
+    if r[2] <= 0.0 || r[3] <= 0.0 || alpha <= 0.0 {
+        return;
+    }
+    if let Some(rect) = Rect::from_xywh(r[0], r[1], r[2], r[3]) {
+        let mut p = Paint::default();
+        p.set_color_rgba8(
+            c[0],
+            c[1],
+            c[2],
+            (255.0 * alpha.clamp(0.0, 1.0)).round() as u8,
+        );
+        p.blend_mode = blend;
+        pm.fill_rect(rect, &p, Transform::identity(), None);
+    }
+}
+
+/// 시각 t와 장면 범위 span에서 화면 배치 position을 양쪽으로 표본화해 세로 이동의 반경을 정한다.
+pub(super) fn scroll_radius(
+    t: f32,
+    span: (f32, f32),
+    position: impl Fn(f32) -> (f32, f32, f32),
+) -> usize {
+    const HALF_SHUTTER_SECONDS: f32 = 1.0 / 120.0;
+    const MAX_RADIUS_PX: usize = 8;
+    if t - HALF_SHUTTER_SECONDS < span.0 || t + HALF_SHUTTER_SECONDS >= span.1 {
+        return 0;
+    }
+    let (z0, x0, y0) = position(t - HALF_SHUTTER_SECONDS);
+    let (z1, x1, y1) = position(t + HALF_SHUTTER_SECONDS);
+    if z0 != z1 || (x0 - x1).abs() > 0.5 {
+        return 0;
+    }
+    (((y1 - y0).abs() * 0.5) as usize).min(MAX_RADIUS_PX)
+}
+
+/// pm의 세로 방향으로 반경 radius 픽셀을 평균한다. 양 끝은 가장자리 행을 연장한다.
+pub(super) fn blur_rows(pm: &mut Pixmap, radius: usize) {
+    let stride = pm.width() as usize * 4;
+    let height = pm.height() as usize;
+    let source = pm.data().to_vec();
+    let row = |index: usize| {
+        let start = index.min(height - 1) * stride;
+        &source[start..start + stride]
+    };
+    let count = (radius * 2 + 1) as u16;
+    let mut sums = vec![0u16; stride];
+    for i in 0..=radius * 2 {
+        for (sum, &value) in sums.iter_mut().zip(row(i.saturating_sub(radius))) {
+            *sum += u16::from(value);
+        }
+    }
+    for (y, dst) in pm.data_mut().chunks_exact_mut(stride).enumerate() {
+        let add = row(y + radius + 1);
+        let remove = row(y.saturating_sub(radius));
+        for i in 0..stride {
+            dst[i] = ((sums[i] + count / 2) / count) as u8;
+            sums[i] = sums[i] + u16::from(add[i]) - u16::from(remove[i]);
+        }
+    }
+}
+
+/// y_from(투명) → y_to(책상색) 세로 그라데이션 띠
+pub(super) fn edge_fade(pm: &mut Pixmap, c: [u8; 4], x: f32, w: f32, y_from: f32, y_to: f32) {
+    let stops = vec![
+        GradientStop::new(0.0, Color::from_rgba8(c[0], c[1], c[2], 0)),
+        GradientStop::new(1.0, Color::from_rgba8(c[0], c[1], c[2], 255)),
+    ];
+    let Some(shader) = LinearGradient::new(
+        Point::from_xy(0.0, y_from),
+        Point::from_xy(0.0, y_to),
+        stops,
+        SpreadMode::Pad,
+        Transform::identity(),
+    ) else {
+        return;
+    };
+    let paint = Paint {
+        shader,
+        ..Paint::default()
+    };
+    if let Some(rect) = Rect::from_xywh(x, y_from.min(y_to), w, (y_to - y_from).abs()) {
+        pm.fill_rect(rect, &paint, Transform::identity(), None);
+    }
+}

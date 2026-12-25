@@ -38,7 +38,7 @@ const asker = new KnowledgeAsker({
     if (runs >= RUNS) throw new Error('실행 횟수를 다 썼다')
     runs++
     const began = Date.now()
-    const out = await chat({ engine: 'claude', model: null }, '', prompt, signal)
+    const out = await chat({ engine: 'claude' }, '', prompt, signal)
     console.log(`  실행 ${runs}: 보낸 글 ${prompt.length}자, ${((Date.now() - began) / 1000).toFixed(1)}초`)
     if (out.includes('"words"')) console.log('  찾을 말:', out)
     return out

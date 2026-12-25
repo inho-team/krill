@@ -17,3 +17,5 @@
 | `fts.mjs <bigram·trigram·bigram-stored>`, `fts-query.mjs`, `fts-rebuild.mjs` | 색인 크기와 시간, 질의 방식, 다시 만들기. 뒤의 둘은 `fts.mjs bigram`이 만든 DB를 쓴다 |
 | `questions.json`, `questions.mts [corpus.json]` | 시험 질문 30개와 재는 스크립트. 이것만 저장소에서 바로 돌리고 제품 코드를 쓴다: `npx tsx spikes/knowledge-k1/questions.mts` |
 | `ask.mts` | 실제 Claude에 묻는다. 실행 다섯 번에서 멈춘다. `questions.mts`를 먼저 돌리고, 저장소에서 바로 돌린다 |
+| `retry.mts [--claude]` | 자료가 많을 때 놓친 질문을 다시 만든 찾을 말로 찾는다(Claude 10번까지). `questions.mts <corpus.json>`을 먼저 돌린다 |
+| `serve.mts` | 서버를 임시 폴더로 띄워 API로 묻고 인용을 원문과 견준다(Claude 5번까지) |

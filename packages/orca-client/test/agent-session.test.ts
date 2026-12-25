@@ -22,6 +22,7 @@ vi.mock('../src/rpc.js', async (orig) => {
 const {
   agentModelCatalog,
   agentCommands,
+  agentLoad,
   workspaceSkills,
   changeQueue,
   clearAgentSession,
@@ -520,4 +521,28 @@ test('기다리던 목록을 읽지 못해도 앞서 받은 모델을 유지한�
   }
   expect(await agentModelCatalog({}, 'claude', 'work')).toMatchObject([{ id: 'opus' }])
   expect(calls).toHaveLength(2)
+})
+
+test('채팅에 걸린 것을 구독 없이 읽고, 기기가 알려 주지 않은 값은 모른다고 한다', async () => {
+  const card = { messageId: 'm', state: 'waiting', body: { blocks: [{ type: 'text', text: '다음' }] } }
+  reply = {
+    ok: true,
+    page: { working: true, actionablePromptIds: ['a'], queuedMessages: [card], backgroundTasks: { tasks: [{}, {}] } },
+  }
+  expect(await agentLoad({}, 's')).toEqual({ working: true, asks: 1, queued: 1, background: 2 })
+  expect(calls).toEqual([{ method: 'agentSession.history', params: { sessionId: 's', direction: 'tail', limit: 1 } }])
+  // 빈 값은 없다는 뜻이고, 빠진 칸은 모른다는 뜻이다. reset 응답도 page를 준다.
+  reply = {
+    ok: false,
+    page: { working: false, actionablePromptIds: [], queuedMessages: null, backgroundTasks: null },
+  }
+  expect(await agentLoad({}, 's')).toEqual({ working: false, asks: 0, queued: 0, background: 0 })
+  reply = { ok: true, page: {} }
+  expect(await agentLoad({}, 's')).toEqual({ working: null, asks: null, queued: null, background: null })
+  for (const state of [{ state: 'monitoring' }, { tasks: [], incomplete: true }]) {
+    reply = { ok: true, page: { backgroundTasks: state } }
+    expect((await agentLoad({}, 's')).background).toBeNull()
+  }
+  reply = { ok: true }
+  await expect(agentLoad({}, 's')).rejects.toThrow('agentSession.history')
 })

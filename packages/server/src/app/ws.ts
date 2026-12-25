@@ -9,6 +9,7 @@ import {
   type BrowserSnapshot,
   type ComputerSnapshot,
   type HostSummary,
+  type KnowledgeServerMessage,
   type NotesSnapshot,
   type ServerMessage,
   type TeamsSnapshot,
@@ -146,7 +147,7 @@ export function createWsHandler(opts: WsOptions) {
     opts.workflows.on('notice', onNotice)
     const onAlert = (alert: Alert) => send({ v: 1, type: 'alert', alert })
     opts.alerts?.on('alert', onAlert)
-    const { browser, computer, video } = opts
+    const { browser, computer, video, knowledge } = opts
     const onPages = (snap: BrowserSnapshot) =>
       send({
         v: 1,
@@ -161,6 +162,8 @@ export function createWsHandler(opts: WsOptions) {
     const scenes = device ? undefined : opts.scenes
     const onScenes = (snap: SceneSnapshot) => send({ v: 1, type: 'scenes.changed', ...snap })
     scenes?.on('scenes', onScenes)
+    const onKnowledge = (m: KnowledgeServerMessage) => send(m)
+    knowledge?.on('knowledge', onKnowledge)
     // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -175,6 +178,7 @@ export function createWsHandler(opts: WsOptions) {
     if (computer) onComputer(computer.snapshot())
     if (video) onVideo(video.snapshot())
     if (scenes) onScenes(scenes.snapshot())
+    if (knowledge) onKnowledge(knowledge.message())
     for (const h of opts.watcher.hosts()) {
       onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
       void opts.watcher.reconcile(h)
@@ -366,6 +370,7 @@ export function createWsHandler(opts: WsOptions) {
       browser?.off('pages', onPages)
       video?.off('video', onVideo)
       scenes?.off('scenes', onScenes)
+      knowledge?.off('knowledge', onKnowledge)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)

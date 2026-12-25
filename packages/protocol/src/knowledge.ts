@@ -146,6 +146,66 @@ export const KnowledgeAsk = z
   .strict()
 export type KnowledgeAsk = z.infer<typeof KnowledgeAsk>
 
+/** 주제의 이름이나 AI 전송을 바꾼다. 폰에서는 관리 잠금을 푼 뒤에만 한다. */
+export const KnowledgeTopicPatch = z
+  .object({ name: KnowledgeTopicName.optional(), ai: z.boolean().optional() })
+  .strict()
+  .refine((p) => p.name !== undefined || p.ai !== undefined, '바꿀 것이 없다.')
+export type KnowledgeTopicPatch = z.infer<typeof KnowledgeTopicPatch>
+
+export const KnowledgeSourcePatch = z.object({ ai: z.boolean() }).strict()
+export type KnowledgeSourcePatch = z.infer<typeof KnowledgeSourcePatch>
+
+/** 자료 넣기. 파일은 먼저 `/api/v1/files`에 올리고 받은 ID를 보낸다. */
+export const KnowledgeSourceAdd = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('web'), url: KnowledgeUrl }).strict(),
+  z.object({ kind: z.literal('file'), file: z.uuid() }).strict(),
+  z
+    .object({
+      kind: z.literal('paste'),
+      /** 없으면 글의 첫 줄을 쓴다. */
+      title: z.string().trim().min(1).max(200).optional(),
+      text: z
+        .string()
+        .max(KNOWLEDGE_PASTE_MAX)
+        .refine((t) => t.trim() !== '', '글이 비어 있다.'),
+    })
+    .strict(),
+])
+export type KnowledgeSourceAdd = z.infer<typeof KnowledgeSourceAdd>
+/** duplicate면 새로 넣지 않고 있던 자료를 돌려준 것이다. */
+export type KnowledgeSourceAdded = { source: KnowledgeSource; duplicate: boolean }
+
+/** 화면 검색. AI를 쓰지 않으며 AI에 보내지 않는 자료도 나온다. */
+export const KnowledgeSearch = z.object({ text: z.string().trim().min(1).max(200), topicId: Id.optional() }).strict()
+export type KnowledgeSearch = z.infer<typeof KnowledgeSearch>
+export type KnowledgeHit = KnowledgeSpot & { topicId: string; text: string }
+
+/** 한 번에 읽는 글의 길이 한도(글자). 넘으면 나누어 읽는다. */
+export const KNOWLEDGE_TEXT_MAX = 200_000
+/** 원문의 일부. total은 전체 길이다. */
+export type KnowledgeText = { text: string; start: number; end: number; total: number }
+
+/** 원본 파일을 내려받는 잠깐 쓰는 주소. */
+export type KnowledgeLink = { url: string; expiresAt: number }
+
+/** 지식 폴더의 위치. 맥 창에서만 바꾼다. */
+export const KnowledgeFolderPatch = z.object({ dir: z.string().min(1).max(1024) }).strict()
+export type KnowledgeFolderPatch = z.infer<typeof KnowledgeFolderPatch>
+
+/** 주제와 그 안의 개수. running은 답하는 중인 질문이다. */
+export type KnowledgeTopicView = KnowledgeTopic & { sources: number; reading: number; running: number }
+export type KnowledgeSnapshot = {
+  /** 이 앱이 자료를 읽고 찾을 수 있는가. */
+  available: boolean
+  revision: number
+  topics: KnowledgeTopicView[]
+  /** 읽지 못해 목록에 없는 폴더의 수. */
+  broken: number
+  /** 지식 폴더의 위치. 폰에는 보내지 않는다. */
+  dir?: string
+}
+
 /** 바뀌었다는 알림. 자료의 글과 답은 싣지 않는다. 화면이 필요할 때 읽는다. */
 export type KnowledgeServerMessage = {
   v: 1

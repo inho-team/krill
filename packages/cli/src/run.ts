@@ -15,7 +15,7 @@ import { call, CliError, connectionFile, isWaiting } from './client.js'
 import { computer } from './computer.js'
 import { install, update } from './install.js'
 import { host, session, worktree } from './lookup.js'
-import { read, send, start, wait } from './messages.js'
+import { close, read, send, start, stop, wait } from './messages.js'
 import { task } from './tasks.js'
 import { terminal } from './terminals.js'
 import { scene } from './scene.js'
@@ -26,6 +26,8 @@ import { skillGuide, skillNames } from './skills.js'
 export type Io = {
   out(s: string): void
   err(s: string): void
+  /** 표준 오류가 터미널이다. */
+  tty?: boolean
   env: NodeJS.ProcessEnv
   home: string
   platform: NodeJS.Platform
@@ -57,6 +59,8 @@ const USAGE = `사용법:
   pitter session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   pitter session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
   pitter session read <세션 ID> [--limit 개수] [--host 기기] [--json]
+  pitter session stop <세션 ID> [--host 기기] [--json]
+  pitter session close <세션 ID> [--stop] [--host 기기] [--json]
   pitter task start --agent 에이전트 --title 제목 --body-file 파일|- [--worktree ID | --new 이름 [--from 워크트리ID] [--base 브랜치]]
                    [--model 모델 [--effort 강도]] [--host 기기] [--retry 요청ID] [--json]
   pitter task list [--all] [--json]
@@ -122,7 +126,7 @@ const USAGE = `사용법:
 `
 
 /** 하위 명령이 종료 코드를 정하는 세션 명령. 나머지는 조회(lookup)다. */
-const MESSAGES = new Map(Object.entries({ start, send, wait, read }))
+const MESSAGES = new Map(Object.entries({ start, send, wait, read, stop, close }))
 
 const One = z.object({ ticket: CliTicket })
 const Many = z.object({ tickets: z.array(CliTicket) })

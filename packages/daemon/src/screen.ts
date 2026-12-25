@@ -1,9 +1,8 @@
-import { measureWideEmoji } from '@pitter/protocol'
+import { measureWideEmoji, type AgentState } from '@pitter/protocol'
 import serialize from '@xterm/addon-serialize'
 import unicode11 from '@xterm/addon-unicode11'
 import xterm from '@xterm/headless'
 import { AgentStatus, parseStatus, STATUS_REPLY, type SavedStatus } from './program-status.js'
-import type { AgentState } from './protocol.js'
 import { SequenceGate } from './sequence-gate.js'
 import type { Checkpoint, LogRecord } from './session-log.js'
 

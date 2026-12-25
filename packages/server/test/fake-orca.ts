@@ -141,6 +141,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     rememberCodexPicks: rec('rememberCodexPicks'),
     setAgentOption: rec('setOption'),
     closeAgentSession: rec('close'),
+    agentLoad: rec('load', { working: false, asks: 0, queued: 0, background: 0 }),
     holdAgentSession: rec('hold'),
     readChatImage: async (_c, worktree, path) => {
       agentCalls.push({ method: 'readChatImage', args: [worktree, path] })

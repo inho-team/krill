@@ -13,6 +13,7 @@ for (const s of [process.stdout, process.stderr])
 process.exitCode = await run(process.argv.slice(2), {
   out: (s) => void process.stdout.write(s),
   err: (s) => void process.stderr.write(s),
+  tty: process.stderr.isTTY,
   env: process.env,
   home: homedir(),
   platform: process.platform,
