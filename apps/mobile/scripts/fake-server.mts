@@ -38,6 +38,7 @@ import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { SAFE_WRITE_CAPABILITY } from '../../../packages/orca-client/src/files.js'
 import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
 import { realBrowser, samplePages } from './fake-browser.mjs'
+import { fakeCalendar } from './fake-calendar.mjs'
 import { sampleFiles } from './fake-files.mjs'
 import { sampleGit } from './fake-git.mjs'
 
@@ -518,7 +519,7 @@ const server = await startPitterServer({
   cliPort: 0,
   tailscale: null,
   orca: fake.deps,
-  calendar: undefined as never,
+  calendar: fakeCalendar(),
 })
 const call = async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
   const r = await fetch(`${server.url}/api/v1${path}`, {
