@@ -9,14 +9,16 @@ import {
   type PressableProps,
   type ViewProps,
 } from 'react-native'
-import { router } from 'expo-router'
+import { router, type Href } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useUpdates } from 'expo-updates'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConnection } from '../connection/provider'
 import { t } from '../i18n'
+import { isOpen } from '../state/layout'
 import type { SessionRef, Status } from '../state/views'
 import { applyUpdate } from '../updates'
+import { useColumns, useFirst, useGo, useOpened, useWindowInsets } from './columns'
 import { Icon, StatusShape, type IconName } from './icons'
 import { Text, useColors, useLargeText } from './theme'
 import { SIZES } from './tokens'
@@ -67,12 +69,15 @@ export function Screen({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const strip = useWindowInsets().top - insets.top
+  const strips = useColumns() !== 'one'
+  const first = useFirst()
   const offline = useConnection().phase.kind === 'offline'
   const pad = { paddingLeft: EDGE + insets.left, paddingRight: EDGE + insets.right }
   return (
     <View style={{ flex: 1, backgroundColor: side ? colors.brandSide : colors.canvas }}>
       {/* 보라색 머리 위에서는 시계와 배터리를 흰색으로 둔다. */}
-      <StatusBar style={brand ? 'light' : 'auto'} />
+      <StatusBar style={brand || strips ? 'light' : 'auto'} />
       <View
         style={{
           backgroundColor: brand ? colors.brandBar : undefined,
@@ -87,7 +92,7 @@ export function Screen({
             { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: SIZES['space.2'] },
           ]}
         >
-          {back && (
+          {back && !first && (
             <IconButton
               name="back"
               label={t('common.back')}
@@ -126,7 +131,7 @@ export function Screen({
         {below && <View style={[pad, COLUMN]}>{below}</View>}
       </View>
       {fill ? (
-        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={strip} style={{ flex: 1 }}>
           <View style={[pad, !wide && COLUMN]}>{linked && <ConnectionBanner />}</View>
           <View style={{ flex: 1 }}>{children}</View>
           {footer}
@@ -288,9 +293,12 @@ export function Row({
   first = false,
   onPress,
   label,
+  on = false,
   children,
 }: {
   first?: boolean
+  /** 이 줄의 화면이 옆 칸에 열려 있다. */
+  on?: boolean
   onPress?(): void
   /** 화면 낭독기가 읽을 말. */
   label?: string
@@ -317,8 +325,9 @@ export function Row({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={({ pressed }) => [style, pressed && { backgroundColor: colors.control }]}
+      style={({ pressed }) => [style, (pressed || on) && { backgroundColor: colors.control }]}
     >
       {children}
       <Icon name="next" size={20} color={colors.muted} />
@@ -355,8 +364,17 @@ export function Note({ title, children, action }: { title?: string; children?: s
   )
 }
 
-export const openSession = (s: SessionRef) =>
-  router.push({ pathname: '/session/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
+export const sessionHref = (s: SessionRef): Href => ({
+  pathname: '/session/[host]/[id]',
+  params: { host: s.hostId, id: s.sessionId },
+})
+export const openSession = (s: SessionRef) => router.push(sessionHref(s))
+
+/** 목록 칸에서 이 대화가 옆에 열려 있는가. */
+export function useSessionOpen(s: SessionRef | undefined): boolean {
+  const opened = useOpened()
+  return !!s && isOpen(opened, 'session/[host]/[id]', { host: s.hostId, id: s.sessionId })
+}
 
 export const openOptions = (s: SessionRef) =>
   router.push({ pathname: '/options/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
@@ -472,11 +490,12 @@ export function Waiting() {
 /** 보라색 머리 위에서는 on을 준다. */
 export function SettingsButton({ on = false }: { on?: boolean }) {
   const colors = useColors()
+  const go = useGo()
   return (
     <IconButton
       name="settings"
       label={t('common.settings')}
-      onPress={() => router.push('/settings')}
+      onPress={() => go('/settings')}
       {...(on ? { color: colors.brandOn } : {})}
     />
   )

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Image, Modal, Pressable, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n'
 import type { SessionRef } from '../state/views'
+import { useWindowInsets } from './columns'
 import { useChat } from './attach'
 import { Button } from './parts'
 import { Text, useColors } from './theme'
@@ -13,7 +13,7 @@ const SIDE = 96
 /** 말에 붙인 그림. 한 번 읽어 작게 보이고, 누르면 화면 가득 보인다. 읽지 못하면 이름만 남긴다. */
 export function SentImage(p: { session: SessionRef; itemId: string; index: number; name: string }) {
   const colors = useColors()
-  const insets = useSafeAreaInsets()
+  const insets = useWindowInsets()
   const source = useChat()
   const { hostId, sessionId } = p.session
   // undefined는 아직, null은 볼 수 없음이다.
