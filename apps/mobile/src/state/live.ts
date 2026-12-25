@@ -11,6 +11,7 @@ import type {
   QueueAction,
   ServerMessage,
 } from '@pitter/protocol'
+import type { StartOptions } from './delegate'
 import type { SessionRef } from './views'
 
 /** 대화 하나. items는 온 순서다. */
@@ -259,20 +260,32 @@ export class Live {
     await this.request({ type: 'agent.setOption', ...only(ref), key, value })
   }
 
-  /** 새 채팅을 첫 말과 함께 연다. */
+  /** 새 채팅에서 고를 수 있는 모델과 권한. */
+  async startOptions(a: { hostId: string; worktreeId: string; agent: string }): Promise<StartOptions> {
+    const m = await this.request({ type: 'agent.options', ...a })
+    if (m.type !== 'agent.optionsResult') throw new LiveError('outcome_unknown')
+    return { models: m.models, permissionModes: m.permissionModes }
+  }
+
+  /** 새 채팅을 첫 말과 함께 연다. files는 미리 맡긴 파일의 id다. */
   async create(a: {
     hostId: string
     worktreeId: string
     agent: string
     text: string
     model?: string
+    effort?: string
+    permissionMode?: PermissionMode
     memberId?: string
+    files?: string[]
   }): Promise<SessionRef> {
     return created(await this.request({ type: 'agent.create', ...a }, CREATE_MS))
   }
 
-  async startAssistant(hostId: string, text: string): Promise<SessionRef> {
-    return created(await this.request({ type: 'agent.assistant', hostId, text }, CREATE_MS))
+  async startAssistant(hostId: string, text: string, files: string[] = []): Promise<SessionRef> {
+    return created(
+      await this.request({ type: 'agent.assistant', hostId, text, ...(files.length ? { files } : {}) }, CREATE_MS),
+    )
   }
 
   /** 워크트리에 새 터미널을 연다. */

@@ -1,3 +1,4 @@
+import { applyChannelAction, emptyChannels } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
   AdminLockStatus,
@@ -12,6 +13,7 @@ import type {
   TreeRepo,
 } from '@pitter/protocol'
 import { mockImage, mockVisual, type MockChat } from './mock-chat.js'
+import { createMockBotTools } from './mock-bot-tools.js'
 import { ApiFailure, type PitterClient } from './client.js'
 import { createUnlockGate, sendAdmin } from '../admin/unlock.js'
 import { createMockDevices } from './mock-device.js'
@@ -80,7 +82,15 @@ import { mockLogs } from './mock-logs.js'
 import { mockMachine } from './mock-machine.js'
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
-  { id: 'mac', name: 'MacBook', isLocal: true, state: 'connected', appVersion: '1.4.310', verified: true },
+  {
+    id: 'mac',
+    name: 'MacBook',
+    isLocal: true,
+    state: 'connected',
+    terminalLaunch: 'draft-and-submit',
+    appVersion: '1.4.310',
+    verified: true,
+  },
   {
     id: 'mini',
     name: 'Mac mini',
@@ -112,6 +122,7 @@ const trees: Record<string, TreeRepo[]> = {
       worktrees: [
         {
           id: 'k-main',
+          rootPath: '/project',
           branch: 'main',
           isMain: true,
           displayName: 'main',
@@ -399,17 +410,33 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  let waitingPane: string | undefined
+  const launched = new Map<string, string>()
   const started = new Map<string, { text: string; model?: string; effort?: string }>()
-  const quick = new Map<string, import('@pitter/protocol').QuickCommand[]>()
+  const quick = new Map<string, import('@pitter/protocol').SavedQuickCommand[]>()
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   const watches = new Map<string, ReturnType<typeof setTimeout>>()
   const terminalOptions = new Map<string, { model: string; effort: string }>()
   const heldNames = new Map<string, string>()
+  const publishedAt = new Map<string, number>()
   const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
   let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
+  let channels = emptyChannels()
+  applyChannelAction(
+    channels,
+    {
+      kind: 'room',
+      room: {
+        name: 'release',
+        leadId: 'm1',
+        participants: ['m1', 'm2', 'm3'].map((memberId) => ({ memberId, ref: { hostId: 'mac', worktreeId: 'k-1' } })),
+      },
+    },
+    teams.members,
+  )
   let tickets = mockTickets()
   let ticketNo = 47
   let notes: ReviewNote[] = []
@@ -453,7 +480,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if (device && !gate.token()) throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
       return run()
     })
-  const files = createMockGit()
+  const files = createMockGit(!!chat?.cwd)
   return {
     ...files,
     review: createMockReview(files.git),
@@ -504,8 +531,10 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     machine: mockMachine(),
     workflows: {
       list: async () => flows,
-      ensure: async (scope, ownerId) => {
-        if (flows.workflows.some((w) => w.scope === scope && w.ownerId === ownerId)) return flows
+      remove: async (id) => flowSnap({ ...flows, workflows: flows.workflows.filter((w) => w.id !== id) }),
+      ensure: async (scope, ownerId, process) => {
+        if (!process && flows.workflows.some((w) => !w.process && w.scope === scope && w.ownerId === ownerId))
+          return flows
         const team = teams.teams.find((x) => x.id === ownerId)
         const ids = scope === 'team' ? (team?.memberIds ?? []) : [ownerId]
         const people = ids.flatMap((id) => teams.members.filter((m) => m.id === id))
@@ -515,7 +544,9 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           ownerId,
           on: false,
           updatedAt: Date.now(),
-          ...workflowTemplate(scope, scope === 'team' ? (team?.workflow ?? 'blank') : 'routine', people),
+          ...(process
+            ? { ...process, process: true }
+            : workflowTemplate(scope, scope === 'team' ? (team?.workflow ?? 'blank') : 'routine', people)),
         }
         return flowSnap({ ...flows, workflows: [...flows.workflows, wf] })
       },
@@ -609,6 +640,48 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       delete: async (id) => {
         tickets = tickets.filter((t) => t.id !== id)
         return ticketSnap()
+      },
+    },
+    botTools: createMockBotTools(teams.members[0]?.id),
+    channels: {
+      skills: async () => [{ name: 'video-qa', description: '영상 품질 검수' }],
+      list: async (revision) => (revision === channels.revision ? null : structuredClone(channels)),
+      act: async (action) => {
+        const next = structuredClone(channels)
+        applyChannelAction(next, action, teams.members)
+        for (const r of next.runs.filter((r) => r.state === 'queued')) {
+          const msg = next.messages.find((x) => x.id === r.messageId)!
+          const m = teams.members.find((x) => x.id === r.memberId)!
+          if (r.ref) {
+            let binding = next.sessions.find((x) => x.threadId === msg.threadId && x.memberId === m.id)
+            if (!binding) {
+              binding = {
+                ...r.ref,
+                sessionId: crypto.randomUUID(),
+                threadId: msg.threadId,
+                roomId: msg.roomId,
+                memberId: m.id,
+                agent: m.engine,
+              }
+              next.sessions.push(binding)
+            }
+            r.sessionId = binding.sessionId
+          }
+          r.state = 'done'
+          next.messages.push({
+            id: crypto.randomUUID(),
+            author: m.id,
+            name: m.name,
+            threadId: msg.threadId,
+            roomId: msg.roomId,
+            text: '[Mock] ' + m.name + ' · ' + msg.text,
+            at: Date.now(),
+            targets: [],
+            runId: r.id,
+          })
+        }
+        channels = next
+        return structuredClone(channels)
       },
     },
     teams: {
@@ -807,6 +880,21 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           ...(start ? { older: { epoch: 'mock', sequence: start } } : {}),
         })
       }
+      if (m.type === 'agent.launchTerminal') {
+        const terminalId = 'launch-' + m.reqId
+        launched.set(
+          terminalId,
+          [m.agent, m.model, m.effort, m.agent === 'claude' ? 'draft' : 'submit', m.text].filter(Boolean).join(' '),
+        )
+        emit({
+          v: 1,
+          type: 'agent.terminalLaunched',
+          hostId: m.hostId,
+          reqId: m.reqId,
+          terminalId,
+          delivered: !!chat?.echoInput,
+        })
+      }
       if (m.type === 'agent.create' && chat?.echoInput) {
         const sessionId = 'quick-' + m.reqId
         started.set(sessionId, {
@@ -918,7 +1006,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
       if (m.type === 'terminal.quick') {
         const commands = quick.get(m.hostId) ?? []
-        if (m.add) commands.push(m.add)
+        if (m.add) commands.push({ ...m.add, id: crypto.randomUUID() })
+        const change = m.change
+        if (change) {
+          const index = commands.findIndex((c) => c.id === change.id)
+          if (index >= 0) {
+            if (change.after) commands[index] = { ...change.after, id: change.id }
+            else commands.splice(index, 1)
+          }
+        }
         quick.set(m.hostId, commands)
         emit({ v: 1, type: 'terminal.quickResult', hostId: m.hostId, reqId: m.reqId, commands: [...commands] })
       }
@@ -1003,7 +1099,20 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           }
           if (action.text.startsWith('/effort ')) terminalOptions.set(key, { ...options, effort: action.text.slice(8) })
         }
-        const items = terminalChats.get(key) ?? chat?.items ?? []
+        if (action.kind === 'send' && chat?.delivery === 'unconfirmed') {
+          setTimeout(() => emit({ v: 1, type: 'error', code: 'unconfirmed', message: 'No response', reqId }), 500)
+          return
+        }
+        if (action.kind === 'send' && (chat?.delivery === 'late-enter' || chat?.delivery === 'lost-enter')) {
+          emit({ v: 1, type: 'error', reqId, code: 'terminal_submit_unknown', message: 'No acknowledgement' })
+          if (chat.delivery === 'lost-enter') return
+          publishedAt.set(key, Date.now() + 1000)
+        }
+        if (action.kind === 'send' && chat?.delivery === 'delayed') publishedAt.set(key, Date.now() + 1400)
+        const items =
+          (action.kind === 'read' && Date.now() < (publishedAt.get(key) ?? 0) ? undefined : terminalChats.get(key)) ??
+          chat?.items ??
+          []
         const end = action.kind === 'read' ? (action.cursor?.beforeOffset ?? items.length) : items.length
         const start = Math.max(0, end - (chat?.paged ?? items.length))
         if (action.kind === 'send')
@@ -1017,6 +1126,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
               ...(action.files ? { files: action.files.map((id) => heldNames.get(id) ?? '') } : {}),
             },
           ])
+        if (action.kind === 'send' && chat?.delivery === 'late-enter') return
         emit({
           v: 1,
           type: 'terminal.conversation',
@@ -1037,6 +1147,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                           ...(chat.claudeTerminal
                             ? []
                             : [{ kind: 'command' as const, name: 'permissions', opensInTerminal: true as const }]),
+                          { kind: 'command' as const, name: 'clear' },
                           { kind: 'command' as const, name: 'status', opensInTerminal: true as const },
                           { kind: 'command' as const, name: 'review', opensInTerminal: true as const },
                         ],
@@ -1055,6 +1166,16 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
       if (m.type === 'terminal.input' && chat?.echoInput)
         emit({ v: 1, type: 'terminal.data', hostId: m.hostId, terminalId: m.terminalId, data: m.data })
+      if (m.type === 'terminal.attach' && chat?.terminalAttention && !waitingPane) {
+        waitingPane = m.terminalId
+        emit({
+          v: 1,
+          type: 'agents.changed',
+          hostId: m.hostId,
+          sessions: [{ ...sessions[1]!, hostId: m.hostId, terminalId: waitingPane }],
+          available: ['claude', 'codex'],
+        })
+      }
       if (m.type === 'terminal.attach' && m.phone)
         emit({
           v: 1,
@@ -1073,7 +1194,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           type: 'terminal.snapshot',
           hostId: m.hostId,
           terminalId: m.terminalId,
-          serialized: 'user@host st % ' + (chat?.terminalOutput ?? ''),
+          ...(chat?.cwd ? { cwd: chat.cwd } : {}),
+          serialized: launched.get(m.terminalId) ?? 'user@host st % ' + (chat?.terminalOutput ?? ''),
           cols: m.cols,
           rows: m.rows,
           ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),

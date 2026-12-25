@@ -1,6 +1,6 @@
 import type { ServerMessage } from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { check, claim, RequestFailed, tree, unpair, type Fetch } from '../src/connection/api'
+import { awake, check, claim, RequestFailed, tree, unpair, type Fetch } from '../src/connection/api'
 import { ServerLink, type Phase, type Socket } from '../src/connection/link'
 import { readPairLink, readTyped } from '../src/connection/pair-link'
 import { Vault } from '../src/connection/vault'
@@ -265,4 +265,33 @@ test('읽을 수 없는 값은 지운다', async () => {
   const { v, box } = vault('{"origin":1}', true)
   expect(await v.load()).toBeUndefined()
   expect(box.value).toBeNull()
+})
+
+test('잠자기 막기는 서버가 준 상태만 믿고, 못 하는 서버는 없는 것으로 본다', async () => {
+  const c = { origin: 'https://mac.tail1.ts.net', token: 'tok', deviceName: 'phone' }
+  const asked: { method: string | undefined; body: unknown }[] = []
+  const answering = (body: unknown, status = 200) =>
+    awake(
+      (async (_url: string, init?: RequestInit) => {
+        asked.push({ method: init?.method, body: init?.body })
+        return Object.defineProperty(Response.json(body, { status }), 'url', { value: `${c.origin}/api/v1/awake` })
+      }) as unknown as Fetch,
+      c,
+    )
+  expect(await answering({ supported: true, mode: 'agents', screen: false, active: true }).get()).toEqual({
+    mode: 'agents',
+    screen: false,
+    active: true,
+  })
+  expect(await answering({ supported: false }).get()).toBeUndefined()
+  expect(
+    await answering({ supported: true, mode: 'off', screen: true, active: false }).set({ mode: 'off', screen: true }),
+  ).toEqual({ mode: 'off', screen: true, active: false })
+  expect(asked.at(-1)).toEqual({ method: 'PUT', body: JSON.stringify({ mode: 'off', screen: true }) })
+  await expect(answering({ ok: true }).get()).rejects.toMatchObject({ reason: 'refused' })
+  await expect(
+    answering({ code: 'bad_request', message: 'x' }, 400).set({ mode: 'on', screen: false }),
+  ).rejects.toMatchObject({
+    code: 'bad_request',
+  })
 })

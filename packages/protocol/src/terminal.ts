@@ -72,6 +72,14 @@ export const QuickCommand = z.discriminatedUnion('kind', [
   }),
 ])
 export type QuickCommand = z.infer<typeof QuickCommand>
+export type SavedQuickCommand = QuickCommand & { id: string }
+const QuickChange = z.object({
+  id: z.string().min(1).max(80),
+  before: QuickCommand,
+  // 삭제 요청도 명시해야 한다. 값이 누락된 수정 요청은 거부한다.
+  after: QuickCommand.nullable(),
+})
+export type QuickChange = z.infer<typeof QuickChange>
 
 /** 터미널에서 프로그램이 도는가. unknown은 기기가 알아내지 못했다는 뜻이다(없다는 뜻이 아니다). */
 export type TerminalRunning = { state: 'running' | 'idle' | 'unknown'; program?: string }
@@ -88,6 +96,7 @@ export const terminalClientMessages = [
     reqId: z.string(),
     hostId: z.string(),
     add: QuickCommand.optional(),
+    change: QuickChange.optional(),
   }),
   z.object({ ...Watch, type: z.literal('terminal.watchChat'), binding: Binding, source: Source }),
   z.object({ ...Watch, type: z.literal('terminal.unwatchChat') }),
@@ -162,7 +171,7 @@ export type TerminalServerMessage =
     }
   | { v: 1; type: 'terminal.opened'; reqId: string; hostId: string; terminalId: string }
   | { v: 1; type: 'terminal.bufferDone'; reqId: string; hostId: string; terminalId: string }
-  | { v: 1; type: 'terminal.quickResult'; reqId: string; hostId: string; commands: QuickCommand[] }
+  | { v: 1; type: 'terminal.quickResult'; reqId: string; hostId: string; commands: SavedQuickCommand[] }
   | { v: 1; type: 'terminal.paneTitle'; reqId: string; hostId: string; terminalId: string; title: string | null }
   | { v: 1; type: 'terminal.closed'; reqId: string }
   | {

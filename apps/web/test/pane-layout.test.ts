@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { equalizeLayout, locate, restoreLayout, layoutOf } from '../src/terminal/pane-layout.js'
+import { equalizeLayout, locate, restoreLayout, layoutOf, movePane, nearestEdge } from '../src/terminal/pane-layout.js'
 import { sessionLayout } from '../src/api/session-layout.js'
 import { createPitterStore, shownPane } from '../src/api/store.js'
 import { fakeClient, connectedHost, sampleTree } from './fake-client.js'
@@ -66,4 +66,34 @@ test('같은 축의 세 칸을 삼등분하고 그 안의 세로 분할은 따�
   expect(panes.get('c')?.h).toBe(1)
   expect(panes.get('d')?.x).toBeCloseTo(2 / 3)
   expect(equalizeLayout(tree)).toEqual(tree)
+})
+
+test('칸을 옮기면 비어 있는 상위 분할을 접고 대상만 절반으로 나눈다', () => {
+  for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
+    const tree = movePane(layout, 'a', 'c', edge)
+    const before = edge === 'left' || edge === 'top'
+    expect(tree).toEqual({
+      ...layout,
+      first: 'b',
+      second: {
+        direction: edge === 'left' || edge === 'right' ? 'right' : 'down',
+        ratio: 0.5,
+        first: before ? 'a' : 'c',
+        second: before ? 'c' : 'a',
+      },
+    })
+    expect(restoreLayout(tree, ['a', 'b', 'c'])).toEqual(tree)
+  }
+  expect(movePane(layout, 'a', 'b', 'top')).toBe(layout)
+  expect(movePane(layout, 'b', 'a', 'bottom')).toBe(layout)
+  expect(movePane(layout, 'b', 'b', 'right')).toBe(layout)
+  expect(movePane(layout, 'gone', 'b', 'right')).toBe(layout)
+  expect(movePane(layout, 'a', 'gone', 'left')).toBe(layout)
+})
+
+test('칸 경계까지의 상대 거리가 같으면 위와 아래를 먼저 고른다', () => {
+  expect(nearestEdge(0.5, 0.5)).toBe('top')
+  expect(nearestEdge(0.75, 0.75)).toBe('bottom')
+  expect(nearestEdge(0.1, 0.2)).toBe('left')
+  expect(nearestEdge(0.95, 0.6)).toBe('right')
 })

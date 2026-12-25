@@ -4,7 +4,15 @@ import { FromDaemon, ToDaemon, type ScreenInfo, type Session } from '@pitter/dae
 import { WebSocketServer, type WebSocket } from 'ws'
 
 /** 시험용 가짜 데몬. 형식은 실제와 같은 정의로 확인한다. */
-export async function fakeDaemon(over: { platform?: string; terminals?: boolean; screen?: ScreenInfo } = {}) {
+export async function fakeDaemon(
+  over: {
+    platform?: string
+    terminals?: boolean
+    screen?: ScreenInfo
+    /** /v1/screen에 붙은 화면 연결을 받는다. 없으면 그 경로도 제어 연결로 다룬다. */
+    onScreen?: (ws: WebSocket) => void
+  } = {},
+) {
   const got: ToDaemon[] = []
   const state = {
     token: 'good-token',
@@ -64,6 +72,7 @@ export async function fakeDaemon(over: { platform?: string; terminals?: boolean;
     tries++
     const status = req.headers.authorization !== `Bearer ${state.token}` ? '401 Unauthorized' : state.refuse
     if (status) return void socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+    if (over.onScreen && req.url === '/v1/screen') return void wss.handleUpgrade(req, socket, head, over.onScreen)
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.add(ws)
       ws.on('close', () => sockets.delete(ws))

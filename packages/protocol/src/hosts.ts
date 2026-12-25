@@ -5,6 +5,7 @@ export const HostSummary = z.object({
   name: z.string(),
   isLocal: z.boolean(),
   state: z.enum(['connecting', 'connected', 'disconnected']),
+  terminalLaunch: z.enum(['submit', 'draft-and-submit']).optional(),
   terminalHost: z.enum(['posix', 'windows', 'cmd']).optional(),
   appVersion: z.string().optional(),
   verified: z.boolean().optional(),

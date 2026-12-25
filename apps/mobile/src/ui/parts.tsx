@@ -131,7 +131,7 @@ export function IconButton({
   label,
   style,
   ...rest
-}: PressableProps & { name: 'back' | 'settings'; label: string; style?: ViewProps['style'] }) {
+}: PressableProps & { name: 'back' | 'settings' | 'search'; label: string; style?: ViewProps['style'] }) {
   const colors = useColors()
   const touch = SIZES['size.touch']
   return (
@@ -332,6 +332,9 @@ export const openSession = (s: SessionRef) =>
 export const openOptions = (s: SessionRef) =>
   router.push({ pathname: '/options/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
 
+/** id가 new면 새 티켓을 쓴다. */
+export const openTicket = (id: string) => router.push({ pathname: '/ticket/[id]', params: { id } })
+
 export const openTerminal = (hostId: string, terminalId: string) =>
   router.push({ pathname: '/terminal/[host]/[id]', params: { host: hostId, id: terminalId } })
 
@@ -443,6 +446,10 @@ export function Waiting() {
 
 export function SettingsButton() {
   return <IconButton name="settings" label={t('common.settings')} onPress={() => router.push('/settings')} />
+}
+
+export function JumpButton() {
+  return <IconButton name="search" label={t('jump.title')} onPress={() => router.push('/jump')} />
 }
 
 /** 받아 둔 새 버전이 있을 때만 보인다. 누르지 않아도 다음에 앱을 켤 때 적용된다. */

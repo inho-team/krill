@@ -2,8 +2,11 @@ import type { AgentImage, AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedM
 
 /** 화면 시험용 대화. 주소의 chat= 값으로 고른다. 없으면 시안의 견본 대화를 쓴다. */
 export type MockChat = {
+  delivery?: 'delayed' | 'unconfirmed' | 'lost-enter' | 'late-enter'
   claudeTerminal?: boolean
+  terminalAttention?: boolean
   terminalOutput?: string
+  cwd?: string
   echoInput?: boolean
   live?: 'live' | 'live-end'
   promptSuggestion?: { id: string; text: string }
@@ -222,7 +225,24 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  if (kind === 'pane-attention') return { working: false, items: [user], terminalAttention: true }
+  if (kind === 'lost-enter' || kind === 'late-enter')
+    return { working: false, items: [user], claudeTerminal: true, delivery: kind }
+  if (kind === 'delayed' || kind === 'unconfirmed') return { working: false, items: [user], delivery: kind }
   if (kind === 'claude-terminal') return { claudeTerminal: true, working: false, items: [user] }
+  if (kind === 'recall')
+    return {
+      working: false,
+      items: [
+        user,
+        { ...user, id: 'again', text: ' Show me ' },
+        { ...user, id: 'wrapped', text: 'Compare the branches and run the tests. '.repeat(10) },
+        { ...user, id: 'slash', text: '/compact' },
+        { ...user, id: 'lines', text: 'one\ntwo' },
+        { ...user, id: 'bot', text: 'automation', excludeFromRecall: true },
+        { ...user, id: 'image', text: '', files: ['image.png'] },
+      ],
+    }
   if (kind === 'compare')
     return {
       working: false,
@@ -273,6 +293,33 @@ export function mockChat(kind: string | null): MockChat | undefined {
         'Ready > ',
     }
   if (kind === 'terminal-echo') return { working: false, items: [], echoInput: true }
+  if (kind === 'paths-cwd')
+    return {
+      working: false,
+      items: [],
+      cwd: '/project/docs/install',
+      terminalOutput: 'File "mac mini.md", line 1, column 4',
+    }
+  if (kind === 'paths-osc')
+    return {
+      working: false,
+      items: [],
+      cwd: '/project/docs/release',
+      terminalOutput: '\x1b]7;file://host/project/docs/install\x07mac-mini.md(1,4)',
+    }
+  if (kind === 'paths-root')
+    return {
+      working: false,
+      items: [],
+      cwd: '/project/docs/release',
+      terminalOutput: '/project/docs/install/mac-mini.md#L1C4',
+    }
+  if (kind === 'url-actions')
+    return {
+      working: false,
+      items: [],
+      terminalOutput: 'https://example.org/report\r\n\x1b]8;;https://example.org/osc\x07Open report\x1b]8;;\x07',
+    }
   if (kind === 'paths') return { working: false, items: [], terminalOutput: '오류 docs/install/mac-mini.md:2:4' }
   if (kind === 'outputs')
     return {
@@ -309,6 +356,19 @@ export function mockChat(kind: string | null): MockChat | undefined {
         { id: 'u' + index, kind: 'user', revision: 1, text: 'Question ' + (index + 1) },
         { id: 'a' + index, kind: 'assistant', revision: 1, text: 'Answer ' + (index + 1) },
       ]).flat(),
+    }
+  if (kind === 'file-links')
+    return {
+      working: false,
+      items: [
+        user,
+        {
+          id: 'a1',
+          revision: 1,
+          kind: 'assistant',
+          text: '[Open notes](docs/install/mac-mini.md#L1C4) and [missing](not-here.txt) and [outside](../private.txt)\n\nCheck `Cargo.toml:2:3` and docs/release/0.3.1.md or `not-here.txt`.\n\n```txt\nCargo.toml\n```',
+        },
+      ],
     }
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }

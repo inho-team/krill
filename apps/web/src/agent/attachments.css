@@ -89,3 +89,59 @@
   position: absolute;
   inset: -8px;
 }
+
+.chat .draft-number {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  pointer-events: none;
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  border-radius: 999px;
+}
+/* 그림이 없을 때는 입력칸이 추천 단추 위로 올라오지 않아야 한다. */
+.chat .prompt-field:has(.image-marks) {
+  position: relative;
+}
+.chat .prompt-field {
+  flex: none;
+  min-width: 0;
+}
+.chat .image-marks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+.chat .image-marks > span {
+  position: relative;
+}
+.chat [data-image-reference] {
+  position: absolute;
+  inset: 50% 0 auto;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--chat-muted);
+  background: color-mix(in srgb, var(--text) 10%, var(--bg));
+  border-radius: 6px;
+  border: 1px solid var(--chat-code-line);
+}
+.chat [data-image-reference][data-selected] {
+  outline: 1px solid var(--accent);
+}

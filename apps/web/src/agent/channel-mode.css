@@ -1,0 +1,75 @@
+/* 채널에서는 바깥 창의 테마를 따른다. 터미널의 ANSI 팔레트는 바꾸지 않는다. */
+.kr.ch-mode .chat {
+  --bg: inherit;
+  --text: var(--ch-ink);
+  --chat-muted: var(--ch-secondary);
+  --chat-faint: var(--ch-secondary);
+  --chat-primary: var(--ch-selected);
+  --chat-primary-text: var(--ch-ink);
+  --chat-composer-line: color-mix(in srgb, var(--ch-secondary) 32%, transparent);
+  --chat-composer: color-mix(in srgb, var(--ch-side) 25%, var(--bg));
+  --chat-bubble: color-mix(in srgb, var(--ch-selected) 22%, var(--bg));
+  --chat-bubble-line: color-mix(in srgb, var(--ch-secondary) 16%, transparent);
+}
+.light .kr.ch-mode .chat {
+  --chat-primary-text: var(--bg);
+}
+.kr.ch-mode .chat [data-composer]:focus-within {
+  outline: 1px solid var(--ch-secondary);
+}
+
+/* 발신자 줄은 채널의 에이전트 대화에만 있다. 본문 뒤에 복사·답장 단추가 올 수 있다. */
+.ch-mode .chat [data-item='user']:has(> .ch-by) {
+  align-items: flex-start !important;
+}
+.ch-mode .chat [data-item='user'] > .ch-by + div {
+  background: none !important;
+  border: none !important;
+  padding: 0 !important;
+  max-width: 100% !important;
+}
+.ch-mode .chat .ch-by {
+  color: var(--ch-ink);
+}
+.ch-mode .chat .ch-by ~ .message-actions {
+  margin: 0 0 0 -5px;
+  color: var(--ch-secondary);
+}
+.ch-mode .chat :is([data-item='answer'], [data-item='user']):not(:has(> .ch-by)) {
+  padding-left: 0;
+}
+.ch-mode [data-agent-pane] :is([data-queue], .approval-dock) {
+  max-width: 1100px !important;
+}
+/* 채널 대화의 최대 폭이 768px에서 1100px로 늘어도 질문 눈금 자리를 남긴다. */
+@container transcript (min-width: 798px) and (max-width: 1129px) {
+  .ch-mode [data-agent-pane] [role='log'] {
+    padding-right: 41px !important;
+  }
+}
+
+.kr.ch-mode .pane-header {
+  --title: var(--ch-secondary);
+  --selected: var(--ch-ink);
+  --detail: var(--ch-secondary);
+  --edit: var(--ch-ink);
+  --fill: color-mix(in srgb, var(--ch-ink) 10%, transparent);
+  background: var(--ch-side);
+}
+.kr.ch-mode .pane-header[data-selected='true'] {
+  background: color-mix(in srgb, var(--ch-selected) 16%, var(--ch-side));
+}
+.kr.ch-mode [data-pane]:has(.pane-header) :is(.terminal-switch, .terminal-split) {
+  color: var(--ch-secondary);
+}
+.kr.ch-mode [data-pane]:has(.pane-header) :is(.terminal-switch, .terminal-split):is(:hover, :focus-visible) {
+  color: var(--ch-ink);
+  background: color-mix(in srgb, var(--ch-ink) 10%, transparent);
+}
+.kr.ch-mode [data-terminal-search] {
+  --find-panel: var(--ch-side);
+  --find-text: var(--ch-ink);
+  --find-muted: var(--ch-secondary);
+  --find-border: color-mix(in srgb, var(--ch-secondary) 25%, transparent);
+  --find-pressed: color-mix(in srgb, var(--ch-selected) 22%, var(--ch-side));
+}

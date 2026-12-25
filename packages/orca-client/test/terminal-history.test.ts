@@ -147,3 +147,17 @@ test('그림을 읽기 전후에 같은 실행과 기록인지 확인한다', as
   expect(await read()).toEqual({ ok: false })
   expect(rpc.mock.calls.filter((c) => c[1] === 'files.readChatImage')).toHaveLength(2)
 })
+
+test('터미널에서 다른 발신자가 보낸 글은 발신자 정보 없이 불러오기 대상에서 제외한다', async () => {
+  const messages = ['from', 'asker', 'automationRun'].map((k) => ({
+    ...page.messages[0],
+    id: k,
+    [k]: { id: 'foreign' },
+  }))
+  rpc.mockImplementation(async (_, method, _params, schema) =>
+    schema.parse(method === 'session.tabs.list' ? frame : { ...page, messages }),
+  )
+  const result = await readTerminalPage({}, pane, target)
+  expect(result?.items.map((i) => i.excludeFromRecall)).toEqual([true, true, true])
+  expect(JSON.stringify(result)).not.toContain('foreign')
+})

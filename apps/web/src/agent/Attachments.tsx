@@ -36,12 +36,14 @@ export function filesOf(data: DataTransfer): File[] {
 
 export function Attachments({
   files,
+  numbers,
   busy,
   onRemove,
   mobile = false,
   onView,
 }: {
   files: File[]
+  numbers?: number[] | undefined
   busy: boolean
   onRemove(i: number): void
   mobile?: boolean
@@ -53,7 +55,12 @@ export function Attachments({
     <ul className="draft-files" aria-label={t('attach.list')} data-mobile={mobile || undefined}>
       {files.map((file, i) => (
         <li key={i + '-' + file.name} title={file.name}>
-          <Preview file={file} onView={onView} />
+          <Preview file={file} onView={onView} number={numbers?.[i]} />
+          {!!numbers?.[i] && (
+            <span className="draft-number" aria-hidden>
+              #{numbers[i]}
+            </span>
+          )}
           <button
             type="button"
             className="draft-remove"
@@ -69,7 +76,7 @@ export function Attachments({
   )
 }
 
-function Preview({ file, onView }: { file: File; onView(gallery: Gallery): void }) {
+function Preview({ file, onView, number }: { number: number | undefined; file: File; onView(gallery: Gallery): void }) {
   const { t } = useI18n()
   const [broken, setBroken] = useState<File>()
   const show = useCallback(
@@ -91,7 +98,7 @@ function Preview({ file, onView }: { file: File; onView(gallery: Gallery): void 
   return (
     <button
       type="button"
-      aria-label={t('agent.openImage', { name: file.name })}
+      aria-label={(number ? t('attach.number', { n: number }) + ': ' : '') + t('agent.openImage', { name: file.name })}
       className="draft-thumbnail"
       data-gallery-name={file.name}
       onClick={(e) => {

@@ -6,7 +6,7 @@ import {
   replaceNode,
   type Divider,
   type Direction,
-  type DropZone,
+  type DropEdge,
   type Layout,
 } from './pane-layout.js'
 import { dragPane, type StripDrop } from './pane-drag.js'
@@ -23,7 +23,7 @@ type Props = {
   onZoom?(): void
   onSwitch?(pane: Pane): boolean
   /** 칸 머리를 끌어 다른 칸 옆에 놓았다. */
-  onMove?(from: Pane, to: Pane, zone: DropZone): void
+  onMove?(from: Pane, to: Pane, edge: DropEdge): void
   /** 칸 머리를 끌어 탭 줄에 놓았다. */
   onDetach?(pane: Pane, at: StripDrop | undefined): void
   renderPane(pane: Pane, selected: boolean): ReactNode
@@ -74,8 +74,7 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
     shownPane(tab)
   const layout = layoutOf(tab)
   const { panes, dividers } = locate(layout)
-  const resize = (d: Divider, ratio: number) => {
-    const tree = replaceNode(layout, d.node, { ...d.node, ratio })
+  const apply = (tree: Layout) => {
     const positions = locate(tree).panes
     onResize(
       tab.panes.map((p) => {
@@ -85,6 +84,7 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
       tree,
     )
   }
+  const resize = (d: Divider, ratio: number) => apply(replaceNode(layout, d.node, { ...d.node, ratio }))
   const startDrag = (d: Divider) => {
     cancel.current?.()
     const horizontal = d.node.direction === 'right'
@@ -126,17 +126,17 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
             data-pane-id={pane.terminalId}
             data-selected={active}
             onPointerDownCapture={(e) => {
-              if (!onMove || !onDetach || tab.panes.length < 2 || !root.current) return
+              if (!onMove || !onDetach || tab.zoomed || tab.panes.length < 2 || !root.current) return
               drag.current?.()
               drag.current = dragPane(e.nativeEvent, {
                 root: root.current,
                 layout,
                 source: pane.terminalId,
-                onMove: (id, zone) =>
+                onMove: (id, edge) =>
                   onMove(
                     pane,
                     tab.panes.find((p) => p.terminalId === id)!,
-                    zone,
+                    edge,
                   ),
                 onDetach: (at) => onDetach(pane, at),
               })
@@ -162,8 +162,10 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
                   if (action === 'zoom') onZoom?.()
                   else {
                     if (tab.zoomed) onZoom?.()
-                    const index = tab.panes.indexOf(pane) + (action === 'next' ? 1 : -1)
-                    onSelect?.(tab.panes.at(index % tab.panes.length)!)
+                    // 칸을 옮겨도 화면에 보이는 차례로 간다.
+                    const order = [...panes.keys()]
+                    const index = order.indexOf(pane.terminalId) + (action === 'next' ? 1 : -1)
+                    onSelect?.(tab.panes.find((p) => p.terminalId === order.at(index % order.length))!)
                   }
                 }
               }

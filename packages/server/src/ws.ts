@@ -291,9 +291,10 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'terminal.quick': {
-          const { hostId, reqId, add } = m
+          const { hostId, reqId, add, change } = m
+          if (add && change) throw new Error('한 번에 한 명령만 변경할 수 있습니다.')
           const conn = opts.hosts.connection(hostId)
-          const commands = await opts.deps.quickCommands(conn, add)
+          const commands = await opts.deps.quickCommands(conn, add, change)
           if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
           send({ v: 1, type: 'terminal.quickResult', hostId, reqId, commands })
           return
@@ -556,6 +557,13 @@ export function createWsHandler(opts: WsOptions) {
           opts.agents.detach(viewer, a.hostId, a.sessionId)
           await opts.deps.closeAgentSession(conn, a.sessionId)
           return
+        case 'agent.launchTerminal': {
+          if (!opts.watcher.available(a.hostId).includes(a.agent))
+            throw new Error('이 기기에서 사용할 수 없는 에이전트입니다.')
+          const result = await opts.deps.launchTerminalAgent(conn, capabilities, a)
+          send({ v: 1, type: 'agent.terminalLaunched', reqId: a.reqId, hostId: a.hostId, ...result })
+          return
+        }
         case 'agent.terminal': {
           const summary = opts.watcher.find(a.hostId, a.sessionId)
           if (!summary?.worktreeId) throw new Error(`agent.terminal: 세션의 워크트리를 모른다: ${a.sessionId}`)

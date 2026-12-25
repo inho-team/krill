@@ -8,9 +8,9 @@ import { QuickDialog } from './QuickDialog.js'
 import { PaneHeader } from './PaneHeader.js'
 import { TerminalMenu } from './TerminalMenu.js'
 import { TerminalChat, useTerminalChat } from './TerminalChat.js'
-import { WebLinksAddon } from '@xterm/addon-web-links'
-import { registerFileLinks } from './terminal-files.js'
-import { openTerminalLink, webLink } from './terminal-links.js'
+import { browserUrl } from './terminal-links.js'
+import { LinkMenu } from '../agent/LinkMenu.js'
+import { registerTerminalLinks, type TerminalLinkAction } from './terminal-link-actions.js'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
@@ -74,11 +74,14 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   if (handoff && (!active || chat.open || !tab || offline || handoff !== chat.target)) setHandoff(null)
   const [fork, setFork] = useState<Fork>()
   if (fork && (!active || chat.open || !tab)) setFork(undefined)
-  const [adding, setAdding] = useState(false)
-  if (adding && (!active || chat.open || !tab)) setAdding(false)
+  const [adding, setAdding] = useState<string>()
+  if (adding && (!active || chat.open || !tab)) setAdding(undefined)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const desktop = !!tab && !mobile && !phone
+  const [link, setLink] = useState<TerminalLinkAction>()
+  if (link && (!desktop || !active || offline || chat.open || menu || editing || !link.anchor.isConnected))
+    setLink(undefined)
   const canEdit = desktop && !offline && !saving && !pane.terminalId.startsWith('krill:')
   if (editing && (!active || !canEdit)) setEditing(false)
   const edit = () => {
@@ -149,9 +152,11 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   const [bigger, setBigger] = useState(0)
   const font = { ...base, fontSize: Math.min(32, Math.max(8, base.fontSize + bigger)) }
   const [ended, setEnded] = useState(false)
+  const clickBehavior = useRef(settings.terminalLinkClickBehavior)
   const lightRef = useRef(light)
   const fontRef = useRef(font)
   useEffect(() => {
+    clickBehavior.current = settings.terminalLinkClickBehavior
     lightRef.current = light
     fontRef.current = font
   })
@@ -160,10 +165,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     const el = ref.current
     if (!el) return
     hovered.current = undefined
-    const hover = (_e: MouseEvent, uri: string) => void (hovered.current = webLink(uri))
-    const leave = () => void (hovered.current = undefined)
     const inApp = window.pitter?.browser ? (url: string) => void store.openBrowser(url).catch(store.notify) : undefined
-    const openLink = (e: MouseEvent, uri: string) => openTerminalLink(e, uri, inApp)
     const term = new Terminal({
       fontFamily: fontRef.current.fontFamily,
       fontSize: fontRef.current.fontSize,
@@ -182,7 +184,6 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       // 데몬 터미널의 질의에는 데몬이 답하는데 아직 이 방식을 모른다.
       vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile && !terminalId.startsWith('krill:') },
       ...(!mobile ? { scrollbar: { width: 7 } } : {}),
-      linkHandler: { activate: openLink, hover, leave },
       scrollback: 5000,
       theme: xtermTheme(lightRef.current),
     })
@@ -191,11 +192,27 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     muteReplies(term, () => answered)
     const fit = new FitAddon()
     term.loadAddon(fit)
-    term.loadAddon(new WebLinksAddon(openLink, { hover, leave }))
-    const clearFiles = registerFileLinks(term, store, hostId, terminalId, worktreeId)
     term.loadAddon(new Unicode11Addon())
     measureWideEmoji(term)
+    let cwd: string | undefined
+    let snapshotCwd: string | undefined
+    term.parser.registerOscHandler(7, (data) => {
+      cwd = data
+      return false
+    })
     term.open(el)
+    const clearLinks = registerTerminalLinks(term, {
+      store,
+      hostId,
+      terminalId,
+      worktreeId,
+      cwd: () => cwd,
+      behavior: () => (mobile || phone ? 'none' : clickBehavior.current),
+      show: setLink,
+      hover: (uri) => void (hovered.current = uri && browserUrl(uri)),
+      inApp,
+      unavailable: () => store.notify(endedLabel.current('agent.fileUnavailable')),
+    })
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
       if (el.clientWidth <= 0 || el.clientHeight <= 0) return { cols: term.cols, rows: term.rows }
@@ -211,11 +228,17 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       { cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) },
       {
         // reset()은 바로 실행되고 write()는 큐를 거치므로, 지우기도 큐에 넣어(ESC c) 순서를 지킨다.
-        reset: () => term.write('\x1bc'),
+        reset: () => {
+          const saved = snapshotCwd
+          term.write('\x1bc', () => {
+            cwd = saved
+          })
+        },
         write: (d) => term.write(d, replaying ? () => (replaying = false) : undefined),
         snapshot: (s) => {
           replaying = true
           setEnded(false)
+          snapshotCwd = s.cwd
           answered = s.answered
           // krill 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
           if (answered && (s.cols !== term.cols || s.rows !== term.rows)) term.resize(s.cols, s.rows)
@@ -272,7 +295,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       batcher.flush()
       onData.dispose()
       session.dispose()
-      clearFiles()
+      clearLinks()
       term.dispose()
       termRef.current = null
     }
@@ -327,6 +350,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       data-terminal-pane
       onKeyDownCapture={(e) => {
         if (
+          link ||
           handoff ||
           fork ||
           adding ||
@@ -397,6 +421,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       {desktop && (
         <div style={{ background: chat.open ? 'var(--bg)' : xtermTheme(light).background }}>
           <PaneHeader
+            movable={tab.panes.length > 1 && !tab.zoomed}
             pane={pane}
             store={store}
             selected={!!focus}
@@ -464,6 +489,14 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           </div>
         )}
       </div>
+      {link && (
+        <LinkMenu
+          action={link}
+          close={() => setLink(undefined)}
+          open={link.open}
+          failed={() => store.notify(t('notes.copyFailed'))}
+        />
+      )}
       {handoff && active && (
         <HandoffDialog
           key={JSON.stringify([pane.hostId, pane.terminalId])}
@@ -490,9 +523,10 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       {adding && active && (
         <QuickDialog
           store={store}
+          hostId={adding}
           pane={pane}
           done={() => {
-            setAdding(false)
+            setAdding(undefined)
             termRef.current?.focus()
           }}
         />
@@ -501,7 +535,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
         <TerminalMenu
           handoff={() => setHandoff(chat.target)}
           fork={setFork}
-          addQuick={() => setAdding(true)}
+          addQuick={setAdding}
           editTitle={canEdit ? edit : undefined}
           clearTitle={() => finish('', true)}
           point={menu}

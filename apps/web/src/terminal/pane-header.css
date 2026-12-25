@@ -48,9 +48,6 @@
 .pane-lead i[data-state='working'] {
   background: #37ae71;
 }
-.pane-lead i[data-state='attention'] {
-  background: #e8a737;
-}
 .pane-labels {
   display: flex;
   flex: 1 1 0;
@@ -85,11 +82,30 @@
   color: var(--detail);
 }
 .pane-header > small {
-  color: #e8a737;
-  margin-right: 48px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 16px;
+  padding: 0 6px;
+  margin-right: 52px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1;
   white-space: nowrap;
+  color: var(--pane-warning-text);
+  background: color-mix(in srgb, var(--pane-warning) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pane-warning) 25%, transparent);
 }
-.pane-header:has(small) .pane-labels {
+.pane-header > small::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pane-warning);
+}
+.pane-header:has(> small) .pane-labels {
   margin-right: 0;
 }
 .kr .pane-header .pane-remove {
@@ -101,8 +117,8 @@
   margin-left: 48px;
   opacity: 0;
 }
-.pane-header:has(.pane-remove) small {
-  margin-right: 0;
+.pane-header:has(.pane-remove) > small {
+  margin-right: 4px;
 }
 .kr .pane-header:is(:hover, :focus-within) .pane-remove {
   opacity: 1;
@@ -172,7 +188,7 @@
   display: none;
 }
 @container (max-width:120px) {
-  .pane-header :is(.pane-labels span, small, .pane-remove) {
+  .kr .pane-header :is(.pane-labels span, small, .pane-remove) {
     display: none;
   }
 }
@@ -182,21 +198,83 @@
   }
 }
 
-/* 끄는 동안 놓일 자리를 보인다. 브라우저 페이지 위에서도 보이게 가장 위에 둔다. */
+.pane-header:has(.pane-grip) {
+  position: relative;
+}
+.pane-lead:has(+ .pane-grip),
+.pane-grip {
+  cursor: grab;
+  touch-action: none;
+}
+.pane-grip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 32px;
+  height: 24px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.pane-grip::before {
+  content: '';
+  position: absolute;
+  width: 30px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 1px solid var(--title);
+}
+.pane-grip::after {
+  content: '';
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  color: var(--text);
+  background: currentColor;
+  box-shadow:
+    -4px 0 currentColor,
+    4px 0 currentColor;
+}
+.pane-grip:hover {
+  opacity: 1;
+}
+.pane-grip:active,
+.pane-lead:has(+ .pane-grip):active {
+  cursor: grabbing;
+}
+@container (max-width:64px) {
+  .pane-grip {
+    display: none;
+  }
+}
+[data-pane][data-drag-source] {
+  opacity: 0.4;
+}
+/* 끄는 동안 놓일 자리를 보인다. 탭 줄까지 가므로 창을 기준으로 놓는다. */
 .pane-drop {
   position: fixed;
-  z-index: 60;
+  z-index: 9999;
+  box-sizing: border-box;
   pointer-events: none;
-  border-radius: 4px;
-  border: 1px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 8px;
+  background: rgb(59 130 246 / 20%);
+  border: 2px solid rgb(59 130 246 / 50%);
+}
+.ch-mode .pane-drop {
+  background: color-mix(in srgb, var(--ch-selected) 20%, transparent);
+  border-color: color-mix(in srgb, var(--ch-selected) 50%, transparent);
 }
 .pane-drop[data-kind='line'] {
   border: 0;
-  background: var(--accent);
+  border-radius: 1px;
+  background: rgb(59 130 246);
 }
-[data-pane][data-dragging] {
-  opacity: 0.55;
+.ch-mode .pane-drop[data-kind='line'] {
+  background: var(--ch-selected);
 }
 
 .pane-images {

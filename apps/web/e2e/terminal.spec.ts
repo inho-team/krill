@@ -168,7 +168,11 @@ test('웹 주소는 일반 클릭으로 열리지 않고 보조키를 누르면 
   const pos = { x: 52, y: box.y - (await screen.boundingBox())!.y + box.height / 2 }
   await screen.hover({ position: pos })
   await screen.click({ position: pos })
+  const actions = page.getByRole('dialog', { name: 'https://example.org/path' })
+  await expect(actions.getByRole('button', { name: 'Open in browser' })).toBeFocused()
   await expect(page.locator('body')).not.toHaveAttribute('data-link', /.+/)
+  await page.keyboard.press('Escape')
+  await expect(actions).toHaveCount(0)
   await screen.click({
     position: pos,
     modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
@@ -193,10 +197,11 @@ test('실제 셸의 상대 경로를 눌러 시험 워크트리 파일의 두 �
   const box = (await row.boundingBox())!
   const position = { x: 51, y: box.y - (await screen.boundingBox())!.y + box.height / 2 }
   await screen.hover({ position })
-  await screen.click({
-    position,
-    modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
-  })
+  await screen.click({ position })
+  await page
+    .getByRole('dialog', { name: 'pitter-link-probe.txt:2:1' })
+    .getByRole('button', { name: 'Open file' })
+    .click()
   const file = page.locator('[data-file-view="pitter-link-probe.txt"]')
   await expect(file).toContainText('second')
   await expect(file.locator('[data-line="2"]')).toHaveCount(1)
@@ -401,4 +406,117 @@ test('분기 생성 응답을 잃으면 같은 요청으로 결과만 조회하�
   await expect(term).toHaveAttribute('data-terminal', id!)
   await run(page, 'echo fork-original-$((40+3))')
   await expect(screenText(page)).toContainText('fork-original-43', { timeout: 15000 })
+})
+
+test('실제 셸에서 OSC 7로 폴더를 바꾸고 공백이 있는 파일의 두 번째 줄 세 번째 열로 이동한다', async ({ page }) => {
+  test.skip(windows, 'POSIX 셸의 OSC 7 출력을 검사한다.')
+  await openScratchTerminal(page)
+  await run(
+    page,
+    `mkdir -p probe && cd probe && printf 'first\\nsecond\\n' > "link test.txt" && clear && printf '\\033]7;file://localhost%s\\007' "$PWD" && echo 'File "link test.txt", line 2, column 3'`,
+  )
+  const row = page
+    .locator('.xterm-rows > div')
+    .filter({ hasText: /^File "link test.txt", line 2, column 3\s*$/ })
+    .first()
+  await expect(row).toBeVisible()
+  const screen = page.locator('.xterm-screen').last()
+  const box = (await row.boundingBox())!
+  const position = { x: 89, y: box.y - (await screen.boundingBox())!.y + box.height / 2 }
+  await screen.hover({ position })
+  await screen.click({
+    position,
+    modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
+  })
+  const file = page.locator('[data-file-view="probe/link test.txt"]')
+  await expect(file).toContainText('second')
+  await expect(file.locator('[data-line="2"]')).toHaveCount(1)
+  await expect(file.locator('[data-column="3"]')).toHaveCount(1)
+})
+
+// 셸·PTY·입력 경로는 실제 서버를 쓴다. 기록 조회 응답만 대체하고 채팅 전송은 서버로 보내지 않는다.
+test('실제 셸에 합성 기록을 연결해 20회 전환해도 셸과 읽던 메시지, 초안을 유지한다', async ({ page }) => {
+  test.setTimeout(90000)
+  let first = 0
+  let opened = 0
+  let writes = 0
+  let sent = 0
+  await page.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((data) => {
+      const frame = typeof data === 'string' ? JSON.parse(data) : null
+      if (frame?.type === 'terminal.open') opened++
+      // 포커스 보고를 켠 PowerShell은 전환할 때마다 CSI I/O를 받는다.
+      if (frame?.type === 'terminal.input' && frame.data !== '\x1b[I' && frame.data !== '\x1b[O') writes++
+      if (frame?.type !== 'terminal.chat') return server.send(data)
+      if (frame.action.kind === 'send') {
+        sent++
+        return
+      }
+      const { reqId, hostId, terminalId } = frame
+      const items = Array.from({ length: 40 }, (_, i) => ({
+        id: 'row' + (i + first),
+        kind: i % 2 ? 'assistant' : 'user',
+        revision: 1,
+        text: 'Message ' + (i + first),
+      }))
+      socket.send(
+        JSON.stringify({
+          v: 1,
+          type: 'terminal.conversation',
+          reqId,
+          hostId,
+          terminalId,
+          conversation: {
+            sessionId: 'test-only',
+            incarnation: 'test-run',
+            agent: 'codex',
+            status: 'idle',
+            ...(frame.action.kind === 'read' ? { items } : {}),
+          },
+        }),
+      )
+    })
+  })
+  await openScratchTerminal(page)
+  const terminal = page.locator('[data-terminal]')
+  const original = await terminal.elementHandle()
+  const pid = async (label: string) => {
+    await run(page, windows ? 'Write-Output ("' + label + '-" + $PID)' : 'echo ' + label + '-$$')
+    const row = page
+      .locator('.xterm-rows > div')
+      .filter({ hasText: new RegExp('^' + label + '-[0-9]+\\s*$') })
+      .last()
+    await expect(row).toBeVisible()
+    return (await row.innerText()).trim().split('-').at(-1)
+  }
+  const before = await pid('before')
+  const initialWrites = writes
+  const chat = page.getByRole('button', { name: 'Switch to chat' })
+  const back = page.getByRole('button', { name: 'Switch to terminal' })
+  const box = page.locator('.terminal-compose textarea')
+  const message = page.locator('[data-message-id=row14]')
+  const offset = () =>
+    message.evaluate(
+      (el) => el.getBoundingClientRect().top - el.closest('[role=log]')!.parentElement!.getBoundingClientRect().top,
+    )
+  let baseline = 0
+  for (let n = 0; n < 20; n++) {
+    first = (n % 3) * 2
+    await chat.click()
+    await expect(page.getByRole('log')).toContainText('Message ' + (39 + first))
+    if (n === 0) {
+      await box.fill('아직 보내지 않은 초안')
+      await message.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await expect(page.locator('.chat-jump')).toHaveAttribute('aria-hidden', 'false')
+      baseline = await offset()
+    }
+    await expect(box).toHaveValue('아직 보내지 않은 초안')
+    await expect.poll(async () => Math.abs((await offset()) - baseline)).toBeLessThanOrEqual(1)
+    await back.click()
+    await expect(terminal.locator('textarea')).toBeFocused()
+    expect(await terminal.evaluate((el, old) => el === old, original)).toBe(true)
+  }
+  expect({ opened, writes, sent }).toEqual({ opened: 1, writes: initialWrites, sent: 0 })
+  expect(await pid('after')).toBe(before)
 })

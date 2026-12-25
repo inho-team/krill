@@ -1,9 +1,10 @@
+import { ChatFiles } from './ChatFiles.js'
 import { revealMessage } from './reply.js'
 import type { Navigation } from './VirtualRows.js'
 import { QuestionCard } from './QuestionCard.js'
 import { useDockFit } from './use-dock-fit.js'
 import { ApprovalCard } from './ApprovalCard.js'
-import { useNewMessages } from './ChatProgress.js'
+import { TurnActivity, useNewMessages } from './ChatProgress.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { ToolOutputContext } from './ToolLines.js'
 import { Transcript } from './Transcript.js'
@@ -237,63 +238,73 @@ export function AgentPane({
       className="chat"
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      <Transcript
-        navigationRef={navigation}
-        reply={reply}
-        items={transcript}
-        scroller={scroller}
-        log={log}
-        stick={stick}
-        mobile={mobile}
-      >
-        {!offline && !ended && !view.working && view.items.length === 0 && tab.pendingText === undefined && (
-          <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
-            {sessionId && !currentSession?.view
-              ? t('agent.connecting')
-              : tab.assistant
-                ? t('assistant.welcome')
-                : t('agent.empty')}
-          </div>
-        )}
-        {!view.history && items[0]?.historical && <div className="history-start">{t('agent.historyStart')}</div>}
-        {view.history && (
-          <button
-            type="button"
-            ref={earlier}
-            className="history-load"
-            onClick={view.history.load}
-            disabled={offline || !!ended || view.history.state === 'loading'}
-          >
-            {t(
-              view.history.state === 'failed'
-                ? 'agent.olderFailed'
-                : view.history.state === 'loading'
-                  ? 'agent.olderLoading'
-                  : 'agent.older',
-            )}
-          </button>
-        )}
-        <ToolOutputContext.Provider value={readTool}>
-          <AgentItems
-            startedAt={active && !offline && !ended ? view.startedAt : undefined}
-            newAt={marker.id}
-            paged={!!view.history || !!items[0]?.historical}
-            items={transcript}
-            mobile={mobile}
-            working={view.working}
-            visuals={visuals}
-            onApprove={onApprove}
-            onAnswer={onAnswer}
-            offline={offline || !!ended}
-          />
-        </ToolOutputContext.Provider>
-        {offline && <div role="status">{t('agent.reconnecting')}</div>}
-        {!offline && ended && (
-          <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>
-            {t('agent.ended', { reason: ended })}
-          </div>
-        )}
-      </Transcript>
+      <ChatFiles store={store} hostId={hostId} worktreeId={active && !offline ? worktreeId : undefined}>
+        <Transcript
+          navigationRef={navigation}
+          reply={reply}
+          items={transcript}
+          scroller={scroller}
+          log={log}
+          stick={stick}
+          mobile={mobile}
+        >
+          {!offline && !ended && !view.working && view.items.length === 0 && tab.pendingText === undefined && (
+            <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
+              {sessionId && !currentSession?.view
+                ? t('agent.connecting')
+                : tab.assistant
+                  ? t('assistant.welcome')
+                  : t('agent.empty')}
+            </div>
+          )}
+          {!view.history && items[0]?.historical && <div className="history-start">{t('agent.historyStart')}</div>}
+          {view.history && (
+            <button
+              type="button"
+              ref={earlier}
+              className="history-load"
+              onClick={view.history.load}
+              disabled={offline || !!ended || view.history.state === 'loading'}
+            >
+              {t(
+                view.history.state === 'failed'
+                  ? 'agent.olderFailed'
+                  : view.history.state === 'loading'
+                    ? 'agent.olderLoading'
+                    : 'agent.older',
+              )}
+            </button>
+          )}
+          <ToolOutputContext.Provider value={readTool}>
+            <AgentItems
+              startedAt={active && !offline && !ended ? view.startedAt : undefined}
+              newAt={marker.id}
+              paged={!!view.history || !!items[0]?.historical}
+              items={transcript}
+              mobile={mobile}
+              working={view.working}
+              visuals={visuals}
+              onApprove={onApprove}
+              onAnswer={onAnswer}
+              offline={offline || !!ended}
+            />
+          </ToolOutputContext.Provider>
+          {active && !offline && !ended && !pending.length && (
+            <TurnActivity
+              agent={tab.agent}
+              items={transcript}
+              sending={tab.pendingText !== undefined && !view.items.length}
+              working={view.working}
+            />
+          )}
+          {offline && <div role="status">{t('agent.reconnecting')}</div>}
+          {!offline && ended && (
+            <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>
+              {t('agent.ended', { reason: ended })}
+            </div>
+          )}
+        </Transcript>
+      </ChatFiles>
       {sessionId && <ChatComputer store={store} hostId={hostId} sessionId={sessionId} mobile={mobile} />}
       <div ref={dock} className="chat-dock" data-prompts={pending.length || undefined}>
         {view.queue && (
@@ -336,6 +347,7 @@ export function AgentPane({
           </div>
         )}
         <Composer
+          recallItems={view.items.length ? transcript : undefined}
           ref={composer}
           onReveal={(id) => {
             if (navigation.current) navigation.current.jump(id)

@@ -20,7 +20,14 @@ export const FileChip = ({ name }: { name: string }) => (
 )
 
 /** 메시지에 붙인 그림. 화면 근처에 왔을 때 한 번 읽고, 읽지 못하면 이름만 보인다. */
-export function SentImage(p: { source: VisualSource; itemId: string; index: number; name: string; mobile: boolean }) {
+export function SentImage(p: {
+  local?: File | undefined
+  source: VisualSource
+  itemId: string
+  index: number
+  name: string
+  mobile: boolean
+}) {
   const { t } = useI18n()
   const { source, itemId, index } = p
   // undefined는 아직, null은 볼 수 없음이다.
@@ -31,14 +38,22 @@ export function SentImage(p: { source: VisualSource; itemId: string; index: numb
   const [seen, setSeen] = useState(false)
   if (near && !seen) setSeen(true)
   useEffect(() => {
-    if (!seen || !source.image) return
+    if (!seen) return
+    if (p.local) {
+      const reader = new FileReader()
+      reader.onload = () => setSrc(typeof reader.result === 'string' ? reader.result : null)
+      reader.onerror = () => setSrc(null)
+      reader.readAsDataURL(p.local)
+      return () => reader.abort()
+    }
+    if (!source.image) return
     const stop = new AbortController()
     source.image(itemId, index, stop.signal).then(
       (r) => !stop.signal.aborted && setSrc(r.ok ? `data:${r.mimeType};base64,${r.data}` : null),
       () => !stop.signal.aborted && setSrc(null),
     )
     return () => stop.abort()
-  }, [seen, source, itemId, index])
+  }, [seen, source, itemId, index, p.local])
 
   if (src === null) return <FileChip name={p.name} />
   return (

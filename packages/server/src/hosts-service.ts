@@ -1,3 +1,4 @@
+import { terminalLaunchSupport } from '@pitter/orca-client'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type {
@@ -189,6 +190,7 @@ export class HostsService extends EventEmitter {
         .sort((a, b) => Number(b.isMain) - Number(a.isMain))
         .map((w) => ({
           id: w.id,
+          rootPath: w.path,
           branch: w.branch,
           isMain: w.isMain,
           displayName: w.displayName ?? w.branch,
@@ -305,6 +307,7 @@ function summarize(stored: StoredHost, state: HostState): HostSummary {
         ...base,
         state: 'connected',
         appVersion: state.version.appVersion,
+        terminalLaunch: terminalLaunchSupport(state.capabilities),
         ...(state.terminalHost ? { terminalHost: state.terminalHost } : {}),
         verified: state.version.verified,
         latencyMs: state.latencyMs,

@@ -1,3 +1,5 @@
+import { TerminalDelivery } from '../terminal/terminal-delivery.js'
+import { sameTerminal, type TerminalCommand } from '../terminal/terminal-history.js'
 import {
   equalizeLayout,
   locate,
@@ -6,8 +8,8 @@ import {
   restoreLayout,
   type Layout,
   type Direction,
-  moveLeaf,
-  type DropZone,
+  movePane,
+  type DropEdge,
 } from '../terminal/pane-layout.js'
 import {
   memberSession,
@@ -66,19 +68,55 @@ import { createDrafts, type Draft, unsaved } from './drafts.js'
 
 export type ChatIdentity = TerminalBinding & { agent: string }
 class PaneMemory {
+  readonly delivery = new TerminalDelivery()
+  sentCommands?: { identity: ChatIdentity; items: TerminalCommand[] }
+  reading?: {
+    identity: ChatIdentity
+    source: string | undefined
+    top: number
+    row?: { id: string; offset: number }
+  }
   pending?: Promise<void>
   uncertain?: ChatIdentity
+  hold?: { identity: ChatIdentity; id: string; deadline: number; draft: PaneMemory['draft'] }
   draft?: {
     identity: ChatIdentity
+    recalled?: string | undefined
     text: string
     files: File[]
     reply: import('../agent/reply.js').ReplyTarget | undefined
   }
   switchView?: { open: boolean; disabled: boolean; identity: ChatIdentity; addQuote(quote: string): void; run(): void }
 
+  private commandSequence = 0
+  rememberCommand(target: ChatIdentity, text: string, sentAt: number, after: string | undefined) {
+    const { sessionId, incarnation, agent } = target
+    const previous = sameTerminal(target, this.sentCommands?.identity) ? (this.sentCommands?.items ?? []) : []
+    this.sentCommands = {
+      identity: { sessionId, incarnation, agent },
+      items: [...previous.slice(-7), { id: 'command:' + ++this.commandSequence, text, sentAt, after }],
+    }
+  }
+  saveReading(value?: PaneMemory['reading']) {
+    if (value) this.reading = value
+    else delete this.reading
+  }
   saveDraft(value?: PaneMemory['draft']) {
     if (value) this.draft = value
     else delete this.draft
+  }
+  waitForSubmit(target: ChatIdentity, id: string, draft: PaneMemory['draft']) {
+    const { sessionId, incarnation, agent } = target
+    this.hold = { identity: { sessionId, incarnation, agent }, id, deadline: Date.now() + 20_000, draft }
+  }
+  finishSubmit(hold: NonNullable<PaneMemory['hold']>, matched: boolean) {
+    if (this.hold !== hold) return false
+    delete this.hold
+    if (!matched) {
+      this.delivery.cancel(hold.id)
+      this.markUncertain(hold.identity)
+    }
+    return true
   }
   markUncertain(identity?: ChatIdentity) {
     if (identity) this.uncertain = identity
@@ -157,7 +195,7 @@ export type FileTab = {
   path: string
   diff?: DiffSource
   /** 이 줄을 보인다. 같은 줄을 다시 골라도 옮겨 가게 고를 때마다 새로 만든다. */
-  at?: { line: number }
+  at?: { line: number; column?: number }
 }
 /** 시뮬레이터·에뮬레이터 탭. 화면 세션은 칸(DevicePane)이 열고 닫는다. */
 export type DeviceTab = {
@@ -206,7 +244,7 @@ export type PaneSink = {
   write(data: string): void
   ended(reason: string): void
   /** 스냅샷의 실제 터미널 크기와, 단말 질의에 서버 쪽이 답하는 터미널인지(그리기 전에 부른다). */
-  snapshot?(info: { answered: boolean; cols: number; rows: number }): void
+  snapshot?(info: { cwd?: string; answered: boolean; cols: number; rows: number }): void
 }
 /** 폰 크기로 맞춘 터미널(데스크톱 화면에 띠로 보인다). */
 export type PaneFit = { mode: 'phone'; cols?: number; rows?: number; restoreAt?: number }
@@ -621,6 +659,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'terminal.conversation':
       case 'agent.created':
       case 'agent.optionsResult':
+      case 'agent.terminalLaunched':
       case 'agent.terminalOpened':
       case 'agent.done':
         pendingAgent.get(m.reqId)?.resolve(m)
@@ -882,7 +921,11 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       paneMemory.set(key, memory)
       return memory
     },
-    quickCommands: async (hostId: string, add?: import('@pitter/protocol').QuickCommand) => {
+    quickCommands: async (
+      hostId: string,
+      add?: import('@pitter/protocol').QuickCommand,
+      change?: import('@pitter/protocol').QuickChange,
+    ) => {
       if (state.disconnected) throw new Error('연결이 끊어졌습니다.')
       const reqId = newId('req')
       const result = request(reqId)
@@ -891,7 +934,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         30000,
       )
       try {
-        client.send({ v: 1, type: 'terminal.quick', reqId, hostId, add })
+        client.send({ v: 1, type: 'terminal.quick', reqId, hostId, add, change })
         const message = await result
         if (message.type !== 'terminal.quickResult' || message.hostId !== hostId)
           throw new Error('기기가 일치하지 않습니다.')
@@ -974,16 +1017,18 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       )
     },
     /** 칸을 같은 탭의 다른 칸 옆으로 옮긴다. */
-    movePane: (tabId: string, source: Pane, target: Pane, zone: DropZone) => {
+    movePane: (tabId: string, source: Pane, target: Pane, edge: DropEdge) => {
       const tab = state.tabs.find((t) => t.id === tabId)
       if (tab?.kind !== 'terminal') return
-      const layout = moveLeaf(layoutOf(tab), source.terminalId, target.terminalId, zone)
-      if (!layout) return
-      // 앞뒤 칸으로 가는 단축키가 보이는 순서를 따르게 칸도 다시 늘어놓는다.
-      const order = [...locate(layout).panes]
-      const panes = order.flatMap(([id]) => tab.panes.filter((p) => p.terminalId === id))
-      const sizes = order.map(([, box]) => box.w * box.h)
-      const moved: TerminalTab = { ...tab, panes, sizes, layout, shown: paneKey(source) }
+      const layout = movePane(layoutOf(tab), source.terminalId, target.terminalId, edge)
+      if (layout === layoutOf(tab)) return
+      // 칸의 차례를 바꾸면 화면 요소가 옮겨지며 쓰던 자리를 잃으므로 배치만 바꾼다.
+      const boxes = locate(layout).panes
+      const sizes = tab.panes.map((p) => {
+        const { w, h } = boxes.get(p.terminalId)!
+        return w * h
+      })
+      const moved: TerminalTab = { ...tab, sizes, layout }
       set({ tabs: state.tabs.map((t) => (t === tab ? moved : t)) })
     },
     /** 칸을 떼어 새 탭으로 만든다. at이 없으면 맨 뒤에 둔다. */
@@ -1115,8 +1160,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           attaching = undefined
           clearTimeout(retryTimer)
           retry = 0
-          sink.snapshot?.({ answered: m.answered === true, cols: m.cols, rows: m.rows })
           if (m.cwd) api.setCwd(ref, m.cwd)
+          sink.snapshot?.({
+            ...(m.cwd ? { cwd: m.cwd } : {}),
+            answered: m.answered === true,
+            cols: m.cols,
+            rows: m.rows,
+          })
           if (m.gap && !state.gaps[key]) set({ gaps: { ...state.gaps, [key]: 'shown' } })
           sink.reset()
           sink.write(m.serialized)
@@ -1215,8 +1265,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       openTab({ id, kind: 'space', spaceId, title: space.name })
     },
     /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
-    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number): string => {
-      const at = line === undefined ? {} : { at: { line } }
+    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number, column?: number): string => {
+      const at = line === undefined ? {} : { at: { line, ...(column ? { column } : {}) } }
       const same = state.tabs.find(
         (t): t is FileTab => isFileOf(ref)(t) && t.path === path && diffKey(t.diff) === diffKey(diff),
       )
@@ -1394,12 +1444,28 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     /** 주인의 워크플로우를 (없으면 틀로) 만들고 id를 돌려준다. */
     ensureWorkflow: async (scope: WorkflowScope, ownerId: string): Promise<string | undefined> => {
       const snap = await flowsCall(client.workflows.ensure(scope, ownerId))
-      return snap.workflows.find((w) => w.scope === scope && w.ownerId === ownerId)?.id
+      return snap.workflows.find((w) => !w.process && w.scope === scope && w.ownerId === ownerId)?.id
     },
     /** 워크플로우 편집기를 연다. */
     openWorkflow: async (scope: WorkflowScope, ownerId: string): Promise<void> => {
       const id = await api.ensureWorkflow(scope, ownerId)
       if (id) set({ editor: { workflowId: id } })
+    },
+    selectProcess: (workflowId: string) => set({ editor: { workflowId } }),
+    addProcess: async (scope: WorkflowScope, ownerId: string, input: WorkflowInput) => {
+      const snap = await flowsCall(client.workflows.ensure(scope, ownerId, input))
+      const wf = snap.workflows.at(-1)
+      if (wf) set({ editor: { workflowId: wf.id } })
+    },
+    removeProcess: async (id: string) => {
+      const removed = state.workflows.find((x) => x.id === id)
+      const snap = await flowsCall(client.workflows.remove(id))
+      if (state.editor?.workflowId === id) {
+        const next = snap.workflows.find(
+          (w) => !w.process && w.scope === removed?.scope && w.ownerId === removed.ownerId,
+        )
+        set({ editor: next ? { workflowId: next.id } : null })
+      }
     },
     closeWorkflow: () => set({ editor: null }),
     saveWorkflow: (id: string, input: WorkflowInput) => flowsCall(client.workflows.save(id, input)).then(() => {}),
@@ -1874,6 +1940,43 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       api.closeTab(tabId)
       if (!tab.assistant && tab.sessionId)
         client.send({ v: 1, type: 'agent.close', hostId: tab.hostId, sessionId: tab.sessionId })
+    },
+    /** 새 터미널의 생성과 첫 메시지 전달 결과를 따로 확인한다. */
+    launchTerminalAgent: async (
+      ref: WorktreeRef,
+      agent: 'claude' | 'codex' | 'gemini',
+      text: string,
+      model?: string,
+      effort?: string,
+    ) => {
+      if (state.disconnected) throw new Error('서버 연결이 끊겼습니다.')
+      const reqId = newId('req')
+      const result = request(reqId)
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('터미널 생성 결과를 확인하지 못했습니다.')),
+        125000,
+      )
+      try {
+        client.send({
+          v: 1,
+          type: 'agent.launchTerminal',
+          reqId,
+          ...ref,
+          agent,
+          text,
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {}),
+        })
+        const m = await result
+        if (m.type !== 'agent.terminalLaunched' || m.hostId !== ref.hostId)
+          throw new Error('터미널이 일치하지 않습니다.')
+        if (m.warning) notify(m.warning)
+        return m
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+        void refreshTree(ref.hostId)
+      }
     },
     /** 같은 대화를 CLI로 이어 가는 터미널 탭을 연다. */
     openAgentTerminal: (tabId: string) => {

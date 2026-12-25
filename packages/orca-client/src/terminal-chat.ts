@@ -4,7 +4,7 @@ import type { AgentCommand } from '@pitter/protocol'
 import { watchTerminalPage, type LiveSink } from './terminal-live.js'
 import { readTerminalImage, readTerminalPage } from './terminal-history.js'
 import * as z from 'zod'
-import { OrcaRpcError, transportError } from './errors.js'
+import { OrcaRpcError, SendOutcomeUnknown, transportError } from './errors.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 import { readAgent } from './agent-messages.js'
 import { listOpenAgents } from './open-agents.js'
@@ -46,7 +46,12 @@ const Send = z.object({
   send: z.object({
     accepted: z.boolean(),
     refusedReason: z.string().optional(),
-    writeSettlement: z.object({ outcome: z.enum(['accepted', 'refused', 'unverifiable']) }).optional(),
+    writeSettlement: z
+      .object({
+        outcome: z.enum(['accepted', 'refused', 'unverifiable']),
+        bytesHandedToTransport: z.boolean().optional(),
+      })
+      .optional(),
   }),
 })
 
@@ -115,6 +120,8 @@ async function guardedWrite(
     if (e instanceof OrcaRpcError) throw e
     throw transportError('terminal.send', e)
   })
+  if (send.writeSettlement?.outcome === 'unverifiable' && send.writeSettlement.bytesHandedToTransport)
+    throw new SendOutcomeUnknown('terminal.send', send.writeSettlement)
   if (!send.accepted || send.writeSettlement?.outcome !== 'accepted')
     throw new OrcaRpcError('terminal.send', 'input_rejected', send.refusedReason ?? '터미널이 입력을 받지 않았다.')
 }
@@ -174,7 +181,14 @@ export async function sendTerminalChat(
     // 원격 OS가 불명확하므로 느린 쪽인 ConPTY의 흡수 시간을 적용한다.
     await new Promise((resolve) => setTimeout(resolve, 50 + Math.ceil(Buffer.byteLength(paste) / 64)))
     await verify()
-    await guardedWrite(conn, handle, target.incarnation, { enter: true })
+    try {
+      await guardedWrite(conn, handle, target.incarnation, { enter: true })
+    } catch (error) {
+      // 본문을 쓴 뒤 제출 확인만 잃었다. Enter를 다시 보내지 않는다.
+      if (target.agent === 'claude' && error instanceof SendOutcomeUnknown)
+        throw new SendOutcomeUnknown('terminal.send', error, 'terminal-submit')
+      throw error
+    }
     return target
   } finally {
     busy.delete(handle)

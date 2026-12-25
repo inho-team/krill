@@ -1,18 +1,23 @@
+import { TurnActivity } from '../agent/ChatProgress.js'
+import { ApiFailure } from '../api/client.js'
+import { ChatFiles } from '../agent/ChatFiles.js'
 import { ModelMenu } from '../agent/ModelMenu.js'
 import { useClaudeModels, useModelConfirmation } from './claude-options.js'
 import { Popover, popButton } from '../agent/Popover.js'
 import { appendQuote, Composer, useComposerDraft, type ComposerHandle } from '../agent/Composer.js'
 import { revealMessage } from '../agent/reply.js'
 import type { TerminalConversation } from '@pitter/protocol'
-import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { worktreeOf, type Pane, type PitterStore } from '../api/store.js'
 import { AgentItems, type VisualSource } from '../agent/AgentItems.js'
 import { engineOf } from '../agent/EngineMark.js'
 import { Transcript } from '../agent/Transcript.js'
+import type { Navigation } from '../agent/VirtualRows.js'
 import { useStick } from '../agent/use-stick.js'
 import { useI18n } from '../i18n/index.js'
 import { MessagesSquare, SquareTerminal } from 'lucide-react'
-import { sameTerminal as same, mergeTerminalPage } from './terminal-history.js'
+import { sameTerminal as same, mergeTerminalPage, commandRows } from './terminal-history.js'
+import { deliveryRows } from './terminal-delivery.js'
 import './terminal-chat.css'
 
 /** 가려진 터미널은 계속 출력을 받는다. 대화 기록만 활성 탭에서 갱신한다. */
@@ -29,7 +34,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState<false | 'upload' | 'delivery'>(false)
   const draft = useComposerDraft()
-  const { setText, setFiles, setReply } = draft
+  const { setPrompt, setFiles, setReply } = draft
   useLayoutEffect(() => {
     if (!target) return
     if (!draft.text && !draft.files.length && !draft.reply) {
@@ -40,10 +45,49 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     memory.saveDraft({
       identity: { sessionId, incarnation, agent },
       text: draft.text,
+      recalled: draft.prompt.recalled,
       files: draft.files,
       reply: draft.reply,
     })
-  }, [memory, target, draft.text, draft.files, draft.reply])
+  }, [memory, target, draft.text, draft.prompt.recalled, draft.files, draft.reply])
+  const delivery = memory.delivery
+  const entries = delivery.read(target)
+  const { visible, keep, confirmed } = useMemo(() => deliveryRows(entries, view?.items ?? []), [entries, view?.items])
+  useLayoutEffect(() => {
+    delivery.settle(entries, keep, confirmed)
+  }, [delivery, entries, keep, confirmed])
+  const hold = same(target, memory.hold?.identity) ? memory.hold : undefined
+  // 탭을 바꾸거나 휴대폰에서 칸을 다시 열어도 최초 확인 기한을 유지한다.
+  useEffect(() => {
+    if (!hold) return
+    const matched = delivery.sawSubmission(hold.id)
+    const timer = setTimeout(
+      () => {
+        if (!memory.finishSubmit(hold, matched)) return
+        if (!matched) {
+          setFailed('delivery')
+          return
+        }
+        const original = hold.draft
+        const current = memory.draft
+        if (
+          original &&
+          current &&
+          same(original.identity, current.identity) &&
+          original.text === current.text &&
+          original.files === current.files &&
+          original.reply === current.reply
+        ) {
+          setPrompt({ text: '', marks: [] })
+          setFiles([])
+          setReply(undefined)
+        }
+        refresh((n) => n + 1)
+      },
+      matched ? 0 : Math.max(0, hold.deadline - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [hold, delivery, confirmed, memory, setFiles, setPrompt, setReply])
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
@@ -163,7 +207,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
             const saved = same(result, memory.draft?.identity) ? memory.draft : undefined
             setTarget(result)
             setView(null)
-            setText(saved?.text ?? '')
+            setPrompt({ text: saved?.text ?? '', marks: [], recalled: saved?.recalled })
             setFiles(saved?.files ?? [])
             setReply(saved?.reply)
             if (result && !same(result, memory.uncertain)) memory.markUncertain()
@@ -200,7 +244,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     requireNative,
     pane.chat,
     memory,
-    setText,
+    setPrompt,
     setFiles,
     setReply,
   ])
@@ -212,6 +256,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     view?.model,
   )
   const blocked =
+    !!hold ||
     checking ||
     failed === 'delivery' ||
     offline ||
@@ -222,8 +267,18 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     view.status === 'attention'
   const send = async (text: string, files: File[], fromComposer = false) => {
     if (!target || !open || blocked || memory.pending || (!text.trim() && !files.length)) return false
+    const sentAt = Date.now()
     const outgoing = fromComposer ? memory.draft : undefined
     const done = memory.beginSend()
+    const token = text.split(/\s/, 1)[0]
+    const command = !files.length && (!fromComposer || target.commands?.some((c) => token === '/' + c.name))
+    const after = view?.items?.at(-1)
+    const echo =
+      fromComposer &&
+      !command &&
+      (files.length || (!text.startsWith('/') && !(target.agent === 'codex' && text.startsWith('$'))))
+        ? memory.delivery.add(target, after, text, files, sentAt)
+        : undefined
     setSending(true)
     setFailed(false)
     const finish =
@@ -232,6 +287,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
         : undefined
     let requested = false
     let accepted = false
+    let waiting = false
     try {
       const ids = await Promise.all(files.map(async (file) => (await store.client.holdFile(file)).id))
       if (!mounted.current) return false
@@ -247,10 +303,21 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
         return false
       }
       accepted = true
+      // TUI가 직접 처리한 명령은 대화에 남지 않을 수 있다.
+      if (command) {
+        memory.rememberCommand(target, text.trim(), sentAt, after?.id)
+        if (token === '/clear') memory.delivery.clear(target)
+      }
       if (outgoing && outgoing === memory.draft) memory.saveDraft()
       refresh((n) => n + 1)
       return true
-    } catch {
+    } catch (error) {
+      if (requested && echo && error instanceof ApiFailure && error.error.code === 'terminal_submit_unknown') {
+        memory.waitForSubmit(target, echo, outgoing)
+        waiting = true
+        refresh((n) => n + 1)
+        return false
+      }
       if (requested) {
         const { sessionId, incarnation, agent } = target
         memory.markUncertain({ sessionId, incarnation, agent })
@@ -258,6 +325,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       setFailed(requested ? 'delivery' : 'upload')
       return false
     } finally {
+      if (!accepted && !waiting && echo) memory.delivery.cancel(echo)
       finish?.(accepted)
       done()
       setSending(false)
@@ -271,6 +339,8 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const models = useClaudeModels(store, hostId, claude ? worktreeId : undefined)
   return {
     hostId,
+    active,
+    store,
     terminalImage: store.client.terminalImage,
     memory,
     claude,
@@ -292,6 +362,8 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     voice: { speech: store.client.speech, hostId, worktreeId },
     send,
     sending,
+    confirming: !!hold,
+    visible,
     blocked,
     failed,
     history:
@@ -330,7 +402,14 @@ export function TerminalChat({
   const scroller = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const box = useRef<ComposerHandle>(null)
-  const { target, open, view, draft, problem, history, hostId, terminalImage } = chat
+  const { target, open, view, draft, problem, hostId, terminalImage } = chat
+  const commands = same(target, chat.memory.sentCommands?.identity) ? chat.memory.sentCommands?.items : undefined
+  const visible = chat.visible
+  const projected = useMemo(
+    () => commandRows(view?.items ?? [], commands, t, visible),
+    [view?.items, commands, t, visible],
+  )
+  const history = projected.atClearBoundary ? undefined : chat.history
   const visuals = useMemo<VisualSource>(
     () => ({
       scroller,
@@ -376,16 +455,59 @@ export function TerminalChat({
     }
   }, [open, focus, problem, chat.offline, history])
   const stick = useStick(scroller, log, open)
-  const saved = useRef<{ target: TerminalConversation; top: number } | null>(null)
+  const navigation = useRef<Navigation | null>(null)
+  const { memory } = chat
+  const source = view?.source
+  const ready = open && !!view
+  const remember = useCallback(() => {
+    const el = scroller.current
+    if (!target || !el?.clientHeight) return
+    const top = el.scrollTop
+    if (el.scrollHeight - el.clientHeight - top <= 4) {
+      memory.saveReading()
+      return
+    }
+    // 앞쪽 기록이 달라져도 같은 메시지가 같은 높이에 오도록 본문 대신 ID와 위치만 남긴다.
+    const edge = el.getBoundingClientRect().top
+    const item = Array.from(el.querySelectorAll<HTMLElement>('[data-message-id]')).find(
+      (node) => node.getBoundingClientRect().bottom > edge,
+    )
+    const { sessionId, incarnation, agent } = target
+    memory.saveReading({
+      identity: { sessionId, incarnation, agent },
+      source,
+      top,
+      ...(item?.dataset.messageId
+        ? { row: { id: item.dataset.messageId, offset: item.getBoundingClientRect().top - edge } }
+        : {}),
+    })
+  }, [memory, target, source])
+  const { restore, follow } = stick
   useLayoutEffect(() => {
     const el = scroller.current
-    if (!open || !view || !el || !saved.current) return
-    if (same(saved.current.target, target)) {
-      el.scrollTop = saved.current.top
-      stick.onScroll()
-    }
-    saved.current = null
-  }, [open, view, target, stick])
+    if (!ready || !target || !el) return
+    const saved = memory.reading
+    memory.saveReading()
+    if (saved && same(saved.identity, target) && saved.source === source) {
+      const row = saved.row
+      const item =
+        row &&
+        Array.from(el.querySelectorAll<HTMLElement>('[data-message-id]')).find(
+          (node) => node.dataset.messageId === row.id,
+        )
+      const start = item
+        ? item.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
+        : row && navigation.current?.offsetOf(row.id)
+      const top = row && start !== undefined ? start - row.offset : saved.top
+      restore(top)
+      // 개발 모드에서 가상 목록을 다시 연결하면 첫 스크롤 이벤트 전에 초기 위치를 덮어쓴다.
+      if (navigation.current)
+        queueMicrotask(() => {
+          if (scroller.current === el && el.scrollTop === 0) restore(top)
+        })
+    } else follow()
+    return remember
+  }, [memory, ready, target, source, restore, follow, remember])
   useLayoutEffect(() => {
     if (open && focus) box.current?.focus()
   }, [open, focus])
@@ -487,12 +609,8 @@ export function TerminalChat({
           // WebKit은 단추를 클릭해도 포커스를 옮기지 않으므로 이 칸을 먼저 선택한다.
           if (!mobile) event.currentTarget.focus({ preventScroll: true })
           setOption(null)
-          const el = scroller.current
-          if (open && view && el) {
-            saved.current = el.scrollHeight - el.clientHeight - el.scrollTop > 4 ? { target, top: el.scrollTop } : null
-          }
+          if (ready) remember()
           chat.toggle()
-          if (!open && !same(saved.current?.target ?? null, target)) stick.follow()
         }}
       >
         {open ? (
@@ -503,53 +621,72 @@ export function TerminalChat({
       </button>
       {open && (
         <section className="chat terminal-chat" aria-label={name}>
-          <Transcript
-            reply={(item) => {
-              box.current?.reply(item)
-            }}
-            items={view?.items ?? []}
-            scroller={scroller}
-            log={log}
-            stick={stick}
-            mobile={mobile}
-          >
-            {history && (
-              <button
-                ref={earlier}
-                type="button"
-                className="history-load"
-                disabled={!!problem || chat.offline || history.state === 'loading'}
-                onClick={history.load}
-              >
-                {t(
-                  history.state === 'failed'
-                    ? 'agent.olderFailed'
-                    : history.state === 'loading'
-                      ? 'agent.olderLoading'
-                      : 'agent.older',
+          <ChatFiles store={chat.store} hostId={hostId} worktreeId={chat.worktreeId}>
+            <Transcript
+              navigationRef={navigation}
+              reply={(item) => {
+                box.current?.reply(item)
+              }}
+              items={projected.items}
+              scroller={scroller}
+              log={log}
+              stick={stick}
+              mobile={mobile}
+            >
+              {history && (
+                <button
+                  ref={earlier}
+                  type="button"
+                  className="history-load"
+                  disabled={!!problem || chat.offline || history.state === 'loading'}
+                  onClick={history.load}
+                >
+                  {t(
+                    history.state === 'failed'
+                      ? 'agent.olderFailed'
+                      : history.state === 'loading'
+                        ? 'agent.olderLoading'
+                        : 'agent.older',
+                  )}
+                </button>
+              )}
+              {view?.limited && <small>{t('term.limited')}</small>}
+              {view && (
+                <AgentItems
+                  visuals={visuals}
+                  paged={!!view.source}
+                  items={projected.items}
+                  working={view.status === 'working'}
+                  mobile={mobile}
+                  offline
+                  onApprove={() => {}}
+                  onAnswer={async () => 'unsupported'}
+                />
+              )}
+              {view &&
+                chat.active &&
+                !chat.offline &&
+                !problem &&
+                !chat.failed &&
+                !chat.confirming &&
+                view.status !== 'attention' && (
+                  <TurnActivity
+                    agent={target.agent}
+                    items={projected.items}
+                    sending={visible.length > 0}
+                    working={view.status === 'working'}
+                  />
                 )}
-              </button>
-            )}
-            {view?.limited && <small>{t('term.limited')}</small>}
-            {view && (
-              <AgentItems
-                visuals={visuals}
-                paged={!!view.source}
-                items={view.items ?? []}
-                working={view.status === 'working'}
-                mobile={mobile}
-                offline
-                onApprove={() => {}}
-                onAnswer={async () => 'unsupported'}
-              />
-            )}
-            {!view && !problem && !chat.offline && <div role="status">{t('agent.connecting')}</div>}
-          </Transcript>
+              {!view && !problem && !chat.offline && <div role="status">{t('agent.connecting')}</div>}
+            </Transcript>
+          </ChatFiles>
           <div className="terminal-compose">
             {chat.offline ? (
               <div role="status">{t('term.reconnecting')}</div>
             ) : problem ? (
               <div role="alert">{t(problem === 'changed' ? 'term.changed' : 'term.readFailed')}</div>
+            ) : chat.confirming ? (
+              <div role="status">{t('term.confirmSubmit')}</div>
             ) : chat.failed ? (
               <div role="alert">{t(chat.failed === 'upload' ? 'term.uploadFailed' : 'term.sendFailed')}</div>
             ) : chat.checking ? (
@@ -561,10 +698,14 @@ export function TerminalChat({
               ref={box}
               {...chat.picker}
               terminalDraft={draft}
+              recallItems={projected.recall}
               agentName={name}
               working={false}
               busy={chat.blocked}
-              onReveal={(id) => revealMessage(scroller.current, id)}
+              onReveal={(id) => {
+                if (navigation.current) navigation.current.jump(id)
+                else revealMessage(scroller.current, id)
+              }}
               compact={mobile}
               voice={chat.voice}
               fixedModel={!supports('model')}

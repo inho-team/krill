@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { QuickCommand } from '@pitter/protocol'
+import { isDeepStrictEqual } from 'node:util'
+import { QuickCommand, type QuickChange } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
@@ -362,30 +363,43 @@ export const QuickList = z
   )
   .pipe(z.array(z.object({ id: z.string(), value: QuickCommand })))
 
-/** 새 항목만 추가해 다른 기기에서 동시에 저장한 설정을 덮어쓰지 않는다. */
-export async function quickCommands(conn: OrcaConnection, add?: QuickCommand) {
-  const id = 'quick-command-' + randomUUID()
-  const command = add && {
-    id,
-    label: add.label,
-    scope: add.repoId ? { type: 'repo', repoId: add.repoId } : { type: 'global' },
-    ...(add.kind === 'agent'
-      ? { action: 'agent-prompt', agent: add.agent, prompt: add.text }
-      : { command: add.text, appendEnter: add.enter }),
+const quickOptions = {
+  capabilities: [
+    'terminal.quick-commands.v1',
+    'terminal.quick-commands.long-prompts.v1',
+    'terminal.quick-commands.large-lists.v1',
+  ],
+}
+
+/** 목록 전체를 덮어쓰지 않는다. 편집을 시작한 뒤 바뀌거나 사라진 항목도 보호한다. */
+export async function quickCommands(conn: OrcaConnection, add?: QuickCommand, change?: QuickChange) {
+  const read = () => callOrca(conn, 'settings.getTerminalQuickCommands', undefined, QuickList, quickOptions)
+  const id = change?.id ?? 'quick-command-' + randomUUID()
+  if (change) {
+    const previous = (await read()).find((item) => item.id === id)
+    if (!previous || !isDeepStrictEqual(previous.value, change.before)) throw new Error('빠른 명령이 변경되었습니다.')
   }
-  const items = await callOrca(
-    conn,
-    command ? 'settings.updateTerminalQuickCommands' : 'settings.getTerminalQuickCommands',
-    command ? { mutation: { type: 'upsert', command } } : undefined,
-    QuickList,
-    {
-      capabilities: [
-        'terminal.quick-commands.v1',
-        'terminal.quick-commands.long-prompts.v1',
-        'terminal.quick-commands.large-lists.v1',
-      ],
-    },
-  )
-  if (add && !items.some((c) => c.id === id)) throw new Error('저장된 빠른 명령을 확인할 수 없습니다.')
-  return items.map((item) => item.value)
+  const next = change ? change.after : add
+  const mutation = next
+    ? {
+        type: 'upsert',
+        command: {
+          id,
+          label: next.label,
+          scope: next.repoId ? { type: 'repo', repoId: next.repoId } : { type: 'global' },
+          ...(next.kind === 'agent'
+            ? { action: 'agent-prompt', agent: next.agent, prompt: next.text }
+            : { command: next.text, appendEnter: next.enter }),
+        },
+      }
+    : { type: 'delete', id }
+  const items =
+    add || change
+      ? await callOrca(conn, 'settings.updateTerminalQuickCommands', { mutation }, QuickList, quickOptions)
+      : await read()
+  if (add || change) {
+    const saved = items.find((item) => item.id === id)
+    if (next ? !isDeepStrictEqual(saved?.value, next) : saved) throw new Error('저장된 빠른 명령을 확인할 수 없습니다.')
+  }
+  return items.map((item) => ({ ...item.value, id: item.id }))
 }

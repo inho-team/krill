@@ -270,3 +270,19 @@
 .light .kr .handoff-picker {
   background: #fff;
 }
+.handoff-surfaces {
+  display: flex;
+  gap: 2px;
+  border-right: 1px solid var(--outline);
+  padding-right: 8px;
+}
+.kr .handoff-surfaces button {
+  padding: 5px;
+}
+.kr .handoff-surfaces button[aria-pressed='true'] {
+  background: var(--stroke);
+  color: var(--text);
+}
+.kr .handoff-search input {
+  width: 0;
+}

@@ -1,19 +1,28 @@
+import type { PitterSettings } from '@pitter/protocol'
+
 export function linkClick(event: MouseEvent) {
   const modified = navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey
   return modified && event.button === 0 && !event.altKey
 }
 
-/** 열어도 되는 웹 주소. 계정이 든 주소는 화면에 보이는 곳과 다른 곳으로 갈 수 있어 열지 않는다. */
-export function webLink(uri: string): string | undefined {
-  const url = /^https?:\/\//i.test(uri) ? URL.parse(uri) : null
-  return url && !url.username && !url.password ? url.href : undefined
+export function browserUrl(uri: string) {
+  if (!/^https?:\/\//i.test(uri) || /[\r\n\t]/.test(uri)) return
+  try {
+    const url = new URL(uri)
+    if (!url.username && !url.password) return url.href
+  } catch {
+    return
+  }
 }
 
-/** 셸이 출력한 URL과 OSC 8 링크는 동일한 명시적 동작으로만 연다. Shift를 더하면 앱 안 브라우저에서 연다. */
-export function openTerminalLink(event: MouseEvent, uri: string, inApp?: (url: string) => void) {
-  const url = linkClick(event) ? webLink(uri) : undefined
-  if (!url) return
-  event.preventDefault()
-  if (event.shiftKey && inApp) inApp(url)
-  else window.open(url, '_blank', 'noopener,noreferrer')
+export function openBrowserUrl(uri: string) {
+  const url = browserUrl(uri)
+  if (url) window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+export function terminalClick(event: MouseEvent, plain: PitterSettings['terminalLinkClickBehavior'], web: boolean) {
+  if (linkClick(event)) return 'open'
+  if (event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return 'none'
+  if (event.button === 1 && web) return 'open'
+  return event.button === 0 ? plain : 'none'
 }

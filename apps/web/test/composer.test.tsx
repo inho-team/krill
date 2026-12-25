@@ -212,3 +212,43 @@ test('파일을 붙인 답장은 원문을 인용하며 호스트가 전송을 �
   await act(async () => fake.emit({ v: 1, type: 'agent.done', reqId: sent.reqId! }))
   expect(document.querySelector('.chat-reply')).toBeNull()
 })
+
+test('첨부에서 문서를 빼고 그림만 세며, 같은 이름의 앞 그림을 지우면 뒤 참조를 다시 매긴다', async () => {
+  const { fake, last } = await setup()
+  const image = () => new File(['x'], '그림.png', { type: 'image/png' })
+  const field = box()
+  fireEvent.change(field, { target: { value: '앞 교체 뒤' } })
+  field.setSelectionRange(2, 4)
+  pick(image(), new File(['doc'], 'a.pdf'), image())
+  expect(screen.getByRole('button', { name: /이미지 #2: 그림.png/ })).toBeTruthy()
+  fireEvent.click(screen.getAllByRole('button', { name: '그림.png 빼기' })[0]!)
+  fireEvent.change(field, { target: { value: '추가 ' + field.value, selectionStart: 3 } })
+  fireEvent.click(button('보내기'))
+  await flush()
+  expect(fake.held.map((f) => f.name)).toEqual(['a.pdf', '그림.png'])
+  expect(last('agent.send')).toMatchObject({ text: '추가 앞 [Image #1] 뒤' })
+})
+
+test('첨부를 지워도 직접 쓴 같은 번호와 코드 안의 번호는 보존한다', async () => {
+  await setup()
+  const text = '[Image #1] 및 `[Image #1]` '
+  fireEvent.change(box(), { target: { value: text } })
+  box().setSelectionRange(text.length, text.length)
+  pick(new File(['x'], 'a.png', { type: 'image/png' }))
+  fireEvent.click(button('a.png 빼기'))
+  expect(box().value).toBe(text)
+})
+
+test('그림 참조가 포함된 선택 영역을 잘라내면 일반 텍스트 번호를 복사하고 그림은 남긴다', async () => {
+  await setup()
+  const field = box()
+  fireEvent.change(field, { target: { value: '요청 그림 뒤' } })
+  field.setSelectionRange(3, 5)
+  pick(new File(['x'], 'a.png', { type: 'image/png' }))
+  field.setSelectionRange(3, field.value.indexOf(' 뒤'))
+  const setData = vi.fn()
+  fireEvent.cut(field, { clipboardData: { setData } })
+  expect(setData).toHaveBeenCalledWith('text/plain', '[Image #1]')
+  expect(field.value).toBe('요청  뒤')
+  expect(button('a.png 빼기')).toBeTruthy()
+})

@@ -9,6 +9,7 @@ export const TreeTerminal = z.object({
 })
 export const TreeWorktree = z.object({
   id: z.string(),
+  rootPath: z.string().optional(),
   branch: z.string(),
   isMain: z.boolean(),
   displayName: z.string(),

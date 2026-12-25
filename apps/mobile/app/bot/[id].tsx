@@ -1,0 +1,217 @@
+import { ENGINES } from '@pitter/protocol'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useMemo, useState } from 'react'
+import { View } from 'react-native'
+import { teams as teamsApi } from '../../src/connection/api'
+import { useConnection } from '../../src/connection/provider'
+import { t } from '../../src/i18n'
+import { botFormOf, botInput, botPatch, botProblem, EMPTY_BOT, type BotForm } from '../../src/state/bots'
+import { BOT_SWATCHES, Group, RemoveCard, saveProblem } from '../../src/ui/bot-forms'
+import { Check, Choice, Field, Swatches } from '../../src/ui/field'
+import { Button, Card, Note, Screen, Waiting } from '../../src/ui/parts'
+import { Text } from '../../src/ui/theme'
+import { SIZES } from '../../src/ui/tokens'
+
+const NEW = 'new'
+const AGENTS: Record<string, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
+
+/** Bot 하나를 고치거나(id) 새로 만든다(new). */
+export default function Bot() {
+  const { id } = useLocalSearchParams<{ id: string }>()
+  const { lists, session, phase } = useConnection()
+  const c = session.kind === 'paired' ? session.credentials : undefined
+  const api = useMemo(() => (c ? teamsApi(fetch, c) : undefined), [c])
+  const all = lists.teams
+  const member = id === NEW ? undefined : all?.members.find((m) => m.id === id)
+  // 화면을 연 뒤 컴퓨터에서 바뀐 것은 덮어쓰지 않게, 고친 칸만 보낸다.
+  const [edited, setEdited] = useState<BotForm>()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const [removing, setRemoving] = useState(false)
+
+  const head = { back: true, linked: true, title: t(id === NEW ? 'bot.new' : 'bot.edit') }
+  if (!all)
+    return (
+      <Screen {...head}>
+        <Waiting />
+      </Screen>
+    )
+  if (id !== NEW && !member)
+    return (
+      <Screen {...head}>
+        <Note>{t('bot.gone')}</Note>
+      </Screen>
+    )
+
+  const form = edited ?? (member ? botFormOf(member, all.teams) : EMPTY_BOT)
+  const set = <K extends keyof BotForm>(k: K, v: BotForm[K]) => setEdited({ ...form, [k]: v })
+  const bad = botProblem(form)
+  const change = member ? botPatch(member, all.teams, form) : undefined
+  const off = phase.kind !== 'connected' || busy || !api
+
+  const run = async (work: () => Promise<unknown>) => {
+    if (off) return
+    setBusy(true)
+    setProblem('')
+    try {
+      await work()
+      router.back()
+    } catch (e) {
+      setProblem(saveProblem(e))
+      setBusy(false)
+    }
+  }
+  const save = () => {
+    if (bad || !api) return
+    if (!member) return void run(() => api.createBot(botInput(form)))
+    if (!change) return router.back()
+    void run(() => api.patchBot(member.id, change))
+  }
+
+  // 지우기 확인은 긴 양식 아래에 두면 화면 밖으로 밀려서, 양식 대신 이 카드만 보인다.
+  if (member && removing)
+    return (
+      <Screen {...head} subtitle={member.name}>
+        <View style={{ gap: SIZES['space.4'], paddingTop: SIZES['space.2'] }}>
+          <RemoveCard
+            title={t('bot.removeTitle', { name: member.name })}
+            body={t('bot.removeBody')}
+            busy={busy}
+            disabled={off}
+            onCancel={() => setRemoving(false)}
+            onRemove={() => api && void run(() => api.removeBot(member.id))}
+          />
+          {!!problem && (
+            <Text kind="support" color="need" accessibilityRole="alert" accessibilityLiveRegion="assertive">
+              {problem}
+            </Text>
+          )}
+        </View>
+      </Screen>
+    )
+  return (
+    <Screen {...head} subtitle={member?.name}>
+      <View style={{ gap: SIZES['space.4'], paddingTop: SIZES['space.2'] }}>
+        <Field
+          label={t('bot.name')}
+          value={form.name}
+          autoFocus={!member}
+          maxLength={80}
+          editable={!busy}
+          onChangeText={(v) => set('name', v)}
+        />
+        <Field
+          label={t('bot.role')}
+          placeholder={t('bot.rolePlaceholder')}
+          value={form.role}
+          maxLength={80}
+          editable={!busy}
+          onChangeText={(v) => set('role', v)}
+        />
+        <Group label={t('bot.color')}>
+          <Swatches
+            colors={BOT_SWATCHES}
+            names={(_id, i) => t('bot.colorN', { n: i + 1 })}
+            value={form.color}
+            disabled={busy}
+            onPick={(v) => set('color', v)}
+          />
+        </Group>
+        <Group label={t('bot.engine')}>
+          <Card accessibilityRole="radiogroup">
+            {ENGINES.map((e, i) => (
+              <Choice
+                key={e}
+                first={i === 0}
+                label={AGENTS[e] ?? e}
+                on={form.engine === e}
+                disabled={busy}
+                onPress={() => set('engine', e)}
+              />
+            ))}
+          </Card>
+        </Group>
+        <Field
+          label={t('bot.model')}
+          hint={t('bot.modelHint')}
+          value={form.model}
+          autoCapitalize="none"
+          editable={!busy}
+          onChangeText={(v) => set('model', v)}
+        />
+        {(['tone', 'reporting', 'whenStuck'] as const).map((key) => (
+          <Group key={key} label={t(`bot.${key}`)}>
+            <Card accessibilityRole="radiogroup">
+              {OPTIONS[key].map((value, i) => (
+                <Choice
+                  key={value}
+                  first={i === 0}
+                  label={t(`bot.${key}.${value}` as Parameters<typeof t>[0])}
+                  on={form[key] === value}
+                  disabled={busy}
+                  onPress={() => set(key, value as never)}
+                />
+              ))}
+            </Card>
+          </Group>
+        ))}
+        <Field
+          label={t('bot.traits')}
+          hint={t('bot.traitsHint')}
+          value={form.traits}
+          editable={!busy}
+          onChangeText={(v) => set('traits', v)}
+        />
+        <Field
+          label={t('bot.instructions')}
+          hint={t('bot.instructionsHint')}
+          value={form.instructions}
+          multiline
+          editable={!busy}
+          onChangeText={(v) => set('instructions', v)}
+        />
+        {all.teams.length > 0 && (
+          <Group label={t('bot.teams')}>
+            <Card>
+              {all.teams.map((team, i) => (
+                <Check
+                  key={team.id}
+                  first={i === 0}
+                  label={team.name}
+                  on={form.teamIds.includes(team.id)}
+                  disabled={busy}
+                  onPress={() =>
+                    set(
+                      'teamIds',
+                      form.teamIds.includes(team.id)
+                        ? form.teamIds.filter((x) => x !== team.id)
+                        : [...form.teamIds, team.id],
+                    )
+                  }
+                />
+              ))}
+            </Card>
+          </Group>
+        )}
+        {bad && (bad.why !== 'empty' || !!edited) && (
+          <Text kind="support" color="need">
+            {t(`bot.bad.${bad.why}`, { field: t(`bot.${bad.field}`) })}
+          </Text>
+        )}
+        {!!problem && (
+          <Text kind="support" color="need" accessibilityRole="alert" accessibilityLiveRegion="assertive">
+            {problem}
+          </Text>
+        )}
+        <Button kind="primary" label={t('bot.save')} busy={busy} disabled={off || !!bad} onPress={save} />
+        {member && <Button label={t('bot.removeBot')} disabled={off} onPress={() => setRemoving(true)} />}
+      </View>
+    </Screen>
+  )
+}
+
+const OPTIONS = {
+  tone: ['polite', 'casual'],
+  reporting: ['brief', 'detailed'],
+  whenStuck: ['ask', 'autonomous'],
+} as const

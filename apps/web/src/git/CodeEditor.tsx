@@ -64,7 +64,7 @@ export default function CodeEditor(p: {
   text: string
   label: string
   /** 이 줄로 옮긴다. */
-  at?: { line: number } | undefined
+  at?: { line: number; column?: number } | undefined
   onChange(text: string): void
   onSave(): void
 }) {
@@ -133,8 +133,9 @@ export default function CodeEditor(p: {
   useEffect(() => {
     const view = editor.current
     if (!view || !at) return
-    const { from } = view.state.doc.line(Math.min(at.line, view.state.doc.lines))
-    view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
+    const { from, to } = view.state.doc.line(Math.min(at.line, view.state.doc.lines))
+    const anchor = Math.min(to, from + (at.column ?? 1) - 1)
+    view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
     view.focus()
   }, [at])
   return <div ref={host} className="mono code-editor" />

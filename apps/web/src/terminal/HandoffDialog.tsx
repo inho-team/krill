@@ -21,6 +21,11 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
   const agents = MENU_AGENTS.filter((a) => available?.includes(a))
   const [pick, setPick] = useState<Destination>()
   const agent = pick?.agent ?? agents.find((a) => a === target.agent) ?? agents[0]
+  const support = usePitter(store, (s) => s.hosts.find((h) => h.id === hostId)?.terminalLaunch)
+  const canLaunch = (a: string) => !!support && (a !== 'claude' || support === 'draft-and-submit')
+  const [terminal, setTerminal] = useState(false)
+  const [launching, setLaunching] = useState(false)
+  const [recovery, setRecovery] = useState<{ prompt: string; handle?: string }>()
   const [initial, setInitial] = useState<TerminalConversation>()
   const [full, setFull] = useState(false)
   const [error, setError] = useState('')
@@ -72,6 +77,36 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
         !state.hosts.some((h) => h.id === hostId && h.state === 'connected')
       )
         throw new Error('changed')
+      if (terminal) {
+        const destination = agents.find((a) => a === agent)
+        if (!destination || !canLaunch(destination)) throw new Error('changed')
+        setLaunching(true)
+        try {
+          const result = await store.launchTerminalAgent(
+            { hostId, worktreeId },
+            destination,
+            prompt,
+            pick?.model,
+            pick?.effort,
+          )
+          if (!dialog.current) {
+            store.notify(t('handoff.check'))
+            return
+          }
+          if (!result.delivered) {
+            setRecovery({ prompt, handle: result.terminalId })
+            return
+          }
+          done()
+          store.attachTerminal(hostId, result.terminalId, agent, worktreeId)
+        } catch {
+          if (dialog.current) setRecovery({ prompt })
+          else store.notify(t('handoff.check'))
+        } finally {
+          setLaunching(false)
+        }
+        return
+      }
       done()
       const id = store.startAgent({ hostId, worktreeId }, agent)
       if (pick?.model) store.setAgentOption(id, 'model', pick.model)
@@ -93,55 +128,98 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {
         e.preventDefault()
-        done()
+        if (!launching) done()
       }}
     >
       <header>
         <h3>{t('handoff.title')}</h3>
-        <button type="button" aria-label={t('add.cancel')} onClick={done}>
+        <button type="button" disabled={launching} aria-label={t('add.cancel')} onClick={done}>
           <X size={16} />
         </button>
       </header>
       <p>{t('handoff.meta', { agent: engineOf(target.agent).name })}</p>
-      <HandoffPicker
-        agents={agents}
-        value={pick ?? { agent: agent ?? '' }}
-        onPick={setPick}
-        disabled={pending}
-        store={store}
-        hostId={hostId}
-        worktreeId={worktreeId}
-      />
-      <label>
-        {t('handoff.context')}
-        <select
-          disabled={pending || !initial}
-          value={full ? 'full' : 'latest'}
-          onChange={(e) => {
-            setFull(e.target.value === 'full')
-            setError('')
-          }}
-        >
-          <option value="latest">{t('handoff.latest')}</option>
-          <option value="full" disabled={!initial || !canHandOffFull(initial)}>
-            {t('handoff.full')}
-          </option>
-        </select>
-      </label>
-      {full && <p>{t('handoff.cost')}</p>}
-      {(!agents.length || error) && <p role="alert">{error || t('handoff.none')}</p>}
-      <footer>
-        <button type="button" onClick={done}>
-          {t('add.cancel')}
-        </button>
-        <button
-          type="button"
-          disabled={!worktreeId || !initial || pending || !agent || !agents.some((a) => a === agent)}
-          onClick={() => void start()}
-        >
-          {t(slow ? 'handoff.pending' : 'handoff.start')}
-        </button>
-      </footer>
+      {recovery ? (
+        <>
+          <p role="alert">{t('handoff.check')}</p>
+          <footer>
+            <button
+              type="button"
+              onClick={() =>
+                void Promise.resolve()
+                  .then(() => navigator.clipboard.writeText(recovery.prompt))
+                  .then(() => store.notify(t('fork.copied')))
+                  .catch(() => store.notify(t('notes.copyFailed')))
+              }
+            >
+              {t('fork.copyDraft')}
+            </button>
+            {recovery.handle && (
+              <button
+                type="button"
+                onClick={() => {
+                  done()
+                  store.attachTerminal(hostId, recovery.handle!, agent!, worktreeId)
+                }}
+              >
+                {t('handoff.open')}
+              </button>
+            )}
+          </footer>
+        </>
+      ) : (
+        <>
+          <HandoffPicker
+            terminal={terminal}
+            canLaunch={canLaunch}
+            onTerminal={setTerminal}
+            agents={agents}
+            value={pick ?? { agent: agent ?? '' }}
+            onPick={setPick}
+            disabled={pending}
+            store={store}
+            hostId={hostId}
+            worktreeId={worktreeId}
+          />
+          {terminal && <p>{t(agent === 'claude' ? 'handoff.draft' : 'handoff.submit')}</p>}
+          <label>
+            {t('handoff.context')}
+            <select
+              disabled={pending || !initial}
+              value={full ? 'full' : 'latest'}
+              onChange={(e) => {
+                setFull(e.target.value === 'full')
+                setError('')
+              }}
+            >
+              <option value="latest">{t('handoff.latest')}</option>
+              <option value="full" disabled={!initial || !canHandOffFull(initial)}>
+                {t('handoff.full')}
+              </option>
+            </select>
+          </label>
+          {full && <p>{t('handoff.cost')}</p>}
+          {(!agents.length || error) && <p role="alert">{error || t('handoff.none')}</p>}
+          <footer>
+            <button type="button" disabled={launching} onClick={done}>
+              {t('add.cancel')}
+            </button>
+            <button
+              type="button"
+              disabled={
+                !worktreeId ||
+                !initial ||
+                pending ||
+                !agent ||
+                (terminal && !canLaunch(agent)) ||
+                !agents.some((a) => a === agent)
+              }
+              onClick={() => void start()}
+            >
+              {t(slow ? 'handoff.pending' : 'handoff.start')}
+            </button>
+          </footer>
+        </>
+      )}
     </dialog>
   )
 }

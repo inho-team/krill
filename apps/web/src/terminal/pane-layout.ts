@@ -100,40 +100,27 @@ export function equalizeLayout(tree: Layout): Layout {
   return visit(tree).layout
 }
 
-export type DropZone = 'top' | 'bottom' | 'left' | 'right'
+export type DropEdge = 'top' | 'bottom' | 'left' | 'right'
 
-/** 칸 안에서 가장 가까운 변. 그쪽 절반에 놓는다. */
-export function dropZone(x: number, y: number, box: { left: number; top: number; width: number; height: number }) {
-  const dx = (x - box.left) / box.width
-  const dy = (y - box.top) / box.height
-  const near: [DropZone, number][] = [
-    ['top', dy],
-    ['bottom', 1 - dy],
-    ['left', dx],
-    ['right', 1 - dx],
-  ]
-  return near.reduce((a, b) => (b[1] < a[1] ? b : a))[0]
+// 길쭉한 칸에서도 네 방향을 고르게 고를 수 있도록 칸의 폭과 높이로 나눈 거리를 비교한다.
+export function nearestEdge(x: number, y: number): DropEdge {
+  const vertical = Math.min(y, 1 - y)
+  if (vertical <= Math.min(x, 1 - x)) return y <= 0.5 ? 'top' : 'bottom'
+  return x <= 0.5 ? 'left' : 'right'
 }
 
-const shape = (n: Layout): string =>
-  typeof n === 'string' ? JSON.stringify(n) : `[${n.direction},${shape(n.first)},${shape(n.second)}]`
-
-/** 칸을 떼어 다른 칸 옆에 붙인다. 옮겨도 그대로인 자리면 undefined. */
-export function moveLeaf(tree: Layout, source: string, target: string, zone: DropZone): Layout | undefined {
-  if (source === target) return undefined
-  const ids = [...locate(tree).panes.keys()]
-  if (!ids.includes(source) || !ids.includes(target)) return undefined
-  const rest = restoreLayout(
-    tree,
-    ids.filter((id) => id !== source),
-  )
-  if (!rest) return undefined
-  const before = zone === 'left' || zone === 'top'
-  const next = replaceNode(rest, target, {
-    direction: zone === 'left' || zone === 'right' ? 'right' : 'down',
-    ratio: 0.5,
-    first: before ? source : target,
-    second: before ? target : source,
-  })
-  return shape(next) === shape(tree) ? undefined : next
+/** 원래 자리에 놓으면 사용자가 조정한 비율을 그대로 둔다. */
+export function movePane(tree: Layout, source: string, target: string, edge: DropEdge): Layout {
+  if (source === target) return tree
+  const direction = edge === 'left' || edge === 'right' ? 'right' : 'down'
+  const before = edge === 'left' || edge === 'top'
+  const first = before ? source : target
+  const second = before ? target : source
+  const { panes, dividers } = locate(tree)
+  if (!panes.has(source) || !panes.has(target)) return tree
+  if (dividers.some(({ node }) => node.direction === direction && node.first === first && node.second === second))
+    return tree
+  panes.delete(source)
+  const rest = restoreLayout(tree, [...panes.keys()])
+  return rest ? replaceNode(rest, target, { first, second, direction, ratio: 0.5 }) : tree
 }

@@ -2,6 +2,7 @@ import { MessageTime, MessageCalendar } from './MessageTime.js'
 import { readQuote } from './reply.js'
 import { ApprovalCard } from './ApprovalCard.js'
 import { TurnClock, NewMessages } from './ChatProgress.js'
+import { Byline } from '../chrome/Channels.js'
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
@@ -16,6 +17,7 @@ import { Visual, type VisualSource } from './Visual.js'
 
 export type { VisualSource }
 
+type DisplayItem = AgentItem & { localImages?: File[] }
 type Props = {
   newAt?: string | undefined
   startedAt?: number | undefined
@@ -107,7 +109,7 @@ const Item = memo(function Item({
   onAnswer,
   offline,
 }: {
-  item: AgentItem
+  item: DisplayItem
   beforeTool: boolean
   writing: boolean
   onApprove: Props['onApprove']
@@ -123,10 +125,12 @@ const Item = memo(function Item({
       return (
         <div
           data-item="user"
+          aria-busy={item.localImages ? true : undefined}
           data-prompt-id={item.id}
           data-message-id={item.id}
           style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}
         >
+          <Byline self />
           <div
             style={{
               maxWidth: mobile ? '82%' : '80%',
@@ -154,6 +158,7 @@ const Item = memo(function Item({
                   i < (item.images ?? 0) && source?.image ? (
                     <SentImage
                       key={(item.imageKey ?? item.id) + ':' + i}
+                      local={item.localImages?.[i]}
                       source={source}
                       itemId={item.imageKey ?? item.id}
                       index={i}
@@ -184,6 +189,7 @@ const Item = memo(function Item({
     case 'assistant':
       return (
         <Answer id={item.id} compact={beforeTool}>
+          <Byline />
           <Parts item={item} writing={writing} />
           {!beforeTool && !writing && item.text && <MessageActions item={item} text={item.text} />}
         </Answer>
@@ -234,7 +240,7 @@ const Item = memo(function Item({
   }
 })
 
-function MessageActions({ item, text }: { item: AgentItem; text: string }) {
+function MessageActions({ item, text }: { item: DisplayItem; text: string }) {
   const { t } = useI18n()
   const viewport = useContext(TranscriptContext)
   const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null)
@@ -277,7 +283,7 @@ function MessageActions({ item, text }: { item: AgentItem; text: string }) {
           <Copy size={14} />
         )}
       </button>
-      {viewport?.reply && (
+      {viewport?.reply && !item.localImages && (
         <button
           type="button"
           aria-label={t('agent.reply')}

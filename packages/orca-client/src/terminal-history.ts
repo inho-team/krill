@@ -31,6 +31,10 @@ export const Page = z.object({
       transcriptOffset: z.int().nonnegative().optional(),
       transcriptOrder: z.number().optional(),
       role: z.enum(['user', 'assistant', 'tool', 'reasoning', 'system']),
+      from: z.unknown().optional(),
+      asker: z.unknown().optional(),
+      automationRun: z.unknown().optional(),
+      shortened: z.boolean().optional(),
       timestamp: z.number().nullable(),
       blocks: z.array(
         z.object({
@@ -193,7 +197,15 @@ export function projectPage(page: z.infer<typeof Page>, source: string) {
         files.push(...said.files)
         items.push(
           withImages(
-            { ...row, kind: 'user', ...(files.length ? { files } : {}), text: clip(said.text, 64000) },
+            {
+              ...row,
+              kind: 'user',
+              ...(m.from || m.asker || m.automationRun || m.shortened || said.text.length > 64000
+                ? { excludeFromRecall: true as const }
+                : {}),
+              ...(files.length ? { files } : {}),
+              text: clip(said.text, 64000),
+            },
             attached,
           ),
         )

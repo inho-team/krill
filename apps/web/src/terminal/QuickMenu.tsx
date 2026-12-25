@@ -1,6 +1,6 @@
-import type { QuickCommand } from '@pitter/protocol'
+import type { SavedQuickCommand } from '@pitter/protocol'
 import { Play, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import type { Pane, PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -25,30 +25,44 @@ export function QuickMenu({
   keepOpen(): void
   back(): void
   close(): void
-  add(): void
+  add(hostId: string): void
   run(data: string): void
 }) {
   const { t } = useI18n()
   const { hostId } = pane
   const [{ repo, worktreeId }] = useState(() => quickContext(store, pane))
-  const [items, setItems] = useState<QuickCommand[] | null>()
+  // 저장 위치와 실행 위치는 다를 수 있다. 현재 터미널과 로컬 기기만 조회한다.
+  const [owners] = useState(() => {
+    const hosts = store.get().hosts
+    const local = hosts.find((h) => h.isLocal && h.state === 'connected' && h.id !== hostId)
+    const target = hosts.find((h) => h.id === hostId)
+    return [...(local ? [local] : []), { id: hostId, name: target?.name ?? hostId }]
+  })
+  const [lists, setLists] = useState(new Map<string, SavedQuickCommand[] | null>())
   useEffect(() => {
     let alive = true
-    void store.quickCommands(hostId).then(
-      (list) => {
-        if (alive) setItems(list)
-      },
-      () => {
-        if (alive) setItems(null)
-      },
-    )
+    for (const owner of owners) {
+      void store
+        .quickCommands(owner.id)
+        .catch(() => null)
+        .then((items) => {
+          if (alive) setLists((prev) => new Map(prev).set(owner.id, items))
+        })
+    }
     return () => {
       alive = false
     }
-  }, [store, hostId])
-  const local = items?.filter((c) => c.repoId && c.repoId === repo?.id) ?? []
-  const global = items?.filter((c) => !c.repoId) ?? []
-  const choose = (c: QuickCommand) => {
+  }, [store, owners])
+  const groups = owners.map((owner) => {
+    const items = lists.get(owner.id)
+    const local = items?.filter((c) => c.repoId && c.repoId === repo?.id) ?? []
+    const global = items?.filter((c) => !c.repoId) ?? []
+    return { owner, items, local, global }
+  })
+  const visible = groups.filter((g) => g.local.length || g.global.length)
+  const multi = owners.length > 1
+  const ready = lists.size === owners.length
+  const choose = (c: SavedQuickCommand) => {
     const state = store.get()
     const current = quickContext(store, pane)
     if (
@@ -69,11 +83,11 @@ export function QuickMenu({
     const tab = store.startAgent({ hostId, worktreeId }, c.agent)
     void store.sendAgent(tab, c.text)
   }
-  const row = (c: QuickCommand, index: number) => (
+  const row = (c: SavedQuickCommand) => (
     <button
       role="menuitem"
       type="button"
-      key={index}
+      key={c.id}
       tabIndex={-1}
       disabled={c.kind === 'agent' && (!worktreeId || !agents.includes(c.agent))}
       onPointerMove={(e) => e.currentTarget.focus({ preventScroll: true })}
@@ -93,36 +107,44 @@ export function QuickMenu({
       label={t('quick.menu')}
       className="quick-menu"
       keyboard={keyboard}
-      ready={items !== undefined}
+      ready={ready}
       keepOpen={keepOpen}
       back={back}
     >
-      {!local.length && !global.length && (
+      {!visible.length && (
         <button type="button" role="menuitem" disabled>
-          {t(items === undefined ? 'quick.loading' : items === null ? 'quick.load' : 'quick.empty')}
+          {t(!ready ? 'quick.loading' : groups.some((g) => !g.items) ? 'quick.load' : 'quick.empty')}
         </button>
       )}
-      {!!local.length && <h4>{repo?.name}</h4>}
-      {local.map(row)}
-      {!!local.length && !!global.length && (
-        <>
-          <hr />
-          <h4>{t('quick.global')}</h4>
-        </>
-      )}
-      {global.map(row)}
+      {visible.map(({ owner, local, global }, index) => (
+        <Fragment key={owner.id}>
+          {index > 0 && <hr />}
+          {multi ? <h4>{owner.name}</h4> : !!local.length && <h4>{repo?.name}</h4>}
+          {local.map(row)}
+          {!multi && !!local.length && !!global.length && (
+            <>
+              <hr />
+              <h4>{t('quick.global')}</h4>
+            </>
+          )}
+          {global.map(row)}
+        </Fragment>
+      ))}
       <hr />
-      <button
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        disabled={!items}
-        onClick={add}
-        onPointerMove={(e) => e.currentTarget.focus({ preventScroll: true })}
-      >
-        <Plus size={14} aria-hidden />
-        {t('quick.add')}…
-      </button>
+      {groups.map(({ owner, items }) => (
+        <button
+          type="button"
+          role="menuitem"
+          key={owner.id}
+          tabIndex={-1}
+          disabled={!items}
+          onClick={() => add(owner.id)}
+          onPointerMove={(e) => e.currentTarget.focus({ preventScroll: true })}
+        >
+          <Plus size={14} aria-hidden />
+          <strong>{multi ? t('quick.addTo', { host: owner.name }) : t('quick.add')}…</strong>
+        </button>
+      ))}
     </PaneSubmenu>
   )
 }

@@ -29,7 +29,7 @@
 .chat-dock:is([data-fit='queue'], [data-fit='composer']) [data-auto-fold] {
   display: none !important;
 }
-.chat-dock[data-fit='composer'] [data-composer] > textarea {
+.chat-dock[data-fit='composer'] [data-composer] > .prompt-field > textarea {
   max-height: 68px !important;
 }
 .chat-dock:is([data-fit='measure'], [data-fit='queue']) {

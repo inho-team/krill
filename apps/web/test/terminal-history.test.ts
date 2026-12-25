@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { TerminalConversation } from '@pitter/protocol'
-import { mergeTerminalPage } from '../src/terminal/terminal-history.js'
+import { translator } from '../src/i18n/index.js'
+import { commandRows, mergeTerminalPage } from '../src/terminal/terminal-history.js'
 const page = (beforeOffset: number | undefined, ...ids: string[]): TerminalConversation => ({
   source: 'a',
   sessionId: 's',
@@ -28,4 +29,26 @@ test('실행이나 원본이 바뀌거나 두 페이지가 끊기면 오래된 �
   ]) {
     expect(mergeTerminalPage(prev, next, false)).toBe(next)
   }
+})
+
+test('명령 직전의 행이 없어도 비운 대화와 새 답변을 시각으로 구분한다', () => {
+  const commands = [
+    { id: '1', text: '/status', sentAt: 1, after: 'start' },
+    { id: '2', text: '/clear', sentAt: 3, after: 'gone' },
+  ]
+  const items = page(0, 'a', 'b', 'new').items!.map((row, i) => ({ ...row, observedAt: 2 + i }))
+  const result = commandRows(items, commands, translator('en'))
+  expect(result.items.map((i) => i.text)).toEqual(['Ran /status', 'Ran /clear', 'new'])
+  expect(result.recall.map((i) => i.text)).toEqual(['/status', '/clear', 'new'])
+  expect(result.atClearBoundary).toBe(true)
+  expect(commandRows(items.slice(-1), commands, translator('en')).atClearBoundary).toBe(false)
+  expect(items).toHaveLength(3)
+})
+test('시각 없는 대화를 통째로 교체해도 새 답변은 남긴다', () => {
+  const commands = [{ id: '1', text: '/clear', sentAt: 1, after: 'old' }]
+  const project = (...ids: string[]) =>
+    commandRows(page(0, ...ids).items!, commands, translator('ko')).items.map((i) => i.text)
+  expect(project('old')).toEqual(['/clear 명령을 실행했습니다.'])
+  expect(project('new')).toEqual(['/clear 명령을 실행했습니다.', 'new'])
+  expect(project('old', 'new')).toEqual(project('new'))
 })

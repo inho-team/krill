@@ -1,6 +1,6 @@
 import type { AgentItem, AgentModel, PendingAsk, QueuedMessage } from '@pitter/protocol'
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
-import { agentsAt, assistantHost, openChat, planOf } from '../src/state/delegate'
+import { agentsAt, assistantHost, openChat, planOf, startSettings } from '../src/state/delegate'
 import { Drafts } from '../src/state/drafts'
 import { applyMessage, applyTree, EMPTY, type Lists } from '../src/state/lists'
 import { parseMarkdown, canOpen } from '../src/state/markdown'
@@ -183,3 +183,45 @@ test('고른 모델이 없으면 기본 모델을 지금 모델로 보고, 목�
   expect(modelNow(models, 'a')?.id).toBe('a')
   expect(modelNow(models, 'gone')).toBeUndefined()
 })
+
+{
+  const o = {
+    models: [
+      {
+        id: 'opus',
+        label: 'Opus',
+        isDefault: true,
+        defaultEffort: 'medium',
+        efforts: [
+          { value: 'low', label: 'low' },
+          { value: 'high', label: 'high' },
+        ],
+      },
+      { id: 'sonnet', label: 'Sonnet', isDefault: false, efforts: [] },
+    ],
+    permissionModes: ['ask', 'full-access'] as const,
+  }
+  const options = { ...o, permissionModes: [...o.permissionModes] }
+
+  test('고르지 않으면 아무것도 보내지 않아 컴퓨터의 기본값을 쓴다', () => {
+    expect(startSettings(options, {})).toEqual({})
+  })
+  test('고르지 않았으면 Bot에 정해 둔 모델을 쓰고, 고르면 고른 것을 쓴다', () => {
+    expect(startSettings(options, {}, 'sonnet')).toEqual({ model: 'sonnet' })
+    expect(startSettings(options, { model: 'opus' }, 'sonnet')).toEqual({ model: 'opus' })
+  })
+  test('목록을 읽지 못했으면 Bot의 모델만 보낸다', () => {
+    expect(startSettings(undefined, { model: 'opus', effort: 'high', permissionMode: 'ask' }, 'sonnet')).toEqual({
+      model: 'sonnet',
+    })
+  })
+  test('그 모델에 없는 추론 강도와 목록에 없는 권한은 보내지 않는다', () => {
+    expect(startSettings(options, { model: 'sonnet', effort: 'high', permissionMode: 'auto' })).toEqual({
+      model: 'sonnet',
+    })
+    expect(startSettings(options, { effort: 'high', permissionMode: 'full-access' })).toEqual({
+      effort: 'high',
+      permissionMode: 'full-access',
+    })
+  })
+}

@@ -8,7 +8,6 @@ import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 import type { Store } from './store.js'
 
-const KIND = 'computer-link'
 /** 조작 권한이 든 연결. 평소 연결과 따로 두고 조작 명령만 쓴다. */
 const Saved = z.object({
   hostId: z.string(),
@@ -88,7 +87,7 @@ export class ComputerLinks extends EventEmitter {
       const info = await this.check(connection)
       await this.drop(hostId)
       const saved: Saved = { hostId, local, platform: info.platform, connection }
-      this.store.saveDoc(KIND, hostId, saved, Date.now())
+      this.store.computerLinks.save(hostId, saved, Date.now())
       this.log(`앱 조작 켬: ${hostId.slice(0, 8)}`)
       return { on: true, ...(info.missing.length ? { missing: info.missing } : {}) }
     } catch (e) {
@@ -107,7 +106,7 @@ export class ComputerLinks extends EventEmitter {
   private async drop(hostId: string): Promise<Saved | undefined> {
     const s = this.find(hostId)
     if (!s) return undefined
-    this.store.deleteDoc(KIND, hostId)
+    this.store.computerLinks.delete(hostId)
     this.log(`앱 조작 끔: ${hostId.slice(0, 8)}`)
     this.emit('off', hostId)
     const id = field(s.connection, 'pairedDeviceId')
@@ -157,7 +156,7 @@ export class ComputerLinks extends EventEmitter {
   }
 
   private saved(): Saved[] {
-    return this.store.listDocs(KIND).flatMap((d) => {
+    return this.store.computerLinks.list().flatMap((d) => {
       const r = Saved.safeParse(d)
       return r.success ? [r.data] : []
     })

@@ -12,6 +12,7 @@ import { SentImage } from './sent-image'
 import { Note, StatusLabel } from './parts'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
+import { Visual } from './visual'
 
 const EDGE = SIZES['space.4']
 
@@ -124,9 +125,7 @@ function Item({ item, session }: { item: AgentItem; session: SessionRef }) {
             p.kind === 'text' ? (
               <Markdown key={i} text={p.text} />
             ) : (
-              <Text key={i} kind="support" color="muted">
-                {[p.title, t('talk.visual')].filter(Boolean).join(' · ')}
-              </Text>
+              <Visual key={`${i}/${p.file}`} session={session} file={p.file} title={p.title} over={p.over} />
             ),
           )}
         </View>

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   terminalCommands,
   resolveTerminalChat,
@@ -44,8 +45,13 @@ export async function terminalConversation(
   if (action.cursor || action.requireNative) throw new Error('이전 대화를 불러오지 못했습니다.')
   const { entries, limited } = await readTerminalChat(conn, target.sessionId)
   if (!connected()) return null
-  const items = entries.map((e, i): AgentItem => {
-    const row = { id: String(i), revision: 0 }
+  // 최근 100행의 위치는 기록 교체 때 다시 쓰인다. 명령 직전 행과 새 대화를 구분한다.
+  const counts = new Map<string, number>()
+  const items = entries.map((e): AgentItem => {
+    const key = createHash('sha256').update(JSON.stringify(e)).digest('hex')
+    const ordinal = counts.get(key) ?? 0
+    counts.set(key, ordinal + 1)
+    const row = { id: key + ':' + ordinal, revision: 0 }
     if (e.kind === 'tool')
       return {
         ...row,
@@ -64,7 +70,13 @@ export async function terminalConversation(
         },
       }
     const text = e.text + (e.shortened ? '…' : '')
-    if (e.kind === 'message' && (e.role === 'user' || e.role === 'assistant')) return { ...row, kind: e.role, text }
+    if (e.kind === 'message' && (e.role === 'user' || e.role === 'assistant'))
+      return {
+        ...row,
+        kind: e.role,
+        text,
+        ...(e.role === 'user' && e.shortened ? { excludeFromRecall: true as const } : {}),
+      }
     return { ...row, kind: 'status', text }
   })
   return { ...target, items, limited }

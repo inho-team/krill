@@ -495,12 +495,12 @@
 }
 
 /* Orca NativeChatComposerField와 같이 분할한 채팅 칸의 높이에서 도구와 첨부 행을 뺀다. */
-.chat [data-composer][data-desktop] > textarea {
+.chat [data-composer][data-desktop] > .prompt-field > textarea {
   box-sizing: border-box;
   --composer-reserve: 100px;
   max-height: min(clamp(calc(8lh + 8px), 50cqh - 100px, calc(20lh + 8px)), max(48px, 60cqh - var(--composer-reserve)));
 }
-.chat [data-composer][data-desktop] > .draft-files ~ textarea {
+.chat [data-composer][data-desktop] > .draft-files ~ .prompt-field > textarea {
   --composer-reserve: 170px;
 }
 .chat [data-composer] textarea::placeholder {
@@ -698,4 +698,117 @@
 }
 .chat .message-actions button:not(:hover, :focus-visible) {
   color: var(--chat-hint);
+}
+
+.kr .md .chat-file-link {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.25em;
+}
+.composer-toolbar,
+.composer-toolbar [data-model-label] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.composer-toolbar [data-model-label] {
+  gap: 4px;
+  min-width: 0;
+}
+[data-desktop] .composer-toolbar [data-model-label] {
+  width: max-content;
+  flex: none;
+  max-width: 244px;
+}
+.composer-toolbar [data-model-icon] {
+  display: none;
+}
+.composer-toolbar[data-fold] [data-model-icon] {
+  display: flex;
+}
+.composer-toolbar[data-fold] [data-model-label] {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+.composer-toolbar[data-wrap] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.composer-toolbar[data-wrap] > * {
+  margin: 0 !important;
+}
+.kr .composer-toolbar [aria-haspopup='dialog'] {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--chat-faint);
+  border-radius: 6px;
+}
+.kr .composer-toolbar [aria-haspopup='dialog']:hover {
+  background: var(--hover);
+}
+.composer-overflow {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: var(--menu);
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  padding: 6px;
+  z-index: 21;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+[data-desktop] .composer-toolbar:not([data-wrap]) > :is([data-mic], [data-context-ring]) {
+  margin-left: 4px;
+}
+.chat [data-composer][data-desktop] > .prompt-field > textarea,
+.chat [data-composer][data-desktop] > .prompt-field > textarea::placeholder {
+  white-space: break-spaces;
+}
+
+.chat .turn-activity {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.625;
+  color: var(--chat-faint);
+}
+.chat .turn-activity > span:first-child {
+  display: inline-flex;
+  flex: none;
+  animation: chat-activity-spin 1s steps(12, end) infinite;
+}
+.chat .turn-activity > svg {
+  display: none;
+}
+.chat .turn-activity > span:last-child {
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@keyframes chat-activity-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat .turn-activity > span:first-child {
+    display: none;
+    animation: none;
+  }
+  .chat .turn-activity > svg {
+    display: block;
+    flex: none;
+  }
 }

@@ -33,7 +33,7 @@ test('한 칸만 화면에서 빼면 터미널은 끝내지 않는다', async ()
   expect(fake.sent.some((m) => m.type === 'terminal.close')).toBe(false)
 })
 
-test('칸을 다른 칸 옆으로 옮기면 배치와 순서가 함께 바뀐다', async () => {
+test('칸을 다른 칸 옆으로 옮기면 배치만 바뀌고 칸의 차례는 그대로다', async () => {
   const { fake, store, tab, id } = await setup()
   await store.splitPane(id, 'right')
   await store.splitPane(id, 'down')
@@ -41,13 +41,13 @@ test('칸을 다른 칸 옆으로 옮기면 배치와 순서가 함께 바뀐다
   const at = (x: string) => tab().panes.find((p) => p.terminalId === x)!
   expect(ids()).toEqual(['a', 'b', 'c'])
   store.movePane(id, at('c'), at('a'), 'left')
-  expect(ids()).toEqual(['c', 'a', 'b'])
+  expect(ids()).toEqual(['a', 'b', 'c'])
   expect(tab().layout).toMatchObject({
     direction: 'right',
     first: { direction: 'right', first: 'c', second: 'a' },
     second: 'b',
   })
-  expect(tab().sizes).toEqual([0.25, 0.25, 0.5])
+  expect(tab().sizes).toEqual([0.25, 0.5, 0.25])
   expect(tab().shown).toBe('h1\u0000c')
   // 이미 그 자리에 있으면 비율도 그대로 둔다.
   const before = tab()

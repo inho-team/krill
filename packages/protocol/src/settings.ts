@@ -19,6 +19,7 @@ const Fields = {
   markNewMessages: z.boolean(),
   theme: z.enum(['dark', 'light', 'system']),
   accent: z.enum(ACCENTS),
+  terminalLinkClickBehavior: z.enum(['actions', 'open', 'none']),
   terminalFont: z.enum(['system', 'jetbrains', 'd2coding']),
   terminalSize: z.union([z.literal(12), z.literal(13), z.literal(14)]),
 }
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   markNewMessages: true,
   theme: 'dark',
   accent: ACCENTS[0],
+  terminalLinkClickBehavior: 'actions',
   terminalFont: 'system',
   terminalSize: 14,
   notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, bell: false, dnd: false },
@@ -67,6 +69,11 @@ export function mergeSettings(base: PitterSettings, input: unknown): PitterSetti
     markNewMessages: pick(Fields.markNewMessages, src.markNewMessages, base.markNewMessages),
     theme: pick(Fields.theme, src.theme, base.theme),
     accent: pick(Fields.accent, src.accent, base.accent),
+    terminalLinkClickBehavior: pick(
+      Fields.terminalLinkClickBehavior,
+      src.terminalLinkClickBehavior,
+      base.terminalLinkClickBehavior,
+    ),
     terminalFont: pick(Fields.terminalFont, src.terminalFont, base.terminalFont),
     terminalSize: pick(Fields.terminalSize, src.terminalSize, base.terminalSize),
     notify: group(src.notify, base.notify),

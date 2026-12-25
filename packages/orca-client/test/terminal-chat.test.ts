@@ -210,3 +210,32 @@ test('Claude 모델 선택기와 Codex의 인수가 있는 일반 명령은 본�
     true,
   ])
 })
+
+test.each(['lost', 'handed', 'refused', 'not-sent', 'paste'] as const)(
+  'Claude의 마지막 Enter 확인만 유실된 경우를 구분한다 (%s)',
+  async (kind) => {
+    const verify = () =>
+      rpc.call.mockResolvedValueOnce({ terminal }).mockResolvedValueOnce({ agents: [row], truncated: false })
+    verify()
+    if (kind !== 'paste') {
+      rpc.call.mockResolvedValueOnce({ send: { accepted: true, writeSettlement: { outcome: 'accepted' } } })
+      verify()
+    }
+    if (kind === 'lost' || kind === 'paste') rpc.call.mockRejectedValueOnce(new Error('disconnected'))
+    else if (kind === 'not-sent')
+      rpc.call.mockRejectedValueOnce(Object.assign(new Error('closed'), { data: { requestSent: false } }))
+    else
+      rpc.call.mockResolvedValueOnce({
+        send: {
+          accepted: false,
+          writeSettlement: { outcome: 'unverifiable', bytesHandedToTransport: kind === 'handed' },
+        },
+      })
+    const result = sendTerminalChat({}, 't', binding, 'hello', () => true)
+    if (kind === 'lost' || kind === 'handed')
+      await expect(result).rejects.toMatchObject({ stage: 'terminal-submit', method: 'terminal.send' })
+    else await expect(result).rejects.not.toMatchObject({ stage: 'terminal-submit' })
+    expect(sent()).toHaveLength(kind === 'paste' ? 1 : 2)
+    expect(sent().filter((s) => s.enter)).toHaveLength(kind === 'paste' ? 0 : 1)
+  },
+)

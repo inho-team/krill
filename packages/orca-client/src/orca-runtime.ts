@@ -148,6 +148,7 @@ export type OrcaBundle = {
   }): Promise<OrcaVisualImages | 'abandoned'>
   composeNativeChatVisualPage(html: string, images: OrcaVisualImages, labels: OrcaVisualImageLabels): string
   agentImagePasteWrites(agent: string, images: string[], text: boolean): string[]
+  stripSentImagePromptMarkers(text: string, count: number): string
   agentImagePastePath(agent: string, path: string): string
   buildNativeChatImagePasteBytes(path: string): string
   typeAgentTuiCommand(args: {

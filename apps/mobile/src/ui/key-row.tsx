@@ -117,7 +117,7 @@ function SendKey({ k, onSend }: { k: Key; onSend: Send }) {
   )
 }
 
-function KeyButton({
+export function KeyButton({
   on = false,
   locked = false,
   children,
