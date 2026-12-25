@@ -1,7 +1,7 @@
 import { CreateWorktree, RemoveWorktree, type ApiError, type RemovalChanged } from '@pitter/protocol'
 import { OrcaRpcError } from '@pitter/orca-client'
 import type { Context, Hono } from 'hono'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 import { WorktreeChanged, WorktreeRefused, type WorktreeService } from './worktree-service.js'
 
 const BASE = '/api/v1/hosts/:id/worktrees'

@@ -34,7 +34,7 @@ Orca(https://github.com/stablyai/orca) 커밋 `791edad3a279877609a19a0681a81b624
 
 ## orca 채팅 화면
 
-채팅 본문의 글자 크기·간격·색 비율·표·코드 모양(`src/agent/markdown.css`)과 도구를 한 줄로 묶어 접는 방식(`src/agent/ToolLines.tsx`)은 orca(https://github.com/stablyai/orca) 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 `src/renderer/src/components/native-chat`과 `comment-markdown`을 보고 krill에 맞게 다시 썼다. orca의 라이선스는 아래와 같다.
+채팅 본문의 글자 크기·간격·색 비율·표·코드 모양(`src/agent/markdown.css`)과 도구를 한 줄로 묶어 접는 방식(`src/agent/ToolLines.tsx`)은 orca(https://github.com/stablyai/orca) 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 `src/renderer/src/components/native-chat`과 `comment-markdown`을 보고 Pitter에 맞게 다시 썼다. orca의 라이선스는 아래와 같다.
 
 ```
 MIT License

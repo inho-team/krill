@@ -18,11 +18,13 @@ import {
   type WhoAmI,
 } from '@pitter/protocol'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
-import { cookieValue, createApi } from './http.js'
+import { createApi } from './http.js'
+import { cookieValue } from './shared/http.js'
+import type { VideoService } from './video.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
-import type { WorkflowRunner } from './teams-routes.js'
+import type { WorkflowRunner } from './workflow-routes.js'
 import type { BrowserAgents } from './browser-agent.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import type { ComputerControl } from './computer-control.js'
@@ -38,12 +40,14 @@ import { mountPushRoutes, type PushService } from './push.js'
 import type { HeldFiles } from './agent-files.js'
 import type { AdminLock } from './admin-lock.js'
 import { guardCut, mountLocked, mountUnlockRoutes, originOf, unlockedOnly, type Via } from './admin-lock-routes.js'
-import type { CloudflareAccess } from './cloudflare.js'
+import type { CloudflareAccess, Listener, ListenerGate } from './cloudflare.js'
 import { mountReviewRoutes, type ReviewDeps } from './review-routes.js'
 import { mountMachineRoutes } from './machine-routes.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import type { WorktreeService } from './worktree-service.js'
 import { mountAwakeRoutes, type Awake } from './awake-routes.js'
+import { mountLogRoutes } from './log-routes.js'
+import type { LogService } from './logs.js'
 
 const COOKIE = 'pitter_device'
 /** 이름을 바꾸기 전에 등록한 폰의 쿠키. 계속 받아 다시 등록하지 않게 한다. */
@@ -69,10 +73,6 @@ const htmlNoCache: MiddlewareHandler = async (c, next) => {
   if (c.res.headers.get('content-type')?.startsWith('text/html')) c.header('cache-control', 'no-cache')
 }
 
-/** Cloudflare 포트용: Access JWT(Cf-Access-Jwt-Assertion)를 검사한다. */
-export type ListenerGate = (jwt: string | undefined) => Promise<boolean>
-export type Listener = { port: number; close(): Promise<void> }
-
 type WsHandler = {
   handleUpgrade(req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void
   closeDevice(id: string): void
@@ -91,6 +91,8 @@ export type ExternalOptions = {
   worktrees: WorktreeService
   /** 이 컴퓨터의 잠자기 막기. 데스크톱 앱이 넘긴다. */
   awake?: Awake | undefined
+  /** 앱과 시뮬레이터의 최근 로그. */
+  logs?: LogService | undefined
   review: ReviewDeps
   teams: TeamsService
   tickets: TicketsService
@@ -108,6 +110,8 @@ export type ExternalOptions = {
   chatImage: ReadImage
   /** 앱 조작. 폰에서 답하고 멈춘다. */
   computer?: ComputerControl
+  /** 영상 작업. 폰에서도 같은 API로 보고 시작하고 취소한다. */
+  video?: VideoService
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
   /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
@@ -264,6 +268,7 @@ export class ExternalAccess {
       runner: this.opts.runner,
       chatImage: this.opts.chatImage,
       ...(this.opts.devices ? { devices: this.opts.devices } : {}),
+      ...(this.opts.video ? { video: this.opts.video } : {}),
       before: (a: Hono) => {
         if (gate)
           a.use('*', async (c, next) => {
@@ -316,6 +321,7 @@ export class ExternalAccess {
       this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
     )
     mountAwakeRoutes(app, this.opts.awake)
+    if (this.opts.logs) mountLogRoutes(app, this.opts.logs, { phone: true })
     mountMachineRoutes(app, this.opts.hosts, (c) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)))
     const { browser, computer } = this.opts
     if (browser) mountBrowserRoutes(app, browser.service, browser.agents, { phone: true })

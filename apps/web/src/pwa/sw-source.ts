@@ -11,7 +11,7 @@ export function cacheVersion(files: readonly string[]): string {
 
 /** 빌드 때 dist/sw.js로 내보낼 서비스 워커 본문. */
 export function swSource(version: string, precache: readonly string[]): string {
-  return `// krill 서비스 워커(빌드 때 생성). 앱 껍데기만 캐시하고 /api는 거치지 않는다.
+  return `// Pitter 서비스 워커(빌드 때 생성). 앱 껍데기만 캐시하고 /api는 거치지 않는다.
 const CACHE = ${JSON.stringify(`pitter-${version}`)}
 const PRECACHE = ${JSON.stringify(precache)}
 const route = ${route.toString()}
@@ -56,7 +56,7 @@ self.addEventListener('push', (e) => {
   )
 })
 
-// 알림을 누르면 열린 krill 창을 앞으로, 없으면 새로 연다. 공간이나 채팅 알림이면 그것을 연다.
+// 알림을 누르면 열린 Pitter 창을 앞으로, 없으면 새로 연다. 공간이나 채팅 알림이면 그것을 연다.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
   const { space, chat } = e.notification.data || {}
@@ -81,7 +81,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method && req.method !== 'GET') return
   const kind = route(new URL(req.url), self.location.origin, req.mode === 'navigate')
   if (kind === 'shell') {
-    // 네트워크 먼저. 닿지 않거나 5xx(Tailscale 너머 krill 꺼짐의 502 등)면 캐시한 껍데기를 띄워
+    // 네트워크 먼저. 닿지 않거나 5xx(Tailscale 너머 Pitter 꺼짐의 502 등)면 캐시한 껍데기를 띄워
     // 앱이 연결 안 됨 화면을 보이게 한다.
     const shell = () => caches.open(CACHE).then((c) => c.match('/index.html'))
     e.respondWith(

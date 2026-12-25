@@ -45,6 +45,12 @@
           "faceIDPermission": false
         }
       ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "앱 잠금을 Face ID로 풉니다."
+        }
+      ],
       "./plugins/with-release-signing",
       "expo-video",
       "expo-sharing",

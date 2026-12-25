@@ -524,7 +524,7 @@ test('화면에 초점이 있으면 Cmd+W와 Ctrl+`가 원격으로만 간다', 
     { type: 'key', code: 'Backquote', down: false, mods: 2 },
     { type: 'key', code: 'KeyW', down: true, mods: 8 },
   ])
-  // 초점이 없으면 krill의 단축키다.
+  // 초점이 없으면 Pitter의 단축키다.
   act(() => pane().blur())
   expect(screen.queryByText('입력이 이 컴퓨터로 가요')).toBeNull()
   fireEvent.keyDown(document.body, { key: '`', code: 'Backquote', ctrlKey: true })

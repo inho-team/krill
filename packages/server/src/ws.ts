@@ -13,16 +13,14 @@ import {
   type ServerMessage,
   type TeamsSnapshot,
   type TicketsSnapshot,
+  type VideoSnapshot,
   type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { terminalWatches } from './terminal-live.js'
 import { terminalConversation } from './terminal-chat.js'
-import type { HeldFiles } from './agent-files.js'
-import { handleAgent } from './agent-ws.js'
+import { handleAgent, type AgentWsOptions } from './agent-ws.js'
 export { resumeCommand } from './agent-ws.js'
-import type { AgentRelay } from './agent-relay.js'
-import type { AgentStatusWatcher } from './agent-status.js'
 import type { AskWatcher } from './asks.js'
 import { deviceSocket } from './device-ws.js'
 import type { DeviceService } from './devices.js'
@@ -30,29 +28,23 @@ import type { BrowserScreens } from './browser-screen.js'
 import { browserSocket } from './browser-ws.js'
 import type { BrowserService } from './browser.js'
 import type { ComputerControl } from './computer-control.js'
-import type { HostsService } from './hosts-service.js'
-import type { TeamsService } from './teams.js'
 import type { NotesService } from './notes.js'
 import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
-import { sameToken, toApiError } from './http.js'
+import { sameToken, toApiError } from './shared/http.js'
 import { InputQueue } from './input-queue.js'
 import { type FitEvent, type PhoneFit } from './phone-fit.js'
-import type { OrcaDeps } from './orca-deps.js'
 import type { TerminalRelay, Viewer } from './terminal-relay.js'
 import { isDaemonTerminal, type DaemonLinks } from './daemon-links.js'
 import { screenSocket } from './screen-ws.js'
 import type { Terminals } from './terminals.js'
+import type { VideoService } from './video.js'
 
-export type WsOptions = {
-  hosts: HostsService
+export type WsOptions = AgentWsOptions & {
   relay: TerminalRelay
   terminals: Terminals
-  agents: AgentRelay
-  watcher: AgentStatusWatcher
   asks: AskWatcher
   phoneFit: PhoneFit
-  teams: TeamsService
   tickets: TicketsService
   notes: NotesService
   workflows: WorkflowsService
@@ -64,12 +56,12 @@ export type WsOptions = {
   browser?: BrowserService
   /** 앱 조작의 카드와 허용. */
   computer?: ComputerControl
+  /** 영상 작업. */
+  video?: VideoService
   /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
   screens?: BrowserScreens
-  /** 기기의 krill 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
+  /** 기기의 Pitter 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
   daemons: DaemonLinks
-  deps: OrcaDeps
-  files: HeldFiles
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
   allowedOrigins: () => string[]
@@ -192,7 +184,7 @@ export function createWsHandler(opts: WsOptions) {
     opts.workflows.on('notice', onNotice)
     const onAlert = (alert: Alert) => send({ v: 1, type: 'alert', alert })
     opts.alerts?.on('alert', onAlert)
-    const { browser, computer } = opts
+    const { browser, computer, video } = opts
     const onPages = (snap: BrowserSnapshot) =>
       send({
         v: 1,
@@ -202,6 +194,8 @@ export function createWsHandler(opts: WsOptions) {
     browser?.on('pages', onPages)
     const onComputer = (snap: ComputerSnapshot) => send({ v: 1, type: 'computer.changed', ...snap })
     computer?.on('computer', onComputer)
+    const onVideo = (snap: VideoSnapshot) => send({ v: 1, type: 'video.changed', ...snap })
+    video?.on('video', onVideo)
     // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -214,6 +208,7 @@ export function createWsHandler(opts: WsOptions) {
     onWorkflows(opts.workflows.snapshot())
     if (browser) onPages(browser.snapshot())
     if (computer) onComputer(computer.snapshot())
+    if (video) onVideo(video.snapshot())
     for (const h of opts.watcher.hosts()) {
       onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
       void opts.watcher.reconcile(h)
@@ -400,6 +395,7 @@ export function createWsHandler(opts: WsOptions) {
       opts.workflows.off('notice', onNotice)
       opts.alerts?.off('alert', onAlert)
       browser?.off('pages', onPages)
+      video?.off('video', onVideo)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)

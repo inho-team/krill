@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { CliSender, oneLine } from './cli.js'
 
-/** 맡긴 일의 상태. done·not_done·question은 맡은 쪽이 적은 표시이고 krill이 검사한 결과가 아니다. halted는 맡긴 쪽이 멈췄고, retried는 새 작업으로 다시 맡겼다. */
+/** 맡긴 일의 상태. done·not_done·question은 맡은 쪽이 적은 표시이고 Pitter가 검사한 결과가 아니다. halted는 맡긴 쪽이 멈췄고, retried는 새 작업으로 다시 맡겼다. */
 export const CLI_TASK_STATES = [
   'starting',
   'working',
@@ -71,7 +71,7 @@ export const CliTask = z.object({
   hostId: z.string(),
   host: z.string(),
   worktreeId: z.string().nullable(),
-  /** krill이 만든 워크트리다. */
+  /** Pitter가 만든 워크트리다. */
   made: z.boolean(),
   sessionId: z.string(),
   effort: z.string().optional(),

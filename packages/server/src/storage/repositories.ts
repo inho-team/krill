@@ -1,7 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Team, Member, Ticket, Workflow, WorkflowRun, ReviewNote, AssistantBinding } from '@pitter/protocol'
-import type { SavedTask } from '../task-store.js'
-import type { SavedTool, SavedToolFiles } from '../bot-tools.js'
+import type {
+  Team,
+  Member,
+  Ticket,
+  Workflow,
+  WorkflowRun,
+  ReviewNote,
+  AssistantBinding,
+  VideoJob,
+} from '@pitter/protocol'
+import type { SavedConnection, SavedHostKey, SavedSecrets, SavedTask, SavedTool, SavedToolFiles } from './records.js'
 
 // 테이블 이름은 아래 고정 목록에서만 받는다. 정렬은 기존 문서 목록과 같다.
 function records<T>(db: DatabaseSync, table: string) {
@@ -40,5 +48,9 @@ export function repositories(db: DatabaseSync) {
     deviceLocks: records<unknown>(db, 'device_locks'),
     botTools: records<SavedTool>(db, 'bot_tools'),
     botToolVersions: records<SavedToolFiles>(db, 'bot_tool_versions'),
+    videoJobs: records<VideoJob>(db, 'video_jobs'),
+    connections: records<SavedConnection>(db, 'connections'),
+    connectionSecrets: records<SavedSecrets>(db, 'connection_secrets'),
+    connectionHostKeys: records<SavedHostKey>(db, 'connection_host_keys'),
   }
 }

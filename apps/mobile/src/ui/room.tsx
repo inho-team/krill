@@ -16,6 +16,7 @@ import { Markdown } from './markdown'
 import { Button, clock, Face, Note, openSession, StatusLabel } from './parts'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
+import { runHref } from './workflow'
 
 const EDGE = SIZES['space.4']
 
@@ -141,6 +142,9 @@ function Run({ line }: { line: RunLine }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SIZES['space.3'] }}>
         <StatusLabel status={line.status} text={text} />
         {line.session && !run.choices && <Link label={t('room.session')} onPress={() => openSession(line.session!)} />}
+        {run.flow && run.state === 'waiting' && (
+          <Link label={t('room.decide')} onPress={() => router.push(runHref(run.flow!.runId))} />
+        )}
       </View>
       {!!run.reason && (
         <Text kind="support" color="muted" selectable>

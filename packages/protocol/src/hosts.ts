@@ -13,7 +13,7 @@ export const HostSummary = z.object({
   retryAt: z.number().optional(),
   /** 연결 확인(status.get) 왕복 시간(ms). */
   latencyMs: z.number().optional(),
-  /** 이 기기에 붙인 krill 데몬. 없으면 붙이지 않은 것이다. */
+  /** 이 기기에 붙인 Pitter 데몬. 없으면 붙이지 않은 것이다. */
   daemon: z
     .object({
       state: z.enum(['connecting', 'connected', 'disconnected']),

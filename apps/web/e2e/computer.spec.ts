@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_EXT_URL, E2E_PORT, E2E_SCRATCH, E2E_TOKEN, E2E_URL } from './real-env.js'
 
-// 앱 조작 실기: 실제 채팅, 실제 krill 명령, 시험 파일을 연 TextEdit(맥)·메모장(Windows).
+// 앱 조작 실기: 실제 채팅, 실제 pitter 명령, 시험 파일을 연 TextEdit(맥)·메모장(Windows).
 // 사용자의 문서를 건드리지 않게, 그 앱이 이미 켜져 있으면 시험하지 않는다.
 test.skip(process.env.PITTER_E2E_COMPUTER !== '1', 'PITTER_E2E_COMPUTER=1이 없으면 건너뛴다')
 test.setTimeout(240_000)

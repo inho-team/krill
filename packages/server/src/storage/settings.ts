@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Store } from '../store.js'
+import type { Store } from './types.js'
 export function settings(db: DatabaseSync): Pick<Store, 'getSetting' | 'setSetting'> {
   return {
     getSetting: <T>(key: string, fallback: T): T => {

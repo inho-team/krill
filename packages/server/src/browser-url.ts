@@ -56,7 +56,7 @@ export function parseAddress(text: string): string {
 const DEFAULT_PORTS: Record<string, number> = { 'http:': 80, 'ws:': 80, 'https:': 443, 'wss:': 443 }
 
 /**
- * 페이지가 보내도 되는 요청인지. 파일과 krill 자신의 포트를 막는다.
+ * 페이지가 보내도 되는 요청인지. 파일과 Pitter 자신의 포트를 막는다.
  * 127.0.0.1을 가리키는 다른 이름으로 돌아가지 못하게 호스트 이름은 보지 않는다.
  */
 export function isAllowedRequest(raw: string, pitterPorts: number[]): boolean {

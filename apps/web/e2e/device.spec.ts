@@ -8,7 +8,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from '@pla
 import { E2E_EXT_URL, E2E_PORT, E2E_TOKEN, E2E_URL } from './real-env.js'
 
 // 실제 기기 칸 e2e(PITTER_E2E_HOST=macbook PITTER_E2E_DEVICE=1). 이 맥에 시험 시뮬레이터 krill-conf-sim-*를 만들어
-// krill 탭으로 열고, 설정 아이콘 자리를 눌러 화면이 바뀌는지 본 뒤 홈으로 돌아온다. 끝나면 그 시뮬레이터만 지운다.
+// Pitter 탭으로 열고, 설정 아이콘 자리를 눌러 화면이 바뀌는지 본 뒤 홈으로 돌아온다. 끝나면 그 시뮬레이터만 지운다.
 // PITTER_E2E_ANDROID=1이면 시험 AVD krill-conf-avd-*도 만들어 띄우고 같은 확인과 끄기(orca emulator.shutdown, 거절되면 adb reboot -p)까지 본다.
 // 실제 서버(real-server.ts)는 기기 목록을 krill-conf- 접두어 기기로만 거른다.
 const host = process.env.PITTER_E2E_HOST

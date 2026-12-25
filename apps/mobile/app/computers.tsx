@@ -53,6 +53,16 @@ function Computer({ host }: { host: HostSummary }) {
           </Text>
         </Row>
       )}
+      {host.state === 'connected' && (
+        <Row
+          label={t('device.open')}
+          onPress={() => router.push({ pathname: '/devices/[host]', params: { host: host.id } })}
+        >
+          <Text color="strong" style={{ flex: 1 }}>
+            {t('device.open')}
+          </Text>
+        </Row>
+      )}
     </Card>
   )
 }

@@ -1,4 +1,4 @@
-// krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
+// Pitter 데스크톱 앱. main 안에서 Pitter 서버를 띄우고 창 하나로 화면을 연다.
 import { googleAuth } from './google-auth.js'
 import { GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
 import {
@@ -47,6 +47,7 @@ import { openWith, withOldKey } from './old-key.js'
 import { startUpdates } from './updates.js'
 import { APP_TITLE, buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
+import { videoEnginePath } from './video-engine.js'
 import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
 import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
@@ -103,7 +104,7 @@ const webRoot = () => (app.isPackaged ? join(process.resourcesPath, 'web') : joi
 const daemonFile = () => join(app.isPackaged ? process.resourcesPath : here, 'daemon', 'daemon.mjs')
 const asset = (name: string) =>
   app.isPackaged ? join(process.resourcesPath, 'assets', name) : join(here, '../assets', name)
-// 원격 모드(Windows): 서버 없이 맥북 krill의 외부 주소에 붙는다(설계 3절, 서버는 맥북).
+// 원격 모드(Windows): 서버 없이 맥북 Pitter의 외부 주소에 붙는다(설계 3절, 서버는 맥북).
 const remote = isRemoteMode(process.platform, process.env)
 const remoteFile = () => join(app.getPath('userData'), 'remote.json')
 let remoteUrl: string | undefined
@@ -174,7 +175,7 @@ function changeServer(): void {
 
 const send = (cmd: DesktopCommand) => {
   if (!win) return showWindow()
-  // 브라우저 페이지를 보다가 부른 명령도 이어지는 입력(주소, Esc)은 krill 화면이 받는다.
+  // 브라우저 페이지를 보다가 부른 명령도 이어지는 입력(주소, Esc)은 Pitter 화면이 받는다.
   if (cmd !== 'reload') win.webContents.focus()
   win.webContents.send(COMMAND_CHANNEL, cmd)
 }
@@ -215,7 +216,7 @@ function showWindow(): void {
   })
   win = w
   const origin = () => (remote ? (remoteUrl ? new URL(remoteUrl).origin : '') : new URL(server!.url).origin)
-  // krill 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.
+  // Pitter 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.
   w.webContents.on('will-navigate', (e, url) => {
     if (new URL(url).origin !== origin()) e.preventDefault()
   })
@@ -224,7 +225,7 @@ function showWindow(): void {
     if (!e.isMainFrame && !/^about:(srcdoc|blank)(#|$)/.test(e.url)) e.preventDefault()
   })
   if (remote)
-    // 맥북 krill에 닿지 않으면 연결 화면으로 돌아가 이유를 보인다.
+    // 맥북 Pitter에 닿지 않으면 연결 화면으로 돌아가 이유를 보인다.
     w.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
       if (!isMain || code === -3 || !remoteUrl || !sameOrigin(url, remoteUrl)) return
       void w.loadURL(connectPage({ error: 'unreachable', url: remoteUrl }))
@@ -355,6 +356,7 @@ void app.whenReady().then(async () => {
     ...(hidden ? { tailscale: null, externalPort: 0, cloudflarePort: 0 } : {}),
     scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     cliBundle: app.isPackaged ? join(process.resourcesPath, 'cli') : join(here, 'cli'),
+    videoEngine: videoEnginePath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
     onLocalWork: (n) => caffeinate.working(n),
@@ -362,7 +364,7 @@ void app.whenReady().then(async () => {
     awake: { get: () => caffeinate.get(), set: (s) => caffeinate.set(s) },
     ...(browser ? { browser } : {}),
   })
-  // krill 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
+  // Pitter 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
   const fromPitter = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
     const frame = e.senderFrame
     return (
@@ -416,7 +418,7 @@ function startRemote(update?: () => void): void {
     return undefined
   })
   ipcMain.on(NOTIFY_CHANNEL, (e, n: { title: string; body: string; tag: string }) => {
-    // 맥북 krill 화면만 알림을 띄울 수 있다.
+    // 맥북 Pitter 화면만 알림을 띄울 수 있다.
     if (!remoteUrl || !sameOrigin(e.senderFrame?.url, remoteUrl)) return
     alerts({ title: String(n.title), body: String(n.body), tag: String(n.tag) })
   })

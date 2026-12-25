@@ -120,7 +120,7 @@ test('끝나기 전 마지막 stderr 줄을 오류로 보인다', async () => {
 
 test('앞 실행이 남긴 cloudflared(pid 파일)를 먼저 끝낸다', async () => {
   const t = setup()
-  // krill이 죽어 정리하지 못한 고아를 흉내 낸다.
+  // Pitter가 죽어 정리하지 못한 고아를 흉내 낸다.
   const orphan = spawn(t.bin, ['tunnel', '--no-autoupdate', '--metrics', '127.0.0.1:0', 'run'], {
     env: { ...process.env, FAKE_OUT: t.out },
     stdio: 'ignore',

@@ -1,5 +1,5 @@
 import { SendOutcomeUnknown } from '@pitter/orca-client'
-import { toApiError } from '../src/http.js'
+import { toApiError } from '../src/shared/http.js'
 import { afterEach, expect, test } from 'vitest'
 import { startTestServer } from './helpers.js'
 

@@ -1,13 +1,16 @@
 import { router } from 'expo-router'
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAsks, useConnection, useRooms } from '../../src/connection/provider'
 import { t } from '../../src/i18n'
 import { roomRows } from '../../src/state/rooms'
+import { needsOf } from '../../src/state/spaces'
 import { botsView, spacesView, type BotRow, type Status } from '../../src/state/views'
+import { isOpen } from '../../src/state/layout'
+import { useColumns, useGo, useOpened, useShowTab } from '../../src/ui/columns'
 import { Icon, StatusShape } from '../../src/ui/icons'
-import { Face, JumpButton, openSession, Screen, SettingsButton, Waiting } from '../../src/ui/parts'
+import { Face, JumpButton, Screen, sessionHref, SettingsButton, useSessionOpen, Waiting } from '../../src/ui/parts'
 import { Text, useColors } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
 
@@ -19,11 +22,15 @@ export default function Home() {
   const rooms = useRooms()
   const asks = useAsks() ?? []
   const colors = useColors()
+  const go = useGo()
+  const opened = useOpened()
+  const show = useShowTab()
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const match = (...words: (string | undefined)[]) => words.some((w) => w?.toLowerCase().includes(q))
 
   const view = botsView(lists)
+  const needs = needsOf(lists)
   // 한 Bot이 여러 팀에 있어도 한 줄만 보인다.
   const seen = new Set<string>()
   const people = [
@@ -61,12 +68,12 @@ export default function Home() {
         <Waiting />
       ) : (
         <>
-          {view.needs > 0 && q === '' && (
+          {needs > 0 && q === '' && (
             <Line
-              label={t('home.needs', { n: view.needs })}
+              label={t('home.needs', { n: needs })}
               lead={<StatusShape status="need" color={colors.need} on={colors.brandSide} />}
               // 폰에서 답할 수 있는 것이 있으면 바로 차례로 답한다.
-              onPress={() => router.push(asks.length ? '/answer' : '/activity')}
+              onPress={() => (asks.length ? router.push('/answer') : show('activity'))}
               strong
             />
           )}
@@ -77,7 +84,8 @@ export default function Home() {
                 label={r.name}
                 lead={<Mark>#</Mark>}
                 strong={r.waiting}
-                onPress={() => router.push({ pathname: '/room/[id]', params: { id: r.id } })}
+                on={isOpen(opened, 'room/[id]', { id: r.id })}
+                onPress={() => go({ pathname: '/room/[id]', params: { id: r.id } })}
                 tail={r.waiting ? <Pill>{t('home.waiting')}</Pill> : <Quiet>{t('home.people', { n: r.people })}</Quiet>}
                 say={[r.name, r.waiting ? t('home.waiting') : t('home.people', { n: r.people })].join(', ')}
               />
@@ -103,9 +111,8 @@ export default function Home() {
                     label={w.name}
                     lead={<Mark>›</Mark>}
                     strong={needs > 0}
-                    onPress={() =>
-                      router.push({ pathname: '/worktree/[host]/[id]', params: { host: w.hostId, id: w.id } })
-                    }
+                    on={isOpen(opened, 'worktree/[host]/[id]', { host: w.hostId, id: w.id })}
+                    onPress={() => go({ pathname: '/worktree/[host]/[id]', params: { host: w.hostId, id: w.id } })}
                     tail={
                       needs > 0 ? <Pill>{t('home.needN', { n: needs })}</Pill> : place ? <Quiet>{place}</Quiet> : null
                     }
@@ -194,13 +201,18 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** 목록의 한 줄. 누르는 동안 고른 줄의 색이 된다. */
+/** 줄이 고른 색인가. 그 위의 옅은 글자를 흰색으로 바꾼다. */
+const Lit = createContext(false)
+const useQuiet = () => (useContext(Lit) ? 'brandOn' : 'brandMuted')
+
+/** 목록의 한 줄. 누르는 동안과 옆 칸에 열려 있는 동안 고른 줄의 색이 된다. */
 function Line({
   label,
   lead,
   tail,
   say,
   strong = false,
+  on = false,
   onPress,
 }: {
   label: string
@@ -209,6 +221,8 @@ function Line({
   /** 화면 낭독기가 읽을 말. */
   say?: string
   strong?: boolean
+  /** 옆 칸에 열려 있는 줄. */
+  on?: boolean
   onPress(): void
 }) {
   const colors = useColors()
@@ -216,6 +230,7 @@ function Line({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={say ?? label}
+      accessibilityState={{ selected: on }}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: SIZES['size.touch'],
@@ -226,22 +241,22 @@ function Line({
         flexDirection: 'row',
         alignItems: 'center',
         gap: SIZES['space.3'],
-        backgroundColor: pressed ? colors.brandSelected : undefined,
+        backgroundColor: pressed || on ? colors.brandSelected : undefined,
       })}
     >
       {({ pressed }) => (
-        <>
+        <Lit.Provider value={pressed || on}>
           <View style={{ width: 24, alignItems: 'center' }}>{lead}</View>
           <Text
             kind={strong ? 'row-title' : 'body'}
-            color={pressed ? 'brandOn' : 'brandInk'}
+            color={pressed || on ? 'brandOn' : 'brandInk'}
             numberOfLines={1}
             style={{ flex: 1 }}
           >
             {label}
           </Text>
           {tail}
-        </>
+        </Lit.Provider>
       )}
     </Pressable>
   )
@@ -257,30 +272,26 @@ const LABEL: Record<Status, 'status.need' | 'status.work' | 'status.done' | 'sta
 
 /** Bot 한 명. 열린 대화가 있으면 그 대화로, 없으면 맡길 일을 쓰러 간다. */
 function Person({ row }: { row: BotRow }) {
-  const colors = useColors()
-  const still = useConnection().phase.kind === 'offline'
   const need = row.status === 'need'
   const session = row.session
+  const go = useGo()
+  const on = useSessionOpen(session)
   return (
     <Line
       label={row.name}
       lead={<Face name={row.name} color={row.color} size={24} />}
       strong={need}
+      on={on}
       say={[row.name, t(LABEL[row.status])].join(', ')}
       onPress={() =>
-        session ? openSession(session) : router.push({ pathname: '/new', params: { member: row.memberId ?? '' } })
+        session ? go(sessionHref(session)) : router.push({ pathname: '/new', params: { member: row.memberId ?? '' } })
       }
       tail={
         need ? (
           <Pill>{t('status.need')}</Pill>
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: SIZES['space.1'] }}>
-            <StatusShape
-              status={row.status}
-              color={colors[row.status === 'unknown' ? 'idle' : row.status]}
-              on={colors.brandSide}
-              still={still}
-            />
+            <Dot status={row.status} />
             {row.status === 'work' && <Quiet>{t('status.work')}</Quiet>}
           </View>
         )
@@ -290,16 +301,31 @@ function Person({ row }: { row: BotRow }) {
 }
 
 const Mark = ({ children }: { children: string }) => (
-  <Text kind="row-title" color="brandMuted" allowFontScaling={false}>
+  <Text kind="row-title" color={useQuiet()} allowFontScaling={false}>
     {children}
   </Text>
 )
 
 const Quiet = ({ children }: { children: string }) => (
-  <Text kind="caption" color="brandMuted" numberOfLines={1} style={{ maxWidth: 140 }}>
+  <Text kind="caption" color={useQuiet()} numberOfLines={1} style={{ maxWidth: 140 }}>
     {children}
   </Text>
 )
+
+/** 줄 끝의 상태. 고른 줄의 보라색 위에서는 상태 색이 묻혀 모양만 흰색으로 남긴다. */
+function Dot({ status }: { status: Status }) {
+  const colors = useColors()
+  const lit = useContext(Lit)
+  const still = useConnection().phase.kind === 'offline'
+  return (
+    <StatusShape
+      status={status}
+      color={lit ? colors.brandOn : colors[status === 'unknown' ? 'idle' : status]}
+      on={lit ? colors.brandSelected : colors.brandSide}
+      still={still}
+    />
+  )
+}
 
 const Hint = ({ children }: { children: string }) => (
   <Text kind="support" color="brandMuted" style={{ paddingVertical: SIZES['space.2'] }}>
@@ -330,6 +356,7 @@ function Pill({ children }: { children: string }) {
 function ComposeButton() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const bottom = useColumns() === 'one' ? 0 : insets.bottom
   return (
     <Pressable
       accessibilityRole="button"
@@ -338,7 +365,7 @@ function ComposeButton() {
       style={({ pressed }) => ({
         position: 'absolute',
         right: EDGE + insets.right,
-        bottom: EDGE,
+        bottom: EDGE + bottom,
         width: 56,
         height: 56,
         borderRadius: 28,

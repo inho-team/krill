@@ -6,7 +6,7 @@ import { TICKET_KEY_PREFIX, TICKET_STATUSES, TicketInput } from './ticket.js'
 export const CliConnection = z.object({ v: z.literal(1), url: z.url(), token: z.string().min(1) })
 export type CliConnection = z.infer<typeof CliConnection>
 
-/** krill 명령을 쓰도록 등록한 다른 기기. everywhere면 다른 기기에서도 에이전트를 시작하고 터미널을 쓴다. */
+/** pitter 명령을 쓰도록 등록한 다른 기기. everywhere면 다른 기기에서도 에이전트를 시작하고 터미널을 쓴다. */
 export const CliDevice = z.object({
   hostId: z.string(),
   createdAt: z.number(),

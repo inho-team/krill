@@ -1,5 +1,10 @@
+import type { HeldFiles } from './agent-files.js'
+import type { AgentRelay } from './agent-relay.js'
+import type { AgentStatusWatcher } from './agent-status.js'
+import type { HostsService } from './hosts-service.js'
+import type { TeamsService } from './teams.js'
+import type { OrcaDeps } from './orca-deps.js'
 import { composeFirstMessage, type ClientMessage } from '@pitter/protocol'
-import type { WsOptions } from './ws.js'
 import type { Viewer } from './terminal-relay.js'
 import { instructions } from './assistant.js'
 import {
@@ -11,14 +16,23 @@ import {
 } from '@pitter/orca-client'
 import { sendWithFiles, startSession } from './agent-files.js'
 
+export type AgentWsOptions = {
+  hosts: HostsService
+  agents: AgentRelay
+  watcher: AgentStatusWatcher
+  teams: TeamsService
+  deps: OrcaDeps
+  files: HeldFiles
+}
+
 type AgentMessage = Extract<ClientMessage, { type: `agent.${string}` }>
 type AgentTarget = ReturnType<typeof agentTarget>
-function agentTarget(opts: WsOptions, hostId: string) {
+function agentTarget(opts: AgentWsOptions, hostId: string) {
   return { hostId, conn: opts.hosts.connection(hostId), capabilities: opts.hosts.capabilities(hostId) }
 }
 
 async function startAgent(
-  opts: WsOptions,
+  opts: AgentWsOptions,
   viewer: Viewer,
   target: AgentTarget,
   a: Extract<AgentMessage, { type: 'agent.assistant' | 'agent.create' | 'agent.launchTerminal' | 'agent.terminal' }>,
@@ -85,7 +99,7 @@ async function startAgent(
 }
 
 async function readAgent(
-  opts: WsOptions,
+  opts: AgentWsOptions,
   viewer: Viewer,
   target: AgentTarget,
   a: Extract<AgentMessage, { type: 'agent.toolOutput' | 'agent.skills' | 'agent.commands' | 'agent.older' }>,
@@ -137,7 +151,7 @@ async function readAgent(
 }
 
 async function configureAgent(
-  opts: WsOptions,
+  opts: AgentWsOptions,
   viewer: Viewer,
   target: AgentTarget,
   a: Extract<AgentMessage, { type: 'agent.options' | 'agent.setOption' }>,
@@ -167,7 +181,7 @@ async function configureAgent(
   }
 }
 
-export async function handleAgent(opts: WsOptions, viewer: Viewer, m: ClientMessage) {
+export async function handleAgent(opts: AgentWsOptions, viewer: Viewer, m: ClientMessage) {
   if (!m.type.startsWith('agent.')) return
   const a = m as AgentMessage
   const target = agentTarget(opts, a.hostId)
@@ -191,7 +205,7 @@ export async function handleAgent(opts: WsOptions, viewer: Viewer, m: ClientMess
 }
 
 async function controlAgent(
-  opts: WsOptions,
+  opts: AgentWsOptions,
   viewer: Viewer,
   target: AgentTarget,
   a: Extract<

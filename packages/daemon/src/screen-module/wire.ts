@@ -4,7 +4,7 @@ const HEADER = LENGTH_BYTES + 1
 /** 종류 1바이트를 포함한 한 묶음의 한도. */
 export const MAX_WIRE_BYTES = 8 * 1024 * 1024
 
-/** 1은 JSON, 2는 krill 기기 프레임. */
+/** 1은 JSON, 2는 Pitter 기기 프레임. */
 export type WireKind = 1 | 2
 
 export function encodeWire(kind: WireKind, body: Uint8Array): Buffer {

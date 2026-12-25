@@ -24,9 +24,9 @@ import { ScreenSetting } from './screen-module/setting.js'
 const win = process.platform === 'win32'
 const mac = process.platform === 'darwin'
 const USAGE = `사용법: daemon.mjs <명령> [--dir <자료 폴더>]
-  serve           터미널을 맡고 krill의 연결을 받는다 [--binary] [--conpty] [--port] [--no-tailscale] [--no-terminals]
-  pair            krill에 붙여 넣을 일회용 코드를 낸다(10분) [--address] [--port]
-  clients         등록한 krill 목록
+  serve           터미널을 맡고 Pitter의 연결을 받는다 [--binary] [--conpty] [--port] [--no-tailscale] [--no-terminals]
+  pair            Pitter에 붙여 넣을 일회용 코드를 낸다(10분) [--address] [--port]
+  clients         등록한 Pitter 목록
   revoke <id>     등록을 해제하고 연결을 끊는다
   screen <on|off|status>  화면 보기를 켜고 끄거나 상태를 본다
   install         푼 설치 묶음에서 실행한다. 로그인할 때 켜지게 하고 바로 켠다
@@ -81,7 +81,7 @@ export function screenCommand(
       if (platform !== 'darwin') throw new Error('이 기기는 아직 화면 보기를 지원하지 않는다. macOS에서만 된다')
       setting.set(true)
       return `화면을 켰다. 이 컴퓨터에서 권한 창이 뜨면 허용한다
-켜 둔 동안 krill에 들어온 사람은 이 컴퓨터를 앞에 앉은 것처럼 쓸 수 있다`
+켜 둔 동안 Pitter에 들어온 사람은 이 컴퓨터를 앞에 앉은 것처럼 쓸 수 있다`
     case 'off':
       setting.set(false)
       return '화면을 껐다. 보던 화면은 곧 끊긴다'
@@ -258,15 +258,15 @@ async function manage(
     conhost: join(system32, 'conhost.exe'),
   })
   console.log(`설치했고 켜져 있다. 로그인할 때마다 저절로 켜진다.
-처음이면 아래 명령으로 등록 코드를 만들어 krill의 설정 > 데몬 · 원격에 붙여 넣는다.
+처음이면 아래 명령으로 등록 코드를 만들어 Pitter의 설정 > 데몬 · 원격에 붙여 넣는다.
   .\\node.exe daemon.mjs pair`)
 }
 
-/** 맥의 데몬은 터미널을 맡지 않고 화면만 맡는다. 켜고 끄기는 krill 설정에서 한다. */
+/** 맥의 데몬은 터미널을 맡지 않고 화면만 맡는다. 켜고 끄기는 Pitter 설정에서 한다. */
 export const MAC_INSTALLED = `설치했고 켜져 있다. 로그인할 때마다 저절로 켜진다.
-처음이면 아래 명령으로 등록 코드를 만들어 krill의 설정 > 데몬 · 원격에 붙여 넣는다.
+처음이면 아래 명령으로 등록 코드를 만들어 Pitter의 설정 > 데몬 · 원격에 붙여 넣는다.
   ./runtime/node daemon.mjs pair
-화면 보기는 꺼져 있다. krill의 설정 > 데몬 · 원격에서 켜고, 이 맥에 권한 창이 뜨면 허용한다.`
+화면 보기는 꺼져 있다. Pitter의 설정 > 데몬 · 원격에서 켜고, 이 맥에 권한 창이 뜨면 허용한다.`
 
 /** 맥에서는 화면만 맡아 끝낼 터미널이 없다. */
 async function manageMac(command: 'install' | 'uninstall', here: string, flags: { data?: boolean }): Promise<void> {
