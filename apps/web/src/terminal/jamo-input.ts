@@ -1,23 +1,7 @@
 import type { Terminal } from '@xterm/xterm'
 
-/** 한글 자모나 음절 하나. */
-const HANGUL = /^[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]$/
-const MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']
-
-/**
- * iOS·iPadOS의 한글 자판은 조합 이벤트를 내지 않는다. keydown에 자모를 주고, 칸의 앞 글자를 지우고 고쳐 쓴다(ㅎ → 하 → 한).
- * xterm은 자모를 그대로 보내고 기본 동작을 막아 글자가 풀린다. 앞에서 친 영문·공백·엔터를 막아도 다음 낱말이 풀린다.
- * 그래서 iOS에서는 글자·공백·엔터·지우기를 모두 칸에 쓰게 두고, 칸이 바뀐 만큼 터미널로 옮긴다.
- * 한글 낱말은 끝날 때 한 번에 보내고, 그동안은 커서 자리에 보인다.
- */
-export function composeJamo(term: Terminal): { finish(): void; dispose(): void } {
+function wordPreview(term: Terminal) {
   const root = term.element!
-  const box = term.textarea!
-  /** 칸이 글을 맡고 있다(첫 글자부터 글자가 아닌 키나 초점이 떠날 때까지). */
-  let writing = false
-  let composing = false
-  /** 칸에 있고 이미 보낸 글. 그 뒤가 아직 보내지 않은 낱말이다. */
-  let said = ''
   // 아직 보내지 않은 낱말을 커서 자리에 보인다. xterm의 조합 표시는 나중에 칸을 다시 읽어 보내므로 쓰지 않는다.
   const view = document.createElement('div')
   view.dataset.jamo = ''
@@ -45,6 +29,29 @@ export function composeJamo(term: Terminal): { finish(): void; dispose(): void }
     })
     if (!view.isConnected) screen.append(view)
   }
+
+  return show
+}
+
+/** 한글 자모나 음절 하나. */
+const HANGUL = /^[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]$/
+const MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']
+
+/**
+ * iOS·iPadOS의 한글 자판은 조합 이벤트를 내지 않는다. keydown에 자모를 주고, 칸의 앞 글자를 지우고 고쳐 쓴다(ㅎ → 하 → 한).
+ * xterm은 자모를 그대로 보내고 기본 동작을 막아 글자가 풀린다. 앞에서 친 영문·공백·엔터를 막아도 다음 낱말이 풀린다.
+ * 그래서 iOS에서는 글자·공백·엔터·지우기를 모두 칸에 쓰게 두고, 칸이 바뀐 만큼 터미널로 옮긴다.
+ * 한글 낱말은 끝날 때 한 번에 보내고, 그동안은 커서 자리에 보인다.
+ */
+export function composeJamo(term: Terminal): { finish(): void; dispose(): void } {
+  const root = term.element!
+  const box = term.textarea!
+  /** 칸이 글을 맡고 있다(첫 글자부터 글자가 아닌 키나 초점이 떠날 때까지). */
+  let writing = false
+  let composing = false
+  /** 칸에 있고 이미 보낸 글. 그 뒤가 아직 보내지 않은 낱말이다. */
+  let said = ''
+  const show = wordPreview(term)
 
   // iOS는 끝의 공백을 nbsp로 넣었다가 뒤에 글자가 오면 보통 공백으로 바꾼다.
   const text = () => box.value.replaceAll('\u00a0', ' ')
@@ -129,6 +136,86 @@ export function composeJamo(term: Terminal): { finish(): void; dispose(): void }
     dispose: () => {
       finish()
       for (const [type, on] of listeners) root.removeEventListener(type, on, true)
+    },
+  }
+}
+
+// macOS 두벌식 WebKit은 keydown보다 먼저 자모를 넣고, 조합 이벤트 없이 마지막 음절을 교체한다.
+// 첫 자모부터 낱말을 보류한다. 다른 문자와 일반 IME 조합은 기존 xterm 처리기로 보낸다.
+export function composeMacJamo(term: Terminal) {
+  const box = term.textarea!
+  const root = term.element!
+  const show = wordPreview(term)
+  const listeners = new AbortController()
+  const options = { capture: true, signal: listeners.signal }
+  const jamo = /^[ㄱ-ㅣ]$/
+  let start = -1
+  let word = ''
+  let composing = false
+  const finish = () => {
+    if (start < 0) return
+    start = -1
+    show('')
+    const out = word
+    word = ''
+    box.value = ''
+    if (out) term.input(out)
+  }
+  root.addEventListener(
+    'compositionstart',
+    (e) => {
+      if (e.target !== box) return
+      finish()
+      composing = true
+    },
+    options,
+  )
+  root.addEventListener(
+    'compositionend',
+    () => {
+      composing = false
+    },
+    options,
+  )
+  root.addEventListener(
+    'input',
+    (event) => {
+      const e = event as InputEvent
+      if (e.target !== box || composing || e.isComposing) return
+      if (start < 0) {
+        if (e.inputType !== 'insertText' || !jamo.test(e.data ?? '')) return
+        start = Math.max(0, box.value.length - 1)
+      }
+      const next = box.value.slice(start)
+      if (!/^[ㄱ-ㅣ가-힣]*$/.test(next)) {
+        finish()
+        return
+      }
+      e.stopPropagation()
+      word = next
+      show(word)
+      if (!word) start = -1
+    },
+    options,
+  )
+  root.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.target !== box || start < 0 || MODIFIERS.includes(e.key)) return
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && (jamo.test(e.key) || e.key === 'Backspace')) {
+        e.stopPropagation()
+        return
+      }
+      finish()
+    },
+    options,
+  )
+  for (const type of ['blur', 'paste', 'contextmenu']) box.addEventListener(type, finish, options)
+  return {
+    finish,
+    dispose() {
+      listeners.abort()
+      finish()
     },
   }
 }
