@@ -55,3 +55,17 @@ test('이름이 krill일 때의 DB와 설정을 이어받고 원본은 둔다', 
   expect(again.getSetting('pitter.settings', null)).toEqual({ a: 2 })
   again.close()
 })
+
+test('같은 밀리초에 생긴 기록은 넣은 순서대로 준다', () => {
+  const store = openStore(tmp())
+  const mark = (id: string, act: 'stop' | 'close', done = false) =>
+    store.sessionMarks.save(id, { id, hostId: 'h', sessionId: 's', act, done, by: '나', at: 1 }, 1)
+  mark('b', 'stop')
+  mark('a', 'close')
+  mark('b', 'stop', true)
+  expect(store.sessionMarks.list().map((m) => [m.act, m.done])).toEqual([
+    ['stop', true],
+    ['close', false],
+  ])
+  store.close()
+})

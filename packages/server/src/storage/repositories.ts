@@ -21,9 +21,10 @@ import type {
   SavedToolFiles,
 } from './records.js'
 
-// 테이블 이름은 아래 고정 목록에서만 받는다. 정렬은 기존 문서 목록과 같다.
+// 테이블 이름은 아래 고정 목록에서만 받는다.
+// 같은 밀리초에 생긴 것은 넣은 순서대로 준다. id는 무작위라 순서로 쓰지 못한다.
 function records<T>(db: DatabaseSync, table: string) {
-  const list = db.prepare(`SELECT value FROM ${table} ORDER BY created_at, id`)
+  const list = db.prepare(`SELECT value FROM ${table} ORDER BY created_at, rowid`)
   const save = db.prepare(`INSERT INTO ${table}(id,value,created_at) VALUES (?,?,?)
     ON CONFLICT(id) DO UPDATE SET value=excluded.value, created_at=excluded.created_at`)
   const remove = db.prepare(`DELETE FROM ${table} WHERE id=?`)
