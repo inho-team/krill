@@ -44,6 +44,9 @@ const emulators = z.record(
     .refine((k) => !['constructor', 'prototype', '__proto__'].includes(k)),
   emulatorPreferences,
 )
+const menuIds = z.array(z.string().min(1).max(512)).max(128)
+export const NewTabMenuLayout = z.strictObject({ order: menuIds, hidden: menuIds })
+export type NewTabMenuLayout = z.infer<typeof NewTabMenuLayout>
 const Fields = {
   ...ColorFields,
   ...PreferenceFields,
@@ -62,6 +65,7 @@ const Fields = {
     z.boolean(),
   ),
   emulatorByHost: emulators,
+  newTabMenuLayout: NewTabMenuLayout,
   appRailAutoHide: z.boolean(),
   accent: z.enum(ACCENTS),
   sendKey: z.enum(['enter', 'modEnter']),
@@ -96,6 +100,7 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   agentDefaultSurface: 'chat',
   nativeChatProviders: {},
   emulatorByHost: {},
+  newTabMenuLayout: { order: [], hidden: [] },
   appRailAutoHide: false,
   accent: ACCENTS[0],
   terminalFont: 'jetbrains',

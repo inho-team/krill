@@ -1,3 +1,4 @@
+import { CreateRows } from '../settings/MenuEditor.js'
 import type { AgentSummary } from '@pitter/protocol'
 import type { ReactNode } from 'react'
 import { engineOf, EngineMark } from '../agent/EngineMark.js'
@@ -38,20 +39,41 @@ export function NewTabSheet({
   return (
     <Sheet title={t('mobile.newTab')} onClose={onClose}>
       <Group label={t('menu.openNew')} />
-      <SheetItem icon={<TerminalIcon size={17} />} label={t('menu.terminal')} onClick={onTerminal} />
-      <SheetItem icon={<GlobeIcon size={17} />} label={t('menu.browser')} hint={t('browser.desktopOnly')} />
-      {onSimulator && <SheetItem icon={<PhoneIcon size={17} />} label={t('menu.simulator')} onClick={onSimulator} />}
-      {chooseSimulator && (
-        <SheetItem icon={<PhoneIcon size={17} />} label={t('settings.emulatorOther')} onClick={chooseSimulator} />
-      )}
-      {screens.map((s) => (
-        <SheetItem
-          key={s.hostId}
-          icon={<MonitorIcon size={17} />}
-          label={t('menu.screen', { name: s.name })}
-          {...(onScreen ? { onClick: () => onScreen(s.hostId) } : {})}
-        />
-      ))}
+      <CreateRows
+        rows={{
+          terminal: <SheetItem icon={<TerminalIcon size={17} />} label={t('menu.terminal')} onClick={onTerminal} />,
+          browser: (
+            <SheetItem icon={<GlobeIcon size={17} />} label={t('menu.browser')} hint={t('browser.desktopOnly')} />
+          ),
+          'mobile-emulator': (
+            <>
+              {onSimulator && (
+                <SheetItem icon={<PhoneIcon size={17} />} label={t('menu.simulator')} onClick={onSimulator} />
+              )}
+              {chooseSimulator && (
+                <SheetItem
+                  icon={<PhoneIcon size={17} />}
+                  label={t('settings.emulatorOther')}
+                  onClick={chooseSimulator}
+                />
+              )}
+            </>
+          ),
+          screens: (
+            <>
+              {screens.map((s) => (
+                <SheetItem
+                  key={s.hostId}
+                  icon={<MonitorIcon size={17} />}
+                  label={t('menu.screen', { name: s.name })}
+                  {...(onScreen ? { onClick: () => onScreen(s.hostId) } : {})}
+                />
+              ))}
+            </>
+          ),
+          logs: null,
+        }}
+      />
       <Group label={t('menu.startAgent')} />
       {agents.length === 0 && <Empty>{t('menu.noAgents')}</Empty>}
       {agents.map((a) => (

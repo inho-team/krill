@@ -36,6 +36,7 @@ const pages = {
       'leftSidebarTintColor',
       'leftSidebarTintOpacity',
       'appRailAutoHide',
+      'newTabMenuLayout',
       'ctrlTabOrderMode',
       'accent',
       'language',
@@ -185,7 +186,10 @@ const pages = {
     ],
   },
   advanced: { icon: WrenchIcon, items: ['network', 'http1', 'proxy', 'proxyBypass'] },
-  floating: { icon: LayersIcon, items: ['floatEnable', 'floatPosition', 'floatStart'] },
+  floating: {
+    icon: LayersIcon,
+    items: ['floatEnable', 'floatPosition', 'floatStart', 'floatingTerminalNewTabMenuLayout'],
+  },
   quick: { icon: TerminalIcon, items: ['quickShell', 'quickPrompt', 'quickEnter', 'quickAdd'] },
   cleanup: {
     icon: LayersIcon,

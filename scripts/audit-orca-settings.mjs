@@ -342,6 +342,9 @@ for (const key of ['draft', 'useTemplate', 'generateDetailsOnOpen', 'openAfterCr
   port('repo.sourceControlAi.prCreationDefaults.' + key, 'Orca 프로젝트별', key)
 port('providerAccountOrder', 'Orca 기기별', 'AI 계정 전환 / Claude, Codex')
 port('pausedAccounts', 'Orca 기기별', 'AI 계정 전환 / Claude, Codex, OpenCode, Devin')
+for (const key of ['newTabMenuLayout', 'floatingTerminalNewTabMenuLayout'])
+  for (const suffix of ['', '.order', '.hidden'])
+    port(key + suffix, key === 'newTabMenuLayout' ? 'Pitter 새 탭 메뉴' : '기기별 플로팅 새 탭 메뉴', key + suffix)
 for (const key of ['floatingTerminalEnabled', 'floatingTerminalTriggerLocation', 'floatingTerminalCwd'])
   port(key, 'Pitter 플로팅 작업 공간', key === 'floatingTerminalCwd' ? '등록된 작업 공간' : key)
 for (const key of ['electronHttp1CompatibilityMode', 'httpProxyUrl', 'httpProxyBypassRules'])
@@ -510,7 +513,7 @@ walk(parse(join(ui, 'navigation/settings-pages.ts')), (n) => {
 const destinations = {
   general: [
     '일반, 데스크톱과 업데이트',
-    '앱 언어와 화면 표시, 절전 방지, 메뉴 막대와 업데이트 정책을 설정한다. 기본 작업 공간 정책은 일부만 제공한다.',
+    '새 탭 메뉴의 항목 순서와 표시 여부, 앱 언어와 화면 표시, 절전 방지, 메뉴 막대와 업데이트 정책을 설정한다. 기본 작업 공간 정책은 일부만 제공한다.',
   ],
   'workspace-cleanup': [
     '워크스페이스 정리',
@@ -550,7 +553,7 @@ const destinations = {
   ],
   'floating-workspace': [
     '플로팅 작업 공간',
-    '패널 사용 여부, 버튼 위치와 시작할 작업 공간을 기기별로 저장한다. 임의 폴더 선택과 브라우저 탭은 남아 있다.',
+    '패널 사용 여부, 버튼 위치와 시작할 작업 공간을 기기별로 저장한다. 터미널, 브라우저와 로그 탭을 전환하고 새 탭 메뉴의 순서와 표시 여부를 설정한다. 임의 폴더 선택은 남아 있다.',
   ],
   terminal: [
     '터미널',

@@ -1,3 +1,4 @@
+import { MenuEditor } from './MenuEditor.js'
 import { UsageHistory } from './UsageHistory.js'
 import { AutomationShortcut } from './AutomationPanel.js'
 import { ChatPermissionsPanel } from './ChatPermissionsPanel.js'
@@ -577,6 +578,7 @@ function General({ local, lang, onLang, client }: Props) {
           </select>
         </Row>
       </div>
+      <MenuEditor layout={settings.newTabMenuLayout} save={(newTabMenuLayout) => void patch({ newTabMenuLayout })} />
       <h3 className="settings-caption">{t('settings.chat')}</h3>
       <div style={card}>
         <Row title={t('settings.sendKey')} desc={t('settings.newline')} last>
