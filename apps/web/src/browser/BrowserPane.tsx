@@ -11,6 +11,7 @@ import { DevToolsSplit } from './DevToolsDock.js'
 import { FindBar } from './FindBar.js'
 import { HistoryDialog } from './HistoryDialog.js'
 import { ImportDialog } from './ImportDialog.js'
+import { LentTab } from './LentTab.js'
 import { NewTabPage } from './NewTabPage.js'
 import { PageAskBar } from './PageAskBar.js'
 import { PasskeyBar } from './PasskeyBar.js'
@@ -67,7 +68,7 @@ export function BrowserPane({
   const selected = usePitter(store, (s) => s.selectedWorktree)
   const login = usePitter(store, (s) => s.browserLogin)
   const blank = isBlank(page)
-  const show = active && !!page && !page.error && !page.sleeping && !blank
+  const show = active && !!page && !page.error && !page.sleeping && !page.remote && !blank
   const { area, still } = usePlacedPage(pageId, show)
   const pick = usePick(store, pageId, show)
   const voice = usePageVoice(store, pageId, show)
@@ -174,6 +175,7 @@ export function BrowserPane({
   }, [api, pageId, retry])
 
   if (!page) return null
+  if (page.remote) return <LentTab page={page} reclaim={() => api.reclaim(pageId).catch(tell)} />
   const host = hosts.find((h) => h.id === selected?.hostId)
   /** localhost를 여는 다른 기기. 등록을 지웠으면 이름을 모른다. */
   const via = page.via && (hosts.find((h) => h.id === page.via)?.name ?? t('browser.viaGone'))

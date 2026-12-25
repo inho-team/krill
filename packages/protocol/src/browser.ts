@@ -48,6 +48,8 @@ export type BrowserPage = {
   background?: true
   /** 로그인을 저장할 사이트. 사용자가 조작하는 에이전트 공간의 페이지에만 있다. */
   site?: string
+  /** 폰에 빌려줘서 이 컴퓨터의 창에는 보이지 않는다. */
+  remote?: true
   /** 웹 주소 대신 워크트리의 파일을 미리 보는 탭. */
   doc?: BrowserDoc
 }
@@ -368,7 +370,13 @@ export type BrowserSnapshot = {
   profiles?: BrowserProfile[]
 }
 
-/** 폰에는 내 탭(pages), 로그인 상태, 받은 파일을 빼고 보낸다. */
+/**
+ * 폰이 읽는 내 탭. here는 이 폰이 빌려 쓰는 탭이다.
+ * locked면 관리 잠금이 걸려 있어 빌린 탭만 들어 있다.
+ */
+export type BrowserMine = { available: boolean; pages: BrowserPage[]; here: string[]; locked?: true }
+
+/** 폰에는 내 탭(pages), 로그인 상태, 받은 파일을 빼고 보낸다. 내 탭은 폰이 따로 읽는다(BrowserMine). */
 export type BrowserServerMessage = { v: 1; type: 'browser.changed' } & BrowserSnapshot
 
 /** 주소 줄에 적은 글. */

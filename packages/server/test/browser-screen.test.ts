@@ -2,6 +2,7 @@ import type { AttachOptions, Cdp } from '@pitter/browser'
 import { decodeDeviceFrame, type BrowserScreenMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { BrowserAgents, type Driver } from '../src/browser/browser-agent.js'
+import { LentTabs } from '../src/browser/browser-lent.js'
 import { BrowserScreens } from '../src/browser/browser-screen.js'
 import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
@@ -43,7 +44,7 @@ async function rig() {
     now: () => now,
     attach: async (_c, o) => (opts.push(o), driver),
   })
-  const screens = new BrowserScreens(browser, agents)
+  const screens = new BrowserScreens(browser, agents, new LentTabs(browser))
   const { id } = agents.create({ name: '조사' })
   const run = agents.start(id)
   await agents.act(run.id, { open: 'https://a.example/' })

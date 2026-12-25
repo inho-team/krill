@@ -20,6 +20,7 @@ import type { BrowserHost, PageConsole } from './browser/browser-host.js'
 import { BrowserService } from './browser/browser.js'
 import { BrowserError } from './browser/browser-url.js'
 import { BrowserAgents } from './browser/browser-agent.js'
+import { LentTabs } from './browser/browser-lent.js'
 import { BrowserScreens } from './browser/browser-screen.js'
 import { BrowserImporter } from './browser/browser-import/index.js'
 import { BrowserPicker } from './browser/browser-pick.js'
@@ -478,7 +479,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       return (bound ?? assigneeOf(ticket))?.name
     },
   })
-  const screens = new BrowserScreens(browser, browserAgents)
+  const lentTabs = new LentTabs(browser)
+  const screens = new BrowserScreens(browser, browserAgents, lentTabs)
   const lookup = new CliLookup(hosts, log)
   const computerLinks = new ComputerLinks(store, hosts, deps, log)
   const computer = new ComputerControl({
@@ -558,6 +560,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
   remote.on('revoked', (id: string) => push.dropDevice(id))
+  remote.on('revoked', (id: string) => void lentTabs.giveBackAll(id))
+  lock.onReset = () => void lentTabs.giveBackAll()
   const pickWrites = new Map<string, Promise<void>>()
   const wsDeps = {
     pickWrites,
@@ -622,7 +626,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     suggestions,
     devices,
     push,
-    browser: { service: browser, agents: browserAgents },
+    browser: { service: browser, agents: browserAgents, lent: lentTabs },
     computer,
     video,
     ...(knowledge ? { knowledge } : {}),
@@ -641,6 +645,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   mountComputerRoutes(app, computer)
   mountConnectionRoutes(app, connections, ssh)
   mountBrowserRoutes(app, browser, browserAgents, {
+    lent: lentTabs,
     picker: new BrowserPicker(browser, browserAgents),
     ...(opts.browser ? { importer: new BrowserImporter({ browser, home: opts.browsersHome ?? homedir() }) } : {}),
     send: async ({ hostId, sessionId, text, images = [] }) => {

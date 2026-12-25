@@ -20,6 +20,7 @@ import {
   checkAwake,
   savedTabs,
   MAX_PAGES,
+  moved,
   opening,
   savedOf,
   siteOf,
@@ -29,7 +30,7 @@ import {
   type SavedTab,
 } from './browser-page.js'
 import { BrowserSettings, PREFS_KEY, type BrowserOptions } from './browser-settings.js'
-import { BrowserError, isAllowedRequest, parseTyped } from './browser-url.js'
+import { BrowserError, isAllowedRequest } from './browser-url.js'
 
 const TABS_KEY = 'browser.tabs'
 const MAX_CLOSED = 30
@@ -37,6 +38,7 @@ const MAX_CLOSED = 30
 /**
  * 공간과 페이지의 유일한 기준. 바뀌면 'pages'를 낸다.
  * 내 페이지의 콘솔은 'console'로 낸다.
+ * 내 탭을 새로 열면 'mineOpened'(새 창이면 붙을 수 있게 된 뒤), 있던 탭의 페이지를 새로 띄우면 'mineWoken'을 낸다.
  * 에이전트 공간에서는 새 창('agentPopup', 붙을 수 있게 되면 'agentOpened')과 스스로 닫힌 페이지('agentClosed')도 알린다.
  */
 export class BrowserService extends BrowserSettings {
@@ -89,7 +91,7 @@ export class BrowserService extends BrowserSettings {
         this.me.pages.set(id, { ...page, doc })
         this.changed(this.me)
       },
-      opened: (id) => void this.emit('agentOpened', id),
+      opened: (id) => void this.emit(this.me.pages.has(id) ? 'mineOpened' : 'agentOpened', id),
       napped: (id) => {
         const page = this.me.pages.get(id)
         if (!page) return
@@ -201,20 +203,9 @@ export class BrowserService extends BrowserSettings {
 
   /** 쿠키를 두는 곳이 달라져 페이지를 새로 만든다. 앞 페이지와 이어지는 것은 두고 간다. */
   private restart(page: BrowserPage, at: { profile?: string; via?: string }, url = page.url): void {
-    const { id, title, view, muted } = page
-    if (!page.sleeping) this.host().close(id)
-    const next: BrowserPage = {
-      id,
-      url,
-      title: url === page.url ? title : '',
-      loading: false,
-      canGoBack: false,
-      ...(view ? { view } : {}),
-      ...(muted ? { muted } : {}),
-      ...at,
-    }
-    this.me.pages.set(id, this.displayed(next))
-    this.wake(this.me, this.me.pages.get(id)!)
+    if (!page.sleeping) this.host().close(page.id)
+    this.me.pages.set(page.id, this.displayed(moved(page, at, url)))
+    this.wake(this.me, this.me.pages.get(page.id)!)
   }
 
   /** 열린 탭이나 방문 기록에 있는 아이콘만 받는다. */
@@ -336,7 +327,7 @@ export class BrowserService extends BrowserSettings {
     const { space, page } = this.operable(pageId)
     // localhost끼리 옮길 때는 지금 보는 기기에 머문다. 사용자가 이 컴퓨터를 골랐을 수 있다.
     const here = isLoopbackHost(URL.parse(page.url)?.hostname ?? '')
-    const text = typed ? parseTyped(address, this.search) : address
+    const text = this.typed(address, typed)
     const { url, via } =
       // 다시 읽기. 로그인하러 옮겨 간 다른 사이트도 보던 세션에서 다시 연다.
       text === page.url && page.via
@@ -368,6 +359,16 @@ export class BrowserService extends BrowserSettings {
     const { space, page } = this.operable(pageId)
     if (page.sleeping) return this.wake(space, page)
     this.host().reload(pageId)
+  }
+
+  /** 내 탭을 폰에 빌려주거나 돌려받는다. 쉬던 탭이면 다시 연다. 누구에게 빌려줬는지는 LentTabs가 안다. */
+  lend(pageId: string, on: boolean): void {
+    const page = this.mine(pageId)
+    if (on && page.sleeping) this.wake(this.me, page)
+    this.host().lend(pageId, on)
+    const { remote: _, ...rest } = this.mine(pageId)
+    this.me.pages.set(pageId, on ? { ...rest, remote: true } : rest)
+    this.changed(this.me)
   }
 
   closePage(pageId: string): void {
@@ -496,6 +497,7 @@ export class BrowserService extends BrowserSettings {
     this.checkLimit(space)
     const page = this.add(space, { ...from, url, loading: true })
     host.open(opening(space, page))
+    if (space === this.me) this.emit('mineOpened', page.id)
     return space.pages.get(page.id) ?? page
   }
 
@@ -521,6 +523,7 @@ export class BrowserService extends BrowserSettings {
     if (page.view) void this.host().act(page.id, { do: 'view', id: page.view })
     if (page.muted) void this.host().act(page.id, { do: 'mute', on: true })
     this.changed(space)
+    if (space === this.me) this.emit('mineWoken', page.id)
   }
 
   private remove(space: Space, pageId: string): void {

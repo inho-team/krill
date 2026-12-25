@@ -1,4 +1,4 @@
-import { BrowserScreenInput } from '@pitter/protocol'
+import { BrowserScreenInput, type BrowserScreenMessage } from '@pitter/protocol'
 import type { WebSocket } from 'ws'
 import type { BrowserScreens } from './browser-screen.js'
 import { BrowserError } from './browser-url.js'
@@ -15,17 +15,20 @@ export function browserSocket(
   screens: BrowserScreens,
   pageId: string | null,
   isRevoked: () => boolean,
+  /** 등록한 폰이면 그 ID. 빌린 내 탭을 볼 수 있다. */
+  device?: string,
 ): void {
   const open = () => ws.readyState === ws.OPEN && !isRevoked()
   const gone = () => ws.close(BROWSER_WS_UNKNOWN_PAGE, 'unknown page')
   let screen: ReturnType<BrowserScreens['attach']>
   try {
-    screen = screens.attach(pageId ?? '', {
-      frame: (b) => void (open() && ws.send(b, { binary: true })),
-      message: (m) => void (open() && ws.send(JSON.stringify(m))),
+    const viewer = {
+      frame: (b: Uint8Array) => void (open() && ws.send(b, { binary: true })),
+      message: (m: BrowserScreenMessage) => void (open() && ws.send(JSON.stringify(m))),
       bufferedAmount: () => ws.bufferedAmount,
       gone,
-    })
+    }
+    screen = screens.attach(pageId ?? '', viewer, device)
   } catch (e) {
     if (!(e instanceof BrowserError)) throw e
     return gone()

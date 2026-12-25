@@ -1,7 +1,15 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BROWSER_PREFS, type BrowserPage, type RemoteStatus, type ServerMessage } from '@pitter/protocol'
+import {
+  BROWSER_PREFS,
+  UNLOCK_HEADER,
+  type BrowserMine,
+  type BrowserPage,
+  type RemoteStatus,
+  type ServerMessage,
+  type Unlocked,
+} from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { startPitterServer } from '../src/index.js'
@@ -161,7 +169,8 @@ async function phone(call: Awaited<ReturnType<typeof rig>>['call']) {
   const { body: c } = await call<{ code: string }>('POST', '/api/v1/remote/code')
   const paired = await call('POST', '/api/v1/pair', { code: c.code, name: 'iPhone' }, {}, ext)
   const cookie = (paired.headers.get('set-cookie') ?? '').split(';')[0]!
-  const from = (method: string, path: string, body?: unknown) => call(method, path, body, { cookie }, ext)
+  const from = <T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+    call<T>(method, path, body, { cookie, ...headers }, ext)
   return { ext, cookie, from }
 }
 const S = '/api/v1/browser/spaces'
@@ -263,6 +272,76 @@ test('로컬 화면은 맥 창인지 일반 브라우저인지 알려 가져온�
   await call('POST', `${S}/${id}/take`, { remote: true })
   expect(remote()).toBe(true)
   expect((await call('POST', `${S}/${id}/take`, { remote: 1 })).status).toBe(400)
+})
+
+const MINE = '/api/v1/browser/mine'
+const PIN = '482913'
+
+test('관리 잠금을 푼 폰만 내 탭을 보고 빌리며, 다른 폰은 그 탭을 모른다', async () => {
+  const { server, fake, call } = await rig()
+  const a = await phone(call)
+  const b = await phone(call)
+  server.browser.openMine('example.com')
+  const list = async (p: typeof a, headers?: Record<string, string>) =>
+    (await p.from<BrowserMine>('GET', MINE, undefined, headers)).body
+  expect(await list(a)).toEqual({ available: true, pages: [], here: [], locked: true })
+  for (const [method, path, body] of [
+    ['POST', MINE, { url: 'example.org' }],
+    ['POST', `${MINE}/reopen`],
+    ['POST', `${MINE}/me-p1/take`],
+    ['DELETE', `${MINE}/me-p1`],
+  ] as const)
+    expect(await a.from(method, path, body), path).toMatchObject({ status: 403, body: { code: 'locked' } })
+
+  await call('PUT', '/api/v1/admin-lock/pin', { pin: PIN })
+  const { token } = (await a.from<Unlocked>('POST', '/api/v1/unlock/pin', { pin: PIN })).body
+  const open = { [UNLOCK_HEADER]: token }
+  expect((await list(a, open)).pages.map((p) => p.id)).toEqual(['me-p1'])
+  // 푼 표는 그 폰의 것이다.
+  expect(await list(b, open)).toMatchObject({ pages: [], locked: true })
+  // 잠금을 풀었어도 빌리기 전에는 움직이지 못한다.
+  expect((await a.from('POST', `${P}/me-p1/navigate`, { url: 'example.org' }, open)).status).toBe(404)
+  expect((await a.from('POST', `${MINE}/me-p1/take`, undefined, open)).status).toBe(200)
+
+  // 빌린 뒤에는 표 없이도 쓴다.
+  expect(await list(a)).toMatchObject({ here: ['me-p1'], pages: [{ id: 'me-p1', remote: true }] })
+  expect((await a.from('POST', `${P}/me-p1/navigate`, { url: 'example.org' })).status).toBe(200)
+  expect((await a.from('POST', `${P}/me-p1/act`, { do: 'forward' })).status).toBe(200)
+  expect((await a.from('POST', `${P}/me-p1/act`, { do: 'devtools' })).status).toBe(400)
+  expect((await b.from('POST', `${P}/me-p1/navigate`, { url: 'evil.example' })).status).toBe(404)
+  expect((await b.from('POST', `${MINE}/me-p1/return`)).status).toBe(404)
+  expect((await b.from('DELETE', `${MINE}/me-p1`)).status).toBe(403)
+  expect(fake.calls).not.toContain('navigate me-p1 https://evil.example/')
+
+  expect((await a.from('POST', `${MINE}/me-p1/return`)).status).toBe(200)
+  expect(await list(a)).toMatchObject({ here: [], pages: [] })
+  expect(fake.calls.at(-1)).toBe('reclaim me-p1')
+})
+
+test('빌려준 탭은 컴퓨터에서 가져오거나, PIN을 바꾸거나, 등록을 해제하면 돌아온다', async () => {
+  const { server, call } = await rig()
+  const a = await phone(call)
+  await call('PUT', '/api/v1/admin-lock/pin', { pin: PIN })
+  const unlock = async (pin: string) => ({
+    [UNLOCK_HEADER]: (await a.from<Unlocked>('POST', '/api/v1/unlock/pin', { pin })).body.token,
+  })
+  const lent = () => server.browser.snapshot().pages.some((p) => p.remote)
+  const { page } = (await a.from<{ page: BrowserPage }>('POST', MINE, { url: 'example.com' }, await unlock(PIN))).body
+  expect(page).toMatchObject({ url: 'https://example.com/', remote: true })
+  expect((await a.from('POST', `${P}/${page.id}/reclaim`)).status).toBe(404)
+  expect((await call('POST', `${P}/${page.id}/reclaim`)).status).toBe(200)
+  await expect.poll(lent).toBe(false)
+
+  await a.from('POST', `${MINE}/${page.id}/take`, undefined, await unlock(PIN))
+  expect(lent()).toBe(true)
+  await call('PUT', '/api/v1/admin-lock/pin', { pin: '905271' })
+  await expect.poll(lent).toBe(false)
+
+  await a.from('POST', `${MINE}/${page.id}/take`, undefined, await unlock('905271'))
+  expect(lent()).toBe(true)
+  const { body } = await call<{ id: string }[]>('GET', '/api/v1/devices')
+  await call('DELETE', `/api/v1/devices/${body[0]!.id}`)
+  await expect.poll(lent).toBe(false)
 })
 
 test('화면 전송은 로컬 창과 등록한 폰만 받고, 해제하면 바로 끊는다', async () => {
