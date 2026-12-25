@@ -73,6 +73,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [50-omt-pstack-work-methods.md](50-omt-pstack-work-methods.md) | oh my teams 4.0.0과 pstack 0.15.51의 업무 처리 방식: 워크트리 단계, 업무 유형 5개와 필수 근거, 들인 것과 들이지 않은 것 |
 | [51-o1-task-stop.md](51-o1-task-stop.md) | O1 일 맡기기의 멈춤·닫기·다시 맡기기·강도: 정지에 대한 orca 동작, 두 기기의 실제 확인, 못 한 확인 |
 | [52-orca-browser-device-terminal.md](52-orca-browser-device-terminal.md) | Orca의 브라우저·에뮬레이터·터미널 탭을 옮긴 결과: 옮긴 것, 다른 점, 확인하지 못한 것 |
+| [53-connections-ssh.md](53-connections-ssh.md) | 연결 C1: 저장한 서버와 SSH 터미널. 컴퓨터와 폰에서 되는 것, 시뮬레이터·에뮬레이터 확인, 알아 둘 것, 못 한 확인 |
 
 ## 고정 커밋
 

@@ -1,3 +1,4 @@
+import { isOrcaTerminal } from '../api/terminal-id.js'
 import { addressOf } from '@pitter/protocol'
 import { paneHint } from '../terminal/pane-shortcuts.js'
 import type { PitterStore, Pane, Tab } from '../api/store.js'
@@ -77,6 +78,6 @@ export function tabMenuItems(store: PitterStore, tab: Tab, t: Translate, pane?: 
   return items
 }
 
-/** 이름은 orca에 저장한다. 데몬 터미널은 아직 바꿀 수 없다. */
+/** 이름은 orca에 저장한다. 데몬 터미널은 아직 바꿀 수 없고, SSH 터미널은 연결의 이름을 쓴다. */
 export const renamable = (tab: Tab | undefined): boolean =>
-  tab?.kind === 'terminal' && tab.panes[0]?.terminalId.startsWith('krill:') === false
+  tab?.kind === 'terminal' && !!tab.panes[0] && isOrcaTerminal(tab.panes[0].terminalId)

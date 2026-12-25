@@ -9,7 +9,9 @@ import { applyLatch, encodeKey, NO_LATCH, turnLatch, type Latch } from '../src/t
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
-const ref = { hostId: 'pc', terminalId: 't' }
+const PC = { hostId: 'pc', terminalId: 't' }
+const ref = PC
+const SSH = { hostId: 'ssh:dev', terminalId: 'ssh:s1' }
 const size = { cols: 48, rows: 30 }
 const hosts = (state: HostSummary['state'], more: Partial<HostSummary> = {}): ServerMessage => ({
   v: 1,
@@ -18,7 +20,7 @@ const hosts = (state: HostSummary['state'], more: Partial<HostSummary> = {}): Se
 })
 type Sent = ClientMessage & { reqId: string }
 
-function setup() {
+function setup(ref = PC) {
   const sent: Sent[] = []
   const drawn: string[] = []
   const live = new Live()
@@ -107,6 +109,37 @@ test('끝난 터미널에는 다시 붙지 않고, 그 밖에 끊기면 다시 �
   vi.advanceTimersByTime(60_000)
   expect(t.pane.view.phase).toBe('ended')
   expect(t.of('terminal.attach')).toHaveLength(4)
+})
+
+test('SSH 터미널은 컴퓨터 목록에 없어도 붙고, 끊기면 까닭을 남기고 다시 붙지 않는다', () => {
+  const t = setup(SSH)
+  t.pane.ready(size)
+  expect(t.of('terminal.attach')).toHaveLength(0)
+  t.connect()
+  expect(t.of('terminal.attach')).toMatchObject([SSH])
+  t.snapshot('$ ')
+  t.live.closed()
+  expect(t.pane.view.phase).toBe('loading')
+  t.connect()
+  t.snapshot('$ ')
+  expect(t.pane.input('ls')).toBe(true)
+  t.ended('ssh_lost')
+  expect(t.pane.view).toMatchObject({ phase: 'ended', end: 'lost' })
+  t.live.closed()
+  t.connect()
+  vi.advanceTimersByTime(60_000)
+  expect(t.pane.view).toMatchObject({ phase: 'ended', end: 'lost' })
+  expect(t.of('terminal.attach')).toHaveLength(2)
+})
+
+test('보지 않는 사이 끝난 SSH 터미널은 끝난 것으로 알린다', () => {
+  const t = setup(SSH)
+  t.connect()
+  t.pane.ready(size)
+  t.live.receive({ v: 1, type: 'error', reqId: t.sent.at(-1)!.reqId, code: 'internal', message: '끝난 터미널' })
+  expect(t.pane.view).toMatchObject({ phase: 'ended', end: 'gone' })
+  vi.advanceTimersByTime(60_000)
+  expect(t.of('terminal.attach')).toHaveLength(1)
 })
 
 test('붙는 동안 바뀐 크기는 붙은 뒤에 한 번 알린다', () => {

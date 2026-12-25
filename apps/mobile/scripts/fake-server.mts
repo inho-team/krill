@@ -39,6 +39,7 @@ import { SAFE_WRITE_CAPABILITY } from '../../../packages/orca-client/src/files.j
 import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
 import { realBrowser, samplePages } from './fake-browser.mjs'
 import { fakeCalendar } from './fake-calendar.mjs'
+import { fakeSecrets, seedConnections } from './fake-connections.mjs'
 import { fakeKnowledge, seedKnowledge } from './fake-knowledge.mjs'
 import { fakePushKeys, pushToSimulator } from './fake-push.mjs'
 import { sampleFiles } from './fake-files.mjs'
@@ -535,6 +536,7 @@ const server = await startPitterServer({
   orca: fake.deps,
   calendar: fakeCalendar(),
   knowledge: fakeKnowledge(dataDir),
+  secrets: fakeSecrets,
 })
 const call = async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
   const r = await fetch(`${server.url}/api/v1${path}`, {
@@ -553,6 +555,21 @@ await seedKnowledge(call, async (name, bytes) => {
     body: bytes,
   })
   return ((await r.json()) as { id: string }).id
+})
+
+let sshShells = 0
+const ssh = await seedConnections(call, (stream, size) => {
+  const s = shell(`ssh${++sshShells}`)
+  resize(s, size)
+  const sink: TerminalStreamSink = {
+    onSnapshot: () => undefined,
+    onData: (d) => void stream.write(d),
+    onEnd: () => (stream.exit(0), stream.end()),
+  }
+  s.sinks.add(sink)
+  stream.on('data', (d: Buffer) => s.child.stdin?.write(d))
+  stream.on('close', () => (s.sinks.delete(sink), s.child.kill()))
+  return (cols, rows) => resize(s, { cols, rows })
 })
 
 const ids: Record<string, string> = {}
@@ -901,6 +918,8 @@ const actions = new Map<string, () => unknown>(
     login: () => server.browserAgents.login(space(), 'example.com'),
     /** 에이전트가 페이지를 남기고 끝낸다. */
     keep: () => server.browserAgents.keep(space()),
+    /** 시험용 SSH 서버가 연결을 끊거나 다른 호스트 키를 내민다. */
+    ...ssh,
     /** 앱이 붙는 포트를 닫고 다시 연다. */
     cut: () => call('PATCH', '/remote', { enabled: false }),
     join: () => call('PATCH', '/remote', { enabled: true }),
