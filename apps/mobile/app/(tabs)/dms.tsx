@@ -7,6 +7,7 @@ import { t } from '../../src/i18n'
 import { gate } from '../../src/state/press'
 import { askKey } from '../../src/state/talk'
 import { botsView, type BotRow, type BotSection } from '../../src/state/views'
+import { useColumns } from '../../src/ui/columns'
 import { BotLine } from '../../src/ui/bot-line'
 import { JumpButton, Note, Screen, SectionTitle, SettingsButton, Waiting } from '../../src/ui/parts'
 import { Text, useColors } from '../../src/ui/theme'
@@ -92,10 +93,13 @@ function ComposeBar() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const edge = SIZES['space.4']
+  // 하단 탭이 없으면 홈 표시줄을 스스로 피한다.
+  const bottom = useColumns() === 'one' ? 0 : insets.bottom
   return (
     <View
       style={{
-        paddingVertical: SIZES['space.2'],
+        paddingTop: SIZES['space.2'],
+        paddingBottom: Math.max(bottom, SIZES['space.2']),
         paddingLeft: edge + insets.left,
         paddingRight: edge + insets.right,
         borderTopWidth: 1,

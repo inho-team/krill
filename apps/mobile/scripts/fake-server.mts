@@ -31,6 +31,7 @@ import { withImages } from '../../../packages/orca-client/src/chat-image.js'
 import { QueuedChanged, QueuedGone } from '../../../packages/orca-client/src/errors.js'
 import WebSocket from 'ws'
 import { startPitterServer } from '../../../packages/server/src/index.js'
+import { deviceFakes, fakeServeSim } from '../../../packages/server/test/device-fakes.js'
 import { fakeDaemon } from '../../../packages/server/test/fake-daemon.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { SAFE_WRITE_CAPABILITY } from '../../../packages/orca-client/src/files.js'
@@ -441,6 +442,55 @@ fake.deps.hostConnection = (...args) => {
   return conn
 }
 Object.assign(fake.deps.git, diskGit)
+
+// 시뮬레이터를 흉내 낸다. 화면은 ffmpeg의 시험 그림(JPEG)이고, 받은 입력은 기록만 한다.
+const devs = deviceFakes()
+const sim = await fakeServeSim()
+devs.state.devices = [
+  { backend: 'ios', id: 'FAKE-0001', name: 'iPhone 시험', state: 'Booted' },
+  { backend: 'ios', id: 'FAKE-0002', name: 'iPad 시험', state: 'Shutdown' },
+]
+devs.state.openPort = sim.openPort
+devs.state.attach = async (p) => sim.attach(p.device)
+Object.assign(fake.deps, devs.deps)
+{
+  const ffmpeg = spawn(
+    'ffmpeg',
+    [
+      '-loglevel',
+      'error',
+      '-re',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=390x844:rate=5',
+      '-f',
+      'image2pipe',
+      '-c:v',
+      'mjpeg',
+      '-q:v',
+      '6',
+      '-',
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  )
+  let rest = Buffer.alloc(0)
+  let seen = { inputs: 0, calls: 0 }
+  ffmpeg.stdout.on('data', (chunk: Buffer) => {
+    rest = Buffer.concat([rest, chunk])
+    // JPEG 하나는 FFD9로 끝난다. 그림 자료 안의 FF는 00이 뒤따르므로 겹치지 않는다.
+    for (let end = rest.indexOf(Buffer.from([0xff, 0xd9])); end >= 0; end = rest.indexOf(Buffer.from([0xff, 0xd9]))) {
+      void sim.push(rest.subarray(0, end + 2))
+      rest = rest.subarray(end + 2)
+    }
+    for (const b of sim.inputs.slice(seen.inputs)) console.log('기기 입력', b.toString('hex').slice(0, 60))
+    for (const c of devs.calls.slice(seen.calls))
+      if (['type', 'button', 'rotate'].includes(c.method))
+        console.log('기기 입력', c.method, JSON.stringify(c.args.slice(1)))
+    seen = { inputs: sim.inputs.length, calls: devs.calls.length }
+  })
+  process.on('exit', () => ffmpeg.kill())
+}
 // 이름이 clean으로 시작하는 새 워크트리는 변경이 없어 폰에서 지울 수 있다.
 fake.deps.git.status = async (conn, worktreeId) => {
   const real = await diskGit.status(conn, worktreeId)
