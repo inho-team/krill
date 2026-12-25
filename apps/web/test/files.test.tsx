@@ -1,6 +1,6 @@
 import type { Connection } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
 import { MOCK_CONNECTIONS } from '../src/api/mock-connections.js'
 import { createPitterStore, type FilesTab } from '../src/api/store.js'
@@ -12,6 +12,8 @@ import { I18nProvider } from '../src/i18n/index.js'
 import { fakeClient } from './fake-client.js'
 
 afterEach(() => vi.restoreAllMocks())
+// jsdom은 높이를 재지 않아, 보이는 줄만 그리는 목록에 높이를 준다.
+beforeEach(() => void vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(560))
 const flush = () => act(() => new Promise((r) => setTimeout(r, 5)))
 const refusal = (failure: string) =>
   new ApiFailure({ code: 'file_failed', message: failure, failure } as unknown as ApiFailure['error'])
@@ -84,6 +86,31 @@ test('두 쪽의 홈 폴더를 보이고, 자판만으로 폴더를 오간다', 
   await press(remote.list, 'Backspace')
   expect(remote.path()).toBe('/home/dev')
   expect(remote.picked()).toEqual([])
+})
+
+test('파일이 아주 많아도 보이는 줄만 그리고, 커서와 끄는 줄은 남긴다', async () => {
+  const { files, remote } = await shown()
+  const entries = Array.from({ length: 20_000 }, (_, i) => ({
+    name: `f${i}`,
+    kind: 'file' as const,
+    size: 1,
+    modifiedAt: 0,
+  }))
+  files.list = async (_id, path) => ({ path, parent: '/', entries })
+  const field = remote.getByLabelText('폴더 경로')
+  fireEvent.change(field, { target: { value: '/many' } })
+  await press(field, 'Enter')
+  expect(remote.names().length).toBeLessThan(100)
+  expect(remote.row('f0').getAttribute('aria-setsize')).toBe('20000')
+  fireEvent.dragStart(remote.row('f1'), { dataTransfer: { setData: () => {} } })
+  await press(remote.list, 'End')
+  // 목록이 가리키는 줄이 있어야 화면 읽기 프로그램이 읽는다.
+  const cursor = document.getElementById(remote.list.getAttribute('aria-activedescendant')!)!
+  expect(cursor.dataset.name).toBe('f19999')
+  expect(remote.names()).toContain('f1')
+  expect(remote.names().length).toBeLessThan(100)
+  await press(remote.list, 'a', { metaKey: true })
+  expect(remote.picked().length).toBe(remote.names().length)
 })
 
 test('없는 폴더를 적으면 보던 폴더가 남고 까닭을 보인다', async () => {

@@ -136,7 +136,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 4px;
+  padding: 0 4px;
 }
 .rf-list:focus-visible {
   outline: 2px solid var(--accent);
@@ -147,11 +147,9 @@
   background: var(--hover);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-/* 파일이 수천 개여도 보이는 줄만 그린다. */
+/* 높이는 FolderSide.tsx의 ROW와 같아야 한다. */
 .rf-row {
   height: 28px;
-  content-visibility: auto;
-  contain-intrinsic-height: 28px;
   display: flex;
   align-items: center;
   gap: 8px;

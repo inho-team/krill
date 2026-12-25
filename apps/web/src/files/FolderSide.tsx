@@ -1,4 +1,5 @@
 import type { RemoteEntry } from '@pitter/protocol'
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import {
   useEffect,
   useId,
@@ -9,6 +10,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import type { MenuItem } from '../chrome/tab-menu.js'
 import { relativeTime } from '../git/CommitGraph.js'
@@ -60,6 +62,7 @@ export function FolderSide(p: Props) {
   const [hidden, setHidden] = useState(p.side === 'remote')
   const [picked, setPicked] = useState<{ path?: string | undefined; selection: Selection }>({ selection: NOTHING })
   const [over, setOver] = useState<string | true>()
+  const [dragged, setDragged] = useState<string>()
   const list = useRef<HTMLDivElement>(null)
   const entries = useMemo(() => shownEntries(listing?.entries ?? [], hidden), [listing, hidden])
   const order = useMemo(() => entries.map((e) => e.name), [entries])
@@ -71,9 +74,6 @@ export function FolderSide(p: Props) {
   const select = (next: Selection) => setPicked({ path: listing?.path, selection: next })
   const chosen = entries.filter((e) => selection.names.has(e.name))
   const cursor = selection.cursor === undefined ? -1 : order.indexOf(selection.cursor)
-  useEffect(() => {
-    if (cursor >= 0) list.current?.querySelector(`[data-row="${cursor}"]`)?.scrollIntoView?.({ block: 'nearest' })
-  }, [cursor])
 
   const open = (e: RemoteEntry) => (isFolder(e) && listing ? void go(childOf(listing.path, e.name)) : p.onOpen(e))
   const menuAt = (x: number, y: number, keyboard: boolean, name?: string) => {
@@ -89,7 +89,7 @@ export function FolderSide(p: Props) {
     const name = order[Math.max(0, Math.min(order.length - 1, to))]
     if (name !== undefined) select(extend ? extended(selection, order, name) : only(name))
   }
-  const page = () => Math.max(1, Math.floor((list.current?.clientHeight ?? 280) / 28) - 1)
+  const page = () => Math.max(1, Math.floor((list.current?.clientHeight ?? 280) / ROW) - 1)
   const keys: Record<string, (e: KeyboardEvent) => void> = {
     ArrowDown: (e) => move(cursor + 1, e.shiftKey),
     ArrowUp: (e) => move(cursor < 0 ? 0 : cursor - 1, e.shiftKey),
@@ -180,38 +180,52 @@ export function FolderSide(p: Props) {
         tabIndex={0}
         data-over={over === true || undefined}
         onKeyDown={onKeyDown}
-        onClick={(e) => e.target === e.currentTarget && select(NOTHING)}
+        onClick={(e) => isBlank(e) && select(NOTHING)}
         onContextMenu={(e) => {
-          if (e.target !== e.currentTarget) return
+          if (!isBlank(e)) return
           e.preventDefault()
           menuAt(e.clientX, e.clientY, false)
         }}
         onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(undefined)}
         {...dropOn()}
       >
-        {entries.map((e, i) => (
-          <Row
-            key={e.name}
-            id={`${id}-${i}`}
-            at={i}
-            entry={e}
-            selected={selection.names.has(e.name)}
-            current={i === cursor}
-            over={over === e.name}
-            onClick={(ev) => onRowClick(ev, e.name)}
-            onOpen={() => open(e)}
-            onMenu={(x, y) => menuAt(x, y, false, e.name)}
-            onDragStart={() => {
-              if (!selection.names.has(e.name)) select(only(e.name))
-              p.onDrag(selection.names.has(e.name) ? chosen : [e])
-            }}
-            onDragEnd={() => {
-              p.onDrag(undefined)
-              setOver(undefined)
-            }}
-            drop={isFolder(e) ? dropOn(e.name) : {}}
-          />
-        ))}
+        <Rows
+          key={listing?.path}
+          count={entries.length}
+          cursor={cursor}
+          list={list}
+          dragging={dragged ? order.indexOf(dragged) : -1}
+        >
+          {(i) => {
+            const e = entries[i]!
+            return (
+              <Row
+                key={e.name}
+                id={`${id}-${i}`}
+                at={i}
+                of={entries.length}
+                entry={e}
+                selected={selection.names.has(e.name)}
+                current={i === cursor}
+                over={over === e.name}
+                onClick={(ev) => onRowClick(ev, e.name)}
+                onOpen={() => open(e)}
+                onMenu={(x, y) => menuAt(x, y, false, e.name)}
+                onDragStart={() => {
+                  setDragged(e.name)
+                  if (!selection.names.has(e.name)) select(only(e.name))
+                  p.onDrag(selection.names.has(e.name) ? chosen : [e])
+                }}
+                onDragEnd={() => {
+                  setDragged(undefined)
+                  p.onDrag(undefined)
+                  setOver(undefined)
+                }}
+                drop={isFolder(e) ? dropOn(e.name) : {}}
+              />
+            )
+          }}
+        </Rows>
         {!entries.length && (
           <div className="rf-empty">
             {loading ? t('rf.loading') : listing && t(listing.entries.length ? 'rf.onlyHidden' : 'rf.empty')}
@@ -219,6 +233,53 @@ export function FolderSide(p: Props) {
         )}
       </div>
     </section>
+  )
+}
+
+/** 줄이 아닌 빈 곳인가. */
+const isBlank = (e: MouseEvent) => !(e.target as Element).closest('.rf-row')
+
+/** files.css의 줄 높이와 같다. */
+const ROW = 28
+const EDGE = 4
+
+/** 보이는 줄만 그린다. 커서가 있는 줄과 끌고 있는 줄은 화면 밖으로 나가도 남긴다. */
+function Rows(p: {
+  count: number
+  cursor: number
+  dragging: number
+  list: RefObject<HTMLDivElement | null>
+  children(index: number): ReactNode
+}) {
+  'use no memo'
+  const { count, cursor, dragging } = p
+  // 가상 목록의 가변 인스턴스는 이 컴포넌트 안에서만 읽고 React Compiler의 메모이제이션을 끈다.
+  // oxlint-disable-next-line react/incompatible-library
+  const virtual = useVirtualizer<HTMLDivElement, HTMLDivElement>({
+    count,
+    getScrollElement: () => p.list.current,
+    estimateSize: () => ROW,
+    overscan: 8,
+    paddingStart: EDGE,
+    paddingEnd: EDGE,
+    scrollPaddingStart: EDGE,
+    scrollPaddingEnd: EDGE,
+    rangeExtractor: (range) =>
+      [...new Set([...defaultRangeExtractor(range), cursor, dragging])]
+        .filter((i) => i >= 0 && i < count)
+        .sort((a, b) => a - b),
+  })
+  useEffect(() => {
+    if (cursor >= 0) virtual.scrollToIndex(cursor)
+  }, [cursor, virtual])
+  return (
+    <div role="presentation" style={{ position: 'relative', height: virtual.getTotalSize() }}>
+      {virtual.getVirtualItems().map(({ index, start }) => (
+        <div key={index} role="presentation" style={{ position: 'absolute', top: start, left: 0, right: 0 }}>
+          {p.children(index)}
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -251,6 +312,7 @@ function PathField({ path, label, onGo }: { path: string; label: string; onGo(pa
 function Row(p: {
   id: string
   at: number
+  of: number
   entry: RemoteEntry
   selected: boolean
   current: boolean
@@ -277,6 +339,8 @@ function Row(p: {
       className="rf-row"
       role="option"
       aria-selected={p.selected}
+      aria-posinset={p.at + 1}
+      aria-setsize={p.of}
       data-current={p.current || undefined}
       data-over={p.over || undefined}
       draggable
