@@ -45,6 +45,24 @@ test('고른 요소를 격리된 환경에서 읽고 검사를 끈다', async ()
     expect(used).not.toContain(m)
 })
 
+test('상자의 비율은 스크롤 막대까지 더한 화면으로 센다', async () => {
+  const boxOf = async (inner: [number, number]) => {
+    const p = page({
+      ...answers,
+      'Runtime.callFunctionOn': (q: { functionDeclaration: string }) => ({
+        result: { value: q.functionDeclaration.includes('innerWidth') ? inner : INFO },
+      }),
+    })
+    const picking = pickOnce(p.cdp, new AbortController().signal)
+    await sleep(20)
+    p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
+    return (await picking)?.box?.width
+  }
+  expect(await boxOf([815, 600])).toBe(50 / 815)
+  // 축소해 보이는 폰 크기의 페이지에서는 막대가 아니다.
+  expect(await boxOf([1200, 600])).toBe(50 / 800)
+})
+
 test('누른 자리를 알리면 검사를 켠 뒤에만 움직임과 누름을 보내고, 뗌은 보내지 않는다', async () => {
   const p = page(answers)
   let press: (at: { x: number; y: number }) => void = () => {}

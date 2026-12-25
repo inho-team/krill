@@ -60,7 +60,8 @@ beforeAll(async () => {
   site = await startSite()
   userData = mkdtempSync(join(tmpdir(), 'pitter-lent-test-'))
   app = await electron.launch({
-    args: [main],
+    // 스크롤 막대가 늘 보이고 배율이 1인 화면(CI, 마우스를 쓰는 컴퓨터)에서도 누른 자리가 맞아야 한다.
+    args: [main, '--force-device-scale-factor=1', '-AppleShowScrollBars', 'Always'],
     env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
   app.context().on('dialog', () => {})
@@ -270,14 +271,17 @@ test('확대해 둔 사이트에서도 누른 자리가 맞는다', async () => 
       const i = (Math.floor(y * height) * width + Math.floor(x * width)) * 4
       return bits[i + 2]! > 200 && bits[i]! < 60 && bits[i + 1]! < 60
     }
-    return { ratio: width / height, red: [red(0.05, 0.1), red(0.95, 0.1), red(0.05, 0.9), red(0.95, 0.9)] }
+    return { width, height, red: [red(0.05, 0.1), red(0.95, 0.1), red(0.05, 0.9), red(0.95, 0.9)] }
   }, element.image ?? '')
-  const ratio = (await inPage<number>(
+  // 확대하면 칸의 오른쪽 끝이 화면을 벗어난다. 보이는 만큼만 찍힌다.
+  const real = (await inPage<{ w: number; h: number }>(
     '/signin',
-    '(() => { const r = pw.getBoundingClientRect(); return r.width / r.height })()',
+    '(() => { const r = pw.getBoundingClientRect(); return { w: Math.min(document.documentElement.clientWidth, r.right) - r.x, h: r.height } })()',
   ))!
   expect(seen.red).toEqual([true, true, true, true])
-  expect(Math.abs(seen.ratio - ratio)).toBeLessThan(0.3)
+  // 그림은 정수 픽셀이라 배율이 1인 화면에서는 끝이 한 픽셀까지 어긋난다.
+  const scale = seen.width / real.w
+  expect(Math.abs(seen.height - real.h * scale)).toBeLessThanOrEqual(1.5)
   await local('POST', `/browser/pages/${id}/act`, { do: 'zoom', to: 'reset' })
 }, 40_000)
 
