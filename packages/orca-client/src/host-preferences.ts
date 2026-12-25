@@ -44,6 +44,7 @@ const fields = {
   cardDetails: ['worktreeCardDetailsRow', 'direct'],
   newCards: ['experimentalNewWorktreeCardStyle', 'direct'],
   cardsV2: ['experimentalWorktreeCardV2', 'direct'],
+  reviewBots: ['prBotAuthorOverrides', 'direct'],
   refreshReviews: ['prAutoRefresh', 'direct'],
   visibleProviders: ['visibleTaskProviders', 'direct'],
   externalTrees: ['worktreeVisibilityDefaults.external', 'direct'],
@@ -103,7 +104,18 @@ export function readHostPreferences(raw: unknown): HostPreferenceState {
           ? hostNotifications?.[name]
           : settings[name]
     if (value === undefined) continue
-    if (key === 'shellNames' && Array.isArray(value)) {
+    if (key === 'reviewBots') {
+      if (!Array.isArray(value)) continue
+      data[key] = [
+        ...new Set(
+          value
+            .slice(0, 500)
+            .filter((x): x is string => typeof x === 'string' && x.length <= 255)
+            .map((x) => x.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      ].sort()
+    } else if (key === 'shellNames' && Array.isArray(value)) {
       data[key] = [...new Set(value.filter((name) => ShellVariableName.safeParse(name).success))]
     } else data[key] = value
     if (key === 'inheritShell' && !Array.isArray(settings.nativeChatShellEnvironmentVariables)) continue
@@ -114,10 +126,11 @@ export function readHostPreferences(raw: unknown): HostPreferenceState {
   return { values: expectShape('settings.get', data, HostPreferences), writable }
 }
 
-export function hostUpdate(state: HostPreferenceState, change: HostPreferences) {
+export function hostUpdate(state: HostPreferenceState, change: HostPreferenceChange) {
   const patch = HostPreferenceChange.parse(change)
   const key = Object.keys(patch)[0] as HostPreference
   if (!state.writable.includes(key)) throw new Error('이 기기에서 바꿀 수 없는 설정입니다.')
+  if (key === 'reviewBots') throw new Error('봇 작성자는 개별 명령으로 변경하세요.')
   const [name, scope] = fields[key]
   const value = patch[key]
   if (key === 'shellNames') {
@@ -167,8 +180,23 @@ async function get(conn: OrcaConnection) {
 }
 export const orcaHostPreferences = {
   get,
-  async patch(conn: OrcaConnection, change: HostPreferences) {
-    const params = hostUpdate(await get(conn), change)
+  async patch(conn: OrcaConnection, change: HostPreferenceChange) {
+    const { reviewBots } = HostPreferenceChange.parse(change)
+    const current = await get(conn)
+    if (reviewBots) {
+      const { author, isBot } = reviewBots
+      const names = current.values.reviewBots
+      if (!names || !current.writable.includes('reviewBots'))
+        throw new Error('이 기기에서 봇 작성자를 변경할 수 없습니다.')
+      if (names.includes(author) === isBot) return current
+      if (isBot && names.length >= 500) throw new Error('봇 작성자는 500명까지 등록할 수 있습니다.')
+      await callOrca(conn, 'settings.updatePRBotAuthorOverride', reviewBots, response, visibilityOptions)
+      const next = await get(conn)
+      if (next.values.reviewBots?.includes(author) !== isBot)
+        throw new Error('봇 작성자 변경 결과를 확인하지 못했습니다.')
+      return next
+    }
+    const params = hostUpdate(current, change)
     await callOrca(conn, 'settings.update', params, response, visibilityOptions)
     // update 응답은 일부 필드를 생략한다. 저장 후 실제 적용값을 다시 읽는다.
     const next = await get(conn)

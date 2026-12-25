@@ -119,7 +119,12 @@ test('기기 설정은 지정한 연결로만 전달하고 허용하지 않은 �
       get: async () => ({ values: { autoName: true }, writable: ['autoName'] }),
       patch: async (_, change) => {
         changes.push(change)
-        return { values: change, writable: ['autoName'] }
+        if (change.reviewBots)
+          return {
+            values: { reviewBots: change.reviewBots.isBot ? [change.reviewBots.author] : [] },
+            writable: ['reviewBots'],
+          }
+        return { values: { autoName: change.autoName }, writable: ['autoName'] }
       },
     },
   })
@@ -128,12 +133,26 @@ test('기기 설정은 지정한 연결로만 전달하고 허용하지 않은 �
   ).json()) as { id: string }
   const path = `/api/v1/hosts/${host.id}/preferences`
   expect(await (await req(path)).json()).toMatchObject({ values: { autoName: true } })
-  for (const change of [{}, { autoName: false, refreshBase: true }, { agentDefaultEnv: {} }, { autoName: 1 }]) {
+  for (const change of [
+    {},
+    { autoName: false, refreshBase: true },
+    { agentDefaultEnv: {} },
+    { autoName: 1 },
+    { reviewBots: ['bot'] },
+    { reviewBots: { author: ' ', isBot: true } },
+    { reviewBots: { author: 'a'.repeat(256), isBot: true } },
+    { reviewBots: { author: 'bot', isBot: true, extra: 1 } },
+  ]) {
     expect((await req(path, { method: 'PATCH', body: JSON.stringify(change) })).status).toBe(400)
   }
   expect((await req('/api/v1/hosts/missing/preferences')).status).toBe(404)
   expect((await req(path, { method: 'PATCH', body: JSON.stringify({ autoName: false }) })).status).toBe(200)
-  expect(changes).toEqual([{ autoName: false }])
+  const res = await req(path, {
+    method: 'PATCH',
+    body: JSON.stringify({ reviewBots: { author: ' Review-Agent ', isBot: true } }),
+  })
+  expect(await res.json()).toMatchObject({ values: { reviewBots: ['review-agent'] } })
+  expect(changes).toEqual([{ autoName: false }, { reviewBots: { author: 'review-agent', isBot: true } }])
 })
 test('프로젝트와 에이전트 설정에서 실행 명령과 임의 권한 변경을 거부한다', async () => {
   const { req } = await rig()

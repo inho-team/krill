@@ -834,6 +834,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       compactCards: false,
       cardDetails: true,
       refreshBase: false,
+      reviewBots: [],
       refreshReviews: 'default',
       defaultTasks: 'github',
       visibleProviders: ['github', 'gitlab', 'linear', 'jira'],
@@ -1527,7 +1528,14 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       },
       changeHost: async (id, change) => {
         const state = preferences(id)
-        const next = { ...state, values: { ...state.values, ...change } }
+        const { reviewBots, ...patch } = change
+        const next = { ...state, values: { ...state.values, ...patch } }
+        if (reviewBots) {
+          const names = new Set(state.values.reviewBots)
+          if (reviewBots.isBot) names.add(reviewBots.author)
+          else names.delete(reviewBots.author)
+          next.values.reviewBots = [...names].sort()
+        }
         hostPrefs.set(id, next)
         return next
       },

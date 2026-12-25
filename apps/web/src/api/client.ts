@@ -103,7 +103,7 @@ import type {
   ProjectActionState,
   ProjectChange,
   ProjectPreferences,
-  HostPreferences,
+  HostPreferenceChange,
   TerminalShellInfo,
   ShellChoice,
   HostPreferenceState,
@@ -408,7 +408,7 @@ export interface PitterClient {
     changeAction(id: string, edit: ProjectActionEdit): Promise<ProjectActionState>
     projects(id: string): Promise<ProjectPreferences[]>
     changeProject(id: string, change: ProjectChange): Promise<ProjectPreferences>
-    changeHost(id: string, change: HostPreferences): Promise<HostPreferenceState>
+    changeHost(id: string, change: HostPreferenceChange): Promise<HostPreferenceState>
     get(): Promise<PitterSettings>
     patch(p: SettingsPatch): Promise<PitterSettings>
   }

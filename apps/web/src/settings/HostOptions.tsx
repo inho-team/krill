@@ -1,5 +1,11 @@
 import { terminalPaletteNames, ShellVariableName } from '@pitter/protocol'
-import type { HostPreference, HostPreferences, HostPreferenceState, HostSummary } from '@pitter/protocol'
+import type {
+  HostPreference,
+  HostPreferenceChange,
+  HostPreferences,
+  HostPreferenceState,
+  HostSummary,
+} from '@pitter/protocol'
 import { useEffect, useState, useRef } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
@@ -80,7 +86,7 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
       live = false
     }
   }, [client, id, attempt])
-  async function change(patch: HostPreferences) {
+  async function change(patch: HostPreferenceChange) {
     setSaving(true)
     try {
       setState(await client.changeHost(id, patch))
@@ -190,6 +196,15 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
             <div className="prefs-list">
               {keys.map((k) => {
                 const writable = state.writable.includes(k)
+                if (k === 'reviewBots')
+                  return (
+                    <ReviewBots
+                      key={k}
+                      names={state.values.reviewBots!}
+                      disabled={saving || !writable}
+                      update={(author, isBot) => change({ reviewBots: { author, isBot } })}
+                    />
+                  )
                 if (k === 'shellNames') {
                   if (state.values.inheritShell !== false) return null
                   return (
@@ -353,6 +368,74 @@ function ShellNames({
                 disabled={disabled}
                 aria-label={t('attach.remove', { name: n })}
                 onClick={() => void update(names.filter((x) => x !== n))}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function ReviewBots({
+  names,
+  disabled,
+  update,
+}: {
+  names: string[]
+  disabled: boolean
+  update: (author: string, isBot: boolean) => Promise<void>
+}) {
+  const { t } = useI18n()
+  const [draft, edit] = useState('')
+  const author = draft.trim().toLowerCase()
+  const hint =
+    names.length >= 500
+      ? t('hostPrefs.botLimit')
+      : names.includes(author)
+        ? t('hostPrefs.botDuplicate')
+        : /\s/.test(author)
+          ? t('hostPrefs.botSpace')
+          : ''
+  return (
+    <div className="shell-names" data-setting="host-reviewBots">
+      <form
+        className="project-field"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!disabled && author && !hint) void update(author, true).then(() => edit(''))
+        }}
+      >
+        <label>
+          <span>
+            {t('hostPrefs.reviewBots')}
+            <small>{t('hostPrefs.botHint')}</small>
+          </span>
+          <input
+            value={draft}
+            disabled={disabled}
+            onChange={(e) => edit(e.target.value)}
+            maxLength={255}
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <button disabled={disabled || !author || !!hint}>{t('hostPrefs.shellAdd')}</button>
+      </form>
+      {hint && <small role="status">{hint}</small>}
+      {names.length > 0 && (
+        <ul>
+          {names.map((name) => (
+            <li key={name}>
+              <code>{name}</code>
+              <button
+                type="button"
+                aria-label={t('attach.remove', { name })}
+                disabled={disabled}
+                onClick={() => void update(name, false)}
               >
                 ×
               </button>

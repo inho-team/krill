@@ -174,6 +174,7 @@ export const hostGroups = {
     'cardDetails',
     'newCards',
     'cardsV2',
+    'reviewBots',
     'refreshReviews',
     'defaultTasks',
     'visibleProviders',
