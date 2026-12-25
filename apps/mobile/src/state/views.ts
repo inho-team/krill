@@ -1,5 +1,6 @@
 import {
   DEFAULT_ASSISTANT,
+  exceptAssistant,
   memberSession,
   memberStatus,
   sortTickets,
@@ -160,7 +161,8 @@ const needsFirst = <T>(all: T[], needs: (v: T) => boolean): T[] => [
 
 export function botsView(l: Lists): BotsView {
   const teams = l.teams?.teams ?? []
-  const members = l.teams?.members ?? []
+  // 비서는 맨 위에 따로 보인다.
+  const members = exceptAssistant(l.teams?.members ?? [])
   const bound = l.teams?.assistant
   const same = (a: SessionRef, b: SessionRef) => a.hostId === b.hostId && a.sessionId === b.sessionId
 

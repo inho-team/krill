@@ -331,7 +331,8 @@ function mockTeams(): TeamsSnapshot {
       t('t2', 'Platform', 'blue', ['m4', 'm5'], 'm4'),
       t('t3', 'Docs', 'green', ['m6'], 'm6'),
     ],
-    members,
+    members: [...members, DEFAULT_ASSISTANT],
+    assistantBot: DEFAULT_ASSISTANT,
   }
 }
 
@@ -1854,7 +1855,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         const picked = { ...now, ...rest, personality: { ...now.personality, ...personality } }
         if (model !== undefined) picked.model = model ?? undefined
         if (effort !== undefined) picked.effort = effort ?? undefined
-        return (teams = { ...teams, assistantBot: picked })
+        const others = teams.members.filter((m) => m.id !== picked.id)
+        return (teams = { ...teams, members: [...others, picked], assistantBot: picked })
       },
       renewAssistant: async () => {
         const { assistant, assistantPast = [], ...rest } = teams
