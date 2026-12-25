@@ -506,6 +506,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     hosts,
     worktrees,
     awake: opts.awake,
+    logs,
     teams,
     tickets,
     workflows,
