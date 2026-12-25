@@ -137,21 +137,29 @@ export function Screen({
           {footer}
         </KeyboardAvoidingView>
       ) : (
-        <ScrollView
-          contentContainerStyle={[
-            pad,
-            COLUMN,
-            { paddingTop: brand ? SIZES['space.3'] : 0, paddingBottom: SIZES['space.8'] },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          // 글 칸 아래의 단추를 보려고 내리면 자판이 내려간다.
-          keyboardDismissMode="on-drag"
+        // iOS는 아래 automaticallyAdjustKeyboardInsets가 자판을 피한다. Android는 화면을 줄여야 쓰는 칸이 자판에 가리지 않는다.
+        <KeyboardAvoidingView
+          behavior="padding"
+          enabled={Platform.OS === 'android'}
+          keyboardVerticalOffset={strip}
+          style={{ flex: 1 }}
         >
-          {linked && !back && <UpdateNotice />}
-          {linked && <ConnectionBanner />}
-          <View style={linked && offline && { opacity: 0.7 }}>{children}</View>
-        </ScrollView>
+          <ScrollView
+            contentContainerStyle={[
+              pad,
+              COLUMN,
+              { paddingTop: brand ? SIZES['space.3'] : 0, paddingBottom: SIZES['space.8'] },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            // 글 칸 아래의 단추를 보려고 내리면 자판이 내려간다.
+            keyboardDismissMode="on-drag"
+          >
+            {linked && !back && <UpdateNotice />}
+            {linked && <ConnectionBanner />}
+            <View style={linked && offline && { opacity: 0.7 }}>{children}</View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       )}
       {!fill && footer}
       {floating}

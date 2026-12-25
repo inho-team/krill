@@ -9,7 +9,14 @@ import { Text, useColors } from '../../src/ui/theme'
 const ITEMS: {
   icon: IconName
   title:
-    'tab.spaces' | 'tab.computers' | 'browser.title' | 'tab.tickets' | 'flow.title' | 'cal.title' | 'common.settings'
+    | 'tab.spaces'
+    | 'tab.computers'
+    | 'browser.title'
+    | 'tab.tickets'
+    | 'flow.title'
+    | 'cal.title'
+    | 'knowledge.title'
+    | 'common.settings'
   help:
     | 'more.spaces'
     | 'more.computers'
@@ -17,8 +24,9 @@ const ITEMS: {
     | 'more.tickets'
     | 'more.workflows'
     | 'more.schedule'
+    | 'more.knowledge'
     | 'more.settings'
-  path: '/spaces' | '/computers' | '/browsers' | '/tickets' | '/workflows' | '/schedule' | '/settings'
+  path: '/spaces' | '/computers' | '/browsers' | '/tickets' | '/workflows' | '/schedule' | '/knowledge' | '/settings'
 }[] = [
   { icon: 'branch', title: 'tab.spaces', help: 'more.spaces', path: '/spaces' },
   { icon: 'computer', title: 'tab.computers', help: 'more.computers', path: '/computers' },
@@ -26,6 +34,7 @@ const ITEMS: {
   { icon: 'ticket', title: 'tab.tickets', help: 'more.tickets', path: '/tickets' },
   { icon: 'flow', title: 'flow.title', help: 'more.workflows', path: '/workflows' },
   { icon: 'calendar', title: 'cal.title', help: 'more.schedule', path: '/schedule' },
+  { icon: 'book', title: 'knowledge.title', help: 'more.knowledge', path: '/knowledge' },
   { icon: 'settings', title: 'common.settings', help: 'more.settings', path: '/settings' },
 ]
 
