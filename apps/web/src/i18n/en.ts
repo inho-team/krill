@@ -577,6 +577,8 @@ export const en = {
   'term.toTerminal': 'Switch to terminal',
   'term.ran': 'Ran {command}',
   'term.limited': 'Some earlier messages or long entries are omitted.',
+  'term.stopping': 'Stopping…',
+  'term.stopUnknown': 'Could not confirm the stop. Check the terminal before trying again.',
   'term.attention': 'Check the terminal for a pending request.',
   'term.changed': 'This session changed. Return to the terminal before sending.',
   'term.readFailed': 'Could not load the transcript.',

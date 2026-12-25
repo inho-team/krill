@@ -171,7 +171,7 @@ export function ComposerActions({ p, sending, ready, hasDraft, attach, send, voi
       aria-label={stops ? t('agent.stop', { agent: p.agentName }) : t('agent.send')}
       aria-busy={sending || undefined}
       title={stops ? t('agent.stopTitle') : t('agent.send')}
-      disabled={!stops && !ready}
+      disabled={stops ? !!p.terminalDraft && p.busy : !ready}
       onMouseDown={(e) => {
         e.preventDefault()
         const button = e.currentTarget

@@ -5,6 +5,7 @@ export type MockChat = {
   delivery?: 'delayed' | 'unconfirmed' | 'lost-enter' | 'late-enter'
   claudeTerminal?: boolean
   terminalAttention?: boolean
+  terminalWork?: 'working' | 'attention' | 'unknown'
   terminalOutput?: string
   cwd?: string
   echoInput?: boolean
@@ -225,6 +226,12 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  if (kind === 'terminal-stop' || kind === 'terminal-stop-unknown' || kind === 'terminal-request')
+    return {
+      working: true,
+      items: [user],
+      terminalWork: kind === 'terminal-request' ? 'attention' : kind === 'terminal-stop' ? 'working' : 'unknown',
+    }
   return terminalExample(kind) ?? transcriptExample(kind) ?? interactionExample(kind)
 }
 

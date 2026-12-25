@@ -575,6 +575,8 @@ export const ko: Record<MessageKey, string> = {
   'term.toTerminal': '터미널로 전환',
   'term.ran': '{command} 명령을 실행했습니다.',
   'term.limited': '이전 대화나 긴 메시지의 일부가 생략되었습니다.',
+  'term.stopping': '작업을 정지하는 중입니다.',
+  'term.stopUnknown': '정지 여부를 확인하지 못했습니다. 터미널로 돌아가서 확인하세요.',
   'term.attention': '터미널에서 대기 중인 요청을 확인하세요.',
   'term.changed': '세션이 바뀌었습니다. 터미널로 돌아가서 확인하세요.',
   'term.readFailed': '대화 기록을 불러오지 못했습니다.',

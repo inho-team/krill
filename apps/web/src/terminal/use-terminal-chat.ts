@@ -74,6 +74,18 @@ function canSubmit(
   return active && !offline && !sending && !checking && !!view && view.status !== 'attention' && failed !== 'delivery'
 }
 
+function useStopState(open: boolean, view: TerminalConversation | null) {
+  const [stopState, setStopState] = useState<'pending' | 'waiting' | 'unknown'>()
+  // Esc 전달 확인과 실제 작업 종료는 구분한다. 불확실한 입력은 자동으로 반복하지 않는다.
+  if (stopState && stopState !== 'pending' && (!open || view?.status !== 'working')) setStopState(undefined)
+  useEffect(() => {
+    if (stopState !== 'waiting') return
+    const timer = setTimeout(() => setStopState('unknown'), 5000)
+    return () => clearTimeout(timer)
+  }, [stopState])
+  return [stopState, setStopState] as const
+}
+
 /** 가려진 터미널은 계속 출력을 받는다. 대화 기록만 활성 탭에서 갱신한다. */
 export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean, offline: boolean) {
   const { hostId, terminalId } = pane
@@ -87,6 +99,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const [revision, refresh] = useState(0)
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState<false | 'upload' | 'delivery'>(false)
+  const [stopState, setStopState] = useStopState(open, view)
   const draft = useComposerDraft()
   const { setPrompt, setFiles, setReply } = draft
   useLayoutEffect(() => {
@@ -318,7 +331,28 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     view,
     open && active && !offline && !problem,
   )
-  const blocked = !!hold || !!problem || !canSubmit(view, failed, active, offline, sending, checking)
+  const blocked = !!stopState || !!hold || !!problem || !canSubmit(view, failed, active, offline, sending, checking)
+  const stop = async () => {
+    if (!target || !open || blocked || memory.pending || view?.status !== 'working') return
+    const done = memory.beginSend()
+    const { sessionId, incarnation, agent } = target
+    setStopState('pending')
+    try {
+      const result = await store.terminalChat(requestPane, { kind: 'stop', binding: { sessionId, incarnation }, agent })
+      if (!same(target, result)) {
+        setProblem('changed')
+        setStopState(undefined)
+        return
+      }
+      if (result?.status === 'working') memory.delivery.clear(target)
+      setStopState('waiting')
+    } catch {
+      setStopState('unknown')
+    } finally {
+      done()
+      refresh((n) => n + 1)
+    }
+  }
   const send = async (text: string, files: File[], fromComposer = false) => {
     if (!target || !open || blocked || memory.pending || (!text.trim() && !files.length)) return false
     const sentAt = Date.now()
@@ -407,7 +441,9 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     draft,
     voice: { speech: store.client.speech, hostId, worktreeId },
     send,
-    sending,
+    stop,
+    stopState,
+    sending: sending || stopState === 'pending',
     confirming: !!hold,
     visible,
     blocked,
