@@ -122,7 +122,8 @@ export function attachTools({ term, el, store, pane, replaying, send, onFont, on
   const cwd = term.parser.registerOscHandler(7, (uri) => {
     const path = cwdFromUri(uri)
     if (path) store.setCwd(pane, path)
-    return true
+    // 파일 링크도 이 신호로 현재 폴더를 안다.
+    return false
   })
   const bell = term.onBell(() => !replaying() && store.ring(pane))
 
