@@ -16,6 +16,9 @@ struct Gpu {
     queue: w::Queue,
     depth: w::RenderPipeline,
     color: w::RenderPipeline,
+    /// 비치는 부품: 맨 앞면의 깊이를 먼저 그리고, 그 면에만 색을 섞는다.
+    front: w::RenderPipeline,
+    blend: w::RenderPipeline,
     // Rayon 작업들이 같은 GPU 표면을 동시에 쓰지 않도록 프레임 단위로 보호한다.
     targets: [Mutex<Option<Targets>>; 3],
     next: std::sync::atomic::AtomicUsize,
@@ -47,6 +50,9 @@ pub struct Renderer {
     animated_bytes: u64,
     instances: w::Buffer,
     batches: Vec<crate::batches::Batch>,
+    /// 부품마다 (시각, 보일 노드 순번). 비어 있으면 늘 보인다.
+    stages: Vec<Vec<(f32, Option<usize>)>>,
+    opacity: Vec<f32>,
     center: Vec3,
     radius: f32,
     background: w::Color,
@@ -65,24 +71,59 @@ impl Gpu {
             .map_err(|e| e.to_string())?;
         device.push_error_scope(w::ErrorFilter::Validation);
         let shader = device.create_shader_module(w::include_wgsl!("model.wgsl"));
-        let formats = [Some(COLOR.into())];
-        let pipeline = |depth_only: bool| {
+        let formats = |blend, write_mask| {
+            [Some(w::ColorTargetState {
+                format: COLOR,
+                blend,
+                write_mask,
+            })]
+        };
+        let pipeline = |depth_only: bool,
+                        layout: Option<&w::PipelineLayout>,
+                        targets: &[Option<w::ColorTargetState>],
+                        depth_compare: w::CompareFunction| {
             device.create_render_pipeline(&w::RenderPipelineDescriptor{
-            label:None,layout:None, cache:None,multiview:None,
+            label:None,layout, cache:None,multiview:None,
             vertex:w::VertexState{module:&shader,entry_point:Some(if depth_only{"depth"}else{"project"}),compilation_options:Default::default(),
                 buffers:&[w::VertexBufferLayout{array_stride:size_of::<Vertex>() as u64,step_mode:w::VertexStepMode::Vertex,
                     attributes:&w::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3,3=>Float32x2,5=>Float32x2]},
                     w::VertexBufferLayout{array_stride:4,step_mode:w::VertexStepMode::Instance,attributes:&w::vertex_attr_array![4=>Uint32]}]},
             fragment:if depth_only{None}else{Some(w::FragmentState{module:&shader,entry_point:Some("shade"),
-                compilation_options:Default::default(),targets:&formats})},
+                compilation_options:Default::default(),targets})},
             primitive:Default::default(),
-            depth_stencil:Some(w::DepthStencilState{format:DEPTH,depth_write_enabled:true,depth_compare:w::CompareFunction::Less,
+            depth_stencil:Some(w::DepthStencilState{format:DEPTH,depth_write_enabled:true,depth_compare,
                 stencil:Default::default(),bias:Default::default()}),
             multisample:w::MultisampleState{count:if depth_only{1}else{4},..Default::default()},
         })
         };
-        let depth = pipeline(true);
-        let color = pipeline(false);
+        let less = w::CompareFunction::Less;
+        let solid = formats(None, w::ColorWrites::ALL);
+        let depth = pipeline(true, None, &[], less);
+        let color = pipeline(false, None, &solid, less);
+        let groups = [0, 1, 2].map(|i| color.get_bind_group_layout(i));
+        let layout = device.create_pipeline_layout(&w::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &groups.each_ref(),
+            push_constant_ranges: &[],
+        });
+        // 섞는 비율은 부품마다 다르므로 그릴 때 상수로 준다.
+        let mix = w::BlendComponent {
+            src_factor: w::BlendFactor::Constant,
+            dst_factor: w::BlendFactor::OneMinusConstant,
+            operation: w::BlendOperation::Add,
+        };
+        let mixed = w::BlendState {
+            color: mix,
+            alpha: mix,
+        };
+        let hidden = formats(None, w::ColorWrites::empty());
+        let front = pipeline(false, Some(&layout), &hidden, less);
+        let blend = pipeline(
+            false,
+            Some(&layout),
+            &formats(Some(mixed), w::ColorWrites::ALL),
+            w::CompareFunction::Equal,
+        );
         if let Some(e) = pollster::block_on(device.pop_error_scope()) {
             return Err(e.to_string());
         }
@@ -91,6 +132,8 @@ impl Gpu {
             queue,
             depth,
             color,
+            front,
+            blend,
             targets: std::array::from_fn(|_| Mutex::new(None)),
             next: 0.into(),
         }))
@@ -200,7 +243,23 @@ impl Renderer {
         }
         let motion = crate::motion::Motion::new(&cfg.parts)?;
         let (center, radius) = bounds(cfg, mesh, &motion)?;
-        let (packed, ids, batches) = crate::batches::pack(mesh);
+        let (packed, ids, batches) = crate::batches::pack(mesh, |i| {
+            let p = &cfg.parts[i as usize];
+            !p.stages.is_empty() || p.opacity.is_some_and(|x| x < 1.)
+        });
+        let stages = cfg
+            .parts
+            .iter()
+            .map(|p| {
+                let nodes = p.nodes();
+                let index = |s: &crate::config::Stage| {
+                    s.node
+                        .as_deref()
+                        .and_then(|n| nodes.iter().position(|m| *m == Some(n)))
+                };
+                p.stages.iter().map(|s| (s.time, index(s))).collect()
+            })
+            .collect();
         let rigs = mesh.rigs.clone();
         let mut offsets = vec![None; batches.len()];
         let mut animated_bytes = 0;
@@ -269,6 +328,8 @@ impl Renderer {
             animated_bytes,
             instances,
             batches,
+            stages,
+            opacity: cfg.parts.iter().map(|p| p.opacity.unwrap_or(1.)).collect(),
             center,
             radius,
             background: w::Color { r, g, b, a: 1. },
@@ -362,6 +423,34 @@ impl Renderer {
         }
         Ok(data)
     }
+    /// 진행률 time에 그릴 묶음의 순번을 불투명한 것과 비치는 것으로 나눈다.
+    /// 비치는 것은 data의 시점에서 먼 것부터 놓는다.
+    fn visible(&self, time: f32, data: &[f32; FLOATS]) -> (Vec<usize>, Vec<usize>) {
+        let shown = |b: &crate::batches::Batch| {
+            let stages = &self.stages[b.part as usize];
+            let i = stages.partition_point(|s| s.0 <= time);
+            stages
+                .get(i.saturating_sub(1))
+                .is_none_or(|s| s.1 == Some(b.node))
+        };
+        let (solid, mut clear): (Vec<_>, Vec<_>) = (0..self.batches.len())
+            .filter(|&i| shown(&self.batches[i]))
+            .partition(|&i| self.opacity[self.batches[i].part as usize] >= 1.);
+        let eye = Vec3::from_slice(&data[32..35]);
+        let distance = |i: usize| {
+            let b = &self.batches[i];
+            let m = Mat4::from_cols_slice(&data[44 + 28 * b.part as usize..][..16]);
+            let p = m.transform_point3(b.center);
+            // 직교 투영이면 eye에 시선 방향이 들어 있다.
+            if data[39] > 0.5 {
+                -p.dot(eye)
+            } else {
+                p.distance(eye)
+            }
+        };
+        clear.sort_by(|&a, &b| distance(b).total_cmp(&distance(a)));
+        (solid, clear)
+    }
     fn acquire(
         &self,
         size: (u32, u32),
@@ -402,7 +491,7 @@ impl Renderer {
             .filter(|c| c.samples > 1 && (c.shutter > 0. || c.aperture_mm > 0.))
         else {
             let slot = self.acquire(size)?;
-            return self.draw_sample(slot.as_ref().unwrap(), pm, time, 0);
+            return self.draw_sample(slot.as_ref().unwrap(), pm, time, time, 0);
         };
         let mut sum = vec![0f32; pm.data().len()];
         let lut: [f32; 256] = std::array::from_fn(|i| (i as f32 / 255.).powf(2.2));
@@ -417,7 +506,14 @@ impl Renderer {
                     local = self.acquire(size)?;
                     &local
                 };
-                self.draw_sample(slot.as_ref().unwrap(), pm, (time + dt).clamp(0., 1.), i)?;
+                // 단계는 프레임의 가운데 시각으로 고른다. 두 단계가 겹쳐 보이지 않는다.
+                self.draw_sample(
+                    slot.as_ref().unwrap(),
+                    pm,
+                    (time + dt).clamp(0., 1.),
+                    time,
+                    i,
+                )?;
             }
             for (v, b) in sum.iter_mut().zip(pm.data()) {
                 *v += lut[*b as usize];
@@ -429,20 +525,42 @@ impl Renderer {
         }
         Ok(())
     }
+    /// 묶음 하나를 pass에 그린다. 그림자에는 재질을 쓰지 않는다.
+    fn draw_batch(&self, pass: &mut w::RenderPass, t: &Targets, index: usize, shadow: bool) {
+        let b = &self.batches[index];
+        let base = if let Some(offset) = self.offsets[index] {
+            pass.set_vertex_buffer(0, t.animated.as_ref().unwrap().slice(offset..));
+            b.vertices.start
+        } else {
+            pass.set_vertex_buffer(0, self.vertices.slice(..));
+            0
+        };
+        if shadow {
+            pass.draw(
+                b.vertices.start - base..b.vertices.end - base,
+                b.instances.clone(),
+            );
+            return;
+        }
+        for (map, range) in &self.surfaces[index] {
+            pass.set_bind_group(2, &self.maps[*map as usize], &[]);
+            pass.draw(range.start - base..range.end - base, b.instances.clone());
+        }
+    }
     fn draw_sample(
         &self,
         t: &Targets,
         pm: &mut Pixmap,
         time: f32,
+        stage_time: f32,
         sample: u32,
     ) -> Result<(), String> {
         let gpu = &self.gpu;
         let size = t.size;
-        gpu.queue.write_buffer(
-            &t.uniform,
-            0,
-            bytemuck::cast_slice(&self.uniforms(size.0 as f32 / size.1 as f32, time, sample)?),
-        );
+        let data = self.uniforms(size.0 as f32 / size.1 as f32, time, sample)?;
+        let (solid, clear) = self.visible(stage_time, &data);
+        gpu.queue
+            .write_buffer(&t.uniform, 0, bytemuck::cast_slice(&data));
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let update_geometry = sample == 0 || self.cinema.as_ref().is_some_and(|c| c.shutter > 0.);
         if update_geometry && !self.rigs.is_empty() {
@@ -501,32 +619,24 @@ impl Renderer {
                 pass.set_bind_group(1, &self.env, &[]);
             }
             pass.set_vertex_buffer(1, self.instances.slice(..));
-            let mut static_bound = false;
-            for ((b, materials), offset) in
-                self.batches.iter().zip(&self.surfaces).zip(&self.offsets)
-            {
-                let base = if let Some(offset) = offset {
-                    pass.set_vertex_buffer(0, t.animated.as_ref().unwrap().slice(*offset..));
-                    static_bound = false;
-                    b.vertices.start
-                } else {
-                    if !static_bound {
-                        pass.set_vertex_buffer(0, self.vertices.slice(..));
-                        static_bound = true;
-                    }
-                    0
-                };
-                if shadow {
-                    pass.draw(
-                        b.vertices.start - base..b.vertices.end - base,
-                        b.instances.clone(),
-                    );
-                    continue;
-                }
-                for (map, range) in materials {
-                    pass.set_bind_group(2, &self.maps[*map as usize], &[]);
-                    pass.draw(range.start - base..range.end - base, b.instances.clone());
-                }
+            for &i in &solid {
+                self.draw_batch(&mut pass, t, i, shadow);
+            }
+            if shadow {
+                continue;
+            }
+            for &i in &clear {
+                let a = f64::from(self.opacity[self.batches[i].part as usize]);
+                pass.set_pipeline(&gpu.front);
+                self.draw_batch(&mut pass, t, i, false);
+                pass.set_pipeline(&gpu.blend);
+                pass.set_blend_constant(w::Color {
+                    r: a,
+                    g: a,
+                    b: a,
+                    a,
+                });
+                self.draw_batch(&mut pass, t, i, false);
             }
         }
         encoder.copy_texture_to_buffer(

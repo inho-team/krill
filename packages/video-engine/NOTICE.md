@@ -14,7 +14,7 @@
 | 렌더        | 화자 검사를 하지 않는다. `render --progress`를 더했다                                  |
 | 렌더        | 장면이 프레임을 그리지 못하면 렌더를 실패로 끝낸다(`SceneRenderer::failure`)             |
 | 3D          | C++ 라이브러리(OpenCASCADE, openNURBS)와 rapier3d를 쓰지 않는다. `solid`·`operations`·`fillet`·`earthwork`·`physics`·`cycles`와 `.3dm`을 지웠다 |
-| 3D          | GLB의 노드 하나를 고르는 `node`를 더했다. 텍스처가 없는 재질의 금속성과 거칠기도 읽는다 |
+| 3D          | GLB의 노드 하나를 고르는 `node`, 시각에 따라 노드를 바꾸는 `stages`, 비쳐 보이는 `opacity`를 더했다. 텍스처가 없는 재질의 금속성과 거칠기도 읽는다 |
 | 검사        | 설명판 경고, 사실 확인, 화면 목록 검사를 지웠다. `screen` 값은 받기만 한다             |
 | 테마        | 중립 테마를 내장했다. 테마 폴더나 채널 파일이 없으면 내장 테마를 쓴다                  |
 | 기준값      | 내장 설정 파일을 없애고 음량 기준을 상수로 뒀다                                        |

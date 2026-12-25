@@ -166,7 +166,7 @@ fn same_file_and_node_share_vertices() {
     )
     .unwrap();
     let mesh = mesh::build(&cfg, dir.path()).unwrap();
-    let (vertices, ids, groups) = batches::pack(&mesh);
+    let (vertices, ids, groups) = batches::pack(&mesh, |_| false);
     assert_eq!((mesh.len(), vertices.len(), groups.len()), (108, 72, 2));
     assert_eq!(ids, [0, 1, 2]);
 }
@@ -430,4 +430,191 @@ fn animation_keys_at_the_same_time_name_the_key() {
     ]}]});
     let e = Config::parse(&body).err().unwrap().to_string();
     assert!(e.contains("animation[1]"), "{e}");
+}
+
+/// 정면에서 본 고정 시점. 배경은 흰색이다.
+fn front(parts: Value) -> Value {
+    json!({"parts":parts,"background":"#ffffff",
+        "camera":{"eye":[0,-200,0],"target":[0,0,0],"ortho_height":30}})
+}
+fn middle(pm: &Pixmap) -> [u8; 3] {
+    let p = pm.pixel(SIZE.0 / 2, SIZE.1 / 2).unwrap();
+    [p.red(), p.green(), p.blue()]
+}
+fn reddish([r, _, b]: [u8; 3]) -> bool {
+    r > b.saturating_add(60)
+}
+fn bluish([r, _, b]: [u8; 3]) -> bool {
+    b > r.saturating_add(60)
+}
+
+#[test]
+fn stages_swap_nodes_at_their_time() {
+    let dir = folder();
+    let stages = json!([{"time":0.2,"node":"a"},{"time":0.5,"node":"b"},{"time":0.7,"node":null},
+        {"time":0.9,"node":"a"}]);
+    let body = front(json!([part(json!({"stages":stages}))]));
+    let cfg = Config::parse(&body).unwrap();
+    // 같은 노드를 두 번 보여도 정점은 한 번만 둔다.
+    assert_eq!(mesh::build(&cfg, dir.path()).unwrap().len(), 72);
+    let gpu = renderer(body, dir.path());
+    let at = |t: f32| middle(&shot(&gpu, t));
+    assert!(reddish(at(0.)), "첫 단계는 장면 시작부터 보인다");
+    assert!(reddish(at(0.49)));
+    assert!(bluish(at(0.5)));
+    assert_eq!(at(0.8), [255; 3], "null이면 숨긴다");
+    assert!(reddish(at(1.)));
+    let only = |node: &str| {
+        shot(
+            &renderer(front(json!([part(json!({"node":node}))])), dir.path()),
+            0.,
+        )
+    };
+    assert_eq!(shot(&gpu, 0.6).data(), only("b").data());
+}
+
+#[test]
+fn stages_keep_framing_and_do_not_blur_together() {
+    let dir = folder();
+    let stages = json!([{"time":0,"node":"a"},{"time":0.5,"node":"b"}]);
+    let cfg = Config::parse(&json!({"parts":[part(json!({"stages":stages}))]})).unwrap();
+    let mesh = mesh::build(&cfg, dir.path()).unwrap();
+    let motion = motion::Motion::new(&cfg.parts).unwrap();
+    let (_, radius) = gpu::bounds(&cfg, &mesh, &motion).unwrap();
+    assert!(
+        (radius - Vec3::new(15., 10., 5.).length()).abs() < 0.01,
+        "모든 단계를 합친 크기다"
+    );
+    let mut body = front(json!([part(json!({"stages":stages}))]));
+    body["camera"] = json!({"eye":[0,-200,0],"target":[0,0,0],"fov_y":10});
+    body["cinema"] = json!({"shutter":0.2,"samples":4});
+    let gpu = renderer(body.clone(), dir.path());
+    body["parts"] = json!([part(json!({"node":"a"}))]);
+    let a = renderer(body, dir.path());
+    assert_eq!(shot(&gpu, 0.49).data(), shot(&a, 0.49).data());
+}
+
+#[test]
+fn invalid_stages_and_opacity() {
+    let stage = |t: Value, n: Value| json!({"time":t,"node":n});
+    let many: Vec<_> = (0..65)
+        .map(|i| stage(json!(i as f32 / 65.), json!("a")))
+        .collect();
+    for (extra, want) in [
+        (
+            json!({"stages":[stage(json!(0),json!("a"))],"node":"a"}),
+            "node",
+        ),
+        (
+            json!({"stages":[stage(json!(0),json!("a"))],"rig":{}}),
+            "rig",
+        ),
+        (
+            json!({"stages":[stage(json!(0),json!("a")),stage(json!(0),json!("b"))]}),
+            "stages[1]",
+        ),
+        (json!({"stages":[stage(json!(1.5),json!("a"))]}), "0~1"),
+        (json!({"stages":[stage(json!(0),json!(null))]}), "하나 이상"),
+        (json!({"stages":[{"time":0}]}), "node"),
+        (json!({"stages":many}), "64"),
+        (json!({"opacity":0}), "opacity"),
+        (json!({"opacity":1.1}), "opacity"),
+    ] {
+        let e = Config::parse(&json!({"parts":[part(extra.clone())]}))
+            .err()
+            .unwrap();
+        assert!(e.contains(want), "{extra}: {e}");
+    }
+    let dir = folder();
+    let body = json!({"parts":[part(json!({"stages":[stage(json!(0),json!("nope"))]}))]});
+    let e = mesh::build(&Config::parse(&body).unwrap(), dir.path())
+        .err()
+        .unwrap();
+    assert!(e.contains("nope") && e.contains("a, b"), "{e}");
+}
+
+#[test]
+fn clear_part_shows_what_is_behind_it() {
+    let dir = folder();
+    // 빨간 판(a)을 파란 상자(b) 앞에 둔다. 적은 순서는 결과를 바꾸지 않는다.
+    let draw = |opacity: f32, flip: bool| {
+        let mut parts = vec![
+            part(json!({"node":"a","at":[0,-40,0],"opacity":opacity})),
+            part(json!({"node":"b"})),
+        ];
+        if flip {
+            parts.reverse();
+        }
+        shot(&renderer(front(json!(parts)), dir.path()), 0.)
+    };
+    let [full, half] = [1., 0.4].map(|o| middle(&draw(o, false)));
+    assert!(reddish(full) && full[2] < 90, "{full:?}");
+    assert!(half[2] > full[2] + 40 && half[0] > 60, "{half:?}");
+    assert_eq!(draw(0.4, false).data(), draw(0.4, true).data());
+    assert!(draw(0.4, false).pixels().iter().all(|p| p.alpha() == 255));
+
+    // 비치는 부품 둘은 먼 것부터 섞는다.
+    let pair = |flip: bool| {
+        let mut parts = vec![
+            part(json!({"node":"a","at":[0,-40,0],"opacity":0.5})),
+            part(json!({"node":"b","opacity":0.5})),
+        ];
+        if flip {
+            parts.reverse();
+        }
+        shot(&renderer(front(json!(parts)), dir.path()), 0.)
+    };
+    assert_eq!(pair(false).data(), pair(true).data());
+
+    // 불투명한 부품에 가려지면 보이지 않는다.
+    let hidden = shot(
+        &renderer(
+            front(json!([
+                part(json!({"node":"b","at":[0,40,0],"opacity":0.4})),
+                part(json!({"node":"a"}))
+            ])),
+            dir.path(),
+        ),
+        0.,
+    );
+    assert!(middle(&hidden)[2] < 90);
+}
+
+#[test]
+fn clear_part_draws_only_its_front_and_casts_no_shadow() {
+    let dir = folder();
+    // 파일 전체를 쓰면 b가 a 안에 들어 있다. 비쳐도 안쪽 면은 보이지 않는다.
+    let whole = shot(
+        &renderer(front(json!([part(json!({"opacity":0.5}))])), dir.path()),
+        0.,
+    );
+    let only = shot(
+        &renderer(
+            front(json!([part(json!({"node":"a","opacity":0.5}))])),
+            dir.path(),
+        ),
+        0.,
+    );
+    assert_eq!(whole.data(), only.data());
+
+    // 위에서 내려다본다. 떠 있는 b의 그림자는 비스듬한 빛 때문에 옆으로 떨어진다.
+    let ground = |parts: Value| {
+        let body = json!({"parts":parts,"light":[-1,0,1],
+            "camera":{"eye":[0,0,200],"target":[0,0,0],"ortho_height":40}});
+        shot(&renderer(body, dir.path()), 0.)
+    };
+    let plate = part(json!({"node":"a"}));
+    let far = |o: f32| part(json!({"node":"b","at":[-6,0,16],"opacity":o}));
+    let (solid, clear) = (
+        ground(json!([plate, far(1.)])),
+        ground(json!([plate, far(0.05)])),
+    );
+    // b가 덮지 않은 오른쪽 판
+    let at = |pm: &Pixmap| pm.pixel(SIZE.0 / 2 + 24, SIZE.1 / 2).unwrap().red();
+    assert!(
+        at(&clear) > at(&solid) + 20,
+        "{} {}",
+        at(&clear),
+        at(&solid)
+    );
 }

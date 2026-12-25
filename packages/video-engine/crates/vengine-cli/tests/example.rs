@@ -139,6 +139,36 @@ fn model3d_example_checks_and_renders() {
     );
 }
 
+/// 절삭 예제: 단계가 바뀔 때마다 화면이 달라진다.
+#[test]
+fn milling_example_shows_each_stage() {
+    let (dir, episode, audio) = example("milling");
+    let args = [
+        episode.to_str().unwrap(),
+        "--audio",
+        audio.to_str().unwrap(),
+    ];
+    let run = |head: &[&str], tail: &[&str]| {
+        let out = vengine(&[head, &args, tail].concat());
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    run(&["check", "--deep"], &[]);
+    let mut frames = std::collections::HashSet::new();
+    let times = ["n01.start", "n01.start+1.2", "n02.start+0.65", "n03.end"];
+    for (i, at) in times.iter().enumerate() {
+        let png = dir.path().join(format!("{i}.png"));
+        run(&["frame"], &["--at", at, "--out", png.to_str().unwrap()]);
+        frames.insert(std::fs::read(png).unwrap());
+    }
+    assert_eq!(frames.len(), times.len());
+    run(&["render"], &[]);
+    assert!(std::fs::metadata(dir.path().join("out.mp4")).unwrap().len() > 10_000);
+}
+
 /// 원본 엔진의 CAD 부품은 받지 않고 대신 할 일을 알린다.
 #[test]
 fn model3d_cad_parts_are_rejected_with_guidance() {

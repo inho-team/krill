@@ -1,7 +1,21 @@
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
+
+/// 읽은 GLB와 그 재질의 텍스처 번호. 부품과 단계가 같은 파일을 여러 번 쓴다.
+pub struct Source {
+    pub file: gltf::Gltf,
+    pub materials: HashMap<Option<usize>, (u32, u32)>,
+}
+impl Source {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        Ok(Self {
+            file: open(path)?,
+            materials: HashMap::new(),
+        })
+    }
+}
 
 // GLB 좌표는 미터, Y축 위쪽이다. CAD 장면에서는 mm, Z축 위쪽을 쓴다.
-pub fn open(path: &Path) -> Result<gltf::Gltf, String> {
+fn open(path: &Path) -> Result<gltf::Gltf, String> {
     if path.metadata().map_err(|e| e.to_string())?.len() > 256 * 1024 * 1024 {
         return Err("GLB는 256MiB 이하만 지원합니다".into());
     }

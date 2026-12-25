@@ -47,8 +47,10 @@ pub fn cues(value: &mut Value, context: Option<(&Timeline, &Scene)>) -> Result<(
     };
     if let Some(parts) = value.get_mut("parts").and_then(Value::as_array_mut) {
         for p in parts {
-            if let Some(keys) = p.get_mut("animation") {
-                track(keys)?;
+            for name in ["animation", "stages"] {
+                if let Some(keys) = p.get_mut(name) {
+                    track(keys)?;
+                }
             }
         }
     }

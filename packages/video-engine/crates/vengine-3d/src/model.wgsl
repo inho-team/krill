@@ -32,7 +32,8 @@ struct Vertex {
     @location(5) uv:vec2<f32>,
 };
 struct Pixel {
-    @builtin(position) clip: vec4<f32>,
+    // 비치는 부품은 깊이를 먼저 그린 뒤 같은 깊이에 색을 칠한다. 두 번의 위치가 꼭 같아야 한다.
+    @invariant @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) color: vec3<f32>,

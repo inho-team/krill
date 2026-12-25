@@ -1,6 +1,16 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+/// 시각 time부터 GLB의 노드 node를 보인다. null이면 숨긴다.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stage {
+    pub time: f32,
+    // 빠뜨린 것과 null을 구분하려고 필수로 둔다.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub node: Option<String>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Part {
@@ -12,6 +22,10 @@ pub struct Part {
     pub file: String,
     /// GLB에서 쓸 노드 이름. 그 아래 노드까지 쓴다
     pub node: Option<String>,
+    /// 시각에 따라 바꿔 보일 노드. `node`와 함께 쓰지 않는다
+    #[serde(default)]
+    pub stages: Vec<Stage>,
+    pub opacity: Option<f32>,
     pub rig: Option<crate::rig::Settings>,
     pub rights: Option<String>,
     #[serde(default)]
@@ -118,6 +132,44 @@ fn unsupported(body: &Value) -> Result<(), String> {
     Ok(())
 }
 impl Part {
+    /// 메시를 읽을 노드 이름. 여러 단계가 같은 노드를 쓰면 한 번만 나온다.
+    pub fn nodes(&self) -> Vec<Option<&str>> {
+        if self.stages.is_empty() {
+            return vec![self.node.as_deref()];
+        }
+        let mut names = Vec::new();
+        for s in &self.stages {
+            if s.node.is_some() && !names.contains(&s.node.as_deref()) {
+                names.push(s.node.as_deref());
+            }
+        }
+        names
+    }
+    fn check_stages(&self) -> Result<(), String> {
+        if self.stages.is_empty() {
+            return Ok(());
+        }
+        if self.node.is_some() || self.rig.is_some() {
+            return Err("stages는 node, rig와 함께 쓰지 않습니다".into());
+        }
+        if self.stages.len() > 64 {
+            return Err("stages는 최대 64개입니다".into());
+        }
+        if self.stages.iter().any(|s| !(0.0..=1.).contains(&s.time)) {
+            return Err("stages의 time은 0~1이어야 합니다".into());
+        }
+        if let Some(i) = self.stages.windows(2).position(|w| w[0].time >= w[1].time) {
+            return Err(format!(
+                "stages[{}]의 시각이 앞의 단계와 같거나 빠릅니다. 단계마다 앞보다 늦은 시각을 지정하세요",
+                i + 1
+            ));
+        }
+        let blank = |n: &Option<String>| n.as_deref().is_some_and(|n| n.trim().is_empty());
+        if self.stages.iter().any(|s| blank(&s.node)) || self.nodes().is_empty() {
+            return Err("stages의 node에는 GLB의 노드 이름을 하나 이상 지정하세요".into());
+        }
+        Ok(())
+    }
     fn check(&self) -> Result<(), String> {
         if !self.file.to_lowercase().ends_with(".glb") {
             return Err("file에는 .glb 파일을 지정하세요".into());
@@ -127,6 +179,10 @@ impl Part {
         }
         if self.node.as_deref().is_some_and(|n| n.trim().is_empty()) {
             return Err("node에는 GLB의 노드 이름을 지정하세요".into());
+        }
+        self.check_stages()?;
+        if self.opacity.is_some_and(|x| !(0.05..=1.).contains(&x)) {
+            return Err("opacity는 0.05~1입니다".into());
         }
         if self
             .at

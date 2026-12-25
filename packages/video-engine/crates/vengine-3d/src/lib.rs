@@ -77,9 +77,9 @@ pub const KIND: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     fields: &[
         vengine_core::kind::field(
             "parts",
-            "[{file, rights, node?, id?, parent?, rig?, explode_by?, animation?, at?, rotation?, move_by?, color?, metallic?, roughness?}]",
+            "[{file, rights, node?, stages?, opacity?, id?, parent?, rig?, explode_by?, animation?, at?, rotation?, move_by?, color?, metallic?, roughness?}]",
             true,
-            "부품 1~128개. file은 .glb(base_dir 기준)이고 rights는 사용 근거다. node는 GLB에서 쓸 노드 이름이다(그 아래까지, 없으면 전체). 길이는 mm, Z축이 위다. animation은 time(진행률 0~1 또는 n01@단어), position, rotation, scale, ease(linear·smooth·step) 키를 쓴다",
+            "부품 1~128개. file은 .glb(base_dir 기준)이고 rights는 사용 근거다. node는 GLB에서 쓸 노드 이름이다(그 아래까지, 없으면 전체). stages는 [{time, node}]이고 시각이 되면 보일 노드를 바꾼다(null이면 숨김, 최대 64개, node·rig와 함께 쓰지 않는다). opacity는 0.05~1이고 1보다 작으면 뒤가 비치며 그림자가 없다. 길이는 mm, Z축이 위다. animation은 time(진행률 0~1 또는 n01@단어), position, rotation, scale, ease(linear·smooth·step) 키를 쓴다",
         ),
         vengine_core::kind::field(
             "assembly",

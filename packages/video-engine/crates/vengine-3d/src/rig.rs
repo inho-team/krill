@@ -2,7 +2,6 @@ use crate::mesh::Vertex;
 use glam::{Mat4, Quat, Vec3};
 use gltf::animation::{Interpolation, util::ReadOutputs};
 use serde::Deserialize;
-use std::path::Path;
 
 /// GLB 자세를 합성한 뒤 IK, 모프, 스키닝 순으로 적용하는 설정이다.
 #[derive(Clone, Default, Deserialize)]
@@ -194,15 +193,15 @@ fn convert() -> Mat4 {
     Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2) * Mat4::from_scale(Vec3::splat(1000.))
 }
 impl Rig {
-    /// path의 애니메이션을 옵션 opts로 읽고 메시 허용량 limit을 적용한다. node가 있으면 그 노드와 아래의 메시만 쓴다.
+    /// source의 애니메이션을 옵션 opts로 읽고 메시 허용량 limit을 적용한다. node가 있으면 그 노드와 아래의 메시만 쓴다.
     pub fn load(
-        path: &Path,
+        source: &mut crate::glb::Source,
         opts: &Settings,
         node: Option<&str>,
         mut limit: usize,
         maps: &mut Vec<crate::texture::Maps>,
     ) -> Result<Self, String> {
-        let file = crate::glb::open(path)?;
+        let crate::glb::Source { file, materials } = source;
         let scene = file
             .default_scene()
             .or_else(|| file.scenes().next())
@@ -239,7 +238,6 @@ impl Rig {
         let wanted = node.map(|name| find(&scene, name)).transpose()?;
         let mut stack: Vec<_> = scene.nodes().map(|n| (n, None, wanted.is_none())).collect();
         let mut surfaces = vec![];
-        let mut materials = std::collections::HashMap::new();
         while let Some((node, par, inside)) = stack.pop() {
             let i = node.index();
             let inside = inside || wanted == Some(i);
@@ -378,8 +376,8 @@ impl Rig {
             return Err("활성 장면에 없는 관절입니다".into());
         }
         let clips = [
-            Clip::read(&file, opts.clip.as_deref(), &base)?,
-            Clip::read(&file, opts.blend_to.as_deref(), &base)?,
+            Clip::read(file, opts.clip.as_deref(), &base)?,
+            Clip::read(file, opts.blend_to.as_deref(), &base)?,
         ];
         let mut goals = vec![];
         for g in &opts.ik {
