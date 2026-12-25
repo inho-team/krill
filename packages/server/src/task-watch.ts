@@ -3,7 +3,7 @@ import { OrcaRpcError, SendRefused, type OpenAgent } from '@pitter/orca-client'
 import type { AgentSummary, CliTask, CliTaskState } from '@pitter/protocol'
 import type { AgentStatusWatcher } from './agent-status.js'
 import { LookupError } from './cli-lookup.js'
-import type { TaskWatchPort } from './cli-tasks.js'
+import type { Halt, TaskWatchPort } from './cli-tasks.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 import { isOver, taskView, type SavedTask, type TaskStore } from './task-store.js'
@@ -22,6 +22,8 @@ const NOT_YET = new Set(['admission_unknown', 'host_stopped', 'unread'])
 const GAP_MS = 5_000
 const TURN_MS = 5_000
 const READ_LIMIT = 30
+/** 정지를 보낸 뒤 멈춘 것을 다시 묻는 간격. */
+const HALT_EVERY_MS = 1000
 
 /** 채팅 하나의 지금 모습. missing: 온전한 목록에 없다. unknown: 물어보지 못했다. */
 type Look = { status: 'working' | 'attention' | 'idle'; updatedAt: number } | 'missing' | 'unknown'
@@ -46,6 +48,8 @@ type Lists = Map<string, Promise<{ agents: OpenAgent[]; truncated: boolean } | u
 export class TaskWatch implements TaskWatchPort {
   private readonly seen = new Map<string, Seen>()
   private readonly waiters = new Map<string, Set<() => void>>()
+  /** 멈추는 중인 일. 멈춘 차례를 실패로 정해 알리지 않게 한다. */
+  private readonly halting = new Set<string>()
   private readonly now: () => number
   private timer: ReturnType<typeof setInterval> | undefined
   private running: Promise<void> | undefined
@@ -62,6 +66,7 @@ export class TaskWatch implements TaskWatchPort {
       }
       deps: Pick<OrcaDeps, 'agentPlaces' | 'readAgent' | 'waitForAgent' | 'sendToAgent'>
       now?: () => number
+      sleep?: (ms: number) => Promise<void>
       log: (line: string) => void
     },
   ) {
@@ -122,13 +127,78 @@ export class TaskWatch implements TaskWatchPort {
     return { task: this.view(taken), timedOut: false }
   }
 
+  /**
+   * 맡은 채팅을 멈추고 멈춤으로 저장한다. 이미 쉬고 있으면 정지를 보내지 않고 그 차례부터 정한다.
+   * 멈춘 채팅은 쉬는 것으로 보이거나, 목록에서 빠지거나, 상태가 남은 채 차례만 끝난다(적합성 시험).
+   */
+  async halt(id: string, cancel: () => Promise<void>, timeoutMs: number): Promise<Halt> {
+    const was = this.get(id)
+    const { hostId, sessionId } = was
+    const first = await this.look(hostId, sessionId, new Map())
+    if (first === 'unknown') throw new LookupError(502, '기기에 물어보지 못해 멈추지 않았다.')
+    let sent = false
+    if (first !== 'missing' && first.status === 'idle') {
+      // 방금 끝낸 차례의 결과를 멈춤으로 덮지 않는다.
+      await this.judge(id, new Map())
+      if (this.get(id).state !== 'working') return { outcome: 'settled', queued: false }
+    }
+    this.halting.add(id)
+    try {
+      if (first !== 'missing' && first.status !== 'idle') {
+        await cancel()
+        sent = true
+      }
+      return await this.confirm(was, sent, timeoutMs)
+    } finally {
+      this.halting.delete(id)
+    }
+  }
+
+  private async confirm(was: SavedTask, sent: boolean, timeoutMs: number): Promise<Halt> {
+    const { id } = was
+    const until = this.now() + timeoutMs
+    const sleep = this.opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+    for (;;) {
+      const turn = await this.rests(was)
+      if (turn) {
+        const t = this.get(id)
+        // 기다리는 사이에 이어서 맡겼거나 결과가 정해졌으면 덮지 않는다.
+        if (t.state !== 'working' || t.round.requestId !== was.round.requestId)
+          return { outcome: 'settled', queued: false }
+        const news = t.news?.how === 'held' ? { ...t.news, how: 'taken' as const } : t.news
+        this.opts.tasks.update(id, { state: 'halted', news })
+        this.seen.delete(id)
+        for (const wake of this.waiters.get(id) ?? []) wake()
+        return { outcome: sent ? 'halted' : 'idle', queued: turn === 'queued' }
+      }
+      if (this.now() >= until) return { outcome: 'unconfirmed', queued: false }
+      await sleep(HALT_EVERY_MS)
+    }
+  }
+
+  /** 멈췄는가. queued: 멈췄고 마지막으로 보낸 글이 대기로 남았다. */
+  private async rests(t: SavedTask): Promise<'yes' | 'queued' | undefined> {
+    const conn = this.opts.hosts.connection(t.hostId)
+    const { requestId, sendId, sent } = t.round
+    const turn = sent
+      ? await this.opts.deps.waitForAgent(conn, { requestId: sendId ?? requestId, timeoutMs: HALT_EVERY_MS })
+      : undefined
+    if (turn?.status === 'done') return 'yes'
+    const look = await this.look(t.hostId, t.sessionId, new Map())
+    if (look === 'unknown') return undefined
+    const still =
+      look === 'missing' ? (await this.opts.deps.agentPlaces(conn, t.sessionId)) === 0 : look.status === 'idle'
+    if (!still) return undefined
+    return turn?.status === 'timed_out' && turn.stage === 'queued' ? 'queued' : 'yes'
+  }
+
   /** 끝나지 않은 일과 전하지 못한 소식을 한 번 살핀다. */
   async sweep(): Promise<void> {
     const lists: Lists = new Map()
     await Promise.all(
       this.opts.tasks
         .all()
-        .filter((t) => t.state !== 'starting' && t.state !== 'dropped')
+        .filter((t) => t.state !== 'starting' && t.state !== 'dropped' && !this.halting.has(t.id))
         .filter((t) => !isOver(t.state) || t.news?.how === 'held')
         .map(async (t) => {
           try {
@@ -262,7 +332,7 @@ export class TaskWatch implements TaskWatchPort {
     told: string | null,
   ): Promise<boolean> {
     const t = this.get(was.id)
-    if (isOver(t.state) || t.round.requestId !== was.round.requestId) return false
+    if (isOver(t.state) || t.round.requestId !== was.round.requestId || this.halting.has(t.id)) return false
     const { text, cut } = newsText({
       id: t.id,
       title: t.title,

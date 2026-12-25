@@ -93,3 +93,16 @@ test('글이나 답이 다르면 다른 차례다', () => {
   expect(key(msg('user', '1'), msg('assistant', 'b'))).not.toBe(one)
   expect(one).not.toContain('a1')
 })
+
+test('다시 맡길 때는 앞 시도의 변경을 먼저 보라고 적는다', () => {
+  const a = { sender: '보낸 이: mac', id: 'tk_1', title: '제목', body: '본문' }
+  const line = '앞 시도가 이 워크트리에 변경을 남겼을 수 있습니다. git status와 git log를 먼저 확인합니다.'
+  expect(firstText(a)).not.toContain(line)
+  const again = firstText({ ...a, again: true }).split('\n')
+  expect(again[0]).toBe('[pitter] 다른 에이전트가 맡긴 일입니다.')
+  expect(again[4]).toBe(line)
+  expect(
+    newsText({ id: 'tk_1', title: '제목', state: 'halted', host: 'mac', worktreeId: 'w', sessionId: 's', answer: null })
+      .text,
+  ).toContain('결과: 멈춤')
+})
