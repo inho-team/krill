@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// 앱 안의 WebView에서 도는 시뮬레이터·에뮬레이터 화면. scripts/build-screen.mts가 한 파일로 묶는다.
+// 앱 안의 WebView에서 도는 시뮬레이터·에뮬레이터 화면과 에이전트 브라우저 화면. scripts/build-screen.mts가 한 파일로 묶는다.
 // 연결은 앱이 쥐고 프레임만 넘겨준다. 여기서는 그림을 풀어 그리고 손가락을 터치 입력으로 바꾼다.
 import type { DeviceHandlers } from '../../../web/src/api/client'
 import { pointInput, type TouchPhase } from '../../../web/src/device/device-input'
@@ -28,12 +28,21 @@ let handlers: DeviceHandlers | undefined
 let size = { width: 9, height: 16 }
 let allowed = false
 let drawn = false
+/** 에이전트가 마지막으로 누른 자리. */
+let point: { x: number; y: number } | null = null
+const mark = document.createElement('div')
+mark.id = 'point'
+stage.append(mark)
 
 /** 화면을 자리에 비율대로 맞춘다. */
 function layout() {
   const scale = Math.min(stage.clientWidth / size.width, stage.clientHeight / size.height) || 1
   canvas.style.width = `${size.width * scale}px`
   canvas.style.height = `${size.height * scale}px`
+  if (!point) return void (mark.style.display = 'none')
+  mark.style.display = 'block'
+  mark.style.left = `${(stage.clientWidth - size.width * scale) / 2 + point.x * size.width * scale}px`
+  mark.style.top = `${(stage.clientHeight - size.height * scale) / 2 + point.y * size.height * scale}px`
 }
 
 const bytes = (b64: string): ArrayBuffer => {
@@ -75,7 +84,7 @@ function open() {
 // ── 손가락: 처음 닿은 손가락 하나만 터치로 보낸다. ──
 let finger: number | undefined
 
-function touch(phase: TouchPhase, t: Touch) {
+function touch(phase: TouchPhase, t: Touch, cancelled = false) {
   const box = stage.getBoundingClientRect()
   const input = pointInput(
     phase,
@@ -84,7 +93,8 @@ function touch(phase: TouchPhase, t: Touch) {
     t.clientX - box.left,
     t.clientY - box.top,
   )
-  if (input) stream?.send(input)
+  if (input && cancelled) post({ type: 'send', input, cancelled })
+  else if (input) stream?.send(input)
   return !!input
 }
 const find = (list: TouchList) => Array.from(list).find((t) => t.identifier === finger)
@@ -113,7 +123,7 @@ const lift = (e: TouchEvent) => {
   e.preventDefault()
   const t = find(e.changedTouches)
   if (!t) return
-  touch('end', t)
+  touch('end', t, e.type === 'touchcancel')
   finger = undefined
 }
 stage.addEventListener('touchend', lift, { passive: false })
@@ -133,6 +143,9 @@ window.pitterDevice = (m) => {
       stream = undefined
       finger = undefined
       return
+    case 'point':
+      point = m.at
+      return layout()
     case 'allow':
       allowed = m.on
       if (!m.on) finger = undefined
