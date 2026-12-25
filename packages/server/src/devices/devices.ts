@@ -119,12 +119,13 @@ export class DeviceService {
   attachViewer(sessionId: string, viewer: DeviceViewer): () => void {
     const s = this.sessions.get(sessionId)
     if (!s || s.closed) throw new DeviceSessionNotFound()
-    const q: ViewerQueue = { v: viewer, queue: [], dropping: false, jpeg: false, asks: [], timer: undefined }
+    const jpeg = s.platform === 'ios' && !viewer.h264
+    const q: ViewerQueue = { v: viewer, queue: [], dropping: false, jpeg, asks: [], timer: undefined }
     s.viewers.add(q)
     clearTimeout(s.idleTimer)
     s.idleTimer = undefined
     viewer.status(s.state)
-    if (s.platform === 'ios' && !s.video?.h264Path) {
+    if (s.platform === 'ios' && (jpeg || !s.video?.h264Path)) {
       if (s.lastJpeg) q.queue.push(s.lastJpeg)
     } else {
       // 키프레임은 정지 화면에서 몇 초(iOS는 1분까지) 간격이라, 새 화면에 마지막 config·키·delta를 바로 준다.

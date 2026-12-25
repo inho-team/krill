@@ -231,6 +231,7 @@ export function fakeViewer() {
     status: (s) => void v.statuses.push(s),
     frame: (b) => void v.frames.push(b),
     bufferedAmount: () => v.buffered,
+    h264: true,
   }
   return v
 }
