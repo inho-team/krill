@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { CliBundle, CliDevice, CliInstall, RemoteStatus } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
 import { startPitterServer, type TailscaleExec } from '../src/index.js'
-import type { OrcaDeps } from '../src/orca-deps.js'
+import type { OrcaDeps } from '../src/orca/orca-deps.js'
 import { cleanup, fakeDeps } from './cli-fixture.js'
 import { TOKEN } from './helpers.js'
 

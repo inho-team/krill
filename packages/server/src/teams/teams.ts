@@ -1,0 +1,218 @@
+import { EventEmitter } from 'node:events'
+import { Assistant } from './assistant.js'
+import { randomUUID } from 'node:crypto'
+import {
+  DEFAULT_PERSONALITY,
+  MEMBER_COLORS,
+  type Member,
+  type MemberInput,
+  type MemberPatch,
+  type Team,
+  type TeamInput,
+  type TeamPatch,
+  type TeamsSnapshot,
+} from '@pitter/protocol'
+import type { Store } from '../storage/store.js'
+
+export class TeamNotFound extends Error {
+  constructor(kind: string, id: string) {
+    super(`${kind}를 찾지 못했다: ${id}`)
+  }
+}
+export class TeamBadInput extends Error {}
+
+type DocStore = Pick<Store, 'teams' | 'members' | 'assistant' | 'assistantHome' | 'transaction'>
+
+/**
+ * 팀·팀원(Pitter 고유 상태). 소속은 팀의 memberIds가 원본이다. 바뀔 때마다 'teams'로 스냅샷을 알린다.
+ */
+export class TeamsService extends EventEmitter {
+  readonly assistant: Assistant
+  private teams: Team[]
+  private members: Member[]
+
+  constructor(
+    private readonly store: DocStore,
+    private readonly newId: () => string = randomUUID,
+  ) {
+    super()
+    this.assistant = new Assistant(store, () => this.changed())
+    this.teams = store.teams.list()
+    this.members = store.members.list()
+  }
+
+  snapshot(): TeamsSnapshot {
+    return {
+      ...(this.assistant.session ? { assistant: this.assistant.session } : {}),
+      teams: this.teams.map((t) => ({ ...t })),
+      members: this.members.map((m) => ({ ...m })),
+    }
+  }
+
+  member(id: string): Member {
+    const m = this.members.find((x) => x.id === id)
+    if (!m) throw new TeamNotFound('팀원', id)
+    return m
+  }
+
+  createTeam(input: TeamInput): TeamsSnapshot {
+    this.checkMembers(input.memberIds ?? [], input.leadId ?? null)
+    const team: Team = {
+      id: this.newId(),
+      name: input.name,
+      color: input.color,
+      owns: input.owns ?? '',
+      memberIds: [...new Set(input.memberIds ?? [])],
+      leadId: input.leadId ?? null,
+      defaultSpace: input.defaultSpace ?? null,
+      pickUp: input.pickUp ?? 'label',
+      workflow: input.workflow ?? 'review',
+      createdAt: Date.now(),
+    }
+    this.saveTeam(team)
+    this.teams.push(team)
+    return this.changed()
+  }
+
+  patchTeam(id: string, patch: TeamPatch): TeamsSnapshot {
+    const team = this.team(id)
+    const next: Team = { ...team, ...patch, ...(patch.memberIds ? { memberIds: [...new Set(patch.memberIds)] } : {}) }
+    this.checkMembers(next.memberIds, next.leadId)
+    this.changeTogether(() => {
+      this.replaceTeam(next)
+      if (next.workflow !== team.workflow) this.emit('teamWorkflow', id)
+    })
+    return this.changed()
+  }
+
+  deleteTeam(id: string): TeamsSnapshot {
+    this.team(id)
+    this.changeTogether(() => {
+      this.teams = this.teams.filter((t) => t.id !== id)
+      this.store.teams.delete(id)
+      this.emit('teamDeleted', id)
+    })
+    return this.changed()
+  }
+
+  createMember(input: MemberInput): TeamsSnapshot {
+    for (const t of input.teamIds ?? []) this.team(t)
+    const member: Member = {
+      id: this.newId(),
+      name: input.name,
+      color: input.color ?? MEMBER_COLORS[this.members.length % MEMBER_COLORS.length]!,
+      role: input.role ?? '',
+      engine: input.engine,
+      ...(input.model ? { model: input.model } : {}),
+      personality: input.personality ?? DEFAULT_PERSONALITY,
+      instructions: input.instructions ?? '',
+      createdAt: Date.now(),
+    }
+    this.changeTogether(() => {
+      this.members = [...this.members, member]
+      this.saveMember(member)
+      if (input.teamIds) this.setTeams(member.id, input.teamIds)
+    })
+    return this.changed()
+  }
+
+  patchMember(id: string, patch: MemberPatch): TeamsSnapshot {
+    const m = this.member(id)
+    for (const t of patch.teamIds ?? []) this.team(t)
+    const { teamIds, personality, model, ...rest } = patch
+    const next: Member = { ...m, ...rest, personality: { ...m.personality, ...personality } }
+    if (model !== undefined) {
+      if (model === null) delete next.model
+      else next.model = model
+    }
+    this.changeTogether(() => {
+      this.replaceMember(next)
+      if (teamIds) this.setTeams(id, teamIds)
+    })
+    return this.changed()
+  }
+
+  deleteMember(id: string): TeamsSnapshot {
+    this.member(id)
+    this.changeTogether(() => {
+      this.members = this.members.filter((m) => m.id !== id)
+      this.store.members.delete(id)
+      this.emit('memberDeleted', id)
+      for (const t of this.teams)
+        if (t.memberIds.includes(id) || t.leadId === id)
+          this.replaceTeam({
+            ...t,
+            memberIds: t.memberIds.filter((x) => x !== id),
+            leadId: t.leadId === id ? null : t.leadId,
+          })
+    })
+    return this.changed()
+  }
+
+  /** 팀원을 orca 세션에 묶는다(마지막으로 시작한 세션이 남는다). */
+  bindSession(id: string, session: NonNullable<Member['session']>): TeamsSnapshot {
+    this.replaceMember({ ...this.member(id), session })
+    return this.changed()
+  }
+
+  // 소속과 담당, 워크플로우를 바꾸는 동기 리스너도 같은 트랜잭션에서 실행한다.
+  // 새 팀 구성으로 틀을 계산하므로, 실패하면 교체 전 배열을 복원한다.
+  private changeTogether(write: () => undefined): void {
+    const { teams, members } = this
+    this.store.transaction(write, () => {
+      this.teams = teams
+      this.members = members
+    })
+  }
+
+  private setTeams(memberId: string, teamIds: string[]): void {
+    for (const t of this.teams) {
+      const want = teamIds.includes(t.id)
+      const has = t.memberIds.includes(memberId)
+      if (want && !has) this.replaceTeam({ ...t, memberIds: [...t.memberIds, memberId] })
+      if (!want && has)
+        this.replaceTeam({
+          ...t,
+          memberIds: t.memberIds.filter((x) => x !== memberId),
+          leadId: t.leadId === memberId ? null : t.leadId,
+        })
+    }
+  }
+
+  private checkMembers(ids: string[], leadId: string | null): void {
+    const known = new Set(this.members.map((m) => m.id))
+    const missing = ids.filter((id) => !known.has(id))
+    if (missing.length) throw new TeamBadInput(`모르는 팀원: ${missing.join(', ')}`)
+    if (leadId !== null && !ids.includes(leadId)) throw new TeamBadInput('팀장은 팀원 중에서 고른다.')
+  }
+
+  team(id: string): Team {
+    const t = this.teams.find((x) => x.id === id)
+    if (!t) throw new TeamNotFound('팀', id)
+    return t
+  }
+
+  private replaceTeam(t: Team): void {
+    this.teams = this.teams.map((x) => (x.id === t.id ? t : x))
+    this.saveTeam(t)
+  }
+
+  private replaceMember(m: Member): void {
+    this.saveMember(m)
+    this.members = this.members.map((x) => (x.id === m.id ? m : x))
+  }
+
+  private saveTeam(t: Team): void {
+    this.store.teams.save(t.id, t, t.createdAt)
+  }
+
+  private saveMember(m: Member): void {
+    this.store.members.save(m.id, m, m.createdAt)
+  }
+
+  private changed(): TeamsSnapshot {
+    const snap = this.snapshot()
+    this.emit('teams', snap)
+    return snap
+  }
+}

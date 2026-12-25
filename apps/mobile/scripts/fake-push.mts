@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Post } from '../../../packages/server/src/native-push.js'
+import type { Post } from '../../../packages/server/src/remote/native-push.js'
 
 /** 아무 데도 통하지 않는 키를 만들어 둔다. 서버가 진짜 키로 알고 서명한다. */
 export function fakePushKeys(dataDir: string): void {

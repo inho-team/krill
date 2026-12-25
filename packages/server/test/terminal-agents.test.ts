@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { terminalAgents } from '../src/terminal-agents.js'
+import { terminalAgents } from '../src/terminals/terminal-agents.js'
 import { session } from './fake-daemon.js'
 
 const one = (agent: object, over: object = {}) =>

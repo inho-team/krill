@@ -3,8 +3,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { PushService, pushPayload } from '../src/push.js'
-import { openStore } from '../src/store.js'
+import { PushService, pushPayload } from '../src/remote/push.js'
+import { openStore } from '../src/storage/store.js'
 
 function ua() {
   const e = createECDH('prime256v1')

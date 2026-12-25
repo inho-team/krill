@@ -228,7 +228,7 @@ export const talks = (): Record<string, AgentItem[]> => ({
   ],
 })
 
-/** 서버가 연결 직후 보내는 순서 그대로다(packages/server/src/ws.ts). */
+/** 서버가 연결 직후 보내는 순서 그대로다(packages/server/src/app/ws.ts). */
 export function greeting(now = 0): ServerMessage[] {
   return [
     { v: 1, type: 'hosts.changed', hosts },

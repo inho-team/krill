@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseSite, siteOf } from '../src/browser-site.js'
+import { parseSite, siteOf } from '../src/browser/browser-site.js'
 
 test.each([
   ['example.com', 'example.com'],

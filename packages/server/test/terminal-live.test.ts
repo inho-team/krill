@@ -1,9 +1,9 @@
 import { expect, test, vi } from 'vitest'
 import type { TerminalConversation } from '@pitter/protocol'
-import { terminalWatches } from '../src/terminal-live.js'
+import { terminalWatches } from '../src/terminals/terminal-live.js'
 const resolve = vi.hoisted(() => vi.fn())
 vi.mock('@pitter/orca-client', () => ({ resolveTerminalChat: resolve }))
-vi.mock('../src/daemon-links.js', () => ({ isDaemonTerminal: () => false }))
+vi.mock('../src/hosts/daemon-links.js', () => ({ isDaemonTerminal: () => false }))
 const binding = { sessionId: 's', incarnation: 'i' }
 const request = {
   v: 1,
