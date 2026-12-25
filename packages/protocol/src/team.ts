@@ -143,7 +143,9 @@ const URGENCY: MemberStatus[] = ['need', 'work', 'done', 'unknown', 'idle']
 /** 열린 세션 하나의 상태. */
 export const statusOf = (s: AgentSummary): MemberStatus =>
   s.status === 'attention' ? 'need' : s.status === 'working' ? 'work' : s.status === 'unknown' ? 'unknown' : 'done'
-const byUrgency = (a: AgentSummary, b: AgentSummary) => URGENCY.indexOf(statusOf(a)) - URGENCY.indexOf(statusOf(b))
+// 폰의 Hermes에는 toSorted가 없다.
+const mostUrgent = (all: AgentSummary[]): AgentSummary | undefined =>
+  URGENCY.flatMap((u) => all.find((s) => statusOf(s) === u) ?? [])[0]
 
 /** 메인 대화(orca 목록에 아직 있을 때만). */
 export const mainSession = (m: Bound, sessions: Sessions): AgentSummary | undefined => listed(m.session, sessions)
@@ -157,13 +159,13 @@ export function memberSession(m: Bound, sessions: Sessions): AgentSummary | unde
   const main = mainSession(m, sessions)
   const works = workSessions(m, sessions)
   const all = main ? [main, ...works] : works
-  return all.find((s) => statusOf(s) === 'need') ?? main ?? works.toSorted(byUrgency)[0]
+  return all.find((s) => statusOf(s) === 'need') ?? main ?? mostUrgent(works)
 }
 
 /** 메인 대화와 맡은 일 가운데 가장 급한 상태. 열린 세션이 없으면 Idle. */
 export function memberStatus(m: Bound, sessions: Sessions): MemberStatus {
   const main = mainSession(m, sessions)
-  const [first] = [...(main ? [main] : []), ...workSessions(m, sessions)].toSorted(byUrgency)
+  const first = mostUrgent([...(main ? [main] : []), ...workSessions(m, sessions)])
   return first ? statusOf(first) : 'idle'
 }
 
