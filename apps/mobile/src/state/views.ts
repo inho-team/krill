@@ -1,9 +1,11 @@
 import {
+  DEFAULT_ASSISTANT,
   memberSession,
   memberStatus,
   sortTickets,
   ticketKey,
   type AgentSummary,
+  type AssistantBot,
   type HostSummary,
   type Member,
   type MemberStatus,
@@ -39,6 +41,13 @@ export type BotRow = {
 
 export type BotSection = { key: string; kind: 'team' | 'teamless' | 'loose'; name?: string; rows: BotRow[] }
 export type BotsView = { assistant?: BotRow; sections: BotSection[]; needs: number }
+
+/** 비서의 설정. 옛 서버는 보내지 않으므로 그때는 고칠 수 없다. 짓지 않은 이름은 뺀다. */
+export function assistantBot(l: Lists): { bot?: AssistantBot; name?: string } {
+  const bot = l.teams?.assistantBot
+  if (!bot) return {}
+  return { bot, ...(bot.name === DEFAULT_ASSISTANT.name ? {} : { name: bot.name }) }
+}
 
 /** 세션을 부르는 이름과 있는 곳. 비서는 이름이 따로 있어 assistant만 알린다. */
 export function whoIs(l: Lists, ref: SessionRef): { name: string; assistant: boolean; host?: string; branch?: string } {

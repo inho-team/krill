@@ -163,6 +163,7 @@ import type {
   FoundFiles,
   FoundText,
   SearchTextRequest,
+  AssistantPatch,
   WriteFileRequest,
   FormatFileRequest,
   FormatFileResult,
@@ -487,6 +488,8 @@ export interface PitterClient {
     createMember(input: MemberInput): Promise<TeamsSnapshot>
     patchMember(id: string, patch: MemberPatch): Promise<TeamsSnapshot>
     deleteMember(id: string): Promise<TeamsSnapshot>
+    patchAssistant(patch: AssistantPatch): Promise<TeamsSnapshot>
+    renewAssistant(): Promise<TeamsSnapshot>
   }
   calendar: CalendarClient
   schedule: { list(): Promise<ScheduleSnapshot>; save(change: ScheduleChange): Promise<ScheduleSnapshot> }
@@ -1129,6 +1132,8 @@ export function createHttpClient(
       patchMember: (id, p) =>
         call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
       deleteMember: (id) => call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      patchAssistant: (p) => call('/api/v1/assistant', { method: 'PATCH', body: JSON.stringify(p) }),
+      renewAssistant: () => call('/api/v1/assistant/new', { method: 'POST', body: '{}' }),
     },
     calendar: {
       status: () => call('/api/v1/calendar/status'),

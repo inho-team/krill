@@ -18,6 +18,7 @@ export type Navigation = {
   jump(id: string): void
 }
 export type Viewport = {
+  wrappedCode?: Set<string>
   reply?: ((item: AgentItem) => void) | undefined
   settle(): void
   scroller: RefObject<HTMLDivElement | null>
@@ -30,7 +31,7 @@ const keyOf = (row: Row) => (Array.isArray(row) ? row[0]!.id : row.id)
 function estimate(row: Row, mobile: boolean, next: Row | undefined) {
   if (Array.isArray(row)) return mobile ? 36 : 25.125
   const lines = 1 + (row.text?.match(/\n/g)?.length ?? 0)
-  const text = lines * (mobile ? 21.54 : 20)
+  const text = lines * 20
   if (row.kind === 'user') return text + 22 + (row.text ? 28 : 0)
   if (row.kind === 'assistant') return text + (Array.isArray(next) || next?.kind === 'tool' ? -8 : row.text ? 30 : 0)
   return 20

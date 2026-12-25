@@ -1,3 +1,4 @@
+import { sendKeys } from '../agent/send-shortcut.js'
 import { MenuEditor } from './MenuEditor.js'
 import { RemotePanel, RestorePicker } from '../chrome/RemotePanel.js'
 import { ShortcutEditor } from './ShortcutEditor.js'
@@ -13,6 +14,7 @@ export function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()
   const dot = useCoarsePointer() ? 32 : 22
   const { settings, patch } = usePitterSettings()
+  const { keys, alternate, breakLine } = chatKeys(settings)
   return (
     <>
       <h3 className="settings-caption">{t('settings.display')}</h3>
@@ -132,14 +134,24 @@ export function General({ local, lang, onLang, client }: Props) {
       <MenuEditor layout={settings.newTabMenuLayout} save={(newTabMenuLayout) => void patch({ newTabMenuLayout })} />
       <h3 className="settings-caption">{t('settings.chat')}</h3>
       <div style={card}>
-        <Row title={t('settings.sendKey')} desc={t('settings.newline')} last>
+        <Row title={t('settings.chatSendShortcut')} desc={t('settings.breakLine') + ' · ' + breakLine}>
           <Segment
-            value={settings.sendKey}
-            options={[
-              { value: 'enter', label: 'Enter' },
-              { value: 'modEnter', label: modEnter() },
-            ]}
-            onPick={(sendKey) => void patch({ sendKey })}
+            value={settings.chatSendShortcut}
+            options={(['enter', 'mod-enter', 'shift-enter'] as const).map((value) => ({ value, label: keys[value] }))}
+            onPick={(chatSendShortcut) => void patch({ chatSendShortcut })}
+          />
+        </Row>
+        <Row
+          title={t('settings.chatQueueFollowUps')}
+          desc={t(settings.chatQueueFollowUps ? 'settings.sendNowHint' : 'settings.queueHint', { key: alternate })}
+          last
+        >
+          <input
+            type="checkbox"
+            aria-label={t('settings.chatQueueFollowUps')}
+            style={{ accentColor: 'var(--accent)' }}
+            checked={settings.chatQueueFollowUps}
+            onChange={(e) => void patch({ chatQueueFollowUps: e.target.checked })}
           />
         </Row>
       </div>
@@ -157,14 +169,24 @@ export function General({ local, lang, onLang, client }: Props) {
 }
 
 const modifier = () => (navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')
-const modEnter = () => modifier() + ' + Enter'
+
+function chatKeys({ chatSendShortcut: shortcut }: PitterSettings) {
+  const keys = sendKeys()
+  return {
+    keys,
+    alternate: shortcut === 'mod-enter' ? keys.alternate : keys['mod-enter'],
+    // Shift+Enter로 보내도록 바꾸면 줄바꿈은 Enter가 맡는다.
+    breakLine: shortcut === 'shift-enter' ? keys.enter : keys['shift-enter'],
+  }
+}
 
 export function Shortcuts({ local }: { local: boolean }) {
   const { t } = useI18n()
   const { settings, patch } = usePitterSettings()
+  const { keys: send, breakLine } = chatKeys(settings)
   const shortcuts = [
-    ['sendKey', settings.sendKey === 'enter' ? 'Enter' : modEnter()],
-    ['breakLine', 'Shift + Enter'],
+    ['chatSendShortcut', send[settings.chatSendShortcut]],
+    ['breakLine', breakLine],
     ['search', modifier() + ' + F'],
     ['closeDialog', 'Esc'],
   ] as const

@@ -24,7 +24,6 @@ export const HostPreferences = z
     idleCompaction: flag,
     backgroundCompaction: flag,
     claudeArtifacts: flag,
-    queueMessages: flag,
     inheritShell: flag,
     shellNames: z.array(ShellVariableName).refine((names) => new Set(names).size === names.length),
     showCiResults: flag,

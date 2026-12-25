@@ -30,6 +30,7 @@ export function RemoveCard({
   body,
   busy,
   disabled,
+  confirm,
   onCancel,
   onRemove,
 }: {
@@ -37,6 +38,8 @@ export function RemoveCard({
   body: string
   busy: boolean
   disabled: boolean
+  /** 지우는 일이 아니면 그 일의 이름. */
+  confirm?: string
   onCancel(): void
   onRemove(): void
 }) {
@@ -45,7 +48,7 @@ export function RemoveCard({
       <Text kind="row-title" color="strong" accessibilityRole="header">
         {title}
       </Text>
-      <Text kind="support" color="need">
+      <Text kind="support" color={confirm ? 'muted' : 'need'}>
         {body}
       </Text>
       <View style={{ flexDirection: 'row', gap: SIZES['space.2'] }}>
@@ -53,7 +56,13 @@ export function RemoveCard({
           <Button label={t('changes.cancel')} onPress={onCancel} />
         </View>
         <View style={{ flex: 1 }}>
-          <Button kind="danger" label={t('bot.remove')} busy={busy} disabled={disabled} onPress={onRemove} />
+          <Button
+            kind={confirm ? 'primary' : 'danger'}
+            label={confirm ?? t('bot.remove')}
+            busy={busy}
+            disabled={disabled}
+            onPress={onRemove}
+          />
         </View>
       </View>
     </Card>

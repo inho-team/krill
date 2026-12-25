@@ -267,6 +267,7 @@ test('설정 저장이 열린 채팅의 추천 구독을 전환하고 추천만 
       })
       expect(response.ok).toBe(true)
     }
+    await save(false)
     t.send({ type: 'agent.attach', reqId: 'r1', hostId: t.hostId, sessionId: 's1', promptSuggestions: true })
     await t.until(() => t.fake.agentStreams.length > 0)
     expect(t.fake.agentStreams[0]!.suggestions).toBe(false)

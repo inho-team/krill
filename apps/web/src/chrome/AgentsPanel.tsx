@@ -229,7 +229,7 @@ export function spaceOpener(
   return one && onSpace ? { onSpace: () => onSpace(one.id) } : {}
 }
 
-const iconBtn = (extra: CSSProperties = {}): CSSProperties => ({
+export const iconBtn = (extra: CSSProperties = {}): CSSProperties => ({
   width: 26,
   height: 26,
   flex: 'none',

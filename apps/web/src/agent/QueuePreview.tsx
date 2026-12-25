@@ -1,8 +1,20 @@
-import { useId, useLayoutEffect, useState, useRef } from 'react'
+import { useId, useLayoutEffect, useState, useRef, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
-import { ChevronDown } from '../theme/icons.js'
+import { ChevronDown } from 'lucide-react'
 
-export function QueuePreview({ text, mobile, files }: { text: string; mobile: boolean; files: string[] | undefined }) {
+export function QueuePreview({
+  text,
+  mobile,
+  files,
+  tools,
+  send,
+}: {
+  tools: ReactNode
+  send: ReactNode
+  text: string
+  mobile: boolean
+  files: string[] | undefined
+}) {
   const { t } = useI18n()
   const id = useId()
   const ref = useRef<HTMLSpanElement>(null)
@@ -19,8 +31,8 @@ export function QueuePreview({ text, mobile, files }: { text: string; mobile: bo
   }, [text, mobile])
   const show = expanded && !mobile
   return (
-    <div className="queue-preview">
-      <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+    <div className="queue-preview" data-expanded={show || undefined}>
+      <div className="queue-text" style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <span
           ref={ref}
           hidden={show}
@@ -42,16 +54,22 @@ export function QueuePreview({ text, mobile, files }: { text: string; mobile: bo
         )}
         {files?.length ? <div className="queue-files">{files.join(', ')}</div> : null}
       </div>
-      {!mobile && (clipped || show) && (
-        <button
-          type="button"
-          aria-label={t(show ? 'queue.collapse' : 'queue.full')}
-          aria-expanded={show}
-          aria-controls={show ? id : undefined}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <ChevronDown size={14} style={{ transform: show ? 'rotate(180deg)' : '' }} />
-        </button>
+      {!mobile && (
+        <div className="queue-tools">
+          <div className="queue-extra">{tools}</div>
+          {(clipped || show) && (
+            <button
+              type="button"
+              aria-label={t(show ? 'queue.collapse' : 'queue.full')}
+              aria-expanded={show}
+              aria-controls={show ? id : undefined}
+              onClick={() => setExpanded(!expanded)}
+            >
+              <ChevronDown size={14} style={{ transform: show ? 'rotate(180deg)' : '' }} />
+            </button>
+          )}
+          {send}
+        </div>
       )}
     </div>
   )

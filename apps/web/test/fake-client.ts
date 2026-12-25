@@ -728,6 +728,14 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         )
         return snap()
       },
+      patchAssistant: async (p) => {
+        teamCalls.push(`patchAssistant:${JSON.stringify(p)}`)
+        return snap()
+      },
+      renewAssistant: async () => {
+        teamCalls.push('renewAssistant')
+        return snap()
+      },
       deleteMember: async (id) => {
         teamCalls.push(`deleteMember:${id}`)
         teams.members = teams.members.filter((m) => m.id !== id)

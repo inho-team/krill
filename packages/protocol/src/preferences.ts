@@ -177,7 +177,7 @@ export const PREFERENCE_OPTIONS = {
   nativeChatOpenedPullRequests: enabled,
   nativeChatContinueInTerminalButton: enabled,
   rememberCodexChatPicks: toggle,
-  nativeChatPromptSuggestions: toggle,
+  nativeChatPromptSuggestions: enabled,
   nativeChatLinkPreviews: enabled,
   nativeChatMarkNewMessages: enabled,
   nativeChatWidth: ['comfortable', 'wide', 'full'],

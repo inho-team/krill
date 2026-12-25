@@ -156,7 +156,6 @@ export const hostGroups = {
     'autoName',
     'resumeChats',
     'antigravityNaming',
-    'queueMessages',
     'inheritShell',
     'shellNames',
     'autoContinue',

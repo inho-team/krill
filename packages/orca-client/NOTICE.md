@@ -1,5 +1,7 @@
 # 출처 고지
 
+웹 작성창은 Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `src/shared/native-chat/input/composer/native-chat-markdown-{lines,list-items,line-edits}.ts`와 편집 시험을 `apps/web/src/agent`와 `apps/web/test`에 옮겼다. 아래 MIT 라이선스가 적용된다.
+
 `@pitter/orca-client`는 orca(https://github.com/stablyai/orca)의 클라이언트 코드를 고정 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 클론(`docs/references/orca`, 커밋하지 않음)에서 직접 import해 esbuild로 묶는다(`src/orca.ts`, `scripts/bundle.mjs`). 코드는 저장소에 복사하지 않았다. 묶을 때 클론이 고정 커밋인지 확인하고, 다르면 멈춘다.
 
 클론 준비: `git clone https://github.com/stablyai/orca docs/references/orca && git -C docs/references/orca checkout 2bff2a6317e7cfbd7edc011fe96d4649975b696e` orca의 라이선스는 아래와 같다.

@@ -190,4 +190,5 @@ export {
   terminalChatTarget,
   readTerminalChat,
   sendTerminalChat,
+  stopTerminalChat,
 } from './terminal-chat.js'

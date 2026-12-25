@@ -9,7 +9,13 @@ test('settings start at defaults and PATCH keeps other fields', async () => {
   const after = (await (await req('/api/v1/settings')).json()) as typeof DEFAULT_SETTINGS
   expect(after.notify).toEqual({ ...DEFAULT_SETTINGS.notify, dnd: true })
   expect(after.theme).toBe('dark')
-  const input = { theme: 'light', sendKey: 'modEnter', cursorBlink: false, cursorStyle: 'bar', scrollback: 10000 }
+  const input = {
+    theme: 'light',
+    chatSendShortcut: 'mod-enter',
+    cursorBlink: false,
+    cursorStyle: 'bar',
+    scrollback: 10000,
+  }
   await req('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(input) })
   const again = (await (await req('/api/v1/settings')).json()) as typeof DEFAULT_SETTINGS
   expect(again).toMatchObject({ ...input, notify: { dnd: true } })

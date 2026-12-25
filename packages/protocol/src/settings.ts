@@ -51,6 +51,8 @@ export type NewTabMenuLayout = z.infer<typeof NewTabMenuLayout>
 const Fields = {
   ...ColorFields,
   ...PreferenceFields,
+  chatSendShortcut: z.enum(['enter', 'mod-enter', 'shift-enter']),
+  chatQueueFollowUps: z.boolean(),
   theme: z.enum(['dark', 'light', 'system']),
   leftSidebarAppearanceMode: z.enum(['default', 'tinted', 'match-terminal']),
   leftSidebarTintColor: z.string().regex(/^#[a-fA-F0-9]{6}$/),
@@ -69,7 +71,6 @@ const Fields = {
   newTabMenuLayout: NewTabMenuLayout,
   appRailAutoHide: z.boolean(),
   accent: z.enum(ACCENTS),
-  sendKey: z.enum(['enter', 'modEnter']),
   cursorStyle: z.enum(['block', 'bar', 'underline']),
   cursorBlink: z.boolean(),
   scrollback: z.number().int().min(1000).max(50000),
@@ -89,6 +90,8 @@ export type PitterSettings = z.infer<typeof PitterSettings>
 export const DEFAULT_SETTINGS: PitterSettings = {
   ...defaultTerminalColors,
   ...DEFAULT_PREFERENCES,
+  chatSendShortcut: 'enter',
+  chatQueueFollowUps: true,
   theme: 'dark',
   leftSidebarAppearanceMode: 'default',
   leftSidebarTintColor: '#18181b',
@@ -106,7 +109,6 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   accent: ACCENTS[0],
   terminalFont: 'system',
   terminalSize: 14,
-  sendKey: 'enter',
   cursorStyle: 'block',
   cursorBlink: true,
   terminalWordSeparator: defaultWordSeparator,

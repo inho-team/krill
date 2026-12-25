@@ -1,22 +1,20 @@
 import { voiceGesture } from '../voice/gesture.js'
-
+import { ComposerPrimary } from './ComposerPrimary.js'
+import type { SendControls } from './use-send-shortcut.js'
 import { ComposerToolbar } from './ComposerToolbar.js'
 import { EngineMark } from './EngineMark.js'
 import { useI18n } from '../i18n/index.js'
 import { VoiceSetup } from '../voice/VoiceSetup.js'
 import { isMode } from './PermissionMenu.js'
 import {
-  ArrowUp,
   ChevronDown,
   FilePenLine,
   Hand,
-  Loader2,
   Mic,
   Plus,
   Settings2,
   ShieldAlert,
   ShieldCheck,
-  Square,
   X as CloseIcon,
 } from 'lucide-react'
 import type { useDictation } from '../voice/use-dictation.js'
@@ -28,11 +26,11 @@ type Props = {
   ready: boolean
   hasDraft: boolean
   attach: () => void
-  send: () => void
+  controls: SendControls
   voice: ReturnType<typeof useDictation>
   setNote: (note: string | undefined) => void
 }
-export function ComposerActions({ p, sending, ready, hasDraft, attach, send, voice, setNote }: Props) {
+export function ComposerActions({ p, sending, ready, hasDraft, attach, controls, voice, setNote }: Props) {
   const { t } = useI18n()
   const listening = voice.state !== 'idle'
   const mode = isMode(p.permission) ? p.permission : undefined
@@ -166,32 +164,6 @@ export function ComposerActions({ p, sending, ready, hasDraft, attach, send, voi
       </div>
     </>
   )
-  const stops = p.working && !hasDraft
-  const primary = (
-    <button
-      data-composer-action={stops ? 'stop' : 'send'}
-      aria-label={stops ? t('agent.stop', { agent: p.agentName }) : t('agent.send')}
-      aria-busy={sending || undefined}
-      title={stops ? t('agent.stopTitle') : t('agent.send')}
-      disabled={!stops && !ready}
-      onMouseDown={(e) => {
-        e.preventDefault()
-        const button = e.currentTarget
-        const active = button.ownerDocument.activeElement?.closest('[data-composer]')
-        if (e.button === 0 && active && !active.contains(button))
-          button.closest('[data-composer]')?.querySelector('textarea')?.focus({ preventScroll: true })
-      }}
-      onClick={(e) => {
-        // 전송 직후 같은 자리가 정지로 바뀐다. 더블클릭의 두 번째 입력은 무시한다.
-        if (e.detail > 1) return
-        if (stops) p.onStop()
-        else send()
-      }}
-      style={{ width: size, height: size, marginLeft: p.compact ? 4 : 10 }}
-    >
-      {stops ? <Square size={14} fill="currentColor" /> : sending ? <Loader2 size={16} /> : <ArrowUp size={16} />}
-    </button>
-  )
   return (
     <ComposerToolbar
       mobile={!!p.compact}
@@ -215,7 +187,9 @@ export function ComposerActions({ p, sending, ready, hasDraft, attach, send, voi
         p.contextPercent !== undefined && <ContextRing percent={p.contextPercent} size={p.compact ? size : 28} />
       }
       voice={voiceAction()}
-      primary={primary}
+      primary={
+        <ComposerPrimary p={p} sending={sending} ready={ready} hasDraft={hasDraft} controls={controls} size={size} />
+      }
     />
   )
 }

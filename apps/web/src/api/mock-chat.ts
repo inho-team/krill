@@ -5,6 +5,7 @@ export type MockChat = {
   delivery?: 'delayed' | 'unconfirmed' | 'lost-enter' | 'late-enter'
   claudeTerminal?: boolean
   terminalAttention?: boolean
+  terminalWork?: 'working' | 'attention' | 'unknown'
   terminalOutput?: string
   cwd?: string
   echoInput?: boolean
@@ -253,6 +254,12 @@ export function mockChat(kind: string | null): MockChat | undefined {
         { kind: 'assistant', id: 'answer', revision: 1, text: '변경 사항을 올렸습니다.' },
       ],
     }
+  if (kind === 'terminal-stop' || kind === 'terminal-stop-unknown' || kind === 'terminal-request')
+    return {
+      working: true,
+      items: [user],
+      terminalWork: kind === 'terminal-request' ? 'attention' : kind === 'terminal-stop' ? 'working' : 'unknown',
+    }
   return terminalExample(kind) ?? transcriptExample(kind) ?? interactionExample(kind)
 }
 
@@ -440,6 +447,8 @@ function interactionExample(kind: string | null): MockChat | undefined {
       working: true,
     }
   if (kind === 'questions') return { items: questions, working: true }
+  if (kind === 'queue-held')
+    return { items: work, working: true, queue: { ...queue, messages: [queue.messages[3]!, queue.messages[0]!] } }
   if (kind === 'queue') return { items: work, working: true, queue }
   if (kind === 'paused') return { items: work, working: false, queue: { ...queue, paused: true } }
   if (kind === 'terminal-images') {

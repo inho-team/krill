@@ -64,8 +64,13 @@ import {
   type VideoJobCreate,
   type VideoStatus,
   ticketPrompt,
+  DEFAULT_ASSISTANT,
+  type AssistantBinding,
+  type AssistantBot,
+  type AssistantPatch,
   type TreeRepo,
 } from '@pitter/protocol'
+import { assistantLook, syncAssistantTabs } from './assistant-tab.js'
 import { sessionLayout } from './session-layout.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
@@ -279,6 +284,9 @@ export const shownPane = (tab: TerminalTab): Pane | undefined =>
 export type PitterState = {
   disconnected: boolean
   assistant?: TeamsSnapshot['assistant']
+  assistantBot: AssistantBot
+  /** 새 대화로 시작하기 전의 비서 대화들. */
+  assistantPast: AssistantBinding[]
   hosts: HostSummary[]
   trees: Record<string, TreeRepo[]>
   tabs: Tab[]
@@ -372,6 +380,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     drafts: {},
     teams: [],
     members: [],
+    assistantBot: DEFAULT_ASSISTANT,
+    assistantPast: [],
     tickets: [],
     notes: [],
     workflows: [],
@@ -496,8 +506,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   /** 팀·팀원 바꾸기: 돌아온 스냅샷을 바로 건다. 실패는 알리고 다시 던진다(대화상자가 닫히지 않게). */
   const teamsCall = async (p: Promise<TeamsSnapshot>): Promise<void> => {
     try {
-      const snap = await p
-      set({ teams: snap.teams, members: snap.members })
+      setTeams(await p)
     } catch (e) {
       notify(e)
       throw e
@@ -604,14 +613,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   }
 
   // 메인 세션은 목록이 늦게 도착해도 팀 스냅샷의 바인딩으로 복구한다.
-  const syncAssistant = (assistant: TeamsSnapshot['assistant']) => {
-    if (!assistant) return
-    const tabs = state.tabs.map((t): Tab =>
-      t.kind === 'agent' && (t.assistant || (t.hostId === assistant.hostId && t.sessionId === assistant.sessionId))
-        ? { ...t, ...assistant, assistant: true, agent: 'codex', title: 'Pitter', pendingText: undefined }
-        : t,
-    )
-    set({ assistant, tabs })
+  const setTeams = (snap: TeamsSnapshot) => {
+    const { teams, members, assistant, assistantBot = DEFAULT_ASSISTANT, assistantPast = [] } = snap
+    const tabs = syncAssistantTabs(state.tabs, { assistant, assistantBot, agents: state.agents })
+    set({ teams, members, assistant, assistantBot, assistantPast, tabs })
   }
   const onMessage = (m: ServerMessage) => {
     switch (m.type) {
@@ -647,8 +652,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         break
       case 'teams.changed':
         teamsPushed = true
-        syncAssistant(m.assistant)
-        set({ teams: m.teams, members: m.members })
+        setTeams(m)
         return
       case 'hosts.changed': {
         hostsPushed = true
@@ -700,10 +704,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             ]
           : m.sessions
         sessionsOf.set(m.hostId, trackPromptIdle(sessionsOf.get(m.hostId) ?? [], sessions, Date.now()))
+        const agents = { ...state.agents, [m.hostId]: marked(m.hostId, state.computerAsks) }
+        const titled = syncAgentTitles(state.tabs, m.hostId, sessions)
         set({
-          agents: { ...state.agents, [m.hostId]: marked(m.hostId, state.computerAsks) },
+          agents,
           agentsAvailable: { ...state.agentsAvailable, [m.hostId]: m.available },
-          tabs: syncAgentTitles(state.tabs, m.hostId, sessions),
+          // 대화가 있는 비서 탭은 그 세션의 에이전트를 따른다.
+          tabs: state.assistant?.hostId === m.hostId ? syncAssistantTabs(titled, { ...state, agents }) : titled,
         })
         break
       }
@@ -880,10 +887,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       void client.teams
         .list()
         .then((snap) => {
-          if (!teamsPushed) {
-            syncAssistant(snap.assistant)
-            set({ teams: snap.teams, members: snap.members })
-          }
+          if (!teamsPushed) setTeams(snap)
         })
         .catch(notify)
       void client.tickets
@@ -1495,10 +1499,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       openTab({
         kind: 'agent',
         id: newId('tab'),
-        agent: 'codex',
-        title: 'Pitter',
-        assistant: true,
-        ...(main ?? { hostId, model: 'GPT-6.2-Sol', effort: 'High' }),
+        hostId,
+        ...assistantLook(state),
       })
       return true
     },
@@ -1587,6 +1589,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     createMember: (input: MemberInput) => teamsCall(client.teams.createMember(input)),
     patchMember: (id: string, p: MemberPatch) => teamsCall(client.teams.patchMember(id, p)),
     deleteMember: (id: string) => teamsCall(client.teams.deleteMember(id)),
+    patchAssistant: (p: AssistantPatch) => teamsCall(client.teams.patchAssistant(p)),
+    /** 비서와 새 대화로 시작한다. 앞 대화는 닫지 않는다. */
+    renewAssistant: () => teamsCall(client.teams.renewAssistant()),
     /** 메모를 달고 고치고 지운다. 실패하면 알리고 false를 준다(쓰던 글을 지우지 않게). */
     addNote: (input: NoteInput) => notesCall(client.notes.create(input)),
     editNote: (id: string, text: string) => notesCall(client.notes.edit(id, text)),
@@ -1925,7 +1930,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
      * 보낸다. 세션이 아직 없으면 첫 메시지로 만든다. 보냈으면 true, 세션을 만드는 중이거나 탭을 모르면 false.
      * 파일이 있으면 기기에 다 올라간 뒤에 답하고, 실패하면 알리고 false를 준다.
      */
-    sendAgent: (tabId: string, text: string, files: File[] = []): boolean | Promise<boolean> => {
+    sendAgent: (tabId: string, text: string, files: File[] = [], queue = true): boolean | Promise<boolean> => {
       const tab = agentTab(tabId)
       if (
         !tab ||
@@ -1938,13 +1943,14 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         notify(new Error('agent.create: 워크트리를 모른다'))
         return false
       }
+      const delivery = queue ? {} : { immediate: true as const }
       const post = (held?: string[]): Promise<boolean> => {
         const reqId = newId('req')
         const extra = { reqId, text, ...(held ? { files: held } : {}) }
         const done = request(reqId)
         const picks = tab.permissionMode ? { permissionMode: tab.permissionMode } : {}
         if (tab.sessionId)
-          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, ...extra })
+          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, ...delivery, ...extra })
         else if (tab.assistant) client.send({ v: 1, type: 'agent.assistant', hostId: tab.hostId, ...extra, ...picks })
         else
           client.send({
@@ -1971,7 +1977,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       }
       if (!files.length) {
         if (tab.sessionId) {
-          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, text })
+          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, ...delivery, text })
           return true
         }
         patchTab(tabId, { pendingText: text })

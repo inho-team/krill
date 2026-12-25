@@ -32,7 +32,7 @@ async function setup(fresh = false, modified = false) {
   fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
   if (fresh) store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')
   else store.attachAgent('h1', 's1')
-  if (modified) fake.settings = { ...fake.settings, sendKey: 'modEnter' }
+  if (modified) fake.settings = { ...fake.settings, chatSendShortcut: 'mod-enter' }
   render(
     <SettingsProvider client={fake.client} hosts={[]} notify={() => undefined}>
       <Pane store={store} />
@@ -202,9 +202,9 @@ test('조합 중이거나 보조 키가 없으면 보내지 않는다', async ()
   fireEvent.change(box(), { target: { value: '확인' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
   fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, isComposing: true })
-  fireEvent.keyDown(box(), { key: 'Enter', metaKey: true, shiftKey: true })
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true })
   expect(last('agent.send')).toBeUndefined()
-  fireEvent.keyDown(box(), { key: 'Enter', metaKey: true })
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true })
   await flush()
   expect(last('agent.send')).toMatchObject({ text: '확인' })
 })
@@ -299,6 +299,20 @@ test('첨부에서 문서를 빼고 그림만 세며, 같은 이름의 앞 그�
   await flush()
   expect(fake.held.map((f) => f.name)).toEqual(['a.pdf', '그림.png'])
   expect(last('agent.send')).toMatchObject({ text: '추가 앞 [Image #1] 뒤' })
+})
+
+test('번호 목록을 이어 쓰고 다음 항목을 다시 매겨도 사이의 그림 참조는 유지한다', async () => {
+  const { last } = await setup()
+  const field = box()
+  fireEvent.change(field, { target: { value: '1. 첫 글\n2. 첨부\n3. 다음 글' } })
+  field.setSelectionRange(12, 12)
+  pick(new File(['x'], '그림.png', { type: 'image/png' }))
+  field.setSelectionRange(6, 6)
+  fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
+  expect(field.selectionStart).toBe(10)
+  fireEvent.click(button('보내기'))
+  await flush()
+  expect(last('agent.send')).toMatchObject({ text: '1. 첫 글\n2. \n3. 첨부 [Image #1]\n4. 다음 글' })
 })
 
 test('첨부를 지워도 직접 쓴 같은 번호와 코드 안의 번호는 보존한다', async () => {

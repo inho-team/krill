@@ -32,7 +32,6 @@ const fields = {
   idleCompaction: ['nativeChatIdleCompaction', 'host'],
   backgroundCompaction: ['nativeChatBackgroundCompaction', 'host'],
   claudeArtifacts: ['nativeChatClaudeArtifactTool', 'host'],
-  queueMessages: ['nativeChatQueueFollowUps', 'direct'],
   inheritShell: ['nativeChatInheritShellEnvironment', 'host'],
   shellNames: ['nativeChatShellEnvironmentVariables', 'host'],
   showCiResults: ['nativeChatCiResultLines', 'direct'],

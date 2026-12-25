@@ -19,6 +19,7 @@ import { drafts, useDraft } from '../src/state/device-drafts'
 import { gate } from '../src/state/press'
 import { modelNow } from '../src/state/talk'
 import { homeOf, type SessionRef, type SpaceRef } from '../src/state/views'
+import { assistantName } from '../src/ui/names'
 import { PickedList, UploadFailed, useAttachments } from '../src/ui/attach'
 import { talkDraft, whyFailed } from '../src/ui/composer'
 import { Choice, Field } from '../src/ui/field'
@@ -170,7 +171,7 @@ export default function New() {
     (who?.kind === 'agent'
       ? t('new.noBot', { agent: agentName(who.agent) })
       : who?.kind === 'assistant'
-        ? t('new.assistant')
+        ? assistantName(lists)
         : t('new.pick'))
   return (
     <Screen sheet linked title={t('new.title')}>
@@ -208,7 +209,7 @@ export default function New() {
             <>
               {assistantHost(lists) !== undefined && (
                 <Choice
-                  label={t('new.assistant')}
+                  label={assistantName(lists)}
                   help={t('new.assistantHelp')}
                   on={who?.kind === 'assistant'}
                   onPress={() => {

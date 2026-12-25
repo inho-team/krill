@@ -339,10 +339,11 @@ function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {
   const mobile = useContext(Mobile)
   const source = useContext(Visuals)
   const { settings } = usePitterSettings()
-  if (!item.parts) return <Markdown text={item.text ?? ''} />
+  if (!item.parts) return <Markdown source={JSON.stringify([item.id, 0])} text={item.text ?? ''} />
   return item.parts.map((p, i) => {
     // 쓰이는 중인 그림 줄의 기호는 깜박이지 않게 감춘다.
-    if (p.kind === 'text') return p.pending && writing ? null : <Markdown key={i} text={p.text} />
+    if (p.kind === 'text')
+      return p.pending && writing ? null : <Markdown source={JSON.stringify([item.id, i])} key={i} text={p.text} />
     if (!settings.nativeChatInlineVisuals)
       return (
         <span key={i} className="mono">

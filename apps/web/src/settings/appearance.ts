@@ -18,20 +18,40 @@ export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLig
   root.style.setProperty('--chat-code-size', s.nativeChatCodeFontSize + 'px')
 }
 
+const systemFallbacks = [
+  'SF Mono',
+  'Menlo',
+  'Monaco',
+  'Cascadia Mono',
+  'Consolas',
+  'DejaVu Sans Mono',
+  'Liberation Mono',
+  'Symbols Nerd Font Mono',
+  'MesloLGS Nerd Font',
+  'JetBrainsMono Nerd Font',
+  'Hack Nerd Font',
+  'monospace',
+]
+
 export function terminalFontOf(
   s: PitterSettings,
   platform = navigator.platform,
 ): { fontFamily: string; fontSize: number } {
   const base = "'JetBrains Mono', ui-monospace, monospace"
-  const system = platform.startsWith('Win')
-    ? "'Cascadia Mono', Consolas"
+  // WebKit에서는 대체 글꼴의 순서가 한글과 전각 문장 부호의 모양에도 영향을 준다.
+  const primary = platform.startsWith('Win')
+    ? 'Cascadia Mono'
     : platform.startsWith('Linux')
-      ? "'DejaVu Sans Mono', 'Liberation Mono'"
-      : "'SF Mono', Menlo, Monaco"
+      ? 'DejaVu Sans Mono'
+      : 'SF Mono'
+  const first = primary === 'Cascadia Mono' ? [primary, 'Consolas'] : [primary]
+  const system = [...first, ...systemFallbacks.filter((name) => !first.includes(name))]
+    .map((name) => (name.includes(' ') ? `'${name}'` : name))
+    .join(', ')
   return {
     fontFamily:
       s.terminalFont === 'system'
-        ? system + ', ' + base
+        ? system
         : s.terminalFont === 'jetbrains'
           ? base
           : (s.terminalFont === 'd2coding' ? 'D2Coding' : s.terminalFont) + ', ' + base,

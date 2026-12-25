@@ -25,6 +25,7 @@ const Source = z.string().regex(/^[a-f0-9]{64}$/)
 const Watch = { v: z.literal(1), ...Ref, watchId: z.string().min(1).max(128) }
 const ChatAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('probe') }),
+  z.strictObject({ kind: z.literal('stop'), binding: Binding, agent: z.string().min(1) }),
   z.object({
     kind: z.literal('read'),
     binding: Binding,

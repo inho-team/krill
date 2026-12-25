@@ -4,24 +4,31 @@ import type { AgentSession } from '../api/store.js'
 import { ChatFiles } from './ChatFiles.js'
 import { revealMessage } from './reply.js'
 import type { Navigation } from './VirtualRows.js'
-import { QuestionCard } from './QuestionCard.js'
+import { PendingPrompts } from './PendingPrompts.js'
 import { useDockFit } from './use-dock-fit.js'
-import { ApprovalCard } from './ApprovalCard.js'
 import { TurnActivity, useChatVisible, useNewMessages } from './ChatProgress.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { ToolOutputContext } from './ToolLines.js'
 import { Transcript } from './Transcript.js'
-import { callTargets, type AgentItem, type AgentAnswer, type AgentModel, type PermissionMode } from '@pitter/protocol'
+import {
+  callTargets,
+  visibleRequest,
+  type AgentItem,
+  type AgentAnswer,
+  type AgentModel,
+  type PermissionMode,
+} from '@pitter/protocol'
 import { useEffectEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
 import { AgentItems, type VisualSource } from './AgentItems.js'
-import { visibleRequest } from './Assistant.js'
+import { assistantName } from './Assistant.js'
 import { Composer, type ComposerHandle } from './Composer.js'
 import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
 import { PermissionMenu } from './PermissionMenu.js'
+import { canSendHead } from './queue-send.js'
 import { QueueList } from './QueueList.js'
 import { useStick } from './use-stick.js'
 
@@ -73,6 +80,7 @@ export function AgentPane({
   const people = useMemo(() => callTargets({ teams, members }), [teams, members])
   const scroller = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
+  const queueControls = useRef<{ sendHead(): void }>(null)
   useLayoutEffect(() => {
     if (!active) return
     const quote = store.takeAgentQuote(tab)
@@ -254,9 +262,11 @@ export function AgentPane({
               text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
             },
           ]
-        : tab.assistant
-          ? view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
-          : view.items,
+        : // 새 대화로 시작하기 전의 비서 대화도 안내를 뺀다. 글이 바뀌지 않으면 같은 값을 써서 다시 그리지 않는다.
+          view.items.map((i) => {
+            const text = i.kind === 'user' && i.text ? visibleRequest(i.text) : i.text
+            return text === i.text ? i : { ...i, text }
+          }),
     [view.items, tab.pendingText, tab.assistant],
   )
   const pending = useMemo(
@@ -391,7 +401,10 @@ export function AgentPane({
       <div ref={dock} className="chat-dock" data-prompts={pending.length || undefined}>
         {view.queue && (
           <QueueList
+            ref={queueControls}
             queue={view.queue}
+            agent={tab.agent}
+            working={view.working}
             tight={tight}
             mobile={mobile}
             disabled={offline || !!ended}
@@ -400,34 +413,14 @@ export function AgentPane({
             {...(tab.assistant ? { visible: visibleRequest } : {})}
           />
         )}
-        {pending.length > 0 && (
-          <div className="approval-dock">
-            {pending.map((item) => {
-              const key = JSON.stringify([hostId, sessionId, item.id, item.revision])
-              const disabled = !active || offline || !!ended
-              return item.kind === 'question' ? (
-                <QuestionCard
-                  key={key}
-                  docked
-                  item={item}
-                  ask={item.ask!}
-                  mobile={mobile}
-                  disabled={disabled}
-                  onAnswer={onAnswer}
-                />
-              ) : (
-                <ApprovalCard
-                  key={key}
-                  item={item}
-                  approval={item.approval!}
-                  mobile={mobile}
-                  disabled={disabled}
-                  onApprove={onApprove}
-                />
-              )
-            })}
-          </div>
-        )}
+        <PendingPrompts
+          scope={[hostId, sessionId]}
+          items={pending}
+          mobile={mobile}
+          disabled={!active || offline || !!ended}
+          onApprove={onApprove}
+          onAnswer={onAnswer}
+        />
         <Composer
           recallItems={view.items.length ? transcript : undefined}
           ref={composer}
@@ -445,7 +438,7 @@ export function AgentPane({
           {...(sessionId && active && !offline && !ended ? { commands: store.agentCommands, hostId, sessionId } : {})}
           agent={tab.agent}
           fixedModel={!!tab.assistant && !sessionId}
-          agentName={tab.assistant ? t('assistant.name') : tab.memberId ? tab.title : engineOf(tab.agent).name}
+          agentName={tab.assistant ? assistantName(tab.title, t) : tab.memberId ? tab.title : engineOf(tab.agent).name}
           working={!offline && !ended && view.working}
           escapeStops={active && pending.length === 0}
           busy={offline || !!ended || tab.pendingText !== undefined}
@@ -501,9 +494,12 @@ export function AgentPane({
           onPermissionClick={() => toggle('permission')}
           voice={voice}
           compact={mobile}
-          onSend={(text, files) => {
+          {...(view.queue && canSendHead(view.queue, tab.agent, view.working) && active && !pending.length
+            ? { onSendHead: () => queueControls.current?.sendHead() }
+            : {})}
+          onSend={(text, files, queue) => {
             if (settings.nativeChatScrollToLatestOnSend) stick.follow()
-            return store.sendAgent(tab.id, text, files)
+            return store.sendAgent(tab.id, text, files, queue)
           }}
           onStop={() => store.stopAgent(tab.id)}
         />

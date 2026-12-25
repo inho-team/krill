@@ -2,7 +2,7 @@ import { mockHistory } from './mock-history.js'
 import { mockMcp } from './mock-mcp.js'
 import type { VisibilityFields } from '@pitter/protocol'
 import { isLaunchAction } from '@pitter/protocol'
-import { applyChannelAction, emptyChannels } from '@pitter/protocol'
+import { applyChannelAction, DEFAULT_ASSISTANT, emptyChannels } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
   SshDetail,
@@ -815,6 +815,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   const terminalOptions = new Map<string, { model: string; effort: string }>()
   const heldNames = new Map<string, string>()
   const publishedAt = new Map<string, number>()
+  const stopped = new Set<string>()
   const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
   const shells = new Map<string, ShellChoice>()
@@ -844,7 +845,6 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     const values: HostPreferenceState['values'] = {
       autoName: id === 'mac',
       agentSurface: 'chat',
-      queueMessages: true,
       inheritShell: true,
       shellNames: [],
       showCiResults: true,
@@ -893,9 +893,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     hostPrefs.set(id, state)
     return state
   }
-  let settings: PitterSettings = chat?.promptSuggestion
-    ? { ...DEFAULT_SETTINGS, nativeChatPromptSuggestions: true }
-    : DEFAULT_SETTINGS
+  let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('soloChat'))
     teams.members = teams.members.map((m) => {
@@ -1832,6 +1830,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       patchMember: async (id, p) => {
         const { teamIds, personality, model, ...rest } = p
         teams = {
+          ...teams,
           teams: teamIds
             ? teams.teams.map((t) => ({
                 ...t,
@@ -1847,6 +1846,17 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           ),
         }
         return teams
+      },
+      patchAssistant: async ({ personality, model, effort, ...rest }) => {
+        const now = teams.assistantBot ?? DEFAULT_ASSISTANT
+        const picked = { ...now, ...rest, personality: { ...now.personality, ...personality } }
+        if (model !== undefined) picked.model = model ?? undefined
+        if (effort !== undefined) picked.effort = effort ?? undefined
+        return (teams = { ...teams, assistantBot: picked })
+      },
+      renewAssistant: async () => {
+        const { assistant, assistantPast = [], ...rest } = teams
+        return (teams = assistant ? { ...rest, assistantPast: [assistant, ...assistantPast] } : teams)
       },
       deleteMember: async (id) => {
         // 서버처럼 그 팀원의 티켓을 미배정으로 돌린다.
@@ -2203,6 +2213,14 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         const { hostId, terminalId, reqId, action } = m
         const key = JSON.stringify([hostId, terminalId])
         const options = terminalOptions.get(key) ?? { model: 'opus', effort: 'medium' }
+        if (action.kind === 'stop') {
+          if (chat?.terminalWork === 'unknown') {
+            emit({ v: 1, type: 'error', reqId, code: 'unconfirmed', message: 'No response' })
+            return
+          }
+          if (action.binding.sessionId === key && action.binding.incarnation === 'mock' && action.agent === 'codex')
+            stopped.add(key)
+        }
         if (chat?.claudeTerminal && action.kind === 'send') {
           if (action.text === '/model haiku') terminalOptions.set(key, { ...options, model: 'haiku' })
           if (action.text === '/model sonnet') {
@@ -2251,7 +2269,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                   sessionId: key,
                   incarnation: 'mock',
                   agent: chat.claudeTerminal ? 'claude' : 'codex',
-                  status: 'idle',
+                  status:
+                    !chat.terminalWork || stopped.has(key)
+                      ? 'idle'
+                      : chat.terminalWork === 'attention'
+                        ? 'attention'
+                        : 'working',
                   ...(action.kind === 'probe'
                     ? {
                         commands: [

@@ -1,3 +1,5 @@
+import { registerMarkdownKeys } from './markdown-key-cases.js'
+import { registerChatShortcuts } from './chat-shortcut-cases.js'
 import { registerAgentLayoutTests } from './agent-layout-cases.js'
 import { registerAgentComposerTests } from './agent-composer-cases.js'
 import { registerAgentInteractionsTests } from './agent-interactions-cases.js'
@@ -7,6 +9,8 @@ import { openMember } from './open-member.js'
 registerAgentLayoutTests()
 registerAgentComposerTests()
 registerAgentInteractionsTests()
+registerChatShortcuts()
+registerMarkdownKeys()
 
 test('답변별 활동을 펼치고 변경 파일과 PR을 독립적으로 숨기고 복원한다', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
