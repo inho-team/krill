@@ -251,3 +251,21 @@ test('리뷰 5: 보관 개수를 넘겨도 돌거나 기다리는 실행은 지�
   s.putRun({ ...run(0, 'done') })
   expect(s.snapshot().runs.map((r) => r.id)[0]).toBe('r0')
 })
+
+test('고치기 시작한 뒤에 다른 기기가 바꿨으면 저장하지 않는다', async () => {
+  const t = await rig()
+  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude' })).body.members[0]!
+  const made = (await t.req('POST', '/api/v1/workflows/ensure', { scope: 'member', ownerId: m.id })).body.workflows[0]!
+  const at = `/api/v1/workflows/${made.id}`
+  const input = (name: string) => ({ name, nodes: made.nodes, edges: made.edges })
+  const first = await t.req('PUT', `${at}?base=${made.updatedAt}`, input('먼저'))
+  expect(first.status).toBe(200)
+  const late = await t.req('PUT', `${at}?base=${made.updatedAt}`, input('늦게'))
+  expect(late.status).toBe(409)
+  expect(late.body).toMatchObject({ code: 'conflict' })
+  expect((await t.req('PUT', `${at}?base=x`, input('늦게'))).status).toBe(400)
+  const now = (await t.req('GET', '/api/v1/workflows')).body.workflows[0]!
+  expect(now.name).toBe('먼저')
+  // base를 보내지 않는 화면은 예전처럼 나중 저장이 이긴다.
+  expect((await t.req('PUT', at, input('그냥'))).body.workflows[0]!.name).toBe('그냥')
+})

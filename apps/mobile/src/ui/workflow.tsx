@@ -1,11 +1,11 @@
-import type { NodeGroup, WorkflowNode, WorkflowRun } from '@pitter/protocol'
+import type { NodeGroup, NodeKind, WorkflowNode, WorkflowRun } from '@pitter/protocol'
 import { nodeGroup } from '@pitter/protocol'
 import { useMemo, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { RequestFailed } from '../connection/api'
 import { workflows as workflowsApi } from '../connection/planning'
 import { useConnection } from '../connection/provider'
-import { ago, t } from '../i18n'
+import { ago, t, type TextKey } from '../i18n'
 import { isOpen } from '../state/layout'
 import { gate } from '../state/press'
 import { knownOption, RUN_SHAPE, triggerOf, whoOf, type StepLine } from '../state/workflows'
@@ -16,6 +16,7 @@ import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
 export const workflowHref = (id: string) => ({ pathname: '/workflow/[id]' as const, params: { id } })
+export const editHref = (id: string) => ({ pathname: '/workflow-edit/[id]' as const, params: { id } })
 export const runHref = (id: string) => ({ pathname: '/run/[id]' as const, params: { id } })
 
 export const runStatus = (r: Pick<WorkflowRun, 'status'>) => t(`flow.${r.status}`)
@@ -100,6 +101,18 @@ const optionText = (o: string) => {
   return known ? t(`flow.${known}`) : o
 }
 
+const FIXED: Record<string, TextKey> = {
+  'flow.condition/yes': 'step.yes',
+  'flow.condition/no': 'step.no',
+  'flow.loop/again': 'step.again',
+  'flow.loop/done': 'step.done',
+}
+/** 갈래 이름. 조건과 반복의 갈래는 정해진 영어 이름으로 저장된다. */
+export function branchText(kind: NodeKind, label: string): string {
+  const key = FIXED[`${kind}/${label}`]
+  return key ? t(key) : optionText(label)
+}
+
 /** 멈춰 서서 사람의 답을 기다리는 단계. */
 export function RunAsk({
   need,
@@ -130,9 +143,9 @@ export function RunAsk({
   )
 }
 
-const MARK: Record<NodeGroup, string> = { trigger: '▶', agent: 'A', flow: '∥', human: '!', action: '→' }
+export const MARK: Record<NodeGroup, string> = { trigger: '▶', agent: 'A', flow: '∥', human: '!', action: '→' }
 
-function About({ node }: { node: WorkflowNode }) {
+export function About({ node }: { node: WorkflowNode }) {
   const { lists } = useConnection()
   const who = whoOf(lists, node)
   const by = who && ('name' in who ? who.name : t(`flow.who.${who.role}`))
@@ -209,7 +222,9 @@ export function Steps({
                 )}
                 <Text kind="caption" color="muted">
                   {after.length
-                    ? after.map((n) => (n.label ? `${optionText(n.label)} → ${n.title}` : `→ ${n.title}`)).join('\n')
+                    ? after
+                        .map((n) => (n.label ? `${branchText(s.kind, n.label)} → ${n.title}` : `→ ${n.title}`))
+                        .join('\n')
                     : t('flow.last')}
                 </Text>
                 {s.session && <Button label={t('flow.talk')} onPress={() => openSession(s.session!)} />}

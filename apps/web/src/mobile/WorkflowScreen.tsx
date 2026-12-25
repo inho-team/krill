@@ -1,5 +1,6 @@
 import {
   NODE_KINDS,
+  newNode,
   orderSteps,
   type Member,
   type NodeKind,
@@ -13,7 +14,7 @@ import { useState } from 'react'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'
 import { BackIcon } from '../theme/icons.js'
-import { BadgePill, NodeIcon, STEP_BADGE, isBackLabel, newNode } from '../workflow/kinds.js'
+import { BadgePill, NodeIcon, STEP_BADGE, isBackLabel } from '../workflow/kinds.js'
 import { Sheet } from './NewTabSheet.js'
 
 type Props = {

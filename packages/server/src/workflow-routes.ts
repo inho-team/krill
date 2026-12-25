@@ -1,8 +1,9 @@
-import { WorkflowInput, WorkflowScope } from '@pitter/protocol'
+import { WorkflowInput, WorkflowScope, type ApiError } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import * as zod from 'zod'
 import { body, id, run } from './teams-routes.js'
-import type { WorkflowsService } from './workflows.js'
+import { TeamBadInput } from './teams.js'
+import { WorkflowChanged, type WorkflowsService } from './workflows.js'
 
 /** 실행기(Task 3). 손 실행·사람 결정·취소. */
 export type WorkflowRunner = {
@@ -26,7 +27,21 @@ export function mountWorkflowRoutes(app: Hono, workflows: WorkflowsService, runn
       return workflows.ensure(e.scope, e.ownerId, e.process)
     }),
   )
-  app.put('/api/v1/workflows/:id', (c) => run(c, async () => workflows.save(id(c), await body(c, WorkflowInput))))
+  // ?base=는 고치기 시작할 때의 updatedAt이다. 없으면 나중에 저장한 것이 이긴다.
+  app.put('/api/v1/workflows/:id', async (c) => {
+    try {
+      const input = await body(c, WorkflowInput)
+      const raw = c.req.query('base')
+      const base = raw === undefined ? undefined : Number(raw)
+      if (base !== undefined && !Number.isSafeInteger(base)) throw new TeamBadInput('base가 숫자가 아니다')
+      return c.json(workflows.save(id(c), input, base))
+    } catch (e) {
+      if (e instanceof WorkflowChanged) return c.json({ code: 'conflict', message: e.message } satisfies ApiError, 409)
+      return run(c, () => {
+        throw e
+      })
+    }
+  })
   app.post('/api/v1/workflows/:id/on', (c) => run(c, async () => workflows.setOn(id(c), (await body(c, On)).on)))
   app.delete('/api/v1/workflows/:id', (c) => run(c, () => workflows.delete(id(c))))
   app.post('/api/v1/workflows/:id/run', (c) =>

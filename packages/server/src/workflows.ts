@@ -27,6 +27,13 @@ export type WorkflowOwners = {
  * 워크플로우와 실행 기록(Pitter 고유 상태). 팀과 팀원마다 기본 그래프와 별도 업무 프로세스를 보관한다.
  * 바뀔 때마다 'workflows'로 스냅샷을 알린다.
  */
+/** 고치는 사이 다른 기기가 먼저 바꿨다. */
+export class WorkflowChanged extends Error {
+  constructor() {
+    super('다른 기기에서 워크플로우를 바꿨습니다.')
+  }
+}
+
 export class WorkflowsService extends EventEmitter {
   private workflows: Workflow[]
   private runs: WorkflowRun[]
@@ -100,10 +107,15 @@ export class WorkflowsService extends EventEmitter {
     })
   }
 
-  /** 그래프를 바꾼다. 실행 못 하는 노드가 생기면 끈다. */
-  save(id: string, input: WorkflowInput): WorkflowsSnapshot {
+  /**
+   * 그래프를 바꾼다. 실행 못 하는 노드가 생기면 끈다.
+   * base는 고치기 시작할 때의 updatedAt이다. 그사이 바뀌었으면 저장하지 않는다.
+   */
+  save(id: string, input: WorkflowInput, base?: number): WorkflowsSnapshot {
     const w = this.workflow(id)
-    const next: Workflow = { ...w, ...input, updatedAt: this.now() }
+    if (base !== undefined && base !== w.updatedAt) throw new WorkflowChanged()
+    // 같은 밀리초에 두 번 저장해도 값이 달라야 base로 가릴 수 있다.
+    const next: Workflow = { ...w, ...input, updatedAt: Math.max(this.now(), w.updatedAt + 1) }
     if (unrunnable(next).length > 0) next.on = false
     this.replace(next)
     return this.changed()
@@ -114,7 +126,7 @@ export class WorkflowsService extends EventEmitter {
     const bad = unrunnable(w)
     if (on && bad.length > 0)
       throw new TeamBadInput(`아직 실행할 수 없는 노드가 있다: ${bad.map((n) => `${n.id}(${n.kind})`).join(', ')}`)
-    this.replace({ ...w, on, updatedAt: this.now() })
+    this.replace({ ...w, on, updatedAt: Math.max(this.now(), w.updatedAt + 1) })
     return this.changed()
   }
 
