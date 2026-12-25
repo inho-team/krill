@@ -112,7 +112,6 @@
   "packages/server/src/computer/computer-control.ts complexity async method `act`",
   "packages/server/src/computer/computer-control.ts complexity private method `failed`",
   "packages/server/src/computer/computer-control.ts max-lines",
-  "packages/server/src/devices/devices.ts max-lines",
   "packages/server/src/git/file-routes.ts complexity async function",
   "packages/server/src/hosts/daemon-connection.ts complexity private method `receive`",
   "packages/server/src/index.ts complexity async function `startPitterServer`",
