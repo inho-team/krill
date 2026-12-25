@@ -9,6 +9,7 @@ import {
   type Member,
   type MemberInput,
   type MemberPatch,
+  type SessionBinding,
   type Team,
   type TeamInput,
   type TeamPatch,
@@ -22,6 +23,11 @@ export class TeamNotFound extends Error {
   }
 }
 export class TeamBadInput extends Error {}
+
+/** 팀원마다 기억하는 맡은 일의 세션 수. */
+const WORK_LIMIT = 20
+const recent = (all: SessionBinding[], but: SessionBinding) =>
+  all.filter((x) => x.hostId !== but.hostId || x.sessionId !== but.sessionId).slice(0, WORK_LIMIT)
 
 type DocStore = Pick<
   Store,
@@ -179,10 +185,20 @@ export class TeamsService extends EventEmitter {
     return this.changed()
   }
 
-  /** 팀원을 orca 세션에 묶는다(마지막으로 시작한 세션이 남는다). 비서의 메인 대화는 맡은 일로 바뀌지 않는다. */
-  bindSession(id: string, session: NonNullable<Member['session']>): TeamsSnapshot {
+  /** 메인 대화를 정한다. 앞 대화는 맡은 일 쪽에 남긴다. 비서의 메인 대화는 여기서 바뀌지 않는다. */
+  bindSession(id: string, session: SessionBinding): TeamsSnapshot {
     if (id === ASSISTANT_ID) return this.snapshot()
-    this.replaceMember({ ...this.member(id), session })
+    const { session: before, works, ...m } = this.member(id)
+    const rest = recent([...(before ? [before] : []), ...(works ?? [])], session)
+    this.replaceMember({ ...m, session, ...(rest.length ? { works: rest } : {}) })
+    return this.changed()
+  }
+
+  /** 맡은 일을 하려고 연 세션을 적는다. 메인 대화는 그대로다. */
+  addWork(id: string, session: SessionBinding): TeamsSnapshot {
+    if (id === ASSISTANT_ID) return this.snapshot()
+    const m = this.member(id)
+    this.replaceMember({ ...m, works: [session, ...recent(m.works ?? [], session)].slice(0, WORK_LIMIT) })
     return this.changed()
   }
 

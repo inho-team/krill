@@ -1,5 +1,5 @@
 import type { Rooms } from './rooms.js'
-import { isPending, memberSession, type AgentSummary, type Member } from '@pitter/protocol'
+import { isPending, memberOf, memberSession, type AgentSummary, type Member } from '@pitter/protocol'
 import { createContext, useContext } from 'react'
 import type { WorktreeRef } from '../api/store.js'
 import { EngineMark, engineOf } from '../agent/EngineMark.js'
@@ -181,7 +181,7 @@ export function ThreadFeed({
     <section className="ch-feed">
       <h2>{t('channel.threads')}</h2>
       {rows.map((a) => {
-        const member = members.find((m) => m.session?.hostId === a.hostId && m.session.sessionId === a.sessionId)
+        const member = memberOf(members, a)
         const space = spaces.find((s) => workspaceKey(s) === workspaceKey(a))
         return (
           <button key={JSON.stringify([a.hostId, a.sessionId])} onClick={() => onSelect(a, a)}>

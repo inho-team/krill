@@ -96,7 +96,7 @@ export default function RunScreen() {
         </>
       )}
       {!w &&
-        run.sessions?.map((s) => (
+        [...new Map(run.sessions?.map((s) => [s.sessionId, s])).values()].map((s) => (
           <View key={s.sessionId} style={{ marginTop: SIZES['space.3'] }}>
             <Button label={t('flow.talk')} onPress={() => openSession(s)} />
           </View>

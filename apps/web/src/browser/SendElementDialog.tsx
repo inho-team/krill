@@ -1,4 +1,4 @@
-import { elementMessage, type BrowserSpaceView, type PickedElement } from '@pitter/protocol'
+import { elementMessage, memberOf, type BrowserSpaceView, type PickedElement } from '@pitter/protocol'
 import { useState } from 'react'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -30,7 +30,7 @@ export function SendElementDialog({
       (agents[h.id] ?? []).flatMap((s) => {
         // 터미널에서 도는 에이전트는 채팅이 아니다.
         if (s.terminalId) return []
-        const member = members.find((m) => m.session && keyOf(m.session) === keyOf(s))
+        const member = memberOf(members, s)
         const name = member && member.name !== s.title ? `${member.name} · ${s.title}` : s.title
         return { ...s, key: keyOf(s), label: hosts.length > 1 ? `${name} (${h.name})` : name }
       }),
