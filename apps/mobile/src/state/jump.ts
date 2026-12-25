@@ -1,3 +1,4 @@
+import { exceptAssistant } from '@pitter/protocol'
 import type { Lists } from './lists'
 import { spacesView, ticketsView, whoIs } from './views'
 
@@ -48,7 +49,7 @@ export function jumpItems(l: Lists, assistant: string): JumpItem[] {
         to: { kind: 'session', hostId: s.hostId, sessionId: s.sessionId },
       }
     })
-  const bots: JumpItem[] = (l.teams?.members ?? [])
+  const bots: JumpItem[] = exceptAssistant(l.teams?.members ?? [])
     .filter((m) => !m.session || !chats.some((c) => c.id === `chat/${m.session!.hostId}/${m.session!.sessionId}`))
     .map((m) => ({
       id: `bot/${m.id}`,

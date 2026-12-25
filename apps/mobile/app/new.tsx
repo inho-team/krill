@@ -1,4 +1,4 @@
-import { callTargets } from '@pitter/protocol'
+import { callTargets, exceptAssistant } from '@pitter/protocol'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Keyboard, Pressable, View } from 'react-native'
@@ -55,7 +55,7 @@ export default function New() {
   const [problem, setProblem] = useState<string>()
 
   const offline = phase.kind !== 'connected'
-  const members = lists.teams?.members ?? []
+  const members = exceptAssistant(lists.teams?.members ?? [])
   const member = who?.kind === 'member' ? members.find((m) => m.id === who.id) : undefined
   const open = openChat(lists, member)
   const plan = planOf(lists, { text, who, where, fresh })

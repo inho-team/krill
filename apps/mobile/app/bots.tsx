@@ -1,3 +1,4 @@
+import { exceptAssistant } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { View } from 'react-native'
 import { useConnection } from '../src/connection/provider'
@@ -26,6 +27,7 @@ export default function Bots() {
       </Screen>
     )
   const { bot } = assistantBot(lists)
+  const members = exceptAssistant(teams.members)
   return (
     <Screen back linked title={t('bot.manage')}>
       {bot && (
@@ -49,9 +51,9 @@ export default function Bots() {
         </>
       )}
       <SectionTitle>{t('bot.list')}</SectionTitle>
-      {teams.members.length ? (
+      {members.length ? (
         <Card>
-          {teams.members.map((m, i) => (
+          {members.map((m, i) => (
             <Row
               key={m.id}
               first={i === 0}

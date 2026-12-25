@@ -285,6 +285,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
           agent: member.engine,
           text: composeFirstMessage(member, text),
           ...(member.model ? { model: member.model } : {}),
+          ...(member.effort ? { effort: member.effort } : {}),
         })
         agents.setFence(ref.hostId, sessionId, fence)
         teams.bindSession(member.id, { ...ref, sessionId })

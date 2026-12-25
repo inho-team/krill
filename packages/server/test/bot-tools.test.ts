@@ -256,7 +256,8 @@ test('팀원을 지우면 배정을 거두고, 주인 없는 도구는 다른 �
   const teams = new TeamsService(store)
   const tools = new BotTools(store, Date.now, (id) => teams.snapshot().members.find((m) => m.id === id)?.name)
   teams.on('memberDeleted', (id: string) => tools.dropOwner(id))
-  const [a, b, c] = ['가', '나', '다'].map((name) => teams.createMember({ name, engine: 'codex' }).members.at(-1)!.id)
+  // 비서가 늘 목록 끝에 있다.
+  const [a, b, c] = ['가', '나', '다'].map((name) => teams.createMember({ name, engine: 'codex' }).members.at(-2)!.id)
   tools.save(a!, folder())
   tools.save(c!, folder('other'))
   const [mine, theirs] = tools.snapshot().tools
