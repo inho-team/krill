@@ -152,6 +152,8 @@ pitter task stop tk_7d0e1c2a-0000-4000-8000-000000000001
 
 `stop` also cancels a turn that the user started in that chat. Tell the user which task you stopped.
 
+These commands work only for tasks that you handed out. To stop or close another session because the user told you to, load the `pitter-agents` guide with `pitter skills get pitter-agents`.
+
 ## Close the chat
 
 ```bash

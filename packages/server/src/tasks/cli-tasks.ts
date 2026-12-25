@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { OrcaRpcError, SendOutcomeUnknown, SendRefused } from '@pitter/orca-client'
 import type { CliTask, CliTaskRetry, CliTaskSend, CliTaskStart, CliTaskStarted, CliTaskStopped } from '@pitter/protocol'
+import { closeChat, HALT_MS, stopChat } from './chat-halt.js'
 import { allow, type CliCaller } from '../callers/cli-caller.js'
 import { type CliLookup } from '../callers/cli-lookup.js'
 import { LookupError } from '../shared/errors.js'
@@ -28,8 +29,6 @@ export type TaskWatchPort = {
 
 /** 한 채팅이 동시에 맡기는 일의 수. */
 const OPEN_MAX = 4
-/** 정지를 보낸 뒤 멈춘 것을 확인하는 시간. 적합성 시험에서는 0.1초 안에 멈췄다. */
-const HALT_MS = 10_000
 
 const taskId = (requestId: string) => `tk_${requestId}`
 const noEffort = (at: At, model: string, effort: string, efforts: string[]) =>
@@ -43,6 +42,7 @@ const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).dige
 export class CliTasks {
   /** 작업마다 한 번에 하나씩 바꾼다. 응답을 기다리다 끊고 다시 부른 요청이 겹치지 않게 한다. */
   private readonly turns = new Map<string, Promise<unknown>>()
+  private readonly way: Parameters<typeof stopChat>[0]
 
   constructor(
     private readonly hosts: HostsService,
@@ -51,7 +51,9 @@ export class CliTasks {
     private readonly deps: OrcaDeps,
     private readonly tasks: TaskStore,
     private readonly watch: TaskWatchPort,
-  ) {}
+  ) {
+    this.way = { hosts, deps, messages }
+  }
 
   async start(q: CliTaskStart, caller: CliCaller): Promise<CliTaskStarted> {
     return await this.inTurn(taskId(q.requestId), async (id) => {
@@ -120,14 +122,7 @@ export class CliTasks {
         )
       if (t.state !== 'working') return { task: this.watch.view(t), outcome: 'idle', queued: false }
       const to = this.at(t)
-      const conn = this.hosts.connection(t.hostId)
-      const conversationStop = this.hosts.capabilities(t.hostId).includes('agent-session.conversation-stop.v1')
-      // 구독하지 않으므로 fence와 차례를 모른다. orca는 모르는 fence를 확인하지 않는다.
-      const cancel = () =>
-        this.deps.stopAgent(conn, t.sessionId, 0, { conversationStop }).catch((e: unknown) => {
-          throw this.messages.failed(to, settled('agentSession.cancel', e), '정지를 보내지 못했다')
-        })
-      const halt = await this.watch.halt(id, cancel, HALT_MS)
+      const halt = await this.watch.halt(id, () => stopChat(this.way, to, t.sessionId), HALT_MS)
       return { task: this.watch.view(this.get(id)), ...halt }
     })
   }
@@ -139,10 +134,7 @@ export class CliTasks {
       const t = this.get(id)
       if (isRunning(t.state)) throw new LookupError(400, `아직 일하는 중이다. pitter task stop ${id} 로 먼저 멈춘다.`)
       if (t.chatClosed) return this.watch.view(t)
-      // 이미 닫힌 채팅을 닫아도 orca는 오류를 내지 않는다.
-      await this.deps.closeAgentSession(this.hosts.connection(t.hostId), t.sessionId).catch((e: unknown) => {
-        throw this.messages.failed(this.at(t), settled('agentSession.close', e), '채팅을 닫지 못했다')
-      })
+      await closeChat(this.way, this.at(t), t.sessionId)
       return this.watch.view(this.tasks.update(id, { chatClosed: true }))
     })
   }

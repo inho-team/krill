@@ -3,9 +3,11 @@ import {
   CLI_WAIT_SLICE_MS,
   CliRead,
   CliSent,
+  CliSessionHalt,
   CliWait,
   type CliEntry,
   type CliSend,
+  type CliSender,
 } from '@pitter/protocol'
 import * as z from 'zod'
 import {
@@ -29,11 +31,14 @@ import type { Io } from './run.js'
 const Sent = z.object({ sent: CliSent })
 const Wait = z.object({ wait: CliWait })
 const Read = z.object({ read: CliRead })
+const Halted = z.object({ halt: CliSessionHalt })
 
 // 서버가 대상을 찾고(7초) orca의 답을 기다리는(호출마다 30초) 시간보다 길게 잡는다.
 export const SEND_MS = 45_000
 export const START_MS = 90_000
 export const READ_MS = 30_000
+// 대상을 찾고(7초), 걸린 것을 읽고, 정지를 보내 확인하고(10초), 닫고 확인하는(5초) 시간. orca 호출은 저마다 30초까지 걸린다.
+const HALT_MS = 90_000
 /** 대기는 물은 시간에 이만큼을 더 준다. */
 export const WAIT_MARGIN_MS = 20_000
 export const WAIT_DEFAULT_S = 60
@@ -53,13 +58,18 @@ export async function message(values: Common, io: Io): Promise<CliSend> {
   const path = required('body-file', values['body-file'])
   const host = filled('host', values.host)
   const id = values.retry === undefined ? io.uuid() : requestId(values.retry)
-  const me = io.env.ORCA_AGENT_SESSION_ID
   return {
     requestId: id,
     body: await bodyText(path, io, '본문이 비어 있어 보내지 않았다.'),
     ...(host === undefined ? {} : { host }),
-    from: { ...(me ? { me } : {}), here: await here(io.cwd) },
+    from: await sender(io),
   }
+}
+
+/** 명령을 부른 쪽. */
+async function sender(io: Io): Promise<CliSender> {
+  const me = io.env.ORCA_AGENT_SESSION_ID
+  return { ...(me ? { me } : {}), here: await here(io.cwd) }
 }
 
 /** 보내는 요청. 결과를 모르면 같은 요청 ID로 다시 부르게 한다. check: 처음 보낸 글의 결과를 확인하는 다른 방법. */
@@ -209,4 +219,63 @@ export async function read(argv: string[], io: Io): Promise<0> {
       (r.read.entries.map(entry).join('') || '대화가 없다.\n') + (r.read.limited ? '! 대화의 일부만 읽었다.\n' : ''),
   )
   return 0
+}
+
+const flag = { type: 'boolean' } as const
+const HEAD: Record<CliSessionHalt['outcome'], string> = {
+  stopped: '멈춤',
+  idle: '멈출 차례가 없다',
+  unstopped: '정지를 보냈지만 멈춘 것을 확인하지 못했다',
+  closed: '채팅 닫음',
+  already: '이미 닫혀 있다',
+  unclosed: '닫기를 보냈지만 닫힌 것을 확인하지 못했다',
+}
+
+function haltText(h: CliSessionHalt, closing: boolean): string {
+  const id = flat(h.sessionId)
+  const head = `${HEAD[h.outcome]}: ${flat(h.title ?? '') || '(제목 없음)'}\n기기: ${flat(h.host)}\n세션: ${id}\n`
+  if (h.outcome === 'already') return head
+  const gone = h.outcome === 'closed'
+  const failed = h.outcome === 'unstopped' || h.outcome === 'unclosed'
+  return (
+    head +
+    (gone ? `대화 기록, 워크트리, 브랜치는 그대로 있다(${flat(h.worktreeId ?? '-')}).\n` : '') +
+    (h.outcome === 'unstopped' && closing ? '채팅은 닫지 않았다.\n' : '') +
+    (failed ? `pitter session show ${id} 로 확인하고 같은 명령을 다시 실행한다.\n` : '') +
+    (h.outcome === 'stopped' ? '채팅은 그대로 있다.\n' : '') +
+    (h.waited ? '! 사람의 답(승인이나 질문)을 기다리던 채팅이다.\n' : '') +
+    (h.queued === null
+      ? '! 대기 중인 글이 있는지는 알 수 없다.\n'
+      : h.queued
+        ? `! 대기 중인 글 ${h.queued}개가 ${gone ? '실행되지 않은 채 닫혔다' : '남았다. 다음에 글을 보내면 함께 실행될 수 있다'}.\n`
+        : '') +
+    (h.ended ? `! 멈추면서 백그라운드 작업 ${h.ended}개도 끝났다.\n` : '') +
+    (h.background === null
+      ? '! 백그라운드 작업이 있는지는 알 수 없다.\n'
+      : h.background
+        ? `! 백그라운드 작업 ${h.background}개가 ${gone ? '돌던 채로 닫혔다' : '아직 돈다'}.\n`
+        : '')
+  )
+}
+
+async function halt(io: Io, id: string, act: 'stop' | 'close', input: object, asJson: boolean | undefined) {
+  const path = `/sessions/${encodeURIComponent(sessionId(id))}/${act}`
+  const r = await call(io, 'POST', path, Halted, { ...input, from: await sender(io) }, HALT_MS)
+  print(io, asJson, r, () => haltText(r.halt, act === 'close'))
+  return r.halt.outcome === 'unstopped' || r.halt.outcome === 'unclosed' ? 1 : 0
+}
+
+/** 지금 차례만 멈춘다. 확인하지 못했을 때만 1. */
+export async function stop(argv: string[], io: Io): Promise<0 | 1> {
+  const { values, positionals } = args(argv, { host: text, json }, 1)
+  const host = filled('host', values.host)
+  return await halt(io, positionals[0]!, 'stop', host === undefined ? {} : { host }, values.json)
+}
+
+/** 채팅을 닫는다. 확인하지 못했을 때만 1. */
+export async function close(argv: string[], io: Io): Promise<0 | 1> {
+  const { values, positionals } = args(argv, { stop: flag, host: text, json }, 1)
+  const host = filled('host', values.host)
+  const input = { stop: values.stop === true, ...(host === undefined ? {} : { host }) }
+  return await halt(io, positionals[0]!, 'close', input, values.json)
 }

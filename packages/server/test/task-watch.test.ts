@@ -87,6 +87,7 @@ function setup(tasks: SavedTask[] = [saved()]) {
           asks.push(a.requestId)
           return w.turn
         },
+        agentLoad: async () => ({ working: null, asks: null, queued: null, background: null }),
         agentPlaces: async () => {
           if (w.places instanceof Error) throw w.places
           return w.places

@@ -10,7 +10,15 @@ import type {
   Scene,
   VideoJob,
 } from '@pitter/protocol'
-import type { SavedConnection, SavedHostKey, SavedSecrets, SavedTask, SavedTool, SavedToolFiles } from './records.js'
+import type {
+  SavedConnection,
+  SavedHostKey,
+  SavedSecrets,
+  SavedSessionMark,
+  SavedTask,
+  SavedTool,
+  SavedToolFiles,
+} from './records.js'
 
 // 테이블 이름은 아래 고정 목록에서만 받는다. 정렬은 기존 문서 목록과 같다.
 function records<T>(db: DatabaseSync, table: string) {
@@ -39,6 +47,7 @@ export function repositories(db: DatabaseSync) {
     workflowRuns: records<WorkflowRun>(db, 'workflow_runs'),
     notes: records<ReviewNote>(db, 'notes'),
     tasks: records<SavedTask>(db, 'tasks'),
+    sessionMarks: records<SavedSessionMark>(db, 'session_marks'),
     assistant: records<AssistantBinding>(db, 'assistant'),
     assistantHome: records<string>(db, 'assistant_home'),
     daemons: records<unknown>(db, 'daemons'),

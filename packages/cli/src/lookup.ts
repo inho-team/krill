@@ -4,7 +4,9 @@ import {
   CliHostReport,
   CliSession,
   CliSessionDetail,
+  CliSessionMark,
   CliWorktree,
+  sessionMarkLine,
   type CliHostReport as Report,
 } from '@pitter/protocol'
 import * as z from 'zod'
@@ -19,7 +21,13 @@ const Current = z.object({ worktree: CliWorktree })
 /** 이 명령을 부른 세션이 목록에 나오는 ID. 모르면 null. */
 const Self = z.string().nullable()
 const Sessions = z.object({ hosts: z.array(CliHostReport), sessions: z.array(CliSession), self: Self })
-const Details = z.object({ hosts: z.array(CliHostReport), sessions: z.array(CliSessionDetail), self: Self })
+const Details = z.object({
+  hosts: z.array(CliHostReport),
+  sessions: z.array(CliSessionDetail),
+  self: Self,
+  /** 명령으로 멈추거나 닫은 기록. 옛 앱은 주지 않는다. */
+  marks: z.array(CliSessionMark).optional(),
+})
 
 const unknown = (group: string, command: string | undefined) =>
   new UsageError(`모르는 ${group} 명령: ${command ?? '(없음)'}`)
@@ -132,14 +140,9 @@ export async function session(command: string | undefined, argv: string[], io: I
   const { values, positionals } = args(argv, { host: text, json }, 1)
   const id = positionals[0]!
   if (!id.trim()) throw new UsageError('세션 ID가 필요하다.')
-  const r = withMe(
-    await call(
-      io,
-      'GET',
-      `/sessions/${encodeURIComponent(id)}${query({ host: filled('host', values.host), me })}`,
-      Details,
-    ),
-  )
+  const path = `/sessions/${encodeURIComponent(id)}${query({ host: filled('host', values.host), me })}`
+  const { marks = [], ...found } = await call(io, 'GET', path, Details)
+  const r = { ...withMe(found), marks }
   print(
     io,
     values.json,
@@ -166,6 +169,10 @@ export async function session(command: string | undefined, argv: string[], io: I
                   .join('\n')}\n`
               : ''),
         )
-        .join('\n') + notes(r.hosts),
+        .join('\n') +
+      (marks.length
+        ? `\n명령으로 멈추거나 닫은 기록:\n${marks.map((m) => `  ${flat(sessionMarkLine(m))}\n`).join('')}`
+        : '') +
+      notes(r.hosts),
   )
 }

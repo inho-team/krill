@@ -1,4 +1,4 @@
-import type { BotTool, CliTaskState, Connection, HostKey, ToolFiles } from '@pitter/protocol'
+import type { BotTool, CliSessionMark, CliTaskState, Connection, HostKey, ToolFiles } from '@pitter/protocol'
 
 /** 저장하는 맡긴 일. */
 export type SavedTask = {
@@ -47,6 +47,9 @@ export type SavedTask = {
   createdAt: number
   updatedAt: number
 }
+
+/** 명령으로 채팅을 멈추거나 닫은 기록. */
+export type SavedSessionMark = CliSessionMark & { id: string; hostId: string; sessionId: string }
 
 export type SavedTool = BotTool
 /** 판 하나의 파일. id는 `도구:번호`다. */

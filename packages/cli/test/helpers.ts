@@ -8,6 +8,7 @@ import type {
   CliHost,
   CliHostReport,
   CliSent,
+  CliSessionHalt,
   CliSessionDetail,
   CliTask,
   CliTaskStarted,
@@ -64,6 +65,18 @@ export const session: CliSessionDetail = {
 export const REQUEST = '7d0e1c2a-0000-4000-8000-000000000001'
 export const asked = { hostId: 'h1', host: 'mac', requestId: REQUEST }
 export const sent: CliSent = { ...asked, sessionId: 's1', delivery: 'queued' }
+export const halt: CliSessionHalt = {
+  hostId: 'h1',
+  host: 'mac',
+  sessionId: 's1',
+  title: '조회 설계',
+  worktreeId: 'r1::/p/krill',
+  outcome: 'stopped',
+  waited: false,
+  queued: 0,
+  background: 0,
+  ended: 0,
+}
 
 export const space: CliBrowserSpace = {
   id: 'sp_abc-1',
@@ -277,6 +290,7 @@ export function replyFor(url: string, hasBody = false): unknown {
     return hasBody
       ? { made: { hostId: 'h1', host: 'mac', id: 'term_1', requestId: REQUEST } }
       : { hosts: [report], terminals: [terminal] }
+  if (/\/sessions\/[^/]+\/(stop|close)$/.test(pathname)) return { halt }
   if (pathname.endsWith('/output')) return { output }
   if (pathname.endsWith('/input')) return { ok: true }
   if (pathname.endsWith('/close')) return { closed: { hostId: 'h1', host: 'mac', id: 'term_1', stopped: true } }
