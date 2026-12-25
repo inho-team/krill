@@ -2,7 +2,7 @@ import type { terminalImages } from './terminal-images.js'
 import { isDeepStrictEqual } from 'node:util'
 import { resolveTerminalChat, type OrcaConnection } from '@pitter/orca-client'
 import type { ClientMessage, ServerMessage, TerminalConversation } from '@pitter/protocol'
-import { isDaemonTerminal } from '../hosts/daemon-links.js'
+import { isPitterTerminal } from '../shared/terminal-id.js'
 
 type Watch = Extract<ClientMessage, { type: 'terminal.watchChat' }>
 type Ref = Pick<Watch, 'hostId' | 'terminalId'>
@@ -56,7 +56,7 @@ export function terminalWatches(
     try {
       const caps = capabilities(hostId)
       if (
-        isDaemonTerminal(terminalId) ||
+        isPitterTerminal(terminalId) ||
         !caps.includes('terminal.agent-id.v1') ||
         !caps.includes('terminal.send-approval-guard.v1')
       )

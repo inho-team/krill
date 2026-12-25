@@ -150,3 +150,51 @@ export const ConnectionFailure = z.enum([
   'network',
 ])
 export type ConnectionFailure = z.infer<typeof ConnectionFailure>
+
+/** 열린 SSH 터미널. hostId와 terminalId는 다른 터미널과 같은 메시지(`terminal.attach` 등)에 쓴다. */
+export const ConnectionTerminal = z
+  .object({ connectionId: Id, hostId: z.string(), terminalId: z.string(), openedAt: z.int().min(0) })
+  .strict()
+export type ConnectionTerminal = z.infer<typeof ConnectionTerminal>
+
+export const ConnectionsSnapshot = z
+  .object({ connections: z.array(Connection), terminals: z.array(ConnectionTerminal) })
+  .strict()
+export type ConnectionsSnapshot = z.infer<typeof ConnectionsSnapshot>
+
+/** 터미널을 연다. 크기는 처음 그릴 화면의 크기다. */
+export const ConnectionOpen = z.object({ cols: z.int().min(2).max(1000), rows: z.int().min(2).max(1000) }).strict()
+export type ConnectionOpen = z.infer<typeof ConnectionOpen>
+
+/** 붙는 중에 묻는 말. password와 passphrase는 저장해 둔 값이 없을 때, server는 서버가 물을 때다. */
+export const ConnectionPrompt = z
+  .object({
+    /** 답할 때 돌려준다. */
+    attempt: z.string(),
+    /** 묻는 연결. 거쳐 가는 연결일 수 있다. */
+    connectionId: Id,
+    kind: z.enum(['password', 'passphrase', 'server']),
+    /** echo가 false면 가리고 받는다. server가 아니면 글은 비어 있고 화면이 문구를 고른다. */
+    prompts: z.array(z.object({ prompt: z.string(), echo: z.boolean() }).strict()),
+  })
+  .strict()
+export type ConnectionPrompt = z.infer<typeof ConnectionPrompt>
+
+/** 묻는 말의 답. 값은 저장하지 않는다. null이면 그만둔다. */
+export const ConnectionAnswer = z
+  .object({ attempt: z.string().min(1).max(64), answers: z.array(z.string().max(1024)).max(20).nullable() })
+  .strict()
+export type ConnectionAnswer = z.infer<typeof ConnectionAnswer>
+
+/** 열기와 답하기의 결과. */
+export const ConnectionResult = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('opened'), terminal: ConnectionTerminal }).strict(),
+  z.object({ state: z.literal('host_key'), question: HostKeyQuestion }).strict(),
+  z.object({ state: z.literal('prompt'), prompt: ConnectionPrompt }).strict(),
+  z.object({ state: z.literal('failed'), connectionId: Id, failure: ConnectionFailure, message: z.string() }).strict(),
+  z.object({ state: z.literal('canceled') }).strict(),
+])
+export type ConnectionResult = z.infer<typeof ConnectionResult>
+
+/** 연결 목록이나 열린 터미널이 바뀌었다. 무엇이 있는지는 화면이 다시 읽는다(운영 터미널은 폰에 감춘다). */
+export type ConnectionServerMessage = { v: 1; type: 'connections.changed' }

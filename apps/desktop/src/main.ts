@@ -382,6 +382,7 @@ void app.whenReady().then(async () => {
       // 시험 실행은 사용자의 지식 폴더를 열지 않는다.
       dir: hidden ? join(app.getPath('userData'), 'knowledge') : defaultKnowledgeDir(),
     },
+    ...(cipher ? { secrets: cipher } : {}),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
     onLocalWork: (n) => caffeinate.working(n),
