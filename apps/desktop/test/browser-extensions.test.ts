@@ -78,7 +78,10 @@ beforeAll(async () => {
   await start()
 }, 60_000)
 afterAll(async () => {
+  // 마지막 시험이 앱을 막 다시 켠 뒤라, CI에서는 끝내기가 20초를 넘기기도 한다. 끝내기는 quit.test가 본다.
+  const stuck = setTimeout(() => app?.process().kill('SIGKILL'), 12_000)
   await app?.close()
+  clearTimeout(stuck)
   server?.close()
   for (const d of [dir, made]) rmSync(d, { recursive: true, force: true, maxRetries: 5 })
 }, 20_000)

@@ -17,7 +17,8 @@ let site: Awaited<ReturnType<typeof startSite>>
 
 const launch = async () => {
   app = await electron.launch({
-    args: [main, '--lang=en'],
+    // 마우스를 쓰는 컴퓨터처럼 스크롤 막대가 늘 보이게 한다. 그 폭만큼 고른 상자가 어긋난 적이 있다.
+    args: [main, '--lang=en', '-AppleShowScrollBars', 'Always'],
     env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
   win = await app.firstWindow()
