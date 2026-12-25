@@ -91,6 +91,12 @@ export type AgentItem = {
     }[]
     opened?: { url: string; number: number; provider: 'github' | 'gitlab' }[]
   }
+  observedAt?: number
+  sequence?: number
+  /** 이전 기록의 승인과 질문은 읽기만 한다. */
+  historical?: true
+  /** 다른 발신자의 글이나 일부만 받은 본문은 작성창으로 불러오지 않는다. */
+  excludeFromRecall?: true
   id: string
   revision: number
   kind: 'user' | 'assistant' | 'reasoning' | 'tool' | 'approval' | 'question' | 'diff' | 'status' | 'turn' | 'unknown'
@@ -100,12 +106,23 @@ export type AgentItem = {
   files?: string[]
   /** files의 앞쪽 몇 개가 다시 볼 수 있는 그림인지. */
   images?: number
+  /** 터미널 기록의 그림 묶음을 읽는 동안만 쓰는 불투명한 키. */
+  imageKey?: string
   /** 답에 그림 자리가 있을 때만 있다. text는 원래 글 그대로다. */
   parts?: AgentPart[]
   /** kind가 question일 때 있다. 묶음 질문은 여러 개다. */
   ask?: { questions: AgentQuestion[]; state: 'pending' | 'resolved' | 'cancelled'; answers?: AgentAnswer[] }
-  tool?: { name: string; input: string; state: 'running' | 'completed' | 'failed'; output?: string }
+  tool?: {
+    name: string
+    input: string
+    state: 'running' | 'completed' | 'failed' | 'interrupted'
+    output?: string
+    outputBytes?: number
+  }
   approval?: {
+    description?: string
+    reason?: string
+    requiredPath?: string
     title: string
     detail?: string
     options: { id: string; label: string; intent: string }[]
@@ -138,6 +155,18 @@ export type AgentSummary = {
   updatedAt: number
 }
 
+export type AgentCommand = {
+  opensInTerminal?: true
+  kind: 'command' | 'skill'
+  name: string
+  displayName?: string
+  description?: string
+  argumentHint?: string
+  unavailableReason?: string
+  mcp?: true
+}
+export type AgentCommands = { commands: AgentCommand[]; pending: boolean }
+
 export type AgentModel = {
   id: string
   label: string
@@ -146,6 +175,8 @@ export type AgentModel = {
   efforts: { value: string; label: string }[]
 }
 
+const HistoryCursor = z.object({ epoch: z.string().min(1).max(512), sequence: z.number().int().positive() })
+export type AgentHistoryCursor = z.infer<typeof HistoryCursor>
 const S = { hostId: z.string(), sessionId: z.string() }
 const Text = z.string().max(256 * 1024)
 /** 글이 비면 파일이라도 있어야 한다. */
@@ -222,6 +253,26 @@ export const agentClientMessages = [
     .refine(hasContent),
   z.object({
     v: z.literal(1),
+    type: z.literal('agent.toolOutput'),
+    reqId: z.string(),
+    ...S,
+    itemId: z.string().min(1),
+    revision: z.number().int().nonnegative(),
+  }),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.skills'),
+      reqId: z.string(),
+      hostId: z.string(),
+      worktreeId: z.string().min(1),
+      agent: z.enum(['claude', 'codex']),
+    })
+    .strict(),
+  z.object({ v: z.literal(1), type: z.literal('agent.commands'), reqId: z.string(), ...S }).strict(),
+  z.object({ v: z.literal(1), type: z.literal('agent.older'), reqId: z.string(), ...S, cursor: HistoryCursor }),
+  z.object({
+    v: z.literal(1),
     type: z.literal('agent.attach'),
     promptSuggestions: z.literal(true).optional(),
     reqId: z.string(),
@@ -291,26 +342,80 @@ export const agentClientMessages = [
   z
     .object({
       v: z.literal(1),
-      type: z.literal('agent.launchTerminal'),
+      type: z.literal('agent.startTerminal'),
       reqId: z.string(),
       hostId: z.string(),
       worktreeId: z.string().min(1),
       agent: AgentId,
     })
     .strict(),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.launchTerminal'),
+      reqId: z.string().min(1),
+      hostId: z.string().min(1),
+      worktreeId: z.string().min(1),
+      agent: z.enum(['claude', 'codex', 'gemini']),
+      text: Text.min(1),
+      model: z.string().min(1).max(256).optional(),
+      effort: z.string().min(1).max(64).optional(),
+    })
+    .strict()
+    .refine((a) => !a.effort || !!a.model),
   z.object({ v: z.literal(1), type: z.literal('agent.terminal'), reqId: z.string(), ...S }),
 ] as const
 
 /** 서버 → 화면(에이전트) */
 export type AgentServerMessage =
+  | {
+      v: 1
+      type: 'agent.terminalLaunched'
+      reqId: string
+      hostId: string
+      terminalId: string
+      delivered: boolean
+      warning?: string
+    }
+  | {
+      v: 1
+      type: 'agent.skillsResult'
+      reqId: string
+      hostId: string
+      worktreeId: string
+      agent: 'claude' | 'codex'
+      catalog: AgentCommands
+    }
+  | { v: 1; type: 'agent.commandsResult'; reqId: string; hostId: string; sessionId: string; catalog: AgentCommands }
   | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[]; available: string[] }
   /** 터미널 에이전트의 질문은 들어 있지 않다. */
   | { v: 1; type: 'asks.changed'; asks: PendingAsk[] }
   | { v: 1; type: 'agent.created'; reqId: string; hostId: string; sessionId: string }
   | {
       v: 1
+      type: 'agent.toolResult'
+      reqId: string
+      hostId: string
+      sessionId: string
+      itemId: string
+      revision: number
+      output: { text: string; totalBytes?: number } | null
+    }
+  | {
+      v: 1
+      type: 'agent.olderPage'
+      reqId: string
+      hostId: string
+      sessionId: string
+      items: AgentItem[]
+      older?: AgentHistoryCursor
+    }
+  | {
+      v: 1
       type: 'agent.snapshot'
       promptSuggestion?: PromptSuggestion | null
+      startedAt?: number
+      older?: AgentHistoryCursor
       hostId: string
       sessionId: string
       items: AgentItem[]
@@ -321,6 +426,7 @@ export type AgentServerMessage =
       v: 1
       type: 'agent.items'
       promptSuggestion?: PromptSuggestion | null
+      startedAt?: number
       hostId: string
       sessionId: string
       items: AgentItem[]

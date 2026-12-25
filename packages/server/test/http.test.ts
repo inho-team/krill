@@ -1,3 +1,5 @@
+import { SendOutcomeUnknown } from '@pitter/orca-client'
+import { toApiError } from '../src/shared/http.js'
 import { afterEach, expect, test } from 'vitest'
 import { startTestServer } from './helpers.js'
 
@@ -78,7 +80,14 @@ test('기기 트리는 숨긴 저장소를 빼고 live 터미널만 담는다', 
       id: 'repo-1',
       name: 'krill',
       worktrees: [
-        { id: 'wt-1', branch: 'main', isMain: true, displayName: 'main', terminals: [{ id: 'term-1', title: 'zsh' }] },
+        {
+          id: 'wt-1',
+          rootPath: '/p/krill',
+          branch: 'main',
+          isMain: true,
+          displayName: 'main',
+          terminals: [{ id: 'term-1', title: 'zsh' }],
+        },
       ],
     },
   ])
@@ -96,4 +105,12 @@ test('기기 이름을 로그에 쓰지 않는다', async () => {
   await fetch(`${server.url}/api/v1/hosts/${id}`, { method: 'DELETE', headers: auth })
   expect(logs.some((l) => l.includes(id.slice(0, 8)))).toBe(true)
   expect(logs.join('\n')).not.toContain('비밀기기이름')
+})
+
+test('Enter 확인 유실만 별도 코드로 알리고 오류 원문은 보내지 않는다', () => {
+  const cause = new Error('private details')
+  const submit = toApiError(new SendOutcomeUnknown('terminal.send', cause, 'terminal-submit'))
+  expect(submit.body.code).toBe('terminal_submit_unknown')
+  expect(JSON.stringify(submit)).not.toContain('private details')
+  expect(toApiError(new SendOutcomeUnknown('terminal.send', cause)).body.code).toBe('outcome_unknown')
 })

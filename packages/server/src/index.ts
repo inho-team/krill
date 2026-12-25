@@ -511,6 +511,15 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     devices,
     alerts: alerter,
+    onBell: (hostId: string, terminalId: string) =>
+      void alerter.onBell(`${hostId}-${terminalId}`, async () => {
+        for (const { worktrees } of await hosts.tree(hostId))
+          for (const w of worktrees) {
+            const at = w.terminals.find((x) => x.id === terminalId)
+            if (at) return { worktree: w.displayName, title: at.paneTitle || at.title }
+          }
+        return {}
+      }),
     browser,
     computer,
     video,
@@ -578,7 +587,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   // pitter 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
-  const messages = new CliMessages(hosts, lookup, deps, log)
+  const messages = new CliMessages(hosts, lookup, deps, log, {
+    teams,
+    open: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
+  })
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
   const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })

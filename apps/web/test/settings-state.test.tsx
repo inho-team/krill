@@ -26,7 +26,12 @@ test('terminal font follows the setting', () => {
     fontFamily: "D2Coding, 'JetBrains Mono', ui-monospace, monospace",
     fontSize: 14,
   })
-  expect(terminalFontOf(DEFAULT_SETTINGS).fontFamily).toBe("'JetBrains Mono', ui-monospace, monospace")
+  expect(terminalFontOf(DEFAULT_SETTINGS, 'MacIntel').fontFamily).toContain("'SF Mono', Menlo")
+  expect(terminalFontOf(DEFAULT_SETTINGS, 'Win32').fontFamily).toContain("'Cascadia Mono', Consolas")
+  expect(terminalFontOf(DEFAULT_SETTINGS, 'Linux x86_64').fontFamily).toContain("'DejaVu Sans Mono'")
+  expect(terminalFontOf({ ...DEFAULT_SETTINGS, terminalFont: 'jetbrains' }).fontFamily).toBe(
+    "'JetBrains Mono', ui-monospace, monospace",
+  )
 })
 
 test('bar colours switch at 60 and 80 and percent is clamped', () => {

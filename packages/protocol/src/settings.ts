@@ -12,6 +12,7 @@ const Notify = z.object({
   workDone: z.boolean(),
   inbox: z.boolean(),
   pushPr: z.boolean(),
+  bell: z.boolean(),
   dnd: z.boolean(),
 })
 const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z.boolean() })
@@ -77,7 +78,7 @@ const Fields = {
     .min(1)
     .max(256)
     .refine((s) => !/[\r\n\0]/.test(s)),
-  terminalFont: z.enum(['jetbrains', 'd2coding', 'Menlo', 'Consolas', 'monospace']),
+  terminalFont: z.enum(['system', 'jetbrains', 'd2coding', 'Menlo', 'Consolas', 'monospace']),
   terminalSize: z.number().int().min(8).max(32),
 }
 
@@ -103,14 +104,14 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   newTabMenuLayout: { order: [], hidden: [] },
   appRailAutoHide: false,
   accent: ACCENTS[0],
-  terminalFont: 'jetbrains',
-  terminalSize: 13,
+  terminalFont: 'system',
+  terminalSize: 14,
   sendKey: 'enter',
   cursorStyle: 'block',
   cursorBlink: true,
   terminalWordSeparator: defaultWordSeparator,
   scrollback: 5000,
-  notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false },
+  notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, bell: false, dnd: false },
   usage: { alert80: true, handoff: true, stopAt50: false },
 }
 
@@ -124,7 +125,9 @@ export type SettingsPatch = z.infer<typeof SettingsPatch>
 /** 저장된 값(옛 형식일 수 있음)이나 PATCH를 base에 합친다. 틀리거나 모르는 값은 버린다. */
 export function mergeSettings(base: PitterSettings, input: unknown): PitterSettings {
   if (!input || typeof input !== 'object') return base
-  const src = input as Record<string, unknown>
+  const src = { ...(input as Record<string, unknown>) }
+  if (!('nativeChatPromptSuggestions' in src)) src.nativeChatPromptSuggestions = src.promptSuggestions
+  if (!('nativeChatMarkNewMessages' in src)) src.nativeChatMarkNewMessages = src.markNewMessages
   const next = { ...base }
   for (const [key, schema] of Object.entries(Fields)) {
     if (key === 'emulatorByHost') {

@@ -21,6 +21,7 @@ import type { Terminals } from '../terminals/terminals.js'
 import type { VideoService } from '../video/video.js'
 
 export type WsOptions = {
+  onBell?: (hostId: string, terminalId: string) => void
   pickWrites: Map<string, Promise<void>>
   rememberCodex(): boolean
   hosts: HostsService

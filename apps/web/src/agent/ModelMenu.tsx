@@ -10,20 +10,29 @@ type Props = {
   models: AgentModel[] | undefined
   current: { model?: string; effort?: string }
   onPick(key: 'model' | 'effort', value: string): void
+  terminal?: boolean
   onDismiss(): void
 }
 
 /** 모델 버튼 메뉴: 모델 목록, 그 아래 고른 모델의 effort 목록. */
-export function ModelMenu({ disabled = false, agent, models, current, onPick, onDismiss }: Props) {
+export function ModelMenu({ disabled = false, agent, models, current, onPick, onDismiss, terminal }: Props) {
   const { t } = useI18n()
-  const selected = models?.find((m) => m.id === current.model) ?? models?.find((m) => m.isDefault)
-  const effort = current.effort ?? selected?.defaultEffort
+  const selected =
+    models?.find((m) => m.id === current.model) ?? (terminal ? undefined : models?.find((m) => m.isDefault))
+  const effort = current.effort ?? (terminal ? undefined : selected?.defaultEffort)
   return (
-    <Popover label={t('agent.model')} role="menu" width={260} align="right" onDismiss={onDismiss}>
+    <Popover
+      label={t('agent.model')}
+      role="menu"
+      width={terminal ? 'min(260px, 100%)' : 260}
+      align="right"
+      onDismiss={onDismiss}
+    >
       <div className="lbl" style={{ padding: '8px 10px 4px', display: 'flex', alignItems: 'center', gap: 6 }}>
         <EngineMark agent={agent} size={14} />
         {t('agent.model')}
       </div>
+      {terminal && <Note>{t('term.pasteOption')}</Note>}
       {models === undefined && <Note>{t('agent.modelsLoading')}</Note>}
       {models?.length === 0 && <Note>{t('agent.modelsNone')}</Note>}
       {models?.map((m) => (

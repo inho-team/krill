@@ -70,7 +70,7 @@ const terminalLaunch = z.object({
   outcome: z.object({ kind: z.literal('terminal'), handle: z.string().min(1) }),
   warning: z.string().optional(),
 })
-export async function launchTerminalAgent(conn: OrcaConnection, worktreeId: string, agent: string) {
+export async function startTerminalAgent(conn: OrcaConnection, worktreeId: string, agent: string) {
   if (!Object.hasOwn(orca.TUI_AGENT_DISPLAY_NAMES, agent)) throw new Error('지원하지 않는 에이전트입니다.')
   const result = await callOrca(
     conn,

@@ -1,0 +1,37 @@
+.chat-dock:not([data-prompts]) {
+  display: contents;
+}
+.chat-dock[data-prompts] {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: max(80cqh, 100cqh - 72px);
+  overflow: visible;
+  overscroll-behavior: contain;
+}
+.chat-dock[data-prompts] > * {
+  flex: none;
+}
+.chat-dock[data-prompts] > .approval-dock {
+  flex: 0 1 auto;
+  max-height: none;
+}
+.chat-dock[data-fit='composer'] {
+  overflow-y: auto;
+}
+.chat-dock[data-fit='composer'] > .approval-dock {
+  min-height: min(144px, 36cqh);
+  max-height: 52cqh;
+}
+.chat-dock[data-fit='measure'] [data-auto-fold] {
+  display: flex !important;
+}
+.chat-dock:is([data-fit='queue'], [data-fit='composer']) [data-auto-fold] {
+  display: none !important;
+}
+.chat-dock[data-fit='composer'] [data-composer] > .prompt-field > textarea {
+  max-height: 68px !important;
+}
+.chat-dock:is([data-fit='measure'], [data-fit='queue']) {
+  max-height: none;
+}

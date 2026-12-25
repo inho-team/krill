@@ -105,25 +105,29 @@ export function RecentTabs({
     >
       <section role="dialog" aria-label={t('settings.tabChooser')} data-recent-tabs="">
         <strong>{t('settings.tabChooser')}</strong>
-        {preview.ids.map((id) => {
-          const tab = tabs.find((t) => t.id === id)
-          if (!tab) return null
-          const on = id === preview.selected
-          return (
-            <button
-              key={id}
-              aria-current={on}
-              ref={on ? chosen : null}
-              onClick={() => {
-                set()
-                activate(id)
-              }}
-            >
-              <TabIcon tab={tab} size={16} members={members} />
-              <span>{tabTitle(tab)}</span>
-            </button>
-          )
-        })}
+        <div role="listbox" aria-label={t('tabs.recent')}>
+          {preview.ids.map((id) => {
+            const tab = tabs.find((t) => t.id === id)
+            if (!tab) return null
+            const on = id === preview.selected
+            return (
+              <button
+                key={id}
+                role="option"
+                aria-selected={on}
+                aria-current={on}
+                ref={on ? chosen : null}
+                onClick={() => {
+                  set()
+                  activate(id)
+                }}
+              >
+                <TabIcon tab={tab} size={16} members={members} />
+                <span>{tabTitle(tab) || t('browser.newTab')}</span>
+              </button>
+            )
+          })}
+        </div>
       </section>
     </div>
   )

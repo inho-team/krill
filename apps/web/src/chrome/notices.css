@@ -1,0 +1,69 @@
+.notices {
+  position: fixed;
+  right: 16px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+}
+.notice {
+  --notice-line: var(--redline);
+  --notice-mark: var(--redtext);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 10px 11px 12px;
+  border: 1px solid var(--notice-line);
+  border-radius: 10px;
+  background: var(--menu);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+}
+.notice[data-tone='warn'] {
+  --notice-line: var(--amberline);
+  --notice-mark: var(--hash);
+}
+.notice[data-tone='success'] {
+  --notice-line: var(--green);
+  --notice-mark: var(--green);
+}
+.notice[data-tone='info'] {
+  --notice-line: var(--line3);
+  --notice-mark: var(--blue);
+}
+.notice-icon {
+  display: flex;
+  flex: none;
+  /* 글 첫 줄(20px)의 가운데에 맞춘다. */
+  padding-top: 2px;
+  color: var(--notice-mark);
+}
+.notice-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 20px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.notice-body strong {
+  font-weight: 600;
+}
+.notice > button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: -1px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.notice > button:hover {
+  background: var(--hover);
+}

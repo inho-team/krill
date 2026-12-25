@@ -324,7 +324,7 @@ export function ConnectedAI({ hosts }: { hosts: HostSummary[] }) {
 export function Notifications() {
   const { t } = useI18n()
   const { settings, patch } = usePitterSettings()
-  const keys = ['needsYou', 'workDone', 'inbox', 'pushPr', 'dnd'] as const
+  const keys = ['needsYou', 'workDone', 'inbox', 'pushPr', 'bell', 'dnd'] as const
   return (
     <div style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
       {keys.map((k) => (

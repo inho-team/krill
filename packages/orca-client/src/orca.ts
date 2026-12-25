@@ -24,6 +24,8 @@ export {
   agentSessionSendBodyFingerprint,
   structuredAgentSessionMessageSendMutation,
 } from '../../../docs/references/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
+export { typeAgentTuiCommand } from '../../../docs/references/orca/src/shared/agent-launch/startup/agent-tui-command-typing'
+export { getAgentSlashCommands } from '../../../docs/references/orca/src/shared/native-chat/input/commands/native-chat-slash-commands'
 export { recognizeAgentProcess } from '../../../docs/references/orca/src/shared/agent-status/process/agent-process-recognition'
 // 터널(network.portForward) 클라이언트 표면. 모듈 상태를 가르지 않으려고 같은 묶음에 둔다.
 export { BrowserNetworkTunnelClient } from '../../../docs/references/orca/src/main/browser/network/tunnels/browser-network-tunnel-client'
@@ -134,3 +136,7 @@ export function journalActivity(item: Parameters<typeof itemBlocks>[0]) {
 export { resolveNewChatPermissionForSettings } from '../../../docs/references/orca/src/shared/agent-launch/permissions/agent-chat-permission-mode'
 export { PERMISSION_CHOICE_AGENTS } from '../../../docs/references/orca/src/shared/agent-launch/permissions/tui-agent-permission-choice'
 export { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '../../../docs/references/orca/src/shared/agent-session/options/permissions/agent-session-permission-modes-capability'
+export { stripSentImagePromptMarkers } from '../../../docs/references/orca/src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+export { agentImagePastePath } from '../../../docs/references/orca/src/shared/native-chat/input/composer/agent-image-paste-path'
+export { agentImagePasteWrites } from '../../../docs/references/orca/src/shared/native-chat/input/composer/agent-image-paste'
+export { buildNativeChatImagePasteBytes } from '../../../docs/references/orca/src/shared/native-chat/input/composer/native-chat-paste-bytes'

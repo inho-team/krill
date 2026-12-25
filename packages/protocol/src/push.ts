@@ -50,7 +50,7 @@ export type AppPushInput = z.infer<typeof AppPushInput>
 /** 이 폰 앱의 알림 상태. ready는 이 컴퓨터에 그 폰으로 보낼 키가 있는지다. */
 export type AppPushStatus = { subscribed: boolean; ready: { ios: boolean; android: boolean } }
 
-export type AlertKind = 'needsYou' | 'workDone' | 'inbox' | 'pushPr' | 'alert80' | 'phone' | 'test'
+export type AlertKind = 'needsYou' | 'workDone' | 'inbox' | 'pushPr' | 'bell' | 'alert80' | 'phone' | 'test'
 
 /** 알림 하나. tag가 같은 알림은 폰에서 하나로 겹친다. */
 export type Alert = {
@@ -87,6 +87,7 @@ export function alertAllowed(s: PitterSettings, kind: AlertKind, date: Date): bo
     case 'workDone':
     case 'inbox':
     case 'pushPr':
+    case 'bell':
       return s.notify[kind]
     case 'alert80':
       return s.usage.alert80
@@ -120,6 +121,10 @@ const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
     workDone: (a) => ({ title: `${a.name ?? 'An agent'} finished`, body: a.detail || 'The work is done.' }),
     inbox: (a) => ({ title: 'Approval needed', body: a.detail || a.name || 'A workflow is waiting for you.' }),
     pushPr: (a) => ({ title: `${a.name ?? 'Workflow'}: pushed`, body: a.detail || 'A push or PR step finished.' }),
+    bell: (a) => ({
+      title: a.name ? `Bell in ${a.name}` : 'Terminal bell',
+      body: a.detail || 'A terminal wants your attention.',
+    }),
     alert80: (a) => ({ title: 'Usage at 80%', body: a.detail || a.name || 'A limit is almost used up.' }),
     phone: (a) => ({ title: a.name || 'Pitter', body: a.detail || 'Workflow alert' }),
     test: () => ({ title: 'Pitter', body: 'Notifications are working.' }),
@@ -138,6 +143,10 @@ const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
       title: `${a.name ?? '워크플로우'}: 올렸어요`,
       body: a.detail || 'push 또는 PR 단계가 끝났어요.',
     }),
+    bell: (a) => ({
+      title: a.name ? `${a.name}에서 벨이 울렸어요` : '터미널 벨이 울렸어요',
+      body: a.detail || '터미널을 확인해 주세요.',
+    }),
     alert80: (a) => ({ title: '사용량 80%', body: a.detail || a.name || '한도에 거의 닿았어요.' }),
     phone: (a) => ({ title: a.name || 'Pitter', body: a.detail || '워크플로우 알림' }),
     test: () => ({ title: 'Pitter', body: '알림이 잘 와요.' }),
@@ -151,6 +160,7 @@ const APP_TEXT: Record<'en' | 'ko', AppText> = {
     workDone: { title: (w) => `${w || 'An agent'} finished`, body: 'Open Pitter to see the result.' },
     inbox: { title: () => 'Approval needed', body: 'A workflow is waiting for you.' },
     pushPr: { title: () => 'Workflow pushed', body: 'A push or PR step finished.' },
+    bell: { title: () => 'Terminal bell', body: 'A terminal wants your attention.' },
     alert80: { title: () => 'Usage at 80%', body: 'A limit is almost used up.' },
     phone: { title: () => 'Workflow alert', body: 'Open Pitter to read it.' },
     test: { title: () => 'Pitter', body: 'Notifications are working.' },
@@ -166,6 +176,7 @@ const APP_TEXT: Record<'en' | 'ko', AppText> = {
     },
     inbox: { title: () => '승인이 필요해요', body: '워크플로가 기다리고 있어요.' },
     pushPr: { title: () => '워크플로가 올렸어요', body: 'push 또는 PR 단계가 끝났어요.' },
+    bell: { title: () => '터미널 벨이 울렸어요', body: '터미널을 확인해 주세요.' },
     alert80: { title: () => '사용량 80%', body: '한도에 거의 닿았어요.' },
     phone: { title: () => '워크플로 알림', body: 'Pitter를 열어 확인해 주세요.' },
     test: { title: () => 'Pitter', body: '알림이 잘 와요.' },

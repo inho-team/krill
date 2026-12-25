@@ -1,6 +1,6 @@
 import { resumeCommand } from '../src/app/ws.js'
 import { SendOutcomeUnknown } from '@pitter/orca-client'
-import type { ServerMessage } from '@pitter/protocol'
+import { withoutCalls, type ServerMessage, type TeamsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { startTestServer, TOKEN } from './helpers.js'
@@ -78,9 +78,18 @@ test('agent.approve and stop reach orca with relay fence', async () => {
   await t.until(() => t.fake.agentStreams.length > 0)
   t.fake.agentStreams[0]!.sink.onPage({ items: [], fence: 7, working: true, turnId: 't1' })
   await t.until((m) => m.type === 'agent.snapshot')
-  t.send({ type: 'agent.approve', hostId: t.hostId, sessionId: 's1', itemId: 'i', revision: 2, optionId: 'deny' })
+  t.send({
+    type: 'agent.approve',
+    reqId: 'approval-1',
+    hostId: t.hostId,
+    sessionId: 's1',
+    itemId: 'i',
+    revision: 2,
+    optionId: 'deny',
+  })
   t.send({ type: 'agent.stop', hostId: t.hostId, sessionId: 's1' })
   await t.until(() => t.fake.agentCalls.some((c) => c.method === 'stop'))
+  await t.until((m) => m.type === 'agent.done' && m.reqId === 'approval-1')
   expect(t.fake.agentCalls.find((c) => c.method === 'approve')?.args).toEqual([
     's1',
     7,
@@ -279,7 +288,7 @@ test('설정 저장이 열린 채팅의 추천 구독을 전환하고 추천만 
 test('터미널 실행 위치를 명시할 수 있는 기기에서만 설치된 에이전트를 실행한다', async () => {
   const t = await open()
   try {
-    const launch = { type: 'agent.launchTerminal', hostId: t.hostId, worktreeId: 'wt-1', agent: 'codex' }
+    const launch = { type: 'agent.startTerminal', hostId: t.hostId, worktreeId: 'wt-1', agent: 'codex' }
     t.send({ ...launch, reqId: 'legacy' })
     await t.until((m) => m.type === 'error' && m.reqId === 'legacy')
     Object.assign(t.fake.conns[0]!.state, { capabilities: ['agent.launch.v2', 'agent.launch.surface.v1'] })
@@ -291,8 +300,8 @@ test('터미널 실행 위치를 명시할 수 있는 기기에서만 설치된 
       terminalId: 'term-agent',
       warning: 'launch warning',
     })
-    expect(t.fake.agentCalls.filter((c) => c.method === 'launchTerminalAgent')).toEqual([
-      { method: 'launchTerminalAgent', args: ['wt-1', 'codex'] },
+    expect(t.fake.agentCalls.filter((c) => c.method === 'startTerminalAgent')).toEqual([
+      { method: 'startTerminalAgent', args: ['wt-1', 'codex'] },
     ])
   } finally {
     t.ws.close()
@@ -359,4 +368,57 @@ test('Codex에서 직접 고른 값은 허용한 뒤에만 저장하며 채팅�
   } finally {
     t.ws.close()
   }
+})
+
+test('터미널 작업 넘기기는 사용 가능한 에이전트만 새 터미널로 연다', async () => {
+  const t = await open()
+  try {
+    await t.until((m) => m.type === 'agents.changed' && m.available.includes('claude'))
+    const req = {
+      type: 'agent.launchTerminal',
+      hostId: t.hostId,
+      worktreeId: 'wt-1',
+      text: '내용',
+      model: 'opus',
+      effort: 'high',
+    }
+    t.send({ ...req, reqId: 'missing', agent: 'gemini' })
+    await t.until((m) => m.type === 'error' && m.reqId === 'missing')
+    t.send({ ...req, reqId: 'ok', agent: 'claude' })
+    expect(await t.until((m) => m.type === 'agent.terminalLaunched')).toMatchObject({
+      reqId: 'ok',
+      terminalId: 'new-agent-term',
+      delivered: true,
+    })
+    expect(t.fake.agentCalls.filter((c) => c.method === 'launchTerminalAgent')).toMatchObject([
+      { args: [[], { ...req, agent: 'claude' }] },
+    ])
+    expect(t.fake.sent).toEqual([])
+  } finally {
+    t.ws.close()
+  }
+})
+
+test('@로 부른 팀원의 정보를 보내는 글에 붙이고, 화면에 보일 글은 그대로 둔다', async () => {
+  const t = await open()
+  const made = await fetch(`${t.server.url}/api/v1/members`, {
+    method: 'POST',
+    headers: { ...t.auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: '민수', engine: 'codex' }),
+  })
+  const { members } = (await made.json()) as TeamsSnapshot
+  t.send({
+    type: 'agent.create',
+    reqId: 'r1',
+    hostId: t.hostId,
+    worktreeId: 'wt-1',
+    agent: 'claude',
+    text: '@민수 확인',
+  })
+  await t.until((m) => m.type === 'agent.created')
+  const [sent] = t.fake.agentCalls.find((c) => c.method === 'create')!.args as [{ text: string }]
+  expect(withoutCalls(sent.text)).toBe('@민수 확인')
+  expect(sent.text).toContain(`"id":"${members[0]!.id}"`)
+  expect(sent.text).toContain(`"worktree":{"host":"${t.hostId}","id":"wt-1"}`)
+  t.ws.close()
 })

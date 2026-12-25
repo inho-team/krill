@@ -1,52 +1,40 @@
-import { TerminalDictation } from './TerminalDictation.js'
-import type { PaneControl } from './SplitView.js'
-import { usePaneKeys } from '../settings/bindings.js'
-import { TerminalSearch } from './TerminalSearch.js'
-import { WebLinksAddon } from '@xterm/addon-web-links'
 import { useWebLink } from '../browser/LinkProvider.js'
-import { attachTerminalMouseWheelMultiplier } from './orca/pane-terminal-mouse-wheel.js'
-import { resolveTerminalJisYenInput } from './orca/terminal-jis-yen-input.js'
-import { stripTerminalSelectionGutter } from './orca/terminal-selection-gutter.js'
-import { QuickLauncher } from './QuickLauncher.js'
-import type { PitterSettings } from '@pitter/protocol'
+import { PaneStatus, surfaceStyle } from './PaneActions.js'
+import { PaneActions, selectOrCopy, type PaneKey, useSearchKeys, baseFont } from './PaneActions.js'
+import { usePanePreferences, terminalOptions, attachPreferences } from './pane-preferences.js'
+import { createRendering } from './rendering.js'
+import { renderTheme } from './xterm-theme.js'
+import { TerminalImages, useSentImages } from './TerminalImages.js'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { measureWideEmoji } from '@pitter/protocol'
+import { PaneHeader } from './PaneHeader.js'
+import { TerminalChat, useTerminalChat } from './TerminalChat.js'
+import { browserUrl } from './terminal-links.js'
+import { PaneDialogs, usePaneDialogs, useTitleEditor } from './PaneDialogs.js'
+import { registerTerminalLinks } from './terminal-link-actions.js'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { createRendering } from './rendering.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { usePitter, type PitterStore, type Pane } from '../api/store.js'
+import { TerminalSearch, type SearchState, type SearchHandle } from './TerminalSearch.js'
+import { useEffect, useRef, useState, type MouseEventHandler } from 'react'
+import { usePitter, type PitterStore, type TerminalTab, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
+import { installTerminalKeys } from './terminal-keys.js'
 import { createInputBatcher } from './input.js'
 import { isIOS } from '../pwa/standalone.js'
-import { composeJamo } from './jamo-input.js'
-import { DaemonBanner, GapBanner } from './GapBanner.js'
+import { composeJamo, composeMacJamo } from './jamo-input.js'
+import { ExitCard } from './ExitCard.js'
+import { attachTools, type TerminalTools } from './terminal-tools.js'
 import { muteReplies } from './mute-replies.js'
-import { PhoneFitBanner } from './PhoneFitBanner.js'
-import { terminalFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
-import { terminalPalette, renderTheme } from './xterm-theme.js'
+import { xtermTheme } from './xterm-theme.js'
 
-function terminalOptions(s: PitterSettings) {
-  return {
-    lineHeight: s.terminalLineHeight,
-    fontWeight: s.terminalFontWeight,
-    fontWeightBold: s.terminalFontWeightBold,
-    drawBoldTextInBrightColors: s.terminalBoldBrightColors,
-    minimumContrastRatio: s.terminalMinimumContrastRatio,
-    scrollSensitivity: s.terminalScrollSensitivity,
-    fastScrollSensitivity: s.terminalFastScrollSensitivity,
-    scrollOnUserInput: s.terminalScrollOnUserInput,
-    macOptionIsMeta: s.terminalMacOptionAsAlt,
-    cursorStyle: s.cursorStyle,
-    wordSeparator: s.terminalWordSeparator,
-    scrollback: s.scrollback,
-  }
-}
 type Props = {
   store: PitterStore
+  tab?: TerminalTab
   pane: Pane
-  control?: PaneControl
+  active?: boolean
   focus?: boolean
   /** 모바일 화면(5.2절: mono 12, padding 14, 위 안내 줄, 아래 단축키 줄). */
   mobile?: boolean
@@ -58,18 +46,8 @@ type Props = {
   keys?: boolean
 }
 
-/** 터미널 한 칸(4.1절: mono 12.5px, 줄 높이 1.7, padding 16px 20px). */
-export function TerminalPane({ store, pane, control, focus, mobile, phone, note, keys = mobile }: Props) {
-  const [search, setSearch] = useState<Terminal>()
-  const paneControl = useRef(control)
-  useEffect(() => {
-    paneControl.current = control
-  }, [control])
-  const follow = useWebLink()
-  const linkRef = useRef(follow)
-  useEffect(() => {
-    linkRef.current = follow
-  }, [follow])
+/** 터미널 한 칸은 세션을 유지한 채 테마와 글꼴을 바꾼다. */
+export function TerminalPane({ store, pane, tab, active = true, focus, mobile, phone, note, keys = mobile }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
@@ -79,6 +57,60 @@ export function TerminalPane({ store, pane, control, focus, mobile, phone, note,
       s.disconnected ||
       s.hosts.some((h) => h.id === pane.hostId && h.state !== 'connected' && h.daemon?.state !== 'connected'),
   )
+  const chat = useTerminalChat(store, pane, active, offline)
+  /** 마우스 아래의 웹 주소. 우클릭 메뉴가 쓴다. */
+  const follow = useWebLink()
+  const followRef = useRef(follow)
+  useEffect(() => {
+    followRef.current = follow
+  }, [follow])
+  const hovered = useRef<string | undefined>(undefined)
+  const desktop = !!tab && !mobile && !phone
+  const [searchOpen, setSearchOpen] = useState(false)
+  const editor = useTitleEditor(
+    store,
+    pane,
+    tab,
+    desktop && !offline,
+    active,
+    () => {
+      if (chat.open)
+        ref.current
+          ?.closest('[data-terminal-pane]')
+          ?.querySelector<HTMLTextAreaElement>('.terminal-compose textarea')
+          ?.focus()
+      else termRef.current?.focus()
+    },
+    () => setSearchOpen(false),
+  )
+  const { editing, edit, finish, canEdit } = editor
+  const dialogs = usePaneDialogs({ active, tab, desktop, editing, chat, offline })
+  const { menu, setMenu, handoff, fork, adding, link, setLink } = dialogs
+  const tools = useRef<TerminalTools | null>(null)
+  const [images, addImage] = useSentImages()
+  const pendingPaste = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const cancel = () => pendingPaste.current?.abort()
+    return cancel
+  }, [active, focus, chat.open, offline, pane.terminalId, pane.hostId, chat.target])
+  const paste = async () => {
+    const term = termRef.current
+    if (!offline && (await tools.current?.pasteImage())) return
+    pendingPaste.current?.abort()
+    const request = new AbortController()
+    pendingPaste.current = request
+    if (!term || offline) return
+    try {
+      const text = await navigator.clipboard.readText()
+      // 권한 대화상자를 기다리는 동안 다른 칸으로 옮겨 갔다면 입력을 버린다.
+      if (text && !request.signal.aborted && term === termRef.current && document.activeElement === term.textarea)
+        term.paste(text)
+    } catch {
+      store.notify(new Error(t('term.pasteFailed')))
+    }
+  }
+  const [search, setSearch] = useState<SearchState>({ query: '', regex: false, caseSensitive: false })
+  const searchHandle = useRef<SearchHandle>(null)
   const endedLabel = useRef(t)
   useEffect(() => {
     endedLabel.current = t
@@ -89,38 +121,65 @@ export function TerminalPane({ store, pane, control, focus, mobile, phone, note,
   const sendRef = useRef<(d: string) => void>(() => {})
   const finishRef = useRef<() => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
-  const { hostId, terminalId } = pane
+  const { hostId, terminalId, worktreeId } = pane
   const { settings, light, localFonts } = usePitterSettings()
-  const registerShortcut = usePaneKeys(settings.terminalShortcutPolicy)
-  // 모바일에서 공유 기본값을 사용할 때만 기존 12px을 유지한다.
-  const font =
-    mobile && !localFonts && settings.terminalSize === 13
-      ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 }
-      : terminalFontOf(settings)
-  const palette = useMemo(
-    () => terminalPalette(settings, light && settings.terminalUseSeparateLightTheme),
-    [settings, light],
+  // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
+  const base = baseFont(settings, !!mobile, localFonts)
+  // ⌘+·⌘-로 이 칸만 키운 만큼. 설정의 글꼴 크기는 그대로 둔다.
+  const [bigger, setBigger] = useState(0)
+  const font = { ...base, fontSize: Math.min(32, Math.max(8, base.fontSize + bigger)) }
+  const prefs = usePanePreferences(
+    ref,
+    termRef,
+    store,
+    pane,
+    tab,
+    settings,
+    light,
+    font,
+    () => {
+      setSearchOpen(true)
+      ref.current
+        ?.closest('[data-terminal-pane]')
+        ?.querySelector<HTMLInputElement>('[data-terminal-search] input')
+        ?.select()
+    },
+    () => void paste(),
   )
-  const rendering = useRef<ReturnType<typeof createRendering>>(null)
-  const optionsRef = useRef({ font, settings, palette })
+  const { palette } = prefs
+  const prefsRef = useRef({ prefs, pane })
   useEffect(() => {
-    optionsRef.current = { font, settings, palette }
+    prefsRef.current = { prefs, pane }
+  })
+  const background = palette.colors.background ?? xtermTheme(light).background
+  const [ended, setEnded] = useState(false)
+  const clickBehavior = useRef(settings.terminalLinkClickBehavior)
+  const fontRef = useRef(font)
+  useEffect(() => {
+    clickBehavior.current = settings.terminalLinkClickBehavior
+    fontRef.current = font
   })
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    function activate(e: MouseEvent, url: string) {
-      if (!term.hasSelection()) linkRef.current?.(e, url, 'terminal')
-    }
+    const { prefs, pane } = prefsRef.current
+    const { rendering, optionsRef } = prefs
+    hovered.current = undefined
+    const inApp = window.pitter?.browser ? (url: string) => void store.openBrowser(url).catch(store.notify) : undefined
     const term = new Terminal({
-      fontFamily: optionsRef.current.font.fontFamily,
-      fontSize: optionsRef.current.font.fontSize,
+      fontFamily: fontRef.current.fontFamily,
+      fontSize: fontRef.current.fontSize,
       ...terminalOptions(optionsRef.current.settings),
-      cursorBlink: false,
-      linkHandler: { activate },
-      allowProposedApi: true,
+      cursorBlink: optionsRef.current.settings.cursorBlink,
+      cursorInactiveStyle: 'outline',
+      showCursorImmediately: true,
       allowTransparency: true,
+      allowProposedApi: true,
+      macOptionClickForcesSelection: true,
+      // 데몬 터미널의 질의에는 데몬이 답하는데 아직 이 방식을 모른다.
+      vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile && !terminalId.startsWith('krill:') },
+      ...(!mobile ? { scrollbar: { width: 7 } } : {}),
       theme: renderTheme(el, optionsRef.current.palette),
     })
     termRef.current = term
@@ -128,10 +187,42 @@ export function TerminalPane({ store, pane, control, focus, mobile, phone, note,
     muteReplies(term, () => answered)
     const fit = new FitAddon()
     term.loadAddon(fit)
-    term.loadAddon(new WebLinksAddon(activate))
+    term.loadAddon(new Unicode11Addon())
+    measureWideEmoji(term)
+    let cwd: string | undefined
+    let snapshotCwd: string | undefined
+    term.parser.registerOscHandler(7, (data) => {
+      cwd = data
+      return false
+    })
     term.open(el)
-    if (term.element)
-      rendering.current = createRendering(term, el, () => answered, optionsRef.current.settings.terminalInlineImages)
+    if (term.element) {
+      const s = optionsRef.current.settings
+      rendering.current = createRendering(term, el, () => answered, s.terminalInlineImages)
+      rendering.current.update(
+        s.terminalLigatures,
+        fontRef.current.fontFamily,
+        s.terminalGpuAcceleration,
+        pane.title,
+        s.terminalInlineImages,
+      )
+    }
+    const disposePrefs = attachPreferences(term, el, store, pane, prefs, () =>
+      store.notify(new Error(endedLabel.current('settings.clipboardError'))),
+    )
+    const clearLinks = registerTerminalLinks(term, {
+      store,
+      hostId,
+      terminalId,
+      worktreeId,
+      cwd: () => cwd,
+      behavior: () => (mobile || phone ? 'none' : clickBehavior.current),
+      show: setLink,
+      hover: (uri) => void (hovered.current = uri && browserUrl(uri)),
+      follow: () => followRef.current,
+      inApp,
+      unavailable: () => store.notify(endedLabel.current('agent.fileUnavailable')),
+    })
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 Pitter 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
       if (el.clientWidth <= 0 || el.clientHeight <= 0) return { cols: term.cols, rows: term.rows }
@@ -140,138 +231,66 @@ export function TerminalPane({ store, pane, control, focus, mobile, phone, note,
       return { cols: term.cols, rows: term.rows }
     }
     measure()
-    attachTerminalMouseWheelMultiplier(term, {
-      getTuiMouseWheelMultiplier: () => optionsRef.current.settings.terminalTuiScrollSensitivity,
-    })
+    // 다시 그리는 지난 출력에 든 요청이 지금 클립보드를 바꾸지 않게 한다.
+    let replaying = false
     const session = store.connectPane(
       { hostId, terminalId },
       { cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) },
       {
         // reset()은 바로 실행되고 write()는 큐를 거치므로, 지우기도 큐에 넣어(ESC c) 순서를 지킨다.
-        reset: () => term.write('\x1bc'),
-        write: (d) => term.write(d),
+        reset: () => {
+          const saved = snapshotCwd
+          term.write('\x1bc', () => {
+            cwd = saved
+          })
+        },
+        write: (d) => term.write(d, replaying ? () => (replaying = false) : undefined),
         snapshot: (s) => {
+          replaying = true
+          setEnded(false)
+          snapshotCwd = s.cwd
           answered = s.answered
           // Pitter 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
           if (answered && (s.cols !== term.cols || s.rows !== term.rows)) term.resize(s.cols, s.rows)
         },
-        ended: (reason) => term.write(`\r\n\x1b[2m${endedLabel.current('term.ended', { reason })}\x1b[0m\r\n`),
+        ended: (reason) => {
+          if (reason === 'end') return setEnded(true)
+          term.write(`\r\n\x1b[2m${endedLabel.current('term.ended', { reason })}\x1b[0m\r\n`)
+        },
       },
       phone ? { phone: true } : {},
     )
     const batcher = createInputBatcher(session.input)
     // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
-    const jamo = isIOS(navigator.userAgent, navigator.maxTouchPoints) ? composeJamo(term) : undefined
-    if (!jamo && navigator.platform.startsWith('Mac')) {
-      term.attachCustomKeyEventHandler((e) => {
-        if (e.isComposing) return true
-        const action = resolveTerminalJisYenInput(e, {
-          isMac: true,
-          enabled: optionsRef.current.settings.terminalJISYenToBackslash,
-        })
-        if (!action) return true
-        e.preventDefault()
-        if (action.type === 'input') term.input(action.data)
-        return false
-      })
-    }
+    const ios = isIOS(navigator.userAgent, navigator.maxTouchPoints)
+    const macWebKit =
+      navigator.platform.startsWith('Mac') &&
+      /AppleWebKit/.test(navigator.userAgent) &&
+      !/Chrome|Chromium/.test(navigator.userAgent)
+    const jamo = ios ? composeJamo(term) : macWebKit ? composeMacJamo(term) : undefined
+    if (!mobile && !ios)
+      installTerminalKeys(
+        term,
+        () => store.get().hosts.find((h) => h.id === hostId)?.terminalHost,
+        () => optionsRef.current.settings.terminalJISYenToBackslash,
+      )
     finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)
       term.focus()
     }
-    // 포커스 칸은 커서 깜빡임으로 구분한다(칸 머리가 없음, 7.2절 Q5).
-    const ta = term.textarea
-    const onFocus = () => {
-      term.options.cursorBlink = optionsRef.current.settings.cursorBlink
-      el.style.opacity = String(optionsRef.current.settings.terminalActivePaneOpacity / 100)
-    }
-    const onBlur = () => {
-      term.options.cursorBlink = false
-      el.style.opacity = String(optionsRef.current.settings.terminalInactivePaneOpacity / 100)
-      delete el.dataset.hidePointer
-    }
-    const hide = term.onKey(() => {
-      if (optionsRef.current.settings.terminalMouseHideWhileTyping) el.dataset.hidePointer = ''
+    const attached = attachTools({
+      term,
+      el,
+      store,
+      pane: { hostId, terminalId, title: '', ...(worktreeId ? { worktreeId } : {}) },
+      replaying: () => replaying,
+      send: (d) => batcher.push(d),
+      onFont: (step) => setBigger((n) => (step ? Math.max(-24, Math.min(24, n + step)) : 0)),
+      onImage: addImage,
     })
-    const clipboardError = () => store.notify(new Error(endedLabel.current('settings.clipboardError')))
-    const selectedText = () => {
-      const raw = term.getSelection()
-      return optionsRef.current.settings.terminalCopyTrimsGutter ? stripTerminalSelectionGutter(raw) : raw
-    }
-    const copyEvent = (e: ClipboardEvent) => {
-      if (!e.clipboardData || !term.hasSelection() || !optionsRef.current.settings.terminalCopyTrimsGutter) return
-      e.clipboardData.setData('text/plain', selectedText())
-      e.preventDefault()
-      e.stopPropagation()
-    }
-    const copySelection = async () => {
-      try {
-        await navigator.clipboard.writeText(selectedText())
-      } catch {
-        clipboardError()
-      }
-    }
-    const copy = () => {
-      if (optionsRef.current.settings.terminalClipboardOnSelect && term.hasSelection()) void copySelection()
-    }
-    const paste = (e: MouseEvent) => {
-      if (e.ctrlKey || !optionsRef.current.settings.terminalRightClickToPaste) return
-      e.preventDefault()
-      e.stopPropagation()
-      term.focus()
-      void pasteText()
-    }
-    const pasteText = async () => {
-      try {
-        const text = await navigator.clipboard.readText()
-        if (termRef.current === term && document.activeElement === term.textarea) term.paste(text)
-      } catch {
-        clipboardError()
-      }
-    }
-    const unregisterKeys =
-      ta &&
-      registerShortcut(el, {
-        scope: 'terminal',
-        run(key) {
-          switch (key) {
-            case 'terminalCopy':
-              if (!term.hasSelection()) return false
-              void copySelection()
-              break
-            case 'terminalPaste':
-              void pasteText()
-              break
-            case 'terminalSelect':
-              term.selectAll()
-              break
-            case 'terminalClear':
-              term.clear()
-              break
-            case 'terminalFind':
-              setSearch(term)
-              el.closest('.terminal-surface')?.querySelector<HTMLInputElement>('[data-terminal-search]')?.select()
-              break
-            case 'terminalExpand':
-              paneControl.current?.toggle()
-              break
-            case 'terminalNextPane':
-              paneControl.current?.move(1)
-              break
-            case 'terminalPrevPane':
-              paneControl.current?.move(-1)
-              break
-          }
-          return true
-        },
-      })
-    el.addEventListener('contextmenu', paste, true)
-    el.addEventListener('copy', copyEvent, true)
-    el.addEventListener('mouseup', copy)
-    ta?.addEventListener('focus', onFocus)
-    ta?.addEventListener('blur', onBlur)
+    tools.current = attached
     // 크기가 바뀌면 100ms 묶어서 한 번만 알린다.
     let timer: ReturnType<typeof setTimeout> | undefined
     const ro = new ResizeObserver(() => {
@@ -291,66 +310,32 @@ export function TerminalPane({ store, pane, control, focus, mobile, phone, note,
       clearTimeout(timer)
       ro.disconnect()
       jamo?.dispose()
+      attached.dispose()
+      tools.current = null
       batcher.flush()
       onData.dispose()
-      hide.dispose()
-      el.removeEventListener('copy', copyEvent, true)
-      el.removeEventListener('mouseup', copy)
-      el.removeEventListener('contextmenu', paste, true)
-      ta?.removeEventListener('focus', onFocus)
-      ta?.removeEventListener('blur', onBlur)
       session.dispose()
+      disposePrefs()
       rendering.current?.dispose()
       rendering.current = null
-      unregisterKeys?.()
-      setSearch(undefined)
+      clearLinks()
       term.dispose()
       termRef.current = null
     }
-  }, [store, hostId, terminalId, mobile, phone, applyLatch, registerShortcut])
+  }, [store, hostId, terminalId, worktreeId, mobile, phone, applyLatch, setLink, addImage])
 
+  // 다음 프레임에 이전 칸으로 초점을 돌리면 그사이에 선택한 다른 칸의 입력을 가로챈다.
+  const wasChat = useRef(false)
   useEffect(() => {
-    if (focus) termRef.current?.focus()
-  }, [focus])
+    if (
+      !chat.open &&
+      !document.activeElement?.closest('.terminal-menu,.pane-header[data-editing]') &&
+      (focus || (mobile && active && wasChat.current))
+    )
+      termRef.current?.focus()
+    wasChat.current = chat.open
+  }, [focus, chat.open, mobile, active])
 
-  // 실제 밝기(System이면 OS 변경 포함)·강조색·글꼴이 바뀌면 열린 터미널에도 건다. 바깥(설정 제공자)이 html 색을 바꾼 뒤에 읽도록 한 틀 늦춘다.
-  const { accent } = settings
-  useEffect(() => {
-    const term = termRef.current
-    const el = ref.current
-    if (!term || !el) return
-    const focused = document.activeElement === term.textarea
-    const resize =
-      term.options.lineHeight !== settings.terminalLineHeight || term.options.fontWeight !== settings.terminalFontWeight
-    term.options = { ...terminalOptions(settings), cursorBlink: settings.cursorBlink && focused }
-    el.style.opacity = String(
-      (focused ? settings.terminalActivePaneOpacity : settings.terminalInactivePaneOpacity) / 100,
-    )
-    if (!settings.terminalMouseHideWhileTyping) delete el.dataset.hidePointer
-    if (resize) el.dispatchEvent(new Event('krill-refit'))
-  }, [settings, hostId, terminalId, mobile, phone])
-  const { terminalLigatures, terminalGpuAcceleration, terminalInlineImages } = settings
-  useEffect(() => {
-    rendering.current?.update(
-      terminalLigatures,
-      font.fontFamily,
-      terminalGpuAcceleration,
-      pane.title,
-      terminalInlineImages,
-    )
-  }, [
-    store,
-    hostId,
-    terminalId,
-    mobile,
-    phone,
-    applyLatch,
-    terminalLigatures,
-    terminalGpuAcceleration,
-    terminalInlineImages,
-    font.fontFamily,
-    pane.title,
-  ])
   const { fontFamily, fontSize } = font
   useEffect(() => {
     const id = requestAnimationFrame(() => {
@@ -366,109 +351,172 @@ export function TerminalPane({ store, pane, control, focus, mobile, phone, note,
       }
     })
     return () => cancelAnimationFrame(id)
-  }, [light, accent, fontFamily, fontSize, palette])
+  }, [light, palette, fontFamily, fontSize])
 
-  const paneTools = () => (
-    <>
-      {search && (
-        <TerminalSearch
-          terminal={search}
-          close={() => {
-            setSearch(undefined)
-            search.focus()
-          }}
-        />
-      )}
-      {!offline && !phone && !mobile && !terminalId.startsWith('krill:') && (
-        <QuickLauncher
-          key={hostId + ':' + terminalId}
-          store={store}
-          pane={pane}
-          send={(text) => {
-            finishRef.current()
-            sendRef.current(text)
-          }}
-        />
-      )}
-      {!offline && !phone && !mobile && !terminalId.startsWith('krill:') && (
-        <TerminalDictation
-          key={JSON.stringify([hostId, terminalId])}
-          store={store}
-          pane={pane}
-          insert={(text) => {
-            finishRef.current()
-            termRef.current?.paste(text)
-            termRef.current?.focus()
-          }}
-        />
-      )}
-    </>
-  )
+  const searchPanel = () =>
+    searchOpen &&
+    !chat.open && (
+      <TerminalSearch
+        termRef={termRef}
+        state={search}
+        ref={searchHandle}
+        update={setSearch}
+        close={() => {
+          setSearchOpen(false)
+          termRef.current?.focus()
+        }}
+      />
+    )
+  const keyboardMenu = (e: PaneKey) => {
+    if (tab && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+      const term = termRef.current
+      const rect = term?.textarea?.getBoundingClientRect()
+      if (term && rect) {
+        e.preventDefault()
+        e.stopPropagation()
+        setMenu({ x: rect.left, y: rect.bottom, term, target: chat.target, selection: term.getSelection() })
+        return true
+      }
+    }
+
+    return false
+  }
+  const searchKey = useSearchKeys(searchHandle, termRef, setSearch, setSearchOpen)
+  const context: MouseEventHandler<HTMLDivElement> = (e) => {
+    if (!tab || mobile || phone || !active || chat.open || !termRef.current) return
+    e.preventDefault()
+    e.stopPropagation()
+    const term = termRef.current
+    if (settings.terminalRightClickToPaste && !e.ctrlKey && (e.clientX || e.clientY)) {
+      term.focus()
+      void paste()
+      return
+    }
+    const rect = term.textarea?.getBoundingClientRect()
+    const keyboard = !e.clientX && !e.clientY
+    const x = keyboard && rect ? rect.left : e.clientX
+    const y = keyboard && rect ? rect.bottom : e.clientY
+    store.showPane(tab.id, pane)
+    term.focus()
+    const link = keyboard ? undefined : hovered.current
+    setMenu({ x, y, term, target: chat.target, selection: term.getSelection(), link })
+  }
   return (
     <div
       className="terminal-surface"
+      data-terminal-pane
+      onKeyDownCapture={(e) => {
+        if (
+          link ||
+          handoff ||
+          fork ||
+          adding ||
+          editing ||
+          menu ||
+          chat.open ||
+          e.altKey ||
+          e.nativeEvent.isComposing ||
+          e.keyCode === 229
+        )
+          return
+        const term = termRef.current
+        if (!mobile && !phone && term && e.target === term.textarea) {
+          if (keyboardMenu(e) || selectOrCopy(e, term, () => store.notify(t('notes.copyFailed')))) return
+        }
+        searchKey(e)
+      }}
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      {paneTools()}
-      {offline && (
-        <div role="status" style={{ padding: '6px 12px', color: 'var(--redtext)' }}>
-          {t('term.reconnecting')}
+      {desktop && (
+        <div style={{ background: chat.open ? 'var(--bg)' : background }}>
+          <PaneHeader
+            movable={!tab.zoomed}
+            pane={pane}
+            store={store}
+            selected={!!focus}
+            agent={chat.target?.agent}
+            editing={editing}
+            edit={edit}
+            canEdit={canEdit}
+            finish={finish}
+            context={context}
+          >
+            <TerminalImages
+              store={store}
+              images={images}
+              onSave={(file, notes) => void tools.current?.insert([file], notes)}
+            />
+          </PaneHeader>
         </div>
       )}
-      {/* 이 화면이 폰 크기로 쓰는 중이면 되돌리라고 알리지 않는다. */}
-      {!mobile && !phone && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
-      <DaemonBanner store={store} hostId={hostId} terminalId={terminalId} />
-      <GapBanner store={store} hostId={hostId} terminalId={terminalId} />
       <div
+        inert={chat.open}
         style={{
+          visibility: chat.open ? 'hidden' : 'visible',
           flex: 1,
-          minWidth: 0,
           minHeight: 0,
-          padding: mobile ? 14 : `${settings.terminalPaddingY}px ${settings.terminalPaddingX}px`,
-          background:
-            palette.backgroundOpacity === 100
-              ? (palette.colors.background ?? 'var(--bg)')
-              : 'color-mix(in srgb, ' +
-                (palette.colors.background ?? 'var(--bg)') +
-                ' ' +
-                palette.backgroundOpacity +
-                '%, transparent)',
           display: 'flex',
           flexDirection: 'column',
         }}
       >
-        {mobile && note && (
-          <div style={{ flex: 'none', marginBottom: 6, fontSize: 12, color: 'var(--muted)' }}>{note}</div>
-        )}
-        <div
-          ref={ref}
-          data-terminal={pane.terminalId}
-          onMouseMove={(e) => {
-            delete e.currentTarget.dataset.hidePointer
-          }}
-          onMouseEnter={(e) => {
-            if (
-              !mobile &&
-              settings.terminalFocusFollowsMouse &&
-              !e.buttons &&
-              !document.querySelector('[aria-modal="true"]')
-            )
-              termRef.current?.focus()
-          }}
-          style={{
-            transition: `opacity ${settings.terminalPaneOpacityTransitionMs}ms`,
-            flex: 1,
-            minWidth: 0,
-            minHeight: 0,
-          }}
+        <PaneActions
+          store={store}
+          pane={pane}
+          disabled={offline || !!phone || !!mobile}
+          termRef={termRef}
+          sendRef={sendRef}
+          finishRef={finishRef}
         />
-      </div>
-      {keys && (
-        // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
-        <div style={{ flex: 'none' }} onClickCapture={() => finishRef.current()}>
-          <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />
+        <PaneStatus store={store} pane={pane} mobile={!!mobile} phone={!!phone} offline={offline} />
+        <div style={surfaceStyle(!!mobile, settings, background, palette.backgroundOpacity)}>
+          {mobile && note && (
+            <div style={{ flex: 'none', marginBottom: 6, fontSize: 12, color: 'var(--muted)' }}>{note}</div>
+          )}
+          <div
+            ref={ref}
+            data-terminal={pane.terminalId}
+            onMouseMove={(e) => {
+              delete e.currentTarget.dataset.hidePointer
+            }}
+            onMouseEnter={(e) => {
+              if (
+                !mobile &&
+                settings.terminalFocusFollowsMouse &&
+                !e.buttons &&
+                !document.querySelector('[aria-modal="true"]')
+              )
+                termRef.current?.focus()
+            }}
+            onContextMenuCapture={context}
+            style={{
+              transition: `opacity ${settings.terminalPaneOpacityTransitionMs}ms`,
+              position: 'relative',
+              flex: 1,
+              minWidth: 0,
+              minHeight: 0,
+            }}
+          />
         </div>
-      )}
+        {ended && !offline && <ExitCard store={store} pane={pane} />}
+        {keys && (
+          // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
+          <div style={{ flex: 'none' }} onClickCapture={() => finishRef.current()}>
+            <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />
+          </div>
+        )}
+      </div>
+      <PaneDialogs
+        dialogs={dialogs}
+        editor={editor}
+        store={store}
+        pane={pane}
+        tab={tab}
+        termRef={termRef}
+        chat={chat}
+        paste={paste}
+      />
+      {searchPanel()}
+      <TerminalChat chat={chat} mobile={!!mobile} focus={!!focus} />
     </div>
   )
 }

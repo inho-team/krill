@@ -153,7 +153,7 @@ export type OrcaBundle = {
     params: unknown,
     timeoutMs: number,
     callbacks: RemoteRuntimeTransportCallbacks,
-    options?: { clientCapabilities?: readonly string[]; perMessageDeflate?: boolean },
+    options?: { clientCapabilities?: readonly string[]; perMessageDeflate?: boolean; signal?: AbortSignal },
   ): Promise<RemoteRuntimeTransportSubscription>
   BrowserNetworkTunnelClient: new (options: {
     tunnelGeneration: number
@@ -227,6 +227,17 @@ export type OrcaBundle = {
     wanted: () => boolean
   }): Promise<OrcaVisualImages | 'abandoned'>
   composeNativeChatVisualPage(html: string, images: OrcaVisualImages, labels: OrcaVisualImageLabels): string
+  agentImagePasteWrites(agent: string, images: string[], text: boolean): string[]
+  stripSentImagePromptMarkers(text: string, count: number): string
+  agentImagePastePath(agent: string, path: string): string
+  buildNativeChatImagePasteBytes(path: string): string
+  typeAgentTuiCommand(args: {
+    command: string
+    write(key: string): Promise<'accepted' | 'rejected' | 'unknown'>
+  }): Promise<'accepted' | 'rejected' | 'unknown'>
+  getAgentSlashCommands(
+    agent: string,
+  ): readonly { name: string; description?: string; opensInTerminal?: true; reply?: string; orcaOwned?: true }[]
   recognizeAgentProcess(processName: string | null | undefined): { agent: string } | null
   getDiskBaselineSignature(content: string): string
   getWrittenContentDiskSignature(content: string): string

@@ -5,6 +5,9 @@ import * as z from 'zod'
 export const PermissionMode = z.enum(['ask', 'accept-edits', 'auto', 'full-access'])
 export type PermissionMode = z.infer<typeof PermissionMode>
 
+/** 에이전트에게 그림으로 바로 줄 수 있는 형식인지. 나머지 그림은 파일로 준다. */
+export const isInlineImage = (name: string) => /\.(gif|jpe?g|png|webp)$/i.test(name)
+
 /** 첨부 한도(orca와 같다): 파일 하나 50MB, 한 번에 20개, 모두 합쳐 64MB. */
 export const ATTACH_MAX_BYTES = 50 * 1024 * 1024
 export const ATTACH_MAX_FILES = 20

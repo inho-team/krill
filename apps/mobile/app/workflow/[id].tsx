@@ -8,9 +8,9 @@ import { Button, Card, Note, Screen, SectionTitle, Waiting } from '../../src/ui/
 import { Text } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
 import { useNow } from '../../src/ui/use-now'
-import { Problem, RunCard, runHref, Steps, useWorkflows } from '../../src/ui/workflow'
+import { editHref, Problem, RunCard, runHref, Steps, useWorkflows } from '../../src/ui/workflow'
 
-/** 워크플로 하나. 켜고 끄고, 손으로 돌리고, 단계와 지난 실행을 본다. 단계 고치기는 컴퓨터에서 한다. */
+/** 워크플로 하나. 켜고 끄고, 손으로 돌리고, 단계와 지난 실행을 본다. */
 export default function WorkflowScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { lists } = useConnection()
@@ -64,9 +64,9 @@ export default function WorkflowScreen() {
         steps={stepLines(w)}
         next={(from) => w.edges.filter((e) => e.from === from).map((e) => ({ label: e.label, title: title(e.to) }))}
       />
-      <Text kind="support" color="muted" style={{ marginTop: SIZES['space.2'] }}>
-        {t('flow.editHelp')}
-      </Text>
+      <View style={{ marginTop: SIZES['space.3'] }}>
+        <Button label={t('flow.edit')} onPress={() => router.push(editHref(id))} />
+      </View>
       <SectionTitle>{t('flow.runs')}</SectionTitle>
       {runs.length ? <RunCard runs={runs} now={now} /> : <Text color="muted">{t('flow.noRuns')}</Text>}
     </Screen>

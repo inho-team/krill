@@ -21,6 +21,9 @@ import { TerminalShellPanel } from './TerminalShellPanel.js'
 import { HostOptions, DevicePicker } from './HostOptions.js'
 import { GitDefaultsPanel } from './GitDefaultsPanel.js'
 import { PreferencePanel } from './PreferencePanel.js'
+import { ClosePrompts } from './ClosePrompts.js'
+import type { PitterStore } from '../api/store.js'
+import { QuickSettings } from './QuickSettings.js'
 import { useEscape } from '../theme/useEscape.js'
 import { useEffect, useState, useRef } from 'react'
 import { useI18n } from '../i18n/index.js'
@@ -35,7 +38,7 @@ export { Segment } from './SettingsControls.js'
 export type { SettingsSection } from './SettingsNav.js'
 
 /** 설정 대화상자(4.9절): 왼쪽 메뉴 220 + 오른쪽 섹션. */
-export function SettingsDialog(props: Props & { pluginReview?: ReviewPlugin | undefined }) {
+export function SettingsDialog(props: Props & { store?: PitterStore; pluginReview?: ReviewPlugin | undefined }) {
   const { t } = useI18n()
   const touch = useCoarsePointer()
   const { section, onSection, onClose, version, hosts } = props
@@ -350,6 +353,8 @@ export function SettingsDialog(props: Props & { pluginReview?: ReviewPlugin | un
               gap: 14,
             }}
           >
+            {section === 'general' && props.local && <ClosePrompts />}
+            {section === 'quick' && props.local && props.store && <QuickSettings store={props.store} hosts={hosts} />}
             {applicationPages()}
             {workspacePages()}
             {devicePages()}

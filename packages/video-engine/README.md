@@ -17,11 +17,11 @@ cd packages/video-engine && CARGO_TARGET_DIR=out/target cargo test --release --l
 
 | 명령                                    | 하는 일                                                        |
 | --------------------------------------- | -------------------------------------------------------------- |
-| `vengine schema [종류] [--json]`        | `episode.json`의 필드와 장면 종류                              |
+| `vengine schema [종류] [--json]`        | `episode.json`의 필드, 장면 종류와 오버레이(`overlay`)         |
 | `vengine check <episode> [--deep] [--json]` | 렌더 전 검사. 문제가 있으면 종료 코드 2                    |
 | `vengine frame <episode> --at <시각> --out <png>` | 한 시각의 프레임                                     |
 | `vengine render <episode> [--progress]` | MP4·SRT·WAV·렌더 기록. `--no-page-numbers`면 장면 번호를 끈다  |
-| `vengine narration draft <episode>`     | 내레이션 전 확인용 임시 WAV(`draft/audio`)                     |
+| `vengine narration draft <episode>`     | 내레이션 전 확인용 무음 WAV(`draft/audio`)                     |
 | `vengine narration split <wav> <episode>` | 통짜 녹음을 문장별 WAV로 나눈다. 일치도가 낮으면 종료 코드 3 |
 | `vengine data fetch`, `data imagery <episode>` | 지도 장면의 원본 데이터와 위성 사진 타일                |
 

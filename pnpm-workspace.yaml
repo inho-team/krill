@@ -7,7 +7,7 @@ onlyBuiltDependencies:
   - electron
   - esbuild
 
-# 보안 알림(Dependabot)이 있는 간접 의존성을 고친 버전으로 올린다. 모두 빌드 도구 쪽이다.
+# 보안 알림(Dependabot)이 있는 간접 의존성을 고친 버전으로 올린다. 따로 적지 않은 것은 빌드 도구 쪽이다.
 overrides:
   # Windows Squirrel 설치 파일은 만들지 않는다(macOS만 빌드). 이 패키지가 glob 7을 끌어온다.
   electron-builder-squirrel-windows: '-'
@@ -16,3 +16,6 @@ overrides:
   'semver@>=7.0.0 <7.8.6': ^7.8.6
   'minimatch@>=7.4.0 <11.0.8': ^11.0.8
   'plist@<5.0.1': 5.0.1
+  # 폰 앱의 react-native-svg가 css-select 5로 끌어온다. 앱은 그 CSS 기능(react-native-svg/css)을 쓰지 않는다.
+  'domutils@<4.1.0': ^4.1.0
+  'css-what@<8.1.0': ^8.1.0

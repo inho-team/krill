@@ -24,6 +24,7 @@ import { createPitterStore, shownPane, usePitter, type PitterStore, type Tab } f
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
+import { EndTerminalGuard } from './terminal/EndTerminalGuard.js'
 import { UnsavedGuard } from './git/UnsavedGuard.js'
 import { MobileApp } from './mobile/MobileApp.js'
 import { LogPane } from './logs/LogPane.js'
@@ -50,8 +51,8 @@ type Boot =
   { kind: 'loading' } | { kind: 'pair' } | { kind: 'offline' } | { kind: 'ready'; store: PitterStore; who: WhoAmI }
 
 function layoutStorage(who: WhoAmI) {
-  if (mock) return undefined
   try {
+    if (mock) return params.get('restore') === '1' ? window.sessionStorage : undefined
     return who.kind === 'local' ? window.localStorage : window.sessionStorage
   } catch {
     return undefined
@@ -137,6 +138,7 @@ function Ready(props: { store: PitterStore; who: WhoAmI; lang: Lang; onLang(l: L
         <Shell {...props} />
       </LinkProvider>
       <UnsavedGuard store={props.store} />
+      <EndTerminalGuard store={props.store} />
       {props.who.kind === 'device' && (
         <UnlockSheet unlock={props.store.client.unlock} deviceName={props.who.deviceName ?? 'Pitter'} />
       )}
@@ -195,6 +197,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
           key={`${pane.hostId}/${pane.terminalId}`}
           store={store}
           pane={pane}
+          active={active}
           focus={false}
           mobile
           phone={phone}
@@ -229,14 +232,25 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
         ) : (
           <SplitView
             tab={tab}
-            onResize={(sizes) => store.resizePanes(tab.id, sizes)}
-            renderPane={(pane, _i, control) => (
+            onSelect={(pane) => store.showPane(tab.id, pane)}
+            onSplit={(pane, direction) => void store.splitPane(tab.id, direction, pane).catch(store.notify)}
+            onZoom={() => store.togglePaneZoom(tab.id)}
+            onSwitch={(pane) => {
+              const action = store.terminalMemory(pane).switchView
+              if (!action) return false
+              if (!action.disabled) action.run()
+              return true
+            }}
+            onTabDrop={store.dropPane}
+            onResize={(sizes, layout) => store.resizePanes(tab.id, sizes, layout)}
+            renderPane={(pane, selected) => (
               // 서버는 등록한 기기를 폭과 상관없이 폰으로 붙인다. 화면도 같게 보아야 회전 뒤 크기가 맞는다.
               <TerminalPane
                 store={store}
                 pane={pane}
-                control={control}
-                focus={active && control.preferred}
+                active={active}
+                tab={tab}
+                focus={active && selected}
                 phone={who.kind === 'device'}
                 keys={keys}
               />

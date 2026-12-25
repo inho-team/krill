@@ -18,13 +18,23 @@ export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLig
   root.style.setProperty('--chat-code-size', s.nativeChatCodeFontSize + 'px')
 }
 
-export function terminalFontOf(s: PitterSettings): { fontFamily: string; fontSize: number } {
+export function terminalFontOf(
+  s: PitterSettings,
+  platform = navigator.platform,
+): { fontFamily: string; fontSize: number } {
   const base = "'JetBrains Mono', ui-monospace, monospace"
+  const system = platform.startsWith('Win')
+    ? "'Cascadia Mono', Consolas"
+    : platform.startsWith('Linux')
+      ? "'DejaVu Sans Mono', 'Liberation Mono'"
+      : "'SF Mono', Menlo, Monaco"
   return {
     fontFamily:
-      s.terminalFont === 'jetbrains'
-        ? base
-        : (s.terminalFont === 'd2coding' ? 'D2Coding' : s.terminalFont) + ', ' + base,
+      s.terminalFont === 'system'
+        ? system + ', ' + base
+        : s.terminalFont === 'jetbrains'
+          ? base
+          : (s.terminalFont === 'd2coding' ? 'D2Coding' : s.terminalFont) + ', ' + base,
     fontSize: s.terminalSize,
   }
 }
@@ -47,6 +57,7 @@ export function primaryUsage(hosts: HostSummary[], byHost: Record<string, HostUs
 }
 
 export const FONTS: { font: PitterSettings['terminalFont']; label: string }[] = [
+  { font: 'system', label: 'System' },
   { font: 'jetbrains', label: 'JetBrains Mono' },
   { font: 'd2coding', label: 'D2Coding' },
   { font: 'Menlo', label: 'Menlo' },

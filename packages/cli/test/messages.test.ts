@@ -10,6 +10,13 @@ const start = ['session', 'start', '--agent', 'claude', '--worktree', 'r1::/p/kr
 const send = ['session', 'send', 's/1', ...body]
 const wait = ['session', 'wait', REQUEST]
 
+test('팀원으로 열 때는 엔진 대신 팀원 ID를 보낸다', async () => {
+  const r = rig({ stdin: '안녕' })
+  await run(['session', 'start', '--member', 'm1', '--worktree', 'w', ...body], r.io)
+  expect(r.calls[0]!.body).toMatchObject({ member: 'm1', worktreeId: 'w' })
+  expect(r.calls[0]!.body).not.toHaveProperty('agent')
+})
+
 test('보내기: 요청 ID와 부른 쪽을 함께 보낸다', async () => {
   const r = rig({ stdin: '안녕', me: 'me-1' })
   expect(await run([...send, '--host', 'mini'], r.io)).toBe(0)
@@ -186,6 +193,8 @@ test.each([
 test.each([
   [['session', 'start', '--worktree', 'w', ...body]],
   [['session', 'start', '--agent', 'claude', ...body]],
+  [[...start, '--member', 'm1']],
+  [['session', 'start', '--member', '', '--worktree', 'w', ...body]],
   [['session', 'start', '--agent', '', '--worktree', 'w', ...body]],
   [['session', 'start', '--agent', 'claude', '--worktree', 'w']],
   [['session', 'send', 's1']],

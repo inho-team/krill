@@ -80,7 +80,7 @@ export default function CodeEditor(p: {
   lineBreak: '\n' | '\r\n'
   label: string
   /** 이 줄로 옮긴다. */
-  at?: { line: number } | undefined
+  at?: { line: number; column?: number } | undefined
   onChange(text: string): void
   onMarkdown: (() => void) | undefined
   onWrap(): void
@@ -287,8 +287,9 @@ export default function CodeEditor(p: {
   useEffect(() => {
     const view = editor.current
     if (!view || !at) return
-    const { from } = view.state.doc.line(Math.min(at.line, view.state.doc.lines))
-    view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
+    const { from, to } = view.state.doc.line(Math.min(at.line, view.state.doc.lines))
+    const anchor = Math.min(to, from + (at.column ?? 1) - 1)
+    view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
     view.focus()
   }, [at])
   return <div ref={host} data-editor-theme={editorTheme} className="mono code-editor" />

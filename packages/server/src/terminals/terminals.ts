@@ -32,7 +32,7 @@ export class Terminals {
   }
 
   /** 터미널을 맡는 데몬이 붙은 기기에서는 데몬이 만든다. 데몬이 꺼져 있다고 orca로 바꿔 열지 않는다. */
-  async open(hostId: string, worktreeId: string, title?: string): Promise<string> {
+  async open(hostId: string, worktreeId: string, title?: string, wanted?: string): Promise<string> {
     const { deps, hosts, daemons } = this.opts
     const conn = hosts.connection(hostId)
     const daemon = daemons.get(hostId)
@@ -44,21 +44,32 @@ export class Terminals {
       // Windows 데몬은 WSL 안의 폴더에서 셸을 열지 못한다.
       if (daemon.platform !== 'win32' || /^[A-Za-z]:[\\/]/.test(cwd)) {
         const { shell, posix, wslDistro } = hosts.terminalShell(hostId)
-        const session = await daemon.create({
-          cwd,
-          worktreeId,
-          cols: 80,
-          rows: 24,
-          ...(posix ? { posix } : {}),
-          ...(wslDistro ? { wslDistro } : {}),
-          ...(shell ? { windowsShell: shell } : {}),
-        })
+        const create = (at: string) =>
+          daemon.create({
+            cwd: at,
+            worktreeId,
+            cols: 80,
+            rows: 24,
+            ...(posix ? { posix } : {}),
+            ...(wslDistro ? { wslDistro } : {}),
+            ...(shell ? { windowsShell: shell } : {}),
+          })
+        // 바라는 폴더가 그 사이 지워졌거나 셸이 접속해 있던 다른 컴퓨터의 폴더일 수 있다.
+        const session = await (wanted ? create(wanted).catch(() => create(cwd)) : create(cwd))
         return TERMINAL_PREFIX + session.id
       }
     }
     if (!daemon?.terminals) {
       const { shell } = hosts.terminalShell(hostId)
       if (shell) return (await deps.createTerminal(conn, worktreeId, title, undefined, shell)).handle
+    }
+    if (wanted) {
+      try {
+        return (await deps.createTerminalAt(conn, worktreeId, wanted)).handle
+      } catch (e) {
+        // orca가 거절한 것이 분명할 때만 다시 연다. 닿았는지 모르면 터미널이 둘 생길 수 있다.
+        if (!(e instanceof OrcaRpcError)) throw e
+      }
     }
     return (await deps.createTerminal(conn, worktreeId, title)).handle
   }

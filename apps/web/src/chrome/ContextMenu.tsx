@@ -1,5 +1,8 @@
-import { useEffect, useLayoutEffect, useState, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { TabColors } from './TabColors.js'
 import type { MenuItem } from './tab-menu.js'
+
+/** 문맥 메뉴. */
 export function ContextMenu(p: {
   heading?: string
   x: number
@@ -7,20 +10,28 @@ export function ContextMenu(p: {
   items: MenuItem[]
   /** 키보드로 열었다. 첫 항목에 초점을 두고, 닫으면 있던 곳으로 돌아간다. */
   keyboard?: boolean | undefined
+  /** 탭 메뉴에만 있는 색 줄. */
+  color?: { value: string | undefined; pick(color: string | undefined): void } | undefined
   onPicked(): void
   onDismiss(): void
 }) {
+  const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const close = () => p.onDismiss()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    // 메뉴 뒤에 있는 터미널이나 편집기까지 Esc가 가지 않게 먼저 받는다.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || box.current?.contains(document.activeElement)) return
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+    }
     window.addEventListener('mousedown', close)
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
     return () => {
       window.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, true)
     }
   })
-  const box = useRef<HTMLDivElement>(null)
   const back = useRef<Element | null>(null)
   useEffect(() => {
     if (!p.keyboard) return
@@ -88,28 +99,49 @@ export function ContextMenu(p: {
         </div>
       )}
       {p.items.map((item) => (
-        <button
-          key={item.label}
-          role="menuitem"
-          className="row menu-item"
-          disabled={item.disabled}
-          onClick={() => {
-            item.run()
+        <Fragment key={item.label}>
+          {item.line && <div role="separator" style={{ height: 1, margin: '5px 4px', background: 'var(--line)' }} />}
+          <button
+            role="menuitem"
+            className="row menu-item"
+            disabled={item.disabled}
+            onClick={() => {
+              item.run()
+              p.onPicked()
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              width: '100%',
+              height: 30,
+              padding: '0 10px',
+              textAlign: 'left',
+              fontSize: 13,
+              color: item.danger ? 'var(--redtext)' : 'var(--text)',
+              opacity: item.disabled ? 0.45 : 1,
+            }}
+          >
+            <span>{item.label}</span>
+            {item.shortcut && (
+              <kbd
+                aria-hidden
+                style={{ marginLeft: 'auto', paddingLeft: 24, font: 'inherit', fontSize: 12, color: 'var(--muted)' }}
+              >
+                {item.shortcut}
+              </kbd>
+            )}
+          </button>
+        </Fragment>
+      ))}
+      {p.color && (
+        <TabColors
+          value={p.color.value}
+          onPick={(color) => {
+            p.color?.pick(color)
             p.onPicked()
           }}
-          style={{
-            width: '100%',
-            height: 30,
-            padding: '0 10px',
-            textAlign: 'left',
-            fontSize: 13,
-            color: item.danger ? 'var(--redtext)' : 'var(--text)',
-            opacity: item.disabled ? 0.45 : 1,
-          }}
-        >
-          {item.label}
-        </button>
-      ))}
+        />
+      )}
     </div>
   )
 }

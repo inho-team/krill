@@ -24,8 +24,13 @@ export type OrcaDeps = {
   listProjectGroups: typeof orca.listProjectGroups
   listWorktrees: typeof orca.listWorktrees
   listTerminals: typeof orca.listTerminals
+  startTerminalAgent: typeof orca.startTerminalAgent
   launchTerminalAgent: typeof orca.launchTerminalAgent
   createTerminal: typeof orca.createTerminal
+  quickCommands: typeof orca.quickCommands
+  changeTerminalBuffer: typeof orca.changeTerminalBuffer
+  setPaneTitle: typeof orca.setPaneTitle
+  createTerminalAt: typeof orca.createTerminalAt
   closeTerminal: typeof orca.closeTerminal
   sendInput: typeof orca.sendInput
   listTerminalsPage: typeof orca.listTerminalsPage
@@ -77,11 +82,12 @@ export type OrcaDeps = {
   reviews: orca.OrcaReviews
   files: orca.OrcaFiles
   deviceTools: typeof orca.orcaDeviceTools
-  quickCommands: typeof orca.orcaQuickCommands
+  quickLibrary: typeof orca.orcaQuickCommands
   cleanupRules: typeof orca.orcaCleanupRules
   launchPreferences: typeof orca.orcaLaunchPreferences
   projectPreferences: typeof orca.orcaProjectPreferences
   hostPreferences: typeof orca.orcaHostPreferences
+  terminalFiles: orca.OrcaTerminalFiles
   usage: orca.OrcaUsage
   /** 상태 줄: 포트, 리소스, 에이전트 CLI 업데이트. */
   machine: orca.OrcaMachine
@@ -111,8 +117,13 @@ export function realOrcaDeps(): OrcaDeps {
     listProjectGroups: orca.listProjectGroups,
     listWorktrees: orca.listWorktrees,
     listTerminals: orca.listTerminals,
+    startTerminalAgent: orca.startTerminalAgent,
     launchTerminalAgent: orca.launchTerminalAgent,
     createTerminal: orca.createTerminal,
+    quickCommands: orca.quickCommands,
+    changeTerminalBuffer: orca.changeTerminalBuffer,
+    setPaneTitle: orca.setPaneTitle,
+    createTerminalAt: orca.createTerminalAt,
     closeTerminal: orca.closeTerminal,
     sendInput: orca.sendInput,
     listTerminalsPage: orca.listTerminalsPage,
@@ -164,11 +175,12 @@ export function realOrcaDeps(): OrcaDeps {
     reviews: orca.orcaReviews,
     files: orca.orcaFiles,
     deviceTools: orca.orcaDeviceTools,
-    quickCommands: orca.orcaQuickCommands,
+    quickLibrary: orca.orcaQuickCommands,
     cleanupRules: orca.orcaCleanupRules,
     launchPreferences: orca.orcaLaunchPreferences,
     projectPreferences: orca.orcaProjectPreferences,
     hostPreferences: orca.orcaHostPreferences,
+    terminalFiles: orca.orcaTerminalFiles,
     usage: orca.orcaUsage,
     machine: orca.orcaMachine,
     speech: orca.orcaSpeech,

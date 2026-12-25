@@ -50,14 +50,19 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       worktrees: [{ id: 'wt-1', repoId: 'repo-1', branch: 'main', path: '/p/krill', isMain: true }],
     }),
     listTerminals: async () => [{ handle: 'term-1', worktreeId: 'wt-1', title: 'zsh', live: true }],
-    launchTerminalAgent: async (_c, ...args) => {
-      agentCalls.push({ method: 'launchTerminalAgent', args })
+    startTerminalAgent: async (_c, ...args) => {
+      agentCalls.push({ method: 'startTerminalAgent', args })
       return { handle: 'term-agent', warning: 'launch warning' }
     },
+    launchTerminalAgent: rec('launchTerminalAgent', { terminalId: 'new-agent-term', delivered: true }),
     createTerminal: async (_c, ...args) => {
       agentCalls.push({ method: 'createTerminal', args })
       return { handle: 'term-new' }
     },
+    quickCommands: async () => [],
+    changeTerminalBuffer: async () => {},
+    setPaneTitle: async (_c, _h, title) => title.trim() || null,
+    createTerminalAt: rec('createTerminalAt', { handle: 'term-at' }),
     closeTerminal: async () => undefined,
     sendInput: async (_c, handle, data, client) => {
       sent.push({ handle, data, client: client.type })
@@ -235,7 +240,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       get: async () => ({ page: 'profiles', items: [] }),
       change: async () => ({ page: 'profiles', items: [] }),
     },
-    quickCommands: { get: async () => ({ items: [], agents: [] }), change: async () => ({ items: [], agents: [] }) },
+    quickLibrary: { get: async () => ({ items: [], agents: [] }), change: async () => ({ items: [], agents: [] }) },
     cleanupRules: {
       report: async () => ({ runs: [], running: false, nextRunAt: null }),
       get: async () => {
@@ -380,6 +385,12 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'files.search', args: [wt, a] })
         return { files: [], total: 0, truncated: false }
       },
+    },
+    terminalFiles: {
+      image: rec('terminal.image', '/tmp/paste/a.png'),
+      drop: rec('terminal.drop', '.orca/drops/1/a.txt'),
+      running: rec('terminal.running', { state: 'idle' }),
+      rename: rec('terminal.rename'),
     },
     ...over,
   }

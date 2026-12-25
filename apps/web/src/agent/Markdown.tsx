@@ -1,6 +1,7 @@
 import { useLinkPreview } from './LinkPreview.js'
 import { useWebLink } from '../browser/LinkProvider.js'
-import { memo, useRef, useState, type ReactNode } from 'react'
+import { ChatFile, ChatFileScope, ChatWebLink } from './ChatFiles.js'
+import { useContext, memo, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import remarkCjkFriendly from 'remark-cjk-friendly'
 import remarkGfm from 'remark-gfm'
@@ -23,6 +24,13 @@ const webUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '')
 export function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
   const preview = useLinkPreview(href)
   const follow = useWebLink()
+  if (!follow && href)
+    return (
+      <>
+        <ChatWebLink href={href}>{children}</ChatWebLink>
+        {preview.card}
+      </>
+    )
   return href ? (
     <>
       <a
@@ -88,6 +96,21 @@ const boldOnly = (node: { children: { type: string; value?: string; tagName?: st
 }
 
 const components: Components = {
+  span: ({ node, children }) => {
+    const props = node?.properties
+    const path = props?.dataChatPath
+    if (typeof path !== 'string') return <span>{children}</span>
+    const line = Number(props?.dataChatLine)
+    const column = Number(props?.dataChatColumn)
+    return (
+      <ChatFile
+        target={{ path, ...(line ? { line } : {}), ...(column ? { column } : {}) }}
+        detected={props?.dataDetected === true}
+      >
+        {children}
+      </ChatFile>
+    )
+  },
   p: ({ node, children }) => <p data-bold-line={boldOnly(node) || undefined}>{children}</p>,
   a: ({ href, children }) => <Link href={href}>{children}</Link>,
   // 답을 보는 것만으로 밖에 요청이 나가지 않게, 이미지는 불러오지 않고 링크로 보인다.
@@ -102,9 +125,14 @@ const components: Components = {
 
 /** 에이전트의 답을 꾸며 보인다. 답에 든 HTML은 실행하지 않고 글자로 보인다. */
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  const scope = useContext(ChatFileScope)
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={plugins} components={components} urlTransform={webUrl}>
+      <ReactMarkdown
+        remarkPlugins={scope?.plugin ? [...plugins, scope.plugin] : plugins}
+        components={components}
+        urlTransform={webUrl}
+      >
         {text}
       </ReactMarkdown>
     </div>

@@ -188,6 +188,18 @@ test('대기열을 아는 기기에만 맡겨 달라고 한다', async () => {
   expect(old.fake.agentCalls.at(-1)?.args).toEqual(['s1', 0, '나중에'])
 })
 
+test('대화 초기화가 도착하면 이전 기록의 시작점과 진행 중이던 대화를 함께 비운다', async () => {
+  const { relay, fake } = setup()
+  const a = viewer()
+  await relay.attach(a, 'h', 's1')
+  const sink = fake.agentStreams[0]!.sink
+  sink.onPage({ items: [it('before', 1)], older: { epoch: 'e', sequence: 12 }, fence: 1, working: false })
+  expect(a.got[0]).toMatchObject({ older: { epoch: 'e', sequence: 12 } })
+  sink.onBatch({ items: [it('after', 1)], removed: [], cleared: true })
+  expect(a.got.at(-1)).toMatchObject({ type: 'agent.snapshot', items: [it('after', 1)] })
+  expect(a.got.at(-1)).not.toHaveProperty('older')
+})
+
 test('열린 채팅의 메시지에 붙은 그림 경로만 알려 준다', async () => {
   const { fake, relay } = setup()
   const a = viewer()
@@ -244,4 +256,42 @@ test('구버전 기기는 추천을 켜도 기존 구독을 그대로 사용한�
   relay.setPromptSuggestions(true)
   await relay.attach(viewer(), 'h', 's', true)
   expect(fake.agentStreams.map((s) => s.suggestions)).toEqual([false])
+})
+
+test('이전 기록의 그림은 대화를 비우면 늦게 도착해도 다시 열 수 없다', async () => {
+  const { fake, relay } = setup()
+  const a = viewer()
+  await relay.attach(a, 'h', 's1')
+  const sink = fake.agentStreams[0]!.sink
+  sink.onPage({ items: [], older: { epoch: 'e', sequence: 12 }, fence: 1, working: false })
+  const item = withImages({ id: 'old', revision: 0, kind: 'user', text: '' }, ['/store/old.png'])
+  const read = () => relay.older(a, 'h', 's1', 'e', async () => ({ items: [item] }))
+  expect(JSON.stringify(await read())).not.toContain('/store/')
+  expect(relay.imagePath('h', 's1', 'old', 0)).toBe('/store/old.png')
+  const pending = read()
+  sink.onBatch({ items: [], removed: [], cleared: true })
+  await expect(pending).rejects.toThrow('바뀌었습니다')
+  expect(relay.imagePath('h', 's1', 'old', 0)).toBeUndefined()
+  await expect(read()).rejects.toThrow('기록이 아닙니다')
+})
+
+test('추천은 새로 붙은 화면에도 전달하고 작업을 시작하거나 대화를 비우면 지운다', async () => {
+  const { fake, relay } = setup(['agent-session.prompt-suggestions.v1'])
+  relay.setPromptSuggestions(true)
+  const a = viewer()
+  await relay.attach(a, 'h', 's1', true)
+  const sink = fake.agentStreams[0]!.sink
+  sink.onPage({ items: [], working: false, fence: 1 })
+  const promptSuggestion = { id: 'one', text: 'Review changes' }
+  const batch = { items: [], removed: [] }
+  sink.onBatch({ ...batch, promptSuggestion })
+  const b = viewer()
+  await relay.attach(b, 'h', 's1', true)
+  expect(b.got[0]).toMatchObject({ promptSuggestion })
+  sink.onBatch({ ...batch, working: true, startedAt: 123 })
+  expect(b.got.at(-1)).toMatchObject({ working: true, startedAt: 123, promptSuggestion: null })
+  sink.onBatch({ ...batch, working: false, promptSuggestion })
+  sink.onBatch({ ...batch, cleared: true })
+  expect(a.got.at(-1)).not.toHaveProperty('promptSuggestion')
+  expect(a.got.at(-1)).not.toHaveProperty('startedAt')
 })

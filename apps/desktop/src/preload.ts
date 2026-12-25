@@ -1,5 +1,5 @@
 // 화면에 Pitter 정보를 넘긴다. contextIsolation·sandbox라 Node 기능은 넘기지 않는다.
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
   BROWSER_CAPTURE,
   BROWSER_PLACE,
@@ -58,6 +58,8 @@ if (location.protocol === 'file:') {
     appVersion: arg('pitter-version'),
     platform: process.platform,
     onCommand,
+    /** 끌어 놓거나 복사한 파일의 이 컴퓨터 경로. 파일에서 온 것이 아니면 빈 글이다. */
+    filePath: (file: File) => webUtils.getPathForFile(file),
     browser: {
       place: (pageId: string, bounds: unknown) => ipcRenderer.send(BROWSER_PLACE, String(pageId), bounds),
       capture: (pageId: string) => ipcRenderer.invoke(BROWSER_CAPTURE, String(pageId)) as Promise<string>,

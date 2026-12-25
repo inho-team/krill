@@ -36,6 +36,13 @@ export function skills() {
     .map(({ name, description }) => ({ name, description }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
+/** 글에서 /이름으로 고른 스킬. 카탈로그에 있는 이름만 센다. */
+export function calledSkills(text: string, known: () => Pick<Map<string, unknown>, 'has'> = catalog): string[] {
+  const names = [...text.matchAll(/(?:^|\s)\/([\w][\w.-]*)(?=\s|$)/g)].map((m) => m[1]!)
+  if (!names.length) return []
+  const items = known()
+  return [...new Set(names)].filter((n) => items.has(n)).slice(0, 4)
+}
 export function guidance(names: string[]) {
   if (!names.length) return ''
   const items = catalog()

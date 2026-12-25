@@ -12,6 +12,7 @@ vi.mock('../src/rpc.js', async (orig) => {
     callOrcaRaw: async (_conn: unknown, method: string, params: Record<string, unknown>) => {
       calls.push({ method, params })
       if (drop) throw drop
+      if (typeof reply === 'function') return { id: 'x', ok: true, result: reply(params) }
       if (failOn === method) return { id: 'x', ok: false, error: { code: 'boom', message: '가득 참' } }
       return { id: 'x', ok: true, result: reply }
     },
@@ -19,11 +20,16 @@ vi.mock('../src/rpc.js', async (orig) => {
 })
 
 const {
+  agentModelCatalog,
+  agentCommands,
+  workspaceSkills,
   changeQueue,
   clearAgentSession,
   createAgentStatusCallbacks,
   createAgentStreamCallbacks,
   listAgents,
+  olderAgentPage,
+  readToolOutput,
   respondApproval,
   respondQuestion,
   sendAgentMessage,
@@ -344,20 +350,6 @@ describe('에이전트 구독', () => {
   })
 })
 
-test('추천이 없는 갱신과 추천 지우기를 구분하며 잘못된 추천은 본문에 영향을 주지 않는다', () => {
-  const results: unknown[] = []
-  const cb = createAgentStreamCallbacks('s', {
-    onPage() {},
-    onBatch: (b) => results.push(b.promptSuggestion),
-    onEnd: () => {
-      throw new Error('unexpected end')
-    },
-  })
-  for (const promptSuggestion of [{ id: 'a', text: '질문' }, undefined, null, { text: 3 }])
-    cb.onResponse({ id: '1', ok: true, result: { type: 'batch', batch: { items: [] }, promptSuggestion } })
-  expect(results).toEqual([{ id: 'a', text: '질문' }, undefined, null, null])
-})
-
 test('일반 Codex 대화의 모델과 강도를 세션에 묶어 한 번에 저장한다', async () => {
   const { rememberCodexPicks } = await import('../src/agent-session.js')
   reply = { ok: true }
@@ -378,4 +370,154 @@ test('일반 Codex 대화의 모델과 강도를 세션에 묶어 한 번에 저
   ])
   reply = { ok: false }
   await expect(rememberCodexPicks({}, 's1', 'm')).rejects.toThrow()
+})
+
+test('이전 기록에서는 다른 세션과 세대, 멈춘 커서를 거부하고 초기화 경계를 지킨다', async () => {
+  const cursor = { epoch: 'e', sequence: 20 }
+  const row = (sequence: number) => ({
+    sequence,
+    itemId: String(sequence),
+    revision: 0,
+    body: { kind: 'status', text: 'test' },
+  })
+  const page = {
+    sessionId: 's1',
+    epoch: 'e',
+    direction: 'before',
+    hasOlder: true,
+    window: { oldest: { epoch: 'e', sequence: 1 } },
+    items: [row(1), row(2), row(3)],
+  }
+  const read = () => olderAgentPage({}, 's1', cursor)
+  reply = { ok: true, page }
+  expect(await read()).toMatchObject({
+    older: page.window.oldest,
+    items: [{ historical: true }, { historical: true }, { historical: true }],
+  })
+  expect(calls[0]).toMatchObject({
+    method: 'agentSession.history',
+    params: { cursor, limit: 200, direction: 'before' },
+  })
+  for (const patch of [{ epoch: 'other' }, { sessionId: 's2' }, { window: { oldest: cursor } }, { items: [row(20)] }]) {
+    reply = { ok: true, page: { ...page, ...patch } }
+    await expect(read()).rejects.toThrow()
+  }
+  reply = {
+    ok: true,
+    page: { ...page, items: [row(1), { ...row(2), body: { kind: 'status', contextClear: {} } }, row(3)] },
+  }
+  const result = await read()
+  expect(result.older).toBeUndefined()
+  expect(result.items.map((i) => i.id)).toEqual(['2', '3'])
+})
+
+test('도구 출력은 같은 항목과 버전만 허용하고 원본 크기를 보존한다', async () => {
+  const item = {
+    itemId: 't',
+    revision: 2,
+    body: { kind: 'tool-call', output: { head: '앞부분', truncated: true, byteLength: 50000 } },
+  }
+  reply = { item }
+  expect(await readToolOutput({}, 's', 't', 2)).toEqual({ text: '앞부분', totalBytes: 50000 })
+  expect(calls[0]).toMatchObject({ method: 'agentSession.item', params: { sessionId: 's', itemId: 't' } })
+  await expect(readToolOutput({}, 's', 'other', 2)).rejects.toThrow()
+  await expect(readToolOutput({}, 's', 't', 1)).rejects.toThrow()
+})
+
+test('명령과 스킬을 세션별로 조회하고 파일 경로나 여러 줄의 명령은 노출하지 않는다', async () => {
+  reply = {
+    commandsPending: true,
+    commands: [
+      { name: 'compact', kind: 'command', argumentHint: '[focus]' },
+      { name: '검토', kind: 'skill', path: '/secret/SKILL.md', displayName: 'UI 검토' },
+      { name: 'a\nb', kind: 'command' },
+      { kind: 'skill', name: '/wrong' },
+      { kind: 'unknown', name: 'x' },
+    ],
+  }
+  expect(await agentCommands({}, 's1')).toEqual({
+    pending: true,
+    commands: [
+      { name: 'compact', kind: 'command', argumentHint: '[focus]' },
+      { name: '검토', kind: 'skill', displayName: 'UI 검토' },
+    ],
+  })
+  expect(calls).toEqual([{ method: 'agentSession.commands', params: { sessionId: 's1' } }])
+})
+
+test('시작 시각은 호스트가 준 값을 쓰고 추천의 생략과 해제를 구분한다', () => {
+  const pages: unknown[] = []
+  const batches: unknown[] = []
+  const stream = createAgentStreamCallbacks('s1', {
+    onPage: (p) => pages.push(p),
+    onBatch: (b) => batches.push(b),
+    onEnd: (e) => {
+      throw Error(String(e.error))
+    },
+  })
+  const receive = (result: unknown) => stream.onResponse({ id: 'x', ok: true, result })
+  receive({
+    type: 'snapshot',
+    sessionId: 's1',
+    page: {
+      items: [],
+      working: true,
+      latestTurn: { observedAt: 20, turn: { turnId: '1', requestedAt: 10, startedAt: 12 } },
+    },
+  })
+  expect(pages[0]).toMatchObject({ startedAt: 10, working: true })
+  const batch = { type: 'batch', sessionId: 's1', batch: { items: [] } }
+  const promptSuggestion = { id: 'p1', text: 'Review changes' }
+  receive({ ...batch, promptSuggestion })
+  receive(batch)
+  receive({ ...batch, promptSuggestion: null })
+  expect(batches[0]).toMatchObject({ promptSuggestion })
+  expect(batches[1]).not.toHaveProperty('promptSuggestion')
+  expect(batches[2]).toMatchObject({ promptSuggestion: null })
+})
+
+test('세션이 없는 스킬 검색은 워크트리와 에이전트로 범위를 정하고 플러그인 경로를 제거한다', async () => {
+  reply = {
+    compact: true,
+    roots: ['/private'],
+    skills: [
+      { name: 'review', description: '설명\n두 번째 줄', skillFilePath: '/private/review/SKILL.md' },
+      { name: 'review', description: '중복' },
+      { name: 'plugin title', pluginName: 'studio', directoryPath: 'C:\\secret\\draw', skillFilePath: 'local' },
+      { name: '/wrong' },
+      { name: 'unsafe\nname' },
+      { name: '$.x' },
+      { name: 'a', pluginName: '../../x', directoryPath: 'tool' },
+    ],
+  }
+  expect(await workspaceSkills({}, 'w', 'claude')).toEqual({
+    pending: false,
+    commands: [
+      { kind: 'skill', name: 'review', description: '설명 두 번째 줄' },
+      { kind: 'skill', name: 'studio:draw' },
+    ],
+  })
+  expect(calls).toEqual([{ method: 'skills.discover', params: { worktreeId: 'w', agent: 'claude', compact: true } }])
+  reply = { skills: [{ name: 'unfiltered' }] }
+  await expect(workspaceSkills({}, 'w', 'codex')).rejects.toThrow()
+})
+
+test('모델을 조회 중인 호스트에서만 같은 워크트리의 최종 목록을 기다린다', async () => {
+  const catalog = { origin: 'probe', models: [{ id: 'opus' }] }
+  reply = ({ waitForListing }: { waitForListing?: boolean }) =>
+    waitForListing ? catalog : { origin: 'unknown', listingInProgress: true }
+  expect(await agentModelCatalog({}, 'claude', 'work')).toMatchObject([{ id: 'opus' }])
+  const params = { agent: 'claude', worktree: 'id:work' }
+  expect(calls.map((c) => c.params)).toEqual([params, { ...params, waitForListing: true }])
+  reply = catalog
+  await agentModelCatalog({}, 'claude', 'work')
+  expect(calls).toHaveLength(3)
+})
+test('기다리던 목록을 읽지 못해도 앞서 받은 모델을 유지한다', async () => {
+  reply = ({ waitForListing }: { waitForListing?: boolean }) => {
+    if (waitForListing) throw new Error('timeout')
+    return { origin: 'probe', models: [{ id: 'opus' }], listingInProgress: true }
+  }
+  expect(await agentModelCatalog({}, 'claude', 'work')).toMatchObject([{ id: 'opus' }])
+  expect(calls).toHaveLength(2)
 })

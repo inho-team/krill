@@ -257,6 +257,10 @@
   border-radius: 14px;
   box-shadow: 0 16px 56px #0004;
 }
+.recent-tabs-shade [role='listbox'] {
+  display: grid;
+  gap: 3px;
+}
 .recent-tabs-shade strong {
   padding: 6px 10px;
   font-size: 12px;

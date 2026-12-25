@@ -1,5 +1,7 @@
+import { useCommandPicker } from '../agent/CommandPicker.js'
 import { BotTools, type BotToolsClient } from './BotTools.js'
 import {
+  callTargets,
   isPending,
   mentions,
   type Member,
@@ -54,8 +56,32 @@ export function RoomView(p: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showRuns, setShowRuns] = useState(false)
-  const [picker, setPicker] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  const { skills } = p
+  const commands = useMemo(
+    () => async () => ({
+      commands: (await skills()).map((s) => ({ kind: 'skill' as const, ...s })),
+      pending: false,
+    }),
+    [skills],
+  )
+  const joined = participants.map((m) => m.id)
+  const people = dm
+    ? []
+    : [
+        { kind: 'team' as const, id: 'all', name: t('mention.everyone'), detail: t('mention.everyoneHelp') },
+        ...callTargets({
+          teams: p.teams.filter((x) => x.memberIds.some((id) => joined.includes(id))),
+          members: participants,
+        }),
+      ]
+  const menu = useCommandPicker(
+    { agent: 'channel', hostId: 'channel', sessionId: 'channel', commands, people },
+    input,
+    r.draft,
+    r.write,
+    busy,
+  )
   const log = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const { messages, byThread, byRun, jobs } = useMemo(() => {
@@ -122,7 +148,6 @@ export function RoomView(p: Props) {
       })
       r.write('')
       stick.current = true
-      setPicker(false)
       requestAnimationFrame(() => input.current?.focus())
     } catch (e) {
       setError(errorText(e))
@@ -286,7 +311,7 @@ export function RoomView(p: Props) {
     )
   const title = dm ? dm.name : '# ' + room?.name
   const root = messages.find((m) => m.id === thread)
-  const explicit = dm ? [] : mentions(r.draft, participants, false)
+  const explicit = dm ? [] : mentions(r.draft, participants, false, p.teams)
   const recipients = explicit.length ? explicit : (root?.targets ?? (lead ? [lead.id] : []))
   const missing = recipients.filter((id) => (dm ? !at : !room?.participants.find((x) => x.memberId === id)?.ref))
   return (
@@ -438,23 +463,7 @@ export function RoomView(p: Props) {
             {t('room.recordOnly', { names: missing.map((id) => members.find((m) => m.id === id)?.name).join(', ') })}
           </small>
         )}
-        {picker && (
-          <div className="room-pick">
-            {participants.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => {
-                  r.write((r.draft.trimEnd() + ' @' + m.name + ' ').trimStart())
-                  setPicker(false)
-                  input.current?.focus()
-                }}
-              >
-                @{m.name}
-              </button>
-            ))}
-          </div>
-        )}
+        {menu.menu}
         <textarea
           ref={input}
           aria-label={t('room.message')}
@@ -462,8 +471,19 @@ export function RoomView(p: Props) {
           maxLength={16000}
           value={r.draft}
           readOnly={busy}
-          onChange={(e) => r.write(e.target.value)}
+          {...menu.aria}
+          onChange={(e) => {
+            r.write(e.target.value)
+            menu.update(e.currentTarget)
+          }}
+          onSelect={(e) => {
+            if (!(e.nativeEvent as InputEvent).isComposing) menu.update(e.currentTarget)
+          }}
+          onCompositionStart={menu.dismiss}
+          onCompositionEnd={(e) => menu.update(e.currentTarget)}
+          onBlur={menu.dismiss}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229 || menu.key(e)) return
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
               e.preventDefault()
               void send()
@@ -472,7 +492,23 @@ export function RoomView(p: Props) {
         />
         <div>
           {!dm && (
-            <button type="button" title={t('room.mention')} onClick={() => setPicker(!picker)}>
+            <button
+              type="button"
+              title={t('room.mention')}
+              onClick={() => {
+                const el = input.current
+                if (!el || busy) return
+                // 커서 자리에 @를 넣어 직접 쓴 것과 같은 목록을 연다.
+                const at = el.selectionStart
+                const lead = at && !/\s/.test(r.draft[at - 1]!) ? ' @' : '@'
+                r.write(r.draft.slice(0, at) + lead + r.draft.slice(el.selectionEnd))
+                requestAnimationFrame(() => {
+                  el.focus()
+                  el.setSelectionRange(at + lead.length, at + lead.length)
+                  menu.update(el)
+                })
+              }}
+            >
               @
             </button>
           )}

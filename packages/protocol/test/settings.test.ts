@@ -2,11 +2,36 @@ import { describe, expect, test } from 'vitest'
 import { ACCENTS, DEFAULT_SETTINGS, mergeSettings, SettingsPatch } from '../src/index.js'
 
 describe('설정', () => {
+  test('링크 설정이 없는 기기는 메뉴를 띄우고 다른 설정을 바꿔도 선택을 보존한다', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, {}).terminalLinkClickBehavior).toBe('actions')
+    const value = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse({ terminalLinkClickBehavior: 'none' }))
+    expect(mergeSettings(value, { theme: 'light' }).terminalLinkClickBehavior).toBe('none')
+    expect(SettingsPatch.safeParse({ terminalLinkClickBehavior: 'invalid' }).success).toBe(false)
+  })
+
+  test('이전 채팅 옵션을 읽고 새 키가 있으면 우선한다', () => {
+    const old = { promptSuggestions: true, markNewMessages: false }
+    expect(mergeSettings(DEFAULT_SETTINGS, old)).toMatchObject({
+      nativeChatPromptSuggestions: true,
+      nativeChatMarkNewMessages: false,
+    })
+    expect(
+      mergeSettings(DEFAULT_SETTINGS, { ...old, nativeChatPromptSuggestions: false, nativeChatMarkNewMessages: true }),
+    ).toMatchObject({ nativeChatPromptSuggestions: false, nativeChatMarkNewMessages: true })
+  })
+
   test('기본값', () => {
     expect(DEFAULT_SETTINGS.theme).toBe('dark')
     expect(DEFAULT_SETTINGS.accent).toBe(ACCENTS[0])
-    expect(DEFAULT_SETTINGS.terminalSize).toBe(13)
-    expect(DEFAULT_SETTINGS.notify).toEqual({ needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false })
+    expect(DEFAULT_SETTINGS.terminalSize).toBe(14)
+    expect(DEFAULT_SETTINGS.notify).toEqual({
+      needsYou: true,
+      workDone: true,
+      inbox: true,
+      pushPr: false,
+      bell: false,
+      dnd: false,
+    })
     expect(DEFAULT_SETTINGS.usage).toEqual({ alert80: true, handoff: true, stopAt50: false })
   })
 
