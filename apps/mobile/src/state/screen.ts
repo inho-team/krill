@@ -126,8 +126,9 @@ export class ScreenSession {
         if (this.running) this.connect()
         return
       case 'send':
-        // 받은 프레임 수는 늘 보내고, 손가락 입력은 조작할 수 있을 때만 보낸다.
-        if (m.input.type === 'ack' || this.view.control) this.socket?.send(JSON.stringify(m.input))
+        // 받은 프레임 수는 이 연결이 열린 뒤에(상태를 받으면 열렸다), 손가락 입력은 조작할 수 있을 때만 보낸다.
+        // 앞 연결의 프레임 수가 늦게 오면 아직 열리지 않은 소켓에 쓰게 된다.
+        if (m.input.type === 'ack' ? this.status : this.view.control) this.socket?.send(JSON.stringify(m.input))
         return
       case 'drawn':
         this.retries = 0
