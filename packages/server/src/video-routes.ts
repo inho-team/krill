@@ -7,6 +7,7 @@ import {
   VideoFrameRequest,
   VideoJobCreate,
   VideoLinkRequest,
+  VideoModelRequest,
   VideoWaitRequest,
   type ApiError,
 } from '@pitter/protocol'
@@ -43,6 +44,7 @@ function mount(app: Hono, prefix: string, video: VideoService): void {
   post('/check', VideoCheckRequest, (q) => video.check(q))
   post('/frame', VideoFrameRequest, (q) => video.frame(q))
   post('/draft', VideoDraftRequest, (q) => video.draft(q.episode))
+  post('/model', VideoModelRequest, (q) => video.model(q))
   app.get(`${prefix}/jobs`, (c) => reply(c, () => ({ jobs: video.list() })))
   post('/jobs', VideoJobCreate, (q) => ({ job: video.create(q) }))
   app.get(`${prefix}/jobs/:id`, (c) => reply(c, () => ({ job: video.get(c.req.param('id')) })))

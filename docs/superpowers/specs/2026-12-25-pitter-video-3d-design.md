@@ -1,7 +1,7 @@
 # Pitter 3D 장면 설계
 
 - 날짜: 2026-12-25
-- 상태: D1 구현함. D2와 D3는 하지 않았다
+- 상태: D1과 D2 구현함. D3는 하지 않았다
 - 앞 설계: [영상 엔진 설계](2026-12-25-pitter-video-engine-design.md). 거기서 "이번에 하지 않는 것"으로 둔 3D를 잇는다.
 - 원본: 비공개 저장소 `inho-team/videos`의 `engine/crates/vengine-3d`(커밋 `1157b625`)
 
@@ -211,8 +211,18 @@ pitter video model <모델.sculta> [--out <glb>] [--json]
 | 없는 노드를 적은 회차 | `check --deep`이 있는 이름을 알리고, 렌더 작업은 실패로 끝난다 |
 | 엔진 실행 파일 크기 | 13.3MB에서 19.0MB |
 | 새 크레이트의 라이선스 | 모두 MIT, Apache-2.0, BSD, Zlib, ISC, CC0 같은 허용적 라이선스 |
-| GitHub 맥 실행기의 GPU | 확인하지 않았다. 푸시한 뒤 CI에서 본다 |
+| GitHub 맥 실행기의 GPU | 확인하지 않았다. CI는 PR이나 main 푸시에서만 돈다 |
 | 설치본(dmg)에서 렌더 | 확인하지 않았다 |
+
+### D2에서 확인한 것
+
+| 확인 | 결과 |
+| --- | --- |
+| PATH를 `/usr/bin:/bin:/usr/sbin:/sbin`으로 줄여 띄운 격리 앱에서 새 `.sculta`를 `model`·`draft`·`check --deep`·`frame`·`render --wait` | 부품 세 개가 조립되는 4.9초 MP4가 나온다 |
+| 문법이 틀린 모델 | Sculta의 줄 번호와 이유를 알리고, 앞서 만든 GLB는 그대로다 |
+| 부품 200개 | 응답 JSON을 끝까지 읽는다 |
+| Homebrew 밖의 Node와 Sculta | 찾지 않는다. 앱의 PATH에 없으면 찾은 폴더를 알리는 오류를 낸다 |
+| 에이전트에게 말로 부탁하기 | 스킬의 순서대로 한 세션에서 해 보았다. 스킬만 받은 새 세션으로는 해 보지 않았다 |
 
 ## 완료 기준
 

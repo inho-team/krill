@@ -422,3 +422,12 @@ fn unprepared_scene_reports_failure() {
     model.draw(&mut Pixmap::new(SIZE.0, SIZE.1).unwrap(), &ctx);
     assert!(model.failure().unwrap().contains("프레임 7"));
 }
+
+#[test]
+fn animation_keys_at_the_same_time_name_the_key() {
+    let body = json!({"parts":[{"file":"a.glb","rights":"직접 제작","animation":[
+        {"time":0.0,"position":[0,0,1]},{"time":0.0,"position":[0,0,1]},{"time":1.0,"position":[0,0,0]}
+    ]}]});
+    let e = Config::parse(&body).err().unwrap().to_string();
+    assert!(e.contains("animation[1]"), "{e}");
+}

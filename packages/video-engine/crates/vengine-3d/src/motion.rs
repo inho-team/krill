@@ -108,9 +108,15 @@ impl Motion {
                 })
                 .transpose()?;
             let keys = &p.animation;
+            // 첫 문장이 0초에 시작하면 0과 n01.start처럼 다르게 적은 시각이 같아진다.
+            if let Some(k) = keys.windows(2).position(|w| w[0].time >= w[1].time) {
+                return Err(format!(
+                    "parts[{i}] animation[{}]의 시각이 앞의 키와 같거나 빠릅니다. 키마다 앞보다 늦은 시각을 지정하세요",
+                    k + 1
+                ));
+            }
             if keys.len() > 256
                 || (!keys.is_empty() && p.move_by != [0.; 3])
-                || keys.windows(2).any(|w| w[0].time >= w[1].time)
                 || keys.iter().any(|k| {
                     !(0.0..=1.).contains(&k.time)
                         || k.position.iter().chain(&k.rotation).any(|x| x.abs() > 1e6)
@@ -118,7 +124,7 @@ impl Motion {
                 })
             {
                 return Err(format!(
-                    "parts[{i}] animation은 move_by와 함께 쓰지 않고 0~1의 시간순으로 최대 256개를 지정하세요. 배율은 0.001~1000입니다"
+                    "parts[{i}] animation은 move_by와 함께 쓰지 않고 0~1의 시각으로 최대 256개를 지정하세요. 배율은 0.001~1000입니다"
                 ));
             }
             tracks.push(Track {

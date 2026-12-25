@@ -1,6 +1,6 @@
 ---
 name: pitter-video
-description: 'Make videos with the video engine in the Pitter app: check an episode.json, preview a single frame, render the MP4 with subtitles, and split a narration recording into sentence files, on the computer where Pitter runs. Use when the user asks to render, check or preview a video from an episode.json and Pitter is installed, or names the Pitter video engine. Not for editing existing video files (use ffmpeg), for writing the script or designing the scenes, or for uploading the result.'
+description: 'Make videos with the video engine in the Pitter app: check an episode.json, preview a single frame, render the MP4 with subtitles, make a 3D model (GLB) for a scene, and split a narration recording into sentence files, on the computer where Pitter runs. Use when the user asks to render, check or preview a video from an episode.json and Pitter is installed, or names the Pitter video engine. Not for editing existing video files (use ffmpeg), for writing the script or designing the scenes, or for uploading the result.'
 ---
 
 # Pitter video

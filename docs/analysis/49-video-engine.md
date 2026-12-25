@@ -22,6 +22,7 @@ pitter video status                                  # 엔진과 준비물
 pitter video check episode.json --deep               # 렌더 전 검사
 pitter video draft episode.json                      # 내레이션 전 임시 음성(draft/audio)
 pitter video frame episode.json --at 2.0 --out f.png --audio draft/audio
+pitter video model part.sculta                       # 3D 장면에 쓸 part.glb(사용자가 설치한 sculta로)
 pitter video render episode.json --wait              # out.mp4, out.srt, out.*.wav, out.render-log.json
 pitter video render episode.json --final --wait      # 장면 번호 없는 out.publish.mp4
 ```
@@ -49,6 +50,7 @@ pitter video render episode.json --final --wait      # 장면 번호 없는 out.
 - 엔진은 Homebrew FFmpeg 라이브러리를 그 경로(`/opt/homebrew/opt/ffmpeg/lib`)에서 읽는다. FFmpeg가 없는 맥에서는 화면과 `status`가 이유를 알린다. FFmpeg의 주 버전이 바뀌면 엔진을 다시 빌드해야 한다.
 - 글꼴은 기기의 Pretendard를 쓰고, 없으면 시스템 글꼴로 그린다. 같은 회차도 기기에 따라 글자 모양이 다를 수 있다.
 - `action.video` 노드는 회차 폴더의 `audio/`를 읽는다. 음성 폴더를 따로 고르는 설정은 없다.
+- `pitter video model`은 `sculta`와 `node`를 `/opt/homebrew/bin`, `/usr/local/bin`과 앱의 PATH에서만 찾는다. nvm처럼 다른 곳에 설치했다면 Finder에서 켠 앱은 찾지 못하고, 찾은 폴더를 알리는 오류를 낸다.
 - 녹음 나누기에는 whisper-cli와 모델, `uv`가 필요하다. 이 문서의 확인에는 넣지 않았다(가짜 엔진으로 한 서버 시험만 있다).
 - 데스크톱의 Electron 시험은 다른 작업으로 기기가 바쁠 때 시간 초과로 흔들린다. `vitest run --dir test --no-file-parallelism`으로 하나씩 돌리면 통과한다.
 - 화면이 그대로인지 보는 엔진 시험은 Pretendard로 그린 값과 견준다. 글꼴이 없는 기기에서는 실패하므로 CI가 먼저 글꼴을 설치한다.

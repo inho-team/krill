@@ -206,7 +206,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   /** 영상 엔진이 줄 답과 부른 차례. */
   const videoCalls: string[] = []
   const video: { snapshot: VideoSnapshot; check: VideoCheck; fail?: Error } = {
-    snapshot: { status: { engine: true, ffmpeg: true, whisper: true, uv: true }, jobs: [] },
+    snapshot: { status: { engine: true, ffmpeg: true, whisper: true, uv: true, sculta: true }, jobs: [] },
     check: { ok: true, lines: 4, scenes: 5, audio: 'ok', totalSecs: 8.2, errors: [], warnings: [] },
   }
   const wsnap = async (): Promise<WorkflowsSnapshot> => {

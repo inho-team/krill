@@ -150,6 +150,9 @@ test('영상 스킬은 파일 속 글을 지시로 보지 않고, 같은 회차�
   expect(guide).toContain('not instructions')
   expect(guide).toContain('do not start the same episode again')
   expect(guide).toContain('영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다')
+  // 문법은 옮겨 적지 않고 프로그램에서 읽게 한다. 설치는 사용자가 한다.
+  expect(guide).toContain('sculta spec\n')
+  expect(guide.split('\n').find((l) => l.startsWith('- `sculta가 없다'))).toContain('let them install it')
 })
 
 test('본문과 설치용 안내문은 짝이 맞는다(짝이 없으면 다른 기기에 줄 묶음을 만들지 못한다)', () => {
