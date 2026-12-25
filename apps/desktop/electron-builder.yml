@@ -10,6 +10,7 @@ files:
   # 명령은 asar 밖(Resources/cli)에 둔다.
   - '!out/cli/**'
   - '!out/daemon/**'
+  - '!out/knowledge/**'
   - package.json
 extraResources:
   - from: ../web/dist
@@ -29,6 +30,9 @@ mac:
       to: cli
     - from: out/daemon/daemon.mjs
       to: daemon/daemon.mjs
+    # 지식의 자료 읽기(자식 프로세스)와 그 안에 든 패키지의 라이선스.
+    - from: out/knowledge
+      to: knowledge
     # 영상 엔진(packages/video-engine). dist가 먼저 빌드한다. 이 맥의 Homebrew FFmpeg 라이브러리를 읽는다.
     - from: ../../packages/video-engine/out/bin/vengine
       to: video/vengine

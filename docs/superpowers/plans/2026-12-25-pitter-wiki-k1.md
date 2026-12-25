@@ -117,6 +117,11 @@ Node의 `http`·`https`에 `lookup`을 넘긴다. **이름은 연결마다 한 �
 | 2 | 해시가 같으면 있던 자료를 알린다 | 웹 글의 해시는 받은 HTML이 아니라 꺼낸 본문으로 만든다 | HTML에는 받을 때마다 바뀌는 값이 많아 내용이 같아도 새 판이 된다 |
 | 2 | 자료 지우기 | 같은 주소의 앞뒤 판을 함께 지운다. `ai`도 함께 바꾼다. 새 판은 앞 판의 `ai`를 잇는다 | 새 판만 지우면 앞 판이 다시 나타나고, 새 판을 받을 때 꺼 둔 `ai`가 켜진다 |
 | 2 | 주제 지우기 | 사용자가 그 폴더에 따로 둔 파일은 남긴다 | Pitter가 만들지 않은 파일이다 |
+| 3 | `main.ts`가 읽기 파일의 경로를 서버에 넘긴다 | 경로 함수(`apps/desktop/src/knowledge.ts`)와 묶기, 싣기까지 했다. 넘기는 줄은 작업 7에서 더한다 | 서버 옵션이 `index.ts`에 있다 |
+| 3 | 글 파일과 CSV 읽기의 자리는 정하지 않았다 | 이것도 읽기 프로세스가 맡는다 | 50MB CSV를 펼치는 동안 앱 본체가 멈춘다 |
+| 3 | 줄 끝 빈칸이 있는 문서에서 한글 사이의 줄바꿈을 붙인다 | 그 쪽의 보통 줄 길이의 60%보다 짧은 줄은 붙이지 않는다 | 제목과 표의 줄이 본문에 붙는다 |
+| 3 | 라이선스를 앱에 싣는다 | 묶음에 실제로 든 패키지에서 빌드가 `NOTICE.md`를 만든다. 라이선스를 모르는 패키지가 있으면 멈춘다 | 간접 의존성까지 23개다 |
+| 4 | 막은 주소에 이유를 남긴다 | 폴더, 읽기 프로세스, 웹 받기를 잇는 `knowledge/intake.ts`를 더했다. 앱이 꺼져 읽다 만 자료는 다음에 이어서 읽는다 | 작업 7의 서비스가 쓸 부분이고, 이것이 있어야 이유가 자료에 남는다 |
 
 ## 작업 1: 형식
 
@@ -142,24 +147,24 @@ Node의 `http`·`https`에 `lookup`을 넘긴다. **이름은 연결마다 한 �
 
 ## 작업 3: 자료 읽기
 
-- [ ] 의존성을 `packages/server`에 정확한 버전으로 더한다: `@hyzyla/pdfium` 3.0.1, `@mozilla/readability` 0.6.0, `linkedom` 0.18.15, `turndown` 7.2.5.
-- [ ] `knowledge/reader/main.ts`: 자식 프로세스의 시작점. 자료 하나를 읽어 결과를 보내고 끝난다. `pdf.ts`, `html.ts`가 실제로 읽는다. 앱 본체의 묶음은 이 파일들을 가져오지 않는다.
-- [ ] `knowledge/reader-process.ts`: `fork`로 띄운다. 환경 변수는 `ELECTRON_RUN_AS_NODE`만 넘기고, 60초가 지나면 그 PID만 끝낸다. 한 번에 하나만 읽는다.
-- [ ] PDF: 2,000쪽까지. 쪽마다 `getText`를 부르고 바로 닫는다. `U+FFFE`는 지워 붙이고, `U+0001`은 빈칸으로 바꾼다. 줄 끝 빈칸이 있는 문서에서만 한글 사이의 줄바꿈을 붙인다. 쪽 표시를 넣어 `text.md`를 만든다. 글자가 없으면 `no_text`로 끝낸다.
-- [ ] 글 파일과 붙여 넣은 글: UTF-8이 아니면 EUC-KR로 읽는다. CSV는 원본을 그대로 두고 행마다 `머리글: 값`으로 펼친 글과 행 번호를 만든다. 따옴표 안의 쉼표와 줄바꿈을 지킨다.
-- [ ] `apps/desktop/scripts/build.mjs`: `out/knowledge/reader.mjs`를 따로 묶는다. `electron-builder.yml`에서는 데몬처럼 asar 밖에 두고 맥에만 싣는다. `main.ts`가 경로를 서버에 넘긴다.
-- [ ] 고지: PDFium 패키지의 `THIRD_PARTY_NOTICES.md`와 나머지 라이선스를 앱에 함께 싣는다.
-- [ ] 시험 `knowledge-reader.test.ts`: 한국어, 두 단, 표, 글꼴을 넣지 않은 PDF, 그림만 있는 것, 암호, 잘린 것, EUC-KR, 시간 초과. 시험용 PDF는 직접 만든 작은 것만 커밋한다.
-- [ ] 시험 `apps/desktop/test/knowledge-reader.test.ts`: **묶은 파일**을 의존성이 없는 폴더에서 Electron으로 돌려 글꼴을 넣지 않은 PDF의 글이 나오는지 본다.
+- [x] 의존성을 `packages/server`에 정확한 버전으로 더한다: `@hyzyla/pdfium` 3.0.1, `@mozilla/readability` 0.6.0, `linkedom` 0.18.15, `turndown` 7.2.5.
+- [x] `knowledge/reader/main.ts`: 자식 프로세스의 시작점. 자료 하나를 읽어 결과를 보내고 끝난다. `pdf.ts`, `html.ts`가 실제로 읽는다. 앱 본체의 묶음은 이 파일들을 가져오지 않는다.
+- [x] `knowledge/reader-process.ts`: `fork`로 띄운다. 환경 변수는 `ELECTRON_RUN_AS_NODE`만 넘기고, 60초가 지나면 그 PID만 끝낸다. 한 번에 하나만 읽는다.
+- [x] PDF: 2,000쪽까지. 쪽마다 `getText`를 부르고 바로 닫는다. `U+FFFE`는 지워 붙이고, `U+0001`은 빈칸으로 바꾼다. 줄 끝 빈칸이 있는 문서에서만 한글 사이의 줄바꿈을 붙인다. 쪽 표시를 넣어 `text.md`를 만든다. 글자가 없으면 `no_text`로 끝낸다.
+- [x] 글 파일과 붙여 넣은 글: UTF-8이 아니면 EUC-KR로 읽는다. CSV는 원본을 그대로 두고 행마다 `머리글: 값`으로 펼친 글과 행 번호를 만든다. 따옴표 안의 쉼표와 줄바꿈을 지킨다.
+- [x] `apps/desktop/scripts/build.mjs`: `out/knowledge/reader.mjs`를 따로 묶는다. `electron-builder.yml`에서는 데몬처럼 asar 밖에 두고 맥에만 싣는다. `main.ts`가 경로를 서버에 넘긴다.
+- [x] 고지: PDFium 패키지의 `THIRD_PARTY_NOTICES.md`와 나머지 라이선스를 앱에 함께 싣는다.
+- [x] 시험 `knowledge-reader.test.ts`: 한국어, 두 단, 표, 글꼴을 넣지 않은 PDF, 그림만 있는 것, 암호, 잘린 것, EUC-KR, 시간 초과. 시험용 PDF는 직접 만든 작은 것만 커밋한다.
+- [x] 시험 `apps/desktop/test/knowledge-reader.test.ts`: **묶은 파일**을 의존성이 없는 폴더에서 Electron으로 돌려 글꼴을 넣지 않은 PDF의 글이 나오는지 본다.
 
 **끝나는 조건:** 묶은 파일의 시험이 통과하고, `out/main.mjs`에 PDFium이 들어가지 않는다.
 
 ## 작업 4: 웹 글
 
-- [ ] `knowledge/web-fetch.ts`: `spikes/knowledge-k1/guard.mjs`의 방법을 옮긴다. 전체 20초, 풀기 전과 푼 뒤 모두 10MB까지, 넘김 5번. 쿠키와 인증 머리글을 보내지 않는다.
-- [ ] `text/html`은 읽기 프로세스로, `application/pdf`는 PDF로, `text/plain`과 `text/markdown`은 글로 넘긴다. 나머지는 거절한다. 문자 집합은 머리글, `meta` 순서로 정한다.
-- [ ] 받은 HTML을 원본으로 두고 본문을 `text.md`로 만든다. 상대 주소는 마지막 주소를 기준으로 바꾼다. 그림은 링크로만 남긴다.
-- [ ] 시험 `knowledge-web.test.ts`: 위 26건을 모두 옮기고, 압축을 풀면 커지는 응답과 EUC-KR 글을 더한다. 내부 서버가 받은 요청이 0건인지 센다. 시험은 인터넷에 붙지 않는다.
+- [x] `knowledge/web-fetch.ts`: `spikes/knowledge-k1/guard.mjs`의 방법을 옮긴다. 전체 20초, 풀기 전과 푼 뒤 모두 10MB까지, 넘김 5번. 쿠키와 인증 머리글을 보내지 않는다.
+- [x] `text/html`은 읽기 프로세스로, `application/pdf`는 PDF로, `text/plain`과 `text/markdown`은 글로 넘긴다. 나머지는 거절한다. 문자 집합은 머리글, `meta` 순서로 정한다.
+- [x] 받은 HTML을 원본으로 두고 본문을 `text.md`로 만든다. 상대 주소는 마지막 주소를 기준으로 바꾼다. 그림은 링크로만 남긴다.
+- [x] 시험 `knowledge-web.test.ts`: 위 26건을 모두 옮기고, 압축을 풀면 커지는 응답과 EUC-KR 글을 더한다. 내부 서버가 받은 요청이 0건인지 센다. 시험은 인터넷에 붙지 않는다.
 
 **끝나는 조건:** 막아야 할 주소마다 이유가 `blocked`로 남고 내부 서버에 닿은 요청이 없다.
 
