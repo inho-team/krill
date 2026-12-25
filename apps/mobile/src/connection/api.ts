@@ -50,6 +50,7 @@ import {
   type TeamInput,
   type TeamPatch,
   type TeamsSnapshot,
+  type AssistantPatch,
 } from '@pitter/protocol'
 import type { PairTarget } from './pair-link'
 
@@ -271,6 +272,8 @@ export function teams(doFetch: Fetch, c: Credentials) {
     removeBot: (id: string) => send('DELETE', at('members', id)),
     createTeam: (input: TeamInput) => send('POST', '/teams', input),
     patchTeam: (id: string, patch: TeamPatch) => send('PATCH', at('teams', id), patch),
+    patchAssistant: (patch: AssistantPatch) => send('PATCH', '/assistant', patch),
+    renewAssistant: () => send('POST', '/assistant/new', {}),
     removeTeam: (id: string) => send('DELETE', at('teams', id)),
   }
 }

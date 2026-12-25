@@ -7,7 +7,7 @@ import { BranchIcon, TerminalIcon, FileIcon } from './theme/icons.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import { Videos } from './video/Videos.js'
-import { ticketKey } from '@pitter/protocol'
+import { ASSISTANT_ID, ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
   shownPane,
@@ -24,6 +24,7 @@ import { unsaved } from './api/drafts.js'
 import { browserErrorText } from './browser/AddressBar.js'
 import { DefaultBotRow } from './agent/Assistant.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
+import { AssistantDialog } from './team/AssistantDialog.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
 import { appHeight, useKeyboardInset } from './theme/keyboard-inset.js'
@@ -693,7 +694,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   </div>
                   {leftTab === 'agents' ? (
                     <AgentsPanel
-                      defaultBot={<DefaultBotRow store={store} />}
+                      defaultBot={<DefaultBotRow store={store} onEdit={() => setEditing(ASSISTANT_ID)} />}
                       agents={workAgents}
                       teams={teams}
                       members={members}
@@ -1272,7 +1273,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         onDaemons={() => openSettings('daemons')}
       />
       {channels && rooms.dialog && <RoomDialog {...roomProps} />}
-      {editing && (
+      {editing === ASSISTANT_ID && (
+        <AssistantDialog
+          store={store}
+          onClose={() => setEditing(undefined)}
+          onConnectEngine={() => {
+            setEditing(undefined)
+            openSettings('ai')
+          }}
+        />
+      )}
+      {editing && editing !== ASSISTANT_ID && (
         <MemberDialog
           {...(editing !== 'new' && members.find((m) => m.id === editing)
             ? { member: members.find((m) => m.id === editing)! }

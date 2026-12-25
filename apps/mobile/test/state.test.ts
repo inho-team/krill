@@ -1,7 +1,7 @@
-import type { ServerMessage } from '@pitter/protocol'
+import { DEFAULT_ASSISTANT, type AssistantBot, type ServerMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { applyMessage, applyTree, BadMessage, EMPTY, type Lists } from '../src/state/lists'
-import { botsView, spacesView, ticketsView } from '../src/state/views'
+import { assistantBot, botsView, spacesView, ticketsView } from '../src/state/views'
 import { greeting, hosts, sessions, trees } from './fixture'
 
 const full = (): Lists =>
@@ -80,4 +80,12 @@ test('티켓은 진행 중인 것부터 묶는다', () => {
     ['review', [['KRL-46', '민재']]],
     ['done', [['KRL-39', '태오']]],
   ])
+})
+
+test('비서 설정은 옛 서버면 없고, 짓지 않은 이름은 이름으로 치지 않는다', () => {
+  const of = (bot?: AssistantBot) =>
+    applyMessage(EMPTY, { v: 1, type: 'teams.changed', teams: [], members: [], ...(bot ? { assistantBot: bot } : {}) })
+  expect(assistantBot(of())).toEqual({})
+  expect(assistantBot(of(DEFAULT_ASSISTANT))).toEqual({ bot: DEFAULT_ASSISTANT })
+  expect(assistantBot(of({ ...DEFAULT_ASSISTANT, name: '하루' })).name).toBe('하루')
 })

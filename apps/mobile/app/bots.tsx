@@ -2,7 +2,9 @@ import { router } from 'expo-router'
 import { View } from 'react-native'
 import { useConnection } from '../src/connection/provider'
 import { t } from '../src/i18n'
+import { assistantBot } from '../src/state/views'
 import { TEAM_CSS } from '../src/ui/bot-forms'
+import { assistantName } from '../src/ui/names'
 import { Button, Card, Note, Row, Screen, SectionTitle, Waiting } from '../src/ui/parts'
 import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
@@ -23,8 +25,29 @@ export default function Bots() {
         <Waiting />
       </Screen>
     )
+  const { bot } = assistantBot(lists)
   return (
     <Screen back linked title={t('bot.manage')}>
+      {bot && (
+        <>
+          <SectionTitle>{t('bots.assistant')}</SectionTitle>
+          <Card>
+            <Row
+              first
+              label={`${assistantName(lists)}, ${AGENTS[bot.engine] ?? bot.engine}`}
+              onPress={() => router.push({ pathname: '/bot/[id]', params: { id: bot.id } })}
+            >
+              <Dot color={bot.color} />
+              <View style={{ flex: 1 }}>
+                <Text color="strong">{assistantName(lists)}</Text>
+                <Text kind="support" color="muted">
+                  {[AGENTS[bot.engine] ?? bot.engine, bot.model].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+            </Row>
+          </Card>
+        </>
+      )}
       <SectionTitle>{t('bot.list')}</SectionTitle>
       {teams.members.length ? (
         <Card>

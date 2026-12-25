@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import {
   DEFAULT_PERSONALITY,
   MEMBER_COLORS,
+  type AssistantPatch,
   type Member,
   type MemberInput,
   type MemberPatch,
@@ -21,7 +22,10 @@ export class TeamNotFound extends Error {
 }
 export class TeamBadInput extends Error {}
 
-type DocStore = Pick<Store, 'teams' | 'members' | 'assistant' | 'assistantHome' | 'transaction'>
+type DocStore = Pick<
+  Store,
+  'teams' | 'members' | 'assistant' | 'assistantHome' | 'getSetting' | 'setSetting' | 'transaction'
+>
 
 /**
  * 팀·팀원(Pitter 고유 상태). 소속은 팀의 memberIds가 원본이다. 바뀔 때마다 'teams'로 스냅샷을 알린다.
@@ -44,9 +48,21 @@ export class TeamsService extends EventEmitter {
   snapshot(): TeamsSnapshot {
     return {
       ...(this.assistant.session ? { assistant: this.assistant.session } : {}),
+      assistantBot: this.assistant.bot,
+      ...(this.assistant.past.length ? { assistantPast: this.assistant.past } : {}),
       teams: this.teams.map((t) => ({ ...t })),
       members: this.members.map((m) => ({ ...m })),
     }
+  }
+
+  patchAssistant(patch: AssistantPatch): TeamsSnapshot {
+    this.assistant.patch(patch)
+    return this.snapshot()
+  }
+
+  renewAssistant(): TeamsSnapshot {
+    this.assistant.renew()
+    return this.snapshot()
   }
 
   member(id: string): Member {
