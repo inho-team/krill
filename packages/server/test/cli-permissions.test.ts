@@ -49,7 +49,7 @@ beforeEach(async () => {
   ids = t.ids
   // 두 기기의 터미널을 모두 krill이 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
   for (const [i, n] of ['mac', 'mini'].entries())
-    t.store.saveDoc('cli-terminal', n, { requestId: n, hostId: ids[i]!, handle: `t-${n}`, digest: 'x' }, 1)
+    t.store.cliTerminals.save(n, { requestId: n, hostId: ids[i]!, handle: `t-${n}`, digest: 'x' }, 1)
   const teams = new TeamsService(t.store)
   const callers: Record<string, CliCaller> = {
     local: t.lookup.local(),
@@ -60,6 +60,7 @@ beforeEach(async () => {
   const saved = new TaskStore(t.store)
   const watch = {
     check: () => {},
+    halt: async () => ({ outcome: 'unconfirmed' as const, queued: false }),
     view: taskViewOf,
     wait: async () => ({ task: taskViewOf(saved.all()[0]!), timedOut: true }),
   }

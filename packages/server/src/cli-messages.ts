@@ -106,8 +106,11 @@ export class CliMessages {
     }
   }
 
-  /** 정한 ID로 빈 채팅을 만든다. 이미 있으면 그대로 쓴다. */
-  async openChat(to: At, a: { sessionId: string; worktreeId: string; agent: string; model?: string }): Promise<void> {
+  /** 정한 ID로 빈 채팅을 만든다. 이미 있으면 그대로 쓴다. 새로 만들었으면 true. */
+  async openChat(
+    to: At,
+    a: { sessionId: string; worktreeId: string; agent: string; model?: string; effort?: string },
+  ): Promise<boolean> {
     try {
       const conn = this.hosts.connection(to.hostId)
       const exists = await this.deps.agentRoot(conn, a.sessionId).then(
@@ -117,10 +120,11 @@ export class CliMessages {
           throw e
         },
       )
-      if (exists) return
+      if (exists) return false
       await this.deps.createEmptyAgentSession(conn, a).catch((e: unknown) => {
         throw settled('agentSession.create', e)
       })
+      return true
     } catch (e) {
       throw this.failed(to, e, '채팅을 만들지 못했다')
     }

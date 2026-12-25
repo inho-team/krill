@@ -7,7 +7,6 @@ import type { HostsService } from './hosts-service.js'
 import { ClaimRefused, OneTimeCodes } from './one-time-codes.js'
 import type { Store } from './store.js'
 
-const KIND = 'cli-device'
 /** 마지막 사용 시각을 적는 간격. */
 const TOUCH_MS = 60_000
 const Saved = CliDevice.extend({ tokenHash: z.string() })
@@ -73,7 +72,7 @@ export class CliDevices extends EventEmitter {
   revoke(hostId: string): void {
     this.codes.drop((h) => h === hostId)
     if (this.find(hostId)) {
-      this.store.deleteDoc(KIND, hostId)
+      this.store.cliDevices.delete(hostId)
       this.emit('revoked', hostId)
     }
     this.emit('changed')
@@ -96,11 +95,11 @@ export class CliDevices extends EventEmitter {
   }
 
   private save(d: Saved): void {
-    this.store.saveDoc(KIND, d.hostId, d, d.createdAt)
+    this.store.cliDevices.save(d.hostId, d, d.createdAt)
   }
 
   private saved(): Saved[] {
-    return this.store.listDocs(KIND).flatMap((d) => {
+    return this.store.cliDevices.list().flatMap((d) => {
       const r = Saved.safeParse(d)
       return r.success ? [r.data] : []
     })

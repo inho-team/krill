@@ -1,6 +1,6 @@
 import type { GitChange, GitStatus } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { commitBlock, diffView, groupChanges, partlyStaged, pausedOf } from '../src/state/changes'
+import { commitBlock, diffView, groupChanges, marksIn, partlyStaged, pausedOf } from '../src/state/changes'
 
 const change = (path: string, area: GitChange['area'], more: Partial<GitChange> = {}): GitChange => ({
   path,
@@ -56,4 +56,24 @@ test('비교는 바뀐 곳 둘레만 남기고 접는다', () => {
   )
   expect(diffView({ kind: 'binary', tooLarge: false })).toEqual({ state: 'binary' })
   expect(diffView({ kind: 'binary', tooLarge: true })).toEqual({ state: 'large' })
+})
+
+test('파일 목록에 바뀜 표시를 붙인다', () => {
+  const s = status([
+    change('README.md', 'unstaged'),
+    change('src/app.ts', 'staged'),
+    change('src/deep/new.ts', 'untracked', { status: 'U' }),
+    change('src/clash.ts', 'unstaged', { conflict: ['resolved'] }),
+    change('srcs/other.ts', 'unstaged', { status: 'D' }),
+  ])
+  expect([...marksIn(s, '')]).toEqual([
+    ['README.md', 'M'],
+    ['src', 'inside'],
+    ['srcs', 'inside'],
+  ])
+  expect([...marksIn(s, 'src')]).toEqual([
+    ['app.ts', 'M'],
+    ['deep', 'inside'],
+    ['clash.ts', 'conflict'],
+  ])
 })

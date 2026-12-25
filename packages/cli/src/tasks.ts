@@ -1,7 +1,20 @@
-import { CLI_WAIT_SLICE_MS, CliTask, CliTaskStarted, type CliTaskState } from '@pitter/protocol'
+import { CLI_WAIT_SLICE_MS, CliTask, CliTaskStarted, CliTaskStopped, type CliTaskState } from '@pitter/protocol'
 import * as z from 'zod'
-import { args, filled, flat, integer, json, noControl, required, text, UsageError } from './args.js'
+import {
+  args,
+  bodyText,
+  filled,
+  flat,
+  integer,
+  json,
+  noControl,
+  requestId,
+  required,
+  text,
+  UsageError,
+} from './args.js'
 import { call } from './client.js'
+import { here } from './here.js'
 import { fields, print, query, row } from './lookup.js'
 import {
   common,
@@ -20,9 +33,12 @@ const Started = z.object({ started: CliTaskStarted })
 const One = z.object({ task: CliTask })
 const Many = z.object({ tasks: z.array(CliTask) })
 const Waited = z.object({ task: CliTask, timedOut: z.boolean() })
+const Stopped = CliTaskStopped
 
 /** 새 워크트리를 만드는 시간(200초)까지 기다린다. */
 const FRESH_MS = 280_000
+/** 서버가 멈춘 것을 확인하는 시간(10초)에 여유를 둔다. */
+const STOP_MS = 40_000
 const flag = { type: 'boolean' } as const
 
 const STATE: Record<CliTaskState, string> = {
@@ -35,6 +51,8 @@ const STATE: Record<CliTaskState, string> = {
   failed: '차례 실패',
   closed: '세션 닫힘',
   dropped: '그만 기다림',
+  halted: '멈춤',
+  retried: '다시 맡김',
 }
 const HELD = '아직 채팅에 알리지 못했다'
 
@@ -67,7 +85,10 @@ function detail(t: CliTask): string {
     ['상태', stateOf(t)],
     ...place(t),
     ['에이전트', t.agent],
-    ['세션', t.sessionId],
+    ...(t.effort ? ([['강도', t.effort]] as [string, string][]) : []),
+    ['세션', `${t.sessionId}${t.chatClosed ? ' (채팅 닫음)' : ''}`],
+    ...(t.retryOf ? ([['앞 작업', t.retryOf]] as [string, string][]) : []),
+    ...(t.retriedBy ? ([['다시 맡긴 작업', t.retriedBy]] as [string, string][]) : []),
   ])
   if (!t.news) return head + resume(t)
   const { state, answer, cut, held } = t.news
@@ -84,7 +105,17 @@ function detail(t: CliTask): string {
 async function start(argv: string[], io: Io): Promise<0> {
   const { values } = args(
     argv,
-    { agent: text, title: text, worktree: text, new: text, from: text, base: text, model: text, ...common },
+    {
+      agent: text,
+      title: text,
+      worktree: text,
+      new: text,
+      from: text,
+      base: text,
+      model: text,
+      effort: text,
+      ...common,
+    },
     0,
   )
   const agent = required('agent', values.agent)
@@ -94,6 +125,8 @@ async function start(argv: string[], io: Io): Promise<0> {
   const from = filled('from', values.from)
   const base = filled('base', values.base)
   const model = filled('model', values.model)
+  const effort = filled('effort', values.effort)
+  if (effort !== undefined && model === undefined) throw new UsageError('--effort는 --model과 함께 쓴다.')
   if (name !== undefined && worktreeId !== undefined) throw new UsageError('--new와 --worktree는 함께 쓸 수 없다.')
   if (name === undefined && (from ?? base) !== undefined) throw new UsageError('--from과 --base는 --new와 함께 쓴다.')
   if (values.host !== undefined && (worktreeId ?? from) === undefined)
@@ -103,6 +136,7 @@ async function start(argv: string[], io: Io): Promise<0> {
     agent,
     title,
     ...(model === undefined ? {} : { model }),
+    ...(effort === undefined ? {} : { effort }),
     ...(worktreeId === undefined ? {} : { worktreeId }),
     ...(name === undefined
       ? {}
@@ -114,27 +148,26 @@ async function start(argv: string[], io: Io): Promise<0> {
     check: 'pitter task list --all 로',
     told: true,
   })
-  const { task: t, tell, left, setupSkipped, baseChanged } = r.started
-  print(
-    io,
-    values.json,
-    r,
-    () =>
-      (tell === 'chat'
-        ? '맡김: 끝나면 이 채팅으로 알린다. 기다리지 않아도 된다.\n'
-        : `맡김: 이 채팅으로는 알릴 수 없다. pitter task wait ${t.id} 로 기다린다.\n`) +
-      fields([['작업', t.id], ...place(t), ['세션', t.sessionId]]) +
-      (left === null
-        ? '! 커밋하지 않은 변경이 있는지 확인하지 못했다.\n'
-        : left > 0
-          ? `! 커밋하지 않은 변경 ${left}개는 새 워크트리에 없다.\n`
-          : '') +
-      (setupSkipped
-        ? '! 준비 스크립트를 실행하지 않았다. 저장소 설정에서 껐거나 orca에서 승인이 필요할 수 있다.\n'
-        : '') +
-      (baseChanged ? '! 요청한 기준 대신 다른 기준에서 갈라졌다. 브랜치를 확인한다.\n' : ''),
-  )
+  print(io, values.json, r, () => startedText(r.started))
   return 0
+}
+
+function startedText({ task: t, tell, left, setupSkipped, baseChanged }: CliTaskStarted): string {
+  return (
+    (tell === 'chat'
+      ? '맡김: 끝나면 이 채팅으로 알린다. 기다리지 않아도 된다.\n'
+      : `맡김: 이 채팅으로는 알릴 수 없다. pitter task wait ${t.id} 로 기다린다.\n`) +
+    fields([['작업', t.id], ...place(t), ['세션', t.sessionId]]) +
+    (left === null
+      ? '! 커밋하지 않은 변경이 있는지 확인하지 못했다.\n'
+      : left > 0
+        ? `! 커밋하지 않은 변경 ${left}개는 새 워크트리에 없다.\n`
+        : '') +
+    (setupSkipped
+      ? '! 준비 스크립트를 실행하지 않았다. 저장소 설정에서 껐거나 orca에서 승인이 필요할 수 있다.\n'
+      : '') +
+    (baseChanged ? '! 요청한 기준 대신 다른 기준에서 갈라졌다. 브랜치를 확인한다.\n' : '')
+  )
 }
 
 async function list(argv: string[], io: Io): Promise<0> {
@@ -212,7 +245,78 @@ async function drop(argv: string[], io: Io): Promise<0> {
   return 0
 }
 
-const COMMANDS = new Map(Object.entries({ start, list, show, wait, send, drop }))
+/** 멈춘 것을 확인했을 때만 0. */
+async function stop(argv: string[], io: Io): Promise<0 | 1> {
+  const { values, positionals } = args(argv, { json }, 1)
+  const r = await call(io, 'POST', taskPath(positionals[0]!, '/stop'), Stopped, me(io), STOP_MS)
+  const t = r.task
+  const head = {
+    halted: `멈춤: ${flat(t.title)}\n`,
+    idle: `멈출 차례가 없다: ${flat(t.title)}\n`,
+    settled: `멈추기 전에 차례가 끝났다: ${flat(t.title)}\n`,
+    unconfirmed: `정지를 보냈지만 멈춘 것을 확인하지 못했다: ${flat(t.title)}\n`,
+  }[r.outcome]
+  print(
+    io,
+    values.json,
+    r,
+    () =>
+      `${head}작업: ${t.id}\n상태: ${stateOf(t)}\n` +
+      (r.outcome === 'unconfirmed'
+        ? `같은 명령으로 다시 멈추거나 pitter session read ${flat(t.sessionId)} 로 확인한다.\n`
+        : t.state === 'halted'
+          ? `채팅과 워크트리는 그대로 있다(세션 ${flat(t.sessionId)}). pitter task send 로 이어 가거나 pitter task retry 로 다시 맡긴다.\n`
+          : '') +
+      (r.queued ? '! 마지막으로 보낸 글이 대기로 남았다. 다음에 글을 보내면 그 글도 실행된다.\n' : ''),
+  )
+  return r.outcome === 'unconfirmed' ? 1 : 0
+}
+
+async function close(argv: string[], io: Io): Promise<0> {
+  const { values, positionals } = args(argv, { json }, 1)
+  const r = await call(io, 'POST', taskPath(positionals[0]!, '/close'), One, me(io), SEND_MS)
+  const t = r.task
+  print(
+    io,
+    values.json,
+    r,
+    () =>
+      `채팅 닫음: ${flat(t.title)}\n작업: ${t.id}\n워크트리와 대화 기록은 그대로 있다(${flat(t.worktreeId ?? '-')}).\n`,
+  )
+  return 0
+}
+
+async function retry(argv: string[], io: Io): Promise<0> {
+  const { values, positionals } = args(
+    argv,
+    { agent: text, model: text, effort: text, 'body-file': text, retry: text, json },
+    1,
+  )
+  const path = taskPath(positionals[0]!, '/retry')
+  const agent = filled('agent', values.agent)
+  const model = filled('model', values.model)
+  const effort = filled('effort', values.effort)
+  const file = filled('body-file', values['body-file'])
+  const session = io.env.ORCA_AGENT_SESSION_ID
+  const input = {
+    requestId: values.retry === undefined ? io.uuid() : requestId(values.retry),
+    ...(file === undefined ? {} : { body: await bodyText(file, io, '본문이 비어 있어 맡기지 않았다.') }),
+    ...(agent === undefined ? {} : { agent }),
+    ...(model === undefined ? {} : { model }),
+    ...(effort === undefined ? {} : { effort }),
+    from: { ...(session ? { me: session } : {}), here: await here(io.cwd) },
+  }
+  const r = await post(io, path, Started, input, {
+    timeoutMs: START_MS,
+    again: values.retry !== undefined,
+    check: 'pitter task list --all 로',
+    told: true,
+  })
+  print(io, values.json, r, () => `다시 ${startedText(r.started)}앞 작업: ${positionals[0]!}\n`)
+  return 0
+}
+
+const COMMANDS = new Map(Object.entries({ start, list, show, wait, send, drop, stop, close, retry }))
 
 /** 다른 에이전트에게 일을 맡기는 명령. */
 export async function task(command: string | undefined, argv: string[], io: Io): Promise<0 | 1> {

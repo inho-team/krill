@@ -17,7 +17,6 @@ import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 import type { Store } from './store.js'
 
-const KIND = 'cli-terminal'
 /** 기억하는 만든 터미널의 수. 넘으면 오래된 것부터 잊는다(잊은 터미널에는 입력하지 못한다). */
 const MADE_MAX = 1000
 /** 만든 터미널의 기록. 명령 원문 대신 비교용 해시만 둔다. */
@@ -223,16 +222,18 @@ export class CliTerminals {
   }
 
   private made(): Made[] {
-    return this.store.listDocs(KIND).flatMap((d) => {
+    return this.store.cliTerminals.list().flatMap((d) => {
       const r = Made.safeParse(d)
       return r.success ? [r.data] : []
     })
   }
 
   private remember(m: Made): void {
-    this.store.saveDoc(KIND, m.requestId, m, Date.now())
-    const all = this.store.listDocs(KIND) as { requestId: string }[]
-    for (const old of all.slice(0, Math.max(0, all.length - MADE_MAX))) this.store.deleteDoc(KIND, old.requestId)
+    this.store.transaction(() => {
+      this.store.cliTerminals.save(m.requestId, m, Date.now())
+      const all = this.store.cliTerminals.list() as { requestId: string }[]
+      for (const old of all.slice(0, Math.max(0, all.length - MADE_MAX))) this.store.cliTerminals.delete(old.requestId)
+    })
   }
 
   /** 명령과 입력한 글이 섞일 수 있는 원문은 남기지 않는다. */

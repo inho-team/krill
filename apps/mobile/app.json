@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pitter",
     "slug": "pitter",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "scheme": "pitter",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
@@ -27,7 +27,7 @@
         "foregroundImage": "./assets/icon-foreground.png",
         "backgroundColor": "#08090a"
       },
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-router",
@@ -47,7 +47,15 @@
       ],
       "./plugins/with-release-signing",
       "expo-video",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "대화에 붙일 사진을 고릅니다.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
     "locales": {
       "ko": "./locales/ko.json",

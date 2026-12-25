@@ -2,13 +2,25 @@ import type { GitChange, GitStatus } from '@pitter/protocol'
 import { useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
+import type { Git } from '../../../src/connection/api'
 import { useConnection } from '../../../src/connection/provider'
 import { t } from '../../../src/i18n'
 import { commitBlock, groupChanges, partlyStaged, pausedOf } from '../../../src/state/changes'
 import { dirOf, nameOf } from '../../../src/state/files'
 import { findWorktree } from '../../../src/state/views'
+import { Conflicts } from '../../../src/ui/conflicts'
 import { Field } from '../../../src/ui/field'
-import { Button, Card, EDGE, openDiff, openFile, Screen, SectionTitle, Waiting } from '../../../src/ui/parts'
+import {
+  Button,
+  Card,
+  EDGE,
+  openBranches,
+  openDiff,
+  openHistory,
+  Screen,
+  SectionTitle,
+  Waiting,
+} from '../../../src/ui/parts'
 import { mono, Text, useColors } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
 import { useChanges, useGit, type Changes as Source } from '../../../src/ui/use-git'
@@ -16,12 +28,16 @@ import { useChanges, useGit, type Changes as Source } from '../../../src/ui/use-
 /** 커밋하기 전 확인에 다 적는 파일 수. */
 const LISTED = 5
 
+/** 동작이 성공했지만 알려야 하는 것. */
+const NOTES = ['conflicted', 'empty', 'autostash-conflict', 'rebase-empty', 'stopped', 'stale'] as const
+
 type Done = { hash: string; files: string[]; push: 'pushed' | 'skipped' | { failed: string } }
 
 export default function Changes() {
   const { host, id } = useLocalSearchParams<{ host: string; id: string }>()
   const { lists } = useConnection()
-  const git = useChanges(useGit(host, id))
+  const source = useGit(host, id)
+  const git = useChanges(source)
   const place = findWorktree(lists, host, id)
   const hostName = lists.hosts?.find((h) => h.id === host)?.name
   const { status } = git
@@ -33,7 +49,7 @@ export default function Changes() {
       subtitle={[hostName, place?.repo.name, status?.branch ?? place?.worktree.branch].filter(Boolean).join(' · ')}
     >
       {git.loading && <Waiting />}
-      {status && <Body host={host} id={id} status={status} git={git} />}
+      {status && <Body host={host} id={id} status={status} git={git} source={source} />}
       {!status && git.problem !== '' && (
         <View style={{ gap: SIZES['space.3'], paddingTop: SIZES['space.4'] }}>
           <Text color="need" accessibilityLiveRegion="polite">
@@ -46,7 +62,19 @@ export default function Changes() {
   )
 }
 
-function Body({ host, id, status, git }: { host: string; id: string; status: GitStatus; git: Source }) {
+function Body({
+  host,
+  id,
+  status,
+  git,
+  source,
+}: {
+  host: string
+  id: string
+  status: GitStatus
+  git: Source
+  source: Git | undefined
+}) {
   const [message, setMessage] = useState('')
   /** 확인을 기다리는 커밋. push도 할지 담는다. */
   const [asking, setAsking] = useState<{ push: boolean }>()
@@ -68,11 +96,11 @@ function Body({ host, id, status, git }: { host: string; id: string; status: Git
     setDone(undefined)
     const r = await git.run(action)
     if (!r) return
-    const known = r.result.note === 'conflicted' || r.result.note === 'autostash-conflict'
+    const known = NOTES.some((n) => n === r.result.note)
     setNote(
       r.result.note
         ? known
-          ? t(`changes.note.${r.result.note as 'conflicted'}`)
+          ? t(`changes.note.${r.result.note as (typeof NOTES)[number]}`)
           : t('changes.note.other', { note: r.result.note })
         : ok,
     )
@@ -137,16 +165,22 @@ function Body({ host, id, status, git }: { host: string; id: string; status: Git
               onPress={() => void act({ op: 'push' }, t('changes.pushed'))}
             />
           )}
-          <Button label={t('changes.reload')} disabled={git.busy !== undefined} onPress={git.reload} />
+          <Button
+            label={t('changes.reload')}
+            disabled={git.busy !== undefined}
+            onPress={() => {
+              // 앞선 동작의 결과 줄은 새로 읽은 상태와 맞지 않을 수 있다.
+              setNote('')
+              setDone(undefined)
+              git.reload()
+            }}
+          />
+          <Button label={t('changes.history')} onPress={() => openHistory(host, id)} />
+          <Button label={t('changes.branches')} onPress={() => openBranches(host, id)} />
         </View>
       </Card>
 
       {at === 'top' && notes}
-      {paused && (
-        <Text color="need" style={{ marginTop: SIZES['space.3'] }}>
-          {t('changes.paused', { operation: paused })}
-        </Text>
-      )}
       {status.incomplete && (
         <Text color="muted" style={{ marginTop: SIZES['space.3'] }}>
           {t('changes.incomplete')}
@@ -159,19 +193,15 @@ function Body({ host, id, status, git }: { host: string; id: string; status: Git
         </Text>
       )}
 
-      {groups.conflicts.length > 0 && (
-        <>
-          <SectionTitle>{`${t('changes.conflicts')} ${groups.conflicts.length}`}</SectionTitle>
-          <Card>
-            {groups.conflicts.map((c, i) => (
-              <ChangeLine key={c.path} change={c} first={i === 0} onOpen={() => openFile(host, id, c.path)} />
-            ))}
-          </Card>
-          <Text kind="support" color="muted" style={{ marginTop: SIZES['space.2'] }}>
-            {t('changes.conflictHelp')}
-          </Text>
-        </>
-      )}
+      <Conflicts
+        host={host}
+        id={id}
+        status={status}
+        source={source}
+        off={busy}
+        onAct={(action, ok) => void act(action, ok)}
+        onChanged={git.reload}
+      />
 
       {(
         [

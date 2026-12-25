@@ -13,6 +13,8 @@ const RESULT: Partial<Record<CliTaskState, string>> = {
   stopped: '결과 표시 없이 멈춤',
   failed: '차례 실패(오류나 중지)',
   closed: '세션 닫힘',
+  halted: '멈춤',
+  retried: '다시 맡김',
 }
 
 /** 소식에 싣는 답의 길이. 나머지는 세션을 읽는다. */
@@ -32,7 +34,7 @@ export function verdictOf(answer: string): Verdict | undefined {
   )
 }
 
-type Work = { sender: string; id: string; title: string; body: string }
+type Work = { sender: string; id: string; title: string; body: string; again?: boolean }
 
 const work = (head: string, a: Work) =>
   [
@@ -40,6 +42,7 @@ const work = (head: string, a: Work) =>
     a.sender,
     `작업: ${a.id} ${flat(a.title)}`,
     '범위: 이 워크트리 안의 파일 수정과 커밋. 푸시, 병합, 배포, 워크트리 밖의 변경은 하지 않습니다.',
+    ...(a.again ? ['앞 시도가 이 워크트리에 변경을 남겼을 수 있습니다. git status와 git log를 먼저 확인합니다.'] : []),
     '',
     a.body,
     '',

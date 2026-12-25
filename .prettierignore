@@ -5,6 +5,7 @@ pnpm-lock.yaml
 **/dist/
 **/node_modules/
 **/.build/
+engine/target/
 .superpowers/
 .playwright-mcp/
 *.md
@@ -13,3 +14,4 @@ apps/mobile/android/
 apps/mobile/.expo/
 .omd/runs/
 apps/mobile/src/terminal/page.generated.ts
+apps/mobile/src/screen/page.generated.ts

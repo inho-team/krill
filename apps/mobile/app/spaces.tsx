@@ -1,12 +1,12 @@
 import { router } from 'expo-router'
 import { View } from 'react-native'
-import { useConnection } from '../../src/connection/provider'
-import { t } from '../../src/i18n'
-import { spacesView, type SpaceHost, type WorktreeRow } from '../../src/state/views'
-import { Icon } from '../../src/ui/icons'
-import { Card, Note, Row, Screen, SectionTitle, SettingsButton, StatusLabel, Waiting } from '../../src/ui/parts'
-import { Text, useColors, useLargeText } from '../../src/ui/theme'
-import { SIZES } from '../../src/ui/tokens'
+import { useConnection } from '../src/connection/provider'
+import { t } from '../src/i18n'
+import { spacesView, type SpaceHost, type WorktreeRow } from '../src/state/views'
+import { Icon } from '../src/ui/icons'
+import { Card, Note, Row, Screen, SectionTitle, StatusLabel, Waiting } from '../src/ui/parts'
+import { Text, useColors, useLargeText } from '../src/ui/theme'
+import { SIZES } from '../src/ui/tokens'
 
 const contents = (w: WorktreeRow) =>
   [
@@ -73,6 +73,16 @@ function Host({ space }: { space: SpaceHost }) {
             {r.worktrees.map((w) => (
               <Worktree key={w.id} hostId={host.id} w={w} />
             ))}
+            {r.canAdd && (
+              <Row
+                label={t('wt.newIn', { repo: r.name })}
+                onPress={() => router.push({ pathname: '/new-worktree', params: { host: host.id, repo: r.id } })}
+              >
+                <Text color="accentText" style={{ flex: 1 }}>
+                  {t('wt.new')}
+                </Text>
+              </Row>
+            )}
           </Card>
         ))}
       </View>
@@ -83,7 +93,7 @@ function Host({ space }: { space: SpaceHost }) {
 export default function Spaces() {
   const { lists } = useConnection()
   return (
-    <Screen title={t('tab.spaces')} linked={!!lists.hosts} action={<SettingsButton />}>
+    <Screen back title={t('tab.spaces')} linked={!!lists.hosts}>
       {!lists.hosts ? (
         <Waiting />
       ) : (

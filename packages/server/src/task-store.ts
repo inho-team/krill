@@ -7,6 +7,14 @@ export type SavedTask = {
   title: string
   agent: string
   model?: string
+  effort?: string
+  /** 처음 맡긴 본문. 다시 맡길 때 쓴다. 이 칸이 생기기 전의 작업에는 없다. */
+  body?: string
+  /** task close로 맡은 채팅을 닫았다. */
+  chatClosed?: boolean
+  /** 다시 맡긴 앞뒤 작업. */
+  retryOf?: string
+  retriedBy?: string
   state: CliTaskState
   /** 맡긴 쪽. sessionId는 목록에 나오는 첫 ID. chat이면 소식을 채팅으로 보낼 수 있다. */
   owner: { hostId: string | undefined; sessionId: string | null; chat: boolean }
@@ -41,9 +49,12 @@ export type SavedTask = {
   updatedAt: number
 }
 
-export const isOver = (s: CliTaskState) => s === 'done' || s === 'not_done' || s === 'dropped'
+const OVER = new Set<CliTaskState>(['done', 'not_done', 'dropped', 'halted', 'retried'])
+/** 더 살피지 않고, 동시에 맡기는 수에서 빠지는 상태. */
+export const isOver = (s: CliTaskState) => OVER.has(s)
+/** 맡은 쪽이 지금 일하고 있을 수 있는 상태. */
+export const isRunning = (s: CliTaskState) => s === 'starting' || s === 'working'
 
-const KIND = 'task'
 const OVER_MAX = 200
 
 /** 맡긴 일의 기록. 끝난 일은 최근 것만 남긴다. */
@@ -51,12 +62,16 @@ export class TaskStore {
   private readonly tasks = new Map<string, SavedTask>()
 
   constructor(
-    private readonly store: Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>,
+    private readonly store: Pick<Store, 'tasks' | 'transaction'>,
     private readonly now: () => number = Date.now,
   ) {
-    for (const t of store.listDocs(KIND) as SavedTask[]) this.tasks.set(t.id, t)
+    for (const t of store.tasks.list()) this.tasks.set(t.id, t)
     const over = this.all().filter((t) => isOver(t.state))
-    for (const t of over.sort((a, b) => b.updatedAt - a.updatedAt).slice(OVER_MAX)) this.remove(t.id)
+    const expired = over.sort((a, b) => b.updatedAt - a.updatedAt).slice(OVER_MAX)
+    if (expired.length)
+      this.store.transaction(() => {
+        for (const t of expired) this.remove(t.id)
+      })
   }
 
   all(): SavedTask[] {
@@ -68,7 +83,7 @@ export class TaskStore {
   }
 
   save(t: SavedTask): void {
-    this.store.saveDoc(KIND, t.id, t, t.createdAt)
+    this.store.tasks.save(t.id, t, t.createdAt)
     this.tasks.set(t.id, t)
   }
 
@@ -82,7 +97,7 @@ export class TaskStore {
   }
 
   remove(id: string): void {
-    this.store.deleteDoc(KIND, id)
+    this.store.tasks.delete(id)
     this.tasks.delete(id)
   }
 }
@@ -98,6 +113,10 @@ export const taskView = (t: SavedTask, host: string, now: CliTask['now']): CliTa
   worktreeId: t.worktreeId,
   made: t.fresh !== undefined,
   sessionId: t.sessionId,
+  ...(t.effort ? { effort: t.effort } : {}),
+  ...(t.chatClosed ? { chatClosed: true } : {}),
+  ...(t.retryOf ? { retryOf: t.retryOf } : {}),
+  ...(t.retriedBy ? { retriedBy: t.retriedBy } : {}),
   createdAt: t.createdAt,
   updatedAt: t.updatedAt,
   news: t.news && {

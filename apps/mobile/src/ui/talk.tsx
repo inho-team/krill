@@ -8,9 +8,11 @@ import { talkRows, type TalkRow } from '../state/talk'
 import type { SessionRef } from '../state/views'
 import { AskCard } from './ask'
 import { Markdown, Pre } from './markdown'
+import { SentImage } from './sent-image'
 import { Note, StatusLabel } from './parts'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
+import { Visual } from './visual'
 
 const EDGE = SIZES['space.4']
 
@@ -97,9 +99,16 @@ function Item({ item, session }: { item: AgentItem; session: SessionRef }) {
             backgroundColor: colors.control,
           }}
         >
-          {!!item.files?.length && (
+          {!!item.images && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SIZES['space.2'] }}>
+              {(item.files ?? []).slice(0, item.images).map((name, i) => (
+                <SentImage key={`${i}/${name}`} session={session} itemId={item.id} index={i} name={name} />
+              ))}
+            </View>
+          )}
+          {(item.files?.length ?? 0) > (item.images ?? 0) && (
             <Text kind="location" color="muted">
-              {item.files.join(', ')}
+              {item.files!.slice(item.images ?? 0).join(', ')}
             </Text>
           )}
           {!!item.text && (
@@ -116,9 +125,7 @@ function Item({ item, session }: { item: AgentItem; session: SessionRef }) {
             p.kind === 'text' ? (
               <Markdown key={i} text={p.text} />
             ) : (
-              <Text key={i} kind="support" color="muted">
-                {[p.title, t('talk.visual')].filter(Boolean).join(' · ')}
-              </Text>
+              <Visual key={`${i}/${p.file}`} session={session} file={p.file} title={p.title} over={p.over} />
             ),
           )}
         </View>

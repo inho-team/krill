@@ -1,20 +1,19 @@
 import type { GitDiff } from '@pitter/protocol'
-import { useLocalSearchParams } from 'expo-router'
-import { memo, useEffect, useMemo, useState } from 'react'
-import { FlatList, ScrollView, Text as NativeText, useWindowDimensions, View } from 'react-native'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useEffect, useMemo, useState } from 'react'
+import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { RequestFailed } from '../../../src/connection/api'
+import { useConnection } from '../../../src/connection/provider'
 import { t } from '../../../src/i18n'
-import { diffView, type DiffRow } from '../../../src/state/changes'
+import { diffView } from '../../../src/state/changes'
 import { codeFont, codeWrap } from '../../../src/state/device-prefs'
 import { dirOf, nameOf } from '../../../src/state/files'
-import { lineHeightOf } from '../../../src/ui/code-view'
+import { DiffLines, shownDiff } from '../../../src/ui/diff-lines'
 import { Button, EDGE, openFile, Screen, Waiting } from '../../../src/ui/parts'
-import { mono, Text, useColors } from '../../../src/ui/theme'
+import { Text, useColors } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
 import { gitProblem, useGit } from '../../../src/ui/use-git'
-
-/** 고정폭 글자 하나의 너비(글자 크기의 배수). */
-const CHAR = 0.61
 
 type Loaded = { state: 'loading' } | { state: 'ready'; diff: GitDiff } | { state: 'failed'; problem: string }
 
@@ -22,13 +21,40 @@ export default function Diff() {
   const { host, id, path, staged } = useLocalSearchParams<{ host: string; id: string; path: string; staged?: string }>()
   const source = useGit(host, id)
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [turn, setTurn] = useState(0)
   // 파일 보기에서 고른 글자 크기와 줄 바꿈을 따른다.
   const [fontSize] = useState(codeFont)
   const [wrap] = useState(codeWrap)
   const isStaged = staged === '1'
+  const colors = useColors()
+  const linked = useConnection().phase.kind === 'connected'
+  /** 버리기 전 확인. fresh면 새 파일이라 디스크에서 사라진다. */
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const discard = async () => {
+    if (!source) return
+    setBusy(true)
+    setProblem('')
+    try {
+      // 지금 상태를 확인하고 그 상태일 때만 버린다.
+      const now = await source.discardable()
+      const mine = now.find((c) => c.path === path && (c.area === 'staged') === isStaged)
+      if (!mine) return setProblem(t('discard.gone'))
+      const r = await source.discard([mine])
+      if (r.state === 'discarded') return router.back()
+      setProblem(t('discard.changed'))
+      setLoaded({ state: 'loading' })
+      setTurn((n) => n + 1)
+    } catch (e) {
+      const lost = e instanceof RequestFailed && (e.reason === 'unreachable' || e.code === 'outcome_unknown')
+      setProblem(lost ? t('changes.unknown') : gitProblem(e))
+    } finally {
+      setBusy(false)
+      setAsking(false)
+    }
+  }
 
   useEffect(() => {
     if (!source) return
@@ -41,24 +67,9 @@ export default function Diff() {
   }, [source, path, isStaged, turn])
 
   const view = useMemo(() => (loaded.state === 'ready' ? diffView(loaded.diff) : undefined), [loaded])
-  const rows = view?.state === 'text' ? view.rows : []
-  const digits = String(
-    rows.reduce((m, r) => (r.kind === 'line' ? Math.max(m, r.line.new ?? 0, r.line.old ?? 0) : m), 1),
-  ).length
-  const units = rows.reduce((m, r) => (r.kind === 'line' ? Math.max(m, r.line.text.length) : m), 0)
-  const height = lineHeightOf(fontSize)
-  const gutter = Math.ceil((digits + 2) * fontSize * CHAR) + EDGE
-  const list = (
-    <FlatList
-      data={rows}
-      keyExtractor={(_r, i) => String(i)}
-      renderItem={({ item }) => <Line row={item} {...{ fontSize, height, gutter, wrap }} />}
-      initialNumToRender={60}
-      maxToRenderPerBatch={60}
-      windowSize={11}
-      contentContainerStyle={{ paddingBottom: SIZES['space.4'] }}
-    />
-  )
+  const rows = useMemo(() => (view?.state === 'text' ? shownDiff(view.rows) : []), [view])
+  // 바탕이 비었으면 새로 생긴 파일이다.
+  const fresh = loaded.state === 'ready' && loaded.diff.kind === 'text' && loaded.diff.original === '' && !isStaged
   return (
     <Screen
       back
@@ -80,9 +91,47 @@ export default function Diff() {
             paddingHorizontal: EDGE + Math.max(insets.left, insets.right),
             paddingTop: SIZES['space.2'],
             paddingBottom: insets.bottom + SIZES['space.2'],
+            gap: SIZES['space.2'],
+            borderTopWidth: 1,
+            borderTopColor: colors.lineSubtle,
+            backgroundColor: colors.raised,
           }}
         >
-          <Button label={t('diff.openFile')} onPress={() => openFile(host, id, path)} />
+          {problem !== '' && (
+            <Text kind="support" color="need" accessibilityLiveRegion="polite">
+              {problem}
+            </Text>
+          )}
+          {asking ? (
+            <>
+              <Text kind="row-title" color="strong" accessibilityRole="header">
+                {t('discard.title')}
+              </Text>
+              <Text kind="support" color="need">
+                {t(fresh ? 'discard.delete' : 'discard.restore')}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: SIZES['space.2'] }}>
+                <View style={{ flex: 1 }}>
+                  <Button label={t('changes.cancel')} disabled={busy} onPress={() => setAsking(false)} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button kind="danger" label={t('discard.do')} busy={busy} onPress={() => void discard()} />
+                </View>
+              </View>
+            </>
+          ) : (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SIZES['space.2'] }}>
+              <Button label={t('diff.openFile')} onPress={() => openFile(host, id, path)} />
+              <Button
+                label={t('discard.open')}
+                disabled={!linked || loaded.state !== 'ready'}
+                onPress={() => {
+                  setProblem('')
+                  setAsking(true)
+                }}
+              />
+            </View>
+          )}
         </View>
       }
     >
@@ -115,72 +164,7 @@ export default function Diff() {
           {t('diff.same')}
         </Text>
       )}
-      {view?.state === 'text' &&
-        rows.length > 0 &&
-        (wrap ? (
-          list
-        ) : (
-          <ScrollView horizontal bounces={false} contentContainerStyle={{ flexGrow: 1 }}>
-            <View style={{ width: Math.max(width, gutter + EDGE * 2 + Math.ceil(units * 1.7 * fontSize * CHAR)) }}>
-              {list}
-            </View>
-          </ScrollView>
-        ))}
+      {rows.length > 0 && <DiffLines rows={rows} fontSize={fontSize} wrap={wrap} />}
     </Screen>
   )
 }
-
-const Line = memo(function Line({
-  row,
-  fontSize,
-  height,
-  gutter,
-  wrap,
-}: {
-  row: DiffRow
-  fontSize: number
-  height: number
-  gutter: number
-  wrap: boolean
-}) {
-  const colors = useColors()
-  const type = { fontFamily: mono, fontSize, lineHeight: height, letterSpacing: 0 }
-  if (row.kind === 'fold')
-    return (
-      <View style={{ paddingVertical: SIZES['space.2'], paddingHorizontal: EDGE, backgroundColor: colors.raised }}>
-        <Text kind="caption" color="muted">
-          {t('diff.fold', { n: row.count })}
-        </Text>
-      </View>
-    )
-  const { kind, text } = row.line
-  const n = row.line.new ?? row.line.old
-  return (
-    <View
-      accessible
-      accessibilityLabel={[
-        kind === '+' ? t('diff.lineAdded') : kind === '-' ? t('diff.lineRemoved') : '',
-        t('file.line', { n: n ?? 0 }),
-        text,
-      ]
-        .filter(Boolean)
-        .join(', ')}
-      style={{
-        flexDirection: 'row',
-        minHeight: height,
-        backgroundColor: kind === '+' ? colors.diffAdd : kind === '-' ? colors.diffDel : 'transparent',
-      }}
-    >
-      <NativeText allowFontScaling={false} style={[type, { width: gutter, textAlign: 'right', color: colors.muted }]}>
-        {`${n} ${kind === ' ' ? ' ' : kind === '-' ? '−' : '+'}`}
-      </NativeText>
-      <NativeText
-        allowFontScaling={false}
-        {...(wrap ? {} : { numberOfLines: 1 })}
-        style={[type, { color: colors.body, paddingHorizontal: SIZES['space.2'] }, wrap && { flex: 1 }]}
-      >
-        {text.replaceAll('\t', '    ')}
-      </NativeText>
-    </View>
-  )
-})

@@ -1,5 +1,6 @@
-import type { Member } from '@pitter/protocol'
+import type { AgentModel, Member, PermissionMode } from '@pitter/protocol'
 import type { Lists } from './lists'
+import { modelNow } from './talk'
 import { findSession, spacesView, type SessionRef, type SpaceRef } from './views'
 
 /** 누구에게 맡길지. */
@@ -71,4 +72,22 @@ export function planOf(
 export function openChat(l: Lists, member: Member | undefined): SessionRef | undefined {
   const s = member?.session && findSession(l, member.session)
   return s && s.terminalId === undefined ? { hostId: s.hostId, sessionId: s.sessionId } : undefined
+}
+
+/** 새 대화에서 고를 수 있는 것. */
+export type StartOptions = { models: AgentModel[]; permissionModes: PermissionMode[] }
+/** 새 대화에 고른 것. 고르지 않은 것은 컴퓨터의 기본값을 따른다. */
+export type StartPicks = { model?: string; effort?: string; permissionMode?: PermissionMode }
+
+/**
+ * 새 대화와 함께 보낼 값. 지금 목록에 없는 것은 보내지 않는다.
+ * Bot에 정해 둔 모델은 고르지 않았을 때 쓰고, 목록을 읽지 못했어도 보낸다.
+ */
+export function startSettings(o: StartOptions | undefined, picks: StartPicks, memberModel?: string): StartPicks {
+  if (!o) return memberModel ? { model: memberModel } : {}
+  const model = o.models.find((m) => m.id === picks.model)?.id ?? memberModel
+  const efforts = modelNow(o.models, model)?.efforts ?? []
+  const effort = efforts.find((e) => e.value === picks.effort)?.value
+  const permissionMode = o.permissionModes.find((m) => m === picks.permissionMode)
+  return { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(permissionMode ? { permissionMode } : {}) }
 }
