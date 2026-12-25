@@ -6,14 +6,16 @@ import { chromium } from '@playwright/test'
 
 const pub = join(import.meta.dirname, '..', 'public')
 const svg = readFileSync(join(pub, 'pitter-mark.svg'), 'utf8')
-const BG = '#0E0F12'
+// 바탕은 pitter-mark.svg와 같은 브랜드 남색이다.
+const BG = '#111827'
 
-// [파일, 크기, 표식 너비 비율]. maskable은 안전 영역(가운데 80%) 안에 들도록 더 작게 둔다.
+// [파일, 크기, 표식 상자 너비 비율]. pitter-mark.svg는 384×512 세로 마크라 너비 0.45가 높이 60%다.
+// maskable은 이 높이의 최대 반지름(37.5%)이 안전 영역(가운데 80% 원) 안에 들어간다.
 const icons: [string, number, number][] = [
-  ['icon-192.png', 192, 0.72],
-  ['icon-512.png', 512, 0.72],
-  ['icon-maskable-512.png', 512, 0.56],
-  ['apple-touch-icon.png', 180, 0.68],
+  ['icon-192.png', 192, 0.45],
+  ['icon-512.png', 512, 0.45],
+  ['icon-maskable-512.png', 512, 0.45],
+  ['apple-touch-icon.png', 180, 0.45],
 ]
 
 const browser = await chromium.launch()
