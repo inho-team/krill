@@ -1,6 +1,6 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
 // 실행: pnpm --filter @pitter/mobile fake-server
-// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow|browse|handoff|login|keep>
+// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow|approve|browse|handoff|login|keep>
 // 다른 시험용 서버와 함께 띄우려면 FAKE_APP_PORT, FAKE_CONTROL_PORT로 포트를 바꾼다.
 // 채널은 앱 포트 앞에서 대신 답한다. 가짜 orca에는 Bot이 답할 대화가 없어, 진행 상태와 답을 정해 둔 대로 보인다(규칙은 protocol의 것을 쓴다).
 // 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
@@ -25,6 +25,7 @@ import {
   type DeviceSummary,
   type Member,
   type TeamsSnapshot,
+  type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import type { QueuedCard, TerminalStreamSink } from '@pitter/orca-client'
 import { withImages } from '../../../packages/orca-client/src/chat-image.js'
@@ -774,6 +775,48 @@ const flow = () => {
   return { run: run.id }
 }
 
+/** 사람 확인에서 멈추는 업무 절차를 만들어 돌린다. 실행기는 진짜 서버의 것이다. */
+const approve = async () => {
+  const owner = [...made.values()][0]
+  const name = '배포 승인'
+  const step = (id: string, kind: string, title: string, config = {}) => ({
+    id,
+    kind,
+    title,
+    sub: '',
+    x: 0,
+    y: 0,
+    config,
+  })
+  const all = await call<WorkflowsSnapshot>('GET', '/workflows')
+  const w =
+    all.workflows.find((x) => x.name === name) ??
+    (
+      await call<WorkflowsSnapshot>('POST', '/workflows/ensure', {
+        scope: 'member',
+        ownerId: owner,
+        process: {
+          name,
+          nodes: [
+            step('n1', 'trigger.manual', '직접 시작'),
+            step('n2', 'human.check', '배포 확인', { prompt: '0.3.1을 배포할까요?' }),
+            step('n3', 'human.ask', '받을 곳 고르기', { prompt: '어디에 먼저 낼까요?', options: ['사내', '전체'] }),
+            step('n4', 'action.notify', '폰으로 알리기', { text: '배포를 시작했어요' }),
+            step('n5', 'action.notify', '멈춘 까닭 알리기', { text: '배포를 멈췄어요' }),
+          ],
+          edges: [
+            { id: 'e1', from: 'n1', to: 'n2' },
+            { id: 'e2', from: 'n2', to: 'n3', label: 'Approve' },
+            { id: 'e3', from: 'n2', to: 'n5', label: 'Reject' },
+            { id: 'e4', from: 'n3', to: 'n4' },
+          ],
+        },
+      })
+    ).workflows.find((x) => x.name === name)!
+  await call('POST', `/workflows/${w.id}/run`)
+  return { workflow: w.id }
+}
+
 let lastSpace = ''
 const space = () => {
   if (!lastSpace) throw new Error('먼저 browse를 부른다')
@@ -822,6 +865,8 @@ const actions = new Map<string, () => unknown>(
     /** merge가 충돌로 멈춘 상태를 만든다. */
     conflict: () => makeConflict(),
     flow,
+    /** 폰에서 승인할 워크플로 실행을 하나 만든다. */
+    approve,
     /** 에이전트가 브라우저 공간을 열고 시험용 쪽에서 일한다. */
     browse: () => browse(),
     /** 마지막 공간의 에이전트가 이어받기나 로그인을 부탁한다. */
