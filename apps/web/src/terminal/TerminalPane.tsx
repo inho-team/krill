@@ -1,16 +1,11 @@
 import { TerminalImages, useSentImages } from './TerminalImages.js'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { measureWideEmoji } from '@pitter/protocol'
-import { HandoffDialog } from './HandoffDialog.js'
-import { ForkDialog } from './ForkDialog.js'
-import type { Fork } from './session-fork.js'
-import { QuickDialog } from './QuickDialog.js'
 import { PaneHeader } from './PaneHeader.js'
-import { TerminalMenu } from './TerminalMenu.js'
 import { TerminalChat, useTerminalChat } from './TerminalChat.js'
 import { browserUrl } from './terminal-links.js'
-import { LinkMenu } from '../agent/LinkMenu.js'
-import { registerTerminalLinks, type TerminalLinkAction } from './terminal-link-actions.js'
+import { PaneDialogs, usePaneDialogs, useTitleEditor } from './PaneDialogs.js'
+import { registerTerminalLinks } from './terminal-link-actions.js'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
@@ -22,7 +17,7 @@ import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { installTerminalKeys } from './terminal-keys.js'
 import { createInputBatcher } from './input.js'
 import { isIOS } from '../pwa/standalone.js'
-import { composeJamo } from './jamo-input.js'
+import { composeJamo, composeMacJamo } from './jamo-input.js'
 import { ExitCard } from './ExitCard.js'
 import { attachTools, type TerminalTools } from './terminal-tools.js'
 import { DaemonBanner, GapBanner } from './GapBanner.js'
@@ -48,6 +43,33 @@ type Props = {
   keys?: boolean
 }
 
+type PaneKey = React.KeyboardEvent<HTMLDivElement>
+
+function selectOrCopy(e: PaneKey, term: Terminal, failed: () => void) {
+  const key = e.key.toLowerCase()
+  const mac = navigator.platform.startsWith('Mac')
+  if (
+    (e.code === 'KeyA' || key === 'a') &&
+    (mac ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && !e.metaKey && e.shiftKey)
+  ) {
+    e.preventDefault()
+    e.stopPropagation()
+    term.selectAll()
+    return true
+  }
+  if (!mac && e.ctrlKey && !e.metaKey && e.shiftKey && e.code === 'KeyC') {
+    const selected = term.getSelection()
+    if (selected && navigator.clipboard?.writeText) {
+      e.preventDefault()
+      e.stopPropagation()
+      void navigator.clipboard.writeText(selected).catch(failed)
+      return true
+    }
+  }
+
+  return false
+}
+
 /** 터미널 한 칸은 세션을 유지한 채 테마와 글꼴을 바꾼다. */
 export function TerminalPane({ store, pane, tab, active = true, focus, mobile, phone, note, keys = mobile }: Props) {
   const ref = useRef<HTMLDivElement>(null)
@@ -60,53 +82,29 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       s.hosts.some((h) => h.id === pane.hostId && h.state !== 'connected' && h.daemon?.state !== 'connected'),
   )
   const chat = useTerminalChat(store, pane, active, offline)
-  const [menu, setMenu] = useState<{
-    x: number
-    y: number
-    selection: string
-    term: Terminal
-    target: typeof chat.target
-    link?: string | undefined
-  }>()
   /** 마우스 아래의 웹 주소. 우클릭 메뉴가 쓴다. */
   const hovered = useRef<string | undefined>(undefined)
-  const [handoff, setHandoff] = useState<typeof chat.target>(null)
-  if (handoff && (!active || chat.open || !tab || offline || handoff !== chat.target)) setHandoff(null)
-  const [fork, setFork] = useState<Fork>()
-  if (fork && (!active || chat.open || !tab)) setFork(undefined)
-  const [adding, setAdding] = useState<string>()
-  if (adding && (!active || chat.open || !tab)) setAdding(undefined)
-  const [editing, setEditing] = useState(false)
-  const [saving, setSaving] = useState(false)
   const desktop = !!tab && !mobile && !phone
-  const [link, setLink] = useState<TerminalLinkAction>()
-  if (link && (!desktop || !active || offline || chat.open || menu || editing || !link.anchor.isConnected))
-    setLink(undefined)
-  const canEdit = desktop && !offline && !saving && !pane.terminalId.startsWith('krill:')
-  if (editing && (!active || !canEdit)) setEditing(false)
-  const edit = () => {
-    if (!canEdit || !tab) return
-    store.showPane(tab.id, pane)
-    setSearchOpen(false)
-    setEditing(true)
-  }
-  const finish = (title?: string, restore = false) => {
-    setEditing(false)
-    if (restore) {
+  const [searchOpen, setSearchOpen] = useState(false)
+  const editor = useTitleEditor(
+    store,
+    pane,
+    tab,
+    desktop && !offline,
+    active,
+    () => {
       if (chat.open)
         ref.current
           ?.closest('[data-terminal-pane]')
           ?.querySelector<HTMLTextAreaElement>('.terminal-compose textarea')
           ?.focus()
       else termRef.current?.focus()
-    }
-    if (!canEdit || title === undefined || title === (pane.paneTitle ?? '')) return
-    setSaving(true)
-    void store
-      .setPaneTitle(pane, title)
-      .catch(() => store.notify(t('term.titleFailed')))
-      .finally(() => setSaving(false))
-  }
+    },
+    () => setSearchOpen(false),
+  )
+  const { editing, edit, finish, canEdit } = editor
+  const dialogs = usePaneDialogs({ active, tab, desktop, editing, chat, offline })
+  const { menu, setMenu, handoff, fork, adding, link, setLink } = dialogs
   const tools = useRef<TerminalTools | null>(null)
   const [images, addImage] = useSentImages()
   const pendingPaste = useRef<AbortController | null>(null)
@@ -114,7 +112,6 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     const cancel = () => pendingPaste.current?.abort()
     return cancel
   }, [active, focus, chat.open, offline, pane.terminalId, pane.hostId, chat.target])
-  if (menu && (!active || chat.open || menu.target !== chat.target || !tab)) setMenu(undefined)
   const paste = async () => {
     const term = termRef.current
     if (!offline && (await tools.current?.pasteImage())) return
@@ -131,7 +128,6 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       store.notify(new Error(t('term.pasteFailed')))
     }
   }
-  const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState<SearchState>({ query: '', regex: false, caseSensitive: false })
   const searchHandle = useRef<SearchHandle>(null)
   const endedLabel = useRef(t)
@@ -213,7 +209,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       inApp,
       unavailable: () => store.notify(endedLabel.current('agent.fileUnavailable')),
     })
-    /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
+    /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 Pitter 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
       if (el.clientWidth <= 0 || el.clientHeight <= 0) return { cols: term.cols, rows: term.rows }
       if (!phone && answered && store.fitOf(hostId, terminalId)) return fit.proposeDimensions() ?? term
@@ -240,7 +236,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           setEnded(false)
           snapshotCwd = s.cwd
           answered = s.answered
-          // krill 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
+          // Pitter 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
           if (answered && (s.cols !== term.cols || s.rows !== term.rows)) term.resize(s.cols, s.rows)
         },
         ended: (reason) => {
@@ -253,8 +249,13 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     const batcher = createInputBatcher(session.input)
     // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
-    const jamo = isIOS(navigator.userAgent, navigator.maxTouchPoints) ? composeJamo(term) : undefined
-    if (!mobile && !jamo) installTerminalKeys(term, () => store.get().hosts.find((h) => h.id === hostId)?.terminalHost)
+    const ios = isIOS(navigator.userAgent, navigator.maxTouchPoints)
+    const macWebKit =
+      navigator.platform.startsWith('Mac') &&
+      /AppleWebKit/.test(navigator.userAgent) &&
+      !/Chrome|Chromium/.test(navigator.userAgent)
+    const jamo = ios ? composeJamo(term) : macWebKit ? composeMacJamo(term) : undefined
+    if (!mobile && !ios) installTerminalKeys(term, () => store.get().hosts.find((h) => h.id === hostId)?.terminalHost)
     finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)
@@ -299,7 +300,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       term.dispose()
       termRef.current = null
     }
-  }, [store, hostId, terminalId, worktreeId, mobile, phone, applyLatch, addImage])
+  }, [store, hostId, terminalId, worktreeId, mobile, phone, applyLatch, setLink, addImage])
 
   // 다음 프레임에 이전 칸으로 초점을 돌리면 그사이에 선택한 다른 칸의 입력을 가로챈다.
   const wasChat = useRef(false)
@@ -331,6 +332,58 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     return () => cancelAnimationFrame(id)
   }, [light, fontFamily, fontSize])
 
+  const searchPanel = () =>
+    searchOpen &&
+    !chat.open && (
+      <TerminalSearch
+        termRef={termRef}
+        state={search}
+        ref={searchHandle}
+        update={setSearch}
+        close={() => {
+          setSearchOpen(false)
+          termRef.current?.focus()
+        }}
+      />
+    )
+  const keyboardMenu = (e: PaneKey) => {
+    if (tab && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+      const term = termRef.current
+      const rect = term?.textarea?.getBoundingClientRect()
+      if (term && rect) {
+        e.preventDefault()
+        e.stopPropagation()
+        setMenu({ x: rect.left, y: rect.bottom, term, target: chat.target, selection: term.getSelection() })
+        return true
+      }
+    }
+
+    return false
+  }
+  const searchKey = (e: PaneKey) => {
+    const key = e.key.toLowerCase()
+    if (
+      (key === 'g' || e.code === 'KeyG') &&
+      (navigator.platform.startsWith('Mac') ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) &&
+      searchHandle.current?.move(e.shiftKey)
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    if ((key !== 'f' && e.code !== 'KeyF') || !(e.metaKey || (e.ctrlKey && e.shiftKey))) return
+    e.preventDefault()
+    e.stopPropagation()
+    const existing = e.currentTarget.querySelector<HTMLInputElement>('[data-terminal-search] input')
+    if (existing) {
+      existing.focus()
+      existing.select()
+      return
+    }
+    const selected = termRef.current?.getSelection().split(/\r?\n/)[0]
+    if (selected) setSearch((prev) => ({ ...prev, query: selected }))
+    setSearchOpen(true)
+  }
   const context: MouseEventHandler<HTMLDivElement> = (e) => {
     if (!tab || mobile || phone || !active || chat.open || !termRef.current) return
     e.preventDefault()
@@ -362,66 +415,18 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           e.keyCode === 229
         )
           return
-        const key = e.key.toLowerCase()
-        if (!mobile && !phone && e.target === termRef.current?.textarea) {
-          if (tab && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
-            const term = termRef.current
-            const rect = term?.textarea?.getBoundingClientRect()
-            if (term && rect) {
-              e.preventDefault()
-              e.stopPropagation()
-              setMenu({ x: rect.left, y: rect.bottom, term, target: chat.target, selection: term.getSelection() })
-              return
-            }
-          }
-          const mac = navigator.platform.startsWith('Mac')
-          if (
-            (e.code === 'KeyA' || key === 'a') &&
-            (mac ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && !e.metaKey && e.shiftKey)
-          ) {
-            e.preventDefault()
-            e.stopPropagation()
-            termRef.current?.selectAll()
-            return
-          }
-          if (!mac && e.ctrlKey && !e.metaKey && e.shiftKey && e.code === 'KeyC') {
-            const selected = termRef.current?.getSelection()
-            if (selected && navigator.clipboard?.writeText) {
-              e.preventDefault()
-              e.stopPropagation()
-              void navigator.clipboard.writeText(selected).catch(() => store.notify(t('notes.copyFailed')))
-              return
-            }
-          }
+        const term = termRef.current
+        if (!mobile && !phone && term && e.target === term.textarea) {
+          if (keyboardMenu(e) || selectOrCopy(e, term, () => store.notify(t('notes.copyFailed')))) return
         }
-        if (
-          (key === 'g' || e.code === 'KeyG') &&
-          (navigator.platform.startsWith('Mac') ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) &&
-          searchHandle.current?.move(e.shiftKey)
-        ) {
-          e.preventDefault()
-          e.stopPropagation()
-          return
-        }
-        if ((key !== 'f' && e.code !== 'KeyF') || !(e.metaKey || (e.ctrlKey && e.shiftKey))) return
-        e.preventDefault()
-        e.stopPropagation()
-        const existing = e.currentTarget.querySelector<HTMLInputElement>('[data-terminal-search] input')
-        if (existing) {
-          existing.focus()
-          existing.select()
-          return
-        }
-        const selected = termRef.current?.getSelection().split(/\r?\n/)[0]
-        if (selected) setSearch((prev) => ({ ...prev, query: selected }))
-        setSearchOpen(true)
+        searchKey(e)
       }}
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
       {desktop && (
         <div style={{ background: chat.open ? 'var(--bg)' : xtermTheme(light).background }}>
           <PaneHeader
-            movable={tab.panes.length > 1 && !tab.zoomed}
+            movable={!tab.zoomed}
             pane={pane}
             store={store}
             selected={!!focus}
@@ -489,77 +494,17 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           </div>
         )}
       </div>
-      {link && (
-        <LinkMenu
-          action={link}
-          close={() => setLink(undefined)}
-          open={link.open}
-          failed={() => store.notify(t('notes.copyFailed'))}
-        />
-      )}
-      {handoff && active && (
-        <HandoffDialog
-          key={JSON.stringify([pane.hostId, pane.terminalId])}
-          store={store}
-          pane={pane}
-          target={handoff}
-          done={() => {
-            setHandoff(null)
-            termRef.current?.focus()
-          }}
-        />
-      )}
-      {fork && active && (
-        <ForkDialog
-          source={fork}
-          store={store}
-          pane={pane}
-          done={() => {
-            setFork(undefined)
-            termRef.current?.focus()
-          }}
-        />
-      )}
-      {adding && active && (
-        <QuickDialog
-          store={store}
-          hostId={adding}
-          pane={pane}
-          done={() => {
-            setAdding(undefined)
-            termRef.current?.focus()
-          }}
-        />
-      )}
-      {menu && tab && active && !chat.open && (
-        <TerminalMenu
-          handoff={() => setHandoff(chat.target)}
-          fork={setFork}
-          addQuick={setAdding}
-          editTitle={canEdit ? edit : undefined}
-          clearTitle={() => finish('', true)}
-          point={menu}
-          term={menu.term}
-          tab={tab}
-          pane={pane}
-          chat={chat}
-          store={store}
-          dismiss={() => setMenu(undefined)}
-          paste={() => void paste()}
-        />
-      )}
-      {searchOpen && !chat.open && (
-        <TerminalSearch
-          termRef={termRef}
-          state={search}
-          ref={searchHandle}
-          update={setSearch}
-          close={() => {
-            setSearchOpen(false)
-            termRef.current?.focus()
-          }}
-        />
-      )}
+      <PaneDialogs
+        dialogs={dialogs}
+        editor={editor}
+        store={store}
+        pane={pane}
+        tab={tab}
+        termRef={termRef}
+        chat={chat}
+        paste={paste}
+      />
+      {searchPanel()}
       <TerminalChat chat={chat} mobile={!!mobile} focus={!!focus} />
     </div>
   )

@@ -3,7 +3,7 @@ import { fileName, splitReferences } from './agent-files.js'
 import { badShape } from './agent-items.js'
 import { orca } from './orca-runtime.js'
 
-// orca가 기기에 맡아 둔 메시지(대기열)를 krill 형식으로 바꾼다.
+// orca가 기기에 맡아 둔 메시지(대기열)를 Pitter 형식으로 바꾼다.
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)

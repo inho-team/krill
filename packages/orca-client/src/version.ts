@@ -1,6 +1,6 @@
 import * as z from 'zod'
 
-/** status.get에서 krill이 쓰는 필드만. 나머지는 통과시킨다. */
+/** status.get에서 Pitter가 쓰는 필드만. 나머지는 통과시킨다. */
 export const OrcaStatusShape = z
   .object({
     runtimeId: z.string(),

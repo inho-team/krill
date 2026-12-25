@@ -15,25 +15,11 @@ const KIND = {
   command: 'suggest.command',
 } as const
 
-/**
- * 글 칸에서 /로 스킬을, @로 팀과 에이전트를 찾는다. input은 TextInput에, list는 그 위에 둔다.
- * load는 /를 처음 쓸 때 부른다. from이 바뀌면 다시 읽는다.
- */
-export function useSuggest(o: {
-  text: string
-  onText(text: string): void
-  people: CallTarget[]
-  codex?: boolean
-  disabled?: boolean
-  load?: { from: string; read(): Promise<AgentCommands> } | undefined
-}): { input: Pick<TextInputProps, 'selection' | 'onSelectionChange'>; list: React.ReactNode } {
-  const [caret, setCaret] = useState(-1)
-  /** 고른 직후에만 커서를 옮긴다. 늘 정해 주면 자판의 조합이 끊긴다. */
-  const [move, setMove] = useState<number>()
+type Load = { from: string; read(): Promise<AgentCommands> }
+
+/** /를 쓰는 동안 명령 목록을 읽는다. 다 읽었거나 실패했으면 settled다. */
+function useCatalog(load: Load | undefined, asked: boolean) {
   const [got, setGot] = useState<{ from: string; catalog?: AgentCommands; failed?: boolean }>()
-  const codex = !!o.codex
-  const what = o.disabled ? undefined : asking(o.text, caret, codex)
-  const { load } = o
   const from = load?.from
   // load는 그릴 때마다 새로 만들어진다. 무엇을 읽는지는 from이 정한다.
   const reader = useRef(load)
@@ -42,7 +28,7 @@ export function useSuggest(o: {
   })
   const mine = got && got.from === from ? got : undefined
   const settled = !!mine && (mine.failed || !mine.catalog?.pending)
-  const wanted = what === 'command' && !settled
+  const wanted = asked && !settled
   useEffect(() => {
     if (!wanted || from === undefined) return
     let live = true
@@ -64,7 +50,34 @@ export function useSuggest(o: {
       clearTimeout(timer)
     }
   }, [wanted, from])
+  return { mine, settled }
+}
 
+/** 목록 아래에 알릴 말. */
+function noteOf(command: boolean, settled: boolean, failed: boolean, empty: boolean) {
+  if (command && !settled) return 'suggest.loading'
+  if (command && failed) return 'suggest.failed'
+  return empty ? 'suggest.empty' : undefined
+}
+
+/**
+ * 글 칸에서 /로 스킬을, @로 팀과 에이전트를 찾는다. input은 TextInput에, list는 그 위에 둔다.
+ * load는 /를 처음 쓸 때 부른다. from이 바뀌면 다시 읽는다.
+ */
+export function useSuggest(o: {
+  text: string
+  onText(text: string): void
+  people: CallTarget[]
+  codex?: boolean
+  disabled?: boolean
+  load?: Load | undefined
+}): { input: Pick<TextInputProps, 'selection' | 'onSelectionChange'>; list: React.ReactNode } {
+  const [caret, setCaret] = useState(-1)
+  /** 고른 직후에만 커서를 옮긴다. 늘 정해 주면 자판의 조합이 끊긴다. */
+  const [move, setMove] = useState<number>()
+  const codex = !!o.codex
+  const what = o.disabled ? undefined : asking(o.text, caret, codex)
+  const { mine, settled } = useCatalog(o.load, what === 'command')
   const input = {
     ...(move === undefined ? {} : { selection: { start: move, end: move } }),
     onSelectionChange: (e: { nativeEvent: { selection: { start: number; end: number } } }) => {
@@ -73,16 +86,9 @@ export function useSuggest(o: {
       setCaret(start === end ? start : -1)
     },
   }
-  if (!what || (what === 'command' && !load) || (what === 'call' && !o.people.length)) return { input, list: null }
+  if (!what || (what === 'command' && !o.load) || (what === 'call' && !o.people.length)) return { input, list: null }
   const found = suggestions(o.text, caret, { people: o.people, commands: mine?.catalog?.commands ?? [], codex })
-  const note =
-    what === 'command' && !settled
-      ? 'suggest.loading'
-      : what === 'command' && mine?.failed
-        ? 'suggest.failed'
-        : found.length
-          ? undefined
-          : 'suggest.empty'
+  const note = noteOf(what === 'command', settled, !!mine?.failed, !found.length)
   const pick = (s: Suggestion) => {
     o.onText(s.next.text)
     setCaret(s.next.caret)

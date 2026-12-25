@@ -232,14 +232,13 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
             onSelect={(pane) => store.showPane(tab.id, pane)}
             onSplit={(pane, direction) => void store.splitPane(tab.id, direction, pane).catch(store.notify)}
             onZoom={() => store.togglePaneZoom(tab.id)}
-            onMove={(from, to, zone) => store.movePane(tab.id, from, to, zone)}
-            onDetach={(pane, at) => store.detachPane(tab.id, pane, at)}
             onSwitch={(pane) => {
               const action = store.terminalMemory(pane).switchView
               if (!action) return false
               if (!action.disabled) action.run()
               return true
             }}
+            onTabDrop={store.dropPane}
             onResize={(sizes, layout) => store.resizePanes(tab.id, sizes, layout)}
             renderPane={(pane, selected) => (
               // 서버는 등록한 기기를 폭과 상관없이 폰으로 붙인다. 화면도 같게 보아야 회전 뒤 크기가 맞는다.

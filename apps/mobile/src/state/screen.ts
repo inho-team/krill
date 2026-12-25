@@ -25,6 +25,7 @@ export type ScreenView = {
 /** React Native의 WebSocket에서 쓰는 만큼. 그림은 ArrayBuffer로 받는다. */
 export type ScreenSocket = {
   binaryType: string
+  onopen?: (() => void) | null
   onmessage: ((e: { data?: unknown }) => void) | null
   onclose: ((e: { code?: number }) => void) | null
   onerror: ((e: unknown) => void) | null

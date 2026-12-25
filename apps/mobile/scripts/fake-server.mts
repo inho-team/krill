@@ -1,6 +1,6 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
 // 실행: pnpm --filter @pitter/mobile fake-server
-// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow>
+// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow|approve|browse|handoff|login|keep>
 // 다른 시험용 서버와 함께 띄우려면 FAKE_APP_PORT, FAKE_CONTROL_PORT로 포트를 바꾼다.
 // 채널은 앱 포트 앞에서 대신 답한다. 가짜 orca에는 Bot이 답할 대화가 없어, 진행 상태와 답을 정해 둔 대로 보인다(규칙은 protocol의 것을 쓴다).
 // 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
@@ -25,16 +25,19 @@ import {
   type DeviceSummary,
   type Member,
   type TeamsSnapshot,
+  type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import type { QueuedCard, TerminalStreamSink } from '@pitter/orca-client'
 import { withImages } from '../../../packages/orca-client/src/chat-image.js'
 import { QueuedChanged, QueuedGone } from '../../../packages/orca-client/src/errors.js'
 import WebSocket from 'ws'
 import { startPitterServer } from '../../../packages/server/src/index.js'
+import { deviceFakes, fakeServeSim } from '../../../packages/server/test/device-fakes.js'
 import { fakeDaemon } from '../../../packages/server/test/fake-daemon.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { SAFE_WRITE_CAPABILITY } from '../../../packages/orca-client/src/files.js'
 import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
+import { realBrowser, samplePages } from './fake-browser.mjs'
 import { sampleFiles } from './fake-files.mjs'
 import { sampleGit } from './fake-git.mjs'
 
@@ -440,7 +443,57 @@ fake.deps.hostConnection = (...args) => {
   }
   return conn
 }
+fake.deps.localPairingCode = async () => 'orca://pair?laptop'
 Object.assign(fake.deps.git, diskGit)
+
+// 시뮬레이터를 흉내 낸다. 화면은 ffmpeg의 시험 그림(JPEG)이고, 받은 입력은 기록만 한다.
+const devs = deviceFakes()
+const sim = await fakeServeSim()
+devs.state.devices = [
+  { backend: 'ios', id: 'FAKE-0001', name: 'iPhone 시험', state: 'Booted' },
+  { backend: 'ios', id: 'FAKE-0002', name: 'iPad 시험', state: 'Shutdown' },
+]
+devs.state.openPort = sim.openPort
+devs.state.attach = async (p) => sim.attach(p.device)
+Object.assign(fake.deps, devs.deps)
+{
+  const ffmpeg = spawn(
+    'ffmpeg',
+    [
+      '-loglevel',
+      'error',
+      '-re',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=390x844:rate=5',
+      '-f',
+      'image2pipe',
+      '-c:v',
+      'mjpeg',
+      '-q:v',
+      '6',
+      '-',
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  )
+  let rest = Buffer.alloc(0)
+  let seen = { inputs: 0, calls: 0 }
+  ffmpeg.stdout.on('data', (chunk: Buffer) => {
+    rest = Buffer.concat([rest, chunk])
+    // JPEG 하나는 FFD9로 끝난다. 그림 자료 안의 FF는 00이 뒤따르므로 겹치지 않는다.
+    for (let end = rest.indexOf(Buffer.from([0xff, 0xd9])); end >= 0; end = rest.indexOf(Buffer.from([0xff, 0xd9]))) {
+      void sim.push(rest.subarray(0, end + 2))
+      rest = rest.subarray(end + 2)
+    }
+    for (const b of sim.inputs.slice(seen.inputs)) console.log('기기 입력', b.toString('hex').slice(0, 60))
+    for (const c of devs.calls.slice(seen.calls))
+      if (['type', 'button', 'rotate'].includes(c.method))
+        console.log('기기 입력', c.method, JSON.stringify(c.args.slice(1)))
+    seen = { inputs: sim.inputs.length, calls: devs.calls.length }
+  })
+  process.on('exit', () => ffmpeg.kill())
+}
 // 이름이 clean으로 시작하는 새 워크트리는 변경이 없어 폰에서 지울 수 있다.
 fake.deps.git.status = async (conn, worktreeId) => {
   const real = await diskGit.status(conn, worktreeId)
@@ -449,7 +502,10 @@ fake.deps.git.status = async (conn, worktreeId) => {
 
 // 데스크톱 앱이 넘기는 절전 방지를 흉내 낸다. 에이전트가 일하는지는 보지 않는다.
 let awakeNow: AwakeSetting = { mode: 'agents', screen: false }
+const chrome = await realBrowser()
+const site = await samplePages()
 const server = await startPitterServer({
+  ...(chrome ? { browser: chrome } : {}),
   awake: {
     get: () => ({ ...awakeNow, active: awakeNow.mode === 'on' }),
     set: (s) => ((awakeNow = s), { ...s, active: s.mode === 'on' }),
@@ -480,7 +536,12 @@ for (const [name, label] of [
   ['laptop', '노트북'],
   ['pc', '작업용 PC'],
 ])
-  ids[name!] = (await call<{ id: string }>('POST', '/hosts', { name: label, pairingCode: `orca://pair?${name}` })).id
+  // 노트북은 Pitter가 도는 이 컴퓨터다. 브라우저 공간의 대화는 이 컴퓨터에서만 찾는다.
+  ids[name!] = (
+    name === 'laptop'
+      ? await call<{ id: string }>('POST', '/hosts/local', { name: label })
+      : await call<{ id: string }>('POST', '/hosts', { name: label, pairingCode: `orca://pair?${name}` })
+  ).id
 
 /** 팀원을 만들고 세션에 묶는다. 묶기는 화면이 하는 것처럼 WebSocket으로 한다. */
 /** 켜면 화면을 보기만 한다(조작 권한 없음). */
@@ -717,6 +778,64 @@ const flow = () => {
   return { run: run.id }
 }
 
+/** 사람 확인에서 멈추는 업무 절차를 만들어 돌린다. 실행기는 진짜 서버의 것이다. */
+const approve = async () => {
+  const owner = [...made.values()][0]
+  const name = '배포 승인'
+  const step = (id: string, kind: string, title: string, config = {}) => ({
+    id,
+    kind,
+    title,
+    sub: '',
+    x: 0,
+    y: 0,
+    config,
+  })
+  const all = await call<WorkflowsSnapshot>('GET', '/workflows')
+  const w =
+    all.workflows.find((x) => x.name === name) ??
+    (
+      await call<WorkflowsSnapshot>('POST', '/workflows/ensure', {
+        scope: 'member',
+        ownerId: owner,
+        process: {
+          name,
+          nodes: [
+            step('n1', 'trigger.manual', '직접 시작'),
+            step('n2', 'human.check', '배포 확인', { prompt: '0.3.1을 배포할까요?' }),
+            step('n3', 'human.ask', '받을 곳 고르기', { prompt: '어디에 먼저 낼까요?', options: ['사내', '전체'] }),
+            step('n4', 'action.notify', '폰으로 알리기', { text: '배포를 시작했어요' }),
+            step('n5', 'action.notify', '멈춘 까닭 알리기', { text: '배포를 멈췄어요' }),
+          ],
+          edges: [
+            { id: 'e1', from: 'n1', to: 'n2' },
+            { id: 'e2', from: 'n2', to: 'n3', label: 'Approve' },
+            { id: 'e3', from: 'n2', to: 'n5', label: 'Reject' },
+            { id: 'e4', from: 'n3', to: 'n4' },
+          ],
+        },
+      })
+    ).workflows.find((x) => x.name === name)!
+  await call('POST', `/workflows/${w.id}/run`)
+  return { workflow: w.id }
+}
+
+let lastSpace = ''
+const space = () => {
+  if (!lastSpace) throw new Error('먼저 browse를 부른다')
+  return lastSpace
+}
+const browse = async () => {
+  if (!chrome) throw new Error('chrome-headless-shell이 없다. npx playwright install chromium-headless-shell')
+  const agents = server.browserAgents
+  lastSpace = agents.create({ name: '주문 확인', me: 'release' }).id
+  const run = agents.start(lastSpace)
+  await agents.act(run.id, { open: site })
+  await agents.act(run.id, { page: 'p1', action: { do: 'snapshot' } })
+  run.end()
+  return { space: lastSpace, site }
+}
+
 // 주소에서 받은 이름으로 고르므로 정해 둔 조작만 부르게 Map으로 둔다.
 const actions = new Map<string, () => unknown>(
   Object.entries({
@@ -749,6 +868,15 @@ const actions = new Map<string, () => unknown>(
     /** merge가 충돌로 멈춘 상태를 만든다. */
     conflict: () => makeConflict(),
     flow,
+    /** 폰에서 승인할 워크플로 실행을 하나 만든다. */
+    approve,
+    /** 에이전트가 브라우저 공간을 열고 시험용 쪽에서 일한다. */
+    browse: () => browse(),
+    /** 마지막 공간의 에이전트가 이어받기나 로그인을 부탁한다. */
+    handoff: () => server.browserAgents.handoff(space(), '결제 화면의 본인 확인을 대신 해 주세요.'),
+    login: () => server.browserAgents.login(space(), 'example.com'),
+    /** 에이전트가 페이지를 남기고 끝낸다. */
+    keep: () => server.browserAgents.keep(space()),
     /** 앱이 붙는 포트를 닫고 다시 연다. */
     cut: () => call('PATCH', '/remote', { enabled: false }),
     join: () => call('PATCH', '/remote', { enabled: true }),
@@ -757,10 +885,13 @@ const actions = new Map<string, () => unknown>(
 createServer((req: IncomingMessage, res) => {
   const act = actions.get((req.url ?? '').slice(1))
   if (typeof act !== 'function') return void res.writeHead(404).end()
-  Promise.resolve(act()).then(
-    (v) => res.end(`${JSON.stringify(v ?? { ok: true })}\n`),
-    (e: unknown) => res.writeHead(500).end(String(e)),
-  )
+  // 조작이 바로 던져도 서버가 죽지 않게 약속 안에서 부른다.
+  Promise.resolve()
+    .then(act)
+    .then(
+      (v) => res.end(`${JSON.stringify(v ?? { ok: true })}\n`),
+      (e: unknown) => res.writeHead(500).end(String(e)),
+    )
 }).listen(CONTROL_PORT, '127.0.0.1')
 
 const read = (req: IncomingMessage) =>

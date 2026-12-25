@@ -42,6 +42,23 @@ export function relativePath(raw: string, { root, cwd }: Location) {
   return parts.join('/')
 }
 
+function targetPath(raw: string, text: string, location: Location) {
+  if (!raw || raw.length > 4096 || raw.startsWith('~') || (/^[a-z]+:(?!\/\/)/i.test(raw) && !/^[a-z]:[\\/]/i.test(raw)))
+    return
+  const git = /^(?:diff --git |--- |\+\+\+ )/.test(text) && /^[ab]\//.test(raw)
+  const path = relativePath(git ? raw.slice(2) : raw, git ? {} : location)
+  if (!path || path.length > 4096 || !/^[\p{L}\p{N}\p{M}_.+@/ ()[\]-]+$/u.test(path)) return
+  if (path.split('/').some((p) => !p || p === '.' || p === '..' || p.toLowerCase() === '.git')) return
+  if (!/[\\/]/.test(raw) && (!/\.[\p{L}\p{N}]+$/u.test(raw) || raw.includes('@') || /^\d+(?:\.\d+)+$/.test(raw))) return
+  return path
+}
+
+function coordinates(pos: RegExpExecArray | null, suffix: RegExpExecArray | null) {
+  const line = Number(pos?.[1] ?? pos?.[3] ?? suffix?.[1])
+  const column = Number(pos?.[2] ?? pos?.[4] ?? suffix?.[2])
+  return { ...(line ? { line } : {}), ...(column ? { column } : {}) }
+}
+
 export function fileTargets(text: string, location: Location = {}) {
   const targets: { text: string; start: number; target: FileTarget }[] = []
   const tokens = /(?:^|[\s([{])(?:"([^"\r\n]+)"|'([^'\r\n]+)'|`([^`\r\n]+)`|([^\s()[\]{}"'`<>]+))/gu
@@ -58,22 +75,9 @@ export function fileTargets(text: string, location: Location = {}) {
           )
         : /^\(([1-9]\d{0,8})[,:]([1-9]\d{0,8})\)/.exec(after)
     const raw = token.slice(0, pos?.index ?? token.length)
-    if (
-      !raw ||
-      raw.length > 4096 ||
-      raw.startsWith('~') ||
-      (/^[a-z]+:(?!\/\/)/i.test(raw) && !/^[a-z]:[\\/]/i.test(raw))
-    )
-      continue
-    const git = /^(?:diff --git |--- |\+\+\+ )/.test(text) && /^[ab]\//.test(raw)
-    const path = relativePath(git ? raw.slice(2) : raw, git ? {} : location)
-    if (!path || path.length > 4096 || !/^[\p{L}\p{N}\p{M}_.+@/ ()[\]-]+$/u.test(path)) continue
-    if (path.split('/').some((p) => !p || p === '.' || p === '..' || p.toLowerCase() === '.git')) continue
-    if (!/[\\/]/.test(raw) && (!/\.[\p{L}\p{N}]+$/u.test(raw) || raw.includes('@') || /^\d+(?:\.\d+)+$/.test(raw)))
-      continue
-    const line = Number(pos?.[1] ?? pos?.[3] ?? suffix?.[1])
-    const column = Number(pos?.[2] ?? pos?.[4] ?? suffix?.[2])
-    targets.push({ text: token, start, target: { path, ...(line ? { line } : {}), ...(column ? { column } : {}) } })
+    const path = targetPath(raw, text, location)
+    if (!path) continue
+    targets.push({ text: token, start, target: { path, ...coordinates(pos, suffix) } })
   }
   return targets
 }

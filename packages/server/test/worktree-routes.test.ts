@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@pitter/orca-client'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { GitStatus, RemovalCheck } from '@pitter/protocol'
@@ -12,8 +15,8 @@ afterEach(async () => {
   close = undefined
 })
 
-async function rig(over: Parameters<typeof startTestServer>[0] = {}) {
-  const t = await startTestServer(over)
+async function rig(...a: Parameters<typeof startTestServer>) {
+  const t = await startTestServer(...a)
   close = t.server.close
   const headers = { ...t.auth, 'content-type': 'application/json' }
   const add = await fetch(`${t.server.url}/api/v1/hosts`, {
@@ -98,9 +101,9 @@ const clean: GitStatus = {
 const edited = (path: string) => ({ path, status: 'M' as const, area: 'unstaged' as const })
 
 /** 지울 수 있는 워크트리 wt-2가 있는 기기. git 상태와 파일 내용은 시험이 바꾼다. */
-async function removal(over: Parameters<typeof startTestServer>[0] = {}) {
+async function removal(over: Parameters<typeof startTestServer>[0] = {}, dataDir?: string) {
   const git = { status: clean, text: 'one' }
-  const r = await rig({
+  const orca = {
     listWorktrees: async () => ({
       truncated: false,
       worktrees: [
@@ -109,15 +112,18 @@ async function removal(over: Parameters<typeof startTestServer>[0] = {}) {
       ],
     }),
     ...over,
-  })
+  }
+  const r = await rig(orca as Parameters<typeof rig>[0], dataDir ? { dataDir } : {})
   r.fake.deps.git = {
     ...r.fake.deps.git,
     status: async () => git.status,
     diff: async () => ({ kind: 'text', original: '', modified: git.text }),
   }
   const check = async () => (await (await r.get('/removal?worktree=wt-2')).json()) as RemovalCheck
-  const remove = (token: string, more: { worktree?: string; force?: boolean; deleteBranch?: boolean } = {}) =>
-    r.post('/remove', { worktree: 'wt-2', token, deleteBranch: false, force: false, ...more })
+  const remove = (
+    token: string,
+    more: { worktree?: string; force?: boolean; deleteBranch?: boolean; merged?: boolean } = {},
+  ) => r.post('/remove', { worktree: 'wt-2', token, deleteBranch: false, force: false, ...more })
   return { ...r, git, check, remove }
 }
 const removed = (force: boolean, deleteBranch = false) => [[{ worktreeId: 'wt-2', deleteBranch, force }]]
@@ -244,4 +250,56 @@ test('그 폴더의 데몬 터미널을 먼저 닫고 지운다', async () => {
   expect(count).toBe(2)
   await service.remove('h1', { worktree: 'wt-2', token, deleteBranch: false, force: false })
   expect(order).toEqual(['krill:s1', 'rm', 'notes:wt-2'])
+})
+
+const merged = { deleteBranch: true, merged: true }
+const server = (port: number, pid: number, worktreeId = 'wt-2') => ({
+  id: `p${port}`,
+  port,
+  pid,
+  url: `http://localhost:${port}`,
+  kind: 'workspace' as const,
+  owner: { worktreeId, name: 'x' },
+})
+
+test('정리 후보는 목록에 있는 것만 주고 본 워크트리는 뺀다', async () => {
+  const of = (worktreeId: string) => ({ worktreeId, repo: 'krill', name: worktreeId, branch: worktreeId })
+  const { get } = await removal({ mergedWorktrees: async () => ['wt-1', 'wt-2', 'gone'].map(of) })
+  expect(await (await get('/merged')).json()).toEqual([of('wt-2')])
+})
+
+test('병합된 작업은 원격 브랜치가 없어도 orca에 force 없이 브랜치까지 지우고 커밋을 적어 둔다', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'pitter-tidy-'))
+  const { check, remove, called, git, id } = await removal({}, dataDir)
+  git.status = { ...clean, hasUpstream: false }
+  expect((await remove((await check()).token, merged)).status).toBe(200)
+  expect(called('removeWorktree')).toEqual(removed(false, true))
+  const line = JSON.parse(readFileSync(join(dataDir, 'removed-branches.jsonl'), 'utf8')) as object
+  expect(line).toMatchObject({ hostId: id, repoId: 'repo-1', branch: 'fix', head: clean.head })
+})
+
+test('병합된 작업이라도 커밋하지 않은 변경이나 분리된 HEAD가 있으면 force여도 지우지 않는다', async () => {
+  const { check, remove, called, git } = await removal()
+  for (const bad of [{ changes: [edited('a.ts')] }, { incomplete: true as const }, { branch: null }]) {
+    git.status = { ...clean, ...bad }
+    expect((await remove((await check()).token, { ...merged, force: true })).status).toBe(400)
+  }
+  expect(called('removeWorktree')).toEqual([])
+  expect(called('machine.stopPort')).toEqual([])
+})
+
+test('그 폴더의 서버만 프로세스마다 한 번 끝내고, 끝내지 못한 포트를 알린다', async () => {
+  const r = await removal()
+  r.fake.deps.machine = {
+    ...r.fake.deps.machine,
+    ports: async () => ({ ports: [server(1, 10), server(2, 10), server(3, 11), server(4, 12, 'wt-1')] }),
+    stopPort: async (_c, a) => {
+      r.fake.agentCalls.push({ method: 'machine.stopPort', args: [a] })
+      return a.pid === 10 ? { state: 'stopped' } : { state: 'refused', reason: 'changed' }
+    },
+  }
+  const c = await r.check()
+  expect(c.servers).toBe(3)
+  expect(await (await r.remove(c.token, merged)).json()).toMatchObject({ state: 'removed', portsLeft: [3] })
+  expect(r.called('machine.stopPort')).toEqual([[{ pid: 10, port: 1 }], [{ pid: 11, port: 3 }]])
 })

@@ -64,6 +64,38 @@ export class TerminalDelivery {
   }
 }
 
+// 전송 확인에는 말풍선 중복 제거보다 엄격한 기준을 쓴다. 첨부 개수나 합쳐진 글만으로 초안을 지우지 않는다.
+function confirmsSubmission(entry: Entry, row: AgentItem, start: number, rows: AgentItem[]) {
+  return (
+    (!entry.after || (start > 0 && rows[start - 1]?.id === entry.after.id)) &&
+    entry.row.text?.trim().replaceAll('\r\n', '\n') === row.text?.trim().replaceAll('\r\n', '\n') &&
+    (entry.row.files?.length ?? 0) === (row.files?.length ?? 0)
+  )
+}
+
+// 터미널에서 Enter가 누락되면 연속 입력이 한 행에 붙어 돌아오기도 한다.
+function matchJoined(
+  key: string,
+  keys: string[],
+  eligible: (i: number) => boolean,
+  matches: Map<number, number>,
+  index: number,
+) {
+  for (let i = 0; i + 1 < keys.length; i++) {
+    if (!eligible(i) || !keys[i]) continue
+    let joined = keys[i]!
+    for (let j = i + 1; j < keys.length && eligible(j) && keys[j]; j++) {
+      joined += keys[j]
+      if (joined.length > key.length) break
+      if (joined === key) {
+        for (let k = i; k <= j; k++) matches.set(k, index)
+        break
+      }
+    }
+    if (matches.has(i)) break
+  }
+}
+
 // 기기 시계는 서로 다를 수 있다. 전송 전에 보이던 마지막 행 이후에서만 같은 글을 찾는다.
 // 답변이 오기 전에 기록이 잠시 비면 임시 행을 다시 표시한다.
 export function deliveryRows(entries: Entry[] | undefined, rows: AgentItem[]) {
@@ -97,33 +129,12 @@ export function deliveryRows(entries: Entry[] | undefined, rows: AgentItem[]) {
         eligible(i) && keys[i] === key && (!!key || (!!sent.files?.length && sent.files.length === row.files?.length)),
     )
     if (exact >= 0) {
-      // 전송 확인에는 말풍선 중복 제거보다 엄격한 기준을 쓴다. 첨부 개수나 합쳐진 글만으로 초안을 지우지 않는다.
       const entry = entries[exact]!
-      if (
-        key &&
-        (!entry.after || (starts[exact]! > 0 && rows[starts[exact]! - 1]?.id === entry.after.id)) &&
-        entry.row.text?.trim().replaceAll('\r\n', '\n') === row.text?.trim().replaceAll('\r\n', '\n') &&
-        (entry.row.files?.length ?? 0) === (row.files?.length ?? 0)
-      )
-        confirmed.push(entry.row.id)
+      if (key && confirmsSubmission(entry, row, starts[exact]!, rows)) confirmed.push(entry.row.id)
       matches.set(exact, index)
       continue
     }
-    // 터미널에서 Enter가 누락되면 연속 입력이 한 행에 붙어 돌아오기도 한다.
-    if (!key) continue
-    for (let i = 0; i + 1 < entries.length; i++) {
-      if (!eligible(i) || !keys[i]) continue
-      let joined = keys[i]!
-      for (let j = i + 1; j < entries.length && eligible(j) && keys[j]; j++) {
-        joined += keys[j]
-        if (joined.length > key.length) break
-        if (joined === key) {
-          for (let k = i; k <= j; k++) matches.set(k, index)
-          break
-        }
-      }
-      if (matches.has(i)) break
-    }
+    if (key) matchJoined(key, keys, eligible, matches, index)
   }
   for (const [i, entry] of entries.entries()) {
     const match = matches.get(i)

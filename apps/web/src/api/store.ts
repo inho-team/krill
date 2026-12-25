@@ -1,6 +1,8 @@
+import { transferPane, type TabDrop } from '../terminal/pane-transfer.js'
 import { TerminalDelivery } from '../terminal/terminal-delivery.js'
 import { sameTerminal, type TerminalCommand } from '../terminal/terminal-history.js'
 import {
+  paneKey,
   equalizeLayout,
   locate,
   layoutOf,
@@ -8,8 +10,6 @@ import {
   restoreLayout,
   type Layout,
   type Direction,
-  movePane,
-  type DropEdge,
 } from '../terminal/pane-layout.js'
 import {
   memberSession,
@@ -56,6 +56,9 @@ import {
   type WorkflowRun,
   type WorkflowScope,
   type WorkflowsSnapshot,
+  type VideoJob,
+  type VideoJobCreate,
+  type VideoStatus,
   ticketPrompt,
   type TreeRepo,
 } from '@pitter/protocol'
@@ -202,7 +205,7 @@ export type DeviceTab = {
   id: string
   kind: 'device'
   hostId: string
-  /** krill 기기 id `<platform>:<orca 기기 id>`. */
+  /** Pitter 기기 id `<platform>:<orca 기기 id>`. */
   deviceId: string
   title: string
   platform: 'ios' | 'android'
@@ -251,7 +254,6 @@ export type PaneSink = {
 /** 폰 크기로 맞춘 터미널(데스크톱 화면에 띠로 보인다). */
 export type PaneFit = { mode: 'phone'; cols?: number; rows?: number; restoreAt?: number }
 export type PaneSession = { input(data: string): void; resize(cols: number, rows: number): void; dispose(): void }
-const paneKey = (p: { hostId: string; terminalId: string }) => `${p.hostId}\u0000${p.terminalId}`
 
 /** 폰 화면에서 보일 칸. 고른 적이 없거나 그 칸이 닫혔으면 마지막 칸. */
 export const shownPane = (tab: TerminalTab): Pane | undefined =>
@@ -283,16 +285,19 @@ export type PitterState = {
   fits: Record<string, PaneFit>
   /** 출력이 빠진 터미널. 사용자가 알림을 닫으면 탭을 닫을 때까지 'dismissed'로 둔다. */
   gaps: Record<string, 'shown' | 'dismissed'>
-  /** 팀·팀원(krill 고유 상태, teams.changed). */
+  /** 팀·팀원(Pitter 고유 상태, teams.changed). */
   teams: Team[]
   members: Member[]
-  /** 티켓(krill 고유 상태, tickets.changed). */
+  /** 티켓(Pitter 고유 상태, tickets.changed). */
   tickets: Ticket[]
   /** 비교 화면의 줄 메모(notes.changed). */
   notes: ReviewNote[]
   /** 워크플로우와 실행 기록(workflows.changed). */
   workflows: Workflow[]
   runs: WorkflowRun[]
+  /** 영상 작업과 준비물(video.changed). 준비물은 처음 읽기 전에는 없다. */
+  videoJobs: VideoJob[]
+  videoStatus: VideoStatus | null
   /** 고치는 중인 파일(탭 id → 글). */
   drafts: Record<string, Draft>
   /** 저장하지 않은 글이 있는 탭을 닫거나 편집을 끝내려 해 묻는 중이다. */
@@ -349,6 +354,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     notes: [],
     workflows: [],
     runs: [],
+    videoJobs: [],
+    videoStatus: null,
     editor: null,
   }
   // 초안은 탭 정보와 함께 저장하지 않는다. 작성창이 마운트되면 한 번만 가져간다.
@@ -399,6 +406,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   let teamsPushed = false
   let ticketsPushed = false
   let workflowsPushed = false
+  let videoPushed = false
+  const putVideo = (job: VideoJob) =>
+    set({
+      videoJobs: state.videoJobs.some((j) => j.id === job.id)
+        ? state.videoJobs.map((j) => (j.id === job.id ? job : j))
+        : [...state.videoJobs, job],
+    })
   /** 워크플로우 바꾸기: 돌아온 스냅샷을 건다. 실패는 알리고 다시 던진다. */
   const flowsCall = async (p: Promise<WorkflowsSnapshot>): Promise<WorkflowsSnapshot> => {
     try {
@@ -568,6 +582,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'workflows.changed':
         workflowsPushed = true
         set({ workflows: m.workflows, runs: m.runs })
+        break
+      case 'video.changed':
+        videoPushed = true
+        set({ videoJobs: m.jobs, videoStatus: m.status })
         break
       case 'alert':
         for (const cb of Array.from(alertSubs)) cb(m.alert)
@@ -788,6 +806,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           if (!workflowsPushed) set({ workflows: snap.workflows, runs: snap.runs })
         })
         .catch(notify)
+      void client.video
+        .snapshot()
+        .then((snap) => {
+          if (!videoPushed) set({ videoJobs: snap.jobs, videoStatus: snap.status })
+        })
+        // 옛 서버에는 영상 API가 없다. 화면이 준비물 없음으로 보인다.
+        .catch(() => {})
       return off
     },
     refreshTree,
@@ -820,6 +845,30 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       set({ selectedWorktree: undefined })
       // 그 사이 사용자가 다른 것을 골랐으면 그대로 둔다.
       return () => !state.selectedWorktree && set({ selectedWorktree: s })
+    },
+    dropPane: (tab: TerminalTab, id: string, drop: TabDrop, commit: boolean): boolean => {
+      const pane = tab.panes.find((p) => p.terminalId === id)
+      if (
+        !pane ||
+        state.activeTabId !== tab.id ||
+        state.disconnected ||
+        paneMemory.get(paneKey(pane))?.switchView?.disabled
+      )
+        return false
+      const change = transferPane(
+        state.tabs,
+        tab,
+        pane,
+        drop,
+        (p) => worktreeOf(state, p.hostId, p.terminalId)?.worktreeId ?? p.worktreeId,
+        () => (commit ? newId('tab') : ''),
+      )
+      if (!change) return false
+      if (commit) {
+        layout?.focusChanged()
+        set(change)
+      }
+      return true
     },
     moveTab: (id: string, target: string, after: boolean) => {
       const tab = state.tabs.find((item) => item.id === id)
@@ -1018,32 +1067,6 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         layout,
       )
     },
-    /** 칸을 같은 탭의 다른 칸 옆으로 옮긴다. */
-    movePane: (tabId: string, source: Pane, target: Pane, edge: DropEdge) => {
-      const tab = state.tabs.find((t) => t.id === tabId)
-      if (tab?.kind !== 'terminal') return
-      const layout = movePane(layoutOf(tab), source.terminalId, target.terminalId, edge)
-      if (layout === layoutOf(tab)) return
-      // 칸의 차례를 바꾸면 화면 요소가 옮겨지며 쓰던 자리를 잃으므로 배치만 바꾼다.
-      const boxes = locate(layout).panes
-      const sizes = tab.panes.map((p) => {
-        const { w, h } = boxes.get(p.terminalId)!
-        return w * h
-      })
-      const moved: TerminalTab = { ...tab, sizes, layout }
-      set({ tabs: state.tabs.map((t) => (t === tab ? moved : t)) })
-    },
-    /** 칸을 떼어 새 탭으로 만든다. at이 없으면 맨 뒤에 둔다. */
-    detachPane: (tabId: string, pane: Pane, at?: { tabId: string; after: boolean }) => {
-      const tab = state.tabs.find((t) => t.id === tabId)
-      const own = tab?.kind === 'terminal' ? tab.panes.find((p) => paneKey(p) === paneKey(pane)) : undefined
-      if (tab?.kind !== 'terminal' || !own || tab.panes.length < 2) return
-      const alone: Tab = { id: newId('tab'), kind: 'terminal', panes: [own], sizes: [1] }
-      const tabs = state.tabs.map((t) => (t === tab ? withoutPane(tab, own) : t))
-      const beside = at ? tabs.findIndex((t) => t.id === at.tabId) : -1
-      tabs.splice(beside < 0 ? tabs.length : beside + Number(at!.after), 0, alone)
-      set({ tabs, activeTabId: alone.id })
-    },
     /** 분할한 탭에서 한 칸만 화면에서 뺀다. 터미널은 끝나지 않는다. */
     leavePane: (tabId: string, pane: Pick<Pane, 'hostId' | 'terminalId'>) => {
       const tab = state.tabs.find((t) => t.id === tabId)
@@ -1223,7 +1246,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       for (const id of ids)
         if (!unsaved(state.drafts[id]) && !state.tabs.find((t) => t.id === id)?.pinned) api.closeTab(id)
     },
-    /** 탭을 닫으면 krill 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
+    /** 탭을 닫으면 Pitter 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
     closeTab: (tabId: string) => {
       const closing = state.tabs.find((t) => t.id === tabId)
       if (closing) api.rememberClosed(closing, state.tabs.indexOf(closing))
@@ -1475,6 +1498,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     runWorkflow: (id: string) => flowsCall(client.workflows.run(id)).then(() => {}),
     decideRun: (runId: string, option: string) => flowsCall(client.workflows.decide(runId, option)).then(() => {}),
     cancelRun: (runId: string) => flowsCall(client.workflows.cancel(runId)).then(() => {}),
+    /** 영상 작업을 시작한다. 밀어 주는 목록보다 먼저 답이 오면 그 작업을 넣어 둔다. */
+    startVideo: async (q: VideoJobCreate): Promise<VideoJob> => {
+      const job = await client.video.create(q)
+      putVideo(job)
+      return job
+    },
+    cancelVideo: async (id: string): Promise<void> => putVideo(await client.video.cancel(id)),
     /**
      * 담당 팀원에게 티켓을 시킨다: 팀원 탭을 열고 티켓 프롬프트를 보낸 뒤 In progress로 옮긴다.
      * 살아 있는 세션이면 그 세션에, 없으면 새 세션(첫 메시지에 지시문)으로 간다.
@@ -1676,6 +1706,25 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         client.send({ v: 1, type: 'agent.attach', reqId: attaching, ...ref })
       }
       const offReconnect = client.onReconnect(attach)
+      const applyItems = (m: Extract<ServerMessage, { type: 'agent.items' }>) => {
+        for (const i of m.items) {
+          const old = items.get(i.id)
+          if (old && old.revision > i.revision) continue
+          items.set(i.id, i)
+        }
+        for (const id of m.removed) {
+          items.delete(id)
+          if (loading) removed.add(id)
+        }
+        if (m.working !== undefined) working = m.working
+        if (!working) startedAt = undefined
+        else if (m.startedAt) startedAt = m.startedAt
+        if (m.promptSuggestion !== undefined) promptSuggestion = m.promptSuggestion
+        if (working) promptSuggestion = null
+        if (m.contextPercent !== undefined) contextPercent = m.contextPercent
+        if (m.queue) queue = m.queue
+        push()
+      }
       const off = api.onTerminalMessage((m) => {
         if (m.type === 'error' && attaching && m.reqId === attaching) {
           attaching = undefined
@@ -1706,23 +1755,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           queue = m.queue
           push()
         } else if (m.type === 'agent.items') {
-          for (const i of m.items) {
-            const old = items.get(i.id)
-            if (old && old.revision > i.revision) continue
-            items.set(i.id, i)
-          }
-          for (const id of m.removed) {
-            items.delete(id)
-            if (loading) removed.add(id)
-          }
-          if (m.working !== undefined) working = m.working
-          if (!working) startedAt = undefined
-          else if (m.startedAt) startedAt = m.startedAt
-          if (m.promptSuggestion !== undefined) promptSuggestion = m.promptSuggestion
-          if (working) promptSuggestion = null
-          if (m.contextPercent !== undefined) contextPercent = m.contextPercent
-          if (m.queue) queue = m.queue
-          push()
+          applyItems(m)
         } else if (m.type === 'agent.ended') {
           cancelHistory()
           sink.ended(m.reason)
@@ -2097,7 +2130,7 @@ function withoutPane(tab: TerminalTab, pane: Pick<Pane, 'hostId' | 'terminalId'>
 
 export type PitterStore = ReturnType<typeof createPitterStore>
 
-/** 고를 수 있는 워크트리. krill 터미널 묶음은 폴더일 뿐이라 Git도 새 터미널도 쓸 수 없다. */
+/** 고를 수 있는 워크트리. Pitter 터미널 묶음은 폴더일 뿐이라 Git도 새 터미널도 쓸 수 없다. */
 export function worktreeOptions(hosts: PitterState['hosts'], trees: PitterState['trees']) {
   return hosts.flatMap((host) =>
     (trees[host.id] ?? [])

@@ -155,7 +155,7 @@ test('느린 화면을 빼서 화면이 0개가 되면 orca 구독을 닫고 항
   expect(fake.streams).toHaveLength(2)
 })
 
-test('크기가 바뀐 krill 터미널에 늦게 붙은 화면은 새 스냅샷을 받는다', async () => {
+test('크기가 바뀐 Pitter 터미널에 늦게 붙은 화면은 새 스냅샷을 받는다', async () => {
   const { fake, relay } = relayWith()
   const [a, b] = [viewer(), viewer()]
   await relay.attach(a, 'h', 'krill:s1', 80, 24)

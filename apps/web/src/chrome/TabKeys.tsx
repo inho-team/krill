@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePitter, type PitterStore, type Tab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { stepTab, tabKey } from './tab-keys.js'
+import { stepTab, tabKey, type TabKey } from './tab-keys.js'
 import { TabIcon, tabTitle } from './TabRow.js'
 import './tab-keys.css'
+
+/** 다른 컴퓨터의 화면을 조작하는 동안의 키는 그 컴퓨터로 가고, 창이 떠 있으면 뒤의 탭을 바꾸지 않는다. */
+function keptByPage(store: PitterStore, target: EventTarget | null): boolean {
+  const { tabs, activeTabId } = store.get()
+  const onScreen = tabs.find((x) => x.id === activeTabId)?.kind === 'screen'
+  if (onScreen && target instanceof Element && target.closest('main')) return true
+  return !!document.querySelector('[role=dialog]')
+}
 
 /** 탭 단축키를 받는다. Ctrl을 누른 채 Tab을 누르면 최근에 본 탭 목록이 뜨고, Ctrl을 떼면 고른 탭으로 간다. */
 export function TabKeys({ store, onActivate }: { store: PitterStore; onActivate(id: string): void }) {
@@ -30,20 +38,20 @@ export function TabKeys({ store, onActivate }: { store: PitterStore; onActivate(
       if (e.isComposing) return
       const a = tabKey(e, navigator.platform.startsWith('Mac'))
       if (!a) return
-      const { tabs, activeTabId } = store.get()
-      const target = e.target instanceof Element ? e.target : undefined
-      // 다른 컴퓨터의 화면을 조작하는 동안의 키는 그 컴퓨터로 가고, 창이 떠 있으면 뒤의 탭을 바꾸지 않는다.
-      if (tabs.find((x) => x.id === activeTabId)?.kind === 'screen' && target?.closest('main')) return
-      if (document.querySelector('[role=dialog]')) return
+      if (keptByPage(store, e.target)) return
       e.preventDefault()
       e.stopPropagation()
+      if (e.repeat && a.type !== 'step' && a.type !== 'recent') return
+      run(a)
+    }
+    const run = (a: TabKey) => {
+      const { tabs, activeTabId } = store.get()
       if (a.type === 'recent') {
         const list = open.current?.tabs ?? store.recentTabs()
         if (list.length < 2) return
         const at = open.current?.at ?? 0
         return show({ tabs: list, at: (at + a.step + list.length) % list.length })
       }
-      if (e.repeat && a.type !== 'step') return
       if (a.type === 'reopen') return void store.reopenTab().catch(store.notify)
       if (a.type === 'closeFiles') return store.closeTabs(tabs.filter((x) => x.kind === 'file').map((x) => x.id))
       const id = a.type === 'index' ? tabs[a.index]?.id : stepTab(tabs, activeTabId, a)

@@ -2,7 +2,7 @@ import { buildVisualDocument, newVisualChannel } from '@pitter/orca-client/visua
 import { VisualPageRequest, type AgentImage, type AgentVisualPage, type ApiError } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import type { HostsService } from './hosts-service.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 import { terminalImage } from './terminal-images.js'
 
 /** 메시지에 붙인 그림을 읽는다. 채팅이나 그림을 모르면 ok가 false다. */

@@ -8,27 +8,30 @@ export type TabKey =
   | { type: 'step'; step: 1 | -1; among: 'all' | 'kind' | 'terminal' }
   | { type: 'index'; index: number }
 
+const onlyMeta = (e: Key) => e.metaKey && !e.ctrlKey
+const onlyAlt = (e: Key) => e.altKey && !e.ctrlKey && !e.metaKey
+
 /** orca의 기본 탭 단축키. 한글 자판에서도 되게 code로 비교한다. */
 export function tabKey(e: Key, mac: boolean): TabKey | undefined {
-  const [mod, other] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey]
   const onlyCtrl = e.ctrlKey && !e.metaKey && !e.altKey
-  if (e.code === 'Tab') return onlyCtrl ? { type: 'recent', step: e.shiftKey ? -1 : 1 } : undefined
-  if (e.code === 'PageDown' || e.code === 'PageUp')
-    return onlyCtrl && !e.shiftKey
-      ? { type: 'step', step: e.code === 'PageDown' ? 1 : -1, among: 'terminal' }
-      : undefined
-  const digit = /^Digit([1-9])$/.exec(e.code)
+  const digit = /^Digit([1-9])$/.exec(e.code)?.[1]
   // 맥은 Ctrl+숫자, 나머지는 Alt+숫자다. ⌘+숫자와 Ctrl+숫자는 다른 뜻으로 쓰인다.
   if (digit)
-    return (mac ? onlyCtrl : e.altKey && !e.ctrlKey && !e.metaKey) && !e.shiftKey
-      ? { type: 'index', index: Number(digit[1]) - 1 }
-      : undefined
-  if (!mod || other) return undefined
-  if (e.code === 'KeyT') return e.shiftKey && !e.altKey ? { type: 'reopen' } : undefined
-  if (e.code === 'KeyW') return e.altKey && !e.shiftKey ? { type: 'closeFiles' } : undefined
+    return (mac ? onlyCtrl : onlyAlt(e)) && !e.shiftKey ? { type: 'index', index: Number(digit) - 1 } : undefined
+  if (onlyCtrl && e.code === 'Tab') return { type: 'recent', step: e.shiftKey ? -1 : 1 }
+  if (onlyCtrl && !e.shiftKey && (e.code === 'PageDown' || e.code === 'PageUp'))
+    return { type: 'step', step: e.code === 'PageDown' ? 1 : -1, among: 'terminal' }
+  const mod = mac ? onlyMeta(e) : e.ctrlKey && !e.metaKey
+  // 모두 Shift나 Alt 가운데 하나만 함께 누른다.
+  return mod && e.shiftKey !== e.altKey ? modKey(e.code, e.shiftKey) : undefined
+}
+
+function modKey(code: string, shift: boolean): TabKey | undefined {
+  if (code === 'KeyT') return shift ? { type: 'reopen' } : undefined
+  if (code === 'KeyW') return shift ? undefined : { type: 'closeFiles' }
   // ⌘[와 ⌘]만 누르면 칸을 옮긴다.
-  if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && e.shiftKey !== e.altKey)
-    return { type: 'step', step: e.code === 'BracketRight' ? 1 : -1, among: e.shiftKey ? 'all' : 'kind' }
+  if (code === 'BracketLeft' || code === 'BracketRight')
+    return { type: 'step', step: code === 'BracketRight' ? 1 : -1, among: shift ? 'all' : 'kind' }
   return undefined
 }
 

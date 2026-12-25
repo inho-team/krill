@@ -6,6 +6,25 @@ import type { PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 
 export type Destination = { agent: string; model?: string; effort?: string; detail?: string }
+function navigatePicker(e: React.KeyboardEvent<HTMLElement>) {
+  if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return
+  const target = e.target as HTMLElement
+  const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+  if (horizontal && target.tagName === 'INPUT') return
+  e.preventDefault()
+  const columns = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role=group]'))
+  const col = target.closest<HTMLElement>('[role=group]')
+  const index = col ? columns.indexOf(col) : 1
+  if (horizontal) {
+    columns[index + (e.key === 'ArrowRight' ? 1 : -1)]?.querySelector<HTMLButtonElement>('button:enabled')?.focus()
+  } else {
+    const buttons = Array.from(columns[index]?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? [])
+    const i = buttons.findIndex((b) => b === target)
+    if (i === 0 && e.key === 'ArrowUp') e.currentTarget.querySelector('input')?.focus()
+    else buttons[i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)]?.focus()
+  }
+}
+
 type Props = {
   terminal: boolean
   canLaunch: (agent: string) => boolean
@@ -140,24 +159,7 @@ export function HandoffPicker({
             trigger.current?.focus()
             return
           }
-          if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return
-          const target = e.target as HTMLElement
-          const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
-          if (horizontal && target.tagName === 'INPUT') return
-          e.preventDefault()
-          const columns = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role=group]'))
-          const col = target.closest<HTMLElement>('[role=group]')
-          const index = col ? columns.indexOf(col) : 1
-          if (horizontal) {
-            columns[index + (e.key === 'ArrowRight' ? 1 : -1)]
-              ?.querySelector<HTMLButtonElement>('button:enabled')
-              ?.focus()
-          } else {
-            const buttons = Array.from(columns[index]?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? [])
-            const i = buttons.findIndex((b) => b === target)
-            if (i === 0 && e.key === 'ArrowUp') e.currentTarget.querySelector('input')?.focus()
-            else buttons[i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)]?.focus()
-          }
+          navigatePicker(e)
         }}
       >
         <div className="handoff-search">

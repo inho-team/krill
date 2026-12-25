@@ -2,18 +2,6 @@ import { mountChannels, type ChannelService } from './channels.js'
 import { mountBotTools, type BotTools } from './bot-tools.js'
 import { mountCalendar, type CalendarService } from './calendar.js'
 import { mountSchedule } from './schedule.js'
-import { timingSafeEqual } from 'node:crypto'
-import {
-  AnswerUnsupported,
-  AutoPermissionUnavailable,
-  OrcaRpcError,
-  QuestionGone,
-  QueuedChanged,
-  QueuedGone,
-  SendOutcomeUnknown,
-  SpeechRefused,
-  UnexpectedOrcaResponse,
-} from '@pitter/orca-client'
 import { calendarTrigger, AddHostRequest, type ApiError } from '@pitter/protocol'
 import { Hono, type Context } from 'hono'
 import { mountDeviceRoutes } from './device-routes.js'
@@ -24,24 +12,17 @@ import { mountGitRoutes } from './git-routes.js'
 import { mountSettingsRoutes, type SettingsStore } from './settings-routes.js'
 import type { TeamsService } from './teams.js'
 import { mountTeamsRoutes } from './teams-routes.js'
+import { mountWorkflowRoutes } from './workflow-routes.js'
 import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
-import type { WorkflowRunner } from './teams-routes.js'
-import { HostNotFound, type HostsService } from './hosts-service.js'
+import type { WorkflowRunner } from './workflow-routes.js'
+import { type HostsService } from './hosts-service.js'
 import { mountFileRoutes, type HeldFiles } from './agent-files.js'
 import { mountSpeechRoutes } from './speech-routes.js'
 import { mountVisualRoutes, type ReadImage } from './visual-routes.js'
-
-export function sameToken(given: string | undefined, expected: string): boolean {
-  if (!given) return false
-  const a = Buffer.from(given)
-  const b = Buffer.from(expected)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
-export function cookieValue(cookie: string | undefined, name: string): string | undefined {
-  return cookie?.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))?.[1]
-}
+import { toApiError, cookieValue, sameToken } from './shared/http.js'
+import { mountVideoFileRoute, mountVideoRoutes } from './video-routes.js'
+import type { VideoService } from './video.js'
 
 function tokenFrom(header: string | undefined, cookie: string | undefined): string | undefined {
   if (header?.startsWith('Bearer ')) return header.slice(7)
@@ -76,35 +57,12 @@ export type ApiOptions = {
   runner: WorkflowRunner
   /** 채팅 메시지에 붙인 그림. */
   chatImage: ReadImage
+  /** 영상 엔진. */
+  video?: VideoService
   /** 기기 칸(시뮬레이터·에뮬레이터). */
   devices?: DeviceService
   /** 폰(외부 리스너)에서 온 요청이다. 기기 화면을 폰 크기로 연다. */
   phoneClient?: boolean
-}
-
-/** 오류를 화면용 ApiError로 바꾼다. 페어링 코드 같은 입력값은 담지 않는다. */
-export function toApiError(e: unknown): { status: 400 | 404 | 502 | 500; body: ApiError } {
-  if (e instanceof HostNotFound) return { status: 404, body: { code: 'host_not_found', message: e.message } }
-  if (e instanceof UnexpectedOrcaResponse)
-    return { status: 502, body: { code: 'orca_unexpected_response', message: e.message, orcaMethod: e.method } }
-  if (e instanceof OrcaRpcError)
-    return { status: 502, body: { code: 'orca_error', message: e.message, orcaMethod: e.method } }
-  if (e instanceof SendOutcomeUnknown)
-    return {
-      status: 502,
-      body: {
-        code: e.stage === 'terminal-submit' ? 'terminal_submit_unknown' : 'outcome_unknown',
-        message: e.message,
-        orcaMethod: e.method,
-      },
-    }
-  if (e instanceof QueuedChanged) return { status: 400, body: { code: 'conflict', message: e.message } }
-  if (e instanceof QuestionGone || e instanceof QueuedGone)
-    return { status: 400, body: { code: 'request_gone', message: e.message } }
-  if (e instanceof AnswerUnsupported) return { status: 400, body: { code: 'answer_unsupported', message: e.message } }
-  if (e instanceof SpeechRefused || e instanceof AutoPermissionUnavailable)
-    return { status: 400, body: { code: 'bad_request', message: e.message } }
-  return { status: 500, body: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }
 }
 
 /** 기기를 더하고 지운다. 관리 기능이라 폰에서는 잠금을 풀어야 한다. */
@@ -148,6 +106,8 @@ export function mountHostAdminRoutes(app: Hono, hosts: HostsService, log: (line:
 export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   const app = new Hono()
   opts.before?.(app)
+  // 산출물 주소는 토큰이 곧 인증이라 인증 미들웨어 밖에 둔다.
+  if (opts.video) mountVideoFileRoute(app, opts.video)
   app.use('/api/*', async (c, next) => {
     if (!opts.auth(c)) return c.json({ code: 'unauthorized', message: '인증이 필요하다.' } satisfies ApiError, 401)
     await next()
@@ -187,6 +147,8 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   mountSettingsRoutes(app, hosts, opts.store)
   if (opts.channels) mountChannels(app, opts.channels)
   if (opts.botTools) mountBotTools(app, opts.botTools, opts.botToolsUnlocked)
-  mountTeamsRoutes(app, opts.teams, opts.tickets, opts.workflows, opts.runner)
+  mountTeamsRoutes(app, opts.teams, opts.tickets)
+  mountWorkflowRoutes(app, opts.workflows, opts.runner)
+  if (opts.video) mountVideoRoutes(app, opts.video)
   return app
 }

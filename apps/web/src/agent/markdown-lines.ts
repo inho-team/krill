@@ -91,13 +91,43 @@ type FencedBlock = {
   container: number
 }
 
+type OpenItem = Pick<ListItem, 'width' | 'contentColumn'>
+function listContext(items: OpenItem[], line: Line, blank: boolean, paragraph: boolean, indent: number) {
+  const listed = blank ? null : parseListItem(line.text)
+  // A new list may break into a paragraph only with a non-empty item, numbered 1 when ordered.
+  const item: ListItem | null =
+    listed &&
+    paragraph &&
+    !items.some((open) => open.width === listed.width) &&
+    ((listed.ordered && listed.ordered.number !== 1) || line.text.slice(listed.contentStart).trim() === '')
+      ? null
+      : listed
+  while (!blank && items.length > 0 && items.at(-1)!.contentColumn > (item?.width ?? indent)) {
+    items.pop()
+  }
+  if (item) {
+    items.push(item)
+  }
+  const container = items.at(-1)?.contentColumn ?? 0
+  return { item, container }
+}
+
+function codeFence(line: Line, indent: number, container: number) {
+  // A Python traceback can underline a call with ~~~~^^ in indented code.
+  let fence = openingFence(line.text)
+  if (fence?.marker[0] === '~' && indent >= container + 4 && /^[ \t]*~{3,}\^[~^]*[ \t]*$/.test(line.text)) {
+    fence = null
+  }
+  return fence
+}
+
 type FencedLine = { line: Line; index: number; block: FencedBlock | null; closes: boolean }
 
 /** Every line from `from` with the fenced code block it opens, continues or closes. A block opened
  *  in a list item ends with the item, at the first non-blank line indented less than its text. */
 export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
   // The list items open at the line, innermost last.
-  const items: Pick<ListItem, 'width' | 'contentColumn'>[] = []
+  const items: OpenItem[] = []
   let block: FencedBlock | null = null
   // Whether the line above is paragraph text, which only some list items may interrupt.
   let paragraph = false
@@ -116,27 +146,8 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       paragraph = false
       continue
     }
-    const listed = blank ? null : parseListItem(line.text)
-    // A new list may break into a paragraph only with a non-empty item, numbered 1 when ordered.
-    const item: ListItem | null =
-      listed &&
-      paragraph &&
-      !items.some((open) => open.width === listed.width) &&
-      ((listed.ordered && listed.ordered.number !== 1) || line.text.slice(listed.contentStart).trim() === '')
-        ? null
-        : listed
-    while (!blank && items.length > 0 && items.at(-1)!.contentColumn > (item?.width ?? indent)) {
-      items.pop()
-    }
-    if (item) {
-      items.push(item)
-    }
-    const container = items.at(-1)?.contentColumn ?? 0
-    // A Python traceback can underline a call with ~~~~^^ in indented code.
-    let fence = openingFence(line.text)
-    if (fence?.marker[0] === '~' && indent >= container + 4 && /^[ \t]*~{3,}\^[~^]*[ \t]*$/.test(line.text)) {
-      fence = null
-    }
+    const { item, container } = listContext(items, line, blank, paragraph, indent)
+    const fence = codeFence(line, indent, container)
     block = fence && { fence, open: line, container }
     paragraph =
       !blank && !item && !fence && !THEMATIC_BREAK.test(line.text) && !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)

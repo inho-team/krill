@@ -27,6 +27,12 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 
+function isQuestionKey(e: KeyboardEvent) {
+  return (
+    !e.nativeEvent.isComposing && e.keyCode !== 229 && !e.repeat && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey
+  )
+}
+
 /** 에이전트의 질문. 기기가 답을 받은 것은 구독으로 온 상태(resolved)로만 보인다. revision이 바뀌면 새로 그린다. */
 export function QuestionCard({
   item,
@@ -108,17 +114,7 @@ export function QuestionCard({
       data-mobile={mobile || undefined}
       aria-busy={outcome === 'sending' || undefined}
       onKeyDown={(e) => {
-        if (
-          !docked ||
-          e.nativeEvent.isComposing ||
-          e.keyCode === 229 ||
-          e.repeat ||
-          e.altKey ||
-          e.metaKey ||
-          e.ctrlKey ||
-          e.shiftKey
-        )
-          return
+        if (!docked || !isQuestionKey(e)) return
         if (e.key === 'Escape' && !collapsed) {
           e.preventDefault()
           e.stopPropagation()

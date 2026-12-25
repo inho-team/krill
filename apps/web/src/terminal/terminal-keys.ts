@@ -18,28 +18,50 @@ export function terminalKey(e: Key, mode: Modes): string | null {
   if (e.isComposing || e.keyCode === 229) return null
   const { key, code, metaKey, ctrlKey, altKey, shiftKey } = e
   if (Number(metaKey) + Number(ctrlKey) + Number(altKey) + Number(shiftKey) !== 1) return null
-  const { kitty, mac, host, modifyOtherKeys } = mode
-  const windows = host === 'windows' || host === 'cmd'
-  if (key === 'Enter') {
-    if (shiftKey) return kitty ? '\x1b[13;2u' : modifyOtherKeys ? '\x1b[27;2;13~' : '\x1b\r'
-    if (ctrlKey) return windows && !kitty ? '\r' : '\x1b[13;5u'
-    if (altKey && !kitty && modifyOtherKeys) return '\x1b[27;3;13~'
+  if (key === 'Enter') return enterKey(e, mode)
+  if (mode.mac && metaKey) return commandKey(key, mode.kitty)
+  if (ctrlKey) {
+    const input = controlKey(key, code, mode)
+    if (input !== null) return input
   }
+  return editingKey(e, mode)
+}
+
+function enterKey({ shiftKey, ctrlKey, altKey }: Key, { kitty, host, modifyOtherKeys }: Modes) {
+  const windows = host === 'windows' || host === 'cmd'
+  if (shiftKey) return kitty ? '\x1b[13;2u' : modifyOtherKeys ? '\x1b[27;2;13~' : '\x1b\r'
+  if (ctrlKey) return windows && !kitty ? '\r' : '\x1b[13;5u'
+  if (altKey && !kitty && modifyOtherKeys) return '\x1b[27;3;13~'
+  return null
+}
+
+function commandKey(key: string, kitty: boolean) {
   const left = key === 'ArrowLeft'
   const horizontal = left || key === 'ArrowRight'
-  if (mac && metaKey) {
-    if (key === 'Backspace') return '\x15'
-    if (key === 'Delete') return '\x0b'
-    if (horizontal) return kitty ? (left ? '\x1b[H' : '\x1b[F') : left ? '\x01' : '\x05'
-    if (key === 'ArrowUp') return 'top'
-    if (key === 'ArrowDown') return 'bottom'
-  }
-  if (ctrlKey) {
-    if (key === 'Backspace') return host === 'cmd' && !kitty ? '\x08' : '\x17'
-    // 한글 자판의 Ctrl 조합은 물리 키로 복원한다. Ctrl+C는 선택 복사와 중단 처리를 유지한다.
-    if (mac && Array.from(key).length === 1 && key.charCodeAt(0) > 127 && /^Key[A-BD-Z]$/.test(code))
-      return String.fromCharCode(code.charCodeAt(3) - 64)
-  }
+
+  if (key === 'Backspace') return '\x15'
+  if (key === 'Delete') return '\x0b'
+  if (horizontal) return kitty ? (left ? '\x1b[H' : '\x1b[F') : left ? '\x01' : '\x05'
+  if (key === 'ArrowUp') return 'top'
+  if (key === 'ArrowDown') return 'bottom'
+
+  return null
+}
+
+function controlKey(key: string, code: string, { host, kitty, mac }: Modes) {
+  if (key === 'Backspace') return host === 'cmd' && !kitty ? '\x08' : '\x17'
+  // 한글 자판의 Ctrl 조합은 물리 키로 복원한다. Ctrl+C는 선택 복사와 중단 처리를 유지한다.
+  if (mac && Array.from(key).length === 1 && key.charCodeAt(0) > 127 && /^Key[A-BD-Z]$/.test(code))
+    return String.fromCharCode(code.charCodeAt(3) - 64)
+
+  return null
+}
+
+function editingKey({ key, code, altKey, ctrlKey }: Key, mode: Modes) {
+  const { mac, host, kitty } = mode
+  const windows = host === 'windows' || host === 'cmd'
+  const left = key === 'ArrowLeft'
+  const horizontal = left || key === 'ArrowRight'
   if (kitty) return null
   if (altKey && key === 'Backspace') return '\x1b\x7f'
   if (altKey && code.startsWith('Numpad')) return null
@@ -58,6 +80,18 @@ type TerminalCore = {
     _compositionPosition?: { start: number; end: number }
     _compositionSuffix: string
     keydown(e: KeyboardEvent): boolean
+  }
+}
+
+function syncComposition(term: Terminal, composition: TerminalCore['_compositionHelper']) {
+  // compositionupdate가 예약한 타이머보다 다음 키가 먼저 도착하면 xterm이 이전 끝 위치로 글을 자른다.
+  // 확정된 조합 뒤에 원래 있던 글은 제외하고, 전송은 xterm의 조합 처리기에 한 번만 맡긴다.
+  if (composition?._isSendingComposition && composition._compositionPosition && term.textarea) {
+    const pos = composition._compositionPosition
+    const value = term.textarea.value
+    const suffix = composition._compositionSuffix
+    if (typeof suffix === 'string' && value.endsWith(suffix))
+      pos.end = Math.max(pos.start, value.length - suffix.length)
   }
 }
 
@@ -82,15 +116,7 @@ export function installTerminalKeys(term: Terminal, host: () => Modes['host']) {
     claimed.delete(e.code)
     const composition = core?._compositionHelper
     if (composition?.isComposing || e.isComposing || e.keyCode === 229) return true
-    // compositionupdate가 예약한 타이머보다 다음 키가 먼저 도착하면 xterm이 이전 끝 위치로 글을 자른다.
-    // 확정된 조합 뒤에 원래 있던 글은 제외하고, 전송은 xterm의 조합 처리기에 한 번만 맡긴다.
-    if (composition?._isSendingComposition && composition._compositionPosition && term.textarea) {
-      const pos = composition._compositionPosition
-      const value = term.textarea.value
-      const suffix = composition._compositionSuffix
-      if (typeof suffix === 'string' && value.endsWith(suffix))
-        pos.end = Math.max(pos.start, value.length - suffix.length)
-    }
+    syncComposition(term, composition)
     const input = terminalKey(e, {
       mac,
       host: host() ?? (navigator.platform.startsWith('Win') ? 'windows' : 'posix'),

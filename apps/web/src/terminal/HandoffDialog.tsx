@@ -12,17 +12,23 @@ import { canHandOffFull, handoffPrompt } from './handoff.js'
 import './fork-dialog.css'
 
 type Props = { store: PitterStore; pane: Pane; target: TerminalConversation; done(): void }
-export function HandoffDialog({ store, pane, target, done }: Props) {
-  const { t } = useI18n()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const { hostId, terminalId } = pane
-  const [{ worktreeId }] = useState(() => quickContext(store, pane))
+function useDestination(store: PitterStore, hostId: string, target: TerminalConversation) {
   const available = usePitter(store, (s) => s.agentsAvailable[hostId])
   const agents = MENU_AGENTS.filter((a) => available?.includes(a))
   const [pick, setPick] = useState<Destination>()
   const agent = pick?.agent ?? agents.find((a) => a === target.agent) ?? agents[0]
   const support = usePitter(store, (s) => s.hosts.find((h) => h.id === hostId)?.terminalLaunch)
   const canLaunch = (a: string) => !!support && (a !== 'claude' || support === 'draft-and-submit')
+  const selected = pick ?? { agent: agent ?? '' }
+  return { pick, setPick, agents, agent, canLaunch, selected }
+}
+
+export function HandoffDialog({ store, pane, target, done }: Props) {
+  const { t } = useI18n()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const { hostId, terminalId } = pane
+  const [{ worktreeId }] = useState(() => quickContext(store, pane))
+  const { pick, setPick, agents, agent, canLaunch, selected } = useDestination(store, hostId, target)
   const [terminal, setTerminal] = useState(false)
   const [launching, setLaunching] = useState(false)
   const [recovery, setRecovery] = useState<{ prompt: string; handle?: string }>()
@@ -56,6 +62,35 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
       el.close()
     }
   }, [store, hostId, terminalId, target, t])
+  const launch = async (agent: string, worktreeId: string, prompt: string) => {
+    const destination = agents.find((a) => a === agent)
+    if (!destination || !canLaunch(destination)) throw new Error('changed')
+    setLaunching(true)
+    try {
+      const result = await store.launchTerminalAgent(
+        { hostId, worktreeId },
+        destination,
+        prompt,
+        pick?.model,
+        pick?.effort,
+      )
+      if (!dialog.current) {
+        store.notify(t('handoff.check'))
+        return
+      }
+      if (!result.delivered) {
+        setRecovery({ prompt, handle: result.terminalId })
+        return
+      }
+      done()
+      store.attachTerminal(hostId, result.terminalId, agent, worktreeId)
+    } catch {
+      if (dialog.current) setRecovery({ prompt })
+      else store.notify(t('handoff.check'))
+    } finally {
+      setLaunching(false)
+    }
+  }
   const start = async () => {
     if (!initial || !agent || !worktreeId || pending) return
     setPending(true)
@@ -78,33 +113,7 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
       )
         throw new Error('changed')
       if (terminal) {
-        const destination = agents.find((a) => a === agent)
-        if (!destination || !canLaunch(destination)) throw new Error('changed')
-        setLaunching(true)
-        try {
-          const result = await store.launchTerminalAgent(
-            { hostId, worktreeId },
-            destination,
-            prompt,
-            pick?.model,
-            pick?.effort,
-          )
-          if (!dialog.current) {
-            store.notify(t('handoff.check'))
-            return
-          }
-          if (!result.delivered) {
-            setRecovery({ prompt, handle: result.terminalId })
-            return
-          }
-          done()
-          store.attachTerminal(hostId, result.terminalId, agent, worktreeId)
-        } catch {
-          if (dialog.current) setRecovery({ prompt })
-          else store.notify(t('handoff.check'))
-        } finally {
-          setLaunching(false)
-        }
+        await launch(agent, worktreeId, prompt)
         return
       }
       done()
@@ -173,7 +182,7 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
             canLaunch={canLaunch}
             onTerminal={setTerminal}
             agents={agents}
-            value={pick ?? { agent: agent ?? '' }}
+            value={selected}
             onPick={setPick}
             disabled={pending}
             store={store}

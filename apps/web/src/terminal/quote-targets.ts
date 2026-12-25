@@ -1,5 +1,5 @@
 import type { AgentStatus } from '@pitter/protocol'
-import { worktreeOf, type Pane, type PitterStore, type PitterState } from '../api/store.js'
+import { worktreeOf, type Pane, type Tab, type PitterStore, type PitterState } from '../api/store.js'
 import { MENU_AGENTS } from './NewTabMenu.js'
 
 const workspace = (state: PitterState, pane: Pane) =>
@@ -46,7 +46,7 @@ export function quoteTargets(store: PitterStore, source: Pane) {
   const sessions = state.agents[hostId] ?? []
   const attached = new Set<string>()
   const assistant = (s: PitterState, id: string) => s.assistant?.hostId === hostId && s.assistant.sessionId === id
-  for (const tab of state.tabs) {
+  function addAgent(tab: Tab) {
     if (
       tab.kind === 'agent' &&
       worktreeId &&
@@ -56,7 +56,7 @@ export function quoteTargets(store: PitterStore, source: Pane) {
     ) {
       if (tab.sessionId) {
         attached.add(tab.sessionId)
-        if (assistant(state, tab.sessionId)) continue
+        if (assistant(state, tab.sessionId)) return
       }
       const summary = sessions.find((s) => s.sessionId === tab.sessionId)
       const disabled =
@@ -95,7 +95,9 @@ export function quoteTargets(store: PitterStore, source: Pane) {
         },
       })
     }
-    if (tab.kind !== 'terminal') continue
+  }
+  function addTerminal(tab: Tab) {
+    if (tab.kind !== 'terminal') return
     for (const [i, pane] of tab.panes.entries()) {
       if (
         pane.hostId !== hostId ||
@@ -135,6 +137,11 @@ export function quoteTargets(store: PitterStore, source: Pane) {
         },
       })
     }
+  }
+
+  for (const tab of state.tabs) {
+    if (tab.kind === 'agent') addAgent(tab)
+    else if (tab.kind === 'terminal') addTerminal(tab)
   }
   // 호스트에서 열려 있지만 이 창에 탭이 없는 일반 대화도 고를 수 있다.
   for (const session of sessions) {

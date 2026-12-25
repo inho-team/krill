@@ -1,7 +1,18 @@
 import type { ChannelAction, ChannelSnapshot } from '@pitter/protocol'
 import type { BotToolsClient } from '../chrome/BotTools.js'
 import type { DictationHeard, HeldFile, SpeechSetup, TerminalFile, TerminalRunning } from '@pitter/protocol'
-import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
+import type {
+  CalendarClient,
+  ScheduleChange,
+  ScheduleSnapshot,
+  VideoCheck,
+  VideoCheckRequest,
+  VideoJob,
+  VideoJobCreate,
+  VideoLink,
+  VideoSnapshot,
+  VideoStatus,
+} from '@pitter/protocol'
 import type {
   AdminLockStatus,
   AgentImage,
@@ -14,6 +25,7 @@ import type {
   CreateWorktree,
   RemovalChanged,
   RemovalCheck,
+  TidyCandidate,
   RemovedWorktree,
   RemoveWorktree,
   BrowserPage,
@@ -135,14 +147,14 @@ export type BrowserScreenHandlers = {
 }
 export type BrowserScreenConnection = { send(m: BrowserScreenInput): void; close(): void }
 
-/** 화면이 krill 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
+/** 화면이 Pitter 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
 export interface PitterClient {
   listHosts(): Promise<HostSummary[]>
   tree(hostId: string): Promise<TreeRepo[]>
   addHost(name: string, pairingCode: string): Promise<HostSummary>
   addLocalHost(name: string): Promise<HostSummary>
   removeHost(id: string): Promise<void>
-  /** 기기에 krill 데몬을 붙이고 뗀다. */
+  /** 기기에 Pitter 데몬을 붙이고 뗀다. */
   daemon: {
     link(hostId: string, code: string): Promise<void>
     unlink(hostId: string): Promise<void>
@@ -170,7 +182,7 @@ export interface PitterClient {
     passkey(a: PasskeyAssertion): Promise<void>
     registerPasskey(c: PasskeyCreated): Promise<void>
   }
-  /** krill 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
+  /** pitter 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
   cliDevices: {
     list(opts?: { quiet?: boolean }): Promise<CliDevice[]>
     /** 그 기기에서 실행할 설치 명령을 만든다. */
@@ -269,6 +281,8 @@ export interface PitterClient {
     /** 새 워크트리의 기준으로 쓸 브랜치. */
     refs(hostId: string, repoId: string, query: string): Promise<BaseRefs>
     create(hostId: string, w: CreateWorktree): Promise<CreatedWorktree>
+    /** 병합이 끝나 정리할 수 있는 워크트리. */
+    merged(hostId: string): Promise<TidyCandidate[]>
     /** 지우면 잃을 것을 확인한다. */
     checkRemoval(hostId: string, worktreeId: string): Promise<RemovalCheck>
     /** 확인한 상태 그대로일 때만 지운다. 바뀌었으면 지우지 않고 새 상태를 준다. */
@@ -313,7 +327,7 @@ export interface PitterClient {
     finish(hostId: string, id: string): Promise<{ text: string }>
     cancel(hostId: string, id: string): Promise<void>
   }
-  /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
+  /** Pitter 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     get(): Promise<PitterSettings>
     patch(p: SettingsPatch): Promise<PitterSettings>
@@ -397,6 +411,15 @@ export interface PitterClient {
     decide(runId: string, option: string): Promise<WorkflowsSnapshot>
     cancel(runId: string): Promise<WorkflowsSnapshot>
   }
+  /** 영상 엔진. 파일 경로는 서버가 있는 컴퓨터의 절대 경로다. */
+  video: {
+    snapshot(): Promise<VideoSnapshot>
+    check(q: VideoCheckRequest): Promise<VideoCheck>
+    create(q: VideoJobCreate): Promise<VideoJob>
+    cancel(id: string): Promise<VideoJob>
+    /** 산출물을 재생하거나 받을 주소. 잠시 뒤 만료된다. */
+    link(id: string, name: string): Promise<VideoLink>
+  }
 }
 
 export class ApiFailure extends Error {
@@ -405,7 +428,7 @@ export class ApiFailure extends Error {
   }
 }
 
-/** krill 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 krill 꺼짐 등). 등록 문제와 구분한다. */
+/** Pitter 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 Pitter 꺼짐 등). 등록 문제와 구분한다. */
 export class ServerUnreachable extends Error {}
 
 declare global {
@@ -428,7 +451,7 @@ declare global {
       }
       /** 잠자기 막기(데스크톱 앱만). */
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
-      /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
+      /** 원격 데스크톱(Windows): 맥북 Pitter에 붙은 창. */
       remote?: boolean
       /** OS 알림(원격 데스크톱만). 창이 앞에 있으면 띄우지 않는다. */
       notify?(title: string, body: string, tag: string): void
@@ -653,6 +676,7 @@ export function createHttpClient(
     worktrees: {
       refs: (id, repo, query) => call(`${host(id)}/worktrees/refs?${q({ repo, query })}`),
       create: (id, w) => call(`${host(id)}/worktrees`, { method: 'POST', body: JSON.stringify(w) }),
+      merged: (id) => call(`${host(id)}/worktrees/merged`),
       checkRemoval: (id, worktree) => call(`${host(id)}/worktrees/removal?${q({ worktree })}`),
       remove: (id, w) =>
         admin<RemovedWorktree>(`${host(id)}/worktrees/remove`, { method: 'POST', body: JSON.stringify(w) }).catch(
@@ -931,6 +955,28 @@ export function createHttpClient(
       decide: (runId, option) =>
         call(`/api/v1/runs/${encodeURIComponent(runId)}/decide`, { method: 'POST', body: JSON.stringify({ option }) }),
       cancel: (runId) => call(`/api/v1/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
+    },
+    video: {
+      snapshot: async () => {
+        const [status, list] = await Promise.all([
+          call<VideoStatus>('/api/v1/video/status'),
+          call<{ jobs: VideoJob[] }>('/api/v1/video/jobs'),
+        ])
+        return { status, jobs: list.jobs }
+      },
+      check: (q) => call('/api/v1/video/check', { method: 'POST', body: JSON.stringify(q) }),
+      create: async (q) =>
+        (await call<{ job: VideoJob }>('/api/v1/video/jobs', { method: 'POST', body: JSON.stringify(q) })).job,
+      cancel: async (id) =>
+        (await call<{ job: VideoJob }>(`/api/v1/video/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).job,
+      link: async (id, name) => {
+        const link = await call<VideoLink>(`/api/v1/video/jobs/${encodeURIComponent(id)}/link`, {
+          method: 'POST',
+          body: JSON.stringify({ name }),
+        })
+        // 서버는 경로만 준다. 다른 주소의 서버에 붙은 창에서도 열리게 한다.
+        return { ...link, url: `${base}${link.url}` }
+      },
     },
   }
 }

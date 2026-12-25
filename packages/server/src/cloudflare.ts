@@ -4,8 +4,16 @@ import { CloudflarePatch, cloudflareIssue, type ApiError, type CloudflareStatus 
 import type { Hono } from 'hono'
 import { createAccessVerifier, type AccessVerifier } from './access-jwt.js'
 import type { Cloudflared } from './cloudflared.js'
-import type { ExternalAccess, Listener } from './external.js'
 import type { Store } from './store.js'
+
+/** Cloudflare 포트용: Access JWT(Cf-Access-Jwt-Assertion)를 검사한다. */
+export type ListenerGate = (jwt: string | undefined) => Promise<boolean>
+export type Listener = { port: number; close(): Promise<void> }
+/** 외부 접속 서버에서 이 파일이 쓰는 부분(external.ts가 채운다). */
+export type ExternalPort = {
+  setAltUrl(get: () => string | undefined): void
+  listen(port: number, origins: (port: number) => string[], gate?: ListenerGate): Promise<Listener>
+}
 
 type Saved = { enabled?: boolean; hostname?: string; team?: string; aud?: string }
 const KEY = 'cloudflare'
@@ -29,7 +37,7 @@ export class CloudflareAccess {
   constructor(
     private readonly opts: {
       store: Store
-      ext: ExternalAccess
+      ext: ExternalPort
       cloudflared: Cloudflared
       /** 터널 서비스가 가리킬 로컬 포트(기본 47802, 0이면 빈 포트). */
       port: number

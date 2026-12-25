@@ -19,7 +19,7 @@ import {
 type Page = NativeWebView<object>
 
 /** React Native의 WebSocket은 셋째 인자로 요청 헤더를 받는다. 토큰을 주소에 넣지 않는다. */
-const NativeSocket = WebSocket as unknown as new (
+export const NativeSocket = WebSocket as unknown as new (
   url: string,
   protocols: string[],
   options: { headers: Record<string, string> },
@@ -32,7 +32,7 @@ const openSocket = (c: Credentials, hostId: string): ScreenSocket =>
 
 const CHUNK = 0x8000
 /** 프레임 바이트를 페이지에 넘길 글로 바꾼다. */
-function encode(b: ArrayBuffer): string {
+export function encode(b: ArrayBuffer): string {
   const bytes = new Uint8Array(b)
   let text = ''
   for (let i = 0; i < bytes.length; i += CHUNK)

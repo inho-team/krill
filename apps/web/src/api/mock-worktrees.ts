@@ -29,6 +29,19 @@ export function createMockWorktrees(
 ): PitterClient['worktrees'] {
   const find = (hostId: string, id: string) => trees[hostId]!.flatMap((r) => r.worktrees).find((w) => w.id === id)!
   return {
+    merged: async (hostId) =>
+      (trees[hostId] ?? []).flatMap((r) =>
+        r.worktrees
+          .filter((w) => !w.isMain)
+          .map((w) => ({
+            worktreeId: w.id,
+            repo: r.name,
+            name: w.displayName,
+            branch: w.branch,
+            pr: 124,
+            bytes: 2 ** 30,
+          })),
+      ),
     checkRemoval: async (hostId, id) => checkOf(find(hostId, id).displayName, id, 'seen'),
     remove: async (hostId, { worktree, deleteBranch, force }) => {
       const drop = () => {

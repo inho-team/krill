@@ -3,7 +3,7 @@
 
 export { isInlineImage } from '@pitter/protocol'
 
-/** 이름의 큰따옴표는 krill 서버가 올리기 전에 뺀다. 참조 표기에는 따옴표를 벗기는 방법이 없다. */
+/** 이름의 큰따옴표는 Pitter 서버가 올리기 전에 뺀다. 참조 표기에는 따옴표를 벗기는 방법이 없다. */
 export function fileReference(path: string): string {
   if (!/[\s@]/.test(path) && !/^["']/.test(path)) return `@${path}`
   return path.includes('"') ? `@'${path}'` : `@"${path}"`

@@ -36,7 +36,7 @@
 ## 작업 3: 저장
 
 - [x] `packages/server/src/connections-store.ts`: 목록, 만들기, 고치기, 지우기. 지울 때 비밀값과, 다른 연결이 쓰지 않는 호스트 키를 함께 지운다.
-- [x] 계획과 달라진 점: `origin/main`에는 `storage/migrations.ts`가 없다(병합되지 않은 다른 작업에 있다). 지금의 `store.ts` 문서 칸에 `connection`, `connection-secret`, `connection-host-key` 종류로 둔다. 그 작업이 병합되면 옮기는 단계를 더한다.
+- [x] 저장은 `storage/migrations.ts`의 4단계에서 만든 `connections`, `connection_secrets`, `connection_host_keys` 테이블을 쓴다.
 - [x] 비밀값은 `SecretBox`(`seal`·`open`)로 잠가 base64로 둔다. 데스크톱의 `Cipher`와 모양이 같다. 서버 시작 옵션으로 넘기는 일은 작업 5에서 한다.
 - [x] 키체인이 없으면 비밀값 저장을 거절한다. 평문으로 대신 저장하지 않는다.
 - [x] 호스트 키는 서버 주소(`[이름]:포트`)마다 하나다. 같은 서버를 가리키는 연결이 함께 쓰고, 주소를 바꾸면 따라가지 않는다.

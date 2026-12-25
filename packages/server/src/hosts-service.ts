@@ -14,14 +14,9 @@ import { TERMINAL_PREFIX, type DaemonLinks } from './daemon-links.js'
 import type { Session } from '@pitter/daemon/protocol'
 import type { HostConnectionLike, OrcaDeps } from './orca-deps.js'
 import type { Store, StoredHost } from './store.js'
+import { HostNotFound } from './shared/errors.js'
 
 type Live = { stored: StoredHost; conn: HostConnectionLike; treeSig?: string }
-
-export class HostNotFound extends Error {
-  constructor(id: string) {
-    super(`기기가 없다: ${id}`)
-  }
-}
 
 /**
  * 등록한 기기들의 연결을 유지한다. 상태가 바뀌면 'hosts', 트리가 바뀌면 'tree'(hostId)를 낸다.

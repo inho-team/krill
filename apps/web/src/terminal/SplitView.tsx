@@ -1,31 +1,29 @@
+import { usePaneDrag } from './use-pane-drag.js'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { shownPane, type Pane, type TerminalTab } from '../api/store.js'
-import {
-  layoutOf,
-  locate,
-  replaceNode,
-  type Divider,
-  type Direction,
-  type DropEdge,
-  type Layout,
-} from './pane-layout.js'
-import { dragPane, type StripDrop } from './pane-drag.js'
+import { shownPane, type Pane, type TerminalTab, type PitterStore } from '../api/store.js'
+import { layoutOf, locate, replaceNode, type Divider, type Direction, type Layout } from './pane-layout.js'
 import { SquareSplitHorizontal, SquareSplitVertical } from 'lucide-react'
 import { useI18n } from '../i18n/index.js'
 import { paneHint, paneShortcut } from './pane-shortcuts.js'
 export { MIN_PANE } from './pane-layout.js'
 
+function acceptsShortcut(e: React.KeyboardEvent) {
+  return (
+    !e.defaultPrevented &&
+    e.target instanceof Element &&
+    !!e.target.closest('.xterm,.terminal-compose') &&
+    !e.target.closest('[role=dialog]')
+  )
+}
+
 type Props = {
   tab: TerminalTab
+  onTabDrop?: PitterStore['dropPane']
   onResize(sizes: number[], layout: Layout): void
   onSelect?(pane: Pane): void
   onSplit?(pane: Pane, direction: Direction): void
   onZoom?(): void
   onSwitch?(pane: Pane): boolean
-  /** 칸 머리를 끌어 다른 칸 옆에 놓았다. */
-  onMove?(from: Pane, to: Pane, edge: DropEdge): void
-  /** 칸 머리를 끌어 탭 줄에 놓았다. */
-  onDetach?(pane: Pane, at: StripDrop | undefined): void
   renderPane(pane: Pane, selected: boolean): ReactNode
 }
 const pct = (fraction: number) => fraction * 100 + '%'
@@ -64,7 +62,7 @@ function SplitButton({ split }: { split: (direction: Direction) => void }) {
   )
 }
 
-export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, onMove, onDetach, renderPane }: Props) {
+export function SplitView({ tab, onResize, onTabDrop, onSelect, onSplit, onZoom, onSwitch, renderPane }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const cancel = useRef<() => void>(undefined)
   useEffect(() => () => cancel.current?.(), [tab.panes])
@@ -84,6 +82,7 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
       tree,
     )
   }
+  const { preview, begin } = usePaneDrag(tab, layout, apply, onTabDrop)
   const resize = (d: Divider, ratio: number) => apply(replaceNode(layout, d.node, { ...d.node, ratio }))
   const startDrag = (d: Divider) => {
     cancel.current?.()
@@ -112,8 +111,6 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
     window.addEventListener('pointercancel', onUp)
     document.body.style.cursor = horizontal ? 'col-resize' : 'row-resize'
   }
-  const drag = useRef<() => void>(undefined)
-  useEffect(() => () => drag.current?.(), [tab.panes])
   return (
     <div ref={root} style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}>
       {tab.panes.map((pane) => {
@@ -122,33 +119,12 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
         return (
           <div
             data-pane
+            data-drag-source={preview?.source === pane.terminalId || undefined}
+            onPointerDownCapture={(e) => begin(e, pane.terminalId)}
             key={pane.terminalId}
-            data-pane-id={pane.terminalId}
             data-selected={active}
-            onPointerDownCapture={(e) => {
-              if (!onMove || !onDetach || tab.zoomed || tab.panes.length < 2 || !root.current) return
-              drag.current?.()
-              drag.current = dragPane(e.nativeEvent, {
-                root: root.current,
-                layout,
-                source: pane.terminalId,
-                onMove: (id, edge) =>
-                  onMove(
-                    pane,
-                    tab.panes.find((p) => p.terminalId === id)!,
-                    edge,
-                  ),
-                onDetach: (at) => onDetach(pane, at),
-              })
-            }}
             onKeyDownCapture={(e) => {
-              if (
-                e.defaultPrevented ||
-                !(e.target instanceof Element) ||
-                !e.target.closest('.xterm,.terminal-compose') ||
-                e.target.closest('[role=dialog]')
-              )
-                return
+              if (!acceptsShortcut(e)) return
               const action = paneShortcut(e.nativeEvent, navigator.platform.startsWith('Mac'))
               if (!action) return
               if (action === 'chat') {
@@ -188,6 +164,9 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
             }}
           >
             {renderPane(pane, active)}
+            {preview?.target?.id === pane.terminalId && (
+              <div aria-hidden className="pane-drop" data-edge={preview.target.edge} />
+            )}
             {onSplit && <SplitButton split={(direction) => onSplit(pane, direction)} />}
           </div>
         )

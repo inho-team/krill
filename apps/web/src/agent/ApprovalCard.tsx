@@ -42,6 +42,47 @@ export function ApprovalCard({
   }
   const pending = approval.state === 'pending'
   const selected = approval.options.find((o) => o.id === approval.selected)?.label ?? approval.selected
+  const details = () =>
+    !collapsed && (
+      <>
+        {description && (
+          <p className="approval-context" dir="auto">
+            {description}
+          </p>
+        )}
+        {reason && (
+          <p className="approval-context">
+            <strong>{t('agent.approvalReason')}:</strong> {reason}
+          </p>
+        )}
+        {requiredPath && (
+          <p className="approval-context">
+            <strong>{t('agent.approvalPath')}:</strong> <code>{requiredPath}</code>
+          </p>
+        )}
+        {approval.detail && (
+          <pre ref={detail} id={detailId} dir="auto" data-clamp={clamp || undefined}>
+            {approval.detail}
+          </pre>
+        )}
+      </>
+    )
+  const header = () => (
+    <div className="approval-header">
+      <ShieldQuestion size={14} aria-hidden />
+      <p>{approval.title}</p>
+      {(approval.detail || description || reason || requiredPath || pending) && (
+        <button
+          type="button"
+          aria-label={t(collapsed ? 'agent.expandApproval' : 'agent.collapseApproval')}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
+      )}
+    </div>
+  )
   return (
     <div
       className="approval-card"
@@ -50,44 +91,8 @@ export function ApprovalCard({
       data-item="approval"
       data-mobile={mobile || undefined}
     >
-      <div className="approval-header">
-        <ShieldQuestion size={14} aria-hidden />
-        <p>{approval.title}</p>
-        {(approval.detail || description || reason || requiredPath || pending) && (
-          <button
-            type="button"
-            aria-label={t(collapsed ? 'agent.expandApproval' : 'agent.collapseApproval')}
-            aria-expanded={!collapsed}
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          </button>
-        )}
-      </div>
-      {!collapsed && (
-        <>
-          {description && (
-            <p className="approval-context" dir="auto">
-              {description}
-            </p>
-          )}
-          {reason && (
-            <p className="approval-context">
-              <strong>{t('agent.approvalReason')}:</strong> {reason}
-            </p>
-          )}
-          {requiredPath && (
-            <p className="approval-context">
-              <strong>{t('agent.approvalPath')}:</strong> <code>{requiredPath}</code>
-            </p>
-          )}
-          {approval.detail && (
-            <pre ref={detail} id={detailId} dir="auto" data-clamp={clamp || undefined}>
-              {approval.detail}
-            </pre>
-          )}
-        </>
-      )}
+      {header()}
+      {details()}
       {pending ? (
         !collapsed &&
         (approval.options.length > 0 || clipped) && (

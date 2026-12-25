@@ -117,6 +117,11 @@ export const PlugIcon = (p: P) => (
     <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />
   </Svg>
 )
+export const BroomIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M19 4l-7 8M9.5 10.5l5 4.5-2 5.5L4 14zM8.5 17.5l1.5-2" />
+  </Svg>
+)
 export const PulseIcon = (p: P) => (
   <Svg {...p}>
     <path d="M3 12h4l3-8 4 16 3-8h4" />
@@ -275,6 +280,13 @@ export const CalendarIcon = (p: P) => (
   <Svg {...p}>
     <rect x="3" y="5" width="18" height="16" rx="3" />
     <path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2" />
+  </Svg>
+)
+/** 영상(레일의 Videos). */
+export const FilmIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="3" />
+    <path d="m10 9.5 4.5 2.5-4.5 2.5z" />
   </Svg>
 )
 export const SearchIcon = (p: P) => (

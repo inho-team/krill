@@ -1,3 +1,4 @@
+import { verifyTerminalKeys } from './verify-terminal-keys.js'
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
@@ -235,74 +236,7 @@ test('실제 출력에서 다음 결과와 이전 결과를 찾고 셸 입력으
 test('셸에서 보조키와 키보드 모드별 Enter 입력을 바이트로 확인한다', async ({ page }) => {
   test.skip(windows, 'POSIX의 tty와 termios를 사용한다.')
   await openScratchTerminal(page)
-  const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'))
-  // 입력을 명령으로 실행하지 않고 원시 바이트로 읽는다. 시험이 실패해도 시간 제한 뒤 셸 상태를 복원한다.
-  const probe = String.raw`import os, tty, termios, select
-saved = termios.tcgetattr(0)
-try:
-    tty.setraw(0)
-    for i,mode in enumerate(["", "\x1b[>4;2m", "\x1b[>1u", "\x1b[<u\x1b[>4;0m", "", ""]):
-        print(mode+"\r\nkey-ready-"+str(i),flush=True)
-        data=b""
-        while not data.endswith(b"!"):
-            if not select.select([0],[],[],12)[0]: raise TimeoutError()
-            data+=os.read(0,128)
-        print("\r\nkey-"+str(i)+"="+data.hex(),flush=True)
-finally:
-    print(("\x1b[<u" if i == 2 else "")+"\x1b[>4;0m",flush=True)
-    termios.tcsetattr(0,termios.TCSANOW,saved)`
-  await run(page, `python3 -c 'import base64;exec(base64.b64decode("${Buffer.from(probe).toString('base64')}"))'`)
-  const verify = async (i: number, keys: string[], bytes: string) => {
-    await expect(screenText(page)).toContainText('key-ready-' + i, { timeout: 12000 })
-    for (const key of keys) await page.keyboard.press(key)
-    await page.keyboard.insertText('!')
-    await expect(screenText(page)).toContainText('key-' + i + '=' + Buffer.from(bytes + '!').toString('hex'))
-  }
-  await verify(
-    0,
-    [
-      'Shift+Enter',
-      'Alt+ArrowLeft',
-      'Alt+ArrowRight',
-      'Control+Backspace',
-      ...(mac ? ['Meta+ArrowLeft', 'Meta+ArrowRight', 'Meta+Backspace', 'Meta+Delete'] : []),
-    ],
-    '\x1b\r\x1bb\x1bf\x17' + (mac ? '\x01\x05\x15\x0b' : ''),
-  )
-  await verify(1, ['Shift+Enter', 'Alt+Enter'], '\x1b[27;2;13~\x1b[27;3;13~')
-  await verify(2, ['Shift+Enter', 'Control+Enter', 'Alt+ArrowLeft'], '\x1b[13;2u\x1b[13;5u\x1b[1;3D')
-  await verify(3, ['Shift+Enter', 'Alt+ArrowRight'], '\x1b\r\x1bf')
-  // xterm이 조합 위치를 타이머로 갱신하기 전에 후속 키가 먼저 오는 상황을 재현한다.
-  for (const [i, shift] of [
-    [4, false],
-    [5, true],
-  ] as const) {
-    await expect(screenText(page)).toContainText('key-ready-' + i)
-    await page
-      .locator('.xterm textarea')
-      .last()
-      .evaluate((el, shiftKey) => {
-        const box = el as HTMLTextAreaElement
-        box.value = ''
-        box.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
-        box.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: '한글' }))
-        box.value = '한글'
-        box.setSelectionRange(2, 2)
-        box.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '한글' }))
-        for (const type of ['keydown', 'keyup'])
-          box.dispatchEvent(
-            new KeyboardEvent(type, {
-              key: 'Enter',
-              code: 'Enter',
-              keyCode: 13,
-              shiftKey,
-              bubbles: true,
-              cancelable: true,
-            }),
-          )
-      }, shift)
-    await verify(i, [], shift ? '한글\x1b\r' : '한글\r')
-  }
+  await verifyTerminalKeys(page, run)
 })
 
 test('시험 터미널의 칸 제목을 호스트에 저장하고 새로고침 뒤 자동 제목으로 되돌린다', async ({ page }) => {
@@ -519,4 +453,60 @@ test('실제 셸에 합성 기록을 연결해 20회 전환해도 셸과 읽던 
   }
   expect({ opened, writes, sent }).toEqual({ opened: 1, writes: initialWrites, sent: 0 })
   expect(await pid('after')).toBe(before)
+})
+
+test('탭을 분리하고 다시 합친 뒤 새로고침해도 같은 셸에 입력한다', async ({ page }) => {
+  test.setTimeout(90000)
+  let opens = 0
+  page.on('websocket', (socket) =>
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload === 'string' && payload.includes('"terminal.open"')) opens++
+    }),
+  )
+  await openScratchTerminal(page)
+  const active = page.locator('[data-tab][data-active=true]')
+  const origin = await active.getAttribute('data-tab')
+  const original = page.locator(`[data-tab="${origin}"]`)
+  await active.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Split right' }).click()
+  const panes = page.locator('[data-pane]:visible')
+  await expect(panes).toHaveCount(2)
+  const selected = page.locator('[data-pane][data-selected=true]:visible')
+  const term = selected.locator('[data-terminal]')
+  const id = await term.getAttribute('data-terminal')
+  const output = selected.locator('.xterm-rows')
+  async function probe(step: number) {
+    await expect(term).toHaveAttribute('data-terminal', id!, { timeout: 20000 })
+    await selected.locator('.xterm').click()
+    const command = windows
+      ? (step === 0 ? '$ptMove=$PID; $ptCount=40; ' : '') + '$ptCount++; if ($PID -eq $ptMove) { "alive-$ptCount" }'
+      : (step === 0 ? 'ptMove=$$; ptCount=40; ' : '') + '((ptCount+=1)); [ "$ptMove" = "$$" ] && echo alive-$ptCount'
+    await page.keyboard.insertText(command)
+    await page.keyboard.press('Enter')
+    await expect(output).toContainText('alive-' + (41 + step), { timeout: 15000 })
+    expect(opens).toBe(2)
+  }
+  await probe(0)
+  for (const detach of [true, false]) {
+    const box = (await original.boundingBox())!
+    await selected.locator('.pane-grip').hover()
+    await page.mouse.down()
+    await page.mouse.move(box.x + (detach ? box.width - 3 : box.width / 2), box.y + box.height / 2)
+    await expect(original).toHaveAttribute('data-pane-drop', detach ? 'after' : 'inside')
+    if (!detach) {
+      const preview = page.locator('[data-pane-preview]')
+      await expect(preview).toBeVisible()
+      const area = (await preview.boundingBox())!
+      await page.mouse.move(area.x + area.width / 2, area.y + 15)
+      await expect(preview.locator('.pane-drop')).toHaveAttribute('data-edge', 'top')
+    }
+    await page.mouse.up()
+    await expect(page.locator('[data-pane-preview]')).toHaveCount(0)
+    await expect(panes).toHaveCount(detach ? 1 : 2)
+    await probe(detach ? 1 : 2)
+  }
+  await page.reload()
+  await expect(panes).toHaveCount(2, { timeout: 20000 })
+  await probe(3)
+  expect((await selected.boundingBox())!.y).toBeLessThan((await panes.first().boundingBox())!.y)
 })

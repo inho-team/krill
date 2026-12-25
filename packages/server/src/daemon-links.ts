@@ -8,7 +8,7 @@ import * as z from 'zod'
 import { DaemonConnection } from './daemon-connection.js'
 import type { Store } from './store.js'
 
-/** krill 데몬 터미널의 id는 이 글자 뒤에 세션 id를 붙인 것이다. */
+/** Pitter 데몬 터미널의 id는 이 글자 뒤에 세션 id를 붙인 것이다. */
 export const TERMINAL_PREFIX = 'krill:'
 export const isDaemonTerminal = (terminalId: string) => terminalId.startsWith(TERMINAL_PREFIX)
 
@@ -57,7 +57,7 @@ export class UpdateFailed extends Error {
 /** 데몬에 화면을 켜고 끄라고 했지만 닿지 않았거나 데몬이 받지 않았다. */
 export class ScreenFailed extends Error {}
 
-/** 기기마다 krill 데몬을 하나까지 붙인다. 'state'와 'sessions'는 바뀐 기기의 id를 준다. */
+/** 기기마다 Pitter 데몬을 하나까지 붙인다. 'state'와 'sessions'는 바뀐 기기의 id를 준다. */
 export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; sessions: [hostId: string] }> {
   private readonly live = new Map<string, Live>()
   private readonly updating = new Set<string>()
