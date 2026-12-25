@@ -153,13 +153,32 @@ export function registerAgentLayoutTests() {
           await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}-${width}.png` })
       }
       await shot('queue')
-      // 데스크톱 목록은 작성창보다 양옆으로 6px씩 들어가고, 폰은 작성창과 폭이 같다.
+      // 데스크톱 행은 작성창에서 안쪽 여백 8px, 테두리 1px와 목록 여백 6px를 두고, 폰은 작성창과 폭이 같다.
       const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!
       const [card, input] = [await box('[data-queued]'), await box('[data-composer]')]
       expect(card.y + card.height).toBeLessThan(input.y)
-      const inset = width === 390 ? 0 : 6
+      const inset = width === 390 ? 0 : 15
       expect([card.x, card.width]).toEqual([input.x + inset, input.width - 2 * inset])
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+
+      if (width !== 390) {
+        const frame = await box('.queue-frame')
+        expect(frame.x - input.x).toBe(8)
+        expect(frame.y + frame.height - input.y).toBe(8)
+        const extras = cards.first().locator('.queue-extra')
+        const preview = cards.first().locator('.queue-text')
+        await page.mouse.move(0, 0)
+        await expect(extras).toHaveCSS('opacity', '0')
+        const before = await preview.boundingBox()
+        await cards.first().hover()
+        await expect(extras).toHaveCSS('opacity', '1')
+        expect(await preview.boundingBox()).toEqual(before)
+        await page.mouse.move(0, 0)
+        await cards.first().getByRole('button', { name: '고치기' }).focus()
+        await expect(extras).toHaveCSS('opacity', '1')
+        await page.getByRole('textbox').last().focus()
+        await expect(extras).toHaveCSS('opacity', '0')
+      }
 
       const act = async (id: string, name: string) => {
         const c = page.locator(`[data-queued="${id}"]`)

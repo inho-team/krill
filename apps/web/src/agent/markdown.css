@@ -620,6 +620,36 @@
   color: var(--muted);
   border: 1px solid var(--line2);
 }
+/* 단독 대기열은 아래쪽 8px가 작성창 모서리 뒤에 들어간다. 요청 카드가 끼면 분리한다. */
+.chat [data-queue][data-desktop] .queue-frame {
+  background: var(--chat-table-head);
+  border: 1px solid var(--chat-composer-line);
+  border-radius: 14px;
+  margin-top: 8px;
+}
+.chat-dock:not([data-prompts]) > [data-queue][data-desktop] .queue-frame {
+  margin: 8px 8px -16px;
+  border-radius: 14px 14px 0 0;
+  border-bottom: none;
+  padding-bottom: 8px;
+}
+.chat-dock:not([data-prompts]) > [data-queue][data-desktop] + div {
+  position: relative;
+  --chat-composer: color-mix(in srgb, var(--text) 4%, var(--bg));
+}
+.light .chat-dock:not([data-prompts]) > [data-queue][data-desktop] + div {
+  --chat-composer: var(--bg);
+}
+.chat .queue-line {
+  align-items: center;
+}
+.chat .queue-line:has([data-expanded]),
+.chat .queue-preview[data-expanded] {
+  align-items: flex-start;
+}
+.chat .queue-line:has([data-expanded]) .queue-symbol {
+  margin-top: 3px;
+}
 .chat .queue-fold,
 .chat .queue-preview,
 .chat .queue-tools,
@@ -640,7 +670,7 @@
 .chat .queue-fold svg,
 .chat .queue-symbol,
 .chat .queue-files {
-  color: var(--muted);
+  color: var(--chat-muted);
 }
 .chat .queue-preview {
   gap: 4px;
@@ -655,24 +685,44 @@
   font-size: 12px;
   line-height: 16px;
 }
-.chat .queue-preview button {
+.chat .queue-tools > button[aria-expanded] {
   flex: none;
   width: 24px;
   height: 24px;
   display: grid;
   place-items: center;
-  color: var(--muted);
+  color: var(--chat-muted);
   border-radius: 8px;
 }
 .chat .queue-tools {
+  position: relative;
   flex: none;
   gap: 1px;
 }
-.chat .queue-tools button:first-child {
-  order: 1;
+/* 숨긴 단추가 말줄임 위치를 바꾸지 않도록 글 위에 겹친다. */
+.chat .queue-extra {
+  position: absolute;
+  right: calc(100% + 1px);
+  display: flex;
+  gap: 1px;
+}
+.chat .queue-preview {
+  --tools-width: 49px;
+}
+.chat .queue-preview:has(.queue-extra > :only-child) {
+  --tools-width: 24px;
+}
+.chat .queue-preview[data-expanded] .queue-text {
+  padding-right: var(--tools-width);
+}
+.chat [data-queued]:is(:hover, :focus-within) .queue-line .queue-preview:not([data-expanded]) .queue-text {
+  mask-image: linear-gradient(
+    to left,
+    transparent calc(var(--tools-width) + 1px),
+    black calc(var(--tools-width) + 17px)
+  );
 }
 .chat .queue-fold:hover,
-.chat .queue-preview button:hover,
 .chat .queue-tools button:hover {
   background: var(--chat-chip);
 }
@@ -682,11 +732,9 @@
 .chat [data-queued]:focus-within .queue-grip {
   opacity: 1;
 }
-@media (hover: hover) {
-  .chat [data-queued]:not(:hover, :focus-within) .queue-tools button:not(:first-child) {
-    opacity: 0 !important;
-    pointer-events: none;
-  }
+.chat [data-queued]:not(:hover, :focus-within) .queue-extra {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .chat [data-before-tool] {
