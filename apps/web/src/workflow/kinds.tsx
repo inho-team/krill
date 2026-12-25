@@ -1,9 +1,7 @@
 import {
-  NODE_KINDS,
   nodeGroup,
   type Member,
   type NodeGroup,
-  type NodeKind,
   type RunStatus,
   type RunStep,
   type WorkflowNode,
@@ -20,77 +18,8 @@ export const GROUP_COLOR: Record<NodeGroup, string> = {
 /** 모바일 단계 글리프(시안 5.15절). */
 export const GROUP_GLYPH: Record<NodeGroup, string> = { trigger: '▶', agent: 'A', flow: '∥', human: '!', action: '→' }
 
-/** 새 노드의 기본 설정. */
-const DEFAULT_CONFIG: Record<NodeKind, Record<string, unknown>> = {
-  'trigger.ticket': { event: 'status', status: 'progress' },
-  'trigger.pr': {},
-  'trigger.schedule': { daily: '09:00' },
-  'trigger.webhook': {},
-  'trigger.manual': {},
-  'agent.assign': {
-    chatOnly: false,
-    who: 'assignee',
-    instructions: '{{ticket.key}} · {{ticket.title}}\n\n{{ticket.body}}',
-  },
-  'agent.review': {
-    chatOnly: false,
-    who: 'lead',
-    instructions: 'Review the changes for {{ticket.key}} and leave fixes as comments.',
-  },
-  'agent.lead': {
-    chatOnly: false,
-    who: 'lead',
-    instructions: 'Split {{ticket.title}} into parts and hand them to the team.',
-  },
-  'flow.condition': { field: 'tag', equals: '' },
-  'flow.parallel': {},
-  'flow.loop': { max: 3 },
-  'flow.wait': { seconds: 60 },
-  'human.check': { prompt: 'Approve?' },
-  'human.ask': { prompt: 'Which way?', options: ['A', 'B'] },
-  'action.git': { who: 'previous' },
-  'action.pr': { who: 'previous', base: 'main' },
-  'action.status': { status: 'review' },
-  'action.shell': { who: 'previous', command: '' },
-  'action.notify': { text: '{{ticket.key}} · {{ticket.title}}' },
-  'action.http': { url: '' },
-  'action.video': { episode: '', final: false, timeoutMin: 60 },
-}
-
-export const RUNNABLE = new Set<string>(NODE_KINDS.filter((k) => k.runnable).map((k) => k.kind))
-
-/** 갈래 노드가 낼 수 있는 결과(선 라벨). */
-export function outcomes(n: WorkflowNode): string[] {
-  if (n.kind === 'human.check') return ['Approve', 'Reject']
-  if (n.kind === 'human.ask') return Array.isArray(n.config.options) ? n.config.options.map(String) : []
-  if (n.kind === 'flow.condition') return ['yes', 'no']
-  if (n.kind === 'flow.loop') return ['again', 'done']
-  return []
-}
-
 /** 되돌림·실패 쪽 선(빨간 점선). */
 export const isBackLabel = (label?: string) => !!label && /^(reject|no|again|fail)/i.test(label)
-
-export function newNode(kind: NodeKind, title: string, nodes: WorkflowNode[], at?: { x: number; y: number }) {
-  let i = nodes.length + 1
-  while (nodes.some((n) => n.id === `s${i}`)) i++
-  // 옆 칸, 다음 줄로 옮기며 다른 단계와 겹치지 않는 자리를 찾는다.
-  const free = (x: number, y: number) => !nodes.some((n) => Math.abs(n.x - x) < 260 && Math.abs(n.y - y) < 120)
-  let spot = at
-  for (let k = nodes.length; !spot; k++) {
-    const c = { x: 24 + (k % 3) * 290, y: 60 + Math.floor(k / 3) * 150 }
-    if (free(c.x, c.y)) spot = c
-  }
-  return {
-    id: `s${i}`,
-    kind,
-    title,
-    sub: '',
-    x: spot.x,
-    y: spot.y,
-    config: structuredClone(DEFAULT_CONFIG[kind]),
-  } satisfies WorkflowNode
-}
 
 /** 노드에 맡긴 팀원(지정 팀원일 때만). */
 export function nodeMember(n: WorkflowNode, members: Member[]): Member | undefined {

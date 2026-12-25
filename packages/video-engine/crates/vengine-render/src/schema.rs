@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 pub use vengine_core::kind::Field;
 
 use vengine_core::kind::field as f;
+use vengine_overlay::schema as overlay;
 
 pub const DOC: &str = "vengine schema <종류> --json";
 
@@ -54,7 +55,7 @@ pub const EPISODE: &[Field] = &[
         "overlays",
         "배열",
         false,
-        "장면 경계를 넘는 오버레이(장면 overlays와 같은 항목)",
+        "장면 경계를 넘는 오버레이(`vengine schema overlay`)",
     ),
 ];
 
@@ -117,7 +118,7 @@ pub const SCENE: &[Field] = &[
         "overlays",
         "배열",
         false,
-        "장면 위·자막 아래 글자·표지·강조(모든 종류)",
+        "장면 위·자막 아래 글자·표지·강조(모든 종류). 항목은 `vengine schema overlay`",
     ),
     f(
         "transition",
@@ -136,6 +137,7 @@ fn find(kind: &str) -> Result<Value, String> {
         "episode" => Ok(json!({"name": "episode", "fields": fields_json(EPISODE)})),
         "line" | "lines" => Ok(json!({"name": "line", "fields": fields_json(LINE)})),
         "scene" | "scenes" => Ok(json!({"name": "scene", "fields": fields_json(SCENE), "kinds": crate::registry::kinds().iter().map(|k| k.name).collect::<Vec<_>>()})),
+        "overlay" | "overlays" => Ok(overlay_json()),
         k => crate::registry::kinds()
             .iter()
             .find(|x| x.name == k)
@@ -143,8 +145,27 @@ fn find(kind: &str) -> Result<Value, String> {
                 json!({"name": x.name, "desc": x.desc, "common": fields_json(SCENE), "fields": fields_json(x.fields),
                        "example": serde_json::from_str::<Value>(x.example).unwrap_or(Value::Null)})
             })
-            .ok_or_else(|| format!("알 수 없는 종류: {k} (episode, line, scene, {})", names())),
+            .ok_or_else(|| unknown(k)),
     }
+}
+
+fn unknown(kind: &str) -> String {
+    format!(
+        "알 수 없는 종류: {kind} (episode, line, scene, overlay, {})",
+        names()
+    )
+}
+
+fn overlay_json() -> Value {
+    let types: Vec<Value> = overlay::DEFS
+        .iter()
+        .map(|d| {
+            json!({"name": d.name, "desc": d.desc, "fields": fields_json(d.fields),
+                   "example": serde_json::from_str::<Value>(d.example).unwrap_or(Value::Null)})
+        })
+        .collect();
+    json!({"name": "overlay", "desc": "episode와 장면의 overlays 항목. 종류(type)마다 common과 fields를 함께 쓴다",
+           "common": fields_json(overlay::COMMON), "types": types})
 }
 
 fn names() -> String {
@@ -204,13 +225,19 @@ pub fn to_text(kind: Option<&str>) -> Result<String, String> {
         Some("episode") => s.push_str(&table("episode(최상위)", EPISODE)),
         Some("line" | "lines") => s.push_str(&table("line(lines 항목)", LINE)),
         Some("scene" | "scenes") => s.push_str(&table("scene(장면 공통)", SCENE)),
+        Some("overlay" | "overlays") => {
+            s.push_str(&table("overlay(overlays 항목 공통)", overlay::COMMON));
+            for d in overlay::DEFS {
+                s.push('\n');
+                s.push_str(&table(&format!("{} — {}", d.name, d.desc), d.fields));
+                s.push_str(&format!("  예시  {}\n", d.example));
+            }
+        }
         Some(k) => {
             let x = crate::registry::kinds()
                 .iter()
                 .find(|x| x.name == k)
-                .ok_or_else(|| {
-                    format!("알 수 없는 종류: {k} (episode, line, scene, {})", names())
-                })?;
+                .ok_or_else(|| unknown(k))?;
             s.push_str(&table(
                 &format!(
                     "{} — {} (장면 공통 필드 kind·lines·signature·screen·overlays·transition 외)",
@@ -282,6 +309,22 @@ mod tests {
         }
         assert!(to_text(Some("없는종류")).is_err());
         assert!(to_text(None).unwrap().contains("chart"));
+        assert!(to_text(Some("없는종류")).unwrap_err().contains("overlay"));
         assert_eq!(to_json(Some("map")).unwrap()["fields"][0]["name"], "camera");
+    }
+
+    #[test]
+    fn overlay_schema_shows_every_type() {
+        for name in ["overlay", "overlays"] {
+            let v = to_json(Some(name)).unwrap();
+            assert_eq!(v["name"], "overlay");
+            assert_eq!(v["common"][1]["name"], "at");
+            let types = v["types"].as_array().unwrap();
+            assert_eq!(types.len(), overlay::DEFS.len());
+            assert_eq!(types[0]["name"], "text");
+            assert_eq!(types[0]["example"]["type"], "text");
+            let text = to_text(Some(name)).unwrap();
+            assert!(overlay::DEFS.iter().all(|d| text.contains(d.name)));
+        }
     }
 }

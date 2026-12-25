@@ -497,8 +497,7 @@ pub struct Draft {
     pub total: f32,
 }
 
-/// 내레이션 전 확인용 임시 WAV를 쓴다. 문장마다 `draft_secs` 길이의 조용한 220Hz 음(−34 dBFS, 앞뒤 20ms 페이드,
-/// 48kHz 모노 16비트 — `Timeline::build`·`narration_track`이 읽는 형식)과 어림 `<id>.words.json`.
+/// 내레이션 전 확인용 임시 WAV를 쓴다. 문장마다 `draft_secs` 길이의 무음(48kHz 모노 16비트 — `Timeline::build`·`narration_track`이 읽는 형식)과 어림 `<id>.words.json`.
 pub fn draft(episode: &Path, out: Option<&Path>, cps: f32) -> Result<Draft> {
     let ep = load_episode(episode)?;
     if ep.lines.is_empty() {
@@ -515,19 +514,11 @@ pub fn draft(episode: &Path, out: Option<&Path>, cps: f32) -> Result<Draft> {
         )));
     }
     std::fs::create_dir_all(&dir)?;
-    let amp = 10f32.powf(-34.0 / 20.0);
-    let fade = (0.02 * RATE as f32) as usize;
     let mut lines = Vec::new();
     for l in &ep.lines {
         let secs = draft_secs(&l.narration, cps);
         let n = (secs * RATE as f32).round() as usize;
-        let samples: Vec<f32> = (0..n)
-            .map(|i| {
-                let env = (i.min(n - 1 - i) as f32 / fade as f32).min(1.0);
-                amp * env * (i as f32 * 220.0 * std::f32::consts::TAU / RATE as f32).sin()
-            })
-            .collect();
-        write_wav(&samples, &dir.join(format!("{}.wav", l.id)))?;
+        write_wav(&vec![0.0; n], &dir.join(format!("{}.wav", l.id)))?;
         words::save(&dir, &draft_words(&l.id, &l.narration, secs))?;
         lines.push((l.id.clone(), secs));
     }
