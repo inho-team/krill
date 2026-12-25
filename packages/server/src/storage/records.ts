@@ -1,4 +1,4 @@
-import type { BotTool, CliTaskState, ToolFiles } from '@pitter/protocol'
+import type { BotTool, CliTaskState, Connection, HostKey, ToolFiles } from '@pitter/protocol'
 
 /** 저장하는 맡긴 일. */
 export type SavedTask = {
@@ -51,3 +51,9 @@ export type SavedTask = {
 export type SavedTool = BotTool
 /** 판 하나의 파일. id는 `도구:번호`다. */
 export type SavedToolFiles = { toolId: string; n: number; files: ToolFiles }
+
+export type SavedConnection = Omit<Connection, 'saved'>
+export type SecretName = 'password' | 'privateKey' | 'passphrase'
+/** 잠근 값(base64). 평문은 저장하지 않는다. */
+export type SavedSecrets = { id: string } & Partial<Record<SecretName, string>>
+export type SavedHostKey = { id: string; key: HostKey; trustedAt: number }

@@ -1,0 +1,25 @@
+[package]
+name = "vengine-map"
+version.workspace = true
+edition.workspace = true
+
+[features]
+footage = ["dep:vengine-footage"]
+
+[dependencies]
+vengine-core = { path = "../../vengine-core" }
+vengine-text = { path = "../../vengine-text" }
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia.workspace = true
+image.workspace = true
+vengine-image = { path = "../../vengine-image" }
+vengine-footage = { path = "../vengine-footage", optional = true }
+tiff = "0.9"
+polylabel = "3.3"
+geo-types = "0.7"
+
+[dev-dependencies]
+tempfile.workspace = true
+tiff = "0.9"
+hound.workspace = true

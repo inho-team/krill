@@ -20,6 +20,8 @@ import { mountFileRoutes, type HeldFiles } from './agent-files.js'
 import { mountSpeechRoutes } from './speech-routes.js'
 import { mountVisualRoutes, type ReadImage } from './visual-routes.js'
 import { toApiError, cookieValue, sameToken } from './shared/http.js'
+import { mountVideoFileRoute, mountVideoRoutes } from './video-routes.js'
+import type { VideoService } from './video.js'
 
 function tokenFrom(header: string | undefined, cookie: string | undefined): string | undefined {
   if (header?.startsWith('Bearer ')) return header.slice(7)
@@ -54,6 +56,8 @@ export type ApiOptions = {
   runner: WorkflowRunner
   /** 채팅 메시지에 붙인 그림. */
   chatImage: ReadImage
+  /** 영상 엔진. */
+  video?: VideoService
   /** 기기 칸(시뮬레이터·에뮬레이터). */
   devices?: DeviceService
   /** 폰(외부 리스너)에서 온 요청이다. 기기 화면을 폰 크기로 연다. */
@@ -101,6 +105,8 @@ export function mountHostAdminRoutes(app: Hono, hosts: HostsService, log: (line:
 export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   const app = new Hono()
   opts.before?.(app)
+  // 산출물 주소는 토큰이 곧 인증이라 인증 미들웨어 밖에 둔다.
+  if (opts.video) mountVideoFileRoute(app, opts.video)
   app.use('/api/*', async (c, next) => {
     if (!opts.auth(c)) return c.json({ code: 'unauthorized', message: '인증이 필요하다.' } satisfies ApiError, 401)
     await next()
@@ -141,5 +147,6 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   if (opts.botTools) mountBotTools(app, opts.botTools, opts.botToolsUnlocked)
   mountTeamsRoutes(app, opts.teams, opts.tickets)
   mountWorkflowRoutes(app, opts.workflows, opts.runner)
+  if (opts.video) mountVideoRoutes(app, opts.video)
   return app
 }

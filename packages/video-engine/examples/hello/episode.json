@@ -1,0 +1,47 @@
+{
+  "channel": "example",
+  "format": { "aspect": "16:9", "fps": 30 },
+  "timing": { "lead_in": 0, "outro": 1.0 },
+  "lines": [
+    { "id": "n01", "narration": "영상 엔진은 무엇으로 영상을 만들까요?" },
+    { "id": "n02", "narration": "장면을 적은 파일 하나와 문장별 음성 파일이 재료입니다." },
+    { "id": "n03", "narration": "검사, 미리보기, 렌더 세 단계를 거치면 영상이 나옵니다." },
+    { "id": "n04", "narration": "장면 종류는 열 가지이고, 차트도 그중 하나입니다." }
+  ],
+  "scenes": [
+    { "kind": "card", "lines": ["n01"], "heading": "무엇으로 영상을 만들까?" },
+    {
+      "kind": "board",
+      "lines": ["n02"],
+      "items": [
+        { "type": "text", "text": "episode.json", "x": 0.12, "y": 0.3, "at": "n02.start" },
+        { "type": "text", "text": "audio/n01.wav …", "x": 0.12, "y": 0.5, "at": "n02.start+1.0" }
+      ]
+    },
+    {
+      "kind": "flow",
+      "lines": ["n03"],
+      "nodes": [
+        { "id": "a", "label": "검사" },
+        { "id": "b", "label": "미리보기" },
+        { "id": "c", "label": "렌더" }
+      ],
+      "edges": [
+        { "from": "a", "to": "b" },
+        { "from": "b", "to": "c" }
+      ]
+    },
+    {
+      "kind": "chart",
+      "lines": ["n04"],
+      "type": "bar",
+      "source": "예제 데이터",
+      "data": [
+        { "label": "지도", "value": 3 },
+        { "label": "차트", "value": 5 },
+        { "label": "문서", "value": 2 }
+      ]
+    },
+    { "kind": "title", "text": "끝" }
+  ]
+}
