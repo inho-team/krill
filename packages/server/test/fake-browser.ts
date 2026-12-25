@@ -1,5 +1,5 @@
 import type { Cdp } from '@pitter/browser'
-import type { BrowserHost, BrowserHostEvents } from '../src/browser/browser.js'
+import type { BrowserHost, BrowserHostEvents } from '../src/browser/browser-host.js'
 
 /** 부른 일을 적어 두는 가짜 페이지 호스트. */
 export function fakeBrowser() {
@@ -11,9 +11,37 @@ export function fakeBrowser() {
     bind: (e) => {
       events = e
     },
-    open: (p) => void calls.push(`open ${p.pageId} ${p.owner} ${p.url}`),
+    open: (p) =>
+      void calls.push(
+        `open ${p.pageId} ${p.owner} ${p.url}${p.profile ? ` in ${p.profile}` : ''}${p.doc ? ' doc' : ''}${p.via ? ` via ${p.via}` : ''}`,
+      ),
     navigate: (id, url) => void calls.push(`navigate ${id} ${url}`),
     back: (id) => void calls.push(`back ${id}`),
+    act: (id, a) => {
+      calls.push(`act ${id} ${JSON.stringify(a)}`)
+      if (a.do === 'find') return Promise.resolve({ active: 1, total: 3 })
+    },
+    identify: () => void calls.push('identify'),
+    display: (id, d) => void calls.push(`display ${id} ${JSON.stringify(d)}`),
+    icon: async (url, at) => {
+      calls.push(`icon ${url}${at?.via ? ` via ${at.via}` : ''}`)
+      return { type: 'image/png', data: new Uint8Array([1, 2, 3]) }
+    },
+    clearData: async (profile) => void calls.push(`clear data${profile ? ` ${profile}` : ''}`),
+    addPasswords: async (rows, profile) => {
+      calls.push(
+        `add passwords ${rows.map((r) => `${r.url} ${r.username}=${r.password}`).join(', ')} in ${profile ?? 'default'}`,
+      )
+      return { imported: rows.length, duplicates: 0, conflicts: 0, invalid: 0 }
+    },
+    addCookies: async (cookies, profile) => {
+      calls.push(
+        `add cookies ${cookies.map((c) => `${c.domain} ${c.name}=${c.value}`).join(', ')} in ${profile ?? 'default'}`,
+      )
+      return cookies.length
+    },
+    dropProfile: async (id) => void calls.push(`drop profile ${id}`),
+    download: (id, a) => void calls.push(`download ${id} ${a}`),
     reload: (id) => void calls.push(`reload ${id}`),
     close: (id) => void calls.push(`close ${id}`),
     cdp: async () => ({ send: async () => ({}), on: () => () => {} }),
@@ -21,8 +49,8 @@ export function fakeBrowser() {
       calls.push(`inspect ${id}`)
       return { cdp: inspected, done: () => void calls.push(`inspect done ${id}`) }
     },
-    holdMouse: (id) => {
-      calls.push(`hold ${id}`)
+    holdMouse: (id, keys) => {
+      calls.push(`hold ${id}${keys ? ' keys' : ''}`)
       return { onPress: () => {}, done: () => void calls.push(`release ${id}`) }
     },
     focus: (id) => void calls.push(`focus ${id}`),

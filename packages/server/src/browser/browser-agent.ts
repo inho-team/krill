@@ -14,8 +14,10 @@ import {
   parseTicketKey,
   type BrowserActivity,
   type BrowserAsk,
+  type BrowserMark,
   type BrowserPage,
   type BrowserPageAction,
+  type BrowserPickStep,
   type BrowserPrompt,
   type BrowserReceipt,
   type BrowserSpaceView,
@@ -37,6 +39,8 @@ export type Driver = {
   input(m: PageInput): void
   /** 사용자가 요소 하나를 고르게 한다. */
   pickOne(signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined>
+  stepOne(step: BrowserPickStep): Promise<Picked | undefined>
+  mark(marks: BrowserMark[]): Promise<void>
   dispose(): void
   /** 답을 기다리는 경고 창. */
   readonly waitingDialog?: { type: string; message: string } | undefined
@@ -88,6 +92,9 @@ const RESUME_MS = 5000
 const REOPENED =
   '쉬는 동안 내렸던 페이지를 다시 열었다. 입력하던 내용은 사라졌고 요소 번호도 바뀌었다. snapshot으로 다시 읽는다.'
 
+const PASSKEY = (from: string) =>
+  `${from}에서 패스키나 보안 키를 기다린다. 대신할 수 없다. handoff로 사용자에게 부탁하거나 dismissDialog()로 취소한다.`
+
 /** 에이전트 공간의 실행과 동작. 누가 언제 무엇을 해도 되는지는 여기서만 정한다. */
 export class BrowserAgents {
   private readonly spaces = new Map<string, Space>()
@@ -100,6 +107,8 @@ export class BrowserAgents {
   prompt: (pageId: string, p: Prompt) => Promise<boolean | string | number[] | undefined> = async () => undefined
   /** 원격 화면에 잠깐 알린다. */
   notice: (pageId: string, code: 'file') => void = () => {}
+  /** 곧 조작할 자리를 보는 화면에 알린다. 보는 화면이 없으면 undefined. BrowserScreens가 넣는다. */
+  aim: (pageId: string, p: { x: number; y: number; press: boolean }) => Promise<void> | undefined = () => undefined
 
   constructor(
     private readonly opts: {
@@ -340,6 +349,16 @@ export class BrowserAgents {
     return this.pickable(pageId) ? d.pickOne(signal, mouse) : undefined
   }
 
+  async stepOne(pageId: string, step: BrowserPickStep): Promise<Picked | undefined> {
+    const d = await this.driver(pageId)
+    return this.pickable(pageId) ? d.stepOne(step) : undefined
+  }
+
+  async mark(pageId: string, marks: BrowserMark[]): Promise<void> {
+    const d = await this.driver(pageId)
+    if (this.pickable(pageId)) await d.mark(marks)
+  }
+
   /** 페이지를 원격 화면의 크기로 바꾼다. */
   resize(id: string, size: { width: number; height: number }): void {
     if (this.remote(id)) this.opts.browser.resize(id, size)
@@ -532,6 +551,9 @@ export class BrowserAgents {
         ? { ...input.action, url: this.opts.browser.checkAddress(input.action.url) }
         : input.action
     const page = this.page(s, input.page)
+    // 패스키 요청은 크롬이라면 창으로 떴을 것이다. 에이전트는 취소만 할 수 있다.
+    if (action.do === 'dialog' && !action.accept && !(await this.dialogOf(page.id)))
+      if (this.opts.browser.cancelPasskey(s.id, page.id)) return { receipt: {} }
     const notes: string[] = []
     if (page.sleeping) {
       this.opts.browser.wakePage(s.id, page.id)
@@ -540,6 +562,8 @@ export class BrowserAgents {
       notes.push(REOPENED)
     }
     const r = await this.drive(s, page.id, action, signal)
+    const asked = this.find(s, page.id)?.passkey
+    if (asked) notes.push(PASSKEY(asked.from))
     const all = [...notes, ...(r.receipt.notes ?? [])]
     return { receipt: { ...r.receipt, ...(all.length ? { notes: all } : {}) } }
   }
@@ -564,11 +588,15 @@ export class BrowserAgents {
     }
   }
 
+  private async dialogOf(pageId: string) {
+    return (await this.drivers.get(pageId)?.catch(() => undefined))?.waitingDialog
+  }
+
   /** 새 창의 경고 창은 그 창을 연 페이지까지 멈춘다. 어디에 답해야 하는지 알린다. */
   private async dialogElsewhere(s: Space, pageId: string): Promise<ActionError | undefined> {
     for (const { id } of this.opts.browser.pagesOf(s.id)) {
       if (id === pageId) continue
-      const d = (await this.drivers.get(id)?.catch(() => undefined))?.waitingDialog
+      const d = await this.dialogOf(id)
       if (d)
         return new ActionError(
           'dialog_open',
@@ -596,6 +624,7 @@ export class BrowserAgents {
             return typeof v === 'boolean' ? undefined : v
           },
           onFile: () => this.notice(pageId, 'file'),
+          onAim: (p) => this.aim(pageId, p),
         }),
       )
       this.drivers.set(pageId, d)

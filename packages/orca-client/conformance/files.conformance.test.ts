@@ -133,3 +133,15 @@ test('파일의 구간을 바이트 그대로 읽는다', { timeout: 60_000 }, a
   expect(await chunk('한글 폴더', 0, 10)).toBeUndefined()
   await expect(chunk('한글 폴더/shot #1.png', 0, FILE_CHUNK_BYTES + 1)).rejects.toThrow()
 })
+
+test('미리보는 문서의 폴더와 허락한 폴더만 읽는다', async () => {
+  await put('docs/a.html', '<img src="../art/i.txt">')
+  await put('docs/b.css', 'body{}')
+  await put('art/i.txt', '0123456789')
+  const chunk = (path: string, roots: string[] = [], offset = 0, length = 1024) =>
+    orcaFiles.docChunk(conn, wt, { path, entry: 'docs/a.html', roots, offset, length })
+  expect(await chunk('docs/b.css')).toMatchObject({ size: 6, bytes: Buffer.from('body{}') })
+  expect(await chunk('art/i.txt')).toBe('denied')
+  expect(await chunk('art/i.txt', ['art'], 2, 3)).toMatchObject({ size: 10, bytes: Buffer.from('234') })
+  expect(await chunk('docs/none.css')).toBe('missing')
+})

@@ -95,6 +95,7 @@ export function SettingsDialog(props: Props & { store?: PitterStore; pluginRevie
           section === 'editor' ||
           section === 'conversation' ||
           section === 'review' ||
+          section === 'emulator' ||
           section === 'terminal') && <PreferencePanel page={section} local={props.local} />}
         {section === 'conversation' && props.local && (
           <section className="prefs-group" data-setting="chatPermissions" style={{ display: 'grid', gap: 12 }}>

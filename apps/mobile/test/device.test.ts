@@ -56,6 +56,16 @@ function rig(over: { needsH264?: boolean; open?: () => Promise<string> } = {}) {
   return { session, sockets, toPage, opened, status, hear, settle }
 }
 
+test('영상 부탁은 그림이 나오기 전에도 보낸다', async () => {
+  const r = rig()
+  r.session.start()
+  r.session.fromPage({ type: 'ready', h264: false })
+  await r.settle()
+  r.session.fromPage({ type: 'send', input: { type: 'rotate' } })
+  r.session.fromPage({ type: 'send', input: { type: 'video', want: 'jpeg' } })
+  expect(r.sockets[0]!.sent).toEqual([JSON.stringify({ type: 'video', want: 'jpeg' })])
+})
+
 test('세션을 열어 붙고, 서버가 live라고 하고 그림까지 그려야 live다', async () => {
   const r = rig()
   r.session.start()
@@ -63,7 +73,7 @@ test('세션을 열어 붙고, 서버가 live라고 하고 그림까지 그려�
   r.session.fromPage({ type: 'ready', h264: true })
   await r.settle()
   expect(r.opened).toEqual(['s1'])
-  expect(r.toPage).toEqual([{ type: 'open' }])
+  expect(r.toPage).toEqual([{ type: 'open', jpeg: true }])
 
   r.hear(r.status('live'))
   expect(r.session.view.state).toBe('starting')

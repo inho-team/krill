@@ -1,4 +1,3 @@
-import type { ScrcpyPacket, ScrcpySession } from '@pitter/orca-client'
 import { encodeDeviceFrame, type DeviceFrameKind } from '@pitter/protocol'
 import { setState, type Frame, type Session, type ViewerQueue } from './device-session.js'
 import { jpegSize } from './mjpeg.js'
@@ -15,26 +14,34 @@ const bytesOf = (q: Frame[]) => q.reduce((n, f) => n + f.bytes.length, 0)
 export function onJpeg(s: Session, gen: number, jpeg: Buffer): void {
   if (s.closed || gen !== s.gen) return
   const size = jpegSize(jpeg)
-  if (size && (size.width !== s.size?.width || size.height !== s.size?.height)) {
-    s.size = size
-    // 입력 연결까지 끝나야 live다. 그 전이면 크기만 기억한다.
-    if (s.state.state === 'live') setState(s, { state: 'live', ...size })
-  }
+  // 둘 다 받을 때는 H.264의 크기를 알린다(두 그림의 크기가 다르면 상태가 번갈아 바뀐다).
+  if (size && !s.video?.h264) resize(s, size)
   const f: Frame = { kind: 1, bytes: encodeDeviceFrame(1, size?.width ?? 0, size?.height ?? 0, Date.now(), jpeg) }
   s.lastJpeg = f
-  s.lastJpegAt = Date.now()
+  s.lastFrameAt = Date.now()
   for (const q of s.viewers) {
+    if (!q.jpeg && s.video?.h264Path) continue
     q.queue = [f]
     flush(q)
   }
 }
 
-export function onH264(s: Session, gen: number, sc: ScrcpySession, p: ScrcpyPacket): void {
-  if (s.closed || gen !== s.gen) return
-  if (sc.width !== s.state.width || sc.height !== s.state.height)
-    setState(s, { state: 'live', width: sc.width, height: sc.height })
-  const kind: DeviceFrameKind = p.kind === 'config' ? 2 : p.kind === 'key' ? 3 : 4
-  const f: Frame = { kind, bytes: encodeDeviceFrame(kind, sc.width, sc.height, p.ptsMs, p.data) }
+export function resize(s: Session, size: { width: number; height: number }): void {
+  if (size.width === s.size?.width && size.height === s.size.height) return
+  s.size = size
+  // 입력 연결까지 끝나야 live다. 그 전이면 크기만 기억한다.
+  if (s.state.state === 'live') setState(s, { state: 'live', ...size })
+}
+
+export function pushH264(
+  s: Session,
+  what: 'config' | 'key' | 'delta',
+  size: { width: number; height: number },
+  ptsMs: number,
+  data: Uint8Array,
+): void {
+  const kind: DeviceFrameKind = what === 'config' ? 2 : what === 'key' ? 3 : 4
+  const f: Frame = { kind, bytes: encodeDeviceFrame(kind, size.width, size.height, ptsMs, data) }
   // 새 화면용 캐시
   if (kind === 2) s.config = f
   else if (kind === 3) {
@@ -48,6 +55,7 @@ export function onH264(s: Session, gen: number, sc: ScrcpySession, p: ScrcpyPack
     }
   }
   for (const q of s.viewers) {
+    if (q.jpeg) continue
     if (kind === 2) q.queue.push(f)
     else if (kind === 3) {
       // 키프레임 앞의 밀린 프레임은 필요 없다. 아직 못 보낸 config만 남긴다.
@@ -60,6 +68,7 @@ export function onH264(s: Session, gen: number, sc: ScrcpySession, p: ScrcpyPack
       if (bytesOf(q.queue) > H264_QUEUE_LIMIT) {
         q.queue = q.queue.filter((x) => x.kind !== 4)
         q.dropping = true
+        s.video?.behind(q)
       }
     }
     flush(q)

@@ -7,6 +7,7 @@ import type { CalendarService } from './schedule/calendar.js'
 export { GoogleCalendar, type GoogleAuth } from './schedule/google-calendar.js'
 export { CalendarAuthError } from './schedule/calendar.js'
 import { remind } from './schedule/schedule.js'
+import { homedir } from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -14,10 +15,13 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
-import { BrowserService, type BrowserHost, type PageConsole } from './browser/browser.js'
+import { BrowserRoutes } from './browser/browser-route.js'
+import type { BrowserHost, PageConsole } from './browser/browser-host.js'
+import { BrowserService } from './browser/browser.js'
 import { BrowserError } from './browser/browser-url.js'
 import { BrowserAgents } from './browser/browser-agent.js'
 import { BrowserScreens } from './browser/browser-screen.js'
+import { BrowserImporter } from './browser/browser-import/index.js'
 import { BrowserPicker } from './browser/browser-pick.js'
 import { BrowserSessions } from './browser/browser-sessions.js'
 import { mountBrowserRoutes } from './browser/browser-routes.js'
@@ -103,7 +107,10 @@ export type { OrcaDeps } from './orca/orca-deps.js'
 /** 데스크톱이 함께 싣는 scrcpy jar를 확인할 때 쓴다. */
 export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@pitter/orca-client'
 export type { BrowserAgents } from './browser/browser-agent.js'
-export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser/browser.js'
+export { ROUTE_HEADER, type RouteFailure, type RouteProxy } from './browser/browser-route.js'
+export type { BrowserHost, BrowserHostEvents } from './browser/browser-host.js'
+export type { BrowserService } from './browser/browser.js'
+export { siteOf } from './browser/browser-site.js'
 
 export type PitterServerOptions = {
   calendar?: CalendarService
@@ -152,6 +159,8 @@ export type PitterServerOptions = {
   usagePollMs?: number
   /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
   browser?: BrowserHost
+  /** 가져올 다른 브라우저를 찾는 홈 폴더. 시험은 실제 자료를 읽지 않도록 다른 곳을 준다. */
+  browsersHome?: string
   /** 이 앱에 든 Pitter 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
   daemonFile?: string
   /** 연결의 비밀값을 잠그는 키체인. 없으면 비밀값을 저장하지 않는다. */
@@ -414,10 +423,19 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     if (isPitterTerminal(terminalId)) void relay.refresh(hostId, terminalId).catch(() => undefined)
   })
   let port = 0
+  const browserRoutes = new BrowserRoutes({
+    remote: (id) => hosts.summaries().find((h) => h.id === id)?.isLocal === false,
+    open: (id) => deps.openTunnel(hosts.connection(id)),
+  })
   const browser = new BrowserService({
     memoryPolicy: () => readSettings(store),
     store,
     ...(opts.browser ? { host: opts.browser } : {}),
+    readDoc: (doc, a, signal) => {
+      const h = hosts.gitFor(doc.hostId)
+      return h.files.docChunk(h.conn, doc.worktreeId, a, signal)
+    },
+    routes: browserRoutes,
     pitterPorts: () =>
       [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802, opts.cliPort ?? 47803].filter((p) => p > 0),
   })
@@ -624,20 +642,17 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   mountConnectionRoutes(app, connections, ssh)
   mountBrowserRoutes(app, browser, browserAgents, {
     picker: new BrowserPicker(browser, browserAgents),
-    send: async ({ hostId, sessionId, text, image }) => {
+    ...(opts.browser ? { importer: new BrowserImporter({ browser, home: opts.browsersHome ?? homedir() }) } : {}),
+    send: async ({ hostId, sessionId, text, images = [] }) => {
       if (!watcher.find(hostId, sessionId)) throw new BrowserError('session_gone', '닫혔거나 없는 채팅이다.')
-      if (image && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))
+      if (images.length && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))
         throw new BrowserError('no_images', '이 기기의 orca는 채팅 그림을 받지 못한다. 그림을 빼고 보낸다.')
-      const images = image
-        ? [
-            await deps.uploadAgentImage(hosts.connection(hostId), {
-              sessionId,
-              name: 'krill-element.png',
-              base64: image,
-            }),
-          ]
-        : []
-      await agents.send(hostId, sessionId, text, images)
+      const paths: string[] = []
+      for (const [i, base64] of images.entries()) {
+        const name = `pitter-page-${i + 1}.png`
+        paths.push(await deps.uploadAgentImage(hosts.connection(hostId), { sessionId, name, base64 }))
+      }
+      await agents.send(hostId, sessionId, text, paths)
     },
   })
   // pitter 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
@@ -771,6 +786,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       screens.close()
       await browserAgents.close()
       await browser.close()
+      await browserRoutes.close()
       removeCliConnection(opts.dataDir, cliToken)
       clearInterval(ticker)
       devices.closeAll()

@@ -95,6 +95,21 @@
 | Orca의 브라우저·에뮬레이터·탭 그룹 이식 | 구현(`feat/orca-pick-keys`), 병합 전 | 맡았던 세션을 닫고 이 장부로 넘겨받았다. `feat/orca-browser-device`와 `feat/orca-tab-groups`의 내용이 이 브랜치에 모두 들어 있다. 병합한 뒤 설치본에서 키체인·Touch ID, 크롬·Safari 자료 가져오기, 실제 로그인·패스키, 고른 요소의 붙여넣기를 확인한다. 실제 폰과 원격 기기의 화면도 남았다 |
 | 연결: SSH·SFTP·FTP·DB·윈도우 원격([설계](../specs/2026-12-25-pitter-connections-design.md), [C1 계획](2026-12-25-pitter-connections-c1.md)) | 설계 승인, C1 계획 작성 | 진행 중인 화면 병합이 끝난 뒤 C1을 시작한다 |
 
+### #227 검토에서 나온 후속
+
+#227에는 넣지 않았다. 병합한 뒤 따로 고친다.
+
+| 할 일 | 고칠 곳 |
+| --- | --- |
+| 다른 브라우저의 자료를 가져올 때 키체인 창에서 `항상 허용`을 누르면 macOS의 `security` 명령에 권한이 남는다. 안내 문구에 적는다 | 서버 `browser-import/index.ts`, 웹 `ko.ts`·`en.ts` |
+| 가져오는 중에 강제 종료되면 `pitter-import-*` 사본이 임시 폴더에 남는다. 시작할 때 정리한다 | 서버 `browser-import/snapshot.ts` |
+| 다른 기기의 localhost 페이지에 이 맥의 localhost 비밀번호를 권한다 | 데스크톱 `browser-host.ts` |
+| 다른 프로필의 사이트 아이콘을 기본 프로필로 받는다 | 서버 `browser.ts`의 `icon()`, 데스크톱 `browser-host.ts` |
+| 앱을 다시 켠 뒤 새 그룹의 id가 저장된 `group-N`과 겹치면 나누기가 기존 그룹에 들어간다 | 웹 `api/store.ts` |
+| 자동으로 생긴 프로필이 50개가 되면 새 자리에서 탭을 열지 못한다 | 서버 `browser-settings.ts` |
+| 잠든 탭을 닫거나 프로필을 바꿀 때 `host.close`를 부르지 않아 앞뒤 기록이 남는다 | 서버 `browser.ts` |
+| 그룹 배치를 저장할 때 꺼진 기기의 것을 덮어쓴다 | 웹 `api/saved-groups.ts`의 `save()` |
+
 ### 다른 세션이 맡은 범위
 
 사용자가 직접 맡긴 일이다. 이 장부의 작업은 아래 파일을 고치기 전에 그 세션의 상태를 확인한다.
@@ -103,6 +118,8 @@
 | --- | --- | --- |
 | Orca 방식의 좌우 패널과 상단 탭 | `feat/orca-sidebars` | `chrome/`의 패널·탭 부품, `git/` 패널 |
 | Orca 설정 전수 이식 | `feat/pitter-settings` | `settings/`, 단축키, 글꼴, 편집기 설정 |
+| Orca의 브라우저·에뮬레이터 | `feat/orca-browser-device` | [결과](../../analysis/52-orca-browser-device-terminal.md). `browser/`, `device/`, 데스크톱의 `browser-*`·`extensions/` |
+| Orca의 터미널 도구와 탭 | `feat/orca-tabs` | 같은 문서. `feat/orca-ui`를 품고 있어 그 뒤에 병합한다 |
 | Orca 방식의 터미널과 채팅 화면 | `feat/orca-ui` | `terminal/`, `agent/`의 본문과 작성창 모양 |
 
 ## 3. 순서

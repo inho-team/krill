@@ -1,20 +1,34 @@
-import { encodeDeviceFrame, type DeviceInput, type DeviceListResponse } from '@pitter/protocol'
+import { encodeDeviceFrame, type DeviceInput, type DeviceListResponse, type DeviceStatus } from '@pitter/protocol'
 import type { DeviceConnection, DeviceHandlers, PitterClient } from './client.js'
 
 // 가짜 API(?mock=1)의 시뮬레이터·에뮬레이터. 화면은 캔버스로 그린 가짜 JPEG를 5fps로 보낸다.
 const lists: Record<string, DeviceListResponse> = {
   mac: {
     devices: [
-      { hostId: 'mac', id: 'ios:MOCK-IPHONE', platform: 'ios', name: 'iPhone 17 Pro', state: 'booted' },
       {
         hostId: 'mac',
-        id: 'ios:MOCK-IPAD',
-        runtime: 'com.apple.CoreSimulator.SimRuntime.iOS-26-0',
+        id: 'ios:MOCK-IPHONE',
         platform: 'ios',
-        name: 'iPad Air',
-        state: 'shutdown',
+        name: 'iPhone 17 Pro',
+        state: 'booted',
+        os: 'iOS 27.2',
+        lastUsedAt: '2026-12-24T09:00:00Z',
       },
-      { hostId: 'mac', id: 'android:Pixel_8', avd: true, platform: 'android', name: 'Pixel_8', state: 'shutdown' },
+      { hostId: 'mac', id: 'ios:MOCK-IPAD', platform: 'ios', name: 'iPad Air', state: 'shutdown', os: 'iOS 27.2' },
+      { hostId: 'mac', id: 'ios:MOCK-SE', platform: 'ios', name: 'iPhone SE', state: 'shutdown', os: 'iOS 26.1' },
+      { hostId: 'mac', id: 'ios:MOCK-OLD', platform: 'ios', name: 'iPhone 14', state: 'shutdown', unavailable: '' },
+      {
+        hostId: 'mac',
+        id: 'android:Pixel_8',
+        platform: 'android',
+        name: 'Pixel_8',
+        avd: true,
+        state: 'shutdown',
+        os: 'Android 16 · API 36',
+        lastUsedAt: '2026-12-20T09:00:00Z',
+      },
+      { hostId: 'mac', id: 'android:Tablet', platform: 'android', name: 'Tablet', state: 'shutdown', os: 'Android 15' },
+      { hostId: 'mac', id: 'android:MOCK', platform: 'android', name: 'Galaxy', state: 'booted', physical: true },
     ],
     ios: { available: true },
     android: { available: true },
@@ -38,6 +52,7 @@ function recordInput(input: DeviceInput): void {
 function fakeStream(handlers: DeviceHandlers): DeviceConnection {
   let touch: { x: number; y: number } | undefined
   let frame = 0
+  let turn: DeviceStatus['turn']
   let closed = false
   const canvas = document.createElement('canvas')
   canvas.width = W
@@ -78,6 +93,11 @@ function fakeStream(handlers: DeviceHandlers): DeviceConnection {
   return {
     send: (input: DeviceInput) => {
       recordInput(input)
+      if (input.type === 'rotate') {
+        // iOS처럼 그림은 세로로 두고 방향만 알린다.
+        turn = turn === undefined ? 90 : undefined
+        handlers.status({ type: 'status', state: 'live', width: W, height: H, ...(turn ? { turn } : {}) })
+      }
       if (input.type === 'touch') touch = input.phase === 'end' ? undefined : { x: input.x, y: input.y }
     },
     close: () => {

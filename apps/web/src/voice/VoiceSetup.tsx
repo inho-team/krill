@@ -14,6 +14,7 @@ export function VoiceSetup({
   onChange,
   onError,
   onDismiss,
+  down = false,
 }: {
   speech: PitterClient['speech']
   hostId: string
@@ -22,10 +23,11 @@ export function VoiceSetup({
   onChange(s: SpeechSetup | undefined): void
   onError(message: string): void
   onDismiss(): void
+  down?: boolean
 }) {
   const { t } = useI18n()
   return (
-    <Popover label={t('voice.setup')} width={320} align="right" onDismiss={onDismiss}>
+    <Popover label={t('voice.setup')} width={320} align="right" down={down} onDismiss={onDismiss}>
       <div style={{ padding: '8px 10px 4px', fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
         {t('voice.setup')}
       </div>

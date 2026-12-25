@@ -1,0 +1,66 @@
+.agent-cursor-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.agent-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.agent-cursor-glyph {
+  --agent-cursor-fill: var(--text);
+  --agent-cursor-outline: var(--surface);
+  transition: opacity 0.6s ease;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 85%, transparent))
+    drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+.agent-cursor-ring {
+  position: absolute;
+  left: -12px;
+  top: -12px;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  opacity: 0;
+}
+/* 에이전트가 조작하는 동안 가장자리가 은은하게 밝아졌다 어두워진다. */
+.agent-cursor-layer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
+    inset 0 0 32px color-mix(in srgb, var(--accent) 30%, transparent);
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+.agent-cursor-layer[data-driving]::before {
+  opacity: 1;
+  animation: agent-cursor-breathe 2.4s ease-in-out infinite;
+}
+@keyframes agent-cursor-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-cursor-glyph,
+  .agent-cursor-layer::before {
+    transition: none;
+  }
+  .agent-cursor-layer[data-driving]::before {
+    animation: none;
+  }
+}

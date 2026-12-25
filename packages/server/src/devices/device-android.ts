@@ -2,7 +2,7 @@ import { OrcaRpcError, TunnelOpenError } from '@pitter/orca-client'
 import type { DeviceInput } from '@pitter/protocol'
 import type { DeviceAdb } from '../orca/orca-deps.js'
 import { adbError, DeviceError, errorKind } from './device-errors.js'
-import { onH264 } from './device-frames.js'
+import { pushH264 } from './device-frames.js'
 import { setState, Stale, type DeviceStart, type Session } from './device-session.js'
 import { ADB_PORT } from './device-tunnels.js'
 
@@ -23,11 +23,35 @@ const ANDROID_KEYCODE: Record<Extract<DeviceInput, { type: 'key' }>['key'], numb
   arrowDown: 20,
   arrowLeft: 21,
   arrowRight: 22,
+  delete: 112,
+  home: 122,
+  end: 123,
+  pageUp: 92,
+  pageDown: 93,
+}
+/** 이름 있는 키의 KeyboardEvent.key. */
+const ANDROID_KEY_NAME: Record<Extract<DeviceInput, { type: 'key' }>['key'], string> = {
+  enter: 'Enter',
+  backspace: 'Backspace',
+  escape: 'Escape',
+  tab: 'Tab',
+  arrowUp: 'ArrowUp',
+  arrowDown: 'ArrowDown',
+  arrowLeft: 'ArrowLeft',
+  arrowRight: 'ArrowRight',
+  delete: 'Delete',
+  home: 'Home',
+  end: 'End',
+  pageUp: 'PageUp',
+  pageDown: 'PageDown',
 }
 const ANDROID_BUTTON: Record<Extract<DeviceInput, { type: 'button' }>['name'], number> = {
   back: 4,
   home: 3,
   lock: 26,
+  recents: 187,
+  volumeUp: 24,
+  volumeDown: 25,
 }
 
 export async function startAndroid({ s, gen, conn, tunnel, keep, opts, lost }: DeviceStart): Promise<void> {
@@ -61,8 +85,19 @@ export async function startAndroid({ s, gen, conn, tunnel, keep, opts, lost }: D
     }),
     (x) => x.close(),
   )
-  sc.onPacket((p) => onH264(s, gen, sc, p))
+  sc.onPacket((p) => {
+    if (s.closed || gen !== s.gen) return
+    if (sc.width !== s.state.width || sc.height !== s.state.height)
+      setState(s, { state: 'live', width: sc.width, height: sc.height })
+    pushH264(s, p.kind, sc, p.ptsMs, p.data)
+  })
   sc.onEnd(() => lost())
+  sc.onCopied((text) => {
+    if (s.closed || gen !== s.gen) return
+    for (const q of s.viewers) q.v.copied?.(text)
+  })
+  s.physical = !(await isEmulator(adb, serial))
+  if (s.closed || gen !== s.gen) throw new Stale()
   s.android = { serial, adb, scrcpy: sc }
   setState(s, { state: 'live', width: sc.width, height: sc.height })
 }
@@ -90,9 +125,14 @@ export async function androidInput(s: Session, a: NonNullable<Session['android']
     case 'touch':
       return a.scrcpy.touch(m.phase === 'begin' ? 'down' : m.phase === 'end' ? 'up' : 'move', m.x, m.y)
     case 'key':
-      return a.scrcpy.key(ANDROID_KEYCODE[m.key])
+      return a.scrcpy.key(
+        ANDROID_KEYCODE[m.key],
+        m.shift,
+        m.code ? { code: m.code, key: ANDROID_KEY_NAME[m.key] } : undefined,
+      )
     case 'text':
-      return a.scrcpy.text(m.text)
+      if (m.code && !m.paste) return await a.scrcpy.typed(m.text, m.code, m.shift === true)
+      return await a.scrcpy.text(m.text, m.paste)
     case 'button':
       return a.scrcpy.key(ANDROID_BUTTON[m.name])
     case 'rotate':
@@ -110,4 +150,12 @@ export async function findSerial(adb: DeviceAdb, orcaId: string): Promise<string
   if (booted.some((d) => d.serial === orcaId)) return orcaId
   for (const d of booted) if ((await adb.avdName(d.serial).catch(() => '')) === orcaId) return d.serial
   return undefined
+}
+
+/** 에뮬레이터인지. 모르면 아니라고 본다(실제 휴대폰을 끄지 않게). */
+export async function isEmulator(adb: DeviceAdb, serial: string): Promise<boolean> {
+  if (/^emulator-\d+$/.test(serial)) return true
+  // 네트워크로 붙은 에뮬레이터는 serial로 알 수 없다.
+  const out = await adb.shell(serial, 'getprop ro.boot.qemu; getprop ro.kernel.qemu').catch(() => '')
+  return out.split(/\s+/).includes('1')
 }

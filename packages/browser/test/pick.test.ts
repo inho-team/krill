@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { expect, test } from 'vitest'
-import { PageDriver, pickOnce } from '../src/index.js'
+import { PageDriver, pickOnce, type Press } from '../src/index.js'
 import { page, type Sent } from './fake-page.js'
 
 const INFO = {
@@ -22,7 +22,12 @@ test('고른 요소를 격리된 환경에서 읽고 검사를 끈다', async ()
   await sleep(20)
   expect(modes(p.sent)).toEqual(['searchForNode'])
   p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
-  expect(await picking).toEqual({ ...INFO, rect: { x: 10, y: 10, width: 50, height: 20 } })
+  expect(await picking).toEqual({
+    ...INFO,
+    ref: 'f:5',
+    rect: { x: 10, y: 10, width: 50, height: 20 },
+    box: { x: 10 / 800, y: 10 / 600, width: 50 / 800, height: 20 / 600 },
+  })
   expect(p.sent.find((s) => s.method === 'DOM.resolveNode')!.params).toEqual({
     backendNodeId: 5,
     executionContextId: 7,
@@ -40,6 +45,24 @@ test('고른 요소를 격리된 환경에서 읽고 검사를 끈다', async ()
     expect(used).not.toContain(m)
 })
 
+test('상자의 비율은 스크롤 막대까지 더한 화면으로 센다', async () => {
+  const boxOf = async (inner: [number, number]) => {
+    const p = page({
+      ...answers,
+      'Runtime.callFunctionOn': (q: { functionDeclaration: string }) => ({
+        result: { value: q.functionDeclaration.includes('innerWidth') ? inner : INFO },
+      }),
+    })
+    const picking = pickOnce(p.cdp, new AbortController().signal)
+    await sleep(20)
+    p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
+    return (await picking)?.box?.width
+  }
+  expect(await boxOf([815, 600])).toBe(50 / 815)
+  // 축소해 보이는 폰 크기의 페이지에서는 막대가 아니다.
+  expect(await boxOf([1200, 600])).toBe(50 / 800)
+})
+
 test('누른 자리를 알리면 검사를 켠 뒤에만 움직임과 누름을 보내고, 뗌은 보내지 않는다', async () => {
   const p = page(answers)
   let press: (at: { x: number; y: number }) => void = () => {}
@@ -53,7 +76,9 @@ test('누른 자리를 알리면 검사를 켠 뒤에만 움직임과 누름을 
     { type: 'mousePressed', x: 3, y: 4, button: 'left', clickCount: 1 },
   ])
   p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
-  expect((await picking)!.selector).toBe('#b')
+  const got = await picking
+  expect(got!.selector).toBe('#b')
+  expect(got).not.toHaveProperty('more')
   // 끝난 뒤의 누름은 보내지 않는다. 검사가 꺼져 페이지가 받게 된다.
   press({ x: 3, y: 4 })
   await sleep(20)
@@ -132,4 +157,26 @@ test('공간에서 다시 고르면 앞의 고르기를 다 끈 다음에 켠다
   expect(modes(p.sent)).toEqual(['searchForNode', 'none', 'searchForNode'])
   p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
   expect((await second)!.selector).toBe('#b')
+})
+
+test('Shift를 누른 채 고르면 더 고르겠다고 알린다', async () => {
+  const p = page(answers)
+  let press: (at: { x: number; y: number; shift?: boolean }) => void = () => {}
+  const picking = pickOnce(p.cdp, new AbortController().signal, { onPress: (l) => (press = l) })
+  await sleep(20)
+  press({ x: 3, y: 4, shift: true })
+  p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
+  expect(await picking).toMatchObject({ selector: '#b', more: true })
+})
+
+test('키로 고르면 어느 키인지 함께 준다', async () => {
+  const p = page(answers)
+  let press: (at: Press) => void = () => {}
+  const picking = pickOnce(p.cdp, new AbortController().signal, { onPress: (l) => (press = l) })
+  await sleep(20)
+  press({ x: 3, y: 4, key: 's' })
+  await sleep(20)
+  expect(p.sent.filter((s) => s.method === 'Input.dispatchMouseEvent')).toHaveLength(2)
+  p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
+  expect(await picking).toMatchObject({ selector: '#b', key: 's' })
 })

@@ -38,8 +38,14 @@ export type ScrcpySession = {
   onEnd(cb: (e?: Error) => void): void
   /** x, y는 0..1(화면 비율). 세션이 영상 크기로 바꾼다. */
   touch(action: 'down' | 'move' | 'up', x: number, y: number): void
-  key(keycode: number): void
-  text(text: string): void
+  /** 이름 있는 키. code(KeyboardEvent.code)를 주면 되도록 기기에 붙인 자판으로 누른다. */
+  key(keycode: number, shift?: boolean, at?: { code: string; key: string }): void
+  /** 영문 자판에 없는 글자나 paste는 기기 클립보드로 붙여 넣는다. 한 번에 보내기에 길면 거절한다. */
+  text(text: string, paste?: boolean): Promise<void>
+  /** 자판에서 친 글자 하나. 영문 자판의 같은 자리 글자면 기기에 붙인 자판으로 눌러, 기기의 입력기가 받는다. */
+  typed(text: string, code: string, shift: boolean): Promise<void>
+  /** 기기에서 복사한 글. Pitter가 붙여 넣은 글은 알리지 않는다. */
+  onCopied(cb: (text: string) => void): void
   close(): void
 }
 
@@ -77,7 +83,7 @@ function serverCommand(scid: string, o: StartScrcpyOptions): string {
     'audio=false',
     'control=true',
     'cleanup=true',
-    'clipboard_autosync=false',
+    'clipboard_autosync=true',
     'video_codec=h264',
     `max_size=${o.maxSize}`,
     `video_bit_rate=${o.bitRate}`,
@@ -85,6 +91,13 @@ function serverCommand(scid: string, o: StartScrcpyOptions): string {
     `video_codec_options=i-frame-interval=${KEYFRAME_INTERVAL_SEC}`,
   ].join(' ')
 }
+
+/** orca scrcpy-stream-session의 확인과 같다. */
+const UHID_KEYBOARD_PROBE = 'test -r /dev/uhid -a -w /dev/uhid && am get-config'
+
+/** KEYCODE_SHIFT_LEFT, AMETA_SHIFT_ON | AMETA_SHIFT_LEFT_ON. */
+const KEYCODE_SHIFT_LEFT = 59
+const META_SHIFT = 0x41
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
@@ -121,11 +134,19 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
   const onDevice = (await adb.shell(serial, `sha256sum ${SCRCPY_DEVICE_JAR_PATH} 2>/dev/null`)).trim().split(/\s+/)[0]
   if (onDevice !== SCRCPY_JAR_SHA256) await adb.push(serial, SCRCPY_DEVICE_JAR_PATH, jar)
 
+  // 이미 자판이 있는 기기에만 붙인다. 첫 자판을 붙이면 화면 구성이 바뀌어 앱이 다시 시작될 수 있다.
+  const uhidKeyboard = await adb.shell(serial, UHID_KEYBOARD_PROBE).then(
+    (out) => out.includes('-qwerty-'),
+    () => false,
+  )
+
   let ended = false
   let endError: Error | undefined
   const endCbs: ((e?: Error) => void)[] = []
   const packetCbs: ((p: ScrcpyPacket) => void)[] = []
   const backlog: ScrcpyPacket[] = []
+  const copiedCbs: ((text: string) => void)[] = []
+  const clipboard = new orca.ScrcpyDeviceClipboard()
   let video: Duplex | undefined
   let control: Duplex | undefined
   let server: Duplex | undefined
@@ -204,8 +225,12 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
     // 제어 소켓은 두 번째로 연다(더미 바이트는 첫 소켓에만 온다).
     control = await openWithRetry(adb, serial, `localabstract:scrcpy_${scid}`, deadline, endCause)
     watch(control)
-    // 제어 소켓으로 오는 기기 메시지(클립보드 등)는 쓰지 않지만 읽어서 막히지 않게 한다.
-    control.on('data', () => {})
+    control.on('data', (chunk: Buffer) =>
+      clipboard.read(chunk, (text) => {
+        for (const cb of copiedCbs) cb(text)
+        return Promise.resolve(true)
+      }),
+    )
 
     await new Promise<void>((resolve, reject) => {
       if (gotMeta) return resolve()
@@ -225,9 +250,18 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
     throw e
   }
 
-  const send = (msg: Buffer) => {
-    if (!ended && control && !control.destroyed) control.write(msg)
+  const target = {
+    uhidKeyboard,
+    videoSize: () => size,
+    sendControl: (msg: Buffer) => {
+      if (ended || !control || control.destroyed) return false
+      clipboard.noteControlMessage(msg)
+      control.write(msg)
+      return true
+    },
   }
+  const press = (action: 'down' | 'up', keycode: number, metaState = 0) =>
+    target.sendControl(orca.encodeInjectKeycode({ action, keycode, metaState }))
   const clamp = (v: number, max: number) => Math.min(max - 1, Math.max(0, Math.round(v * max)))
 
   return {
@@ -247,23 +281,45 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
       else endCbs.push(cb)
     },
     touch(action, x, y) {
-      const { width, height } = size
-      send(
-        orca.encodeInjectTouchEvent({
-          action,
-          x: clamp(x, width),
-          y: clamp(y, height),
-          screenWidth: width,
-          screenHeight: height,
-        }),
-      )
+      // 크기는 차례가 됐을 때 본다. 기다리는 사이 화면이 돌면 서버가 옛 크기의 터치를 버린다.
+      void orca.sendScrcpyInOrder(target, () => {
+        const { width, height } = size
+        return target.sendControl(
+          orca.encodeInjectTouchEvent({
+            action,
+            x: clamp(x, width),
+            y: clamp(y, height),
+            screenWidth: width,
+            screenHeight: height,
+          }),
+        )
+      })
     },
-    key(keycode) {
-      send(orca.encodeInjectKeycode({ action: 'down', keycode }))
-      send(orca.encodeInjectKeycode({ action: 'up', keycode }))
+    key(keycode, shift = false, at) {
+      const inject = () =>
+        orca.sendScrcpyInOrder(target, () => {
+          if (!shift) return press('down', keycode) && press('up', keycode)
+          // 글 칸은 SHIFT를 누르고 있을 때만 고른다.
+          return (
+            press('down', KEYCODE_SHIFT_LEFT, META_SHIFT) &&
+            press('down', keycode, META_SHIFT) &&
+            press('up', keycode, META_SHIFT) &&
+            press('up', KEYCODE_SHIFT_LEFT)
+          )
+        })
+      const usage = at ? orca.usKeyboardUsageForKey(at.code, at.key, shift) : null
+      void (usage === null ? inject() : orca.sendScrcpyHidKey(target, { usage, shift }, inject))
     },
-    text(text) {
-      for (const part of orca.splitScrcpyInjectText(text)) send(orca.encodeInjectText(part))
+    async typed(text, code, shift) {
+      const inject = () => orca.sendScrcpyText(target, text)
+      const usage = orca.usKeyboardUsageForKey(code, text, shift)
+      await (usage === null ? inject() : orca.sendScrcpyHidKey(target, { usage, shift }, inject))
+    },
+    async text(text, paste = false) {
+      await orca.sendScrcpyText(target, text, { paste })
+    },
+    onCopied(cb) {
+      copiedCbs.push(cb)
     },
     close() {
       finish()

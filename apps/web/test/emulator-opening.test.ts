@@ -24,7 +24,7 @@ test('Android 실행 번호가 바뀌면 AVD 이름으로 찾고 다른 컴퓨�
     findTarget({ ...list, devices: [pixel, { ...pixel, id: 'android:emulator-5556' }] }, 'mac', old),
   ).toBeUndefined()
   expect(remember({}, { ...pixel, name: 'emulator-5554' })).toBeUndefined()
-  expect(eligible(list, { ...pixel, unavailable: true })).toBe(false)
+  expect(eligible(list, { ...pixel, unavailable: '' })).toBe(false)
   expect(eligible({ ...list, android: { available: false } }, pixel)).toBe(false)
   expect(preferred({ mode: 'ask', fixed: old })).toBeUndefined()
   expect(preferred({ mode: 'specific', fixed: old })).toEqual(old)

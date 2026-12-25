@@ -1,3 +1,4 @@
+import { addressOf } from '@pitter/protocol'
 import { paneHint } from '../terminal/pane-shortcuts.js'
 import type { PitterStore, Pane, Tab } from '../api/store.js'
 import type { Translate } from '../i18n/index.js'
@@ -23,6 +24,37 @@ export function tabMenuItems(store: PitterStore, tab: Tab, t: Translate, pane?: 
       { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
       { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
     ]
+  if (tab.kind === 'browser') {
+    const page = store.get().browserPages[tab.pageId]
+    const web = !!page && /^https?:/.test(page.url)
+    const { browser } = store.client
+    return [
+      {
+        label: t('browser.duplicate'),
+        disabled: !web && !page?.doc,
+        run: () =>
+          void (page!.doc ? store.openDoc(page!.doc, page!.doc.path) : store.openBrowser(page!.url)).catch(
+            store.notify,
+          ),
+      },
+      {
+        label: t('browser.copyAddress'),
+        disabled: !web && !page?.doc,
+        run: () => void navigator.clipboard.writeText(addressOf(page!)).catch(store.notify),
+      },
+      {
+        label: t('browser.external'),
+        // 아직 열지 않은 탭은 페이지가 없어 시킬 수 없다.
+        disabled: !web || page.sleeping === true,
+        run: () => void browser.act(tab.pageId, { do: 'external' }).catch(store.notify),
+      },
+      {
+        label: t(page?.muted ? 'browser.unmute' : 'browser.mute'),
+        disabled: !page || page.sleeping === true,
+        run: () => void browser.act(tab.pageId, { do: 'mute', on: !page?.muted }).catch(store.notify),
+      },
+    ]
+  }
   if (tab.kind !== 'terminal') return []
   const target = pane ?? tab.panes.at(-1)
   if (!target) return []

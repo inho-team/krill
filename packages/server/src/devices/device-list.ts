@@ -1,4 +1,4 @@
-import type { OrcaConnection } from '@pitter/orca-client'
+import type { OrcaConnection, OrcaEmuDevice } from '@pitter/orca-client'
 import type { DeviceListResponse, EmulatorDeviceSummary } from '@pitter/protocol'
 import type { OrcaDeps } from '../orca/orca-deps.js'
 import type { DeviceTunnels } from './device-tunnels.js'
@@ -12,29 +12,37 @@ export async function listDevices(
 ): Promise<DeviceListResponse> {
   const [avail, orcaDevices] = await Promise.all([deps.emulator.availability(conn), deps.emulator.listDevices(conn)])
   const mac = avail.platform === 'darwin'
-  const state = (s: string): EmulatorDeviceSummary['state'] => (s.toLowerCase() === 'booted' ? 'booted' : 'shutdown')
+  const state = (s: string): EmulatorDeviceSummary['state'] => {
+    const v = s.toLowerCase()
+    return v === 'booted' || v === 'booting' ? v : 'shutdown'
+  }
+  const more = (d: OrcaEmuDevice): Partial<EmulatorDeviceSummary> => ({
+    ...(d.os ? { os: d.os } : {}),
+    ...(d.physical ? { physical: true } : {}),
+    ...(d.avd ? { avd: true } : {}),
+    ...(d.lastUsedAt ? { lastUsedAt: d.lastUsedAt } : {}),
+    ...(d.unavailable !== undefined ? { unavailable: d.unavailable } : {}),
+  })
   const devices: EmulatorDeviceSummary[] = []
   if (mac)
     for (const d of orcaDevices.filter((d) => d.backend === 'ios'))
       devices.push({
-        ...(d.detail?.includes('SimRuntime.') ? { runtime: d.detail } : {}),
-        ...(d.isAvailable === false ? { unavailable: true } : {}),
         hostId,
         id: `ios:${d.id}`,
         platform: 'ios',
         name: d.name,
         state: state(d.state),
+        ...more(d),
       })
   const androids = orcaDevices
     .filter((d) => d.backend === 'android')
     .map((d): EmulatorDeviceSummary => ({
       hostId,
       id: `android:${d.id}`,
-      ...(d.isAvailable === false ? { unavailable: true } : {}),
       platform: 'android',
-      ...(d.detail === 'avd' || d.detail === 'emulator' ? { avd: true } : {}),
       name: d.name,
       state: state(d.state),
+      ...more(d),
     }))
   if (avail.android.sdkFound) {
     // 켜진 에뮬레이터는 터널 adb로 찾아 AVD 이름으로 맞춘다. adb가 없으면 orca 상태만 쓴다.
@@ -50,8 +58,10 @@ export async function listDevices(
       .catch(() => [])
     for (const b of booted) {
       const known = androids.find((a) => a.id === `android:${b.avd}` || a.id === `android:${b.serial}`)
-      if (known) known.state = 'booted'
-      else
+      if (known) {
+        known.state = 'booted'
+        if (b.avd && known.id === `android:${b.serial}`) known.name = b.avd
+      } else
         androids.push({
           hostId,
           id: `android:${b.serial}`,

@@ -1,4 +1,5 @@
 // 창 위치·크기·최대화를 기억한다(window-state.json). 계산은 순수 함수로 두고 시험한다.
+import type { BrowserWindow } from 'electron'
 import { DEFAULT_SKIN, SKIN_COLORS } from '@pitter/protocol'
 import { readFileSync, writeFileSync } from 'node:fs'
 
@@ -50,4 +51,15 @@ export function loadState(file: string): SavedState | undefined {
 
 export function saveState(file: string, state: SavedState): void {
   writeFileSync(file, `${JSON.stringify(state)}\n`)
+}
+
+/** 화면은 고른 스킨의 바탕을 theme-color로 알린다. 창도 같은 색을 쓰고, 다음에 켤 때까지 기억할 색을 돌려준다. */
+export function followBackground(w: BrowserWindow, first: string): () => string {
+  let background = first
+  w.webContents.on('did-change-theme-color', (_e, color) => {
+    if (!isColor(color)) return
+    background = color
+    w.setBackgroundColor(color)
+  })
+  return () => background
 }

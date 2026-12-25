@@ -319,3 +319,25 @@ test('가져온 공간에서는 복사 버튼을 쓸 수 있다', async () => {
   await agents('giveBack', id)
   expect(await state()).not.toBe('granted')
 })
+
+test('가져온 공간의 로그인과 권한 물음은 페이지 위에 뜨고, 돌려주면 거둔다', async () => {
+  const { id, page } = await space()
+  await agents('take', id)
+  await place(page)
+  const asked = async () => (await view(id)).pages.find((p) => p.id === page)?.prompt
+  await inPage('/control', 'navigator.geolocation.getCurrentPosition(() => 0, () => 0); 0')
+  await expect.poll(asked).toMatchObject({ kind: 'permission', what: ['geolocation'] })
+  await agents('giveBack', id)
+  await expect.poll(asked).toBeUndefined()
+  await agents('take', id)
+  await place(page)
+  await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.page, a.url), { page, url: `${site.url}/secret` })
+  await expect.poll(asked).toMatchObject({ kind: 'auth', from: site.url })
+  const ask = (await asked())!
+  await app.evaluate(
+    (_e, a) =>
+      globalThis.pitterBrowser.act(a.page, { do: 'answer', id: a.ask, ok: true, user: 'kim', password: '열쇠' }),
+    { page, ask: ask.id },
+  )
+  await expect.poll(async () => (await view(id)).pages.find((p) => p.id === page)?.title).toBe('비밀')
+})

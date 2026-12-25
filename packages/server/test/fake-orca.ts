@@ -341,6 +341,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       button: async () => undefined,
       rotate: async () => undefined,
       type: async () => undefined,
+      paste: async () => undefined,
+      inputBlocked: async () => false,
       logcat: async () => [],
     },
     adb: () => {
@@ -362,6 +364,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       chunk: async (_c, wt, a) => {
         agentCalls.push({ method: 'files.chunk', args: [wt, a] })
         return undefined
+      },
+      docChunk: async (_c, wt, a) => {
+        agentCalls.push({ method: 'files.docChunk', args: [wt, a] })
+        return 'missing'
       },
       write: async (_c, wt, a) => {
         agentCalls.push({ method: 'files.write', args: [wt, a] })

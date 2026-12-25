@@ -13,7 +13,7 @@ import { ImageViewer } from './ImageViewer.js'
 import { lastNumber, nextImageName } from './image-notes.js'
 import { useCommandPicker, type CommandSource } from './CommandPicker.js'
 import { onEdge, recallPrompt } from './prompt-recall.js'
-import type { PromptSuggestion } from '@pitter/protocol'
+import { spaceDictation, type PromptSuggestion } from '@pitter/protocol'
 import {
   useCallback,
   useEffect,
@@ -181,8 +181,8 @@ export function Composer(p: ComposerProps) {
     const at = box.current?.selectionStart ?? text.length
     const end = box.current?.selectionEnd ?? at
     const [before, after] = [text.slice(0, at), text.slice(end)]
-    const head = before + (before && !/\s$/.test(before) ? ' ' : '') + said
-    setText(head + (after && !/^\s/.test(after) ? ' ' : '') + after)
+    const head = before + spaceDictation(before, said, after)
+    setText(head + after)
     requestAnimationFrame(() => {
       box.current?.focus()
       box.current?.setSelectionRange(head.length, head.length)

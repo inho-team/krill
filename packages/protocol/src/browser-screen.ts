@@ -8,7 +8,7 @@ const [, , key] = DeviceInput.options
 
 /**
  * 화면 → 서버(/api/v1/browser-ws). 자리는 화면의 비율(0..1)로 보낸다.
- * 사용자가 원격 화면에서 조작하는 공간에서만 듣는다.
+ * arrived 말고는 사용자가 원격 화면에서 조작하는 공간에서만 듣는다.
  */
 export const BrowserScreenInput = z.discriminatedUnion('type', [
   /** 페이지를 보여 줄 칸의 크기. */
@@ -18,6 +18,8 @@ export const BrowserScreenInput = z.discriminatedUnion('type', [
   z.object({ type: z.literal('wheel'), ...at, dx: step, dy: step }).strict(),
   z.object({ type: z.literal('text'), text: z.string().max(5000) }).strict(),
   key,
+  /** 보내 온 자리(cursor)에 커서가 닿았다. 보기만 하는 화면도 보낸다. */
+  z.object({ type: z.literal('arrived'), n: z.number().int().min(1) }).strict(),
   /** 페이지가 물은 것(BrowserPrompt)에 답한다. false는 취소. */
   z
     .object({
@@ -41,5 +43,7 @@ export type BrowserPrompt = { id: string } & ({ kind: 'dialog'; dialog: string; 
 /** 서버 → 화면. 그림은 따로 기기 프레임(kind 1, 크기 0×0)으로 간다. */
 export type BrowserScreenMessage =
   | { type: 'prompt'; prompt: BrowserPrompt | null }
+  /** 에이전트가 곧 조작할 자리(0..1). 커서가 닿으면 arrived로 답하고, press면 이어서 누른다. */
+  | { type: 'cursor'; n: number; x: number; y: number; press?: true }
   /** file: 페이지가 파일을 달라고 했다. 폰에서는 올릴 수 없다. */
   | { type: 'notice'; code: 'file' }

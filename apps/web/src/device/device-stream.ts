@@ -40,6 +40,8 @@ export type DeviceStreamSink = {
   status(s: DeviceStatus): void
   /** 상태를 바꾸지 않는 잠깐 알림(bad_input·input_failed 등). */
   notice(code: string): void
+  /** 기기에서 글을 복사했다. */
+  copied?(text: string): void
   draw(image: DeviceImage, width: number, height: number): void
   /** WS가 닫혔다(닫기 코드). 스트림이 스스로 닫은 것은 알리지 않는다. */
   closed(code: number): void
@@ -59,6 +61,8 @@ export function createDeviceStream(opts: {
   connect(handlers: DeviceHandlers): DeviceConnection
   deps: DeviceStreamDeps
   sink: DeviceStreamSink
+  /** 서버가 이 기기의 화면을 JPEG로도 줄 수 있다(iOS). H.264를 풀지 못하면 JPEG로 받는다. */
+  jpeg?: boolean
 }): DeviceStream {
   const { deps, sink } = opts
   let disposed = false
@@ -91,6 +95,13 @@ export function createDeviceStream(opts: {
   // ── H.264: 재생기가 오류 뒤 다음 키프레임에서 다시 세운다. 여기서는 실패를 세어 그만둘 때를 정한다. ──
   let failures = 0
   let failed = false
+  // 첫 상태가 와야 연결이 열린 것이라, 그 전에 정해진 부탁은 들고 있다가 보낸다.
+  let ready = false
+  let jpegOnly = !!opts.jpeg && !canDecodeH264(deps)
+  const askJpeg = () => {
+    jpegOnly = true
+    if (ready) conn.send({ type: 'video', want: 'jpeg' })
+  }
   const player = createH264Player({
     deps,
     maxQueue: MAX_DECODE_QUEUE,
@@ -100,16 +111,28 @@ export function createDeviceStream(opts: {
     },
     onError: (kind) => {
       if (kind === 'decode' && ++failures <= MAX_DECODER_FAILURES) return
+      if (opts.jpeg) {
+        player.close()
+        return askJpeg()
+      }
       // 다시 세워도 안 되면 error로 알려 다시 열기를 보이게 한다.
       failed = true
       player.close()
       sink.status({ type: 'status', state: 'error', code: 'decode_failed' })
     },
+    onDrop: () => {
+      if (opts.jpeg) conn.send({ type: 'video', want: 'key' })
+    },
   })
 
-  const conn = opts.connect({
+  const conn: DeviceConnection = opts.connect({
     status: (s) => {
       if (disposed) return
+      if (!ready) {
+        ready = true
+        if (jpegOnly) askJpeg()
+      }
+      if (s.type === 'copied') return sink.copied?.(s.text)
       if (s.code && NOTICE_CODES.has(s.code)) sink.notice(s.code)
       // 그리기가 망가진 뒤에는 서버의 live가 error 덮개를 지우지 않게 한다.
       else if (!(failed && s.state === 'live')) sink.status(s)
@@ -125,7 +148,8 @@ export function createDeviceStream(opts: {
       if (f.kind === 1) {
         if (decoding) pendingJpeg = { data: f.data.slice(), width: f.width, height: f.height }
         else decodeJpeg(f)
-      } else if (f.kind === 2) player.config(f.data)
+      } else if (jpegOnly) return
+      else if (f.kind === 2) player.config(f.data)
       else player.packet(f.kind === 3, f.data, f.ptsMs)
     },
     closed: (code) => {

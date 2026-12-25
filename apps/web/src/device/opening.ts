@@ -17,7 +17,7 @@ function matches(a: EmulatorTarget, b: EmulatorTarget) {
   return avdKey(a) === avdKey(b)
 }
 export function eligible(list: DeviceListResponse, d: EmulatorDeviceSummary) {
-  return list[d.platform].available && !d.unavailable
+  return list[d.platform].available && d.unavailable === undefined
 }
 export function findTarget(list: DeviceListResponse, hostId: string, target?: EmulatorTarget | null) {
   if (!target) return
@@ -47,7 +47,7 @@ export function useDeviceOpening(store: PitterStore, hostId: string | undefined,
   const enabled = profile.enabled !== false
   const [result, show] = useState<Loaded>()
   const pick = (d: EmulatorDeviceSummary) => {
-    if (!hostId || d.hostId !== hostId || d.unavailable || !enabled) return
+    if (!hostId || d.hostId !== hostId || d.unavailable !== undefined || !enabled) return
     const recent = remember(profile, d)
     if (recent) void patch({ emulatorByHost: { [hostId]: { recent } } })
     void store.openDevice(hostId, d)

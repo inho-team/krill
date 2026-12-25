@@ -120,6 +120,32 @@ test.describe('phone', () => {
   })
 })
 
+test('채널 보기에서도 기기 화면이 칸 안에 놓인다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.getByRole('button', { name: '새 탭', exact: true }).click()
+  await page.getByRole('menuitem', { name: /시뮬레이터/ }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /iPhone 17 Pro/ })
+    .click()
+  const canvas = page.locator('[data-device-pane] canvas')
+  await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.width)).toBe(390)
+  await page.getByRole('button', { name: '채널 보기', exact: true }).click()
+  await expect(page.locator('.ch-mode')).toBeVisible()
+  await page.locator('.ch-row').filter({ hasText: 'docs/release' }).first().click()
+  await page.getByRole('tab', { name: /iPhone 17 Pro/ }).click()
+  await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.width)).toBe(390)
+  for (const light of [false, true]) {
+    await page.evaluate((on) => document.documentElement.classList.toggle('light', on), light)
+    const c = (await canvas.boundingBox())!
+    const center = (await page.locator('[data-region="center"]').boundingBox())!
+    expect(c.x).toBeGreaterThanOrEqual(center.x)
+    expect(c.y + c.height).toBeLessThanOrEqual(center.y + center.height)
+    if (process.env.PITTER_SHOTS)
+      await page.screenshot({ path: `${process.env.PITTER_SHOTS}/channels-device-${light ? 'light' : 'dark'}.png` })
+  }
+})
+
 test('시뮬레이터 설정으로 기본 기기와 마지막 기기, 매번 선택 및 단축키를 전환한다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
   const d = page.getByRole('dialog', { name: '설정', exact: true })

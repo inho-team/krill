@@ -80,7 +80,7 @@ async function handoff(path: string) {
 }
 /** 폰의 화면 하나. */
 async function watch(page: string) {
-  const ws = new WebSocket(`${ext.replace('http', 'ws')}/api/v1/browser-ws?page=${encodeURIComponent(page)}`, {
+  const ws = new WebSocket(`${ext.replace('http', 'ws')}/api/v1/browser-ws?page=${encodeURIComponent(page)}&cursor=1`, {
     headers: { cookie },
   } as unknown as string[])
   open.push(ws)
@@ -95,7 +95,9 @@ async function watch(page: string) {
     if (typeof data === 'string') {
       const m = JSON.parse(data) as BrowserScreenMessage
       if (m.type === 'prompt') s.prompt = m.prompt
-      else s.notice = m.code
+      else if (m.type === 'notice') s.notice = m.code
+      // 보는 화면이 답하지 않으면 에이전트가 커서를 기다린다.
+      else ws.send(JSON.stringify({ type: 'arrived', n: m.n } satisfies BrowserScreenInput))
       return
     }
     s.frames++

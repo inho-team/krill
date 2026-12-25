@@ -1,4 +1,5 @@
 import type { TerminalRunning } from '@pitter/protocol'
+import { isShown } from '../chrome/tab-groups.js'
 import { layoutOf, replaceNode } from '../terminal/pane-layout.js'
 import type { PitterClient } from './client.js'
 import { asksBefore } from '../chrome/close-prompts.js'
@@ -180,7 +181,7 @@ export function createTabTools(d: Deps) {
     ring: (pane: PaneRef) => {
       const s = d.get()
       const tab = s.tabs.find((t) => t.kind === 'terminal' && t.panes.some((p) => keyOf(p) === keyOf(pane)))
-      if (!tab || (s.activeTabId === tab.id && document.hasFocus())) return
+      if (!tab || (isShown(s.groups, s.activeTabId, tab.id) && document.hasFocus())) return
       // 알릴지는 설정을 아는 서버가 정한다. 연달아 울려도 5초에 한 번만 보낸다.
       const now = Date.now()
       if (now - (rang.get(keyOf(pane)) ?? 0) >= 5000) {

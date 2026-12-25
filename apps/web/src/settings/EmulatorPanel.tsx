@@ -6,11 +6,6 @@ import { useI18n } from '../i18n/index.js'
 import { DeviceTools } from './DeviceTools.js'
 import { usePitterSettings } from './SettingsProvider.js'
 
-function runtimeName(runtime?: string) {
-  const match = runtime?.match(/SimRuntime\.([A-Za-z]+)-(\d+(?:-\d+)*)$/)
-  return match ? match[1] + ' ' + match[2]!.replaceAll('-', '.') : 'iOS'
-}
-
 export function EmulatorPanel({ client, id }: { client: Pick<PitterClient, 'settings' | 'devices'>; id: string }) {
   const { t } = useI18n()
   const { settings, patch, loaded } = usePitterSettings()
@@ -103,7 +98,7 @@ export function EmulatorPanel({ client, id }: { client: Pick<PitterClient, 'sett
               .filter((d) => d.hostId === id)
               .map((d) => (
                 <option key={d.id} value={d.id} disabled={!eligible(list, d) || !identity(d)}>
-                  {d.platform === 'ios' ? runtimeName(d.runtime) : 'Android'} · {d.name} ·{' '}
+                  {d.os ?? t(d.platform === 'ios' ? 'device.ios' : 'device.android')} · {d.name} ·{' '}
                   {t(
                     !eligible(list, d) || !identity(d)
                       ? 'settings.emulatorUnavailable'

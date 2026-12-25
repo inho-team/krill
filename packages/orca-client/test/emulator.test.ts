@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { parseAttach, parseAvailability, parseDevices, parseLogcat } from '../src/emulator.js'
+import { parseAttach, parseAvailability, parseDevices, parseLogcat, quoteServeSimArg } from '../src/emulator.js'
 import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
 
 const fx = (name: string): unknown =>
@@ -21,7 +21,38 @@ describe('emulator RPC 해석', () => {
     const d = parseDevices(fx('emulator-list-devices'))
     expect(d).toHaveLength(2)
     expect(d[0]).toMatchObject({ backend: 'ios', state: 'shutdown' })
-    expect(d[1]).toMatchObject({ backend: 'android', state: 'booted', detail: 'avd', isAvailable: true })
+    expect(d[1]).toMatchObject({ backend: 'android', state: 'booted', avd: true })
+  })
+  test('기기 목록의 OS·실제 휴대폰·열 수 없는 까닭을 읽는다', () => {
+    expect(
+      parseDevices([
+        { backend: 'ios', id: 'a', name: 'A', state: 'booted', detail: 'com.apple.CoreSimulator.SimRuntime.iOS-27-2' },
+        { backend: 'ios', id: 'b', name: 'B', state: 'shutdown', isAvailable: false, availabilityError: 'no runtime' },
+        { backend: 'android', id: 'c', name: 'C', state: 'booted', detail: 'device', osVersion: '16', apiLevel: '36' },
+      ]),
+    ).toEqual([
+      { backend: 'ios', id: 'a', name: 'A', state: 'booted', os: 'iOS 27.2' },
+      { backend: 'ios', id: 'b', name: 'B', state: 'shutdown', unavailable: 'no runtime' },
+      { backend: 'android', id: 'c', name: 'C', state: 'booted', os: 'Android 16 · API 36', physical: true },
+    ])
+  })
+  test('serve-sim 인자는 따옴표와 공백이 섞여도 하나로 읽힌다', () => {
+    // orca parseServeSimCommandArgs의 규칙: 따옴표는 짝을 만나면 끝나고 이스케이프가 없다.
+    const parse = (input: string) => {
+      const args: string[] = []
+      let cur = ''
+      let quote = ''
+      for (const c of input) {
+        if (quote ? c === quote : c === '"' || c === "'") quote = quote ? '' : c
+        else if (c === ' ' && !quote) {
+          args.push(cur)
+          cur = ''
+        } else cur += c
+      }
+      return [...args, cur]
+    }
+    for (const text of ['안녕 세상', `it's "ok" now`, '""', `' '`, ' 앞뒤 ', '줄\n바꿈'])
+      expect(parse(`paste ${quoteServeSimArg(text)}`)).toEqual(['paste', text])
   })
   test('attach maps urls to port and paths', () => {
     const r = parseAttach(fx('emulator-attach-ios'), 'ios')

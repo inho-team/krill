@@ -11,6 +11,7 @@ const CLIENT_MESSAGE: Record<string, string> = {
   stream_unsupported: '이 기기 화면 형식은 지원하지 않습니다',
   stream_failed: '기기 화면 스트림을 받지 못했습니다',
   open_failed: '기기 화면을 열지 못했습니다',
+  physical_device: '실제 휴대폰은 여기서 끌 수 없습니다. 휴대폰에서 꺼 주세요',
   boot_timeout: '에뮬레이터가 켜지기를 기다리다 시간이 지났습니다',
   input_failed: '입력을 보내지 못했습니다',
   bad_input: '알 수 없는 입력입니다',

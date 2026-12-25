@@ -1,10 +1,11 @@
-import { encodeDeviceFrame, type EmulatorDeviceSummary } from '@pitter/protocol'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { DEFAULT_SETTINGS, encodeDeviceFrame, type EmulatorDeviceSummary } from '@pitter/protocol'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
 import { createPitterStore, type DeviceTab } from '../src/api/store.js'
 import { DevicePane } from '../src/device/DevicePane.js'
 import type { DeviceStreamDeps } from '../src/device/device-stream.js'
+import { SettingsProvider } from '../src/settings/SettingsProvider.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient } from './fake-client.js'
 
@@ -37,16 +38,23 @@ afterEach(() => {
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 const liveStatus = { type: 'status', state: 'live', width: 100, height: 200 } as const
 
-async function setup(device = iphone, deps?: DeviceStreamDeps) {
+async function setup(device = iphone, deps?: DeviceStreamDeps, settings = DEFAULT_SETTINGS) {
   const fake = fakeClient({ hosts: [connectedHost()] })
   const store = createPitterStore(fake.client)
   await store.openDevice('h1', device)
   const tab = store.get().tabs[0] as DeviceTab
   const bitmap = { width: 100, height: 200, close: vi.fn() }
-  const used: DeviceStreamDeps = deps ?? { createImageBitmap: vi.fn(async () => bitmap as never) }
+  const used: DeviceStreamDeps = deps ?? {
+    createImageBitmap: vi.fn(async () => bitmap as never),
+    VideoDecoder: vi.fn() as never,
+    EncodedVideoChunk: vi.fn() as never,
+  }
+  const client = { ...fake.client, settings: { ...fake.client.settings, get: async () => settings } }
   const ui = (active: boolean) => (
     <I18nProvider lang="en">
-      <DevicePane store={store} tab={tab} active={active} deps={used} />
+      <SettingsProvider client={client} hosts={[]} notify={() => undefined}>
+        <DevicePane store={store} tab={tab} active={active} deps={used} />
+      </SettingsProvider>
     </I18nProvider>
   )
   const { rerender } = render(ui(true))
@@ -317,4 +325,107 @@ test('IME composition sends the composed text once', async () => {
     { type: 'text', text: 'a' },
     { type: 'key', key: 'enter' },
   ])
+})
+
+const sized = () =>
+  vi
+    .spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue({ left: 0, top: 0, width: 400, height: 200 } as DOMRect)
+
+test('가로로 눕힌 iOS는 그림을 돌려 세우고, 누른 자리와 홈 막대를 기기 기준으로 보낸다', async () => {
+  const rect = sized()
+  const { fake } = await setup()
+  const conn = fake.deviceConns[0]!
+  act(() => conn.handlers.status({ ...liveStatus, turn: 90 }))
+  const canvas = document.querySelector('canvas')!
+  // 보이는 화면의 아래 가운데. 기기 그림에서는 오른쪽 가장자리다.
+  fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, clientX: 200, clientY: 196 })
+  fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 200, clientY: 100 })
+  fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 200, clientY: 100 })
+  expect(conn.sent).toEqual([
+    { type: 'touch', phase: 'begin', x: 0.98, y: 0.5, edge: 4 },
+    { type: 'touch', phase: 'move', x: 0.5, y: 0.5, edge: 4 },
+    { type: 'touch', phase: 'end', x: 0.5, y: 0.5, edge: 4 },
+  ])
+  rect.mockRestore()
+})
+
+test('기기에서 복사한 글은 이 창을 쓰는 중일 때만 클립보드에 넣는다', async () => {
+  const writeText = vi.fn(async () => {})
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  const { fake } = await setup(pixel, { VideoDecoder: vi.fn() as never, EncodedVideoChunk: vi.fn() as never })
+  const { handlers } = fake.deviceConns[0]!
+  act(() => handlers.status(liveStatus))
+  act(() => handlers.status({ type: 'copied', text: '다른 앱을 쓰는 중' }))
+  expect(writeText).not.toHaveBeenCalled()
+  focus.mockReturnValue(true)
+  act(() => handlers.status({ type: 'copied', text: '복사한 글' }))
+  await flush()
+  expect(writeText.mock.calls).toEqual([['복사한 글']])
+  expect(screen.getByText('Copied from the device to this computer')).toBeTruthy()
+  // 복사 알림은 연결 상태를 바꾸지 않는다.
+  expect(document.querySelector('[data-device-state=live]')).toBeTruthy()
+  focus.mockRestore()
+  vi.unstubAllGlobals()
+})
+
+test('Android 단추를 보내고, 실제 휴대폰에는 끄기가 없다', async () => {
+  const { fake } = await setup(pixel, { VideoDecoder: vi.fn() as never, EncodedVideoChunk: vi.fn() as never })
+  const conn = fake.deviceConns[0]!
+  act(() => conn.handlers.status(liveStatus))
+  for (const name of ['Recent apps', 'Volume up', 'Volume down', 'Lock screen'])
+    fireEvent.click(screen.getByRole('button', { name }))
+  expect(conn.sent.map((m) => 'name' in m && m.name)).toEqual(['recents', 'volumeUp', 'volumeDown', 'lock'])
+  expect(screen.getByRole('button', { name: 'Shut down' })).toBeTruthy()
+  act(() => conn.handlers.status({ ...liveStatus, physical: true }))
+  expect(screen.queryByRole('button', { name: 'Shut down' })).toBeNull()
+})
+
+test('Device Hub가 입력을 가로채면 풀릴 때까지 알린다', async () => {
+  const { fake } = await setup()
+  const { handlers } = fake.deviceConns[0]!
+  act(() => handlers.status({ ...liveStatus, blocked: true }))
+  expect(screen.getByRole('alert').textContent).toContain('Device Hub')
+  act(() => handlers.status(liveStatus))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('Android에는 누른 자리를 함께 보내고 iOS에는 글자만 보낸다', async () => {
+  const deps = { VideoDecoder: vi.fn() as never, EncodedVideoChunk: vi.fn() as never }
+  for (const device of [pixel, iphone]) {
+    const { fake } = await setup(device, deps)
+    const conn = fake.deviceConns[0]!
+    act(() => conn.handlers.status(liveStatus))
+    const box = screen.getByRole('textbox')
+    fireEvent.keyDown(box, { key: 'A', code: 'KeyA', shiftKey: true })
+    fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' })
+    expect(conn.sent).toEqual(
+      device === pixel
+        ? [
+            { type: 'text', text: 'A', code: 'KeyA', shift: true },
+            { type: 'key', key: 'enter', code: 'Enter' },
+          ]
+        : [
+            { type: 'text', text: 'A' },
+            { type: 'key', key: 'enter' },
+          ],
+    )
+    cleanup()
+  }
+})
+
+test('설정에서 끄면 기기에서 복사한 글을 이 컴퓨터에 넣지 않는다', async () => {
+  const writeText = vi.fn(async () => {})
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  const deps = { VideoDecoder: vi.fn() as never, EncodedVideoChunk: vi.fn() as never }
+  const { fake } = await setup(pixel, deps, { ...DEFAULT_SETTINGS, mobileEmulatorAndroidClipboardSync: false })
+  const { handlers } = fake.deviceConns[0]!
+  act(() => handlers.status(liveStatus))
+  act(() => handlers.status({ type: 'copied', text: '복사한 글' }))
+  await flush()
+  expect(writeText).not.toHaveBeenCalled()
+  focus.mockRestore()
+  vi.unstubAllGlobals()
 })

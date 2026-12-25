@@ -1,0 +1,958 @@
+.kr .browser-suggest {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 4px;
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  background: var(--menu);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.kr .browser-suggest > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: default;
+}
+.kr .browser-suggest > div[aria-selected='true'],
+.kr .browser-menu [role^='menuitem']:hover,
+.kr .browser-menu [role^='menuitem']:focus-visible,
+.kr .browser-visit:hover {
+  background: var(--hover);
+}
+.kr .browser-suggest .forget {
+  display: flex;
+  align-items: center;
+  padding: 0 5px;
+  border-color: transparent;
+  color: var(--muted);
+  opacity: 0;
+}
+.kr .browser-suggest > div:hover .forget,
+.kr .browser-suggest > div[aria-selected='true'] .forget {
+  opacity: 1;
+}
+.kr .browser-progress {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.kr .browser-progress > div {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transform-origin: left;
+}
+.kr .browser-chip {
+  flex: none;
+  max-width: 130px;
+  height: 20px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--hover);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kr .browser-menu .note {
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.kr .browser-permission input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.kr .browser-permission input:hover,
+.kr .browser-permission input:focus {
+  border-color: var(--line3);
+}
+.kr .browser-clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kr .browser-clip.dim {
+  flex: 1;
+  color: var(--muted);
+}
+.kr .browser-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin-top: 6px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--text3);
+}
+.kr .browser-strip input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.kr .browser-strip button.text,
+.kr .browser-panel button.text {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.kr .browser-pop {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+.kr .browser-menu,
+.kr .browser-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 10px);
+  right: 0;
+  box-sizing: border-box;
+  width: 264px;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  background: var(--menu);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.kr .browser-panel {
+  width: 320px;
+}
+.kr .browser-menu [role^='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  text-align: left;
+}
+.kr .browser-menu [role^='menuitem']:disabled {
+  opacity: 0.45;
+}
+.kr .browser-menu kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.kr .browser-menu hr {
+  height: 1px;
+  margin: 6px 4px;
+  border: 0;
+  background: var(--line2);
+}
+.kr .browser-menu .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px;
+}
+.kr .browser-menu .row > :first-child {
+  flex: 1;
+}
+.kr .browser-menu select {
+  max-width: 150px;
+  height: 26px;
+  border: 1px solid var(--line3);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+.kr .browser-menu .zoom {
+  min-width: 46px;
+  height: 24px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.kr .browser-download {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 4px 6px;
+}
+.kr .browser-download > div {
+  flex: 1;
+  min-width: 0;
+}
+.kr .browser-download small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.kr .browser-history {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.kr .browser-history > div {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  max-height: 75vh;
+  padding: 12px;
+  border: 1px solid var(--line3);
+  border-radius: 12px;
+  background: var(--menu);
+  color: var(--text);
+}
+.kr .browser-history ul {
+  flex: 1;
+  min-height: 80px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.kr .browser-visit {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.kr .browser-visit > button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  text-align: left;
+  font-size: 12.5px;
+}
+.kr .browser-history h3 {
+  margin: 12px 8px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.kr .browser-ask {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(440px, 100%);
+  max-height: 50%;
+  margin: 8px auto 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  background: var(--menu);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.kr .browser-ask p {
+  margin: 0;
+  color: var(--text3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kr .browser-ask:focus {
+  outline: none;
+}
+.kr .browser-ask ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text3);
+}
+.kr .browser-ask label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text3);
+}
+.kr .browser-ask input[type='checkbox'] {
+  flex: none;
+  height: auto;
+}
+.kr .browser-ask button:disabled {
+  opacity: 0.5;
+}
+.kr .browser-ask input:not([type='checkbox']) {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line3);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.kr .browser-ask > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.kr .browser-ask button {
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+}
+.kr .browser-ask button.main {
+  border-color: transparent;
+  background: var(--text);
+  color: var(--panel);
+}
+.kr .browser-link {
+  position: absolute;
+  z-index: 1;
+  inset: 0 6px;
+  display: flex;
+  align-items: center;
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.kr .browser-suggest button {
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line3);
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+.kr .browser-suggest button[data-on='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kr .browser-menu [aria-checked='true']::after {
+  content: '✓';
+  margin-left: auto;
+}
+.kr .browser-new {
+  align-self: stretch;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 40px 16px;
+}
+.kr .browser-new section,
+.kr .browser-new > p {
+  max-width: 640px;
+  margin: 0 auto 28px;
+}
+.kr .browser-new > p {
+  font-size: 12px;
+  text-align: center;
+}
+.kr .browser-new h2 {
+  margin: 0 0 8px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.kr .browser-new .server {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text);
+}
+.kr .browser-new .server .dim {
+  font-size: 12px;
+  text-align: right;
+}
+.kr .browser-new .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+.kr .browser-new .tiles > div {
+  position: relative;
+  min-width: 0;
+}
+.kr .browser-new .tiles > div > button:first-child {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 88px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--text3);
+}
+.kr .browser-new .tiles .browser-clip {
+  max-width: 100%;
+}
+.kr .browser-new .server:hover,
+.kr .browser-new .tiles > div:hover > button:first-child {
+  background: var(--hover);
+}
+.kr .browser-new .forget {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.kr .browser-new .tiles > div:not(:hover, :focus-within) .forget {
+  opacity: 0;
+}
+.kr .browser-permission {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+.kr .browser-permission > span {
+  flex: 1;
+}
+.kr .browser-permission select {
+  height: 26px;
+  border: 1px solid var(--line3);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+.kr .tab-sound {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 4px;
+}
+.kr .browser-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin-top: 10px;
+}
+.kr .browser-split[data-side='bottom'] {
+  flex-direction: column;
+}
+.kr .browser-split > div:first-child {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.kr .browser-split-grip {
+  flex: none;
+  flex-basis: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  border-radius: 4px;
+}
+.kr .browser-split[data-side='bottom'] > .browser-split-grip {
+  cursor: row-resize;
+}
+.kr .browser-split-grip:hover,
+.kr .browser-split-grip:active,
+.kr .browser-split-grip:focus-visible {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: none;
+}
+.kr .browser-devtools {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+}
+.kr .browser-devtools > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--line2);
+}
+.kr .browser-devtools > header > span {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+.kr .browser-devtools > div {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.kr .browser-devtools img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.kr .browser-notes-count {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  background: var(--hover);
+}
+.kr .browser-pick-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--text4);
+}
+.kr .browser-pick-bar > span {
+  flex: 1;
+}
+.kr .browser-pick-bar > button {
+  flex: none;
+  color: var(--text);
+}
+.kr .browser-note-over {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  background: var(--bg);
+}
+.kr .browser-note-over > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.kr .browser-note-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #2563eb;
+  border-radius: 4px;
+  background: rgba(37, 99, 235, 0.12);
+  pointer-events: none;
+}
+.kr .browser-note-box > b,
+.kr .browser-note-card header b {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 10px;
+}
+.kr .browser-note-box > b {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+}
+.kr .browser-note-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  background: var(--menu);
+  color: var(--text);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+}
+.kr .browser-note-card header {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+.kr .browser-note-card header > div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.kr .browser-note-card header > div > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+.kr .browser-note-card textarea {
+  box-sizing: border-box;
+  width: 100%;
+  flex: none;
+  padding: 8px 10px;
+  border: 1px solid var(--line3);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+}
+.kr .browser-note-kind {
+  display: flex;
+}
+.kr .browser-note-kind button {
+  flex: 1;
+  height: 28px;
+  border: 1px solid var(--line2);
+  font-size: 12px;
+  color: var(--text4);
+}
+.kr .browser-note-kind button:first-child {
+  border-radius: 7px 0 0 7px;
+}
+.kr .browser-note-kind button:last-child {
+  border-left: 0;
+  border-radius: 0 7px 7px 0;
+}
+.kr .browser-note-kind button[aria-checked='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+.kr .browser-note-card footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kr .browser-note-card footer button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line3);
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.kr .browser-note-card footer button:disabled {
+  opacity: 0.5;
+}
+.kr .browser-note-card footer .main {
+  background: var(--accent-fill);
+  border-color: transparent;
+  color: var(--accent-on);
+}
+.kr .browser-note-card kbd {
+  font: inherit;
+  opacity: 0.7;
+}
+.kr .browser-note-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kr .browser-note-images button {
+  position: relative;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+}
+.kr .browser-note-images img {
+  display: block;
+  height: 100%;
+  max-width: 90px;
+  object-fit: cover;
+}
+.kr .browser-note-images svg {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  border-radius: 5px;
+  background: var(--bg);
+}
+.kr .browser-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kr .browser-note + .browser-note {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.kr .browser-note > header,
+.kr .browser-note-row,
+.kr .browser-note-row > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.kr .browser-note-row {
+  gap: 14px;
+}
+.kr .browser-note-row .text {
+  font-size: 12px;
+  color: var(--text4);
+}
+.kr .browser-draw {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+.kr .browser-draw img,
+.kr .browser-draw canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.kr .browser-draw canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+.kr .browser-draw input {
+  position: absolute;
+  min-width: 40px;
+  height: 1em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+  line-height: 1;
+  outline: none;
+  field-sizing: content;
+}
+.kr .browser-draw .tools {
+  position: absolute;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 5px;
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  background: var(--menu);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.kr .browser-draw .tools button,
+.kr .browser-draw .tools select {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text3);
+}
+.kr .browser-draw .tools select {
+  border: 1px solid var(--line3);
+  background: var(--surface);
+}
+.kr .browser-draw .tools button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+}
+.kr .browser-draw .tools button:disabled {
+  opacity: 0.4;
+}
+.kr .browser-draw .tools .color {
+  padding: 0 4px;
+}
+.kr .browser-draw .tools .color span {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line3);
+  border-radius: 50%;
+}
+.kr .browser-draw .tools .go {
+  background: var(--accent-fill);
+  color: var(--accent-on);
+}
+.kr .browser-draw .tools i {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line3);
+}
+
+.kr .browser-import {
+  overflow-y: auto;
+}
+.kr .browser-import ul {
+  flex: none;
+  max-height: 220px;
+  min-height: 0;
+}
+.kr .browser-import li label {
+  cursor: pointer;
+}
+.kr .browser-import input[type='checkbox'] {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.kr .browser-import p {
+  margin: 8px 8px 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.kr .browser-import p.bad {
+  color: var(--redtext);
+}
+.kr .browser-import footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 12px 8px 0;
+}
+.kr .browser-import footer button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line3);
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.kr .browser-import footer button:disabled {
+  opacity: 0.5;
+}
+.kr .browser-login {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+  border-radius: 6px;
+}
+.kr .browser-login:hover {
+  background: var(--hover);
+}
+.kr .browser-login > button:first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.kr .browser-login button.text,
+.kr .browser-reveal {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.kr .browser-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 8px 0;
+  font-size: 12.5px;
+}
+.kr .browser-field > span {
+  flex: none;
+  width: 84px;
+  color: var(--muted);
+}
+.kr .browser-field input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line3);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.kr .browser-reveal {
+  margin: 0 8px 2px 0;
+}
+.kr .browser-field input:read-only {
+  color: var(--muted);
+}
+.kr .browser-save > span:first-child {
+  max-width: 50%;
+}
+.kr .browser-save input {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line3);
+  border-radius: 6px;
+}

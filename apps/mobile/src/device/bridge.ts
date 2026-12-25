@@ -2,8 +2,8 @@ import type { DeviceInput, DeviceStatus } from '@pitter/protocol'
 
 /** 앱 → 기기 화면 페이지 */
 export type ToPage =
-  /** 새 연결이 열렸다. 앞 연결의 그림과 디코더를 버린다. */
-  | { type: 'open' }
+  /** 새 연결이 열렸다. 앞 연결의 그림과 디코더를 버린다. jpeg: 서버가 JPEG로도 줄 수 있다(iOS). */
+  | { type: 'open'; jpeg?: true }
   | { type: 'status'; status: DeviceStatus }
   /** 프레임 하나(base64). */
   | { type: 'frame'; data: string }

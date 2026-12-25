@@ -1,8 +1,9 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { BrowserPage, RemoteStatus, ServerMessage } from '@pitter/protocol'
-import { afterEach, expect, test } from 'vitest'
+import { BROWSER_PREFS, type BrowserPage, type RemoteStatus, type ServerMessage } from '@pitter/protocol'
+import { afterEach, expect, test, vi } from 'vitest'
+import { BrowserScreens } from '../src/browser/browser-screen.js'
 import WebSocket from 'ws'
 import { startPitterServer } from '../src/index.js'
 import { fakeBrowser } from './fake-browser.js'
@@ -62,7 +63,19 @@ test('로컬 화면은 탭을 열고 옮기고 닫으며, 바뀐 목록을 WebSo
   await l.opened
   await expect
     .poll(() => l.got.filter((m) => m.type === 'browser.changed'))
-    .toEqual([{ v: 1, type: 'browser.changed', available: true, pages: [], spaces: [] }])
+    .toEqual([
+      {
+        v: 1,
+        type: 'browser.changed',
+        available: true,
+        prefs: BROWSER_PREFS,
+        profiles: [],
+        pages: [],
+        spaces: [],
+        downloads: [],
+        search: 'google',
+      },
+    ])
   const opened = await call<BrowserPage>('POST', P, { url: 'example.com' })
   expect(opened).toMatchObject({ status: 200, body: { id: 'me-p1', url: 'https://example.com/' } })
   await expect
@@ -80,6 +93,44 @@ test('로컬 화면은 탭을 열고 옮기고 닫으며, 바뀐 목록을 WebSo
     'close me-p1',
   ])
   l.ws.close()
+})
+
+test('찾기, 검색, 방문 기록, 받은 파일을 경로로 다룬다', async () => {
+  const { server, fake, call } = await rig()
+  server.browser.openMine('example.com')
+  fake.events.state('me-p1', { title: '예시', loading: false })
+  expect(await call('POST', `${P}/me-p1/act`, { do: 'find', text: '하늘' })).toMatchObject({
+    status: 200,
+    body: { active: 1, total: 3 },
+  })
+  expect((await call('POST', `${P}/me-p1/act`, { do: 'launch' })).status).toBe(400)
+  expect((await call('PUT', '/api/v1/browser/search', { engine: 'bing' })).status).toBe(200)
+  expect((await call('POST', `${P}/me-p1/navigate`, { url: '하늘 색' })).status).toBe(400)
+  expect((await call('POST', `${P}/me-p1/navigate`, { url: '하늘 색', typed: true })).status).toBe(200)
+  expect(fake.calls.at(-1)).toMatch(/^navigate me-p1 https:\/\/www\.bing\.com\/search/)
+  const H = '/api/v1/browser/history'
+  expect(await call('GET', `${H}?q=${encodeURIComponent('예시')}`)).toMatchObject({
+    body: { visits: [{ url: 'https://example.com/' }] },
+  })
+  await call('DELETE', `${H}?url=${encodeURIComponent('https://example.com/')}`)
+  expect((await call('GET', H)).body).toEqual({ visits: [] })
+  fake.events.downloads([{ id: 'd1', name: 'a', received: 1, total: 1, state: 'done' }])
+  expect((await call('POST', '/api/v1/browser/downloads/d1', { do: 'reveal' })).status).toBe(200)
+  expect((await call('POST', '/api/v1/browser/downloads/d2', { do: 'reveal' })).status).toBe(409)
+  await call('DELETE', `${P}/me-p1`)
+  expect((await call('POST', '/api/v1/browser/reopen')).body).toMatchObject({ page: { id: 'me-p2' } })
+})
+
+test('폰은 가져온 공간에서도 맥의 창과 파일을 건드리는 일을 시키지 못한다', async () => {
+  const { server, fake, call } = await rig()
+  const { from } = await phone(call)
+  const { id } = server.browserAgents.create({ name: '조사' })
+  const p = server.browser.openPage(id, 'https://example.com/')
+  await server.browserAgents.take(id, true)
+  for (const body of [{ do: 'devtools' }, { do: 'external' }, { do: 'trust' }, { do: 'view', id: 'tablet' }])
+    expect((await from('POST', `${P}/${p.id}/act`, body)).status).toBe(400)
+  expect((await from('POST', `${P}/${p.id}/act`, { do: 'forward' })).status).toBe(200)
+  expect(fake.calls.filter((c) => c.startsWith('act'))).toEqual([`act ${p.id} {"do":"forward"}`])
 })
 
 test('거절 이유를 코드로 답한다', async () => {
@@ -129,6 +180,14 @@ test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async ()
     ['DELETE', `${P}/me-p1`],
     ['POST', '/api/v1/browser/login/reset'],
     ['POST', `${P}/me-p1/pick`],
+    ['POST', `${P}/me-p1/pick/step`, { from: 'f:1', to: 'parent' }],
+    ['PUT', `${P}/me-p1/marks`, { marks: [] }],
+    ['POST', `${P}/me-p1/act`, { do: 'forward' }],
+    ['GET', '/api/v1/browser/history'],
+    ['DELETE', '/api/v1/browser/history'],
+    ['POST', '/api/v1/browser/reopen'],
+    ['PUT', '/api/v1/browser/search', { engine: 'bing' }],
+    ['POST', '/api/v1/browser/downloads/d1', { do: 'reveal' }],
     ['POST', '/api/v1/browser/send', { hostId: 'h', sessionId: 's', text: '글' }],
   ] as const)
     expect((await from(method, path, body)).status).toBe(404)
@@ -231,8 +290,13 @@ test('화면 전송은 로컬 창과 등록한 폰만 받고, 해제하면 바�
   expect((await open(at(ext, page), { cookie, origin: 'https://evil.example' })).status).toBe(403)
   expect((await open(at(server.url, page, `&token=${TOKEN}`))).status).toBe(101)
   expect(await (await open(at(ext, 'me-p1'), { cookie, origin: ext })).closed).toBe(4404)
+  // 커서에 답하는 화면이라는 표는 주소로 받는다.
+  const attach = vi.spyOn(BrowserScreens.prototype, 'attach')
+  await open(at(ext, page, '&cursor=1'), { cookie, origin: ext })
   const ok = await open(at(ext, page), { cookie, origin: ext })
   expect(ok.status).toBe(101)
+  expect(attach.mock.calls.map(([, v]) => v.arrives)).toEqual([true, false])
+  attach.mockRestore()
   const { body } = await call<{ id: string }[]>('GET', '/api/v1/devices')
   await call('DELETE', `/api/v1/devices/${body[0]!.id}`)
   expect(await ok.closed).toBe(4401)
@@ -253,12 +317,12 @@ test('고른 요소를 화면에서 본 글 그대로, 그림과 함께 채팅�
   expect((await send(body)).status).toBe(200)
   expect(did()).toEqual([['s1', 0, body.text]])
   // 그림을 받지 못하는 orca면 글도 보내지 않는다.
-  expect(await send({ ...body, image: 'AAAA' })).toMatchObject({ status: 409, body: { code: 'no_images' } })
+  expect(await send({ ...body, images: ['AAAA'] })).toMatchObject({ status: 409, body: { code: 'no_images' } })
   expect(did()).toHaveLength(1)
   Object.assign(orca.conns[0]!.state, { capabilities: ['agent-session.attachments.v1'] })
-  await expect.poll(async () => (await send({ ...body, image: 'AAAA' })).status).toBe(200)
+  await expect.poll(async () => (await send({ ...body, images: ['AAAA'] })).status).toBe(200)
   expect(did().slice(1)).toEqual([
-    [{ sessionId: 's1', name: 'krill-element.png', base64: 'AAAA' }],
+    [{ sessionId: 's1', name: 'pitter-page-1.png', base64: 'AAAA' }],
     ['s1', 5, body.text, ['/store/el.png']],
   ])
   expect(await send({ ...body, sessionId: '없음' })).toMatchObject({ status: 404, body: { code: 'session_gone' } })

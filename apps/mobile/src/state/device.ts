@@ -90,6 +90,8 @@ export class DeviceSession {
         if (this.running) this.connect()
         return
       case 'send':
+        // 영상 부탁은 그림이 나오기 전에도 보낸다. 그것이 있어야 그림이 온다.
+        if (m.input.type === 'video') return this.socket?.send(JSON.stringify(m.input))
         return this.send([m.input])
       case 'drawn':
         this.drawn = true
@@ -114,7 +116,7 @@ export class DeviceSession {
         const socket = this.deps.socket(session)
         socket.binaryType = 'arraybuffer'
         this.socket = socket
-        this.deps.toPage({ type: 'open' })
+        this.deps.toPage({ type: 'open', ...(this.deps.needsH264 ? {} : { jpeg: true }) })
         socket.onmessage = (e) => {
           if (this.socket !== socket) return
           if (typeof e.data === 'string') return this.heard(e.data)

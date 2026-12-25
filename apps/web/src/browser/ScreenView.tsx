@@ -12,6 +12,7 @@ import type { BrowserScreenConnection, PitterClient } from '../api/client.js'
 import { createDeviceStream } from '../device/device-stream.js'
 import { KeySink, splitText, type KeySinkHandle } from '../device/KeySink.js'
 import { useI18n } from '../i18n/index.js'
+import { AgentCursorLayer, type AgentCursorHandle } from './agent-cursor/AgentCursorLayer.js'
 import { PromptSheet } from './PromptSheet.js'
 
 /** 페이지가 없거나(4404) 해제된 기기다(4401): 다시 붙어도 소용없다. */
@@ -46,6 +47,7 @@ export function ScreenView({
   client,
   page,
   control,
+  driving = false,
   mobile = false,
   point,
   onBlocked,
@@ -55,6 +57,8 @@ export function ScreenView({
   client: PitterClient['browser']
   page: BrowserPage
   control: boolean
+  /** 에이전트가 조작하는 중이다. */
+  driving?: boolean
   mobile?: boolean
   /** 에이전트가 마지막으로 누른 자리(0..1). */
   point?: { x: number; y: number } | undefined
@@ -72,6 +76,7 @@ export function ScreenView({
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const keys = useRef<KeySinkHandle>(null)
+  const cursor = useRef<AgentCursorHandle>(null)
   const conn = useRef<BrowserScreenConnection | undefined>(undefined)
   const retries = useRef(0)
   const pageId = page.id
@@ -87,7 +92,11 @@ export function ScreenView({
       connect: (h) => {
         const c = client.watch(pageId, {
           opened: () => setLink('open'),
-          message: (m) => (m.type === 'prompt' ? setPrompt(m.prompt) : setNotice(true)),
+          message: (m) => {
+            if (m.type === 'prompt') setPrompt(m.prompt)
+            else if (m.type === 'cursor') cursor.current?.show(m)
+            else setNotice(true)
+          },
           frame: h.frame,
           closed: h.closed,
         })
@@ -190,6 +199,13 @@ export function ScreenView({
     send({ type: 'touch', phase, ...at(e) })
   }
 
+  // 보기 시작한 때에는 마지막으로 누른 자리에 커서를 둔다. 그 뒤의 자리는 화면 전송으로 먼저 온다.
+  const seen = image !== undefined
+  const [px, py] = [point?.x, point?.y]
+  useEffect(() => {
+    if (seen && px !== undefined && py !== undefined) cursor.current?.show({ n: 0, x: px, y: py })
+  }, [seen, px, py])
+
   const status =
     link === 'retrying'
       ? t('device.status.reconnecting')
@@ -257,23 +273,12 @@ export function ScreenView({
             WebkitTouchCallout: 'none',
           }}
         />
-        {point && (
-          <span
-            data-point
-            aria-hidden="true"
-            style={{
-              position: 'absolute',
-              left: `${point.x * 100}%`,
-              top: `${point.y * 100}%`,
-              width: 18,
-              height: 18,
-              margin: '-9px 0 0 -9px',
-              borderRadius: '50%',
-              border: '2px solid var(--accent)',
-              pointerEvents: 'none',
-            }}
-          />
-        )}
+        <AgentCursorLayer
+          ref={cursor}
+          driving={driving && !control}
+          hidden={control}
+          onArrived={(n) => n && conn.current?.send({ type: 'arrived', n })}
+        />
       </div>
       {status && (
         <div

@@ -31,6 +31,8 @@ async function rig() {
     run: async () => ({ receipt: {} }),
     control: async () => {},
     pickOne: async () => undefined,
+    stepOne: async () => undefined,
+    mark: async () => {},
     input: (m) => void calls.push(`${m.type}${'phase' in m ? ` ${m.phase}` : ''}${'x' in m ? ` ${m.x},${m.y}` : ''}`),
     dispose: () => {},
   }
@@ -54,7 +56,7 @@ async function rig() {
       sessionId: 1,
       metadata: { deviceWidth, deviceHeight },
     })
-  const view = (pageId = page) => {
+  const view = (pageId = page, arrives = true) => {
     const got: string[] = []
     const asked: BrowserScreenMessage[] = []
     const v = { got, asked, buffered: 0, gone: 0 }
@@ -66,6 +68,7 @@ async function rig() {
       message: (m) => void asked.push(m),
       bufferedAmount: () => v.buffered,
       gone: () => void v.gone++,
+      arrives,
     })
     return Object.assign(v, screen)
   }
@@ -285,4 +288,49 @@ test('닫으면 다시 그리기 타이머를 거둬, 앱이 끝난 뒤 닫힌 �
   expect(reads).toBe(0)
   expect(v.gone).toBe(1)
   expect(() => t.view()).toThrow(expect.objectContaining({ code: 'page_closed' }))
+})
+
+test('곧 누를 자리를 보는 화면에 비율로 알리고, 모두 닿으면 누르게 한다', async () => {
+  const t = await rig()
+  const aim = t.opts[0]!.onAim!
+  // 보는 화면이 없으면 기다리지 않는다.
+  expect(aim({ x: 1, y: 1, press: true })).toBeUndefined()
+  const a = t.view()
+  const b = t.view()
+  await tick()
+  expect(aim({ x: 1, y: 1, press: true })).toBeUndefined()
+  t.frame('1')
+  let done = false
+  void aim({ x: 250, y: 600, press: true })!.then(() => (done = true))
+  expect(a.asked).toEqual([{ type: 'cursor', n: 1, x: 0.25, y: 1, press: true }])
+  a.input({ type: 'arrived', n: 1 })
+  a.input({ type: 'arrived', n: 1 })
+  await tick()
+  expect(done).toBe(false)
+  // 끊긴 화면은 기다리지 않는다.
+  b.close()
+  await tick()
+  expect(done).toBe(true)
+  a.close()
+})
+
+test('답하지 않는 화면(폰)은 자리를 받기만 하고 에이전트를 기다리게 하지 않는다', async () => {
+  const t = await rig()
+  const aim = t.opts[0]!.onAim!
+  const phone = t.view(undefined, false)
+  await tick()
+  t.frame('1')
+  expect(aim({ x: 500, y: 250, press: false })).toBeUndefined()
+  expect(phone.asked).toEqual([{ type: 'cursor', n: 1, x: 0.5, y: 0.5 }])
+  // 답하는 화면이 함께 보면 그 화면만 기다린다.
+  const web = t.view()
+  let done = false
+  void aim({ x: 500, y: 250, press: false })!.then(() => (done = true))
+  await tick()
+  expect(done).toBe(false)
+  web.input({ type: 'arrived', n: 2 })
+  await tick()
+  expect(done).toBe(true)
+  phone.close()
+  web.close()
 })

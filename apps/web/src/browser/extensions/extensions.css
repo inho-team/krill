@@ -1,0 +1,152 @@
+.kr .extension-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.kr .extension-icon {
+  flex: none;
+  object-fit: contain;
+}
+.kr .extension-icon[data-dim] {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+.kr .extension-button {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+.kr .extension-button:hover {
+  background: var(--hover);
+}
+.kr .extension-button > span {
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  min-width: 11px;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--text);
+  color: var(--panel);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+.kr .extension-row,
+.kr .extension-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.kr .extension-row > [role='menuitem'] {
+  flex: 1;
+  min-width: 0;
+}
+.kr .extension-head {
+  min-height: 32px;
+  padding-right: 8px;
+  font-weight: 600;
+}
+.kr .extension-items > [role^='menuitem'] {
+  padding-left: 20px;
+}
+.kr .extension-split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.kr .extension-split > div:first-child {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.kr .extension-split > .browser-split-grip,
+.kr .extension-panel {
+  margin-top: 10px;
+}
+.kr .extension-panel > header > .browser-clip {
+  flex: 1;
+}
+.kr .browser-import .extension-list {
+  max-height: 340px;
+  overflow-y: auto;
+}
+.kr .extension-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  font-size: 12.5px;
+}
+.kr .extension-list li > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.kr .extension-list small {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.kr .extension-list small.bad {
+  color: var(--redtext);
+}
+.kr .extension-list .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.kr .extension-list .acts button {
+  height: 22px;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.kr .extension-list button:disabled {
+  opacity: 0.5;
+}
+.kr .browser-history > .extension-prompt {
+  width: min(440px, 100%);
+}
+.kr .extension-prompt h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 8px 0;
+  font-size: 14px;
+}
+.kr .extension-prompt ul {
+  padding: 0 8px 0 26px;
+  list-style: disc;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.kr .extension-prompt ul.extension-names {
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 0 8px;
+  list-style: none;
+}
+.kr .extension-names li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 0;
+}
+.kr .browser-import footer button.main {
+  border-color: transparent;
+  background: var(--text);
+  color: var(--panel);
+}

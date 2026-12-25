@@ -3,6 +3,7 @@ import { bindTabSwitch } from './tab-switch.js'
 import { desktopNetwork } from './network.js'
 // Pitter 데스크톱 앱. main 안에서 Pitter 서버를 띄우고 창 하나로 화면을 연다.
 import { googleAuth } from './google-auth.js'
+import { DOC_SCHEME } from '@pitter/protocol'
 import { defaultKnowledgeDir, GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
 import {
   app,
@@ -12,25 +13,31 @@ import {
   Menu,
   Notification,
   powerSaveBlocker,
+  protocol,
   safeStorage,
   screen,
   shell,
 } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
+import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
+import { listenBrowser } from './browser-ipc.js'
 import { createCaffeinate, readAwake } from './caffeinate.js'
 import type { Cipher } from './login-store.js'
 import {
-  BROWSER_CAPTURE,
-  BROWSER_PLACE,
+  EXTENSION_SHOW,
+  PASSWORD_OFFERS,
+  PASSWORD_UNFILLED,
+  BROWSER_HOVER,
   NETWORK_GET,
   NETWORK_SET,
   DESKTOP_GET,
   DESKTOP_PATCH,
   UPDATE_NOW,
+  BROWSER_FOCUS,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -52,14 +59,18 @@ import {
 import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
 import { knowledgeFiles } from './knowledge.js'
-import { openWith, withOldKey } from './old-key.js'
+import { isHidden } from './hidden.js'
+import { oldName, openWith, withOldKey } from './old-key.js'
+import { touchId } from './passwords/owner.js'
 import { startUpdates } from './updates.js'
 import { APP_TITLE, buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
 import { videoEnginePath } from './video-engine.js'
 import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
-import { isColor, loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
+import { tellTrackpad, watchTrackpad } from './swipe/trackpad.js'
+import { systemMedia } from './system-media.js'
+import { followBackground, loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 // 옛 이름의 환경 변수도 받는다. 못 읽으면 격리해 띄운 앱이 설치본의 데이터를 연다.
@@ -68,9 +79,9 @@ for (const [k, v] of Object.entries(process.env))
 // 시험은 임시 사용자 데이터 폴더를 쓴다(설치본 데이터를 건드리지 않음).
 const ownData = process.env.PITTER_USER_DATA
 const ko = () => (app.getLocale() || app.getPreferredSystemLanguages()[0] || '').startsWith('ko')
-const hidden = process.env.PITTER_TEST_HIDDEN === '1'
+const hidden = isHidden(process.env, app.isPackaged)
 // macOS의 safeStorage는 앱 이름으로 키체인 항목을 고른다. 별도 시험 빌드는 설치본의 키를 열지 않는다.
-const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && ownData
+const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && !!ownData
 const appName = isolatedMacBuild ? `${basename(process.execPath)} Test` : APP_TITLE
 app.setName(appName)
 app.setPath('userData', ownData ?? join(app.getPath('appData'), APP_TITLE))
@@ -104,6 +115,23 @@ if (!ownData) {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
+// 준비되기 전에만 등록할 수 있다. 파일은 미리보기 세션에서만 읽힌다.
+protocol.registerSchemesAsPrivileged([
+  { scheme: DOC_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  // 확장 프로그램의 워커가 orca의 묶음에 말을 거는 주소. 이름과 값은 orca의 browser-extension-api-scheme.ts 그대로다.
+  {
+    scheme: 'orca-extension-api',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+      allowServiceWorkers: true,
+    },
+  },
+])
+
 let server: PitterServer | undefined
 let win: BrowserWindow | undefined
 let quitting = false
@@ -119,6 +147,8 @@ const remote = isRemoteMode(process.platform, process.env)
 const network = remote ? undefined : desktopNetwork(join(app.getPath('userData'), 'network.json'), app.commandLine)
 const remoteFile = () => join(app.getPath('userData'), 'remote.json')
 let remoteUrl: string | undefined
+/** 시험이 이 맥의 실제 브라우저를 읽지 않게 한다. */
+const browsersHome = hidden ? join(app.getPath('userData'), 'home') : homedir()
 const connectPage = (q?: Record<string, string>) => {
   const u = pathToFileURL(asset('connect.html'))
   for (const [k, v] of Object.entries(q ?? {})) u.searchParams.set(k, v)
@@ -136,7 +166,7 @@ const keychain: Cipher | undefined = app.isPackaged
         open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
       },
       // 격리한 빌드는 설치본의 옛 키도 열지 않는다.
-      openWith(isolatedMacBuild ? `${appName}-old` : 'krill', process.execPath),
+      openWith(oldName(process.execPath, isolatedMacBuild), process.execPath),
     )
   : testCipher && hidden
     ? // 시험은 키체인 대신 글자를 뒤집기만 한다. 값은 여는 데 걸리는 시간(ms)이다.
@@ -158,14 +188,34 @@ const cipher: Cipher | undefined = keychain && {
   seal: (text) => ask(keychain.seal(text)),
   open: (data) => ask(keychain.open(data)),
 }
+if (!remote) watchTrackpad(join(app.isPackaged ? process.resourcesPath : join(here, 'native'), 'trackpad.node'))
 const browser = remote
   ? undefined
   : createBrowserHost({
       window: () => win,
+      focused: (pageId, spaceId) => win?.webContents.send(BROWSER_FOCUS, pageId, spaceId),
       downloadsDir: join(app.getPath('userData'), 'browser-downloads'),
       ko,
+      command: (key) => send(`browser-${key}`),
+      hover: (pageId, url) => win?.webContents.send(BROWSER_HOVER, pageId, url),
+      search: () => server?.browser.search ?? 'google',
+      preload: join(here, 'browser-preload.cjs'),
+      passkeyPreload: join(here, 'passkey-preload.cjs'),
+      systemMedia: hidden ? { has: () => true, ask: () => Promise.resolve(true) } : systemMedia,
       loginFile: join(app.getPath('userData'), 'browser-login'),
       cipher,
+      passwordFile: join(app.getPath('userData'), 'browser-passwords'),
+      // 시험이 사용자의 지문을 묻지 않게 한다.
+      owner: hidden ? { check: async () => 'none', confirm: async () => true } : touchId(),
+      passwordOffers: (all) => win?.webContents.send(PASSWORD_OFFERS, all),
+      passwordUnfilled: (pageId) => win?.webContents.send(PASSWORD_UNFILLED, pageId),
+      extensions: {
+        files: here,
+        dir: app.getPath('userData'),
+        quiet: hidden,
+        home: browsersHome,
+        show: (pageId) => win?.webContents.send(EXTENSION_SHOW, pageId),
+      },
     })
 const alerts = desktopAlerts({
   focused: () => !!win && win.isVisible() && win.isFocused(),
@@ -226,14 +276,9 @@ function showWindow(): void {
     },
   })
   bindTabSwitch(w.webContents, () => w.webContents)
-  // 화면은 고른 스킨의 바탕을 theme-color로 알린다. 창도 같은 색을 쓰고 다음에 켤 때까지 기억한다.
-  let background = restored.background
-  w.webContents.on('did-change-theme-color', (_e, color) => {
-    if (!isColor(color)) return
-    background = color
-    w.setBackgroundColor(color)
-  })
+  const background = followBackground(w, restored.background)
   win = w
+  browser?.windowMade(w)
   const origin = () => (remote ? (remoteUrl ? new URL(remoteUrl).origin : '') : new URL(server!.url).origin)
   // Pitter 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.
   w.webContents.on('will-navigate', (e, url) => {
@@ -278,7 +323,7 @@ function showWindow(): void {
     quitting = true
   })
   w.on('close', (e) => {
-    saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized(), background })
+    saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized(), background: background() })
     if (!quitting && process.platform !== 'darwin' && !desktop.get().minimizeToTrayOnClose) {
       quitting = true
       e.preventDefault()
@@ -378,7 +423,7 @@ void app.whenReady().then(async () => {
     webRoot: webRoot(),
     daemonFile: daemonFile(),
     // 시험 실행이 이 맥의 tailscale 설정이나 설치한 앱의 외부 포트를 건드리지 않게 한다.
-    ...(hidden ? { tailscale: null, externalPort: 0, cloudflarePort: 0 } : {}),
+    ...(hidden ? { tailscale: null, externalPort: 0, cloudflarePort: 0, browsersHome } : {}),
     scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     cliBundle: app.isPackaged ? join(process.resourcesPath, 'cli') : join(here, 'cli'),
     // build.mjs가 main.mjs 옆에 놓는다.
@@ -411,12 +456,15 @@ void app.whenReady().then(async () => {
   ipcMain.on(TOKEN_GET, (e) => {
     e.returnValue = fromPitter(e) ? sessionToken : ''
   })
-  ipcMain.on(BROWSER_PLACE, (e, pageId: unknown, bounds: unknown) => {
-    if (fromPitter(e)) browser?.place(pageId, bounds)
-  })
-  ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromPitter(e) ? browser?.capture(pageId) : '') ?? '')
+  listenBrowser(browser, fromPitter)
   // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
-  if (hidden) Object.assign(globalThis, { pitterBrowser: server.browser, pitterAgents: server.browserAgents })
+  if (hidden)
+    Object.assign(globalThis, {
+      pitterBrowser: server.browser,
+      pitterBrowserHost: browser,
+      pitterTrackpad: tellTrackpad,
+      pitterAgents: server.browserAgents,
+    })
   ipcMain.handle(NETWORK_GET, (e) => (fromPitter(e) ? network?.get() : undefined))
   ipcMain.handle(NETWORK_SET, (e, value: unknown) => (fromPitter(e) ? network?.save(value) : undefined))
   ipcMain.handle(CAFFEINATE_GET, (e) => (fromPitter(e) ? caffeinate.get() : undefined))

@@ -36,8 +36,10 @@ export function createH264Player(opts: {
   /** 그린 뒤 재생기가 그림을 닫는다. */
   onImage(image: DeviceImage, width: number, height: number): void
   onError(kind: 'configure' | 'decode'): void
+  /** 밀려서 버리기 시작했다. 키프레임이 드문 영상은 이때 새로 달라고 한다. */
+  onDrop?(): void
 }): H264Player {
-  const { deps, maxQueue, onImage, onError } = opts
+  const { deps, maxQueue, onImage, onError, onDrop } = opts
   let closed = false
   let decoder: VideoDecoder | undefined
   let codec: string | undefined
@@ -113,6 +115,16 @@ export function createH264Player(opts: {
     }
   }
 
+  /** config를 새로 받았으면 이 키프레임 앞에 붙인다. */
+  const withConfig = (key: boolean, data: Uint8Array): Uint8Array => {
+    if (!key || !prependConfig || !lastConfig) return data
+    const chunk = new Uint8Array(lastConfig.bytes.length + data.length)
+    chunk.set(lastConfig.bytes, 0)
+    chunk.set(data, lastConfig.bytes.length)
+    prependConfig = false
+    return chunk
+  }
+
   return {
     config: (data) => {
       const next = h264CodecString(data)
@@ -137,15 +149,10 @@ export function createH264Player(opts: {
       // 느린 기기에서 디코더가 밀리면 지연이 끝없이 쌓인다. 버리고 다음 키프레임부터 다시 그린다.
       if (maxQueue !== undefined && d.decodeQueueSize >= maxQueue) {
         waitingKey = true
+        onDrop?.()
         return
       }
-      let chunk = data
-      if (key && prependConfig && lastConfig) {
-        chunk = new Uint8Array(lastConfig.bytes.length + data.length)
-        chunk.set(lastConfig.bytes, 0)
-        chunk.set(data, lastConfig.bytes.length)
-        prependConfig = false
-      }
+      const chunk = withConfig(key, data)
       try {
         d.decode(new Chunk({ type: key ? 'key' : 'delta', timestamp: Math.round(ptsMs * 1000), data: chunk }))
         decoding++

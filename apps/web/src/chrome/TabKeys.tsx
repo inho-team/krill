@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { PitterStore } from '../api/store.js'
 import { stepTab, tabKey } from './tab-keys.js'
+import { tabsIn } from './tab-groups.js'
 
 /** 다른 컴퓨터의 화면을 조작하는 동안의 키는 그 컴퓨터로 가고, 창이 떠 있으면 뒤의 탭을 바꾸지 않는다. */
 function keptByPage(store: PitterStore, target: EventTarget | null): boolean {
@@ -20,10 +21,12 @@ export function TabKeys({ store, onActivate }: { store: PitterStore; onActivate(
       e.preventDefault()
       e.stopPropagation()
       if (e.repeat && a.type !== 'step') return
-      const { tabs, activeTabId } = store.get()
+      const { tabs, activeTabId, groups } = store.get()
       if (a.type === 'reopen') return void store.reopenTab().catch(store.notify)
       if (a.type === 'closeFiles') return store.closeTabs(tabs.filter((x) => x.kind === 'file').map((x) => x.id))
-      const id = a.type === 'index' ? tabs[a.index]?.id : stepTab(tabs, activeTabId, a)
+      // 번호와 앞뒤 이동은 보고 있는 그룹의 탭 줄을 따른다.
+      const row = tabsIn(groups, tabs, groups.focused)
+      const id = a.type === 'index' ? row[a.index]?.id : stepTab(row, activeTabId, a)
       if (id) onActivate(id)
     }
     window.addEventListener('keydown', onDown, true)

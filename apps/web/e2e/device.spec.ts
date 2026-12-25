@@ -1,6 +1,6 @@
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -10,6 +10,7 @@ import { E2E_EXT_URL, E2E_PORT, E2E_TOKEN, E2E_URL } from './real-env.js'
 // 실제 기기 칸 e2e(PITTER_E2E_HOST=macbook PITTER_E2E_DEVICE=1). 이 맥에 시험 시뮬레이터 krill-conf-sim-*를 만들어
 // Pitter 탭으로 열고, 설정 아이콘 자리를 눌러 화면이 바뀌는지 본 뒤 홈으로 돌아온다. 끝나면 그 시뮬레이터만 지운다.
 // PITTER_E2E_ANDROID=1이면 시험 AVD krill-conf-avd-*도 만들어 띄우고 같은 확인과 끄기(orca emulator.shutdown, 거절되면 adb reboot -p)까지 본다.
+// 디스크가 모자라 새 AVD(약 7GB)를 만들 수 없으면 PITTER_E2E_AVD_FROM에 꺼진 AVD 이름을 준다. 그 AVD를 복제해 쓰고 원본은 건드리지 않는다.
 // 실제 서버(real-server.ts)는 기기 목록을 krill-conf- 접두어 기기로만 거른다.
 const host = process.env.PITTER_E2E_HOST
 test.skip(!host || process.env.PITTER_E2E_DEVICE !== '1', 'PITTER_E2E_HOST와 PITTER_E2E_DEVICE=1이 없으면 건너뛴다')
@@ -136,11 +137,24 @@ async function tapSettingsAndHome(page: Page, canvas: Locator, settings: { x: nu
   }
 }
 
+/** 기기 연결로 받은 프레임의 종류(첫 바이트: 1 JPEG, 2~4 H.264). page를 열기 전에 부른다. */
+function frameKinds(page: Page): Set<number> {
+  const kinds = new Set<number>()
+  page.on('websocket', (ws) => {
+    if (!ws.url().includes('/device-ws')) return
+    ws.on('framereceived', ({ payload }) => {
+      if (typeof payload !== 'string' && payload.length > 16) kinds.add(payload[0]!)
+    })
+  })
+  return kinds
+}
+
 // iPhone 17 Pro(iOS 27) 첫 화면에서 설정 아이콘은 셋째 줄 오른쪽 끝에 있다.
 const IOS_SETTINGS = { x: 0.845, y: 0.485 }
 
 test('desktop opens the test simulator, tap changes the screen and Home returns', async ({ page }) => {
   test.setTimeout(8 * 60_000)
+  const kinds = frameKinds(page)
   await page.goto(E2E_URL)
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
   await page.getByRole('menuitem', { name: /New simulator/ }).click()
@@ -151,6 +165,9 @@ test('desktop opens the test simulator, tap changes the screen and Home returns'
   // 새로 만든 시뮬레이터는 첫 부팅이 길다. 부팅 화면도 멈춰 있으므로 부팅이 끝난 뒤 홈 화면을 기준으로 삼는다.
   await promisify(execFile)('xcrun', ['simctl', 'bootstatus', simUdid], { timeout: 300_000 })
   await tapSettingsAndHome(page, canvas, IOS_SETTINGS)
+  // JPEG로 물러나지 않고 H.264로만 그렸다.
+  expect([...kinds].sort()).toEqual([2, 3, 4])
+  if (process.env.PITTER_SHOTS) await page.screenshot({ path: `${process.env.PITTER_SHOTS}/device-ios.png` })
 })
 
 test.describe('phone', () => {
@@ -248,7 +265,20 @@ test.describe('android', () => {
         .filter(Boolean),
     )
     avdName = `${AVD_PREFIX}${randomBytes(4).toString('hex')}`
-    run(sdk.avdmanager, ['create', 'avd', '-n', avdName, '-k', sdk.image], 'no\n')
+    const avds = join(homedir(), '.android/avd')
+    const from = process.env.PITTER_E2E_AVD_FROM
+    if (from) {
+      // APFS 복제라 바뀐 만큼만 자리를 쓴다.
+      execFileSync('cp', ['-cR', join(avds, `${from}.avd`), join(avds, `${avdName}.avd`)])
+      const ini = readFileSync(join(avds, `${from}.ini`), 'utf8')
+      writeFileSync(join(avds, `${avdName}.ini`), ini.replaceAll(`${from}.avd`, `${avdName}.avd`))
+    } else run(sdk.avdmanager, ['create', 'avd', '-n', avdName, '-k', sdk.image], 'no\n')
+    // Android Studio가 만드는 AVD처럼 자판이 있는 기기로 띄운다. 그래야 Pitter가 자판(UHID)을 붙인다.
+    const config = join(avds, `${avdName}.avd/config.ini`)
+    const kept = readFileSync(config, 'utf8')
+      .split('\n')
+      .filter((l) => l && !/^(hw\.keyboard|AvdId|avd\.ini\.displayname) *=/.test(l))
+    writeFileSync(config, [...kept, 'hw.keyboard=yes', `AvdId=${avdName}`, ''].join('\n'))
     emu = spawn(sdk.emulator, ['-avd', avdName, '-no-window', '-no-audio', '-no-snapshot'], {
       stdio: 'ignore',
       env: env(),
@@ -268,6 +298,8 @@ test.describe('android', () => {
       if (Date.now() > deadline) throw new Error('에뮬레이터 부팅이 끝나지 않았다')
       await sleep(3000)
     }
+    // 막 켠 기기가 느려서 뜨는 '응답 없음' 창이 화면을 덮지 않게 한다.
+    run(sdk.adb, ['-s', serial, 'shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'])
   })
 
   test.afterAll(async () => {
@@ -327,6 +359,21 @@ test.describe('android', () => {
     await pane.getByRole('button', { name: 'Home' }).click()
     // 새 AVD의 런처는 처음 몇 분 동안 독 아이콘을 더 넣어 홈 배치가 바뀐다(실측). 처음 홈과 같은지 대신 서랍에서 벗어났는지 본다.
     await expect.poll(async () => changed(drawer, await screenGrid(canvas)), { timeout: 15_000 }).toBeGreaterThan(0.2)
+    // 자판에서 친 글자는 기기에 붙인 자판(UHID)으로 들어간다. 설정 앱의 찾기 칸에 친 글을 기기에서 읽는다.
+    const shell = (...args: string[]) => run(sdk!.adb, ['-s', serial, 'shell', ...args])
+    shell('am', 'start', '-a', 'android.settings.APP_SEARCH_SETTINGS')
+    await expect.poll(() => shell('dumpsys', 'input_method'), { timeout: 60_000 }).toContain('mInputShown=')
+    await stableGrid(canvas, 60_000, true)
+    await tapAt(page, canvas, 0.5, 0.09)
+    await page.keyboard.type('Wi', { delay: 80 })
+    await expect
+      .poll(() => shell('uiautomator dump /data/local/tmp/ui.xml >/dev/null; cat /data/local/tmp/ui.xml'), {
+        timeout: 60_000,
+        intervals: [3000],
+      })
+      .toMatch(/text="Wi"[^>]*class="android.widget.(EditText|AutoCompleteTextView)"/)
+    expect(shell('dumpsys', 'input')).toMatch(/scrcpy/i)
+    if (process.env.PITTER_SHOTS) await page.screenshot({ path: `${process.env.PITTER_SHOTS}/device-android.png` })
     // 끄기: 두 번 눌러 확인하면 에뮬레이터 프로세스가 끝나야 한다(orca가 SDK를 못 찾아 거절하면 adb reboot -p로 끈다).
     await pane.getByRole('button', { name: 'Shut down', exact: true }).click()
     await pane.getByRole('button', { name: 'Shut down now' }).click()

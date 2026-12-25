@@ -1,5 +1,5 @@
 import type { BrowserSnapshot } from '@pitter/protocol'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
@@ -205,42 +205,24 @@ test('사이트가 만든 문서(blob)는 새 창으로 열되 저장하지 않�
   expect(settings.get('browser.tabs')).toEqual(['https://example.com/'])
 })
 
-test('메모리 절약을 켜고 시간을 바꾸면 다음 검사에 반영하며 팝업과 부모 탭은 유지한다', async () => {
-  vi.useFakeTimers()
+test('메모리 절약 설정을 바꾸면 바로 반영하고, 서로 연 탭은 이어진 것으로 알린다', () => {
   const fake = fakeBrowser()
   const memory = { browserGuestWorktreeRetentionBudget: false, browserMemorySaverHours: 4 }
-  const limits: number[] = []
-  fake.host.idlePages = (ms) => {
-    limits.push(ms)
-    return ['me-p1', 'me-p2', 'me-p3', 'me-p4']
-  }
   const service = new BrowserService({
     store: { getSetting: (_k, f) => f, setSetting: () => {} },
     host: fake.host,
     pitterPorts: () => [],
     memoryPolicy: () => memory,
   })
-  try {
-    const id = service.openMine('example.com').id
-    const parent = service.openMine('test.example').id
-    const child = fake.events.popup(parent, 'https://test.example/auth', false)!
-    service.openMine('loading.example')
-    for (const p of [id, parent, child]) fake.events.state(p, { loading: false })
-    vi.advanceTimersByTime(60000)
-    expect(service.snapshot().pages.some((p) => p.sleeping)).toBe(false)
-    memory.browserGuestWorktreeRetentionBudget = true
-    memory.browserMemorySaverHours = 8
-    vi.advanceTimersByTime(60000)
-    expect(limits).toEqual([Infinity, 8 * 3600000])
-    expect(
-      service
-        .snapshot()
-        .pages.filter((p) => p.sleeping)
-        .map((p) => p.id),
-    ).toEqual([id])
-    expect(fake.calls.filter((c) => c.startsWith('close'))).toEqual(['close ' + id])
-  } finally {
-    await service.close()
-    vi.useRealTimers()
-  }
+  expect(fake.events.restHours()).toBe(0)
+  memory.browserGuestWorktreeRetentionBudget = true
+  expect(fake.events.restHours()).toBe(4)
+  memory.browserMemorySaverHours = 8
+  expect(fake.events.restHours()).toBe(8)
+  const alone = service.openMine('example.com').id
+  const parent = service.openMine('test.example').id
+  const child = fake.events.popup(parent, 'https://test.example/auth', false)!
+  expect([alone, parent, child].map((id) => fake.events.linked(id))).toEqual([false, true, true])
+  service.closePage(parent)
+  expect(fake.events.linked(child)).toBe(false)
 })

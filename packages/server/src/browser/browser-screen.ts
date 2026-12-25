@@ -17,6 +17,8 @@ export type ScreenViewer = {
   bufferedAmount(): number
   /** 페이지가 닫혔다. */
   gone(): void
+  /** 커서를 그리고, 닿으면 arrived로 답한다고 알린 화면. */
+  arrives?: boolean
 }
 type Answer = Extract<BrowserScreenInput, { type: 'answer' }>['value']
 type View = {
@@ -45,6 +47,8 @@ const FLUSH_MS = 20
 /** 이만큼 기다려도 맞는 그림이 없으면 페이지를 다시 그리게 한다. */
 const REDRAW_MS = 150
 const REDRAW_TRIES = 5
+/** 커서가 닿기를 이만큼만 기다린다. 끊긴 화면이 에이전트를 붙잡지 못하게 한다. */
+const ARRIVE_MS = 1500
 
 /** 에이전트 공간의 화면을 보는 쪽에 보내고, 원격으로 조작하는 화면의 입력과 답을 받는다. */
 export class BrowserScreens {
@@ -52,6 +56,9 @@ export class BrowserScreens {
   /** 공간의 크기를 정한 화면. 마지막에 조작한 쪽이다. */
   private readonly sizer = new Map<string, View>()
   private readonly waiting = new Map<string, Waiting[]>()
+  /** 커서가 닿기를 기다리는 화면. */
+  private readonly aiming = new Map<number, { left: Set<View>; done(): void }>()
+  private aims = 0
   private last = 0
   /** 앱이 끝나 닫혔다. 이 뒤로는 공간을 읽지 않는다. */
   private closed = false
@@ -61,6 +68,7 @@ export class BrowserScreens {
     private readonly agents: BrowserAgents,
   ) {
     agents.prompt = (pageId, p) => this.prompt(pageId, p)
+    agents.aim = (pageId, p) => this.aim(pageId, p)
     agents.notice = (pageId, code) => this.tell(spaceOf(pageId), { type: 'notice', code })
     browser.on('pages', () => this.sync())
   }
@@ -79,6 +87,7 @@ export class BrowserScreens {
         v.viewer.gone()
       }
     }
+    for (const a of this.aiming.values()) a.done()
     this.casts.clear()
     this.sizer.clear()
     for (const [id, all] of this.waiting) for (const w of all.slice()) this.drop(id, w)
@@ -102,6 +111,7 @@ export class BrowserScreens {
   private detach(view: View): void {
     const cast = this.casts.get(view.pageId)
     if (!cast?.views.delete(view)) return
+    for (const n of this.aiming.keys()) this.arrived(n, view)
     clearTimeout(view.timer)
     // 누르던 화면이 끊겨도 눌린 채로 남지 않게 한다.
     if (this.sizer.get(view.spaceId) === view) {
@@ -115,6 +125,7 @@ export class BrowserScreens {
 
   private input(view: View, m: BrowserScreenInput): void {
     const { pageId, spaceId } = view
+    if (m.type === 'arrived') return this.arrived(m.n, view)
     if (m.type === 'size') {
       view.size = { width: m.width, height: m.height }
       const now = this.sizer.get(spaceId)
@@ -129,6 +140,43 @@ export class BrowserScreens {
     // 그림을 받기 전에는 어디를 누른 것인지 알 수 없다.
     if (!cast?.width) return
     this.agents.input(pageId, { ...m, x: m.x * cast.width, y: m.y * cast.height })
+  }
+
+  /** 그림을 받은 화면에 자리를 보내고, 답하는 화면에 모두 닿거나 시간이 지나면 끝난다. */
+  private aim(pageId: string, p: { x: number; y: number; press: boolean }): Promise<void> | undefined {
+    const cast = this.casts.get(pageId)
+    if (this.closed || !cast?.width || !cast.views.size) return undefined
+    const n = ++this.aims
+    const at = (v: number, all: number) => Math.min(1, Math.max(0, v / all))
+    const m: BrowserScreenMessage = {
+      type: 'cursor',
+      n,
+      x: at(p.x, cast.width),
+      y: at(p.y, cast.height),
+      ...(p.press ? { press: true } : {}),
+    }
+    // 답하지 않는 화면(폰)만 보고 있으면 기다리지 않는다.
+    const left = new Set([...cast.views].filter((v) => v.viewer.arrives))
+    const shown = left.size ? this.waitFor(n, left) : undefined
+    for (const v of cast.views) v.viewer.message(m)
+    return shown
+  }
+
+  private waitFor(n: number, left: Set<View>): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer)
+        this.aiming.delete(n)
+        resolve()
+      }
+      const timer = setTimeout(done, ARRIVE_MS)
+      this.aiming.set(n, { left, done })
+    })
+  }
+
+  private arrived(n: number, view: View): void {
+    const a = this.aiming.get(n)
+    if (a?.left.delete(view) && !a.left.size) a.done()
   }
 
   private resize(view: View): void {

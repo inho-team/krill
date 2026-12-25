@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { TabColors } from './TabColors.js'
+import { TabSplit } from './TabSplit.js'
+import type { DropEdge } from '../terminal/pane-layout.js'
 import type { MenuItem } from './tab-menu.js'
 
 /** 문맥 메뉴. */
@@ -12,6 +14,8 @@ export function ContextMenu(p: {
   keyboard?: boolean | undefined
   /** 탭 메뉴에만 있는 색 줄. */
   color?: { value: string | undefined; pick(color: string | undefined): void } | undefined
+  /** 탭을 새 분할로 옮기는 줄. 옮길 수 없으면 두지 않는다. */
+  onSplit?: ((edge: DropEdge) => void) | undefined
   onPicked(): void
   onDismiss(): void
 }) {
@@ -133,6 +137,14 @@ export function ContextMenu(p: {
           </button>
         </Fragment>
       ))}
+      {p.onSplit && (
+        <TabSplit
+          onPick={(edge) => {
+            p.onSplit?.(edge)
+            p.onPicked()
+          }}
+        />
+      )}
       {p.color && (
         <TabColors
           value={p.color.value}

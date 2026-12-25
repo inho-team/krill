@@ -27,6 +27,7 @@ const hints = {
   terminalCopyTrimsGutter: 'settings.gutterHint',
   terminalTuiScrollSensitivity: 'settings.tuiHint',
   browserGuestWorktreeRetentionBudget: 'settings.browserMemoryHint',
+  mobileEmulatorAndroidClipboardSync: 'settings.emulatorClipboardHint',
   openLinksInApp: 'settings.linkDesktop',
   openLinksInAppModifierInverts: 'settings.linkShift',
   terminalLinkClickBehavior: 'settings.linkCtrl',

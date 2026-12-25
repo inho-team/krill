@@ -118,18 +118,27 @@ test('보기는 화면 전송으로 그리고, 누른 자리를 표시한다', a
   const { fake, store, push, open } = await rig()
   await open()
   expect(fake.screens.map((c) => c.pageId)).toEqual(['sp_a-1-p1'])
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
   await draw(fake.screens[0]!)
   expect(drawImage).toHaveBeenCalledTimes(1)
   expect(screen.getByRole('img', { name: '페이지 1' })).toBeTruthy()
   push(space({ last: { at: 1, do: 'click', pageId: 'sp_a-1-p1', point: { x: 640, y: 200 } } }))
-  const dot = document.querySelector<HTMLElement>('[data-point]')!
-  expect([dot.style.left, dot.style.top]).toEqual(['50%', '25%'])
+  const cursor = () => document.querySelector<HTMLElement>('.agent-cursor')?.style.transform
+  await wait(2000)
+  expect(cursor()).toContain('translate3d(320px, 100px, 0)')
   // 다른 페이지에서 한 동작은 표시하지 않는다.
-  push(space({ last: { at: 1, do: 'click', pageId: 'sp_a-1-p9', point: { x: 640, y: 200 } } }))
-  expect(document.querySelector('[data-point]')).toBeNull()
+  push(space({ last: { at: 1, do: 'click', pageId: 'sp_a-1-p9', point: { x: 0, y: 0 } } }))
+  expect(cursor()).toContain('translate3d(320px, 100px, 0)')
   // 공간이 바뀌어도 다시 붙지 않고, 보기를 멈추면 끊는다.
   expect(fake.screens).toHaveLength(1)
   expect(fake.screens[0]!.sent).toEqual([])
+  // 곧 누를 자리가 오면 커서가 닿은 뒤에 답한다.
+  act(() => fake.screens[0]!.handlers.message({ type: 'cursor', n: 3, x: 0.25, y: 0.5, press: true }))
+  expect(fake.screens[0]!.sent).toEqual([])
+  await wait(2000)
+  expect(fake.screens[0]!.sent).toEqual([{ type: 'arrived', n: 3 }])
+  expect(cursor()).toContain('translate3d(160px, 200px, 0)')
   act(() => store.closeTab('space-sp_a-1'))
   expect(fake.screens[0]!.closed).toBe(true)
   expect(bridge).toEqual([])

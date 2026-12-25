@@ -71,6 +71,7 @@ Lines that start with `!` tell you about things you did not ask for:
 
 - `새 페이지가 열렸다: p2`: continue with `space.page('p2')`.
 - `confirm 창이 떴다`: the page is blocked. Answer with `await page.acceptDialog()` or `await page.dismissDialog()`.
+- `패스키나 보안 키를 기다린다`: you cannot provide it. Use `handoff`, or cancel it with `await page.dismissDialog()` and choose another way to sign in.
 - `쉬는 동안 내렸던 페이지를 다시 열었다`: the page was idle for 30 minutes. Typed text is gone. Read it again.
 
 ## Safety

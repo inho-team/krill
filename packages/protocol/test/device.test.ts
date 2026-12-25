@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DeviceInput, decodeDeviceFrame, encodeDeviceFrame } from '../src/index.js'
+import { DEVICE_TEXT_MAX, DeviceInput, decodeDeviceFrame, encodeDeviceFrame } from '../src/index.js'
 
 describe('DeviceInput', () => {
   it('경계 안의 터치를 받는다', () => {
@@ -9,9 +9,9 @@ describe('DeviceInput', () => {
     expect(DeviceInput.safeParse({ type: 'touch', phase: 'move', x: 1.01, y: 0.5 }).success).toBe(false)
     expect(DeviceInput.safeParse({ type: 'touch', phase: 'move', x: 0.5, y: -0.01 }).success).toBe(false)
   })
-  it('글자는 300자까지', () => {
-    expect(DeviceInput.safeParse({ type: 'text', text: 'a'.repeat(300) }).success).toBe(true)
-    expect(DeviceInput.safeParse({ type: 'text', text: 'a'.repeat(301) }).success).toBe(false)
+  it('글자는 정한 길이까지', () => {
+    expect(DeviceInput.safeParse({ type: 'text', text: 'a'.repeat(DEVICE_TEXT_MAX) }).success).toBe(true)
+    expect(DeviceInput.safeParse({ type: 'text', text: 'a'.repeat(DEVICE_TEXT_MAX + 1) }).success).toBe(false)
   })
   it('모르는 type·버튼·키를 거절한다', () => {
     expect(DeviceInput.safeParse({ type: 'shake' }).success).toBe(false)

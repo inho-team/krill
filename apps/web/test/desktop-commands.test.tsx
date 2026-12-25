@@ -53,7 +53,8 @@ test('menu close-tab closes the active tab', async () => {
   ).toEqual(['a'])
 })
 
-test('menu settings opens settings on General, pairing QR opens phone access', async () => {
+// 설정 화면 전체를 그려, 다른 묶음과 함께 돌면 5초를 넘기도 한다.
+test('menu settings opens settings on General, pairing QR opens phone access', { timeout: 20_000 }, async () => {
   await setup()
   act(() => fire!('settings'))
   expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()

@@ -9,6 +9,7 @@ import { useLongPress } from '../theme/long-press.js'
 import { STATUS_COLOR } from './ChangeRow.js'
 import { indentStep, splitName, treeRows, treeStatus } from './file-tree.js'
 import { FileTypeIcon } from './FileTypeIcon.js'
+import { FILE_DRAG } from './file-drag.js'
 import { useIgnored } from './useIgnored.js'
 
 /** 숨기는 항목: 워크트리의 .git(파일 또는 폴더). */
@@ -275,6 +276,13 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
                 aria-level={depth + 1}
                 aria-expanded={e.dir ? open.has(path) : undefined}
                 aria-selected={path === p.current}
+                draggable={!e.dir}
+                onDragStart={(ev) => {
+                  const { hostId, worktreeId } = worktree
+                  ev.dataTransfer.effectAllowed = 'copy'
+                  ev.dataTransfer.setData(FILE_DRAG, JSON.stringify({ hostId, worktreeId, path }))
+                  ev.dataTransfer.setData('text/plain', path)
+                }}
                 tabIndex={i === at ? 0 : -1}
                 title={r.ignored ? `${path} · ${t('files.ignored')}` : path}
                 onFocus={() => setCursor(path)}

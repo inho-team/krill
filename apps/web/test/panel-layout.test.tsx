@@ -178,3 +178,15 @@ test('버전은 앱에서만 왼쪽 위에 보인다', async () => {
   expect(document.querySelector('[data-app-version]')?.textContent).toBe('v0')
   vi.unstubAllGlobals()
 })
+
+test('묻는 창(alertdialog)이 뜨면 자리가 겹치지 않아도 페이지를 뗀다', async () => {
+  const { rerender } = render(<Cover />)
+  expect(screen.getByTestId('cover').textContent).toBe('false')
+  rerender(
+    <>
+      <Cover />
+      <div role="alertdialog" aria-modal="true" />
+    </>,
+  )
+  await vi.waitFor(() => expect(screen.getByTestId('cover').textContent).toBe('true'))
+})

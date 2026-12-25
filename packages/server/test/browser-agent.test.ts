@@ -24,6 +24,8 @@ function rig(settings = new Map<string, unknown>()) {
     },
     control: async () => {},
     pickOne: async () => undefined,
+    stepOne: async () => undefined,
+    mark: async () => {},
     input: () => {},
     dispose: () => void acts.push('dispose'),
   }
@@ -225,4 +227,21 @@ test('페이지가 스스로 닫히거나 멈추면 동작은 page_closed다', a
   fake.events.closed(`${id}-p1`)
   await expect.poll(() => acts.at(-1)).toBe('dispose')
   await expect(agents.act(run.id, { page: 'p1', action: { do: 'snapshot' } })).rejects.toThrow(code('page_closed'))
+})
+
+test('페이지가 패스키를 기다리면 에이전트에게 알리고, 창을 물리치면 요청을 취소한다', async () => {
+  const { agents, acts, fake } = rig()
+  const { id } = agents.create({ name: 'a' })
+  const run = agents.start(id)
+  await agents.act(run.id, { open: 'example.com' })
+  fake.events.state(`${id}-p1`, { passkey: { id: 'k1', from: 'https://example.com' } })
+  const r = await agents.act(run.id, { page: 'p1', action: { do: 'click', target: '@1' } })
+  expect(r.receipt.notes?.join()).toContain('https://example.com에서 패스키나 보안 키를 기다린다')
+  await agents.act(run.id, { page: 'p1', action: { do: 'dialog', accept: false } })
+  expect(fake.calls.at(-1)).toContain('passkey')
+  // 기다리는 것이 없으면 전처럼 경고 창에 답한다.
+  expect(acts).toEqual(['goto', 'click'])
+  fake.events.state(`${id}-p1`, { passkey: null })
+  await agents.act(run.id, { page: 'p1', action: { do: 'dialog', accept: false } })
+  expect(acts.at(-1)).toBe('dialog')
 })

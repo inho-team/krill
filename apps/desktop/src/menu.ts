@@ -61,6 +61,11 @@ export function buildMenu(
                 accelerator: 'CmdOrCtrl+Shift+B',
                 click: () => send('new-browser'),
               },
+              {
+                label: L('닫은 브라우저 탭 다시 열기', 'Reopen Closed Browser Tab'),
+                accelerator: 'CmdOrCtrl+Shift+T',
+                click: () => send('reopen-tab'),
+              },
             ]
           : []),
         // 브라우저 페이지에 초점이 있어도 열린다. Windows의 Ctrl+K는 터미널이 쓴다.

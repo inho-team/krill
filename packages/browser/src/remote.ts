@@ -21,6 +21,11 @@ const KEYS: Record<Extract<DeviceInput, { type: 'key' }>['key'], string> = {
   arrowDown: 'ArrowDown',
   arrowLeft: 'ArrowLeft',
   arrowRight: 'ArrowRight',
+  delete: 'Delete',
+  home: 'Home',
+  end: 'End',
+  pageUp: 'PageUp',
+  pageDown: 'PageDown',
 }
 
 /** 원격 입력을 CDP로 보낸다. CDP가 보낸 순서를 지키므로 답을 기다리지 않는다(경고 창이 뜨면 답이 늦다). */
@@ -42,7 +47,7 @@ export class RemoteInput {
       case 'text':
         return this.call('insertText', { text: m.text })
       case 'key': {
-        const { text, ...key } = parseKeys(KEYS[m.key])
+        const { text, ...key } = parseKeys(m.shift ? `Shift+${KEYS[m.key]}` : KEYS[m.key])
         this.call('dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...key, ...(text ? { text } : {}) })
         return this.call('dispatchKeyEvent', { type: 'keyUp', ...key })
       }

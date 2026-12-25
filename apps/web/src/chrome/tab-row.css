@@ -186,3 +186,27 @@
   border: 1px solid var(--line2);
   background: linear-gradient(45deg, transparent 46%, var(--muted) 46% 54%, transparent 54%);
 }
+.tab-split {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px 2px 10px;
+  font-size: 13px;
+}
+.tab-split > span {
+  margin-right: auto;
+  padding-right: 16px;
+}
+.kr .tab-split button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--text3);
+}
+.kr .tab-split button:is(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--text);
+}

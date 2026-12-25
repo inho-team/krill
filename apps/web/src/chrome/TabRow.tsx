@@ -1,8 +1,10 @@
 import { Pin } from 'lucide-react'
 import { useEffect, useState, useRef, useLayoutEffect, type ReactNode } from 'react'
-import type { AgentStatus, Member } from '@pitter/protocol'
+import type { AgentStatus, BrowserPage, Member } from '@pitter/protocol'
 import { EngineMark } from '../agent/EngineMark.js'
 import type { Tab } from '../api/store.js'
+import type { PitterClient } from '../api/client.js'
+import { SiteIcon } from '../browser/SiteIcon.js'
 import { useI18n } from '../i18n/index.js'
 import {
   AgentIcon,
@@ -16,10 +18,13 @@ import {
   MonitorIcon,
   PhoneIcon,
   PlusIcon,
+  SoundIcon,
   TerminalIcon,
 } from '../theme/icons.js'
 import { useLongPress } from '../theme/long-press.js'
 import './tab-row.css'
+import { TabMarks } from './TabMarks.js'
+import { draggedTab, setDraggedTab } from './tab-drag.js'
 import { useTabStrip } from './useTabStrip.js'
 import { Avatar } from './AgentsPanel.js'
 
@@ -35,15 +40,20 @@ const tabHost = (tab: Tab) =>
       ? ''
       : tab.hostId
 
-/** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 노랑, 나머지는 점 없음. */
-export function dotColor(status: AgentStatus | undefined): string | undefined {
-  if (status === 'attention') return '#F2685E'
-  if (status === 'working') return 'var(--hash)'
-  return undefined
-}
-
 /** Bot과 하는 대화는 모델 대신 그 Bot의 아바타를 보인다. */
-export const TabIcon = ({ tab, size, members }: { tab: Tab; size: number; members: Member[] }) => {
+export const TabIcon = ({
+  tab,
+  size,
+  members,
+  site,
+}: {
+  tab: Tab
+  size: number
+  members: Member[]
+  /** 브라우저 탭의 사이트 아이콘. */
+  site?: { api: PitterClient['browser']; pages: Record<string, BrowserPage> } | undefined
+}) => {
+  if (site && tab.kind === 'browser') return <SiteIcon api={site.api} url={site.pages[tab.pageId]?.icon} size={size} />
   const bot = tab.kind === 'agent' && tab.memberId ? members.find((m) => m.id === tab.memberId) : undefined
   if (bot) return <Avatar m={bot} size={size + 2} font={Math.round(size * 0.6)} />
   return tab.kind === 'agent' ? (
@@ -66,6 +76,27 @@ export const TabIcon = ({ tab, size, members }: { tab: Tab; size: number; member
     <CubeIcon size={size} />
   ) : (
     <TerminalIcon size={size} />
+  )
+}
+
+/** 소리를 내거나 꺼 둔 탭의 표시. 누르면 바꾼다. */
+function TabSound({ page, onMute }: { page: BrowserPage | undefined; onMute: Props['onMute'] }) {
+  const { t } = useI18n()
+  if (!page?.audible && !page?.muted) return null
+  const label = t(page.muted ? 'browser.unmute' : 'browser.mute')
+  return (
+    <span
+      className="tab-sound"
+      role="img"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation()
+        onMute?.(page.id, !page.muted)
+      }}
+    >
+      <SoundIcon size={12} off={page.muted === true} />
+    </span>
   )
 }
 
@@ -97,6 +128,9 @@ type Props = {
   onRename?(id: string, title: string | undefined): void
   /** 저장하지 않은 글이 있는 탭 id. */
   unsaved?: string[]
+  /** 브라우저 탭의 페이지(아이콘과 소리). */
+  site?: { api: PitterClient['browser']; pages: Record<string, BrowserPage> } | undefined
+  onMute?(pageId: string, on: boolean): void
   /** 행의 양 끝에 두는 단추(서랍 열기, 설정 등). */
   start?: ReactNode
   end?: ReactNode
@@ -150,6 +184,7 @@ export function TabRow(props: Props) {
     hostNames = {},
     agentStatus = {},
     unsaved = [],
+    site,
     bells = {},
   } = props
   const { t } = useI18n()
@@ -161,11 +196,10 @@ export function TabRow(props: Props) {
     tabs.findIndex((tab) => tab.id === activeTabId),
     tabs.length,
   )
-  const dragging = useRef<string | undefined>(undefined)
   const [drop, setDrop] = useState<{ id: string; after: boolean }>()
   const add = useRef<HTMLDivElement>(null)
   const resetDrag = () => {
-    dragging.current = undefined
+    setDraggedTab(undefined)
     setDrop(undefined)
   }
   useLayoutEffect(() => {
@@ -238,7 +272,7 @@ export function TabRow(props: Props) {
           const preview = isPreview(tab, !!props.onKeepFile)
           const name = tabTitle(tab) || t('browser.newTab')
           const host = hostNames[tabHost(tab)]
-          const dot = dotColor(agentStatus[tab.id])
+          const page = tab.kind === 'browser' ? site?.pages[tab.pageId] : undefined
           return (
             <div
               key={tab.id}
@@ -249,16 +283,17 @@ export function TabRow(props: Props) {
               data-drop={dropSide(drop, tab.id)}
               draggable={!!props.onMove}
               onDragStart={(e) => {
-                dragging.current = tab.id
+                // 끌기가 시작된 뒤에 놓을 자리를 그린다. 바로 그리면 Chromium이 끌기를 그만둔다.
+                setTimeout(() => setDraggedTab(tab.id))
                 e.dataTransfer.effectAllowed = 'move'
                 e.dataTransfer.setData('application/x-pitter-tab', tab.id)
               }}
               onDragOver={(e) => {
-                if (!dragging.current) return
+                if (!draggedTab()) return
                 e.preventDefault()
                 const box = e.currentTarget.getBoundingClientRect()
                 const after = e.clientX > box.left + box.width / 2
-                if (dragging.current === tab.id) setDrop(undefined)
+                if (draggedTab() === tab.id) setDrop(undefined)
                 else if (drop?.id !== tab.id || drop.after !== after) setDrop({ id: tab.id, after })
                 const el = strip.current!
                 const bounds = el.getBoundingClientRect()
@@ -266,10 +301,10 @@ export function TabRow(props: Props) {
                 if (e.clientX > bounds.right - 22) el.scrollLeft += 24
               }}
               onDrop={(e) => {
-                if (!dragging.current) return
+                if (!draggedTab()) return
                 e.preventDefault()
                 const box = e.currentTarget.getBoundingClientRect()
-                props.onMove?.(dragging.current, tab.id, e.clientX > box.left + box.width / 2)
+                props.onMove?.(draggedTab()!, tab.id, e.clientX > box.left + box.width / 2)
                 resetDrag()
               }}
               onDragEnd={resetDrag}
@@ -328,44 +363,17 @@ export function TabRow(props: Props) {
                     onActivate(tabs[index]!.id)
                   }}
                 >
-                  <TabIcon tab={tab} size={14} members={members} />
+                  <TabIcon tab={tab} size={14} members={members} site={site} />
                   <span className="tab-label" style={preview ? { fontStyle: 'italic' } : undefined}>
                     {name}
                   </span>
-                  {tab.color && <span data-tab-color className="tab-color" style={{ background: tab.color }} />}
-                  {dot && (
-                    <span
-                      data-dot={agentStatus[tab.id]}
-                      style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: dot }}
-                    />
-                  )}
-                  {bells[tab.id] && !dot && (
-                    <span
-                      role="img"
-                      aria-label={t('tabs.bell')}
-                      title={t('tabs.bell')}
-                      style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: 'var(--accent)' }}
-                    />
-                  )}
-                  {tab.kind === 'scene' && tab.fresh && (
-                    <span
-                      role="img"
-                      aria-label={t('scene.fresh')}
-                      title={t('scene.fresh')}
-                      style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: 'var(--accent)' }}
-                    />
-                  )}
-                  {unsaved.includes(tab.id) && (
-                    <span
-                      role="img"
-                      aria-label={t('file.unsaved')}
-                      title={t('file.unsaved')}
-                      style={{ width: 7, height: 7, flex: 'none', borderRadius: '50%', background: 'var(--text3)' }}
-                    />
-                  )}
-                  {tab.kind === 'terminal' && tab.panes.length > 1 && (
-                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>{tab.panes.length}</span>
-                  )}
+                  <TabSound page={page} onMute={props.onMute} />
+                  <TabMarks
+                    tab={tab}
+                    status={agentStatus[tab.id]}
+                    bell={bells[tab.id]}
+                    unsaved={unsaved.includes(tab.id)}
+                  />
                 </button>
               )}
               <button
@@ -450,7 +458,7 @@ export function TabRow(props: Props) {
                     color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
                   }}
                 >
-                  <TabIcon tab={tab} size={14} members={members} />
+                  <TabIcon tab={tab} size={14} members={members} site={site} />
                   <span
                     style={{
                       flex: 1,

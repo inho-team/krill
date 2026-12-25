@@ -1,3 +1,12 @@
+import type { BrowserDocOpen } from '@pitter/protocol'
+import type {
+  ExtensionAct,
+  ExtensionNews,
+  ExtensionReply,
+  PasswordAct,
+  PasswordOffer,
+  PasswordReply,
+} from '@pitter/protocol'
 import type { SceneSource } from '@pitter/scene'
 import type { PagePreview } from '@pitter/protocol'
 import type { ChatPermissions, ChangeChatPermission } from '@pitter/protocol'
@@ -35,7 +44,25 @@ import type {
   TidyCandidate,
   RemovedWorktree,
   RemoveWorktree,
+  BrowserAct,
+  BrowserDownloadAct,
+  BrowserFound,
+  BrowserImport,
+  BrowserImportDone,
+  BrowserImportFail,
+  BrowserImportSite,
+  BrowserImportSource,
+  BrowserMark,
   BrowserPage,
+  BrowserPickStep,
+  BrowserPermissionSet,
+  BrowserPlace,
+  BrowserPrefsPatch,
+  BrowserProfile,
+  BrowserSearch,
+  BrowserServer,
+  BrowserSitePermissions,
+  BrowserVisit,
   BrowserScreenInput,
   BrowserScreenMessage,
   BrowserSend,
@@ -74,6 +101,7 @@ import type {
   GitHistory,
   GitStatus,
   ClientMessage,
+  DeviceCopied,
   DeviceInput,
   DeviceListResponse,
   DeviceOpenResponse,
@@ -174,7 +202,8 @@ import { createKnowledgeClient, type KnowledgeClient } from './knowledge.js'
 
 /** 기기 WS가 화면에 주는 것: 상태(JSON), 프레임(바이너리, ArrayBuffer), 닫힘(닫기 코드). */
 export type DeviceHandlers = {
-  status(s: DeviceStatus): void
+  /** 상태와 기기에서 복사한 글. */
+  status(s: DeviceStatus | DeviceCopied): void
   frame(b: ArrayBuffer): void
   closed(code: number): void
 }
@@ -440,8 +469,45 @@ export interface PitterClient {
   }
   /** 내 브라우저 탭(데스크톱 앱만). 바뀐 목록은 browser.changed로 온다. */
   browser: {
-    open(url: string): Promise<BrowserPage>
-    navigate(id: string, url: string): Promise<void>
+    /** at은 연 자리다. 프로젝트나 워크트리마다 프로필을 따로 쓸 때 고르는 데 쓴다. */
+    open(url: string, at?: BrowserPlace): Promise<BrowserPage>
+    /** 워크트리의 파일을 새 탭에서 미리 본다. */
+    openDoc(doc: BrowserDocOpen): Promise<BrowserPage>
+    createProfile(name: string): Promise<BrowserProfile>
+    renameProfile(id: string, name: string): Promise<void>
+    /** 저장한 로그인과 그 프로필의 탭도 함께 없앤다. */
+    deleteProfile(id: string): Promise<void>
+    /** 보던 주소를 다른 프로필로 다시 연다. */
+    switchProfile(pageId: string, profile: string): Promise<void>
+    /** typed: 주소 줄에 적은 글. 주소가 아니면 검색한다. */
+    /** host: 보고 있는 워크트리의 기기. localhost 주소면 그 기기에서 연다. */
+    navigate(id: string, url: string, typed?: boolean, host?: string): Promise<void>
+    /** 앞으로, 멈추기, 찾기, 확대 등. 찾기는 찾은 수를 준다. */
+    act(id: string, a: BrowserAct): Promise<Partial<BrowserFound>>
+    /** 마지막에 닫은 탭을 다시 연다. */
+    reopen(): Promise<BrowserPage | null>
+    history(q: string, limit: number): Promise<BrowserVisit[]>
+    /** 주소를 주지 않으면 모두 지운다. */
+    forget(url?: string): Promise<void>
+    setSearch(engine: BrowserSearch): Promise<void>
+    setPrefs(p: BrowserPrefsPatch): Promise<void>
+    /** 자주 가는 곳. */
+    top(): Promise<BrowserVisit[]>
+    /** 사이트 아이콘(그림 주소). 없으면 undefined. */
+    icon(url: string): Promise<string | undefined>
+    permissions(): Promise<BrowserSitePermissions[]>
+    setPermission(p: BrowserPermissionSet): Promise<void>
+    /** 모든 사이트의 쿠키와 저장한 것을 지운다. */
+    clearData(profile?: string): Promise<void>
+    /** 이 맥에 깔린 다른 브라우저. */
+    importSources(): Promise<BrowserImportSource[]>
+    importSites(source: string, profile: string): Promise<{ sites: BrowserImportSite[]; failed?: BrowserImportFail }>
+    import(a: BrowserImport): Promise<BrowserImportDone>
+    /** 쿠키 JSON 파일의 글을 프로필에 넣는다. */
+    importFile(text: string, into: string): Promise<BrowserImportDone>
+    /** 이 포트들 가운데 웹 페이지를 주는 것. */
+    servers(ports: number[]): Promise<BrowserServer[]>
+    download(id: string, a: BrowserDownloadAct): Promise<void>
     back(id: string): Promise<void>
     /** 새로고침. 잠든 탭이면 연다. */
     reload(id: string): Promise<void>
@@ -457,7 +523,11 @@ export interface PitterClient {
     /** 화면에서 본 요청에 답한다. */
     answerSpace(id: string, ask: string, allow: boolean): Promise<void>
     /** 사용자가 페이지에서 요소를 고르게 한다. 고르지 않고 끝나면 null. signal로 취소한다. */
-    pick(id: string, signal: AbortSignal): Promise<PickedElement | null>
+    pick(id: string, signal: AbortSignal, copy?: boolean): Promise<PickedElement | null>
+    /** 고른 요소의 바깥이나 안의 요소. 더 갈 곳이 없으면 null. */
+    pickStep(id: string, step: BrowserPickStep): Promise<PickedElement | null>
+    /** 페이지 위의 번호를 바꾼다. */
+    mark(id: string, marks: BrowserMark[]): Promise<void>
     /** 고른 요소와 할 말을 채팅에 보낸다. */
     send(m: BrowserSend): Promise<void>
     /** 열지 못한 로그인을 지우고 새로 저장하기 시작한다. */
@@ -547,6 +617,37 @@ export class ApiFailure extends Error {
 /** Pitter 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 Pitter 꺼짐 등). 등록 문제와 구분한다. */
 export class ServerUnreachable extends Error {}
 
+export type DesktopCommand =
+  | 'new-terminal'
+  | 'new-browser'
+  | 'reopen-tab'
+  | 'close-tab'
+  | 'tab-forward'
+  | 'tab-back'
+  | 'tab-commit'
+  | 'settings'
+  | 'reload'
+  | 'quick-move'
+  | 'browser-find'
+  | 'browser-address'
+  | 'browser-history'
+  | 'browser-pick'
+  | 'browser-copy'
+
+/** 저장한 비밀번호. 맥 앱의 창에만 있고 서버를 거치지 않는다. */
+export type PasswordBridge = {
+  act<T extends PasswordAct>(a: T): Promise<PasswordReply<T['do']>>
+  onOffers(cb: (all: PasswordOffer[]) => void): () => void
+  /** 고른 로그인을 채우지 못한 페이지. */
+  onUnfilled(cb: (pageId: string) => void): () => void
+}
+
+/** 크롬 확장 프로그램. 맥 앱의 창에만 있고 서버를 거치지 않는다. */
+export type ExtensionBridge = {
+  act<T extends ExtensionAct>(a: T): Promise<ExtensionReply<T['do']>>
+  onNews(cb: (n: ExtensionNews) => void): () => void
+}
+
 declare global {
   interface Window {
     pitter?: {
@@ -556,26 +657,24 @@ declare global {
       /** 끌어 놓거나 복사한 파일의 이 컴퓨터 경로(로컬 데스크톱 앱만). 파일에서 온 것이 아니면 빈 글. */
       filePath?(file: File): string
       /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,·⌘R). 브라우저에서는 없다. */
-      onCommand?(
-        cb: (
-          cmd:
-            | 'new-terminal'
-            | 'new-browser'
-            | 'close-tab'
-            | 'tab-forward'
-            | 'tab-back'
-            | 'tab-commit'
-            | 'settings'
-            | 'reload'
-            | 'quick-move',
-        ) => void,
-      ): () => void
+      onCommand?(cb: (cmd: DesktopCommand) => void): () => void
       /** 브라우저 탭의 페이지를 창의 자리에 놓는다(맥 앱만). */
       browser?: {
         place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
         /** 지금 화면(data URL). 찍지 못하면 빈 글. */
         capture(pageId: string): Promise<string>
+        /** 고른 글이나 그림(base64 PNG)을 클립보드에 넣는다. 넣었는지 답한다. 옛 앱에는 없다. */
+        copy?(what: { text: string } | { png: string }): Promise<boolean>
+        /** 받아쓴 글을 페이지에서 고른 칸에 넣는다. 넣었는지 답한다. 옛 앱에는 없다. */
+        insertText?(pageId: string, text: string): Promise<boolean>
+        /** 마우스를 올린 링크. 벗어나면 빈 글이다. 옛 앱에는 없다. */
+        onHover?(cb: (pageId: string, url: string) => void): () => void
+        /** 놓은 페이지에 초점이 들어갔다. 옛 앱에는 없다. */
+        onFocus?(cb: (pageId: string, spaceId?: string) => void): () => void
       }
+      /** 옛 앱과 원격 창에는 없다. */
+      passwords?: PasswordBridge
+      extensions?: ExtensionBridge
       /** 잠자기 막기(데스크톱 앱만). */
       network?: { get(): Promise<NetworkState>; save(value: NetworkState['settings']): Promise<NetworkState | null> }
       desktopOptions?: {
@@ -729,6 +828,7 @@ export function createHttpClient(
   const admin = <T>(path: string, init: RequestInit = {}, o: { quiet?: boolean } = {}) =>
     sendAdmin(gate, (headers) => call<T>(path, { ...init, headers }), o)
 
+  const icons = new Map<string, Promise<string | undefined>>()
   const encodingQuery = (encoding?: DiffEncodingOptions): Record<string, string> =>
     encoding
       ? {
@@ -878,7 +978,8 @@ export function createHttpClient(
       shutdown: async (h, id) => {
         await call(`${host(h)}/devices/${encodeURIComponent(id)}/shutdown`, { method: 'POST' })
       },
-      connect: (session, handlers) => frameSocket<DeviceStatus, DeviceInput>('device-ws', { session }, handlers),
+      connect: (session, handlers) =>
+        frameSocket<DeviceStatus | DeviceCopied, DeviceInput>('device-ws', { session, h264: '1' }, handlers),
     },
     screen: {
       connect: (id, handlers) => frameSocket<ScreenStatus, ScreenInput>('screen-ws', { host: id }, handlers),
@@ -1063,8 +1164,65 @@ export function createHttpClient(
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),
     },
     browser: {
-      open: (url) => call('/api/v1/browser/pages', { method: 'POST', body: JSON.stringify({ url }) }),
-      navigate: (id, url) => call(page(id, '/navigate'), { method: 'POST', body: JSON.stringify({ url }) }),
+      open: (url, at) =>
+        call('/api/v1/browser/pages', { method: 'POST', body: JSON.stringify({ url, ...(at ? { at } : {}) }) }),
+      openDoc: (doc) => call('/api/v1/browser/docs', { method: 'POST', body: JSON.stringify(doc) }),
+      createProfile: (name) => call('/api/v1/browser/profiles', { method: 'POST', body: JSON.stringify({ name }) }),
+      renameProfile: (id, name) =>
+        call(`/api/v1/browser/profiles/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ name }) }),
+      deleteProfile: (id) => call(`/api/v1/browser/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      switchProfile: (id, profile) => call(page(id, '/profile'), { method: 'PUT', body: JSON.stringify({ profile }) }),
+      navigate: (id, url, typed, host) =>
+        call(page(id, '/navigate'), {
+          method: 'POST',
+          body: JSON.stringify({ url, ...(typed ? { typed } : {}), ...(host ? { host } : {}) }),
+        }),
+      act: (id, a) => call(page(id, '/act'), { method: 'POST', body: JSON.stringify(a) }),
+      reopen: async () => (await call<{ page: BrowserPage | null }>('/api/v1/browser/reopen', { method: 'POST' })).page,
+      history: async (text, limit) =>
+        (await call<{ visits: BrowserVisit[] }>(`/api/v1/browser/history?${q({ q: text, limit: String(limit) })}`))
+          .visits,
+      forget: (url) => call(`/api/v1/browser/history${url ? `?${q({ url })}` : ''}`, { method: 'DELETE' }),
+      setSearch: (engine) => call('/api/v1/browser/search', { method: 'PUT', body: JSON.stringify({ engine }) }),
+      setPrefs: (p) => call('/api/v1/browser/prefs', { method: 'PUT', body: JSON.stringify(p) }),
+      top: async () => (await call<{ visits: BrowserVisit[] }>('/api/v1/browser/top')).visits,
+      icon: (url) => {
+        let icon = icons.get(url)
+        if (!icon) {
+          icon = fetch(`${base}/api/v1/browser/icon?${q({ url })}`, {
+            credentials: 'same-origin',
+            headers: token ? { authorization: `Bearer ${token}` } : {},
+          }).then(
+            async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : undefined),
+            () => undefined,
+          )
+          icons.set(url, icon)
+          // 아직 받지 못한 것은 다음에 다시 묻는다.
+          void icon.then((x) => x ?? icons.delete(url))
+        }
+        return icon
+      },
+      permissions: async () => (await call<{ sites: BrowserSitePermissions[] }>('/api/v1/browser/permissions')).sites,
+      setPermission: (p) => call('/api/v1/browser/permissions', { method: 'PUT', body: JSON.stringify(p) }),
+      clearData: (profile) => call(`/api/v1/browser/data${profile ? `?${q({ profile })}` : ''}`, { method: 'DELETE' }),
+      importSources: async () =>
+        (await call<{ sources: BrowserImportSource[] }>('/api/v1/browser/import/sources')).sources,
+      importSites: (source, profile) => call(`/api/v1/browser/import/sites?${q({ source, profile })}`),
+      import: (a) => call('/api/v1/browser/import', { method: 'POST', body: JSON.stringify(a) }),
+      importFile: (text, into) =>
+        call('/api/v1/browser/import/file', { method: 'POST', body: JSON.stringify({ text, into }) }),
+      servers: async (ports) =>
+        (
+          await call<{ servers: BrowserServer[] }>('/api/v1/browser/servers', {
+            method: 'POST',
+            body: JSON.stringify({ ports }),
+          })
+        ).servers,
+      download: (id, a) =>
+        call(`/api/v1/browser/downloads/${encodeURIComponent(id)}`, {
+          method: 'POST',
+          body: JSON.stringify({ do: a }),
+        }),
       back: (id) => call(page(id, '/back'), { method: 'POST' }),
       reload: (id) => call(page(id, '/reload'), { method: 'POST' }),
       close: (id) => call(page(id), { method: 'DELETE' }),
@@ -1072,7 +1230,7 @@ export function createHttpClient(
       takeSpace: (id, remote) =>
         call(space(id, '/take'), { method: 'POST', body: JSON.stringify(remote ? { remote: true } : {}) }),
       watch: (id, handlers) => {
-        const params = new URLSearchParams({ page: id, ...(token ? { token } : {}) })
+        const params = new URLSearchParams({ page: id, cursor: '1', ...(token ? { token } : {}) })
         const sock = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/browser-ws?${params}`)
         sock.binaryType = 'arraybuffer'
         sock.onopen = () => handlers.opened()
@@ -1095,8 +1253,22 @@ export function createHttpClient(
         call(space(id, '/return'), { method: 'POST', body: JSON.stringify(saveSite ? { saveSite } : {}) }),
       answerSpace: (id, ask, allow) =>
         call(space(id, '/answer'), { method: 'POST', body: JSON.stringify({ ask, allow }) }),
-      pick: async (id, signal) =>
-        (await call<{ element: PickedElement | null }>(page(id, '/pick'), { method: 'POST', signal })).element,
+      pick: async (id, signal, copy) =>
+        (
+          await call<{ element: PickedElement | null }>(page(id, '/pick'), {
+            method: 'POST',
+            signal,
+            body: JSON.stringify(copy ? { copy } : {}),
+          })
+        ).element,
+      pickStep: async (id, step) =>
+        (
+          await call<{ element: PickedElement | null }>(page(id, '/pick/step'), {
+            method: 'POST',
+            body: JSON.stringify(step),
+          })
+        ).element,
+      mark: (id, marks) => call(page(id, '/marks'), { method: 'PUT', body: JSON.stringify({ marks }) }),
       send: async (m) => {
         await call('/api/v1/browser/send', { method: 'POST', body: JSON.stringify(m) })
       },

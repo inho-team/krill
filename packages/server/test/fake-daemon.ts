@@ -13,6 +13,7 @@ export type TestShells = {
 /** 시험용 가짜 데몬. 형식은 실제와 같은 정의로 확인한다. */
 export async function fakeDaemon(
   over: {
+    windowsShells?: WindowsShell[]
     platform?: string
     terminals?: boolean
     screen?: ScreenInfo

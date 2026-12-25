@@ -33,8 +33,14 @@ import {
   type QueueAction,
   type AgentStatus,
   type AgentSummary,
+  type BrowserDownload,
   type BrowserLoginState,
   type BrowserPage,
+  BROWSER_PREFS,
+  type BrowserPlace,
+  type BrowserPrefs,
+  type BrowserProfile,
+  type BrowserSearch,
   type BrowserSpaceView,
   type ComputerAsk,
   type ComputerUse,
@@ -74,6 +80,9 @@ import {
 } from '@pitter/protocol'
 import { assistantLook, syncAssistantTabs } from './assistant-tab.js'
 import { sessionLayout } from './session-layout.js'
+import { savedGroups } from './saved-groups.js'
+import { createGroups } from './group-tools.js'
+import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
@@ -292,12 +301,20 @@ export type PitterState = {
   hosts: HostSummary[]
   trees: Record<string, TreeRepo[]>
   tabs: Tab[]
-  browserBeside?: { source: string; browser: string } | undefined
+  /** 보고 있는 탭. 화면을 나눴으면 초점이 있는 그룹의 탭이다. */
   activeTabId?: string
+  /** 가운데 화면을 나눈 탭 그룹. */
+  groups: TabGroups
   selectedWorktree?: WorktreeRef | undefined
   notices: Notice[]
   /** 내 브라우저 페이지(browser.changed). 데스크톱 앱이 아니면 비어 있다. */
   browserPages: Record<string, BrowserPage>
+  /** 내 탭에서 받은 파일. 먼저 받은 것이 앞이다. */
+  browserDownloads: BrowserDownload[]
+  browserSearch: BrowserSearch
+  browserPrefs: BrowserPrefs
+  /** 기본 프로필을 뺀 나머지. */
+  browserProfiles: BrowserProfile[]
   /** 에이전트의 브라우저 공간(browser.changed). */
   browserSpaces: BrowserSpaceView[]
   /** 저장한 내 로그인을 아직 쓸 수 없는 이유. */
@@ -344,7 +361,7 @@ export type PitterState = {
   editor: { workflowId: string } | null
 }
 
-const browserTabId = (pageId: string) => `browser-${pageId}`
+export const browserTabId = (pageId: string) => `browser-${pageId}`
 const pageTitle = (p: BrowserPage) => p.title || (URL.parse(p.url)?.host ?? '')
 const browserTab = (p: BrowserPage): BrowserTab => ({
   id: browserTabId(p.id),
@@ -360,9 +377,27 @@ const newId = (p: string) => `${p}-${++seq}`
 /** 구독이 닫혔을 때 다시 붙기 전에 기다리는 시간(ms). */
 const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
 
+/** 새 브라우저 탭을 여는 자리. 고른 워크트리와 그 프로젝트다. */
+export function placeOf({
+  selectedWorktree: at,
+  trees,
+}: Pick<PitterState, 'selectedWorktree' | 'trees'>): BrowserPlace {
+  const repo = at && trees[at.hostId]?.find((r) => r.worktrees.some((w) => w.id === at.worktreeId))
+  if (!at) return {}
+  if (!repo) return { host: at.hostId }
+  const worktree = repo.worktrees.find((w) => w.id === at.worktreeId)!
+  const name = worktree.displayName || worktree.branch
+  return {
+    host: at.hostId,
+    project: { id: `${at.hostId}/${repo.id}`, name: repo.name },
+    worktree: { id: `${at.hostId}/${worktree.id}`, name: `${repo.name} · ${name}`.slice(0, 300) },
+  }
+}
+
 export function createPitterStore(client: PitterClient, storage?: Storage) {
   const layout = storage ? sessionLayout(storage, () => newId('tab')) : undefined
   const marks = tabMarks(storage)
+  const places = savedGroups(storage)
   const alertSubs = new Set<(a: Alert) => void>()
   let state: PitterState = {
     disconnected: false,
@@ -371,6 +406,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     tabs: [],
     notices: [],
     browserPages: {},
+    browserDownloads: [],
+    browserSearch: 'google',
+    browserPrefs: BROWSER_PREFS,
+    browserProfiles: [],
     browserSpaces: [],
     computerAsks: [],
     computerUses: [],
@@ -379,6 +418,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     fits: {},
     gaps: {},
     bells: {},
+    groups: oneGroup(),
     drafts: {},
     teams: [],
     members: [],
@@ -399,15 +439,27 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   // 창 크기나 폰의 선택 칸이 바뀌어 화면을 다시 그려도 초안은 탭이 닫힐 때까지 메모리에만 둔다.
   const paneMemory = new Map<string, PaneMemory>()
   const listeners = new Set<() => void>()
+  const settle = (before: PitterState) => {
+    const { groups, active } = settleGroups(
+      state.groups,
+      state.tabs.map((t) => t.id),
+      { ids: before.tabs.map((t) => t.id), active: before.activeTabId },
+      state.activeTabId,
+      places.waiting(state),
+    )
+    const { activeTabId: _, ...rest } = state
+    state = { ...rest, groups, ...(active ? { activeTabId: active } : {}) }
+    places.arrived(state)
+    places.save(state)
+  }
   const set = (patch: Partial<PitterState>) => {
     const before = state
     state = { ...state, ...patch }
-    const pair = state.browserBeside
-    if (pair && (!state.tabs.some((t) => t.id === pair.source) || !state.tabs.some((t) => t.id === pair.browser)))
-      state = { ...state, browserBeside: undefined }
     if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant))
       state = { ...state, ...layout.restore(state) }
     if (before.tabs !== state.tabs) state = { ...state, tabs: marks.settle(before.tabs, state) }
+    if (before.tabs !== state.tabs || before.activeTabId !== state.activeTabId || before.groups !== state.groups)
+      settle(before)
     if (before.tabs !== state.tabs || before.browserPages !== state.browserPages) marks.save(state)
     if (
       before.tabs !== state.tabs ||
@@ -576,6 +628,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
 
   // 닫기를 보낸 페이지. 그 전에 떠난 목록이 늦게 와도 탭을 되살리지 않는다.
   const closedPages = new Set<string>()
+  /** 확장 프로그램이 앞으로 가져오라고 한 탭. 목록보다 먼저 올 수 있어, 생기면 그때 보인다. */
+  let wanted: string | undefined
+  window.pitter?.extensions?.onNews((n) => {
+    if (n.kind !== 'show') return
+    if (state.browserPages[n.pageId]) set({ activeTabId: browserTabId(n.pageId) })
+    else wanted = n.pageId
+  })
   const syncBrowser = (all: BrowserPage[], spaces = state.browserSpaces) => {
     for (const id of closedPages) if (!all.some((p) => p.id === id)) closedPages.delete(id)
     const pages = all.filter((p) => !closedPages.has(p.id))
@@ -594,8 +653,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     // 보던 탭이 연 새 창(로그인 팝업 등)은 앞으로 온다. ⌘클릭으로 뒤에서 연 것은 그대로 둔다.
     const popup = fresh.findLast((p) => p.openerId && p.openerId === activePage && !p.background)
     const opener = activePage ? state.browserPages[activePage]?.openerId : undefined
-    const activeTabId = popup
-      ? browserTabId(popup.id)
+    const called = wanted !== undefined && byId[wanted] ? wanted : popup?.id
+    if (called === wanted) wanted = undefined
+    const activeTabId = called
+      ? browserTabId(called)
       : tabs.some((t) => t.id === state.activeTabId)
         ? state.activeTabId
         : opener && byId[opener]
@@ -624,7 +685,14 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     switch (m.type) {
       case 'browser.changed':
         // 없으면 쓸 수 있다는 뜻이므로 앞의 값을 잇지 않는다.
-        if (window.pitter?.browser) set({ browserLogin: m.login })
+        if (window.pitter?.browser)
+          set({
+            browserLogin: m.login,
+            browserDownloads: m.downloads ?? [],
+            browserSearch: m.search ?? 'google',
+            browserPrefs: m.prefs ?? BROWSER_PREFS,
+            browserProfiles: m.profiles ?? [],
+          })
         // 내 탭은 페이지를 보여 줄 수 있는 데스크톱 앱에서만 만든다. 공간은 어디서나 본다.
         syncBrowser(window.pitter?.browser ? m.pages : [], m.spaces)
         break
@@ -964,7 +1032,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (!change) return false
       if (commit) {
         layout?.focusChanged()
+        // 다른 그룹의 탭 줄에 놓으면 새 탭이 그 그룹에 열린다.
+        const group = state.groups.of[drop.id]
         set(change)
+        if (group) api.joinTab(change.activeTabId, group)
       }
       return true
     },
@@ -975,7 +1046,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const index = tabs.findIndex((item) => item.id === target)
       if (index < 0) return
       tabs.splice(index + Number(after), 0, tab.kind === 'file' && tab.preview ? permanent(tab) : tab)
+      // 다른 그룹의 탭 줄에 놓으면 그 그룹으로 옮긴다.
+      const group = state.groups.of[target]
       set({ tabs })
+      if (group) api.joinTab(id, group)
     },
     activate: (tabId: string) => {
       layout?.focusChanged()
@@ -1375,23 +1449,38 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       set({ tabs, drafts, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
     },
     ...tabTools,
+    ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: () => newId('group') }),
     keepFile,
     ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
-    /** 새 브라우저 탭을 열고 그 탭으로 간다. 실패 이유는 화면이 알맞은 언어로 알린다. */
-    collapseBrowser: () => set({ browserBeside: undefined }),
-    openBrowser: async (url = 'about:blank', options?: { background: boolean; split: boolean }) => {
+    /** 새 브라우저 탭을 열고 그 탭으로 간다. split이면 옆 그룹에 연다. 실패 이유는 화면이 알맞은 언어로 알린다. */
+    openBrowser: async (
+      url = state.browserPrefs.home || 'about:blank',
+      options?: { background: boolean; split: boolean },
+      /** localhost를 열 기기. 없으면 보고 있는 워크트리의 기기다. */
+      host?: string,
+    ) => {
       const source = state.tabs.find((t) => t.id === state.activeTabId)
-
-      const page = await client.browser.open(url)
+      const page = await client.browser.open(url, { ...placeOf(state), ...(host ? { host } : {}) })
       // 바뀐 목록이 먼저 왔으면 탭이 이미 있다.
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
       const browser = browserTabId(page.id)
       if (options && source && state.activeTabId !== source.id) return
-      const beside = options?.split && source && ['terminal', 'file', 'agent'].includes(source.kind)
-      set({
-        ...(beside ? { browserBeside: { source: source.id, browser } } : {}),
-        ...(!options?.background || !source ? { activeTabId: browser } : {}),
-      })
+      if (options?.split && source && ['terminal', 'file', 'agent'].includes(source.kind))
+        return api.openBeside(browser, source.id, options.background)
+      if (!options?.background || !source) set({ activeTabId: browser })
+    },
+    /** 워크트리의 파일을 브라우저 탭에서 미리 본다. */
+    openDoc: async ({ hostId, worktreeId }: WorktreeRef, path: string) => {
+      const page = await client.browser.openDoc({ hostId, worktreeId, path })
+      if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
+      set({ activeTabId: browserTabId(page.id) })
+    },
+    /** 마지막에 닫은 브라우저 탭을 다시 열고 그 탭으로 간다. */
+    reopenBrowser: async () => {
+      const page = await client.browser.reopen()
+      if (!page) return
+      if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
+      set({ activeTabId: browserTabId(page.id) })
     },
     /** 에이전트의 브라우저 공간을 탭으로 연다. 이미 열었으면 그 탭으로 간다. */
     openSpace: (spaceId: string) => {

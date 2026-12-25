@@ -63,6 +63,47 @@ test.skipIf(!sameMachine)('에코 서버와 1MB를 왕복한다', async () => {
   stream.destroy()
 })
 
+test('듣는 것이 없는 포트는 destination_error로 거절된다', async () => {
+  prepareDevHome()
+  const t = await openTunnel(loadDevHost(hostName))
+  try {
+    for (const host of ['localhost', '127.0.0.1']) {
+      const err = await t.open(1, host).then(
+        () => undefined,
+        (e: unknown) => e,
+      )
+      expect((err as TunnelOpenError).code).toBe('destination_error')
+    }
+  } finally {
+    t.close()
+  }
+})
+
+test.skipIf(!sameMachine)('::1에서만 듣는 서버는 localhost라는 이름으로 닿는다', async () => {
+  const six = createServer((s) => s.end('six'))
+  await new Promise<void>((resolve, reject) => {
+    six.once('error', reject)
+    six.listen(0, '::1', resolve)
+  })
+  try {
+    const { port } = six.address() as { port: number }
+    const text = await new Promise<string>((resolve, reject) => {
+      tunnel!.open(port, 'localhost').then((s) => {
+        s.once('data', (c: Buffer) => resolve(String(c)))
+        s.once('error', reject)
+      }, reject)
+    })
+    expect(text).toBe('six')
+    const err = await tunnel!.open(port).then(
+      () => undefined,
+      (e: unknown) => e,
+    )
+    expect((err as TunnelOpenError).code).toBe('destination_error')
+  } finally {
+    six.close()
+  }
+})
+
 test.skipIf(!sameMachine)('orca 런타임 포트는 destination_blocked로 거절된다', async () => {
   const endpoint = String((conn as { endpoint?: unknown }).endpoint)
   const port = Number(new URL(endpoint).port)

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { OrcaRpcError } from '@pitter/orca-client'
 import type { DeviceInput, DeviceListResponse, DeviceStatus } from '@pitter/protocol'
-import { androidInput, findSerial, startAndroid } from './device-android.js'
+import { androidInput, findSerial, isEmulator, startAndroid } from './device-android.js'
 import {
   adbError,
   clientMessage,
@@ -12,7 +12,7 @@ import {
   parseDeviceId,
 } from './device-errors.js'
 import { flush } from './device-frames.js'
-import { iosInput, startIos } from './device-ios.js'
+import { checkBlocked, iosInput, startIos } from './device-ios.js'
 import { listDevices } from './device-list.js'
 import {
   setState,
@@ -24,6 +24,7 @@ import {
   type ViewerQueue,
 } from './device-session.js'
 import { DeviceTunnels } from './device-tunnels.js'
+import { refresh, syncVideo, want } from './device-video.js'
 
 /** 마지막 화면이 떠나고 세션을 닫기까지(ms). */
 export const IDLE_CLOSE_MS = 60_000
@@ -84,6 +85,7 @@ export class DeviceService {
       closers: [],
       tunnel: undefined,
       ios: undefined,
+      video: undefined,
       android: undefined,
       rotation: 0,
       closed: false,
@@ -91,13 +93,19 @@ export class DeviceService {
       retryTimer: undefined,
       limitTimer: undefined,
       lastJpeg: undefined,
-      lastJpegAt: 0,
+      lastFrameAt: 0,
       config: undefined,
       gop: [],
       gopBroken: false,
       size: undefined,
       inputWarned: undefined,
       inputChain: Promise.resolve(),
+      typing: undefined,
+      orientation: undefined,
+      physical: false,
+      blocked: false,
+      blockedAt: 0,
+      touching: undefined,
     }
     this.sessions.set(s.id, s)
     this.byDevice.set(key, s)
@@ -111,25 +119,39 @@ export class DeviceService {
   attachViewer(sessionId: string, viewer: DeviceViewer): () => void {
     const s = this.sessions.get(sessionId)
     if (!s || s.closed) throw new DeviceSessionNotFound()
-    const q: ViewerQueue = { v: viewer, queue: [], dropping: false, timer: undefined }
+    const jpeg = s.platform === 'ios' && !viewer.h264
+    const q: ViewerQueue = { v: viewer, queue: [], dropping: false, jpeg, asks: [], timer: undefined }
     s.viewers.add(q)
     clearTimeout(s.idleTimer)
     s.idleTimer = undefined
     viewer.status(s.state)
-    if (s.platform === 'ios') {
+    if (s.platform === 'ios' && (jpeg || !s.video?.h264Path)) {
       if (s.lastJpeg) q.queue.push(s.lastJpeg)
     } else {
-      // scrcpy 키프레임은 정지 화면에서 몇 초 간격이라, 새 화면에 마지막 config·키·delta를 바로 준다.
+      // 키프레임은 정지 화면에서 몇 초(iOS는 1분까지) 간격이라, 새 화면에 마지막 config·키·delta를 바로 준다.
       if (s.config) q.queue.push(s.config)
       q.queue.push(...s.gop)
       q.dropping = s.gopBroken
+      if (s.gopBroken) refresh(s)
     }
     flush(q)
+    syncVideo(s)
     return () => {
       if (!s.viewers.delete(q)) return
       clearTimeout(q.timer)
-      if (s.viewers.size === 0 && !s.closed) this.armIdle(s)
+      if (s.closed) return
+      if (s.viewers.size > 0) return syncVideo(s)
+      // 끄는 중에 탭을 닫으면 기기에는 손가락이 눌린 채 남는다.
+      if (s.touching) void this.input(s.id, { ...s.touching, phase: 'end' }).catch(() => undefined)
+      this.armIdle(s)
     }
+  }
+
+  /** 화면이 다시 그릴 조각이나 JPEG를 달라고 한다. */
+  want(sessionId: string, viewer: DeviceViewer, what: 'key' | 'jpeg'): void {
+    const s = this.sessions.get(sessionId)
+    const q = s && [...s.viewers].find((x) => x.v === viewer)
+    if (s && q) want(s, q, what)
   }
 
   /** 세션의 지금 상태(없으면 undefined). */
@@ -143,10 +165,25 @@ export class DeviceService {
     if (!s || s.closed) throw new DeviceSessionNotFound()
     // 붙는 중·끊긴 동안의 입력은 버린다(다시 붙은 뒤 엉뚱한 곳을 누르지 않게).
     if (s.state.state !== 'live') return
+    if (m.type === 'touch') s.touching = m.phase === 'end' ? undefined : m
     if (s.ios) {
       // 받은 차례대로 보낸다(실측: "7","8",지우기가 "78"이 됐다).
       const ios = s.ios
-      const run = s.inputChain.then(() => iosInput(s, ios, m, this.opts))
+      if (m.type === 'touch' && m.phase === 'begin') void checkBlocked(s, ios.udid, this.opts)
+      const typed = m.type === 'text' && !m.paste ? m : undefined
+      // 글자마다 orca를 부르면 한글이 몇 초씩 밀린다. 앞 글을 보내는 동안 친 글은 모은다.
+      if (typed && s.typing) {
+        s.typing.text += typed.text
+        return await s.typing.done
+      }
+      const item = typed ? { text: typed.text, done: Promise.resolve() } : undefined
+      s.typing = item
+      const run = s.inputChain.then(() => {
+        if (!item) return iosInput(s, ios, m, this.opts)
+        if (s.typing === item) s.typing = undefined
+        return iosInput(s, ios, { type: 'text', text: item.text }, this.opts)
+      })
+      if (item) item.done = run
       s.inputChain = run.catch(() => undefined)
       return await run
     }
@@ -175,6 +212,8 @@ export class DeviceService {
           })
           // 못 찾았는데 끈 척하면(204) 화면은 기기가 꺼졌다고 믿는다.
           if (!serial) throw new DeviceNotRunning()
+          // orca의 거절에는 실제 휴대폰이라는 까닭도 있다. 휴대폰을 끄면 여기서 다시 켤 수 없다.
+          if (!(await isEmulator(adb, serial))) throw new DeviceError('physical_device')
           await adb.shell(serial, 'reboot -p')
         })
       }
@@ -222,7 +261,11 @@ export class DeviceService {
       }
     }
     s.ios = undefined
+    s.video = undefined
+    s.blocked = false
+    s.blockedAt = 0
     s.android = undefined
+    s.touching = undefined
     s.tunnel = undefined
     s.lastJpeg = undefined
     s.config = undefined

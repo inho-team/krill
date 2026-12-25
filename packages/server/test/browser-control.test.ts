@@ -26,6 +26,8 @@ async function rig() {
     control: async (who) => void fake.calls.push(`driver ${who}`),
     input: (m) => void fake.calls.push(`input ${m.type}`),
     pickOne: async () => undefined,
+    stepOne: async () => undefined,
+    mark: async () => {},
     dispose: () => {},
   }
   fake.host.cdp = async () => cdp
