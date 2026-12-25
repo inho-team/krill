@@ -23,3 +23,6 @@ geo-types = "0.7"
 tempfile.workspace = true
 tiff = "0.9"
 hound.workspace = true
+
+[lints]
+workspace = true

@@ -161,13 +161,19 @@ pub(crate) fn legend_rows_of(r: &Ready, s: f32, gap: f32, avail: f32) -> Vec<Vec
     let mut wsum = 0.0;
     for (i, it) in r.items.iter().enumerate() {
         let w = legend_width(it, s);
-        let row = rows.last_mut().unwrap();
-        if !row.is_empty() && wsum + gap + w > avail {
-            rows.push(vec![i]);
-            wsum = w;
-        } else {
-            wsum += if row.is_empty() { w } else { gap + w };
-            row.push(i);
+        match rows.last_mut() {
+            Some(row) if row.is_empty() => {
+                row.push(i);
+                wsum = w;
+            }
+            Some(row) if wsum + gap + w <= avail => {
+                row.push(i);
+                wsum += gap + w;
+            }
+            _ => {
+                rows.push(vec![i]);
+                wsum = w;
+            }
         }
     }
     rows

@@ -35,7 +35,7 @@ const sampleDiff = (path: string) => {
   return { original: lines.join('\n') + '\n', modified: changed.join('\n') + '\n' }
 }
 
-export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
+export function createMockGit(spacedPath = false): Pick<PitterClient, 'git' | 'files'> {
   let commits: GitCommit[] = [
     commit('a1b2c3d', 'docs(krill): tidy release notes table', ['4d8675b'], 0, [
       { name: 'release-0.3.1-result', kind: 'head' },
@@ -101,7 +101,10 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
     ],
     target: [{ name: 'debug.log', dir: false, link: false }],
     'docs/release': [{ name: '0.3.1.md', dir: false, link: false }],
-    'docs/install': [{ name: 'mac-mini.md', dir: false, link: false }],
+    'docs/install': [
+      { name: 'mac-mini.md', dir: false, link: false },
+      ...(spacedPath ? [{ name: 'mac mini.md', dir: false, link: false }] : []),
+    ],
   }
   const disk: Record<string, string> = {}
   const textOf = (path: string) =>

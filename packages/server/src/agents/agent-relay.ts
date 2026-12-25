@@ -19,6 +19,10 @@ type Entry = {
   stream?: { close(): void }
   opening?: Promise<void>
   ready: boolean
+  promptSuggestion?: AgentBatch['promptSuggestion']
+  startedAt?: number | undefined
+  older?: AgentPage['older']
+  historyImages: Map<string, AgentItem>
   items: Map<string, AgentItem>
   fence: number
   working: boolean
@@ -29,6 +33,7 @@ type Entry = {
 }
 
 export type AgentRelayOptions = {
+  promptSuggestions?: () => boolean
   deps: Pick<
     OrcaDeps,
     'openAgentStream' | 'holdAgentSession' | 'sendAgentMessage' | 'clearAgentSession' | 'changeQueue'
@@ -72,6 +77,7 @@ export class AgentRelay {
         sessionId,
         viewers: new Set(),
         ready: false,
+        historyImages: new Map(),
         items: new Map(),
         fence: this.loose.get(k) ?? 0,
         working: false,
@@ -108,7 +114,28 @@ export class AgentRelay {
 
   /** 지금 열려 있는 채팅의 메시지에 붙은 그림 경로. 다른 경로는 읽게 하지 않는다. */
   imagePath(hostId: string, sessionId: string, itemId: string, index: number): string | undefined {
-    return imagePath(this.entries.get(key(hostId, sessionId))?.items.get(itemId), index)
+    const e = this.entries.get(key(hostId, sessionId))
+    return imagePath(e?.items.get(itemId) ?? e?.historyImages.get(itemId), index)
+  }
+
+  async older<T extends { items: AgentItem[] }>(
+    viewer: Viewer,
+    hostId: string,
+    sessionId: string,
+    epoch: string,
+    read: () => Promise<T>,
+  ): Promise<T> {
+    const k = key(hostId, sessionId)
+    const e = this.entries.get(k)
+    if (!e?.viewers.has(viewer) || e.older?.epoch !== epoch) throw new Error('열려 있는 대화의 기록이 아닙니다.')
+    const images = e.historyImages
+    const page = await read()
+    if (this.entries.get(k) !== e || !e.viewers.has(viewer) || images !== e.historyImages)
+      throw new Error('기록을 읽는 동안 대화가 바뀌었습니다.')
+    for (const item of page.items) {
+      if (item.images && !e.items.has(item.id)) images.set(item.id, item)
+    }
+    return page
   }
 
   setFence(hostId: string, sessionId: string, fence: number): void {
@@ -160,7 +187,10 @@ export class AgentRelay {
       hostId: e.hostId,
       sessionId: e.sessionId,
       items: [...e.items.values()],
+      ...(e.older ? { older: e.older } : {}),
       working: e.working,
+      ...(e.startedAt ? { startedAt: e.startedAt } : {}),
+      ...(e.promptSuggestion ? { promptSuggestion: e.promptSuggestion } : {}),
       ...(e.queue ? { queue: this.queueOf(e.hostId, e.queue) } : {}),
     }
   }
@@ -182,18 +212,24 @@ export class AgentRelay {
         await this.opts.deps
           .holdAgentSession(conn, e.sessionId, this.opts.clientId)
           .catch((err) => this.opts.log(`에이전트 hold 실패: ${(err as Error).message}`))
-      const stream = await this.opts.deps.openAgentStream(conn, e.sessionId, {
-        onPage: (p) => live() && this.onPage(e, p),
-        onBatch: (b) => live() && this.onBatch(e, b),
-        onEnd: (why) => {
-          if (!live()) return
-          const reason = endReason(why)
-          for (const v of e.viewers)
-            v.send({ v: 1, type: 'agent.ended', hostId: e.hostId, sessionId: e.sessionId, reason })
-          e.stream = undefined
-          this.entries.delete(key(e.hostId, e.sessionId))
+      const stream = await this.opts.deps.openAgentStream(
+        conn,
+        e.sessionId,
+        {
+          onPage: (p) => live() && this.onPage(e, p),
+          onBatch: (b) => live() && this.onBatch(e, b),
+          onEnd: (why) => {
+            if (!live()) return
+            const reason = endReason(why)
+            for (const v of e.viewers)
+              v.send({ v: 1, type: 'agent.ended', hostId: e.hostId, sessionId: e.sessionId, reason })
+            e.stream = undefined
+            this.entries.delete(key(e.hostId, e.sessionId))
+          },
         },
-      })
+        this.opts.capabilities(e.hostId).includes('agent-session.prompt-suggestions.v1') &&
+          (this.opts.promptSuggestions?.() ?? true),
+      )
       if (live()) e.stream = stream
       else stream.close()
     } catch (err) {
@@ -207,9 +243,13 @@ export class AgentRelay {
   }
 
   private onPage(e: Entry, p: AgentPage): void {
+    e.historyImages = new Map()
+    e.older = p.older
     e.items = new Map(p.items.map((i) => [i.id, i]))
     if (p.fence > e.fence) e.fence = p.fence
     e.working = p.working
+    e.startedAt = p.working ? p.startedAt : undefined
+    e.promptSuggestion = null
     if (p.turnId) e.turnId = p.turnId
     if (p.queue) e.queue = p.queue
     e.ready = true
@@ -217,20 +257,44 @@ export class AgentRelay {
     for (const v of e.viewers) v.send(snap)
   }
 
+  private updateTurn(e: Entry, b: AgentBatch) {
+    if (b.fence !== undefined && b.fence > e.fence) e.fence = b.fence
+    if (b.working !== undefined) e.working = b.working
+    if (!e.working || b.cleared || (b.turnId && b.turnId !== e.turnId)) e.startedAt = undefined
+    if (e.working && b.startedAt) e.startedAt = b.startedAt
+    const previous = e.promptSuggestion
+    if (b.promptSuggestion !== undefined) e.promptSuggestion = b.promptSuggestion
+    if (e.working || b.cleared || b.items.some((item) => item.kind === 'user')) e.promptSuggestion = null
+    if (b.turnId) e.turnId = b.turnId
+    if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
+    if (b.queue) e.queue = b.queue
+    return previous
+  }
+
   private onBatch(e: Entry, b: AgentBatch): void {
+    if (b.cleared) {
+      e.historyImages = new Map()
+      e.items.clear()
+      e.older = undefined
+    }
     const changed: AgentItem[] = []
     for (const item of b.items) {
       const old = e.items.get(item.id)
       if (old && old.revision > item.revision) continue
+      e.historyImages.delete(item.id)
       e.items.set(item.id, item)
       changed.push(item)
     }
-    for (const id of b.removed) e.items.delete(id)
-    if (b.fence !== undefined && b.fence > e.fence) e.fence = b.fence
-    if (b.working !== undefined) e.working = b.working
-    if (b.turnId) e.turnId = b.turnId
-    if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
-    if (b.queue) e.queue = b.queue
+    for (const id of b.removed) {
+      e.historyImages.delete(id)
+      e.items.delete(id)
+    }
+    const previous = this.updateTurn(e, b)
+    if (b.cleared) {
+      const snapshot = this.snapshot(e)
+      for (const viewer of e.viewers) viewer.send(snapshot)
+      return
+    }
     const msg = {
       v: 1 as const,
       type: 'agent.items' as const,
@@ -238,6 +302,8 @@ export class AgentRelay {
       sessionId: e.sessionId,
       items: changed,
       removed: b.removed,
+      ...(previous !== e.promptSuggestion ? { promptSuggestion: e.promptSuggestion ?? null } : {}),
+      ...(e.startedAt ? { startedAt: e.startedAt } : {}),
       ...(b.working !== undefined ? { working: b.working } : {}),
       ...(b.contextPercent !== undefined ? { contextPercent: b.contextPercent } : {}),
       ...(b.queue ? { queue: this.queueOf(e.hostId, b.queue) } : {}),

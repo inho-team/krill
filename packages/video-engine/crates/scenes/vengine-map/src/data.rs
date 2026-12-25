@@ -271,7 +271,10 @@ pub(crate) fn memory_tile(src: &Source, id: TileId, key: &str) -> Result<Option<
         .spawn()
         .map_err(|e| Error::Scene(format!("{} curl 실행 실패: {e}", src.id)))?;
     let url = tile_url(src, id, Some(key));
-    let sent = writeln!(child.stdin.take().unwrap(), "url = \"{url}\"");
+    let sent = match child.stdin.take() {
+        Some(mut stdin) => writeln!(stdin, "url = \"{url}\""),
+        None => Err(std::io::Error::other("curl의 표준 입력을 열지 못했다")),
+    };
     let response = child.wait_with_output()?;
     sent?;
     if response.status.success() {

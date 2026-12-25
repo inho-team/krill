@@ -1,7 +1,21 @@
 import type { AgentImage, AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedMessage } from '@pitter/protocol'
 
 /** 화면 시험용 대화. 주소의 chat= 값으로 고른다. 없으면 시안의 견본 대화를 쓴다. */
-export type MockChat = { items: AgentItem[]; working: boolean; queue?: AgentQueue }
+export type MockChat = {
+  delivery?: 'delayed' | 'unconfirmed' | 'lost-enter' | 'late-enter'
+  claudeTerminal?: boolean
+  terminalAttention?: boolean
+  terminalOutput?: string
+  cwd?: string
+  echoInput?: boolean
+  live?: 'live' | 'live-end'
+  promptSuggestion?: { id: string; text: string }
+  startedAt?: number
+  paged?: number
+  items: AgentItem[]
+  working: boolean
+  queue?: AgentQueue
+}
 
 const user: AgentItem = { id: 'u1', revision: 1, kind: 'user', text: 'Show me' }
 
@@ -211,11 +225,209 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  return terminalExample(kind) ?? transcriptExample(kind) ?? interactionExample(kind)
+}
+
+function terminalExample(kind: string | null): MockChat | undefined {
+  if (kind === 'pane-attention') return { working: false, items: [user], terminalAttention: true }
+  if (kind === 'lost-enter' || kind === 'late-enter')
+    return { working: false, items: [user], claudeTerminal: true, delivery: kind }
+  if (kind === 'delayed' || kind === 'unconfirmed') return { working: false, items: [user], delivery: kind }
+  if (kind === 'claude-terminal') return { claudeTerminal: true, working: false, items: [user] }
+  if (kind === 'recall')
+    return {
+      working: false,
+      items: [
+        user,
+        { ...user, id: 'again', text: ' Show me ' },
+        { ...user, id: 'wrapped', text: 'Compare the branches and run the tests. '.repeat(10) },
+        { ...user, id: 'slash', text: '/compact' },
+        { ...user, id: 'lines', text: 'one\ntwo' },
+        { ...user, id: 'bot', text: 'automation', excludeFromRecall: true },
+        { ...user, id: 'image', text: '', files: ['image.png'] },
+      ],
+    }
+  if (kind === 'compare')
+    return {
+      working: false,
+      items: [
+        {
+          observedAt: Date.parse('2026-12-04T15:14:30Z'),
+          ...user,
+          text: 'Review the parser change and run the tests.',
+        },
+        {
+          observedAt: Date.parse('2026-12-04T15:15:00Z'),
+          id: 'a1',
+          revision: 1,
+          kind: 'assistant',
+          text: 'I will check how the parser handles empty input, then run the focused tests.',
+        },
+        step('r', 'Read', 'src/parser/tokens.ts'),
+        step('g', 'Grep', 'readToken'),
+        {
+          observedAt: Date.parse('2026-12-04T15:16:00Z'),
+          id: 'a2',
+          revision: 1,
+          kind: 'assistant',
+          text: '**Two tests passed.** The parser keeps its tokens in order.\n\n- Empty input returns an empty list.\n- The narrow layout still truncates long titles.',
+        },
+        { ...user, observedAt: Date.parse('2026-12-04T15:16:30Z'), id: 'u2', text: '한글 입력은 어떻게 처리하나요?' },
+        {
+          observedAt: Date.parse('2026-12-04T15:17:00Z'),
+          id: 'a3',
+          revision: 1,
+          kind: 'assistant',
+          text: '한글을 조합하는 동안에는 기다립니다. 조합이 끝나면 확정된 글자만 한 번 보냅니다.',
+        },
+      ],
+    }
+  if (kind === 'terminal-compare')
+    return {
+      working: false,
+      items: [],
+      terminalOutput:
+        'pnpm test' +
+        '\r\n' +
+        'Ready  준비 완료  0123456789\r\n' +
+        Array.from(
+          { length: 8 },
+          (_, i) => '\x1b[' + (30 + i) + 'm normal ' + i + ' \x1b[1m bold ' + i + ' \x1b[0m\r\n',
+        ).join('') +
+        'Ready > ',
+    }
+  if (kind === 'terminal-echo') return { working: false, items: [], echoInput: true }
+  if (kind === 'paths-cwd')
+    return {
+      working: false,
+      items: [],
+      cwd: '/project/docs/install',
+      terminalOutput: 'File "mac mini.md", line 1, column 4',
+    }
+  if (kind === 'paths-osc')
+    return {
+      working: false,
+      items: [],
+      cwd: '/project/docs/release',
+      terminalOutput: '\x1b]7;file://host/project/docs/install\x07mac-mini.md(1,4)',
+    }
+  if (kind === 'paths-root')
+    return {
+      working: false,
+      items: [],
+      cwd: '/project/docs/release',
+      terminalOutput: '/project/docs/install/mac-mini.md#L1C4',
+    }
+  if (kind === 'url-actions')
+    return {
+      working: false,
+      items: [],
+      terminalOutput: 'https://example.org/report\r\n\x1b]8;;https://example.org/osc\x07Open report\x1b]8;;\x07',
+    }
+  if (kind === 'paths') return { working: false, items: [], terminalOutput: '오류 docs/install/mac-mini.md:2:4' }
+}
+
+function transcriptExample(kind: string | null): MockChat | undefined {
+  if (kind === 'outputs')
+    return {
+      working: false,
+      items: [
+        user,
+        step('err', 'Bash', 'exit 1', 'failed'),
+        { id: 'stop', revision: 1, kind: 'tool', tool: { name: 'Bash', input: 'sleep 30', state: 'interrupted' } },
+        {
+          id: 'long',
+          revision: 1,
+          kind: 'tool',
+          tool: {
+            name: 'Read',
+            input: 'report.txt',
+            state: 'completed',
+            output: '\x1b[32mReady\x1b[0m…',
+            outputBytes: 6000,
+          },
+        },
+      ],
+    }
+  if (kind === 'handoff') return { ...mockChat('shortPages')!, echoInput: true }
+  if (kind === 'shortPages') return { items: mockChat('rail')!.items.slice(0, 8), working: false, paged: 2 }
+  if (kind === 'suggestion')
+    return { items: [user], working: false, promptSuggestion: { id: 'demo', text: 'Review the changes' } }
+  if (kind === 'elapsed') return { items: [user], working: true, startedAt: Date.now() - 65000 }
+  if (kind === 'live' || kind === 'live-end') return { items: [user], working: false, live: kind, paged: 200 }
+  if (kind === 'paged') return { ...mockChat('history')!, paged: 200 }
+  if (kind === 'rail' || kind === 'history')
+    return {
+      working: false,
+      items: Array.from({ length: kind === 'history' ? 1000 : 40 }, (_, index): AgentItem[] => [
+        { id: 'u' + index, kind: 'user', revision: 1, text: 'Question ' + (index + 1) },
+        { id: 'a' + index, kind: 'assistant', revision: 1, text: 'Answer ' + (index + 1) },
+      ]).flat(),
+    }
+  if (kind === 'file-links')
+    return {
+      working: false,
+      items: [
+        user,
+        {
+          id: 'a1',
+          revision: 1,
+          kind: 'assistant',
+          text: '[Open notes](docs/install/mac-mini.md#L1C4) and [missing](not-here.txt) and [outside](../private.txt)\n\nCheck `Cargo.toml:2:3` and docs/release/0.3.1.md or `not-here.txt`.\n\n```txt\nCargo.toml\n```',
+        },
+      ],
+    }
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
+}
+
+function interactionExample(kind: string | null): MockChat | undefined {
+  if (kind === 'question-queue') return { items: [...work, questions[3]!], working: true, queue }
+  if (kind === 'question-fit')
+    return {
+      items: [
+        ...work,
+        {
+          id: 'fit',
+          revision: 1,
+          kind: 'question',
+          ask: {
+            state: 'pending',
+            questions: [
+              {
+                id: 'run',
+                text: 'Where should this run?',
+                multi: true,
+                skippable: false,
+                free: { multiline: false, allowEmpty: false, placeholder: 'Type your answer' },
+                options: [
+                  { id: 'local', label: 'Local', description: 'Use this computer.' },
+                  { id: 'remote', label: 'Remote', description: 'Use the connected host.' },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      working: true,
+    }
   if (kind === 'questions') return { items: questions, working: true }
   if (kind === 'queue') return { items: work, working: true, queue }
   if (kind === 'paused') return { items: work, working: false, queue: { ...queue, paused: true } }
+  if (kind === 'terminal-images') {
+    const chat = mockChat('gallery')!
+    return {
+      ...chat,
+      paged: 200,
+      live: 'live',
+      items: chat.items.map((row) => (row.images ? { ...row, imageKey: 'mock-image-' + row.id } : row)),
+    }
+  }
+  if (kind === 'gallery') {
+    const chat = mockChat('images')!
+    chat.items.push({ ...user, id: 'u2', files: ['second.png'], images: 1 })
+    return chat
+  }
   if (kind === 'images')
     return {
       items: [
@@ -223,6 +435,45 @@ export function mockChat(kind: string | null): MockChat | undefined {
         { id: 'a1', revision: 1, kind: 'assistant', text: '그림을 봤습니다.' },
       ],
       working: false,
+    }
+  if (kind === 'approval-stack') {
+    const chat = mockChat('approval')!
+    const second = chat.items.at(-1)!
+    chat.items.splice(-1, 0, {
+      ...second,
+      id: 'approval2',
+      approval: {
+        ...second.approval!,
+        title: 'Allow report?',
+        description: 'Generate the report',
+        reason: 'Outside workspace',
+        requiredPath: '/example/out',
+        detail: 'cd project\npnpm build\npnpm test\npnpm report\ncat report.txt',
+      },
+    })
+    return chat
+  }
+  if (kind === 'approval')
+    return {
+      working: true,
+      items: [
+        ...work,
+        {
+          id: 'approval1',
+          revision: 1,
+          kind: 'approval',
+          approval: {
+            state: 'pending',
+            title: 'Allow Bash?',
+            detail:
+              'cd ~/project/example/workspace/feature-documentation-update && python3 scripts/report_title.py --spec report.json --out build/titles.json --verbose',
+            options: [
+              { id: 'yes', label: 'Allow', intent: 'allow' },
+              { id: 'no', label: 'Deny', intent: 'deny' },
+            ],
+          },
+        },
+      ],
     }
   if (kind === 'work') return { items: work, working: false }
   if (kind === 'attack')

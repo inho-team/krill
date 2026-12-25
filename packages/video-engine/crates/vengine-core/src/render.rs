@@ -607,7 +607,11 @@ fn stream_frames<T: Send>(
                 pending.push_back(receiver);
                 next += 1;
             }
-            let receiver = pending.pop_front().expect("프레임 대기열이 비었다");
+            let Some(receiver) = pending.pop_front() else {
+                return Err(Error::Timeline(format!(
+                    "{frame}번 프레임을 기다리는 대기열이 비었다"
+                )));
+            };
             let started = Instant::now();
             let (output, elapsed) = receiver.recv().map_err(|_| {
                 Error::Timeline(format!("{frame}번 프레임의 렌더링 작업이 중단됐다"))

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse, type WaitResult } from '@pitter/orca-client'
 import type { CliSend, CliStart, RemoteStatus } from '@pitter/protocol'
+import { DEFAULT_PERSONALITY, type Member } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { CliMessages, senderHeader } from '../src/callers/cli-messages.js'
 import { startPitterServer } from '../src/index.js'
@@ -380,4 +381,39 @@ test('대기를 물어보지 못한 이유를 알린다', async () => {
     waitForAgent: async () => Promise.reject(new UnexpectedOrcaResponse('agent.wait', 1, [])),
   })
   expect((await failure(t.messages.wait({ requestId: ID, timeoutMs: 1000 }))).message).toMatch(/mini: agent\.wait/)
+})
+
+test('팀원으로 열면 지시문과 엔진을 쓰고 묶는다. 열린 채팅이 있으면 새로 만들지 않는다', async () => {
+  const t = await setup([mac({ root: unknown })])
+  const member = {
+    id: 'm1',
+    engine: 'codex',
+    instructions: '팀원 지시문',
+    personality: DEFAULT_PERSONALITY,
+  } as Member
+  const bound: unknown[] = []
+  let open = false
+  const messages = new CliMessages(t.hosts, t.lookup, t.deps, () => undefined, {
+    teams: {
+      snapshot: () => ({ teams: [], members: [member] }),
+      bindSession: (id, session) => {
+        bound.push([id, session])
+        member.session = session
+        return { teams: [], members: [member] }
+      },
+    },
+    open: () => open,
+  })
+  const { agent: _agent, ...rest } = start
+  const ask = { ...rest, member: 'm1' }
+  await messages.start(ask, t.lookup.local())
+  expect(t.made).toMatchObject([{ sessionId: `krill-${ID}`, agent: 'codex' }])
+  expect(t.sent[0]!.text.startsWith('팀원 지시문')).toBe(true)
+  expect(t.sent[0]!.text.endsWith(header + q.body)).toBe(true)
+  expect(bound).toEqual([['m1', { hostId: t.ids[0], worktreeId: 'r1::/p/krill', sessionId: `krill-${ID}` }]])
+  open = true
+  const again = await failure(messages.start({ ...ask, requestId: ID.replace('7d', '8d') }, t.lookup.local()))
+  expect(again.message).toContain(`pitter session send krill-${ID}`)
+  expect(t.made).toHaveLength(1)
+  expect((await failure(messages.start({ ...ask, member: 'x' }, t.lookup.local()))).status).toBe(404)
 })

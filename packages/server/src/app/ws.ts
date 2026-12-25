@@ -1,10 +1,10 @@
+import { terminalImages } from '../terminals/terminal-images.js'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { EventEmitter } from 'node:events'
 import {
   type Alert,
   ClientMessage,
-  composeFirstMessage,
   type AgentSummary,
   type BrowserSnapshot,
   type ComputerSnapshot,
@@ -13,15 +13,15 @@ import {
   type ServerMessage,
   type TeamsSnapshot,
   type TicketsSnapshot,
+  type SceneSnapshot,
   type VideoSnapshot,
   type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { instructions } from '../teams/assistant.js'
-import { agentPermissionModes } from '@pitter/orca-client'
-import { sendWithFiles, startSession, type HeldFiles } from '../agents/agent-files.js'
-import type { AgentRelay } from '../agents/agent-relay.js'
-import type { AgentStatusWatcher } from '../agents/agent-status.js'
+import { terminalWatches } from '../terminals/terminal-live.js'
+import { terminalConversation } from '../terminals/terminal-chat.js'
+import { handleAgent, type AgentWsOptions } from './agent-ws.js'
+export { resumeCommand } from './agent-ws.js'
 import type { AskWatcher } from '../agents/asks.js'
 import { deviceSocket } from '../devices/device-ws.js'
 import type { DeviceService } from '../devices/devices.js'
@@ -29,30 +29,24 @@ import type { BrowserScreens } from '../browser/browser-screen.js'
 import { browserSocket } from '../browser/browser-ws.js'
 import type { BrowserService } from '../browser/browser.js'
 import type { ComputerControl } from '../computer/computer-control.js'
-import type { HostsService } from '../hosts/hosts-service.js'
-import type { TeamsService } from '../teams/teams.js'
 import type { NotesService } from '../git/notes.js'
 import type { TicketsService } from '../teams/tickets.js'
 import type { WorkflowsService } from '../workflows/workflows.js'
 import { sameToken, toApiError } from '../shared/http.js'
 import { InputQueue } from '../terminals/input-queue.js'
 import { type FitEvent, type PhoneFit } from '../terminals/phone-fit.js'
-import type { OrcaDeps } from '../orca/orca-deps.js'
 import type { TerminalRelay, Viewer } from '../terminals/terminal-relay.js'
 import { isDaemonTerminal, type DaemonLinks } from '../hosts/daemon-links.js'
 import { screenSocket } from '../computer/screen-ws.js'
 import type { Terminals } from '../terminals/terminals.js'
 import type { VideoService } from '../video/video.js'
+import type { SceneService } from '../scenes/scenes.js'
 
-export type WsOptions = {
-  hosts: HostsService
+export type WsOptions = AgentWsOptions & {
   relay: TerminalRelay
   terminals: Terminals
-  agents: AgentRelay
-  watcher: AgentStatusWatcher
   asks: AskWatcher
   phoneFit: PhoneFit
-  teams: TeamsService
   tickets: TicketsService
   notes: NotesService
   workflows: WorkflowsService
@@ -60,18 +54,20 @@ export type WsOptions = {
   devices?: DeviceService
   /** 알림기('alert' 이벤트). 화면에 그대로 전한다. */
   alerts?: EventEmitter
+  /** 보지 않는 터미널의 벨을 알림기에 넘긴다. */
+  onBell?: (hostId: string, terminalId: string) => void
   /** 브라우저 탭과 공간. 기기에는 공간만 보낸다. */
   browser?: BrowserService
   /** 앱 조작의 카드와 허용. */
   computer?: ComputerControl
   /** 영상 작업. */
   video?: VideoService
+  /** 3D 장면. 폰에는 아직 보내지 않는다. */
+  scenes?: SceneService
   /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
   screens?: BrowserScreens
   /** 기기의 Pitter 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
   daemons: DaemonLinks
-  deps: OrcaDeps
-  files: HeldFiles
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
   allowedOrigins: () => string[]
@@ -156,6 +152,15 @@ export function createWsHandler(opts: WsOptions) {
     const send = (m: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m))
     }
+    const connected = () => !closed && !revoked.has(ws) && ws.readyState === ws.OPEN
+    const images = terminalImages(opts.hosts, connected)
+    const watches = terminalWatches(
+      (id) => opts.hosts.connection(id),
+      (id) => opts.hosts.capabilities(id),
+      send,
+      connected,
+      images,
+    )
     const viewer: Viewer = { send, bufferedAmount: () => ws.bufferedAmount }
     const inputs = new Map<string, InputQueue>()
     let stopAsks: (() => void) | undefined
@@ -197,6 +202,9 @@ export function createWsHandler(opts: WsOptions) {
     computer?.on('computer', onComputer)
     const onVideo = (snap: VideoSnapshot) => send({ v: 1, type: 'video.changed', ...snap })
     video?.on('video', onVideo)
+    const scenes = device ? undefined : opts.scenes
+    const onScenes = (snap: SceneSnapshot) => send({ v: 1, type: 'scenes.changed', ...snap })
+    scenes?.on('scenes', onScenes)
     // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -210,6 +218,7 @@ export function createWsHandler(opts: WsOptions) {
     if (browser) onPages(browser.snapshot())
     if (computer) onComputer(computer.snapshot())
     if (video) onVideo(video.snapshot())
+    if (scenes) onScenes(scenes.snapshot())
     for (const h of opts.watcher.hosts()) {
       onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
       void opts.watcher.reconcile(h)
@@ -249,8 +258,65 @@ export function createWsHandler(opts: WsOptions) {
 
     const handle = async (m: ClientMessage) => {
       switch (m.type) {
+        case 'terminal.watchChat':
+          return watches.start(m)
+        case 'terminal.unwatchChat':
+          return watches.stop(m, m.watchId)
+        case 'terminal.chat': {
+          const { hostId, terminalId, reqId, action } = m
+          // 화면에서 응답을 기다리는 시간이 지난 뒤에는 새 입력을 시작하지 않는다.
+          const deadline = Date.now() + (action.kind === 'send' && action.files?.length ? 295000 : 55000)
+          const key = hostId + '\u0000' + terminalId
+          const generation = attachGen.get(key)
+          const conn = isDaemonTerminal(terminalId) ? undefined : opts.hosts.connection(hostId)
+          const current = () =>
+            !!conn && connected() && generation === attachGen.get(key) && opts.hosts.connection(hostId) === conn
+          const result = !conn
+            ? null
+            : await terminalConversation(
+                conn,
+                opts.hosts.capabilities(hostId),
+                terminalId,
+                action,
+                () => Date.now() < deadline && connected(),
+                action.kind === 'send' && action.files ? opts.files.take(action.files) : [],
+              )
+          const conversation =
+            action.kind !== 'read' ? result : result && conn && current() ? images.register(m, conn, result) : null
+          send({ v: 1, type: 'terminal.conversation', reqId, hostId, terminalId, conversation })
+          return
+        }
+        case 'terminal.quick': {
+          const { hostId, reqId, add, change } = m
+          if (add && change) throw new Error('한 번에 한 명령만 변경할 수 있습니다.')
+          const conn = opts.hosts.connection(hostId)
+          const commands = await opts.deps.quickCommands(conn, add, change)
+          if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
+          send({ v: 1, type: 'terminal.quickResult', hostId, reqId, commands })
+          return
+        }
+        case 'terminal.buffer': {
+          const { hostId, terminalId, reqId, action } = m
+          if (isDaemonTerminal(terminalId) || !opts.relay.attached(viewer, hostId, terminalId))
+            throw new Error('연결된 Orca 터미널이 아닙니다.')
+          const conn = opts.hosts.connection(hostId)
+          await opts.deps.changeTerminalBuffer(conn, terminalId, action)
+          if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
+          await opts.relay.refresh(hostId, terminalId, 'buffer')
+          send({ v: 1, type: 'terminal.bufferDone', reqId, hostId, terminalId })
+          return
+        }
+        case 'terminal.setPaneTitle': {
+          const { reqId, hostId, terminalId } = m
+          if (isDaemonTerminal(terminalId)) throw new Error('데몬 터미널에는 제목을 지정할 수 없습니다.')
+          const conn = opts.hosts.connection(hostId)
+          const title = await opts.deps.setPaneTitle(conn, terminalId, m.title)
+          if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
+          send({ v: 1, type: 'terminal.paneTitle', reqId, hostId, terminalId, title })
+          return
+        }
         case 'terminal.open': {
-          const terminalId = await opts.terminals.open(m.hostId, m.worktreeId, m.title)
+          const terminalId = await opts.terminals.open(m.hostId, m.worktreeId, m.title, m.cwd)
           send({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId })
           return
         }
@@ -300,6 +366,8 @@ export function createWsHandler(opts: WsOptions) {
           await opts.terminals.viewport(m.hostId, m.terminalId, m.cols, m.rows)
           return
         case 'terminal.detach': {
+          watches.stop(m)
+          images.clear(m)
           const k = `${m.hostId}\u0000${m.terminalId}`
           attachGen.set(k, (attachGen.get(k) ?? 0) + 1)
           phoneTerms.delete(k)
@@ -307,152 +375,32 @@ export function createWsHandler(opts: WsOptions) {
           opts.phoneFit.detach(viewer, m.hostId, m.terminalId)
           return
         }
-        case 'terminal.close':
+        case 'terminal.bell':
+          opts.onBell?.(m.hostId, m.terminalId)
+          return
+        case 'terminal.close': {
+          const k = m.hostId + '\u0000' + m.terminalId
+          attachGen.set(k, (attachGen.get(k) ?? 0) + 1)
+          watches.stop(m)
+          images.clear(m)
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           await opts.terminals.close(m.hostId, m.terminalId)
           if (m.reqId !== undefined) send({ v: 1, type: 'terminal.closed', reqId: m.reqId })
           return
+        }
         case 'asks.watch':
           stopAsks?.()
           stopAsks = m.on && !closed ? opts.asks.watch((asks) => send({ v: 1, type: 'asks.changed', asks })) : undefined
           return
         default:
-          await handleAgent(m)
-      }
-    }
-
-    type AgentMessage = Extract<ClientMessage, { type: `agent.${string}` }>
-    const handleAgent = async (m: ClientMessage) => {
-      if (!m.type.startsWith('agent.')) return
-      const a = m as AgentMessage
-      const conn = opts.hosts.connection(a.hostId)
-      const capabilities = opts.hosts.capabilities(a.hostId)
-      const target = { conn, hostId: a.hostId, capabilities }
-      switch (a.type) {
-        case 'agent.assistant': {
-          if (!opts.hosts.summaries().some((h) => h.id === a.hostId && h.isLocal && h.state === 'connected'))
-            throw new Error('비서는 연결된 로컬 기기에서만 시작할 수 있습니다.')
-          const main = await opts.teams.assistant.start(async (name) => {
-            const worktreeId = await opts.deps.assistantWorktree(conn, name)
-            const first = {
-              worktreeId,
-              agent: 'codex',
-              model: 'gpt-6.2-sol',
-              effort: 'high',
-              text: instructions + '\n\n[Pitter 사용자 요청]\n' + a.text,
-              ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
-            }
-            const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))
-            opts.agents.setFence(a.hostId, sessionId, fence)
-            return { hostId: a.hostId, worktreeId, sessionId }
-          })
-          send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId: main.sessionId })
-          return
-        }
-        case 'agent.create': {
-          // 팀원으로 시작하면 지시문과 성격을 첫 메시지 앞에 붙이고, 만든 세션을 팀원에 묶는다.
-          const member = a.memberId ? opts.teams.member(a.memberId) : undefined
-          const first = {
-            worktreeId: a.worktreeId,
-            agent: a.agent,
-            text: member ? composeFirstMessage(member, a.text) : a.text,
-            ...(a.model ? { model: a.model } : {}),
-            ...(a.effort ? { effort: a.effort } : {}),
-            ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
-          }
-          const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))
-          send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId })
-          opts.agents.setFence(a.hostId, sessionId, fence)
-          if (member) opts.teams.bindSession(member.id, { hostId: a.hostId, worktreeId: a.worktreeId, sessionId })
-          return
-        }
-        case 'agent.attach':
-          await opts.agents.attach(viewer, a.hostId, a.sessionId)
-          return
-        case 'agent.detach':
-          opts.agents.detach(viewer, a.hostId, a.sessionId)
-          return
-        case 'agent.send':
-          await sendWithFiles(opts.deps, opts.agents, target, a.sessionId, a.text, opts.files.take(a.files))
-          if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
-          return
-        case 'agent.stop': {
-          const st = opts.agents.state(a.hostId, a.sessionId)
-          await opts.deps.stopAgent(conn, a.sessionId, st.fence, {
-            ...(st.turnId ? { turnId: st.turnId } : {}),
-            conversationStop: capabilities.includes('agent-session.conversation-stop.v1'),
-          })
-          return
-        }
-        case 'agent.approve':
-          await opts.deps.respondApproval(conn, a.sessionId, opts.agents.state(a.hostId, a.sessionId).fence, {
-            itemId: a.itemId,
-            revision: a.revision,
-            optionId: a.optionId,
-          })
-          if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
-          return
-        case 'agent.answer':
-          await opts.deps.respondQuestion(
-            conn,
-            a.sessionId,
-            opts.agents.state(a.hostId, a.sessionId).fence,
-            { itemId: a.itemId, revision: a.revision, answers: a.answers },
-            { structured: capabilities.includes('agent-session.question-answers.v1') },
-          )
-          send({ v: 1, type: 'agent.done', reqId: a.reqId })
-          return
-        case 'agent.queue':
-          await opts.agents.changeQueue(a.hostId, a.sessionId, a.action)
-          send({ v: 1, type: 'agent.done', reqId: a.reqId })
-          return
-        case 'agent.options': {
-          if (a.sessionId) {
-            const { models, current } = await opts.deps.agentOptions(conn, a.sessionId)
-            // 지금 권한을 알려 주지 않는 채팅에서는 고를 수도 없다.
-            const permissionModes = current.permissionMode && a.agent ? agentPermissionModes(a.agent, capabilities) : []
-            send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models, current, permissionModes })
-          } else {
-            if (!a.agent) throw new Error('agent.options: sessionId 또는 agent가 필요하다')
-            const permissionModes = agentPermissionModes(a.agent, capabilities)
-            // 비서는 첫 말을 보낼 때 워크트리가 생기므로 그 전에는 모델 목록이 없다.
-            const models = a.worktreeId ? await opts.deps.agentModelCatalog(conn, a.agent, a.worktreeId) : []
-            send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models, current: {}, permissionModes })
-          }
-          return
-        }
-        case 'agent.setOption':
-          await opts.deps.setAgentOption(
-            conn,
-            a.sessionId,
-            opts.agents.state(a.hostId, a.sessionId).fence,
-            a.key,
-            a.value,
-          )
-          if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
-          return
-        case 'agent.close':
-          if (opts.teams.assistant.matches(a.hostId, a.sessionId))
-            throw new Error('비서 메인 세션은 닫을 수 없습니다. 탭만 닫으세요.')
-          opts.agents.detach(viewer, a.hostId, a.sessionId)
-          await opts.deps.closeAgentSession(conn, a.sessionId)
-          return
-        case 'agent.terminal': {
-          const summary = opts.watcher.find(a.hostId, a.sessionId)
-          if (!summary?.worktreeId) throw new Error(`agent.terminal: 세션의 워크트리를 모른다: ${a.sessionId}`)
-          const provider = await opts.deps.agentProviderSession(conn, a.sessionId)
-          if (!provider) throw new Error('agent.terminal: orca가 이 세션의 provider 세션 id를 주지 않았다')
-          const command = resumeCommand(summary.agent, provider.id)
-          if (!command) throw new Error(`agent.terminal: ${summary.agent}는 터미널로 이어 갈 수 없다`)
-          const { handle } = await opts.deps.createTerminal(conn, summary.worktreeId, summary.agent, command)
-          send({ v: 1, type: 'agent.terminalOpened', reqId: a.reqId, hostId: a.hostId, terminalId: handle })
-          return
-        }
+          await handleAgent(opts, viewer, m)
       }
     }
 
     ws.on('close', () => {
       closed = true
+      watches.close()
+      images.clear()
       opts.teams.off('teams', onTeams)
       opts.tickets.off('tickets', onTickets)
       opts.notes.off('notes', onNotes)
@@ -461,6 +409,7 @@ export function createWsHandler(opts: WsOptions) {
       opts.alerts?.off('alert', onAlert)
       browser?.off('pages', onPages)
       video?.off('video', onVideo)
+      scenes?.off('scenes', onScenes)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
@@ -491,12 +440,4 @@ export function createWsHandler(opts: WsOptions) {
       wss.close()
     },
   }
-}
-
-/** provider 세션 id로 CLI 이어가기 명령을 만든다(orca의 터미널로 보기와 같은 방식). */
-export function resumeCommand(agent: string, providerId: string): string | undefined {
-  if (!/^[A-Za-z0-9._:-]{1,200}$/.test(providerId)) return undefined
-  if (agent === 'claude') return `claude --resume ${providerId}`
-  if (agent === 'codex') return `codex resume ${providerId}`
-  return undefined
 }

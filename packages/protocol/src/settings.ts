@@ -9,14 +9,18 @@ const Notify = z.object({
   workDone: z.boolean(),
   inbox: z.boolean(),
   pushPr: z.boolean(),
+  bell: z.boolean(),
   dnd: z.boolean(),
 })
 const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z.boolean() })
 
 const Fields = {
+  promptSuggestions: z.boolean(),
+  markNewMessages: z.boolean(),
   theme: z.enum(['dark', 'light', 'system']),
   accent: z.enum(ACCENTS),
-  terminalFont: z.enum(['jetbrains', 'd2coding']),
+  terminalLinkClickBehavior: z.enum(['actions', 'open', 'none']),
+  terminalFont: z.enum(['system', 'jetbrains', 'd2coding']),
   terminalSize: z.union([z.literal(12), z.literal(13), z.literal(14)]),
 }
 
@@ -25,11 +29,14 @@ export const PitterSettings = z.object({ ...Fields, notify: Notify, usage: Usage
 export type PitterSettings = z.infer<typeof PitterSettings>
 
 export const DEFAULT_SETTINGS: PitterSettings = {
+  promptSuggestions: true,
+  markNewMessages: true,
   theme: 'dark',
   accent: ACCENTS[0],
-  terminalFont: 'jetbrains',
-  terminalSize: 13,
-  notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false },
+  terminalLinkClickBehavior: 'actions',
+  terminalFont: 'system',
+  terminalSize: 14,
+  notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, bell: false, dnd: false },
   usage: { alert80: true, handoff: true, stopAt50: false },
 }
 
@@ -58,8 +65,15 @@ export function mergeSettings(base: PitterSettings, input: unknown): PitterSetti
     return out
   }
   return {
+    promptSuggestions: pick(Fields.promptSuggestions, src.promptSuggestions, base.promptSuggestions),
+    markNewMessages: pick(Fields.markNewMessages, src.markNewMessages, base.markNewMessages),
     theme: pick(Fields.theme, src.theme, base.theme),
     accent: pick(Fields.accent, src.accent, base.accent),
+    terminalLinkClickBehavior: pick(
+      Fields.terminalLinkClickBehavior,
+      src.terminalLinkClickBehavior,
+      base.terminalLinkClickBehavior,
+    ),
     terminalFont: pick(Fields.terminalFont, src.terminalFont, base.terminalFont),
     terminalSize: pick(Fields.terminalSize, src.terminalSize, base.terminalSize),
     notify: group(src.notify, base.notify),

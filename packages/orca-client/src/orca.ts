@@ -22,6 +22,8 @@ export {
   agentSessionSendBodyFingerprint,
   structuredAgentSessionMessageSendMutation,
 } from '../../../docs/references/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
+export { typeAgentTuiCommand } from '../../../docs/references/orca/src/shared/agent-launch/startup/agent-tui-command-typing'
+export { getAgentSlashCommands } from '../../../docs/references/orca/src/shared/native-chat/input/commands/native-chat-slash-commands'
 export { recognizeAgentProcess } from '../../../docs/references/orca/src/shared/agent-status/process/agent-process-recognition'
 // 터널(network.portForward) 클라이언트 표면. 모듈 상태를 가르지 않으려고 같은 묶음에 둔다.
 export { BrowserNetworkTunnelClient } from '../../../docs/references/orca/src/main/browser/network/tunnels/browser-network-tunnel-client'
@@ -69,3 +71,7 @@ export {
 } from '../../../docs/references/orca/src/shared/file-write/disk-baseline-signature'
 // 내용 찾기: 맞은 줄을 앞·맞은 곳·뒤로 나누기
 export { searchMatchLineParts } from '../../../docs/references/orca/src/shared/file-search/search-match-line-parts'
+export { stripSentImagePromptMarkers } from '../../../docs/references/orca/src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+export { agentImagePastePath } from '../../../docs/references/orca/src/shared/native-chat/input/composer/agent-image-paste-path'
+export { agentImagePasteWrites } from '../../../docs/references/orca/src/shared/native-chat/input/composer/agent-image-paste'
+export { buildNativeChatImagePasteBytes } from '../../../docs/references/orca/src/shared/native-chat/input/composer/native-chat-paste-bytes'

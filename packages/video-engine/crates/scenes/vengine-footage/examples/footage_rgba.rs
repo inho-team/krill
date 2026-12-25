@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         episode_dir: dir,
     })?;
     let span = tl.scene_span(&ep.scenes[0]);
-    let mut pm = Pixmap::new(size.0, size.1).unwrap();
+    let mut pm = Pixmap::new(size.0, size.1).ok_or("invalid size")?;
     let mut out = io::stdout().lock();
     let duration = ep.scenes[0].body["out"].as_f64().ok_or("missing out")?
         - ep.scenes[0].body["in"].as_f64().unwrap_or(0.0);

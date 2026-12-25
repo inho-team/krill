@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { ENGINES, EngineMark } from '../agent/EngineMark.js'
 import type { WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { GlobeIcon, LogIcon, MonitorIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
+import { CubeIcon, GlobeIcon, LogIcon, MonitorIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
 
 /** + 메뉴의 Start agent에 내는 에이전트(4.5절 순서). */
 export const MENU_AGENTS = ['claude', 'codex', 'gemini'] as const
@@ -24,6 +24,8 @@ type Props = {
   onScreen?(hostId: string): void
   /** 로그 탭. 이 컴퓨터의 창에서만 준다. */
   onLogs?: (() => void) | undefined
+  /** 3D 장면 목록. 장면 키트가 있는 앱에서만 준다. */
+  onScenes?: (() => void) | undefined
   /** 에이전트를 시작할 수 있는 워크트리와 지금 고른 것. */
   spaces?: (WorktreeRef & { label: string })[]
   space?: WorktreeRef | undefined
@@ -44,6 +46,7 @@ export function NewTabMenu({
   screens = [],
   onScreen,
   onLogs,
+  onScenes,
   spaces = [],
   space,
   onSpace,
@@ -99,6 +102,7 @@ export function NewTabMenu({
         />
       ))}
       {onLogs && <Item icon={<LogIcon size={16} />} label={t('menu.logs')} onClick={onLogs} />}
+      {onScenes && <Item icon={<CubeIcon size={16} />} label={t('menu.scenes')} onClick={onScenes} />}
       <Sep />
       <div className="lbl" style={{ padding: '10px 10px 6px' }}>
         {t('menu.startAgent')}

@@ -11,7 +11,8 @@ const FOLDERS = {
   storage: 'store',
   orca: 'local-pairing orca-deps',
   hosts: 'daemon-connection daemon-links daemon-routes hosts-service machine-routes settings-routes',
-  terminals: 'input-queue phone-fit terminal-agents terminal-relay terminals',
+  terminals:
+    'input-queue phone-fit terminal-agents terminal-chat terminal-files terminal-images terminal-live terminal-relay terminals',
   callers: 'cli-caller cli-lookup cli-messages cli-paths',
   agents: 'agent-files agent-relay agent-status asks awake-routes speech-routes visual-routes',
   git: 'discard file-routes git-contents git-routes notes removed-branches review-routes reviews worktree-routes worktree-service',
@@ -29,7 +30,7 @@ const FOLDERS = {
   remote:
     'admin-lock admin-lock-routes alerts cloudflare cloudflared native-push passkey push remote tailscale web-push',
   cli: 'cli-access cli-bundle cli-devices cli-remote cli-terminals',
-  app: 'external http ws',
+  app: 'agent-ws calls external http ws',
 }
 const SRC = 'packages/server/src'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')

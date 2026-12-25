@@ -538,3 +538,10 @@ export async function channelAct(doFetch: Fetch, c: Credentials, action: Channel
   if (!isSnapshot(got)) throw new RequestFailed('refused')
   return got
 }
+
+/** 채널에서 /로 고를 수 있는 스킬. */
+export async function channelSkills(doFetch: Fetch, c: Credentials): Promise<{ name: string; description: string }[]> {
+  const got = await call(doFetch, c.origin, '/api/v1/channels/skills', { token: c.token })
+  if (!Array.isArray(got)) throw new RequestFailed('refused')
+  return got as { name: string; description: string }[]
+}

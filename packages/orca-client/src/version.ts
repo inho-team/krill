@@ -6,6 +6,8 @@ export const OrcaStatusShape = z
     runtimeId: z.string(),
     appVersion: z.string(),
     runtimeProtocolVersion: z.number(),
+    hostPlatform: z.string().nullish(),
+    terminalWindowsShell: z.string().nullish(),
     capabilities: z.array(z.string()).optional(),
   })
   .passthrough()

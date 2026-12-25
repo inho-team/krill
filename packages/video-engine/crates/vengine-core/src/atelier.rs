@@ -1,6 +1,22 @@
 use crate::draw::{mix, solid_paint, with_alpha};
 use tiny_skia::*;
 type Rgba = [u8; 4];
+
+/// 색 color에서 가장 밝은 채널과 가장 어두운 채널의 차이를 구한다. 투명도는 보지 않는다.
+fn channel_range([r, g, b, _]: Rgba) -> u8 {
+    r.max(g).max(b) - r.min(g).min(b)
+}
+
+/// RGBA 바이트열 data의 offset에서 시작하는 픽셀을 읽는다.
+fn pixel_at(data: &[u8], offset: usize) -> Rgba {
+    [
+        data[offset],
+        data[offset + 1],
+        data[offset + 2],
+        data[offset + 3],
+    ]
+}
+
 #[derive(Clone, Copy)]
 pub enum Finish {
     Print,

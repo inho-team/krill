@@ -103,7 +103,6 @@
   "packages/protocol/src/channel.ts complexity function `applyChannelAction`",
   "packages/protocol/src/quick-event.ts complexity function `quickEvent`",
   "packages/server/src/app/ws.ts complexity async function",
-  "packages/server/src/app/ws.ts complexity async function",
   "packages/server/src/browser/browser-agent.ts max-lines",
   "packages/server/src/channels/bot-tools.ts complexity method `act`",
   "packages/server/src/channels/channels.ts complexity async method `draft`",

@@ -330,9 +330,16 @@ impl SceneRenderer for MapScene {
                                     Error::Scene(format!("{scene_name}: {what}.travel: {e}"))
                                 })?,
                         ),
-                        None => motion.map(|m| {
-                            crate::movement::badge(m.0, tr.size.clamp(16., 200.) as u32, color)
-                        }),
+                        None => motion
+                            .map(|m| {
+                                crate::movement::badge(m.0, tr.size.clamp(16., 200.) as u32, color)
+                                    .ok_or_else(|| {
+                                        Error::Scene(format!(
+                                            "{scene_name}: {what}.travel: 표식을 만들지 못했습니다"
+                                        ))
+                                    })
+                            })
+                            .transpose()?,
                     };
                     let rr = if badge.is_some() {
                         tr.size / 2.0 + marks::BADGE_RING
@@ -867,7 +874,8 @@ fn vignette(pm: &mut Pixmap, size: (u32, u32)) {
         return paint_vignette(pm, size);
     }
     let mask = slot.get_or_init(|| {
-        let mut layer = Pixmap::new(size.0, size.1).expect("표준 해상도");
+        let mut layer = pm.clone();
+        layer.fill(Color::TRANSPARENT);
         paint_vignette(&mut layer, size);
         layer.pixels().iter().map(|p| p.alpha()).collect()
     });

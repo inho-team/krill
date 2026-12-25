@@ -95,10 +95,15 @@ const CHECK = '세션을 읽어'
 const receipt = (s: CliSent) => `기기: ${flat(s.host)}\n세션: ${flat(s.sessionId)}\n요청 ID: ${s.requestId}\n`
 
 export async function start(argv: string[], io: Io): Promise<0> {
-  const { values } = args(argv, { agent: text, worktree: text, ...common }, 0)
-  const agent = required('agent', values.agent)
+  const { values } = args(argv, { agent: text, member: text, worktree: text, ...common }, 0)
+  if (values.agent !== undefined && values.member !== undefined)
+    throw new UsageError('--agent와 --member 가운데 하나만 쓴다.')
+  const who =
+    values.member === undefined
+      ? { agent: required('agent', values.agent) }
+      : { member: required('member', values.member) }
   const worktreeId = required('worktree', values.worktree)
-  const input = { ...(await message(values, io)), agent, worktreeId }
+  const input = { ...(await message(values, io)), ...who, worktreeId }
   const r = await post(io, '/sessions', Sent, input, {
     timeoutMs: START_MS,
     again: values.retry !== undefined,

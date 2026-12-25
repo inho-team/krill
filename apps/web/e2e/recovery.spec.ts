@@ -44,7 +44,7 @@ test('restores the active session and terminal, then resumes after socket loss',
     .first()
     .click()
   if (codex) {
-    await page.getByRole('button', { name: 'Model', exact: true }).click()
+    await page.getByRole('button', { name: /^Model / }).click()
     const choices = page.getByRole('menuitemradio')
     await choices
       .filter({ hasText: /6\.3.*astra/i })

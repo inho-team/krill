@@ -39,7 +39,9 @@ impl Canvas<'_> {
         let brush_seed = self.seed;
         let w = self.target.width() as usize;
         let h = self.target.height() as usize;
-        let mut layer = Pixmap::new(w as u32, h as u32).unwrap();
+        let Some(mut layer) = Pixmap::new(w as u32, h as u32) else {
+            return;
+        };
         layer.draw_pixmap(
             0,
             0,
@@ -112,8 +114,7 @@ impl Canvas<'_> {
         }
         let intensity =
             |c: Rgba| (0.29 * c[0] as f32 + 0.59 * c[1] as f32 + 0.12 * c[2] as f32) / 255.;
-        let cloth = &self.colors.cloth[..3];
-        let chroma = cloth.iter().max().unwrap() - cloth.iter().min().unwrap();
+        let chroma = channel_range(self.colors.cloth);
         let neutral = 1. - (chroma as f32 / 58.).min(1.);
         let contrast: [f32; 3] = std::array::from_fn(|i| {
             (self.colors.glow[i] as f32 - self.colors.cloth[i] as f32) / 255.
@@ -968,7 +969,7 @@ impl Canvas<'_> {
                     if surface == Surface::Eye {
                         if oil {
                             let paint = Self::painted_eye(&base, regions, x, y, medium);
-                            let source = layer.data()[4 * i..4 * i + 4].try_into().unwrap();
+                            let source = pixel_at(layer.data(), 4 * i);
                             let top = (0..y)
                                 .rev()
                                 .take_while(|&v| {

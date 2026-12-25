@@ -17,6 +17,7 @@
     "@pitter/daemon": "workspace:*",
     "@pitter/orca-client": "workspace:*",
     "@pitter/protocol": "workspace:*",
+    "@pitter/scene": "workspace:*",
     "hono": "^5.0.3",
     "linkedom": "0.18.15",
     "tldts": "7.6.9",

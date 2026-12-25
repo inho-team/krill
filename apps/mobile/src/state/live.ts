@@ -1,5 +1,6 @@
 import type {
   AgentAnswer,
+  AgentCommands,
   AgentItem,
   AgentModel,
   AgentQueue,
@@ -180,6 +181,8 @@ export class Live {
       case 'agent.done':
       case 'agent.created':
       case 'agent.optionsResult':
+      case 'agent.commandsResult':
+      case 'agent.skillsResult':
       case 'terminal.opened':
       case 'terminal.closed':
         return this.settle(m.reqId, (w) => w.done(m))
@@ -246,6 +249,20 @@ export class Live {
 
   async queue(ref: SessionRef, action: QueueAction): Promise<void> {
     await this.request({ type: 'agent.queue', ...only(ref), action })
+  }
+
+  /** 이 대화에서 /로 쓸 수 있는 명령과 스킬. */
+  async commands(ref: SessionRef): Promise<AgentCommands> {
+    const m = await this.request({ type: 'agent.commands', ...only(ref) })
+    if (m.type !== 'agent.commandsResult') throw new LiveError('outcome_unknown')
+    return m.catalog
+  }
+
+  /** 새 채팅을 열 워크트리에서 쓸 수 있는 스킬. */
+  async skills(a: { hostId: string; worktreeId: string; agent: 'claude' | 'codex' }): Promise<AgentCommands> {
+    const m = await this.request({ type: 'agent.skills', ...a })
+    if (m.type !== 'agent.skillsResult') throw new LiveError('outcome_unknown')
+    return m.catalog
   }
 
   /** 이 대화에서 고를 수 있는 모델과 권한. agent를 알아야 컴퓨터가 권한 목록을 준다. */

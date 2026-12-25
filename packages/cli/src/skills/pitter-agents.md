@@ -39,7 +39,17 @@ Copy the whole worktree ID from `pitter worktree list` and quote it. The worktre
 pitter session start --agent claude --worktree "r1::/path/to/worktree" --body-file /path/to/body.md
 ```
 
+To start one of the user's Pitter agents, use `--member` with its ID instead of `--agent`. Pitter then applies that agent's own instructions and model, and keeps the chat as its session. If that agent already has an open chat, the command says so; send your message to that session instead.
+
+```bash
+pitter session start --member 9b1f0c52-3d1e-4a57-8c0b-5f1d2e3a4b6c --worktree "r1::/path/to/worktree" --body-file /path/to/body.md
+```
+
 The output has the new session ID and the request ID. Wait and read in the same way.
+
+## When the user mentions a team or an agent
+
+A user message can end with `[Pitter 호출 대상 JSON]`. It lists the teams and agents that the user called with `@`, and says how to reach each one. The user asked you to contact them, so do it without asking again. Send each one only its part of the request, wait for the answer, and put the result in your own reply. If you cannot reach one, say which one and why.
 
 If a command says that an ID is on more than one device, add `--host` with one of the device IDs it printed.
 

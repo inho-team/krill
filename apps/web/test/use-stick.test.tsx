@@ -50,11 +50,11 @@ function open() {
   let top = 0
   Object.defineProperties(el, {
     scrollHeight: { get: () => height },
-    clientHeight: { get: () => 400 },
+    clientHeight: { configurable: true, get: () => 400 },
     scrollTop: {
       get: () => top,
       set: (v: number) => {
-        top = Math.max(0, Math.min(v, height - 400))
+        top = Math.max(0, Math.min(v, height - el.clientHeight))
       },
     },
   })
@@ -94,7 +94,7 @@ test('위를 읽는 중이면 그대로 두고, 바닥으로 돌아오면 다시
   height = 1300
   grow()
   expect(el.scrollTop).toBe(500)
-  scrollTo(880)
+  scrollTo(896)
   height = 1500
   grow()
   expect(el.scrollTop).toBe(1100)
@@ -158,8 +158,53 @@ test('글을 보내면 다시 바닥에 머문다', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
   scrollTo(100)
-  stick.follow()
+  act(() => stick.follow())
   height = 1200
   grow()
   expect(el.scrollTop).toBe(800)
+})
+
+test('바닥에서 48px까지는 이동 버튼을 숨기고 49px에서 표시한다', () => {
+  const { el, scrollTo } = open()
+  scrollTo(600)
+  scrollTo(552)
+  expect(stick.showJump).toBe(false)
+  scrollTo(551)
+  expect(stick.showJump).toBe(true)
+  height += 300
+  grow()
+  expect(el.scrollTop).toBe(551)
+  act(() => {
+    stick.follow()
+    stick.settle()
+  })
+  expect(stick.showJump).toBe(false)
+  expect(el.scrollTop).toBe(900)
+})
+
+test('5px 올려 읽으면 새 글이 와도 움직이지 않고 4px까지 내려오면 다시 따라간다', () => {
+  const { el, scrollTo } = open()
+  scrollTo(600)
+  scrollTo(595)
+  act(() => {
+    height += 100
+    grow()
+  })
+  expect(el.scrollTop).toBe(595)
+  expect(stick.showJump).toBe(true)
+  scrollTo(696)
+  expect(stick.showJump).toBe(false)
+  height += 100
+  grow()
+  expect(el.scrollTop).toBe(800)
+})
+
+test('편집창이 열리면서 브라우저가 스크롤을 먼저 줄여도 바닥에 머문다', () => {
+  const { el, scrollTo } = open()
+  scrollTo(600)
+  Object.defineProperty(el, 'clientHeight', { get: () => 450 })
+  height = 1050
+  scrollTo(556)
+  grow()
+  expect(el.scrollTop).toBe(600)
 })

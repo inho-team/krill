@@ -113,16 +113,21 @@ test('approve sends option', async () => {
   const { fake, store } = await setup()
   store.attachAgent('h1', 's1')
   const tab = store.get().tabs[0] as AgentTab
-  store.approve(tab.id, 'ap1', 4, 'reject')
+  const done = store.approve(tab.id, 'ap1', 4, 'reject')
   expect(fake.sent.at(-1)).toEqual({
     v: 1,
     type: 'agent.approve',
+    reqId: expect.any(String),
     hostId: 'h1',
     sessionId: 's1',
     itemId: 'ap1',
     revision: 4,
     optionId: 'reject',
   })
+  const request = fake.sent.at(-1)!
+  if (request.type !== 'agent.approve' || !request.reqId) throw new Error()
+  fake.emit({ v: 1, type: 'agent.done', reqId: request.reqId })
+  expect(await done).toBe(true)
 })
 
 test('attachAgent reuses an open tab and takes the summary title', async () => {
@@ -206,3 +211,61 @@ test('pending agent requests fail after websocket reconnect', async () => {
   store.sendAgent(id, 'again')
   expect(types(fake.sent).filter((t) => t === 'agent.create')).toHaveLength(2)
 })
+
+test('이전 대화 조회 중에 삭제되거나 수정된 항목은 다시 살아나지 않는다', async () => {
+  const { fake, store } = await setup()
+  const { sink, views } = viewLog()
+  const ref = { v: 1 as const, hostId: 'h1', sessionId: 's1' }
+  store.connectAgent('h1', 's1', sink)
+  const snapshot = {
+    ...ref,
+    type: 'agent.snapshot' as const,
+    items: [item('b', 1, 'now')],
+    working: false,
+    older: { epoch: 'e', sequence: 20 },
+  }
+  fake.emit(snapshot)
+  const load = views.at(-1)!.history!.load
+  load()
+  load()
+  const calls = fake.sent.filter((m) => m.type === 'agent.older')
+  expect(calls).toHaveLength(1)
+  fake.emit({ ...ref, type: 'agent.items', items: [item('b', 2, 'new')], removed: ['x'] })
+  fake.emit({
+    ...ref,
+    type: 'agent.olderPage',
+    reqId: calls[0]!.reqId,
+    items: [item('a', 1, 'old'), item('x', 1, 'gone'), item('b', 1, 'stale')],
+  })
+  await flush()
+  expect(views.at(-1)!.items.map((i) => i.text)).toEqual(['old', 'new'])
+  expect(views.at(-1)!.history).toBeUndefined()
+  fake.emit(snapshot)
+  views.at(-1)!.history!.load()
+  const req = fake.sent.filter((m) => m.type === 'agent.older').at(-1)!
+  fake.emit({ ...snapshot, items: [item('c', 1, 'reset')] })
+  fake.emit({ ...ref, type: 'agent.olderPage', reqId: req.reqId, items: [item('a', 1, 'old')] })
+  await flush()
+  expect(views.at(-1)!.items.map((i) => i.text)).toEqual(['reset'])
+})
+
+test('명령 목록은 요청한 세션의 응답만 받는다', async () => {
+  const { fake, store } = await setup()
+  const result = store.agentCommands('h1', 's1')
+  const message = fake.sent.at(-1)!
+  if (message.type !== 'agent.commands') throw new Error('명령 요청이 없다.')
+  fake.emit({ ...message, type: 'agent.commandsResult', sessionId: 's2', catalog: { commands: [], pending: false } })
+  await expect(result).rejects.toThrow('다른 세션')
+})
+
+test.each([{ worktreeId: 'w2' }, { hostId: 'h2' }, { agent: 'claude' as const }])(
+  '스킬 목록에서 다른 대상의 응답을 버린다 %o',
+  async (change) => {
+    const { fake, store } = await setup()
+    const result = store.workspaceSkills('h1', 'w1', 'codex')
+    const message = fake.sent.at(-1)!
+    if (message.type !== 'agent.skills') throw new Error('스킬 요청이 없다.')
+    fake.emit({ ...message, ...change, type: 'agent.skillsResult', catalog: { commands: [], pending: false } })
+    await expect(result).rejects.toThrow('다른 워크트리')
+  },
+)

@@ -1,3 +1,4 @@
+import type { Gallery } from './image-gallery.js'
 import type { AgentImage, AgentVisual } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -9,7 +10,8 @@ import { VisualFrame, type VisualPage } from './VisualFrame.js'
 
 /** 그림을 읽는 방법. 기기와 세션은 부르는 쪽이 안다. */
 export type VisualSource = {
-  read(file: string, lang: 'ko' | 'en', signal: AbortSignal): Promise<AgentVisual>
+  viewImage?(gallery: Gallery): void
+  read?(file: string, lang: 'ko' | 'en', signal: AbortSignal): Promise<AgentVisual>
   /** 메시지에 붙인 그림. */
   image?(itemId: string, index: number, signal: AbortSignal): Promise<AgentImage>
   /** 대화를 스크롤하는 요소. 여기서 멀어진 그림은 내린다. */
@@ -73,7 +75,7 @@ export function Visual({
 
   const load = useCallback(() => {
     reading.current?.abort()
-    if (!source || over) return
+    if (!source?.read || over) return
     const stop = new AbortController()
     reading.current = stop
     turn.current += 1

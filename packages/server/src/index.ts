@@ -54,6 +54,8 @@ import { TicketsService } from './teams/tickets.js'
 import { WorkflowsService } from './workflows/workflows.js'
 import { UsageGate } from './workflows/usage-gate.js'
 import { WorkflowEngine, type TicketEvent } from './workflows/workflow-engine.js'
+import { SceneShots } from './scenes/scene-shot.js'
+import { SceneService } from './scenes/scenes.js'
 import {
   type BrowserSnapshot,
   type ComputerSnapshot,
@@ -144,6 +146,8 @@ export type PitterServerOptions = {
   daemonFile?: string
   /** 영상 엔진(vengine) 실행 파일. 없으면 영상 기능을 쓸 수 없다고 알린다. */
   videoEngine?: string
+  /** 묶은 3D 장면 키트 폴더. 없으면 장면을 열 수 없다고 알린다. */
+  sceneKit?: string
   /** 영상 엔진 실행기(시험용). */
   videoSpawn?: EngineSpawn
 }
@@ -227,6 +231,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   daemons.on('sessions', (id) => watcher.refresh(id))
   hosts.on('hosts', (list) => watcher.sync(list))
   const agents = new AgentRelay({
+    promptSuggestions: () => readSettings(store).promptSuggestions,
     deps,
     connection: (id) => hosts.connection(id),
     capabilities: (id) => hosts.capabilities(id),
@@ -459,6 +464,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     ...(opts.videoSpawn ? { spawn: opts.videoSpawn } : {}),
     log,
   })
+  const scenes = new SceneService({ store, dir: join(opts.dataDir, 'scenes'), kitDir: opts.sceneKit, log })
   const files = new HeldFiles()
   const channels = new ChannelService({
     toolGuide: (memberId) => botTools.guide(memberId),
@@ -485,6 +491,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     runner,
     chatImage,
     video,
+    scenes,
   })
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
@@ -504,9 +511,19 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     devices,
     alerts: alerter,
+    onBell: (hostId: string, terminalId: string) =>
+      void alerter.onBell(`${hostId}-${terminalId}`, async () => {
+        for (const { worktrees } of await hosts.tree(hostId))
+          for (const w of worktrees) {
+            const at = w.terminals.find((x) => x.id === terminalId)
+            if (at) return { worktree: w.displayName, title: at.paneTitle || at.title }
+          }
+        return {}
+      }),
     browser,
     computer,
     video,
+    scenes,
     screens,
     daemons,
     deps,
@@ -570,7 +587,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   // pitter 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
-  const messages = new CliMessages(hosts, lookup, deps, log)
+  const messages = new CliMessages(hosts, lookup, deps, log, {
+    teams,
+    open: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
+  })
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
   const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
@@ -597,6 +617,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browser: browserAgents,
     computer,
     video,
+    scenes: { service: scenes, shots: new SceneShots(scenes, browserAgents) },
     tools: { service: botTools, botOf },
   }
   app.route(

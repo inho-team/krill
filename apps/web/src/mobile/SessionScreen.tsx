@@ -35,6 +35,7 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
     if (
       !active ||
       active.kind === 'log' ||
+      active.kind === 'scene' ||
       active.kind === 'browser' ||
       active.kind === 'space' ||
       active.kind === 'screen'
@@ -60,7 +61,7 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
           ? [{ label: t('tabs.splitRight'), run: () => void store.splitRight(active.id).catch(store.notify) }]
           : []),
         ...tabMenuItems(store, active, t, pane),
-        { label: t('mobile.closeTab'), danger: true, run: () => store.leaveTab(active.id) },
+        { label: t('mobile.closeTab'), danger: true, run: () => store.requestClose(active.id) },
       ]
     : []
 

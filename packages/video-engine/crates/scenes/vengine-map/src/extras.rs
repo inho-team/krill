@@ -123,6 +123,8 @@ impl Scale {
     /// 색상 목록 colors, 글자 엔진 te, 글자색 ink와 가용 폭 width로 범례를 배치한다.
     pub fn legend(&self, colors: &[[u8; 4]], te: &TextEngine, ink: [u8; 4], width: u32) -> Legend {
         let w = (width as f32 * 0.65).min(480.0);
+        let min = self.stops[0].value;
+        let max = self.stops[self.stops.len() - 1].value;
         let layout = |text, size| te.layout(&[Run { text, color: ink }], size, Weight::Bold, w);
         Legend {
             title: layout(self.title.clone(), 24.0),
@@ -133,8 +135,6 @@ impl Scale {
                 .collect(),
             ramp: (0..128)
                 .map(|i| {
-                    let min = self.stops[0].value;
-                    let max = self.stops[self.stops.len() - 1].value;
                     let u = i as f64 / 127.0;
                     self.color(colors, min * (1.0 - u) + max * u)
                 })
@@ -142,11 +142,7 @@ impl Scale {
             positions: self
                 .stops
                 .iter()
-                .map(|s| {
-                    ((s.value - self.stops[0].value)
-                        / (self.stops.last().unwrap().value - self.stops[0].value))
-                        as f32
-                })
+                .map(|s| ((s.value - min) / (max - min)) as f32)
                 .collect(),
             w,
         }

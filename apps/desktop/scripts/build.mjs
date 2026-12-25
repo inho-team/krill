@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import { bundleApp } from '../../../packages/daemon/scripts/bundle.mjs'
 import { notices } from './notices.mjs'
+import { buildKit } from '../../../packages/scene/scripts/build.mjs'
 
 const common = {
   bundle: true,
@@ -55,3 +56,5 @@ const knowledge = await build({
   banner,
 })
 writeFileSync('out/knowledge/NOTICE.md', notices(knowledge.metafile))
+// 3D 장면 키트와 내장 장소.
+await buildKit(resolve('out/scene'))

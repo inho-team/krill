@@ -18,6 +18,7 @@ import { host, session, worktree } from './lookup.js'
 import { read, send, start, wait } from './messages.js'
 import { task } from './tasks.js'
 import { terminal } from './terminals.js'
+import { scene } from './scene.js'
 import { video } from './video.js'
 import { tool, type Exec } from './tools.js'
 import { skillGuide, skillNames } from './skills.js'
@@ -52,7 +53,7 @@ const USAGE = `사용법:
   pitter worktree current [--json]
   pitter session list [--host 기기] [--worktree ID] [--status ${CLI_SESSION_STATUSES.join('|')}] [--json]
   pitter session show <세션 ID> [--host 기기] [--json]
-  pitter session start --agent claude --worktree ID --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
+  pitter session start (--agent claude | --member 팀원ID) --worktree ID --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   pitter session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   pitter session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
   pitter session read <세션 ID> [--limit 개수] [--host 기기] [--json]
@@ -106,6 +107,10 @@ const USAGE = `사용법:
   pitter video show <작업 ID> [--json]
   pitter video wait <작업 ID> [--timeout 초] [--json]
   pitter video cancel <작업 ID> [--json]
+  pitter scene list [--json]
+  pitter scene save <폴더> [--json]
+  pitter scene shot <장면> [--view x,z,방향[,높이[,각도]]] [--version 판] [--out 파일.png] [--json]
+  pitter scene pull <장면> [--to 폴더] [--version 판] [--json]
   pitter tool list [--json]
   pitter tool show <이름> [--json]
   pitter tool save <폴더> [--json]
@@ -222,6 +227,9 @@ export async function run(argv: string[], io: Io): Promise<number> {
     if (group === 'video' && connectionFile(io))
       throw new CliError('영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     if (group === 'video') return await video(command, rest, io)
+    if (group === 'scene' && connectionFile(io))
+      throw new CliError('3D 장면 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+    if (group === 'scene') return await scene(command, rest, io)
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'host') await host(command, rest, io)
     else if (group === 'worktree') await worktree(command, rest, io)

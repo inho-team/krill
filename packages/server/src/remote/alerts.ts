@@ -29,6 +29,8 @@ export type AlerterOptions = {
 }
 
 const REPEAT_MS = 60_000
+/** 벨은 orca처럼 짧게만 묶는다. */
+const BELL_MS = 5_000
 const ENGINE = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', gemini: 'Gemini' } as const
 
 /**
@@ -138,6 +140,23 @@ export class Alerter extends EventEmitter {
     }
   }
 
+  /** 보지 않는 터미널의 벨. 여러 화면이 같은 벨을 알려도 한 번만 울린다. */
+  async onBell(id: string, find: () => Promise<{ worktree?: string; title?: string }>): Promise<void> {
+    if (!this.o.settings().notify.bell || this.repeated('bell', `bell-${id}`)) return
+    const { worktree, title } = await find().catch((): { worktree?: string; title?: string } => ({}))
+    this.fire({
+      kind: 'bell',
+      ...(worktree ? { name: worktree } : {}),
+      ...(title && title !== worktree ? { detail: title } : {}),
+      tag: `bell-${id}`,
+    })
+  }
+
+  private repeated(kind: Alert['kind'], tag: string): boolean {
+    const last = this.sent.get(`${kind}:${tag}`)
+    return last !== undefined && this.o.now() - last < (kind === 'bell' ? BELL_MS : REPEAT_MS)
+  }
+
   onNotice(text: string): void {
     this.fire({ kind: 'phone', detail: text, tag: `notice-${++this.notices}` })
   }
@@ -171,10 +190,8 @@ export class Alerter extends EventEmitter {
   private fire(a: Alert): void {
     const now = this.o.now()
     if (!alertAllowed(this.o.settings(), a.kind, new Date(now))) return
-    const key = `${a.kind}:${a.tag}`
-    const last = this.sent.get(key)
-    if (last !== undefined && now - last < REPEAT_MS) return
-    this.sent.set(key, now)
+    if (this.repeated(a.kind, a.tag)) return
+    this.sent.set(`${a.kind}:${a.tag}`, now)
     if (this.sent.size > 1000) this.sent.delete(this.sent.keys().next().value!)
     this.o.push.send(a).catch((e: unknown) => this.o.log?.(`푸시 보내기 실패: ${String(e)}`))
     this.o.desktop?.({ ...alertText(this.o.lang(), a), tag: a.tag })

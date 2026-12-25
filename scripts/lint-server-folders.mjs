@@ -19,13 +19,14 @@ const ALLOWED = {
   connections: [],
   video: [],
   knowledge: [],
+  scenes: ['browser'],
   teams: [],
   workflows: ['teams'],
   tasks: ['hosts', 'callers', 'agents'],
   channels: ['hosts', 'callers', 'tasks', 'workflows'],
   schedule: ['hosts'],
   remote: [],
-  cli: ['hosts', 'callers', 'browser', 'computer', 'video', 'teams', 'tasks', 'channels', 'remote'],
+  cli: ['hosts', 'callers', 'browser', 'computer', 'video', 'scenes', 'teams', 'tasks', 'channels', 'remote'],
 }
 /** 모두를 이어 붙이는 곳. 다른 폴더는 이 둘을 쓰지 않는다. */
 const TOP = ['app', 'index.ts']

@@ -1,4 +1,7 @@
+import { ClosePrompts } from './ClosePrompts.js'
 import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
+import type { PitterStore } from '../api/store.js'
+import { QuickSettings } from './QuickSettings.js'
 import { useEscape } from '../theme/useEscape.js'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -9,10 +12,11 @@ import { UsageCard } from './UsageBars.js'
 import { DaemonsPanel } from './DaemonsPanel.js'
 import { usePitterSettings } from './SettingsProvider.js'
 
-export type SettingsSection = 'general' | 'ai' | 'daemons' | 'notifications'
-const SECTIONS: SettingsSection[] = ['general', 'ai', 'daemons', 'notifications']
+export type SettingsSection = 'general' | 'quick' | 'ai' | 'daemons' | 'notifications'
+const SECTIONS: SettingsSection[] = ['general', 'quick', 'ai', 'daemons', 'notifications']
 
 type Props = {
+  store: PitterStore
   section: SettingsSection
   onSection(s: SettingsSection): void
   onClose(): void
@@ -160,6 +164,7 @@ export function SettingsDialog(props: Props) {
             }}
           >
             {section === 'general' && <General {...props} />}
+            {section === 'quick' && <QuickSettings store={props.store} hosts={hosts} />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
             {section === 'daemons' && <DaemonsPanel {...props} />}
             {section === 'notifications' && <Notifications />}
@@ -234,6 +239,7 @@ export function Segment<T extends string>({
 }
 
 const FONTS: { font: PitterSettings['terminalFont']; label: string }[] = [
+  { font: 'system', label: '' },
   { font: 'jetbrains', label: 'JetBrains Mono' },
   { font: 'd2coding', label: 'D2Coding' },
 ]
@@ -282,6 +288,37 @@ function General({ local, lang, onLang, client }: Props) {
           <option value="ko">한국어</option>
         </select>
       </Row>
+      <Row title={t('settings.closing')}>
+        <ClosePrompts />
+      </Row>
+      <Row title={t('settings.chat')}>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <Check
+            label={t('settings.promptSuggestions')}
+            checked={settings.promptSuggestions}
+            onChange={(promptSuggestions) => void patch({ promptSuggestions })}
+          />
+          <Check
+            label={t('settings.markNewMessages')}
+            checked={settings.markNewMessages}
+            onChange={(markNewMessages) => void patch({ markNewMessages })}
+          />
+        </div>
+      </Row>
+      <Row title={t('settings.linkClick')} desc={t('settings.linkClickHint')}>
+        <select
+          aria-label={t('settings.linkClick')}
+          value={settings.terminalLinkClickBehavior}
+          onChange={(e) =>
+            void patch({ terminalLinkClickBehavior: e.target.value as PitterSettings['terminalLinkClickBehavior'] })
+          }
+          style={select}
+        >
+          <option value="actions">{t('settings.linkActions')}</option>
+          <option value="open">{t('settings.linkOpen')}</option>
+          <option value="none">{t('settings.linkNone')}</option>
+        </select>
+      </Row>
       <Row
         title={t('settings.terminalFont')}
         {...(settings.terminalFont === 'd2coding' ? { desc: t('settings.d2codingNote') } : {})}
@@ -302,7 +339,7 @@ function General({ local, lang, onLang, client }: Props) {
           {FONTS.flatMap((f) =>
             ([12, 13, 14] as const).map((size) => (
               <option key={`${f.font}:${size}`} value={`${f.font}:${size}`}>
-                {`${f.label} · ${size}`}
+                {`${f.font === 'system' ? t('settings.systemFont') : f.label} · ${size}`}
               </option>
             )),
           )}
@@ -425,7 +462,7 @@ function ConnectedAI({ hosts }: { hosts: HostSummary[] }) {
 function Notifications() {
   const { t } = useI18n()
   const { settings, patch } = usePitterSettings()
-  const keys = ['needsYou', 'workDone', 'inbox', 'pushPr', 'dnd'] as const
+  const keys = ['needsYou', 'workDone', 'inbox', 'pushPr', 'bell', 'dnd'] as const
   return (
     <div style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
       {keys.map((k) => (
