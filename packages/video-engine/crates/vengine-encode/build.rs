@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-/// Apple Silicon에서 FFmpeg 공유 라이브러리를 찾을 수 있을 때만 프레임 변환을 연결한다.
+/// Links the frame converter only when the FFmpeg shared libraries can be found on Apple Silicon.
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(frame_swscale)");
     println!("cargo:rerun-if-env-changed=FFMPEG_DIR");
