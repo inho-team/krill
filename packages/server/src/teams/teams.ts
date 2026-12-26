@@ -5,6 +5,7 @@ import {
   ASSISTANT_ID,
   DEFAULT_PERSONALITY,
   MEMBER_COLORS,
+  BOT_ICON_COUNT,
   type AssistantPatch,
   type Member,
   type MemberInput,
@@ -29,6 +30,14 @@ const WORK_LIMIT = 20
 const recent = (all: SessionBinding[], but: SessionBinding) =>
   all.filter((x) => x.hostId !== but.hostId || x.sessionId !== but.sessionId).slice(0, WORK_LIMIT)
 
+// 기본 그림이 다 쓰이면 다른 배색의 다음 묶음을 연다. 삭제된 자리는 먼저 다시 쓴다.
+function drawIcon(used: Set<number>) {
+  for (let start = 0; ; start += BOT_ICON_COUNT) {
+    const free = Array.from({ length: BOT_ICON_COUNT }, (_, i) => start + i).filter((id) => !used.has(id))
+    if (free.length) return free[Math.floor(Math.random() * free.length)]!
+  }
+}
+
 type DocStore = Pick<
   Store,
   'teams' | 'members' | 'assistant' | 'assistantHome' | 'getSetting' | 'setSetting' | 'transaction'
@@ -50,6 +59,23 @@ export class TeamsService extends EventEmitter {
     this.assistant = new Assistant(store, () => this.changed())
     this.teams = store.teams.list()
     this.members = store.members.list()
+    if (this.members.some((m) => m.iconId === undefined)) {
+      const used = this.usedIcons()
+      this.changeTogether(() => {
+        this.members = this.members.map((m) => {
+          if (m.iconId !== undefined) return m
+          const iconId = drawIcon(used)
+          used.add(iconId)
+          const updated = { ...m, iconId }
+          this.saveMember(updated)
+          return updated
+        })
+      })
+    }
+  }
+
+  private usedIcons() {
+    return new Set(this.members.flatMap((m) => (m.iconId === undefined ? [] : [m.iconId])))
   }
 
   snapshot(): TeamsSnapshot {
@@ -125,6 +151,7 @@ export class TeamsService extends EventEmitter {
     const member: Member = {
       id: this.newId(),
       name: input.name,
+      iconId: drawIcon(this.usedIcons()),
       color: input.color ?? MEMBER_COLORS[this.members.length % MEMBER_COLORS.length]!,
       role: input.role ?? '',
       engine: input.engine,
