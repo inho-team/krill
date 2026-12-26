@@ -16,7 +16,7 @@ import { Visual } from './visual'
 
 const EDGE = SIZES['space.4']
 
-/** 대화. 마지막 말이 아래에 붙고, 위를 읽는 동안에는 새 말이 와도 자리를 지킨다. */
+/** A chat. The last message sticks to the bottom, and while reading above, the position holds even when new messages arrive. */
 export function TalkList({ session, talk }: { session: SessionRef; talk: Talk }) {
   const insets = useSafeAreaInsets()
   const rows = useMemo(() => talkRows(talk.items).reverse(), [talk.items])
@@ -59,7 +59,7 @@ export function TalkList({ session, talk }: { session: SessionRef; talk: Talk })
   )
 }
 
-/** 대화의 끝에 지금 상태를 한 줄로 보인다. */
+/** Shows the current state on one line at the end of the chat. */
 function End({ talk }: { talk: Talk }) {
   if (talk.phase === 'ended')
     return (
@@ -67,7 +67,7 @@ function End({ talk }: { talk: Talk }) {
         {t(talk.reason === 'end' ? 'talk.closed' : 'talk.ended')}
       </Text>
     )
-  // 답을 기다리는 동안에는 일하고 있지 않다.
+  // While waiting for an answer, it is not working.
   const waits = talk.items.some(isPendingAsk)
   return talk.working && talk.phase === 'live' && !waits ? <StatusLabel status="work" text={t('talk.working')} /> : null
 }
@@ -162,7 +162,7 @@ const Quiet = ({ children }: { children: string }) => (
   </Text>
 )
 
-/** 이어진 도구와 생각. 접어 두고 지금 하는 일이나 쓴 수만 보인다. */
+/** A run of tools and thinking. Collapsed, it shows only what is happening now or how many were used. */
 function Run({ items, live }: { items: AgentItem[]; live: boolean }) {
   const [open, setOpen] = useState(false)
   const tools = items.flatMap((i) => i.tool ?? [])
@@ -219,5 +219,5 @@ function Run({ items, live }: { items: AgentItem[]; live: boolean }) {
   )
 }
 
-/** 긴 출력은 끝만 보인다. 한 글 칸에 수천 줄을 넣으면 폰이 멈춘다. */
+/** Long output shows only its end. Putting thousands of lines in one text element freezes the phone. */
 const clip = (text: string) => (text.length > 8000 ? `…\n${text.slice(-8000)}` : text)

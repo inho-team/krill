@@ -2,6 +2,12 @@
 .chat {
   container-type: size;
   --bg: var(--deep);
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+.chat,
+.room-text {
   --chat-muted: var(--muted);
   --chat-faint: color-mix(in srgb, var(--chat-muted) 83%, var(--bg));
   --chat-hint: color-mix(in srgb, var(--chat-faint) 67%, var(--bg));
@@ -12,8 +18,6 @@
   --chat-strong: color-mix(in srgb, var(--text) 98%, var(--bg));
   --chat-composer: color-mix(in srgb, var(--text) 4%, transparent);
   --chat-composer-line: color-mix(in srgb, var(--text) 9%, transparent);
-  background: var(--bg);
-  color: var(--text);
   --chat-bubble: color-mix(in srgb, var(--text) 7%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--text) 6%, transparent);
   --chat-table-edge: var(--deep-line);
@@ -23,9 +27,9 @@
   --chat-inline-fill: color-mix(in srgb, var(--text) 10%, transparent);
   --chat-chip: color-mix(in srgb, var(--text) 6%, transparent);
   --chat-chip-line: color-mix(in srgb, var(--text) 8%, transparent);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
-.light .chat {
+.light .chat,
+.light .room-text {
   --chat-faint: var(--chat-muted);
   --chat-hint: color-mix(in srgb, var(--chat-faint) 72%, var(--bg));
   --chat-secondary: var(--chat-bubble);

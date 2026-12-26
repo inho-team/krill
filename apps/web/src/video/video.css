@@ -1,43 +1,12 @@
-/* 영상 대화상자. 넓은 화면에서만 연다. 전역 초기화(.kr button)보다 앞서도록 .kr을 붙인다. */
-.kr .video-veil {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: rgba(0, 0, 0, 0.5);
-  padding: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.kr .video-dialog {
-  width: min(1040px, 100%);
-  height: min(720px, 100%);
+/* 영상 탭. 전역 초기화(.kr button)보다 앞서도록 .kr을 붙인다. */
+.kr .video-pane {
+  container: video / inline-size;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  background: var(--menu);
-  border: 1px solid var(--line3);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  background: var(--panel);
   color: var(--text);
-}
-.kr .video-head {
-  display: flex;
-  align-items: center;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--line);
-}
-.kr .video-close {
-  margin-left: auto;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-}
-.kr .video-close:hover {
-  background: var(--hover);
 }
 .kr .video-body {
   flex: 1;
@@ -306,5 +275,17 @@
 @media (prefers-reduced-motion: reduce) {
   .kr .video-bar > span {
     transition: none;
+  }
+}
+/* 화면을 나눴거나 창이 좁으면 목록을 위에 둔다. */
+@container video (max-width: 640px) {
+  .kr .video-body {
+    flex-direction: column;
+  }
+  .kr .video-list {
+    width: auto;
+    max-height: 40%;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
   }
 }

@@ -39,7 +39,7 @@ const VARS = ['key', 'title', 'body', 'status', 'tag'] as const
 const pick = (id: string, key: TextKey): Option => ({ id, label: t(key) })
 const statuses = () => TICKET_STATUSES.map((s) => pick(s, `tickets.${s}`))
 
-/** 고르는 칸에 놓을 것. */
+/** The options for a picker field. */
 function optionsOf(from: PickSource, lists: Lists): Option[] {
   switch (from) {
     case 'event':
@@ -70,7 +70,7 @@ function PickField({ f, node, set }: Part & { f: Extract<StepField, { type: 'pic
   const { lists } = useConnection()
   const value = textOf(node.config[f.key]) || (f.usual ?? '')
   const options = optionsOf(f.from, lists)
-  // 지워진 Bot이나 아직 고르지 않은 값도 지금 상태를 그대로 보인다.
+  // A deleted Bot or a value not chosen yet still shows as it is now.
   const known = options.some((o) => o.id === value)
   const now = value ? pick(value, 'step.gone') : pick('', 'step.pickStatus')
   return (
@@ -83,7 +83,7 @@ function PickField({ f, node, set }: Part & { f: Extract<StepField, { type: 'pic
   )
 }
 
-/** 티켓의 내용이 들어갈 자리를 글 끝에 넣는다. */
+/** Adds a placeholder for the ticket's content at the end of the text. */
 function Vars({ onPick }: { onPick(text: string): void }) {
   const colors = useColors()
   return (
@@ -136,7 +136,7 @@ function TextField({ f, node, set }: Part & { f: Extract<StepField, { type: 'tex
   )
 }
 
-/** 치는 동안의 글을 그대로 둔다. 바로 나누면 끝에 친 쉼표가 사라진다. */
+/** Keeps the text as is while typing. Splitting right away would drop a comma typed at the end. */
 function OptionsField({ node, set }: Part) {
   const [text, setText] = useState(() => outcomes(node).join(', '))
   return (
@@ -174,7 +174,7 @@ const withConfig = (d: Draft, id: string, config: Record<string, unknown>): Draf
   nodes: d.nodes.map((n) => (n.id === id ? { ...n, config } : n)),
 })
 
-/** Bot 단계가 파일을 고치는지, 어디서 일하는지, 앞 단계를 검수하는지. */
+/** Whether a Bot step edits files, where it works, and whether it reviews an earlier step. */
 function WorkFields({ draft, node, onDraft }: Whole) {
   const { lists } = useConnection()
   const c = node.config
@@ -272,7 +272,7 @@ function Fields({ scope, ...p }: Whole & { scope: WorkflowScope }) {
   })
 }
 
-/** 이 단계 다음으로 가는 길. 갈래가 있는 단계면 어느 답일 때 가는지 고른다. */
+/** The path to what follows this step. For a step with branches, chooses which answer leads there. */
 function NextSteps({ draft, node, onDraft, onOpen, onAdd }: Whole & { onOpen(id: string): void; onAdd(): void }) {
   const outs = draft.edges.filter((e) => e.from === node.id)
   const branches = outcomes(node)
@@ -328,7 +328,7 @@ function NextSteps({ draft, node, onDraft, onOpen, onAdd }: Whole & { onOpen(id:
   )
 }
 
-/** 단계 하나를 고친다. */
+/** Edits one step. */
 export function StepForm({
   scope,
   onRemoved,

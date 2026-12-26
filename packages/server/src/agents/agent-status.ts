@@ -24,6 +24,8 @@ export type AgentStatusOptions = {
   log: (line: string) => void
   /** 그 기기의 터미널에서 도는 에이전트. */
   terminals?: (hostId: string) => AgentSummary[]
+  /** 목록에서 뺄 세션(숨긴 저장소). */
+  hidden?: (s: AgentSummary) => boolean
   retryMs?: number
 }
 
@@ -51,9 +53,9 @@ export class AgentStatusWatcher extends EventEmitter {
 
   list(hostId: string): AgentSummary[] {
     const chats = this.subs.get(hostId)?.sessions.values() ?? []
-    return [...chats, ...(this.subs.get(hostId)?.panes ?? []), ...this.terminals(hostId)].sort(
-      (a, b) => b.updatedAt - a.updatedAt,
-    )
+    return [...chats, ...(this.subs.get(hostId)?.panes ?? []), ...this.terminals(hostId)]
+      .map((s) => (this.opts.hidden?.(s) ? { ...s, hidden: true as const } : s))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
   }
 
   // 구독에서 빠져도 열려 있는 채팅이 있다. 현재 상태를 덮어쓰거나 터미널을 채팅으로 붙이지 않는다.
@@ -106,6 +108,11 @@ export class AgentStatusWatcher extends EventEmitter {
   /** 터미널 에이전트가 바뀌었으면 알린다. */
   refresh(hostId: string): void {
     if (signature(this.terminals(hostId)) !== this.shown.get(hostId)) this.publish(hostId)
+  }
+
+  /** 숨긴 저장소가 바뀌었다. 표시를 다시 붙여 알린다. */
+  rehide(hostId: string): void {
+    if (this.hosts().includes(hostId)) this.publish(hostId)
   }
 
   private terminals(hostId: string): AgentSummary[] {

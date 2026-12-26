@@ -67,13 +67,8 @@ export function diffEncodingOptions(
 ): DiffEncodingOptions {
   return fileEncoding === 'utf8' ? { guessFileEncoding } : { fileEncoding, guessFileEncoding }
 }
-/** 폰에서는 보여 주지도 받지도 않는 설정. 맥 창의 버튼 줄과 확인 창만 바꾼다. */
-export const LOCAL_PREFERENCES = [
-  'showPluginsButton',
-  'showAutomationsButton',
-  'showMobileButton',
-  'skipDeleteAutomationConfirm',
-] as const
+/** 폰에서는 보여 주지도 받지도 않는 설정. 맥 창의 확인 창만 바꾼다. */
+export const LOCAL_PREFERENCES = ['skipDeleteAutomationConfirm'] as const
 export const PREFERENCE_OPTIONS = {
   appFontFamily: [
     'default',
@@ -177,10 +172,6 @@ export const PREFERENCE_OPTIONS = {
   pinnedWorktreePlacement: ['original', 'pinned', 'both'],
   rightSidebarOpenByDefault: enabled,
   skipDeleteAutomationConfirm: toggle,
-  showTasksButton: enabled,
-  showAutomationsButton: enabled,
-  showMobileButton: enabled,
-  showPluginsButton: toggle,
   promptCacheTimerEnabled: toggle,
   promptCacheTtlMs: [300_000, 3_600_000],
   nativeChatOpenedPullRequests: enabled,

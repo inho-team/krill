@@ -14,7 +14,7 @@ export function chatChoices(l: Lists, assistant: string, first?: SessionRef): Ch
     Object.values(l.sessions)
       .flat()
       // 터미널에서 도는 에이전트는 채팅이 아니다.
-      .filter((s) => !s.terminalId)
+      .filter((s) => !s.terminalId && !s.hidden)
       .sort((a, b) => Number(idOf(b) === top) - Number(idOf(a) === top) || b.updatedAt - a.updatedAt)
       .map((s) => {
         const who = whoIs(l, s)

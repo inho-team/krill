@@ -1,5 +1,5 @@
-// 시험용 서버의 에이전트 브라우저. Playwright가 받아 둔 chrome-headless-shell을 임시 프로필로 띄우고 CDP로 붙는다.
-// 사용자의 Chrome과 로그인은 건드리지 않는다. 받아 둔 것이 없으면 undefined를 준다.
+// The agent browser of the test server. Starts the chrome-headless-shell downloaded by Playwright with a temporary profile and attaches over CDP.
+// It does not touch the user's Chrome or sign-ins. Returns undefined if nothing has been downloaded.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -25,7 +25,7 @@ function findShell(): string | undefined {
 type Listener = (method: string, params: never, sessionId?: string) => void
 type Page = { target: string; session: string; spaceId: string; mine: boolean }
 
-/** popup은 내 탭이 새 창을 연 것처럼, block은 새 창을 막은 것처럼 한다. */
+/** popup acts as if my tab opened a new window; block acts as if a new window was blocked. */
 export type FakeBrowser = BrowserHost & {
   popup(openerId: string, url: string): void
   block(id: string, url: string): void
@@ -53,7 +53,7 @@ export async function realBrowser(): Promise<FakeBrowser | undefined> {
       const at = /DevTools listening on (ws:\S+)/.exec(text)
       if (at) done(at[1]!)
     })
-    child.once('exit', () => fail(new Error('Chrome이 바로 끝났다')))
+    child.once('exit', () => fail(new Error('Chrome exited right away')))
   })
   const ws = new WebSocket(url)
   await new Promise((done) => ws.once('open', done))
@@ -61,7 +61,7 @@ export async function realBrowser(): Promise<FakeBrowser | undefined> {
   let last = 0
   const waiting = new Map<number, { done(v: unknown): void; fail(e: Error): void }>()
   const listeners = new Map<string, Set<Listener>>()
-  /** 페이지 안의 프레임 세션 → 그 페이지의 세션. */
+  /** Frame session inside a page → that page's session. */
   const parents = new Map<string, string>()
   const pages = new Map<string, Page>()
   let events: BrowserHostEvents
@@ -72,7 +72,7 @@ export async function realBrowser(): Promise<FakeBrowser | undefined> {
       ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
     })
   const idOf = (session: string) => [...pages].find(([, p]) => p.session === session)?.[0]
-  /** 데스크톱 앱처럼 내 탭의 경고 창은 페이지 정보로 알린다. */
+  /** Like the desktop app, report alerts in my tabs through page info. */
   const asked = (
     id: string,
     d: { type: 'alert' | 'confirm' | 'prompt'; message: string; defaultPrompt?: string; url: string },
@@ -137,19 +137,19 @@ export async function realBrowser(): Promise<FakeBrowser | undefined> {
   }
   const at = async (id: string) => {
     const p = await ready.get(id)
-    if (!p) throw new Error(`없는 페이지: ${id}`)
+    if (!p) throw new Error(`no such page: ${id}`)
     return p
   }
   const later = (id: string, act: (p: Page) => Promise<unknown>) =>
     void at(id)
       .then(act)
-      .catch((e: Error) => console.log('브라우저 오류', e.message))
+      .catch((e: Error) => console.log('browser error', e.message))
   const inSpace = (id: string) => [...pages.values()].filter((p) => p.spaceId === id)
   const cdpOf = async (id: string): Promise<Cdp> => {
     const { session } = await at(id)
     return {
       send: (method, params, child_) => {
-        if (method.startsWith('Input.')) console.log('브라우저 입력', method, JSON.stringify(params).slice(0, 140))
+        if (method.startsWith('Input.')) console.log('browser input', method, JSON.stringify(params).slice(0, 140))
         return send(method, params, child_ ?? session)
       },
       on: (fn) => {
@@ -174,11 +174,11 @@ export async function realBrowser(): Promise<FakeBrowser | undefined> {
     cdp: cdpOf,
     inspect: async (id) => ({ cdp: await cdpOf(id), done: () => {} }),
     lend: (id, on) => {
-      console.log('내 탭', on ? '빌려줌' : '돌려받음', id)
+      console.log('my tab', on ? 'lent' : 'returned', id)
       if (!on) later(id, (p) => size(p, AGENT))
     },
     act: (id, a) => {
-      console.log('내 탭 조작', a.do)
+      console.log('my tab action', a.do)
       if (a.do === 'forward') later(id, (p) => evaluate(p, 'history.forward()'))
       if (a.do === 'stop') later(id, (p) => send('Page.stopLoading', {}, p.session))
       if (a.do === 'answer') {
@@ -198,17 +198,17 @@ export async function realBrowser(): Promise<FakeBrowser | undefined> {
     focus: () => {},
     shot: async () => '',
     control: (spaceId, who) => {
-      console.log('브라우저 조작', who)
+      console.log('browser control', who)
       if (who !== 'remote') for (const p of inSpace(spaceId)) void size(p, AGENT)
     },
     resize: (spaceId, s) => {
-      console.log('브라우저 크기', `${s.width}x${s.height}`)
+      console.log('browser size', `${s.width}x${s.height}`)
       const one = pages.get(spaceId)
       for (const p of one ? [one] : inSpace(spaceId)) void size(p, s)
     },
     message: async () => true,
     copyLogin: async (from, to, site) => (
-      console.log('로그인 복사', from === 'me' ? '내 것' : '공간', site, to === 'me'),
+      console.log('sign-in copied', from === 'me' ? 'mine' : 'space', site, to === 'me'),
       1
     ),
     resetLogin: () => {},
@@ -216,22 +216,24 @@ export async function realBrowser(): Promise<FakeBrowser | undefined> {
   }
 }
 
-const PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>주문서</title>
+const PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Order form</title>
 <style>body{font:16px sans-serif;margin:16px;max-width:600px}label{display:block;margin:14px 0}input,select,button{font-size:16px;padding:10px;min-width:200px}#list p{border-bottom:1px solid #ccc;padding:18px 0;margin:0}</style>
-<h1>주문서</h1><p id="said">아직 누르지 않음</p>
-<label>이름<br><input id="name"></label>
-<label>크기<br><select id="size"><option>작은 것</option><option>보통</option><option disabled>품절</option><option>큰 것</option></select></label>
-<label>받을 날<br><input id="day" type="date" value="2027-01-04"></label>
-<label>파일<br><input id="file" type="file"></label>
-<button id="go">주문하기</button> <button onclick="said.textContent='적은 글: '+prompt('요청 사항을 적으세요','문 앞')">요청 사항</button> <a href="/next">다음 쪽</a><div id="list"></div>
-<script>go.onclick=()=>{if(confirm('주문할까요?'))said.textContent='주문: '+document.getElementById('name').value+' / '+size.value+' / '+day.value;else said.textContent='취소함'}
-for(let i=1;i<40;i++)list.innerHTML+='<p>줄 '+i+'</p>'</script>`
+<h1>Order form</h1><p id="said">Not pressed yet</p>
+<label>Name<br><input id="name"></label>
+<label>Size<br><select id="size"><option>Small</option><option>Medium</option><option disabled>Sold out</option><option>Large</option></select></label>
+<label>Delivery date<br><input id="day" type="date" value="2027-01-04"></label>
+<label>File<br><input id="file" type="file"></label>
+<button id="go">Order</button> <button onclick="said.textContent='You wrote: '+prompt('Write your request','Leave at the door')">Request</button> <a href="/next">Next page</a><div id="list"></div>
+<script>go.onclick=()=>{if(confirm('Place the order?'))said.textContent='Order: '+document.getElementById('name').value+' / '+size.value+' / '+day.value;else said.textContent='Cancelled'}
+for(let i=1;i<40;i++)list.innerHTML+='<p>Line '+i+'</p>'</script>`
 
-/** 에이전트가 볼 시험용 쪽을 연다. 주소를 준다. */
+/** Opens the test page for the agent to view. Returns its address. */
 export function samplePages(): Promise<string> {
   const s = createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-    res.end(req.url === '/next' ? '<!doctype html><meta charset="utf-8"><title>다음 쪽</title><h1>다음 쪽</h1>' : PAGE)
+    res.end(
+      req.url === '/next' ? '<!doctype html><meta charset="utf-8"><title>Next page</title><h1>Next page</h1>' : PAGE,
+    )
   })
   return new Promise((done) =>
     s.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(s.address() as { port: number }).port}/`)),

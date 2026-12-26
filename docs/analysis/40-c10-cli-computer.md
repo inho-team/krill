@@ -1,58 +1,58 @@
-# 6-2단계: 컴퓨터 제어(`krill computer`) 결과
+# Stage 6-2: computer control (`krill computer`) results
 
-설계: [컴퓨터 제어](../superpowers/specs/2026-12-20-krill-cli-computer-design.md) · 계획: [구현 계획](../superpowers/plans/2026-12-20-krill-cli-computer.md)
+Design: [computer control](../superpowers/specs/2026-12-20-krill-cli-computer-design.md) · Plan: [implementation plan](../superpowers/plans/2026-12-20-krill-cli-computer.md)
 
-## 실제로 확인한 것(2026-12-20, 설치 전 개발 실행)
+## Confirmed in practice (2026-12-20, development run before installing)
 
-시험용 워크트리의 실제 채팅에 붙여 `krill` 명령 → krill 서버 → 실제 앱 순서로 확인했다(`apps/web/e2e/computer.spec.ts`). 명령은 에이전트가 아니라 시험이 실행했다. 앱은 시험 파일을 연 TextEdit과 메모장만 썼다.
+Attached to a real chat in a test worktree, the path `krill` command → krill server → real app was checked (`apps/web/e2e/computer.spec.ts`). The commands were run by the test, not by an agent. The only apps used were TextEdit and Notepad with a test file open.
 
-| 확인한 것 | 맥북 | 맥미니 | 파일서버(Windows 11) |
+| Checked | Local Mac | Remote Mac | Windows host (Windows 11) |
 | --- | --- | --- | --- |
-| 스위치가 꺼져 있으면 거절, 켜면 앱 목록 | 됨 | 됨 | 됨 |
-| 카드에서 거절, 거절을 허용으로 바꾸기 | 됨 | 됨 | 됨 |
-| 뒤에서 읽기, 캡처, 값 바꾸기, 입력 | 됨 | 됨 | 됨 |
-| 막는 앱(터미널, `cmd.exe`) | 거절됨 | 거절됨 | 거절됨 |
-| `--front`를 한 번만 허용 | 됨 | 됨 | 됨 |
-| 폰 크기 화면에서 멈춤과 허용 | 됨 | 됨 | 됨 |
-| 스위치를 끄면 바로 끝남 | 됨 | 됨 | 됨 |
+| Refused with the switch off, app list with it on | Yes | Yes | Yes |
+| Rejecting on the card, changing a rejection to an approval | Yes | Yes | Yes |
+| Reading, capturing, changing values and typing in the background | Yes | Yes | Yes |
+| Blocked apps (terminals, `cmd.exe`) | Refused | Refused | Refused |
+| Allowing `--front` only once | Yes | Yes | Yes |
+| Stopping and allowing on a phone-size screen | Yes | Yes | Yes |
+| Turning the switch off ends it at once | Yes | Yes | Yes |
 
-맥북은 설정 스위치로 조작 전용 페어링을 실제로 만들었다. 맥미니와 파일서버는 미리 만든 조작 연결을 썼다. 시험용 조작 연결 셋은 해제했다.
+On the local Mac, the settings switch really created a pairing for control only. The remote Mac and the Windows host used control connections made beforehand. The three test control connections were revoked.
 
-## 설치본에서 확인한 것(2026-12-20, 맥북)
+## Confirmed with the installed build (2026-12-20, local Mac)
 
-원격 main을 합친 빌드로 앱을 바꾸고 스킬을 설치한 뒤, 새 Claude 채팅에 사람이 쓰는 말로 시켰다. 설치한 앱에는 아직 main에 없는 일정 기능도 함께 들어 있다.
+The app was replaced with a build merged with remote main, the skill was installed, and a new Claude chat was instructed in everyday language. The installed app also contained the schedules feature, which was not in main yet.
 
-- "텍스트 편집기 창의 글을 바꾸고 저장은 하지 마"라고만 하자, 스킬을 읽고 이유를 적은 카드를 띄웠다. 허용하니 창의 글이 바뀌고 파일은 그대로였다.
-- 확인한 뒤 스위치를 껐다. 쓰려면 설정 > 데몬 · 원격에서 켠다.
+- Told only "change the text in the text editor window and don't save", it read the skill and showed a card with the reason. After approval the text in the window changed and the file stayed the same.
+- The switch was turned off after the check. To use it, turn it on in Settings > Daemons · remote.
 
-## 실기와 검토에서 찾아 고친 것
+## Found and fixed on real devices and in review
 
-- **해제된 연결:** orca에서 페어링을 해제하면 orca의 답이 아니라 전송 오류(`unauthorized`)로 온다. 처음에는 이를 알아보지 못해 다시 켜라는 안내가 나오지 않았다. 세 기기에서 고친 것을 확인했다.
-- **요소 번호:** orca는 같은 세션으로 읽을 때마다 번호표를 바꾼다. 카드를 기다리는 동안 번호가 다른 요소로 바뀌면 보내지 않고, `wait`는 다른 세션으로 읽는다.
-- **보낸 동작의 판단:** orca는 동작을 보낸 뒤 창을 다시 읽다가 창이나 앱이 없다고 답할 수 있다. 이때 보내지 않았다고 보면 같은 동작이 두 번 나간다. 이제 보냈을 수 있다고 알리고 허용을 되돌리지 않는다.
-- **멈춤:** 보내기 직전에 멈춤과 끊긴 명령을 다시 확인한다. 멈춘 뒤 바로 다시 부탁하면 카드를 띄우기 전에 멈췄다고 먼저 알린다.
-- **켤 실행 파일(Windows):** 켜진 앱이어도 받은 경로를 카드에 보이고, 카드에 없던 경로는 켜지 않는다.
+- **Revoked connections:** when a pairing is revoked in orca, it arrives as a transport error (`unauthorized`), not as an answer from orca. At first this was not recognized, so there was no message to turn it on again. The fix was confirmed on three devices.
+- **Element numbers:** orca changes the number table every time the same session reads. If a number has come to mean another element while waiting for the card, nothing is sent, and `wait` reads with another session.
+- **Judging sent actions:** after sending an action, orca may read the window again and answer that the window or app is gone. Treating that as not sent would send the same action twice. It now reports that it may have been sent and does not take back the approval.
+- **Stopping:** a stop and a disconnected command are checked again right before sending. If it is asked again right after a stop, it first says that it was stopped before showing a card.
+- **Executables to start (Windows):** the card shows the path received even for a running app, and a path that was not on the card is not started.
 
-## 설계에 더한 판단
+## Decisions added to the design
 
-- 막는 앱에 권한·인증 창을 넣었다.
-- 터미널에서 도는 에이전트는 카드를 띄울 채팅이 없어 쓸 수 없다.
-- 에이전트가 쓴 이유는 폰 알림에 넣지 않는다. 카드에서 본다.
+- Permission and authentication windows were added to the blocked apps.
+- An agent running in a terminal cannot use it, because there is no chat to show the card in.
+- The reason written by the agent is not put in the phone notification. It is read on the card.
 
-## 확인하지 않은 것
+## Not checked
 
-- 다른 기기의 코드를 설정 화면에 붙여 켜는 것(실제 코드). 자동 시험만 했다
-- 실제 폰의 푸시 알림과, 알림을 눌러 채팅이 열리는 것. 같은 주소로 여는 것만 확인했다
-- 다른 기기에 설치한 명령으로 앱을 조작하는 것
+- Turning it on by pasting another device's code on the settings screen (a real code). Only automated tests were done
+- Push notifications on a real phone, and opening the chat by tapping one. Only opening the same address was checked
+- Controlling an app with the command installed on another device
 
-## 남은 작은 문제
+## Small remaining problems
 
-- `--front` 카드에 어느 창인지 나오지 않고, 좌표·키·붙여 넣기의 허용은 창을 가리지 않는다.
-- `set`으로 칸을 비울 수 없다.
-- `wait --enabled`의 첫 확인이 실패하면 다듬지 않은 오류가 나온다.
-- 꺼진 기기의 스위치는 상태를 읽는 동안(최대 20초) 누를 수 없다.
-- 맥의 Zen과 Orion 브라우저에는 "모든 탭에 통한다"는 안내가 나오지 않는다.
+- A `--front` card does not say which window, and approval of coordinates, keys and paste does not distinguish windows.
+- `set` cannot empty a field.
+- If the first check of `wait --enabled` fails, a raw error appears.
+- The switch of a device that is off cannot be pressed while its status is being read (up to 20 seconds).
+- The Zen and Orion browsers on the Mac do not show the notice that approval applies to all tabs.
 
-## 시험할 때 주의할 것
+## Take care when testing
 
-Windows 11 메모장은 저장하지 않은 탭을 다음에 되살린다. 시험이 중간에 실패하면 시험 탭이 남으므로 메모장에서 닫는다.
+Notepad on Windows 11 brings back unsaved tabs next time. If a test fails halfway, its tab remains, so close it in Notepad.

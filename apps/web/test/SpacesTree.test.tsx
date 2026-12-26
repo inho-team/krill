@@ -180,3 +180,17 @@ test('같은 id의 워크트리라도 기기마다 따로 접힌다', () => {
   fireEvent.click(screen.getAllByRole('button', { name: /^Children of parent/ })[0]!)
   expect(screen.getAllByText('child')).toHaveLength(1)
 })
+
+test('숨긴 저장소의 세션은 다른 세션에 넣지 않는다', () => {
+  const gone = { worktreeId: 'gone', agent: 'codex' }
+  renderTree({
+    agents: {
+      h1: [
+        summary({ ...gone, sessionId: 's1', title: 'Docs' }),
+        summary({ ...gone, sessionId: 's2', title: 'Secret', hidden: true }),
+      ],
+    },
+  })
+  expect(within(screen.getByRole('group', { name: 'Other sessions' })).getByText('Docs')).toBeTruthy()
+  expect(screen.queryByText('Secret')).toBeNull()
+})

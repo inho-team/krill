@@ -169,3 +169,26 @@ test('재접속할 때 구독 목록에서 빠진 채팅만 복구한다', async
   ])
   w.stopAll()
 })
+
+test('숨긴 저장소의 세션에 표시를 붙이고, 숨김이 바뀌면 다시 알린다', async () => {
+  const fake = fakeOrca()
+  let hidden = false
+  const w = new AgentStatusWatcher({
+    deps: fake.deps,
+    connection: () => ({}),
+    log: () => {},
+    hidden: (s) => hidden && s.sessionId === 'a',
+  })
+  const got: AgentSummary[][] = []
+  w.on('agents', (_h: string, sessions: AgentSummary[]) => got.push(sessions))
+  w.sync([host('h1')])
+  await tick()
+  fake.statusSubs[0]!.sink.onSnapshot([sum('a', 'idle', 2), sum('b')])
+  expect(got.at(-1)!.map((s) => s.hidden)).toEqual([undefined, undefined])
+  hidden = true
+  w.rehide('h1')
+  expect(got.at(-1)!.map((s) => s.hidden)).toEqual([true, undefined])
+  // 이미 연 탭은 세션을 계속 찾는다.
+  expect(w.find('h1', 'a')).toBeDefined()
+  w.stopAll()
+})

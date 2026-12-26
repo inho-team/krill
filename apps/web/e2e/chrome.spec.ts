@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openView } from './open-view.js'
 
 // 시안 크기(1440×900)에서 영역 크기와 글꼴을 확인한다(01-design-mockup 4.0절).
 // 시안은 content-box라 테두리 1px가 높이·너비 바깥에 붙는다(281/361/41/35). 여백은 시안보다 넓혔다.
@@ -33,7 +34,7 @@ test('크롬 영역이 시안 크기와 같다', async ({ page }) => {
   expect(fonts).toEqual({ inter: true, mono: true, kr: true })
 })
 
-test('레일에서 패널을 바꾸고 보드·일정·폰 접속·설정을 연다', async ({ page }) => {
+test('레일에는 여섯 개만 두고, 작업 화면은 탭으로 연다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
   const rail = page.getByRole('navigation', { name: '앱 레일' })
   expect((await rail.boundingBox())!).toMatchObject({ x: 0, y: 44, width: 48 })
@@ -41,18 +42,28 @@ test('레일에서 패널을 바꾸고 보드·일정·폰 접속·설정을 연
   await rail.getByRole('button', { name: 'Bots' }).click()
   await expect(page.getByRole('heading', { name: /^Bots/ })).toBeVisible()
   await expect(rail.getByRole('button', { name: '확인 필요 1' })).toBeVisible()
-  for (const [button, dialog] of [
-    ['칸반 보드', '티켓 보드'],
-    ['일정', '일정'],
-    ['폰 접속', '폰 접속'],
-    ['설정', '설정'],
+  await expect(rail.getByRole('button')).toHaveCount(6)
+  await expect(rail.locator('[aria-pressed=true]')).toHaveCount(1)
+  for (const [where, button] of [
+    [page.locator('footer'), '폰 접속'],
+    [rail, '설정'],
   ] as const) {
-    await rail.getByRole('button', { name: button, exact: true }).click()
-    const d = page.getByRole('dialog', { name: dialog, exact: true })
+    await where.getByRole('button', { name: button, exact: true }).click()
+    const d = page.getByRole('dialog', { name: button, exact: true })
     await expect(d).toBeVisible()
     await d.getByRole('button', { name: '닫기' }).first().click()
     await expect(d).toHaveCount(0)
   }
+  const names = ['작업 현장', '칸반 보드', '일정', '영상', '지식']
+  for (const name of names) {
+    await openView(page, name)
+    await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('main').getByRole('region', { name, exact: true })).toBeVisible()
+  }
+  // 이미 연 화면은 그 탭으로 간다.
+  await openView(page, '칸반 보드')
+  await expect(page.getByRole('tab', { name: '칸반 보드', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('tab', { name: '칸반 보드', exact: true })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('서랍일 때도 레일이 보이고, 누르면 그 패널이 열린다', async ({ page }) => {

@@ -29,10 +29,11 @@ export type BotRow = {
   memberId?: string
   name: string
   /** 얼굴 그림의 바탕. 없으면 회색이다. */
+  iconId?: number
   color?: string
   lead: boolean
   status: Status
-  /** 마지막 말. 없으면 role을 보인다. */
+  /** 마지막 말. */
   text?: string
   role?: string
   at?: number
@@ -149,6 +150,7 @@ function memberRow(l: Lists, m: Member, lead: boolean, key: string): BotRow {
     memberId: m.id,
     name: m.name,
     color: m.color,
+    ...(m.iconId !== undefined ? { iconId: m.iconId } : {}),
     lead,
     status: memberStatus(m, l.sessions),
     ...(m.role ? { role: m.role } : {}),
@@ -186,7 +188,7 @@ export function botsView(l: Lists): BotsView {
   if (teamless.length) sections.push({ key: 'teamless', kind: 'teamless', rows: teamless })
   const loose = Object.values(l.sessions)
     .flat()
-    .filter((s) => !(bound && same(bound, s)) && !memberOf(members, s))
+    .filter((s) => !s.hidden && !(bound && same(bound, s)) && !memberOf(members, s))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((s) => sessionRow(l, s))
   if (loose.length) sections.push({ key: 'loose', kind: 'loose', rows: loose })
@@ -197,7 +199,7 @@ export function botsView(l: Lists): BotsView {
   // 한 Bot이 여러 팀에 있어도 답할 일은 하나다.
   const waiting = Object.values(l.sessions)
     .flat()
-    .filter((s) => s.status === 'attention')
+    .filter((s) => s.status === 'attention' && !s.hidden)
   return {
     ...(assistant ? { assistant } : {}),
     sections: needsFirst(

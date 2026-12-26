@@ -15,7 +15,7 @@ import { useNow } from '../src/ui/use-now'
 
 type Opened = { devices: DeviceSummary[]; remote: RemoteStatus }
 
-/** 관리 화면. PIN으로 잠금을 푼 동안만 등록한 기기와 접속 상태를 본다. */
+/** The admin screen. Shows registered devices and access status only while the lock is open with the PIN. */
 export default function Admin() {
   return (
     <LockedDoor title={t('admin.title')}>
@@ -37,7 +37,7 @@ function AdminBody() {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [code, setCode] = useState<PairCode>()
-  /** 등록을 해제할지 묻는 기기. */
+  /** The device we are asking about removing. */
   const [asking, setAsking] = useState<string>()
   const turn = useRef(0)
 
@@ -53,7 +53,7 @@ function AdminBody() {
           if (fresh()) setOpened({ devices, remote })
           return
         } catch (e) {
-          // 컴퓨터가 잠금을 다시 걸었다. PIN을 다시 묻는다.
+          // The computer locked again. Ask for the PIN again.
           if (!(e instanceof RequestFailed) || e.code !== 'locked') throw e
           unlock.clear()
         }
@@ -68,14 +68,14 @@ function AdminBody() {
       if (fresh()) setProblem(t('admin.readFailed'))
     }
   }, [api, connected])
-  // 다시 연결되면 read가 바뀌어 다시 읽는다.
+  // On reconnect, read changes and it is read again.
   useFocusEffect(
     useCallback(() => {
       void read()
     }, [read]),
   )
 
-  /** 잠금이 다시 걸렸으면 PIN을 묻는 화면으로 돌아간다. */
+  /** If it locked again, go back to the PIN screen. */
   const run = async (work: (token: string) => Promise<void>, failed: string) => {
     const token = unlock.token()
     if (!api || busy) return
@@ -230,7 +230,7 @@ function AdminBody() {
               unlock.clear()
               setOpened(undefined)
               setCode(undefined)
-              // 컴퓨터에도 알린다. 닿지 않아도 이 폰은 표를 버렸다.
+              // Tell the computer too. Even if it is out of reach, this phone has dropped the token.
               void api?.lock().catch(() => undefined)
               void read()
             }}

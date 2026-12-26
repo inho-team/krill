@@ -1,4 +1,5 @@
-# Pitter 매매 엔진(pitter-trade). 구조는 ARCHITECTURE.md, 설계는 docs/superpowers/specs/2026-12-25-pitter-trading-engine-design.md.
+# Pitter trading engine (pitter-trade). Structure: ARCHITECTURE.md. Design:
+# docs/superpowers/specs/2026-12-25-pitter-trading-engine-design.md.
 [workspace]
 resolver = "2"
 members = ["crates/*"]
@@ -14,10 +15,10 @@ publish = false
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
-# 금액과 수량을 부동소수점으로 다루지 않는다(설계 5.1절).
+# Never handle amounts and quantities as floating point (design section 5.1).
 float_arithmetic = "deny"
 float_cmp = "deny"
-# 조용히 죽지 않는다. 오류로 올린다.
+# Never die silently. Raise an error.
 unwrap_used = "deny"
 expect_used = "deny"
 

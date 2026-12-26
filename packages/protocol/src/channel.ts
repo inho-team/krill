@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import type { AgentPart } from './agent.js'
 import type { Member, Team } from './team.js'
 
 const id = z.string().min(1).max(256)
@@ -82,6 +83,10 @@ export type ChannelMessage = {
   targets: string[]
   unassigned?: string[]
   runId?: string
+  /** 이 답을 쓴 세션. 업무 절차는 한 실행에 세션이 여럿이다. */
+  sessionId?: string
+  /** 답 중간에 그림이 있으면 글과 그림의 순서. */
+  parts?: AgentPart[]
 }
 export type ChannelSession = ChannelRef & {
   workflowRun?: string
@@ -124,6 +129,14 @@ export const emptyChannels = (): ChannelSnapshot => ({
   sessions: [],
   profiles: [],
 })
+/** 답을 쓴 세션. sessionId가 없는 옛 답은 같은 실행에서 그 팀원이 쓴 세션을 찾는다. */
+export function messageSession(s: ChannelSnapshot, m: ChannelMessage): ChannelSession | undefined {
+  const run = m.runId ? s.runs.find((r) => r.id === m.runId) : undefined
+  const here = s.sessions.filter((x) => x.roomId === m.roomId && x.threadId === m.threadId)
+  if (m.sessionId) return here.find((x) => x.sessionId === m.sessionId)
+  if (run?.flow) return here.findLast((x) => x.workflowRun === run.flow!.runId && x.memberId === m.author)
+  return here.find((x) => x.sessionId === run?.sessionId)
+}
 export const sameResource = (a: ChannelRef, b: ChannelRef) => a.hostId === b.hostId && a.worktreeId === b.worktreeId
 export const isPending = (r: ChannelRun) => r.state === 'running' || r.state === 'waiting' || r.state === 'queued'
 export function channelRoom(

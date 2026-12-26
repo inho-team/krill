@@ -1,6 +1,6 @@
 [package]
 name = "pitter-trade-error"
-description = "엔진 공통 오류 타입"
+description = "Error type shared across the engine"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

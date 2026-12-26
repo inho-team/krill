@@ -14,22 +14,22 @@ const clean: RemovalCheck = {
   token: 't',
 }
 
-test('요청 표는 서버가 받는 UUID 모양이고 매번 다르다', () => {
+test('the request marker is in the UUID form the server accepts and differs each time', () => {
   const a = newRequestId()
   const body = { requestId: a, repoId: 'r', name: 'fix-login', baseBranch: 'main' }
   expect(CreateWorktree.safeParse(body).success).toBe(true)
   expect(newRequestId()).not.toBe(a)
-  // 가장 큰 난수에서도 모양이 깨지지 않는다.
+  // The form does not break even with the largest random numbers.
   expect(CreateWorktree.safeParse({ ...body, requestId: newRequestId(() => 0.999999) }).success).toBe(true)
   expect(CreateWorktree.safeParse({ ...body, requestId: newRequestId(() => 0) }).success).toBe(true)
 })
 
-test('잃을 것이 없으면 폰에서 지울 수 있다', () => {
+test('can be deleted from the phone when nothing would be lost', () => {
   expect(losses(clean, false)).toEqual([])
   expect(removableHere(clean, false)).toBe(true)
 })
 
-test('커밋하지 않은 파일과 이 폴더에만 있는 파일을 센다', () => {
+test('counts uncommitted files and files that exist only in this folder', () => {
   const c = { ...clean, changes: 2, localOnly: { count: 1, samples: ['.env'], complete: true } }
   expect(losses(c, false)).toEqual([
     { kind: 'changes', n: 2 },
@@ -38,7 +38,7 @@ test('커밋하지 않은 파일과 이 폴더에만 있는 파일을 센다', (
   expect(removableHere(c, false)).toBe(false)
 })
 
-test('푸시하지 않은 커밋은 브랜치도 지울 때만 잃는다', () => {
+test('unpushed commits are lost only when the branch is deleted too', () => {
   const c = { ...clean, unpushed: 3 }
   expect(losses(c, false)).toEqual([])
   expect(losses(c, true)).toEqual([{ kind: 'unpushed', n: 3 }])
@@ -46,12 +46,12 @@ test('푸시하지 않은 커밋은 브랜치도 지울 때만 잃는다', () =>
   expect(losses({ ...clean, branch: null, unpushed: null }, false)).toEqual([{ kind: 'detached' }])
 })
 
-test('확인하지 못한 것이 있으면 그렇게 적는다', () => {
+test('says so when something could not be checked', () => {
   expect(losses({ ...clean, localOnly: null }, false)).toEqual([{ kind: 'unknown' }])
   expect(losses({ ...clean, complete: false }, false)).toEqual([{ kind: 'unknown' }])
 })
 
-test('적을 것이 없으면 서버도 확인 없이 지운다(서버와 같은 기준)', () => {
+test('if there is nothing to list, the server also deletes without confirmation (same rule as the server)', () => {
   const cases: [RemovalCheck, boolean][] = [
     [clean, false],
     [clean, true],

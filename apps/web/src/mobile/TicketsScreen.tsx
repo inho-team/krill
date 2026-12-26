@@ -8,7 +8,7 @@ import { LIST_ORDER, TagPill, assigneeDot, assigneeOf } from '../ticket/tags.js'
 import { BoardScreen } from './BoardScreen.js'
 import { IconButton } from './parts.js'
 import { BottomTabs, type MobileTab } from './SpacesScreen.js'
-import { TicketSheet } from './TicketSheet.js'
+import { TicketSheetAt } from './TicketSheetAt.js'
 
 type Props = {
   store: PitterStore
@@ -26,7 +26,6 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const tickets = usePitter(store, (s) => s.tickets)
   const members = usePitter(store, (s) => s.members)
   const agents = usePitter(store, (s) => s.agents)
-  const spaces = usePitter(store, (s) => s.browserSpaces)
   const [filter, setFilter] = useState<Filter>('all')
   const [calendar, setCalendar] = useState(false)
   const [board, setBoard] = useState(false)
@@ -34,15 +33,6 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const shown = tickets.filter((k) =>
     filter === 'mine' ? !!assigneeOf(k, members) : filter === 'unassigned' ? !assigneeOf(k, members) : true,
   )
-  const start = (id: string) => {
-    const r = store.startTicket(id)
-    if (r === 'no-assignee') return store.notify(new Error(t('ticket.noAssignee')))
-    if (r === 'no-worktree') return store.notify(new Error(t('menu.noWorktree')))
-    if (r === 'busy') return store.notify(new Error(t('ticket.busy')))
-    setBoard(false)
-    onOpen()
-  }
-  const open = sheet?.id ? tickets.find((k) => k.id === sheet.id) : undefined
   const chip = (f: Filter, label: string) => (
     <button
       key={f}
@@ -115,22 +105,14 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
         />
       )}
       {sheet && (
-        <TicketSheet
-          key={sheet.id ?? 'new'}
-          {...(open ? { ticket: open } : {})}
-          {...(sheet.status ? { status: sheet.status } : {})}
-          gone={!!sheet.id && !open}
-          members={members}
-          spaces={spaces}
-          onSpace={(id) => {
+        <TicketSheetAt
+          store={store}
+          at={sheet}
+          onClose={() => setSheet(undefined)}
+          onLeave={() => {
             setBoard(false)
-            store.openSpace(id)
             onOpen()
           }}
-          onSave={(d) => (sheet.id ? store.patchTicket(sheet.id, d) : store.createTicket(d))}
-          onDelete={() => (sheet.id ? store.deleteTicket(sheet.id) : Promise.resolve())}
-          onStart={() => sheet.id && start(sheet.id)}
-          onClose={() => setSheet(undefined)}
         />
       )}
     </div>

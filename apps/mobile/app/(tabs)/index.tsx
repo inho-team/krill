@@ -1,3 +1,4 @@
+import { memberLabel } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
@@ -289,11 +290,11 @@ function Person({ row }: { row: BotRow }) {
   const dmOn = useDmOpen(row.memberId)
   return (
     <Line
-      label={row.name}
-      lead={<Face name={row.name} color={row.color} size={24} />}
+      label={memberLabel(row)}
+      lead={<Face iconId={row.iconId} name={row.name} color={row.color} size={24} />}
       strong={need}
       on={dm ? dmOn : sessionOn}
-      say={[row.name, t(LABEL[row.status])].join(', ')}
+      say={[memberLabel(row), t(LABEL[row.status])].join(', ')}
       onPress={() =>
         dm
           ? go(dm)

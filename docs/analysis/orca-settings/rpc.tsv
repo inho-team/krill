@@ -1,4 +1,4 @@
-키	검증식	위치
+Key	Schema	Location
 branchPrefix	z.enum(['git-username', 'custom', 'none'])	src/shared/settings/host-owned-settings.ts:139
 branchPrefixCustom	z.string()	src/shared/settings/host-owned-settings.ts:140
 workspaceDir	z.string()	src/shared/settings/host-owned-settings.ts:141

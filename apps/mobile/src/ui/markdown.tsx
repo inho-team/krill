@@ -9,13 +9,13 @@ import { SIZES } from './tokens'
 const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
 const GAP = SIZES['space.3']
 
-/** 답의 글. 코드와 표만 옆으로 민다. */
+/** The text of an answer. Only code and tables scroll sideways. */
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const root = useMemo(() => parseMarkdown(text), [text])
   return <Blocks nodes={root.children} />
 })
 
-/** 원문에서 인용하거나 찾은 자리의 바탕색. 글자색은 그대로 둔다. */
+/** The background color of a spot quoted or found in the original. The text color stays the same. */
 export const useMarkColor = () => (useColorScheme() === 'light' ? '#ffe08f' : 'rgba(232, 184, 107, 0.34)')
 
 function Blocks({ nodes }: { nodes: RootContent[] }) {
@@ -28,7 +28,7 @@ function Blocks({ nodes }: { nodes: RootContent[] }) {
   )
 }
 
-/** 글의 한 덩이. 원문 화면은 이것을 목록의 줄로 쓴다. */
+/** One block of text. The original text screen uses these as list rows. */
 export function Block({ node }: { node: RootContent }) {
   const colors = useColors()
   const mark = useMarkColor()
@@ -106,7 +106,7 @@ function Items({ list }: { list: List }) {
   )
 }
 
-/** 고정폭 글. 긴 줄은 옆으로 민다. wrap이면 줄을 바꿔 전부 보인다(승인할 명령의 끝이 가려지면 안 된다). */
+/** Monospace text. Long lines scroll sideways. With wrap, lines break and everything shows (the end of a command to approve must not be hidden). */
 export function Pre({ children, wrap = false }: { children: string; wrap?: boolean }) {
   const colors = useColors()
   const box = { borderRadius: SIZES['radius.control'], backgroundColor: colors.control }
@@ -129,7 +129,7 @@ const align = (a: AlignType | undefined) => (a ? ALIGN[a] : 'left')
 function Grid({ table }: { table: Table }) {
   const colors = useColors()
   const columns = table.children[0]?.children.length ?? 0
-  // 열마다 세로로 쌓으면 줄 높이가 어긋난다. 폭을 정해 두고 줄마다 그린다.
+  // Stacking by column would misalign the row heights. Fix the widths and draw row by row.
   const width = columns > 2 ? 140 : 160
   return (
     <ScrollView horizontal>
@@ -203,7 +203,7 @@ function Inline({ nodes }: { nodes: PhrasingContent[] }): ReactNode {
         ) : (
           <Inline key={i} nodes={n.children} />
         )
-      // 주소를 글 끝에 따로 적은 링크. 주소는 몰라도 글은 보인다.
+      // A link whose address is given separately at the end of the text. The text shows even if the address is unknown.
       case 'linkReference':
         return <Inline key={i} nodes={n.children} />
       case 'footnoteReference':

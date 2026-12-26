@@ -13,7 +13,7 @@ export function useMyTabsApi(): MyTabs | undefined {
   return useMemo(() => (c ? myTabs(fetch, c) : undefined), [c])
 }
 
-/** 컴퓨터의 내 탭. 관리 잠금을 풀어 두지 않았으면 이 폰이 쓰는 탭만 들어 있다. */
+/** My tabs on the computer. Without the admin lock open, it holds only the tabs this phone is using. */
 export function useMyTabs() {
   return useReading<MyTabs, BrowserMine>(
     'all',

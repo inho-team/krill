@@ -1,298 +1,298 @@
-# T0 매매 엔진 버리는 시험 결과
+# T0 results of the throwaway test for the trading engine
 
-2026-12-25에 맥북에서 확인했다. 설계는 [매매 엔진 설계](../superpowers/specs/2026-12-25-pitter-trading-engine-design.md), 시험 코드는 `spikes/trading-probe/`에 있다.
+Checked on the local Mac on 2026-12-25. The design is the [trading engine design](../superpowers/specs/2026-12-25-pitter-trading-engine-design.md), and the test code is in `spikes/trading-probe/`.
 
-T0에서 보려던 것은 세 가지다. 첫 연결기 후보의 모의 계좌 접속, 차트 라이브러리, 엔진을 따로 돌려 Pitter가 붙는 길.
+T0 set out to look at three things: connecting to a paper account of the first connector candidates, chart libraries, and running the engine separately with Pitter attached to it.
 
-## 요약
+## Summary
 
-| 항목 | 결과 |
+| Item | Result |
 | --- | --- |
-| 차트 라이브러리 | Lightweight Charts와 KLineChart 모두 캔들 20만 개에서 프레임이 빠지지 않았다. TradingView Advanced Charts는 개인 용도에 허가되지 않는다 |
-| 엔진을 따로 돌리기 | Rust 실행 파일 하나로 토큰 확인, 번호로 이어 받기가 된다. Windows용 교차 빌드도 된다. 엔진이 다시 켜진 것을 상대가 알 방법이 설계에 빠져 있다 |
-| 공개 시세 | 업비트와 바이낸스의 과거 캔들은 키 없이 받아진다 |
-| 모의 계좌 접속 | **하지 못했다.** 키가 필요하고 키는 사용자가 발급해야 한다. 문서 조사만 했다 |
-| 다른 기기에서 돌리기 | **하지 못했다.** 쓰고 있는 기기에 실행 파일을 올리는 일이라 사용자에게 먼저 묻는다 |
+| Chart library | Lightweight Charts and KLineChart both dropped no frames with 200,000 candles. TradingView Advanced Charts is not licensed for personal use |
+| Running the engine separately | One Rust executable handles token checking and resuming by number. Cross-building for Windows works too. The design lacks a way for the other side to know that the engine was restarted |
+| Public market data | Past candles of Upbit and Binance can be fetched without a key |
+| Connecting to a paper account | **Could not be done.** It needs a key, which the user has to issue. Only documents were researched |
+| Running on another device | **Could not be done.** It means putting an executable on a device in use, so the user is asked first |
 
-## 1. 차트
+## 1. Charts
 
-### 조사(공식 문서와 라이선스 원문)
+### Research (official documents and license texts)
 
 | | Lightweight Charts 5.4.0 | Advanced Charts | KLineChart 10.1.1 |
 | --- | --- | --- | --- |
-| 라이선스 | Apache-2.0 | 계약서 서명. 등록 법인의 공개 서비스만 | Apache-2.0 |
-| 개인 용도 | 된다 | **안 된다** | 된다 |
-| 그리기 도구 | 없다. 플러그인으로 직접 만든다 | 80종 이상 | 16종(추세선, 피보나치 등) |
-| 지표 | 없다. 계산한 값을 선으로 넘긴다 | 100종 이상 | 27종. 화면에서 계산한다 |
-| 여러 창 | 된다 | 된다 | 된다 |
-| 터치 | 된다 | 된다 | 된다 |
-| React Native | 공식 방법 없음 | WebView | WebView |
-| 최근 릴리스 | 2026-12-09 | 2026-12-23 | 2026-11-16 |
+| License | Apache-2.0 | Signed agreement. Only public services of a registered company | Apache-2.0 |
+| Personal use | Yes | **No** | Yes |
+| Drawing tools | None. Made yourself with plugins | Over 80 | 16 (trend line, Fibonacci and so on) |
+| Indicators | None. Computed values are passed as lines | Over 100 | 27. Computed on the screen |
+| Several panes | Yes | Yes | Yes |
+| Touch | Yes | Yes | Yes |
+| React Native | No official way | WebView | WebView |
+| Latest release | 2026-12-09 | 2026-12-23 | 2026-11-16 |
 
-- Advanced Charts는 FAQ가 "personal use, hobbies, studies, or testing"에 제공하지 않는다고 적고, 계약서 2.4조가 "not for private, personal or internal uses"라고 적는다. 개인이나 개인 사업자와는 계약하지 않는다. 후보에서 뺀다.
+- The FAQ of Advanced Charts says it is not offered for "personal use, hobbies, studies, or testing", and section 2.4 of the agreement says "not for private, personal or internal uses". They do not sign with individuals or sole proprietors. It is dropped from the candidates.
   - https://www.tradingview.com/free-charting-libraries/
   - https://s3.amazonaws.com/tradingview/charting_library_license_agreement.pdf
-- Lightweight Charts는 사용자가 보는 화면에 NOTICE 문구와 tradingview.com 링크를 넣으라고 요구한다. 차트 안의 로고(`attributionLogo`, 기본값 켜짐)를 그대로 두면 링크 조건을 채운다. 쓰는 사람이 본인뿐인 앱에 이 조건이 적용되는지는 원문에 없다. 로고를 켜 두면 문제가 되지 않는다.
+- Lightweight Charts requires the NOTICE text and a link to tradingview.com on a screen users see. Leaving the logo in the chart (`attributionLogo`, on by default) satisfies the link condition. The text does not say whether this applies to an app used only by oneself. Keeping the logo on avoids the problem.
   - https://github.com/tradingview/lightweight-charts/blob/master/README.md
   - https://github.com/tradingview/lightweight-charts/blob/master/NOTICE
-- KLineChart의 NOTICE에는 KLineChart와 Lightweight Charts의 저작권 고지가 함께 있다. 로고나 링크 의무는 없다.
+- The NOTICE of KLineChart has the copyright notices of both KLineChart and Lightweight Charts. There is no obligation for a logo or link.
   - https://github.com/klinecharts/KLineChart/blob/main/NOTICE
-- 세 라이브러리 모두 React Native용 공식 구성 요소가 없다. 모바일 앱에서는 WebView에 넣어야 한다.
+- None of the three libraries has an official component for React Native. In the mobile app it has to go in a WebView.
 
-### 실측
+### Measurements
 
-`spikes/trading-probe/chart/`. 가짜 1분 캔들을 만들어 가격 창, 거래량 창, RSI 창 셋을 띄웠다. 저장소에 있는 Playwright 1.66.1의 Chromium과 WebKit(화면 없는 실행)으로 쟀다. 실제 폰이 아니다.
+`spikes/trading-probe/chart/`. Fake 1-minute candles were made and three panes were shown: price, volume and RSI. They were measured with Chromium and WebKit of Playwright 1.66.1 in the repository (headless). This is not a real phone.
 
 | | Lightweight Charts | KLineChart |
 | --- | --- | --- |
-| 5만 개 넣기 | 56ms | 첫 그리기까지 메인 스레드 194ms(아래 참고) |
-| 20만 개 넣기 | 238ms | 첫 그리기까지 메인 스레드 507ms |
-| 옮길 때 프레임당 메인 스레드 시간(20만 개) | 2.5ms | 2.4ms |
-| 가장 축소했을 때 보이는 캔들 수 | 2,723 | 1,255 |
-| 가장 축소하고 옮길 때 프레임당 | 4.9ms | 6.8ms |
-| 프레임 간격(240프레임, 20만 개) | 중앙 16.7ms, 최대 16.8ms | 중앙 16.7ms, 최대 16.8ms |
-| WebKit iPhone 15 크기(5만 개) | 중앙 17ms, 최대 23ms | 중앙 17ms, 최대 24ms |
-| 메모리(JS 힙, 20만 개) | 309MB | 98MB |
-| 마지막 캔들 1,000번 고치기(20만 개) | 1,588ms | 5.9ms |
-| 터치로 끌기와 벌리기(Chromium) | 된다 | 된다 |
-| 추세선 | 직접 만든 것이 그어진다 | 내장 `segment`가 그어진다 |
-| 추세선이 이동 뒤에도 같은 시간과 가격에 있는가 | 그렇다 | 그렇다 |
-| 스크립트 크기(gzip) | 63KB | 61KB |
+| Loading 50,000 | 56ms | 194ms on the main thread until the first draw (see below) |
+| Loading 200,000 | 238ms | 507ms on the main thread until the first draw |
+| Main thread time per frame while moving (200,000) | 2.5ms | 2.4ms |
+| Candles visible when fully zoomed out | 2,723 | 1,255 |
+| Per frame while moving fully zoomed out | 4.9ms | 6.8ms |
+| Frame interval (240 frames, 200,000) | median 16.7ms, max 16.8ms | median 16.7ms, max 16.8ms |
+| WebKit at iPhone 15 size (50,000) | median 17ms, max 23ms | median 17ms, max 24ms |
+| Memory (JS heap, 200,000) | 309MB | 98MB |
+| Updating the last candle 1,000 times (200,000) | 1,588ms | 5.9ms |
+| Drag and pinch by touch (Chromium) | Yes | Yes |
+| Trend line | A self-made one is drawn | The built-in `segment` is drawn |
+| Is the trend line at the same time and price after moving | Yes | Yes |
+| Script size (gzip) | 63KB | 61KB |
 
-읽을 때 주의할 점.
+Points to note when reading.
 
-- 두 라이브러리의 "넣기" 시간은 같은 것을 재지 않았다. KLineChart는 넣는 호출이 1ms에 끝나고 계산을 그릴 때로 미룬다. 그래서 KLineChart는 페이지를 연 뒤 1.5초 동안의 메인 스레드 시간으로 적었다. Lightweight Charts 쪽 페이지에는 지표 계산을 화면에서 흉내 낸 시간이 섞여 있다.
-- Lightweight Charts의 메모리와 "고치기" 시간이 큰 것은 이 시험이 20만 개를 한 번에 올렸기 때문이다. 설계는 보이는 구간만 요청하게 되어 있다(9절). 한 번에 올리는 개수를 줄이면 달라질 값이라 그 조건으로는 재지 않았다.
-- 프레임 간격은 화면 주사율에 묶여 16.7ms보다 작게 나오지 않는다. 빠진 프레임이 없다는 것까지만 알 수 있다.
-- KLineChart는 넘겨받은 배열을 복사하지 않고 그대로 쥔다. 시험에서 원본 배열의 마지막 값이 바뀌었다.
-- Lightweight Charts의 `subscribeClick`은 0.5초 안의 두 번째 클릭을 더블클릭으로 보고 알리지 않는다. 그리기 도구는 이 이벤트가 아니라 포인터 이벤트를 직접 받아 만들어야 한다.
-- KLineChart 시험에서 이동평균이 가격 창이 아니라 별도 창에 그려졌다. 시험 코드의 호출이 10판의 인자와 맞지 않았던 것이고, 라이브러리의 한계인지는 확인하지 않았다.
+- The "loading" times of the two libraries do not measure the same thing. The loading call of KLineChart ends in 1ms and puts off the computation until drawing. For KLineChart, the main thread time over 1.5 seconds after opening the page is therefore given. The Lightweight Charts page includes time that imitates computing indicators on the screen.
+- The memory and "updating" time of Lightweight Charts are large because this test loaded 200,000 at once. The design requests only the visible range (section 9). The values would change with fewer loaded at once, and that condition was not measured.
+- The frame interval is tied to the refresh rate and does not go below 16.7ms. It shows only that no frame was dropped.
+- KLineChart keeps the array it is given without copying it. In the test the last value of the original array changed.
+- `subscribeClick` of Lightweight Charts takes a second click within 0.5 seconds as a double click and does not report it. Drawing tools have to be built on pointer events directly, not on this event.
+- In the KLineChart test, the moving average was drawn in a separate pane, not the price pane. The call in the test code did not match the arguments of version 10, and it was not checked whether this is a limit of the library.
 
-### 판단
+### Judgment
 
-둘 다 성능은 충분하다. 차이는 구조에 있다.
+Both perform well enough. The difference is in structure.
 
-- **Lightweight Charts**는 그리기만 한다. 지표 값을 밖에서 받으므로 "엔진이 계산하고 화면은 그리기만 한다"는 설계 9절과 맞는다. 그리기 도구는 모두 직접 만든다.
-- **KLineChart**는 그리기 도구와 지표가 들어 있어 빨리 쓸 수 있다. 내장 지표는 화면에서 계산하므로, 그대로 쓰면 차트의 지표와 전략의 지표가 다른 코드에서 나온다. 엔진 값을 쓰려면 지표를 직접 등록해 넘겨야 한다.
+- **Lightweight Charts** only draws. It takes indicator values from outside, so it matches section 9 of the design, "the engine computes and the screen only draws". All drawing tools have to be made.
+- **KLineChart** contains drawing tools and indicators, so it can be used quickly. Built-in indicators are computed on the screen, so using them as they are means that chart indicators and strategy indicators come from different code. Using engine values requires registering indicators yourself and passing the values.
 
-**제안: KLineChart를 쓰되 내장 지표는 쓰지 않고 엔진이 계산한 값을 등록한 지표로 넘긴다.** 그리기 도구 16종을 얻으면서 설계 9절을 지킨다. 엔진 값을 등록 지표로 넘기는 길은 T1의 첫 일로 확인했고 된다(아래 절).
+**Proposal: use KLineChart, but not its built-in indicators; pass values computed by the engine through registered indicators.** This gives 16 drawing tools and keeps section 9 of the design. Passing engine values through registered indicators was checked as the first task of T1, and it works (section below).
 
-### 엔진 값을 KLineChart의 지표로 넘기기(T1 작업 1)
+### Passing engine values as KLineChart indicators (T1 task 1)
 
-T1의 첫 일로 확인했다. `spikes/trading-probe/chart/page-kline-engine.html`. 가짜 엔진이 캔들보다 0.3초 늦게 지표 값을 준다. 화면은 계산하지 않고, 등록한 지표의 `calc`가 받은 값을 시각으로 찾아 넣기만 한다.
+Checked as the first task of T1. `spikes/trading-probe/chart/page-kline-engine.html`. A fake engine gives indicator values 0.3 seconds later than the candles. The screen computes nothing; the `calc` of the registered indicator only looks up the received values by time and puts them in.
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 값이 캔들보다 늦게 와도 그려지는가 | 그렇다. 값이 오기 전에는 2,000개 가운데 0개, 온 뒤에는 2,000개 모두 |
-| 가격 창에 겹치는 선과 별도 창의 선 | 이동평균은 가격 창(`paneId: 'candle_pane'`), RSI는 새 창에 그려졌다 |
-| 마지막 캔들의 값이 실시간으로 바뀌는가 | 그렇다. 캔들을 고치고 0.1초 뒤에 준 값으로 바뀌었다 |
-| 과거로 옮겨 더 받을 때 이어 붙는가 | 그렇다. 2,000개씩 여섯 번 더 받아 14,000개가 됐고 지표 값도 14,000개였다 |
-| 오류 | 없다 |
+| Are values drawn even if they come later than the candles | Yes. 0 of 2,000 before the values arrive, and all 2,000 after |
+| A line over the price pane and a line in a separate pane | The moving average was drawn in the price pane (`paneId: 'candle_pane'`) and RSI in a new pane |
+| Does the value of the last candle change live | Yes. It changed to the value given 0.1 seconds after updating the candle |
+| Does it join up when moving to the past and loading more | Yes. Loading 2,000 more six times gave 14,000, and there were 14,000 indicator values too |
+| Errors | None |
 
-**KLineChart를 그대로 쓴다.** 구현할 때 알아야 할 것은 다음과 같다.
+**KLineChart is used as is.** What to know when implementing:
 
-- **값이 도착했을 때 다시 계산하게 하려면 `calcParams`를 바꾼다.** `extendData`만 바꾸면 다시 계산하지 않는다. 라이브러리는 `calcParams`, `figures`, `calc`가 바뀔 때만 다시 계산한다(10.1.1의 `shouldUpdate` 기본값). 이때 `overrideIndicator`가 돌려준 값은 `false`였지만 다시 계산은 됐다. 돌려준 값을 믿지 않는다.
-- **`calcParams`가 지표 이름 옆에 보인다**("SMA(엔진)(1)"). 다시 계산용 번호가 화면에 나오지 않게 이름 표시를 직접 정하거나 `shouldUpdate`를 직접 준다.
-- **더 받기의 방향 이름이 뜻과 반대로 읽힌다.** 10판에서 `forward`는 더 오래된 캔들(목록 앞에 붙는다), `backward`는 더 새로운 캔들(뒤에 붙는다)이다. 반대로 쓰면 오래된 캔들이 뒤에 붙어 순서가 깨지고 실시간 캔들이 새 캔들로 더해진다. 시험에서 실제로 그렇게 됐다.
-- T0에서 이동평균이 별도 창에 그려진 것은 `createIndicator`의 인자를 9판 방식으로 줬기 때문이다. 10판은 `createIndicator({ name, paneId }, isStack)`이다.
+- **To make it recompute when values arrive, change `calcParams`.** Changing only `extendData` does not recompute. The library recomputes only when `calcParams`, `figures` or `calc` changes (the default `shouldUpdate` of 10.1.1). `overrideIndicator` returned `false` in this case, but it did recompute. Do not rely on the returned value.
+- **`calcParams` appears next to the indicator name** ("SMA(엔진)(1)", where 엔진 means "engine"). Either define how the name is shown or provide `shouldUpdate` yourself, so the number used for recomputing does not appear on screen.
+- **The direction names for loading more read as the opposite of their meaning.** In version 10, `forward` means older candles (added to the front of the list) and `backward` means newer candles (added to the end). Mixing them up puts old candles at the end, breaks the order, and adds live candles as new ones. This actually happened in the test.
+- In T0 the moving average was drawn in a separate pane because the arguments of `createIndicator` were given in the version 9 style. Version 10 is `createIndicator({ name, paneId }, isStack)`.
 
-## 2. 엔진을 따로 돌리기
+## 2. Running the engine separately
 
-`spikes/trading-probe/engine/`. 의존성 없이 std만 쓴 Rust 실행 파일(`serve`, `once`)과 Pitter 서버 자리의 Node 스크립트다. 엔진은 `127.0.0.1`에만 열고 줄 단위 JSON으로 말한다. 5ms마다 번호를 붙인 가짜 캔들을 보낸다.
+`spikes/trading-probe/engine/`. A Rust executable that uses only std without dependencies (`serve`, `once`), and a Node script in the place of the Pitter server. The engine opens only on `127.0.0.1` and speaks line-delimited JSON. It sends numbered fake candles every 5ms.
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 틀린 토큰 | `unauthorized`를 받고 닫혔다 |
-| 요청과 응답 지연(200회) | 중앙 0.10ms, 99% 0.88ms |
-| 0.5초 끊었다 마지막 번호로 이어 받기 | 364개를 받았고 빠진 번호 0, 겹친 번호 0 |
-| 모르는 요청 | 받은 종류를 담은 오류가 왔다 |
-| 엔진을 끄면 | 상대가 연결이 닫힌 것을 바로 알았다 |
-| 엔진을 다시 켜면 | **번호가 1부터 다시 시작했고 상대는 이것을 알 방법이 없었다** |
-| 한 번 돌고 끝나는 명령의 시작 시간(20회) | 중앙 4.4ms, 최대 264ms(첫 실행) |
-| 실행 파일 크기 | macOS arm64 337KB, Windows x64 318KB |
-| 메모리(RSS) | 2.1MB |
-| Windows용 교차 빌드 | 맥북에서 `x86_64-pc-windows-gnu`로 빌드됐다. 실행해 보지는 않았다 |
+| Wrong token | Received `unauthorized` and was closed |
+| Request and response delay (200 times) | median 0.10ms, 99% 0.88ms |
+| Disconnecting for 0.5 seconds and resuming from the last number | Received 364, with 0 missing numbers and 0 duplicate numbers |
+| Unknown request | An error containing the received kind came back |
+| When the engine is stopped | The other side knew right away that the connection was closed |
+| When the engine is started again | **Numbers started from 1 again, and the other side had no way to know this** |
+| Start time of a command that runs once and ends (20 times) | median 4.4ms, max 264ms (first run) |
+| Executable size | macOS arm64 337KB, Windows x64 318KB |
+| Memory (RSS) | 2.1MB |
+| Cross-build for Windows | Built on the local Mac as `x86_64-pc-windows-gnu`. It was not run |
 
-### 설계에 반영할 것
+### To reflect in the design
 
-1. **엔진 실행 번호.** 엔진이 켜질 때마다 새 번호를 정해 첫 인사에 담는다. 상대는 번호가 바뀌면 이어 받기를 버리고 상태를 처음부터 다시 읽는다. 지금 설계에는 없다.
-2. **이어 줄 수 없을 때 알리기.** 엔진이 쥐고 있는 범위보다 오래된 번호를 요청받으면 건너뛴 범위를 알린다. 시험 코드에 넣었고 설계의 `api`에 적는다.
-3. **같은 기기에서는 자식 프로세스로 충분하다.** 지연과 시작 시간으로 보면 맥북에서 차트와 백테스트를 돌리는 길(설계 5.3절의 A)에 걸림이 없다.
+1. **Engine run number.** Each time the engine starts, it chooses a new number and puts it in the first greeting. When the number changes, the other side drops resuming and reads the state again from the beginning. The current design does not have this.
+2. **Saying when it cannot resume.** If asked for a number older than the range the engine holds, it reports the range skipped. It is in the test code and will be written into `api` in the design.
+3. **On the same device a child process is enough.** Judging by delay and start time, nothing stands in the way of running charts and backtests on the local Mac (A in section 5.3 of the design).
 
-### 다른 기기에서 돌릴 때 걸리는 것
+### Obstacles to running on another device
 
-시험하지 않았다. 코드와 문서에서 확인한 것만 적는다.
+This was not tested. Only what was confirmed in code and documents is given.
 
-- Pitter는 이미 다른 기기의 데몬에 붙는다. 데몬은 `127.0.0.1`에만 열고 `tailscale serve`로 테일넷에만 내보내며, 일회용 코드로 등록해 기기별 토큰을 쓴다([데몬 설계](../superpowers/specs/2026-12-19-krill-daemon-design.md) 7절). 엔진도 같은 방식으로 열거나, 데몬이 엔진을 자식으로 띄우고 연결을 이어 줄 수 있다. 맥의 데몬은 이미 `krill Screen`을 그렇게 띄운다.
-- **Windows에서는 서명이 걸린다.** 데몬 설계 6절은 새 서명을 받지 않기로 했고, Pitter가 만드는 것이 서명이 필요 없는 `.mjs`뿐이라서 가능했다. 직접 빌드한 엔진 실행 파일은 이 전제를 깬다. 같은 절이 "호스트를 직접 빌드해 배포하게 되면 다시 정한다"고 적어 두었다.
-- 맥에서는 지금 방식(adhoc 서명)으로 실행 파일을 띄울 수 있다.
-- 로그아웃하거나 재부팅하면 데몬과 함께 엔진도 끝난다. 24시간 도는 가상자산 매매에서는 이 사이의 주문과 포지션을 어떻게 둘지 정해야 한다.
+- Pitter already attaches to daemons on other devices. A daemon opens only on `127.0.0.1`, is exposed only to the tailnet with `tailscale serve`, and uses a token per device after registering with a one-time code ([daemon design](../superpowers/specs/2026-12-19-krill-daemon-design.md), section 7). The engine can be opened the same way, or the daemon can start the engine as a child and pass the connection on. The daemon on the Mac already starts `krill Screen` that way.
+- **On Windows, signing is an obstacle.** Section 6 of the daemon design decided not to get a new signature, which was possible only because what Pitter makes is `.mjs`, which needs no signature. An engine executable we build ourselves breaks this premise. The same section says "decide again if we come to build and distribute the host ourselves".
+- On the Mac, the executable can be started the current way (adhoc signing).
+- Logging out or rebooting ends the engine together with the daemon. For crypto trading that runs 24 hours, what happens to orders and positions in the meantime has to be decided.
 
-## 3. 시장 연결
+## 3. Market connections
 
-### 키 없이 확인한 것
+### Confirmed without a key
 
-| 요청 | 결과 |
+| Request | Result |
 | --- | --- |
-| 업비트 1분 캔들 200개 | 200, 0.08초. 응답 머리에 남은 횟수(`Remaining-Req`)가 온다 |
-| 바이낸스 1분 캔들 1,000개 | 200, 0.11초. 응답 머리에 쓴 가중치가 온다 |
-| 바이낸스 시세 전용 주소 | 200, 0.31초 |
+| Upbit, 200 1-minute candles | 200, 0.08 seconds. The response header has the remaining count (`Remaining-Req`) |
+| Binance, 1,000 1-minute candles | 200, 0.11 seconds. The response header has the weight used |
+| Binance address for market data only | 200, 0.31 seconds |
 
-### 가상자산(공식 문서 조사)
+### Crypto (research in official documents)
 
-근거의 `U-`는 `https://docs.upbit.com/kr/`, `B-`는 `https://github.com/binance/binance-spot-api-docs/blob/master/` 뒤에 붙는 경로다.
+In the evidence, `U-` is a path after `https://docs.upbit.com/kr/`, and `B-` a path after `https://github.com/binance/binance-spot-api-docs/blob/master/`.
 
-| | 업비트 | 바이낸스 Spot |
+| | Upbit | Binance Spot |
 | --- | --- | --- |
-| 모의 환경 | **없다.** 실전 서버의 주문 검증 API뿐이고 체결과 잔고 변화가 없다 | 테스트넷과 Demo Mode 두 가지. 가상 자산으로 체결까지 된다 |
-| 키의 권한 나누기 | 조회, 주문, 출금을 따로 준다 | 거래와 출금을 따로 켠다 |
-| IP 등록 | 필수. 키마다 10개까지, 고정 IP 권장 | 출금 권한에 필수 |
-| 캔들 한 번에 | 200개 | 1,000개 |
-| 시세 요청 제한 | 종류마다 초당 10회 | 가중치 방식. 값은 `exchangeInfo`에서 읽는다 |
-| 주문 요청 제한 | 초당 12회 | 미체결 주문 수로 센다 |
-| 주문 번호 붙이기 | `identifier`. 한 번 쓴 값은 다시 못 쓴다 | `newClientOrderId`. 열려 있는 주문 안에서만 겹치지 않으면 된다 |
-| 체결 알림 | Private WebSocket `myOrder` | User Data Stream `executionReport` |
-| 응답을 못 받았을 때 | 안내를 찾지 못했다 | 실패로 보지 말고 조회하라고 적혀 있다 |
-| 호가 단위와 최소 금액 | 호가 단위는 키 없이, 최소 금액은 키로 읽는다 | 모두 `exchangeInfo`에서 키 없이 읽는다 |
-| 자동 매매 약관 | 금지 조항 없음. 키와 프로그램을 남에게 주거나 팔 수 없다 | 확인하지 못했다 |
+| Paper environment | **None.** Only an order validation API on the live server, with no fills or balance changes | Two: the testnet and Demo Mode. Orders are filled with virtual assets |
+| Splitting key permissions | Viewing, ordering and withdrawing are given separately | Trading and withdrawing are turned on separately |
+| IP registration | Required. Up to 10 per key, fixed IP recommended | Required for the withdrawal permission |
+| Candles at once | 200 | 1,000 |
+| Market data request limit | 10 per second for each kind | By weight. The value is read from `exchangeInfo` |
+| Order request limit | 12 per second | Counted by the number of unfilled orders |
+| Attaching an order number | `identifier`. A value used once cannot be used again | `newClientOrderId`. It only has to be unique among open orders |
+| Fill notifications | Private WebSocket `myOrder` | User Data Stream `executionReport` |
+| When no response arrives | No guidance was found | It says to look it up and not treat it as a failure |
+| Tick size and minimum amount | Tick size without a key, minimum amount with a key | All read from `exchangeInfo` without a key |
+| Terms on automated trading | No clause forbids it. Keys and programs cannot be given or sold to others | Could not be confirmed |
 
-근거: U-`reference/order-test`, U-`reference/auth`, U-`docs/api-key`, U-`reference/rate-limits`, U-`reference/new-order`, U-`reference/websocket-myorder`, `https://www.upbit.com/open_api_agreement`, B-`testnet/general-info.md`, B-`demo-mode/general-info.md`, B-`rest-api.md`, B-`filters.md`, B-`user-data-stream.md`, B-`errors.md`
+Evidence: U-`reference/order-test`, U-`reference/auth`, U-`docs/api-key`, U-`reference/rate-limits`, U-`reference/new-order`, U-`reference/websocket-myorder`, `https://www.upbit.com/open_api_agreement`, B-`testnet/general-info.md`, B-`demo-mode/general-info.md`, B-`rest-api.md`, B-`filters.md`, B-`user-data-stream.md`, B-`errors.md`
 
-설계에 걸리는 것.
+What affects the design.
 
-- **업비트의 주문 번호는 설계 8.3절과 맞는다.** 같은 번호를 다시 보내면 `duplicated_identifier`로 거절된다. 바이낸스는 먼저 낸 주문이 체결된 뒤에는 같은 번호를 다시 받으므로 엔진이 자기 기록으로 막아야 한다.
-- **업비트에는 모의 계좌가 없다.** 설계 7절과 13절은 연결기 시험을 모의 계좌에서만 돌린다고 적었다. 업비트 연결기는 주문 검증 API와 가짜 서버로 시험하고, 체결 흐름은 엔진의 모의 매매(`paper`)로 봐야 한다.
-- **업비트는 고정 IP를 요구한다.** 엔진을 돌릴 기기의 공인 IP가 바뀌면 주문이 거절된다. 엔진을 돌릴 기기를 정할 때 함께 본다.
-- **바이낸스의 제한 값은 문서와 실제가 다르다.** 숫자를 코드에 넣지 않고 `exchangeInfo`에서 읽는다.
-- 바이낸스의 옛 `listenKey` 방식은 2026-02-20에 끝났다. 이 방식을 쓰는 예제를 따르지 않는다.
+- **Upbit's order number matches section 8.3 of the design.** Sending the same number again is rejected with `duplicated_identifier`. Binance accepts the same number again after the earlier order is filled, so the engine has to prevent it with its own records.
+- **Upbit has no paper account.** Sections 7 and 13 of the design say that connector tests run only on paper accounts. The Upbit connector has to be tested with the order validation API and a fake server, and the fill flow has to be looked at with the engine's paper trading (`paper`).
+- **Upbit requires a fixed IP.** If the public IP of the device running the engine changes, orders are rejected. This is considered together with choosing the device that runs the engine.
+- **Binance's limit values differ between the documents and reality.** They are read from `exchangeInfo`, and no numbers are put in the code.
+- Binance's old `listenKey` method ended on 2026-02-20. Examples that use it should not be followed.
 
-### 가상자산 거래소 추가 조사(빗썸, 비트겟, 바이비트, OKX)
+### Further research on crypto exchanges (Bithumb, Bitget, Bybit, OKX)
 
-사용자가 연결 대상에 네 곳을 더해서 같은 날 공식 문서를 더 조사했다. 현물만 봤다. 표의 "실측"은 문서에 없어 공개 주소를 키 없이 한 번 불러 본 값이다.
+The user added four exchanges to connect to, so more official documents were researched on the same day. Only spot was looked at. "Measured" in the table means a value that is not in the documents and came from calling a public address once without a key.
 
-| | 빗썸 | 비트겟 | 바이비트 | OKX |
+| | Bithumb | Bitget | Bybit | OKX |
 | --- | --- | --- | --- | --- |
-| 문서의 기본 세대 | 2.0(문서 v2.1.5). 경로에 `/v1`과 `/v2`가 섞여 있다 | 통합 계정(V3)을 권장한다. 옛 V2는 유지 보수만 한다 | V5 | v5 |
-| 모의 환경 | **없다.** 주문 검증 API도 없다 | 데모 트레이딩. 같은 주소에 머리글 `paptrading: 1` | 테스트넷과 데모. 주소가 따로 있다 | 데모 트레이딩. 같은 주소에 머리글 `x-simulated-trading: 1` |
-| 모의에서 현물 | 해당 없음 | 시세는 응답했다(실측). 주문이 되는지는 확인하지 못했다 | 테스트넷은 문서가 현물을 다룬다. 데모는 명시가 없다 | 명시한 문장을 찾지 못했다 |
-| 키 구성 | 키, 시크릿 | 키, 시크릿, 패스프레이즈 | 키, 시크릿 | 키, 시크릿, 패스프레이즈 |
-| 출금 권한 떼기 | 된다 | 옛 V2는 된다. V3는 확인하지 못했다 | 된다 | 된다 |
-| 키의 권한을 API로 읽기 | 안 된다 | 된다 | 된다 | 된다 |
-| IP 등록 | 필수. 5개까지 | 권장. 60개까지 | 없으면 키가 90일 뒤 만료된다 | 권장. 없으면 14일 안 쓴 거래 키가 만료된다 |
-| 키의 수명 | 1년. 늘릴 수 없다 | 확인하지 못했다 | 위와 같다 | 위와 같다 |
-| 캔들 한 번에 | 200개 | 1,000개. 90일보다 오래된 것은 100개씩 | 1,000개 | 최근 것 300개, 그 이전도 300개씩 |
-| 캔들을 키 없이 | 된다 | 된다 | 된다(실측) | 된다 |
-| 1분봉의 과거(실측) | 확인하지 못했다 | 확인하지 못했다 | BTCUSDT 2022년부터 | BTC-USDT 2018년부터 |
-| 시세 요청 제한 | 종류마다 초당 150회 | 초당 20회 | 5초에 600회 | 2초에 20–40회 |
-| 주문 요청 제한 | 초당 140회 | 초당 10회 | 초당 20회 | 2초에 60회 |
-| 주문 번호 붙이기 | `client_order_id` | `clientOid` | `orderLinkId` | `clOrdId` |
-| 같은 번호를 다시 보내면 | 한 번에 여러 건 보낼 때만 문서에 있다. 한 건일 때는 확인하지 못했다 | **열린 주문과 겹칠 때만 거절한다.** 끝난 주문의 번호는 다시 받는다 | 거절하는 오류가 있다. 얼마 동안인지는 문서에 없다 | **열린 주문과 겹칠 때만 거절한다.** 끝난 주문의 번호는 다시 받는다 |
-| 그 번호로 조회와 취소 | 된다 | 된다 | 된다 | 된다. 같은 번호가 여럿이면 가장 최근 것만 준다 |
-| 체결 알림 | Private WebSocket `myOrder`. 처음 상태를 보내 주지 않는다 | `order`, `fill`. 처음 상태를 보내 주지 않는다 | `order`, `execution` | `orders`. `fills`는 VIP4 이상만 |
-| 응답을 못 받았을 때 | 안내를 찾지 못했다 | 그 번호로 조회하라고 적혀 있다 | 안내를 찾지 못했다 | 성공도 실패도 아니니 확인하라고 적혀 있다 |
-| 거래 규칙 읽기 | 최소 금액은 키로. 수량 자릿수는 찾지 못했다 | 키 없이 모두 | 키 없이 모두(실측) | 키 없이. 최소 금액 필드는 찾지 못했다 |
-| 한국 거주자 | 국내 사업자 | 금지 지역 목록(2026-12-18)에 한국이 없다. 직접 다룬 안내는 찾지 못했다 | **확인하지 못했다.** 본 사이트가 응답하지 않았다 | 파생 상품과 P2P를 제한할 수 있는 지역에 한국이 있다. 현물 제한 문구는 없다 |
-| 자동 매매 약관 | 전용 약관을 읽지 못했다. 서비스 약관은 남을 대신한 거래를 금지한다 | 금지 조항 없음. 데이터 되팔기와 성능 측정 목적의 사용을 금지한다 | 확인하지 못했다 | 남의 계정 운용을 금지한다. 시세는 본인의 거래 용도로만 쓴다 |
+| Default generation in the documents | 2.0 (documents v2.1.5). `/v1` and `/v2` are mixed in the paths | Recommends the unified account (V3). The old V2 is only maintained | V5 | v5 |
+| Paper environment | **None.** No order validation API either | Demo trading. The header `paptrading: 1` on the same address | Testnet and demo. They have separate addresses | Demo trading. The header `x-simulated-trading: 1` on the same address |
+| Spot in the paper environment | Not applicable | Market data responded (measured). Whether orders work could not be confirmed | The documents cover spot on the testnet. For the demo it is not stated | No sentence stating it was found |
+| What a key consists of | Key, secret | Key, secret, passphrase | Key, secret | Key, secret, passphrase |
+| Leaving out the withdrawal permission | Yes | Yes in the old V2. Could not be confirmed for V3 | Yes | Yes |
+| Reading a key's permissions through the API | No | Yes | Yes | Yes |
+| IP registration | Required. Up to 5 | Recommended. Up to 60 | Without it the key expires after 90 days | Recommended. Without it a trading key unused for 14 days expires |
+| Key lifetime | 1 year. Cannot be extended | Could not be confirmed | As above | As above |
+| Candles at once | 200 | 1,000. 100 at a time for those older than 90 days | 1,000 | 300 for recent ones, and 300 at a time before that |
+| Candles without a key | Yes | Yes | Yes (measured) | Yes |
+| How far back 1-minute candles go (measured) | Could not be confirmed | Could not be confirmed | BTCUSDT from 2022 | BTC-USDT from 2018 |
+| Market data request limit | 150 per second for each kind | 20 per second | 600 per 5 seconds | 20–40 per 2 seconds |
+| Order request limit | 140 per second | 10 per second | 20 per second | 60 per 2 seconds |
+| Attaching an order number | `client_order_id` | `clientOid` | `orderLinkId` | `clOrdId` |
+| Sending the same number again | Documented only for sending several at once. Could not be confirmed for a single order | **Rejected only if it overlaps with an open order.** The number of a finished order is accepted again | There is an error that rejects it. The documents do not say for how long | **Rejected only if it overlaps with an open order.** The number of a finished order is accepted again |
+| Looking up and cancelling by that number | Yes | Yes | Yes | Yes. If several have the same number, only the most recent is returned |
+| Fill notifications | Private WebSocket `myOrder`. The initial state is not sent | `order`, `fill`. The initial state is not sent | `order`, `execution` | `orders`. `fills` only for VIP4 and above |
+| When no response arrives | No guidance was found | It says to look it up by that number | No guidance was found | It says it is neither success nor failure and to check |
+| Reading trading rules | Minimum amount with a key. The number of quantity digits was not found | All without a key | All without a key (measured) | Without a key. No minimum amount field was found |
+| Residents of Korea | Domestic operator | Korea is not on the list of prohibited regions (2026-12-18). No guidance that covers it directly was found | **Could not be confirmed.** The main site did not respond | Korea is among the regions where derivatives and P2P may be restricted. There is no text restricting spot |
+| Terms on automated trading | The dedicated terms could not be read. The service terms forbid trading on behalf of others | No clause forbids it. Reselling data and use for measuring performance are forbidden | Could not be confirmed | Operating other people's accounts is forbidden. Market data may be used only for one's own trading |
 
-근거.
+Evidence.
 
-- 빗썸: [API 레퍼런스](https://apidocs.bithumb.com/reference/api-레퍼런스.md), [인증](https://apidocs.bithumb.com/docs/인증-토큰-생성하기.md), [요청 수 제한](https://apidocs.bithumb.com/docs/api-요청-수-제한-안내.md), [주문 요청](https://apidocs.bithumb.com/reference/주문-요청.md), [client_order_id 공지](https://apidocs.bithumb.com/changelog/client-order-id.md), [myOrder](https://apidocs.bithumb.com/reference/내-주문-및-체결-myorder.md), [호출해 보기](https://apidocs.bithumb.com/docs/api-호출해-보기.md)
-- 비트겟(`https://www.bitget.com/docs` 뒤에 붙는 경로): `/uta/Introduction`, `/classic/Introduction`, `/uta/demo-trading/rest-api`, `/uta/quick-start`, `/uta/changelog/2025-10`, `/uta/best-practices-guide`, `/catalog/trading/order-management`, `/catalog/market/market-data`, [금지 지역](https://www.bitget.com/terms/legal/12560603875153), [API 약관](https://www.bitget.com/support/articles/12560603797947)
-- 바이비트(`https://bybit-exchange.github.io/docs` 뒤에 붙는 경로): `/v5/guide`, `/v5/demo`, `/faq`, `/v5/rate-limit`, `/v5/market/kline`, `/v5/order/create-order`, `/v5/error`, `/v5/market/instrument`
-- OKX: [API 문서](https://www.okx.com/docs-v5/en/), [API Agreement](https://www.okx.com/en-us/help/okx-api-agreement), [Risk & Compliance Disclosure](https://www.okx.com/en-us/help/risk-compliance-disclosure)
+- Bithumb: [API reference](https://apidocs.bithumb.com/reference/api-레퍼런스.md), [authentication](https://apidocs.bithumb.com/docs/인증-토큰-생성하기.md), [request limits](https://apidocs.bithumb.com/docs/api-요청-수-제한-안내.md), [placing orders](https://apidocs.bithumb.com/reference/주문-요청.md), [client_order_id notice](https://apidocs.bithumb.com/changelog/client-order-id.md), [myOrder](https://apidocs.bithumb.com/reference/내-주문-및-체결-myorder.md), [trying a call](https://apidocs.bithumb.com/docs/api-호출해-보기.md)
+- Bitget (paths after `https://www.bitget.com/docs`): `/uta/Introduction`, `/classic/Introduction`, `/uta/demo-trading/rest-api`, `/uta/quick-start`, `/uta/changelog/2025-10`, `/uta/best-practices-guide`, `/catalog/trading/order-management`, `/catalog/market/market-data`, [prohibited regions](https://www.bitget.com/terms/legal/12560603875153), [API terms](https://www.bitget.com/support/articles/12560603797947)
+- Bybit (paths after `https://bybit-exchange.github.io/docs`): `/v5/guide`, `/v5/demo`, `/faq`, `/v5/rate-limit`, `/v5/market/kline`, `/v5/order/create-order`, `/v5/error`, `/v5/market/instrument`
+- OKX: [API documents](https://www.okx.com/docs-v5/en/), [API Agreement](https://www.okx.com/en-us/help/okx-api-agreement), [Risk & Compliance Disclosure](https://www.okx.com/en-us/help/risk-compliance-disclosure)
 
-설계에 걸리는 것.
+What affects the design.
 
-- **주문 번호가 중복을 막아 주는 정도가 곳마다 다르다.** 한 번 쓴 번호를 다시 받지 않는 곳은 지금까지 업비트뿐이다. 바이낸스, 비트겟, OKX는 먼저 낸 주문이 끝나면 같은 번호를 다시 받는다. 바로 체결되는 주문을 같은 번호로 다시 보내면 두 번 사게 된다. 엔진은 거래소가 막아 줄 것을 믿지 않고, 다시 보내기 전에 그 번호로 조회해야 한다. 여섯 곳 모두 번호로 조회는 된다.
-- **모의 환경의 모양이 셋이다.** 주소가 따로 있는 곳(바이낸스, 바이비트), 같은 주소에 머리글만 붙이는 곳(비트겟, OKX), 없는 곳(업비트, 빗썸). 머리글 하나로 실전과 모의가 갈리는 곳에서는 설정 실수가 실제 주문이 된다.
-- **키의 모양과 수명이 다르다.** 비트겟과 OKX는 패스프레이즈가 더 있다. 바이비트, OKX, 빗썸의 키는 조건에 따라 만료된다.
-- **체결 알림을 믿을 수 없는 곳이 있다.** 빗썸과 비트겟의 문서는 메시지가 빠질 수 있다고 적는다. 둘 다 구독 직후에 현재 주문을 보내 주지 않는다. 조회로 메워야 한다.
-- **빗썸은 업비트와 같은 계열이지만 그대로 다시 쓸 수 없다.** 서명 방식, 필드 이름, 경로 버전이 다르고 한 버전 안에서도 이름이 섞여 있다. 모의 환경과 주문 검증 API가 모두 없어 문서가 "체결되지 않을 가격으로 실제 주문을 내고 취소하라"고 안내한다.
-- **비트겟은 계정을 통합 계정으로 바꿔야 V3를 쓴다.** 바꾸지 않은 계정이 V3 주문을 쓸 수 있는지는 확인하지 못했다.
-- **기준 통화가 다르다.** 업비트와 빗썸은 원화, 나머지는 USDT다. 한도와 손익을 통화별로 둬야 한다.
+- **How far order numbers prevent duplicates differs by exchange.** So far only Upbit never accepts a used number again. Binance, Bitget and OKX accept the same number again once the earlier order is finished. Sending an order that fills right away again with the same number buys twice. The engine must not rely on the exchange to prevent this and has to look up by that number before sending again. All six allow lookup by number.
+- **Paper environments come in three shapes**: a separate address (Binance, Bybit), a header on the same address (Bitget, OKX), and none (Upbit, Bithumb). Where one header separates live from paper, a mistake in settings becomes a real order.
+- **Keys differ in shape and lifetime.** Bitget and OKX have an extra passphrase. Keys of Bybit, OKX and Bithumb expire under certain conditions.
+- **Some fill notifications cannot be relied on.** The documents of Bithumb and Bitget say that messages can be lost. Neither sends the current orders right after subscribing. Lookups have to fill the gap.
+- **Bithumb is of the same family as Upbit but cannot be reused as is.** The signing method, field names and path versions differ, and names are mixed even within one version. It has neither a paper environment nor an order validation API, and the documents advise to "place a real order at a price that will not fill and cancel it".
+- **Bitget needs the account changed to a unified account to use V3.** Whether an account that has not been changed can use V3 orders could not be confirmed.
+- **The quote currency differs.** Upbit and Bithumb use KRW, the rest USDT. Limits and profit and loss have to be kept per currency.
 
-### 업비트와 함께 만들 해외 한 곳
+### The overseas exchange to build together with Upbit
 
-사용자가 T1부터 업비트와 해외 한 곳을 함께 만들기로 했다. 어느 곳인지는 정하지 않았다.
+The user decided to build Upbit and one overseas exchange together from T1. Which one has not been decided.
 
-| | 바이낸스 | 비트겟 | 바이비트 | OKX |
+| | Binance | Bitget | Bybit | OKX |
 | --- | --- | --- | --- | --- |
-| 모의에서 현물 주문과 체결 | 문서에 있다(테스트넷, Demo Mode) | 확인하지 못했다 | 테스트넷은 문서가 다룬다 | 확인하지 못했다 |
-| 1분봉의 과거(실측) | 2017년부터 | 확인하지 못했다 | 2022년부터 | 2018년부터 |
-| 거래 규칙을 키 없이 | 모두 | 모두 | 모두 | 최소 금액 필드를 찾지 못했다 |
-| 한국 거주자 이용 | 확인하지 못했다 | 금지 목록에 없다 | 확인하지 못했다 | 현물 제한 문구 없음 |
+| Spot orders and fills in the paper environment | Documented (testnet, Demo Mode) | Could not be confirmed | The documents cover it on the testnet | Could not be confirmed |
+| How far back 1-minute candles go (measured) | From 2017 | Could not be confirmed | From 2022 | From 2018 |
+| Trading rules without a key | All | All | All | No minimum amount field was found |
+| Use by residents of Korea | Could not be confirmed | Not on the prohibited list | Could not be confirmed | No text restricting spot |
 
-**제안: 바이낸스.** 모의 환경에서 현물 주문이 체결까지 된다고 문서에 적힌 곳이고, 분봉이 가장 오래됐고, 응답을 못 받았을 때의 처리를 문서가 가장 분명히 적는다. 업비트와 모양이 가장 달라서(USDT, 가중치 제한, 열린 주문 안에서만 가리는 주문 번호) 연결기 구조를 한 곳에 치우치지 않게 하려는 목적에도 맞는다. 다만 한국 거주자의 이용 조건을 문서로 확인하지 못했다. 계정을 이미 쓰고 있는지에 따라 사용자가 정한다.
+**Proposal: Binance.** Its documents say spot orders are filled in the paper environment, its minute candles go back the furthest, and its documents state most clearly what to do when no response arrives. It also differs the most from Upbit (USDT, weight limits, order numbers checked only among open orders), which serves the aim of not tilting the connector structure toward one exchange. The conditions for residents of Korea could not be confirmed in documents, though. The user decides, depending on whether they already use an account.
 
-### 국내·해외 주식(공식 문서 조사)
+### Domestic and overseas stocks (research in official documents)
 
-| | 한국투자증권 | 키움증권 REST API |
+| | Korea Investment & Securities | Kiwoom Securities REST API |
 | --- | --- | --- |
-| 모의투자 | 있다. 모의용 키와 주소가 따로 있다 | 있다. 모의투자를 따로 신청하고 모의용 키를 받는다 |
-| 운영체제 | 제한 없음. 공식 예제가 macOS와 Linux를 함께 다룬다 | 공식 저장소가 macOS, Linux, Windows를 모두 지원한다고 적는다 |
-| IP 등록 | 필요 없다 | **필요하다.** 10개까지 |
-| 토큰 | 24시간. 1분에 한 번만 발급된다 | 24시간 |
-| 요청 제한 | 실전 초당 18건, **모의 초당 1건**. 새 실전 키는 첫 3일 동안 초당 3건 | TR마다 다르다. 주문 초당 5회, 국내 시세 초당 3회 |
-| 과거 분봉 | 한 번에 120건, 최대 1년, 1분봉만. **모의에서는 안 된다** | 1분부터 60분까지. 한 번에 받는 개수와 과거 범위는 확인하지 못했다 |
-| 일봉 | 한 번에 100건 | 개수와 범위는 확인하지 못했다 |
-| 실시간 시세 | WebSocket(`ws`만 된다). 키 하나에 연결 하나, 등록 41건까지 | WebSocket(`wss`). 200종목까지 |
-| 국내 주문 | 지정가, 시장가, 조건부, IOC·FOK, 시간외 등 | 같은 수준 |
-| 미국 주문 | 된다. 매수 시장가가 없다. 모의는 지정가만 | 된다. 매수 시장가가 있다 |
-| 주문 번호 붙이기 | **개인용으로는 없다** | **없다** |
-| 체결 알림 | WebSocket 체결통보(암호화) | WebSocket 주문체결 |
-| 미국 실시간 시세 | 신청 없이 무료 실시간 | 신청 없이 무료 실시간 |
-| 모의에서 안 되는 것 | 과거 분봉, 해외 분봉과 실시간 시세, NXT | NXT 매매. 그 밖의 목록은 확인하지 못했다 |
-| 자동 매매 약관 | 금지 조항 없음. 키를 빌려주거나 시세를 남에게 줄 수 없다 | 금지 조항 없음. 같은 제한이 있다 |
+| Paper trading | Yes. It has separate keys and addresses for paper trading | Yes. You apply for paper trading separately and get keys for it |
+| Operating system | No limit. The official examples cover both macOS and Linux | The official repository says it supports macOS, Linux and Windows |
+| IP registration | Not needed | **Needed.** Up to 10 |
+| Token | 24 hours. Issued only once per minute | 24 hours |
+| Request limit | 18 per second live, **1 per second in paper**. A new live key has 3 per second for the first 3 days | Differs by TR. 5 orders per second, 3 domestic market data requests per second |
+| Past minute candles | 120 at once, up to 1 year, 1-minute candles only. **Not available in paper** | From 1 to 60 minutes. The number at once and how far back could not be confirmed |
+| Daily candles | 100 at once | The number and range could not be confirmed |
+| Live market data | WebSocket (only `ws`). One connection per key, up to 41 registrations | WebSocket (`wss`). Up to 200 symbols |
+| Domestic orders | Limit, market, conditional, IOC and FOK, after hours and so on | About the same |
+| US orders | Yes. No market buy orders. Only limit orders in paper | Yes. Market buy orders are available |
+| Attaching an order number | **Not for personal use** | **None** |
+| Fill notifications | WebSocket fill notice (encrypted) | WebSocket order fills |
+| Live US market data | Free and live without applying | Free and live without applying |
+| Not available in paper | Past minute candles, overseas minute candles and live market data, NXT | NXT trading. The rest of the list could not be confirmed |
+| Terms on automated trading | No clause forbids it. Keys cannot be lent, nor market data given to others | No clause forbids it. The same limits apply |
 
-근거.
+Evidence.
 
-- 한국투자증권: [공식 저장소](https://github.com/koreainvestment/open-trading-api), [API 문서](https://apiportal.koreainvestment.com/apiservice-apiservice), [호출 유량 안내](https://apiportal.koreainvestment.com/community/10000000-0000-0011-0000-000000000001/post/d0d1a83f-6f8d-4437-9700-6d26702fd989), [신규 고객 호출 제한](https://apiportal.koreainvestment.com/community/10000000-0000-0011-0000-000000000001/post/c1113824-17c7-47a7-b7b8-8880506a847c), [IP 정책](https://apiportal.koreainvestment.com/community/10000000-0000-0011-0000-000000000002/post/691e2917-3eb9-486b-b94c-9630a5c186c6), [이용 약관](https://apiportal.koreainvestment.com/api/terms/public?termsType=MARKET)
-- 키움증권: [서비스 이용안내](https://openapi.kiwoom.com/intro/serviceInfo), [모의투자 이용안내](https://openapi.kiwoom.com/intro/mockInvestInfo), [API 가이드](https://openapi.kiwoom.com/guide/apiguide), [공식 저장소](https://github.com/Kiwoom-Securities/Kiwoom-REST-API), [이용약관](https://download.kiwoom.com/deploy/AG001/pdf/AG001_110.pdf)
-- 키움의 공지와 FAQ는 사이트가 자동 접근을 막아 제목만 읽었다. 그래서 키움 쪽에 확인하지 못한 항목이 많다.
+- Korea Investment & Securities: [official repository](https://github.com/koreainvestment/open-trading-api), [API documents](https://apiportal.koreainvestment.com/apiservice-apiservice), [guide to call rates](https://apiportal.koreainvestment.com/community/10000000-0000-0011-0000-000000000001/post/d0d1a83f-6f8d-4437-9700-6d26702fd989), [call limits for new customers](https://apiportal.koreainvestment.com/community/10000000-0000-0011-0000-000000000001/post/c1113824-17c7-47a7-b7b8-8880506a847c), [IP policy](https://apiportal.koreainvestment.com/community/10000000-0000-0011-0000-000000000002/post/691e2917-3eb9-486b-b94c-9630a5c186c6), [terms of use](https://apiportal.koreainvestment.com/api/terms/public?termsType=MARKET)
+- Kiwoom Securities: [service guide](https://openapi.kiwoom.com/intro/serviceInfo), [paper trading guide](https://openapi.kiwoom.com/intro/mockInvestInfo), [API guide](https://openapi.kiwoom.com/guide/apiguide), [official repository](https://github.com/Kiwoom-Securities/Kiwoom-REST-API), [terms of use](https://download.kiwoom.com/deploy/AG001/pdf/AG001_110.pdf)
+- For Kiwoom's notices and FAQ, only the titles were read because the site blocks automated access. That is why many Kiwoom items could not be confirmed.
 
-설계에 걸리는 것.
+What affects the design.
 
-- **두 증권사 모두 주문에 고유 번호를 붙일 수 없다.** 설계 8.3절은 이 경우 "보내기 전에 기록하고, 보낸 뒤 조회로 확인한다"고 적었다. 주식에서는 이것이 예외가 아니라 기본 길이 된다. 응답을 못 받은 주문을 조회로 가려내는 방법(시각, 종목, 수량, 가격으로 맞추기)을 T4 전에 따로 설계해야 한다.
-- **한국투자증권의 모의는 초당 1건이고 과거 분봉을 주지 않는다.** 모의 계좌로는 주문 흐름만 시험할 수 있다. 백테스트용 분봉은 실전 키로 받아야 하고, 그것도 최대 1년이다. 더 긴 분봉은 다른 곳에서 구해야 한다.
-- **실시간 등록이 41건(한국투자증권)이나 200종목(키움)으로 막힌다.** 감시할 종목 수의 상한이 여기서 정해진다.
-- **한국투자증권의 실시간 연결은 암호화되지 않은 `ws`다.** 체결통보 내용은 따로 암호화되어 온다. 엔진을 돌리는 기기의 망을 믿을 수 있어야 한다.
-- **키움은 고정 IP를 요구하고 한국투자증권은 요구하지 않는다.**
+- **Neither broker lets you attach a unique number to an order.** Section 8.3 of the design says that in this case the engine will "record before sending, and confirm by lookup after sending". For stocks this becomes the normal path, not an exception. How to identify an order with no response by lookup (matching time, symbol, quantity and price) has to be designed separately before T4.
+- **Paper trading at Korea Investment & Securities allows 1 request per second and gives no past minute candles.** Only the order flow can be tested with a paper account. Minute candles for backtests have to be fetched with a live key, and even those go back at most 1 year. Longer minute data has to be found elsewhere.
+- **Live registration is capped at 41 (Korea Investment & Securities) or 200 symbols (Kiwoom).** This sets the upper limit on the number of symbols to watch.
+- **The live connection of Korea Investment & Securities is unencrypted `ws`.** Fill notices arrive separately encrypted. The network of the device that runs the engine has to be trustworthy.
+- **Kiwoom requires a fixed IP, and Korea Investment & Securities does not.**
 
-### 첫 연결기 제안
+### Proposal for the first connectors
 
-문서로 본 것만으로 고른다. 실제 접속은 하지 않았다.
+The choice is based only on documents. No actual connection was made.
 
-| 시장 | 제안 | 이유 |
+| Market | Proposal | Reason |
 | --- | --- | --- |
-| 가상자산 | 업비트 | 주문 번호를 다시 쓸 수 없어 중복 주문을 거래소가 막아 준다. 약관에 금지 조항이 없다. 모의 계좌가 없는 것은 약점이다 |
-| 국내·해외 주식 | 한국투자증권 | IP 등록이 필요 없고, 문서와 공지를 모두 읽을 수 있었고, 모의에서 안 되는 것이 문서에 나와 있다 |
+| Crypto | Upbit | Order numbers cannot be reused, so the exchange prevents duplicate orders. The terms have no clause forbidding it. The lack of a paper account is a weakness |
+| Domestic and overseas stocks | Korea Investment & Securities | No IP registration is needed, all documents and notices could be read, and the documents state what is not available in paper trading |
 
-**세 시장 가운데 처음은 가상자산(업비트)을 제안한다.** 키 없이 과거 분봉을 2017년 것까지 받을 수 있어 T1(차트)과 T2(백테스트)를 키 없이 시작할 수 있다. 24시간 열려 있어 장 시간을 기다리지 않고 시험한다. 주식은 과거 분봉이 1년으로 막히고 실전 키가 있어야 한다.
+**Of the three markets, crypto (Upbit) is proposed as the first.** Past minute candles back to 2017 can be fetched without a key, so T1 (charts) and T2 (backtests) can start without a key. It is open 24 hours, so tests need not wait for market hours. For stocks, past minute candles are capped at 1 year and a live key is needed.
 
-바이낸스는 테스트넷이 있어 시험하기는 가장 좋다. 한국 거주자의 이용 조건을 확인하지 못해 이때는 제안에서 뺐다. 그 뒤 사용자가 업비트와 해외 한 곳을 함께 만들기로 해서 위 절에서 다시 비교했다.
+Binance has a testnet and is the best for testing. It was left out of the proposal at this point because the conditions for residents of Korea could not be confirmed. The user then decided to build Upbit and one overseas exchange together, so they were compared again in the section above.
 
-## 4. 확인하지 못한 것
+## 4. Not confirmed
 
-- 모의 계좌에 붙어 주문을 내고 체결을 받는 일. 키가 필요하다.
-- 엔진을 맥미니나 Windows 파일서버에서 실제로 돌리는 일.
-- 직접 빌드한 실행 파일이 스마트 앱 컨트롤이 켜진 Windows에서 실행되는지.
-- 차트를 모바일 앱의 WebView에 넣었을 때의 속도와 터치. 이번에는 브라우저에서 폰 크기로만 봤다.
-- 한국 거주자의 바이낸스 이용 조건과 바이낸스 이용약관의 자동 매매 조항. 공식 안내를 찾지 못했다.
-- 바이비트의 약관과 제한 국가. 본 사이트가 응답하지 않았다.
-- 비트겟과 OKX의 데모에서 현물 주문이 되는지. 바이비트의 주문 번호가 얼마 동안 고유해야 하는지. 빗썸에서 한 건 주문의 번호를 다시 보냈을 때의 응답.
-- 빗썸의 Open API 전용 약관. 키를 발급하는 화면에 있어 로그인이 필요하다.
-- 키움증권의 분봉·일봉 개수와 과거 범위, 실전과 모의의 요청 제한 차이, 실시간 200종목을 세는 방식.
-- 한국투자증권의 토큰 발급 제한. 공지 하나는 1분에 한 번, 다른 하나는 1초에 한 건이라고 적는다.
-- 분봉을 얼마나 과거까지 주는지. 두 거래소 모두 문서에 없다. 한 종목씩 요청해 보니 업비트 KRW-BTC는 2017-09-25, 바이낸스 BTCUSDT는 2017-08-17까지 나왔다.
+- Connecting to a paper account, placing orders and receiving fills. A key is needed.
+- Actually running the engine on the remote Mac or the Windows host.
+- Whether an executable we build ourselves runs on Windows with Smart App Control on.
+- Speed and touch when the chart is in a WebView of the mobile app. This time it was viewed only in a browser at phone size.
+- The conditions for residents of Korea at Binance, and the clause on automated trading in its terms. No official guidance was found.
+- Bybit's terms and restricted countries. The main site did not respond.
+- Whether spot orders work in the demos of Bitget and OKX. How long an order number has to stay unique at Bybit. The response at Bithumb when the number of a single order is sent again.
+- Bithumb's dedicated Open API terms. They are on the screen for issuing keys, which needs a sign-in.
+- Kiwoom's number and range of minute and daily candles, the difference in request limits between live and paper, and how the 200 live symbols are counted.
+- The limit on issuing tokens at Korea Investment & Securities. One notice says once per minute, and another says one per second.
+- How far back minute candles are provided. Neither exchange documents it. Requests for one symbol each returned data back to 2017-09-25 for KRW-BTC at Upbit and 2017-08-17 for BTCUSDT at Binance.
 
-## 5. 시험을 다시 돌리려면
+## 5. How to run the tests again
 
 ```sh
-# 엔진 연결
+# engine connection
 cd spikes/trading-probe/engine && cargo build --release && node client.mjs
 
-# 차트(저장소의 Playwright를 쓴다. 서버를 띄우지 않는다)
+# charts (uses the Playwright in the repository; starts no server)
 cd spikes/trading-probe/chart && npm install && node measure.mjs && node measure-kline.mjs && node cost.mjs && node measure-kline-engine.mjs
 ```
 
-엔진 시험은 47930 포트를 쓴다. 스크립트가 띄운 엔진은 스크립트가 끝낸다.
+The engine test uses port 47930. The script ends the engine it started.
