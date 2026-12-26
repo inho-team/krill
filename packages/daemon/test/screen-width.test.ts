@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { Screen } from '../src/screen.js'
 
-/** 글을 쓰고 이어서 물은 커서 위치의 칸. */
+/** The column of the cursor position queried right after writing the text. */
 async function column(text: string): Promise<number> {
   const screen = new Screen(40, 5)
   const replies: string[] = []
@@ -11,7 +11,7 @@ async function column(text: string): Promise<number> {
   return Number(/;(\d+)R$/.exec(replies[0]!)![1])
 }
 
-test('이모지와 한글을 두 칸으로 재고, ZWJ로 이은 이모지는 한 글자로 센다', async () => {
+test('measures emoji and Korean characters as two columns, and counts emoji joined with ZWJ as one character', async () => {
   expect(await column('ab')).toBe(3)
   expect(await column('한')).toBe(3)
   expect(await column('🚀')).toBe(3)

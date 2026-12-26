@@ -8,7 +8,7 @@ import { encodeWire, WireReader } from '../src/screen-module/wire.js'
 export type Hello = { screen: boolean; input: boolean; width: number; height: number }
 const GRANTED: Hello = { screen: true, input: true, width: 1920, height: 1080 }
 
-/** `krill Screen` 대신 소켓에 붙어, 받은 JSON을 모으고 시킨 프레임을 보낸다. */
+/** Connects to the socket in place of `krill Screen`, collects the JSON it receives and sends the frames it is told to. */
 export class FakeHelper {
   readonly got: { type: string; [key: string]: unknown }[] = []
   closed = false
@@ -37,7 +37,7 @@ export class FakeHelper {
   hello(hello: Partial<Hello> = {}): void {
     this.json({ type: 'hello', v: 1, ...GRANTED, ...hello })
   }
-  /** kind마다 한 장씩 보낸다. */
+  /** Sends one frame per kind. */
   frames(...kinds: (1 | 2 | 3 | 4)[]): void {
     for (const kind of kinds) this.raw(encodeWire(2, encodeDeviceFrame(kind, 1920, 1080, 0, Buffer.from([kind]))))
   }
@@ -51,14 +51,14 @@ export class FakeHelper {
 
 export const readToken = (dir: string) => readFileSync(join(dir, 'screen-token'), 'utf8')
 
-/** 부르면 바로 `FakeHelper`를 붙이는 launcher. hello는 띄울 때마다 새로 읽는다. */
+/** A launcher that attaches a `FakeHelper` as soon as it is called. hello is read anew at each start. */
 export class FakeLauncher implements ScreenLauncher {
   starts = 0
   stops = 0
   hello: Partial<Hello> = {}
   readonly helpers: FakeHelper[] = []
 
-  /** run을 주면 기본 동작(인증하고 hello) 대신 그것을 실행한다. */
+  /** If run is given, it runs instead of the default behavior (authenticate and send hello). */
   constructor(
     private readonly dir: string,
     private readonly run?: () => Promise<void>,
@@ -66,7 +66,7 @@ export class FakeLauncher implements ScreenLauncher {
 
   get last(): FakeHelper {
     const helper = this.helpers.at(-1)
-    if (!helper) throw new Error('띄운 앱이 없다')
+    if (!helper) throw new Error('No app has been started')
     return helper
   }
   async start(): Promise<void> {

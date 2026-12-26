@@ -48,7 +48,7 @@ async function start(onFinished: OnFinished, over: { pingMs?: number } = {}) {
   return { dir, daemon, clients, url, id, token, connect, logs }
 }
 
-/** Pitter 서버처럼 붙어 터미널마다 화면을 그린다. */
+/** Attaches like a Pitter server and draws a screen for each terminal. */
 async function client(port: number, token: string, onFinished: OnFinished) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`, { headers: { authorization: `Bearer ${token}` } })
   onFinished(() => ws.terminate())
@@ -73,7 +73,7 @@ async function client(port: number, token: string, onFinished: OnFinished) {
     send({ ...m, reqId: id })
     return await waitFor(() => {
       const r = ofType('reply').find((x) => x.reqId === id)
-      if (!r) throw new Error('답이 없다')
+      if (!r) throw new Error('no reply')
       return r
     })
   }
@@ -85,7 +85,7 @@ async function client(port: number, token: string, onFinished: OnFinished) {
     closed: () => closed,
     create: async (cwd: string) => {
       const r = await ask({ type: 'create', cwd, worktreeId: 'w1', cols: 80, rows: 24 })
-      if (!r.ok || !r.session) throw new Error(`만들지 못했다: ${r.ok ? '' : r.message}`)
+      if (!r.ok || !r.session) throw new Error(`Could not create: ${r.ok ? '' : r.message}`)
       return r.session
     },
     text: async (id: string) => plainText(await screens.get(id)!.snapshot()),
@@ -96,19 +96,19 @@ const upgrade = (url: string, headers: Record<string, string>) =>
   new Promise<number>((ok, fail) => {
     const ws = new WebSocket(url.replace('http', 'ws'), { headers })
     ws.on('unexpected-response', (_q, r) => ok(r.statusCode!))
-      .on('open', () => fail(new Error('열렸다')))
+      .on('open', () => fail(new Error('opened')))
       .on('error', () => undefined)
   })
 
-test('등록 코드 문자열을 만들고 읽는다', () => {
+test('makes and reads the pairing code string', () => {
   const code = { address: '100.64.0.1', port: 47810, secret: 'AbC-_123' }
   expect(decodeCode(encodeCode(code))).toEqual(code)
   expect(decodeCode(`  ${encodeCode(code)}\n`)).toEqual(code)
   for (const bad of ['', 'orca://pair?x', 'krill-daemon://1.2.3.4/x', 'krill-daemon://1.2.3.4:99999/abc'])
-    expect(() => decodeCode(bad)).toThrow('Pitter 데몬 등록 코드가 아니다')
+    expect(() => decodeCode(bad)).toThrow('Not a Pitter daemon pairing code')
 })
 
-test('토큰이 없거나 브라우저가 보낸 요청은 거절한다', async ({ onTestFinished }) => {
+test('refuses requests without a token or sent by a browser', async ({ onTestFinished }) => {
   const { url, token, clients } = await start(onTestFinished)
   expect(await upgrade(`${url}/v1/ws`, {})).toBe(401)
   expect(await upgrade(`${url}/v1/ws`, { authorization: 'Bearer x' })).toBe(401)
@@ -121,7 +121,7 @@ test('토큰이 없거나 브라우저가 보낸 요청은 거절한다', async 
   expect(fromPage.status).toBe(403)
 })
 
-test('코드로 토큰을 받고 스스로 해제한다', async ({ onTestFinished }) => {
+test('receives a token with the code and revokes itself', async ({ onTestFinished }) => {
   const { url, clients } = await start(onTestFinished)
   const claim = (code: string) => fetch(`${url}/v1/claim`, { method: 'POST', body: JSON.stringify({ code }) })
   const code = clients.createCode()
@@ -135,7 +135,7 @@ test('코드로 토큰을 받고 스스로 해제한다', async ({ onTestFinishe
   expect(clients.verify(token)).toBeUndefined()
 })
 
-test('연결 둘이 같은 터미널을 쓰고, 한쪽이 끊겨도 계속된다', async ({ onTestFinished }) => {
+test('two connections share one terminal, and it continues when one of them drops', async ({ onTestFinished }) => {
   const { dir, connect } = await start(onTestFinished)
   const [a, b] = [await connect(), await connect()]
   await waitFor(() => expect(b.ofType('hello')).toHaveLength(1))
@@ -153,7 +153,9 @@ test('연결 둘이 같은 터미널을 쓰고, 한쪽이 끊겨도 계속된다
   await waitFor(async () => expect(await b.text(s.id)).toContain('still-2'))
 })
 
-test('읽지 않는 연결이 있어도 다른 연결은 다 받고, 다시 읽으면 따라잡는다', async ({ onTestFinished }) => {
+test('even with a connection that is not reading, the others receive everything, and it catches up once it reads again', async ({
+  onTestFinished,
+}) => {
   const { dir, connect } = await start(onTestFinished)
   const [slow, fast] = [await connect(), await connect()]
   const s = await fast.create(dir)
@@ -169,7 +171,9 @@ test('읽지 않는 연결이 있어도 다른 연결은 다 받고, 다시 읽�
   expect(slow.closed()).toBeUndefined()
 })
 
-test('끝난 터미널은 마지막 화면과 종료를 주고, 없는 터미널은 없다고 한다', async ({ onTestFinished }) => {
+test('an ended terminal gives its last screen and the exit, and a missing terminal is reported as gone', async ({
+  onTestFinished,
+}) => {
   const { dir, connect } = await start(onTestFinished)
   const a = await connect()
   const s = await a.create(dir)
@@ -184,27 +188,32 @@ test('끝난 터미널은 마지막 화면과 종료를 주고, 없는 터미널
   await waitFor(() => expect(a.ofType('sessions').at(-1)?.sessions).toEqual([]))
 })
 
-test('잘못된 요청은 그 요청만 실패한다', async ({ onTestFinished }) => {
+test('an invalid request fails only that request', async ({ onTestFinished }) => {
   const { dir, connect } = await start(onTestFinished)
   const a = await connect()
   expect(await a.ask({ type: 'create', cwd: dir, cols: 1, rows: 24 })).toMatchObject({ ok: false })
-  expect(await a.ask({ type: 'create', cwd: join(dir, '없는 폴더'), cols: 80, rows: 24 })).toMatchObject({ ok: false })
-  expect(await a.ask({ type: '모름' })).toMatchObject({ ok: false, message: expect.stringContaining('모르는 메시지') })
-  a.ws.send('{깨짐')
-  a.send({ type: 'input', id: '없음', data: 'x' })
-  a.send({ type: 'detach', id: '없음' })
+  expect(await a.ask({ type: 'create', cwd: join(dir, 'missing folder'), cols: 80, rows: 24 })).toMatchObject({
+    ok: false,
+  })
+  expect(await a.ask({ type: 'unknown' })).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('Unknown message'),
+  })
+  a.ws.send('{broken')
+  a.send({ type: 'input', id: 'missing', data: 'x' })
+  a.send({ type: 'detach', id: 'missing' })
   expect((await a.create(dir)).alive).toBe(true)
   expect(a.closed()).toBeUndefined()
 })
 
-test('뗀 터미널의 출력은 오지 않는다', async ({ onTestFinished }) => {
+test('output of a detached terminal does not arrive', async ({ onTestFinished }) => {
   const { dir, connect } = await start(onTestFinished)
   const [a, b] = [await connect(), await connect()]
   const s = await a.create(dir)
   let seen = 0
   b.ws.on('message', (raw) => (seen += String(raw).includes('"type":"data"') ? 1 : 0))
   for (const c of [a, b]) c.send({ type: 'attach', id: s.id })
-  // 스냅샷을 기다리는 사이에 떼도 떨어져야 한다.
+  // Detaching while waiting for the snapshot must work too.
   b.send({ type: 'detach', id: s.id })
   await waitFor(() => expect(a.ofType('snapshot')).toHaveLength(1))
   a.send({ type: 'input', id: s.id, data: printLine('one', '-1') })
@@ -212,18 +221,18 @@ test('뗀 터미널의 출력은 오지 않는다', async ({ onTestFinished }) =
   expect(seen).toBe(0)
 })
 
-test('해제하면 열린 연결도 곧 끊긴다', async ({ onTestFinished }) => {
+test('revoking also drops open connections soon', async ({ onTestFinished }) => {
   const { clients, id, connect } = await start(onTestFinished)
   const a = await connect()
   clients.revoke(id)
   await waitFor(() => expect(a.closed()).toBe(4401), 3000)
 })
 
-test('해제한 연결이 닫기에 답하지 않아도 2초 안에 끊는다', async ({ onTestFinished }) => {
+test('drops a revoked connection within 2 seconds even if it does not answer the close', async ({ onTestFinished }) => {
   const { dir, clients, id, connect } = await start(onTestFinished)
   mkdirSync(join(dir, 'sessions'), { recursive: true })
   const a = await connect()
-  // 읽지 않으면 닫기에도 답하지 않는다.
+  // If it does not read, it does not answer the close either.
   a.ws.pause()
   clients.revoke(id)
   await new Promise((r) => setTimeout(r, 2500))
@@ -232,7 +241,7 @@ test('해제한 연결이 닫기에 답하지 않아도 2초 안에 끊는다', 
   expect(readdirSync(join(dir, 'sessions'))).toEqual([])
 })
 
-/** ping에 스스로 답하지 않는 연결. */
+/** A connection that does not answer pings by itself. */
 async function mute(port: number, token: string, onFinished: OnFinished) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`, {
     headers: { authorization: `Bearer ${token}` },
@@ -245,12 +254,14 @@ async function mute(port: number, token: string, onFinished: OnFinished) {
   return { ws, state }
 }
 
-test('출력이 밀려 ping 답이 늦은 연결은 두고, 답이 없는 연결은 끊는다', async ({ onTestFinished }) => {
+test('keeps a connection whose ping reply is late because of backed-up output, and drops one that does not reply', async ({
+  onTestFinished,
+}) => {
   const pingMs = 1000
   const { daemon, token } = await start(onTestFinished, { pingMs })
   const late = await mute(daemon.port, token, onTestFinished)
   const dead = await mute(daemon.port, token, onTestFinished)
-  // 한 번 걸러 답한다. 답이 늘 다음 ping 뒤에 간다.
+  // Answers every other time. The reply always goes out after the next ping.
   let pings = 0
   late.ws.on('ping', () => ++pings % 2 === 0 && late.ws.pong())
   await waitFor(() => expect(dead.state.closed).toBe(true))
@@ -258,7 +269,9 @@ test('출력이 밀려 ping 답이 늦은 연결은 두고, 답이 없는 연결
   expect(late.state.closed).toBe(false)
 })
 
-test('등록 목록을 읽지 못하면 그 연결만 거절하고 데몬은 계속 돈다', async ({ onTestFinished }) => {
+test('if the registration list cannot be read, refuses only that connection and the daemon keeps running', async ({
+  onTestFinished,
+}) => {
   const { dir, url, token, logs } = await start(onTestFinished)
   const file = join(dir, 'clients.json')
   const good = readFileSync(file)
@@ -272,14 +285,14 @@ test('등록 목록을 읽지 못하면 그 연결만 거절하고 데몬은 계
   await new Promise((ok, fail) => ws.once('open', ok).once('error', fail))
 })
 
-test('호스트를 잃으면 연결을 닫고 새 호스트로 다시 시작한다', async ({ onTestFinished }) => {
+test('if the host is lost, closes the connections and restarts with a new host', async ({ onTestFinished }) => {
   const { dir, connect } = await start(onTestFinished)
   const a = await connect()
   const s = await a.create(dir)
   a.send({ type: 'attach', id: s.id })
   a.send({ type: 'input', id: s.id, data: printLine('last', '-1') })
   await waitFor(async () => expect(await a.text(s.id)).toContain('last-1'))
-  // 이 시험이 띄운 호스트다.
+  // This is the host started by this test.
   const saved = JSON.parse(readFileSync(join(dir, 'sessions', s.id, 'session.json'), 'utf8')) as { hostPid: number }
   process.kill(saved.hostPid, 'SIGTERM')
   await waitFor(() => expect(isAlive(saved.hostPid)).toBe(false))
@@ -289,7 +302,7 @@ test('호스트를 잃으면 연결을 닫고 새 호스트로 다시 시작한�
   expect((await b.create(dir)).alive).toBe(true)
 })
 
-test('이미 쓰는 포트면 다른 포트로 옮기지 않고 실패한다', async ({ onTestFinished }) => {
+test('if the port is in use, fails instead of moving to another port', async ({ onTestFinished }) => {
   const { daemon } = await start(onTestFinished)
   const dir = testDir()
   onTestFinished(() => cleanup(dir))
@@ -298,31 +311,31 @@ test('이미 쓰는 포트면 다른 포트로 옮기지 않고 실패한다', a
   )
 })
 
-test.skipIf(win)('계속 쏟아지는 출력 중에도 Ctrl+C가 먹는다', async ({ onTestFinished }) => {
+test.skipIf(win)('Ctrl+C works even while output keeps pouring out', async ({ onTestFinished }) => {
   const { dir, connect } = await start(onTestFinished)
   const a = await connect()
   const s = await a.create(dir)
   a.send({ type: 'attach', id: s.id })
-  // 짧은 명령을 되풀이하는 반복문은 sh가 인터럽트를 놓칠 때가 있어 프로세스 하나로 쏟아 낸다.
+  // In a loop repeating short commands sh sometimes misses the interrupt, so one process produces the flood.
   a.send({ type: 'input', id: s.id, data: 'yes n20.\n' })
   await waitFor(async () => expect(await a.text(s.id)).toContain('n20.'))
   a.send({ type: 'input', id: s.id, data: '\x03' })
-  // 인터럽트는 그때까지 쌓인 입력을 버리므로 프롬프트가 돌아올 때까지 기다린다.
+  // The interrupt discards the input queued so far, so wait until the prompt returns.
   await waitFor(async () => expect(await a.text(s.id)).toMatch(/\^C[^]*\$$/))
   a.send({ type: 'input', id: s.id, data: printLine('after', '-1') })
   await waitFor(async () => expect(await a.text(s.id)).toContain('after-1'))
 })
 
-test('첫 시작 도중 호스트를 잃으면 프로세스가 끝난다', async ({ onTestFinished }) => {
+test('if the host is lost during the first start, the process ends', async ({ onTestFinished }) => {
   const dir = testDir()
   mkdirSync(dir, { recursive: true })
-  // hello에는 답하고, 세션을 되살리는 다음 요청에서 사라지는 호스트.
+  // A host that answers hello but disappears at the next request, which restores the sessions.
   const host = createServer((socket) => {
     const decoder = new FrameDecoder()
     socket.on('error', () => undefined)
     socket.on('data', (chunk) => {
       const bytes = Buffer.from(chunk)
-      // 데몬이 보내는 JSON(0x01)을 이벤트(0x81)로 읽는다.
+      // Reads the JSON sent by the daemon (0x01) as an event (0x81).
       bytes.writeUInt8(0x81, 4)
       for (const frame of decoder.push(bytes)) {
         const { id, op } = (frame as { value: { id: number; op: string } }).value
@@ -341,14 +354,14 @@ test('첫 시작 도중 호스트를 잃으면 프로세스가 끝난다', async
   await new Promise<void>((r) => host.listen(hostAddress(dir).endpoint, r))
   onTestFinished(() => cleanup(dir))
   const logs: string[] = []
-  const started = startDaemon({ dir, binary: join(dir, '없음'), port: 0, log: (line) => logs.push(line) })
+  const started = startDaemon({ dir, binary: join(dir, 'missing'), port: 0, log: (line) => logs.push(line) })
   await expect(started).rejects.toThrow()
-  // 다시 시작하는 일이 남으면 포트 없는 데몬이 된다. 첫 재시도 간격(1초)보다 오래 본다.
+  // If a restart were still pending, we would get a daemon without a port. Watch longer than the first retry interval (1 second).
   await sleep(1500)
-  expect(logs.filter((l) => l.includes('다시 시작'))).toEqual([])
+  expect(logs.filter((l) => /restart/i.test(l))).toEqual([])
 })
 
-/** 호스트를 멈춰 두고 입력을 보낸 뒤 데몬을 닫는다. */
+/** Pauses the host, sends input and then closes the daemon. */
 async function closeWhileHostIsStopped(onFinished: OnFinished) {
   const { dir, daemon, connect } = await start(onFinished)
   const c = await connect()
@@ -359,15 +372,15 @@ async function closeWhileHostIsStopped(onFinished: OnFinished) {
   onFinished(() => void process.kill(hostPid, 'SIGCONT'))
   process.kill(hostPid, 'SIGSTOP')
   c.send({ type: 'input', id: s.id, data: `echo 1 > got${ENTER}` })
-  // 메시지는 받은 순서대로 다루므로 모르는 요청에 답이 오면 앞의 입력도 호스트로 보낸 것이다.
+  // Messages are handled in the order received, so a reply to the unknown request means the earlier input was also sent to the host.
   await c.ask({ type: 'none' })
   let closed = false
   const closing = daemon.close().then(() => (closed = true))
   return { dir, hostPid, closing, closed: () => closed }
 }
 
-// Windows에는 SIGSTOP이 없다.
-test.skipIf(win)('데몬을 닫을 때 호스트가 보낸 입력을 받을 때까지 기다린다', async ({ onTestFinished }) => {
+// Windows has no SIGSTOP.
+test.skipIf(win)('closing the daemon waits until the host has received the input sent', async ({ onTestFinished }) => {
   const { dir, hostPid, closing, closed } = await closeWhileHostIsStopped(onTestFinished)
   await sleep(500)
   expect(closed()).toBe(false)
@@ -376,7 +389,7 @@ test.skipIf(win)('데몬을 닫을 때 호스트가 보낸 입력을 받을 때�
   await waitFor(() => expect(readdirSync(dir)).toContain('got'))
 })
 
-test.skipIf(win)('호스트가 답하지 않아도 데몬은 닫힌다', async ({ onTestFinished }) => {
+test.skipIf(win)('the daemon closes even if the host does not answer', async ({ onTestFinished }) => {
   const { closing } = await closeWhileHostIsStopped(onTestFinished)
   const from = Date.now()
   await closing

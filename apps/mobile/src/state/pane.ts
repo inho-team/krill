@@ -1,5 +1,11 @@
 import { serverText } from '../i18n/server-text'
-import type { ClientMessage, HostSummary, ServerMessage } from '@pitter/protocol'
+import {
+  daemonFailureIn,
+  type ClientMessage,
+  type DaemonFailure,
+  type HostSummary,
+  type ServerMessage,
+} from '@pitter/protocol'
 import { isSshHost } from '../../../web/src/api/terminal-id'
 import { createInputBatcher } from '../../../web/src/terminal/input'
 import type { Live } from './live'
@@ -14,6 +20,8 @@ export type PaneView = {
   gap: boolean
   /** Why the computer refused. Cleared when the next screen arrives. */
   problem?: string
+  /** The reason, when the Pitter daemon refused. Shown instead of problem. */
+  daemon?: DaemonFailure | undefined
 }
 export type PaneSink = {
   snapshot(s: { data: string; cols: number; rows: number; answered: boolean }): void
@@ -118,9 +126,10 @@ export class Pane {
     }
     if (m.type === 'error') {
       if (m.reqId !== undefined && m.reqId === this.attaching)
-        return this.ssh ? this.finish('gone') : this.failed(serverText(m.message))
+        return this.ssh ? this.finish('gone') : this.failed(serverText(m.message), daemonFailureIn(m))
       // Input and resizes have no number.
-      if (m.reqId === undefined && this.view.phase === 'live') this.show({ problem: serverText(m.message) })
+      if (m.reqId === undefined && this.view.phase === 'live')
+        this.show({ problem: serverText(m.message), daemon: daemonFailureIn(m) })
       return
     }
     if (!('terminalId' in m) || m.hostId !== this.ref.hostId || m.terminalId !== this.ref.terminalId) return
@@ -175,9 +184,9 @@ export class Pane {
     this.show({ phase: 'ended', ...(end ? { end } : {}) })
   }
 
-  private failed(problem?: string): void {
+  private failed(problem?: string, daemon?: DaemonFailure): void {
     this.attaching = undefined
-    this.show({ phase: 'loading', ...(problem === undefined ? {} : { problem }) })
+    this.show({ phase: 'loading', ...(problem === undefined ? {} : { problem, daemon }) })
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.attach(), REATTACH_MS[Math.min(this.tries++, REATTACH_MS.length - 1)])
   }

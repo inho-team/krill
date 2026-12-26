@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import type { Socket } from 'node:net'
+import { DaemonError } from '../errors.js'
 import { encodeJson, encodeWrite, FrameDecoder, type HostFrame } from './frame.js'
 import { connectHost } from './process.js'
 
@@ -27,7 +28,7 @@ type HostEvent = { event?: string; ptyId?: number; exitCode?: number }
 
 const CALL_TIMEOUT_MS = 15_000
 
-/** 이미 다른 데몬이 붙어 있거나, 호스트가 답 없이 연결을 끊었다. */
+/** Another daemon is already attached, or the host dropped the connection without a reply. */
 export class HostRefused extends Error {}
 
 export class HostClient extends EventEmitter<Events> {
@@ -47,7 +48,7 @@ export class HostClient extends EventEmitter<Events> {
       }
     })
     socket.on('error', (e) => this.end(e.message))
-    socket.on('close', () => this.end('호스트 연결이 닫혔다'))
+    socket.on('close', () => this.end('The host connection closed'))
   }
 
   static async connect(opts: {
@@ -69,19 +70,20 @@ export class HostClient extends EventEmitter<Events> {
       const reason = (e as Error).message
       const refused = client.closed !== undefined || reason === 'controller_already_connected'
       client.destroy()
-      if (refused) throw new HostRefused(`호스트가 연결을 받지 않았다(다른 데몬이 붙어 있을 수 있다): ${reason}`)
+      if (refused)
+        throw new HostRefused(`The host did not accept the connection (another daemon may be attached): ${reason}`)
       throw e
     }
   }
 
-  /** onReply는 응답 바로 뒤의 출력보다 먼저 불린다. Promise는 같은 조각의 출력을 모두 처리한 뒤에 풀린다. */
+  /** onReply is called before any output that follows the response. The Promise resolves after all output in the same chunk is handled. */
   call<T = unknown>(command: { op: string; [key: string]: unknown }, onReply?: () => void): Promise<T> {
-    if (this.closed) return Promise.reject(new Error(this.closed))
+    if (this.closed) return Promise.reject(new DaemonError('host_lost', this.closed))
     const id = this.nextId++
     return new Promise<T>((ok, fail) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id)
-        fail(new Error(`호스트 응답 없음: ${command.op}`))
+        fail(new DaemonError('host_timeout', `No response from the host: ${command.op}`))
       }, CALL_TIMEOUT_MS)
       const done = () => {
         clearTimeout(timer)
@@ -100,7 +102,7 @@ export class HostClient extends EventEmitter<Events> {
   }
 
   destroy(): void {
-    this.end('연결을 닫았다')
+    this.end('Connection closed')
   }
 
   private receive(frame: HostFrame): void {
@@ -112,11 +114,11 @@ export class HostClient extends EventEmitter<Events> {
     if (typeof message.id === 'number') {
       const waiter = this.waiting.get(message.id)
       if (message.ok) waiter?.ok(message.payload)
-      else waiter?.fail(new Error(message.error ?? '호스트 오류'))
+      else waiter?.fail(new Error(message.error ?? 'Host error'))
     } else if (message.event === 'exit') {
       this.emit('exit', message.ptyId!, message.exitCode!)
     } else if (message.event !== 'inputClosed') {
-      throw new Error(`모르는 호스트 이벤트: ${JSON.stringify(message).slice(0, 200)}`)
+      throw new Error(`Unknown host event: ${JSON.stringify(message).slice(0, 200)}`)
     }
   }
 
@@ -124,7 +126,7 @@ export class HostClient extends EventEmitter<Events> {
     if (this.closed) return
     this.closed = reason
     this.socket.destroy()
-    for (const w of this.waiting.values()) w.fail(new Error(reason))
+    for (const w of this.waiting.values()) w.fail(new DaemonError('host_lost', reason))
     this.emit('close', reason)
   }
 }

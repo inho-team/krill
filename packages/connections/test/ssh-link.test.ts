@@ -29,7 +29,7 @@ function link(s: { port: number; hostKey?: FakeSshd['hostKey'] }, auth: SshAuth,
   return l
 }
 
-/** 실패한 이유를 받는다. 붙어 버리면 시험이 실패한다. */
+/** Gets the reason for the failure. If it connects, the test fails. */
 async function failure(l: SshLink): Promise<SshFailure> {
   const e = await l.connect().then(
     () => undefined,
@@ -41,7 +41,7 @@ async function failure(l: SshLink): Promise<SshFailure> {
 
 const password: SshAuth = { kind: 'password', password: 'pw-s3cret' }
 
-/** 셸이 낸 글을 모으고, 바라는 글이 나올 때까지 기다린다. */
+/** Collects the text the shell prints and waits until the wanted text appears. */
 function reading(shell: SshShell) {
   let text = ''
   let wake = () => {}
@@ -56,7 +56,8 @@ function reading(shell: SshShell) {
     async until(part: string) {
       const end = Date.now() + 3000
       while (!text.includes(part)) {
-        if (Date.now() > end) throw new Error(`기다린 글이 없다: ${JSON.stringify(part)} / ${JSON.stringify(text)}`)
+        if (Date.now() > end)
+          throw new Error(`The awaited text is missing: ${JSON.stringify(part)} / ${JSON.stringify(text)}`)
         await new Promise<void>((r) => {
           wake = r
           setTimeout(r, 50)
@@ -66,8 +67,8 @@ function reading(shell: SshShell) {
   }
 }
 
-describe('호스트 키', () => {
-  test('받아 둔 키와 같으면 붙는다', async () => {
+describe('host key', () => {
+  test('connects when it equals the accepted key', async () => {
     const s = await sshd()
     const l = link(s, password)
     const states: ConnectionState[] = []
@@ -77,7 +78,7 @@ describe('호스트 키', () => {
     expect(l.state).toBe('open')
   })
 
-  test('처음 보는 서버에는 붙지 않고 본 키를 알린다. 비밀번호를 보내지 않는다', async () => {
+  test('does not connect to a new server and reports the key it saw. Does not send the password', async () => {
     const s = await sshd()
     const l = link({ port: s.port }, password)
     const e = await failure(l)
@@ -87,7 +88,7 @@ describe('호스트 키', () => {
     expect(s.events.filter((x) => x.startsWith('auth'))).toEqual([])
   })
 
-  test('키가 바뀌었으면 붙지 않고 옛 키와 새 키를 알린다', async () => {
+  test('does not connect when the key changed, and reports the old and new keys', async () => {
     const old = await startFakeSshd({ password: 'pw-s3cret' })
     await old.stop()
     const s = await sshd({ port: old.port })
@@ -98,40 +99,40 @@ describe('호스트 키', () => {
     expect(s.events.filter((x) => x.startsWith('auth'))).toEqual([])
   })
 
-  test('지문은 SHA256 꼴이고 알고리즘 이름이 붙는다', async () => {
+  test('the fingerprint is in SHA256 form and comes with the algorithm name', async () => {
     const s = await sshd()
     expect(s.hostKey.algorithm).toBe('ssh-ed25519')
     expect(s.hostKey.fingerprint).toMatch(/^SHA256:[A-Za-z0-9+/]{43}$/)
   })
 })
 
-describe('인증', () => {
-  test('틀린 비밀번호는 auth로 실패하고 오류 글에 비밀번호가 없다', async () => {
+describe('authentication', () => {
+  test('a wrong password fails with auth and the error text does not contain the password', async () => {
     const s = await sshd()
     const e = await failure(link(s, { kind: 'password', password: 'wr0ng-pw' }))
     expect(e.code).toBe('auth')
     expect(`${e.message} ${String(e.cause)} ${JSON.stringify(e)}`).not.toContain('wr0ng-pw')
   })
 
-  test('비밀번호를 묻는 말로만 받는 서버에도 붙는다', async () => {
+  test('also connects to a server that takes the password only through prompts', async () => {
     const s = await sshd({ methods: ['keyboard-interactive'] })
     await link(s, password).connect()
     expect(s.events).toContain('auth keyboard-interactive')
   })
 
-  test('개인 키로 붙는다', async () => {
+  test('connects with a private key', async () => {
     const key = newKey()
     const s = await sshd({ keys: [key] })
     await link(s, { kind: 'key', privateKey: key.private }).connect()
   })
 
-  test('암호가 걸린 개인 키로 붙는다', async () => {
+  test('connects with a private key that has a passphrase', async () => {
     const key = newKey('key-pass')
     const s = await sshd({ keys: [key] })
     await link(s, { kind: 'key', privateKey: key.private, passphrase: 'key-pass' }).connect()
   })
 
-  test('개인 키의 암호가 틀리거나 형식이 아니면 key로 실패한다', async () => {
+  test('fails with key when the passphrase of the private key is wrong or the format is invalid', async () => {
     const key = newKey('key-pass')
     const s = await sshd({ keys: [key] })
     for (const auth of [
@@ -145,12 +146,12 @@ describe('인증', () => {
     }
   })
 
-  test('서버가 모르는 키는 auth로 실패한다', async () => {
+  test('a key unknown to the server fails with auth', async () => {
     const s = await sshd({ keys: [newKey()] })
     expect((await failure(link(s, { kind: 'key', privateKey: newKey().private }))).code).toBe('auth')
   })
 
-  test('묻는 말에 답해 붙는다', async () => {
+  test('connects by answering prompts', async () => {
     const s = await sshd({ code: '123456', methods: ['keyboard-interactive'] })
     const asked: unknown[] = []
     const l = link(s, { kind: 'keyboard' }, { answer: async (prompts) => (asked.push(prompts), ['123456']) })
@@ -158,12 +159,12 @@ describe('인증', () => {
     expect(asked).toEqual([[{ prompt: 'Password: ', echo: false }]])
   })
 
-  test('묻는 말에 답할 곳이 없으면 auth로 실패한다', async () => {
+  test('fails with auth when nothing can answer the prompts', async () => {
     const s = await sshd({ code: '123456', methods: ['keyboard-interactive'] })
     expect((await failure(link(s, { kind: 'keyboard' }))).code).toBe('auth')
   })
 
-  test.skipIf(process.platform === 'win32')('ssh-agent의 키로 붙는다', async () => {
+  test.skipIf(process.platform === 'win32')('connects with a key from ssh-agent', async () => {
     const key = newKey()
     const s = await sshd({ keys: [key] })
     const dir = mkdtempSync(join(tmpdir(), 'pitter-ssh-agent-'))
@@ -186,8 +187,8 @@ describe('인증', () => {
   })
 })
 
-describe('붙지 못하는 이유', () => {
-  test('없는 이름은 dns다', async () => {
+describe('reasons for not connecting', () => {
+  test('an unknown name is dns', async () => {
     const l = new SshLink(
       { host: 'no-such-host.invalid', port: 22, user: 'u', auth: password },
       { readyTimeoutMs: 5000 },
@@ -195,13 +196,13 @@ describe('붙지 못하는 이유', () => {
     expect((await failure(l)).code).toBe('dns')
   })
 
-  test('닫힌 포트는 refused다', async () => {
+  test('a closed port is refused', async () => {
     const s = await startFakeSshd()
     await s.stop()
     expect((await failure(link(s, password))).code).toBe('refused')
   })
 
-  test('말이 없는 서버는 timeout이다', async () => {
+  test('a silent server is timeout', async () => {
     const silent = net.createServer(() => {})
     await new Promise<void>((r) => silent.listen(0, '127.0.0.1', r))
     cleanup.push(() => silent.close())
@@ -211,7 +212,7 @@ describe('붙지 못하는 이유', () => {
     expect((await failure(l)).code).toBe('timeout')
   })
 
-  test('붙는 중에 끊으면 lost로 끝난다', async () => {
+  test('disconnecting while connecting ends with lost', async () => {
     const silent = net.createServer(() => {})
     await new Promise<void>((r) => silent.listen(0, '127.0.0.1', r))
     cleanup.push(() => silent.close())
@@ -228,16 +229,16 @@ describe('붙지 못하는 이유', () => {
     expect(l.state).toBe('closed')
   })
 
-  test('붙어 있는데 다시 붙으라고 하면 오류다', async () => {
+  test('connecting again while connected is an error', async () => {
     const s = await sshd()
     const l = link(s, password)
     await l.connect()
-    expect(() => l.connect()).toThrow('이미')
+    expect(() => l.connect()).toThrow('Already')
   })
 })
 
-describe('셸', () => {
-  test('크기와 TERM을 주고 열어 글을 주고받는다', async () => {
+describe('shell', () => {
+  test('opens with a size and TERM, and exchanges text', async () => {
     const s = await sshd()
     const l = link(s, password)
     await l.connect()
@@ -249,7 +250,7 @@ describe('셸', () => {
     expect(s.events).toContain('pty 100x30 xterm-256color')
   })
 
-  test('크기를 바꾸면 서버가 안다', async () => {
+  test('the server learns about a size change', async () => {
     const s = await sshd()
     const l = link(s, password)
     await l.connect()
@@ -259,7 +260,7 @@ describe('셸', () => {
     await out.until('size 120x40')
   })
 
-  test('한 연결에서 셸 둘이 따로 돈다', async () => {
+  test('two shells run separately on one connection', async () => {
     const s = await sshd()
     const l = link(s, password)
     await l.connect()
@@ -274,7 +275,7 @@ describe('셸', () => {
     expect(ra.text).not.toContain('second')
   })
 
-  test('셸이 끝나면 끝난 값을 알리고 연결은 남는다', async () => {
+  test('when a shell ends, reports the exit value and keeps the connection', async () => {
     const s = await sshd()
     const l = link(s, password)
     await l.connect()
@@ -284,10 +285,10 @@ describe('셸', () => {
     expect(await exit).toEqual({ code: 3 })
     expect(shell.closed).toBe(true)
     expect(l.state).toBe('open')
-    shell.write('무시된다')
+    shell.write('ignored')
   })
 
-  test('조각난 한글을 깨뜨리지 않는다', async () => {
+  test('does not break Korean split into chunks', async () => {
     const s = await sshd()
     const l = link(s, password)
     await l.connect()
@@ -302,14 +303,14 @@ describe('셸', () => {
     expect(out.text).not.toContain('\ufffd')
   })
 
-  test('열려 있지 않은 연결에서는 셸을 열지 못한다', async () => {
+  test('cannot open a shell on a connection that is not open', async () => {
     const s = await sshd()
     await expect(link(s, password).openShell({ cols: 80, rows: 24 })).rejects.toMatchObject({ code: 'lost' })
   })
 })
 
-describe('끊김', () => {
-  test('서버가 끊으면 lost와 함께 닫히고 셸도 끝난다. 다시 붙지 않는다', async () => {
+describe('disconnect', () => {
+  test('when the server disconnects, closes with lost and the shells end too. Does not reconnect', async () => {
     const s = await sshd()
     const l = link(s, password)
     await l.connect()
@@ -324,7 +325,7 @@ describe('끊김', () => {
     expect(s.events.filter((x) => x === 'auth password')).toHaveLength(1)
   })
 
-  test('답이 없는 서버를 살아 있음 확인으로 알아챈다', async () => {
+  test('detects an unresponsive server with keepalive', async () => {
     const s = await sshd()
     let stall = false
     const proxy = net.createServer((near) => {
@@ -347,7 +348,7 @@ describe('끊김', () => {
     expect((await closed)?.code).toBe('lost')
   })
 
-  test('우리가 끊으면 이유 없이 닫힌다', async () => {
+  test('closes without a reason when we disconnect', async () => {
     const s = await sshd()
     const l = link(s, password)
     await l.connect()

@@ -1,15 +1,15 @@
 import type { Measured, MeasuredNode } from '@pitter/protocol'
 
-/** 문제가 없는 요소. 시험마다 볼 값만 바꾼다. */
+/** An element without problems. Each test changes only the values it checks. */
 export const node = (o: Partial<MeasuredNode> = {}): MeasuredNode => ({
   selector: '#a',
   shape: 'p.a',
-  text: '글',
+  text: 'text',
   rect: { x: 0, y: 0, w: 100, h: 20 },
   kind: 'text',
   ...o,
 })
-/** 흰 바탕의 글자. */
+/** Text on a white background. */
 export const ink = (color: string, o: Partial<MeasuredNode> = {}) =>
   node({ color, grounds: ['rgb(255, 255, 255)'], fontPx: 16, weight: 400, ...o })
 export const measured = (nodes: MeasuredNode[], o: Partial<Measured> = {}): Measured => ({

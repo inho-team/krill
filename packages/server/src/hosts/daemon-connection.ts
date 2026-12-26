@@ -1,8 +1,9 @@
-import type { WindowsShell, PosixProfile } from '@pitter/protocol'
+import { DaemonFailure, type WindowsShell, type PosixProfile } from '@pitter/protocol'
 import { EventEmitter } from 'node:events'
 import { CLOSE, FromDaemon, type ScreenInfo, type Session, type ToDaemon } from '@pitter/daemon/protocol'
 import type { TerminalEnd, TerminalSnapshot } from '@pitter/orca-client'
 import WebSocket from 'ws'
+import { DaemonRequestFailed } from '../shared/errors.js'
 
 export type RelaySnapshot = TerminalSnapshot & { gap?: boolean; answered?: boolean }
 
@@ -99,7 +100,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
     rows: number
   }): Promise<Session> {
     const session = await this.request({ type: 'create', ...opts })
-    if (!session) throw new Error('The Pitter daemon did not report the terminal it created')
+    if (!session) throw new DaemonRequestFailed('failed', 'The Pitter daemon did not report the terminal it created')
     return session
   }
 
@@ -118,7 +119,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   }
 
   input(id: string, data: string): void {
-    if (this.state !== 'connected') throw new Error(UNREACHABLE)
+    if (this.state !== 'connected') throw new DaemonRequestFailed('unreachable', UNREACHABLE)
     this.send({ type: 'input', id, data })
   }
 
@@ -136,12 +137,12 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   }
 
   private request(m: Ask): Promise<Session | undefined> {
-    if (this.state !== 'connected') return Promise.reject(new Error(UNREACHABLE))
+    if (this.state !== 'connected') return Promise.reject(new DaemonRequestFailed('unreachable', UNREACHABLE))
     const reqId = String(this.nextId++)
     return new Promise((ok, fail) => {
       const timer = setTimeout(() => {
         this.requests.delete(reqId)
-        fail(new Error('The Pitter daemon is not answering'))
+        fail(new DaemonRequestFailed('no_reply', 'The Pitter daemon is not answering'))
       }, REQUEST_MS)
       const done = () => {
         clearTimeout(timer)
@@ -202,7 +203,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   }
 
   private failRequests(): void {
-    for (const r of this.requests.values()) r.fail(new Error(UNREACHABLE))
+    for (const r of this.requests.values()) r.fail(new DaemonRequestFailed('unreachable', UNREACHABLE))
   }
 
   private setState(state: DaemonConnection['state'], reason?: DaemonConnection['reason']): void {
@@ -251,7 +252,11 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
           this.emit('sessions')
         }
         if (m.ok) r?.ok(m.session)
-        else r?.fail(new Error(m.message ?? 'unknown error'))
+        else {
+          // Daemons from before the reason was added send only a message.
+          const failure = DaemonFailure.safeParse(m.failure).data ?? 'failed'
+          r?.fail(new DaemonRequestFailed(failure, m.message ?? 'unknown error'))
+        }
         return
       }
       case 'snapshot': {

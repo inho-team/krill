@@ -64,7 +64,7 @@ const FIXTURES: Record<string, string> = {
     onclick="this.textContent='Inside pressed '+event.isTrusted">Inside</button>`,
   '/tricky': `<!doctype html><title>Tricky</title><button style="position:absolute;top:10px;left:10px">Covered</button>
     <div id=cover style="position:absolute;top:0;left:0;width:200px;height:60px;background:#ccc">Cover</div>
-    <div style="margin-top:100px"><button disabled>꺼짐</button><button>Same name</button><button>Same name</button>
+    <div style="margin-top:100px"><button disabled>Turned off</button><button>Same name</button><button>Same name</button>
     <button onclick="setTimeout(()=>document.body.insertAdjacentHTML('beforeend','<button>Arrived late</button>'),600)">Load</button>
     <button onclick="alert('Really?');document.title='Answered'">Alert</button>
     <button onclick="document.title=confirm('Delete?')?'Deleted':'Not deleted'">Confirm</button>

@@ -3,6 +3,7 @@ import { needsForce, type RemovalCheck } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure } from '../api/client.js'
+import { refusedText } from '../api/daemon-failure.js'
 import { unsaved } from '../api/drafts.js'
 import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { useI18n, type Translate, serverText } from '../i18n/index.js'
@@ -101,7 +102,7 @@ export function RemoveWorktreeDialog(p: { store: PitterStore; at: WorktreeAt; ph
       if (isDeclined(e)) return reselect()
       if (e instanceof ApiFailure && e.error.code !== 'outcome_unknown') {
         reselect()
-        return fail(e.error.message)
+        return fail(refusedText(e.error, t))
       }
       // The answer was lost. If it is gone from the list, it was removed.
       await store.refreshTree(hostId)

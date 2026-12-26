@@ -83,6 +83,21 @@ describe('Korean for server messages', () => {
     )
   })
 
+  it('translates the message after the workflow step, the orca method or the desktop channel', () => {
+    expect(koreanText('Model(node-1): There is no earlier agent step')).toBe('Model(node-1): 앞선 에이전트 단계가 없다')
+    expect(koreanText('n(a): The wait time is not valid: done')).toBe('n(a): 기다릴 시간이 잘못됐다: done')
+    expect(koreanText('Deploy(a): exit code 1')).toBe('Deploy(a): exit code 1')
+    expect(koreanText('git.push: failed: remote: Permission denied')).toBe(
+      'git.push: failed: remote: Permission denied',
+    )
+    expect(koreanText("Error invoking remote method 'x': Error: The connection changed.")).toBe(
+      "Error invoking remote method 'x': Error: 연결이 바뀌었습니다.",
+    )
+    expect(
+      koreanText('a.b: unexpected orca response format: body.kind Invalid input: expected string, received null'),
+    ).toBe('a.b: orca 응답 형식이 예상과 다르다: body.kind 잘못된 입력: 예상 타입은 string, 받은 타입은 null입니다')
+  })
+
   it('translates only the label of a review reply', () => {
     expect(koreanReviewLabel('[Fix round 2 → Bob]\nThe connection changed.')).toBe(
       '[수정 2차 → Bob]\nThe connection changed.',

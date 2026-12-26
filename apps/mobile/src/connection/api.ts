@@ -1,5 +1,6 @@
 import {
   API_VERSION,
+  daemonFailureIn,
   FileFailure,
   UNLOCK_HEADER,
   type DeviceSummary,
@@ -10,6 +11,7 @@ import {
   type AgentImage,
   type AgentVisualPage,
   type ApiError,
+  type DaemonFailure,
   type VisualPageRequest,
   type AwakeAnswer,
   type AwakeSetting,
@@ -76,6 +78,8 @@ export class RequestFailed extends Error {
     readonly status?: number,
     /** Why a file operation on a saved server failed. */
     readonly failure?: FileFailure,
+    /** Set when the Pitter daemon could not do the request. */
+    readonly daemon?: DaemonFailure,
   ) {
     const said = serverText(detail)
     super(said ?? reason)
@@ -136,7 +140,7 @@ export async function call(
     if (r.status === 401 && error?.code === 'unauthorized') throw new RequestFailed('revoked')
     if (r.status === 403 && error?.code === 'forbidden') throw new RequestFailed('cloudflare', error.message)
     if (typeof error?.code === 'string')
-      throw new RequestFailed('refused', error.message, error.code, r.status, failureIn(body))
+      throw new RequestFailed('refused', error.message, error.code, r.status, failureIn(body), daemonFailureIn(body))
     throw new RequestFailed('unreachable', undefined, undefined, r.status)
   } catch (e) {
     throw e instanceof RequestFailed ? e : new RequestFailed('unreachable')

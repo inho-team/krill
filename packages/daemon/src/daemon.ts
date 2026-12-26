@@ -18,9 +18,9 @@ import type { Shell } from './shells.js'
 const MAX_MESSAGE_BYTES = 2 * 1024 * 1024
 const MAX_BODY_BYTES = 4096
 const PING_MS = 15_000
-/** 말없이 끊긴 화면의 눌린 키를 빨리 떼려고 더 자주 묻는다. */
+/** Asks more often, to quickly release keys held by a screen that dropped silently. */
 const SCREEN_PING_MS = 5000
-/** 출력이 밀리면 답이 늦게 온다. 이만큼 잇달아 답이 없어야 끊긴 것으로 본다(터미널 30~45초, 화면 10~15초). */
+/** Replies come late when output is backed up. Only this many missed replies in a row count as a drop (terminal 30-45 s, screen 10-15 s). */
 const MAX_MISSED = 2
 const REVOKE_CHECK_MS = 1000
 const CLOSE_GRACE_MS = 500
@@ -28,23 +28,23 @@ const REOPEN_MS = [1000, 2000, 5000, 10_000]
 
 export type DaemonOptions = {
   dir: string
-  /** 터미널 호스트 실행 파일. 없으면 호스트를 띄우지 않고 터미널을 맡지 않는다(화면 전용). */
+  /** Terminal host executable. Without it, no host is started and terminals are not handled (screen only). */
   binary?: string
   conptyDllPath?: string
-  /** 127.0.0.1에만 연다. 0이면 빈 포트(시험). */
+  /** Opens only on 127.0.0.1. 0 means any free port (tests). */
   port: number
-  /** 화면 앱을 띄우는 방법. 없으면 화면을 맡지 않는다. */
+  /** How to start the screen app. Without it, the screen is not handled. */
   screen?: ScreenLauncher
-  /** 없으면 이 기기의 기본 셸. */
+  /** If missing, this device's default shell. */
   shell?: Shell
-  /** 살아 있는지 묻는 간격. 터미널과 화면 모두에 쓴다. 시험에서 짧게 줄인다. */
+  /** Interval for liveness checks. Used for both terminals and screens. Tests shorten it. */
   pingMs?: number
-  /** launcher가 띄웠을 때의 설치 폴더와 자기 버전. 있어야 새 버전을 받을 수 있다. */
+  /** Install folder and own version when started by the launcher. Needed to receive new versions. */
   install?: { root: string; app: string; build?: number }
   log(line: string): void
 }
 
-/** 터미널과 화면을 맡고 등록한 Pitter 서버의 연결을 받는다. */
+/** Handles terminals and the screen, and accepts connections from registered Pitter servers. */
 export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; close(): Promise<void> }> {
   mkdirSync(opts.dir, { recursive: true, mode: 0o700 })
   const clients = new Clients(opts.dir)
@@ -66,15 +66,15 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       },
     })
   let started = false
-  /** 데몬이 마지막으로 알아챈 켜짐 상태. */
+  /** The on/off state the daemon last noticed. */
   let screenOn = false
-  /** 화면 모듈이 없으면 없다. 권한은 마지막으로 확인한 값이다. */
+  /** Absent without a screen module. The permission is the last checked value. */
   const screenInfo = (): ScreenInfo | undefined => {
     if (!hub) return undefined
     const permission = setting.permission()
     return { enabled: screenOn, ...(permission ? { permission } : {}) }
   }
-  /** 마지막으로 알린 상태. 같은 값은 되풀이해 보내지 않는다. */
+  /** The last reported state. The same value is not sent again. */
   let told = ''
   function tellScreen(): void {
     const info = screenInfo()
@@ -82,15 +82,15 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     told = JSON.stringify(info)
     for (const link of links) link.sendScreen(info)
   }
-  /** `screen` 명령이 바꾼 설정을 따라간다. */
+  /** Follows the setting changed by the `screen` command. */
   const syncScreen = () => {
     if (!hub) return
     const on = setting.get()
     if (on === screenOn) return
     screenOn = on
     tellScreen()
-    opts.log(on ? '화면을 켰다' : '화면을 껐다')
-    if (on) hub.askPermission().catch((e) => opts.log(`화면 권한을 확인하지 못했다: ${errorCode(e)}`))
+    opts.log(on ? 'Screen turned on' : 'Screen turned off')
+    if (on) hub.askPermission().catch((e) => opts.log(`Could not check the screen permission: ${errorCode(e)}`))
     else void hub.stop(SCREEN_CLOSE.disabled)
   }
 
@@ -125,7 +125,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     const ready = manager
     if (!ready) return refuse('503 Service Unavailable')
     if (screen) {
-      // 1초마다 하는 확인을 기다리지 않는다. 끈 화면은 한 번도 내보내지 않는다.
+      // Does not wait for the once-a-second check. A screen that was turned off never sends anything.
       syncScreen()
       if (!screenOn) return refuse('403 Forbidden')
     }
@@ -147,7 +147,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       }
     })
   })
-  // 포트를 이미 쓰고 있으면 다른 데몬이 켜져 있는 것이다. 호스트를 건드리기 전에 멈춘다.
+  // If the port is already in use, another daemon is running. Stop before touching the host.
   await new Promise<void>((ok, fail) => http.once('error', fail).listen(opts.port, '127.0.0.1', ok))
 
   const binary = opts.binary
@@ -158,9 +158,9 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       ...(opts.conptyDllPath ? { conptyDllPath: opts.conptyDllPath } : {}),
       onHostLost: (reason) => void reopen(reason),
     })
-  /** 호스트가 끝나면 셸도 모두 끝난 것이다. 기록을 남기고 새 호스트로 계속한다. */
+  /** If the host ended, all shells ended too. Keep the records and continue with a new host. */
   const reopen = async (reason: string) => {
-    opts.log(`터미널 호스트를 잃었다: ${reason}`)
+    opts.log(`Lost the terminal host: ${reason}`)
     manager?.destroy()
     manager = undefined
     for (const [ws, { screen }] of open) if (!screen) ws.close(CLOSE.restarting)
@@ -170,20 +170,20 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       try {
         manager = await openManager()
         if (closing) manager.destroy()
-        else opts.log('새 터미널 호스트로 다시 시작했다')
+        else opts.log('Restarted with a new terminal host')
       } catch (e) {
-        opts.log(`터미널 호스트를 다시 시작하지 못했다: ${(e as Error).message}`)
+        opts.log(`Could not restart the terminal host: ${(e as Error).message}`)
       }
     }
   }
   try {
-    // 포트를 잡은 뒤라서 남은 소켓은 끝난 데몬의 것이다.
+    // We already hold the port, so a leftover socket belongs to a daemon that has ended.
     await hub?.listen()
     screenOn = hub !== undefined && setting.get()
     manager = binary === undefined ? noTerminals() : await openManager()
     started = true
   } catch (e) {
-    // 시작하는 동안 호스트를 잃었으면 reopen이 이미 기다리고 있다. 포트 없이 남지 않게 멈춘다.
+    // If the host was lost during startup, reopen is already waiting. Stop so we are not left without a port.
     closing = true
     await hub?.close()
     await new Promise((r) => http.close(r))
@@ -225,20 +225,20 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       clearInterval(revoked)
       for (const ws of open.keys()) ws.terminate()
       http.closeAllConnections()
-      // 앱이 끝나기를 기다리는 동안 새 연결을 받지 않게 포트부터 닫는다.
+      // Close the port first so no new connections arrive while waiting for the app to end.
       await Promise.all([new Promise((r) => http.close(r)), hub?.close()])
       await manager?.detach()
     },
   }
 }
 
-/** 닫기에 답하지 않으면 그동안에도 입력이 들어오므로 곧 끊는다. */
+/** If the peer does not answer the close, input keeps coming in meanwhile, so cut it off soon. */
 function closeSoon(ws: WebSocket, code: number): void {
   ws.close(code)
   setTimeout(() => ws.terminate(), CLOSE_GRACE_MS)
 }
 
-/** 화면을 보는 연결 하나. 어떻게 끊기든 `close`가 오고, 그때 눌린 키를 뗀다. */
+/** One connection viewing the screen. However it drops, `close` arrives, and held keys are released then. */
 function watchScreen(ws: WebSocket, hub: ScreenHub): void {
   const viewer = hub.add({
     send: (data) => {
@@ -254,7 +254,7 @@ function watchScreen(ws: WebSocket, hub: ScreenHub): void {
   ws.once('close', () => viewer.remove())
 }
 
-/** 모르는 입력은 무시한다. 누른 키가 남지 않게 로그에도 쓰지 않는다. */
+/** Ignores unknown input. Not logged either, so pressed keys leave no trace. */
 function parseInput(text: string): ScreenInput | undefined {
   try {
     return ScreenInput.safeParse(JSON.parse(text)).data
@@ -267,7 +267,7 @@ function verify(clients: Clients, req: IncomingMessage): string | undefined {
   return clients.verify(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])
 }
 
-/** 등록, 해제, 업데이트. 브라우저가 보낸 요청(Origin)은 받지 않는다. */
+/** Register, revoke, update. Requests sent by a browser (Origin) are refused. */
 async function answer(
   clients: Clients,
   { install, log }: DaemonOptions,
@@ -294,14 +294,14 @@ async function answer(
       if (!install) return void reply(409)
       const data = await readBody(req, MAX_APP_BYTES)
       const status = applyUpdate(install.root, install, data, String(req.headers['x-krill-sha256']))
-      if (status === 202) log('새 버전을 받았다')
-      if (status === 412) log('지금보다 오래된 버전이라 받지 않았다')
+      if (status === 202) log('Received a new version')
+      if (status === 412) log('Refused a version older than the current one')
       return void reply(status)
     }
     if (req.method === 'PUT' && req.url === '/v1/screen') {
       if (!verify(clients, req)) return void reply(401)
       if (!screen.hub) return void reply(404)
-      // 시작하는 중에는 켜짐 상태를 아직 모른다.
+      // The on/off state is not known yet during startup.
       if (!screen.started()) return void reply(503)
       const body = ScreenToggle.safeParse(JSON.parse(String(await readBody(req, MAX_BODY_BYTES))))
       if (!body.success) return void reply(400)
@@ -313,9 +313,9 @@ async function answer(
   } catch (e) {
     if (e instanceof TooLarge) return void reply(413)
     if (e instanceof SyntaxError) return void reply(400)
-    // 보내다 끊긴 요청이면 답할 곳이 없다.
+    // If the request was cut off while sending, there is nowhere to reply.
     if (!req.complete) return
-    log(`요청을 처리하지 못했다: ${(e as Error).message}`)
+    log(`Could not handle the request: ${(e as Error).message}`)
     reply(500)
   }
 }
@@ -325,7 +325,7 @@ const ScreenToggle = z.object({ enabled: z.boolean() })
 
 class TooLarge extends Error {}
 
-/** 한도를 넘으면 나머지는 버리면서 끝까지 읽는다. 그래야 보내는 쪽이 답을 받는다. */
+/** Past the limit, reads to the end while discarding the rest. Otherwise the sender would not get the reply. */
 async function readBody(req: IncomingMessage, max: number): Promise<Buffer> {
   const chunks: Buffer[] = []
   let size = 0
