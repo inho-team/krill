@@ -308,10 +308,7 @@ export class VideoService extends EventEmitter {
     const sculta = this.tool('sculta')
     const looked = `Looked in: ${this.dirs.join(', ')}`
     if (!sculta)
-      throw new VideoError(
-        'video_unavailable',
-        `sculta is missing. Install it with \`npm install -g ${SCULTA}\`. ${looked}`,
-      )
+      throw new VideoError('video_unavailable', `sculta is missing. Install: \`npm install -g ${SCULTA}\`. ${looked}`)
     if (!this.tool('node'))
       throw new VideoError(
         'video_unavailable',
@@ -321,10 +318,8 @@ export class VideoService extends EventEmitter {
     if (!model.endsWith('.sculta')) throw new VideoError('bad_request', 'The model must be a .sculta file.')
     const out = q.out ? this.path(q.out, 'output') : model.replace(/\.sculta$/, '.glb')
     if (!out.endsWith('.glb')) throw new VideoError('bad_request', 'The output must be a .glb file.')
-    if (!existsSync(dirname(out)))
-      throw new VideoError('bad_request', `The output folder does not exist: ${dirname(out)}`)
-    if (existsSync(out) && !statSync(out).isFile())
-      throw new VideoError('bad_request', `The output is not a file: ${out}`)
+    if (!existsSync(dirname(out))) throw new VideoError('bad_request', `No such output folder: ${dirname(out)}`)
+    if (existsSync(out) && !statSync(out).isFile()) throw new VideoError('bad_request', `Output is not a file: ${out}`)
 
     const temp = join(dirname(out), `.${basename(out, '.glb')}.${randomBytes(6).toString('hex')}.glb`)
     try {
@@ -380,12 +375,11 @@ export class VideoService extends EventEmitter {
 
   private ready(split = false): void {
     const s = this.status()
-    if (!s.engine) throw new VideoError('video_unavailable', 'This app does not include the video engine.')
-    if (!s.ffmpeg)
-      throw new VideoError('video_unavailable', 'ffmpeg is missing. Install it with \`brew install ffmpeg\`.')
+    if (!s.engine) throw new VideoError('video_unavailable', 'This app has no video engine.')
+    if (!s.ffmpeg) throw new VideoError('video_unavailable', 'ffmpeg is missing. Install: `brew install ffmpeg`.')
     if (split && !s.whisper)
-      throw new VideoError('video_unavailable', 'whisper-cli is missing. Install it with \`brew install whisper-cpp\`.')
-    if (split && !s.uv) throw new VideoError('video_unavailable', 'uv is missing. Install it with \`brew install uv\`.')
+      throw new VideoError('video_unavailable', 'whisper-cli is missing. Install it with `brew install whisper-cpp`.')
+    if (split && !s.uv) throw new VideoError('video_unavailable', 'uv is missing. Install it with `brew install uv`.')
   }
 
   private path(p: string, what: string): string {

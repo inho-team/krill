@@ -467,8 +467,7 @@ export class BrowserService extends BrowserSettings {
 
   private agentSpace(id: string): Space {
     const space = this.spaces.get(id)
-    if (space?.owner !== 'agent')
-      throw new BrowserError('space_closed', `This space is closed or does not exist: ${id}`)
+    if (space?.owner !== 'agent') throw new BrowserError('space_closed', `This space is closed or missing: ${id}`)
     return space
   }
 
