@@ -1,42 +1,42 @@
 import * as z from 'zod'
 
-// 연결: orca 앱이 없는 서버에 Pitter 서버가 직접 붙는다(설계: pitter-connections).
+// Connections: the Pitter server attaches directly to servers without the orca app (design: pitter-connections).
 
-/** 지금 받는 종류. 묶음이 늘 때마다 더한다. 모르는 값은 오류다. */
+/** Kinds accepted now. More are added with each bundle. An unknown value is an error. */
 export const ConnectionKind = z.enum(['ssh'])
 export type ConnectionKind = z.infer<typeof ConnectionKind>
 
-/** 인증 방식. keyboard는 서버가 묻는 말(일회용 코드 등)에 그때마다 답한다. */
+/** Authentication methods. keyboard answers what the server asks (one-time codes and so on) each time. */
 export const ConnectionAuth = z.enum(['password', 'key', 'agent', 'keyboard'])
 export type ConnectionAuth = z.infer<typeof ConnectionAuth>
 
 const Id = z.string().min(1).max(64)
 const Name = z.string().trim().min(1).max(80)
-/** 이름이나 IP. 공백과 제어 문자는 받지 않는다. */
+/** A name or an IP. Whitespace and control characters are not accepted. */
 const Address = z
   .string()
   .min(1)
   .max(253)
-  .regex(/^[^\s\p{Cc}]+$/u, '주소에 공백을 쓸 수 없다.')
+  .regex(/^[^\s\p{Cc}]+$/u, 'The address cannot contain spaces.')
 const Port = z.int().min(1).max(65535)
 const User = z
   .string()
   .min(1)
   .max(64)
-  .regex(/^[^\s\p{Cc}]+$/u, '사용자 이름에 공백을 쓸 수 없다.')
+  .regex(/^[^\s\p{Cc}]+$/u, 'The user name cannot contain spaces.')
 const Group = z.string().trim().min(1).max(80)
 const Color = z.string().regex(/^#[0-9a-fA-F]{6}$/)
-/** 맥북에 있는 개인 키 파일. 내용은 붙을 때 읽는다. */
+/** A private key file on the local Mac. Its contents are read when connecting. */
 const KeyPath = z.string().min(1).max(1024)
 
-/** 비밀값의 길이 한도. 개인 키는 RSA 16384비트도 들어간다. */
+/** Length limits for secrets. An RSA 16384-bit private key fits too. */
 const Password = z.string().min(1).max(1024)
 const PrivateKey = z
   .string()
   .min(1)
   .max(32 * 1024)
 
-/** 화면에 주는 연결. 비밀값은 없고 저장되어 있는지만 알린다. */
+/** A connection as given to the screen. It has no secrets, only whether they are saved. */
 export const Connection = z
   .object({
     id: Id,
@@ -48,9 +48,9 @@ export const Connection = z
     auth: ConnectionAuth,
     group: Group.optional(),
     color: Color.optional(),
-    /** 운영 서버. 탭에 드러내고 폰에서는 잠금을 풀어야 연다. */
+    /** A production server. It is marked on the tab, and on the phone it opens only after unlocking. */
     production: z.boolean(),
-    /** 거쳐 갈 SSH 연결. */
+    /** SSH connection to go through. */
     via: Id.optional(),
     keyPath: KeyPath.optional(),
     saved: z.object({ password: z.boolean(), privateKey: z.boolean(), passphrase: z.boolean() }).strict(),
@@ -59,7 +59,7 @@ export const Connection = z
   .strict()
 export type Connection = z.infer<typeof Connection>
 
-/** 새로 저장할 비밀값. */
+/** Secrets to save. */
 export const ConnectionSecrets = z
   .object({ password: Password.optional(), privateKey: PrivateKey.optional(), passphrase: Password.optional() })
   .strict()
@@ -82,11 +82,11 @@ export const ConnectionCreate = z
   })
   .strict()
   .refine((c) => c.auth !== 'key' || c.keyPath !== undefined || c.secrets?.privateKey !== undefined, {
-    message: '개인 키 파일의 경로나 내용이 필요하다.',
+    message: 'The path or the contents of a private key file are required.',
   })
 export type ConnectionCreate = z.infer<typeof ConnectionCreate>
 
-/** 고치기. 없는 칸은 그대로 둔다. null은 지운다. 고친 결과가 맞는지는 서버가 본다. */
+/** An edit. Missing fields stay as they are. null deletes. The server checks whether the edited result is valid. */
 export const ConnectionUpdate = z
   .object({
     name: Name.optional(),
@@ -114,44 +114,44 @@ export type ConnectionUpdate = z.infer<typeof ConnectionUpdate>
 export const ConnectionState = z.enum(['closed', 'connecting', 'open', 'failed'])
 export type ConnectionState = z.infer<typeof ConnectionState>
 
-/** 서버의 호스트 키. 지문은 OpenSSH와 같은 `SHA256:…` 꼴이다. */
+/** The server's host key. The fingerprint has the same `SHA256:…` form as in OpenSSH. */
 export const HostKey = z
   .object({ algorithm: z.string().min(1).max(100), fingerprint: z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/) })
   .strict()
 export type HostKey = z.infer<typeof HostKey>
 
-/** 붙기 전에 사용자에게 묻는다. changed면 받아 둔 키와 다르다. */
+/** Asked of the user before connecting. With changed, it differs from the accepted key. */
 export const HostKeyQuestion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('first'), connectionId: Id, seen: HostKey }).strict(),
   z.object({ kind: z.literal('changed'), connectionId: Id, seen: HostKey, previous: HostKey }).strict(),
 ])
 export type HostKeyQuestion = z.infer<typeof HostKeyQuestion>
 
-/** 사용자가 본 키를 그대로 돌려준다. 그 사이 키가 또 바뀌었으면 서버가 다시 묻는다. */
+/** Returns the key the user saw as is. If the key changed again in the meantime, the server asks again. */
 export const HostKeyAnswer = z.object({ accept: z.boolean(), seen: HostKey }).strict()
 export type HostKeyAnswer = z.infer<typeof HostKeyAnswer>
 
-/** 붙지 못한 이유. 화면이 문구를 고른다. */
+/** Why it could not connect. The screen picks the wording. */
 export const ConnectionFailure = z.enum([
-  /** 사용자 이름, 비밀번호, 키를 서버가 받지 않았다. */
+  /** The server did not accept the user name, password or key. */
   'auth',
-  /** 개인 키를 읽지 못했다(형식, 암호, 파일 없음). */
+  /** The private key could not be read (format, passphrase or missing file). */
   'key',
-  /** 호스트 키를 아직 받지 않았거나 바뀌었다. */
+  /** The host key has not been accepted yet or has changed. */
   'host_key',
-  /** 이름을 주소로 바꾸지 못했다. */
+  /** The name could not be resolved to an address. */
   'dns',
-  /** 서버가 연결을 거절했다. */
+  /** The server refused the connection. */
   'refused',
-  /** 시간 안에 답이 없다. */
+  /** No answer in time. */
   'timeout',
-  /** 연결이 끊겼다. */
+  /** The connection was lost. */
   'lost',
   'network',
 ])
 export type ConnectionFailure = z.infer<typeof ConnectionFailure>
 
-/** 열린 SSH 터미널. hostId와 terminalId는 다른 터미널과 같은 메시지(`terminal.attach` 등)에 쓴다. */
+/** An open SSH terminal. hostId and terminalId are used in the same messages as other terminals (`terminal.attach` and so on). */
 export const ConnectionTerminal = z
   .object({ connectionId: Id, hostId: z.string(), terminalId: z.string(), openedAt: z.int().min(0) })
   .strict()
@@ -162,34 +162,34 @@ export const ConnectionsSnapshot = z
   .strict()
 export type ConnectionsSnapshot = z.infer<typeof ConnectionsSnapshot>
 
-/** 터미널을 연다. 크기는 처음 그릴 화면의 크기다. */
+/** Opens a terminal. The size is that of the screen to draw first. */
 export const ConnectionOpen = z.object({ cols: z.int().min(2).max(1000), rows: z.int().min(2).max(1000) }).strict()
 export type ConnectionOpen = z.infer<typeof ConnectionOpen>
 
-/** 붙는 중에 묻는 말. password와 passphrase는 저장해 둔 값이 없을 때, server는 서버가 물을 때다. */
+/** A question asked while connecting. password and passphrase are for when no value is saved, and server is for when the server asks. */
 export const ConnectionPrompt = z
   .object({
-    /** 답할 때 돌려준다. */
+    /** Returned with the answer. */
     attempt: z.string(),
-    /** 묻는 연결. 거쳐 가는 연결일 수 있다. */
+    /** The connection that is asking. It may be the one being passed through. */
     connectionId: Id,
     kind: z.enum(['password', 'passphrase', 'server']),
-    /** echo가 false면 가리고 받는다. server가 아니면 글은 비어 있고 화면이 문구를 고른다. */
+    /** With echo false, the input is hidden. Unless it is server, the text is empty and the screen picks the wording. */
     prompts: z.array(z.object({ prompt: z.string(), echo: z.boolean() }).strict()),
   })
   .strict()
 export type ConnectionPrompt = z.infer<typeof ConnectionPrompt>
 
-/** 묻는 말의 답. 값은 저장하지 않는다. null이면 그만둔다. */
+/** Answer to a question. The value is not saved. null gives up. */
 export const ConnectionAnswer = z
   .object({ attempt: z.string().min(1).max(64), answers: z.array(z.string().max(1024)).max(20).nullable() })
   .strict()
 export type ConnectionAnswer = z.infer<typeof ConnectionAnswer>
 
-/** 열기와 답하기의 결과. */
+/** Result of opening and answering. */
 export const ConnectionResult = z.discriminatedUnion('state', [
   z.object({ state: z.literal('opened'), terminal: ConnectionTerminal }).strict(),
-  /** 파일용 연결이 열렸다. home은 처음 보일 폴더다. */
+  /** A connection for files opened. home is the folder to show first. */
   z.object({ state: z.literal('files'), connectionId: Id, home: z.string() }).strict(),
   z.object({ state: z.literal('host_key'), question: HostKeyQuestion }).strict(),
   z.object({ state: z.literal('prompt'), prompt: ConnectionPrompt }).strict(),
@@ -198,8 +198,8 @@ export const ConnectionResult = z.discriminatedUnion('state', [
 ])
 export type ConnectionResult = z.infer<typeof ConnectionResult>
 
-/** 연결 목록이나 열린 터미널이 바뀌었다. 무엇이 있는지는 화면이 다시 읽는다(운영 터미널은 폰에 감춘다). */
+/** The list of connections or open terminals changed. The screen reads again what is there (production terminals are hidden from the phone). */
 export type ConnectionServerMessage =
   | { v: 1; type: 'connections.changed' }
-  /** 전송 목록이나 진행이 바뀌었다. 폰은 잠금을 풀어야 읽으므로 내용은 싣지 않는다. */
+  /** The list of transfers or their progress changed. The phone can only read it after unlocking, so the contents are not carried. */
   | { v: 1; type: 'transfers.changed' }

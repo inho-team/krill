@@ -1,27 +1,27 @@
-# 회차 수정 시 장면 캐시 사용하기
+# Using the scene cache while revising an episode
 
-기본 렌더는 캐시를 읽거나 쓰지 않는다. 같은 회차를 반복해서 수정할 때 저장소 루트의 `.env`에 `VENGINE_SCENE_CACHE=/absolute/path/to/revision-cache`를 지정하면 제작 파이프라인에서 사용한다. CLI를 직접 실행할 때는 같은 이름의 환경 변수를 설정한다. 캐시에는 미공개 영상과 글자 정보가 담기므로 본인만 쓸 수 있는 로컬 폴더를 사용한다.
+A default render neither reads nor writes the cache. When you revise the same episode repeatedly, set `VENGINE_SCENE_CACHE=/absolute/path/to/revision-cache` in `.env` at the repository root and the production pipeline uses it. When you run the CLI directly, set the environment variable of the same name. The cache holds unpublished video and text information, so use a local folder that only you can access.
 
 ```sh
 export VENGINE_SCENE_CACHE="$HOME/.cache/vengine-edits/my-episode"
 vengine render "$D/episode.json" --out "$D/out.mp4"
 ```
 
-- 처음에는 프레임마다 픽셀과 검수용 글자 상자를 저장하므로 더 오래 걸릴 수 있다. 같은 폴더에는 프레임 번호당 한 파일만 남는다. 다른 회차와 경로를 공유하면 서로의 캐시를 교체한다. 별도 용량 제한이 없으며 길이와 영상 복잡도에 따라 수 GB 이상이 필요하다. 렌더가 끝난 뒤 지정한 폴더의 `vengine-frames-v1`을 삭제해도 된다.
-- 변경한 장면과 연결된 전환 구간은 다시 그린다. 자막 문구는 해당 자막이 표시되는 프레임에 반영한다. 실행 파일, 음원·단어 시각, 테마, 장면 경계, 출처 목록, 회차 공통 설정이 바뀌면 전체 캐시를 무효화할 수 있다. 외부 지도 타일이나 3D 장면이 있으면 회차 캐시를 건너뛴다. 시스템 글꼴이나 동적 라이브러리를 교체했다면 캐시를 비운다.
-- 캐시가 있어도 입력 검증, 장면 준비, 오디오 믹싱과 최종 파일 결합은 매번 실행한다. 읽기 검증에 실패하면 해당 프레임을 다시 그린다. 표준 오류의 `scene_cache`에서 재사용한 프레임 수(`hits`), 저장한 수(`writes`), 저장 실패 횟수(`errors`)를 확인한다.
+- The first time can take longer because it stores the pixels and the review text boxes of every frame. The folder keeps only one file per frame number. Sharing the path with another episode makes them replace each other's cache. There is no size limit, and it needs several GB or more depending on length and visual complexity. After the render you may delete `vengine-frames-v1` in the chosen folder.
+- Changed scenes and the transitions connected to them are drawn again. Subtitle text is applied to the frames where that subtitle shows. Changes to the executable, audio and word times, theme, scene boundaries, source list or shared episode settings can invalidate the whole cache. The episode cache is skipped when there are external map tiles or 3D scenes. Empty the cache if you replaced system fonts or dynamic libraries.
+- Even with a cache, input validation, scene preparation, audio mixing and joining the final file run every time. A frame that fails verification on reading is drawn again. `scene_cache` on standard error shows the number of frames reused (`hits`), stored (`writes`) and failed to store (`errors`).
 
-## AAC 트랙 재사용
+## Reusing the AAC track
 
-장면 캐시가 열리면 연속 인코딩과 분할 인코딩에서 같은 AAC 트랙을 사용할 수 있다. 첫 렌더가 끝나면 MP4의 음성 트랙을 재압축 없이 추출해 `vengine-frames-v1/audio.bin`에 저장한다. 이 파일은 한 개만 유지하고 128MiB를 넘는 트랙은 저장하지 않는다.
+When the scene cache is open, continuous and segmented encoding can use the same AAC track. After the first render, the audio track of the MP4 is extracted without recompression and stored in `vengine-frames-v1/audio.bin`. Only one such file is kept, and tracks over 128MiB are not stored.
 
-- 최종 믹스 WAV, 음량·피크 목표, 실행 파일, FFmpeg 버전 정보와 병렬도가 일치하면 음량 측정과 AAC 인코딩을 생략한다. 내레이션, 배경음악, 효과음의 변경은 최종 믹스로 판별한다.
-- 표준 오류에 `audio_cache hit`가 나오면 복원한 트랙을 사용했다. 캐시가 없거나 손상되면 원래 경로로 인코딩하고 저장에 성공하면 `audio_cache miss saved`를 출력한다. 캐시 저장에 실패해도 완성된 MP4는 유지한다.
+- When the final mix WAV, the loudness and peak targets, the executable, the FFmpeg version information and the parallelism match, loudness measurement and AAC encoding are skipped. Changes to narration, background music and sound effects are detected from the final mix.
+- `audio_cache hit` on standard error means that the restored track was used. When the cache is missing or damaged, it encodes the usual way and prints `audio_cache miss saved` once it is stored. The finished MP4 is kept even if storing the cache fails.
 
-## 검토용 H.264 구간 재사용
+## Reusing H.264 segments for review
 
-프레임 캐시 경로와 함께 `VENGINE_SEGMENT_CACHE=on`을 지정하면 기본 libx264 렌더를 5초씩 나누어 인코딩한다. 마지막 1~2프레임은 직전 구간에 합친다. 하드웨어 인코더와 auto 모드에서는 사용하지 않는다. 생략하거나 `off`로 설정하면 기존 연속 인코딩을 사용한다.
+With `VENGINE_SEGMENT_CACHE=on` together with the frame cache path, a default libx264 render is encoded in 5-second pieces. The last 1–2 frames join the segment before them. It is not used with hardware encoders or auto mode. When omitted or set to `off`, the existing continuous encoding is used.
 
-- 프레임 키가 하나라도 달라지면 그 구간을 다시 인코딩한다. 재사용할 때는 무음 영상과 글자 상자를 함께 검증한다. 손상된 구간은 프레임 캐시에서 복원하거나 다시 그린다. 저장된 AAC가 없으면 음량 보정과 AAC 인코딩을 전체 음원에 한 번 적용한다.
-- 표준 오류의 `segment_cache`에서 재사용한 프레임 수와 인코딩한 프레임 수를 확인한다. `scene_cache`에는 구간 재사용 후 남은 프레임만 집계된다. 구간 파일도 프레임과 같은 폴더에 저장한다.
-- 구간마다 키 프레임과 압축 상태가 초기화되므로 첫 렌더는 느려질 수 있고 연속 인코딩과 픽셀 및 파일 크기가 다를 수 있다. 기존 압축 결과가 필요한 게시용 렌더에서는 이 옵션을 끈다.
+- If even one frame key differs, that segment is encoded again. On reuse, the silent video and the text boxes are verified together. A damaged segment is restored from the frame cache or drawn again. Without a stored AAC, loudness correction and AAC encoding are applied once to the whole audio.
+- `segment_cache` on standard error shows how many frames were reused and encoded. `scene_cache` counts only the frames left after segment reuse. Segment files are stored in the same folder as frames.
+- Each segment resets the key frame and compression state, so the first render can be slower and the pixels and file size can differ from continuous encoding. Turn this option off for publish renders that need the existing compression result.

@@ -135,7 +135,7 @@ try {
   sessions.push(a.sessionId)
   await sleep(8000)
   const stop = await cli(['task', 'stop', a.id])
-  check('stops work in progress (exit code 0, halted)', stop.code === 0 && stop.out.startsWith('멈춤:'))
+  check('stops work in progress (exit code 0, halted)', stop.code === 0 && stop.out.startsWith('Stopped:'))
   await sleep(12_000)
   const afterStop = await stateOf(a.id)
   check('stays halted after the stop, with no failure news', afterStop.state === 'halted' && afterStop.news === null)

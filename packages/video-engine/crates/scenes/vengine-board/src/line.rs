@@ -27,10 +27,12 @@ impl LineSpec {
                 .any(|x| !(0.0..=1.0).contains(x))
             || !spec.points.windows(2).any(|w| w[0] != w[1])
         {
-            return Err("서로 다른 점을 포함해 0~1 범위의 좌표를 2~4096개 지정하세요.".into());
+            return Err(
+                "give 2 to 4096 coordinates between 0 and 1, not all the same point".into(),
+            );
         }
         if spec.dur <= 0.0 || spec.width.is_some_and(|w| !(1.0..=80.0).contains(&w)) {
-            return Err("dur는 양수이고 width는 1~80이어야 합니다.".into());
+            return Err("dur must be positive and width must be 1 to 80".into());
         }
         Ok(spec)
     }

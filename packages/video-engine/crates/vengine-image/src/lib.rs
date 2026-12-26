@@ -13,28 +13,28 @@ use vengine_text::{Align, Layout, Run, TextEngine, Weight};
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// 출처(credit) 글자 크기. 자리는 차트 `source`와 같다(`vengine_core::effects::source_anchor`: 16:9 오른쪽 위, 9:16 왼쪽 아래).
+/// Font size of the credit. The position matches the chart's `source` (`vengine_core::effects::source_anchor`: top right for 16:9, bottom left for 9:16).
 const CREDIT_PX: f32 = 32.0;
-/// 제목(heading) 글자 크기와 자리: 왼쪽 120px, 위 96px
+/// Font size and position of the heading: 120px from the left, 96px from the top
 const HEADING_PX: f32 = 72.0;
 const HEADING_X: f32 = 120.0;
 const HEADING_Y: f32 = 96.0;
-/// 제목 뒤 어두운 띠: 위쪽 불투명도. 제목 아래 BAND_TAIL px에서 0이 된다.
+/// Dark band behind the heading: opacity at the top. Fades to 0 BAND_TAIL px below the heading.
 const BAND_ALPHA: f32 = 0.62;
 const BAND_TAIL: f32 = 110.0;
-/// 확대율 허용 범위
+/// Allowed zoom range
 const ZOOM_MAX: f32 = 3.0;
 
-/// 그림을 상자에 맞추는 방식
+/// How an image is fitted to its box
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fit {
-    /// 상자를 덮게 키우고 넘치는 가장자리를 가운데 기준으로 자른다. 결과는 정확히 상자 크기.
+    /// Enlarges to cover the box and crops the overflow around the center. The result is exactly the box size.
     Cover,
-    /// 상자 안에 다 들게 줄인다. 결과는 비율을 지킨 상자 이하 크기.
+    /// Shrinks to fit entirely inside the box. The result keeps its aspect ratio and is no larger than the box.
     Contain,
 }
 
-/// PNG·JPEG를 읽어 `(w, h)` 상자에 맞춘 프리멀티플라이드 Pixmap으로 만든다(Lanczos3).
+/// Reads a PNG or JPEG and makes a premultiplied Pixmap fitted to a `(w, h)` box (Lanczos3).
 pub fn load_fitted(path: &Path, w: u32, h: u32, fit: Fit) -> std::result::Result<Pixmap, String> {
     let (w, h) = (w.max(1), h.max(1));
     let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -58,7 +58,12 @@ pub fn load_fitted(path: &Path, w: u32, h: u32, fit: Fit) -> std::result::Result
         .with_guessed_format()
         .map_err(|e| format!("{}: {e}", path.display()))?
         .decode()
-        .map_err(|e| format!("{}: 그림을 읽을 수 없다(PNG·JPEG만): {e}", path.display()))?;
+        .map_err(|e| {
+            format!(
+                "{}: cannot read the image (PNG or JPEG only): {e}",
+                path.display()
+            )
+        })?;
     let img = match fit {
         Fit::Cover => img.resize_to_fill(w, h, image::imageops::FilterType::Lanczos3),
         Fit::Contain => img.resize(w, h, image::imageops::FilterType::Lanczos3),
@@ -72,14 +77,15 @@ pub fn load_fitted(path: &Path, w: u32, h: u32, fit: Fit) -> std::result::Result
             *c = ((*c as u32 * a + 127) / 255) as u8;
         }
     }
-    let size =
-        IntSize::from_wh(iw, ih).ok_or_else(|| format!("{}: 그림 크기가 0이다", path.display()))?;
+    let size = IntSize::from_wh(iw, ih)
+        .ok_or_else(|| format!("{}: the image size is 0", path.display()))?;
     if let Some(slot) = slot {
         if let Err(e) = slot.save(iw, ih, &data) {
-            eprintln!("그림 캐시 저장 실패 ({}): {e}", path.display());
+            eprintln!("failed to store the image cache ({}): {e}", path.display());
         }
     }
-    Pixmap::from_vec(data, size).ok_or_else(|| format!("{}: 픽셀 변환 실패", path.display()))
+    Pixmap::from_vec(data, size)
+        .ok_or_else(|| format!("{}: pixel conversion failed", path.display()))
 }
 
 fn default_zoom() -> [f32; 2] {
@@ -104,39 +110,42 @@ struct Body {
     dim: f32,
     #[serde(default)]
     grade: Option<Value>,
-    /// 키프레임 카메라(`vengine_core::camera`). 있으면 zoom·focus 대신 쓴다.
+    /// Keyframe camera (`vengine_core::camera`). Used instead of zoom and focus when present.
     #[serde(default)]
     camera: Option<Value>,
 }
 
-/// 본문의 형식·범위 오류를 사람이 읽는 문장으로. 없으면 빈 목록.
+/// Format and range errors of the body as human-readable messages. Empty when there are none.
 fn body_errors(b: &Body) -> Vec<String> {
     let mut out = Vec::new();
     if b.file.trim().is_empty() {
-        out.push("file(그림 파일 경로)이 비어 있습니다".to_string());
+        out.push("file (the image path) is empty".to_string());
     }
     let fit = b.fit.as_deref().unwrap_or("cover");
     if fit != "cover" && fit != "contain" {
-        out.push(format!("fit \"{fit}\"는 cover 또는 contain이어야 합니다"));
+        out.push(format!("fit \"{fit}\" must be cover or contain"));
     }
     for (i, z) in b.zoom.iter().enumerate() {
         if !(z.is_finite() && *z > 0.0 && *z <= ZOOM_MAX) {
             out.push(format!(
-                "zoom[{i}] {z}는 0보다 크고 {ZOOM_MAX} 이하여야 합니다"
+                "zoom[{i}] {z} must be greater than 0 and at most {ZOOM_MAX}"
             ));
         } else if fit == "cover" && *z < 1.0 {
             out.push(format!(
-                "zoom[{i}] {z}: cover에서는 1.0 이상이어야 합니다(작으면 가장자리가 비어 보인다)"
+                "zoom[{i}] {z}: must be at least 1.0 with cover (a smaller value leaves empty edges)"
             ));
         }
     }
     if let Some(f) = b.focus {
         if f.iter().any(|v| !(0.0..=1.0).contains(v)) {
-            out.push(format!("focus [{}, {}]는 0–1 범위여야 합니다", f[0], f[1]));
+            out.push(format!(
+                "focus [{}, {}] must be between 0 and 1",
+                f[0], f[1]
+            ));
         }
     }
     if !(0.0..=1.0).contains(&b.dim) {
-        out.push(format!("dim {}는 0–1 범위여야 합니다", b.dim));
+        out.push(format!("dim {} must be between 0 and 1", b.dim));
     }
     if let Some(Err(e)) = b.grade.as_ref().map(vengine_core::grade::Grade::parse) {
         out.extend(e);
@@ -150,7 +159,7 @@ fn body_errors(b: &Body) -> Vec<String> {
     out
 }
 
-/// image 본문 검사: file·fit·zoom·focus·dim. rights는 코어가 검사한다. 장면 번호는 코어가 채운다.
+/// Checks an image body: file, fit, zoom, focus, dim. The core checks rights and fills in the scene number.
 pub fn validate_body(kind: &str, body: &Value) -> Vec<ValidationError> {
     if kind != "image" {
         return Vec::new();
@@ -166,7 +175,7 @@ pub fn validate_body(kind: &str, body: &Value) -> Vec<ValidationError> {
             .chain(combination_errors(body))
             .map(err)
             .collect(),
-        Err(e) => vec![err(format!("본문 형식 오류: {e}"))],
+        Err(e) => vec![err(format!("invalid body: {e}"))],
     }
 }
 
@@ -181,21 +190,20 @@ fn combination_errors(body: &Value) -> Vec<String> {
     let mut errors = Vec::new();
     if following && (!camera || cuts) {
         errors.push(
-            "follow_camera를 쓰려면 camera 키가 하나 이상 필요하며 cuts는 함께 쓸 수 없습니다"
-                .into(),
+            "follow_camera needs at least one camera key and cannot be combined with cuts".into(),
         );
     }
     if cuts && !body["focus_region"].is_null() {
-        errors.push("focus_region과 cuts는 함께 쓸 수 없습니다".into());
+        errors.push("focus_region and cuts cannot be used together".into());
     }
     errors
 }
 
 struct Ready {
     te: Arc<TextEngine>,
-    /// 화면 × 최대 확대율 크기로 미리 맞춘 그림
+    /// Image fitted in advance at screen size × maximum zoom
     pic: Pixmap,
-    /// pic이 화면 대비 몇 배로 만들어졌는지(최대 확대율, 1 이상)
+    /// How many times larger than the screen pic was made (the maximum zoom, at least 1)
     pre: f32,
     zoom: [f32; 2],
     focus: [f32; 2],
@@ -203,7 +211,7 @@ struct Ready {
     heading: Option<Layout>,
     credit: Option<Layout>,
     camera: Option<Camera>,
-    /// 화면 질감(비네트·그레인)이 있는 grade. 색 처리는 준비 때 pic에 이미 걸었다.
+    /// A grade with screen texture (vignette, grain). Color treatment was already applied to pic during preparation.
     grade: Option<vengine_core::grade::Grade>,
     focus_region: Option<spotlight::Ready>,
 }
@@ -214,7 +222,7 @@ pub struct ImageScene {
 }
 
 impl ImageScene {
-    /// 장면 정의 s를 읽어 렌더링에 사용할 객체를 만든다.
+    /// Builds the object used for rendering from the scene definition s.
     pub fn from_scene(s: &Scene) -> Result<Self> {
         Ok(ImageScene {
             scene: s.clone(),
@@ -223,17 +231,17 @@ impl ImageScene {
     }
 
     fn who(&self) -> String {
-        format!("image 장면 [{}]", self.scene.lines.join(", "))
+        format!("image scene [{}]", self.scene.lines.join(", "))
     }
 }
 
-/// 글자 좌우 여백: 세로 화면(9:16)은 80px, 가로 화면은 HEADING_X
+/// Left and right text margins: 80px on portrait screens (9:16), HEADING_X on landscape
 fn margin(size: (u32, u32)) -> f32 {
     if size.0 < size.1 { 80.0 } else { HEADING_X }
 }
 
 impl SceneRenderer for ImageScene {
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let who = self.who();
         let body: Body = serde_json::from_value(self.scene.body.clone())
@@ -245,7 +253,9 @@ impl SceneRenderer for ImageScene {
             .and_then(Value::as_str)
             .unwrap_or("");
         if rights.trim().is_empty() {
-            return Err(Error::Scene(format!("{who}: rights(사용 근거)가 필요하다")));
+            return Err(Error::Scene(format!(
+                "{who}: rights (the basis for use) is required"
+            )));
         }
         if let Some(e) = body_errors(&body)
             .into_iter()
@@ -257,7 +267,7 @@ impl SceneRenderer for ImageScene {
         let path = ctx.episode_dir.join(&body.file);
         if !path.is_file() {
             return Err(Error::Scene(format!(
-                "{who}: file 그림이 없다: {}",
+                "{who}: file image not found: {}",
                 path.display()
             )));
         }
@@ -368,12 +378,12 @@ impl SceneRenderer for ImageScene {
         ))
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         let bg = ctx.theme.color.bg;
         pm.fill(Color::from_rgba8(bg[0], bg[1], bg[2], 255));
@@ -429,8 +439,8 @@ impl SceneRenderer for ImageScene {
     }
 }
 
-/// 장면 진행도에 따라 zoom[0]→zoom[1]로 천천히 확대한다(Ken Burns). focus 점은 화면에서 제자리에 있다.
-/// `camera`가 있으면 그 키를 따른다(초점이 화면 가운데로 오고, 그림 가장자리 밖은 보이지 않게 당긴다).
+/// Zooms slowly from zoom[0] to zoom[1] along the scene progress (Ken Burns). The focus point stays in place on the screen.
+/// With `camera`, follows its keys (the focus moves to the screen center, pulled in so that nothing beyond the image edge shows).
 fn zoom_transform(r: &Ready, ctx: &DrawCtx, w: f32, h: f32) -> Transform {
     if let Some(cam) = &r.camera {
         let (pw, ph) = (r.pic.width() as f32 / r.pre, r.pic.height() as f32 / r.pre);
@@ -469,41 +479,56 @@ fn fill_rect(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, c: [u8; 4], alpha:
     }
 }
 
-/// 장면 종류 정의. 레지스트리와 `vengine schema`가 이것을 읽는다.
+/// Scene kind definition. The registry and `vengine schema` read it.
 pub const KIND: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     name: "image",
-    desc: "사진 한 장(Ken Burns 확대)",
+    desc: "One photo (Ken Burns zoom)",
     fields: &[
-        vengine_core::kind::field("file", "경로", true, "PNG·JPEG(base_dir 기준)"),
-        vengine_core::kind::field("rights", "문자열", true, "사용 근거(비면 검증 오류)"),
-        vengine_core::kind::field("credit", "문자열", false, "작은 출처 글자"),
-        vengine_core::kind::field("fit", "\"cover\"|\"contain\"", false, "맞춤(기본 cover)"),
-        vengine_core::kind::field("zoom", "[처음, 끝]", false, "확대(기본 [1.0, 1.06])"),
-        vengine_core::kind::field("focus", "[x, y]", false, "확대 중심(0–1)"),
+        vengine_core::kind::field("file", "path", true, "PNG or JPEG (relative to base_dir)"),
+        vengine_core::kind::field(
+            "rights",
+            "string",
+            true,
+            "Basis for use (validation error when empty)",
+        ),
+        vengine_core::kind::field("credit", "string", false, "Small credit text"),
+        vengine_core::kind::field("fit", "\"cover\"|\"contain\"", false, "Fit (default cover)"),
+        vengine_core::kind::field("zoom", "[start, end]", false, "Zoom (default [1.0, 1.06])"),
+        vengine_core::kind::field("focus", "[x, y]", false, "Zoom center (0–1)"),
         vengine_core::kind::field(
             "focus_region",
-            "객체",
+            "object",
             false,
-            "사진 좌표 ellipse 또는 polygon 구역 밖을 어둡게",
+            "Darkens everything outside an ellipse or polygon in photo coordinates",
         ),
-        vengine_core::kind::field("heading", "문자열", false, "왼쪽 위 제목"),
-        vengine_core::kind::field("dim", "0–1", false, "검정으로 덮는 정도"),
-        vengine_core::kind::field("caption_box", "불리언", false, "자막 뒤 배경 상자"),
-        vengine_core::kind::field("grade", "객체", false, "색 처리"),
-        vengine_core::kind::field("camera", "배열", false, "키프레임 카메라(zoom·focus 대신)"),
-        vengine_core::kind::field("cuts", "배열", false, "장면 안 컷 전환"),
+        vengine_core::kind::field("heading", "string", false, "Heading at the top left"),
+        vengine_core::kind::field("dim", "0–1", false, "How much to cover with black"),
+        vengine_core::kind::field(
+            "caption_box",
+            "boolean",
+            false,
+            "Background box behind subtitles",
+        ),
+        vengine_core::kind::field("grade", "object", false, "Color treatment"),
+        vengine_core::kind::field(
+            "camera",
+            "array",
+            false,
+            "Keyframe camera (instead of zoom and focus)",
+        ),
+        vengine_core::kind::field("cuts", "array", false, "Cuts within the scene"),
     ],
     example: r#"{"kind":"image","lines":["n01"],"file":"a.png","rights":"자체"}"#,
     build: kind_build,
     validate: kind_validate,
 };
 
-/// 장면 정의 s에 해당하는 렌더러를 생성한다.
+/// Creates the renderer for the scene definition s.
 fn kind_build(s: &Scene, _: &vengine_core::kind::SceneBuilder) -> Result<Box<dyn SceneRenderer>> {
     Ok(Box::new(ImageScene::from_scene(s)?))
 }
 
-/// 장면 본문 body의 형식을 검사해 잘못된 필드와 이유를 반환한다.
+/// Checks the format of the scene body and returns the invalid fields and reasons.
 fn kind_validate(body: &serde_json::Value, _: vengine_core::BodyCheck<'_>) -> Vec<ValidationError> {
     validate_body("image", body)
 }

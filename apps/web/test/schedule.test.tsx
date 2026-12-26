@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { test, expect, vi } from 'vitest'
 import { createPitterStore } from '../src/api/store.js'
+import { pick, shownIn, typeDigits } from './fields.js'
 import { fakeClient } from './fake-client.js'
 import { Schedule } from '../src/schedule/Schedule.js'
 test('일정을 등록하고 완료, 수정, 삭제한다', async () => {
@@ -30,18 +31,19 @@ test('반복 일정은 해당 날짜만 완료하고 연결한 티켓을 연다'
   render(<Schedule store={store} close={() => {}} openTicket={open} />)
   fireEvent.click(await screen.findByRole('button', { name: 'New event' }))
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Standup' } })
-  fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-20' } })
-  fireEvent.change(screen.getByLabelText('Repeat'), { target: { value: 'weekly' } })
-  const select = screen.getByLabelText('Linked ticket') as HTMLSelectElement
-  const id = select.options[1]!.value
-  fireEvent.change(select, { target: { value: id } })
+  typeDigits('Date', /month/, '12')
+  typeDigits('Date', /day/, '20')
+  typeDigits('Date', /year/, '2026')
+  expect(shownIn('Date')).toContain('12/20/2026')
+  pick('Repeat', 'Weekly')
+  pick('Linked ticket', 'PIT-1 · Review')
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Standup' }))
   await screen.findByRole('checkbox', { name: 'Standup', checked: true })
   fireEvent.click(screen.getByRole('button', { name: '2026-12-27' }))
   expect(screen.getByRole('checkbox', { name: 'Standup', checked: false })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'PIT-1' }))
-  expect(open).toHaveBeenCalledWith(id)
+  expect(open).toHaveBeenCalledWith(store.get().tickets[0]!.id)
 })
 
 test('빠른 입력을 확인한 뒤 저장하고 주간 보기에서 날짜를 옮긴다', async () => {
@@ -50,8 +52,8 @@ test('빠른 입력을 확인한 뒤 저장하고 주간 보기에서 날짜를 
   const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }))
   fireEvent.change(await screen.findByLabelText('Quick add'), { target: { value: '2026-12-22 오후 2시 회의 #Krill' } })
   await click('Review event')
-  expect((screen.getByLabelText('Start time') as HTMLInputElement).value).toBe('14:00')
-  fireEvent.change(screen.getByLabelText('List'), { target: { value: 'Work' } })
+  expect(shownIn('Start time')).toContain('14:00')
+  fireEvent.change(screen.getByRole('combobox', { name: 'List' }), { target: { value: 'Work' } })
   await click('Save')
   await click('Week')
   fireEvent.dragStart(screen.getByRole('button', { name: '회의' }))

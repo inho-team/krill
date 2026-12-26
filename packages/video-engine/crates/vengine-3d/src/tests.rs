@@ -5,12 +5,12 @@ use std::path::Path;
 
 const SIZE: (u32, u32) = (192, 108);
 
-/// 이름, 크기(mm), 색, 금속성으로 상자 노드를 담은 GLB를 만든다.
+/// Makes a GLB of box nodes from name, size (mm), color and metalness.
 fn boxes(items: &[(&str, [f32; 3], [f32; 3], f32)]) -> Vec<u8> {
     let (mut bin, mut views, mut accessors) = (Vec::<u8>::new(), vec![], vec![]);
     let (mut meshes, mut nodes, mut materials) = (vec![], vec![], vec![]);
     for (i, (name, size, color, metal)) in items.iter().enumerate() {
-        // GLB는 미터, Y축 위쪽이다.
+        // GLB is in meters with Y up.
         let half = [size[0], size[2], size[1]].map(|v| v / 2000.);
         let mut points: Vec<[f32; 3]> = vec![];
         for axis in 0..3 {
@@ -67,7 +67,7 @@ fn pack(json: Value, bin: Vec<u8>) -> Vec<u8> {
 const RED: [f32; 3] = [1., 0., 0.];
 const BLUE: [f32; 3] = [0., 0., 1.];
 
-/// 상자 두 개(a 빨강, b 파랑)를 담은 model.glb가 있는 폴더
+/// A folder with a model.glb that holds two boxes (a red, b blue)
 fn folder() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let glb = boxes(&[
@@ -78,7 +78,7 @@ fn folder() -> tempfile::TempDir {
     dir
 }
 
-/// part에 model.glb와 사용 근거를 더한다.
+/// Adds model.glb and the basis for use to part.
 fn part(mut extra: Value) -> Value {
     extra["file"] = json!("model.glb");
     extra["rights"] = json!("시험");
@@ -111,7 +111,7 @@ fn reads_glb_units_axes_and_material() {
     assert_eq!(
         blue.material,
         [1., 0.5],
-        "텍스처가 없어도 GLB의 재질 값을 쓴다"
+        "uses the GLB material values even without textures"
     );
 }
 
@@ -153,7 +153,7 @@ fn node_keeps_parent_transform_and_children() {
     assert_eq!(b.len(), 36);
     assert!(
         b.iter().all(|v| v.pos[0] >= 98.9),
-        "부모 노드의 위치가 남는다"
+        "the parent node's position is kept"
     );
 }
 
@@ -190,8 +190,8 @@ fn dropped_and_broken_fields_are_explained() {
         (json!({"parts":[{"file":"a.3dm","rights":"시험"}]}), ".glb"),
         (json!({"parts":[{"file":"a.glb"}]}), "rights"),
         (json!({"parts":[part(json!({"node":" "}))]}), "node"),
-        (json!({"parts":[part(json!({"color":"#12한3"}))]}), "색상"),
-        (json!({"parts":[]}), "1~128"),
+        (json!({"parts":[part(json!({"color":"#12한3"}))]}), "color"),
+        (json!({"parts":[]}), "1 to 128"),
     ] {
         let e = Config::parse(&body).err().unwrap();
         assert!(e.contains(want), "{e}");
@@ -398,7 +398,7 @@ fn embedded_maps_and_uv_orientation() {
     }
 }
 
-/// 그리지 못한 프레임은 성공으로 넘어가지 않고 이유가 남는다.
+/// A frame that could not be drawn does not pass as a success, and its reason is kept.
 #[test]
 fn unprepared_scene_reports_failure() {
     let scene: Scene =
@@ -420,7 +420,7 @@ fn unprepared_scene_reports_failure() {
         timeline: &timeline,
     };
     model.draw(&mut Pixmap::new(SIZE.0, SIZE.1).unwrap(), &ctx);
-    assert!(model.failure().unwrap().contains("프레임 7"));
+    assert!(model.failure().unwrap().contains("frame 7"));
 }
 
 #[test]
@@ -432,7 +432,7 @@ fn animation_keys_at_the_same_time_name_the_key() {
     assert!(e.contains("animation[1]"), "{e}");
 }
 
-/// 정면에서 본 고정 시점. 배경은 흰색이다.
+/// A fixed view from the front. The background is white.
 fn front(parts: Value) -> Value {
     json!({"parts":parts,"background":"#ffffff",
         "camera":{"eye":[0,-200,0],"target":[0,0,0],"ortho_height":30}})
@@ -455,14 +455,17 @@ fn stages_swap_nodes_at_their_time() {
         {"time":0.9,"node":"a"}]);
     let body = front(json!([part(json!({"stages":stages}))]));
     let cfg = Config::parse(&body).unwrap();
-    // 같은 노드를 두 번 보여도 정점은 한 번만 둔다.
+    // Vertices are stored once even when the same node is shown twice.
     assert_eq!(mesh::build(&cfg, dir.path()).unwrap().len(), 72);
     let gpu = renderer(body, dir.path());
     let at = |t: f32| middle(&shot(&gpu, t));
-    assert!(reddish(at(0.)), "첫 단계는 장면 시작부터 보인다");
+    assert!(
+        reddish(at(0.)),
+        "the first stage shows from the start of the scene"
+    );
     assert!(reddish(at(0.49)));
     assert!(bluish(at(0.5)));
-    assert_eq!(at(0.8), [255; 3], "null이면 숨긴다");
+    assert_eq!(at(0.8), [255; 3], "null hides it");
     assert!(reddish(at(1.)));
     let only = |node: &str| {
         shot(
@@ -483,7 +486,7 @@ fn stages_keep_framing_and_do_not_blur_together() {
     let (_, radius) = gpu::bounds(&cfg, &mesh, &motion).unwrap();
     assert!(
         (radius - Vec3::new(15., 10., 5.).length()).abs() < 0.01,
-        "모든 단계를 합친 크기다"
+        "the size covers all stages together"
     );
     let mut body = front(json!([part(json!({"stages":stages}))]));
     body["camera"] = json!({"eye":[0,-200,0],"target":[0,0,0],"fov_y":10});
@@ -513,8 +516,14 @@ fn invalid_stages_and_opacity() {
             json!({"stages":[stage(json!(0),json!("a")),stage(json!(0),json!("b"))]}),
             "stages[1]",
         ),
-        (json!({"stages":[stage(json!(1.5),json!("a"))]}), "0~1"),
-        (json!({"stages":[stage(json!(0),json!(null))]}), "하나 이상"),
+        (
+            json!({"stages":[stage(json!(1.5),json!("a"))]}),
+            "between 0 and 1",
+        ),
+        (
+            json!({"stages":[stage(json!(0),json!(null))]}),
+            "at least one",
+        ),
         (json!({"stages":[{"time":0}]}), "node"),
         (json!({"stages":many}), "64"),
         (json!({"opacity":0}), "opacity"),
@@ -536,7 +545,7 @@ fn invalid_stages_and_opacity() {
 #[test]
 fn clear_part_shows_what_is_behind_it() {
     let dir = folder();
-    // 빨간 판(a)을 파란 상자(b) 앞에 둔다. 적은 순서는 결과를 바꾸지 않는다.
+    // Puts a red plate (a) in front of a blue box (b). The order they are listed in does not change the result.
     let draw = |opacity: f32, flip: bool| {
         let mut parts = vec![
             part(json!({"node":"a","at":[0,-40,0],"opacity":opacity})),
@@ -553,7 +562,7 @@ fn clear_part_shows_what_is_behind_it() {
     assert_eq!(draw(0.4, false).data(), draw(0.4, true).data());
     assert!(draw(0.4, false).pixels().iter().all(|p| p.alpha() == 255));
 
-    // 비치는 부품 둘은 먼 것부터 섞는다.
+    // Two see-through parts are blended from the farthest.
     let pair = |flip: bool| {
         let mut parts = vec![
             part(json!({"node":"a","at":[0,-40,0],"opacity":0.5})),
@@ -566,7 +575,7 @@ fn clear_part_shows_what_is_behind_it() {
     };
     assert_eq!(pair(false).data(), pair(true).data());
 
-    // 불투명한 부품에 가려지면 보이지 않는다.
+    // Hidden behind an opaque part, it is not visible.
     let hidden = shot(
         &renderer(
             front(json!([
@@ -583,7 +592,7 @@ fn clear_part_shows_what_is_behind_it() {
 #[test]
 fn clear_part_draws_only_its_front_and_casts_no_shadow() {
     let dir = folder();
-    // 파일 전체를 쓰면 b가 a 안에 들어 있다. 비쳐도 안쪽 면은 보이지 않는다.
+    // With the whole file, b is inside a. Even when see-through, inner faces are not visible.
     let whole = shot(
         &renderer(front(json!([part(json!({"opacity":0.5}))])), dir.path()),
         0.,
@@ -597,7 +606,7 @@ fn clear_part_draws_only_its_front_and_casts_no_shadow() {
     );
     assert_eq!(whole.data(), only.data());
 
-    // 위에서 내려다본다. 떠 있는 b의 그림자는 비스듬한 빛 때문에 옆으로 떨어진다.
+    // Looks down from above. The shadow of the floating b falls to the side because of the slanted light.
     let ground = |parts: Value| {
         let body = json!({"parts":parts,"light":[-1,0,1],
             "camera":{"eye":[0,0,200],"target":[0,0,0],"ortho_height":40}});
@@ -609,7 +618,7 @@ fn clear_part_draws_only_its_front_and_casts_no_shadow() {
         ground(json!([plate, far(1.)])),
         ground(json!([plate, far(0.05)])),
     );
-    // b가 덮지 않은 오른쪽 판
+    // The right side of the plate that b does not cover
     let at = |pm: &Pixmap| pm.pixel(SIZE.0 / 2 + 24, SIZE.1 / 2).unwrap().red();
     assert!(
         at(&clear) > at(&solid) + 20,

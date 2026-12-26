@@ -1,33 +1,36 @@
 import { z } from 'zod'
 
-/** Cloudflare 공개 상태(설계 6.2: Tunnel 앞에 Access). 터널 토큰은 저장했는지만 알린다. */
+/** Cloudflare publishing state (design 6.2: Access in front of a Tunnel). For the tunnel token, only whether it is saved. */
 export type CloudflareState = 'off' | 'missing' | 'starting' | 'ok' | 'error'
 export type CloudflareStatus = {
   enabled: boolean
-  /** 폰이 여는 공개 호스트 이름(예: krill.example.com). */
+  /** The public host name that the phone opens (for example krill.example.com). */
   hostname?: string
-  /** Cloudflare One 팀 이름(<팀>.cloudflareaccess.com). */
+  /** Cloudflare One team name (<team>.cloudflareaccess.com). */
   team?: string
-  /** Access 애플리케이션 AUD 태그. */
+  /** AUD tag of the Access application. */
   aud?: string
   tokenSet: boolean
   state: CloudflareState
   error?: string
-  /** 켜져 있을 때 https://<hostname>. */
+  /** When on, https://<hostname>. */
   url?: string
-  /** 터널 서비스가 가리킬 로컬 포트. */
+  /** The local port that the tunnel service should point to. */
   port?: number
 }
 
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
-/** https://나 끝의 /를 붙여 넣어도 호스트 이름만 남긴다. */
+/** Without https:// and the slashes at the end. Checks the end only, so a long run of slashes costs nothing extra. */
+function bare(v: string): string {
+  let end = v.length
+  while (v[end - 1] === '/') end--
+  return v.slice(0, end).replace(/^https?:\/\//, '')
+}
+
+/** Even if https:// or a trailing / is pasted, only the host name is kept. */
 export function normalizeHostname(v: string): string {
-  return v
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, '')
-    .replace(/\/+$/, '')
+  return bare(v.trim().toLowerCase())
 }
 
 export const CloudflarePatch = z
@@ -38,12 +41,7 @@ export const CloudflarePatch = z
       .string()
       .trim()
       .toLowerCase()
-      .transform((v) =>
-        v
-          .replace(/^https?:\/\//, '')
-          .replace(/\/+$/, '')
-          .replace(/\.cloudflareaccess\.com$/, ''),
-      )
+      .transform((v) => bare(v).replace(/\.cloudflareaccess\.com$/, ''))
       .pipe(z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/)),
     aud: z
       .string()
@@ -58,7 +56,7 @@ export const CloudflarePatch = z
   .strict()
 export type CloudflarePatch = z.input<typeof CloudflarePatch>
 
-/** 검증 실패에서 처음 틀린 칸 이름(화면이 어느 칸인지 알린다). */
+/** Name of the first wrong field in a failed validation (the screen shows which field it is). */
 export function cloudflareIssue(error: z.ZodError): string | undefined {
   const k = error.issues[0]?.path[0]
   return typeof k === 'string' ? k : undefined

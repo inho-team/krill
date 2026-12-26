@@ -29,8 +29,7 @@ async function shown(change?: (mail: ReturnType<typeof fakeClient>['client']['ma
 const rows = () => screen.queryAllByRole('option')
 const failure = (f: MailApiError['failure']): MailApiError => ({ code: 'mail_failed', message: 'x', failure: f! })
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
-// The hint is part of the label.
-const labeled = (label: string) => screen.getByLabelText<HTMLInputElement>(new RegExp(`^${label}`))
+const labeled = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
 const type = (label: string, value: string) => fireEvent.change(labeled(label), { target: { value } })
 const row = (id: string, more: Partial<MailRow> = {}): MailRow => ({
   id,

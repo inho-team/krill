@@ -40,7 +40,6 @@ export function AddHostDialog({ hasLocal, onClose, onAdd, onConnectLocal }: Prop
     borderRadius: 8,
     border: '1px solid var(--line2)',
     background: 'var(--bg)',
-    outline: 'none',
   } as const
   const label = { fontSize: 12, fontWeight: 600, color: 'var(--text3)' } as const
   return (

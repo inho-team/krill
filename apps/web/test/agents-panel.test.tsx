@@ -72,6 +72,7 @@ test('비서는 Bots 목록의 기본 Bot이고 누르면 하나뿐인 비서 �
   const dialog = screen.getByRole('dialog')
   expect(within(dialog).queryByRole('button', { name: /Delete|workflow/i })).toBeNull()
   expect(within(dialog).getByText(/당신은 Pitter의 개인 비서입니다/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'Run settings' }))
   fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reasoning effort' }), { target: { value: 'low' } })
   await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save' })))
   const sent = JSON.parse(fake.teamCalls.at(-1)!.replace('patchAssistant:', ''))

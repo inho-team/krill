@@ -2,18 +2,18 @@ use std::f64::consts::PI;
 
 use vengine_core::effects::{ease, prog, shake};
 
-/// 경위도(도) → 메르카토르(라디안). 위도는 ±85°로 자른다.
+/// Longitude and latitude (degrees) → Mercator (radians). Latitude is cut off at ±85°.
 pub fn merc(lon: f64, lat: f64) -> (f64, f64) {
     let lat = lat.clamp(-85.0, 85.0).to_radians();
     (lon.to_radians(), lat.tan().asinh())
 }
 
-/// 메르카토르 y → 위도(도)
+/// Mercator y → latitude (degrees)
 pub fn inv_lat(my: f64) -> f64 {
     my.sinh().atan().to_degrees()
 }
 
-/// 카메라 중심 (cx, cy)는 메르카토르 좌표, s는 라디안당 픽셀. w·h는 그리는 대상(화면 또는 판)의 크기.
+/// The camera center (cx, cy) is in Mercator coordinates and s is pixels per radian. w and h are the size of the target (the screen or a plate).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cam {
     pub cx: f64,
@@ -24,12 +24,12 @@ pub struct Cam {
 }
 
 impl Cam {
-    /// 화면 폭 w와 높이 h에 맞춰 지도 카메라를 설정한다.
+    /// Sets the map camera for the screen width w and height h.
     pub fn sized(self, w: f64, h: f64) -> Cam {
         Cam { w, h, ..self }
     }
 
-    /// 투영 좌표 mx와 my를 화면의 픽셀 위치로 변환한다.
+    /// Converts the projected coordinates mx and my to a pixel position on the screen.
     pub fn scr(&self, mx: f64, my: f64) -> (f32, f32) {
         (
             (self.w / 2.0 + self.s * (mx - self.cx)) as f32,
@@ -37,20 +37,20 @@ impl Cam {
         )
     }
 
-    /// 경도 lon과 위도 lat를 화면 위치로 변환한다.
+    /// Converts the longitude lon and latitude lat to a screen position.
     pub fn geo(&self, lon: f64, lat: f64) -> (f32, f32) {
         let (x, y) = merc(lon, lat);
         self.scr(x, y)
     }
 
-    /// 경도 ±360° 복제 가운데 카메라 중심에 가장 가까운 화면 좌표
+    /// Screen coordinates of the ±360° longitude copy closest to the camera center
     pub fn geo_near(&self, lon: f64, lat: f64) -> (f32, f32) {
         let (x, y) = merc(lon, lat);
         let k = ((self.cx - x) / (2.0 * PI)).round();
         self.scr(x + k * 2.0 * PI, y)
     }
 
-    /// 화면 픽셀 단위 흔들림(약 ±2.4, ±1.8px)을 줌과 관계없이 더한다.
+    /// Adds shake in screen pixels (about ±2.4, ±1.8px) regardless of the zoom.
     pub fn shaken(self, t: f32) -> Cam {
         let (dx, dy) = shake(t);
         Cam {
@@ -61,7 +61,7 @@ impl Cam {
     }
 }
 
-/// 초 단위로 풀린 카메라 키. ease는 이 키로 들어오는 구간에 in-out cubic을 쓸지 여부다.
+/// Camera key resolved to seconds. ease is whether to use in-out cubic on the segment leading into this key.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CamKey {
     pub t: f32,
@@ -71,7 +71,7 @@ pub struct CamKey {
     pub ease: bool,
 }
 
-/// 키 사이를 보간한다. 중심은 메르카토르에서 선형, 줌은 로그 공간에서 보간한다. 이웃 키의 경도 차이가 180°를 넘으면 ±360° 보정해 짧은 쪽으로 간다. 반환값의 w·h는 0이다(`Cam::sized`로 정한다). 키가 없으면 세계 지도.
+/// Interpolates between keys. The center is interpolated linearly in Mercator and the zoom in log space. When the longitudes of neighboring keys differ by more than 180°, corrects by ±360° to go the short way. w and h of the result are 0 (set with `Cam::sized`). A world map when there are no keys.
 pub fn interpolate(keys: &[CamKey], t: f32) -> Cam {
     let Some(first) = keys.first() else {
         return Cam {

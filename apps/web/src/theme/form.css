@@ -1,0 +1,685 @@
+/* Fields, buttons, sections, and lists shared by dialogs and settings. Colors come only from skin tokens. */
+.ui-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding: 20px 24px 24px;
+  font-size: 14px;
+  word-break: keep-all;
+}
+.ui-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 16px;
+}
+.ui-field,
+.ui-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.ui-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.ui-label > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+.ui-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.ui-section + .ui-section {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.ui-section {
+  gap: 14px;
+}
+.ui-section > header {
+  display: grid;
+  gap: 4px;
+}
+.ui-section h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.ui-section h3 small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.kr .ui-input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line3);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.kr textarea.ui-input {
+  display: block;
+  height: auto;
+  min-height: 84px;
+  padding: 10px 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+.kr .ui-input::placeholder {
+  color: var(--muted);
+}
+.kr .ui-input:hover:not(:disabled) {
+  border-color: var(--line4);
+}
+.kr .ui-input:is(:focus, :focus-within, [aria-expanded='true']):not(:disabled) {
+  outline: none;
+  border-color: var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.kr textarea.ui-input {
+  /* Grows with the text, then scrolls inside before it pushes the dialog. */
+  field-sizing: content;
+  max-height: 320px;
+}
+.ui-count {
+  justify-self: end;
+}
+.ui-count[data-full] {
+  color: var(--redtext);
+}
+/* Selects and fields with attached buttons */
+.kr .ui-pick,
+.ui-suggest,
+.ui-number,
+.ui-when {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.ui-picked {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.kr .ui-pick.large {
+  height: 44px;
+  padding-left: 8px;
+}
+.ui-picked > span,
+.ui-option > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-pick.large .ui-picked > span {
+  font-weight: 600;
+}
+.ui-picked > small,
+.ui-option > small {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.ui-picked > .ui-blank {
+  color: var(--muted);
+}
+.ui-pick > svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.kr :is(.ui-suggest, .ui-number, .ui-when) {
+  padding-right: 4px;
+}
+.kr :is(.ui-suggest, .ui-number, .ui-search) input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+}
+.kr :is(.ui-suggest, .ui-number, .ui-when) button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.kr :is(.ui-suggest, .ui-number, .ui-when) button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.ui-number {
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.ui-when {
+  gap: 2px;
+}
+.ui-when > .react-aria-DateInput {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.kr .ui-when .react-aria-DateSegment {
+  padding: 2px;
+  border-radius: 4px;
+  outline: none;
+  caret-color: transparent;
+}
+.ui-when .react-aria-DateSegment[data-type='literal'] {
+  padding: 0;
+  white-space: pre;
+}
+/* Drops the trailing period of Korean dates. */
+.ui-when .react-aria-DateSegment[data-type='literal']:last-child {
+  display: none;
+}
+.ui-when .react-aria-DateSegment[data-placeholder] {
+  color: var(--muted);
+}
+.kr .ui-when .react-aria-DateSegment[data-focused] {
+  background: var(--accent-fill);
+  color: var(--accent-on);
+}
+.kr .ui-input[data-disabled] {
+  opacity: 0.55;
+}
+/* Lists and calendars opened from a field, above any dialog. */
+.kr.ui-pop {
+  display: flex;
+  flex-direction: column;
+  min-width: var(--trigger-width);
+  max-width: min(440px, calc(100vw - 24px));
+  overflow: hidden;
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  outline: none;
+  background: var(--menu);
+  color: var(--text);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  font-size: 14px;
+}
+.kr.ui-pop[data-trigger='Select'],
+.kr.ui-pop[data-trigger='ComboBox'] {
+  width: var(--trigger-width);
+}
+.kr.ui-pop.ui-times {
+  min-width: 112px;
+  font-variant-numeric: tabular-nums;
+}
+.ui-search {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.ui-search svg {
+  color: var(--muted);
+}
+.kr .ui-search input::placeholder {
+  color: var(--muted);
+}
+.kr .ui-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.ui-options {
+  flex: 1;
+  min-height: 0;
+  max-height: 288px;
+  padding: 6px;
+  overflow-y: auto;
+  outline: none;
+}
+.kr .ui-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  outline: none;
+  cursor: pointer;
+}
+.ui-option[data-focused] {
+  background: var(--hover);
+}
+.ui-option[data-selected] {
+  font-weight: 600;
+}
+.ui-option > svg:last-child {
+  margin-left: auto;
+  color: var(--accent);
+}
+.ui-option[data-selected] > small {
+  font-weight: 400;
+}
+.ui-option[data-disabled] {
+  cursor: default;
+  opacity: 0.45;
+}
+.ui-options header {
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ui-none {
+  margin: 0;
+  padding: 14px 10px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.kr .ui-foot {
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+.kr .ui-foot:hover {
+  background: var(--hover);
+}
+.ui-calendar {
+  padding: 12px;
+}
+.ui-calendar header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.ui-calendar :is(h2, .react-aria-CalendarHeading) {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.kr .ui-calendar header button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.kr .ui-calendar header button:hover {
+  background: var(--hover);
+}
+.ui-calendar table {
+  border-spacing: 2px;
+}
+.ui-calendar th {
+  height: 28px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ui-calendar td {
+  padding: 0;
+}
+.kr .react-aria-CalendarCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  outline: none;
+  cursor: pointer;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.react-aria-CalendarCell[data-outside-month] {
+  visibility: hidden;
+}
+.react-aria-CalendarCell[data-today] {
+  font-weight: 700;
+  color: var(--accent);
+}
+.react-aria-CalendarCell[data-hovered] {
+  background: var(--hover);
+}
+.kr .react-aria-CalendarCell[data-focus-visible] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.react-aria-CalendarCell[data-selected] {
+  background: var(--accent-fill);
+  color: var(--accent-on);
+}
+.kr .ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line3);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kr .ui-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+.kr .ui-btn.small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.kr .ui-btn.primary {
+  min-width: 72px;
+  border-color: transparent;
+  background: var(--accent-fill);
+  color: var(--accent-on);
+}
+.kr .ui-btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-fill) 88%, var(--text));
+}
+.kr .ui-btn.danger {
+  color: var(--redtext);
+}
+.kr .ui-btn.danger:hover:not(:disabled) {
+  background: var(--redbg);
+}
+.ui-tabs {
+  display: flex;
+  flex: none;
+  gap: 20px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.kr .ui-tabs button {
+  flex: none;
+  height: 40px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.kr .ui-tabs button:hover {
+  color: var(--text);
+}
+.kr .ui-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent-fill);
+  color: var(--text);
+}
+.ui-tabs small {
+  margin-left: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ui-list {
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+}
+.ui-list > * + * {
+  border-top: 1px solid var(--line);
+}
+.kr .ui-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.kr .ui-row:hover {
+  background: var(--hover);
+}
+.kr .ui-row:focus-visible {
+  border-radius: 10px;
+}
+.ui-row input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.ui-row > span {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ui-row > span > small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.ui-row > svg {
+  color: var(--muted);
+}
+.ui-row:has(:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+.ui-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.ui-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+/* A row with one name and one select. */
+.ui-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ui-line > .ui-field {
+  flex: 1;
+}
+.ui-line > span ~ .ui-field {
+  flex: 0 1 58%;
+}
+.ui-line > span:not(:first-child) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-more {
+  font-size: 13px;
+}
+.ui-more > * + * {
+  margin-top: 10px;
+}
+.ui-more summary {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.ui-more summary::-webkit-details-marker {
+  display: none;
+}
+.ui-more summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: 0 10px 0 3px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.ui-more[open] summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+.ui-more summary small {
+  margin-left: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ui-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ui-steps > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+}
+.ui-steps b {
+  width: 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.ui-field[data-required] > .ui-label > label::after {
+  content: ' *';
+  color: var(--redtext);
+}
+.ui-empty {
+  margin: 0;
+  padding: 20px;
+  border: 1px dashed var(--line3);
+  border-radius: 10px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.ui-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kr .ui-tokens button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--pick);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.kr .ui-tokens button:hover {
+  background: var(--active);
+}
+.ui-tokens svg {
+  color: var(--muted);
+}
+.ui-alert {
+  padding: 10px 24px;
+  background: var(--redbg);
+  color: var(--redtext);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+/* Dialog header for a person or bot: face, name and summary, actions on the right. */
+.ui-person {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+  margin-right: 8px;
+}
+.ui-person > div {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.ui-person strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ui-person small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ui-actions {
+  display: flex;
+  gap: 8px;
+}
+@media (pointer: coarse) {
+  .kr .ui-btn,
+  .kr .ui-input,
+  .kr .ui-tabs button,
+  .kr .ui-tokens button {
+    min-height: 44px;
+  }
+  .kr .ui-input {
+    font-size: 16px;
+  }
+}

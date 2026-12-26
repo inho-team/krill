@@ -17,7 +17,7 @@ test.each([
   ['KeyI', { meta: true, alt: true }, 'devtools'],
   ['KeyF', { control: true }, undefined],
   ['ArrowLeft', { alt: true }, undefined],
-] as const)('맥: %s %o → %s', (code, mods, key) => {
+] as const)('Mac: %s %o → %s', (code, mods, key) => {
   expect(pageKey({ code, ...none, ...mods }, true)).toBe(key)
 })
 test.each([
@@ -25,7 +25,7 @@ test.each([
   ['KeyH', { control: true }, 'history'],
   ['ArrowLeft', { alt: true }, 'back'],
   ['ArrowRight', { alt: true }, 'forward'],
-  // AltGr은 Ctrl+Alt로 온다.
+  // AltGr arrives as Ctrl+Alt.
   ['KeyF', { control: true, alt: true }, undefined],
 ] as const)('Windows: %s %o → %s', (code, mods, key) => {
   expect(pageKey({ code, ...none, ...mods }, false)).toBe(key)

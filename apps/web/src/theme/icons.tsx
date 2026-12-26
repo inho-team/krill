@@ -54,6 +54,22 @@ export const PersonPlusIcon = (p: P) => (
     <path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6" />
   </Svg>
 )
+export const ChevronLeft = (p: P) => (
+  <Svg {...p}>
+    <path d="m15 6-6 6 6 6" />
+  </Svg>
+)
+export const CheckIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </Svg>
+)
+export const ClockIcon = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </Svg>
+)
 export const ChevronDown = (p: P) => (
   <Svg {...p}>
     <path d="m6 9 6 6 6-6" />

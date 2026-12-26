@@ -1,4 +1,4 @@
-// orca `src/shared/terminal/appearance/terminal-unicode-provider.ts`(MIT)에서 옮겼다. 고지는 packages/orca-client/NOTICE.md.
+// Ported from orca `src/shared/terminal/appearance/terminal-unicode-provider.ts` (MIT). See packages/orca-client/NOTICE.md for the notice.
 type Width = 0 | 1 | 2
 type Provider = {
   readonly version: string
@@ -15,9 +15,9 @@ const widthOf = (properties: number) => ((properties >> 1) & 3) as Width
 const join = (kind: number, width: Width) => ((kind & 0xffffff) << 3) | (width << 1) | 1
 
 /**
- * 글자 폭을 유니코드 11로 재고, ZWJ로 이은 이모지를 한 글자로 센다. 기본값(6)은 요즘 이모지를 한 칸으로 재
- * 프로그램이 그린 자리와 어긋난다. 폭은 칸에 새겨지므로 출력을 쓰기 전에, unicode11 애드온을 붙인 뒤 부른다.
- * 화면과 데몬이 같은 폭을 써야 스냅샷의 커서가 맞는다.
+ * Measures character width with Unicode 11 and counts emoji joined with ZWJ as one character. The default (6) measures recent emoji as one cell,
+ * which does not match where programs draw. Widths are stored in the cells, so call this after attaching the unicode11 addon and before writing output.
+ * The screen and the daemon must use the same widths for the cursor in snapshots to match.
  */
 export function measureWideEmoji(terminal: Terminal): void {
   const { unicode } = terminal

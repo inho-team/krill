@@ -46,13 +46,15 @@ impl Session {
             .stdout(Stdio::piped())
             .spawn()
             .map_err(|e| {
-                io::Error::other(format!("Blender 5.3 실행 경로(BLENDER)를 확인하세요. {e}"))
+                io::Error::other(format!(
+                    "check the path of the Blender 5.3 executable (BLENDER). {e}"
+                ))
             })?;
         let output = BufReader::new(
             child
                 .stdout
                 .take()
-                .ok_or_else(|| io::Error::other("Blender 출력 연결 실패"))?,
+                .ok_or_else(|| io::Error::other("failed to connect to Blender's output"))?,
         );
         Ok(Self {
             dir,
@@ -67,14 +69,14 @@ impl Session {
             .child
             .stdin
             .as_mut()
-            .ok_or_else(|| io::Error::other("Blender 입력 연결 실패"))?;
+            .ok_or_else(|| io::Error::other("failed to connect to Blender's input"))?;
         writeln!(input, "[{elapsed},{duration}]")?;
         let mut line = String::new();
         loop {
             line.clear();
             if self.output.read_line(&mut line)? == 0 {
                 return Err(io::Error::other(format!(
-                    "Blender가 프레임을 완료하지 못했습니다 ({})",
+                    "Blender could not finish the frame ({})",
                     self.child.wait()?
                 )));
             }
@@ -120,7 +122,9 @@ fn cache(job: &[u8], elapsed: f32, duration: f32) -> Option<PathBuf> {
 fn decode(bytes: &[u8], pm: &mut Pixmap) -> io::Result<()> {
     let img = Pixmap::decode_png(bytes).map_err(io::Error::other)?;
     if img.width() != pm.width() || img.height() != pm.height() {
-        return Err(io::Error::other("Blender 출력 해상도가 다릅니다."));
+        return Err(io::Error::other(
+            "Blender's output has a different resolution",
+        ));
     }
     pm.data_mut().copy_from_slice(img.data());
     Ok(())
@@ -139,7 +143,7 @@ pub(super) fn frame(
     let path = cache(&job, elapsed, duration);
     let mut guard = worker
         .lock()
-        .map_err(|_| io::Error::other("Blender 세션 오류"))?;
+        .map_err(|_| io::Error::other("Blender session error"))?;
     if let Some(ref file) = path
         && let Ok(data) = fs::read(file)
         && decode(&data, pm).is_ok()
@@ -151,7 +155,7 @@ pub(super) fn frame(
     }
     let session = guard
         .as_mut()
-        .ok_or_else(|| io::Error::other("Blender 세션이 없습니다."))?;
+        .ok_or_else(|| io::Error::other("no Blender session"))?;
     let bytes = session.render(elapsed, duration)?;
     decode(&bytes, pm)?;
     if let Some(file) = path

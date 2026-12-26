@@ -8,28 +8,28 @@ type Result<T> = std::result::Result<T, Error>;
 pub mod wav;
 
 const SAMPLES_PER_SECOND: usize = crate::wav::SAMPLE_RATE_HZ as usize;
-/// 덕킹 RMS 창(50ms)
+/// RMS window for ducking (50ms)
 const RMS_WINDOW_SAMPLES: usize = SAMPLES_PER_SECOND / 20;
-/// 덕킹을 거는 내레이션 RMS 문턱(dBFS)
+/// Narration RMS threshold that triggers ducking (dBFS)
 const DUCK_THRESHOLD_DB: f32 = -40.0;
 const ATTACK_S: f32 = 0.15;
 const RELEASE_S: f32 = 0.4;
 const FADE_S: f32 = 1.0;
-/// 피크 천장(-1 dBFS)
+/// Peak ceiling (-1 dBFS)
 const CEILING: f32 = 0.891_250_9;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MixStats {
-    /// 리미팅 후 최대 절댓값
+    /// Largest absolute value after limiting
     pub peak: f32,
     pub bgm_count: usize,
     pub sfx_count: usize,
-    /// footage 장면의 클립 원음 수
+    /// Number of original clip audio tracks from footage scenes
     #[serde(default)]
     pub clip_count: usize,
 }
 
-/// 영상 클립 원음: 48kHz 모노 f32 샘플, 놓는 시각(초), 이득(dB).
+/// Original clip audio: 48kHz mono f32 samples, start time (seconds), gain (dB).
 #[derive(Debug, Clone, Default)]
 pub struct ClipAudio {
     pub samples: Vec<f32>,
@@ -59,18 +59,18 @@ pub struct Mixer {
     clips: Vec<Placed>,
 }
 
-/// 데시벨 단위의 db를 샘플에 곱할 선형 이득으로 변환한다.
+/// Converts db in decibels to a linear gain to multiply samples by.
 fn linear_gain(db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
-/// 초 단위의 secs를 가장 가까운 샘플 위치로 바꾸고 음수는 0으로 처리한다.
+/// Converts secs to the nearest sample index; negative values become 0.
 fn sample_index(secs: f32) -> usize {
     (secs.max(0.0) * SAMPLES_PER_SECOND as f32).round() as usize
 }
 
 impl Mixer {
-    /// 길이가 total초인 무음 트랙으로 믹서를 초기화한다.
+    /// Creates a mixer with a silent track of total seconds.
     pub fn new(total: f32) -> Self {
         let len = sample_index(total);
         Mixer {
@@ -82,14 +82,14 @@ impl Mixer {
         }
     }
 
-    /// 모노 샘플 samples를 첫 프레임부터 내레이션 트랙 길이까지 더한다.
+    /// Adds the mono samples from the first frame up to the length of the narration track.
     pub fn add_narration(&mut self, samples: &[f32]) {
         for (o, s) in self.narration.iter_mut().zip(samples) {
             *o += *s;
         }
     }
 
-    /// `from..to`를 채우도록 samples를 반복한다. 양 끝 1초 페이드, `duck_db`는 내레이션이 있을 때 줄이는 양(dB).
+    /// Repeats samples to fill `from..to`. 1-second fades at both ends; `duck_db` is how much to lower it while there is narration (dB).
     pub fn add_bgm(&mut self, samples: &[f32], from: f32, to: f32, gain_db: f32, duck_db: f32) {
         self.bgm.push(BgmTrack {
             samples: samples.to_vec(),
@@ -100,7 +100,7 @@ impl Mixer {
         });
     }
 
-    /// 효과음 samples를 at초에 배치하고 gain_db에 효과음 전용 감쇠량을 반영한다.
+    /// Places the sound effect samples at at seconds and applies the effects-only attenuation to gain_db.
     pub fn add_sfx(&mut self, samples: &[f32], at: f32, gain_db: f32) {
         const SFX_TRIM_DB: f32 = -6.0;
         self.sfx.push(Placed {
@@ -110,7 +110,7 @@ impl Mixer {
         });
     }
 
-    /// 원음 samples를 at초에 배치하고 gain_db만큼 음량을 조정한다.
+    /// Places the original audio samples at at seconds and adjusts the volume by gain_db.
     pub fn add_clip_audio(&mut self, samples: &[f32], at: f32, gain_db: f32) {
         self.clips.push(Placed {
             samples: samples.to_vec(),
@@ -119,7 +119,7 @@ impl Mixer {
         });
     }
 
-    /// 내레이션 구간의 배경음을 duck_db만큼 줄이는 샘플별 이득을 반환한다.
+    /// Returns per-sample gains that lower the background music by duck_db during narration.
     pub fn duck_envelope(&self, duck_db: f32) -> Vec<f32> {
         let depth = -duck_db.abs();
         let loud: Vec<bool> = self
@@ -145,7 +145,7 @@ impl Mixer {
             .collect()
     }
 
-    /// 모든 트랙을 합치고, 피크가 -1 dBFS를 넘으면 전체를 같은 비율로 줄인다.
+    /// Mixes all tracks and scales everything down evenly if the peak exceeds -1 dBFS.
     pub fn mix(&self) -> Vec<f32> {
         let mut out = self.narration.clone();
         for b in &self.bgm {
@@ -168,7 +168,7 @@ impl Mixer {
         out
     }
 
-    /// 배경음 트랙 track에 페이드와 덕킹을 적용해 출력 버퍼 output에 더한다.
+    /// Applies fades and ducking to the background track and adds it to the output buffer.
     fn render_bgm(&self, track: &BgmTrack, output: &mut [f32]) {
         if track.samples.is_empty() {
             return;
@@ -195,12 +195,12 @@ impl Mixer {
     }
 }
 
-/// 오디오 파일(mp3/wav/m4a 등)을 ffmpeg로 48kHz 모노 f32로 디코드한다.
+/// Decodes an audio file (mp3/wav/m4a and so on) to 48kHz mono f32 with ffmpeg.
 pub fn decode_audio(path: &Path) -> Result<Vec<f32>> {
     decode_audio_range(path, None)
 }
 
-/// `range`가 있으면 `(in, out)`초 구간만(`-ss in -to out`) 48kHz 모노 f32로 디코드한다.
+/// With `range`, decodes only the `(in, out)` seconds (`-ss in -to out`) to 48kHz mono f32.
 pub fn decode_audio_range(path: &Path, range: Option<(f64, f64)>) -> Result<Vec<f32>> {
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-v", "error"]);
@@ -223,7 +223,7 @@ pub fn decode_audio_range(path: &Path, range: Option<(f64, f64)>) -> Result<Vec<
             "-",
         ])
         .output()
-        .map_err(|e| Error::Ffmpeg(format!("ffmpeg 실행 실패: {e}")))?;
+        .map_err(|e| Error::Ffmpeg(format!("failed to run ffmpeg: {e}")))?;
     if !out.status.success() {
         return Err(Error::Ffmpeg(format!(
             "{}: {}",

@@ -16,21 +16,21 @@ const running: VideoJob = {
   startedAt: 2,
 }
 
-test('준비물: 엔진과 ffmpeg가 있어야 0', async () => {
+test('requirements: 0 only with the engine and ffmpeg', async () => {
   const ok = rig()
   expect(await run(['video', 'status'], ok.io)).toBe(0)
-  expect(ok.out()).toBe('엔진: 있음\nffmpeg: 있음\nwhisper: 있음\nuv: 있음\nsculta: 있음\n')
+  expect(ok.out()).toBe('Engine: yes\nffmpeg: yes\nwhisper: yes\nuv: yes\nsculta: yes\n')
   const none = rig({ reply: { engine: true, ffmpeg: false, whisper: false, uv: true, sculta: false } })
   expect(await run(['video', 'status'], none.io)).toBe(1)
-  expect(none.out()).toContain('! ffmpeg가 없어 영상을 만들 수 없다.')
-  expect(none.out()).toContain('! whisper나 uv가 없어 녹음을 나눌 수 없다')
-  expect(none.out()).toContain('! sculta나 node가 없어 3D 모델을 만들 수 없다')
-  // sculta는 모델을 만들 때만 필요하다.
+  expect(none.out()).toContain('! ffmpeg is missing, so videos cannot be made.')
+  expect(none.out()).toContain('! whisper or uv is missing, so recordings cannot be split')
+  expect(none.out()).toContain('! sculta or node is missing, so 3D models cannot be made')
+  // sculta is needed only to make models.
   const noSculta = rig({ reply: { engine: true, ffmpeg: true, whisper: true, uv: true, sculta: false } })
   expect(await run(['video', 'status'], noSculta.io)).toBe(0)
 })
 
-test('필드 목록: 종류를 주소에 넣고 받은 JSON을 낸다', async () => {
+test('field list: puts the kind in the address and prints the received JSON', async () => {
   const all = rig()
   expect(await run(['video', 'schema'], all.io)).toBe(0)
   expect(all.calls).toMatchObject([{ method: 'GET', url: `${BASE}/schema` }])
@@ -40,77 +40,77 @@ test('필드 목록: 종류를 주소에 넣고 받은 JSON을 낸다', async ()
   expect(one.out()).toBe('{"kinds":["card","chart"]}\n')
 })
 
-test('검사: 상대 경로를 부른 폴더 기준으로 풀고, 문제가 있으면 1', async () => {
+test('check: resolves relative paths from the calling folder, and exits with 1 when there are problems', async () => {
   const ok = rig()
   expect(await run(['video', 'check', 'ep/episode.json', '--audio', '../a', '--deep'], ok.io)).toBe(0)
   expect(ok.calls[0]!.body).toEqual({ episode: '/p/krill/src/ep/episode.json', audio: '/p/krill/a', deep: true })
-  expect(ok.out()).toBe('검사 통과: 문장 4개, 장면 5개, 8.2초\n')
+  expect(ok.out()).toBe('Check passed. Sentences: 4, scenes: 5, 8.2 seconds\n')
   const bad = rig({
     reply: {
       ok: false,
       lines: 4,
       scenes: 5,
       audio: 'none',
-      errors: [{ code: 'unknown_field', scene: 2, message: 'text는 모르는 필드다' }],
-      warnings: [{ code: 'no_bgm', message: '배경 음악이 없다' }],
+      errors: [{ code: 'unknown_field', scene: 2, message: 'text is an unknown field' }],
+      warnings: [{ code: 'no_bgm', message: 'There is no background music' }],
     },
   })
   expect(await run(['video', 'check', '/p/ep/episode.json'], bad.io)).toBe(1)
   expect(bad.out()).toBe(
-    '문제 1개: 문장 4개, 장면 5개\n' +
-      '! 문장 음성이 없어 시각 검사를 건너뛰었다. pitter video draft 로 임시 음성을 만든다.\n' +
-      'x 장면 3: text는 모르는 필드다 (unknown_field)\n' +
-      '! 배경 음악이 없다 (no_bgm)\n',
+    'Problems: 1. Sentences: 4, scenes: 5\n' +
+      '! There is no sentence audio, so the timing check was skipped. Make draft audio with pitter video draft.\n' +
+      'x scene 3: text is an unknown field (unknown_field)\n' +
+      '! There is no background music (no_bgm)\n',
   )
 })
 
-test('미리보기와 임시 음성', async () => {
+test('preview and draft audio', async () => {
   const f = rig()
   expect(await run(['video', 'frame', '/p/ep/episode.json', '--at', 'n03.end-0.3', '--out', 'f.png'], f.io)).toBe(0)
   expect(f.calls[0]!.body).toEqual({ episode: '/p/ep/episode.json', at: 'n03.end-0.3', out: '/p/krill/src/f.png' })
-  expect(f.out()).toBe('만듦: /tmp/frame.png\n시각: 12.50초 / 30.0초 (프레임 375)\n장면: 3 (chart)\n')
+  expect(f.out()).toBe('Created: /tmp/frame.png\nTime: 12.50 s / 30.0 s (frame 375)\nScene: 3 (chart)\n')
   const d = rig()
   expect(await run(['video', 'draft', '/p/ep/episode.json'], d.io)).toBe(0)
-  expect(d.out()).toContain('임시 음성 4개(8.2초): /p/ep/draft/audio\n')
+  expect(d.out()).toContain('Draft audio for 4 sentences (8.2 seconds): /p/ep/draft/audio\n')
   const missing = rig()
   expect(await run(['video', 'frame', '/p/ep/episode.json', '--out', 'f.png'], missing.io)).toBe(2)
   expect(missing.calls).toEqual([])
 })
 
-test('모델: 만든 GLB와 부품을 보이고, 형상 지적은 알리기만 한다', async () => {
+test('model: shows the GLB and its parts, and only reports findings about the shape', async () => {
   const m = rig()
   expect(await run(['video', 'model', 'part.sculta', '--out', '../part.glb'], m.io)).toBe(0)
   expect(m.calls).toMatchObject([{ method: 'POST', url: `${BASE}/model` }])
   expect(m.calls[0]!.body).toEqual({ model: '/p/krill/src/part.sculta', out: '/p/krill/part.glb' })
   expect(m.out()).toBe(
-    '만듦: /p/ep/part.glb\n부품 2개, 삼각형 1094개\n' +
-      '  bracket  60 x 44 x 10 mm  삼각형 882개\n  bolt  17 x 14.72 x 26 mm  삼각형 212개\n',
+    'Created: /p/ep/part.glb\nParts: 2, triangles: 1094\n' +
+      '  bracket  60 x 44 x 10 mm  882 triangles\n  bolt  17 x 14.72 x 26 mm  212 triangles\n',
   )
   const parts = ['a<->b', 'a<->c', 'b<->c', 'c<->d', 'd<->e']
   const noted = rig({
     reply: { out: '/o.glb', parts: [], notes: [{ code: 'PART_INTERSECTION', message: 'm', parts }] },
   })
   expect(await run(['video', 'model', '/p/a.sculta'], noted.io)).toBe(0)
-  expect(noted.out()).toContain('! PART_INTERSECTION: m (a<->b, a<->c, b<->c 외 2건)\n')
+  expect(noted.out()).toContain('! PART_INTERSECTION: m (a<->b, a<->c, b<->c and 2 more)\n')
 })
 
-test('렌더: 시작만 하고 기다리는 명령을 알린다', async () => {
+test('render: only starts it and gives the command to wait', async () => {
   const r = rig({ reply: { job: { ...running, status: 'queued' } } })
   expect(await run(['video', 'render', '/p/ep/episode.json', '--final', '--out', '/tmp/o.mp4'], r.io)).toBe(0)
   expect(r.calls).toMatchObject([{ method: 'POST', url: `${BASE}/jobs` }])
   expect(r.calls[0]!.body).toEqual({ kind: 'render', episode: '/p/ep/episode.json', out: '/tmp/o.mp4', final: true })
   expect(r.out()).toBe(
-    `시작함: ${done.id} (기다리는 중)\npitter video wait ${done.id} 로 끝날 때까지 기다린다. 같은 회차를 다시 시작하지 않는다.\n`,
+    `Started: ${done.id} (waiting)\nWait until it ends with pitter video wait ${done.id}. Do not start the same episode again.\n`,
   )
 })
 
-test('에이전트가 시작한 작업에는 부른 세션을 함께 보낸다', async () => {
+test('a job started by an agent includes the calling session', async () => {
   const r = rig({ reply: { job: running }, me: 'sess-1' })
   expect(await run(['video', 'render', '/p/ep/episode.json'], r.io)).toBe(0)
   expect(r.calls[0]!.body).toEqual({ kind: 'render', episode: '/p/ep/episode.json', me: 'sess-1' })
 })
 
-test('렌더 --wait: 끝날 때까지 나눠 묻고 산출물을 보인다', async () => {
+test('render --wait: asks in slices until it ends and shows the output files', async () => {
   const r = rig({ replies: [() => ({ job: running }), () => ({ job: running }), () => ({ job: done })] })
   expect(await run(['video', 'render', '/p/ep/episode.json', '--wait'], r.io)).toBe(0)
   expect(r.calls.map((c) => c.url)).toEqual([
@@ -120,54 +120,54 @@ test('렌더 --wait: 끝날 때까지 나눠 묻고 산출물을 보인다', asy
   ])
   expect(r.calls[1]!.body).toEqual({ seconds: 50 })
   expect(r.out()).toBe(
-    `작업: ${done.id}\n종류: 렌더(검토본)\n상태: 끝남\n회차: /p/ep/episode.json\n출력: /p/ep/out.mp4\n  out.mp4  2.5MB\n  out.srt  1KB\n`,
+    `Job: ${done.id}\nKind: render (review)\nState: done\nEpisode: /p/ep/episode.json\nOutput: /p/ep/out.mp4\n  out.mp4  2.5MB\n  out.srt  1KB\n`,
   )
 })
 
-test('기다리기: 시간이 지나면 1이고 다시 시작하지 말라고 알린다', async () => {
+test('wait: exits with 1 when time runs out and says not to start it again', async () => {
   let now = 0
   const r = rig({ reply: { job: running }, now: () => (now += 3000) })
   expect(await run(['video', 'wait', done.id, '--timeout', '5'], r.io)).toBe(1)
   expect(r.calls[0]!.body).toEqual({ seconds: 5 })
-  expect(r.out()).toBe(`시간 초과: 만드는 중 25%. 다시 시작하지 말고 pitter video wait ${done.id} 로 다시 기다린다.\n`)
+  expect(r.out()).toBe(`Timed out: working 25%. Do not start it again. Wait again with pitter video wait ${done.id}.\n`)
 })
 
-test('실패한 작업은 엔진 문구를 보이고 1', async () => {
-  const failed = { ...running, status: 'failed', error: { code: 2, message: '장면 3: 모르는 필드\n\n둘째 줄' } }
+test('a failed job shows the engine text and exits with 1', async () => {
+  const failed = { ...running, status: 'failed', error: { code: 2, message: 'scene 3: unknown field\n\nsecond line' } }
   const r = rig({ reply: { job: failed } })
   expect(await run(['video', 'wait', done.id], r.io)).toBe(1)
-  expect(r.out()).toContain('상태: 실패\n')
-  expect(r.out()).toContain('! 장면 3: 모르는 필드\n! 둘째 줄\n')
+  expect(r.out()).toContain('State: failed\n')
+  expect(r.out()).toContain('! scene 3: unknown field\n! second line\n')
 })
 
-test('나누기: 녹음 파일이 필요하고, 확인할 문장을 알린다', async () => {
+test('split: needs a recording and names the sentences to check', async () => {
   const none = rig()
   expect(await run(['video', 'split', '/p/ep/episode.json'], none.io)).toBe(2)
-  const job = { ...done, kind: 'split', out: undefined, outputs: undefined, warning: 'n03 일치도가 낮다' }
+  const job = { ...done, kind: 'split', out: undefined, outputs: undefined, warning: 'n03 has a low match' }
   const r = rig({ reply: { job } })
   expect(await run(['video', 'split', '/p/ep/episode.json', '--take', 'take.wav', '--wait'], r.io)).toBe(0)
   expect(r.calls[0]!.body).toEqual({ kind: 'split', episode: '/p/ep/episode.json', take: '/p/krill/src/take.wav' })
-  expect(r.out()).toContain('종류: 녹음 나누기\n')
-  expect(r.out()).toContain('! n03 일치도가 낮다\n')
+  expect(r.out()).toContain('Kind: split recording\n')
+  expect(r.out()).toContain('! n03 has a low match\n')
 })
 
-test('목록, 보기, 취소', async () => {
+test('list, show and cancel', async () => {
   const list = rig()
   expect(await run(['video', 'jobs'], list.io)).toBe(0)
-  expect(list.out()).toBe(`${done.id}  끝남  render  /p/ep/out.mp4\n`)
+  expect(list.out()).toBe(`${done.id}  done  render  /p/ep/out.mp4\n`)
   const empty = rig({ reply: { jobs: [] } })
   expect(await run(['video', 'jobs'], empty.io)).toBe(0)
-  expect(empty.out()).toBe('영상 작업이 없다.\n')
+  expect(empty.out()).toBe('No video jobs.\n')
   const stop = rig({ reply: { job: running } })
   expect(await run(['video', 'cancel', done.id], stop.io)).toBe(0)
   expect(stop.calls).toMatchObject([{ method: 'POST', url: `${BASE}/jobs/${done.id}/cancel` }])
-  expect(stop.out()).toContain(`취소하는 중: ${done.id}\n`)
+  expect(stop.out()).toContain(`Canceling: ${done.id}\n`)
   const stopped = rig({ reply: { job: { ...running, status: 'canceled' } } })
   expect(await run(['video', 'cancel', done.id], stopped.io)).toBe(0)
-  expect(stopped.out()).toBe(`취소함: ${done.id}\n`)
+  expect(stopped.out()).toBe(`canceled: ${done.id}\n`)
 })
 
-test('잘못된 사용법은 서버를 부르지 않는다', async () => {
+test('incorrect use does not call the server', async () => {
   for (const argv of [
     ['video'],
     ['video', 'nope'],
@@ -183,12 +183,12 @@ test('잘못된 사용법은 서버를 부르지 않는다', async () => {
   }
 })
 
-test('다른 기기에 설치한 명령에서는 쓸 수 없다', async () => {
+test('cannot be used from a command installed on another device', async () => {
   const r = rig()
   const file = join(r.dir, 'connection.json')
   writeFileSync(file, '{}')
   r.io.env.PITTER_CONNECTION = file
   expect(await run(['video', 'status'], r.io)).toBe(1)
-  expect(r.err()).toBe('영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.\n')
+  expect(r.err()).toBe('Video commands work only on the computer that has the Pitter app.\n')
   expect(r.calls).toEqual([])
 })

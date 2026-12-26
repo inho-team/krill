@@ -2,20 +2,20 @@ import * as z from 'zod'
 
 export const EmulatorDeviceSummary = z.object({
   hostId: z.string(),
-  /** '<platform>:<orca 기기 id>' */
+  /** '<platform>:<orca device id>' */
   id: z.string(),
   platform: z.enum(['ios', 'android']),
   name: z.string(),
   state: z.enum(['booted', 'booting', 'shutdown']),
-  /** OS 이름과 버전(예: 'iOS 27.2', 'Android 16 · API 36'). */
+  /** OS name and version (for example 'iOS 27.2', 'Android 16 · API 36'). */
   os: z.string().optional(),
-  /** 켜거나 끌 수 없는 실제 휴대폰. */
+  /** A real phone that cannot be turned on or off. */
   physical: z.literal(true).optional(),
-  /** 마지막으로 쓴 때(ISO). */
+  /** When it was last used (ISO). */
   lastUsedAt: z.string().optional(),
-  /** 열 수 없는 까닭. 없으면 열 수 있다. */
+  /** Why it cannot be opened. If absent, it can be opened. */
   unavailable: z.string().optional(),
-  /** 이름이 AVD 이름이다. 실행 번호(serial)는 다시 쓰인다. */
+  /** The name is the AVD name. Run numbers (serial) are reused. */
   avd: z.boolean().optional(),
 })
 export type EmulatorDeviceSummary = z.infer<typeof EmulatorDeviceSummary>
@@ -39,18 +39,18 @@ export const DeviceStatus = z.object({
   message: z.string().optional(),
   width: z.number().optional(),
   height: z.number().optional(),
-  /** 그림을 바로 세우려면 시계 방향으로 돌릴 각도. iOS는 가로로 눕혀도 그림이 세로로 온다. */
+  /** Clockwise angle by which to rotate the image so that it is upright. On iOS the image comes in portrait even in landscape. */
   turn: z.union([z.literal(90), z.literal(-90), z.literal(180)]).optional(),
-  /** 실제 휴대폰이라 여기서 끌 수 없다. */
+  /** It is a real phone and cannot be turned off here. */
   physical: z.literal(true).optional(),
-  /** Xcode의 Device Hub가 입력을 가로채 누르거나 친 것이 닿지 않는다. */
+  /** Xcode's Device Hub intercepts input, so taps and typing do not reach it. */
   blocked: z.literal(true).optional(),
 })
 export type DeviceStatus = z.infer<typeof DeviceStatus>
 
-/** 한 번에 보내는 글의 길이. 더 긴 글은 나눠 보낸다. */
+/** Length of text sent at once. Longer text is sent in parts. */
 export const DEVICE_TEXT_MAX = 10_000
-/** 기기에서 복사한 글(Android). 이 컴퓨터의 클립보드에 넣는다. */
+/** Text copied on the device (Android). Put on this computer's clipboard. */
 export const DeviceCopied = z.object({ type: z.literal('copied'), text: z.string() })
 export type DeviceCopied = z.infer<typeof DeviceCopied>
 
@@ -62,15 +62,15 @@ export const DeviceInput = z.discriminatedUnion('type', [
     phase: z.enum(['begin', 'move', 'end']),
     x: z.number().min(0).max(1),
     y: z.number().min(0).max(1),
-    /** 시작한 자리의 iOS 화면 가장자리(1 왼쪽, 2 위, 3 아래, 4 오른쪽). 홈 막대를 끌 때 보낸다. */
+    /** The iOS screen edge where it started (1 left, 2 top, 3 bottom, 4 right). Sent when dragging the home bar. */
     edge: z.number().int().min(1).max(4).optional(),
   }),
-  /** paste면 줄바꿈까지 글로 한 번에 붙여 넣는다. */
+  /** With paste, the text is pasted at once, line breaks included. */
   z.object({
     type: z.literal('text'),
     text: z.string().max(DEVICE_TEXT_MAX),
     paste: z.literal(true).optional(),
-    /** 자판에서 친 글자 하나일 때 누른 자리(KeyboardEvent.code)와 Shift. */
+    /** For a single character typed on the keyboard, the key position (KeyboardEvent.code) and Shift. */
     code: DeviceKeyCode,
     shift: z.literal(true).optional(),
   }),
@@ -99,7 +99,7 @@ export const DeviceInput = z.discriminatedUnion('type', [
     name: z.enum(['home', 'back', 'lock', 'recents', 'volumeUp', 'volumeDown']),
   }),
   z.object({ type: z.literal('rotate') }),
-  /** 이 화면으로 오는 영상. key는 다시 그릴 키프레임을 바로 달라는 것이고, jpeg는 H.264를 풀지 못한다는 것이다. */
+  /** Video coming to this screen. key asks for a keyframe right away for redrawing, and jpeg says that H.264 cannot be decoded. */
   z.object({ type: z.literal('video'), want: z.enum(['key', 'jpeg']) }),
 ])
 export type DeviceInput = z.infer<typeof DeviceInput>

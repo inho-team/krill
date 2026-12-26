@@ -9,11 +9,11 @@ use vengine_text::{Align, Layout, Run, TextEngine, Weight};
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// 패널에 넣을 수 있는 장면 종류
+/// Scene kinds that can go in a panel
 pub const KINDS: [&str; 8] = [
     "image", "chart", "map", "board", "card", "document", "flow", "footage",
 ];
-/// 패널 안에 둘 수 없는 필드(장면 단위 기능)
+/// Fields not allowed inside a panel (scene-level features)
 const FORBIDDEN: [&str; 6] = [
     "transition",
     "overlays",
@@ -22,31 +22,31 @@ const FORBIDDEN: [&str; 6] = [
     "lines",
     "panels",
 ];
-/// 패널 사이 간격(px)과 구분선 두께
+/// Gap between panels (px) and divider thickness
 const GAP: f32 = 12.0;
 const DIVIDER_W: f32 = 4.0;
-/// 9:16 위 영역 끝과 아래 영역 시작(자막 띠 1056–1344를 비운다)
+/// 9:16: end of the upper area and start of the lower area (keeps the subtitle band 1056–1344 clear)
 const TALL_A_END: f32 = 1040.0;
 const TALL_B_START: f32 = 1360.0;
-/// 패널 이름표
+/// Panel label
 const LABEL_PX: f32 = 36.0;
 const LABEL_PAD: f32 = 20.0;
-/// 등장 시간(초)과 미끄러져 들어오는 거리(px)
+/// Time to appear (seconds) and slide-in distance (px)
 const ENTER: f32 = 0.45;
 const SLIDE: f32 = 36.0;
-/// 16:9 자막 띠 위쪽 경계(화면 높이 비율). 글자 배치 종류의 글자는 이 위에만 놓인다.
+/// Top of the 16:9 subtitle band (ratio of the screen height). Text of text-layout kinds stays above it.
 const SAFE_WIDE: f32 = 0.78;
-/// 출처(credit) 글자 크기
+/// Font size of the credit
 const CREDIT_PX: f32 = 30.0;
-/// 출력 프레임 1080p 기준 최소 글자 크기(QA 기준). 하위 장면에 출력 프레임 비율로 알린다.
+/// Minimum font size at a 1080p output frame (QA standard). Passed to child scenes at the output frame scale.
 pub const MIN_TEXT_PX: f32 = 28.0;
 
-/// 하위 장면 렌더러를 만드는 함수(레지스트리 `build`). 준비 때 화면 모양에 맞춰 다시 만들 수 있게 들고 있는다.
+/// Function that builds child scene renderers (the registry's `build`). Kept so that they can be rebuilt for the screen shape during preparation.
 pub type Builder = vengine_core::kind::SceneBuilder;
-/// 하위 장면 본문 검사(레지스트리 `validate_body`)
+/// Checks child scene bodies (the registry's `validate_body`)
 pub type Check<'a> = &'a dyn Fn(&str, &Value) -> Vec<ValidationError>;
 
-/// 패널 자리 (x, y, 폭, 높이) 목록. `layout`은 "row" | "grid".
+/// List of panel positions (x, y, width, height). `layout` is "row" | "grid".
 pub fn rects(size: (u32, u32), n: usize, layout: &str) -> Vec<(f32, f32, f32, f32)> {
     let (w, h) = (size.0 as f32, size.1 as f32);
     let grid = layout == "grid";
@@ -94,21 +94,21 @@ pub fn rects(size: (u32, u32), n: usize, layout: &str) -> Vec<(f32, f32, f32, f3
     out
 }
 
-/// 패널 하나의 원본: 하위 장면과 이름표·등장 시각
+/// Source of one panel: the child scene, its label and enter time
 struct PanelSpec {
     scene: Scene,
     label: Option<String>,
     at: Option<TimeRef>,
-    /// image·map·footage의 `credit`은 패널이 직접 그린다(패널 오른쪽 위)
+    /// The panel itself draws the `credit` of image, map and footage (top right of the panel)
     credit: Option<String>,
 }
 
-/// 패널을 가득 채우는 종류(사진·지도·영상). 나머지는 글자 배치가 있는 종류로, 자막 띠를 피한 캔버스에 그린다.
+/// Kinds that fill the whole panel (photos, maps, video). The rest have a text layout and are drawn on a canvas that avoids the subtitle band.
 fn full_bleed(kind: &str) -> bool {
     matches!(kind, "image" | "map" | "footage")
 }
 
-/// 높이 `hc` 캔버스에서 하위 장면이 글자를 놓는 위쪽 영역 높이(`bleed_height`의 역)
+/// Height of the upper area where a child scene places text on a canvas of height `hc` (the inverse of `bleed_height`)
 fn text_height(kind: &str, hc: f32) -> f32 {
     match kind {
         "document" => (hc - 250.0).max(hc * 0.5),
@@ -118,8 +118,8 @@ fn text_height(kind: &str, hc: f32) -> f32 {
     }
 }
 
-/// 글자 영역 높이 `hv`를 얻으려면 하위 장면 캔버스가 얼마나 높아야 하는지.
-/// 하위 장면은 자기 화면 아래쪽을 자막 자리로 비우므로(16:9 기준), 그만큼 더 높게 그리고 아래는 잘라 낸다.
+/// How tall the child scene's canvas must be to get a text area of height `hv`.
+/// A child scene keeps the bottom of its own screen clear for subtitles (at 16:9), so it is drawn that much taller and the bottom is cut off.
 fn bleed_height(kind: &str, hv: f32) -> f32 {
     match kind {
         "document" => hv + 250.0,
@@ -136,27 +136,27 @@ fn layout_of(body: &Value) -> String {
         .to_string()
 }
 
-/// 부모 장면 본문의 `panels`를 하위 장면으로 푼다(부모 문장을 쓰고 kind·label·at은 뺀다).
+/// Resolves `panels` in the parent scene body into child scenes (using the parent's sentences and leaving out kind, label and at).
 fn specs(parent: &Scene) -> std::result::Result<Vec<PanelSpec>, String> {
     let arr = parent
         .body
         .get("panels")
         .and_then(Value::as_array)
-        .ok_or("panels 배열이 없습니다")?;
+        .ok_or("there is no panels array")?;
     let mut out = Vec::new();
     for (i, v) in arr.iter().enumerate() {
         let obj = v
             .as_object()
-            .ok_or(format!("panels[{i}]는 객체여야 합니다"))?;
+            .ok_or(format!("panels[{i}] must be an object"))?;
         let kind = obj
             .get("kind")
             .and_then(Value::as_str)
-            .ok_or(format!("panels[{i}].kind가 없습니다"))?
+            .ok_or(format!("panels[{i}].kind is missing"))?
             .to_string();
         let label = match obj.get("label") {
             None => None,
             Some(Value::String(s)) => Some(s.clone()).filter(|s| !s.trim().is_empty()),
-            Some(_) => return Err(format!("panels[{i}].label은 문자열이어야 합니다")),
+            Some(_) => return Err(format!("panels[{i}].label must be a string")),
         };
         let at = match obj.get("at") {
             None => None,
@@ -192,12 +192,12 @@ fn specs(parent: &Scene) -> std::result::Result<Vec<PanelSpec>, String> {
     Ok(out)
 }
 
-/// 부모 장면의 패널들을 하위 장면(Scene)으로 푼다.
+/// Resolves the panels of the parent scene into child scenes (Scene).
 pub fn child_scenes(parent: &Scene) -> std::result::Result<Vec<Scene>, String> {
     specs(parent).map(|v| v.into_iter().map(|p| p.scene).collect())
 }
 
-/// panels 본문 검사: 개수·layout·divider, 패널마다 kind·금지 필드·image와 footage의 rights, 그리고 하위 장면 본문 검사(`child`).
+/// Checks a panels body: count, layout, divider; per panel, kind, forbidden fields and rights for image and footage; and the child scene body check (`child`).
 pub fn validate_body(kind: &str, body: &Value, child: Check) -> Vec<ValidationError> {
     if kind != "panels" {
         return Vec::new();
@@ -210,38 +210,36 @@ pub fn validate_body(kind: &str, body: &Value, child: Check) -> Vec<ValidationEr
     let mut out = Vec::new();
     let layout = layout_of(body);
     if layout != "row" && layout != "grid" {
-        out.push(err(format!(
-            "layout \"{layout}\"는 row|grid 가운데 하나여야 합니다"
-        )));
+        out.push(err(format!("layout \"{layout}\" must be one of row|grid")));
     }
     if body.get("divider").is_some_and(|d| !d.is_boolean()) {
-        out.push(err("divider는 true|false여야 합니다".into()));
+        out.push(err("divider must be true|false".into()));
     }
     let Some(arr) = body.get("panels").and_then(Value::as_array) else {
-        out.push(err("panels 배열(2–4개)이 필요합니다".into()));
+        out.push(err("a panels array (2–4 entries) is required".into()));
         return out;
     };
     if !(2..=4).contains(&arr.len()) {
         out.push(err(format!(
-            "panels는 2–4개여야 합니다(지금 {}개)",
+            "panels must have 2–4 entries (now {})",
             arr.len()
         )));
     }
     for (i, v) in arr.iter().enumerate() {
         let Some(obj) = v.as_object() else {
-            out.push(err(format!("panels[{i}]는 객체여야 합니다")));
+            out.push(err(format!("panels[{i}] must be an object")));
             continue;
         };
         let Some(k) = obj.get("kind").and_then(Value::as_str) else {
             out.push(err(format!(
-                "panels[{i}].kind가 없습니다({} 가운데 하나)",
+                "panels[{i}].kind is missing (one of {})",
                 KINDS.join("|")
             )));
             continue;
         };
         if !KINDS.contains(&k) {
             out.push(err(format!(
-                "panels[{i}].kind \"{k}\"는 패널에 넣을 수 없습니다({} 가운데 하나)",
+                "panels[{i}].kind \"{k}\" cannot go in a panel (one of {})",
                 KINDS.join("|")
             )));
             continue;
@@ -250,12 +248,12 @@ pub fn validate_body(kind: &str, body: &Value, child: Check) -> Vec<ValidationEr
         for f in FORBIDDEN {
             if obj.contains_key(f) {
                 out.push(err(format!(
-                    "{place}: {f}는 패널 안에 둘 수 없습니다(장면 단위로 둡니다)"
+                    "{place}: {f} is not allowed inside a panel (set it on the scene)"
                 )));
             }
         }
         if obj.get("label").is_some_and(|l| !l.is_string()) {
-            out.push(err(format!("{place}.label은 문자열이어야 합니다")));
+            out.push(err(format!("{place}.label must be a string")));
         }
         if let Some(a) = obj.get("at") {
             if let Err(e) = serde_json::from_value::<TimeRef>(a.clone()) {
@@ -269,7 +267,7 @@ pub fn validate_body(kind: &str, body: &Value, child: Check) -> Vec<ValidationEr
                 .is_none_or(|s| s.trim().is_empty())
         {
             out.push(err(format!(
-                "{place}: {k}에는 rights(사용 근거)가 필요합니다"
+                "{place}: {k} needs rights (the basis for use)"
             )));
         }
         if k == "footage"
@@ -280,7 +278,7 @@ pub fn validate_body(kind: &str, body: &Value, child: Check) -> Vec<ValidationEr
                 == Some(true)
         {
             out.push(err(format!(
-                "{place}: 영상 패널에서는 clip_audio.use를 켤 수 없습니다"
+                "{place}: clip_audio.use cannot be turned on in a video panel"
             )));
         }
         let mut b = obj.clone();
@@ -308,12 +306,12 @@ struct Panel {
 }
 
 struct Placed {
-    /// 패널 자리(정수 픽셀)
+    /// Panel position (whole pixels)
     x: i32,
     y: i32,
     w: u32,
     h: u32,
-    /// 하위 장면 캔버스 자리(화면 좌표)와 크기. 패널 밖은 잘라 낸다.
+    /// Position (screen coordinates) and size of the child scene canvas. Anything outside the panel is cut off.
     cx: i32,
     cy: i32,
     cw: u32,
@@ -333,13 +331,13 @@ pub struct PanelsScene {
 }
 
 impl PanelsScene {
-    /// 패널마다 `build`로 하위 장면 렌더러를 만든다.
+    /// Makes a child scene renderer for each panel with `build`.
     pub fn from_scene(scene: &Scene, build: Builder) -> Result<Self> {
-        let who = format!("panels 장면 [{}]", scene.lines.join(", "));
+        let who = format!("panels scene [{}]", scene.lines.join(", "));
         let specs = specs(scene).map_err(|e| Error::Scene(format!("{who}: {e}")))?;
         if !(2..=4).contains(&specs.len()) {
             return Err(Error::Scene(format!(
-                "{who}: panels는 2–4개여야 한다(지금 {}개)",
+                "{who}: panels must have 2–4 entries (now {})",
                 specs.len()
             )));
         }
@@ -347,7 +345,7 @@ impl PanelsScene {
         for (i, s) in specs.into_iter().enumerate() {
             if !KINDS.contains(&s.scene.kind.as_str()) {
                 return Err(Error::Scene(format!(
-                    "{who}: panels[{i}].kind {}는 패널에 넣을 수 없다",
+                    "{who}: panels[{i}].kind {} cannot go in a panel",
                     s.scene.kind
                 )));
             }
@@ -395,7 +393,7 @@ impl SceneRenderer for PanelsScene {
         self.panels.iter().find_map(|p| p.renderer.failure())
     }
 
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let mut rs = rects(ctx.size, self.panels.len(), &self.layout);
         let theme = ctx.theme;
@@ -502,7 +500,7 @@ impl SceneRenderer for PanelsScene {
             p.renderer
                 .set_min_text_px(MIN_TEXT_PX * ctx.size.0.min(ctx.size.1) as f32 / 1080.0);
             let hint = if !wide && self.layout == "row" && n >= 3 {
-                " — 9:16에서 3–4칸은 layout \"grid\"가 칸이 더 크다"
+                " — at 9:16 with 3–4 cells, layout \"grid\" gives larger cells"
             } else {
                 ""
             };
@@ -527,12 +525,12 @@ impl SceneRenderer for PanelsScene {
         Ok(())
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         let c = &ctx.theme.color;
         pm.fill(Color::from_rgba8(c.bg[0], c.bg[1], c.bg[2], 255));
@@ -698,19 +696,24 @@ impl SceneRenderer for PanelsScene {
     }
 }
 
-/// 장면 종류 정의. 레지스트리와 `vengine schema`가 이것을 읽는다.
+/// Scene kind definition. The registry and `vengine schema` read it.
 pub const KIND: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     name: "panels",
-    desc: "2–4칸 분할 화면(칸마다 하위 장면 본문)",
+    desc: "Split screen with 2–4 cells (each with a child scene body)",
     fields: &[
         vengine_core::kind::field(
             "panels",
-            "[{kind, label?, at?, ...본문}]",
+            "[{kind, label?, at?, ...body}]",
             true,
-            "칸 2–4개. kind는 image chart map board card document flow footage",
+            "2–4 cells. kind is image chart map board card document flow footage",
         ),
-        vengine_core::kind::field("layout", "\"row\"|\"grid\"", false, "배치(기본 row)"),
-        vengine_core::kind::field("divider", "불리언", false, "칸 사이 구분선(기본 true)"),
+        vengine_core::kind::field("layout", "\"row\"|\"grid\"", false, "Layout (default row)"),
+        vengine_core::kind::field(
+            "divider",
+            "boolean",
+            false,
+            "Divider between cells (default true)",
+        ),
     ],
     example: r#"{"kind":"panels","lines":["n01"],"panels":[{"kind":"card","heading":"가"},{"kind":"card","heading":"나"}]}"#,
     build: kind_build,

@@ -2,27 +2,27 @@ use crate::{Episode, Error, Result, Theme, Timeline};
 use std::path::{Path, PathBuf};
 pub use vengine_audio::{ClipAudio, MixStats, Mixer, decode_audio, decode_audio_range};
 
-/// `field`(예: `audio.sfx[2].file`)를 이름으로 한 오류와 함께 파일을 읽는다. 상대 경로는 `dir` 기준.
+/// Reads a file, reporting errors under the name `field` (such as `audio.sfx[2].file`). Relative paths start from `dir`.
 fn load(dir: &Path, file: &Path, field: &str) -> Result<Vec<f32>> {
     let path: PathBuf = dir.join(file);
     if !path.is_file() {
         return Err(Error::Audio(format!(
-            "{field}: 파일이 없다: {}",
+            "{field}: file not found: {}",
             path.display()
         )));
     }
     let s = decode_audio(&path).map_err(|e| Error::Audio(format!("{field}: {e}")))?;
     if s.is_empty() {
         return Err(Error::Audio(format!(
-            "{field}: 소리가 비어 있다: {}",
+            "{field}: the sound is empty: {}",
             path.display()
         )));
     }
     Ok(s)
 }
 
-/// 에피소드의 audio 설정과 테마의 시그니처 사운드로 최종 믹스를 만든다.
-/// 시그니처 사운드는 theme.signature.sound가 설정된 경우에만, 시그니처 구간(첫 장면 앞, 0초) 시작에 0 dB 효과음으로 들어간다.
+/// Builds the final mix from the episode's audio settings and the theme's signature sound.
+/// The signature sound is added only when theme.signature.sound is set, as a 0 dB effect at the start of the signature section (before the first scene, at 0 seconds).
 pub fn build_mix(
     ep: &Episode,
     tl: &Timeline,
@@ -33,7 +33,7 @@ pub fn build_mix(
     build_mix_with(ep, tl, narration, dir, theme, &[])
 }
 
-/// `build_mix`에 영상 클립 원음(`clips`)을 더한다. 클립 원음은 내레이션 덕킹 없이 그대로 놓는다.
+/// Adds original clip audio (`clips`) to `build_mix`. Clip audio is placed as is, without narration ducking.
 pub fn build_mix_with(
     ep: &Episode,
     tl: &Timeline,

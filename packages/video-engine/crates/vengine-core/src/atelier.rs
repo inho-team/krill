@@ -2,12 +2,12 @@ use crate::draw::{mix, solid_paint, with_alpha};
 use tiny_skia::*;
 type Rgba = [u8; 4];
 
-/// 색 color에서 가장 밝은 채널과 가장 어두운 채널의 차이를 구한다. 투명도는 보지 않는다.
+/// Returns the difference between the brightest and darkest channels of color. Ignores opacity.
 fn channel_range([r, g, b, _]: Rgba) -> u8 {
     r.max(g).max(b) - r.min(g).min(b)
 }
 
-/// RGBA 바이트열 data의 offset에서 시작하는 픽셀을 읽는다.
+/// Reads the pixel that starts at offset in the RGBA bytes data.
 fn pixel_at(data: &[u8], offset: usize) -> Rgba {
     [
         data[offset],
@@ -41,7 +41,7 @@ enum Surface {
 }
 
 impl Surface {
-    /// 영역 지도 map의 색인 값을 출력 좌표 x, y와 출력 크기 width, height에 맞춰 읽는다.
+    /// Reads the index value of the region map at output coordinates x, y for an output of width by height.
     fn sample(map: Option<&Pixmap>, x: usize, y: usize, width: usize, height: usize) -> Self {
         let Some(map) = map else { return Self::Unknown };
         let w = map.width() as usize;
@@ -59,7 +59,7 @@ impl Surface {
     }
 }
 
-/// 셀 채색에서 눈의 중앙과 양쪽 끝, 옷깃까지의 거리를 픽셀 단위로 보관한다.
+/// Holds the pixel distances to the eye center, both ends and the collar for cel shading.
 struct CelFrame {
     center: f32,
     eye: f32,
@@ -68,7 +68,7 @@ struct CelFrame {
 }
 
 impl CelFrame {
-    /// 재질 지도 map에서 출력 폭 w와 높이 h에 맞춰 양쪽 안구와 옷깃이 보이는 인물의 비율을 측정한다.
+    /// Measures the proportions of a figure whose eyeballs and collar are both visible in the material map, scaled to output width w and height h.
     fn read(map: &Pixmap, w: usize, h: usize) -> Option<Self> {
         let mut eyes = vec![false; w];
         let (mut top, mut bottom, mut collar) = (h, 0, h);
@@ -104,7 +104,7 @@ impl CelFrame {
         })
     }
 
-    /// 화면 위치 x, y와 표면 방향 side, 명도 shade에서 팔레트 colors 및 잉크 여부 ink에 맞는 광원 색면을 계산한다.
+    /// Computes the light color plane for screen position x, y, surface direction side and brightness shade, matching the palette colors and whether it is ink.
     fn light(
         &self,
         x: usize,
@@ -180,7 +180,7 @@ impl CelFrame {
     }
 }
 
-/// 얼굴 지도 map에서 출력 폭 w와 높이 h에 맞춰 위치 x, y의 입술, 눈가와 콧방울 가중치를 읽는다.
+/// Reads the lip, eye-area and nostril-wing weights at x, y from the face map, scaled to output width w and height h.
 fn facial_masks(map: Option<&Pixmap>, x: usize, y: usize, w: usize, h: usize) -> [f32; 3] {
     let Some(map) = map else { return [0.; 3] };
     let width = map.width() as usize;
@@ -197,7 +197,7 @@ struct Plane {
 }
 
 impl Plane {
-    /// 화면 좌표 x, y와 크기 w, h에 맞춰 법선 지도 map의 단위 방향을 읽는다.
+    /// Reads the unit direction of the normal map at screen coordinates x, y for size w, h.
     fn read(map: Option<&Pixmap>, x: usize, y: usize, w: usize, h: usize) -> Option<Self> {
         let map = map?;
         let width = map.width() as usize;
@@ -208,7 +208,7 @@ impl Plane {
         (x * x + y * y + z * z > 0.5).then_some(Self { x, y, z })
     }
 
-    /// 얼굴 등고선의 접선으로 붓을 돌리고 정면에서는 기본 각도 angle을 유지한다.
+    /// Turns the brush along the tangent of the face contour and keeps the base angle when facing the front.
     fn flow(&self, angle: f32) -> f32 {
         let tangent = self.y.atan2(self.x) + std::f32::consts::FRAC_PI_2;
         let delta = 2. * (tangent - angle);
@@ -216,26 +216,26 @@ impl Plane {
         angle + weight * 0.5 * delta.sin().atan2(delta.cos())
     }
 
-    /// 카메라 기준 오른쪽 광원이 차지하는 비율을 구한다.
+    /// Returns the share of the light on the camera's right.
     fn side(&self) -> f32 {
         (0.5 + self.x * 0.83).clamp(0., 1.)
     }
 
-    /// 붓 너비의 명도 local과 주변 명도 broad로 유화의 면 방향과 암부 반사광을 조절한다.
+    /// Adjusts the plane direction and shadow bounce light in oil painting from the brush-width brightness local and the surrounding brightness broad.
     fn oil_facet(&self, local: f32, broad: f32) -> f32 {
         let bounce = (0.39 - local).max(0.) * 0.52;
         let light = (self.value() - 0.73) * 0.11;
         (light + bounce + (local - broad) * 0.09).clamp(-0.08, 0.11)
     }
 
-    /// 물감 두께 load와 밑색 명도 value에 따라 옆에서 빛을 받는 면에 덧칠할 비율을 정한다.
+    /// Decides how much to scumble the side-lit planes from the paint thickness load and the base brightness value.
     fn scumble(&self, load: f32, value: f32) -> f32 {
         let flank = (self.x.abs() + 0.29 * self.value()).clamp(0., 1.);
         let light = (value * 1.65).clamp(0., 1.);
         ((load - 0.27).max(0.) * (0.08 + 0.36 * flank) * light).min(0.53)
     }
 
-    /// 밑색의 명도 value와 면의 방향에서 좌우 사광이 물감에 남기는 빛의 비율을 각각 구한다.
+    /// Returns the share of light that the left and right raking lights leave on the paint, from the base brightness value and the plane direction.
     fn crosslight(&self, value: f32) -> [f32; 2] {
         let visible = (self.z * 5.).clamp(0., 1.) * (value * 4.).clamp(0., 1.);
         [-self.x, self.x].map(|facing| {
@@ -244,7 +244,7 @@ impl Plane {
         })
     }
 
-    /// 국소 명도 fine과 주변 명도 broad의 차이 및 법선으로 코끝 반사광과 콧방울 아래의 그늘을 구한다.
+    /// Computes the nose-tip bounce light and the shade under the nostril wings from the normal and the difference between local brightness fine and surrounding brightness broad.
     fn nose_light(&self, fine: f32, broad: f32) -> f32 {
         let cosine = (0.94 * self.z - 0.34 * self.y).clamp(0., 1.);
         let wet = cosine.powi(26) * ((fine - 0.19) * 3.5).clamp(0., 1.);
@@ -253,13 +253,13 @@ impl Plane {
         0.108 * wet + 0.135 * crease - 0.067 * lower
     }
 
-    /// 위쪽 주광에 대한 면의 밝기를 계산한다.
+    /// Computes how bright the plane is under the key light from above.
     fn value(&self) -> f32 {
         (self.z * 0.76 - self.y * 0.65).clamp(0., 1.)
     }
 }
 
-/// 얼굴 지도 map의 청색 채널에서 콧방울별 투영 영역을 왼쪽부터 구한다.
+/// Finds the projected area of each nostril wing, left to right, from the blue channel of the face map.
 fn nostril_spans(map: &Pixmap) -> Vec<[usize; 4]> {
     let (w, h) = (map.width() as usize, map.height() as usize);
     let mut columns = vec![(h, 0usize); w];
@@ -297,14 +297,14 @@ pub struct Palette {
     pub cloth: Rgba,
     pub skin: Rgba,
 }
-/// 색상과 연속값은 보간하고 분류 지도에서는 한 픽셀의 값을 그대로 사용한다.
+/// Interpolates colors and continuous values, and uses single pixel values as is in classification maps.
 #[derive(Clone, Copy, PartialEq)]
 pub enum BustLayer {
     Continuous,
     Labels,
 }
 
-/// 전경과 재질 지도를 같은 좌표에 맞추는 초상화의 구도다.
+/// The portrait composition that aligns the foreground and material maps to the same coordinates.
 pub struct BustFrame {
     collar: f32,
     width: f32,
@@ -321,7 +321,7 @@ pub struct BustFrame {
 }
 
 impl BustFrame {
-    /// 재질 지도 regions의 모발과 눈, 옷깃 위치로 화풍 finish에 맞는 얼굴 비율과 어깨 위치를 정한다.
+    /// Decides the face proportions and shoulder position for the style finish from the hair, eye and collar positions in the material map regions.
     pub fn measure(regions: &Pixmap, finish: Finish) -> Option<Self> {
         let w = regions.width() as usize;
         let h = regions.height() as usize;
@@ -401,7 +401,7 @@ impl BustFrame {
         })
     }
 
-    /// 출력 행의 상대 높이 v에서 얼굴과 옷의 가로 배율, 중심 이동량과 밑그림의 상대 높이를 반환한다.
+    /// Returns the horizontal scale of the face and clothes, the center shift and the relative height in the underdrawing for relative output row v.
     fn row(&self, v: f32) -> (f32, f32, f32) {
         let t = ((v - self.collar) / (1. - self.collar)).clamp(0., 1.);
         let spread = (t * 1.85).min(1.);
@@ -423,7 +423,7 @@ impl BustFrame {
         )
     }
 
-    /// 행의 상대 높이 v와 가로 위치 u에서 눈 중심을 고정하고 관자놀이 안쪽의 가로 간격을 조절한다.
+    /// Keeps the eye centers fixed and adjusts the horizontal spacing inside the temples at relative row v and horizontal position u.
     fn orbit_shift(&self, u: f32, v: f32) -> f32 {
         let dx = u - self.eye_center;
         let dy = v - self.eye_line;
@@ -431,7 +431,7 @@ impl BustFrame {
         self.orbit_width * dx * falloff.powi(2)
     }
 
-    /// 원본 input을 구도에 맞춰 다시 표본화하며 지도 유형 layer에 따라 보간 방식을 정한다.
+    /// Resamples input to fit the composition, choosing the interpolation by the map type layer.
     pub fn project(&self, input: &Pixmap, layer: BustLayer) -> Pixmap {
         let w = input.width() as usize;
         let h = input.height() as usize;
@@ -468,14 +468,14 @@ impl BustFrame {
     }
 }
 
-/// 인물과 풍경 레이어는 해상도와 무관하게 한 변이 1000인 정사각형 좌표계를 쓴다.
+/// Figure and scenery layers use a square coordinate system of side 1000 regardless of resolution.
 pub struct Canvas<'a> {
     pub target: &'a mut Pixmap,
     pub colors: Palette,
     pub finish: Finish,
     pub seed: u32,
 }
-/// 다양한 붓 폭의 평균 명도를 구하는 적분 영상이다.
+/// An integral image for average brightness at various brush widths.
 struct ToneField {
     sums: Vec<u64>,
     squares: Vec<u64>,
@@ -483,7 +483,7 @@ struct ToneField {
 }
 
 impl ToneField {
-    /// 밑그림 layer의 각 위치까지 누적한 명도를 한 줄씩 저장한다.
+    /// Stores the accumulated brightness up to each position of the underdrawing layer, row by row.
     fn new(layer: &Pixmap) -> Self {
         let stride = layer.width() as usize + 1;
         let mut sums = vec![0; stride * (layer.height() as usize + 1)];
@@ -508,7 +508,7 @@ impl ToneField {
         }
     }
 
-    /// 위치 x, y에서 간격 step으로 명도 기울기를 모아 결 방향을 찾고 평탄한 부분은 fallback 각도를 유지한다.
+    /// Gathers brightness gradients around x, y at spacing step to find the grain direction, and keeps the fallback angle in flat areas.
     fn tangent(&self, x: usize, y: usize, step: usize, fallback: f32) -> f32 {
         let w = self.stride - 2;
         let h = self.sums.len() / self.stride - 2;
@@ -535,7 +535,7 @@ impl ToneField {
         fallback + 0.5 * delta.sin().atan2(delta.cos()) * ((xx - yy).hypot(2. * xy) / (xx + yy))
     }
 
-    /// 시작점 start에서 초기 각도 angle을 명암 접선에 맞춰 길이 step 픽셀씩 count번 이동한다.
+    /// Moves count times by step pixels from start, fitting the initial angle to the light-dark tangent.
     fn trace(&self, start: [f32; 2], mut angle: f32, step: f32, count: usize) -> Vec<[f32; 2]> {
         let mut path = vec![start];
         let mut point = start;
@@ -559,7 +559,7 @@ impl ToneField {
         path
     }
 
-    /// 중심 center에서 방향 angle을 따라 양쪽으로 span 픽셀씩 모발 결을 추적하고 반폭 width인 붓자국의 외곽을 만든다.
+    /// Traces the hair grain span pixels both ways from center along angle and builds the outline of a brush mark with half-width width.
     fn lock_ribbon(&self, center: [f32; 2], angle: f32, span: f32, width: f32) -> Vec<[f32; 2]> {
         let count = 10;
         let step = span / count as f32;
@@ -586,7 +586,7 @@ impl ToneField {
         contour
     }
 
-    /// 좌표 x, y에서 반경 radius 안의 네 구역을 명도 분산이 작을수록 많이 섞는다.
+    /// Blends four sectors within radius of x, y, weighting those with smaller brightness variance more.
     fn brush(&self, x: usize, y: usize, radius: usize) -> f32 {
         let mut weight = 0.;
         let mut color = 0.;
@@ -616,7 +616,7 @@ impl ToneField {
         color / weight / 25500.
     }
 
-    /// 좌표 x, y 주변에서 반경 radius 픽셀의 사각형을 화면에 맞춰 자르고 평균 명도를 반환한다.
+    /// Clips a square of radius pixels around x, y to the screen and returns its average brightness.
     fn mean(&self, x: usize, y: usize, radius: usize) -> f32 {
         let stride = self.stride;
         let x0 = x.saturating_sub(radius);

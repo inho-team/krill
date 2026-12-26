@@ -1,9 +1,9 @@
-//! 준비된 문서를 현재 시각에 맞춰 그린다
+//! Draws the prepared document for the current time
 
 use super::*;
 
 impl DocumentScene {
-    /// 준비된 문서 r을 ctx의 현재 시각에 맞춰 pm에 그리고 글자 영역을 log에 기록한다.
+    /// Draws the prepared document r onto pm for the current time in ctx and records the text areas in log.
     pub(super) fn draw_page(r: &Ready, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         let d = r.desk;
         let t = ctx.t;

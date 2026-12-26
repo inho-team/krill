@@ -14,7 +14,7 @@ use crate::prepared::{
 };
 use crate::{camera, globe, marks};
 
-/// 판 plate가 카메라 cam의 출력 pm을 보간 여백까지 덮어 이전 픽셀이 남지 않는지 확인한다.
+/// Checks that the plate plate covers the output pm of the camera cam including the interpolation margin, so that no earlier pixels remain.
 fn covers_canvas(plate: &camera::Cam, cam: &camera::Cam, pm: &Pixmap) -> bool {
     let margin_px = 2.0;
     let scale = cam.s / plate.s;
@@ -25,7 +25,7 @@ fn covers_canvas(plate: &camera::Cam, cam: &camera::Cam, pm: &Pixmap) -> bool {
 }
 
 impl MapScene {
-    /// 준비한 지도 p의 plates를 cam과 시각 t에 맞춰 pm에 그린다. main이 참인 본 지도에만 위성 사진과 캐시를 쓴다.
+    /// Draws the plates of the prepared map p onto pm for cam and the time t. Satellite imagery and the cache are used only for the main map, when main is true.
     pub(crate) fn flat_base(
         &self,
         pm: &mut Pixmap,
@@ -59,7 +59,7 @@ impl MapScene {
         }
     }
 
-    /// 평면 지도 층: 판·강조·경로·관계선. 관계선 라벨(라벨, 자리, 알파)을 돌려준다.
+    /// Flat map layers: plates, highlights, routes and links. Returns the link labels (label, place, alpha).
     pub(crate) fn flat_layers<'p>(
         &self,
         pm: &mut Pixmap,
@@ -169,7 +169,7 @@ impl MapScene {
         link_labels
     }
 
-    /// 지구본 층: 우주·대기·바다·나라, 강조, 대권 경로, 관계선. 관계선 라벨(라벨, 자리, 알파)을 돌려준다.
+    /// Globe layers: space, atmosphere, sea and countries, highlights, great-circle routes and links. Returns the link labels (label, place, alpha).
     pub(crate) fn globe_layers<'p>(
         &self,
         pm: &mut Pixmap,
@@ -324,7 +324,7 @@ impl MapScene {
         link_labels
     }
 
-    /// 경로 위 이동 토큰: at부터 dur초 동안 처음→끝(ease), 그 뒤 끝점에 머문다. 뒤로 짧은 빛 꼬리.
+    /// Moving token on a route: from start to end over dur seconds from at (ease), then stays at the end point. A short light tail behind it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_travel(
         &self,
@@ -351,7 +351,7 @@ impl MapScene {
         Self::draw_token(pm, p, rt, tr, (x, y), a);
     }
 
-    /// 이동 토큰 본체(빛 번짐 + 배지 또는 ink 점)
+    /// Body of the moving token (glow + badge or ink dot)
     pub(crate) fn draw_token(
         pm: &mut Pixmap,
         p: &Prepared,
@@ -390,7 +390,7 @@ impl MapScene {
         }
     }
 
-    /// 콜아웃 카드: 앵커 점 → 지시선(0.3초) → 카드 등장(0.25초, 살짝 밀려 들어옴). 매 프레임 앵커를 다시 투영한다.
+    /// Callout card: anchor dot → leader line (0.3 seconds) → card appears (0.25 seconds, sliding in slightly). The anchor is projected again every frame.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_callout(
         &self,

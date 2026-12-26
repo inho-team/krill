@@ -1,4 +1,4 @@
-//! 눈금자, 세로 눈금, 계기판과 시계
+//! Ruler, vertical scale, gauge and clock
 
 use super::*;
 
@@ -79,15 +79,15 @@ pub(super) fn scale_line(v: &Value, c: &mut Canvas, u: f32, top: f32) {
     );
 }
 
-/// 값을 글자로 쓸 때의 소수 자릿수(`fmt_num` 기준)
+/// Number of decimals when writing the value as text (as in `fmt_num`)
 fn decimals_of(value: f64) -> usize {
     format_value(value, None, false)
         .split_once('.')
         .map_or(0, |(_, d)| d.len())
 }
 
-/// v의 세로 눈금과 표지를 캔버스 c의 top 아래에 그린다.
-/// 소수 자릿수를 지정하지 않으면 시작값과 끝값 중 더 긴 쪽에 맞춘다.
+/// Draws the vertical scale and markers of v below top on the canvas c.
+/// When decimals is not set, uses the longer of the start and end values.
 fn scale_vertical(v: &Value, c: &mut Canvas, top: f32) {
     let (min, max) = domain(v);
     let (y_top, y_bot) = (top + 16.0 * c.g.s, area_bottom(c));
@@ -165,7 +165,7 @@ fn scale_vertical(v: &Value, c: &mut Canvas, top: f32) {
     }
 }
 
-/// 반원 계기판: 왼쪽 끝이 min, 오른쪽 끝이 max. 바늘이 from에서 value로 움직인다.
+/// Half-circle gauge: min at the left end, max at the right end. The needle moves from from to value.
 pub(super) fn scale_arc(v: &Value, c: &mut Canvas, u: f32, top: f32) {
     let (min, max) = domain(v);
     let s = c.g.s;
@@ -228,7 +228,7 @@ pub(super) fn scale_arc(v: &Value, c: &mut Canvas, u: f32, top: f32) {
     );
 }
 
-/// 원판 시계: 장면이 흐르는 동안 `from`에서 `to`까지 시침·분침이 돈다.
+/// Clock face: the hour and minute hands turn from `from` to `to` over the scene.
 pub(super) fn scale_clock(v: &Value, c: &mut Canvas, top: f32) {
     let s = c.g.s;
     let from = f64::from(parse_hhmm(&v["from"]).unwrap_or(0));

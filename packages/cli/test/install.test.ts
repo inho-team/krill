@@ -26,7 +26,7 @@ const URL_ = 'https://mac.tail1.ts.net:47844'
 const V1 = '1'.repeat(16)
 const V2 = '2'.repeat(16)
 const WINDOWS = process.platform === 'win32'
-/** 받은 인자와 환경을 그대로 내는 명령. */
+/** A command that prints the arguments and environment it received. */
 const ECHO = `import { text } from 'node:stream/consumers'
 console.log(JSON.stringify({
   args: process.argv.slice(2), connection: process.env.PITTER_CONNECTION ?? process.env.KRILL_CONNECTION, node: process.env.ELECTRON_RUN_AS_NODE,
@@ -41,13 +41,13 @@ if (process.argv.includes('fail')) {
   process.exitCode = 3
 }
 `
-/** 데스크톱 앱 시험이 쓰는 Electron. */
+/** The Electron used by the desktop app tests. */
 const electron = () =>
   createRequire(new URL('../../../apps/desktop/package.json', import.meta.url))('electron') as string
 const files = {
   'krill.mjs': ECHO,
-  'skills/pitter-tickets.md': '# 본문',
-  'stubs/pitter-tickets/SKILL.md': '---\nname: pitter-tickets\n---\n\n안내\n',
+  'skills/pitter-tickets.md': '# Body',
+  'stubs/pitter-tickets/SKILL.md': '---\nname: pitter-tickets\n---\n\nGuide\n',
 }
 
 type Reply = () => Response | Promise<Response>
@@ -78,7 +78,7 @@ function device(platform: 'darwin' | 'win32' = 'darwin', over: Record<string, Re
       cwd: home,
       uuid: () => REQUEST,
       now: Date.now,
-      stdin: async () => '글',
+      stdin: async () => 'text',
       fetch: async (input, init) => {
         const { origin, pathname } = new URL(String(input))
         expect(origin).toBe(URL_)
@@ -90,7 +90,7 @@ function device(platform: 'darwin' | 'win32' = 'darwin', over: Record<string, Re
     return { code: await run(argv, io), out, err }
   }
   const install = () => go('install', '--url', URL_, '--code', 'ABCD2345')
-  /** 홈 아래의 모든 파일과 내용. */
+  /** All files under the home folder and their contents. */
   const tree = () => {
     const found: Record<string, string> = {}
     const walk = (dir: string) => {
@@ -98,13 +98,13 @@ function device(platform: 'darwin' | 'win32' = 'darwin', over: Record<string, Re
         const path = join(dir, e.name)
         if (e.isDirectory()) walk(path)
         else
-          found[relative(home, path).replaceAll('\\', '/')] = e.isSymbolicLink() ? '(링크)' : readFileSync(path, 'utf8')
+          found[relative(home, path).replaceAll('\\', '/')] = e.isSymbolicLink() ? '(link)' : readFileSync(path, 'utf8')
       }
     }
     walk(home)
     return found
   }
-  /** 설치한 명령처럼 접속 정보를 넘긴다. */
+  /** Passes the connection info like an installed command does. */
   const installed = async () => {
     expect((await install()).code).toBe(0)
     env.PITTER_CONNECTION = paths.connection
@@ -113,7 +113,7 @@ function device(platform: 'darwin' | 'win32' = 'darwin', over: Record<string, Re
   return { home, env, paths, calls, bodies, replies, go, install, installed, tree }
 }
 
-test.skipIf(WINDOWS)('macOS에 새로 설치한다', async () => {
+test.skipIf(WINDOWS)('installs on macOS for the first time', async () => {
   const d = device()
   const r = await d.install()
   expect(r).toMatchObject({ code: 0, err: '' })
@@ -140,7 +140,7 @@ test.skipIf(WINDOWS)('macOS에 새로 설치한다', async () => {
   expect(r.out + r.err).not.toMatch(/device-token|ABCD2345/)
   expect(r.out).toContain('PATH')
 
-  // 설치한 실행 파일이 부르는 쪽 환경에 흔들리지 않고 인자·표준 입력·종료 코드를 넘긴다.
+  // The installed launcher is not affected by the caller's environment and passes on arguments, standard input and the exit code.
   const odd = ['a b', '', '$x "q"', '한글', '-', 'fail']
   const ran = spawnSync(join(d.paths.bin, 'pitter'), odd, {
     input: '본문',
@@ -156,7 +156,7 @@ test.skipIf(WINDOWS)('macOS에 새로 설치한다', async () => {
   expect(ran.status).toBe(3)
 })
 
-test('Windows에는 이름마다 실행 파일 셋과 스킬 사본을 둔다', async () => {
+test('on Windows, places three launchers per name and copies of the skills', async () => {
   const d = device('win32')
   expect((await d.install()).code).toBe(0)
   const tree = d.tree()
@@ -177,7 +177,7 @@ test('Windows에는 이름마다 실행 파일 셋과 스킬 사본을 둔다', 
       `${root}/versions/${V1}/skills/pitter-tickets.md`,
     ].sort(),
   )
-  // PowerShell 5.1은 BOM이 없으면 한글을 깨뜨리고, cmd는 ASCII와 CRLF만 안전하다.
+  // Without a BOM, PowerShell 5.1 garbles Hangul, and for cmd only ASCII and CRLF are safe.
   for (const name of ['pitter', 'krill']) {
     expect(tree[`.local/bin/${name}.ps1`]).toMatch(/^\uFEFF/)
     expect(tree[`.local/bin/${name}.cmd`]).not.toMatch(/[^\r]\n/)
@@ -185,7 +185,7 @@ test('Windows에는 이름마다 실행 파일 셋과 스킬 사본을 둔다', 
   }
 })
 
-test.skipIf(WINDOWS)('Git Bash용 실행 파일은 파일 인자만 Windows 경로로 바꾼다', async () => {
+test.skipIf(WINDOWS)('the launcher for Git Bash converts only file arguments to Windows paths', async () => {
   const d = device('win32')
   await d.install()
   const tools = join(d.home, 'tools')
@@ -205,9 +205,9 @@ test.skipIf(WINDOWS)('Git Bash용 실행 파일은 파일 인자만 Windows 경�
 })
 
 test.runIf(WINDOWS)(
-  'Windows의 cmd와 PowerShell에서 실행된다',
+  'runs in cmd and PowerShell on Windows',
   async () => {
-    // Orca처럼 창 프로그램인 Electron으로 실행한다.
+    // Runs with Electron, which is a windowed program like Orca.
     const d = device('win32', {}, electron())
     expect(await d.install()).toMatchObject({ code: 0 })
     const env = { ...process.env, LOCALAPPDATA: d.env.LOCALAPPDATA }
@@ -215,8 +215,8 @@ test.runIf(WINDOWS)(
     expect(JSON.parse(cmd.toString())).toMatchObject({ args: ['one', 'two'], node: '1' })
     const file = join(d.paths.bin, 'pitter.cmd')
     expect(spawnSync('cmd.exe', ['/d', '/c', file, 'fail'], { env }).status).toBe(3)
-    // update가 자기 파일을 바꿔도 cmd가 새 내용을 이어 읽지 않는다.
-    // 공백이 든 경로가 둘이면 cmd가 따옴표를 벗기므로 바꿀 파일은 환경 변수로 알린다.
+    // Even if update changes the file itself, cmd does not go on to read the new content.
+    // With two paths that contain spaces, cmd strips the quotes, so the file to change is passed in an environment variable.
     const original = readFileSync(file)
     const swap = { ...env, PITTER_TEST_SWAP: file }
     for (const [extra, status] of [
@@ -227,7 +227,7 @@ test.runIf(WINDOWS)(
       expect(readFileSync(file, 'utf8')).toContain('exit /b 9')
       writeFileSync(file, original)
     }
-    // 글자로 받지 않으면 PowerShell이 자기 진행 표시를 XML로 표준 오류에 섞는다(-OutputFormat Text).
+    // Unless the output is taken as text, PowerShell mixes its own progress display into standard error as XML (-OutputFormat Text).
     const script = `$ProgressPreference = 'SilentlyContinue'
 $OutputEncoding = [Text.Encoding]::ASCII
 '한글' | & '${join(d.paths.bin, 'pitter.ps1')}' 'q"q' '' 'a b' '-' 'fail'
@@ -251,7 +251,7 @@ $OutputEncoding = [Text.Encoding]::ASCII
       stdin: expect.stringContaining('한글'),
     })
     expect(after).toBe('3  us-ascii')
-    // PowerShell이 덧붙이는 위치와 분류 없이 오류 글만 나온다.
+    // Only the error text comes out, without the position and category that PowerShell adds.
     expect(ps.stderr.toString().trim()).toBe('오류 글')
   },
   30_000,
@@ -259,40 +259,40 @@ $OutputEncoding = [Text.Encoding]::ASCII
 
 test.each<[string, (d: ReturnType<typeof device>) => void]>([
   [
-    '실행 파일',
+    'launcher',
     (d) => {
       mkdirSync(d.paths.bin, { recursive: true })
-      writeFileSync(join(d.paths.bin, 'pitter'), '#!/bin/sh\necho 남의 것\n')
+      writeFileSync(join(d.paths.bin, 'pitter'), '#!/bin/sh\necho not ours\n')
     },
   ],
   [
-    '스킬 폴더',
+    'skill folder',
     (d) => {
       mkdirSync(join(d.paths.agents, 'pitter-tickets'), { recursive: true })
-      writeFileSync(join(d.paths.agents, 'pitter-tickets/SKILL.md'), '남의 스킬')
+      writeFileSync(join(d.paths.agents, 'pitter-tickets/SKILL.md'), 'skill of another tool')
     },
   ],
   [
-    'Claude 스킬 폴더',
+    'Claude skill folder',
     (d) => {
       mkdirSync(join(d.paths.claude, 'pitter-tickets'), { recursive: true })
-      writeFileSync(join(d.paths.claude, 'pitter-tickets/notes.md'), '남의 메모')
+      writeFileSync(join(d.paths.claude, 'pitter-tickets/notes.md'), 'note of someone else')
     },
   ],
-])('남의 %s이 있으면 등록도 하지 않고 멈춘다', async (_name, put) => {
+])('stops without registering when there is a %s that is not ours', async (_name, put) => {
   for (const platform of ['darwin', 'win32'] as const) {
     const d = device(platform)
     put(d)
     const before = d.tree()
     const r = await d.install()
     expect(r.code).toBe(1)
-    expect(r.err).toContain('Pitter가 만들지 않은')
+    expect(r.err).toContain('Pitter did not create')
     expect(d.calls).toEqual(['GET /bundle'])
     expect(d.tree()).toEqual(before)
   }
 })
 
-test.skipIf(WINDOWS)('Pitter 앱이 건 링크는 남의 것이다', async () => {
+test.skipIf(WINDOWS)('a link made by the Pitter app is not ours', async () => {
   const d = device()
   mkdirSync(d.paths.bin, { recursive: true })
   symlinkSync('/nonexistent/Pitter.app/pitter', join(d.paths.bin, 'pitter'))
@@ -300,35 +300,35 @@ test.skipIf(WINDOWS)('Pitter 앱이 건 링크는 남의 것이다', async () =>
   expect(lstatSync(join(d.paths.bin, 'pitter')).isSymbolicLink()).toBe(true)
 })
 
-test.skipIf(WINDOWS)('Claude 스킬 폴더가 공용 폴더의 링크여도 설치한다', async () => {
+test.skipIf(WINDOWS)('installs even when the Claude skill folder is a link to the shared folder', async () => {
   const d = device()
   mkdirSync(d.paths.agents, { recursive: true })
   mkdirSync(dirname(d.paths.claude), { recursive: true })
   symlinkSync(d.paths.agents, d.paths.claude)
   for (let i = 0; i < 2; i++) expect((await d.install()).code).toBe(0)
-  expect(readFileSync(join(d.paths.claude, 'pitter-tickets/SKILL.md'), 'utf8')).toContain('안내')
+  expect(readFileSync(join(d.paths.claude, 'pitter-tickets/SKILL.md'), 'utf8')).toContain('Guide')
 })
 
-test('코드가 틀리면 아무것도 바꾸지 않는다', async () => {
-  const d = device('darwin', { '/claim': () => reply({ code: 'pairing_failed', message: '새 코드를 받는다.' }, 400) })
+test('changes nothing when the code is wrong', async () => {
+  const d = device('darwin', { '/claim': () => reply({ code: 'pairing_failed', message: 'Get a new code.' }, 400) })
   const r = await d.install()
-  expect(r).toMatchObject({ code: 1, err: '새 코드를 받는다.\n' })
+  expect(r).toMatchObject({ code: 1, err: 'Get a new code.\n' })
   expect(d.tree()).toEqual({})
 })
 
-test('등록한 뒤 쓰지 못하면 새 코드로 다시 설치하게 한다', async () => {
+test('when writing fails after registration, says to install again with a new code', async () => {
   const d = device()
   mkdirSync(dirname(d.paths.dir), { recursive: true })
   writeFileSync(d.paths.dir, '')
   const r = await d.install()
   expect(r.code).toBe(1)
-  expect(r.err).toContain('등록은 됐지만 설치하지 못했다')
-  expect(r.err).toContain('새 코드로 다시 설치한다')
+  expect(r.err).toContain('Registered, but could not install')
+  expect(r.err).toContain('Install again with a new code')
   expect(existsSync(join(d.paths.bin, 'pitter'))).toBe(false)
 })
 
 test.each(['../evil.mjs', '/etc/x', 'stubs/../../x/SKILL.md', 'skills/a\\..\\b.md', 'C:/x.md'])(
-  '묶음의 파일 이름 %s는 거부한다',
+  'rejects the file name %s in the bundle',
   async (name) => {
     const d = device('darwin', { '/bundle': () => reply({ version: V1, files: { ...files, [name]: 'x' } }) })
     expect((await d.install()).code).toBe(1)
@@ -337,13 +337,13 @@ test.each(['../evil.mjs', '/etc/x', 'stubs/../../x/SKILL.md', 'skills/a\\..\\b.m
   },
 )
 
-test.each(['http://mac.tail1.ts.net:47844', 'x'])('https가 아닌 주소 %s는 거부한다', async (url) => {
+test.each(['http://mac.tail1.ts.net:47844', 'x'])('rejects the address %s, which is not https', async (url) => {
   const d = device()
   expect((await d.go('install', '--url', url, '--code', 'A')).code).toBe(2)
   expect(d.calls).toEqual([])
 })
 
-test('update는 접속 정보를 두고 명령과 스킬만 바꾼다', async () => {
+test('update keeps the connection info and changes only the command and skills', async () => {
   const d = device()
   await d.installed()
   const before = readFileSync(d.paths.connection, 'utf8')
@@ -351,27 +351,27 @@ test('update는 접속 정보를 두고 명령과 스킬만 바꾼다', async ()
     d.replies['/bundle'] = () =>
       reply({
         version,
-        files: { ...files, 'krill.mjs': `// ${version}`, 'stubs/pitter-tickets/SKILL.md': `새 안내 ${version}` },
+        files: { ...files, 'krill.mjs': `// ${version}`, 'stubs/pitter-tickets/SKILL.md': `New guide ${version}` },
       })
     expect(await d.go('update')).toMatchObject({ code: 0, err: '' })
     expect(readFileSync(join(d.paths.dir, 'current'), 'utf8')).toBe(version)
     expect(readFileSync(join(d.paths.dir, 'versions', version, 'krill.mjs'), 'utf8')).toBe(`// ${version}`)
-    expect(readFileSync(join(d.paths.agents, 'pitter-tickets/SKILL.md'), 'utf8')).toContain(`새 안내 ${version}`)
+    expect(readFileSync(join(d.paths.agents, 'pitter-tickets/SKILL.md'), 'utf8')).toContain(`New guide ${version}`)
   }
   expect(readFileSync(d.paths.connection, 'utf8')).toBe(before)
   expect(d.calls).not.toContain('POST /claim')
-  // 지금 것과 바로 앞 것만 남긴다.
+  // Keeps only the current and the previous version.
   expect(readdirSync(join(d.paths.dir, 'versions')).sort()).toEqual(['3'.repeat(16), '4'.repeat(16)])
 })
 
-/** 이름을 바꾸기 전의 명령이 새 묶음을 받은 상태. 본문만 새것이고 pitter 실행 파일은 없다. */
+/** The state after a command from before the rename received the new bundle. Only the body is new, and there is no pitter launcher. */
 const beforeRename = async (platform: 'darwin' | 'win32' = 'darwin') => {
   const d = device(platform)
   await d.installed()
   d.env.KRILL_CONNECTION = d.env.PITTER_CONNECTION
   delete d.env.PITTER_CONNECTION
   for (const name of readdirSync(d.paths.bin)) if (name.startsWith('pitter')) rmSync(join(d.paths.bin, name))
-  const body = '안내\n\n<!-- Managed by krill install. Changes are lost on krill update. -->\n'
+  const body = 'Guide\n\n<!-- Managed by krill install. Changes are lost on krill update. -->\n'
   mkdirSync(join(d.paths.agents, 'krill-tickets'), { recursive: true })
   writeFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), body)
   if (platform === 'win32') {
@@ -382,60 +382,60 @@ const beforeRename = async (platform: 'darwin' | 'win32' = 'darwin') => {
 }
 
 test.each(WINDOWS ? (['win32'] as const) : (['darwin', 'win32'] as const))(
-  '%s에서 옛 이름의 명령으로 update하면 새 이름도 놓고 옛 스킬을 치운다',
+  'on %s, update from a command with the old name also places the new name and removes the old skills',
   async (platform) => {
     const d = await beforeRename(platform)
     const old = Object.entries(d.tree()).filter(([f]) => f.startsWith('.local/bin/krill'))
-    expect((await d.go('update')).out).toContain('pitter로 바뀌었다')
+    expect((await d.go('update')).out).toContain('now called pitter')
     const tree = d.tree()
     expect(Object.keys(tree)).toContain('.local/bin/pitter')
     expect(Object.keys(tree).filter((f) => f.includes('krill-tickets'))).toEqual([])
     expect(Object.keys(tree)).toContain('.agents/skills/pitter-tickets/SKILL.md')
-    // 실행 중인 krill.cmd는 바꿔 끼울 수 없으므로 옛 실행 파일은 그대로여야 한다.
+    // A running krill.cmd cannot be swapped, so the old launcher must stay the same.
     expect(old.length).toBeGreaterThan(0)
     expect(old.every(([, body]) => /Managed by krill install/.test(body) && /KRILL_CONNECTION/.test(body))).toBe(true)
     for (const [f, body] of old) expect(tree[f]).toBe(body)
-    expect((await d.go('update')).out).toBe('이미 최신 버전이다.\n')
+    expect((await d.go('update')).out).toBe('Already the latest version.\n')
   },
 )
 
-test('사용자가 만든 옛 이름의 스킬은 지우지 않는다', async () => {
+test('does not delete skills with the old name that the user made', async () => {
   const d = await beforeRename()
-  writeFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), '내가 쓴 스킬')
+  writeFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), 'A skill I wrote')
   expect((await d.go('update')).code).toBe(0)
-  expect(readFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), 'utf8')).toBe('내가 쓴 스킬')
+  expect(readFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), 'utf8')).toBe('A skill I wrote')
 })
 
-test('pitter 실행 파일이 없으면 한 번 더 update하라고 알린다', async () => {
+test('says to update once more when there is no pitter launcher', async () => {
   const d = await beforeRename()
   d.replies['/cli/v1/hosts'] = () => reply({ hosts: [] })
-  expect((await d.go('host', 'list')).err).toContain('krill update 를 한 번 더 실행한다')
+  expect((await d.go('host', 'list')).err).toContain('Run krill update once more')
   await d.go('update')
   expect((await d.go('host', 'list')).err).toBe('')
 })
 
-test('update가 중간에 실패해도 앞 버전이 실행된다', async () => {
+test('the previous version still runs when update fails midway', async () => {
   const d = device()
   await d.installed()
   d.replies['/bundle'] = () => reply({ version: V2, files })
-  // 새 버전 폴더 자리를 파일로 막는다.
+  // Blocks the place of the new version folder with a file.
   writeFileSync(join(d.paths.dir, 'versions', V2), '')
   const r = await d.go('update')
   expect(r.code).toBe(1)
-  expect(r.err).toContain('바꾸지 못했다')
+  expect(r.err).toContain('Could not switch')
   expect(readFileSync(join(d.paths.dir, 'current'), 'utf8')).toBe(V1)
   expect(existsSync(join(d.paths.dir, 'versions', V1, 'krill.mjs'))).toBe(true)
 })
 
-test('앱이 있는 컴퓨터에서는 update가 필요 없다', async () => {
+test('update is not needed on the computer that has the app', async () => {
   const d = device()
   const r = await d.go('update')
   expect(r.code).toBe(1)
-  expect(r.err).toContain('Pitter 앱')
+  expect(r.err).toContain('Pitter app')
   expect(d.calls).toEqual([])
 })
 
-test('맥북의 버전이 다르면 표준 오류로만 한 번 알린다', async () => {
+test('when the version on the local Mac differs, says so once and only on standard error', async () => {
   const d = device()
   await d.installed()
   expect(await d.go('ticket', 'list', '--json')).toEqual({ code: 0, out: '{"tickets":[]}\n', err: '' })
@@ -464,27 +464,27 @@ const fails = (e: Error) => () => Promise.reject(e)
 
 test.each<[string, Reply, string]>([
   ...['ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNREFUSED', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].map(
-    (c): [string, Reply, string] => [c, fails(netError(c)), '맥북의 Pitter에 연결되지 않는다'],
+    (c): [string, Reply, string] => [c, fails(netError(c)), "Cannot connect to Pitter on the user's Mac"],
   ),
-  ['502', () => reply('<html>Bad Gateway', 502), '맥북의 Pitter에 연결되지 않는다'],
-  ['401', () => reply({ code: 'unauthorized', message: 'x' }, 401), '등록이 해제됐다'],
-  ['403', () => reply({ code: 'forbidden', message: '서버 문구 그대로.' }, 403), '서버 문구 그대로.\n'],
-])('다른 기기에서 %s', async (_name, answer, text) => {
+  ['502', () => reply('<html>Bad Gateway', 502), "Cannot connect to Pitter on the user's Mac"],
+  ['401', () => reply({ code: 'unauthorized', message: 'x' }, 401), 'was revoked'],
+  ['403', () => reply({ code: 'forbidden', message: 'Server text as is.' }, 403), 'Server text as is.\n'],
+])('from another device: %s', async (_name, answer, text) => {
   const d = device()
   await d.installed()
   d.replies['/cli/v1/tickets'] = answer
   const r = await d.go('ticket', 'list')
   expect(r.code).toBe(1)
   expect(r.err).toContain(text)
-  expect(r.err).not.toContain('앱이 꺼져 있다')
+  expect(r.err).not.toContain('The Pitter app is not running')
 })
 
 test.each<[string, Reply, boolean]>([
   ['ECONNRESET', fails(netError('ECONNRESET')), true],
-  ['시간 초과', fails(new DOMException('', 'TimeoutError')), true],
+  ['timeout', fails(new DOMException('', 'TimeoutError')), true],
   ['502', () => reply('', 502), true],
   ['ECONNREFUSED', fails(netError('ECONNREFUSED')), false],
-])('보내는 명령의 %s', async (_name, answer, unknown) => {
+])('%s for a sending command', async (_name, answer, unknown) => {
   const d = device()
   await d.installed()
   d.replies['/cli/v1/sessions/s1/messages'] = answer
@@ -493,38 +493,38 @@ test.each<[string, Reply, boolean]>([
   expect(r.err.includes(`--retry ${REQUEST}`)).toBe(unknown)
 })
 
-test('접속 정보가 없거나 https가 아니면 다시 설치하게 한다', async () => {
+test('says to install again when the connection info is missing or not https', async () => {
   const d = device()
   await d.installed()
   writeFileSync(d.paths.connection, JSON.stringify({ v: 1, url: 'http://mac', token: 'device-token' }))
   const r = await d.go('ticket', 'list')
   expect(r.code).toBe(1)
-  expect(r.err).toContain('다시 설치한다')
+  expect(r.err).toContain('Install again')
   expect(r.err).not.toContain('device-token')
   d.env.PITTER_CONNECTION = join(d.home, 'none.json')
-  expect((await d.go('ticket', 'list')).err).toContain('다시 설치한다')
+  expect((await d.go('ticket', 'list')).err).toContain('Install again')
   expect(d.calls).toEqual([])
 })
 
-test('마지막 기기를 해제하면 문이 닫히므로, 연결되지 않을 때 해제됐을 수 있다고도 알린다', async () => {
+test('revoking the last device closes the door, so a failed connection also says that the device may have been revoked', async () => {
   const d = device()
   await d.installed()
   d.replies['/cli/v1/tickets'] = fails(netError('ECONNREFUSED'))
-  expect((await d.go('ticket', 'list')).err).toContain('등록이 해제되지 않았는지')
+  expect((await d.go('ticket', 'list')).err).toContain('this device was not revoked')
 })
 
-test('브라우저 명령은 다른 기기에서 묻지 않고 거절한다', async () => {
+test('browser commands are refused on another device without asking', async () => {
   const d = device()
   await d.installed()
   const r = await d.go('browser', 'list')
   expect(r.code).toBe(1)
-  expect(r.err).toContain('Pitter 앱이 있는 컴퓨터에서만')
+  expect(r.err).toContain('commands work only on the computer that has the Pitter app')
   expect(d.calls).toEqual([])
   expect((await d.go('browser', '--help')).code).toBe(0)
 })
 
-// Node fetch는 연결을 10초 남짓 기다린다. 그보다 먼저 포기하면 맥북이 잠든 것인지 알 수 없다.
-test('맥북이 답하지 않으면 잠들었을 수 있다고 알린다', async () => {
+// Node fetch waits a little over 10 seconds for a connection. Giving up earlier would hide that the local Mac is asleep.
+test('when the local Mac does not answer, says that it may be asleep', async () => {
   const d = device()
   await d.installed()
   const limit = vi.spyOn(AbortSignal, 'timeout')
@@ -533,11 +533,11 @@ test('맥북이 답하지 않으면 잠들었을 수 있다고 알린다', async
   expect(limit.mock.calls[0]![0]).toBeGreaterThanOrEqual(15_000)
   limit.mockRestore()
   expect(r.code).toBe(1)
-  expect(r.err).toContain('맥북의 Pitter에 연결되지 않는다')
+  expect(r.err).toContain("Cannot connect to Pitter on the user's Mac")
 })
 
-test('update는 내용이 같은 실행 파일을 다시 쓰지 않는다', async () => {
-  // Git Bash는 실행 파일을 연 채로 update를 기다린다. Windows에서는 열린 파일을 바꿔 끼울 수 없다.
+test('update does not rewrite a launcher with the same content', async () => {
+  // Git Bash waits for update with the launcher open. On Windows, an open file cannot be swapped.
   const d = device('win32')
   await d.installed()
   const bins = readdirSync(d.paths.bin).map((f) => join(d.paths.bin, f))
@@ -546,13 +546,13 @@ test('update는 내용이 같은 실행 파일을 다시 쓰지 않는다', asyn
   d.replies['/bundle'] = () => reply({ version: V2, files })
   expect((await d.go('update')).code).toBe(0)
   expect(ids()).toEqual(before)
-  writeFileSync(bins[0]!, readFileSync(bins[0]!, 'utf8') + '\n# 옛 내용\n')
+  writeFileSync(bins[0]!, readFileSync(bins[0]!, 'utf8') + '\n# old content\n')
   expect((await d.go('update')).code).toBe(0)
-  expect(readFileSync(bins[0]!, 'utf8')).not.toContain('옛 내용')
+  expect(readFileSync(bins[0]!, 'utf8')).not.toContain('old content')
 })
 
 test.runIf(WINDOWS)(
-  '스크립트 실행이 막힌 PowerShell에는 설치하지 않고 푸는 법을 알린다',
+  'does not install where PowerShell blocks scripts, and says how to allow them',
   () => {
     const install = readFileSync(new URL('../install/install.ps1', import.meta.url), 'utf8')
     const go = (policy: string) =>

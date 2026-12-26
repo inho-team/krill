@@ -8,7 +8,7 @@ use crate::camera::Cam;
 use crate::countries::{Country, WRAPS, country_path};
 use crate::shade::{Shade, apply_shade};
 
-/// 판을 그리는 색(불투명 RGBA)
+/// Colors for drawing plates (opaque RGBA)
 #[derive(Debug, Clone, Copy)]
 pub struct MapStyle {
     pub sea: [u8; 4],
@@ -17,7 +17,7 @@ pub struct MapStyle {
     pub grid: [u8; 4],
 }
 
-/// 강조 층 하나: 이 나라를 `color`로 채운다.
+/// One highlight layer: fills this country with `color`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HighlightPlate {
     pub iso: String,
@@ -27,13 +27,13 @@ pub struct HighlightPlate {
 pub struct Plate {
     pub cam: Cam,
     pub base: Pixmap,
-    /// 모든 나라를 어둡게 그린 판(강조가 있을 때만)
+    /// Plate with every country darkened (only when there are highlights)
     pub dim: Option<Pixmap>,
-    /// 나라 하나만 그린 투명 강조 층. `HighlightPlate` 목록과 같은 순서
+    /// Transparent highlight layers with only one country each. Same order as the `HighlightPlate` list
     pub hl: Vec<Pixmap>,
 }
 
-/// 색상 c와 투명도 a로 채우기 페인트를 만든다.
+/// Makes a fill paint with the color c and the alpha a.
 pub fn paint(c: [u8; 4], a: f32) -> Paint<'static> {
     let mut p = Paint::default();
     p.set_color_rgba8(c[0], c[1], c[2], (c[3] as f32 * a.clamp(0.0, 1.0)) as u8);
@@ -41,7 +41,7 @@ pub fn paint(c: [u8; 4], a: f32) -> Paint<'static> {
     p
 }
 
-/// 선 굵기 w를 적용한 획 설정을 만든다.
+/// Makes stroke settings with the line width w.
 pub fn stroke(w: f32) -> Stroke {
     Stroke {
         width: w,
@@ -60,7 +60,7 @@ fn scale(c: [u8; 4], k: f32) -> [u8; 4] {
     ]
 }
 
-/// 벡터 지도(배경, 경위선, 나라)를 그린다. dim이면 모든 나라를 어둡게 그린다(강조가 있을 때 쓰는 판).
+/// Draws the vector map (background, graticule, countries). With dim, draws every country darkened (the plate used when there are highlights).
 pub fn draw_map(pm: &mut Pixmap, cam: &Cam, countries: &[Country], style: &MapStyle, dim: bool) {
     draw_map_with_land(pm, cam, countries, style, dim, None);
 }
@@ -125,7 +125,7 @@ fn draw_map_with_land(
     }
 }
 
-/// 투명한 판 위에 한 나라의 글로(26/14/6px)와 채움만 그린다. 여러 강조를 겹쳐 붙일 수 있다.
+/// Draws only the glow (26/14/6px) and fill of one country on a transparent plate. Several highlights can be stacked.
 pub fn draw_highlight_layer(pm: &mut Pixmap, cam: &Cam, countries: &[Country], h: &HighlightPlate) {
     let id = Transform::identity();
     let paths: Vec<_> = countries
@@ -147,7 +147,7 @@ pub fn draw_highlight_layer(pm: &mut Pixmap, cam: &Cam, countries: &[Country], h
     }
 }
 
-/// 카메라 목록(키프레임 카메라를 장면 전체에서 고르게 뽑은 것, 크기 포함)으로 판을 만든다. 줌 단계는 최대 줌에서 절반씩 내려가며 최소 줌 이하가 될 때까지 정한다. 단계마다 그 단계를 쓰는 카메라 화면 범위를 합치고 흔들림 여유 40px을 더한다.
+/// Makes plates from a list of cameras (sampled evenly from the keyframe camera over the whole scene, sizes included). Zoom levels go down by half from the largest zoom until at or below the smallest. For each level, combines the screen ranges of the cameras that use it and adds a 40px margin for shake.
 pub fn build_plates(
     countries: &[Country],
     shade: Option<(&Shade, f32)>,
@@ -169,7 +169,9 @@ pub(crate) fn build_plates_with_latitude(
     let smax = cams.iter().map(|c| c.s).fold(0.0, f64::max);
     let smin = cams.iter().map(|c| c.s).fold(f64::MAX, f64::min);
     if (smax).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-        return Err(Error::Scene("지도 카메라 줌은 0보다 커야 한다".into()));
+        return Err(Error::Scene(
+            "the map camera zoom must be greater than 0".into(),
+        ));
     }
     let mut levels = vec![smax];
     while levels[levels.len() - 1] > smin {
@@ -211,7 +213,7 @@ pub(crate) fn build_plates_with_latitude(
                     let blank = || {
                         Pixmap::new(cam.w as u32, cam.h as u32).ok_or_else(|| {
                             Error::Scene(format!(
-                                "지도 판을 만들 수 없다({}x{}): 카메라 이동을 줄여라",
+                                "cannot make the map plate ({}x{}): reduce the camera movement",
                                 cam.w, cam.h
                             ))
                         })
@@ -251,7 +253,7 @@ pub(crate) fn build_plates_with_latitude(
                         })
                         .collect::<Result<Vec<_>, Error>>()?;
                     eprintln!(
-                        "지도 판: 줌 {:.0}, {}x{} × {}장",
+                        "map plate: zoom {:.0}, {}x{} × {}",
                         s,
                         cam.w,
                         cam.h,
@@ -264,13 +266,13 @@ pub(crate) fn build_plates_with_latitude(
         hs.into_iter()
             .map(|h| {
                 h.join()
-                    .unwrap_or_else(|_| Err(Error::Scene("지도 판 스레드가 멈췄다".into())))
+                    .unwrap_or_else(|_| Err(Error::Scene("a map plate thread stopped".into())))
             })
             .collect()
     })
 }
 
-/// 현재 줌 이상인 판 가운데 가장 작은 것을 골라 축소해 붙인다. 어두운 판은 강조 가중치 가운데 가장 큰 값으로 한 번만 섞고, 강조 층은 각자 가중치로 차례로 겹친다. `between`은 기본·어두운 판 뒤, 강조 층 앞에 그릴 층(위성 사진)이다.
+/// Picks the smallest plate at or above the current zoom and places it scaled down. The dark plate is mixed in once with the largest highlight weight, and the highlight layers are stacked in order with their own weights. `between` is a layer (satellite imagery) drawn after the default and dark plates and before the highlight layers.
 pub fn draw_plates(
     pm: &mut Pixmap,
     plates: &[Plate],
@@ -324,7 +326,7 @@ pub fn draw_plates(
     }
 }
 
-/// 화면 좌표 경로 도우미
+/// Helper for paths in screen coordinates
 pub fn polyline(pts: &[(f32, f32)]) -> Option<tiny_skia::Path> {
     let mut pb = PathBuilder::new();
     for (i, &(x, y)) in pts.iter().enumerate() {

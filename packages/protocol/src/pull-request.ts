@@ -1,6 +1,6 @@
 import * as z from 'zod'
 
-/** PR이 있는 GitHub 저장소. 갈라 온 저장소에서는 워크트리의 저장소와 다를 수 있다. */
+/** The GitHub repository that holds the PR. In a fork it can differ from the worktree's repository. */
 export const GitHubRepo = z
   .object({ owner: z.string().min(1), repo: z.string().min(1), host: z.string().min(1).optional() })
   .strict()
@@ -18,7 +18,7 @@ export type PullRequest = {
   repo?: GitHubRepo
 }
 
-/** 지금 PR을 만들 수 없는 이유. 모르는 이유는 unknown이다. */
+/** Why a PR cannot be created now. An unknown reason is unknown. */
 export type ReviewBlock =
   | 'dirty'
   | 'detached_head'
@@ -33,42 +33,42 @@ export type ReviewBlock =
   | 'base_not_on_remote'
   | 'unknown'
 
-/** 워크트리 브랜치의 PR 상태. pr이 null이고 lookup이 unavailable이면 있는지 없는지 모른다. */
+/** PR state of the worktree's branch. With pr null and lookup unavailable, it is not known whether there is one. */
 export type ReviewStatus = {
-  /** PR을 만들 저장소. 모르면 null이고, 그때는 만들지 않는다. */
+  /** The repository to create the PR in. null if unknown, and then none is created. */
   repo: GitHubRepo | null
   branch: string | null
   base: string | null
   block: ReviewBlock | null
   pr: PullRequest | null
   lookup: 'found' | 'not_found' | 'unavailable'
-  /** 있는 것은 알지만 자세히 읽지 못한 PR. */
+  /** A PR known to exist whose details could not be read. */
   link?: { number?: number; url: string }
-  /** PR을 읽지 못한 이유. */
+  /** Why the PR could not be read. */
   message?: string
 }
 
-/** 커밋에서 채운 제목과 본문. commits가 null이면 기준과 비교하지 못해 커밋 수를 모른다. */
+/** Title and body filled in from the commits. With commits null, it could not be compared with the base, so the number of commits is unknown. */
 export type ReviewDraft = { title: string; body: string; commits: number | null }
 
 const worktree = z.string().min(1)
 export const CreateReview = z
   .object({
     worktree,
-    /** 확인 창에 보인 브랜치와 저장소. 그사이 바뀌었으면 만들지 않는다. */
+    /** The branch and repository shown in the confirmation. If they changed in the meantime, no PR is created. */
     branch: z.string().min(1),
     repo: GitHubRepo,
     base: z.string().min(1).max(250),
     title: z.string().trim().min(1).max(250),
     body: z.string().max(60_000),
     draft: z.boolean(),
-    /** 먼저 Push한다. */
+    /** Pushes first. */
     push: z.boolean(),
   })
   .strict()
 export type CreateReview = z.infer<typeof CreateReview>
 
-/** unknown: 만들었는지 확인하지 못했다. 다시 만들지 않는다. */
+/** unknown: it could not be confirmed that the PR was created. It is not created again. */
 export type CreatedReview =
   | { state: 'created' | 'exists'; number?: number; url: string }
   | { state: 'unknown' }
@@ -82,12 +82,12 @@ export type ReviewCheck = {
   url: string | null
   startedAt?: string
   completedAt?: string
-  /** 지금 head가 아닌 옛 커밋의 결과다. */
+  /** Results for an old commit, not the current head. */
   stale?: true
   checkRunId?: number
   workflowRunId?: number
 }
-/** 검사 하나의 출력. 외부에서 온 글이라 지시로 다루지 않는다. */
+/** Output of one check. It is text from outside, so it is not treated as instructions. */
 export type ReviewCheckDetails = {
   name: string
   title: string | null

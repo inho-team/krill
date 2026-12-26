@@ -133,7 +133,7 @@ fn spoken(mut n: u64) -> String {
 
 fn format_won(value: f64) -> Result<(String, String)> {
     if !(0.5..1e19).contains(&value) {
-        return Err(Error::Audio("원화 환산 범위를 벗어났습니다.".into()));
+        return Err(Error::Audio("the KRW conversion is out of range".into()));
     }
     let step = 10f64.powi((value.log10().floor() as i32 - 2).max(0));
     let n = ((value / step).round() * step) as u64;
@@ -159,7 +159,7 @@ fn fetch(url: &str) -> Result<Value> {
         .output()?;
     if !out.status.success() {
         return Err(Error::Audio(format!(
-            "환율 조회 실패 {url}: {}",
+            "failed to look up the exchange rate {url}: {}",
             String::from_utf8_lossy(&out.stderr)
         )));
     }
@@ -183,16 +183,16 @@ fn rate(doc: &mut Value, code: &str) -> Result<f64> {
         let date = date
             .as_str()
             .filter(|s| date_ok(s))
-            .ok_or_else(|| Error::Audio("fx_date는 YYYY-MM-DD로 지정하세요.".into()))?;
+            .ok_or_else(|| Error::Audio("give fx_date as YYYY-MM-DD".into()))?;
         url.push_str(&format!("?date={date}"));
     }
     if !doc["fx_rates"].is_null() && !doc["fx_rates"].is_object() {
-        return Err(Error::Audio("fx_rates 형식 오류".into()));
+        return Err(Error::Audio("invalid fx_rates format".into()));
     }
     if doc["fx_rates"][code]["source"] != url {
         let mut quote = fetch(&url)?;
         if !quote.is_object() {
-            return Err(Error::Audio("환율 응답 형식 오류".into()));
+            return Err(Error::Audio("invalid exchange rate response".into()));
         }
         quote["source"] = json!(url);
         doc["fx_rates"][code] = quote;
@@ -202,7 +202,7 @@ fn rate(doc: &mut Value, code: &str) -> Result<f64> {
     q["rate"]
         .as_f64()
         .filter(|rate| valid && *rate > 0.)
-        .ok_or_else(|| Error::Audio(format!("{code} 환율 응답을 확인하세요.")))
+        .ok_or_else(|| Error::Audio(format!("check the exchange rate response for {code}")))
 }
 
 fn convert(doc: &mut Value) -> Result<usize> {
@@ -219,12 +219,7 @@ fn convert(doc: &mut Value) -> Result<usize> {
             continue;
         }
         let (read, display) = format_won(n * rate(doc, code)?)?;
-        let misplaced = || {
-            Error::Audio(format!(
-                "{}에서 {amount}의 위치를 찾지 못했습니다.",
-                lines[i].id
-            ))
-        };
+        let misplaced = || Error::Audio(format!("{}: position of {amount} not found", lines[i].id));
         let line = &mut doc["lines"][i];
         if caption {
             let mut offset = lines[i]
@@ -270,7 +265,7 @@ fn convert(doc: &mut Value) -> Result<usize> {
     Ok(count)
 }
 
-/// 파일 path의 통화 표현을 변환하고 변경 건수를 반환한다.
+/// Converts the currency expressions in the file at path and returns the number of changes.
 pub fn apply(path: &Path) -> Result<usize> {
     let input = fs::read(path)?;
     let mut doc: Value = serde_json::from_slice(&input)?;
@@ -284,7 +279,7 @@ pub fn apply(path: &Path) -> Result<usize> {
         )?;
         if fs::read(path)? != input {
             return Err(Error::Audio(
-                "조회 중 대본이 변경되었습니다. 다시 실행하세요.".into(),
+                "the script changed during the lookup. Run it again".into(),
             ));
         }
         tmp.persist(path).map_err(|e| Error::from(e.error))?;

@@ -68,7 +68,6 @@
   "apps/web/src/screen/ScreenPane.tsx complexity function `ScreenPane`",
   "apps/web/src/settings/DaemonLink.tsx complexity function `DaemonLink`",
   "apps/web/src/settings/ScreenSwitch.tsx complexity function `ScreenSwitch`",
-  "apps/web/src/team/MemberDialog.tsx complexity function `MemberDialog`",
   "apps/web/src/team/TeamDialog.tsx complexity function `TeamDialog`",
   "apps/web/src/terminal/NewTabMenu.tsx complexity function `NewTabMenu`",
   "apps/web/src/workflow/Properties.tsx complexity function",

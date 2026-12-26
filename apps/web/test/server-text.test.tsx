@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { emptyChannels, type ChannelRun, type VideoJob, type WorkflowRun } from '@pitter/protocol'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ApiFailure, createHttpClient } from '../src/api/client.js'
@@ -30,6 +30,8 @@ describe.each([
     canceled: '실행이 취소됐습니다.',
     phase: '수정 2차 · Model',
     engine: '엔진이 끝났다(종료 코드 3)',
+    render: '오류: 지원하지 않는 인코더입니다. x265',
+    check: '검사',
   },
   {
     lang: 'en' as const,
@@ -40,6 +42,8 @@ describe.each([
     canceled: 'The run was canceled.',
     phase: 'Fix round 2 · Model',
     engine: 'The engine ended (exit code 3)',
+    render: 'error: unsupported encoder: x265',
+    check: 'Check',
   },
 ])('server text on a $lang screen', (want) => {
   test('a refused request keeps its code and arguments', async () => {
@@ -138,5 +142,36 @@ describe.each([
     show(want.lang, <Videos store={store} />)
     await flush()
     expect(document.body.textContent).toContain(want.engine)
+  })
+
+  test('what the video engine said about a render and a check', async () => {
+    const fake = fakeClient()
+    const job = { id: 'a', kind: 'render', episode: '/v/a/episode.json', status: 'failed', createdAt: 1 }
+    fake.video.snapshot = {
+      status: { engine: true, ffmpeg: true, whisper: true, uv: true, sculta: true },
+      jobs: [{ ...job, error: { code: 1, message: 'error: unsupported encoder: x265' } } as VideoJob],
+    }
+    fake.video.check = {
+      ok: false,
+      lines: 1,
+      scenes: 1,
+      audio: 'none',
+      errors: [{ code: 'validation', message: 'unsupported encoder: x265' }],
+      warnings: [{ code: 'x', message: 'unknown field `text`' }],
+    }
+    const store = createPitterStore(fake.client)
+    store.start()
+    await flush()
+    const { container } = show(want.lang, <Videos store={store} />)
+    await flush()
+    expect(container.textContent).toContain(want.render)
+    fireEvent.click(container.querySelector('.video-new')!)
+    fireEvent.change(container.querySelector('input[type=text], input:not([type])')!, {
+      target: { value: '/v/a/episode.json' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: want.check }))
+    await flush()
+    const items = [...container.querySelectorAll('.video-result li')].map((li) => li.textContent)
+    expect(items).toEqual([want.render.replace(/^\S+: /, ''), 'unknown field `text`'])
   })
 })

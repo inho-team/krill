@@ -1,6 +1,6 @@
 import type { Connection, ConnectionAuth, ConnectionCreate, ConnectionSecrets, ConnectionUpdate } from './connection.js'
 
-/** orca의 탭 색. 연결의 색도 여기서 고른다. */
+/** Tab colors in orca. The color of a connection is chosen from these too. */
 export const TAB_COLORS = [
   ['blue', '#3b82f6'],
   ['purple', '#a855f7'],
@@ -13,7 +13,7 @@ export const TAB_COLORS = [
   ['gray', '#9ca3af'],
 ] as const
 
-/** 연결 만들기·고치기 창의 칸(컴퓨터와 폰이 함께 쓴다). 저장해 둔 비밀값은 서버가 주지 않으므로 언제나 빈칸에서 시작한다. */
+/** Fields of the create and edit connection dialog (shared by the computer and the phone). The server does not give out saved secrets, so they always start empty. */
 export type ConnectionDraft = {
   name: string
   host: string
@@ -24,13 +24,13 @@ export type ConnectionDraft = {
   color: string | undefined
   production: boolean
   via: string
-  /** 개인 키를 파일 경로로 줄지, 내용을 붙여 넣을지. */
+  /** Whether to give the private key as a file path or paste its contents. */
   keyFrom: 'file' | 'text'
   keyPath: string
   privateKey: string
   password: string
   passphrase: string
-  /** 저장해 둔 비밀번호나 암호를 지운다. */
+  /** Deletes the saved password or passphrase. */
   forget: boolean
 }
 
@@ -73,7 +73,7 @@ export const connectionDraftOf = (c?: Connection): ConnectionDraft =>
 const portOf = (d: ConnectionDraft) => (/^\d+$/.test(d.port.trim()) ? Number(d.port) : NaN)
 const word = (s: string) => /^\S+$/.test(s.trim())
 
-/** 저장할 수 있는가. 서버도 다시 본다. */
+/** Whether it can be saved. The server checks again. */
 export function canSaveConnection(d: ConnectionDraft, before?: Connection): boolean {
   const port = portOf(d)
   if (!d.name.trim() || !word(d.host) || !word(d.user) || !(port >= 1 && port <= 65535)) return false
@@ -81,10 +81,10 @@ export function canSaveConnection(d: ConnectionDraft, before?: Connection): bool
   return d.keyFrom === 'file' ? !!d.keyPath.trim() : !!d.privateKey.trim() || before?.saved.privateKey === true
 }
 
-/** 새로 적은 비밀값. 지금 쓰는 인증 방식의 것만 보낸다. */
+/** Newly typed secrets. Only those of the authentication method in use are sent. */
 const typed = (d: ConnectionDraft): ConnectionSecrets => ({
   ...(d.auth === 'password' && d.password ? { password: d.password } : {}),
-  // 줄바꿈으로 끝나지 않는 키를 받지 않는 해석기가 있다.
+  // Some parsers do not accept a key that does not end with a line break.
   ...(d.auth === 'key' && d.keyFrom === 'text' && d.privateKey.trim()
     ? { privateKey: d.privateKey.trim() + '\n' }
     : {}),
@@ -115,7 +115,7 @@ export function connectionCreateOf(d: ConnectionDraft): ConnectionCreate {
   }
 }
 
-/** 쓰지 않게 된 비밀값은 지운다. 적지 않은 칸은 저장된 값을 그대로 둔다. */
+/** Secrets no longer used are deleted. Fields left empty keep the saved value. */
 export function connectionUpdateOf(d: ConnectionDraft, before: Connection): ConnectionUpdate {
   const { saved } = before
   const secrets: ConnectionUpdate['secrets'] = {

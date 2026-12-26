@@ -4,16 +4,16 @@
 
 ## Check, fix, check again
 
-1. Start the page yourself (for example the dev server) and check it after you made or changed a screen. Keep the path in the `결과:` line. You need it in step 4.
-2. Fix the `오류` groups first. Search the source for the text and the class names in the selector. One group is one cause: `외 11곳` means 11 more elements with the same problem, so fix the shared style, not each element.
+1. Start the page yourself (for example the dev server) and check it after you made or changed a screen. Keep the path in the `Result:` line. You need it in step 4.
+2. Fix the `error` groups first. Search the source for the text and the class names in the selector. One group is one cause: `and 11 more` means 11 more elements with the same problem, so fix the shared style, not each element.
 3. Take colors from `DESIGN.md` or from the variables that the project already has. Do not invent a new color to reach the number. If no existing color works, ask the user.
-4. Check again with the same options, `--against` and a new `--out` folder. You are done when each `오류` that your task covers is gone and there is no `새로 오류`. A `참고` may stay under `남음`.
+4. Check again with the same options, `--against` and a new `--out` folder. You are done when each `error` that your task covers is gone and there is no `new error`. A `note` may stay under `left`.
 
 ```bash
 pitter design check http://localhost:5173/settings
 pitter design check http://localhost:5173/settings --out /tmp/settings-before
 pitter design check http://localhost:5173/settings --size 1440x900,768x1024,390x844 --rule contrast,overflow
-pitter design check http://localhost:5173/settings --wait-for "text=저장"
+pitter design check http://localhost:5173/settings --wait-for "text=Save"
 pitter design check --space sp_abc-1 --page p1
 ```
 
@@ -21,19 +21,19 @@ After the fix, compare with the `check.json` from step 1:
 
 ```text
 $ pitter design check http://localhost:5173/settings --out /tmp/settings-after --against /tmp/settings-before/check.json
-해결 2 · 남음 1 · 새로 생김 0
-오류 0 · 경고 0 · 참고 1 · 판정 못 함 0
+fixed 2 · left 1 · new 0
+errors 0 · warnings 0 · notes 1 · could not judge 0
 ```
 
 - The address, sizes, rules and `DESIGN.md` colors must be the same as before. Otherwise the command ends with exit code 2 and names the difference. With the same `--out` folder, the second check overwrites the first result.
-- The first line counts all levels. One fix can solve an `오류` and a `참고` together, such as a color that was too light and not in `DESIGN.md`.
-- `남음(12→3곳)` means that only a part of the group is fixed.
-- When you change the structure of the page, the selectors change. The same problem can then appear once as `해결` and once as `새로`. Compare the text and the value before you say that it is fixed.
+- The first line counts all levels. One fix can solve an `error` and a `note` together, such as a color that was too light and not in `DESIGN.md`.
+- `left (12→3)` means that only a part of the group is fixed.
+- When you change the structure of the page, the selectors change. The same problem can then appear once in `fixed` and once as `new`. Compare the text and the value before you say that it is fixed.
 
 ## Options
 
 - Without `--size`, it checks 1440x900 and 390x844. Up to four sizes.
-- `--wait-for` waits for an element before it measures, such as `text=저장` or `loc=css:#save`. Use it when the page loads its data late. Otherwise you measure the loading screen.
+- `--wait-for` waits for an element before it measures, such as `text=Save` or `loc=css:#save`. Use it when the page loads its data late. Otherwise you measure the loading screen.
 - `DESIGN.md` is found from the current folder up to the top of the repository. `--design <file>` names another one. Without the file, the `token` rule is left out.
 - `--out <folder>` chooses the result folder. It holds `check.json` with every group and selector, and one picture for each size. Open the pictures: they show what was really measured.
 - `--json` prints the result as JSON.
@@ -44,23 +44,23 @@ An address opens in a new space without any login, in its first state. Open dial
 
 You open the state at 1280x800, and the check then changes the size of that page. Some apps show another layout on a narrow window and close what was open. Look at the picture of each size: if the dialog is gone, that size was not checked in this state. Report it, and use `--size 1440x900` alone for this state.
 
-`! 다른 주소가 열렸다` means that the page moved, often to a login screen. Then you did not check the page that you wanted.
+`! A different address opened` means that the page moved, often to a login screen. Then you did not check the page that you wanted.
 
 ## Read the result
 
 | Rule | Level | What it means |
 | --- | --- | --- |
-| `contrast` | 오류 | Text is too close to its background: below 4.5:1, or 3:1 for large text |
-| `overflow` | 오류 | The page scrolls sideways at this size |
-| `target` | 오류 | A control is smaller than 24×24px and too close to its neighbor |
-| `clip` | 경고 | Text is cut off without an ellipsis or a scroll bar |
-| `focus` | 경고 | Nothing changes when the element gets the keyboard focus |
-| `ko-break` | 경고, 참고 | A line breaks in the middle of a Korean word |
-| `token` | 참고 | A color that is not in `DESIGN.md` |
+| `contrast` | error | Text is too close to its background: below 4.5:1, or 3:1 for large text |
+| `overflow` | error | The page scrolls sideways at this size |
+| `target` | error | A control is smaller than 24×24px and too close to its neighbor |
+| `clip` | warning | Text is cut off without an ellipsis or a scroll bar |
+| `focus` | warning | Nothing changes when the element gets the keyboard focus |
+| `ko-break` | warning, note | A line breaks in the middle of a Korean word |
+| `token` | note | A color that is not in `DESIGN.md` |
 
-- `오류` must be fixed. Look at each `경고` and fix it, or say why it stays.
-- `참고` is not a request to change anything. Leave it when there is a reason. Do not rewrite colors in files that your task does not touch.
-- `판정 못 함` lists what could not be measured, such as text on a picture, a canvas, or a frame from another site. It did not pass. Look at it in the pictures and report it.
+- `error` must be fixed. Look at each `warning` and fix it, or say why it stays.
+- `note` is not a request to change anything. Leave it when there is a reason. Do not rewrite colors in files that your task does not touch.
+- `could not judge` lists what could not be measured, such as text on a picture, a canvas, or a frame from another site. It did not pass. Look at it in the pictures and report it.
 - If a result looks wrong, check the picture and the element with a browser script. Report it as a wrong result, with the evidence. Do not change the page only to silence it.
 
 ## Do not pass by hiding
@@ -71,7 +71,7 @@ You open the state at 1280x800, and the check then changes the size of that page
 
 ## Report
 
-Write the address and sizes that you checked, the numbers of `해결`, `남음` and `새로 생김`, what stays and why, and what could not be judged. An exit code of 0 means that these rules found no error at these sizes. Do not write that the design is good or that the page is accessible.
+Write the address and sizes that you checked, the numbers of `fixed`, `left` and `new`, what stays and why, and what could not be judged. An exit code of 0 means that these rules found no error at these sizes. Do not write that the design is good or that the page is accessible.
 
 ## Safety
 
@@ -80,14 +80,14 @@ Write the address and sizes that you checked, the numbers of `해결`, `남음` 
 
 ## Errors
 
-Exit code 0 means no `오류`, 1 means that an `오류` was found or that the check failed, 2 means incorrect use or results that cannot be compared, and 3 means that the user is using the space. Exit code 1 with a list is a finished check. Messages are in Korean.
+Exit code 0 means no `error`, 1 means that an `error` was found or that the check failed, 2 means incorrect use or results that cannot be compared, and 3 means that the user is using the space. Exit code 1 with a list is a finished check.
 
 - `navigation_failed`: the page did not open, or it moved to another address while it was measured. Check that your server runs and that the address is right.
 - `blocked_url`: this address cannot be opened. It includes the ports of Pitter itself. Do not work around it.
 - `busy`: another script is running in this space. Wait for it to end.
 - `timeout`: the element of `--wait-for` did not appear, or the page was too slow. Look at the page first.
 - `user_in_control`: the user took the space. Use `pitter browser wait`, bring the page back to the state that you want, and check again.
-- `pitter 앱이 꺼져 있다` or `pitter 앱이 꺼져 있는 것 같다`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
-- `샌드박스가 pitter 접속을 막았다`: your sandbox blocked the connection. Run the same command again with escalated permissions.
-- `UI 검사 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다`: this command does not work on another device. Say that the screen was not checked.
+- `The Pitter app is not running` or `The Pitter app does not seem to be running`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
+- `The sandbox blocked the connection to Pitter`: your sandbox blocked the connection. Run the same command again with escalated permissions.
+- `UI check commands work only on the computer that has the Pitter app`: this command does not work on another device. Say that the screen was not checked.
 - Any other error: report it as it is.

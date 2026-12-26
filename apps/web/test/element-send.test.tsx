@@ -200,7 +200,7 @@ test('메모를 남기면 이어서 고르고, 요소에 번호를 붙이고, �
   await flush()
   expect(fake.elements[0]!.images).toEqual(['AAAA', 'BBBB'])
   expect(fake.elements[0]!.text).toMatch(
-    /메모 2개[^]*## 1\. 색을 바꿔 줘[^]*1번째 첨부[^]*## 2\. 왜 여기 있어\?\n\(질문/,
+    /2 notes[^]*## 1\. 색을 바꿔 줘[^]*attachment 1[^]*## 2\. 왜 여기 있어\?\n\(This is a question/,
   )
   // 보낸 것은 번호까지 비운다.
   fireEvent.click(screen.getAllByRole('button', { name: '닫기' }).at(-1)!)
@@ -239,7 +239,7 @@ test('Shift로 여러 요소를 골라 메모 하나로 보내고, 같은 것을
   fireEvent.click(send())
   await flush()
   expect(fake.elements[0]!.images).toEqual(['BBBB', 'AAAA'])
-  expect(fake.elements[0]!.text).toMatch(/요소 1\n[^]*#cart[^]*요소 2\n[^]*#buy/)
+  expect(fake.elements[0]!.text).toMatch(/Element 1\n[^]*#cart[^]*Element 2\n[^]*#buy/)
 })
 
 test('바깥 요소로 옮겼다가 안으로 가면 온 길을 되짚는다', async () => {

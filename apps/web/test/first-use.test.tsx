@@ -25,8 +25,8 @@ test('첫 화면에서 폰 접속을 열고 유일한 담당자와 워크트리 
   expect(save.hasAttribute('disabled')).toBe(true)
   const member = dialog.getByRole('checkbox', { name: /Pitter/ }) as HTMLInputElement
   expect(member.checked).toBe(true)
-  expect(dialog.getByLabelText('담당자 (필수)').textContent).toBe('Pitter')
-  fireEvent.change(dialog.getByLabelText('채널 이름 (필수)'), { target: { value: '검수' } })
+  expect(dialog.getByRole('button', { name: /^Pitter.*담당자$/ })).toBeTruthy()
+  fireEvent.change(dialog.getByLabelText('채널 이름'), { target: { value: '검수' } })
   expect(save.hasAttribute('disabled')).toBe(false)
   fireEvent.click(member)
   expect(save.hasAttribute('disabled')).toBe(true)

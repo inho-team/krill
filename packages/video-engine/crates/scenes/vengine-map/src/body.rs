@@ -7,14 +7,14 @@ use crate::marks::{LineStyle, Side};
 use crate::{globe, imagery};
 use vengine_core::draw::parse_hex;
 
-/// 세로 화면(9:16)의 카메라 줌 배율
+/// Camera zoom factor on portrait screens (9:16)
 pub(crate) const TALL_ZOOM: f64 = 0.75;
-/// 세로 화면(9:16) 평면 지도가 보여 줄 위도 범위(북, 남). 화면 세로가 이 범위보다 넓어지지 않게 줌 바닥을 두고,
-/// 범위를 넘으면 세로 중심만 안쪽으로 조인다(남극·북극 바다만 남는 빈 아래·위를 막는다).
+/// Latitude range shown by a flat map on portrait screens (9:16) (north, south). A zoom floor keeps the screen height from exceeding this range,
+/// and when it goes past the range, only the vertical center is moved inward (prevents an empty bottom or top with only the Antarctic or Arctic sea).
 pub(crate) const TALL_LAT_RANGE: (f64, f64) = (85.0, -70.0);
 
-/// 세로 화면(9:16) 평면 지도의 카메라 키 하나를 맞춘다: 줌은 ×`TALL_ZOOM` 뒤 `TALL_LAT_RANGE`가 화면 세로를
-/// 꽉 채우는 줌보다 작으면 그 줌으로 올리고, 보이는 세로 범위가 그 위도 범위 밖으로 나가면 세로 중심(위도)만 안쪽으로 옮긴다.
+/// Adjusts one camera key of a flat map on portrait screens (9:16): the zoom is multiplied by `TALL_ZOOM`, and when that is less than the zoom at which `TALL_LAT_RANGE`
+/// fills the screen height, it is raised to that zoom; when the visible vertical range leaves that latitude range, only the vertical center (latitude) is moved inward.
 pub(crate) fn tall_key(lon: f64, lat: f64, zoom: f64, h: f64) -> (f64, f64, f64) {
     let (top, bottom) = (merc(0.0, TALL_LAT_RANGE.0).1, merc(0.0, TALL_LAT_RANGE.1).1);
     let zoom = (zoom * TALL_ZOOM).max(h / (top - bottom));
@@ -29,8 +29,8 @@ pub(crate) fn tall_key(lon: f64, lat: f64, zoom: f64, h: f64) -> (f64, f64, f64)
     (lon, inv_lat(cy), zoom)
 }
 
-/// 세로 화면 평면 지도에서 카메라 키가 겨눈 자리가 머물 화면 세로 범위(위, 아래 비율).
-/// 아래 끝은 화면 가운데라 9:16 자막 띠(0.55–0.70h)에 겨눈 자리(핀)가 가리지 않는다. 남반구 도시(시드니·케이프타운)를 낮은 줌으로 볼 때 빈 바다를 막으려고 중심을 북쪽으로 옮기면 핀이 자막 띠로 내려가므로, 빈 바다보다 겨눈 자리를 먼저 지킨다.
+/// Vertical screen range (top and bottom ratios) where the point aimed at by a camera key stays on a flat map on portrait screens.
+/// The bottom end is the middle of the screen, so the 9:16 subtitle band (0.55–0.70h) does not hide the aimed point (pin). When a southern city (Sydney, Cape Town) is viewed at a low zoom, moving the center north to avoid empty sea would push the pin down into the subtitle band, so the aimed point is kept before avoiding empty sea.
 pub(crate) const TALL_TARGET_BAND: (f64, f64) = (0.10, 0.50);
 
 pub(crate) fn yes() -> bool {
@@ -128,7 +128,7 @@ pub(crate) struct TravelJson {
     pub(crate) cue: Option<String>,
     #[serde(default)]
     pub(crate) icon: Option<crate::movement::Icon>,
-    /// 토큰 대신 쓰는 원형 그림(배 아이콘 등)
+    /// Round image used instead of the token (such as a ship icon)
     #[serde(default)]
     pub(crate) image: Option<PathBuf>,
     #[serde(default)]
@@ -199,7 +199,7 @@ pub(crate) struct MarkerJson {
     pub(crate) label_side: LabelSide,
     #[serde(default = "marker_size")]
     pub(crate) size: f32,
-    /// 테두리 색(기본 테마 ink)
+    /// Border color (default: theme ink)
     #[serde(default)]
     pub(crate) ring: Option<String>,
 }
@@ -254,7 +254,7 @@ pub(crate) struct LinkJson {
     pub(crate) until: Option<TimeRef>,
 }
 
-/// 투영: 기본은 메르카토르 평면 지도, `globe`는 정사영 지구본
+/// Projection: a flat Mercator map by default, `globe` for an orthographic globe
 #[derive(Deserialize, Default, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Projection {
@@ -307,21 +307,21 @@ pub(crate) struct Body {
     pub(crate) data: DataJson,
     #[serde(default)]
     pub(crate) projection: Projection,
-    /// 지구본 원반 가운데(화면 비율 [x, y]). 기본 16:9 [0.5, 0.44], 9:16 [0.5, 0.28]
+    /// Center of the globe disc (screen ratios [x, y]). Default [0.5, 0.44] at 16:9, [0.5, 0.28] at 9:16
     #[serde(default)]
     pub(crate) globe_center: Option<[f64; 2]>,
-    /// 지구본 지형 음영(음영기복 래스터). 지구본 기본 켬, 평면 지도에서는 쓰지 않는다(평면은 `shade`)
+    /// Terrain shading of the globe (shaded relief raster). On by default for the globe, not used on flat maps (those use `shade`)
     #[serde(default)]
     pub(crate) relief: Option<bool>,
-    /// 지구본 지형 음영 세기 0–1(기본 0.55)
+    /// Strength of the globe's terrain shading, 0–1 (default 0.55)
     #[serde(default)]
     pub(crate) relief_strength: Option<f32>,
-    /// 위성 사진 층(평면 지도만). 확대하면 지도 판 위에 서서히 겹친다
+    /// Satellite imagery layer (flat maps only). Fades in over the map plate when zooming in
     #[serde(default)]
     pub(crate) imagery: Option<imagery::ImageryJson>,
 }
 
-/// 장면 카메라 키를 초 단위로 푼다. 9:16 평면 지도는 `tall_key`로 맞춘다. 렌더·검수·위성 사진 타일 계산이 함께 쓴다.
+/// Resolves the scene's camera keys to seconds. 9:16 flat maps are adjusted with `tall_key`. Shared by rendering, the audit and the satellite tile calculation.
 pub(crate) fn camera_keys(
     b: &Body,
     tl: &Timeline,
@@ -354,7 +354,7 @@ pub(crate) fn blank(s: Option<&str>) -> bool {
     s.is_none_or(|x| x.trim().is_empty())
 }
 
-/// 문자열 열거 필드 값이 허용 목록에 있는지(serde 오류에는 필드 이름이 없어서 따로 본다)
+/// Whether the value of a string enum field is in the allowed list (checked separately because serde errors have no field name)
 pub(crate) fn enum_field(
     v: &serde_json::Value,
     key: &str,
@@ -368,7 +368,7 @@ pub(crate) fn enum_field(
             Some(s) if allowed.contains(&s) => true,
             _ => {
                 out.push(format!(
-                    "{place}.{key} {x}는 {} 가운데 하나여야 합니다",
+                    "{place}.{key} {x} must be one of {}",
                     allowed.join("|")
                 ));
                 false
@@ -386,22 +386,22 @@ pub(crate) fn check_line(
 ) {
     if !(-1.0..=1.0).contains(&curve) {
         out.push(format!(
-            "{place}.curve {curve}는 -1 이상 1 이하여야 합니다(0 = 직선)"
+            "{place}.curve {curve} must be between -1 and 1 (0 = straight)"
         ));
     }
     if !(width > 0.0 && width <= 40.0) {
         out.push(format!(
-            "{place}.width {width}는 0보다 크고 40 이하여야 합니다"
+            "{place}.width {width} must be greater than 0 and at most 40"
         ));
     }
     if let Some(c) = color {
         if parse_hex(c).is_none() {
-            out.push(format!("{place}.color가 #RRGGBB가 아닙니다: {c}"));
+            out.push(format!("{place}.color is not #RRGGBB: {c}"));
         }
     }
 }
 
-/// map 본문 검사(레지스트리 `validate_body` 훅): routes 모양·travel, markers, callouts, links의 형식과 값 범위
+/// Checks a map body (the registry's `validate_body` hook): the format and value ranges of route shapes and travel, markers, callouts and links
 pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::ValidationError> {
     if kind != "map" {
         return Vec::new();
@@ -415,9 +415,7 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
     };
     for (i, label) in items("labels").iter().enumerate() {
         if label["territory"] == true && blank(label["iso"].as_str()) {
-            out.push(format!(
-                "labels[{i}].territory에 경계 코드 iso가 필요합니다"
-            ));
+            out.push(format!("labels[{i}].territory needs iso, the border code"));
         }
     }
     if let Some(period) = body.get("territory_period") {
@@ -426,7 +424,7 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
             || (period != "현대" && blank(body["data"]["countries"].as_str()))
             || !body["credit"].as_str().is_some_and(|c| c.contains(period))
         {
-            out.push("역사 영토에는 시대별 data.countries 경계 파일과 territory_period를 밝힌 credit이 필요합니다".into());
+            out.push("a historical territory needs a data.countries border file for its period and a credit that names the territory_period".into());
         }
     }
     if enum_field(body, "projection", &["mercator", "globe"], "map", &mut out)
@@ -436,7 +434,7 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
             if let Some(z) = k.get("zoom").and_then(|v| v.as_f64()) {
                 if !(globe::ZOOM_MIN..=globe::ZOOM_MAX).contains(&z) {
                     out.push(format!(
-                        "camera[{i}].zoom {z}: 지구본(projection: globe)의 zoom은 {}–{} 범위여야 합니다(1 = 지구 전체)",
+                        "camera[{i}].zoom {z}: the zoom of a globe (projection: globe) must be {}–{} (1 = the whole Earth)",
                         globe::ZOOM_MIN, globe::ZOOM_MAX
                     ));
                 }
@@ -450,17 +448,17 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
                     .all(|v| v.as_f64().is_some_and(|x| (0.0..=1.0).contains(&x)))
         });
         if !ok {
-            out.push(format!("globe_center {c}는 [x, y](각각 0–1)여야 합니다"));
+            out.push(format!("globe_center {c} must be [x, y] (each 0–1)"));
         }
     }
     if let Some(v) = body.get("relief") {
         if !v.is_boolean() {
-            out.push(format!("relief {v}는 true 또는 false여야 합니다"));
+            out.push(format!("relief {v} must be true or false"));
         }
     }
     if let Some(v) = body.get("relief_strength") {
         if !v.as_f64().is_some_and(|x| (0.0..=1.0).contains(&x)) {
-            out.push(format!("relief_strength {v}는 0 이상 1 이하여야 합니다"));
+            out.push(format!("relief_strength {v} must be between 0 and 1"));
         }
     }
     if let Some(im) = body.get("imagery") {
@@ -468,24 +466,24 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
             Err(e) => out.push(format!("imagery: {e}")),
             Ok(im) => match imagery::source(&im.source) {
                 None => out.push(format!(
-                    "imagery.source {}는 {} 가운데 하나여야 합니다",
+                    "imagery.source {} must be one of {}",
                     im.source,
                     imagery::source_ids()
                 )),
                 Some(src) => {
                     if body.get("projection").and_then(|v| v.as_str()) == Some("globe") {
-                        out.push("imagery는 평면 지도(projection: mercator)에서만 씁니다".into());
+                        out.push("imagery is only for flat maps (projection: mercator)".into());
                     }
                     if !(im.from_zoom > 0.0 && im.full_zoom >= im.from_zoom) {
                         out.push(format!(
-                            "imagery: from_zoom {}은 0보다 크고 full_zoom {} 이하여야 합니다",
+                            "imagery: from_zoom {} must be greater than 0 and at most full_zoom {}",
                             im.from_zoom, im.full_zoom
                         ));
                     }
                     let min_from = imagery::min_from_zoom(src);
                     if im.from_zoom <= min_from {
                         out.push(format!(
-                            "imagery {}: 타일이 z{}부터 있어 from_zoom {}은 {:.0}보다 커야 합니다",
+                            "imagery {}: tiles start at z{}, so from_zoom {} must be greater than {:.0}",
                             src.id,
                             src.min_z,
                             im.from_zoom,
@@ -495,7 +493,7 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
                     let credit = body.get("credit").and_then(|v| v.as_str()).unwrap_or("");
                     if !credit.contains(src.credit_needs) {
                         out.push(format!(
-                            "imagery {}: 장면 credit에 출처 표기({})가 있어야 합니다. 예: \"{}\"",
+                            "imagery {}: the scene credit must include the attribution ({}). Example: \"{}\"",
                             src.id, src.credit_needs, src.credit
                         ));
                     }
@@ -513,21 +511,21 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
             Err(e) => out.push(format!("{place}: {e}")),
             Ok(r) => {
                 if r.points.len() < 2 {
-                    out.push(format!("{place}.points는 2개 이상이어야 합니다"));
+                    out.push(format!("{place}.points must have 2 or more points"));
                 }
                 check_line(&place, r.curve, r.width, r.color.as_deref(), &mut out);
                 if let Some(tr) = &r.travel {
                     if tr.dur.is_some_and(|d| d <= 0.) {
-                        out.push(format!("{place}.travel.dur는 0보다 커야 합니다"));
+                        out.push(format!("{place}.travel.dur must be greater than 0"));
                     }
                     if let Some(cue) = &tr.cue {
                         if crate::movement::classify(cue).is_none() {
                             out.push(format!(
-                                "{place}.travel.cue에서 이동 표현을 찾지 못했습니다."
+                                "no movement expression was found in {place}.travel.cue."
                             ));
                         }
                         if tr.image.is_some() || !r.arrow || tr.dur.is_some() || tr.at != r.from {
-                            out.push(format!("{place}: 이동 아이콘은 arrow=true, travel.at=from이며 image와 dur를 생략합니다."));
+                            out.push(format!("{place}: a travel icon needs arrow=true and travel.at=from, without image or dur."));
                         }
                         if r.points.windows(2).all(|w| w[0] == w[1])
                             || r.points
@@ -535,20 +533,20 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
                                 .any(|[x, y]| x.abs() > 180. || y.abs() > 90.)
                         {
                             out.push(format!(
-                                "{place}: 이동 경로의 출발지와 도착지 좌표를 확인하세요."
+                                "{place}: check the coordinates of the start and destination of the route."
                             ));
                         }
                     } else if tr.icon.is_some() {
-                        out.push(format!("{place}.travel.icon에는 cue가 필요합니다."));
+                        out.push(format!("{place}.travel.icon needs a cue."));
                     }
                     if tr.image.is_some() && blank(tr.rights.as_deref()) {
                         out.push(format!(
-                            "{place}.travel: image에는 rights(사용 근거)가 필요합니다"
+                            "{place}.travel: image needs rights (the basis for use)"
                         ));
                     }
                     if !(16.0..=200.0).contains(&tr.size) {
                         out.push(format!(
-                            "{place}.travel.size {}는 16 이상 200 이하여야 합니다",
+                            "{place}.travel.size {} must be between 16 and 200",
                             tr.size
                         ));
                     }
@@ -572,34 +570,34 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
             Err(e) => out.push(format!("{place}: {e}")),
             Ok(m) => {
                 if m.rights.trim().is_empty() {
-                    out.push(format!("{place}: image에는 rights(사용 근거)가 필요합니다"));
+                    out.push(format!("{place}: image needs rights (the basis for use)"));
                 }
                 if !(24.0..=240.0).contains(&m.size) {
                     out.push(format!(
-                        "{place}.size {}는 24 이상 240 이하여야 합니다",
+                        "{place}.size {} must be between 24 and 240",
                         m.size
                     ));
                 }
                 if let Some(cross) = &m.cross {
                     if cross.dur.is_some_and(|d| d <= 0.0) {
-                        out.push(format!("{place}.cross.dur는 0보다 커야 합니다"));
+                        out.push(format!("{place}.cross.dur must be greater than 0"));
                     }
                     if cross
                         .color
                         .as_deref()
                         .is_some_and(|c| parse_hex(c).is_none())
                     {
-                        out.push(format!("{place}.cross.color는 #RRGGBB여야 합니다"));
+                        out.push(format!("{place}.cross.color must be #RRGGBB"));
                     }
                 }
                 if let Some(c) = &m.ring {
                     if parse_hex(c).is_none() {
-                        out.push(format!("{place}.ring이 #RRGGBB가 아닙니다: {c}"));
+                        out.push(format!("{place}.ring is not #RRGGBB: {c}"));
                     }
                 }
                 if let Some(id) = m.id {
                     if ids.contains(&id) {
-                        out.push(format!("{place}.id {id}가 겹칩니다"));
+                        out.push(format!("{place}.id {id} is a duplicate"));
                     }
                     ids.push(id);
                 }
@@ -632,14 +630,14 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
                     if let EndJson::Marker(id) = end {
                         if !ids.contains(id) {
                             out.push(format!(
-                                "{place}.{k}: 마커 id {id}가 markers에 없습니다(id 또는 [lon, lat])"
+                                "{place}.{k}: marker id {id} is not in markers (an id or [lon, lat])"
                             ));
                         }
                     }
                 }
                 check_line(&place, l.curve, l.width, l.color.as_deref(), &mut out);
                 if (l.dur).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-                    out.push(format!("{place}.dur {}는 0보다 커야 합니다", l.dur));
+                    out.push(format!("{place}.dur {} must be greater than 0", l.dur));
                 }
             }
         }
@@ -647,7 +645,7 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
     if out.is_empty() {
         match serde_json::from_value::<Body>(body.clone()) {
             Ok(body) => out.extend(body.extra_errors()),
-            Err(e) => out.push(format!("본문 형식 오류: {e}")),
+            Err(e) => out.push(format!("invalid body: {e}")),
         }
     }
     out.into_iter()
@@ -662,17 +660,17 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
 impl CalloutJson {
     pub(crate) fn error(&self) -> Option<&'static str> {
         if self.title.trim().is_empty() {
-            Some("title이 비어 있습니다.")
+            Some("title is empty.")
         } else if self
             .image
             .as_ref()
             .is_some_and(|p| p.as_os_str().is_empty() || blank(self.rights.as_deref()))
         {
-            Some("image에는 사용 근거 rights가 필요합니다.")
+            Some("image needs rights, the basis for use.")
         } else if !crate::extras::geo_ok(self.lon, self.lat)
             || !(-1000.0..=1000.0).contains(&self.offset_y)
         {
-            Some("경위도와 offset_y(-1000~1000)를 확인하세요.")
+            Some("check the longitude, latitude and offset_y (-1000 to 1000).")
         } else {
             None
         }
@@ -684,8 +682,9 @@ impl Body {
         let mut errors = Vec::new();
         if let Some(latitude) = &self.latitude_scale {
             if self.projection != Projection::Mercator || self.imagery.is_some() {
-                errors
-                    .push("latitude_scale은 위성 사진 층이 없는 평면 지도에서 사용하세요.".into());
+                errors.push(
+                    "use latitude_scale on a flat map without a satellite imagery layer.".into(),
+                );
             }
             if self
                 .color_scale
@@ -693,18 +692,19 @@ impl Body {
                 .is_none_or(|s| !s.latitude_stops_valid())
             {
                 errors.push(
-                    "latitude_scale에는 위도가 -90~90도인 color_scale 기준점이 필요합니다.".into(),
+                    "latitude_scale needs color_scale stops at latitudes from -90 to 90 degrees."
+                        .into(),
                 );
             }
             if !self.highlight.is_empty() {
-                errors.push("latitude_scale을 쓸 때에는 highlight를 생략하세요.".into());
+                errors.push("leave out highlight when using latitude_scale.".into());
             }
             if latitude
                 .equator_label
                 .as_ref()
                 .is_some_and(|label| label.trim().is_empty())
             {
-                errors.push("latitude_scale.equator_label에는 빈 문자열을 쓸 수 없습니다.".into());
+                errors.push("latitude_scale.equator_label cannot be an empty string.".into());
             }
         }
         if let Some(scale) = &self.color_scale {
@@ -712,13 +712,13 @@ impl Body {
                 errors.push(e.to_string());
             }
             if self.latitude_scale.is_none() && !self.highlight.iter().any(|h| h.value.is_some()) {
-                errors.push("color_scale에는 값이 지정된 highlight가 필요합니다.".into());
+                errors.push("color_scale needs a highlight with a value.".into());
             }
         }
         for (i, h) in self.highlight.iter().enumerate() {
             if h.value.is_some() && (self.color_scale.is_none() || h.color.is_some()) {
                 errors.push(format!(
-                    "highlight[{i}].value는 color_scale과 함께 쓰고 color는 생략하세요."
+                    "use highlight[{i}].value together with color_scale and leave out color."
                 ));
             }
         }

@@ -1,7 +1,7 @@
 import { isVideoJobOver, type VideoCheck, type VideoJob, type VideoStatus } from '@pitter/protocol'
 import { useEffect, useId, useRef, useState } from 'react'
 import { type PitterStore, usePitter } from '../api/store.js'
-import { useI18n, type Translate, serverText } from '../i18n/index.js'
+import { useI18n, type Translate, videoText } from '../i18n/index.js'
 import { PlusIcon } from '../theme/icons.js'
 import './video.css'
 
@@ -21,7 +21,7 @@ const percent = (j: VideoJob) =>
   j.progress && j.progress.total > 0 ? Math.min(100, Math.floor((j.progress.frame / j.progress.total) * 100)) : 0
 const size = (bytes: number) =>
   bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
-const message = (e: unknown) => serverText(e instanceof Error ? e.message : String(e))
+const message = (e: unknown) => videoText(e instanceof Error ? e.message : String(e))
 
 function kindOf(t: Translate, j: VideoJob): string {
   if (j.kind === 'split') return t('video.kind.split')
@@ -217,7 +217,7 @@ function CheckResult({ result }: { result: VideoCheck }) {
           {result.errors.map((i, n) => (
             <li key={n}>
               {where(i) && <b>{where(i)}: </b>}
-              {serverText(i.message)}
+              {videoText(i.message)}
             </li>
           ))}
         </ul>
@@ -227,7 +227,7 @@ function CheckResult({ result }: { result: VideoCheck }) {
           {result.warnings.map((i, n) => (
             <li key={n}>
               {where(i) && <b>{where(i)}: </b>}
-              {serverText(i.message)}
+              {videoText(i.message)}
             </li>
           ))}
         </ul>
@@ -300,10 +300,10 @@ function Detail({ store, job }: { store: PitterStore; job: VideoJob }) {
           }}
         />
       )}
-      {job.warning && <p className="video-warning">{serverText(job.warning)}</p>}
+      {job.warning && <p className="video-warning">{videoText(job.warning)}</p>}
       {job.error && (
         <pre className="video-log" aria-label={t('video.engineSaid')}>
-          {serverText(job.error.message.trim()) || t('video.exit', { code: job.error.code ?? '-' })}
+          {videoText(job.error.message.trim()) || t('video.exit', { code: job.error.code ?? '-' })}
         </pre>
       )}
       <dl className="video-facts">

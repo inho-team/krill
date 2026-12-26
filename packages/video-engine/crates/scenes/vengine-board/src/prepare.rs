@@ -1,4 +1,4 @@
-//! 항목의 글자와 그림을 미리 배치한다
+//! Lays out the text and images of the items in advance
 
 use super::*;
 
@@ -10,16 +10,16 @@ pub(super) struct Ctx<'a> {
     pub(super) theme: &'a Theme,
     pub(super) te: &'a TextEngine,
     pub(super) tl: &'a vengine_core::Timeline,
-    /// 레이아웃 글자 크기의 하한. 9:16에서 줄여 그린 뒤에도 MIN_PX 이상이 되게 한다.
+    /// Lower limit of the layout font size. Keeps text at MIN_PX or more even after it is scaled down for 9:16.
     pub(super) min_px: f32,
-    /// 사진 파일 경로의 기준 폴더(`base_dir`)
+    /// Base folder for photo file paths (`base_dir`)
     pub(super) dir: &'a Path,
 }
 
 impl Ctx<'_> {
     fn err(&self, idx: usize, msg: impl std::fmt::Display) -> Error {
         Error::Scene(format!(
-            "board 장면 [{}] 항목 {idx}: {msg}",
+            "board scene [{}] item {idx}: {msg}",
             self.scene.lines.join(", ")
         ))
     }
@@ -33,24 +33,24 @@ impl Ctx<'_> {
         serde_json::from_value(v.clone()).map_err(|e| self.err(idx, format!("{ty}: {e}")))
     }
 
-    /// 항목 px(1080p 기준)를 레이아웃 px로: 화면 배율을 곱하고 하한을 둔다.
+    /// Converts an item's px (at 1080p) to layout px: multiplies by the screen scale and applies the lower limit.
     fn layout_px(&self, px: f32) -> f32 {
         (px * self.s).max(self.min_px)
     }
 
-    /// 사용자가 쓴 px가 최소 글자 크기보다 작으면 오류
+    /// Error when the px given by the user is below the minimum font size
     fn check_px(&self, idx: usize, px: f32) -> Result<()> {
         if px >= MIN_PX {
             Ok(())
         } else {
             Err(self.err(
                 idx,
-                format!("px {px}는 {MIN_PX} 이상이어야 한다(1080p 최소 글자 크기)"),
+                format!("px {px} must be at least {MIN_PX} (minimum font size at 1080p)"),
             ))
         }
     }
 
-    /// 본문 text를 (x, y)에 크기 px와 색 color, 최대 폭 max_w로 배치한다. at, dur, until은 시작, 지속 시간, 종료 시각(초)이다.
+    /// Places the body text at (x, y) with size px, color and maximum width max_w. at, dur and until are the start, duration and end time (seconds).
     fn text_block(
         &self,
         text: &str,
@@ -82,7 +82,7 @@ impl Ctx<'_> {
                 (lay.height + 2.0 * PAD).ceil() as u32,
             );
             let mut bitmap = Pixmap::new(w.max(1), h.max(1))
-                .ok_or_else(|| Error::Scene("board 장면: 글자 크기가 0이다".into()))?;
+                .ok_or_else(|| Error::Scene("board scene: font size is 0".into()))?;
             self.te
                 .draw(&mut bitmap, &lay, PAD, PAD, Align::Left, 1.0, 0.0);
             lines.push(Line {
@@ -123,7 +123,7 @@ impl Ctx<'_> {
         )
     }
 
-    /// `at`·`until`을 시각으로 풀고 `until`이 `at`보다 늦은지 검사한다.
+    /// Resolves `at` and `until` to times and checks that `until` is later than `at`.
     pub(super) fn times(
         &self,
         idx: usize,
@@ -135,7 +135,7 @@ impl Ctx<'_> {
         match u {
             Some(u) if u <= a => Err(self.err(
                 idx,
-                format!("until({u:.2}초)은 at({a:.2}초)보다 늦어야 한다"),
+                format!("until ({u:.2}s) must be later than at ({a:.2}s)"),
             )),
             _ => Ok((a, u)),
         }
@@ -146,7 +146,7 @@ fn require_dur(c: &Ctx, idx: usize, dur: f32) -> Result<()> {
     if dur > 0.0 {
         Ok(())
     } else {
-        Err(c.err(idx, "dur는 0보다 커야 한다"))
+        Err(c.err(idx, "dur must be greater than 0"))
     }
 }
 
@@ -160,7 +160,7 @@ pub(super) fn prepare_item(
     let ty = v
         .get("type")
         .and_then(Value::as_str)
-        .ok_or_else(|| c.err(idx, "type 필드가 없다"))?;
+        .ok_or_else(|| c.err(idx, "the type field is missing"))?;
     let (w, h) = (c.size.0 as f32, c.size.1 as f32);
     match ty {
         "text" => {
@@ -195,14 +195,14 @@ pub(super) fn prepare_item(
             let it: TextMarkItem = c.parse(idx, ty, v)?;
             require_dur(c, idx, it.dur)?;
             let Some(Prepared::Text(t)) = (it.target < idx).then(|| done.get(it.target)).flatten().filter(|_| kinds[it.target] == "text") else {
-                return Err(c.err(idx, format!("target {}은 앞에 있는 text 항목이 아니다", it.target)));
+                return Err(c.err(idx, format!("target {} is not an earlier text item", it.target)));
             };
             if ty != "underline" {
                 use vengine_core::draw::Correction;
                 let (mark, kind) = if ty == "cross" { (Correction::Cross, "cross") } else { (Correction::Strike, "strike") };
                 let (at, until) = c.times(idx, &it.at, &it.until)?;
                 if at < t.at || t.until.is_some_and(|end| at >= end) {
-                    return Err(c.err(idx, "교정 기호는 대상 글자가 보이는 동안 시작해야 한다"));
+                    return Err(c.err(idx, "a proofreading mark must start while its target text is visible"));
                 }
                 let until = until.into_iter().chain(t.until).reduce(f32::min);
                 let paths = t.lines.iter().enumerate().filter(|(_, l)| l.width > 0.0).flat_map(|(i, l)| {
@@ -222,10 +222,10 @@ pub(super) fn prepare_item(
             require_dur(c, idx, it.dur)?;
             c.check_px(idx, it.px)?;
             if it.items.is_empty() {
-                return Err(c.err(idx, "list: items가 비어 있다"));
+                return Err(c.err(idx, "list: items is empty"));
             }
             if it.step_at.len() != it.items.len() {
-                return Err(c.err(idx, format!("list: step_at({}개)가 items({}개)와 개수가 다르다", it.step_at.len(), it.items.len())));
+                return Err(c.err(idx, format!("list: step_at has {} entries but items has {}", it.step_at.len(), it.items.len())));
             }
             let px = c.layout_px(it.px);
             let color = ink_color(c.style, c.theme, it.ink);
@@ -248,23 +248,23 @@ pub(super) fn prepare_item(
             let it: ImageItem = c.parse(idx, ty, v)?;
             require_dur(c, idx, it.dur)?;
             if it.rights.trim().is_empty() {
-                return Err(c.err(idx, "image: rights(사용 근거)가 필요하다"));
+                return Err(c.err(idx, "image: rights (the basis for use) is required"));
             }
             if it.w <= 0.0 || it.h <= 0.0 {
-                return Err(c.err(idx, "image: w, h는 0보다 커야 한다"));
+                return Err(c.err(idx, "image: w and h must be greater than 0"));
             }
             let path = c.dir.join(&it.file);
             if !path.is_file() {
-                return Err(c.err(idx, format!("image: file 그림이 없다: {}", path.display())));
+                return Err(c.err(idx, format!("image: file image not found: {}", path.display())));
             }
             let (bw, bh) = ((it.w * w).round().max(1.0) as u32, (it.h * h).round().max(1.0) as u32);
             let border = if it.frame { (PHOTO_FRAME * c.s).round() as u32 } else { 0 };
             if 2 * border >= bw.min(bh) {
-                return Err(c.err(idx, "image: 상자가 액자 테두리보다 작다"));
+                return Err(c.err(idx, "image: the box is smaller than the frame border"));
             }
             let pic = vengine_image::load_fitted(&path, bw - 2 * border, bh - 2 * border, vengine_image::Fit::Cover)
                 .map_err(|e| c.err(idx, format!("image: {e}")))?;
-            let mut bitmap = Pixmap::new(bw, bh).ok_or_else(|| c.err(idx, "image: 크기가 0이다"))?;
+            let mut bitmap = Pixmap::new(bw, bh).ok_or_else(|| c.err(idx, "image: size is 0"))?;
             if border > 0 {
                 let ink = ink_color(c.style, c.theme, Ink::W);
                 bitmap.fill(Color::from_rgba8(ink[0], ink[1], ink[2], 255));
@@ -278,15 +278,15 @@ pub(super) fn prepare_item(
             let it: StampItem = c.parse(idx, ty, v)?;
             c.check_px(idx, it.px)?;
             if it.text.trim().is_empty() {
-                return Err(c.err(idx, "stamp: text가 비어 있다"));
+                return Err(c.err(idx, "stamp: text is empty"));
             }
             Ok((Prepared::Stamp(stamp(c, idx, &it)?), "stamp"))
         }
-        other => Err(c.err(idx, format!("알 수 없는 type \"{other}\" (text, line, arrow, box, underline, strike, cross, circle, list, image, stamp 중 하나)"))),
+        other => Err(c.err(idx, format!("unknown type \"{other}\" (one of text, line, arrow, box, underline, strike, cross, circle, list, image, stamp)"))),
     }
 }
 
-/// 둥근 사각 테두리 안에 글자를 넣은 도장 비트맵을 만든다.
+/// Makes a stamp bitmap with text inside a rounded border.
 fn stamp(c: &Ctx, idx: usize, it: &StampItem) -> Result<Stamp> {
     let px = c.layout_px(it.px);
     let color = ink_color(c.style, c.theme, it.ink);
@@ -306,7 +306,7 @@ fn stamp(c: &Ctx, idx: usize, it: &StampItem) -> Result<Stamp> {
         (rw + 2.0 * line).ceil() as u32,
         (rh + 2.0 * line).ceil() as u32,
     );
-    let mut bitmap = Pixmap::new(bw, bh).ok_or_else(|| c.err(idx, "stamp: 크기가 0이다"))?;
+    let mut bitmap = Pixmap::new(bw, bh).ok_or_else(|| c.err(idx, "stamp: size is 0"))?;
     let (ox, oy) = ((bw as f32 - rw) / 2.0, (bh as f32 - rh) / 2.0);
     if let Some(path) = rounded_rect(ox, oy, rw, rh, px * 0.22) {
         let st = Stroke {

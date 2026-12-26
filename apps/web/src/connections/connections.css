@@ -178,6 +178,10 @@
   align-items: baseline;
   gap: 8px;
 }
+/* A baseline here would differ between the picked and the other choices. */
+.cn-choice label {
+  align-items: center;
+}
 .cn-name {
   font-weight: 600;
 }

@@ -3,9 +3,9 @@ use vengine_core::Error;
 #[derive(Debug)]
 pub enum Failure {
     Validation(Vec<String>),
-    /// 결과(JSON 등)를 이미 표준 출력에 썼다. 종료 코드만 낸다
+    /// The result (JSON and so on) has already been written to standard output. Only the exit code is returned
     Reported(u8),
-    /// 파일은 썼지만 일치도가 낮은 문장이 있다(종료 코드 3)
+    /// The files were written, but some sentences match poorly (exit code 3)
     LowConfidence(Vec<String>),
     Other(String),
 }

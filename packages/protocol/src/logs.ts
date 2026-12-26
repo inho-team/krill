@@ -3,12 +3,12 @@ import * as z from 'zod'
 export const LOG_LEVELS = ['debug', 'info', 'warn', 'error'] as const
 export type LogLevel = (typeof LOG_LEVELS)[number]
 
-/** seq는 한 기록 안에서 1씩 커진다. from은 남긴 곳(앱, 태그, 파일)이다. */
+/** seq goes up by 1 within one log. from is where it was written (app, tag or file). */
 export type LogLine = { seq: number; at: string; level: LogLevel; from?: string; text: string }
 
 /**
- * 어디의 로그인가. app은 Pitter 자신, device는 이 컴퓨터의 시뮬레이터·에뮬레이터, page는 내 브라우저 탭이다.
- * system: iOS에서 직접 설치한 앱뿐 아니라 시스템 로그까지 본다.
+ * Whose log it is. app is Pitter itself, device is a simulator or emulator on this computer, and page is a tab in my browser.
+ * system: on iOS, shows system logs too, not only those of directly installed apps.
  */
 export const LogSource = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('app') }).strict(),
@@ -17,10 +17,10 @@ export const LogSource = z.discriminatedUnion('kind', [
 ])
 export type LogSource = z.infer<typeof LogSource>
 
-/** 받은 기록(log)과 마지막 줄(after)을 주면 그 뒤만 온다. 기록이 바뀌었으면 처음부터 온다. */
+/** Given the received log (log) and the last line (after), only what follows is sent. If the log changed, it is sent from the start. */
 export const LogRequest = z
   .object({ source: LogSource, log: z.string().optional(), after: z.number().int().min(0).optional() })
   .strict()
 export type LogRequest = z.infer<typeof LogRequest>
-/** log가 물은 것과 다르면 화면의 줄을 버리고 lines로 바꾼다. */
+/** If log differs from the one asked for, the lines on screen are dropped and replaced with lines. */
 export type LogChunk = { log: string; lines: LogLine[] }

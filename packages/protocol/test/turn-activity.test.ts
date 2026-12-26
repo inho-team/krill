@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { AgentItem } from '../src/agent.js'
 import { latestTurn, turnActivity } from '../src/turn-activity.js'
-test('같은 호출의 중복 패치는 빼고 이름 변경과 별도 턴의 수정을 구분한다', () => {
+test('drops duplicate patches of the same call and tells renames apart from edits in separate turns', () => {
   const edit = { path: 'a', added: 2, removed: 1 }
   const summary = turnActivity([
     { kind: 'tool', id: '1', revision: 1, turnId: 'one', activity: { edits: [{ ...edit, callId: 'c' }] } },
@@ -23,7 +23,7 @@ const edit = (id: string, path: string, turnId: string): AgentItem => ({
   activity: { edits: [{ path, added: 1, removed: 0 }] },
 })
 
-test('마지막 턴의 파일만 최근에 고친 순서로 주고, 도는 도구만 지금 쓰는 도구로 본다', () => {
+test('gives only the files of the last turn, most recently edited first, and only a running tool counts as in use', () => {
   const tool = (id: string, state: 'running' | 'completed') =>
     ({ kind: 'tool', id, revision: 1, turnId: 'two', tool: { name: 'Bash', input: id, state } }) as const
   const items = [edit('1', 'old', 'one'), edit('2', 'a', 'two'), edit('3', 'b', 'two'), edit('4', 'a', 'two')]
@@ -33,6 +33,6 @@ test('마지막 턴의 파일만 최근에 고친 순서로 주고, 도는 도�
     { path: 'b', added: 1 },
   ])
   expect(turn.tool?.input).toBe('test')
-  expect(latestTurn([...items, { kind: 'user', id: '5', revision: 1, text: '다음' }])).toEqual({ files: [] })
+  expect(latestTurn([...items, { kind: 'user', id: '5', revision: 1, text: 'Next' }])).toEqual({ files: [] })
   expect(latestTurn([])).toEqual({ files: [] })
 })

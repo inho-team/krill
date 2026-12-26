@@ -1,35 +1,35 @@
 import * as z from 'zod'
 
-/** 잠금 해제 토큰을 보내는 머리글. */
+/** Header that carries the unlock token. */
 export const UNLOCK_HEADER = 'x-pitter-unlock'
-/** 값이 1이면, 이 요청으로 자기 접속이 끊겨도 좋다고 사용자가 확인했다. */
+/** With value 1, the user confirmed that it is fine for this request to cut off their own connection. */
 export const CUT_HEADER = 'x-pitter-cut'
 
-/** 한 번 풀면 이어지는 시간. */
+/** How long one unlock lasts. */
 export const UNLOCK_MS = 10 * 60_000
 
-/** 원격 관리용 PIN. 맥 창에서 정한다. */
+/** PIN for remote administration. Set in the Mac window. */
 export const AdminPin = z.object({ pin: z.string().regex(/^\d{6,12}$/) }).strict()
 export type AdminPin = z.infer<typeof AdminPin>
 
 export type Unlocked = { token: string; expiresAt: number }
 
-/** 기기 화면이 보는 잠금 상태. passkey는 지금 주소에서 쓸 수 있는 것이 있는지다. */
+/** Lock state as seen by a device screen. passkey is whether there is one usable at the current address. */
 export type UnlockStatus = { pinSet: boolean; pinLocked: boolean; triesLeft: number; passkey: boolean }
 
-/** 맥 창이 보는 잠금 상태. */
+/** Lock state as seen by the Mac window. */
 export type AdminLockStatus = { pinSet: boolean; devices: { id: string; pinLocked: boolean; passkeys: number }[] }
 
-/** 패스키를 만들거나 확인할 때 브라우저에 줄 값. ids는 이 주소에 이미 등록한 패스키다. 값은 모두 base64url이다. */
+/** Values to give the browser when creating or checking a passkey. ids are the passkeys already registered at this address. All values are base64url. */
 export type PasskeyOptions = { challenge: string; rpId: string; ids: string[] }
 
 const b64 = z.string().max(8192)
-/** 새 패스키. publicKey는 브라우저가 주는 SPKI다. */
+/** A new passkey. publicKey is the SPKI given by the browser. */
 export const PasskeyCreated = z
   .object({ id: b64, clientData: b64, authData: b64, publicKey: b64, alg: z.union([z.literal(-7), z.literal(-257)]) })
   .strict()
 export type PasskeyCreated = z.infer<typeof PasskeyCreated>
 
-/** 패스키로 서명한 답. */
+/** Answer signed with a passkey. */
 export const PasskeyAssertion = z.object({ id: b64, clientData: b64, authData: b64, signature: b64 }).strict()
 export type PasskeyAssertion = z.infer<typeof PasskeyAssertion>

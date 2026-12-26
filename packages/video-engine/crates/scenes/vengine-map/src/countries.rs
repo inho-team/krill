@@ -10,35 +10,35 @@ use crate::camera::{Cam, merc};
 
 const MAX_GEOJSON_BYTES: usize = 8 * 1024 * 1024;
 
-/// 한 나라. 좌표는 메르카토르(라디안)다.
+/// One country. Coordinates are Mercator (radians).
 pub struct Country {
-    /// `ADM0_A3` 코드(예: CHN)
+    /// `ADM0_A3` code (e.g. CHN)
     pub iso: String,
-    /// 다각형마다 링 목록(첫 링이 외곽, 나머지는 구멍)
+    /// List of rings for each polygon (the first ring is the outline, the rest are holes)
     pub polygons: Vec<Vec<Vec<(f64, f64)>>>,
     /// (x0, y0, x1, y1)
     pub bbox: (f64, f64, f64, f64),
 }
 
 impl Country {
-    /// 국가의 경계를 이루는 고리들을 순회한다.
+    /// Iterates over the rings that form the country's border.
     pub fn rings(&self) -> impl Iterator<Item = &Vec<(f64, f64)>> {
         self.polygons.iter().flatten()
     }
 }
 
 fn bad(m: impl Into<String>) -> Error {
-    Error::Scene(format!("나라 경계 GeoJSON: {}", m.into()))
+    Error::Scene(format!("country border GeoJSON: {}", m.into()))
 }
 
-/// 파일 path에서 국가 경계 자료를 읽는다.
+/// Reads the country border data from the file path.
 pub fn load_countries(path: &Path) -> Result<Vec<Country>, Error> {
     let text =
         std::fs::read_to_string(path).map_err(|e| bad(format!("{}: {e}", path.display())))?;
     parse_countries(&text)
 }
 
-/// path의 GeoJSON이 직전 원문과 같으면 이미 투영한 나라 경계를 공유한다.
+/// Shares the already projected country borders when the GeoJSON at path is the same as the last source text.
 pub(crate) fn shared_countries(path: &Path) -> Result<Arc<Vec<Country>>, Error> {
     type Entry = (String, Arc<Vec<Country>>);
     static LAST: Mutex<Option<Entry>> = Mutex::new(None);
@@ -55,12 +55,12 @@ pub(crate) fn shared_countries(path: &Path) -> Result<Arc<Vec<Country>>, Error> 
     Ok(countries)
 }
 
-/// GeoJSON 원문 text를 국가별 경계 좌표로 변환한다.
+/// Converts the GeoJSON source text to border coordinates per country.
 pub fn parse_countries(text: &str) -> Result<Vec<Country>, Error> {
     let v: Value = serde_json::from_str(text)?;
     let features = v["features"]
         .as_array()
-        .ok_or_else(|| bad("features 배열이 없다"))?;
+        .ok_or_else(|| bad("there is no features array"))?;
     let mut out = Vec::new();
     for f in features {
         let iso = f["properties"]["ADM0_A3"]
@@ -84,7 +84,7 @@ pub fn parse_countries(text: &str) -> Result<Vec<Country>, Error> {
                 let mut pts = Vec::new();
                 for p in ring.as_array().into_iter().flatten() {
                     let (Some(lon), Some(lat)) = (p[0].as_f64(), p[1].as_f64()) else {
-                        return Err(bad(format!("{iso}: 좌표가 숫자가 아니다")));
+                        return Err(bad(format!("{iso}: a coordinate is not a number")));
                     };
                     let (x, y) = merc(lon, lat);
                     bb = (bb.0.min(x), bb.1.min(y), bb.2.max(x), bb.3.max(y));
@@ -109,8 +109,8 @@ pub fn parse_countries(text: &str) -> Result<Vec<Country>, Error> {
     Ok(out)
 }
 
-/// 경도 오프셋 `off`(라디안, 날짜변경선 복제용)를 더한 나라 경로. 화면에서 50px 넘게 벗어나면 None.
-/// 화면에서 직전 점과 0.8px 미만인 점은 건너뛴다.
+/// Country path with the longitude offset `off` (radians, for copies across the date line) added. None when it is more than 50px off the screen.
+/// Skips points less than 0.8px from the previous point on the screen.
 pub fn country_path(c: &Country, cam: &Cam, off: f64) -> Option<SkPath> {
     let (x0, y0) = cam.scr(c.bbox.0 + off, c.bbox.3);
     let (x1, y1) = cam.scr(c.bbox.2 + off, c.bbox.1);
@@ -134,10 +134,10 @@ pub fn country_path(c: &Country, cam: &Cam, off: f64) -> Option<SkPath> {
     pb.finish()
 }
 
-/// 날짜변경선 복제 오프셋(-2π, 0, +2π)
+/// Offsets for copies across the date line (-2π, 0, +2π)
 pub const WRAPS: [f64; 3] = [-2.0 * PI, 0.0, 2.0 * PI];
 
-/// 같은 경로의 파일이 바뀌면 기존 경계를 쓰지 않고 잘못된 원문도 거부한다.
+/// When the file at the same path changes, does not use the old borders and also rejects invalid source text.
 #[test]
 fn countries_follow_source_changes() {
     let tmp = tempfile::tempdir().unwrap();

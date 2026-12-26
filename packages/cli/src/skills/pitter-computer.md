@@ -16,7 +16,7 @@ Use it only for what a shell, a file, an HTTP request or an existing command can
 
 ```bash
 pitter computer apps
-pitter computer use --app com.apple.Numbers --reason "12월 표를 PDF로 내보내기"
+pitter computer use --app com.apple.Numbers --reason "Export the December table to PDF"
 pitter computer read --app com.apple.Numbers
 pitter computer click --app com.apple.Numbers --element 42
 printf '%s' "12000" | pitter computer set --app com.apple.Numbers --element 57
@@ -63,17 +63,17 @@ pitter computer drag --app com.apple.Numbers --from 12 --to 15
 
 What the result means:
 
-- `확인됨`: the new value was read back.
-- `보냈지만 됐는지 확인하지 못했다`: the action was sent, but nobody knows yet whether it worked. Check the window in the output. Do not repeat it blindly, because it may have worked, and do not report it as done.
-- `앱이 화면 앞으로 나왔다`: the app came to the front by itself. Tell the user. From then on Pitter asks for `--front` for that kind of action in this app.
-- `처리됐는지 알 수 없다`: the connection broke. Never send it again before you `read`.
+- `Confirmed`: the new value was read back.
+- `Sent, but could not confirm that it worked`: the action was sent, but nobody knows yet whether it worked. Check the window in the output. Do not repeat it blindly, because it may have worked, and do not report it as done.
+- `The app came to the front`: the app came to the front by itself. Tell the user. From then on Pitter asks for `--front` for that kind of action in this app.
+- `It is unknown whether it was handled`: the connection broke. Never send it again before you `read`.
 
 ## Bring a window to the front
 
 Some actions are refused in the background. Look for another way first: `set` or `action` usually works. Only when there is none, add `--front` and a reason to the same command:
 
 ```bash
-pitter computer click --app com.apple.Numbers --element 42 --front --reason "메뉴는 창이 앞에 있어야 열립니다"
+pitter computer click --app com.apple.Numbers --element 42 --front --reason "The menu opens only when the window is in front"
 ```
 
 The user gets a card every time, because this takes their screen, keyboard and pointer for a moment. An approval is good for one action, within five minutes.
@@ -87,21 +87,21 @@ The user gets a card every time, because this takes their screen, keyboard and p
 
 ## Errors
 
-Exit code 1 means that it did not work, 2 that the command was used incorrectly, and 3 that the user has to answer. Messages are in Korean.
+Exit code 1 means that it did not work, 2 that the command was used incorrectly, and 3 that the user has to answer.
 
-- `사용자가 거절했다`: the user said no. Do not try another way, such as `orca computer`, a script or another agent. Continue without the app, or ask the user.
-- `사용자가 멈췄다`: the user stopped you. Do not go on another way, such as `orca computer`, a script or another agent. Stop and ask the user how to continue.
-- `이 기기의 앱 조작이 꺼져 있다`: the user has to turn it on for that device in the Pitter settings. Tell them, and do not use `orca computer` instead.
-- `이 앱을 쓸 허용이 없다`: run `use`. An approval ends after 30 minutes without use, or when Pitter restarts.
-- `다른 채팅이 쓰고 있거나 먼저 부탁했다`: one chat uses an app at a time. Wait, or tell the user.
-- `이름이 같은 앱이 여럿이다` or `같은 앱이 여럿 켜져 있다`: use one of the values in the message for `--app`.
-- `요소 번호가 옛것이거나`: `read` again and use the new number.
-- `화면이 잠겨 있다` or `orca에 필요한 권한이 없다`: only the user can fix this on that device. Tell them.
-- `조작 연결이 해제됐다`: the user has to turn app control off and on again in the Pitter settings.
-- `자기 기기에서만`: from this device you may control apps only on this device itself. Do not work around it with Orca, SSH or another agent. Tell the user what you wanted to do, and that they can allow it in the Pitter settings.
-- `pitter 앱이 꺼져 있다` or `pitter 앱이 꺼져 있는 것 같다`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
-- `샌드박스가 pitter 접속을 막았다`: your sandbox blocked the connection. Run the same command again with escalated permissions.
-- `맥북의 Pitter에 연결되지 않는다`: you are on another device, and the user's Mac is asleep or offline, Pitter is not running there, or the user revoked this device. Tell the user. Do not retry in a loop.
-- `이 기기의 등록이 해제됐다` or `이 기기의 pitter 접속 정보가 없거나 깨졌다`: ask the user to install the command on this device again from the Pitter settings.
-- `맥북의 Pitter와 이 기기의 명령 버전이 다르다. pitter update 를 실행한다`: this is a notice, not a failure. Run `pitter update` once, and then load this guide again.
+- `The user refused`: the user said no. Do not try another way, such as `orca computer`, a script or another agent. Continue without the app, or ask the user.
+- `The user stopped this`: the user stopped you. Do not go on another way, such as `orca computer`, a script or another agent. Stop and ask the user how to continue.
+- `App control is off on this device`: the user has to turn it on for that device in the Pitter settings. Tell them, and do not use `orca computer` instead.
+- `You have no permission for this app`: run `use`. An approval ends after 30 minutes without use, or when Pitter restarts.
+- `Another chat is using` the app, `or asked for it first`: one chat uses an app at a time. Wait, or tell the user.
+- `Several apps have the same name` or `Several copies of the same app are running`: use one of the values in the message for `--app`.
+- `The element number is old or was never read`: `read` again and use the new number.
+- `The screen is locked` or `orca lacks a required permission`: only the user can fix this on that device. Tell them.
+- `The control connection was revoked`: the user has to turn app control off and on again in the Pitter settings.
+- `only on the device itself`: from this device you may control apps only on this device itself. Do not work around it with Orca, SSH or another agent. Tell the user what you wanted to do, and that they can allow it in the Pitter settings.
+- `The Pitter app is not running` or `The Pitter app does not seem to be running`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
+- `The sandbox blocked the connection to Pitter`: your sandbox blocked the connection. Run the same command again with escalated permissions.
+- `Cannot connect to Pitter on the user's Mac`: you are on another device, and the user's Mac is asleep or offline, Pitter is not running there, or the user revoked this device. Tell the user. Do not retry in a loop.
+- `This device was revoked` or `The Pitter connection info on this device is missing or damaged`: ask the user to install the command on this device again from the Pitter settings.
+- `The command on this device has a different version than Pitter on the user's Mac. Run pitter update.`: this is a notice, not a failure. Run `pitter update` once, and then load this guide again.
 - Any other error: report it as it is.

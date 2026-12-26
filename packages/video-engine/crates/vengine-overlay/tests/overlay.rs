@@ -25,7 +25,7 @@ fn write_wav(path: &Path, secs: f32) {
     w.finalize().unwrap();
 }
 
-/// 문장 n01(0.6–3.6초), n02 하나씩 있는 시간표와 그림 파일 폴더
+/// A timeline with one sentence each for n01 (0.6–3.6 seconds) and n02, and a folder of image files
 struct Fx {
     dir: tempfile::TempDir,
     tl: Timeline,
@@ -66,7 +66,7 @@ impl Fx {
             .unwrap()
             .iter()
             .enumerate()
-            .map(|(i, v)| (format!("장면 0 overlays[{i}]"), v.clone()))
+            .map(|(i, v)| (format!("scene 0 overlays[{i}]"), v.clone()))
             .collect();
         let mut l = OverlayLayer::new(items);
         l.prepare(&PrepareCtx {
@@ -103,7 +103,7 @@ fn px(pm: &Pixmap, x: u32, y: u32) -> [u8; 3] {
     [c.red(), c.green(), c.blue()]
 }
 
-/// 영역 안에서 바탕과 다른 픽셀 수
+/// Number of pixels in the area that differ from the background
 fn changed(pm: &Pixmap, x0: u32, y0: u32, x1: u32, y1: u32) -> usize {
     let mut n = 0;
     for y in y0..y1.min(pm.height()) {
@@ -156,7 +156,7 @@ fn validate_names_index_type_and_field() {
     let m = msgs(json!([{ "type": "text", "x": 0.1, "y": 0.1, "at": 0 }]));
     assert!(m.contains("overlays[0](text)") && m.contains("text"), "{m}");
     let m = msgs(json!({ "type": "text" }));
-    assert!(m.contains("overlays") && m.contains("배열"), "{m}");
+    assert!(m.contains("overlays") && m.contains("array"), "{m}");
     assert!(msgs(json!([
         { "type": "text", "text": "가", "x": 0.1, "y": 0.1, "at": "n01.start", "until": "n01.end", "box": true },
         { "type": "lower_third", "name": "홍길동", "role": "연구원", "at": 0 },
@@ -180,7 +180,7 @@ fn count_format_uses_commas_decimals_and_unit() {
     assert_eq!(format_count(0.0, 0, "", "%"), "0%");
 }
 
-/// text: at부터 dur 동안 나타나고, until부터 0.4초 동안 사라진다. 그려진 동안 장면 글자 상자로 기록한다.
+/// text: appears over dur from at and disappears over 0.4 seconds from until. Recorded as a scene text box while drawn.
 #[test]
 fn text_appears_and_exits_with_fade() {
     let f = fx();
@@ -205,14 +205,14 @@ fn text_appears_and_exits_with_fade() {
     assert!(log.is_empty());
 }
 
-/// box: true면 글자 뒤에 테마 배경색 판을 깐다(글자 상자 바깥 여백까지).
+/// With box: true, a panel in the theme background color goes behind the text (including the margin outside the text box).
 #[test]
 fn text_box_draws_panel_behind() {
     let f = fx();
     let l = f.layer(json!([{ "type": "text", "text": "판", "x": 0.5, "y": 0.5, "px": 64, "align": "center", "box": true, "at": 0 }]), WIDE).unwrap();
     let (pm, log) = f.draw(&l, WIDE, 1.0);
     let b = &log[0];
-    assert!((b.x + b.w / 2.0 - 960.0).abs() < 2.0, "가운데 정렬: {b:?}");
+    assert!((b.x + b.w / 2.0 - 960.0).abs() < 2.0, "centered: {b:?}");
     let bg = Theme::default().color.bg;
     let c = px(&pm, (b.x - 8.0) as u32, (b.y + b.h / 2.0) as u32);
     let d: i32 = c
@@ -220,10 +220,10 @@ fn text_box_draws_panel_behind() {
         .zip(&bg[..3])
         .map(|(a, b)| (*a as i32 - *b as i32).abs())
         .sum();
-    assert!(d < 40, "판 색 {c:?} vs {bg:?}");
+    assert!(d < 40, "panel color {c:?} vs {bg:?}");
 }
 
-/// 9:16: x·y는 1920×1080 가상 캔버스 좌표이고, 화면 폭에 맞춰 줄여 세로 44% 지점 중심에 놓는다. 글자는 28px 아래로 줄지 않는다.
+/// 9:16: x and y are coordinates on a 1920×1080 virtual canvas, scaled to the screen width and centered 44% down the screen. Text never shrinks below 28px.
 #[test]
 fn tall_frame_maps_virtual_canvas_and_keeps_28px() {
     let f = fx();
@@ -234,11 +234,11 @@ fn tall_frame_maps_virtual_canvas_and_keeps_28px() {
     assert!((b.x + b.w / 2.0 - 540.0).abs() < 2.0, "{b:?}");
     assert!(
         (b.y - 1920.0 * 0.44).abs() < 4.0,
-        "가상 캔버스 세로 가운데 = 화면 44%: {b:?}"
+        "vertical center of the virtual canvas = 44% of the screen: {b:?}"
     );
 }
 
-/// lower_third: 16:9는 왼쪽 아래 자막 띠 위(아래 끝 ≤ 화면 높이 − 240px), 9:16은 자막(62%) 아래(위 끝 ≥ 69%).
+/// lower_third: at 16:9 it is at the bottom left above the subtitle band (bottom ≤ screen height − 240px); at 9:16 it is below the subtitles (62%) (top ≥ 69%).
 #[test]
 fn lower_third_sits_clear_of_caption_band() {
     let f = fx();
@@ -252,7 +252,7 @@ fn lower_third_sits_clear_of_caption_band() {
         bottom <= 1080.0 - 240.0 && bottom > 600.0 && left < 300.0,
         "{log:?}"
     );
-    assert!(changed(&pm, 60, 600, 500, 840) > 2000, "판이 그려진다");
+    assert!(changed(&pm, 60, 600, 500, 840) > 2000, "the panel is drawn");
     let (_, log) = f.draw(&f.layer(items, TALL).unwrap(), TALL, 1.0);
     let top = log.iter().map(|b| b.y).fold(f32::MAX, f32::min);
     assert!(top >= 1920.0 * 0.69, "{log:?}");
@@ -284,7 +284,10 @@ fn tag_goes_to_its_corner() {
         );
         assert!(b.px >= 28.0);
         if corner.starts_with('b') {
-            assert!(b.y + b.h <= 1080.0 - 240.0, "아래 태그는 자막 띠 위: {b:?}");
+            assert!(
+                b.y + b.h <= 1080.0 - 240.0,
+                "a bottom tag is above the subtitle band: {b:?}"
+            );
         }
     }
 }
@@ -303,7 +306,7 @@ fn slate_and_callout_log_each_text() {
         .unwrap();
     let (pm, log) = f.draw(&l, WIDE, 1.0);
     assert_eq!(log.len(), 4, "{log:?}");
-    assert!(log[0].px > log[1].px, "슬레이트 첫 줄이 더 크다");
+    assert!(log[0].px > log[1].px, "the first slate line is larger");
     assert!(log[1].y > log[0].y + log[0].h - 1.0);
     assert!(changed(&pm, 1200, 120, 1760, 200) > 2000);
     assert!(
@@ -313,7 +316,7 @@ fn slate_and_callout_log_each_text() {
     );
 }
 
-/// box·circle·arrow는 dur 동안 그어진다. until 뒤에는 사라진다.
+/// box, circle and arrow are drawn over dur. They disappear after until.
 #[test]
 fn strokes_draw_and_exit() {
     let f = fx();
@@ -328,13 +331,16 @@ fn strokes_draw_and_exit() {
         .unwrap();
     let (pm, log) = f.draw(&l, WIDE, 2.0);
     assert!(log.is_empty());
-    assert!(changed(&pm, 180, 100, 780, 120) > 1000, "상자 윗변");
-    assert!(changed(&pm, 1160, 530, 1720, 550) > 1000, "화살표 몸통");
+    assert!(
+        changed(&pm, 180, 100, 780, 120) > 1000,
+        "top side of the box"
+    );
+    assert!(changed(&pm, 1160, 530, 1720, 550) > 1000, "arrow shaft");
     let (pm, _) = f.draw(&l, WIDE, 3.5);
     assert_eq!(changed(&pm, 180, 100, 780, 120), 0);
 }
 
-/// image: PNG 알파를 지키고(투명한 곳은 바탕이 보인다) 상자 안에 비율을 지켜 맞춘다.
+/// image: keeps the PNG alpha (the background shows through transparent areas) and fits inside the box, keeping its aspect ratio.
 #[test]
 fn image_overlay_keeps_alpha() {
     let f = fx();
@@ -342,24 +348,28 @@ fn image_overlay_keeps_alpha() {
     let (pm, _) = f.draw(&l, WIDE, 1.0);
     let red = px(&pm, 700, 540);
     assert!(red[0] > 200 && red[1] < 60, "{red:?}");
-    assert_eq!(px(&pm, 1200, 540), BG, "투명한 곳은 바탕");
+    assert_eq!(
+        px(&pm, 1200, 540),
+        BG,
+        "transparent areas show the background"
+    );
     let e = f.layer(json!([{ "type": "image", "file": "없음.png", "rights": "자체", "x": 0, "y": 0, "w": 0.2, "h": 0.2, "at": 0 }]), WIDE).err().unwrap().to_string();
     assert!(e.contains("overlays[0]") && e.contains("없음.png"), "{e}");
 }
 
-/// count: at부터 dur 동안 from→to로 세고 멈춘다(글자 폭이 늘어난다).
+/// count: counts from→to over dur from at and stops (the text gets wider).
 #[test]
 fn count_counts_up_then_settles() {
     let f = fx();
     let l = f.layer(json!([{ "type": "count", "from": 0, "to": 1234567, "unit": "명", "x": 0.3, "y": 0.4, "px": 120, "at": 1.0, "dur": 1.0 }]), WIDE).unwrap();
     let w = |t: f32| f.draw(&l, WIDE, t).1.first().map(|b| b.w).unwrap_or(0.0);
-    assert_eq!(w(1.0), 0.0, "at에서는 아직 투명");
+    assert_eq!(w(1.0), 0.0, "still transparent at at");
     let (start, end, later) = (w(1.02), w(2.2), w(4.0));
     assert!(start > 0.0 && end > start * 1.2, "{start} {end}");
-    assert_eq!(end, later, "끝나면 멈춘다");
+    assert_eq!(end, later, "stops at the end");
 }
 
-/// band: 화면 폭 전체 띠. 9:16 top이면 맨 위, 글자는 가운데.
+/// band: a band across the full screen width. With 9:16 top it is at the very top, with centered text.
 #[test]
 fn band_spans_full_width() {
     let f = fx();
@@ -389,12 +399,12 @@ fn band_spans_full_width() {
     let (_, log) = f.draw(&l, WIDE, 1.0);
     assert!(
         log[0].y + log[0].h <= 1080.0 - 240.0,
-        "16:9 아래 띠는 자막 위: {:?}",
+        "a 16:9 bottom band is above the subtitles: {:?}",
         log[0]
     );
 }
 
-/// 시각이 풀린 뒤 until ≤ at이면 prepare 오류(위치 표시)
+/// After the times are resolved, until ≤ at is a prepare error (naming the place)
 #[test]
 fn resolved_until_before_at_is_error() {
     let f = fx();
@@ -407,7 +417,7 @@ fn resolved_until_before_at_is_error() {
         .unwrap()
         .to_string();
     assert!(
-        e.contains("장면 0 overlays[0]") && e.contains("until"),
+        e.contains("scene 0 overlays[0]") && e.contains("until"),
         "{e}"
     );
 }
@@ -435,12 +445,12 @@ impl SceneRenderer for Solid {
     }
 }
 
-/// Overlaid: 장면을 그린 뒤 오버레이를 얹고, 글자 상자는 장면 것 다음에 붙는다. credit은 출처 자리(16:9 오른쪽 위).
+/// Overlaid: draws the overlays after the scene, and their text boxes follow the scene's own. The credit is at the credit position (top right for 16:9).
 #[test]
 fn overlaid_draws_scene_then_overlays_and_credit() {
     let f = fx();
     let layer = OverlayLayer::new(vec![(
-        "장면 0 overlays[0]".into(),
+        "scene 0 overlays[0]".into(),
         json!({ "type": "tag", "text": "재구성", "corner": "bl", "at": 0 }),
     )])
     .with_credit(Some("자료: 자체 제작".into()));
@@ -467,11 +477,11 @@ fn overlaid_draws_scene_then_overlays_and_credit() {
         &mut log,
     );
     assert_eq!(log.len(), 3, "{log:?}");
-    assert_eq!(log[0].x, 1.0, "장면 상자가 먼저");
+    assert_eq!(log[0].x, 1.0, "the scene box comes first");
     let credit = log
         .iter()
         .find(|b| b.y < 100.0 && b.x > 1000.0)
-        .expect("credit 상자");
+        .expect("credit box");
     let inset = 1920.0 - 96.0 - (credit.x + credit.w);
     assert!(
         (-2.0..24.0).contains(&inset) && (credit.px - 32.0).abs() < 0.5,
@@ -482,11 +492,14 @@ fn overlaid_draws_scene_then_overlays_and_credit() {
         (credit.x - 6.0) as u32,
         (credit.y + credit.h / 2.0) as u32,
     );
-    assert!(behind[0] < 120, "출처 뒤 띠가 어둡지 않다: {behind:?}");
+    assert!(
+        behind[0] < 120,
+        "the band behind the credit is not dark: {behind:?}"
+    );
     assert_eq!(px(&pm, 960, 540), [200, 200, 200]);
 }
 
-/// aspect: "9:16"(또는 "16:9")를 주면 그 화면에서만 그린다(본편에 쇼츠용 띠를 미리 넣어 둘 때).
+/// aspect: with "9:16" (or "16:9") it is drawn only on that screen (for putting a shorts band in the full video in advance).
 #[test]
 fn aspect_limits_item_to_one_frame_shape() {
     let f = fx();
@@ -504,7 +517,7 @@ fn aspect_limits_item_to_one_frame_shape() {
     );
 }
 
-/// fx "type": 한 글자씩 찍힌다(초당 cps 글자). 다 찍히면 전체 글자 상자와 같은 폭이다.
+/// fx "type": prints one character at a time (cps characters per second). Once finished, the box has the same width as the full text.
 #[test]
 fn text_fx_type_reveals_progressively() {
     let f = fx();
@@ -513,7 +526,7 @@ fn text_fx_type_reveals_progressively() {
     let (_, log0) = f.draw(&l, WIDE, 1.05);
     assert!(
         log0.is_empty() || log0[0].w < 1.0,
-        "시작 직후에는 아직 글자가 없다: {log0:?}"
+        "no text yet right after the start: {log0:?}"
     );
     let (_, part) = f.draw(&l, WIDE, 1.35);
     let (_, full) = f.draw(&l, WIDE, 3.0);
@@ -524,7 +537,10 @@ fn text_fx_type_reveals_progressively() {
         part[0],
         full[0]
     );
-    assert!((part[0].x - full[0].x).abs() < 2.0, "왼쪽 끝은 제자리");
+    assert!(
+        (part[0].x - full[0].x).abs() < 2.0,
+        "the left edge stays in place"
+    );
     let plain = f.layer(json!([{ "type": "text", "text": "나라가 망했다", "x": 0.1, "y": 0.1, "px": 96, "at": 1.0 }]), WIDE).unwrap();
     let (_, p) = f.draw(&plain, WIDE, 3.0);
     assert!(
@@ -535,7 +551,7 @@ fn text_fx_type_reveals_progressively() {
     );
 }
 
-/// fx "glitch": 등장 직후에는 색 번짐(빨강·청록)이 보이고 0.5초 뒤에는 원래 글자만 남는다.
+/// fx "glitch": right after appearing, color fringing (red, cyan) shows, and after 0.5 seconds only the original text remains.
 #[test]
 fn slate_fx_glitch_settles() {
     let f = fx();
@@ -564,7 +580,7 @@ fn slate_fx_glitch_settles() {
     assert!(validate(&json!([{ "type": "text", "text": "가", "x": 0.1, "y": 0.1, "at": 0, "fx": "type", "cps": 0 }])).join("").contains("cps"));
 }
 
-/// 콜아웃 판은 바탕색과 같은 색 위(card 장면)에서도 테두리로 바탕과 구별되어야 한다.
+/// The callout panel must stand out by its border even on the same color as the background (card scenes).
 #[test]
 fn callout_panel_stands_out_on_theme_background() {
     let f = fx();
@@ -601,12 +617,12 @@ fn callout_panel_stands_out_on_theme_background() {
         .sum();
     assert!(
         diff >= 12,
-        "콜아웃 테두리 {p:?}가 바탕 {bg:?}과 구별되지 않는다"
+        "callout border {p:?} does not stand out from the background {bg:?}"
     );
     assert_eq!(px(&pm, 1900, 125), [bg[0], bg[1], bg[2]]);
 }
 
-/// 콜아웃 제목은 기본 흰색이고 `em` 구절만 강조색이다. title에 없는 em은 검증 오류다.
+/// A callout title is white by default and only `em` phrases get the accent color. An em that is not in title is a validation error.
 #[test]
 fn callout_em_marks_phrase_in_accent() {
     assert!(validate(&json!([{ "type": "callout", "title": "원칙은 비현실적", "em": "비현실적", "x": 0.6, "y": 0.1, "at": 0 }])).is_empty());
@@ -641,7 +657,7 @@ fn callout_em_marks_phrase_in_accent() {
     let em = draw(json!("나나나"));
     assert!(
         yellow(&em) > yellow(&plain) + 200,
-        "em 구절이 강조색으로 칠해지지 않았다: {} vs {}",
+        "the em phrase was not painted in the accent color: {} vs {}",
         yellow(&em),
         yellow(&plain)
     );
@@ -674,7 +690,7 @@ fn count_item(extra: Value) -> Value {
     v
 }
 
-/// roll: 끝 시각 프레임이 ease 끝 프레임과 픽셀까지 같다(자릿수 변화·음수·소수·단위 포함).
+/// roll: the frame at the end time matches the last ease frame pixel for pixel (including digit count changes, negatives, decimals and units).
 #[test]
 fn roll_ends_exactly_on_to() {
     let f = fx();
@@ -712,11 +728,11 @@ fn roll_mid_differs_from_ease() {
     assert!(a.data() != b.data());
     assert!(
         a.pixels().iter().any(|p| p.alpha() > 0 && (p.red() > 100)),
-        "그려진 글자가 있다"
+        "there is drawn text"
     );
 }
 
-/// unit·prefix에 든 숫자는 자릿수로 세지 않는다: 값 칸의 그림이 숫자 없는 unit과 같다.
+/// Digits in unit and prefix are not counted as digit cells: the image in the value cells is the same as with a unit without digits.
 #[test]
 fn roll_ignores_digits_in_unit() {
     let f = fx();
@@ -738,7 +754,7 @@ fn roll_ignores_digits_in_unit() {
             drawn |= px(&a, x, y) != [0, 0, 0];
         }
     }
-    assert!(drawn, "값 칸이 그려지지 않았다");
+    assert!(drawn, "the value cells were not drawn");
 }
 
 #[test]
@@ -772,7 +788,7 @@ fn pic_item(keys: Value) -> Value {
     json!({ "type": "image", "file": "red.png", "rights": "자체", "x": 0.1, "y": 0.3, "w": 0.1, "h": 0.178, "at": 0.0, "dur": 0.1, "keys": keys })
 }
 
-/// 빨강 픽셀 수와 무게중심(화면 비율)
+/// Number and centroid of red pixels (screen ratio)
 fn red(pm: &Pixmap) -> (usize, f32, f32) {
     let (mut n, mut sx, mut sy) = (0usize, 0.0f64, 0.0f64);
     for y in 0..pm.height() {
@@ -831,7 +847,10 @@ fn keys_move_image() {
     let (early, late) = (red(&f.draw(&l, WIDE, 0.5).0), red(&f.draw(&l, WIDE, 2.0).0));
     assert!(early.1 < 0.25, "{early:?}");
     assert!(late.1 > 0.7, "{late:?}");
-    assert!((late.2 - early.2).abs() < 0.01, "세로는 그대로");
+    assert!(
+        (late.2 - early.2).abs() < 0.01,
+        "the vertical position is unchanged"
+    );
     let mid = red(&f.draw(&l, WIDE, 1.5).0);
     assert!(mid.1 > early.1 && mid.1 < late.1, "{mid:?}");
 }
@@ -861,7 +880,7 @@ fn keys_rotate_and_fade() {
     let (a, b) = (red(&f.draw(&r, WIDE, 0.5).0), red(&f.draw(&r, WIDE, 2.0).0));
     assert!(
         (a.1 - b.1).abs() < 0.005 && (a.2 - b.2).abs() < 0.005,
-        "회전 중심은 그림 가운데"
+        "the center of rotation is the image center"
     );
 }
 
@@ -905,7 +924,7 @@ fn keys_after_scene_end_rejected() {
     let end = f.tl.scene_span(&scene).1;
     let items = |at: f32| {
         let items = vec![(
-            "장면 1 overlays[0]".to_string(),
+            "scene 1 overlays[0]".to_string(),
             pic_item(json!([{"at": at, "x": 0.5}])),
         )];
         let mut l = OverlayLayer::new(items).with_scene(&scene);
@@ -918,10 +937,10 @@ fn keys_after_scene_end_rejected() {
         .map(|_| l)
     };
     let e = items(end + 5.0).err().unwrap().to_string();
-    assert!(e.contains("keys[0]") && e.contains("장면 끝"), "{e}");
+    assert!(e.contains("keys[0]") && e.contains("the scene ends"), "{e}");
     assert!(items(end - 0.5).is_ok());
     let l = vec![(
-        "장면 1 overlays[0]".to_string(),
+        "scene 1 overlays[0]".to_string(),
         pic_item(json!([{"at": "n02.end+3", "x": 0.5}])),
     )];
     let mut l = OverlayLayer::new(l).with_scene(&scene);
@@ -1011,7 +1030,7 @@ fn aspect_keys_filtered() {
     );
     assert!(
         w1.1 > w0.1 + 0.4 && (w1.2 - w0.2).abs() < 0.01,
-        "가로는 16:9 키만: {w0:?} {w1:?}"
+        "landscape uses only the 16:9 key: {w0:?} {w1:?}"
     );
     let (t0, t1) = (
         red(&f.draw(&tall, TALL, 0.5).0),
@@ -1019,7 +1038,7 @@ fn aspect_keys_filtered() {
     );
     assert!(
         (t1.1 - t0.1).abs() < 0.01 && t1.2 > t0.2 + 0.05,
-        "세로는 9:16 키만: {t0:?} {t1:?}"
+        "portrait uses only the 9:16 key: {t0:?} {t1:?}"
     );
     let only = f
         .layer(
@@ -1034,7 +1053,7 @@ fn aspect_keys_filtered() {
     assert_eq!(a, b);
 }
 
-/// w만 줄이면 그림이 납작해진다(문이 열리는 모양). 왼쪽 끝(x)은 그대로.
+/// Reducing only w flattens the image (like a door opening). The left edge (x) stays in place.
 #[test]
 fn keys_squeeze_width_keeps_left_edge() {
     let f = fx();
@@ -1049,7 +1068,7 @@ fn keys_squeeze_width_keeps_left_edge() {
     assert!((b.0 as f32 / a.0 as f32 - 0.5).abs() < 0.03, "{a:?} {b:?}");
     assert!(
         (b.1 - (a.1 - 0.025)).abs() < 0.004,
-        "왼쪽 끝 고정: {a:?} {b:?}"
+        "left edge fixed: {a:?} {b:?}"
     );
 }
 
@@ -1060,7 +1079,7 @@ fn receipt() -> Value {
     ] })
 }
 
-/// 영수증: 항목은 제 시각에 찍히고 종이도 그만큼 길어진다. 거꾸로 찾아가도 같은 그림이다.
+/// Receipt: items are printed at their own times and the paper gets longer to match. Seeking backward gives the same picture.
 #[test]
 fn receipt_prints_rows_at_their_cues() {
     let f = fx();
@@ -1068,9 +1087,9 @@ fn receipt_prints_rows_at_their_cues() {
     assert_eq!(f.draw(&l, WIDE, 0.9).1.len(), 0);
     let paper = |pm: &Pixmap| (0..1080).filter(|y| px(pm, 200, *y) != BG).count();
     let (a, log) = f.draw(&l, WIDE, 1.5);
-    assert_eq!(log.len(), 1, "제목만");
+    assert_eq!(log.len(), 1, "title only");
     let (b, log) = f.draw(&l, WIDE, 3.0);
-    assert_eq!(log.len(), 3, "첫 항목 이름·값");
+    assert_eq!(log.len(), 3, "name and value of the first item");
     let (c, log) = f.draw(&l, WIDE, 5.6);
     assert_eq!(log.len(), 5);
     assert!(
@@ -1094,7 +1113,7 @@ fn receipt_rejects_bad_rows() {
     let f = fx();
     let mut v = receipt();
     v["rows"] = json!([]);
-    assert!(msgs(json!([v])).contains("rows는 1–8개"));
+    assert!(msgs(json!([v])).contains("rows must have 1–8"));
     let mut v = receipt();
     v["rows"][0]["value"] = json!(" ");
     assert!(msgs(json!([v])).contains("rows[0]"));
@@ -1105,10 +1124,10 @@ fn receipt_rejects_bad_rows() {
     let mut v = receipt();
     v["rows"][0]["label"] = json!("종이 폭을 한참 넘길 만큼 아주 길게 적은 항목 이름입니다");
     let e = f.layer(json!([v]), WIDE).err().unwrap().to_string();
-    assert!(e.contains("rows[0]") && e.contains("폭"), "{e}");
+    assert!(e.contains("rows[0]") && e.contains("width"), "{e}");
 }
 
-/// 검색창: 한 글자씩 늘고, next부터 지운 뒤 새 검색어를 친다.
+/// Search box: grows one character at a time; from next it erases and types the new search text.
 #[test]
 fn search_types_then_replaces_query() {
     let f = fx();
@@ -1117,12 +1136,12 @@ fn search_types_then_replaces_query() {
     let l = f.layer(json!([item]), WIDE).unwrap();
     let width = |t: f32| f.draw(&l, WIDE, t).1.first().map_or(0.0, |b| b.w);
     assert_eq!(f.draw(&l, WIDE, 0.5).1.len(), 0);
-    assert_eq!(width(1.05), 0.0, "아직 친 글자가 없다");
+    assert_eq!(width(1.05), 0.0, "nothing typed yet");
     let full = width(2.5);
     assert!(width(1.25) > 0.0 && width(1.25) < full);
-    assert!(width(3.12) < full && width(3.12) > 0.0, "지우는 중");
-    assert_eq!(width(3.27), 0.0, "다 지웠다");
-    assert!(width(5.0) > full, "더 긴 새 검색어");
+    assert!(width(3.12) < full && width(3.12) > 0.0, "erasing");
+    assert_eq!(width(3.27), 0.0, "all erased");
+    assert!(width(5.0) > full, "the new search text is longer");
     let mut early = item.clone();
     early["next"]["at"] = json!(1.2);
     let e = f.layer(json!([early]), WIDE).err().unwrap().to_string();
@@ -1134,7 +1153,7 @@ fn search_types_then_replaces_query() {
             .err()
             .unwrap()
             .to_string()
-            .contains("폭")
+            .contains("width")
     );
     let mut fast = item;
     fast["cps"] = json!(0);

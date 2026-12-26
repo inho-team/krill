@@ -11,21 +11,21 @@ export const HostSummary = z.object({
   verified: z.boolean().optional(),
   reason: z.string().optional(),
   retryAt: z.number().optional(),
-  /** 연결 확인(status.get) 왕복 시간(ms). */
+  /** Round-trip time of the connection check (status.get) (ms). */
   latencyMs: z.number().optional(),
-  /** 이 기기에 붙인 Pitter 데몬. 없으면 붙이지 않은 것이다. */
+  /** The Pitter daemon attached to this device. If absent, none is attached. */
   daemon: z
     .object({
       state: z.enum(['connecting', 'connected', 'disconnected']),
       reason: z.enum(['unreachable', 'unauthorized']).optional(),
       /**
-       * manual은 여기서 바꿀 수 없어 그 기기에서 다시 설치해야 하는 데몬이다.
-       * app_older는 이 앱에 든 데몬이 지금 도는 것보다 오래돼 앱을 먼저 올려야 하는 상태다.
+       * manual is a daemon that cannot be changed from here and has to be reinstalled on that device.
+       * app_older means the daemon in this app is older than the one running, so the app has to be upgraded first.
        */
       update: z.enum(['available', 'updating', 'manual', 'app_older']).optional(),
-      /** 터미널을 맡지 않는 화면 전용 데몬이면 `false`. 그 기기의 새 터미널은 orca가 만든다. */
+      /** `false` for a screen-only daemon that does not handle terminals. orca creates new terminals on that device. */
       terminals: z.literal(false).optional(),
-      /** 화면 모듈이 있는 데몬의 상태. 켜짐은 데몬이 알려 준 값만 보인다. */
+      /** State of a daemon that has the screen module. Whether it is on is shown only from the value the daemon reported. */
       screen: z
         .object({
           enabled: z.boolean(),

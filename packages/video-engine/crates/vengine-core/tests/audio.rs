@@ -15,7 +15,7 @@ fn db(x: f32) -> f32 {
     20.0 * x.log10()
 }
 
-/// 내레이션 1.0–2.0초
+/// Narration at 1.0–2.0 seconds
 fn narrated(total: f32) -> Mixer {
     let mut m = Mixer::new(total);
     let mut n = vec![0.0; SR];
@@ -78,17 +78,26 @@ fn bgm_loops_and_fades() {
     let mut m = Mixer::new(5.0);
     m.add_bgm(&vec![0.2; SR / 2], 0.5, 4.5, 0.0, 0.0);
     let out = m.mix();
-    assert!(out[..SR / 2].iter().all(|x| *x == 0.0), "from 이전은 무음");
-    assert!(out[SR / 2].abs() < 0.001, "시작 페이드 0에서 출발");
-    assert!((out[SR] - 0.1).abs() < 0.005, "0.5초 지점은 절반 이득");
+    assert!(
+        out[..SR / 2].iter().all(|x| *x == 0.0),
+        "silent before from"
+    );
+    assert!(out[SR / 2].abs() < 0.001, "the opening fade starts from 0");
+    assert!(
+        (out[SR] - 0.1).abs() < 0.005,
+        "half gain at the 0.5-second mark"
+    );
     assert!(
         (out[2 * SR + SR / 2] - 0.2).abs() < 0.005,
-        "짧은 파일이 반복돼 계속 소리가 난다"
+        "a short file repeats and keeps playing"
     );
-    assert!((out[4 * SR] - 0.1).abs() < 0.005, "끝 0.5초 전은 절반 이득");
+    assert!(
+        (out[4 * SR] - 0.1).abs() < 0.005,
+        "half gain 0.5 seconds before the end"
+    );
     assert!(
         out[4 * SR + SR / 2..].iter().all(|x| *x == 0.0),
-        "to 이후는 무음"
+        "silent after to"
     );
 }
 
@@ -152,7 +161,7 @@ fn signature_sound_at_scene_start() {
     assert!(mix[..SR / 4].iter().any(|x| x.abs() > 0.1));
     assert!(
         mix[SR / 2..2 * SR].iter().all(|x| *x == 0.0),
-        "시그니처 소리 뒤 내레이션 전은 조용하다"
+        "quiet after the signature sound and before the narration"
     );
     assert_eq!(stats.sfx_count, 1);
     assert!(stats.peak <= 1.0);

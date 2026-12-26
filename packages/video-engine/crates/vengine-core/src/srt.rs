@@ -14,8 +14,8 @@ fn stamp(t: f32) -> String {
     )
 }
 
-/// 자막은 해당 문장 시작부터 end + gap×0.6까지 보인다.
-/// 문구는 caption 조각을 이어 붙인 것이고, caption이 비면 narration을 쓴다.
+/// A subtitle shows from the start of its sentence until end + gap×0.6.
+/// The text joins the caption pieces; when caption is empty, narration is used.
 pub fn write_srt(ep: &Episode, tl: &Timeline, path: &Path) -> Result<()> {
     let mut s = String::new();
     let mut n = 0;

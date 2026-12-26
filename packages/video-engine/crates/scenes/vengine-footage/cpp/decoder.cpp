@@ -17,9 +17,9 @@ namespace vengine {
 
 namespace {
 
-// 이만큼(초)보다 멀리 앞으로 건너뛰면 이어서 디코드하지 않고 다시 탐색한다.
+// When skipping ahead by more than this (seconds), seeks again instead of decoding on.
 constexpr double kForwardDecodeLimit = 2.0;
-// 프레임 시각 비교 여유(초)
+// Tolerance for comparing frame times (seconds)
 constexpr double kEps = 1e-4;
 
 std::string av_err(int code) {
@@ -36,31 +36,31 @@ Decoder::Decoder(const std::string &path, uint32_t out_w, uint32_t out_h)
     release();
     throw std::runtime_error(path_ + ": " + what);
   };
-  if (out_w_ == 0 || out_h_ == 0) fail("출력 크기가 0이다");
+  if (out_w_ == 0 || out_h_ == 0) fail("output size is 0");
 
   int r = avformat_open_input(&fmt_, path_.c_str(), nullptr, nullptr);
-  if (r < 0) fail("클립을 열 수 없다(" + av_err(r) + ")");
+  if (r < 0) fail("cannot open the clip (" + av_err(r) + ")");
   r = avformat_find_stream_info(fmt_, nullptr);
-  if (r < 0) fail("스트림 정보를 읽을 수 없다(" + av_err(r) + ")");
+  if (r < 0) fail("cannot read the stream information (" + av_err(r) + ")");
 
   const AVCodec *codec = nullptr;
   stream_ = av_find_best_stream(fmt_, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
-  if (stream_ < 0 || codec == nullptr) fail("영상 스트림이 없다");
+  if (stream_ < 0 || codec == nullptr) fail("no video stream");
   AVStream *st = fmt_->streams[stream_];
-  if (st->disposition & AV_DISPOSITION_ATTACHED_PIC) fail("영상 스트림이 없다(표지 그림뿐)");
+  if (st->disposition & AV_DISPOSITION_ATTACHED_PIC) fail("no video stream (cover art only)");
 
   ctx_ = avcodec_alloc_context3(codec);
-  if (ctx_ == nullptr) fail("코덱 문맥을 만들 수 없다");
+  if (ctx_ == nullptr) fail("cannot create the codec context");
   r = avcodec_parameters_to_context(ctx_, st->codecpar);
-  if (r < 0) fail("코덱 설정 실패(" + av_err(r) + ")");
+  if (r < 0) fail("codec setup failed (" + av_err(r) + ")");
   ctx_->thread_count = 1;
   r = avcodec_open2(ctx_, codec, nullptr);
-  if (r < 0) fail("코덱을 열 수 없다(" + av_err(r) + ")");
+  if (r < 0) fail("cannot open the codec (" + av_err(r) + ")");
 
   pkt_ = av_packet_alloc();
   cur_ = av_frame_alloc();
   next_ = av_frame_alloc();
-  if (pkt_ == nullptr || cur_ == nullptr || next_ == nullptr) fail("메모리 할당 실패");
+  if (pkt_ == nullptr || cur_ == nullptr || next_ == nullptr) fail("memory allocation failed");
 
   tb_ = av_q2d(st->time_base);
   start_pts_ = st->start_time == AV_NOPTS_VALUE ? 0 : st->start_time;
@@ -97,7 +97,7 @@ double Decoder::time_of(const AVFrame *f) const {
   return (ts - start_pts_) * tb_;
 }
 
-// 다음 프레임 하나를 dst에 디코드한다. 끝이거나 더 디코드할 수 없으면 false.
+// Decodes the next single frame into dst. false at the end or when nothing more can be decoded.
 bool Decoder::decode_next(AVFrame *dst) {
   for (;;) {
     int r = avcodec_receive_frame(ctx_, dst);
@@ -134,7 +134,7 @@ void Decoder::seek(double t) {
   positioned_ = true;
 }
 
-// cur_를 t 시각에 보이는 프레임으로 옮긴다. 프레임이 하나도 없으면 false.
+// Moves cur_ to the frame visible at time t. false when there is no frame at all.
 bool Decoder::advance_to(double t) {
   bool need_seek = !positioned_ || (have_cur_ && t < cur_t_ - kEps) ||
                    (have_cur_ && t > cur_t_ + kForwardDecodeLimit) ||
@@ -161,7 +161,7 @@ bool Decoder::advance_to(double t) {
   return have_cur_;
 }
 
-// cur_를 cover 맞춤 + 가운데 자르기로 rgba_에 변환한다.
+// Converts cur_ to rgba_, fitted to cover and cropped at the center.
 void Decoder::convert() {
   const int sw = cur_->width, sh = cur_->height;
   const double scale = std::max(static_cast<double>(out_w_) / sw, static_cast<double>(out_h_) / sh);
@@ -170,7 +170,7 @@ void Decoder::convert() {
   const auto fmt = static_cast<AVPixelFormat>(cur_->format);
 
   sws_ = sws_getCachedContext(sws_, sw, sh, fmt, dw, dh, AV_PIX_FMT_RGBA, SWS_BICUBIC, nullptr, nullptr, nullptr);
-  if (sws_ == nullptr) throw std::runtime_error(path_ + ": 색 변환을 준비할 수 없다");
+  if (sws_ == nullptr) throw std::runtime_error(path_ + ": cannot prepare color conversion");
   const int src_cs = cur_->colorspace == AVCOL_SPC_BT709 ? SWS_CS_ITU709 : SWS_CS_DEFAULT;
   const int src_full = cur_->color_range == AVCOL_RANGE_JPEG ? 1 : 0;
   sws_setColorspaceDetails(sws_, sws_getCoefficients(src_cs), src_full, sws_getCoefficients(SWS_CS_DEFAULT), 1, 0,

@@ -38,9 +38,11 @@
 }
 .quick-host select {
   min-width: 0;
-  background: var(--surface);
+  height: 100%;
+  background: none;
   color: var(--text);
   border: 0;
+  font: inherit;
 }
 .quick-settings > button,
 .quick-results {

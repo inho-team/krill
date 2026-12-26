@@ -142,7 +142,7 @@ test('a version that fails to run keeps the current one, and the command says wh
   expect(bad.code).toBe(1)
   expect(bad.text).toContain('! nope is not defined')
   const good = await pitter('scene', 'shot', 'box', '--version', '1', '--view', '0,14,0', '--out', png)
-  expect(good.text).toMatch(/초당 화면: \d+/)
+  expect(good.text).toMatch(/Frames per second: \d+/)
   expect(good.code).toBe(0)
   expect(readFileSync(png).subarray(1, 4).toString()).toBe('PNG')
   // Do not leave behind the space opened for capturing.

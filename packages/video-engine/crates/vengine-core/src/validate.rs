@@ -3,7 +3,7 @@ use std::fmt;
 
 use crate::model::{Episode, Question, TimeRef};
 
-/// 변형의 `scene`·`first`·`second`는 0부터 센 장면 인덱스다. 메시지(Display)에는 1부터 센 번호로 나온다.
+/// `scene`, `first` and `second` in the variants are scene indexes counted from 0. Messages (Display) show numbers counted from 1.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ValidationError {
     DuplicateLine {
@@ -31,14 +31,14 @@ pub enum ValidationError {
         scene: usize,
         kind: String,
     },
-    /// title 장면은 문장 없이 마지막에 한 번만 올 수 있다.
+    /// A title scene can appear only once, at the end, without sentences.
     TitleNotLast {
         scene: usize,
     },
     TitleWithLines {
         scene: usize,
     },
-    /// signature는 첫 장면에만 줄 수 있다.
+    /// signature is allowed only on the first scene.
     SignatureNotFirst {
         scene: usize,
     },
@@ -49,25 +49,25 @@ pub enum ValidationError {
         place: String,
         id: String,
     },
-    /// 장면 종류별 검사 훅이 돌려주는 오류. `scene`은 코어가 채운다.
+    /// Error returned by the check hook of a scene kind. The core fills in `scene`.
     InvalidBody {
         scene: usize,
         kind: String,
         msg: String,
     },
-    /// 최상위 `overlays` 항목 오류(장면 번호 없음). 레지스트리의 오버레이 검사가 만든다.
+    /// Error in a top-level `overlays` item (no scene number). Made by the registry's overlay check.
     InvalidOverlay {
         msg: String,
     },
-    /// `question` 필드로 표시한 질문-답 구조가 규칙(main 1개·첫 문장, sub 3개 이상, sub 바로 다음은 답)에 맞지 않는다.
+    /// The question-answer structure marked with `question` breaks the rules (one main in the first sentence, at least 3 subs, an answer right after each sub).
     QuestionStructure(String),
-    /// 장면 `screen`(화면 번호)이 목록·종류·화면비·형태 검사에 걸렸다.
+    /// The scene's `screen` (screen number) failed the catalog, kind, aspect ratio or format check.
     Screen {
         scene: usize,
         id: String,
         msg: String,
     },
-    /// 대화형 회차의 화자 표시(`speakers`·문장 `speaker`)가 맞지 않는다.
+    /// The speaker marks of a conversation episode (`speakers`, a sentence's `speaker`) do not match.
     Speaker {
         line: Option<String>,
         msg: String,
@@ -78,70 +78,81 @@ impl fmt::Display for ValidationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         use ValidationError::*;
         match self {
-            DuplicateLine { id } => write!(f, "문장 id {id}가 중복되었습니다"),
+            DuplicateLine { id } => write!(f, "duplicate sentence id {id}"),
             UnknownLine { scene, id } => {
                 write!(
                     f,
-                    "장면 {}이 존재하지 않는 문장 {id}를 참조합니다",
+                    "scene {} refers to sentence {id}, which does not exist",
                     scene + 1
                 )
             }
-            UncoveredLine { id } => write!(f, "문장 {id}가 어떤 장면에도 속하지 않습니다"),
+            UncoveredLine { id } => write!(f, "sentence {id} does not belong to any scene"),
             OverlappingScenes { id, first, second } => {
                 write!(
                     f,
-                    "문장 {id}가 장면 {}과 장면 {}에 겹쳐 있습니다",
+                    "sentence {id} is in both scene {} and scene {}",
                     first + 1,
                     second + 1
                 )
             }
             NotContiguous { scene } => {
-                write!(f, "장면 {}의 문장이 대본 순서상 연속이 아닙니다", scene + 1)
+                write!(
+                    f,
+                    "the sentences of scene {} are not consecutive in script order",
+                    scene + 1
+                )
             }
             OutOfOrder { scene } => {
-                write!(f, "장면 {}이 앞 장면보다 대본 순서가 앞섭니다", scene + 1)
+                write!(
+                    f,
+                    "scene {} comes earlier in the script than the scene before it",
+                    scene + 1
+                )
             }
             EmptyLines { scene, kind } => {
                 write!(
                     f,
-                    "장면 {}({kind})에 문장이 없습니다. title 장면만 비울 수 있습니다",
+                    "scene {}({kind}) has no sentences. Only a title scene may be empty",
                     scene + 1
                 )
             }
             TitleNotLast { scene } => write!(
                 f,
-                "장면 {}(title): title은 문장 없이 마지막 장면으로 한 번만 둘 수 있습니다(시작 카드는 card를 씁니다)",
+                "scene {}(title): title can appear only once, as the last scene without sentences (use card for an opening card)",
                 scene + 1
             ),
             TitleWithLines { scene } => {
                 write!(
                     f,
-                    "장면 {}(title): title은 lines를 비워야 합니다(문장이 있는 글자 카드는 card를 씁니다)",
+                    "scene {}(title): title must have empty lines (use card for a text card with sentences)",
                     scene + 1
                 )
             }
             SignatureNotFirst { scene } => {
                 write!(
                     f,
-                    "장면 {}: signature는 첫 장면에만 줄 수 있습니다(시그니처는 영상 맨 앞에 나온다)",
+                    "scene {}: signature is allowed only on the first scene (the signature plays at the very start of the video)",
                     scene + 1
                 )
             }
             MissingRights { place } => {
-                write!(f, "{place}에 rights(또는 source)가 없습니다")
+                write!(f, "{place} has no rights (or source)")
             }
             UnknownTimeRefLine { place, id } => {
-                write!(f, "{place}의 시각이 존재하지 않는 문장 {id}를 참조합니다")
+                write!(
+                    f,
+                    "the time at {place} refers to sentence {id}, which does not exist"
+                )
             }
-            InvalidBody { scene, kind, msg } => write!(f, "장면 {}({kind}): {msg}", scene + 1),
-            QuestionStructure(msg) => write!(f, "질문 구조: {msg}"),
-            Screen { scene, id, msg } => write!(f, "장면 {}(화면 {id}): {msg}", scene + 1),
-            InvalidOverlay { msg } => write!(f, "최상위 {msg}"),
+            InvalidBody { scene, kind, msg } => write!(f, "scene {}({kind}): {msg}", scene + 1),
+            QuestionStructure(msg) => write!(f, "question structure: {msg}"),
+            Screen { scene, id, msg } => write!(f, "scene {}(screen {id}): {msg}", scene + 1),
+            InvalidOverlay { msg } => write!(f, "top-level {msg}"),
             Speaker {
                 line: Some(id),
                 msg,
-            } => write!(f, "화자: 문장 {id}: {msg}"),
-            Speaker { line: None, msg } => write!(f, "화자: {msg}"),
+            } => write!(f, "speaker: sentence {id}: {msg}"),
+            Speaker { line: None, msg } => write!(f, "speaker: {msg}"),
         }
     }
 }
@@ -149,7 +160,7 @@ impl fmt::Display for ValidationError {
 impl std::error::Error for ValidationError {}
 
 impl ValidationError {
-    /// 기계가 읽는 오류 종류(`vengine check --json`의 `code`). snake_case 변형 이름.
+    /// Machine-readable error kind (`code` in `vengine check --json`). The variant name in snake_case.
     pub fn code(&self) -> &'static str {
         use ValidationError::*;
         match self {
@@ -173,8 +184,8 @@ impl ValidationError {
         }
     }
 
-    /// 오류가 가리키는 장면 인덱스(기계용, 0부터). 사람이 읽는 메시지의 "장면 N"은 1부터 센다
-    /// (`render --page-numbers`·qa·쇼츠와 같다). 장면과 무관하면 None.
+    /// Index of the scene the error refers to (for machines, from 0). "scene N" in human-readable messages counts from 1
+    /// (same as `render --page-numbers`, qa and shorts). None when unrelated to a scene.
     pub fn scene(&self) -> Option<usize> {
         use ValidationError::*;
         match self {
@@ -192,7 +203,7 @@ impl ValidationError {
         }
     }
 
-    /// 오류가 가리키는 문장 id. 문장과 무관하면 None.
+    /// Id of the sentence the error refers to. None when unrelated to a sentence.
     pub fn line(&self) -> Option<&str> {
         use ValidationError::*;
         match self {
@@ -212,7 +223,7 @@ fn blank(v: Option<&serde_json::Value>) -> bool {
         .is_none_or(|s| s.trim().is_empty())
 }
 
-/// 장면 본문의 모든 문자열 중 `n01.start+0.5` 꼴 시각 표기를 찾아 경로와 함께 넘긴다.
+/// Finds times like `n01.start+0.5` in every string of the scene body and passes them on with their paths.
 fn walk_refs(v: &serde_json::Value, path: &str, f: &mut dyn FnMut(&str, &TimeRef)) {
     use serde_json::Value;
     match v {
@@ -237,14 +248,14 @@ fn walk_refs(v: &serde_json::Value, path: &str, f: &mut dyn FnMut(&str, &TimeRef
     }
 }
 
-/// episode 안의 모든 문장 기준 시각(장면 본문 + audio.bgm·sfx)을 (위치, 시각)으로 모은다.
-/// 위치는 `장면 3(chart).bars[0].at`(장면 번호는 1부터), `audio.sfx[0].at` 꼴이다.
+/// Collects every sentence-based time in the episode (scene bodies + audio.bgm and sfx) as (place, time).
+/// A place looks like `scene 3(chart).bars[0].at` (scene numbers count from 1) or `audio.sfx[0].at`.
 pub fn time_refs(ep: &Episode) -> Vec<(String, TimeRef)> {
     let mut out = Vec::new();
     for (si, sc) in ep.scenes.iter().enumerate() {
         walk_refs(
             &sc.body,
-            &format!("장면 {}({})", si + 1, sc.kind),
+            &format!("scene {}({})", si + 1, sc.kind),
             &mut |place, t| out.push((place.to_string(), t.clone())),
         );
     }
@@ -264,15 +275,15 @@ pub fn time_refs(ep: &Episode) -> Vec<(String, TimeRef)> {
     out
 }
 
-/// 장면 종류별 본문 검사. 장면 크레이트가 제공하고 레지스트리가 연결한다.
+/// Body check per scene kind. Scene crates provide it and the registry connects it.
 pub type BodyCheck<'a> = &'a dyn Fn(&str, &serde_json::Value) -> Vec<ValidationError>;
 
-/// 종류별 검사 훅 없이 검증한다.
+/// Validates without the per-kind check hook.
 pub fn validate(ep: &Episode) -> Result<(), Vec<ValidationError>> {
     validate_with(ep, &|_, _| Vec::new())
 }
 
-/// `validate_body(kind, body)` 훅을 연결해 검증한다. 훅이 돌려준 `InvalidBody`의 장면 번호는 코어가 채운다.
+/// Validates with the `validate_body(kind, body)` hook connected. The core fills in the scene number of any `InvalidBody` the hook returns.
 pub fn validate_with(ep: &Episode, validate_body: BodyCheck) -> Result<(), Vec<ValidationError>> {
     let mut errs = Vec::new();
 
@@ -348,7 +359,7 @@ pub fn validate_with(ep: &Episode, validate_body: BodyCheck) -> Result<(), Vec<V
         };
         if missing {
             errs.push(ValidationError::MissingRights {
-                place: format!("장면 {}({})", si + 1, sc.kind),
+                place: format!("scene {}({})", si + 1, sc.kind),
             });
         }
         match crate::transition::parse(&sc.body) {
@@ -360,7 +371,8 @@ pub fn validate_with(ep: &Episode, validate_body: BodyCheck) -> Result<(), Vec<V
             Ok(Some(_)) if si == 0 => errs.push(ValidationError::InvalidBody {
                 scene: si,
                 kind: sc.kind.clone(),
-                msg: "transition은 첫 장면에는 둘 수 없습니다(앞 장면이 없다)".into(),
+                msg: "transition is not allowed on the first scene (there is no scene before it)"
+                    .into(),
             }),
             _ => {}
         }
@@ -395,7 +407,7 @@ pub fn validate_with(ep: &Episode, validate_body: BodyCheck) -> Result<(), Vec<V
     for (si, sc) in ep.scenes.iter().enumerate() {
         walk_refs(
             &sc.body,
-            &format!("장면 {}({})", si + 1, sc.kind),
+            &format!("scene {}({})", si + 1, sc.kind),
             &mut |place, t| check_ref(&mut errs, place, t),
         );
     }
@@ -428,8 +440,8 @@ pub fn validate_with(ep: &Episode, validate_body: BodyCheck) -> Result<(), Vec<V
     if errs.is_empty() { Ok(()) } else { Err(errs) }
 }
 
-/// 화자 검사. `speakers`가 비면 한 사람이 읽는 회차로 보고, 문장에 `speaker`가 있으면 오류다.
-/// `speakers`가 있으면 모든 문장의 `speaker`가 목록 안에 있어야 하고, 이름은 비지 않고, 색은 `#RRGGBB`다.
+/// Speaker check. With empty `speakers` it is a single-reader episode, and a sentence with `speaker` is an error.
+/// With `speakers`, every sentence's `speaker` must be in the list, names must not be empty, and colors are `#RRGGBB`.
 pub fn check_speakers(ep: &Episode) -> Vec<ValidationError> {
     let mut errs = Vec::new();
     let err = |line: Option<&str>, msg: String| ValidationError::Speaker {
@@ -441,7 +453,7 @@ pub fn check_speakers(ep: &Episode) -> Vec<ValidationError> {
             if let Some(s) = &l.speaker {
                 errs.push(err(
                     Some(&l.id),
-                    format!("speaker \"{s}\"가 있지만 최상위 speakers가 없습니다"),
+                    format!("has speaker \"{s}\" but there is no top-level speakers"),
                 ));
             }
         }
@@ -451,14 +463,14 @@ pub fn check_speakers(ep: &Episode) -> Vec<ValidationError> {
         if sp.name.trim().is_empty() {
             errs.push(err(
                 None,
-                format!("speakers.{id}.name이 비어 있습니다(자막 이름표 글자)"),
+                format!("speakers.{id}.name is empty (the subtitle name tag text)"),
             ));
         }
         if let Some(c) = &sp.color {
             if crate::draw::parse_hex(c).is_none() {
                 errs.push(err(
                     None,
-                    format!("speakers.{id}.color가 #RRGGBB가 아닙니다: {c}"),
+                    format!("speakers.{id}.color is not #RRGGBB: {c}"),
                 ));
             }
         }
@@ -467,14 +479,14 @@ pub fn check_speakers(ep: &Episode) -> Vec<ValidationError> {
         match &l.speaker {
             None => errs.push(err(
                 Some(&l.id),
-                "speaker가 없습니다(speakers가 있는 회차는 모든 문장에 화자를 적는다)".into(),
+                "speaker is missing (in an episode with speakers, every sentence names its speaker)".into(),
             )),
             Some(s) if !ep.speakers.contains_key(s) => {
                 let known: Vec<&str> = ep.speakers.keys().map(String::as_str).collect();
                 errs.push(err(
                     Some(&l.id),
                     format!(
-                        "speaker \"{s}\"가 speakers에 없습니다(있는 화자: {})",
+                        "speaker \"{s}\" is not in speakers (available: {})",
                         known.join(", ")
                     ),
                 ));
@@ -485,7 +497,7 @@ pub fn check_speakers(ep: &Episode) -> Vec<ValidationError> {
     errs
 }
 
-/// 회차 ep에 질문 표시가 있으면 중심 질문의 위치와 중간 질문 직후의 응답을 검사한다.
+/// When episode ep has question marks, checks the position of the main question and the answer right after each mid question.
 fn check_questions(ep: &Episode) -> Vec<ValidationError> {
     let q = |i: usize| ep.lines.get(i).and_then(|l| l.question);
     if !ep.lines.iter().any(|l| l.question.is_some()) {
@@ -500,17 +512,19 @@ fn check_questions(ep: &Episode) -> Vec<ValidationError> {
         .map(|l| l.id.as_str())
         .collect();
     match mains.len() {
-        0 => err("큰 질문(question: \"main\")이 없습니다. 첫 문장에 하나 둡니다".into()),
+        0 => err(
+            "there is no main question (question: \"main\"). Put one on the first sentence".into(),
+        ),
         1 => {}
         n => err(format!(
-            "큰 질문(main)이 {n}개입니다({}). 첫 문장 하나만 둡니다",
+            "there are {n} main questions (main) ({}). Keep only the one on the first sentence",
             mains.join(", ")
         )),
     }
     if let Some(first) = ep.lines.first() {
         if !mains.is_empty() && first.question != Some(Question::Main) {
             err(format!(
-                "큰 질문(main)은 첫 문장({})이어야 합니다(첫 3초 규칙). 지금: {}",
+                "the main question (main) must be the first sentence ({}) (first 3 seconds rule). Now: {}",
                 first.id,
                 mains.join(", ")
             ));
@@ -523,10 +537,10 @@ fn check_questions(ep: &Episode) -> Vec<ValidationError> {
         let id = &ep.lines[i].id;
         match ep.lines.get(i + 1) {
             None => err(format!(
-                "중간 질문 {id}가 마지막 문장입니다. 바로 다음 문장에서 답합니다"
+                "mid question {id} is the last sentence. Answer it in the very next sentence"
             )),
             Some(next) if next.question.is_some() => err(format!(
-                "중간 질문 {id} 바로 다음 문장 {}도 질문입니다. 질문 다음 문장은 답이어야 합니다",
+                "sentence right after mid question {id} is also a question: {}. The sentence after a question must be an answer",
                 next.id
             )),
             Some(_) => {}
@@ -558,7 +572,7 @@ mod speaker_tests {
         assert!(errs.iter().all(|e| e.code() == "speaker"));
         assert!(
             msgs.iter()
-                .any(|m| m.contains("n01") && m.contains("speaker가 없습니다")),
+                .any(|m| m.contains("n01") && m.contains("speaker is missing")),
             "{msgs:?}"
         );
         assert!(msgs.iter().any(|m| m.contains("guest2")), "{msgs:?}");

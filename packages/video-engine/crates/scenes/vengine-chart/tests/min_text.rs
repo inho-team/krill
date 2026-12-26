@@ -4,7 +4,7 @@ use vengine_core::{DrawCtx, Episode, Error, PrepareCtx, SceneRenderer, TextBox, 
 
 const FLOOR: f32 = 28.0;
 
-/// 패널 캔버스 크기(1080p 출력 기준, vengine-panels의 배치에서 나오는 값과 비슷하게) 16:9 4칸 나란히(세로 캔버스) / 16:9 2×2 격자 / 9:16 격자 위 칸(세로) / 9:16 격자 아래 칸 / 9:16 두 칸 아래 칸 / 16:9 3칸 나란히(세로 캔버스) / 작은 정사각 캔버스
+/// Panel canvas sizes (for a 1080p output, close to the values from the layout of vengine-panels): four cells side by side at 16:9 (portrait canvas) / 2×2 grid at 16:9 / upper cell of a 9:16 grid (portrait) / lower cell of a 9:16 grid / lower of two cells at 9:16 / three cells side by side at 16:9 (portrait canvas) / small square canvas
 const CANVASES: [(u32, u32); 7] = [
     (471, 749),
     (954, 413),
@@ -80,7 +80,7 @@ impl Fx {
         let sc = self
             .scene
             .as_ref()
-            .unwrap_or_else(|e| panic!("prepare 실패 {:?}: {e}", self.size));
+            .unwrap_or_else(|e| panic!("prepare failed {:?}: {e}", self.size));
         let span = self.tl.scene_span(&self.ep.scenes[0]);
         let mut pm = Pixmap::new(self.size.0, self.size.1).unwrap();
         let mut log = Vec::new();
@@ -112,7 +112,7 @@ fn overlap(a: &TextBox, b: &TextBox) -> f32 {
     if w > 0.0 && h > 0.0 { w.min(h) } else { 0.0 }
 }
 
-/// 크기·겹침·영역 검사. 실패하면 무엇이 문제인지 글로 돌려준다.
+/// Checks size, overlap and area. On failure, returns text saying what is wrong.
 fn check(name: &str, f: &Fx, t: f32) -> Vec<String> {
     let (w, h) = (f.size.0 as f32, f.size.1 as f32);
     let bottom = if w >= h { h * 0.78 } else { h };
@@ -126,16 +126,16 @@ fn check(name: &str, f: &Fx, t: f32) -> Vec<String> {
     };
     for b in &log {
         if b.px < FLOOR - 0.01 {
-            out.push(format!("작은 글자 {}", tag(b)));
+            out.push(format!("small text {}", tag(b)));
         }
         if b.x < -0.5 || b.y < -0.5 || b.x + b.w > w + 0.5 || b.y + b.h > bottom + 0.5 {
-            out.push(format!("영역 밖 {}", tag(b)));
+            out.push(format!("outside the area {}", tag(b)));
         }
     }
     for (i, a) in log.iter().enumerate() {
         for b in &log[i + 1..] {
             if overlap(a, b) > 1.0 {
-                out.push(format!("겹침 {} ↔ {}", tag(a), tag(b)));
+                out.push(format!("overlap {} ↔ {}", tag(a), tag(b)));
             }
         }
     }
@@ -255,8 +255,8 @@ fn bodies() -> Vec<(&'static str, String)> {
     ]
 }
 
-/// 모든 차트 종류를 모든 패널 캔버스에 최소 28px로 그리면: 작은 글자·겹침·영역 밖이 없다(끝 시각과 변형 중간).
-/// 행 차트는 가장 낮은 캔버스(16:9 2×2 격자, 954×413)에 들어가는 행 수(table 5행·diverge 5행·gantt 3행)로 시험한다.
+/// When every chart type is drawn on every panel canvas at a minimum of 28px, there is no small text, overlap or text outside the area (at the end and in the middle of a morph).
+/// Row charts are tested with the number of rows that fit on the lowest canvas (16:9 2×2 grid, 954×413): 5 for table, 5 for diverge, 3 for gantt.
 #[test]
 fn every_chart_type_keeps_28px_without_overlap_in_panel_canvases() {
     let mut fails = Vec::new();
@@ -264,7 +264,7 @@ fn every_chart_type_keeps_28px_without_overlap_in_panel_canvases() {
         for size in CANVASES {
             let f = fx(&body, size, FLOOR);
             if let Err(e) = &f.scene {
-                fails.push(format!("{name} {size:?}: prepare 실패 {e}"));
+                fails.push(format!("{name} {size:?}: prepare failed {e}"));
                 continue;
             }
             for t in [2.0, 3.4, 5.9] {
@@ -274,7 +274,7 @@ fn every_chart_type_keeps_28px_without_overlap_in_panel_canvases() {
     }
     assert!(
         fails.is_empty(),
-        "{}개 문제:\n{}",
+        "{} problems:\n{}",
         fails.len(),
         fails
             .iter()
@@ -285,7 +285,7 @@ fn every_chart_type_keeps_28px_without_overlap_in_panel_canvases() {
     );
 }
 
-/// 최소 크기 0(기본)이나, 전체 화면처럼 글자가 이미 28px 이상인 크기에서는 그림이 예전과 같다.
+/// With a minimum size of 0 (default), or at sizes where the text is already 28px or more such as full screen, the picture is the same as before.
 #[test]
 fn full_frame_is_pixel_identical_with_floor() {
     for (name, body) in bodies() {
@@ -297,7 +297,7 @@ fn full_frame_is_pixel_identical_with_floor() {
                 let (pb, lb) = b.logged(t);
                 assert!(
                     pa.data() == pb.data(),
-                    "{name} {size:?} t={t}: 픽셀이 다르다"
+                    "{name} {size:?} t={t}: pixels differ"
                 );
                 assert_eq!(la.len(), lb.len(), "{name} {size:?}");
             }
@@ -305,7 +305,7 @@ fn full_frame_is_pixel_identical_with_floor() {
     }
 }
 
-/// 행을 다 28px로 넣을 수 없는 좁은 캔버스면 prepare가 행 수 상한을 알리는 오류를 낸다.
+/// On a narrow canvas where not all rows fit at 28px, prepare returns an error that gives the maximum number of rows.
 #[test]
 fn too_many_rows_for_panel_is_an_error() {
     let rows: Vec<String> = (0..14)
@@ -317,11 +317,11 @@ fn too_many_rows_for_panel_is_an_error() {
     );
     let f = fx(&body, (954, 413), FLOOR);
     let e = f.err();
-    assert!(e.contains("행") && e.contains("최대"), "{e}");
+    assert!(e.contains("rows") && e.contains("at most"), "{e}");
     assert!(fx(&body, (1920, 1080), FLOOR).scene.is_ok());
 }
 
-/// 제목·부제가 다 들어가지 않는 낮은 캔버스면 부제를 먼저 뺀다(제목은 남는다).
+/// On a low canvas where the title and subtitle do not both fit, the subtitle is removed first (the title stays).
 #[test]
 fn subtitle_is_dropped_first_when_head_does_not_fit() {
     let body = format!(
@@ -337,6 +337,6 @@ fn subtitle_is_dropped_first_when_head_does_not_fit() {
     assert!(!heads.is_empty());
     assert!(
         heads.len() <= 2,
-        "제목만 남아야 한다(출처 포함 2개 이하): {heads:?}"
+        "only the title must remain (at most 2 including the source): {heads:?}"
     );
 }

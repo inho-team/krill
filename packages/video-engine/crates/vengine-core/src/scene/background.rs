@@ -6,7 +6,7 @@ use tiny_skia::Pixmap;
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 static BACKGROUNDS: Mutex<VecDeque<Arc<Pixmap>>> = Mutex::new(VecDeque::new());
 
-/// 장면마다 마지막 배경의 상태만 기억하며 실제 픽셀 보관량은 모든 장면을 합쳐 제한한다.
+/// Remembers only the last background per scene; the pixels actually kept are limited across all scenes.
 pub struct BackgroundCache<K> {
     last: Mutex<Option<Entry<K>>>,
 }
@@ -18,7 +18,7 @@ struct Entry<K> {
 }
 
 impl<K> Default for BackgroundCache<K> {
-    /// 새 장면은 이전 장면의 픽셀을 참조하지 않는다.
+    /// A new scene does not refer to the previous scene's pixels.
     fn default() -> Self {
         Self {
             last: Mutex::new(None),
@@ -27,7 +27,7 @@ impl<K> Default for BackgroundCache<K> {
 }
 
 impl<K: PartialEq> BackgroundCache<K> {
-    /// key와 pm 크기가 반복되면 배경을 복사한다. paint는 이전 픽셀과 무관하게 화면 전체를 그려야 한다.
+    /// Copies the background when the key and pm size repeat. paint must draw the whole screen regardless of earlier pixels.
     pub fn draw(&self, pm: &mut Pixmap, key: K, paint: impl FnOnce(&mut Pixmap)) {
         if pm.data().len() > MAX_BYTES {
             return paint(pm);
@@ -67,7 +67,7 @@ mod tests {
     use super::*;
     use tiny_skia::Color;
 
-    /// 출력에 덧그린 픽셀이 다음 프레임으로 새지 않고 크기와 키가 바뀌면 다시 그리는지 확인한다.
+    /// Checks that pixels drawn over the output do not leak into the next frame and that a size or key change redraws.
     #[test]
     fn isolates_pixels_and_invalidates_on_view_or_size_change() {
         let cache = BackgroundCache::default();
@@ -76,7 +76,7 @@ mod tests {
             cache.draw(&mut pm, 1, |p| p.fill(Color::WHITE));
         }
         pm.fill(Color::BLACK);
-        cache.draw(&mut pm, 1, |_| panic!("정지 화면을 다시 그렸다"));
+        cache.draw(&mut pm, 1, |_| panic!("a still screen was redrawn"));
         assert!(pm.data().iter().all(|&b| b == 255));
         cache.draw(&mut pm, 2, |p| p.fill(Color::BLACK));
         assert_eq!(pm.data()[0], 0);
@@ -86,7 +86,7 @@ mod tests {
         assert_eq!(resized.data()[0], 255);
     }
 
-    /// 병렬 호출의 완료 순서가 바뀌어도 각 키에 맞는 배경을 돌려주는지 확인한다.
+    /// Checks that each key gets its own background even when parallel calls finish out of order.
     #[test]
     fn concurrent_seeks_keep_the_requested_background() {
         use rayon::prelude::*;

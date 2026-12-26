@@ -1,4 +1,4 @@
-/** 스킨은 탐색 영역의 색과 강조색을 정한다. 본문의 바탕과 글자는 테마만 따른다. */
+/** A skin sets the colors of the navigation area and the accent color. The background and text of the body follow only the theme. */
 export const SKINS = ['pitter', 'navy', 'purple', 'white', 'black', 'blue'] as const
 export type Skin = (typeof SKINS)[number]
 export const DEFAULT_SKIN: Skin = 'pitter'
@@ -13,7 +13,7 @@ export const SKIN_NAMES: Record<Skin, { ko: string; en: string }> = {
   blue: { ko: '파랑색', en: 'Blue' },
 }
 
-/** 이전 버전에서 저장한 값만 변환한다. */
+/** Converts only values saved by earlier versions. */
 export function storedSkin(value: unknown): Skin {
   if (isSkin(value)) return value
   switch (value) {
@@ -29,7 +29,7 @@ export function storedSkin(value: unknown): Skin {
 }
 
 export type SkinColors = {
-  /** 넓은 화면의 대화와 메뉴 바탕. 폰은 canvas를 쓴다. */
+  /** Background of conversations and menus on wide screens. The phone uses canvas. */
   deep: string
   canvas: string
   raised: string
@@ -40,10 +40,10 @@ export type SkinColors = {
   strong: string
   body: string
   muted: string
-  /** 강조 단추의 바탕과 그 위의 글자. */
+  /** Background of accent buttons and the text on them. */
   accentFill: string
   accentOn: string
-  /** 바탕 위에 바로 쓰는 강조 글자·선. 상태 색과 헷갈리지 않게 fill과 따로 둔다. */
+  /** Accent text and lines used directly on the background. Kept apart from fill so that they are not confused with status colors. */
   accentText: string
   brandBar: string
   brandSide: string
@@ -81,7 +81,7 @@ const CONTENT = {
     muted: '#5c6372',
   },
 } satisfies Record<'dark' | 'light', Omit<SkinColors, keyof Navigation | keyof Accent>>
-/** 로고의 주황. 탐색 색이 무채색이거나 로고의 남색인 스킨도 함께 쓴다. */
+/** The orange of the logo. Also used by skins whose navigation color is achromatic or the logo's navy. */
 const LOGO = {
   dark: { accentFill: '#f07454', accentOn: '#111827', accentText: '#ffcfae' },
   light: { accentFill: '#f07454', accentOn: '#111827', accentText: '#9c4a16' },
@@ -162,7 +162,7 @@ export const SKIN_COLORS = Object.fromEntries(
 
 const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
 
-/** from에 to를 ratio(0~1)만큼 섞은 색. */
+/** The color from mixed with to by ratio (0–1). */
 export function mixColor(from: string, to: string, ratio: number): string {
   const b = channels(to)
   const mixed = channels(from).map((v, i) => Math.round(v + (b[i]! - v) * ratio))
@@ -177,7 +177,7 @@ function luminance(hex: string): number {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
 }
 
-/** WCAG 대비(1~21). 색은 모두 #rrggbb다. */
+/** WCAG contrast (1–21). All colors are #rrggbb. */
 export function contrastOf(a: string, b: string): number {
   const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y)
   return (high! + 0.05) / (low! + 0.05)

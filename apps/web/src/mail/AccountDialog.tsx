@@ -4,8 +4,9 @@ import type { MailClient } from '../api/mail.js'
 import '../connections/connections.css'
 import { useReturnFocus } from '../connections/use-return-focus.js'
 import { useI18n } from '../i18n/index.js'
-import { DialogFrame, input } from '../team/DialogFrame.js'
-import { Button, CloseButton } from '../worktree/Frame.js'
+import { DialogFrame } from '../team/DialogFrame.js'
+import { TextInput } from '../theme/field.js'
+import { FieldGroup } from '../theme/form.js'
 import { needsPassword, reasonOf, reasonText } from './reason.js'
 
 /** Where each service makes app passwords. */
@@ -80,97 +81,70 @@ export function AccountDialog({ client, accounts, before, onClose, onDone }: Pro
       maxWidth={520}
       zIndex={40}
       onClose={onClose}
+      {...(error ? { alert: error } : {})}
       footer={
         <>
           {before && (
-            <span style={{ marginRight: 'auto' }}>
-              <Button phone={false} disabled={busy} onClick={() => setRemoving(true)}>
-                {t('mail.remove')}
-              </Button>
-            </span>
+            <button
+              className="ui-btn danger"
+              style={{ marginRight: 'auto' }}
+              disabled={busy}
+              onClick={() => setRemoving(true)}
+            >
+              {t('mail.remove')}
+            </button>
           )}
-          <CloseButton phone={false} onClose={onClose} />
-          <Button phone={false} kind="primary" disabled={!ok} onClick={save}>
+          <button className="ui-btn" onClick={onClose}>
+            {t('add.cancel')}
+          </button>
+          <button className="ui-btn primary" disabled={!ok} onClick={save}>
             {t(busy ? 'mail.checking' : before ? 'mail.saveAccount' : 'mail.connect')}
-          </Button>
+          </button>
         </>
       }
     >
       <form
-        className="cn-form"
+        className="ui-form"
         onSubmit={(e) => {
           e.preventDefault()
           save()
         }}
       >
-        {!before && (
-          <div role="radiogroup" aria-label={t('mail.service')} className="cn-choice">
-            {PROVIDERS.map((p) => (
-              <label key={p}>
-                <input type="radio" name="provider" checked={provider === p} onChange={() => setProvider(p)} />
-                {t(`mail.provider.${p}`)}
-              </label>
-            ))}
-          </div>
-        )}
+        {before ? <p className="ui-hint">{before.address}</p> : <Service value={provider} pick={setProvider} />}
         <div className="mail-prepare">
           <span>{t(`mail.prepare.${provider}`)}</span>
           <Help provider={provider}>{t('mail.prepare.open')}</Help>
         </div>
-        {before ? (
-          <p className="cn-hint">{before.address}</p>
-        ) : (
-          <Field label={t('mail.address')}>
-            <input
-              type="email"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              maxLength={254}
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="me@example.com"
-              style={input}
-            />
-          </Field>
+        {!before && (
+          <TextInput
+            raw
+            inputMode="email"
+            label={t('mail.address')}
+            value={address}
+            onChange={setAddress}
+            maxLength={254}
+            autoFocus
+            placeholder="me@example.com"
+          />
         )}
-        <Field label={t('mail.password')} hint={t(mayKeep ? 'mail.keepPassword' : 'mail.passwordHint')}>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            maxLength={256}
-            // Keeps the browser from offering to save it.
-            autoComplete="new-password"
-            style={input}
-          />
-        </Field>
-        <Field label={t('mail.label')} hint={t('mail.labelHint')}>
-          <input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            maxLength={40}
-            autoComplete="off"
-            placeholder={mail.slice(0, 40)}
-            style={input}
-          />
-        </Field>
-        <div role="radiogroup" aria-label={t('mail.color')} className="cn-colors">
-          {TAB_COLORS.map(([name, value]) => (
-            <input
-              key={value}
-              type="radio"
-              name="color"
-              className="mail-color"
-              aria-label={t(`mail.color.${name}`)}
-              checked={color === value}
-              onChange={() => setColor(value)}
-              style={{ background: value }}
-            />
-          ))}
-        </div>
+        <TextInput
+          type="password"
+          label={t('mail.password')}
+          hint={t(mayKeep ? 'mail.keepPassword' : 'mail.passwordHint')}
+          value={password}
+          onChange={setPassword}
+          maxLength={256}
+        />
+        <TextInput
+          label={t('mail.label')}
+          hint={t('mail.labelHint')}
+          value={label}
+          onChange={setLabel}
+          maxLength={40}
+          placeholder={mail.slice(0, 40)}
+        />
+        <Colors value={color} pick={setColor} />
         <Notes before={before} />
-        {error && <Failed>{error}</Failed>}
         <button type="submit" hidden />
       </form>
     </DialogFrame>
@@ -182,10 +156,49 @@ function blank(accounts: MailAccount[]): Pick<MailAccount, 'provider' | 'address
   return { provider: 'gmail', address: '', label: '', color: unused[1] }
 }
 
+function Service({ value, pick }: { value: MailProvider; pick(provider: MailProvider): void }) {
+  const { t } = useI18n()
+  return (
+    <FieldGroup single label={t('mail.service')}>
+      <div role="radiogroup" aria-label={t('mail.service')} className="cn-choice">
+        {PROVIDERS.map((p) => (
+          <label key={p}>
+            <input type="radio" name="provider" checked={value === p} onChange={() => pick(p)} />
+            {t(`mail.provider.${p}`)}
+          </label>
+        ))}
+      </div>
+    </FieldGroup>
+  )
+}
+
+function Colors({ value, pick }: { value: string; pick(color: string): void }) {
+  const { t } = useI18n()
+  return (
+    <FieldGroup single label={t('mail.color')}>
+      <div role="radiogroup" aria-label={t('mail.color')} className="cn-colors">
+        {TAB_COLORS.map(([name, color]) => (
+          <button
+            key={name}
+            type="button"
+            role="radio"
+            aria-checked={value === color}
+            aria-label={t(`tabs.color.${name}`)}
+            title={t(`tabs.color.${name}`)}
+            className="cn-color"
+            style={{ background: color }}
+            onClick={() => pick(color)}
+          />
+        ))}
+      </div>
+    </FieldGroup>
+  )
+}
+
 function Notes({ before }: { before: MailAccount | undefined }) {
   const { t } = useI18n()
-  if (!before) return <p className="cn-hint">{t('mail.readOnly')}</p>
-  return before.temporary ? <p className="cn-hint">{t('mail.temporary')}</p> : null
+  if (!before) return <p className="ui-hint">{t('mail.readOnly')}</p>
+  return before.temporary ? <p className="ui-hint">{t('mail.temporary')}</p> : null
 }
 
 function RemoveDialog(p: {
@@ -202,40 +215,28 @@ function RemoveDialog(p: {
       maxWidth={460}
       zIndex={41}
       onClose={p.onBack}
+      {...(p.error ? { alert: p.error } : {})}
       footer={
         <>
-          <CloseButton phone={false} autoFocus onClose={p.onBack} />
-          <Button phone={false} kind="danger" disabled={p.busy} onClick={p.onRemove}>
+          <button className="ui-btn" autoFocus onClick={p.onBack}>
+            {t('add.cancel')}
+          </button>
+          <button className="ui-btn danger" disabled={p.busy} onClick={p.onRemove}>
             {t('mail.remove')}
-          </Button>
+          </button>
         </>
       }
     >
-      <div className="cn-form">
-        <p>{t('mail.remove.text')}</p>
+      <div className="ui-form">
+        <p style={{ margin: 0 }}>{t('mail.remove.text')}</p>
         <Help provider={p.before.provider}>{t('mail.remove.revoke')}</Help>
-        {p.error && <Failed>{p.error}</Failed>}
       </div>
     </DialogFrame>
   )
 }
 
-function Field(p: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="cn-field">
-      <span className="cn-label">{p.label}</span>
-      {p.children}
-      {p.hint && <span className="cn-hint">{p.hint}</span>}
-    </label>
-  )
-}
-const Failed = ({ children }: { children: ReactNode }) => (
-  <div role="alert" className="cn-error">
-    {children}
-  </div>
-)
 const Help = ({ provider, children }: { provider: MailProvider; children: ReactNode }) => (
-  <a href={HELP[provider]} target="_blank" rel="noopener noreferrer">
+  <a className="mail-help" href={HELP[provider]} target="_blank" rel="noopener noreferrer">
     {children}
   </a>
 )

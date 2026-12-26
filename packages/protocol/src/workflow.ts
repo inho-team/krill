@@ -5,7 +5,7 @@ import { ticketKey, type Ticket } from './ticket.js'
 export const NODE_GROUPS = ['trigger', 'agent', 'flow', 'human', 'action'] as const
 export type NodeGroup = (typeof NODE_GROUPS)[number]
 
-/** 노드 종류(시안 4.11절 팔레트). runnable이 false면 팔레트에서 "준비 중"이고 켜기를 거절한다. */
+/** Node kinds (palette in section 4.11 of the mockup). With runnable false, the palette shows "coming soon" and turning it on is refused. */
 export const NODE_KINDS = [
   { kind: 'trigger.ticket', group: 'trigger', runnable: true },
   { kind: 'trigger.pr', group: 'trigger', runnable: false },
@@ -41,7 +41,7 @@ const Node = z
     id: z.string().min(1).max(40),
     kind: z.enum(KIND_NAMES),
     title: z.string().trim().min(1).max(80),
-    /** 노드 보조 문구(모바일 단계 목록에도 쓴다). */
+    /** Secondary text of a node (also used in the mobile step list). */
     sub: z.string().max(160),
     x: z.number().finite(),
     y: z.number().finite(),
@@ -55,13 +55,13 @@ const Edge = z
     id: z.string().min(1).max(40),
     from: z.string().min(1),
     to: z.string().min(1),
-    /** 가지 이름. Human 선택지·Condition yes/no·Loop again/done. 없으면 보통 결과. */
+    /** Branch names: Human choices, Condition yes/no, Loop again/done. Without one, it is the normal result. */
     label: z.string().trim().max(40).optional(),
   })
   .strict()
 export type WorkflowEdge = z.infer<typeof Edge>
 
-/** 저장할 그래프. 선은 있는 노드끼리만 잇는다. */
+/** The graph to save. Edges only connect nodes that exist. */
 export const FOLLOWUP_LIMIT = 6
 export const WorkflowInput = z
   .object({
@@ -74,10 +74,10 @@ export const WorkflowInput = z
   .strict()
   .superRefine((w, ctx) => {
     const ids = new Set(w.nodes.map((n) => n.id))
-    if (ids.size !== w.nodes.length) ctx.addIssue({ code: 'custom', message: '노드 id가 겹친다' })
+    if (ids.size !== w.nodes.length) ctx.addIssue({ code: 'custom', message: 'Node ids overlap' })
     for (const e of w.edges)
       if (!ids.has(e.from) || !ids.has(e.to))
-        ctx.addIssue({ code: 'custom', path: ['edges'], message: `없는 노드를 잇는 선: ${e.id}` })
+        ctx.addIssue({ code: 'custom', path: ['edges'], message: `Edge connects a missing node: ${e.id}` })
   })
 export type WorkflowInput = z.infer<typeof WorkflowInput>
 
@@ -90,7 +90,7 @@ export type Workflow = {
   process?: boolean
   id: string
   scope: WorkflowScope
-  /** 팀 id 또는 팀원 id. */
+  /** A team id or a member id. */
   ownerId: string
   name: string
   on: boolean
@@ -102,7 +102,7 @@ export type Workflow = {
 export type RunStep = 'running' | 'waiting' | 'done' | 'failed' | 'skipped'
 export type RunStatus = 'running' | 'waiting' | 'done' | 'failed' | 'canceled'
 export const REWORK_LIMIT = 3
-/** 반복할 수 있는 구간은 분기나 외부 작업이 없는 연속된 실행 단계로 제한한다. */
+/** A section that can repeat is limited to consecutive run steps without branches or external work. */
 export function reviewSources(w: Pick<Workflow, 'nodes' | 'edges'>, id: string) {
   const result: WorkflowNode[] = []
   const seen = new Set([id])
@@ -141,14 +141,14 @@ export type WorkflowRun = {
   }[]
   id: string
   workflowId: string
-  /** 워크플로우마다 1부터 오르는 실행 번호(#12). */
+  /** Run number that goes up from 1 for each workflow (#12). */
   number: number
-  /** 사람이 읽는 시작 이유(예 `PIT-7 → In progress`, `Manual run`). */
+  /** Readable reason for starting (such as `PIT-7 → In progress` or `Manual run`). */
   trigger: string
   ticketId: string | null
   status: RunStatus
   steps: Record<string, RunStep>
-  /** 사람 결정을 기다리는 노드. */
+  /** The node waiting for a person's decision. */
   need?: { nodeId: string; prompt: string; options: string[] }
   error?: string
   startedAt: number
@@ -160,7 +160,7 @@ export type WorkflowServerMessage =
   ({ v: 1; type: 'workflows.changed' } & WorkflowsSnapshot) | { v: 1; type: 'workflow.notice'; text: string }
 
 export const RUNS_KEPT = 20
-/** Human check의 기본 선택지. */
+/** Default choices for a Human check. */
 export const CHECK_OPTIONS = ['Approve', 'Reject'] as const
 
 export function unrunnable(wf: Pick<Workflow, 'nodes'>): WorkflowNode[] {
@@ -168,7 +168,7 @@ export function unrunnable(wf: Pick<Workflow, 'nodes'>): WorkflowNode[] {
   return wf.nodes.filter((n) => off.has(n.kind))
 }
 
-/** 모바일 단계 목록 순서: 트리거부터 너비 우선. 이미 본 노드로 가는 선(되돌림)은 다시 따르지 않는다. */
+/** Order of the mobile step list: breadth first from the trigger. Edges to nodes already seen (going back) are not followed again. */
 export function orderSteps(wf: Pick<Workflow, 'nodes' | 'edges'>): WorkflowNode[] {
   const byId = new Map(wf.nodes.map((n) => [n.id, n]))
   const seen = new Set<string>()
@@ -185,7 +185,7 @@ export function orderSteps(wf: Pick<Workflow, 'nodes' | 'edges'>): WorkflowNode[
   return out
 }
 
-/** 지시문의 `{{ticket.key}}` 같은 변수를 채운다. 티켓이 없으면 티켓 변수는 빈 글자. */
+/** Fills in variables such as `{{ticket.key}}` in the instructions. Without a ticket, ticket variables become empty text. */
 export function fillVars(text: string, ticket: Pick<Ticket, 'number' | 'title' | 'body' | 'status' | 'tag'> | null) {
   const vars: Record<string, string> = ticket
     ? {
@@ -218,8 +218,8 @@ const edge = (from: string, to: string, label?: string): WorkflowEdge => ({
 })
 
 /**
- * 처음 여는 워크플로우의 틀. 팀 틀의 팀원 자리는 people 앞에서부터 채우고 모자라면 티켓 담당.
- * 팀원 틀(routine)은 people[0]이 주인.
+ * Templates for a workflow opened for the first time. Member slots in team templates are filled from the start of people, and the rest go to the ticket assignee.
+ * In the member template (routine), people[0] is the owner.
  */
 export function workflowTemplate(
   scope: WorkflowScope,
@@ -340,7 +340,7 @@ export function workflowTemplate(
   }
 }
 
-/** 캘린더에서는 수동 시작을 우선하고, 티켓 트리거에는 실제 티켓을 전달한다. */
+/** In the calendar a manual start comes first, and a ticket trigger is given a real ticket. */
 export function calendarTrigger(w: Workflow, ticketId: string, time: string) {
   if (!w.on || unrunnable(w).length || w.nodes.some((n) => n.kind === 'trigger.schedule' && n.config.daily === time))
     return

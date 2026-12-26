@@ -25,7 +25,7 @@ pub struct Key {
     ease: Ease,
 }
 impl Ease {
-    /// start와 end 사이에서 시각 t에 해당하는 보간 진행률을 계산한다.
+    /// Computes the interpolation progress at time t between start and end.
     pub fn progress(self, start: f32, end: f32, t: f32) -> f32 {
         if start >= end {
             return 0.;
@@ -39,7 +39,7 @@ impl Ease {
     }
 }
 impl Key {
-    /// 시각 time과 위치 position, 보간 방식 ease로 이동 키를 만든다.
+    /// Makes a movement key from time, position and the interpolation ease.
     pub fn translation(time: f32, position: [f32; 3], ease: Ease) -> Self {
         Self {
             time,
@@ -88,13 +88,13 @@ pub struct Motion {
     order: Vec<usize>,
 }
 impl Motion {
-    /// 부품 목록 parts의 부모 관계와 키프레임을 준비한다.
+    /// Prepares the parent relations and keyframes of parts.
     pub fn new(parts: &[Part]) -> Result<Self, String> {
         let mut tracks = Vec::new();
         for (i, p) in parts.iter().enumerate() {
             if let Some(id) = &p.id {
                 if id.trim().is_empty() || parts[..i].iter().any(|q| q.id.as_ref() == Some(id)) {
-                    return Err(format!("parts[{i}] id가 비어 있거나 중복됩니다"));
+                    return Err(format!("parts[{i}] id is empty or duplicated"));
                 }
             }
             let parent = p
@@ -104,14 +104,14 @@ impl Motion {
                     parts
                         .iter()
                         .position(|q| q.id.as_ref() == Some(id))
-                        .ok_or_else(|| format!("parts[{i}] parent를 찾을 수 없습니다"))
+                        .ok_or_else(|| format!("parts[{i}] parent not found"))
                 })
                 .transpose()?;
             let keys = &p.animation;
-            // 첫 문장이 0초에 시작하면 0과 n01.start처럼 다르게 적은 시각이 같아진다.
+            // When the first sentence starts at 0 seconds, times written differently, such as 0 and n01.start, become the same.
             if let Some(k) = keys.windows(2).position(|w| w[0].time >= w[1].time) {
                 return Err(format!(
-                    "parts[{i}] animation[{}]의 시각이 앞의 키와 같거나 빠릅니다. 키마다 앞보다 늦은 시각을 지정하세요",
+                    "parts[{i}] animation[{}] is at the same time as the previous key or earlier. Give each key a later time than the one before",
                     k + 1
                 ));
             }
@@ -124,7 +124,7 @@ impl Motion {
                 })
             {
                 return Err(format!(
-                    "parts[{i}] animation은 move_by와 함께 쓰지 않고 0~1의 시각으로 최대 256개를 지정하세요. 배율은 0.001~1000입니다"
+                    "parts[{i}] animation cannot be used with move_by and takes at most 256 keys with times between 0 and 1. Scale must be 0.001 to 1000"
                 ));
             }
             tracks.push(Track {
@@ -146,12 +146,12 @@ impl Motion {
                 }
             }
             if before == order.len() {
-                return Err("부품의 parent 관계가 순환합니다".into());
+                return Err("the parent relations of the parts form a cycle".into());
             }
         }
         Ok(Self { tracks, order })
     }
-    /// 시각 t에서 모든 부품의 변환 행렬을 계산한다.
+    /// Computes the transform matrices of all parts at time t.
     pub fn pose(&self, t: f32) -> Result<Vec<Mat4>, String> {
         let mut world = vec![Mat4::IDENTITY; self.tracks.len()];
         for &i in &self.order {
@@ -159,13 +159,13 @@ impl Motion {
             let local = tr.local(t);
             let m = tr.parent.map_or(local, |j| world[j] * local);
             if !m.is_finite() || !m.inverse().is_finite() {
-                return Err(format!("parts[{i}] 변환 범위를 벗어났습니다"));
+                return Err(format!("parts[{i}] transform is out of range"));
             }
             world[i] = m;
         }
         Ok(world)
     }
-    /// 부품의 자세가 바뀌는 키프레임 시각을 모은다.
+    /// Collects the keyframe times where part poses change.
     pub fn times(&self) -> Vec<f32> {
         let mut times = vec![0., 1.];
         for tr in &self.tracks {

@@ -103,7 +103,7 @@ fn validate_names_field_and_index() {
         .is_empty()
     );
     for (bad, word) in [
-        (serde_json::json!({"at": 1}), "camera는 배열"),
+        (serde_json::json!({"at": 1}), "camera must be an array"),
         (serde_json::json!([{"x": 0.5}]), "camera[0]"),
         (
             serde_json::json!([{"at": 1, "zoom": 0.5}]),
@@ -166,7 +166,7 @@ fn place_centers_small_page_and_clamps_big_page_inside_stage() {
     assert!(close(l, 1000.0 - 20.0 - 2000.0), "{l}");
 }
 
-/// `aspect`가 있는 키는 그 화면 모양에서만 쓴다(쇼츠 파생본에 세로용 키를 따로 둔다).
+/// Keys with `aspect` are used only for that screen shape (derived shorts have separate portrait keys).
 #[test]
 fn aspect_keys_apply_only_to_their_frame() {
     let (_d, tl) = timeline();

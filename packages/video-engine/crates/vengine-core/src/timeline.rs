@@ -4,9 +4,9 @@ use std::path::Path;
 use crate::words::{self, LineWords};
 use crate::{Anchor, Episode, Error, Result, Scene, TimeRef, wav};
 
-/// 첫 장면 `signature: true`의 시작 시그니처 길이(초). 시간표는 이만큼 앞에 비워 두고 문장을 시작한다.
+/// Length of the opening signature for a first scene with `signature: true` (seconds). The timeline leaves this much at the front before the sentences start.
 pub const SIGNATURE_SECS: f32 = 1.6;
-/// 마지막 title 장면이 최소한 차지하는 길이(초): 페이드 0.5초 + 머무름
+/// Minimum length of the last title scene (seconds): 0.5-second fade + hold
 pub const TITLE_MIN_SECS: f32 = 1.0;
 
 #[derive(Debug, Clone)]
@@ -20,18 +20,18 @@ pub struct LineSpan {
 pub struct Timeline {
     pub lines: Vec<LineSpan>,
     pub total: f32,
-    /// (장면 첫 문장 id 또는 title이면 None, 시작, 끝) — 장면 순서대로. 시작은 늘 오름차순이다.
+    /// (id of the scene's first sentence, or None for title, start, end) in scene order. Starts are always ascending.
     scenes: Vec<(Option<String>, f32, f32)>,
-    /// 첫 장면 앞 시그니처 구간
+    /// Signature section before the first scene
     signature: Option<(f32, f32)>,
-    /// 단어 참조(`n19@여든일곱`)가 있는 문장의 (대본 narration, 단어 시각)
+    /// (script narration, word times) of sentences that have word references (`n19@여든일곱`)
     words: HashMap<String, (String, LineWords)>,
-    /// 회차의 board 기본 판(`Episode::board_style`). board 장면이 `style`을 안 쓰면 이 값을 쓴다.
+    /// The episode's default board (`Episode::board_style`). Used when a board scene has no `style`.
     pub board_style: Option<String>,
 }
 
 impl Timeline {
-    /// 회차 ep의 문장 순서와 폴더 audio_dir의 녹음 길이로 시간표를 만든다.
+    /// Builds the timeline from the sentence order of episode ep and the recording lengths in the folder audio_dir.
     pub fn build(ep: &Episode, audio_dir: &Path) -> Result<Timeline> {
         let t = ep.timing;
         let signature = ep
@@ -63,7 +63,7 @@ impl Timeline {
             if sc.kind == "title" && sc.lines.is_empty() {
                 if i + 1 != n {
                     return Err(Error::Timeline(format!(
-                        "장면 {}(title): 문장 없는 title은 마지막 장면이어야 한다",
+                        "scene {}(title): a title without sentences must be the last scene",
                         i + 1
                     )));
                 }
@@ -77,10 +77,10 @@ impl Timeline {
                 continue;
             }
             let first = sc.lines.first().ok_or_else(|| {
-                Error::Timeline(format!("장면 {}({})에 문장이 없다", i + 1, sc.kind))
+                Error::Timeline(format!("scene {}({}) has no sentences", i + 1, sc.kind))
             })?;
             let span = lines.iter().find(|l| &l.id == first).ok_or_else(|| {
-                Error::Timeline(format!("장면 {}의 문장 {first}을 찾을 수 없다", i + 1))
+                Error::Timeline(format!("scene {}: sentence {first} not found", i + 1))
             })?;
             starts.push((
                 Some(first.clone()),
@@ -89,7 +89,7 @@ impl Timeline {
         }
         if starts.windows(2).any(|w| w[1].1 < w[0].1) {
             return Err(Error::Timeline(
-                "장면 시작 시각이 대본 순서와 맞지 않는다".into(),
+                "scene start times do not match the script order".into(),
             ));
         }
         let scenes = starts
@@ -111,17 +111,17 @@ impl Timeline {
         })
     }
 
-    /// 장면 순서대로 (시작, 끝)
+    /// (start, end) in scene order
     pub fn scene_spans(&self) -> Vec<(f32, f32)> {
         self.scenes.iter().map(|(_, s, e)| (*s, *e)).collect()
     }
 
-    /// 첫 장면 앞 시그니처 구간(없으면 None)
+    /// Signature section before the first scene (None when absent)
     pub fn signature_span(&self) -> Option<(f32, f32)> {
         self.signature
     }
 
-    /// 시각 `t`에 그릴 장면 번호. 시작 ≤ t < 끝인 장면, 첫 장면 시작 전이면(시그니처) 0, 끝 이후면 마지막 장면.
+    /// Index of the scene to draw at time `t`. The scene with start ≤ t < end; 0 before the first scene starts (signature); the last scene after the end.
     pub fn scene_at(&self, t: f32) -> usize {
         if let Some(i) = self.scenes.iter().position(|(_, s, e)| *s <= t && t < *e) {
             return i;
@@ -132,8 +132,8 @@ impl Timeline {
         }
     }
 
-    /// 문장 기준 시각을 초로 바꾼다. 알 수 없는 문장은 검증 단계에서 걸러지므로 0초로 본다.
-    /// 단어 참조는 문장 시작 + 단어 시작 + offset. 단어를 못 찾는 참조는 `build`가 이미 오류로 막았다.
+    /// Converts a sentence-based time to seconds. Unknown sentences are caught during validation, so they count as 0 seconds here.
+    /// A word reference is sentence start + word start + offset. `build` has already rejected references whose word cannot be found.
     pub fn resolve(&self, r: &TimeRef) -> f32 {
         let base = match (&r.line, r.anchor) {
             (Some(id), Anchor::Start) => self
@@ -159,14 +159,16 @@ impl Timeline {
         base + word + r.offset
     }
 
-    /// episode 밖에서 받은 시각 참조(`vengine frame --at`)를 초로 푼다. `resolve`와 달리 없는 문장·단어를
-    /// 0초로 두지 않고 검증 오류로 알린다. 단어 참조는 `build`가 읽지 않은 문장이면 words 파일을 새로 읽는다.
+    /// Resolves a time reference from outside the episode (`vengine frame --at`) to seconds. Unlike `resolve`, a missing sentence or word
+    /// is reported as a validation error instead of 0 seconds. For word references, the words file is read again if `build` did not read that sentence.
     pub fn resolve_checked(&self, ep: &Episode, audio_dir: &Path, r: &TimeRef) -> Result<f32> {
         let Some(id) = &r.line else {
             return Ok(r.offset);
         };
         if !self.lines.iter().any(|l| &l.id == id) {
-            return Err(Error::Validation(vec![format!("{r}: 없는 문장 id {id}")]));
+            return Err(Error::Validation(vec![format!(
+                "{r}: unknown sentence id {id}"
+            )]));
         }
         let Some(w) = &r.word else {
             return Ok(self.resolve(r));
@@ -184,13 +186,13 @@ impl Timeline {
                 match words::load(audio_dir, id)? {
                     None => {
                         return Err(Error::Validation(vec![format!(
-                            "{r} — 문장 {id}의 단어 시각 파일 {}이 없다. 먼저 `vengine narration words <episode> {id}`를 실행한다",
+                            "{r} — sentence {id} has no word timing file {}. Run `vengine narration words <episode> {id}` first",
                             p.display()
                         )]));
                     }
                     Some(_) if words::is_stale(audio_dir, id) => {
                         return Err(Error::Validation(vec![format!(
-                            "{r} — 단어 시각 파일 {}이 {id}.wav보다 오래됐다. `vengine narration words <episode> {id}`를 다시 실행한다",
+                            "{r} — word timing file {} is older than {id}.wav. Run `vengine narration words <episode> {id}` again",
                             p.display()
                         )]));
                     }
@@ -200,7 +202,7 @@ impl Timeline {
         };
         let at = words::locate(&narration, &lw, w).ok_or_else(|| {
             Error::Validation(vec![format!(
-                "{r}의 단어를 문장 {id}의 대본과 whisper 단어에서 찾지 못했다(#{}번째). 대본: {narration} / whisper 단어: {}",
+                "{r}: word not found in the script of sentence {id} or in the whisper words (occurrence #{}). Script: {narration} / whisper words: {}",
                 w.nth,
                 words::listing(&lw)
             )])
@@ -213,7 +215,7 @@ impl Timeline {
         Ok(base + at + r.offset)
     }
 
-    /// 장면이 차지하는 구간. 첫 문장 id(title은 문장 없음, 한 장면만 허용)로 장면을 찾는다.
+    /// The span a scene takes. Finds the scene by its first sentence id (title has no sentence, and only one such scene is allowed).
     pub fn scene_span(&self, scene: &Scene) -> (f32, f32) {
         let key = if scene.kind == "title" && scene.lines.is_empty() {
             None
@@ -227,8 +229,8 @@ impl Timeline {
     }
 }
 
-/// 단어 참조가 있는 문장의 words 파일을 읽고 참조를 모두 확인한다.
-/// words 파일 없음·WAV보다 오래됨·단어 없음은 검증 오류(종료 코드 2)로 모아 돌려준다. 조용히 0초로 두지 않는다.
+/// Reads the words files of sentences with word references and checks every reference.
+/// A missing words file, one older than the WAV, and a missing word are collected and returned as validation errors (exit code 2). They never silently become 0 seconds.
 fn load_word_refs(ep: &Episode, audio_dir: &Path) -> Result<HashMap<String, (String, LineWords)>> {
     let refs: Vec<(String, TimeRef)> = crate::time_refs(ep)
         .into_iter()
@@ -249,7 +251,7 @@ fn load_word_refs(ep: &Episode, audio_dir: &Path) -> Result<HashMap<String, (Str
             match words::load(audio_dir, id)? {
                 None => {
                     errs.push(format!(
-                        "{place}: {t} — 문장 {id}의 단어 시각 파일 {}이 없다. 먼저 `vengine narration words <episode>`를 실행한다",
+                        "{place}: {t} — sentence {id} has no word timing file {}. Run `vengine narration words <episode>` first",
                         p.display()
                     ));
                     bad_lines.push(id.clone());
@@ -257,7 +259,7 @@ fn load_word_refs(ep: &Episode, audio_dir: &Path) -> Result<HashMap<String, (Str
                 }
                 Some(_) if words::is_stale(audio_dir, id) => {
                     errs.push(format!(
-                        "{place}: {t} — 단어 시각 파일 {}이 {id}.wav보다 오래됐다(WAV를 다시 만들었다). `vengine narration words <episode> {id}`를 다시 실행한다",
+                        "{place}: {t} — word timing file {} is older than {id}.wav (the WAV was made again). Run `vengine narration words <episode> {id}` again",
                         p.display()
                     ));
                     bad_lines.push(id.clone());
@@ -277,7 +279,7 @@ fn load_word_refs(ep: &Episode, audio_dir: &Path) -> Result<HashMap<String, (Str
         let (narration, lw) = &loaded[id];
         if words::locate(narration, lw, w).is_none() {
             errs.push(format!(
-                "{place}: {t}의 단어를 문장 {id}의 대본과 whisper 단어에서 찾지 못했다(#{}번째). 대본: {narration} / whisper 단어: {}",
+                "{place}: {t}: word not found in the script of sentence {id} or in the whisper words (occurrence #{}). Script: {narration} / whisper words: {}",
                 w.nth,
                 words::listing(lw)
             ));
@@ -290,7 +292,7 @@ fn load_word_refs(ep: &Episode, audio_dir: &Path) -> Result<HashMap<String, (Str
     }
 }
 
-/// 48kHz 모노 내레이션 트랙. 길이 = total×48000, 문장은 start 위치에 놓인다.
+/// 48kHz mono narration track. Length = total×48000, with each sentence placed at its start.
 pub fn narration_track(ep: &Episode, tl: &Timeline, audio_dir: &Path) -> Result<Vec<f32>> {
     let mut out = vec![0.0f32; (tl.total * crate::wav::SAMPLE_RATE_HZ as f32).round() as usize];
     let mut next_sample = None;

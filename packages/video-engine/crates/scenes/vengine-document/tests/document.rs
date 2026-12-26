@@ -18,7 +18,7 @@ fn write_wav(path: &Path, secs: f32) {
     w.finalize().unwrap();
 }
 
-/// 흰 바탕에 검은 가로줄(글줄 흉내)이 있는 세로 페이지 그림
+/// A portrait page image with black horizontal lines (standing in for text) on white
 fn write_page(path: &Path) {
     let img = image::RgbImage::from_fn(800, 1100, |_, y| {
         if y > 100 && y % 40 < 14 {
@@ -87,7 +87,7 @@ impl Fx {
         let sc = self
             .scene
             .as_ref()
-            .unwrap_or_else(|e| panic!("prepare 실패: {e}"));
+            .unwrap_or_else(|e| panic!("prepare failed: {e}"));
         let span = self.tl.scene_span(&self.ep.scenes[0]);
         let mut pm = Pixmap::new(self.size.0, self.size.1).unwrap();
         let mut log = Vec::new();
@@ -105,11 +105,11 @@ impl Fx {
         );
         (pm, log)
     }
-    /// n01 시작 기준 시각
+    /// Time relative to the start of n01
     fn t(&self, off: f32) -> f32 {
         self.tl.lines[0].start + off
     }
-    /// 자막 자리를 피한 무대 아래 끝(9:16은 위 끝도)
+    /// Bottom of the stage that avoids the subtitles (and the top for 9:16)
     fn stage(&self) -> (f32, f32) {
         let (w, h) = (self.size.0 as f32, self.size.1 as f32);
         if w < h {
@@ -129,7 +129,7 @@ fn lum(c: [u8; 3]) -> i32 {
     c.iter().map(|v| *v as i32).sum::<i32>() / 3
 }
 
-/// 두 프레임에서 달라진 픽셀의 상자 (x0, y0, x1, y1). 없으면 None.
+/// Box of the pixels that changed between two frames (x0, y0, x1, y1). None when there are none.
 fn diff_box(a: &Pixmap, b: &Pixmap) -> Option<(u32, u32, u32, u32)> {
     let mut bb: Option<(u32, u32, u32, u32)> = None;
     for y in 0..a.height() {
@@ -162,7 +162,7 @@ fn paper_page_text_is_logged_28px_and_stays_out_of_caption_band() {
         let (pm, log) = f.draw(f.t(1.0));
         assert!(
             log.len() >= 5,
-            "{aspect}: 제목·메타·문단 줄이 기록되어야 한다: {}",
+            "{aspect}: title, meta and paragraph lines must be recorded: {}",
             log.len()
         );
         let (top, bottom) = f.stage();
@@ -170,7 +170,7 @@ fn paper_page_text_is_logged_28px_and_stays_out_of_caption_band() {
             assert!(b.px >= 28.0, "{aspect}: {b:?}");
             assert!(
                 b.y >= top - 0.5 && b.y + b.h <= bottom + 0.5,
-                "{aspect}: 무대 밖 {b:?}"
+                "{aspect}: outside the stage {b:?}"
             );
             assert!(
                 b.x >= 0.0 && b.x + b.w <= f.size.0 as f32,
@@ -178,7 +178,7 @@ fn paper_page_text_is_logged_28px_and_stays_out_of_caption_band() {
             );
         }
         let c = px(&pm, f.size.0 / 2, (top + 60.0) as u32);
-        assert!(lum(c) > 200, "{aspect}: 종이 색 {c:?}");
+        assert!(lum(c) > 200, "{aspect}: paper color {c:?}");
     }
 }
 
@@ -201,11 +201,17 @@ fn focus_dims_outside_region_then_lifts() {
     let (after, _) = f.draw(f.tl.lines[1].start + 1.0);
     let (cx, inside_y, outside_y) = (960, 415, 163);
     let d = |a: &Pixmap, b: &Pixmap, y| lum(px(a, cx, y)) - lum(px(b, cx, y));
-    assert!(d(&before, &during, outside_y) > 60, "구역 밖은 어두워진다");
-    assert!(d(&before, &during, inside_y).abs() < 10, "구역 안은 그대로");
+    assert!(
+        d(&before, &during, outside_y) > 60,
+        "outside the area gets darker"
+    );
+    assert!(
+        d(&before, &during, inside_y).abs() < 10,
+        "inside the area is unchanged"
+    );
     assert!(
         d(&before, &after, outside_y).abs() < 10,
-        "until 뒤 원래대로"
+        "back to normal after until"
     );
 }
 
@@ -218,15 +224,15 @@ fn highlight_phrase_sweeps_left_to_right() {
     let (before, _) = f.draw(f.t(0.5));
     let (mid, _) = f.draw(f.t(1.5));
     let (end, _) = f.draw(f.t(2.5));
-    let full = diff_box(&before, &end).expect("형광펜이 그려져야 한다");
-    let half = diff_box(&before, &mid).expect("중간에도 일부가 그려져야 한다");
-    assert_eq!(full.0, half.0, "왼쪽에서 시작한다");
+    let full = diff_box(&before, &end).expect("the highlighter must be drawn");
+    let half = diff_box(&before, &mid).expect("part of it must be drawn midway too");
+    assert_eq!(full.0, half.0, "starts from the left");
     assert!(
         half.2 + 40 < full.2,
-        "중간에는 오른쪽 끝까지 가지 않는다: {half:?} {full:?}"
+        "does not reach the right end midway: {half:?} {full:?}"
     );
     let w = full.2 - full.0;
-    assert!(w > 150 && w < 700, "구절 폭 정도: {full:?}");
+    assert!(w > 150 && w < 700, "about as wide as the phrase: {full:?}");
 }
 
 #[test]
@@ -262,13 +268,17 @@ fn camera_zooms_page_and_logged_text_grows() {
     let max = |l: &[TextBox]| l.iter().map(|b| b.px).fold(0.0, f32::max);
     let min = |l: &[TextBox]| l.iter().map(|b| b.px).fold(f32::MAX, f32::min);
     assert!(min(&before) >= 28.0);
-    assert!(min(&after) >= 56.0, "확대 뒤 글자 2배: {}", min(&after));
+    assert!(
+        min(&after) >= 56.0,
+        "text doubles after zooming: {}",
+        min(&after)
+    );
     assert!(max(&after) >= max(&before));
     let (top, bottom) = f.stage();
     for b in &after {
         assert!(
             b.y >= top - 0.5 && b.y + b.h <= bottom + 0.5 && b.x >= -0.5 && b.x + b.w <= 1920.5,
-            "무대 밖: {b:?}"
+            "outside the stage: {b:?}"
         );
     }
 }
@@ -292,7 +302,10 @@ fn quote_panel_shows_original_and_translation_without_collisions() {
                     .any(|a| (a.x - b.x).abs() < 0.5 && (a.y - b.y).abs() < 0.5)
             })
             .collect();
-        assert!(new.len() >= 2, "{aspect}: 원문·번역 상자 {new:?}");
+        assert!(
+            new.len() >= 2,
+            "{aspect}: original and translation boxes {new:?}"
+        );
         let (w, h) = (f.size.0 as f32, f.size.1 as f32);
         let cap = if w < h {
             (h * 0.62 - 140.0, h * 0.62 + 140.0)
@@ -303,21 +316,21 @@ fn quote_panel_shows_original_and_translation_without_collisions() {
             assert!(b.px >= 28.0, "{aspect}: {b:?}");
             assert!(
                 b.y + b.h <= cap.0 || b.y >= cap.1,
-                "{aspect}: 자막 띠와 겹침 {b:?}"
+                "{aspect}: overlaps the subtitle band {b:?}"
             );
         }
         for (i, a) in during.iter().enumerate() {
             for b in &during[i + 1..] {
                 assert!(
                     !overlap(a, b),
-                    "{aspect}: 패널 뒤 페이지 글자는 기록하지 않는다 {a:?} {b:?}"
+                    "{aspect}: page text behind the panel is not recorded {a:?} {b:?}"
                 );
             }
         }
         assert_eq!(
             after.len(),
             before.len(),
-            "{aspect}: until 뒤 패널이 사라진다"
+            "{aspect}: the panel disappears after until"
         );
     }
 }
@@ -367,7 +380,7 @@ fn validation_names_the_field() {
     assert!(with(serde_json::json!({"camera":[{"at":1,"zoom":9}]})).contains("camera[0].zoom"));
     assert!(
         with(serde_json::json!({"file":"a.png","rights":"x"})).contains("file"),
-        "file과 paper 둘 다"
+        "both file and paper"
     );
     let e = validate_body("document", &serde_json::json!({"file":"a.png"}));
     assert!(e.iter().any(|e| e.to_string().contains("rights")), "{e:?}");
@@ -379,11 +392,11 @@ fn validation_names_the_field() {
     );
     assert!(
         e.iter().any(|e| e.to_string().contains("highlight[0]")),
-        "그림 페이지에는 구절 형광펜 불가: {e:?}"
+        "image pages cannot have phrase highlighters: {e:?}"
     );
 }
 
-/// 종이 페이지는 초점 구역을 문단 번호(`para`)로 줄 수 있다: 그 문단 줄만 밝게 남고 기록된다.
+/// A paper page can give the focus area by paragraph number (`para`): only that paragraph's lines stay bright and are recorded.
 #[test]
 fn focus_by_paragraph_keeps_only_that_paragraph() {
     let f = fx(&format!(
@@ -399,7 +412,7 @@ fn focus_by_paragraph_keeps_only_that_paragraph() {
     );
     assert!(
         during.iter().all(|b| (b.px - 34.0).abs() < 0.5),
-        "본문 줄만: {during:?}"
+        "only the body lines: {during:?}"
     );
     let e = validate_body(
         "document",

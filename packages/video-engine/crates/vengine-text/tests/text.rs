@@ -159,7 +159,7 @@ fn draw_subpixel_follows_fractional_position() {
         let d = centroid(40.0 + k as f32 * 0.25) - base;
         assert!(
             (d - k as f64 * 0.25).abs() < 0.03,
-            "{}px 옮김 → 무게중심 {d:.3}px",
+            "moved {}px → centroid {d:.3}px",
             k as f32 * 0.25
         );
     }

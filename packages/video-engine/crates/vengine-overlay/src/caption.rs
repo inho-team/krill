@@ -11,51 +11,51 @@ type Result<T> = std::result::Result<T, vengine_core::Error>;
 
 const CAPTION_PX: f32 = 54.0;
 const CAPTION_WEIGHT: Weight = Weight::SemiBold;
-/// 자막 글자 그림자: 아래로 3px, 6px 번짐, 검정 80%
+/// Subtitle text shadow: 3px down, 6px blur, 80% black
 const SHADOW: Shadow = Shadow {
     dx: 0.0,
     dy: 3.0,
     blur: 6.0,
     opacity: 0.8,
 };
-/// 강조(`y`) 구간 밑줄: baseline 아래 간격(글자 크기 비율)과 두께(px)
+/// Underline of emphasized (`y`) runs: gap below the baseline (ratio of the font size) and thickness (px)
 const UNDERLINE_GAP: f32 = 0.14;
 const UNDERLINE_H: f32 = 5.0;
-/// 자막 뒤 어둡게 하는 띠: 가장 진한 곳의 검정 불투명도와 위아래로 옅어지는 길이(px)
+/// Band that darkens behind subtitles: black opacity at its darkest and the length over which it fades up and down (px)
 const BAND_ALPHA: f32 = 0.55;
 const BAND_FADE: f32 = 150.0;
-/// 자막 배경 상자(footage 장면의 `caption_box`): 글자 둘레 여백(글자 크기 비율)과 불투명도
+/// Subtitle background box (`caption_box` of footage scenes): padding around the text (ratio of the font size) and opacity
 const BOX_PAD: f32 = 0.4;
 const BOX_ALPHA: u8 = 230;
-/// 화자 이름표(대화형 회차): 글자 크기, 좌우·위아래 여백, 자막과의 간격(px, 1080p 기준)
+/// Speaker name tag (conversation episodes): font size, horizontal and vertical padding, gap to the subtitles (px at 1080p)
 const TAG_PX: f32 = 34.0;
 const TAG_PAD_X: f32 = 16.0;
 const TAG_PAD_Y: f32 = 6.0;
 const TAG_GAP: f32 = 14.0;
-/// `color`가 없는 화자의 이름표 색. 대본에 처음 나오는 순서로 첫 화자는 테마 강조색, 이후는 이 순서다.
+/// Name tag colors for speakers without `color`. In order of first appearance in the script, the first speaker gets the theme's accent color and the rest follow this order.
 const TAG_COLORS: [[u8; 4]; 3] = [
     [0x8F, 0xC1, 0xE3, 255],
     [0x9C, 0xD3, 0x9A, 255],
     [0xE8, 0xA3, 0xC4, 255],
 ];
 
-/// 현재 문장의 자막을 그리는 층. 레이아웃은 문장마다 한 번만 계산한다.
+/// Layer that draws the subtitles of the current sentence. The layout is computed only once per sentence.
 pub struct Caption {
     te: Arc<TextEngine>,
     layouts: HashMap<String, Layout>,
     gap: f32,
     tall: bool,
-    /// 자막 뒤에 테마 배경 상자를 깔 문장 id(`caption_box: true`인 footage·image 장면의 문장).
-    /// 원본 영상에 박힌 글자와 우리 자막이 겹쳐 읽기 어려운 것을 막는다.
+    /// Ids of sentences whose subtitles get a theme background box (sentences of footage and image scenes with `caption_box: true`).
+    /// Keeps our subtitles readable when they overlap text burned into the original video.
     boxed: HashSet<String>,
-    /// 문장 id → 화자 이름표(레이아웃, 바탕색). 대화형 회차(`speakers`)만 채운다.
+    /// Sentence id → speaker name tag (layout, background color). Filled only for conversation episodes (`speakers`).
     tags: HashMap<String, (Layout, [u8; 4])>,
-    /// 문장 id → 밑줄을 그을 색 구간 순번(caption의 `y` 조각). 글자는 기본색으로 그리고 강조색 밑줄을 긋는다.
+    /// Sentence id → indexes of the color runs to underline (the `y` pieces of caption). The text is drawn in the default color with an accent-colored underline.
     underlines: HashMap<String, Vec<usize>>,
 }
 
-/// 자막 색 조각과 밑줄 구간. caption의 강조(`y`) 조각은 기본 글자색으로 바꾸고 그 순번을 돌려준다.
-/// 질문 문장의 질문색(caption 없는 문장)은 그대로 둔다.
+/// Color pieces and underlined runs of the subtitles. Changes emphasized (`y`) pieces of caption to the default text color and returns their indexes.
+/// The question color of question sentences (those without caption) stays as it is.
 fn caption_runs(l: &Line, theme: &Theme) -> (Vec<Run>, Vec<usize>) {
     let mut runs = line_runs(l, theme);
     let mut under = Vec::new();
@@ -68,7 +68,7 @@ fn caption_runs(l: &Line, theme: &Theme) -> (Vec<Run>, Vec<usize>) {
     (runs, under)
 }
 
-/// 화자 id → 이름표 바탕색. `color`가 있으면 그것, 없으면 대본에 처음 나오는 순서로 강조색 → `TAG_COLORS`.
+/// Speaker id → name tag background color. Uses `color` when given, otherwise the accent color and then `TAG_COLORS` in order of first appearance in the script.
 fn speaker_colors(ep: &Episode, theme: &Theme) -> HashMap<String, [u8; 4]> {
     let mut out = HashMap::new();
     let mut auto = 0usize;
@@ -106,8 +106,8 @@ fn ink_color(theme: &Theme, ink: Ink) -> [u8; 4] {
     }
 }
 
-/// 문장 자막의 색 조각. caption을 직접 쓴 문장은 그대로, 없으면 narration 한 조각을 기본색으로 그린다.
-/// 질문 문장(`question`)의 기본색은 질문색(테마 `caption.question`, 없으면 강조색 `y`)이다.
+/// Color pieces of a sentence's subtitles. A sentence with its own caption is drawn as written; otherwise narration is one piece in the default color.
+/// The default color of a question sentence (`question`) is the question color (theme `caption.question`, or the accent color `y` when absent).
 fn line_runs(l: &Line, theme: &Theme) -> Vec<Run> {
     if l.caption.is_empty() {
         let color = match l.question {
@@ -132,7 +132,7 @@ fn line_runs(l: &Line, theme: &Theme) -> Vec<Run> {
     }
 }
 
-/// 이 평균 상대 휘도보다 밝은 자리 위에서는 자막 배경 상자를 자동으로 깐다.
+/// Over areas brighter than this average relative luminance, the subtitle background box is added automatically.
 const LIGHT_LUMA: f32 = 0.5;
 
 fn lin(c: u8) -> f32 {
@@ -144,12 +144,12 @@ fn lin(c: u8) -> f32 {
     }
 }
 
-/// WCAG 상대 휘도
+/// WCAG relative luminance
 pub(crate) fn luminance(c: [u8; 3]) -> f32 {
     0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
 }
 
-/// 자막 자리(상자 x, y, 폭, 높이)에 이미 그려진 화면의 평균 상대 휘도
+/// Average relative luminance of what is already drawn where the subtitles go (box x, y, width, height)
 fn band_luminance(pm: &Pixmap, x: f32, y: f32, w: f32, h: f32) -> f32 {
     let (x0, y0) = (x.max(0.0) as u32, y.max(0.0) as u32);
     let (x1, y1) = (
@@ -169,7 +169,7 @@ fn band_luminance(pm: &Pixmap, x: f32, y: f32, w: f32, h: f32) -> f32 {
 }
 
 impl Caption {
-    /// 회차 ep와 테마 theme에 맞춰 자막 층을 만든다.
+    /// Builds the subtitle layer for episode ep and theme.
     pub fn new(ep: &Episode, theme: &Theme) -> Result<Self> {
         let te = engine_for(theme)?;
         let size = ep.format.aspect.size();
@@ -239,7 +239,7 @@ impl Caption {
 }
 
 impl Overlay for Caption {
-    /// ctx의 현재 프레임 위에 오버레이를 그리고 pm에 표시한 글자의 위치를 log에 남긴다.
+    /// Draws the overlay onto the current frame of ctx and records the positions of the text shown on pm in log.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         let Some(span) = ctx
             .timeline
@@ -342,7 +342,7 @@ impl Overlay for Caption {
     }
 }
 
-/// 화면 폭 전체에 [top, bottom] 세로 띠를 검정으로 깐다. [full0, full1]은 가장 진하고 그 밖은 끝으로 갈수록 옅어진다.
+/// Lays a black vertical band [top, bottom] across the full screen width. [full0, full1] is the darkest, fading toward the ends outside it.
 fn dark_band(pm: &mut Pixmap, top: f32, bottom: f32, full0: f32, full1: f32) {
     let span = (bottom - top).max(1.0);
     let pos = |v: f32| ((v - top) / span).clamp(0.0, 1.0);
@@ -379,7 +379,7 @@ mod tests {
         )
     }
 
-    /// `scene`은 장면 객체 안쪽(문장 n01 하나를 맡는다)
+    /// `scene` is the inside of the scene object (it covers the one sentence n01)
     fn draw_scene(scene: &str, base: u8) -> ((Pixmap, f32), Theme) {
         let dir = tempfile::tempdir().unwrap();
         let spec = hound::WavSpec {
@@ -459,9 +459,12 @@ mod tests {
         };
         let mut log = Vec::new();
         cap.draw(&mut pm, &ctx, &mut log);
-        assert_eq!(log.len(), 2, "이름표와 자막 두 상자");
+        assert_eq!(log.len(), 2, "two boxes, name tag and subtitles");
         let (tag, cap_box) = (&log[0], &log[1]);
-        assert!(tag.y + tag.h <= cap_box.y, "이름표가 자막 위에 있다");
+        assert!(
+            tag.y + tag.h <= cap_box.y,
+            "the name tag is above the subtitles"
+        );
         let p = pm
             .pixel(
                 (tag.x - TAG_PAD_X / 2.0) as u32,
@@ -496,7 +499,7 @@ mod tests {
         assert_eq!(runs[0].text, "왜 지금인가?");
         assert_eq!(
             runs[0].color, theme.color.accent,
-            "질문색이 없으면 y(강조색)"
+            "without a question color it is y (accent)"
         );
         theme.caption.question = Some([1, 2, 3, 255]);
         assert_eq!(line_runs(&l, &theme)[0].color, [1, 2, 3, 255]);
@@ -538,16 +541,16 @@ mod tests {
         let (x, y) = (960, 1080 - 80 - h as u32 - 8);
         let p = pm.pixel(x, y).unwrap();
         let behind = [p.red(), p.green(), p.blue()];
-        assert_ne!(behind, [247, 247, 247], "상자가 깔리지 않았다");
+        assert_ne!(behind, [247, 247, 247], "the box was not drawn");
         let ink = [theme.color.ink[0], theme.color.ink[1], theme.color.ink[2]];
         let c = contrast(ink, behind);
-        assert!(c >= 4.5, "대비 {c}");
+        assert!(c >= 4.5, "contrast {c}");
         let acc = [
             theme.color.accent[0],
             theme.color.accent[1],
             theme.color.accent[2],
         ];
-        assert!(contrast(acc, behind) >= 4.5, "강조색 대비");
+        assert!(contrast(acc, behind) >= 4.5, "accent color contrast");
     }
 
     #[test]
@@ -555,7 +558,10 @@ mod tests {
         let ((pm, h), _) = draw_with(false, 30);
         let p = pm.pixel(960, 1080 - 80 - h as u32 - 8).unwrap();
         assert!(p.red() == p.green() && p.green() == p.blue(), "{p:?}");
-        assert!(p.red() < 30, "자막 뒤가 어두워진다: {p:?}");
+        assert!(
+            p.red() < 30,
+            "the area behind the subtitles gets darker: {p:?}"
+        );
         let p = pm.pixel(960, 1080 - 80 - h as u32 - 200).unwrap();
         assert_eq!((p.red(), p.green(), p.blue()), (30, 30, 30));
     }
@@ -569,13 +575,16 @@ mod tests {
         let theme = Theme::default();
         let (runs, under) = caption_runs(&l, &theme);
         assert_eq!(under, vec![1]);
-        assert_eq!(runs[1].color, theme.color.ink, "강조 글자는 기본색");
+        assert_eq!(
+            runs[1].color, theme.color.ink,
+            "emphasized text uses the default color"
+        );
         let te = engine_for(&theme).unwrap();
         let lay = te.layout(&runs, CAPTION_PX, CAPTION_WEIGHT, 1600.0);
         let spans = lay.run_spans(Align::Center);
         let s = spans.iter().find(|s| s.run == 1).unwrap();
         let first = spans.iter().find(|s| s.run == 0).unwrap();
-        assert!(s.x0 > first.x1, "공백 뒤 구간: {spans:?}");
+        assert!(s.x0 > first.x1, "run after a space: {spans:?}");
         assert!(s.x1 <= lay.width + 0.5);
     }
 

@@ -20,7 +20,6 @@
   font: inherit;
   font-size: var(--app-size, 13px);
 }
-.settings-search:focus-within,
 .kr .settings-links button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -229,11 +228,6 @@
   opacity: 0.65;
 }
 
-.prefs-list label:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: 6px;
-}
 [data-terminal][data-hide-pointer] .xterm,
 [data-terminal][data-hide-pointer] .xterm * {
   cursor: none !important;
@@ -249,9 +243,6 @@
 }
 .prefs-list [data-setting^='host-'] {
   scroll-margin-top: 58px;
-}
-.prefs-list label:focus-visible {
-  outline: 2px solid var(--accent);
 }
 .binding-row {
   display: flex;
@@ -384,6 +375,14 @@
   border: 1px solid var(--line2);
   border-radius: 6px;
   padding: 7px 10px;
+}
+/* Match the height of the search field and button on the same row. */
+:is(.cleanup-actions, .binding-tools) > select {
+  height: auto;
+}
+/* These selects have a fixed height, so vertical padding would push the text off center. */
+:is(.prefs-list.quick-editor, .prefs-list .quick-editor, .quick-editor .prefs-list) select {
+  padding-block: 0;
 }
 .quick-editor textarea {
   font-family: ui-monospace, monospace;
@@ -1240,6 +1239,7 @@
 .voice-options .voice-filters label {
   flex: 1 1 150px;
   padding: 0;
+  border: 0;
 }
 .voice-options .voice-filters select {
   width: 100%;

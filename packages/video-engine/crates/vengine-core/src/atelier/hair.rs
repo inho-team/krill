@@ -1,7 +1,7 @@
 use super::*;
 
 impl Canvas<'_> {
-    /// 명도장 field와 재질 지도 map에서 모발의 밝은 능선을 찾아 보색광 split 여부에 맞는 반사 띠를 그린다.
+    /// Finds the bright hair ridges in the tone field and material map and draws highlight bands that match whether the complementary light split is on.
     pub(super) fn hair_glaze(&mut self, field: &ToneField, map: &Pixmap, split: bool) {
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
         let scale = w.min(h) as f32 / 1000.;
@@ -95,7 +95,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 regions에서 모발 경계 bounds의 윗윤곽을 추적해 잉크 여부 ink에 맞는 끝이 좁은 곱슬머리를 그린다.
+    /// Traces the top contour of the hair bounds in the material map regions and draws curls with narrow ends, matching ink.
     pub(super) fn crown(&mut self, regions: &Pixmap, bounds: [usize; 4], ink: bool) {
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
         let [left, top, right, bottom] = bounds;
@@ -151,7 +151,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map의 모발 경계 bounds에서 이마가 드러난 구간을 찾아 잉크 여부 ink에 맞춰 앞머리를 드리운다.
+    /// Finds where the forehead shows within the hair bounds of the material map and hangs a fringe there, matching ink.
     pub(super) fn fringe(&mut self, map: &Pixmap, bounds: [usize; 4], ink: bool) {
         let [left, top, right, bottom] = bounds;
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
@@ -215,7 +215,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map의 양쪽 머리 윤곽에서 잔머리의 시작과 끝을 찾고 split이면 측광에 따라 반사색을 바꾼다.
+    /// Finds where loose hairs start and end on both head contours of the material map; with split, the highlight color changes with the side light.
     pub(super) fn loose_hair(&mut self, map: &Pixmap, split: bool) {
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
         let scale = w.min(h) as f32 / 1000.;
@@ -310,7 +310,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 영역 지도 regions에서 머리의 중심과 폭을 구해 밝기장 field의 경계를 따라 휘는 머릿결을 그린다.
+    /// Finds the center and width of the head in the region map regions and draws hair strands that bend along the edges of the tone field.
     pub(super) fn locks(&mut self, field: &ToneField, regions: &Pixmap) {
         let w = self.target.width() as usize;
         let h = self.target.height() as usize;

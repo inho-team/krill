@@ -13,7 +13,7 @@
   --chat-bubble: color-mix(in srgb, var(--ch-selected) 22%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--ch-secondary) 16%, transparent);
 }
-.kr.ch-mode .chat [data-composer]:focus-within {
+.kr.ch-mode .chat [data-composer]:has(textarea:focus) {
   outline: 1px solid var(--ch-secondary);
 }
 

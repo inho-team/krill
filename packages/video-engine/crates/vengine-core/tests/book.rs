@@ -65,7 +65,10 @@ fn resolve_uses_theme_default_and_numbers_books() {
     assert!(plain[0].is_none() && plain[2].is_none());
     theme.book.default_transition = Some("page".into());
     let t = resolve(&ep, &theme);
-    assert!(t[0].is_none(), "첫 장면에는 기본 전환을 쓰지 않는다");
+    assert!(
+        t[0].is_none(),
+        "the first scene does not get the default transition"
+    );
     assert_eq!(t[2].unwrap().kind, TransitionKind::Page);
     assert_eq!(t[1].unwrap().part, Some(2));
     assert_eq!(t[3].unwrap().part, Some(3));
@@ -79,7 +82,10 @@ fn page_turn_starts_on_a_and_ends_on_b() {
     assert_eq!(out.pixel(96, 54).unwrap().red(), 200);
     page_turn(&mut out, &a, &b, &no_assets(), 1.0);
     let p = out.pixel(96, 54).unwrap();
-    assert!(p.blue() > 150 && p.red() < 30, "끝나면 B만 보인다: {p:?}");
+    assert!(
+        p.blue() > 150 && p.red() < 30,
+        "only B is visible at the end: {p:?}"
+    );
     page_turn(&mut out, &a, &b, &no_assets(), 0.25);
     assert!(out.pixel(190, 106).unwrap().blue() > 60);
     assert_eq!(out.pixel(2, 2).unwrap().red(), 200);

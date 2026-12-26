@@ -7,12 +7,12 @@ use tiny_skia::{
 use crate::effects::ease;
 use crate::theme::Theme;
 
-/// 책 바꾸기 기본 길이(초). 효과음(`book_sound`)이 이 길이에 맞춰 만들어져 있다.
+/// Default length of a book swap (seconds). The sound effect (`book_sound`) is made for this length.
 pub const BOOK_DUR: f32 = 3.2;
-/// 책장 넘김 기본 길이(초)
+/// Default length of a page turn (seconds)
 pub const PAGE_DUR: f32 = 0.9;
 
-/// 부마다 바꾸는 표지 가죽색(곱하는 색). 1부부터 차례로 돌려 쓴다.
+/// Cover leather color that changes per part (a multiply color). Cycles from part 1.
 const COVERS: [[f32; 3]; 6] = [
     [0.16, 0.34, 0.25],
     [0.45, 0.13, 0.12],
@@ -22,20 +22,20 @@ const COVERS: [[f32; 3]; 6] = [
     [0.30, 0.15, 0.30],
 ];
 
-/// 전환에 쓰는 그림 재료. 프레임 크기에 맞춰 미리 준비한다.
+/// Image materials for the transitions. Prepared in advance at the frame size.
 pub struct BookAssets {
-    /// 프레임 크기 종이(책장 뒷면·빈 면)
+    /// Frame-size paper (page backs, blank pages)
     pub paper: Option<Pixmap>,
-    /// 프레임 크기 책상
+    /// Frame-size desk
     pub desk: Option<Pixmap>,
-    /// 가죽 결(회색, 128이 중간). 표지 크기에 늘려 쓴다.
+    /// Leather grain (gray, 128 is the middle). Stretched to the cover size.
     pub leather: Option<Pixmap>,
-    /// 금박으로 칠한 로고(알파 = 로고의 어두운 부분)
+    /// Logo painted in gold leaf (alpha = the dark parts of the logo)
     pub logo_gold: Option<Pixmap>,
 }
 
 impl BookAssets {
-    /// 테마 theme의 책 전환 재료를 화면 크기 size에 맞춰 불러온다.
+    /// Loads the theme's book transition materials at the screen size.
     pub fn load(theme: &Theme, size: (u32, u32)) -> BookAssets {
         let b = &theme.book;
         let paper = b.paper.as_deref().and_then(|p| load_png_cover(p, size));
@@ -56,7 +56,7 @@ impl BookAssets {
     }
 }
 
-/// PNG를 읽어 `size`를 꽉 채우게(가운데 잘라) 늘린다.
+/// Reads a PNG and scales it to cover `size` (cropped at the center).
 pub fn load_png_cover(path: &Path, size: (u32, u32)) -> Option<Pixmap> {
     let src = Pixmap::load_png(path).ok()?;
     let mut out = Pixmap::new(size.0, size.1)?;
@@ -80,7 +80,7 @@ pub fn load_png_cover(path: &Path, size: (u32, u32)) -> Option<Pixmap> {
     Some(out)
 }
 
-/// 로고의 어두운 획만 남겨 금색으로 칠한다(종이 바탕은 투명).
+/// Keeps only the dark strokes of the logo and paints them gold (the paper background becomes transparent).
 fn gold_logo(logo: &Pixmap, gold: [u8; 4]) -> Pixmap {
     let mut out = logo.clone();
     for p in out.data_mut().chunks_exact_mut(4) {
@@ -107,7 +107,7 @@ fn px(pm: &Pixmap, x: i32, y: i32) -> [u8; 4] {
     [d[i], d[i + 1], d[i + 2], d[i + 3]]
 }
 
-/// 책장 넘김. `u` 0→1. `out`은 A·B와 같은 크기.
+/// Page turn. `u` goes 0→1. `out` has the same size as A and B.
 pub fn page_turn(out: &mut Pixmap, a: &Pixmap, b: &Pixmap, assets: &BookAssets, u: f32) {
     let (w, h) = (out.width() as f32, out.height() as f32);
     let s = w.min(h) / 1080.0;
@@ -180,7 +180,7 @@ fn fill(pm: &mut Pixmap, r: Option<Rect>, c: [u8; 3], a: f32, tf: Transform) {
     }
 }
 
-/// 부드러운 그림자: 점점 커지는 반투명 사각형을 겹친다.
+/// Soft shadow: layers translucent rectangles of growing size.
 fn soft_shadow(
     pm: &mut Pixmap,
     (x, y, w, h): (f32, f32, f32, f32),
@@ -205,7 +205,7 @@ fn soft_shadow(
     }
 }
 
-/// 가죽 표지 한 장(앞면 그림 포함)을 만든다.
+/// Makes one leather cover (including the front art).
 fn cover_art(
     assets: &BookAssets,
     cw: u32,
@@ -317,7 +317,7 @@ fn cover_art(
     Some(pm)
 }
 
-/// 로마 숫자를 금박 획으로 그린다(I·V·X, 1–39).
+/// Draws Roman numerals in gold leaf strokes (I, V, X; 1–39).
 fn roman(pm: &mut Pixmap, n: u32, cx: f32, cy: f32, hgt: f32, gold: [u8; 4], s: f32) {
     let mut letters = String::new();
     let mut n = n.clamp(1, 39);
@@ -373,8 +373,8 @@ fn roman(pm: &mut Pixmap, n: u32, cx: f32, cy: f32, hgt: f32, gold: [u8; 4], s: 
     }
 }
 
-/// 장면 그림(`img`, 프레임 크기)을 사각형 `(x, y, w, h)`에 가로 배율 `sx`(1 = 그대로, 0 = 납작)로 그린다.
-/// `left_hinge`면 왼쪽 변을 축으로, 아니면 오른쪽 변을 축으로 줄어든다.
+/// Draws a scene image (`img`, frame size) into the rectangle `(x, y, w, h)` at horizontal scale `sx` (1 = as is, 0 = flat).
+/// Shrinks around the left edge when `left_hinge` is set, otherwise around the right edge.
 fn draw_scaled(
     out: &mut Pixmap,
     img: &Pixmap,
@@ -404,7 +404,7 @@ fn draw_scaled(
     }
 }
 
-/// 책 바꾸기. `part`는 들어오는 책의 부 번호(2부부터). `u` 0→1.
+/// Book swap. `part` is the part number of the incoming book (from part 2). `u` goes 0→1.
 pub fn book_swap(
     out: &mut Pixmap,
     a: &Pixmap,

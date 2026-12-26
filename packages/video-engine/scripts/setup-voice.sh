@@ -1,5 +1,5 @@
 #!/bin/sh
-# `vengine narration split`의 화자 검사에 필요한 파이썬 패키지와 화자 모델을 받는다.
+# Downloads the Python packages and speaker model that the speaker check of `vengine narration split` needs.
 set -eu
 cd "$HOME"
 uv run --no-project --with sherpa-onnx==2.0.4 --with praat-parselmouth==0.4.7 --with numpy==2.5.5 python -c 'import numpy, sherpa_onnx, parselmouth'

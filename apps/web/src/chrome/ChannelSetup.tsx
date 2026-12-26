@@ -2,6 +2,9 @@ import { channelRoster, type ChannelRef, type Member, type Room, type Team } fro
 import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { DialogFrame } from '../team/DialogFrame.js'
+import { TextInput } from '../theme/field.js'
+import { FieldGroup } from '../theme/form.js'
+import { Select } from '../theme/pick.js'
 import { Avatar } from './AgentsPanel.js'
 import { workspaceKey } from './panel-routing.js'
 import type { Rooms } from './rooms.js'
@@ -44,6 +47,7 @@ export function Configure(p: Props & { room: Room | undefined }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const overLimit = refs.size > 32 || teamIds.length > 32
+  const joined = members.filter((m) => refs.has(m.id))
   const close = () => r.edit(undefined)
   const save = async () => {
     setBusy(true)
@@ -72,71 +76,77 @@ export function Configure(p: Props & { room: Room | undefined }) {
       maxWidth={590}
       zIndex={60}
       onClose={close}
+      alert={overLimit ? t('room.rosterLimit') : error}
       footer={
-        <button
-          className="room-save"
-          disabled={busy || overLimit || !name.trim() || !refs.has(lead)}
-          onClick={() => void save()}
-        >
-          {t('room.save')}
-        </button>
+        <>
+          <button className="ui-btn" onClick={close}>
+            {t('member.cancel')}
+          </button>
+          <button
+            className="ui-btn primary"
+            disabled={busy || overLimit || !name.trim() || !refs.has(lead)}
+            onClick={() => void save()}
+          >
+            {t('room.save')}
+          </button>
+        </>
       }
     >
-      <div className="room-form">
-        <label>
-          {t('room.name')} {t('teamDlg.required')}
-          <input required value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <p>{t('room.selectLead')}</p>
+      <div className="ui-form">
+        <TextInput label={t('room.name')} required autoFocus={!room} value={name} maxLength={64} onChange={setName} />
+        <p className="ui-hint">{t('room.selectLead')}</p>
         {!!p.teams.length && (
-          <fieldset className="channel-roster">
-            <legend>{t('room.teams')}</legend>
-            {p.teams.map((team) => {
-              const group = members.filter((m) => team.memberIds.includes(m.id))
-              return (
-                <label key={team.id}>
-                  <input
-                    type="checkbox"
-                    aria-label={team.name}
-                    disabled={!group.length}
-                    checked={teamIds.includes(team.id)}
-                    onChange={() => setTeams(toggle(teamIds, team.id))}
-                  />
-                  <span>
-                    <b>{team.name}</b>
-                    <small>{group.map((m) => m.name).join(', ') || t('room.emptyTeam')}</small>
-                  </span>
-                </label>
-              )
-            })}
-          </fieldset>
+          <FieldGroup label={t('room.teams')}>
+            <div className="ui-list">
+              {p.teams.map((team) => {
+                const group = members.filter((m) => team.memberIds.includes(m.id))
+                return (
+                  <label key={team.id} className="ui-row">
+                    <input
+                      type="checkbox"
+                      aria-label={team.name}
+                      disabled={!group.length}
+                      checked={teamIds.includes(team.id)}
+                      onChange={() => setTeams(toggle(teamIds, team.id))}
+                    />
+                    <span>
+                      {team.name}
+                      <small>{group.map((m) => m.name).join(', ') || t('room.emptyTeam')}</small>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </FieldGroup>
         )}
         {!!members.length && (
-          <fieldset className="channel-roster">
-            <legend>{t('room.bots')}</legend>
-            {members.map((m) => {
-              const inherited = included.has(m.id) && !botIds.includes(m.id)
-              return (
-                <label key={m.id}>
-                  <input
-                    type="checkbox"
-                    aria-label={m.name}
-                    disabled={inherited}
-                    checked={refs.has(m.id)}
-                    onChange={() => setBots(toggle(botIds, m.id))}
-                  />
-                  <Avatar m={m} size={24} font={11} />
-                  <span>
-                    <b>{m.name}</b>
-                    <small>{inherited ? t('room.inTeam') : m.role || m.engine}</small>
-                  </span>
-                </label>
-              )
-            })}
-          </fieldset>
+          <FieldGroup label={t('room.bots')}>
+            <div className="ui-list">
+              {members.map((m) => {
+                const inherited = included.has(m.id) && !botIds.includes(m.id)
+                return (
+                  <label key={m.id} className="ui-row">
+                    <input
+                      type="checkbox"
+                      aria-label={m.name}
+                      disabled={inherited}
+                      checked={refs.has(m.id)}
+                      onChange={() => setBots(toggle(botIds, m.id))}
+                    />
+                    <Avatar m={m} size={28} font={12} />
+                    <span>
+                      {m.name}
+                      <small>{inherited ? t('room.inTeam') : m.role || m.engine}</small>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </FieldGroup>
         )}
         {!members.length && (
           <button
+            className="ui-btn"
             onClick={() => {
               close()
               p.editMember('new')
@@ -145,60 +155,52 @@ export function Configure(p: Props & { room: Room | undefined }) {
             {t('left.addMember')}
           </button>
         )}
-
-        <label>
-          {t('room.lead')} {t('teamDlg.required')}
-          <select required value={lead} onChange={(e) => setLead(e.target.value)}>
-            {members
-              .filter((m) => refs.has(m.id))
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-          </select>
-        </label>
+        <Select
+          label={t('room.lead')}
+          value={lead}
+          onChange={setLead}
+          disabled={!refs.size}
+          placeholder={t('room.leadFirst')}
+          options={joined.map((m) => ({
+            value: m.id,
+            label: m.name,
+            sub: m.role,
+            icon: <Avatar m={m} size={20} font={10} />,
+          }))}
+        />
         {refs.size > 0 && (
-          <details className="channel-work">
+          <details className="ui-more">
             <summary>
-              {t('room.locations')} · {Array.from(refs.values()).filter(Boolean).length}/{refs.size}
+              {t('room.locations')}
+              <small>
+                {Array.from(refs.values()).filter(Boolean).length}/{refs.size}
+              </small>
             </summary>
-            <p>{t('room.assign')}</p>
-            {members
-              .filter((m) => refs.has(m.id))
-              .map((m) => {
-                const at = refs.get(m.id)
-                return (
-                  <label key={m.id}>
-                    <span>{m.name}</span>
-                    <select
-                      aria-label={m.name + ' ' + t('room.space')}
-                      value={at ? workspaceKey(at) : ''}
-                      onChange={(e) =>
-                        setRefs(
-                          new Map(overrides).set(m.id, spaces.find((s) => workspaceKey(s) === e.target.value) ?? null),
-                        )
-                      }
-                    >
-                      <option value="">{t('room.unassigned')}</option>
-                      {at && !spaces.some((s) => workspaceKey(s) === workspaceKey(at)) && (
-                        <option value={workspaceKey(at)}>
-                          {at.hostId} · {at.worktreeId}
-                        </option>
-                      )}
-                      {spaces.map((s) => (
-                        <option key={workspaceKey(s)} value={workspaceKey(s)}>
-                          {s.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )
-              })}
+            <p className="ui-hint">{t('room.assign')}</p>
+            {joined.map((m) => {
+              const at = refs.get(m.id)
+              const known = !at || spaces.some((s) => workspaceKey(s) === workspaceKey(at))
+              return (
+                <div key={m.id} className="ui-line">
+                  <Avatar m={m} size={24} font={11} />
+                  <span>{m.name}</span>
+                  <Select
+                    aria-label={m.name + ' ' + t('room.space')}
+                    value={at ? workspaceKey(at) : ''}
+                    onChange={(v) =>
+                      setRefs(new Map(overrides).set(m.id, spaces.find((s) => workspaceKey(s) === v) ?? null))
+                    }
+                    options={[
+                      { value: '', label: t('room.unassigned') },
+                      ...(known ? [] : [{ value: workspaceKey(at), label: `${at.hostId} · ${at.worktreeId}` }]),
+                      ...spaces.map((s) => ({ value: workspaceKey(s), label: s.label })),
+                    ]}
+                  />
+                </div>
+              )
+            })}
           </details>
         )}
-        {overLimit && <div role="alert">{t('room.rosterLimit')}</div>}
-        {error && <div role="alert">{error}</div>}
       </div>
     </DialogFrame>
   )

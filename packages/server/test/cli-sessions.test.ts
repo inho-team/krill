@@ -358,5 +358,5 @@ test('routes: stops and closes by command, and looking up a closed chat answers 
   expect(await call('/close', { from, stop: false })).toMatchObject({ body: { halt: { outcome: 'closed' } } })
   const gone = await call('')
   expect(gone.status).toBe(404)
-  expect(gone.body.message).toMatch(/^No such session: you\. Last record: \d{4}-\d\d-\d\d \d\d:\d\d 닫음: /)
+  expect(gone.body.message).toMatch(/^No such session: you\. Last record: \d{4}-\d\d-\d\d \d\d:\d\d Closed: /)
 })

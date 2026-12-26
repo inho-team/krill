@@ -7,7 +7,7 @@ use vengine_core::Error;
 
 use crate::camera::{Cam, inv_lat};
 
-/// 바다·평지 값
+/// Value of sea and flat land
 pub const SHADE_FLAT: f32 = 206.0;
 
 pub struct Shade {
@@ -16,17 +16,17 @@ pub struct Shade {
     pub data: Vec<u8>,
 }
 
-/// 파일 path에서 지도 음영 자료를 불러온다.
+/// Loads the map shading data from the file path.
 pub fn load_shade(path: &Path) -> Result<Shade, Error> {
     let file = std::fs::File::open(path)
-        .map_err(|e| Error::Scene(format!("음영 래스터 {}: {e}", path.display())))?;
+        .map_err(|e| Error::Scene(format!("shading raster {}: {e}", path.display())))?;
     decode_shade(path, file)
 }
 
-/// path에서 연 file을 8비트 단일 채널 지형으로 디코딩한다.
+/// Decodes the file opened from path as 8-bit single-channel terrain.
 fn decode_shade(path: &Path, file: std::fs::File) -> Result<Shade, Error> {
     use tiff::decoder::{Decoder, DecodingResult, Limits};
-    let bad = |e: String| Error::Scene(format!("음영 래스터 {}: {e}", path.display()));
+    let bad = |e: String| Error::Scene(format!("shading raster {}: {e}", path.display()));
     let f = std::io::BufReader::new(file);
     let mut d = Decoder::new(f)
         .map_err(|e| bad(e.to_string()))?
@@ -38,11 +38,11 @@ fn decode_shade(path: &Path, file: std::fs::File) -> Result<Shade, Error> {
             h: h as usize,
             data: v,
         }),
-        _ => Err(bad("8비트 회색조 한 채널 래스터가 아니다".into())),
+        _ => Err(bad("not an 8-bit grayscale single-channel raster".into())),
     }
 }
 
-/// path의 지형을 지구본 둘레 need_px에 맞춰 축소하며 원본 디코딩 전에 캐시를 확인한다.
+/// Reduces the terrain at path to fit the globe circumference need_px, checking the cache before decoding the original.
 pub(crate) fn globe_shade(path: &Path, need_px: f64) -> Result<Arc<Shade>, Error> {
     let factor = |width: usize| ((width as f64 / need_px).floor() as usize).max(1);
     if std::env::var_os("VENGINE_SCENE_CACHE").is_none_or(|v| v.is_empty()) {
@@ -51,7 +51,7 @@ pub(crate) fn globe_shade(path: &Path, need_px: f64) -> Result<Arc<Shade>, Error
     let mut file = std::fs::File::open(path)?;
     let (width, height) = tiff::decoder::Decoder::new(std::io::BufReader::new(&mut file))
         .and_then(|mut d| d.dimensions())
-        .map_err(|e| Error::Scene(format!("음영 래스터 {}: {e}", path.display())))?;
+        .map_err(|e| Error::Scene(format!("shading raster {}: {e}", path.display())))?;
     let step = factor(width as usize);
     if step <= 1 {
         return load_shade_cached(path);
@@ -74,14 +74,14 @@ pub(crate) fn globe_shade(path: &Path, need_px: f64) -> Result<Arc<Shade>, Error
     let small = decode_shade(path, file)?.reduced(step);
     if let Some(slot) = slot {
         if let Err(e) = slot.save(small.w as u32, small.h as u32, &small.data) {
-            eprintln!("지형 캐시 저장 실패 ({}): {e}", path.display());
+            eprintln!("failed to save the terrain cache ({}): {e}", path.display());
         }
     }
     Ok(Arc::new(small))
 }
 
-/// 프로세스 안에서 경로마다 한 번만 읽는다. 지도 장면이 여럿이어도 233MB 래스터를 다시 읽지 않는다.
-/// 한 번 읽은 래스터는 프로세스가 끝날 때까지 남는다.
+/// Read only once per path within the process. Even with several map scenes, the 233MB raster is not read again.
+/// A raster that has been read stays until the process ends.
 pub fn load_shade_cached(path: &Path) -> Result<Arc<Shade>, Error> {
     static CACHE: OnceLock<Mutex<HashMap<PathBuf, Arc<Shade>>>> = OnceLock::new();
     let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
@@ -97,7 +97,7 @@ pub fn load_shade_cached(path: &Path) -> Result<Arc<Shade>, Error> {
     Ok(s)
 }
 
-/// 지구본 지형 음영용: 원본을 `factor`×`factor` 칸 평균으로 줄인 래스터. (경로, factor)마다 한 번만 만든다. factor가 1 이하면 원본을 그대로 돌려준다. 지구본 원반은 한 바퀴가 2πr px라 원본(21600)보다 거칠어도 되고, 줄여 두면 매 프레임 읽기가 캐시에 잘 맞는다.
+/// For the globe's terrain shading: the original raster reduced to averages of `factor`×`factor` cells. Made only once per (path, factor). Returns the original when factor is 1 or less. One turn of the globe disc is 2πr px, so it can be coarser than the original (21600), and a reduced one fits the cache better when read every frame.
 pub fn load_shade_reduced(path: &Path, factor: usize) -> Result<Arc<Shade>, Error> {
     let full = load_shade_cached(path)?;
     if factor <= 1 {
@@ -122,7 +122,7 @@ pub fn load_shade_reduced(path: &Path, factor: usize) -> Result<Arc<Shade>, Erro
 }
 
 impl Shade {
-    /// `f`×`f` 칸 평균으로 줄인다(나머지 가장자리 칸은 있는 만큼 평균)
+    /// Reduces to averages of `f`×`f` cells (the leftover edge cells average what is there)
     pub fn reduced(&self, f: usize) -> Shade {
         let f = f.max(1);
         let (w, h) = (self.w.div_ceil(f).max(1), self.h.div_ceil(f).max(1));
@@ -147,7 +147,7 @@ impl Shade {
         Shade { w, h, data }
     }
 
-    /// 경도 lon과 위도 lat를 도 단위로 받아 날짜 변경선을 가로질러 음영을 보간한다.
+    /// Takes the longitude lon and latitude lat in degrees and interpolates the shading across the date line.
     pub fn sample(&self, lon: f64, lat: f64) -> f32 {
         let offset = lon + 180.0;
         let degrees = if (0.0..360.0).contains(&offset) {
@@ -170,8 +170,8 @@ impl Shade {
     }
 }
 
-/// 판 전체에 음영을 곱한다. 값/206이 1보다 작으면 그늘, 크면 볕드는 사면. 바다·평지는 그대로다.
-/// 픽셀은 premultiplied이므로 색 성분은 알파를 넘지 않게 자른다(투명 강조 층에도 쓴다).
+/// Multiplies shading over the whole plate. A value/206 below 1 is shade, above 1 a sunlit slope. Sea and flat land stay the same.
+/// Pixels are premultiplied, so color components are capped at the alpha (also used for transparent highlight layers).
 pub fn apply_shade(pm: &mut Pixmap, cam: &Cam, shade: &Shade, strength: f32) {
     if strength <= 0.0 {
         return;
@@ -201,7 +201,7 @@ pub fn apply_shade(pm: &mut Pixmap, cam: &Cam, shade: &Shade, strength: f32) {
 mod tests {
     use super::*;
 
-    /// 마지막 행과 열이 축소 배수보다 작을 때 실제로 있는 픽셀만 평균에 넣는지 검사한다.
+    /// Checks that when the last row and column are smaller than the reduction factor, only pixels that actually exist are averaged.
     #[test]
     fn reduced_averages_partial_blocks() {
         let shade = Shade {
@@ -216,7 +216,7 @@ mod tests {
         assert_eq!(shade.reduced(20).data, [7]);
     }
 
-    /// 음영의 첫 열과 끝 열을 보간할 때 날짜 변경선 양쪽과 여러 바퀴 밖의 값이 이어지는지 확인한다.
+    /// Checks that when interpolating between the first and last columns of the shading, values continue on both sides of the date line and several turns away.
     #[test]
     fn shade_wraps_at_the_antimeridian() {
         let shade = Shade {

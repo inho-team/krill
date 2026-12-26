@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { PagePreview, previewUrl } from '../src/link-preview.js'
-test('공개 웹 주소의 문서 위치만 빼고 로컬 주소와 인증 정보는 거부한다', () => {
+test('drops only the document position from public web addresses and rejects local addresses and credentials', () => {
   expect(previewUrl('https://example.org/page?k=1#x')).toBe('https://example.org/page?k=1')
   for (const url of [
     'file:///etc/hosts',
@@ -18,7 +18,7 @@ test('공개 웹 주소의 문서 위치만 빼고 로컬 주소와 인증 정�
   ])
     expect(previewUrl(url)).toBeNull()
 })
-test('외부 이미지와 SVG를 직접 로드하지 않는다', () => {
+test('does not load external images and SVG directly', () => {
   const page = {
     url: 'https://example.org',
     title: 'Title',

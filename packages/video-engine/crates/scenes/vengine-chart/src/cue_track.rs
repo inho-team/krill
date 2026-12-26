@@ -9,7 +9,7 @@ pub struct Cue {
 }
 pub struct Track(Vec<Cue>);
 impl Track {
-    /// 큐 목록 cues의 순서와 구간을 검증해 시간 트랙을 만든다.
+    /// Checks the order and spans of the cue list cues and makes a time track.
     pub fn new(cues: Vec<Cue>) -> Result<Self, &'static str> {
         let mut end = 0.;
         for cue in &cues {
@@ -24,7 +24,7 @@ impl Track {
         }
         Ok(Self(cues))
     }
-    /// 시각 time에 해당하는 큐의 상태를 계산한다.
+    /// Computes the state of the cue at time.
     pub fn sample(&self, time: f64) -> f64 {
         let i = self.0.partition_point(|c| c.at <= time);
         if i == 0 {

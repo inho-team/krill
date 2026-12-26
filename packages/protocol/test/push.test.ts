@@ -7,7 +7,7 @@ const withNotify = (n: Partial<PitterSettings['notify']>): PitterSettings => ({
   notify: { ...DEFAULT_SETTINGS.notify, ...n },
 })
 
-test('방해 금지는 23시부터 8시 전까지 막는다', () => {
+test('do not disturb blocks from 23:00 until before 08:00', () => {
   const s = withNotify({ dnd: true })
   expect(alertAllowed(s, 'needsYou', at(22, 59))).toBe(true)
   expect(alertAllowed(s, 'needsYou', at(23, 0))).toBe(false)
@@ -16,7 +16,7 @@ test('방해 금지는 23시부터 8시 전까지 막는다', () => {
   expect(alertAllowed(s, 'test', at(2, 0))).toBe(true)
 })
 
-test('끈 항목은 막고 Phone alert와 시험은 항상 보낸다', () => {
+test('blocks items that are off, and always sends Phone alert and tests', () => {
   const off = withNotify({ needsYou: false, workDone: false, inbox: false, pushPr: false })
   for (const k of ['needsYou', 'workDone', 'inbox', 'pushPr'] as const) expect(alertAllowed(off, k, at(12))).toBe(false)
   expect(alertAllowed({ ...off, usage: { ...off.usage, alert80: false } }, 'alert80', at(12))).toBe(false)
@@ -26,7 +26,7 @@ test('끈 항목은 막고 Phone alert와 시험은 항상 보낸다', () => {
   expect(alertAllowed(DEFAULT_SETTINGS, 'needsYou', at(12))).toBe(true)
 })
 
-test('문구는 기기 언어로 쓴다', () => {
+test('writes the text in the device language', () => {
   expect(alertText('en', { kind: 'needsYou', name: 'Seoha', tag: 't' })).toEqual({
     title: 'Seoha needs you',
     body: 'Open Pitter to answer.',
@@ -44,7 +44,7 @@ test('문구는 기기 언어로 쓴다', () => {
     }
 })
 
-test('구독은 https 주소와 키만 받는다', () => {
+test('a subscription accepts only an https address and keys', () => {
   const ok = {
     endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
     keys: { p256dh: 'BAbc_-', auth: 'xyz' },

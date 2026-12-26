@@ -1,6 +1,6 @@
 import type { AgentCommand } from './agent.js'
 
-// 입력칸의 /와 @ 규칙. 웹과 폰이 함께 쓴다.
+// Rules for / and @ in the input. Shared by the web and the phone.
 
 const fold = (s: string) => s.normalize('NFC').toLowerCase()
 const variable = /^(?:PATH|HOME|USER|SHELL|PWD|TMPDIR|TEMP|TMP|LANG|TERM|XDG_CONFIG_HOME)\b/
@@ -62,7 +62,7 @@ export function mentionTrigger(text: string, caret: number) {
   return { query, caret, start: caret - query.length - 1 }
 }
 
-/** @로 부를 이름을 넣는다. 이름의 빈칸은 그대로 둔다. */
+/** Inserts the name to call with @. Spaces in the name are kept. */
 export function completeCall(text: string, { start, caret }: { start: number; caret: number }, name: string) {
   const lead = start && !/\s/.test(text[start - 1]!) ? ' ' : ''
   const head = text.slice(0, start) + lead + '@' + name + ' '

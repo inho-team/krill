@@ -1,14 +1,14 @@
 import { terminalPaletteNames } from './terminal-palettes.js'
 import * as z from 'zod'
 
-// 첫 값은 기존 Pitter 동작을 유지하는 초기값이다. 같은 목록으로 PATCH와 선택지를 검증한다.
+// The first value is the initial value that keeps existing Pitter behavior. The same list validates PATCH and the choices.
 const toggle = [false, true] as const
 const enabled = [true, false] as const
 const weights = [400, 300, 500, 600, 700] as const
 const editorSizes = [12.5, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24] as const
 const opacity = [100, 90, 80, 70, 60, 50, 40] as const
 const padding = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32] as const
-// Orca shared/git/diff/git-diff-encoding.ts의 Git 비교 요청에서 받는 인코딩 목록.
+// Encodings accepted in Git comparison requests by Orca's shared/git/diff/git-diff-encoding.ts.
 export const diffEncodings = [
   'utf8',
   'utf16le',
@@ -67,7 +67,7 @@ export function diffEncodingOptions(
 ): DiffEncodingOptions {
   return fileEncoding === 'utf8' ? { guessFileEncoding } : { fileEncoding, guessFileEncoding }
 }
-/** 폰에서는 보여 주지도 받지도 않는 설정. 맥 창의 확인 창만 바꾼다. */
+/** Settings neither shown nor accepted on the phone. They only change the confirmation dialogs of the Mac window. */
 export const LOCAL_PREFERENCES = ['skipDeleteAutomationConfirm'] as const
 export const PREFERENCE_OPTIONS = {
   appFontFamily: [
@@ -93,7 +93,7 @@ export const PREFERENCE_OPTIONS = {
   terminalThemeDark: ['default', ...terminalPaletteNames],
   terminalThemeLight: ['default', ...terminalPaletteNames],
   terminalUseSeparateLightTheme: enabled,
-  // 'default'는 화면(데스크톱·모바일·운영체제·밝기)에 맞는 값이다. 웹의 terminalOptions가 푼다.
+  // 'default' is the value that suits the screen (desktop or mobile, operating system, brightness). terminalOptions on the web resolves it.
   terminalFontWeight: ['default', 300, 400, 500, 600, 700],
   terminalFontWeightBold: [700, 500, 600, 800, 900],
   terminalLigatures: ['auto', 'on', 'off'],

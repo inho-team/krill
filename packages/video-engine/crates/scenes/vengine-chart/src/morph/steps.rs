@@ -1,4 +1,4 @@
-//! 단계의 형식과 입력 검사
+//! Format of steps and input checks
 
 use super::*;
 
@@ -13,7 +13,7 @@ pub(crate) struct StepSpec {
     pub subtitle: Option<String>,
     #[serde(default)]
     pub highlight: Option<String>,
-    /// 있으면 차트 type과 같아야 한다
+    /// When present, must be the same as the chart type
     #[serde(default, rename = "type")]
     pub ty: Option<String>,
 }
@@ -25,7 +25,7 @@ fn dup_label(data: &[Datum]) -> Option<&str> {
         .map(|(_, d)| d.label.as_str())
 }
 
-/// 단계를 푼다(형식 오류는 문장으로).
+/// Resolves the steps (format errors as messages).
 pub(crate) fn parse(b: &Body) -> Result<Vec<StepSpec>, Vec<String>> {
     let mut out = Vec::new();
     let mut e = Vec::new();
@@ -38,7 +38,7 @@ pub(crate) fn parse(b: &Body) -> Result<Vec<StepSpec>, Vec<String>> {
     if e.is_empty() { Ok(out) } else { Err(e) }
 }
 
-/// steps 검사(validate_body·prepare 공용). `base`는 처음 data(data_file이면 비어 있을 수 있다).
+/// Checks steps (shared by validate_body and prepare). `base` is the initial data (may be empty with data_file).
 pub(crate) fn check(b: &Body, base: &[Datum]) -> Vec<String> {
     let mut e = Vec::new();
     if b.steps.is_empty() {
@@ -47,16 +47,18 @@ pub(crate) fn check(b: &Body, base: &[Datum]) -> Vec<String> {
     let ty = b.ty.as_str();
     if !matches!(ty, "bar" | "diverge" | "line" | "share") {
         e.push(format!(
-            "steps는 bar·diverge·line·share에서만 쓴다 (현재 type: {ty})"
+            "steps is only for bar, diverge, line and share (type here: {ty})"
         ));
         return e;
     }
     if b.zoom.is_some() || !b.annotations.is_empty() || b.series.is_some() || b.baseline.is_some() {
-        e.push("steps는 zoom·annotations·series·baseline과 함께 쓰지 않는다".to_string());
+        e.push(
+            "steps cannot be used together with zoom, annotations, series or baseline".to_string(),
+        );
     }
     if let Some(l) = dup_label(base) {
         e.push(format!(
-            "data: label \"{l}\"가 두 번 나온다(steps는 label로 항목을 짝짓는다)"
+            "data: label \"{l}\" appears twice (steps match items by label)"
         ));
     }
     let steps = match parse(b) {
@@ -70,16 +72,16 @@ pub(crate) fn check(b: &Body, base: &[Datum]) -> Vec<String> {
     for (k, st) in steps.iter().enumerate() {
         if let Some(t) = &st.ty {
             if t != ty {
-                e.push(format!("steps[{k}].type \"{t}\"가 차트 type \"{ty}\"와 다르다(같은 type 안에서만 바꾼다)"));
+                e.push(format!("steps[{k}].type \"{t}\" differs from the chart type \"{ty}\" (it changes only within the same type)"));
             }
         }
         if st.data.is_empty() {
-            e.push(format!("steps[{k}].data가 비어 있다"));
+            e.push(format!("steps[{k}].data is empty"));
             continue;
         }
         if ty == "diverge" && st.data.len() > DIVERGE_MAX_ROWS {
             e.push(format!(
-                "steps[{k}]: diverge는 {DIVERGE_MAX_ROWS}행까지 쓴다 (현재 {}행)",
+                "steps[{k}]: diverge takes up to {DIVERGE_MAX_ROWS} rows (now {})",
                 st.data.len()
             ));
         }
@@ -87,32 +89,32 @@ pub(crate) fn check(b: &Body, base: &[Datum]) -> Vec<String> {
             let ok = d.value.is_finite() && (ty == "diverge" || d.value >= 0.0);
             if !ok {
                 let rule = if ty == "diverge" {
-                    "숫자"
+                    "a number"
                 } else {
-                    "0 이상의 숫자"
+                    "a number of at least 0"
                 };
                 e.push(format!(
-                    "steps[{k}] 항목 {i}({}): value는 {rule}여야 한다",
+                    "steps[{k}] item {i}({}): value must be {rule}",
                     d.label
                 ));
             }
             if d.color.is_some() || d.icon.is_some() || d.change.is_some() || !d.children.is_empty()
             {
                 e.push(format!(
-                    "steps[{k}] 항목 {i}({}): 단계 data에는 label·value(share는 empty)만 쓴다",
+                    "steps[{k}] item {i}({}): step data takes only label and value (and empty for share)",
                     d.label
                 ));
             }
         }
         if let Some(l) = dup_label(&st.data) {
             e.push(format!(
-                "steps[{k}].data: label \"{l}\"가 두 번 나온다(label로 항목을 짝짓는다)"
+                "steps[{k}].data: label \"{l}\" appears twice (items are matched by label)"
             ));
         }
         if let Some(h) = &st.highlight {
             if !st.data.iter().any(|d| &d.label == h) {
                 e.push(format!(
-                    "steps[{k}].highlight \"{h}\"에 해당하는 label이 없다"
+                    "no item has the label of steps[{k}].highlight \"{h}\""
                 ));
             }
         }
@@ -124,7 +126,7 @@ pub(crate) fn check(b: &Body, base: &[Datum]) -> Vec<String> {
                 .fold(f64::NEG_INFINITY, f64::max);
             if y >= max {
                 e.push(format!(
-                    "steps[{k}]: y_min {}은 value 최댓값 {}보다 작아야 한다",
+                    "steps[{k}]: y_min {} must be less than the largest value {}",
                     fmt_num(y),
                     fmt_num(max)
                 ));
@@ -139,7 +141,7 @@ pub(crate) fn check(b: &Body, base: &[Datum]) -> Vec<String> {
                 && q.offset <= p.offset
             {
                 e.push(format!(
-                    "steps[{k}].at이 앞 단계보다 빠르거나 같다(시간 순서로 쓴다)"
+                    "steps[{k}].at must be later than the previous step (write steps in time order)"
                 ));
             }
         }

@@ -1,4 +1,4 @@
-//! 장면 JSON의 형식과 입력 검사
+//! Format of the scene JSON and input checks
 
 use super::*;
 
@@ -40,7 +40,7 @@ pub(super) struct Body {
     pub(super) style: Option<String>,
     #[serde(default)]
     pub(super) items: Vec<Value>,
-    /// 키프레임 카메라(`vengine_core::camera`). 좌표는 항목과 같은 판 좌표(0–1)다.
+    /// Keyframe camera (`vengine_core::camera`). Uses the same board coordinates (0–1) as items.
     #[serde(default)]
     pub(super) camera: Option<Value>,
 }
@@ -55,7 +55,7 @@ pub(super) struct TextItem {
     #[serde(default = "default_ink")]
     pub(super) ink: Ink,
     pub(super) at: TimeRef,
-    /// 이 시각부터 EXIT_FADE초 동안 사라진다
+    /// Disappears over EXIT_FADE seconds from this time
     #[serde(default)]
     pub(super) until: Option<TimeRef>,
     #[serde(default = "default_dur")]
@@ -69,14 +69,14 @@ pub(super) struct ArrowItem {
     #[serde(default = "default_accent")]
     pub(super) ink: Ink,
     pub(super) at: TimeRef,
-    /// 이 시각부터 EXIT_FADE초 동안 사라진다
+    /// Disappears over EXIT_FADE seconds from this time
     #[serde(default)]
     pub(super) until: Option<TimeRef>,
     #[serde(default = "default_dur")]
     pub(super) dur: f32,
 }
 
-/// box·circle 공통
+/// Shared by box and circle
 #[derive(Deserialize)]
 pub(super) struct RectItem {
     pub(super) x: f32,
@@ -86,7 +86,7 @@ pub(super) struct RectItem {
     #[serde(default = "default_accent")]
     pub(super) ink: Ink,
     pub(super) at: TimeRef,
-    /// 이 시각부터 EXIT_FADE초 동안 사라진다
+    /// Disappears over EXIT_FADE seconds from this time
     #[serde(default)]
     pub(super) until: Option<TimeRef>,
     #[serde(default = "default_dur")]
@@ -99,7 +99,7 @@ pub(super) struct TextMarkItem {
     #[serde(default = "default_accent")]
     pub(super) ink: Ink,
     pub(super) at: TimeRef,
-    /// 이 시각부터 EXIT_FADE초 동안 사라진다
+    /// Disappears over EXIT_FADE seconds from this time
     #[serde(default)]
     pub(super) until: Option<TimeRef>,
     #[serde(default = "default_dur")]
@@ -120,7 +120,7 @@ pub(super) struct ListItem {
     pub(super) dur: f32,
 }
 
-/// 사진. `x`,`y`,`w`,`h` 상자를 덮게(cover) 맞춘다.
+/// Photo. Fitted to cover the `x`, `y`, `w`, `h` box.
 #[derive(Deserialize)]
 pub(super) struct ImageItem {
     pub(super) file: String,
@@ -131,20 +131,20 @@ pub(super) struct ImageItem {
     pub(super) w: f32,
     pub(super) h: f32,
     pub(super) at: TimeRef,
-    /// 이 시각부터 EXIT_FADE초 동안 사라진다
+    /// Disappears over EXIT_FADE seconds from this time
     #[serde(default)]
     pub(super) until: Option<TimeRef>,
     #[serde(default = "default_image_dur")]
     pub(super) dur: f32,
-    /// 인쇄 사진처럼 잉크색 테두리(10px)를 두른다.
+    /// Adds an ink-colored border (10px), like a printed photo.
     #[serde(default)]
     pub(super) frame: bool,
-    /// 상자 가운데 기준 회전(도, 시계 방향)
+    /// Rotation around the box center (degrees, clockwise)
     #[serde(default)]
     pub(super) rotate: f32,
 }
 
-/// 도장. `x`,`y`는 도장 가운데.
+/// Stamp. `x` and `y` are its center.
 #[derive(Deserialize)]
 pub(super) struct StampItem {
     pub(super) text: String,
@@ -157,12 +157,12 @@ pub(super) struct StampItem {
     #[serde(default = "default_stamp_rotate")]
     pub(super) rotate: f32,
     pub(super) at: TimeRef,
-    /// 이 시각부터 EXIT_FADE초 동안 사라진다
+    /// Disappears over EXIT_FADE seconds from this time
     #[serde(default)]
     pub(super) until: Option<TimeRef>,
 }
 
-/// board 본문 검사: image 항목마다 rights(사용 근거)와 file이 있어야 한다. 장면 번호는 코어가 채운다.
+/// Checks a board body: every image item needs rights (the basis for use) and file. The core fills in the scene number.
 pub fn validate_body(kind: &str, body: &Value) -> Vec<ValidationError> {
     if kind != "board" {
         return Vec::new();
@@ -204,9 +204,9 @@ pub fn validate_body(kind: &str, body: &Value) -> Vec<ValidationError> {
             let problem = match serde_json::from_value::<TextMarkItem>(it.clone()) {
                 Err(e) => Some(e.to_string()),
                 Ok(mark) if mark.target >= i || items[mark.target]["type"] != "text" => {
-                    Some("target은 앞에 있는 text 항목을 가리켜야 합니다".into())
+                    Some("target must refer to an earlier text item".into())
                 }
-                Ok(mark) if mark.dur <= 0.0 => Some("dur는 0보다 커야 합니다".into()),
+                Ok(mark) if mark.dur <= 0.0 => Some("dur must be greater than 0".into()),
                 _ => None,
             };
             if let Some(msg) = problem {
@@ -221,12 +221,12 @@ pub fn validate_body(kind: &str, body: &Value) -> Vec<ValidationError> {
         if it.get("type").and_then(Value::as_str) != Some("image") {
             continue;
         }
-        for (field, what) in [("file", "그림 파일 경로"), ("rights", "사용 근거")] {
+        for (field, what) in [("file", "the image path"), ("rights", "the basis for use")] {
             if blank(it, field) {
                 out.push(ValidationError::InvalidBody {
                     scene: 0,
                     kind: kind.to_string(),
-                    msg: format!("items[{i}](image)에 {field}({what})가 필요합니다"),
+                    msg: format!("items[{i}](image) needs {field} ({what})"),
                 });
             }
         }

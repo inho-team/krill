@@ -110,8 +110,8 @@ fn cut_in_silence() {
     assert!((1.2..=1.4).contains(&cuts[0]), "{}", cuts[0]);
 }
 
-/// whisper가 앞 문장 끝 단어를 실제보다 일찍 끝났다고 적고 다음 문장 첫 단어와 거의 붙여 낸 경우
-/// (v02 n26|n27: "다릅니다."의 끝이 n27 앞에 붙었다). 실제 쉼(1.1~1.6초)에서 잘라야 한다.
+/// When whisper reports that the last word of a sentence ended earlier than it really did, almost touching the first word of the next sentence
+/// (v02 n26|n27: the end of "다릅니다." was attached to the front of n27). The cut must fall in the real pause (1.1–1.6 seconds).
 #[test]
 fn cut_in_real_pause_when_whisper_times_touch() {
     let mut s = Vec::new();
@@ -135,7 +135,7 @@ fn cut_in_real_pause_when_whisper_times_touch() {
     assert!((1.15..=1.55).contains(&cuts[0]), "{}", cuts[0]);
 }
 
-/// 쉼이 whisper 시각보다 앞에 있는 경우(다음 문장 첫 단어 start가 실제보다 늦다).
+/// When the pause is before the whisper time (the start of the next sentence's first word is later than it really is).
 #[test]
 fn cut_in_real_pause_before_whisper_gap() {
     let mut s = Vec::new();
@@ -159,7 +159,7 @@ fn cut_in_real_pause_before_whisper_gap() {
     assert!((1.05..=1.45).contains(&cuts[0]), "{}", cuts[0]);
 }
 
-/// split이 전체 WAV에서 얻은 단어를 문장 구간으로 잘라 문장 WAV 기준 시각으로 바꾼다.
+/// Cuts the words that split got from the full WAV into sentence ranges and converts them to times in the sentence WAV.
 #[test]
 fn slice_words_shifts_to_line_wav_time() {
     let ws = vec![

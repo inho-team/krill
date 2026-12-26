@@ -1,7 +1,7 @@
 import { parseTicketKey, type BrowserSpaceView, type Ticket } from '@pitter/protocol'
 import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
-import { fieldLabel } from '../team/DialogFrame.js'
+import { FieldGroup } from '../theme/form.js'
 
 /** 이 티켓의 일로 만든 브라우저 공간. */
 export const spacesOf = (k: Pick<Ticket, 'number'>, spaces: BrowserSpaceView[]) =>
@@ -13,11 +13,10 @@ export function TicketSpaces(p: { ticket: Ticket; spaces: BrowserSpaceView[]; on
   const mine = spacesOf(p.ticket, p.spaces)
   if (!mine.length) return null
   return (
-    <div role="group" aria-label={t('space.group')} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span style={fieldLabel}>{t('space.group')}</span>
+    <FieldGroup label={t('space.group')}>
       <div>
         <SpaceList spaces={mine} onOpen={p.onOpen} />
       </div>
-    </div>
+    </FieldGroup>
   )
 }

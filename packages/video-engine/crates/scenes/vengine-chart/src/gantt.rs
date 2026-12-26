@@ -12,16 +12,16 @@ use crate::ready::{Ready, fit, fmt_num, layout};
 use crate::{Fonts, GROW, LABEL_PX};
 use vengine_core::draw::parse_hex;
 
-/// 최대 행 수와 행 높이(1080 기준 px), 남는 공간에서 행을 키우는 상한(배)
+/// Maximum number of rows, row height (px at 1080p) and the largest factor for growing rows into free space
 pub(crate) const MAX_ROWS: usize = 14;
 const ROW_PX: f32 = 72.0;
 const GROW_MAX: f32 = 1.6;
-/// 이름 글자 크기 하한(1080 기준 px). 행이 좁으면 32px에서 여기까지 줄인다.
+/// Lower limit of the name font size (px at 1080p). Shrinks from 32px down to this when rows are narrow.
 const NAME_MIN_PX: f32 = 28.0;
-/// 축 눈금 목표 개수(가로·세로 화면)
+/// Target number of axis ticks (landscape, portrait)
 const TICKS_WIDE: usize = 6;
 const TICKS_TALL: usize = 4;
-/// 표시 글자가 나타나는 시간(초)
+/// Time for marker text to appear (seconds)
 const MARK_FADE: f32 = 0.4;
 
 #[derive(Deserialize)]
@@ -52,7 +52,7 @@ enum Axis {
     Num,
 }
 
-/// 해석한 행
+/// Resolved row
 pub(crate) struct Row {
     pub label: String,
     pub start: f64,
@@ -61,7 +61,7 @@ pub(crate) struct Row {
     pub at: Option<TimeRef>,
 }
 
-/// 해석한 표시(이정표·오늘)
+/// Resolved marker (milestone or today)
 pub(crate) struct Mark {
     pub v: f64,
     pub label: String,
@@ -75,7 +75,7 @@ pub(crate) struct Parsed {
     pub marks: Vec<Mark>,
 }
 
-/// 그레고리력 날짜 → 1970-01-01부터 날 수(Howard Hinnant days_from_civil)
+/// Gregorian date → days since 1970-01-01 (Howard Hinnant's days_from_civil)
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
@@ -86,7 +86,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
-/// 날 수 → (연, 월, 일)
+/// Number of days → (year, month, day)
 fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let z = z + 719468;
     let era = if z >= 0 { z } else { z - 146096 } / 146097;
@@ -127,7 +127,7 @@ fn parse_date(s: &str) -> Option<f64> {
     Some(days_from_civil(y, m, d) as f64)
 }
 
-/// 축 값: "YYYY-MM-DD" 날짜 또는 유한한 숫자
+/// Axis value: a "YYYY-MM-DD" date or a finite number
 fn axis_value(v: &Value) -> Option<(Axis, f64)> {
     match v {
         Value::String(s) => parse_date(s.trim()).map(|d| (Axis::Date, d)),
@@ -136,26 +136,26 @@ fn axis_value(v: &Value) -> Option<(Axis, f64)> {
     }
 }
 
-/// gantt 본문을 푼다. `rows`는 본문에서 떼어 낸 `data`. 오류는 모두 모아 돌려준다.
+/// Resolves a gantt body. `rows` is the `data` taken out of the body. Collects and returns all errors.
 pub(crate) fn parse(rows: Option<&Value>, b: &Body) -> Result<Parsed, Vec<String>> {
     let mut e = Vec::new();
     if b.data_file.is_some() {
-        e.push("gantt는 data_file을 쓰지 않는다(data에 start·end를 쓴다)".to_string());
+        e.push("gantt does not use data_file (put start and end in data)".to_string());
     }
     let list: Vec<Value> = match rows {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(a)) => a.clone(),
         Some(other) => {
-            e.push(format!("gantt data는 배열이어야 한다 (현재: {other})"));
+            e.push(format!("gantt data must be an array (now: {other})"));
             Vec::new()
         }
     };
     if list.is_empty() {
-        e.push("gantt data가 비어 있다(행 하나 이상)".to_string());
+        e.push("gantt data is empty (at least one row)".to_string());
     }
     if list.len() > MAX_ROWS {
         e.push(format!(
-            "gantt는 {MAX_ROWS}행까지 쓴다 (현재 {}행)",
+            "gantt takes up to {MAX_ROWS} rows (now {})",
             list.len()
         ));
     }
@@ -163,9 +163,9 @@ pub(crate) fn parse(rows: Option<&Value>, b: &Body) -> Result<Parsed, Vec<String
     let mut check_axis = |k: Axis, who: String, e: &mut Vec<String>| match &axis {
         None => axis = Some((k, who)),
         Some((a, first)) if *a != k => {
-            let name = |x: Axis| if x == Axis::Date { "날짜" } else { "숫자" };
+            let name = |x: Axis| if x == Axis::Date { "date" } else { "number" };
             e.push(format!(
-                "{who}: 날짜와 숫자를 섞어 쓸 수 없다({first}는 {}, 이것은 {})",
+                "{who}: cannot mix dates and numbers ({first} is a {}, this is a {})",
                 name(*a),
                 name(k)
             ));
@@ -173,18 +173,18 @@ pub(crate) fn parse(rows: Option<&Value>, b: &Body) -> Result<Parsed, Vec<String
         _ => {}
     };
     let bad = |who: &str, key: &str, v: &Value| {
-        format!("{who}: {key} {v}는 \"YYYY-MM-DD\" 날짜나 숫자여야 한다")
+        format!("{who}: {key} {v} must be a \"YYYY-MM-DD\" date or a number")
     };
     let mut out_rows = Vec::new();
     for (i, v) in list.iter().enumerate() {
         let r: RowSpec = match serde_json::from_value(v.clone()) {
             Ok(r) => r,
             Err(err) => {
-                e.push(format!("항목 {i}: {err}"));
+                e.push(format!("item {i}: {err}"));
                 continue;
             }
         };
-        let who = format!("항목 {i}({})", r.label);
+        let who = format!("item {i}({})", r.label);
         let (s, en) = (axis_value(&r.start), axis_value(&r.end));
         if s.is_none() {
             e.push(bad(&who, "start", &r.start));
@@ -196,7 +196,7 @@ pub(crate) fn parse(rows: Option<&Value>, b: &Body) -> Result<Parsed, Vec<String
             Some(h) => match parse_hex(h) {
                 Some(c) => Some(c),
                 None => {
-                    e.push(format!("{who}: color \"{h}\"는 #RRGGBB여야 한다"));
+                    e.push(format!("{who}: color \"{h}\" must be #RRGGBB"));
                     None
                 }
             },
@@ -206,7 +206,7 @@ pub(crate) fn parse(rows: Option<&Value>, b: &Body) -> Result<Parsed, Vec<String
             check_axis(ks, format!("{who} start"), &mut e);
             check_axis(ke, format!("{who} end"), &mut e);
             if ks == ke && ve < vs {
-                e.push(format!("{who}: end가 start보다 빠르다"));
+                e.push(format!("{who}: end is earlier than start"));
             }
             out_rows.push(Row {
                 label: r.label,
@@ -237,7 +237,7 @@ pub(crate) fn parse(rows: Option<&Value>, b: &Body) -> Result<Parsed, Vec<String
                 at: None,
             },
             _ => {
-                e.push(format!("{who}: {{at_value, label}} 객체여야 한다"));
+                e.push(format!("{who}: must be an object {{at_value, label}}"));
                 return;
             }
         };
@@ -245,7 +245,7 @@ pub(crate) fn parse(rows: Option<&Value>, b: &Body) -> Result<Parsed, Vec<String
             Some(l) if !l.trim().is_empty() => l,
             _ if today => "오늘".to_string(),
             _ => {
-                e.push(format!("{who}: label이 비어 있다"));
+                e.push(format!("{who}: label is empty"));
                 return;
             }
         };
@@ -276,7 +276,7 @@ pub(crate) fn parse(rows: Option<&Value>, b: &Body) -> Result<Parsed, Vec<String
     }
     if let Some(h) = &b.highlight {
         if !out_rows.is_empty() && !out_rows.iter().any(|r| &r.label == h) {
-            e.push(format!("highlight \"{h}\"에 해당하는 label이 없다"));
+            e.push(format!("no item has the label of highlight \"{h}\""));
         }
     }
     if !e.is_empty() {
@@ -312,7 +312,7 @@ pub(crate) struct GanttReady {
     ticks: Vec<(f64, Layout)>,
 }
 
-/// 숫자 축 눈금: 1·2·5×10^k 간격으로 `target`개 안팎
+/// Ticks of a number axis: about `target` ticks at 1, 2 or 5×10^k intervals
 fn num_ticks(lo: f64, hi: f64, target: usize) -> Vec<f64> {
     let span = hi - lo;
     if span.is_nan() || span <= 0.0 {
@@ -334,7 +334,7 @@ fn num_ticks(lo: f64, hi: f64, target: usize) -> Vec<f64> {
     out
 }
 
-/// 날짜 축 눈금과 글자: 3년 넘으면 해("2025"), 두 달 넘으면 달("2025.1"·"3월"), 그 밖에는 날("3.15")
+/// Ticks and text of a date axis: years when longer than three years ("2025"), months when longer than two months ("2025.1", "3월"), and days otherwise ("3.15")
 fn date_ticks(lo: f64, hi: f64, target: usize) -> Vec<(f64, String)> {
     let (lo_d, hi_d) = (lo.ceil() as i64, hi.floor() as i64);
     let span = (hi - lo).max(1.0);
@@ -398,7 +398,7 @@ fn date_ticks(lo: f64, hi: f64, target: usize) -> Vec<(f64, String)> {
     out
 }
 
-/// 그릴 준비. `times`는 행별 기본 공개 시각(reveal 또는 차례로), `resolve`는 시각 표기를 푼다.
+/// Prepares for drawing. `times` is the default reveal time of each row (reveal, or one after another), and `resolve` resolves time references.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ready(
     p: Parsed,
@@ -523,7 +523,7 @@ pub(crate) fn ready(
         let max = (avail / (name_h + 2.0 * s)).floor().max(0.0) as usize;
         if n > max {
             return Err(format!(
-                "gantt {n}행은 이 캔버스({}×{})에 최소 글자 {:.0}px로 넣을 수 없다(최대 {max}행). 행을 줄이거나 패널 수를 줄인다",
+                "gantt with {n} rows does not fit this canvas ({}×{}) at the minimum font size {:.0}px (at most {max} rows). Use fewer rows or fewer panels",
                 size.0, size.1, te.floor
             ));
         }
@@ -537,7 +537,7 @@ pub(crate) fn ready(
     })
 }
 
-/// 세로 범위: 9:16은 화면 16% 지점(제목 아래)부터 자막(62%) 위 90px까지, 16:9는 구성 상자 8%부터 80%(자막 띠 위 224px 한계)까지.
+/// Vertical range: at 9:16 from the 16% point of the screen (below the title) to 90px above the subtitles (62%), at 16:9 from 8% to 80% of the composition box (the limit 224px above the subtitle band).
 fn band(g: &Geo, size: (u32, u32)) -> (f32, f32) {
     let (top, bottom) = if g.tall {
         (

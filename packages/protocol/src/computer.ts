@@ -1,22 +1,22 @@
 import * as z from 'zod'
 import { CLI_WAIT_SLICE_MS } from './cli.js'
 
-// pitter computer: 허용한 앱의 창을 읽고 조작한다(설계: krill-cli-computer).
+// pitter computer: reads and controls windows of allowed apps (design: krill-cli-computer).
 
-/** 화면에 보여도 되는 이유 글의 길이. */
+/** Length of reason text that may be shown on screen. */
 const Reason = z
   .string()
   .max(500)
-  .refine((s) => s.trim() !== '', '이유가 비어 있다.')
+  .refine((s) => s.trim() !== '', 'The reason is empty.')
 const Index = z.int().min(0)
 const Point = z.object({ x: z.number().finite(), y: z.number().finite() }).strict()
 const Words = z.string().min(1).max(100_000)
 const KeySpec = z.string().min(1).max(100)
 
-/** element와 at 가운데 하나. */
+/** Either element or at. */
 const oneSpot = (a: { element?: number | undefined; at?: unknown }) =>
   (a.element === undefined) !== (a.at === undefined)
-const ONE_SPOT = { message: '요소 번호나 좌표 하나가 필요하다.' }
+const ONE_SPOT = { message: 'One element number or coordinate is required.' }
 
 const Click = z
   .object({
@@ -47,7 +47,7 @@ const Drag = z
   })
   .strict()
 
-/** 동작 하나. */
+/** One action. */
 export const ComputerAction = z.union([
   Click.refine(oneSpot, ONE_SPOT),
   z.object({ kind: z.literal('action'), element: Index, name: z.string().min(1).max(200) }).strict(),
@@ -61,13 +61,13 @@ export const ComputerAction = z.union([
       d.from !== undefined && d.to !== undefined
         ? !d.fromAt && !d.toAt
         : d.from === undefined && d.to === undefined && !!d.fromAt && !!d.toAt,
-    { message: '시작과 끝을 모두 요소 번호로, 또는 모두 좌표로 준다.' },
+    { message: 'Give both the start and the end as element numbers, or both as coordinates.' },
   ),
 ])
 export type ComputerAction = z.infer<typeof ComputerAction>
 export type ComputerActionKind = ComputerAction['kind']
 
-/** 명령이 가리키는 앱. me는 채팅의 에이전트가 아는 자기 세션 ID, host가 없으면 부른 기기다. */
+/** The app a command points to. me is the agent's own session ID, which chat agents know, and without host it is the calling device. */
 const target = {
   me: z.string().min(1),
   host: z.string().min(1).optional(),
@@ -90,7 +90,7 @@ export const CliComputerLook = z
   })
   .strict()
 export type CliComputerLook = z.infer<typeof CliComputerLook>
-/** 조건 하나가 맞을 때까지 기다린다. */
+/** Waits until one condition is met. */
 export const CliComputerWait = z
   .object({
     ...target,
@@ -100,7 +100,7 @@ export const CliComputerWait = z
   })
   .strict()
 export type CliComputerWait = z.infer<typeof CliComputerWait>
-/** front: 뒤에서 할 수 없는 동작을 창을 앞으로 가져와 한다. 사용자에게 그때마다 묻는다. */
+/** front: brings the window to the front for an action that cannot be done in the background. The user is asked every time. */
 export const CliComputerAct = z
   .object({
     ...target,
@@ -111,7 +111,7 @@ export const CliComputerAct = z
   .strict()
 export type CliComputerAct = z.infer<typeof CliComputerAct>
 
-/** 허용한 앱. id는 macOS의 번들 ID나 Windows의 프로세스 이름. */
+/** An allowed app. id is a bundle ID on macOS or a process name on Windows. */
 export const ComputerAppRef = z.object({ id: z.string(), name: z.string() })
 export type ComputerAppRef = z.infer<typeof ComputerAppRef>
 
@@ -120,14 +120,14 @@ export const CliComputerApp = z.object({
   id: z.string(),
   name: z.string(),
   pid: z.number(),
-  /** 항상 막는 앱. */
+  /** Apps that are always blocked. */
   blocked: z.boolean(),
 })
 export type CliComputerApp = z.infer<typeof CliComputerApp>
 export const CliComputerApps = z.object({ ...at, apps: z.array(CliComputerApp) })
 export type CliComputerApps = z.infer<typeof CliComputerApps>
 
-/** waiting: 사용자의 답을 아직 기다린다. */
+/** waiting: still waiting for the user's answer. */
 export const CliComputerUsed = z.object({
   ...at,
   app: ComputerAppRef,
@@ -139,9 +139,9 @@ export type CliComputerUsed = z.infer<typeof CliComputerUsed>
 export const CliComputerOpened = z.object({
   ...at,
   app: ComputerAppRef,
-  /** 이미 켜져 있었으면 false. */
+  /** false if it was already running. */
   opened: z.boolean(),
-  /** 켜면서 화면 앞으로 나왔다. */
+  /** It came to the front while opening. */
   front: z.boolean(),
 })
 export type CliComputerOpened = z.infer<typeof CliComputerOpened>
@@ -162,17 +162,17 @@ export const CliComputerView = z.object({
   ...at,
   app: ComputerAppRef,
   window: CliComputerWindow.pick({ id: true, title: true, width: true, height: true }),
-  /** 화면 요소. 한 줄에 하나이고 번호로 시작한다. */
+  /** Screen elements, one per line, starting with a number. */
   tree: z.string(),
-  /** 창의 요소 수와 tree에 넣은 수(조상은 세지 않는다). */
+  /** Number of elements in the window and number included in tree (ancestors are not counted). */
   total: z.number(),
   shown: z.number(),
-  /** 길어서 뒤를 잘랐다. */
+  /** It was long, so the end was cut. */
   cut: z.boolean(),
-  /** orca가 창의 요소를 다 읽지 않았다. */
+  /** orca did not read all elements of the window. */
   partial: z.boolean(),
   shot: z.object({ jpeg: z.string(), width: z.number(), height: z.number(), scale: z.number() }).nullable(),
-  /** 부탁한 캡처를 찍지 못했다. */
+  /** The requested capture could not be taken. */
   shotFailed: z.string().optional(),
 })
 export type CliComputerView = z.infer<typeof CliComputerView>
@@ -181,11 +181,11 @@ export const CliComputerActed = z.discriminatedUnion('state', [
   z.object({ state: z.literal('waiting'), ...at, app: ComputerAppRef }),
   z.object({
     state: z.literal('sent'),
-    /** 값을 다시 읽어 맞는 것을 확인했다. */
+    /** Read the value again and confirmed that it matches. */
     verified: z.boolean(),
-    /** 확인하지 못한 이유(orca가 준 값). */
+    /** Why it could not be confirmed (value given by orca). */
     why: z.string().optional(),
-    /** 앱이 화면 앞으로 나왔다. */
+    /** The app came to the front. */
     front: z.boolean(),
     view: CliComputerView,
   }),
@@ -199,33 +199,33 @@ export const CliComputerWaited = z.object({
 })
 export type CliComputerWaited = z.infer<typeof CliComputerWaited>
 
-/** 카드와 표시가 속한 채팅. */
+/** The chat that the card and the indicator belong to. */
 type Chat = { session: { hostId: string; sessionId: string } }
 type Where = { hostId: string; host: string; app: ComputerAppRef }
 
-/** 사용자의 답을 기다리는 부탁. */
+/** A request waiting for the user's answer. */
 export type ComputerAsk = { id: string; reason: string } & Chat &
   Where &
   (
     | {
         kind: 'use'
         running: boolean
-        /** 꺼져 있을 때 켤 값(번들 ID나 실행 파일 경로). 켜진 앱이어도 경로를 받았으면 있다. */
+        /** Value for launching it when it is not running (bundle ID or executable path). Present for a running app too, if a path was given. */
         launch?: string
-        /** 브라우저는 열린 모든 탭에 통한다. */
+        /** For a browser, this applies to every open tab. */
         browser: boolean
       }
     | {
         kind: 'front'
         action: ComputerActionKind
-        /** 누를 요소의 내용이나 좌표, 키. */
+        /** Contents or coordinates of the element to press, or the key. */
         on?: string
-        /** 입력할 글자 수. */
+        /** Number of characters to type. */
         chars?: number
       }
   )
 
-/** 채팅이 쓰고 있거나 거절당한 앱. */
+/** Apps that the chat is using or was refused. */
 export type ComputerUse = { id: string; state: 'allowed' | 'denied' } & Chat & Where
 
 export type ComputerSnapshot = { asks: ComputerAsk[]; uses: ComputerUse[] }
@@ -234,18 +234,18 @@ export type ComputerServerMessage = { v: 1; type: 'computer.changed' } & Compute
 export const ComputerAnswer = z.object({ allow: z.boolean() }).strict()
 export const ComputerStop = z.object({ hostId: z.string().min(1), sessionId: z.string().min(1) }).strict()
 
-/** 코드가 없으면 이 컴퓨터다. orca pair가 낸 JSON을 통째로 붙여도 된다. */
+/** Without a code, it is this computer. The whole JSON printed by orca pair can be pasted too. */
 export const HostComputerEnable = z.object({ code: z.string().min(1).max(20_000).optional() }).strict()
 
-/** 설정의 앱 조작 허용. */
+/** Allow app control in the settings. */
 export type HostComputer = {
   on: boolean
-  /** 다른 기기에서 켤 때 그 기기에서 실행할 명령. */
+  /** When turning it on from another device, the command to run on that device. */
   pair?: string
-  /** 켜져 있지만 빠진 macOS 권한. */
+  /** macOS permissions that are missing although it is on. */
   missing?: ('accessibility' | 'screenshots')[]
-  /** 켜져 있지만 지금 쓸 수 없는 이유. */
+  /** Why it cannot be used now although it is on. */
   error?: string
 }
-/** 껐다. revoke는 그 기기에 남은 권한을 없애는 명령. */
+/** Turned off. revoke is the command that removes the permission left on that device. */
 export type HostComputerOff = { revoke?: string }

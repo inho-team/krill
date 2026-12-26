@@ -7,10 +7,7 @@
 }
 .room-meta,
 .room-people,
-.room-person,
 .room-compose > div,
-.room-form label,
-.room-form button,
 .room-line .room-link,
 .room-empty {
   display: flex;
@@ -33,9 +30,7 @@
   white-space: nowrap;
   gap: 24px;
 }
-.room-meta select,
-.room-form select,
-.kr .room-form input:not([type='checkbox']) {
+.room-meta select {
   font: inherit;
   color: var(--text);
   background: var(--surface);
@@ -75,8 +70,7 @@
 .room-line time,
 .room-compose small,
 .room-intro p,
-.room-run,
-.room-form p {
+.room-run {
   color: var(--muted);
   font-size: 13px;
 }
@@ -112,13 +106,11 @@
   color: var(--hash);
 }
 .room-run[data-state='failed'],
-.room-form [role='alert'],
 .room-compose [role='alert'] {
   color: var(--redtext);
 }
 .kr .room-link,
 .kr .room-thread,
-.room-form button,
 .room-empty button {
   color: var(--blue);
   font-weight: 550;
@@ -134,7 +126,7 @@
   font-size: 12px;
   font-weight: 450;
 }
-.kr :is(.room-link, .room-thread, .room-meta button, .room-form button):hover {
+.kr :is(.room-link, .room-thread, .room-meta button):hover {
   text-decoration: underline;
 }
 .room-compose {
@@ -145,9 +137,6 @@
   border-radius: 12px;
   background: var(--surface);
   padding: 12px 14px;
-}
-.room-compose:focus-within {
-  border-color: var(--accent);
 }
 .room-compose textarea {
   width: 100%;
@@ -177,8 +166,7 @@
 .room-compose button:hover {
   background: var(--hover);
 }
-.kr .room-compose .room-send,
-.kr .room-save {
+.kr .room-compose .room-send {
   background: var(--ch-selected);
   color: var(--ch-on);
   margin-left: auto;
@@ -224,36 +212,6 @@
 .room-start button:hover {
   text-decoration: underline;
 }
-.room-form {
-  display: grid;
-  gap: 14px;
-  padding: 18px 22px;
-  font-size: 14px;
-}
-.room-form input:not([type='checkbox']),
-.room-form select {
-  flex: 1;
-}
-.room-form label {
-  white-space: nowrap;
-}
-.room-person label {
-  min-width: 32%;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.room-person select {
-  max-width: 64%;
-}
-.room-form button {
-  text-align: left;
-  overflow-wrap: anywhere;
-  padding: 6px 0;
-}
-.room-form h3,
-.room-form p {
-  margin: 0;
-}
 @media (max-width: 900px) {
   .room-meta {
     gap: 14px;
@@ -291,60 +249,9 @@
 .kr .room-compose textarea:focus-visible {
   outline: none;
 }
-.kr .room-compose:focus-within {
+.kr .room-compose:has(textarea:focus) {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
-}
-.room-form .bot-text,
-.bot-skills {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.room-form {
-  grid-template-columns: minmax(0, 1fr);
-}
-.bot-text textarea {
-  resize: vertical;
-  line-height: 1.55;
-  font: inherit;
-  white-space: pre-wrap;
-  padding: 10px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line2);
-  border-radius: 8px;
-}
-.bot-assigned {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.kr .bot-assigned button {
-  background: var(--pick);
-  color: var(--text);
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 12px;
-}
-.bot-catalog {
-  max-height: 150px;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.bot-catalog label {
-  padding: 7px;
-  cursor: pointer;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.bot-catalog label:hover {
-  background: var(--hover);
-}
-.bot-catalog small {
-  display: block;
-  color: var(--muted);
-  margin-top: 3px;
 }
 .room-choices {
   display: flex;
@@ -361,58 +268,4 @@
 }
 .kr .room-choices button:hover {
   background: var(--hover);
-}
-
-.channel-roster {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
-  gap: 6px;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  min-inline-size: 0;
-}
-.channel-roster legend,
-.channel-work summary {
-  font-weight: 600;
-  padding: 0 0 8px;
-}
-.room-form .channel-roster label {
-  background: var(--surface);
-  padding: 9px;
-  border: 1px solid var(--line2);
-  border-radius: 8px;
-  gap: 7px;
-  cursor: pointer;
-}
-.channel-roster label:has(:checked) {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-}
-.channel-roster label:has(:disabled) {
-  cursor: default;
-}
-.channel-roster label span:last-child,
-.channel-work label span {
-  overflow-wrap: anywhere;
-  white-space: normal;
-  min-width: 0;
-}
-.channel-roster small {
-  display: block;
-  margin-top: 3px;
-  color: var(--muted);
-}
-.channel-work {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-.channel-work summary {
-  cursor: pointer;
-}
-.channel-work label {
-  margin-top: 8px;
-}
-.channel-work label span {
-  width: 25%;
 }

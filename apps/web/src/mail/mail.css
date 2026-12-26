@@ -353,31 +353,14 @@
   border: 1px solid var(--line2);
   border-radius: 8px;
 }
-.mail-prepare a,
-.cn-form a {
+.mail-help {
   color: var(--accent);
 }
-.kr .mail-color {
-  appearance: none;
-  width: 24px;
-  height: 24px;
-  margin: 0;
-  border-radius: 50%;
-  outline-offset: 2px;
-  cursor: pointer;
-}
-.kr .mail-color:checked {
-  outline: 2px solid var(--text);
-}
-.kr .mail-color:focus-visible {
-  outline: 2px solid var(--accent);
-}
 .mail-link {
-  padding: 16px 20px;
-  font-size: 13.5px;
+  gap: 12px;
 }
 .mail-link p {
-  margin: 0 0 10px;
+  margin: 0;
 }
 .mail-link code {
   display: block;

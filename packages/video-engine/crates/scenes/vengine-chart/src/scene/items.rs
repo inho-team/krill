@@ -1,8 +1,8 @@
-//! 항목의 이름, 값과 범례 글자를 칸에 맞춰 배치한다
+//! Lays out the name, value and legend text of the items to fit their cells
 
 use super::*;
 
-/// 항목 배치에 쓰는 글자 엔진과 화면 규격, 종류별 치수를 묶는다.
+/// Groups the text engine, screen format and per-kind dimensions used to lay out items.
 pub(super) struct ItemCtx<'a> {
     pub(super) who: &'a str,
     pub(super) kind: Kind,
@@ -29,7 +29,7 @@ pub(super) struct ItemCtx<'a> {
 }
 
 impl ItemCtx<'_> {
-    /// 자료 data를 순서대로 항목으로 만든다.
+    /// Makes items from the data data in order.
     pub(super) fn items(&self, data: &[Datum]) -> Result<Vec<Item>> {
         let &Self {
             who,
@@ -204,7 +204,7 @@ impl ItemCtx<'_> {
             let fill = match &d.color {
                 Some(h) => parse_hex(h).ok_or_else(|| {
                     Error::Scene(format!(
-                        "{who}: 항목 {i}({}): color \"{h}\"는 #RRGGBB여야 한다",
+                        "{who}: item {i}({}): color \"{h}\" must be #RRGGBB",
                         d.label
                     ))
                 })?,
@@ -311,7 +311,7 @@ impl ItemCtx<'_> {
         Ok(items)
     }
 
-    /// 타일의 값 글자를 가장 넓은 값에 맞춰 줄이고, 좁은 화면에서는 등락 글자를 빼서라도 칸에 넣는다.
+    /// Shrinks the value text of the tiles to fit the widest value, and on narrow screens fits it in the cell even by removing the change text.
     pub(super) fn fit_tiles(&self, items: &mut [Item]) -> Result<()> {
         let &Self {
             who,
@@ -371,7 +371,7 @@ impl ItemCtx<'_> {
                 .fold(0.0, f32::max);
             if items.iter().any(|it| stack(it, false) > tile_cell.1) || wide > tile_cell.0 {
                 return Err(Error::Scene(format!(
-                    "{who}: tiles {n}개를 이 캔버스({}×{})에 최소 글자 {floor:.0}px로 넣을 수 없다(타일 {:.0}×{:.0}px). 패널 수를 줄이거나 tiles를 나눈다",
+                    "{who}: tiles with {n} entries does not fit this canvas ({}×{}) at the minimum font size {floor:.0}px (tile {:.0}×{:.0}px). Use fewer panels or split the tiles",
                     size.0, size.1, tile_cell.0, tile_cell.1
                 )));
             }
@@ -379,7 +379,7 @@ impl ItemCtx<'_> {
         Ok(())
     }
 
-    /// 좁은 화면의 표에서 값과 등락 글자를 뺀 나머지 폭에 이름 labels_of를 맞춘다.
+    /// In a table on a narrow screen, fits the names labels_of into the width left after the value and change text.
     pub(super) fn fit_table_names(&self, items: &mut [Item], labels_of: &[String]) {
         let &Self {
             te, s, floor, pg, ..

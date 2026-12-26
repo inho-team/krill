@@ -1,10 +1,10 @@
-# 출처 고지
+# Attribution notice
 
-`src/skills/pitter-work.md`의 업무 유형별 절차와 원칙은 pstack(https://github.com/cursor/plugins/tree/main/pstack) 0.15.51의 플레이북과 원칙을 Pitter의 일 맡기기 규칙에 맞춰 줄여 쓴 것이다. 읽은 커밋은 `cursor/plugins`의 `559923e0c8236ab1ca43d0ccf56a634248053548`이다. 원문의 필수 위임, 묻지 않는 외부 작업, 강제 삭제, 모델 지정과 Cursor 전용 도구는 가져오지 않았다.
+The procedures and principles for each type of work in `src/skills/pitter-work.md` are a shortened version of the playbooks and principles of pstack (https://github.com/cursor/plugins/tree/main/pstack) 0.15.51, adapted to Pitter's rules for handing out work. The commit we read is `559923e0c8236ab1ca43d0ccf56a634248053548` of `cursor/plugins`. Mandatory delegation, external actions without asking, forced deletion, model assignments and Cursor-only tools were not taken from the original.
 
-유형마다 필수 근거를 두는 방식과 `src/skills/pitter-team.md`의 배정·검증·전달 규칙은 oh my teams(https://github.com/inho-team/oh-my-teams) 4.0.0, 커밋 `db143d7245f00becf1382fe7ba9cd9fc2454c945`의 `references/`를 따랐다.
+Requiring evidence for each type of work, and the assignment, verification and handover rules in `src/skills/pitter-team.md`, follow `references/` of oh my teams (https://github.com/inho-team/oh-my-teams) 4.0.0, commit `db143d7245f00becf1382fe7ba9cd9fc2454c945`.
 
-무엇을 들이고 들이지 않았는지는 `docs/analysis/50-omt-pstack-work-methods.md`에 있다. 두 라이선스는 아래와 같다.
+`docs/analysis/50-omt-pstack-work-methods.md` lists what was and was not adopted. The two licenses are below.
 
 ## pstack
 
