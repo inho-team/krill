@@ -12,6 +12,8 @@ import {
 } from '@pitter/protocol'
 import { useState } from 'react'
 import type { MessageKey } from '../i18n/en.js'
+import { displayWorkflow, originalLabels } from '../workflow/template-labels.js'
+import { branchLabel } from '../workflow/labels.js'
 import { useI18n } from '../i18n/index.js'
 import { BackIcon } from '../theme/icons.js'
 import { BadgePill, NodeIcon, STEP_BADGE, isBackLabel } from '../workflow/kinds.js'
@@ -32,8 +34,8 @@ type Props = {
 
 /** 모바일 워크플로우(시안 5.15·5.16절): 노드 그래프 대신 세로 단계 목록. 자유 편집은 데스크톱. */
 export function WorkflowScreen(p: Props) {
-  const { t } = useI18n()
-  const wf = p.workflow
+  const { t, lang } = useI18n()
+  const wf = displayWorkflow(lang, p.workflow, p.members)
   const [adding, setAdding] = useState(false)
   const steps = orderSteps(wf)
   const mine = p.runs.filter((r) => r.workflowId === wf.id)
@@ -61,12 +63,12 @@ export function WorkflowScreen(p: Props) {
       wf.nodes,
       last ? { x: last.x, y: last.y + 150 } : undefined,
     )
+    if (kind === 'human.check') n.config = { ...n.config, prompt: t('wf.checkPrompt') }
     let i = wf.edges.length + 1
     while (wf.edges.some((e) => e.id === `e${i}`)) i++
     void p
       .onSave({
-        name: wf.name,
-        nodes: [...wf.nodes, n],
+        ...originalLabels(p.workflow, wf, { name: wf.name, nodes: [...wf.nodes, n] }),
         edges: last ? [...wf.edges, { id: `e${i}`, from: last.id, to: n.id }] : wf.edges,
       })
       .catch(() => {})
@@ -188,7 +190,11 @@ export function WorkflowScreen(p: Props) {
                     color: /^reject/i.test(o) ? 'var(--redtext)' : 'var(--text)',
                   }}
                 >
-                  {o}
+                  {branchLabel(
+                    t,
+                    wf.nodes.find((n) => n.id === run.need?.nodeId),
+                    o,
+                  )}
                 </button>
               ))}
             </div>
@@ -236,7 +242,7 @@ export function WorkflowScreen(p: Props) {
                         color: 'var(--redtext)',
                       }}
                     >
-                      {`${e.label} → ${title(e.to)}`}
+                      {`${branchLabel(t, n, e.label ?? '')} → ${title(e.to)}`}
                     </span>
                   ))}
                 </div>

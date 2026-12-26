@@ -78,7 +78,7 @@ export function Rail() {
                     paddingHorizontal: SIZES['space.3'],
                     paddingVertical: SIZES['space.1'],
                     borderRadius: SIZES['radius.control'],
-                    backgroundColor: on || pressed ? '#ffffff29' : undefined,
+                    backgroundColor: on || pressed ? colors.brandSelected : undefined,
                   }}
                 >
                   <View>

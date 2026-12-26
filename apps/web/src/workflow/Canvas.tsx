@@ -1,6 +1,7 @@
 import type { Member, RunStep, WorkflowEdge, WorkflowNode } from '@pitter/protocol'
 import { useRef, useState, type DragEvent, type PointerEvent } from 'react'
 import type { MessageKey } from '../i18n/en.js'
+import { branchLabel } from './labels.js'
 import { useI18n } from '../i18n/index.js'
 import { BadgePill, NodeIcon, STEP_BADGE, isBackLabel } from './kinds.js'
 
@@ -184,7 +185,7 @@ export function Canvas(p: Props) {
                 pointerEvents: 'none',
               }}
             >
-              {e.label}
+              {branchLabel(t, a, e.label)}
             </span>
           )
         })}

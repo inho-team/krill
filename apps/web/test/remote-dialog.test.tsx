@@ -69,6 +69,7 @@ test('Cloudflare 칸: 값을 저장하고, 토큰은 다시 보이지 않으며,
   )
   await flush()
   expect((screen.getByRole('button', { name: 'Add phone' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByText('Cloudflare'))
   expect(screen.getByText(/http:\/\/localhost:47802/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Public hostname'), { target: { value: 'krill.example.com' } })
   fireEvent.change(screen.getByLabelText('Team name'), { target: { value: 'myteam' } })
@@ -100,6 +101,7 @@ test('Cloudflare 켜기 실패는 서버 문구를 보인다', async () => {
     </I18nProvider>,
   )
   await flush()
+  fireEvent.click(screen.getByText('Cloudflare'))
   fireEvent.click(screen.getByRole('checkbox', { name: 'Allow phones over Cloudflare' }))
   await flush()
   expect(screen.getByText(fake.remote.cloudflareFail)).toBeTruthy()
@@ -113,6 +115,7 @@ test('저장하지 않은 입력도 켜기에 함께 보낸다', async () => {
     </I18nProvider>,
   )
   await flush()
+  fireEvent.click(screen.getByText('Cloudflare'))
   fireEvent.change(screen.getByLabelText('Public hostname'), { target: { value: 'krill.example.com' } })
   fireEvent.change(screen.getByLabelText('Tunnel token'), { target: { value: 'eyJhIjoiMTIzNDU2Nzg5MCJ9' } })
   fireEvent.click(screen.getByRole('checkbox', { name: 'Allow phones over Cloudflare' }))
@@ -179,6 +182,7 @@ test('접속 끊김 확인이나 잠금을 취소하면 오류를 남기지 않�
     </I18nProvider>,
   )
   await flush()
+  fireEvent.click(screen.getByText('Cloudflare'))
   for (const name of ['Keep phone size', 'Allow phones over Cloudflare']) {
     fireEvent.click(screen.getByRole('checkbox', { name }))
     await flush()

@@ -95,6 +95,8 @@ function Editor({ live }: { live: Workflow }) {
           after={view.after}
           onAdd={(kind, after) => {
             const made = newNode(kind, t(`flow.kind.${kind}`), draft.nodes)
+            if (kind === 'human.check') made.config.prompt = t('flow.defaultCheck')
+            if (kind === 'human.ask') made.config.prompt = t('flow.defaultAsk')
             change(insertStep(draft, made, after))
             setView({ at: 'step', id: made.id })
           }}

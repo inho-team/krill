@@ -58,7 +58,7 @@ const run = (over: Partial<WorkflowRun> = {}): WorkflowRun => ({
   ...over,
 })
 
-function setup(over: { workflow?: Workflow; runs?: WorkflowRun[] } = {}) {
+function setup(over: { lang?: 'ko' | 'en'; workflow?: Workflow; runs?: WorkflowRun[] } = {}) {
   const p = {
     onSave: vi.fn(async () => {}),
     onOn: vi.fn(async () => {}),
@@ -69,7 +69,7 @@ function setup(over: { workflow?: Workflow; runs?: WorkflowRun[] } = {}) {
     onClose: vi.fn(),
   }
   render(
-    <I18nProvider lang="en">
+    <I18nProvider lang={over.lang ?? 'en'}>
       <WorkflowEditor
         workflow={over.workflow ?? release}
         runs={over.runs ?? [run()]}
@@ -217,4 +217,34 @@ test('영상 렌더 노드: 회차 파일과 게시본 여부를 정해 저장�
     final: true,
     timeoutMin: 60,
   })
+})
+
+test('예약 실행은 일정 식별자를 숨기고 승인 단추는 원래 값을 보낸다', () => {
+  const p = setup({ lang: 'ko', runs: [run({ trigger: 'Calendar test-event' })] })
+  expect(screen.getByText(/일정 예약 ·/)).toBeTruthy()
+  expect(screen.queryByText(/test-event/)).toBeNull()
+  expect(screen.getByRole('button', { name: '거절' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '승인' }))
+  expect(p.onDecide).toHaveBeenCalledWith('r10', 'Approve')
+})
+
+test('빈 워크플로와 직접 실행 단계가 한국어로 열린다', () => {
+  setup({ lang: 'ko', workflow: { ...release, ...workflowTemplate('team', 'blank', []) }, runs: [] })
+  expect(screen.getByRole('dialog', { name: '새 워크플로우' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '직접 실행' })).toBeTruthy()
+})
+
+test('기본 템플릿의 사용자 입력과 바꾸지 않은 원문을 저장할 때 보존한다', async () => {
+  const workflow = structuredClone(release)
+  workflow.name = 'My release'
+  workflow.nodes[1]!.title = 'Assign to Morgan'
+  workflow.nodes[1]!.sub = 'My notes'
+  const p = setup({ lang: 'ko', workflow, runs: [] })
+  expect(screen.getByRole('dialog', { name: 'My release' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Assign to Morgan' }).textContent).toContain('My notes')
+  expect(screen.getByRole('button', { name: '사람 확인' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('textbox', { name: '워크플로우 이름' }), { target: { value: '개인 릴리스' } })
+  fireEvent.click(screen.getByRole('button', { name: '저장' }))
+  await flush()
+  expect(p.onSave).toHaveBeenCalledWith(expect.objectContaining({ name: '개인 릴리스', nodes: workflow.nodes }))
 })

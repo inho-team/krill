@@ -1,10 +1,12 @@
-import type { WorkflowRun } from '@pitter/protocol'
+import { branchLabel, triggerLabel } from './labels.js'
+import type { WorkflowRun, WorkflowNode } from '@pitter/protocol'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { useNow } from '../settings/useNow.js'
 import { BadgePill, RUN_BADGE } from './kinds.js'
 
 type Props = {
+  nodes: WorkflowNode[]
   runs: WorkflowRun[]
   selected?: string
   onSelect(id: string): void
@@ -20,7 +22,7 @@ function age(t: Translate, ms: number): string {
 }
 
 /** 바닥 실행 기록 줄(시안 4.11절). 고른 실행의 사람 결정 버튼과 취소. */
-export function RunsBar({ runs, selected, onSelect, onDecide, onCancel }: Props) {
+export function RunsBar({ nodes, runs, selected, onSelect, onDecide, onCancel }: Props) {
   const { t } = useI18n()
   const now = useNow(30_000)
   const list = [...runs].sort((a, b) => b.number - a.number).slice(0, 6)
@@ -62,7 +64,9 @@ export function RunsBar({ runs, selected, onSelect, onDecide, onCancel }: Props)
         >
           <span style={{ fontFamily: 'var(--mono, monospace)', color: 'var(--text3)' }}>#{r.number}</span>
           <BadgePill badge={RUN_BADGE[r.status]} label={t(RUN_BADGE[r.status].key as MessageKey)} />
-          <span>{t('wf.runMeta', { trigger: r.trigger, age: age(t, (r.endedAt ?? now) - r.startedAt) })}</span>
+          <span>
+            {t('wf.runMeta', { trigger: triggerLabel(t, r.trigger), age: age(t, (r.endedAt ?? now) - r.startedAt) })}
+          </span>
         </button>
       ))}
       {cur?.need && (
@@ -81,7 +85,11 @@ export function RunsBar({ runs, selected, onSelect, onDecide, onCancel }: Props)
                 color: /^reject/i.test(o) ? 'var(--redtext)' : 'var(--text)',
               }}
             >
-              {o}
+              {branchLabel(
+                t,
+                nodes.find((n) => n.id === cur.need?.nodeId),
+                o,
+              )}
             </button>
           ))}
         </span>

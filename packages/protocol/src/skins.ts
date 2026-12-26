@@ -1,18 +1,31 @@
-/**
- * 스킨 5개의 색. 맥·Windows 화면, 폰 앱이 함께 쓰는 하나뿐인 표다. 값의 뜻은 DESIGN.md에 있고 폰의 tokens 시험이 문서와 맞춘다.
- * 스킨은 색만 바꾼다. 상태 색(답 필요, 진행 중, 끝남, 위험)과 코드 색은 스킨에 넣지 않는다.
- */
-export const SKINS = ['pitter', 'graphite', 'plum', 'sea', 'forest'] as const
+/** 스킨은 탐색 영역에만 적용한다. 본문은 테마만 따른다. */
+export const SKINS = ['pitter', 'navy', 'purple', 'white', 'black', 'blue'] as const
 export type Skin = (typeof SKINS)[number]
 export const DEFAULT_SKIN: Skin = 'pitter'
 export const isSkin = (v: unknown): v is Skin => (SKINS as readonly unknown[]).includes(v)
 
 export const SKIN_NAMES: Record<Skin, { ko: string; en: string }> = {
-  pitter: { ko: 'Pitter', en: 'Pitter' },
-  graphite: { ko: '그래파이트', en: 'Graphite' },
-  plum: { ko: '자두', en: 'Plum' },
-  sea: { ko: '바다', en: 'Sea' },
-  forest: { ko: '숲', en: 'Forest' },
+  pitter: { ko: '주황', en: 'Orange' },
+  navy: { ko: '남색', en: 'Navy' },
+  purple: { ko: '보라색', en: 'Purple' },
+  white: { ko: '흰색', en: 'White' },
+  black: { ko: '검정색', en: 'Black' },
+  blue: { ko: '파랑색', en: 'Blue' },
+}
+
+/** 이전 버전에서 저장한 값만 변환한다. */
+export function storedSkin(value: unknown): Skin {
+  if (isSkin(value)) return value
+  switch (value) {
+    case 'graphite':
+      return 'black'
+    case 'plum':
+      return 'purple'
+    case 'sea':
+      return 'blue'
+    default:
+      return DEFAULT_SKIN
+  }
 }
 
 export type SkinColors = {
@@ -40,232 +53,98 @@ export type SkinColors = {
   brandMuted: string
 }
 
-export const SKIN_COLORS: Record<Skin, { dark: SkinColors; light: SkinColors }> = {
-  // 로고의 남색 #111827, 코랄 #F07454, 크림 #FFF4E6.
+type Navigation = Pick<SkinColors, 'brandBar' | 'brandSide' | 'brandSelected' | 'brandOn' | 'brandInk' | 'brandMuted'>
+const CONTENT = {
+  dark: {
+    deep: '#0d1320',
+    canvas: '#111827',
+    raised: '#172033',
+    card: '#1c2639',
+    control: '#29354b',
+    lineSubtle: '#2a3549',
+    lineControl: '#77839a',
+    strong: '#fff8ef',
+    body: '#d8dbe2',
+    muted: '#a3abba',
+    accentFill: '#f07454',
+    accentOn: '#111827',
+    accentText: '#ffcfae',
+  },
+  light: {
+    deep: '#ffffff',
+    canvas: '#ffffff',
+    raised: '#ffffff',
+    card: '#ffffff',
+    control: '#eef0f3',
+    lineSubtle: '#e2e5e9',
+    lineControl: '#808691',
+    strong: '#111827',
+    body: '#333b4a',
+    muted: '#5c6372',
+    accentFill: '#f07454',
+    accentOn: '#111827',
+    accentText: '#9c4a16',
+  },
+} satisfies Record<'dark' | 'light', Omit<SkinColors, keyof Navigation>>
+const NAVIGATION = {
   pitter: {
-    dark: {
-      deep: '#0d1320',
-      canvas: '#111827',
-      raised: '#172033',
-      card: '#1c2639',
-      control: '#29354b',
-      lineSubtle: '#2a3549',
-      lineControl: '#77839a',
-      strong: '#fff8ef',
-      body: '#d8dbe2',
-      muted: '#a3abba',
-      accentFill: '#f07454',
-      accentOn: '#111827',
-      accentText: '#ffcfae',
-      brandBar: '#1f2b45',
-      brandSide: '#151e30',
-      brandSelected: '#3a4a6b',
-      brandOn: '#fff4e6',
-      brandInk: '#fdf0e0',
-      brandMuted: '#b9bfcc',
-    },
-    light: {
-      deep: '#ffffff',
-      canvas: '#fffaf3',
-      raised: '#ffffff',
-      card: '#ffffff',
-      control: '#f5ecdf',
-      lineSubtle: '#ece2d4',
-      lineControl: '#8a8175',
-      strong: '#111827',
-      body: '#333b4a',
-      muted: '#5c6372',
-      accentFill: '#f07454',
-      accentOn: '#111827',
-      accentText: '#9c4a16',
-      brandBar: '#111827',
-      brandSide: '#fff1e0',
-      brandSelected: '#1f2b45',
-      brandOn: '#fff4e6',
-      brandInk: '#1c2436',
-      brandMuted: '#5f5f68',
-    },
+    brandBar: '#f07454',
+    brandSide: '#ff9979',
+    brandSelected: '#ffceb9',
+    brandOn: '#111827',
+    brandInk: '#20191a',
+    brandMuted: '#512718',
   },
-  // 스킨이 생기기 전 웹의 중립 회색과 금색.
-  graphite: {
-    dark: {
-      deep: '#151515',
-      canvas: '#272727',
-      raised: '#2d2d2d',
-      card: '#313131',
-      control: '#404040',
-      lineSubtle: '#3a3a3a',
-      lineControl: '#8c8c8c',
-      strong: '#eeeeee',
-      body: '#d4d4d4',
-      muted: '#b4b4b4',
-      accentFill: '#e8b86b',
-      accentOn: '#1a1408',
-      accentText: '#e8b86b',
-      brandBar: '#3d3d3d',
-      brandSide: '#2d2d2d',
-      brandSelected: '#5a5a5a',
-      brandOn: '#ffffff',
-      brandInk: '#eeeeee',
-      brandMuted: '#b4b4b4',
-    },
-    light: {
-      deep: '#ffffff',
-      canvas: '#fafaf8',
-      raised: '#f3f3f0',
-      card: '#ffffff',
-      control: '#e4e8f3',
-      lineSubtle: '#e2e2de',
-      lineControl: '#85857e',
-      strong: '#17181b',
-      body: '#2a2c31',
-      muted: '#5f646d',
-      accentFill: '#e8b86b',
-      accentOn: '#1a1408',
-      accentText: '#7d5700',
-      brandBar: '#3f4249',
-      brandSide: '#ecece8',
-      brandSelected: '#4b4f57',
-      brandOn: '#ffffff',
-      brandInk: '#24262b',
-      brandMuted: '#5c6068',
-    },
+  navy: {
+    brandBar: '#111827',
+    brandSide: '#1b2840',
+    brandSelected: '#394f73',
+    brandOn: '#ffffff',
+    brandInk: '#f5f8ff',
+    brandMuted: '#c0cbdf',
   },
-  // 스킨이 생기기 전 폰 앱의 보라.
-  plum: {
-    dark: {
-      deep: '#08090a',
-      canvas: '#08090a',
-      raised: '#101214',
-      card: '#16181b',
-      control: '#212429',
-      lineSubtle: '#24272b',
-      lineControl: '#6b7078',
-      strong: '#f7f8f8',
-      body: '#d0d6e0',
-      muted: '#9197a1',
-      accentFill: '#72407f',
-      accentOn: '#ffffff',
-      accentText: '#d9a9e4',
-      brandBar: '#47204f',
-      brandSide: '#342438',
-      brandSelected: '#72407f',
-      brandOn: '#ffffff',
-      brandInk: '#f7eefa',
-      brandMuted: '#d4bed9',
-    },
-    light: {
-      deep: '#ffffff',
-      canvas: '#f7f8f8',
-      raised: '#ffffff',
-      card: '#ffffff',
-      control: '#eceef1',
-      lineSubtle: '#e0e3e7',
-      lineControl: '#7d838c',
-      strong: '#08090a',
-      body: '#33373e',
-      muted: '#5c626b',
-      accentFill: '#702979',
-      accentOn: '#ffffff',
-      accentText: '#702979',
-      brandBar: '#682971',
-      brandSide: '#f0e6f1',
-      brandSelected: '#702979',
-      brandOn: '#ffffff',
-      brandInk: '#332238',
-      brandMuted: '#684f6d',
-    },
+  purple: {
+    brandBar: '#39164b',
+    brandSide: '#4a205e',
+    brandSelected: '#744192',
+    brandOn: '#ffffff',
+    brandInk: '#fcf5ff',
+    brandMuted: '#e4c8ee',
   },
-  sea: {
-    dark: {
-      deep: '#061016',
-      canvas: '#0a171f',
-      raised: '#0f1f29',
-      card: '#142732',
-      control: '#1f3644',
-      lineSubtle: '#203440',
-      lineControl: '#6d8794',
-      strong: '#f0f8fb',
-      body: '#cbdbe2',
-      muted: '#9bb0ba',
-      accentFill: '#1c7488',
-      accentOn: '#ffffff',
-      accentText: '#7fd3e0',
-      brandBar: '#0f4556',
-      brandSide: '#0f2a36',
-      brandSelected: '#1f6b7f',
-      brandOn: '#ffffff',
-      brandInk: '#e8f5f9',
-      brandMuted: '#a9c6d0',
-    },
-    light: {
-      deep: '#ffffff',
-      canvas: '#f4f9fb',
-      raised: '#ffffff',
-      card: '#ffffff',
-      control: '#e3edf1',
-      lineSubtle: '#d8e4e9',
-      lineControl: '#748991',
-      strong: '#0a171f',
-      body: '#2b3c45',
-      muted: '#51646e',
-      accentFill: '#0b6577',
-      accentOn: '#ffffff',
-      accentText: '#0b6577',
-      brandBar: '#0d4f60',
-      brandSide: '#e2f0f4',
-      brandSelected: '#0b6577',
-      brandOn: '#ffffff',
-      brandInk: '#12303b',
-      brandMuted: '#466069',
-    },
+  white: {
+    brandBar: '#ffffff',
+    brandSide: '#ffffff',
+    brandSelected: '#e1e5ec',
+    brandOn: '#111827',
+    brandInk: '#171b24',
+    brandMuted: '#515968',
   },
-  // 강조는 '끝남'의 초록과 구분되게 연둣빛으로 둔다.
-  forest: {
-    dark: {
-      deep: '#0a100b',
-      canvas: '#101811',
-      raised: '#162018',
-      card: '#1b271d',
-      control: '#29382b',
-      lineSubtle: '#29362b',
-      lineControl: '#7a8b7c',
-      strong: '#f3f8f0',
-      body: '#d0dace',
-      muted: '#a2b0a2',
-      accentFill: '#4f6b26',
-      accentOn: '#ffffff',
-      accentText: '#c3d67a',
-      brandBar: '#24472c',
-      brandSide: '#1a2e1e',
-      brandSelected: '#3d6b3f',
-      brandOn: '#ffffff',
-      brandInk: '#eef7ea',
-      brandMuted: '#b3c7b1',
-    },
-    light: {
-      deep: '#ffffff',
-      canvas: '#f6f9f4',
-      raised: '#ffffff',
-      card: '#ffffff',
-      control: '#e6ede1',
-      lineSubtle: '#dbe4d6',
-      lineControl: '#7a8877',
-      strong: '#101811',
-      body: '#303b31',
-      muted: '#556257',
-      accentFill: '#4d6619',
-      accentOn: '#ffffff',
-      accentText: '#55660f',
-      brandBar: '#25502f',
-      brandSide: '#e6f0e2',
-      brandSelected: '#2f6a3b',
-      brandOn: '#ffffff',
-      brandInk: '#1c3321',
-      brandMuted: '#4c6150',
-    },
+  black: {
+    brandBar: '#000000',
+    brandSide: '#101010',
+    brandSelected: '#3a3a3a',
+    brandOn: '#ffffff',
+    brandInk: '#f5f5f5',
+    brandMuted: '#c2c2c2',
   },
-}
+  blue: {
+    brandBar: '#1047ac',
+    brandSide: '#1756ba',
+    brandSelected: '#326dd0',
+    brandOn: '#ffffff',
+    brandInk: '#ffffff',
+    brandMuted: '#e0edff',
+  },
+} satisfies Record<Skin, Navigation>
+export const SKIN_COLORS = Object.fromEntries(
+  SKINS.map((id) => [
+    id,
+    {
+      dark: { ...CONTENT.dark, ...NAVIGATION[id] },
+      light: { ...CONTENT.light, ...NAVIGATION[id] },
+    },
+  ]),
+) as Record<Skin, { dark: SkinColors; light: SkinColors }>
 
 const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
 

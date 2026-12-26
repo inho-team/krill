@@ -217,6 +217,7 @@ const diffKey = (d: DiffSource | undefined) => (!d ? '' : 'staged' in d ? `stage
 export type FileTab = {
   id: string
   kind: 'file'
+  checkoutRevision?: number
   hostId: string
   worktreeId: string
   path: string
@@ -651,6 +652,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   const refreshTree = async (hostId: string) => {
     // SSH 터미널은 기기가 아니라 저장한 서버에 있다.
     if (isSshHost(hostId)) return
+    // 화면 전용 데몬은 워크트리나 터미널을 제공하지 않는다.
+    const host = state.hosts.find((h) => h.id === hostId)
+    if (host?.daemon?.terminals === false && host.state !== 'connected') return
     const generation = (treeRequests.get(hostId) ?? 0) + 1
     treeRequests.set(hostId, generation)
     try {

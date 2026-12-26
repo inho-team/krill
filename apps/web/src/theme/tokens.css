@@ -1,5 +1,5 @@
-/* 색 토큰. 스킨마다 다른 색(바탕, 글자, 선, 강조)은 skins.css에 있고, 여기에는 모든 스킨에서 같은 상태·분류 색만 둔다.
-   다크가 기본, html.light(설정 테마)면 라이트. 강조색을 직접 고르면 --pitter-accent*가 스킨의 강조색을 덮는다. */
+/* 색 토큰. 테마별 본문 색과 스킨별 탐색 색은 skins.css에 있고, 여기에는 모든 스킨에서 같은 상태·분류 색만 둔다.
+   다크가 기본, html.light(설정 테마)면 라이트. 강조색을 직접 고르면 --pitter-accent*가 기본 강조색을 덮는다. */
 @import './skins.css';
 :root,
 .kr,
@@ -294,7 +294,11 @@ a,
   position: absolute;
   inset: 0 3px;
   background: transparent;
-  transition: background 0.15s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel-grip::after {
+    transition: background-color 150ms ease;
+  }
 }
 .panel-grip:hover::after,
 .panel-grip:active::after,
@@ -373,6 +377,9 @@ a,
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .kr [data-pane] :is([data-terminal], .pane-grip, .terminal-switch, .terminal-split) {
+    transition: none !important;
+  }
   .kr .mic-live::before {
     animation: none;
   }

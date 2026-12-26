@@ -1,4 +1,4 @@
-import { SKIN_COLORS, SKINS, type Skin, type SkinColors } from '@pitter/protocol'
+import { contrastOf, SKIN_COLORS, SKINS, type Skin, type SkinColors } from '@pitter/protocol'
 
 /** DESIGN.md의 값. test/tokens.test.ts가 문서와 같은지 확인한다. 스킨마다 다른 색은 데스크톱과 함께 쓰는 @pitter/protocol의 표에 있다. */
 const FIXED = {
@@ -110,3 +110,8 @@ export const TYPE = {
   caption: { fontSize: 12, fontWeight: '500', lineHeight: 16 },
   location: { fontSize: 12, fontWeight: '400', lineHeight: 16 },
 } as const
+
+/** 상태 모양은 유지하고, 배경에 묻히는 경우 탐색 글자색을 쓴다. */
+export function sidebarStatus(colors: Palette, status: 'need' | 'work' | 'done' | 'idle') {
+  return contrastOf(colors[status], colors.brandSide) >= 4.5 ? colors[status] : colors.brandInk
+}

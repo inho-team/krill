@@ -4,6 +4,7 @@ import type { PitterClient } from '../api/client.js'
 
 export function useRooms(client: PitterClient) {
   const [data, setData] = useState(emptyChannels)
+  const [loaded, setLoaded] = useState(false)
   const revision = useRef(-1)
   const [error, setError] = useState(false)
   const [id, select] = useState<string>()
@@ -14,6 +15,7 @@ export function useRooms(client: PitterClient) {
     if (next.revision < revision.current) return
     revision.current = next.revision
     setData(next)
+    setLoaded(true)
   }, [])
   useEffect(() => {
     let disposed = false
@@ -50,6 +52,6 @@ export function useRooms(client: PitterClient) {
   const key = JSON.stringify([roomId, thread])
   const draft = drafts[key] ?? ''
   const write = (text: string) => setDrafts((prev) => ({ ...prev, [key]: text }))
-  return { data, roomId, room, dmId, open, act, thread, reply, error, draft, write, dialog, edit }
+  return { data, loaded, roomId, room, dmId, open, act, thread, reply, error, draft, write, dialog, edit }
 }
 export type Rooms = ReturnType<typeof useRooms>

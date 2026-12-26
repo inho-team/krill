@@ -46,9 +46,10 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
       id: x.id,
       name: x.name,
       leadId: x.leadId,
+      count: x.memberIds.length,
       list: exceptAssistant(x.memberIds.flatMap((id) => byId.get(id) ?? [])),
     })),
-    ...(loose.length > 0 ? [{ id: '', name: t('team.noTeam'), leadId: null, list: loose }] : []),
+    ...(loose.length > 0 ? [{ id: '', name: t('team.noTeam'), leadId: null, count: loose.length, list: loose }] : []),
   ]
   const open = (m: Member) => {
     if (store.openMember(m.id) === 'no-worktree') return store.notify(new Error(t('menu.noWorktree')))
@@ -113,7 +114,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
           <section key={g.id || 'loose'} role="group" aria-label={g.name}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 8px 6px' }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text3)' }}>{g.name}</span>
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>{g.list.length}</span>
+              <span style={{ fontSize: 12, color: 'var(--muted)' }}>{g.count}</span>
               {g.id && (
                 <button
                   onClick={() => void store.openWorkflow('team', g.id).catch(() => {})}

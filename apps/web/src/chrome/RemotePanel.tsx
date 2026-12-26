@@ -1,6 +1,6 @@
 import type { CloudflareStatus, DeviceSummary, PairCode, RemoteSettingsPatch, RemoteStatus } from '@pitter/protocol'
 import QRCode from 'qrcode'
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useState, useRef, useCallback, useId } from 'react'
 import { AdminLockSection } from '../admin/AdminLockSection.js'
 import { isDeclined } from '../admin/unlock.js'
 import type { PitterClient } from '../api/client.js'
@@ -23,6 +23,7 @@ const msg = (e: unknown) =>
 
 /** 폰 접속 관리: 외부 접속 켜기, 주소, 폰 추가(QR·코드), 등록 폰, 폰 크기. 맥의 대화 상자와 폰 화면이 함께 쓴다. */
 export function RemotePanel({ client, local, cloudflarePollMs, settingsPage }: RemotePanelProps) {
+  const setupHint = useId()
   const { remote } = client
   const { t, lang } = useI18n()
   const [status, setStatus] = useState<RemoteStatus>()
@@ -234,7 +235,7 @@ export function RemotePanel({ client, local, cloudflarePollMs, settingsPage }: R
             )}
           </div>
         )}
-        <details open={!settingsPage || !!cf?.enabled}>
+        <details open={!!cf?.enabled}>
           <summary style={{ cursor: 'pointer', fontSize: 13, marginBottom: 8 }}>Cloudflare</summary>
           <CloudflareSection
             remote={remote}
@@ -272,6 +273,7 @@ export function RemotePanel({ client, local, cloudflarePollMs, settingsPage }: R
             <span style={label}>{t('remote.qr')}</span>
           )}
           <button
+            aria-describedby={canAdd ? undefined : setupHint}
             onClick={addPhone}
             disabled={!canAdd || creating || busy}
             style={{
@@ -286,6 +288,11 @@ export function RemotePanel({ client, local, cloudflarePollMs, settingsPage }: R
             {t(code ? 'remote.newCode' : 'remote.addPhone')}
           </button>
         </div>
+        {!canAdd && (
+          <span id={setupHint} role="status" style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text3)' }}>
+            {t('remote.setupFirst')}
+          </span>
+        )}
         {paired && <span role="status">{t('remote.paired')}</span>}
         {code && left === 0 && <span role="status">{t('remote.expired')}</span>}
         {code && left > 0 && (
