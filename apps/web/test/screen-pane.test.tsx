@@ -17,7 +17,7 @@ const key = frame(3, bytes(0x65, 1))
 const delta = frame(4, bytes(0x41, 1))
 const live: ScreenStatus = { type: 'status', state: 'live', width: 1920, height: 1080, canControl: true }
 
-/** 그림을 시험이 시킬 때만 내보내는 디코더. */
+/** A decoder that emits pictures only when the test tells it to. */
 class FakeDecoder {
   static last: FakeDecoder
   state = 'unconfigured'
@@ -105,7 +105,7 @@ const pane = () => document.querySelector<HTMLElement>('[data-screen-pane] [tabi
 const canvas = () => document.querySelector('canvas')!
 const draw = () =>
   act(() => FakeDecoder.last.init.output({ displayWidth: 1920, displayHeight: 1080, close: () => undefined }))
-/** 설정과 키프레임을 받아 그림 한 장을 그린다. */
+/** Receives the config and a keyframe and draws one picture. */
 const picture = (c: FakeScreenConn) => {
   act(() => {
     c.handlers.frame(config)
@@ -120,9 +120,9 @@ const goLive = (c: FakeScreenConn, s: ScreenStatus = live) => {
 const inputs = (c: FakeScreenConn) => c.sent.filter((i) => i.type !== 'ack')
 const release = { type: 'release' }
 
-// ── 메뉴와 탭 ──
+// ── Menu and tabs ──
 
-test('화면이 켜진 기기만 새 탭 메뉴에 나오고, 같은 기기는 탭이 하나다', async () => {
+test('only devices with the screen on appear in the new tab menu, and a device has a single tab', async () => {
   const hosts = [
     connectedHost(),
     mini(),
@@ -148,7 +148,7 @@ test('화면이 켜진 기기만 새 탭 메뉴에 나오고, 같은 기기는 �
   expect(store.get().activeTabId).toBe(store.get().tabs[0]!.id)
 })
 
-test('폰의 새 탭 시트에서도 화면을 연다', async () => {
+test('the new tab sheet on a phone opens the screen too', async () => {
   const store = createPitterStore(fakeClient({ hosts: [connectedHost(), mini()], trees: { h1: sampleTree } }).client)
   const renderTab = (tab: Tab): ReactNode => <div data-testid="body">{tab.kind}</div>
   render(
@@ -169,9 +169,9 @@ test('폰의 새 탭 시트에서도 화면을 연다', async () => {
   expect(screen.getAllByTestId('body').at(-1)!.textContent).toBe('screen')
 })
 
-// ── 연결 ──
+// ── Connection ──
 
-test('첫 그림을 그리기 전과 끊긴 뒤에는 정상으로 보이지 않는다', async () => {
+test('does not look healthy before the first picture is drawn or after a disconnect', async () => {
   const { conns, conn } = await setup()
   expect(conn().hostId).toBe('h2')
   expect(state()).toBe('starting')
@@ -193,7 +193,7 @@ test('첫 그림을 그리기 전과 끊긴 뒤에는 정상으로 보이지 않
   expect(state()).toBe('live')
 })
 
-test('12초 조용하면 다시 연결하고, 다시 그리면 정상이 된다', async () => {
+test('reconnects after 12 quiet seconds and is healthy again once it draws', async () => {
   const { conns, conn } = await setup()
   goLive(conn())
   await advance(11_000)
@@ -208,7 +208,7 @@ test('12초 조용하면 다시 연결하고, 다시 그리면 정상이 된다'
   expect(state()).toBe('live')
 })
 
-test('다시 연결 간격은 0.5, 1, 2, 5, 5초이고 그림이 나오면 처음부터 다시 센다', async () => {
+test('reconnect delays are 0.5, 1, 2, 5 and 5 seconds, and start over once a picture appears', async () => {
   const { conns, conn } = await setup()
   const waits = async (ms: number) => {
     const before = conns.length
@@ -223,7 +223,7 @@ test('다시 연결 간격은 0.5, 1, 2, 5, 5초이고 그림이 나오면 처�
   await waits(500)
 })
 
-test('디코더가 그림 없이 세 번 망가지면 멈추고 다시 열기를 보인다', async () => {
+test('stops and shows Reopen after the decoder breaks three times without a picture', async () => {
   const { conns, conn } = await setup()
   const fail = () => {
     act(() => {
@@ -232,7 +232,7 @@ test('디코더가 그림 없이 세 번 망가지면 멈추고 다시 열기를
       FakeDecoder.last.init.error(new Error('x'))
     })
   }
-  // 그림이 나온 뒤의 오류는 새로 센다.
+  // Errors after a picture appears are counted afresh.
   fail()
   await advance(500)
   goLive(conn())
@@ -256,10 +256,10 @@ test.each([
   [SCREEN_CLOSE.disabled, '이 컴퓨터의 화면이 꺼져 있어요. 맥북 Pitter의 설정 > 데몬 · 원격에서 켜세요.'],
   [SCREEN_CLOSE.unavailable, '이 컴퓨터의 화면을 볼 수 없어요. 설정 > 데몬 · 원격에서 Pitter 데몬 연결을 확인하세요.'],
   [4401, '연결이 끊겼어요'],
-])('닫기 코드 %i은 다시 시도하지 않고 이유를 보인다', async (code, text) => {
+])('close code %i is not retried and shows the reason', async (code, text) => {
   const { conns, conn, setHosts } = await setup()
   goLive(conn())
-  // 끄면 요약이 먼저 꺼짐으로 바뀐다.
+  // When turned off, the summary changes to off first.
   if (code !== 4401) setHosts(mini({ state: 'connected', screen: { enabled: false } }))
   act(() => conn().handlers.closed(code))
   expect(screen.getByText(text)).toBeTruthy()
@@ -268,12 +268,12 @@ test.each([
   expect(conns).toHaveLength(1)
 })
 
-test('멈춘 화면은 기기 상태가 바뀌어 화면을 볼 수 있게 되면 한 번만 다시 연결한다', async () => {
+test('a stopped screen reconnects only once when the device state changes so that the screen can be viewed', async () => {
   const { conns, conn, setHosts } = await setup()
   const on = mini()
   setHosts(mini({ state: 'connected', screen: { enabled: false } }))
   act(() => conn().handlers.closed(SCREEN_CLOSE.disabled))
-  // 이 기기의 화면과 상관없는 변화로는 붙지 않는다.
+  // Does not reattach on changes unrelated to this device's screen.
   setHosts(connectedHost({ latencyMs: 3 }), {
     ...mini({ state: 'connected', screen: { enabled: false } }),
     latencyMs: 9,
@@ -283,19 +283,19 @@ test('멈춘 화면은 기기 상태가 바뀌어 화면을 볼 수 있게 되�
   setHosts(on)
   expect(conns).toHaveLength(2)
   expect(state()).toBe('starting')
-  // 서버가 또 거절하면 다시 바뀔 때까지 기다린다.
+  // If the server refuses again, waits until the next change.
   act(() => conn().handlers.closed(SCREEN_CLOSE.unavailable))
   setHosts({ ...on, latencyMs: 11 })
   await advance(60_000)
   expect(conns).toHaveLength(2)
-  // 등록을 풀었다가 다시 했다.
+  // The device was unpaired and paired again.
   setHosts(connectedHost({ id: 'h2' }))
   setHosts(mini({ state: 'connecting' }))
   expect(conns).toHaveLength(2)
   setHosts(on)
   expect(conns).toHaveLength(3)
   goLive(conn())
-  // 보고 있을 때의 변화는 연결을 건드리지 않는다.
+  // Changes while viewing do not touch the connection.
   setHosts(mini({ state: 'disconnected', screen: { enabled: true } }))
   setHosts(on)
   expect(conns).toHaveLength(3)
@@ -303,10 +303,10 @@ test('멈춘 화면은 기기 상태가 바뀌어 화면을 볼 수 있게 되�
 })
 
 test.each([SCREEN_CLOSE.disabled, SCREEN_CLOSE.unavailable])(
-  '요약이 닫기 %i보다 먼저 켜짐으로 와도 한 번 다시 붙고, 또 거절당하면 멈춘다',
+  'reattaches once even if the summary turns on before close %i, and stops when refused again',
   async (code) => {
     const { conns, conn, setHosts } = await setup()
-    // 요약(꺼짐→켜짐)이 먼저 오고, 닫기가 나중에 온다.
+    // The summary (off→on) comes first and the close comes later.
     setHosts(mini({ state: 'connected', screen: { enabled: false } }))
     setHosts(mini())
     act(() => conn().handlers.closed(code))
@@ -317,13 +317,13 @@ test.each([SCREEN_CLOSE.disabled, SCREEN_CLOSE.unavailable])(
     await advance(60_000)
     expect(conns).toHaveLength(2)
     expect(state()).toBe(code === SCREEN_CLOSE.disabled ? 'disabled' : 'unavailable')
-    // 멈춘 화면에서 다시 열기를 보인다.
+    // Shows Reopen on the stopped screen.
     fireEvent.click(screen.getByRole('button', { name: '다시 열기' }))
     expect(conns).toHaveLength(3)
   },
 )
 
-test('정상으로 끄면 닫기가 요약보다 먼저 와도 재시도는 한 번이고 disabled로 끝난다', async () => {
+test('on a normal turn-off, retries once and ends as disabled even if the close comes before the summary', async () => {
   const { conns, conn, setHosts } = await setup()
   act(() => conn().handlers.closed(SCREEN_CLOSE.disabled))
   await advance(0)
@@ -335,14 +335,14 @@ test('정상으로 끄면 닫기가 요약보다 먼저 와도 재시도는 한 
   expect(state()).toBe('disabled')
 })
 
-test('멈춘 화면이 꺼짐·사용 불가이면 다시 열기를 보인다', async () => {
+test('shows Reopen when a stopped screen is off or unavailable', async () => {
   const { conn, setHosts } = await setup()
   setHosts(mini({ state: 'connected', screen: { enabled: false } }))
   act(() => conn().handlers.closed(SCREEN_CLOSE.disabled))
   expect(screen.getByRole('button', { name: '다시 열기' })).toBeTruthy()
 })
 
-test('탭이나 문서가 가려지면 release를 보내고 닫고, 다시 보이면 새로 연결한다', async () => {
+test('sends release and closes when the tab or document is hidden, and reconnects when visible again', async () => {
   const { conns, setActive } = await setup()
   goLive(conns[0]!)
   setActive(false)
@@ -361,7 +361,7 @@ test('탭이나 문서가 가려지면 release를 보내고 닫고, 다시 보�
   expect(conns).toHaveLength(3)
 })
 
-test('다시 연결을 기다리다 가려지거나 닫히면 더 시도하지 않는다', async () => {
+test('stops trying when hidden or closed while waiting to reconnect', async () => {
   const { conns, conn, setActive, close } = await setup()
   act(() => conn().handlers.closed(1006))
   setActive(false)
@@ -375,14 +375,14 @@ test('다시 연결을 기다리다 가려지거나 닫히면 더 시도하지 �
   expect(conns).toHaveLength(2)
 })
 
-test('StrictMode에서도 열린 연결은 하나다', async () => {
+test('keeps a single open connection even in StrictMode', async () => {
   const { conns, conn } = await setup({ strict: true })
   expect(conns.filter((c) => !c.closed)).toEqual([conn()])
   goLive(conn())
   expect(state()).toBe('live')
 })
 
-test('H.264를 풀 수 없으면 연결하지 않고 알린다', async () => {
+test('reports that H.264 cannot be decoded instead of connecting', async () => {
   const { conns, setHosts } = await setup({ deps: {} })
   expect(screen.getByText('이 브라우저에서는 컴퓨터 화면을 볼 수 없어요.')).toBeTruthy()
   setHosts(mini({ state: 'disconnected' }))
@@ -391,23 +391,23 @@ test('H.264를 풀 수 없으면 연결하지 않고 알린다', async () => {
   expect(conns).toHaveLength(0)
 })
 
-// ── 서버가 알린 오류 ──
+// ── Errors reported by the server ──
 
-test('화면 권한이 없으면 검은 화면 대신 설정 이름을 보인다', async () => {
+test('shows the setting name instead of a black screen when screen permission is missing', async () => {
   const { conns, conn } = await setup()
   goLive(conn())
   act(() => {
     conn().handlers.frame(delta)
     conn().handlers.status({ type: 'status', state: 'error', code: 'no_screen_permission' })
   })
-  // 디코더에 남아 있던 옛 그림은 세지 않는다.
+  // Old pictures left in the decoder are not counted.
   draw()
   expect(screen.getByRole('button', { name: '다시 열기' })).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe(
     '그 컴퓨터에서 화면 기록을 허용해야 해요. 시스템 설정 > 개인정보 보호 및 보안 > 화면 및 시스템 오디오 녹음에서 krill Screen을 켜세요.',
   )
   expect(conn().closed).toBe(false)
-  // 허용하면 같은 연결에서 되살아난다.
+  // Once allowed, it recovers on the same connection.
   act(() => conn().handlers.status(live))
   expect(state()).toBe('starting')
   picture(conn())
@@ -415,7 +415,7 @@ test('화면 권한이 없으면 검은 화면 대신 설정 이름을 보인다
   expect(conns).toHaveLength(1)
 })
 
-test('화면 앱이 거듭 멈추면 알리고, 다시 열기가 새로 연결한다', async () => {
+test('reports when the screen app keeps stopping, and Reopen makes a new connection', async () => {
   const { conns, conn } = await setup()
   goLive(conn())
   act(() => conn().handlers.status({ type: 'status', state: 'error', code: 'helper_failed' }))
@@ -426,7 +426,7 @@ test('화면 앱이 거듭 멈추면 알리고, 다시 열기가 새로 연결�
   expect(conns).toHaveLength(2)
 })
 
-test('보는 중에 화면 앱이 다시 뜨면 새 그림이 나올 때까지 정상으로 보이지 않는다', async () => {
+test('does not look healthy until a new picture appears when the screen app restarts during viewing', async () => {
   const { conn } = await setup()
   goLive(conn())
   act(() => conn().handlers.status({ type: 'status', state: 'starting' }))
@@ -436,10 +436,10 @@ test('보는 중에 화면 앱이 다시 뜨면 새 그림이 나올 때까지 �
   expect(state()).toBe('live')
 })
 
-test('화면 앱이 다시 뜨기 전에 받은 그림이 늦게 나와도 정상으로 보이지 않는다', async () => {
+test('does not look healthy when a picture received before the screen app restarted comes out late', async () => {
   const { conn } = await setup()
   goLive(conn())
-  // 두 장이 디코더 안에 있는 채로 앱이 다시 뜬다.
+  // The app restarts with two pictures inside the decoder.
   act(() => {
     conn().handlers.frame(delta)
     conn().handlers.frame(delta)
@@ -456,7 +456,7 @@ test('화면 앱이 다시 뜨기 전에 받은 그림이 늦게 나와도 정�
   expect(state()).toBe('live')
 })
 
-test('모니터가 켜지는 동안(starting) 새로 받은 그림은 센다', async () => {
+test('counts pictures newly received while the monitor turns on (starting)', async () => {
   const { conn } = await setup()
   goLive(conn())
   act(() => {
@@ -471,7 +471,7 @@ test('모니터가 켜지는 동안(starting) 새로 받은 그림은 센다', a
   expect(state()).toBe('live')
 })
 
-test('오류 뒤에 늦게 나온 그림은 다시 연결 간격을 되돌리지 않는다', async () => {
+test('a late picture after an error does not reset the reconnect delay', async () => {
   const { conns, conn } = await setup()
   act(() => conn().handlers.closed(1006))
   await advance(500)
@@ -489,9 +489,9 @@ test('오류 뒤에 늦게 나온 그림은 다시 연결 간격을 되돌리지
   expect(conns).toHaveLength(3)
 })
 
-// ── 입력 ──
+// ── Input ──
 
-test('화면에 초점이 있으면 Cmd+W와 Ctrl+`가 원격으로만 간다', async () => {
+test('Cmd+W and Ctrl+` go only to the remote when the screen has focus', async () => {
   const fake = fakeClient({ hosts: [connectedHost(), mini()], trees: { h1: sampleTree } })
   const store = createPitterStore(fake.client)
   const openTerminal = vi.spyOn(store, 'openTerminal')
@@ -524,14 +524,14 @@ test('화면에 초점이 있으면 Cmd+W와 Ctrl+`가 원격으로만 간다', 
     { type: 'key', code: 'Backquote', down: false, mods: 2 },
     { type: 'key', code: 'KeyW', down: true, mods: 8 },
   ])
-  // 초점이 없으면 Pitter의 단축키다.
+  // Without focus they are Pitter shortcuts.
   act(() => pane().blur())
   expect(screen.queryByText('입력이 이 컴퓨터로 가요')).toBeNull()
   fireEvent.keyDown(document.body, { key: '`', code: 'Backquote', ctrlKey: true })
   expect(openTerminal).toHaveBeenCalledOnce()
 })
 
-test('조작할 수 없으면 키를 가로채지 않고, 다시 연결하는 동안에는 가로챈다', async () => {
+test('does not intercept keys when control is not possible, but does while reconnecting', async () => {
   const { conn, setHosts } = await setup()
   const onWindow = vi.fn()
   window.addEventListener('keydown', onWindow)
@@ -539,7 +539,7 @@ test('조작할 수 없으면 키를 가로채지 않고, 다시 연결하는 �
   const accent = () => pane().style.border.includes('--accent')
   try {
     act(() => pane().focus())
-    // 여는 중: 막지만 입력이 간다고 하지 않는다.
+    // Opening: blocks keys but does not claim that input goes through.
     expect(closeTab()).toBe(false)
     expect(accent()).toBe(false)
     goLive(conn())
@@ -550,7 +550,7 @@ test('조작할 수 없으면 키를 가로채지 않고, 다시 연결하는 �
     expect(accent()).toBe(false)
     expect(onWindow).not.toHaveBeenCalled()
     await advance(500)
-    // 보기 전용.
+    // View only.
     goLive(conn(), { ...live, canControl: false })
     expect(closeTab()).toBe(true)
     expect(accent()).toBe(false)
