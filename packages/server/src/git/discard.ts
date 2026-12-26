@@ -6,17 +6,17 @@ import type { OrcaDeps } from '../orca/orca-deps.js'
 
 type Git = OrcaDeps['git']
 
-/** 확인한 뒤 고른 파일이 바뀌었다. 버리지 않았다. */
+/** A chosen file changed after it was reviewed. Nothing was discarded. */
 export class DiscardChanged extends Error {
   constructor(readonly files: DiscardableChange[]) {
-    super('확인한 뒤 파일이 바뀌었다.')
+    super('The file changed after it was reviewed.')
   }
 }
 
 const same = (a: Pick<GitChange, 'path' | 'area'>, b: Pick<GitChange, 'path' | 'area'>) =>
   a.path === b.path && a.area === b.area
 
-/** 버릴 수 있는 변경과 지금 상태(token). 풀지 않은 충돌은 뺀다. */
+/** Changes that can be discarded, and the current state (token). Unresolved conflicts are left out. */
 export async function discardable(git: Git, conn: OrcaConnection, worktreeId: string): Promise<DiscardableChange[]> {
   const changes = (await git.status(conn, worktreeId)).changes.filter((c) => !c.conflict)
   const contents = await hashContents(git, conn, worktreeId, changes)
@@ -26,7 +26,7 @@ export async function discardable(git: Git, conn: OrcaConnection, worktreeId: st
   }))
 }
 
-/** 고른 변경이 모두 확인한 그대로일 때만 버린다. kept는 스테이지에서 내리기만 한 파일이다. */
+/** Discards only if every chosen change is exactly as reviewed. kept are files that were only unstaged. */
 export async function discard(
   git: Git,
   conn: OrcaConnection,
@@ -39,7 +39,7 @@ export async function discard(
   return await git
     .discard(conn, worktree, {
       paths: chosen.filter((c) => c.area !== 'staged').map((c) => c.path),
-      // orca는 이름 바꾸기를 옛 경로 지우기와 새 경로 더하기로 나눠 본다.
+      // orca sees a rename as deleting the old path and adding the new one.
       stagedPaths: staged.flatMap((c) => (c.status === 'R' && c.oldPath ? [c.path, c.oldPath] : [c.path])),
     })
     .catch((e: unknown) => {

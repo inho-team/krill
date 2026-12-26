@@ -4,7 +4,7 @@ import { readHtml } from './html.js'
 import { readPdf } from './pdf.js'
 import { Unreadable, type ReadJob, type ReadResult } from './types.js'
 
-/** 꺼낸 글의 길이 한도(글자). 펼친 CSV가 이보다 길 수 있다. */
+/** Length limit of the extracted text (characters). An expanded CSV can be longer than this. */
 const TEXT_MAX = 50_000_000
 
 export async function read(job: ReadJob): Promise<ReadResult> {

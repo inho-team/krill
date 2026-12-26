@@ -18,7 +18,7 @@ import { useFolder } from './use-folder.js'
 const osPath = window.pitter?.filePath
 const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
 
-/** 저장한 서버의 파일. 왼쪽은 Pitter가 켜진 컴퓨터, 오른쪽은 서버다. */
+/** Files on a saved server. The left is the computer running Pitter, the right is the server. */
 export function FilesPane({ store, tab }: { store: PitterStore; tab: FilesTab }) {
   const { t } = useI18n()
   const failure = useFailureText()
@@ -54,7 +54,7 @@ export function FilesPane({ store, tab }: { store: PitterStore; tab: FilesTab })
     await store.withFiles(id, (files) => files.createTransfer(q))
     await store.watchTransfers()
   }
-  /** 먼저 세어 보고, 겹치는 이름이 있으면 한 번에 묻는다. */
+  /** Counts first and, if names clash, asks about them all at once. */
   const transfer = (from: Side, paths: string[], into?: string) => {
     const target = (from === 'local' ? remote : local).listing?.path
     if (!target || !paths.length) return
@@ -95,7 +95,7 @@ export function FilesPane({ store, tab }: { store: PitterStore; tab: FilesTab })
       { label: t('rf.download'), disabled: !local.listing, run: () => transfer('remote', pathsOf('remote', picked)) },
       { ...create, line: true },
       ...(single ? [{ label: t('rf.rename'), run: () => setDialog({ kind: 'rename', entry: first }) }] : []),
-      // 링크의 권한을 바꾸면 가리키는 파일의 권한이 바뀐다.
+      // Changing a link's permissions changes those of the file it points to.
       ...(single && first.mode !== undefined && (first.kind === 'file' || first.kind === 'dir')
         ? [{ label: t('rf.mode'), run: () => setDialog({ kind: 'mode', entry: first, mode: first.mode! }) }]
         : []),
@@ -114,12 +114,12 @@ export function FilesPane({ store, tab }: { store: PitterStore; tab: FilesTab })
     onDrop: (e: DragEvent, into?: string) => {
       const held = dragged.current
       if (held) return transfer(held.side, held.paths, into)
-      // 다른 앱에서 끌어온 것 가운데 이 컴퓨터에 파일이 없는 것은 뺀다.
+      // Leaves out items dragged from other apps that have no file on this computer.
       transfer('local', [...e.dataTransfer.files].map((f) => osPath?.(f) ?? '').filter(Boolean), into)
     },
   })
   const showMenu = (items: MenuItem[], x: number, y: number, keyboard: boolean) => setMenu({ items, x, y, keyboard })
-  // 다른 기기에서 보면 왼쪽은 보고 있는 기기가 아니다.
+  // Viewed from another device, the left side is not the viewing device.
   const here = t(sessionToken() ? 'rf.thisComputer' : 'rf.hostComputer')
 
   return (
@@ -190,7 +190,7 @@ export function FilesPane({ store, tab }: { store: PitterStore; tab: FilesTab })
   )
 }
 
-/** 전송이 끝나면 넣은 쪽 폴더를 다시 읽는다. */
+/** When a transfer ends, rereads the folder on the receiving side. */
 function useReloadWhenDone(transfers: Transfer[], reloadLocal: () => void, reloadRemote: () => void) {
   const done = useRef<Set<string>>(undefined)
   useEffect(() => {

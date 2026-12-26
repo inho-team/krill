@@ -8,7 +8,7 @@ import { expect, onTestFinished, test } from 'vitest'
 
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 
-test('고른 스킨은 앱을 다시 켜도 남고 창은 처음부터 그 색이다', async () => {
+test('the chosen skin stays after a restart, and the window has its color from the start', async () => {
   const userData = mkdtempSync(join(tmpdir(), 'pitter-skin-test-'))
   onTestFinished(() => rmSync(userData, { recursive: true, force: true, maxRetries: 5 }))
   const open = async () => {
@@ -36,7 +36,7 @@ test('고른 스킨은 앱을 다시 켜도 남고 창은 처음부터 그 색�
 
   const second = await open()
   try {
-    // 화면 코드가 돌기 전에도 창 바탕은 지난번 색이다.
+    // Even before the screen code runs, the window background is the last color.
     expect(await second.ground()).toBe(SKIN_COLORS.purple.dark.canvas)
     await second.win.waitForSelector('.titlebar-left', { timeout: 30_000 })
     expect(await second.win.evaluate(() => document.documentElement.dataset.skin)).toBe('purple')

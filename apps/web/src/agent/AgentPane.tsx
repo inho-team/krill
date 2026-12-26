@@ -34,7 +34,7 @@ import { useStick } from './use-stick.js'
 
 const emptyView: AgentView = { items: [], working: false }
 
-/** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 736 대화 목록 + 컴포저. */
+/** Agent tab body (01-design-mockup section 4.2): a centered 736 conversation list plus the composer. */
 export function AgentPane({
   store,
   tab,
@@ -44,12 +44,12 @@ export function AgentPane({
   store: PitterStore
   tab: AgentTab
   active: boolean
-  /** 모바일 화면(5.3절): padding 16, 간격 18, 14px. */
+  /** Mobile screen (section 5.3): padding 16, gap 18, 14px. */
   mobile?: boolean
 }) {
   const { t } = useI18n()
   const { hostId, sessionId, worktreeId } = tab
-  // 기록이 없는 대화도 첫 스냅샷이 도착하면 연결이 끝난 상태다.
+  // A conversation without history is also connected once its first snapshot arrives.
   const { settings, loaded } = usePitterSettings()
   const tree = usePitter(store, (s) =>
     worktreeId ? s.trees[hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === worktreeId) : undefined,
@@ -91,7 +91,7 @@ export function AgentPane({
   const earlier = useRef<HTMLButtonElement>(null)
   const fill = useRef({ pages: 0, height: 0 })
   const log = useRef<HTMLDivElement>(null)
-  // 사용자가 위로 올려 읽는 중이면 새 항목이 오거나 그림이 커져도 끌어내리지 않는다.
+  // While the user has scrolled up to read, new items or growing images do not pull the view down.
   const stick = useStick(scroller, log)
 
   useEffect(() => {
@@ -157,14 +157,14 @@ export function AgentPane({
 
   useLayoutEffect(() => stick.settle(), [stick, view, active])
 
-  // 모델 버튼에 id 대신 이름을 쓰려고, 세션이 생기면 옵션을 한 번 읽어 둔다.
+  // Reads the options once when a session appears, so the model button can show a name instead of an id.
   useEffect(() => connection.current?.setSuggestions(wantsSuggestions), [wantsSuggestions])
   const tabId = tab.id
   useEffect(() => {
     if (offline || (!sessionId && !menuOpen)) return
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
-    // 새 세션을 열기 전에는 호스트가 모델 목록을 준비하는 동안 빈 결과가 올 수 있다.
+    // Before a new session opens, the host may return an empty result while it prepares the model list.
     const load = async (attempt: number) => {
       try {
         const o = await store.agentOptions(tabId)
@@ -262,7 +262,7 @@ export function AgentPane({
               text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
             },
           ]
-        : // 새 대화로 시작하기 전의 비서 대화도 안내를 뺀다. 글이 바뀌지 않으면 같은 값을 써서 다시 그리지 않는다.
+        : // Also strips the guidance from an assistant conversation that has not started afresh. If the text is unchanged, reuses the same value to avoid a redraw.
           view.items.map((i) => {
             const text = i.kind === 'user' && i.text ? visibleRequest(i.text) : i.text
             return text === i.text ? i : { ...i, text }

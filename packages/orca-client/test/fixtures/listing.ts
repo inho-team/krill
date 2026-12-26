@@ -1,5 +1,5 @@
-// 실제 orca 1.4.310 응답(out/observed/, 커밋 안 함)의 모양을 따라 만든 가짜 값.
-// 실제 응답에는 작업 경로·터미널 제목·원격 주소 같은 개인정보가 많아 그대로 커밋하지 않는다.
+// Fake values modeled on the shape of real orca 1.4.310 responses (out/observed/, not committed).
+// Real responses contain a lot of personal info, such as work paths, terminal titles and remote addresses, so they are not committed as is.
 export const repoListFixture = {
   repos: [
     {

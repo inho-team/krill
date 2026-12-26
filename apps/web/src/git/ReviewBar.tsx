@@ -15,12 +15,12 @@ type Props = {
   worktree: WorktreeRef
   git: GitView
   touch?: boolean | undefined
-  /** 이 화면의 커밋 메시지 칸 id. */
+  /** The id of this screen's commit message field. */
   commitField: string
   onOpened?: (() => void) | undefined
 }
 
-/** 커밋 그래프 위의 검토 도구: PR과 검사, 보낼 메모. */
+/** Review tools above the commit graph: the PR and checks, and notes to send. */
 export function ReviewTools(p: Props) {
   return (
     <>
@@ -30,7 +30,7 @@ export function ReviewTools(p: Props) {
   )
 }
 
-/** 만들 수 없는 이유. PR이 있는지 확인하지 못했으면 그것이 먼저다. */
+/** Why it cannot be created. If it is unknown whether a PR exists, that comes first. */
 function why(t: Translate, s: ReviewStatus): string {
   if (s.block === 'unknown' && s.lookup === 'unavailable') return t('pr.block.lookup')
   return s.block ? t(`pr.block.${s.block}`) : t('pr.none')

@@ -19,14 +19,14 @@ type Props = {
   checkUpdates?: boolean
   openTerminals: number
   notify(e: unknown): void
-  /** 이 컴퓨터의 주소를 앱의 브라우저로 연다. */
-  /** hostId: 그 주소의 localhost가 가리키는 기기. */
+  /** Opens an address on this computer in the app's browser. */
+  /** hostId: the device that the address's localhost refers to. */
   onOpenUrl(url: string, hostId?: string): void
-  /** 워크트리의 이름(저장소 포함). 모르면 undefined. */
+  /** The worktree's name (with its repository). undefined if unknown. */
   nameOf(hostId: string, worktreeId: string): string | undefined
 }
 
-/** 상태 줄 오른쪽: 절전 방지, 리소스, 포트, 에이전트 업데이트, Pitter 새 버전. */
+/** Right side of the status bar: keep awake, resources, ports, agent updates, new Pitter version. */
 export function MachineTools(p: Props) {
   const connected = p.hosts.filter((h) => h.state === 'connected')
   return (
@@ -40,7 +40,7 @@ export function MachineTools(p: Props) {
   )
 }
 
-/** 데스크톱 앱(preload)이 줄 때만 쓴다. 브라우저와 폰에는 없다. */
+/** Used only when the desktop app (preload) provides it. Absent in browsers and phones. */
 function AwakeTool({ notify }: Pick<Props, 'notify'>) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -90,7 +90,7 @@ function AwakeTool({ notify }: Pick<Props, 'notify'>) {
   )
 }
 
-/** 기기마다 한 묶음. 읽는 중이거나 읽지 못했으면 그렇게 알린다. */
+/** One group per device. Says so while loading or when it could not be read. */
 function PerHost<T>(p: {
   hosts: HostSummary[]
   readings: Record<string, Reading<T>>
@@ -113,7 +113,7 @@ function PerHost<T>(p: {
   })
 }
 
-/** macOS처럼 1024로 나눈 값을 GB·MB로 적는다. */
+/** Shows values divided by 1024 as GB and MB, like macOS. */
 export const sizeText = (bytes: number) =>
   bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)}GB` : `${Math.round(bytes / 1024 ** 2)}MB`
 
@@ -132,7 +132,7 @@ function ResourcesTool({ client, hosts, openTerminals, nameOf }: Props) {
       <p>{t('machine.terminals', { count: openTerminals })}</p>
       <PerHost hosts={hosts} readings={readings}>
         {(r, h) => {
-          // orca는 코어 하나를 100으로 센다. 컴퓨터 전체를 100으로 바꿔 보인다.
+          // orca counts one core as 100. Converts so that the whole computer is 100.
           const cpu = (n: number) => Math.round(n / Math.max(1, r.cores))
           const percent = Math.round(r.memory.percent)
           const memory = t('machine.memory', {
@@ -302,7 +302,7 @@ function PortsTool({ client, hosts, notify, onOpenUrl, nameOf }: Props) {
   )
 }
 
-/** 올릴 것이 있을 때만 보인다. 누르기 전에는 아무것도 실행하지 않는다. */
+/** Shown only when there is something to upgrade. Nothing runs until it is pressed. */
 function UpdatesTool({ client, hosts, notify, onOpenUrl }: Props) {
   const { t } = useI18n()
   const { readings, read } = useMachine(
@@ -330,7 +330,7 @@ function UpdatesTool({ client, hosts, notify, onOpenUrl }: Props) {
         })
         await read(h.id)
       } catch (e) {
-        // 연결이 끊기거나 잠금을 풀지 않았다. 남은 것을 이어서 하지 않는다.
+        // Disconnected or not unlocked. Does not go on with the rest.
         notify(e)
         break
       }

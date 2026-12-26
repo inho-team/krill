@@ -18,7 +18,7 @@ const { UnexpectedOrcaResponse } = await import('../src/expect-shape.js')
 
 const ID = '7d0e1c2a-0000-4000-8000-000000000001'
 const ok = (result: unknown) => () => ({ id: 'x', ok: true, result })
-const failed = (code: string) => () => ({ id: 'x', ok: false, error: { code, message: '이유' } })
+const failed = (code: string) => () => ({ id: 'x', ok: false, error: { code, message: 'reason' } })
 const thrown = (code: string, data?: unknown) => () => {
   throw Object.assign(new Error('ws://secret'), { code, data })
 }
@@ -27,30 +27,30 @@ const accepted = (delivery: string) =>
     status: 'accepted',
     receipt: { v: 1, kind: 'chat', orcaSessionId: 's-1', requestId: ID, delivery, chat: {} },
   })
-const send = () => sendToAgent({}, { id: 's-1', text: '안녕', requestId: ID })
+const send = () => sendToAgent({}, { id: 's-1', text: 'hello', requestId: ID })
 
 beforeEach(() => {
   calls.length = 0
 })
 
-describe('보내기', () => {
+describe('sending', () => {
   test.each([
     ['admitted_queued', 'queued'],
     ['admitted_submitted', 'submitted'],
-  ])('%s → %s, 요청 ID를 붙인다', async (from, to) => {
+  ])('%s → %s, with the request ID', async (from, to) => {
     reply = accepted(from)
     expect(await send()).toEqual({ sessionId: 's-1', delivery: to })
     expect(calls).toEqual([
       {
         method: 'agent.send',
-        params: { id: 's-1', text: '안녕' },
+        params: { id: 's-1', text: 'hello' },
         opts: { requestId: ID, timeoutMs: 30_000, capabilities },
       },
     ])
   })
 
-  test('채팅의 거부와 orca의 확실한 거부는 그 코드의 오류다', async () => {
-    reply = ok({ status: 'refused', code: 'agent_session_closed', message: '닫힘' })
+  test('a chat refusal and a certain orca refusal are errors with that code', async () => {
+    reply = ok({ status: 'refused', code: 'agent_session_closed', message: 'closed' })
     await expect(send()).rejects.toMatchObject({ name: 'SendRefused', code: 'agent_session_closed' })
     for (const code of ['agent_unknown', 'request_mismatch', 'invalid_argument', 'method_not_found']) {
       reply = failed(code)
@@ -61,13 +61,13 @@ describe('보내기', () => {
     }
   })
 
-  test('채팅을 지원하지 않는다는 거부는 보내기 전에 나온다', async () => {
+  test('the refusal that chat is not supported comes before sending', async () => {
     const code = 'structured_agent_session_unsupported'
     reply = () => ({ id: 'x', ok: false, error: { code: 'runtime_error', message: code, data: { refusal: { code } } } })
     expect(await send().catch((x: unknown) => x)).toBeInstanceOf(OrcaRpcError)
   })
 
-  test('도착했는지 모르면 SendOutcomeUnknown, 주소는 담지 않는다', async () => {
+  test('SendOutcomeUnknown if delivery is unknown, without the address', async () => {
     for (const r of [
       failed('operation_unknown'),
       failed('runtime_error'),
@@ -81,19 +81,19 @@ describe('보내기', () => {
     }
   })
 
-  test('모르는 접수 방식은 메서드를 밝혀 실패한다', async () => {
+  test('an unknown delivery kind fails and names the method', async () => {
     reply = accepted('later')
     await expect(send()).rejects.toThrow(UnexpectedOrcaResponse)
     await expect(send()).rejects.toThrow(/agent\.send/)
   })
 
-  test('보내기 전에 시간이 지났으면 원래 오류다', async () => {
+  test('if time ran out before sending, it is the original error', async () => {
     reply = thrown('runtime_timeout', { requestSent: false })
     expect(await send().catch((x: unknown) => x)).not.toBeInstanceOf(SendOutcomeUnknown)
   })
 })
 
-describe('기다리기', () => {
+describe('waiting', () => {
   const wait = () => waitForAgent({}, { requestId: ID, timeoutMs: 1000 })
 
   test.each([
@@ -122,8 +122,8 @@ describe('기다리기', () => {
       { status: 'fenced', reason: 'x' },
     ],
     [
-      { status: 'refused', reason: 'send_refused', message: '닫힘' },
-      { status: 'refused', reason: 'send_refused: 닫힘' },
+      { status: 'refused', reason: 'send_refused', message: 'closed' },
+      { status: 'refused', reason: 'send_refused: closed' },
     ],
   ])('%j', async (from, to) => {
     reply = ok({ requestId: ID, orcaSessionId: 's-1', ...from })
@@ -135,53 +135,53 @@ describe('기다리기', () => {
     })
   })
 
-  test('모르는 상태는 메서드를 밝혀 실패한다', async () => {
+  test('an unknown state fails and names the method', async () => {
     reply = ok({ requestId: ID, status: 'sleeping' })
     await expect(wait()).rejects.toThrow(UnexpectedOrcaResponse)
     await expect(wait()).rejects.toThrow(/agent\.wait/)
   })
 })
 
-describe('읽기', () => {
+describe('reading', () => {
   const read = () => readAgent({}, { id: 's-1', limit: 5 })
   const result = (entries: unknown[]) =>
     ok({ orcaSessionId: 's-1', kind: 'terminal', agent: null, source: 'transcript', entries, limited: true })
 
-  test('항목을 바꾸고, 글에 접힌 도구는 글 뒤에 편다', async () => {
+  test('converts items, and puts tools folded into a text after that text', async () => {
     reply = result([
-      { kind: 'message', role: 'user', text: '질문', shortened: true },
-      { kind: 'message', role: 'assistant', text: '답', tools: [{ name: 'Bash', state: 'completed' }] },
+      { kind: 'message', role: 'user', text: 'question', shortened: true },
+      { kind: 'message', role: 'assistant', text: 'answer', tools: [{ name: 'Bash', state: 'completed' }] },
       { kind: 'message', role: 'assistant', text: '', tools: [{ name: 'Read' }] },
       { kind: 'tool', name: 'Edit', state: 'running' },
-      { kind: 'approval', text: '실행?', pending: true },
-      { kind: 'error', text: '끊김' },
+      { kind: 'approval', text: 'run?', pending: true },
+      { kind: 'error', text: 'disconnected' },
     ])
     expect(await read()).toEqual({
       kind: 'terminal',
       limited: true,
       entries: [
-        { kind: 'message', role: 'user', text: '질문', shortened: true },
-        { kind: 'message', role: 'assistant', text: '답', shortened: false },
+        { kind: 'message', role: 'user', text: 'question', shortened: true },
+        { kind: 'message', role: 'assistant', text: 'answer', shortened: false },
         { kind: 'tool', name: 'Bash', state: 'completed', shortened: false },
         { kind: 'tool', name: 'Read', state: null, shortened: false },
         { kind: 'tool', name: 'Edit', state: 'running', shortened: false },
-        { kind: 'approval', text: '실행?', pending: true, shortened: false },
-        { kind: 'error', text: '끊김', shortened: false },
+        { kind: 'approval', text: 'run?', pending: true, shortened: false },
+        { kind: 'error', text: 'disconnected', shortened: false },
       ],
     })
     expect(calls[0]).toMatchObject({ method: 'agent.read', params: { id: 's-1', limit: 5 }, opts: { capabilities } })
   })
 
-  test('모르는 항목은 메서드를 밝혀 실패한다', async () => {
+  test('an unknown item fails and names the method', async () => {
     reply = result([{ kind: 'video', text: 'x' }])
     await expect(read()).rejects.toThrow(/agent\.read/)
   })
 })
 
-describe('빈 채팅', () => {
+describe('empty chat', () => {
   const create = () => createEmptyAgentSession({}, { sessionId: `krill-${ID}`, worktreeId: 'r::/p', agent: 'claude' })
 
-  test('정한 ID로, 첫 메시지 없이 만든다', async () => {
+  test('creates it with the given ID and no first message', async () => {
     reply = ok({ ok: true, fence: 1, value: { sessionId: `krill-${ID}` } })
     await create()
     const { method, params } = calls[0]!
@@ -190,7 +190,7 @@ describe('빈 채팅', () => {
     expect(params).not.toHaveProperty('firstMessage')
   })
 
-  test('응답을 잃으면 SendOutcomeUnknown, 거부는 그 코드', async () => {
+  test('SendOutcomeUnknown if the response is lost, and the code if refused', async () => {
     reply = thrown('runtime_timeout')
     await expect(create()).rejects.toThrow(SendOutcomeUnknown)
     reply = ok({ ok: false, refusal: { code: 'agent_not_installed', message: 'x' } })

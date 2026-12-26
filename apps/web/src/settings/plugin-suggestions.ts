@@ -50,7 +50,7 @@ export async function syncSuggestions(host: string, page: PluginPage, signal: Ab
       const raw: unknown = JSON.parse(localStorage.getItem(key(host)) ?? '{}')
       if (raw && typeof raw === 'object') options = rules.normalizePluginFileTypeSuggestionSettings({ ...raw })
     } catch {
-      /* 비공개 창에서는 현재 창에만 보관한다. */
+      /* In a private window, kept only in the current window. */
     }
   }
   const catalog = official(page)

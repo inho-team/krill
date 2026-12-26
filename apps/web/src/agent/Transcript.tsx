@@ -24,7 +24,7 @@ export function Transcript({ scroller, log, items, stick, mobile, children, repl
   const { t } = useI18n()
   const local = useRef<Navigation | null>(null)
   const navigation = navigationRef ?? local
-  // 가상 목록에서 코드가 화면 밖으로 나가도 줄바꿈 선택을 유지한다.
+  // Keeps the line wrap choice even when code scrolls out of view in the virtual list.
   const [wrappedCode] = useState(() => new Set<string>())
   const viewport = useMemo(
     () => ({ scroller, navigation, reply, settle: stick.settle, wrappedCode }),

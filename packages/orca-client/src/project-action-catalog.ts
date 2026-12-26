@@ -32,14 +32,14 @@ export async function discoverActionMenu(
   thinking: Record<string, string> | undefined,
 ): Promise<ActionMenu> {
   const { agent, id } = query
-  if (!base.dynamic || base.agent !== agent) throw new Error('기기 조회를 지원하지 않는 에이전트입니다.')
+  if (!base.dynamic || base.agent !== agent) throw new Error('This agent does not support querying the device.')
   const { agents } = await orcaLaunchPreferences.get(conn)
-  if (!agents.some((a) => a.enabled && a.id === agent)) throw new Error('기기에서 사용할 수 없는 에이전트입니다.')
+  if (!agents.some((a) => a.enabled && a.id === agent)) throw new Error('This agent cannot be used on the device.')
   const { worktrees } = await listWorktrees(conn, id)
   const candidates = worktrees.filter((w) => w.repoId === id && w.id)
   const target = candidates.find((w) => w.isMain) ?? candidates[0]
   if (!target || worktrees.filter((w) => w.id === target.id).length !== 1)
-    throw new Error('프로젝트의 작업 공간을 확인하세요.')
+    throw new Error('Check the workspace of the project.')
   const reply = await callOrca(
     conn,
     'git.discoverCommitMessageModels',
@@ -47,7 +47,7 @@ export async function discoverActionMenu(
     response,
     { timeoutMs: 75000 },
   )
-  if (!reply.success || reply.capability.id !== agent) throw new Error('기기에서 모델 목록을 확인하지 못했습니다.')
+  if (!reply.success || reply.capability.id !== agent) throw new Error('Could not get the model list from the device.')
   if (reply.catalogOrigin !== 'probe') return { ...base, origin: 'spec' }
   const ids = new Set<string>()
   const models = reply.models.flatMap((m) => {
@@ -64,6 +64,6 @@ export async function discoverActionMenu(
       },
     ]
   })
-  if (!models.length) throw new Error('기기에서 선택 가능한 모델을 찾지 못했습니다.')
+  if (!models.length) throw new Error('No selectable model was found on the device.')
   return { ...base, origin: 'probe', models }
 }

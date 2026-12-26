@@ -8,17 +8,17 @@ type TunnelEntry = { promise: Promise<OrcaTunnel>; tunnel?: OrcaTunnel; users: S
 export type DeviceTunnelsOptions = {
   deps: Pick<OrcaDeps, 'openTunnel' | 'adb'>
   connection: (hostId: string) => OrcaConnection
-  /** 쓰던 터널이 우리가 닫지 않았는데 끊겼다. */
+  /** A tunnel in use dropped without us closing it. */
   onLost: (tunnel: OrcaTunnel) => void
 }
 
-/** 호스트마다 orca 터널 하나를 기기 화면·목록·끄기가 나눠 쓴다. 마지막 쓰는 곳이 놓으면 닫는다. */
+/** Device screens, the list and turning off share one orca tunnel per host. It closes when the last user lets go. */
 export class DeviceTunnels {
   private readonly tunnels = new Map<string, TunnelEntry>()
 
   constructor(private readonly opts: DeviceTunnelsOptions) {}
 
-  /** 그 호스트의 터널을 빌린다. 다 쓰면 같은 user로 release한다. */
+  /** Borrows that host's tunnel. Release it with the same user when done. */
   acquire(hostId: string, user: object): Promise<OrcaTunnel> {
     let e = this.tunnels.get(hostId)
     if (e?.tunnel?.closed) {
@@ -60,7 +60,7 @@ export class DeviceTunnels {
     if (entry.tunnel) this.opts.onLost(entry.tunnel)
   }
 
-  /** 목록·끄기처럼 잠깐 adb를 쓸 때. 쓰는 세션이 없으면 끝나고 터널을 닫는다. */
+  /** For brief use of adb, as in listing and turning off. If no session is using the tunnel, it is closed afterwards. */
   async withAdb<T>(hostId: string, run: (adb: DeviceAdb) => Promise<T>): Promise<T> {
     const user = {}
     try {
@@ -71,7 +71,7 @@ export class DeviceTunnels {
     }
   }
 
-  /** 서버 종료: 쓰는 곳이 남아 있어도 모두 닫는다. */
+  /** Server shutdown: closes everything even if some are still in use. */
   closeAll(): void {
     for (const e of this.tunnels.values()) {
       e.closing = true

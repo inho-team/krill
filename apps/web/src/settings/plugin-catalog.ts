@@ -4,7 +4,7 @@ import type { PluginPage } from '@pitter/protocol'
 export type CatalogSource = PluginPage['catalogs'][number]
 const limit = 4 * 1024 * 1024
 
-// 공개 GitHub 저장소만 브라우저에서 직접 읽는다. 저장소 주소나 JSON 안의 URL을 요청 대상으로 쓰지 않는다.
+// Reads only public GitHub repositories directly from the browser. Never uses a repository address or a URL inside the JSON as a request target.
 export function publicCatalogBase({ url, ref }: CatalogSource) {
   const match =
     /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([a-z0-9-]+)\/([a-z0-9._-]+?)(?:\.git)?\/?$/i.exec(

@@ -29,11 +29,11 @@ const ChunkShape = z
   .passthrough()
   .refine((r) => Buffer.byteLength(r.contentBase64, 'base64') === r.bytesRead, {
     path: ['bytesRead'],
-    message: 'contentBase64의 길이와 다르다',
+    message: 'does not match the length of contentBase64',
   })
-/** 미리보기로 읽은 구간. version은 파일이 바뀌면 달라진다. */
+/** A range read for a preview. version changes when the file changes. */
 export type DocChunk = { bytes: Uint8Array; size: number; version: string }
-/** denied: 문서의 폴더 밖이라 따로 허락해야 한다. update: 그 기기의 orca가 미리보기 읽기를 모른다. */
+/** denied: outside the document's folder, so it needs separate permission. update: the device's orca does not know preview reads. */
 export type DocRefusal = 'denied' | 'too_large' | 'missing' | 'changed' | 'update'
 const DocChunkShape = z
   .object({ contentBase64: z.string(), size: z.number(), mtimeMs: z.number(), ctimeMs: z.number() })
@@ -45,9 +45,9 @@ const DOC_REFUSALS: [RegExp, DocRefusal][] = [
   [/changed while it was loading/, 'changed'],
 ]
 
-/** orca가 한 번에 주는 바이트의 상한. */
+/** Maximum number of bytes orca gives at once. */
 export const FILE_CHUNK_BYTES = 512 * 1024
-/** orca는 없는 파일과 폴더를 코드 없이 문구로만 알린다. */
+/** orca reports missing files and folders only by message, without a code. */
 const NO_FILE = /ENOENT|Not a regular file/
 
 const OkShape = z.object({ ok: z.literal(true) }).passthrough()
@@ -82,16 +82,16 @@ const SearchShape = z
     truncated: z.boolean(),
   })
   .passthrough()
-/** orca가 한 번에 주는 이름 찾기 결과의 상한. */
+/** Maximum number of name search results orca gives at once. */
 const FIND_LIMIT = 32
-/** 기기의 rg가 정규식을 읽지 못했을 때의 문구. */
+/** The message when the device's rg could not read the regular expression. */
 const BAD_PATTERN = /regex parse error|regex could not be compiled/
-/** 한 화면에서 훑을 만큼만 받는다. 넘으면 truncated다. */
+/** Receives only as much as can be scanned on one screen. Beyond that it is truncated. */
 const MATCH_LIMIT = 500
-/** Windows의 orca는 찾기 결과를 \\로 준다. 다른 응답처럼 /로 맞춘다. */
+/** orca on Windows gives search results with \\. Changed to / like other responses. */
 const slashes = (path: string) => path.replaceAll('\\', '/')
 
-/** orca는 이미 있는 이름을 코드 없이 문구로만 알린다. */
+/** orca reports an existing name only by message, without a code. */
 const unlessExists = (done: Promise<unknown>): Promise<ChangeFileResult> =>
   done.then(
     () => ({ state: 'done' }),
@@ -101,12 +101,12 @@ const unlessExists = (done: Promise<unknown>): Promise<ChangeFileResult> =>
     },
   )
 
-/** 이 기능이 있는 orca만 그 사이 바뀐 파일과 UTF-8이 아닌 파일을 스스로 거절한다. 없으면 저장하지 않는다. */
+/** Only orca versions with this feature refuse files that changed in the meantime or are not UTF-8. Without it, nothing is saved. */
 export const SAFE_WRITE_CAPABILITY = 'files.write.identical-noop.v1'
 
 /**
- * 파일을 바꾸는 요청. 닿았는지 모르면 SendOutcomeUnknown이다.
- * orca는 원격에서 온 요청에 워크트리가 있는 곳을 밝히게 한다. 읽기처럼 그 기기에 있는 워크트리만 다룬다.
+ * A request that changes files. SendOutcomeUnknown if delivery is unknown.
+ * orca makes remote requests state where the worktree is. As with reads, only worktrees on that device are handled.
  */
 const change = <T>(conn: OrcaConnection, method: string, worktreeId: string, params: object, shape: z.ZodType<T>) =>
   callOrca(conn, method, { worktree: `id:${worktreeId}`, expectedExecutionHostId: 'local', ...params }, shape, {
@@ -115,7 +115,7 @@ const change = <T>(conn: OrcaConnection, method: string, worktreeId: string, par
     throw e instanceof OrcaRpcError || e instanceof UnexpectedOrcaResponse ? e : transportError(method, e)
   })
 
-/** 워크트리 파일. 저장은 읽은 뒤 바뀌지 않았을 때만 하는 files.writeIfUnchanged로만 한다. */
+/** Worktree files. Saving uses only files.writeIfUnchanged, which writes only if the file has not changed since it was read. */
 export const orcaFiles = {
   list: async (conn: OrcaConnection, worktreeId: string, path: string): Promise<FileEntry[]> =>
     (await callOrca(conn, 'files.readDir', { worktree: `id:${worktreeId}`, relativePath: path }, DirShape)).map(
@@ -126,18 +126,18 @@ export const orcaFiles = {
     try {
       r = await callOrca(conn, 'files.read', { worktree: `id:${worktreeId}`, relativePath: path }, ReadShape)
     } catch (e) {
-      // orca는 바이너리 파일을 읽지 않고 binary_file로 거절한다.
+      // orca does not read binary files and refuses them with binary_file.
       if (e instanceof OrcaRpcError && e.message.includes('binary_file'))
         return { path, content: '', truncated: false, size: 0, binary: true }
       throw e
     }
     const file = { path: r.relativePath, content: r.content, truncated: r.truncated, size: r.byteLength }
     if (r.truncated) return file
-    // 읽지 못한 바이트는 U+FFFD로 온다. 원래 글을 알 수 없으므로 고치지 않는다.
+    // Unreadable bytes arrive as U+FFFD. The original text is unknown, so it is not edited.
     if (r.content.includes('\uFFFD')) return { ...file, locked: 'encoding' }
     return { ...file, version: orca.getDiskBaselineSignature(r.content) }
   },
-  // 실행 명령과 대상 패턴은 Orca가 해당 프로젝트에서 직접 읽는다.
+  // Orca reads the command to run and the target patterns directly from the project.
   format: async (
     conn: OrcaConnection,
     worktreeId: string,
@@ -154,12 +154,12 @@ export const orcaFiles = {
       ]),
     )
     if (result.kind === 'formatted' && a.content.trim() && !result.text.trim())
-      throw new Error('포맷터가 빈 글을 반환했습니다.')
+      throw new Error('The formatter returned empty text.')
     return result
   },
   /**
-   * 파일의 한 구간을 바이트 그대로 읽는다. 이미지·PDF·영상과 큰 글의 뒷부분에 쓴다.
-   * length는 FILE_CHUNK_BYTES까지다. 파일이 없거나 폴더면 undefined다.
+   * Reads a range of a file as raw bytes. Used for images, PDFs, videos and the later parts of large text.
+   * length is at most FILE_CHUNK_BYTES. undefined if the file does not exist or is a folder.
    */
   chunk: async (
     conn: OrcaConnection,
@@ -178,8 +178,8 @@ export const orcaFiles = {
     return { bytes: Buffer.from(r.contentBase64, 'base64'), size: r.size }
   },
   /**
-   * 미리보는 문서와 그것이 쓰는 파일의 한 구간. entry의 폴더(워크트리의 맨 위면 entry만)와 roots 안의 파일만 준다.
-   * 심볼릭 링크로 밖을 가리키는 것까지 그 기기가 직접 확인해 거절한다.
+   * A range of a previewed document or a file it uses. Gives only files in entry's folder (only entry itself if it is at the worktree root) and in roots.
+   * That device itself checks and refuses anything outside, including symbolic links that point outside.
    */
   docChunk: async (
     conn: OrcaConnection,
@@ -210,7 +210,7 @@ export const orcaFiles = {
       throw e
     }
   },
-  /** version을 읽은 뒤 바뀌지 않았을 때만 쓴다. 같은 글을 다시 보내도 결과가 같다. */
+  /** Writes only if the file has not changed since version was read. Sending the same text again gives the same result. */
   write: async (
     conn: OrcaConnection,
     worktreeId: string,
@@ -235,12 +235,12 @@ export const orcaFiles = {
       ? { state: 'saved', version: orca.getWrittenContentDiskSignature(a.content) }
       : { state: 'conflict', reason: r.diskConflict }
   },
-  /** 없는 폴더는 함께 만든다. */
+  /** Missing folders are created too. */
   create: (conn: OrcaConnection, worktreeId: string, path: string): Promise<ChangeFileResult> =>
     unlessExists(change(conn, 'files.createFile', worktreeId, { relativePath: path }, OkShape)),
   rename: (conn: OrcaConnection, worktreeId: string, a: { from: string; to: string }): Promise<ChangeFileResult> =>
     unlessExists(change(conn, 'files.rename', worktreeId, { oldRelativePath: a.from, newRelativePath: a.to }, OkShape)),
-  /** 휴지통을 거치지 않는다. folder가 아니면 폴더를 지우지 않는다. */
+  /** Does not go through the trash. Does not delete a folder unless folder is set. */
   remove: async (conn: OrcaConnection, worktreeId: string, a: { path: string; folder: boolean }): Promise<void> => {
     await change(conn, 'files.delete', worktreeId, { relativePath: a.path, recursive: a.folder }, OkShape)
   },

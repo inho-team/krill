@@ -13,11 +13,11 @@ type Found = { path: string; match?: TextMatch }
 type Result = { key: string; items: Found[]; truncated: boolean; badPattern?: true; error?: string }
 
 const PLAIN: Options = { caseSensitive: false, wholeWord: false, regex: false }
-/** 입력이 멎고 찾기까지 기다리는 시간(ms). 내용 찾기는 저장소를 모두 훑어 더 기다린다. */
+/** The wait between the end of typing and the search (ms). Content search scans the whole repository, so it waits longer. */
 const WAIT_MS = { name: 80, text: 250 }
 const flat = (r: FoundText): Found[] => r.files.flatMap((f) => f.matches.map((match) => ({ path: f.path, match })))
 
-/** 파일 찾기(⌘P)와 내용 찾기(⌘⇧F). 새로 입력하면 앞 찾기를 끊는다. */
+/** Find files (⌘P) and find in content (⌘⇧F). New input cancels the previous search. */
 export function FindDialog(p: {
   client: PitterClient
   worktree: WorktreeRef
@@ -29,14 +29,14 @@ export function FindDialog(p: {
   const { t } = useI18n()
   const { client, mode, onClose } = p
   const { hostId, worktreeId } = p.worktree
-  // 찾은 곳을 열고 돌아와 다음 것을 고를 수 있게 찾던 글을 기억한다.
+  // Remembers the search text so that, after opening a match, one can come back and pick the next.
   const [query, setQuery] = useKept(client, p.worktree, `find-${mode}`, '')
   const [options, setOptions] = useKept(client, p.worktree, 'find-options', PLAIN)
   const [result, setResult] = useState<Result>()
   const [picked, setPicked] = useState({ key: '', i: 0 })
   const field = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  /** 답이 오기 전에 Enter를 눌렀다. 답이 오면 첫 결과를 연다. */
+  /** Enter was pressed before the answer arrived. Opens the first result when it does. */
   const wanted = useRef('')
   const latest = useRef(p)
   useEffect(() => {
@@ -86,7 +86,7 @@ export function FindDialog(p: {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  // 찾는 동안에는 앞 결과를 흐리게 남긴다. 다른 방식의 결과는 보이지 않는다.
+  // Keeps the previous results dimmed while searching. Results of the other mode are not shown.
   const shown = !blank && result && JSON.parse(result.key)[0] === mode ? result : undefined
   const busy = !blank && result?.key !== key
   const items = shown?.items ?? []

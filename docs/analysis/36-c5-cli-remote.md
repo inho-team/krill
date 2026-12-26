@@ -1,59 +1,59 @@
-# C5 krill 명령·스킬(다른 기기) 점검 결과
+# C5 krill command and skill (other devices) check results
 
-- 날짜: 2026-12-20
-- 설계: [2026-12-20-krill-cli-remote-design.md](../superpowers/specs/2026-12-20-krill-cli-remote-design.md)
-- 계획: [2026-12-20-krill-cli-remote.md](../superpowers/plans/2026-12-20-krill-cli-remote.md)
-- 브랜치: `c5-cli-remote`
-- 상태: 맥미니와 파일서버에 설치해 확인함
+- Date: 2026-12-20
+- Design: [2026-12-20-krill-cli-remote-design.md](../superpowers/specs/2026-12-20-krill-cli-remote-design.md)
+- Plan: [2026-12-20-krill-cli-remote.md](../superpowers/plans/2026-12-20-krill-cli-remote.md)
+- Branch: `c5-cli-remote`
+- Status: installed and checked on the remote Mac and the Windows host
 
-## 만든 것
+## What was built
 
-- **설치**: 설정의 기기 줄에서 **krill 명령 설치**를 누르면 macOS용과 Windows용 한 줄이 나온다. 그 기기의 터미널에서 실행하면 명령과 스킬 네 개가 놓인다.
-- **접속**: 등록이나 살아 있는 코드가 있을 때만 47803을 열고 `tailscale serve` 47844로 테일넷에 내보낸다.
-- **권한**: 조회·티켓·메시지는 모든 기기, 에이전트 시작과 터미널은 자기 기기만 된다. 설정의 스위치로 푼다. 브라우저 명령은 안 된다.
-- **업데이트**: 맥북의 버전이 다르면 표준 오류로 알리고, `krill update`로 바꾼다.
+- **Install**: pressing **Install krill command** in a device row in settings gives one line for macOS and one for Windows. Running it in a terminal on that device installs the command and four skills.
+- **Access**: 47803 is opened only when there is a registration or a live code, and published to the tailnet on 47844 with `tailscale serve`.
+- **Permissions**: lookups, tickets and messages work on every device; starting agents and terminals only on its own device. A switch in settings lifts this. Browser commands do not work.
+- **Update**: if the version on the local Mac differs, it says so on standard error, and `krill update` switches to it.
 
-## 구현하며 찾아 고친 것
+## Found and fixed while building
 
-- 앱을 켤 때마다 등록이 모두 지워졌다. 연결 목록이 아직 빈 때 "krill에서 지운 기기"로 봤다. 저장된 기기로 따진다.
-- krill이 Tailscale보다 먼저 켜지면 등록된 기기가 붙지 못했다. 30초마다 다시 해 본다.
-- 마지막 기기를 해제하면 문이 닫혀 그 기기는 맥북이 꺼진 것으로 알았다. 안내에 해제됐을 가능성을 넣었다.
+- Every app start deleted all registrations. While the connection list was still empty, they were taken for "devices deleted from krill". It now goes by the stored devices.
+- If krill started before Tailscale, registered devices could not connect. It now tries again every 30 seconds.
+- Removing the last device closed the port, so that device thought the local Mac was off. The message now mentions that it may have been removed.
 
-## 검토에서 고친 것
+## Fixed in review
 
-- 맥북이 잠들었을 때 조회와 티켓 명령이 "10초 안에 답하지 않았다"만 알렸다. Node의 연결 제한보다 먼저 포기해서다.
-- Windows의 기본 실행 정책에서는 설치가 끝나도 `krill.ps1`이 실행되지 않는다. 이제 설치 전에 확인하고 푸는 법을 알린다. 정책을 대신 바꾸지는 않는다.
-- `krill update`가 열려 있는 실행 파일까지 다시 써서 Git Bash에서 실패할 수 있었다. 내용이 같으면 그대로 둔다.
+- With the local Mac asleep, lookup and ticket commands said only that there was no answer within 10 seconds, because they gave up before the connection limit in Node.
+- With the default execution policy on Windows, `krill.ps1` does not run even after installation. It is now checked before installing, with instructions for allowing it. It does not change the policy for you.
+- `krill update` rewrote even an executable that was open and could fail in Git Bash. If the contents are the same, it is left alone.
 
-## 실제 기기에서 고친 것
+## Fixed on real devices
 
-- PowerShell 창에서 오류 문구가 보이지 않고 종료 코드만 남았다. 창 프로그램인 Orca의 표준 오류를 실행 파일이 이어 받아 다시 내게 했다. 설치 스크립트도 같다. cmd와 Git Bash는 처음부터 보였다.
+- In a PowerShell window the error text was not shown and only the exit code remained. The executable now takes the standard error of Orca, which is a windowed program, and prints it again. The install script does the same. cmd and Git Bash showed it from the start.
 
-## 시험
+## Tests
 
-| 시험 | 결과 |
+| Test | Result |
 | --- | --- |
-| `pnpm check` 항목 | 통과. main을 합친 뒤 protocol 42, cli 211, orca-client 169, server 471, web 365, desktop 97, browser 50, daemon 129. cli의 Windows 전용 2개는 맥에서 건너뜀 |
-| 앱 빌드와 서명 확인 | 통과 |
-| 임시 서버와 임시 홈(한글·공백 경로)에서 설치 스크립트부터 실행 | 통과. 조회, `update`, 맥북에서 실행 거부, 스위치를 켠 뒤 허용을 확인했고 실제 홈은 바뀌지 않았다. 인증서와 Tailscale은 가짜를 썼다 |
-| 답하지 않는 주소로 접속 | 통과. 10.7초 뒤 맥북을 확인하라고 알린다 |
-| 설정 화면(설치 명령, 등록 시각, 스위치, 해제, 다시 설치) | 통과. 설치한 앱에서 직접 눌러 확인했다 |
-| 맥미니 | 통과. 설치, 조회, 자기 터미널, 맥북 세션과 주고받기, 맥북에서 시작·터미널 거부, 스위치를 켠 뒤 허용, 끈 뒤 거부, 해제 뒤 거부, 다시 설치 |
-| 파일서버 | 통과. PowerShell·cmd·Git Bash에서 한글 출력과 종료 코드, PowerShell과 Git Bash에서 한글 메시지(표준 입력, `/tmp` 파일)와 맥북 터미널 거부 |
-| `krill update` | 통과. 앱을 바꾼 뒤 두 기기에서 알림이 나오고 새 버전으로 바뀌었다 |
-| Claude 실제 확인 | 통과. 맥미니의 새 세션이 `krill-workspaces`와 `krill-terminals`를 골랐다. 부탁한 이가 다른 에이전트라 터미널은 열지 않았다 |
-| 실행 정책이 막힌 Windows | 실제 기기로는 확인하지 못했다(파일서버는 이미 `RemoteSigned`). Windows CI에서 흉내 내 확인한다 |
-| Codex 실제 확인 | 아직(사용 한도, 12월 22일 08:13 이후) |
+| `pnpm check` items | Passed. After merging main: protocol 42, cli 211, orca-client 169, server 471, web 365, desktop 97, browser 50, daemon 129. The 2 Windows-only cli tests are skipped on the Mac |
+| App build and signature check | Passed |
+| Running from the install script on, with a temporary server and temporary home (path with Korean and spaces) | Passed. Lookups, `update`, refusal to run on the local Mac and permission after turning on the switch were confirmed, and the real home did not change. The certificate and Tailscale were fakes |
+| Connecting to an address that does not answer | Passed. After 10.7 seconds it says to check the local Mac |
+| Settings screen (install command, registration time, switch, removal, reinstall) | Passed. Checked by pressing them in the installed app |
+| Remote Mac | Passed. Install, lookups, its own terminals, exchanging messages with a session on the local Mac, refusal to start agents or terminals on the local Mac, permission after turning on the switch, refusal after turning it off, refusal after removal, reinstall |
+| Windows host | Passed. Korean output and exit codes in PowerShell, cmd and Git Bash; Korean messages in PowerShell and Git Bash (standard input, a `/tmp` file) and refusal of terminals on the local Mac |
+| `krill update` | Passed. After the app was replaced, both devices showed the notice and changed to the new version |
+| Check with real Claude | Passed. A new session on the remote Mac picked `krill-workspaces` and `krill-terminals`. It did not open a terminal because the request came from another agent |
+| Windows with a restrictive execution policy | Not confirmed on a real device (the Windows host is already `RemoteSigned`). It is simulated in Windows CI |
+| Check with real Codex | Not yet (usage limit, after December 22 08:13) |
 
-## 뒤에 고친 것
+## Fixed later
 
-- 설치 명령을 만들 때마다 Tailscale에 다시 묻는다. 꺼졌으면 이유를 알리고, 기기 이름이 바뀌었으면 새 주소로 다시 연다.
-- 47803을 다른 프로그램이 쓰면 설정에 그 이유를 보인다.
-- krill 브라우저가 막는 자기 포트에 47803을 넣었다.
-- `krill.cmd`는 실행과 끝내기를 한 줄에 둔다. 업데이트가 이 파일을 바꿔도 종료 코드가 유지된다.
-- 명령의 출력을 받는 쪽이 먼저 닫혀도(`| head`) 오류를 쏟지 않고 할 일을 마친다.
-- Windows의 설치 시험은 Orca처럼 창 프로그램인 Electron으로 돈다.
+- Tailscale is asked again every time an install command is made. If it is off, the reason is given; if the device name changed, it opens again with the new address.
+- If another program uses 47803, settings show that reason.
+- 47803 was added to the krill ports that the krill browser blocks.
+- `krill.cmd` runs and exits on one line, so the exit code is kept even if an update replaces the file.
+- If the receiver of a command's output closes first (`| head`), it finishes its work without a flood of errors.
+- The Windows install tests run with Electron, a windowed program like Orca.
 
-## 남은 것
+## Remaining
 
-- 기기 이름이 바뀌기 전에 설치한 기기는 옛 주소를 쓰므로 다시 설치해야 한다.
+- A device installed before its device name changed uses the old address, so it has to be installed again.

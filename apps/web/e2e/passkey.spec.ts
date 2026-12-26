@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline'
 import { expect, test } from '@playwright/test'
 import { E2E_TOKEN } from './real-env.js'
 
-// 실제 Pitter 서버와 Chromium 가상 인증기로 본 Face ID·지문 흐름(원격 동등화 설계 7절).
+// The Face ID and fingerprint flow with a real Pitter server and Chromium's virtual authenticator (remote parity design section 7).
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 const PIN = '482913'
 let dir: string
@@ -43,7 +43,10 @@ const mac = (path: string, method: string, body?: object) =>
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
 
-test('PIN으로 풀어 등록하고, 다시 잠긴 뒤에는 Face ID·지문으로 푼다', async ({ page, context }) => {
+test('unlocks with a PIN to register, then unlocks with Face ID or a fingerprint after locking again', async ({
+  page,
+  context,
+}) => {
   expect((await mac('/admin-lock/pin', 'PUT', { pin: PIN })).status).toBe(200)
   const { code } = (await (await mac('/remote/code', 'POST')).json()) as { code: string }
   const cdp = await context.newCDPSession(page)
@@ -82,7 +85,7 @@ test('PIN으로 풀어 등록하고, 다시 잠긴 뒤에는 Face ID·지문으�
   await page.getByRole('button', { name: 'Use Face ID or fingerprint next time' }).tap()
   await expect(page.getByRole('button', { name: 'Add phone' })).toBeVisible()
 
-  // 앱을 새로 연 것처럼 해제 토큰을 지운다.
+  // Clears the unlock token, as if the app were opened afresh.
   await page.evaluate(() => sessionStorage.clear())
   await manage()
   await page.getByRole('button', { name: 'Unlock with Face ID or fingerprint' }).tap()

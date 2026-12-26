@@ -7,7 +7,7 @@ import type { BrowserAct, BrowserFound } from '@pitter/protocol'
 import { afterAll, beforeAll, expect } from 'vitest'
 import { startSite } from './site.js'
 
-// 내 탭의 도구를 빌드한 앱에서 확인한다. 앱이 붙인 화면과 페이지를 실제로 놓은 채로 본다.
+// Checks the tools of my tabs in the built app, with the app's own screen and pages actually placed.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 declare global {
   var pageTitled: (title: string) => Electron.WebContents
@@ -21,8 +21,8 @@ beforeAll(async () => {
   site = await startSite()
   dir = mkdtempSync(join(tmpdir(), 'krill-browser-tools-'))
   app = await electron.launch({
-    // 사이트별 규칙을 이 컴퓨터의 시험 서버로 확인한다.
-    // 카메라와 마이크가 없는 CI에서는 권한을 묻기도 전에 없다고 답하므로 가짜 장치를 둔다.
+    // Check per-site rules with a test server on this computer.
+    // CI without a camera or microphone answers that there is none before asking for permission, so use fake devices.
     args: [
       main,
       '--lang=en',
@@ -31,12 +31,12 @@ beforeAll(async () => {
     ],
     env: { ...process.env, PITTER_USER_DATA: join(dir, 'data'), PITTER_TEST_HIDDEN: '1' },
   })
-  // 듣는 곳이 없으면 Playwright가 페이지의 창을 먼저 닫아 버린다.
+  // Without a listener, Playwright closes the page's dialog first.
   app.context().on('dialog', () => {})
   win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
   await app.evaluate(({ app: a }, d) => a.setPath('downloads', d), dir)
-  // 앞 시험이 제목이 같은 탭을 남긴다. 창에 놓인 것을 먼저 고른다.
+  // Earlier tests leave tabs with the same title. Choose the one placed in the window first.
   await app.evaluate(({ BrowserWindow, webContents }) => {
     globalThis.pageTitled = (title) => {
       const placed = BrowserWindow.getAllWindows().flatMap((w) =>
@@ -45,7 +45,7 @@ beforeAll(async () => {
       return [...placed, ...webContents.getAllWebContents()].find((w) => w?.getTitle() === title)!
     }
   })
-  // 앱이 세션에 건 권한 처리기를 받아 둔다. 숨긴 창에서는 전체 화면 요청의 결과가 페이지에 오지 않는다.
+  // Keep the permission handler the app set on the session. In a hidden window the result of a full screen request does not reach the page.
   await app.evaluate(({ session }) => {
     const proto = Object.getPrototypeOf(session.defaultSession) as Electron.Session
     const set = proto.setPermissionRequestHandler
@@ -63,7 +63,7 @@ afterAll(async () => {
 
 export const page = (id: string) =>
   app.evaluate((_e, i) => globalThis.pitterBrowser.snapshot().pages.find((p) => p.id === i), id)
-/** 탭을 열어 화면이 놓을 때까지 기다린다. */
+/** Opens a tab and waits until the screen places it. */
 export async function open(url: string): Promise<string> {
   const id = await app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, url)
   await win.locator(`[data-tab="browser-${id}"] [role=tab]`).click()
@@ -96,8 +96,8 @@ export const bounds = (title: string) =>
     return undefined
   }, title)
 export const info = async () =>
-  JSON.parse(await run<string>('도구', 'info()')) as [number, number, number, boolean, boolean]
-/** 제목으로 페이지를 찾으므로 같은 페이지를 남기지 않는다. */
+  JSON.parse(await run<string>('Tools', 'info()')) as [number, number, number, boolean, boolean]
+/** Pages are found by title, so do not leave the same page behind. */
 export const shut = (id: string) =>
   app.evaluate((_e, i) => {
     if (globalThis.pitterBrowser.myPage(i)) globalThis.pitterBrowser.closePage(i)

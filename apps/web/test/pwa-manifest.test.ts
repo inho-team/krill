@@ -5,7 +5,7 @@ import { expect, test } from 'vitest'
 const root = join(import.meta.dirname, '..')
 const pub = (f: string) => join(root, 'public', f)
 
-/** PNG IHDR의 너비·높이. */
+/** Width and height from the PNG IHDR. */
 function pngSize(file: string): [number, number] {
   const b = readFileSync(file)
   expect(b.subarray(1, 4).toString()).toBe('PNG')
@@ -42,7 +42,7 @@ test('index.html links manifest, apple icon and safe-area viewport', () => {
   expect(html).toContain('name="theme-color" content="#111827"')
 })
 
-test('화면 안의 틀은 다른 주소로 가지 못한다(채팅 그림)', () => {
+test('a frame inside the screen cannot go to another address (chat images)', () => {
   const html = readFileSync(join(root, 'index.html'), 'utf8')
   expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />`)
 })

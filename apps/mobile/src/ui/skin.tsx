@@ -50,7 +50,7 @@ export function SkinCard() {
   )
 }
 
-/** 머리, 목록, 본문, 단추의 색을 그 자리에 놓은 작은 화면. */
+/** Small screen with the head, body, and button colors in place. */
 function Preview({ colors }: { colors: Palette }) {
   const line = (color: string, width: number) => (
     <View style={{ height: 3, width, borderRadius: 2, backgroundColor: color }} />
@@ -67,12 +67,8 @@ function Preview({ colors }: { colors: Palette }) {
         overflow: 'hidden',
       }}
     >
-      <View style={{ height: 9, backgroundColor: colors.brandBar }} />
+      <View style={{ height: 14, backgroundColor: colors.headBar }} />
       <View style={{ flex: 1, flexDirection: 'row' }}>
-        <View style={{ width: 22, padding: 4, gap: 4, backgroundColor: colors.brandSide }}>
-          {line(colors.brandInk, 13)}
-          {line(colors.brandMuted, 9)}
-        </View>
         <View style={{ flex: 1, padding: 4, gap: 4 }}>
           {line(colors.strong, 26)}
           {line(colors.accentText, 14)}

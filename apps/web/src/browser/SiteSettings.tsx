@@ -12,7 +12,7 @@ const label = (kind: string, t: Translate) => {
   return known ? t(`browser.permission.${known}`) : t('browser.permission.app', { app: kind.slice(4) })
 }
 
-/** 사이트마다 답한 권한을 보고 바꾼다. 보던 사이트는 답한 적이 없어도 모두 보인다. */
+/** Views and changes the permissions answered per site. The current site shows all of them even if never answered. */
 export function SiteSettings({
   api,
   url,
@@ -21,7 +21,7 @@ export function SiteSettings({
 }: {
   api: PitterClient['browser']
   url: string
-  /** 쿠키와 데이터를 지울 프로필. */
+  /** The profile whose cookies and data will be cleared. */
   profile: string | undefined
   onClose(): void
 }) {

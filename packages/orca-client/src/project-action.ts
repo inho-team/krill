@@ -33,7 +33,7 @@ function read(input: unknown[], { id, action }: ProjectActionQuery) {
   const matches = input.filter((r) => z.object({ id: z.literal(id) }).safeParse(r).success)
   const row = project.safeParse(matches[0])
   if (matches.length !== 1 || !row.success || row.data.kind === 'folder' || row.data.hiddenAt != null)
-    throw new Error('Git 프로젝트를 확인하세요.')
+    throw new Error('Check the Git project.')
   const ai = row.data.sourceControlAi ?? {}
   const recipe = ai.actionOverrides?.[action] ?? {}
   const instruction = ai.instructionsByOperation?.[action]?.trim()
@@ -66,9 +66,9 @@ export function projectActionMethods(readRepos: (conn: OrcaConnection) => Promis
   async function actionCatalog(conn: OrcaConnection, input: ActionCatalogQuery) {
     const q = ActionCatalogQuery.parse(input)
     const { state, ai, host } = read(await readRepos(conn), q)
-    if (q.revision !== state.revision) throw new Error('기기의 Git 설정이 바뀌었습니다. 다시 불러오세요.')
+    if (q.revision !== state.revision) throw new Error('The Git settings on the device have changed. Reload them.')
     const base = state.menus?.find((m) => m.agent === q.agent)
-    if (!base || host.startsWith('ssh:')) throw new Error('이 프로젝트에서는 모델 목록을 조회할 수 없습니다.')
+    if (!base || host.startsWith('ssh:')) throw new Error('The model list cannot be queried for this project.')
     return discoverActionMenu(conn, q, base, ai.modelOverridesByOperation?.[q.action]?.selectedThinkingByModel)
   }
   return {
@@ -82,32 +82,33 @@ export function projectActionMethods(readRepos: (conn: OrcaConnection) => Promis
       const catalog = edit.verifyCatalog
         ? await actionCatalog(conn, { id, action, revision: edit.revision, agent: fields.agentId! })
         : undefined
-      if (catalog && catalog.origin !== 'probe') throw new Error('계정 모델 목록을 다시 확인하세요.')
+      if (catalog && catalog.origin !== 'probe') throw new Error('Check the account model list again.')
       const { ai, recipe, state, host } = read(await readRepos(conn), edit)
       const validateAgent = async () => {
-        if (edit.revision !== state.revision) throw new Error('기기의 Git 설정이 바뀌었습니다. 다시 불러오세요.')
+        if (edit.revision !== state.revision)
+          throw new Error('The Git settings on the device have changed. Reload them.')
         if (state.boundArgs && fields.agentArgs !== state.fields.agentArgs)
-          throw new Error('구조화된 인수는 Orca에서 변경하세요.')
+          throw new Error('Change structured arguments in Orca.')
         if (
           (fields.agentId !== state.fields.agentId || edit.model) &&
           fields.agentId &&
           state.menus &&
           !state.menus.some((m) => m.agent === fields.agentId)
         )
-          throw new Error('Git 문구 생성을 지원하는 에이전트를 선택하세요.')
+          throw new Error('Choose an agent that supports generating Git text.')
         if (fields.agentId !== state.fields.agentId || edit.model) {
           if (state.boundAgent && fields.agentId !== state.fields.agentId)
-            throw new Error('모델이나 권한이 연결된 에이전트는 Orca에서 변경하세요.')
+            throw new Error('Change agents with a linked model or permission in Orca.')
           if (fields.agentId && !catalog) {
             const { agents } = await orcaLaunchPreferences.get(conn)
             if (fields.agentId === 'custom' || !agents.some((a) => a.id === fields.agentId && a.enabled))
-              throw new Error('기기에서 사용할 수 없는 에이전트입니다.')
+              throw new Error('This agent cannot be used on the device.')
           }
         }
       }
       await validateAgent()
       const updateRecipe = () => {
-        // 다른 작업, 권한, 모델은 기기에서 읽은 값만 보존한다.
+        // Other actions, permissions and models are only preserved as read from the device.
         for (const key of ['agentId', 'commandInputTemplate', 'agentArgs', 'surface'] as const) {
           if (fields[key] === state.fields[key]) continue
           if (fields[key] === undefined) delete recipe[key]
@@ -153,7 +154,7 @@ export function projectActionMethods(readRepos: (conn: OrcaConnection) => Promis
               (edit.model.effort !== undefined &&
                 menu?.models.find((m) => m.id === edit.model?.id)?.effort !== edit.model.effort)))
         )
-          throw new Error('기기에 저장된 작업 설정을 확인할 수 없습니다. 다시 불러오세요.')
+          throw new Error('Cannot confirm the action settings saved on the device. Reload them.')
         return saved
       }
       return verifySaved()

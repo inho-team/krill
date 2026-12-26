@@ -27,14 +27,14 @@ export class WorktreeRefused extends Error {
     super(message)
   }
 }
-/** 확인한 뒤 상태가 바뀌었다. 지우지 않았다. */
+/** The state changed after it was reviewed. Nothing was deleted. */
 export class WorktreeChanged extends Error {
   constructor(readonly check: RemovalCheck) {
-    super('확인한 뒤 워크트리가 바뀌었다.')
+    super('The worktree changed after it was reviewed.')
   }
 }
 
-/** 화면에서 워크트리를 만들고 지운다. */
+/** Creates and deletes worktrees from the screen. */
 export class WorktreeService {
   constructor(
     private readonly hosts: HostsService,
@@ -72,7 +72,10 @@ export class WorktreeService {
         preview.revision !== a.setup.revision ||
         preview.approvedSetupHash !== a.setup.approvedSetupHash
       )
-        throw new WorktreeRefused('bad_request', '준비 명령이 바뀌었거나 확인할 수 없습니다. 다시 검토하세요.')
+        throw new WorktreeRefused(
+          'bad_request',
+          'The setup commands changed or could not be checked. Review them again.',
+        )
     }
     const w = await this.deps.createWorktree(this.hosts.connection(hostId), { ...rest, replay }).catch((e: unknown) => {
       throw settled('worktree.create', e)
@@ -83,13 +86,13 @@ export class WorktreeService {
 
   async pin(hostId: string, worktree: string, pinned: boolean) {
     if (!(await this.hosts.repoOf(hostId, worktree)))
-      throw new WorktreeRefused('not_found', '이 워크트리는 목록에 없다.')
+      throw new WorktreeRefused('not_found', 'This worktree is not in the list.')
     await this.deps.pinWorktree(this.hosts.connection(hostId), worktree, pinned)
     this.hosts.emit('tree', hostId)
     return { pinned }
   }
 
-  /** 병합이 끝나 정리할 수 있는 워크트리. 화면 목록에 있는 것만 준다. */
+  /** Worktrees that are merged and can be cleaned up. Gives only those in the screen's list. */
   async merged(hostId: string): Promise<TidyCandidate[]> {
     const [found, tree] = await Promise.all([
       this.deps.mergedWorktrees(this.hosts.connection(hostId)),
@@ -103,22 +106,25 @@ export class WorktreeService {
     return (await this.check(hostId, await this.removable(hostId, worktreeId))).check
   }
 
-  /** 확인한 상태(token)와 지금이 같을 때만 지운다. */
+  /** Deletes only when the reviewed state (token) equals the current one. */
   async remove(hostId: string, a: RemoveWorktree): Promise<RemovedWorktree> {
     const wt = await this.removable(hostId, a.worktree)
     const { check, head } = await this.check(hostId, wt)
     if (check.token !== a.token) throw new WorktreeChanged(check)
     if (a.merged && (check.changes > 0 || !check.complete || check.branch === null))
-      throw new WorktreeRefused('bad_request', '커밋하지 않은 변경이 있거나 상태를 확인하지 못해 정리하지 않는다.')
+      throw new WorktreeRefused(
+        'bad_request',
+        'Not cleaned up, because there are uncommitted changes or the state could not be checked.',
+      )
     if (needsForce(check, a.deleteBranch, a.merged) && !a.force)
-      throw new WorktreeRefused('bad_request', '사라지는 것이 있어 확인이 필요하다.')
-    // 지운 뒤에는 커밋을 알 수 없어 먼저 적는다. 적지 못하면 지우지 않는다.
+      throw new WorktreeRefused('bad_request', 'Something would be lost, so confirmation is required.')
+    // The commit cannot be known after deletion, so write it down first. If it cannot be written, do not delete.
     if (a.deleteBranch && check.branch !== null && head)
       await this.recordBranch({ hostId, repoId: await this.repoOf(hostId, wt.id), branch: check.branch, head })
     const portsLeft = await this.stopServers(hostId, wt.id)
-    // orca는 데몬 터미널을 모른다. 열어 두면 Windows에서 폴더가 잠긴다.
+    // orca does not know daemon terminals. Left open, they lock the folder on Windows.
     await Promise.all(wt.terminals.filter((x) => isDaemonTerminal(x.id)).map((x) => this.terminals.close(hostId, x.id)))
-    // 폴더에만 있는 파일은 orca가 막지 않는다. 그것만 확인받았으면 force를 빼 orca가 변경을 한 번 더 보게 한다.
+    // orca does not block on files that exist only in the folder. If only those were confirmed, leave out force so orca checks for changes once more.
     const risky = needsForce(
       { ...check, localOnly: { count: 0, samples: [], complete: true } },
       a.deleteBranch,
@@ -130,7 +136,7 @@ export class WorktreeService {
         deleteBranch: a.deleteBranch,
         force: a.force && risky,
       })
-      // 같은 폴더에 다시 만든 워크트리는 id도 같다.
+      // A worktree created again in the same folder has the same id.
       this.notes.dropWorktree(hostId, wt.id)
       return portsLeft.length ? { ...removed, portsLeft } : removed
     } catch (e) {
@@ -140,20 +146,20 @@ export class WorktreeService {
     }
   }
 
-  /** 그 폴더에서 떠 있는 서버. 포트를 읽지 못하면 null이다. */
+  /** Servers running from that folder. null if the ports could not be read. */
   private async servers(hostId: string, worktreeId: string): Promise<MachinePort[] | null> {
     const r = await this.deps.machine.ports(this.hosts.connection(hostId)).catch(() => null)
     if (!r || r.unavailable) return null
     return r.ports.filter((p) => p.kind === 'workspace' && p.owner?.worktreeId === worktreeId)
   }
 
-  /** 폴더를 지워도 남아 떠도는 서버를 먼저 끝낸다. 주인은 orca가 끝내기 직전에 다시 본다. 못 끝낸 포트를 준다. */
+  /** First ends servers that would be left running after the folder is deleted. orca checks the owner again right before ending them. Returns the ports it could not end. */
   private async stopServers(hostId: string, worktreeId: string): Promise<number[]> {
     const conn = this.hosts.connection(hostId)
     const stopped = new Set<number>()
     const left: number[] = []
     for (const p of (await this.servers(hostId, worktreeId)) ?? []) {
-      // 한 프로세스가 포트를 여러 개 열기도 한다.
+      // One process may open several ports.
       if (p.pid !== undefined && stopped.has(p.pid)) continue
       const r =
         p.pid === undefined
@@ -170,12 +176,12 @@ export class WorktreeService {
     return repo?.id ?? ''
   }
 
-  /** 목록에 있고 본 워크트리가 아닌 것만 지울 수 있다. */
+  /** Only worktrees that are in the list and are not the main worktree can be deleted. */
   private async removable(hostId: string, worktreeId: string): Promise<TreeWorktree> {
     const repos = (await this.hosts.tree(hostId)).filter((r) => r.kind !== 'krill')
     const wt = repos.flatMap((r) => r.worktrees).find((w) => w.id === worktreeId)
-    if (!wt) throw new WorktreeRefused('not_found', '이 워크트리는 목록에 없다.')
-    if (wt.isMain) throw new WorktreeRefused('bad_request', '저장소의 본 워크트리는 지울 수 없다.')
+    if (!wt) throw new WorktreeRefused('not_found', 'This worktree is not in the list.')
+    if (wt.isMain) throw new WorktreeRefused('bad_request', "The repository's main worktree cannot be deleted.")
     return wt
   }
 

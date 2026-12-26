@@ -18,13 +18,13 @@ const response = z.object({
 const key = randomBytes(32)
 export function launchDetails(input: unknown, id: string): LaunchDetails {
   const agent = LaunchAgent.parse(id)
-  if (!Object.hasOwn(orca.TUI_AGENT_DISPLAY_NAMES, agent)) throw new Error('지원하지 않는 에이전트입니다.')
+  if (!Object.hasOwn(orca.TUI_AGENT_DISPLAY_NAMES, agent)) throw new Error('Unsupported agent.')
   const { settings: s } = response.parse(input)
   const command = s.agentCmdOverrides?.[agent] ?? ''
   const args = s.agentChoices?.userArgs?.[agent] ?? ''
   const variables = s.environmentNames?.[agent]?.slice().sort() ?? []
   const permission = s.agentPermission
-  // 명령과 인수 원문은 기기에만 두고, 읽은 뒤 다른 화면이 바꾼 설정은 덮어쓰지 않는다.
+  // The original command and arguments stay on the device, and settings another screen changed after reading are not overwritten.
   const revision = createHmac('sha256', key)
     .update(JSON.stringify([agent, command, args, variables, permission]))
     .digest('hex')
@@ -48,7 +48,7 @@ export function launchDetails(input: unknown, id: string): LaunchDetails {
 export function detailMutation(current: LaunchDetails, input: LaunchDetailEdit) {
   const edit = LaunchDetailEdit.parse(input)
   const { agent } = edit
-  if (agent !== current.agent || edit.revision !== current.revision) throw new Error('실행 설정을 다시 불러오세요.')
+  if (agent !== current.agent || edit.revision !== current.revision) throw new Error('Reload the launch settings.')
   switch (edit.kind) {
     case 'defaultPermission':
       if (current.permissions) return { type: 'permission', choice: edit.choice }
@@ -70,7 +70,7 @@ export function detailMutation(current: LaunchDetails, input: LaunchDetailEdit) 
       if (current.variables?.includes(edit.name)) return { type: 'environment-remove', agent, name: edit.name }
       break
   }
-  throw new Error('이 에이전트에서 지원하지 않는 설정입니다.')
+  throw new Error('This agent does not support this setting.')
 }
 export async function details(conn: OrcaConnection, agent: string) {
   return launchDetails(await callOrca(conn, 'settings.getAgentLaunch', undefined, response), agent)
@@ -98,6 +98,6 @@ export async function changeDetails(conn: OrcaConnection, edit: LaunchDetailEdit
         return next.variables && !next.variables.includes(edit.name)
     }
   }
-  if (!matches()) throw new Error('기기에서 변경 결과를 확인할 수 없습니다.')
+  if (!matches()) throw new Error('Cannot confirm the change on the device.')
   return next
 }

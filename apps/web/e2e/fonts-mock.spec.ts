@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-test('글꼴 저장 범위, 실시간 미리보기, 재접속, 영역별 복원을 확인한다', async ({ page }) => {
+test('checks where fonts are saved, live preview, reconnection and restoring each area', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.locator('[data-kind=terminal]').first().click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
@@ -42,7 +42,7 @@ test('글꼴 저장 범위, 실시간 미리보기, 재접속, 영역별 복원�
   await expect(select('Interface base size')).toHaveValue('13')
   await expect(local).toBeChecked()
 })
-test('휴대전화에서 글꼴 설정을 펼치고 글자 크기를 조절한다', async ({ page }) => {
+test('opens font settings on a phone and changes the text size', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()

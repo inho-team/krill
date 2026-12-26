@@ -30,10 +30,10 @@ export function Badge({ count }: { count: number }) {
         borderRadius: 9,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: colors.need,
+        backgroundColor: colors.badgeFill,
       }}
     >
-      <Text kind="caption" allowFontScaling={false} style={{ color: colors.needBg }}>
+      <Text kind="caption" allowFontScaling={false} color="badgeOn">
         {count > 99 ? '99+' : count}
       </Text>
     </View>
@@ -55,7 +55,7 @@ export function Rail() {
         paddingLeft: insets.left,
         paddingTop: SIZES['space.2'],
         gap: SIZES['space.2'],
-        backgroundColor: colors.brandBar,
+        backgroundColor: colors.headBar,
       }}
     >
       {TAB_ITEMS.map(({ name, key, icon }) => {
@@ -78,15 +78,15 @@ export function Rail() {
                     paddingHorizontal: SIZES['space.3'],
                     paddingVertical: SIZES['space.1'],
                     borderRadius: SIZES['radius.control'],
-                    backgroundColor: on || pressed ? colors.brandSelected : undefined,
+                    backgroundColor: on || pressed ? colors.headField : undefined,
                   }}
                 >
                   <View>
-                    <Icon name={icon} color={colors.brandOn} />
+                    <Icon name={icon} color={colors.headOn} solid={on ? colors.headField : undefined} />
                     {count > 0 && <Badge count={count} />}
                   </View>
                 </View>
-                <Text kind="caption" color="brandOn" numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                <Text kind="caption" color="headOn" numberOfLines={1} maxFontSizeMultiplier={1.3}>
                   {t(`tab.${key}`)}
                 </Text>
               </>

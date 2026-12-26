@@ -15,7 +15,7 @@ function rig(settings = new Map<string, unknown>()) {
   }
   let now = 1_000_000
   const acts: string[] = []
-  /** 다음 동작이 할 일. 없으면 바로 성공한다. */
+  /** What the next action does. Without one it succeeds at once. */
   const next: ((a: BrowserPageAction, signal: AbortSignal) => Promise<ActionResult>)[] = []
   const driver: Driver = {
     run: async (a, signal) => {
@@ -23,7 +23,7 @@ function rig(settings = new Map<string, unknown>()) {
       return (await next.shift()?.(a, signal)) ?? { receipt: {} }
     },
     control: async () => {},
-    measure: () => Promise.reject(new Error('재지 않는다')),
+    measure: () => Promise.reject(new Error('not measured')),
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},
@@ -40,45 +40,45 @@ function rig(settings = new Map<string, unknown>()) {
 const code = (c: string) => expect.objectContaining({ code: c })
 const MIN = 60_000
 
-test('같은 세션이나 같은 티켓의 공간만 보여 준다', () => {
+test('shows only the spaces of the same session or the same ticket', () => {
   const { agents } = rig()
-  const a = agents.create({ name: '요금', ticket: 'PIT-1', me: 's1' })
-  const b = agents.create({ name: '문서', me: 's2' })
+  const a = agents.create({ name: 'Plans', ticket: 'PIT-1', me: 's1' })
+  const b = agents.create({ name: 'Docs', me: 's2' })
   expect(agents.list({ me: 's1' }).map((s) => s.id)).toEqual([a.id])
   expect(agents.list({ ticket: 'PIT-1' }).map((s) => s.id)).toEqual([a.id])
   expect(agents.list({ ticket: 'KRL-1' }).map((s) => s.id)).toEqual([a.id])
   expect(agents.list({ ticket: 'x' })).toEqual([])
   expect(agents.list({ me: 's2' }).map((s) => s.id)).toEqual([b.id])
-  // 누구인지 모르면 다른 에이전트의 공간을 보여 주지 않는다.
+  // If the caller is unknown, spaces of other agents are not shown.
   expect(agents.list({})).toEqual([])
 })
 
-test('페이지를 열고 동작하고 닫는다. 이름은 공간 안에서 p1부터다', async () => {
+test('opens a page, acts and closes it; names start from p1 within a space', async () => {
   const { agents, acts, next, fake } = rig()
   const { id } = agents.create({ name: 'a' })
   const run = agents.start(id)
   const opened = await agents.act(run.id, { open: 'localhost:5173' })
   expect(opened).toMatchObject({ page: 'p1', space: { pages: [{ page: 'p1' }], running: true } })
-  // 빈 페이지를 먼저 열고 CDP로 이동한다.
+  // Opens an empty page first and then navigates through CDP.
   expect(fake.calls[0]).toBe(`open ${id}-p1 agent about:blank`)
-  next.push(async () => ({ receipt: { value: '글' } }))
-  expect((await agents.act(run.id, { page: 'p1', action: { do: 'snapshot' } })).receipt.value).toBe('글')
+  next.push(async () => ({ receipt: { value: 'text' } }))
+  expect((await agents.act(run.id, { page: 'p1', action: { do: 'snapshot' } })).receipt.value).toBe('text')
   await agents.act(run.id, { close: 'p1' })
   expect(acts).toEqual(['goto', 'snapshot', 'dispose'])
   await expect(agents.act(run.id, { page: 'p1', action: { do: 'snapshot' } })).rejects.toThrow(code('page_closed'))
   expect((await agents.act(run.id, { open: 'example.com' })).page).toBe('p2')
 })
 
-test('열지 못한 페이지는 남기지 않는다', async () => {
+test('does not keep a page that failed to open', async () => {
   const { agents, next } = rig()
   const run = agents.start(agents.create({ name: 'a' }).id)
-  next.push(async () => Promise.reject(new ActionError('navigation_failed', '열지 못했다')))
+  next.push(async () => Promise.reject(new ActionError('navigation_failed', 'could not open')))
   await expect(agents.act(run.id, { open: 'example.com' })).rejects.toThrow(code('navigation_failed'))
   await expect(agents.act(run.id, { open: 'localhost:47800' })).rejects.toThrow(code('blocked_url'))
   expect(agents.space(run.spaceId).pages).toEqual([])
 })
 
-test('이동 주소도 Pitter 포트와 파일을 막는다', async () => {
+test('navigation addresses also block Pitter ports and files', async () => {
   const { agents, acts } = rig()
   const run = agents.start(agents.create({ name: 'a' }).id)
   await agents.act(run.id, { open: 'example.com' })
@@ -88,7 +88,7 @@ test('이동 주소도 Pitter 포트와 파일을 막는다', async () => {
   expect(acts).toEqual(['goto'])
 })
 
-test('한 공간은 한 번에 하나만 실행하고, 끝나면 남은 동작을 멈춘다', async () => {
+test('a space runs one thing at a time, and ending it stops the remaining actions', async () => {
   const { agents, next } = rig()
   const { id } = agents.create({ name: 'a' })
   const run = agents.start(id)
@@ -96,7 +96,9 @@ test('한 공간은 한 번에 하나만 실행하고, 끝나면 남은 동작�
   await agents.act(run.id, { open: 'example.com' })
   next.push(
     (_a, signal) =>
-      new Promise((_r, reject) => signal.addEventListener('abort', () => reject(new ActionError('run_ended', '끝남')))),
+      new Promise((_r, reject) =>
+        signal.addEventListener('abort', () => reject(new ActionError('run_ended', 'ended'))),
+      ),
   )
   const pending = agents.act(run.id, { page: 'p1', action: { do: 'click', target: '@1' } })
   await new Promise((r) => setTimeout(r, 5))
@@ -106,7 +108,7 @@ test('한 공간은 한 번에 하나만 실행하고, 끝나면 남은 동작�
   agents.start(id).end()
 })
 
-test('새 창은 동작 결과에 이름으로 담긴다', async () => {
+test('a new window is named in the result of the action', async () => {
   const { agents, next, fake } = rig()
   const { id } = agents.create({ name: 'a' })
   const run = agents.start(id)
@@ -121,7 +123,7 @@ test('새 창은 동작 결과에 이름으로 담긴다', async () => {
   expect((await agents.act(run.id, { page: 'p1', action: { do: 'snapshot' } })).receipt.popups).toBeUndefined()
 })
 
-test('30분 쉬면 페이지를 내리고, 다음 동작 때 다시 열었다고 알린다', async () => {
+test('unloads pages after 30 idle minutes and says so when the next action reopens them', async () => {
   const { agents, acts, fake, pass, next } = rig()
   const { id } = agents.create({ name: 'a' })
   let run = agents.start(id)
@@ -144,10 +146,10 @@ test('30분 쉬면 페이지를 내리고, 다음 동작 때 다시 열었다고
   })
   const r = await agents.act(run.id, { page: 'p1', action: { do: 'snapshot' } })
   expect(acts).toEqual(['goto', 'snapshot'])
-  expect(r.receipt.notes).toEqual([expect.stringContaining('다시 열었다')])
+  expect(r.receipt.notes).toEqual([expect.stringContaining('has been opened again')])
 })
 
-test('동작하는 중에는 오래 걸려도 내리지 않는다', async () => {
+test('does not unload during an action, however long it takes', async () => {
   const { agents, next, pass } = rig()
   const run = agents.start(agents.create({ name: 'a' }).id)
   await agents.act(run.id, { open: 'example.com' })
@@ -162,7 +164,7 @@ test('동작하는 중에는 오래 걸려도 내리지 않는다', async () => 
   await pending
 })
 
-test('내린 공간은 한도에 세지 않는다', async () => {
+test('an unloaded space does not count toward the limit', async () => {
   const { agents, pass } = rig()
   const open = async () => {
     const run = agents.start(agents.create({ name: 'a' }).id)
@@ -175,23 +177,23 @@ test('내린 공간은 한도에 세지 않는다', async () => {
   await open()
 })
 
-test('krill을 끄면 다음에 "중단됨"으로 보이고 동작하지 않는다', async () => {
+test('after krill quits, a space shows as "interrupted" next time and does not act', async () => {
   const first = rig()
-  const { id } = first.agents.create({ name: '조사', me: 's1' })
+  const { id } = first.agents.create({ name: 'Research', me: 's1' })
   await first.agents.close()
   await first.service.close()
   const again = rig(first.settings)
   expect(again.agents.list({ me: 's1' })).toEqual([
-    { id, name: '조사', state: 'interrupted', running: false, pages: [] },
+    { id, name: 'Research', state: 'interrupted', running: false, pages: [] },
   ])
   expect(() => again.agents.start(id)).toThrow(code('space_closed'))
   await again.agents.finish(id)
   expect(again.agents.list({ me: 's1' })).toEqual([])
-  // 이미 중단된 것은 다음번에 다시 나오지 않는다.
+  // One already interrupted does not show up again next time.
   expect(rig(first.settings).agents.list({ me: 's1' })).toEqual([])
 })
 
-test('끝내면 실행을 멈추고 페이지와 저장소를 지운다', async () => {
+test('finishing stops the run and deletes the pages and the storage', async () => {
   const { agents, fake, acts } = rig()
   const { id } = agents.create({ name: 'a', me: 's1' })
   const run = agents.start(id)
@@ -204,12 +206,12 @@ test('끝내면 실행을 멈추고 페이지와 저장소를 지운다', async 
   await expect(agents.finish(id)).rejects.toThrow(code('space_closed'))
 })
 
-test('기록에는 시간·동작·사이트·결과만 최근 500개를 남긴다', async () => {
+test('the record keeps only time, action, site and result, for the last 500', async () => {
   const { agents, next, service } = rig()
   const { id } = agents.create({ name: 'a' })
   const run = agents.start(id)
   await agents.act(run.id, { open: 'https://example.com/secret?token=abc' })
-  next.push(async () => Promise.reject(new ActionError('not_found', '없다')))
+  next.push(async () => Promise.reject(new ActionError('not_found', 'missing')))
   await agents.act(run.id, { page: 'p1', action: { do: 'fill', target: '@1', text: 'hunter2' } }).catch(() => {})
   expect(agents.history(id)).toEqual([
     { at: 1_000_000, do: 'goto', pageId: `${id}-p1`, site: 'example.com' },
@@ -222,7 +224,7 @@ test('기록에는 시간·동작·사이트·결과만 최근 500개를 남긴�
   expect(JSON.stringify(agents.history(id))).not.toMatch(/hunter2|secret|token/)
 })
 
-test('페이지가 스스로 닫히거나 멈추면 동작은 page_closed다', async () => {
+test('when a page closes itself or hangs, the action gives page_closed', async () => {
   const { agents, fake, acts } = rig()
   const { id } = agents.create({ name: 'a' })
   const run = agents.start(id)
@@ -232,26 +234,26 @@ test('페이지가 스스로 닫히거나 멈추면 동작은 page_closed다', a
   await expect(agents.act(run.id, { page: 'p1', action: { do: 'snapshot' } })).rejects.toThrow(code('page_closed'))
 })
 
-test('페이지가 패스키를 기다리면 에이전트에게 알리고, 창을 물리치면 요청을 취소한다', async () => {
+test('tells the agent when a page waits for a passkey, and dismissing the window cancels the request', async () => {
   const { agents, acts, fake } = rig()
   const { id } = agents.create({ name: 'a' })
   const run = agents.start(id)
   await agents.act(run.id, { open: 'example.com' })
   fake.events.state(`${id}-p1`, { passkey: { id: 'k1', from: 'https://example.com' } })
   const r = await agents.act(run.id, { page: 'p1', action: { do: 'click', target: '@1' } })
-  expect(r.receipt.notes?.join()).toContain('https://example.com에서 패스키나 보안 키를 기다린다')
+  expect(r.receipt.notes?.join()).toContain('https://example.com is waiting for a passkey or security key')
   await agents.act(run.id, { page: 'p1', action: { do: 'dialog', accept: false } })
   expect(fake.calls.at(-1)).toContain('passkey')
-  // 기다리는 것이 없으면 전처럼 경고 창에 답한다.
+  // With nothing waiting, it answers the alert dialog as before.
   expect(acts).toEqual(['goto', 'click'])
   fake.events.state(`${id}-p1`, { passkey: null })
   await agents.act(run.id, { page: 'p1', action: { do: 'dialog', accept: false } })
   expect(acts.at(-1)).toBe('dialog')
 })
 
-test('실행 중인 공간만 재고, 사용자가 가져가면 멈춘다', async () => {
+test('measures only a running space, and stops when the user takes it', async () => {
   const { agents, driver } = rig()
-  const s = agents.create({ name: '검사' })
+  const s = agents.create({ name: 'Check' })
   const run = agents.start(s.id)
   await agents.act(run.id, { open: 'https://a.example/' })
   const size = { width: 390, height: 844 }
@@ -262,7 +264,7 @@ test('실행 중인 공간만 재고, 사용자가 가져가면 멈춘다', asyn
     expect(work).rejects.toEqual(code('user_in_control')),
     new Promise((r) => setTimeout(r)).then(() => agents.take(s.id)),
   ])
-  // 돌려받은 뒤에도 끊긴 실행으로는 재지 못한다.
+  // Even after it is given back, the interrupted run cannot measure.
   await agents.giveBack(s.id)
   await expect(agents.measure(run.id, 'p1', size, true)).rejects.toEqual(code('user_in_control'))
   run.end()

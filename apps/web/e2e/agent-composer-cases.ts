@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 import { openMember } from './open-member.js'
 
 export function registerAgentComposerTests() {
-  test('이전 대화를 이어 붙이고 같은 질문의 위치와 최신 답변을 유지한다', async ({ page }) => {
+  test('joins earlier messages and keeps the position of repeated questions and the latest answer', async ({
+    page,
+  }) => {
     await page.addInitScript(() => {
       Object.defineProperty(window, 'IntersectionObserver', { value: undefined })
     })
@@ -25,7 +27,7 @@ export function registerAgentComposerTests() {
     await expect(page.locator('[data-prompt-id=u999]')).toBeInViewport()
   })
 
-  test('짧은 페이지가 이어지면 창을 채울 때까지 이전 기록을 읽는다', async ({ page }) => {
+  test('keeps reading earlier history until short pages fill the window', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1100 })
     await page.goto('/?mock=1&lang=en&chat=shortPages')
     await openMember(page, 1440)
@@ -34,7 +36,7 @@ export function registerAgentComposerTests() {
     await expect(page.locator('.history-load')).toHaveCount(0)
   })
 
-  test('목록 위에서 600px 안으로 들어오면 이전 대화를 한 번만 불러온다', async ({ page }) => {
+  test('loads earlier messages only once when within 600px of the top of the list', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=paged')
     await openMember(page, 1440)
     await expect(page.locator('[data-prompt-id=u999]')).toBeInViewport()
@@ -48,7 +50,7 @@ export function registerAgentComposerTests() {
     await expect.poll(() => view.evaluate((el) => el.scrollTop)).toBe(500 + 100 * (70 + 16 + 74 + 16))
   })
 
-  test('중단과 실패를 구분하고 요청할 때만 잘린 도구 출력을 다시 읽는다', async ({ page }) => {
+  test('tells interruption from failure and rereads truncated tool output only on request', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=outputs')
     await openMember(page, 1440)
     const run = page.locator('[data-item=tool-run]')
@@ -63,13 +65,13 @@ export function registerAgentComposerTests() {
     await expect(run.getByRole('button', { name: 'Show full output' })).toHaveCount(0)
   })
 
-  test('붙인 그림을 채팅에서 보고 크게 연다', async ({ page }) => {
+  test('shows attached images in the chat and enlarges them', async ({ page }) => {
     await page.goto('/?mock=1&lang=ko&chat=images')
     await openMember(page, 1440)
     const open = page.getByRole('button', { name: 'design.png 크게 보기' })
     const box = (await open.boundingBox())!
     expect(box.height).toBe(200)
-    // 지워진 그림과 그림이 아닌 파일은 이름으로 남는다.
+    // Deleted images and files that are not images remain as names.
     await expect(page.locator('[data-attached]')).toHaveText(['deleted.png', 'notes.pdf'])
     if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/images.png` })
     await open.click()
@@ -78,7 +80,7 @@ export function registerAgentComposerTests() {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
-  test('새 탭 메뉴에서 워크트리를 고르고 열린 채팅을 본다', async ({ page }) => {
+  test('picks a worktree in the new tab menu and shows an open chat', async ({ page }) => {
     await page.goto('/?mock=1&lang=ko')
     await page.getByRole('button', { name: '새 탭', exact: true }).click()
     const menu = page.getByRole('menu')
@@ -89,7 +91,7 @@ export function registerAgentComposerTests() {
     await expect(page.locator('[data-composer]')).toBeVisible()
   })
 
-  test('작성창에서 명령과 스킬을 찾아 전송 없이 초안에 넣는다', async ({ page }) => {
+  test('finds commands and skills in the composer and puts them in the draft without sending', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=work')
     await openMember(page, 1440)
     const box = page.locator('[data-composer] textarea')
@@ -120,7 +122,7 @@ export function registerAgentComposerTests() {
     await expect(box).toHaveValue('/compact')
   })
 
-  test('추천은 빈 작성창에서만 보이고 Tab으로 넣어도 전송하지 않는다', async ({ page }) => {
+  test('suggestions show only in an empty composer, and inserting one with Tab does not send it', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=suggestion')
     await openMember(page, 1440)
     const box = page.locator('[data-composer] textarea')
@@ -140,7 +142,7 @@ export function registerAgentComposerTests() {
     await box.fill('')
     await expect(accept).toHaveCount(0)
   })
-  test('설정에서 다음 메시지 추천을 끄고 켤 수 있다', async ({ page }) => {
+  test('next message suggestions can be turned off and on in settings', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=suggestion')
     await openMember(page, 1440)
     const accept = page.getByRole('button', { name: 'Accept suggestion' })
@@ -156,7 +158,7 @@ export function registerAgentComposerTests() {
     await accept.click()
     await expect(page.locator('[data-composer] textarea')).toHaveValue('Review the changes')
   })
-  test('좁은 작성창에서 작업 중 초안을 보내도 단추 위치와 초점을 유지한다', async ({ page }) => {
+  test('sending a draft during work in a narrow composer keeps button positions and focus', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=elapsed')
     await openMember(page, 1440)
     const card = page.locator('[data-composer]')
@@ -177,7 +179,7 @@ export function registerAgentComposerTests() {
     await expect(stop).toBeVisible()
     expect(await stop.boundingBox()).toEqual(rect)
   })
-  test('작업 시작 시간을 기준으로 경과 시간을 갱신한다', async ({ page }) => {
+  test('updates elapsed time from when the work started', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=elapsed')
     await openMember(page, 1440)
     const activity = page.locator('.turn-activity')
@@ -192,7 +194,7 @@ export function registerAgentComposerTests() {
     const first = await clock.innerText()
     await expect(clock).not.toHaveText(first)
   })
-  test('다시 들어오면 읽던 곳 뒤의 새 메시지를 표시하고 작성하면 지운다', async ({ page }) => {
+  test('marks new messages after the reading position on return and clears the mark on typing', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=elapsed')
     await openMember(page, 1440)
     await expect(page.getByRole('timer')).toBeVisible()
@@ -205,7 +207,7 @@ export function registerAgentComposerTests() {
     await expect(line).toHaveCount(0)
   })
 
-  test('대기열을 접고 긴 메시지를 펼쳐도 편집과 전송은 실행되지 않는다', async ({ page }) => {
+  test('collapsing the queue and expanding a long message does not trigger edit or send', async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 900 })
     await page.goto('/?mock=1&lang=en&chat=queue')
     await openMember(page, 820)
@@ -228,7 +230,7 @@ export function registerAgentComposerTests() {
     await expect(page.locator('[data-queued]')).toHaveCount(3)
   })
 
-  test('파일 멘션으로 현재 워크트리의 경로만 초안에 넣는다', async ({ page }) => {
+  test('a file mention adds only paths from the current worktree to the draft', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=work')
     await openMember(page, 1440)
     const box = page.locator('[data-composer] textarea')
@@ -247,7 +249,7 @@ export function registerAgentComposerTests() {
   })
 
   for (const width of [1600, 820, 390]) {
-    test('승인 카드와 첨부 미리보기를 작성창에서 조작한다 ' + width, async ({ page }) => {
+    test('works with the approval card and attachment preview from the composer ' + width, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/?mock=1&lang=en&chat=approval')
       await openMember(page, width)
@@ -296,7 +298,7 @@ export function registerAgentComposerTests() {
   }
 
   for (const width of [1440, 390]) {
-    test('그림의 핀과 사각형을 번호가 붙은 PNG와 메모로 초안에 추가한다 ' + width, async ({ page }) => {
+    test('adds image pins and boxes to the draft as a numbered PNG and notes ' + width, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await page.goto('/?mock=1&lang=en&chat=images')
       await openMember(page, width)
@@ -309,7 +311,7 @@ export function registerAgentComposerTests() {
       const picture = viewer.locator('.media-image')
       await picture.click({ position: { x: 50, y: 40 } })
       const editor = viewer.locator('textarea')
-      await editor.fill('첫째')
+      await editor.fill('first')
       await editor.press('Enter')
       const box = (await picture.boundingBox())!
       await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.3)
@@ -322,7 +324,7 @@ export function registerAgentComposerTests() {
       await viewer.getByRole('button', { name: 'Done', exact: true }).click()
       await expect(viewer).toHaveCount(0)
       await expect(draft).toHaveValue(
-        'Review\n\nNotes on design.png (numbered marks in the attached image):\n1. 첫째\n2. second',
+        'Review\n\nNotes on design.png (numbered marks in the attached image):\n1. first\n2. second',
       )
       const copy = composer.getByRole('button', { name: 'Open design-notes.png' })
       await expect(copy).toBeVisible()
@@ -350,7 +352,7 @@ export function registerAgentComposerTests() {
     })
   }
 
-  test('메모를 키보드로 편집하고 실행을 취소하며 저장하지 않은 글을 보호한다', async ({ page }) => {
+  test('edits notes by keyboard, undoes and redoes, and protects unsaved text', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=images')
     await openMember(page, 1440)
     await page.getByRole('button', { name: 'Open design.png' }).click()
@@ -359,10 +361,10 @@ export function registerAgentComposerTests() {
     await page.keyboard.press('c')
     await page.keyboard.press('Enter')
     const edit = dialog.locator('textarea')
-    await edit.fill('수정 중')
+    await edit.fill('draft note')
     await page.keyboard.press('Escape')
     await expect(dialog.getByRole('alert')).toBeVisible()
-    await expect(edit).toHaveValue('수정 중')
+    await expect(edit).toHaveValue('draft note')
     await edit.press('Enter')
     const marks = dialog.locator('[data-mark]')
     await expect(marks).toHaveCount(1)
@@ -370,10 +372,10 @@ export function registerAgentComposerTests() {
     await expect(marks).toHaveCount(0)
     await page.keyboard.press('Control+Shift+z')
     await expect(marks).toHaveCount(1)
-    await dialog.getByRole('button', { name: '수정 중' }).click()
-    await edit.fill('수정 완료')
+    await dialog.getByRole('button', { name: 'draft note' }).click()
+    await edit.fill('final note')
     await edit.press('Enter')
-    await expect(dialog.getByText('수정 완료')).toBeVisible()
+    await expect(dialog.getByText('final note')).toBeVisible()
     await dialog.getByRole('button', { name: 'Remove note 1' }).click()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
@@ -381,7 +383,9 @@ export function registerAgentComposerTests() {
     await expect(page.locator('.draft-thumbnail')).toHaveCount(0)
   })
 
-  test('Orca와 같은 간격으로 도구 묶음을 배치하고 초안을 유지한 채 답장을 취소한다', async ({ page }) => {
+  test('lays out tool groups with the same spacing as Orca and cancels a reply while keeping the draft', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1600, height: 960 })
     await page.goto('/?mock=1&lang=en&chat=compare')
     await openMember(page, 1600)
@@ -427,7 +431,7 @@ export function registerAgentComposerTests() {
     await expect(pane.locator('.chat-reply')).toHaveCount(0)
   })
 
-  test('첫 메시지를 보내기 전에도 Claude 플러그인 스킬을 선택한다', async ({ page }) => {
+  test('picks a Claude plugin skill even before the first message is sent', async ({ page }) => {
     await page.goto('/?mock=1&lang=ko')
     await page.getByRole('button', { name: '새 탭', exact: true }).click()
     const menu = page.getByRole('menu')

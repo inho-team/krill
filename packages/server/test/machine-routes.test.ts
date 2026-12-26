@@ -17,7 +17,7 @@ function rig(opts: { unlocked?: boolean; capabilities?: string[] } = {}) {
   return { app, post, called: () => fake.agentCalls.filter((c) => c.method.startsWith('machine.')) }
 }
 
-test('포트와 리소스를 읽고, 고른 프로세스만 끝낸다', async () => {
+test('reads ports and resources, and ends only the chosen process', async () => {
   const { app, post, called } = rig()
   expect(await (await app.request('/api/v1/hosts/h1/ports')).json()).toMatchObject({ ports: [{ port: 5173 }] })
   expect(await (await app.request('/api/v1/hosts/h1/resources')).json()).toMatchObject({ cores: 8 })
@@ -27,14 +27,14 @@ test('포트와 리소스를 읽고, 고른 프로세스만 끝낸다', async ()
   expect(called()).toEqual([{ method: 'machine.stopPort', args: [{ pid: 42, port: 5173 }] }])
 })
 
-test('업데이트를 모르는 orca에는 묻지 않는다', async () => {
+test('does not ask an orca that does not know updates', async () => {
   const get = async (capabilities: string[]) =>
     (await rig({ capabilities }).app.request('/api/v1/hosts/h1/cli-updates')).json()
   expect(await get([])).toEqual({ supported: false, updates: [] })
   expect(await get(['agent-cli-update.v1'])).toEqual({ supported: true, updates: [] })
 })
 
-test('외부에서는 잠금을 풀어야 끝내거나 올릴 수 있다', async () => {
+test('from outside, the lock has to be opened to end or update anything', async () => {
   const shut = rig({ unlocked: false })
   expect((await shut.post('/ports/stop', { pid: 42, port: 5173 })).status).toBe(403)
   expect((await shut.post('/cli-updates', { agent: 'claude' })).status).toBe(403)

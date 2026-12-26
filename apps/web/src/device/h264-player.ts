@@ -2,7 +2,7 @@ import type { DeviceImage, DeviceStreamDeps } from './device-stream.js'
 
 const NAL_SPS = 7
 
-/** Annex-B config(SPS·PPS)의 SPS에서 WebCodecs 코덱 문자열 `avc1.PPCCLL`을 만든다. 없으면 undefined. */
+/** Builds the WebCodecs codec string `avc1.PPCCLL` from the SPS in an Annex-B config (SPS and PPS). undefined if there is none. */
 export function h264CodecString(annexB: Uint8Array): string | undefined {
   for (let i = 0; i + 3 < annexB.length; i++) {
     if (annexB[i] !== 0 || annexB[i + 1] !== 0 || annexB[i + 2] !== 1) continue
@@ -17,39 +17,39 @@ export function h264CodecString(annexB: Uint8Array): string | undefined {
 export type H264Player = {
   config(data: Uint8Array): void
   packet(key: boolean, data: Uint8Array, ptsMs: number): void
-  /** 디코더에 넣고 아직 나오지 않은 장수. 디코더를 비우거나 버리면 0이 된다. */
+  /** Frames put into the decoder that have not come out yet. Becomes 0 when the decoder is flushed or discarded. */
   readonly decoding: number
   close(): void
 }
 
-/** 첫 그림을 기다리는 시간. */
+/** How long to wait for the first image. */
 const STALL_MS = 3000
 
 /**
- * H.264 재생기: config에서 configure, 키프레임부터 decode, config는 키프레임 앞에 붙인다.
- * 디코더가 망가지면 버리고 알린 뒤, 다음 키프레임에서 마지막 config로 새로 세운다. 그만둘지는 쓰는 쪽이 정한다.
+ * H.264 player: configure from config, decode from a keyframe, with config prepended to the keyframe.
+ * When the decoder breaks, it is discarded and reported, then rebuilt from the last config at the next keyframe. The user of the player decides whether to give up.
  */
 export function createH264Player(opts: {
   deps: DeviceStreamDeps
-  /** 디코더 대기열이 이만큼 차면 다음 키프레임까지 버린다. 없으면 버리지 않는다. */
+  /** When the decoder queue is this full, drops until the next keyframe. Without it, nothing is dropped. */
   maxQueue?: number
-  /** 그린 뒤 재생기가 그림을 닫는다. */
+  /** The player closes the image after drawing. */
   onImage(image: DeviceImage, width: number, height: number): void
   onError(kind: 'configure' | 'decode'): void
-  /** 밀려서 버리기 시작했다. 키프레임이 드문 영상은 이때 새로 달라고 한다. */
+  /** It fell behind and started dropping. Streams with rare keyframes ask for a new one at this point. */
   onDrop?(): void
 }): H264Player {
   const { deps, maxQueue, onImage, onError, onDrop } = opts
   let closed = false
   let decoder: VideoDecoder | undefined
   let codec: string | undefined
-  // 마지막 config(바이트·코덱)는 디코더 오류 뒤 새 디코더를 다시 세울 때 쓰려고 계속 들고 있는다.
+  // Keeps the last config (bytes, codec) so a new decoder can be rebuilt after a decoder error.
   let lastConfig: { bytes: Uint8Array; codec: string } | undefined
   let prependConfig = false
   let waitingKey = true
   let decoding = 0
 
-  /** 지금 디코더가 그림을 낸 적이 있는가. */
+  /** Whether the current decoder has ever produced an image. */
   let shown = false
   let stall: ReturnType<typeof setTimeout> | undefined
 
@@ -79,7 +79,7 @@ export function createH264Player(opts: {
     })
     return d
   }
-  /** 일부 하드웨어 디코더는 오류도 그림도 내지 않고 멈춘다. 첫 그림이 늦으면 소프트웨어로 바꾼다. */
+  /** Some hardware decoders stall without an error or an image. If the first image is late, switches to software. */
   const watchStall = () => {
     if (deps.softDecode !== false || shown || stall) return
     stall = setTimeout(() => {
@@ -89,7 +89,7 @@ export function createH264Player(opts: {
       onError('decode')
     }, STALL_MS)
   }
-  /** 마지막 config로 디코더를 (새로) 세운다. 실패하면 false. */
+  /** Builds a (new) decoder from the last config. false on failure. */
   const setup = (): boolean => {
     const Decoder = deps.VideoDecoder
     if (!Decoder || !lastConfig) return false
@@ -97,7 +97,7 @@ export function createH264Player(opts: {
       if (!decoder) decoder = makeDecoder(Decoder)
       if (decoder.state === 'configured' && codec === lastConfig.codec) return true
       if (decoder.state === 'configured') {
-        // 안에 있던 프레임은 나오지 않는다.
+        // The frames inside do not come out.
         decoder.reset()
         decoding = 0
       }
@@ -115,7 +115,7 @@ export function createH264Player(opts: {
     }
   }
 
-  /** config를 새로 받았으면 이 키프레임 앞에 붙인다. */
+  /** If a new config arrived, prepends it to this keyframe. */
   const withConfig = (key: boolean, data: Uint8Array): Uint8Array => {
     if (!key || !prependConfig || !lastConfig) return data
     const chunk = new Uint8Array(lastConfig.bytes.length + data.length)
@@ -130,7 +130,7 @@ export function createH264Player(opts: {
       const next = h264CodecString(data)
       if (!next || closed) return
       lastConfig = { bytes: data.slice(), codec: next }
-      // 회전 등으로 SPS가 바뀌면 다시 설정한다.
+      // Configures again when the SPS changes, for example after a rotation.
       if (!setup()) return
       prependConfig = true
       waitingKey = true
@@ -139,14 +139,14 @@ export function createH264Player(opts: {
       const Chunk = deps.EncodedVideoChunk
       if (!Chunk || closed) return
       if (!key && waitingKey) return
-      // 오류로 버린 디코더는 키프레임에서 다시 세우고 config를 앞에 붙인다.
+      // A decoder discarded after an error is rebuilt at a keyframe with config prepended.
       if (key && (!decoder || decoder.state !== 'configured')) {
         if (!setup()) return
         prependConfig = true
       }
       const d = decoder
       if (!d || d.state !== 'configured') return
-      // 느린 기기에서 디코더가 밀리면 지연이 끝없이 쌓인다. 버리고 다음 키프레임부터 다시 그린다.
+      // On a slow device, a decoder that falls behind builds up delay without end. Drops, and draws again from the next keyframe.
       if (maxQueue !== undefined && d.decodeQueueSize >= maxQueue) {
         waitingKey = true
         onDrop?.()
@@ -160,7 +160,7 @@ export function createH264Player(opts: {
         if (key) waitingKey = false
       } catch {
         waitingKey = true
-        // 버려도 되는 쪽은 다음 키프레임을 기다리면 된다. 버리지 않는 쪽은 키프레임이 또 온다는 보장이 없다.
+        // Where dropping is allowed, waiting for the next keyframe is enough. Where it is not, nothing guarantees another keyframe.
         if (maxQueue !== undefined) return
         dropDecoder()
         onError('decode')

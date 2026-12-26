@@ -1,4 +1,4 @@
-// scripts/bundle.mjs에서 웹과 기기 클라이언트가 함께 쓰는 목록을 만든다.
+// scripts/bundle.mjs builds from this the list shared by the web and the device client.
 export {
   MCP_SERVER_CATALOG,
   MCP_SERVER_CATALOG_CATEGORIES,

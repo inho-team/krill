@@ -1,4 +1,4 @@
-import { ENGINES, TEAM_WORKFLOWS, type Member, type Team, type TeamInput } from '@pitter/protocol'
+import { memberLabel, ENGINES, TEAM_WORKFLOWS, type Member, type Team, type TeamInput } from '@pitter/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { Avatar } from '../chrome/AgentsPanel.js'
@@ -66,23 +66,25 @@ function useSubmit(onClose: () => void) {
   }
 }
 
-/** 모바일 팀원 설정 시트(시안 5.9절): 이름·엔진만. 나머지는 데스크톱 대화상자에서 고친다. member가 없으면 새 팀원. */
+/** 모바일 팀원 설정 시트(시안 5.9절): 이름·역할·엔진만. 나머지는 데스크톱 대화상자에서 고친다. member가 없으면 새 팀원. */
 export function MemberSheet(p: {
   member?: Member
   teamName: string
-  onSave(d: { name: string; engine: Member['engine'] }): Promise<void>
+  onSave(d: { name: string; role?: string; engine: Member['engine'] }): Promise<void>
   onConnectEngine(): void
   onClose(): void
 }) {
   const { t } = useI18n()
   const [name, setName] = useState(p.member?.name ?? '')
+  const [role, setRole] = useState(p.member?.role ?? '')
   const [engine, setEngine] = useState<Member['engine']>(p.member?.engine ?? 'claude')
   const [open, setOpen] = useState(false)
   const submit = useSubmit(p.onClose)
   const save = () => {
     const m = p.member
-    if (m && name.trim() === m.name && engine === m.engine) return p.onClose()
-    submit.run(p.onSave({ name: name.trim(), engine }))
+    const changedRole = role.trim() !== (m?.role ?? '')
+    if (m && !changedRole && name.trim() === m.name && engine === m.engine) return p.onClose()
+    submit.run(p.onSave({ name: name.trim(), engine, ...(changedRole ? { role: role.trim() } : {}) }))
   }
   const row = (e: Member['engine'], head: boolean) => (
     <>
@@ -98,11 +100,24 @@ export function MemberSheet(p: {
     <Sheet title={p.member ? t('team.memberSettings') : t('member.new')} onClose={p.onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '0 8px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Avatar m={{ name: name || '?', color: p.member?.color ?? 'var(--muted2)' }} size={44} font={18} />
+          <Avatar
+            m={{ ...p.member, name: name || '?', color: p.member?.color ?? 'var(--muted2)' }}
+            size={44}
+            font={18}
+          />
           <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{p.teamName}</span>
         </div>
         <Field label={t('member.name')}>
           <input value={name} onChange={(e) => setName(e.target.value)} style={field} />
+        </Field>
+        <Field label={t('member.role')}>
+          <input
+            value={role}
+            maxLength={60}
+            placeholder={t('member.roleHint')}
+            onChange={(e) => setRole(e.target.value)}
+            style={field}
+          />
         </Field>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={fieldLabel}>{t('member.engine')}</span>
@@ -218,7 +233,7 @@ export function NewTeamSheet(p: { members: Member[]; onCreate(input: TeamInput):
                   }}
                 >
                   <Avatar m={m} size={28} font={12} />
-                  {m.name}
+                  {memberLabel(m)}
                 </button>
               )
             })}

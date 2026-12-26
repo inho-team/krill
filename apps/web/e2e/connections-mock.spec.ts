@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// 가짜 API로 연결 화면을 확인한다(목록, 열기, 호스트 키, 운영 표시, 넘침).
+// Checks the connections screen with the mock API (list, open, host key, production mark, overflow).
 const open = async (page: Page, lang = 'ko') => {
   await page.goto(`/?mock=1&lang=${lang}`)
   await page.getByRole('button', { name: lang === 'ko' ? '연결' : 'Connections', exact: true }).click()
@@ -14,7 +14,9 @@ const fits = (page: Page, selector: string) =>
     }),
   )
 
-test('운영 서버는 지문과 암호를 확인하고 열며, 탭에 드러난다', async ({ page }, info) => {
+test('a production server opens after checking the fingerprint and passphrase, and stands out in the tab', async ({
+  page,
+}, info) => {
   await open(page)
   await page.locator('[data-connection="c-prod"] .cn-open').click()
   const key = page.getByRole('dialog', { name: '처음 연결하는 서버예요' })
@@ -29,7 +31,7 @@ test('운영 서버는 지문과 암호를 확인하고 열며, 탭에 드러난
   await page.screenshot({ path: info.outputPath('tab.png') })
 })
 
-test('바뀐 키에서 Enter를 누르면 연결하지 않는다', async ({ page }) => {
+test('pressing Enter on a changed key does not connect', async ({ page }) => {
   await open(page)
   await page.locator('[data-connection="c-moved"] .cn-open').click()
   await expect(page.getByRole('dialog', { name: '서버의 키가 바뀌었어요' })).toBeVisible()
@@ -38,17 +40,17 @@ test('바뀐 키에서 Enter를 누르면 연결하지 않는다', async ({ page
   await expect(page.locator('[data-terminal^="ssh:"]')).toHaveCount(0)
 })
 
-test('새 연결을 만들고, 메뉴에서 고치고 지운다', async ({ page }) => {
+test('creates a connection, then edits and deletes it from the menu', async ({ page }) => {
   await open(page)
   await page.getByRole('button', { name: '새 연결' }).click()
   const form = page.getByRole('dialog', { name: '새 연결' })
   const save = form.getByRole('button', { name: '저장', exact: true })
   await expect(save).toBeDisabled()
-  await form.getByLabel('이름', { exact: true }).fill('시험')
+  await form.getByLabel('이름', { exact: true }).fill('Sample')
   await form.getByLabel('주소').fill('test.example.com')
   await form.getByLabel('사용자').fill('me')
   await save.click()
-  const row = page.locator('[data-connection]', { hasText: '시험' })
+  const row = page.locator('[data-connection]', { hasText: 'Sample' })
   await expect(row).toContainText('me@test.example.com')
   await row.locator('.cn-open').click({ button: 'right' })
   await page.getByRole('menuitem', { name: '연결 지우기' }).click()
@@ -58,7 +60,7 @@ test('새 연결을 만들고, 메뉴에서 고치고 지운다', async ({ page 
 
 for (const width of [820, 1440])
   for (const light of [false, true])
-    test(`폭 ${width}에서 넘치지 않는다(${light ? '밝은' : '어두운'} 화면)`, async ({ page }, info) => {
+    test(`does not overflow at width ${width} (${light ? 'light' : 'dark'})`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 800 })
       await open(page, light ? 'en' : 'ko')
       await page.evaluate((on) => document.documentElement.classList.toggle('light', on), light)
@@ -70,7 +72,7 @@ for (const width of [820, 1440])
       expect(await fits(page, '.cn-form')).toBe(true)
       await page.screenshot({ path: info.outputPath('form.png') })
       await page.keyboard.press('Escape')
-      // 좁은 창에서는 왼쪽이 서랍이다. 고치기 창만 닫혀야 한다.
+      // In a narrow window the left side is a drawer. Only the edit window should close.
       await page.locator('[data-connection="c-moved"] .cn-open').click()
       await expect(page.locator('.cn-key')).toHaveCount(2)
       expect(await fits(page, '.cn-key')).toBe(true)

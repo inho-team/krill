@@ -24,10 +24,10 @@ type Props = {
   onLang(l: Lang): void
   onBack(): void
   note?: string
-  /** 폰(기기)일 때만: 웹 푸시 켜기·끄기·시험. */
+  /** Only on a phone (device): turns web push on or off and tests it. */
   push?: PushControl
   onError?: (e: unknown) => void
-  /** 기기 관리·폰 접속 화면을 연다. */
+  /** Opens the device management and phone access screens. */
   onAdmin?(kind: AdminKind): void
 }
 
@@ -38,13 +38,13 @@ const card = {
 } as const
 const lbl = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)' } as const
 
-/** 모바일 설정(5.13절): 전체 화면, 섹션 탭 없이 Connected AI · General을 이어 붙인다. */
+/** Mobile settings (section 5.13): full screen, with Connected AI and General in sequence instead of section tabs. */
 export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onError, onAdmin }: Props) {
   const { t } = useI18n()
   const { settings, patch, usage } = usePitterSettings()
   const keys = sendKeys()
   const live = hosts.filter((h) => h.state === 'connected')
-  // 화면 상태는 orca 연결과 상관없이 데몬이 알려 준 기기를 보인다.
+  // Screen status shows the devices reported by the daemon, regardless of the orca connection.
   const screenHosts = hosts.filter((h) => h.daemon?.screen)
   const remote = live.filter((h) => !h.isLocal).length
   return (
@@ -308,7 +308,7 @@ function Box({ label, checked, onChange }: { label: string; checked: boolean; on
   )
 }
 
-/** 폰 알림 줄: 상태 문구와 켜기·끄기·시험 보내기. */
+/** Phone notification row: status text, turn on or off, send a test. */
 function PushRow({ push, lang, onError }: { push: PushControl; lang: Lang; onError?: (e: unknown) => void }) {
   const { t } = useI18n()
   const [state, setState] = useState<PushState | undefined>()

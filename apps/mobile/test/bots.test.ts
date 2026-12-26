@@ -28,13 +28,13 @@ import {
 
 const member: Member = {
   id: 'm1',
-  name: '서하',
+  name: 'Seoha',
   color: '#D0694A',
-  role: '릴리스',
+  role: 'Release',
   engine: 'claude',
   model: 'opus',
   personality: { ...DEFAULT_PERSONALITY, workStyle: 80 },
-  instructions: '짧게 보고한다.',
+  instructions: 'Keep reports short.',
   createdAt: 0,
 }
 const team: Team = {
@@ -50,28 +50,28 @@ const team: Team = {
   createdAt: 0,
 }
 
-test('특징은 쉼표와 줄바꿈으로 나누고 빈 것과 겹친 것을 뺀다', () => {
-  expect(traitsOf(' 꼼꼼함, 시험 먼저\n꼼꼼함,, ')).toEqual(['꼼꼼함', '시험 먼저'])
+test('splits traits on commas and newlines and leaves out empty and duplicate ones', () => {
+  expect(traitsOf(' Careful, tests first\nCareful,,')).toEqual(['Careful', 'tests first'])
 })
 
-test('새 Bot은 서버가 받는 모양으로 보낸다', () => {
-  const input = botInput({ ...EMPTY_BOT, name: ' 하린 ', role: ' 배포 ', teamIds: ['t1'] })
+test('sends a new Bot in the shape the server accepts', () => {
+  const input = botInput({ ...EMPTY_BOT, name: ' Harin', role: ' Deployment ', teamIds: ['t1'] })
   expect(MemberInput.parse(input)).toEqual(input)
-  expect(input).toMatchObject({ name: '하린', role: '배포', engine: 'claude', teamIds: ['t1'] })
+  expect(input).toMatchObject({ name: 'Harin', role: 'Deployment', engine: 'claude', teamIds: ['t1'] })
   expect(input).not.toHaveProperty('model')
 })
 
-test('바뀐 칸만 보내고, 폰에서 고치지 않는 일하는 방식은 건드리지 않는다', () => {
+test('sends only the changed fields and leaves the working style, which is not edited on the phone, alone', () => {
   const form = botFormOf(member, [team])
   expect(form.teamIds).toEqual(['t1'])
   expect(botPatch(member, [team], form)).toBeUndefined()
 
-  const patch = botPatch(member, [team], { ...form, model: ' ', tone: 'casual', traits: '빠름', teamIds: [] })!
+  const patch = botPatch(member, [team], { ...form, model: ' ', tone: 'casual', traits: 'Fast', teamIds: [] })!
   expect(MemberPatch.parse(patch)).toEqual(patch)
-  expect(patch).toEqual({ model: null, personality: { tone: 'casual', traits: ['빠름'] }, teamIds: [] })
+  expect(patch).toEqual({ model: null, personality: { tone: 'casual', traits: ['Fast'] }, teamIds: [] })
 })
 
-test('Bot을 저장할 수 없는 까닭을 칸과 함께 알린다', () => {
+test('reports why a Bot cannot be saved, with the field', () => {
   expect(botProblem({ ...EMPTY_BOT, name: ' ' })).toEqual({ field: 'name', why: 'empty' })
   expect(botProblem({ ...EMPTY_BOT, name: 'a'.repeat(65) })).toEqual({ field: 'name', why: 'long' })
   expect(botProblem({ ...EMPTY_BOT, name: 'a', traits: 'x'.repeat(41) })).toEqual({ field: 'traits', why: 'long' })
@@ -85,14 +85,14 @@ test('Bot을 저장할 수 없는 까닭을 칸과 함께 알린다', () => {
   expect(botProblem({ ...EMPTY_BOT, name: 'a' })).toBeUndefined()
 })
 
-test('팀장을 팀에서 빼면 팀장 자리도 비운다', () => {
+test("removing the lead from a team also clears the lead's place", () => {
   const form = teamFormOf(team)
   expect(toggleMember(form, 'm1')).toMatchObject({ memberIds: ['m2'], leadId: null })
   expect(toggleMember(form, 'm2')).toMatchObject({ memberIds: ['m1'], leadId: 'm1' })
   expect(toggleMember(form, 'm3')).toMatchObject({ memberIds: ['m1', 'm2', 'm3'], leadId: 'm1' })
 })
 
-test('팀도 바뀐 칸만 보내고 서버가 받는 모양이다', () => {
+test('a team also sends only the changed fields in the shape the server accepts', () => {
   const form = teamFormOf(team)
   expect(teamPatch(team, form)).toBeUndefined()
   const patch = teamPatch(team, { ...toggleMember(form, 'm1'), name: ' Ship ' })!
@@ -106,15 +106,15 @@ test('팀도 바뀐 칸만 보내고 서버가 받는 모양이다', () => {
   expect(teamProblem({ ...EMPTY_TEAM, name: 'a', owns: 'x'.repeat(2001) })).toEqual({ field: 'owns', why: 'long' })
 })
 
-test('비서는 바뀐 칸만 보내고 팀은 보내지 않는다', () => {
+test('the assistant sends only the changed fields and no teams', () => {
   const form = botFormOf(DEFAULT_ASSISTANT, [team])
   expect(form).toMatchObject({ name: 'Pitter', model: 'gpt-6.2-sol', effort: 'high' })
   expect(assistantPatch(DEFAULT_ASSISTANT, form)).toBeUndefined()
-  expect(assistantPatch(DEFAULT_ASSISTANT, { ...form, name: '하루', effort: ' ', teamIds: ['x'] })).toEqual({
-    name: '하루',
+  expect(assistantPatch(DEFAULT_ASSISTANT, { ...form, name: 'Haru', effort: ' ', teamIds: ['x'] })).toEqual({
+    name: 'Haru',
     effort: null,
   })
-  // 에이전트를 바꾸면 앞 에이전트의 모델과 강도를 비운다. 다른 Bot은 적은 모델을 지킨다.
+  // Changing the agent clears the previous agent's model and effort. Other Bots keep the model that was entered.
   expect(assistantPatch(DEFAULT_ASSISTANT, pickEngine(form, 'claude', true))).toEqual({
     engine: 'claude',
     model: null,

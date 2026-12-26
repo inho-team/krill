@@ -1,14 +1,14 @@
 import { spaceDictation } from '@pitter/protocol'
 
-// 받아쓴 글을 페이지에서 고른 칸에 넣는다. orca(MIT)의 browser/dictation에서 옮겼다(출처: packages/orca-client/NOTICE.md).
+// Inserts dictated text into the focused field of a page. Ported from browser/dictation in orca (MIT) (source: packages/orca-client/NOTICE.md).
 
-/** 고른 칸의 앞뒤에서 읽는 글자 수. */
+/** Number of characters read before and after in the focused field. */
 const NEAR = 200
-// 열린 그늘(shadow root)까지 따라간다. 비밀번호 칸은 고르지 않는다.
+// Follows open shadow roots. Password fields are never chosen.
 const FOCUSED = `(() => {
   let at = document.activeElement
   while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
-  // 안쪽 프레임이면 몇 번째인지 준다.
+  // For an inner frame, returns its index.
   if (at?.tagName === 'IFRAME' || at?.tagName === 'FRAME')
     return Array.from({ length: window.length }, (_, i) => window[i]).indexOf(at.contentWindow)
   const typed = at instanceof HTMLTextAreaElement ||
@@ -28,7 +28,7 @@ const READ = `(() => {
   const picked = root.getSelection ? root.getSelection() : document.getSelection()
   if (!picked?.rangeCount) return ['', '']
   const caret = picked.getRangeAt(0)
-  // 새 문단의 첫머리에서는 앞 문단의 글을 앞 글로 보지 않는다.
+  // At the start of a new paragraph, the previous paragraph's text does not count as text before.
   const blockOf = (node) => {
     const block = (node instanceof Element ? node : node.parentElement)
       ?.closest('p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, td, th, div')
@@ -42,7 +42,7 @@ const READ = `(() => {
   after.setStart(caret.endContainer, caret.endOffset)
   return [before.toString().slice(-${NEAR}), after.toString().slice(0, ${NEAR})]
 })()`
-// 글 편집기는 beforeinput을 받아 스스로 넣기도 한다. 그때는 글이 정말 바뀌었는지 본다.
+// Text editors sometimes take beforeinput and insert by themselves. Then check whether the text really changed.
 const write = (text: string) => `(() => {
   const text = ${JSON.stringify(text)}
   const at = ${FOCUSED}
@@ -57,7 +57,7 @@ const write = (text: string) => `(() => {
 
 type Frame = { readonly frames: Frame[]; executeJavaScript(code: string): Promise<unknown> }
 
-/** 넣었으면 true. 고른 칸이 없으면 false다. 단추를 눌러 페이지가 초점을 잃어도 고른 칸은 남아 있다. */
+/** True if inserted, false if there is no focused field. The focused field remains even when pressing a button takes focus from the page. */
 export async function insertDictation(frame: Frame, said: string): Promise<boolean> {
   const near = await frame.executeJavaScript(READ).catch(() => null)
   if (typeof near === 'number') {

@@ -1,5 +1,5 @@
-// 저장한 로그인을 프로필마다 암호화한 파일 하나에 둔다. 값은 로그와 오류에 담지 않는다.
-// 판단은 orca의 browser-password-{store,origin,save-decision,import-merge}.ts에서 옮겼다.
+// Keeps saved logins in one encrypted file per profile. Values are never included in logs or errors.
+// The decisions are ported from orca's browser-password-{store,origin,save-decision,import-merge}.ts.
 import type { PasswordFail, PasswordMerge, PasswordRow, PasswordState, SavedLogin } from '@pitter/protocol'
 import { isLoopbackHost } from '@pitter/protocol'
 import { siteOf } from '@pitter/server'
@@ -8,7 +8,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import type { Cipher } from '../login-store.js'
 import type { FormKind } from './messages.js'
 
-/** 다른 기기의 localhost인지. 주소는 이 컴퓨터의 것과 같아 보이지만 다른 서버다. 저장하지도 채우지도 않는다. */
+/** Whether it is another device's localhost. The address looks like this computer's but it is a different server. Neither saved nor filled. */
 export const isElsewhere = (away: boolean, origin: string) => away && isLoopbackHost(URL.parse(origin)?.hostname ?? '')
 
 type Entry = SavedLogin & { password: string; note?: string }
@@ -19,7 +19,7 @@ export class VaultError extends Error {
   }
 }
 
-/** http(s) 주소의 출처. 쉼표가 든 호스트는 주소 여러 개를 이어 붙인 것이다. */
+/** The origin of an http(s) address. A host with a comma is several addresses joined together. */
 export function webOrigin(url: string): string | undefined {
   const u = URL.parse(url)
   return u && /^https?:$/.test(u.protocol) && !u.hostname.includes(',') ? u.origin : undefined
@@ -33,7 +33,7 @@ const bare = ({ password: _p, note: _n, ...login }: Entry): SavedLogin => login
 
 export type SaveChoice =
   { to: 'none'; used?: string } | { to: 'save'; username: string } | { to: 'update'; id: string; username: string }
-/** 통한 로그인을 저장할지, 바꿀지. 크롬과 같다. */
+/** Whether to save or replace a login that worked. Same as Chrome. */
 export function decideSave(saved: Entry[], login: { username: string; password: string; kind: FormKind }): SaveChoice {
   const { username, password } = login
   if (username) {
@@ -41,7 +41,7 @@ export function decideSave(saved: Entry[], login: { username: string; password: 
     if (!same) return { to: 'save', username }
     return same.password === password ? { to: 'none', used: same.id } : { to: 'update', id: same.id, username }
   }
-  // 아이디 칸이 없는 양식(다시 확인, 비밀번호 바꾸기)은 비밀번호로 맞춘다.
+  // Forms without a username field (re-verification, password change) are matched by password.
   const same = saved.find((e) => e.password === password)
   if (same) return { to: 'none', used: same.id }
   const only = saved.length === 1 ? saved[0] : undefined
@@ -64,7 +64,7 @@ export class Vault {
     return this.now === 'new' ? 'locked' : this.now === 'gone' ? 'off' : this.now
   }
 
-  /** 파일을 연다. 키체인이 답할 때까지 끝나지 않을 수 있다. */
+  /** Opens the file. May not finish until the keychain answers. */
   ready(): Promise<void> {
     return (this.started ??= this.load())
   }
@@ -75,7 +75,7 @@ export class Vault {
     return { logins, never: this.data.never.toSorted() }
   }
 
-  /** 이 출처의 것이 앞이고, 같은 사이트의 다른 주소가 뒤다. 최근에 쓴 것이 앞이다. */
+  /** This origin's come first, then other addresses of the same site. Recently used ones come first. */
   match(origin: string): { exact: Entry[]; near: Entry[] } {
     const { logins } = this.data
     if (!webOrigin(origin)) return { exact: [], near: [] }
@@ -136,7 +136,7 @@ export class Vault {
     return this.change((d) => void (d.never = [...d.never.filter((o) => o !== origin), ...(on ? [origin] : [])]))
   }
 
-  /** 없던 것만 넣는다. 다른 비밀번호가 이미 있으면 있던 것을 둔다. */
+  /** Inserts only missing ones. If a different password already exists, the existing one is kept. */
   merge(rows: PasswordRow[]): Promise<PasswordMerge> {
     return this.change((d) => {
       const done: PasswordMerge = { imported: 0, duplicates: 0, conflicts: 0, invalid: 0 }
@@ -160,14 +160,14 @@ export class Vault {
     })
   }
 
-  /** 열지 못한 파일은 지우지 않고 옆에 둔다. */
+  /** A file that could not be opened is set aside, not deleted. */
   startOver(): void {
     if (this.now !== 'broken') return
     if (existsSync(this.file)) renameSync(this.file, `${this.file}.broken-${Date.now()}`)
     this.now = 'ready'
   }
 
-  /** 프로필을 지웠다. */
+  /** The profile was deleted. */
   drop(): void {
     this.now = 'gone'
     this.data = { logins: [], never: [] }
@@ -181,7 +181,7 @@ export class Vault {
     try {
       if (existsSync(this.file)) data = parse(await this.cipher.open(readFileSync(this.file)))
     } catch {
-      console.error('[pitter] 저장한 비밀번호를 열지 못했다')
+      console.error('[pitter] Could not open saved passwords')
       state = 'broken'
     }
     if ((this.now as string) === 'gone') return
@@ -189,7 +189,7 @@ export class Vault {
     this.now = state
   }
 
-  /** 하나씩 차례로 바꾼다. 파일에 적은 뒤에만 바뀐 것으로 친다. */
+  /** Changes go one at a time in order. Counted as changed only after being written to the file. */
   private change<T>(fn: (d: Data) => T): Promise<T> {
     const work = this.queue.then(async () => {
       if (this.now !== 'ready' || !this.cipher) throw new VaultError('unavailable')
@@ -202,7 +202,7 @@ export class Vault {
         writeFileSync(temp, sealed, { mode: 0o600 })
         renameSync(temp, this.file)
       } catch {
-        console.error('[pitter] 비밀번호를 저장하지 못했다')
+        console.error('[pitter] Could not save passwords')
         throw new VaultError('unavailable')
       }
       this.data = next
@@ -227,6 +227,6 @@ function parse(text: string): Data {
   const good = (e: Partial<Entry> | null) =>
     !!e && [e.id, e.username, e.password].every((x) => typeof x === 'string') && webOrigin(e.origin ?? '') === e.origin
   if (v.v !== 1 || !Array.isArray(v.logins) || !Array.isArray(v.never) || !v.logins.every(good))
-    throw new Error('모르는 형식이다')
+    throw new Error('Unknown format')
   return { logins: v.logins, never: v.never }
 }

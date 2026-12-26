@@ -1,7 +1,7 @@
 import { FilePath } from '@pitter/protocol'
 import { fileTargets, relativePath, type FileTarget } from '../terminal/terminal-files.js'
 
-// 링크의 대상은 URL로 열지 않는다. 브라우저에 전달하기 전에 이 워크트리의 상대 경로로 바꾼다.
+// Link targets are not opened as URLs. They become relative paths in this worktree before reaching the browser.
 export function chatFileTarget(url: string, root?: string): FileTarget | undefined {
   if (!url || url.length > 4096 || url.startsWith('//') || url.includes('?') || url.startsWith('~')) return
   const pos = /(?::([1-9]\d{0,8})(?::([1-9]\d{0,8}))?|#L([1-9]\d{0,8})(?:C([1-9]\d{0,8}))?(?:-L?[1-9]\d{0,8})?)$/.exec(

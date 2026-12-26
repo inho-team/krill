@@ -52,7 +52,7 @@ export default function Session() {
   return <Chat key={`${host}/${id}`} session={session} head={head} />
 }
 
-/** 목록에 아직 없는 새 대화도 구독한다. 닫힌 대화인지는 컴퓨터가 알려 준다. */
+/** Also subscribes to a new chat that is not in the list yet. The computer tells us whether the chat is closed. */
 function Chat({ session, head }: { session: SessionRef; head: Omit<Parameters<typeof Screen>[0], 'children'> }) {
   const talk = useTalk(session)
   const spaces = spacesOf(useConnection().lists, session)
@@ -60,7 +60,7 @@ function Chat({ session, head }: { session: SessionRef; head: Omit<Parameters<ty
     .filter(isPendingAsk)
     .map((i) => `${i.id}/${i.revision}`)
     .join(' ')
-  // 다음 질문이 같은 자리에 온 직후의 누름은 받지 않는다.
+  // Ignore presses right after the next question arrives in the same place.
   useLayoutEffect(() => gate.changed(), [asks])
   return (
     <Screen

@@ -98,7 +98,12 @@ export const MemberPatch = z
 export type MemberPatch = z.infer<typeof MemberPatch>
 
 export type SessionBinding = { hostId: string; worktreeId: string; sessionId: string }
+export function memberLabel(m: { name: string; role?: string }) {
+  return m.role?.trim() ? `${m.name} - ${m.role.trim()}` : m.name
+}
+
 export type Member = {
+  iconId?: number
   id: string
   name: string
   color: string

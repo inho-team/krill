@@ -4,10 +4,10 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { raw } from './raw.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// Git·Files 패널(B2)이 쓰는 orca RPC를 시험 워크트리에서 확인한다. 파일은 터미널 명령으로 만든다
-// (orca의 files.write는 실행 호스트 id를 요구한다). 끝나면 터미널과 시험 워크트리를 지운다.
+// Checks the orca RPCs used by the Git and Files panel (B2) in a test worktree. Files are created with terminal commands
+// (orca's files.write requires an execution host id). Deletes the terminal and test worktree at the end.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 
 let conn: OrcaConnection
 let worktreeId: string
@@ -26,7 +26,7 @@ afterAll(async () => {
   if (conn) await destroyScratchWorktrees(conn)
 })
 
-/** 시험 워크트리에 파일을 만든다. Windows는 PowerShell 명령을 쓴다. */
+/** Creates files in the test worktree. Uses PowerShell commands on Windows. */
 async function makeFiles(): Promise<void> {
   const created = (await raw(conn, 'terminal.create', { worktree: `id:${worktreeId}`, title: 'krill-git' })) as {
     terminal: { handle: string; hostPlatform?: string }
@@ -44,10 +44,10 @@ async function makeFiles(): Promise<void> {
     if (s.changes.length >= 2) return
     await sleep(500)
   }
-  throw new Error('시험 파일이 생기지 않았다')
+  throw new Error('The test files did not appear')
 }
 
-/** 버리기의 네 경우와 이름 바꾸기. 앞에서 커밋한 probe.txt를 쓰고, 남은 변경은 한글 이름 파일 하나로 되돌린다. */
+/** The four discard cases and a rename. Uses probe.txt committed earlier, and restores the remaining changes to just the file with a Korean name. */
 async function discards(): Promise<void> {
   const mine = async () =>
     (await orcaGit.status(conn, worktreeId)).changes
@@ -70,18 +70,18 @@ async function discards(): Promise<void> {
   const set = (value: string) =>
     run(`printf '${value}\\n' > probe.txt`, `Set-Content -NoNewline -Path probe.txt -Value "${value}\`n"`)
 
-  // 작업 중 변경
+  // Working changes
   await set('edited')
   await until(['unstaged:M:probe.txt'])
   await orcaGit.discard(conn, worktreeId, { paths: ['probe.txt'], stagedPaths: [] })
   await until([])
-  // 스테이지한 변경
+  // Staged changes
   await set('staged')
   await until(['unstaged:M:probe.txt'])
   await orcaGit.act(conn, worktreeId, { op: 'stage', paths: ['probe.txt'] })
   expect(await orcaGit.discard(conn, worktreeId, { paths: [], stagedPaths: ['probe.txt'] })).toEqual({ kept: [] })
   await until([])
-  // 둘 다: 스테이지한 것만 버리면 작업 중 변경이 남고, 함께 버리면 모두 사라진다.
+  // Both: discarding only the staged ones leaves the working changes; discarding both removes everything.
   await set('staged')
   await until(['unstaged:M:probe.txt'])
   await orcaGit.act(conn, worktreeId, { op: 'stage', paths: ['probe.txt'] })
@@ -97,12 +97,12 @@ async function discards(): Promise<void> {
   await until(['staged:M:probe.txt', 'unstaged:M:probe.txt'])
   await orcaGit.discard(conn, worktreeId, { paths: ['probe.txt'], stagedPaths: ['probe.txt'] })
   await until([])
-  // 새 파일
+  // New files
   await run("printf 'x\\n' > fresh.txt", 'Set-Content -Path fresh.txt -Value x')
   await until(['untracked:U:fresh.txt'])
   await orcaGit.discard(conn, worktreeId, { paths: ['fresh.txt'], stagedPaths: [] })
   await until([])
-  // 이름 바꾸기
+  // Rename
   await run('git mv probe.txt moved.txt', 'git mv probe.txt moved.txt')
   await until(['staged:R:moved.txt'])
   await orcaGit.discard(conn, worktreeId, { paths: [], stagedPaths: ['moved.txt', 'probe.txt'] })
@@ -128,7 +128,7 @@ test('status, stage, commit, history, branches, diff and files', async () => {
   expect(await orcaFiles.list(conn, worktreeId, 'docs')).toEqual([{ name: '한글 #1.md', dir: false, link: false }])
   expect(await orcaFiles.read(conn, worktreeId, 'docs/한글 #1.md')).toMatchObject({ content: 'a\n', truncated: false })
 
-  // 무시 항목: 무시하는 것만, 물은 이름 그대로 온다.
+  // Ignored entries: only the ignored ones come back, under exactly the names asked.
   await sendInput(
     conn,
     terminals[0]!,
@@ -165,13 +165,13 @@ test('status, stage, commit, history, branches, diff and files', async () => {
   expect(top.subject).toBe('krill: conformance commit')
   expect(top.refs).toContainEqual({ name: before.branch, kind: 'head' })
   expect(top.parents).toHaveLength(1)
-  // 커밋 글의 Co-Authored-By는 그대로 두고, 작성자 칸만 없는지 본다.
+  // Co-Authored-By in the commit message is kept; checks only that the author field is absent.
   for (const c of history.commits) expect(Object.keys(c).join()).not.toMatch(/author/i)
 
   const branches = await orcaGit.branches(conn, worktreeId)
   expect(branches).toContainEqual({ name: before.branch, kind: 'local', current: true })
 
-  // 갈라진 뒤 커밋한 파일만 비교에 든다. 아직 커밋하지 않은 한글 이름 파일은 빠진다.
+  // Only files committed after diverging are in the comparison. The uncommitted file with a Korean name is left out.
   const compared = await orcaGit.compare(conn, worktreeId, top.parents[0]!)
   expect(compared).toMatchObject({
     state: 'ready',
@@ -179,7 +179,7 @@ test('status, stage, commit, history, branches, diff and files', async () => {
     head: top.id,
     files: [{ path: 'probe.txt', status: 'A', added: 1 }],
   })
-  if (compared.state !== 'ready') throw new Error('비교가 준비되지 않았다')
+  if (compared.state !== 'ready') throw new Error('The comparison is not ready')
   const { mergeBase, head } = compared
   expect(await orcaGit.compareDiff(conn, worktreeId, { mergeBase, head, path: 'probe.txt' })).toEqual({
     kind: 'text',
@@ -193,14 +193,14 @@ test('status, stage, commit, history, branches, diff and files', async () => {
 
   await discards()
 
-  // 남은 변경이 있으면 브랜치 전환은 orca 오류로 온다.
+  // With remaining changes, switching branches gives an orca error.
   await orcaGit.act(conn, worktreeId, { op: 'createBranch', name: `${before.branch}-b`, startPoint: top.id })
   const sw = await orcaGit
     .act(conn, worktreeId, { op: 'switch', name: `${before.branch}-b`, kind: 'local' })
     .catch((e: unknown) => e)
   expect(sw).toBeInstanceOf(OrcaRpcError)
 
-  // revert는 새 커밋을 만든다.
+  // revert creates a new commit.
   await orcaGit.act(conn, worktreeId, { op: 'revert', commitId: top.id })
   const after = await orcaGit.history(conn, worktreeId, { limit: 5, all: false })
   expect(after.commits[0]!.parents).toEqual([top.id])

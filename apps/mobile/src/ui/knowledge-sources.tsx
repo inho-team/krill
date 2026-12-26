@@ -20,13 +20,13 @@ import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 import { useAct, useFileAdder, useKnowledgeApi } from './use-knowledge'
 
-/** 상태를 모양과 글로 함께 보인다. */
+/** Shows the status with both a shape and text. */
 const MARK = { reading: '◐', ready: '✓', unreadable: '✕' } as const
 
-/** titles는 결과에 나온 자료의 제목이다. */
+/** titles are the titles of the sources in the results. */
 type Result = { text: string; hits: KnowledgeHit[]; titles: Record<string, string> }
 
-/** 자료 목록과 찾기. 결과가 있는 동안 목록 자리에 결과를 보인다. */
+/** The source list and search. While there are results, they take the place of the list. */
 export function SourcesTab({
   available,
   topic,
@@ -103,7 +103,7 @@ function SourceRow({ source: s }: { source: KnowledgeSource }) {
   )
 }
 
-/** 자료 넣기 단추와, 올리는 중인 파일·넣지 못한 파일. */
+/** The button to add sources, and the files being uploaded or that could not be added. */
 function Adding({ topicId, available }: { topicId: string; available: boolean }) {
   const colors = useColors()
   const { now, notes, clear } = useFileAdder(topicId)
@@ -142,7 +142,7 @@ function Adding({ topicId, available }: { topicId: string; available: boolean })
   )
 }
 
-/** 찾기. AI를 쓰지 않는다. */
+/** Search. It does not use AI. */
 function Search({
   topic,
   result,
@@ -219,14 +219,14 @@ function Hit({
   hit: KnowledgeHit
   query: string
   title: string | undefined
-  /** 다른 주제의 결과면 그 이름. */
+  /** The name of the other topic, if the result is from one. */
   topic: string | undefined
 }) {
   const mark = useMarkColor()
   const word = knowledgeWordIn(hit.text, query)
   const line = knowledgeSnippet(hit.text, word)
   const where = [topic, title, placeText(t, hit)].filter(Boolean).join(' · ')
-  // 조각이 아니라 찾은 낱말의 자리를 연다.
+  // Open the spot of the found word, not the chunk.
   const spot = { ...hit, start: hit.start + word.start, end: hit.start + word.end }
   return (
     <Card>

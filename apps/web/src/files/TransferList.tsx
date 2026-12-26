@@ -6,7 +6,7 @@ import { isDeclined } from '../admin/unlock.js'
 import { useFailureText } from './failure.js'
 import { sizeText } from './listing.js'
 
-/** 이 서버와 주고받는 파일. 앱을 껐다 켜도 남아 있어 멈춘 곳부터 잇는다. */
+/** Files exchanged with this server. They survive an app restart and resume where they stopped. */
 export function TransferList({ store, transfers }: { store: PitterStore; transfers: Transfer[] }) {
   const { t } = useI18n()
   const failure = useFailureText()
@@ -26,7 +26,7 @@ export function TransferList({ store, transfers }: { store: PitterStore; transfe
     })
   const act = (x: Transfer, action: 'pause' | 'resume' | 'restart') =>
     attempt(async () => {
-      // 파일용 연결이 닫혔으면 먼저 연다. 물음에 답해야 할 수 있다.
+      // If the file connection is closed, opens it first. Its prompts must be answered to proceed.
       if (action !== 'pause' && !(await store.openFiles(x.connectionId))) return
       await store.client.remoteFiles.actTransfer(x.id, action)
     })
@@ -63,7 +63,7 @@ function Line(p: { x: Transfer; onAct(a: 'pause' | 'resume' | 'restart'): void; 
   const { t } = useI18n()
   const { x } = p
   const name = x.items > 1 ? t('rf.andMore', { name: x.name, n: x.items - 1 }) : x.name
-  // 빈 파일만 옮기면 크기가 없다.
+  // Moving only empty files gives no size.
   const ratio =
     x.state === 'done'
       ? 1

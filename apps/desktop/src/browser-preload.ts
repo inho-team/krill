@@ -1,5 +1,5 @@
-// 내 탭의 페이지에 붙는 프리로드. Electron은 최상위 프레임의 prompt()를 오류로 바꿔 놓는다.
-// 그 하나만 되돌리고, 다른 기능은 페이지에 넘기지 않는다. 쓸어넘기기와 로그인 칸 살피기는 페이지와 섞이지 않는 곳에서 돈다.
+// Preload attached to pages of my tabs. Electron replaces the top frame's prompt() with an error.
+// Restores only that and passes no other feature to the page. Swiping and login field watching run where they do not mix with the page.
 import { contextBridge, ipcRenderer } from 'electron'
 import { BROWSER_PROMPT } from './commands.js'
 import { watchPasswords } from './passwords/page.js'
@@ -13,7 +13,7 @@ if (process.platform === 'darwin' && process.isMainFrame) {
 
 if (process.isMainFrame) watchPasswords(ipcRenderer)
 
-// 안쪽 프레임의 prompt()는 Electron이 그대로 둔다.
+// Electron leaves prompt() in inner frames as is.
 if (process.isMainFrame)
   contextBridge.executeInMainWorld({
     func: (ask: (text: string, value: string) => string | null) => {
@@ -22,7 +22,7 @@ if (process.isMainFrame)
       }
     },
     args: [
-      // 답할 때까지 페이지가 멈춘다. 원래 prompt()와 같다.
+      // The page stops until answered, the same as the original prompt().
       (text: string, value: string) => {
         const answer: unknown = ipcRenderer.sendSync(BROWSER_PROMPT, String(text), String(value))
         return typeof answer === 'string' ? answer : null

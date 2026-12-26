@@ -8,12 +8,12 @@ import { Note, Screen, SectionTitle, Waiting } from '../src/ui/parts'
 import { SpaceCard } from '../src/ui/space'
 import { useMyTabs } from '../src/ui/use-my-tabs'
 
-/** 컴퓨터의 내 탭과, 에이전트가 연 브라우저 공간을 모은다. */
+/** Collects my tabs on the computer and the browser spaces agents opened. */
 export default function Browsers() {
   const { browser } = useConnection().lists
   const tabs = useMyTabs()
   const { reload } = tabs
-  // 탭 화면에서 잠금을 풀고 돌아오면 나머지 탭도 보인다.
+  // After unlocking on the tab screen and coming back, the other tabs show too.
   useFocusEffect(useCallback(() => reload(), [reload]))
   const spaces = sortSpaces(browser?.spaces ?? [])
   return (

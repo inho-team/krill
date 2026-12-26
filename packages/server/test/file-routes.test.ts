@@ -48,7 +48,7 @@ async function rig(files: Partial<ReturnType<typeof fakeOrca>['deps']['files']> 
 }
 const edit = { path: 'a.md', content: 'x\n', version: 'v1' }
 
-test('읽은 판으로 저장하고, 바뀐 파일이면 저장하지 않았다고 답한다', async () => {
+test('saves against the version that was read, and answers that a changed file was not saved', async () => {
   const sent: unknown[] = []
   const { post } = await rig({
     write: async (_c, wt, a) => {
@@ -61,14 +61,14 @@ test('읽은 판으로 저장하고, 바뀐 파일이면 저장하지 않았다�
   expect(sent[0]).toEqual([WT, edit])
 })
 
-test('조건부 저장을 모르는 orca에서는 고칠 수 있는 판을 주지 않는다', async () => {
+test('gives no editable version with an orca that does not know conditional saves', async () => {
   const { read } = await rig({}, ['files.write.disk-precondition.v1'])
   const file = await read('a.md')
   expect(file).toMatchObject({ content: 'a\n', locked: 'update' })
   expect(file).not.toHaveProperty('version')
 })
 
-test('저장 답을 잃었거나 답을 읽지 못하면 결과를 모른다고 답한다', async () => {
+test('answers that the result is unknown when the answer to a save is lost or cannot be read', async () => {
   const fail = async (e: Error) => {
     const { post } = await rig({
       write: async () => {
@@ -81,12 +81,12 @@ test('저장 답을 잃었거나 답을 읽지 못하면 결과를 모른다고 
     return r
   }
   const m = 'files.writeIfUnchanged'
-  for (const e of [new SendOutcomeUnknown(m, new Error('끊김')), new UnexpectedOrcaResponse(m, {}, [])])
+  for (const e of [new SendOutcomeUnknown(m, new Error('disconnected')), new UnexpectedOrcaResponse(m, {}, [])])
     expect(await fail(e)).toMatchObject({ status: 502, body: { code: 'outcome_unknown' } })
   expect(await fail(new OrcaRpcError(m, 'runtime_error', 'EACCES'))).toMatchObject({ body: { code: 'orca_error' } })
 })
 
-test('워크트리 밖과 .git은 orca에 보내지 않는다', async () => {
+test('sends nothing outside the worktree and nothing in .git to orca', async () => {
   let calls = 0
   const { post } = await rig({
     write: async () => {
@@ -115,7 +115,7 @@ test('워크트리 밖과 .git은 orca에 보내지 않는다', async () => {
     expect(FilePath.safeParse(path).success, path).toBe(true)
 })
 
-test('만들기·이름 바꾸기·지우기를 넘기고, 밖을 가리키는 경로는 받지 않는다', async () => {
+test('passes on create, rename and delete, and refuses a path that points outside', async () => {
   const sent: unknown[] = []
   const { post } = await rig({
     create: async (_c, wt, path) => (sent.push(['create', wt, path]), { state: 'exists' }),
@@ -141,7 +141,7 @@ test('만들기·이름 바꾸기·지우기를 넘기고, 밖을 가리키는 �
   expect(sent).toHaveLength(3)
 })
 
-test('지우기의 답을 잃으면 결과를 모른다고 답한다', async () => {
+test('answers that the result is unknown when the answer to a delete is lost', async () => {
   const { post } = await rig({
     remove: async () => {
       throw new SendOutcomeUnknown('files.delete', new Error('closed'))
@@ -153,7 +153,7 @@ test('지우기의 답을 잃으면 결과를 모른다고 답한다', async () 
   })
 })
 
-test('화면이 찾기를 끊으면 기기의 찾기도 멈춘다', async () => {
+test('when the screen cuts a search, the search on the device stops too', async () => {
   let started!: () => void
   const running = new Promise<void>((r) => (started = r))
   let stopped!: () => void
@@ -174,7 +174,7 @@ test('화면이 찾기를 끊으면 기기의 찾기도 멈춘다', async () => 
   await aborted
 })
 
-test('포맷은 파일을 쓰지 않으며 외부 경로와 실행 명령은 받지 않는다', async () => {
+test('formatting does not write the file, and outside paths and commands to run are refused', async () => {
   const requests: unknown[] = []
   const { post } = await rig({
     format: async (_c, wt, a) => {
@@ -189,7 +189,7 @@ test('포맷은 파일을 쓰지 않으며 외부 경로와 실행 명령은 받
   expect(requests).toEqual([[WT, input]])
 })
 
-/** orca처럼 한 번에 512KB까지만 준다. */
+/** Like orca, gives only up to 512 KB at a time. */
 const disk = (file: Uint8Array, asked: unknown[] = []) => ({
   chunk: async (_c: unknown, _wt: string, a: { path: string; offset: number; length: number }) => {
     asked.push([a.offset, a.length])
@@ -199,7 +199,7 @@ const disk = (file: Uint8Array, asked: unknown[] = []) => ({
   },
 })
 
-test('파일의 바이트를 여러 번에 나눠 읽어 그대로 준다', async () => {
+test('reads the bytes of a file in several parts and gives them unchanged', async () => {
   const file = Uint8Array.from({ length: 1_300_000 }, (_, i) => i % 251)
   const { bytes } = await rig(disk(file))
   const r = await bytes('한글 폴더/shot #1.PNG')
@@ -211,7 +211,7 @@ test('파일의 바이트를 여러 번에 나눠 읽어 그대로 준다', asyn
   expect(Buffer.from(await r.arrayBuffer()).equals(Buffer.from(file))).toBe(true)
 })
 
-test('구간을 달라고 하면 그 구간만 준다', async () => {
+test('gives only the range that was asked for', async () => {
   const file = Uint8Array.from({ length: 1_300_000 }, (_, i) => i % 251)
   const asked: unknown[] = []
   const { bytes } = await rig(disk(file, asked))
@@ -224,14 +224,14 @@ test('구간을 달라고 하면 그 구간만 준다', async () => {
   expect(asked).toEqual([[10, 10]])
   expect(await cut('bytes=600000-')).toEqual([206, 'bytes 600000-1299999/1300000', want(600000, 1299999)])
   expect(await cut('bytes=-5')).toEqual([206, 'bytes 1299995-1299999/1300000', want(1299995, 1299999)])
-  // 끝을 넘긴 구간은 파일 끝에서 자른다.
+  // A range past the end is cut at the end of the file.
   expect(await cut('bytes=1299990-9999999')).toEqual([206, 'bytes 1299990-1299999/1300000', want(1299990, 1299999)])
   expect((await cut('bytes=1300000-')).slice(0, 2)).toEqual([416, 'bytes */1300000'])
   expect((await bytes('clip.mp4', 'bytes=0-1,5-6')).status).toBe(400)
   expect((await bytes('clip.mp4', 'lines=1-2')).status).toBe(400)
 })
 
-test('없는 파일, 빈 파일, 워크트리 밖의 경로', async () => {
+test('missing file, empty file and a path outside the worktree', async () => {
   const { bytes } = await rig(disk(new Uint8Array()))
   expect((await bytes('none.png')).status).toBe(404)
   const empty = await bytes('empty.txt')
@@ -241,7 +241,7 @@ test('없는 파일, 빈 파일, 워크트리 밖의 경로', async () => {
     expect((await bytes(path)).status).toBe(400)
 })
 
-test('읽는 사이 파일이 줄면 모자란 채로 끝났다고 하지 않는다', async () => {
+test('does not claim to have finished when the file shrinks while being read', async () => {
   let size = 1_300_000
   const { bytes } = await rig({
     chunk: async (_c, _wt, a) => {
@@ -255,7 +255,7 @@ test('읽는 사이 파일이 줄면 모자란 채로 끝났다고 하지 않는
   await expect(r.arrayBuffer()).rejects.toThrow()
 })
 
-test('큰 글을 줄 끝에서 잘라 쪽으로 주고, 이어 읽으면 원래 글이 된다', async () => {
+test('cuts large text at line ends into pages, and reading on gives the original text', async () => {
   const whole = Array.from({ length: 40_000 }, (_, i) => `${i} 한글과 abc 😀`).join('\n')
   const file = new TextEncoder().encode(whole)
   const { text } = await rig(disk(file))
@@ -272,15 +272,15 @@ test('큰 글을 줄 끝에서 잘라 쪽으로 주고, 이어 읽으면 원래 
   expect(read).toBe(whole)
 })
 
-test('줄이 없는 긴 글은 글자 사이에서 자른다', () => {
+test('long text without lines is cut between characters', () => {
   const file = new TextEncoder().encode('가'.repeat(10))
-  // 가(3바이트)의 가운데에서 끊긴 쪽.
+  // A page that was cut in the middle of 가 (3 bytes).
   const page = textPage(file.subarray(0, 8), 0, file.length)
   expect(page).toEqual({ content: '가가', size: 30, next: 6 })
   expect(textPage(file.subarray(6), 6, file.length)).toEqual({ content: '가'.repeat(8), size: 30 })
 })
 
-test('글이 아닌 파일과 없는 파일', async () => {
+test('files that are not text and missing files', async () => {
   const { text } = await rig(disk(Uint8Array.from([137, 80, 78, 71, 0, 0, 1])))
   expect((await text('a.png')).body).toEqual({ content: '', size: 7, binary: true })
   expect((await text('none.png')).status).toBe(404)

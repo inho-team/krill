@@ -57,13 +57,13 @@ function rig(idleMs?: number) {
 }
 const did = (t: ReturnType<typeof rig>, what: RegExp) => t.fake.calls.filter((c) => what.test(c))
 
-test('빌린 폰만 그 탭을 보고 움직이고, 돌려주면 막아 둔 것을 풀고 창으로 돌아온다', async () => {
+test('only the phone that borrowed a tab sees and moves it, and giving it back lifts what was blocked and returns it to the window', async () => {
   const t = rig()
   const { id } = t.browser.openMine('example.com')
   expect(() => t.view(id, 'a')).toThrow(expect.objectContaining({ code: 'page_closed' }))
   await t.lent.take(id, 'a')
   expect(t.page(id)?.remote).toBe(true)
-  // 다른 폰도, 이 컴퓨터의 화면도 볼 수 없다.
+  // Neither another phone nor the screen of this computer can see it.
   expect(() => t.view(id, 'b')).toThrow(expect.objectContaining({ code: 'page_closed' }))
   expect(() => t.view(id)).toThrow(expect.objectContaining({ code: 'page_closed' }))
   const v = t.view(id, 'a')
@@ -71,7 +71,7 @@ test('빌린 폰만 그 탭을 보고 움직이고, 돌려주면 막아 둔 것�
   await expect.poll(() => t.seen).toContain('Page.startScreencast')
   t.frame()
   expect(v.frames).toBe(1)
-  v.input({ type: 'text', text: '글' })
+  v.input({ type: 'text', text: 'text' })
   await tick()
   expect(t.seen).toContain('input text')
   expect(did(t, /^(lend|resize)/)).toEqual([`lend ${id}`, `resize ${id} 390x700`])
@@ -83,7 +83,7 @@ test('빌린 폰만 그 탭을 보고 움직이고, 돌려주면 막아 둔 것�
   expect(t.page(id)?.remote).toBeUndefined()
 })
 
-test('다른 폰이 가져가면 앞의 폰은 끊긴다', async () => {
+test('the earlier phone is disconnected when another phone takes the tab', async () => {
   const t = rig()
   const { id } = t.browser.openMine('example.com')
   await t.lent.take(id, 'a')
@@ -98,20 +98,20 @@ test('다른 폰이 가져가면 앞의 폰은 끊긴다', async () => {
   expect(t.lent.holder(id)).toBeUndefined()
 })
 
-test('두 폰이 동시에 가져가면 한 폰만 쓰고, 앞의 연결은 모두 정리한다', async () => {
+test('when two phones take it at once only one gets it, and the earlier connections are all cleaned up', async () => {
   const t = rig()
   const { id } = t.browser.openMine('example.com')
   await t.lent.take(id, 'a')
   await Promise.all([t.lent.take(id, 'b'), t.lent.take(id, 'c')])
   expect(t.lent.holder(id)).toBe('c')
   await t.lent.giveBack(id)
-  // 붙은 만큼 떼어야 한다.
+  // It must detach as many times as it attached.
   expect(t.seen.filter((c) => c === 'dispose')).toHaveLength(t.opts.length)
   expect(did(t, /^inspect done/)).toHaveLength(t.opts.length)
   expect(t.page(id)?.remote).toBeUndefined()
 })
 
-test('돌려받기를 기다리는 사이 탭이 닫히면 빌려주지 않는다', async () => {
+test('does not lend a tab that closes while waiting to get it back', async () => {
   const t = rig()
   const { id } = t.browser.openMine('example.com')
   await t.lent.take(id, 'a')
@@ -121,7 +121,7 @@ test('돌려받기를 기다리는 사이 탭이 닫히면 빌려주지 않는�
   expect(t.lent.holder(id)).toBeUndefined()
 })
 
-test('보는 화면이 없는 채로 오래 지나면 돌려받는다', async () => {
+test('gets the tab back after a long time with no screen watching', async () => {
   const t = rig(1000)
   const { id } = t.browser.openMine('example.com')
   vi.useFakeTimers()
@@ -137,7 +137,7 @@ test('보는 화면이 없는 채로 오래 지나면 돌려받는다', async ()
   expect(t.lent.holder(id)).toBeUndefined()
 })
 
-test('빌려준 탭이 앞에 연 새 창은 함께 빌려주고, 뒤에 연 것과 남의 새 창은 그대로 둔다', async () => {
+test('lends new windows a lent tab opened earlier along with it, and leaves later ones and those of others alone', async () => {
   const t = rig()
   const a = t.browser.openMine('example.com')
   const b = t.browser.openMine('example.org')
@@ -155,7 +155,7 @@ test('빌려준 탭이 앞에 연 새 창은 함께 빌려주고, 뒤에 연 것
   expect(t.lent.of('a')).toEqual([a.id])
 })
 
-test('쉬던 탭은 열어서 빌려주고, 페이지를 새로 띄우면 다시 붙는다', async () => {
+test('an idle tab is opened and then lent, and attaches again when the page is recreated', async () => {
   const t = rig()
   const { id } = t.browser.openMine('example.com')
   t.fake.events.napped(id)
@@ -166,7 +166,7 @@ test('쉬던 탭은 열어서 빌려주고, 페이지를 새로 띄우면 다시
   v.input({ type: 'size', width: 390, height: 700 })
   await expect.poll(() => t.seen).toContain('Page.startScreencast')
   t.seen.length = t.fake.calls.length = 0
-  const { id: profile } = t.browser.createProfile('일')
+  const { id: profile } = t.browser.createProfile('Work')
   t.browser.switchProfile(id, profile)
   await expect.poll(() => t.seen).toContain('Page.startScreencast')
   expect(v.gone).toBe(0)
@@ -174,18 +174,18 @@ test('쉬던 탭은 열어서 빌려주고, 페이지를 새로 띄우면 다시
   expect(did(t, /^(lend|resize)/)).toEqual([`lend ${id}`, `resize ${id} 390x700`])
 })
 
-test('붙지 못한 탭은 빌려주지 않은 것으로 한다', async () => {
+test('a tab that could not be attached counts as not lent', async () => {
   const t = rig()
   const { id } = t.browser.openMine('example.com')
   t.fake.host.inspect = async () => {
-    throw new Error('붙을 수 없다')
+    throw new Error('cannot attach')
   }
   await t.lent.take(id, 'a')
   await expect.poll(() => t.page(id)?.remote).toBeUndefined()
   expect(t.lent.holder(id)).toBeUndefined()
 })
 
-test('탭을 닫으면 보던 폰도 끊긴다', async () => {
+test('closing the tab also disconnects the phone watching it', async () => {
   const t = rig()
   const { id } = t.browser.openMine('example.com')
   await t.lent.take(id, 'a')

@@ -12,7 +12,7 @@ import { useAct, useKnowledgeApi } from './use-knowledge'
 
 type Lookup = (id: string) => FoundSource
 
-/** 질문 하나와 답. onRetry가 없으면 지금은 다시 물을 수 없다. */
+/** One question and its answer. Without onRetry, it cannot be asked again right now. */
 export const Answer = memo(function Answer({
   answer: a,
   lookup,
@@ -102,7 +102,7 @@ function Body({ answer: a, lookup }: { answer: KnowledgeAnswer; lookup: Lookup }
   )
 }
 
-/** 근거의 번호. 누르는 자리는 48을 지키고 보이는 것은 작게 둔다. */
+/** The number of a citation. The touch area stays 48 while the visible part is small. */
 function Cite({ n, topic, spot, title }: { n: number; topic: string; spot: KnowledgeSpot; title: string }) {
   const colors = useColors()
   const where = [title, placeText(t, spot)].filter(Boolean).join(', ')
@@ -139,7 +139,7 @@ function Cite({ n, topic, spot, title }: { n: number; topic: string; spot: Knowl
   )
 }
 
-/** 원문에서 확인하지 못한 문장. 색만이 아니라 글로 알린다. */
+/** A sentence that could not be confirmed in the original. Marked with text, not just color. */
 function Unchecked({ sentence }: { sentence: KnowledgeSentence }) {
   const colors = useColors()
   const lost = sentence.quotes.filter((q) => !q.spot)
@@ -169,7 +169,7 @@ function Unchecked({ sentence }: { sentence: KnowledgeSentence }) {
   )
 }
 
-/** Claude로 보낸 자료. 누르면 펼친다. */
+/** The sources sent to Claude. Tap to expand. */
 function Sent({ answer: a, lookup }: { answer: KnowledgeAnswer; lookup: Lookup }) {
   const [open, setOpen] = useState(false)
   return (

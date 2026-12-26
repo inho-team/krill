@@ -1,14 +1,14 @@
-# Pitter의 SQLite 저장소
+# Pitter's SQLite storage
 
-서버는 사용자 데이터 폴더의 `pitter.db` 한 개를 연다. 호스트와 기기, 설정은 각각 `hosts.ts`, `devices.ts`, `settings.ts`에서 관리한다. 나머지 기능은 `repositories.ts`에 등록한 전용 테이블을 사용한다. 목록은 기존처럼 `created_at`과 `id` 순서로 읽는다.
+The server opens a single `pitter.db` in the user data folder. Hosts, devices and settings are managed in `hosts.ts`, `devices.ts` and `settings.ts`. Other features use the dedicated tables registered in `repositories.ts`. Lists are read in `created_at` and `id` order, as before.
 
-## 스키마를 변경할 때
+## Changing the schema
 
-- `migrations.ts`에서 배포한 단계의 순서와 내용을 유지하고 새 함수를 `migrations` 끝에 추가한다. SQLite의 `PRAGMA user_version`은 마지막으로 성공한 단계 번호다.
-- 버전 0은 빈 DB 또는 기존 `docs` 기반 DB다. 버전 1에서는 16종의 문서를 전용 테이블로 옮긴다. 각 문서의 JSON 원문을 유지하고 티켓 번호와 담당자 등은 생성 열로 노출한다. 모르는 종류의 문서가 남아 있으면 `docs`를 보존한다.
-- 앱이 지원하는 버전보다 높은 DB는 열지 않는다. 이전 중 오류가 발생하면 스키마와 데이터, 버전이 함께 복원된다. 이전에 성공한 뒤 구버전 앱으로 돌아가려면 이전 전의 백업을 사용해야 한다. 구버전 앱은 분리된 테이블을 읽지 못한다.
-- 새 단계의 테스트에는 이전 버전에서 시작하는 경우와 재실행, 실패 후 재시도를 포함한다. 실제 사용자 DB를 테스트 경로로 지정하지 않는다.
+- In `migrations.ts`, keep the order and content of released steps and add new functions at the end of `migrations`. SQLite's `PRAGMA user_version` is the number of the last step that succeeded.
+- Version 0 is an empty DB or an existing `docs`-based DB. Version 1 moves 16 kinds of documents into dedicated tables. It keeps each document's original JSON and exposes ticket numbers, assignees and so on as generated columns. If documents of unknown kinds remain, `docs` is preserved.
+- A DB newer than the version the app supports is not opened. If an error occurs during migration, the schema, data and version are restored together. To go back to an older app after a successful migration, use a backup from before the migration. Older apps cannot read the separated tables.
+- Tests for a new step include starting from the previous version, running again, and retrying after a failure. Do not point the test path at a real user DB.
 
-## 여러 변경을 함께 저장할 때
+## Saving several changes together
 
-`store.transaction` 안에서 같은 연결의 쓰기를 동기적으로 실행한다. 트랜잭션을 중첩하거나 네트워크 응답을 기다리지 않는다. 팀원 삭제처럼 여러 서비스가 관여하면 호출한 서비스가 트랜잭션을 열고 동기 리스너가 같은 연결을 사용한다. 화면에 보내는 알림과 메모리 갱신은 커밋 이후에 처리한다. 트랜잭션 안에서 바뀐 상태를 먼저 참조해야 하는 경우에는 실패 시 배열을 복원하는 함수를 두 번째 인자로 넘긴다.
+Run writes on the same connection synchronously inside `store.transaction`. Do not nest transactions or wait for network responses. When several services are involved, as in deleting a member, the calling service opens the transaction and synchronous listeners use the same connection. Notifications to the screen and in-memory updates happen after the commit. When changed state must be read inside the transaction, pass a function that restores the arrays on failure as the second argument.

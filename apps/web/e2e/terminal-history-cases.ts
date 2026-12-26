@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test'
 
 export function registerTerminalHistoryTests() {
-  test('폰에서 다른 분할 칸을 보고 돌아오면 원래 대화의 읽던 줄을 복원한다', async ({ page }) => {
+  test('viewing another split pane on a phone and returning restores the line being read in the original chat', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/?mock=1&lang=en&chat=rail')
     await page.getByRole('button', { name: 'Spaces' }).click()
@@ -27,7 +29,9 @@ export function registerTerminalHistoryTests() {
     await expect(page.locator('.chat-jump')).toHaveAttribute('aria-hidden', 'false')
   })
 
-  test('1,000턴 중간에서 전환하고 최신 답변에서 인용한 원문으로 돌아간다', async ({ page }) => {
+  test('switches in the middle of 1,000 turns and returns from the latest answer to the quoted original', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=en&chat=history')
     await page.locator('[data-kind="terminal"]').first().click()
     const open = page.getByRole('button', { name: 'Switch to chat' })
@@ -59,7 +63,9 @@ export function registerTerminalHistoryTests() {
     await expect(question).toBeInViewport()
   })
 
-  test('설정에서 같은 이름의 빠른 명령을 구분하고 기기별로 수정하고 삭제한다', async ({ page }) => {
+  test('tells quick commands with the same name apart in settings, and edits and deletes them per device', async ({
+    page,
+  }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {
         value: {
@@ -80,7 +86,7 @@ export function registerTerminalHistoryTests() {
     for (const text of ['echo alpha', 'echo beta']) {
       await add.click()
       const form = page.getByRole('dialog', { name: 'Add Quick Command' })
-      await form.getByLabel('Label').fill('검사')
+      await form.getByLabel('Label').fill('Probe')
       await form.getByRole('textbox', { name: 'Command', exact: true }).fill(text)
       await form.getByRole('button', { name: 'Save' }).click()
       await expect(form).toHaveCount(0)
@@ -93,13 +99,13 @@ export function registerTerminalHistoryTests() {
     const search = settings.getByLabel('Search commands')
     await search.fill('BETA')
     await expect(rows).toHaveCount(1)
-    await rows.getByRole('button', { name: 'Copy 검사' }).click()
+    await rows.getByRole('button', { name: 'Copy Probe' }).click()
     await expect(page.locator('html')).toHaveAttribute('data-copied', 'echo beta')
     await expect(rows.getByRole('button', { name: 'Copied' })).toBeVisible()
-    await rows.getByRole('button', { name: 'Edit 검사' }).click()
+    await rows.getByRole('button', { name: 'Edit Probe' }).click()
     const edit = page.getByRole('dialog', { name: 'Edit Quick Command' })
     await expect(edit.getByRole('textbox', { name: 'Command', exact: true })).toHaveValue('echo beta')
-    await edit.getByLabel('Label').fill('변경')
+    await edit.getByLabel('Label').fill('Renamed')
     await edit.getByRole('switch').click()
     await edit.locator('summary').click()
     await edit.getByLabel('Scope').selectOption({ index: 0 })
@@ -114,7 +120,7 @@ export function registerTerminalHistoryTests() {
     await expect(rows).toContainText('echo alpha')
     await settings.getByRole('checkbox', { name: 'All scopes' }).check()
     await expect(rows).toHaveCount(2)
-    const remove = settings.getByRole('button', { name: 'Delete 검사' })
+    const remove = settings.getByRole('button', { name: 'Delete Probe' })
     await remove.click()
     await page.keyboard.press('Escape')
     await expect(remove).toBeVisible()
@@ -122,16 +128,18 @@ export function registerTerminalHistoryTests() {
     await page.getByRole('dialog', { name: 'Delete', exact: true }).getByRole('button', { name: 'Delete' }).click()
     await settings.getByRole('button', { name: 'Reload' }).click()
     await expect(rows).toHaveCount(1)
-    await expect(rows).toContainText('변경')
+    await expect(rows).toContainText('Renamed')
     await settings.getByRole('button', { name: 'Close' }).click()
     await expect(term).not.toContainText('echo beta')
     await term.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Quick Commands', exact: true }).click()
-    await expect(page.getByRole('menuitem', { name: /변경/ })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: /검사/ })).toHaveCount(0)
+    await expect(page.getByRole('menuitem', { name: /Renamed/ })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: /Probe/ })).toHaveCount(0)
   })
 
-  test('원격 터미널의 빠른 명령은 로컬과 실행 기기만 표시하고 현재 칸에 입력한다', async ({ page }) => {
+  test('quick commands in a remote terminal show only local and running devices and type into the current pane', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=en&chat=terminal-echo')
     await page.locator('[data-kind=worktree] [data-nav]').filter({ hasText: 'master' }).click()
     await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
@@ -178,7 +186,7 @@ export function registerTerminalHistoryTests() {
     await expect(rows).toContainText('Mac mini test')
   })
 
-  test('터미널 전환 뒤에도 보낸 글을 이어서 탐색한다', async ({ page }) => {
+  test('keeps browsing sent messages after switching terminals', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=compare')
     await page.locator('[data-kind="terminal"]').first().click()
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -198,7 +206,7 @@ export function registerTerminalHistoryTests() {
     await expect(box).toHaveValue('')
   })
 
-  test('명령 실행 표시와 대화 비우기 경계가 터미널 전환 뒤에도 유지된다', async ({ page }) => {
+  test('the running command mark and cleared chat boundary survive a terminal switch', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=claude-terminal')
     await page.locator('[data-kind="terminal"]').first().click()
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -228,7 +236,9 @@ export function registerTerminalHistoryTests() {
     await expect(box).toHaveValue('/clear')
   })
 
-  test('임시 말풍선은 전환 뒤에도 남고 같은 글을 두 번 보내면 두 행으로 확정된다', async ({ page }) => {
+  test('a temporary bubble survives a switch, and sending the same text twice settles into two rows', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=en&chat=delayed')
     await page.locator('[data-kind="terminal"]').first().click()
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -254,7 +264,9 @@ export function registerTerminalHistoryTests() {
     await expect(rows).toHaveCount(3)
     await expect(rows.last().getByRole('button', { name: 'Reply' })).toHaveCount(1)
   })
-  test('전송 결과가 불확실하면 임시 말풍선을 거두고 글과 첨부를 유지한다', async ({ page }) => {
+  test('removes the temporary bubble and keeps the text and attachments when the send result is uncertain', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=en&chat=unconfirmed')
     await page.locator('[data-kind="terminal"]').first().click()
     await page.getByRole('button', { name: 'Switch to chat' }).click()
@@ -283,7 +295,8 @@ export function registerTerminalHistoryTests() {
 
   for (const edited of [false, true])
     test(
-      'Enter 확인 응답이 유실돼도 기록에 도착한 글은 다시 보내지 않는다 ' + (edited ? '수정' : '원문'),
+      'a message that reached the history is not sent again even if the Enter acknowledgement is lost ' +
+        (edited ? 'edited' : 'original'),
       async ({ page }) => {
         await page.goto('/?mock=1&lang=en&chat=late-enter')
         await page.locator('[data-kind="terminal"]').first().click()
@@ -307,7 +320,9 @@ export function registerTerminalHistoryTests() {
       },
     )
 
-  test('Enter 확인 응답이 없으면 화면 전환 뒤에도 최초 20초까지만 기다린다', async ({ page }) => {
+  test('without an Enter acknowledgement, waits only until the first 20 seconds even after switching screens', async ({
+    page,
+  }) => {
     await page.clock.install()
     await page.goto('/?mock=1&lang=en&chat=lost-enter')
     await page.locator('[data-kind="terminal"]').first().click()

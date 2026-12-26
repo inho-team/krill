@@ -124,7 +124,7 @@ export function SplitView({ tab, onResize, onTabDrop, onSelect, onSplit, onZoom,
                   if (action === 'zoom') onZoom?.()
                   else {
                     if (tab.zoomed) onZoom?.()
-                    // 칸을 옮겨도 화면에 보이는 차례로 간다.
+                    // Goes in the order shown on screen even after panes are moved.
                     const order = [...panes.keys()]
                     const index = order.indexOf(pane.terminalId) + (action === 'next' ? 1 : -1)
                     onSelect?.(tab.panes.find((p) => p.terminalId === order.at(index % order.length))!)

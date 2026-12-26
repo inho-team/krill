@@ -5,7 +5,7 @@ import { withoutCalls, type AgentItem, type TerminalConversation } from '@pitter
 import * as z from 'zod'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-// 오래된 호스트에서 선택 정보가 누락되더라도 대화 기록은 계속 읽는다.
+// Even if an older host omits the choice info, the conversation history is still read.
 const label = z.string().trim().min(1).max(256).optional().catch(undefined)
 const Tab = z.object({
   type: z.literal('terminal'),
@@ -55,7 +55,7 @@ export const Page = z.object({
 export type Pane = { worktreeId: string; tabId: string; leafId: string; ptyId?: string | null }
 export type Target = Pick<TerminalConversation, 'agent' | 'sessionId' | 'incarnation'>
 
-// 제공자의 세션 ID와 파일 경로는 웹에서 받거나 웹으로 돌려주지 않는다.
+// The provider's session ID and file path are neither accepted from the web nor returned to it.
 export async function sourceFor(
   conn: OrcaConnection,
   pane: Pane,
@@ -119,7 +119,7 @@ export async function sourceFor(
   }
 }
 
-// 처음 그림을 등록한 기록과 실행이 읽기 전후에 그대로인지 확인한다.
+// Checks that the record and run that first registered the image are unchanged before and after the read.
 export async function readTerminalImage(
   conn: OrcaConnection,
   pane: Pane,

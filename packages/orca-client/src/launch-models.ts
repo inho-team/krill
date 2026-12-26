@@ -32,7 +32,7 @@ export async function readListing(conn: OrcaConnection, agent: string, refresh =
     !orca.getAgentSessionOptionLaunchCatalog(agent)?.modelApply.launchArgs
   )
     return
-  // 설정 화면을 열 때는 새 CLI를 시작하지 않는다. 직접 요청할 때만 기기에서 목록을 갱신한다.
+  // Opening the settings screen does not start a new CLI. The list is refreshed on the device only when requested directly.
   const params = refresh ? { agent, waitForListing: true } : { agent, savedOnly: true }
   try {
     const result = await callOrca(
@@ -102,7 +102,7 @@ export function optionPatch(
 ) {
   const field = menu.options.find((o) => o.key === key)
   if (!field || (value !== null && !field.choices.some((c) => c.value === value)))
-    throw new Error('이 모델에서 지원하지 않는 옵션입니다.')
+    throw new Error('This model does not support this option.')
   const options = Object.fromEntries(menu.options.flatMap((o) => (o.current === null ? [] : [[o.key, o.current]])))
   return orca.withComposedParts(
     catalog?.models.find((m) => m.id === model),

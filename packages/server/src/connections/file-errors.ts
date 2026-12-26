@@ -2,27 +2,27 @@ import { RemoteFileError } from '@pitter/connections/files'
 import type { FileFailure } from '@pitter/protocol'
 
 const LOCAL: Record<string, [FileFailure, string]> = {
-  ENOENT: ['not_found', '이 컴퓨터에 그 파일이나 폴더가 없다'],
-  ENOTDIR: ['not_found', '이 컴퓨터에 그 폴더가 없다'],
-  EACCES: ['denied', '이 컴퓨터가 권한이 없다고 거절했다'],
-  EPERM: ['denied', '이 컴퓨터가 권한이 없다고 거절했다'],
-  EROFS: ['denied', '이 컴퓨터의 그 자리에는 쓸 수 없다'],
-  EEXIST: ['exists', '같은 이름이 이미 있다'],
-  EISDIR: ['exists', '같은 이름의 폴더가 있다'],
-  ENOSPC: ['full', '이 컴퓨터의 디스크가 가득 찼다'],
-  EDQUOT: ['full', '이 컴퓨터의 디스크가 가득 찼다'],
-  ENAMETOOLONG: ['name', '이름이 너무 길다'],
-  EINVAL: ['name', '이 컴퓨터가 그 이름을 받지 않는다'],
+  ENOENT: ['not_found', 'That file or folder does not exist on this computer'],
+  ENOTDIR: ['not_found', 'That folder does not exist on this computer'],
+  EACCES: ['denied', 'This computer refused for lack of permission'],
+  EPERM: ['denied', 'This computer refused for lack of permission'],
+  EROFS: ['denied', 'That place on this computer cannot be written to'],
+  EEXIST: ['exists', 'The same name already exists'],
+  EISDIR: ['exists', 'A folder with the same name exists'],
+  ENOSPC: ['full', "This computer's disk is full"],
+  EDQUOT: ['full', "This computer's disk is full"],
+  ENAMETOOLONG: ['name', 'The name is too long'],
+  EINVAL: ['name', 'This computer does not accept that name'],
 }
 
-/** 파일 일의 오류를 이유로 바꾼다. 원문에는 경로가 들어 있어 글로 쓰지 않는다. */
+/** Turns an error from file work into a reason. The raw text contains paths, so it is not used as text. */
 export function fileError(e: unknown): RemoteFileError {
   if (e instanceof RemoteFileError) return e
   if (e instanceof Error && e.name === 'SshFailure')
-    return new RemoteFileError('lost', '연결을 쓸 수 없다', { cause: e })
+    return new RemoteFileError('lost', 'The connection cannot be used', { cause: e })
   const known = LOCAL[(e as NodeJS.ErrnoException | undefined)?.code ?? '']
   if (known) return new RemoteFileError(known[0], known[1], { cause: e })
-  return new RemoteFileError('failed', '파일을 처리하지 못했다', { cause: e })
+  return new RemoteFileError('failed', 'The file could not be processed', { cause: e })
 }
 
 export const refuse = (code: FileFailure, message: string): RemoteFileError => new RemoteFileError(code, message)

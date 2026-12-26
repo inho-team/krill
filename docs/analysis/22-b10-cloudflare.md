@@ -1,90 +1,90 @@
-# B10 Cloudflare 공개 점검
+# B10 Cloudflare publishing check
 
-설계 6.2절 "Cloudflare로 열 때는 Cloudflare Tunnel 앞에 Cloudflare Access를 둔다"를 구현했다. 계획은 `docs/superpowers/plans/2026-12-19-krill-b10-cloudflare.md`.
+This implements design section 6.2, "when opening through Cloudflare, put Cloudflare Access in front of Cloudflare Tunnel". The plan is `docs/superpowers/plans/2026-12-19-krill-b10-cloudflare.md`.
 
-## 만든 것
+## What was built
 
-- **설정**: 헤더 ⚙ → 폰 접속 대화상자에 Cloudflare 칸이 생겼다. 칸은 켜기, 공개 호스트 이름, 팀 이름, AUD 태그, 터널 토큰으로 이뤄진다. 터널 토큰은 저장한 뒤 다시 보이지 않고 "저장됨"으로만 표시된다. 칸 아래에서 터널 서비스를 `http://localhost:47802`로 두라고 안내한다.
-- **전용 포트**: Cloudflare를 켜면 `127.0.0.1:47802`를 따로 연다. 이 포트의 모든 요청과 WebSocket 업그레이드는 먼저 Access JWT(`Cf-Access-Jwt-Assertion`)를 검사하고, 그다음 Tailscale 경로와 같이 기기 쿠키를 요구한다. 그래서 Access를 통과해도 등록하지 않은 기기는 등록 화면만 쓸 수 있다.
-- **JWT 검증**: 서명은 RS256만 받는다. 키는 설정한 팀의 `https://<팀>.cloudflareaccess.com/cdn-cgi/access/certs`에서만 받고 10분 캐시한다. 모르는 `kid`가 오면 1분에 한 번까지만 다시 받는다. `iss`는 정확히 같아야 하고, `aud`에 AUD 태그가 있어야 한다. `exp`·`nbf`는 60초 허용 오차로 확인한다.
-- **cloudflared**: 저장한 터널 토큰으로 `cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:<빈 포트> run`을 띄운다. 토큰은 `TUNNEL_TOKEN` 환경 변수로만 넘겨 프로세스 목록에 드러나지 않는다. 연결 상태는 `/ready`로 판단한다. 프로세스가 끝나면 5초에서 60초까지 간격을 늘리며 다시 띄우고, 마지막 stderr 줄을 오류로 보인다.
-- **등록 코드**: Tailscale 주소가 없으면 QR·링크는 Cloudflare 주소를 쓴다. "폰 추가"는 둘 중 하나만 켜져 있어도 된다.
+- **Settings**: the phone access dialog (⚙ in the header) has a new Cloudflare section. It has an on/off switch, the public hostname, team name, AUD tag and tunnel token. The tunnel token is not shown again after saving; only "Saved" appears. Below the fields, it tells you to set the tunnel service to `http://localhost:47802`.
+- **Dedicated port**: turning on Cloudflare opens `127.0.0.1:47802` separately. Every request and WebSocket upgrade on this port is first checked for an Access JWT (`Cf-Access-Jwt-Assertion`), and then needs the device cookie as on the Tailscale path. A device that passes Access but is not registered can therefore use only the registration screen.
+- **JWT verification**: only RS256 signatures are accepted. Keys are fetched only from `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs` of the configured team and cached for 10 minutes. An unknown `kid` triggers a new fetch at most once a minute. `iss` must match exactly and `aud` must contain the AUD tag. `exp` and `nbf` are checked with a tolerance of 60 seconds.
+- **cloudflared**: started with the saved tunnel token as `cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:<free port> run`. The token is passed only through the `TUNNEL_TOKEN` environment variable so it does not show in the process list. The connection status comes from `/ready`. If the process ends, it is restarted at intervals growing from 5 to 60 seconds, and the last stderr line is shown as the error.
+- **Registration code**: without a Tailscale address, the QR code and link use the Cloudflare address. "Add phone" works if either one is on.
 
-## 판단
+## Decisions
 
-계획 문서의 판단 1–9를 따랐다. 그중 사용자에게 영향이 큰 것은 다음과 같다.
+Decisions 1–9 in the plan were followed. Those that affect the user most are:
 
-- Tailscale 포트(47801)와 Cloudflare 포트(47802)를 나눴다. 한 포트에서 JWT를 요구하면 Tailscale 접속이 막힌다. 반대로 요구하지 않으면 Cloudflare 경로가 Access를 건너뛸 수 있다.
-- 토큰 방식(원격 관리) 터널만 지원한다.
-- Windows 원격 창은 Cloudflare 주소를 아직 지원하지 않는다. Access 로그인 화면이 다른 출처(`*.cloudflareaccess.com`)에 있는데, 원격 창은 다른 출처로 이동하는 것을 막기 때문이다. Windows에서는 Tailscale 주소를 쓴다.
+- The Tailscale port (47801) and the Cloudflare port (47802) are separate. Requiring a JWT on a single port would block Tailscale access. Not requiring it would let the Cloudflare path skip Access.
+- Only token (remotely managed) tunnels are supported.
+- The Windows remote window does not support Cloudflare addresses yet. The Access sign-in page is on another origin (`*.cloudflareaccess.com`), and the remote window blocks navigation to other origins. On Windows, use the Tailscale address.
 
-## 넣지 않은 것
+## Left out
 
-| 항목 | 이유 |
+| Item | Reason |
 | --- | --- |
-| 터널·Access 애플리케이션 자동 생성(Cloudflare API) | 사용자 계정 API 토큰을 받아야 한다. 이번에는 대시보드에서 만든 값을 붙여 넣는다 |
-| Windows 원격 창의 Cloudflare 로그인 | 위 판단 |
-| 실제 Cloudflare 계정 확인 | 사용자 계정에 터널을 만드는 일은 바깥에 드러난다 |
+| Creating the tunnel and Access application automatically (Cloudflare API) | It would need an API token for the user's account. For now, values created in the dashboard are pasted in |
+| Cloudflare sign-in in the Windows remote window | See the decision above |
+| Check with a real Cloudflare account | Creating a tunnel in the user's account is visible to the outside |
 
-## 시험
+## Tests
 
-| 시험 | 결과 |
+| Test | Result |
 | --- | --- |
-| `pnpm check` | 통과(protocol 30, orca-client 67, server 165, web 209, desktop 15) |
-| Access JWT(7) | 올바른 토큰, aud 문자열, 형식 오류, 다른 iss·aud, 만료·nbf, alg none·HS256·서명 변조·다른 키, 캐시·재조회 제한, certs 실패 |
-| cloudflared 실행기(6, 가짜 실행 파일) | 토큰은 환경 변수로만, `/ready` 200이면 ok, 끝나면 다시 띄움, 토큰 바꾸면 앞 프로세스 SIGTERM 후 새 토큰, stop, 없으면 missing, 마지막 stderr 줄 |
-| 서버(6) | 필드 모자라면 켜기 400, 응답에 토큰 없음, 켜기·끄기로 포트·cloudflared 올리고 내림, JWT 없으면 HTTP·WS 403, JWT만 있으면 등록만, 다른 출처 WS 403, 다시 시작하면 그대로 열림, 토큰 바꾸면 다시 띄움 |
-| 화면(2) | 저장, 토큰 비움·"Saved", 켜기 → 주소·상태·폰 추가, 서버 오류 문구 |
-| 실제 `cloudflared` 2026.7.3 | 같은 인자와 `TUNNEL_TOKEN`으로 띄우면 토큰을 읽고 "Provided Tunnel token is not valid."로 끝난다(형식이 틀린 토큰, 계정 없이 확인) |
+| `pnpm check` | Passed (protocol 30, orca-client 67, server 165, web 209, desktop 15) |
+| Access JWT (7) | Valid token, aud as a string, malformed tokens, wrong iss and aud, expiry and nbf, alg none, HS256, tampered signature and other keys, caching and refetch limit, certs failure |
+| cloudflared runner (6, fake executable) | Token only through the environment variable, ok when `/ready` is 200, restart when it ends, SIGTERM to the old process then the new token when the token changes, stop, missing when not found, last stderr line |
+| Server (6) | 400 when turning on with missing fields, no token in responses, turning on and off starts and stops the port and cloudflared, HTTP and WS 403 without a JWT, only registration with a JWT alone, WS 403 for other origins, still open after a restart, restart when the token changes |
+| Screen (2) | Saving, clearing the token and "Saved", turning on → address, status and adding a phone, server error text |
+| Real `cloudflared` 2026.7.3 | Started with the same arguments and `TUNNEL_TOKEN`, it reads the token and ends with "Provided Tunnel token is not valid." (a malformed token, checked without an account) |
 
-## 실측으로 고친 것
+## Fixed after measuring
 
-- 실제 `cloudflared`가 토큰 오류를 `ERR` 표시 없이 한 줄로 쓴다. 그래서 오류 줄만 고르던 방식으로는 이유가 보이지 않았다. 지금은 마지막 stderr 줄을 보인다.
-- 가짜 cloudflared가 SIGTERM 처리기를 늦게 달아, 처리기를 달기 전에 신호가 오면 기록 없이 죽었다. 이 때문에 시험이 가끔 실패했다. 처리기를 맨 앞에서 단다.
+- The real `cloudflared` writes a token error as a single line without an `ERR` mark, so picking out only error lines showed no reason. The last stderr line is now shown.
+- The fake cloudflared installed its SIGTERM handler late, so it died without a record if the signal came first. This made the test fail now and then. The handler is now installed at the very start.
 
-## 최종 리뷰 반영
+## Final review changes
 
-리뷰는 Access를 통째로 건너뛰는 경로를 찾지 못했다. 막을 결함(Critical) 1건과 중요(Important) 5건을 냈고, 모두 시험을 먼저 쓰고 고쳤다.
+The review found no path that skips Access entirely. It reported 1 blocking defect (Critical) and 5 important ones (Important), all fixed after writing a test first.
 
-| 지적 | 처리 |
+| Finding | Action |
 | --- | --- |
-| JWT 헤더가 `null`이면 검증기가 예외를 던지고, WS 업그레이드에서는 처리되지 않은 rejection으로 서버가 죽을 수 있다 | 고침. 객체가 아니면 거절하고 검증 전체의 예외를 거절로 바꿨다. 업그레이드 처리기도 실패를 잡는다(HTTP·WS 403 시험) |
-| 화면이 상태를 다시 읽지 않아 "연결 중"에 머문다 | 고침. 연결 중·오류인 동안 2초마다 다시 읽는다 |
-| 포트를 열지 못하면 500 텍스트가 오고 화면이 엉뚱한 오류를 보인다 | 고침. 켜짐은 저장하되 상태에 `error`와 이유(EADDRINUSE 등)를 담아 JSON으로 돌려준다. 다시 시작하면 다시 연다 |
-| 켜기·끄기가 겹치면 꺼진 상태에서도 포트·터널이 살아 있을 수 있다 | 고침. 켜기·끄기·다시 열기·종료를 한 줄로 세웠다. 겹친 요청 시험은 고치기 전에도 통과해(시점 의존) 회귀 방지로 남겼다 |
-| krill이 비정상 종료하면 cloudflared가 고아로 남는다 | 고침. 데이터 폴더에 pid 파일을 두고, 다음 실행이 그 pid의 명령이 `cloudflared … tunnel`인지 확인한 뒤에만 SIGTERM을 보낸다(다른 프로세스는 건드리지 않는 시험) |
-| 네 칸을 채우고 저장 없이 켜면 400 | 고침. 켜기가 저장하지 않은 입력을 함께 보낸다 |
+| If the JWT header is `null`, the verifier throws, and during a WS upgrade the server could die from an unhandled rejection | Fixed. Anything that is not an object is rejected, and any exception during verification becomes a rejection. The upgrade handler catches failures too (HTTP and WS 403 tests) |
+| The screen does not read the status again and stays at "Connecting" | Fixed. It reads again every 2 seconds while connecting or in error |
+| If the port cannot be opened, a 500 text comes back and the screen shows the wrong error | Fixed. The on state is saved, and the status is returned as JSON with `error` and the reason (EADDRINUSE and so on). It tries again after a restart |
+| Overlapping on and off requests can leave the port and tunnel alive while turned off | Fixed. Turning on, turning off, reopening and shutdown now run in one queue. The overlapping request test also passed before the fix (timing dependent), so it is kept to prevent a regression |
+| If krill ends abnormally, cloudflared is left as an orphan | Fixed. A pid file is kept in the data folder, and the next start sends SIGTERM only after confirming that the command of that pid is `cloudflared … tunnel` (with a test that other processes are not touched) |
+| Filling in the four fields and turning it on without saving gives 400 | Fixed. Turning on also sends the unsaved input |
 
-### 미룬 작은 것
+### Minor items deferred
 
-- cloudflared 실행 자체가 실패(ENOENT·EACCES)하면 다시 띄우지 않고 `/ready` 확인이 계속 돈다.
-- `freePort()` 실패가 처리되지 않은 rejection이 된다.
-- 메트릭 포트를 고른 뒤 cloudflared가 잡기 전에 다른 프로세스가 가져가면 `starting`에 머문다.
-- 팀 이름 끝에 `/`가 붙으면 400이고, 검증 실패 문구가 어느 칸인지 알려 주지 않는다.
-- 대화상자가 세 요청을 함께 받아 Cloudflare 상태가 실패하면 Tailscale 칸도 비어 보인다.
-- 종료가 cloudflared 유예 시간 때문에 최대 5초 늦어질 수 있다.
-- Cloudflare 포트 WS의 기기 해제, 켠 채 팀·AUD 변경에 대한 시험이 없다(코드상 처리됨).
-- 터널 토큰은 데이터 폴더 SQLite에 평문으로 저장된다(VAPID 비공개 키와 같은 방식).
+- If running cloudflared itself fails (ENOENT, EACCES), it is not restarted and the `/ready` check keeps running.
+- A `freePort()` failure becomes an unhandled rejection.
+- If another process takes the metrics port after it is chosen and before cloudflared binds it, the status stays at `starting`.
+- A team name ending with `/` gives 400, and the validation error text does not say which field is wrong.
+- The dialog fetches three requests together, so if the Cloudflare status fails, the Tailscale section looks empty too.
+- Shutdown can be delayed by up to 5 seconds because of the cloudflared grace period.
+- There are no tests for removing a device on the WS of the Cloudflare port, or for changing the team or AUD while it is on (the code handles both).
+- The tunnel token is stored in plain text in SQLite in the data folder (the same way as the VAPID private key).
 
-### 판단
+### Decisions
 
-- Cloudflare 경로에서 PWA 설치: manifest 요청에 쿠키가 실리지 않으면 Access가 로그인으로 돌려보낼 수 있다. 실제 계정이 없어 확인하지 못했다. 다음 실사용 확인 때 본다.
-- 사용자가 터널 서비스를 Tailscale 포트(47801)로 잘못 두면 서버 쪽 JWT 확인이 빠진다(앞의 Access는 남는다). 화면이 47802를 안내하는 것으로 둔다.
+- Installing the PWA through the Cloudflare path: if the manifest request carries no cookie, Access may redirect it to sign-in. This could not be confirmed without a real account. It will be looked at in the next real-use check.
+- If the user mistakenly points the tunnel service at the Tailscale port (47801), the JWT check on the server is skipped (Access in front still applies). The screen telling the user to use 47802 is considered enough.
 
-### 후속 처리(미룬 작은 것)
+### Follow-up (the deferred minor items)
 
-다음 다섯 가지를 고쳤다. 고칠 때마다 실패하는 시험을 먼저 썼다.
+The following five were fixed. For each, a failing test was written first.
 
-- 실행하지 못하면(ENOENT·EACCES) 끝난 것과 같이 다룬다. 확인 타이머를 멈추고 다시 띄운다.
-- `launch` 실패는 처리되지 않은 rejection을 남기지 않고 상태에 오류로 남긴다.
-- 팀 이름은 끝에 `/`가 붙은 주소로 넣어도 이름만 남긴다.
-- 검증 실패 응답이 틀린 칸(`field`)을 알린다.
-- 대화상자는 Cloudflare 상태를 따로 받는다. 그래서 그 요청이 실패해도 Tailscale 칸과 기기 목록은 보인다.
+- A failure to run (ENOENT, EACCES) is handled like an exit: the check timer stops and it is restarted.
+- A `launch` failure is recorded as an error in the status instead of leaving an unhandled rejection.
+- A team name entered as an address ending with `/` is reduced to the name.
+- A validation failure response names the wrong field (`field`).
+- The dialog fetches the Cloudflare status separately, so the Tailscale section and the device list still appear if that request fails.
 
-남은 것은 다음 다섯 가지다.
+The following five remain.
 
-- 메트릭 포트를 고른 뒤 다른 프로세스가 먼저 가져가는 경우
-- 종료가 최대 5초 늦어지는 것
-- 빠진 시험 두 가지(이후 채움: Cloudflare 포트 WS 기기 해제, 켠 채 팀·AUD 변경)
-- 토큰 평문 저장
-- 실계정 확인(사용자가 다음 실사용 피드백 때로 미룸)
+- Another process taking the metrics port first after it is chosen
+- Shutdown delayed by up to 5 seconds
+- Two missing tests (added later: removing a device on the WS of the Cloudflare port, changing the team or AUD while on)
+- The token stored in plain text
+- The check with a real account (the user postponed it to the next real-use feedback)

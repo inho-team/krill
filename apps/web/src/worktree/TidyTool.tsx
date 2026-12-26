@@ -8,11 +8,11 @@ import { sizeText } from '../chrome/MachineTools.js'
 import '../chrome/machine-tools.css'
 import { useMachine } from '../chrome/useMachine.js'
 import { forgetWorkspace } from '../git/kept.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { BroomIcon } from '../theme/icons.js'
 import { Button, Frame } from './Frame.js'
 
-/** 후보를 찾으려면 기기가 워크트리마다 git을 읽는다. 자주 묻지 않는다. */
+/** To find candidates the device reads git for every worktree. Not asked often. */
 const EVERY_MS = 30 * 60_000
 const LATER = 'pitter.tidy.later'
 
@@ -29,7 +29,7 @@ const readLater = (): string[] => {
   }
 }
 
-/** 상태 줄의 정리 단추. 병합된 워크트리가 새로 생기면 카드로 묻고, 사용자가 고른 것만 지운다. */
+/** The cleanup button in the status bar. When newly merged worktrees appear, asks with a card and removes only those the user chooses. */
 export function TidyTool({ store, hosts }: { store: PitterStore; hosts: HostSummary[] }) {
   const { t } = useI18n()
   const connected = hosts.filter((h) => h.state === 'connected')
@@ -107,7 +107,7 @@ function TidyDialog(p: { store: PitterStore; items: Item[]; errors: string[]; on
     const { drafts } = store.get()
     return store.worktreeTabs(w).some((id) => unsaved(drafts[id]))
   }
-  /** 잃을 것이 없는 것만 미리 고른다. 이 폴더에만 있는 파일은 사용자가 보고 고른다. */
+  /** Preselects only those with nothing to lose. Files that exist only in this folder are for the user to review and select. */
   const checked = (w: Item, check: RemovalCheck): Row => ({
     check,
     picked: !blocked(check) && !hasDraft(w) && !needsForce(check, true, true),
@@ -115,7 +115,7 @@ function TidyDialog(p: { store: PitterStore; items: Item[]; errors: string[]; on
 
   useEffect(() => {
     alive.current = true
-    // 기기에 git 읽기를 몰아 보내지 않게 하나씩 확인한다.
+    // Checks one at a time so git reads do not pile up on the device.
     void (async () => {
       for (const w of items) {
         if (!alive.current) return
@@ -126,13 +126,13 @@ function TidyDialog(p: { store: PitterStore; items: Item[]; errors: string[]; on
       }
     })()
     return () => void (alive.current = false)
-    // 창을 연 때의 목록만 확인한다. 목록이 바뀌면 key로 새로 연다.
+    // Checks only the list from when the dialog opened. If the list changes, key opens it anew.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const chosen = items.filter((w) => rows[keyOf(w)]?.picked && !rows[keyOf(w)]?.done)
 
-  /** 하나를 지운다. 거짓이면 사용자가 잠금 풀기를 그만둬 나머지도 멈춘다. */
+  /** Removes one. false means the user gave up unlocking, so the rest stop too. */
   const removeOne = async (w: Item, check: RemovalCheck): Promise<boolean> => {
     if (hasDraft(w)) {
       put(w, { picked: false, error: t('tidy.unsaved') })
@@ -163,7 +163,7 @@ function TidyDialog(p: { store: PitterStore; items: Item[]; errors: string[]; on
             : t('tidy.branchKept'),
         ...(r.portsLeft?.length ? [t('tidy.portsLeft', { ports: r.portsLeft.join(', ') })] : []),
         ...(r.scriptSkipped ? [t('wt.archiveSkipped')] : []),
-        ...(r.warning ? [r.warning] : []),
+        ...(r.warning ? [serverText(r.warning)] : []),
       ]
       put(w, { done: true, result: notes.join(' · ') })
     } catch (e) {
@@ -259,7 +259,7 @@ function TidyRow(p: { item: Item; row: Row; busy: boolean; draft: boolean; onPic
   )
 }
 
-/** 지우면 꺼지는 것과 잃는 파일, 또는 지울 수 없다는 안내. */
+/** What will be shut down and which files lost by removing, or a notice that it cannot be removed. */
 function Losses({ check: c }: { check: RemovalCheck }) {
   const { t } = useI18n()
   const files = c.localOnly
@@ -281,7 +281,7 @@ function Losses({ check: c }: { check: RemovalCheck }) {
   )
 }
 
-/** 서버가 정리를 거절할 상태. */
+/** A state in which the server would refuse the cleanup. */
 const blocked = (c: RemovalCheck) => c.changes > 0 || !c.complete || c.branch === null
 
 const line = { fontSize: 13.5, lineHeight: 1.5 } as const

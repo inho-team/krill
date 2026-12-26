@@ -8,7 +8,7 @@ export type Props = {
   section: SettingsSection
   onSection(s: SettingsSection): void
   onClose(): void
-  /** 맥 창(true) 또는 등록한 폰(false). 폰은 잠금을 풀어야 기기와 접속을 관리한다. */
+  /** The Mac window (true) or a registered phone (false). A phone must unlock to manage devices and access. */
   local: boolean
   version: string
   hosts: HostSummary[]
@@ -77,7 +77,7 @@ export function Row({
   )
 }
 
-/** 세그먼트 버튼 묶음(4.9절 Theme). */
+/** A group of segment buttons (section 4.9 Theme). */
 export function Segment<T extends string>({
   value,
   options,

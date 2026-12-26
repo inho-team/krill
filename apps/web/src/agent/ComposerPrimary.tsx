@@ -58,7 +58,7 @@ export function ComposerPrimary({
           button.closest('[data-composer]')?.querySelector('textarea')?.focus({ preventScroll: true })
       }}
       onClick={(e) => {
-        // 전송 직후 같은 자리가 정지로 바뀐다. 더블클릭의 두 번째 입력은 무시한다.
+        // Right after sending, the same spot turns into Stop. The second press of a double click is ignored.
         if (e.detail > 1) return
         if (stops) p.onStop()
         else controls.click()

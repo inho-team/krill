@@ -1,7 +1,7 @@
 type Picture = { name: string; src: string }
 export type Gallery = { images: Picture[]; index: number }
 
-// 같은 대화 또는 같은 작성창에서 이미 읽은 그림만 모은다. 이름과 주소가 같아도 단추로 구별한다.
+// Collects only images already read in the same conversation or composer. Told apart by button even when name and address match.
 export function captureGallery(root: Element | null | undefined, clicked: HTMLButtonElement): Gallery {
   const images: Picture[] = []
   let index = -1

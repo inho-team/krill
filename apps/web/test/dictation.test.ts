@@ -3,7 +3,7 @@ import { dictate, toBase64Pcm } from '../src/voice/dictation.js'
 import { fakeClient } from './fake-client.js'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
-/** 마이크 흉내. stop 때 남은 소리를 넘긴다. */
+/** A fake microphone. Hands over the remaining sound on stop. */
 function mic(tail = 0) {
   let feed: (s: Float32Array) => void = () => undefined
   const state = { stopped: 0 }
@@ -23,16 +23,16 @@ function mic(tail = 0) {
 }
 const seconds = (b64: string) => atob(b64).length / 2 / 16_000
 
-test('기기가 준비되기 전의 말부터 순서대로 보내고, 끝낼 때 남은 소리까지 보낸다', async () => {
+test('sends speech in order from before the device was ready, up to the remaining sound at the end', async () => {
   const { speech } = fakeClient()
   const sent: [number, number][] = []
   let begin: () => void = () => undefined
   speech.start = () => new Promise<void>((r) => (begin = r))
   speech.chunk = async (_h, a) => {
     sent.push([a.seq, seconds(a.audio)])
-    return { text: `글${a.seq}` }
+    return { text: `text${a.seq}` }
   }
-  speech.finish = async () => ({ text: ' 다 들었다 ' })
+  speech.finish = async () => ({ text: ' heard it all ' })
   const m = mic(1600)
   const heard: string[] = []
   const starting = dictate({
@@ -51,32 +51,32 @@ test('기기가 준비되기 전의 말부터 순서대로 보내고, 끝낼 때
   await flush()
   m.say(1600)
   await flush()
-  // 5초가 한도라 나눠 보내고, 0.5초가 안 되는 소리는 모은다.
+  // 5 seconds is the limit, so it is sent in parts, and sound under 0.5 seconds is accumulated.
   expect(sent).toEqual([
     [0, 5],
     [1, 1],
   ])
-  expect(await d.finish()).toBe('다 들었다')
+  expect(await d.finish()).toBe('heard it all')
   expect(sent[2]).toEqual([2, 0.2])
-  expect(heard).toEqual(['글0', '글1', '글2'])
+  expect(heard).toEqual(['text0', 'text1', 'text2'])
   expect(m.state.stopped).toBe(1)
 })
 
-test('시작하지 못하면 마이크를 놓는다', async () => {
+test('releases the microphone when it cannot start', async () => {
   const { speech } = fakeClient()
   speech.start = async () => {
-    throw new Error('모델이 없다')
+    throw new Error('no model')
   }
   const m = mic()
   const go = dictate({ speech, hostId: 'h', record: m.record, heard: () => undefined, stopped: () => undefined })
-  await expect(go).rejects.toThrow('모델이 없다')
+  await expect(go).rejects.toThrow('no model')
   expect(m.state.stopped).toBe(1)
 })
 
-test('중간에 끊기면 알리고, 끝낼 때 그 오류를 준다', async () => {
+test('reports a cut in the middle and gives that error at the end', async () => {
   const fake = fakeClient()
   fake.speech.chunk = async () => {
-    throw new Error('끊겼다')
+    throw new Error('cut off')
   }
   const m = mic()
   const stopped: unknown[] = []
@@ -92,17 +92,17 @@ test('중간에 끊기면 알리고, 끝낼 때 그 오류를 준다', async () 
   m.say(8000)
   await flush()
   expect(stopped).toHaveLength(1)
-  await expect(d.finish()).rejects.toThrow('끊겼다')
+  await expect(d.finish()).rejects.toThrow('cut off')
   expect(fake.speechCalls).toEqual(['start', 'cancel'])
 })
 
-test('소리는 16비트 정수로 보내고 넘치는 값은 자른다', () => {
+test('sends sound as 16-bit integers and clips values that overflow', () => {
   const raw = atob(toBase64Pcm(new Float32Array([0, 1, -1, 2])))
   const view = new DataView(Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer)
   expect([0, 2, 4, 6].map((i) => view.getInt16(i, true))).toEqual([0, 32767, -32767, 32767])
 })
 
-test('무음 종료는 입력이 멎어도 실행하며 취소하면 타이머를 해제한다', async () => {
+test('stopping on silence runs even when input stops, and cancelling clears the timer', async () => {
   const { speech } = fakeClient()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   try {

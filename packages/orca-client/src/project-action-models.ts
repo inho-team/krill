@@ -57,12 +57,12 @@ export function applyModel(
         ? listing.models.find((m) => m.id === model.id)
         : orca.getCommitMessageModel(agentId, model.id)
       : undefined
-    if (model.id && !choice) throw new Error('이 에이전트가 지원하는 모델을 선택하세요.')
+    if (model.id && !choice) throw new Error('Choose a model this agent supports.')
     if (
       model.effort &&
       !(choice && ('levels' in choice ? choice.levels : choice.thinkingLevels)?.some((t) => t.id === model.effort))
     )
-      throw new Error('모델이 지원하는 추론 강도를 선택하세요.')
+      throw new Error('Choose a reasoning effort the model supports.')
   }
   validateModel()
   function write(
@@ -83,8 +83,8 @@ export function applyModel(
       result.unrecognizedArguments ||
       (agentArgs?.trim() ?? '') !== (next?.actionOverrides?.[action]?.agentArgs?.trim() ?? '')
     )
-      throw new Error('실행 인수의 모델이나 추론 강도 옵션을 먼저 확인하세요.')
-    // Orca의 모델 선택 규칙만 적용한다. 다른 작업과 새 버전의 필드는 원래 응답에 남긴다.
+      throw new Error('Check the model or reasoning effort option in the launch arguments first.')
+    // Applies only Orca's model selection rules. Other actions and fields from newer versions stay in the original response.
     const all = ai.modelOverridesByOperation ?? {}
     const updated = next?.modelOverridesByOperation?.[action]
     const {

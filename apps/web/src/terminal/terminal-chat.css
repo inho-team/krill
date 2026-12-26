@@ -1,4 +1,4 @@
-/* Orca의 pane-title-split-trigger처럼 첫 줄을 덜 가리도록 아이콘 뒤만 채운다. */
+/* Like Orca's pane-title-split-trigger, fills only behind the icons so the first line is covered less. */
 .kr :is(.terminal-switch, .terminal-split) {
   position: absolute;
   top: 0;
@@ -46,7 +46,7 @@
 .kr .terminal-split {
   right: 2px;
 }
-/* 23px 배경이 18px 단추의 오른쪽 여백 2px을 넘으면 태블릿에 가로 스크롤이 생긴다. */
+/* If the 23px background goes past the 2px right margin of the 18px button, tablets get horizontal scrolling. */
 .kr .terminal-split::before {
   right: -2px;
 }

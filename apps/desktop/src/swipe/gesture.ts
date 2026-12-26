@@ -1,5 +1,5 @@
-// 두 손가락으로 미는 동작을 뒤로·앞으로 한 번으로 바꾼다. orca(MIT)의 history-swipe-gesture.ts를 옮겼다
-// (출처: packages/orca-client/NOTICE.md).
+// Turns a two-finger swipe into one back or forward. Ported from history-swipe-gesture.ts in orca (MIT)
+// (source: packages/orca-client/NOTICE.md).
 
 export type SwipeDirection = 'back' | 'forward'
 
@@ -7,7 +7,7 @@ export type SwipeWheel = {
   gestureId: number
   deltaX: number
   deltaY: number
-  /** 옆으로 움직이는 것 위였거나 페이지가 스스로 처리했다. */
+  /** It was over something that scrolls sideways, or the page handled it itself. */
   blocked: boolean
 }
 
@@ -16,7 +16,7 @@ export type SwipeUpdate =
   | { kind: 'commit'; direction: SwipeDirection }
   | { kind: 'cancel' }
 
-// 트랙패드에서 움직인 거리(CSS px). Safari와 비슷한 느낌이다.
+// Distance moved on the trackpad (CSS px). Feels similar to Safari.
 export const TRIGGER_DISTANCE = 120
 const AXIS_LOCK_DISTANCE = 12
 const AXIS_LOCK_RATIO = 1.4
@@ -26,10 +26,10 @@ type GestureState =
   | { kind: 'idle' }
   | { kind: 'pending'; sumX: number; sumY: number }
   | { kind: 'tracking'; direction: SwipeDirection; distance: number }
-  // 미는 동작이 아니거나 이미 정했다. 나머지는 보지 않는다.
+  // Not a swipe, or already decided. The rest is ignored.
   | { kind: 'ignored' }
 
-/** 한 번 민 동안의 휠 값을 모아, 충분히 민 뒤 손을 떼면 한 번만 옮긴다. */
+/** Collects the wheel values of one swipe and navigates only once, when the fingers lift after swiping far enough. */
 export class SwipeGesture {
   private static generation = 0
   private activeId: number | null = null
@@ -45,7 +45,7 @@ export class SwipeGesture {
     return this.activeId
   }
 
-  /** 손을 뗐다. 뒤따르는 관성은 보지 않는다. */
+  /** The fingers lifted. The momentum that follows is ignored. */
   release(): SwipeUpdate | null {
     const state = this.state
     if (state.kind === 'pending') {
@@ -59,7 +59,7 @@ export class SwipeGesture {
     return state.distance >= TRIGGER_DISTANCE ? { kind: 'commit', direction: state.direction } : { kind: 'cancel' }
   }
 
-  /** 동작이 끝났다. */
+  /** The gesture ended. */
   end(): SwipeUpdate | null {
     const update = this.release()
     this.activeId = null
@@ -98,9 +98,9 @@ export class SwipeGesture {
     if (state.kind !== 'tracking') {
       return null
     }
-    // 옆으로 정해진 뒤에는 위아래로 흔들려도 상관하지 않는다.
+    // Once decided as sideways, vertical wobble does not matter.
     const delta = state.direction === 'back' ? -wheel.deltaX : wheel.deltaX
-    // 되돌아가도 방향은 바뀌지 않는다.
+    // Going back does not change the direction.
     state.distance = Math.max(0, state.distance + delta)
     return this.progress()
   }

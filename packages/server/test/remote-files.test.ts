@@ -22,14 +22,14 @@ import { pair, start } from './external-fixture.js'
 
 const windows = process.platform === 'win32'
 const until = (f: () => void | Promise<void>, timeout = 8000) => vi.waitFor(f, { timeout, interval: 20 })
-/** macOS가 드물게 끊긴 것을 알리지 않는다. 그때는 15초마다 보내는 keepalive가 알아챈다. */
+/** macOS rarely fails to report a disconnect. The keepalive sent every 15 seconds notices it then. */
 const LOST_MS = 20_000
 const box = { seal: async (t: string) => Buffer.from(t), open: async (b: Buffer) => b.toString() }
 const PIN = '482913'
 const running: FakeSshd[] = []
 afterEach(async () => {
   for (const s of running.splice(0)) await s.stop()
-  // 큰 파일을 만드는 시험이 있어 남겨 두면 디스크가 찬다. Windows는 늦게 놓는 파일이 있어 몇 번 더 해 본다.
+  // Some tests make large files that would fill the disk if left. Windows releases some files late, so it tries a few more times.
   for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 const made: string[] = []
@@ -54,7 +54,7 @@ async function setup(over: { plain?: boolean; connection?: Record<string, unknow
   }
   const c = (
     await call<Connection>('/connections', 'POST', {
-      name: '시험',
+      name: 'Test',
       kind: 'ssh',
       host: '127.0.0.1',
       port: sshd.port,
@@ -71,7 +71,7 @@ async function setup(over: { plain?: boolean; connection?: Record<string, unknow
     return (await call<ConnectionResult>(`/connections/${c.id}/files/open`, 'POST')).body
   }
   const opened = await open()
-  if (opened.state !== 'files') throw new Error(`열지 못했다: ${opened.state}`)
+  if (opened.state !== 'files') throw new Error(`could not open: ${opened.state}`)
   const at = (name: string) => (opened.home === '/' ? `/${name}` : `${opened.home}/${name}`)
   const files = `/connections/${c.id}/files`
   const q = (path: string) => `path=${encodeURIComponent(path)}`
@@ -88,37 +88,37 @@ async function setup(over: { plain?: boolean; connection?: Record<string, unknow
   return { t, call, c, sshd, remote, local, home: opened.home, at, files, q, open, wait, send }
 }
 const failed = (r: Reply<unknown>) => (r.body as FileError).failure
-/** 임시 파일이 남지 않았는지 본다. */
+/** Checks that no temporary file is left. */
 const parts = (dir: string) => fs.readdirSync(dir, { recursive: true }).filter((x) => String(x).includes('.pitter-'))
 
-describe('파일', () => {
-  test('열기 전에는 closed고, 열면 목록을 준다', async () => {
+describe('files', () => {
+  test('closed before opening, and a list once open', async () => {
     const s = await setup()
-    fs.mkdirSync(join(s.remote, '폴더'))
+    fs.mkdirSync(join(s.remote, 'folder'))
     fs.writeFileSync(join(s.remote, 'a.txt'), 'abc')
     const r = await s.call<FolderListing>(`${s.files}?${s.q(s.home)}`)
-    expect(r.body.entries.map((x) => x.name.normalize('NFC')).sort()).toEqual(['a.txt', '폴더'])
-    expect(failed(await s.call(`${s.files}?${s.q(s.at('없음'))}`))).toBe('not_found')
+    expect(r.body.entries.map((x) => x.name.normalize('NFC')).sort()).toEqual(['a.txt', 'folder'])
+    expect(failed(await s.call(`${s.files}?${s.q(s.at('missing'))}`))).toBe('not_found')
     s.sshd.drop()
     await until(async () => expect(failed(await s.call(`${s.files}?${s.q(s.home)}`))).toBe('closed'))
     expect((await s.open()).state).toBe('files')
     expect((await s.call(`${s.files}?${s.q(s.home)}`)).status).toBe(200)
   })
 
-  test.skipIf(windows)('링크가 가리키는 것을 알린다', async () => {
+  test.skipIf(windows)('tells what a link points to', async () => {
     const s = await setup()
     fs.mkdirSync(join(s.remote, 'd'))
     fs.symlinkSync('d', join(s.remote, 'to-d'))
-    fs.symlinkSync('없음', join(s.remote, 'broken'))
+    fs.symlinkSync('missing', join(s.remote, 'broken'))
     const { entries } = (await s.call<FolderListing>(`${s.files}?${s.q(s.home)}`)).body
     expect(entries.find((x) => x.name === 'to-d')).toMatchObject({ kind: 'link', target: 'dir' })
     expect(entries.find((x) => x.name === 'broken')).not.toHaveProperty('target')
   })
 
-  test('새 폴더, 이름 바꾸기는 있는 이름을 덮어쓰지 않는다', async () => {
+  test('a new folder or a rename does not overwrite an existing name', async () => {
     const s = await setup()
-    expect((await s.call(`${s.files}/folder`, 'POST', { path: s.at('새 폴더') })).status).toBe(200)
-    expect(failed(await s.call(`${s.files}/folder`, 'POST', { path: s.at('새 폴더') }))).toBe('exists')
+    expect((await s.call(`${s.files}/folder`, 'POST', { path: s.at('new folder') })).status).toBe(200)
+    expect(failed(await s.call(`${s.files}/folder`, 'POST', { path: s.at('new folder') }))).toBe('exists')
     fs.writeFileSync(join(s.remote, 'a'), '1')
     fs.writeFileSync(join(s.remote, 'b'), '2')
     const move = (from: string, to: string) => s.call(`${s.files}/rename`, 'POST', { from: s.at(from), to: s.at(to) })
@@ -127,7 +127,7 @@ describe('파일', () => {
     expect(fs.readFileSync(join(s.remote, 'b'), 'utf8')).toBe('2')
   })
 
-  test('지우기 전에 세고, 홈 폴더는 지우지 않는다', async () => {
+  test('counts before deleting, and does not delete the home folder', async () => {
     const s = await setup()
     fs.mkdirSync(join(s.remote, 'd/e'), { recursive: true })
     fs.writeFileSync(join(s.remote, 'd/a'), 'abc')
@@ -141,7 +141,7 @@ describe('파일', () => {
     expect(fs.readdirSync(s.remote)).toEqual([])
   })
 
-  test.skipIf(windows)('폴더를 지울 때 링크 너머는 건드리지 않는다', async () => {
+  test.skipIf(windows)('deleting a folder does not touch what is beyond a link', async () => {
     const s = await setup()
     const outside = temp('outside')
     fs.writeFileSync(join(outside, 'keep'), '1')
@@ -151,7 +151,7 @@ describe('파일', () => {
     expect(fs.readdirSync(outside)).toEqual(['keep'])
   })
 
-  test('운영 서버의 폴더는 이름을 적어야 지운다', async () => {
+  test('deleting a folder on a production server needs its name typed', async () => {
     const s = await setup({ connection: { production: true } })
     fs.mkdirSync(join(s.remote, 'www'))
     const paths = [s.at('www')]
@@ -162,13 +162,13 @@ describe('파일', () => {
   })
 })
 
-describe('글 파일', () => {
+describe('text files', () => {
   const read = async (s: Awaited<ReturnType<typeof setup>>, name: string) =>
     s.call<RemoteText>(`${s.files}/text?${s.q(s.at(name))}`)
   const save = (s: Awaited<ReturnType<typeof setup>>, body: object) =>
     s.call<RemoteTextSaved>(`${s.files}/text`, 'PUT', body)
 
-  test.skipIf(windows)('권한과 줄바꿈을 지키고 링크가 가리키는 파일에 저장한다', async () => {
+  test.skipIf(windows)('keeps permissions and line endings, and saves to the file a link points to', async () => {
     const s = await setup()
     fs.writeFileSync(join(s.remote, 'real.conf'), 'a\r\n값\r\n', { mode: 0o640 })
     fs.symlinkSync('real.conf', join(s.remote, 'link.conf'))
@@ -180,48 +180,48 @@ describe('글 파일', () => {
     expect(fs.statSync(join(s.remote, 'real.conf')).mode & 0o777).toBe(0o640)
     expect(fs.lstatSync(join(s.remote, 'link.conf')).isSymbolicLink()).toBe(true)
     expect(parts(s.remote)).toEqual([])
-    // 저장한 뒤의 표시로 이어서 저장한다.
-    if (r.body.state !== 'saved') throw new Error('저장하지 못했다')
+    // Saves again from the mark after the save.
+    if (r.body.state !== 'saved') throw new Error('could not save')
     expect((await save(s, { path: file.path, text: 'c', base: r.body.file.hash })).body.state).toBe('saved')
   })
 
-  test('연 뒤에 바뀐 파일은 저장하지 않고 지금 내용을 준다', async () => {
+  test('does not save a file that changed after it was opened, and gives the current content', async () => {
     const s = await setup()
-    fs.writeFileSync(join(s.remote, 'a.conf'), '처음')
+    fs.writeFileSync(join(s.remote, 'a.conf'), 'first')
     const { body: file } = await read(s, 'a.conf')
-    // 크기와 시각이 같아도 내용이 다르면 바뀐 것이다.
+    // Even with the same size and time, different content means it changed.
     const { mtime } = fs.statSync(join(s.remote, 'a.conf'))
-    fs.writeFileSync(join(s.remote, 'a.conf'), '다음')
+    fs.writeFileSync(join(s.remote, 'a.conf'), 'other')
     fs.utimesSync(join(s.remote, 'a.conf'), mtime, mtime)
-    const r = await save(s, { path: file.path, text: '내 글', base: file.hash })
-    expect(r.body).toMatchObject({ state: 'changed', current: { text: '다음' } })
-    expect(fs.readFileSync(join(s.remote, 'a.conf'), 'utf8')).toBe('다음')
+    const r = await save(s, { path: file.path, text: 'my text', base: file.hash })
+    expect(r.body).toMatchObject({ state: 'changed', current: { text: 'other' } })
+    expect(fs.readFileSync(join(s.remote, 'a.conf'), 'utf8')).toBe('other')
   })
 
-  test('바꿔치기를 못 하는 서버에서는 먼저 묻는다', async () => {
+  test('asks first on a server that cannot swap files', async () => {
     const s = await setup({ plain: true })
-    fs.writeFileSync(join(s.remote, 'a.conf'), '처음')
+    fs.writeFileSync(join(s.remote, 'a.conf'), 'first')
     const { body: file } = await read(s, 'a.conf')
-    const q = { path: file.path, text: '다음', base: file.hash }
+    const q = { path: file.path, text: 'other', base: file.hash }
     expect((await save(s, q)).body).toEqual({ state: 'confirm_in_place' })
-    expect(fs.readFileSync(join(s.remote, 'a.conf'), 'utf8')).toBe('처음')
+    expect(fs.readFileSync(join(s.remote, 'a.conf'), 'utf8')).toBe('first')
     expect((await save(s, { ...q, inPlace: true })).body.state).toBe('saved')
-    expect(fs.readFileSync(join(s.remote, 'a.conf'), 'utf8')).toBe('다음')
+    expect(fs.readFileSync(join(s.remote, 'a.conf'), 'utf8')).toBe('other')
   })
 
-  test.skipIf(windows || process.getuid?.() === 0)('쓸 수 없는 폴더의 파일도 물은 뒤 제자리에 쓴다', async () => {
+  test.skipIf(windows || process.getuid?.() === 0)('after asking, writes in place in a read-only folder', async () => {
     const s = await setup()
     fs.mkdirSync(join(s.remote, 'd'))
-    fs.writeFileSync(join(s.remote, 'd/a'), '처음')
+    fs.writeFileSync(join(s.remote, 'd/a'), 'first')
     fs.chmodSync(join(s.remote, 'd'), 0o500)
     const { body: file } = await read(s, 'd/a')
-    const q = { path: file.path, text: '다음', base: file.hash }
+    const q = { path: file.path, text: 'other', base: file.hash }
     expect((await save(s, q)).body.state).toBe('confirm_in_place')
     expect((await save(s, { ...q, inPlace: true })).body.state).toBe('saved')
     fs.chmodSync(join(s.remote, 'd'), 0o700)
   })
 
-  test('글이 아닌 파일과 큰 파일은 열지 않는다', async () => {
+  test('does not open files that are not text or are large', async () => {
     const s = await setup()
     fs.writeFileSync(join(s.remote, 'bin'), Buffer.from([0xff, 0xfe, 0x00]))
     fs.writeFileSync(join(s.remote, 'nul'), 'a\0b')
@@ -232,35 +232,35 @@ describe('글 파일', () => {
   })
 })
 
-describe('전송', { timeout: 3 * LOST_MS }, () => {
-  test('폴더를 올리고 내려받으면 내용과 시각이 같다', async () => {
+describe('transfers', { timeout: 3 * LOST_MS }, () => {
+  test('uploading and downloading a folder keeps the content and the time', async () => {
     const s = await setup()
     const data = randomBytes(2_500_000)
-    fs.mkdirSync(join(s.local, '자료/안/빈 폴더'), { recursive: true })
-    fs.writeFileSync(join(s.local, '자료/big.bin'), data)
-    fs.writeFileSync(join(s.local, '자료/안/빈 파일'), '')
-    fs.utimesSync(join(s.local, '자료/big.bin'), 1_700_000_000, 1_700_000_000)
+    fs.mkdirSync(join(s.local, 'docs/in/empty folder'), { recursive: true })
+    fs.writeFileSync(join(s.local, 'docs/big.bin'), data)
+    fs.writeFileSync(join(s.local, 'docs/in/empty file'), '')
+    fs.utimesSync(join(s.local, 'docs/big.bin'), 1_700_000_000, 1_700_000_000)
     const check = await s.call<TransferPlan>('/transfers/check', 'POST', {
       connectionId: s.c.id,
       direction: 'up',
-      from: [join(s.local, '자료')],
+      from: [join(s.local, 'docs')],
       to: s.home,
     })
     expect(check.body).toEqual({ files: 2, folders: 3, bytes: data.length, skipped: 0, conflicts: 0, names: [] })
-    const up = await s.wait((await s.send('up', [join(s.local, '자료')], s.home)).body.id, 'done')
+    const up = await s.wait((await s.send('up', [join(s.local, 'docs')], s.home)).body.id, 'done')
     expect(up).toMatchObject({ files: { done: 2, total: 2 }, bytes: { done: data.length, total: data.length } })
-    expect(fs.readFileSync(join(s.remote, '자료/big.bin')).equals(data)).toBe(true)
-    expect(fs.statSync(join(s.remote, '자료/big.bin')).mtimeMs).toBe(1_700_000_000_000)
-    expect(fs.existsSync(join(s.remote, '자료/안/빈 폴더'))).toBe(true)
+    expect(fs.readFileSync(join(s.remote, 'docs/big.bin')).equals(data)).toBe(true)
+    expect(fs.statSync(join(s.remote, 'docs/big.bin')).mtimeMs).toBe(1_700_000_000_000)
+    expect(fs.existsSync(join(s.remote, 'docs/in/empty folder'))).toBe(true)
 
     const back = temp('back')
-    await s.wait((await s.send('down', [s.at('자료')], back)).body.id, 'done')
-    expect(fs.readFileSync(join(back, '자료/big.bin')).equals(data)).toBe(true)
-    expect(fs.readFileSync(join(back, '자료/안/빈 파일'), 'utf8')).toBe('')
+    await s.wait((await s.send('down', [s.at('docs')], back)).body.id, 'done')
+    expect(fs.readFileSync(join(back, 'docs/big.bin')).equals(data)).toBe(true)
+    expect(fs.readFileSync(join(back, 'docs/in/empty file'), 'utf8')).toBe('')
     expect([...parts(s.remote), ...parts(back)]).toEqual([])
   })
 
-  test.skipIf(windows)('풀어 쓴 한글 이름은 합쳐서 올리고 링크는 건너뛴다', async () => {
+  test.skipIf(windows)('a decomposed Korean name is composed before uploading, and links are skipped', async () => {
     const s = await setup()
     fs.mkdirSync(join(s.local, 'd'))
     fs.writeFileSync(join(s.local, 'd', '한글'.normalize('NFD')), '1')
@@ -270,7 +270,7 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
     expect(fs.readdirSync(join(s.remote, 'd'))).toEqual(['한글'.normalize('NFC')])
   })
 
-  test('겹치는 이름은 고르기 전에 시작하지 않고, 고른 대로 한다', async () => {
+  test('clashing names do not start before a choice is made, and are handled as chosen', async () => {
     const s = await setup()
     const put = (root: string, files: Record<string, string>) => {
       for (const [name, text] of Object.entries(files)) {
@@ -278,8 +278,8 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
         fs.writeFileSync(join(root, 'd', name), text)
       }
     }
-    put(s.local, { a: '새 a', 'b.txt': '새 b', c: '새 c', e: '새 e' })
-    put(s.remote, { a: '옛 a', 'b.txt': '옛 b', c: '옛 c' })
+    put(s.local, { a: 'new a', 'b.txt': 'new b', c: 'new c', e: 'new e' })
+    put(s.remote, { a: 'old a', 'b.txt': 'old b', c: 'old c' })
     const from = [join(s.local, 'd')]
     const q = { connectionId: s.c.id, direction: 'up', from, to: s.home }
     const { body: plan } = await s.call<TransferPlan>('/transfers/check', 'POST', q)
@@ -291,19 +291,19 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
     const now = Object.fromEntries(
       fs.readdirSync(join(s.remote, 'd')).map((x) => [x, fs.readFileSync(join(s.remote, 'd', x), 'utf8')]),
     )
-    expect(now).toEqual({ a: '옛 a', 'b.txt': '옛 b', 'b (2).txt': '새 b', c: '새 c', e: '새 e' })
+    expect(now).toEqual({ a: 'old a', 'b.txt': 'old b', 'b (2).txt': 'new b', c: 'new c', e: 'new e' })
   })
 
-  test('파일과 폴더의 이름이 겹치면 덮어쓰지 않는다', async () => {
+  test('does not overwrite when a file and a folder have the same name', async () => {
     const s = await setup()
-    fs.writeFileSync(join(s.local, 'x'), '파일')
+    fs.writeFileSync(join(s.local, 'x'), 'file')
     fs.mkdirSync(join(s.remote, 'x'))
     expect(failed(await s.send('up', [join(s.local, 'x')], s.home, { onConflict: 'overwrite' }))).toBe('exists')
     await s.wait((await s.send('up', [join(s.local, 'x')], s.home, { onConflict: 'rename' })).body.id, 'done')
-    expect(fs.readFileSync(join(s.remote, 'x (2)'), 'utf8')).toBe('파일')
+    expect(fs.readFileSync(join(s.remote, 'x (2)'), 'utf8')).toBe('file')
   })
 
-  /** 큰 파일을 옮기기 시작해 앞부분이 옮겨질 때까지 기다린다. */
+  /** Starts moving a large file and waits until the first part is moved. */
   async function begin(s: Awaited<ReturnType<typeof setup>>, direction: 'up' | 'down') {
     const size = 64 * 1024 * 1024
     const [src, dst] = direction === 'up' ? [s.local, s.remote] : [s.remote, s.local]
@@ -322,7 +322,7 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
     })
     return { id, src: join(src, 'big'), dst: join(dst, 'big') }
   }
-  /** 도중에 연결이 끊긴 전송. */
+  /** A transfer whose connection broke midway. */
   async function cut(s: Awaited<ReturnType<typeof setup>>, direction: 'up' | 'down') {
     const x = await begin(s, direction)
     s.sshd.drop()
@@ -333,7 +333,7 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
   const act = (s: Awaited<ReturnType<typeof setup>>, id: string, action: string) =>
     s.call<Transfer>(`/transfers/${id}`, 'POST', { action })
 
-  test.each(['up', 'down'] as const)('끊긴 전송(%s)을 다시 열어 이으면 내용이 같다', async (direction) => {
+  test.each(['up', 'down'] as const)('a broken transfer (%s) can be continued', async (direction) => {
     const s = await setup()
     const { id, src, dst } = await cut(s, direction)
     expect(failed(await act(s, id, 'resume'))).toBe('closed')
@@ -343,7 +343,7 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
     expect(fs.readFileSync(dst).equals(fs.readFileSync(src))).toBe(true)
   })
 
-  test('멈추면 이을 때까지 그대로 있고, 다른 전송은 돈다', async () => {
+  test('when stopped it stays as is until continued, and other transfers keep running', async () => {
     const s = await setup()
     const { id, src, dst } = await begin(s, 'up')
     expect((await act(s, id, 'pause')).body.state).toBe('paused')
@@ -355,21 +355,21 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
     expect(fs.readFileSync(dst).equals(fs.readFileSync(src))).toBe(true)
   })
 
-  test('원본이 바뀌었으면 잇지 않고, 처음부터 다시 옮길 수 있다', async () => {
+  test('does not continue when the original changed, and can move it again from the start', async () => {
     const s = await setup()
     const { id, src, dst } = await cut(s, 'up')
-    fs.writeFileSync(src, '작아진 파일')
+    fs.writeFileSync(src, 'smaller file')
     await s.open()
     await act(s, id, 'resume')
     expect((await s.wait(id, 'failed')).failure).toBe('source_changed')
     await act(s, id, 'restart')
     const done = await s.wait(id, 'done')
-    expect(done.bytes).toEqual({ done: Buffer.byteLength('작아진 파일'), total: Buffer.byteLength('작아진 파일') })
-    expect(fs.readFileSync(dst, 'utf8')).toBe('작아진 파일')
+    expect(done.bytes).toEqual({ done: Buffer.byteLength('smaller file'), total: Buffer.byteLength('smaller file') })
+    expect(fs.readFileSync(dst, 'utf8')).toBe('smaller file')
     expect(parts(s.remote)).toEqual([])
   })
 
-  test('취소하면 덜 올라간 파일을 지운다. 연결이 없으면 남은 자리를 알린다', async () => {
+  test('a cancel deletes a partly uploaded file; without a connection it tells where the rest was left', async () => {
     const s = await setup()
     const first = await cut(s, 'up')
     const r = await s.call<{ leftover?: string }>(`/transfers/${first.id}`, 'DELETE')
@@ -384,11 +384,11 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
   })
 
   test.skipIf(windows || process.getuid?.() === 0)(
-    '작은 파일 하나가 실패해도 함께 옮기던 것은 마치고, 이으면 남은 것만 옮긴다',
+    'when one small file fails the ones moved with it still finish, and continuing moves only what is left',
     async () => {
       const s = await setup()
       fs.mkdirSync(join(s.local, 'd'))
-      for (let i = 0; i < 20; i++) fs.writeFileSync(join(s.local, 'd', `f${i}`), `내용 ${i}`)
+      for (let i = 0; i < 20; i++) fs.writeFileSync(join(s.local, 'd', `f${i}`), `content ${i}`)
       const bytes = fs.readdirSync(join(s.local, 'd')).reduce((n, x) => n + fs.statSync(join(s.local, 'd', x)).size, 0)
       const blocked = join(s.local, 'd', fs.readdirSync(join(s.local, 'd'))[2]!)
       fs.chmodSync(blocked, 0)
@@ -405,16 +405,16 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
         files: { done: 20, total: 20 },
         bytes: { done: bytes, total: bytes },
       })
-      // 권한은 계획을 세울 때의 것을 따른다.
+      // Permissions follow those from when the plan was made.
       fs.chmodSync(join(s.remote, 'd', basename(blocked)), 0o644)
-      for (let i = 0; i < 20; i++) expect(fs.readFileSync(join(s.remote, 'd', `f${i}`), 'utf8')).toBe(`내용 ${i}`)
-      // 이미 옮긴 것은 다시 만들지 않는다.
+      for (let i = 0; i < 20; i++) expect(fs.readFileSync(join(s.remote, 'd', `f${i}`), 'utf8')).toBe(`content ${i}`)
+      // What was already moved is not made again.
       expect(kept.map((x) => fs.statSync(join(s.remote, 'd', x)).ino)).toEqual(inodes)
       expect(parts(s.remote)).toEqual([])
     },
   )
 
-  test.skipIf(windows)('작은 파일을 옮기다 멈추고 취소하면 임시 파일이 남지 않고, 이으면 모두 옮긴다', async () => {
+  test.skipIf(windows)('cancelling small files leaves no temporary files; continuing moves all', async () => {
     const s = await setup()
     fs.mkdirSync(join(s.local, 'd'))
     const data = randomBytes(200 * 1024)
@@ -440,7 +440,7 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
     for (let i = 0; i < 400; i++) expect(fs.readFileSync(join(s.remote, 'd', `f${i}`)).equals(data)).toBe(true)
   })
 
-  test('Pitter를 다시 켜면 멈춤으로 보이고, 이으면 끝난다', async () => {
+  test('after Pitter restarts it shows as stopped, and finishes when continued', async () => {
     const dataDir = temp('data')
     const s = await setup({ dataDir })
     const { id, src, dst } = await begin(s, 'up')
@@ -457,7 +457,7 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
   })
 })
 
-describe('폰', () => {
+describe('phone', () => {
   async function phone(production: boolean) {
     const s = await setup({ connection: { production } })
     const { port } = await s.t.enable()
@@ -480,7 +480,7 @@ describe('폰', () => {
     return { ...s, raw, unlock }
   }
 
-  test('운영이 아닌 서버의 파일은 바로 쓰고, 전송과 이 컴퓨터의 폴더는 잠겨 있다', async () => {
+  test('files of a server that is not production are usable at once, while transfers and the folders of this computer are locked', async () => {
     const s = await phone(false)
     expect((await s.raw(`${s.files}?${s.q(s.home)}`)).status).toBe(200)
     for (const path of ['/transfers', '/local-files', '/local-files?path=/'])
@@ -491,49 +491,49 @@ describe('폰', () => {
     expect((await s.raw(`/local-files?${s.q(s.local)}`, {}, token)).status).toBe(200)
   })
 
-  test('운영 서버의 파일은 잠금을 풀어야 연다', async () => {
+  test('files of a production server open only after the lock is opened', async () => {
     const s = await phone(true)
     const path = `${s.files}?${s.q(s.home)}`
     expect((await s.raw(path)).status).toBe(403)
     expect((await s.raw(`${s.files}/open`, { method: 'POST' })).status).toBe(403)
     expect((await s.raw(`${s.files}/content?${s.q(s.at('a'))}`)).status).toBe(403)
     expect((await s.raw(`${s.files}/content?${s.q(s.at('a'))}`, { method: 'PUT', body: '1' })).status).toBe(403)
-    expect((await s.raw('/connections/없음/files')).status).toBe(404)
+    expect((await s.raw('/connections/missing/files')).status).toBe(404)
     expect((await s.raw(path, {}, await s.unlock())).status).toBe(200)
   })
 
-  test('폰의 파일을 바로 올리고 내려받는다. 있는 이름은 고른 뒤에만 덮어쓴다', async () => {
+  test('uploads and downloads files of the phone directly, and overwrites an existing name only after a choice', async () => {
     const s = await phone(false)
     const data = randomBytes(3_000_000)
-    const at = `${s.files}/content?${s.q(s.at('사진 1.jpg'))}`
+    const at = `${s.files}/content?${s.q(s.at('photo 1.jpg'))}`
     expect((await s.raw(at, { method: 'PUT', body: data })).status).toBe(200)
-    expect(fs.readFileSync(join(s.remote, '사진 1.jpg')).equals(data)).toBe(true)
+    expect(fs.readFileSync(join(s.remote, 'photo 1.jpg')).equals(data)).toBe(true)
     const got = await s.raw(at)
     expect(got.headers.get('content-length')).toBe(String(data.length))
     expect(Buffer.from(await got.arrayBuffer()).equals(data)).toBe(true)
-    expect((await s.raw(at, { method: 'PUT', body: '새것' })).status).toBe(409)
-    expect((await s.raw(`${at}&overwrite=1`, { method: 'PUT', body: '새것' })).status).toBe(200)
-    expect(fs.readFileSync(join(s.remote, '사진 1.jpg'), 'utf8')).toBe('새것')
+    expect((await s.raw(at, { method: 'PUT', body: 'new' })).status).toBe(409)
+    expect((await s.raw(`${at}&overwrite=1`, { method: 'PUT', body: 'new' })).status).toBe(200)
+    expect(fs.readFileSync(join(s.remote, 'photo 1.jpg'), 'utf8')).toBe('new')
     expect(parts(s.remote)).toEqual([])
   })
 
-  test('오류에 비밀번호와 이 컴퓨터의 경로가 없다', async () => {
+  test('errors hold neither the password nor paths of this computer', async () => {
     const s = await phone(false)
     const token = await s.unlock()
-    const r = await s.raw(`/local-files?${s.q(join(s.local, '없는 폴더'))}`, {}, token)
+    const r = await s.raw(`/local-files?${s.q(join(s.local, 'missing folder'))}`, {}, token)
     expect(r.status).toBe(404)
     const text = await r.text()
-    expect(text).not.toContain('없는 폴더')
+    expect(text).not.toContain('missing folder')
     expect(text).not.toContain(s.local)
   })
 })
 
-test('Windows가 받지 않는 이름을 바꾼다', () => {
-  expect(['a:b?.txt', 'con', 'NUL.txt', '끝 점.', '보통.txt'].map(fitWindows)).toEqual([
+test('changes names that Windows does not accept', () => {
+  expect(['a:b?.txt', 'con', 'NUL.txt', 'end dot.', 'plain.txt'].map(fitWindows)).toEqual([
     'a_b_.txt',
     '_con',
     '_NUL.txt',
-    '끝 점_',
-    '보통.txt',
+    'end dot_',
+    'plain.txt',
   ])
 })

@@ -1,6 +1,6 @@
 import type { Duplex } from 'node:stream'
 
-/** adb 서버가 FAIL로 답했거나 응답 도중 스트림이 닫혔을 때. */
+/** The adb server answered FAIL, or the stream closed in the middle of a response. */
 export class AdbError extends Error {
   constructor(
     message: string,
@@ -11,15 +11,15 @@ export class AdbError extends Error {
   }
 }
 
-/** adb 요청에 넣을 수 있는 serial 모양. orca·adb 출력에서 온 값이 요청 문자열을 깨지 못하게 한다. */
+/** The serial shape allowed in an adb request. Keeps values from orca or adb output from breaking the request string. */
 const SERIAL = /^[A-Za-z0-9._:-]+$/
 const SYNC_CHUNK = 64 * 1024
 
 function checkSerial(serial: string): void {
-  if (!SERIAL.test(serial)) throw new AdbError('adb serial 형식이 올바르지 않다', 'FAIL')
+  if (!SERIAL.test(serial)) throw new AdbError('Invalid adb serial format', 'FAIL')
 }
 
-/** 스트림에서 정확한 바이트 수를 읽는 작은 도우미. 남은 바이트는 스트림 안에 그대로 둔다. */
+/** Small helper that reads an exact number of bytes from a stream. Leftover bytes stay in the stream. */
 class Conn {
   private waiter: (() => void) | undefined
   private ended = false
@@ -40,7 +40,7 @@ class Conn {
     stream.on('error', this.onEnd)
   }
 
-  /** 읽기 도우미를 떼어 스트림을 호출자에게 넘긴다(남은 바이트는 스트림이 가진다). */
+  /** Detaches the read helper and hands the stream to the caller (the stream keeps the leftover bytes). */
   detach(): Duplex {
     this.stream.off('readable', this.wake)
     this.stream.off('end', this.onEnd)
@@ -55,15 +55,15 @@ class Conn {
       const chunk = this.stream.read(n) as Buffer | null
       if (chunk && chunk.length === n) return chunk
       if (chunk) {
-        // 끝에서 모자란 채로 돌려준 경우
-        throw new AdbError(`스트림이 ${chunk.length}/${n}바이트에서 끝났다`, 'closed')
+        // Returned short at the end of the stream
+        throw new AdbError(`Stream ended at ${chunk.length}/${n} bytes`, 'closed')
       }
-      if (this.ended || this.stream.destroyed) throw new AdbError('adb 스트림이 닫혔다', 'closed')
+      if (this.ended || this.stream.destroyed) throw new AdbError('The adb stream is closed', 'closed')
       await new Promise<void>((r) => (this.waiter = r))
     }
   }
 
-  /** 끝날 때까지 모두 읽는다. */
+  /** Reads everything until the end. */
   async readAll(): Promise<Buffer> {
     const parts: Buffer[] = []
     for (;;) {
@@ -82,7 +82,7 @@ class Conn {
     this.stream.write(data)
   }
 
-  /** 4자리 16진 길이를 붙여 보내고 OKAY/FAIL을 읽는다. */
+  /** Sends with a 4-digit hex length prefix and reads OKAY/FAIL. */
   async request(payload: string): Promise<void> {
     this.write(Buffer.byteLength(payload).toString(16).padStart(4, '0') + payload)
     const status = (await this.read(4)).toString('latin1')
@@ -91,13 +91,13 @@ class Conn {
       const len = parseInt((await this.read(4)).toString('latin1'), 16)
       throw new AdbError((await this.read(Number.isNaN(len) ? 0 : len)).toString('utf8'), 'FAIL')
     }
-    throw new AdbError(`알 수 없는 adb 응답: ${JSON.stringify(status)}`, 'FAIL')
+    throw new AdbError(`Unknown adb response: ${JSON.stringify(status)}`, 'FAIL')
   }
 
-  /** 4자리 16진 길이가 붙은 응답 본문 하나. */
+  /** One response body with a 4-digit hex length prefix. */
   async readHexString(): Promise<string> {
     const len = parseInt((await this.read(4)).toString('latin1'), 16)
-    if (Number.isNaN(len)) throw new AdbError('adb 응답 길이가 올바르지 않다', 'FAIL')
+    if (Number.isNaN(len)) throw new AdbError('Invalid adb response length', 'FAIL')
     return (await this.read(len)).toString('utf8')
   }
 }
@@ -109,8 +109,8 @@ function le32(n: number): Buffer {
 }
 
 /**
- * 스트림 위 adb 스마트 소켓 클라이언트. 요청 하나에 스트림 하나(`open`)를 쓴다.
- * 터널로 쓸 때는 `() => tunnel.open(5037)`을 넘긴다.
+ * adb smart socket client over a stream. Uses one stream (`open`) per request.
+ * When used through a tunnel, pass `() => tunnel.open(5037)`.
  */
 export class AdbClient {
   constructor(private readonly open: () => Promise<Duplex>) {}
@@ -119,7 +119,7 @@ export class AdbClient {
     return new Conn(await this.open())
   }
 
-  /** 호스트 서비스 하나를 묻고 응답 본문을 받는다. */
+  /** Asks one host service and receives the response body. */
   private async hostQuery(cmd: string): Promise<string> {
     const c = await this.connect()
     try {
@@ -130,7 +130,7 @@ export class AdbClient {
     }
   }
 
-  /** 기기에 붙은 스트림(transport + 서비스 요청까지 끝난 상태)을 연다. */
+  /** Opens a stream attached to a device (transport and service request already done). */
   private async transport(serial: string, service: string): Promise<Conn> {
     checkSerial(serial)
     const c = await this.connect()
@@ -144,7 +144,7 @@ export class AdbClient {
     return c
   }
 
-  /** adb 서버 프로토콜 버전(`host:version`, 16진). */
+  /** adb server protocol version (`host:version`, hex). */
   async version(): Promise<number> {
     return parseInt(await this.hostQuery('host:version'), 16)
   }
@@ -161,7 +161,7 @@ export class AdbClient {
       })
   }
 
-  /** `shell:<cmd>`를 실행해 스트림이 닫힐 때까지의 출력을 모은다. */
+  /** Runs `shell:<cmd>` and collects the output until the stream closes. */
   async shell(serial: string, cmd: string): Promise<string> {
     const c = await this.transport(serial, `shell:${cmd}`)
     try {
@@ -171,7 +171,7 @@ export class AdbClient {
     }
   }
 
-  /** sync 프로토콜로 파일 하나를 올린다(SEND → DATA ≤64KiB → DONE → OKAY). */
+  /** Uploads one file with the sync protocol (SEND → DATA ≤64KiB → DONE → OKAY). */
   async push(serial: string, path: string, data: Uint8Array, mode = 0o100644): Promise<void> {
     const c = await this.transport(serial, 'sync:')
     try {
@@ -185,7 +185,7 @@ export class AdbClient {
       const status = (await c.read(4)).toString('latin1')
       const len = (await c.read(4)).readUInt32LE()
       if (status !== 'OKAY') {
-        const msg = status === 'FAIL' ? (await c.read(len)).toString('utf8') : `알 수 없는 sync 응답: ${status}`
+        const msg = status === 'FAIL' ? (await c.read(len)).toString('utf8') : `Unknown sync response: ${status}`
         throw new AdbError(msg, 'FAIL')
       }
       c.write(Buffer.concat([Buffer.from('QUIT'), le32(0)]))
@@ -194,12 +194,12 @@ export class AdbClient {
     }
   }
 
-  /** transport 뒤 서비스(`localabstract:…` 등)를 열고 그 스트림을 돌려준다. 닫기는 호출자 몫. */
+  /** Opens a service behind the transport (`localabstract:…` and so on) and returns its stream. The caller closes it. */
   async openService(serial: string, service: string): Promise<Duplex> {
     return (await this.transport(serial, service)).detach()
   }
 
-  /** 켜진 에뮬레이터의 AVD 이름. */
+  /** AVD name of a running emulator. */
   async avdName(serial: string): Promise<string> {
     return (await this.shell(serial, 'getprop ro.boot.qemu.avd_name')).trim()
   }

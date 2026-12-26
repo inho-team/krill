@@ -38,20 +38,20 @@ import { toApiError } from '../shared/http.js'
 
 const MAX_COOKIE_FILE = 20 * 1024 * 1024
 
-/** 폰에서 가져온 공간에 할 수 있는 일. 나머지는 맥의 창과 파일을 건드린다. */
+/** What can be done in a space taken over from a phone. The rest touches the Mac's windows and files. */
 const PHONE_ACTS = new Set<BrowserAct['do']>(['forward', 'stop', 'hardReload'])
-/** 폰이 빌린 내 탭에 더 할 수 있는 일: 페이지가 물은 것에 답한다. 기본 브라우저로 여는 것은 컴퓨터에서 한다. */
+/** What else can be done with my tab borrowed by a phone: answering what the page asked. Opening in the default browser happens on the computer. */
 const LENT_ACTS = new Set<BrowserAct['do']>([...PHONE_ACTS, 'answer', 'popup', 'passkey'])
 const phoneMay = (mine: boolean, a: BrowserAct) =>
   (mine ? LENT_ACTS : PHONE_ACTS).has(a.do) && !(a.do === 'passkey' && a.to === 'open')
 
 /**
- * 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 바뀐 목록은 WebSocket으로 간다.
- * picker: 맥의 Pitter 창에 놓인 페이지에서 요소를 고른다. 그 창이 쓰는 포트에만 준다. 폰은 phone.picker로 누른 자리의 요소를 고른다.
- * send: 고른 요소를 채팅에 보낸다.
- * importer: 다른 브라우저에서 가져온다. 맥의 창에만 준다.
- * phone: 외부 포트에 붙인다. 내 탭은 그 폰이 빌린 것만 움직이고, 로그인 초기화는 없고, 가져오면 늘 원격 조작이다.
- * lent: 폰에 빌려준 내 탭을 돌려받는다. 이 컴퓨터의 화면에만 준다.
+ * My browser tabs, and taking over, giving back, approving and ending agent spaces. The changed list goes over WebSocket.
+ * picker: picks an element on a page in the Pitter window on the Mac. Given only to the port that window uses. Phones pick the element at the pressed spot with phone.picker.
+ * send: sends the picked element to a chat.
+ * importer: imports from other browsers. Given only to the Mac window.
+ * phone: attached to the external port. Only my tabs borrowed by that phone can be moved, sign-ins cannot be reset, and taking over is always remote control.
+ * lent: takes back my tabs lent to a phone. Given only to this computer's screen.
  */
 export function mountBrowserRoutes(
   app: Hono,
@@ -83,11 +83,12 @@ export function mountBrowserRoutes(
   }
   const withAddress = async (c: Context, fn: (a: BrowserAddress) => object | void) => {
     const body = BrowserAddress.safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return c.json({ code: 'bad_request', message: '주소가 필요하다.' } satisfies ApiError, 400)
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: 'An address is required.' } satisfies ApiError, 400)
     return run(c, () => fn(body.data))
   }
   const id = (c: Context) => c.req.param('id')!
-  /** 이 화면이 움직여도 되는 페이지. 폰에는 빌리지 않은 내 탭이 없는 것과 같다. */
+  /** A page this screen may move. For a phone, my tabs it did not borrow are treated as missing. */
   const pageId = (c: Context) => {
     if (phone && browser.isMine(id(c))) phone.lent.only(id(c), phone.deviceOf(c))
     else if (phone) agents.onlyRemote(spaceOf(id(c)))
@@ -97,13 +98,14 @@ export function mountBrowserRoutes(
   if (!phone)
     app.post(pages, async (c) => {
       const body = BrowserOpen.safeParse(await c.req.json().catch(() => null))
-      if (!body.success) return c.json({ code: 'bad_request', message: '주소가 필요하다.' } satisfies ApiError, 400)
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: 'An address is required.' } satisfies ApiError, 400)
       return run(c, () => browser.openMine(body.data.url, body.data.at))
     })
   if (!phone)
     app.post('/api/v1/browser/docs', async (c) => {
       const body = BrowserDocOpen.safeParse(await c.req.json().catch(() => null))
-      if (!body.success) return c.json({ code: 'bad_request', message: '파일이 필요하다.' } satisfies ApiError, 400)
+      if (!body.success) return c.json({ code: 'bad_request', message: 'A file is required.' } satisfies ApiError, 400)
       return run(c, () => browser.openDoc(body.data))
     })
   app.post(`${pages}/:id/navigate`, (c) =>
@@ -114,7 +116,7 @@ export function mountBrowserRoutes(
   app.post(`${pages}/:id/act`, async (c) => {
     const body = BrowserAct.safeParse(await c.req.json().catch(() => null))
     if (!body.success || (phone && !phoneMay(browser.isMine(id(c)), body.data)))
-      return c.json({ code: 'bad_request', message: '할 수 없는 일이다.' } satisfies ApiError, 400)
+      return c.json({ code: 'bad_request', message: 'This action is not possible.' } satisfies ApiError, 400)
     return run(c, () => browser.act(pageId(c), body.data))
   })
   if (!phone) {
@@ -125,31 +127,31 @@ export function mountBrowserRoutes(
     app.get('/api/v1/browser/top', (c) => c.json({ visits: browser.history.top(8) }))
     app.get('/api/v1/browser/icon', async (c) => {
       const icon = await browser.icon(c.req.query('url') ?? '').catch(() => undefined)
-      if (!icon) return c.json({ code: 'not_found', message: '아이콘이 없다.' } satisfies ApiError, 404)
+      if (!icon) return c.json({ code: 'not_found', message: 'There is no icon.' } satisfies ApiError, 404)
       return c.body(new Uint8Array(icon.data), 200, {
         'content-type': icon.type,
         'cache-control': 'private, max-age=3600',
         'x-content-type-options': 'nosniff',
-        // SVG를 바로 열어도 안의 코드가 돌지 않는다.
+        // Even if the SVG is opened directly, code inside it does not run.
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
       })
     })
     app.put('/api/v1/browser/prefs', async (c) => {
       const body = BrowserPrefsPatch.safeParse(await c.req.json().catch(() => null))
-      if (!body.success) return c.json({ code: 'bad_request', message: '모르는 설정이다.' } satisfies ApiError, 400)
+      if (!body.success) return c.json({ code: 'bad_request', message: 'Unknown setting.' } satisfies ApiError, 400)
       return run(c, () => browser.setPrefs(body.data))
     })
     app.get('/api/v1/browser/permissions', (c) => c.json({ sites: browser.sitePermissions() }))
     app.put('/api/v1/browser/permissions', async (c) => {
       const body = BrowserPermissionSet.safeParse(await c.req.json().catch(() => null))
-      if (!body.success) return c.json({ code: 'bad_request', message: '모르는 권한이다.' } satisfies ApiError, 400)
+      if (!body.success) return c.json({ code: 'bad_request', message: 'Unknown permission.' } satisfies ApiError, 400)
       return run(c, () => browser.permit(body.data))
     })
     app.delete('/api/v1/browser/data', (c) => run(c, () => browser.clearData(c.req.query('profile') || undefined)))
     const profiles = '/api/v1/browser/profiles'
     const withName = async (c: Context, fn: (name: string) => object | void) => {
       const body = BrowserProfileName.safeParse(await c.req.json().catch(() => null))
-      if (!body.success) return c.json({ code: 'bad_request', message: '이름이 필요하다.' } satisfies ApiError, 400)
+      if (!body.success) return c.json({ code: 'bad_request', message: 'A name is required.' } satisfies ApiError, 400)
       return run(c, () => fn(body.data.name))
     }
     app.post(profiles, (c) => withName(c, (name) => browser.createProfile(name)))
@@ -157,26 +159,27 @@ export function mountBrowserRoutes(
     app.delete(`${profiles}/:id`, (c) => run(c, () => browser.deleteProfile(id(c))))
     app.put(`${pages}/:id/profile`, async (c) => {
       const body = BrowserProfilePick.safeParse(await c.req.json().catch(() => null))
-      if (!body.success) return c.json({ code: 'bad_request', message: '프로필이 필요하다.' } satisfies ApiError, 400)
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: 'A profile is required.' } satisfies ApiError, 400)
       return run(c, () => browser.switchProfile(id(c), body.data.profile))
     })
     app.post('/api/v1/browser/servers', async (c) => {
       const body = BrowserProbe.safeParse(await c.req.json().catch(() => null))
-      if (!body.success) return c.json({ code: 'bad_request', message: '포트가 필요하다.' } satisfies ApiError, 400)
+      if (!body.success) return c.json({ code: 'bad_request', message: 'A port is required.' } satisfies ApiError, 400)
       return run(c, async () => ({ servers: await probeServers(body.data.ports.filter((p) => browser.mayProbe(p))) }))
     })
-    // 주소를 주지 않으면 모두 지운다.
+    // Without an address, deletes everything.
     app.delete('/api/v1/browser/history', (c) => run(c, () => browser.history.forget(c.req.query('url'))))
     app.post('/api/v1/browser/reopen', (c) => run(c, () => ({ page: browser.reopen() ?? null })))
     app.put('/api/v1/browser/search', async (c) => {
       const body = BrowserSearchSet.safeParse(await c.req.json().catch(() => null))
-      if (!body.success)
-        return c.json({ code: 'bad_request', message: '모르는 검색 사이트다.' } satisfies ApiError, 400)
+      if (!body.success) return c.json({ code: 'bad_request', message: 'Unknown search site.' } satisfies ApiError, 400)
       return run(c, () => void (browser.search = body.data.engine))
     })
     app.post('/api/v1/browser/downloads/:id', async (c) => {
       const body = BrowserDownloadAct.safeParse(await c.req.json().catch(() => null))
-      if (!body.success) return c.json({ code: 'bad_request', message: '할 수 없는 일이다.' } satisfies ApiError, 400)
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: 'This action is not possible.' } satisfies ApiError, 400)
       return run(c, () => browser.download(id(c), body.data.do))
     })
     app.delete(`${pages}/:id`, (c) => run(c, () => browser.closePage(id(c))))
@@ -192,20 +195,21 @@ export function mountBrowserRoutes(
     app.post(base, async (c) => {
       const body = BrowserImport.safeParse(await c.req.json().catch(() => null))
       if (!body.success || !(body.data.cookies || body.data.history || body.data.passwords))
-        return c.json({ code: 'bad_request', message: '가져올 것을 고른다.' } satisfies ApiError, 400)
+        return c.json({ code: 'bad_request', message: 'Choose what to import.' } satisfies ApiError, 400)
       return run(c, () => importer.run(body.data))
     })
     app.post(`${base}/file`, bodyLimit({ maxSize: MAX_COOKIE_FILE }), async (c) => {
       const body = BrowserImportFile.safeParse(await c.req.json().catch(() => null))
-      if (!body.success) return c.json({ code: 'bad_request', message: '파일이 필요하다.' } satisfies ApiError, 400)
+      if (!body.success) return c.json({ code: 'bad_request', message: 'A file is required.' } satisfies ApiError, 400)
       return run(c, () => importer.file(body.data.text, body.data.into))
     })
   }
   if (picker) {
-    // 연결을 끊으면 고르기도 끝난다.
+    // Dropping the connection ends the pick too.
     app.post(`${pages}/:id/pick`, async (c) => {
       const body = BrowserPickStart.safeParse(await c.req.json().catch(() => ({})))
-      if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: 'The request is not valid.' } satisfies ApiError, 400)
       return run(c, async () => ({
         element: (await picker.pick(id(c), c.req.raw.signal, body.data.copy)) ?? null,
       }))
@@ -213,13 +217,13 @@ export function mountBrowserRoutes(
     app.post(`${pages}/:id/pick/step`, async (c) => {
       const body = BrowserPickStep.safeParse(await c.req.json().catch(() => null))
       if (!body.success)
-        return c.json({ code: 'bad_request', message: '옮길 요소가 필요하다.' } satisfies ApiError, 400)
+        return c.json({ code: 'bad_request', message: 'The element to move to is required.' } satisfies ApiError, 400)
       return run(c, async () => ({ element: (await picker.step(id(c), body.data)) ?? null }))
     })
     app.put(`${pages}/:id/marks`, async (c) => {
       const body = BrowserMarks.safeParse(await c.req.json().catch(() => null))
       if (!body.success)
-        return c.json({ code: 'bad_request', message: '붙일 번호가 잘못됐다.' } satisfies ApiError, 400)
+        return c.json({ code: 'bad_request', message: 'The numbers to attach are not valid.' } satisfies ApiError, 400)
       return run(c, () => picker.mark(id(c), body.data.marks))
     })
   }
@@ -228,13 +232,13 @@ export function mountBrowserRoutes(
     app.post(`${pages}/:id/pick/at`, async (c) => {
       const body = BrowserPickAt.safeParse(await c.req.json().catch(() => null))
       if (!body.success)
-        return c.json({ code: 'bad_request', message: '누른 자리가 필요하다.' } satisfies ApiError, 400)
+        return c.json({ code: 'bad_request', message: 'The pressed spot is required.' } satisfies ApiError, 400)
       return run(c, async () => ({ element: (await away.at(pageId(c), body.data)) ?? null }))
     })
     app.post(`${pages}/:id/pick/step`, async (c) => {
       const body = BrowserPickStep.safeParse(await c.req.json().catch(() => null))
       if (!body.success)
-        return c.json({ code: 'bad_request', message: '옮길 요소가 필요하다.' } satisfies ApiError, 400)
+        return c.json({ code: 'bad_request', message: 'The element to move to is required.' } satisfies ApiError, 400)
       return run(c, async () => ({ element: (await away.step(pageId(c), body.data)) ?? null }))
     })
   }
@@ -242,18 +246,23 @@ export function mountBrowserRoutes(
     app.post('/api/v1/browser/send', async (c) => {
       const body = BrowserSend.safeParse(await c.req.json().catch(() => null))
       if (!body.success)
-        return c.json({ code: 'bad_request', message: '보낼 글과 채팅이 필요하다.' } satisfies ApiError, 400)
+        return c.json(
+          { code: 'bad_request', message: 'The text and the chat to send to are required.' } satisfies ApiError,
+          400,
+        )
       return run(c, () => send(body.data))
     })
   const spaces = '/api/v1/browser/spaces/:id'
   app.post(`${spaces}/take`, async (c) => {
     const body = BrowserTake.safeParse(await c.req.json().catch(() => ({})))
-    if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: 'The request is not valid.' } satisfies ApiError, 400)
     return run(c, () => agents.take(id(c), !!phone || body.data.remote === true))
   })
   app.post(`${spaces}/return`, async (c) => {
     const body = BrowserReturn.safeParse(await c.req.json().catch(() => ({})))
-    if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: 'The request is not valid.' } satisfies ApiError, 400)
     return run(c, () => {
       if (phone) agents.onlyRemote(id(c))
       return agents.giveBack(id(c), body.data.saveSite)
@@ -261,7 +270,8 @@ export function mountBrowserRoutes(
   })
   app.post(`${spaces}/answer`, async (c) => {
     const body = BrowserAnswer.safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: 'The request is not valid.' } satisfies ApiError, 400)
     return run(c, () => agents.answer(id(c), body.data.ask, body.data.allow, !!phone))
   })
   app.delete(spaces, (c) => run(c, () => agents.finish(id(c))))

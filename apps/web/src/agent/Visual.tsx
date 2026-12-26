@@ -8,13 +8,13 @@ import { useI18n } from '../i18n/index.js'
 import { CloseIcon, ExpandIcon, RefreshIcon } from '../theme/icons.js'
 import { VisualFrame, type VisualPage } from './VisualFrame.js'
 
-/** 그림을 읽는 방법. 기기와 세션은 부르는 쪽이 안다. */
+/** How to read an image. The caller knows the device and session. */
 export type VisualSource = {
   viewImage?(gallery: Gallery): void
   read?(file: string, lang: 'ko' | 'en', signal: AbortSignal): Promise<AgentVisual>
-  /** 메시지에 붙인 그림. */
+  /** An image attached to a message. */
   image?(itemId: string, index: number, signal: AbortSignal): Promise<AgentImage>
-  /** 대화를 스크롤하는 요소. 여기서 멀어진 그림은 내린다. */
+  /** The element that scrolls the conversation. Images far from it are unloaded. */
   scroller?: RefObject<HTMLElement | null>
 }
 
@@ -25,7 +25,7 @@ type State =
 
 const FIRST_HEIGHT = 160
 
-/** 그림이 화면 근처(위아래 800px)에 있는지. 긴 채팅에서 틀이 계속 쌓이지 않게 한다. */
+/** Whether the image is near the viewport (800px above or below). Keeps frames from piling up in a long chat. */
 export function useNear(
   ref: RefObject<HTMLElement | null>,
   scroller: RefObject<HTMLElement | null> | undefined,
@@ -36,7 +36,7 @@ export function useNear(
     const observer = new IntersectionObserver(
       (entries) => {
         const e = entries.at(-1)!
-        // 탭이 숨겨지면 크기가 0이 된다. 멀어진 것이 아니다.
+        // A hidden tab makes the size 0. That does not mean it moved away.
         if (e.boundingClientRect.width > 0) setNear(e.isIntersecting)
       },
       { root: scroller?.current ?? null, rootMargin: '800px 0px' },
@@ -47,7 +47,7 @@ export function useNear(
   return near
 }
 
-/** 답 안의 그림 하나: 제목 줄, 격리된 틀, 보여 줄 수 없을 때의 이유. */
+/** One image in an answer: title row, isolated frame, and the reason when it cannot be shown. */
 export function Visual({
   source,
   file,
@@ -69,7 +69,7 @@ export function Visual({
   const turn = useRef(0)
   const figure = useRef<HTMLElement>(null)
   const near = useNear(figure, source?.scroller)
-  // 처음 화면 근처에 왔을 때 읽는다. 그 뒤에는 멀어졌다 와도 다시 읽지 않는다.
+  // Read when it first nears the viewport. After that, moving away and back does not read it again.
   const [seen, setSeen] = useState(false)
   if (near && !seen) setSeen(true)
 
@@ -171,7 +171,7 @@ function ToolButton(p: { label: string; size: number; onClick(): void; children:
   )
 }
 
-/** 화면을 덮는 크게 보기. 그림 안을 누른 뒤에는 키 입력이 그림으로 가므로 닫기 단추를 늘 보인다. */
+/** Full-screen view. After a press inside the image, key input goes to the image, so the close button is always shown. */
 export function BigView({
   title,
   mobile,

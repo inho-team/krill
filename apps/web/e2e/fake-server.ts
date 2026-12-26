@@ -1,5 +1,5 @@
-// 가짜 orca를 쓴 실제 Pitter 서버. 실사용 orca와 Tailscale을 건드리지 않고 폰 주소의 흐름을 본다.
-// 사용: tsx e2e/fake-server.ts <데이터 폴더> <웹 빌드 폴더> → 표준 출력에 {"local","port"} 한 줄
+// A real Pitter server with a fake orca. Tests the phone address flow without touching the orca or Tailscale in daily use.
+// Usage: tsx e2e/fake-server.ts <data folder> <web build folder> → one line of {"local","port"} on stdout
 import { startPitterServer } from '../../../packages/server/src/index.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { E2E_TOKEN } from './real-env.js'

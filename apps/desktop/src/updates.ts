@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { UPDATE_NEWS } from './commands.js'
 import { latest, releases, updateFor, verifyDownload } from './release.js'
 
-// 일반 브라우저 다운로드와 섞이지 않는 메모리 세션에서만 받는다.
+// Downloads only in a memory session that does not mix with ordinary browser downloads.
 function download(url: string, path: string) {
   const ses = session.fromPartition('pitter-release')
   return new Promise<void>((resolve, reject) => {
@@ -45,39 +45,39 @@ function download(url: string, path: string) {
 
 type Update = NonNullable<ReturnType<typeof updateFor>>
 
-/** 아직 설치하지 않은 새 버전. ready는 설치 파일을 받아 두었다는 뜻이다. */
+/** A new version not installed yet. ready means the installer has been downloaded. */
 export type UpdateNews = { version: string; ready: boolean }
 
 export type UpdateDeps = {
   ko: boolean
   options: () => DesktopOptions
-  /** 물어볼 창을 앞에 띄워 준다. 없으면 만든다. */
+  /** Brings up a window to ask in. Creates one if there is none. */
   window: () => BrowserWindow | undefined
-  /** 지금 있는 창. 띄우거나 앞으로 가져오지 않는다. */
+  /** The current window. Does not show it or bring it forward. */
   current: () => BrowserWindow | undefined
-  /** OS 알림을 띄운다. */
+  /** Shows an OS notification. */
   tell: (title: string, body: string, onClick: () => void) => void
-  /** 새 버전을 찾았거나 받았다. 최신이면 undefined. OS 알림을 꺼 두어도 앱의 상태 줄에 보인다. */
+  /** A new version was found or downloaded. undefined if up to date. Shown in the app's status bar even with OS notifications off. */
   changed: (news: UpdateNews | undefined) => void
 }
 
-/** 업데이트를 확인하는 함수를 만든다. 사용자가 누른 확인은 창에서 묻고, 자동 확인은 OS 알림으로만 알린다. */
+/** Creates the function that checks for updates. A check the user started asks in a window; an automatic check only uses OS notifications. */
 export function createUpdates({ ko, options, window, current, tell, changed }: UpdateDeps) {
   const t = (a: string, b: string) => (ko ? a : b)
   const verified = verifiedRelease(join(app.getPath('userData'), 'verified-release.txt'))
   let busy = false
   const failed = t('업데이트 확인 또는 파일 검증에 실패했습니다.', 'Update check or verification failed.')
-  /** 이번 실행에서 이미 알린 버전. */
+  /** The version already announced in this run. */
   let told = ''
   /**
-   * 고른 단추의 번호를 준다. macOS에서는 부모 창이 없으면 비동기 함수라도 답할 때까지 메인 스레드를 막아,
-   * 같은 프로세스의 서버까지 멈춘다. 그래서 늘 창에 붙이고, 붙일 창이 없거나 묻는 중에 사라지면 취소로 본다.
+   * Returns the number of the chosen button. On macOS, without a parent window even the async function blocks the main thread until answered,
+   * stopping the server in the same process too. So always attach it to a window; if there is none or it disappears while asking, treat it as cancelled.
    */
   async function ask(o: Electron.MessageBoxOptions, w = window()): Promise<number> {
     const cancel = o.cancelId ?? 0
     if (!w) return cancel
     let closed = () => {}
-    // 창이 파괴되면 대화 창은 답을 주지 않는다. 기다리기만 하면 다음 확인이 모두 막힌다.
+    // If the window is destroyed, the dialog never answers. Just waiting would block all later checks.
     const gone = new Promise<number>((done) => (closed = () => done(cancel)))
     w.once('closed', closed)
     try {
@@ -87,8 +87,8 @@ export function createUpdates({ ko, options, window, current, tell, changed }: U
     }
   }
   /**
-   * 다운로드가 끝난 뒤처럼 누른 지 한참 지난 물음. 보이는 창이 있으면 앞으로 가져오지 않고 거기에 붙이고,
-   * 없으면 창을 띄우지 않고 알림으로 알린다. 알림을 누르면 그때 창을 연다.
+   * A question long after the press, such as when a download finishes. If a window is visible, attach to it without bringing it forward;
+   * if not, use a notification instead of showing a window. Clicking the notification then opens the window.
    */
   async function askLater(title: string, body: string, go: (w?: BrowserWindow) => Promise<void>) {
     const w = current()
@@ -114,7 +114,7 @@ export function createUpdates({ ko, options, window, current, tell, changed }: U
     const open = await ask(o, w)
     if (open !== 0 || (await shell.openPath(file))) shell.showItemInFolder(file)
   }
-  /** 받을 새 버전. 자동 확인이 할 일이 없으면 off, 이미 최신이면 update가 없다. */
+  /** The new version to download. off if an automatic check has nothing to do, and no update if already up to date. */
   async function find(manual: boolean) {
     const response = await fetch(latest, {
       redirect: 'error',
@@ -145,11 +145,11 @@ export function createUpdates({ ko, options, window, current, tell, changed }: U
       verified.remember(digest, file)
       changed({ version: next, ready: true })
     } catch {
-      /* 설치 파일은 이미 검증했다. 적지 못했으면 다음 확인 때 다시 받는다. */
+      /* The installer is already verified. If it could not be written down, it is downloaded again at the next check. */
     }
     return file
   }
-  /** 받아 둔 설치 파일. 그 사이 바뀌었으면 쓰지 않는다. */
+  /** The downloaded installer. Not used if it changed in the meantime. */
   async function kept({ digest }: Update) {
     const file = verified.saved(digest)
     if (!file) return undefined
@@ -171,7 +171,7 @@ export function createUpdates({ ko, options, window, current, tell, changed }: U
     t('새 버전을 내려받았습니다.', 'Update downloaded'),
     t('눌러서 설치 파일을 엽니다.', 'Click to open the installer.'),
   ] as const
-  /** 사용자가 누른 확인. 창에서 묻는다. */
+  /** A check the user started. Asks in a window. */
   async function byHand() {
     let downloading = false
     try {
@@ -203,7 +203,7 @@ export function createUpdates({ ko, options, window, current, tell, changed }: U
       else await offerReleases()
     }
   }
-  /** 자동 확인. 하던 일을 가로막지 않게 알림만 띄우고, 누르면 그때 창에서 묻는다. */
+  /** Automatic check. Shows only a notification so work is not interrupted, and asks in a window once it is clicked. */
   async function byTimer() {
     const { action, update } = await find(false).catch(() => ({ action: 'off' as const, update: null }))
     if (action === 'off' || !update) return
@@ -239,13 +239,13 @@ export function createUpdates({ ko, options, window, current, tell, changed }: U
   return check
 }
 
-/** show는 창을 앞에 띄우고(없으면 만들고), get은 그 창을 준다. */
+/** show brings the window to the front (creating it if needed) and get returns that window. */
 export function startUpdates(ko: boolean, options: UpdateDeps['options'], show: () => void, get: UpdateDeps['window']) {
   const window = () => {
     show()
     return get()
   }
-  // 붙잡아 두지 않으면 메모리가 정리될 때 알림도 사라진다. 알림은 한참 뒤에 누를 수 있다.
+  // Unless a reference is kept, the notification disappears when memory is cleaned up. It may be clicked much later.
   const held: { note?: Notification } = {}
   const tell: UpdateDeps['tell'] = (title, body, onClick) => {
     if (!Notification.isSupported()) return

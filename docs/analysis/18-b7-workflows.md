@@ -1,50 +1,50 @@
-# B7 워크플로우 점검 결과
+# B7 workflow check results
 
-- 날짜: 2026-12-19
-- 계획: [2026-12-19-krill-b7-workflows.md](../superpowers/plans/2026-12-19-krill-b7-workflows.md)
-- 브랜치: `b7-workflows`
+- Date: 2026-12-19
+- Plan: [2026-12-19-krill-b7-workflows.md](../superpowers/plans/2026-12-19-krill-b7-workflows.md)
+- Branch: `b7-workflows`
 
-## 만든 것
+## What was built
 
-- **워크플로우 저장**: krill 서버 SQLite `docs` 표(kind `workflow`, `workflowRun`). 소유자(팀 또는 팀원) 하나에 워크플로우 하나. 처음 열 때 틀로 만든다(팀 `release`·`review`·`blank`, 팀원 `routine`). REST `GET /api/v1/workflows`, `POST /ensure`, `PUT/DELETE /:id`, `POST /:id/on`, `POST /:id/run`, `POST /api/v1/runs/:id/decide|cancel`, WS `workflows.changed`·`workflow.notice`. 팀·팀원을 지우면 그 워크플로우도 지운다.
-- **노드 20종**(트리거·에이전트·사람·흐름·동작 다섯 묶음). 실행할 수 없는 `trigger.pr`·`trigger.webhook`은 "Coming soon"으로 두고, 들어 있으면 켜거나 시험 실행할 수 없다.
-- **실행기**: 트리거에서 선을 따라간다. 갈래(`human.*`, Condition, Loop)는 결과 라벨이 같은 선으로, 합류는 앞 경로가 다 끝난 뒤 한 번만. 에이전트 단계는 팀원 세션(없으면 새 세션)에 보내고 `working`을 본 뒤 `idle`이 되면 끝(기본 제한 30분). 같은 팀원의 단계는 차례로. Git·PR·shell은 앞 에이전트 단계의 팀원에게 맡긴다. Wait, HTTP POST, 폰 알림, 티켓 바꾸기, 사람 확인(Approve·Reject)까지 실행한다. 서버가 다시 켜지면 돌던 실행은 실패로 닫는다. 워크플로우마다 끝난 실행 20개만 남긴다.
-- **데스크톱 편집기**(시안 4.8절): 팔레트(Nodes·Variables), 캔버스(끌어 옮기기·포트 끌어 잇기·팔레트에서 끌어 놓기, 방향 따라 꺾이는 선), 속성 칸(종류별 입력·잇기·갈래 라벨·삭제), 범위 세그먼트·소유자 고르기·On·Test run·Save, 아래 Recent runs(결정 버튼·Cancel run).
-- **모바일**(5.9절): 단계 목록, 결정 카드, Test·On, `+ Add step` 시트.
+- **Storing workflows**: `docs` table in the krill server SQLite (kinds `workflow`, `workflowRun`). One workflow per owner (team or member). It is created from a template when first opened (teams `release`, `review`, `blank`; members `routine`). REST `GET /api/v1/workflows`, `POST /ensure`, `PUT/DELETE /:id`, `POST /:id/on`, `POST /:id/run`, `POST /api/v1/runs/:id/decide|cancel`, WS `workflows.changed` and `workflow.notice`. Deleting a team or member deletes its workflow too.
+- **20 node types** (five groups: triggers, agents, people, flow, actions). `trigger.pr` and `trigger.webhook`, which cannot run, are marked "Coming soon"; a workflow containing them cannot be turned on or test run.
+- **Runner**: follows the lines from the trigger. Branches (`human.*`, Condition, Loop) take the line whose label equals the result; a join runs once, after all incoming paths have finished. An agent step is sent to the member's session (or a new one) and ends when the session has been seen `working` and then becomes `idle` (default limit 30 minutes). Steps for the same member run in turn. Git, PR and shell are given to the member of the preceding agent step. It also runs Wait, HTTP POST, phone alerts, ticket changes and human approval (Approve, Reject). When the server restarts, runs in progress are closed as failed. Only 20 finished runs are kept per workflow.
+- **Desktop editor** (mockup section 4.8): palette (Nodes, Variables), canvas (dragging nodes, connecting by dragging ports, dropping from the palette, lines that bend with direction), properties pane (inputs per type, connections, branch labels, delete), scope segment, owner picker, On, Test run, Save, and Recent runs below (decision buttons, Cancel run).
+- **Mobile** (section 5.9): step list, decision card, Test and On, `+ Add step` sheet.
 
-## 넣지 않은 것
+## Left out
 
-| 시안 요소 | 이유 |
+| Mockup element | Reason |
 | --- | --- |
-| PR 열림·Webhook 트리거 | 받을 통로가 아직 없다(Cloudflare 묶음 뒤) |
-| 모바일 캔버스 편집 | 작은 화면에서는 단계 목록과 덧붙이기만 |
-| 실행 중 노드 진행 애니메이션 | 단계 배지 색으로만 보인다 |
+| PR opened and Webhook triggers | There is no channel to receive them yet (after the Cloudflare bundle) |
+| Editing the canvas on mobile | Small screens only get the step list and adding steps |
+| Progress animation on running nodes | Shown only by the step badge color |
 
-## 시험
+## Tests
 
-| 시험 | 결과 |
+| Test | Result |
 | --- | --- |
-| `pnpm check` | 통과(protocol 26, orca-client 67, server 123, web 181, desktop 7) |
-| mock e2e | 21 통과(워크플로우 2 추가: 편집기 끌어 놓기·저장, 모바일 단계·결정) |
-| 실제 e2e `workflows.spec`(맥북) | 통과: 팀원·팀 만들기 → Manual → Assign(PONG) → Phone alert → Test run → 알림·Done, 팀원 세션에 PONG 답 → 정리 |
-| 실제 e2e 전체(맥북) | 42 통과, 2 실패. `terminal.spec` 큰 출력 시험은 다시 돌리면 통과(흔들림). `git.spec`은 입력 끝과 Enter가 빠져 세 번 연속 실패하는데, origin/main에서도 같아 이번 묶음 이전 문제다 |
+| `pnpm check` | Passed (protocol 26, orca-client 67, server 123, web 181, desktop 7) |
+| mock e2e | 21 passed (2 added for workflows: editor drag and drop and save, mobile steps and decisions) |
+| Real e2e `workflows.spec` (local Mac) | Passed: create a member and a team → Manual → Assign (PONG) → Phone alert → Test run → alert and Done, PONG answer in the member session → cleanup |
+| Full real e2e (local Mac) | 42 passed, 2 failed. The large output test in `terminal.spec` passes when run again (flaky). `git.spec` loses the end of the input and Enter and failed three times in a row, but it does the same on origin/main, so the problem predates this bundle |
 
-## 실측으로 고친 것
+## Fixed after measuring
 
-- 에이전트 단계가 바로 끝났다. 세션 상태가 `working` → `undefined`(watcher 목록에서 잠깐 빠짐)로 바뀌어 "working 아님 = 끝"이 잘못 맞았다. `idle`만 끝으로 본다.
-- "Manual run"이 팔레트의 "Add Manual run"과 함께 잡혀 선택자를 정확히 일치로 바꿨다. 고친 편집기는 Esc를 두 번 눌러야 닫혀 정리 단계를 고쳤다.
+- Agent steps ended immediately. The session status went from `working` → `undefined` (briefly missing from the watcher list), which wrongly matched "not working = finished". Only `idle` now counts as finished.
+- "Manual run" also matched "Add Manual run" in the palette, so the selector now matches exactly. An editor with changes closes only after pressing Esc twice, so the cleanup step was fixed.
 
-## 최종 리뷰 반영
+## Final review changes
 
-| 지적 | 고친 내용 | 시험 |
+| Finding | Fix | Test |
 | --- | --- | --- |
-| 갈래 하나가 바로 끝나면 다른 갈래가 시작되기 전에 실행이 닫혔다 | 가장 바깥 `complete`에서만 끝났는지 본다 | 리뷰 1 |
-| 합류가 직전 노드만 봐서 긴 갈래보다 먼저, 두 번 돌았다 | 앞 경로 조상 전체가 끝날 때까지 미룬다 | 리뷰 2 |
-| 두 워크플로우가 티켓 상태를 끝없이 주고받았다 | 워크플로우가 낸 사건의 사슬을 2단계로 제한 | 리뷰 3 |
-| 같은 팀원 단계 둘이 한 세션에 동시에 가서 첫 idle에 둘 다 끝났다. Schedule 실행이 겹쳤다 | 팀원 단계는 차례로 보낸다(제한 시간은 보낼 때부터). 돌던 실행이 있으면 Schedule을 건너뛴다 | 리뷰 4 두 개 |
-| 보관 한도가 기다리는 실행까지 지웠다 | 끝난 실행 중 오래된 것부터 지운다 | 리뷰 5 |
-| 고친 채 소유자·범위를 바꾸면 확인 없이 버렸다 | Discard changes를 먼저 묻는다 | 리뷰 6 |
+| If one branch ended immediately, the run was closed before the other branch started | Whether the run has finished is checked only in the outermost `complete` | Review 1 |
+| A join looked only at the immediately preceding node, so it ran before the longer branch, and ran twice | It waits until every ancestor on the incoming paths has finished | Review 2 |
+| Two workflows changed a ticket's status back and forth forever | Chains of events caused by workflows are limited to 2 levels | Review 3 |
+| Two steps for the same member went to one session at once and both ended at the first idle. Schedule runs overlapped | Steps for a member are sent in turn (the time limit starts when sent). Schedule is skipped if a run is in progress | Review 4, two tests |
+| The retention limit deleted even waiting runs | The oldest finished runs are deleted first | Review 5 |
+| Changing the owner or scope with unsaved changes discarded them without asking | It asks Discard changes first | Review 6 |
 
-다음 묶음으로 미룬 작은 지적: 보내기 전부터 working이던 에이전트는 제한 시간까지 기다릴 수 있다, 대기 노드가 두 번 실행될 수 있는 경합, 사람 확인 노드 둘이 함께 기다리면 `need` 하나를 덮어쓴다, Wait 노드에 다시 들어가면 옛 타이머가 남는다, attention 시간도 제한 시간에 들어간다, 캔버스 끌기에 pointer capture가 없다, 저장 중 고친 내용이 저장 완료 때 사라진다, 모바일 `+ Add step`이 닿지 않는 노드 뒤에 붙을 수 있다.
+Minor findings deferred to the next bundle: an agent already working before the send may be waited on until the time limit; a race that can run a waiting node twice; if two human approval nodes wait together, a single `need` is overwritten; entering a Wait node again leaves the old timer; attention time counts toward the time limit; canvas dragging has no pointer capture; edits made while saving disappear when the save completes; mobile `+ Add step` can attach after an unreachable node.
 
-판단으로 둔 것: Cancel은 이미 보낸 에이전트 작업을 멈추지 않는다(세션은 사용자 것). Daily는 서버 지역 시각이고 잠든 동안 놓친 분은 건너뛴다. shell 종료 코드로 갈래를 나누지 않는다. 사라진 세션은 제한 시간이 닫는다. 없는 실행에 decide는 400.
+Kept by decision: Cancel does not stop agent work already sent (the session belongs to the user). Daily uses the server's local time, and minutes missed while asleep are skipped. Branching does not depend on the shell exit code. A session that disappears is closed by the time limit. decide on a run that does not exist returns 400.

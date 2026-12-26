@@ -1,13 +1,13 @@
 /**
- * xterm onData를 짧은 시간 모아 한 번에 보낸다.
- * 붙여 넣기와 한글 조합 입력이 여러 메시지로 쪼개지면 orca 쪽 입력 순서가 흔들릴 수 있다.
+ * Collects xterm onData for a short time and sends it at once.
+ * If a paste or Hangul composition is split into several messages, the input order on the orca side may be disturbed.
  */
 export function createInputBatcher(
   send: (data: string) => void,
   opts: { delayMs?: number; maxBytes?: number } = {},
 ): { push(data: string): void; flush(): void } {
   const delayMs = opts.delayMs ?? 16
-  // 프로토콜 한도(1,000,000자)보다 작게 끊는다.
+  // Cuts below the protocol limit (1,000,000 characters).
   const maxBytes = opts.maxBytes ?? 256 * 1024
   let buf = ''
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -21,7 +21,7 @@ export function createInputBatcher(
   }
   return {
     push(data) {
-      // Enter로 끝난 입력 뒤에 새 입력이 오면 따로 보낸다. 붙여 넣기는 onData 한 번에 오므로 그대로 한 묶음이다.
+      // New input after input ending in Enter is sent separately. A paste arrives in a single onData, so it stays one bundle.
       if (buf.endsWith('\r')) flush()
       buf += data
       if (buf.length > maxBytes) return flush()

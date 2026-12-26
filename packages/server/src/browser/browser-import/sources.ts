@@ -1,16 +1,16 @@
-// 이 맥에 깔린 다른 브라우저와 그 프로필을 찾는다. orca의 browser/cookies/sources에서 옮겨 줄여 썼다.
+// Finds other browsers installed on this Mac and their profiles. Adapted and shortened from orca's browser/cookies/sources.
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 
 type Chromium = { id: string; name: string; root: string; service: string; account: string }
-/** 프로필 폴더와, 키체인에서 쿠키 키를 찾을 이름. */
+/** The profile folder, and the name for finding the cookie key in the keychain. */
 export type SourceProfile = { id: string; name: string; account?: string; dir: string }
 export type Source = {
   id: string
   name: string
   kind: 'chromium' | 'firefox' | 'safari'
   key?: { service: string; account: string }
-  /** 마지막에 쓰던 것이 맨 앞이다. */
+  /** The last used one comes first. */
   profiles: SourceProfile[]
 }
 
@@ -37,7 +37,7 @@ const isFile = (path: string) =>
     (s) => s.isFile(),
     () => false,
   )
-/** 있는 파일 중 앞의 것. */
+/** The first of the files that exist. */
 export async function firstFile(...paths: string[]): Promise<string | undefined> {
   for (const p of paths) if (await isFile(p)) return p
   return undefined
@@ -46,7 +46,7 @@ export const chromiumCookies = (dir: string) => firstFile(join(dir, 'Network', '
 
 const record = (v: unknown): Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
-/** Local State에 적힌 이름은 경로의 한 마디로만 쓴다. */
+/** A name from Local State is used only as a single path segment. */
 const isSegment = (s: string) => !!s && s !== '.' && !s.includes('..') && !/[/\\\0]/.test(s)
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
@@ -80,7 +80,7 @@ async function findChromium(home: string, b: Chromium): Promise<Source | undefin
   return { id: b.id, name: b.name, kind: 'chromium', key: { service: b.service, account: b.account }, profiles }
 }
 
-/** profiles.ini의 [ProfileN]. 이 폴더 밖을 가리키는 상대 경로는 버린다. */
+/** [ProfileN] in profiles.ini. Relative paths pointing outside this folder are discarded. */
 export function readProfilesIni(ini: string, base: string): { name: string; dir: string }[] {
   const all: Record<string, string>[] = []
   let now: Record<string, string> | undefined
@@ -129,7 +129,7 @@ export const safariCookies = (home: string) => [
 ]
 export const safariHistory = (home: string) => join(home, 'Library', 'Safari', 'History.db')
 
-/** Safari는 전체 디스크 접근 권한이 없으면 파일이 있는지도 알 수 없으므로 폴더만 본다. */
+/** For Safari, without full disk access it is not even possible to know whether the file exists, so check only the folder. */
 async function findSafari(home: string): Promise<Source | undefined> {
   const has = await stat(join(home, 'Library', 'Safari')).then(
     () => true,

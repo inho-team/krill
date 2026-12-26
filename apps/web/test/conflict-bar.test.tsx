@@ -47,7 +47,7 @@ async function open(status: GitStatus) {
 }
 const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled
 
-test('충돌 표시가 남은 파일은 한 번 더 묻고 해결함으로 둔다', async () => {
+test('a file with conflict markers left asks once more before being marked resolved', async () => {
   const c = await open(paused())
   expect(disabled('Continue')).toBe(true)
   c.fake.git.resolved = 'markers'
@@ -63,7 +63,7 @@ test('충돌 표시가 남은 파일은 한 번 더 묻고 해결함으로 둔�
   expect(c.fake.git.resolves.at(-1)).toMatchObject({ path: 'b.txt', fix: 'delete' })
 })
 
-test('편집기에 저장하지 않은 글이 있으면 보내지 않는다', async () => {
+test('does not send while the editor has unsaved text', async () => {
   const c = await open(paused())
   c.fake.files.disk['a.txt'] = 'x\n<<<<<<< HEAD\nmine\n'
   await c.press('Open file', c.row('a.txt'))
@@ -73,12 +73,12 @@ test('편집기에 저장하지 않은 글이 있으면 보내지 않는다', as
   await c.press('Mark resolved')
   expect(screen.getByRole('alert').textContent).toContain('unsaved changes')
   expect(c.fake.git.resolves).toEqual([])
-  // 다시 열어도 쓰던 글을 덮지 않는다.
+  // Opening it again does not overwrite text being written.
   await c.press('Open file', c.row('a.txt'))
   expect(c.store.get().drafts[tab.id]!.text).toBe('fixed\n')
 })
 
-test('이어 하기와 그만두기는 보고 있던 지점을 함께 보낸다', async () => {
+test('continue and abort also send the point being viewed', async () => {
   const c = await open(paused({ changes: [{ path: 'a.txt', status: 'M', area: 'staged' }] }))
   await c.press('Continue')
   expect(c.run).toHaveBeenLastCalledWith({ op: 'continue', operation: 'rebase', head: HEAD, run: 'run-1' })
@@ -88,20 +88,20 @@ test('이어 하기와 그만두기는 보고 있던 지점을 함께 보낸다'
   expect(c.run).toHaveBeenLastCalledWith({ op: 'abort', operation: 'rebase', run: 'run-1' })
 })
 
-test('어느 작업인지 모르면 그만두기를 막고 이유를 알린다', async () => {
+test('when the operation is unknown, blocks abort and says why', async () => {
   await open(paused({ run: null }))
   expect(disabled('Abort')).toBe(true)
   expect(screen.getByText(/can’t tell which operation is paused/)).toBeTruthy()
 })
 
-test('답을 잃으면 됐다고 하지 않는다', async () => {
+test('does not claim success when the answer is lost', async () => {
   const c = await open(paused())
   c.fake.git.fail = new ApiFailure({ code: 'outcome_unknown', message: 'x' })
   await c.press('Keep file')
   expect(screen.getByRole('alert').textContent).toContain('Couldn’t confirm')
 })
 
-test('Git 패널에서는 충돌한 파일을 스테이지할 수 없고, 원격 브랜치가 붙은 커밋 위로만 rebase한다', async () => {
+test('in the Git panel conflicted files cannot be staged, and rebase only goes onto commits with a remote branch', async () => {
   const fake = fakeClient()
   fake.git.status = paused({
     changes: [

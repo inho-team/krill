@@ -1,5 +1,5 @@
-// 트랙패드에 손가락을 대고 떼는 때를 알린다. orca(MIT)의 native/macos-history-swipe를 옮겼다
-// (출처: packages/orca-client/NOTICE.md).
+// Reports when fingers touch and leave the trackpad. Ported from native/macos-history-swipe in orca (MIT)
+// (source: packages/orca-client/NOTICE.md).
 #import <AppKit/AppKit.h>
 #include <node_api.h>
 
@@ -33,7 +33,7 @@ static void cleanup(void *arg) {
   }
 }
 
-// Chromium은 이 단계를 Electron에 알리지 않고, 손을 뗀 것도 관성이 끝날 때까지 미루거나 버린다.
+// Chromium does not tell Electron about this phase, and it delays or drops the finger lift until momentum ends.
 static napi_value start(napi_env env, napi_callback_info info) {
   size_t argc = 1;
   napi_value argv[1];

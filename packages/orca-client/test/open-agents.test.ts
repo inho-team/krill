@@ -3,7 +3,7 @@ import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
 import { parseAgentPlaces, parseAgentRoot, parseOpenAgents } from '../src/open-agents.js'
 import { openAgentRow, openAgentsFixture } from './fixtures/open-agents.js'
 
-test('agent.list를 Pitter 세션으로 바꾼다', () => {
+test('converts agent.list into Pitter sessions', () => {
   const { agents, truncated } = parseOpenAgents(openAgentsFixture)
   expect(truncated).toBe(false)
   expect(agents.map((a) => a.status)).toEqual(['working', 'attention', 'attention', 'idle', 'idle'])
@@ -15,8 +15,8 @@ test('agent.list를 Pitter 세션으로 바꾼다', () => {
     worktreeId: 'repo-1::/p/krill',
     workspace: 'krill',
     repo: 'krill',
-    title: '조회 설계',
-    lastMessage: '읽는 중',
+    title: 'Query design',
+    lastMessage: 'Reading',
     updatedAt: 5,
   })
   expect(agents[4]).toMatchObject({
@@ -29,12 +29,12 @@ test('agent.list를 Pitter 세션으로 바꾼다', () => {
   })
 })
 
-test('잘린 목록을 알린다', () => {
+test('reports a truncated list', () => {
   expect(parseOpenAgents({ agents: [], truncated: true })).toEqual({ agents: [], truncated: true })
 })
 
 test.each([{ state: 'sleeping' }, { kind: 'bot' }, { worktreeId: undefined }])(
-  '모르는 값이나 빠진 값(%j)은 agent.list를 밝혀 실패한다',
+  'an unknown or missing value (%j) fails naming agent.list',
   (over) => {
     const broken = { agents: [{ ...openAgentRow, ...over }], truncated: false }
     expect(() => parseOpenAgents(broken)).toThrow(UnexpectedOrcaResponse)
@@ -42,12 +42,12 @@ test.each([{ state: 'sleeping' }, { kind: 'bot' }, { worktreeId: undefined }])(
   },
 )
 
-test('agent.show에서 대화의 첫 ID를 읽는다', () => {
+test('reads the first ID of the conversation from agent.show', () => {
   expect(parseAgentRoot({ orcaSessionId: 'root', kind: 'chat', places: [] })).toBe('root')
   expect(() => parseAgentRoot({ kind: 'chat' })).toThrow(/agent\.show/)
 })
 
-test('agent.show의 places로 열려 있는 곳의 수를 안다', () => {
+test('knows how many places are open from the places of agent.show', () => {
   expect(parseAgentPlaces({ orcaSessionId: 'root', kind: 'chat', places: [] })).toBe(0)
   expect(parseAgentPlaces({ orcaSessionId: 'root', kind: 'chat', places: [{ any: 1 }] })).toBe(1)
   expect(() => parseAgentPlaces({ orcaSessionId: 'root', kind: 'chat' })).toThrow(/agent\.show/)

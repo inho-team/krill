@@ -1,3 +1,4 @@
+export { botFolder } from './bot-folder.js'
 export { pinWorktree } from './worktree-pin.js'
 export { startTerminalAgent } from './launch-preferences.js'
 export { readLinkPreview } from './link-preview.js'

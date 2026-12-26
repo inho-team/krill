@@ -1,19 +1,19 @@
-// 색인(knowledge.db). 언제든 지우고 지식 폴더에서 다시 만든다. 작업 스레드에서만 연다.
+// The index (knowledge.db). Can be deleted at any time and rebuilt from the knowledge folder. Opened only in the worker thread.
 import { chmodSync, closeSync, openSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { chunksOf, type Chunk } from './chunks.js'
 import type { MarkKind } from './marks.js'
 import { allOf, anyOf, askWords, indexWords } from './words.js'
 
-/** 표나 나누는 방법을 바꾸면 올린다. 번호가 다르면 지우고 다시 만든다. */
+/** Raise this when the tables or the way of splitting change. If the number differs, it is deleted and rebuilt. */
 const FORMAT = 1
-/** 조각이 이보다 많으면 흔한 두 글자를 빼고 찾는다. */
+/** With more excerpts than this, common two-character pairs are left out of the search. */
 const MANY = 1000
 const COMMON = 0.1
 const KEEP = 3
 
 export type IndexTopic = { id: string; ai: boolean }
-/** 색인할 자료. 새 판만 넣는다. */
+/** Sources to index. Only the latest versions are added. */
 export type IndexSource = { id: string; topicId: string; ai: boolean; marks?: MarkKind }
 export type Hit = Chunk & { sourceId: string; text: string }
 
@@ -32,15 +32,15 @@ export class IndexDb {
     this.db.close()
   }
 
-  /** 모두 지우고 빈 색인으로 시작한다. */
+  /** Deletes everything and starts with an empty index. */
   reset(): void {
     this.db.close()
     this.db = this.create()
   }
 
   /**
-   * 목록에 없는 자료를 빼고 보내도 되는지를 맞춘다. stamp가 다르거나 없는 자료의 ID를 돌려준다.
-   * 돌려준 자료는 `put`으로 글을 넣어야 찾을 수 있다.
+   * Removes sources not in the list and updates whether they may be sent. Returns the IDs of sources whose stamp differs or is missing.
+   * The returned sources can be searched only after their text is added with `put`.
    */
   sync(topics: IndexTopic[], sources: (IndexSource & { stamp: string })[]): string[] {
     let removed = false
@@ -62,7 +62,7 @@ export class IndexDb {
       for (const s of sources) flags.run(s.topicId, Number(s.ai), s.id)
       return sources.filter((s) => had.get(s.id) !== s.stamp).map((s) => s.id)
     })
-    // 지운 글이 WAL 파일에도 남지 않게 한다.
+    // Keep deleted text from staying in the WAL file too.
     if (removed) this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     return stale
   }
@@ -89,19 +89,19 @@ export class IndexDb {
     })
   }
 
-  /** 화면 검색. 적은 낱말이 모두 든 조각을 찾는다. 주제를 정하지 않으면 모든 주제에서 찾는다. */
+  /** Search from the screen. Finds excerpts containing all the words typed. Without a topic, searches all topics. */
   search(text: string, topicId: string | undefined, limit: number): Hit[] {
     const match = allOf(text)
     return match === undefined ? [] : this.find(match, topicId === undefined ? {} : { topicId }, limit)
   }
 
-  /** AI에 보낼 조각. 자료와 주제가 모두 AI에 보내도 되는 것만 찾는다. 화면 검색과 섞어 쓰지 않는다. */
+  /** Excerpts to send to AI. Finds only those whose source and topic may both be sent to AI. Never mixed with the screen search. */
   forAi(question: string, topicId: string, limit: number): Hit[] {
     const words = this.telling(askWords(question))
     return words.length ? this.find(anyOf(words), { topicId, ai: true }, limit) : []
   }
 
-  /** 색인에 있는 말 가운데 너무 흔한 것을 뺀다. 남는 것이 적으면 드문 순서로 채운다. */
+  /** Leaves out words in the index that are too common. If few remain, fills up in order of rarity. */
   private telling(words: string[]): string[] {
     const { db } = this
     const total = Number(db.prepare('SELECT count(*) AS n FROM chunks').get()!.n)
@@ -121,7 +121,7 @@ export class IndexDb {
       ...(only.ai ? ['s.ai = 1', 't.ai = 1'] : []),
     ]
     const params = [match, ...(only.topicId === undefined ? [] : [only.topicId]), limit]
-    // 점수가 같을 때의 순서가 넣은 차례에 따라 바뀌지 않게 자료와 자리로 정한다.
+    // Decide by source and position, so the order for equal scores does not change with insertion order.
     const rows = this.db
       .prepare(
         `SELECT c.source_id, c.start_at, c.end_at, c.page, c.line, c.text FROM words
@@ -139,7 +139,7 @@ export class IndexDb {
     }))
   }
 
-  /** 자료의 조각을 모두 뺀다. 뺀 것이 있으면 true. */
+  /** Removes all excerpts of a source. true if any were removed. */
   private remove(id: string): boolean {
     const { db } = this
     db.prepare('DELETE FROM words WHERE rowid IN (SELECT id FROM chunks WHERE source_id = ?)').run(id)
@@ -163,8 +163,8 @@ export class IndexDb {
     closeSync(openSync(this.file, 'r+'))
     const db = connect(this.file)
     try {
-      if (Number(db.prepare('PRAGMA user_version').get()!.user_version) !== FORMAT) throw new Error('다른 형식')
-      if (db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw new Error('깨진 색인')
+      if (Number(db.prepare('PRAGMA user_version').get()!.user_version) !== FORMAT) throw new Error('different format')
+      if (db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw new Error('corrupted index')
       return this.ready(db)
     } catch (e) {
       db.close()
@@ -193,11 +193,11 @@ export class IndexDb {
   }
 
   private ready(db: DatabaseSync): DatabaseSync {
-    // 지운 자료의 글이 파일에 남지 않게 한다.
+    // Keep the text of deleted sources from staying in the file.
     db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON')
     return db
   }
 }
 
-/** FTS5에서 지우면 lastInsertRowid가 2^53을 넘어 run()이 오류를 낸다. 정수를 BigInt로 받는다. */
+/** After deleting from FTS5, lastInsertRowid can exceed 2^53 and run() raises an error. Receive integers as BigInt. */
 const connect = (file: string) => new DatabaseSync(file, { readBigInts: true })

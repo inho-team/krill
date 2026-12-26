@@ -83,7 +83,7 @@ export function TerminalMenu({
   const showChatActions = chat.target && !chat.offline
   const play = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  // 하위 메뉴로 대각선 이동할 때 지나치는 행 때문에 메뉴가 닫히지 않게 한다.
+  // Keeps the menu from closing because of rows crossed while moving diagonally to a submenu.
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const keepOpen = () => {
     clearTimeout(closing.current)

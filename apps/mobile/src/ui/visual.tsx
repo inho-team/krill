@@ -19,12 +19,12 @@ type State =
 
 const FIRST_HEIGHT = 160
 
-/** 문서는 자기 창에 메시지를 보낸다(폰에는 바깥 창이 없다). 그것을 앱으로 넘긴다. */
+/** The document posts messages to its own window (there is no outer window on the phone). This passes them to the app. */
 const BRIDGE = `window.addEventListener('message',function(e){try{window.ReactNativeWebView.postMessage(JSON.stringify(e.data))}catch(_){}});true`
 
 /**
- * 그림 하나를 띄우는 격리된 틀. 그림은 믿지 않는 코드다.
- * 다른 곳으로 옮겨 가지 못하고, 쿠키와 저장소를 남기지 못하고, 창을 열지 못한다. 앱에는 높이와 링크만 알린다.
+ * An isolated frame that shows one visual. The visual is untrusted code.
+ * It cannot navigate elsewhere, keep cookies or storage, or open windows. It reports only its height and links to the app.
  */
 function Frame({
   page,
@@ -35,7 +35,7 @@ function Frame({
 }: {
   page: VisualPage
   title: string
-  /** 숫자면 내용에 맞춘 높이, 'fill'이면 자리를 채우고 안에서 스크롤한다. */
+  /** A number is a height that fits the content; 'fill' fills the area and scrolls inside. */
   height: number | 'fill'
   onHeight?(px: number): void
   onLink(url: string): void
@@ -60,7 +60,7 @@ function Frame({
     }
     const m = readVisualMessage(data, page.channel)
     if (m?.kind === 'size') resize(m.height)
-    // 그림의 스크립트도 이 메시지를 꾸며 보낼 수 있다. 바로 열지 않고 사람에게 묻는다.
+    // The visual's script can forge this message too. Ask the person instead of opening it right away.
     else if (m?.kind === 'open-link' && canAskLink(page, m.url)) onLink(m.url)
   }
   return (
@@ -107,7 +107,7 @@ function Tool({ label, onPress }: { label: string; onPress(): void }) {
   )
 }
 
-/** 답 안의 그림 하나: 제목 줄, 격리된 틀, 보여 줄 수 없을 때의 까닭. */
+/** One visual in an answer: a title row, an isolated frame, and the reason when it cannot be shown. */
 export function Visual({
   session,
   file,
@@ -148,7 +148,7 @@ export function Visual({
       () => !stop.signal.aborted && setState({ kind: 'reason', reason: 'failed' }),
     )
   }, [source, over, hostId, sessionId, file, colors, light])
-  // 화면의 밝기나 스킨이 바뀌면 그 색으로 다시 받는다.
+  // When the brightness or skin of the screen changes, fetch it again in those colors.
   useEffect(() => {
     load()
     return () => reading.current?.abort()

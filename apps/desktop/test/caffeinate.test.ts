@@ -22,13 +22,13 @@ function rig(saved?: unknown) {
   return { c, log, saves }
 }
 
-test('기본은 켜짐이고 잠자기 막기를 한 번 시작한다', () => {
+test('is on by default and starts preventing sleep once', () => {
   const { c, log } = rig()
   expect(c.get()).toEqual({ mode: 'on', screen: false, active: true })
   expect(log).toEqual(['start prevent-app-suspension'])
 })
 
-test('끄면 멈추고 저장한다, 두 번 켜도 한 번만 시작한다', () => {
+test('turning it off stops and saves, and turning it on twice starts only once', () => {
   const { c, log, saves } = rig()
   expect(c.set({ mode: 'off', screen: false }).active).toBe(false)
   expect(log).toEqual(['start prevent-app-suspension', 'stop 1'])
@@ -38,14 +38,14 @@ test('끄면 멈추고 저장한다, 두 번 켜도 한 번만 시작한다', ()
   expect(saves.map((s) => s.mode)).toEqual(['off', 'on', 'on'])
 })
 
-test('예전에 저장한 켜짐·꺼짐을 이어받고, 모르는 값은 기본값으로 둔다', () => {
+test('carries over the old saved on/off value and uses the default for unknown values', () => {
   expect(rig({ on: false }).log).toEqual([])
   expect(rig({ on: true }).c.get().mode).toBe('on')
   expect(rig({ mode: 'never' }).c.get().mode).toBe('on')
   expect(readAwake('on')).toBeUndefined()
 })
 
-test('에이전트가 일하는 동안만 막는다', () => {
+test('prevents sleep only while an agent is working', () => {
   const { c, log } = rig({ mode: 'agents', screen: false })
   expect(c.get().active).toBe(false)
   c.working(2)
@@ -56,7 +56,7 @@ test('에이전트가 일하는 동안만 막는다', () => {
   expect(log).toEqual(['start prevent-app-suspension', 'stop 1'])
 })
 
-test('화면 켜 두기를 바꾸면 막는 종류를 갈아 끼운다', () => {
+test('changing keep screen on swaps the kind of blocker', () => {
   const { c, log } = rig()
   c.set({ mode: 'on', screen: true })
   expect(log).toEqual(['start prevent-app-suspension', 'stop 1', 'start prevent-display-sleep'])

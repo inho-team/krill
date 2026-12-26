@@ -6,10 +6,10 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { raw } from './raw.js'
 import { WORKTREE_PREFIX } from './scratch.js'
 
-// PR과 CI가 쓰는 orca RPC를 시험 전용 비공개 저장소에서 확인한다. 이 저장소에만 브랜치와 PR을 올리고,
-// 끝나면 PR을 닫고 브랜치와 시험 워크트리를 지운다. 이 컴퓨터의 gh가 저장소를 쓸 수 있어야 한다.
+// Checks the orca RPCs used for PRs and CI in a private repository reserved for tests. Pushes branches and PRs only to this repository,
+// and at the end closes the PR and deletes the branch and test worktree. This computer's gh must have access to the repository.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 const REMOTE = 'inho-team/pitter-conformance'
 const NAME = REMOTE.split('/')[1]!
 
@@ -43,16 +43,16 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (number !== undefined) {
-    console.log(`시험 PR 닫기: ${REMOTE}#${number}`)
+    console.log(`Closing test PR: ${REMOTE}#${number}`)
     execFileSync('gh', ['pr', 'close', String(number), '--repo', REMOTE, '--delete-branch'])
   }
   if (terminal) await closeTerminal(conn, terminal).catch(() => undefined)
   if (!worktree || worktree.isMainWorktree || !last(worktree.path)!.startsWith(WORKTREE_PREFIX)) return
-  console.log(`시험 워크트리 삭제: ${last(worktree.path)}`)
+  console.log(`Deleting test worktree: ${last(worktree.path)}`)
   await raw(conn, 'worktree.rm', { worktree: `id:${worktree.id}`, force: true, deleteBranch: true })
 }, 60_000)
 
-test('PR을 만들고 실패한 검사를 읽어 다시 돌린다', async () => {
+test('creates a PR, reads the failed check and reruns it', async () => {
   expect(await orcaReviews.repo(conn, repoId)).toMatchObject({ owner: 'inho-team', repo: NAME })
   const eligible = async () => {
     const status = await orcaGit.status(conn, worktree.id)
@@ -62,7 +62,7 @@ test('PR을 만들고 실패한 검사를 읽어 다시 돌린다', async () => 
   const before = await eligible()
   expect(before).toMatchObject({ provider: 'github', block: 'no_upstream', review: null, base: 'origin/main' })
   const branch = before.status.branch!
-  // rebase의 기준은 원격 브랜치만 된다.
+  // Only a remote branch can be the base of a rebase.
   expect(await orcaGit.act(conn, worktree.id, { op: 'rebaseOnto', base: 'origin/main' })).toEqual({ ok: true })
   await expect(orcaGit.act(conn, worktree.id, { op: 'rebaseOnto', base: 'main' })).rejects.toThrow('remote base branch')
 
@@ -83,21 +83,21 @@ test('PR을 만들고 실패한 검사를 읽어 다시 돌린다', async () => 
   await orcaGit.act(conn, worktree.id, { op: 'push' })
   try {
     const ready = await eligible()
-    const input = { repoId, worktreeId: worktree.id, branch, base: 'main', title: '시험 PR', body: '', draft: false }
+    const input = { repoId, worktreeId: worktree.id, branch, base: 'main', title: 'test PR', body: '', draft: false }
     if (ready.block === 'auth_required') {
-      // gh에 로그인하지 않은 기기. 만들기도 같은 이유로 막혀야 한다.
+      // A device not logged in to gh. Creating must be blocked for the same reason.
       expect(await orcaReviews.create(conn, input)).toMatchObject({ state: 'failed', reason: 'auth_required' })
       await expect(orcaReviews.forBranch(conn, { repoId, branch, head: ready.status.head })).rejects.toThrow(/auth/)
       return
     }
     expect(ready).toMatchObject({ block: null, lookup: 'not_found' })
     const created = await orcaReviews.create(conn, input)
-    if (created.state !== 'created') throw new Error(`PR을 만들지 못했다: ${JSON.stringify(created)}`)
+    if (created.state !== 'created') throw new Error(`Could not create the PR: ${JSON.stringify(created)}`)
     number = created.number
     expect(await orcaReviews.create(conn, input)).toEqual({ state: 'exists', number, url: created.url })
     expect(await eligible()).toMatchObject({ block: 'existing_review', review: { number } })
     const pr = await orcaReviews.forBranch(conn, { repoId, branch, head: ready.status.head, fresh: true })
-    expect(pr).toMatchObject({ number, title: '시험 PR', state: 'open', head: ready.status.head })
+    expect(pr).toMatchObject({ number, title: 'test PR', state: 'open', head: ready.status.head })
 
     const at = { repoId, number: number!, head: pr!.head, repo: pr!.repo }
     let checks: ReviewCheck[] = []
@@ -116,9 +116,9 @@ test('PR을 만들고 실패한 검사를 읽어 다시 돌린다', async () => 
     expect(details!.jobs.flatMap((j) => j.failedSteps)).toContain('check greeting')
     expect(await orcaReviews.rerun(conn, at)).toBeGreaterThan(0)
   } finally {
-    // PR 없이 올라간 브랜치는 여기서 지운다. PR이 있으면 닫을 때 지운다.
+    // A branch pushed without a PR is deleted here. With a PR, it is deleted on closing.
     if (number === undefined && branch.includes(WORKTREE_PREFIX)) {
-      console.log(`시험 브랜치 삭제: ${branch}`)
+      console.log(`Deleting test branch: ${branch}`)
       execFileSync('gh', ['api', '-X', 'DELETE', `repos/${REMOTE}/git/refs/heads/${branch}`])
     }
   }

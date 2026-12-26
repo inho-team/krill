@@ -4,7 +4,7 @@ import { openMember } from './open-member.js'
 export function registerMarkdownKeys() {
   for (const terminal of [false, true]) {
     test(
-      (terminal ? '터미널 채팅' : '에이전트 채팅') + '에서 코드 블록을 닫기 전까지 Enter는 전송하지 않는다',
+      (terminal ? 'terminal chat' : 'agent chat') + ': Enter does not send until the code block is closed',
       async ({ page }) => {
         await page.goto('/?mock=1&lang=en&chat=markdown')
         if (terminal) {
@@ -12,7 +12,7 @@ export function registerMarkdownKeys() {
           await page.getByRole('button', { name: 'Switch to chat' }).click()
         } else await openMember(page, 1440)
         const input = page.locator(terminal ? '.terminal-compose textarea' : '[data-composer] textarea')
-        const first = '~~~ts\n  한글'
+        const first = '~~~ts\n  text'
         await input.fill(first)
         await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
         await expect(input).toHaveValue(first)
@@ -29,32 +29,34 @@ export function registerMarkdownKeys() {
       },
     )
   }
-  test('목록을 나누고 번호를 다시 매긴 뒤 한 번에 실행 취소한다', async ({ page }) => {
+  test('splits a list, renumbers it and undoes it in one step', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=work')
     await openMember(page, 1440)
     const input = page.locator('[data-composer] textarea')
-    const original = '1. 첫 글\n2. 다음 글'
+    const original = '1. one\n2. next'
     await input.fill(original)
     await input.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(6, 6))
     await input.press('Shift+Enter')
-    await expect(input).toHaveValue('1. 첫 글\n2. \n3. 다음 글')
+    await expect(input).toHaveValue('1. one\n2. \n3. next')
     expect(await input.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(10)
     await input.press('ControlOrMeta+z')
     await expect(input).toHaveValue(original)
-    await input.fill('- 첫째\n- 둘째')
+    await input.fill('- first\n- second')
     await input.press('Tab')
-    await expect(input).toHaveValue('- 첫째\n  - 둘째')
+    await expect(input).toHaveValue('- first\n  - second')
     await input.press('Shift+Tab')
-    await expect(input).toHaveValue('- 첫째\n- 둘째')
+    await expect(input).toHaveValue('- first\n- second')
   })
-  test('목록 안에서 @ 메뉴가 열려 있으면 고르기가 먼저이고, 닫히면 목록 편집으로 돌아온다', async ({ page }) => {
+  test('when the @ menu is open in a list, picking comes first, and list editing returns once it closes', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=en&chat=work')
     await openMember(page, 1440)
     const input = page.locator('[data-composer] textarea')
     const options = page.getByRole('listbox', { name: 'Teams, agents and files' }).getByRole('option')
-    const picked = '- 첫째\n- @docs/install/mac-mini.md '
+    const picked = '- first\n- @docs/install/mac-mini.md '
     for (const key of ['Enter', 'Tab']) {
-      await input.fill('- 첫째\n- @mac-mini')
+      await input.fill('- first\n- @mac-mini')
       await expect(options).toHaveCount(1)
       await input.press(key)
       await expect(input).toHaveValue(picked)
@@ -65,7 +67,9 @@ export function registerMarkdownKeys() {
       await expect(input).toHaveValue(picked + '\n  - ')
     }
   })
-  test('여러 코드 줄을 들여쓴 뒤 선택 영역을 유지하고 지정한 전송 키를 우선한다', async ({ page }) => {
+  test('keeps the selection after indenting several code lines, and the chosen send key takes priority', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=en&chat=work')
     await openMember(page, 1440)
     const input = page.locator('[data-composer] textarea')
@@ -84,26 +88,26 @@ export function registerMarkdownKeys() {
     await input.press('Shift+Enter')
     await expect(input).toHaveValue('')
   })
-  test('화면 키보드 줄바꿈만 들어와도 체크 목록을 이어 쓴다', async ({ page }) => {
+  test('continues a checklist even when only an on-screen keyboard line break arrives', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/?mock=1&lang=en&chat=work')
     await openMember(page, 390)
     const input = page.locator('[data-composer] textarea')
-    await input.fill('- [x] 검토')
+    await input.fill('- [x] review')
     await input.evaluate((el: HTMLTextAreaElement) => {
       el.setRangeText('\n', el.value.length, el.value.length, 'end')
       el.dispatchEvent(new InputEvent('input', { inputType: 'insertLineBreak', bubbles: true }))
     })
-    await expect(input).toHaveValue('- [x] 검토\n- [ ] ')
+    await expect(input).toHaveValue('- [x] review\n- [ ] ')
     expect(await input.evaluate((e: HTMLTextAreaElement) => e.selectionStart === e.value.length)).toBe(true)
   })
 
   for (const native of [false, true]) {
-    for (const tail of ['', '뒤']) {
+    for (const tail of ['', 'z']) {
       test(
-        '번호가 바뀌는 목록에서 그림 참조를 유지한다 ' +
-          (native ? '화면 키보드' : '외장 키보드') +
-          (tail ? ' 중간' : ' 끝'),
+        'keeps an image reference in a list whose numbers change ' +
+          (native ? 'on-screen keyboard' : 'external keyboard') +
+          (tail ? ' middle' : ' end'),
         async ({ page }) => {
           await page.setViewportSize({ width: 390, height: 844 })
           await page.goto('/?mock=1&lang=en&chat=compare')
@@ -118,7 +122,7 @@ export function registerMarkdownKeys() {
               'base64',
             ),
           }
-          await box.fill('1. 첫 글' + tail + '\n2. 첨부\n3. 다음 글')
+          await box.fill('1. one' + tail + '\n2. file\n3. next')
           await box.evaluate((el: HTMLTextAreaElement) => {
             const pos = el.value.indexOf('\n3.')
             el.setSelectionRange(pos, pos)
@@ -135,11 +139,11 @@ export function registerMarkdownKeys() {
               el.dispatchEvent(new InputEvent('input', { inputType: 'insertLineBreak', bubbles: true }))
             }, Boolean(tail))
           else await box.press('Shift+Enter')
-          await expect(box).toHaveValue(/^1\. 첫 글\n2\. 뒤?\n3\. 첨부 .*#1.*\n4\. 다음 글$/)
+          await expect(box).toHaveValue(/^1\. one\n2\. z?\n3\. file .*#1.*\n4\. next$/)
           await expect(mark).toHaveText('Image #1')
           expect(await box.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(10)
           await composer.getByRole('button', { name: 'Remove same.png' }).click()
-          await expect(box).toHaveValue('1. 첫 글\n2. ' + tail + '\n3. 첨부 \n4. 다음 글')
+          await expect(box).toHaveValue('1. one\n2. ' + tail + '\n3. file \n4. next')
         },
       )
     }

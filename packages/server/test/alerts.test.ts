@@ -38,13 +38,13 @@ const ses = (sessionId: string, status: AgentSummary['status']): AgentSummary =>
   updatedAt: 1,
 })
 
-test('첫 목록은 기준선이라 이미 기다리는 세션에 알림을 쏟지 않는다', () => {
+test('the first list is a baseline, so sessions already waiting do not cause a flood of alerts', () => {
   const t = setup()
   t.a.onAgents('h1', [ses('s1', 'attention'), ses('s2', 'working')])
   expect(t.sent).toEqual([])
 })
 
-test('attention이 되면 Needs you, working에서 idle이 되면 Work done', () => {
+test('attention gives Needs you, and working to idle gives Work done', () => {
   const t = setup()
   t.a.onAgents('h1', [ses('s1', 'working'), ses('s2', 'working')])
   t.a.onAgents('h1', [ses('s1', 'attention'), ses('s2', 'idle')])
@@ -61,7 +61,7 @@ test('attention이 되면 Needs you, working에서 idle이 되면 Work done', ()
   expect(t.desktop.map((d) => d.title)).toEqual(['Seoha needs you', 'T-s2 finished'])
 })
 
-test('목록에서 잠깐 빠졌다 돌아와도 다시 알리지 않는다', () => {
+test('does not alert again when a session drops out of the list for a moment and comes back', () => {
   const t = setup()
   t.a.onAgents('h1', [ses('s1', 'working')])
   t.a.onAgents('h1', [])
@@ -69,7 +69,7 @@ test('목록에서 잠깐 빠졌다 돌아와도 다시 알리지 않는다', ()
   expect(t.sent).toEqual([])
 })
 
-test('끈 항목은 폰과 맥 모두 보내지 않는다', () => {
+test('an item that is turned off goes to neither the phone nor the Mac', () => {
   const t = setup({ notify: { ...DEFAULT_SETTINGS.notify, needsYou: false } })
   t.a.onAgents('h1', [ses('s1', 'working')])
   t.a.onAgents('h1', [ses('s1', 'attention')])
@@ -77,7 +77,7 @@ test('끈 항목은 폰과 맥 모두 보내지 않는다', () => {
   expect(t.desktop).toEqual([])
 })
 
-test('같은 알림은 60초 안에 다시 보내지 않는다', () => {
+test('does not send the same alert again within 60 seconds', () => {
   const t = setup()
   t.a.onAgents('h1', [ses('s1', 'working')])
   t.a.onAgents('h1', [ses('s1', 'attention')])
@@ -116,7 +116,7 @@ const run = (over: Partial<WorkflowRun>): WorkflowRun => ({
   ...over,
 })
 
-test('실행이 결정을 기다리기 시작하면 Inbox, Git·PR 단계가 끝나면 push·PR', () => {
+test('Inbox when a run starts waiting for a decision, push and PR when a Git or PR step ends', () => {
   const t = setup({ notify: { ...DEFAULT_SETTINGS.notify, pushPr: true } })
   t.a.onWorkflows({ workflows: [wf], runs: [] })
   t.a.onWorkflows({ workflows: [wf], runs: [run({ steps: { n1: 'done', n2: 'running' } })] })
@@ -130,20 +130,20 @@ test('실행이 결정을 기다리기 시작하면 Inbox, Git·PR 단계가 끝
   ])
 })
 
-test('첫 워크플로우 스냅샷의 기다리는 실행은 기준선이다', () => {
+test('waiting runs in the first workflow snapshot are the baseline', () => {
   const t = setup()
   const need = { nodeId: 'n3', prompt: 'Ship it?', options: ['Approve'] }
   t.a.onWorkflows({ workflows: [wf], runs: [run({ status: 'waiting', need })] })
   expect(t.sent).toEqual([])
 })
 
-test('Phone alert 노드는 끈 항목과 무관하게 보낸다', () => {
+test('a Phone alert node is sent regardless of the items turned off', () => {
   const t = setup({ notify: { ...DEFAULT_SETTINGS.notify, needsYou: false, workDone: false, inbox: false } })
   t.a.onNotice('PIT-1 is done')
   expect(t.sent).toEqual([{ kind: 'phone', detail: 'PIT-1 is done', tag: expect.stringMatching(/^notice-/) }])
 })
 
-test('사용량 창이 80%를 넘을 때 한 번, 내려갔다 다시 넘으면 다시', () => {
+test('alerts once when a usage window passes 80%, and again after it drops and passes again', () => {
   const t = setup()
   const u = (pct: number) => [
     { engine: 'claude' as const, status: 'ok' as const, windows: [{ kind: 'weekly' as const, usedPercent: pct }] },
@@ -158,7 +158,7 @@ test('사용량 창이 80%를 넘을 때 한 번, 내려갔다 다시 넘으면 
   expect(t.sent[0]).toMatchObject({ name: 'MacBook', detail: 'Claude weekly 81%' })
 })
 
-test('빈 목록 뒤에 처음 보이는 세션도 기준선이다(목록이 스냅샷보다 먼저 올 때)', () => {
+test('a session first seen after an empty list is also a baseline (when the list arrives before the snapshot)', () => {
   const t = setup()
   t.a.onAgents('h1', [])
   t.a.onAgents('h1', [ses('s1', 'attention'), ses('s2', 'idle')])
@@ -167,7 +167,7 @@ test('빈 목록 뒤에 처음 보이는 세션도 기준선이다(목록이 스
 
 const asking = (ask?: BrowserSpaceView['ask'], over: Partial<BrowserSpaceView> = {}): BrowserSpaceView => ({
   id: 'sp_a',
-  name: '요금제 조사',
+  name: 'plan research',
   state: ask ? 'waiting' : 'agent',
   running: false,
   pages: [],
@@ -175,26 +175,26 @@ const asking = (ask?: BrowserSpaceView['ask'], over: Partial<BrowserSpaceView> =
   ...over,
 })
 
-test('답이 필요한 공간을 요청마다 한 번 알린다', () => {
+test('alerts once per request for a space that needs an answer', () => {
   const t = setup()
   t.a.onSpaces([asking()])
   expect(t.sent).toEqual([])
-  const first = { id: 'a1', kind: 'handoff', reason: '로그인해 주세요' } as const
-  t.a.onSpaces([asking(first, { who: '서하' })])
+  const first = { id: 'a1', kind: 'handoff', reason: 'Please log in' } as const
+  t.a.onSpaces([asking(first, { who: 'Seoha' })])
   t.advance(120_000)
-  t.a.onSpaces([asking(first, { who: '서하' })])
+  t.a.onSpaces([asking(first, { who: 'Seoha' })])
   expect(t.sent).toEqual([
     {
       kind: 'needsYou',
-      name: '서하',
-      bot: '서하',
-      detail: '로그인해 주세요',
+      name: 'Seoha',
+      bot: 'Seoha',
+      detail: 'Please log in',
       ask: 'handoff',
       space: 'sp_a',
       tag: 'space-sp_a-a1',
     },
   ])
-  // 새 요청이면 바로 또 알린다. 이름을 모르면 이름 없이 보낸다.
+  // A new request alerts again at once. If the name is unknown it is sent without a name.
   t.a.onSpaces([asking({ id: 'a2', kind: 'login', site: 'example.com' })])
   expect(t.sent[1]).toEqual({
     kind: 'needsYou',
@@ -206,13 +206,13 @@ test('답이 필요한 공간을 요청마다 한 번 알린다', () => {
   expect(t.desktop[1]).toMatchObject({ title: 'An agent needs you', body: expect.stringContaining('example.com') })
 })
 
-test('알림을 끄면 답이 필요한 공간도 알리지 않는다', () => {
+test('with alerts off, a space that needs an answer does not alert either', () => {
   const t = setup({ notify: { ...DEFAULT_SETTINGS.notify, needsYou: false } })
   t.a.onSpaces([asking({ id: 'a1', kind: 'permission', site: 'example.com', what: ['camera'] })])
   expect(t.sent).toEqual([])
 })
 
-test('터미널 에이전트는 일을 마쳤다고 알렸을 때만 Work done을 보낸다', () => {
+test('a terminal agent sends Work done only when it reported that it finished', () => {
   const t = setup()
   const term = (status: AgentSummary['status'], done?: true): AgentSummary => ({
     ...ses('krill:s1', status),
@@ -229,29 +229,29 @@ test('터미널 에이전트는 일을 마쳤다고 알렸을 때만 Work done�
   expect(t.sent.map((a) => a.kind)).toEqual(['needsYou', 'workDone'])
 })
 
-test('앱 조작 부탁은 카드마다 한 번 알리고, 에이전트가 쓴 이유는 넣지 않는다', () => {
+test('a request to control an app alerts once per card and leaves out the reason the agent wrote', () => {
   const t = setup()
   const ask = (id: string, over: object = {}): ComputerAsk => ({
     id,
     kind: 'use',
     session: { hostId: 'h1', sessionId: 's1' },
     hostId: 'h2',
-    host: '맥미니',
+    host: 'remote-mac',
     app: { id: 'com.apple.Numbers', name: 'Numbers' },
-    reason: '비밀 이유',
+    reason: 'secret reason',
     running: true,
     browser: false,
     ...(over as object),
   })
-  t.a.onComputer([ask('c1')], () => '서하')
-  t.a.onComputer([ask('c1')], () => '서하')
+  t.a.onComputer([ask('c1')], () => 'Seoha')
+  t.a.onComputer([ask('c1')], () => 'Seoha')
   expect(t.sent).toEqual([
     {
       kind: 'needsYou',
-      name: '서하',
+      name: 'Seoha',
       bot: 'Seoha',
       session: { hostId: 'h1', sessionId: 's1' },
-      detail: 'Numbers · 맥미니',
+      detail: 'Numbers · remote-mac',
       ask: 'use',
       chat: { hostId: 'h1', sessionId: 's1' },
       tag: 'computer-c1',
@@ -261,13 +261,13 @@ test('앱 조작 부탁은 카드마다 한 번 알리고, 에이전트가 쓴 �
   t.a.onComputer([ask('c2', { kind: 'front', action: 'click' })], () => undefined)
   expect(t.sent[1]).toMatchObject({ ask: 'front', tag: 'computer-c2' })
   expect(t.sent[1]).not.toHaveProperty('name')
-  expect(alertText('ko', t.sent[0]!).body).toBe('Numbers · 맥미니 앱을 조작하고 싶어 해요.')
-  expect(alertText('ko', t.sent[1]!).body).toBe('Numbers · 맥미니 창을 잠깐 앞으로 가져오고 싶어 해요.')
-  expect(alertText('en', t.sent[0]!).body).toBe('Wants to control Numbers · 맥미니.')
-  expect(alertText('en', t.sent[1]!).body).toBe('Wants to bring Numbers · 맥미니 to the front for a moment.')
+  expect(alertText('ko', t.sent[0]!).body).toBe('Numbers · remote-mac 앱을 조작하고 싶어 해요.')
+  expect(alertText('ko', t.sent[1]!).body).toBe('Numbers · remote-mac 창을 잠깐 앞으로 가져오고 싶어 해요.')
+  expect(alertText('en', t.sent[0]!).body).toBe('Wants to control Numbers · remote-mac.')
+  expect(alertText('en', t.sent[1]!).body).toBe('Wants to bring Numbers · remote-mac to the front for a moment.')
 })
 
-test('상태 구독이 복구되면 마지막으로 확인한 상태와 비교한다', () => {
+test('when the status subscription recovers, compares with the last state seen', () => {
   const t = setup()
   t.a.onAgents('h1', [ses('s1', 'working'), ses('s2', 'attention')])
   t.a.onAgents('h1', [ses('s1', 'unknown'), ses('s2', 'unknown')])
@@ -275,7 +275,7 @@ test('상태 구독이 복구되면 마지막으로 확인한 상태와 비교�
   expect(t.sent.map((a) => a.kind)).toEqual(['workDone'])
 })
 
-test('터미널 벨은 켰을 때만 알리고, 여러 화면이 알려도 5초에 한 번이다', async () => {
+test('the terminal bell alerts only when turned on, and once per 5 seconds even if several screens report it', async () => {
   const off = setup()
   const find = async () => ({ worktree: 'feat/x', title: 'zsh' })
   await off.a.onBell('h1-t', find)
@@ -287,6 +287,6 @@ test('터미널 벨은 켰을 때만 알리고, 여러 화면이 알려도 5초�
   await t.a.onBell('h1-t', find)
   expect(t.sent).toHaveLength(1)
   t.advance(1000)
-  await t.a.onBell('h1-t', async () => Promise.reject(new Error('끊김')))
+  await t.a.onBell('h1-t', async () => Promise.reject(new Error('disconnected')))
   expect(t.sent[1]).toEqual({ kind: 'bell', tag: 'bell-h1-t' })
 })

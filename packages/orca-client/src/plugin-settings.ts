@@ -84,7 +84,7 @@ async function installed(conn: OrcaConnection) {
 }
 export async function pluginPage(conn: OrcaConnection): Promise<PluginPage> {
   const items = (await installed(conn)).map(item)
-  // 구버전에서 카탈로그를 조회할 수 없으면 시스템 상태를 추측하지 않는다.
+  // If an older version cannot query the catalog, the system state is not guessed.
   try {
     const list = await callOrca(conn, 'plugins.catalogList', undefined, catalogs)
     return { page: 'plugins', items, catalogs: list, enabled: true }

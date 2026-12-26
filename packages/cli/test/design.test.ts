@@ -98,7 +98,7 @@ test('does not pass a DESIGN.md in which no colors were found', async () => {
   const r = setup(reply([]))
   writeFileSync(join(r.repo, 'DESIGN.md'), '# blue')
   expect(await r.check(PAGE)).toBe(1)
-  expect(r.err()).toContain('색을 찾지 못했다')
+  expect(r.err()).toContain('No colors found')
   expect(await r.check(PAGE, '--rule', 'contrast,clip')).toBe(0)
   expect(r.calls).toHaveLength(1)
   expect(await r.check(PAGE, '--design', 'none.md')).toBe(2)

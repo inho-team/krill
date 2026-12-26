@@ -3,7 +3,7 @@ import type { PitterStore } from '../api/store.js'
 import { stepTab, tabKey } from './tab-keys.js'
 import { tabsIn } from './tab-groups.js'
 
-/** 다른 컴퓨터의 화면을 조작하는 동안의 키는 그 컴퓨터로 가고, 창이 떠 있으면 뒤의 탭을 바꾸지 않는다. */
+/** While operating another computer's screen, keys go to that computer; while a dialog is open, the tabs behind do not change. */
 function keptByPage(store: PitterStore, target: EventTarget | null): boolean {
   const { tabs, activeTabId } = store.get()
   const onScreen = tabs.find((x) => x.id === activeTabId)?.kind === 'screen'
@@ -11,7 +11,7 @@ function keptByPage(store: PitterStore, target: EventTarget | null): boolean {
   return !!document.querySelector('[role=dialog]')
 }
 
-// Ctrl+Tab은 데스크톱 명령과 키보드 이벤트를 함께 받는 RecentTabs가 처리한다.
+// Ctrl+Tab is handled by RecentTabs, which receives both the desktop command and the keyboard event.
 export function TabKeys({ store, onActivate }: { store: PitterStore; onActivate(id: string): void }) {
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
@@ -24,7 +24,7 @@ export function TabKeys({ store, onActivate }: { store: PitterStore; onActivate(
       const { tabs, activeTabId, groups } = store.get()
       if (a.type === 'reopen') return void store.reopenTab().catch(store.notify)
       if (a.type === 'closeFiles') return store.closeTabs(tabs.filter((x) => x.kind === 'file').map((x) => x.id))
-      // 번호와 앞뒤 이동은 보고 있는 그룹의 탭 줄을 따른다.
+      // Numbers and previous/next follow the tab row of the group being viewed.
       const row = tabsIn(groups, tabs, groups.focused)
       const id = a.type === 'index' ? row[a.index]?.id : stepTab(row, activeTabId, a)
       if (id) onActivate(id)

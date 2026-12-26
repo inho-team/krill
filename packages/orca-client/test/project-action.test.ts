@@ -22,7 +22,7 @@ function list(sourceControlAi: unknown) {
 beforeEach(() => {
   rpc.mockReset()
 })
-test('필요한 작업만 반환하고 한 작업의 변경이 다른 모델, 명령과 PR 설정을 보존한다', async () => {
+test('returns only the needed action, and changing one action preserves other models, commands and PR settings', async () => {
   list(ai)
   expect(JSON.stringify(await api.list(conn))).not.toContain('--verbose')
   list(ai)
@@ -43,7 +43,7 @@ test('필요한 작업만 반환하고 한 작업의 변경이 다른 모델, �
     { repo: 'id:one', updates: { sourceControlAi: next } },
   ])
 })
-test('이전 지침을 복원할 때 같은 작업의 템플릿도 함께 지운다', async () => {
+test('restoring earlier instructions also clears the template of the same action', async () => {
   const q = { ...query, action: 'branchName' } as const
   const legacy = {
     instructionsByOperation: { branchName: 'short' },
@@ -57,7 +57,7 @@ test('이전 지침을 복원할 때 같은 작업의 템플릿도 함께 지운
   await api.changeAction(conn, { ...q, revision: state.revision, confirmed: true, fields: {} })
   expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ repo: 'id:one', updates: { sourceControlAi: null } })
 })
-test('기기에서 바뀐 설정과 구조화된 실행 인수를 덮어쓰지 않는다', async () => {
+test('does not overwrite settings changed on the device or structured launch arguments', async () => {
   const q = { ...query, action: 'fixChecks' } as const
   const bound = {
     actionOverrides: {
@@ -69,23 +69,23 @@ test('기기에서 바뀐 설정과 구조화된 실행 인수를 덮어쓰지 �
   expect(state).toMatchObject({ boundAgent: true, boundArgs: true })
   const edit = { ...q, revision: state.revision, confirmed: true } as const
   list(ai)
-  await expect(api.changeAction(conn, { ...edit, fields: {} })).rejects.toThrow('바뀌었습니다')
+  await expect(api.changeAction(conn, { ...edit, fields: {} })).rejects.toThrow('have changed')
   list(bound)
-  await expect(api.changeAction(conn, { ...edit, fields: {} })).rejects.toThrow('구조화된')
+  await expect(api.changeAction(conn, { ...edit, fields: {} })).rejects.toThrow('structured')
   list(bound)
   await expect(api.changeAction(conn, { ...edit, fields: { ...state.fields, agentId: 'claude' } })).rejects.toThrow(
-    '권한',
+    'permission',
   )
   expect(rpc.mock.calls.every((c) => c[1] === 'repo.list')).toBe(true)
 })
-test('중복되거나 숨김 처리된 프로젝트와 일반 폴더는 거부한다', async () => {
+test('rejects duplicate or hidden projects and plain folders', async () => {
   for (const repos of [[project, project], [{ ...project, hiddenAt: 1 }], [{ ...project, kind: 'folder' }]]) {
     rpc.mockResolvedValueOnce({ repos })
-    await expect(api.action(conn, query)).rejects.toThrow('Git 프로젝트')
+    await expect(api.action(conn, query)).rejects.toThrow('Git project')
   }
 })
 
-test('문구 생성에서 지원하는 모델과 추론 강도를 Orca의 규칙으로 저장하고 다른 에이전트 선택을 보존한다', async () => {
+test("saves the model and reasoning effort supported for text generation by Orca's rules, and preserves other agent choices", async () => {
   const fields = { agentId: 'codex' }
   const source = {
     actionOverrides: { commitMessage: fields },
@@ -100,7 +100,7 @@ test('문구 생성에서 지원하는 모델과 추론 강도를 Orca의 규칙
   const state = await api.action(conn, query)
   expect(state.menus?.map((m) => m.agent)).not.toContain('amp')
   const model = state.menus?.find((m) => m.agent === 'codex')?.models.find((m) => m.levels.length)
-  if (!model) throw new Error('Codex의 모델과 추론 강도를 확인하세요.')
+  if (!model) throw new Error('Check the Codex model and reasoning effort.')
   const effort = model.levels[0]!.id
   const next = {
     ...source,
@@ -122,17 +122,17 @@ test('문구 생성에서 지원하는 모델과 추론 강도를 Orca의 규칙
   list(source)
   rpc.mockResolvedValueOnce({ settings: { disabledTuiAgents: [], defaultTuiAgent: null } })
   await expect(api.changeAction(conn, { ...edit, model: { id: model.id, effort: 'unsupported' } })).rejects.toThrow(
-    '추론 강도',
+    'reasoning effort',
   )
   list(source)
   rpc.mockResolvedValueOnce({ settings: { disabledTuiAgents: [], defaultTuiAgent: null } })
   await expect(api.changeAction(conn, { ...edit, fields: { ...fields, agentArgs: '--model old' } })).rejects.toThrow(
-    '실행 인수',
+    'launch arguments',
   )
   expect(rpc.mock.calls.filter((c) => c[1] === 'repo.update')).toHaveLength(1)
 })
 
-test('추론 강도만 바꾸면 다른 실행 기기의 모델을 유지한다', async () => {
+test('changing only the reasoning effort keeps the models of other run devices', async () => {
   const fields = { agentId: 'codex' }
   const selectedModelByAgent = { codex: 'gpt-5.5' }
   const selectedModelByAgentByHost = { 'ssh:dev': { codex: 'gpt-5.4' } }
@@ -176,7 +176,7 @@ function discover(response: unknown = listing) {
     })
     .mockResolvedValueOnce(response)
 }
-test('Git 작업을 열 때는 조회하지 않고 사용자가 요청한 프로젝트의 주 작업 공간에서만 모델을 확인한다', async () => {
+test('does not query when a Git action is opened, and checks models only in the main workspace of the project the user asked for', async () => {
   list({})
   const { revision } = await api.action(conn, query)
   expect(rpc.mock.calls.map((c) => c[1])).toEqual(['repo.list'])
@@ -196,9 +196,9 @@ test('Git 작업을 열 때는 조회하지 않고 사용자가 요청한 프로
   expect(fallback.origin).toBe('spec')
   expect(fallback.models.some((m) => m.id === item.id)).toBe(false)
   discover({ ...listing, capability: { id: 'claude' } })
-  await expect(api.actionCatalog(conn, q)).rejects.toThrow('모델 목록')
+  await expect(api.actionCatalog(conn, q)).rejects.toThrow('model list')
 })
-test('기기의 최신 목록으로 모델 및 추론 강도를 검사하고 결과를 다시 읽는다', async () => {
+test("checks the model and reasoning effort against the device's latest list and rereads the result", async () => {
   list({})
   const { revision } = await api.action(conn, query)
   const edit = {
@@ -224,18 +224,18 @@ test('기기의 최신 목록으로 모델 및 추론 강도를 검사하고 결
   expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ repo: 'id:one', updates: { sourceControlAi: next } })
   discover({ ...listing, models: [{ ...item, id: 'other' }] })
   list({})
-  await expect(api.changeAction(conn, edit)).rejects.toThrow('모델을 선택')
+  await expect(api.changeAction(conn, edit)).rejects.toThrow('Choose a model')
   discover({ ...listing, models: [{ ...item, thinkingLevels: [] }] })
   list({})
-  await expect(api.changeAction(conn, edit)).rejects.toThrow('추론 강도')
+  await expect(api.changeAction(conn, edit)).rejects.toThrow('reasoning effort')
   discover()
   list({ enabled: false })
-  await expect(api.changeAction(conn, edit)).rejects.toThrow('바뀌었습니다')
+  await expect(api.changeAction(conn, edit)).rejects.toThrow('have changed')
   discover({ ...listing, catalogOrigin: 'spec' })
-  await expect(api.changeAction(conn, edit)).rejects.toThrow('계정 모델')
+  await expect(api.changeAction(conn, edit)).rejects.toThrow('account model')
   expect(rpc.mock.calls.filter((c) => c[1] === 'repo.update')).toHaveLength(1)
 })
-test('지원하지 않는 에이전트, 중복 작업 공간 또는 꺼진 에이전트로 모델 조회를 요청하지 않는다', async () => {
+test('does not request a model query with an unsupported agent, duplicate workspaces or a disabled agent', async () => {
   list({})
   const { revision } = await api.action(conn, query)
   const q = { ...query, revision, agent: 'codex' }
@@ -243,16 +243,16 @@ test('지원하지 않는 에이전트, 중복 작업 공간 또는 꺼진 에�
   await expect(api.actionCatalog(conn, { ...q, agent: 'unknown' })).rejects.toThrow()
   list({})
   rpc.mockResolvedValueOnce({ settings: { disabledTuiAgents: ['codex'], defaultTuiAgent: null } })
-  await expect(api.actionCatalog(conn, q)).rejects.toThrow('에이전트')
+  await expect(api.actionCatalog(conn, q)).rejects.toThrow('agent')
   list({})
   rpc
     .mockResolvedValueOnce({ settings: { disabledTuiAgents: [], defaultTuiAgent: null } })
     .mockResolvedValueOnce({ worktrees: [tree, tree] })
-  await expect(api.actionCatalog(conn, q)).rejects.toThrow('작업 공간')
+  await expect(api.actionCatalog(conn, q)).rejects.toThrow('workspace')
   expect(rpc.mock.calls.some((c) => c[1] === 'git.discoverCommitMessageModels')).toBe(false)
 })
 
-test('기기 기본값은 선택한 작업만 읽고 다른 작업의 실행 인수와 환경을 제외한다', async () => {
+test('for the device default, reads only the chosen action and leaves out launch arguments and environment of other actions', async () => {
   const sourceControlAi = {
     enabled: false,
     customAgentCommand: 'private',

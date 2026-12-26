@@ -4,7 +4,7 @@ import { usePitter, type DeviceTab, type PitterStore } from '../api/store.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { deviceFrameKind, fitDeviceFrame, type DeviceFrame } from './device-frame.js'
 import { deviceLabel, deviceSource } from '../logs/LogPane.js'
-import { useI18n, type Translate } from '../i18n/index.js'
+import { useI18n, type Translate, serverText } from '../i18n/index.js'
 import { en, type MessageKey } from '../i18n/en.js'
 import {
   BackIcon,
@@ -42,24 +42,24 @@ import {
 import { KeySink, type KeySinkHandle } from './KeySink.js'
 import { createWheelGesture, type WheelGesture } from './wheel-gesture.js'
 
-/** 서버가 세션을 모른다(4404)·기기 해제(4401): 다시 붙어도 소용없다. */
+/** The server does not know the session (4404) or the device was unregistered (4401): reconnecting will not help. */
 const FINAL_CLOSE = new Set([4404, 4401])
-/** WS가 끊기면 다시 여는 간격(ms). 다 쓰면(약 30초) disconnected. */
+/** Intervals for reopening after the WS drops (ms). When used up (about 30 seconds), disconnected. */
 const RETRY_DELAYS = [1000, 2000, 3000, 5000, 5000, 7000, 7000]
-/** 폰은 화면 폭을 최대한 쓰도록 테두리를 얇게 둔다. */
+/** Phones get a thin border to use as much of the screen width as possible. */
 const PHONE_BEZEL = 5
 const STAGE_PAD = 24
-/** 칸이 이보다 좁으면 덜 쓰는 단추를 더보기에 넣는다. */
+/** When the pane is narrower than this, less used buttons go into More. */
 const NARROW = 520
-/** 크기를 모를 때 쓰는 세로 폰 비율. */
+/** The portrait phone ratio used when the size is unknown. */
 const DEFAULT_SCREEN: Size = { width: 9, height: 19.5 }
 
 const orcaIdOf = (deviceId: string) => deviceId.slice(deviceId.indexOf(':') + 1)
 
 /**
- * 기기 탭 본문: 도구 줄 + 기기 테두리 안 화면(캔버스). 화면 세션을 열고 기기 WS로 그림을 받아 그리고
- * 마우스·휠·키를 DeviceInput으로 보낸다. mobile이면 폰 크기로 열고 도구 줄을 아래에 둔다.
- * deps는 시험이 createImageBitmap·VideoDecoder를 가짜로 넣는 자리다(없으면 브라우저 것).
+ * Device tab body: toolbar + the screen (canvas) inside a device frame. Opens a screen session, receives images over the device WS and draws them,
+ * and sends mouse, wheel and keys as DeviceInput. With mobile, opens at phone size and puts the toolbar at the bottom.
+ * deps is where tests inject fake createImageBitmap and VideoDecoder (the browser's own are used otherwise).
  */
 export function DevicePane({
   store,
@@ -80,7 +80,7 @@ export function DevicePane({
   useEffect(() => {
     syncRef.current = syncCopied
   })
-  /** 로그는 이 컴퓨터의 기기에서만 읽는다. */
+  /** Logs are read only from this computer's devices. */
   const local = usePitter(store, (s) => s.hosts.some((h) => h.id === tab.hostId && h.isLocal))
   const resolved = useMemo(() => deps ?? browserDeps(), [deps])
   const unsupported = tab.platform === 'android' && !canDecodeH264(resolved)
@@ -105,7 +105,7 @@ export function DevicePane({
   const turn: Turn = live ? status.turn : undefined
   const compact = mobile || (stageSize !== undefined && stageSize.width < NARROW)
 
-  // 그림마다 다시 그리지 않도록 크기가 바뀔 때만 상태를 바꾼다.
+  // Changes state only when the size changes, to avoid a redraw per image.
   const updateScreen = (next: Size) => {
     const cur = screenRef.current
     if (cur && cur.width === next.width && cur.height === next.height) return
@@ -119,8 +119,8 @@ export function DevicePane({
     timers.current.notice = setTimeout(() => setNotice(undefined), 3000)
   }, [])
 
-  // 화면 세션을 열고 기기 WS에 붙는다. 상태 초기화는 다시 열기(reopen)·재시도 쪽이 한다.
-  // 보이지 않는 탭은 WS를 닫는다(서버는 마지막 화면이 떠나고 60초 뒤 세션을 닫는다). 다시 보이면 다시 붙는다.
+  // Opens a screen session and attaches to the device WS. Reopen and retry take care of resetting the state.
+  // A hidden tab closes the WS (the server closes the session 60 seconds after the last screen leaves). Attaches again when shown.
   const { hostId, deviceId } = tab
   useEffect(() => {
     if (unsupported || !active) return
@@ -148,7 +148,7 @@ export function DevicePane({
             },
             notice: tell,
             copied: (text) => {
-              // 다른 앱을 쓰는 동안 그 앱에서 복사한 것을 덮지 않는다.
+              // Does not overwrite what was copied in another app while that app is in use.
               if (mobile || !syncRef.current || !document.hasFocus()) return
               navigator.clipboard?.writeText(text).then(
                 () => tell('copied'),
@@ -173,7 +173,7 @@ export function DevicePane({
       },
       (e: unknown) => {
         if (!alive) return
-        // 다시 붙는 중에 서버에 닿지 못하면 조금 뒤 또 시도한다.
+        // If the server cannot be reached while reconnecting, tries again shortly.
         if (retries.current > 0) return retryLater()
         setOpenError(e instanceof Error ? e.message : String(e))
         setStatus({ type: 'status', state: 'error' })
@@ -194,7 +194,7 @@ export function DevicePane({
     [],
   )
 
-  // 칸 크기를 재서 기기 테두리를 칸 안에 비율대로 맞춘다.
+  // Measures the pane and fits the device frame inside it at its ratio.
   useEffect(() => {
     const el = stageRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
@@ -214,16 +214,16 @@ export function DevicePane({
   }
   const send = useCallback((input: Parameters<DeviceStream['send']>[0]) => streamRef.current?.send(input), [])
 
-  // ── 입력 ──
+  // ── Input ──
   const wheel = useRef<WheelGesture | undefined>(undefined)
   useEffect(() => {
     const gesture = createWheelGesture((phase, p) => send({ type: 'touch', phase, ...p }))
     wheel.current = gesture
     return () => gesture.cancel()
   }, [send])
-  // 누르고 있는 포인터(하나만 받는다, 폰의 두 번째 손가락은 무시).
+  // The pointer being held (only one; a second finger on a phone is ignored).
   const pointer = useRef<{ id: number; edge?: 1 | 2 | 3 | 4 } | undefined>(undefined)
-  /** 화면에 보이는 자리(돌려 세운 그림 기준). */
+  /** The position on screen (relative to the image rotated upright). */
   const geometry = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current
     if (!canvas) return undefined
@@ -234,7 +234,7 @@ export function DevicePane({
   }
   const onPointer = (phase: 'begin' | 'move' | 'end', e: React.PointerEvent<HTMLCanvasElement>) => {
     if (phase === 'begin' ? pointer.current !== undefined : pointer.current?.id !== e.pointerId) return
-    // live가 아니면 끌기를 잊는다(다시 live가 돼도 begin 없는 move를 보내지 않게).
+    // Forgets the drag when not live (so it does not send a move without begin once live again).
     if (!live) {
       pointer.current = undefined
       return
@@ -242,13 +242,13 @@ export function DevicePane({
     if (phase === 'begin') {
       if (e.button !== 0) return
       wheel.current?.cancel()
-      // 폰에서는 누를 때마다 자판이 뜨지 않도록 키보드 버튼으로만 초점을 준다.
+      // On phones, focus is given only by the keyboard button so the keyboard does not appear on every press.
       if (!mobile) keysRef.current?.focus()
       keysRef.current?.clear()
     }
     const g = geometry(e.clientX, e.clientY)
     if (!g) return
-    // 누름은 화면 안에서만 시작한다. 끌기와 뗌은 밖으로 나가도 가장자리로 이어 보낸다.
+    // A press starts only inside the screen. Drags and releases continue along the edge even outside.
     const shown = toDevicePoint(g.box, g.image, g.px, g.py, phase !== 'begin')
     if (!shown) return
     e.preventDefault()
@@ -261,14 +261,14 @@ export function DevicePane({
     if (phase === 'end') pointer.current = undefined
     send({ type: 'touch', phase, ...unturnPoint(shown, turn), ...(edge ? { edge } : {}) })
   }
-  // 휠은 손가락 하나로 끄는 움직임으로 보낸다.
+  // The wheel is sent as a one-finger drag.
   const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     if (!live || pointer.current !== undefined) return
     const g = geometry(e.clientX, e.clientY)
     const at = g && toDevicePoint(g.box, g.image, g.px, g.py, false)
     if (!at) return
     const d = wheelDelta(g.box, g.image, e)
-    // 내용이 휠 방향으로 움직이려면 손가락은 반대로 간다.
+    // For the content to move in the wheel's direction, the finger goes the opposite way.
     wheel.current?.roll(unturnPoint(at, turn), unturnDelta({ x: -d.x, y: -d.y }, turn))
   }
   const copyId = () => {
@@ -282,7 +282,7 @@ export function DevicePane({
     void store.shutdownDevice(tab).catch(() => undefined)
   }
 
-  // ── 배치 ──
+  // ── Layout ──
   const aspect =
     screen || (status.width && status.height)
       ? turnedSize(screen ?? { width: status.width!, height: status.height! }, turn)
@@ -502,7 +502,7 @@ export function DevicePane({
               display: 'block',
               ...(turn && fit
                 ? {
-                    // 그림은 세로로 온다. 자리의 가운데에 겹쳐 두고 돌려 세운다.
+                    // Images arrive in portrait. They are centered in place and rotated upright.
                     ...turnedSize(fit, turn),
                     position: 'absolute',
                     left: '50%',
@@ -532,7 +532,7 @@ export function DevicePane({
                 gap: 12,
                 padding: 16,
                 textAlign: 'center',
-                // 테마와 상관없이 어두운 기기 화면 위에 놓인다.
+                // Sits on a dark device screen regardless of the theme.
                 background: 'rgba(0,0,0,.62)',
                 color: '#ECECEE',
                 fontSize: 13,
@@ -577,7 +577,7 @@ export function DevicePane({
   )
 }
 
-/** 폰 옆면의 단추 그림(왼쪽 동작·소리 둘, 오른쪽 전원). 누를 수는 없다. */
+/** The buttons on the phone's sides (action and two volume on the left, power on the right). They cannot be pressed. */
 function SideButtons({ frame }: { frame: DeviceFrame }) {
   if (!frame.button) return null
   const h = frame.screen.height + 2 * frame.bezel
@@ -600,7 +600,7 @@ function SideButtons({ frame }: { frame: DeviceFrame }) {
         top: b.top * h,
         width: frame.button,
         height: b.height,
-        // 기기 틀은 테마와 상관없이 검다.
+        // The device frame is black regardless of the theme.
         background: '#4B4B4B',
         borderRadius: b.side === 'left' ? '2px 0 0 2px' : '0 2px 2px 0',
       }}
@@ -608,7 +608,7 @@ function SideButtons({ frame }: { frame: DeviceFrame }) {
   ))
 }
 
-/** 도구 단추 크기: 폰은 손가락으로 누르기 좋게 크다. */
+/** Tool button size: larger on phones for fingers. */
 const ToolSize = createContext(28)
 
 const smallBtn = {
@@ -633,7 +633,7 @@ function ToolButton(p: {
     <button
       aria-label={p.label}
       title={p.label}
-      // 누르는 순간 초점이 옮겨 가 자판이 닫히지 않게 한다(눌림은 click이 처리).
+      // Keeps the press from moving focus and closing the keyboard (click handles the press).
       onPointerDown={(e) => e.preventDefault()}
       disabled={p.disabled}
       {...(p.pressed !== undefined ? { 'aria-pressed': p.pressed } : {})}
@@ -661,11 +661,11 @@ function stateLabel(state: DeviceStatus['state'], t: Translate): string {
   return t(`device.badge.${state}`)
 }
 
-/** 코드별 문구(영어 화면도 알맞게). 모르는 코드는 서버 문구, 그것도 없으면 일반 문구. */
+/** Text per code (suited to the English screen too). Unknown codes use the server's text, or a generic one without it. */
 function errorText(s: DeviceStatus, t: Translate): string {
   const key = `device.error.${s.code}`
   if (s.code && hasKey(key)) return t(key)
-  return s.message ?? t('device.status.error')
+  return serverText(s.message) ?? t('device.status.error')
 }
 
 function noticeText(code: string, t: Translate): string {
@@ -673,7 +673,7 @@ function noticeText(code: string, t: Translate): string {
   return hasKey(key) ? t(key) : code
 }
 
-/** 서버 코드로 만든 키가 번역표에 있는지(ko는 en과 키가 같다). */
+/** Whether the translation table has the key built from the server's code (ko has the same keys as en). */
 const hasKey = (key: string): key is MessageKey => key in en
 
 function overlayOf(p: {

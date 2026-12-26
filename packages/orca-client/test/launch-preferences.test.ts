@@ -12,7 +12,7 @@ const state = launchState({
     environmentNames: { codex: ['private'] },
   },
 })
-test('모델 설정은 환경과 실행 인수를 공개하거나 바꾸지 않는다', () => {
+test('model settings neither expose nor change the environment and launch arguments', () => {
   expect(JSON.stringify(state)).not.toContain('private')
   expect(state.agents.find((a) => a.id === 'codex')).toMatchObject({ model: 'test', effort: 'high' })
   expect(launchMutation(state, { kind: 'effort', agent: 'codex', effort: 'medium' })).toEqual({
@@ -25,7 +25,7 @@ test('모델 설정은 환경과 실행 인수를 공개하거나 바꾸지 않�
   expect(() => launchMutation({ ...state, canChoose: false }, { kind: 'model', agent: 'codex', model: null })).toThrow()
 })
 
-test('실행 세부 정보에는 변수 이름과 명령 및 인수의 설정 여부만 포함한다', () => {
+test('launch details include only variable names and whether a command and arguments are set', () => {
   const settings = {
     agentCmdOverrides: { codex: 'private-command' },
     agentChoices: { userArgs: { codex: 'private-args' } },
@@ -79,7 +79,7 @@ test('실행 세부 정보에는 변수 이름과 명령 및 인수의 설정 �
   expect(() => detailMutation(legacy, { ...common, revision: legacy.revision, kind: 'command', value: 'x' })).toThrow()
 })
 
-test('Orca 실행 모델 목록과 하위 옵션을 에이전트별로 제한한다', () => {
+test("limits Orca's launch model list and sub-options per agent", () => {
   const settings = {
     defaultTuiAgent: null,
     disabledTuiAgents: [],
@@ -111,7 +111,7 @@ test('Orca 실행 모델 목록과 하위 옵션을 에이전트별로 제한한
   expect(current.agents.find((a) => a.id === 'cursor')?.menu?.options[0]?.route).toBe('terminals')
 })
 
-test('기기 모델 목록은 에이전트별로 적용하고 지원하지 않는 강도와 서비스 등급 변경을 막는다', () => {
+test('applies the device model list per agent and blocks unsupported effort and service tier changes', () => {
   const settings = {
     defaultTuiAgent: null,
     disabledTuiAgents: [],

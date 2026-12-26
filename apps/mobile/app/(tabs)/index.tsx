@@ -1,236 +1,189 @@
+import { memberLabel, memberOf } from '@pitter/protocol'
 import { router } from 'expo-router'
-import { createContext, useContext, useState, type ReactNode } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useState } from 'react'
+import { Pressable, ScrollView, View } from 'react-native'
 import { useAsks, useConnection, useRooms } from '../../src/connection/provider'
-import { t } from '../../src/i18n'
+import { asking, t } from '../../src/i18n'
 import { withDm } from '../../src/state/dms'
-import { roomRows } from '../../src/state/rooms'
-import { needsOf } from '../../src/state/spaces'
-import { botsView, spacesView, type BotRow, type Status } from '../../src/state/views'
 import { isOpen } from '../../src/state/layout'
+import { gate } from '../../src/state/press'
+import { roomRows, type RoomRow } from '../../src/state/rooms'
+import { needsOf } from '../../src/state/spaces'
+import { askTitle } from '../../src/state/talk'
+import { botsView, spacesView, whoIs, type BotRow } from '../../src/state/views'
+import { isLive, runAsks } from '../../src/state/workflows'
+import { useGo, useOpened, useShowTab } from '../../src/ui/columns'
+import { useBotDoor } from '../../src/ui/dm'
+import { FilterButton, FilterNote } from '../../src/ui/filter'
+import { FloatButton, FloatSpace, HeadSearch, HomeMark, MeButton } from '../../src/ui/head'
+import { Icon, type IconName } from '../../src/ui/icons'
+import { CountBadge, Divider, Group, ListRow } from '../../src/ui/list-row'
 import { assistantName } from '../../src/ui/names'
-import { useColumns, useGo, useOpened, useShowTab } from '../../src/ui/columns'
-import { useDmHref, useDmOpen } from '../../src/ui/dm'
-import { Icon, StatusShape } from '../../src/ui/icons'
-import { Face, JumpButton, Screen, sessionHref, SettingsButton, useSessionOpen, Waiting } from '../../src/ui/parts'
-import { Text, useColors } from '../../src/ui/theme'
-import { sidebarStatus, SIZES } from '../../src/ui/tokens'
+import { Button, EDGE, Face, Screen, Waiting } from '../../src/ui/parts'
+import { Text, useColors, useLargeText } from '../../src/ui/theme'
+import { SIZES } from '../../src/ui/tokens'
+import { useNow } from '../../src/ui/use-now'
+import { useTodayCount } from '../../src/ui/use-schedule'
 
-const EDGE = SIZES['space.4']
+const SHOWS = ['all', 'need', 'work'] as const
+type Show = (typeof SHOWS)[number]
 
-/** 첫 화면. 채널, Bot, 워크트리를 한 목록으로 보인다(DESIGN.md channel-row). */
-export default function Home() {
+/** Filters for channels, Bots, and worktrees. */
+function useHome(show: Show) {
   const { lists } = useConnection()
   const rooms = useRooms()
-  const asks = useAsks() ?? []
-  const colors = useColors()
-  const go = useGo()
-  const opened = useOpened()
-  const show = useShowTab()
-  const [query, setQuery] = useState('')
-  const q = query.trim().toLowerCase()
-  const match = (...words: (string | undefined)[]) => words.some((w) => w?.toLowerCase().includes(q))
+  const fits = (need: boolean, work: boolean) => show === 'all' || (show === 'need' ? need : work)
 
   const view = botsView(lists)
-  const needs = needsOf(lists)
   // 한 Bot이 여러 팀에 있어도 한 줄만 보인다.
   const seen = new Set<string>()
   const people = [
-    ...(view.assistant ? [{ ...view.assistant, name: assistantName(lists) }] : []),
-    ...view.sections.filter((s) => s.kind !== 'loose').flatMap((s) => s.rows.map((r) => withDm(r, rooms.data))),
-  ].filter((r) => {
-    const id = r.memberId ?? r.key
-    if (seen.has(id) || !match(r.name, r.role)) return false
+    ...(view.assistant ? [{ row: { ...view.assistant, name: assistantName(lists) }, assistant: true }] : []),
+    ...view.sections
+      .filter((s) => s.kind !== 'loose')
+      .flatMap((s) => s.rows.map((r) => ({ row: withDm(r, rooms.data), assistant: false }))),
+  ].filter(({ row }) => {
+    const id = row.memberId ?? row.key
+    if (seen.has(id) || !fits(row.status === 'need', row.status === 'work')) return false
     seen.add(id)
     return true
   })
-  const channels = roomRows(rooms.data).filter((r) => match(r.name))
-  const hosts = spacesView(lists)
-  const worktrees = hosts
+  const channels = roomRows(rooms.data).filter((r) => fits(r.waits > 0, r.working))
+  const worktrees = spacesView(lists)
     .flatMap((h) => h.repos.flatMap((r) => r.worktrees.map((w) => ({ ...w, hostId: h.host.id, host: h.host.name }))))
-    .filter((w) => match(w.name, w.branch))
-  const nothing = q !== '' && !channels.length && !people.length && !worktrees.length
+    .map((w) => ({ ...w, needs: w.sessions.filter((s) => s.status === 'attention').length }))
+    .filter((w) =>
+      fits(
+        w.needs > 0,
+        w.sessions.some((s) => s.status === 'working'),
+      ),
+    )
+  return { channels, people, worktrees }
+}
+
+/** Home. Channels, Bots, and worktrees in one list (DESIGN.md channel-row). */
+export default function Home() {
+  const { lists } = useConnection()
+  const [show, setShow] = useState<Show>('all')
+  const all = show === 'all'
+  const { channels, people, worktrees } = useHome(show)
+  const names: Record<Show, string> = { all: t('filter.all'), need: t('status.need'), work: t('status.work') }
 
   return (
     <Screen
       brand
-      side
+      mark={<HomeMark />}
       title="Pitter"
       linked={!!lists.teams}
-      action={
-        <>
-          <JumpButton on />
-          <SettingsButton on />
-        </>
+      action={<MeButton />}
+      below={
+        <HeadSearch>
+          <FilterButton ids={SHOWS} names={names} value={show} onChange={setShow} />
+        </HeadSearch>
       }
-      below={<Search value={query} onChange={setQuery} />}
-      floating={lists.teams && <ComposeButton />}
+      floating={
+        lists.teams && <FloatButton icon="compose" label={t('bots.compose')} onPress={() => router.push('/new')} />
+      }
     >
       {!lists.teams ? (
         <Waiting />
       ) : (
         <>
-          {needs > 0 && q === '' && (
-            <Line
-              label={t('home.needs', { n: needs })}
-              lead={<StatusShape status="need" color={sidebarStatus(colors, 'need')} on={colors.brandSide} />}
-              // 폰에서 답할 수 있는 것이 있으면 바로 차례로 답한다.
-              onPress={() => (asks.length ? router.push('/answer') : show('activity'))}
-              strong
-            />
+          <Tiles working={show === 'work'} onWorking={() => setShow(show === 'work' ? 'all' : 'work')} />
+          <Divider />
+          <AskStrip />
+          {!all && <FilterNote name={names[show]} onClear={() => setShow('all')} />}
+          {(all || channels.length > 0) && <Channels rows={channels} all={all} />}
+          {all && <Divider />}
+          {(all || people.length > 0) && (
+            <Group title={t('home.dms')}>
+              {people.map((p) => (
+                <Person key={p.row.memberId ?? p.row.key} {...p} />
+              ))}
+              {!people.length && <Hint>{t('bots.emptyHelp')}</Hint>}
+            </Group>
           )}
-          <Section title={t('home.channels')}>
-            {channels.map((r) => (
-              <Line
-                key={r.id}
-                label={r.name}
-                lead={<Mark>#</Mark>}
-                strong={r.waiting}
-                on={isOpen(opened, 'room/[id]', { id: r.id })}
-                onPress={() => go({ pathname: '/room/[id]', params: { id: r.id } })}
-                tail={r.waiting ? <Pill>{t('home.waiting')}</Pill> : <Quiet>{t('home.people', { n: r.people })}</Quiet>}
-                say={[r.name, r.waiting ? t('home.waiting') : t('home.people', { n: r.people })].join(', ')}
-              />
-            ))}
-            {!channels.length && q === '' && rooms.phase !== 'loading' && (
-              <Hint>{t(rooms.phase === 'unsupported' ? 'home.unsupported' : 'home.noChannels')}</Hint>
-            )}
-            {rooms.phase === 'ready' && (
-              <Line label={t('room.create')} lead={<Mark>＋</Mark>} onPress={() => go('/new-room')} />
-            )}
-          </Section>
-          <Section title={t('home.dms')}>
-            {people.map((r) => (
-              <Person key={r.memberId ?? r.key} row={r} />
-            ))}
-            {!people.length && q === '' && <Hint>{t('bots.emptyHelp')}</Hint>}
-          </Section>
           {worktrees.length > 0 && (
-            <Section title={t('home.worktrees')}>
-              {worktrees.map((w) => {
-                const needs = w.sessions.filter((s) => s.status === 'attention').length
-                const place = w.host
-                return (
-                  <Line
-                    key={`${w.hostId}/${w.id}`}
-                    label={w.name}
-                    lead={<Mark>›</Mark>}
-                    strong={needs > 0}
-                    on={isOpen(opened, 'worktree/[host]/[id]', { host: w.hostId, id: w.id })}
-                    onPress={() => go({ pathname: '/worktree/[host]/[id]', params: { host: w.hostId, id: w.id } })}
-                    tail={
-                      <>
-                        <Quiet>{place}</Quiet>
-                        {needs > 0 && <Pill>{t('home.needN', { n: needs })}</Pill>}
-                      </>
-                    }
-                    say={[w.name, place, needs > 0 && t('home.needN', { n: needs })].filter(Boolean).join(', ')}
-                  />
-                )
-              })}
-            </Section>
+            <>
+              {all && <Divider />}
+              <Group title={t('home.worktrees')}>
+                {worktrees.map((w) => (
+                  <Worktree key={`${w.hostId}/${w.id}`} row={w} />
+                ))}
+              </Group>
+            </>
           )}
-          {nothing && <Hint>{t('home.none')}</Hint>}
-          {/* 떠 있는 단추가 마지막 줄을 가리지 않게 한다. */}
-          <View style={{ height: SIZES['size.touch'] + EDGE }} />
+          {!all && !channels.length && !people.length && !worktrees.length && <Hint>{t('home.none')}</Hint>}
+          <FloatSpace />
         </>
       )}
     </Screen>
   )
 }
 
-/** 머리 안의 찾기 칸. 쓰는 대로 아래 목록을 거른다. */
-function Search({ value, onChange }: { value: string; onChange(text: string): void }) {
-  const colors = useColors()
+/** Horizontal cards on top: running work and frequently used screens. */
+function Tiles({ working, onWorking }: { working: boolean; onWorking(): void }) {
+  const { lists } = useConnection()
+  const go = useGo()
+  const today = useTodayCount(useNow())
+  const busy = Object.values(lists.sessions)
+    .flat()
+    .filter((s) => s.status === 'working' && !s.hidden).length
+  const todo = (lists.tickets ?? []).filter((x) => x.status === 'todo').length
+  const waits = runAsks(lists).length
+  const running = (lists.workflows?.runs ?? []).filter(isLive).length
+  const count = (n: number) => (n ? t('home.count', { n }) : t('home.none0'))
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: SIZES['space.2'],
-        minHeight: SIZES['size.touch'],
-        paddingHorizontal: SIZES['space.3'],
-        borderRadius: SIZES['radius.control'],
-        backgroundColor: colors.brandOn + '1f',
-      }}
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: -EDGE, flexGrow: 0 }}
+      contentContainerStyle={{ gap: SIZES['space.2'], paddingHorizontal: EDGE }}
     >
-      <Icon name="search" size={20} color={colors.brandOn} />
-      <TextInput
-        accessibilityLabel={t('home.search')}
-        placeholder={t('home.search')}
-        placeholderTextColor={colors.brandOn}
-        value={value}
-        onChangeText={onChange}
-        autoCorrect={false}
-        autoCapitalize="none"
-        returnKeyType="search"
-        clearButtonMode="while-editing"
-        style={{ flex: 1, paddingVertical: SIZES['space.2'], color: colors.brandOn, fontSize: 16 }}
+      <Tile
+        icon="running"
+        title={t('status.work')}
+        note={count(busy)}
+        tone={busy > 0 ? 'work' : 'muted'}
+        on={working}
+        onPress={onWorking}
       />
-    </View>
+      <Tile
+        icon="ticket"
+        title={t('tab.tickets')}
+        note={todo ? t('home.todo', { n: todo }) : t('home.none0')}
+        onPress={() => go('/tickets')}
+      />
+      <Tile
+        icon="calendar"
+        title={t('cal.title')}
+        note={today === undefined ? '' : today ? t('home.today', { n: today }) : t('home.none0')}
+        onPress={() => go('/schedule')}
+      />
+      <Tile
+        icon="flow"
+        title={t('flow.title')}
+        note={waits ? t('home.runsWait', { n: waits }) : count(running)}
+        tone={waits ? 'need' : 'muted'}
+        onPress={() => go('/workflows')}
+      />
+    </ScrollView>
   )
 }
 
-/** 접을 수 있는 묶음. */
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const colors = useColors()
-  const [open, setOpen] = useState(true)
-  return (
-    <View style={{ marginTop: SIZES['space.3'] }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={title}
-        onPress={() => setOpen(!open)}
-        style={({ pressed }) => ({
-          minHeight: SIZES['size.touch'],
-          marginHorizontal: -SIZES['space.2'],
-          paddingHorizontal: SIZES['space.2'],
-          borderRadius: SIZES['radius.control'],
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: SIZES['space.2'],
-          backgroundColor: pressed ? colors.brandSelected : undefined,
-        })}
-      >
-        {({ pressed }) => (
-          <>
-            <Text kind="section" color={pressed ? 'brandOn' : 'brandMuted'} allowFontScaling={false}>
-              {open ? '▾' : '▸'}
-            </Text>
-            <Text kind="section" color={pressed ? 'brandOn' : 'brandMuted'} style={{ flex: 1 }}>
-              {title}
-            </Text>
-          </>
-        )}
-      </Pressable>
-      {open && children}
-    </View>
-  )
-}
-
-/** 줄이 고른 색인가. 그 위의 옅은 글자를 흰색으로 바꾼다. */
-const Lit = createContext(false)
-const useQuiet = () => (useContext(Lit) ? 'brandOn' : 'brandMuted')
-
-/** 목록의 한 줄. 누르는 동안과 옆 칸에 열려 있는 동안 고른 줄의 색이 된다. */
-function Line({
-  label,
-  lead,
-  tail,
-  say,
-  strong = false,
-  on = false,
+function Tile({
+  icon,
+  title,
+  note,
+  tone = 'muted',
+  on,
   onPress,
 }: {
-  label: string
-  lead: ReactNode
-  tail?: ReactNode
-  /** 화면 낭독기가 읽을 말. */
-  say?: string
-  strong?: boolean
-  /** 옆 칸에 열려 있는 줄. */
+  icon: IconName
+  title: string
+  note: string
+  tone?: 'muted' | 'work' | 'need'
+  /** Only set on cards that filter the list. */
   on?: boolean
   onPress(): void
 }) {
@@ -238,161 +191,194 @@ function Line({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={say ?? label}
-      accessibilityState={{ selected: on }}
+      accessibilityLabel={[title, note].filter(Boolean).join(', ')}
+      {...(on === undefined ? {} : { accessibilityState: { selected: on } })}
       onPress={onPress}
       style={({ pressed }) => ({
-        minHeight: SIZES['size.touch'],
-        marginHorizontal: -SIZES['space.2'],
-        paddingHorizontal: SIZES['space.2'],
-        paddingVertical: SIZES['space.2'],
-        borderRadius: SIZES['radius.control'],
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: SIZES['space.3'],
-        backgroundColor: pressed || on ? colors.brandSelected : undefined,
+        minWidth: 108,
+        maxWidth: 200,
+        paddingHorizontal: SIZES['space.3'],
+        paddingVertical: SIZES['space.3'],
+        borderRadius: SIZES['radius.tile'],
+        borderWidth: 1,
+        borderColor: on ? colors.strong : colors.lineSubtle,
+        backgroundColor: pressed || on ? colors.control : colors.card,
       })}
     >
-      {({ pressed }) => (
-        <Lit.Provider value={pressed || on}>
-          <View style={{ width: 24, alignItems: 'center' }}>{lead}</View>
-          <Text
-            kind={strong ? 'row-title' : 'body'}
-            color={pressed || on ? 'brandOn' : 'brandInk'}
-            numberOfLines={1}
-            style={{ flex: 1 }}
-          >
-            {label}
-          </Text>
-          {tail}
-        </Lit.Provider>
-      )}
+      <Icon name={icon} size={23} color={colors.body} />
+      <Text kind="section" color="strong" style={{ marginTop: SIZES['space.2'] }}>
+        {title}
+      </Text>
+      <Text kind="meta" color={tone}>
+        {note}
+      </Text>
     </Pressable>
   )
 }
 
-const LABEL: Record<Status, 'status.need' | 'status.work' | 'status.done' | 'status.idle' | 'status.unknown'> = {
-  need: 'status.need',
-  work: 'status.work',
-  done: 'status.done',
-  idle: 'status.idle',
-  unknown: 'status.unknown',
+/** Banner for work that needs an answer. Answers in order when the phone can, otherwise opens Activity. */
+function AskStrip() {
+  const { lists } = useConnection()
+  const colors = useColors()
+  const large = useLargeText()
+  const showTab = useShowTab()
+  const asks = useAsks() ?? []
+  const needs = needsOf(lists)
+  const first = asks[0]
+  if (!needs) return null
+  const members = lists.teams?.members ?? []
+  const who = [...new Map(asks.map((a) => [`${a.hostId}/${a.sessionId}`, a])).values()].map((a) => {
+    const { name, assistant } = whoIs(lists, a)
+    return { name: assistant ? assistantName(lists) : name, assistant, bot: memberOf(members, a) }
+  })
+  // A session without a Bot is known only by its title, which does not read as a person in a sentence.
+  const named = who.length > 0 && who.every((w) => w.bot || w.assistant)
+  const names = who.map((w) => w.name)
+  const title = named ? asking(t, names) : t('home.needs', { n: needs })
+  return (
+    <>
+      <View
+        style={{
+          marginVertical: SIZES['space.1'],
+          padding: SIZES['space.3'],
+          borderRadius: SIZES['radius.tile'],
+          borderWidth: 1,
+          borderColor: colors.needLine,
+          backgroundColor: colors.needSoft,
+          flexDirection: large ? 'column' : 'row',
+          alignItems: large ? 'stretch' : 'center',
+          gap: SIZES['space.3'],
+        }}
+      >
+        <View
+          style={{ flex: large ? undefined : 1, flexDirection: 'row', alignItems: 'center', gap: SIZES['radius.tile'] }}
+        >
+          {first ? (
+            <Face
+              name={who[0]!.name}
+              iconId={who[0]!.bot?.iconId}
+              color={who[0]!.bot?.color}
+              assistant={who[0]!.assistant}
+              size={36}
+              status="need"
+              ring={colors.needSoft}
+            />
+          ) : (
+            <Icon name="bell" color={colors.strong} />
+          )}
+          <View style={{ flex: 1 }}>
+            <Text kind="group" color="strong" numberOfLines={2}>
+              {title}
+            </Text>
+            {first && (
+              <Text kind="support" color="muted" numberOfLines={1}>
+                {askTitle(first.item)}
+              </Text>
+            )}
+          </View>
+        </View>
+        <Button
+          kind="primary"
+          label={t(first ? 'ask.title' : 'home.see')}
+          onPress={() => gate.tap() && (first ? router.push('/answer') : showTab('activity'))}
+        />
+      </View>
+      <Divider />
+    </>
+  )
 }
 
-/** Bot 한 명. 누르면 DM을 연다. DM이 없는 비서와 옛 컴퓨터에서는 열린 대화로, 없으면 맡길 일을 쓰러 간다. */
-function Person({ row }: { row: BotRow }) {
-  const need = row.status === 'need'
-  const session = row.session
+/** Channels, plus the row that creates one while nothing is filtered out. */
+function Channels({ rows, all }: { rows: RoomRow[]; all: boolean }) {
+  const { phase } = useRooms()
   const go = useGo()
-  const dm = useDmHref()(row.memberId)
-  const sessionOn = useSessionOpen(session)
-  const dmOn = useDmOpen(row.memberId)
   return (
-    <Line
-      label={row.name}
-      lead={<Face name={row.name} color={row.color} size={24} />}
-      strong={need}
-      on={dm ? dmOn : sessionOn}
-      say={[row.name, t(LABEL[row.status])].join(', ')}
-      onPress={() =>
-        dm
-          ? go(dm)
-          : session
-            ? go(sessionHref(session))
-            : router.push({ pathname: '/new', params: { member: row.memberId ?? '' } })
-      }
-      tail={
-        need ? (
-          <Pill>{t('status.need')}</Pill>
-        ) : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: SIZES['space.1'] }}>
-            <Dot status={row.status} />
-            {row.status === 'work' && <Quiet>{t('status.work')}</Quiet>}
-          </View>
-        )
-      }
+    <Group title={t('home.channels')}>
+      {rows.map((r) => (
+        <Channel key={r.id} row={r} />
+      ))}
+      {!rows.length && phase !== 'loading' && (
+        <Hint>{t(phase === 'unsupported' ? 'home.unsupported' : 'home.noChannels')}</Hint>
+      )}
+      {all && phase === 'ready' && <ListRow icon="plus" label={t('room.create')} onPress={() => go('/new-room')} />}
+    </Group>
+  )
+}
+
+/** One channel. Bold with a count when something needs an answer. */
+function Channel({ row: r }: { row: RoomRow }) {
+  const go = useGo()
+  const href = { pathname: '/room/[id]', params: { id: r.id } } as const
+  const say = [
+    r.name,
+    r.waits > 0 && t('home.needN', { n: r.waits }),
+    r.working && t('status.work'),
+    t('home.people', { n: r.people }),
+  ]
+  return (
+    <ListRow
+      icon="hash"
+      label={r.name}
+      strong={r.waits > 0}
+      on={isOpen(useOpened(), 'room/[id]', { id: r.id })}
+      onPress={() => go(href)}
+      tail={r.waits > 0 && <CountBadge count={r.waits} />}
+      say={say.filter(Boolean).join(', ')}
     />
   )
 }
 
-const Mark = ({ children }: { children: string }) => (
-  <Text kind="row-title" color={useQuiet()} allowFontScaling={false}>
-    {children}
-  </Text>
-)
-
-const Quiet = ({ children }: { children: string }) => (
-  <Text kind="caption" color={useQuiet()} numberOfLines={1} style={{ maxWidth: 140 }}>
-    {children}
-  </Text>
-)
-
-/** 줄 끝의 상태. 고른 줄의 색 위에서는 상태 색이 묻혀 모양만 밝은 색으로 남긴다. */
-function Dot({ status }: { status: Status }) {
-  const colors = useColors()
-  const lit = useContext(Lit)
-  const still = useConnection().phase.kind === 'offline'
+/** One worktree. */
+function Worktree({ row: w }: { row: ReturnType<typeof useHome>['worktrees'][number] }) {
+  const go = useGo()
+  const params = { host: w.hostId, id: w.id }
   return (
-    <StatusShape
-      status={status}
-      color={lit ? colors.brandOn : sidebarStatus(colors, status === 'unknown' ? 'idle' : status)}
-      on={lit ? colors.brandSelected : colors.brandSide}
-      still={still}
+    <ListRow
+      icon="branch"
+      label={w.name}
+      sub={w.host}
+      strong={w.needs > 0}
+      on={isOpen(useOpened(), 'worktree/[host]/[id]', params)}
+      onPress={() => go({ pathname: '/worktree/[host]/[id]', params })}
+      tail={w.needs > 0 && <CountBadge count={w.needs} />}
+      say={[w.name, w.host, w.needs > 0 && t('home.needN', { n: w.needs })].filter(Boolean).join(', ')}
+    />
+  )
+}
+
+/** One Bot, with its status on the face, its role, and its last message. */
+function Person({ row, assistant }: { row: BotRow; assistant: boolean }) {
+  const { open, on } = useBotDoor(row)
+  const asks = (useAsks() ?? []).filter(
+    (a) => a.hostId === row.session?.hostId && a.sessionId === row.session.sessionId,
+  )
+  const need = row.status === 'need'
+  const doing = need && asks[0] ? askTitle(asks[0].item) : row.text
+  return (
+    <ListRow
+      lead={
+        <Face
+          iconId={row.iconId}
+          name={row.name}
+          color={row.color}
+          assistant={assistant}
+          size={34}
+          status={row.status}
+        />
+      }
+      label={memberLabel(row)}
+      sub={doing}
+      strong={need}
+      on={on}
+      onPress={open}
+      tail={need && <CountBadge count={Math.max(1, asks.length)} />}
+      say={[memberLabel(row), t(`status.${row.status}`), doing].filter(Boolean).join(', ')}
     />
   )
 }
 
 const Hint = ({ children }: { children: string }) => (
-  <Text kind="support" color="brandMuted" style={{ paddingVertical: SIZES['space.2'] }}>
+  <Text kind="support" color="muted" style={{ paddingVertical: SIZES['space.2'] }}>
     {children}
   </Text>
 )
-
-/** 답을 기다리는 줄의 표시. 색과 글자를 함께 쓴다. */
-function Pill({ children }: { children: string }) {
-  const colors = useColors()
-  return (
-    <View
-      style={{
-        paddingHorizontal: SIZES['space.2'],
-        paddingVertical: 2,
-        borderRadius: 999,
-        backgroundColor: colors.need,
-      }}
-    >
-      <Text kind="caption" style={{ color: colors.needBg }} maxFontSizeMultiplier={1.5}>
-        {children}
-      </Text>
-    </View>
-  )
-}
-
-/** 새 일을 맡기는 떠 있는 단추. 엄지가 닿는 오른쪽 아래에 둔다. */
-function ComposeButton() {
-  const colors = useColors()
-  const insets = useSafeAreaInsets()
-  const bottom = useColumns() === 'one' ? 0 : insets.bottom
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('bots.compose')}
-      onPress={() => router.push('/new')}
-      style={({ pressed }) => ({
-        position: 'absolute',
-        right: EDGE + insets.right,
-        bottom: EDGE + bottom,
-        width: 56,
-        height: 56,
-        borderRadius: 28,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: colors.accentFill,
-        opacity: pressed ? 0.8 : 1,
-        borderWidth: 1,
-        borderColor: colors.brandMuted,
-      })}
-    >
-      <Icon name="compose" color={colors.accentOn} />
-    </Pressable>
-  )
-}

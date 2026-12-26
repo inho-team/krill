@@ -2,7 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view'
 
-// 원문과 실행 취소 기록은 유지하고, 편집 중인 줄을 뺀 나머지에서만 서식 기호를 접는다.
+// Keeps the source text and undo history, and folds formatting marks everywhere except the line being edited.
 const styles: Record<string, string> = {
   StrongEmphasis: 'strong',
   Emphasis: 'em',

@@ -24,7 +24,7 @@ test('ignores bounds outside every display', () => {
   })
 })
 
-test('마지막 화면의 바탕색으로 창을 열고 색이 아닌 값은 버린다', () => {
+test('opens the window with the last background color and drops values that are not colors', () => {
   const saved = { x: 100, y: 80, width: 1300, height: 800 }
   expect(restoreState({ ...saved, background: '#0a171f' }, screen).background).toBe('#0a171f')
   expect(restoreState({ ...saved, background: 'url(x)' }, screen).background).toBe(DEFAULT_BACKGROUND)

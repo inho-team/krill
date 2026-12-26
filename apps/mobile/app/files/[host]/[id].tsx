@@ -23,7 +23,7 @@ export default function Files() {
 
 type Listing = { state: 'loading' } | { state: 'ready'; entries: FileEntry[] } | { state: 'failed'; problem: string }
 type Mode = 'name' | 'text'
-/** 찾은 것. key가 지금 찾는 말과 다르면 아직 찾는 중이다. */
+/** What was found. If key differs from the current search text, the search is still running. */
 type Found = { key: string; names?: FoundFiles; text?: FoundText; problem?: string }
 type Item =
   | { kind: 'entry'; entry: FileEntry }
@@ -32,7 +32,7 @@ type Item =
 
 const ICONS = { image: 'picture', video: 'play', audio: 'play', pdf: 'file', text: 'file' } as const
 const iconOf = (path: string): IconName => ICONS[kindOf(path)]
-/** 글자를 치는 동안에는 찾지 않는다. */
+/** Do not search while typing. */
 const TYPING_MS = 300
 
 function Page({ host, id, path }: { host: string; id: string; path: string }) {
@@ -45,7 +45,7 @@ function Page({ host, id, path }: { host: string; id: string; path: string }) {
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<Mode>('name')
   const [found, setFound] = useState<Found>({ key: '' })
-  // 바뀐 파일 표시는 덤이다. 읽지 못해도 목록은 보인다.
+  // The changed-file marks are an extra. The list shows even if they cannot be read.
   const git = useGit(host, id)
   const [status, setStatus] = useState<GitStatus>()
   useEffect(() => {

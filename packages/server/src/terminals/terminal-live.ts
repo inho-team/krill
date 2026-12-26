@@ -8,7 +8,7 @@ type Watch = Extract<ClientMessage, { type: 'terminal.watchChat' }>
 type Ref = Pick<Watch, 'hostId' | 'terminalId'>
 const key = ({ hostId, terminalId }: Ref) => JSON.stringify([hostId, terminalId])
 
-/** 소켓마다 칸 하나에 구독 하나만 남긴다. 늦게 끝난 연결은 새 구독을 덮어쓰지 못한다. */
+/** Keeps only one subscription per pane for each socket. A connection that finishes late cannot overwrite a newer subscription. */
 export function terminalWatches(
   connection: (hostId: string) => OrcaConnection,
   capabilities: (hostId: string) => readonly string[],

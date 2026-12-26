@@ -1,4 +1,4 @@
-// Orca의 prompt-hidden-characters.ts에서 인용문 전체에 적용하는 부분을 옮겼다. 출처는 NOTICE.md에 있다.
+// The part of Orca's prompt-hidden-characters.ts that applies to whole quotes, ported. The source is in NOTICE.md.
 export type HiddenCharacterKind = 'tag' | 'zero-width' | 'direction' | 'variation-selector' | 'control' | 'other'
 
 export type HiddenCharacterRemoval = {

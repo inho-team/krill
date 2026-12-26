@@ -12,30 +12,30 @@ import type { EditSource } from './file-editor'
 export const filesGate = new FilesGate()
 export const fileFailure = (e: unknown) => fileFailureText(t, e)
 
-/** 저장한 서버의 파일 요청. 등록이 풀리면 없다. */
+/** File requests for a saved server. Absent if the registration was removed. */
 export function useRemoteFiles(): RemoteFiles | undefined {
   const { session } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
   return useMemo(() => (c ? remoteFiles(fetch, c, () => unlock.token()) : undefined), [c])
 }
 
-/** 서버에 붙는 화면을 열어 파일용 연결을 만든다. 처음 보일 폴더를 주고, 그만두면 undefined다. */
+/** Opens the screen that connects to the server and makes a connection for files. Returns the first folder to show, or undefined if cancelled. */
 export const openForFiles = (id: string) =>
   filesGate.open(id, () => router.push({ pathname: '/connect-server', params: { id, files: '1' } }))
 
 export const openFolder = (id: string, path: string) =>
   router.push({ pathname: '/server-files/[id]', params: { id, path } })
 
-/** 연결 목록에서 부른다. 홈 폴더부터 보인다. */
+/** Called from the connection list. Starts at the home folder. */
 export async function openServerFiles(id: string): Promise<void> {
   const home = await openForFiles(id)
   if (home !== undefined) openFolder(id, home)
 }
 
-/** 파일 일 하나. 연결이 닫혀 있으면 다시 붙고 한 번 더 한다. */
+/** One file operation. If the connection is closed, reconnects and tries once more. */
 export type RunFiles = <T>(work: (files: RemoteFiles) => Promise<T>) => Promise<T>
 
-/** before는 접속 화면을 열기 전에 떠 있는 창을 치우는 일이다. */
+/** before clears any open dialog before the connect screen opens. */
 export function useRunFiles(id: string, before?: () => Promise<void>): RunFiles | undefined {
   const files = useRemoteFiles()
   const clear = useRef(before)
@@ -58,14 +58,14 @@ export function useRunFiles(id: string, before?: () => Promise<void>): RunFiles 
   )
 }
 
-/** 폴더 하나. 화면으로 돌아올 때마다 다시 읽는다. */
+/** One folder. Read again each time the screen comes back. */
 export function useFolder(run: RunFiles | undefined, id: string, path: string) {
   const connected = useConnection().phase.kind === 'connected'
   const [state, set] = useState<{ listing?: FolderListing; problem?: string }>({})
   const busy = useRef(false)
-  /** 읽지 못했다. 접속을 그만두고 돌아왔을 때 저절로 다시 묻지 않는다. */
+  /** Could not read. It does not ask again by itself when returning after cancelling the connection. */
   const stuck = useRef(false)
-  /** 읽는 동안 또 바뀌었다. */
+  /** It changed again while reading. */
   const again = useRef(false)
   const reload = useCallback(async () => {
     if (!run) return
@@ -102,7 +102,7 @@ export function useFolder(run: RunFiles | undefined, id: string, path: string) {
   }
 }
 
-/** 서버의 글 파일을 편집 화면에 잇는다. */
+/** Connects a text file on a server to the edit screen. */
 export function useServerText(id: string): EditSource | undefined {
   const run = useRunFiles(id)
   return useMemo(() => {
@@ -130,7 +130,7 @@ export function useServerText(id: string): EditSource | undefined {
           )
           if (r.state === 'saved') return { state: 'saved', version: r.file.hash }
           if (r.state === 'confirm_in_place') return { state: 'conflict', reason: 'in-place' }
-          // 앞선 저장의 답만 잃었으면 이미 내 글이다.
+          // If only the reply to the earlier save was lost, it is already my text.
           if (r.current.text === content) return { state: 'saved', version: r.current.hash }
           return { state: 'conflict', reason: 'changed' }
         } catch (e) {

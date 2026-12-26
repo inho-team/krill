@@ -18,7 +18,7 @@ function recordingSink(): { sink: TerminalStreamSink; calls: Call[] } {
 
 const ok = (result: unknown) => ({ id: 'r', ok: true as const, result, _meta: { runtimeId: 'x' } })
 
-test('scrollback·data·fit-override-changed·end 프레임을 sink 호출로 옮긴다', () => {
+test('turns scrollback, data, fit-override-changed and end frames into sink calls', () => {
   const { sink, calls } = recordingSink()
   const cb = createTerminalStreamCallbacks(sink)
   cb.onResponse(
@@ -35,7 +35,7 @@ test('scrollback·data·fit-override-changed·end 프레임을 sink 호출로 �
   ])
 })
 
-test('모르는 프레임 type이면 메서드와 프레임을 담아 끝낸다', () => {
+test('ends with the method and frame for an unknown frame type', () => {
   const { sink, calls } = recordingSink()
   const cb = createTerminalStreamCallbacks(sink)
   cb.onResponse(ok({ type: 'scrollback', serialized: '', cols: 80, rows: 24 }) as never)
@@ -45,14 +45,14 @@ test('모르는 프레임 type이면 메서드와 프레임을 담아 끝낸다'
   expect((why as { error: string }).error).toMatch(/terminal\.subscribe.*brand-new-frame/)
 })
 
-test('소켓이 닫히면 close code와 reason을 담아 끝낸다', () => {
+test('ends with the close code and reason when the socket closes', () => {
   const { sink, calls } = recordingSink()
   const cb = createTerminalStreamCallbacks(sink)
   cb.onClose?.(1006, 'orca restarting')
   expect(calls).toEqual([['end', { code: 1006, reason: 'orca restarting' }]])
 })
 
-test('끝난 뒤에는 더 부르지 않는다', () => {
+test('makes no more calls after the end', () => {
   const { sink, calls } = recordingSink()
   const cb = createTerminalStreamCallbacks(sink)
   cb.onResponse(ok({ type: 'end' }) as never)
@@ -60,7 +60,7 @@ test('끝난 뒤에는 더 부르지 않는다', () => {
   expect(calls).toHaveLength(1)
 })
 
-test('오류 응답이면 오류 코드를 담아 끝낸다', () => {
+test('ends with the error code on an error response', () => {
   const { sink, calls } = recordingSink()
   const cb = createTerminalStreamCallbacks(sink)
   cb.onResponse({ id: 'r', ok: false, error: { code: 'terminal_not_found', message: 'gone' }, _meta: {} } as never)

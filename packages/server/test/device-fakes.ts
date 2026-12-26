@@ -25,7 +25,7 @@ export type FakeTunnel = {
   opened: number[]
   open(port: number): Promise<Duplex>
   close(): void
-  /** 원격이 끊은 것처럼 닫는다. */
+  /** Closes as if the remote side had cut it. */
   drop(): void
 }
 
@@ -37,17 +37,17 @@ export type FakeScrcpy = {
   closed: boolean
   touches: [string, number, number][]
   keys: (number | [number, 'shift'])[]
-  /** 누른 자리와 함께 온 글자. */
+  /** The text that came with the pressed spot. */
   typed: [string, string, boolean][]
   texts: string[]
   pasted: string[]
-  /** 기기에서 글을 복사한다. */
+  /** Copies text on the device. */
   copy(text: string): void
   packet(p: ScrcpyPacket): void
   end(e?: Error): void
 }
 
-/** 기기 서비스용 가짜 orca 부분(터널·emulator·adb·scrcpy). 실제 RPC·소켓 없이 동작만 본다. */
+/** The fake orca parts for the device service (tunnel, emulator, adb, scrcpy). Only behavior, without real RPC or sockets. */
 export function deviceFakes() {
   const calls: Call[] = []
   const tunnels: FakeTunnel[] = []
@@ -62,31 +62,31 @@ export function deviceFakes() {
     devices: [] as OrcaEmuDevice[],
     adbDevices: [] as { serial: string; state: string }[],
     avdNames: {} as Record<string, string>,
-    /** emulator.shutdown을 실패시킬 오류. */
+    /** The error that makes emulator.shutdown fail. */
     shutdownError: undefined as Error | undefined,
     typeError: undefined as Error | undefined,
-    /** Device Hub가 입력을 가로챘는지. */
+    /** Whether Device Hub intercepted the input. */
     blocked: false,
-    /** 있으면 붙여 넣기가 이 약속을 기다린다. */
+    /** If set, a paste waits for this promise. */
     pasteHold: undefined as Promise<void> | undefined,
-    /** emulator.listDevices를 실패시킬 오류. */
+    /** The error that makes emulator.listDevices fail. */
     listError: undefined as Error | undefined,
-    /** 터널을 열 때 실패시킬 오류. */
+    /** The error that makes opening a tunnel fail. */
     tunnelError: undefined as Error | undefined,
-    /** adb 포트(5037)를 열 때 실패시킬 오류. */
+    /** The error that makes opening the adb port (5037) fail. */
     adbError: undefined as Error | undefined,
     attach: async (p: { device: string; backend: 'ios' | 'android' }): Promise<OrcaEmuAttach> => {
-      throw new Error(`가짜 attach가 정해지지 않았다: ${p.backend}`)
+      throw new Error(`no fake attach set: ${p.backend}`)
     },
-    /** 있으면 startScrcpy가 이 약속을 기다린다(거절되면 그 오류로 실패). */
+    /** If set, startScrcpy waits for this promise (when rejected, it fails with that error). */
     scrcpyHold: undefined as Promise<void> | undefined,
-    /** adb shell을 실패시킬 오류. */
+    /** The error that makes adb shell fail. */
     shellError: undefined as Error | undefined,
-    /** adb shell 출력. 기본은 부팅이 끝난 기기(`getprop sys.boot_completed` → 1). */
+    /** Output of adb shell. By default a device that has finished booting (`getprop sys.boot_completed` → 1). */
     shellOut: (_serial: string, cmd: string): string => (cmd === 'getprop sys.boot_completed' ? '1\n' : ''),
-    /** adb 외의 포트를 열 때(iOS serve-sim). */
+    /** When a port other than adb is opened (iOS serve-sim). */
     openPort: async (port: number): Promise<Duplex> => {
-      throw new TunnelOpenError('destination_error', `가짜 포트 없음 ${port}`)
+      throw new TunnelOpenError('destination_error', `no fake port ${port}`)
     },
   }
   const rec = (method: string, ...args: unknown[]) => calls.push({ method, args })
@@ -101,7 +101,7 @@ export function deviceFakes() {
         closed: false,
         opened: [],
         async open(port) {
-          if (t.closed) throw new Error('터널이 닫혔다')
+          if (t.closed) throw new Error('the tunnel is closed')
           t.opened.push(port)
           if (port === 5037) {
             if (state.adbError) throw state.adbError
@@ -112,12 +112,12 @@ export function deviceFakes() {
         close() {
           if (t.closed) return
           t.closed = true
-          o?.onClosed?.(new Error('터널을 닫았다'))
+          o?.onClosed?.(new Error('the tunnel was closed'))
         },
         drop() {
           if (t.closed) return
           t.closed = true
-          o?.onClosed?.(new Error('원격 끊김'))
+          o?.onClosed?.(new Error('remote disconnected'))
         },
       }
       tunnels.push(t)
@@ -219,7 +219,7 @@ export function deviceFakes() {
   return { deps, state, calls, callsOf, tunnels, scrcpys }
 }
 
-/** 받은 상태·프레임을 모으는 가짜 화면. buffered로 느린 화면을 흉내 낸다. */
+/** A fake screen that collects the states and frames it receives. buffered imitates a slow screen. */
 export function fakeViewer() {
   const v = {
     buffered: 0,
@@ -236,7 +236,7 @@ export function fakeViewer() {
   return v
 }
 
-/** 폭·높이를 SOF0에 담은 작은 가짜 JPEG. tag로 서로 구별한다. */
+/** A small fake JPEG with the width and height in SOF0. tag tells them apart. */
 export function fakeJpeg(w: number, h: number, tag: number, pad = 0): Buffer {
   return Buffer.concat([
     Buffer.from([0xff, 0xd8]),
@@ -247,9 +247,9 @@ export function fakeJpeg(w: number, h: number, tag: number, pad = 0): Buffer {
   ])
 }
 
-/** 실측한 iPhone 17 Pro의 avcC 설정(H.264 High 5.1). */
+/** The avcC settings measured on an iPhone 17 Pro (H.264 High 5.1). */
 const AVCC = '01640033ffe1001627640033ac13143c04c0149e6a9a81010103c20108f801000428ee3cb0'
-/** serve-sim `/stream.avcc`의 조각: 길이, 종류(1 설정, 2 키프레임, 3 나머지, 4 첫 JPEG), 내용. */
+/** A piece of serve-sim `/stream.avcc`: length, kind (1 settings, 2 keyframe, 3 the rest, 4 first JPEG), content. */
 export function avcc(tag: 1 | 2 | 3 | 4, body = 0, size = 4): Buffer {
   const nal = Buffer.alloc(size, body)
   const length = Buffer.alloc(4)
@@ -261,16 +261,16 @@ export function avcc(tag: 1 | 2 | 3 | 4, body = 0, size = 4): Buffer {
   return Buffer.concat([head, data])
 }
 
-/** serve-sim 흉내: MJPEG(multipart, boundary=frame)와 입력 WebSocket을 같은 포트에서. */
+/** Imitates serve-sim: MJPEG (multipart, boundary=frame) and the input WebSocket on the same port. */
 export async function fakeServeSim() {
   const clients: ServerResponse[] = []
-  /** H.264(/stream.avcc) 연결. ctl.h264가 참일 때만 받는다. */
+  /** H.264 (/stream.avcc) connections. Accepted only when ctl.h264 is true. */
   const videos: ServerResponse[] = []
   const inputs: Buffer[] = []
-  /** 참이면 MJPEG 요청에 답하지 않는다(헤더도 보내지 않음). */
+  /** If true, MJPEG requests get no answer (not even headers). */
   const ctl = { hold: false, h264: false, requests: 0, orientation: undefined as string | undefined }
   const sockets: WebSocket[] = []
-  /** 화면을 돌렸다고 알린다. */
+  /** Tells that the screen was rotated. */
   const turn = (orientation: string) => {
     const msg = Buffer.concat([Buffer.from([0x82]), Buffer.from(JSON.stringify({ width: 4, height: 8, orientation }))])
     for (const ws of sockets) ws.send(msg)
@@ -307,7 +307,7 @@ export async function fakeServeSim() {
     videos,
     ctl,
     turn,
-    /** 열린 스트림 모두에 JPEG 한 장을 쓴다. split이면 둘로 나눠 쓴다. */
+    /** Writes one JPEG to every open stream. With split it is written in two parts. */
     async push(jpeg: Buffer, split = false) {
       const part = Buffer.concat([
         Buffer.from(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n`),
@@ -323,16 +323,16 @@ export async function fakeServeSim() {
         } else c.write(part)
       }
     },
-    /** 열린 H.264 연결 모두에 조각을 쓴다. */
+    /** Writes a piece to every open H.264 connection. */
     video(...parts: Buffer[]) {
       for (const v of videos) v.write(Buffer.concat(parts))
     },
     endStreams() {
       for (const c of clients.splice(0)) c.end()
     },
-    /** 가짜 터널이 이 서버로 붙도록 넘긴다. */
+    /** Passed on so that a fake tunnel attaches to this server. */
     openPort: async (p: number): Promise<Duplex> => {
-      if (p !== port) throw new TunnelOpenError('destination_error', `다른 포트 ${p}`)
+      if (p !== port) throw new TunnelOpenError('destination_error', `another port ${p}`)
       const s = connect(port, '127.0.0.1')
       await new Promise<void>((r, j) => s.once('connect', () => r()).once('error', j))
       return s
@@ -355,12 +355,12 @@ export async function fakeServeSim() {
   }
 }
 
-export async function until<T>(get: () => T | undefined | false, what = '조건', ms = 2000): Promise<T> {
+export async function until<T>(get: () => T | undefined | false, what = 'the condition', ms = 2000): Promise<T> {
   const end = Date.now() + ms
   for (;;) {
     const v = get()
     if (v) return v
-    if (Date.now() > end) throw new Error(`${what}을(를) 기다리다 시간 초과`)
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
     await new Promise((r) => setTimeout(r, 5))
   }
 }

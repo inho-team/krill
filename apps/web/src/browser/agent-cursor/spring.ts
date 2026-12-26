@@ -1,6 +1,6 @@
 import { clamp, planCursorPath, type CursorBounds, type CursorPath, type CursorPoint } from './path.js'
 
-// 커서의 움직임을 정하는 용수철과, 거리에 따라 고르는 움직임. orca(MIT)의 agent-cursor에서 옮겼다.
+// The spring that drives the cursor's motion, and motions chosen by distance. Ported from orca's (MIT) agent-cursor.
 
 export type SpringConfig = { response: number; damping: number }
 export const VISIBILITY: SpringConfig = { response: 0.42, damping: 0.86 }
@@ -10,7 +10,7 @@ export const STRETCH: SpringConfig = { response: 0.2, damping: 0.85 }
 export const PROGRESS_DAMPING = 0.9
 export const LEAN: SpringConfig = { response: 0.055, damping: 0.82 }
 export const SQUASH_SPRING: SpringConfig = { response: 0.12, damping: 0.86 }
-/** SwiftUI의 spring(response:dampingFraction:)처럼 값을 정하는 용수철. */
+/** A spring configured like SwiftUI's spring(response:dampingFraction:). */
 export class Spring {
   velocity = 0
   target: number
@@ -29,7 +29,7 @@ export class Spring {
     this.target = value
     this.velocity = 0
   }
-  /** 가까운 쪽으로 돌아 각도를 맞춘다. */
+  /** Matches the angle by turning the shorter way. */
   aimAngle(degrees: number): void {
     let delta = (degrees - this.value) % 360
     if (delta > 180) {
@@ -41,7 +41,7 @@ export class Spring {
   }
 
   tick(dt: number): void {
-    // 짧은 response가 일정한 간격의 계산을 흔들지 않게 누른다.
+    // Clamped so a short response does not destabilize the fixed-step calculation.
     const stiffness = Math.min((2 * Math.PI) ** 2 / this.config.response ** 2, 1 / (2 * dt * dt))
     const damping = 2 * Math.sqrt(stiffness) * this.config.damping
     const acceleration = stiffness * (this.target - this.value) - damping * this.velocity
@@ -57,7 +57,7 @@ export class Spring {
   }
 }
 
-/** 이보다 가까우면 곧게 미끄러지고, 멀면 곡선으로 난다. */
+/** Closer than this it glides straight; farther, it flies along a curve. */
 const SCOOT_MAX_PX = 196
 const LEAN_DEG = 70
 

@@ -10,7 +10,7 @@ import { connectedHost, fakeClient } from './fake-client.js'
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 const m1: Member = {
   id: 'm1',
-  name: '서하',
+  name: 'Seoha',
   color: '#D0694A',
   role: '',
   engine: 'claude',
@@ -92,7 +92,7 @@ test('board button opens the full-screen board with fixed-width columns', async 
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('티켓 시트에서 공간을 열면 그 탭으로 간다', async () => {
+test('opening a space from the ticket sheet goes to its tab', async () => {
   const { store, fake, onOpen } = await setup()
   act(() =>
     fake.emit({
@@ -100,25 +100,25 @@ test('티켓 시트에서 공간을 열면 그 탭으로 간다', async () => {
       type: 'browser.changed',
       available: true,
       pages: [],
-      spaces: [{ id: 'sp_a', name: '요금제 조사', state: 'agent', running: false, pages: [], ticket: 'PIT-40' }],
+      spaces: [{ id: 'sp_a', name: 'Pricing research', state: 'agent', running: false, pages: [], ticket: 'PIT-40' }],
     }),
   )
   fireEvent.click(screen.getByText('Ticket 40'))
-  fireEvent.click(screen.getByText('요금제 조사'))
+  fireEvent.click(screen.getByText('Pricing research'))
   await flush()
   expect(store.get().activeTabId).toBe('space-sp_a')
   expect(onOpen).toHaveBeenCalledOnce()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('시트를 연 뒤 티켓이 바뀌었으면 고친 항목만 얹어 저장한다', async () => {
+test('if the ticket changed after the sheet opened, saves only the edited fields on top', async () => {
   const did: string[] = []
   const ui = (ticket: Ticket) => (
     <I18nProvider lang="en">
       <TicketSheet
         ticket={ticket}
         members={[m1]}
-        spaces={[{ id: 'sp_a', name: '요금제 조사', state: 'agent', running: false, pages: [], ticket: 'PIT-40' }]}
+        spaces={[{ id: 'sp_a', name: 'Pricing research', state: 'agent', running: false, pages: [], ticket: 'PIT-40' }]}
         onSpace={(id) => void did.push(`open ${id}`)}
         onSave={async (d) => void did.push(`save ${d.title} ${d.status}`)}
         onDelete={async () => {}}
@@ -129,11 +129,11 @@ test('시트를 연 뒤 티켓이 바뀌었으면 고친 항목만 얹어 저장
   )
   const { rerender } = render(ui(k(40, 'progress')))
   rerender(ui(k(40, 'done')))
-  fireEvent.click(screen.getByText('요금제 조사'))
+  fireEvent.click(screen.getByText('Pricing research'))
   await flush()
   expect(did.splice(0)).toEqual(['open sp_a'])
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New title' } })
-  fireEvent.click(screen.getByText('요금제 조사'))
+  fireEvent.click(screen.getByText('Pricing research'))
   await flush()
   expect(did).toEqual(['save New title done', 'open sp_a'])
 })

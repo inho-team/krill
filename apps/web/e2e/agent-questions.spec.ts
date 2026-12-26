@@ -1,16 +1,16 @@
 import { expect, test, webkit, type Browser, type Page, type WebSocketRoute } from '@playwright/test'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
-// 실제 서버와 적합성 시험 기기의 orca. 시험 워크트리의 실제 Claude 세션에서 질문에 답하고 대기열을 다룬다.
-// 넓은 창(Chromium)과 폰 폭의 창(WebKit)이 같은 세션을 본다.
-test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
+// A real server and the orca on a conformance test device. Answers questions and handles the queue in a real Claude session in the test worktree.
+// A wide window (Chromium) and a phone-width window (WebKit) view the same session.
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'Skipped without PITTER_E2E_AGENT=1')
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(240_000)
 
 let wide: Page
 let phone: Page
 let safari: Browser
-/** 켜면 폰이 답을 보내자마자, 서버의 답이 오기 전에 연결을 끊는다. */
+/** When on, cuts the connection right after the phone sends an answer and before the server responds. */
 let cutOnAnswer = false
 let cuts = 0
 
@@ -40,7 +40,7 @@ test.beforeAll(async ({ browser }) => {
       if (!cutOnAnswer || !String(m).includes('"agent.answer"')) return
       cutOnAnswer = false
       cuts++
-      // 서버에는 답을 넘기고 화면 쪽 연결만 끊는다.
+      // Passes the answer to the server and cuts only the connection to the screen.
       server.onMessage(() => undefined)
       void ws.close({ code: 4000 })
     })
@@ -61,7 +61,7 @@ test.afterAll(async () => {
   await safari.close()
 })
 
-test('한 화면에서 답하면 다른 화면에도 그 답이 보인다', async () => {
+test('an answer given on one screen shows on the other', async () => {
   await wide.goto(E2E_URL)
   const wt = wide.locator('[data-kind="worktree"]', { hasText: E2E_SCRATCH }).first()
   await expect(wt).toBeVisible({ timeout: 20_000 })
@@ -85,13 +85,13 @@ test('한 화면에서 답하면 다른 화면에도 그 답이 보인다', asyn
   await expect(answer(wide, /PICKED.*MANGO-23/)).toBeVisible(slow)
 })
 
-/** 직접 쓰는 칸이 있는 질문은 고른 뒤 보내기를 눌러야 한다. */
+/** A question with a free text field needs Send after a choice. */
 async function finish(p: Page) {
   const send = question(p).getByRole('button', { name: 'Send answer' })
   if (await send.count()) await send.click()
 }
 
-test('답을 보내는 순간 끊겨도 다시 붙으면 결과가 맞다', async () => {
+test('shows the right result after reconnecting when the connection drops as an answer is sent', async () => {
   await say(wide, ask('RIVER-5', 'STONE-8'))
   await expect(question(phone)).toContainText('STONE-8', slow)
   cutOnAnswer = true
@@ -104,7 +104,7 @@ test('답을 보내는 순간 끊겨도 다시 붙으면 결과가 맞다', asyn
   await expect(answer(phone, /PICKED.*STONE-8/)).toHaveCount(1)
 })
 
-test('일하는 중에 보낸 말을 고치고 빼면 고친 것만 전달된다', async () => {
+test('editing and removing messages sent during work delivers only the edited one', async () => {
   await say(
     wide,
     'Run exactly this shell command in the foreground and wait for it: sleep 25. Then reply with only SLEPT.',
@@ -138,7 +138,7 @@ test('일하는 중에 보낸 말을 고치고 빼면 고친 것만 전달된다
   expect(said).not.toMatch(/FIRST-1|SECOND-2/)
 })
 
-test('승인 카드에서 거절하면 실행하지 않고, 허용하면 실행한다', async () => {
+test('rejecting on the approval card does not run the command, and allowing runs it', async () => {
   await expect(wide.getByRole('button', { name: /^Stop/ })).toHaveCount(0, slow)
   await wide.getByRole('button', { name: 'Permissions' }).click()
   await wide.getByRole('menuitemradio', { name: /Always ask/ }).click()

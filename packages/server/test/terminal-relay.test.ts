@@ -23,7 +23,7 @@ const relayWith = (fake = fakeOrca()) => ({
 })
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
-test('두 화면이 orca 구독 하나를 나눠 본다', async () => {
+test('two screens share one orca subscription', async () => {
   const { fake, relay } = relayWith()
   const a = viewer()
   const b = viewer()
@@ -34,7 +34,7 @@ test('두 화면이 orca 구독 하나를 나눠 본다', async () => {
   fake.streams[0]!.sink.onData('y')
   expect(fake.streams).toHaveLength(1)
   expect(a.got.map((m) => m.type)).toEqual(['terminal.snapshot', 'terminal.data', 'terminal.data'])
-  // 나중에 온 화면은 스냅샷 + 그 뒤 출력을 받는다.
+  // A screen that comes later gets the snapshot and the output after it.
   expect(b.got).toEqual([
     {
       v: 1,
@@ -51,7 +51,7 @@ test('두 화면이 orca 구독 하나를 나눠 본다', async () => {
   ])
 })
 
-test('마지막 화면이 떠나면 orca 구독을 닫는다', async () => {
+test('closes the orca subscription when the last screen leaves', async () => {
   const { fake, relay } = relayWith()
   const a = viewer()
   const b = viewer()
@@ -63,7 +63,7 @@ test('마지막 화면이 떠나면 orca 구독을 닫는다', async () => {
   expect(fake.streams[0]!.closed).toBe(true)
 })
 
-test('느린 화면은 끊고 slow-client로 알린다(다시 attach하면 새 스냅샷)', async () => {
+test('cuts a slow screen and tells it slow-client (attaching again gives a new snapshot)', async () => {
   const { fake, relay } = relayWith()
   const slow = viewer()
   const fast = viewer()
@@ -87,7 +87,7 @@ test('느린 화면은 끊고 slow-client로 알린다(다시 attach하면 새 �
   expect(slow.got.at(-3)).toMatchObject({ type: 'terminal.snapshot' })
 })
 
-test('orca가 끝을 알리면 terminal.ended로 전하고 구독을 정리한다', async () => {
+test('when orca reports the end, passes it on as terminal.ended and cleans up the subscription', async () => {
   const { fake, relay } = relayWith()
   const a = viewer()
   await relay.attach(a, 'h', 'term-1', 80, 24)
@@ -104,7 +104,7 @@ test('orca가 끝을 알리면 terminal.ended로 전하고 구독을 정리한�
   expect(fake.streams).toHaveLength(2)
 })
 
-test('밀린 출력이 한도를 넘으면 다음 화면을 위해 다시 구독해 새 스냅샷을 받는다', async () => {
+test('when backed-up output passes the limit, subscribes again for the next screen to get a new snapshot', async () => {
   const { fake, relay } = relayWith()
   const a = viewer()
   await relay.attach(a, 'h', 'term-1', 80, 24)
@@ -116,7 +116,7 @@ test('밀린 출력이 한도를 넘으면 다음 화면을 위해 다시 구독
   expect(fake.streams[0]!.closed).toBe(true)
 })
 
-test('우리가 닫은 구독의 끝 알림은 무시한다(화면에 ended·기기 재확인 없음)', async () => {
+test('ignores the end notice of a subscription we closed (no ended on the screen, no recheck of the device)', async () => {
   const fake = fakeOrca()
   const ends: string[] = []
   const relay = new TerminalRelay({
@@ -131,7 +131,7 @@ test('우리가 닫은 구독의 끝 알림은 무시한다(화면에 ended·기
   fake.streams[0]!.sink.onData('z'.repeat(3 * 1024 * 1024))
   const b = viewer()
   await relay.attach(b, 'h', 'term-1', 80, 24)
-  // 다시 구독하느라 닫은 옛 구독이 늦게 끝을 알린다.
+  // The old subscription, closed in order to subscribe again, reports its end late.
   fake.streams[0]!.sink.onEnd({ code: 1000, reason: '' })
   relay.detach(a, 'h', 'term-1')
   relay.detach(b, 'h', 'term-1')
@@ -140,7 +140,7 @@ test('우리가 닫은 구독의 끝 알림은 무시한다(화면에 ended·기
   expect([...a.got, ...b.got].some((m) => m.type === 'terminal.ended')).toBe(false)
 })
 
-test('느린 화면을 빼서 화면이 0개가 되면 orca 구독을 닫고 항목을 지운다', async () => {
+test('when dropping a slow screen leaves no screens, closes the orca subscription and deletes the entry', async () => {
   const { fake, relay } = relayWith()
   const slow = viewer()
   await relay.attach(slow, 'h', 'term-1', 80, 24)
@@ -149,52 +149,52 @@ test('느린 화면을 빼서 화면이 0개가 되면 orca 구독을 닫고 항
   fake.streams[0]!.sink.onData('x')
   expect(slow.got.at(-1)).toMatchObject({ type: 'terminal.ended', reason: 'slow-client' })
   expect(fake.streams[0]!.closed).toBe(true)
-  // 다시 붙으면 새 구독을 연다.
+  // Attaching again opens a new subscription.
   slow.buffered = 0
   await relay.attach(slow, 'h', 'term-1', 80, 24)
   expect(fake.streams).toHaveLength(2)
 })
 
-test('크기가 바뀐 Pitter 터미널에 늦게 붙은 화면은 새 스냅샷을 받는다', async () => {
+test('a screen that attaches late to a Pitter terminal whose size changed gets a new snapshot', async () => {
   const { fake, relay } = relayWith()
   const [a, b] = [viewer(), viewer()]
   await relay.attach(a, 'h', 'krill:s1', 80, 24)
-  fake.streams[0]!.sink.onSnapshot({ serialized: '옛', cols: 80, rows: 24, answered: true } as never)
+  fake.streams[0]!.sink.onSnapshot({ serialized: 'old', cols: 80, rows: 24, answered: true } as never)
   fake.streams[0]!.sink.onResize({ mode: 'krill', cols: 40, rows: 20 })
   await relay.attach(b, 'h', 'krill:s1', 40, 20)
   expect(fake.streams).toHaveLength(2)
   expect(b.got).toEqual([])
-  fake.streams[1]!.sink.onSnapshot({ serialized: '새', cols: 40, rows: 20, answered: true, gap: true } as never)
+  fake.streams[1]!.sink.onSnapshot({ serialized: 'new', cols: 40, rows: 20, answered: true, gap: true } as never)
   for (const v of [a, b])
-    expect(v.got.at(-1)).toMatchObject({ serialized: '새', cols: 40, rows: 20, answered: true, gap: true })
+    expect(v.got.at(-1)).toMatchObject({ serialized: 'new', cols: 40, rows: 20, answered: true, gap: true })
 })
 
-/** 스냅샷을 받은 지 오래된 것으로 만든다. */
+/** Makes it look as if the snapshot was received long ago. */
 const later = () => vi.setSystemTime(Date.now() + 60_000)
 
-test('스냅샷을 받자마자 크기가 바뀌면 혼자 보는 화면도 새 크기로 다시 받는다', async () => {
+test('when the size changes right after the snapshot, even a single screen gets it again at the new size', async () => {
   const { fake, relay } = relayWith()
   const a = viewer()
   await relay.attach(a, 'h', 'krill:s1', 160, 45)
-  // 크기 변경과 다시 붙기가 함께 나가면 옛 크기의 스냅샷이 먼저 온다.
-  fake.streams[0]!.sink.onSnapshot({ serialized: '옛', cols: 100, rows: 30, answered: true } as never)
+  // When the resize and the new attach go out together, a snapshot of the old size comes first.
+  fake.streams[0]!.sink.onSnapshot({ serialized: 'old', cols: 100, rows: 30, answered: true } as never)
   fake.streams[0]!.sink.onResize({ mode: 'krill', cols: 160, rows: 45 })
   await vi.waitFor(() => expect(fake.streams).toHaveLength(2))
-  fake.streams[1]!.sink.onSnapshot({ serialized: '새', cols: 160, rows: 45, answered: true } as never)
-  expect(a.got.at(-1)).toMatchObject({ serialized: '새', cols: 160, rows: 45 })
+  fake.streams[1]!.sink.onSnapshot({ serialized: 'new', cols: 160, rows: 45, answered: true } as never)
+  expect(a.got.at(-1)).toMatchObject({ serialized: 'new', cols: 160, rows: 45 })
 })
 
-test('krill 터미널의 크기가 바뀌면 함께 보는 화면은 모두 새 크기의 스냅샷을 받는다', async () => {
+test('when the size of a krill terminal changes, every screen watching along gets a snapshot of the new size', async () => {
   const { fake, relay } = relayWith()
   const [a, b] = [viewer(), viewer()]
   const snap = (cols: number) => ({ serialized: `${cols}`, cols, rows: 20, answered: true }) as never
   await relay.attach(a, 'h', 'krill:s1', 80, 20)
   fake.streams[0]!.sink.onSnapshot(snap(80))
   later()
-  // 혼자 보는 화면은 제 크기를 이미 바꿨다. 스크롤을 잃지 않게 다시 그리지 않는다.
+  // A single screen has already changed its own size. It is not redrawn, so the scroll position is kept.
   fake.streams[0]!.sink.onResize({ mode: 'krill', cols: 90, rows: 20 })
   expect(fake.streams).toHaveLength(1)
-  // 폰 크기에서 돌아올 때는 혼자여도 새로 받는다.
+  // Coming back from the phone size, it gets a new one even when alone.
   await relay.refresh('h', 'krill:s1')
   expect(fake.streams).toHaveLength(2)
   fake.streams[1]!.sink.onSnapshot(snap(90))
@@ -208,7 +208,7 @@ test('krill 터미널의 크기가 바뀌면 함께 보는 화면은 모두 새 
   for (const v of [a, b]) expect(v.got.at(-1)).toMatchObject({ serialized: '40', cols: 40 })
 })
 
-test('화면 변경 뒤에는 새로 붙은 창에도 이전 스냅샷과 늦게 온 출력을 보내지 않는다', async () => {
+test('after the screen is switched, a newly attached window gets neither the earlier snapshot nor late output', async () => {
   const { relay, fake } = relayWith()
   const a = viewer(),
     b = viewer()
@@ -233,7 +233,7 @@ test('화면 변경 뒤에는 새로 붙은 창에도 이전 스냅샷과 늦게
   expect(c.got).toEqual(b.got)
 })
 
-test('초기화 뒤 구독에 실패하면 보고 있던 창들이 다시 붙을 수 있도록 알린다', async () => {
+test('when subscribing fails after a reset, tells the watching windows so that they can attach again', async () => {
   const { relay, fake } = relayWith()
   const a = viewer(),
     b = viewer()

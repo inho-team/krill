@@ -1,14 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_URL } from './real-env.js'
 
-// 실제 서버 + 적합성 시험 기기의 orca. 팀·팀원·워크플로우는 시험 서버의 임시 저장소에만 쓰고,
-// 팀원 세션은 시험 워크트리(팀 기본 스페이스)에서만 만들고 끝에 닫는다(PITTER_E2E_AGENT=1).
-test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
+// A real server and the orca on a conformance test device. Teams, members and workflows are written only to the test server's temporary store,
+// and member sessions are created only in the test worktree (the team's default space) and closed at the end (PITTER_E2E_AGENT=1).
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'Skipped without PITTER_E2E_AGENT=1')
 test.describe.configure({ mode: 'serial' })
 
 let page: Page
-const NAME = 'E2E흐름봇'
-const TEAM = 'E2E흐름팀'
+const NAME = 'E2E flow bot'
+const TEAM = 'E2E flow team'
 const PROMPT = 'Reply with exactly the word PONG and nothing else.'
 const DONE = 'E2E workflow done'
 
@@ -17,11 +17,11 @@ test.beforeAll(async ({ browser }) => {
 })
 
 test.afterAll(async () => {
-  // 고친 채 열린 편집기는 Esc 한 번에 버릴지 묻고, 두 번째에 닫힌다.
+  // An open editor with changes asks about discarding on the first Esc and closes on the second.
   for (let i = 0; i < 2 && (await page.getByRole('dialog').count()); i++) await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Bots', exact: true }).click()
   const row = page.locator('[data-member]', { hasText: NAME })
-  // 워크플로우가 만든 팀원 세션을 열어 닫는다.
+  // Opens and closes the member session created by the workflow.
   if (await row.count()) {
     await row.locator('button').first().click()
     const tab = page.locator('[data-tab]', { hasText: NAME }).first()
@@ -76,7 +76,7 @@ test('create a member and a team whose default space is the test worktree, then 
   const dlg = page.getByRole('dialog', { name: 'New workflow' })
   await expect(dlg.locator('[data-node]')).toHaveCount(1)
 
-  // Manual run → 팀원에게 맡기기(PONG) → 폰 알림.
+  // Manual run → hand to a member (PONG) → phone notification.
   await dlg.getByRole('button', { name: 'Add Assign to bot' }).click()
   const props = dlg.getByRole('complementary', { name: 'Properties' })
   await props.getByLabel('Bot', { exact: true }).selectOption({ label: NAME })
@@ -103,7 +103,7 @@ test('test run asks the member, waits for it to finish and then alerts', async (
   await expect(runs).toContainText('Done')
   await page.screenshot({ path: '/tmp/krill-b7-workflows-e2e.png' })
   await dlg.getByRole('button', { name: 'Close' }).click()
-  // 워크플로우가 만든 팀원 세션에 실제 답(PONG)이 있다.
+  // The member session created by the workflow has the real answer (PONG).
   await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member]', { hasText: NAME }).locator('button').first().click()
   await expect(page.locator('[data-item="answer"]').filter({ hasText: 'PONG' }).first()).toBeVisible({

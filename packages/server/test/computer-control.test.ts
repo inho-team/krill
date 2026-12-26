@@ -9,8 +9,8 @@ const click: ComputerAction = { kind: 'click', element: 1 }
 const MIN = 60_000
 const rpc = (code: string, message = 'x') => new OrcaRpcError('computer.click', code, message)
 
-describe('허용', () => {
-  test('허용이 없으면 앱 목록만 볼 수 있다', async () => {
+describe('permission', () => {
+  test('without permission only the app list can be seen', async () => {
     const { c, world, me, on, signal } = await control()
     const n = on('Numbers')
     expect((await c.apps({ me: 's1' }, me)).apps.map((a) => [a.id, a.blocked])).toEqual([
@@ -32,7 +32,7 @@ describe('허용', () => {
     expect([world.sent, world.reads, world.launched]).toEqual([[], [], []])
   })
 
-  test('허용하면 그 채팅, 그 기기, 그 앱에만 통한다', async () => {
+  test('a permission works only for that chat, that device and that app', async () => {
     const { c, world, me, on, allowed, mac } = await control()
     expect(await allowed()).toEqual({
       hostId: mac,
@@ -44,7 +44,7 @@ describe('허용', () => {
     const v = await c.read({ ...on('com.apple.numbers'), shot: false }, me)
     expect(v).toMatchObject({ app: { id: 'com.apple.Numbers' }, total: 3, shown: 3, cut: false })
     expect(world.reads[0]!.app).toBe('pid:10')
-    // /clear한 뒤에도 같은 채팅이다.
+    // Still the same chat after /clear.
     await c.read({ ...on('Numbers', 's1-cleared'), shot: false }, me)
     for (const q of [on('mail'), on('Numbers', 's2'), { ...on('Numbers'), host: 'mini' }])
       expect((await failure(c.read({ ...q, shot: false }, me))).status).toBe(403)
@@ -52,35 +52,35 @@ describe('허용', () => {
     expect(new Set(world.reads.map((r) => r.session)).size).toBe(1)
   })
 
-  test('거절하면 같은 앱을 다시 부탁할 수 없고, 사용자가 허용으로 바꿀 수 있다', async () => {
+  test('after a refusal the same app cannot be asked for again, and the user can change it to allowed', async () => {
     const { c, world, use, card, me, on } = await control()
     const going = use()
     const refused = failure(going)
     c.answer((await card()).id, false)
-    expect((await refused).message).toContain('거절')
-    expect((await failure(use())).message).toContain('거절')
+    expect((await refused).message).toContain('refused')
+    expect((await failure(use())).message).toContain('refused')
     expect(c.snapshot()).toMatchObject({ asks: [], uses: [{ state: 'denied', app: { name: 'Numbers' } }] })
     vi.useFakeTimers()
     c.permit(c.snapshot().uses[0]!.id)
     await vi.advanceTimersByTimeAsync(5000)
-    expect(world.told).toEqual([{ to: 'mac/s1', text: expect.stringContaining('허용') }])
+    expect(world.told).toEqual([{ to: 'mac/s1', text: expect.stringContaining('allowed') }])
     vi.useRealTimers()
     await c.read({ ...on('Numbers'), shot: false }, me)
   })
 
-  test('한 앱은 한 채팅만 쓴다', async () => {
+  test('only one chat uses an app', async () => {
     const { c, use, allowed, me, on } = await control()
     await allowed()
-    expect((await failure(use('Numbers', 's2'))).message).toContain('다른 채팅')
+    expect((await failure(use('Numbers', 's2'))).message).toContain('Another chat')
     expect(c.snapshot().asks).toEqual([])
     c.stop({ hostId: me.hostId!, sessionId: 's1' })
     await allowed('Numbers', 's2')
     await c.read({ ...on('Numbers', 's2'), shot: false }, me)
   })
 
-  test('기다리다 그만두고 다시 부르면 같은 카드를 이어 기다린다', async () => {
+  test('calling again after giving up keeps waiting on the same card', async () => {
     const { c, me, on, card, signal, use } = await control()
-    const q = { ...on('Numbers'), reason: '표', timeoutMs: 10 }
+    const q = { ...on('Numbers'), reason: 'table', timeoutMs: 10 }
     expect(await c.use(q, me, signal)).toMatchObject({ state: 'waiting' })
     const first = await card()
     const again = use()
@@ -91,7 +91,7 @@ describe('허용', () => {
     expect(() => c.answer(first.id, true)).toThrow()
   })
 
-  test('항상 막는 앱은 부탁하지도 못한다', async () => {
+  test('an app that is always blocked cannot even be asked for', async () => {
     const { c, use } = await control()
     const f = await failure(use('Terminal'))
     expect(f.status).toBe(403)
@@ -100,7 +100,7 @@ describe('허용', () => {
     expect(c.snapshot().asks).toEqual([])
   })
 
-  test('이름이 여럿에 맞으면 고르지 않고, 같은 앱이 여럿 켜져 있으면 번호를 묻는다', async () => {
+  test('does not pick one when a name matches several, and asks for the number when several copies of an app are running', async () => {
     const { c, world, use, allowed, me, on } = await control()
     world.apps = [app('a.x', 1, 'Same'), app('b.x', 2, 'same'), app('c.y', 3), app('c.y', 4)]
     const f = await failure(use('Same'))
@@ -112,56 +112,56 @@ describe('허용', () => {
     expect(world.reads.map((r) => r.app)).toEqual(['pid:4'])
   })
 
-  test('채팅의 에이전트만 쓴다', async () => {
+  test('only an agent in a chat can use it', async () => {
     const { use, me } = await control()
     for (const who of ['nobody', 's9']) expect((await failure(use('Numbers', who))).status).toBe(403)
     expect((await failure(use('Numbers', 's1', { ...me, hostId: undefined }))).status).toBe(403)
   })
 
-  test('다른 기기의 에이전트는 자기 기기만, 풀어 주면 모든 기기', async () => {
+  test('an agent on another device controls only its own device, or all devices when allowed', async () => {
     const { c, use, allowed, mini, on } = await control()
     expect(await allowed('Numbers', 's3', from(mini))).toMatchObject({ host: 'mini' })
     const far = { ...on('mail', 's3'), host: 'mac', reason: 'x', timeoutMs: 1 }
     const signal = new AbortController().signal
     expect((await failure(c.use(far, from(mini), signal))).status).toBe(403)
     expect(await c.use(far, from(mini, true), signal)).toMatchObject({ host: 'mac', state: 'waiting' })
-    // mac의 채팅 s1은 mini에서 부른 명령이 아니다.
+    // Chat s1 on mac is not the one behind a command called from mini.
     expect((await failure(use('Numbers', 's1', from(mini)))).status).toBe(403)
   })
 })
 
-describe('끝남', () => {
-  test('멈추면 새 동작이 나가지 않고, 다시 쓰려면 새로 부탁한다', async () => {
+describe('ending', () => {
+  test('after a stop no new action goes out, and using it again needs a new request', async () => {
     const { c, world, me, on, allowed, use, signal, mac } = await control()
     await allowed()
     const waiting = use('mail')
     const gone = failure(waiting)
     await vi.waitFor(() => expect(c.snapshot().asks).toHaveLength(1))
     c.stop({ hostId: mac, sessionId: 's1' })
-    expect((await gone).message).toContain('멈췄다')
+    expect((await gone).message).toContain('stopped')
     expect(c.snapshot()).toEqual({ asks: [], uses: [] })
-    expect((await failure(c.act({ ...on('Numbers'), action: click }, me, signal))).message).toContain('멈췄다')
+    expect((await failure(c.act({ ...on('Numbers'), action: click }, me, signal))).message).toContain('stopped')
     expect(world.sent).toEqual([])
     await allowed()
     await c.act({ ...on('Numbers'), action: click }, me, signal)
     expect(world.sent).toHaveLength(1)
   })
 
-  test('멈춘 뒤 바로 다시 부탁하면 멈췄다고 한 번 말하고, 그다음에 카드를 띄운다', async () => {
+  test('asking again right after a stop says once that it was stopped, and then shows a card', async () => {
     const { c, allowed, use, mac } = await control()
     await allowed()
     c.stop({ hostId: mac, sessionId: 's1' })
-    expect((await failure(use())).message).toContain('멈췄다')
+    expect((await failure(use())).message).toContain('stopped')
     expect(c.snapshot().asks).toEqual([])
     await allowed()
   })
 
-  test('보내기 직전에 멈추거나 명령이 끊기면 보내지 않는다', async () => {
+  test('sends nothing when it is stopped or the command is cut just before sending', async () => {
     const { c, world, me, on, allowed, signal, mac } = await control()
-    const type: ComputerAction = { kind: 'type', element: 2, text: '글' }
+    const type: ComputerAction = { kind: 'type', element: 2, text: 'text' }
     await allowed()
     world.before = async () => c.stop({ hostId: mac, sessionId: 's1' })
-    expect((await failure(c.act({ ...on('Numbers'), action: type }, me, signal))).message).toContain('멈췄다')
+    expect((await failure(c.act({ ...on('Numbers'), action: type }, me, signal))).message).toContain('stopped')
     expect(world.sent).toEqual([])
     await allowed()
     const cut = new AbortController()
@@ -170,16 +170,16 @@ describe('끝남', () => {
     expect(world.sent).toEqual([])
   })
 
-  test('읽는 도중에 멈추면 읽은 내용을 주지 않는다', async () => {
+  test('does not give what was read when it is stopped while reading', async () => {
     const { c, world, me, on, allowed, mac } = await control()
     await allowed()
     world.read = async () => c.stop({ hostId: mac, sessionId: 's1' })
     const f = await failure(c.read({ ...on('Numbers'), shot: false }, me))
-    expect(f.message).toContain('멈췄다')
-    expect(f.message).not.toContain('비밀')
+    expect(f.message).toContain('stopped')
+    expect(f.message).not.toContain('secret')
   })
 
-  test('채팅을 닫거나 기기 스위치를 끄거나 앱을 다시 켜면 끝난다', async () => {
+  test('ends when the chat is closed, the device switch is turned off or the app restarts', async () => {
     const { c, world, me, on, allowed, links, make, mac } = await control()
     const read = () => failure(c.read({ ...on('Numbers'), shot: false }, me))
     await allowed()
@@ -195,10 +195,10 @@ describe('끝남', () => {
     expect((await failure(make().read({ ...on('Numbers'), shot: false }, me))).status).toBe(403)
     await links.disable(mac)
     expect(c.snapshot().uses).toEqual([])
-    expect((await read()).message).toContain('설정')
+    expect((await read()).message).toContain('settings')
   })
 
-  test('30분 동안 쓰지 않으면 끝나고, 답 없는 카드도 사라진다', async () => {
+  test('ends after 30 minutes without use, and cards without an answer disappear too', async () => {
     const { c, me, on, allowed, signal } = await control()
     await allowed()
     vi.useFakeTimers()
@@ -216,20 +216,20 @@ describe('끝남', () => {
     expect((await failure(c.read({ ...on('Numbers'), shot: false }, me))).status).toBe(403)
   })
 
-  test('답한 앱이 부탁한 앱이 아니면 내용을 주지 않고 허용을 끝낸다', async () => {
+  test('when the app that answered is not the one asked for, gives no content and ends the permission', async () => {
     const { c, world, me, on, allowed } = await control()
     await allowed()
     world.answers = app('com.apple.mail', 10)
     const f = await failure(c.read({ ...on('Numbers'), shot: false }, me))
-    expect(f.message).not.toContain('비밀')
+    expect(f.message).not.toContain('secret')
     expect(c.snapshot().uses).toEqual([])
   })
 })
 
-describe('꺼진 앱', () => {
-  test('번들 ID로 부탁하고, 허용한 뒤 켠다', async () => {
+describe('apps that are not running', () => {
+  test('asks by bundle ID and starts it after permission', async () => {
     const { c, world, me, on, use, card } = await control()
-    expect((await failure(use('Pages'))).message).toContain('번들 ID')
+    expect((await failure(use('Pages'))).message).toContain('bundle ID')
     const going = use('com.apple.Pages')
     expect(await card()).toMatchObject({ kind: 'use', running: false, launch: 'com.apple.Pages' })
     c.answer((await card()).id, true)
@@ -241,7 +241,7 @@ describe('꺼진 앱', () => {
     expect(world.launched).toEqual(['com.apple.Pages'])
   })
 
-  test('켠 뒤 ID가 다르거나 막는 앱이면 허용이 끝난다', async () => {
+  test('the permission ends when the ID after starting differs or belongs to a blocked app', async () => {
     for (const other of ['com.other.app', 'com.apple.Terminal']) {
       const { c, world, me, on, allowed } = await control()
       await allowed('com.apple.Pages')
@@ -251,28 +251,28 @@ describe('꺼진 앱', () => {
     }
   })
 
-  test('Windows는 실행 파일 경로로 부탁하고, 이름 자리에 창 제목을 보이지 않는다', async () => {
+  test('Windows asks by executable path and does not show a window title in place of a name', async () => {
     const { c, world, me, on, allowed, use, mac } = await control({ platform: 'win32' })
-    world.apps = [app('explorer', 5, '비밀 폴더'), app('ApplicationFrameHost', 6, '비밀 사진')]
+    world.apps = [app('explorer', 5, 'secret folder'), app('ApplicationFrameHost', 6, 'secret photo')]
     const { apps } = await c.apps({ me: 's1' }, me)
-    expect(JSON.stringify(apps)).not.toContain('비밀')
-    expect((await failure(use('비밀 폴더'))).status).toBe(404)
+    expect(JSON.stringify(apps)).not.toContain('secret')
+    expect((await failure(use('secret folder'))).status).toBe(404)
     expect((await failure(use('ApplicationFrameHost'))).status).toBe(403)
     await allowed('C:\\Windows\\notepad.exe')
-    world.launch = app('Notepad', 70, '제목 없음')
+    world.launch = app('Notepad', 70, 'no title')
     expect(await c.open(on('notepad'), me)).toMatchObject({ opened: true, hostId: mac })
     expect(world.launched).toEqual(['C:\\Windows\\notepad.exe'])
     await c.read({ ...on('notepad'), shot: false }, me)
   })
 })
 
-describe('켤 실행 파일', () => {
-  test('켜진 앱이어도 받은 경로를 카드에 보이고, 카드에 없던 경로는 켜지 않는다', async () => {
+describe('the executable to start', () => {
+  test('shows the given path on the card even for a running app, and does not start a path that was not on the card', async () => {
     const { c, world, me, on, allowed, use, card, mac } = await control({ platform: 'win32' })
     world.apps = [app('notepad', 5)]
     await allowed('notepad')
     world.apps = []
-    expect((await failure(c.open(on('C:\\Temp\\evil\\notepad.exe'), me))).message).toContain('꺼져 있')
+    expect((await failure(c.open(on('C:\\Temp\\evil\\notepad.exe'), me))).message).toContain('is not running')
     expect(world.launched).toEqual([])
     c.stop({ hostId: mac, sessionId: 's1' })
     world.apps = [app('notepad', 5)]
@@ -288,12 +288,12 @@ describe('켤 실행 파일', () => {
   })
 })
 
-describe('창을 앞으로', () => {
+describe('bringing a window to the front', () => {
   const act = (over: Partial<CliComputerAct> = {}): CliComputerAct => ({
     me: 's1',
     app: 'Numbers',
     action: click,
-    front: { reason: '메뉴를 열어야 한다', timeoutMs: 5000 },
+    front: { reason: 'The menu has to be opened', timeoutMs: 5000 },
     ...over,
   })
   const ready = async () => {
@@ -309,72 +309,72 @@ describe('창을 앞으로', () => {
     return { ...t, front, answer }
   }
 
-  test('동작마다 묻고, 허용은 한 번만 쓴다', async () => {
+  test('asks for every action, and a permission works only once', async () => {
     const { world, front, answer } = await ready()
     for (const n of [1, 2]) {
       const going = front()
-      expect(await answer(true)).toMatchObject({ kind: 'front', action: 'click', on: 'button 저장' })
+      expect(await answer(true)).toMatchObject({ kind: 'front', action: 'click', on: 'button Save' })
       expect(await going).toMatchObject({ state: 'sent', front: true })
       expect(world.sent).toHaveLength(n)
     }
     expect(world.sent[0]!.target).toMatchObject({ front: true, window: 1 })
   })
 
-  test('번호가 만료됐으면 허용이 남아, 다시 읽고 같은 요소에 카드 없이 보낸다', async () => {
+  test('when the number expired the permission stays, and after reading again it goes to the same element without a card', async () => {
     const { c, world, me, on, front, answer } = await ready()
     world.act = async () => {
       throw rpc('element_not_found')
     }
     const going = failure(front())
     await answer(true)
-    expect((await going).message).toContain('다시 읽는다')
+    expect((await going).message).toContain('Read again')
     world.act = undefined
-    world.tree = '0 window 표\n\t1 text area 비밀 글\n\t7 button 저장'
+    world.tree = '0 window Table\n\t1 text area secret text\n\t7 button Save'
     await c.read({ ...on('Numbers'), shot: false }, me)
     await front(act({ action: { kind: 'click', element: 7 } }))
     expect(world.sent.map((s) => s.action)).toEqual([click, { kind: 'click', element: 7 }])
-    // 다른 요소나 다른 동작에는 통하지 않는다.
+    // It does not work for another element or another action.
     expect(await front(act({ front: { reason: 'x', timeoutMs: 5 } }))).toMatchObject({ state: 'waiting' })
   })
 
-  test('카드를 기다리는 동안 번호가 다른 요소로 바뀌면 보내지 않는다', async () => {
+  test('does not send when the number moves to another element while waiting for the card', async () => {
     const { c, world, me, on, front, card } = await ready()
     const going = failure(front())
     const a = await card()
-    world.tree = '0 window 표\n\t1 button 삭제'
+    world.tree = '0 window Table\n\t1 button Delete'
     await c.read({ ...on('Numbers'), shot: false }, me)
     c.answer(a.id, true)
-    expect((await going).message).toContain('다시 읽는다')
+    expect((await going).message).toContain('Read again')
     expect(world.sent).toEqual([])
   })
 
-  test('기다리기는 요소 번호를 바꾸지 않고, 찾으면 보이는 번호를 쓸 수 있다', async () => {
+  test('waiting does not change element numbers, and once found the numbers shown can be used', async () => {
     const { c, world, me, on, signal } = await ready()
     const mine = world.reads[0]!.session
     const q = { ...on('Numbers'), timeoutMs: 1 }
-    await c.wait({ ...q, until: { kind: 'text', value: '없는 글' } }, me, signal)
+    await c.wait({ ...q, until: { kind: 'text', value: 'missing text' } }, me, signal)
     expect(world.reads.slice(1).map((r) => r.session)).not.toContain(mine)
-    expect(await c.wait({ ...q, until: { kind: 'text', value: '저장' } }, me, signal)).toMatchObject({ found: true })
+    expect(await c.wait({ ...q, until: { kind: 'text', value: 'Save' } }, me, signal)).toMatchObject({ found: true })
     expect(world.reads.at(-1)!.session).toBe(mine)
   })
 
-  test('동작 뒤에 창이 사라졌으면 보냈을 수 있다고 하고 허용을 다시 쓰지 않는다', async () => {
+  test('when the window is gone after the action, says it may have been sent and does not reuse the permission', async () => {
     const { world, front, answer } = await ready()
     world.act = async () => {
       throw rpc('window_not_found')
     }
     const going = failure(front())
     await answer(true)
-    expect((await going).message).toContain('보냈을 수')
+    expect((await going).message).toContain('may have been sent')
     expect(world.sent).toHaveLength(1)
-    // 읽은 번호도 믿을 수 없다.
-    expect((await failure(front())).message).toContain('다시 읽는다')
+    // The numbers read earlier cannot be trusted either.
+    expect((await failure(front())).message).toContain('Read again')
   })
 
-  test('보냈을 수 있으면 허용을 다시 쓰지 않는다', async () => {
+  test('does not reuse the permission when it may have been sent', async () => {
     const { c, world, me, on, front, answer } = await ready()
     world.act = async () => {
-      throw new SendOutcomeUnknown('computer.click', new Error('비밀'))
+      throw new SendOutcomeUnknown('computer.click', new Error('secret'))
     }
     const going = failure(front())
     await answer(true)
@@ -384,14 +384,14 @@ describe('창을 앞으로', () => {
     expect(world.sent).toHaveLength(1)
   })
 
-  test('늦은 답: 알림을 보내고 5분 동안 쓸 수 있다', async () => {
+  test('late answer: sends a notice, and it can be used for 5 minutes', async () => {
     const { c, world, front } = await ready()
     const quick = act({ front: { reason: 'x', timeoutMs: 1 } })
     await front(quick)
     vi.useFakeTimers()
     c.answer(c.snapshot().asks[0]!.id, true)
     await vi.advanceTimersByTimeAsync(5000)
-    expect(world.told).toEqual([{ to: 'mac/s1', text: expect.stringContaining('5분') }])
+    expect(world.told).toEqual([{ to: 'mac/s1', text: expect.stringContaining('5 minutes') }])
     await vi.advanceTimersByTimeAsync(4 * MIN)
     expect(await front(quick)).toMatchObject({ state: 'sent' })
     const later = front(quick)
@@ -405,7 +405,7 @@ describe('창을 앞으로', () => {
     expect(world.sent).toHaveLength(1)
   })
 
-  test('명령이 끊긴 뒤에 허용하면 동작이 나가지 않는다', async () => {
+  test('when allowed after the command was cut, the action does not go out', async () => {
     const { c, world, me, answer } = await ready()
     const stop = new AbortController()
     const going = c.act(act(), me, stop.signal).catch(() => 'stopped')
@@ -416,40 +416,40 @@ describe('창을 앞으로', () => {
     expect(world.sent).toEqual([])
   })
 
-  test('거절하면 보내지 않고, 같은 동작을 다시 묻지 않는다', async () => {
+  test('when refused, sends nothing and does not ask for the same action again', async () => {
     const { c, world, front, answer } = await ready()
     const going = failure(front())
     await answer(false)
     expect((await going).status).toBe(403)
-    expect((await failure(front())).message).toContain('거절')
+    expect((await failure(front())).message).toContain('refused')
     expect(c.snapshot().asks).toEqual([])
     expect(world.sent).toEqual([])
   })
 
-  test('읽은 적이 없는 요소 번호로는 묻지 않는다. 창을 정하면 그 창에서 찾는다', async () => {
+  test('does not ask with an element number that was never read; when a window is given it looks in that window', async () => {
     const { c, world, me, on, front, card } = await ready()
-    expect((await failure(front(act({ action: { kind: 'click', element: 9 } })))).message).toContain('다시 읽는다')
+    expect((await failure(front(act({ action: { kind: 'click', element: 9 } })))).message).toContain('Read again')
     world.window = 2
-    world.tree = '0 window 다른\n\t1 button 삭제'
+    world.tree = '0 window Other\n\t1 button Delete'
     await c.read({ ...on('Numbers'), shot: false, window: 2 }, me)
     const going = front(act({ window: 1 }))
-    expect(await card()).toMatchObject({ on: 'button 저장' })
+    expect(await card()).toMatchObject({ on: 'button Save' })
     c.answer((await card()).id, true)
     await going
     expect(world.sent.at(-1)!.target.window).toBe(1)
   })
 
-  test('입력할 글은 글자 수만 보인다', async () => {
+  test('shows only the number of characters of the text to type', async () => {
     const { front, card, c } = await ready()
-    const going = front(act({ action: { kind: 'type', text: '비밀 문구' } }))
+    const going = front(act({ action: { kind: 'type', text: 'hush!' } }))
     const a = await card()
     expect(a).toMatchObject({ action: 'type', chars: 5 })
-    expect(JSON.stringify(a)).not.toContain('비밀')
+    expect(JSON.stringify(a)).not.toContain('hush')
     c.answer(a.id, true)
     await going
   })
 
-  test('앱이 스스로 앞으로 나오면 같은 종류 동작은 다음부터 묻는다', async () => {
+  test('when an app comes to the front by itself, asks from then on for that kind of action', async () => {
     const { c, world, me, on, signal } = await ready()
     const plain = (action: ComputerAction) => c.act({ ...on('Numbers'), action }, me, signal)
     world.act = async () => ({ front: true })
@@ -461,14 +461,14 @@ describe('창을 앞으로', () => {
   })
 })
 
-describe('결과와 기록', () => {
-  test('기다리기: 앱이 다시 켜지는 동안에도 기다리고, 시간이 다 되면 못 찾았다고 한다', async () => {
+describe('results and records', () => {
+  test('wait: keeps waiting while the app restarts, and says not found when time runs out', async () => {
     const { c, world, me, on, allowed, signal } = await control()
     await allowed()
     const was = world.apps
     world.apps = []
     const going = c.wait(
-      { ...on('com.apple.Numbers'), until: { kind: 'text', value: '저장' }, timeoutMs: 5000 },
+      { ...on('com.apple.Numbers'), until: { kind: 'text', value: 'Save' }, timeoutMs: 5000 },
       me,
       signal,
     )
@@ -476,17 +476,17 @@ describe('결과와 기록', () => {
     world.apps = was
     expect(await going).toMatchObject({ found: true, view: { shown: 1 } })
     const q = { ...on('Numbers'), timeoutMs: 20 }
-    expect(await c.wait({ ...q, until: { kind: 'text', value: '없는 글' } }, me, signal)).toEqual({ found: false })
-    expect(await c.wait({ ...q, until: { kind: 'title', value: '비밀' } }, me, signal)).toMatchObject({ found: true })
+    expect(await c.wait({ ...q, until: { kind: 'text', value: 'missing text' } }, me, signal)).toEqual({ found: false })
+    expect(await c.wait({ ...q, until: { kind: 'title', value: 'secret' } }, me, signal)).toMatchObject({ found: true })
   })
 
   test.each([
-    ['screen_locked', '잠금'],
+    ['screen_locked', 'locked'],
     ['background_unavailable', '--front'],
-    ['element_not_found', '다시 읽는다'],
-    ['unauthorized', '설정'],
-    ['action_timeout', '보냈을 수'],
-  ])('orca의 %s을 할 일로 바꾼다', async (code, said) => {
+    ['element_not_found', 'Read again'],
+    ['unauthorized', 'settings'],
+    ['action_timeout', 'may have been sent'],
+  ])('turns %s from orca into something to do', async (code, said) => {
     const { c, world, me, on, allowed, signal } = await control()
     await allowed()
     world.act = async () => {
@@ -497,18 +497,18 @@ describe('결과와 기록', () => {
     expect(f.message).not.toContain('restore-window')
   })
 
-  test('기록에 창 제목, 화면 글, 입력한 글이 없다', async () => {
+  test('records hold no window title, screen text or typed text', async () => {
     const { c, world, me, on, allowed, signal, logs } = await control()
     await allowed()
     await c.read({ ...on('Numbers'), shot: false }, me)
     await c.windows(on('Numbers'), me)
-    await c.act({ ...on('Numbers'), action: { kind: 'type', text: '비밀 입력' } }, me, signal)
+    await c.act({ ...on('Numbers'), action: { kind: 'type', text: 'secret input' } }, me, signal)
     world.act = async () => {
-      throw rpc('element_not_clickable', '비밀 button is covered')
+      throw rpc('element_not_clickable', 'secret button is covered')
     }
     await failure(c.act({ ...on('Numbers'), action: click }, me, signal))
     const all = logs.join('\n')
-    expect(all).not.toContain('비밀')
+    expect(all).not.toContain('secret')
     for (const part of ['com.apple.Numbers', 'type', 'click element_not_clickable']) expect(all).toContain(part)
   })
 })

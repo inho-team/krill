@@ -1,10 +1,11 @@
-import { exceptAssistant } from '@pitter/protocol'
+import { exceptAssistant, type Room } from '@pitter/protocol'
 import type { Lists } from './lists'
 import { spacesView, ticketsView, whoIs } from './views'
 
-export type JumpGroup = 'chats' | 'bots' | 'spaces' | 'terminals' | 'servers' | 'tickets' | 'actions'
+export type JumpGroup = 'rooms' | 'chats' | 'bots' | 'spaces' | 'terminals' | 'servers' | 'tickets' | 'actions'
 /** 골랐을 때 열 곳. 화면을 여는 일은 화면 쪽이 한다. */
 export type JumpTo =
+  | { kind: 'room'; id: string }
   | { kind: 'session'; hostId: string; sessionId: string }
   | { kind: 'bot'; memberId: string }
   | { kind: 'worktree'; hostId: string; worktreeId: string }
@@ -96,6 +97,16 @@ export function jumpItems(l: Lists, assistant: string, dms = false): JumpItem[] 
   )
   return [...chats, ...bots, ...spaces, ...terminals, ...tickets]
 }
+
+export const roomJumps = (rooms: Room[]): JumpItem[] =>
+  rooms.map((r) => ({
+    id: `room/${r.id}`,
+    group: 'rooms',
+    title: r.name,
+    detail: '',
+    keywords: `#${r.name}`,
+    to: { kind: 'room', id: r.id },
+  }))
 
 /** 모든 낱말이 든 것만 남긴다. 제목의 앞, 낱말의 앞, 그 밖의 순서이고 같으면 원래 순서다(컴퓨터의 빠른 이동과 같다). */
 export function findJumps(items: JumpItem[], query: string): JumpItem[] {

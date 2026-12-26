@@ -10,7 +10,7 @@ import './files.css'
 
 const CodeEditor = lazy(() => import('../git/CodeEditor.js'))
 
-/** 저장한 서버의 글 파일. 서버에 저절로 쓰지 않도록 자동 저장 설정은 따르지 않는다. */
+/** A text file on a saved server. Ignores the auto-save setting so it never writes to the server by itself. */
 export function RemoteFileView({ store, tab }: { store: PitterStore; tab: RemoteFileTab }) {
   const { t } = useI18n()
   const failure = useFailureText()
@@ -22,7 +22,7 @@ export function RemoteFileView({ store, tab }: { store: PitterStore; tab: Remote
   const [turn, setTurn] = useState(0)
   const opened = !!draft
   useEffect(() => {
-    // 창의 폭을 바꿔 다시 그려도 적던 글을 지킨다.
+    // Keeps typed text even when a window width change redraws it.
     if (opened) return
     let live = true
     store

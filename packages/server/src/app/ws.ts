@@ -33,22 +33,22 @@ import { isPitterTerminal, isSshTerminal } from '../shared/terminal-id.js'
 import { screenSocket } from '../computer/screen-ws.js'
 export type { WsOptions, WsIdentity } from './ws-options.js'
 
-/** 로컬 창: 쿼리의 세션 토큰. */
+/** Local window: the session token in the query. */
 export const sessionTokenAuth =
   (token: string) =>
   (_req: IncomingMessage, url: URL): WsIdentity | undefined =>
     sameToken(url.searchParams.get('token') ?? undefined, token) ? { kind: 'local' } : undefined
 
 /**
- * /api/v1/ws, /api/v1/device-ws, /api/v1/browser-ws, /api/v1/screen-ws 업그레이드를 받는다. 네 경로 모두
- * 인증(로컬 토큰 또는 기기 쿠키)과 Origin(브라우저가 보낼 때)을 같은 방식으로 확인하고, 기기를 해제하면 모두 4401로 끊는다.
+ * Accepts upgrades on /api/v1/ws, /api/v1/device-ws, /api/v1/browser-ws and /api/v1/screen-ws. All four routes
+ * check authentication (local token or device cookie) and Origin (when a browser sends it) the same way, and all are closed with 4401 when the device is revoked.
  */
 export function createWsHandler(opts: WsOptions) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
-  // 기기를 해제하면 그 기기의 열린 화면을 끊는다.
+  // Revoking a device disconnects its open screens.
   const deviceSockets = new Map<string, Set<WebSocket>>()
 
-  // 화면마다 이어 준 데몬 연결. 해제하면 웹이 닫기에 답하기를 기다리지 않고 끊는다.
+  // Daemon connections made for each screen. On revoke, cut them without waiting for the web side to answer the close.
   const daemonScreens = new WeakMap<WebSocket, WebSocket>()
 
   const reject = (socket: Duplex, status: number, text: string) => {
@@ -67,11 +67,11 @@ export function createWsHandler(opts: WsOptions) {
     if (!who) return reject(socket, 401, 'Unauthorized')
     const origin = req.headers.origin
     if (origin !== undefined && !opts.allowedOrigins().includes(origin)) {
-      opts.log(`WebSocket 거절: 다른 출처 ${origin}`)
+      opts.log(`WebSocket refused: other origin ${origin}`)
       return reject(socket, 403, 'Forbidden')
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      // 너무 큰 메시지나 깨진 프레임은 이 연결만 끊는다(ws가 닫는다). 듣지 않으면 서버 전체에 예외가 난다.
+      // An oversized message or broken frame closes only this connection (ws closes it). Without a listener it would raise an exception for the whole server.
       ws.on('error', () => undefined)
       if (who.kind === 'device') {
         const set = deviceSockets.get(who.id) ?? new Set()
@@ -100,15 +100,15 @@ export function createWsHandler(opts: WsOptions) {
     })
   }
 
-  // 해제한 기기의 소켓. 닫기가 끝나기 전에 온 메시지도 받지 않는다.
+  // Socket of a revoked device. Messages that arrive before the close completes are not accepted either.
   const revoked = new WeakSet<WebSocket>()
 
   const session = (ws: WebSocket, who: WsIdentity) => {
-    // 등록한 기기는 화면 폭과 상관없이 늘 폰으로 붙는다(데스크톱 viewport를 움직이지 않게).
+    // A registered device always attaches as a phone regardless of screen width (so it does not move the desktop viewport).
     const device = who.kind === 'device'
-    // 이 화면이 폰으로 붙인 터미널. 폰 크기가 풀린 뒤에도 그 크기 변경을 데스크톱 viewport로 보내지 않는다.
+    // Terminals this screen attached as a phone. Even after phone size is released, their size changes are not sent to the desktop viewport.
     const phoneTerms = new Set<string>()
-    // 터미널마다 attach 세대. attach가 기다리는 사이 detach·끊김이 오면 늦게 끝난 attach를 버린다.
+    // Attach generation per terminal. If a detach or disconnect arrives while an attach is waiting, the late attach is dropped.
     const attachGen = new Map<string, number>()
     let closed = false
     const send = (m: ServerMessage) => {
@@ -174,12 +174,12 @@ export function createWsHandler(opts: WsOptions) {
     opts.connections?.on('changed', onConnections)
     const onTransfers = () => send({ v: 1, type: 'transfers.changed' })
     opts.transfers?.on('changed', onTransfers)
-    // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
+    // Send the device's connection state before the empty session list caused by unsubscribing.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
     opts.watcher.on('agents', onAgents)
     onHosts(opts.hosts.summaries())
-    // 다시 붙은 화면도 끊긴 동안 바뀐 팀·팀원을 받는다.
+    // A reattached screen also gets the teams and members that changed while it was disconnected.
     onTeams(opts.teams.snapshot())
     onTickets(opts.tickets.snapshot())
     onNotes(opts.notes.snapshot())
@@ -199,7 +199,7 @@ export function createWsHandler(opts: WsOptions) {
       send({ v: 1, type: 'error', ...(reqId ? { reqId } : {}), ...body })
     }
 
-    // 네트워크 단절로 닫힘 이벤트가 오지 않는 연결도 정리한다.
+    // Also clean up connections whose close event never arrives because the network was cut.
     let alive = true
     ws.on('pong', () => {
       alive = true
@@ -220,16 +220,17 @@ export function createWsHandler(opts: WsOptions) {
         if (!r.success) throw new Error(r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; '))
         parsed = r.data
       } catch (e) {
-        send({ v: 1, type: 'error', code: 'bad_request', message: `모르는 메시지: ${(e as Error).message}` })
+        send({ v: 1, type: 'error', code: 'bad_request', message: `Unknown message: ${(e as Error).message}` })
         return
       }
       void handle(parsed).catch((e) => fail(e, 'reqId' in parsed ? parsed.reqId : undefined))
     })
 
     const handle = async (m: ClientMessage) => {
-      // 폰 크기 알림에 터미널 id가 실려 가므로, id를 안다고 운영 서버에 붙게 두지 않는다.
+      // Phone-size notices carry the terminal id, so knowing the id must not be enough to attach to a production server.
       if (device && 'terminalId' in m && m.terminalId && isSshTerminal(m.terminalId))
-        if (!opts.connections?.allows(m.terminalId, who.id)) throw new Error('관리 잠금을 풀고 여는 터미널이다.')
+        if (!opts.connections?.allows(m.terminalId, who.id))
+          throw new Error('This terminal opens only after the admin lock is opened.')
       switch (m.type) {
         case 'terminal.watchChat':
           return watches.start(m)
@@ -237,7 +238,7 @@ export function createWsHandler(opts: WsOptions) {
           return watches.stop(m, m.watchId)
         case 'terminal.chat': {
           const { hostId, terminalId, reqId, action } = m
-          // 화면에서 응답을 기다리는 시간이 지난 뒤에는 새 입력을 시작하지 않는다.
+          // Once the screen has given up waiting for a response, do not start new input.
           const deadline = Date.now() + (action.kind === 'send' && action.files?.length ? 295000 : 55000)
           const key = hostId + '\u0000' + terminalId
           const generation = attachGen.get(key)
@@ -261,30 +262,30 @@ export function createWsHandler(opts: WsOptions) {
         }
         case 'terminal.quick': {
           const { hostId, reqId, add, change } = m
-          if (add && change) throw new Error('한 번에 한 명령만 변경할 수 있습니다.')
+          if (add && change) throw new Error('Only one command can be changed at a time.')
           const conn = opts.hosts.connection(hostId)
           const commands = await opts.deps.quickCommands(conn, add, change)
-          if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
+          if (opts.hosts.connection(hostId) !== conn) throw new Error('The connection changed.')
           send({ v: 1, type: 'terminal.quickResult', hostId, reqId, commands })
           return
         }
         case 'terminal.buffer': {
           const { hostId, terminalId, reqId, action } = m
           if (isPitterTerminal(terminalId) || !opts.relay.attached(viewer, hostId, terminalId))
-            throw new Error('연결된 Orca 터미널이 아닙니다.')
+            throw new Error('This is not a connected Orca terminal.')
           const conn = opts.hosts.connection(hostId)
           await opts.deps.changeTerminalBuffer(conn, terminalId, action)
-          if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
+          if (opts.hosts.connection(hostId) !== conn) throw new Error('The connection changed.')
           await opts.relay.refresh(hostId, terminalId, 'buffer')
           send({ v: 1, type: 'terminal.bufferDone', reqId, hostId, terminalId })
           return
         }
         case 'terminal.setPaneTitle': {
           const { reqId, hostId, terminalId } = m
-          if (isPitterTerminal(terminalId)) throw new Error('이 터미널에는 제목을 지정할 수 없습니다.')
+          if (isPitterTerminal(terminalId)) throw new Error('This terminal cannot be given a title.')
           const conn = opts.hosts.connection(hostId)
           const title = await opts.deps.setPaneTitle(conn, terminalId, m.title)
-          if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
+          if (opts.hosts.connection(hostId) !== conn) throw new Error('The connection changed.')
           send({ v: 1, type: 'terminal.paneTitle', reqId, hostId, terminalId, title })
           return
         }
@@ -302,7 +303,7 @@ export function createWsHandler(opts: WsOptions) {
           else phoneTerms.delete(k)
           const daemon = isPitterTerminal(m.terminalId)
           if (daemon) {
-            // 데몬의 스냅샷은 그때 크기로 온다. 크기를 먼저 맞추고 붙는다.
+            // The daemon's snapshot comes at the size of that moment. Match the size first, then attach.
             if (phone) await opts.phoneFit.attach(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
             else await opts.terminals.viewport(m.hostId, m.terminalId, m.cols, m.rows)
             if (closed || attachGen.get(k) !== gen) return
@@ -411,12 +412,12 @@ export function createWsHandler(opts: WsOptions) {
         revoked.add(ws)
         ws.close(4401, 'device revoked')
         daemonScreens.get(ws)?.terminate()
-        // 닫기에 답하지 않는 클라이언트는 곧 끊는다(ws 기본 30초를 기다리지 않는다).
+        // Soon disconnect clients that do not answer the close (do not wait for the ws default of 30 seconds).
         setTimeout(() => ws.terminate(), 1000).unref()
       }
       deviceSockets.delete(id)
     },
-    // 열린 화면 소켓도 끊는다(ws 서버 close는 연결된 클라이언트를 닫지 않는다).
+    // Disconnect open screen sockets too (closing the ws server does not close connected clients).
     close: () => {
       for (const c of wss.clients) c.terminate()
       wss.close()

@@ -2,9 +2,9 @@ import { beforeAll, expect, test } from 'vitest'
 import { orcaMachine, type OrcaConnection } from '../src/index.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 
-// 상태 줄이 쓰는 읽기 전용 RPC만 확인한다. 프로세스를 끝내거나 CLI를 올리지 않는다.
+// Checks only the read-only RPCs used by the status bar. Does not end processes or update CLIs.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 let conn: OrcaConnection
 beforeAll(() => {
   prepareDevHome()
@@ -21,6 +21,6 @@ test('ports, resources and update checks match the shapes Pitter reads', async (
 }, 180_000)
 
 test('orca refuses to stop a process that does not own the port', async () => {
-  // 이 시험 프로세스는 1번 포트를 열지 않았으므로 orca가 거절한다.
+  // This test process did not open port 1, so orca refuses.
   expect(await orcaMachine.stopPort(conn, { pid: 2 ** 30, port: 1 })).toMatchObject({ state: 'refused' })
 })

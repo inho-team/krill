@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import {
   ClientMessage,
+  botIcon,
+  BOT_ICON_COUNT,
+  memberLabel,
   composeFirstMessage,
   DEFAULT_PERSONALITY,
   MemberInput,
@@ -107,4 +110,25 @@ describe('member status', () => {
       ].join('\n'),
     )
   })
+})
+
+test('봇 이름 뒤에는 비어 있지 않은 역할만 표시한다', () => {
+  expect(memberLabel({ name: '홍길동', role: '영상 제작' })).toBe('홍길동 - 영상 제작')
+  expect(memberLabel({ name: '홍길동', role: ' ' })).toBe('홍길동')
+})
+
+test('기본 아이콘 100개와 추가 배색이 서로 다르다', () => {
+  expect(BOT_ICON_COUNT).toBe(100)
+  const drawings = Array.from({ length: 200 }, (_, i) => JSON.stringify(botIcon(i)))
+  expect(new Set(drawings).size).toBe(200)
+})
+
+test('아이콘은 전신 캐릭터의 얼굴 영역을 그대로 쓴다', () => {
+  for (let i = 0; i < BOT_ICON_COUNT; i++) {
+    const full = botIcon(i, 'full')
+    const face = botIcon(i)
+    expect(full).toContain('viewBox="0 0 128 212"')
+    expect(face).toContain('viewBox="4 0 120 120"')
+    expect(face).toContain(full.slice(full.indexOf('<g id="character">'), -6))
+  }
 })

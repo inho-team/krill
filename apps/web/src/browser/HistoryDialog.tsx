@@ -9,7 +9,7 @@ import './browser.css'
 
 const LIMIT = 300
 
-/** 내 탭의 방문 기록. 날짜별로 묶고 검색하면 맞는 순서로 보인다. */
+/** Browsing history of my tabs. Grouped by date; searching shows matches in ranked order. */
 export function HistoryDialog({
   api,
   onOpen,

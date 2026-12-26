@@ -1,5 +1,5 @@
-// 적합성 시험용 기기 저장(서버의 krill.db와 따로). ~/.krill-dev/conformance-hosts.json, 파일 0600·폴더 0700.
-// 페어링 코드는 orca pair 출력에서 바로 넘기고 어디에도 쓰지 않는다.
+// Device storage for conformance tests (separate from the server's krill.db). ~/.krill-dev/conformance-hosts.json, file 0600, folder 0700.
+// The pairing code is passed straight from the orca pair output and is not written anywhere.
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -28,11 +28,11 @@ export function prepareDevHome(): void {
 
 export function loadDevHost(name: string): OrcaConnection {
   const host = readHosts()[name]
-  if (!host) throw new Error(`적합성 시험 기기 '${name}'가 없다. pair-dev로 먼저 페어링한다.`)
+  if (!host) throw new Error(`There is no conformance test device '${name}'. Pair it first with pair-dev.`)
   return host.connection
 }
 
-/** orca pair를 (필요하면 ssh로) 실행해 받은 코드로 바로 페어링하고 저장한다. */
+/** Runs orca pair (through ssh if needed), pairs right away with the received code and saves. */
 export async function pairDevHost(name: string, address: string, ssh?: string): Promise<{ deviceId?: string }> {
   const args = ['pair', '--address', address, '--json']
   const out = ssh
@@ -42,14 +42,14 @@ export async function pairDevHost(name: string, address: string, ssh?: string): 
 }
 
 /**
- * `orca pair --json` 출력으로 페어링하고 저장한다. ssh가 없는 기기는 그 기기의 orca 터미널에서
- * 받은 출력을 표준 입력으로 넘긴다(pair-dev.ts --stdin). 코드는 출력하지 않는다.
+ * Pairs from `orca pair --json` output and saves. For devices without ssh, pass the output received in that device's orca terminal
+ * through standard input (pair-dev.ts --stdin). The code is not printed.
  */
 export async function savePairing(name: string, pairJson: string): Promise<{ deviceId?: string }> {
   prepareDevHome()
   const parsed = JSON.parse(pairJson) as { result?: { pairingUrl?: string; deviceId?: string } }
   const code = parsed.result?.pairingUrl
-  if (!code) throw new Error('orca pair 출력에 pairingUrl이 없다.')
+  if (!code) throw new Error('The orca pair output has no pairingUrl.')
   const { connection } = await pairFromCode(code)
   const hosts = readHosts()
   const deviceId = parsed.result?.deviceId

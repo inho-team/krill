@@ -15,12 +15,12 @@ afterEach(() => {
 
 test.each([
   [1440, { left: 280, right: 360 }, { left: 280, right: 360 }],
-  // 좁아지면 가운데 560을 남기도록 오른쪽부터 줄인다.
+  // When it narrows, shrinks the right side first to leave 560 in the center.
   [1180, { left: 280, right: 360 }, { left: 280, right: 290 }],
   [1160, { left: 480, right: 720 }, { left: 270, right: 280 }],
   [900, { left: 480, right: 360 }, { left: 291, right: 360 }],
   [2400, { left: 9999, right: 1 }, { left: 480, right: 280 }],
-])('폭 %i에서 패널 폭을 맞춘다', (vw, want, got) => expect(fitWidths(want, vw)).toEqual(got))
+])('fits the panel widths at width %i', (vw, want, got) => expect(fitWidths(want, vw)).toEqual(got))
 
 async function rig(width = 1440) {
   window.innerWidth = width
@@ -42,12 +42,12 @@ const drag = (el: HTMLElement, dx: number) => {
   fireEvent.pointerUp(el, { pointerId: 1 })
 }
 
-test('끌면 바뀌고, 다시 열어도 그 폭이고, 두 번 누르면 처음 폭이다', async () => {
+test('dragging changes it, reopening keeps it, and a double click restores the initial width', async () => {
   const r = await rig()
   drag(left(), 60)
   drag(right(), -40)
   expect([now(left()), now(right())]).toEqual([340, 400])
-  // 손을 뗀 뒤의 움직임은 무시한다.
+  // Ignores movement after release.
   fireEvent.pointerMove(left(), { pointerId: 1, clientX: 900 })
   expect(now(left())).toBe(340)
   r.unmount()
@@ -57,7 +57,7 @@ test('끌면 바뀌고, 다시 열어도 그 폭이고, 두 번 누르면 처음
   expect(now(left())).toBe(280)
 })
 
-test('너무 좁거나 넓게는 안 되고, 한쪽을 넓혀도 다른 쪽은 그대로다', async () => {
+test('it cannot get too narrow or too wide, and widening one side leaves the other alone', async () => {
   await rig()
   drag(left(), -900)
   expect(now(left())).toBe(220)
@@ -66,7 +66,7 @@ test('너무 좁거나 넓게는 안 되고, 한쪽을 넓혀도 다른 쪽은 �
   expect(now(left())).toBe(220)
 })
 
-test('화살표 키로 바꾸고, 서랍일 때는 손잡이가 없다', async () => {
+test('arrow keys change it, and there is no handle in a drawer', async () => {
   const r = await rig()
   fireEvent.keyDown(left(), { key: 'ArrowRight' })
   fireEvent.keyDown(right(), { key: 'ArrowRight' })
@@ -76,7 +76,7 @@ test('화살표 키로 바꾸고, 서랍일 때는 손잡이가 없다', async (
   expect(screen.queryByRole('separator')).toBeNull()
 })
 
-test('저장한 값이 깨져 있으면 처음 폭을 쓴다', async () => {
+test('uses the initial width when the saved value is damaged', async () => {
   localStorage.setItem('pitter.panelWidths', '{"left":"x"')
   await rig()
   expect([now(left()), now(right())]).toEqual([280, 360])

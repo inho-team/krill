@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { cacheCountdown, trackPromptIdle, earliestPromptIdle } from '../src/api/prompt-cache.js'
 import { summary } from './fake-client.js'
 const now = 1_790_000_000_000
-test('Claude가 작업을 마칠 때 시작하고 제목 변경과 중복 통지는 무시한다', () => {
+test('starts when Claude finishes work and ignores title changes and duplicate notices', () => {
   const fresh = summary({ lastMessage: '', updatedAt: now, terminalId: 's1' })
   expect(earliestPromptIdle(trackPromptIdle([], [fresh], now))).toBeUndefined()
   const busy = { ...fresh, status: 'working' as const }
@@ -15,7 +15,7 @@ test('Claude가 작업을 마칠 때 시작하고 제목 변경과 중복 통지
   expect(earliestPromptIdle(trackPromptIdle(next, [fresh], now + 700))).toBe(now + 700)
   expect(trackPromptIdle(next, [], now + 800)).toEqual([])
 })
-test('복원한 세션은 답변과 시각을 확인하고 워크트리에서 가장 먼저 만료되는 시간을 고른다', () => {
+test('a restored session checks the answer and time, and picks the earliest expiry in the worktree', () => {
   const restored = trackPromptIdle(
     [],
     [
@@ -32,7 +32,7 @@ test('복원한 세션은 답변과 시각을 확인하고 워크트리에서 �
   expect(earliestPromptIdle(restored)).toBe(now - 20)
   expect(earliestPromptIdle(restored.map((s) => ({ ...s, status: 'unknown' })))).toBeUndefined()
 })
-test('분 경계에서 남은 초를 올림하고 1분 경고와 만료를 구분한다', () => {
+test('rounds remaining seconds up at minute boundaries and separates the 1-minute warning from expiry', () => {
   expect(cacheCountdown(3_600_000)).toEqual({ state: 'active', label: '60:00' })
   expect(cacheCountdown(60_001)).toEqual({ state: 'active', label: '1:01' })
   expect(cacheCountdown(60_000)).toEqual({ state: 'warning', label: '1:00' })

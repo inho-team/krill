@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { dueToRest, memoryCritical } from '../src/browser-rest.js'
 
-test('정한 시간이 지난 탭을 내리고, 메모리가 모자라면 가장 오래된 것 하나를 더 내린다', () => {
+test('unloads tabs past the set time, and one more, the oldest, when memory is low', () => {
   const hidden = new Map([
     ['a', 9],
     ['b', 60],
@@ -14,7 +14,7 @@ test('정한 시간이 지난 탭을 내리고, 메모리가 모자라면 가장
   expect(dueToRest(hidden, 0, true)).toEqual([])
 })
 
-test('읽지 못한 메모리는 모자란 것으로 보지 않는다', () => {
+test('memory that cannot be read does not count as low', () => {
   const mib = 1024
   expect(memoryCritical('darwin', { free: 100 * mib, fileBacked: 600 * mib, swapTotal: 0, swapFree: 0 })).toBe(true)
   expect(memoryCritical('darwin', { free: 100 * mib, swapTotal: 0, swapFree: 0 })).toBe(false)

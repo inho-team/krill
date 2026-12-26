@@ -20,14 +20,14 @@ import { fakeOrca } from './fake-orca.js'
 import { screen, TOKEN } from './helpers.js'
 import { from } from './cli-fixture.js'
 
-const WAIT = { reason: '표 정리', timeoutMs: 20 }
+const WAIT = { reason: 'tidy the table', timeoutMs: 20 }
 const PATHS = [
   ['/computer/apps', {}],
   ['/computer/use', { app: 'Numbers', ...WAIT }],
   ['/computer/open', { app: 'Numbers' }],
   ['/computer/windows', { app: 'Numbers' }],
   ['/computer/read', { app: 'Numbers', shot: false }],
-  ['/computer/wait', { app: 'Numbers', until: { kind: 'text', value: '저장' }, timeoutMs: 20 }],
+  ['/computer/wait', { app: 'Numbers', until: { kind: 'text', value: 'Save' }, timeoutMs: 20 }],
   ['/computer/act', { app: 'Numbers', action: { kind: 'click', element: 1 } }],
 ] as const
 
@@ -46,7 +46,7 @@ async function routes() {
   return { ...t, call }
 }
 
-test('명령 경로로 부탁하고 읽고 조작한다', async () => {
+test('asks, reads and controls through the command routes', async () => {
   const t = await routes()
   const me = { me: 's1' }
   expect((await t.call<CliComputerUsed>('local', '/computer/use', { ...me, app: 'Numbers', ...WAIT })).body.state).toBe(
@@ -57,25 +57,25 @@ test('명령 경로로 부탁하고 읽고 조작한다', async () => {
   const acted = await t.call<CliComputerActed>('local', '/computer/act', {
     ...me,
     app: 'Numbers',
-    action: { kind: 'set', element: 2, text: '새 값' },
+    action: { kind: 'set', element: 2, text: 'new value' },
   })
   expect(acted.body).toMatchObject({ state: 'sent', verified: true })
-  expect(t.world.sent.at(-1)!.action).toEqual({ kind: 'set', element: 2, text: '새 값' })
+  expect(t.world.sent.at(-1)!.action).toEqual({ kind: 'set', element: 2, text: 'new value' })
 })
 
-test('막힌 기기는 다른 기기의 앱을 볼 수도 만질 수도 없고, 푼 기기는 된다', async () => {
+test('a blocked device can neither see nor touch apps on another device, and an allowed one can', async () => {
   const t = await routes()
   for (const [path, body] of PATHS) {
     const r = await t.call('kept', path, { me: 's3', host: 'mac', ...body })
     expect(r.status, path).toBe(403)
-    expect(r.body.message).toContain('자기 기기에서만')
+    expect(r.body.message).toContain('only on the device itself')
   }
   expect(t.c.snapshot().asks).toEqual([])
   for (const by of ['kept', 'free']) expect((await t.call(by, '/computer/apps', { me: 's3' })).status, by).toBe(200)
   expect((await t.call('free', '/computer/apps', { me: 's3', host: 'mac' })).status).toBe(200)
 })
 
-test('모르는 값은 400, 허용이 없으면 403', async () => {
+test('400 for an unknown value, 403 without permission', async () => {
   const t = await routes()
   const bad = { me: 's1', app: 'Numbers', action: { kind: 'click', element: 1 }, sneaky: true }
   expect((await t.call('local', '/computer/act', bad)).status).toBe(400)
@@ -91,7 +91,7 @@ afterEach(async () => {
   close = undefined
 })
 
-/** 채팅 s1이 열린 이 컴퓨터와, 등록한 폰. */
+/** This computer, where chat s1 is open, and a registered phone. */
 async function server() {
   const dataDir = mkdtempSync(join(tmpdir(), 'krill-computer-'))
   const conn = { endpoint: 'ws://x/0', hostPublicKeyB64: 'k', pairedDeviceId: 'd' }
@@ -133,7 +133,7 @@ async function server() {
         worktreeId: 'w',
         agent: 'claude',
         status: 'working' as const,
-        title: '표 정리 채팅',
+        title: 'Table chat',
         updatedAt: 1,
       })),
     )
@@ -151,13 +151,13 @@ async function server() {
     ask<T>(ext, method, path, body, { cookie, ...headers })
   const cli = <T = { message: string }>(path: string, body: object) => ui<T>('POST', `/cli/v1${path}`, body, cliToken)
   const want = (timeoutMs = 20) =>
-    cli<CliComputerUsed>('/computer/use', { me: 's1', app: 'Numbers', reason: '표 정리', timeoutMs })
+    cli<CliComputerUsed>('/computer/use', { me: 's1', app: 'Numbers', reason: 'tidy the table', timeoutMs })
   return { s, fake, ui, phone, cli, want, cliToken, hostId, ext, cookie, agents }
 }
 
 const latest = (w: { ofType(t: 'computer.changed'): ComputerSnapshot[] }) => w.ofType('computer.changed').at(-1)
 
-test('설정에서 켜고, 카드는 화면과 폰에 가고, 폰에서 답한다. 명령 토큰으로는 답할 수 없다', async () => {
+test('turned on in settings, the card goes to the screen and the phone and is answered on the phone; the command token cannot answer', async () => {
   const t = await server()
   const path = `/api/v1/hosts/${t.hostId}/computer`
   expect((await t.ui<HostComputer>('GET', path)).body).toEqual({ on: false })
@@ -176,7 +176,7 @@ test('설정에서 켜고, 카드는 화면과 폰에 가고, 폰에서 답한�
   const going = t.want(5000)
   const ask = await vi.waitFor(() => {
     const a = latest(w)?.asks[0]
-    if (!a) throw new Error('카드가 없다')
+    if (!a) throw new Error('no card')
     return a
   })
   expect(ask).toMatchObject({ kind: 'use', app: { name: 'Numbers' }, session: { hostId: t.hostId, sessionId: 's1' } })
@@ -196,12 +196,12 @@ test('설정에서 켜고, 카드는 화면과 폰에 가고, 폰에서 답한�
   await vi.waitFor(() => expect(latest(w)).toMatchObject({ asks: [], uses: [] }))
   const r = await t.cli('/computer/read', { me: 's1', app: 'Numbers', shot: false })
   expect(r).toMatchObject({ status: 403 })
-  expect(r.body.message).toContain('멈췄다')
+  expect(r.body.message).toContain('stopped')
   w.ws.close()
   p.close()
 })
 
-test('거절한 것을 화면에서 허용으로 바꾼다', async () => {
+test('a refusal is changed to allowed on the screen', async () => {
   const t = await server()
   await t.ui('POST', `/api/v1/hosts/${t.hostId}/computer`, {})
   const w = await screen(t.s.url)
@@ -216,7 +216,7 @@ test('거절한 것을 화면에서 허용으로 바꾼다', async () => {
   w.ws.close()
 })
 
-test('폰에서는 잠금을 풀어야 기기 스위치를 보고 바꾼다', async () => {
+test('a phone has to open the lock to see and change the device switch', async () => {
   const t = await server()
   const path = `/api/v1/hosts/${t.hostId}/computer`
   for (const m of ['GET', 'POST', 'DELETE'])
@@ -235,7 +235,7 @@ test('폰에서는 잠금을 풀어야 기기 스위치를 보고 바꾼다', as
   expect(await t.phone('GET', path, undefined, unlocked)).toEqual({ status: 200, body: { on: false } })
 })
 
-test('설정 오류는 코드로 알리고, 끄면 허용이 끝난다', async () => {
+test('a settings error is told by code, and turning it off ends the permission', async () => {
   const t = await server()
   const path = `/api/v1/hosts/${t.hostId}/computer`
   expect((await t.ui('GET', '/api/v1/hosts/none/computer')).status).toBe(404)
@@ -249,7 +249,7 @@ test('설정 오류는 코드로 알리고, 끄면 허용이 끝난다', async (
   w.ws.close()
 })
 
-test('채팅을 닫으면 카드가 사라지고, 바뀐 것이 없으면 다시 보내지 않는다', async () => {
+test('closing the chat removes the card, and nothing is sent again when nothing changed', async () => {
   const t = await server()
   await t.ui('POST', `/api/v1/hosts/${t.hostId}/computer`, {})
   const w = await screen(t.s.url)
@@ -264,7 +264,7 @@ test('채팅을 닫으면 카드가 사라지고, 바뀐 것이 없으면 다시
   w.ws.close()
 })
 
-test('카드마다 알림 한 번, 누르면 열 채팅을 담는다', async () => {
+test('one alert per card, holding the chat to open when tapped', async () => {
   const t = await server()
   await t.ui('POST', `/api/v1/hosts/${t.hostId}/computer`, {})
   const w = await screen(t.s.url)
@@ -273,10 +273,10 @@ test('카드마다 알림 한 번, 누르면 열 채팅을 담는다', async () 
   await vi.waitFor(() => expect(w.ofType('alert')).toHaveLength(1))
   expect(w.ofType('alert')[0]!.alert).toMatchObject({
     kind: 'needsYou',
-    name: '표 정리 채팅',
+    name: 'Table chat',
     ask: 'use',
     chat: { hostId: t.hostId, sessionId: 's1' },
   })
-  expect(JSON.stringify(w.ofType('alert'))).not.toContain('"표 정리"')
+  expect(JSON.stringify(w.ofType('alert'))).not.toContain('"tidy the table"')
   w.ws.close()
 })

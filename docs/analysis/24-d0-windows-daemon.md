@@ -1,117 +1,117 @@
-# D0 Windows 데몬 시험 결과
+# D0 Windows daemon trial results
 
-- 날짜: 2026-12-19
-- 설계: [Windows 터미널 데몬 설계](../superpowers/specs/2026-12-19-krill-daemon-design.md), 계획: [D0 계획](../superpowers/plans/2026-12-19-krill-daemon-d0.md)
-- 시험 코드: `spikes/d0-daemon/`, 결과 원본: `spikes/d0-daemon/observed/windows-gates.jsonl`
-- 환경: Windows 11 빌드 26300.10251(x64, 메모리 16GB), Windows PowerShell 5.1, 관리자 권한 없음, 스마트 앱 컨트롤 켜짐
+- Date: 2026-12-19
+- Design: [Windows terminal daemon design](../superpowers/specs/2026-12-19-krill-daemon-design.md), plan: [D0 plan](../superpowers/plans/2026-12-19-krill-daemon-d0.md)
+- Trial code: `spikes/d0-daemon/`, raw results: `spikes/d0-daemon/observed/windows-gates.jsonl`
+- Environment: Windows 11 build 26300.10251 (x64, 16GB memory), Windows PowerShell 5.1, no administrator rights, Smart App Control on
 
-## 판정
+## Verdict
 
-**A안(TypeScript 데몬 + orca Rust 호스트)으로 간다.** 설계 8절의 관문 6개가 orca 1.4.314의 서명된 호스트에서 모두 통과했다. 조건이 두 가지 있다.
+**We go with option A (TypeScript daemon + orca Rust host).** All 6 gates in design section 8 passed with the signed host from orca 1.4.314. There are two conditions.
 
-1. **서명된 호스트가 필요하다.** 직접 빌드한 호스트는 스마트 앱 컨트롤이 막았다.
-2. **데몬을 orca 터미널 안에서 시작하면 안 된다.** 그 터미널을 닫으면 데몬, 호스트, 셸이 함께 끝났다.
+1. **A signed host is required.** Smart App Control blocked a host we built ourselves.
+2. **The daemon must not be started inside an orca terminal.** Closing that terminal ended the daemon, the host and the shell together.
 
-## 관문 결과
+## Gate results
 
-| 설계 관문 | 시험 | 결과 |
+| Design gate | Test | Result |
 | --- | --- | --- |
-| 1. 데몬 강제 종료 뒤 다시 붙기 | `reattach` | 통과. 같은 PID, 끊긴 동안의 출력이 한 번만 옴, 입력 됨 |
-| 2. 시작한 프로그램이 끝나도 생존 | `launcher-exit` | 통과. 단, orca 터미널 닫기는 아래 참고 |
-| 3. 새 버전 폴더로 바꿔도 다시 붙기 | `swap-version` | 통과. 같은 PID |
-| 4. 첫 프롬프트 2초 이내 | `first-prompt` | 통과. 10번 중 최대 1,582ms |
-| 5. 한글과 Ctrl+C | `korean`, `ctrl-c` | 통과. 직접 출력, 파이프, 한글 폴더. Ctrl+C 412ms(`Start-Sleep`), 365ms(외부 프로그램) |
-| 6. 200번 여닫기 뒤 잔여 0 | `leak` | 통과. 남은 프로세스 0, 호스트 메모리 5→7MB |
+| 1. Reattach after the daemon is killed | `reattach` | Passed. Same PID, output from the disconnected period arrives exactly once, input works |
+| 2. Survives the end of the program that started it | `launcher-exit` | Passed. For closing an orca terminal, see below |
+| 3. Reattach after switching to a new version folder | `swap-version` | Passed. Same PID |
+| 4. First prompt within 2 seconds | `first-prompt` | Passed. 1,582ms at most in 10 runs |
+| 5. Korean and Ctrl+C | `korean`, `ctrl-c` | Passed. Direct output, pipe, Korean folder. Ctrl+C 412ms (`Start-Sleep`), 365ms (external program) |
+| 6. Nothing left after opening and closing 200 times | `leak` | Passed. 0 processes left, host memory 5→7MB |
 
-설계에 없던 두 가지도 확인했다. 터미널을 닫으면 자식 프로세스까지 끝나고(`close-tree`), 첫 데몬이 붙어 있으면 두 번째 데몬은 거절된다(`second-daemon`).
+Two things not in the design were also confirmed. Closing a terminal ends its child processes too (`close-tree`), and while the first daemon is attached a second daemon is rejected (`second-daemon`).
 
-`leak`은 `cmd` 180번과 PowerShell 20번이다. PowerShell만의 누수는 20번까지만 확인했다.
+`leak` is 180 runs of `cmd` and 20 of PowerShell. Leaks with PowerShell alone were checked only up to 20 runs.
 
-### orca 터미널을 닫았을 때
+### When the orca terminal is closed
 
-| 데몬을 시작한 방법 | 터미널을 닫은 뒤 |
+| How the daemon was started | After closing the terminal |
 | --- | --- |
-| orca 터미널 안에서 실행 | **실패.** 데몬, 호스트, 셸이 모두 종료됨 |
-| WMI `Win32_Process.Create` | 모두 생존. 같은 PID에 다시 붙고 입력도 됨 |
+| Run inside an orca terminal | **Failed.** The daemon, host and shell all ended |
+| WMI `Win32_Process.Create` | All survived. Reattached to the same PID and input works |
 
-orca가 터미널마다 Job Object를 쓰기 때문으로 추정한다. Job 소속을 직접 조회하지는 않았다. 설계의 작업 스케줄러 시작도 orca 터미널 밖에서 시작하는 방식이지만, D0에서 등록해 보지는 않았다.
+We assume this is because orca uses a Job Object for each terminal. Job membership was not queried directly. Starting from Task Scheduler, as in the design, also starts outside an orca terminal, but D0 did not try registering it.
 
-## 호스트 실행 파일
+## Host executable
 
-| 호스트 | 결과 |
+| Host | Result |
 | --- | --- |
-| 고정 커밋을 직접 빌드(macOS에서 교차 빌드, 무수정) | 빌드 성공. 서명이 없어 스마트 앱 컨트롤이 실행을 막음 |
-| orca 1.4.295의 서명본 | 실행됨. `meta`, `getReplayBuffer`, Ctrl+C 수정이 없어 4개 관문 실패 |
-| orca 1.4.314의 서명본 | 실행됨. 관문 전부 통과 |
+| Pinned commit built by us (cross-built on macOS, unmodified) | The build succeeded. It is unsigned, so Smart App Control blocked it from running |
+| Signed copy from orca 1.4.295 | Runs. Lacks `meta`, `getReplayBuffer` and the Ctrl+C fix, so 4 gates failed |
+| Signed copy from orca 1.4.314 | Runs. All gates passed |
 
-세 호스트는 기능이 달라도 `--version`이 같은 0.2.0일 수 있다(1.4.295도 0.2.0이다). 따라서 버전 번호가 아니라 파일 해시로 구분해야 한다.
+Hosts with different features can report the same `--version`, 0.2.0 (1.4.295 is also 0.2.0). They must therefore be told apart by file hash, not version number.
 
-서명본은 공식 릴리스 설치 파일을 실행하지 않고 압축만 풀어 꺼냈다. 설치 파일은 GitHub의 해시와 일치했고, 호스트의 Authenticode 서명(SignPath Foundation)은 유효했다. 파일서버에 설치된 orca 앱과 보안 설정은 바꾸지 않았다.
+The signed copies were taken by unpacking the official release installers without running them. The installers matched the hashes on GitHub, and the Authenticode signature of the host (SignPath Foundation) was valid. The orca app and the security settings on the Windows host were not changed.
 
-확인한 파일의 SHA-256은 다음과 같다.
+The SHA-256 of the files checked:
 
-| 파일 | SHA-256 |
+| File | SHA-256 |
 | --- | --- |
 | `orca-terminal-host.exe`(orca 1.4.314) | `7d09889dfd6c7591670164f37d14d2f675e4d6ba0c8190e122da3e66a9f61eb3` |
 | `conpty.dll`(1.25.260303002) | `3319b484b80bb53d1f4d0a9eb0ea60fd0f61da69db7280ca43b84215f19245ff` |
 | `OpenConsole.exe`(1.25.260303002) | `7f68c840226505004215c0b82d4e502c24b5bc3f4b93c4baaaa19bd679c0def8` |
 
-## ConPTY 비교
+## ConPTY comparison
 
-| | 번들(1.25.260303002) | Windows 내장 |
+| | Bundled (1.25.260303002) | Built into Windows |
 | --- | --- | --- |
-| 첫 프롬프트 최대 | 1,582ms | 1,442ms |
-| 한글, 다시 붙기, Ctrl+C, 누수 | 통과 | 통과 |
+| Slowest first prompt | 1,582ms | 1,442ms |
+| Korean, reattach, Ctrl+C, leaks | Passed | Passed |
 
-이 PC에서는 차이가 없었다. 구형 Windows에서는 다를 수 있어 번들을 먼저 쓰고 내장을 대비책으로 두는 설계를 유지한다. 호스트는 옆에 있는 DLL을 자동으로 고르므로, 내장을 쓰려면 `preferSystemConpty`를 명시해야 한다.
+There was no difference on this PC. Older versions of Windows may differ, so we keep the design of using the bundled one first with the built-in one as a fallback. The host automatically picks the DLL next to it, so using the built-in one requires `preferSystemConpty`.
 
-## 메모리
+## Memory
 
-작업 집합 기준이며 괄호는 전용 메모리다. 한 번 잰 값이고 원본 출력은 저장소에 남기지 않았다.
+Working set, with private memory in parentheses. Measured once; the raw output was not kept in the repository.
 
-| 프로세스 | 크기 |
+| Process | Size |
 | --- | --- |
-| 데몬(`node.exe`) | 43MB(29MB) |
-| 호스트 | 6MB(2MB) |
-| `OpenConsole`(터미널마다) | 11MB(2MB) |
+| Daemon (`node.exe`) | 43MB (29MB) |
+| Host | 6MB (2MB) |
+| `OpenConsole` (per terminal) | 11MB (2MB) |
 
-## 시험에서 찾은 문제
+## Problems found in the trial
 
-- **재생 버퍼가 유실을 숨긴다.** 호스트는 `getReplayBuffer`를 받으면 쌓아 둔 출력을 최근 512KiB로 줄이고, 버린 바이트 수도 함께 줄인다(`native/orca-terminal-host/src/server.rs:735-752`). 그래서 데몬이 자기 기록과 재생 버퍼를 맞춰 보고, 이어지지 않으면 빠진 구간이 있다고 표시한다. D0 코드에서는 끊긴 동안 512KiB를 넘긴 출력이 4MiB 한도 안이어도 빠진다. 이것은 호스트의 한도가 아니라 호출 순서 때문이다. `resumeStream`을 먼저 부르면 쌓아 둔 출력 전부와 버린 바이트 수가 온다(`flush_and_resume`, `server.rs:584-606`). 이 순서는 소스로만 확인했고 실행해 보지 않았다.
-- **DA1 질의가 첫 조각에 오지 않는다.** 출력 조각을 하나씩 보면 질의를 놓쳐 첫 프롬프트가 5.7~6.9초 걸렸다. 조각을 이어 보도록 고쳐 1.3~1.6초가 됐다.
-- **Node 24.11.0의 `rmSync`가 프로세스를 죽인다.** 경로에 한글이 있으면 0xC0000409로 끝난다. `unlinkSync`와 `fs/promises`의 `rm`은 정상이다.
-- **두 번째 데몬의 거절이 Windows에서는 EPIPE로만 보인다.** 별도 오류(`HostRefused`)로 바꿔 알린다.
+- **The replay buffer hides losses.** On `getReplayBuffer`, the host cuts its queued output down to the latest 512KiB and also reduces the count of dropped bytes (`native/orca-terminal-host/src/server.rs:735-752`). The daemon therefore compares its own record with the replay buffer and, if they do not join up, marks a missing section. With the D0 code, output beyond 512KiB during a disconnect is lost even when it is within the 4MiB limit. The cause is the call order, not the host limit. Calling `resumeStream` first returns all queued output and the count of dropped bytes (`flush_and_resume`, `server.rs:584-606`). This order was confirmed only in the source, not by running it.
+- **The DA1 query does not arrive in the first chunk.** Looking at output chunks one at a time missed the query, and the first prompt took 5.7–6.9 seconds. Reading across chunks brought it to 1.3–1.6 seconds.
+- **`rmSync` in Node 24.11.0 kills the process.** With Korean in the path it ends with 0xC0000409. `unlinkSync` and `rm` from `fs/promises` work.
+- **On Windows, rejection of the second daemon shows only as EPIPE.** It is now reported as a separate error (`HostRefused`).
 
-## 확인하지 못한 것
+## Not confirmed
 
-- **Windows에서 한도를 넘긴 출력과, 데몬이 없는 동안 끝난 셸의 종료 코드.** 두 가지는 macOS 시험으로만 확인했다
-- 호스트 실행 파일이나 데이터 폴더의 경로에 공백·한글이 있는 경우(시작 폴더가 한글인 경우만 확인했다)
-- 사용자가 터미널을 닫는 경로를 되풀이했을 때의 누수(`leak`은 셸이 `exit`로 끝난 경우다)
-- PowerShell 프로필을 읽을 때의 첫 프롬프트 시간(`-NoProfile`로 쟀다)
-- 작업 스케줄러 자동 시작, 로그아웃, 재부팅, 절전 뒤 동작
+- **Output beyond the limit on Windows, and the exit code of a shell that ended while there was no daemon.** Both were confirmed only with macOS tests
+- Spaces or Korean in the path of the host executable or data folder (only a Korean starting folder was checked)
+- Leaks when repeating the path where the user closes the terminal (`leak` covers shells that end with `exit`)
+- First prompt time when the PowerShell profile is loaded (measured with `-NoProfile`)
+- Autostart from Task Scheduler, and behavior after logout, reboot and sleep
 - Windows 10, ARM64, `pwsh`, WSL, Git Bash
-- krill 화면이나 폰에서 실제로 쓰는 것(원격 연결은 D2)
-- 며칠 동안 켜 둔 상태의 메모리
-- 1.4.295와 1.4.314 사이 어느 버전부터 호스트가 조건을 만족하는지
-- 호스트 자체가 죽는 경우(셸도 함께 끝난다고 본다)
+- Actual use from the krill screen or a phone (the remote link is D2)
+- Memory after running for several days
+- From which version between 1.4.295 and 1.4.314 the host meets the conditions
+- The host itself dying (we expect the shells to end with it)
 
-## 다음 묶음으로 넘기는 일
+## Handed to the next bundles
 
-- **D1:** `resumeStream`을 먼저 부르고 재생 버퍼는 대조에만 쓰는 순서를 시험한다. 되면 호스트를 고치지 않고 4MiB까지 잇는다. 옛 데몬에 전달됐지만 기록되지 않은 출력은 이 방법으로도 돌아오지 않는다. 그 뒤 출력이 512KiB를 넘으면 대조할 수 없으므로 빠진 구간이 있다고 표시한다.
-- **D1:** 한도를 넘긴 출력, 끝난 셸의 종료 코드, 터미널 닫기 누수를 Windows에서 확인한다. `rmSync`를 쓰지 않는다.
-- **D3:** 작업 스케줄러로 시작한 데몬이 orca 터미널 닫기와 앱 종료 뒤에도 사는지 확인한다.
-- **D3:** 배포용 호스트의 서명을 정한다. SignPath Foundation 같은 공개 소스용 무료 서명을 신청하려면 krill 저장소에 OSI 라이선스가 있어야 한다. 지금은 라이선스가 없다.
+- **D1:** test the order of calling `resumeStream` first and using the replay buffer only for comparison. If it works, up to 4MiB is joined without changing the host. Output that reached the old daemon but was not recorded does not come back this way either. If more than 512KiB of output follows, the comparison is impossible, so a missing section is marked.
+- **D1:** check output beyond the limit, exit codes of ended shells and leaks when closing terminals on Windows. Do not use `rmSync`.
+- **D3:** check that a daemon started from Task Scheduler survives closing an orca terminal and quitting the app.
+- **D3:** decide how to sign the host for distribution. Applying for free open source signing such as SignPath Foundation requires an OSI license in the krill repository. There is no license now.
 
-## 다른 ADE 조사
+## Survey of other ADEs
 
-소스만 읽었고 실행하지 않았다. 버전은 2026-12-19 기준이다.
+Only the sources were read; nothing was run. Versions are as of 2026-12-19.
 
-| 제품(커밋) | 라이선스 | 앱이 꺼져도 유지 | krill이 참고할 것 |
+| Product (commit) | License | Survives closing the app | What krill can take from it |
 | --- | --- | --- | --- |
-| orca(`2bff2a6`) | MIT | 예 | Rust 호스트를 그대로 사용. ConPTY 예외 처리 |
-| herdr-core(`8789776`) | Apache-2.0 | 예 | B안. 터미널을 쥐는 holder와 core를 나눈 구조, 파이프 접근 제한(`platform/windows.rs:260-288`) |
-| openwong2kim/wmux(`29dd0de`) | MIT | 예 | 실행 파일을 설치 폴더 밖에 복사, `@xterm/headless` 스냅샷, 느린 화면은 4MB에서 끊기 |
-| swe-mux(`d6747b7`) | Apache-2.0 | 예 | 거의 안 바꾸는 supervisor와 자주 바꾸는 데몬의 2단 분리, Job 이탈(`subprocess_flags.py:62-85`) |
-| t3code(`c567c1a`) | MIT | 아니요 | 작업 스케줄러 등록 XML, node-pty 보완 패치 |
+| orca (`2bff2a6`) | MIT | Yes | Use the Rust host as is. Handling of ConPTY exceptions |
+| herdr-core (`8789776`) | Apache-2.0 | Yes | Option B. Separation of the holder that owns terminals from the core, pipe access restriction (`platform/windows.rs:260-288`) |
+| openwong2kim/wmux (`29dd0de`) | MIT | Yes | Copies the executable outside the install folder, `@xterm/headless` snapshots, cuts off slow screens at 4MB |
+| swe-mux (`d6747b7`) | Apache-2.0 | Yes | Two levels: a supervisor that rarely changes and a daemon that changes often; leaving the Job (`subprocess_flags.py:62-85`) |
+| t3code (`c567c1a`) | MIT | No | Task Scheduler registration XML, node-pty patches |
 
-VS Code, Pane, Paradev(옛 Superset), Emdash, Nimbalyst도 살펴봤다. 앱 종료 뒤의 유지가 없거나, Windows를 지원하지 않거나, 원격용뿐이거나, 확인하지 못했다. node-pty를 직접 쓰는 C안은 셸 종료 누수([#965](https://github.com/microsoft/node-pty/issues/965))가 남아 있어 고르지 않았다.
+VS Code, Pane, Paradev (formerly Superset), Emdash and Nimbalyst were also looked at. They do not survive closing the app, do not support Windows, are for remote use only, or could not be confirmed. Option C, using node-pty directly, was not chosen because its leak on shell exit ([#965](https://github.com/microsoft/node-pty/issues/965)) remains.

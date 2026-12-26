@@ -5,14 +5,14 @@ import { expect, test } from 'vitest'
 import { mountVideoFileRoute } from '../src/video/video-routes.js'
 import { outputs, setup } from './fake-video.js'
 
-test('문장 WAV가 없으면 정밀 검사와 렌더 시작에서 파일명을 알려 주되 초안 작성은 허용한다', async () => {
+test('without sentence WAVs, the precise check and the render start name the files, while writing a draft is allowed', async () => {
   const t = setup()
   const episode = t.episode
   writeFileSync(episode, JSON.stringify({ lines: [{ id: 'intro' }, { id: 'n02' }] }))
   for (const deep of [false, true]) {
     const checking = t.video.check({ episode, deep })
     const child = t.children.at(-1)!
-    child.stdout.write(JSON.stringify({ ok: true, audio: 'none', warnings: [{ code: 'no_audio', message: '없음' }] }))
+    child.stdout.write(JSON.stringify({ ok: true, audio: 'none', warnings: [{ code: 'no_audio', message: 'none' }] }))
     await child.exit(0)
     const result = await checking
     expect(result.ok).toBe(!deep)
@@ -29,7 +29,7 @@ test('문장 WAV가 없으면 정밀 검사와 렌더 시작에서 파일명을 
   expect(t.video.create({ kind: 'render', episode, audio }).status).toBe('running')
 })
 
-test('회차의 상대 음성 폴더에서는 빠진 문장만 알리고 문장이 없는 무음 회차는 막지 않는다', async () => {
+test('in the relative voice folder of an episode only missing sentences are told, and a silent episode without sentences is not blocked', async () => {
   const t = setup()
   const episode = t.episode
   const dir = join(dirname(episode), 'takes')
@@ -51,7 +51,7 @@ test('회차의 상대 음성 폴더에서는 빠진 문장만 알리고 문장�
   expect(t.video.create({ kind: 'render', episode }).status).toBe('queued')
 })
 
-test('같은 폴더에서 기본 렌더가 대기해도 두 작업의 링크와 크기, 부속 파일을 따로 유지한다', async () => {
+test('two jobs keep separate links, sizes and side files even when a default render waits in the same folder', async () => {
   const t = setup()
   const app = new Hono()
   mountVideoFileRoute(app, t.video)
@@ -86,7 +86,7 @@ test('같은 폴더에서 기본 렌더가 대기해도 두 작업의 링크와 
   expect(await (await restoredApp.request(link)).text()).toBe('MP4-BYTES-0123456789')
 })
 
-test('기본 게시본은 기존 부속 파일을 건너뛰고 명시한 출력 경로는 그대로 쓴다', async () => {
+test('a default publish render skips existing side files, and an output path given explicitly is used as is', async () => {
   const t = setup()
   const dir = dirname(t.episode)
   const target = join(dir, 'out.publish.mp4')
@@ -100,7 +100,7 @@ test('기본 게시본은 기존 부속 파일을 건너뛰고 명시한 출력 
   expect(t.children[1]!.args[4]).toBe(target)
 })
 
-test('첫 렌더의 기존 주소와 재발급 주소는 다음 기본 렌더 후에도 첫 파일을 가리킨다', async () => {
+test('the original and reissued addresses of the first render still point to the first file after the next default render', async () => {
   const t = setup()
   const request = { kind: 'render', episode: t.episode } as const
   const first = t.video.create(request)

@@ -6,8 +6,9 @@ import { dmRoom, isDm, threadPlace } from '../../src/state/dms'
 import { findWorktree } from '../../src/state/views'
 import { roomLines } from '../../src/state/rooms'
 import { BesideDm } from '../../src/ui/dm'
-import { IconButton, Note, Screen } from '../../src/ui/parts'
-import { RoomComposer, RoomList } from '../../src/ui/room'
+import { JumpButton, Note, Screen } from '../../src/ui/parts'
+import { RoomList } from '../../src/ui/room'
+import { RoomComposer } from '../../src/ui/room-composer'
 
 /** 채널이나 Bot과의 DM(dm:<Bot id>) 하나의 대화. thread가 있으면 그 스레드만 보인다. */
 export default function Room() {
@@ -33,10 +34,13 @@ export default function Room() {
       back
       linked
       fill
-      title={thread ? t('room.thread') : `# ${room.name}`}
+      chat
+      title={thread ? t('room.thread') : `#${room.name}`}
+      {...(thread ? {} : { onTitle: () => router.push({ pathname: '/room-info/[id]', params: { id } }) })}
+      action={<JumpButton />}
       subtitle={
         thread
-          ? `# ${room.name}`
+          ? `#${room.name}`
           : [lead && t('room.lead', { name: lead.name }), t('room.members', { n: room.participants.length })]
               .filter(Boolean)
               .join(' · ')
@@ -60,15 +64,11 @@ function Dm({ bot, thread }: { bot: Member; thread: string | undefined }) {
       back
       linked
       fill
+      chat
       title={thread ? t('room.thread') : bot.name}
-      subtitle={thread ? [bot.name, where ?? t('dm.noPlace')].join(' · ') : bot.role}
-      action={
-        <IconButton
-          name="settings"
-          label={t('bot.edit')}
-          onPress={() => router.push({ pathname: '/bot/[id]', params: { id: bot.id } })}
-        />
-      }
+      subtitle={thread ? [bot.name, where ?? t('dm.noPlace')].join(' · ') : bot.role || t('bot.edit')}
+      {...(thread ? {} : { onTitle: () => router.push({ pathname: '/bot/[id]', params: { id: bot.id } }) })}
+      action={<JumpButton />}
       footer={<RoomComposer key={`${id}/${thread ?? ''}`} roomId={id} name={bot.name} thread={thread} dm={bot.id} />}
     >
       {!thread && <BesideDm member={bot} />}

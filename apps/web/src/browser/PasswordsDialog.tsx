@@ -16,10 +16,10 @@ import { ProfileOptions } from './ProfilesDialog.js'
 import './browser.css'
 
 export const hostOf = (origin: string) => URL.parse(origin)?.host ?? origin
-/** 열어 고치는 중인 항목. login이 없으면 새로 적는 것이다. */
+/** The entry being edited. Without login, it is a new one. */
 type Opened = { login?: SavedLogin; password: string; note: string }
 
-/** 저장한 비밀번호를 보고, 고치고, 지우고, 파일에서 가져온다. */
+/** Views, edits, deletes and imports from a file saved passwords. */
 export function PasswordsDialog({
   api,
   profiles,
@@ -28,7 +28,7 @@ export function PasswordsDialog({
 }: {
   api: PasswordBridge
   profiles: BrowserProfile[]
-  /** 지금 탭의 프로필. */
+  /** The current tab's profile. */
   profile?: string | undefined
   onClose(): void
 }) {
@@ -40,7 +40,7 @@ export function PasswordsDialog({
   const [failed, setFailed] = useState<PasswordFail>()
   const [said, setSaid] = useState('')
   const [sure, setSure] = useState(false)
-  /** 프로필을 바꾼 뒤에 온 앞 프로필의 답은 버린다. */
+  /** Discards answers for the previous profile that arrive after switching. */
   const turn = useRef(0)
   useEscape(() => (opened ? setOpened(undefined) : onClose()))
 
@@ -62,7 +62,7 @@ export function PasswordsDialog({
     return () => clearInterval(timer)
   }, [locked, load])
 
-  /** 됐으면 true. */
+  /** true if it worked. */
   const run = async (a: Parameters<PasswordBridge['act']>[0], done = '') => {
     setFailed(undefined)
     setSaid('')
@@ -186,7 +186,7 @@ function SavedLogins({
   all: PasswordList
   profile: string
   text: string
-  /** 모두 지우기를 한 번 눌렀다. */
+  /** Delete all was pressed once. */
   sure: boolean
   onText(v: string): void
   onSure(v: boolean): void
@@ -315,7 +315,7 @@ function SavedLogins({
   )
 }
 
-/** 가져온 결과를 한 줄로 적는다. */
+/** Summarizes the import result in one line. */
 export function mergeText(m: PasswordMerge & { locked?: number }, t: ReturnType<typeof useI18n>['t']): string {
   return [
     t('passwords.merged', { n: m.imported }),

@@ -1,73 +1,73 @@
-# O1 일 맡기기의 멈춤과 정리 결과
+# O1 stopping and cleaning up handed-over tasks: results
 
-2026-12-25에 orca 1.4.321에서 확인했다. 설계는 [O1 설계](../superpowers/specs/2026-12-25-pitter-task-stop-design.md), 계획은 [O1 계획](../superpowers/plans/2026-12-25-pitter-task-stop.md)과 [orchestration 수준으로 맞추는 계획](../superpowers/plans/2026-12-25-pitter-orchestration-parity.md)에 있다.
+Checked on 2026-12-25 with orca 1.4.321. The design is the [O1 design](../superpowers/specs/2026-12-25-pitter-task-stop-design.md), and the plans are the [O1 plan](../superpowers/plans/2026-12-25-pitter-task-stop.md) and the [plan to match orchestration](../superpowers/plans/2026-12-25-pitter-orchestration-parity.md).
 
-## 바뀐 것
+## What changed
 
-| 전 | 지금 |
+| Before | Now |
 | --- | --- |
-| 맡긴 일을 멈출 수 없었다. `task drop`은 기다리기만 그만뒀다 | `pitter task stop`이 지금 차례를 멈추고 멈춘 것을 확인한 뒤 `멈춤`으로 둔다 |
-| 끝난 일의 채팅을 닫으려면 orca 창을 열어야 했다 | `pitter task close`가 채팅만 닫는다. 워크트리와 대화 기록은 남는다 |
-| 다시 맡기려면 본문을 다시 써서 새로 맡겼다 | `pitter task retry`가 같은 워크트리의 새 채팅에 처음 본문으로 다시 맡긴다. 에이전트·모델·강도를 바꿀 수 있다 |
-| 추론 강도를 정할 수 없었다 | `task start --model … --effort …`. 그 모델이 받지 않는 강도는 맡기기 전에 거절한다 |
+| A task handed over could not be stopped. `task drop` only stopped waiting | `pitter task stop` stops the current turn, confirms that it stopped and sets the status to `멈춤` ("stopped") |
+| Closing the chat of a finished task meant opening the orca window | `pitter task close` closes only the chat. The worktree and conversation record stay |
+| Handing a task over again meant writing the text again as a new task | `pitter task retry` hands it over again with the original text in a new chat in the same worktree. The agent, model and effort can be changed |
+| The reasoning effort could not be set | `task start --model … --effort …`. An effort the model does not accept is rejected before handing over |
 
-상태가 둘 늘었다: `멈춤`(`halted`), `다시 맡김`(`retried`). 둘 다 끝난 상태라 동시에 맡기는 네 개에서 빠진다.
+There are two more statuses: `멈춤` ("stopped", `halted`) and `다시 맡김` ("handed over again", `retried`). Both are final, so they do not count toward the four tasks that can be open at once.
 
-## 알아 둘 orca 동작
+## orca behavior to know
 
-적합성 시험(`packages/orca-client/conformance/task-stop.conformance.test.ts`)으로 맥북의 Claude와 Codex, 맥미니의 Claude에서 확인했다.
+Confirmed with a conformance test (`packages/orca-client/conformance/task-stop.conformance.test.ts`) with Claude and Codex on the local Mac and Claude on the remote Mac.
 
-| 동작 | 결과 |
+| Action | Result |
 | --- | --- |
-| fence와 차례를 모르는 `agentSession.cancel` | 0.1초 안에 멈춘다. `agent.wait`는 `done`과 `cancellation`으로 답한다 |
-| 쉬는 채팅에 정지 | 오류 없이 받는다 |
-| 멈춘 채팅에 글 보내기 | 실행한다 |
-| 시작하자마자 정지 | 채팅이 목록에서 빠진다(`agent.show`의 열린 곳 0). 글을 보내면 다시 열린다 |
-| 대기 중인 글이 있을 때 정지 | 글은 남았다가 다음 글과 함께 실행된다 |
-| 질문 창을 띄운 Claude에 정지 | 멈춘다 |
-| 사람을 기다리는 Codex에 정지 | 차례만 끝나고 목록에는 `attention`으로 남는다 |
-| 닫은 채팅에 `agent.send` | orca가 채팅을 다시 연다. Pitter는 닫은 채팅에 보내지 않고 `task retry`를 안내한다 |
-| 모르는 강도로 채팅 만들기 | 오류 없이 만든다. 그래서 Pitter가 만든 뒤 `agentSession.options`로 확인하고, 다르면 채팅을 닫고 실패로 답한다 |
+| `agentSession.cancel` without knowing the fence and turn | Stops within 0.1 seconds. `agent.wait` answers `done` and `cancellation` |
+| Stop on an idle chat | Accepted without an error |
+| Sending text to a stopped chat | It runs |
+| Stop right after starting | The chat drops out of the list (0 open places in `agent.show`). Sending text opens it again |
+| Stop while text is queued | The text stays and runs together with the next text |
+| Stop on Claude showing a question prompt | It stops |
+| Stop on Codex waiting for a person | Only the turn ends, and it stays `attention` in the list |
+| `agent.send` to a closed chat | orca opens the chat again. Pitter does not send to a closed chat and points to `task retry` |
+| Creating a chat with an unknown effort | Created without an error. Pitter therefore checks with `agentSession.options` after creating it and, if it differs, closes the chat and answers with a failure |
 
-이 때문에 멈춤 확인은 셋 중 하나로 한다: 채팅이 쉬는 중이다, 목록에 없고 열린 곳이 0이다, 마지막 글의 차례가 끝났다고 orca가 답한다.
+For this reason a stop is confirmed by one of three things: the chat is idle, it is not in the list and has 0 open places, or orca answers that the turn of the last text has ended.
 
-## 실제 확인
+## Real checks
 
-임시 데이터 폴더로 서버를 띄우고 `pitter` 명령으로 시험용 저장소의 시험 워크트리에서만 했다(`packages/server/scripts/o1-check.ts`). 실사용 세션은 건드리지 않았고, 끝난 뒤 시험 워크트리를 지웠다. 맥북은 시험 페어링을 새로 만들어 끝난 뒤 해제했고, 맥미니는 적합성 시험의 페어링을 썼다.
+A server was started with a temporary data folder, and `pitter` commands were run only in test worktrees of the test repository (`packages/server/scripts/o1-check.ts`). Sessions in real use were not touched, and the test worktrees were deleted afterwards. On the local Mac a new test pairing was made and revoked afterwards; on the remote Mac the pairing of the conformance tests was used.
 
-| 확인 | 맥북 | 맥미니 |
+| Check | Local Mac | Remote Mac |
 | --- | --- | --- |
-| 일하는 중인 일을 멈춘다 | 통과 | 통과 |
-| 멈춘 뒤 실패 소식이 오지 않는다 | 통과 | 통과 |
-| 멈춘 일에 이어 보내면 같은 채팅이 끝낸다 | 통과 | 통과 |
-| 끝난 일의 채팅을 닫는다 | 통과 | 통과 |
-| 닫은 채팅에는 보내지 않고 `retry`를 안내한다 | 통과 | 통과 |
-| 다시 맡기면 새 작업이 생기고 앞 작업은 `다시 맡김`이 된다 | 통과 | 통과 |
-| 다시 맡은 Codex가 끝낸다 | 통과 | 통과 |
-| 모르는 강도는 거절하고 일을 남기지 않는다 | 통과 | 통과 |
-| 아는 강도로 시작한다 | 통과 | 통과 |
-| 시작하자마자 멈춰도 `멈춤`으로 확인한다 | 통과 | 통과 |
-| 바로 멈춘 일이 15초 뒤에도 `세션 닫힘`으로 바뀌지 않는다 | 통과 | 통과 |
-| 목록에서 빠진 멈춘 채팅도 글을 받아 답한다 | 통과 | 통과 |
-| 서버를 껐다 켠 뒤에도 상태가 같다 | 통과 | 통과 |
+| Stop a task in progress | Passed | Passed |
+| No failure news arrives after a stop | Passed | Passed |
+| Sending a follow-up to a stopped task finishes it in the same chat | Passed | Passed |
+| Close the chat of a finished task | Passed | Passed |
+| Does not send to a closed chat and points to `retry` | Passed | Passed |
+| Handing over again makes a new task and the earlier one becomes `retried` | Passed | Passed |
+| Codex given the task again finishes it | Passed | Passed |
+| An unknown effort is rejected and leaves no task | Passed | Passed |
+| Starts with a known effort | Passed | Passed |
+| Stopping right after starting is also confirmed as `halted` | Passed | Passed |
+| A task stopped right away does not change to "session closed" even after 15 seconds | Passed | Passed |
+| A stopped chat missing from the list also receives text and answers | Passed | Passed |
+| The status is the same after restarting the server | Passed | Passed |
 
-자동 시험은 서버 901개, 명령(`packages/cli`) 339개, `packages/protocol` 65개가 통과했다.
+Automated tests passed: 901 for the server, 339 for the command (`packages/cli`) and 65 for `packages/protocol`.
 
-## 설계와 다르게 한 것
+## Done differently from the design
 
-- `task stop`의 답에 갈래가 둘 더 있다. 정지를 보내기 전에 이미 차례가 끝나 결과가 정해졌으면 그 결과를 그대로 답하고(`settled`), 일하는 중이 아니면 지금 상태를 답한다(`idle`). 확인하지 못했을 때(`unconfirmed`)만 1로 끝난다.
-- `task close`는 `시작하는 중`과 `하는 중`만 거절한다. 설계의 목록에 없던 `질문`, `세션 닫힘`, `다시 맡김`인 일도 닫는다.
-- 멈추는 동안에는 감시가 그 일을 살피지 않는다. 멈춘 차례를 감시가 먼저 `차례 실패`로 정해 소식을 보내는 일을 막는다.
+- The answer of `task stop` has two more cases. If the turn had already ended and the result was decided before the stop was sent, it answers with that result (`settled`); if the task is not in progress, it answers with the current status (`idle`). It ends with 1 only when it could not be confirmed (`unconfirmed`).
+- `task close` refuses only tasks that are starting or in progress. It also closes tasks with a question, with the session closed, or handed over again, which were not in the design's list.
+- While stopping, the watcher does not look at that task. This prevents the watcher from deciding first that the stopped turn failed and sending news.
 
-## 확인하지 못한 것
+## Not confirmed
 
-- **파일서버:** Claude와 Codex 모두 로그인되어 있지 않아 채팅이 시작하지 않는다. 로그인한 뒤 적합성 시험과 실제 확인을 돌린다.
-- **승인 창을 띄운 채팅의 정지:** 승인 창을 시험에서 띄우지 못했다.
-- **옛 명령의 버전 안내:** 다른 기기에 설치한 명령에서만 나온다. 설치본을 바꿀 때 확인한다. 옛 명령은 새 상태 둘을 읽지 못하므로 `pitter update`를 실행해야 한다.
-- **설치본:** 개발 실행으로만 확인했다.
+- **Windows host:** neither Claude nor Codex is signed in, so chats do not start. The conformance tests and real checks will be run after signing in.
+- **Stopping a chat showing an approval prompt:** the test could not bring up an approval prompt.
+- **Version notice for old commands:** it appears only in a command installed on another device. To be checked when the installed build is replaced. An old command cannot read the two new statuses, so `pitter update` has to be run.
+- **Installed build:** checked only with a development run.
 
-## 한계
+## Limits
 
-- 멈춤은 지금 차례만 멈춘다. 그 채팅이 띄운 프로세스나 터미널은 닫지 않는다.
-- 10초 안에 멈춘 것을 확인하지 못하면 상태를 바꾸지 않는다. 다시 부르면 된다.
-- 이 변경 전에 맡긴 일은 본문이 남아 있지 않아 `task retry`에 `--body-file`을 줘야 한다.
+- A stop ends only the current turn. It does not close processes or terminals started by that chat.
+- If the stop cannot be confirmed within 10 seconds, the status does not change. Call it again.
+- A task handed over before this change has no saved text, so `task retry` needs `--body-file`.

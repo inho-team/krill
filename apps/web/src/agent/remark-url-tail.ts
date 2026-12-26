@@ -1,8 +1,8 @@
 type Node = { type: string; url?: string; value?: string; children?: Node[] }
 
 /**
- * 글에 그대로 쓴 주소의 링크에서, 뒤에 붙여 쓴 조사(…/report에)를 떼어 내는 remark 플러그인.
- * 영문·숫자에 바로 이어진 한글만 뗀다. 빗금 뒤의 한글(/wiki/서울)은 주소로 보고 둔다.
+ * A remark plugin that detaches a Korean particle attached to a bare address (…/report에) from the link.
+ * Only Hangul directly following letters or digits is detached. Hangul after a slash (/wiki/서울) is treated as part of the address and kept.
  */
 export function remarkUrlTail() {
   const visit = (node: Node) => {

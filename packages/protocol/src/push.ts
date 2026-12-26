@@ -1,3 +1,4 @@
+import { koreanText } from './i18n/index.js'
 import * as z from 'zod'
 import type { BrowserAsk } from './browser.js'
 import type { ComputerAsk } from './computer.js'
@@ -148,7 +149,7 @@ const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
       body: a.detail || '터미널을 확인해 주세요.',
     }),
     alert80: (a) => ({ title: '사용량 80%', body: a.detail || a.name || '한도에 거의 닿았어요.' }),
-    phone: (a) => ({ title: a.name || 'Pitter', body: a.detail || '워크플로우 알림' }),
+    phone: (a) => ({ title: a.name || 'Pitter', body: (a.detail && koreanText(a.detail)) || '워크플로우 알림' }),
     test: () => ({ title: 'Pitter', body: '알림이 잘 와요.' }),
   },
 }

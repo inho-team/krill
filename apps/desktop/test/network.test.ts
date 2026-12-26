@@ -8,7 +8,7 @@ const settings = {
   httpProxyUrl: 'http://proxy.example:8080/',
   httpProxyBypassRules: '*.example.org, intranet',
 }
-test('프록시 자격 정보와 주소 외의 값, 루프백 예외 해제 규칙을 저장하지 않는다', () => {
+test('does not save proxy credentials, extra address parts, or rules that remove the loopback bypass', () => {
   for (const url of [
     'http://me:secret@proxy',
     'file:///tmp',
@@ -23,7 +23,7 @@ test('프록시 자격 정보와 주소 외의 값, 루프백 예외 해제 규�
   expect(parseNetwork({ ...settings, httpProxyBypassRules: '<-loopback>' })).toBeNull()
   expect(parseNetwork({ ...settings, httpProxyUrl: 'socks5://[::1]:3128' })?.httpProxyUrl).toBe('socks5://[::1]:3128')
 })
-test('네트워크 설정은 다음 시작 때 적용하며 로컬 서버는 프록시에서 제외한다', () => {
+test('network settings apply at the next start, and the local server bypasses the proxy', () => {
   const dir = mkdtempSync(join(tmpdir(), 'pitter-network-'))
   try {
     const file = join(dir, 'network.json')
@@ -44,7 +44,7 @@ test('네트워크 설정은 다음 시작 때 적용하며 로컬 서버는 프
   }
 })
 
-test('격리된 Electron이 시작할 때 프록시와 예외 호스트를 실제로 구분한다', async () => {
+test('an isolated Electron really tells proxied and bypassed hosts apart at startup', async () => {
   const { _electron } = await import('@playwright/test')
   const { fileURLToPath } = await import('node:url')
   const dir = mkdtempSync(join(tmpdir(), 'pitter-network-session-'))

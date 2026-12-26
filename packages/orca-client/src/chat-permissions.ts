@@ -45,11 +45,11 @@ export async function changeChatPermission(
   input: ChangeChatPermission,
 ): Promise<ChatPermissions> {
   const edit = ChangeChatPermission.parse(input)
-  // 최신 기기에 이전 공통 모드를 쓰면 터미널의 기본 권한까지 바뀐다.
+  // On a newer device, using the old shared mode would also change the terminal's default permission.
   const current = await chatPermissions(conn)
-  if (current.kind !== 'legacy' || current.mode !== edit.before) throw new Error('새 채팅 권한을 다시 불러오세요.')
+  if (current.kind !== 'legacy' || current.mode !== edit.before) throw new Error('Reload the new chat permission.')
   await callOrca(conn, 'settings.update', { nativeChatPermissionMode: edit.mode }, shared)
   const next = await chatPermissions(conn)
-  if (next.kind !== 'legacy' || next.mode !== edit.mode) throw new Error('기기에서 변경 결과를 확인하지 못했습니다.')
+  if (next.kind !== 'legacy' || next.mode !== edit.mode) throw new Error('Could not confirm the change on the device.')
   return next
 }

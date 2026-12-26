@@ -1,5 +1,5 @@
 import type { ProjectTerms } from '@pitter/protocol'
-// @ts-ignore 고정된 Orca 소스를 묶은 산출물에는 타입 선언이 없다.
+// @ts-ignore The bundle built from the pinned Orca source has no type declarations.
 import * as bundle from '../out/dictation.mjs'
 type Meter = { lastSpeechAt: number; level: number; isClipping: boolean }
 const meter: {
@@ -31,7 +31,7 @@ export function silenceMonitor(rate: number) {
   }
 }
 
-/** 기기에서 교정한 표기는 같은 키의 개인 별칭보다 먼저 매칭한다. 기기의 별칭은 두 번 치환하지 않는다. */
+/** Spellings corrected on the device match before personal aliases with the same key. Device aliases are not replaced twice. */
 export function spellingPass(personal: ProjectTerms, host: ProjectTerms, language: string, removeFillers: boolean) {
   const protectedTerms = personal.length ? host.map(({ term }) => ({ term, heardAs: term })) : []
   const spellings = new Set(host.map(({ term }) => term))

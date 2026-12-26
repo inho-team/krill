@@ -130,7 +130,7 @@ const ROUTES = [
   ['POST', '/answers/answer01/cancel'],
 ] as const
 
-test('인증이 없으면 어느 경로도 답하지 않고, 켜기만 해서는 폴더를 만들지 않는다', async () => {
+test('no route answers without authentication, and just turning it on does not create the folder', async () => {
   const t = await setup()
   const { ext } = await t.phone()
   for (const base of [t.server.url, ext])
@@ -141,7 +141,7 @@ test('인증이 없으면 어느 경로도 답하지 않고, 켜기만 해서는
   expect(existsSync(t.dir)).toBe(false)
 })
 
-test('넣고, 찾고, 묻고, 답의 자리로 원문을 읽는다', async () => {
+test('adds, searches, asks, and reads the original text at the place the answer points to', async () => {
   const t = await setup()
   const topic = await t.topic('업무')
   const id = await t.paste(topic, REFUND)
@@ -165,7 +165,7 @@ test('넣고, 찾고, 묻고, 답의 자리로 원문을 읽는다', async () =>
   expect(t.logs.join('\n')).not.toMatch(/환불|영업일/)
 })
 
-test('폰은 넣고 묻지만, 지우기와 바꾸기는 관리 잠금을 풀어야 한다', async () => {
+test('a phone adds and asks, but deleting and changing need the admin lock to be opened', async () => {
   const t = await setup()
   const { call } = await t.phone()
   const topic = await t.topic('업무', 'work', call)
@@ -180,7 +180,7 @@ test('폰은 넣고 묻지만, 지우기와 바꾸기는 관리 잠금을 풀어
   for (const [method, path, body] of locked)
     expect(await call(method, at + path, body), path).toMatchObject({ status: 403, body: { code: 'locked' } })
 
-  // 업무 지식은 AI에 보내지 않는 채로 시작한다. 화면 검색에는 나온다.
+  // Work knowledge starts out not being sent to the AI. It still shows in screen search.
   const { answer } = (
     await call<{ answer: KnowledgeAnswer }>('POST', `${at}/ask`, { topicId: topic, question: '위약금은?' })
   ).body
@@ -194,13 +194,13 @@ test('폰은 넣고 묻지만, 지우기와 바꾸기는 관리 잠금을 풀어
     expect((await call(method, at + path, body, { [UNLOCK_HEADER]: token })).status, path).toBe(200)
   await t.found('위약금', 0)
 
-  // 폴더의 위치는 잠금을 풀어도 폰에서 보거나 바꾸지 못한다.
+  // The location of the folder cannot be seen or changed from a phone even with the lock open.
   const unlocked = { [UNLOCK_HEADER]: token }
   expect((await call('PUT', `${at}/folder`, { dir: t.base }, unlocked)).status).toBe(404)
   expect((await call('GET', at, undefined, unlocked)).body).not.toHaveProperty('dir')
 })
 
-test('ID로 폴더를 벗어나거나 다른 주제의 자료를 읽지 못한다', async () => {
+test('an ID cannot leave the folder or read a source of another topic', async () => {
   const t = await setup()
   const [mine, other] = [await t.topic('내 주제'), await t.topic('다른 주제')]
   const id = await t.paste(other, REFUND)
@@ -221,7 +221,7 @@ test('ID로 폴더를 벗어나거나 다른 주제의 자료를 읽지 못한�
   expect(ask).toMatchObject({ status: 400, body: { code: 'bad_request' } })
 })
 
-test('너무 큰 것과 모르는 종류, 사라진 파일을 이유와 함께 거절한다', async () => {
+test('refuses what is too large, of an unknown kind or a file that is gone, with the reason', async () => {
   const t = await setup()
   const topic = await t.topic('업무')
   const add = (body: object) => t.mac('POST', `${at}/topics/${topic}/sources`, body)
@@ -231,8 +231,8 @@ test('너무 큰 것과 모르는 종류, 사라진 파일을 이유와 함께 �
   expect((await add({ kind: 'paste', text: '가'.repeat(KNOWLEDGE_PASTE_MAX + 1) })).status).toBe(400)
   const exe = (await upload('도구.exe', Buffer.from('MZ'))).body.id
   expect(await add({ kind: 'file', file: exe })).toMatchObject({ status: 400, body: { message: /PDF, CSV/ } })
-  // 한 번 꺼낸 파일이다.
-  expect(await add({ kind: 'file', file: exe })).toMatchObject({ status: 400, body: { message: /만료/ } })
+  // This file was already taken out once.
+  expect(await add({ kind: 'file', file: exe })).toMatchObject({ status: 400, body: { message: /expired/ } })
   expect((await add({ kind: 'web', url: 'file:///etc/passwd' })).status).toBe(400)
 
   const csv = (await upload('가격.csv', Buffer.from('이름,값\n사과,천 원\n'))).body.id
@@ -246,7 +246,7 @@ test('너무 큰 것과 모르는 종류, 사라진 파일을 이유와 함께 �
   expect(gone).toMatchObject({ status: 404, body: { message: /다시 색인/ } })
 })
 
-test('받은 HTML은 내려받기로만 주고, 자료를 지우면 주소도 끝난다', async () => {
+test('received HTML is given only as a download, and its address ends when the source is deleted', async () => {
   const html = Buffer.from(
     `<html><body><article><script>alert(1)</script><p>${REFUND.repeat(9)}</p></article></body></html>`,
   )
@@ -276,7 +276,7 @@ test('받은 HTML은 내려받기로만 주고, 자료를 지우면 주소도 �
   expect((await fetch(ext + url)).status).toBe(404)
 })
 
-test('화면에는 바뀐 번호와 개수만 보낸다', async () => {
+test('the screen is sent only the changed numbers and counts', async () => {
   const t = await setup()
   const w = await screen(t.server.url)
   const topic = await t.topic('업무')
@@ -294,16 +294,16 @@ test('화면에는 바뀐 번호와 개수만 보낸다', async () => {
   const revisions = got.map((m) => m.revision)
   expect(revisions).toEqual(revisions.toSorted((a, b) => a - b))
   expect(JSON.stringify(got)).not.toMatch(/환불|사흘|업무/)
-  // 다시 붙은 화면은 지금 상태를 바로 받는다.
+  // A screen that attaches again gets the current state at once.
   const again = await screen(t.server.url)
   await vi.waitFor(() => expect(again.ofType('knowledge.changed')[0]).toEqual(got.at(-1)))
   w.ws.close()
   again.ws.close()
 })
 
-test('맥 창에서 폴더를 바꾸면 그 폴더의 것만 보이고, 돌던 답은 닫힌다', async () => {
+test('changing the folder in the Mac window shows only what is in that folder and closes running answers', async () => {
   const never: AiRun = (_p, signal) =>
-    new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('멈춤'))))
+    new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('stopped'))))
   const t = await setup({ ai: never })
   const topic = await t.topic('업무')
   await t.paste(topic, REFUND)
@@ -322,7 +322,7 @@ test('맥 창에서 폴더를 바꾸면 그 폴더의 것만 보이고, 돌던 �
   expect(await t.ended(answer.id)).toMatchObject({ status: 'failed', error: 'restarted' })
 })
 
-test('읽는 부분이 없는 앱에서는 이유를 알리고 넣지 않는다', async () => {
+test('an app without the reader part gives the reason and does not add anything', async () => {
   const t = await setup({ reader: '/nonexistent/reader.mjs' })
   const topic = await t.topic('업무')
   const add = await t.mac('POST', `${at}/topics/${topic}/sources`, { kind: 'paste', text: REFUND })

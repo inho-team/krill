@@ -1,5 +1,5 @@
-// 앱 안의 컴퓨터 화면과 기기 화면 페이지를 각각 한 파일로 묶는다. 결과(page.generated.ts)는 커밋한다.
-// 실행: pnpm --filter @pitter/mobile build:screen
+// Bundles the in-app computer screen page and device screen page into one file each. The results (page.generated.ts) are committed.
+// Run: pnpm --filter @pitter/mobile build:screen
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -16,10 +16,10 @@ async function page(entry: string): Promise<string> {
     write: false,
     target: ['safari16.4', 'chrome110'],
     legalComments: 'none',
-    // 페이지가 쓰는 것은 프레임 머리 읽기뿐이다. 전체를 묶으면 zod까지 따라온다.
+    // The page only needs to read frame headers. Bundling everything would pull in zod too.
     alias: { '@pitter/protocol': here('../../../packages/protocol/src/device-frame.ts') },
   })
-  // 스크립트 안의 닫는 태그가 페이지를 끊지 않게 한다.
+  // Keep a closing tag inside the script from cutting the page short.
   const script = r.outputFiles[0]!.text.replaceAll('</script', '<\\/script')
   const html = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:">
@@ -36,9 +36,9 @@ async function page(entry: string): Promise<string> {
   ].join('\n')
 }
 
-/** 컴퓨터 화면 페이지. */
+/** The computer screen page. */
 export const screenPage = () => page('../src/screen/page.ts')
-/** 시뮬레이터·에뮬레이터 화면 페이지. */
+/** The simulator and emulator screen page. */
 export const devicePage = () => page('../src/device/page.ts')
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
