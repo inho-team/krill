@@ -160,7 +160,7 @@ export const workRows = (l: Lists, memberId: string): BotRow[] =>
   workSessions(l.teams?.members.find((m) => m.id === memberId) ?? {}, l.sessions).map((s) => sessionRow(l, s))
 
 /** 답이 필요한 것을 앞으로 옮긴다. 나머지 순서는 바꾸지 않는다. */
-const needsFirst = <T>(all: T[], needs: (v: T) => boolean): T[] => [
+export const needsFirst = <T>(all: T[], needs: (v: T) => boolean): T[] => [
   ...all.filter(needs),
   ...all.filter((v) => !needs(v)),
 ]

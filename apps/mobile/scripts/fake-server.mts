@@ -1,6 +1,6 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
 // 실행: pnpm --filter @pitter/mobile fake-server
-// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow|approve|browse|handoff|login|keep|mytab|mypopup|myblock|sshsend|sshpause|sshedit|sshdrop|sshrekey>
+// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow|dmask|dmflow|approve|browse|handoff|login|keep|mytab|mypopup|myblock|sshsend|sshpause|sshedit|sshdrop|sshrekey>
 // 다른 시험용 서버와 함께 띄우려면 FAKE_APP_PORT, FAKE_CONTROL_PORT로 포트를 바꾼다.
 // 채널은 앱 포트 앞에서 대신 답한다. 가짜 orca에는 Bot이 답할 대화가 없어, 진행 상태와 답을 정해 둔 대로 보인다(규칙은 protocol의 것을 쓴다).
 // 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
@@ -806,9 +806,19 @@ const [release, chat] = chan.rooms
   chan.runs.at(-1)!.state = 'running'
   bump()
 }
-/** 업무 절차를 골라야 하는 말을 릴리스 채널에 올린다. */
-const flow = () => {
-  const id = postRoom(release!.id, '@태오 배포 전 점검을 해 주세요.')
+/** 하린과의 DM 스레드가 연 세션(Fix flaky upload test)이 답을 기다린다. */
+const dmAsk = () => {
+  const roomId = `dm:${who('harin').id}`
+  const threadId = postRoom(roomId, '업로드 시험이 가끔 실패해요. 고쳐 주세요.')
+  const run = chan.runs.find((r) => r.messageId === threadId)!
+  const ref = at('pc', 'upload')
+  Object.assign(run, { state: 'waiting', ref, sessionId: 'upload' })
+  chan.sessions.push({ ...ref, sessionId: 'upload', memberId: run.memberId, roomId, threadId, agent: 'codex' })
+  bump()
+}
+/** 업무 절차를 골라야 하는 말을 채널이나 DM에 올린다. */
+const flow = (roomId: string, text: string) => {
+  const id = postRoom(roomId, text)
   const run = chan.runs.find((r) => r.messageId === id)!
   run.state = 'waiting'
   run.choices = [
@@ -913,7 +923,9 @@ const actions = new Map<string, () => unknown>(
     pushok: () => failPush(false),
     /** merge가 충돌로 멈춘 상태를 만든다. */
     conflict: () => makeConflict(),
-    flow,
+    flow: () => flow(release!.id, '@태오 배포 전 점검을 해 주세요.'),
+    dmask: dmAsk,
+    dmflow: () => flow(`dm:${who('minjae').id}`, '배포 전 점검을 해 주세요.'),
     /** 폰에서 승인할 워크플로 실행을 하나 만든다. */
     approve,
     /** 에이전트가 브라우저 공간을 열고 시험용 쪽에서 일한다. */

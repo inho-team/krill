@@ -31,9 +31,9 @@ const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' 
 
 /**
  * 앱이 이미 받아 둔 목록에서 갈 곳을 모은다. 새로 묻지 않는다.
- * 대화는 최근에 움직인 것이 앞이고, 세션이 없는 Bot은 그 Bot에게 맡기기를 연다.
+ * 대화는 최근에 움직인 것이 앞이다. Bot은 DM을 열고(dms), DM을 모르는 컴퓨터에서는 세션이 없는 Bot만 보여 맡기기를 연다.
  */
-export function jumpItems(l: Lists, assistant: string): JumpItem[] {
+export function jumpItems(l: Lists, assistant: string, dms = false): JumpItem[] {
   const hostName = (id: string) => l.hosts?.find((h) => h.id === id)?.name
   const chats: JumpItem[] = Object.values(l.sessions)
     .flat()
@@ -52,7 +52,9 @@ export function jumpItems(l: Lists, assistant: string): JumpItem[] {
     })
   const bots: JumpItem[] = exceptAssistant(l.teams?.members ?? [])
     // 메인 대화가 목록에 있으면 그 줄이 Bot을 대신한다. 맡은 일만 있으면 Bot도 보인다.
-    .filter((m) => !m.session || !chats.some((c) => c.id === `chat/${m.session!.hostId}/${m.session!.sessionId}`))
+    .filter(
+      (m) => dms || !m.session || !chats.some((c) => c.id === `chat/${m.session!.hostId}/${m.session!.sessionId}`),
+    )
     .map((m) => ({
       id: `bot/${m.id}`,
       group: 'bots',
