@@ -63,6 +63,7 @@ import { isHidden } from './hidden.js'
 import { oldName, openWith, withOldKey } from './old-key.js'
 import { touchId } from './passwords/owner.js'
 import { startUpdates } from './updates.js'
+import { guardLeave } from './leave.js'
 import { APP_TITLE, buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
 import { videoEnginePath } from './video-engine.js'
@@ -135,6 +136,7 @@ protocol.registerSchemesAsPrivileged([
 let server: PitterServer | undefined
 let win: BrowserWindow | undefined
 let quitting = false
+let leave: ReturnType<typeof guardLeave> | undefined
 const sessionToken = randomBytes(32).toString('hex')
 const stateFile = () => join(app.getPath('userData'), 'window-state.json')
 const webRoot = () => (app.isPackaged ? join(process.resourcesPath, 'web') : join(here, '../../web/dist'))
@@ -231,7 +233,7 @@ const alerts = desktopAlerts({
 /** 원격 모드: 연결 화면으로 돌아가 주소를 다시 받는다. */
 function changeServer(): void {
   showWindow()
-  void win?.loadURL(connectPage())
+  leave?.load(connectPage())
 }
 
 const send = (cmd: DesktopCommand) => {
@@ -302,17 +304,12 @@ function showWindow(): void {
   w.webContents.on('did-start-navigation', (d) => {
     if (d.isMainFrame && !d.isSameDocument) browser?.detachAll()
   })
-  // 저장하지 않은 글이 있으면 화면이 닫기·새로고침·종료를 막는다. 막은 채로 두지 않고 묻는다.
-  w.webContents.on('will-prevent-unload', (e) => {
-    const choice = dialog.showMessageBoxSync(w, {
-      type: 'question',
-      message: ko() ? '저장하지 않은 글이 있어요. 버리고 계속할까요?' : 'You have unsaved changes. Discard them?',
-      buttons: ko() ? ['버리기', '돌아가기'] : ['Discard', 'Go Back'],
-      defaultId: 1,
-      cancelId: 1,
-    })
-    if (choice === 0) e.preventDefault()
-    else quitting = false
+  leave = guardLeave(w, {
+    ko,
+    quitting: () => quitting,
+    stay: () => void (quitting = false),
+    quit: () => app.quit(),
+    show: () => void (hidden || showWindow()),
   })
   w.once('ready-to-show', () => {
     if (restored.maximized) w.maximize()
@@ -336,11 +333,13 @@ function showWindow(): void {
       w.hide()
       return
     }
+    leave?.closing()
     // 페이지를 창에서 떼어 창과 함께 사라지지 않게 한다.
     browser?.detachAll()
   })
   w.on('closed', () => {
     win = undefined
+    leave = undefined
     // 창이 없으면 Dock에서 빼고 메뉴 막대에만 남는다.
     if (!quitting && (remote || desktop.get().showMenuBarIcon)) app.dock?.hide()
   })

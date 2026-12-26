@@ -13,6 +13,7 @@ async function quits(
   dir: string,
   env: Record<string, string> = {},
   before?: (app: ElectronApplication) => Promise<void>,
+  quit = true,
 ) {
   const app = await electron.launch({
     args: [main],
@@ -21,9 +22,9 @@ async function quits(
   const proc = app.process()
   try {
     await (await app.firstWindow()).waitForSelector('.titlebar-left')
-    await before?.(app)
     const exited = new Promise<string>((r) => proc.once('exit', () => r('꺼짐')))
-    void app.evaluate(({ app: a }) => a.quit()).catch(() => {})
+    await before?.(app)
+    if (quit) void app.evaluate(({ app: a }) => a.quit()).catch(() => {})
     return await Promise.race([exited, new Promise((r) => setTimeout(r, 5000, '멈춤'))])
   } finally {
     if (proc.exitCode === null) proc.kill('SIGKILL')
@@ -71,24 +72,91 @@ test.for(['닫은 뒤', '연 채'])('에이전트 공간을 %s 끝내도 앱이 
   }
 })
 
+/** 저장하지 않은 글이 있는 창. 물으면 답을 미뤄 두고, 시험이 answer로 답한다. */
+async function unsaved(app: ElectronApplication) {
+  const page = await app.firstWindow()
+  // 편집기가 거는 것과 같은 확인. 브라우저는 사용자가 한 번이라도 누른 화면에서만 묻는다.
+  await page.evaluate(() => {
+    Object.assign(window, { draft: true })
+    window.addEventListener(
+      'beforeunload',
+      (e) => (window as unknown as { draft: boolean }).draft && e.preventDefault(),
+    )
+  })
+  await page.mouse.click(400, 400)
+  await app.evaluate(({ dialog, BrowserWindow }) => {
+    const g = globalThis as unknown as { asks: number; blocked?: number; answer: (n: number) => void }
+    g.asks = 0
+    if (g.blocked === undefined)
+      BrowserWindow.getAllWindows()[0]!.webContents.on('will-prevent-unload', () => void g.blocked!++)
+    g.blocked = 0
+    dialog.showMessageBoxSync = () => {
+      throw new Error('서버를 멈추는 창이다')
+    }
+    dialog.showMessageBox = (() => {
+      g.asks++
+      return new Promise((r) => (g.answer = (response) => r({ response, checkboxChecked: false })))
+    }) as unknown as typeof dialog.showMessageBox
+  })
+  return {
+    page,
+    asks: (n: number) =>
+      expect.poll(() => app.evaluate(() => (globalThis as unknown as { asks: number }).asks)).toBe(n),
+    /** 화면이 막은 횟수. 막았다는 소식은 화면을 거쳐 늦게 온다. */
+    blocked: (n: number) =>
+      expect.poll(() => app.evaluate(() => (globalThis as unknown as { blocked: number }).blocked)).toBe(n),
+    answer: (n: number) =>
+      app.evaluate((_e, a) => (globalThis as unknown as { answer: (n: number) => void }).answer(a), n),
+  }
+}
+
 test('저장하지 않은 글이 있으면 끝내기 전에 묻고, 돌아가기를 고르면 남는다', async () => {
   const asked = async (app: ElectronApplication) => {
-    const page = await app.firstWindow()
-    // 편집기가 거는 것과 같은 확인. 브라우저는 사용자가 한 번이라도 누른 화면에서만 묻는다.
-    await page.evaluate(() => window.addEventListener('beforeunload', (e) => e.preventDefault()))
-    await page.mouse.click(400, 400)
-    await app.evaluate(({ dialog, app: a }) => {
-      const answers = [1, 0]
-      Object.assign(globalThis, { asks: 0 })
-      dialog.showMessageBoxSync = () => {
-        ;(globalThis as unknown as { asks: number }).asks++
-        return answers.shift() ?? 0
-      }
-      a.quit()
-    })
-    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { asks: number }).asks)).toBe(1)
+    const t = await unsaved(app)
+    await app.evaluate(({ app: a }) => a.quit())
+    await t.asks(1)
+    // 답을 기다리는 동안에도 서버는 일한다.
+    expect(await t.page.evaluate(() => fetch('/').then((r) => r.status))).toBe(200)
+    await t.answer(1)
     // 느린 기기에서는 화면이 제목을 달기 전에 여기 닿는다. 창이 남아 제목이 달리는지 기다려 본다.
-    await expect.poll(() => page.title()).toBeTruthy()
+    await expect.poll(() => t.page.title()).toBeTruthy()
+    // 다시 끝내면 다시 묻는다. 버린다고 하면 끝난다.
+    await app.evaluate(({ app: a }) => a.quit())
+    await t.asks(2)
+    void t.answer(0).catch(() => {})
+  }
+  // 버리기를 고른 것만으로 꺼져야 하므로, 여기서는 다시 끝내지 않는다.
+  expect(await quits(tmp(), {}, asked, false)).toBe('꺼짐')
+})
+
+test('저장하지 않은 글을 버린다고 하면 막힌 새로고침이나 닫기를 이어서 한다', async () => {
+  const asked = async (app: ElectronApplication) => {
+    const t = await unsaved(app)
+    const act = (what: 'reload' | 'close') =>
+      app.evaluate(({ BrowserWindow }, a) => {
+        const w = BrowserWindow.getAllWindows()[0]!
+        if (a === 'reload') w.webContents.reload()
+        else w.close()
+      }, what)
+    const draft = () => t.page.evaluate(() => (window as unknown as { draft?: boolean }).draft ?? null)
+    await act('reload')
+    await t.asks(1)
+    await t.answer(1)
+    expect(await draft()).toBe(true)
+    await act('reload')
+    await t.asks(2)
+    await t.answer(0)
+    await expect.poll(() => draft().catch(() => true)).toBe(null)
+
+    const again = await unsaved(app)
+    // 새로고침을 묻는 사이 닫으면, 한 번만 묻고 닫는다.
+    await act('reload')
+    await again.asks(1)
+    await act('close')
+    await again.blocked(2)
+    await again.answer(0)
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0)
+    await again.asks(1)
   }
   expect(await quits(tmp(), {}, asked)).toBe('꺼짐')
 })
