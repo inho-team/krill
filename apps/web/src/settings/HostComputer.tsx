@@ -2,7 +2,7 @@ import type { HostComputer as Status, HostSummary } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure, type PitterClient } from '../api/client.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 
 const REASONS = {
   computer_bad_code: 'hostComputer.badCode',
@@ -22,7 +22,7 @@ const btn = {
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const
 
-/** 설정의 기기 줄: 그 기기의 앱 조작을 켜고 끈다. 다른 기기는 페어링 코드를 받아 켠다. */
+/** A device row in settings: turns app control on or off for that device. Other devices are turned on with a pairing code. */
 export function HostComputer({
   host,
   api,
@@ -34,7 +34,7 @@ export function HostComputer({
   const [status, setStatus] = useState<Status>()
   const [pairing, setPairing] = useState(false)
   const [code, setCode] = useState('')
-  /** 껐을 때 그 기기에서 실행할 해제 명령. */
+  /** The revoke command to run on that device after turning it off. */
   const [revoke, setRevoke] = useState<string>()
   const [busy, setBusy] = useState(true)
   const [copied, setCopied] = useState(false)
@@ -73,7 +73,7 @@ export function HostComputer({
   }
   const enable = (given?: string) =>
     run(async () => {
-      // 코드는 한 번만 쓴다. 실패해도 화면에 남기지 않는다.
+      // The code is single-use. Not left on screen even after a failure.
       setCode('')
       setStatus(await api.enable(host.id, given))
       setPairing(false)
@@ -160,7 +160,9 @@ export function HostComputer({
           })}
         </span>
       )}
-      {status?.on && status.error && <span style={{ ...note, color: 'var(--redtext)' }}>{status.error}</span>}
+      {status?.on && status.error && (
+        <span style={{ ...note, color: 'var(--redtext)' }}>{serverText(status.error)}</span>
+      )}
       {revoke && (
         <>
           <span style={note}>{t('hostComputer.revoke')}</span>

@@ -11,14 +11,14 @@ const BACKOFF_MS = [1000, 2000, 5000, 15_000, 60_000]
 const STOP_MS = 10_000
 
 export type LauncherOptions = {
-  /** current.json, runtime, app이 있는 설치 폴더 */
+  /** Install folder containing current.json, runtime and app */
   root: string
   dataDir: string
-  /** 새 데몬이 이 안에 ready를 보내고, 그 뒤로도 이만큼 돌아야 되돌리지 않는다. */
+  /** A new daemon must send ready within this time, and then run this long again, not to be rolled back. */
   healthyMs?: number
   pollMs?: number
   backoffMs?: number[]
-  /** 데몬에 더 넘길 인자 */
+  /** Extra arguments to pass to the daemon */
   args?: string[]
 }
 
@@ -27,12 +27,12 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 const same = (a: Current, b: Current) => a.runtime === b.runtime && a.app === b.app && !a.stopped === !b.stopped
 
 /**
- * current.json이 가리키는 데몬을 켜 두고, 바뀌면 새 버전으로 바꾸고, 새 버전이 켜지지 않으면 되돌린다.
- * 셸은 호스트가 쥐고 있어 데몬이 바뀌어도 이어진다. stopped가 되거나 다른 launcher가 켜져 있으면 끝난다.
+ * Keeps the daemon that current.json points to running, switches to the new version when it changes, and rolls back if the new version does not start.
+ * The host holds the shells, so they continue even when the daemon is replaced. Ends when stopped is set or another launcher is running.
  */
 export async function runLauncher(opts: LauncherOptions): Promise<void> {
   mkdirSync(opts.root, { recursive: true })
-  // 바꾸는 중에 예약 작업이 켰으면, 앞 launcher를 아직 묻고 있을 이름(launcher.id)을 바꾸기 전에 끝난다.
+  // If the scheduled task started us during a replacement, end before changing the name (launcher.id) under which the previous launcher may still be queried.
   if (!resume(opts.root)) return
   const status: LauncherStatus = { runtime: '', app: '', ready: false }
   const hold = await holdLauncher(opts.root, () => status)
@@ -48,23 +48,23 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
   const { root, healthyMs = HEALTHY_MS, pollMs = POLL_MS, backoffMs = BACKOFF_MS } = opts
   const write = logFile(join(root, 'daemon.log'))
   const log = (line: string) => write(`${new Date().toISOString()} launcher: ${line}\n`)
-  /** 마지막으로 읽은 제대로 된 값. 파일이 깨지면 이것을 계속 쓴다. */
+  /** The last good value read. Keeps being used if the file becomes corrupt. */
   let want: Current | undefined
-  /** 바뀌기 직전의 runtime. 앞 버전으로 되돌릴 때 함께 되돌린다. */
+  /** The runtime just before the change. Rolled back together with the previous version. */
   const ranOn = new Map<string, string>()
   let failures = 0
   const read = () => (want = readCurrent(root) ?? want)
 
   for (;;) {
     const now = read()
-    if (now?.stopped) return log('멈춘다')
+    if (now?.stopped) return log('Stopping')
     if (!now) {
       await sleep(pollMs)
       continue
     }
     const { child, exited, isReady, stop } = start(opts, now, write)
     Object.assign(status, { runtime: now.runtime, app: now.app, ready: false })
-    log(`${now.app} 시작`)
+    log(`${now.app} started`)
     const startedAt = Date.now()
     let readyAt: number | undefined
     let settled = false
@@ -77,7 +77,7 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
         readyAt = Date.now()
         status.ready = true
       }
-      // ready를 보내고 바로 죽는 버전도 있다. 한동안 잘 돌아야 앞 버전을 잊는다.
+      // Some versions send ready and die right away. Forget the previous version only after the new one has run well for a while.
       if (!settled && !ended && readyAt !== undefined && Date.now() - readyAt >= healthyMs) {
         settled = true
         failures = 0
@@ -92,10 +92,10 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
 
     status.ready = false
     if (!ended) {
-      if (same(next, now)) log(`${now.app}가 ${healthyMs / 1000}초 안에 켜지지 않았다`)
+      if (same(next, now)) log(`${now.app} did not start within ${healthyMs / 1000} s`)
       await stop()
       next = read()!
-    } else log(`${now.app}가 끝났다: ${child.exitCode ?? child.signalCode}`)
+    } else log(`${now.app} ended: ${child.exitCode ?? child.signalCode}`)
     if (!same(next, now)) {
       ranOn.set(now.app, now.runtime)
       failures = 0
@@ -104,8 +104,8 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
     const { previous, previousRuntime } = next
     if (!settled && previous) {
       const runtime = previousRuntime ?? ranOn.get(previous) ?? now.runtime
-      log(`${previous}로 되돌린다`)
-      // 그사이 다른 버전을 받았거나 멈추라고 했으면 그쪽을 따른다.
+      log(`Rolling back to ${previous}`)
+      // If another version arrived or we were told to stop in the meantime, follow that.
       changeCurrent(root, (saved) => (!saved || same(saved, now) ? { runtime, app: previous } : undefined))
       failures = 0
       continue
@@ -139,7 +139,7 @@ function start(opts: LauncherOptions, { runtime, app }: Current, write: (data: B
     child.once('exit', () => r())
     child.on('error', (e) => {
       write(`${e.message}\n`)
-      // 띄우지 못했으면 exit가 오지 않는다.
+      // If it could not be started, exit never arrives.
       if (child.pid === undefined) r()
     })
   })

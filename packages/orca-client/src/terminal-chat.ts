@@ -9,7 +9,7 @@ import { callOrca, type OrcaConnection } from './rpc.js'
 import { readAgent } from './agent-messages.js'
 import { listOpenAgents } from './open-agents.js'
 
-// Orca가 직접 처리하거나 작성창에서만 답할 수 있는 명령은 PTY로 전달하지 않는다.
+// Commands that Orca handles itself, or that can only be answered in the composer, are not passed to the PTY.
 export function terminalCommands(agent: string): AgentCommand[] {
   if (agent !== 'claude' && agent !== 'codex') return []
   const commands: AgentCommand[] = orca
@@ -21,7 +21,7 @@ export function terminalCommands(agent: string): AgentCommand[] {
       ...(row.description ? { description: row.description } : {}),
       ...(row.opensInTerminal || row.name === 'model' ? { opensInTerminal: true } : {}),
     }))
-  // Claude의 모델 선택기는 일반 명령 목록이 아니라 세션 옵션의 pickerCommand에 있다.
+  // Claude's model picker is in pickerCommand of the session options, not in the ordinary command list.
   if (agent === 'claude' && !commands.some((c) => c.name === 'model'))
     commands.push({ kind: 'command', name: 'model', opensInTerminal: true })
   return commands
@@ -55,7 +55,7 @@ const Send = z.object({
   }),
 })
 
-/** 같은 이름의 다른 칸이나 재시작한 프로세스의 대화를 이어 붙이지 않는다. */
+/** Does not join on the conversation of another pane with the same name or of a restarted process. */
 export async function resolveTerminalChat(conn: OrcaConnection, handle: string) {
   const { terminal: t } = await callOrca(conn, 'terminal.show', { terminal: handle }, Show)
   if (
@@ -96,7 +96,7 @@ export function readTerminalChat(conn: OrcaConnection, sessionId: string, limit 
   return readAgent(conn, { id: sessionId, limit, terminalOnly: true })
 }
 
-// Orca는 에이전트 상태를 검사하는 전송에서 본문과 Enter를 한 번에 받지 않는다.
+// When sending with an agent state check, Orca does not take the body and Enter at once.
 async function guardedWrite(
   conn: OrcaConnection,
   handle: string,
@@ -123,14 +123,18 @@ async function guardedWrite(
   if (send.writeSettlement?.outcome === 'unverifiable' && send.writeSettlement.bytesHandedToTransport)
     throw new SendOutcomeUnknown('terminal.send', send.writeSettlement)
   if (!send.accepted || send.writeSettlement?.outcome !== 'accepted')
-    throw new OrcaRpcError('terminal.send', 'input_rejected', send.refusedReason ?? '터미널이 입력을 받지 않았다.')
+    throw new OrcaRpcError(
+      'terminal.send',
+      'input_rejected',
+      send.refusedReason ?? 'The terminal did not accept the input.',
+    )
 }
 
 const pending = new WeakMap<OrcaConnection, Set<string>>()
 
 async function withTerminalWriter<T>(conn: OrcaConnection, handle: string, write: () => Promise<T>) {
   const busy = pending.get(conn) ?? new Set<string>()
-  if (busy.has(handle)) throw new Error('이 칸에 다른 메시지를 보내고 있습니다.')
+  if (busy.has(handle)) throw new Error('Another message is being sent to this pane.')
   pending.set(conn, busy)
   busy.add(handle)
   try {
@@ -140,7 +144,7 @@ async function withTerminalWriter<T>(conn: OrcaConnection, handle: string, write
   }
 }
 
-/** Esc를 보낼 때마다 같은 실행이 작업 중인지 확인한다. 입력이 불확실하면 반복하지 않는다. */
+/** Before each Esc, checks that the same run is still working. If the input is uncertain, it is not repeated. */
 export function stopTerminalChat(
   conn: OrcaConnection,
   handle: string,
@@ -162,7 +166,7 @@ export function stopTerminalChat(
       return current
     }
     const target = await escape()
-    // Orca에서 OpenCode만 확인 화면을 거친다. 그 사이 작업이 끝나거나 승인을 기다리면 멈춘다.
+    // In Orca only OpenCode goes through a confirmation screen. If the work ends or waits for approval meanwhile, this stops.
     if (target?.status !== 'working' || agent !== 'opencode') return target
     await new Promise((resolve) => setTimeout(resolve, 1000))
     return escape()
@@ -186,11 +190,11 @@ export async function sendTerminalChat(
         current.incarnation !== binding.incarnation ||
         current.status === 'attention'
       )
-        throw new Error('전송 대상이 바뀌었거나 승인이 필요합니다. 터미널을 확인하세요.')
+        throw new Error('The target has changed or needs approval. Check the terminal.')
       return current
     }
     const target = await verify()
-    // Codex는 한꺼번에 쓴 명령을 붙여넣은 본문으로 본다. 선택기만 한 키씩 보내고 각 키의 수락을 확인한다.
+    // Codex treats a command written all at once as pasted text. Only the picker is sent one key at a time, confirming that each key was accepted.
     if (!files.length && target.agent === 'codex' && (text === '/model' || text === '/permissions')) {
       const outcome = await orca.typeAgentTuiCommand({
         command: text,
@@ -201,11 +205,11 @@ export async function sendTerminalChat(
           return 'accepted'
         },
       })
-      if (outcome !== 'accepted') throw new Error('터미널 선택기를 열지 못했습니다.')
+      if (outcome !== 'accepted') throw new Error('Could not open the terminal picker.')
       return target
     }
     const { images, paste } = await terminalPastes(conn, target.agent, text, files, connected)
-    if (!images.length && !paste) throw new Error('전송할 내용이 없습니다.')
+    if (!images.length && !paste) throw new Error('There is nothing to send.')
     for (const image of images) {
       await verify()
       await guardedWrite(conn, handle, target.incarnation, { text: image })
@@ -215,13 +219,13 @@ export async function sendTerminalChat(
       if (files.length) await verify()
       await guardedWrite(conn, handle, target.incarnation, { text: paste })
     }
-    // 원격 OS가 불명확하므로 느린 쪽인 ConPTY의 흡수 시간을 적용한다.
+    // The remote OS is uncertain, so the absorption time of the slower one, ConPTY, is used.
     await new Promise((resolve) => setTimeout(resolve, 50 + Math.ceil(Buffer.byteLength(paste) / 64)))
     await verify()
     try {
       await guardedWrite(conn, handle, target.incarnation, { enter: true })
     } catch (error) {
-      // 본문을 쓴 뒤 제출 확인만 잃었다. Enter를 다시 보내지 않는다.
+      // Only the submit confirmation was lost after the body was written. Enter is not sent again.
       if (target.agent === 'claude' && error instanceof SendOutcomeUnknown)
         throw new SendOutcomeUnknown('terminal.send', error, 'terminal-submit')
       throw error

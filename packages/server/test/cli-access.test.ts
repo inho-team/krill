@@ -47,7 +47,7 @@ async function rig(webRoot?: string) {
   return { server, file, conn, logs, send, cli, ui }
 }
 
-test('cli.json은 0600이고 세션 토큰을 담지 않으며 끌 때 지운다', async () => {
+test('cli.json is 0600, holds no session token and is deleted at shutdown', async () => {
   const t = await rig()
   expect(statSync(t.file).mode & 0o777).toBe(0o600)
   expect(t.conn).toEqual({ v: 1, url: t.server.url, token: expect.stringMatching(/^[0-9a-f]{64}$/) })
@@ -58,7 +58,7 @@ test('cli.json은 0600이고 세션 토큰을 담지 않으며 끌 때 지운다
   expect(existsSync(t.file)).toBe(false)
 })
 
-test('다른 서버가 다시 쓴 cli.json은 지우지 않는다', async () => {
+test('does not delete a cli.json rewritten by another server', async () => {
   const t = await rig()
   const other = JSON.stringify({ ...t.conn, token: 'other' })
   writeFileSync(t.file, other)
@@ -67,7 +67,7 @@ test('다른 서버가 다시 쓴 cli.json은 지우지 않는다', async () => 
   expect(readFileSync(t.file, 'utf8')).toBe(other)
 })
 
-test('명령 토큰은 티켓 경로에만 통한다', async () => {
+test('the command token works only on the ticket routes', async () => {
   const t = await rig()
   expect((await t.cli('GET', '/cli/v1/tickets')).body).toEqual({ tickets: [] })
   for (const path of ['/api/v1/hosts', '/api/v1/tickets', '/api/v1/remote'])
@@ -76,35 +76,35 @@ test('명령 토큰은 티켓 경로에만 통한다', async () => {
     expect((await t.send(t.server.url, token, 'GET', '/cli/v1/tickets')).status).toBe(401)
 })
 
-test('티켓을 만들고 읽고 옮긴다', async () => {
+test('creates, reads and moves a ticket', async () => {
   const t = await rig()
-  const made = await t.cli('POST', '/cli/v1/tickets', { title: '첫 일', body: '본문' })
+  const made = await t.cli('POST', '/cli/v1/tickets', { title: 'First task', body: 'Body' })
   expect(made.body.ticket).toEqual({
     key: 'PIT-1',
-    title: '첫 일',
-    body: '본문',
+    title: 'First task',
+    body: 'Body',
     tag: '',
     status: 'todo',
     assignee: null,
     link: '',
     updatedAt: expect.any(Number),
   })
-  expect((await t.cli('POST', '/cli/v1/tickets', { title: '둘째' })).body.ticket.key).toBe('PIT-2')
+  expect((await t.cli('POST', '/cli/v1/tickets', { title: 'Second' })).body.ticket.key).toBe('PIT-2')
   const moved = await t.cli('PATCH', '/cli/v1/tickets/PIT-1', { status: 'review', link: 'PR #52' })
-  expect(moved.body.ticket).toMatchObject({ key: 'PIT-1', status: 'review', link: 'PR #52', title: '첫 일' })
+  expect(moved.body.ticket).toMatchObject({ key: 'PIT-1', status: 'review', link: 'PR #52', title: 'First task' })
   expect((await t.cli('GET', '/cli/v1/tickets?status=review')).body.tickets.map((x) => x.key)).toEqual(['PIT-1'])
   expect((await t.cli('GET', '/cli/v1/tickets')).body.tickets.map((x) => x.key)).toEqual(['PIT-1', 'PIT-2'])
   expect((await t.cli('GET', '/cli/v1/tickets/krl-1')).body.ticket.key).toBe('PIT-1')
 })
 
-test('담당은 팀원 이름으로 나온다', async () => {
+test('the assignee is given as the member name', async () => {
   const t = await rig()
-  const { members } = await t.ui<TeamsSnapshot>('POST', '/api/v1/members', { name: '서하', engine: 'claude' })
+  const { members } = await t.ui<TeamsSnapshot>('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude' })
   await t.ui<TicketsSnapshot>('POST', '/api/v1/tickets', { title: 'A', assigneeId: members[0]!.id })
-  expect((await t.cli('GET', '/cli/v1/tickets/PIT-1')).body.ticket.assignee).toBe('서하')
+  expect((await t.cli('GET', '/cli/v1/tickets/PIT-1')).body.ticket.assignee).toBe('Seoha')
 })
 
-test('잘못된 요청을 거절한다', async () => {
+test('rejects a bad request', async () => {
   const t = await rig()
   await t.cli('POST', '/cli/v1/tickets', { title: 'A' })
   const bad: [string, string, unknown?][] = [
@@ -122,14 +122,14 @@ test('잘못된 요청을 거절한다', async () => {
     expect([r.status, r.body.code], `${method} ${path}`).toEqual([400, 'bad_request'])
   }
   const long = await t.cli('POST', '/cli/v1/tickets', { title: 'a', body: 'x'.repeat(8001) })
-  expect(long.body.message).toMatch(/^body .*8000.*[가-힣]/)
+  expect(long.body.message).toMatch(/^body .*8000.*char/)
   const none = await t.cli('PATCH', '/cli/v1/tickets/PIT-99', { status: 'review' })
-  expect([none.status, none.body.message]).toEqual([404, 'PIT-99 티켓이 없다.'])
+  expect([none.status, none.body.message]).toEqual([404, 'No such ticket: PIT-99.'])
   expect((await t.cli('DELETE', '/cli/v1/tickets/PIT-1')).status).toBe(404)
   expect((await t.cli('GET', '/cli/v1/tickets')).body.tickets).toMatchObject([{ key: 'PIT-1', status: 'todo' }])
 })
 
-test('모르는 명령 경로에 웹 화면을 돌려주지 않는다', async () => {
+test('does not return the web page for an unknown command route', async () => {
   const web = mkdtempSync(join(tmpdir(), 'krill-web-'))
   writeFileSync(join(web, 'index.html'), '<!doctype html>')
   const t = await rig(web)
@@ -137,7 +137,7 @@ test('모르는 명령 경로에 웹 화면을 돌려주지 않는다', async ()
   expect([r.status, r.body.code]).toEqual([404, 'not_found'])
 })
 
-test('명령으로 바꾼 티켓이 화면에 바로 온다', async () => {
+test('a ticket changed by a command reaches the screen at once', async () => {
   const t = await rig()
   await t.cli('POST', '/cli/v1/tickets', { title: 'A' })
   const ws = new WebSocket(`${t.server.url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`, {
@@ -155,10 +155,10 @@ test('명령으로 바꾼 티켓이 화면에 바로 온다', async () => {
   ws.close()
 })
 
-test('외부 포트에는 명령 경로가 없다', async () => {
+test('the external port has no command routes', async () => {
   const t = await rig()
   const { port } = await t.ui<RemoteStatus>('PATCH', '/api/v1/remote', { enabled: true })
-  const r = await t.send(`http://127.0.0.1:${port}`, t.conn.token, 'POST', '/cli/v1/tickets', { title: '밖' })
+  const r = await t.send(`http://127.0.0.1:${port}`, t.conn.token, 'POST', '/cli/v1/tickets', { title: 'Outside' })
   expect(r.status).toBe(404)
   expect((await t.cli('GET', '/cli/v1/tickets')).body.tickets).toEqual([])
 })

@@ -5,8 +5,8 @@ type Status = Pick<ProgramStatus, 'state' | 'kind'>
 export type Report = (status: Status) => void
 
 /**
- * 오래 걸리는 일을 하는 동안 터미널에 상태를 알린다(OSC 7501). 사람이 보는 터미널일 때만 쓰고 --json이면 쓰지 않는다.
- * end: 끝났을 때의 상태. 일이 오류를 던지면 error로 알린다.
+ * Tells the terminal the status during long work (OSC 7501). Only used in a terminal that a person watches, and not with --json.
+ * end: the status when finished. If the work throws an error, it reports error.
  */
 export async function reporting<T>(
   io: Io,
@@ -18,7 +18,7 @@ export async function reporting<T>(
   const report: Report = (status) => {
     if (!io.tty || asJson) return
     const signal = formatProgramStatus({ ...status, app: 'pitter' })
-    // 기다리는 동안 여러 번 묻는다. 달라졌을 때만 쓴다.
+    // Asks several times while waiting. Writes only when it changed.
     if (signal !== last) io.err(signal)
     last = signal
   }

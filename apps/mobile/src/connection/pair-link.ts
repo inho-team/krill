@@ -1,17 +1,17 @@
-/** 연결할 서버와 일회용 코드. */
+/** The server to connect to and the one-time code. */
 export type PairTarget = { origin: string; code: string }
 export type PairProblem = 'not_pair_link' | 'needs_https' | 'bad_code'
 
-/** 혼동 글자(0·1·O·I)가 없는 대문자·숫자 8자. 서버의 ClaimRequest와 같다. */
+/** Eight uppercase letters and digits without the confusable characters (0·1·O·I). Same as the server's ClaimRequest. */
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/
 
 export type ParseOptions = {
-  /** 개발용 빌드에서만 http를 허용한다(에뮬레이터). */
+  /** http is allowed only in development builds (emulator). */
   allowHttp?: boolean
 }
 
 function address(text: string): URL | undefined {
-  // URL은 한글 주소를 xn--로 바꿔 받아들인다. 한글 자판으로 잘못 친 주소나 비슷하게 생긴 주소이니 막는다.
+  // URL turns a Hangul address into xn-- and accepts it. Block it: it is an address mistyped on a Korean keyboard, or a lookalike.
   if (/[^\x21-\x7e]/.test(text)) return undefined
   try {
     const url = new URL(text)
@@ -28,7 +28,7 @@ function origin(url: URL, opts: ParseOptions): string | PairProblem {
 
 const problem = (v: string): v is PairProblem => !v.includes('://')
 
-/** 데스크톱이 보여 주는 QR(`https://<주소>/pair?code=<코드>`)을 읽는다. */
+/** Reads the QR code the desktop shows (`https://<address>/pair?code=<code>`). */
 export function readPairLink(text: string, opts: ParseOptions = {}): PairTarget | PairProblem {
   const url = address(text.trim())
   if (!url || url.pathname !== '/pair') return 'not_pair_link'
@@ -38,7 +38,7 @@ export function readPairLink(text: string, opts: ParseOptions = {}): PairTarget 
   return CODE.test(code) ? { origin: at, code } : 'bad_code'
 }
 
-/** 손으로 적은 주소와 코드. 주소에는 https://를 빼고 적어도 된다. */
+/** An address and code typed by hand. The address may leave out https://. */
 export function readTyped(host: string, code: string, opts: ParseOptions = {}): PairTarget | PairProblem {
   const text = host.trim()
   const url = address(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`)

@@ -1,18 +1,18 @@
 import { isAbsolute, relative, sep } from 'node:path'
 
-/** 명령 이름. krill은 옛 이름이고 계속 함께 놓는다. */
+/** Command names. krill is the old name and is still installed alongside. */
 type Name = 'pitter' | 'krill'
-/** 설치 명령이 만든 파일이라는 표시. 이 줄이 없는 파일은 바꾸지 않는다. cmd가 읽을 수 있게 ASCII로 쓴다. */
+/** Marks a file as created by the install command. Files without this line are not changed. Written in ASCII so that cmd can read it. */
 const mark = (n: Name) => `Managed by ${n} install. Changes are lost on ${n} update.`
 export const MARK = mark('pitter')
-/** 이름이 krill일 때 설치한 파일도 우리 것이다. */
+/** Files installed when the name was krill are ours too. */
 export const isMarked = (body: string) => body.includes(MARK) || body.includes(mark('krill'))
 const connectionEnv = (n: Name) => `${n.toUpperCase()}_CONNECTION`
 
 const sh = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 const crlf = (s: string) => s.replaceAll('\n', '\r\n')
 
-/** 부르는 쪽의 Node 설정이 Orca 앱의 Node에 섞이지 않게 지우는 것. */
+/** Cleared so that the caller's Node settings do not leak into the Node of the Orca app. */
 const FOREIGN = ['NODE_OPTIONS', 'NODE_REPL_EXTERNAL_MODULE', 'NODE_USE_ENV_PROXY']
 
 const mac = (n: Name, runtime: string, dir: string) => `#!/bin/sh
@@ -30,7 +30,7 @@ export ${connectionEnv(n)}="$dir/connection.json"
 ELECTRON_RUN_AS_NODE=1 exec "$runtime" "$dir/versions/$version/krill.mjs" "$@"
 `
 
-/** Git Bash. 글과 ID가 바뀌지 않게 MSYS의 경로 변환을 끄고, 파일을 받는 옵션의 값만 직접 바꾼다. */
+/** Git Bash. Turns off MSYS path conversion so that text and IDs do not change, and converts only the values of options that take a file. */
 const gitBash = (n: Name, runtime: string) => `#!/bin/sh
 # ${mark(n)}
 set -eu
@@ -63,9 +63,9 @@ export ${connectionEnv(n)}="$dir/connection.json" ELECTRON_RUN_AS_NODE=1 MSYS2_A
 "$runtime" "$dir/versions/$version/krill.mjs" "$@"
 `
 
-// cmd는 코드 페이지에 따라 한글을 깨뜨려 이 파일에는 ASCII만 쓴다.
-// 배치 파일은 한 줄씩 다시 읽으므로, update가 이 파일을 바꿔도 이어 읽지 않게 실행과 끝내기를 한 줄에 둔다.
-// 코드 없는 exit /b는 cmd /c에서 0이 되므로 call로 지금 코드를 다시 읽어 넘긴다.
+// cmd garbles Hangul depending on the code page, so this file uses only ASCII.
+// A batch file is reread line by line, so running and exiting are on one line. Then it does not read on even if update changes this file.
+// exit /b without a code becomes 0 under cmd /c, so call rereads the current code and passes it on.
 const cmd = (n: Name, runtime: string) => `@echo off
 rem ${mark(n)}
 setlocal DisableDelayedExpansion
@@ -83,8 +83,8 @@ set "${connectionEnv(n)}=%${n}_dir%\\connection.json"
 `
 
 /**
- * PowerShell 5.1. 사용자의 창 안에서 돌므로 바꾼 것을 되돌린다. Orca는 창 프로그램이라 출력을 이어 받아야 끝까지 기다리고 보이며,
- * 표준 입력은 전역 OutputEncoding을 따르며, 7.3 전에는 인자의 큰따옴표와 빈 인자를 직접 감싸야 한다.
+ * PowerShell 5.1. Runs inside the user's window, so it restores what it changes. Orca is a windowed program: its output has to be piped for the shell to wait until it ends and to show it.
+ * Standard input follows the global OutputEncoding, and before 7.3, double quotes and empty arguments have to be quoted by hand.
  */
 const powershell = (n: Name, runtime: string) => `# ${mark(n)}
 $dir = Join-Path $env:LOCALAPPDATA 'krill\\cli'
@@ -129,8 +129,8 @@ exit $code
 `
 
 /**
- * 실행 파일의 이름과 내용. Windows에서는 사용자 이름이 든 경로를 피해 LOCALAPPDATA 기준으로 적는다.
- * krill 쪽의 내용은 바꾸지 않는다. 이미 설치된 krill.cmd는 `krill update`가 도는 동안 열려 있어 바꿔 끼울 수 없다.
+ * Names and contents of the launchers. On Windows, paths are written relative to LOCALAPPDATA to avoid a path that holds the user name.
+ * The content of the krill ones does not change. An installed krill.cmd is open while `krill update` runs, so it cannot be swapped.
  */
 export function launchers(platform: NodeJS.Platform, runtime: string, dir: string): Record<string, string> {
   return { ...named('pitter', platform, runtime, dir), ...named('krill', platform, runtime, dir) }

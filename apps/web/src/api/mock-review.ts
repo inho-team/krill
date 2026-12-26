@@ -1,7 +1,7 @@
 import type { PullRequest, ReviewBlock, ReviewCheck } from '@pitter/protocol'
 import type { PitterClient } from './client.js'
 
-const RUN = 'https://github.com/example/krill/actions/runs/1'
+const RUN = 'https://github.com/example/pitter/actions/runs/1'
 const check = (name: string, conclusion: ReviewCheck['conclusion'], over: Partial<ReviewCheck> = {}): ReviewCheck => ({
   name,
   status: conclusion ? 'completed' : 'in_progress',
@@ -12,7 +12,7 @@ const check = (name: string, conclusion: ReviewCheck['conclusion'], over: Partia
 
 /** 화면 확인용 가짜 PR. 커밋하고 만들면 검사 하나가 실패한 PR이 생기고, 다시 실행하면 돈다. */
 export function createMockReview(git: PitterClient['git']): PitterClient['review'] {
-  const repo = { owner: 'example', repo: 'krill' }
+  const repo = { owner: 'example', repo: 'pitter' }
   let pr: PullRequest | null = null
   let checks = [
     check('check', 'success'),
@@ -37,7 +37,7 @@ export function createMockReview(git: PitterClient['git']): PitterClient['review
     },
     create: async (h, a) => {
       if (a.push) await git.act(h, a.worktree, { op: 'push' })
-      const url = 'https://github.com/example/krill/pull/42'
+      const url = 'https://github.com/example/pitter/pull/42'
       pr = { number: 42, title: a.title, url, state: a.draft ? 'draft' : 'open', checks: 'failure' }
       return { state: 'created', number: 42, url }
     },

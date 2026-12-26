@@ -1,5 +1,5 @@
-// 내 탭의 페이지에서 로그인 칸을 살핀다. 페이지와 섞이지 않는 곳에서 돌고, main이 시키기 전에는 아무것도 하지 않는다.
-// orca의 preload/browser/passwords/browser-password-{detector,submit-tracker,focus-tracker}.ts에서 옮겨 줄여 썼다.
+// Watches login fields in pages of my tabs. Runs where it does not mix with the page, and does nothing until main tells it to.
+// Ported and shortened from orca's preload/browser/passwords/browser-password-{detector,submit-tracker,focus-tracker}.ts.
 import type { IpcRenderer } from 'electron'
 import { fillForm } from './fill.js'
 import {
@@ -26,12 +26,12 @@ import {
 
 const TYPED_MS = 300
 const CHECK_MS = 500
-/** 끝없이 늘어나는 페이지에서 문서 전체를 다시 훑는 간격. */
+/** Interval for rescanning the whole document on a page that grows without end. */
 const FULL_WALK_MS = 5000
 const MAX_ADDED = 200
-/** 단추를 누르면 submit도 함께 온다. 이 안의 같은 값은 한 번으로 본다. */
+/** Pressing a button also sends submit. The same values within this time count as once. */
 const SAME_GESTURE_MS = 1000
-/** 화면 밖의 칸을 고르면 스스로 굴러온다. 그동안은 자리를 다시 알린다. */
+/** Choosing a field outside the screen makes it scroll into view. Keep reporting its position meanwhile. */
 const SCROLL_GRACE_MS = 250
 const SUBMITS = 'button, input[type="submit"], input[type="button"], input[type="image"], [role="button"]'
 const SUBMIT_WORDS =
@@ -44,7 +44,7 @@ export function watchPasswords(ipc: Pick<IpcRenderer, 'on' | 'send'>): void {
 }
 
 function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill) => void {
-  // 페이지의 코드도 칸에 값을 넣을 수 있다. 사용자가 적었거나 우리가 채운 것만 믿는다.
+  // The page's code can also put values in fields. Trust only what the user typed or we filled.
   const values = new WeakMap<HTMLInputElement, string>()
   const scanner = createScanner((i) => values.get(i) ?? '')
   const names = createTokens<HTMLInputElement>()
@@ -59,7 +59,7 @@ function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill)
   })
   const holds = (f: Found | undefined, i: HTMLInputElement) => !!f && fieldsOf(f).some((x) => x.input === i)
 
-  // ── 적은 것 ──
+  // ── What was typed ──
   let typing: { input: HTMLInputElement; timer: ReturnType<typeof setTimeout> } | undefined
   const tellTyped = () => {
     if (!typing) return
@@ -79,7 +79,7 @@ function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill)
     typing = { input, timer: setTimeout(tellTyped, TYPED_MS) }
   }
 
-  // ── 보낸 것 ──
+  // ── What was submitted ──
   let last = { key: '', values: '', at: 0 }
   let sent: { root: Root; key: string; inputs: HTMLInputElement[] } | undefined
   const submitted = (form: Found | undefined) => {
@@ -116,7 +116,7 @@ function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill)
   }
   const checkGone = () => {
     if (!sent) return
-    // 요청하는 동안 칸을 못 쓰게 하는 양식이 많으므로 disabled는 보지 않는다.
+    // Many forms disable fields while a request is running, so disabled is not checked.
     const gone =
       (sent.root instanceof HTMLFormElement && !sent.root.isConnected) ||
       sent.inputs.every((i) => !i.isConnected || !isShown(i))
@@ -125,7 +125,7 @@ function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill)
     sent = undefined
   }
 
-  // ── 고른 칸 ──
+  // ── The focused field ──
   let focused: { input: HTMLInputElement; at: number; left: boolean } | undefined
   const tellFocus = (input: HTMLInputElement) => {
     const { x, y, width, height } = input.getBoundingClientRect()
@@ -147,7 +147,7 @@ function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill)
     watchShadows(input)
     if (filling) return
     const form = scanner.formOf(input)
-    // 새로 가입하는 양식에 저장한 로그인을 권하지 않는다.
+    // Do not suggest saved logins in a sign-up form.
     if (!form || !holds(form, input) || form.parsed.kind === 'signup') return
     if (form.parsed.newPassword?.input === input || form.parsed.confirm?.input === input) return
     focused = { input, at: Date.now(), left: false }
@@ -159,10 +159,10 @@ function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill)
     say({ say: 'blur', left: true })
   }
 
-  // ── 문서가 바뀌는 것 ──
+  // ── Document changes ──
   let known = '[]'
   const tellForms = () => {
-    // main은 로그인한 뒤 온 문서에서만 본다. 그 밖에는 배치 계산을 시키지 않는다.
+    // main looks only at the document that comes after a login. Otherwise do not cause layout work.
     if (!reportForms) return
     const forms = scanner.scan().slice(0, 50).map(scanner.summary)
     const now = JSON.stringify(forms)
@@ -180,7 +180,7 @@ function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill)
     attributeFilter: ['type', 'style', 'class', 'hidden', 'disabled'],
   }
   let added: Node[] = []
-  /** 너무 많이 늘어 하나씩 보지 않고 전체를 다시 훑는다. */
+  /** If too much was added, rescan everything instead of looking one by one. */
   let many = false
   let walked = Date.now()
   let checking: ReturnType<typeof setTimeout> | undefined
@@ -203,14 +203,14 @@ function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill)
       } else if (added.length + r.addedNodes.length <= MAX_ADDED) added.push(...r.addedNodes)
       else many = true
     }
-    // 미루지 않는다. 쉬지 않고 바뀌는 페이지도 살펴야 한다.
+    // Do not postpone. Pages that change nonstop must be watched too.
     checking ??= setTimeout(check, CHECK_MS)
   })
 
   for (const i of document.querySelectorAll('input')) scanner.note(i)
   watcher.observe(document, WATCH)
   watchShadows(document)
-  // 페이지가 막기 전에 받는다.
+  // Receive it before the page can block it.
   document.addEventListener('input', onInput, true)
   document.addEventListener('submit', onSubmit, true)
   document.addEventListener('keydown', onKey, true)
@@ -220,7 +220,7 @@ function start(say: (m: Says) => void, { forms: reportForms }: Watch): (f: Fill)
   addEventListener('scroll', onMoved, { capture: true, passive: true })
   addEventListener('resize', onMoved, { passive: true })
   checking = setTimeout(check, CHECK_MS)
-  // 우리가 붙기 전에 autofocus로 고른 칸.
+  // A field focused by autofocus before we attached.
   let at: Element | null = document.activeElement
   while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
   if (at instanceof HTMLInputElement && parentOf(at)) {

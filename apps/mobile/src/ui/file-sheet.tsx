@@ -9,7 +9,7 @@ import { Button } from './parts'
 import { SIZES } from './tokens'
 import { useWork } from './use-work'
 
-/** 페이지의 파일 칸에 넣을 사진과 파일을 폰에서 고른다. */
+/** Picks photos and files on the phone for a file field on the page. */
 export function FileSheet({
   prompt,
   live,
@@ -17,7 +17,7 @@ export function FileSheet({
   onAnswer,
 }: {
   prompt: Extract<BrowserPrompt, { kind: 'file' }>
-  /** 이어져 있어 답할 수 있다. 고르는 창이 떠 있는 동안에는 끊긴다. */
+  /** Connected, so an answer can be sent. While the picker is up, it is disconnected. */
   live: boolean
   host: string
   onAnswer(value: PromptAnswer): void

@@ -8,15 +8,15 @@ import { Button, CloseButton, Frame } from '../worktree/Frame.js'
 import { SendToAgent } from './SendToAgent.js'
 import type { GitView } from './useGit.js'
 
-/** 바로 풀지 않은 이유. 충돌 표시가 남았거나, 확인하지 못했거나, 편집기의 글을 저장하지 않았다. */
+/** Why it was not resolved right away: conflict markers remain, it could not be checked, or the editor's text is unsaved. */
 type Held = { path: string; why: 'markers' | 'unchecked' | 'unsaved' }
 
-/** 충돌로 멈춘 작업을 푼다: 파일마다 고르고, 다 풀면 이어 하고, 아니면 그만둔다. */
+/** Resolves work stopped by a conflict: choose per file, continue when all are resolved, or abort. */
 export function ConflictBar(p: {
   store: PitterStore
   worktree: WorktreeRef
   git: GitView
-  /** Git 패널의 동작 보내기. 결과 줄도 패널이 보인다. */
+  /** Sends a Git panel action. The panel shows the result row too. */
   run(action: GitAction): Promise<unknown>
   busy: boolean
   touch?: boolean | undefined
@@ -57,7 +57,7 @@ export function ConflictBar(p: {
       setWorking(false)
     }
   }
-  /** 편집기로 첫 충돌 자리를 연다. 쓰던 글이 있으면 그대로 둔다. */
+  /** Opens the first conflict in the editor. Leaves any text being written as is. */
   const open = async (path: string) => {
     setHeld(undefined)
     try {

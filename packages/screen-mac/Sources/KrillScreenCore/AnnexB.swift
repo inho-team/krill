@@ -2,7 +2,8 @@ import Foundation
 
 public let startCode = Data([0, 0, 0, 1])
 
-/// VideoToolbox의 AVCC(4바이트 길이 + NAL)를 시작 코드 형식으로 바꾼다. 길이가 맞지 않거나 비었으면 nil.
+/// Converts VideoToolbox AVCC (4-byte length + NAL) to the start code format. nil if the lengths do not add up or it is
+/// empty.
 public func annexB(avcc: Data) -> Data? {
   guard !avcc.isEmpty else { return nil }
   var out = Data(capacity: avcc.count)

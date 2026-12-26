@@ -20,7 +20,7 @@ import { useServerSubtitle } from '../../src/ui/use-connections'
 import { fileFailure, openFolder, useFolder, useRunFiles, type RunFiles } from '../../src/ui/use-server-files'
 import { useWork } from '../../src/ui/use-work'
 
-/** 저장한 서버의 폴더 하나. */
+/** One folder on a saved server. */
 export default function ServerFiles() {
   const { id, path = '/' } = useLocalSearchParams<{ id: string; path?: string }>()
   return <Page key={`${id}/${path}`} id={id} path={path} />
@@ -56,7 +56,7 @@ function Page({ id, path }: { id: string; path: string }) {
         contentContainerStyle={{ paddingBottom: insets.bottom + SIZES['space.8'] }}
         ListHeaderComponent={
           <Head id={id} at={at} ready={ready} run={run} show={setSheet} parent={listing?.parent}>
-            {/* 창이 떠 있으면 문제는 그 안에 보인다. */}
+            {/* While a dialog is up, problems show inside it. */}
             {!sheet && <Problem>{act.problem}</Problem>}
           </Head>
         }
@@ -93,7 +93,7 @@ function Page({ id, path }: { id: string; path: string }) {
   )
 }
 
-/** 이 폴더에 파일을 다 올리면 목록을 다시 읽는다. */
+/** Read the list again once all uploads to this folder finish. */
 function useUploaded(id: string, path: string, reload: () => Promise<void>) {
   const done = useSyncExternalStore(uploads.subscribe, () => uploads.finished(id, path))
   useEffect(() => {
@@ -149,7 +149,7 @@ function Head(p: {
         <PhoneUploads
           id={id}
           again={(u) => {
-            // 닫힌 연결이나 잠금은 여기에서 풀고, 풀리면 이어서 올린다.
+            // A closed connection or a lock is resolved here, and the upload then continues.
             void p
               .run?.((f) => f.list(id, at))
               .then(

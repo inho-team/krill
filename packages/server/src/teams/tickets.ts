@@ -5,12 +5,12 @@ import type { Store } from '../storage/store.js'
 import { TeamBadInput, TeamNotFound } from './teams.js'
 
 type DocStore = Pick<Store, 'tickets' | 'counters' | 'transaction' | 'afterCommit'>
-/** 담당 확인용(팀원이 있는가). */
+/** Checks the assignee (whether the member exists). */
 type Members = { member(id: string): unknown }
 
 /**
- * 티켓(Pitter 고유 상태). 번호는 counters 테이블에 두어 지운 번호를 다시 쓰지 않는다.
- * 바뀔 때마다 'tickets'로 스냅샷을, 워크플로우용으로 'ticketEvent'(TicketEvent)를 알린다.
+ * Tickets (Pitter's own state). Numbers are kept in the counters table so deleted numbers are not reused.
+ * Every change announces a snapshot via 'tickets', and 'ticketEvent' (TicketEvent) for workflows.
  */
 export class TicketsService extends EventEmitter {
   private tickets: Ticket[]
@@ -36,7 +36,7 @@ export class TicketsService extends EventEmitter {
     this.checkAssignee(input.assigneeId)
     const at = this.now()
     const status = input.status ?? 'todo'
-    // 새 티켓은 그 열 맨 아래에 놓는다.
+    // A new ticket goes to the bottom of its column.
     const order = Math.max(-1, ...this.tickets.filter((t) => t.status === status).map((t) => t.order)) + 1
     const ticket: Ticket = {
       id: this.newId(),
@@ -67,11 +67,11 @@ export class TicketsService extends EventEmitter {
     return this.tickets.find((x) => x.id === id)
   }
 
-  /** by: 이 변경을 낸 워크플로우 실행 id(자기 자신을 다시 부르지 않게). */
+  /** by: id of the workflow run that made this change (so it does not trigger itself). */
   patch(id: string, p: TicketPatch, by?: string): TicketsSnapshot {
     const t = this.ticket(id)
     this.checkAssignee(p.assigneeId)
-    // 순서 없이 열만 바꾸면 새 열 맨 아래로 놓는다(옛 열의 order를 끌고 가지 않는다).
+    // When only the column changes with no order, put it at the bottom of the new column (do not carry over the order from the old one).
     const order =
       p.status && p.status !== t.status && p.order === undefined
         ? Math.max(-1, ...this.tickets.filter((x) => x.status === p.status).map((x) => x.order)) + 1
@@ -93,7 +93,7 @@ export class TicketsService extends EventEmitter {
     return this.changed()
   }
 
-  /** 팀원이 지워지면 그 팀원의 티켓을 미배정으로 돌린다. */
+  /** When a member is deleted, their tickets go back to unassigned. */
   unassign(memberId: string): void {
     const mine = this.tickets.filter((t) => t.assigneeId === memberId)
     if (mine.length === 0) return
@@ -112,13 +112,13 @@ export class TicketsService extends EventEmitter {
     try {
       this.members.member(id)
     } catch {
-      throw new TeamBadInput(`모르는 팀원: ${id}`)
+      throw new TeamBadInput(`Unknown member: ${id}`)
     }
   }
 
   private ticket(id: string): Ticket {
     const t = this.tickets.find((x) => x.id === id)
-    if (!t) throw new TeamNotFound('티켓', id)
+    if (!t) throw new TeamNotFound('Ticket', id)
     return t
   }
 

@@ -4,7 +4,10 @@ use clap::{Parser, Subcommand};
 use vengine_cli::narration;
 
 #[derive(Parser)]
-#[command(name = "vengine", about = "장면 JSON과 내레이션 WAV로 영상을 만든다")]
+#[command(
+    name = "vengine",
+    about = "Makes a video from scene JSON and narration WAVs"
+)]
 pub(crate) struct Cli {
     #[command(subcommand)]
     pub(crate) cmd: Cmd,
@@ -12,85 +15,85 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Cmd {
-    /// episode.json을 렌더한다
+    /// Render episode.json
     Render {
-        /// 검토본의 인코더를 선택한다. libx264, videotoolbox, nvenc, auto를 지원한다.
+        /// Encoder for the review copy: libx264, videotoolbox, nvenc or auto
         #[arg(long, default_value = "libx264", conflicts_with_all = ["page_numbers", "stills_only"])]
         encoder: vengine_core::encode::EncoderChoice,
         episode: PathBuf,
-        /// 문장별 WAV 폴더(기본: episode 폴더의 audio/)
+        /// Folder of the sentence WAVs (default: audio/ in the episode folder)
         #[arg(long)]
         audio: Option<PathBuf>,
-        /// 출력 mp4(기본: episode 폴더의 out.mp4)
+        /// Output mp4 (default: out.mp4 in the episode folder)
         #[arg(long)]
         out: Option<PathBuf>,
-        /// 장면별 대표 프레임 PNG를 저장할 폴더
+        /// Folder for a representative frame PNG of each scene
         #[arg(long)]
         stills: Option<PathBuf>,
-        /// --stills만 쓰고 멈춘다(mp4·srt·wav를 만들지 않는다)
+        /// Write only --stills and stop (no mp4, srt or wav)
         #[arg(long, requires = "stills")]
         stills_only: bool,
-        /// 테마 폴더
+        /// Theme folder
         #[arg(long)]
         themes: Option<PathBuf>,
-        /// 화면 우측 하단의 장면 번호(episode.json 장면 순서, 1부터)를 끈다. 검토본은 기본으로 그리고 게시본은 끈다
+        /// Turn off the scene number at the bottom right (order of scenes in episode.json, from 1). Review copies show it by default; turn it off for publish copies
         #[arg(long = "no-page-numbers", action = clap::ArgAction::SetFalse)]
         page_numbers: bool,
-        /// 렌더 진행 상황을 표준 오류에 JSON 줄로 쓴다({"type":"progress","frame":n,"total":N})
+        /// Write render progress to standard error as JSON lines ({"type":"progress","frame":n,"total":N})
         #[arg(long)]
         progress: bool,
     },
-    /// 렌더하지 않고 렌더 전 검사(스키마·rights/source·시각·단어 참조)만 한다(문제가 있으면 종료 코드 2)
+    /// Run only the checks before a render (schema, rights/source, times, word references), without rendering (exit code 2 when there is a problem)
     Check {
         episode: PathBuf,
-        /// 문장별 WAV 폴더(기본: episode의 audio_dir 또는 episode 폴더의 audio/). WAV가 하나도 없으면 시각 검사는 건너뛴다
+        /// Folder of the sentence WAVs (default: the episode's audio_dir, or audio/ in the episode folder). Without any WAV, the time checks are skipped
         #[arg(long)]
         audio: Option<PathBuf>,
-        /// 장면 준비(prepare)까지 한다: 사진·클립·지도 데이터·테마 파일을 실제로 읽는다(느리다)
+        /// Also prepare the scenes: actually reads the photos, clips, map data and theme files (slow)
         #[arg(long)]
         deep: bool,
-        /// 테마 폴더(--deep에서 쓴다)
+        /// Theme folder (used with --deep)
         #[arg(long)]
         themes: Option<PathBuf>,
-        /// 결과를 JSON 객체 하나로 표준 출력에 쓴다(종료 코드는 같다)
+        /// Write the result to standard output as one JSON object (same exit code)
         #[arg(long)]
         json: bool,
     },
-    /// 한 시각의 프레임을 PNG로 저장한다
+    /// Save the frame at one time as a PNG
     Frame {
         episode: PathBuf,
-        /// 시각: 초(12.5) 또는 n03.start, n03.end-0.3, n19@단어
+        /// Time: seconds (12.5), or n03.start, n03.end-0.3, n19@word
         #[arg(long, allow_hyphen_values = true)]
         at: String,
-        /// 출력 PNG
+        /// Output PNG
         #[arg(long)]
         out: PathBuf,
-        /// 문장별 WAV 폴더(기본: episode의 audio_dir 또는 episode 폴더의 audio/)
+        /// Folder of the sentence WAVs (default: the episode's audio_dir, or audio/ in the episode folder)
         #[arg(long)]
         audio: Option<PathBuf>,
-        /// 테마 폴더
+        /// Theme folder
         #[arg(long)]
         themes: Option<PathBuf>,
-        /// 화면 우측 하단의 장면 번호를 끈다(검토본은 기본으로 그린다. 게시본은 끈다)
+        /// Turn off the scene number at the bottom right (review copies show it by default; turn it off for publish copies)
         #[arg(long = "no-page-numbers", action = clap::ArgAction::SetFalse)]
         page_numbers: bool,
-        /// 결과를 JSON 객체 하나로 표준 출력에 쓴다
+        /// Write the result to standard output as one JSON object
         #[arg(long)]
         json: bool,
     },
-    /// episode.json 필드 목록을 보인다. 종류를 주면(chart, map, episode, line, scene ...) 그 필드만
+    /// Show the fields of episode.json. With a kind (chart, map, episode, line, scene ...), only its fields
     Schema {
         kind: Option<String>,
-        /// JSON으로 쓴다
+        /// Write as JSON
         #[arg(long)]
         json: bool,
     },
-    /// 내레이션 분할과 임시 WAV
+    /// Split narration and make placeholder WAVs
     Narration {
         #[command(subcommand)]
         cmd: NarrationCmd,
     },
-    /// 지도 원본 데이터
+    /// Source data for maps
     Data {
         #[command(subcommand)]
         cmd: DataCmd,
@@ -99,12 +102,12 @@ pub(crate) enum Cmd {
 
 #[derive(Subcommand)]
 pub(crate) enum DataCmd {
-    /// 나라 경계(ne_50m)와 음영 래스터(SR_HR)를 ~/.cache/video-engine에 받는다(없을 때만)
+    /// Download country borders (ne_50m) and the shaded relief raster (SR_HR) to ~/.cache/video-engine (only when missing)
     Fetch,
-    /// map 장면 `imagery`(위성 사진)의 카메라 경로에 필요한 타일만 ~/.cache/video-engine/imagery에 받는다(없을 때만)
+    /// Download only the tiles that the camera paths of map scene `imagery` (satellite photos) need to ~/.cache/video-engine/imagery (only when missing)
     Imagery {
         episode: PathBuf,
-        /// 문장 WAV 폴더(기본: episode의 audio). 내레이션 전이면 `vengine narration draft`의 draft/audio
+        /// Folder of the sentence WAVs (default: the episode's audio). Before the narration exists, use draft/audio from `vengine narration draft`
         #[arg(long)]
         audio: Option<PathBuf>,
     },
@@ -112,24 +115,24 @@ pub(crate) enum DataCmd {
 
 #[derive(Subcommand)]
 pub(crate) enum NarrationCmd {
-    /// 전체 WAV를 문장별 audio/<id>.wav로 자른다(점수 0.8 미만이 있으면 종료 코드 3)
+    /// Cut a full WAV into audio/<id>.wav per sentence (exit code 3 when a score is below 0.8)
     Split {
         full: PathBuf,
         episode: PathBuf,
-        /// whisper ggml 모델(기본: ~/.cache/video-engine/whisper/ggml-large-v3-turbo-q5_0.bin)
+        /// whisper ggml model (default: ~/.cache/video-engine/whisper/ggml-large-v3-turbo-q5_0.bin)
         #[arg(long)]
         model: Option<PathBuf>,
-        /// 대화형 회차: 이 화자의 전체 WAV를 그 화자의 문장으로만 자른다(다른 화자의 WAV·split.json 항목은 그대로)
+        /// Conversation episodes: cut this speaker's full WAV into that speaker's sentences only (other speakers' WAVs and split.json entries stay)
         #[arg(long)]
         speaker: Option<String>,
     },
-    /// 내레이션 전 확인용: 문장마다 낭독 길이를 어림한 임시 WAV(조용한 음, 48kHz 모노)와 어림 words.json을 쓴다. 회차 audio/는 건드리지 않는다
+    /// For checking before the narration exists: write a placeholder WAV per sentence with an estimated reading time (quiet sound, 48kHz mono) and an estimated words.json. The episode's audio/ is not touched
     Draft {
         episode: PathBuf,
-        /// 출력 폴더(기본: episode 폴더의 draft/audio). 회차 WAV 폴더는 거부한다
+        /// Output folder (default: draft/audio in the episode folder). The episode's WAV folder is refused
         #[arg(long)]
         out: Option<PathBuf>,
-        /// 초당 글자 수(공백·문장부호 제외)
+        /// Characters per second (without spaces and punctuation)
         #[arg(long, default_value_t = narration::DRAFT_CPS)]
         cps: f32,
     },

@@ -39,21 +39,21 @@ type Props = {
   title: ReactNode
   label: string
   folder: ReturnType<typeof useFolder>
-  /** 고른 것에 하는 일. 메뉴와 자판이 함께 쓴다. */
+  /** Actions on the selection. Shared by the menu and the keyboard. */
   actions(picked: RemoteEntry[]): MenuItem[]
-  /** 머리의 단추들. */
+  /** The buttons in the header. */
   tools(picked: RemoteEntry[]): ReactNode
   onOpen(e: RemoteEntry): void
   onKey?(key: 'remove' | 'rename', picked: RemoteEntry[]): void
   onMenu(items: MenuItem[], x: number, y: number, keyboard: boolean): void
   onDrag(picked: RemoteEntry[] | undefined): void
-  /** 여기에 놓을 수 있는 것을 끌고 있는지. */
+  /** Whether something that can be dropped here is being dragged. */
   accepts(e: DragEvent): boolean
-  /** into는 놓은 줄의 폴더 이름이다. 빈 곳에 놓으면 없다. */
+  /** into is the folder name of the row dropped on. Absent when dropped on empty space. */
   onDrop(e: DragEvent, into?: string): void
 }
 
-/** 한쪽 폴더. 자판만으로 옮겨 다니고 고를 수 있다. */
+/** One folder side. Can be navigated and selected with the keyboard alone. */
 export function FolderSide(p: Props) {
   const { t } = useI18n()
   const id = useId()
@@ -66,7 +66,7 @@ export function FolderSide(p: Props) {
   const list = useRef<HTMLDivElement>(null)
   const entries = useMemo(() => shownEntries(listing?.entries ?? [], hidden), [listing, hidden])
   const order = useMemo(() => entries.map((e) => e.name), [entries])
-  // 폴더를 옮기면 고른 것을 비우고, 다시 읽으면 남은 것만 지킨다.
+  // Changing folders clears the selection; rereading keeps only what still exists.
   const selection = useMemo(
     () => (picked.path === listing?.path ? kept(picked.selection, order) : NOTHING),
     [picked, listing?.path, order],
@@ -236,14 +236,14 @@ export function FolderSide(p: Props) {
   )
 }
 
-/** 줄이 아닌 빈 곳인가. */
+/** Whether this is empty space rather than a row. */
 const isBlank = (e: MouseEvent) => !(e.target as Element).closest('.rf-row')
 
-/** files.css의 줄 높이와 같다. */
+/** Same as the row height in files.css. */
 const ROW = 28
 const EDGE = 4
 
-/** 보이는 줄만 그린다. 커서가 있는 줄과 끌고 있는 줄은 화면 밖으로 나가도 남긴다. */
+/** Draws only visible rows. The cursor row and dragged rows stay even off screen. */
 function Rows(p: {
   count: number
   cursor: number
@@ -253,7 +253,7 @@ function Rows(p: {
 }) {
   'use no memo'
   const { count, cursor, dragging } = p
-  // 가상 목록의 가변 인스턴스는 이 컴포넌트 안에서만 읽고 React Compiler의 메모이제이션을 끈다.
+  // The virtual list's mutable instance is read only inside this component, and React Compiler memoization is turned off.
   // oxlint-disable-next-line react/incompatible-library
   const virtual = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count,
@@ -283,7 +283,7 @@ function Rows(p: {
   )
 }
 
-/** 지금 폴더. 적고 Enter를 누르면 그 폴더로 간다. */
+/** The current folder. Typing and pressing Enter goes to that folder. */
 function PathField({ path, label, onGo }: { path: string; label: string; onGo(path: string): void }) {
   const [typed, setTyped] = useState(path)
   return (
@@ -347,7 +347,7 @@ function Row(p: {
       onClick={p.onClick}
       onDoubleClick={p.onOpen}
       onDragStart={(ev) => {
-        // Firefox는 값이 있어야 끌기를 시작한다.
+        // Firefox starts a drag only if there is a value.
         ev.dataTransfer.setData(DRAG, e.name)
         ev.dataTransfer.effectAllowed = 'copy'
         p.onDragStart()

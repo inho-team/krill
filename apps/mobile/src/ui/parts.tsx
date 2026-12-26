@@ -1,6 +1,5 @@
 import { botIcon } from '@pitter/protocol'
-import { SvgXml } from 'react-native-svg'
-import { createContext, useContext, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,23 +14,23 @@ import { router, type Href } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useUpdates } from 'expo-updates'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { SvgXml } from 'react-native-svg'
 import { useConnection } from '../connection/provider'
 import { t } from '../i18n'
 import { isOpen } from '../state/layout'
 import type { SessionRef, Status } from '../state/views'
 import { applyUpdate } from '../updates'
-import { useColumns, useFirst, useGo, useOpened, useWindowInsets } from './columns'
-import { Icon, StatusShape, type IconName } from './icons'
+import { useColumns, useFirst, useOpened, useWindowInsets } from './columns'
+import { Icon, Logo, StatusBadge, StatusShape, type IconName } from './icons'
 import { Text, useColors, useLargeText } from './theme'
-import { groundInk, SIZES } from './tokens'
+import { SIZES, type Palette } from './tokens'
 
 export const EDGE = SIZES['space.4']
 /** 큰 태블릿에서도 줄이 너무 길지 않게 한다. 머리와 내용이 같은 선에서 시작한다. */
 const COLUMN = { width: '100%', maxWidth: 760, alignSelf: 'center' } as const
 
-/** 스킨 색(brand.side) 바탕의 화면 안인가. 안내 글이 바탕에 맞는 색을 고른다. */
-const OnSide = createContext(false)
-const useInk = () => groundInk(useContext(OnSide))
+/** Clock and battery color on the head color (head.bar). */
+export const headStatusBar = (colors: Palette) => (colors.headOn === '#111827' ? 'dark' : 'light')
 
 /** 화면 하나: 머리, 연결 띠, 스크롤되는 내용. fill이면 내용이 스스로 스크롤하고 아래 칸이 자판 위에 붙는다. */
 export function Screen({
@@ -41,7 +40,9 @@ export function Screen({
   wide = false,
   sheet = false,
   brand = false,
-  side = false,
+  mark,
+  chat = false,
+  onTitle,
   back,
   linked,
   action,
@@ -58,10 +59,14 @@ export function Screen({
   wide?: boolean
   /** 아래에서 올라온 화면이다. 위쪽 안전 여백이 필요 없고 닫기로 끝낸다. */
   sheet?: boolean
-  /** 탭 화면의 머리(brand.bar). */
+  /** Tab screen. The head uses the skin color (head.bar) and the content sits on a rounded panel over it. */
   brand?: boolean
-  /** 첫 화면처럼 목록의 바탕도 스킨의 색(brand.side)이다. */
-  side?: boolean
+  /** Picture before the title. */
+  mark?: ReactNode
+  /** Conversation head. Sets the text under the title in the body font and draws a line below. */
+  chat?: boolean
+  /** What pressing the title does. Makes the title pressable. */
+  onTitle?: () => void
   back?: boolean
   /** 컴퓨터에서 받은 목록이다. 끊기면 띠를 띄우고 내용을 흐리게 둔다. */
   linked?: boolean
@@ -79,15 +84,27 @@ export function Screen({
   const strips = useColumns() !== 'one'
   const first = useFirst()
   const offline = useConnection().phase.kind === 'offline'
+  const barTitle = (
+    <Text
+      kind={brand ? 'head-title' : chat ? 'name' : back || sheet ? 'row-title' : 'screen-title'}
+      color={brand ? 'headOn' : 'strong'}
+      accessibilityRole="header"
+      {...(fill ? { numberOfLines: 1 } : {})}
+    >
+      {title}
+    </Text>
+  )
   const pad = { paddingLeft: EDGE + insets.left, paddingRight: EDGE + insets.right }
   return (
-    <View style={{ flex: 1, backgroundColor: side ? colors.brandSide : colors.canvas }}>
-      <StatusBar style={brand || strips ? (colors.brandOn === '#ffffff' ? 'light' : 'dark') : 'auto'} />
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <StatusBar style={brand || strips ? headStatusBar(colors) : 'auto'} />
       <View
         style={{
-          backgroundColor: brand ? colors.brandBar : undefined,
+          backgroundColor: brand ? colors.headBar : undefined,
           paddingTop: sheet && Platform.OS === 'ios' ? SIZES['space.2'] : insets.top,
-          paddingBottom: below ? SIZES['space.3'] : 0,
+          paddingBottom: (below ? SIZES['space.3'] : 0) + (brand ? SIZES['radius.panel'] : 0),
+          borderBottomWidth: chat ? 1 : 0,
+          borderBottomColor: colors.lineSubtle,
         }}
       >
         <View
@@ -105,21 +122,42 @@ export function Screen({
               style={{ marginLeft: -12 }}
             />
           )}
-          <View style={{ flex: 1 }}>
-            <Text
-              kind={back || sheet ? 'row-title' : 'screen-title'}
-              color={brand ? 'brandOn' : 'strong'}
-              accessibilityRole="header"
-              {...(fill ? { numberOfLines: 1 } : {})}
+          {mark}
+          {onTitle ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={[title, subtitle].filter(Boolean).join(', ')}
+              onPress={onTitle}
+              style={({ pressed }) => ({
+                flex: 1,
+                minHeight: SIZES['size.touch'],
+                justifyContent: 'center',
+                marginVertical: SIZES['space.1'],
+                paddingHorizontal: SIZES['space.3'],
+                paddingVertical: SIZES['space.1'],
+                borderRadius: SIZES['radius.card'],
+                backgroundColor: colors.control,
+                opacity: pressed ? 0.7 : 1,
+              })}
             >
-              {title}
-            </Text>
-            {subtitle && (
-              <Text kind="location" color="muted" numberOfLines={2}>
-                {subtitle}
-              </Text>
-            )}
-          </View>
+              {barTitle}
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text kind="meta" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {subtitle}
+                </Text>
+                <Icon name="next" size={14} color={colors.muted} />
+              </View>
+            </Pressable>
+          ) : (
+            <View style={{ flex: 1 }}>
+              {barTitle}
+              {subtitle && (
+                <Text kind={chat ? 'meta' : 'location'} color="muted" numberOfLines={2}>
+                  {subtitle}
+                </Text>
+              )}
+            </View>
+          )}
           {action}
           {sheet && (
             <Pressable
@@ -147,13 +185,22 @@ export function Screen({
           behavior="padding"
           enabled={Platform.OS === 'android'}
           keyboardVerticalOffset={strip}
-          style={{ flex: 1 }}
+          style={[
+            { flex: 1 },
+            brand && {
+              marginTop: -SIZES['radius.panel'],
+              borderTopLeftRadius: SIZES['radius.panel'],
+              borderTopRightRadius: SIZES['radius.panel'],
+              overflow: 'hidden',
+              backgroundColor: colors.canvas,
+            },
+          ]}
         >
           <ScrollView
             contentContainerStyle={[
               pad,
               COLUMN,
-              { paddingTop: brand ? SIZES['space.3'] : 0, paddingBottom: SIZES['space.8'] },
+              { paddingTop: brand ? SIZES['space.4'] : 0, paddingBottom: SIZES['space.8'] },
             ]}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
@@ -162,9 +209,7 @@ export function Screen({
           >
             {linked && !back && <UpdateNotice />}
             {linked && <ConnectionBanner />}
-            <View style={linked && offline && { opacity: 0.7 }}>
-              <OnSide.Provider value={side}>{children}</OnSide.Provider>
-            </View>
+            <View style={linked && offline && { opacity: 0.7 }}>{children}</View>
           </ScrollView>
         </KeyboardAvoidingView>
       )}
@@ -191,7 +236,7 @@ export function IconButton({
       style={({ pressed }) => [
         { width: touch, height: touch, borderRadius: SIZES['radius.control'] },
         { alignItems: 'center', justifyContent: 'center' },
-        pressed && { backgroundColor: color ? '#ffffff29' : colors.control },
+        pressed && { backgroundColor: colors.control },
         style,
       ]}
     >
@@ -366,15 +411,14 @@ export function Fact({ name, value, first }: { name: string; value: string; firs
 }
 
 export function Note({ title, children, action }: { title?: string; children?: string; action?: ReactNode }) {
-  const ink = useInk()
   return (
     <View style={{ paddingVertical: SIZES['space.8'], gap: SIZES['space.3'] }}>
       {title && (
-        <Text kind="row-title" color={ink.strong}>
+        <Text kind="row-title" color="strong">
           {title}
         </Text>
       )}
-      {children && <Text color={ink.muted}>{children}</Text>}
+      {children && <Text color="muted">{children}</Text>}
       {action}
     </View>
   )
@@ -487,84 +531,96 @@ function ConnectionBanner() {
 /** 목록이 아직 없을 때: 불러오는 중이거나 닿지 않는다. */
 export function Waiting() {
   const { phase, retry } = useConnection()
-  const ink = useInk()
   if (phase.kind !== 'offline') return <Note>{t('common.loading')}</Note>
   if (phase.reason !== 'unreachable')
     return <Note action={<Button label={t('link.retry')} onPress={retry} />}>{t(`fail.${phase.reason}`)}</Note>
   return (
     <View style={{ paddingVertical: SIZES['space.6'], gap: EDGE }}>
       <Button kind="primary" label={t('link.retry')} onPress={retry} />
-      <Text kind="row-title" color={ink.strong}>
+      <Text kind="row-title" color="strong">
         {t('offline.check')}
       </Text>
       {(['offline.vpn', 'offline.sleep', 'offline.running'] as const).map((k, i) => (
-        <Text key={k} color={ink.body}>{`${i + 1}. ${t(k)}`}</Text>
+        <Text key={k} color="body">{`${i + 1}. ${t(k)}`}</Text>
       ))}
     </View>
   )
 }
 
-/** 스킨 색 머리 위에서는 on을 준다. */
-export function SettingsButton({ on = false }: { on?: boolean }) {
-  const colors = useColors()
-  const go = useGo()
-  return (
-    <IconButton
-      name="settings"
-      label={t('common.settings')}
-      onPress={() => go('/settings')}
-      {...(on ? { color: colors.brandOn } : {})}
-    />
-  )
-}
-
-/** 스킨 색 머리 위에서는 on을 준다. */
-export function JumpButton({ on = false }: { on?: boolean }) {
+/** Search button in a conversation head. Opens quick jump. */
+export function JumpButton() {
   const colors = useColors()
   return (
     <IconButton
       name="search"
       label={t('jump.title')}
+      color={colors.strong}
       onPress={() => router.push('/jump')}
-      {...(on ? { color: colors.brandOn } : {})}
+      style={{ marginRight: -SIZES['space.3'] }}
     />
   )
 }
 
 const letter = (name: string) => [...name.trim()][0]?.toUpperCase() ?? '?'
 
-/** 아이콘이 없는 세션은 이름의 첫 글자를 쓴다. */
+/**
+ * Face: the Bot's character icon. Without one, the logo for the assistant or the first letter of the name in a rounded
+ * square. A status is attached at the bottom right.
+ */
 export function Face({
   iconId,
   name,
   color,
   size = SIZES['size.avatar'],
+  assistant = false,
+  status,
+  ring,
 }: {
   name: string
   color?: string | undefined
   iconId?: number | undefined
   size?: number
+  assistant?: boolean
+  status?: Status | undefined
+  /** Background behind the face. Colors the ring that separates the status from the face. */
+  ring?: string
 }) {
   const colors = useColors()
-  if (iconId !== undefined) return <SvgXml xml={botIcon(iconId)} width={size} height={size} />
+  const badge = status && <StatusBadge status={status} ring={ring ?? colors.canvas} size={size >= 50 ? 22 : 18} />
+  if (iconId !== undefined)
+    return (
+      <View style={{ width: size, height: size }}>
+        <SvgXml xml={botIcon(iconId)} width={size} height={size} />
+        {badge}
+      </View>
+    )
   return (
     <View
       style={{
         width: size,
         height: size,
-        borderRadius: Math.round(size / 4),
-        backgroundColor: color ?? colors.control,
+        borderRadius: Math.round(size * 0.26),
+        backgroundColor: assistant ? '#24324d' : (color ?? colors.control),
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <Text
-        kind={size >= 32 ? 'row-title' : 'caption'}
-        allowFontScaling={false}
-        style={{ color: color ? '#ffffff' : colors.strong }}
-      >
-        {letter(name)}
-      </Text>
+      {assistant ? (
+        <Logo height={size * 0.56} />
+      ) : (
+        <Text
+          allowFontScaling={false}
+          style={{
+            color: color ? '#ffffff' : colors.strong,
+            fontSize: Math.max(12, Math.round(size * 0.44)),
+            lineHeight: size,
+            fontWeight: '700',
+          }}
+        >
+          {letter(name)}
+        </Text>
+      )}
+      {badge}
     </View>
   )
 }

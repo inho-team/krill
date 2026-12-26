@@ -1,22 +1,23 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { shownPane, tabStatus, usePitter, worktreeOf, type PitterStore, type Tab } from '../api/store.js'
+import { shownPane, tabStatus, usePitter, worktreeOf, type PitterStore, type PaneTab } from '../api/store.js'
 import { tabMenuItems, type MenuItem } from '../chrome/tab-menu.js'
 import { TabIcon, tabTitle } from '../chrome/TabRow.js'
 import { useI18n } from '../i18n/index.js'
 import { BackIcon, DotsIcon, PlusIcon } from '../theme/icons.js'
 import { IconButton, StatusDot } from './parts.js'
+import { useSessionTabs } from './session-tabs.js'
 
 type Props = {
   store: PitterStore
   onBack(): void
   onNewTab(): void
-  renderTab(tab: Tab, active: boolean): ReactNode
+  renderTab(tab: PaneTab, active: boolean): ReactNode
 }
 
 /** 모바일 세션 화면(5.0.2절): 두 줄 머리(뒤로·제목/부제·⋮) + 탭 줄 + 본문. 하단 탭은 없다. */
 export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
   const { t } = useI18n()
-  const tabs = usePitter(store, (s) => s.tabs)
+  const tabs = useSessionTabs(store)
   const activeTabId = usePitter(store, (s) => s.activeTabId)
   const hosts = usePitter(store, (s) => s.hosts)
   const trees = usePitter(store, (s) => s.trees)

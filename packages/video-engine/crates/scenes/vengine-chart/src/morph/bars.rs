@@ -1,4 +1,4 @@
-//! 막대와 선의 변화
+//! Changes of bars and lines
 
 use super::*;
 
@@ -60,7 +60,7 @@ pub(super) fn bar(
     flush(pm, r, texts, log);
 }
 
-/// 단계 s의 선 높이(값)를 x 비율 f에서 직선 보간(양 끝 밖은 끝 값)
+/// Linearly interpolates the line height (value) of step s at x ratio f (the end values outside both ends)
 fn line_at(s: &State, f: f32) -> f64 {
     let n = s.entries.len();
     if n == 0 {

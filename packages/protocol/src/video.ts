@@ -1,37 +1,37 @@
 import * as z from 'zod'
 
-/** 이 컴퓨터의 파일 경로. 서버가 절대 경로인지와 파일이 있는지 다시 확인한다. */
+/** A file path on this computer. The server checks again that it is absolute and that the file exists. */
 const FilePath = z.string().trim().min(1).max(1024)
 
-/** 오래 도는 일의 종류. render는 MP4를 만들고 split은 통짜 녹음을 문장별 WAV로 나눈다. */
+/** Kinds of long-running jobs. render makes an MP4, and split divides one long recording into a WAV per sentence. */
 export const VIDEO_JOB_KINDS = ['render', 'split'] as const
 export type VideoJobKind = (typeof VIDEO_JOB_KINDS)[number]
 
 export const VideoJobStatus = z.enum(['queued', 'running', 'done', 'failed', 'canceled'])
 export type VideoJobStatus = z.infer<typeof VideoJobStatus>
 
-/** 명령을 부른 에이전트 세션. 구분용일 뿐 신원 증명이 아니다. */
+/** The agent session that called the command. Only for telling callers apart, not proof of identity. */
 const me = z.string().min(1).max(200).optional()
 
 export const VideoJob = z.object({
   id: z.string(),
   kind: z.enum(VIDEO_JOB_KINDS),
-  /** episode.json 절대 경로. */
+  /** Absolute path of episode.json. */
   episode: z.string(),
-  /** 게시본(장면 번호 없음)인가. render에만 있다. */
+  /** Whether it is the publish version (without scene numbers). Only for render. */
   final: z.boolean().optional(),
   status: VideoJobStatus,
   progress: z.object({ frame: z.number(), total: z.number() }).optional(),
-  /** 만든 MP4의 절대 경로. render가 끝나면 있다. */
+  /** Absolute path of the MP4. Present once render finishes. */
   out: z.string().optional(),
-  /** 산출물 파일 이름과 크기. 모두 out과 같은 폴더에 있다. */
+  /** Names and sizes of the output files. All are in the same folder as out. */
   outputs: z.array(z.object({ name: z.string(), bytes: z.number() })).optional(),
-  /** 엔진 종료 코드와 엔진이 낸 문구. */
+  /** Engine exit code and the message from the engine. */
   error: z.object({ code: z.number().nullable(), message: z.string() }).optional(),
-  /** 끝났지만 확인할 것(분할 일치도가 낮은 문장). */
+  /** Finished, but with something to check (sentences with a low split match). */
   warning: z.string().optional(),
   me,
-  /** me로 찾은 세션. 목록을 보낼 때 붙인다. */
+  /** The session found from me. Added when sending the list. */
   session: z.object({ hostId: z.string(), sessionId: z.string() }).optional(),
   createdAt: z.number(),
   startedAt: z.number().optional(),
@@ -46,9 +46,9 @@ export const VideoJobCreate = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('render'),
       episode: FilePath,
-      /** 문장별 WAV 폴더. 없으면 episode가 정한 폴더. */
+      /** Folder of WAVs per sentence. If absent, the folder set by the episode. */
       audio: FilePath.optional(),
-      /** 출력 MP4. 없으면 episode 옆의 out.mp4, 게시본은 out.publish.mp4. */
+      /** Output MP4. If absent, out.mp4 next to the episode, or out.publish.mp4 for the publish version. */
       out: FilePath.optional(),
       final: z.boolean().optional(),
       me,
@@ -58,7 +58,7 @@ export const VideoJobCreate = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('split'),
       episode: FilePath,
-      /** 통짜 녹음 WAV. */
+      /** The WAV of the one long recording. */
       take: FilePath,
       me,
     })
@@ -73,7 +73,7 @@ export type VideoCheckRequest = z.infer<typeof VideoCheckRequest>
 
 const VideoIssue = z.object({
   code: z.string(),
-  /** 장면 번호(0부터). */
+  /** Scene number (from 0). */
   scene: z.number().optional(),
   line: z.string().optional(),
   message: z.string(),
@@ -84,7 +84,7 @@ export const VideoCheck = z.object({
   ok: z.boolean(),
   lines: z.number().optional(),
   scenes: z.number().optional(),
-  /** 문장 WAV 상태. none이면 시각 검사를 건너뛰었다. */
+  /** State of the sentence WAVs. With none, the timing check was skipped. */
   audio: z.enum(['ok', 'none', 'partial']).optional(),
   totalSecs: z.number().optional(),
   errors: z.array(VideoIssue),
@@ -95,9 +95,9 @@ export type VideoCheck = z.infer<typeof VideoCheck>
 export const VideoFrameRequest = z
   .object({
     episode: FilePath,
-    /** 초(12.5) 또는 n03.start, n03.end-0.3, n19@단어. */
+    /** Seconds (12.5), or n03.start, n03.end-0.3, n19@word. */
     at: z.string().trim().min(1).max(120),
-    /** 출력 PNG. */
+    /** Output PNG. */
     out: FilePath,
     audio: FilePath.optional(),
     final: z.boolean().optional(),
@@ -109,10 +109,10 @@ export const VideoFrame = z.object({
   out: z.string(),
   time: z.number(),
   frame: z.number(),
-  /** 장면 번호(0부터). */
+  /** Scene number (from 0). */
   scene: z.number(),
   kind: z.string().nullable(),
-  /** 영상 전체 길이(초). */
+  /** Length of the whole video (seconds). */
   totalSecs: z.number(),
 })
 export type VideoFrame = z.infer<typeof VideoFrame>
@@ -124,16 +124,16 @@ export type VideoDraft = z.infer<typeof VideoDraft>
 
 export const VideoModelRequest = z.object({ model: FilePath, out: FilePath.optional() }).strict()
 export type VideoModelRequest = z.infer<typeof VideoModelRequest>
-/** `.sculta`로 만든 GLB. 부품 이름은 `model3d`의 `node`에 적는 이름이고, 크기는 mm다. */
+/** GLB made from `.sculta`. Part names are the names to write in `node` of `model3d`, and sizes are in mm. */
 export const VideoModel = z.object({
   out: z.string(),
   parts: z.array(z.object({ name: z.string(), size: z.tuple([z.number(), z.number(), z.number()]), tris: z.number() })),
-  /** 형상 점검의 지적. 종류마다 하나로 묶는다. 실패는 아니다. */
+  /** Findings of the shape check, grouped into one per kind. Not a failure. */
   notes: z.array(z.object({ code: z.string(), message: z.string(), parts: z.array(z.string()) })),
 })
 export type VideoModel = z.infer<typeof VideoModel>
 
-/** 이 컴퓨터에 엔진과 준비물이 있는가. whisper와 uv는 split에만, sculta(와 node)는 model에만 필요하다. */
+/** Whether this computer has the engine and what it needs. whisper and uv are only needed for split, and sculta (with node) only for model. */
 export const VideoStatus = z.object({
   engine: z.boolean(),
   ffmpeg: z.boolean(),
@@ -148,12 +148,12 @@ export type VideoSnapshot = z.infer<typeof VideoSnapshot>
 export type VideoServerMessage = { v: 1; type: 'video.changed' } & VideoSnapshot
 
 export const VideoLinkRequest = z.object({ name: z.string().min(1).max(200) }).strict()
-/** 산출물을 받을 주소. 인증 없이 열리며 잠시 뒤 만료된다. */
+/** Address for downloading an output. It opens without authentication and expires after a while. */
 export const VideoLink = z.object({ url: z.string(), expiresAt: z.number() })
 export type VideoLink = z.infer<typeof VideoLink>
 
-/** 끝난 작업을 이만큼만 남긴다. 산출물 파일은 지우지 않는다. */
+/** Keeps only this many finished jobs. Output files are not deleted. */
 export const VIDEO_JOBS_KEPT = 50
-/** `pitter video wait`가 한 번에 기다리는 최대 시간(초). */
+/** Longest time `pitter video wait` waits at once (seconds). */
 export const VIDEO_WAIT_MAX_SEC = 50
 export const VideoWaitRequest = z.object({ seconds: z.number().int().min(0).max(VIDEO_WAIT_MAX_SEC) }).strict()

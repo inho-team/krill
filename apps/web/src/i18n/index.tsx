@@ -2,6 +2,9 @@ import { I18nProvider as FieldLocale } from 'react-aria-components/I18nProvider'
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { en, type MessageKey } from './en.js'
 import { ko } from './ko.js'
+import { showServerTextIn } from './server-text.js'
+
+export { reviewReply, serverText, videoText } from './server-text.js'
 
 export type Lang = 'en' | 'ko'
 export type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
@@ -20,7 +23,11 @@ export function translator(lang: Lang): Translate {
 const I18nContext = createContext<{ lang: Lang; t: Translate }>({ lang: 'en', t: translator('en') })
 
 export function I18nProvider({ lang, children }: { lang: Lang; children: ReactNode }) {
-  const value = useMemo(() => ({ lang, t: translator(lang) }), [lang])
+  const value = useMemo(() => {
+    // Before the children draw, so that their first text is already in this language.
+    showServerTextIn(lang)
+    return { lang, t: translator(lang) }
+  }, [lang])
   return (
     <I18nContext.Provider value={value}>
       {/* Calendars and date fields use the same language. */}

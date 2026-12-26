@@ -1,5 +1,5 @@
-# Pitter 데스크톱 설치본. macOS 서명은 묶은 뒤 scripts/sign-local.sh가 한다(package.json의 dist).
-# Windows는 맥북 Pitter에 붙는 원격 창이다(서명 없음, dist:win).
+# Pitter desktop builds. macOS signing is done by scripts/sign-local.sh after packaging (dist in package.json).
+# Windows is a remote window that connects to Pitter on the local Mac (unsigned, dist:win).
 appId: dev.pitter.desktop
 productName: Pitter
 directories:
@@ -7,7 +7,7 @@ directories:
   buildResources: build
 files:
   - out/**
-  # 명령은 asar 밖(Resources/cli)에 둔다.
+  # The command stays outside the asar (Resources/cli).
   - '!out/cli/**'
   - '!out/daemon/**'
   - '!out/native/**'
@@ -19,31 +19,31 @@ extraResources:
     to: web
   - from: assets
     to: assets
-  # Android 화면용 scrcpy-server(Apache-2.0, packages/orca-client/NOTICE.md). main이 이 경로를 서버에 넘긴다.
+  # scrcpy-server for the Android screen (Apache-2.0, packages/orca-client/NOTICE.md). main passes this path to the server.
   - from: ../../packages/orca-client/vendor/scrcpy-server-v2.4
     to: scrcpy/scrcpy-server-v2.4
   - from: ../../packages/orca-client/NOTICE.md
     to: scrcpy/NOTICE.md
 mac:
   target: dir
-  # 지식의 자료 읽기와 색인. Windows는 원격 창이라 쓰지 않는다. 무결성을 검사하도록 asar 안에 둔다.
+  # Knowledge reader and index. Windows is a remote window and does not use them. Kept inside the asar so their integrity is checked.
   files:
     - out/knowledge/**
-  # pitter 명령과 데몬 파일은 서버를 품은 맥 앱에만 넣는다(Windows는 원격 창).
+  # The pitter command and daemon files go only into the Mac app, which has the server (Windows is a remote window).
   extraResources:
     - from: out/cli
       to: cli
-    # pitter 명령을 돌리는 공식 Node와 라이선스(scripts/node.mjs가 받는다). 앱의 실행 파일은 Node로 돌지 않는다.
+    # Official Node that runs the pitter command, and its license (downloaded by scripts/node.mjs). The app's executable does not run as Node.
     - from: out/node
       to: node
     - from: out/daemon/daemon.mjs
       to: daemon/daemon.mjs
     - from: out/native/trackpad.node
       to: trackpad.node
-    # 지식 묶음(asar 안)에 든 패키지의 라이선스.
+    # Licenses of the packages in the knowledge bundles (inside the asar).
     - from: out/knowledge/NOTICE.md
       to: knowledge/NOTICE.md
-    # 영상 엔진(packages/video-engine). dist가 먼저 빌드한다. 이 맥의 Homebrew FFmpeg 라이브러리를 읽는다.
+    # Video engine (packages/video-engine). dist builds it first. It reads the Homebrew FFmpeg libraries of this Mac.
     - from: ../../packages/video-engine/out/bin/vengine
       to: video/vengine
     - from: ../../packages/video-engine/crates/scenes/vengine-cinematic/LICENSE-Cinematic-City
@@ -53,8 +53,8 @@ mac:
   identity: null
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
-  # 웹 파일과 글꼴 1,200여 개에 하나씩 서명하면 한 시간이 걸린다. 앱 전체 서명에 들어가므로 따로 하지 않는다.
-  # Node는 배포처의 서명을 그대로 둔다. 영상 엔진은 필요한 권한이 달라 dist-mac.sh가 먼저 서명한다.
+  # Signing about 1,200 web files and fonts one by one takes an hour. The signature of the whole app covers them, so they are not signed separately.
+  # Node keeps its publisher's signature. The video engine needs different entitlements, so dist-mac.sh signs it first.
   signIgnore:
     - /Contents/Resources/(web|assets|scrcpy|node|video)/
   extendInfo:
@@ -62,8 +62,8 @@ mac:
     # Required by the signing requirement (scripts/sign-outer.sh). Older releases lack it, so they cannot silently open the items of this one.
     # Raise it together with keyName (old-key.ts). Lowering it makes macOS ask before opening saved passwords.
     PitterKeyGeneration: '2'
-    NSMicrophoneUsageDescription: 채팅에 음성으로 입력하거나, 브라우저에서 허용한 사이트가 마이크를 쓸 때 필요합니다.
-    NSCameraUsageDescription: 브라우저에서 허용한 사이트가 카메라를 쓸 때 필요합니다.
+    NSMicrophoneUsageDescription: Needed for voice input in chat, or when a site you allowed in the browser uses the microphone.
+    NSCameraUsageDescription: Needed when a site you allowed in the browser uses the camera.
 win:
   target:
     - target: zip
@@ -75,12 +75,12 @@ win:
 nsis:
   oneClick: false
   perMachine: false
-  # 앱 식별자가 dev.krill.desktop일 때 정해진 값. 바꾸면 Windows에 옛 앱이 따로 남는다.
+  # The value set when the app id was dev.krill.desktop. Changing it leaves the old app installed separately on Windows.
   guid: 73ed73f3-0186-58d8-877c-05fe9de62cce
   allowToChangeInstallationDirectory: true
-# 다른 프로그램이 설치본에 코드를 넣어 키체인의 비밀번호를 읽지 못하게 한다. 서명하기 직전에 바뀐다.
-# 앱을 Node로 띄우는 길을 막고, 묶음을 바꿔 끼운 사본은 열리지 않게 한다. 서명 없는 라이브러리는
-# build/entitlements.mac.plist에 disable-library-validation이 없어 불러오지 못한다.
+# Keeps other programs from injecting code into the installed app and reading passwords in the keychain. Changed right before signing.
+# Blocks launching the app as Node, and keeps copies with a swapped bundle from opening. Unsigned libraries
+# cannot load because build/entitlements.mac.plist has no disable-library-validation.
 electronFuses:
   runAsNode: false
   onlyLoadAppFromAsar: true

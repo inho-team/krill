@@ -125,7 +125,7 @@ export type McpState = {
   login?: { routed?: boolean; token: string; authorizationUrl: string; redirectUri: string; expiresAt: number }
   loginFailed?: boolean
 }
-// 브라우저가 돌아온 주소 자체는 전송하지 않는다.
+// The address the browser returned to is not sent itself.
 export function mcpReturnQuery(pasted: string, login: { authorizationUrl: string; redirectUri: string }) {
   try {
     const url = new URL(pasted.trim()),

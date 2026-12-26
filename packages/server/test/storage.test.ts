@@ -22,7 +22,7 @@ function legacy() {
   return { db, dir }
 }
 
-test('기존 문서를 종류별로 한 번만 옮기고 정렬 순서와 알 수 없는 문서를 유지한다', () => {
+test('moves existing documents by kind only once, and keeps the sort order and unknown documents', () => {
   const { dir, db } = legacy()
   db.exec(`INSERT INTO docs VALUES ('ticket','b','{"id":"b","number":2}',1),('ticket','a','{"id":"a","number":1}',1),
  ('assistant-home','main','"home"',0),('future','a','{}',3)`)
@@ -40,7 +40,7 @@ test('기존 문서를 종류별로 한 번만 옮기고 정렬 순서와 알 �
   }
 })
 
-test('이전 도중 오류가 나면 테이블 생성과 원본 삭제, 버전 변경을 모두 취소한다', () => {
+test('an error during the move undoes the table creation, the deletion of originals and the version change', () => {
   const { dir, db } = legacy()
   db.exec(`INSERT INTO docs VALUES ('team','a','{}',0),('task','b','broken',1)`)
   expect(() => openStore(dir)).toThrow()
@@ -52,7 +52,7 @@ test('이전 도중 오류가 나면 테이블 생성과 원본 삭제, 버전 �
   expect(db.prepare("SELECT name FROM sqlite_master WHERE name='docs'").get()).toBeUndefined()
 })
 
-test('버전 1의 DB에 도구 테이블을 더하고, 다시 열어도 그대로다', () => {
+test('adds the tool tables to a version 1 DB, and stays the same when reopened', () => {
   const { dir, db } = legacy()
   openStore(dir).close()
   db.exec(
@@ -73,7 +73,7 @@ test('버전 1의 DB에 도구 테이블을 더하고, 다시 열어도 그대�
   }
 })
 
-test('버전 5의 DB에 질문 기록 테이블을 더한다. 실패하면 되돌리고, 다시 열면 이어서 옮긴다', () => {
+test('adds the question record table to a version 5 DB; a failure is undone, and reopening moves it on from there', () => {
   const { dir, db } = legacy()
   openStore(dir).close()
   db.exec(
@@ -81,7 +81,7 @@ test('버전 5의 DB에 질문 기록 테이블을 더한다. 실패하면 되�
   )
   db.exec(`INSERT INTO tickets(id,value,created_at) VALUES ('a','{"id":"a","number":1}',1)`)
   db.exec(`INSERT INTO scenes(id,value,created_at) VALUES ('s','{"id":"s"}',1)`)
-  // 같은 이름의 테이블이 있으면 이전이 실패한다.
+  // The move fails when a table with the same name exists.
   db.exec('CREATE TABLE knowledge_answers (x)')
   expect(() => openStore(dir)).toThrow(/knowledge_answers/)
   expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(5)
@@ -90,7 +90,7 @@ test('버전 5의 DB에 질문 기록 테이블을 더한다. 실패하면 되�
     id: 'answer01',
     topicId: 'topic001',
     threadId: 'answer01',
-    question: '환불은 며칠 걸리나',
+    question: 'how many days does a refund take',
     status: 'done' as const,
     sentences: [],
     notFound: true,
@@ -111,13 +111,13 @@ test('버전 5의 DB에 질문 기록 테이블을 더한다. 실패하면 되�
   }
 })
 
-test('버전 6의 DB에 채팅을 멈춘 기록 테이블을 더하고 질문 기록은 그대로 둔다. 실패하면 되돌린다', () => {
+test('adds the table of chat stop records to a version 6 DB and leaves the question records alone; a failure is undone', () => {
   const { dir, db } = legacy()
   const answer = {
     id: 'answer01',
     topicId: 'topic001',
     threadId: 'answer01',
-    question: '환불은 며칠 걸리나',
+    question: 'how many days does a refund take',
     status: 'done' as const,
     sentences: [],
     notFound: true,
@@ -130,7 +130,7 @@ test('버전 6의 DB에 채팅을 멈춘 기록 테이블을 더하고 질문 �
   const rows = () => db.prepare('SELECT * FROM knowledge_answers').all()
   const saved = rows()
   expect(saved).toHaveLength(1)
-  // 같은 이름의 테이블이 있으면 이전이 실패한다.
+  // The move fails when a table with the same name exists.
   db.exec(
     'DROP TABLE session_marks; DROP TABLE transfers; DROP TABLE transfer_plans; PRAGMA user_version=6; CREATE TABLE session_marks (x)',
   )
@@ -151,26 +151,26 @@ test('버전 6의 DB에 채팅을 멈춘 기록 테이블을 더하고 질문 �
   }
 })
 
-test('지원하는 버전보다 새 DB는 수정하지 않는다', () => {
+test('does not modify a DB newer than the supported version', () => {
   const { dir, db } = legacy()
   db.exec('PRAGMA user_version=999')
   expect(() => openStore(dir)).toThrow(/999/)
   expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(999)
 })
 
-test('티켓 저장 실패 시 번호와 메모리 상태를 되돌리고 같은 번호로 다시 만든다', () => {
+test('when saving a ticket fails, restores the number and the state in memory and creates it again with the same number', () => {
   const store = tempStore()
   const tickets = new TicketsService(store, new TeamsService(store))
   vi.spyOn(store.tickets, 'save').mockImplementationOnce(() => {
-    throw new Error('쓰기 실패')
+    throw new Error('write failed')
   })
-  expect(() => tickets.create({ title: '첫 작업' })).toThrow('쓰기 실패')
+  expect(() => tickets.create({ title: 'First work' })).toThrow('write failed')
   expect(store.counters.list()).toEqual([])
   expect(tickets.snapshot().tickets).toEqual([])
-  expect(tickets.create({ title: '다시 시도' }).tickets[0]?.number).toBe(1)
+  expect(tickets.create({ title: 'Try again' }).tickets[0]?.number).toBe(1)
 })
 
-test('팀원 삭제 마지막 단계가 실패하면 소속과 티켓, 워크플로우를 유지하고 알림도 보내지 않는다', () => {
+test('when the last step of deleting a member fails, keeps the membership, tickets and workflows and sends no notice', () => {
   const store = tempStore()
   const teams = new TeamsService(store)
   const tickets = new TicketsService(store, teams)
@@ -183,9 +183,9 @@ test('팀원 삭제 마지막 단계가 실패하면 소속과 티켓, 워크플
     tickets.unassign(id)
     workflows.dropOwner('member', id)
   })
-  const id = teams.createMember({ name: '팀원', engine: 'codex' }).members[0]!.id
-  teams.createTeam({ name: '개발', color: 'purple', memberIds: [id], leadId: id })
-  tickets.create({ title: '작업', assigneeId: id })
+  const id = teams.createMember({ name: 'Member', engine: 'codex' }).members[0]!.id
+  teams.createTeam({ name: 'Development', color: 'purple', memberIds: [id], leadId: id })
+  tickets.create({ title: 'Work', assigneeId: id })
   workflows.ensure('member', id)
   const snapshot = () => [
     teams.snapshot(),
@@ -202,9 +202,9 @@ test('팀원 삭제 마지막 단계가 실패하면 소속과 티켓, 워크플
   tickets.on('tickets', changed)
   workflows.on('deleted', changed)
   vi.spyOn(store.teams, 'save').mockImplementationOnce(() => {
-    throw new Error('쓰기 실패')
+    throw new Error('write failed')
   })
-  expect(() => teams.deleteMember(id)).toThrow('쓰기 실패')
+  expect(() => teams.deleteMember(id)).toThrow('write failed')
   expect(snapshot()).toEqual(before)
   expect(changed).not.toHaveBeenCalled()
   teams.deleteMember(id)

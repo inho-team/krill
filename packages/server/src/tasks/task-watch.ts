@@ -12,38 +12,38 @@ import { type SavedTask } from '../storage/records.js'
 import { ANSWER_MAX, newsText, tailOf, verdictOf } from './task-text.js'
 
 const EVERY_MS = 5_000
-/** 표시 없이 이만큼 쉬면 멈춘 것으로 본다. */
+/** Resting this long without a mark counts as stopped. */
 const QUIET_MS = 30_000
 const RESEND_MS = 30_000
 const RESEND_MAX_MS = 10 * 60_000
-/** 목록에서 사라진 채팅을 닫혔다고 정하기까지 지켜보는 시간. */
+/** How long to watch a chat that vanished from the list before deciding it was closed. */
 const GONE_MS = 10_000
-/** 보낸 글을 orca가 접수했는지 아직 모르는 이유. 잠시 뒤 다시 묻는다. */
+/** Reasons why it is still unknown whether orca accepted the sent text. Asks again a little later. */
 const NOT_YET = new Set(['admission_unknown', 'host_stopped', 'unread'])
-/** 명령은 기다림을 나눠 묻는다. 그 사이에 온 소식을 채팅으로 보내지 않는 시간. */
+/** The command splits its wait into several calls. For this long, news arriving between them is not sent to the chat. */
 const GAP_MS = 5_000
 const TURN_MS = 5_000
 const READ_LIMIT = 30
 
-/** 저장하지 않는 관찰. 다시 켜면 처음부터 센다. */
+/** Observations that are not saved. After a restart, counting begins again. */
 type Seen = {
   now: CliTask['now']
-  /** 쉬기 시작한 때와 그때의 상태 값. */
+  /** When it began resting, and the state value at that time. */
   idle?: { at: number; stamp: number; read: boolean; settled: boolean }
-  /** 목록에서 사라진 때. done: 닫힌 것으로 보고 할 일을 마쳤다. */
+  /** When it vanished from the list. done: treated as closed, and everything needed has been done. */
   missed?: { at: number; done: boolean } | undefined
   resendAt: number
-  /** 지금 소식이 거부된 횟수. */
+  /** How many times the current news was refused. */
   refused: number
-  /** 이때까지는 명령이 이어서 물을 수 있다. */
+  /** Until this time the command may come back and ask again. */
   gapUntil: number
 }
 
-/** 맡긴 일이 어떻게 됐는지 정하고, 맡긴 채팅에 한 번씩 알린다. */
+/** Decides how handed-out work turned out and tells the chat that handed it out, once each. */
 export class TaskWatch implements TaskWatchPort {
   private readonly seen = new Map<string, Seen>()
   private readonly waiters = new Map<string, Set<() => void>>()
-  /** 멈추는 중인 일. 멈춘 차례를 실패로 정해 알리지 않게 한다. */
+  /** Work being stopped. Keeps the stopped turn from being announced as a failure. */
   private readonly halting = new Set<string>()
   private readonly now: () => number
   private readonly chats: ChatHalt
@@ -93,7 +93,7 @@ export class TaskWatch implements TaskWatchPort {
     return taskView(t, host?.name ?? t.hostId, now)
   }
 
-  /** 알릴 것이 있으면 바로, 없으면 timeoutMs까지 기다린다. 연결이 끊긴 대기는 소식을 받지 않은 것으로 둔다. */
+  /** Returns at once if there is something to tell; otherwise waits up to timeoutMs. A wait whose connection dropped counts as not having received the news. */
   async wait(id: string, timeoutMs: number, signal?: AbortSignal): Promise<{ task: CliTask; timedOut: boolean }> {
     const waiting = () => {
       const { state } = this.get(id)
@@ -125,16 +125,16 @@ export class TaskWatch implements TaskWatchPort {
   }
 
   /**
-   * 맡은 채팅을 멈추고 멈춤으로 저장한다. 이미 쉬고 있으면 정지를 보내지 않고 그 차례부터 정한다.
-   * 멈춘 채팅은 쉬는 것으로 보이거나, 목록에서 빠지거나, 상태가 남은 채 차례만 끝난다(적합성 시험).
+   * Stops the chat that took the work and stores it as halted. If it is already resting, sends no stop and settles that turn first.
+   * A stopped chat appears as resting, drops out of the list, or keeps its state while only the turn ends (conformance test).
    */
   async halt(id: string, cancel: () => Promise<void>, timeoutMs: number): Promise<Halt> {
     const was = this.get(id)
     const first = await this.chats.look(was)
-    if (first === 'unknown') throw new LookupError(502, '기기에 물어보지 못해 멈추지 않았다.')
+    if (first === 'unknown') throw new LookupError(502, 'Not stopped, because the device could not be asked.')
     let sent = false
     if (first !== 'missing' && first.status === 'idle') {
-      // 방금 끝낸 차례의 결과를 멈춤으로 덮지 않는다.
+      // Do not overwrite the result of a turn that just finished with halted.
       await this.judge(id, new Map())
       if (this.get(id).state !== 'working') return { outcome: 'settled', queued: false }
     }
@@ -156,7 +156,7 @@ export class TaskWatch implements TaskWatchPort {
     const turn = await this.chats.untilRest(was, timeoutMs, was.round.sent ? (sendId ?? requestId) : undefined)
     if (!turn) return { outcome: 'unconfirmed', queued: false }
     const t = this.get(id)
-    // 기다리는 사이에 이어서 맡겼거나 결과가 정해졌으면 덮지 않는다.
+    // If there was a follow-up or the result was decided while waiting, do not overwrite it.
     if (t.state !== 'working' || t.round.requestId !== requestId) return { outcome: 'settled', queued: false }
     const news = t.news?.how === 'held' ? { ...t.news, how: 'taken' as const } : t.news
     this.opts.tasks.update(id, { state: 'halted', news })
@@ -165,7 +165,7 @@ export class TaskWatch implements TaskWatchPort {
     return { outcome: sent ? 'halted' : 'idle', queued: turn === 'queued' }
   }
 
-  /** 끝나지 않은 일과 전하지 못한 소식을 한 번 살핀다. */
+  /** Looks once over unfinished work and undelivered news. */
   async sweep(): Promise<void> {
     const lists: Lists = new Map()
     await Promise.all(
@@ -184,7 +184,7 @@ export class TaskWatch implements TaskWatchPort {
     )
   }
 
-  /** 겹치지 않게 살핀다. 도는 중에 부르면 끝난 뒤 한 번 더 돈다. */
+  /** Looks without overlapping. If called while running, runs once more after it finishes. */
   private readonly kick = (): void => {
     if (this.stopped) return
     if (this.running) {
@@ -201,7 +201,7 @@ export class TaskWatch implements TaskWatchPort {
 
   private get(id: string): SavedTask {
     const t = this.opts.tasks.get(id)
-    if (!t) throw new LookupError(404, `맡긴 일이 없다: ${id}`)
+    if (!t) throw new LookupError(404, `No such task: ${id}`)
     return t
   }
 
@@ -220,7 +220,7 @@ export class TaskWatch implements TaskWatchPort {
     if (isOver(t.state)) return
     const s = this.of(id)
     if (look === 'unknown') {
-      // 못 본 사이에 다시 일했을 수 있으므로 쉰 시간을 새로 센다.
+      // It may have worked again while unseen, so start counting the rest time anew.
       s.now = 'unknown'
       s.idle = undefined
       s.missed = undefined
@@ -238,7 +238,7 @@ export class TaskWatch implements TaskWatchPort {
     await this.rested(this.get(id), s, look.updatedAt)
   }
 
-  /** 쉬고 있는 채팅. 이번 차례의 마지막 답으로 정한다. */
+  /** A resting chat. Decided by the last answer of this turn. */
   private async rested(t: SavedTask, s: Seen, stamp: number): Promise<void> {
     if (s.idle?.stamp !== stamp) s.idle = { at: this.now(), stamp, read: false, settled: false }
     const idle = s.idle
@@ -247,9 +247,9 @@ export class TaskWatch implements TaskWatchPort {
     const conn = this.opts.hosts.connection(t.hostId)
     const { requestId, sendId, sent } = t.round
     const turn = await this.opts.deps.waitForAgent(conn, { requestId: sendId ?? requestId, timeoutMs: TURN_MS })
-    // 보낸 글의 차례가 아직 오지 않았다. 지금 보이는 답은 앞 차례의 것이다.
+    // The turn for the sent text has not come yet. The answer visible now belongs to the earlier turn.
     if (turn.status === 'timed_out') return
-    // 보내는 중이면 orca에 기록이 아직 없다. 보낸 뒤에 기록이 사라졌으면 지금 답으로 정한다.
+    // While sending, orca has no record yet. If the record disappeared after sending, decide by the current answer.
     if (turn.status === 'unproven' && (!sent || NOT_YET.has(turn.reason))) return
     const end = await this.tail(t)
     idle.read = true
@@ -257,7 +257,7 @@ export class TaskWatch implements TaskWatchPort {
       idle.settled = true
       return
     }
-    // 보낸 글의 실패는 그 차례를 처음 정할 때만 쓴다. 그 뒤의 차례는 사용자가 이어 간 것이다.
+    // A failure of the sent text is used only when that turn is first decided. Later turns are the user continuing.
     const broke =
       !t.round.judged && (turn.status === 'refused' || (turn.status === 'done' && turn.outcome !== 'success'))
     const state: CliTaskState | undefined =
@@ -266,7 +266,7 @@ export class TaskWatch implements TaskWatchPort {
     if (await this.settle(t, state, end.answer ?? end.error, end.key)) idle.settled = true
   }
 
-  /** 온전한 목록에 없는 채팅. 잠깐 빠졌을 수 있으므로 시간을 두고 다시 보고, orca에 직접도 묻는다. */
+  /** A chat missing from a complete list. It may be missing only briefly, so look again after a while and ask orca directly too. */
   private async gone(t: SavedTask, s: Seen): Promise<void> {
     s.now = 'ok'
     s.idle = undefined
@@ -282,10 +282,10 @@ export class TaskWatch implements TaskWatchPort {
       s.now = 'unknown'
       return
     }
-    // 보지 못한 사이에 끝내고 닫혔을 수 있다.
+    // It may have finished and closed while unseen.
     const end = await this.tail(t).catch(() => undefined)
     if (end?.verdict && end.key !== t.told) await this.settle(t, end.verdict, end.answer, end.key)
-    // 질문이나 멈춤을 이미 알린 차례는 닫혀도 새 소식이 아니다.
+    // Closing is not new news for a turn whose question or stop was already announced.
     else if (t.state === 'working') await this.settle(t, 'closed', null, t.told)
     s.missed.done = true
   }
@@ -297,7 +297,7 @@ export class TaskWatch implements TaskWatchPort {
     return { ...end, verdict: end.answer === null ? undefined : verdictOf(end.answer) }
   }
 
-  /** 상태와 소식을 함께 저장한다. 그사이 이어서 맡겼거나 그만뒀으면 버린다. */
+  /** Saves the state and the news together. Dropped if there was a follow-up or it was abandoned meanwhile. */
   private async settle(
     was: SavedTask,
     state: CliTaskState,
@@ -326,7 +326,7 @@ export class TaskWatch implements TaskWatchPort {
     return true
   }
 
-  /** 전하지 못한 소식을 맡긴 채팅에 보낸다. 닫힌 채팅은 열지 않고 기다린다. */
+  /** Sends undelivered news to the chat that handed out the work. A closed chat is not opened; it waits. */
   private async deliver(id: string, lists: Lists): Promise<void> {
     const ready = () => {
       const t = this.opts.tasks.get(id)
@@ -347,11 +347,11 @@ export class TaskWatch implements TaskWatchPort {
       const s = this.of(id)
       const t = this.opts.tasks.get(id)
       if (e instanceof SendRefused && t?.news?.requestId === news.requestId) {
-        // orca는 거부한 요청 ID에 같은 거부를 되풀이한다. 도착하지 않은 것이 확실하므로 새 ID로 보낸다.
+        // orca repeats the same refusal for a refused request ID. It certainly did not arrive, so send with a new ID.
         this.opts.tasks.update(id, { news: { ...t.news, requestId: randomUUID() } })
         s.resendAt = this.now() + Math.min(RESEND_MS * 2 ** s.refused++, RESEND_MAX_MS)
       }
-      // 도착했는지 모르면 같은 요청 ID로 보낸다. 두 번 도착하지 않는다.
+      // If it is unknown whether it arrived, send with the same request ID. It will not arrive twice.
       else s.resendAt = this.now() + RESEND_MS
       return this.note(id, e)
     }
@@ -359,9 +359,11 @@ export class TaskWatch implements TaskWatchPort {
     if (t?.news?.requestId === news.requestId) this.opts.tasks.update(id, { news: { ...t.news, how: 'sent' } })
   }
 
-  /** 본문과 주소가 섞일 수 있는 원문은 남기지 않는다. */
+  /** Raw text that may contain the body or addresses is not kept. */
   private note(id: string, e: unknown): void {
     const code = e instanceof OrcaRpcError ? ` ${e.method} ${e.code}` : ''
-    this.opts.log(`맡긴 일 확인 실패: ${id.slice(0, 11)}: ${e instanceof Error ? e.constructor.name : typeof e}${code}`)
+    this.opts.log(
+      `could not check handed-out work: ${id.slice(0, 11)}: ${e instanceof Error ? e.constructor.name : typeof e}${code}`,
+    )
   }
 }

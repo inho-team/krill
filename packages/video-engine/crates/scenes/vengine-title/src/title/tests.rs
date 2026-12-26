@@ -1,7 +1,7 @@
 use super::*;
 use vengine_core::{Episode, Theme, Timeline};
 
-/// 세로 화면에서 긴 제목이 좌우 여백 80px 안에서 줄바꿈된다.
+/// On portrait screens, a long title wraps inside the 80px left and right margins.
 #[test]
 fn card_and_title_wrap_inside_tall_margins() {
     let dir = tempfile::tempdir().unwrap();
@@ -70,8 +70,12 @@ fn card_and_title_wrap_inside_tall_margins() {
                 }
             }
         }
-        assert!(inside > 1000, "{}: 글자가 그려지지 않았다", sc.kind);
-        assert_eq!(outside, 0, "{}: 여백 밖에 글자가 그려졌다", sc.kind);
+        assert!(inside > 1000, "{}: no text was drawn", sc.kind);
+        assert_eq!(
+            outside, 0,
+            "{}: text was drawn outside the margins",
+            sc.kind
+        );
     }
 }
 
@@ -91,7 +95,7 @@ fn silent_dir() -> tempfile::TempDir {
     dir
 }
 
-/// 인용 카드: 큰 따옴표 + 인용문 + 말한 이 + 출처. 글자는 모두 기록되고 28px 이상이며 자막 자리를 피한다.
+/// Quote card: large quotation mark + quote + speaker + source. All text is recorded, is 28px or more, and avoids the subtitles.
 #[test]
 fn card_quote_lays_out_above_caption_band() {
     let dir = silent_dir();
@@ -128,8 +132,12 @@ fn card_quote_lays_out_above_caption_band() {
             },
             &mut log,
         );
-        assert!(log.len() >= 3, "{aspect}: 인용문·말한 이·출처: {log:?}");
-        assert!(log[0].px >= 48.0, "{aspect}: 인용문은 크게: {:?}", log[0]);
+        assert!(log.len() >= 3, "{aspect}: quote, speaker, source: {log:?}");
+        assert!(
+            log[0].px >= 48.0,
+            "{aspect}: the quote is large: {:?}",
+            log[0]
+        );
         let (w, h) = (size.0 as f32, size.1 as f32);
         let cap = if w < h {
             (h * 0.62 - 140.0, h * 0.62 + 140.0)
@@ -140,11 +148,11 @@ fn card_quote_lays_out_above_caption_band() {
             assert!(b.px >= 28.0, "{aspect}: {b:?}");
             assert!(
                 b.x >= 79.0 && b.x + b.w <= w - 79.0,
-                "{aspect}: 여백 밖 {b:?}"
+                "{aspect}: outside the margins {b:?}"
             );
             assert!(
                 b.y + b.h <= cap.0 || b.y >= cap.1,
-                "{aspect}: 자막 띠와 겹침 {b:?}"
+                "{aspect}: overlaps the subtitle band {b:?}"
             );
         }
     }

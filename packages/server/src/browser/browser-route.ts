@@ -4,17 +4,17 @@ import type { AddressInfo } from 'node:net'
 import { pipeline, type Duplex } from 'node:stream'
 import { TunnelOpenError, type OrcaTunnel } from '@pitter/orca-client'
 
-/** refused: 그 포트에서 듣는 것이 없다. blocked: 기기가 막은 포트. unreachable: 기기에 닿지 못했다. */
+/** refused: nothing listens on that port. blocked: a port the device blocks. unreachable: the device was not reached. */
 export type RouteFailure = 'refused' | 'blocked' | 'unreachable'
-/** 페이지의 localhost 요청을 다른 기기로 보내는, 이 컴퓨터의 HTTP 프록시. */
+/** An HTTP proxy on this computer that sends a page's localhost requests to another device. */
 export type RouteProxy = { port: number; user: string; password: string; failed(): RouteFailure | undefined }
-/** 프록시가 스스로 낸 실패임을 알리는 머리말. 기기의 서버가 보낸 것은 지운다. */
+/** Header saying the proxy itself failed. Removed if it came from the device's server. */
 export const ROUTE_HEADER = 'x-pitter-route'
 
 const USER = 'pitter'
-/** 이만큼 오가는 것이 없으면 기기와의 연결을 닫는다. 다음 요청 때 다시 잇는다. */
+/** With no traffic for this long, the connection to the device is closed. It reconnects on the next request. */
 const IDLE_MS = 60_000
-/** 이 구간에서만 뜻이 있어 넘기지 않는 머리말. */
+/** Headers that matter only on this hop and are not passed on. */
 const HOP = new Set([
   'connection',
   'keep-alive',
@@ -28,15 +28,15 @@ const HOP = new Set([
 type Tunnel = Pick<OrcaTunnel, 'open' | 'close' | 'closed'>
 
 /**
- * 기기마다 프록시 하나. Chromium은 SOCKS에 인증을 붙이지 못해 orca는 접속한 프로세스의 주인을 확인하지만,
- * HTTP 프록시는 인증할 수 있어 무작위 비밀번호로 이 앱만 쓰게 한다.
+ * One proxy per device. Chromium cannot attach authentication to SOCKS, so orca checks the owner of the connecting process,
+ * but an HTTP proxy can authenticate, so a random password limits it to this app.
  */
 export class BrowserRoutes {
   private readonly routes = new Map<string, Promise<Route>>()
 
   constructor(
     private readonly opts: {
-      /** 등록한 다른 기기인지. 이 컴퓨터와 모르는 곳은 거짓이다. */
+      /** Whether it is another registered device. False for this computer and unknown places. */
       remote: (hostId: string) => boolean
       open: (hostId: string) => Promise<Tunnel>
       idleMs?: number
@@ -70,7 +70,7 @@ class Route {
   private readonly expected = Buffer.from(`Basic ${Buffer.from(`${USER}:${this.password}`).toString('base64')}`)
   private readonly agent: Agent
   private readonly tunnels = new Set<Duplex>()
-  /** CONNECT로 넘겨받은 연결. 서버의 `closeAllConnections`가 닫지 않는다. */
+  /** Connections taken over through CONNECT. The server's `closeAllConnections` does not close them. */
   private readonly joined = new Set<Duplex>()
   private tunnel: Promise<Tunnel> | undefined
   private busy = 0
@@ -88,7 +88,7 @@ class Route {
     }) as unknown as Agent['createConnection']
     this.server = createServer((req, res) => void this.forward(req, res))
     this.server.on('connect', (req, socket, head) => void this.join(req, socket, head))
-    // 오래 걸리는 요청(SSE, 긴 응답)을 끊지 않는다.
+    // Do not cut long requests (SSE, long responses).
     this.server.requestTimeout = 0
     this.server.on('clientError', (_e, socket) => socket.destroy())
   }
@@ -122,7 +122,7 @@ class Route {
     void old?.then((t) => t.close()).catch(() => {})
   }
 
-  /** 요청 하나가 끝날 때까지 기기와의 연결을 둔다. */
+  /** Keeps the connection to the device until one request ends. */
   private hold(): () => void {
     clearTimeout(this.idle)
     this.busy++
@@ -175,7 +175,7 @@ class Route {
     const to = /^http:/i.test(req.url ?? '') ? URL.parse(req.url!) : null
     if (!to) return void res.writeHead(400).end()
     const port = Number(to.port || 80)
-    // 세션이 이 프록시를 거치는지 확인하는 요청.
+    // A request that checks whether the session goes through this proxy.
     if (port === this.port) return void res.writeHead(204).end()
     const release = this.hold()
     res.once('close', release)
@@ -201,7 +201,7 @@ class Route {
       up.once('error', () => {
         res.off('close', stop)
         if (res.destroyed) return
-        // 쉬던 연결을 서버가 먼저 닫았다. 몸이 없는 요청은 새 연결로 한 번 더 보낸다.
+        // The server closed an idle connection first. A request without a body is sent once more on a new connection.
         if (again && bare && up.reusedSocket && !res.headersSent) return send(false)
         if (res.headersSent) return void res.destroy()
         res.writeHead(502, { [ROUTE_HEADER]: this.last ?? 'refused' }).end()
@@ -212,7 +212,7 @@ class Route {
     send(true)
   }
 
-  /** https와 WebSocket은 바이트를 그대로 잇는다. */
+  /** https and WebSocket are joined byte for byte. */
   private async join(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
     this.joined.add(socket)
     socket.once('close', () => this.joined.delete(socket))
@@ -241,7 +241,7 @@ class Route {
   }
 }
 
-/** 기기는 자신의 이름 셋만 받는다. `app.localhost` 같은 이름도 그 기기 자신이다. */
+/** The device accepts only three names for itself. Names like `app.localhost` also mean the device itself. */
 const dialHost = (host: string) => (/(^|\.)localhost$/i.test(host) ? 'localhost' : host)
 
 function passed(raw: string[]): string[] {
@@ -250,7 +250,7 @@ function passed(raw: string[]): string[] {
   return out
 }
 
-/** Node의 HTTP가 net.Socket에만 있는 일을 시킨다. 터널에서는 할 것이 없다. */
+/** Node's HTTP calls things that exist only on net.Socket. For the tunnel there is nothing to do. */
 function likeSocket(stream: Duplex): Duplex {
   const none = () => stream
   return Object.assign(stream, { setKeepAlive: none, setNoDelay: none, setTimeout: none, ref: none, unref: none })

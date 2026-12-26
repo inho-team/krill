@@ -79,7 +79,7 @@ async function start(dataDir = mkdtempSync(join(tmpdir(), 'krill-cf-')), cloudfl
 
 const all = { hostname: 'https://Krill.Example.com/', team: TEAM, aud: AUD, token: TUNNEL }
 
-test('처음에는 꺼져 있고, 필드가 모자라면 켜지 않는다', async () => {
+test('is off at first and does not turn on with missing fields', async () => {
   const t = await start()
   const s = (await (await t.local('/api/v1/remote/cloudflare')).json()) as CloudflareStatus
   expect(s).toEqual({ enabled: false, tokenSet: false, state: 'off' })
@@ -88,7 +88,7 @@ test('처음에는 꺼져 있고, 필드가 모자라면 켜지 않는다', asyn
   expect(t.fake.calls).toEqual([])
 })
 
-test('설정을 저장하고 터널 토큰은 응답에 내보내지 않는다', async () => {
+test('saves the settings and does not give out the tunnel token in responses', async () => {
   const t = await start()
   const r = await t.patch(all)
   expect(r.status).toBe(200)
@@ -105,7 +105,7 @@ test('설정을 저장하고 터널 토큰은 응답에 내보내지 않는다',
   expect((await t.patch({ token: TUNNEL, extra: 1 })).status).toBe(400)
 })
 
-test('켜면 전용 포트를 열고 cloudflared를 토큰으로 띄운다. 끄면 둘 다 내린다', async () => {
+test('turning it on opens its own port and starts cloudflared with the token; turning it off brings both down', async () => {
   const t = await start()
   const r = await t.patch({ ...all, enabled: true })
   expect(r.body).toMatchObject({
@@ -124,7 +124,7 @@ test('켜면 전용 포트를 열고 cloudflared를 토큰으로 띄운다. 끄�
   await expect(fetch(`http://127.0.0.1:${port}/api/v1/whoami`)).rejects.toThrow()
 })
 
-test('Access JWT 없이는 403, JWT만 있으면 등록만 되고, 둘 다 있어야 API를 쓴다', async () => {
+test('403 without an Access JWT, registration only with just the JWT, and the API only with both', async () => {
   const t = await start()
   const { port } = (await t.patch({ ...all, enabled: true })).body
   const cf = `http://127.0.0.1:${port}`
@@ -134,7 +134,7 @@ test('Access JWT 없이는 403, JWT만 있으면 등록만 되고, 둘 다 있�
   expect((await fetch(`${cf}/api/v1/hosts`, { headers: { 'cf-access-jwt-assertion': bad } })).status).toBe(403)
 
   const code = (await (await t.local('/api/v1/remote/code', { method: 'POST' })).json()) as PairCode
-  // Tailscale이 없으면 등록 코드 주소는 Cloudflare 주소다.
+  // Without Tailscale, the address of the registration code is the Cloudflare address.
   expect(code.url).toBe(`https://krill.example.com/pair?code=${code.code}`)
   const noJwt = await fetch(`${cf}/api/v1/pair`, {
     method: 'POST',
@@ -151,9 +151,9 @@ test('Access JWT 없이는 403, JWT만 있으면 등록만 되고, 둘 다 있�
   const cookie = (paired.headers.get('set-cookie') ?? '').split(';')[0]!
   expect((await fetch(`${cf}/api/v1/hosts`, { headers: { ...jwt, cookie } })).status).toBe(200)
   expect((await fetch(`${cf}/api/v1/hosts`, { headers: { cookie } })).status).toBe(403)
-  // 설정 API는 로컬 창에만 있다.
+  // The settings API exists only in the local window.
   expect((await fetch(`${cf}/api/v1/remote/cloudflare`, { headers: { ...jwt, cookie } })).status).not.toBe(200)
-  // certs는 설정한 팀에서만 받는다.
+  // The certs come only from the configured team.
   expect(new Set(t.certs)).toEqual(new Set([`https://${TEAM}.cloudflareaccess.com/cdn-cgi/access/certs`]))
 
   const ws = (headers: Record<string, string>) =>
@@ -171,7 +171,7 @@ test('Access JWT 없이는 403, JWT만 있으면 등록만 되고, 둘 다 있�
   expect(await ws({ ...jwt, cookie, origin: 'https://krill.example.com' })).toBe('open')
 })
 
-test('켜 둔 설정은 다시 시작할 때 그대로 연다', async () => {
+test('settings that were on open again as they were after a restart', async () => {
   const t = await start()
   await t.patch({ ...all, enabled: true })
   await close!()
@@ -182,7 +182,7 @@ test('켜 둔 설정은 다시 시작할 때 그대로 연다', async () => {
   expect(again.fake.calls).toEqual([`start:${TUNNEL}`])
 })
 
-test('켠 채로 토큰을 바꾸면 새 토큰으로 다시 띄운다', async () => {
+test('changing the token while on starts it again with the new token', async () => {
   const t = await start()
   await t.patch({ ...all, enabled: true })
   const next = `${TUNNEL.slice(0, -1)}x`
@@ -201,7 +201,7 @@ const wsStatus = (port: number, headers: Record<string, string>) =>
     s.once('error', () => resolve(-1))
   })
 
-test('객체가 아닌 JWT 헤더도 HTTP·WS 모두 403이고 서버는 계속 돈다', async () => {
+test('a JWT header that is not an object gives 403 on both HTTP and WS, and the server keeps running', async () => {
   const t = await start()
   const { port } = (await t.patch({ ...all, enabled: true })).body
   const n = Buffer.from('null').toString('base64url')
@@ -211,7 +211,7 @@ test('객체가 아닌 JWT 헤더도 HTTP·WS 모두 403이고 서버는 계속 
   expect((await t.local('/api/v1/remote/cloudflare')).status).toBe(200)
 })
 
-test('포트를 열지 못하면 JSON 상태로 오류를 알린다', async () => {
+test('reports the error as a JSON status when the port cannot be opened', async () => {
   const busy = createServer()
   await new Promise<void>((r) => busy.listen(0, '127.0.0.1', () => r()))
   const taken = (busy.address() as { port: number }).port
@@ -226,7 +226,7 @@ test('포트를 열지 못하면 JSON 상태로 오류를 알린다', async () =
   }
 })
 
-test('켜기와 끄기가 겹쳐도 마지막 요청대로 꺼진다', async () => {
+test('when turning on and off overlap, it ends up off as the last request said', async () => {
   const t = await start()
   await t.patch(all)
   const [on, off] = await Promise.all([t.patch({ enabled: true }), t.patch({ enabled: false })])
@@ -237,7 +237,7 @@ test('켜기와 끄기가 겹쳐도 마지막 요청대로 꺼진다', async () 
   expect(t.fake.calls.at(-1)).toBe('stop')
 })
 
-test('검증 실패 응답은 틀린 칸을 알린다', async () => {
+test('a failed validation tells which field is wrong', async () => {
   const t = await start()
   const r = await t.patch({ aud: 'short' })
   expect(r.status).toBe(400)
@@ -254,7 +254,7 @@ async function pairOn(t: Awaited<ReturnType<typeof start>>, port: number) {
   return (r.headers.get('set-cookie') ?? '').split(';')[0]!
 }
 
-test('기기를 해제하면 Cloudflare 포트의 WebSocket도 4401로 닫힌다', async () => {
+test('revoking a device also closes its WebSocket on the Cloudflare port with 4401', async () => {
   const t = await start()
   const { port } = (await t.patch({ ...all, enabled: true })).body
   const cookie = await pairOn(t, port!)
@@ -268,11 +268,11 @@ test('기기를 해제하면 Cloudflare 포트의 WebSocket도 4401로 닫힌다
   expect(await closed).toBe(4401)
 })
 
-test('켠 채로 팀·AUD를 바꾸면 새 값으로 검증한다', async () => {
+test('changing the team or AUD while on verifies with the new values', async () => {
   const t = await start()
   const { port } = (await t.patch({ ...all, enabled: true })).body
   const cf = `http://127.0.0.1:${port}/api/v1/whoami`
-  // 401은 Access를 통과했고 기기 쿠키가 없다는 뜻이다.
+  // 401 means it passed Access but has no device cookie.
   expect((await fetch(cf, { headers: { 'cf-access-jwt-assertion': goodJwt() } })).status).toBe(401)
   await t.patch({ team: 'otherteam', aud: 'e'.repeat(64) })
   expect((await fetch(cf, { headers: { 'cf-access-jwt-assertion': goodJwt() } })).status).toBe(403)
@@ -285,7 +285,7 @@ test('켠 채로 팀·AUD를 바꾸면 새 값으로 검증한다', async () => 
   expect(t.certs).toContain('https://otherteam.cloudflareaccess.com/cdn-cgi/access/certs')
 })
 
-test('앱의 Bearer가 맞아도 Access 로그인이 없으면 HTTP·WS 모두 403이다', async () => {
+test('even with a valid Bearer from the app, HTTP and WS both give 403 without an Access login', async () => {
   const t = await start()
   const { port } = (await t.patch({ ...all, enabled: true })).body
   const { code } = (await (await t.local('/api/v1/remote/code', { method: 'POST' })).json()) as PairCode
@@ -293,7 +293,7 @@ test('앱의 Bearer가 맞아도 Access 로그인이 없으면 HTTP·WS 모두 4
   const paired = await fetch(`http://127.0.0.1:${port}/api/v1/pair`, {
     method: 'POST',
     headers: { ...access, 'content-type': 'application/json' },
-    body: JSON.stringify({ code, name: '폰', client: 'app' }),
+    body: JSON.stringify({ code, name: 'phone', client: 'app' }),
   })
   const { token } = (await paired.json()) as { token: string }
   const bearer = { authorization: `Bearer ${token}` }
@@ -304,7 +304,7 @@ test('앱의 Bearer가 맞아도 Access 로그인이 없으면 HTTP·WS 모두 4
   expect(await wsStatus(port!, bearer)).toBe(403)
 })
 
-test('페어링 QR 주소는 활성화된 연결 경로에서만 선택한다', async () => {
+test('the pairing QR address is chosen only from connection paths that are enabled', async () => {
   const t = await start()
   const issue = (route: string) => t.local('/api/v1/remote/code?route=' + encodeURIComponent(route), { method: 'POST' })
   expect((await issue('cloudflare')).status).toBe(400)

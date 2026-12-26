@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const item = {
-  title: '회의',
+  title: 'Meeting',
   date: '2026-01-31',
   time: '09:30',
   end: '10:00',
@@ -18,13 +18,13 @@ const item = {
   alert: true,
   done: [],
 } as const
-test('월말이 없는 달은 건너뛰고 시작 전에는 표시하지 않는다', () => {
+test('skips months without that last day and shows nothing before the start', () => {
   expect(occurs(item, '2026-02-28')).toBe(false)
   expect(occurs(item, '2026-03-31')).toBe(true)
   expect(occurs({ ...item, repeat: 'weekly' }, '2026-02-07')).toBe(true)
   expect(occurs({ ...item, repeat: 'daily' }, '2026-01-30')).toBe(false)
 })
-test('일정 저장, 잘못된 입력과 동시 변경 거절, 회차별 알림, 삭제', async () => {
+test('saves an event, refuses bad input and concurrent changes, alerts per occurrence and deletes', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'krill-calendar-'))
   const store = openStore(dir)
   try {
@@ -44,8 +44,8 @@ test('일정 저장, 잘못된 입력과 동시 변경 거절, 회차별 알림,
     const tick = () => remind(store, new Date(2026, 2, 31, 9, 30), (s) => sent.push(s))
     tick()
     tick()
-    expect(sent).toEqual(['09:30 · 회의'])
-    expect((await save({ revision: 1, item: { ...entry, title: '변경' } })).status).toBe(200)
+    expect(sent).toEqual(['09:30 · Meeting'])
+    expect((await save({ revision: 1, item: { ...entry, title: 'Changed' } })).status).toBe(200)
     expect((await save({ revision: 2, remove: entry.id })).status).toBe(200)
     expect((await (await app.request(url)).json()).items).toEqual([])
   } finally {
@@ -54,7 +54,7 @@ test('일정 저장, 잘못된 입력과 동시 변경 거절, 회차별 알림,
   }
 })
 
-test('알림과 별도로 예약된 워크플로만 회차당 한 번 실행하고 완료한 날짜는 건너뛴다', async () => {
+test('runs only workflows scheduled apart from the alert, once per occurrence, and skips dates already done', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'krill-calendar-'))
   const store = openStore(dir)
   try {

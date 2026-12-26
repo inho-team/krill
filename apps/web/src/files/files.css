@@ -147,7 +147,7 @@
   background: var(--hover);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-/* 높이는 FolderSide.tsx의 ROW와 같아야 한다. */
+/* The height must equal ROW in FolderSide.tsx. */
 .rf-row {
   height: 28px;
   display: flex;
@@ -333,7 +333,7 @@
     display: none;
   }
 }
-/* 아주 좁으면 위아래로 놓는다. */
+/* Stacked vertically when very narrow. */
 @container (max-width: 480px) {
   .rf-sides {
     grid-template-columns: minmax(0, 1fr);

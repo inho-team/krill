@@ -12,7 +12,7 @@ vi.mock('../src/rpc.js', async (orig) => ({
 }))
 const { rememberCodexPicks } = await import('../src/agent-session.js')
 
-test('일반 Codex 대화의 모델과 강도를 세션에 묶어 한 번에 저장한다', async () => {
+test('saves the model and effort of an ordinary Codex conversation to the session in one call', async () => {
   reply = { ok: true }
   await rememberCodexPicks({}, 's1', 'm', 'high')
   expect(calls).toEqual([

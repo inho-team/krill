@@ -6,7 +6,7 @@ import { page, type Sent } from './fake-page.js'
 const INFO = {
   url: 'https://a.example/',
   selector: '#b',
-  html: '<button id="b">저장</button>',
+  html: '<button id="b">Save</button>',
   styles: {},
   secret: false,
 }
@@ -16,7 +16,7 @@ const answers = {
 }
 const modes = (sent: Sent[]) => sent.filter((s) => s.method === 'Overlay.setInspectMode').map((s) => s.params.mode)
 
-test('고른 요소를 격리된 환경에서 읽고 검사를 끈다', async () => {
+test('reads the picked element in an isolated world and turns off inspection', async () => {
   const p = page(answers)
   const picking = pickOnce(p.cdp, new AbortController().signal)
   await sleep(20)
@@ -39,13 +39,13 @@ test('고른 요소를 격리된 환경에서 읽고 검사를 끈다', async ()
       .map((s) => s.method)
       .slice(-3),
   ).toEqual(['Overlay.setInspectMode', 'Overlay.hideHighlight', 'Overlay.disable'])
-  // 내 탭에서는 페이지의 경고 창을 가로채지 않고, 페이지의 실행 환경에 아무것도 넣지 않는다.
+  // In the user's own tab, does not intercept the page's dialogs and puts nothing into the page's worlds.
   const used = new Set(p.sent.map((s) => s.method))
   for (const m of ['Page.enable', 'Runtime.enable', 'Page.addScriptToEvaluateOnNewDocument', 'Runtime.evaluate'])
     expect(used).not.toContain(m)
 })
 
-test('상자의 비율은 스크롤 막대까지 더한 화면으로 센다', async () => {
+test('counts the ratio of the box against the screen including the scroll bars', async () => {
   const boxOf = async (inner: [number, number]) => {
     const p = page({
       ...answers,
@@ -59,11 +59,11 @@ test('상자의 비율은 스크롤 막대까지 더한 화면으로 센다', as
     return (await picking)?.box?.width
   }
   expect(await boxOf([815, 600])).toBe(50 / 815)
-  // 축소해 보이는 폰 크기의 페이지에서는 막대가 아니다.
+  // On a zoomed-out phone-size page, it is not a bar.
   expect(await boxOf([1200, 600])).toBe(50 / 800)
 })
 
-test('누른 자리를 알리면 검사를 켠 뒤에만 움직임과 누름을 보내고, 뗌은 보내지 않는다', async () => {
+test('when presses are reported, sends the move and press only after inspection is on, and does not send the release', async () => {
   const p = page(answers)
   let press: (at: { x: number; y: number }) => void = () => {}
   const picking = pickOnce(p.cdp, new AbortController().signal, { onPress: (l) => (press = l) })
@@ -79,13 +79,13 @@ test('누른 자리를 알리면 검사를 켠 뒤에만 움직임과 누름을 
   const got = await picking
   expect(got!.selector).toBe('#b')
   expect(got).not.toHaveProperty('more')
-  // 끝난 뒤의 누름은 보내지 않는다. 검사가 꺼져 페이지가 받게 된다.
+  // Does not send presses after it ended. Inspection is off, so the page would get them.
   press({ x: 3, y: 4 })
   await sleep(20)
   expect(p.sent.filter((s) => s.method === 'Input.dispatchMouseEvent')).toHaveLength(2)
 })
 
-test('Esc를 누르면 아무것도 주지 않고, 멈추면 검사를 끈다', async () => {
+test('returns nothing on Esc, and turns off inspection when stopped', async () => {
   const a = page(answers)
   const esc = pickOnce(a.cdp, new AbortController().signal)
   await sleep(20)
@@ -101,7 +101,7 @@ test('Esc를 누르면 아무것도 주지 않고, 멈추면 검사를 끈다', 
   expect(modes(b.sent)).toEqual(['searchForNode', 'none'])
 })
 
-test('페이지가 멈춰 답하지 않아도 취소하면 곧 끝난다', async () => {
+test('ends soon on cancel even if the page is frozen and does not answer', async () => {
   const never = () => new Promise(() => {})
   for (const stuck of ['Page.getFrameTree', 'Overlay.enable', 'Overlay.setInspectMode', 'Overlay.disable']) {
     const p = page({ ...answers, [stuck]: never })
@@ -109,9 +109,9 @@ test('페이지가 멈춰 답하지 않아도 취소하면 곧 끝난다', async
     const picking = pickOnce(p.cdp, stop.signal)
     await sleep(20)
     stop.abort()
-    expect(await Promise.race([picking, sleep(1500, '멈춤')]), stuck).toBeUndefined()
+    expect(await Promise.race([picking, sleep(1500, 'stuck')]), stuck).toBeUndefined()
   }
-  // 고른 뒤 요소를 읽다가 멈춰도 같다.
+  // The same goes for freezing while reading the element after the pick.
   const p = page({ ...answers, 'Runtime.callFunctionOn': never })
   const stop = new AbortController()
   const picking = pickOnce(p.cdp, stop.signal)
@@ -119,10 +119,10 @@ test('페이지가 멈춰 답하지 않아도 취소하면 곧 끝난다', async
   p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
   await sleep(20)
   stop.abort()
-  expect(await Promise.race([picking, sleep(1500, '멈춤')])).toBeUndefined()
+  expect(await Promise.race([picking, sleep(1500, 'stuck')])).toBeUndefined()
 }, 15_000)
 
-test('고르는 중에 생긴 다른 출처 iframe에서도 고르고, 자리는 페이지 좌표로 준다', async () => {
+test('also picks in a cross-origin iframe that appears during picking, and gives the position in page coordinates', async () => {
   const p = page({
     ...answers,
     'DOM.getFrameOwner': () => ({ backendNodeId: 9 }),
@@ -136,7 +136,7 @@ test('고르는 중에 생긴 다른 출처 iframe에서도 고르고, 자리는
   expect((await picking)!.rect).toEqual({ x: 110, y: 210, width: 50, height: 20 })
 })
 
-test('조작하는 쪽이 바뀌면 공간의 고르기가 끝난다', async () => {
+test('picking in a space ends when control changes', async () => {
   const p = page(answers)
   const d = await PageDriver.attach(p.cdp, { who: 'user' })
   const picking = d.pickOne(new AbortController().signal)
@@ -146,7 +146,7 @@ test('조작하는 쪽이 바뀌면 공간의 고르기가 끝난다', async () 
   expect(modes(p.sent).at(-1)).toBe('none')
 })
 
-test('공간에서 다시 고르면 앞의 고르기를 다 끈 다음에 켠다', async () => {
+test('when picking again in a space, turns on only after the previous pick is fully off', async () => {
   const p = page(answers)
   const d = await PageDriver.attach(p.cdp, { who: 'user' })
   const first = d.pickOne(new AbortController().signal)
@@ -159,7 +159,7 @@ test('공간에서 다시 고르면 앞의 고르기를 다 끈 다음에 켠다
   expect((await second)!.selector).toBe('#b')
 })
 
-test('Shift를 누른 채 고르면 더 고르겠다고 알린다', async () => {
+test('picking with Shift held tells that more will be picked', async () => {
   const p = page(answers)
   let press: (at: { x: number; y: number; shift?: boolean }) => void = () => {}
   const picking = pickOnce(p.cdp, new AbortController().signal, { onPress: (l) => (press = l) })
@@ -169,7 +169,7 @@ test('Shift를 누른 채 고르면 더 고르겠다고 알린다', async () => 
   expect(await picking).toMatchObject({ selector: '#b', more: true })
 })
 
-test('키로 고르면 어느 키인지 함께 준다', async () => {
+test('when picked with a key, also tells which key', async () => {
   const p = page(answers)
   let press: (at: Press) => void = () => {}
   const picking = pickOnce(p.cdp, new AbortController().signal, { onPress: (l) => (press = l) })

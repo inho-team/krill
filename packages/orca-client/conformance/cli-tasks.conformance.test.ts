@@ -20,9 +20,9 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { raw } from './raw.js'
 import { destroyScratchWorktrees, ensureScratchRepo, prepareScratchWorktree, WORKTREE_PREFIX } from './scratch.js'
 
-// pitter task가 기대는 전제: 워크트리 만들기와 기록 확인, 준비 스크립트, 긴 답 읽기, 닫힌 채팅.
+// Assumptions pitter task relies on: creating a worktree and checking its record, setup scripts, reading long answers, closed chats.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 
 let conn: OrcaConnection
@@ -44,7 +44,7 @@ afterAll(async () => {
   if (conn) await destroyScratchWorktrees(conn)
 })
 
-/** 준비 스크립트가 든 orca.yaml을 시험 워크트리에 커밋한다. 저장소의 본 브랜치는 건드리지 않는다. */
+/** Commits an orca.yaml with a setup script to the test worktree. Does not touch the repository's main branch. */
 async function commitSetup(): Promise<string> {
   const { terminal } = (await raw(conn, 'terminal.create', { worktree: `id:${base}`, title: 'krill-tasks' })) as {
     terminal: { handle: string; hostPlatform?: string }
@@ -65,7 +65,7 @@ async function commitSetup(): Promise<string> {
   return (await orcaGit.history(conn, base, { limit: 1, all: false })).commits[0]!.id
 }
 
-test('부른 워크트리의 커밋에서 갈라지고, 같은 요청은 만든 것을 돌려준다', { timeout: 300_000 }, async () => {
+test('branches from the calling worktree commit; a repeat returns the created one', { timeout: 300_000 }, async () => {
   const commit = await commitSetup()
   const from = (await orcaGit.status(conn, base)).branch!
   const a = { repoId, name: newName(), baseBranch: from, requestId: randomUUID() }
@@ -92,7 +92,7 @@ test('부른 워크트리의 커밋에서 갈라지고, 같은 요청은 만든 
   expect(ran).toBe(!made.setupSkipped)
 })
 
-test('긴 답의 마지막 줄까지 읽고, 닫은 채팅은 목록에서 사라진다', { timeout: 600_000 }, async () => {
+test('reads a long answer to its last line, and a closed chat leaves the list', { timeout: 600_000 }, async () => {
   const requestId = randomUUID()
   const sessionId = `krill-${requestId}`
   await createEmptyAgentSession(conn, { sessionId, worktreeId: base, agent: AGENT })
@@ -117,7 +117,7 @@ test('긴 답의 마지막 줄까지 읽고, 닫은 채팅은 목록에서 사�
   const open = async () => (await listOpenAgents(conn)).agents.some((a) => a.sessionId === sessionId)
   for (let i = 0; i < 20 && (await open()); i++) await sleep(500)
   expect(await open()).toBe(false)
-  // 닫은 채팅도 agent.show는 답할 수 있지만 열려 있는 곳은 없다.
+  // agent.show can still answer for a closed chat, but it is open nowhere.
   expect(await agentPlaces(conn, sessionId)).toBe(0)
   const root = await agentRoot(conn, sessionId).catch((e: { code?: string }) => e.code)
   expect([sessionId, 'agent_unknown']).toContain(root)

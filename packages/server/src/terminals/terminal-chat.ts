@@ -13,7 +13,7 @@ function supportsTerminalChat(capabilities: readonly string[]) {
   return capabilities.includes('terminal.send-approval-guard.v1') && capabilities.includes('terminal.agent-id.v1')
 }
 
-/** 전환만으로 셸을 시작하거나 글을 보내지 않는다. 매번 현재 연결에서 대상 칸을 다시 찾는다. */
+/** Switching alone does not start a shell or send text. Finds the target pane again on the current connection every time. */
 export async function terminalConversation(
   conn: OrcaConnection,
   capabilities: readonly string[],
@@ -25,7 +25,7 @@ export async function terminalConversation(
   if (!supportsTerminalChat(capabilities)) return null
   if (action.kind === 'stop') return stopTerminalChat(conn, handle, action.binding, action.agent, connected)
   if (action.kind === 'send') {
-    if ((action.files ?? []).length !== files.length) throw new Error('첨부 파일이 누락됐습니다.')
+    if ((action.files ?? []).length !== files.length) throw new Error('Attached files are missing.')
     return sendTerminalChat(conn, handle, action.binding, action.text, connected, files)
   }
   const resolved = await resolveTerminalChat(conn, handle)
@@ -33,11 +33,11 @@ export async function terminalConversation(
   const { target, readPage } = resolved
   if (action.kind === 'probe') return probeConversation(conn, resolved, connected)
   if (target.sessionId !== action.binding.sessionId || target.incarnation !== action.binding.incarnation) return null
-  // 이전 페이지를 요청했을 때 최근 100개로 대신하면 순서가 뒤섞인다.
+  // If an earlier page was requested, answering with the latest 100 would mix up the order.
   const page = await readPage(action.cursor).catch(() => null)
   if (!connected()) return null
   if (page) return { ...target, ...page }
-  if (action.cursor || action.requireNative) throw new Error('이전 대화를 불러오지 못했습니다.')
+  if (action.cursor || action.requireNative) throw new Error('Could not load the earlier conversation.')
   const { entries, limited } = await readTerminalChat(conn, target.sessionId)
   if (!connected()) return null
   return { ...target, items: recentItems(entries), limited }
@@ -49,7 +49,7 @@ async function probeConversation(
   connected: () => boolean,
 ) {
   const preview = { ...target, commands: terminalCommands(target.agent) }
-  // 대화 ID가 있어도 제공자가 기록을 지원하지 않거나 경로가 아직 없을 수 있다.
+  // Even with a conversation ID, the provider may not support history or the path may not exist yet.
   try {
     await readTerminalChat(conn, target.sessionId, 1)
     return connected() ? preview : null
@@ -60,7 +60,7 @@ async function probeConversation(
 }
 
 function recentItems(entries: Awaited<ReturnType<typeof readTerminalChat>>['entries']) {
-  // 최근 100행의 위치는 기록 교체 때 다시 쓰인다. 명령 직전 행과 새 대화를 구분한다.
+  // The positions of the last 100 lines are rewritten when the record is replaced. Tell the line right before the command apart from a new conversation.
   const counts = new Map<string, number>()
   return entries.map((e): AgentItem => {
     const key = createHash('sha256').update(JSON.stringify(e)).digest('hex')

@@ -16,7 +16,7 @@ function supportsAcceleration() {
   return accelerated
 }
 
-// 로컬 글꼴 열람 권한 없이 코드 연산자만 같은 글꼴로 묶어 그린다.
+// Draws only code operators as ligatures of the same font, without the permission to list local fonts.
 function joinOperators(text: string): [number, number][] {
   return Array.from(text.matchAll(/===?|!==?|=>|->|<-|<=|>=|&&|\|\||::|\.\.\.?|\?\?|\?\.|\+\+|--|<<|>>/g), (m) => [
     m.index,
@@ -43,7 +43,7 @@ export function createRendering(term: Terminal, el: HTMLElement, answered: () =>
         iipSizeLimit: limit,
       })
       term.loadAddon(addon)
-      // 새 파서가 먼저 호출되므로 데몬이 응답한 질의를 다시 가로챈다.
+      // The newer parser is called first, so it intercepts queries already answered by the daemon again.
       images = [
         term.parser.registerCsiHandler({ final: 'c' }, answered),
         term.parser.registerCsiHandler({ prefix: '?', final: 'S' }, answered),

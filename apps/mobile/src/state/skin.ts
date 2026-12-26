@@ -2,7 +2,7 @@ import type { Skin } from '@pitter/protocol'
 import { savedSkin, saveSkin } from './device-prefs'
 
 const heard = new Set<() => void>()
-/** 첫 화면을 그리기 전에 읽어, 켤 때 다른 스킨이 잠깐 보이지 않는다. */
+/** Read before the first screen is drawn, so another skin does not flash at startup. */
 let now = savedSkin()
 
 export const skin = {

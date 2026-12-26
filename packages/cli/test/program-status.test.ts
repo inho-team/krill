@@ -17,18 +17,18 @@ const LONG = [
   taskWait,
   videoWait,
   ['session', 'start', '--agent', 'claude', '--worktree', 'w', ...body],
-  ['task', 'start', '--agent', 'codex', '--title', '고치기', ...body],
+  ['task', 'start', '--agent', 'codex', '--title', 'Fix it', ...body],
   ['task', 'retry', taskId],
 ]
 
-test.each(LONG)('%s %s: 터미널에서는 시작과 끝을 알린다', async (...argv) => {
+test.each(LONG)('%s %s: reports the start and the end in a terminal', async (...argv) => {
   const r = rig({ stdin: 'a', tty: true })
   expect(await run(argv, r.io)).toBe(0)
   expect(r.err()).toBe(WORKING + DONE)
   expect(r.out()).not.toContain('\x1b')
 })
 
-test.each(LONG)('%s %s: 터미널이 아니거나 --json이면 쓰지 않는다', async (...argv) => {
+test.each(LONG)('%s %s: writes nothing outside a terminal or with --json', async (...argv) => {
   for (const [tty, extra] of [
     [false, []],
     [undefined, []],
@@ -44,25 +44,35 @@ const waited = (over: object) => ({ wait: { ...asked, ...over } })
 const timedOut = { status: 'timed_out', stage: 'turn_running' }
 
 test.each([
-  ['승인 대기', sessionWait, waited({ ...timedOut, blockedOn: 'permission' }), osc('state=blocked:kind=permission')],
-  ['질문 대기', sessionWait, waited({ ...timedOut, blockedOn: 'question' }), osc('state=blocked:kind=question')],
-  ['사람 대기', sessionWait, waited({ ...timedOut, blockedOn: 'person' }), osc('state=blocked')],
-  ['차례 실패', sessionWait, waited({ status: 'done', outcome: 'failure', shared: false }), ERROR],
   [
-    '맡은 쪽의 질문',
+    'waiting for approval',
+    sessionWait,
+    waited({ ...timedOut, blockedOn: 'permission' }),
+    osc('state=blocked:kind=permission'),
+  ],
+  [
+    'waiting for an answer',
+    sessionWait,
+    waited({ ...timedOut, blockedOn: 'question' }),
+    osc('state=blocked:kind=question'),
+  ],
+  ['waiting for a person', sessionWait, waited({ ...timedOut, blockedOn: 'person' }), osc('state=blocked')],
+  ['turn failed', sessionWait, waited({ status: 'done', outcome: 'failure', shared: false }), ERROR],
+  [
+    'question from the assigned agent',
     taskWait,
     { task: { ...work, state: 'question' }, timedOut: false },
     osc('state=blocked:kind=question'),
   ],
-  ['못 끝낸 일', taskWait, { task: { ...work, state: 'not_done' }, timedOut: false }, ERROR],
-  ['영상 실패', videoWait, { job: { ...videoJob, status: 'failed' } }, ERROR],
+  ['work not done', taskWait, { task: { ...work, state: 'not_done' }, timedOut: false }, ERROR],
+  ['video failed', videoWait, { job: { ...videoJob, status: 'failed' } }, ERROR],
 ])('%s', async (_name, argv, reply, last) => {
   const r = rig({ reply, tty: true })
   expect(await run(argv, r.io)).toBe(1)
   expect(r.err()).toBe(WORKING + last)
 })
 
-test('시간이 지난 것은 실패로 알리지 않는다', async () => {
+test('does not report a timeout as a failure', async () => {
   for (const [argv, reply] of [
     [sessionWait, waited(timedOut)],
     [taskWait, { task: work, timedOut: true }],
@@ -75,7 +85,7 @@ test('시간이 지난 것은 실패로 알리지 않는다', async () => {
   }
 })
 
-test('기다리는 동안 달라졌을 때만 다시 알린다', async () => {
+test('reports again while waiting only when something changed', async () => {
   const at = (now: string) => () => ({ task: { ...work, now }, timedOut: true })
   const r = rig({
     tty: true,
@@ -85,7 +95,7 @@ test('기다리는 동안 달라졌을 때만 다시 알린다', async () => {
   expect(r.err()).toBe(WORKING + osc('state=blocked') + WORKING + DONE)
 })
 
-test('요청이 실패하면 오류로 알리고, 사용법이 틀리면 아무것도 알리지 않는다', async () => {
+test('reports an error when the request fails, and nothing when the usage is wrong', async () => {
   const failed = rig({ tty: true, fail: netError('ECONNREFUSED') })
   expect(await run(taskWait, failed.io)).toBe(1)
   expect(failed.err().startsWith(WORKING + ERROR)).toBe(true)

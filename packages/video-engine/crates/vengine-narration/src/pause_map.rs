@@ -48,11 +48,11 @@ impl Plan {
         }
         Ok(Self { cuts })
     }
-    /// 오디오에서 잘라낼 구간을 반환한다.
+    /// Returns the ranges to cut from the audio.
     pub fn cuts(&self) -> &[Gap] {
         &self.cuts
     }
-    /// 원래 프레임 번호 frame을 편집 뒤 위치로 변환한다.
+    /// Converts the original frame number to its position after editing.
     pub fn map(&self, frame: u32) -> u32 {
         frame
             - self

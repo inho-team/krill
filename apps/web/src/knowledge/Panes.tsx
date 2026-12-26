@@ -12,12 +12,12 @@ import { errorText } from './text.js'
 import { focusBack } from './use-focus.js'
 import { useLive, useSourceLookup } from './use-knowledge.js'
 
-/** 창을 닫았다 열어도 남기는 것. 쓰던 질문을 잃지 않게 한다. */
+/** What is kept when the window is closed and reopened, so a question being written is not lost. */
 export type Kept = { topicId?: string; threads: Record<string, string>; drafts: Record<string, string> }
-/** 위에 뜬 작은 창. */
+/** The small sheet on top. */
 export type SheetKind = 'topic-new' | 'topic' | 'topic-delete' | 'add' | 'folder' | { remove: KnowledgeSource }
 
-/** 원문 칸. 열면 그리로 초점을 옮겨 바로 화살표로 읽고, 닫으면 누른 자리로 돌아간다. */
+/** The source pane. Opening it moves focus there so arrows scroll right away; closing returns to where it was pressed. */
 export function useOpenSource() {
   const [open, setOpen] = useState<OpenSource>()
   const box = useRef<HTMLElement>(null)
@@ -51,7 +51,7 @@ type Props = {
   onSheet(sheet: SheetKind): void
 }
 
-/** 주제와 자료, 묻고 답하기, 원문의 세 칸. 좁으면 하나씩 보인다. */
+/** Three panes: topics and sources, questions and answers, and the source. Shown one at a time when narrow. */
 export function Panes(p: Props) {
   const { t } = useI18n()
   const { client, topics, topic } = p
@@ -60,7 +60,7 @@ export function Panes(p: Props) {
   const sources = live.data
   const lookup = useSourceLookup(client, topic.id, sources, open ? [open.id] : [])
   const [result, setResult] = useState<SearchState>()
-  /** 좁은 창에서 보이는 칸. 원문은 open이 정한다. */
+  /** The pane shown in a narrow window. open decides on the source. */
   const [pane, setPane] = useState<'list' | 'talk'>('list')
   return (
     <div className="kn-body" data-pane={open ? 'source' : pane}>

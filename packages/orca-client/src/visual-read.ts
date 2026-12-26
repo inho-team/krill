@@ -6,7 +6,7 @@ import { expectShape } from './expect-shape.js'
 import { orca, type OrcaVisualImageLabels } from './orca-runtime.js'
 import { callOrcaRaw, resultOf, type OrcaConnection } from './rpc.js'
 
-// 채팅 그림 읽기. 그림은 그 채팅 전용 폴더의 HTML이고, 안의 로컬 이미지는 따로 읽어 data: 주소로 채운다.
+// Reading chat visuals. A visual is HTML in the folder reserved for that chat; local images inside it are read separately and filled in as data: addresses.
 
 export type VisualLang = 'ko' | 'en'
 
@@ -64,7 +64,7 @@ const LABELS: Record<VisualLang, OrcaVisualImageLabels> = {
 
 const unknownMethod = (e: unknown) => e instanceof OrcaRpcError && e.code === 'method_not_found'
 
-/** 그림 하나를 이미지까지 채워 읽는다. 볼 수 없는 이유는 값으로, 연결·orca 오류는 던진다. */
+/** Reads one visual with its images filled in. Reasons it cannot be shown are returned as values; connection and orca errors are thrown. */
 export async function readAgentVisual(
   conn: OrcaConnection,
   sessionId: string,
@@ -92,20 +92,20 @@ export async function readAgentVisual(
       try {
         response = await callOrcaRaw(conn, IMAGE, { sessionId, ...params }, opts)
       } catch {
-        // 응답을 받지 못했다. orca 코드가 한 번 더 해 보고, 안 되면 그 이미지 자리에만 이유를 쓴다.
+        // No response arrived. The orca code tries once more, and if that fails, writes the reason only in place of that image.
         return 'unreachable'
       }
       try {
         return expectShape(IMAGE, resultOf(IMAGE, response), ImageShape)
       } catch (e) {
         if (unknownMethod(e)) return 'unsupported'
-        // orca가 오류로 답한 이미지도 그 자리에만 이유를 쓴다. 모르는 모양의 응답만 오류로 올린다.
+        // For images orca answered with an error, the reason is also written only in their place. Only responses of unknown shape are raised as errors.
         if (e instanceof OrcaRpcError) return { ok: false, error: e.code }
         throw e
       }
     },
   })
-  if (images === 'abandoned') throw new DOMException('그림 읽기를 멈췄다.', 'AbortError')
+  if (images === 'abandoned') throw new DOMException('Stopped reading the visual.', 'AbortError')
   return {
     ok: true,
     html: orca.composeNativeChatVisualPage(html, images, LABELS[o.lang]),

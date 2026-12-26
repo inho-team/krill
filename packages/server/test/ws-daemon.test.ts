@@ -2,7 +2,7 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 import { fakeDaemon, session } from './fake-daemon.js'
 import { screen, startTestServer } from './helpers.js'
 
-test('데스크톱과 폰이 같은 Pitter 터미널을 함께 쓰고, 폰이 떠나면 크기가 돌아온다', async () => {
+test('a desktop and a phone share the same Pitter terminal, and the size returns when the phone leaves', async () => {
   const daemon = await fakeDaemon()
   const { server, auth } = await startTestServer({
     listWorktrees: async () => ({
@@ -25,29 +25,29 @@ test('데스크톱과 폰이 같은 Pitter 터미널을 함께 쓰고, 폰이 �
   desk.send({ type: 'terminal.open', reqId: 'r1', hostId, worktreeId: 'wt-1' })
   const { terminalId } = await vi.waitFor(() => {
     const [m] = desk.ofType('terminal.opened')
-    if (!m) throw new Error('아직')
+    if (!m) throw new Error('not yet')
     return m
   })
   expect(terminalId).toBe('krill:s1')
   const ref = { hostId, terminalId }
   desk.send({ type: 'terminal.attach', reqId: 'r2', ...ref, cols: 110, rows: 30 })
   await vi.waitFor(() => expect(desk.ofType('terminal.snapshot')).toHaveLength(1))
-  // 크기를 먼저 맞춘 뒤 스냅샷을 받는다.
+  // The size is fitted first and then the snapshot arrives.
   expect(desk.ofType('terminal.snapshot')[0]).toMatchObject({ cols: 110, rows: 30, answered: true })
   expect(desk.ofType('terminal.snapshot')[0]).not.toHaveProperty('gap')
   phone.send({ type: 'terminal.attach', reqId: 'r3', ...ref, cols: 40, rows: 20, phone: true })
   await vi.waitFor(() => expect(phone.ofType('terminal.snapshot').at(-1)).toMatchObject({ cols: 40, rows: 20 }))
   expect(desk.ofType('terminal.fit').at(-1)).toMatchObject({ mode: 'phone', cols: 40 })
 
-  phone.send({ type: 'terminal.input', ...ref, data: '가' })
-  await vi.waitFor(() => expect(daemon.got).toContainEqual({ type: 'input', id: 's1', data: '가' }))
-  daemon.send({ type: 'data', id: 's1', data: '출력' })
-  for (const s of [desk, phone]) await vi.waitFor(() => expect(s.ofType('terminal.data').at(-1)?.data).toBe('출력'))
+  phone.send({ type: 'terminal.input', ...ref, data: 'é' })
+  await vi.waitFor(() => expect(daemon.got).toContainEqual({ type: 'input', id: 's1', data: 'é' }))
+  daemon.send({ type: 'data', id: 's1', data: 'output' })
+  for (const s of [desk, phone]) await vi.waitFor(() => expect(s.ofType('terminal.data').at(-1)?.data).toBe('output'))
 
   phone.ws.close()
   desk.send({ type: 'terminal.restore', ...ref })
   await vi.waitFor(() => expect(daemon.state.sessions[0]).toMatchObject({ cols: 110, rows: 30 }))
-  // 폰 크기일 때도, 돌아온 뒤에도 데스크톱은 그 크기의 스냅샷을 받는다.
+  // Both at the phone size and after returning, the desktop gets a snapshot of that size.
   await vi.waitFor(() => expect(desk.ofType('terminal.snapshot').map((m) => m.cols)).toEqual([110, 40, 110]))
   desk.send({ type: 'terminal.close', reqId: 'r4', ...ref })
   await vi.waitFor(() => expect(desk.ofType('terminal.closed')).toMatchObject([{ reqId: 'r4' }]))
@@ -55,7 +55,7 @@ test('데스크톱과 폰이 같은 Pitter 터미널을 함께 쓰고, 폰이 �
   expect(desk.ofType('error')).toEqual([])
 })
 
-test('데몬 터미널의 에이전트가 화면과 알림에 나가고, 끊겼다 돌아와도 또 알리지 않는다', async () => {
+test('an agent in a daemon terminal reaches the screen and the alerts, and does not alert again after a disconnect and return', async () => {
   const daemon = await fakeDaemon()
   const { server, auth } = await startTestServer()
   onTestFinished(async () => {

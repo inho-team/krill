@@ -46,7 +46,7 @@ function rig() {
 }
 const tap = { type: 'touch', phase: 'begin', x: 0.5, y: 0.5 } as const
 
-test('파일을 고르느라 끊겨도 물음을 두고, 다시 이으면 서버가 알려 준 것을 따른다', () => {
+test('keeps the question when picking a file disconnects, and follows what the server reports after reconnecting', () => {
   const r = rig()
   r.s.mark(true, undefined)
   r.live()
@@ -58,13 +58,13 @@ test('파일을 고르느라 끊겨도 물음을 두고, 다시 이으면 서버
   r.s.start()
   say(null)
   expect(r.s.view.prompt).toBeNull()
-  // 다른 물음은 끊기면 바로 거둔다.
-  say({ id: 'q2', kind: 'dialog', dialog: 'alert', message: '가' })
+  // Other questions are withdrawn right away on a disconnect.
+  say({ id: 'q2', kind: 'dialog', dialog: 'alert', message: 'a' })
   r.s.stop()
   expect(r.s.view.prompt).toBeNull()
 })
 
-test('요소를 고르는 동안 누른 자리만 받고 페이지에는 보내지 않는다', () => {
+test('while picking an element, only takes the pressed spot and sends nothing to the page', () => {
   const r = rig()
   const got: unknown[] = []
   const touch = (phase: 'begin' | 'end', cancelled?: true) =>
@@ -84,20 +84,20 @@ test('요소를 고르는 동안 누른 자리만 받고 페이지에는 보내�
   expect(r.now().sent).toEqual([tap])
 })
 
-test('보기만 하는 폰은 크기도 입력도 보내지 않는다', () => {
+test('a phone that is only watching sends neither size nor input', () => {
   const r = rig()
   r.s.resize(390, 600)
   r.live()
   vi.advanceTimersByTime(1000)
   r.s.fromPage({ type: 'send', input: tap })
-  r.s.send([{ type: 'text', text: '가' }])
+  r.s.send([{ type: 'text', text: 'a' }])
   r.s.answer('q1', true)
   expect(r.s.view.state).toBe('live')
   expect(r.now().sent).toEqual([])
   expect(r.toPage).toContainEqual({ type: 'allow', on: false })
 })
 
-test('이어받으면 크기를 먼저 알리고 입력을 보낸다. 같은 크기는 다시 보내지 않는다', () => {
+test('after taking over, reports the size before sending input, and does not resend the same size', () => {
   const r = rig()
   r.live()
   r.s.resize(390.4, 150)
@@ -108,7 +108,7 @@ test('이어받으면 크기를 먼저 알리고 입력을 보낸다. 같은 크
   r.s.fromPage({ type: 'send', input: tap })
   r.s.fromPage({ type: 'send', input: { ...tap, phase: 'end' }, cancelled: true })
   expect(r.now().sent).toEqual([{ type: 'size', width: 390, height: 200 }, tap, { ...tap, phase: 'cancel' }])
-  // 내가 조작하는 동안에는 에이전트가 누른 자리를 지운다.
+  // While I am in control, clear the spot the agent pressed.
   expect(r.toPage.slice(-2)).toEqual([
     { type: 'allow', on: true },
     { type: 'point', at: null },
@@ -118,7 +118,7 @@ test('이어받으면 크기를 먼저 알리고 입력을 보낸다. 같은 크
   expect(r.now().sent.at(-1)).toEqual({ type: 'size', width: 390, height: 200 })
 })
 
-test('끊기면 다시 붙고 물음을 거둔다. 페이지가 없어졌으면 붙지 않는다', () => {
+test('reattaches after a disconnect and withdraws the question, but not if the page is gone', () => {
   const r = rig()
   r.live()
   const prompt = { id: 'q1', kind: 'dialog', dialog: 'confirm', message: '?' }
@@ -148,7 +148,7 @@ const page = (id: string, more: Partial<BrowserPage> = {}): BrowserPage => ({
   ...more,
 })
 
-test('내가 조작하는 동안 열린 새 창은 앞으로 오고, 닫히면 연 페이지로 돌아간다', () => {
+test('a new window opened while I am in control comes to the front, and closing it returns to the page that opened it', () => {
   const [p1, p2] = [page('s-p1'), page('s-p2')]
   const popup = page('s-p3', { openerId: 's-p1' })
   let t: Track = follow({ seen: [] }, [p1, p2], true, 's-p1')
@@ -158,7 +158,7 @@ test('내가 조작하는 동안 열린 새 창은 앞으로 오고, 닫히면 �
   expect(t.shown).toBe('s-p3')
   t = follow(t, [p1, p2], true, 's-p2')
   expect(t.shown).toBe('s-p1')
-  // 에이전트가 조작할 때와 뒤에서 연 창은 보던 것을 바꾸지 않는다.
+  // When the agent is in control, or for a window opened in the background, what is being viewed does not change.
   expect(follow(t, [p1, p2, popup], false, 's-p2').shown).toBe('s-p1')
   expect(follow(t, [p1, p2, { ...popup, background: true }], true, 's-p2').shown).toBe('s-p1')
   expect(follow(t, [], true, undefined).shown).toBeUndefined()
@@ -173,7 +173,7 @@ const space = (id: string, more: Partial<BrowserSpaceView> = {}): BrowserSpaceVi
   ...more,
 })
 
-test('답할 공간을 앞에 두고, 폰에서 조작하는 것만 내 것으로 본다', () => {
+test('puts spaces to answer first and treats only the one controlled on the phone as mine', () => {
   const at = { hostId: 'h', sessionId: 's' }
   const ask = { id: 'k', kind: 'handoff', reason: '' } as const
   const spaces = [
@@ -194,7 +194,7 @@ test('답할 공간을 앞에 두고, 폰에서 조작하는 것만 내 것으�
   expect(() => applyMessage(EMPTY, bad)).toThrow(BadMessage)
 })
 
-test('고르개 페이지는 온 값을 글자로만 넣는다', () => {
+test('the picker page inserts received values as text only', () => {
   const look = { background: '#000', text: '#fff', line: '#333' }
   const html = pickerPage({ kind: 'input', input: '"><script>', value: '"><b>', min: '2027-01-01' }, look)
   expect(html).toContain('type="text" value="&quot;&gt;&lt;b&gt;" min="2027-01-01"')
@@ -204,7 +204,7 @@ test('고르개 페이지는 온 값을 글자로만 넣는다', () => {
   expect(pickerAnswer('x')).toBeUndefined()
 })
 
-test('탭 이름과 주소의 호스트', () => {
+test('the tab name and the host of the address', () => {
   expect(pageLabel({ title: '', url: 'https://u:p@shop.example:8080/a?b' })).toBe('shop.example:8080')
   expect(hostOf('about:blank')).toBe('about:blank')
 })

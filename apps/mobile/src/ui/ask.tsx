@@ -30,7 +30,7 @@ type Outcome = AnswerOutcome | 'sending' | 'tooLong'
 type Props = {
   session: SessionRef
   item: AgentItem
-  /** 목록의 줄 안. 단추를 옆으로 놓고 강조색을 쓰지 않는다. */
+  /** Inside an activity row. Buttons sit side by side. */
   inline?: boolean
 }
 
@@ -103,19 +103,20 @@ function Approval({
           style={{ flexDirection: row ? 'row' : 'column', flexWrap: row ? 'wrap' : 'nowrap', gap: SIZES['space.2'] }}
         >
           {approval.options.map((o) => (
-            <Button
-              key={o.id}
-              label={o.label}
-              kind={!inline && o.id === first ? 'primary' : 'secondary'}
-              busy={a.busy && chosen === o.id}
-              disabled={a.offline || a.busy}
-              onPress={() =>
-                a.send(() => {
-                  setChosen(o.id)
-                  return live.approve(session, item, o.id)
-                })
-              }
-            />
+            <View key={o.id} style={row ? { flexGrow: 1 } : undefined}>
+              <Button
+                label={o.label}
+                kind={o.id === first ? 'primary' : 'secondary'}
+                busy={a.busy && chosen === o.id}
+                disabled={a.offline || a.busy}
+                onPress={() =>
+                  a.send(() => {
+                    setChosen(o.id)
+                    return live.approve(session, item, o.id)
+                  })
+                }
+              />
+            </View>
           ))}
         </View>
       ) : (
@@ -147,6 +148,7 @@ function Questions({ session, item, ask, inline = false }: Props & { ask: NonNul
   const drafts = readDrafts(ask.questions, saved)
   const put = (q: AgentQuestion, d: AnswerDraft) => save(JSON.stringify({ ...drafts, [q.id]: d }))
   const instant = isInstant(ask.questions)
+  const large = useLargeText()
   const [chosen, setChosen] = useState<string>()
   const locked = a.busy || a.offline
   const submit = (from: Record<string, AnswerDraft>) => {
@@ -187,16 +189,24 @@ function Questions({ session, item, ask, inline = false }: Props & { ask: NonNul
                   {t('ask.multi')}
                 </Text>
               )}
-              {q.options.map((o) => (
-                <Option
-                  key={o.id}
-                  option={o}
-                  multi={q.multi}
-                  on={instant ? a.busy && chosen === o.id : drafts[q.id]!.picked.includes(o.id)}
-                  disabled={locked}
-                  onPress={() => pick(q, o.id)}
-                />
-              ))}
+              <View
+                style={{
+                  flexDirection: inline && !large && q.options.length === 2 ? 'row' : 'column',
+                  gap: SIZES['space.2'],
+                }}
+              >
+                {q.options.map((o) => (
+                  <Option
+                    key={o.id}
+                    option={o}
+                    multi={q.multi}
+                    chip={inline && instant}
+                    on={instant ? a.busy && chosen === o.id : drafts[q.id]!.picked.includes(o.id)}
+                    disabled={locked}
+                    onPress={() => pick(q, o.id)}
+                  />
+                ))}
+              </View>
               {q.free && (
                 <Field
                   label={t('ask.other')}
@@ -239,12 +249,15 @@ function Questions({ session, item, ask, inline = false }: Props & { ask: NonNul
 function Option({
   option,
   multi,
+  chip,
   on,
   disabled,
   onPress,
 }: {
   option: AgentQuestion['options'][number]
   multi: boolean
+  /** A choice that answers on press. Has no selected mark and shares the row width. */
+  chip: boolean
   on: boolean
   disabled: boolean
   onPress(): void
@@ -252,11 +265,12 @@ function Option({
   const colors = useColors()
   return (
     <Pressable
-      accessibilityRole={multi ? 'checkbox' : 'radio'}
-      accessibilityState={{ checked: on, disabled }}
+      accessibilityRole={chip ? 'button' : multi ? 'checkbox' : 'radio'}
+      accessibilityState={chip ? { busy: on, disabled } : { checked: on, disabled }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
+        ...(chip ? { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' as const } : {}),
         minHeight: SIZES['size.touch'],
         flexDirection: 'row',
         gap: SIZES['space.3'],
@@ -269,9 +283,11 @@ function Option({
         opacity: disabled && !on ? 0.45 : 1,
       })}
     >
-      <Mark on={on} square={multi} />
+      {!chip && <Mark on={on} square={multi} />}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text color="strong">{option.label}</Text>
+        <Text kind={chip ? 'section' : 'body'} color="strong">
+          {option.label}
+        </Text>
         {option.description && (
           <Text kind="support" color="muted">
             {option.description}

@@ -9,7 +9,7 @@ import { NO_LATCH, turnLatch, type Latch, type Mod } from '../terminal/keys'
 import { PAGE } from '../terminal/page.generated'
 import { useColors } from './theme'
 
-/** 라이브러리의 기본 타입 인자로는 어떤 속성도 줄 수 없다. */
+/** With the library's default type argument, no props can be given. */
 type Page = NativeWebView<object>
 
 export type TerminalControl = {
@@ -19,13 +19,13 @@ export type TerminalControl = {
   send(m: ToPage): void
   fontSize: TerminalFont
   setFontSize(n: TerminalFont): void
-  /** 지금까지의 글. */
+  /** The text so far. */
   text(): Promise<string>
-  /** WebView에 이을 것. */
+  /** What to connect to the WebView. */
   page: { ref: React.RefObject<Page | null>; look: Look; receive(m: FromPage): void }
 }
 
-/** 터미널 하나를 붙이고 다루는 손잡이. 그리는 일은 TerminalView가 한다. 터미널이 바뀌면 화면의 key도 바꾼다. */
+/** A handle for attaching and driving one terminal. TerminalView does the drawing. When the terminal changes, change the screen's key too. */
 export function useTerminal(terminal: TerminalRef): TerminalControl {
   const { live } = useConnection()
   const light = useColorScheme() === 'light'
@@ -88,14 +88,14 @@ export function useTerminal(terminal: TerminalRef): TerminalControl {
 export function TerminalView({ page }: { page: TerminalControl['page'] }) {
   const colors = useColors()
   const { ref, look, receive } = page
-  // 모양이 바뀌면 메시지로 알린다. 주소를 바꾸면 페이지가 처음부터 다시 뜬다.
+  // Look changes are sent as a message. Changing the address would reload the page from scratch.
   const [source] = useState(() => ({ html: PAGE.replace('__LOOK__', () => JSON.stringify(look)) }))
   return (
     <NativeWebView<object>
       ref={ref}
       source={source}
       onMessage={(e: WebViewMessageEvent) => receive(JSON.parse(e.nativeEvent.data) as FromPage)}
-      // 터미널 글이 이 페이지를 다른 곳으로 옮기지 못한다.
+      // Terminal text cannot take this page elsewhere.
       originWhitelist={['about:*']}
       onShouldStartLoadWithRequest={(r) => r.url === 'about:blank'}
       setSupportMultipleWindows={false}

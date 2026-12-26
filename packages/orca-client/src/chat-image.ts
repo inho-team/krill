@@ -3,8 +3,8 @@ import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-// 메시지에 붙인 그림을 다시 읽는다.
-// 그 기기 안의 경로는 화면에 보내지 않는다. 항목에 칸을 두면 그대로 나가므로 항목 밖에 적어 둔다.
+// Reads images attached to a message again.
+// Paths on that device are not sent to the screen. A field on the item would go out as is, so the path is kept outside the item.
 const paths = new WeakMap<AgentItem, readonly string[]>()
 
 export function withImages(item: AgentItem, images: readonly string[]): AgentItem {
@@ -14,7 +14,7 @@ export function withImages(item: AgentItem, images: readonly string[]): AgentIte
   return out
 }
 
-/** 항목에 붙은 index번째 그림의 그 기기 안 경로. */
+/** Path on that device of the index-th image attached to an item. */
 export const imagePath = (item: AgentItem | undefined, index: number): string | undefined =>
   item && paths.get(item)?.[index]
 
@@ -22,7 +22,7 @@ const ImageShape = z
   .object({ content: z.string(), isImage: z.boolean().optional(), mimeType: z.string().optional() })
   .passthrough()
 
-/** 그림을 읽는다. orca가 거절하면(지움, 너무 큼, 그림이 아님) ok: false이고, 연결 오류는 던진다. */
+/** Reads the image. ok: false if orca refuses (deleted, too large, not an image); connection errors are thrown. */
 export async function readChatImage(
   conn: OrcaConnection,
   worktreeId: string,

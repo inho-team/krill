@@ -1,4 +1,4 @@
-// 버리는 시험 C2의 측정. measure.mjs와 같은 조건으로 KLineChart를 잰다.
+// Measurement for throwaway test C2. Measures KLineChart under the same conditions as measure.mjs.
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
 const require = createRequire(new URL('../../../apps/web/package.json', import.meta.url))
@@ -24,7 +24,7 @@ async function desktop(n) {
   const barsZoomedOut = await page.evaluate(() => window.visibleBars())
   const scrollZoomedOut = await page.evaluate(() => window.scrollProbe())
 
-  // 내장 추세선(segment): 그리기 상태로 들어간 뒤 두 번 눌러 긋는다. 이동 뒤에도 같은 (시간, 가격)인지 본다.
+  // Built-in trend line (segment): enter the drawing state and press twice to draw. See whether it is at the same (time, price) after moving.
   await page.evaluate(() => chart.createOverlay('segment'))
   await page.mouse.move(400, 150)
   await page.mouse.click(400, 150)

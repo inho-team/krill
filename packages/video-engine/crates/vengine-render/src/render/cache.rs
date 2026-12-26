@@ -24,7 +24,7 @@ pub(super) struct Cache {
     failures: AtomicUsize,
 }
 
-/// 값 value에서 base 기준으로 실제 참조하는 파일의 내용을 hash에 반영한다.
+/// Adds the contents of the files that value actually refers to, relative to base, to hash.
 fn assets(value: &Value, base: &Path, hash: &mut Sha256) -> io::Result<()> {
     match value {
         Value::Array(items) => {
@@ -40,7 +40,7 @@ fn assets(value: &Value, base: &Path, hash: &mut Sha256) -> io::Result<()> {
                 )
             {
                 return Err(io::Error::other(
-                    "외부 타일과 3D 장면은 캐시를 사용하지 않는다",
+                    "external tiles and 3D scenes do not use the cache",
                 ));
             }
             if fields.get("kind").and_then(Value::as_str) == Some("map") {
@@ -67,7 +67,7 @@ fn assets(value: &Value, base: &Path, hash: &mut Sha256) -> io::Result<()> {
     Ok(())
 }
 
-/// 회차 p에서 실행 파일과 테마 리소스의 지문을 계산한다.
+/// Computes the fingerprint of the executable and theme resources for episode p.
 fn renderer(p: &Prepared) -> io::Result<Sha256> {
     let mut common = Sha256::new();
     common.update(proof::digest(&std::env::current_exe()?)?);
@@ -93,7 +93,7 @@ fn renderer(p: &Prepared) -> io::Result<Sha256> {
     Ok(common)
 }
 
-/// 회차 p의 프레임별 키에 음원 지문 inputs, 장면 번호 표시 numbers, 렌더러 지문 common을 반영한다.
+/// Adds the audio fingerprint inputs, the scene number display numbers and the renderer fingerprint common to the per-frame keys of episode p.
 fn keys(p: &Prepared, inputs: &str, numbers: bool, mut common: Sha256) -> io::Result<Vec<Key>> {
     common.update(inputs);
     let ep = &p.ep;
@@ -150,7 +150,7 @@ fn keys(p: &Prepared, inputs: &str, numbers: bool, mut common: Sha256) -> io::Re
 }
 
 impl Cache {
-    /// 폴더가 지정된 경우 회차 p와 음원 지문 inputs, 번호 표시 numbers로 재사용을 준비한다.
+    /// When a folder is given, prepares reuse from episode p, the audio fingerprint inputs and the number display numbers.
     pub(super) fn open(p: &Prepared, inputs: &str, numbers: bool) -> Option<Self> {
         let root = std::env::var_os("VENGINE_SCENE_CACHE").filter(|v| !v.is_empty())?;
         let dir = PathBuf::from(root).join("vengine-frames-v1");
@@ -166,13 +166,13 @@ impl Cache {
                 failures: 0.into(),
             }),
             Err(e) => {
-                eprintln!("장면 캐시를 열 수 없다 ({}): {e}", dir.display());
+                eprintln!("cannot open the scene cache ({}): {e}", dir.display());
                 None
             }
         }
     }
 
-    /// frame 번호와 format 입력 형식에 해당하는 저장 위치, 키, 원본 길이를 반환한다.
+    /// Returns the storage location, key and original length for the frame number and input format.
     fn slot(&self, frame: u32, format: FrameInputFormat) -> Option<(PathBuf, Key, usize)> {
         let mut key = *self.keys.get(frame as usize)?;
         let yuv = !matches!(format, FrameInputFormat::Rgba);
@@ -186,7 +186,7 @@ impl Cache {
     }
 }
 
-/// path에서 key와 일치하고 전체 크기 limit, 로그 크기 max_log 이하인 검증된 본문을 읽는다.
+/// Reads a verified body from path that matches key, with total size up to limit and log size up to max_log.
 fn payload(path: &Path, key: Key, limit: usize, max_log: usize) -> Option<(Vec<u8>, usize)> {
     let mut file = File::open(path).ok()?;
     let mut header = [0; HEADER];
@@ -215,7 +215,7 @@ fn payload(path: &Path, key: Key, limit: usize, max_log: usize) -> Option<(Vec<u
     Some((data, len))
 }
 
-/// path에 있는 프레임이 key와 일치하면 bytes 길이의 픽셀과 검수 기록을 복원한다.
+/// When the frame at path matches key, restores the pixels of length bytes and the review record.
 fn read(path: &Path, key: Key, bytes: usize) -> Option<PreparedFrame> {
     let limit = MAX_LOG + lz4_flex::block::get_maximum_output_size(bytes);
     let (data, len) = payload(path, key, limit, MAX_LOG)?;
@@ -229,17 +229,17 @@ fn read(path: &Path, key: Key, bytes: usize) -> Option<PreparedFrame> {
     (count == bytes).then_some((pixels, boxes, n))
 }
 
-/// data의 픽셀과 로그에 key 및 체크섬을 붙이고 쓰기가 끝나면 path를 교체한다.
+/// Adds key and a checksum to the pixels and log of data, and replaces path once writing is done.
 fn write(path: &Path, key: Key, data: &PreparedFrame) -> io::Result<()> {
     let log = serde_json::to_vec(&(&data.1, data.2))?;
     if log.len() > MAX_LOG {
-        return Err(io::Error::other("프레임 로그가 너무 크다"));
+        return Err(io::Error::other("the frame log is too large"));
     }
     let compressed = lz4_flex::block::compress(&data.0);
     publish(path, key, &log, &compressed)
 }
 
-/// path에 key와 검수 기록 log, 영상 바이트 compressed를 원자적으로 저장한다.
+/// Atomically stores key, the review record log and the video bytes compressed at path.
 fn publish(path: &Path, key: Key, log: &[u8], compressed: &[u8]) -> io::Result<()> {
     let len = (log.len() as u32).to_le_bytes();
     let digest = Sha256::new()
@@ -271,20 +271,22 @@ fn publish(path: &Path, key: Key, log: &[u8], compressed: &[u8]) -> io::Result<(
 const MAX_SEGMENT: usize = 128 * 1024 * 1024;
 const MAX_SEGMENT_LOG: usize = 16 * 1024 * 1024;
 
-/// 독립 인코딩을 선택하면 FFmpeg 빌드 정보와 병렬도를 키에 반영한다.
+/// When independent encoding is selected, adds the FFmpeg build information and parallelism to the key.
 fn encoder_key() -> Option<Key> {
     match std::env::var("VENGINE_SEGMENT_CACHE").as_deref() {
         Ok("on") => {}
         Err(_) | Ok("" | "off") => return None,
         Ok(value) => {
-            eprintln!("지원하지 않는 VENGINE_SEGMENT_CACHE 값 {value}, 구간 캐시를 끈다");
+            eprintln!(
+                "unsupported VENGINE_SEGMENT_CACHE value {value}, turning the segment cache off"
+            );
             return None;
         }
     }
     ffmpeg_key()
 }
 
-/// FFmpeg 빌드 정보와 병렬도를 해시한다.
+/// Hashes the FFmpeg build information and parallelism.
 fn ffmpeg_key() -> Option<Key> {
     let version = std::process::Command::new("ffmpeg")
         .arg("-version")
@@ -304,7 +306,7 @@ fn ffmpeg_key() -> Option<Key> {
 }
 
 impl Cache {
-    /// range 안의 모든 프레임 키와 인코더 정보를 결합해 저장 경로와 검증 키를 구한다.
+    /// Combines all frame keys in range and the encoder information into the storage path and verification key.
     fn segment(&self, range: std::ops::Range<u32>) -> Option<(PathBuf, Key)> {
         let mut hash = Sha256::new().chain_update(self.encoder?);
         for key in self.keys.get(range.start as usize..range.end as usize)? {
@@ -318,7 +320,7 @@ impl Cache {
 }
 
 impl SegmentCache for Cache {
-    /// range의 파일과 글자 상자를 검증한 뒤 이번 렌더 전용 path에 복원한다.
+    /// Verifies the file and text boxes for range, then restores it to path, which belongs to this render only.
     fn restore(&self, range: std::ops::Range<u32>, path: &Path) -> Option<SegmentLog> {
         let (slot, key) = self.segment(range.clone())?;
         let (data, len) = payload(&slot, key, MAX_SEGMENT, MAX_SEGMENT_LOG)?;
@@ -330,7 +332,7 @@ impl SegmentCache for Cache {
         Some(boxes)
     }
 
-    /// range의 글자 정보 boxes와 무음 구간 path를 크기 제한 안에서만 저장한다.
+    /// Stores the text information boxes and the silent segment path for range only within the size limit.
     fn save(&self, range: std::ops::Range<u32>, path: &Path, boxes: &SegmentLog) {
         let Some((slot, key)) = self.segment(range) else {
             return;
@@ -340,13 +342,16 @@ impl SegmentCache for Cache {
             if log.len() > MAX_SEGMENT_LOG
                 || fs::metadata(path)?.len() > (MAX_SEGMENT - log.len()) as u64
             {
-                return Err(io::Error::other("구간 크기 제한 초과"));
+                return Err(io::Error::other("segment size limit exceeded"));
             }
             publish(&slot, key, &log, &fs::read(path)?)
         })();
         if let Err(e) = result {
             self.failures.fetch_add(1, Relaxed);
-            eprintln!("구간 캐시 저장 실패 ({}): {e}", slot.display());
+            eprintln!(
+                "failed to store the segment cache ({}): {e}",
+                slot.display()
+            );
         }
     }
 }
@@ -358,7 +363,7 @@ struct Track {
     key: Key,
 }
 
-/// 믹스 wav, 인코더 encoder, 음량과 피크 targets가 모두 일치할 때만 재사용한다.
+/// Reuses only when the mix wav, encoder, and loudness and peak targets all match.
 fn track_key(wav: &Path, encoder: Key, targets: (f64, f64)) -> io::Result<Key> {
     let mut hash = Sha256::new()
         .chain_update(encoder)
@@ -370,24 +375,26 @@ fn track_key(wav: &Path, encoder: Key, targets: (f64, f64)) -> io::Result<Key> {
 }
 
 impl AudioCache for Track {
-    /// 검증한 AAC 트랙을 렌더별 path에 복원한다.
+    /// Restores the verified AAC track to the per-render path.
     fn restore(&self, path: &Path) -> bool {
         payload(&self.path, self.key, MAX_AUDIO_BYTES, 0)
             .is_some_and(|(bytes, _)| fs::write(path, bytes).is_ok())
     }
 
-    /// path의 AAC 트랙과 키를 한 파일로 교체한다.
+    /// Replaces the AAC track at path and its key as one file.
     fn save(&self, path: &Path) -> io::Result<()> {
         let size = fs::metadata(path)?.len();
         if size == 0 || size > MAX_AUDIO_BYTES as u64 {
-            return Err(io::Error::other("AAC 트랙 크기가 허용 범위를 벗어났다"));
+            return Err(io::Error::other(
+                "the AAC track size is out of the allowed range",
+            ));
         }
         publish(&self.path, self.key, &[], &fs::read(path)?)
     }
 }
 
 impl FrameCache for Cache {
-    /// 최종 믹스 wav와 음량 정책, 인코더 버전으로 음성 캐시를 준비한다.
+    /// Prepares the audio cache from the final mix wav, loudness policy and encoder version.
     fn audio(&self, wav: &Path) -> Option<Box<dyn AudioCache>> {
         let key = track_key(
             wav,
@@ -400,18 +407,18 @@ impl FrameCache for Cache {
             key,
         }))
     }
-    /// 인코더 키를 구한 경우에만 독립 구간을 사용한다.
+    /// Uses independent segments only when the encoder key is known.
     fn segments(&self) -> Option<&dyn SegmentCache> {
         self.encoder.map(|_| self as &dyn SegmentCache)
     }
-    /// frame과 format 입력 형식이 일치하고 검증에 성공한 경우에만 재사용 횟수를 센다.
+    /// Counts a reuse only when frame and format match and verification succeeds.
     fn load(&self, frame: u32, format: FrameInputFormat) -> Option<PreparedFrame> {
         let (path, key, bytes) = self.slot(frame, format)?;
         let result = read(&path, key, bytes)?;
         self.hits.fetch_add(1, Relaxed);
         Some(result)
     }
-    /// frame과 format 입력 형식에 맞는 data를 저장하며 저장 오류가 나도 렌더를 계속한다.
+    /// Stores data for frame and format, and continues the render even on a storage error.
     fn store(&self, frame: u32, format: FrameInputFormat, data: &PreparedFrame) {
         let Some((path, key, _)) = self.slot(frame, format) else {
             return;
@@ -422,7 +429,7 @@ impl FrameCache for Cache {
             }
             Err(e) => {
                 if self.failures.fetch_add(1, Relaxed) == 0 {
-                    eprintln!("캐시 저장 실패 ({}): {e}", path.display());
+                    eprintln!("failed to store the cache ({}): {e}", path.display());
                 }
             }
         }
@@ -430,7 +437,7 @@ impl FrameCache for Cache {
 }
 
 impl Drop for Cache {
-    /// 이번 렌더에서 재사용하고 저장한 프레임 수와 저장 실패 횟수를 출력한다.
+    /// Prints how many frames were reused and stored in this render and how many failed to store.
     fn drop(&mut self) {
         eprintln!(
             "scene_cache hits={} writes={} errors={}",
@@ -445,7 +452,7 @@ impl Drop for Cache {
 mod tests {
     use super::*;
 
-    /// 믹스와 정책 및 인코더 변경, 손상된 AAC 파일을 구별한다.
+    /// Distinguishes changes in the mix, policy and encoder, and a damaged AAC file.
     #[test]
     fn audio_integrity() {
         let dir = tempfile::tempdir().unwrap();
@@ -473,7 +480,7 @@ mod tests {
         assert!(!slot.restore(&aac));
     }
 
-    /// 구간 키, 인코더 변경과 손상 시 해당 구간만 다시 만들도록 검증한다.
+    /// Verifies segment keys so that only the affected segment is made again after an encoder change or damage.
     #[test]
     fn segment_integrity() {
         let dir = tempfile::tempdir().unwrap();
@@ -507,7 +514,7 @@ mod tests {
         assert!(cache.restore(0..2, &movie).is_none());
     }
 
-    /// 로그와 픽셀이 함께 복원되고 다른 키, 잘린 파일, 손상된 바이트는 무시되는지 검사한다.
+    /// Checks that the log and pixels are restored together and that different keys, truncated files and damaged bytes are ignored.
     #[test]
     fn validates_pixels_and_boxes() {
         let dir = tempfile::tempdir().unwrap();
@@ -540,7 +547,7 @@ mod tests {
         assert!(read(&path, key, 128).is_some());
     }
 
-    /// 두 장면 사이의 전환과 자막, 원본 이미지, 공통 설정이 바뀌는 범위를 대조한다.
+    /// Compares how far changes to the transition between two scenes, subtitles, the source image and shared settings reach.
     #[test]
     fn invalidates_scene_and_both_sides_of_transition() {
         let dir = tempfile::tempdir().unwrap();

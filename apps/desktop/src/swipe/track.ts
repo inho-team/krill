@@ -1,11 +1,11 @@
-// 트랙패드의 손짓과 페이지의 휠 값을 짝지어 뒤로·앞으로를 정한다. orca(MIT)의 history-swipe-tracking.ts를 옮겼다
-// (출처: packages/orca-client/NOTICE.md).
+// Pairs trackpad gestures with the page's wheel values to decide back or forward. Ported from history-swipe-tracking.ts in orca (MIT)
+// (source: packages/orca-client/NOTICE.md).
 import { systemPreferences } from 'electron'
 import { SWIPE_GESTURE, SWIPE_LOCK, SWIPE_WHEEL } from './channels.js'
 import { readSwipeWheel, SwipeGesture, type SwipeDirection, type SwipeUpdate } from './gesture.js'
 import { onTrackpad } from './trackpad.js'
 
-/** macOS에서만 동작한다. 시스템 설정에서 "페이지 쓸어넘기기"를 껐으면 하지 않는다. */
+/** Works only on macOS. Does nothing if "Swipe between pages" is off in System Settings. */
 export function trackSwipe({
   contents,
   isSuppressed,
@@ -26,7 +26,7 @@ export function trackSwipe({
   let armed = false
   let locked = false
 
-  // 끝나는 길은 모두 여기를 지난다. 페이지가 잠근 스크롤도 함께 푼다.
+  // Every ending passes through here. It also releases the scrolling the page locked.
   const disarm = (): void => {
     if (armed && !contents.isDestroyed()) {
       contents.send(SWIPE_GESTURE, null)
@@ -43,7 +43,7 @@ export function trackSwipe({
     }
   }
 
-  // 마지막 휠 뒤에 막혔을 수 있어 옮기기 전에 다시 본다.
+  // It may have been blocked after the last wheel event, so check again before navigating.
   const settle = (update: SwipeUpdate | null): void => {
     if (update) {
       onUpdate(update.kind === 'commit' && isSuppressed() ? { kind: 'cancel' } : update)
@@ -60,7 +60,7 @@ export function trackSwipe({
     settle(gesture.end())
   }
 
-  // 초점을 잃은 것은 손을 뗀 것이 아니므로 옮기지 않는다.
+  // Losing focus is not lifting the fingers, so do not navigate.
   const cancel = (): void => {
     touchActive = false
     disarm()
@@ -69,11 +69,11 @@ export function trackSwipe({
     }
   }
 
-  // 손가락이 닿은 것을 봐야 시작한다. 마우스 휠과 관성으로는 옮기지 않는다.
+  // Starts only after seeing the fingers touch. A mouse wheel or momentum does not navigate.
   const offPhase = onTrackpad((phase) => {
     if (phase === 'begin') {
       touchActive = true
-      // 손가락이 닿았다는 알림은 스크롤 시작보다 늦게 올 수 있다.
+      // The finger touch event can arrive later than the start of scrolling.
       if (scrollAwaitingTouch) {
         scrollAwaitingTouch = false
         arm()
@@ -135,7 +135,7 @@ export function trackSwipe({
         locked = true
         contents.send(SWIPE_LOCK, wheel.gestureId)
       } else {
-        // 그쪽으로 갈 곳이 없으면 스크롤을 그대로 둔다.
+        // If there is nowhere to go that way, leave scrolling as is.
         disarm()
         gesture.end()
         return

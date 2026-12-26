@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useConnection } from '../../src/connection/provider'
-import { ago, t } from '../../src/i18n'
+import { ago, t, serverText } from '../../src/i18n'
 import { isLive, RUN_SHAPE, runView, stepLines } from '../../src/state/workflows'
 import { Markdown } from '../../src/ui/markdown'
 import {
@@ -21,7 +21,7 @@ import { SIZES } from '../../src/ui/tokens'
 import { useNow } from '../../src/ui/use-now'
 import { Problem, RunAsk, runStatus, Steps, triggerText, useWorkflows, workflowHref } from '../../src/ui/workflow'
 
-/** 실행 하나. 기다리는 물음에 답하고, 어디까지 왔는지와 단계마다 나온 답을 본다. */
+/** One run. Answer the question it waits on, and see how far it got and the answer from each step. */
 export default function RunScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { lists } = useConnection()
@@ -49,7 +49,7 @@ export default function RunScreen() {
         <StatusLabel status={RUN_SHAPE[run.status]} text={runStatus(run)} />
         {!!run.error && (
           <Text color="need" selectable>
-            {run.error}
+            {serverText(run.error)}
           </Text>
         )}
         {run.need && live && (

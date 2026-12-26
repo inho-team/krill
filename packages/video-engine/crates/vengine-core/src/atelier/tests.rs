@@ -35,7 +35,7 @@ fn terrain_depends_on_seed() {
     assert!(a.pixels().iter().all(|p| p.alpha() == 255));
 }
 
-/// 같은 팔레트에서도 짧은 머리의 실루엣이 시드에 따라 달라지는지 검사한다.
+/// Checks that the short-hair silhouette changes with the seed even with the same palette.
 #[test]
 fn short_hair_varies() {
     let render = |seed| {
@@ -58,7 +58,7 @@ fn short_hair_varies() {
     assert_ne!(render(1), render(2));
 }
 
-/// 단색 입력의 불투명도와 작은 비정사각형 버퍼의 경계 처리를 확인한다.
+/// Checks the opacity of single-color input and the edge handling of small non-square buffers.
 #[test]
 fn illustration_limits() {
     let mut source = Pixmap::new(7, 4).unwrap();
@@ -82,7 +82,7 @@ fn illustration_limits() {
     }
 }
 
-/// 같은 색상의 전경과 배경이 서로 다른 해상도의 마스크로 분리되는지 확인한다.
+/// Checks that a foreground and background of the same color are separated by a mask of a different resolution.
 #[test]
 fn foreground_matte_overrides_flood_fill() {
     let mut source = Pixmap::new(8, 4).unwrap();
@@ -108,7 +108,7 @@ fn foreground_matte_overrides_flood_fill() {
     assert_eq!(target.pixels()[3].red(), 0);
 }
 
-/// 명도 누적값이 경계에 닿는 영역과 한 픽셀 표본에서 정확한지 검사한다.
+/// Checks that accumulated brightness is exact for areas touching the edge and for single-pixel samples.
 #[test]
 fn local_tone_clips_to_image() {
     let mut base = Pixmap::new(3, 2).unwrap();
@@ -121,7 +121,7 @@ fn local_tone_clips_to_image() {
     assert_eq!(tones.mean(1, 0, 30), 1. / 6.);
 }
 
-/// 명암 경계 바로 양쪽의 물감이 서로 섞이지 않는지 확인한다.
+/// Checks that paint right on either side of a light-dark edge does not mix.
 #[test]
 fn brush_preserves_edges() {
     let mut base = Pixmap::new(12, 9).unwrap();
@@ -134,7 +134,7 @@ fn brush_preserves_edges() {
     assert!(field.brush(6, 4, 4) > 0.99);
 }
 
-/// 동일한 명도의 두 영역이라도 피부와 옷의 색 단계가 구분되는지 검사한다.
+/// Checks that skin and clothes get different color steps even in two areas of equal brightness.
 #[test]
 fn material_bands() {
     let mut base = Pixmap::new(48, 24).unwrap();
@@ -160,7 +160,7 @@ fn material_bands() {
     assert!(i16::from(result.pixels()[12].red()) > i16::from(result.pixels()[36].red()) + 50);
 }
 
-/// 배경과 옷의 보색 대비가 두 색의 순서에 무관하며 무채색일 때 사라지는지 확인한다.
+/// Checks that the complementary contrast of background and clothes does not depend on the color order and disappears for grays.
 #[test]
 fn complementary_pigments() {
     let a = [32, 213, 49, 255];
@@ -171,7 +171,7 @@ fn complementary_pigments() {
     assert_eq!(Palette::opposition(a, a), 0.);
 }
 
-/// 어두운 잉크 배경에 밝은 광원을 두어도 종이 전체가 밝아지지 않는지 확인한다.
+/// Checks that a bright light on a dark ink background does not brighten the whole paper.
 #[test]
 fn ink_low_key() {
     let palette = Palette {
@@ -191,7 +191,7 @@ fn ink_low_key() {
     assert!(peak < 90 && peak > 20);
 }
 
-/// 저해상도 옷 지도를 확대할 때 골지와 어깨가 누락되거나 배경으로 넘어가지 않는지 확인한다.
+/// Checks that enlarging a low-resolution clothes map does not drop the ribbing and shoulders or spill into the background.
 #[test]
 fn knit_resampling() {
     let mut map = Pixmap::new(10, 10).unwrap();
@@ -222,7 +222,7 @@ fn knit_resampling() {
     }
 }
 
-/// 콧방울의 투영 폭이 다르면 각각의 경계가 분리되며 작은 잡음은 제외되는지 검사한다.
+/// Checks that nostril wings of different projected widths get separate boundaries and small noise is left out.
 #[test]
 fn projected_nostrils() {
     let mut map = Pixmap::new(100, 100).unwrap();
@@ -238,7 +238,7 @@ fn projected_nostrils() {
     );
 }
 
-/// 반실사 피부의 중간 명도는 유지하고 과도한 밝기 차이는 부드럽게 줄이는지 확인한다.
+/// Checks that semi-realistic skin keeps its mid brightness and excessive brightness differences are smoothly reduced.
 #[test]
 fn oil_skin_range() {
     let shade = Palette::oil_skin(0.19, 0.58, 0.75);
@@ -248,7 +248,7 @@ fn oil_skin_range() {
     assert!(Palette::oil_skin(0.1, 0.1, 0.05) < 0.15);
 }
 
-/// 물감층의 음영이 어두운 바탕에서 더 강하고 밝은 부분은 보존되는지 검사한다.
+/// Checks that paint layer shading is stronger on a dark ground and bright parts are kept.
 #[test]
 fn oil_ground() {
     let shade = Palette::oil_density(0.2, 0.08);
@@ -257,7 +257,7 @@ fn oil_ground() {
     assert!(shade < Palette::oil_density(0.2, 0.85));
 }
 
-/// 표면이 오른쪽으로 기울면 오른쪽의 빛이 강해지고 빈 영역은 채색하지 않는지 확인한다.
+/// Checks that light on the right gets stronger when the surface tilts right and empty areas are not painted.
 #[test]
 fn painted_light_direction() {
     let mut map = Pixmap::new(3, 1).unwrap();
@@ -270,7 +270,7 @@ fn painted_light_direction() {
     assert!(Plane::read(None, 0, 0, 6, 2).is_none());
 }
 
-/// 세로 줄무늬가 반복될 때 양쪽 명도 기울기가 반대여도 같은 방향을 찾는지 확인한다.
+/// Checks that repeated vertical stripes give the same direction even though the brightness gradients on the two sides are opposite.
 #[test]
 fn stroke_follows_stripes() {
     let mut base = Pixmap::new(41, 41).unwrap();
@@ -288,7 +288,7 @@ fn stroke_follows_stripes() {
     );
 }
 
-/// 입력과 출력 해상도가 달라도 입술, 눈가, 코 영역이 올바른 픽셀에 투영되는지 확인한다.
+/// Checks that the lip, eye and nose areas project onto the right pixels when input and output resolutions differ.
 #[test]
 fn face_masks_resample() {
     let mut map = Pixmap::new(2, 2).unwrap();
@@ -297,7 +297,7 @@ fn face_masks_resample() {
     assert_eq!(facial_masks(None, 0, 0, 1, 1), [0.; 3]);
 }
 
-/// 볼의 접선과 정면의 기본 방향을 검사한다.
+/// Checks the cheek tangent and the default direction facing the front.
 #[test]
 fn oil_flow() {
     let cheek = Plane {
@@ -318,7 +318,7 @@ fn oil_flow() {
     );
 }
 
-/// 얼굴의 세부 영역에서만 넓은 붓자국을 약하게 하는지 검사한다.
+/// Checks that wide brush marks are weakened only in the detailed areas of the face.
 #[test]
 fn thin_glaze() {
     let plain = Palette::glaze_weight([0.; 3], 0.2);
@@ -328,7 +328,7 @@ fn thin_glaze() {
     assert!(mouth > 0. && mouth < orbit && orbit < 0.5);
 }
 
-/// 수직 명암 경계에서 곡선이 경계를 따라가며 화면 밖으로 나가지 않는지 검사한다.
+/// Checks that a curve follows a vertical light-dark edge and does not leave the screen.
 #[test]
 fn pigment_path() {
     let mut source = Pixmap::new(64, 64).unwrap();
@@ -346,7 +346,7 @@ fn pigment_path() {
     }
 }
 
-/// 얇은 색층 아래에서 입술의 어두운 경계가 유지되고 얼굴 바깥에는 색을 더하지 않는지 검사한다.
+/// Checks that the dark edge of the lips stays under a thin color layer and no color is added outside the face.
 #[test]
 fn glaze_detail() {
     let dark = Palette::detail_weight([0.88, 0., 0.], -0.19);
@@ -355,7 +355,7 @@ fn glaze_detail() {
     assert_eq!(Palette::detail_weight([0.; 3], 0.39), 0.);
 }
 
-/// 어깨의 위쪽 반사광과 안쪽 그림자가 좌우에서 같은 강도로 나오는지 검사한다.
+/// Checks that the upper highlight and inner shadow of the shoulders have the same strength on the left and right.
 #[test]
 fn pleat_edges() {
     assert_eq!(Palette::pleat(-1.6, 0.04), Palette::pleat(1.6, 0.04));
@@ -363,7 +363,7 @@ fn pleat_edges() {
     assert_eq!(Palette::pleat(0., 0.8), 0.);
 }
 
-/// 배경 붓질이 전경 내부로 번지지 않고 양옆에는 색이 남는지 검사한다.
+/// Checks that background strokes do not bleed into the foreground and color remains on both sides.
 #[test]
 fn wash_respects_foreground() {
     let mut image = Pixmap::new(96, 96).unwrap();
@@ -394,7 +394,7 @@ fn wash_respects_foreground() {
     assert!(image.pixels().iter().any(|p| p.red() != 130));
 }
 
-/// 물감의 요철이 같은 시드에서 반복되며 눈에는 나타나지 않는지 검사한다.
+/// Checks that the paint relief repeats for the same seed and does not appear on the eyes.
 #[test]
 fn relief_protects_eyes() {
     let mut map = Pixmap::new(64, 64).unwrap();
@@ -440,7 +440,7 @@ fn relief_protects_eyes() {
     }
 }
 
-/// 반사광은 다발 안쪽의 밝은 능선에서만 강하고 윤곽선이나 어두운 골에는 생기지 않아야 한다.
+/// The highlight must be strong only on the bright ridge inside a lock and must not appear on outlines or dark grooves.
 #[test]
 fn hair_sheen_mask() {
     let bright = Palette::hair_sheen(0.37, 0.22, 1.);
@@ -449,7 +449,7 @@ fn hair_sheen_mask() {
     assert_eq!(Palette::hair_sheen(0.57, 0.26, 0.45), 0.);
 }
 
-/// 위를 향한 면과 암부에서 반사광의 기여가 달라지는지 확인한다.
+/// Checks that bounce light contributes differently on upward-facing planes and in shadow.
 #[test]
 fn oil_facet_range() {
     let plane = Plane {
@@ -462,7 +462,7 @@ fn oil_facet_range() {
     assert!(lower.oil_facet(0.17, 0.40) > 0.0);
 }
 
-/// 측광이 강한 면에서는 물감이 빛을 더 받고 어두운 면에서는 반사색을 적게 섞는지 확인한다.
+/// Checks that paint takes more light on strongly side-lit planes and mixes in less reflected color on dark ones.
 #[test]
 fn oil_scumble_range() {
     let front = Plane {
@@ -480,7 +480,7 @@ fn oil_scumble_range() {
     assert_eq!(edge.scumble(0., 0.5), 0.);
 }
 
-/// 방향을 바꿔도 안료가 능선에 더 많이 남고 눈가와 입가의 농도가 낮아지는지 확인한다.
+/// Checks that more pigment stays on ridges and the density drops around the eyes and mouth when the direction changes.
 #[test]
 fn pigment_relief() {
     let ridge = Palette::dry_brush(0.8, 0.15, 0.);
@@ -490,7 +490,7 @@ fn pigment_relief() {
     assert!(Palette::dry_brush(2., 1., 0.) <= 1.);
 }
 
-/// 피부 중간색에서 차가운 반사광을 억제하면서 명암 양끝을 보존하는지 검사한다.
+/// Checks that cool bounce light is suppressed in skin midtones while both ends of light and shade are kept.
 #[test]
 fn oil_glaze_midtones() {
     let cool = Palette::oil_glaze([94, 163, 171, 255], 0.5, true);
@@ -501,7 +501,7 @@ fn oil_glaze_midtones() {
     assert_eq!(Palette::oil_glaze([255; 4], 1., false), [255; 4]);
 }
 
-/// 정사각형이 아닌 작은 화면에서도 모발이 재질 지도에 표시된 위치에 그려지는지 검사한다.
+/// Checks that hair is drawn where the material map marks it, even on a small non-square screen.
 #[test]
 fn crown_pixel_space() {
     let mut image = Pixmap::new(240, 140).unwrap();
@@ -528,7 +528,7 @@ fn crown_pixel_space() {
     assert!(image.pixels()[..40 * 240].iter().all(|p| p.alpha() == 0));
 }
 
-/// 어두운 털과 밝은 붓자국의 부호를 유지하면서 평탄한 피부와 흰자는 덧칠하지 않는지 검사한다.
+/// Checks that the signs of dark hairs and bright brush marks are kept and flat skin and eye whites are not overpainted.
 #[test]
 fn facial_grain_range() {
     assert_eq!(Palette::grain(Surface::Eye, -0.23, 0.2), 0.);
@@ -537,7 +537,7 @@ fn facial_grain_range() {
     assert!(Palette::grain(Surface::Skin, 0.16, 0.52) > 0.08);
 }
 
-/// 눈이 한쪽만 보일 때는 정면 색면을 생략하고 두 눈이 보이면 실제 눈과 옷깃의 위치를 따르는지 확인한다.
+/// Checks that frontal color planes are skipped when only one eye is visible, and follow the real eye and collar positions when both are.
 #[test]
 fn cel_frame_requires_pair() {
     let mut map = Pixmap::new(80, 120).unwrap();
@@ -557,7 +557,7 @@ fn cel_frame_requires_pair() {
     assert_eq!(frame.height, 45.);
 }
 
-/// 니트에 비치는 양측광의 색이 위치에 따라 달라지고 반사광이 없는 곳의 밑색이 유지되는지 확인한다.
+/// Checks that the colors of the two side lights on the knit vary by position and the base color stays where there is no reflection.
 #[test]
 fn yarn_reflection() {
     let palette = Palette {
@@ -574,7 +574,7 @@ fn yarn_reflection() {
     assert_eq!(palette.yarn(base, 0., 0.), base);
 }
 
-/// 서로 반대쪽을 보는 면에 다른 측광이 비치며 뒷면이나 검은 바탕에 빛이 새지 않는지 확인한다.
+/// Checks that planes facing opposite ways get different side lights and no light leaks onto back faces or a black ground.
 #[test]
 fn oil_crosslight() {
     let plane = Plane {
@@ -596,7 +596,7 @@ fn oil_crosslight() {
     assert_eq!(Plane { z: -0.73, ..plane }.crosslight(0.46), [0.; 2]);
 }
 
-/// 저채도 안료의 밝기를 유지하고 양측광의 중간색에만 어두운 유약을 더하는지 검사한다.
+/// Checks that low-saturation pigment keeps its brightness and dark glaze is added only to the midtones of the two side lights.
 #[test]
 fn oil_shadow_transmission() {
     let pigment = [178, 116, 87, 255];
@@ -608,7 +608,7 @@ fn oil_shadow_transmission() {
     assert!(Palette::oil_shadow(pigment, 0.44, 1., true)[1] > warm[1]);
 }
 
-/// 목선 안쪽에서 빛이 줄어들고 어깨 쪽으로 가면서 밝은 실이 드러나는지 확인한다.
+/// Checks that light fades inside the neckline and bright yarn appears toward the shoulders.
 #[test]
 fn wool_rim_falloff() {
     let center = Palette::wool_rim(0., 0., 0.8);
@@ -619,7 +619,7 @@ fn wool_rim_falloff() {
     assert!(Palette::wool_rim(-1.8, 0., 0.) < shoulder);
 }
 
-/// 양쪽 눈 아래에만 음영이 생기고 콧등과 이마, 입 주변의 색은 유지되는지 확인한다.
+/// Checks that shading appears only under both eyes and the nose bridge, forehead and mouth area keep their colors.
 #[test]
 fn orbital_shadow_limits() {
     let center = Palette::orbital_shadow(0., 0.06);
@@ -630,7 +630,7 @@ fn orbital_shadow_limits() {
     assert_eq!(Palette::orbital_shadow(0.32, 0.6), 0.);
 }
 
-/// 눈과 입 주변의 부드러운 명암은 섞이되 동공과 강한 대비는 유지되는지 확인한다.
+/// Checks that soft shading around the eyes and mouth is blended while the pupils and strong contrast are kept.
 #[test]
 fn sfumato_threshold() {
     let skin = Palette::sfumato(0.42, 0.48, 0.0);
@@ -639,7 +639,7 @@ fn sfumato_threshold() {
     assert_eq!(Palette::sfumato(0.1, 0.85, 0.0), 0.);
 }
 
-/// 입술 사이의 어두운 선만 번지고 떨어져 있는 눈동자와 다른 세부 선은 그대로인지 검사한다.
+/// Checks that only the dark line between the lips spreads and the separate pupils and other fine lines stay as they are.
 #[test]
 fn lip_transfer() {
     let mut map = Pixmap::new(48, 48).unwrap();
@@ -685,7 +685,7 @@ fn lip_transfer() {
     assert_eq!(target.pixels()[27 * 48 + 12].red(), 15);
 }
 
-/// 양쪽 머리 윤곽을 따라 잔머리가 뻗어 나가도 이마와 눈에 물감이 묻지 않는지 확인한다.
+/// Checks that loose hairs extending along both head contours put no paint on the forehead or eyes.
 #[test]
 fn hair_boundary_strokes() {
     let mut map = Pixmap::new(320, 320).unwrap();
@@ -721,7 +721,7 @@ fn hair_boundary_strokes() {
     assert!((60..140).all(|y| (110..210).all(|x| target.pixels()[320 * y + x].alpha() == 0)));
 }
 
-/// 윗눈꺼풀 실측치의 가장 높은 위치가 바뀌면 베지어 제어점의 높이 차이도 반대로 바뀌는지 확인한다.
+/// Checks that the height difference of the Bezier control points reverses when the highest measured point of the upper eyelid moves.
 #[test]
 fn eyelid_asymmetry() {
     let mut columns: Vec<_> = (0..61)
@@ -738,7 +738,7 @@ fn eyelid_asymmetry() {
     assert!((left[1] - right[0]).abs() < 0.01);
 }
 
-/// 따뜻한 피부의 중간색과 차가운 조명의 중간색이 구분되고 알파 채널이 유지되는지 확인한다.
+/// Checks that warm skin midtones and cool light midtones stay distinct and the alpha channel is kept.
 #[test]
 fn skin_pigment_temperature() {
     let mut palette = Palette {
@@ -757,7 +757,7 @@ fn skin_pigment_temperature() {
     assert_eq!((warm[3], cool[3]), (sample[3], sample[3]));
 }
 
-/// 양쪽 측광의 경계가 광대 면의 방향을 따라 이동하고 얼굴 중심과 귀는 각각 한 광원에 남는지 확인한다.
+/// Checks that the boundary between the two side lights moves with the cheekbone plane, while the face center and the ears each stay under one light.
 #[test]
 fn cel_cheek_light() {
     let frame = CelFrame {
@@ -782,7 +782,7 @@ fn cel_cheek_light() {
     }
 }
 
-/// 실루엣에서 멀어질수록 반사광이 약해지고 반대쪽을 향하는 면에서는 사라지는지 확인한다.
+/// Checks that the highlight weakens away from the silhouette and disappears on planes facing the other way.
 #[test]
 fn contour_falloff() {
     let outer = Palette::contour_light(0., 0.85, 0.05);
@@ -792,7 +792,7 @@ fn contour_falloff() {
     assert!(outer <= 1.);
 }
 
-/// 같은 명도 차이라도 눈꺼풀의 어두운 경계와 콧등의 반사에 더 선명한 물감이 쌓이는지 확인한다.
+/// Checks that for the same brightness difference, sharper paint builds up on the dark eyelid edge and the nose bridge highlight.
 #[test]
 fn focused_glaze() {
     let shade = [0.21, 0.38, 0.45];
@@ -808,7 +808,7 @@ fn focused_glaze() {
     );
 }
 
-/// 반실사에서 평탄한 피부의 명도가 유지되고 입술의 반사 및 콧방울의 그림자가 구별되는지 확인한다.
+/// Checks that semi-realistic flat skin keeps its brightness and the lip highlight and nostril shadow stay distinct.
 #[test]
 fn facial_planes() {
     let flat = Palette::plane_glaze([0.; 3], [0.46; 3], false);
@@ -819,7 +819,7 @@ fn facial_planes() {
     assert!(nose.iter().all(|v| *v < 0. && *v > -40.));
 }
 
-/// 눈가 바깥과 평탄한 피부는 그대로 두고 어두운 가닥이 밝은 가닥보다 진한지 검사한다.
+/// Checks that the area outside the eyes and flat skin are unchanged and dark strands are denser than bright ones.
 #[test]
 fn brow_detail() {
     assert_eq!(Palette::brow_stroke(0., -0.6), 0.);
@@ -830,7 +830,7 @@ fn brow_detail() {
     assert!(Palette::brow_stroke(1., -0.9) >= -0.19);
 }
 
-/// 눈가의 중간색만 주변 피부에 맞추고 동공과 반사점 및 불투명도를 보존하는지 검사한다.
+/// Checks that only the midtones around the eyes are matched to nearby skin, keeping the pupils, catchlights and opacity.
 #[test]
 fn orbit_pigment() {
     let shadow = [22, 16, 14, 255];
@@ -846,7 +846,7 @@ fn orbit_pigment() {
     assert_eq!(glazed[3], 255);
 }
 
-/// 같은 일사량에서 고도가 높을수록 눈이 쌓이고 급경사에서는 암반이 드러나는지 확인한다.
+/// Checks that for the same sunlight, snow builds up with altitude and bare rock shows on steep slopes.
 #[test]
 fn snow_deposit() {
     let high = Palette::snow_cover(0.19, 0.31, 0.45, 0.52);
@@ -856,7 +856,7 @@ fn snow_deposit() {
     assert!((0.0..=1.0).contains(&high) && low >= 0. && cliff >= 0.);
 }
 
-/// 서로 다른 수면선에서 반사 거리가 증가하고 태양의 반사상 중심을 지나면 배율이 1로 돌아오는지 검사한다.
+/// Checks that the reflection distance grows for different waterlines and the scale returns to 1 past the center of the sun's reflection.
 #[test]
 fn lake_projection() {
     for shore in [565., 602., 647.] {
@@ -872,7 +872,7 @@ fn lake_projection() {
     }
 }
 
-/// 측광 방향에 따라 중간색을 바꾸고 검정과 흰색은 보존하는지 확인한다.
+/// Checks that midtones change with the side light direction while black and white are kept.
 #[test]
 fn oil_scumble() {
     let mid = [104, 83, 84];
@@ -885,7 +885,7 @@ fn oil_scumble() {
     }
 }
 
-/// 단색 유화의 흰색과 검정을 보존하고 중간 명도에서만 면 방향에 따라 밝기를 달리하는지 검사한다.
+/// Checks that a monochrome oil painting keeps white and black and varies brightness by plane direction only in the midtones.
 #[test]
 fn grisaille_planes() {
     for edge in [0., 255.] {
@@ -896,7 +896,7 @@ fn grisaille_planes() {
     assert!(Palette::grisaille(120., 1.) > 120.);
 }
 
-/// 유약이 어두운 붓 자국과 알파를 보존하면서 색의 대비를 높이는지 확인한다.
+/// Checks that the glaze raises color contrast while keeping dark brush marks and alpha.
 #[test]
 fn stain_chroma() {
     let mut dark = [0, 0, 0, 127];
@@ -909,7 +909,7 @@ fn stain_chroma() {
     assert_eq!(warm[3], 255);
 }
 
-/// 어깨를 넓혀도 눈 위의 픽셀과 재질 번호를 보존하고 행 순서가 뒤집히지 않는지 검사한다.
+/// Checks that widening the shoulders keeps the pixels above the eyes and the material numbers and does not reverse the row order.
 #[test]
 fn bust_projection() {
     let mut map = Pixmap::new(100, 100).unwrap();
@@ -945,7 +945,7 @@ fn bust_projection() {
     }
 }
 
-/// 일정한 명도는 유지하고 주변보다 어두운 붓질과 밝은 결을 제한된 범위로 강조하는지 확인한다.
+/// Checks that uniform brightness is kept, and strokes darker than their surroundings and bright grain are emphasized within a limited range.
 #[test]
 fn pigment_relief_limits() {
     assert_eq!(Palette::pigment_relief(0.5, 0.5, 0.5), 0.);
@@ -953,7 +953,7 @@ fn pigment_relief_limits() {
     assert!((0.02..=0.12).contains(&Palette::pigment_relief(0.9, 0.4, 0.2)));
 }
 
-/// 어두운 경계의 덧칠은 줄이고 중간 밝기의 가는 결은 넓은 명암보다 또렷한지 검사한다.
+/// Checks that overpainting is reduced at dark edges and fine mid-brightness grain is sharper than broad shading.
 #[test]
 fn pigment_pressure() {
     let dark = Palette::pigment_relief(0.08, 0.16, 0.16);
@@ -963,7 +963,7 @@ fn pigment_pressure() {
     assert!(mid < broad && broad < 0.);
 }
 
-/// 코끝의 반사광은 위쪽을 향한 면에서 강하고 코 아래와 콧구멍에서는 약해지는지 검사한다.
+/// Checks that the nose-tip highlight is strong on upward-facing planes and weak under the nose and in the nostrils.
 #[test]
 fn nose_plane_light() {
     let tip = Plane {
@@ -981,7 +981,7 @@ fn nose_plane_light() {
     assert!(tip.nose_light(0.07, 0.23) <= 0.);
 }
 
-/// 인물의 눈과 옷깃이 같아도 판화와 수채화의 얼굴 비율이 달라지고 꼭대기와 밑단은 고정되는지 검사한다.
+/// Checks that woodcut and watercolor give different face proportions for the same eyes and collar, with the top and bottom hem fixed.
 #[test]
 fn portrait_proportions() {
     let mut map = Pixmap::new(200, 200).unwrap();
@@ -1023,7 +1023,7 @@ fn portrait_proportions() {
     }
 }
 
-/// 옷깃의 골과 밝은 실이 번갈아 나타나고 측면의 반사광이 중심보다 강한지 검사한다.
+/// Checks that collar grooves and bright yarn alternate and the side highlight is stronger than the center.
 #[test]
 fn ribbed_collar_light() {
     for ink in [false, true] {
@@ -1042,7 +1042,7 @@ fn ribbed_collar_light() {
     }
 }
 
-/// 같은 안구의 위아래 윤곽이 서로 다른 방향으로 휘면 두 곡선에 각각 반영되는지 검사한다.
+/// Checks that when the upper and lower contours of an eyeball bend in different directions, each curve reflects its own.
 #[test]
 fn lower_lid_follows_globe() {
     let columns: Vec<_> = (0..61)
@@ -1059,7 +1059,7 @@ fn lower_lid_follows_globe() {
     assert!((lower[0] - 9.).abs() < 0.5 && (lower[1] - 22.).abs() < 0.5);
 }
 
-/// 양쪽 광원이 니트 어깨와 옷깃의 가장자리에 모이고 앞면과 안쪽 골에서 사라지는지 검사한다.
+/// Checks that both lights gather at the edges of the knit shoulders and collar and disappear on the front and in inner grooves.
 #[test]
 fn grazing_yarn_light() {
     let peak = Palette::yarn_edge(1., 0., 1.);
@@ -1070,7 +1070,7 @@ fn grazing_yarn_light() {
     assert!(Palette::yarn_edge(1., 0., 0.) < peak * 0.51);
 }
 
-/// 콧방울 아래 두 구멍이 분리되고 코끝과 바깥 피부는 검게 덮이지 않는지 확인한다.
+/// Checks that the two nostrils are separate and the nose tip and outer skin are not covered in black.
 #[test]
 fn alar_ink_limits() {
     for u in [-0.30, 0.30] {
@@ -1081,7 +1081,7 @@ fn alar_ink_limits() {
     assert_eq!(Palette::alar_ink(0.55, 0.), 0.);
 }
 
-/// 측광을 받는 코의 양쪽 면과 아래쪽 그림자가 분리되는지 확인한다.
+/// Checks that the side-lit planes of the nose and the shadow below it are separate.
 #[test]
 fn nose_facets() {
     let (lit, top) = Palette::nose_facet(0.35, -0.19);
@@ -1091,7 +1091,7 @@ fn nose_facets() {
     assert!(top - bottom > 0.25);
 }
 
-/// 반실사의 안구에서 밑그림의 동공과 반사점은 남고 흰자위가 피부보다 밝게 뜨지 않는지 확인한다.
+/// Checks that in semi-realistic eyeballs the pupils and catchlights of the underdrawing stay and the whites do not float brighter than the skin.
 #[test]
 fn painted_cornea() {
     let glaze = [152, 127, 110, 255];
@@ -1101,7 +1101,7 @@ fn painted_cornea() {
     assert!(pupil[0] < 65 && glint[0] > 193 && edge[0] < glaze[0]);
 }
 
-/// 반사 띠가 밝은 중심을 지나 양쪽에서 좁아지고 지정한 길이를 넘지 않는지 확인한다.
+/// Checks that the highlight band narrows on both sides past its bright center and does not exceed the given length.
 #[test]
 fn lock_ribbon() {
     let map = Pixmap::new(101, 101).unwrap();
@@ -1113,7 +1113,7 @@ fn lock_ribbon() {
     assert!(line.iter().all(|p| (p[1] - 50.).abs() <= 3.));
 }
 
-/// 눈꺼풀의 볼록한 면은 밝아지고 접힌 골과 속눈썹의 뿌리는 어두워지는지 검사한다.
+/// Checks that the convex plane of the eyelid gets brighter and the fold and lash roots get darker.
 #[test]
 fn lid_planes() {
     let root = Palette::lid_plane(0.03, 0.5);

@@ -16,13 +16,13 @@ static PROGRESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 static DONE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static LAST: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
 
-/// 렌더 진행 상황을 표준 오류에 JSON 줄로 쓸지 정한다(`vengine render --progress`).
+/// Sets whether render progress is written to standard error as JSON lines (`vengine render --progress`).
 pub fn report_progress(on: bool) {
     PROGRESS.store(on, std::sync::atomic::Ordering::Relaxed);
     DONE.store(0, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// 끝낸 프레임 add장을 더하고, 1초에 한 번 이하(마지막 프레임은 항상)로 진행 줄을 쓴다.
+/// Adds add finished frames and writes a progress line at most once a second (always for the last frame).
 fn progress(add: u32, total: u32) {
     use std::sync::atomic::Ordering::Relaxed;
     if !PROGRESS.load(Relaxed) {
@@ -37,18 +37,18 @@ fn progress(add: u32, total: u32) {
     eprintln!("{{\"type\":\"progress\",\"frame\":{done},\"total\":{total}}}");
 }
 
-/// 글자 상자의 종류. 예전 render-log에는 자막만 있었으므로 없으면 `caption`으로 읽는다.
+/// Kind of a text box. Old render logs held only subtitles, so a missing kind reads as `caption`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BoxKind {
-    /// 자막 층
+    /// Subtitle layer
     #[default]
     Caption,
-    /// 장면 글자(board·chart·card·title·지도 라벨 등)
+    /// Scene text (board, chart, card, title, map labels and so on)
     Scene,
 }
 
-/// QA용 글자 상자 기록: 프레임, 상자(px), 글자 크기, 줄 수, 종류
+/// Text box record for QA: frame, box (px), font size, line count, kind
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextBox {
     pub frame: u32,
@@ -65,24 +65,24 @@ pub struct TextBox {
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct RenderLog {
     pub text_boxes: Vec<TextBox>,
-    /// 믹스 통계(피크, BGM·효과음 수)
+    /// Mix statistics (peak, number of BGM and sound effect tracks)
     #[serde(default)]
     pub mix: Option<crate::audio::MixStats>,
 }
 
-/// 장면 글자 상자의 중복 판정 열쇠(0.5px 단위 반올림)
+/// Key for detecting duplicate scene text boxes (rounded to 0.5px)
 fn box_key(b: &TextBox) -> [i32; 6] {
     let r = |v: f32| (v * 2.0).round() as i32;
     [r(b.x), r(b.y), r(b.w), r(b.h), r(b.px), b.lines as i32]
 }
 
-/// 두 글자 상자가 겹치는지(맞닿기만 하면 겹치지 않는다)
+/// Whether two text boxes overlap (merely touching does not count)
 pub fn boxes_overlap(a: &TextBox, b: &TextBox) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-/// 한 프레임의 장면 층을 그린다: 장면(전환 창이면 두 장면을 섞어서) → 맨 위 층(episode 오버레이, 섞지 않는다).
-/// 자막 층(`Overlay`)은 호출자가 그 위에 그린다. render와 `--stills`가 같이 쓴다.
+/// Draws the scene layers of one frame: the scene (two scenes blended inside a transition window) → the top layer (episode overlays, never blended).
+/// The caller draws the subtitle layer (`Overlay`) on top. Shared by render and `--stills`.
 pub struct Composer<'a> {
     tl: &'a Timeline,
     scenes: &'a [Box<dyn SceneRenderer>],
@@ -91,12 +91,12 @@ pub struct Composer<'a> {
     size: (u32, u32),
     spans: Vec<(f32, f32)>,
     trans: Vec<Option<Transition>>,
-    /// page·book 전환 재료(그런 전환이 있을 때만 읽는다)
+    /// Materials for page and book transitions (loaded only when there is one)
     book: Option<crate::book::BookAssets>,
 }
 
 impl<'a> Composer<'a> {
-    /// 장면 전환은 `ep.scenes[i].body.transition`에서 읽는다(형식 오류는 검증이 이미 막았다. 여기서는 없는 것으로 본다).
+    /// Scene transitions are read from `ep.scenes[i].body.transition` (validation has already caught format errors, so here they count as absent).
     pub fn new(
         ep: &Episode,
         tl: &'a Timeline,
@@ -123,7 +123,7 @@ impl<'a> Composer<'a> {
         }
     }
 
-    /// 시각 t에 그리는 장면(전환 창이면 들어오는 장면 기준이 아니라 시간표 기준 장면)의 문맥. 자막 층에 넘긴다.
+    /// Context of the scene drawn at time t (inside a transition window, the scene by the timeline, not the incoming one). Passed to the subtitle layer.
     pub fn ctx(&self, t: f32, frame: u32) -> DrawCtx<'a> {
         self.ctx_of(self.tl.scene_at(t), t, frame)
     }
@@ -139,7 +139,7 @@ impl<'a> Composer<'a> {
         }
     }
 
-    /// 그리지 못한 장면이 있으면 그 이유를 오류로 돌려준다. `draw` 뒤에 부른다.
+    /// Returns the reason as an error if a scene could not be drawn. Call after `draw`.
     pub fn drawn(&self) -> Result<()> {
         let failed = self.scenes.iter().find_map(|s| s.failure());
         match failed.or_else(|| self.top.and_then(|t| t.failure())) {
@@ -148,8 +148,8 @@ impl<'a> Composer<'a> {
         }
     }
 
-    /// 장면 층을 `pm`에 그리고 그린 글자 상자(장면 글자, 프레임 번호 채움)를 `log`에 더한다.
-    /// 전환 창 동안 dissolve는 두 장면을 다 그리고 둘의 글자 상자를 모두 남긴다(창 밖에서는 한 장면만 그린다).
+    /// Draws the scene layers onto `pm` and appends the drawn text boxes (scene text, with the frame number filled in) to `log`.
+    /// During a dissolve window both scenes are drawn and the text boxes of both are kept (outside a window only one scene is drawn).
     pub fn draw(&self, pm: &mut Pixmap, t: f32, frame: u32, log: &mut Vec<TextBox>) {
         let start = log.len();
         match transition::blend_at(t, &self.spans, &self.trans) {
@@ -297,8 +297,8 @@ impl<'a> Composer<'a> {
     }
 }
 
-/// 장면 렌더러는 `ep.scenes`와 같은 순서로 넘긴다. 이미 prepare된 상태여야 한다.
-/// `top`은 장면 위·자막 아래에 한 번만 그리는 층(episode 최상위 오버레이). 전환 창에서도 섞지 않는다.
+/// Pass scene renderers in the same order as `ep.scenes`. They must already be prepared.
+/// `top` is a layer drawn once above the scene and below the subtitles (top-level episode overlays). It is not blended even in a transition window.
 #[allow(clippy::too_many_arguments)]
 pub fn render_episode(
     ep: &Episode,
@@ -314,44 +314,44 @@ pub fn render_episode(
     render_episode_cached(ep, tl, scenes, top, overlays, theme, audio, out, log, None)
 }
 
-/// 인코더에 보낼 픽셀, 글자 상자, 장면 글자 수를 함께 보존한다.
+/// Keeps the pixels to send to the encoder, the text boxes and the scene text count together.
 pub type PreparedFrame = (Vec<u8>, Vec<TextBox>, usize);
 
 pub type SegmentLog = Vec<(Vec<TextBox>, usize)>;
 
 pub trait SegmentCache {
-    /// range 프레임의 영상을 path로 복원하고 프레임별 글자 정보를 반환한다.
+    /// Restores the video of the frames in range to path and returns the text information per frame.
     fn restore(&self, range: std::ops::Range<u32>, path: &Path) -> Option<SegmentLog>;
-    /// range 프레임의 영상 path와 글자 정보 boxes를 함께 저장한다.
+    /// Stores the video at path for the frames in range together with their text information boxes.
     fn save(&self, range: std::ops::Range<u32>, path: &Path, boxes: &SegmentLog);
 }
 
 pub trait AudioCache {
-    /// 검증한 음성 트랙을 이번 렌더의 임시 경로 path에 복원한다.
+    /// Restores the verified audio track to path, a temporary path of this render.
     fn restore(&self, path: &Path) -> bool;
-    /// 추출한 음성 트랙 path를 저장한다.
+    /// Stores the extracted audio track at path.
     fn save(&self, path: &Path) -> std::io::Result<()>;
 }
 
 pub trait FrameCache: Sync {
-    /// 최종 믹스 wav와 일치하는 음성 캐시를 준비한다.
+    /// Prepares an audio cache that matches the final mix wav.
     fn audio(&self, _wav: &Path) -> Option<Box<dyn AudioCache>> {
         None
     }
 
-    /// 독립 인코딩을 선택했을 때만 구간 저장소를 제공한다.
+    /// Provides the segment store only when independent encoding is selected.
     fn segments(&self) -> Option<&dyn SegmentCache> {
         None
     }
 
-    /// frame 번호와 format 입력 형식에 맞는 프레임을 읽는다.
+    /// Reads a frame that matches the frame number and input format.
     fn load(&self, frame: u32, format: FrameInputFormat) -> Option<PreparedFrame>;
-    /// frame 번호와 format 입력 형식에 맞춰 완성한 data를 기록한다.
+    /// Stores the finished data for the frame number and input format.
     fn store(&self, frame: u32, format: FrameInputFormat, data: &PreparedFrame);
 }
 
-/// 회차 ep의 시간표 tl에 따라 scenes, 상단 top, overlays를 theme으로 합성한다.
-/// 음원 audio와 함께 out에 저장하고 log에 기록하며 cache가 있으면 완성한 프레임을 재사용한다.
+/// Composites scenes, the top layer and overlays with theme along the timeline tl of episode ep.
+/// Saves it to out with the audio, records to log, and reuses finished frames when there is a cache.
 #[allow(clippy::too_many_arguments)]
 pub fn render_episode_cached(
     ep: &Episode,
@@ -368,7 +368,7 @@ pub fn render_episode_cached(
     let spans = tl.scene_spans();
     if scenes.len() != ep.scenes.len() || spans.len() != ep.scenes.len() {
         return Err(Error::Timeline(format!(
-            "장면 렌더러 수({})와 장면 수({})가 다르다",
+            "number of scene renderers ({}) differs from number of scenes ({})",
             scenes.len(),
             ep.scenes.len()
         )));
@@ -404,7 +404,7 @@ pub fn render_episode_cached(
     let comp = Composer::new(ep, tl, &scenes, top.as_deref(), theme);
     let format = FrameInputFormat::for_render(size);
     let frame_size = tiny_skia::IntSize::from_wh(size.0, size.1)
-        .ok_or_else(|| Error::Timeline("프레임 크기가 0이다".into()))?;
+        .ok_or_else(|| Error::Timeline("frame size is 0".into()))?;
     let frame_bytes = size.0 as usize * size.1 as usize * 4;
     let mut seen = HashSet::new();
     let mut seen_overlap = HashSet::new();
@@ -416,7 +416,7 @@ pub fn render_episode_cached(
         }
         let t = frame as f32 / fps as f32;
         let mut pm = Pixmap::from_vec(format.rgba_buffer(frame_bytes), frame_size)
-            .ok_or_else(|| Error::Timeline("프레임 버퍼 크기가 잘못됐다".into()))?;
+            .ok_or_else(|| Error::Timeline("invalid frame buffer size".into()))?;
         let mut boxes = Vec::new();
         comp.draw(&mut pm, t, frame, &mut boxes);
         comp.drawn()?;
@@ -541,7 +541,7 @@ pub fn render_episode_cached(
                     .and_then(|()| Ok(slot.save(file.path())?));
                 match saved {
                     Ok(()) => eprintln!("audio_cache miss saved"),
-                    Err(e) => eprintln!("audio_cache miss 저장 실패: {e}"),
+                    Err(e) => eprintln!("audio_cache miss, failed to store: {e}"),
                 }
             }
         }
@@ -556,7 +556,7 @@ pub fn render_episode_cached(
     Ok(())
 }
 
-/// start에서 시작하는 5초 구간의 끝을 전체 frames와 초당 fps로 계산하고 짧은 꼬리를 합친다.
+/// Computes the end of the 5-second segment from start using the total frames and fps, merging a short tail.
 fn segment_end(start: u32, frames: u32, fps: u32) -> u32 {
     const SECONDS: u32 = 5;
     let end = start.saturating_add(fps.max(1).saturating_mul(SECONDS));
@@ -573,8 +573,8 @@ struct FrameTiming {
     ordered_wait: Duration,
 }
 
-// frames개를 draw로 그리되 처리 중인 프레임을 window개로 제한하고 consume에 번호순으로 넘긴다.
-// Rayon 작업자 안에서는 같은 풀의 결과를 기다리며 멈추지 않도록 직접 그린다.
+// Draws frames frames with draw, keeps at most window frames in flight, and passes them to consume in order.
+// Inside a Rayon worker it draws directly so that it does not block waiting on its own pool.
 fn stream_frames<T: Send>(
     frames: u32,
     window: usize,
@@ -609,12 +609,12 @@ fn stream_frames<T: Send>(
             }
             let Some(receiver) = pending.pop_front() else {
                 return Err(Error::Timeline(format!(
-                    "{frame}번 프레임을 기다리는 대기열이 비었다"
+                    "the queue is empty while waiting for frame {frame}"
                 )));
             };
             let started = Instant::now();
             let (output, elapsed) = receiver.recv().map_err(|_| {
-                Error::Timeline(format!("{frame}번 프레임의 렌더링 작업이 중단됐다"))
+                Error::Timeline(format!("the render job for frame {frame} was aborted"))
             })?;
             timing.ordered_wait += started.elapsed();
             timing.draw_sum += elapsed;
@@ -628,7 +628,7 @@ fn stream_frames<T: Send>(
 mod stream_tests {
     use super::*;
 
-    /// 두 트랙 중 하나라도 실패하면 기존 출력이 보존되고 원래 오류가 반환되는지 확인한다.
+    /// Checks that if either track fails, the existing output is kept and the original error is returned.
     #[test]
     fn parallel_track_failure_preserves_output() {
         let dir = tempfile::tempdir().unwrap();
@@ -646,7 +646,7 @@ mod stream_tests {
         assert_eq!(std::fs::read(out).unwrap(), b"original");
     }
 
-    // 짧은 마지막 구간을 포함한 분할 경계를 확인한다.
+    // Checks the split boundaries, including a short last segment.
     #[test]
     fn segment_boundaries() {
         assert_eq!(segment_end(0, 152, 30), 152);
@@ -655,7 +655,7 @@ mod stream_tests {
         assert_eq!(segment_end(0, 1, 24), 1);
     }
 
-    // 대기열을 여러 번 채워도 프레임이 순서대로 전달되는지 확인한다.
+    // Checks that frames arrive in order even when the queue fills up several times.
     #[test]
     fn delivers_frames_in_order() {
         let mut output = Vec::new();
@@ -667,7 +667,7 @@ mod stream_tests {
         assert_eq!(output, (0..9).collect::<Vec<_>>());
     }
 
-    // 그리기에 실패하면 앞선 프레임까지만 전달하고 오류를 반환하는지 확인한다.
+    // Checks that when drawing fails, only the frames before it are delivered and the error is returned.
     #[test]
     fn stops_at_draw_error() {
         let mut output = Vec::new();
@@ -676,7 +676,7 @@ mod stream_tests {
             3,
             |frame| {
                 if frame == 2 {
-                    return Err(Error::Scene("그리기 실패".into()));
+                    return Err(Error::Scene("draw failed".into()));
                 }
                 Ok(frame)
             },
@@ -689,22 +689,22 @@ mod stream_tests {
         assert_eq!(output, [0, 1]);
     }
 
-    // 인코딩에 실패하면 대기 중인 프레임을 버리고 오류를 반환하는지 확인한다.
+    // Checks that when encoding fails, waiting frames are dropped and the error is returned.
     #[test]
     fn stops_at_consumer_error() {
         let mut output = Vec::new();
         let result = stream_frames(8, 3, Ok, |frame| {
             output.push(frame);
-            Err(Error::Ffmpeg("전송 실패".into()))
+            Err(Error::Ffmpeg("send failed".into()))
         });
         assert!(matches!(result, Err(Error::Ffmpeg(_))));
         assert_eq!(output, [0]);
     }
 
-    // 작업자가 패닉을 일으켜도 소비자가 채널에서 무한 대기하지 않는지 확인한다.
+    // Checks that a panicking worker does not leave the consumer waiting on the channel forever.
     #[test]
-    #[should_panic(expected = "그리기 중단")]
+    #[should_panic(expected = "draw aborted")]
     fn propagates_draw_panic() {
-        let _ = stream_frames(4, 2, |_| -> Result<()> { panic!("그리기 중단") }, Ok);
+        let _ = stream_frames(4, 2, |_| -> Result<()> { panic!("draw aborted") }, Ok);
     }
 }

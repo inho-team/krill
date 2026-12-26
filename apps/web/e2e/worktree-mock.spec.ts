@@ -29,7 +29,7 @@ const fits = async (page: Page, width: number) => {
 for (const width of [390, 820, 1440]) {
   test(`${width}: 워크트리를 만든다`, async ({ page }) => {
     await openTree(page, width)
-    await page.getByRole('button', { name: 'krill에 새 워크트리' }).click()
+    await page.getByRole('button', { name: 'pitter에 새 워크트리' }).click()
     await expect(page.getByRole('textbox', { name: '기준 브랜치' })).toHaveValue('main')
     await fits(page, width)
     await page.getByLabel('이름', { exact: true }).fill('fix-login')
@@ -48,9 +48,9 @@ for (const width of [390, 820, 1440]) {
 for (const width of [390, 820, 1440]) {
   test(`${width}: 잃을 것을 보고 워크트리를 지운다. 폰은 잠금을 푼다`, async ({ page }) => {
     await openTree(page, width)
-    const row = page.locator('[data-kind="worktree"]').filter({ hasText: 'feat/krill-desktop-workspace' })
+    const row = page.locator('[data-kind="worktree"]').filter({ hasText: 'feat/pitter-desktop-workspace' })
     // 손가락의 길게 누르기도 같은 곳으로 모인다(long-press 시험).
-    await row.getByText('feat/krill-desktop-workspace').click({ button: 'right' })
+    await row.getByText('feat/pitter-desktop-workspace').click({ button: 'right' })
     if (width > 640) {
       await page.getByRole('menuitem', { name: '워크트리 지우기' }).click()
     }
@@ -63,7 +63,7 @@ for (const width of [390, 820, 1440]) {
     await shot(page, `wt-remove-${width}`)
     const remove = dialog.getByRole('button', { name: '지우기', exact: true })
     await expect(remove).toBeDisabled()
-    await dialog.getByRole('textbox').fill('feat/krill-desktop-workspace')
+    await dialog.getByRole('textbox').fill('feat/pitter-desktop-workspace')
     await remove.click()
     // 등록한 기기로 열었으므로 잠금 창이 대화상자 위에 뜬다.
     const lock = page.getByRole('dialog', { name: '원격 관리 잠금' })
@@ -72,7 +72,7 @@ for (const width of [390, 820, 1440]) {
     await lock.getByRole('button', { name: '잠금 풀기' }).click()
     await expect(dialog).toBeHidden()
     await expect(
-      page.locator('[data-kind="worktree"]').filter({ hasText: 'feat/krill-desktop-workspace' }),
+      page.locator('[data-kind="worktree"]').filter({ hasText: 'feat/pitter-desktop-workspace' }),
     ).toHaveCount(0)
   })
 }

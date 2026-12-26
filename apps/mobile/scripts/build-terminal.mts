@@ -1,5 +1,5 @@
-// 앱 안의 터미널 페이지를 한 파일로 묶는다. 결과(src/terminal/page.generated.ts)는 커밋한다.
-// 실행: pnpm --filter @pitter/mobile build:terminal
+// Bundles the in-app terminal page into one file. The result (src/terminal/page.generated.ts) is committed.
+// Run: pnpm --filter @pitter/mobile build:terminal
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -17,10 +17,10 @@ export async function terminalPage(): Promise<string> {
     write: false,
     target: ['safari16.4', 'chrome110'],
     legalComments: 'none',
-    // 웹 앱의 코드도 이 앱의 xterm과 같은 것을 쓴다.
+    // The web app's code uses the same xterm as this app.
     alias: { '@xterm/xterm': require.resolve('@xterm/xterm') },
   })
-  // 스크립트 안의 닫는 태그가 페이지를 끊지 않게 한다.
+  // Keep a closing tag inside the script from cutting the page short.
   const script = r.outputFiles[0]!.text.replaceAll('</script', '<\\/script')
   const css = readFileSync(require.resolve('@xterm/xterm/css/xterm.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const fonts = [400, 500].map((w) => {

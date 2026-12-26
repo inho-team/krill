@@ -1,65 +1,65 @@
-# S1 macOS 화면 모듈 점검 결과
+# S1 macOS screen module check results
 
-- 날짜: 2026-12-20
-- 설계: [화면 모듈 설계](../superpowers/specs/2026-12-19-krill-screen-design.md), 계획: [S1 계획](../superpowers/plans/2026-12-19-krill-screen-s1.md), 앞 단계: [D3 결과](34-d3-daemon-install.md)
-- 환경: Mac mini(Apple Silicon, macOS 26.5.2, 4K 모니터, Wi-Fi), 맥북의 Chrome, `tailscale serve` TCP 경로. 유선은 랜선이 없어 재지 않았다.
+- Date: 2026-12-20
+- Design: [screen module design](../superpowers/specs/2026-12-19-krill-screen-design.md), plan: [S1 plan](../superpowers/plans/2026-12-19-krill-screen-s1.md), previous stage: [D3 results](34-d3-daemon-install.md)
+- Environment: the remote Mac (Apple Silicon, macOS 26.5.2, 4K monitor, Wi-Fi), Chrome on the local Mac, `tailscale serve` TCP path. Wired was not measured because there was no LAN cable.
 
-## 만든 것
+## What was built
 
-- **krill Screen 앱:** 주 모니터를 1920×1080 안에 맞춰 H.264로 보내고 키보드·마우스 입력을 넣는다. 포트를 열지 않고 데몬의 소켓에만 붙는다.
-- **데몬의 화면 모듈:** `screen on`, `screen off`, `screen status`. 켜져 있고 보는 사람이 있을 때만 앱이 돈다.
-- **macOS 데몬 설치:** 묶음(38MB)을 풀고 `./runtime/node daemon.mjs install`. 관리자 권한은 필요 없다. 이 데몬은 화면만 맡고 터미널은 맡지 않는다.
-- **확인 도구:** `packages/daemon/scripts/screen-check.ts`. krill 웹의 화면 탭은 S2에서 만든다.
+- **krill Screen app:** sends the main monitor as H.264, fitted within 1920×1080, and injects keyboard and mouse input. It opens no port and connects only to the daemon's socket.
+- **Screen module in the daemon:** `screen on`, `screen off`, `screen status`. The app runs only while it is on and someone is viewing.
+- **Installing the macOS daemon:** unpack the bundle (38MB) and run `./runtime/node daemon.mjs install`. Administrator rights are not needed. This daemon handles only the screen, not terminals.
+- **Check tool:** `packages/daemon/scripts/screen-check.ts`. The screen tab in krill web is built in S2.
 
-## 맥미니에서 확인한 것
+## Confirmed on the remote Mac
 
-| 확인 | 기준 | 결과 |
+| Check | Criterion | Result |
 | --- | --- | --- |
-| 움직이는 화면(60fps 시험 창, 8초씩 두 번) | 초당 30장 이상 | 통과. 48.7, 48.1장 |
-| 키 → 화면(16회) | 중앙값 0.15초 이하 | 통과. 중앙값 71ms, 최대 145ms, 놓침 0 |
-| 2Mbps로 줄인 길, 30초 | 지연 1초 이하 | 통과. 중앙값 244ms, p95 386ms, 최대 661ms. 바로 앞 빌드에서는 최대 913ms였고 초당 14장쯤으로 줄었다 |
-| 보는 사람이 없을 때 | 60초 뒤 앱 종료 | 통과 |
-| 보는 중에 `screen off` | 바로 종료 | 통과. 1초 안에 앱이 사라지고 화면은 4403으로 끊긴다 |
-| 꺼진 상태에서 접속 | 403 | 통과 |
-| 보는 중에 앱을 SIGKILL | 5초 안에 복구 | 통과. 화면이 멈춘 시간 1.5~2.6초, 데몬은 그대로 |
-| Shift를 누른 채 연결을 끊음 | Shift가 남지 않음 | 통과. 바로 끊으면 0.1초, 조용히 끊기면 12.9초 뒤 풀린다 |
-| Shift를 누른 채 앱을 SIGKILL | Shift가 남지 않음 | 통과. 앱이 다시 뜨면서 풀린다 |
-| 한글 자판, 영문, Cmd+A·C·V·S, 드래그, 오른쪽 클릭, 스크롤 | 동작 | 통과 |
-| 보는 중에 모니터가 꺼짐 | 기록 | 앱이 모니터를 깨우고 2.4초 만에 화면이 돌아온다 |
-| 꺼진 모니터에 새로 접속 | 기록 | 1.1초 만에 첫 화면이 나온다 |
-| 권한이 없을 때 | 이유를 알림 | 통과. 검은 화면 대신 `no_screen_permission` |
-| 이미 있던 Tailscale serve 항목 | 그대로 | 통과. 47810 하나만 늘었다 |
+| Moving screen (60fps test window, twice for 8 seconds) | At least 30 frames per second | Passed. 48.7 and 48.1 frames |
+| Key → screen (16 times) | Median 0.15 seconds or less | Passed. Median 71ms, maximum 145ms, 0 missed |
+| Path limited to 2Mbps, 30 seconds | Delay 1 second or less | Passed. Median 244ms, p95 386ms, maximum 661ms. The build just before reached a maximum of 913ms and dropped to about 14 frames per second |
+| No one viewing | App ends after 60 seconds | Passed |
+| `screen off` while viewing | Ends immediately | Passed. The app is gone within 1 second and the screen is cut with 4403 |
+| Connecting while off | 403 | Passed |
+| SIGKILL of the app while viewing | Recovers within 5 seconds | Passed. The screen froze for 1.5–2.6 seconds; the daemon was unaffected |
+| Cutting the connection while holding Shift | Shift does not stay down | Passed. Released after 0.1 seconds on an immediate cut and 12.9 seconds on a silent one |
+| SIGKILL of the app while holding Shift | Shift does not stay down | Passed. Released when the app starts again |
+| Korean keyboard, English, Cmd+A, C, V, S, dragging, right click, scrolling | Work | Passed |
+| Monitor turns off while viewing | Record | The app wakes the monitor and the screen returns in 2.4 seconds |
+| New connection to a monitor that is off | Record | The first screen appears in 1.1 seconds |
+| Without permission | Says why | Passed. `no_screen_permission` instead of a black screen |
+| Existing Tailscale serve entries | Unchanged | Passed. Only 47810 was added |
 
-2Mbps의 지연은 가장 빨리 온 프레임과의 차이다. 캡처·압축·전송의 기본 시간은 빠진다. 속도, 키, 느린 망, 강제 종료, 모니터 꺼짐, 연결을 바로 끊는 Shift는 마지막 빌드에서 쟀다. 나머지는 그 전 빌드에서 확인했다.
+The delay at 2Mbps is the difference from the fastest frame. The base time for capture, compression and transfer is left out. Speed, keys, the slow network, forced stop, monitor off, and Shift with an immediate cut were measured on the last build. The rest were checked on the build before it.
 
-## 실기에서 찾아 고친 것
+## Found and fixed on the real device
 
-1. **모니터가 꺼지면 `helper_failed`로 멈추고 원격에서 깨울 수 없었다.** 앱이 화면을 보내기 전에 모니터를 깨우고 켜질 때까지 기다린다. 보는 동안에는 자동으로 꺼지지 않게 한다.
-2. **2Mbps에서 지연이 최대 1.7초였다.** 밀린 장수 대신 밀린 시간으로 쉬고, 10초마다 보내던 키프레임을 없앴다.
-3. **앱을 다시 설치하면 권한 스위치가 켜져 보여도 듣지 않았다.** 스위치를 껐다 켜도 그대로였다. 서명이 adhoc이라 앱이 바뀌면 옛 허용이 맞지 않기 때문이다. 설치가 krill Screen의 옛 권한 기록만 지우므로, 권한 창에서 다시 허용하면 된다. 화면을 켜 둔 채 다시 설치하면 권한 창이 스스로 뜨지 않는다. `screen off`를 하고 몇 초 뒤 `screen on`을 해야 한다.
-4. `screen status`가 알려 주는 설정 이름을 macOS 26의 “화면 및 시스템 오디오 녹음”에 맞췄다.
+1. **When the monitor turned off, it stopped with `helper_failed` and could not be woken remotely.** The app now wakes the monitor before sending the screen and waits until it is on. It keeps the monitor from turning off by itself while someone is viewing.
+2. **At 2Mbps the delay reached 1.7 seconds.** It now pauses by backlog time instead of the number of queued frames, and the key frame sent every 10 seconds was removed.
+3. **After reinstalling the app, the permission switch looked on but had no effect.** Turning the switch off and on did not help. The signature is adhoc, so when the app changes the old permission no longer matches. The installer deletes only the old permission records of krill Screen, so allowing it again in the permission window is enough. If you reinstall with the screen on, the permission window does not appear by itself. Run `screen off`, and a few seconds later `screen on`.
+4. The setting name reported by `screen status` was matched to "Screen & System Audio Recording" in macOS 26.
 
-## 한계
+## Limits
 
-- **앱이 바뀌는 업데이트마다 두 권한을 다시 허용해야 한다.** Developer ID 서명을 쓰면 다시 본다.
-- **CapsLock으로 한영을 바꿀 수 없다.** Ctrl+Space는 9번 중 8번 들었다. 한 번 듣지 않은 이유는 모른다. 화면 탭에서 어떤 키를 보낼지는 S2에서 정한다.
-- 2Mbps이면서 왕복 150ms 이상이고 프레임까지 크면 지연이 1초를 조금 넘을 수 있다(흉내에서 p95 약 1.0~1.2초).
-- 왕복 200ms에서 디코더가 프레임을 2~3장 붙들면 흉내에서 초당 13~32장으로 줄었다.
-- 보는 중에 그 컴퓨터 앞에서 모니터를 끄면 다시 켜진다.
-- 화면을 열 때 그 컴퓨터 앞의 사람이 누르고 있던 수정 키나 마우스 버튼이 떼어질 수 있다.
+- **Both permissions have to be allowed again after every update that changes the app.** To be reviewed when using a Developer ID signature.
+- **CapsLock cannot switch between Korean and English.** Ctrl+Space worked 8 of 9 times. Why it failed once is unknown. S2 decides which key the screen tab sends.
+- At 2Mbps with a round trip of 150ms or more and large frames, the delay can slightly exceed 1 second (p95 about 1.0–1.2 seconds in simulation).
+- With a round trip of 200ms and the decoder holding 2–3 frames, the simulation dropped to 13–32 frames per second.
+- If someone at that computer turns the monitor off while it is being viewed, it turns on again.
+- Opening the screen may release modifier keys or mouse buttons that a person at that computer is holding.
 
-## 앱이 끝난 이유를 보는 곳
+## Where to see why the app ended
 
-`~/Library/Application Support/krill/daemon/screen.log`에 남는다. 화면 내용, 입력, 토큰은 적지 않는다. 1MB를 넘으면 앱이 다음에 뜰 때 비우고, 제거하면 함께 지운다.
+It is recorded in `~/Library/Application Support/krill/daemon/screen.log`. Screen contents, input and tokens are not written. Above 1MB it is emptied the next time the app starts, and uninstalling deletes it too.
 
-## 아직 확인하지 않은 것
+## Not checked yet
 
-- 잠긴 화면에서 보이는 것과 되는 조작
-- 로그아웃하고 다시 로그인했을 때 데몬이 스스로 켜지는지
-- 유선 연결에서의 속도
+- What is visible and what works on the lock screen
+- Whether the daemon starts by itself after logging out and in again
+- Speed over a wired connection
 
-## S2 전에 풀 것
+## To solve before S2
 
-**맥의 데몬을 krill에 등록하지 않는다.** 등록하면 서버가 그 맥의 새 터미널을 데몬에 맡기는데(`packages/server/src/terminals.ts`), 맥의 데몬은 화면만 맡아 거절한다. 그래서 krill에서 그 맥의 새 터미널을 열 수 없게 된다. 터미널을 맡지 않는 데몬이면 서버가 새 터미널을 orca로 열어야 한다.
+**Do not register a Mac daemon with krill.** Once registered, the server gives that Mac's new terminals to the daemon (`packages/server/src/terminals.ts`), but the Mac daemon handles only the screen and refuses. New terminals on that Mac could then not be opened from krill. For a daemon that does not handle terminals, the server has to open new terminals in orca.
 
-화면 입력에 키프레임을 청하는 메시지가 없다. `apps/web`의 `device-stream.ts`와 서버의 `devices.ts`는 밀리면 다음 키프레임까지 버리는데, 주기 키프레임이 없으므로 그대로 쓰면 화면이 다시 나오지 않는다.
+Screen input has no message to request a key frame. `device-stream.ts` in `apps/web` and `devices.ts` on the server discard until the next key frame when they fall behind, but there are no periodic key frames, so using them as they are would keep the screen from coming back.

@@ -1,4 +1,4 @@
-// 숨은 페이지가 계속 동작하는지, 메모리를 얼마나 쓰는지 본다.
+// Looks at whether hidden pages keep working and how much memory they use.
 import { app, BrowserWindow } from 'electron'
 import { execFileSync } from 'node:child_process'
 import { startFixtures } from './fixtures.mjs'
@@ -16,7 +16,7 @@ async function click(page, selector) {
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at })
 }
 
-// 한 항목이 멈춰도 나머지를 잰다.
+// Measures the rest even if one item hangs.
 async function attempt(name, fn) {
   try {
     const r = await fn()
@@ -30,22 +30,22 @@ async function background(host, f) {
   f.reset()
   const focusedBefore = front()
   const page = await openPage({ partition: `bg-${host}`, host, url: `${f.a}/basic` })
-  await attempt(`${host}: 클릭`, async () => {
+  await attempt(`${host}: click`, async () => {
     await click(page, '#save')
-    return { ok: await waitFor(() => f.hits('save') === 1), info: `${f.hits('save')}회` }
+    return { ok: await waitFor(() => f.hits('save') === 1), info: `${f.hits('save')} times` }
   })
-  await attempt(`${host}: 접근성 트리`, async () => {
+  await attempt(`${host}: accessibility tree`, async () => {
     const { nodes } = await page.cdp('Accessibility.getFullAXTree')
-    return { ok: nodes.some((n) => n.name?.value === '저장') }
+    return { ok: nodes.some((n) => n.name?.value === 'Save') }
   })
-  await attempt(`${host}: 화면 캡처`, async () => {
+  await attempt(`${host}: screen capture`, async () => {
     const { data } = await page.cdp('Page.captureScreenshot', { format: 'png' })
     const png = Buffer.from(data, 'base64')
     const w = png.readUInt32BE(16)
     const h = png.readUInt32BE(20)
     return { ok: w > 0 && h > 0, info: `${w}x${h}` }
   })
-  await attempt(`${host}: 화면 전송`, async () => {
+  await attempt(`${host}: screencast`, async () => {
     let frames = 0
     const wc = page.view.webContents
     wc.debugger.on('message', (_e, method, params) => {
@@ -53,36 +53,36 @@ async function background(host, f) {
       frames += 1
       wc.debugger.sendCommand('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {})
     })
-    await withTimeout(wc.loadURL(`${f.a}/motion`), 5000, '이동')
+    await withTimeout(wc.loadURL(`${f.a}/motion`), 5000, 'navigation')
     await page.cdp('Page.startScreencast', { format: 'jpeg', quality: 60 })
     await sleep(5000)
     await page.cdp('Page.stopScreencast')
-    return { ok: frames >= 5, info: `5초에 ${frames}장` }
+    return { ok: frames >= 5, info: `${frames} frames in 5 seconds` }
   })
-  check(`${host}: 포커스 유지`, focusedBefore === front())
+  check(`${host}: focus kept`, focusedBefore === front())
   await page.close()
 }
 
 async function lifetime(f) {
   f.reset()
   const page = await openPage({ partition: 'life', host: 'window', url: `${f.a}/basic` })
-  await page.cdp('Runtime.evaluate', { expression: `document.querySelector('#name').value = '유지'` })
+  await page.cdp('Runtime.evaluate', { expression: `document.querySelector('#name').value = 'kept'` })
   const parking = new BrowserWindow({ width: 1000, height: 700, show: false })
   parking.contentView.addChildView(page.view)
   page.win.destroy()
   await sleep(500)
-  await attempt('창을 닫은 뒤 값 유지', async () => {
+  await attempt('value kept after closing the window', async () => {
     const { result } = await page.cdp('Runtime.evaluate', { expression: `document.querySelector('#name').value` })
-    return { ok: result.value === '유지' }
+    return { ok: result.value === 'kept' }
   })
-  await attempt('창을 닫은 뒤 클릭', async () => {
+  await attempt('click after closing the window', async () => {
     await click(page, '#save')
     return { ok: await waitFor(() => f.hits('save') === 1) }
   })
   const pid = page.view.webContents.getOSProcessId()
   parking.contentView.removeChildView(page.view)
   await page.close()
-  check('닫으면 렌더러 종료', await waitFor(() => !app.getAppMetrics().some((m) => m.pid === pid)))
+  check('renderer exits on close', await waitFor(() => !app.getAppMetrics().some((m) => m.pid === pid)))
   parking.destroy()
 }
 
@@ -100,14 +100,14 @@ async function memory(f) {
   for (const n of [0, 1, 4]) {
     while (pages.length < n)
       pages.push(await openPage({ partition: `mem-${pages.length}`, host: 'hidden-window', url: `${f.a}/basic` }))
-    info(`메모리 공간 ${n}개`, `${await measure()}MB, 프로세스 ${app.getAppMetrics().length}개`)
+    info(`memory, ${n} spaces`, `${await measure()}MB, ${app.getAppMetrics().length} processes`)
   }
   for (const p of pages) await p.close()
 }
 
 runProbe(async () => {
   const f = await startFixtures()
-  // 한 프로세스에서 하나씩: none | hidden-window | clear-window | window | lifetime | memory
+  // One at a time in one process: none | hidden-window | clear-window | window | lifetime | memory
   const part = process.env.PART
   if (part === 'lifetime') await lifetime(f)
   else if (part === 'memory') await memory(f)

@@ -1,4 +1,4 @@
-// 3D 장면(설계: pitter-3d-tab). 장면의 코드는 서버에서 실행하지 않고 파일로만 다룬다.
+// 3D scenes (design: pitter-3d-tab). Scene code is never run on the server and is handled only as files.
 import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,7 +20,7 @@ import {
 import type { PlaceData, SceneSource } from '@pitter/scene'
 import type { Store } from '../storage/store.js'
 
-/** 장면을 다룰 수 없는 이유. status는 HTTP 상태다. */
+/** Why a scene cannot be handled. status is the HTTP status. */
 export class SceneError extends Error {
   constructor(
     readonly code: 'bad_request' | 'not_found',
@@ -35,18 +35,18 @@ export class SceneError extends Error {
 
 export type ScenesOptions = {
   store: Pick<Store, 'scenes'>
-  /** 장면 파일을 두는 폴더. */
+  /** Folder that holds the scene files. */
   dir: string
-  /** 묶은 장면 키트(kit.js와 places). 없으면 장면을 열 수 없다. */
+  /** Bundled scene kit (kit.js and places). Without it, scenes cannot be opened. */
   kitDir: string | undefined
   log: (line: string) => void
   now?: () => number
 }
 
-const MAP_CREDIT = '지도 © OpenStreetMap 기여자'
+const MAP_CREDIT = 'Map © OpenStreetMap contributors'
 const last = (s: Scene) => s.versions.at(-1)!
 
-/** `scenes` 이벤트로 목록이 바뀐 것을 알린다. */
+/** The `scenes` event announces that the list changed. */
 export class SceneService extends EventEmitter {
   private readonly scenes: Map<string, Scene>
   private readonly now: () => number
@@ -66,12 +66,12 @@ export class SceneService extends EventEmitter {
     return { available: this.available, scenes: structuredClone(this.list()) }
   }
 
-  /** 최근에 고친 것부터. */
+  /** Most recently changed first. */
   list(): Scene[] {
     return [...this.scenes.values()].sort((a, b) => last(b).at - last(a).at)
   }
 
-  /** 새 장면이나 새 판을 저장한다. 파일을 다 쓴 뒤에 목록을 바꾸므로 실패해도 앞 판은 그대로다. */
+  /** Saves a new scene or a new version. The list changes only after all files are written, so a failure leaves the previous version intact. */
   save(files: SceneFiles): CliSceneSaved {
     let manifest: SceneManifest
     try {
@@ -106,7 +106,7 @@ export class SceneService extends EventEmitter {
         mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
         writeFileSync(file, Buffer.from(body, 'base64'), { mode: 0o600 })
       }
-      // 목록에 없는 번호의 폴더는 저장하다 만 것이다.
+      // A folder whose number is not in the list is an unfinished save.
       rmSync(dir, { recursive: true, force: true })
       mkdirSync(dirname(dir), { recursive: true, mode: 0o700 })
       renameSync(tmp, dir)
@@ -122,7 +122,7 @@ export class SceneService extends EventEmitter {
     return { scene: structuredClone(scene), n, same: false }
   }
 
-  /** 사용자가 화면에서 지운다. */
+  /** The user deletes it on the screen. */
   delete(name: string): void {
     this.get(name)
     this.o.store.scenes.delete(name)
@@ -131,11 +131,11 @@ export class SceneService extends EventEmitter {
     this.emit('scenes', this.snapshot())
   }
 
-  /** 판의 파일. n이 없으면 가장 최근 판이다. */
+  /** The files of a version. Without n, the most recent version. */
   source(name: string, n?: number): CliSceneSource {
     const scene = this.get(name)
     const v = n === undefined ? last(scene) : scene.versions.find((x) => x.n === n)
-    if (!v) throw new SceneError('not_found', `${name}에 ${n}판이 없다.`)
+    if (!v) throw new SceneError('not_found', `${name} has no version ${n}.`)
     const files: SceneFiles = {}
     const walk = (dir: string, prefix: string) => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -146,12 +146,12 @@ export class SceneService extends EventEmitter {
     try {
       walk(this.folder(name, v.n), '')
     } catch {
-      throw new SceneError('not_found', `${name} ${v.n}판의 파일을 읽을 수 없다.`)
+      throw new SceneError('not_found', `Could not read the files of ${name} version ${v.n}.`)
     }
     return { name, n: v.n, files }
   }
 
-  /** 틀에 넘길 것. 키트는 따로 준다. */
+  /** What is passed to the frame. The kit is given separately. */
   load(name: string, n?: number): SceneSource {
     const src = this.source(name, n)
     const m = checkSceneFiles(src.files)
@@ -173,7 +173,7 @@ export class SceneService extends EventEmitter {
   }
 
   kit(): string {
-    if (!this.available) throw new SceneError('bad_request', '이 Pitter 앱에는 3D 장면 키트가 없다.')
+    if (!this.available) throw new SceneError('bad_request', 'This Pitter app has no 3D scene kit.')
     return readFileSync(join(this.o.kitDir!, 'kit.js'), 'utf8')
   }
 
@@ -184,13 +184,13 @@ export class SceneService extends EventEmitter {
       .filter((f) => f.endsWith('.json'))
       .map((f) => f.slice(0, -5))
     if (!ids.includes(id))
-      throw new SceneError('bad_request', `모르는 장소다: ${id}. 지금 쓸 수 있는 장소: ${ids.join(', ')}`)
+      throw new SceneError('bad_request', `Unknown place: ${id}. Places available now: ${ids.join(', ')}`)
     return JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8')) as PlaceData
   }
 
   private get(name: string): Scene {
     const scene = SceneName.safeParse(name).success ? this.scenes.get(name) : undefined
-    if (!scene) throw new SceneError('not_found', `없는 장면이다: ${name.slice(0, 80)}`)
+    if (!scene) throw new SceneError('not_found', `No such scene: ${name.slice(0, 80)}`)
     return scene
   }
 
@@ -198,12 +198,12 @@ export class SceneService extends EventEmitter {
     return join(this.o.dir, name, String(n))
   }
 
-  /** 목록에서 이미 뺀 파일이라 지우지 못해도 장면에는 영향이 없다. */
+  /** These files are already off the list, so failing to delete them does not affect the scene. */
   private discard(dir: string): void {
     try {
       rmSync(dir, { recursive: true, force: true })
     } catch (e) {
-      this.o.log(`장면 파일을 지우지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
+      this.o.log(`could not delete scene files: ${(e as NodeJS.ErrnoException).code ?? 'unknown error'}`)
     }
   }
 }

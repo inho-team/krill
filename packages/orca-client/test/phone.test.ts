@@ -7,7 +7,7 @@ vi.mock('../src/rpc.js', async (orig) => {
   return {
     ...real,
     ensureClientHome: () => {},
-    // listing은 같은 모듈 안의 callOrca를 부르므로 callOrca를 바꾼다(모양 검사는 진짜 expectShape).
+    // listing calls callOrca inside the same module, so callOrca is replaced (the shape check is the real expectShape).
     callOrca: async (_conn: unknown, method: string, params: Record<string, unknown>, schema: unknown) => {
       calls.push({ method, params })
       const { expectShape } = await import('../src/expect-shape.js')

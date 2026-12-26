@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { screen, startTestServer } from './helpers.js'
 
-test('연결한 화면에서만 기록과 입력 모드를 바꾸고 호스트가 거부하면 구독을 유지한다', async () => {
+test('changes the history and the input mode only on the connected screen, and keeps the subscription when the host refuses', async () => {
   const changeTerminalBuffer = vi.fn(async () => {})
   const { server, auth, fake } = await startTestServer({ changeTerminalBuffer })
   try {

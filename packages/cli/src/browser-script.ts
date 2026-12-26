@@ -16,13 +16,13 @@ import { call, CliError, isWaiting } from './client.js'
 import type { Io } from './run.js'
 
 const FILE = 'script.js'
-/** 동작의 제한 시간에, 쉬던 페이지를 다시 여는 시간까지 더 준다. */
+/** Adds the time to reopen a sleeping page to the time limit of the action. */
 const LOAD_MS = 30_000
 const MARGIN_MS = 45_000
 
 type Timeout = { timeout?: number }
 type Action = { [K in BrowserPageAction['do']]: Omit<Extract<BrowserPageAction, { do: K }>, 'do'> }
-/** 스크립트에 보이는 오류. code로 가릴 수 있다. */
+/** An error visible to the script. It can be told apart by code. */
 class ScriptError extends Error {
   constructor(
     readonly code: string,
@@ -32,7 +32,7 @@ class ScriptError extends Error {
   }
 }
 
-/** 바로 시작하는 동작. 기다렸는지를 기억해 `await`를 빠뜨린 것을 가려낸다. */
+/** An action that starts right away. Remembers whether it was awaited, to catch a missing `await`. */
 class Task<T> implements PromiseLike<T> {
   seen = false
   settled = false
@@ -59,11 +59,11 @@ class Task<T> implements PromiseLike<T> {
 
 const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
 
-/** 스크립트를 이 명령의 프로세스에서 실행한다. 페이지 동작 하나가 서버 호출 하나다. */
+/** Runs the script in the process of this command. One page action is one server call. */
 export async function runScript(io: Io, run: CliBrowserRun, code: string): Promise<0 | 1 | 3> {
   let space = run.space
   const done: string[] = []
-  /** 사용자가 가져갔거나 답을 기다려 멈췄다. 스크립트가 오류를 잡아도 멈춘 것이다. */
+  /** Stopped because the user took over or an answer is awaited. It counts as stopped even if the script catches the error. */
   let stopped = false
   const tasks: { name: string; task: Task<unknown> }[] = []
 
@@ -73,7 +73,7 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
     ms: number,
     pick: (r: CliBrowserResult) => T,
   ): Task<T> => {
-    // 실패했을 때 스크립트의 어느 줄에서 불렀는지 알린다.
+    // On failure, tells which line of the script made the call.
     const here = new Error().stack?.split('\n').filter((l) => l.includes(FILE)) ?? []
     const work = async () => {
       try {
@@ -103,10 +103,10 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
 
   const tell = (page: string, r: BrowserReceipt) => {
     for (const n of r.notes ?? []) io.err(`! ${page}: ${flat(n)}\n`)
-    for (const p of r.popups ?? []) io.err(`! ${page}: 새 페이지가 열렸다: ${p}\n`)
+    for (const p of r.popups ?? []) io.err(`! ${page}: a new page opened: ${p}\n`)
     if (r.dialog)
       io.err(
-        `! ${page}: ${flat(r.dialog.type)} 창이 떴다: ${JSON.stringify(flat(r.dialog.message))}. acceptDialog()나 dismissDialog()로 답한다.\n`,
+        `! ${page}: ${flat(r.dialog.type)} dialog opened: ${JSON.stringify(flat(r.dialog.message))}. Answer with acceptDialog() or dismissDialog().\n`,
       )
   }
 
@@ -177,13 +177,13 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
       )
   }
 
-  /** 서버가 대신 읽으므로, 이 명령도 읽을 수 있는 파일인지 먼저 본다. */
+  /** The server reads the file on behalf of this command, so first checks that this command can read it too. */
   const readable = (p: string) => {
     const file = resolve(io.cwd, p)
     try {
       accessSync(file, constants.R_OK)
     } catch {
-      throw new CliError(`읽을 수 없는 파일이다: ${p}`)
+      throw new CliError(`Cannot read the file: ${p}`)
     }
     return file
   }
@@ -216,7 +216,7 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
     error: print(io.err),
   }
 
-  // 스크립트의 import()에 쓰는 Node 기능이 실험 중이라는 경고는 에이전트가 할 일이 없다. 그것만 뺀다.
+  // The warning that the Node feature behind import() in scripts is experimental gives the agent nothing to do. Only that one is dropped.
   const warn = process.emitWarning
   process.emitWarning = ((w: string | Error, ...rest: []) => {
     if (!String(w).includes('USE_MAIN_CONTEXT_DEFAULT_LOADER')) warn.call(process, w, ...rest)
@@ -227,8 +227,8 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
     io.err(`${text}\n`)
     exit = 1
   }
-  // await 없이 부른 함수의 실패도 스크립트의 실패다.
-  const lost = (e: unknown) => fail(`await 없이 부른 함수가 실패했다.\n${explain(e)}`)
+  // A failure of a function called without await is also a failure of the script.
+  const lost = (e: unknown) => fail(`A function called without await failed.\n${explain(e)}`)
   process.on('unhandledRejection', lost)
   try {
     const head = '(async (space, console) => {'
@@ -241,7 +241,7 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
   } catch (e) {
     fail(explain(e))
   }
-  // 본문이 끝났는데 아직 돌고 있거나 이제 시작하는 동작은, 그것을 부른 함수 앞에 await가 없는 것이다.
+  // If an action is still running or only starting after the body ended, the function that called it is missing an await.
   const late = new Set(tasks.filter((t) => t.task.seen && !t.task.settled))
   for (let i = 0; i < tasks.length; i++) {
     const { name, task } = tasks[i]!
@@ -249,32 +249,32 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
       () => undefined,
       (e: unknown) => ({ e }),
     )
-    // 이 동작을 기다리던 함수가 다음 동작을 시작할 틈을 준다.
+    // Gives the function that waited for this action a chance to start the next one.
     const before = tasks.length
     await new Promise((r) => setImmediate(r))
     for (const t of tasks.slice(before)) late.add(t)
     if (task.seen) continue
-    if (error) fail(`${name} 앞에 await가 없고, 실패했다.\n${explain(error.e)}`)
-    else io.err(`! ${name} 앞에 await가 없다. 다음 줄이 이 동작보다 먼저 실행될 수 있다.\n`)
+    if (error) fail(`${name} is missing await, and it failed.\n${explain(error.e)}`)
+    else io.err(`! ${name} is missing await. The next line may run before this action.\n`)
   }
   if (late.size)
     io.err(
-      `! 스크립트 본문이 끝난 뒤에도 동작이 남아 있었다(${[...late].map((t) => t.name).join(', ')}). 이 동작을 부른 함수 앞에 await를 붙인다. forEach 대신 for…of를 쓴다.\n`,
+      `! Actions were still running after the script body ended (${[...late].map((t) => t.name).join(', ')}). Put await before the function that called them. Use for…of instead of forEach.\n`,
     )
   process.emitWarning = warn
   process.off('unhandledRejection', lost)
   io.out(statusLine(space))
   if (!stopped) return exit
-  const last = done.length ? `(마지막: ${done.at(-1)})` : ''
+  const last = done.length ? ` (last: ${done.at(-1)})` : ''
   io.err(
-    `! 제어권이 바뀌어 멈췄다. 끝난 동작 ${done.length}개${last}. pitter browser wait ${space.id}로 기다린 뒤 snapshot부터 다시 한다.\n`,
+    `! Stopped because control changed. Actions finished: ${done.length}${last}. Wait with pitter browser wait ${space.id}, then start again from snapshot.\n`,
   )
   return 3
 }
 
-/** 오류에서 스크립트에 관한 줄만 남긴다. */
+/** Keeps only the lines of the error that concern the script. */
 function explain(e: unknown): string {
-  if (!(e instanceof Error)) return `스크립트가 던진 값: ${String(e)}`
+  if (!(e instanceof Error)) return `The script threw a value: ${String(e)}`
   const lines = (e.stack ?? `${e.name}: ${e.message}`).split('\n')
   return lines.filter((l) => !/^\s+at /.test(l) || l.includes(FILE)).join('\n')
 }

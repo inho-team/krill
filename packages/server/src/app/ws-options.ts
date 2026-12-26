@@ -32,9 +32,9 @@ export type WsOptions = {
   hosts: HostsService
   relay: TerminalRelay
   terminals: Terminals
-  /** 저장한 서버의 SSH 터미널. */
+  /** SSH terminals of saved servers. */
   connections?: SshTerminals
-  /** 저장한 서버와 주고받는 전송. */
+  /** Transfers to and from saved servers. */
   transfers?: Transfers
   agents: AgentRelay
   watcher: AgentStatusWatcher
@@ -45,26 +45,26 @@ export type WsOptions = {
   tickets: TicketsService
   notes: NotesService
   workflows: WorkflowsService
-  /** 기기 칸. 있으면 /api/v1/device-ws도 받는다. */
+  /** Device pane. When present, /api/v1/device-ws is accepted too. */
   devices?: DeviceService
-  /** 알림기('alert' 이벤트). 화면에 그대로 전한다. */
+  /** The alerter ('alert' events). Passed to the screen as is. */
   alerts?: EventEmitter
-  /** 브라우저 탭과 공간. 기기에는 공간만 보낸다. */
+  /** Browser tabs and spaces. Devices are sent only the spaces. */
   browser?: BrowserService
-  /** 앱 조작의 카드와 허용. */
+  /** App control cards and permissions. */
   computer?: ComputerControl
-  /** 영상 작업. */
+  /** Video jobs. */
   video?: VideoService
   scenes?: SceneService
-  /** 지식. 바뀌었다는 것과 개수만 보낸다. */
+  /** Knowledge. Sends only that it changed, and the counts. */
   knowledge?: KnowledgeService
-  /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
+  /** Screens of agent spaces. When present, /api/v1/browser-ws is accepted too. */
   screens?: BrowserScreens
-  /** 기기의 krill 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
+  /** krill daemons on devices. /api/v1/screen-ws attaches to their screens. */
   daemons: DaemonLinks
   deps: OrcaDeps
   files: HeldFiles
-  /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
+  /** Who sent the upgrade request. undefined means 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
   allowedOrigins: () => string[]
   log: (line: string) => void

@@ -1,10 +1,10 @@
 use super::*;
 
-/// 붓질과 표면 마감에 쓰는 밑그림과 지도, 화면 크기에 맞춘 측정 반경을 묶는다.
+/// Groups the underdrawing, maps and measuring radius fitted to the screen size that strokes and surface finishing use.
 pub(super) struct Underpaint<'a> {
-    /// 붓질하기 전에 칠한 색면
+    /// Color planes painted before the strokes
     pub(super) base: &'a Pixmap,
-    /// 출력 크기에 맞춘 원본 밑그림
+    /// Original underdrawing fitted to the output size
     pub(super) layer: &'a Pixmap,
     pub(super) regions: Option<&'a Pixmap>,
     pub(super) normals: Option<&'a Pixmap>,
@@ -22,7 +22,7 @@ pub(super) struct Underpaint<'a> {
 }
 
 impl Canvas<'_> {
-    /// 밑그림의 명도 변화 edge와 명도 luma를 따라 화풍에 맞는 붓 자국 under.count개를 얹는다.
+    /// Lays down under.count brush marks that suit the style, following the brightness change edge and brightness luma of the underdrawing.
     pub(super) fn strokes(
         &mut self,
         under: &Underpaint,
@@ -294,7 +294,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 얼굴 지도가 있으면 붓질 뒤 니트의 실과 눈, 피부의 세부를 밑그림에서 되살린다.
+    /// With a face map, restores the knit yarn and the eye and skin details from the underdrawing after the strokes.
     pub(super) fn facial_surface(&mut self, under: &Underpaint) {
         let &Underpaint {
             base,

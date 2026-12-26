@@ -19,7 +19,7 @@ vi.mock('../src/rpc.js', async (orig) => {
 const { orcaEmulator, EMULATOR_ATTACH_RPC_TIMEOUT_MS } = await import('../src/emulator.js')
 
 test('attach waits as long as orca boots a device', async () => {
-  // orca는 꺼진 AVD를 켜고 부팅 완료까지 attach 안에서 기다린다(최대 180초). 기본 RPC 한도 15초로는 모자란다.
+  // orca starts a stopped AVD and waits for the boot to finish inside attach (up to 180 seconds). The default RPC limit of 15 seconds is not enough.
   expect(EMULATOR_ATTACH_RPC_TIMEOUT_MS).toBe(240_000)
   await orcaEmulator.attach({} as never, { device: 'U1', backend: 'ios' })
   await orcaEmulator.attach({} as never, { device: 'U1', backend: 'ios', timeoutMs: 5_000 })

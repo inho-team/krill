@@ -11,7 +11,7 @@ const approval = (id: string, state: 'pending' | 'resolved' = 'pending', revisio
   id,
   revision,
   kind: 'approval',
-  approval: { title: 'git push', options: [{ id: 'ok', label: '허용', intent: 'allow' }], state },
+  approval: { title: 'git push', options: [{ id: 'ok', label: 'Allow', intent: 'allow' }], state },
 })
 const session = (sessionId: string, more: Partial<AgentSummary> = {}): AgentSummary => ({
   hostId: 'h',
@@ -46,7 +46,7 @@ function setup() {
 }
 const ids = (asks: PendingAsk[] | undefined) => asks?.map((a) => `${a.sessionId}/${a.item.id}`)
 
-test('보는 화면이 있을 때만 답이 필요한 세션을 구독하고 기다리는 항목만 준다', async () => {
+test('subscribes to sessions that need an answer only while a screen is watching, and gives only the waiting items', async () => {
   const t = setup()
   t.set([session('a')])
   expect(t.fake.agentStreams).toHaveLength(0)
@@ -55,12 +55,12 @@ test('보는 화면이 있을 때만 답이 필요한 세션을 구독하고 기
   expect(t.got).toEqual([[]])
   const { sink } = t.fake.agentStreams[0]!
   sink.onPage({
-    items: [{ id: 'u', revision: 1, kind: 'user', text: '해 줘' }, approval('old', 'resolved'), approval('p')],
+    items: [{ id: 'u', revision: 1, kind: 'user', text: 'please do it' }, approval('old', 'resolved'), approval('p')],
     fence: 3,
     working: true,
   })
   expect(ids(t.got.at(-1))).toEqual(['a/p'])
-  // 화면이 채팅에 붙지 않아도 답할 때 쓸 fence를 안다.
+  // The fence to use for the answer is known even when no screen is attached to the chat.
   expect(t.relay.state('h', 'a').fence).toBe(3)
   const n = t.got.length
   sink.onBatch({ items: [{ id: 'x', revision: 1, kind: 'assistant', text: '…' }], removed: [] })
@@ -71,7 +71,7 @@ test('보는 화면이 있을 때만 답이 필요한 세션을 구독하고 기
   expect(t.fake.agentStreams[0]!.closed).toBe(true)
 })
 
-test('답이 끝난 세션과 터미널 에이전트는 구독하지 않는다', async () => {
+test('does not subscribe to answered sessions or terminal agents', async () => {
   const t = setup()
   t.asks.watch((a) => t.got.push(a))
   t.set([session('a'), session('term', { terminalId: 'term' }), session('b', { status: 'working' })])
@@ -83,7 +83,7 @@ test('답이 끝난 세션과 터미널 에이전트는 구독하지 않는다',
   expect(t.fake.agentStreams[0]!.closed).toBe(true)
 })
 
-test('구독이 끊기면 목록에서 빼고 다시 붙는다. 둘째 화면은 지금 목록을 바로 받는다', async () => {
+test('drops a session from the list when its subscription breaks and attaches again; a second screen gets the current list at once', async () => {
   vi.useFakeTimers()
   const t = setup()
   t.set([session('a')])

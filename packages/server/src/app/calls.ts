@@ -3,15 +3,15 @@ import { appendCalls, calledTargets, type Member, type TeamsSnapshot } from '@pi
 type Place = { hostId: string; worktreeId: string }
 type Context = {
   people: Pick<TeamsSnapshot, 'teams' | 'members'>
-  /** 지금 말하는 채팅. */
+  /** The chat that is speaking now. */
   self?: { hostId: string; sessionId: string }
-  /** 팀에 기본 스페이스가 없을 때 새 채팅을 열 곳. */
+  /** Where to open a new chat when the team has no default space. */
   place?: Place | undefined
-  /** 묶인 세션이 아직 열려 있는가. */
+  /** Whether the tied session is still open. */
   open(hostId: string, sessionId: string): boolean
 }
 
-/** 사용자가 @로 부른 팀과 팀원에게 말을 걸 방법을 글 끝에 붙인다. 부른 대상이 없으면 글 그대로다. */
+/** Adds to the end of the text how to talk to the teams and members the user called with @. With no one called, the text is unchanged. */
 export function withCalls(text: string, c: Context): string {
   const targets = calledTargets(text, c.people)
   if (!targets.length) return text

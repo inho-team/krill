@@ -1,218 +1,229 @@
-# Pitter 잔여 업무 장부
+# Pitter remaining work ledger
 
-- 날짜: 2026-12-24
-- 결정: Pitter는 orca로 옮기지 않고 독립 제품으로 계속 만든다(사용자 결정)
-- 목적: 여러 세션에 흩어진 일을 한 세션이 이어받는다. 끝나면 이 표를 고친다
-- 관련: [장기 로드맵](../specs/2026-12-23-krill-roadmap.md), [모바일 앱 설계](../specs/2026-12-23-pitter-mobile-app-design.md), [내부 이름 변경](../specs/2026-12-24-pitter-internal-rename-design.md)
+- Date: 2026-12-24
+- Decision: Pitter is not moved into orca and continues as an independent product (user decision)
+- Purpose: one session takes over work scattered over several sessions. When something is finished, update this table
+- Related: [long-term roadmap](../specs/2026-12-23-krill-roadmap.md), [mobile app design](../specs/2026-12-23-pitter-mobile-app-design.md), [internal rename](../specs/2026-12-24-pitter-internal-rename-design.md)
 
-## 1. 화면 요청 25건
+## 1. 25 screen requests
 
-사용자가 비서 채팅에서 요청했고 조사와 설계만 끝난 상태로 넘어왔다. 번호는 요청 순서다.
+The user requested these in the assistant chat, and they were handed over with only research and design done. The numbers are in the order requested.
 
-### 첫째 묶음: 매일 불편한 것과 화면 틀
+### First bundle: daily annoyances and the screen frame
 
-| 번호 | 할 일 | 정한 방법 | 상태 |
+| No. | To do | Decided method | Status |
 | --- | --- | --- | --- |
-| 6 | 앱 화면 전체가 위로 밀리는 결함 | 끝난 도구 줄의 숨은 글자가 채팅 영역을 벗어나지 않게 한다 | 병합(#124) |
-| 13 | 작성창 높이 | 두 줄에서 시작해 글에 맞춰 늘리고 창 높이의 40%쯤에서 멈춘다. 보내면 줄인다 | 병합(#124) |
-| 3 | 보낸 그림 미리보기 | `files.readChatImage`로 읽는다. 그 채팅에 붙은 그림만 허용하고 실패하면 파일 이름을 보인다 | 병합(#124) |
-| 2 | 새 탭 메뉴가 비는 문제 | 워크트리를 메뉴에서 고르게 한다. 대기 중인 채팅도 최근 순서로 보인다. 에이전트 목록 조회 실패는 다시 시도한다 | 병합(#124) |
-| 7 | 비서 화면의 선택 구역 삭제 | 구역과 대상 정보를 메시지 앞에 붙이는 코드를 지운다. 옛 메시지에서 숨기는 코드는 남긴다 | 병합(#124) |
-| 4 | 대기열 단추를 아이콘만 | 툴팁과 접근성 이름을 둔다. `이어 보내기`, `저장`, `취소`와 폰 메뉴는 글자를 남긴다 | 병합(#124) |
-| 5 | 대기 메시지 순서 바꾸기 | `agentSession.queuedMessageMove`를 쓴다. 끌기와 ↑·↓ 키를 지원한다 | 병합(#124) |
-| 18 | 좌우 패널 접기 | 탭 줄 양 끝의 단추. 폭과 접힘을 기기에 저장한다. 맥은 ⌘B·⌘L, 터미널 입력 중에는 터미널이 먼저다 | 병합(`588bd0b`). ⌘B·⌘L은 설정 이식에서 넣는 중 |
-| 19 | 탭 모양 | 활성 탭은 둥근 배경, 넘치면 가로 스크롤, 닫기 단추는 활성·호버·포커스에만, 가운데 단추로 닫기 | 병합(`28ef79b`) |
-| 9 | 탭 줄의 두 아이콘 정리 | 분할은 터미널 탭의 우클릭 메뉴로, 점 세 개는 탭이 넘칠 때만 | 병합(`77b7354`) |
-| 20 | 오른쪽 패널 탭을 아이콘으로 | 티켓·파일·브랜치 아이콘과 개수. 이름은 툴팁과 접근성 이름에 둔다 | 병합(`588bd0b`) |
-| 21 | 앱 레일 삭제 | 설정과 확인 필요 진입점을 상태 줄로 옮긴 뒤 지운다 | 하지 않음. 왼쪽 아이콘 줄을 유지하기로 했다(사용자 결정). 12-26에 여섯 개(채널, Bots, 연결, 확인 필요, 빠른 이동, 설정)만 남기고 작업 화면은 탭으로, 폰 접속은 상태 줄로 옮겼다 |
-| 22 | 버전 위치 | 상태 줄의 `Pitter v…`를 지우고 왼쪽 위 아이콘 옆에 버전만 둔다. 브라우저에서는 숨긴다 | 병합(`20bc628`) |
+| 6 | The whole app screen shifts upward (defect) | Keep the hidden text of finished tool rows from leaving the chat area | Merged (#124) |
+| 13 | Composer height | Start at two lines, grow with the text and stop at about 40% of the window height. Shrink after sending | Merged (#124) |
+| 3 | Preview of sent images | Read with `files.readChatImage`. Allow only images attached to that chat, and show the file name on failure | Merged (#124) |
+| 2 | New tab menu comes up empty | Let the worktree be picked in the menu. Show waiting chats too, most recent first. Retry when the agent list fails to load | Merged (#124) |
+| 7 | Remove the selection area on the assistant screen | Delete the code that puts the area and target information before the message. Keep the code that hides it in old messages | Merged (#124) |
+| 4 | Queue buttons as icons only | Provide tooltips and accessible names. `Resume sending`, `Save`, `Cancel` and the phone menu keep their text | Merged (#124) |
+| 5 | Reordering queued messages | Use `agentSession.queuedMessageMove`. Support dragging and the ↑ and ↓ keys | Merged (#124) |
+| 18 | Collapse the left and right panels | Buttons at both ends of the tab bar. Width and collapse are stored on the device. On the Mac ⌘B and ⌘L; while typing in a terminal, the terminal comes first | Merged (`588bd0b`). ⌘B and ⌘L are being added in the settings port |
+| 19 | Tab shape | The active tab has a rounded background, overflow scrolls sideways, the close button shows only when active, hovered or focused, and the middle button closes | Merged (`28ef79b`) |
+| 9 | Clean up the two icons in the tab bar | Splitting moves to the right-click menu of terminal tabs, and the three dots appear only when tabs overflow | Merged (`77b7354`) |
+| 20 | Right panel tabs as icons | Ticket, file and branch icons with counts. Names go in tooltips and accessible names | Merged (`588bd0b`) |
+| 21 | Remove the app rail | Remove it after moving the settings and "Needs you" entry points to the status bar | Not done. The left icon rail stays (user decision). On 12-26 only six were left (channels, Bots, connections, needs you, quick jump, settings), work screens moved to tabs, and phone access to the status bar |
+| 22 | Version location | Remove `Pitter v…` from the status bar and put only the version next to the icon at the top left. Hidden in browsers | Merged (`20bc628`) |
 
-### 둘째 묶음: 화면 정리와 입력 도움
+### Second bundle: tidying screens and input help
 
-| 번호 | 할 일 | 정한 방법 | 상태 |
+| No. | To do | Decided method | Status |
 | --- | --- | --- | --- |
-| 25 | 워크트리 부모·자식 트리 | orca에 기록된 관계만 쓴다. 다른 저장소의 자식도 부모 아래에 한 번만 보인다 | 병합(#123) |
-| 24 | 파일 트리 | 24px 행, 안내선, 형식 아이콘, Git 색, 무시 항목 구분, 필터, 화살표 키 | 병합(#126). 행은 26px로 두었다. 빈 중간 폴더 합치기와 끌어서 옮기기는 넣지 않았다 |
-| 23 | 오른쪽 아래 상태 줄 | 절전 방지 → 리소스 → 포트 → 에이전트 업데이트(있을 때만) → Pitter 새 버전(있을 때만) → 원격 기기. 확인 필요와 설정은 왼쪽 아이콘 줄에 남긴다 | 병합(#127). 기기 연결 해제와 원격 포트를 이 컴퓨터에서 여는 일은 넣지 않았다 |
-| 1 | `/` 스킬과 명령 목록 | `agentSession.commands` 목록을 검색해 고른다 | 터미널·채팅 세션이 `feat/orca-ui`에서 구현 중 |
-| 11 | 다음 메시지 추천 | orca의 추천을 옅게 보이고 Tab으로 넣기만 한다. 끄는 설정을 둔다 | 터미널·채팅 세션이 `feat/orca-ui`에서 구현 중 |
-| 15 | 작업 중 표시와 새 메시지 구분선 | 시작 시각이 있을 때만 경과 시간을 보인다. 읽은 지점은 기기에 저장한다 | 터미널·채팅 세션이 `feat/orca-ui`에서 구현 중 |
-| 8 | 비서를 기본 Bot으로 | 1단계만. 목록 맨 위에 넣고 기존 대화를 그대로 연다 | 1단계 병합(#125). 2단계는 설정과 새 대화가 #194, 팀·티켓·워크플로우는 [설계 초안](../specs/2026-12-25-pitter-assistant-as-bot-design.md), 맡은 일 분리와 고르기는 `feat/assistant-work` |
-| 10 | 사용량 카드 정렬 | 주간은 왼쪽, 5시간은 오른쪽. 한도가 없어도 자리를 둔다 | 병합(#129). 월간 한도는 주간이 없는 요금제에서 왼쪽 자리를 쓴다 |
-| 12 | 시뮬레이터 창 | 이 컴퓨터의 기기만 보인다. SDK가 없으면 한국어 설치 안내를 보인다 | 병합(`77b7354`) |
-| 16 | 새 팀 창 | 이름을 필수로 표시하고 나머지는 추가 설정으로 접는다. 라벨 동작은 #118에서 고친다 | 병합(`77b7354`) |
-| 17 | 글꼴 설정 | UI·채팅·터미널·편집기별 글꼴과 크기. 기기별로 저장하고 기본값으로 되돌릴 수 있다 | 설정 이식 세션이 진행 중 |
+| 25 | Parent and child tree of worktrees | Use only relationships recorded in orca. Children in another repository also appear only once, under the parent | Merged (#123) |
+| 24 | File tree | 24px rows, guide lines, type icons, Git colors, distinguishing ignored items, filter, arrow keys | Merged (#126). Rows were set to 26px. Joining empty middle folders and moving by drag were not included |
+| 23 | Status bar at the lower right | Keep awake → resources → ports → agent updates (only when present) → new Pitter version (only when present) → remote devices. "Needs you" and settings stay in the left icon rail | Merged (#127). Disconnecting devices and opening remote ports on this computer were not included |
+| 1 | List of `/` skills and commands | Search and pick from the `agentSession.commands` list | Being implemented by the terminal and chat session in `feat/orca-ui` |
+| 11 | Suggesting the next message | Show orca's suggestion faintly and only insert it with Tab. Provide a setting to turn it off | Being implemented by the terminal and chat session in `feat/orca-ui` |
+| 15 | Working indicator and new message divider | Show elapsed time only when there is a start time. The read position is stored on the device | Being implemented by the terminal and chat session in `feat/orca-ui` |
+| 8 | The assistant as a default Bot | Stage 1 only. Put it at the top of the list and open the existing conversation as is | Stage 1 merged (#125). For stage 2, settings and new conversation are #194, teams, tickets and workflows are in the [design draft](../specs/2026-12-25-pitter-assistant-as-bot-design.md), and separating assigned work and choosing are `feat/assistant-work` |
+| 10 | Alignment of the usage card | Weekly on the left, 5-hour on the right. The place stays even without a limit | Merged (#129). A monthly limit uses the left place on plans without a weekly one |
+| 12 | Simulator window | Show only devices of this computer. Without the SDK, show installation guidance in Korean | Merged (`77b7354`) |
+| 16 | New team window | Mark the name as required and fold the rest into more settings. Label behavior is fixed in #118 | Merged (`77b7354`) |
+| 17 | Font settings | Font and size for UI, chat, terminal and editor. Stored per device and can be reset to defaults | In progress in the settings port session |
 
-### 셋째 묶음: 새 기능
+### Third bundle: new features
 
-| 번호 | 할 일 | 정한 방법 | 상태 |
+| No. | To do | Decided method | Status |
 | --- | --- | --- | --- |
-| 14 | 로그 보기 | Android·iOS·웹·Pitter 앱 로그를 한 탭에서 고른다. 파일로 저장하지 않는다 | 병합(#128). iOS는 켜진 시뮬레이터, 웹은 Electron에서 확인했다. Android는 이 맥에 SDK가 없어 실제 기기로 확인하지 못했다. 폰에서도 본다(사용자 결정 2026-12-25, 아래 `모바일 앱 로그 보기`) |
+| 14 | Log viewer | Pick Android, iOS, web and Pitter app logs in one tab. Not saved to files | Merged (#128). iOS was checked with a running simulator and web in Electron. Android could not be checked on a real device because this Mac has no SDK. The phone can view them too (user decision 2026-12-25, `Mobile app log viewer` below) |
 
-## 2. 이어받은 다른 일
+## 2. Other work taken over
 
-| 일 | 상태 | 막힌 곳 |
+| Work | Status | Blocked by |
 | --- | --- | --- |
-| 화면 명세 결함 19건(#118) | 병합 | 없음 |
-| 모바일 업데이트 받기와 서명(#121) | 병합 | 실제 배포는 사용자의 Expo 로그인이 필요하다 |
-| 이 Mac의 설치본 교체 | 2026-12-26에 `b26b250a`(#248)로 교체했다. 표시 버전은 0.5.0 그대로다 | 없음 |
-| 0.4.1 공증과 공개 | 서명본 보관 중 | 사용자가 Apple 앱 전용 암호를 입력해야 한다 |
-| 내부 이름 변경 D(데몬·화면 앱) | 시작 전 | C가 든 설치본을 써 본 뒤 시작한다. Mac mini의 화면 기록 권한은 사용자가 다시 허용한다 |
-| M5 빠른 이동(⌘K) | 병합(#130), 폰은 병합(#149) | 폰은 첫 화면의 돋보기로 열어 대화·Bot·워크트리·터미널·티켓·동작을 찾는다(받아 둔 목록에서만 찾는다). 단축키 바꾸기는 설정 이식 세션의 표에 `빠른 이동`을 더해야 한다 |
-| M6 팀원 메인 세션([설계](../specs/2026-12-25-pitter-bot-main-session-design.md)) | 구현(`feat/bot-main-session`) | #194와 `feat/assistant-work` 병합. iOS 시뮬레이터에서 확인했고 실제 orca, 웹 화면, Android는 확인하지 못했다 |
-| 일 맡기기를 orca `orchestration` 수준으로([계획](2026-12-25-pitter-orchestration-parity.md)) | O1 병합(#153), 맥북·맥미니 확인([결과](../../analysis/51-o1-task-stop.md)) | 설치본 교체는 사용자 승인 뒤. 파일서버는 에이전트 로그인이 필요하다. O2 설계는 O1을 써 본 뒤 |
-| 모바일 앱 A1 답하기와 대화 | 병합(#132) | iOS 시뮬레이터에서 확인했다. Android는 이 맥에 SDK가 없어 확인하지 못했다. 답 안의 그림은 A1e에서 넣었다. 입력칸의 음성은 시스템 자판의 받아쓰기로 쓴다. 컴퓨터의 orca 받아쓰기를 쓰려면 녹음 모듈을 더해 앱을 다시 빌드해야 해서 사용자가 정한다 |
-| 모바일 앱 A1b 대화 설정과 기다리는 말 | 병합(#139) | 대화마다 모델·추론 강도·권한을 고른다(전체 허용은 한 번 더 묻고, 컴퓨터가 받아들인 값만 고른 것으로 보인다). 기다리는 말을 고치고 순서를 바꾼다(컴퓨터의 orca가 알 때만). 새로 맡길 때 고르는 것은 A1d에서 넣었다 |
-| 모바일 앱 A1c 첨부 | 병합(#140) | 사진첩의 사진과 파일을 골라 말에 붙여 보낸다(하나 50MB, 20개, 합쳐 64MB. HEIC는 JPEG로 받는다). 보낸 그림을 대화에서 작게 보고 눌러 크게 본다. 고른 파일은 폰에 남기지 않아 화면을 떠나면 사라진다. 카메라로 바로 찍기는 없다 |
-| 모바일 앱 A1d 새로 맡길 때 고르기 | 병합(#145) | 새로 맡기기에서 모델·추론 강도·권한을 고르고(전체 허용은 한 번 더 묻는다) 사진과 파일을 붙여 시작한다. 고르지 않으면 컴퓨터의 기본값과 Bot에 정해 둔 모델을 쓴다. 비서에게는 파일만 붙인다. 열린 대화에 이어 말할 때는 파일을 넘기지 않아 빼라고 안내한다 |
-| 모바일 앱 A1e 답 안의 그림 | 병합(#150) | 에이전트가 그린 그림을 대화 안에서 본다(내용에 맞춘 높이, 새로 고침, 크게 보기, 화면 밝기에 맞춘 색). 그림은 격리한 WebView에 띄워 다른 곳으로 옮겨 가거나 창을 열지 못하고, 링크는 주소를 보이고 물은 뒤에 연다. 로컬 그림이 든 그림은 스크립트가 돌지 않는다. 문서는 서버가 만든다(`visual-page`) |
-| 모바일 앱 A2 터미널 | 병합(#133) | 터미널 열기·만들기·끝내기, 키 줄, 글자 크기, 붙여 넣기, 글 복사를 iOS 시뮬레이터에서 확인했다. Android는 번들만 묶어 보았다. 태블릿, 실제 기기, 실제 orca에 붙인 확인이 남았다 |
-| 모바일 앱 A3 파일 | 병합(#134) | 목록, 이름·내용 찾기, 글·코드(줄 고르기, 복사, 대화로 보내기), 이미지·PDF·영상, 다른 앱으로 넘기기. 목록의 바뀜 표시와 크기는 A4에서 Git 상태와 함께 넣는다. Android는 PDF를 다른 앱으로 넘기고 이미지 확대가 없다 |
-| 모바일 앱 A4a 변경과 커밋 | 병합(#135) | 변경 목록, 담기·빼기, 비교 보기, 커밋 전 확인(담은 파일, 보낼 브랜치, 일부만 담긴 파일), 커밋 뒤 해시·파일·push 여부, Pull·Push. 커밋과 push는 따로 보내 push만 실패한 것을 구분한다 |
-| 모바일 앱 A4b 편집 | 병합(#136) | 글 파일을 고쳐 저장한다(20만 자까지). 그 사이 컴퓨터에서 바뀌었으면 쓰지 않고, 겹치지 않으면 합친 결과를 누가 더한 줄인지와 함께 보인 뒤 저장한다. 겹치면 두 내용을 견줘 보이고 덮어쓰기 전에 사라질 줄을 적는다. 쓰던 글은 폰에 남는다. 합치기는 앱이 줄 단위로 한다(서버에는 없다) |
-| 모바일 앱 A4c 기록과 브랜치 | 병합(#137) | 커밋 기록(50개씩), 브랜치 바꾸기와 새로 만들기, 파일 목록의 바뀜 표시 |
-| 모바일 앱 A4d 충돌과 버리기 | 병합(#138) | 충돌 파일을 열어 고친 뒤 해결함으로 둔다(충돌 표시가 남았으면 막고, 그래도 넘길지 묻는다). 멈춘 merge·rebase를 이어 하거나 그만둔다. 비교 화면에서 파일 하나의 변경을 버린다(확인하는 사이 바뀌었으면 버리지 않는다). 여러 파일을 한꺼번에 버리기는 없다 |
-| 모바일 앱 A8a 티켓 | 병합(#142) | 티켓을 열어 상태와 맡은 Bot을 바꾸고, 고치고, 지우고, 새로 만든다. 맡은 Bot에게 티켓 내용을 넣어 새로 맡기기를 연다. 순서 바꾸기는 없다 |
-| 모바일 앱 A8b 워크트리 | 병합(#143) | 스페이스 탭에서 저장소에 새 워크트리를 만든다(이름, 기준 브랜치 찾기). 답을 못 받으면 같은 요청으로 만들었는지 확인한다. 워크트리 화면에서 지우되, 커밋하지 않은 변경처럼 사라지는 것이 있으면 폰에서는 지우지 않고 컴퓨터에서 지우라고 안내한다 |
-| 모바일 앱 A8c Bot과 팀 | 병합(#148) | 폰 설정에서 Bot을 만들고 고치고 지운다(이름, 역할, 색, 에이전트, 모델, 말투, 보고, 막히면, 특징, 지시문, 팀). 팀을 만들고 고치고 지운다(이름, 색, 맡는 일, 팀원, 팀장). 팀장을 팀에서 빼면 팀장이 없어진다. 일하는 방식 고치기와 Bot 메모리는 없다 |
-| 모바일 앱의 Slack 구조와 채널 | 구현 | 탭을 홈·DM·활동·더보기로 바꾸고 채널을 연다. 스페이스·컴퓨터·티켓은 더보기에 있다. 화면은 iOS 시뮬레이터에서 시험용 서버로, 채널 받기·만들기·말 올리기는 실제 서버 코드로 확인했다. Android는 확인하지 못했다. 채널 만들기와 설정은 컴퓨터에서만 한다 |
-| 모바일 앱 A5a 알림 받기 | 병합(#174), 키 대기 | Expo 중계 없이 FCM과 APNs에 서버가 직접 보낸다(사용자 결정 2026-12-25). 폰 설정에서 켜고 시험 알림을 보내며, 알림을 누르면 그 대화·실행·브라우저 공간이 열린다. 종류와 Bot 이름만 보내고 대화 제목, 질문, 명령은 보내지 않는다. 사용자가 [키를 발급해 컴퓨터에 두어야](../../phone-notifications.md) 실제 폰에 간다. 실제 APNs와 FCM, Android는 확인하지 못했다 |
-| 모바일 앱 A5b 알림에서 답하기 | 보류(사용자 결정 2026-12-25) | 알림에는 질문과 명령을 싣지 않으므로 내용을 못 본 채 허용하게 된다. 한다면 폰이 컴퓨터에서 질문을 직접 받아 보여 주는 방식으로 따로 설계한다. 서버가 HTTP로 답을 받고, 이미 끝난 질문이면 거절해야 한다. 허용에는 폰의 잠금 해제를 요구한다 |
-| 모바일 앱 A7a 관리 화면 | 병합(#147) | 폰 설정에서 PIN으로 관리 잠금을 풀고(틀린 횟수, 잠김, PIN 없음 안내) 접속 상태와 등록한 기기를 본다. 다른 기기의 등록을 해제하고, 새 기기 등록 코드를 만들고, 다시 잠근다. 푼 잠금은 폰에 남기지 않는다. 접속 켜고 끄기와 Cloudflare 설정은 없다 |
-| 모바일 앱 A7b 앱 잠금 | 병합(#158) | 폰 설정에서 앱 잠금을 켜면 앱을 열 때, 1분 넘게 떠났다 돌아올 때, 관리 화면에 들어갈 때 폰의 Face ID·지문·암호를 묻는다(사용자 결정 2026-12-25). 켜 둔 동안에는 앱 전환 화면에도 내용을 덮는다. 폰을 든 사람을 막는 것이고 서버의 PIN을 대신하지 않는다. 폰에서 PIN 정하기는 하지 않는다. iOS 시뮬레이터에서 Face ID로 확인했고, 1분 뒤 다시 잠기는 것은 단위 시험으로만 확인했다 |
-| 모바일 앱 로그 보기 | 병합(#158) | 폰 설정의 `로그 보기`에서 Pitter와 켜진 시뮬레이터의 최근 로그를 본다(수준 고르기, 찾기, 멈춤, 비우기). 서버가 등록한 폰에 `logs/read`를 연다(사용자 결정 2026-12-25). 내 브라우저 탭의 로그는 폰에 주지 않는다. 시뮬레이터 로그는 시험용 서버에 기기가 없어 확인하지 못했다 |
-| 모바일 앱 A6a 잠자기 막기 | 병합(#146) | 폰 설정에서 연결한 컴퓨터의 절전 방지를 보고 바꾼다(늘, 에이전트가 일하는 동안, 막지 않기, 화면도 켜 두기). 서버에 `/api/v1/awake`를 더했고 데스크톱 앱이 띄운 서버에서만 된다. 다른 컴퓨터(등록한 기기)의 잠자기는 다루지 않는다 |
-| 모바일 앱 A6b 컴퓨터 화면 | 병합(#151) | 더보기 > 컴퓨터의 `화면 보기`로 그 컴퓨터의 화면을 보고 조작한다. 한 손가락 탭은 클릭, 끌기는 끌기, 길게 누르면 오른쪽 클릭, 두 손가락을 나란히 밀면 스크롤, 벌리면 확대다. 자판을 열어 글을 넣고(한글 조합 포함) ⌘⌃⌥⇧를 한 번 눌러 조합한다. 조작 권한이 없으면 보기만 된다고 알린다. iOS 시뮬레이터에서 시험용 화면으로 확인했다. 두 손가락 손짓은 단위 시험으로만, 실제 컴퓨터 화면과 Android는 확인하지 못했다 |
-| 모바일 앱 A6c 시뮬레이터 | 병합(#159) | 더보기 > 컴퓨터의 `시뮬레이터`에서 그 컴퓨터의 iOS 시뮬레이터와 Android 에뮬레이터를 골라 화면을 보고 조작한다(터치, 홈·뒤로·잠금·회전, 자판과 한글). 서버는 바꾸지 않았다. iOS 시뮬레이터에서 시험용 기기(JPEG 화면)로 확인했다. Android 에뮬레이터 화면(H.264)과 실제 orca의 기기는 확인하지 못했다. 기기 끄기는 없다 |
-| 모바일 앱 A6d 브라우저 공간 | 병합(#161) | 더보기 > `브라우저`, 활동 탭, 대화 아래의 단추에서 에이전트가 쓰는 브라우저를 실시간으로 본다. 이어받아 손가락·자판·붙여넣기·주소로 조작하고 돌려준다(그 사이트의 로그인을 저장할지 고른다). 이어받기·로그인·권한 부탁에 답하고, 페이지의 확인 창·목록·날짜는 폰에서 고른다. 파일 올리기와 글을 적는 창은 컴퓨터에서만 된다. 서버는 바꾸지 않았다. iOS 시뮬레이터에서 시험용 서버에 붙인 실제 Chrome 페이지로 확인했다. 데스크톱 앱의 브라우저, 권한 부탁, Android는 확인하지 못했다 |
-| 모바일 앱 A8d 워크플로 | 병합(#166) | 더보기 > `워크플로`에서 팀과 Bot의 워크플로를 켜고 끄고, 직접 실행하고, 단계와 지난 실행을 본다. 사람 확인과 고르기에 답하고 도는 실행을 취소한다. 답을 기다리는 실행은 활동 탭과 배지, 홈의 `답 필요`에 함께 세고, 채널의 일에서도 `결정하기`로 간다. 서버는 바꾸지 않았다. iOS 시뮬레이터에서 진짜 실행기로 승인·고르기·실행·취소·켜기를 확인했다. Bot 단계의 답과 대화로 가는 단추, 채널의 `결정하기`, Android는 확인하지 못했다. |
-| 모바일 앱 A8e 일정 | 병합(#170) | 더보기 > `일정`에서 달력과 그날의 일정, 켜 둔 워크플로의 매일 실행, 날이 지난 일정을 본다. 일정을 만들고 고치고 지우고 끝냄으로 표시하며, 한 줄로 적으면 칸을 채운다. 시작할 때 Bot이나 워크플로에 일을 맡기고 그 실행으로 간다. 찾기는 모든 날에서 찾아 날짜와 함께 보여 준다(Google은 고른 달만). 컴퓨터에 연결한 Google 기본 캘린더의 일정도 만들고 고치고 지운다. 연결과 해제는 컴퓨터에서 한다. 서버는 바꾸지 않았다. iOS 시뮬레이터에서 진짜 실행기와 시험용 캘린더로 확인했다. 실제 Google 계정, 매일 줄, 지난 일정, 넓은 화면, Android는 확인하지 못했다 |
-| 모바일 앱 A8f 워크플로 고치기(R3) | 병합(#177) | 폰에서 워크플로를 새로 만들고, 단계를 더하고 고치고 지우고 잇고, 더해 만든 것을 지운다. 캔버스 대신 도는 순서의 목록에서 단계를 눌러 고친다. 새 단계는 고른 단계와 그다음 사이에 끼운다. 저장하기 전에는 그 화면에만 있고, 나갈 때 묻는다. 고치는 사이 다른 기기가 내용을 바꿨으면 서버가 저장을 거절하고(`?base=`) 폰이 어느 쪽을 쓸지 묻는다. 컴퓨터 화면은 아직 `?base=`를 보내지 않아 나중 저장이 이긴다. 그래프를 고치는 규칙은 `packages/protocol`에서 웹과 함께 쓴다. iOS 시뮬레이터에서 진짜 서버로 만들기, 더하기, 잇기, 지우기, 저장, 충돌, 버리고 나가기를 확인했다. 검수 단계와 일할 워크트리 고르기, 넓은 화면, Android는 확인하지 못했다 |
-| 내 브라우저 탭을 폰에(A6, R3) | 구현(#229) | 폰의 `브라우저`에서 관리 잠금을 풀면 컴퓨터의 내 탭이 보인다. 탭을 가져와 조작하는 동안 컴퓨터의 창에는 `폰에서 조작 중`만 보이고, 돌려주거나 10분 동안 보지 않으면 돌아간다. 새 탭, 닫은 탭 다시 열기, 경고 창과 사이트 로그인에 답하기, 막은 새 창 열기를 한다. 데스크톱 앱 시험에서 로그인한 탭의 조작과 돌려주기를, iOS 시뮬레이터와 Android 에뮬레이터에서 시험용 서버와 headless Chrome으로 폰 화면을 확인했다. 사이트 로그인(HTTP)과 패스키 안내, 실제 폰은 확인하지 못했다 |
-| 폰의 파일을 페이지에 올리기(A6, R3) | 구현(#230) | 폰에서 조작하는 페이지(내 탭, 에이전트 공간)가 파일을 달라고 하면 폰의 사진이나 파일을 골라 올린다. 파일은 컴퓨터의 데이터 폴더에 두었다가 그 페이지가 닫히면 지운다. 데스크톱 앱 시험에서 페이지가 받은 내용을, iOS 시뮬레이터와 Android 에뮬레이터에서 고르는 창을 확인했다. 실제 폰은 확인하지 못했다 |
-| 폰에서 페이지의 요소를 채팅에 보내기(A6, R3) | 구현(#230) | 폰에서 조작하는 페이지의 요소 하나를 눌러 할 말, 그림과 함께 채팅에 보낸다. 바깥·안쪽 요소로 옮기고, 보낼 글을 미리 본다. 데스크톱 앱 시험에서 확대한 사이트, 내린 페이지, 다른 출처의 iframe을, iOS 시뮬레이터와 Android 에뮬레이터에서 시험용 서버로 고르기부터 보내기까지 확인했다. 실제 폰은 확인하지 못했다. 이것으로 A6, A8의 나머지가 끝났다 |
-| 모바일 앱 넓은 화면 | 병합(#160) | 폭이 640을 넘으면 하단 탭 대신 보라색 레일이 왼쪽에 늘 남고, 900부터는 레일·목록·작업 화면을 나란히 둔다. 목록에서 고르면 작업 화면만 바뀐다. iPad와 iPhone 시뮬레이터의 가로·세로에서 확인했다. 1160 이상의 비교 보조 칸은 아직 없다. Android 태블릿과 폴드, 화면 자판을 띄운 iPad는 확인하지 못했다 |
-| 모바일 앱 Android 확인 | 구현(`fix/mobile-android`) | Android 16 에뮬레이터에서 시험용 서버에 붙여 확인했다. 이 표의 다른 줄에 적힌 Android 미확인은 이 줄이 대신한다. 등록, 홈·DM·활동, 질문에 답하기, 한글 입력과 자판, 터미널 입력, 파일 보기(PDF는 다른 앱으로 넘김), 채널에 말 올리기와 스레드, 컴퓨터 화면의 터치·끌기·자판, iOS 시뮬레이터 화면(JPEG), 태블릿 폭의 가로·세로가 된다. 변경 비교, 파일 편집과 저장, 워크플로 승인, 브라우저 이어받기(한글·날짜·목록·돌려주기), 앱 잠금도 된다. 티켓, 일정, 설정의 나머지는 화면이 열리는 것까지 보았다. 고친 것은 일곱이다. 컴퓨터 화면이 아예 나오지 않던 것, 그림을 내지 않는 하드웨어 디코더에서 `여는 중`에 머물던 것(3초 뒤 소프트웨어 디코더로 바꾼다), 다시 붙을 때 난 입력 오류, PDF를 넘긴 뒤에도 남던 `불러오는 중이에요`, 뒤로 단추로 자판을 내리면 다시 띄우지 못하고 브라우저의 `돌려주기`가 숨어 있던 것, 잠겨도 글 복사·크게 본 그림 같은 창이 남아 보이던 것(iOS도 같다), 앱 전환 화면에 내용이 보이던 것. 앱을 보다가 바로 앱 전환을 열면 방금 보던 화면이 보이는 것은 Android의 동작이라 막지 못한다. 앱 전환 화면을 가리는 네이티브 모듈(`modules/recents-cover`)이 들어가 앱을 새로 빌드해야 한다. 알림, Android 에뮬레이터 화면(H.264), 폴드, 실제 폰과 실제 orca는 확인하지 못했다 |
-| 폰의 Bot DM을 웹의 스레드 방식에 맞추기 | 병합(#244) | 서버와 프로토콜은 바꾸지 않았다. DM 열기, 말 보내기, 워크트리 고르기, 스레드를 iOS 시뮬레이터와 Android 에뮬레이터에서 시험용 서버로 확인했다. 워크트리 없이 대화만 하기, 스레드에 답글 쓰기, DM에서 온 질문이 목록에 나오는 것은 iOS에서만 보았다. iPad 시뮬레이터의 가로 화면에서는 DM, 스레드, 메인 대화를 열어도 왼쪽에 고른 Bot이 표시된다. 실제 서버와 실제 orca, 실제 폰은 확인하지 못했다 |
-| 기기의 페이지를 여는 중에 끝내면 앱이 꺼지지 않던 것 | 병합(#246) | 답이 없는 기기의 https 페이지를 여는 중이면 브라우저 프록시가 닫히지 않아 종료가 멈췄다. 빌드한 앱으로 고치기 전과 뒤를 확인했다. #244의 CI에서 `browser-via.test.ts`가 끝난 뒤 앱 닫기가 20초를 넘긴 일이 있어 살펴보다 찾았다. 그 실패가 이 결함 때문인지는 모른다. 고치기 전 코드로 12회 되풀이해도 다시 나지 않았다 |
-| Orca의 브라우저·에뮬레이터·탭 그룹 이식 | 병합(#227) | 맡았던 세션을 닫고 이 장부로 넘겨받았다. `feat/orca-browser-device`와 `feat/orca-tab-groups`의 내용이 이 브랜치에 모두 들어 있다. 병합한 뒤 설치본에서 키체인·Touch ID, 크롬·Safari 자료 가져오기, 실제 로그인·패스키, 고른 요소의 붙여넣기를 확인한다. 실제 폰과 원격 기기의 화면도 남았다 |
-| 연결: SSH·SFTP·FTP·DB·윈도우 원격([설계](../specs/2026-12-25-pitter-connections-design.md)) | C1(SSH) 병합(#226, #228), C2의 SFTP 병합(#234) | 컴퓨터와 폰에서 저장한 서버에 SSH로 붙고([C1 확인 결과](../../analysis/53-connections-ssh.md)) 파일을 옮기고 고친다([C2 확인 결과](../../analysis/54-connections-sftp.md)). 실제 macOS 서버에서 SFTP의 올리기·받기·고치기·지우기를 API로 확인했고, 느리던 작은 파일 전송을 고쳤다. 화면에서 실제 서버를 써 보는 일과 설치본의 메모리 확인이 남았다. FTP는 SFTP를 써 본 뒤 [C2 계획](2026-12-25-pitter-connections-c2.md)의 작업 7로 하기로 했고, 2026-12-26에 FTP만 되는 서버를 쓸 일이 생길 때까지 미뤘다(사용자 결정) |
+| 19 screen spec defects (#118) | Merged | None |
+| Receiving mobile updates and signing (#121) | Merged | Actual release needs the user's Expo sign-in |
+| Replacing the installed app on this Mac | Replaced with `b26b250a` (#248) on 2026-12-26. The displayed version is still 0.5.0 | None |
+| Notarizing and publishing 0.4.1 | The signed build is kept | The user has to enter an Apple app-specific password |
+| Internal rename D (daemon and screen app) | Not started | Starts after using an installed app that includes C. The user grants screen recording permission on the remote Mac again |
+| M5 quick jump (⌘K) | Merged (#130), phone merged (#149) | On the phone it opens from the magnifier on the first screen and finds conversations, Bots, worktrees, terminals, tickets and actions (only in lists already received). Changing the shortcut needs `Quick jump` added to the table of the settings port session |
+| M6 team member main session ([design](../specs/2026-12-25-pitter-bot-main-session-design.md)) | Implemented (`feat/bot-main-session`) | Merging #194 and `feat/assistant-work`. Checked on an iOS simulator; real orca, web screens and Android could not be checked |
+| Handing out work at the level of orca `orchestration` ([plan](2026-12-25-pitter-orchestration-parity.md)) | O1 merged (#153), checked on the local Mac and the remote Mac ([result](../../analysis/51-o1-task-stop.md)) | The installed app is replaced after user approval. The Windows host needs an agent sign-in. O2 is designed after using O1 |
+| Mobile app A1 answering and conversation | Merged (#132) | Checked on an iOS simulator. Android could not be checked because this Mac has no SDK. Images in answers were added in A1e. Voice in the input field uses the system keyboard's dictation. Using orca dictation on the computer needs a recording module and a rebuilt app, so the user decides |
+| Mobile app A1b conversation settings and queued messages | Merged (#139) | Choose model, effort and permissions per conversation (full access asks once more, and only values the computer accepted are shown as chosen). Edit and reorder queued messages (only when the computer's orca knows how). Choosing them for a new task was added in A1d |
+| Mobile app A1c attachments | Merged (#140) | Pick photos and files from the library and send them with a message (50MB each, 20 files, 64MB in total; HEIC is received as JPEG). Sent images are shown small in the conversation and pressed to enlarge. Picked files are not kept on the phone and disappear on leaving the screen. There is no taking a photo directly with the camera |
+| Mobile app A1d choosing for a new task | Merged (#145) | In New task, choose model, effort and permissions (full access asks once more), attach photos and files, and start. If nothing is chosen, the computer's defaults and the model set for the Bot are used. For the assistant, only files are attached. When continuing in an open conversation, files are not passed on, and it says to remove them |
+| Mobile app A1e images in answers | Merged (#150) | See visuals drawn by an agent inside the conversation (height fitted to content, reload, expand, colors matched to screen brightness). Visuals run in an isolated WebView and cannot navigate elsewhere or open windows, and links show the address and ask before opening. In visuals that contain local images, scripts do not run. The server makes the document (`visual-page`) |
+| Mobile app A2 terminal | Merged (#133) | Opening, creating and ending terminals, the key row, font size, paste and copying text were checked on an iOS simulator. For Android only the bundle was built. Tablets, real devices and connecting to a real orca remain to be checked |
+| Mobile app A3 files | Merged (#134) | List, name and content search, text and code (select lines, copy, send to a conversation), images, PDF, video, passing to other apps. Change marks and sizes in the list go in with Git status in A4. On Android, PDFs are passed to another app and images cannot be zoomed |
+| Mobile app A4a changes and commits | Merged (#135) | Change list, stage and unstage, diff view, check before committing (staged files, target branch, partly staged files), hash, files and push state after committing, Pull and Push. Commit and push are sent separately, so a failure of only the push can be told apart |
+| Mobile app A4b editing | Merged (#136) | Edit and save text files (up to 200,000 characters). If the file changed on the computer meanwhile, it does not write; if the changes do not overlap, it shows the merged result with who added each line and then saves. If they overlap, it shows both versions side by side and lists the lines that will be lost before overwriting. Text being written stays on the phone. The app merges line by line (not on the server) |
+| Mobile app A4c history and branches | Merged (#137) | Commit history (50 at a time), switching and creating branches, change marks in the file list |
+| Mobile app A4d conflicts and discarding | Merged (#138) | Open and fix a conflicted file, then mark it resolved (blocked if conflict markers remain, asking whether to go on anyway). Continue or abort a stopped merge or rebase. Discard one file's changes in the diff view (not discarded if it changed during confirmation). There is no discarding several files at once |
+| Mobile app A8a tickets | Merged (#142) | Open a ticket, change its state and assigned Bot, edit, delete and create. Open a new task for the assigned Bot with the ticket content filled in. There is no reordering |
+| Mobile app A8b worktrees | Merged (#143) | Create a new worktree in a repository from the Spaces tab (name, finding a base branch). If no answer arrives, the same request is used to check whether it was created. Worktrees are deleted on their screen, but if something would be lost, such as uncommitted changes, the phone does not delete and says to do it on the computer |
+| Mobile app A8c Bots and teams | Merged (#148) | Create, edit and delete Bots in the phone's settings (name, role, color, agent, model, tone, reporting, when blocked, traits, instructions, teams). Create, edit and delete teams (name, color, responsibility, members, lead). Removing the lead from a team leaves no lead. There is no editing of ways of working or Bot memory |
+| Slack structure and channels in the mobile app | Implemented | Tabs changed to Home, DMs, Activity and More, and channels open. Spaces, computers and tickets are under More. Screens were checked on an iOS simulator with a test server, and receiving and creating channels and posting with the real server code. Android could not be checked. Creating channels and their settings are only on the computer |
+| Mobile app A5a notifications | Merged (#174), waiting for keys | The server sends directly to FCM and APNs without the Expo relay (user decision 2026-12-25). Turn it on in the phone's settings and send a test notification; pressing a notification opens that conversation, run or browser space. Only the kind and the Bot name are sent, not conversation titles, questions or commands. The user has to [issue keys and put them on the computer](../../phone-notifications.md) for it to reach a real phone. Real APNs and FCM and Android could not be checked |
+| Mobile app A5b answering from a notification | On hold (user decision 2026-12-25) | Notifications do not carry questions or commands, so the user would allow something without seeing it. If done, it is designed separately so that the phone gets the question directly from the computer and shows it. The server has to accept answers over HTTP and refuse questions that are already over. Allowing requires unlocking the phone |
+| Mobile app A7a admin screen | Merged (#147) | Release the admin lock with a PIN in the phone's settings (messages for wrong attempts, locked, no PIN) and see access state and registered devices. Unregister other devices, make a registration code for a new device, and lock again. The released lock is not kept on the phone. There is no turning access on and off and no Cloudflare setup |
+| Mobile app A7b app lock | Merged (#158) | With app lock on in the phone's settings, it asks for the phone's Face ID, fingerprint or passcode when opening the app, when returning after being away for over 1 minute, and when entering the admin screen (user decision 2026-12-25). While on, content is also covered in the app switcher. It keeps out someone holding the phone and does not replace the server's PIN. Setting a PIN on the phone is not done. Checked with Face ID on an iOS simulator; locking again after 1 minute was checked only with a unit test |
+| Mobile app log viewer | Merged (#158) | `View logs` in the phone's settings shows recent logs of Pitter and running simulators (pick level, search, pause, clear). The server opens `logs/read` to registered phones (user decision 2026-12-25). Logs of my browser tabs are not given to the phone. Simulator logs could not be checked because the test server has no device |
+| Mobile app A6a keep awake | Merged (#146) | See and change the connected computer's sleep prevention in the phone's settings (always, while agents work, do not prevent, keep the screen on too). `/api/v1/awake` was added to the server and works only on a server started by the desktop app. Sleep of other computers (registered devices) is not covered |
+| Mobile app A6b computer screen | Merged (#151) | See and control that computer's screen with `View screen` under More > Computers. One finger tap is a click, dragging is a drag, a long press is a right click, sliding two fingers side by side scrolls, and spreading zooms in. Open the keyboard to enter text (including composing Korean) and press ⌘⌃⌥⇧ once to combine. Without control permission it says that only viewing works. Checked on an iOS simulator with a test screen. Two-finger gestures were checked only with unit tests; a real computer screen and Android could not be checked |
+| Mobile app A6c simulators | Merged (#159) | Under More > Computers, `Simulators` picks that computer's iOS simulators and Android emulators to view and control (touch, home, back, lock, rotate, keyboard and Korean). The server was not changed. Checked on an iOS simulator with a test device (JPEG screen). Android emulator screens (H.264) and devices of a real orca could not be checked. There is no turning a device off |
+| Mobile app A6d browser spaces | Merged (#161) | Watch the browser an agent uses in real time from More > `Browser`, the Activity tab and the button below the conversation. Take over to control it by finger, keyboard, paste and address, and give it back (choosing whether to save the sign-in for that site). Answer take-over, sign-in and permission requests, and pick the page's confirm windows, lists and dates on the phone. File uploads and prompts that take text work only on the computer. The server was not changed. Checked on an iOS simulator with a real Chrome page attached to a test server. The desktop app's browser, permission requests and Android could not be checked |
+| Mobile app A8d workflows | Merged (#166) | Under More > `Workflows`, turn team and Bot workflows on and off, run them manually, and see steps and past runs. Answer human checks and choices and cancel a running one. Runs waiting for an answer are counted in the Activity tab, badges and `Needs you` on Home, and work in channels also leads there with `Decide`. The server was not changed. Approving, choosing, running, canceling and turning on were checked on an iOS simulator with the real runner. The button to a Bot step's answer and conversation, `Decide` in channels and Android could not be checked. |
+| Mobile app A8e schedule | Merged (#170) | More > `Schedule` shows the calendar and that day's events, daily runs of enabled workflows, and overdue events. Create, edit, delete and mark events as done, and writing one line fills in the fields. Hand work to a Bot or workflow at the start time and go to that run. Search covers all days and shows dates (Google only the chosen month). Events in the default Google calendar connected on the computer can also be created, edited and deleted. Connecting and disconnecting are done on the computer. The server was not changed. Checked on an iOS simulator with the real runner and a test calendar. A real Google account, daily rows, past events, wide screens and Android could not be checked |
+| Mobile app A8f editing workflows (R3) | Merged (#177) | On the phone, create a new workflow, add, edit, delete and link steps, and delete ones that were added. Instead of a canvas, steps are pressed for editing in a list in running order. A new step goes between the chosen step and the next. Before saving it exists only on that screen, and leaving asks. If another device changed the content during editing, the server refuses the save (`?base=`) and the phone asks which to use. The computer screen does not send `?base=` yet, so the later save wins. The rules for editing the graph are shared with the web in `packages/protocol`. Creating, adding, linking, deleting, saving, conflicts and leaving without saving were checked on an iOS simulator with a real server. Choosing a review step and the worktree to work in, wide screens and Android could not be checked |
+| My browser tabs on the phone (A6, R3) | Implemented (#229) | Releasing the admin lock in the phone's `Browser` shows my tabs on the computer. While a tab is taken over, the computer's window shows only `Being controlled from the phone`, and it returns when given back or not viewed for 10 minutes. New tabs, reopening closed tabs, answering alert windows and site sign-ins, and opening blocked new windows work. Controlling and giving back a signed-in tab were checked in desktop app tests, and the phone screens on an iOS simulator and Android emulator with a test server and headless Chrome. Site sign-in (HTTP), passkey guidance and a real phone could not be checked |
+| Uploading phone files to a page (A6, R3) | Implemented (#230) | When a page controlled from the phone (my tab, agent space) asks for a file, pick a photo or file on the phone to upload. The file is kept in the computer's data folder and deleted when the page closes. What the page received was checked in desktop app tests, and the picker on an iOS simulator and Android emulator. A real phone could not be checked |
+| Sending a page element to a chat from the phone (A6, R3) | Implemented (#230) | Press one element of a page controlled from the phone and send it to a chat with a message and image. Move to the outer or inner element and preview what will be sent. Zoomed sites, scrolled pages and iframes from other origins were checked in desktop app tests, and everything from picking to sending on an iOS simulator and Android emulator with a test server. A real phone could not be checked. With this, the rest of A6 and A8 is finished |
+| Mobile app wide screens | Merged (#160) | Above a width of 640, a purple rail stays on the left instead of the bottom tabs, and from 900 the rail, list and work screen are side by side. Choosing in the list changes only the work screen. Checked in landscape and portrait on iPad and iPhone simulators. There is no secondary compare pane at 1160 or more yet. Android tablets and foldables and an iPad with the on-screen keyboard could not be checked |
+| Mobile app Android check | Implemented (`fix/mobile-android`) | Checked on an Android 16 emulator connected to a test server. This row replaces the "Android not checked" notes in the other rows of this table. Registration, Home, DMs and Activity, answering questions, Korean input and keyboard, terminal input, viewing files (PDFs passed to another app), posting to channels and threads, touch, drag and keyboard on the computer screen, iOS simulator screens (JPEG), and landscape and portrait at tablet width work. Change diffs, editing and saving files, workflow approval, taking over the browser (Korean, dates, lists, giving back) and app lock work too. For tickets, schedule and the rest of settings, it was seen only that the screens open. Seven things were fixed: the computer screen not appearing at all; staying at `Opening` on hardware decoders that output no picture (it switches to a software decoder after 3 seconds); input errors on reconnecting; `Loading` remaining after passing on a PDF; the keyboard not coming back after being lowered with the back button, and the browser's `Return` being hidden; windows such as text copy and enlarged images staying visible after locking (the same on iOS); and content showing in the app switcher. When the app switcher is opened right after viewing the app, the screen just viewed is visible; this is Android behavior and cannot be prevented. A native module that covers the app switcher (`modules/recents-cover`) was added, so the app has to be rebuilt. Notifications, Android emulator screens (H.264), foldables, a real phone and a real orca could not be checked |
+| Matching Bot DMs on the phone to the web's threads | Merged (#244) | The server and protocol were not changed. Opening a DM, sending a message, choosing a worktree and threads were checked on an iOS simulator and Android emulator with a test server. Talking without a worktree, replying in a thread, and questions from a DM appearing in the list were seen only on iOS. In landscape on an iPad simulator, the chosen Bot stays marked on the left when a DM, thread or main conversation is open. A real server, a real orca and a real phone could not be checked |
+| The app did not quit when ended while opening a device's page | Merged (#246) | While opening an https page of a device that does not answer, the browser proxy did not close and quitting stalled. Checked with a built app before and after the fix. It was found while looking into closing the app taking over 20 seconds after `browser-via.test.ts` ended in the CI of #244. Whether that failure was caused by this defect is unknown. It did not happen again in 12 repetitions with the code before the fix |
+| Porting Orca's browser, emulator and tab groups | Merged (#227) | The session in charge was closed and this ledger took it over. Everything in `feat/orca-browser-device` and `feat/orca-tab-groups` is in this branch. After merging, check the keychain and Touch ID, importing Chrome and Safari data, real sign-ins and passkeys, and pasting a picked element in the installed app. Real phones and screens of remote devices also remain |
+| Connections: SSH, SFTP, FTP, DB, Windows remote ([design](../specs/2026-12-25-pitter-connections-design.md)) | C1 (SSH) merged (#226, #228), SFTP of C2 merged (#234) | From the computer and the phone, connect to saved servers over SSH ([C1 results](../../analysis/53-connections-ssh.md)) and move and edit files ([C2 results](../../analysis/54-connections-sftp.md)). Uploading, downloading, editing and deleting over SFTP were checked by API on a real macOS server, and slow transfer of small files was fixed. Trying a real server on screen and checking memory in the installed app remain. FTP was to be done as task 7 of the [C2 plan](2026-12-25-pitter-connections-c2.md) after using SFTP, and on 2026-12-26 it was postponed until there is a need to use a server with only FTP (user decision) |
 
-### #227 검토에서 나온 후속
+### Follow-ups from the #227 review
 
-#227에 넣지 않은 것 가운데 여덟 가지를 #236에서 고쳤다. 고치면서 정한 것은 다음과 같다.
+Eight of the things left out of #227 were fixed in #236. What was decided while fixing them is as follows.
 
-- 다른 기기의 localhost 페이지에서는 비밀번호를 저장하지도 채우지도 않는다. 주소가 같아 보여도 다른 서버다.
-- 자리마다 저절로 생기는 프로필은 50개 한도에 세지 않는다. 한도는 사람이 만드는 프로필에만 건다.
-- 방문 기록의 사이트 아이콘은 어느 프로필에서 갔는지 모르므로 로그인을 보내지 않고 받는다.
-- 임시 폴더의 `pitter-import-*` 사본은 그것을 만든 프로세스가 끝났을 때만 지운다.
+- On localhost pages of other devices, passwords are neither saved nor filled in. Even if the address looks the same, it is a different server.
+- Profiles created automatically for each place do not count toward the limit of 50. The limit applies only to profiles made by people.
+- Site icons in the visit history are fetched without sending sign-ins, because it is unknown which profile was used for the visit.
+- `pitter-import-*` copies in the temporary folder are deleted only when the process that made them has ended.
 
-공개 전에 확인하기로 한 키체인 보호는 아래 "키체인 보호"에서 고쳤다.
+The keychain protection that was to be confirmed before release was fixed in "Keychain protection" below.
 
-### #229 검토에서 나온 후속
+### Follow-ups from the #229 review
 
-두 폰이 같은 탭을 동시에 가져가면 앞의 연결을 정리하지 않고 덮어쓰거나, 돌려받기가 끝나기 전에 빌려주던 것을 고쳤다. 이제 나중에 가져간 폰만 쓴다(서버 `browser-lent.ts`의 `take()`).
+When two phones took the same tab at the same time, the earlier connection was overwritten without being cleaned up, or the tab was lent before giving back had finished. This was fixed. Now only the phone that took it later uses it (`take()` in the server's `browser-lent.ts`).
 
-내 탭이 로딩 중일 때 요소 고르기를 켜거나 번호를 붙이면, 페이지 안의 iframe이 멈춰 로딩이 끝나지 않을 때가 있던 것을 고쳤다(다시 읽으면 풀렸다). iframe이 열리는 도중에 `Target.setAutoAttach`를 켠 것이 원인이었다. 이제 맨 위 페이지부터 다루고, iframe에는 로딩이 끝난 뒤에 붙는다. 끝나지 않는 페이지는 10초 뒤에 붙는다(`packages/browser`의 `frames.ts`).
+Turning on element picking or attaching numbers while my tab was loading sometimes froze an iframe in the page so that loading never finished (reloading cleared it). This was fixed. The cause was turning on `Target.setAutoAttach` while an iframe was opening. Now the top page is handled first, and iframes are attached after loading ends. Pages that never finish are attached after 10 seconds (`frames.ts` in `packages/browser`).
 
-| 남은 일 | 아는 것 |
+| Remaining work | What is known |
 | --- | --- |
-| 데스크톱 시험에서 앱을 켰는데 창이 뜨지 않는 때가 드물게 있다(CI의 `browser-login`) | 멈춘 앱은 메인 스레드가 쉬고 있어 디버그 질문에도 답하지 않는다. 켜기만 300번 되풀이해서는 나지 않았다. 원인은 모른다 |
-| 데스크톱 시험이 도중에 멈춰 CI의 30분 제한에 걸린 일이 한 번 있다(2026-12-26, #248을 병합한 main의 두 번째 실행) | `design-cli.test.ts`가 끝난 뒤 15분 동안 기록이 없었다. 다음 차례는 `updates.test.ts`로 보인다. 이 맥에서 15번 되풀이해서는 나지 않았고, 같은 커밋을 다시 돌리자 통과했다. 원인은 모른다 |
-| 웹의 `new-worktree.test.tsx` 첫 시험이 CI에서 한 번 실패했다(같은 커밋의 첫 실행) | 브랜치 목록을 기다리는 1초를 넘겼다. 이 맥에서 12번 되풀이해서는 나지 않았다. 원인은 모른다 |
+| In desktop tests, the app rarely starts without its window appearing (`browser-login` in CI) | In a stalled app the main thread is idle and does not answer debug queries either. It did not happen in 300 repetitions of only starting. The cause is unknown |
+| Once, the desktop tests stopped midway and hit CI's 30 minute limit (2026-12-26, second run on main with #248 merged) | There was no log for 15 minutes after `design-cli.test.ts` ended. The next in line seems to be `updates.test.ts`. It did not happen in 15 repetitions on this Mac, and rerunning the same commit passed. The cause is unknown |
+| The first test of the web's `new-worktree.test.tsx` failed once in CI (first run of the same commit) | It went over the 1 second wait for the branch list. It did not happen in 12 repetitions on this Mac. The cause is unknown |
 
-### 업데이트 창이 서버를 멈추던 결함
+### The defect where update windows stopped the server
 
-macOS에서 부모 창 없이 띄운 메시지 창은 답할 때까지 메인 스레드를 막는다. 서버가 같은 프로세스에 있어 폰 연결과 `pitter` 명령까지 멈췄다. 업데이트 창은 모두 Pitter 창에 붙이고, 자동 확인은 창 대신 macOS 알림으로 알린다. 알림을 누르면 창에서 묻는다. 같은 버전은 앱을 켜 둔 동안 한 번만 알린다.
+On macOS, a message window opened without a parent window blocks the main thread until answered. The server is in the same process, so phone connections and the `pitter` command stopped too. All update windows are now attached to a Pitter window, and automatic checks notify with a macOS notification instead of a window. Pressing the notification asks in a window. The same version is notified only once while the app is running.
 
-다운로드가 끝난 뒤의 물음은 창을 앞으로 띄우지 않는다. 창이 보이면 그 창에 붙이고, 아니면 알림으로 알린다. 묻는 중에 창이 사라지면 취소로 본다.
+The question after a download finishes does not bring a window to the front. If a window is visible it is attached there, otherwise a notification is used. If the window disappears while asking, it counts as cancel.
 
-macOS에서 Pitter 알림을 꺼 두어도 새 버전을 알 수 있게, 찾은 버전을 상태 줄에 `Pitter <버전>` 단추로 보인다. 누르면 메뉴의 `업데이트 확인…`과 같은 창이 열린다. 받아 둔 설치 파일이 있으면 앱을 다시 켠 뒤에도 또 받지 않고, 해시를 다시 확인한 다음 설치를 묻는다. 실제 Electron에서 가짜 릴리스로 시험했다. 설치본에서 실제 새 릴리스로 확인하지는 않았다.
+So that a new version can be noticed even with Pitter notifications turned off in macOS, the version found is shown in the status bar as a `Pitter <version>` button. Pressing it opens the same window as `Check for Updates…` in the menu. If the installer was already downloaded, it is not downloaded again after the app is reopened; the hash is checked again and then it asks to install. This was tested in real Electron with a fake release. It was not checked with a real new release in the installed app.
 
-고치지 않은 것과 이유:
+What was not fixed, and why:
 
-| 남긴 것 | 이유 |
+| Left | Reason |
 | --- | --- |
-| 브라우저 탭의 페이지 떠나기 확인(`browser-host.ts`의 `showMessageBoxSync`) | Electron의 `will-prevent-unload`는 그 자리에서 답을 받아야 한다. 사용자가 이 컴퓨터에서 닫기나 이동을 누른 때만 뜨지만, 답할 때까지 서버가 멈춘다. Pitter 창의 저장하지 않은 글 확인은 막은 뒤 따로 묻고 하던 동작을 다시 하는 방식으로 바꿨다(`leave.ts`). 페이지의 링크를 누른 때는 가려던 주소를 Electron이 알려 주지 않아 같은 방법을 쓸 수 없다 |
-| 옛 데이터를 못 가져왔다는 창(`showErrorBox`) | 서버를 켜기 전에 뜨고 곧바로 앱이 끝난다 |
-| 파일·폴더 고르기 창(`showOpenDialog`) | 부모 창이 없어도 메인 스레드를 막지 않는 것을 실제 Electron에서 확인했다 |
+| Confirmation on leaving a page in a browser tab (`showMessageBoxSync` in `browser-host.ts`) | Electron's `will-prevent-unload` needs an answer on the spot. It appears only when the user pressed close or navigate on this computer, but the server stops until it is answered. The confirmation for unsaved text in the Pitter window was changed to block first, ask separately and repeat the action (`leave.ts`). When a link in a page is pressed, Electron does not tell the destination address, so the same method cannot be used |
+| The window saying old data could not be imported (`showErrorBox`) | It appears before the server starts, and the app ends right after |
+| File and folder picker windows (`showOpenDialog`) | Confirmed in real Electron that they do not block the main thread even without a parent window |
 
-### 첫 실행, 채널 참여자, 탐색 영역 스킨
+### First run, channel participants, skins for the navigation area
 
-다른 세션이 만들고 PR로 올리지 않은 `dev-inho/manual-live`를 이어받았다.
+Took over the `manual-live` branch, which another session made and did not open as a PR.
 
-| 바뀐 것 | 내용 |
+| Changed | Content |
 | --- | --- |
-| 채널 | 팀과 봇을 골라 채널을 만든다. 폰에서도 만든다. 전체 호출은 `@all`만 받고 `@팀`, `@전체`, `@team`은 오류로 돌려준다. 태그가 없으면 담당자나 스레드의 받는 이 하나만 답한다 |
-| 봇 권한 | 엔진이 지원하지 않는 권한이 저장돼 있으면 승인을 묻는 쪽으로 낮춘다 |
-| 스킨 | 상단 바와 왼쪽 탐색 영역에만 적용한다. 주황(기본), 남색, 보라색, 흰색, 검정색, 파랑색 여섯 가지다. 왼쪽 사이드바 색을 따로 고르던 설정은 없앴다 |
-| 첫 실행 | 채널, 티켓, 이 Mac 연결, 폰 등록 가운데 하나로 시작한다. 폰의 연결 화면은 카메라 설정 열기와 직접 입력을 안내한다 |
-| 그 밖 | 브랜치를 바꾸면 열린 파일을 다시 읽는다. 문장 음성이 빠진 렌더는 시작하지 않고, 기본 출력은 앞의 결과를 덮지 않는다 |
+| Channels | Choose teams and bots to create a channel. Also created on the phone. Calling everyone accepts only `@all`; `@팀` ("team"), `@전체` ("everyone") and `@team` return an error. Without a tag, only the assignee or the one receiving the thread answers |
+| Bot permissions | If a stored permission is not supported by the engine, it is lowered to asking for approval |
+| Skins | Applied only to the top bar and the left navigation area. There are six: orange (default), navy, purple, white, black and blue. The setting to pick the left sidebar color separately was removed |
+| First run | Start with one of channel, ticket, connecting this Mac or registering a phone. The phone's connection screen guides to opening camera settings and entering directly |
+| Other | Changing branches reads open files again. A render missing sentence audio does not start, and the default output does not overwrite earlier results |
 
-주황 스킨에서 워크트리 목록의 초록·노랑 상태 점은 대비가 낮다. 폰은 글자색으로 바꾸지만 웹의 이 자리는 그대로다.
+In the orange skin, the green and yellow state dots in the worktree list have low contrast. The phone changes them to the text color, but this place on the web is unchanged.
 
-### UI 검사
+### UI check
 
-U1(`pitter design check`와 `pitter-design` 스킬)을 `feat/design-check`에서 만들었다(병합 전). 확인한 것과 한계는 [결과](../../analysis/55-design-check.md)에 있다.
+U1 (`pitter design check` and the `pitter-design` skill) was made in `feat/design-check` (before merging). What was confirmed and the limits are in the [result](../../analysis/55-design-check.md).
 
-| 남은 일 | 아는 것 |
+| Remaining work | What is known |
 | --- | --- |
-| Pitter 화면의 대비 오류 네 가지를 고친다 | 왼쪽 아이콘 줄의 숫자 뱃지(4.24:1)와 이름 아이콘 "서"·"하"·"태"(3.61·3.99·4.36:1). 색이 바뀌므로 따로 한다 |
-| 휴대폰 폭에서만 열리는 상태를 재는 방법 | 에이전트가 공간의 페이지 크기를 정할 수 없다 |
-| U2(Pitter 안의 결과 화면) 설계 | 병합하고 설치본에서 명령을 한 번 돌린 뒤, 사용자가 써 보고 시작한다 |
+| Fix four contrast errors in Pitter's screens | The number badge in the left icon rail (4.24:1) and the name icons "서", "하" and "태" (3.61, 3.99 and 4.36:1). The colors change, so this is done separately |
+| A way to measure states that open only at phone width | An agent cannot set the page size of a space |
+| Designing U2 (result screen inside Pitter) | Start after merging, running the command once in the installed app, and the user trying it |
 
-### 키체인 보호
+### Every feature as a command
 
-같은 사용자의 다른 프로그램이 Pitter의 이름으로 코드를 돌려 Pitter의 키체인 항목을 읽을 수 있었다. 다음과 같이 막았다.
+The parity table (P0) and `pitter capture` (P1) were added in #280. See the [results](../../analysis/56-cli-parity-capture.md) for what was checked and the limits.
 
-- 앱의 실행 파일은 Node로 돌지 않는다. `pitter` 명령은 앱에 든 공식 Node(`scripts/node.mjs`가 버전과 해시를 고정해 받는다)로, 자료 읽기는 Electron의 `utilityProcess`로 옮겼다. Node에는 배포처의 서명을 그대로 두어 Pitter로 보이지 않게 한다. 앱은 347.5MB에서 470.5MB로, DMG는 182.5MB에서 223.8MB로 커진다(같은 main에서 고치기 전·후를 공개판 방식으로 묶어 잰 값).
-- Node의 심볼은 지우지 않는다. 지우면 24MB(압축하면 3.4MB)가 줄지만 배포처의 서명이 깨져 실행되지 않고, 다시 서명하면 Pitter 팀의 서명이 된다.
-- Node를 넣지 않고 Electron 본체로 `pitter` 명령을 돌리는 방식은 고르지 않았다. 파일 읽기, `/private/tmp` 쓰기, 프로세스 실행과 opendirectory 조회만 허용한 `sandbox-exec`(`deny default`)에서 SIGABRT로 끝났다. 윈도 서버 접근과 `/Users` 쓰기만 막은 샌드박스에서는 돌았다. 공식 Node는 두 곳에서 모두 돌았다.
-- 바꿔 끼운 묶음과 다른 팀이 서명한 라이브러리는 불러오지 않는다. 앱 본체에서 `disable-library-validation`을 뺐고 영상 엔진에만 남겼다.
-- 이 맥에 설치하는 앱도 배포본과 같은 권한과 강화 런타임으로 서명한다. 두 방식 모두 `scripts/check-signed.sh`가 설정을 확인하고, 다르면 멈춘다.
-- 업데이트한 앱은 이전 판이 만든 항목을 확인 창 없이 연다(옮길 때 쓴다). 시험용 이름의 앱과 항목으로, 이전 판과 새 판의 로컬 서명과 공개판 서명을 짝지은 네 경우를 모두 확인했다. adhoc으로 서명한 앱은 열지 못했다.
-- 다른 기기의 `pitter` 명령은 그 기기의 Orca 앱을 쓰므로 바뀌지 않는다.
+| Remaining | Known |
+| --- | --- |
+| Check that the front app stays in front while the installed app takes several captures | The built app made no call that raises a window |
+| P2 tickets, worktrees, sessions | 20 calls without a command. Splitting the help text and the confirm value for deletes belong here |
+| P3 teams, bots, workflows, channels; P4 Git, files, review, logs; P5 the rest | 22, 34 and 134 calls. Split P5 again before starting it |
+| "Idle" and "Default" labels in the Bots panel | Nearly unreadable in the default skin. Found while reviewing captures, not fixed |
+
+### Keychain protection
+
+Another program of the same user could run code under Pitter's name and read Pitter's keychain items. This was blocked as follows.
+
+- The app's executable does not run as Node. The `pitter` command moved to the official Node inside the app (`scripts/node.mjs` downloads it with a pinned version and hash), and reading data moved to Electron's `utilityProcess`. Node keeps its distributor's signature so that it does not appear as Pitter. The app grows from 347.5MB to 470.5MB and the DMG from 182.5MB to 223.8MB (measured by packing the same main before and after the fix in the release way).
+- Node's symbols are not stripped. Stripping saves 24MB (3.4MB compressed), but it breaks the distributor's signature so it does not run, and signing again makes it a signature of the Pitter team.
+- Running the `pitter` command with the Electron binary itself, without including Node, was not chosen. In a `sandbox-exec` (`deny default`) that allows only reading files, writing to `/private/tmp`, running processes and opendirectory lookups, it ended with SIGABRT. In a sandbox that blocked only access to the window server and writing to `/Users`, it ran. The official Node ran in both.
+- Swapped bundles and libraries signed by other teams are not loaded. `disable-library-validation` was removed from the app itself and kept only on the video engine.
+- The app installed on this Mac is also signed with the same entitlements and hardened runtime as the release. For both ways, `scripts/check-signed.sh` checks the settings and stops if they differ.
+- An updated app opens items made by the previous version without a confirmation window (used for the move). With an app and items under a test name, all four combinations of local and release signatures for the previous and new versions were checked. An app signed adhoc could not open them.
+- The `pitter` command on other devices uses the Orca app on that device, so it does not change.
 - The key moved to a new item (`Pitter 2`) and the old items are deleted. The signing requirement checks `PitterKeyGeneration`, so older releases cannot open the new item without a prompt ([design](../specs/2026-12-26-pitter-keychain-item-design.md)). After a rollback to v0.5.0 or earlier, logins and passwords have to be entered again. Older releases can still overwrite the item.
 
-남은 것:
+Remaining:
 
-| 할 일 | 고칠 곳 |
+| To do | Where to fix |
 | --- | --- |
 | Remove the path that opens old keys (`PITTER_OPEN_OLD`) once nobody updates straight from v0.5.0 or earlier | Desktop `old-key.ts`, `open-old.ts`, `move-keys.ts` |
-| 앱을 켤 때 받는 Chromium의 디버그 인자를 설치본에서 거절할지 정한다 | 데스크톱 `entry.ts` |
-| 화면 파일(`Resources/web`)은 무결성을 검사하는 묶음 밖에 있다. 묶음 안으로 옮긴다 | `electron-builder.yml`, 서버의 화면 파일 제공 |
-| Windows 설치본은 묶음의 무결성 검사를 켜지 않았다. 원격 창이라 키체인 항목이 없고, 실제 Windows에서 켠 앱을 확인하지 못했다 | 데스크톱 `package.json`의 `pack:win` |
-| 공식 Node가 든 앱을 Apple 공증이 받는지 확인한다. 공증 업로드는 이번에 하지 않았다 | `scripts/dist-mac.sh` |
+| Decide whether the installed app refuses Chromium debug arguments given at startup | Desktop `entry.ts` |
+| Screen files (`Resources/web`) are outside the bundle whose integrity is checked. Move them inside | `electron-builder.yml`, the server's serving of screen files |
+| The Windows build does not turn on the bundle's integrity check. It is a remote window without keychain items, and an app started on real Windows could not be checked | `pack:win` in the desktop `package.json` |
+| Check whether Apple notarization accepts the app with the official Node. It was not uploaded for notarization this time | `scripts/dist-mac.sh` |
 
-### 가상 도시 장면
+### Virtual city scene
 
-멈춰 있던 `feat/cinematic-city`의 작업을 최신 main으로 옮겼다. 영상 엔진의 `cinematic` 장면이 Blender 5.3의 Cycles로 강남풍 대로를 그린다. Blender는 앱에 넣지 않고 렌더하는 Mac에 설치된 것을 쓴다.
+The work of `feat/cinematic-city`, which had stopped, was moved to the latest main. The video engine's `cinematic` scene draws a Gangnam-style boulevard with Cycles in Blender 5.3. Blender is not put in the app; the one installed on the rendering Mac is used.
 
-남은 것은 다음과 같다.
+What remains is as follows.
 
-- `quality: "cinematic"`과 영상 전체 렌더는 아직 확인하지 않았다. 초안 품질의 1080p 프레임 두 장만 실제 Blender로 확인했다.
-- 작업을 취소하면 Blender는 그리던 프레임을 마친 뒤 끝난다.
-- 프레임 캐시에 용량 제한이 없다.
+- `quality: "cinematic"` and rendering a whole video have not been checked yet. Only two 1080p frames at draft quality were checked with a real Blender.
+- When a job is canceled, Blender ends after finishing the frame it was drawing.
+- The frame cache has no size limit.
 
-### 다른 세션이 맡은 범위
+### Scope held by other sessions
 
-사용자가 직접 맡긴 일이다. 이 장부의 작업은 아래 파일을 고치기 전에 그 세션의 상태를 확인한다.
+The user assigned these directly. Work in this ledger checks the state of that session before changing the files below.
 
-| 일 | 브랜치 | 주로 고치는 곳 |
+| Work | Branch | Mainly changes |
 | --- | --- | --- |
-| Orca 방식의 좌우 패널과 상단 탭 | `feat/orca-sidebars` | `chrome/`의 패널·탭 부품, `git/` 패널 |
-| Orca 설정 전수 이식 | `feat/pitter-settings` | `settings/`, 단축키, 글꼴, 편집기 설정 |
-| Orca의 브라우저·에뮬레이터 | `feat/orca-browser-device` | [결과](../../analysis/52-orca-browser-device-terminal.md). `browser/`, `device/`, 데스크톱의 `browser-*`·`extensions/` |
-| Orca의 터미널 도구와 탭 | `feat/orca-tabs` | 같은 문서. `feat/orca-ui`를 품고 있어 그 뒤에 병합한다 |
-| Orca 방식의 터미널과 채팅 화면 | `feat/orca-ui` | `terminal/`, `agent/`의 본문과 작성창 모양 |
+| Orca-style left and right panels and top tabs | `feat/orca-sidebars` | Panel and tab components in `chrome/`, `git/` panels |
+| Porting all Orca settings | `feat/pitter-settings` | `settings/`, shortcuts, fonts, editor settings |
+| Orca's browser and emulator | `feat/orca-browser-device` | [Result](../../analysis/52-orca-browser-device-terminal.md). `browser/`, `device/`, `browser-*` and `extensions/` of the desktop |
+| Orca's terminal tools and tabs | `feat/orca-tabs` | The same document. It contains `feat/orca-ui`, so it is merged after that |
+| Orca-style terminal and chat screens | `feat/orca-ui` | The body and composer shape in `terminal/` and `agent/` |
 
-### 화면 시험을 돌릴 때
+### When running screen tests
 
-여러 워크트리에서 일할 때는 `PITTER_E2E_PORT`를 워크트리마다 다르게 준다. 주지 않으면 5174 포트에 이미 떠 있는 서버를 그대로 써서 다른 워크트리의 코드를 시험한다. #234에서 이 때문에 시험 9개가 잘못 실패했다. 화면 시험은 CI에서 돌지 않으므로 화면을 고친 PR은 병합 전에 직접 돌린다.
+When working in several worktrees, give each worktree a different `PITTER_E2E_PORT`. Without it, a server already running on port 5174 is used as is, and another worktree's code is tested. In #234 this made 9 tests fail wrongly. Screen tests do not run in CI, so a PR that changes screens runs them by hand before merging.
 
-## 3. 순서
+## 3. Order
 
-1. #118, #121, 워크트리 트리(25)를 병합하고 이 Mac의 설치본을 바꾼다.
-2. 첫째 묶음을 병합하고 설치본에서 확인한다.
-3. 둘째 묶음, 셋째 묶음을 같은 방법으로 진행한다.
-4. 모바일 앱, M5, 이름 변경 D, M6으로 넘어간다.
+1. Merge #118, #121 and the worktree tree (25), and replace the installed app on this Mac.
+2. Merge the first bundle and check it in the installed app.
+3. Go on with the second and third bundles the same way.
+4. Move on to the mobile app, M5, rename D and M6.

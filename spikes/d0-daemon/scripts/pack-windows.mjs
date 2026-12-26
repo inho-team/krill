@@ -1,6 +1,6 @@
-// 파일서버에서 돌릴 묶음(out/krill-d0-win.zip)을 만든다. 받은 파일의 코드는 여기서 실행하지 않는다.
+// Makes the bundle to run on the Windows host (out/krill-d0-win.zip). Code in downloaded files is not run here.
 //   node scripts/pack-windows.mjs [orca-terminal-host.exe]
-// 스마트 앱 컨트롤이 켜진 PC에서는 직접 빌드한 호스트가 막힌다. orca 공식 릴리스의 서명본 경로를 넘긴다.
+// On PCs with Smart App Control on, a host built by ourselves is blocked. Pass the path of the signed build from orca's official release.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -28,7 +28,7 @@ async function node(dir) {
     [`${name}.zip`, 'SHASUMS256.txt'].map((f) => download(`https://nodejs.org/dist/${NODE}/${f}`)),
   )
   const expected = sums.toString().split('\n').find((l) => l.endsWith(`  ${name}.zip`))?.split(' ')[0]
-  if (!expected || hash('sha256', archive) !== expected) throw new Error('Node.js 해시가 다르다')
+  if (!expected || hash('sha256', archive) !== expected) throw new Error('the Node.js hash differs')
   writeFileSync(join(dir, 'node.zip'), archive)
   execFileSync('unzip', ['-q', 'node.zip', `${name}/node.exe`, `${name}/LICENSE`], { cwd: dir })
   copyFileSync(join(dir, name, 'node.exe'), join(pack, 'node.exe'))
@@ -38,12 +38,12 @@ async function node(dir) {
 async function conpty(dir) {
   const { dist } = JSON.parse((await download(`https://registry.npmjs.org/node-pty/${NODE_PTY}`)).toString())
   const archive = await download(dist.tarball)
-  if (`sha512-${hash('sha512', archive, 'base64')}` !== dist.integrity) throw new Error('node-pty 해시가 다르다')
+  if (`sha512-${hash('sha512', archive, 'base64')}` !== dist.integrity) throw new Error('the node-pty hash differs')
   writeFileSync(join(dir, 'pty.tgz'), archive)
   execFileSync('tar', ['-xzf', 'pty.tgz'], { cwd: dir })
   const base = join(dir, 'package/third_party/conpty')
   const versions = readdirSync(base).filter((n) => statSync(join(base, n)).isDirectory())
-  if (versions.length !== 1) throw new Error(`ConPTY 버전이 하나가 아니다: ${versions}`)
+  if (versions.length !== 1) throw new Error(`there is not exactly one ConPTY version: ${versions}`)
   mkdirSync(join(pack, 'bin/conpty'), { recursive: true })
   for (const f of ['conpty.dll', 'OpenConsole.exe'])
     copyFileSync(join(base, versions[0], 'win10-x64', f), join(pack, 'bin/conpty', f))

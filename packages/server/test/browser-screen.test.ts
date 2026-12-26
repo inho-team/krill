@@ -31,7 +31,7 @@ async function rig() {
   const driver: Driver = {
     run: async () => ({ receipt: {} }),
     control: async () => {},
-    measure: () => Promise.reject(new Error('재지 않는다')),
+    measure: () => Promise.reject(new Error('not measured')),
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},
@@ -48,7 +48,7 @@ async function rig() {
     attach: async (_c, o) => (opts.push(o), driver),
   })
   const screens = new BrowserScreens(browser, agents, new LentTabs(browser))
-  const { id } = agents.create({ name: '조사' })
+  const { id } = agents.create({ name: 'Research' })
   const run = agents.start(id)
   await agents.act(run.id, { open: 'https://a.example/' })
   run.end()
@@ -94,7 +94,7 @@ async function rig() {
   }
 }
 
-test('보는 화면이 여럿이어도 전송은 하나이고, 늦게 온 화면은 마지막 그림을 바로 받는다', async () => {
+test('there is one stream however many screens watch, and a late screen gets the last picture at once', async () => {
   const t = await rig()
   expect(t.calls).toEqual([])
   const a = t.view()
@@ -115,7 +115,7 @@ test('보는 화면이 여럿이어도 전송은 하나이고, 늦게 온 화면
   expect(b.got).toHaveLength(2)
 })
 
-test('느린 화면에는 가장 새 그림만 남긴다', async () => {
+test('keeps only the newest picture for a slow screen', async () => {
   const t = await rig()
   const slow = t.view()
   const fast = t.view()
@@ -129,7 +129,7 @@ test('느린 화면에는 가장 새 그림만 남긴다', async () => {
   await expect.poll(() => slow.got).toEqual(['1 3'])
 })
 
-test('쉬던 페이지가 다시 열리면 이어서 보이고, 닫히면 알린다', async () => {
+test('continues when an idle page opens again, and tells when it closes', async () => {
   const t = await rig()
   const v = t.view()
   await tick()
@@ -138,15 +138,15 @@ test('쉬던 페이지가 다시 열리면 이어서 보이고, 닫히면 알린
   await t.agents.take(t.id)
   await tick()
   expect(t.calls.filter((c) => c === 'startScreencast')).toHaveLength(2)
-  t.frame('다시')
-  expect(v.got).toEqual(['1 다시'])
+  t.frame('again')
+  expect(v.got).toEqual(['1 again'])
   expect(v.gone).toBe(0)
   await t.agents.finish(t.id)
   expect(v.gone).toBe(1)
   expect(() => t.view()).toThrow(expect.objectContaining({ code: 'page_closed' }))
 })
 
-test('정지한 페이지의 첫 그림이나 크기가 바뀐 그림이 오지 않으면 다시 그리게 한다', async () => {
+test('redraws when the first picture of a still page, or one with a new size, does not arrive', async () => {
   const t = await rig()
   const shots = () => t.calls.filter((c) => c === 'captureScreenshot').length
   const v = t.view()
@@ -162,24 +162,24 @@ test('정지한 페이지의 첫 그림이나 크기가 바뀐 그림이 오지 
   t.frame('2', [390, 700])
   await tick(250)
   const second = shots()
-  // 돌려주면 원래 크기의 그림이 와야 한다.
+  // After giving back, a picture of the original size must arrive.
   await t.agents.giveBack(t.id)
   await expect.poll(shots).toBeGreaterThan(second)
-  // 끝내 오지 않아도 계속 찍지는 않는다.
+  // Even if it never arrives, it does not keep capturing.
   await tick(1300)
   const last = shots()
   await tick(400)
   expect(shots()).toBe(last)
 })
 
-test('내 탭은 볼 수 없다', async () => {
+test('my tabs cannot be seen', async () => {
   const t = await rig()
   const { id } = t.browser.openMine('example.com')
   for (const p of [id, '', 'me', '-p1'])
     expect(() => t.view(p)).toThrow(expect.objectContaining({ code: 'page_closed' }))
 })
 
-test('원격으로 조작할 때만 입력과 크기를 받고, 자리는 페이지 좌표로 바꾼다', async () => {
+test('accepts input and size only while controlled remotely, and turns positions into page coordinates', async () => {
   const t = await rig()
   const v = t.view()
   await tick()
@@ -188,7 +188,7 @@ test('원격으로 조작할 때만 입력과 크기를 받고, 자리는 페이
   const all = () => {
     v.input({ type: 'size', width: 390, height: 700 })
     touch('begin')
-    v.input({ type: 'text', text: '비밀' })
+    v.input({ type: 'text', text: 'secret' })
   }
   all()
   await t.agents.take(t.id)
@@ -196,7 +196,7 @@ test('원격으로 조작할 때만 입력과 크기를 받고, 자리는 페이
   await tick()
   expect(t.calls).toEqual([])
   expect(t.resizes()).toEqual([])
-  // 크기는 앞서 알린 것을 쓴다.
+  // Uses the size told earlier.
   await t.agents.take(t.id, true)
   expect(t.resizes()).toEqual(['390x700'])
   touch('begin')
@@ -209,13 +209,13 @@ test('원격으로 조작할 때만 입력과 크기를 받고, 자리는 페이
   v.input({ type: 'key', key: 'enter' })
   await tick()
   expect(t.calls).toEqual(['touch begin 500,50', 'wheel 1000,500', 'key'])
-  // 누르던 화면이 끊기면 놓는다.
+  // Releases when the screen that was pressing disconnects.
   v.close()
   await tick()
   expect(t.calls.at(-1)).toBe('touch cancel 0,0')
 })
 
-test('같이 볼 때는 마지막에 조작한 화면의 크기를 따른다', async () => {
+test('when watched together, follows the size of the screen that acted last', async () => {
   const t = await rig()
   const a = t.view()
   const b = t.view()
@@ -231,18 +231,18 @@ test('같이 볼 때는 마지막에 조작한 화면의 크기를 따른다', a
   expect(t.resizes().at(-1)).toBe('390x500')
 })
 
-test('물음은 하나씩 보이고, 다시 붙은 화면에도 보이며, 답은 한 번만 듣는다', async () => {
+test('questions show one at a time, also on a screen that attaches again, and only one answer is heard', async () => {
   const t = await rig()
   await t.agents.take(t.id, true)
   const { onDialog, onPick } = t.opts[0]!
-  const first = onDialog!({ type: 'confirm', message: '지울까요?' })
-  const second = onPick!({ kind: 'select', multiple: false, options: [{ label: '가' }] })
+  const first = onDialog!({ type: 'confirm', message: 'Delete it?' })
+  const second = onPick!({ kind: 'select', multiple: false, options: [{ label: 'a' }] })
   const v = t.view()
   const id = () => {
     const m = v.asked.at(-1)!
     return m.type === 'prompt' ? m.prompt?.id : undefined
   }
-  expect(v.asked).toMatchObject([{ prompt: { kind: 'dialog', dialog: 'confirm', message: '지울까요?' } }])
+  expect(v.asked).toMatchObject([{ prompt: { kind: 'dialog', dialog: 'confirm', message: 'Delete it?' } }])
   const one = id()!
   v.input({ type: 'answer', id: one, value: [0] })
   expect(id()).toBe(one)
@@ -255,32 +255,32 @@ test('물음은 하나씩 보이고, 다시 붙은 화면에도 보이며, 답�
   expect(v.asked.at(-1)).toEqual({ type: 'prompt', prompt: null })
 })
 
-test('맥에서 가져가거나 페이지 쪽에서 끝나면 물음을 거둔다', async () => {
+test('withdraws the question when the Mac takes over or the page side ends it', async () => {
   const t = await rig()
   await t.agents.take(t.id, true)
   const v = t.view()
   await tick()
   const { onDialog, onPick, onFile } = t.opts[0]!
-  const closed = onDialog!({ type: 'alert', message: '가' })
+  const closed = onDialog!({ type: 'alert', message: 'a' })
   t.emit('Page.javascriptDialogClosed', {})
   expect(await closed).toBeUndefined()
   const moved = onPick!({ kind: 'input', input: 'date', value: '' })
   t.emit('Page.frameNavigated', { frame: { id: 'f' } })
   expect(await moved).toBeUndefined()
-  const taken = onDialog!({ type: 'alert', message: '나' })
+  const taken = onDialog!({ type: 'alert', message: 'b' })
   await t.agents.take(t.id)
   expect(await taken).toBeUndefined()
   expect(v.asked.at(-1)).toEqual({ type: 'prompt', prompt: null })
-  // 맥에서 조작할 때의 경고 창은 맥에 띄운다.
-  expect(await onDialog!({ type: 'alert', message: '다' })).toBe(true)
+  // An alert dialog while the Mac is in control shows on the Mac.
+  expect(await onDialog!({ type: 'alert', message: 'c' })).toBe(true)
   expect(await onFile!({ multiple: false })).toBeUndefined()
   expect(v.asked.at(-1)).toEqual({ type: 'notice', code: 'file' })
 })
 
-test('닫으면 다시 그리기 타이머를 거둬, 앱이 끝난 뒤 닫힌 공간을 읽지 않는다', async () => {
+test('closing clears the redraw timer so that a closed space is not read after the app quits', async () => {
   const t = await rig()
   const v = t.view()
-  // 첫 그림이 오지 않아 다시 그리기 타이머가 걸린 상태에서 앱이 끝난다.
+  // The app quits while a redraw timer is set because the first picture has not arrived.
   await expect.poll(() => t.calls.filter((c) => c === 'captureScreenshot').length).toBeGreaterThan(0)
   let reads = 0
   const snapshot = t.browser.snapshot.bind(t.browser)
@@ -294,10 +294,10 @@ test('닫으면 다시 그리기 타이머를 거둬, 앱이 끝난 뒤 닫힌 �
   expect(() => t.view()).toThrow(expect.objectContaining({ code: 'page_closed' }))
 })
 
-test('곧 누를 자리를 보는 화면에 비율로 알리고, 모두 닿으면 누르게 한다', async () => {
+test('tells watching screens the spot about to be pressed as a ratio, and presses once it has reached them all', async () => {
   const t = await rig()
   const aim = t.opts[0]!.onAim!
-  // 보는 화면이 없으면 기다리지 않는다.
+  // With no screen watching it does not wait.
   expect(aim({ x: 1, y: 1, press: true })).toBeUndefined()
   const a = t.view()
   const b = t.view()
@@ -311,14 +311,14 @@ test('곧 누를 자리를 보는 화면에 비율로 알리고, 모두 닿으�
   a.input({ type: 'arrived', n: 1 })
   await tick()
   expect(done).toBe(false)
-  // 끊긴 화면은 기다리지 않는다.
+  // It does not wait for a disconnected screen.
   b.close()
   await tick()
   expect(done).toBe(true)
   a.close()
 })
 
-test('답하지 않는 화면(폰)은 자리를 받기만 하고 에이전트를 기다리게 하지 않는다', async () => {
+test('a screen that does not answer (a phone) only gets the spot and does not make the agent wait', async () => {
   const t = await rig()
   const aim = t.opts[0]!.onAim!
   const phone = t.view(undefined, false)
@@ -326,7 +326,7 @@ test('답하지 않는 화면(폰)은 자리를 받기만 하고 에이전트를
   t.frame('1')
   expect(aim({ x: 500, y: 250, press: false })).toBeUndefined()
   expect(phone.asked).toEqual([{ type: 'cursor', n: 1, x: 0.5, y: 0.5 }])
-  // 답하는 화면이 함께 보면 그 화면만 기다린다.
+  // When a screen that answers watches too, only that screen is waited for.
   const web = t.view()
   let done = false
   void aim({ x: 500, y: 250, press: false })!.then(() => (done = true))

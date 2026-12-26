@@ -21,8 +21,8 @@ fn validate(_: &serde_json::Value, _: vengine_core::BodyCheck<'_>) -> Vec<Valida
 
 const FAKE: KindDef = KindDef {
     name: "fake",
-    desc: "가짜",
-    fields: &[field("a", "문자열", true, "설명")],
+    desc: "fake",
+    fields: &[field("a", "string", true, "description")],
     example: r#"{"kind":"fake","lines":["n01"]}"#,
     build,
     validate,

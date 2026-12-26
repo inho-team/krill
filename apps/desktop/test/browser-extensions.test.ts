@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 
-// 크롬 확장 프로그램. 여기서 만든 확장만 쓰고, 웹 스토어에는 묻지 않는다.
+// Chrome extensions. Uses only extensions made here and does not ask the web store.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 let app: ElectronApplication
 let win: Page
@@ -22,13 +22,13 @@ const profile = 'default'
 const FILES: Record<string, string> = {
   'manifest.json': JSON.stringify({
     manifest_version: 3,
-    name: '시험 확장',
+    name: 'Test extension',
     version: '1.0',
     permissions: ['tabs', 'storage', 'scripting', 'contextMenus', 'sidePanel', 'declarativeNetRequest'],
     host_permissions: ['http://localhost/*'],
     background: { service_worker: 'worker.js' },
     content_scripts: [{ matches: ['http://localhost/*'], js: ['content.js'] }],
-    action: { default_popup: 'popup.html', default_title: '시험 단추' },
+    action: { default_popup: 'popup.html', default_title: 'Test button' },
     options_page: 'options.html',
     side_panel: { default_path: 'panel.html' },
     declarative_net_request: { rule_resources: [{ id: 'r', enabled: true, path: 'rules.json' }] },
@@ -38,7 +38,7 @@ const FILES: Record<string, string> = {
   ]),
   'worker.js': `
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: 'm', title: '시험 메뉴', contexts: ['page', 'action'] })
+  chrome.contextMenus.create({ id: 'm', title: 'Test menu', contexts: ['page', 'action'] })
 })
 chrome.contextMenus.onClicked.addListener((i) => chrome.storage.local.set({ clicked: i.menuItemId }))
 chrome.runtime.onMessage.addListener((m, from, answer) => {
@@ -57,20 +57,20 @@ document.documentElement.dataset.ext = 'on'
 addEventListener('message', async (e) => {
   if (e.data?.ask) document.documentElement.dataset.answer = JSON.stringify(await chrome.runtime.sendMessage(e.data.ask))
 })`,
-  'popup.html': '<meta charset=utf-8><body style="width:200px;height:120px">팝업</body>',
-  'options.html': '<meta charset=utf-8><title>설정</title>설정 화면<script src=options.js></script>',
+  'popup.html': '<meta charset=utf-8><body style="width:200px;height:120px">Popup</body>',
+  'options.html': '<meta charset=utf-8><title>Options</title>Options page<script src=options.js></script>',
   'options.js': `chrome.storage.sync.set({ a: 1 }).then(() => chrome.storage.sync.get()).then((v) => { document.body.dataset.sync = JSON.stringify(v) })`,
-  'panel.html': '<meta charset=utf-8><title>옆 칸</title>옆 칸 내용',
+  'panel.html': '<meta charset=utf-8><title>Side panel</title>Side panel content',
 }
 
 beforeAll(async () => {
   server = createServer((q, r) => {
     r.setHeader('content-type', 'text/html; charset=utf-8')
     if (q.url === '/login') r.setHeader('set-cookie', 'who=me; Max-Age=3600')
-    // 받은 값을 페이지에 넣으므로 태그로 읽히지 않게 한다.
+    // The received value goes into the page, so keep it from being read as tags.
     const text = (v = '') => v.replace(/&/g, '&amp;').replace(/</g, '&lt;')
     r.end(
-      `<!doctype html><meta charset=utf-8><title>쪽 ${text(q.url)}</title><body>쪽 <i>${text(q.headers.cookie)}</i>`,
+      `<!doctype html><meta charset=utf-8><title>Page ${text(q.url)}</title><body>Page <i>${text(q.headers.cookie)}</i>`,
     )
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
@@ -82,7 +82,7 @@ beforeAll(async () => {
   await start()
 }, 60_000)
 afterAll(async () => {
-  // 마지막 시험이 앱을 막 다시 켠 뒤라, CI에서는 끝내기가 20초를 넘기기도 한다. 끝내기는 quit.test가 본다.
+  // The last test has just restarted the app, so on CI quitting sometimes takes over 20 seconds. Quitting is covered by quit.test.
   const stuck = setTimeout(() => app?.process().kill('SIGKILL'), 12_000)
   await app?.close()
   clearTimeout(stuck)
@@ -142,7 +142,7 @@ const shot = async (name: string) => {
 }
 const bar = (page: string) => act<ExtensionBar | null>({ do: 'bar', page })
 
-test('켜면 로그인과 탭을 디스크 세션으로 옮기고, 확장을 불러와 페이지에서 돈다', async () => {
+test('turning on moves logins and tabs to a disk session, loads the extension and runs it in pages', async () => {
   const tab = await open(`${url}/login`)
   expect(await act<ExtensionList>({ do: 'list', profile })).toEqual({ on: false, extensions: [] })
   await win.getByRole('button', { name: 'Browser menu' }).click()
@@ -150,11 +150,11 @@ test('켜면 로그인과 탭을 디스크 세션으로 옮기고, 확장을 불
   await shot('ext-off')
   await win.getByRole('button', { name: 'Use in this profile' }).click()
   await win.getByLabel('Add from Chrome Web Store').waitFor()
-  await win.getByLabel('Add from Chrome Web Store').fill('아무 말')
+  await win.getByLabel('Add from Chrome Web Store').fill('anything')
   await win.getByRole('button', { name: 'Add', exact: true }).click()
   await win.getByText('Paste a Chrome Web Store link or').waitFor()
   await win.getByRole('button', { name: 'Load from folder…' }).click()
-  await win.getByRole('checkbox', { name: 'Turn on 시험 확장' }).waitFor()
+  await win.getByRole('checkbox', { name: 'Turn on Test extension' }).waitFor()
   await shot('ext-list')
   await win.getByRole('button', { name: 'Close extensions' }).click()
   await show(tab)
@@ -163,7 +163,7 @@ test('켜면 로그인과 탭을 디스크 세션으로 옮기고, 확장을 불
   expect(await inPage(a, `document.querySelector('i').textContent`)).toBe('who=me')
 
   const list = await act<ExtensionList>({ do: 'list', profile })
-  expect(list).toMatchObject({ on: true, extensions: [{ name: '시험 확장', enabled: true, loadError: null }] })
+  expect(list).toMatchObject({ on: true, extensions: [{ name: 'Test extension', enabled: true, loadError: null }] })
   id = list.extensions[0]!.id
 
   const b = `${url}/b`
@@ -177,29 +177,29 @@ test('켜면 로그인과 탭을 디스크 세션으로 옮기고, 확장을 불
   expect(await inPage(b, `fetch('/fine').then(() => 'ok', () => 'blocked')`)).toBe('ok')
 }, 60_000)
 
-test('도구 막대의 배지와 팝업, 확장이 여는 탭과 설정 화면', async () => {
+test('toolbar badge and popup, a tab opened by the extension, and its options page', async () => {
   const b = `${url}/b`
   const tab = (await pages()).find((p) => p.url === b)!.id
   expect((await bar(tab))?.actions).toMatchObject([
-    { extensionId: id, title: '시험 단추', hasPopup: true, badgeText: '' },
+    { extensionId: id, title: 'Test button', hasPopup: true, badgeText: '' },
   ])
   expect(await ask(b, 'badge')).toBe('ok')
   expect((await bar(tab))?.actions[0]?.badgeText).toBe('7')
 
   await win.getByRole('button', { name: 'Extensions', exact: true }).click()
   await shot('ext-menu')
-  await win.getByRole('button', { name: '시험 확장 menu' }).click()
-  await win.getByRole('menuitem', { name: '시험 메뉴' }).waitFor()
+  await win.getByRole('button', { name: 'Test extension menu' }).click()
+  await win.getByRole('menuitem', { name: 'Test menu' }).waitFor()
   await shot('ext-one')
   await win.getByRole('menuitem', { name: 'Pin to address bar' }).click()
-  const button = win.getByRole('button', { name: '시험 단추' })
+  const button = win.getByRole('button', { name: 'Test button' })
   await expect.poll(() => button.innerText()).toBe('7')
   await shot('ext-pinned')
   await button.click()
   await expect
     .poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL())))
     .toContain(`chrome-extension://${id}/popup.html`)
-  // 열린 채 다시 누르면 닫힌다.
+  // Pressing again while open closes it.
   await button.click()
   await expect
     .poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL())))
@@ -214,22 +214,22 @@ test('도구 막대의 배지와 팝업, 확장이 여는 탭과 설정 화면',
   await expect.poll(() => inPage(options, 'document.body.dataset.sync')).toBe('{"a":1}')
 }, 40_000)
 
-test('우클릭 메뉴와 옆 칸', async () => {
+test('context menu and side panel', async () => {
   const b = `${url}/b`
   const tab = (await pages()).find((p) => p.url === b)!.id
   await show(tab)
   const menu = await act<ExtensionMenu>({ do: 'menu', profile, id, page: tab })
   const item = menu.groups[0]!.items[0]!
-  expect(item.title).toBe('시험 메뉴')
+  expect(item.title).toBe('Test menu')
   expect(await act({ do: 'menuClick', token: menu.token, id, key: item.key })).toEqual({ ok: true })
   await expect.poll(() => ask(b, 'clicked')).toBe('m')
 
   expect(await ask(b, 'panel')).toBe('ok')
-  await win.getByRole('button', { name: '시험 단추' }).click()
-  await win.getByRole('region', { name: '시험 확장' }).waitFor()
-  expect(await act<ExtensionPanel[]>({ do: 'panels' })).toMatchObject([{ workspaceId: tab, name: '시험 확장' }])
+  await win.getByRole('button', { name: 'Test button' }).click()
+  await win.getByRole('region', { name: 'Test extension' }).waitFor()
+  expect(await act<ExtensionPanel[]>({ do: 'panels' })).toMatchObject([{ workspaceId: tab, name: 'Test extension' }])
   const at = `chrome-extension://${id}/panel.html`
-  await expect.poll(() => inPage(at, 'document.body.innerText').catch(() => '')).toContain('옆 칸 내용')
+  await expect.poll(() => inPage(at, 'document.body.innerText').catch(() => '')).toContain('Side panel content')
   const placed = await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows().flatMap((w) =>
       w.contentView.children.map((v) => ({
@@ -248,7 +248,7 @@ test('우클릭 메뉴와 옆 칸', async () => {
     .not.toContain(at)
 }, 40_000)
 
-test('다른 브라우저에 깔린 것은 이미 있는지 보고, 받을 수 없으면 까닭을 알린다', async () => {
+test('sees which extensions of another browser are already there, and says why one cannot be added', async () => {
   const chrome = join(dir, 'home', 'Library', 'Application Support', 'Google', 'Chrome', 'Default')
   mkdirSync(chrome, { recursive: true })
   writeFileSync(join(chrome, 'History'), '')
@@ -259,11 +259,11 @@ test('다른 브라우저에 깔린 것은 이미 있는지 보고, 받을 수 �
     ...more,
   })
   const settings = {
-    [id]: row('시험 확장'),
-    ['b'.repeat(32)]: row('옛 형식', {}, 2),
-    ['c'.repeat(32)]: row('폴더에서 온 것', { location: 4 }),
-    ['d'.repeat(32)]: row('꺼 둔 것', { disable_reasons: [1] }),
-    ['e'.repeat(32)]: row('딸려 온 것', { was_installed_by_default: true }),
+    [id]: row('Test extension'),
+    ['b'.repeat(32)]: row('Old format add-on', {}, 2),
+    ['c'.repeat(32)]: row('Folder add-on', { location: 4 }),
+    ['d'.repeat(32)]: row('Switched-off add-on', { disable_reasons: [1] }),
+    ['e'.repeat(32)]: row('Preinstalled add-on', { was_installed_by_default: true }),
   }
   writeFileSync(join(chrome, 'Preferences'), JSON.stringify({ extensions: { settings } }))
   await win.getByRole('button', { name: 'Browser menu' }).click()
@@ -273,17 +273,17 @@ test('다른 브라우저에 깔린 것은 이미 있는지 보고, 받을 수 �
   await win.getByRole('checkbox', { name: 'Cookies and sign-ins' }).uncheck()
   await win.getByRole('button', { name: 'Import', exact: true }).click()
   await win.getByText('1 already added.').waitFor()
-  await win.getByText('옛 형식: Manifest V2 extensions are no longer supported').waitFor()
-  await win.getByText('폴더에서 온 것: Only Chrome Web Store extensions can be imported').waitFor()
-  expect(await win.getByText(/꺼 둔 것|딸려 온 것/).count()).toBe(0)
+  await win.getByText('Old format add-on: Manifest V2 extensions are no longer supported').waitFor()
+  await win.getByText('Folder add-on: Only Chrome Web Store extensions can be imported').waitFor()
+  expect(await win.getByText(/Switched-off add-on|Preinstalled add-on/).count()).toBe(0)
   await shot('ext-import')
   await win.getByRole('button', { name: 'Close import' }).click()
 }, 40_000)
 
-test('받을 확장이 없으면 프로필의 확장을 켜지 않는다', async () => {
+test('does not turn on extensions for a profile when there is nothing to add', async () => {
   const chrome = join(dir, 'home', 'Library', 'Application Support', 'Google', 'Chrome', 'Default')
   writeFileSync(join(chrome, 'Preferences'), JSON.stringify({ extensions: { settings: {} } }))
-  const other = await app.evaluate(() => globalThis.pitterBrowser.createProfile('다른 것').id)
+  const other = await app.evaluate(() => globalThis.pitterBrowser.createProfile('Another').id)
   expect(await act({ do: 'import', profile: other, source: 'chrome', from: 'Default' })).toEqual({
     ok: true,
     installed: [],
@@ -295,12 +295,12 @@ test('받을 확장이 없으면 프로필의 확장을 켜지 않는다', async
   expect(await act({ do: 'import', profile: other, source: 'safari', from: 'default' })).toMatchObject({ ok: false })
 }, 40_000)
 
-test('더하기 전에 권한을 보이고 답을 받는다', async () => {
+test('shows permissions before adding and takes the answer', async () => {
   await app.evaluate(({ BrowserWindow }) => {
     const prompt = {
       requestId: 'r',
       kind: 'install',
-      name: '남의 확장',
+      name: 'Unknown extension',
       iconDataUrl: null,
       profileLabel: 'Default profile',
       permissions: ['tabs', 'storage'],
@@ -309,7 +309,7 @@ test('더하기 전에 권한을 보이고 답을 받는다', async () => {
     for (const w of BrowserWindow.getAllWindows())
       w.webContents.send('browserExtensions:installPromptRequested', prompt)
   })
-  const dialog = win.getByRole('alertdialog', { name: 'Add 남의 확장?' })
+  const dialog = win.getByRole('alertdialog', { name: 'Add Unknown extension?' })
   await dialog.getByText('Read and change data on all websites').waitFor()
   await dialog.getByText('Read your browsing history').waitFor()
   await shot('ext-prompt')
@@ -317,9 +317,9 @@ test('더하기 전에 권한을 보이고 답을 받는다', async () => {
   await dialog.waitFor({ state: 'detached' })
 }, 40_000)
 
-test('데이터를 지워도 확장은 남고, 다시 켜면 확장과 로그인이 그대로이며, 끄면 자료까지 사라진다', async () => {
+test('extensions survive clearing data and restarting with logins, and turning them off deletes their data', async () => {
   const b = `${url}/b`
-  // 다시 읽으면 쿠키를 새로 받는다.
+  // Reading it again gets a new cookie.
   await app.evaluate(() => {
     const all = globalThis.pitterBrowser.snapshot().pages.filter((p) => p.url.endsWith('/login'))
     for (const p of all) globalThis.pitterBrowser.closePage(p.id)

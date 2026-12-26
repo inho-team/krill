@@ -1,9 +1,9 @@
-//! 서명 카드
+//! Signature card
 
 use super::*;
 
-/// 첫 장면 앞에 1.6초 시그니처(점 이동 → 로고 정착)를 붙이는 래퍼.
-/// 시간표(`Timeline::signature_span`)가 0–1.6초를 시그니처 몫으로 비워 두므로 내레이션·자막과 겹치지 않는다.
+/// Wrapper that adds the 1.6-second signature (a moving dot → the logo settles) before the first scene.
+/// The timeline (`Timeline::signature_span`) keeps 0–1.6 seconds free for the signature, so it does not overlap narration or subtitles.
 pub struct Signed {
     inner: Box<dyn SceneRenderer>,
     logo: Option<Pixmap>,
@@ -12,7 +12,7 @@ pub struct Signed {
 }
 
 impl Signed {
-    /// 렌더러 inner에 채널 서명을 덧붙이는 렌더러를 만든다.
+    /// Makes a renderer that adds the channel signature to the renderer inner.
     pub fn new(inner: Box<dyn SceneRenderer>) -> Self {
         Signed {
             inner,
@@ -22,8 +22,8 @@ impl Signed {
         }
     }
 
-    /// `style = "rise"`: 0–0.75초 강조색 지그재그 상승 선이 왼쪽 아래에서 오른쪽 위로 그려지고(끝에 화살촉),
-    /// 0.55–1.05초 로고가 떠오르며 선은 옅어진다. 1.0초부터 태그라인이 나타나 1.6초에 정착한다.
+    /// `style = "rise"`: over 0–0.75 seconds an accent-colored zigzag line rises from the bottom left to the top right (with an arrowhead at the end),
+    /// and over 0.55–1.05 seconds the logo rises while the line fades. From 1.0 seconds the tagline appears and settles at 1.6 seconds.
     fn draw_rise(&self, pm: &mut Pixmap, ctx: &DrawCtx, u: f32, log: &mut Vec<TextBox>) {
         let (w, h) = (ctx.size.0 as f32, ctx.size.1 as f32);
         let s = w.min(h) / 1080.0;
@@ -150,7 +150,7 @@ impl Signed {
 }
 
 impl Signed {
-    /// `style = "paper"`: 시그니처 바탕(종이색) 위를 양쪽 책장(조금 어두운 종이, 안쪽 그늘)이 덮고 있다가 0–0.6초에 바깥으로 열린다. 0.2–0.8초 로고가 1.06배에서 제 크기로 자리 잡으며 나타나고, 1.0초부터 태그라인이 나타나 1.6초에 정착한다.
+    /// `style = "paper"`: pages on both sides (slightly darker paper with an inner shadow) cover the signature background (paper color) and open outward over 0–0.6 seconds. Over 0.2–0.8 seconds the logo appears, settling from 1.06 times to its normal size, and from 1.0 seconds the tagline appears and settles at 1.6 seconds.
     fn draw_paper(&self, pm: &mut Pixmap, ctx: &DrawCtx, u: f32, log: &mut Vec<TextBox>) {
         let (w, h) = (ctx.size.0 as f32, ctx.size.1 as f32);
         let s = w.min(h) / 1080.0;
@@ -236,7 +236,7 @@ impl Signed {
 
 fn load_logo(path: &Path, size: (u32, u32), big: bool) -> Result<Pixmap> {
     let img =
-        image::open(path).map_err(|e| Error::Scene(format!("로고 {}: {e}", path.display())))?;
+        image::open(path).map_err(|e| Error::Scene(format!("logo {}: {e}", path.display())))?;
     let (fw, fh) = if big { (0.6, 0.62) } else { (0.5, 0.3) };
     let (mw, mh) = ((size.0 as f32 * fw) as u32, (size.1 as f32 * fh) as u32);
     let img = img
@@ -252,9 +252,9 @@ fn load_logo(path: &Path, size: (u32, u32), big: bool) -> Result<Pixmap> {
     }
     Pixmap::from_vec(
         data,
-        IntSize::from_wh(w, h).ok_or_else(|| Error::Scene("로고 크기 0".into()))?,
+        IntSize::from_wh(w, h).ok_or_else(|| Error::Scene("logo size is 0".into()))?,
     )
-    .ok_or_else(|| Error::Scene("로고 픽셀 변환 실패".into()))
+    .ok_or_else(|| Error::Scene("failed to convert the logo pixels".into()))
 }
 
 impl SceneRenderer for Signed {
@@ -262,13 +262,13 @@ impl SceneRenderer for Signed {
         self.inner.failure()
     }
 
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         self.inner.prepare(ctx)?;
         match ctx.theme.signature.logo.as_deref() {
             Some(p) if !p.is_file() => {
                 return Err(Error::Scene(format!(
-                    "theme.signature.logo: 로고 파일이 없다: {}",
+                    "theme.signature.logo: logo file not found: {}",
                     p.display()
                 )));
             }
@@ -305,12 +305,12 @@ impl SceneRenderer for Signed {
         Ok(())
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         let Some((sig0, sig1)) = ctx.timeline.signature_span() else {
             return self.inner.draw_logged(pm, ctx, log);

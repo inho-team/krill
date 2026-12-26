@@ -7,7 +7,7 @@ import {
   type WorkflowNode,
 } from '@pitter/protocol'
 
-/** 노드 종류 색(시안 4.11절 팔레트 색). */
+/** Node kind colors (palette colors in mockup section 4.11). */
 export const GROUP_COLOR: Record<NodeGroup, string> = {
   trigger: 'var(--green)',
   agent: 'var(--accent)',
@@ -15,13 +15,13 @@ export const GROUP_COLOR: Record<NodeGroup, string> = {
   human: '#F2685E',
   action: 'var(--blue)',
 }
-/** 모바일 단계 글리프(시안 5.15절). */
+/** Mobile step glyphs (mockup section 5.15). */
 export const GROUP_GLYPH: Record<NodeGroup, string> = { trigger: '▶', agent: 'A', flow: '∥', human: '!', action: '→' }
 
-/** 되돌림·실패 쪽 선(빨간 점선). */
+/** Lines for the revert and failure sides (red dashed). */
 export const isBackLabel = (label?: string) => !!label && /^(reject|no|again|fail)/i.test(label)
 
-/** 노드에 맡긴 팀원(지정 팀원일 때만). */
+/** The member assigned to the node (only when a member is specified). */
 export function nodeMember(n: WorkflowNode, members: Member[]): Member | undefined {
   if (nodeGroup(n.kind) !== 'agent' && !['action.git', 'action.pr', 'action.shell'].includes(n.kind)) return undefined
   return members.find((m) => m.id === n.config.who)
@@ -62,7 +62,7 @@ export function BadgePill({ badge, label }: { badge: Badge; label: string }) {
   )
 }
 
-/** 노드 아이콘: 지정 팀원이면 팀원색 원, 아니면 종류 색 둥근 네모. */
+/** Node icon: a circle in the member's color if a member is specified, otherwise a rounded square in the kind's color. */
 export function NodeIcon({ node, members, size = 28 }: { node: WorkflowNode; members: Member[]; size?: number }) {
   const m = nodeMember(node, members)
   const g = nodeGroup(node.kind)

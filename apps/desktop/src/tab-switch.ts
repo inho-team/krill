@@ -1,7 +1,7 @@
 import type { Input, WebContents } from 'electron'
 import { COMMAND_CHANNEL } from './commands.js'
 
-// Electron의 기본 탭 전환보다 먼저 처리하고, Ctrl을 놓을 때까지 선택만 바꾼다.
+// Handled before Electron's default tab switching. Changes only the selection until Ctrl is released.
 export function tabSwitchCommand(
   input: Pick<Input, 'type' | 'key' | 'control' | 'alt' | 'meta' | 'shift' | 'isComposing'>,
 ) {

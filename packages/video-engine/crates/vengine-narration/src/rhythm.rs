@@ -27,7 +27,7 @@ pub struct Measure {
     pitch_hz: Option<u32>,
 }
 const WIN: usize = 480;
-// 40ms 창을 80ms마다 추출한다. 8kHz로 줄인 신호에서 주기성이 뚜렷한 창만 쓴다.
+// Takes a 40ms window every 80ms. Uses only clearly periodic windows of the signal reduced to 8kHz.
 fn median_pitch(samples: &[f32]) -> Option<u32> {
     let mut pitches = vec![];
     for frame in samples.chunks_exact(1920).step_by(2) {
@@ -100,7 +100,7 @@ fn measure(id: &str, text: &str, samples: &[f32]) -> Measure {
     }
     m
 }
-/// 회차 ep와 녹음 폴더 dir을 대조해 발화 리듬을 검사한다.
+/// Compares episode ep with the recording folder dir and checks the speech rhythm.
 pub fn audit(ep: &Episode, dir: &Path) -> Result<Audit, Error> {
     let mut report = Audit::default();
     let added_ms = (ep.timing.added_gap() * 1000.).round() as i64;
@@ -109,12 +109,12 @@ pub fn audit(ep: &Episode, dir: &Path) -> Result<Audit, Error> {
         let samples = read_mono48(&dir.join(format!("{id}.wav")))?;
         let m = measure(id, &line.narration, &samples);
         if m.dbfs.is_none() {
-            report.warnings.push(format!("{id} 발화 미검출"));
+            report.warnings.push(format!("{id} no speech detected"));
         }
         if m.inner_ms >= 800 {
             report
                 .warnings
-                .push(format!("{id} 문장 안 쉼 {}ms", m.inner_ms));
+                .push(format!("{id} pause inside the sentence {}ms", m.inner_ms));
         }
         if let Some(prev) = report.lines.last() {
             if let (Some(a), Some(b)) = (prev.dbfs, m.dbfs) {
@@ -124,19 +124,19 @@ pub fn audit(ep: &Episode, dir: &Path) -> Result<Audit, Error> {
                 if total_ms >= 1200 || (recorded_ms >= 600 && added_ms >= 300) {
                     report
                         .warnings
-                        .push(format!("{pair} 쉼 {total_ms}ms (추가 {added_ms}ms)"));
+                        .push(format!("{pair} pause {total_ms}ms ({added_ms}ms added)"));
                 }
                 if ep.lines[report.lines.len() - 1].speaker == line.speaker {
                     if let (Some(x), Some(y)) = (prev.pitch_hz, m.pitch_hz) {
                         if x.max(y) as f32 > 1.35 * x.min(y) as f32 {
-                            report.warnings.push(format!("{pair} 음높이 {x}→{y}Hz"));
+                            report.warnings.push(format!("{pair} pitch {x}→{y}Hz"));
                         }
                     }
                 }
                 if (a - b).abs() > 6. {
                     report
                         .warnings
-                        .push(format!("{pair} 음량 차이 {:.1}dB", (a - b).abs()));
+                        .push(format!("{pair} loudness difference {:.1}dB", (a - b).abs()));
                 }
                 report.boundaries.push(Boundary {
                     from: prev.id.clone(),
@@ -166,9 +166,10 @@ pub fn audit(ep: &Episode, dir: &Path) -> Result<Audit, Error> {
         if nearby.len() >= 2 && m.cps > 0. {
             let mid = (nearby[nearby.len() / 2] + nearby[(nearby.len() - 1) / 2]) / 2.;
             if !(0.65..=1.45).contains(&(m.cps / mid)) {
-                report
-                    .warnings
-                    .push(format!("{} 속도 {:.1}자/초 (주변 {mid:.1})", m.id, m.cps));
+                report.warnings.push(format!(
+                    "{} rate {:.1} characters/s (nearby {mid:.1})",
+                    m.id, m.cps
+                ));
             }
         }
     }

@@ -21,7 +21,7 @@ export function mountSchedule(
   app.get(path, (c) => c.json(read(store)))
   app.post(path, async (c) => {
     const input = ScheduleChange.safeParse(await c.req.json().catch(() => null))
-    if (!input.success) return c.json({ code: 'bad_request', message: '일정 내용을 확인해 주세요.' }, 400)
+    if (!input.success) return c.json({ code: 'bad_request', message: 'Check the schedule details.' }, 400)
     const change = input.data
     const state = read(store)
     if (
@@ -30,20 +30,23 @@ export function mountSchedule(
       !hasTicket(change.item.ticketId) &&
       !state.items.some((x) => x.id === change.item.id && x.ticketId === change.item.ticketId)
     )
-      return c.json({ code: 'bad_request', message: '연결할 티켓이 없습니다.' }, 400)
+      return c.json({ code: 'bad_request', message: 'The ticket to link does not exist.' }, 400)
     if (
       'item' in change &&
       change.item.workflowId &&
       !canRun(change.item.workflowId, change.item.ticketId, change.item.time)
     )
       return c.json(
-        { code: 'bad_request', message: '활성 워크플로와 연결한 티켓, 중복된 예약 시간을 확인해 주세요.' },
+        {
+          code: 'bad_request',
+          message: 'Check for an active workflow, the linked ticket, and overlapping scheduled times.',
+        },
         400,
       )
     if ('item' in change && change.item.memberId && !hasMember(change.item.memberId))
-      return c.json({ code: 'bad_request', message: '예약할 팀원을 찾을 수 없습니다.' }, 400)
+      return c.json({ code: 'bad_request', message: 'Could not find the member to schedule.' }, 400)
     const next = changeSchedule(state, change, randomUUID)
-    if (!next) return c.json({ code: 'conflict', message: '다른 기기에서 일정이 변경되었습니다.' }, 409)
+    if (!next) return c.json({ code: 'conflict', message: 'The schedule was changed on another device.' }, 409)
     store.setSetting(key, next)
     return c.json(next)
   })
@@ -78,7 +81,7 @@ export function remind(
       try {
         run(x)
       } catch (e) {
-        notify(x.title + ' · ' + (e instanceof Error ? e.message : '예약 작업을 실행하지 못했습니다.'))
+        notify(x.title + ' · ' + (e instanceof Error ? e.message : 'Could not run the scheduled work.'))
       }
     }
   }

@@ -2,16 +2,16 @@ import { extOf, nameOf } from './files'
 
 export type Tone = 'keyword' | 'string' | 'number' | 'call' | 'comment'
 export type Span = { text: string; tone?: Tone }
-/** 여러 줄에 걸친 주석이나 문자열 안이다. end가 나오면 끝난다. */
+/** Inside a comment or string that spans lines. It ends when end appears. */
 export type Carry = { end: string; tone: Tone } | undefined
 
 type Lang = {
   line: string[]
-  /** 여러 줄에 걸칠 수 있는 것. 긴 여는 말을 앞에 둔다. */
+  /** Things that can span lines. Longer openers come first. */
   block: [open: string, close: string, tone: Tone][]
   quotes: string
   words: Set<string>
-  /** SQL처럼 대소문자를 가리지 않는다. */
+  /** Case is ignored, as in SQL. */
   anyCase?: true
 }
 
@@ -79,15 +79,15 @@ const BY_EXT: Record<string, keyof typeof LANGS> = {
 }
 const BY_NAME: Record<string, keyof typeof LANGS> = { dockerfile: 'shell', makefile: 'shell', '.gitignore': 'shell' }
 
-/** 색을 입힐 줄 아는 형식이면 그 이름. */
+/** The name of the format, if it is one we can color. */
 export const langOf = (path: string): string | undefined => BY_EXT[extOf(path)] ?? BY_NAME[nameOf(path).toLowerCase()]
 
-/** 너무 긴 줄은 색을 입히지 않는다. */
+/** Lines that are too long are not colored. */
 const MAX_PAINT = 2000
 const WORD = /[A-Za-z_$][\w$]*/y
 const NUMBER = /\d[\w.]*/y
 
-/** 한 줄에 색을 입힌다. carry는 앞줄에서 끝나지 않은 주석이나 문자열이다. */
+/** Colors one line. carry is a comment or string left open by the previous line. */
 export function paint(line: string, lang: string, carry: Carry): { spans: Span[]; carry: Carry } {
   const l = LANGS[lang]!
   const spans: Span[] = []
@@ -98,7 +98,7 @@ export function paint(line: string, lang: string, carry: Carry): { spans: Span[]
     else spans.push(tone ? { text, tone } : { text })
   }
   let i = 0
-  /** end가 나오는 데까지 칠한다. 이 줄에 없으면 다음 줄로 넘긴다. */
+  /** Colors up to where end appears. If it is not on this line, carries over to the next. */
   const until = (from: number, end: string, tone: Tone): Carry => {
     const at = line.indexOf(end, from)
     put(line.slice(i, at < 0 ? undefined : at + end.length), tone)
@@ -151,7 +151,7 @@ export function paint(line: string, lang: string, carry: Carry): { spans: Span[]
   return { spans, carry }
 }
 
-/** 이어 읽은 줄에 차례로 색을 입힌다. */
+/** Colors consecutively read lines in order. */
 export function paintAll(lines: string[], lang: string, carry: Carry): { painted: Span[][]; carry: Carry } {
   const painted = lines.map((line) => {
     const r = paint(line, lang, carry)

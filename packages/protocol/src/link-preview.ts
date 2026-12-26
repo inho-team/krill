@@ -1,6 +1,6 @@
 import * as z from 'zod'
 
-// Orca의 채팅과 같은 범위만 허용한다. DNS와 리디렉션은 호스트의 linkPreview.get이 검사한다.
+// Allows only the same range as Orca's chat. The host's linkPreview.get checks DNS and redirects.
 const localNames = ['.localhost', '.local', '.internal', '.lan', '.home.arpa']
 export function previewUrl(href: string): string | null {
   if (href.length > 8192) return null

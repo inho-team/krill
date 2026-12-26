@@ -23,7 +23,7 @@ const bit = (code: string): number =>
           ? 8
           : 0
 
-/** 조합키 하나: 차례로 누르고 거꾸로 뗀다. 누른 수정 키는 뒤따르는 키의 표시에 싣는다. */
+/** One key combination: pressed in order and released in reverse. A held modifier is included in the flags of the keys that follow. */
 export function chord(codes: string[]): ScreenInput[] {
   const mods = (upTo: number) => codes.slice(0, upTo).reduce((m, c) => m | bit(c), 0)
   return [
@@ -35,11 +35,11 @@ export function chord(codes: string[]): ScreenInput[] {
   ]
 }
 
-/** 켜 둔 수정 키와 함께 키 하나를 누른다. */
+/** Presses one key together with the modifiers that are on. */
 export const withMods = (mods: Mod[], code: string): ScreenInput[] =>
   chord([...ORDER.filter((m) => mods.includes(m)).map((m) => MOD_CODE[m]), code])
 
-/** 글자 하나가 자판의 어느 키인지. 수정 키와 함께 누를 때만 쓴다. */
+/** Which keyboard key a character is. Used only when pressed with a modifier. */
 export function codeOf(char: string): string | undefined {
   if (/^[a-z]$/i.test(char)) return `Key${char.toUpperCase()}`
   if (/^[0-9]$/.test(char)) return `Digit${char}`
@@ -62,8 +62,8 @@ export function codeOf(char: string): string | undefined {
 }
 
 /**
- * 글 칸의 앞 글과 지금 글을 견줘 그 컴퓨터에 보낼 입력을 만든다.
- * 한글은 조합하는 동안 앞 글자가 바뀌므로, 달라진 곳부터 지우고 다시 쓴다. 줄바꿈은 Enter다.
+ * Compares the text field's previous and current text to build the input for that computer.
+ * While Hangul is being composed the previous character changes, so delete from the first difference and write again. A newline is Enter.
  */
 export function typed(before: string, after: string): ScreenInput[] {
   const a = Array.from(before)

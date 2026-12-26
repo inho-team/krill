@@ -32,7 +32,7 @@ async function open() {
       if (m) return m
       await new Promise((r) => setTimeout(r, 10))
     }
-    throw new Error(`메시지가 오지 않았다: ${JSON.stringify(got.map((m) => m.type))}`)
+    throw new Error(`no message came: ${JSON.stringify(got.map((m) => m.type))}`)
   }
   return { ...t, ws, got, until, hostId, send: (m: object) => ws.send(JSON.stringify({ v: 1, ...m })) }
 }
@@ -104,7 +104,7 @@ test('agent.approve and stop reach orca with relay fence', async () => {
 })
 
 const answer = { itemId: 'i', revision: 2, answers: [{ questionId: 'q1', optionIds: ['a'] }] }
-test('agent.answer는 relay의 fence와 기기 기능으로 답하고, 받으면 agent.done이다', async () => {
+test("agent.answer answers with the relay's fence and the device's abilities, and gives agent.done once received", async () => {
   const t = await open()
   t.send({ type: 'agent.attach', reqId: 'r2', hostId: t.hostId, sessionId: 's1' })
   await t.until(() => t.fake.agentStreams.length > 0)
@@ -116,7 +116,7 @@ test('agent.answer는 relay의 fence와 기기 기능으로 답하고, 받으면
   t.ws.close()
 })
 
-test('답이 닿았는지 모르면 outcome_unknown으로 알리고 다시 보내지 않는다', async () => {
+test('when it is unknown whether the answer arrived, tells outcome_unknown and does not send it again', async () => {
   const t = await open()
   let calls = 0
   t.fake.deps.respondQuestion = async () => {
@@ -168,7 +168,7 @@ test('agent.terminal opens a resume terminal in the session worktree', async () 
   t.ws.close()
 })
 
-test('보낸 알림은 화면에도 alert로 간다(원격 데스크톱 OS 알림)', async () => {
+test('an alert that was sent also goes to the screen as alert (an OS notification on a remote desktop)', async () => {
   const t = await open()
   await t.until(() => t.fake.statusSubs.length > 0)
   const s = (status: 'working' | 'attention') => ({
@@ -196,7 +196,7 @@ test('보낸 알림은 화면에도 alert로 간다(원격 데스크톱 OS 알�
   t.ws.close()
 })
 
-test('비서 세션은 로컬 전용 공간에 하나만 만들며 일반 닫기로 종료할 수 없다', async () => {
+test('only one assistant session is made in its local space, and an ordinary close cannot end it', async () => {
   const t = await open()
   t.send({ type: 'agent.assistant', reqId: 'bad', hostId: t.hostId, text: 'hi' })
   await t.until((m) => m.type === 'error' && m.reqId === 'bad')
@@ -207,7 +207,7 @@ test('비서 세션은 로컬 전용 공간에 하나만 만들며 일반 닫기
     body: JSON.stringify({ name: 'local' }),
   })
   const hostId = ((await res.json()) as { id: string }).id
-  const msg = { type: 'agent.assistant', hostId, text: '상태를 알려줘' }
+  const msg = { type: 'agent.assistant', hostId, text: 'Tell me the status' }
   t.send({ ...msg, reqId: 'one' })
   t.send({ ...msg, reqId: 'two' })
   await t.until((m) => m.type === 'agent.created')
@@ -222,12 +222,12 @@ test('비서 세션은 로컬 전용 공간에 하나만 만들며 일반 닫기
   const snapshot = await t.until((m) => m.type === 'teams.changed' && !!m.assistant)
   expect(snapshot).toMatchObject({ assistant: { hostId, sessionId: 'sess-new', worktreeId: 'private' } })
   t.send({ type: 'agent.close', hostId, sessionId: 'sess-new' })
-  await t.until((m) => m.type === 'error' && m.message.includes('비서'))
+  await t.until((m) => m.type === 'error' && m.message.includes('assistant'))
   expect(t.fake.agentCalls.some((c) => c.method === 'close')).toBe(false)
   t.ws.close()
 })
 
-test('asks.watch는 채팅에 붙지 않아도 기다리는 승인을 주고, 그 승인에 답하면 agent.done이다', async () => {
+test('asks.watch gives waiting approvals without attaching to the chat, and answering one gives agent.done', async () => {
   const t = await open()
   t.send({ type: 'asks.watch', on: true })
   await t.until((m) => m.type === 'asks.changed')
@@ -235,7 +235,7 @@ test('asks.watch는 채팅에 붙지 않아도 기다리는 승인을 주고, �
   const s = { hostId: t.hostId, sessionId: 's1', worktreeId: 'wt-1', agent: 'claude', title: 'x', updatedAt: 1 }
   t.fake.statusSubs[0]!.sink.onSnapshot([{ ...s, status: 'attention' }])
   await t.until(() => t.fake.agentStreams.length > 0)
-  const options = [{ id: 'ok', label: '허용', intent: 'allow' }]
+  const options = [{ id: 'ok', label: 'Allow', intent: 'allow' }]
   t.fake.agentStreams[0]!.sink.onPage({
     items: [{ id: 'i', revision: 2, kind: 'approval', approval: { title: 'push', options, state: 'pending' } }],
     fence: 5,
@@ -253,7 +253,7 @@ test('asks.watch는 채팅에 붙지 않아도 기다리는 승인을 주고, �
   expect(t.fake.agentStreams[0]!.closed).toBe(true)
 })
 
-test('설정 저장이 열린 채팅의 추천 구독을 전환하고 추천만 든 갱신도 전달한다', async () => {
+test('saving the setting switches the suggestion subscription of an open chat, and updates holding only a suggestion are passed on too', async () => {
   const t = await open()
   try {
     Object.assign(t.fake.conns[0]!.state, {
@@ -275,7 +275,7 @@ test('설정 저장이 열린 채팅의 추천 구독을 전환하고 추천만 
     const stream = t.fake.agentStreams.at(-1)!
     expect(stream.suggestions).toBe(true)
     stream.sink.onPage({ items: [], working: false, fence: 2 })
-    const promptSuggestion = { id: 'p', text: '다음 작업' }
+    const promptSuggestion = { id: 'p', text: 'next work' }
     stream.sink.onBatch({ items: [], removed: [], promptSuggestion })
     expect(await t.until((m) => m.type === 'agent.items')).toMatchObject({ promptSuggestion })
     await save(false)
@@ -286,7 +286,7 @@ test('설정 저장이 열린 채팅의 추천 구독을 전환하고 추천만 
   }
 })
 
-test('터미널 실행 위치를 명시할 수 있는 기기에서만 설치된 에이전트를 실행한다', async () => {
+test('runs an installed agent only on a device that lets the terminal location be given', async () => {
   const t = await open()
   try {
     const launch = { type: 'agent.startTerminal', hostId: t.hostId, worktreeId: 'wt-1', agent: 'codex' }
@@ -309,7 +309,7 @@ test('터미널 실행 위치를 명시할 수 있는 기기에서만 설치된 
   }
 })
 
-test('Codex에서 직접 고른 값은 허용한 뒤에만 저장하며 채팅과 설정 쓰기의 성공 여부를 구분한다', async () => {
+test('in Codex, a value chosen by hand is saved only after it is allowed, and the results of writing to the chat and to the settings are told apart', async () => {
   const t = await open()
   try {
     const create = {
@@ -371,7 +371,7 @@ test('Codex에서 직접 고른 값은 허용한 뒤에만 저장하며 채팅�
   }
 })
 
-test('터미널 작업 넘기기는 사용 가능한 에이전트만 새 터미널로 연다', async () => {
+test('handing off terminal work opens only available agents in a new terminal', async () => {
   const t = await open()
   try {
     await t.until((m) => m.type === 'agents.changed' && m.available.includes('claude'))
@@ -379,7 +379,7 @@ test('터미널 작업 넘기기는 사용 가능한 에이전트만 새 터미�
       type: 'agent.launchTerminal',
       hostId: t.hostId,
       worktreeId: 'wt-1',
-      text: '내용',
+      text: 'content',
       model: 'opus',
       effort: 'high',
     }
@@ -400,12 +400,12 @@ test('터미널 작업 넘기기는 사용 가능한 에이전트만 새 터미�
   }
 })
 
-test('@로 부른 팀원의 정보를 보내는 글에 붙이고, 화면에 보일 글은 그대로 둔다', async () => {
+test('adds the details of a member called with @ to the text sent, and leaves the text shown on screen as is', async () => {
   const t = await open()
   const made = await fetch(`${t.server.url}/api/v1/members`, {
     method: 'POST',
     headers: { ...t.auth, 'content-type': 'application/json' },
-    body: JSON.stringify({ name: '민수', engine: 'codex' }),
+    body: JSON.stringify({ name: 'Minsu', engine: 'codex' }),
   })
   const { members } = (await made.json()) as TeamsSnapshot
   t.send({
@@ -414,17 +414,17 @@ test('@로 부른 팀원의 정보를 보내는 글에 붙이고, 화면에 보�
     hostId: t.hostId,
     worktreeId: 'wt-1',
     agent: 'claude',
-    text: '@민수 확인',
+    text: '@Minsu check',
   })
   await t.until((m) => m.type === 'agent.created')
   const [sent] = t.fake.agentCalls.find((c) => c.method === 'create')!.args as [{ text: string }]
-  expect(withoutCalls(sent.text)).toBe('@민수 확인')
+  expect(withoutCalls(sent.text)).toBe('@Minsu check')
   expect(sent.text).toContain(`"id":"${members[0]!.id}"`)
   expect(sent.text).toContain(`"worktree":{"host":"${t.hostId}","id":"wt-1"}`)
   t.ws.close()
 })
 
-test('비서가 맡은 티켓과 단계는 메인 대화가 아니라 따로 연 세션에서 한다', async () => {
+test('tickets and steps the assistant takes are done in separately opened sessions, not in the main conversation', async () => {
   const t = await open()
   const api = async <T>(method: string, path: string, body: object = {}) => {
     const r = await fetch(`${t.server.url}/api/v1/${path}`, {
@@ -436,10 +436,10 @@ test('비서가 맡은 티켓과 단계는 메인 대화가 아니라 따로 연
     return (await r.json()) as T
   }
   const { id: hostId } = await api<{ id: string }>('POST', 'hosts/local', { name: 'local' })
-  t.send({ type: 'agent.assistant', reqId: 'main', hostId, text: '안녕' })
+  t.send({ type: 'agent.assistant', reqId: 'main', hostId, text: 'hello' })
   const main = { hostId, worktreeId: 'private', sessionId: 'sess-new' }
   await t.until((m) => m.type === 'teams.changed' && !!m.assistant)
-  // 메인 세션이 살아 있어도 그 대화로 보내지 않는다.
+  // Even when the main session is alive, it is not sent to that conversation.
   await t.until(() => t.fake.statusSubs.length > 1)
   for (const s of t.fake.statusSubs)
     s.sink.onSnapshot([{ ...main, agent: 'codex', status: 'idle', title: 'x', updatedAt: 1 }])
@@ -457,14 +457,14 @@ test('비서가 맡은 티켓과 단계는 메인 대화가 아니라 따로 연
   const node = (id: string, kind: string, config: object) => ({ id, kind, title: id, sub: '', x: 0, y: 0, config })
   await api('PUT', `workflows/${workflows[0]!.id}`, {
     name: 'Flow',
-    nodes: [node('a', 'trigger.manual', {}), node('b', 'agent.assign', { who: 'lead', instructions: '정리해 줘' })],
+    nodes: [node('a', 'trigger.manual', {}), node('b', 'agent.assign', { who: 'lead', instructions: 'tidy up' })],
     edges: [{ id: 'e', from: 'a', to: 'b' }],
   })
   await api('POST', `workflows/${workflows[0]!.id}/run`)
   const creates = () => t.fake.agentCalls.filter((c) => c.method === 'create')
   await t.until(() => creates().length === 2)
   expect(creates()[1]!.args[0]).toMatchObject({ worktreeId: 'wt-1', agent: 'codex', effort: 'high' })
-  // 티켓 시작처럼 비서로 직접 여는 세션도 같다.
+  // The same goes for a session opened directly with the assistant, such as starting a ticket.
   t.send({
     type: 'agent.create',
     reqId: 'k',
@@ -480,13 +480,13 @@ test('비서가 맡은 티켓과 단계는 메인 대화가 아니라 따로 연
   t.ws.close()
 })
 
-test('메인 대화가 열려 있으면 Bot으로 새로 연 세션은 맡은 일로 적는다', async () => {
+test('with the main conversation open, a session newly opened with a bot is recorded as handed-out work', async () => {
   const t = await open()
   const { members } = (await (
     await fetch(t.server.url + '/api/v1/members', {
       method: 'POST',
       headers: { ...t.auth, 'content-type': 'application/json' },
-      body: JSON.stringify({ name: '서하', engine: 'claude' }),
+      body: JSON.stringify({ name: 'Seoha', engine: 'claude' }),
     })
   ).json()) as { members: { id: string }[] }
   const ask = { type: 'agent.create', hostId: t.hostId, agent: 'claude', text: 'x', memberId: members[0]!.id }
@@ -504,7 +504,7 @@ test('메인 대화가 열려 있으면 Bot으로 새로 연 세션은 맡은 �
   t.ws.close()
 })
 
-test('work.watch를 켠 동안에만 work.changed를 보낸다', async () => {
+test('sends work.changed only while work.watch is on', async () => {
   const t = await open()
   await t.until(() => t.fake.statusSubs.length > 0)
   const s = { hostId: t.hostId, sessionId: 's1', worktreeId: 'wt-1', agent: 'claude', title: 'x', updatedAt: 1 }

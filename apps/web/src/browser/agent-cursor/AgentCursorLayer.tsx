@@ -2,16 +2,16 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { createAgentCursor, type AgentCursor } from './cursor.js'
 import './agent-cursor.css'
 
-/** 에이전트의 스크립트 사이에는 커서를 바로 거두지 않는다. */
+/** The cursor is not removed right away between an agent's scripts. */
 const IDLE_MS = 20_000
 
 export type AgentCursorHandle = {
-  /** 자리는 페이지의 비율(0..1)이다. 닿으면 onArrived(n)을 부르고, 그릴 수 없으면 바로 부른다. */
+  /** Positions are page ratios (0..1). Calls onArrived(n) on arrival, or right away if it cannot be drawn. */
   show(p: { n: number; x: number; y: number; press?: true | undefined }): void
 }
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** 페이지 그림을 꼭 맞게 덮는 층. 에이전트가 조작하는 동안 가장자리를 밝히고 커서를 보인다. */
+/** A layer that exactly covers the page image. Lights the edges and shows the cursor while the agent operates. */
 export function AgentCursorLayer({
   driving,
   hidden,
@@ -19,7 +19,7 @@ export function AgentCursorLayer({
   ref,
 }: {
   driving: boolean
-  /** 사용자가 조작하고 있어 바로 감춘다. */
+  /** The user is operating it, so hide it right away. */
   hidden: boolean
   onArrived(n: number): void
   ref: Ref<AgentCursorHandle>

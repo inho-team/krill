@@ -22,7 +22,7 @@ pitter video check /path/to/episode.json
 pitter video check /path/to/episode.json --deep
 ```
 
-`검사 통과` means that a render can start. Lines that start with `x` are errors, and lines that start with `!` are warnings that you should read. Scene numbers start at 1, in the order of `scenes`.
+`Check passed` means that a render can start. Lines that start with `x` are errors, and lines that start with `!` are warnings that you should read. Scene numbers start at 1, in the order of `scenes`.
 
 Without sentence audio the engine cannot place the scenes in time. `draft` writes silent placeholder WAV files next to the episode so that you can look at scenes before the narration exists. Pass that folder with `--audio`, and stop using it once the real audio is there.
 
@@ -66,9 +66,9 @@ To show a part being machined, make one Sculta part per step and let `stages` sw
 
 Remarks about the shapes:
 
-- `모델 오류` comes with Sculta's line number and reason. The GLB from the last good run stays as it was, so do not render before the error is gone.
+- A model error comes with Sculta's line number and reason. The GLB from the last good run stays as it was, so do not render before the error is gone.
 - Lines that start with `!` are remarks about the shape, not failures. `PART_INTERSECTION` is normal for a bolt in its hole and between the steps of one part. `FLOATING_SHELL` means that one part has pieces that do not touch, which is often a mistake.
-- `sculta가 없다` or `node가 없다`: show the user the printed message and let them install it. Existing GLB files still render without it.
+- A message that `sculta` or `node` is missing: show the user the printed message and let them install it. Existing GLB files still render without it.
 - Do not present a shape as the real product, or a size as measured, unless the user gave you the numbers. Say which sizes you chose yourself.
 
 ## Render
@@ -86,8 +86,8 @@ pitter video render /path/to/episode.json --final --wait
 - The default is a review copy with the scene number in the corner, written to `out.mp4` next to the episode. The user names scenes by that number when they ask for changes.
 - `--final` renders the copy to publish, without scene numbers, to `out.publish.mp4`. Use it only after the user approved the review copy.
 - Next to the MP4 you get the subtitles (`.srt`), the narration track, the mix and a render log.
-- `wait` exits with 0 only when the job ended well. `시간 초과` means that it is still running: wait again with the same job ID, and do not start the same episode again.
-- `실패` comes with the engine's message. Fix the episode and render again; do not retry unchanged.
+- `wait` exits with 0 only when the job ended well. `Timed out` means that it is still running: wait again with the same job ID, and do not start the same episode again.
+- `failed` comes with the engine's message. Fix the episode and render again; do not retry unchanged.
 
 ```bash
 pitter video jobs
@@ -105,7 +105,7 @@ When the narration is one long recording, `split` cuts it into one WAV per sente
 pitter video split /path/to/episode.json --take /path/to/take.wav --wait
 ```
 
-A line that starts with `!` after `끝남` names sentences that did not match the script well. Tell the user which ones; do not cut or stretch the audio to make them fit. You cannot hear audio, so never say that the narration sounds right.
+A line that starts with `!` after `done` names sentences that did not match the script well. Tell the user which ones; do not cut or stretch the audio to make them fit. You cannot hear audio, so never say that the narration sounds right.
 
 ## Rules
 
@@ -120,10 +120,10 @@ Automatic review of a finished video, shorts, thumbnails and channel themes are 
 
 ## Errors
 
-Exit code 1 means that the command or the job failed, and 2 means it was used incorrectly. Messages are in Korean.
+Exit code 1 means that the command or the job failed, and 2 means it was used incorrectly.
 
-- `영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다`: you are on another device. These commands work only on the Mac that runs Pitter. Tell the user.
-- `pitter 앱이 꺼져 있다` or `pitter 앱이 꺼져 있는 것 같다`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
-- `샌드박스가 pitter 접속을 막았다`: your sandbox blocked the connection. Run the same command again with escalated permissions.
-- `앱이 꺼져 끝내지 못했다`: Pitter closed during the job. Start it again.
+- `Video commands work only on the computer that has the Pitter app`: you are on another device. These commands work only on the Mac that runs Pitter. Tell the user.
+- `The Pitter app is not running` or `The Pitter app does not seem to be running`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
+- `The sandbox blocked the connection to Pitter`: your sandbox blocked the connection. Run the same command again with escalated permissions.
+- A message that the job did not finish because the app closed: Pitter closed during the job. Start it again.
 - Any other error: report it as it is.

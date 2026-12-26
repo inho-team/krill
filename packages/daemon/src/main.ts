@@ -23,17 +23,17 @@ import { ScreenSetting } from './screen-module/setting.js'
 
 const win = process.platform === 'win32'
 const mac = process.platform === 'darwin'
-const USAGE = `사용법: daemon.mjs <명령> [--dir <자료 폴더>]
-  serve           터미널을 맡고 Pitter의 연결을 받는다 [--binary] [--conpty] [--port] [--no-tailscale] [--no-terminals]
-  pair            Pitter에 붙여 넣을 일회용 코드를 낸다(10분) [--address] [--port]
-  clients         등록한 Pitter 목록
-  revoke <id>     등록을 해제하고 연결을 끊는다
-  screen <on|off|status>  화면 보기를 켜고 끄거나 상태를 본다
-  install         푼 설치 묶음에서 실행한다. 로그인할 때 켜지게 하고 바로 켠다
-  uninstall       데몬을 끝내고 지운다 [--yes 열린 터미널도 끝냄] [--data 등록과 기록도 지움(Windows)]
-  status          켜져 있는지, 어느 버전인지 본다`
+const USAGE = `Usage: daemon.mjs <command> [--dir <data folder>]
+  serve           Handle terminals and accept Pitter connections [--binary] [--conpty] [--port] [--no-tailscale] [--no-terminals]
+  pair            Print a one-time code to paste into Pitter (10 minutes) [--address] [--port]
+  clients         List registered Pitters
+  revoke <id>     Revoke a registration and close its connection
+  screen <on|off|status>  Turn screen viewing on or off, or show its status
+  install         Run from the unpacked install bundle. Sets up start at login and starts right away
+  uninstall       Stop and remove the daemon [--yes also ends open terminals] [--data also deletes registrations and records (Windows)]
+  status          Show whether it is running and which version`
 
-/** 이름만 오류에 남긴다. 인자에는 사용자 폴더가 들어 있다. */
+/** Puts only the name in errors. The arguments contain the user folder. */
 const program =
   (file: string, name: string, env?: NodeJS.ProcessEnv): Exec =>
   (args) =>
@@ -45,21 +45,21 @@ const program =
       ),
     )
 
-/** 맥에서는 명령을 따로 설치하지 않았어도 앱에 든 것을 쓴다. */
+/** On a Mac, uses the one inside the app even if the command was not installed separately. */
 export function tailscaleCli(platform: NodeJS.Platform = process.platform, exists = existsSync): string {
   if (platform === 'win32') return join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Tailscale', 'tailscale.exe')
   const bundled = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
   return platform === 'darwin' && exists(bundled) ? bundled : 'tailscale'
 }
-// 앱과 명령이 실행 파일 하나다. launchd에서 불러도 앱이 아니라 명령으로 돌게 알린다.
+// The app and the command are one executable. Tells it to run as the command, not the app, even when called from launchd.
 const tailscale = program(tailscaleCli(), 'tailscale', mac ? { ...process.env, TAILSCALE_BE_CLI: '1' } : undefined)
 const runFile: RunFile = (file, args) => (file === 'tailscale' ? tailscale(args) : program(file, file)(args))
 
-/** 사람이 고쳐야 한다. 다시 시도해도 같다. */
+/** A person has to fix this. Retrying gives the same result. */
 class PortTaken extends Error {}
 const SERVE_RETRY_MS = [5000, 15_000, 60_000]
 
-/** 테일넷에만 같은 포트로 내보낸다. 이미 있는 다른 항목은 바꾸지 않는다. */
+/** Exposes the same port, only on the tailnet. Other existing entries are left unchanged. */
 export async function tailscaleServe(port: number, exec: Exec = tailscale): Promise<void> {
   const target = `127.0.0.1:${port}`
   const status = JSON.parse((await exec(['serve', 'status', '--json'])) || '{}') as {
@@ -67,7 +67,7 @@ export async function tailscaleServe(port: number, exec: Exec = tailscale): Prom
   }
   const now = status.TCP?.[port]
   if (now?.TCPForward === target) return
-  if (now) throw new PortTaken(`tailscale serve의 ${port} 포트를 이미 다른 곳에 쓰고 있다`)
+  if (now) throw new PortTaken(`tailscale serve port ${port} is already in use for something else`)
   await exec(['serve', '--bg', `--tcp=${port}`, `tcp://${target}`])
 }
 
@@ -78,29 +78,31 @@ export function screenCommand(
 ): string {
   switch (action) {
     case 'on':
-      if (platform !== 'darwin') throw new Error('이 기기는 아직 화면 보기를 지원하지 않는다. macOS에서만 된다')
+      if (platform !== 'darwin')
+        throw new Error('This device does not support screen viewing yet. It works only on macOS')
       setting.set(true)
-      return `화면을 켰다. 이 컴퓨터에서 권한 창이 뜨면 허용한다
-켜 둔 동안 Pitter에 들어온 사람은 이 컴퓨터를 앞에 앉은 것처럼 쓸 수 있다`
+      return `Screen turned on. If a permission prompt appears on this computer, allow it
+While it is on, anyone who gets into Pitter can use this computer as if sitting in front of it`
     case 'off':
       setting.set(false)
-      return '화면을 껐다. 보던 화면은 곧 끊긴다'
+      return 'Screen turned off. Open views will close shortly'
     case 'status': {
-      const on = `화면: ${setting.get() ? '켜짐' : '꺼짐'}`
+      const on = `Screen: ${setting.get() ? 'on' : 'off'}`
       const permission = setting.permission()
-      if (!permission) return `${on}\n권한: 아직 확인한 적이 없다. 화면을 켜거나 열 때 확인한다`
+      if (!permission)
+        return `${on}\nPermissions: not checked yet. They are checked when the screen is turned on or opened`
       const line = (name: string, allowed: boolean, where = name) =>
-        `${name}: ${allowed ? '허용됨' : `허용 안 됨. 이 컴퓨터의 시스템 설정 > 개인정보 보호 및 보안 > ${where}에서 krill Screen을 허용한다`}`
+        `${name}: ${allowed ? 'allowed' : `not allowed. Allow krill Screen on this computer in System Settings > Privacy & Security > ${where}`}`
       return [
         on,
         line(SCREEN_PERMISSION, permission.screen, SCREEN_PERMISSION_PLACE),
-        line('손쉬운 사용', permission.input),
-        '권한은 화면 앱이 마지막으로 떴을 때의 값이다. 허용한 뒤 화면을 다시 열면 바뀐다',
+        line('Accessibility', permission.input),
+        'Permissions are as of the last time the screen app started. After allowing them, open the screen again to update',
         ...(permission.screen && permission.input
           ? []
           : [
-              `설정에 krill Screen이 없으면 screen off를 하고 몇 초 뒤 screen on을 해서 권한 창을 띄운다
-켜져 있는데도 허용 안 됨이면 옛 기록이다. 아래 명령으로 지우고 다시 껐다 켠다
+              `If krill Screen is not in the settings, run screen off, wait a few seconds, then run screen on to bring up the permission prompt
+If it is on there but still shows as not allowed, that is an old record. Clear it with the commands below, then turn the screen off and on again
 ${RESET_COMMANDS}`,
             ]),
       ].join('\n')
@@ -110,7 +112,7 @@ ${RESET_COMMANDS}`,
   }
 }
 
-/** 로그인 직후에는 Tailscale이 데몬보다 늦게 켜지므로 될 때까지 다시 시도한다. */
+/** Right after login Tailscale comes up later than the daemon, so retry until it works. */
 export async function keepServing(
   port: number,
   log: (line: string) => void,
@@ -120,17 +122,17 @@ export async function keepServing(
   for (let i = 0; ; i++) {
     try {
       await tailscaleServe(port, exec)
-      if (i > 0) log('테일넷에 내보냈다')
+      if (i > 0) log('Exposed on the tailnet')
       return
     } catch (e) {
-      if (i === 0) log(`테일넷에 내보내지 못해 이 컴퓨터에서만 붙을 수 있다: ${(e as Error).message}`)
+      if (i === 0) log(`Could not expose on the tailnet, so only this computer can connect: ${(e as Error).message}`)
       if (e instanceof PortTaken) return
       await new Promise((r) => setTimeout(r, retryMs[Math.min(i, retryMs.length - 1)]))
     }
   }
 }
 
-/** 호스트 응답을 기다리는 5초보다 길고, launcher가 강제로 끝내는 10초보다 짧다. */
+/** Longer than the 5 seconds spent waiting for the host's reply, shorter than the 10 seconds before the launcher kills it. */
 const CLOSE_MS = 9000
 
 export async function main(argv: string[]): Promise<void> {
@@ -169,20 +171,20 @@ export async function main(argv: string[]): Promise<void> {
       const build = buildOf(readFileSync(fileURLToPath(import.meta.url)))
       let daemon: Awaited<ReturnType<typeof startDaemon>> | undefined
       const stop = () => {
-        // launcher가 강제로 끝났으면 대신 끝내 줄 곳이 없다. 닫히지 않으면 스스로 끝난다.
+        // If the launcher was killed, nothing else can end us. If we do not close, exit on our own.
         setTimeout(() => process.exit(1), CLOSE_MS)
         void Promise.resolve(daemon?.close()).then(() => process.exit(0))
       }
       for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, stop)
       if (process.send) {
-        // launcher가 띄웠다. launcher가 사라지면 기록을 받을 곳도 없으므로 스스로 닫는다.
+        // Started by the launcher. If the launcher goes away there is nowhere to send logs, so close on our own.
         process.on('message', (m) => (m as { type?: unknown } | null)?.type === 'stop' && stop())
         process.once('disconnect', stop)
         for (const s of [process.stdout, process.stderr]) s.on('error', () => undefined)
       }
       daemon = await startDaemon({
         dir,
-        // 화면만 맡을 때는 터미널 호스트를 띄우지 않는다.
+        // When handling only the screen, the terminal host is not started.
         ...(values['no-terminals']
           ? {}
           : { binary: values.binary ?? join(here, 'bin', win ? 'orca-terminal-host.exe' : 'orca-terminal-host') }),
@@ -190,12 +192,12 @@ export async function main(argv: string[]): Promise<void> {
         ...(mac && values['no-terminals'] ? { screen: macLauncher(runFile) } : {}),
         port,
         log,
-        // launcher는 <설치 폴더>\\app\\<버전>\\daemon.mjs를 띄운다.
+        // The launcher starts <install folder>\\app\\<version>\\daemon.mjs.
         ...(process.send
           ? { install: { root: dirname(dirname(here)), app: basename(here), ...(build ? { build } : {}) } }
           : {}),
       })
-      log(`127.0.0.1:${daemon.port}에서 연결을 받는다`)
+      log(`Accepting connections on 127.0.0.1:${daemon.port}`)
       process.send?.({ type: 'ready' })
       if (!values['no-tailscale']) await keepServing(daemon.port, log)
       return
@@ -208,8 +210,8 @@ export async function main(argv: string[]): Promise<void> {
       for (const c of clients.list()) console.log(`${c.id}  ${c.createdAt}`)
       return
     case 'revoke':
-      if (!id || !clients.revoke(id)) throw new Error('등록한 적이 없는 id다. clients 명령으로 확인한다')
-      return console.log('해제했다')
+      if (!id || !clients.revoke(id)) throw new Error('That id is not registered. Check with the clients command')
+      return console.log('Revoked')
     case 'screen':
       return console.log(screenCommand(new ScreenSetting(dir), positionals[1]))
     default:
@@ -217,7 +219,7 @@ export async function main(argv: string[]): Promise<void> {
   }
 }
 
-/** 설치한 데몬을 다룬다. 자료 폴더는 늘 기본 위치다. */
+/** Manages the installed daemon. The data folder is always at the default location. */
 async function manage(
   command: 'install' | 'uninstall' | 'status',
   here: string,
@@ -228,15 +230,15 @@ async function manage(
   const dataDir = join(base, 'daemon-data')
   if (command === 'status') {
     const launcher = await askLauncher(root)
-    console.log(launcher ? (launcher.ready ? '켜져 있다' : '켜는 중이거나 켜지지 않는다') : '꺼져 있다')
+    console.log(launcher ? (launcher.ready ? 'Running' : 'Starting, or failing to start') : 'Not running')
     const current = readCurrent(root)
     const broken = !current && existsSync(join(root, 'current.json'))
-    const missing = broken ? '설치 정보가 깨졌다. 설치 명령을 다시 실행한다' : '설치하지 않았다'
-    console.log(current ? `버전 ${current.app} (runtime ${current.runtime})` : missing)
-    return console.log(`열린 터미널 ${openTerminals(dataDir)}개`)
+    const missing = broken ? 'The install information is corrupt. Run the install command again' : 'Not installed'
+    console.log(current ? `Version ${current.app} (runtime ${current.runtime})` : missing)
+    return console.log(`Open terminals: ${openTerminals(dataDir)}`)
   }
   if (mac) return await manageMac(command, here, flags)
-  if (!win) throw new Error('설치는 Windows와 macOS에서만 된다')
+  if (!win) throw new Error('Installing works only on Windows and macOS')
   const system32 = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
   const common = {
     root,
@@ -246,10 +248,10 @@ async function manage(
   }
   if (command === 'uninstall') {
     await uninstall({ ...common, ...flags, tailscale })
-    return console.log('제거했다')
+    return console.log('Removed')
   }
   const { USERDOMAIN, USERNAME } = process.env
-  if (!USERDOMAIN || !USERNAME) throw new Error('로그인한 사용자를 알 수 없다')
+  if (!USERDOMAIN || !USERNAME) throw new Error('Could not determine the logged-in user')
   await install({
     ...common,
     pack: here,
@@ -257,23 +259,23 @@ async function manage(
     userId: `${USERDOMAIN}\\${USERNAME}`,
     conhost: join(system32, 'conhost.exe'),
   })
-  console.log(`설치했고 켜져 있다. 로그인할 때마다 저절로 켜진다.
-처음이면 아래 명령으로 등록 코드를 만들어 Pitter의 설정 > 데몬 · 원격에 붙여 넣는다.
+  console.log(`Installed and running. It starts by itself at every login.
+If this is the first time, make a pairing code with the command below and paste it into Pitter under Settings > Daemons · remote.
   .\\node.exe daemon.mjs pair`)
 }
 
-/** 맥의 데몬은 터미널을 맡지 않고 화면만 맡는다. 켜고 끄기는 Pitter 설정에서 한다. */
-export const MAC_INSTALLED = `설치했고 켜져 있다. 로그인할 때마다 저절로 켜진다.
-처음이면 아래 명령으로 등록 코드를 만들어 Pitter의 설정 > 데몬 · 원격에 붙여 넣는다.
+/** The daemon on a Mac handles only the screen, not terminals. It is turned on and off in Pitter's settings. */
+export const MAC_INSTALLED = `Installed and running. It starts by itself at every login.
+If this is the first time, make a pairing code with the command below and paste it into Pitter under Settings > Daemons · remote.
   ./runtime/node daemon.mjs pair
-화면 보기는 꺼져 있다. Pitter의 설정 > 데몬 · 원격에서 켜고, 이 맥에 권한 창이 뜨면 허용한다.`
+Screen viewing is off. Turn it on in Pitter under Settings > Daemons · remote, and if a permission prompt appears on this Mac, allow it.`
 
-/** 맥에서는 화면만 맡아 끝낼 터미널이 없다. */
+/** On a Mac only the screen is handled, so there are no terminals to end. */
 async function manageMac(command: 'install' | 'uninstall', here: string, flags: { data?: boolean }): Promise<void> {
   if (command === 'uninstall') {
-    if (flags.data) throw new Error('맥에서는 --data를 쓸 수 없다. 자료 폴더는 늘 남긴다')
+    if (flags.data) throw new Error('--data cannot be used on a Mac. The data folder is always kept')
     await uninstallMac({ home: homedir(), exec: runFile })
-    return console.log('제거했다')
+    return console.log('Removed')
   }
   await installMac({ from: here, home: homedir(), exec: runFile })
   console.log(MAC_INSTALLED)

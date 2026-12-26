@@ -30,7 +30,7 @@ fn card_body_validation_mentions_quote() {
     assert!(e.iter().any(|m| m.contains("quote")), "{e:?}");
 }
 
-/// 카드 한 장을 준비해 장면 중간을 그린다. `red.png`(빨강)를 배경 사진으로 쓸 수 있다.
+/// Prepares one card and draws the middle of the scene. `red.png` (red) can be used as the background photo.
 fn draw_card(body: &str) -> tiny_skia::Pixmap {
     use vengine_core::SceneRenderer;
     let dir = tempfile::tempdir().unwrap();
@@ -94,15 +94,15 @@ fn card_backdrop_draws_dimmed_photo() {
     assert_eq!(
         at(&draw_card("")),
         [bg[0], bg[1], bg[2]],
-        "배경 없는 카드는 바탕색"
+        "a card without a background shows the base color"
     );
     let p = at(&draw_card(
         r#","backdrop":{"file":"red.png","rights":"테스트"}"#,
     ));
-    assert_ne!(p, [255, 0, 0], "흐림·섞기가 적용된다");
+    assert_ne!(p, [255, 0, 0], "blur and blending are applied");
     assert!(
         p[0] as i32 > bg[0] as i32 + 20,
-        "빨강 성분이 바탕색보다 크다: {p:?} vs {bg:?}"
+        "the red component is larger than in the base color: {p:?} vs {bg:?}"
     );
 }
 

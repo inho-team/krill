@@ -5,21 +5,21 @@ import { createH264Player } from './h264-player.js'
 export { h264CodecString } from './h264-player.js'
 
 /**
- * 기기 WS 한 연결의 화면 쪽: 상태를 나누고, JPEG(iOS)·H.264(Android) 프레임을 풀어 그릴 그림을 넘긴다.
- * React 없이 시험하도록 브라우저 기능(createImageBitmap, VideoDecoder)은 deps로 받는다.
+ * The screen side of one device WS connection: splits off the state, and decodes JPEG (iOS) and H.264 (Android) frames into images to draw.
+ * Takes browser features (createImageBitmap, VideoDecoder) through deps so it can be tested without React.
  */
 export type DeviceStreamDeps = {
   createImageBitmap?: (blob: Blob) => Promise<ImageBitmap>
   VideoDecoder?: typeof VideoDecoder
   EncodedVideoChunk?: typeof EncodedVideoChunk
   /**
-   * 있으면, 넣은 프레임이 그림으로 나오지 않는 하드웨어 디코더를 소프트웨어로 바꾼다. 바꾼 뒤에는 true가 되어
-   * 다시 붙어도 이어진다. 없으면 브라우저가 고른 디코더만 쓴다.
+   * If present, switches a hardware decoder that yields no images from its frames to software. Becomes true after switching,
+   * so it carries over a reconnect. Without it, uses only the decoder the browser picks.
    */
   softDecode?: boolean
 }
 
-/** 브라우저에 있는 기능 그대로. */
+/** The browser's own features as they are. */
 export function browserDeps(): DeviceStreamDeps {
   const g = globalThis as Partial<typeof globalThis>
   return {
@@ -29,30 +29,30 @@ export function browserDeps(): DeviceStreamDeps {
   }
 }
 
-/** Android 화면(H.264)을 풀 수 있는지. */
+/** Whether Android screens (H.264) can be decoded. */
 export const canDecodeH264 = (deps: DeviceStreamDeps) => !!deps.VideoDecoder && !!deps.EncodedVideoChunk
 
-/** 그릴 수 있는 그림(ImageBitmap·VideoFrame). 그린 뒤 스트림이 닫는다. */
+/** An image that can be drawn (ImageBitmap, VideoFrame). The stream closes it after drawing. */
 export type DeviceImage = CanvasImageSource & { close(): void }
 
 export type DeviceStreamSink = {
-  /** 세션 상태가 바뀌었다(입력 오류 알림은 notice로 따로 온다). */
+  /** The session state changed (input error notices arrive separately through notice). */
   status(s: DeviceStatus): void
-  /** 상태를 바꾸지 않는 잠깐 알림(bad_input·input_failed 등). */
+  /** A brief notice that does not change the state (bad_input, input_failed and so on). */
   notice(code: string): void
-  /** 기기에서 글을 복사했다. */
+  /** Text was copied on the device. */
   copied?(text: string): void
   draw(image: DeviceImage, width: number, height: number): void
-  /** WS가 닫혔다(닫기 코드). 스트림이 스스로 닫은 것은 알리지 않는다. */
+  /** The WS closed (close code). Not reported when the stream closed it itself. */
   closed(code: number): void
 }
 
-/** 상태는 그대로 두고 코드만 붙여 오는 입력 오류(서버 device-ws.ts). */
+/** Input errors that arrive as a code with the state unchanged (server's device-ws.ts). */
 const NOTICE_CODES = new Set(['bad_input', 'input_failed'])
 
-/** 디코더 대기열이 이만큼 차면 쌓지 않고 다음 키프레임까지 버린다(orca emulator-pane AVCC_MAX_DECODE_QUEUE와 같다). */
+/** When the decoder queue is this full, drops frames until the next keyframe instead of piling up (same as orca emulator-pane AVCC_MAX_DECODE_QUEUE). */
 const MAX_DECODE_QUEUE = 8
-/** 출력 없이 연달아 난 디코더 오류가 이만큼을 넘으면 error로 알린다. */
+/** More than this many decoder errors in a row without output is reported as error. */
 const MAX_DECODER_FAILURES = 3
 
 export type DeviceStream = { send(input: DeviceInput): void; close(): void }
@@ -61,20 +61,20 @@ export function createDeviceStream(opts: {
   connect(handlers: DeviceHandlers): DeviceConnection
   deps: DeviceStreamDeps
   sink: DeviceStreamSink
-  /** 서버가 이 기기의 화면을 JPEG로도 줄 수 있다(iOS). H.264를 풀지 못하면 JPEG로 받는다. */
+  /** The server can also give this device's screen as JPEG (iOS). Received as JPEG if H.264 cannot be decoded. */
   jpeg?: boolean
 }): DeviceStream {
   const { deps, sink } = opts
   let disposed = false
 
-  // ── JPEG: 푸는 중에 온 프레임은 마지막 것만 남긴다(느린 화면은 중간을 버린다). ──
+  // ── JPEG: of the frames that arrive while decoding, keeps only the last (a slow screen drops those in between). ──
   let decoding = false
   let pendingJpeg: { data: Uint8Array; width: number; height: number } | undefined
   const decodeJpeg = (f: { data: Uint8Array; width: number; height: number }) => {
     const make = deps.createImageBitmap
     if (!make) return
     decoding = true
-    // data는 받은 버퍼 위의 보기라 Blob으로 복사해 둔다.
+    // data is a view over the received buffer, so it is copied into a Blob.
     make(new Blob([f.data as BlobPart], { type: 'image/jpeg' }))
       .then(
         (bmp) => {
@@ -92,10 +92,10 @@ export function createDeviceStream(opts: {
       })
   }
 
-  // ── H.264: 재생기가 오류 뒤 다음 키프레임에서 다시 세운다. 여기서는 실패를 세어 그만둘 때를 정한다. ──
+  // ── H.264: the player is rebuilt at the next keyframe after an error. Here, failures are counted to decide when to give up. ──
   let failures = 0
   let failed = false
-  // 첫 상태가 와야 연결이 열린 것이라, 그 전에 정해진 부탁은 들고 있다가 보낸다.
+  // The connection is open only once the first state arrives, so a request decided earlier is held until then.
   let ready = false
   let jpegOnly = !!opts.jpeg && !canDecodeH264(deps)
   const askJpeg = () => {
@@ -115,7 +115,7 @@ export function createDeviceStream(opts: {
         player.close()
         return askJpeg()
       }
-      // 다시 세워도 안 되면 error로 알려 다시 열기를 보이게 한다.
+      // If rebuilding does not help either, reports error so that reopening is offered.
       failed = true
       player.close()
       sink.status({ type: 'status', state: 'error', code: 'decode_failed' })
@@ -134,7 +134,7 @@ export function createDeviceStream(opts: {
       }
       if (s.type === 'copied') return sink.copied?.(s.text)
       if (s.code && NOTICE_CODES.has(s.code)) sink.notice(s.code)
-      // 그리기가 망가진 뒤에는 서버의 live가 error 덮개를 지우지 않게 한다.
+      // After drawing has broken, keeps the server's live from clearing the error cover.
       else if (!(failed && s.state === 'live')) sink.status(s)
     },
     frame: (b) => {

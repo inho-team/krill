@@ -12,11 +12,11 @@ pub struct Vertex {
     pub map: u32,
     pub part: u32,
 }
-/// 한 번에 그리는 정점 범위. 부품은 단계(노드)마다 하나를 갖는다.
+/// Vertex range drawn at once. A part has one per stage (node).
 pub struct Piece {
     pub range: std::ops::Range<usize>,
     pub part: u32,
-    /// `Part::nodes`의 순번
+    /// Index in `Part::nodes`
     pub node: usize,
 }
 pub struct Mesh {
@@ -31,7 +31,7 @@ impl std::ops::Deref for Mesh {
         &self.vertices
     }
 }
-/// 설정 cfg와 상대 경로의 기준 폴더 base로 3D 메시를 만든다.
+/// Builds the 3D mesh from the settings cfg and base, the folder that relative paths start from.
 pub fn build(cfg: &Config, base: &Path) -> Result<Mesh, String> {
     let mut maps = vec![crate::texture::Maps::default()];
     let mut rigs = Vec::new();
@@ -54,7 +54,7 @@ pub fn build(cfg: &Config, base: &Path) -> Result<Mesh, String> {
             });
             if let Some(range) = same.map(|piece| piece.range.clone()) {
                 if first + range.len() > 3_000_000 {
-                    return Err("삼각형이 총 100만 개를 넘습니다".into());
+                    return Err("more than 1 million triangles in total".into());
                 }
                 vertices.extend_from_within(range);
                 for v in &mut vertices[first..] {
@@ -79,7 +79,7 @@ pub fn build(cfg: &Config, base: &Path) -> Result<Mesh, String> {
                 };
                 vertices.extend(obj.sample(0.).map_err(who)?);
                 if vertices.len() == first {
-                    return Err(who("표시할 메시가 없습니다".into()));
+                    return Err(who("there is no mesh to show".into()));
                 }
                 obj.range.end = vertices.len();
                 if p.rig.is_some() {

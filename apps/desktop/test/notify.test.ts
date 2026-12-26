@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { desktopAlerts } from '../src/notify.js'
 
-test('창이 앞에 있으면 띄우지 않고, 아니면 띄우며 누르면 창을 연다', () => {
+test('does not show when the window is in front, shows otherwise, and opens the window on click', () => {
   let focused = true
   const shown: { title: string; body: string }[] = []
   let opened = 0

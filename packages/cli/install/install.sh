@@ -1,16 +1,16 @@
 #!/bin/sh
-# pitter 명령 설치(macOS). Pitter 앱이 주소를 채워 내보낸다. 등록과 파일 쓰기는 pitter install이 한다.
+# Installs the pitter command (macOS). The Pitter app fills in the address and serves this. pitter install does the registration and writes the files.
 set -eu
 
 main() {
   url='__PITTER_URL__'
   code=${1:-}
   if [ -z "$code" ]; then
-    echo 'Pitter 설정에서 받은 코드가 필요하다.' >&2
+    echo 'A code from the Pitter settings is required.' >&2
     return 1
   fi
   if [ "$(uname)" != Darwin ]; then
-    echo '이 설치 명령은 macOS용이다.' >&2
+    echo 'This install command is for macOS.' >&2
     return 1
   fi
   runtime=
@@ -21,14 +21,14 @@ main() {
     fi
   done
   if [ -z "$runtime" ]; then
-    echo 'Orca 앱이 없다. Orca 앱을 설치하고 다시 실행한다.' >&2
+    echo 'The Orca app is missing. Install the Orca app and run this again.' >&2
     return 1
   fi
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   curl -fsS "$url/pitter.mjs" -o "$tmp/pitter.mjs"
   unset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE NODE_USE_ENV_PROXY
-  # 이 스크립트는 표준 입력으로 들어온다. 자식이 나머지를 읽어 버리지 않게 한다.
+  # This script arrives through standard input. Keeps the child from reading the rest of it.
   ELECTRON_RUN_AS_NODE=1 "$runtime" "$tmp/pitter.mjs" install --url "$url" --code "$code" </dev/null
 }
 

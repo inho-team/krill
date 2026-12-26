@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { AppLock, AWAY_MS } from '../src/state/app-lock'
 
-test('켜 둔 앱 잠금은 앱을 열 때 잠겨 있고, 꺼 두면 잠기지 않는다', () => {
+test('an app lock that is on is locked when the app opens, and one that is off never locks', () => {
   expect(new AppLock(true).locked()).toBe(true)
   const off = new AppLock(false, () => 0)
   off.left()
@@ -9,7 +9,7 @@ test('켜 둔 앱 잠금은 앱을 열 때 잠겨 있고, 꺼 두면 잠기지 �
   expect(off.locked()).toBe(false)
 })
 
-test('오래 떠났다 돌아오면 다시 잠기고, 잠깐이면 그대로 열려 있다', () => {
+test('locks again after a long absence and stays open after a short one', () => {
   let now = 0
   const lock = new AppLock(true, () => now)
   let heard = 0
@@ -24,14 +24,14 @@ test('오래 떠났다 돌아오면 다시 잠기고, 잠깐이면 그대로 열
 
   lock.left()
   now += 10
-  // 뒤로 갔다는 알림이 거듭 와도 처음 떠난 때부터 센다.
+  // Even if the background notice comes repeatedly, count from the first time it left.
   lock.left()
   now += AWAY_MS - 10
   lock.back()
   expect([lock.locked(), heard]).toEqual([true, 2])
 })
 
-test('켜거나 끈 직후에는 열려 있다', () => {
+test('is open right after turning it on or off', () => {
   const lock = new AppLock(false, () => 0)
   lock.enable(true)
   expect([lock.enabled(), lock.locked()]).toEqual([true, false])

@@ -3,7 +3,7 @@ name = "vengine-3d"
 version.workspace = true
 edition.workspace = true
 
-# model3d 장면: GLB를 wgpu로 그린다. C++ 라이브러리는 쓰지 않는다.
+# model3d scenes: draws GLB with wgpu. No C++ libraries.
 [dependencies]
 vengine-core = { path = "../vengine-core" }
 serde.workspace = true

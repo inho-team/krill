@@ -120,7 +120,7 @@ export function TerminalChat({
       memory.saveReading()
       return
     }
-    // 앞쪽 기록이 달라져도 같은 메시지가 같은 높이에 오도록 본문 대신 ID와 위치만 남긴다.
+    // Keeps only the ID and position instead of the text, so the same message lands at the same height even if earlier history changes.
     const edge = el.getBoundingClientRect().top
     const item = Array.from(el.querySelectorAll<HTMLElement>('[data-message-id]')).find(
       (node) => node.getBoundingClientRect().bottom > edge,
@@ -153,7 +153,7 @@ export function TerminalChat({
         : row && navigation.current?.offsetOf(row.id)
       const top = row && start !== undefined ? start - row.offset : saved.top
       restore(top)
-      // 개발 모드에서 가상 목록을 다시 연결하면 첫 스크롤 이벤트 전에 초기 위치를 덮어쓴다.
+      // In development mode, remounting the virtual list overwrites the initial position before the first scroll event.
       if (navigation.current)
         queueMicrotask(() => {
           if (scroller.current === el && el.scrollTop === 0) restore(top)
@@ -328,7 +328,7 @@ export function TerminalChat({
         title={label}
         aria-label={label}
         onClick={(event) => {
-          // WebKit은 단추를 클릭해도 포커스를 옮기지 않으므로 이 칸을 먼저 선택한다.
+          // WebKit does not move focus when a button is clicked, so this pane is selected first.
           if (!mobile) event.currentTarget.focus({ preventScroll: true })
           setOption(null)
           if (ready) remember()

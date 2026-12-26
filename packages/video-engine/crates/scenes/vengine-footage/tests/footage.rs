@@ -10,7 +10,7 @@ use vengine_footage::{FootageScene, new_decoder, validate_body};
 const W: u32 = 1920;
 const H: u32 = 1080;
 
-/// 640x360, 30fps, 2초 testsrc 클립(+ 440Hz 소리)을 만든다.
+/// Makes a 640x360, 30fps, 2-second testsrc clip (+ 440Hz sound).
 fn make_clip(dir: &Path) -> PathBuf {
     let p = dir.join("clip.mp4");
     let st = Command::new("ffmpeg")
@@ -36,7 +36,7 @@ fn make_clip(dir: &Path) -> PathBuf {
             "libx264",
             "-c:a",
             "aac",
-            // FFmpeg 9.1의 다른 방식은 사인파에서 멈출 수 있다.
+            // Other modes in FFmpeg 9.1 can hang on a sine wave.
             "-aac_coder",
             "fast",
             "-shortest",
@@ -108,7 +108,7 @@ fn in_not_before_out_rejected() {
         .map(|e| e.to_string())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(msg.contains("장면 1") && msg.contains("in"), "{msg}");
+    assert!(msg.contains("scene 1") && msg.contains("in"), "{msg}");
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn scene_freezes_last_frame_after_out() {
     assert_eq!(
         end.data(),
         later.data(),
-        "out 뒤에는 마지막 프레임에서 멈춘다"
+        "after out it stops at the last frame"
     );
     assert!(later.pixels().iter().all(|p| p.alpha() == 255));
     assert!(later.pixels().iter().any(|p| p.red() > 100));
@@ -251,8 +251,8 @@ fn clip_audio_extracted_for_range() {
     );
 }
 
-/// 서로 다른 클립 파일 60개를 쓰는 footage 장면 60개를 여러 스레드로 차례로 그려도
-/// 열려 있는 디코더 수가 에피소드(프로세스) 전체 상한을 넘지 않는다.
+/// Even when 60 footage scenes using 60 different clip files are drawn in turn from several threads,
+/// the number of open decoders does not exceed the limit for the whole episode (process).
 #[test]
 fn decoders_bounded_across_many_scenes() {
     const N: usize = 60;
@@ -334,7 +334,7 @@ fn decoders_bounded_across_many_scenes() {
     assert_eq!(
         drawn.into_inner(),
         frames as usize,
-        "모든 프레임에 영상이 그려져야 한다"
+        "every frame must have video drawn"
     );
     assert!(
         vengine_footage::peak_decoders() <= vengine_footage::max_decoders(),
@@ -344,7 +344,7 @@ fn decoders_bounded_across_many_scenes() {
     );
 }
 
-/// grade: 디코드한 프레임에 적용한다(mono → 모든 픽셀 회색, dim → 어두워짐). 잘못된 grade는 검증 오류.
+/// grade: applied to decoded frames (mono → every pixel gray, dim → darker). An invalid grade is a validation error.
 #[test]
 fn grade_applies_to_decoded_frames() {
     let f = fx(
@@ -382,8 +382,8 @@ fn grade_applies_to_decoded_frames() {
     );
 }
 
-/// fit "contain": 16:9 클립을 9:16 화면에 넣으면 위아래가 검정 띠이고 가운데에 영상이 있다.
-/// zoom: 확대하면 같은 시각 프레임이 달라지고(가장자리가 잘린다) 여전히 화면을 다 덮는다.
+/// fit "contain": a 16:9 clip on a 9:16 screen has black bands above and below with the video in the middle.
+/// zoom: when zoomed, the frame at the same time changes (the edges are cut off) and still covers the whole screen.
 #[test]
 fn fit_contain_and_zoom() {
     let f = fx(
@@ -415,7 +415,7 @@ fn fit_contain_and_zoom() {
     let top = pm.pixel(540, 200).unwrap();
     assert!(
         top.red() < 8 && top.green() < 8 && top.blue() < 8 && top.alpha() == 255,
-        "위쪽 띠는 검정"
+        "the upper band is black"
     );
     let mid_row: Vec<_> = (0..1080)
         .step_by(40)
@@ -423,7 +423,7 @@ fn fit_contain_and_zoom() {
         .collect();
     assert!(
         mid_row.iter().any(|p| p.red() > 100 || p.green() > 100),
-        "가운데에 영상"
+        "video in the middle"
     );
 
     let plain = fx(r#""clip":"clip.mp4","out":1.5,"rights":"자체""#, 2.0);

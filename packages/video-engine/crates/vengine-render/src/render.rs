@@ -14,7 +14,7 @@ use vengine_core::{
 use crate::validate::validate_episode;
 use crate::{Failure, proof, registry};
 
-/// 렌더 준비가 끝난 회차: 검증·시간표·테마·장면 준비(prepare)·오버레이까지. render·frame·check --deep이 같이 쓴다.
+/// An episode ready to render: validation, timeline, theme, scene preparation (prepare) and overlays. Shared by render, frame and check --deep.
 pub struct Prepared {
     pub ep: Episode,
     episode_sha256: String,
@@ -36,7 +36,7 @@ pub enum RenderScope<'a> {
     Frame(&'a vengine_core::TimeRef),
 }
 
-/// 회차 episode의 음원 audio와 테마 themes를 준비하고 page_numbers로 번호 표시를 정한다.
+/// Prepares the audio and themes of episode, with page_numbers deciding whether numbers are shown.
 pub fn prepare_render(
     _scope: RenderScope<'_>,
     episode: &Path,
@@ -98,7 +98,7 @@ pub fn prepare_render(
     })
 }
 
-/// 회차 episode에 음원 audio와 테마 themes를 적용해 out에 렌더링한다. stills와 stills_only는 정지 화면, page_numbers는 번호 표시 옵션이다.
+/// Renders episode to out with audio and themes applied. stills and stills_only are the still image options and page_numbers the number display option.
 #[allow(clippy::too_many_arguments)]
 pub fn render(
     episode: &Path,
@@ -127,7 +127,7 @@ pub fn render(
             sd,
         )?;
         if stills_only {
-            println!("스틸 {n}장을 썼다: {}", sd.display());
+            println!("wrote {n} stills: {}", sd.display());
             return Ok(());
         }
     }
@@ -168,7 +168,7 @@ pub fn render(
         || inputs != proof::inputs(&p.ep, &p.audio_dir).map_err(Error::from)?
     {
         return Err(Failure::Other(
-            "렌더 도중 회차 또는 음성 입력이 바뀌었습니다.".into(),
+            "the episode or audio input changed during the render".into(),
         ));
     }
     proof::add_audio(&mut record["proof"], &inputs, &out).map_err(Error::from)?;
@@ -180,7 +180,7 @@ pub fn render(
     Ok(())
 }
 
-/// 시각 `t`(초)의 프레임 하나를 그린다(장면 + 최상위 층 + 자막 등 오버레이). 프레임 번호에 맞춰 시각을 내림한다.
+/// Draws one frame at time `t` (seconds): the scene, the top layer, and overlays such as subtitles. The time is rounded down to a frame number.
 pub fn draw_frame(
     comp: &Composer,
     overlays: &[Box<dyn Overlay>],
@@ -191,7 +191,7 @@ pub fn draw_frame(
     let frame = (t * fps) as u32;
     let t = frame as f32 / fps;
     let mut pm =
-        Pixmap::new(size.0, size.1).ok_or_else(|| Error::Scene("프레임 크기가 0이다".into()))?;
+        Pixmap::new(size.0, size.1).ok_or_else(|| Error::Scene("frame size is 0".into()))?;
     let mut boxes = Vec::new();
     comp.draw(&mut pm, t, frame, &mut boxes);
     comp.drawn()?;
@@ -202,7 +202,7 @@ pub fn draw_frame(
     Ok(pm)
 }
 
-/// 장면마다 중간 시각의 프레임(시그니처가 있으면 시그니처 1.2초 지점도)을 PNG로 저장한다. 저장한 장 수를 돌려준다.
+/// Saves the frame at the middle of each scene as a PNG (and one 1.2 seconds into the signature, if there is one). Returns how many were saved.
 pub fn save_stills(
     ep: &Episode,
     tl: &Timeline,
@@ -228,13 +228,13 @@ pub fn save_stills(
             let pm = draw_frame(&comp, overlays, size, fps, t)?;
             n += 1;
             pm.save_png(dir.join(format!("still-{n:02}.png")))
-                .map_err(|e| Error::Scene(format!("PNG 저장 실패: {e}")))?;
+                .map_err(|e| Error::Scene(format!("failed to save the PNG: {e}")))?;
         }
     }
     Ok(n)
 }
 
-/// 모노 샘플 samples를 WAV 경로 path에 기록한다.
+/// Writes the mono samples to the WAV path.
 pub fn write_wav(samples: &[f32], path: &Path) -> Result<()> {
     let spec = hound::WavSpec {
         channels: 1,

@@ -1,4 +1,4 @@
-# L자 브래킷과 볼트. 부품 이름이 GLB의 노드 이름이 된다.
+# L-shaped bracket and bolts. Part names become the node names in the GLB.
 _hole = cyl(5.2,20,64)
 bracket = extrude2d([(0,0),(60,0),(60,15),(20,15),(20,44),(0,44)],-5,5)
  | bevel(sharp,1.2,4)

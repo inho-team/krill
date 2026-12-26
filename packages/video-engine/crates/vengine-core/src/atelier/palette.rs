@@ -1,34 +1,34 @@
 use super::*;
 
 impl Palette {
-    /// 옷깃 반폭 단위의 가로 위치 side와 외곽까지의 거리 depth, 실의 돌출도 rib로 가장자리 반사를 계산한다.
+    /// Computes the edge reflection from the horizontal position side in collar half-widths, the distance depth to the outline and how far the yarn stands out rib.
     pub(super) fn wool_rim(side: f32, depth: f32, rib: f32) -> f32 {
         let facing = ((side.abs() - 0.28) * 1.36).clamp(0., 1.);
         let grazing = (-depth.max(0.) * 7.2).exp();
         facing * grazing * (0.47 + 0.53 * rib.clamp(0., 1.))
     }
 
-    /// 눈 양끝 사이 폭으로 나눈 가로 위치 u와 눈에서 옷깃까지 거리에 대한 높이 v로 눈 아래 그늘을 구한다.
+    /// Computes the shade under the eyes from the horizontal position u divided by the width between the eye corners and the height v relative to the eye-to-collar distance.
     pub(super) fn orbital_shadow(u: f32, v: f32) -> f32 {
         let side = (u.abs() - 0.32) / 0.238;
         let depth = (v - 0.094 + 0.05 * side * side + 0.018 * side) / 0.078;
         (1. - side * side - depth * depth).clamp(0., 1.)
     }
 
-    /// 국소 명도 value와 주변 명도 mean의 차이에 따라 섞을 물감의 비율을 계산하고 이목구비 가중치 focus가 높으면 줄인다.
+    /// Computes the share of paint to blend from the difference between local brightness value and surrounding brightness mean, reduced where the facial feature weight focus is high.
     pub(super) fn sfumato(value: f32, mean: f32, focus: f32) -> f32 {
         let contrast = ((value - mean).abs() * 4.2).min(1.);
         0.61 * (1. - contrast * contrast).powi(2) * (1. - 0.82 * focus.clamp(0., 1.))
     }
 
-    /// 옷깃 중심으로부터 거리 side와 윤곽 아래 깊이 depth, 실의 굴곡 rib에서 측광이 비치는 정도를 구한다.
+    /// Computes how much side light shows from the distance side from the collar center, the depth below the contour and the yarn curve rib.
     pub(super) fn yarn_edge(side: f32, depth: f32, rib: f32) -> f32 {
         let tilt = ((side.abs() - 0.27) / 0.72).clamp(0., 1.);
         let falloff = (-depth.max(0.) * 8.7).exp();
         tilt * tilt * (0.19 + 0.31 * rib.clamp(0., 1.)) * falloff
     }
 
-    /// 콧방울 폭 기준 위치 u와 높이 v에서 코끝과 양 날개의 측광 비율과 밝기를 구한다.
+    /// Computes the side light share and brightness of the nose tip and both wings at position u, relative to the nostril width, and height v.
     pub(super) fn nose_facet(u: f32, v: f32) -> (f32, f32) {
         let side = u.abs();
         let tip = side < 0.20 - 0.34 * v;
@@ -55,25 +55,25 @@ impl Palette {
         (light, gain)
     }
 
-    /// 콧방울 전체 폭으로 정규화한 위치 u와 높이 v에서 콧구멍 아치의 잉크 농도를 구한다.
+    /// Computes the ink density of the nostril arch at position u, normalized by the full nostril width, and height v.
     pub(super) fn alar_ink(u: f32, v: f32) -> f32 {
         let x = (u.abs() - 0.29) / 0.158;
         let y = (v + 0.035 - 0.067 * x * x + 0.008 * x) / 0.061;
         ((1. - x * x - y * y) * 3.).clamp(0., 1.)
     }
 
-    /// 니트 밑색 base 위에 옷깃 중심 기준 좌우 위치 side와 반사율 gain에 맞는 광원색을 겹친다.
+    /// Layers the light color for the left-right position side, relative to the collar center, and reflectance gain over the knit base color.
     pub(super) fn yarn(&self, base: Rgba, side: f32, gain: f32) -> Rgba {
         let source = mix(self.cloth, self.glow, (0.5 + side * 0.67).clamp(0., 1.));
         mix(base, source, gain.clamp(0., 1.))
     }
 
-    /// 국소 명도 value와 주변 평균 shade, 모발이 차지하는 비율 cover로 반사광의 세기를 구한다.
+    /// Computes the highlight strength from the local brightness value, the surrounding average shade and the hair coverage cover.
     pub(super) fn hair_sheen(value: f32, shade: f32, cover: f32) -> f32 {
         ((value - shade - 0.004) * 8.).clamp(0., 1.) * ((cover - 0.71) * 4.).clamp(0., 1.)
     }
 
-    /// 옷깃의 가로 좌표 u와 접힘 깊이 fold에서 실의 반사광을 구하고 잉크 여부 ink에 따라 골을 구분한다.
+    /// Computes the yarn highlight from the horizontal collar coordinate u and fold depth fold, and separates the grooves depending on ink.
     pub(super) fn ribbed_collar(u: f32, fold: f32, ink: bool) -> f32 {
         let side = (u.abs() / 1.12).min(1.);
         let roll = (u / 1.12).clamp(-1., 1.).asin();
@@ -101,7 +101,7 @@ impl Palette {
         (light * pressure).min(1.)
     }
 
-    /// 옷깃 반폭에 대한 좌우 위치 u와 어깨선에서 내려온 거리 depth로 접힌 면의 반사율을 정한다.
+    /// Sets the reflectance of the folded plane from the left-right position u relative to the collar half-width and the distance depth down from the shoulder line.
     pub(super) fn pleat(u: f32, depth: f32) -> f32 {
         let arm = (u.abs() - 1.).max(0.);
         let seam = (arm - 0.57).abs();
@@ -121,7 +121,7 @@ impl Palette {
         }
     }
 
-    /// 재질 surface에서 국소 명암 차이 relief와 주변 밝기 value로 가는 붓질의 부호와 농도를 정한다.
+    /// Decides the sign and density of thin strokes from the local contrast relief and surrounding brightness value for the material surface.
     pub(super) fn grain(surface: Surface, relief: f32, value: f32) -> f32 {
         if surface != Surface::Skin {
             return 0.;
@@ -134,21 +134,21 @@ impl Palette {
         }
     }
 
-    /// 입술과 눈가 및 코의 영역 zones와 국소 명도 차이 relief에서 밑칠이 비치는 비율을 구한다.
+    /// Computes how much underpainting shows through from the lip, eye-area and nose zones and the local brightness difference relief.
     pub(super) fn detail_weight(zones: [f32; 3], relief: f32) -> f32 {
         let [mouth, lid, nose] = zones;
         let anatomy = mouth.sqrt().max(lid * 0.8).max(nose);
         (anatomy * (0.43 + relief.abs() * 2.4)).clamp(0., 0.9)
     }
 
-    /// 화면 높이 row와 암벽 경사 slope, 광원 노출 exposure와 풍화 무늬 strata로 눈이 덮인 비율을 계산한다.
+    /// Computes the snow coverage from the screen height row, rock slope, light exposure and weathering pattern strata.
     pub(super) fn snow_cover(row: f32, slope: f32, exposure: f32, strata: f32) -> f32 {
         let altitude = (0.32 - row) * 4.85;
         let deposit = altitude + 0.49 * exposure - 0.30 * slope.abs() + 0.86 * (strata - 0.5);
         ((deposit - 0.29) * 7.2 + 0.28).clamp(0., 1.)
     }
 
-    /// 눈꺼풀 영역 lid와 밑그림의 세로 명도 차이 contrast에 맞춰 눈썹과 속눈썹의 가는 결을 살린다.
+    /// Keeps the fine grain of eyebrows and lashes from the eyelid area lid and the vertical brightness contrast of the underdrawing.
     pub(super) fn brow_stroke(lid: f32, contrast: f32) -> f32 {
         let edge = (contrast.abs() - 0.012).max(0.);
         let weight = (lid * 2.4).clamp(0., 1.);
@@ -156,7 +156,7 @@ impl Palette {
         contrast.signum() * weight * (gain * edge).min(0.19)
     }
 
-    /// 얼굴 영역 zones와 세 단계 명도 levels의 차이로 칠이 뭉친 부분의 윤곽을 복원하고 측광 split에 맞춰 색을 조절한다.
+    /// Restores the contours of clumped paint from the facial zones and the differences between three brightness levels, and adjusts the color for the side light split.
     pub(super) fn plane_glaze(zones: [f32; 3], levels: [f32; 3], split: bool) -> [f32; 3] {
         let [lip, lid, nose] = zones;
         let [fine, local, broad] = levels;
@@ -176,7 +176,7 @@ impl Palette {
         shift.map(|dye| 255. * (contrast + dye * rose))
     }
 
-    /// 외곽까지의 상대 거리 depth와 빛의 입사각 incidence, 밑그림의 명도차 contrast로 가장자리 반사량을 구한다.
+    /// Computes the edge reflection from the relative distance depth to the outline, the light's angle of incidence and the brightness contrast of the underdrawing.
     pub(super) fn contour_light(depth: f32, incidence: f32, contrast: f32) -> f32 {
         let light = incidence.clamp(0., 1.);
         let edge = (1. - depth.clamp(0., 1.)).powi(3);
@@ -184,7 +184,7 @@ impl Palette {
         edge * tooth * light.sqrt()
     }
 
-    /// 밑칠의 명도 fine과 중간 붓 폭 local 및 넓은 붓 폭 broad의 명도 차이로 가는 결의 농도를 구한다.
+    /// Computes the density of the fine grain from the differences between the underpainting brightness fine and the medium (local) and wide (broad) brush widths.
     pub(super) fn pigment_relief(fine: f32, local: f32, broad: f32) -> f32 {
         let grain = fine - local;
         let ridge = local - broad;
@@ -193,7 +193,7 @@ impl Palette {
         (strength * pressure * (0.58 * grain + 0.19 * ridge)).clamp(-0.11, 0.12)
     }
 
-    /// 윗눈꺼풀 경계에서 눈 높이로 나눈 거리 upper와 눈 양끝 사이의 위치 u로 안료의 명도 변화를 구한다.
+    /// Computes the pigment brightness change from the distance upper below the upper eyelid edge, divided by the eye height, and the position u between the eye corners.
     pub(super) fn lid_plane(upper: f32, u: f32) -> f32 {
         if !(0.0..1.0).contains(&upper) {
             return 0.;
@@ -206,7 +206,7 @@ impl Palette {
         fade * (0.112 * arch - 0.084 * crease - 0.041 * root)
     }
 
-    /// 반실사 안구색 paint에 렌더된 안구 source의 반사와 동공 농도를 복원하고 눈꺼풀 사이의 상대 높이 depth로 그늘을 넣는다.
+    /// Restores the reflection and pupil density of the rendered eyeball source onto the semi-realistic eye color paint, and adds shade by the relative height depth between the eyelids.
     pub(super) fn cornea_glaze(paint: Rgba, source: Rgba, depth: f32) -> Rgba {
         let value = (source[0] as f32 + source[1] as f32 + source[2] as f32) / 765.;
         let pupil = ((0.31 - value) * 4.9).clamp(0., 1.);
@@ -220,7 +220,7 @@ impl Palette {
         pigment
     }
 
-    /// 안구 밑색 eye의 명도에 따라 주변 피부색 surround를 섞고 동공과 반사점을 남긴다.
+    /// Mixes in the surrounding skin color surround by the brightness of the eyeball base color eye, keeping the pupil and catchlight.
     pub(super) fn orbit_pigment(eye: Rgba, surround: Rgba) -> Rgba {
         let value = (eye[0] as f32 + eye[1] as f32 + eye[2] as f32) / 765.;
         let mid = ((value - 0.09) * 4.).clamp(0., 1.) * ((0.91 - value) * 6.).clamp(0., 1.);
@@ -229,7 +229,7 @@ impl Palette {
         mix(glaze, [184, 139, 86, 255], bounce * 0.245)
     }
 
-    /// 붓에 묻힌 색 ink의 중간 명도에 오른쪽 광원의 비율 side에 맞춰 측광색을 더한다.
+    /// Adds side light color to the midtones of the brush color ink by the share of light from the right, side.
     pub(super) fn oil_scumble(mut ink: [u8; 3], side: f32) -> [u8; 3] {
         let value = ink.iter().map(|v| *v as f32).sum::<f32>() / 765.;
         let mid = 4. * value * (1. - value);
@@ -243,7 +243,7 @@ impl Palette {
         ink
     }
 
-    /// 물감색 pixel에 염료 dye를 농도 amount만큼 입히고 기존 붓질의 명암을 유지한다.
+    /// Tints the paint color pixel with dye at density amount and keeps the light and shade of existing strokes.
     pub(super) fn stain(pixel: &mut [u8], dye: Rgba, amount: f32) {
         let light = |rgb: &[u8]| rgb[0] as f32 * 0.29 + rgb[1] as f32 * 0.59 + rgb[2] as f32 * 0.12;
         let value = light(pixel);
@@ -255,14 +255,14 @@ impl Palette {
         }
     }
 
-    /// 피부 명도 value와 표면 방향에 따른 왼쪽 채광률 light로 단색 유화의 밝은 면과 그늘을 나눈다.
+    /// Separates the lit planes and shade of a monochrome oil painting from the skin brightness value and the left light share light by surface direction.
     pub(super) fn grisaille(value: f32, light: f32) -> f32 {
         let mid = (value * (255. - value) / 16256.25).clamp(0., 1.);
         let relief = (light - 0.5) * 21.;
         (value + mid * (relief + 1.) - 0.24 * (value - 159.).max(0.) * mid).clamp(0., 255.)
     }
 
-    /// 밑색 pigment와 넓은 영역의 명도 value로 피부 중간색을 덧칠하고 분리 조명 split에서 냉색의 채도를 조절한다.
+    /// Glazes the skin midtones from the base color pigment and the wide-area brightness value, and controls the saturation of cool colors under split lighting.
     pub(super) fn oil_glaze(mut pigment: Rgba, value: f32, split: bool) -> Rgba {
         let mid = (4. * value * (1. - value)).clamp(0., 1.);
         let cool = ((pigment[1] as f32 - pigment[0] as f32) / 84.).clamp(0., 1.);
@@ -277,7 +277,7 @@ impl Palette {
         pigment
     }
 
-    /// 반실사 밑색 pigment에 피부와 배경의 색 차이로 유약을 더하고 바탕 명도 ground, 주변 명도 broad와 측광 여부 split으로 농도를 정한다.
+    /// Adds glaze to the semi-realistic base color pigment from the color difference between skin and background, with density set by the ground brightness ground, surrounding brightness broad and whether side light split is on.
     pub(super) fn skin_pigment(
         &self,
         mut pigment: Rgba,
@@ -314,7 +314,7 @@ impl Palette {
         pigment
     }
 
-    /// 유약 아래의 색 pigment와 명도 value로 그림자 농도를 구하고 측광 비율 rim과 분리 조명 split에 맞춰 채도를 보존한다.
+    /// Computes the shadow density from the color pigment under the glaze and the brightness value, and keeps saturation for the side light share rim and split lighting.
     pub(super) fn oil_shadow(mut pigment: Rgba, value: f32, rim: f32, split: bool) -> Rgba {
         if split {
             let density =
@@ -326,20 +326,20 @@ impl Palette {
         pigment
     }
 
-    /// 물감 두께 load와 붓모 자국 bristle에 따라 물감을 옮기되 이목구비 가중치 focus가 크면 양을 줄인다.
+    /// Transfers paint by the paint thickness load and the bristle marks, less where the facial feature weight focus is high.
     pub(super) fn dry_brush(load: f32, bristle: f32, focus: f32) -> f32 {
         let contact = ((load - 0.26) * 1.31 + bristle.abs() * 0.23).clamp(0., 1.);
         contact * (1. - focus.clamp(0., 1.) * 0.93)
     }
 
-    /// 얼굴 지도 zones의 입술, 눈가와 콧방울에서 붓의 피복률을 명암 경계 edge에 따라 낮춘다.
+    /// Lowers the brush coverage on the lips, eye area and nostril wings of the face map zones according to the light-dark edge.
     pub(super) fn glaze_weight(zones: [f32; 3], edge: f32) -> f32 {
         let [lips, lid, nose] = zones;
         let focus = lips.max(0.84 * lid).max(0.91 * nose);
         1. - focus * (0.68 + (edge * 1.7).min(0.24))
     }
 
-    /// 정규화 좌표 u, t와 잉크 사용 여부 ink에 따라 두 보색의 경계를 구한다.
+    /// Finds the boundary between the two complementary colors from normalized coordinates u, t and whether ink is used.
     pub(super) fn ribbon(&self, u: f32, t: f32, ink: bool) -> Rgba {
         let curl = (u * 5. + 7. * t).sin() * 0.12 + (t * 14. - u * 2.).cos() * 0.06;
         let sweep = (t * 7.4 + u * 3.5).sin() * 0.27 + (t * 13. - u).cos() * 0.07;
@@ -376,7 +376,7 @@ impl Palette {
         }
     }
 
-    /// 정규화한 좌표 u와 v에서 바탕 밝기 ground와 광원의 색온도에 따라 포스터의 역광과 색면을 배치한다.
+    /// Places the poster's backlight and color planes at normalized coordinates u and v from the ground brightness and the color temperature of the lights.
     pub(super) fn poster_ground(&self, u: f32, v: f32, ground: f32) -> Rgba {
         let warm = (self.glow[0] as f32 - self.glow[2] as f32) / 255.;
         let night = (1. - ground * 3.2).clamp(0., 1.);
@@ -397,7 +397,7 @@ impl Palette {
         mix(sky, halo, contrast)
     }
 
-    /// 화면 비율 좌표 u와 v에서 배경 명도 ground에 맞춰 잉크의 농도와 광원색의 혼합량을 정한다.
+    /// Sets the ink density and how much light color to mix at screen-ratio coordinates u and v for the background brightness ground.
     pub(super) fn ink_ground(&self, u: f32, v: f32, ground: f32) -> Rgba {
         let vivid = channel_range(self.sky) as f32 / 255.;
         let glow = (self.glow[2] as f32 - self.glow[0] as f32) / 255.;
@@ -417,7 +417,7 @@ impl Palette {
         mix(mix(shade, base, wash), self.glow, cloud * light)
     }
 
-    /// 주변 명도 broad와 바탕 밝기 ground에 따라 피부 명도 value를 중간색에 가깝게 압축한다.
+    /// Compresses the skin brightness value toward the midtones by the surrounding brightness broad and the ground brightness.
     pub(super) fn oil_skin(value: f32, broad: f32, ground: f32) -> f32 {
         let key = ground.clamp(0., 1.);
         let pivot = 0.3 + key * 0.4;
@@ -426,14 +426,14 @@ impl Palette {
         (value + shift * range).clamp(0., 1.)
     }
 
-    /// 국소 밝기 value와 바탕색 명도 ground로 반실사 물감층의 투과율을 정한다.
+    /// Sets the transmittance of a semi-realistic paint layer from the local brightness value and the ground color brightness.
     pub(super) fn oil_density(value: f32, ground: f32) -> f32 {
         let shadow = (1. - value).clamp(0., 1.);
         let low_key = (1. - ground * 2.4).clamp(0., 1.);
         1. - shadow * (0.075 + low_key * 0.52)
     }
 
-    /// 색상 a와 b에서 무채색 성분을 뺀 두 벡터의 음의 내적으로 보색 대비를 계산한다.
+    /// Computes complementary contrast as the negative dot product of colors a and b with their gray components removed.
     pub(super) fn opposition(a: Rgba, b: Rgba) -> f32 {
         let mean = |v: Rgba| (v[0] as f32 + v[1] as f32 + v[2] as f32) / 3.;
         let dot = (0..3)
@@ -442,7 +442,7 @@ impl Palette {
         (-dot / (128. * 128.)).clamp(0., 1.)
     }
 
-    /// 재질 surface의 국소 명도 value를 유지하면서 화풍 finish에 맞춰 전경과 배경의 주색을 교환한다.
+    /// Swaps the key colors of foreground and background for the style finish while keeping the local brightness value of the material surface.
     pub(super) fn reverse_key(&self, surface: Surface, value: f32, finish: Finish) -> Rgba {
         let print = matches!(finish, Finish::Print);
         let ink = matches!(finish, Finish::Ink);

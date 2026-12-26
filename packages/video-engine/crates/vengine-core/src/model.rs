@@ -16,53 +16,53 @@ pub struct Episode {
     pub scenes: Vec<Scene>,
     #[serde(default)]
     pub audio: AudioSpec,
-    /// 문장별 WAV 폴더. 상대 경로는 이 JSON이 있는 폴더 기준(쇼츠 파생본이 본편 오디오를 가리킨다).
+    /// Folder of the sentence WAVs. Relative paths start from this JSON's folder (a derived short points at the full video's audio).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_dir: Option<PathBuf>,
-    /// 상대 에셋 경로(클립·차트 데이터·BGM·효과음·지도 데이터)의 기준 폴더. 상대 경로는 이 JSON이 있는 폴더 기준.
+    /// Base folder for relative asset paths (clips, chart data, BGM, sound effects, map data). A relative path starts from this JSON's folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_dir: Option<PathBuf>,
-    /// 장면 경계를 넘어 유지되는 오버레이(쇼츠 위 질문 띠 등). 항목 문법은 장면 `overlays`와 같다(`vengine-overlay`).
+    /// Overlays that stay across scene boundaries (such as the question band on shorts). Item syntax is the same as a scene's `overlays` (`vengine-overlay`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overlays: Vec<serde_json::Value>,
-    /// 이 회차 board 장면(panels 칸 포함)의 기본 판(`style`). 장면에 `style`이 있으면 장면 값을 쓴다.
-    /// 회차마다 판을 바꿔 그림 느낌이 반복되지 않게 한다(qa가 같은 채널 직전 회차와 같으면 경고).
+    /// Default board (`style`) for this episode's board scenes (including panels cells). A scene's own `style` takes precedence.
+    /// Changing the board per episode keeps the look from repeating (qa warns when it matches the channel's previous episode).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board_style: Option<String>,
-    /// 대화형(팟캐스트) 회차의 화자 목록. 키는 문장 `speaker`가 가리키는 id(`host`, `guest` 등).
-    /// 비어 있으면 한 사람이 읽는 회차다. 있으면 모든 문장에 목록 안의 `speaker`가 있어야 한다.
+    /// Speakers of a conversation (podcast) episode. Keys are the ids that a sentence's `speaker` refers to (`host`, `guest` and so on).
+    /// Empty means one person reads the episode. Otherwise every sentence must have a `speaker` from the list.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub speakers: BTreeMap<String, Speaker>,
 }
 
-/// 대화형 회차의 화자 한 명. 자막 위 이름표와 화자별 내레이션 문안(`narration prompt --speaker`)이 쓴다.
+/// One speaker of a conversation episode. Used by the name tag above subtitles and the per-speaker narration copy (`narration prompt --speaker`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Speaker {
-    /// 자막 위 이름표 글자(예: "진행", "해설")
+    /// Name tag text above the subtitles (e.g. "Host", "Analyst")
     pub name: String,
-    /// TTS 보이스(예: Kore). 없으면 테마 `[tts].voice`
+    /// TTS voice (e.g. Kore). Defaults to the theme's `[tts].voice`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
-    /// TTS Style 지시문. 없으면 테마 `[tts].style`
+    /// TTS style instruction. Defaults to the theme's `[tts].style`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
-    /// 이름표 색 `#RRGGBB`. 없으면 화자 순서대로 테마 강조색·보조색
+    /// Name tag color `#RRGGBB`. Defaults to the theme's accent and secondary colors in speaker order
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
 }
 
-/// episode.json 하나에서 푼 폴더들. render·qa·shorts·narration(split/prompt/patch)·믹서가 모두 이것을 쓴다.
+/// Folders resolved from one episode.json. render, qa, shorts, narration (split/prompt/patch) and the mixer all use this.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EpisodePaths {
-    /// episode.json이 있는 폴더(맨 이름만 주면 `.`)
+    /// Folder that holds episode.json (`.` when only a bare name is given)
     pub json_dir: PathBuf,
-    /// 문장별 WAV 폴더(`audio_dir`, 없으면 `<json 폴더>/audio`)
+    /// Folder of the sentence WAVs (`audio_dir`, or `<json folder>/audio`)
     pub audio_dir: PathBuf,
-    /// 상대 에셋 경로의 기준 폴더(`base_dir`, 없으면 `<json 폴더>`)
+    /// Base folder for relative asset paths (`base_dir`, or `<json folder>`)
     pub base_dir: PathBuf,
 }
 
-/// episode.json이 있는 폴더. `episode.json`처럼 폴더 없이 주면 `.`.
+/// Folder that holds episode.json. `.` when given without a folder, as in `episode.json`.
 pub fn episode_dir(episode_json: &Path) -> PathBuf {
     match episode_json.parent() {
         Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
@@ -71,7 +71,7 @@ pub fn episode_dir(episode_json: &Path) -> PathBuf {
 }
 
 impl Episode {
-    /// episode.json 경로에서 WAV·에셋 폴더를 푼다. 경로 규칙은 여기 한 곳에만 둔다.
+    /// Resolves the WAV and asset folders from the episode.json path. The path rules live only here.
     pub fn paths(&self, episode_json: &Path) -> EpisodePaths {
         let json_dir = episode_dir(episode_json);
         EpisodePaths {
@@ -81,7 +81,7 @@ impl Episode {
         }
     }
 
-    /// 문장별 WAV 폴더. 지정이 없으면 `<json 폴더>/audio`.
+    /// Folder of the sentence WAVs. Defaults to `<json folder>/audio`.
     pub fn resolve_audio_dir(&self, json_dir: &Path) -> PathBuf {
         match &self.audio_dir {
             Some(d) => json_dir.join(d),
@@ -89,7 +89,7 @@ impl Episode {
         }
     }
 
-    /// 상대 에셋 경로의 기준 폴더. 지정이 없으면 `<json 폴더>`.
+    /// Base folder for relative asset paths. Defaults to `<json folder>`.
     pub fn resolve_base_dir(&self, json_dir: &Path) -> PathBuf {
         match &self.base_dir {
             Some(d) => json_dir.join(d),
@@ -113,7 +113,7 @@ pub enum Aspect {
 }
 
 impl Aspect {
-    /// 화면 형식에 맞는 픽셀 크기를 반환한다.
+    /// Returns the pixel size for the screen format.
     pub fn size(&self) -> (u32, u32) {
         match self {
             Aspect::Wide => (1920, 1080),
@@ -126,14 +126,14 @@ impl Aspect {
 #[serde(default)]
 pub struct Timing {
     pub lead_in: f32,
-    /// 기존 회차의 간격은 보관하되 명시적으로 켰을 때만 사용한다.
+    /// Keeps the gaps of existing episodes but uses them only when explicitly turned on.
     pub gap: f32,
     pub add_gap: bool,
     pub outro: f32,
 }
 
 impl Timing {
-    /// 녹음에 들어 있는 호흡 외에 더할 시간(초). 모든 출력 경로에서 공유한다.
+    /// Time to add (seconds) besides the pauses already in the recording. Shared by every output path.
     pub fn added_gap(&self) -> f32 {
         if self.add_gap { self.gap.max(0.0) } else { 0.0 }
     }
@@ -156,14 +156,14 @@ pub struct Line {
     pub narration: String,
     #[serde(default)]
     pub caption: Vec<(String, Ink)>,
-    /// 질문-답 구조 표시: 큰 질문(`main`, 첫 문장 하나) 또는 중간 질문(`sub`, 바로 다음 문장이 답).
-    /// 하나도 없으면 옛 episode로 보고 구조를 검사하지 않는다.
+    /// Marks the question-answer structure: the big question (`main`, only the first sentence) or a mid question (`sub`, answered by the next sentence).
+    /// With none at all, it is treated as an old episode and the structure is not checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question: Option<Question>,
-    /// 전개 역할. 없으면 앞 문장에서 이어받는다(`scene_beats`).
+    /// Role in the story. Inherited from the previous sentence when absent (`scene_beats`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beat: Option<Beat>,
-    /// 대화형 회차에서 이 문장을 말하는 화자(최상위 `speakers`의 키)
+    /// Speaker of this sentence in a conversation episode (a key of the top-level `speakers`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speaker: Option<String>,
 }
@@ -197,7 +197,7 @@ impl Beat {
         Beat::Close,
     ];
 
-    /// 열거형 값에 대응하는 문자열을 반환한다.
+    /// Returns the string for the enum value.
     pub fn as_str(&self) -> &'static str {
         match self {
             Beat::Hook => "hook",
@@ -220,11 +220,11 @@ impl FromStr for Beat {
         Beat::ALL
             .into_iter()
             .find(|b| b.as_str() == s)
-            .ok_or_else(|| format!("알 수 없는 beat: {s}"))
+            .ok_or_else(|| format!("unknown beat: {s}"))
     }
 }
 
-/// 장면마다 첫 문장의 beat. 없으면 대본 순서상 앞 문장에서 이어받고, `title`은 None.
+/// The beat of each scene's first sentence. When absent it is inherited from the previous sentence in script order; `title` is None.
 pub fn scene_beats(ep: &Episode) -> Vec<Option<Beat>> {
     let mut cur = None;
     let mut by_id = std::collections::HashMap::new();
@@ -273,10 +273,10 @@ pub struct Scene {
     pub lines: Vec<String>,
     #[serde(default)]
     pub signature: bool,
-    /// 화면 목록 번호(`S-0001`). 본문(flatten)으로 흘러가지 않도록 명시 필드로 둔다.
+    /// Screen catalog number (`S-0001`). An explicit field so that it does not leak into the body (flatten).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen: Option<String>,
-    /// kind·lines·signature 외 나머지 필드. 장면 크레이트가 해석한다.
+    /// Fields other than kind, lines and signature. The scene crate interprets them.
     #[serde(flatten)]
     pub body: serde_json::Value,
 }
@@ -293,11 +293,11 @@ pub struct TimeRef {
     pub line: Option<String>,
     pub anchor: Anchor,
     pub offset: f32,
-    /// 단어 기준 시각(`n19@여든일곱`). 있으면 `anchor`는 `Start`이고, 시각 = 문장 시작 + 단어 시작 + offset.
+    /// Time based on a word (`n19@여든일곱`). When set, `anchor` is `Start` and time = sentence start + word start + offset.
     pub word: Option<WordRef>,
 }
 
-/// `n19@곳#2`의 `곳#2`: 문장 안에서 찾을 글자와 몇 번째 출현인지(1부터).
+/// The `곳#2` in `n19@곳#2`: the text to find in the sentence and which occurrence (from 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WordRef {
     pub text: String,
@@ -305,7 +305,7 @@ pub struct WordRef {
 }
 
 impl TimeRef {
-    /// 숫자 하나(절대 초)
+    /// A single number (absolute seconds)
     pub fn abs(secs: f32) -> TimeRef {
         TimeRef {
             line: None,
@@ -326,7 +326,7 @@ impl TimeRef {
     }
 }
 
-/// `여든일곱`, `곳#2`, `여든일곱+0.2`, `곳#2-0.1`을 (단어, 오프셋)으로 푼다.
+/// Parses `여든일곱`, `곳#2`, `여든일곱+0.2` and `곳#2-0.1` into (word, offset).
 fn parse_word_part(rest: &str) -> Option<(WordRef, f32)> {
     let mut body = rest;
     let mut offset = 0.0;
@@ -437,7 +437,7 @@ impl Serialize for TimeRef {
     }
 }
 
-/// 회차의 합성 설정을 선택하며 생략하면 채널 기본 음성을 사용한다.
+/// Selects the episode's synthesis settings; the channel's default voice is used when omitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum NarrationProfile {

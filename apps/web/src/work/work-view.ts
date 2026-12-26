@@ -12,7 +12,7 @@ import {
 } from '@pitter/protocol'
 import type { PitterState } from '../api/store.js'
 
-/** 스크립트 사이의 짧은 틈에 카드가 바뀌지 않게, 마지막 동작 뒤 이만큼은 브라우저 일로 본다. */
+/** For this long after the last action it still counts as browser work, so the card does not change in short gaps between scripts. */
 const BROWSING_MS = 30_000
 
 export type WorkBody =
@@ -29,29 +29,29 @@ export type WorkTarget =
 export type WorkView = {
   key: string
   state: WorkState
-  /** Bot 이름이나 채팅 제목. 세션과 이어지지 않은 영상이면 없다. */
+  /** The bot's name or the chat title. Absent for a video not tied to a session. */
   name?: string
-  /** 맡은 일. 이름과 같으면 없다. */
+  /** The assigned task. Absent if the same as the name. */
   task?: string
   member?: Member
   agent?: string
   startedAt?: number
   endedAt?: number
   body: WorkBody
-  /** 아래에 보이는 지금 하는 일. */
+  /** The current action shown below. */
   now?: string
   failed: boolean
   target: WorkTarget
 }
 
 type Source = Pick<PitterState, 'agents' | 'members' | 'trees' | 'browserSpaces' | 'videoJobs' | 'disconnected'> & {
-  /** 채널·DM에서 시킨 세션의 Bot([기기, 세션] → Bot id). */
+  /** The bot of a session started from a channel or DM ([device, session] → bot id). */
   owners?: Map<string, string>
 }
 type Ref = { hostId: string; sessionId: string }
 const same = (a: Ref | undefined, b: Ref) => a?.hostId === b.hostId && a.sessionId === b.sessionId
 
-/** 워크트리 안의 파일은 그 안의 경로로, 밖의 긴 경로는 끝 두 마디로 줄인다. */
+/** Files in the worktree use the path inside it; long paths outside are shortened to the last two parts. */
 export function shortPath(path: string, root: string | undefined): string {
   const p = path.replaceAll('\\', '/')
   const r = root?.replaceAll('\\', '/').replace(/\/$/, '')
@@ -67,7 +67,7 @@ type Extra = {
   now: number
 }
 
-/** 겹치면 앞의 것 하나만 보인다: 답할 일, 영상, 브라우저, 고친 파일, 말. */
+/** When several apply, shows only the first of these: something to answer, video, browser, edited files, message. */
 function bodyOf(c: WorkCard, x: Extra): WorkBody {
   if (x.session?.terminalId) return { kind: 'text', text: x.session.lastMessage || x.session.agent }
   if (c.state === 'attention') return { kind: 'ask', ...(c.ask ? { text: c.ask } : {}) }
@@ -105,7 +105,7 @@ function titlesOf(s: Source, c: WorkCard, session: AgentSummary | undefined) {
   }
 }
 
-/** 도구 이름과 대상. 워크트리 안의 절대 경로는 줄인다. */
+/** The tool name and target. Absolute paths inside the worktree are shortened. */
 function doing(c: WorkCard, body: WorkBody, { session, root }: Extra): string | undefined {
   if (c.tool) return `${c.tool.name} ${root ? c.tool.target.replaceAll(`${root}/`, '') : c.tool.target}`.trim()
   return body.kind === 'text' ? undefined : session?.lastMessage
@@ -137,13 +137,13 @@ function viewOf(s: Source, c: WorkCard, jobs: VideoJob[], now: number): WorkView
   }
 }
 
-/** 서버가 준 카드에 화면이 이미 아는 이름, 영상, 브라우저를 잇는다. 이어지지 않은 영상은 뒤에 따로 둔다. */
+/** Joins the server's cards with names, videos and browsers the screen already knows. Videos with no match go separately at the end. */
 export function workViews(s: Source, cards: WorkCard[], now: number): WorkView[] {
   const jobs = s.videoJobs.filter((j) => !isVideoJobOver(j.status))
   const views = cards.map((c) => viewOf(s, c, jobs, now))
   const shown = new Set(views.flatMap((v) => (v.body.kind === 'video' ? [v.body.job.id] : [])))
   const rest = jobs
-    // 답을 기다리는 카드의 영상은 답하면 다시 그 카드에 나온다.
+    // The video of a card waiting for an answer appears on that card again once answered.
     .filter((j) => !shown.has(j.id) && !cards.some((c) => c.state === 'attention' && same(j.session, c)))
     .map((job): WorkView => ({
       key: `video:${job.id}`,

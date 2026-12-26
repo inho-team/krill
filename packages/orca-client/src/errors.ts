@@ -1,22 +1,22 @@
-/** 요청이 orca에 닿았는지 알 수 없다. 같은 ID로만 다시 부른다. 주소가 섞일 수 있는 원문은 cause에만 둔다. */
+/** It is unknown whether the request reached orca. Call again only with the same ID. The original text, which may contain addresses, is kept only in cause. */
 export class SendOutcomeUnknown extends Error {
   constructor(
     readonly method: string,
     cause: unknown,
     readonly stage?: 'terminal-submit',
   ) {
-    super(`${method}: 요청이 처리됐는지 알 수 없다.`, { cause })
+    super(`${method}: cannot tell whether the request was handled.`, { cause })
     this.name = 'SendOutcomeUnknown'
   }
 }
 
-/** 전송 중 오류를 나눈다. 보내기 전에 끝난 것이 확실하면 원래 오류를 그대로 쓴다. */
+/** Sorts errors during sending. If it certainly ended before sending, the original error is used as is. */
 export function transportError(method: string, e: unknown): unknown {
   const data = (e as { data?: unknown } | undefined)?.data as { requestSent?: unknown } | undefined
   return data?.requestSent === false ? e : new SendOutcomeUnknown(method, e)
 }
 
-/** orca가 요청을 실패로 돌려준 경우. */
+/** orca returned the request as failed. */
 export class OrcaRpcError extends Error {
   constructor(
     readonly method: string,
@@ -29,55 +29,57 @@ export class OrcaRpcError extends Error {
   }
 }
 
-/** 에이전트가 일하거나 답을 기다리는 중이라 대화를 비울 수 없다. 아무것도 바뀌지 않았다. */
+/** The conversation cannot be cleared because the agent is working or waiting for an answer. Nothing changed. */
 export class ClearBlocked extends Error {
   constructor() {
-    super('지금은 대화를 비울 수 없다. 하던 일이나 기다리는 질문이 끝난 뒤 /clear를 다시 보낸다.')
+    super(
+      'The conversation cannot be cleared right now. Send /clear again after the current work or pending question is finished.',
+    )
     this.name = 'ClearBlocked'
   }
 }
 
-/** 에이전트나 계정이 자동 승인을 지원하지 않는다. 권한은 바뀌지 않았다. */
+/** The agent or account does not support auto-approval. The permission did not change. */
 export class AutoPermissionUnavailable extends Error {
   constructor() {
-    super('이 기기나 계정에서는 자동 승인을 쓸 수 없다. 다른 권한을 고른다.')
+    super('Auto-approval is not available on this device or account. Choose another permission.')
     this.name = 'AutoPermissionUnavailable'
   }
 }
 
-/** 질문이 이미 끝났거나 바뀌었다. 이 답은 에이전트에게 가지 않았다. */
+/** The question is already finished or changed. This answer did not go to the agent. */
 export class QuestionGone extends Error {
   constructor() {
-    super('이미 끝났거나 바뀐 질문이다.')
+    super('This question is already finished or has changed.')
     this.name = 'QuestionGone'
   }
 }
 
-/** 대기 중이던 메시지가 이미 전달됐거나 없어졌다. 아무것도 바뀌지 않았다. */
+/** The queued message was already delivered or is gone. Nothing changed. */
 export class QueuedGone extends Error {
   constructor() {
-    super('이미 전달됐거나 없어진 메시지다.')
+    super('This message was already delivered or is gone.')
     this.name = 'QueuedGone'
   }
 }
 
-/** 그 사이 다른 곳에서 고친 메시지다. 덮어쓰지 않았다. */
+/** The message was edited elsewhere in the meantime. It was not overwritten. */
 export class QueuedChanged extends Error {
   constructor() {
-    super('그 사이 바뀐 메시지다.')
+    super('This message changed in the meantime.')
     this.name = 'QueuedChanged'
   }
 }
 
-/** 기기의 orca가 이런 답을 받지 못한다. 아무것도 보내지 않았다. */
+/** The device's orca does not accept this kind of answer. Nothing was sent. */
 export class AnswerUnsupported extends Error {
   constructor() {
-    super('이 기기의 orca를 업데이트해야 답할 수 있어요.')
+    super('Update orca on this device to answer.')
     this.name = 'AnswerUnsupported'
   }
 }
 
-/** orca가 글을 받지 않았다고 확실히 답했다. orca는 이 답을 요청 ID와 함께 기억하므로, 다시 보내려면 새 ID를 쓴다. */
+/** orca clearly answered that it did not accept the text. orca remembers this answer with the request ID, so use a new ID to send again. */
 export class SendRefused extends OrcaRpcError {
   constructor(method: string, code: string, message: string) {
     super(method, code, message)

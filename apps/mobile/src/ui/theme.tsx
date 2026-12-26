@@ -25,6 +25,8 @@ export function Text({ kind = 'body', color = 'body', center, style, ...rest }: 
   const colors = useColors()
   return (
     <NativeText
+      // Without this iOS breaks Korean lines in the middle of a word.
+      lineBreakStrategyIOS="hangul-word"
       {...rest}
       style={[
         TYPE[kind],

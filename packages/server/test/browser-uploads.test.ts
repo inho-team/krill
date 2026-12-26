@@ -17,7 +17,7 @@ async function rig() {
   const browser = new BrowserService({ store, host: fakeBrowser().host, pitterPorts: () => [] })
   const dir = join(mkdtempSync(join(tmpdir(), 'pitter-up-')), 'browser-uploads')
   mkdirSync(dir)
-  writeFileSync(join(dir, 'old'), '앞서 남은 것')
+  writeFileSync(join(dir, 'old'), 'left from before')
   const held = new HeldFiles()
   const opts: AttachOptions[] = []
   const lent = new LentTabs(browser, {
@@ -61,24 +61,24 @@ async function rig() {
   }
 }
 
-test('맡긴 파일을 페이지에 주고, 페이지가 닫히면 지운다', async () => {
+test('gives held files to the page and deletes them when the page closes', async () => {
   const t = await rig()
-  // 앱이 꺼지며 남은 것은 켤 때 지운다.
+  // What was left when the app quit is deleted at startup.
   expect(existsSync(join(t.dir, 'old'))).toBe(false)
   const v = t.view(true)
   const asked = t.ask(true)
-  const ids = ['가', '나'].map((x) => t.held.hold('../사진.png', Buffer.from(x)).id)
+  const ids = ['a', 'b'].map((x) => t.held.hold('../photo.png', Buffer.from(x)).id)
   v.answer(ids)
   const paths = (await asked)!
   expect(paths.map((p) => [basename(p), readFileSync(p, 'utf8'), p.startsWith(t.dir)])).toEqual([
-    ['사진.png', '가', true],
-    ['사진.png', '나', true],
+    ['photo.png', 'a', true],
+    ['photo.png', 'b', true],
   ])
   t.browser.closePage(t.id)
   await expect.poll(() => paths.some((p) => existsSync(p))).toBe(false)
 })
 
-test('하나만 받는 칸에는 하나만 받고, 고르개의 답과 섞지 않는다', async () => {
+test("a field for one file accepts only one, and answers are not mixed with the picker's", async () => {
   const t = await rig()
   const v = t.view(true)
   const asked = t.ask(false)
@@ -93,7 +93,7 @@ test('하나만 받는 칸에는 하나만 받고, 고르개의 답과 섞지 �
   expect(await next).toBeUndefined()
 })
 
-test('올릴 수 없는 화면이나 파일 칸이 아닌 것에는 묻지 않고 알린다', async () => {
+test('tells instead of asking on a screen that cannot upload, or for something that is not a file field', async () => {
   const t = await rig()
   const old = t.view(false)
   expect(await t.ask(false)).toBeUndefined()
@@ -104,7 +104,7 @@ test('올릴 수 없는 화면이나 파일 칸이 아닌 것에는 묻지 않�
     { type: 'prompt', prompt: null },
     { type: 'notice', code: 'file' },
   ])
-  // 함께 보는 옛 화면은 묻는 말을 모르므로 안내만 받는다.
+  // An old screen watching along does not know the question, so it gets only the notice.
   old.seen.length = 0
   const asked = t.ask(true)
   expect(old.seen).toEqual([{ type: 'notice', code: 'file' }])

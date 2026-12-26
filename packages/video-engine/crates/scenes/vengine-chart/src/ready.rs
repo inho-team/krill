@@ -28,36 +28,36 @@ pub(crate) enum Kind {
 
 pub(crate) struct Item {
     pub(crate) value: f64,
-    /// 이 항목이 나타나는 시각(초). 공개되지 않으면 무한대.
+    /// Time when this item appears (seconds). Infinite when it is not revealed.
     pub(crate) at: f32,
     pub(crate) highlight: bool,
-    /// 범주 이름(막대·선: 아래, 표: 왼쪽)
+    /// Category name (below for bars and lines, on the left for tables)
     pub(crate) name: Layout,
-    /// 값 글자
+    /// Value text
     pub(crate) value_text: Layout,
-    /// hemicycle·waffle: 칸 색, 테두리만 그릴지, 범례 글자("이름 값단위")
+    /// hemicycle, waffle: cell color, whether to draw only the outline, legend text ("name value+unit")
     pub(crate) fill: [u8; 4],
     pub(crate) empty: bool,
     pub(crate) legend: Layout,
-    /// line: 값 글자를 붙이는 점인지(`labels`)
+    /// line: whether this point gets value text (`labels`)
     pub(crate) label: bool,
-    /// table·tiles: 부호를 붙인 등락 글자(up/down 색)
+    /// table, tiles: signed change text (up/down color)
     pub(crate) change: Option<Layout>,
-    /// waffle 칸 모양
+    /// waffle cell shape
     pub(crate) icon: icon::Icon,
 }
 
-/// donut 드릴다운의 하위 항목
+/// Sub-item of a donut drill-down
 pub(crate) struct Kid {
     pub(crate) value: f64,
-    /// 나타나는 시각(초)
+    /// Time when it appears (seconds)
     pub(crate) at: f32,
-    /// "이름 값단위"
+    /// "name value+unit"
     pub(crate) legend: Layout,
 }
 
 pub(crate) struct DrillReady {
-    /// 쪼개는 조각(items 번호)
+    /// The slice to split (items number)
     pub(crate) slice: usize,
     pub(crate) kids: Vec<Kid>,
 }
@@ -69,7 +69,7 @@ pub(crate) struct ZoomReady {
     pub(crate) dur: f32,
 }
 
-/// 좌석(단위 반원 좌표, 중심 원점·위가 음수)과 무리 안 순서(0–1, 왼쪽부터)
+/// Seat (unit half-circle coordinates, center at the origin, negative is up) and its order within the group (0–1, from the left)
 pub(crate) struct Seat {
     pub(crate) ux: f32,
     pub(crate) uy: f32,
@@ -87,70 +87,70 @@ pub(crate) struct Ev {
 pub(crate) struct Ready {
     pub(crate) kind: Kind,
     pub(crate) te: Arc<Fonts>,
-    /// 최소 글자 크기 때문에 글자가 그림 축척보다 큰 캔버스(패널). 배치를 바꿔 겹침·잘림을 막는다.
+    /// A canvas (panel) where the minimum font size makes text larger than the scale of the plot. The layout changes to prevent overlap and clipping.
     pub(crate) tight: bool,
-    /// 글자 축척(캔버스 짧은 변 / 1080). 세로 캔버스의 `Geo::s`(1)와 달리 글자 크기에 쓴다.
+    /// Text scale (short side of the canvas / 1080). Used for font sizes, unlike `Geo::s` (1) on a portrait canvas.
     pub(crate) ts: f32,
-    /// 빡빡한 16:9 캔버스에서 출처를 제목 위 줄에 둘 때 제목 앞에 비우는 높이(출처 높이 + 간격). 그 밖에는 0.
+    /// Height kept free before the title when the credit goes in the row above the title on a tight 16:9 canvas (credit height + gap). Otherwise 0.
     pub(crate) lead: f32,
     pub(crate) items: Vec<Item>,
     pub(crate) events: Vec<Ev>,
     pub(crate) source: Layout,
-    /// hemicycle 좌석과 좌석 반지름(바깥 반지름 1 기준)
+    /// hemicycle seats and the seat radius (relative to an outer radius of 1)
     pub(crate) seats: Vec<Seat>,
     pub(crate) seat_r: f32,
     pub(crate) center: Option<Layout>,
-    /// waffle 열 수
+    /// Number of waffle columns
     pub(crate) cols: usize,
-    /// waffle 점 이동
+    /// waffle dot moves
     pub(crate) moves: Vec<crate::moves::MoveReady>,
-    /// highlight가 지정됐는지(waffle은 나머지를 흐리게)
+    /// Whether highlight is set (waffle fades the rest)
     pub(crate) any_highlight: bool,
-    /// line·bar 기준선 값
+    /// line, bar baseline value
     pub(crate) y_min: Option<f64>,
-    /// line·bar 이름 글자 간격
+    /// line, bar name spacing
     pub(crate) x_every: Option<usize>,
     pub(crate) zoom: Option<ZoomReady>,
     pub(crate) drill: Option<DrillReady>,
     pub(crate) title: Option<Layout>,
     pub(crate) subtitle: Option<Layout>,
-    /// line 기준선: 값, 이름 글자, 위·아래 색(color_by_baseline일 때만)
+    /// line reference line: value, name text, and colors above and below (only with color_by_baseline)
     pub(crate) baseline: Option<(f64, Option<Layout>)>,
     pub(crate) side_colors: Option<([u8; 4], [u8; 4])>,
-    /// line 첫 계열 선·점 색(series가 없으면 잉크색)
+    /// Color of the line and points of the first line series (ink color without series)
     pub(crate) line_color: [u8; 4],
-    /// line 둘째 계열부터
+    /// line series from the second on
     pub(crate) extra: Vec<SeriesReady>,
-    /// line 여러 계열 범례: (이름 글자, 색, 나타나는 시각). series가 없으면 비어 있다.
+    /// Legend for several line series: (name text, color, time of appearing). Empty without series.
     pub(crate) legend: Vec<(Layout, [u8; 4], f32)>,
-    /// line·bar 주석
+    /// line, bar annotations
     pub(crate) annots: Vec<annot::Annot>,
-    /// gantt 행·표시
+    /// gantt rows and markers
     pub(crate) gantt: Option<gantt::GanttReady>,
-    /// steps 변형 단계(없으면 None)
+    /// Morph steps of steps (None when absent)
     pub(crate) morph: Option<morph::Morph>,
-    /// 그림 영역 계산에 쓰는 제목·부제 높이(steps가 있으면 모든 단계의 가장 큰 값으로 자리를 잡아 둔다)
+    /// Title and subtitle heights used to compute the plot area (with steps, room is reserved for the largest value of all steps)
     pub(crate) head_h: Vec<f32>,
-    /// diverge 행 높이·글자 배율
+    /// diverge factor for row height and text
     pub(crate) diverge_k: f32,
 }
 
-/// line 둘째 이후 계열
+/// A line series after the first
 pub(crate) struct SeriesReady {
     pub(crate) values: Vec<f64>,
-    /// 점별 공개 시각
+    /// Reveal time of each point
     pub(crate) at: Vec<f32>,
     pub(crate) color: [u8; 4],
     pub(crate) value_text: Vec<Layout>,
 }
 
-/// 여러 계열 기본 색(테마): 잉크·강조·차분한 색·highlight 순
+/// Default colors for several series (theme): ink, accent, muted, highlight in that order
 pub(crate) fn series_color(theme: &Theme, k: usize) -> [u8; 4] {
     let c = &theme.color;
     [c.ink, c.accent, c.muted, c.highlight][k % 4]
 }
 
-/// 부호를 붙인 값 글자: 양수 "+1.8%", 음수 "−2.1%"(U+2212 빼기 기호), 0은 "0%".
+/// Signed value text: positive "+1.8%", negative "−2.1%" (the U+2212 minus sign), "0%" for 0.
 pub fn signed_label(v: f64, unit: &str) -> String {
     let sign = if v > 0.0 {
         "+"
@@ -162,8 +162,8 @@ pub fn signed_label(v: f64, unit: &str) -> String {
     format!("{sign}{}{unit}", fmt_num(v.abs()))
 }
 
-/// 값 글자. `decimals`가 있으면 그 자릿수로 고정(반올림), 없으면 예전처럼 소수 둘째 자리까지 쓰고 끝 0을 지운다.
-/// `group`이면 정수부에 세 자리마다 쉼표를 넣는다. 음수는 U+2212 빼기 기호.
+/// Value text. With `decimals`, fixed to that many digits (rounded); without it, uses up to two decimals and drops trailing zeros as before.
+/// With `group`, puts a comma every three digits in the integer part. Negative values use the U+2212 minus sign.
 pub fn format_value(v: f64, decimals: Option<usize>, group: bool) -> String {
     let a = v.abs();
     let body = match decimals {
@@ -179,7 +179,7 @@ pub fn format_value(v: f64, decimals: Option<usize>, group: bool) -> String {
     }
 }
 
-/// 부호를 붙인 값 글자(`decimals` 반영). 반올림한 글자가 0이면 부호를 붙이지 않는다.
+/// Signed value text (with `decimals` applied). No sign when the rounded text is 0.
 pub fn signed_value(v: f64, unit: &str, decimals: Option<usize>) -> String {
     let body = format_value(v.abs(), decimals, false);
     let zero = body.chars().all(|c| matches!(c, '0' | '.'));
@@ -218,7 +218,7 @@ pub(crate) fn fmt_num(v: f64) -> String {
     }
 }
 
-/// `label,value` CSV. 첫 줄은 머리글이어야 한다. 줄 번호는 1부터.
+/// `label,value` CSV. The first line must be the header. Line numbers start at 1.
 pub(crate) fn read_csv(path: &std::path::Path, who: &str) -> Result<Vec<Datum>> {
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
@@ -226,7 +226,7 @@ pub(crate) fn read_csv(path: &std::path::Path, who: &str) -> Result<Vec<Datum>> 
     );
     let text = std::fs::read_to_string(path).map_err(|e| {
         Error::Scene(format!(
-            "{who}: data_file {}을 읽을 수 없다: {e}",
+            "{who}: cannot read data_file {}: {e}",
             path.display()
         ))
     })?;
@@ -236,7 +236,7 @@ pub(crate) fn read_csv(path: &std::path::Path, who: &str) -> Result<Vec<Datum>> 
         .map_or("", |(_, l)| l.trim().trim_start_matches('\u{feff}'));
     if header != "label,value" {
         return Err(Error::Scene(format!(
-            "{who}: {name} 첫 줄은 머리글 label,value여야 한다 (현재: \"{header}\")"
+            "{who}: the first line of {name} must be the header label,value (now: \"{header}\")"
         )));
     }
     let mut out = Vec::new();
@@ -247,12 +247,12 @@ pub(crate) fn read_csv(path: &std::path::Path, who: &str) -> Result<Vec<Datum>> 
         let n = i + 1;
         let Some((label, value)) = line.rsplit_once(',') else {
             return Err(Error::Scene(format!(
-                "{who}: {name} {n}번째 줄에 쉼표가 없다: \"{line}\""
+                "{who}: {name} line {n} has no comma: \"{line}\""
             )));
         };
         let value: f64 = value.trim().parse().map_err(|_| {
             Error::Scene(format!(
-                "{who}: {name} {n}번째 줄의 값이 숫자가 아니다: \"{}\"",
+                "{who}: {name} line {n}: the value is not a number: \"{}\"",
                 value.trim()
             ))
         })?;
@@ -290,7 +290,7 @@ pub(crate) fn layout(
     )
 }
 
-/// `layout`과 같되 `max_lines`줄을 넘으면 뒤를 잘라 말줄임표(…)를 붙인다(폭 `max_w` 안, `max_lines`줄 이하).
+/// Same as `layout`, but when it exceeds `max_lines` lines, cuts the end and adds an ellipsis (…) (within the width `max_w` and at most `max_lines` lines).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn fit(
     te: &Fonts,
@@ -316,8 +316,8 @@ pub(crate) fn fit(
     layout(te, &cut(lo), px, w, color, max_w)
 }
 
-/// 두 줄 이름: 한 줄이 폭 `max_w`를 넘으면 두 줄 길이가 비슷하도록(예: "국민/의힘") 반 폭 남짓에서 끊는다.
-/// 두 줄로도 안 되면 `fit`처럼 말줄임한다.
+/// Two-line name: when one line exceeds the width `max_w`, breaks at a little over half the width so that the two lines have similar lengths (e.g. "국민/의힘").
+/// When even two lines are not enough, cuts it with an ellipsis like `fit`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn fit_two(
     te: &Fonts,
@@ -338,7 +338,7 @@ pub(crate) fn fit_two(
     fit(te, text, px, w, color, max_w, 2)
 }
 
-/// 빡빡한 캔버스에서 글자가 놓일 수 있는 아래 한계: 16:9 모양은 캔버스 78%(그 아래는 자막 띠 자리), 세로는 82%.
+/// Lower limit for placing text on a tight canvas: 78% of the canvas for 16:9 shapes (below that is room for the subtitle band), 82% for portrait.
 pub(crate) fn text_bottom(g: &Geo, size: (u32, u32)) -> f32 {
     if g.tall {
         size.1 as f32 * 0.82
@@ -347,12 +347,12 @@ pub(crate) fn text_bottom(g: &Geo, size: (u32, u32)) -> f32 {
     }
 }
 
-/// 상자 (x, y, 폭, 높이)가 겹치는지(맞닿는 것은 겹침이 아니다)
+/// Whether the boxes (x, y, width, height) overlap (touching is not overlapping)
 pub(crate) fn boxes_hit(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> bool {
     a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
 }
 
-/// 우선순위 `order` 차례로 상자를 놓되 앞서 놓은 상자와 (간격 `gap`을 두고) 겹치면 뺀다. 남길지 여부를 돌려준다.
+/// Places the boxes in the priority `order` and removes those that overlap an earlier one (with the gap `gap`). Returns whether to keep each.
 pub(crate) fn declutter(rects: &[(f32, f32, f32, f32)], order: &[usize], gap: f32) -> Vec<bool> {
     let mut keep = vec![false; rects.len()];
     let mut placed: Vec<(f32, f32, f32, f32)> = Vec::new();
@@ -367,8 +367,8 @@ pub(crate) fn declutter(rects: &[(f32, f32, f32, f32)], order: &[usize], gap: f3
     keep
 }
 
-/// 가운데 x·폭이 주어진 글자들을 줄(0, 1, …, `max_rows`−1)에 나눠 놓는다. 우선순위 `order` 차례로 겹치지 않는 가장 위 줄.
-/// 자리가 없으면 None(그리지 않는다).
+/// Places text with a given center x and width into rows (0, 1, …, `max_rows`−1). In the priority `order`, each goes to the topmost row where it does not overlap.
+/// None when there is no room (not drawn).
 pub(crate) fn stack_rows(
     items: &[(f32, f32)],
     order: &[usize],
@@ -391,12 +391,12 @@ pub(crate) fn stack_rows(
     out
 }
 
-/// 빡빡한 도넛의 바깥 글자 폭: 고리 바깥 반지름을 그림 높이 13% 이상 남기고 오른쪽(왼쪽) 여백에 들어가는 폭
+/// Width of the outer text of a tight donut: a width that fits in the right (left) margin while keeping the outer radius of the ring at 13% of the plot height or more
 pub(crate) fn donut_label_w(g: &Geo) -> f32 {
     ((g.x1 - g.w / 2.0) - 58.0 * g.s - g.h * 0.13).max(80.0 * g.s)
 }
 
-/// 빡빡한 캔버스에서 행 차트(diverge·table·gantt)의 행을 최소 글자 크기로 다 넣을 수 있는지. 안 되면 최대 행 수를 알린다.
+/// Whether all rows of a row chart (diverge, table, gantt) fit on a tight canvas at the minimum font size. When not, reports the maximum number of rows.
 pub(crate) fn check_rows(
     kind: Kind,
     te: &Fonts,
@@ -422,14 +422,14 @@ pub(crate) fn check_rows(
     let max = ((bottom - top) / row).floor().max(0.0) as usize;
     if n > max {
         return Err(format!(
-            "{name} {n}행은 이 캔버스({}×{})에 최소 글자 {:.0}px로 넣을 수 없다(최대 {max}행). 행을 줄이거나 패널 수를 줄인다",
+            "{name} with {n} rows does not fit this canvas ({}×{}) at the minimum font size {:.0}px (at most {max} rows). Use fewer rows or fewer panels",
             size.0, size.1, te.floor
         ));
     }
     Ok(())
 }
 
-/// 표 첫 행의 위 y
+/// Top y of the first table row
 pub(crate) fn table_top(g: &Geo) -> f32 {
     let top = g.oy + g.h * 0.16;
     if g.tight {
@@ -439,7 +439,7 @@ pub(crate) fn table_top(g: &Geo) -> f32 {
     }
 }
 
-/// 빡빡한 line·bar: x 이름이 글자 영역 아래 한계 위에, 가장 높은 값 글자가 제목(출처) 아래에 들도록 기준선과 높이를 줄인다.
+/// Tight line and bar: lowers the baseline and the height so that the x names stay above the lower limit of the text area and the highest value text stays below the title (credit).
 pub(crate) fn fit_axes(mut g: Geo, r: &Ready, size: (u32, u32)) -> Geo {
     let s = g.s;
     let mut name_h = r.items.iter().map(|i| i.name.height).fold(0.0, f32::max);

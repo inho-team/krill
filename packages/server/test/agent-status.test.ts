@@ -42,7 +42,7 @@ test('publishes snapshot per host', async () => {
   await tick()
   expect(fake.statusSubs.map((s) => s.hostId)).toEqual(['h1'])
   fake.statusSubs[0]!.sink.onSnapshot([sum('a', 'idle', 1), sum('b', 'working', 2)])
-  // 최근에 바뀐 세션이 앞에 온다. 기기의 에이전트 목록도 함께 낸다.
+  // The most recently changed session comes first. The device's agent list is given too.
   expect(events.at(-1)).toEqual({ hostId: 'h1', sessions: ['b', 'a'], available: ['claude', 'codex', 'pi'] })
   expect(w.list('h1').map((s) => s.sessionId)).toEqual(['b', 'a'])
 })
@@ -72,12 +72,12 @@ test('stops when host disconnects and resubscribes after end', async () => {
   expect(events.at(-1)).toEqual({ hostId: 'h1', sessions: [], available: [] })
 })
 
-test('에이전트 목록을 받지 못하면 받을 때까지 다시 묻는다', async () => {
+test('asks again until the agent list is received', async () => {
   const { fake, w, events } = setup()
   const real = fake.deps.listAgents
   let left = 2
   fake.deps.listAgents = async (c) => {
-    if (left-- > 0) throw new Error('끊김')
+    if (left-- > 0) throw new Error('disconnected')
     return real(c)
   }
   w.sync([host('h1')])
@@ -85,7 +85,7 @@ test('에이전트 목록을 받지 못하면 받을 때까지 다시 묻는다'
   expect(fake.statusSubs).toHaveLength(1)
 })
 
-test('이번 구독의 첫 목록을 받기 전에는 준비되지 않았다고 한다', async () => {
+test('says it is not ready until the first list of this subscription arrives', async () => {
   const { fake, w } = setup()
   expect(w.ready('h1')).toBe(false)
   w.sync([host('h1')])
@@ -98,7 +98,7 @@ test('이번 구독의 첫 목록을 받기 전에는 준비되지 않았다고 
   w.stopAll()
 })
 
-test('터미널 에이전트를 채팅 세션과 합치고, orca가 끊겨도 남긴다', async () => {
+test('merges terminal agents with chat sessions and keeps them when orca disconnects', async () => {
   const terminals: Record<string, AgentSummary[]> = {}
   const { fake, w, events } = setup((hostId) => terminals[hostId] ?? [])
   w.sync([host('h1')])
@@ -107,7 +107,7 @@ test('터미널 에이전트를 채팅 세션과 합치고, orca가 끊겨도 �
   terminals.h1 = [sum('krill:s1', 'working', 5)]
   w.refresh('h1')
   expect(events.at(-1)?.sessions).toEqual(['krill:s1', 'a'])
-  // find는 메시지를 보낼 채팅을 찾는 데 쓴다. 터미널에는 채팅으로 보낼 수 없다.
+  // find is used to look up the chat to send a message to. A terminal cannot be sent to as a chat.
   expect(w.find('h1', 'krill:s1')).toBeUndefined()
   expect(w.find('h1', 'a')?.status).toBe('idle')
   const count = events.length
@@ -138,7 +138,7 @@ test('ignores stale status and retired streams while recovering', async () => {
   w.stopAll()
 })
 
-test('재접속할 때 구독 목록에서 빠진 채팅만 복구한다', async () => {
+test('on reconnecting, recovers only the chats missing from the subscription list', async () => {
   const { fake, w } = setup()
   w.sync([host('h1')])
   await tick()
@@ -170,7 +170,7 @@ test('재접속할 때 구독 목록에서 빠진 채팅만 복구한다', async
   w.stopAll()
 })
 
-test('숨긴 저장소의 세션에 표시를 붙이고, 숨김이 바뀌면 다시 알린다', async () => {
+test('marks the sessions of hidden repositories and tells again when hiding changes', async () => {
   const fake = fakeOrca()
   let hidden = false
   const w = new AgentStatusWatcher({
@@ -188,7 +188,7 @@ test('숨긴 저장소의 세션에 표시를 붙이고, 숨김이 바뀌면 다
   hidden = true
   w.rehide('h1')
   expect(got.at(-1)!.map((s) => s.hidden)).toEqual([true, undefined])
-  // 이미 연 탭은 세션을 계속 찾는다.
+  // A tab that is already open can still find its session.
   expect(w.find('h1', 'a')).toBeDefined()
   w.stopAll()
 })

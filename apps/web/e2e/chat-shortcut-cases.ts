@@ -11,7 +11,9 @@ async function choose(page: Page, label: string) {
 }
 
 export function registerChatShortcuts() {
-  test('대기열 첫 글이 돌아오면 단축키는 다음 글도 보내지 않고 직접 다시 보낼 수 있다', async ({ page }) => {
+  test('when the first queued message comes back, the shortcut does not send the next one, and it can be resent by hand', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=en&chat=queue-held')
     await openMember(page, 1440)
     const modifier = await page.evaluate(() => (navigator.platform.startsWith('Mac') ? 'Meta' : 'Control'))
@@ -29,7 +31,7 @@ export function registerChatShortcuts() {
     await expect(page.locator('[data-queued="m1"]')).toBeVisible()
   })
 
-  test('보조 키를 누르고 있으면 바로 보내기와 대기열 첫 글 보내기를 미리 보여 준다', async ({ page }) => {
+  test('holding the modifier previews send now and send first in queue', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=queue')
     await openMember(page, 1440)
     const modifier = await page.evaluate(() => (navigator.platform.startsWith('Mac') ? 'Meta' : 'Control'))
@@ -60,7 +62,7 @@ export function registerChatShortcuts() {
     await expect(input).toHaveValue('later')
   })
 
-  test('대기열을 편집할 때도 선택한 전송 키로 저장한다', async ({ page }) => {
+  test('saves with the chosen send key when editing the queue too', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=queue')
     await openMember(page, 1440)
     const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'))
@@ -79,7 +81,7 @@ export function registerChatShortcuts() {
   })
 
   for (const mac of [true, false]) {
-    test(`전송 키를 바꾸면 Enter로 줄을 바꾸고 한글 조합과 반복 입력을 무시한다 (${mac ? 'Mac' : 'Windows'})`, async ({
+    test(`after changing the send key, Enter breaks the line, and Hangul composition and repeats are ignored (${mac ? 'Mac' : 'Windows'})`, async ({
       page,
     }) => {
       await page.addInitScript(
@@ -89,15 +91,15 @@ export function registerChatShortcuts() {
       await page.goto('/?mock=1&lang=en&chat=work')
       await openMember(page, 1440)
       const box = page.locator('[data-composer] textarea')
-      await box.fill('초안')
+      await box.fill('Draft')
       await choose(page, mac ? '⌘ Enter' : 'Ctrl+Enter')
       await box.press('End')
       await box.press('Enter')
-      await expect(box).toHaveValue('초안\n')
+      await expect(box).toHaveValue('Draft\n')
       const key = { key: 'Enter', metaKey: mac, ctrlKey: !mac }
       await box.dispatchEvent('keydown', { ...key, isComposing: true })
       await box.dispatchEvent('keydown', { ...key, repeat: true })
-      await expect(box).toHaveValue('초안\n')
+      await expect(box).toHaveValue('Draft\n')
       await box.press(mac ? 'Meta+Enter' : 'Control+Enter')
       await expect(box).toHaveValue('')
       await box.fill('/')
@@ -109,7 +111,7 @@ export function registerChatShortcuts() {
     })
   }
 
-  test('터미널 채팅도 설정한 Shift+Enter로만 초안을 한 번 전송한다', async ({ page }) => {
+  test('terminal chat also sends the draft once, only with the configured Shift+Enter', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind="terminal"]').first().click()
     await page.getByRole('button', { name: 'Switch to chat' }).click()
@@ -117,9 +119,9 @@ export function registerChatShortcuts() {
     await expect(box).toBeVisible()
     const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'))
     await choose(page, mac ? '⇧ Enter' : 'Shift+Enter')
-    await box.fill('첫 줄')
+    await box.fill('first line')
     await box.press('Enter')
-    await expect(box).toHaveValue('첫 줄\n')
+    await expect(box).toHaveValue('first line\n')
     await box.pressSequentially('second line')
     await box.press('Shift+Enter')
     await expect(box).toHaveValue('')

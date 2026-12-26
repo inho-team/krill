@@ -1,5 +1,5 @@
 import type { AgentItem } from '@pitter/protocol'
-// Orca의 인용 형식과 같은 텍스트를 보낸다. 출처와 라이선스는 apps/web/NOTICE.md에 있다.
+// Sends text in the same form as Orca's quotes. The source and license are in apps/web/NOTICE.md.
 import { fencedLines } from './markdown-lines.js'
 export type ReplyTarget = { id: string; author: 'user' | 'agent'; excerpt: string }
 /** Quote length: enough to identify the message without resending it. */

@@ -26,7 +26,7 @@ type HostEvent = { event?: string; ptyId?: number; exitCode?: number }
 
 const CALL_TIMEOUT_MS = 15_000
 
-/** 이미 다른 데몬이 붙어 있거나, 호스트가 답 없이 연결을 끊었다. */
+/** Another daemon is already attached, or the host dropped the connection without an answer. */
 export class HostRefused extends Error {}
 
 export class HostClient extends EventEmitter<Events> {
@@ -46,7 +46,7 @@ export class HostClient extends EventEmitter<Events> {
       }
     })
     socket.on('error', (e) => this.end(e.message))
-    socket.on('close', () => this.end('호스트 연결이 닫혔다'))
+    socket.on('close', () => this.end('the host connection closed'))
   }
 
   static async connect(opts: { endpoint: string; tokenPath: string; startBuffered: boolean }): Promise<HostClient> {
@@ -63,7 +63,7 @@ export class HostClient extends EventEmitter<Events> {
       const reason = (e as Error).message
       const refused = client.closed !== undefined || reason === 'controller_already_connected'
       client.destroy()
-      if (refused) throw new HostRefused(`호스트가 연결을 받지 않았다(다른 데몬이 붙어 있을 수 있다): ${reason}`)
+      if (refused) throw new HostRefused(`the host did not accept the connection (another daemon may be attached): ${reason}`)
       throw e
     }
   }
@@ -74,7 +74,7 @@ export class HostClient extends EventEmitter<Events> {
     return new Promise((ok, fail) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id)
-        fail(new Error(`호스트 응답 없음: ${(command as { op?: string }).op}`))
+        fail(new Error(`no response from the host: ${(command as { op?: string }).op}`))
       }, CALL_TIMEOUT_MS)
       const done = () => {
         clearTimeout(timer)
@@ -93,7 +93,7 @@ export class HostClient extends EventEmitter<Events> {
   }
 
   destroy(): void {
-    this.end('연결을 닫았다')
+    this.end('closed the connection')
   }
 
   private receive(frame: HostFrame): void {
@@ -105,11 +105,11 @@ export class HostClient extends EventEmitter<Events> {
     if (typeof message.id === 'number') {
       const waiter = this.waiting.get(message.id)
       if (message.ok) waiter?.ok(message.payload)
-      else waiter?.fail(new Error(message.error ?? '호스트 오류'))
+      else waiter?.fail(new Error(message.error ?? 'host error'))
     } else if (message.event === 'exit') {
       this.emit('exit', message.ptyId!, message.exitCode!)
     } else if (message.event !== 'inputClosed') {
-      throw new Error(`모르는 호스트 이벤트: ${JSON.stringify(message).slice(0, 200)}`)
+      throw new Error(`unknown host event: ${JSON.stringify(message).slice(0, 200)}`)
     }
   }
 

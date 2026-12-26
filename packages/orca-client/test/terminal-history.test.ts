@@ -29,7 +29,7 @@ const page = {
       role: 'user',
       timestamp: 123,
       blocks: [
-        { type: 'text', text: '질문' },
+        { type: 'text', text: 'question' },
         { type: 'image-ref', path: '/host/hidden' },
       ],
     },
@@ -39,14 +39,14 @@ const page = {
       timestamp: null,
       blocks: [
         { type: 'tool-call', callId: 'a', name: 'Read', input: { name: 'x' } },
-        { type: 'text', text: '답' },
+        { type: 'text', text: 'answer' },
       ],
     },
     {
       id: '3',
       role: 'tool',
       timestamp: null,
-      blocks: [{ type: 'tool-result', callId: 'a', output: '실패', isError: true }],
+      blocks: [{ type: 'tool-result', callId: 'a', output: 'failed', isError: true }],
     },
   ],
 }
@@ -60,7 +60,7 @@ beforeEach(() => {
     return schema.parse(page)
   })
 })
-test('호스트가 알려준 세션으로 읽고 페이지와 도구 결과만 반환한다', async () => {
+test('reads with the session the host reported and returns only the page and tool results', async () => {
   const result = await readTerminalPage({}, pane, target)
   expect(result).toMatchObject({
     model: 'example-model',
@@ -68,9 +68,9 @@ test('호스트가 알려준 세션으로 읽고 페이지와 도구 결과만 �
     limited: false,
     beforeOffset: 40,
     items: [
-      { kind: 'user', text: '질문', observedAt: 123, files: ['hidden'], images: 1 },
-      { kind: 'tool', tool: { name: 'Read', state: 'failed', output: '실패' } },
-      { kind: 'assistant', text: '답' },
+      { kind: 'user', text: 'question', observedAt: 123, files: ['hidden'], images: 1 },
+      { kind: 'tool', tool: { name: 'Read', state: 'failed', output: 'failed' } },
+      { kind: 'assistant', text: 'answer' },
     ],
   })
   expect(imagePath(result!.items[0], 0)).toBe('/host/hidden')
@@ -85,7 +85,7 @@ test('호스트가 알려준 세션으로 읽고 페이지와 도구 결과만 �
   })
   expect(await readTerminalPage({}, pane, target, { source: result!.source, beforeOffset: 40 })).toBeNull()
 })
-test('다른 칸이나 실행, 세션 또는 중복된 대상을 읽지 않는다', async () => {
+test('does not read other panes, runs or sessions, or duplicate targets', async () => {
   for (const tabs of [
     [tab, tab],
     [{ ...tab, leafId: 'right' }],
@@ -98,7 +98,7 @@ test('다른 칸이나 실행, 세션 또는 중복된 대상을 읽지 않는�
   expect(await readTerminalPage({}, pane, target, { source: '0'.repeat(64), beforeOffset: 80 })).toBeNull()
   expect(rpc.mock.calls.every((c) => c[1] === 'session.tabs.list')).toBe(true)
 })
-test('호출 도중 제공자 세션이 바뀌면 해당 기록은 버린다', async () => {
+test('drops the record if the provider session changes during the call', async () => {
   rpc
     .mockResolvedValueOnce(frame)
     .mockResolvedValueOnce(page)
@@ -108,7 +108,7 @@ test('호출 도중 제공자 세션이 바뀌면 해당 기록은 버린다', a
     })
   expect(await readTerminalPage({}, pane, target)).toBeNull()
 })
-test('그림만 있는 행과 일반 첨부를 보존하고 경로와 인라인 데이터를 숨긴다', async () => {
+test('preserves image-only rows and ordinary attachments, and hides paths and inline data', async () => {
   const blocks = ['C:\\private\\x.png', 'data:image/png;base64,SECRET', 'https://example.org/y.png', undefined].map(
     (path) => ({ type: 'image-ref', path }),
   )
@@ -119,19 +119,19 @@ test('그림만 있는 행과 일반 첨부를 보존하고 경로와 인라인 
       {
         ...page.messages[0],
         id: 'other',
-        blocks: [{ type: 'text', text: '본문\n@/private/agent-session-attachments/a.pdf' }, blocks[0]],
+        blocks: [{ type: 'text', text: 'body\n@/private/agent-session-attachments/a.pdf' }, blocks[0]],
       },
     ],
   })
   const result = await readTerminalPage({}, pane, target)
   expect(result?.items).toMatchObject([
     { images: 4, files: ['x.png', 'image', 'image', 'image'] },
-    { text: '본문', files: ['x.png', 'a.pdf'] },
+    { text: 'body', files: ['x.png', 'a.pdf'] },
   ])
   expect(JSON.stringify(result)).not.toMatch(/private|SECRET|example.org/)
   expect(imagePath(result!.items[0], 1)).toBe('')
 })
-test('그림을 읽기 전후에 같은 실행과 기록인지 확인한다', async () => {
+test('checks that the run and record are the same before and after reading an image', async () => {
   const source = (await sourceFor({}, pane, target))!.source
   const controller = new AbortController()
   const read = () => readTerminalImage({}, pane, target, source, '/host/x.png', controller.signal)
@@ -148,7 +148,7 @@ test('그림을 읽기 전후에 같은 실행과 기록인지 확인한다', as
   expect(rpc.mock.calls.filter((c) => c[1] === 'files.readChatImage')).toHaveLength(2)
 })
 
-test('터미널에서 다른 발신자가 보낸 글은 발신자 정보 없이 불러오기 대상에서 제외한다', async () => {
+test('text sent by another sender in the terminal is excluded from recall, without sender info', async () => {
   const messages = ['from', 'asker', 'automationRun'].map((k) => ({
     ...page.messages[0],
     id: k,

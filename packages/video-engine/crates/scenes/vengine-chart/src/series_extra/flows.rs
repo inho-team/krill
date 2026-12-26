@@ -1,4 +1,4 @@
-//! 폭포와 산키
+//! Waterfall and Sankey
 
 use super::*;
 

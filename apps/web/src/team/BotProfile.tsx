@@ -4,6 +4,7 @@ import {
   isPending,
   type ChannelAccess,
   type ChannelRef,
+  type ChannelSession,
   type Member,
 } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
@@ -186,8 +187,10 @@ export function SessionsTab(p: { source: ProfileSource; member: Member; onClose(
   const { rooms, messages, runs } = source.rooms.data
   const { own, channel } = botSessions(source, m)
   const running = runs.filter((x) => x.memberId === m.id && isPending(x)).length
-  const place = (ref: ChannelRef) =>
-    source.spaces.find((x) => workspaceKey(x) === workspaceKey(ref))?.label ?? ref.worktreeId
+  const place = (ref: ChannelRef & Pick<ChannelSession, 'home'>) =>
+    ref.home
+      ? t('room.home')
+      : (source.spaces.find((x) => workspaceKey(x) === workspaceKey(ref))?.label ?? ref.worktreeId)
   const row = (s: Session, title: string, sub: string, main: boolean) => (
     <button
       key={JSON.stringify([s.hostId, s.sessionId])}

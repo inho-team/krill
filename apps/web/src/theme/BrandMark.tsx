@@ -1,4 +1,4 @@
-/** 로고(public/pitter-mark.svg와 같은 모양). 크림색 부분은 밝은 바탕에서 보이지 않아 로고의 남색으로 바꾼다. */
+/** The logo (same shape as public/pitter-mark.svg). The cream part would not show on a light background, so it becomes the logo's navy. */
 export function BrandMark({ height }: { height: number }) {
   return (
     <svg

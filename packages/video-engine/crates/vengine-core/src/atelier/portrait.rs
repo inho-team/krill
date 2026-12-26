@@ -1,7 +1,7 @@
 use super::*;
 
 impl Canvas<'_> {
-    /// 회전 turn, 짧은 머리 여부 short와 미소 정도 smile을 반영해 인물 레이어를 그린다.
+    /// Draws the figure layer with the rotation turn, short hair or not, and the amount of smile.
     pub fn portrait(&mut self, turn: f32, short: bool, smile: f32) {
         let Palette {
             sky,
@@ -488,7 +488,7 @@ impl Canvas<'_> {
             );
         }
     }
-    /// 입력 밑그림 source를 출력 해상도로 다시 표본화하고 화풍에 따라 윤곽선과 붓결을 그린다.
+    /// Resamples the input underdrawing source to the output resolution and draws outlines and brush grain for the style.
     pub fn illustrate(&mut self, source: &Pixmap) {
         self.illustrate_masked(source, None);
     }

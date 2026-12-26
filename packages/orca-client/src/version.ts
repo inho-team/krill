@@ -1,6 +1,6 @@
 import * as z from 'zod'
 
-/** status.get에서 Pitter가 쓰는 필드만. 나머지는 통과시킨다. */
+/** Only the fields of status.get that Pitter uses. The rest passes through. */
 export const OrcaStatusShape = z
   .object({
     runtimeId: z.string(),
@@ -14,7 +14,7 @@ export const OrcaStatusShape = z
 
 export type OrcaStatus = z.infer<typeof OrcaStatusShape>
 
-/** 마지막으로 검증한 orca(설계 6.3). 적합성 시험을 통과한 버전만 넣는다. */
+/** The last verified orca versions (design 6.3). Only versions that passed the conformance tests are added. */
 export const VERIFIED_ORCA = { appVersions: ['1.4.295', '1.4.310', '1.4.318'], runtimeProtocol: 3 } as const
 
 export type OrcaVersionCheck = { verified: boolean; appVersion: string; protocol: number }

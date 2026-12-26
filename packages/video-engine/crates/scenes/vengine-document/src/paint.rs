@@ -1,4 +1,4 @@
-//! 쪽 그림과 형광펜, 흐림과 가장자리 처리
+//! Page images, highlighters, blur and edge handling
 
 use super::*;
 
@@ -8,7 +8,7 @@ pub(super) struct PageLevel {
     pub(super) bands: Option<Vec<Rect>>,
 }
 
-/// 글자 층 image의 불투명 픽셀 주위에 Bicubic 표본 반경과 반올림 여유를 남기고 겹치는 행을 합친다.
+/// Leaves room for the bicubic sample radius and rounding around the opaque pixels of the text layer image, and merges overlapping rows.
 pub(super) fn text_bands(image: &Pixmap) -> Option<Vec<Rect>> {
     const MARGIN_PX: usize = 3;
     let width = image.width() as usize;
@@ -41,7 +41,7 @@ pub(super) fn text_bands(image: &Pixmap) -> Option<Vec<Rect>> {
 }
 
 impl PageLevel {
-    /// 페이지 원본 좌표를 유지하며 변환 tr로 화면 pm에 글자 띠 또는 사진 전체를 그린다.
+    /// Draws the text bands or the whole photo onto pm with the transform tr, keeping the original page coordinates.
     pub(super) fn draw(&self, pm: &mut Pixmap, tr: Transform) {
         let Some(bands) = &self.bands else {
             let paint = PixmapPaint {
@@ -68,7 +68,7 @@ impl PageLevel {
     }
 }
 
-/// 시각 t초에서 형광펜 m의 진행률과 불투명도를 구한다.
+/// Computes the progress and opacity of highlighter m at t seconds.
 pub(super) fn mark_state(m: &Mark, t: f32) -> (f32, f32) {
     (
         ease(prog(t, m.at, m.at + m.dur)),
@@ -76,7 +76,7 @@ pub(super) fn mark_state(m: &Mark, t: f32) -> (f32, f32) {
     )
 }
 
-/// 시각 t초의 형광펜 m을 좌표 변환 to_screen과 배율 z에 맞춰 pm에 그린다.
+/// Draws highlighter m at t seconds onto pm with the coordinate transform to_screen and scale z.
 pub(super) fn draw_mark(
     pm: &mut Pixmap,
     m: &Mark,
@@ -136,7 +136,7 @@ pub(super) fn fill(pm: &mut Pixmap, r: [f32; 4], c: [u8; 4], alpha: f32, blend: 
     }
 }
 
-/// 시각 t와 장면 범위 span에서 화면 배치 position을 양쪽으로 표본화해 세로 이동의 반경을 정한다.
+/// Samples the screen placement position on both sides of time t within the scene span to set the radius of vertical movement.
 pub(super) fn scroll_radius(
     t: f32,
     span: (f32, f32),
@@ -155,7 +155,7 @@ pub(super) fn scroll_radius(
     (((y1 - y0).abs() * 0.5) as usize).min(MAX_RADIUS_PX)
 }
 
-/// pm의 세로 방향으로 반경 radius 픽셀을 평균한다. 양 끝은 가장자리 행을 연장한다.
+/// Averages radius pixels vertically in pm. Beyond both ends, the edge rows are extended.
 pub(super) fn blur_rows(pm: &mut Pixmap, radius: usize) {
     let stride = pm.width() as usize * 4;
     let height = pm.height() as usize;
@@ -181,7 +181,7 @@ pub(super) fn blur_rows(pm: &mut Pixmap, radius: usize) {
     }
 }
 
-/// y_from(투명) → y_to(책상색) 세로 그라데이션 띠
+/// Vertical gradient band from y_from (transparent) to y_to (desk color)
 pub(super) fn edge_fade(pm: &mut Pixmap, c: [u8; 4], x: f32, w: f32, y_from: f32, y_to: f32) {
     let stops = vec![
         GradientStop::new(0.0, Color::from_rgba8(c[0], c[1], c[2], 0)),

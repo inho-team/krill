@@ -6,7 +6,7 @@ import type { Store } from '../storage/store.js'
 
 type ConnectionTables = Pick<Store, 'connections' | 'connectionSecrets' | 'connectionHostKeys'>
 
-/** 비밀값을 잠그고 여는 곳(설치한 앱에서는 키체인). */
+/** What locks and unlocks secrets (the keychain in the installed app). */
 export type SecretBox = { seal(text: string): Promise<Buffer>; open(data: Buffer): Promise<string> }
 
 export class ConnectionRefused extends Error {
@@ -21,12 +21,12 @@ export class ConnectionRefused extends Error {
 
 const SECRET_NAMES = ['password', 'privateKey', 'passphrase'] as const satisfies readonly SecretName[]
 
-/** 호스트 키는 서버 주소마다 하나다. 같은 서버를 가리키는 연결들이 함께 쓴다. */
+/** One host key per server address. Connections pointing to the same server share it. */
 const endpoint = (c: { host: string; port: number }) => `[${c.host.toLowerCase()}]:${c.port}`
 
 /**
- * 연결 목록(Pitter 고유 상태). 바뀌면 'changed'를, 지우면 'removed'도 알린다.
- * 비밀값은 잠근 채로만 저장하고 화면에는 있는지만 알린다.
+ * Connection list (Pitter's own state). Emits 'changed' on change, and also 'removed' on delete.
+ * Secrets are stored only locked, and the screen is told only whether they exist.
  */
 export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: string] }> {
   private readonly items = new Map<string, SavedConnection>()
@@ -35,7 +35,7 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
 
   constructor(
     private readonly store: ConnectionTables,
-    /** 없으면 비밀값을 저장하지 않는다(개발 실행). */
+    /** Without it, secrets are not saved (development runs). */
     private readonly box: SecretBox | undefined,
     private readonly now: () => number = Date.now,
     private readonly newId: () => string = randomUUID,
@@ -70,7 +70,7 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
     this.saved(id)
     const { secrets, ...fields } = patch
     const fresh = await this.seal(secrets ?? {})
-    // 잠그는 동안 지워졌을 수 있으므로 다시 읽는다.
+    // It may have been deleted while locking, so read it again.
     const before = this.saved(id)
     const next: SavedConnection = { ...before }
     for (const [name, value] of Object.entries(fields) as [keyof SavedConnection, unknown][]) {
@@ -88,11 +88,15 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
     return this.view(next)
   }
 
-  /** 지운다. 비밀값도 지우고, 다른 연결이 쓰지 않는 호스트 키도 지운다. */
+  /** Deletes it, along with its secrets and any host key no other connection uses. */
   remove(id: string): void {
     const c = this.saved(id)
     const user = [...this.items.values()].find((x) => x.via === id)
-    if (user) throw new ConnectionRefused('in_use', `"${user.name}" 연결이 이 연결을 거쳐 간다. 먼저 그 연결을 고친다.`)
+    if (user)
+      throw new ConnectionRefused(
+        'in_use',
+        `"${user.name}" goes through this connection. Change that connection first.`,
+      )
     this.items.delete(id)
     this.store.connections.delete(id)
     this.saveSecrets(id, {})
@@ -101,7 +105,7 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
     this.emit('changed')
   }
 
-  /** 붙을 때 쓰는 비밀값. 서버 안에서만 쓰고 화면이나 로그로 내보내지 않는다. */
+  /** Secrets used for connecting. Used only inside the server and never sent to a screen or log. */
   async secrets(id: string): Promise<ConnectionSecrets> {
     this.saved(id)
     const sealed = this.sealed.get(id)
@@ -109,11 +113,15 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
     for (const name of SECRET_NAMES) {
       const value = sealed?.[name]
       if (value === undefined) continue
-      if (!this.box) throw new ConnectionRefused('no_keychain', '키체인을 쓸 수 없어 저장한 비밀값을 열지 못한다.')
+      if (!this.box)
+        throw new ConnectionRefused(
+          'no_keychain',
+          'The keychain is not available, so the saved secret cannot be opened.',
+        )
       try {
         out[name] = await this.box.open(Buffer.from(value, 'base64'))
       } catch {
-        throw new ConnectionRefused('secret_unreadable', '저장한 비밀값을 열지 못했다. 다시 입력해 저장한다.')
+        throw new ConnectionRefused('secret_unreadable', 'Could not open the saved secret. Enter it again and save.')
       }
     }
     return out
@@ -131,12 +139,12 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
       }
   }
 
-  /** 사용자가 받아 둔 호스트 키. */
+  /** Host key the user accepted. */
   hostKey(id: string): HostKey | undefined {
     return this.hostKeys.get(endpoint(this.saved(id)))?.key
   }
 
-  /** 사용자가 확인한 호스트 키를 받아 둔다. 바뀐 키를 받아들이면 옛 키를 덮어쓴다. */
+  /** Keeps the host key the user confirmed. Accepting a changed key overwrites the old one. */
   trustHostKey(id: string, key: HostKey): void {
     const at = endpoint(this.saved(id))
     const doc: SavedHostKey = { id: at, key, trustedAt: this.now() }
@@ -146,7 +154,7 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
 
   private saved(id: string): SavedConnection {
     const c = this.items.get(id)
-    if (!c) throw new ConnectionRefused('not_found', '연결을 찾을 수 없다.')
+    if (!c) throw new ConnectionRefused('not_found', 'The connection could not be found.')
     return c
   }
 
@@ -162,7 +170,7 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
     }
   }
 
-  /** 새 비밀값을 잠근다. 키체인이 없으면 평문으로 대신 저장하지 않고 거절한다. */
+  /** Locks a new secret. Without a keychain it refuses instead of saving plain text. */
   private async seal(
     secrets: Partial<Record<SecretName, string | null>>,
   ): Promise<Partial<Record<SecretName, string>>> {
@@ -173,7 +181,7 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
       if (!this.box)
         throw new ConnectionRefused(
           'no_keychain',
-          '키체인을 쓸 수 없어 비밀값을 저장하지 않는다. 설치한 앱에서 저장한다.',
+          'The keychain is not available, so the secret is not saved. Save it in the installed app.',
         )
       out[name] = (await this.box.seal(value)).toString('base64')
     }
@@ -197,17 +205,18 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
     if (this.hostKeys.delete(at)) this.store.connectionHostKeys.delete(at)
   }
 
-  /** 고친 결과가 말이 되는지 본다. */
+  /** Checks that the edited result makes sense. */
   private check(c: SavedConnection, sealed: Partial<Record<SecretName, string>>): void {
     if (c.auth === 'key' && c.keyPath === undefined && sealed.privateKey === undefined)
-      throw new ConnectionRefused('bad_input', '개인 키 파일의 경로나 내용이 필요하다.')
+      throw new ConnectionRefused('bad_input', 'The path or content of a private key file is required.')
     const seen = new Set([c.id])
     for (let via = c.via; via !== undefined;) {
-      if (seen.has(via)) throw new ConnectionRefused('bad_input', '거쳐 가는 연결이 자기 자신으로 돌아온다.')
+      if (seen.has(via))
+        throw new ConnectionRefused('bad_input', 'The connections this goes through lead back to itself.')
       seen.add(via)
       const hop = via === c.id ? c : this.items.get(via)
-      if (!hop) throw new ConnectionRefused('bad_input', '거쳐 갈 연결을 찾을 수 없다.')
-      if (hop.kind !== 'ssh') throw new ConnectionRefused('bad_input', 'SSH 연결만 거쳐 갈 수 있다.')
+      if (!hop) throw new ConnectionRefused('bad_input', 'The connection to go through could not be found.')
+      if (hop.kind !== 'ssh') throw new ConnectionRefused('bad_input', 'Only SSH connections can be gone through.')
       via = hop.via
     }
   }

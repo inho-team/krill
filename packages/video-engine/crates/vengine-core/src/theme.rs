@@ -17,31 +17,31 @@ pub struct Theme {
     pub book: ThemeBook,
 }
 
-/// `[book]`: 책 전환(`page`·`book`)과 종이 판(board `paper`)의 재료. 상대 경로는 테마 폴더 기준.
+/// `[book]`: materials for book transitions (`page`, `book`) and the paper board (board `paper`). Relative paths start from the theme folder.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct ThemeBook {
-    /// 종이 질감 PNG(책장 뒷면·빈 면·board `paper` 바탕)
+    /// Paper texture PNG (page backs, blank pages, the board `paper` background)
     pub paper: Option<PathBuf>,
-    /// 책상 질감 PNG(책 바꾸기 배경)
+    /// Desk texture PNG (background of a book swap)
     pub desk: Option<PathBuf>,
-    /// 가죽 결 PNG(회색, 128이 중간. 표지색은 부마다 엔진이 입힌다)
+    /// Leather grain PNG (gray, 128 is the middle; the engine applies the cover color per part)
     pub leather: Option<PathBuf>,
-    /// 책장 넘김 소리 WAV들(전환마다 차례로 돌려 쓴다)
+    /// Page turn sound WAVs (used in rotation, one per transition)
     pub page_sounds: Vec<PathBuf>,
-    /// 책 바꾸기 소리 WAV(덮기·밀기·놓기·열기를 `book::BOOK_DUR`에 맞춰 한 파일로)
+    /// Book swap sound WAV (closing, sliding, placing and opening in one file timed to `book::BOOK_DUR`)
     pub book_sound: Option<PathBuf>,
-    /// 효과음 크기(dB)
+    /// Sound effect volume (dB)
     pub sound_gain_db: f32,
-    /// 장면에 `transition`이 없을 때 쓰는 전환(예: `"page"`). 첫 장면은 빼고 적용한다.
+    /// Transition for scenes without `transition` (e.g. `"page"`). Not applied to the first scene.
     pub default_transition: Option<String>,
 }
 
-/// `[caption]`: 자막 색 선택 키.
+/// `[caption]`: optional subtitle color keys.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct ThemeCaption {
-    /// 질문 문장(`question`)의 자막색. 없으면 강조색(`y` = color.accent).
+    /// Subtitle color of question sentences (`question`). Defaults to the accent color (`y` = color.accent).
     #[serde(deserialize_with = "opt_hex")]
     pub question: Option<[u8; 4]>,
 }
@@ -74,15 +74,15 @@ pub struct ThemeFonts {
 pub struct ThemeSignature {
     pub logo: Option<PathBuf>,
     pub sound: Option<PathBuf>,
-    /// 시그니처 움직임. `"dot"`(기본: 점 이동 → 로고), `"rise"`(강조색 상승 선이 그려진 뒤 로고),
-    /// `"paper"`(종이 바탕에서 양쪽 책장이 열리고 큰 로고가 자리 잡는다).
+    /// Signature animation. `"dot"` (default: a dot moves → logo), `"rise"` (logo after an accent-colored rising line is drawn),
+    /// `"paper"` (on a paper background, pages open on both sides and a large logo settles in).
     pub style: Option<String>,
-    /// 로고 아래 작은 글자(예: 채널 이름). 없으면 그리지 않는다.
+    /// Small text under the logo (e.g. the channel name). Not drawn when absent.
     pub tagline: Option<String>,
-    /// 시그니처 바탕색. 없으면 `color.bg`. 로고 그림의 바탕(종이색 등)과 맞출 때 쓴다.
+    /// Signature background color. Defaults to `color.bg`. Used to match the background of the logo image (paper color and so on).
     #[serde(deserialize_with = "opt_hex")]
     pub bg: Option<[u8; 4]>,
-    /// 태그라인 글자색. 없으면 `color.ink`(style `paper`는 `color.bg`).
+    /// Tagline text color. Defaults to `color.ink` (`color.bg` for style `paper`).
     #[serde(deserialize_with = "opt_hex")]
     pub ink: Option<[u8; 4]>,
 }
@@ -90,7 +90,7 @@ pub struct ThemeSignature {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct ThemeTts {
-    /// 채널에서 확정한 발음만 실제 합성 문안에도 적용한다.
+    /// Only pronunciations confirmed by the channel are also applied to the actual synthesis text.
     pub approved_readings: std::collections::BTreeMap<String, String>,
     pub candidate_style: String,
     pub voice: String,
@@ -142,7 +142,7 @@ impl Default for ThemeFonts {
 
 fn hex<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<[u8; 4], D::Error> {
     let s = String::deserialize(d)?;
-    parse_hex(&s).ok_or_else(|| serde::de::Error::custom(format!("색 값이 #RRGGBB가 아니다: {s}")))
+    parse_hex(&s).ok_or_else(|| serde::de::Error::custom(format!("color is not #RRGGBB: {s}")))
 }
 
 fn opt_hex<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Option<[u8; 4]>, D::Error> {
@@ -156,18 +156,18 @@ fn expand(p: &Path) -> PathBuf {
     }
 }
 
-/// 테마 파일이 없을 때 쓰는 중립 테마(실행 파일에 내장).
+/// Neutral theme used when there is no theme file (built into the executable).
 const BUILTIN: &str = include_str!("../themes/default.toml");
 
-/// `<themes_dir>/<channel>.toml`을 읽는다. 폴더를 주지 않았거나 그 파일이 없으면 내장 테마를 쓴다.
-/// 경로의 `~/`는 홈 폴더로 바꾼다.
-/// `signature.logo`·`signature.sound`의 상대 경로는 `themes_dir` 기준으로 푼다(절대 경로는 그대로).
+/// Reads `<themes_dir>/<channel>.toml`. Uses the built-in theme when no folder is given or the file does not exist.
+/// `~/` in paths becomes the home folder.
+/// Relative paths in `signature.logo` and `signature.sound` are resolved from `themes_dir` (absolute paths stay as they are).
 pub fn load_theme(channel: &str, themes_dir: Option<&Path>) -> Result<Theme> {
     let file = themes_dir
         .map(|dir| dir.join(format!("{channel}.toml")))
         .filter(|path| path.is_file());
     let Some(path) = file else {
-        return toml::from_str(BUILTIN).map_err(|e| Error::Theme(format!("내장 테마: {e}")));
+        return toml::from_str(BUILTIN).map_err(|e| Error::Theme(format!("built-in theme: {e}")));
     };
     let themes_dir = path.parent().unwrap_or(Path::new("."));
     let text = std::fs::read_to_string(&path)

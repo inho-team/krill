@@ -1,4 +1,4 @@
-// 고정한 Orca 소스에서 클라이언트와 브라우저용 묶음을 만든다.
+// Builds the client and browser bundles from the pinned Orca source.
 import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
@@ -8,18 +8,18 @@ import { ESM_CJS_BANNER } from './esm-banner.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-// 클론이 고정 커밋이 아니면 묶지 않는다(NOTICE.md).
+// Does not bundle if the clone is not at the pinned commit (NOTICE.md).
 export const PINNED_ORCA_COMMIT = '2bff2a6317e7cfbd7edc011fe96d4649975b696e'
 const cloneDir = fileURLToPath(new URL('../../../docs/references/orca', import.meta.url))
 let cloneCommit = ''
 try {
   cloneCommit = execFileSync('git', ['-C', cloneDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
 } catch {
-  console.error(`orca 클론이 없다: docs/references/orca (NOTICE.md의 클론 준비를 따른다)`)
+  console.error(`No orca clone: docs/references/orca (follow the clone setup in NOTICE.md)`)
   process.exit(1)
 }
 if (cloneCommit !== PINNED_ORCA_COMMIT) {
-  console.error(`orca 클론 커밋이 ${cloneCommit}다. 고정 커밋 ${PINNED_ORCA_COMMIT}이어야 한다.`)
+  console.error(`The orca clone is at commit ${cloneCommit}. It must be at the pinned commit ${PINNED_ORCA_COMMIT}.`)
   process.exit(1)
 }
 const external = new Set()
@@ -29,7 +29,7 @@ const recordExternals = {
   name: 'record-externals',
   setup(b) {
     b.onResolve({ filter: /^[^./]/ }, (args) => {
-      // Windows 절대 경로(D:\…)와 진입점은 패키지 이름이 아니다.
+      // Windows absolute paths (D:\…) and entry points are not package names.
       if (args.kind === 'entry-point' || isAbsolute(args.path)) return undefined
       if (args.path.startsWith('node:')) return { path: args.path, external: true }
       const name = args.path.startsWith('@') ? args.path.split('/').slice(0, 2).join('/') : args.path.split('/')[0]
@@ -58,7 +58,7 @@ try {
   for (const e of error.errors ?? []) unresolved.push(`${e.location?.file ?? '?'}: ${e.text}`)
 }
 
-// 플러그인 카탈로그의 스키마는 클라이언트에 설치된 zod만 사용한다.
+// The plugin catalog's schema uses only the zod installed for the client.
 try {
   const preview = await build({
     entryPoints: [root + 'src/plugin-catalog.orca.ts'],
@@ -72,7 +72,7 @@ try {
     logLevel: 'silent',
   })
   for (const output of Object.values(preview.metafile.outputs)) {
-    if (output.imports.some((i) => i.path !== 'zod')) throw Error('카탈로그의 외부 의존성을 확인하세요.')
+    if (output.imports.some((i) => i.path !== 'zod')) throw Error('Check the external dependencies of the catalog.')
   }
   const file = root + 'out/plugin-catalog.mjs'
   const content = preview.outputFiles[0].contents
@@ -82,7 +82,7 @@ try {
   for (const e of error.errors) unresolved.push(e.text)
 }
 
-// 다른 브라우저 묶음은 외부 의존성을 허용하지 않는다.
+// The other browser bundles do not allow external dependencies.
 try {
   const browser = await build({
     write: false,
@@ -104,13 +104,13 @@ try {
           b.onResolve({ filter: /^[^./]/ }, (args) =>
             args.kind === 'entry-point' || isAbsolute(args.path)
               ? undefined
-              : { errors: [{ text: `브라우저 묶음이 ${args.path}를 끌어온다` }] },
+              : { errors: [{ text: `The browser bundle pulls in ${args.path}` }] },
           )
         },
       },
     ],
   })
-  // 단위 시험이 같은 묶음을 다시 만들어도 열린 Vite 화면을 초기화하지 않는다.
+  // Keeps an open Vite screen from resetting when unit tests rebuild the same bundle.
   for (const file of browser.outputFiles) {
     if (existsSync(file.path) && readFileSync(file.path).equals(file.contents)) continue
     writeFileSync(file.path, file.contents)
@@ -128,5 +128,5 @@ const report = {
 }
 writeFileSync(`${root}out/bundle-report.json`, `${JSON.stringify(report, null, 2)}\n`)
 console.log(JSON.stringify(report))
-// 묶지 못한 것이 있으면 실패로 끝낸다(빈 묶음으로 다음 단계가 이어지지 않게).
+// If something could not be bundled, exit with failure (so that the next step does not continue with an empty bundle).
 if (!result || unresolved.length > 0) process.exit(1)

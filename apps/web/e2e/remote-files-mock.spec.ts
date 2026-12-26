@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// 가짜 API로 서버 파일 화면을 확인한다(끌어다 놓기, 겹침, 글 고치기, 지우기, 넘침).
+// Checks the server files screen with the mock API (drag and drop, conflicts, text editing, deletion, overflow).
 const open = async (page: Page, id = 'c-dev', lang = 'ko') => {
   await page.goto(`/?mock=1&lang=${lang}`)
   await page.getByRole('button', { name: lang === 'ko' ? '연결' : 'Connections', exact: true }).click()
@@ -10,7 +10,7 @@ const open = async (page: Page, id = 'c-dev', lang = 'ko') => {
 const side = (page: Page, at: 'local' | 'remote') => page.locator(`[data-side="${at}"]`)
 const row = (page: Page, at: 'local' | 'remote', name: string) => side(page, at).locator(`[data-name="${name}"]`)
 
-test('끌어다 놓아 올리고, 겹치는 이름은 묻는다', async ({ page }, info) => {
+test('uploads by drag and drop and asks about a conflicting name', async ({ page }, info) => {
   await open(page)
   await row(page, 'local', 'photo.jpg').dragTo(row(page, 'remote', 'app'))
   await expect(page.locator('[data-transfer][data-state="done"]')).toContainText('photo.jpg')
@@ -26,24 +26,24 @@ test('끌어다 놓아 올리고, 겹치는 이름은 묻는다', async ({ page 
   await expect(page.locator('[data-transfer]')).toHaveCount(1)
 })
 
-test('서버의 글을 편집기로 열어 저장하고, 저장하지 않고 닫으면 묻는다', async ({ page }, info) => {
+test('opens and saves server text in the editor, and asks when closing without saving', async ({ page }, info) => {
   await open(page)
   await row(page, 'remote', 'notes.txt').dblclick()
   const editor = page.getByRole('textbox', { name: 'notes.txt 편집기' })
-  await expect(editor).toContainText('배포 순서')
+  await expect(editor).toContainText('Deployment order')
   await editor.click()
-  await page.keyboard.type('확인함 ')
+  await page.keyboard.type('checked ')
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
   await page.screenshot({ path: info.outputPath('editor.png') })
   await page.keyboard.press('ControlOrMeta+s')
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
   await editor.click()
-  await page.keyboard.type('더 ')
+  await page.keyboard.type('more ')
   await page.locator('.tab-strip').getByText('notes.txt').click({ button: 'middle' })
   await expect(page.getByRole('dialog')).toContainText('/home/dev/notes.txt')
 })
 
-test('운영 서버의 폴더는 이름을 적어야 지운다', async ({ page }, info) => {
+test('deleting a folder on a production server requires typing its name', async ({ page }, info) => {
   await open(page, 'c-prod')
   await page.getByRole('button', { name: '확인했어요, 연결' }).click()
   await page.getByLabel('개인 키의 암호').fill('pass')
@@ -61,7 +61,7 @@ test('운영 서버의 폴더는 이름을 적어야 지운다', async ({ page }
 
 for (const width of [820, 1440])
   for (const light of [false, true])
-    test(`폭 ${width}에서 넘치지 않는다(${light ? '밝은' : '어두운'} 화면)`, async ({ page }, info) => {
+    test(`does not overflow at width ${width} (${light ? 'light' : 'dark'})`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 800 })
       await open(page, 'c-dev', light ? 'en' : 'ko')
       await page.evaluate((on) => document.documentElement.classList.toggle('light', on), light)

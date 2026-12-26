@@ -1,4 +1,4 @@
-// 땅: 보도, 젖은 아스팔트, 차선, 횡단보도, 길가의 눈. 모두 y=0 평면이라 깊이를 쓰지 않고 순서대로 덧그린다.
+// Ground: sidewalks, wet asphalt, lane lines, crosswalks, roadside snow. All are y=0 planes, so they are painted over in order without using depth.
 import * as THREE from 'three'
 import { NOISE } from './sky.js'
 import { walk } from './world.js'
@@ -67,7 +67,7 @@ class Layer {
     this.edge = []
   }
   tri(a, b, c, ea = 0, eb = 0, ec = 0) {
-    // 위에서 볼 때 앞면이 되도록 방향을 맞춘다.
+    // Fix the direction so that the front face is seen from above.
     const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])
     if (up < 0) [b, c, eb, ec] = [c, b, ec, eb]
     this.pos.push(a[0], 0, a[1], b[0], 0, b[1], c[0], 0, c[1])
@@ -125,7 +125,7 @@ export function makeGround(world, glows) {
   const L = Object.fromEntries(['snow', 'park', 'water', 'service', 'paver', 'bike', 'asphalt', 'paint', 'yellow'].map((k) => [k, new Layer()]))
   L.snow.quad(0, 0, 1, 0, 6000, 6000)
   for (const a of data.areas) L[a.kind].poly(a.ring)
-  // 건물 둘레의 포장
+  // Paving around buildings
   for (const b of data.buildings) if (b.type !== 'apartments') L.paver.ribbon([...b.ring, b.ring[0]], 11)
   for (const p of data.paths) (p.cls === 'service' ? L.service : p.cls === 'cycleway' ? L.bike : L.paver).ribbon(p.pts, p.w)
   for (const r of data.roads) if (!isLink(r)) L.paver.ribbon(r.pts, r.w + 11)
@@ -134,7 +134,7 @@ export function makeGround(world, glows) {
     if (r.pts.length > 1) for (const p of [r.pts[0], r.pts.at(-1)]) L.asphalt.disc(p, r.w / 2)
   }
 
-  // 차선. 다른 길과 겹치는 곳(교차로)에는 긋지 않는다.
+  // Lane lines. Not drawn where another road overlaps (intersections).
   for (const r of data.roads) {
     if (r.w < 6) continue
     const ends = new Set([r.a, r.b])
@@ -163,7 +163,7 @@ export function makeGround(world, glows) {
       }, step / 2)
     }
   }
-  // 횡단보도와 정지선
+  // Crosswalks and stop lines
   const done = []
   for (const c of world.crossings) {
     const { d, seg } = world.road(...c.p)
@@ -171,7 +171,7 @@ export function makeGround(world, glows) {
     done.push(c.p)
     const l = Math.hypot(seg.b[0] - seg.a[0], seg.b[1] - seg.a[1])
     const [dx, dz] = [(seg.b[0] - seg.a[0]) / l, (seg.b[1] - seg.a[1]) / l]
-    // 점이 길 한쪽에 있어도 길 중심선으로 옮긴다.
+    // Move the point to the road's center line even if it is on one side of the road.
     const off = (c.p[0] - seg.a[0]) * -dz + (c.p[1] - seg.a[1]) * dx
     const [cx, cz] = [c.p[0] + dz * off, c.p[1] - dx * off]
     const half = seg.road.w / 2 - 0.5
@@ -188,7 +188,7 @@ export function makeGround(world, glows) {
   const order = { snow: ['snow', 0], park: ['park', 1], water: ['water', 2], service: ['asphalt', 3], paver: ['paver', 4], bike: ['bike', 5], asphalt: ['asphalt', 6], paint: ['paint', 7], yellow: ['yellow', 8] }
   for (const [name, [kind, i]] of Object.entries(order)) if (L[name].pos.length) group.add(L[name].mesh(kind, -50 + i))
 
-  // 가로등과 가게 불빛이 바닥에 번진 자국
+  // Marks of street lamps and shop lights spread on the ground
   const gg = new THREE.BufferGeometry()
   const [pos, uv, col] = [[], [], []]
   for (const g of glows) {
@@ -212,14 +212,14 @@ export function makeGround(world, glows) {
   glow.renderOrder = -40
   group.add(glow)
 
-  // 마지막에 땅의 깊이만 써서 땅 아래가 비치지 않게 한다.
+  // At the end, write only the ground's depth so that nothing below the ground shows through.
   const depth = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ colorWrite: false, fog: false }))
   depth.renderOrder = -39
   group.add(depth)
   return group
 }
 
-// 연석 옆으로 밀어 둔 눈 둔덕
+// Snow banks pushed beside the curb
 export function makeSnowbanks(world) {
   const pos = []
   for (const r of world.data.roads) {

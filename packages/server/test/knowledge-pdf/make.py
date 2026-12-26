@@ -1,5 +1,5 @@
-# 지식 읽기 시험의 PDF를 만든다: python3 make.py (reportlab, pillow)
-# 글꼴을 파일에 넣지 않는다. 글꼴 라이선스에 걸리지 않고 파일이 작다.
+# Makes the PDFs for the knowledge reading tests: python3 make.py (reportlab, pillow)
+# Fonts are not embedded in the files. This avoids font licenses and keeps the files small.
 from io import BytesIO
 from pathlib import Path
 
@@ -29,12 +29,12 @@ c = page('korean.pdf')
 c.drawString(60, 780, '글꼴을 넣지 않은 문서다. 배포 절차와 환불 절차를 적는다.')
 c.showPage()
 c.setFont(FONT, 12)
-# 낱말 가운데서 바뀐 줄과, 줄 끝에 빈칸이 있는 줄.
+# Lines broken in the middle of a word, and a line with a trailing space.
 for i, line in enumerate(['둘째 쪽에는 결재 문서와 회의에서 정', '한 내용을 적는다. 승인한 사람과 날짜 ', '그리고 바꾼 까닭을 함께 남겨야 한다.']):
     c.drawString(60, 780 - i * 18, line)
 c.save()
 
-# 왼쪽 단을 모두 그린 뒤 오른쪽 단을 그린다.
+# Draws the whole left column first and then the right one.
 c = page('columns.pdf')
 for x, side in [(50, '왼쪽'), (310, '오른쪽')]:
     for i in range(1, 11):

@@ -21,7 +21,7 @@ test('답변별 활동을 펼치고 변경 파일과 PR을 독립적으로 숨�
   await expect(card.locator('summary')).toContainText('+1 −1')
   await card.locator('summary').click()
   await expect(card.locator('pre')).toContainText('+after')
-  await expect(card.getByRole('link')).toHaveAttribute('href', 'https://github.com/example/krill/pull/42')
+  await expect(card.getByRole('link')).toHaveAttribute('href', 'https://github.com/example/pitter/pull/42')
   await card.screenshot({ path: 'test-results/settings-ko-turnActivity.png' })
   await card.getByText('변경 파일 요약 숨기기').click()
   await expect(card.locator('summary')).toHaveCount(0)

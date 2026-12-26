@@ -18,18 +18,18 @@ import { CliError, remote, request } from './client.js'
 import { isMarked, launchers, MARK } from './launchers.js'
 import type { Io } from './run.js'
 
-// 다른 기기에 명령과 스킬을 놓는다(설계: krill-cli-remote). Windows에서 한글 경로에 죽는 rmSync·cpSync는 쓰지 않는다.
+// Places the command and skills on another device (design: krill-cli-remote). Does not use rmSync or cpSync, which crash on Hangul paths on Windows.
 
 const BUNDLE_MS = 30_000
 /**
- * 묶음에 들 수 있는 파일. 명령 본문의 이름은 krill.mjs로 둔다.
- * 이름을 바꾸기 전에 설치한 명령이 이 이름만 받으므로, 바꾸면 그 기기는 update를 하지 못한다.
- * 이 밖의 이름은 쓰지 않는다.
+ * Files that may be in the bundle. The command body keeps the name krill.mjs.
+ * Commands installed before the rename accept only this name, so if it changed, those devices could not run update.
+ * No other names are used.
  */
 const FILE = /^(krill\.mjs|skills\/[a-z0-9-]+\.md|stubs\/([a-z0-9-]+)\/SKILL\.md)$/
 const VERSION = /^[0-9a-f]{16}$/
 
-const codeOf = (e: unknown) => (e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'
+const codeOf = (e: unknown) => (e as NodeJS.ErrnoException).code ?? 'unknown error'
 
 export type InstallPaths = { dir: string; connection: string; bin: string; agents: string; claude: string }
 
@@ -51,7 +51,7 @@ async function bundle(io: Io, url: string): Promise<CliBundle> {
   const b = await request(io, url, 'GET', '/bundle', CliBundle, undefined, BUNDLE_MS)
   const names = Object.keys(b.files)
   if (!names.includes('krill.mjs') || names.some((n) => !FILE.test(n)))
-    throw new CliError('Pitter가 준 명령 묶음이 올바르지 않다.')
+    throw new CliError('The command bundle from Pitter is not valid.')
   return b
 }
 
@@ -63,7 +63,7 @@ const stat = (path: string) =>
 
 const ours = async (file: string) => (await stat(file))?.isFile() === true && isMarked(await readFile(file, 'utf8'))
 
-/** 놓을 자리와 그 자리에 있는 남의 것. */
+/** Where to place things, and what other people's files are already there. */
 async function plan(io: Io, b: CliBundle) {
   const paths = installPaths(io.platform, io.env, io.home)
   const bins = Object.entries(launchers(io.platform, io.runtime, paths.dir)).map(
@@ -81,7 +81,7 @@ async function plan(io: Io, b: CliBundle) {
     return s.isDirectory() && ((await ours(join(dir, 'SKILL.md'))) || (await readdir(dir)).length === 0)
   }
   const real = (path: string) => realpath(path).catch(() => path)
-  // ~/.claude/skills가 ~/.agents/skills의 링크면 한 번만 놓는다.
+  // If ~/.claude/skills is a link to ~/.agents/skills, places them only once.
   const shared = (await real(paths.agents)) === (await real(paths.claude))
   const links: string[] = []
   for (const { name } of skills) {
@@ -103,14 +103,16 @@ async function checked(io: Io, b: CliBundle): Promise<Plan> {
   try {
     p = await plan(io, b)
   } catch (e) {
-    throw new CliError(`설치할 자리를 확인하지 못했다(${codeOf(e)}). 아무것도 바꾸지 않았다.`)
+    throw new CliError(`Could not check the install location (${codeOf(e)}). Nothing was changed.`)
   }
   if (p.foreign.length > 0)
-    throw new CliError(`Pitter가 만들지 않은 파일이 있어 멈췄다. 아무것도 바꾸지 않았다: ${p.foreign.join(', ')}`)
+    throw new CliError(
+      `Stopped because there are files that Pitter did not create. Nothing was changed: ${p.foreign.join(', ')}`,
+    )
   return p
 }
 
-/** 옆에 다 쓴 뒤 바꿔 끼운다. 도중에 실패해도 앞 파일이 남는다. */
+/** Writes the whole file next to the target and then swaps it in. If it fails midway, the previous file remains. */
 async function put(path: string, body: string, mode = 0o644): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
   const next = `${path}.${process.pid}.tmp`
@@ -141,16 +143,16 @@ async function place(io: Io, b: CliBundle, p: Plan, connection?: string): Promis
       await symlink(join(paths.agents, name), claude)
     }
   }
-  // 부르고 있는 실행 파일은 열려 있어 Windows에서 바꿔 끼울 수 없다. 거의 바뀌지 않으므로 같으면 둔다.
+  // The launcher being called is open, so Windows cannot swap it. It rarely changes, so it is left alone when it is the same.
   for (const [file, body] of p.bins)
     if ((await readFile(file, 'utf8').catch(() => undefined)) !== body) await put(file, body, 0o755)
   for (const { name } of p.skills) await dropOld(paths, name)
-  // 여기까지 다 놓인 뒤에 새 버전을 쓰기 시작한다.
+  // The new version starts being used only after everything up to here is in place.
   await put(current, b.version)
   await clean(join(paths.dir, 'versions'), [b.version, before]).catch(() => undefined)
 }
 
-/** 이름을 바꾸기 전의 스킬을 치운다. 남아 있으면 에이전트가 같은 일을 하는 스킬 둘을 본다. 우리가 만든 것만 지운다. */
+/** Removes the skills from before the rename. If they stayed, agents would see two skills for the same work. Deletes only what we created. */
 async function dropOld(paths: InstallPaths, name: string): Promise<void> {
   const old = name.replace(/^pitter-/, 'krill-')
   if (old === name) return
@@ -159,7 +161,7 @@ async function dropOld(paths: InstallPaths, name: string): Promise<void> {
   const drop = async (dir: string) => {
     if ((await stat(dir))?.isDirectory() !== true || !(await ours(join(dir, 'SKILL.md')))) return
     await unlink(join(dir, 'SKILL.md'))
-    // 사용자가 넣은 다른 파일이 있으면 폴더는 남는다.
+    // If there are other files the user added, the folder stays.
     await rmdir(dir).catch(() => undefined)
   }
   const linked = (await stat(claude))?.isSymbolicLink() === true
@@ -169,7 +171,7 @@ async function dropOld(paths: InstallPaths, name: string): Promise<void> {
   await drop(agents)
 }
 
-/** 지금 것과 바로 앞 것이 아닌 버전을 지운다. 앞 것은 아직 실행 중일 수 있다. */
+/** Deletes versions other than the current and the previous one. The previous one may still be running. */
 async function clean(versions: string, keep: string[]): Promise<void> {
   const empty = async (dir: string): Promise<void> => {
     for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -184,11 +186,11 @@ async function clean(versions: string, keep: string[]): Promise<void> {
 
 function secureOrigin(value: string): string {
   const url = URL.canParse(value) ? new URL(value) : undefined
-  if (url?.protocol !== 'https:') throw new UsageError('--url은 https 주소여야 한다.')
+  if (url?.protocol !== 'https:') throw new UsageError('--url must be an https address.')
   return url.origin
 }
 
-/** 설치 스크립트가 부른다. 남의 파일이 없는지 본 뒤에 등록하고, 그다음에 파일을 쓴다. */
+/** Called by the install script. Checks that there are no files of others, then registers, and only then writes files. */
 export async function install(argv: string[], io: Io): Promise<0> {
   const { values } = args(argv, { url: text, code: text }, 0)
   const url = secureOrigin(required('url', values.url))
@@ -199,28 +201,31 @@ export async function install(argv: string[], io: Io): Promise<0> {
   try {
     await place(io, b, p, `${JSON.stringify({ v: 1, url, token })}\n`)
   } catch (e) {
-    throw new CliError(`등록은 됐지만 설치하지 못했다(${codeOf(e)}). Pitter 설정에서 받은 새 코드로 다시 설치한다.`)
+    throw new CliError(
+      `Registered, but could not install (${codeOf(e)}). Install again with a new code from the Pitter settings.`,
+    )
   }
-  io.out(`설치함: pitter 명령과 스킬 ${p.skills.length}개.\n`)
+  io.out(`Installed: the pitter command and ${p.skills.length} skills.\n`)
   if (!(io.env.PATH ?? io.env.Path ?? '').split(delimiter).includes(p.paths.bin))
-    io.out(`${p.paths.bin} 이 PATH에 없다. PATH에 넣어야 pitter 명령을 찾는다.\n`)
+    io.out(`${p.paths.bin} is not in PATH. Add it to PATH so that the pitter command can be found.\n`)
   return 0
 }
 
-/** 맥북의 Pitter에 든 것으로 명령과 스킬을 바꾼다. */
+/** Replaces the command and skills with those in Pitter on the local Mac. */
 export async function update(argv: string[], io: Io): Promise<0> {
   args(argv, {}, 0)
   const at = remote(io)
-  if (!at) throw new CliError('이 컴퓨터의 명령은 Pitter 앱에 들어 있어 앱과 함께 바뀐다.')
+  if (!at)
+    throw new CliError('The command on this computer is part of the Pitter app and changes together with the app.')
   const b = await bundle(io, at.url)
   const p = await checked(io, b)
   const renamed = !(await stat(join(p.paths.bin, 'pitter')))
   try {
     await place(io, b, p)
   } catch (e) {
-    throw new CliError(`새 버전으로 바꾸지 못했다(${codeOf(e)}). 앞 버전은 그대로 쓸 수 있다.`)
+    throw new CliError(`Could not switch to the new version (${codeOf(e)}). The previous version still works.`)
   }
-  if (renamed) io.out('명령 이름이 pitter로 바뀌었다. krill 명령도 계속 쓸 수 있다.\n')
-  io.out(at.version === b.version && !renamed ? '이미 최신 버전이다.\n' : '새 버전으로 바꿨다.\n')
+  if (renamed) io.out('The command is now called pitter. The krill command also keeps working.\n')
+  io.out(at.version === b.version && !renamed ? 'Already the latest version.\n' : 'Updated to the new version.\n')
   return 0
 }

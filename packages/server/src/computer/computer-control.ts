@@ -42,14 +42,14 @@ import { reason } from '../shared/errors.js'
 import { appToLaunch, blockedApp, isBrowser } from './computer-apps.js'
 import { isRevoked, RECONNECT, type ComputerLinks } from './computer-links.js'
 
-/** 쓰지 않는 허용과 답 없는 부탁이 남는 시간. */
+/** How long an unused permission or an unanswered request stays. */
 const IDLE_MS = 30 * 60_000
-/** 앞으로 가져오기를 허용한 뒤 쓸 수 있는 시간. */
+/** How long bringing to the front can be used after it is allowed. */
 const FRONT_MS = 5 * 60_000
-/** 답한 뒤 다음 명령을 기다리는 시간. 오지 않으면 채팅에 알린다. */
+/** How long to wait for the next command after an answer. If none comes, tell the chat. */
 const RESUME_MS = 5000
 const POLL_MS = 500
-/** 한 번에 내는 화면 글. */
+/** Screen text returned at a time. */
 const TREE_MAX = 20_000
 const WINDOWS_MAX = 8
 const ROOTS_MAX = 500
@@ -61,17 +61,17 @@ type Grant = {
   chat: Chat
   at: At
   app: ComputerAppRef
-  /** 꺼진 앱을 켤 때 쓸 값. */
+  /** Value used to launch an app that is not running. */
   launch?: string
   used: number
   busy: number
   live: boolean
-  /** 창마다 마지막으로 읽은 요소(번호 → 종류와 이름). 카드에 무엇을 누르는지 보이는 데 쓴다. */
+  /** Elements last read per window (number → kind and name). Used to show on the card what will be pressed. */
   seen: Map<number | null, Map<number, string>>
   last?: number | null
-  /** 스스로 앞으로 나온 동작 종류. */
+  /** Kinds of actions that brought the app to the front by themselves. */
   mustFront: Set<ComputerActionKind>
-  /** 앞으로 가져오기를 허용한 동작과 끝나는 시각. */
+  /** Actions allowed to bring the window to the front, and when that ends. */
   fronts: Map<string, number>
   noFronts: Set<string>
 }
@@ -81,35 +81,35 @@ type Pending = {
   key: string
   made: number
   launch?: string
-  /** front: 허용할 동작. */
+  /** front: the action to allow. */
   front?: { grant: Grant; print: string }
   outcome?: Outcome
   waiters: Set<() => void>
 }
 type Denied = { id: string; key: string; chat: Chat; at: At; app: ComputerAppRef; launch?: string }
-/** 실행 중인 앱이면 pid들, 꺼진 앱이면 켤 때 쓸 값. */
+/** The pids if the app is running, or the value to launch it with if not. */
 type Found = { app: ComputerAppRef; pids: number[]; launch?: string }
 type Work = { chat: Chat; at: At; conn: OrcaConnection; platform: string; found: Found; key: string }
 
-/** 앱이나 창이 아직 없다. 기다리는 명령은 다시 본다. */
+/** The app or window does not exist yet. Waiting commands look again. */
 class NotYet extends LookupError {}
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const chatKey = (c: Chat) => `${c.hostId}\0${c.sessionId}`
 const refuse = (message: string) => new LookupError(403, message)
-const STOPPED = '사용자가 멈췄다. 다른 방법으로 이어 하지 말고, 계속해도 되는지 사용자에게 묻는다.'
-const DENIED = '사용자가 거절했다. 다른 방법을 쓰지 말고 사용자에게 묻는다.'
-const READ_AGAIN = '요소 번호가 옛것이거나 읽은 적이 없다. pitter computer read로 다시 읽는다.'
+const STOPPED = 'The user stopped this. Do not continue another way; ask the user whether you may go on.'
+const DENIED = 'The user refused. Do not use another way; ask the user.'
+const READ_AGAIN = 'The element number is old or was never read. Read again with pitter computer read.'
 const NEEDS_FRONT =
-  '뒤에서 할 수 없는 동작이다. set이나 action으로 할 수 있는지 먼저 보고, 없으면 같은 명령에 --front --reason <이유>를 붙인다.'
+  'This action cannot be done in the background. First see whether set or action can do it; if not, add --front --reason <reason> to the same command.'
 const SELF_FRONT =
-  '이 앱은 이런 동작을 하면 스스로 화면 앞으로 나온다. 꼭 필요하면 같은 명령에 --front --reason <이유>를 붙인다.'
+  'This app comes to the front by itself on an action like this. If it is really needed, add --front --reason <reason> to the same command.'
 
 export type ComputerControlOptions = {
   links: ComputerLinks
   lookup: Pick<CliLookup, 'pick'>
   computer: OrcaComputer
-  /** 명령이 보낸 세션 ID → 목록에 나오는 ID. */
+  /** Session ID sent by the command → the ID shown in the list. */
   root(hostId: string, me: string): Promise<string>
   chats: { has(hostId: string, sessionId: string): boolean; ready(hostId: string): boolean }
   tell(chat: Chat, text: string): Promise<void>
@@ -119,17 +119,17 @@ export type ComputerControlOptions = {
 }
 
 /**
- * 채팅의 에이전트가 허용받은 앱만 읽고 조작하게 한다(설계: krill-cli-computer).
- * 허용은 채팅·기기·앱 단위로 메모리에만 둔다. 바뀌면 'computer'(ComputerSnapshot)를 낸다.
+ * Lets a chat's agent read and control only permitted apps (design: krill-cli-computer).
+ * Permissions are per chat, device and app, and live only in memory. Changes emit 'computer' (ComputerSnapshot).
  */
 export class ComputerControl extends EventEmitter {
   private readonly grants = new Map<string, Grant>()
   private readonly denied = new Map<string, Denied>()
   private readonly asks = new Map<string, Pending>()
-  /** 멈춘 것과, 에이전트가 그 말을 들었는지. */
+  /** What was stopped, and whether the agent has been told. */
   private readonly stopped = new Map<string, boolean>()
   private readonly roots = new Map<string, string>()
-  /** 답을 채팅에 알릴 타이머. 다음 명령이 오면 지운다. */
+  /** Timer for telling the chat the answer. Cleared when the next command arrives. */
   private readonly telling = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly timer: ReturnType<typeof setInterval>
   private shown = ''
@@ -141,7 +141,7 @@ export class ComputerControl extends EventEmitter {
     this.timer.unref()
   }
 
-  // 명령
+  // Commands
 
   async apps(q: { me: string; host?: string | undefined }, caller: CliCaller): Promise<CliComputerApps> {
     const { at, conn, platform } = await this.place(q, caller)
@@ -166,7 +166,7 @@ export class ComputerControl extends EventEmitter {
       return done('allowed')
     }
     if (this.denied.has(key)) throw refuse(DENIED)
-    // 멈춘 줄 모르고 다시 부탁하는 에이전트에게 먼저 알린다.
+    // An agent that asks again without knowing it was stopped is told first.
     if (this.stopped.get(key) === false) throw this.missing(key)
     this.stopped.delete(key)
     this.free(key, at, found.app)
@@ -192,15 +192,18 @@ export class ComputerControl extends EventEmitter {
     return done(outcome)
   }
 
-  /** 앱을 뒤에서 켠다. 켜진 앱이 허용한 앱이 아니면 허용을 끝낸다. */
+  /** Launches an app in the background. If the app that started is not the permitted one, ends the permission. */
   async open(q: CliComputerTarget, caller: CliCaller): Promise<CliComputerOpened> {
     const w = await this.work(q, caller)
     const g = this.granted(w.key)
     if (w.found.pids.length) return { ...w.at, app: g.app, opened: false, front: false }
-    // 카드에 보인 것만 켠다. 지금 받은 경로는 쓰지 않는다.
+    // Launch only what the card showed. The path received now is not used.
     const { launch } = launchOf(g, w.platform)
     if (!launch)
-      throw new LookupError(400, '이 앱은 꺼져 있고, 켤 실행 파일은 허용받지 않았다. 사용자에게 켜 달라고 한다.')
+      throw new LookupError(
+        400,
+        'This app is not running, and its executable was not permitted. Ask the user to start it.',
+      )
     const r = await this.run(w, g, 'open', () => this.o.computer.launch(w.conn, launch))
     return { ...w.at, app: g.app, opened: r.launched, front: r.front }
   }
@@ -220,7 +223,7 @@ export class ComputerControl extends EventEmitter {
     return this.view(w, g, s, q.find)
   }
 
-  /** 조건이 맞을 때까지 다시 읽는다. 앱이나 창이 아직 없어도 기다린다. */
+  /** Reads again until the condition holds. Waits even if the app or window does not exist yet. */
   async wait(q: CliComputerWait, caller: CliCaller, signal: AbortSignal): Promise<CliComputerWaited> {
     const { kind, value } = q.until
     const end = this.now() + q.timeoutMs
@@ -232,7 +235,7 @@ export class ComputerControl extends EventEmitter {
         if (first && kind === 'enabled' && !(await this.o.computer.tellsDisabled(w.conn)))
           throw new LookupError(
             502,
-            `${w.at.host}: 이 기기의 orca는 쓸 수 있는 요소인지 알려 주지 않는다. --text를 쓴다.`,
+            `${w.at.host}: orca on this device does not report whether an element is usable. Use --text.`,
           )
         if (t) {
           const look = async (target: ComputerTarget, quiet: boolean) => {
@@ -240,7 +243,7 @@ export class ComputerControl extends EventEmitter {
             const hits = findElements(treeElements(s.treeText), value, s.disabled)
             return hits.found && (kind === 'text' || !hits.disabled) ? s : undefined
           }
-          // 읽을 때마다 orca의 요소 번호가 바뀐다. 에이전트가 보지 못한 번호로 바뀌지 않게 따로 읽는다.
+          // Every read changes orca's element numbers. Read separately so they do not change to numbers the agent has not seen.
           const s = (await look({ ...t, session: `${t.session}-wait` }, !first)) && (await look(t, true))
           if (s) return { found: true, view: this.view(w, g, s, value) }
         } else {
@@ -291,10 +294,10 @@ export class ComputerControl extends EventEmitter {
         if (outcome === 'waiting') return { state: 'waiting', ...w.at, app: g.app }
         if (outcome === 'denied') throw refuse(DENIED)
         if (!g.live || !this.frontOk(g, print)) throw this.missing(w.key)
-        // 기다리는 동안 다시 읽었으면 같은 번호가 다른 요소일 수 있다.
+        // If it was read again while waiting, the same number may be a different element.
         if (this.describe(g, q.action, window).print !== print) throw new LookupError(400, READ_AGAIN)
       }
-      // 보내기 전에 지운다. 같은 허용으로 두 번 나가지 않는다.
+      // Clear before sending, so the same permission is not used twice.
       until = g.fronts.get(print)
       g.fronts.delete(print)
     } else if (g.mustFront.has(kind)) throw refuse(SELF_FRONT)
@@ -320,7 +323,7 @@ export class ComputerControl extends EventEmitter {
     }
   }
 
-  // 화면
+  // Screen
 
   snapshot(): ComputerSnapshot {
     const row = ({ id, chat, at, app }: Grant | Denied) => ({ id, session: chat, ...at, app })
@@ -335,7 +338,7 @@ export class ComputerControl extends EventEmitter {
 
   answer(id: string, ok: boolean): void {
     const p = this.asks.get(id)
-    if (!p) throw new LookupError(404, '이미 끝난 부탁이다.')
+    if (!p) throw new LookupError(404, 'This request has already ended.')
     const { ask, key, front } = p
     const { hostId, host, app, session } = ask
     if (front) {
@@ -351,28 +354,28 @@ export class ComputerControl extends EventEmitter {
     this.settle(p, ok ? 'allowed' : 'denied')
     this.changed()
     if (heard) return
-    const what = front ? '창을 앞으로 가져오는 동작' : '조작'
+    const what = front ? 'bringing the window to the front for' : 'control of'
     const next = !ok
-      ? '다른 방법으로 이어 하지 않습니다.'
+      ? 'Do not continue another way.'
       : front
-        ? '5분 안에 같은 명령을 다시 실행하면 한 번 쓸 수 있습니다.'
-        : '하던 일을 이어서 합니다.'
-    this.tellLater(session, key, `${flat(host)}의 ${flat(app.name)} ${what}을 ${ok ? '허용' : '거절'}했습니다. ${next}`)
+        ? 'Running the same command again within 5 minutes works once.'
+        : 'Continue what you were doing.'
+    this.tellLater(session, key, `${ok ? 'allowed' : 'refused'} ${what} ${flat(app.name)} on ${flat(host)}. ${next}`)
   }
 
-  /** 그 채팅의 허용과 부탁을 모두 끝낸다. 이미 보낸 동작은 되돌릴 수 없다. */
+  /** Ends all permissions and requests of that chat. Actions already sent cannot be undone. */
   stop(chat: Chat): void {
     const mine = (c: Chat) => chatKey(c) === chatKey(chat)
     for (const g of this.grants.values()) if (mine(g.chat)) this.stopped.set(g.key, false)
     for (const p of this.asks.values()) if (mine(p.ask.session)) this.stopped.set(p.key, false)
     this.end((x) => mine(x.chat), false)
-    this.o.log(`앱 조작 멈춤: ${chat.hostId.slice(0, 8)} ${this.time()}`)
+    this.o.log(`app control stopped: ${chat.hostId.slice(0, 8)} ${this.time()}`)
   }
 
-  /** 거절을 허용으로 바꾼다. */
+  /** Turns a refusal into a permission. */
   permit(id: string): void {
     const d = [...this.denied.values()].find((x) => x.id === id)
-    if (!d) throw new LookupError(404, '이미 끝난 거절이다.')
+    if (!d) throw new LookupError(404, 'This refusal has already ended.')
     this.free(d.key, d.at, d.app)
     this.denied.delete(d.key)
     this.grant(d)
@@ -380,13 +383,13 @@ export class ComputerControl extends EventEmitter {
     this.tellLater(
       d.chat,
       d.key,
-      `${flat(d.at.host)}의 ${flat(d.app.name)} 조작을 허용으로 바꿨습니다. 하던 일을 이어서 합니다.`,
+      `changed control of ${flat(d.app.name)} on ${flat(d.at.host)} to allowed. Continue what you were doing.`,
     )
   }
 
-  // 끝내기
+  // Ending
 
-  /** 그 기기의 채팅 목록이 바뀌었다. 닫힌 채팅의 것을 끝낸다. */
+  /** The chat list of that device changed. Ends what belongs to closed chats. */
   onAgents(hostId: string): void {
     if (!this.o.chats.ready(hostId)) return
     this.end(({ chat }) => chat.hostId === hostId && !this.o.chats.has(hostId, chat.sessionId))
@@ -406,7 +409,7 @@ export class ComputerControl extends EventEmitter {
     this.end(() => true)
   }
 
-  /** 거절은 채팅이나 기기가 끝날 때만 잊는다. */
+  /** A refusal is forgotten only when the chat or device ends. */
   private end(of: (x: { chat: Chat; at: At }) => boolean, denials = true): void {
     for (const g of this.grants.values()) if (of(g)) this.drop(g)
     for (const p of this.asks.values())
@@ -467,7 +470,7 @@ export class ComputerControl extends EventEmitter {
       p.waiters.add(done)
       if (signal.aborted) done()
     })
-    // 명령이 끊겼다. 답이 왔더라도 이 요청으로는 아무것도 하지 않는다.
+    // The command disconnected. Even if an answer came, this request does nothing.
     signal.throwIfAborted()
     return p.outcome ?? 'waiting'
   }
@@ -476,7 +479,7 @@ export class ComputerControl extends EventEmitter {
     clearTimeout(this.telling.get(key))
     const timer = setTimeout(() => {
       this.telling.delete(key)
-      this.o.tell(chat, `[pitter] 사용자가 ${text}`).catch((e: unknown) => this.note(chat.hostId, '알림', e))
+      this.o.tell(chat, `[pitter] The user ${text}`).catch((e: unknown) => this.note(chat.hostId, 'notice', e))
     }, RESUME_MS)
     timer.unref()
     this.telling.set(key, timer)
@@ -490,9 +493,9 @@ export class ComputerControl extends EventEmitter {
     this.emit('computer', snap)
   }
 
-  // 대상 찾기
+  // Finding the target
 
-  /** 부른 채팅과 대상 기기. */
+  /** The calling chat and the target device. */
   private async place(q: { me: string; host?: string | undefined }, caller: CliCaller) {
     const chat = await this.chat(q.me, caller)
     const h = this.o.lookup.pick(q.host ?? caller.hostId)[0]!
@@ -512,7 +515,7 @@ export class ComputerControl extends EventEmitter {
       ),
     )
     const why = blockedApp(found.app.id, platform)
-    if (why) throw refuse(`${found.app.name}은(는) 조작할 수 없는 앱이다. ${why}.`)
+    if (why) throw refuse(`${found.app.name} cannot be controlled. ${why}.`)
     const key = `${chatKey(chat)}\0${at.hostId}\0${found.app.id.toLowerCase()}`
     clearTimeout(this.telling.get(key))
     this.telling.delete(key)
@@ -520,7 +523,7 @@ export class ComputerControl extends EventEmitter {
   }
 
   private async chat(me: string, caller: CliCaller): Promise<Chat> {
-    const no = () => refuse('앱 조작은 Pitter나 orca의 열린 채팅에서 도는 에이전트만 쓸 수 있다.')
+    const no = () => refuse('App control is available only to an agent running in an open chat in Pitter or orca.')
     const { hostId } = caller
     if (!hostId) throw no()
     const known = `${hostId}\0${me}`
@@ -528,8 +531,8 @@ export class ComputerControl extends EventEmitter {
     if (sessionId === undefined) {
       sessionId = await this.o.root(hostId, me).catch((e: unknown) => {
         if (e instanceof OrcaRpcError && e.code === 'agent_unknown') throw no()
-        this.note(hostId, '채팅 확인', e)
-        throw new LookupError(502, '어느 채팅인지 확인하지 못했다. 다시 실행한다.')
+        this.note(hostId, 'chat check', e)
+        throw new LookupError(502, 'Could not confirm which chat this is. Run it again.')
       })
       this.roots.set(known, sessionId)
       if (this.roots.size > ROOTS_MAX) this.roots.delete(this.roots.keys().next().value!)
@@ -542,11 +545,11 @@ export class ComputerControl extends EventEmitter {
     try {
       return await this.o.computer.apps(conn)
     } catch (e) {
-      throw this.failed(at, '앱 목록', e)
+      throw this.failed(at, 'app list', e)
     }
   }
 
-  /** 이름이나 ID로 앱 하나를 정한다. 여럿에 맞으면 고르지 않는다. */
+  /** Settles on one app by name or ID. If several match, does not choose. */
   private find(apps: OrcaApp[], given: string, platform: string, granted: (app: string) => Grant | undefined): Found {
     const known = apps.flatMap((a) => (a.id ? [{ ...refOf(a, platform), pid: a.pid }] : []))
     const pid = /^pid:(\d+)$/.exec(given)?.[1]
@@ -557,7 +560,10 @@ export class ComputerControl extends EventEmitter {
       : ([by((a) => same(a.id, closed?.id ?? given)), by((a) => same(a.name, given))].find((x) => x.length) ?? [])
     const ids = [...new Map(hits.map((a) => [a.id.toLowerCase(), a])).values()]
     if (ids.length > 1)
-      throw new LookupError(400, `이름이 같은 앱이 여럿이다. ID로 지정한다: ${ids.map((a) => a.id).join(', ')}`)
+      throw new LookupError(
+        400,
+        `Several apps have the same name. Choose one by ID: ${ids.map((a) => a.id).join(', ')}`,
+      )
     const hit = ids[0]
     if (hit) {
       const launch = platform === 'win32' && closed ? { launch: given } : {}
@@ -568,25 +574,28 @@ export class ComputerControl extends EventEmitter {
     if (closed) return { app: closed, pids: [], launch: given }
     throw new LookupError(
       404,
-      `실행 중인 앱에 없다: ${given}. 꺼진 앱은 ${platform === 'win32' ? '실행 파일의 전체 경로' : '번들 ID'}로 부탁한다.`,
+      `Not among the running apps: ${given}. For an app that is not running, ask with ${platform === 'win32' ? 'the full path of its executable' : 'its bundle ID'}.`,
     )
   }
 
   private pid(w: Work): string {
     const { pids, app } = w.found
-    if (!pids.length) throw new NotYet(404, `${app.name}이(가) 꺼져 있다. pitter computer open으로 켠다.`)
+    if (!pids.length) throw new NotYet(404, `${app.name} is not running. Start it with pitter computer open.`)
     if (pids.length > 1)
-      throw new LookupError(400, `같은 앱이 여럿 켜져 있다. --app에 쓸 값: ${pids.map((p) => `pid:${p}`).join(', ')}`)
+      throw new LookupError(
+        400,
+        `Several copies of the same app are running. Values for --app: ${pids.map((p) => `pid:${p}`).join(', ')}`,
+      )
     return `pid:${pids[0]}`
   }
 
-  /** orca는 요소 번호를 session마다 따로 관리한다. */
+  /** orca keeps element numbers separately for each session. */
   private target(w: Work, window: number | undefined): ComputerTarget {
     const session = createHash('sha256').update(chatKey(w.chat)).digest('hex').slice(0, 16)
     return { app: this.pid(w), session: `krill-${session}`, ...(window === undefined ? {} : { window }) }
   }
 
-  // 허용 확인
+  // Checking permission
 
   private granted(key: string): Grant {
     const g = this.grants.get(key)
@@ -600,10 +609,12 @@ export class ComputerControl extends EventEmitter {
       this.stopped.set(key, true)
       return refuse(STOPPED)
     }
-    return refuse('이 앱을 쓸 허용이 없다(30분 동안 쓰지 않으면 끝난다). pitter computer use로 부탁한다.')
+    return refuse(
+      'You have no permission for this app (it ends after 30 minutes without use). Ask with pitter computer use.',
+    )
   }
 
-  /** 한 앱은 한 채팅만 쓴다. */
+  /** Only one chat uses an app at a time. */
   private free(key: string, at: At, app: ComputerAppRef): void {
     const taken = (k: string, x: { hostId: string; app: ComputerAppRef }) =>
       k !== key && x.hostId === at.hostId && same(x.app.id, app.id)
@@ -611,10 +622,10 @@ export class ComputerControl extends EventEmitter {
       [...this.grants.values()].some((g) => taken(g.key, { hostId: g.at.hostId, app: g.app })) ||
       [...this.asks.values()].some((p) => taken(p.key, p.ask))
     )
-      throw refuse(`${at.host}의 ${app.name}은(는) 다른 채팅이 쓰고 있거나 먼저 부탁했다.`)
+      throw refuse(`Another chat is using ${app.name} on ${at.host}, or asked for it first.`)
   }
 
-  /** 허용이 살아 있을 때만 부르고, 그 앱의 답일 때만 돌려준다. */
+  /** Called only while the permission is alive, and returns an answer only if it is from that app. */
   private async run<T extends { app: OrcaApp } | { state: OrcaComputerState }>(
     w: Work,
     g: Grant,
@@ -630,20 +641,26 @@ export class ComputerControl extends EventEmitter {
       const from = 'state' in r ? r.state.app : r.app
       const mine = from.id !== null && same(from.id, g.app.id) && !blockedApp(from.id, w.platform)
       if (!quiet)
-        this.record(w, kind, mine ? ('verified' in r ? (r.verified ? '확인됨' : '확인 못 함') : '됨') : '다른 앱')
+        this.record(
+          w,
+          kind,
+          mine ? ('verified' in r ? (r.verified ? 'verified' : 'not verified') : 'done') : 'other app',
+        )
       if (!g.live) throw this.missing(w.key)
       if (!mine) {
         this.drop(g)
         this.changed()
-        throw refuse(`답한 앱이 허용한 앱(${g.app.id})이 아니어서 허용을 끝냈다. 내용은 버렸다.`)
+        throw refuse(
+          `The app that answered is not the permitted one (${g.app.id}), so the permission was ended. The content was discarded.`,
+        )
       }
       return r
     } catch (e) {
-      // 동작했을 수 있으면 읽어 둔 요소 번호도 믿지 않는다.
+      // If the action may have happened, do not trust the element numbers read earlier either.
       if (!READS.has(kind) && !computerNotSent(e)) g.seen.clear()
       if (e instanceof LookupError) throw e
       if (!quiet)
-        this.record(w, kind, e instanceof OrcaRpcError ? e.code : e instanceof Error ? e.constructor.name : '실패')
+        this.record(w, kind, e instanceof OrcaRpcError ? e.code : e instanceof Error ? e.constructor.name : 'failed')
       throw this.failed(w.at, kind, e, true)
     } finally {
       g.busy--
@@ -655,7 +672,7 @@ export class ComputerControl extends EventEmitter {
     return (g.fronts.get(print) ?? 0) > this.now()
   }
 
-  /** 카드에 보일 대상과, 같은 동작인지 가릴 값. 요소 번호는 바뀌므로 종류와 이름으로 묶는다. */
+  /** The target shown on the card, and a value to tell whether it is the same action. Element numbers change, so group by kind and name. */
   private describe(g: Grant, a: ComputerAction, window: number | undefined) {
     const at = window ?? g.last
     const label = (n: number) => {
@@ -692,7 +709,7 @@ export class ComputerControl extends EventEmitter {
       .update(JSON.stringify([a.kind, parts, 'text' in a ? a.text : null]))
       .digest('hex')
     const on = flat(parts.filter((x) => x !== undefined).join(' · ')).slice(0, 200)
-    // 번호를 찾은 창에서 그 번호를 누르게 한다.
+    // Press the number in the window where it was found.
     return { print, on, window: numbered && typeof at === 'number' ? at : window }
   }
 
@@ -717,33 +734,44 @@ export class ComputerControl extends EventEmitter {
     }
   }
 
-  // 오류와 기록
+  // Errors and records
 
   private failed(at: At, what: string, e: unknown, recorded = false): LookupError {
     if (!recorded) this.note(at.hostId, what, e)
     const make = (status: 502 | 504 | 400 | 403, message: string) =>
       new LookupError(status, `${at.host}: ${message}`, e)
     if (e instanceof SendOutcomeUnknown || (recorded && e instanceof UnexpectedOrcaResponse && !READS.has(what)))
-      return make(504, '처리됐는지 알 수 없다. 다시 보내지 말고 pitter computer read로 확인한다.')
+      return make(
+        504,
+        'It is unknown whether this was processed. Do not send it again; check with pitter computer read.',
+      )
     if (isRevoked(e)) return make(403, RECONNECT)
     if (!(e instanceof OrcaRpcError)) return make(502, reason(e))
-    const maybe = READS.has(what) || computerNotSent(e) ? '' : ' 보냈을 수도 있으니 pitter computer read로 확인한다.'
+    const maybe =
+      READS.has(what) || computerNotSent(e) ? '' : ' It may have been sent, so check with pitter computer read.'
     switch (e.code) {
       case 'app_not_found':
       case 'window_not_found':
       case 'window_stale':
-        return new NotYet(404, `${at.host}: 앱이나 창이 없다.${maybe || ' pitter computer windows로 다시 본다.'}`, e)
+        return new NotYet(
+          404,
+          `${at.host}: no such app or window.${maybe || ' Look again with pitter computer windows.'}`,
+          e,
+        )
       case 'screen_locked':
-        return make(502, '화면이 잠겨 있다. 사용자가 그 기기를 깨워 잠금을 풀어야 한다.' + maybe)
+        return make(502, 'The screen is locked. The user has to wake that device and unlock it.' + maybe)
       case 'permission_denied':
         return make(
           502,
-          'orca에 필요한 권한이 없다. 사용자가 그 기기에서 orca computer permissions를 실행해야 한다.' + maybe,
+          'orca lacks a required permission. The user has to run orca computer permissions on that device.' + maybe,
         )
       case 'app_blocked':
-        return make(403, '조작할 수 없는 앱이다.')
+        return make(403, 'This app cannot be controlled.')
       case 'system_shortcut_blocked':
-        return make(403, '앱이나 로그인을 끝내는 단축키는 쓸 수 없다. 메뉴나 단추를 쓰거나 사용자에게 부탁한다.')
+        return make(
+          403,
+          'Shortcuts that quit an app or end the login session are not allowed. Use a menu or button, or ask the user.',
+        )
       case 'element_not_found':
         return make(400, READ_AGAIN)
       case 'background_unavailable':
@@ -755,14 +783,14 @@ export class ComputerControl extends EventEmitter {
   }
 
   private record(w: Work, kind: string, result: string): void {
-    this.o.log(`앱 조작: ${w.at.hostId.slice(0, 8)} ${w.found.app.id} ${kind} ${result} ${this.time()}`)
+    this.o.log(`app control: ${w.at.hostId.slice(0, 8)} ${w.found.app.id} ${kind} ${result} ${this.time()}`)
   }
 
-  /** 화면 글이 섞일 수 있는 원문은 남기지 않는다. */
+  /** Raw text that may contain screen text is not kept. */
   private note(hostId: string, what: string, e: unknown): void {
     const code = e instanceof OrcaRpcError ? ` ${e.method} ${e.code}` : ''
     this.o.log(
-      `앱 조작 실패: ${hostId.slice(0, 8)}: ${what}: ${e instanceof Error ? e.constructor.name : typeof e}${code} ${this.time()}`,
+      `app control failed: ${hostId.slice(0, 8)}: ${what}: ${e instanceof Error ? e.constructor.name : typeof e}${code} ${this.time()}`,
     )
   }
 
@@ -775,10 +803,10 @@ export class ComputerControl extends EventEmitter {
   }
 }
 
-/** 아무것도 바꾸지 않는 호출. */
-const READS = new Set(['read', 'windows', '앱 목록'])
+/** Calls that change nothing. */
+const READS = new Set(['read', 'windows', 'app list'])
 
-/** Windows의 이름 자리에는 창 제목이 온다. 프로세스 이름만 쓴다. */
+/** On Windows the name field holds the window title. Use only the process name. */
 const refOf = (a: OrcaApp, platform: string): ComputerAppRef => ({
   id: a.id!,
   name: platform === 'win32' ? a.id! : a.name,
@@ -789,12 +817,12 @@ const launchOf = (g: Grant, platform: string) => {
   return launch ? { launch } : {}
 }
 
-/** orca의 안내에는 orca 명령을 쓰라는 문장이 있다. 허용을 우회하게 되므로 뺀다. */
+/** orca's guidance has sentences telling the reader to use orca commands. Drop them, since that would bypass the permission. */
 const plain = (message: string) =>
   message
     .split(/(?<=[.;])\s+/)
     .filter((s) => !/restore-window|orca computer/i.test(s))
-    .join(' ') || '실패했다.'
+    .join(' ') || 'It failed.'
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {

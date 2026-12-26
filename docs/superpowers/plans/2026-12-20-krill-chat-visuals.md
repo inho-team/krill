@@ -1,10 +1,10 @@
-# krill 명령·스킬 6-1단계(채팅 시각화와 마크다운) 구현 계획
+# krill commands and skills stage 6-1 (chat visuals and Markdown) implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 에이전트가 답에 넣은 그림을 krill 채팅의 그 자리에 격리해 띄우고, 글로 된 답은 마크다운으로 보여 준다. 맥 창과 폰에서 같다.
+**Goal:** Show visuals an agent put in its answer isolated at that place in the krill chat, and show text answers as Markdown. The same in the Mac window and on the phone.
 
-**Architecture:** orca-client가 답을 글과 그림 자리(`parts`)로 나누고, 그림 파일과 그 안의 로컬 이미지를 읽어 HTML 하나로 합친다. 서버는 이것을 조회 경로 하나로 내준다. 웹은 orca-client의 브라우저용 입구(`@krill/orca-client/visual-frame`)로 격리 문서를 만들어 iframe에 띄운다. orca의 줄 문법과 틀 메시지 이름은 웹 코드에 나오지 않는다.
+**Architecture:** orca-client splits an answer into text and visual places (`parts`), and reads the visual file and the local images in it and combines them into one HTML. The server serves this through one read route. The web makes an isolated document with the browser entry of orca-client (`@krill/orca-client/visual-frame`) and shows it in an iframe. orca's line syntax and frame message names do not appear in web code.
 
 **Tech Stack:** TypeScript, esbuild, Hono, zod, React 19, react-markdown, remark-gfm, remark-cjk-friendly, vitest, Playwright, Electron.
 
@@ -12,58 +12,58 @@
 
 ## Global Constraints
 
-- 브랜치 `c8-chat-visuals`와 별도 worktree에서 작업한다. 공유 체크아웃의 브랜치는 바꾸지 않는다.
-- 새 런타임 의존성은 `apps/web`의 `react-markdown`, `remark-gfm`, `remark-cjk-friendly` 셋뿐이다.
-- orca 코드는 복사하지 않고 고정 커밋에서 import한다. 가져온 파일은 `packages/orca-client/NOTICE.md`에 적는다.
-- iframe은 `sandbox="allow-scripts"`만 쓴다. `allow-same-origin`은 어떤 이유로도 넣지 않는다.
-- 그림 높이 80~4000px, 한 답에 8개, HTML 512KB, 이미지 한 장 8MB, 한 그림의 이미지 합계 16MB·32장.
-- 그림 경로는 `/api/v1`에만 둔다. `/cli/v1`에는 두지 않는다.
-- 로그에 HTML, 파일 경로, 제목을 남기지 않는다.
-- 마크다운은 에이전트의 답(`assistant`)에만 쓴다. 링크는 `http`·`https`만 누를 수 있다.
-- 화면 글은 `ko.ts`와 `en.ts`에 함께 넣는다. 코드 주석과 문서는 한국어.
-- 시험용 채팅과 워크트리만 쓰고, 지우기 전에 대상을 출력한다. 화면 캡처 원본은 커밋하지 않는다.
-- 커밋 전 `pnpm check` 통과. 커밋 형식은 `영역(범위): 한국어 요약`.
+- Work in the branch `c8-chat-visuals` and a separate worktree. Do not change the branch of the shared checkout.
+- The only new runtime dependencies are `react-markdown`, `remark-gfm` and `remark-cjk-friendly` in `apps/web`.
+- orca code is not copied but imported from the pinned commit. The files taken are listed in `packages/orca-client/NOTICE.md`.
+- The iframe uses only `sandbox="allow-scripts"`. `allow-same-origin` is never added for any reason.
+- Visual height 80~4000px, 8 per answer, HTML 512KB, 8MB per image, 16MB and 32 images in total per visual.
+- The visual route is only under `/api/v1`. It is not under `/cli/v1`.
+- HTML, file paths and titles are not left in logs.
+- Markdown is used only for agent answers (`assistant`). Only `http` and `https` links can be pressed.
+- Screen texts go in both `ko.ts` and `en.ts`. Code comments and documents in Korean.
+- Use only test chats and worktrees, and print targets before deleting. Original screen captures are not committed.
+- `pnpm check` passes before committing. Commit format `area(scope): Korean summary`.
 
 ## Review Focus
 
-- 그림의 스크립트가 사람이 누르지 않았는데 링크 열기 메시지를 직접 보냄 → 아무것도 열리지 않는다(Task 5).
-- 위를 읽는 중에 위쪽 그림이 늦게 떠서 높이가 늚 → 읽던 줄이 밀리지 않는다. Safari에는 자동 보정이 없다(Task 6).
-- 답이 쓰이는 도중 `::orca-vis`까지만 옴 → 기호가 깜박이지 않고, 끝난 답의 틀린 줄은 글로 보인다(Task 2, 4).
-- 새로 고침을 잇달아 누르거나 읽는 동안 채팅을 닫음 → 늦게 온 옛 응답이 새 그림을 덮지 않고, 읽기가 멈춘다(Task 3, 5).
-- 이미지 한 장만 읽지 못함 → 그림 전체가 사라지지 않고 그 이미지 자리에만 이유가 보인다(Task 3).
+- A visual's script sends the open-link message itself without a person pressing → nothing opens (Task 5).
+- While reading above, a visual higher up appears late and its height grows → the line being read does not shift. Safari has no automatic correction (Task 6).
+- Only up to `::orca-vis` has arrived while the answer is being written → the symbols do not flicker, and wrong lines of a finished answer show as text (Tasks 2, 4).
+- Reload is pressed repeatedly or the chat is closed while reading → a late old response does not cover the new visual, and reading stops (Tasks 3, 5).
+- Only one image cannot be read → the whole visual does not disappear, and the reason shows only in that image's place (Task 3).
 
-## 파일 구성
+## File structure
 
-| 파일 | 책임 |
+| File | Responsibility |
 | --- | --- |
-| `packages/protocol/src/agent.ts` | `AgentPart`, `AgentVisual` 타입 |
-| `packages/orca-client/src/answer-parts.ts` | 답을 글과 그림 자리로 나눈다 |
-| `packages/orca-client/src/visual-read.ts` | 그림과 로컬 이미지를 읽어 합친다 |
-| `packages/orca-client/src/visual-frame.orca.ts`, `visual-frame.ts` | 브라우저용 입구: 격리 문서, 메시지 해석, 높이 조절 |
-| `packages/server/src/visual-routes.ts` | 조회 경로 |
-| `apps/web/src/agent/Markdown.tsx`, `remark-breaks.ts`, `markdown.css` | 마크다운 |
-| `apps/web/src/agent/Visual.tsx` | 제목 줄, 읽기, 이유 글, 크게 보기 |
-| `apps/web/src/agent/VisualFrame.tsx`, `visual-theme.ts` | iframe 하나와 테마 |
-| `apps/web/src/agent/use-stick.ts` | 바닥 고정과 읽던 자리 유지 |
+| `packages/protocol/src/agent.ts` | `AgentPart`, `AgentVisual` types |
+| `packages/orca-client/src/answer-parts.ts` | Splits an answer into text and visual places |
+| `packages/orca-client/src/visual-read.ts` | Reads and combines the visual and local images |
+| `packages/orca-client/src/visual-frame.orca.ts`, `visual-frame.ts` | Browser entry: isolated document, message interpretation, height adjustment |
+| `packages/server/src/visual-routes.ts` | Read route |
+| `apps/web/src/agent/Markdown.tsx`, `remark-breaks.ts`, `markdown.css` | Markdown |
+| `apps/web/src/agent/Visual.tsx` | Title row, reading, reason text, expanding |
+| `apps/web/src/agent/VisualFrame.tsx`, `visual-theme.ts` | One iframe and the theme |
+| `apps/web/src/agent/use-stick.ts` | Sticking to the bottom and keeping the reading place |
 
 ---
 
-### Task 1: 전제 확인
+### Task 1: Checking the premises
 
-설계가 먼저 확인하라고 한 세 가지다. **하나라도 안 되면 멈추고 사용자와 다시 정한다.** 2번만은 한쪽이 읽히지 않아도 이유를 보이는 것으로 이어 간다.
+These are the three things the design said to check first. **If even one does not work, stop and decide again with the user.** Only for number 2, if one side cannot be read, go on by showing the reason.
 
 **Files:**
 - Create: `packages/orca-client/conformance/visuals.conformance.test.ts`, `spikes/c8-visual-frame/server.mjs`, `docs/analysis/39-c8-chat-visuals.md`
-- Modify: `docs/analysis/README.md`(목록에 39번 추가)
+- Modify: `docs/analysis/README.md` (add number 39 to the list)
 
-- [ ] **Step 1: 작업 준비**
+- [ ] **Step 1: Prepare the work**
 
-`docs/references`를 본 체크아웃의 클론으로 잇고(커밋 대상 아님) `pnpm install`, `pnpm check`를 실행한다.
-Expected: 모두 통과. 실패하면 이 브랜치의 시작점 문제이므로 먼저 원인을 찾는다.
+Link `docs/references` to the clone of the main checkout (not to be committed) and run `pnpm install` and `pnpm check`.
+Expected: all pass. A failure is a problem of this branch's starting point, so find the cause first.
 
-- [ ] **Step 2: 실제 그림 읽기 적합성 시험**
+- [ ] **Step 2: Conformance test reading a real visual**
 
-시험용 워크트리에 Claude 채팅을 만들고, `ORCA_CHAT_SCRATCH_DIR`에 `probe.html`(작은 PNG를 `<img src="probe.png">`로 넣음)을 쓰고 답에 그림 줄을 넣으라고 시킨다. 다음을 단언한다.
+Create a Claude chat in a test worktree and tell it to write `probe.html` (with a small PNG put in as `<img src="probe.png">`) in `ORCA_CHAT_SCRATCH_DIR` and to put a visual line in its answer. Assert the following.
 
 ```ts
 expect(read).toMatchObject({ ok: true, html: expect.stringContaining('probe.png') })
@@ -71,27 +71,27 @@ expect(image).toMatchObject({ ok: true, mimeType: 'image/png', offset: 0 })
 expect(answer).toMatch(/^::orca-visual\{file="probe\.html"/m)
 ```
 
-이어서 `/clear`를 보내고 새 그림 `after.html`을 만들게 한 뒤, 두 파일을 채팅의 세션 ID로 읽은 결과를 출력한다(단언하지 않고 기록).
+Then send `/clear`, have it make a new visual `after.html`, and print the results of reading both files with the chat's session ID (recorded, not asserted).
 
-Run: `KRILL_CONFORMANCE_HOST=macbook pnpm --filter @krill/orca-client conformance visuals`, 같은 명령을 `macmini`로
-Expected: 두 기기 모두 PASS. 끝나면 시험용 채팅·워크트리를 출력한 뒤 지운다. 파일서버는 에이전트 로그인이 풀려 있으므로 되는 데까지만 적는다.
+Run: `KRILL_CONFORMANCE_HOST=macbook pnpm --filter @krill/orca-client conformance visuals`, and the same command with `remote-mac`
+Expected: PASS on both devices. At the end, print the test chats and worktrees and then delete them. On the Windows host the agents are signed out, so write only as far as it works.
 
-- [ ] **Step 3: 브라우저별 틀 확인**
+- [ ] **Step 3: Check the frame in each browser**
 
-`spikes/c8-visual-frame/server.mjs`는 `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">`가 든 페이지를 준다. 그 안에 `sandbox="allow-scripts"` `srcdoc` 틀 넷을 둔다: ①글자만 ②`location.href='https://example.com'` ③`location.href='data:text/html,x'` ④`<meta http-equiv="refresh" content="0;url=https://example.com">`. 페이지는 각 틀이 2초 뒤에도 메시지에 답하는지를 글로 보여 준다.
+`spikes/c8-visual-frame/server.mjs` serves a page with `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">`. In it are four `srcdoc` frames with `sandbox="allow-scripts"`: ① text only ② `location.href='https://example.com'` ③ `location.href='data:text/html,x'` ④ `<meta http-equiv="refresh" content="0;url=https://example.com">`. The page shows in text whether each frame still answers messages after 2 seconds.
 
-Electron(저장소의 버전), 맥 Safari, iOS 시뮬레이터 Safari, Android 에뮬레이터(`krill-api36`) Chrome에서 연다.
-Expected: ①은 네 곳 모두 뜬다. ②~④는 어디서도 `example.com`으로 요청이 나가지 않는다.
+Open it in Electron (the version of the repository), Safari on the Mac, Safari in the iOS simulator and Chrome in the Android emulator (`krill-api36`).
+Expected: ① appears in all four places. With ②~④ no request goes out to `example.com` anywhere.
 
-- [ ] **Step 4: 결과를 `docs/analysis/39-c8-chat-visuals.md`에 적고 커밋**
+- [ ] **Step 4: Write the results in `docs/analysis/39-c8-chat-visuals.md` and commit**
 
 ```bash
-git commit -m "test(orca-client): 채팅 그림 읽기와 틀 격리 전제 확인"
+git commit -m "test(orca-client): check the premises of reading chat visuals and frame isolation"
 ```
 
 ---
 
-### Task 2: 답을 글과 그림으로 나누기
+### Task 2: Splitting an answer into text and visuals
 
 **Files:**
 - Create: `packages/orca-client/src/answer-parts.ts`, `packages/orca-client/test/answer-parts.test.ts`
@@ -102,65 +102,65 @@ git commit -m "test(orca-client): 채팅 그림 읽기와 틀 격리 전제 확�
 ```ts
 // protocol/src/agent.ts
 export type AgentPart =
-  /** pending: 그림 줄이 쓰이는 중일 수 있는 마지막 줄. 답이 끝나면 그냥 글이다. */
+  /** pending: the last line, which may be a visual line still being written. Once the answer ends it is plain text. */
   | { kind: 'text'; text: string; pending?: true }
-  /** over: 한 답에 보여 줄 수 있는 수를 넘었다. */
+  /** over: past the number that can be shown in one answer. */
   | { kind: 'visual'; file: string; title?: string; over?: true }
-// AgentItem에 추가. 그림 줄이 있거나 마지막 줄이 pending일 때만 있다.
+// Added to AgentItem. Present only when there is a visual line or the last line is pending.
 parts?: AgentPart[]
 
 // orca-client/src/answer-parts.ts
 export function answerParts(text: string): AgentPart[] | undefined
 ```
 
-- [ ] **Step 1: 실패하는 시험**
+- [ ] **Step 1: Failing tests**
 
 ```ts
-const V = '::orca-visual{file="a.html" title="지연 시간"}'
-test('그림 줄을 자리대로 나눈다', () => {
-  expect(answerParts(`앞\n\n${V}\n\n뒤`)).toEqual([
-    { kind: 'text', text: '앞\n\n' },
-    { kind: 'visual', file: 'a.html', title: '지연 시간' },
-    { kind: 'text', text: '\n뒤' },
+const V = '::orca-visual{file="a.html" title="Latency"}'
+test('splits visual lines at their places', () => {
+  expect(answerParts(`before\n\n${V}\n\nafter`)).toEqual([
+    { kind: 'text', text: 'before\n\n' },
+    { kind: 'visual', file: 'a.html', title: 'Latency' },
+    { kind: 'text', text: '\nafter' },
   ])
 })
-test('그림이 없으면 만들지 않는다', () => expect(answerParts('그냥 글')).toBeUndefined())
-test('제목이 없으면 title이 없다', () =>
+test('makes nothing without a visual', () => expect(answerParts('plain text')).toBeUndefined())
+test('no title when there is none', () =>
   expect(answerParts('::orca-visual{file="a.html"}')).toEqual([{ kind: 'visual', file: 'a.html' }]))
-test.each(['```\n' + V + '\n```', '~~~~\n```\n' + V + '\n~~~~'])('코드 블록 안은 글이다', (t) =>
+test.each(['```\n' + V + '\n```', '~~~~\n```\n' + V + '\n~~~~'])('inside a code block it is text', (t) =>
   expect(answerParts(t)).toBeUndefined())
-test.each(['::orca-visual{file="../a.html"}\n끝', '::orca-visual{title="x"}\n끝'])('틀린 줄은 글이다', (t) =>
+test.each(['::orca-visual{file="../a.html"}\nend', '::orca-visual{title="x"}\nend'])('a wrong line is text', (t) =>
   expect(answerParts(t)).toBeUndefined())
-test('아홉째부터 over', () => {
+test('over from the ninth', () => {
   const parts = answerParts(Array(9).fill(V).join('\n'))!
   expect(parts.filter((p) => p.kind === 'visual' && p.over)).toHaveLength(1)
   expect(parts[8]).toMatchObject({ over: true })
 })
-test('쓰이는 중인 마지막 줄', () =>
-  expect(answerParts('앞\n::orca-vis')).toEqual([
-    { kind: 'text', text: '앞\n' },
+test('the last line still being written', () =>
+  expect(answerParts('before\n::orca-vis')).toEqual([
+    { kind: 'text', text: 'before\n' },
     { kind: 'text', text: '::orca-vis', pending: true },
   ]))
-test('CRLF', () => expect(answerParts(`앞\r\n${V}\r\n뒤`)?.[1]).toMatchObject({ file: 'a.html' }))
+test('CRLF', () => expect(answerParts(`before\r\n${V}\r\nafter`)?.[1]).toMatchObject({ file: 'a.html' }))
 ```
 
-`agent-items.test.ts`: `assistant` 항목은 `parts`와 원래 `text`를 모두 갖고, `user`·`reasoning` 항목은 같은 글이어도 `parts`가 없다.
+`agent-items.test.ts`: `assistant` items have both `parts` and the original `text`, and `user` and `reasoning` items have no `parts` even with the same text.
 
-- [ ] **Step 2: 실패 확인**
+- [ ] **Step 2: Confirm it fails**
 
 Run: `pnpm --filter @krill/orca-client test answer-parts agent-items`
-Expected: FAIL(`answerParts`가 없음)
+Expected: FAIL (`answerParts` is missing)
 
-- [ ] **Step 3: 구현**
+- [ ] **Step 3: Implement**
 
-`src/orca.ts`에서 `parseNativeChatVisualDirectiveLine`, `isPendingNativeChatVisualDirectiveTail`, `NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE`를 export한다. 코드 블록 판정은 orca가 내보내지 않으므로(`fenceStep`) 같은 규칙을 `answer-parts.ts`에 쓰고 출처를 주석에 남긴다. 닫힌 그림 줄이 마지막 줄이어도 pending이 아니라 그림으로 본다. 빈 글 조각은 넣지 않는다. 그림 줄 바로 뒤의 줄바꿈 하나는 그림 줄에 딸린 것으로 보고 뺀다.
+Export `parseNativeChatVisualDirectiveLine`, `isPendingNativeChatVisualDirectiveTail` and `NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE` from `src/orca.ts`. orca does not export its code block decision (`fenceStep`), so the same rule is written in `answer-parts.ts` with the source in a comment. A closed visual line is a visual, not pending, even if it is the last line. Empty text pieces are left out. The one line break right after a visual line counts as part of the visual line and is removed.
 
-- [ ] **Step 4: 통과 확인** — 같은 명령. Expected: PASS
-- [ ] **Step 5: 커밋** — `feat(orca-client): 답을 글과 그림 자리로 나누기`
+- [ ] **Step 4: Confirm it passes** — same command. Expected: PASS
+- [ ] **Step 5: Commit** — `feat(orca-client): split an answer into text and visual places`
 
 ---
 
-### Task 3: 그림 읽기와 서버 경로
+### Task 3: Reading visuals and the server route
 
 **Files:**
 - Create: `packages/orca-client/src/visual-read.ts`, `packages/orca-client/test/visual-read.test.ts`, `packages/server/src/visual-routes.ts`, `packages/server/test/visual-routes.test.ts`
@@ -171,7 +171,7 @@ Expected: FAIL(`answerParts`가 없음)
 ```ts
 // protocol
 export type AgentVisual =
-  /** isolated: 로컬 이미지가 들어 있어 외부 주소와 그림의 스크립트를 막는다. links: 이때 열 수 있는 링크. */
+  /** isolated: has local images, so external addresses and the visual's scripts are blocked. links: links that can be opened then. */
   | { ok: true; html: string; isolated: boolean; links: string[] }
   | { ok: false; reason: 'missing' | 'unreadable' | 'unsupported' }
 
@@ -182,55 +182,55 @@ export async function readAgentVisual(
   o: { lang: VisualLang; signal?: AbortSignal },
 ): Promise<AgentVisual>
 
-// 서버
+// server
 GET /api/v1/hosts/:id/visual?session=&file=&lang=  →  200 AgentVisual | 400 | toApiError
 export function mountVisualRoutes(app: Hono, hosts: HostsService): void
 // HostsService
 visualFor(id: string): { conn: OrcaConnection; read: OrcaDeps['readAgentVisual'] }
 ```
 
-- [ ] **Step 1: 연결기의 실패하는 시험**
+- [ ] **Step 1: Failing tests of the connector**
 
-가짜 orca 응답으로 다음을 단언한다.
+Assert the following with fake orca responses.
 
-| 시험 | 응답 | 결과 |
+| Test | Response | Result |
 | --- | --- | --- |
-| 이미지 없는 그림 | `readVisual` 성공 | `{ok:true, isolated:false, links:[]}`, html 그대로 |
-| 로컬 이미지를 나눠 읽는다 | `readVisualImage` 두 번(offset 0, 이어서) | html에 `data:image/png;base64,`, `isolated:true`, `<a href="https://a.test/">`가 `links`에 있음 |
-| 이미지 하나만 실패 | 한 장 `not_found` | `ok:true`, `isolated:true`, 그 자리에 `이미지가 없습니다`(`lang:'en'`이면 `Image not found`) |
+| A visual without images | `readVisual` succeeds | `{ok:true, isolated:false, links:[]}`, html unchanged |
+| Reads a local image in pieces | `readVisualImage` twice (offset 0, then the rest) | `data:image/png;base64,` in the html, `isolated:true`, `<a href="https://a.test/">` is in `links` |
+| Only one image fails | One is `not_found` | `ok:true`, `isolated:true`, `이미지가 없습니다` (Korean) in its place, or `Image not found` with `lang:'en'` |
 | `not_found`, `session_not_found` | | `missing` |
 | `not_a_file`, `outside_folder`, `too_large`, `not_text`, `unsupported_location` | | `unreadable` |
-| 메서드를 모르는 orca(`method_not_found`) | RPC 오류 | `unsupported` |
-| 모르는 오류 값 `weird` | | `UnexpectedOrcaResponse`(메서드 이름 포함) |
-| 중간에 `signal` 중단 | 이미지 3장 | 중단 뒤 `readVisualImage`를 더 부르지 않고 `AbortError` |
+| An orca that does not know the method (`method_not_found`) | RPC error | `unsupported` |
+| Unknown error value `weird` | | `UnexpectedOrcaResponse` (includes the method name) |
+| Stopped midway by `signal` | 3 images | After stopping, `readVisualImage` is not called again and it is an `AbortError` |
 
 Run: `pnpm --filter @krill/orca-client test visual-read` → Expected: FAIL
 
-- [ ] **Step 2: `readAgentVisual` 구현**
+- [ ] **Step 2: Implement `readAgentVisual`**
 
-`callOrca`에 `AGENT_CLIENT_CAPABILITIES`를 준다. 이미지는 orca의 `readNativeChatVisualImages`와 `composeNativeChatVisualPage`로 읽고 합친다(나눠 읽기와 한도가 이미 들어 있다). `isolated`는 로컬 이미지를 가리키는 자리가 하나라도 있으면, 읽기에 실패했어도 `true`다.
+Give `AGENT_CLIENT_CAPABILITIES` to `callOrca`. Images are read and combined with orca's `readNativeChatVisualImages` and `composeNativeChatVisualPage` (reading in pieces and limits are already in them). `isolated` is `true` if there is even one place pointing to a local image, even if reading it failed.
 
-Run: 같은 명령 → Expected: PASS
+Run: same command → Expected: PASS
 
-- [ ] **Step 3: 서버 경로의 실패하는 시험**
+- [ ] **Step 3: Failing tests of the server route**
 
-- 성공하면 가짜 연결기가 준 `AgentVisual`이 그대로 오고, `session`·`file`·`lang`이 전달된다. `lang`이 없거나 모르는 값이면 `ko`.
-- `session`이나 `file`이 없으면 400 `bad_request`.
-- 모르는 기기는 404, 연결 오류는 502이고 **로그에 파일 이름과 HTML이 없다**.
-- 응답 머리에 `cache-control: no-store`와 `content-type: application/json`.
-- 인증이 없으면 401. `/cli/v1/visual`은 404.
-- 등록한 폰의 외부 포트에서도 200(`external.test.ts`의 방식).
-- 요청이 끊기면 연결기에 준 `signal`이 중단된다.
+- On success the `AgentVisual` given by the fake connector comes as is, and `session`, `file` and `lang` are passed on. If `lang` is missing or unknown, `ko`.
+- 400 `bad_request` without `session` or `file`.
+- An unknown device is 404, a connection error 502, and **the log has no file name or HTML**.
+- `cache-control: no-store` and `content-type: application/json` in the response headers.
+- 401 without authentication. `/cli/v1/visual` is 404.
+- 200 on the external port of a registered phone too (the way of `external.test.ts`).
+- When the request is cut, the `signal` given to the connector is aborted.
 
 Run: `pnpm --filter @krill/server test visual-routes` → Expected: FAIL
 
-- [ ] **Step 4: 경로 구현, 통과 확인** — `git-routes.ts`와 같은 모양으로 만들고 `http.ts`에서 붙인다. `c.req.raw.signal`을 넘긴다. Expected: PASS
-- [ ] **Step 5: 적합성 시험을 `readAgentVisual`로 바꿔 맥북·맥미니에서 다시 실행** — Expected: PASS
-- [ ] **Step 6: 커밋** — `feat(server): 채팅 그림을 이미지와 함께 읽는 경로`
+- [ ] **Step 4: Implement the route and confirm it passes** — made in the same shape as `git-routes.ts` and attached in `http.ts`. It passes `c.req.raw.signal`. Expected: PASS
+- [ ] **Step 5: Change the conformance test to `readAgentVisual` and run it again on the local Mac and the remote Mac** — Expected: PASS
+- [ ] **Step 6: Commit** — `feat(server): route that reads chat visuals with their images`
 
 ---
 
-### Task 4: 마크다운
+### Task 4: Markdown
 
 **Files:**
 - Create: `apps/web/src/agent/{Markdown.tsx,remark-breaks.ts,markdown.css}`, `apps/web/test/markdown.test.tsx`
@@ -240,70 +240,70 @@ Run: `pnpm --filter @krill/server test visual-routes` → Expected: FAIL
 
 ```ts
 export const Markdown: React.MemoExoticComponent<(p: { text: string }) => ReactNode>
-/** 글 안의 줄바꿈 하나를 <br>로 바꾸는 remark 플러그인. */
+/** A remark plugin that turns a single line break in text into <br>. */
 export function remarkBreaks(): (tree: Root) => void
-// AgentItems의 Props에 추가: 마지막 답이 쓰이는 중인지
+// Added to the Props of AgentItems: whether the last answer is still being written
 working: boolean
 ```
 
-- [ ] **Step 1: 실패하는 시험**
+- [ ] **Step 1: Failing tests**
 
 ```tsx
 const html = (text: string) => render(<I18nProvider lang="ko"><Markdown text={text} /></I18nProvider>).container
-test('한국어 조사가 붙은 굵은 글씨', () =>
+test('bold text followed by a Korean particle', () =>
   expect(html('**서울(본사)**은 빠르다').querySelector('strong')?.textContent).toBe('서울(본사)'))
-test('표와 할 일', () => {
-  const c = html('| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] 끝')
+test('tables and tasks', () => {
+  const c = html('| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] done')
   expect(c.querySelector('[data-scroll-x] table')).not.toBeNull()
   expect(c.querySelector('input[type=checkbox]')).toHaveProperty('disabled', true)
 })
-test('줄바꿈 하나를 지킨다', () => expect(html('가\n나').querySelectorAll('br')).toHaveLength(1))
-test('HTML은 글자로 보인다', () => {
-  const c = html('<img src=x onerror=alert(1)><b>굵게</b>')
+test('keeps a single line break', () => expect(html('a\nb').querySelectorAll('br')).toHaveLength(1))
+test('HTML shows as characters', () => {
+  const c = html('<img src=x onerror=alert(1)><b>bold</b>')
   expect(c.querySelector('img, b')).toBeNull()
-  expect(c.textContent).toContain('<b>굵게</b>')
+  expect(c.textContent).toContain('<b>bold</b>')
 })
-test('이미지는 불러오지 않고 링크로 보인다', () => {
-  const c = html('![그림](https://a.test/x.png)')
+test('images are not loaded but show as links', () => {
+  const c = html('![picture](https://a.test/x.png)')
   expect(c.querySelector('img')).toBeNull()
-  expect(c.querySelector('a')).toMatchObject({ href: 'https://a.test/x.png', textContent: '그림' })
+  expect(c.querySelector('a')).toMatchObject({ href: 'https://a.test/x.png', textContent: 'picture' })
 })
-test.each(['javascript:alert(1)', 'file:///etc/hosts', '/api/v1/hosts', 'mailto:a@b.c'])('%s는 글자', (u) => {
-  const c = html(`[여기](${u})`)
+test.each(['javascript:alert(1)', 'file:///etc/hosts', '/api/v1/hosts', 'mailto:a@b.c'])('%s is plain characters', (u) => {
+  const c = html(`[here](${u})`)
   expect(c.querySelector('a')).toBeNull()
-  expect(c.textContent).toBe('여기')
+  expect(c.textContent).toBe('here')
 })
-test('링크는 새 창으로 연다', () =>
+test('links open in a new window', () =>
   expect(html('https://a.test').querySelector('a')).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' }))
 ```
 
-코드 블록: ` ```ts `에 언어 이름 `ts`와 **복사** 단추가 있고, 누르면 `clipboard.writeText`에 코드만(끝 줄바꿈 없이) 들어가며 단추가 `복사됨`으로 바뀐다. 복사가 거절되면 `복사하지 못함`.
+Code blocks: ` ```ts ` has the language name `ts` and a **Copy** button; pressing it puts only the code (without the final line break) in `clipboard.writeText` and the button changes to `Copied`. If copying is refused, `Couldn't copy`.
 
-`agent-pane.test.tsx`에 더한다.
-- `user` 항목과 도구 출력의 `**굵게**`는 글자 그대로다.
-- 마지막 답의 `pending` 조각은 `working`이면 보이지 않고, 끝나면 글로 보인다.
-- 항목 하나만 바뀐 새 목록을 주면 나머지 답은 다시 그려지지 않는다(`Markdown`을 감싼 렌더 횟수로 확인).
+Added to `agent-pane.test.tsx`.
+- `**bold**` in `user` items and tool output stays as characters.
+- The `pending` piece of the last answer is not shown while `working`, and shows as text when it ends.
+- Given a new list where only one item changed, the other answers are not drawn again (checked by the render count of a wrapped `Markdown`).
 
 Run: `pnpm --filter @krill/web test markdown agent-pane` → Expected: FAIL
 
-- [ ] **Step 2: 구현**
+- [ ] **Step 2: Implement**
 
-`react-markdown`에 `remarkGfm`, `remarkCjkFriendly`, `remarkBreaks`를 준다. `rehype-raw`는 쓰지 않는다. `components`로 `a`, `img`, `table`, `pre`, `h1`~`h6`을 바꾼다. 제목 크기는 h1 17px, h2 16px, h3 15px, 나머지는 본문 크기. 표와 코드는 `data-scroll-x` 감싸개(`overflow-x:auto; max-width:100%`) 안에 둔다. `Item`은 `memo`로 감싸고 `AgentPane`의 `onApprove`는 `useCallback`으로 고정한다. 답에 `parts`가 있으면 조각 순서대로 그리고, 그림 조각은 Task 5 전까지 파일 이름 한 줄로 보인다.
+Give `remarkGfm`, `remarkCjkFriendly` and `remarkBreaks` to `react-markdown`. `rehype-raw` is not used. `a`, `img`, `table`, `pre` and `h1`~`h6` are replaced through `components`. Heading sizes are h1 17px, h2 16px, h3 15px, and the rest body size. Tables and code go inside a `data-scroll-x` wrapper (`overflow-x:auto; max-width:100%`). `Item` is wrapped in `memo` and `onApprove` of `AgentPane` is fixed with `useCallback`. If an answer has `parts`, the pieces are drawn in order, and until Task 5 a visual piece shows as one line with the file name.
 
-Run: 같은 명령 → Expected: PASS
+Run: same command → Expected: PASS
 
-- [ ] **Step 3: 화면 시험**
+- [ ] **Step 3: Screen test**
 
-가짜 API의 대화에 넓은 표, 중첩 목록, 긴 코드 줄이 든 답을 넣는다. 1440×900과 390×844에서 `[role=log]`의 부모가 `scrollWidth === clientWidth`이고 표 감싸개는 `scrollWidth > clientWidth`임을 단언한다.
+Put an answer with a wide table, nested lists and long code lines in the conversation of the fake API. At 1440×900 and 390×844, assert that the parent of `[role=log]` has `scrollWidth === clientWidth` and the table wrapper has `scrollWidth > clientWidth`.
 
 Run: `pnpm --filter @krill/web e2e agent-mock mobile-mock` → Expected: PASS
 
-- [ ] **Step 4: 빌드 크기 기록** — 추가 전후의 `pnpm --filter @krill/web build` JS 크기(원본·gzip)를 39번 문서에 적는다.
-- [ ] **Step 5: 커밋** — `feat(web): 에이전트 답을 마크다운으로 보이기`
+- [ ] **Step 4: Record the build size** — write in document 39 the JS size (original and gzip) of `pnpm --filter @krill/web build` before and after the addition.
+- [ ] **Step 5: Commit** — `feat(web): show agent answers as Markdown`
 
 ---
 
-### Task 5: 그림 틀
+### Task 5: The visual frame
 
 **Files:**
 - Create: `packages/orca-client/src/{visual-frame.orca.ts,visual-frame.ts}`, `packages/orca-client/test/visual-frame.test.ts`, `apps/web/src/agent/{Visual.tsx,VisualFrame.tsx,visual-theme.ts}`, `apps/web/test/visual.test.tsx`
@@ -312,7 +312,7 @@ Run: `pnpm --filter @krill/web e2e agent-mock mobile-mock` → Expected: PASS
 **Interfaces — Produces:**
 
 ```ts
-// @krill/orca-client/visual-frame (브라우저에서 돈다. node: 모듈과 외부 패키지를 끌어오지 않는다)
+// @krill/orca-client/visual-frame (runs in the browser. It pulls in no node: modules or external packages)
 export type VisualTheme = { colorScheme: 'light' | 'dark'; tokens: Readonly<Record<string, string>> }
 export function newVisualChannel(): string
 export function buildVisualDocument(a: { html: string; channel: string; theme: VisualTheme; isolated: boolean }): string
@@ -320,40 +320,40 @@ export function readVisualMessage(data: unknown, channel: string): { kind: 'size
 export function visualThemeMessage(theme: VisualTheme, channel: string): object
 export function createHeightGovernor(): { decide(reported: number, now: number): { kind: 'apply'; height: number } | { kind: 'defer'; retryInMs: number } | { kind: 'ignore' } }
 
-// 웹
+// web
 client.visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
 readVisualTheme(el: Element): VisualTheme
 <VisualFrame visual={AgentVisual & { ok: true }} title={string} fill={boolean} onHeight={(px: number) => void} />
-<Visual file={string} title={string | undefined} over={boolean} />   // 기기·세션·읽기 함수는 AgentItems의 context로 받는다
+<Visual file={string} title={string | undefined} over={boolean} />   // device, session and read function come from the context of AgentItems
 ```
 
-- [ ] **Step 1: 브라우저용 입구의 실패하는 시험**
+- [ ] **Step 1: Failing tests of the browser entry**
 
-- 묶음 `out/visual-frame.mjs`에 `node:` import와 외부 패키지가 없다.
-- `isolated:false` 문서의 CSP에 설계의 주소 여섯 곳과 `connect-src 'none'`이 있다. `isolated:true`에는 `https://`가 없고 `script-src 'nonce-`로 시작한다. CSP는 그림의 HTML보다 앞에 있다.
-- `readVisualMessage`는 채널이 다르거나 `javascript:` 링크면 `null`이고, 스크롤 메시지도 `null`이다.
+- The bundle `out/visual-frame.mjs` has no `node:` imports or external packages.
+- The CSP of an `isolated:false` document has the six addresses of the design and `connect-src 'none'`. With `isolated:true` there is no `https://` and it starts with `script-src 'nonce-`. The CSP comes before the visual's HTML.
+- `readVisualMessage` is `null` if the channel differs or the link is `javascript:`, and scroll messages are `null` too.
 
 Run: `pnpm --filter @krill/orca-client test visual-frame` → Expected: FAIL
 
-- [ ] **Step 2: 구현** — `bundle.mjs`에 두 번째 묶음(`platform:'browser'`)을 더하고 외부 import가 있으면 실패로 끝낸다. `package.json`의 `exports`에 `./visual-frame`을 더한다. `apps/web`의 `dev`·`build`는 묶음을 먼저 만든다. Expected: PASS
+- [ ] **Step 2: Implement** — add a second bundle (`platform:'browser'`) to `bundle.mjs`, ending in failure if there is an external import. Add `./visual-frame` to `exports` of `package.json`. `dev` and `build` of `apps/web` make the bundle first. Expected: PASS
 
-- [ ] **Step 3: 웹의 실패하는 시험**
+- [ ] **Step 3: Failing tests of the web**
 
-- iframe의 `sandbox`가 정확히 `allow-scripts`이고 `referrerpolicy`가 `no-referrer`, `title`이 그림 제목(없으면 파일 이름)이다.
-- 이유 글: `missing` → `그림 파일이 없습니다.`, `unreadable` → `그림을 열 수 없습니다(너무 크거나 HTML이 아님).`, `unsupported` → `이 기기의 orca를 업데이트해야 볼 수 있습니다.`, 요청 실패 → `그림을 읽지 못했습니다.`와 **다시 시도**(누르면 다시 읽음), `over` → `그림이 너무 많아 표시하지 않았습니다.`와 파일 이름이고 읽기 요청이 없다.
-- 높이 메시지는 **보낸 창이 그 iframe이고 채널이 맞을 때만** 듣는다. 다른 창에서 온 같은 메시지는 버린다. 5000은 4000, 10은 80이 된다.
-- 링크 메시지는 `document.activeElement`가 그 iframe이고 `navigator.userActivation.isActive`일 때만 `window.open(url, '_blank', 'noopener,noreferrer')`를 부른다. 둘 중 하나라도 아니면 열지 않는다. `userActivation`이 없는 브라우저에서도 열지 않는다. `isolated`면 `links`에 있는 주소만 연다.
-- 새로 고침을 두 번 눌러 첫 응답이 나중에 와도 두 번째 내용이 남는다. 컴포넌트가 사라지면 요청이 중단된다.
-- `html.light`를 켜면 틀을 다시 만들지 않고 테마 메시지를 보낸다.
-- 크게 보기는 `role="dialog"`로 뜨고 Esc와 닫기로 닫힌다. 폰에서는 화면을 꽉 채운다.
+- The iframe's `sandbox` is exactly `allow-scripts`, `referrerpolicy` is `no-referrer`, and `title` is the visual title (the file name if none).
+- Reason texts: `missing` → `The visual file is missing.`, `unreadable` → `This visual can’t be opened (too large or not HTML).`, `unsupported` → `Update orca on this device to see visuals.`, request failure → `Couldn’t read the visual.` and **Try again** (pressing it reads again), `over` → `Too many visuals, so this one isn’t shown.` with the file name and no read request.
+- Height messages are heard **only when the sending window is that iframe and the channel matches.** The same message from another window is discarded. 5000 becomes 4000 and 10 becomes 80.
+- A link message calls `window.open(url, '_blank', 'noopener,noreferrer')` only when `document.activeElement` is that iframe and `navigator.userActivation.isActive`. If either is not so, nothing opens. It does not open in browsers without `userActivation` either. If `isolated`, only addresses in `links` open.
+- When reload is pressed twice and the first response arrives later, the second content stays. When the component disappears, the request is aborted.
+- Turning on `html.light` sends a theme message without making the frame again.
+- Expanding opens it as `role="dialog"`, closed with Esc and Close. On the phone it fills the screen.
 
 Run: `pnpm --filter @krill/web test visual` → Expected: FAIL
 
-- [ ] **Step 4: 구현**
+- [ ] **Step 4: Implement**
 
-테마는 `.kr` 요소의 계산된 값을 읽고, `document.documentElement`의 `class`·`style` 변화를 지켜본다. 대응은 다음과 같다.
+The theme reads computed values of the `.kr` element and watches changes of `class` and `style` of `document.documentElement`. The mapping is as follows.
 
-| 그림이 쓰는 이름 | krill |
+| Name the visual uses | krill |
 | --- | --- |
 | `--background`, `--foreground` | `--bg`, `--text` |
 | `--card`, `--popover` (+`-foreground`) | `--surface`, `--menu` (`--text`) |
@@ -364,18 +364,18 @@ Run: `pnpm --filter @krill/web test visual` → Expected: FAIL
 | `--destructive`, `--destructive-foreground` | `--redtext`, `--bg` |
 | `--border`, `--input`, `--ring` | `--line2`, `--line3`, `--accent` |
 | `--radius` | `8px` |
-| `--font-sans`, `--font-mono` | 본문 글꼴, `'JetBrains Mono', ui-monospace, monospace` |
+| `--font-sans`, `--font-mono` | Body font, `'JetBrains Mono', ui-monospace, monospace` |
 | `--chart-1`…`--chart-5` | `--blue`, `--green`, `--accent`, `--purple`, `--ref` |
 
-크게 보기는 같은 `AgentVisual`로 새 틀을 만든다(`fill`이면 높이 100%). 그림 안을 누른 뒤에는 키 입력이 틀로 가서 Esc가 닿지 않는다. 닫기 단추는 늘 보이게 한다.
+Expanding makes a new frame from the same `AgentVisual` (height 100% with `fill`). After pressing inside the visual, key input goes to the frame and Esc does not reach us. The close button is always visible.
 
-Run: 같은 명령 → Expected: PASS
+Run: same command → Expected: PASS
 
-- [ ] **Step 5: 커밋** — `feat(web): 채팅 그림을 격리된 틀에 띄우기`
+- [ ] **Step 5: Commit** — `feat(web): show chat visuals in an isolated frame`
 
 ---
 
-### Task 6: 스크롤과 긴 채팅
+### Task 6: Scrolling and long chats
 
 **Files:**
 - Create: `apps/web/src/agent/use-stick.ts`, `apps/web/test/use-stick.test.tsx`, `apps/web/e2e/visual-mock.spec.ts`
@@ -384,89 +384,89 @@ Run: 같은 명령 → Expected: PASS
 **Interfaces — Produces:**
 
 ```ts
-/** 바닥에 있으면 내용이 늘어도 바닥에 머물고, 위를 읽는 중이면 읽던 줄을 지킨다. */
+/** At the bottom it stays at the bottom when content grows, and while reading above it keeps the line being read. */
 export function useStick(scroller: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>): {
   onScroll(): void
-  /** 그림이 높이를 바꾸기 직전에 부른다. 화면보다 위에 있는 그림이면 늘어난 만큼 스크롤을 옮긴다. */
+  /** Called right before a visual changes height. If the visual is above the screen, the scroll moves by the growth. */
   beforeResize(el: Element, delta: number): void
 }
 ```
 
-- [ ] **Step 1: 실패하는 시험**
+- [ ] **Step 1: Failing tests**
 
-- 바닥에서 내용 높이가 300 늘면 `scrollTop`이 새 바닥이다. 바닥에서 40px 넘게 올라가 있으면 그대로다.
-- `CSS.supports('overflow-anchor', 'auto')`가 거짓이면 화면 위쪽 그림의 `beforeResize(el, 200)`이 `scrollTop`을 200 더한다. 참이면 브라우저가 하므로 더하지 않는다. 화면 안이나 아래의 그림은 어느 쪽이든 더하지 않는다.
-- 화면에서 800px 넘게 떨어진 그림은 iframe이 없고 마지막 높이의 빈자리가 남는다. 돌아오면 요청 없이 다시 뜬다.
-- 탭이 숨겨져 크기가 0이 된 것은 멀어진 것으로 보지 않는다.
+- When content height grows by 300 at the bottom, `scrollTop` is the new bottom. If scrolled up more than 40px from the bottom, it stays.
+- If `CSS.supports('overflow-anchor', 'auto')` is false, `beforeResize(el, 200)` of a visual above the screen adds 200 to `scrollTop`. If true, the browser does it, so nothing is added. Visuals inside or below the screen add nothing in either case.
+- A visual more than 800px away from the screen has no iframe, and an empty space of its last height remains. When it returns, it appears again without a request.
+- Size becoming 0 because the tab is hidden does not count as being far away.
 
 Run: `pnpm --filter @krill/web test use-stick visual` → Expected: FAIL
 
-- [ ] **Step 2: 구현** — 내용 요소의 `ResizeObserver`와 그림의 `IntersectionObserver`(`root`는 스크롤 요소, `rootMargin: '800px 0px'`). 기존 `useLayoutEffect`는 그대로 둔다. Expected: PASS
+- [ ] **Step 2: Implement** — a `ResizeObserver` on the content element and an `IntersectionObserver` for visuals (`root` is the scroll element, `rootMargin: '800px 0px'`). The existing `useLayoutEffect` stays. Expected: PASS
 
-- [ ] **Step 3: 화면 시험**
+- [ ] **Step 3: Screen test**
 
-`visual-mock.spec.ts`만 Chromium과 WebKit 두 프로젝트로 돌도록 `apps/web/playwright.config.ts`에 더한다.
+Add to `apps/web/playwright.config.ts` that only `visual-mock.spec.ts` runs in two projects, Chromium and WebKit.
 
-`?mock=1&visuals=20`으로 그림 20개인 대화를 연다.
-- 열면 바닥에 있고, 그림이 다 떠도 바닥에 있다.
-- 위로 훑는 동안 동시에 있는 iframe이 8개를 넘지 않고, 200ms를 넘는 멈춤이 없다(`requestAnimationFrame` 간격).
-- 가운데 글 한 줄의 화면 위치가 위쪽 그림이 뜨는 동안 2px 넘게 움직이지 않는다.
+Open a conversation with 20 visuals through `?mock=1&visuals=20`.
+- On opening it is at the bottom, and still at the bottom after all visuals appear.
+- While sweeping upward, there are never more than 8 iframes at once and no stall over 200ms (interval of `requestAnimationFrame`).
+- The screen position of a text line in the middle does not move more than 2px while the visuals above appear.
 
 Run: `pnpm --filter @krill/web e2e visual-mock` → Expected: PASS
 
-- [ ] **Step 4: 커밋** — `feat(web): 그림이 늦게 떠도 읽던 자리 지키기`
+- [ ] **Step 4: Commit** — `feat(web): keep the reading place when visuals appear late`
 
 ---
 
-### Task 7: 틀 이동 차단과 공격 시험
+### Task 7: Blocking frame navigation and attack tests
 
 **Files:**
 - Create: `apps/web/e2e/visual-attack.spec.ts`, `apps/desktop/test/visual-frame.test.ts`
 - Modify: `apps/web/index.html`, `apps/desktop/src/main.ts`, `apps/web/src/api/mock.ts`, `apps/web/test/pwa-boot.test.tsx`
 
-- [ ] **Step 1: 실패하는 시험**
+- [ ] **Step 1: Failing tests**
 
-공격용 그림이 다음을 시도하고, 시험은 시도마다 받은 요청과 화면 상태를 확인한다.
+An attack visual tries the following, and the test checks the requests received and the screen state for each attempt.
 
-| 시도 | 기대 |
+| Attempt | Expected |
 | --- | --- |
-| `document.cookie`, `localStorage`, `parent.document` 읽기 | 예외 |
-| `fetch('/api/v1/hosts')`, `fetch('https://evil.test')`, WebSocket, `<img src="https://evil.test/x">` | 요청 0건 |
-| 폼 제출, `window.open`, 안쪽 iframe | 요청 0건, 새 창 0개 |
-| `location.href='https://evil.test'`, `data:` 이동, meta refresh | 요청 0건, krill 화면 주소 그대로 |
-| 스크립트에서 채널을 읽어 링크 열기 메시지 직접 보내기(누르지 않음) | 열린 창 0개 |
-| 로컬 이미지가 든 그림의 `<script>`와 허용 주소의 이미지 | 실행 안 됨, 요청 0건 |
+| Reading `document.cookie`, `localStorage`, `parent.document` | Exception |
+| `fetch('/api/v1/hosts')`, `fetch('https://evil.test')`, WebSocket, `<img src="https://evil.test/x">` | 0 requests |
+| Form submission, `window.open`, inner iframe | 0 requests, 0 new windows |
+| `location.href='https://evil.test'`, `data:` navigation, meta refresh | 0 requests, krill's address unchanged |
+| Reading the channel in a script and sending the open-link message itself (without a press) | 0 windows opened |
+| `<script>` of a visual with local images and an image from an allowed address | Not executed, 0 requests |
 
-`evil.test`는 시험이 `route`로 받아 세며 실제로 나가지 않는다. 데스크톱 시험은 같은 이동 세 가지를 실제 창에서 하고 `shell.openExternal`도 불리지 않았음을 확인한다. `pwa-boot`는 `index.html`에 `frame-src 'none'`이 있음을 확인한다.
+`evil.test` is received and counted by the test through `route` and nothing really goes out. The desktop test does the same three navigations in a real window and checks that `shell.openExternal` is not called either. `pwa-boot` checks that `index.html` has `frame-src 'none'`.
 
 Run: `pnpm --filter @krill/web e2e visual-attack`, `pnpm --filter @krill/desktop test visual-frame`
-Expected: 이동 관련 항목이 FAIL. 나머지는 Task 5에서 이미 막혀 PASS일 수 있다. 그때는 `sandbox`와 CSP를 잠시 풀어 시험이 실제로 잡아내는지 확인하고 되돌린다.
+Expected: the navigation items FAIL. The rest may PASS because Task 5 already blocks them. In that case loosen `sandbox` and the CSP briefly to check that the tests really catch it, and restore them.
 
-- [ ] **Step 2: 구현**
+- [ ] **Step 2: Implement**
 
-`index.html`에 `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">`를 넣는다. 응답 머리 대신 meta를 쓰면 개발 서버, 서비스 워커에 저장된 화면, 맥 창, 폰에 모두 걸린다. `main.ts`는 `will-frame-navigate`에서 본 화면이 아닌 틀의 `about:srcdoc`·`about:blank` 밖 이동을 막는다.
+Put `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">` in `index.html`. Using meta instead of a response header applies it to the development server, the screen stored in the service worker, the Mac window and the phone alike. In `will-frame-navigate`, `main.ts` blocks navigation of frames other than the main screen to anything outside `about:srcdoc` and `about:blank`.
 
-- [ ] **Step 3: 통과 확인** — 같은 명령과 `pnpm --filter @krill/web e2e:pwa`. Expected: PASS
-- [ ] **Step 4: 커밋** — `feat(desktop): 채팅 그림이 다른 주소로 가지 못하게`
+- [ ] **Step 3: Confirm it passes** — the same command and `pnpm --filter @krill/web e2e:pwa`. Expected: PASS
+- [ ] **Step 4: Commit** — `feat(desktop): keep chat visuals from going to other addresses`
 
 ---
 
-### Task 8: 실제 확인과 마무리
+### Task 8: Real check and finishing
 
-**Files:** Modify: `docs/analysis/39-c8-chat-visuals.md`, 설계 문서의 상태
+**Files:** Modify: `docs/analysis/39-c8-chat-visuals.md`, status of the design document
 
-- [ ] **Step 1: 전체 검사** — `pnpm check`, `pnpm --filter @krill/web e2e`, 맥북·맥미니 적합성. Expected: 모두 통과
-- [ ] **Step 2: 실제 확인(설치 전, 개발 실행)**
+- [ ] **Step 1: Full check** — `pnpm check`, `pnpm --filter @krill/web e2e`, conformance on the local Mac and the remote Mac. Expected: all pass
+- [ ] **Step 2: Real check (before installing, development run)**
 
-시험용 워크트리의 새 채팅으로 완료 기준을 하나씩 확인한다.
-1. "차트로 보여 줘"라고만 했을 때 맥 창, iOS 시뮬레이터, Android 에뮬레이터에서 그 자리에 뜬다.
-2. 테마 바꾸기, 크게 보기, 새로 고침(파일을 고치게 한 뒤), 링크.
-3. 맥미니 채팅에서 1번.
-4. 로컬 이미지가 든 그림과 `/clear` 앞뒤의 그림.
-5. 표, 중첩 목록, 코드, 조사가 붙은 굵은 글씨가 든 답을 세 화면에서 보고 옆으로 밀리지 않는지 확인.
+Check the done conditions one by one in a new chat of a test worktree.
+1. With just "show it as a chart", it appears in place in the Mac window, the iOS simulator and the Android emulator.
+2. Changing the theme, expanding, reloading (after having the file changed), links.
+3. Number 1 in a chat on the remote Mac.
+4. A visual with local images, and visuals before and after `/clear`.
+5. An answer with tables, nested lists, code and bold text followed by a particle, viewed on the three screens, checking that nothing slides sideways.
 
-시험용 채팅·워크트리는 대상을 출력한 뒤 지운다.
+The test chats and worktrees are deleted after printing the targets.
 
-- [ ] **Step 3: 결과 문서와 커밋** — `docs(analysis): 채팅 그림·마크다운 결과`
+- [ ] **Step 3: Result document and commit** — `docs(analysis): chat visuals and Markdown results`
 
-앱 교체, main 병합, 푸시는 이 계획에 들어 있지 않다. 결과를 보고하고 따로 허락을 받는다.
+Replacing the app, merging into main and pushing are not in this plan. Report the results and get permission separately.

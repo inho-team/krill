@@ -53,7 +53,7 @@ function summarize(items: AgentItem[]): TurnSummary {
   return { files, opened }
 }
 
-/** 새 기기는 원래 턴의 ID를 준다. 이전 기록은 사용자 메시지로 나눈다. */
+/** New devices give the ID of the original turn. Earlier records are divided by user messages. */
 function turnsOf(items: AgentItem[]) {
   const groups = new Map<string, { last: string; items: AgentItem[] }>()
   let current = 'initial'
@@ -78,7 +78,7 @@ export function turnActivity(items: AgentItem[]) {
   return after
 }
 
-/** 마지막 턴에서 고친 파일(최근에 고친 것부터)과 지금 쓰는 도구. */
+/** Files edited in the last turn (most recently edited first) and the tool in use now. */
 export function latestTurn(items: AgentItem[]) {
   const rows = turnsOf(items).at(-1)?.items ?? []
   const { files } = summarize(rows)

@@ -10,7 +10,7 @@ export async function get(start,{resolve=h=>dns.lookup(h,{all:true}),allow=isPub
   if(!/^https?:$/.test(url.protocol)||url.username||url.password||(ports&&!ports.includes(url.port)))throw Error('blocked-url')
   const host=url.hostname.replace(/^\[|\]$/g,'')
   if(net.isIP(host)&&!allow(host))throw Error('blocked-address')
-  // 이름 풀이는 연결마다 한 번이고, 검사한 주소로만 붙는다
+  // Names are resolved once per connection, and it attaches only to the address that was checked
   const lookup=(h,o,cb)=>{resolve(h).then(l=>{if(!l.length||l.some(x=>!allow(x.address)))return cb(Error('blocked-address'));o.all?cb(null,l):cb(null,l[0].address,l[0].family)},cb)}
   const res=await new Promise((ok,no)=>{const r=(url.protocol==='https:'?https:http).get(url,{agent:false,lookup,signal,headers:{'accept-encoding':'identity','user-agent':'Mozilla/5.0'}},ok);r.on('error',no)})
   if([301,302,303,307,308].includes(res.statusCode)&&res.headers.location){res.destroy();url=new URL(res.headers.location,url);continue}

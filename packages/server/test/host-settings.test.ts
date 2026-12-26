@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { rig } from './settings-rig.js'
-test('에이전트 실행 설정은 확인한 요청만 전달하고 기기 오류에 포함된 값을 숨긴다', async () => {
+test('agent run settings pass on only confirmed requests and hide values contained in device errors', async () => {
   const { req, logs } = await rig({
     launchPreferences: {
       chatPermissions: async () => ({ kind: 'legacy', mode: 'ask' }),
@@ -38,7 +38,7 @@ test('에이전트 실행 설정은 확인한 요청만 전달하고 기기 오�
   expect(logs.join('')).not.toContain('private-token')
 })
 
-test('프로젝트별 Git 작업 요청을 검증하고 명령을 캐시하지 않는다', async () => {
+test('checks project Git action requests and does not cache the commands', async () => {
   const { req } = await rig()
   const h = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
@@ -83,7 +83,7 @@ test('프로젝트별 Git 작업 요청을 검증하고 명령을 캐시하지 �
   expect(await saved.json()).toMatchObject({ fields: input.fields })
 })
 
-test('기기별 셸 API는 Windows에서 알려진 셸 이름만 허용한다', async () => {
+test('the per-device shell API allows only known shell names on Windows', async () => {
   const { req, fake } = await rig()
   const host = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'pc', pairingCode: 'orca://pair?x' }) })
@@ -102,7 +102,7 @@ test('기기별 셸 API는 Windows에서 알려진 셸 이름만 허용한다', 
   expect(await (await patch(null)).json()).toMatchObject({ shell: null })
 })
 
-test('브라우저 메모리 절약의 시간 범위를 검증하고 끈 뒤에도 설정을 유지한다', async () => {
+test('checks the time range of the browser memory saver and keeps the setting after it is turned off', async () => {
   const { req } = await rig()
   const patch = (hours: number) =>
     req('/api/v1/settings', {
@@ -117,7 +117,7 @@ test('브라우저 메모리 절약의 시간 범위를 검증하고 끈 뒤에�
   })
 })
 
-test('훅 명령은 명시적으로 요청할 때만 읽고 저장 확인과 형식을 검사한다', async () => {
+test('hook commands are read only when asked for explicitly, and saving checks the confirmation and the format', async () => {
   const { req } = await rig()
   const h = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'one', pairingCode: 'orca://pair?x' }) })
@@ -147,7 +147,7 @@ test('훅 명령은 명시적으로 요청할 때만 읽고 저장 확인과 형
   expect(saved.headers.get('Cache-Control')).toBe('no-store')
 })
 
-test('프로젝트별 연결과 포크 동기화는 확인과 별도 요청을 요구하고 캐시하지 않는다', async () => {
+test('project connections and fork sync need confirmation and a separate request, and are not cached', async () => {
   const { req } = await rig()
   const h = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
@@ -173,7 +173,7 @@ test('프로젝트별 연결과 포크 동기화는 확인과 별도 요청을 �
   expect((await send('fork-sync', 'POST', { ...sync, confirmed: true, worktree: 'other' })).status).toBe(400)
   expect((await send('fork-sync', 'POST', { ...sync, confirmed: true })).status).toBe(200)
 })
-test('표시 규칙을 캐시하지 않고 허용하지 않은 키와 상대 경로를 거부한다', async () => {
+test('does not cache the display rules, and refuses keys that are not allowed and relative paths', async () => {
   const { req } = await rig()
   const h = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'one', pairingCode: 'orca://pair?x' }) })
@@ -191,7 +191,7 @@ test('표시 규칙을 캐시하지 않고 허용하지 않은 키와 상대 경
   }
 })
 
-test('미리보기를 끄거나 로컬 주소를 요청하면 기기에 전달하지 않고 URL을 기록하지 않는다', async () => {
+test('with previews off or a local address, passes nothing to the device and does not record the URL', async () => {
   const { req, fake, logs } = await rig()
   const host = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'mac', pairingCode: 'orca://pair?x' }) })
@@ -210,7 +210,7 @@ test('미리보기를 끄거나 로컬 주소를 요청하면 기기에 전달�
   expect(logs.join('')).not.toContain('private-query')
 })
 
-test('SSH 설정은 비밀번호와 기기 전용 필드를 거부하고 오류에 주소를 노출하지 않는다', async () => {
+test('SSH settings refuse passwords and device-only fields and do not expose addresses in errors', async () => {
   const { req } = await rig({
     deviceTools: {
       get: async () => ({ page: 'ssh', items: [] }),
@@ -251,7 +251,7 @@ test('SSH 설정은 비밀번호와 기기 전용 필드를 거부하고 오류�
   expect(await r.text()).not.toContain('private.example.test')
 })
 
-test('자동화 등록은 허용한 입력만 전달하고 기기 오류에서 작업 지시문을 숨긴다', async () => {
+test('registering an automation passes on only allowed input and hides the instructions in device errors', async () => {
   const { req } = await rig({
     deviceTools: {
       get: async () => ({ page: 'automations', items: [] }),
@@ -301,7 +301,7 @@ test('자동화 등록은 허용한 입력만 전달하고 기기 오류에서 �
   expect(await response.text()).not.toContain('sensitive request')
 })
 
-test('받아쓰기 설정은 알 수 없는 값과 잘못된 키를 거부한다', async () => {
+test('dictation settings refuse unknown values and wrong keys', async () => {
   const { req } = await rig()
   const h = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })

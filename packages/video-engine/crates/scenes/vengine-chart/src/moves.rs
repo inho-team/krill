@@ -9,11 +9,11 @@ use crate::paint::stroke_rect;
 use crate::ready::Ready;
 use crate::{CELL_GAP, DIMMED, icon};
 
-/// 칸마다 출발이 늦어지는 간격(초)
+/// How much later each next cell departs (seconds)
 const STAGGER: f32 = 0.02;
-/// 이동 시간 기본값(초)
+/// Default move time (seconds)
 const DUR: f32 = 1.2;
-/// moves 최대 개수
+/// Maximum number of moves
 const MAX_MOVES: usize = 8;
 
 #[derive(Deserialize)]
@@ -28,7 +28,7 @@ struct MoveSpec {
     dur: Option<f64>,
 }
 
-/// 무리 하나: (label, 칸 수, 빈 칸 무리인지)
+/// One group: (label, number of cells, whether it is a group of empty cells)
 pub(crate) struct Group {
     pub(crate) label: String,
     pub(crate) count: usize,
@@ -37,14 +37,14 @@ pub(crate) struct Group {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Dest {
-    /// 빈 무리(무리 번호)
+    /// Empty group (group number)
     Group(usize),
-    /// 화면 비율 상자 x, y, w, h
+    /// Box in screen ratios x, y, w, h
     Box(f32, f32, f32, f32),
     Scatter,
 }
 
-/// 읽고 검사한 이동 하나(시각은 아직 참조)
+/// One move that was read and checked (times are still references)
 pub(crate) struct Parsed {
     pub(crate) from: usize,
     pub(crate) from_off: usize,
@@ -55,13 +55,13 @@ pub(crate) struct Parsed {
     pub(crate) dur: f32,
 }
 
-/// 시각까지 푼 이동 하나
+/// One move with its times resolved
 pub(crate) struct MoveReady {
-    /// 출발 무리 번호와, 그 무리 안에서 옮기는 칸 묶음의 시작 칸(무리의 끝쪽 칸부터 옮긴다)
+    /// Number of the departing group, and the first cell of the block of cells to move within that group (cells move from the end of the group first)
     pub(crate) from: usize,
     pub(crate) from_off: usize,
     pub(crate) n: usize,
-    /// 목표(빈 무리나 같은 상자) 안에서 채우기 시작하는 칸
+    /// Cell at which filling starts within the target (an empty group or the same box)
     pub(crate) slot_off: usize,
     pub(crate) to: Dest,
     pub(crate) at: f32,
@@ -84,14 +84,14 @@ pub(crate) fn groups_of(body: &Value) -> Vec<Group> {
         .collect()
 }
 
-/// `moves` 값을 읽고 검사한다. `groups`가 비어 있으면(data_file) 무리에 관한 검사는 prepare로 미룬다.
+/// Reads and checks the `moves` value. When `groups` is empty (data_file), checks about groups are left to prepare.
 pub(crate) fn parse(v: &Value, groups: &[Group]) -> Result<Vec<Parsed>, Vec<String>> {
     let Some(arr) = v.as_array() else {
-        return Err(vec!["moves는 배열이어야 한다".into()]);
+        return Err(vec!["moves must be an array".into()]);
     };
     if arr.is_empty() || arr.len() > MAX_MOVES {
         return Err(vec![format!(
-            "moves는 1~{MAX_MOVES}개여야 한다 (현재 {}개)",
+            "moves must have 1 to {MAX_MOVES} entries (now {})",
             arr.len()
         )]);
     }
@@ -107,7 +107,7 @@ pub(crate) fn parse(v: &Value, groups: &[Group]) -> Result<Vec<Parsed>, Vec<Stri
         let spec: MoveSpec = match serde_json::from_value(m.clone()) {
             Ok(s) => s,
             Err(e) => {
-                errs.push(format!("moves[{i}]: 형식 오류: {e}"));
+                errs.push(format!("moves[{i}]: invalid format: {e}"));
                 continue;
             }
         };
@@ -117,24 +117,24 @@ pub(crate) fn parse(v: &Value, groups: &[Group]) -> Result<Vec<Parsed>, Vec<Stri
             Some(x) => match x.as_u64().filter(|n| *n >= 1) {
                 Some(n) => Some(n as usize),
                 None => {
-                    errs.push(format!("moves[{i}]: n은 1 이상의 정수여야 한다"));
+                    errs.push(format!("moves[{i}]: n must be an integer of at least 1"));
                     None
                 }
             },
         };
         let dur = spec.dur.unwrap_or(DUR as f64);
         if !(0.1..=3600.0).contains(&dur) {
-            errs.push(format!("moves[{i}]: dur의 범위는 0.1초부터 3600초까지다"));
+            errs.push(format!("moves[{i}]: dur must be from 0.1 to 3600 seconds"));
         }
         let to_box = |o: &serde_json::Map<String, Value>| -> Result<Dest, String> {
             let g = |k: &str| o.get(k).and_then(Value::as_f64).filter(|x| x.is_finite());
             let (Some(x), Some(y), Some(w), Some(h)) = (g("x"), g("y"), g("w"), g("h")) else {
                 return Err(format!(
-                    "moves[{i}]: to 상자는 x·y·w·h 숫자(0–1 화면 비율)가 모두 있어야 한다"
+                    "moves[{i}]: a to box needs all of the numbers x, y, w and h (screen ratios 0–1)"
                 ));
             };
             if o.len() != 4 {
-                return Err(format!("moves[{i}]: to 상자에는 x·y·w·h만 쓴다"));
+                return Err(format!("moves[{i}]: a to box takes only x, y, w and h"));
             }
             if x < 0.0
                 || y < 0.0
@@ -144,7 +144,7 @@ pub(crate) fn parse(v: &Value, groups: &[Group]) -> Result<Vec<Parsed>, Vec<Stri
                 || y + h > 1.0 + 1e-6
             {
                 return Err(format!(
-                    "moves[{i}]: to 상자는 화면 안(0 ≤ x, y, x+w ≤ 1, y+h ≤ 1, w·h > 0)이어야 한다"
+                    "moves[{i}]: the to box must be inside the screen (0 ≤ x, y, x+w ≤ 1, y+h ≤ 1, w and h > 0)"
                 ));
             }
             Ok(Dest::Box(x as f32, y as f32, w as f32, h as f32))
@@ -159,7 +159,7 @@ pub(crate) fn parse(v: &Value, groups: &[Group]) -> Result<Vec<Parsed>, Vec<Stri
                 Err(e) => errs.push(e),
             },
             _ => errs.push(format!(
-                "moves[{i}]: to는 무리 label, 상자 {{x,y,w,h}}, \"scatter\" 중 하나여야 한다"
+                "moves[{i}]: to must be one of a group label, a box {{x,y,w,h}} or \"scatter\""
             )),
         }
         if groups.is_empty() {
@@ -167,14 +167,14 @@ pub(crate) fn parse(v: &Value, groups: &[Group]) -> Result<Vec<Parsed>, Vec<Stri
         }
         let Some(from) = groups.iter().position(|g| g.label == spec.from) else {
             errs.push(format!(
-                "moves[{i}]: from \"{}\"에 해당하는 무리 label이 없다",
+                "moves[{i}]: from \"{}\": no group has this label",
                 spec.from
             ));
             continue;
         };
         if groups[from].empty {
             errs.push(format!(
-                "moves[{i}]: from \"{}\"은 empty 무리라 옮길 칸이 없다",
+                "moves[{i}]: from \"{}\" is an empty group, so it has no cells to move",
                 spec.from
             ));
         }
@@ -182,16 +182,14 @@ pub(crate) fn parse(v: &Value, groups: &[Group]) -> Result<Vec<Parsed>, Vec<Stri
         let mut slots = None;
         if let Some(l) = to_label {
             match groups.iter().position(|g| g.label == l) {
-                None => errs.push(format!(
-                    "moves[{i}]: to \"{l}\"에 해당하는 무리 label이 없다"
-                )),
+                None => errs.push(format!("moves[{i}]: to \"{l}\": no group has this label")),
                 Some(t) if !groups[t].empty => errs.push(format!(
-                    "moves[{i}]: to \"{l}\"는 empty: true(테두리만) 무리여야 한다"
+                    "moves[{i}]: to \"{l}\" must be a group with empty: true (outline only)"
                 )),
                 Some(t) => {
                     if n > free[t] {
                         errs.push(format!(
-                            "moves[{i}]: 옮길 칸 {n}개가 목표 빈 칸 {}개보다 많다",
+                            "moves[{i}]: {n} cells to move is more than the {} empty cells of the target",
                             free[t]
                         ));
                     }
@@ -202,7 +200,7 @@ pub(crate) fn parse(v: &Value, groups: &[Group]) -> Result<Vec<Parsed>, Vec<Stri
         }
         if n == 0 || n > remaining[from] {
             errs.push(format!(
-                "moves[{i}]: 옮길 칸 {n}개가 \"{}\"의 남은 칸 {}개와 맞지 않다",
+                "moves[{i}]: {n} cells to move does not fit \"{}\", which has {} cells left",
                 spec.from, remaining[from]
             ));
         }
@@ -237,21 +235,21 @@ pub(crate) fn parse(v: &Value, groups: &[Group]) -> Result<Vec<Parsed>, Vec<Stri
     if errs.is_empty() { Ok(out) } else { Err(errs) }
 }
 
-/// `validate_body`가 부르는 검사. moves가 없으면 아무것도 하지 않는다.
+/// Check called by `validate_body`. Does nothing without moves.
 pub(crate) fn validate(body: &Value) -> Vec<String> {
     let Some(mv) = body.get("moves") else {
         return Vec::new();
     };
     let ty = body["type"].as_str().unwrap_or("");
     if ty != "waffle" {
-        return vec![format!("moves는 waffle에서만 쓴다 (현재 type: {ty})")];
+        return vec![format!("moves is only for waffle (type here: {ty})")];
     }
     if body.get("mask").is_some()
         || body.get("layout").is_some_and(|l| l != "grid")
         || body.get("transfer").is_some()
     {
         return vec![
-            "moves는 격자 waffle에서만 쓴다(layout·mask·transfer와 함께 쓰지 않는다)".into(),
+            "moves is only for a grid waffle (not together with layout, mask or transfer)".into(),
         ];
     }
     match parse(mv, &groups_of(body)) {
@@ -260,7 +258,7 @@ pub(crate) fn validate(body: &Value) -> Vec<String> {
     }
 }
 
-/// 한 칸의 움직임 진행도(0 = 아직 출발 전, 1 = 도착). 칸 순번마다 출발이 조금씩 늦고, 이동은 모두 `at + dur` 안에 끝난다.
+/// Progress of one cell's movement (0 = not departed yet, 1 = arrived). Each next cell departs a little later, and every move ends within `at + dur`.
 fn raw(m: &MoveReady, rank: usize, t: f32) -> f32 {
     let max_delay = ((m.n.saturating_sub(1)) as f32 * STAGGER).min(m.dur * 0.5);
     let delay = (rank as f32 * STAGGER).min(max_delay);
@@ -268,7 +266,7 @@ fn raw(m: &MoveReady, rank: usize, t: f32) -> f32 {
     prog(t, m.at + delay, m.at + delay + travel)
 }
 
-/// 칸 순번과 이동 번호에서 만드는 고정 씨앗(무작위 없음)
+/// Fixed seed made from the cell order and the move number (no randomness)
 fn seed(k: usize, mi: usize) -> u32 {
     let mut h = (k as u32).wrapping_mul(0x9E37_79B1) ^ (mi as u32 + 1).wrapping_mul(0x85EB_CA6B);
     h ^= h >> 15;
@@ -276,13 +274,13 @@ fn seed(k: usize, mi: usize) -> u32 {
     h ^ (h >> 12)
 }
 
-/// 한 프레임의 칸 이동 상태
+/// State of the cell moves in one frame
 pub(crate) struct Anim<'a> {
     r: &'a Ready,
     t: f32,
-    /// 무리별 첫 칸 번호
+    /// Number of the first cell of each group
     start: Vec<usize>,
-    /// 칸 번호 → (이동 번호, 묶음 안 순번): 떠나는 칸, 채워지는 빈 칸
+    /// Cell number → (move number, order within the block): departing cells, empty cells being filled
     leave: Vec<Option<(usize, usize)>>,
     fill: Vec<Option<(usize, usize)>>,
 }
@@ -321,7 +319,7 @@ impl<'a> Anim<'a> {
         raw(&self.r.moves[mi], rank, self.t)
     }
 
-    /// 이 칸이 이미 떠났는가(제자리에 그리지 않는다)
+    /// Whether this cell has already left (it is not drawn in its place)
     pub(crate) fn vacated(&self, k: usize) -> bool {
         self.leave
             .get(k)
@@ -330,7 +328,7 @@ impl<'a> Anim<'a> {
             .is_some_and(|(mi, rk)| self.u(mi, rk) > 0.0)
     }
 
-    /// 빈 칸 테두리가 옮겨 온 칸으로 대체됐는가
+    /// Whether the outline of an empty cell has been replaced by a cell that moved in
     pub(crate) fn filled(&self, k: usize) -> bool {
         self.fill
             .get(k)
@@ -339,7 +337,7 @@ impl<'a> Anim<'a> {
             .is_some_and(|(mi, rk)| self.u(mi, rk) >= 1.0)
     }
 
-    /// 목표 상자의 테두리(칸 아래에 깐다)
+    /// Outline of the target box (drawn under the cells)
     pub(crate) fn draw_boxes(&self, pm: &mut Pixmap, ctx: &DrawCtx, g: &Geo) {
         let (w, h) = (ctx.size.0 as f32, ctx.size.1 as f32);
         for m in &self.r.moves {
@@ -358,7 +356,7 @@ impl<'a> Anim<'a> {
         }
     }
 
-    /// 움직이는 칸과 도착한 칸
+    /// Moving cells and arrived cells
     pub(crate) fn draw_cells(
         &self,
         pm: &mut Pixmap,

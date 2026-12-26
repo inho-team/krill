@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 test('음성 받아쓰기 기기 설정과 브라우저별 마이크를 관리한다', async ({ page }) => {
   await page.addInitScript(() =>
@@ -102,6 +103,7 @@ test('받아쓰기 개인 사전과 프로젝트 사전을 구분하고 한국�
 
 test('에이전트 단축키를 여러 개 지정하고 탭 번호와 충돌을 확인한다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
+  await closeChannelTab(page)
   await page.locator('[data-terminal-id="t1"]').click()
   await page.locator('[data-terminal-id="t2"]').click()
   const tabs = page.locator('[data-tab]')

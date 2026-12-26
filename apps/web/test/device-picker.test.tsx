@@ -51,7 +51,7 @@ test('groups by platform with state', async () => {
   expect(within(ios).getByRole('button', { name: /iPhone 17/ }).textContent).toContain('Booted')
   expect(within(ios).getByRole('button', { name: /iPad Air/ }).textContent).toContain('Shut down')
   expect(within(android).getByRole('button', { name: /Pixel_8/ }).textContent).toContain('Shut down')
-  // 고르면 기기 탭이 열리고 고르기가 닫힌다.
+  // Choosing one opens a device tab and closes the picker.
   await act(async () => {
     fireEvent.click(within(ios).getByRole('button', { name: /iPhone 17/ }))
   })
@@ -71,7 +71,7 @@ const open = async (store: ReturnType<typeof setup>['store']) => {
   await flush()
 }
 
-test('다른 기기의 워크트리를 골라도 이 컴퓨터의 기기만 보인다', async () => {
+test('shows only devices of this computer even when a worktree on another device is selected', async () => {
   const { fake, store } = setup()
   await flush()
   store.selectWorktree({ hostId: 'h2', worktreeId: 'wt-main' })
@@ -81,7 +81,7 @@ test('다른 기기의 워크트리를 골라도 이 컴퓨터의 기기만 보�
   expect(screen.queryByText('Mac mini')).toBeNull()
 })
 
-test('Android SDK가 없으면 설치 안내와 공식 다운로드를, iOS는 orca가 준 까닭을 보인다', async () => {
+test('without the Android SDK, shows install guidance and the official download; for iOS, the reason given by orca', async () => {
   const { fake, store } = setup()
   fake.deviceLists.h1 = {
     devices: [],
@@ -97,7 +97,7 @@ test('Android SDK가 없으면 설치 안내와 공식 다운로드를, iOS는 o
   expect(link.getAttribute('href')).toBe('https://developer.android.com/studio')
 })
 
-test('이 컴퓨터의 orca가 연결되지 않았으면 다른 기기를 묻지 않고 알린다', async () => {
+test('when orca on this computer is not connected, says so without asking another device', async () => {
   const fake = fakeClient({ hosts: [connectedHost({ id: 'h2', name: 'Mac mini', isLocal: false })] })
   const store = createPitterStore(fake.client)
   store.start()
@@ -107,7 +107,7 @@ test('이 컴퓨터의 orca가 연결되지 않았으면 다른 기기를 묻지
   expect(fake.deviceCalls).toEqual([])
 })
 
-test('Windows 앱의 + 메뉴에는 새 시뮬레이터가 없다', async () => {
+test('the + menu of the Windows app has no new simulator', async () => {
   const { store } = setup()
   vi.stubGlobal('pitter', { platform: 'win32' })
   render(
@@ -143,7 +143,7 @@ test('New simulator in the + menu opens the picker (ko)', async () => {
   expect(screen.getByRole('tab', { name: /iPhone 17/ })).toBeTruthy()
 })
 
-test('이 Mac의 연결이 끊기면 이전 기기 목록을 숨긴다', async () => {
+test('hides the earlier device list when the connection of this Mac drops', async () => {
   const { fake, store } = setup()
   await flush()
   render(
@@ -157,7 +157,7 @@ test('이 Mac의 연결이 끊기면 이전 기기 목록을 숨긴다', async (
   expect(screen.queryByRole('button', { name: /iPhone 17/ })).toBeNull()
 })
 
-test('검색은 낱말마다 이름과 OS에서 찾고, 쓴 기기를 앞에 두고 열 수 없는 기기를 끝에 둔다', () => {
+test('search matches every word in the name and OS, puts used devices first and ones that cannot be opened last', () => {
   const d = (id: string, o: Partial<EmulatorDeviceSummary> = {}): EmulatorDeviceSummary => ({
     hostId: 'h',
     id,
@@ -168,17 +168,17 @@ test('검색은 낱말마다 이름과 OS에서 찾고, 쓴 기기를 앞에 두
   })
   const all = [
     d('iPad', { os: 'iOS 26.1' }),
-    d('iPhone 옛것', { unavailable: '' }),
+    d('iPhone old', { unavailable: '' }),
     d('iPhone 17', { os: 'iOS 27.2', lastUsedAt: '2026-12-01' }),
     d('iPhone 18', { os: 'iOS 27.2', lastUsedAt: '2026-12-20' }),
-    d('iPhone 켜는 중', { state: 'booting' }),
+    d('iPhone booting', { state: 'booting' }),
   ]
   const ids = (g: EmulatorDeviceSummary[]) => g.map((x) => x.id)
   const g = groupDevices(all)
   expect([ids(g.used), ids(g.other), ids(g.unavailable)]).toEqual([
-    ['iPhone 켜는 중', 'iPhone 18', 'iPhone 17'],
+    ['iPhone booting', 'iPhone 18', 'iPhone 17'],
     ['iPad'],
-    ['iPhone 옛것'],
+    ['iPhone old'],
   ])
   expect(ids(searchDevices(all, ' 27.2  iphone '))).toEqual(['iPhone 17', 'iPhone 18'])
   expect(searchDevices(all, '')).toHaveLength(5)

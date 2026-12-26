@@ -32,7 +32,7 @@ struct Vertex {
     @location(5) uv:vec2<f32>,
 };
 struct Pixel {
-    // 비치는 부품은 깊이를 먼저 그린 뒤 같은 깊이에 색을 칠한다. 두 번의 위치가 꼭 같아야 한다.
+    // See-through parts draw depth first and then color at the same depth. Both passes must give exactly the same position.
     @invariant @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) normal: vec3<f32>,

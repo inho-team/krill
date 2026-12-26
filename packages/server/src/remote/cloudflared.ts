@@ -1,13 +1,13 @@
-// Cloudflare Tunnel 실행기. 원격 관리 터널(토큰 방식)을 `cloudflared tunnel run`으로 띄운다.
-// 토큰은 TUNNEL_TOKEN 환경 변수로만 넘겨 프로세스 목록에 드러나지 않게 한다(Cloudflare 문서).
-// 연결 상태는 --metrics 서버의 /ready(활성 연결이 있을 때만 200)로 본다.
+// Runs Cloudflare Tunnel. Starts a remotely managed tunnel (token method) with `cloudflared tunnel run`.
+// The token is passed only in the TUNNEL_TOKEN environment variable so it does not show in the process list (Cloudflare docs).
+// The connection state comes from /ready on the --metrics server (200 only while there is an active connection).
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 
 export type CloudflaredState = 'off' | 'missing' | 'starting' | 'ok' | 'error'
 export type Cloudflared = {
-  /** 토큰으로 띄운다. 이미 떠 있으면 내리고 새 토큰으로 다시 띄운다. */
+  /** Starts with a token. If already running, takes it down and starts again with the new token. */
   start(token: string): void
   stop(): Promise<void>
   status(): { state: CloudflaredState; error?: string }
@@ -19,7 +19,7 @@ export function systemCloudflaredBin(): string | null {
   return CANDIDATES.find((p) => existsSync(p)) ?? null
 }
 
-/** 명령이 cloudflared인 프로세스만 확인해 끝낸다(pid 재사용으로 다른 프로세스를 죽이지 않게). */
+/** Ends the process only after checking that its command is cloudflared (so a reused pid does not kill another process). */
 async function reapOrphan(pidFile: string, log: (line: string) => void): Promise<void> {
   let pid: number
   try {
@@ -32,13 +32,13 @@ async function reapOrphan(pidFile: string, log: (line: string) => void): Promise
     execFile('ps', ['-p', String(pid), '-o', 'command='], (err, out) => resolve(err ? '' : out.trim())),
   )
   if (!/cloudflared/.test(command) || !/\btunnel\b/.test(command)) return
-  log(`앞 실행이 남긴 cloudflared(pid ${pid})를 끝낸다`)
+  log(`ending cloudflared left by the previous run (pid ${pid})`)
   try {
     process.kill(pid, 'SIGTERM')
   } catch {
     return
   }
-  // 끝날 때까지 최대 5초 기다린다.
+  // Wait up to 5 seconds for it to end.
   for (let i = 0; i < 50; i++) {
     try {
       process.kill(pid, 0)
@@ -65,9 +65,9 @@ export function createCloudflared(opts: {
   log(line: string): void
   env?: NodeJS.ProcessEnv
   pollMs?: number
-  /** 다시 띄우기 간격(밀리초). 마지막 값에서 멈춘다. */
+  /** Restart intervals (ms). Stays at the last value. */
   backoffMs?: number[]
-  /** 띄운 cloudflared의 pid를 적어 두는 파일. Pitter가 죽은 뒤 다음 실행이 고아를 끝낸다. */
+  /** File that records the pid of the started cloudflared. If Pitter dies, the next run ends the orphan. */
   pidFile?: string
 }): Cloudflared {
   const pollMs = opts.pollMs ?? 2000
@@ -79,7 +79,7 @@ export function createCloudflared(opts: {
   let poll: NodeJS.Timeout | undefined
   let retry: NodeJS.Timeout | undefined
   let attempt = 0
-  // 세대: stop·start가 앞 실행의 늦은 콜백을 무시하게 한다.
+  // Generation: lets stop and start ignore late callbacks of the previous run.
   let gen = 0
 
   const clear = () => {
@@ -114,10 +114,10 @@ export function createCloudflared(opts: {
     let lastErr = ''
     c.stderr?.setEncoding('utf8')
     c.stderr?.on('data', (d: string) => {
-      // cloudflared는 토큰을 로그에 쓰지 않는다. 끝날 때 이유로 보일 마지막 줄을 남긴다.
+      // cloudflared does not write the token to its log. Keep the last line to show as the reason when it ends.
       for (const line of d.split('\n')) if (line.trim()) lastErr = line.trim().slice(0, 200)
     })
-    // 실행하지 못하면(ENOENT·EACCES) exit 없이 error만 온다. 끝난 것과 같이 다룬다(한 번만).
+    // If it cannot run (ENOENT, EACCES), only error arrives, without exit. Treat it like an end (once).
     let ended = false
     const ended_ = (why: string) => {
       if (ended || my !== gen) return
@@ -129,17 +129,17 @@ export function createCloudflared(opts: {
       if (child === c) child = undefined
       const wait = backoff[Math.min(attempt, backoff.length - 1)]!
       attempt++
-      opts.log(`cloudflared 종료(${why}), ${Math.round(wait / 1000)}초 뒤 다시 시작`)
+      opts.log(`cloudflared exited (${why}), restarting in ${Math.round(wait / 1000)} seconds`)
       retry = setTimeout(() => run(my), wait)
     }
     c.once('error', (e) => ended_(e.message))
-    c.once('exit', (code, signal) => ended_(lastErr || `cloudflared가 끝났다(${signal ?? code})`))
+    c.once('exit', (code, signal) => ended_(lastErr || `cloudflared ended (${signal ?? code})`))
     poll = setInterval(() => {
       fetch(`http://127.0.0.1:${port}/ready`, { signal: AbortSignal.timeout(1000) })
         .then((r) => {
           if (my !== gen || child !== c) return
           if (r.ok) {
-            if (state !== 'ok') opts.log('cloudflared 연결됨')
+            if (state !== 'ok') opts.log('cloudflared connected')
             state = 'ok'
             error = undefined
             attempt = 0
@@ -149,7 +149,7 @@ export function createCloudflared(opts: {
     }, pollMs)
   }
 
-  // launch가 실패해도(빈 포트를 못 찾는 등) 처리되지 않은 rejection을 남기지 않는다.
+  // Even if launch fails (such as finding no free port), leave no unhandled rejection.
   const run = (my: number) => {
     launch(my).catch((e: unknown) => {
       if (my !== gen) return

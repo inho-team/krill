@@ -8,13 +8,13 @@ import { Button, CloseButton, fieldOf } from '../worktree/Frame.js'
 import { useFailureText } from './failure.js'
 import { modeText, sizeText } from './listing.js'
 
-/** 확인하고 한 번 보내는 창. 안 되면 까닭을 보이고 그대로 남는다. */
+/** A dialog that confirms and sends once. On failure, shows the reason and stays open. */
 function Ask(p: {
   title: string
   action: string
   danger?: boolean
   ready: boolean
-  /** 지우기처럼 되돌릴 수 없는 일은 취소가 기본이다. */
+  /** For irreversible actions such as deleting, cancel is the default. */
   cancelFirst?: boolean
   onClose(): void
   onDo(): Promise<void>
@@ -104,7 +104,7 @@ export function NameDialog(p: {
           maxLength={255}
           {...plain}
           onFocus={(e) => {
-            // 확장자는 두고 이름만 골라 둔다.
+            // Selects only the name, leaving out the extension.
             const dot = p.folder ? -1 : p.name.lastIndexOf('.')
             e.target.setSelectionRange(0, dot > 0 ? dot : p.name.length)
           }}
@@ -234,7 +234,7 @@ export function RemoveDialog(p: {
 type Choice = Pick<TransferCreate, 'onConflict' | 'each'>
 const HOW: OnConflict[] = ['skip', 'rename', 'overwrite']
 
-/** 겹치는 이름을 시작하기 전에 한 번에 묻는다. 기본은 건너뛰기라 Enter를 눌러도 덮어쓰지 않는다. */
+/** Asks about all clashing names at once before starting. Skip is the default, so pressing Enter does not overwrite. */
 export function ConflictDialog(p: {
   plan: TransferPlan
   direction: TransferDirection

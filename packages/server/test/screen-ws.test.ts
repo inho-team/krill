@@ -19,10 +19,11 @@ import { startTestServer, TOKEN } from './helpers.js'
 
 const CLICK: ScreenInput = { type: 'pointer', x: 0.5, y: 0.5, buttons: 1, clicks: 1 }
 const SHIFT: ScreenInput = { type: 'key', code: 'ShiftLeft', down: true, mods: 1 }
-/** 기다림이 끝나지 않으면 무엇을 기다렸는지 알린다. vitest의 제한(15초)보다 짧아야 한다. */
-const until = (check: () => boolean) => waitFor(() => check() || Promise.reject(new Error(`기다림: ${check}`)), 12_000)
+/** When a wait does not end, tells what was being waited for. Must be shorter than the limit of vitest (15 seconds). */
+const until = (check: () => boolean) =>
+  waitFor(() => check() || Promise.reject(new Error(`waiting for: ${check}`)), 12_000)
 
-/** 가짜 화면 앱을 붙인 실제 데몬. */
+/** The real daemon with a fake screen app attached. */
 async function daemonWith({ on = true, module = true, pingMs }: { on?: boolean; module?: boolean; pingMs?: number }) {
   const dir = testDir()
   mkdirSync(dir, { mode: 0o700 })
@@ -47,7 +48,7 @@ async function daemonWith({ on = true, module = true, pingMs }: { on?: boolean; 
   return { daemon, launcher, setting, clients, logs, code }
 }
 
-/** Pitter 서버에 기기 하나를 등록하고 그 데몬을 붙인다. */
+/** Registers one device with the Pitter server and attaches its daemon. */
 async function start(opts: Parameters<typeof daemonWith>[0] = {}) {
   const d = await daemonWith(opts)
   const { server, auth, logs } = await startTestServer(
@@ -68,14 +69,14 @@ async function start(opts: Parameters<typeof daemonWith>[0] = {}) {
     expect(r.status).toBeLessThan(300)
     return (await r.json()) as T
   }
-  const { id: hostId } = await api<{ id: string }>('/hosts', 'POST', { name: '시험', pairingCode: 'x' })
+  const { id: hostId } = await api<{ id: string }>('/hosts', 'POST', { name: 'Test', pairingCode: 'x' })
   await api(`/hosts/${hostId}/daemon`, 'PUT', { code: d.code() })
   const url = (host = hostId) =>
     `${server.url.replace('http', 'ws')}/api/v1/screen-ws?host=${encodeURIComponent(host)}&token=${TOKEN}`
   return { ...d, server, api, hostId, url, serverLogs: logs, watch: (host?: string) => watch(url(host), server.url) }
 }
 
-/** 웹 화면 하나. */
+/** One web screen. */
 async function watch(url: string, origin: string, opts: WebSocket.ClientOptions = {}) {
   const ws = new WebSocket(url, { origin, ...opts })
   onTestFinished(() => ws.terminate())
@@ -94,14 +95,14 @@ async function watch(url: string, origin: string, opts: WebSocket.ClientOptions 
     statuses,
     frames,
     closed,
-    /** 설정(kind 2)을 뺀 그림의 수. */
+    /** The number of pictures, not counting settings (kind 2). */
     pictures: () => frames.filter((f) => f[0] !== 2).length,
     send: (m: ScreenInput) => ws.send(JSON.stringify(m)),
     live: () => until(() => statuses.at(-1)?.state === 'live'),
   }
 }
 
-/** screenSocket만 띄운다. `/quick`으로 붙으면 50ms마다 살아 있는지 묻는다. */
+/** Starts only screenSocket. Attached at `/quick`, it is asked every 50 ms whether it is alive. */
 async function bare(open: () => WebSocket | undefined) {
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
   await new Promise((ok) => wss.once('listening', ok))
@@ -114,7 +115,7 @@ async function bare(open: () => WebSocket | undefined) {
   return { wss, watch: (path = '/', opts?: WebSocket.ClientOptions) => watch(url + path, url, opts) }
 }
 
-/** 접속을 받아 놓고 시킬 때까지 답하지 않는 데몬. */
+/** A daemon that accepts the connection but does not answer until told to. */
 async function slowDaemon() {
   const http = createServer()
   const wss = new WebSocketServer({ noServer: true })
@@ -126,7 +127,7 @@ async function slowDaemon() {
       gone: false,
     }
     socket.on('error', () => undefined)
-    // http 서버의 소켓은 상대가 끊으면 end만 온다. 읽지 않으면 그것도 모른다.
+    // A socket of an http server gets only end when the other side disconnects. Without reading, it does not notice that either.
     for (const end of ['end', 'close']) socket.on(end, () => (entry.gone = true))
     socket.resume()
     tries.push(entry)
@@ -141,7 +142,7 @@ async function slowDaemon() {
   return { open, tries }
 }
 
-test('프레임과 상태가 웹까지 오고 입력과 ack가 앱과 데몬에 닿는다', async () => {
+test('frames and state reach the web, and input and ack reach the app and the daemon', async () => {
   const { launcher, watch } = await start()
   const a = await watch()
   await a.live()
@@ -154,7 +155,7 @@ test('프레임과 상태가 웹까지 오고 입력과 ack가 앱과 데몬에 
   a.send(CLICK)
   await until(() => launcher.last.count('pointer') === 1)
   expect(launcher.last.got.find((m) => m.type === 'pointer')).toEqual(CLICK)
-  // ack가 없으면 데몬이 46장에서 멈춘다. 받은 만큼 알리면 키프레임부터 다시 온다.
+  // Without ack the daemon stops at 46 frames. Reporting what was received brings them again from a keyframe.
   launcher.last.frames(...Array.from({ length: 60 }, () => 4 as const))
   await until(() => a.pictures() === 46)
   const asked = launcher.last.count('keyframe')
@@ -164,7 +165,7 @@ test('프레임과 상태가 웹까지 오고 입력과 ack가 앱과 데몬에 
   await until(() => a.pictures() === 47)
 })
 
-test('두 화면이 함께 보다가 한쪽이 ack를 멈춰도 다른 쪽은 계속 받는다', async () => {
+test('when two screens watch together and one stops sending ack, the other keeps receiving', async () => {
   const { launcher, watch } = await start()
   const [a, b] = [await watch(), await watch()]
   for (const w of [a, b]) await w.live()
@@ -181,7 +182,7 @@ test('두 화면이 함께 보다가 한쪽이 ack를 멈춰도 다른 쪽은 �
   expect([a.closed, b.closed]).toEqual([[], []])
 })
 
-test('한쪽이 말없이 끊기면 release가 앱에 닿고 다른 쪽은 계속 받는다', async () => {
+test('when one side drops silently, release reaches the app and the other side keeps receiving', async () => {
   const { launcher, code } = await daemonWith({})
   const store = openStore(mkdtempSync(join(tmpdir(), 'krill-screen-')))
   const links = new DaemonLinks(store, () => undefined)
@@ -207,11 +208,11 @@ test('한쪽이 말없이 끊기면 release가 앱에 닿고 다른 쪽은 계�
   expect(other.closed).toEqual([])
 })
 
-test('데몬의 ping마다 마지막 상태를 다시 보낸다', async () => {
+test('sends the last state again at every ping of the daemon', async () => {
   const { launcher, watch } = await start({ pingMs: 200 })
   const a = await watch()
   await a.live()
-  // 데몬은 같은 상태를 거듭 보내지 않는다.
+  // The daemon does not send the same state repeatedly.
   const before = a.statuses.length
   await until(() => a.statuses.length >= before + 2)
   expect(new Set(a.statuses.slice(before - 1).map((s) => JSON.stringify(s))).size).toBe(1)
@@ -222,7 +223,7 @@ test('데몬의 ping마다 마지막 상태를 다시 보낸다', async () => {
   expect(a.statuses.slice(changed).every((s) => s.canControl === false)).toBe(true)
 })
 
-test('꺼져 있으면 4403, 보는 중에 꺼도 4403', async () => {
+test('4403 when it is off, and 4403 too when turned off while watching', async () => {
   const { setting, watch } = await start({ on: false })
   const off = await watch()
   await until(() => off.closed.length === 1)
@@ -235,20 +236,20 @@ test('꺼져 있으면 4403, 보는 중에 꺼도 4403', async () => {
   expect(a.closed).toEqual([4403])
 })
 
-test('데몬이 없거나 등록이 풀렸으면 4404, 데몬이 꺼지면 1012', async () => {
+test('4404 when there is no daemon or its registration was revoked, 1012 when the daemon goes off', async () => {
   const t = await start()
   const end = async (w: Awaited<ReturnType<typeof watch>>) => {
     await until(() => w.closed.length === 1)
     return w.closed[0]
   }
-  expect(await end(await t.watch('없는 기기'))).toBe(4404)
-  // 데몬 쪽에서 등록을 풀면 보던 화면(4401)과 새 화면(401) 모두 폰 해제로 보이지 않는다.
+  expect(await end(await t.watch('missing device'))).toBe(4404)
+  // Revoking the registration on the daemon side does not look like a revoked phone, neither for a watching screen (4401) nor for a new one (401).
   const a = await t.watch()
   await a.live()
   for (const { id } of t.clients.list()) t.clients.revoke(id)
   expect(await end(a)).toBe(4404)
   expect(await end(await t.watch())).toBe(4404)
-  // 서버 쪽에서 등록을 풀면 보던 화면이 끊기고, 다시 붙으면 4404다.
+  // Revoking the registration on the server side cuts the watching screen, and attaching again gives 4404.
   await t.api(`/hosts/${t.hostId}/daemon`, 'PUT', { code: t.code() })
   const b = await t.watch()
   await b.live()
@@ -264,14 +265,14 @@ test('데몬이 없거나 등록이 풀렸으면 4404, 데몬이 꺼지면 1012'
   expect(t.serverLogs.join('\n')).not.toMatch(/127\.0\.0\.1:\d+\/v1/)
 })
 
-test('화면 모듈이 없는 데몬이면 4404', async () => {
+test('4404 for a daemon without the screen module', async () => {
   const { watch } = await start({ module: false })
   const a = await watch()
   await until(() => a.closed.length === 1)
   expect(a.closed).toEqual([4404])
 })
 
-test('접속을 거절당하면 상태 코드에 맞게 한 번만 닫는다', async () => {
+test('when the connection is refused, closes only once with the matching status code', async () => {
   const { open, tries } = await slowDaemon()
   const { watch } = await bare(open)
   const cases = { 401: 4404, 403: 4403, 404: 4404, 500: 1012, 503: 1012 }
@@ -284,7 +285,7 @@ test('접속을 거절당하면 상태 코드에 맞게 한 번만 닫는다', a
   }
 })
 
-test('데몬에 붙는 중에 웹이 끊기면 그 연결도 남지 않는다', async () => {
+test('when the web side drops while attaching to the daemon, that connection does not stay either', async () => {
   const { open, tries } = await slowDaemon()
   const { wss, watch } = await bare(open)
   const a = await watch()
@@ -293,13 +294,13 @@ test('데몬에 붙는 중에 웹이 끊기면 그 연결도 남지 않는다', 
   await until(() => tries[0]!.gone && wss.clients.size === 0)
 })
 
-test('붙기 전의 입력은 버리고, 받은 상태가 없으면 ping에 아무것도 보내지 않는다', async () => {
+test('drops input from before attaching, and sends nothing on ping when no state was received', async () => {
   const { open, tries } = await slowDaemon()
   const { watch } = await bare(open)
   const a = await watch()
   await until(() => tries.length === 1)
   a.send(SHIFT)
-  // 앞서 보낸 입력을 서버가 읽었는지 pong으로 안다.
+  // A pong tells whether the server has read the input sent before.
   await new Promise((ok) => {
     a.ws.once('pong', ok)
     a.ws.ping()
@@ -319,7 +320,7 @@ test('붙기 전의 입력은 버리고, 받은 상태가 없으면 ping에 아�
   expect(got).toEqual([CLICK])
 })
 
-test('폰 기기를 해제하면 4401로 끊기고 그 뒤의 입력은 앱에 닿지 않는다', async () => {
+test('revoking a phone cuts it with 4401, and later input does not reach the app', async () => {
   const t = await start()
   const { port } = await t.api<RemoteStatus>('/remote', 'PATCH', { enabled: true })
   const ext = `http://127.0.0.1:${port}`
@@ -327,7 +328,7 @@ test('폰 기기를 해제하면 4401로 끊기고 그 뒤의 입력은 앱에 �
   const paired = await fetch(`${ext}/api/v1/pair`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code, name: '시험 폰' }),
+    body: JSON.stringify({ code, name: 'Test phone' }),
   })
   const cookie = (paired.headers.get('set-cookie') ?? '').split(';')[0]!
   const phone = await watch(`ws://127.0.0.1:${port}/api/v1/screen-ws?host=${t.hostId}`, ext, { headers: { cookie } })
@@ -335,7 +336,7 @@ test('폰 기기를 해제하면 4401로 끊기고 그 뒤의 입력은 앱에 �
   phone.send(SHIFT)
   await until(() => t.launcher.last.count('key') === 1)
   const [device] = await t.api<{ id: string }[]>('/devices', 'GET')
-  // 닫기에 답하지 않는 폰. 서버가 1초 뒤 끊는 타이머도 막아, 데몬 연결을 바로 끊을 때만 release가 온다.
+  // A phone that does not answer the close. The timer that cuts it after 1 second is blocked too, so release comes only when the daemon connection is cut at once.
   phone.ws.pause()
   const real = globalThis.setTimeout
   const held = vi
@@ -354,13 +355,13 @@ test('폰 기기를 해제하면 4401로 끊기고 그 뒤의 입력은 앱에 �
   expect(t.launcher.last.count('pointer')).toBe(0)
 })
 
-test('토큰이 없으면 401, 다른 출처면 403', async () => {
+test('401 without a token, 403 from another origin', async () => {
   const { server, launcher, url } = await start()
   const refused = (target: string, origin: string) =>
     new Promise<number>((ok, fail) => {
       const ws = new WebSocket(target, { origin })
       ws.on('unexpected-response', (_q, r) => ok(r.statusCode!))
-        .on('open', () => fail(new Error('열렸다')))
+        .on('open', () => fail(new Error('it opened')))
         .on('error', () => undefined)
     })
   expect(await refused(url().replace(TOKEN, ''), server.url)).toBe(401)
@@ -368,11 +369,11 @@ test('토큰이 없으면 401, 다른 출처면 403', async () => {
   expect(launcher.starts).toBe(0)
 })
 
-test('모르는 입력은 버리고 로그에 남기지 않는다', async () => {
+test('drops unknown input and leaves nothing in the logs', async () => {
   const { launcher, logs, serverLogs, watch } = await start()
   const a = await watch()
   await a.live()
-  const secret = '비밀글자'
+  const secret = 'secret-text'
   for (const bad of [
     `{${secret}`,
     'null',
@@ -380,7 +381,7 @@ test('모르는 입력은 버리고 로그에 남기지 않는다', async () => 
     JSON.stringify({ ...SHIFT, code: secret.repeat(9) }),
   ])
     a.ws.send(bad)
-  a.ws.send(Buffer.from(JSON.stringify(SHIFT))) // 바이너리 입력은 없다
+  a.ws.send(Buffer.from(JSON.stringify(SHIFT))) // there is no binary input
   a.send(CLICK)
   await until(() => launcher.last.count('pointer') === 1)
   expect(launcher.last.got).toEqual([{ type: 'start' }, CLICK])
@@ -388,7 +389,7 @@ test('모르는 입력은 버리고 로그에 남기지 않는다', async () => 
   expect([...logs, ...serverLogs].join('\n')).not.toContain(secret)
 })
 
-test('너무 큰 입력은 그 화면만 끊고 서버는 계속 돈다', async () => {
+test('input that is too large cuts only that screen, and the server keeps running', async () => {
   const { launcher, watch } = await start()
   const [a, b] = [await watch(), await watch()]
   for (const w of [a, b]) await w.live()

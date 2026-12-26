@@ -7,9 +7,9 @@ use vengine_text::{Align, Layout, TextEngine, Weight};
 use crate::prep::{FADE_IN, Prep, resolve};
 use crate::spec::{TYPE_CPS, px52, search_w};
 
-/// 지우는 속도(치는 속도의 배수)
+/// Erasing speed (multiple of the typing speed)
 const ERASE: f32 = 2.0;
-/// 검색창은 테마와 관계없이 밝은 바탕에 어두운 글자다.
+/// The search box has dark text on a bright background regardless of the theme.
 const FACE: [u8; 4] = [0xFF, 0xFF, 0xFF, 255];
 const EDGE: [u8; 4] = [0xC4, 0xC9, 0xD1, 255];
 const INK: [u8; 4] = [0x1F, 0x29, 0x37, 255];
@@ -26,7 +26,7 @@ pub(crate) struct NextSpec {
 #[serde(deny_unknown_fields)]
 pub(crate) struct SearchSpec {
     pub(crate) text: String,
-    /// `at`부터 앞 검색어를 지우고 이어서 치는 검색어
+    /// Search text typed next, after erasing the previous one from `at`
     #[serde(default)]
     pub(crate) next: Option<NextSpec>,
     pub(crate) x: f32,
@@ -47,13 +47,13 @@ pub(crate) struct SearchSpec {
 pub(crate) fn errors(s: &SearchSpec) -> Vec<String> {
     let mut out = Vec::new();
     if s.text.trim().is_empty() {
-        out.push("text가 비어 있습니다".into());
+        out.push("text is empty".into());
     }
     if s.next.as_ref().is_some_and(|n| n.text.trim().is_empty()) {
-        out.push("next.text가 비어 있습니다".into());
+        out.push("next.text is empty".into());
     }
     if !(s.w > 0.0 && s.w <= 1.0) {
-        out.push(format!("w {}는 0보다 크고 1 이하여야 합니다", s.w));
+        out.push(format!("w {} must be greater than 0 and at most 1", s.w));
     }
     out
 }
@@ -64,9 +64,9 @@ pub(crate) struct Search {
     w: f32,
     px: f32,
     cps: f32,
-    /// 첫 글자를 치기 시작하는 시각
+    /// Time when the first character starts to be typed
     start: f32,
-    /// `[n]`은 앞 n글자
+    /// `[n]` is the first n characters
     first: Vec<Layout>,
     next: Option<(f32, Vec<Layout>)>,
 }
@@ -94,7 +94,7 @@ impl Search {
             let width = all.last().map_or(0.0, |l| l.width);
             if width > room {
                 return Err(format!(
-                    "검색어 \"{text}\"({width:.0}px)가 검색창 안쪽 폭({room:.0}px)을 넘는다. w를 키우거나 px·글자 수를 줄인다"
+                    "search text \"{text}\" ({width:.0}px) is wider than the inner width of the search box ({room:.0}px). Increase w or reduce px or the text length"
                 ));
             }
             Ok(all)
@@ -107,7 +107,7 @@ impl Search {
                 let (t, _) = resolve(p.tl, &n.at, None)?;
                 if t < typed {
                     return Err(format!(
-                        "next.at({t:.2}초)은 앞 검색어를 다 친 시각({typed:.2}초) 뒤여야 한다"
+                        "next.at ({t:.2}s) must come after the previous search text is fully typed ({typed:.2}s)"
                     ));
                 }
                 Some((t, prefixes(&n.text)?))
@@ -126,7 +126,7 @@ impl Search {
         })
     }
 
-    /// 시각 `t`에 보이는 글자와, 치거나 지우는 중인지
+    /// The text visible at time `t` and whether it is being typed or erased
     fn state(&self, t: f32) -> (&Layout, bool) {
         let count = |from: f32, cps: f32| ((t - from) * cps + 1e-3).floor().max(0.0) as usize;
         let typing = |list: &'_ [Layout], n: usize| (n.min(list.len() - 1), n < list.len() - 1);
@@ -219,7 +219,7 @@ impl Search {
     }
 }
 
-/// 검색창 왼쪽 끝에서 글자까지(돋보기 자리)
+/// From the left edge of the search box to the text (space for the magnifier)
 fn text_left(px: f32) -> f32 {
     px * 2.0
 }

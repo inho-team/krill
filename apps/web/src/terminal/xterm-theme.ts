@@ -1,7 +1,7 @@
 import { terminalPalettes, type PitterSettings, type TerminalColors } from '@pitter/protocol'
 import type { ITheme } from '@xterm/xterm'
 
-// Orca의 기본 ANSI 팔레트를 사용한다. 원본 커밋과 라이선스는 NOTICE.md에 있다.
+// Uses Orca's default ANSI palette. The source commit and license are in NOTICE.md.
 const themes = {
   'Ghostty Default Style Dark': {
     background: '#282c34',
@@ -75,7 +75,7 @@ export function renderTheme(el: Element, palette: ReturnType<typeof terminalPale
     theme.cursor += Math.round((cursorOpacity * 255) / 100)
       .toString(16)
       .padStart(2, '0')
-  // 바깥 여백과 본문에 배경색을 두 번 칠하지 않는다.
+  // Avoids painting the background color twice on the outer margin and the body.
   if (backgroundOpacity < 100 && theme.background) theme.background = theme.background.slice(0, 7) + '00'
   return theme
 }

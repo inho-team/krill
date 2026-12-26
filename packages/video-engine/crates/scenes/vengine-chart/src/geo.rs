@@ -9,7 +9,7 @@ use crate::{
     PLOT_BOTTOM, PLOT_TOP, TALL_CENTER_Y, TALL_TITLE_Y, TILE_GAP, TILE_MAX_H, TITLE_GAP, TITLE_Y,
 };
 
-/// 제목 첫 줄의 위 y
+/// Top y of the first title line
 pub(crate) fn title_y(g: &Geo, size: (u32, u32)) -> f32 {
     if g.tall {
         size.1 as f32 * TALL_TITLE_Y
@@ -18,7 +18,7 @@ pub(crate) fn title_y(g: &Geo, size: (u32, u32)) -> f32 {
     }
 }
 
-/// 제목·부제(높이 목록 `heads`, 위에서부터)를 뺀 그림 영역. `lead`는 제목 앞에 비우는 높이(빡빡한 캔버스의 출처 줄).
+/// Plot area without the title and subtitle (list of heights `heads`, from the top). `lead` is the height kept free before the title (the credit row on a tight canvas).
 pub(crate) fn plot_geo_h(size: (u32, u32), heads: &[f32], lead: f32, tight: bool) -> Geo {
     let g = Geo::new_fit(size, tight);
     if heads.is_empty() && lead <= 0.0 {
@@ -33,7 +33,7 @@ pub(crate) fn plot_geo_h(size: (u32, u32), heads: &[f32], lead: f32, tight: bool
     g.below(top)
 }
 
-/// 그림 영역 계산에 쓰는 제목·부제 높이(steps가 있으면 모든 단계의 가장 큰 값)
+/// Title and subtitle heights used to compute the plot area (with steps, the largest value of all steps)
 pub(crate) fn heads_h(
     title: &Option<Layout>,
     subtitle: &Option<Layout>,
@@ -63,12 +63,12 @@ pub(crate) fn heads_h(
     }
 }
 
-/// 그릴 때의 그림 영역(prepare의 `pg`와 같은 계산)
+/// Plot area when drawing (same calculation as `pg` in prepare)
 pub(crate) fn geo_of(r: &Ready, size: (u32, u32)) -> Geo {
     plot_geo_h(size, &r.head_h, r.lead, r.tight)
 }
 
-/// 스코어보드 격자: 열·행 수, 타일 폭·높이, 왼쪽 위 타일의 x·y, 타일 사이 간격
+/// Scoreboard grid: columns and rows, tile width and height, x and y of the top left tile, gap between tiles
 pub(crate) struct TileGrid {
     pub(crate) cols: usize,
     pub(crate) cw: f32,
@@ -78,8 +78,8 @@ pub(crate) struct TileGrid {
     pub(crate) gap: f32,
 }
 
-/// 16:9: 3개까지 한 줄, 4개는 2×2, 5–6개는 3열. 9:16: 1개는 한 열, 그 밖에는 2열.
-/// 세로 범위는 제목 아래·구성 상자 8%부터 자막 띠 위(구성 상자 78%)까지이고 격자는 그 가운데에 놓인다.
+/// 16:9: one row up to 3 tiles, 2×2 for 4, 3 columns for 5–6. 9:16: one column for 1 tile, otherwise 2 columns.
+/// The vertical range is from below the title or 8% of the composition box to above the subtitle band (78% of the composition box), and the grid is placed in the middle of it.
 pub(crate) fn tile_grid(g: &Geo, size: (u32, u32), n: usize) -> TileGrid {
     let n = n.max(1);
     let cols = if g.tall {
@@ -124,27 +124,27 @@ pub(crate) fn tile_grid(g: &Geo, size: (u32, u32), n: usize) -> TileGrid {
 
 pub(crate) struct Geo {
     pub(crate) w: f32,
-    /// 차트 구성이 놓이는 높이. 세로 화면(9:16)에서는 폭 기준 16:9 상자의 높이
+    /// Height the chart composition is placed in. On portrait screens (9:16), the height of the 16:9 box based on the width
     pub(crate) h: f32,
-    /// 그 상자의 위쪽 y(세로 화면에서 TALL_CENTER_Y에 중심이 오도록)
+    /// Top y of that box (so that its center is at TALL_CENTER_Y on portrait screens)
     pub(crate) oy: f32,
-    /// 세로 화면(9:16) 여부
+    /// Whether the screen is portrait (9:16)
     pub(crate) tall: bool,
-    /// 축선이 데이터 영역 밖으로 나오는 길이(세로 화면에서는 0이라 여백 안에 머문다)
+    /// How far the axis line extends outside the data area (0 on portrait screens, so it stays inside the margins)
     pub(crate) axis_pad: f32,
     pub(crate) s: f32,
     pub(crate) x0: f32,
     pub(crate) x1: f32,
     pub(crate) base: f32,
     pub(crate) max_h: f32,
-    /// 제목 아래 그림이 시작할 수 있는 가장 위 y(제목이 없으면 0)
+    /// Highest y at which the plot can start below the title (0 without a title)
     pub(crate) top: f32,
-    /// 빡빡한 캔버스(`Ready::tight`)
+    /// Tight canvas (`Ready::tight`)
     pub(crate) tight: bool,
 }
 
 impl Geo {
-    /// 그림이 `top` 아래에서 시작하도록 구성 상자를 줄인다(아래 끝 PLOT_BOTTOM 지점은 그대로). 이미 아래면 그대로.
+    /// Shrinks the composition box so that the plot starts below `top` (the bottom end at PLOT_BOTTOM stays the same). Unchanged when it is already below.
     pub(crate) fn below(mut self, top: f32) -> Geo {
         self.top = top;
         if top > self.oy + self.h * PLOT_TOP {
@@ -158,7 +158,7 @@ impl Geo {
         self
     }
 
-    /// 세로 화면에서 가운데 정렬 글자 상자(폭 `w`)를 좌우 여백 안으로 밀어 넣은 중심 x. 가로 화면은 그대로.
+    /// Center x that keeps a centered text box (width `w`) inside the left and right margins on portrait screens. Unchanged on landscape screens.
     pub(crate) fn fit(&self, x: f32, w: f32) -> f32 {
         if self.tall {
             x.clamp(self.x0 + w / 2.0, self.x1 - w / 2.0)
@@ -167,7 +167,7 @@ impl Geo {
         }
     }
 
-    /// `new`과 같되 빡빡한 캔버스 표시를 달고, 세로 캔버스면 좌우 여백(80px)을 캔버스 폭 축척으로 줄인다(패널 안 세로 칸).
+    /// Same as `new` but marks a tight canvas, and on a portrait canvas scales the left and right margins (80px) to the canvas width (tall cells inside panels).
     pub(crate) fn new_fit(size: (u32, u32), tight: bool) -> Geo {
         let mut g = Geo::new(size);
         g.tight = tight;
@@ -223,7 +223,7 @@ impl Geo {
     }
 }
 
-/// 공개되지 않은 항목(at이 무한대)은 항상 0. NaN이 가드를 통과하지 않게 한다.
+/// Items that are not revealed (at is infinite) are always 0. Keeps NaN from passing the guard.
 pub(crate) fn pr(t: f32, at: f32, dur: f32) -> f32 {
     if at.is_finite() {
         prog(t, at, at + dur)
@@ -245,13 +245,13 @@ pub(crate) fn max_value(items: &[Item]) -> f64 {
     if m > 0.0 { m } else { 1.0 }
 }
 
-/// 확대 중인 x 범위(칸 단위, 항목 i의 중심은 i+0.5). 확대 전 [0, n], 끝나면 [from, to+1]. `u`는 0–1 진행도(ease는 안에서 건다).
+/// The x range while zooming (in cells; the center of item i is i+0.5). [0, n] before the zoom, [from, to+1] at the end. `u` is the progress 0–1 (the ease is applied inside).
 pub fn zoom_window(n: usize, from: usize, to: usize, u: f32) -> (f32, f32) {
     let e = ease(u);
     (from as f32 * e, n as f32 + ((to + 1) as f32 - n as f32) * e)
 }
 
-/// 항목 i의 중심 x. `zoom`이 (from, to)이면 진행도 `u`(0–1)만큼 확대한 x 범위로 [x0, x1]에 대응시킨다.
+/// Center x of item i. When `zoom` is (from, to), maps the x range zoomed by progress `u` (0–1) to [x0, x1].
 pub fn zoom_x(i: usize, n: usize, zoom: Option<(usize, usize)>, u: f32, x0: f32, x1: f32) -> f32 {
     let (lo, hi) = match zoom {
         Some((a, b)) => zoom_window(n, a, b, u),
@@ -260,13 +260,13 @@ pub fn zoom_x(i: usize, n: usize, zoom: Option<(usize, usize)>, u: f32, x0: f32,
     x0 + (i as f32 + 0.5 - lo) / (hi - lo) * (x1 - x0)
 }
 
-/// line·bar의 시각 t에서의 x·y 대응(확대·기준선 반영). 글자 크기는 바꾸지 않고 대응 함수만 바꾼다.
+/// x and y mapping of line and bar at time t (with zoom and baseline applied). Changes only the mapping function, not the font sizes.
 pub(crate) struct View {
     pub(crate) lo: f32,
     pub(crate) hi: f32,
     pub(crate) ylo: f64,
     pub(crate) yhi: f64,
-    /// 확대가 시작됐는지(그림은 축 영역으로 자르고, 영역 밖 글자는 그리지 않는다)
+    /// Whether the zoom has started (graphics are clipped to the axis area, and text outside the area is not drawn)
     pub(crate) zooming: bool,
 }
 
@@ -316,18 +316,18 @@ impl View {
     pub(crate) fn slot(&self, g: &Geo) -> f32 {
         (g.x1 - g.x0) / (self.hi - self.lo)
     }
-    /// 값 v의 기준선 위 높이(px)
+    /// Height of the value v above the baseline (px)
     pub(crate) fn h(&self, g: &Geo, v: f64) -> f32 {
         g.max_h * ((v - self.ylo) / (self.yhi - self.ylo)).max(0.0) as f32
     }
-    /// 가운데 정렬 글자 상자(가운데 x, 폭 w)를 그릴지. 확대 중에는 축 영역 안에 다 들어올 때만.
+    /// Whether to draw a centered text box (center x, width w). While zooming, only when it fits entirely inside the axis area.
     pub(crate) fn shows(&self, g: &Geo, x: f32, w: f32) -> bool {
         !self.zooming
             || (x - w / 2.0 >= g.x0 - g.axis_pad - 0.5 && x + w / 2.0 <= g.x1 + g.axis_pad + 0.5)
     }
 }
 
-/// 확대 중 그림 층을 축 영역(좌우 g.x0−axis_pad ~ g.x1+axis_pad)으로 잘라 얹는다.
+/// Clips the graphics layer to the axis area (from g.x0−axis_pad to g.x1+axis_pad) while zooming and places it.
 pub(crate) fn clip_onto(pm: &mut Pixmap, layer: &Pixmap, g: &Geo) {
     let Some(mut mask) = Mask::new(pm.width(), pm.height()) else {
         return;
@@ -355,7 +355,7 @@ pub(crate) fn clip_onto(pm: &mut Pixmap, layer: &Pixmap, g: &Geo) {
     );
 }
 
-/// 기준선이 0이 아님을 알리는 축 끊김 표시(축 왼쪽 끝의 빗금 두 개)
+/// Axis break mark that shows the baseline is not 0 (two slashes at the left end of the axis)
 pub(crate) fn axis_break(pm: &mut Pixmap, g: &Geo, ctx: &DrawCtx) {
     let c = &ctx.theme.color;
     let (x, y) = (g.x0 - g.axis_pad + 18.0 * g.s, g.base + 1.5 * g.s);
@@ -394,7 +394,7 @@ pub(crate) fn axis(pm: &mut Pixmap, r: &Ready, ctx: &DrawCtx, g: &Geo) {
     }
 }
 
-/// 값 글자를 남기는 우선순위: 강조, 큰 값, 뒤 항목 순
+/// Priority for keeping value text: highlighted, then larger values, then later items
 pub(crate) fn priority(r: &Ready) -> Vec<usize> {
     let mut order: Vec<usize> = (0..r.items.len()).collect();
     order.sort_by(|&a, &b| {
@@ -407,7 +407,7 @@ pub(crate) fn priority(r: &Ready) -> Vec<usize> {
     order
 }
 
-/// 빡빡한 캔버스에서 가운데 정렬 글자(폭 `w`)가 캔버스 밖으로 나가지 않게 가운데 x를 밀어 넣는다. 그 밖에는 그대로.
+/// On a tight canvas, shifts the center x so that centered text (width `w`) does not leave the canvas. Otherwise unchanged.
 pub(crate) fn edge_fit(g: &Geo, x: f32, w: f32) -> f32 {
     if g.tight {
         x.clamp(
@@ -419,7 +419,7 @@ pub(crate) fn edge_fit(g: &Geo, x: f32, w: f32) -> f32 {
     }
 }
 
-/// 미뤄 그리는 가운데 정렬 글자: (글자, 가운데 x, 위 y, 불투명도)
+/// Centered text drawn later: (text, center x, top y, opacity)
 pub(crate) type Pending<'a> = Vec<(&'a Layout, f32, f32, f32)>;
 
 pub(crate) fn draw_pending(

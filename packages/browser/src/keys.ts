@@ -31,10 +31,10 @@ export type Key = {
   commands?: string[]
 }
 
-/** `Shift+Tab`처럼 적은 키를 CDP 키 입력으로 바꾼다. */
+/** Turns a key written like `Shift+Tab` into CDP key input. */
 export function parseKeys(spec: string): Key {
   const bad = () =>
-    new ActionError('bad_request', `모르는 키다: ${spec}. Enter, ArrowDown, Shift+Tab, Meta+A처럼 적는다.`)
+    new ActionError('bad_request', `Unknown key: ${spec}. Write it like Enter, ArrowDown, Shift+Tab or Meta+A.`)
   const plus = spec === '+' || spec.endsWith('++')
   const parts = plus ? [...spec.slice(0, -2).split('+').filter(Boolean), '+'] : spec.split('+')
   const last = parts.pop()!
@@ -48,7 +48,7 @@ export function parseKeys(spec: string): Key {
   if (command && /^[cvx]$/i.test(last))
     throw new ActionError(
       'bad_request',
-      `${spec}는 사용자의 클립보드를 건드려 쓸 수 없다. 글을 넣을 때는 fill, 읽을 때는 snapshot이나 evaluate를 쓴다.`,
+      `${spec} would touch the user's clipboard and cannot be used. Use fill to enter text, and snapshot or evaluate to read.`,
     )
   const named = NAMED[last]
   if (named) {
@@ -71,7 +71,7 @@ export function parseKeys(spec: string): Key {
     windowsVirtualKeyCode: ascii ? upper.charCodeAt(0) : 0,
     modifiers,
     ...(command ? {} : { text: key }),
-    // 맥에서는 전체 선택이 앱 메뉴의 일이라 편집 명령으로 보낸다.
+    // On Mac, select all is handled by the app menu, so send it as an editing command.
     ...(command && upper === 'A' ? { commands: ['selectAll'] } : {}),
   }
 }

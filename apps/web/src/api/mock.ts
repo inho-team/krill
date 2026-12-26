@@ -44,12 +44,12 @@ import { createMockSpeech } from './mock-speech.js'
 import { mockScenes } from './mock-scenes.js'
 import { createMockVideo } from './mock-video.js'
 import { createMockWork } from './mock-work.js'
+import { demoSettings } from './demo-settings.js'
 import { createMockConnections } from './mock-connections.js'
 import { createMockKnowledge } from './mock-knowledge.js'
 import { isDaemonTerminal, isOrcaTerminal } from './terminal-id.js'
 import {
   DEFAULT_PERSONALITY,
-  DEFAULT_SETTINGS,
   mergeSettings,
   unrunnable,
   workflowTemplate,
@@ -147,7 +147,7 @@ const trees: Record<string, TreeRepo[]> = {
   mac: [
     {
       id: 'krill',
-      name: 'krill',
+      name: 'pitter',
       worktrees: [
         {
           id: 'k-main',
@@ -166,9 +166,9 @@ const trees: Record<string, TreeRepo[]> = {
         },
         {
           id: 'k-2',
-          branch: 'feat/krill-desktop-workspace',
+          branch: 'feat/pitter-desktop-workspace',
           isMain: false,
-          displayName: 'feat/krill-desktop-workspace',
+          displayName: 'feat/pitter-desktop-workspace',
           terminals: [{ id: 't2', title: 'cargo build' }],
         },
         {
@@ -209,7 +209,7 @@ const trees: Record<string, TreeRepo[]> = {
     },
     {
       id: 'krill',
-      name: 'krill',
+      name: 'pitter',
       kind: 'krill',
       worktrees: [
         {
@@ -893,7 +893,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     hostPrefs.set(id, state)
     return state
   }
-  let settings: PitterSettings = DEFAULT_SETTINGS
+  let settings: PitterSettings = demoSettings(typeof location === 'undefined' ? '' : location.search)
   let teams = mockTeams()
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('soloChat'))
     teams.members = teams.members.map((m) => {
@@ -938,7 +938,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   }
   let remote: RemoteStatus = {
     enabled: true,
-    url: 'https://krill-mac.example.ts.net:47843',
+    url: 'https://pitter-mac.example.ts.net:47843',
     tailscale: 'ok',
     keepPhoneSize: false,
     restoreMinutes: 5,
@@ -1778,12 +1778,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     botTools: createMockBotTools(teams.members[0]?.id),
     channels: {
       skills: async () => [
-        { name: 'agent-browser', description: '웹 페이지를 열어 읽고, 양식을 채우고, 화면을 찍습니다.' },
-        { name: 'code-review', description: '변경한 코드에서 오류와 빠진 시험을 찾습니다.' },
-        { name: 'hangul', description: '화면 문구와 문서의 맞춤법, 띄어쓰기, 번역투를 고칩니다.' },
-        { name: 'release-notes', description: '커밋과 PR을 읽어 사용자가 읽을 릴리스 노트를 씁니다.' },
-        { name: 'video-pipeline', description: '영상 한 편을 기획부터 검수까지 만드는 순서를 안내합니다.' },
-        { name: 'video-qa', description: '영상 품질 검수' },
+        { name: 'agent-browser', description: 'Opens and reads web pages, fills in forms and takes screenshots.' },
+        { name: 'code-review', description: 'Finds bugs and missing tests in changed code.' },
+        { name: 'hangul', description: 'Fixes Korean spelling, spacing and translated phrasing.' },
+        { name: 'release-notes', description: 'Reads commits and PRs and writes release notes for users.' },
+        { name: 'video-pipeline', description: 'Guides a video from planning to final review.' },
+        { name: 'video-qa', description: 'Checks video quality.' },
       ],
       list: async (revision) => (revision === channels.revision ? null : structuredClone(channels)),
       act: async (action) => {

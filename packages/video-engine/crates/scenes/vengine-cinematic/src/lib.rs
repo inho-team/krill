@@ -9,34 +9,34 @@ use vengine_core::{
 
 pub const KIND: KindDef = KindDef {
     name: "cinematic",
-    desc: "Blender Cycles로 그리는 가상의 강남 대로",
+    desc: "Fictional Gangnam boulevard drawn with Blender Cycles",
     fields: &[
-        field("environment", "city", false, "도시 환경"),
-        field("style", "gangnam", false, "강남풍 대로"),
-        field("time", "day | sunset", false, "기본 sunset"),
+        field("environment", "city", false, "City environment"),
+        field("style", "gangnam", false, "Gangnam-style boulevard"),
+        field("time", "day | sunset", false, "Default sunset"),
         field(
             "traffic",
             "none | light | medium | heavy",
             false,
-            "차량 밀도, 기본 medium",
+            "Car density, default medium",
         ),
         field(
             "crowd",
             "none | light | medium | heavy",
             false,
-            "보행자 밀도, 기본 medium",
+            "Pedestrian density, default medium",
         ),
         field(
             "camera",
             "{motion?, altitude?}",
             false,
-            "motion은 drone_forward(기본) 또는 fixed, altitude는 30~350m(기본 120)",
+            "motion is drone_forward (default) or fixed; altitude is 30–350m (default 120)",
         ),
         field(
             "quality",
             "draft | cinematic",
             false,
-            "기본 draft, cinematic은 최종 출력용",
+            "Default draft; cinematic is for the final output",
         ),
     ],
     example: r#"{"kind":"cinematic","lines":["n01"],"environment":"city","style":"gangnam","time":"sunset","traffic":"heavy","crowd":"medium","camera":{"motion":"drone_forward","altitude":120},"quality":"draft"}"#,
@@ -107,9 +107,9 @@ fn parse(body: &serde_json::Value) -> Result<Config, String> {
         fields.remove("transition");
     }
     let config: Config =
-        serde_json::from_value(settings).map_err(|e| format!("cinematic 설정 오류: {e}"))?;
+        serde_json::from_value(settings).map_err(|e| format!("invalid cinematic settings: {e}"))?;
     if !(30.0..=350.0).contains(&config.camera.altitude) {
-        return Err("camera.altitude는 30~350m여야 합니다.".into());
+        return Err("camera.altitude must be 30–350m".into());
     }
     Ok(config)
 }
@@ -131,7 +131,9 @@ impl SceneRenderer for City {
         let elapsed = (ctx.t - ctx.span.0).clamp(0., duration);
         let result = worker::frame(&self.worker, &self.config, pm, elapsed, duration);
         if let Err(err) = result {
-            let _ = self.error.set(format!("도시 장면 렌더링 실패: {err}"));
+            let _ = self
+                .error
+                .set(format!("failed to render the city scene: {err}"));
         }
     }
     fn failure(&self) -> Option<String> {

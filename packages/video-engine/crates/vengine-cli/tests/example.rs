@@ -1,4 +1,4 @@
-//! 예제 회차를 임시 음성으로 검사·미리보기·렌더한다. ffmpeg가 PATH에 있어야 한다.
+//! Checks, previews and renders the example episodes with placeholder audio. ffmpeg must be on PATH.
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -9,7 +9,7 @@ fn vengine(args: &[&str]) -> Output {
         .unwrap()
 }
 
-/// 예제 회차 name을 임시 폴더로 복사하고 임시 음성을 만든다. (폴더, episode.json, 음성 폴더)
+/// Copies the example episode name to a temporary folder and makes placeholder audio. (folder, episode.json, audio folder)
 fn example(name: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let episode = dir.path().join("episode.json");
@@ -77,7 +77,7 @@ fn example_checks_previews_and_renders_with_builtin_theme() {
         .filter(|line| line.starts_with("{\"type\":\"progress\""))
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    let last = progress.last().expect("진행 줄이 없다");
+    let last = progress.last().expect("no progress line");
     assert_eq!(last["frame"], last["total"]);
     for name in [
         "out.mp4",
@@ -89,12 +89,15 @@ fn example_checks_previews_and_renders_with_builtin_theme() {
         assert!(dir.path().join(name).is_file(), "{name}");
     }
     assert!(std::fs::metadata(&mp4).unwrap().len() > 10_000);
-    // hello 예제에는 배경음악과 효과음이 없으므로 임시 음성만 넣은 영상은 조용해야 한다.
+    // The hello example has no background music or sound effects, so a video with only placeholder audio must be quiet.
     let volume = max_volume(&mp4);
-    assert!(volume <= -90.0, "임시 음성 영상의 최대 음량 {volume}dB");
+    assert!(
+        volume <= -90.0,
+        "maximum volume of the placeholder audio video {volume}dB"
+    );
 }
 
-/// 파일 소리의 최대 음량(dB). 완전한 무음은 ffmpeg가 -91dB로 적는다.
+/// Maximum volume of the file's sound (dB). ffmpeg reports complete silence as -91dB.
 fn max_volume(file: &Path) -> f32 {
     let out = Command::new("ffmpeg")
         .args(["-hide_banner", "-nostats", "-i"])
@@ -105,7 +108,7 @@ fn max_volume(file: &Path) -> f32 {
     let log = String::from_utf8_lossy(&out.stderr).into_owned();
     let value = log
         .split_once("max_volume: ")
-        .unwrap_or_else(|| panic!("음량을 읽지 못했다: {log}"))
+        .unwrap_or_else(|| panic!("could not read the volume: {log}"))
         .1;
     value.split_whitespace().next().unwrap().parse().unwrap()
 }
@@ -135,7 +138,7 @@ fn progress_is_silent_without_the_flag() {
     assert!(!String::from_utf8_lossy(&out.stderr).contains("\"type\":\"progress\""));
 }
 
-/// GLB 모델이 든 예제를 정밀 검사하고 끝까지 렌더한다. GPU가 필요하다.
+/// Runs the thorough check on the example with a GLB model and renders it to the end. Needs a GPU.
 #[test]
 fn model3d_example_checks_and_renders() {
     let (dir, episode, audio) = example("model3d");
@@ -154,7 +157,7 @@ fn model3d_example_checks_and_renders() {
     }
     assert!(std::fs::metadata(dir.path().join("out.mp4")).unwrap().len() > 10_000);
 
-    // 없는 노드는 정밀 검사에서 이름과 함께 걸린다.
+    // The thorough check catches a missing node and names it.
     let text = std::fs::read_to_string(&episode).unwrap();
     std::fs::write(&episode, text.replacen("\"bolt\"", "\"nut\"", 1)).unwrap();
     let out = vengine(&[&["check", "--deep", "--json"][..], &args].concat());
@@ -166,7 +169,7 @@ fn model3d_example_checks_and_renders() {
     );
 }
 
-/// 절삭 예제: 단계가 바뀔 때마다 화면이 달라진다.
+/// Machining example: the picture changes at every stage.
 #[test]
 fn milling_example_shows_each_stage() {
     let (dir, episode, audio) = example("milling");
@@ -196,7 +199,7 @@ fn milling_example_shows_each_stage() {
     assert!(std::fs::metadata(dir.path().join("out.mp4")).unwrap().len() > 10_000);
 }
 
-/// 원본 엔진의 CAD 부품은 받지 않고 대신 할 일을 알린다.
+/// CAD parts of the original engine are rejected with a hint on what to do instead.
 #[test]
 fn model3d_cad_parts_are_rejected_with_guidance() {
     let dir = tempfile::tempdir().unwrap();

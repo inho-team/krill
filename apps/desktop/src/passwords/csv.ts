@@ -1,11 +1,11 @@
-// 다른 비밀번호 관리자가 내보낸 CSV를 읽는다. orca의 browser-password-csv-import.ts에서 옮겨 줄여 썼다.
+// Reads CSV exported by other password managers. Ported and shortened from orca's browser-password-csv-import.ts.
 import { PASSWORD_CSV_BYTES, type PasswordRow } from '@pitter/protocol'
 import { VaultError, webOrigin } from './vault.js'
 
 const MAX_ROWS = 3000
 const MAX_URL = 2048
 const MAX_TEXT = 1000
-/** 크롬, 엣지, Firefox, Safari, 1Password, Bitwarden, LastPass, Dashlane, Proton Pass의 열 이름. 앞의 것이 먼저다. */
+/** Column names of Chrome, Edge, Firefox, Safari, 1Password, Bitwarden, LastPass, Dashlane, and Proton Pass. Earlier ones win. */
 const NAMES = {
   url: ['url', 'website', 'origin', 'hostname', 'login_uri', 'login url'],
   username: ['username', 'user', 'login', 'account', 'login_username', 'email'],
@@ -13,7 +13,7 @@ const NAMES = {
   note: ['note', 'notes', 'comment', 'comments', 'extra'],
 }
 
-/** 닫는 따옴표 뒤에 글이 있는 줄은 null이다. 어디까지가 한 줄인지 알 수 없으면 모두 버린다. */
+/** A line with text after a closing quote is null. If line boundaries cannot be determined, everything is discarded. */
 function records(text: string): (string[] | null)[] {
   const out: (string[] | null)[] = []
   let row: string[] = []
@@ -54,12 +54,12 @@ function records(text: string): (string[] | null)[] {
   return out
 }
 
-/** Bitwarden과 Proton Pass는 주소 여러 개를 쉼표로 잇는다. 온전한 첫 웹 주소만 쓰고, 애매하면 버린다. */
+/** Bitwarden and Proton Pass join several addresses with commas. Uses only the first complete web address and discards ambiguous ones. */
 function firstUrl(cell: string): string {
   if (!cell.includes(',')) return cell
   for (const part of cell.split(/,(?=\s*[a-z][a-z\d+.-]*:)|,\s+/i)) {
     const url = part.trim().replace(/,+$/, '')
-    // 쉼표가 경로에 있는 것은 괜찮지만, 호스트나 그 앞에 있으면 어느 사이트인지 알 수 없다.
+    // A comma in the path is fine, but in or before the host it is unclear which site it is.
     const host = /^https?:\/\/([^/?#\\]*)/i.exec(url)?.[1]
     if (host && !/[,@%]/.test(host) && webOrigin(url)) return url
   }
@@ -74,7 +74,7 @@ export function parseCsv(raw: string): { rows: PasswordRow[]; invalid: number } 
   const [url, username, password, note] = [at(NAMES.url), at(NAMES.username), at(NAMES.password), at(NAMES.note)]
   if (url < 0 || username < 0 || password < 0) throw new VaultError('csv_columns')
   if (body.length > MAX_ROWS) throw new VaultError('csv_rows')
-  // Proton Pass는 이메일로만 로그인하면 아이디를 비워 둔다.
+  // Proton Pass leaves the username empty when login uses only an email.
   const email = names.indexOf('email')
   const rows: PasswordRow[] = []
   let invalid = 0

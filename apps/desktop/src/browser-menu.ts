@@ -1,4 +1,4 @@
-// 내 탭 페이지의 우클릭 메뉴. 구성은 orca(MIT)의 browser-page-context-menu-items.tsx를 따랐다.
+// Context menu for pages in my tabs. The layout follows browser-page-context-menu-items.tsx in orca (MIT).
 import type { BrowserSearch, ExtensionMenu, ExtensionMenuItem } from '@pitter/protocol'
 import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron'
 
@@ -8,7 +8,7 @@ export type PageMenuActions = {
   reload(): void
   replace(word: string): void
   learn(word: string): void
-  /** 뒤에서 여는 새 탭. */
+  /** A new tab opened in the background. */
   openTab(url: string): void
   external(url: string): void
   copy(text: string): void
@@ -124,7 +124,7 @@ export function pageMenu(
     .flatMap((s, i): MenuItemConstructorOptions[] => (i ? [{ type: 'separator' }, ...s] : s))
 }
 
-/** 확장 프로그램이 넣은 항목. 확장마다 선으로 나눈다. */
+/** Items added by extensions. Separated by a line per extension. */
 export function extensionItems(
   menu: ExtensionMenu,
   click: (c: { token: string; extensionId: string; key: string }) => void,

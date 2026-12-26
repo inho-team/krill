@@ -1,60 +1,60 @@
-# Pitter 일 맡기기를 orca `orchestration` 수준으로 맞추는 계획
+# Plan to bring Pitter's handing out of work to the level of orca `orchestration`
 
-- 날짜: 2026-12-25
-- 상태: 승인(사용자, 2026-12-25). 묶음별 설계는 따로 승인받는다
-- 기준: orca 참고 소스 `stablyai/orca@2bff2a6317e7`의 `src/cli/specs/orchestration*.ts`, Pitter `packages/cli/src/tasks.ts`와 `packages/server/src/cli-tasks.ts`·`task-watch.ts`
-- 관련: [일 맡기기 설계](../specs/2026-12-20-krill-cli-tasks-design.md), [일 맡기기 결과](../../analysis/38-c7-cli-tasks.md), [잔여 업무 장부](2026-12-24-pitter-remaining-work.md)
+- Date: 2026-12-25
+- Status: approved (user, 2026-12-25). The design of each bundle is approved separately
+- Basis: `src/cli/specs/orchestration*.ts` of the orca reference source `stablyai/orca@2bff2a6317e7`, and Pitter `packages/cli/src/tasks.ts` and `packages/server/src/cli-tasks.ts`·`task-watch.ts`
+- Related: [handing out work design](../specs/2026-12-20-krill-cli-tasks-design.md), [handing out work results](../../analysis/38-c7-cli-tasks.md), [remaining work ledger](2026-12-24-pitter-remaining-work.md)
 
-## 1. 전제
+## 1. Premises
 
-- **기록은 Pitter 서버가 갖는다.** orca `orchestration.*`을 감싸는 방법은 일 맡기기 설계에서 제외했고 그대로 둔다.
-- **맞추는 대상은 기능이다.** 맡은 쪽은 지금처럼 마지막 답의 표시(`pitter: 끝냄`)로 보고한다. orca의 `worker_done` 보고 명령은 들이지 않는다.
-- **orca 메서드는 묶음마다 먼저 확인한다.** `packages/orca-client`가 `agentSession.cancel`, `close`, `respondToApproval`, `respondToQuestion`, `setOption`, `worktree.rm`을 이미 부른다. 화면 경로에서만 썼고 작업 경로에서는 불러 보지 않았다. 묶음의 첫 작업에서 시험용 저장소로 확인한다.
+- **The Pitter server holds the records.** Wrapping orca `orchestration.*` was ruled out in the handing out work design, and that stays.
+- **What is matched is the features.** The side that takes the work reports, as now, with a mark in its last answer (`pitter: 끝냄`, "done"). orca's `worker_done` report command is not brought in.
+- **orca methods are checked first in each bundle.** `packages/orca-client` already calls `agentSession.cancel`, `close`, `respondToApproval`, `respondToQuestion`, `setOption` and `worktree.rm`. They were used only on screen paths and have not been called on task paths. The first task of each bundle checks them with a test repository.
 
-## 2. 격차
+## 2. Gaps
 
-| orca 기능 | orca 명령 | Pitter 지금 | 묶음 |
+| orca feature | orca command | Pitter now | Bundle |
 | --- | --- | --- | --- |
-| 워커 멈춤과 회수 | `worker-stop`, `worker-abandon`, `worker-release`, `worker-keep-open` | `drop`(기다리기만 그만둔다) | O1 |
-| 다시 맡기기, 추론 강도 | `worker-start --retry-of`, `--effort` | 없다 | O1 |
-| 작업 순서 | `task-create --deps --parent`, `task-list --ready`, `task-update` | 없다 | O2 |
-| 목표 단위 묶음 | `run-create`, `run-use`, `run-list`, `run-show` | 채팅별 목록만 있다 | O2 |
-| 결정 게이트 | `gate-create`, `gate-resolve`, `gate-list` | 없다 | O3 |
-| 권한 요청 답하기 | `approve`, `deny` | `사람을 기다림`으로 보이기만 한다 | O3 |
-| 선택지 있는 질문 | `ask --options`, `reply` | 마지막 답의 `질문` 표시 | O3 |
-| 여럿에게 보내기, 끼어들기 | `send --to @all`, `--interrupt`, `--delivery` | 작업 하나에 `send` | O4 |
-| 소식함, 진행 메모 | `inbox`, `check`, `task-update --note` | 마지막 소식 하나 | O4 |
-| 터미널 에이전트에게 맡기기 | `dispatch --to <터미널>`, `worker-start --terminal` | 채팅형만 된다 | O5 |
-| 워커가 다시 맡기기 | 중첩 Run | 막혀 있다 | O5 |
-| 화면 | orca 앱의 작업 표시 | 없다 | O6 |
+| Stopping and reclaiming workers | `worker-stop`, `worker-abandon`, `worker-release`, `worker-keep-open` | `drop` (only stops waiting) | O1 |
+| Handing out again, effort | `worker-start --retry-of`, `--effort` | None | O1 |
+| Task order | `task-create --deps --parent`, `task-list --ready`, `task-update` | None | O2 |
+| Groups by goal | `run-create`, `run-use`, `run-list`, `run-show` | Only lists per chat | O2 |
+| Decision gates | `gate-create`, `gate-resolve`, `gate-list` | None | O3 |
+| Answering permission requests | `approve`, `deny` | Only shown as `waiting for a person` | O3 |
+| Questions with options | `ask --options`, `reply` | The `question` mark in the last answer | O3 |
+| Sending to several, interrupting | `send --to @all`, `--interrupt`, `--delivery` | `send` to one task | O4 |
+| Inbox, progress notes | `inbox`, `check`, `task-update --note` | One last piece of news | O4 |
+| Handing work to terminal agents | `dispatch --to <terminal>`, `worker-start --terminal` | Only chat types | O5 |
+| Workers handing work on | Nested runs | Blocked | O5 |
+| Screen | Task display in the orca app | None | O6 |
 
-## 3. 묶음
+## 3. Bundles
 
-묶음마다 설계 승인, 적합성 시험, 구현, 설치본 실사용, 결과 문서(`docs/analysis/`)의 순서로 진행한다. 한 묶음을 써 본 뒤 다음 묶음을 시작한다.
+Each bundle goes in the order design approval, conformance test, implementation, real use of the installed app, result document (`docs/analysis/`). The next bundle starts after one has been used.
 
-| 묶음 | 내용 | 완료 기준 | 상태 |
+| Bundle | Content | Done when | Status |
 | --- | --- | --- | --- |
-| **O1** 멈춤과 정리 | `task stop`, `task close`, `task retry`, `--effort` | 맡긴 일 둘 중 하나를 멈추고 다시 맡겨 끝낸다. orca 창을 열지 않는다 | 구현하고 맥북·맥미니에서 확인함. 병합과 설치본 교체 전([설계](../specs/2026-12-25-pitter-task-stop-design.md), [결과](../../analysis/51-o1-task-stop.md)) |
-| **O2** 순서와 묶음 | `task start --after`, 앞 일이 실패하면 뒤 일을 `막힘`으로, `task group`, 대기 중인 일을 DB에 저장 | 세 단계짜리 일(구현, 검수, 수정)을 한 번에 맡기고 차례를 끝낸다 | O1을 써 본 뒤 |
-| **O3** 질문, 결정, 승인 | `task gate`, 권한 요청에서 멈춘 사실을 맡긴 채팅에 알리기, 선택지 있는 질문 | 워커의 질문이 메인 세션에 먼저 오고, 못 풀면 사용자에게 올라간다 | 써 본 뒤 정한다 |
-| **O4** 메시지 | 묶음 전체에 보내기, 끼어들기, 지난 소식 보기 | 설계에서 정한다 | 써 본 뒤 정한다 |
-| **O5** 터미널 에이전트와 중첩 | 터미널 에이전트에게 맡기기, Windows 데몬 터미널, 한 단계 중첩 | 설계에서 정한다 | 써 본 뒤 정한다 |
-| **O6** 화면 | 데스크톱과 폰의 작업 목록·순서·상태, 화면에서 멈춤·닫기·게이트 답하기, 티켓·팀원 연결 | 설계에서 정한다 | 써 본 뒤 정한다 |
+| **O1** Stop and cleanup | `task stop`, `task close`, `task retry`, `--effort` | One of two handed-out tasks is stopped, handed out again and finished, without opening the orca window | Implemented and checked on the local Mac and the remote Mac. Before merging and replacing the installed app ([design](../specs/2026-12-25-pitter-task-stop-design.md), [results](../../analysis/51-o1-task-stop.md)) |
+| **O2** Order and groups | `task start --after`, later work becomes `blocked` if earlier work fails, `task group`, waiting work stored in the DB | Three-step work (implement, review, fix) is handed out at once and the turn ends | After using O1 |
+| **O3** Questions, decisions, approvals | `task gate`, telling the chat that handed out the work that it stopped at a permission request, questions with options | A worker's question comes to the main session first, and goes up to the user if it cannot be solved | Decided after use |
+| **O4** Messages | Sending to a whole group, interrupting, viewing past news | Decided in the design | Decided after use |
+| **O5** Terminal agents and nesting | Handing work to terminal agents, Windows daemon terminals, one level of nesting | Decided in the design | Decided after use |
+| **O6** Screen | Task list, order and state on desktop and phone; stopping, closing and answering gates on screen; links to tickets and teammates | Decided in the design | Decided after use |
 
-## 4. 정한 것(사용자, 2026-12-25)
+## 4. Decided (user, 2026-12-25)
 
-- **승인 대리(O3):** 맡긴 에이전트는 워커의 권한 요청을 알림으로 받기만 한다. 허용은 사용자만 한다.
-- **중첩(O5):** 한 단계만 푼다. 한 채팅이 동시에 맡기는 일 네 개 한도는 유지한다.
-- **순서:** O1과 O2를 먼저 한다. O3부터는 써 본 뒤 정한다.
+- **Approving on behalf (O3):** the agent that handed out the work only gets a notice of a worker's permission request. Only the user allows it.
+- **Nesting (O5):** only one level is opened. The limit of four tasks handed out by one chat at a time stays.
+- **Order:** O1 and O2 come first. From O3 on it is decided after use.
 
-## 5. 들이지 않는 것
+## 5. Not brought in
 
-`reset`, `run-use --takeover-legacy`, `dispatch-capability` 토큰, `bot:` 주소. orca 내부 구조에 묶인 것이다.
+`reset`, `run-use --takeover-legacy`, the `dispatch-capability` token and `bot:` addresses. They are tied to orca's internal structure.
 
-## 6. 위험
+## 6. Risks
 
-| 위험 | 대응 |
+| Risk | Response |
 | --- | --- |
-| orca 메서드의 동작이 읽은 것과 다르다 | 묶음의 첫 작업에서 시험용 저장소로 불러 본다. 다르면 멈추고 설계를 고친다 |
-| 다른 기기에 설치한 옛 명령이 새 상태를 읽지 못한다 | 서버가 버전 차이를 알리는 지금의 안내(`pitter update`)를 쓴다. 묶음마다 옛 명령으로 한 번 불러 본다 |
-| 순서가 생기면 서버가 일을 스스로 시작한다 | O2 설계에서 한도, 멈춤, 앱을 다시 켠 뒤의 동작을 먼저 정한다 |
+| An orca method behaves differently from what was read | The first task of each bundle calls it with a test repository. If it differs, stop and fix the design |
+| Old commands installed on other devices cannot read new states | Use the current notice where the server tells the version difference (`pitter update`). Call once with an old command in each bundle |
+| With order, the server starts work by itself | The O2 design first decides limits, stopping and behavior after the app restarts |

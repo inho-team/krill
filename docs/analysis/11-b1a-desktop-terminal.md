@@ -1,116 +1,116 @@
-# B1a 데스크톱 터미널 실사용 점검 결과
+# B1a desktop terminal real-use check results
 
-- 날짜: 2026-12-19
-- 계획: [2026-12-19-krill-b1a-desktop-terminal.md](../superpowers/plans/2026-12-19-krill-b1a-desktop-terminal.md)
-- 브랜치: `b1a-desktop-terminal`
-- 설치본: `apps/desktop/dist/mac-arm64/krill.app`(281MB, adhoc 서명)을 맥북 `/Applications/krill.app`에 설치
+- Date: 2026-12-19
+- Plan: [2026-12-19-krill-b1a-desktop-terminal.md](../superpowers/plans/2026-12-19-krill-b1a-desktop-terminal.md)
+- Branch: `b1a-desktop-terminal`
+- Installed build: `apps/desktop/dist/mac-arm64/krill.app` (281MB, adhoc signature), installed to `/Applications/krill.app` on the local Mac
 
-## 대상 기기
+## Target devices
 
-| 기기 | orca 앱 | 런타임 프로토콜 | krill 연결 방법 |
+| Device | orca app | Runtime protocol | How krill connects |
 | --- | --- | --- | --- |
-| 맥북(이 컴퓨터) | 1.4.310 | 3 | 앱의 "이 Mac 연결"(`orca pair --address 127.0.0.1`) |
-| 맥미니 | 1.4.295 | 3 | 페어링 코드 |
-| 파일서버(Windows) | 1.4.295 | 3 | 페어링 코드 |
+| Local Mac (this computer) | 1.4.310 | 3 | "Connect this Mac" in the app (`orca pair --address 127.0.0.1`) |
+| Remote Mac | 1.4.295 | 3 | Pairing code |
+| Windows host | 1.4.295 | 3 | Pairing code |
 
-맥미니와 파일서버에는 ssh 키 접속이 없다(맥미니는 비밀번호를 요구하고, 파일서버는 22번 포트가 닫혀 있다). 두 기기 모두 맥북 orca에 원격 서버(environment)로 이미 묶여 있어서, 그 경로로 각 기기에 터미널을 잠깐 열고 `orca pair --address <테일넷 주소> --json`을 실행해 코드를 받았다. 원격 orca는 `pairing.createOffer`를 쓸 권한(`pairing-admin`)을 페어링된 클라이언트에 주지 않으므로 `orca pair --environment`는 거절된다(`forbidden`).
+Neither the remote Mac nor the Windows host accepts ssh key logins (the remote Mac asks for a password, and port 22 is closed on the Windows host). Both were already linked to orca on the local Mac as remote servers (environments), so a terminal was briefly opened on each device through that path and `orca pair --address <tailnet address> --json` was run there to get a code. A remote orca does not give paired clients the permission to use `pairing.createOffer` (`pairing-admin`), so `orca pair --environment` is rejected (`forbidden`).
 
-- 페어링 제안(offer)은 클라이언트 하나만 쓸 수 있다. 같은 코드로 두 번째 클라이언트를 붙이면 `Remote Orca runtime rejected the pairing token.`이 난다. 클라이언트마다 `orca pair --rotate`로 새 코드를 받는다.
-- 코드는 화면에 찍지 않고 base64로 감싸 받아 바로 넘겼다. 다만 받는 스크립트를 고치는 중에 실패 메시지로 파일서버 코드 일부가 대화 기록에 한 번 나왔다. 그 제안은 앱 연결 때 `--rotate`로 바꿔 무효가 됐다.
+- A pairing offer can be used by one client only. Connecting a second client with the same code fails with `Remote Orca runtime rejected the pairing token.` Get a new code for each client with `orca pair --rotate`.
+- Codes were not printed on screen; they were received wrapped in base64 and passed on directly. However, while the receiving script was being fixed, part of the code for the Windows host appeared once in the conversation log in an error message. That offer became invalid when it was replaced with `--rotate` as the app connected.
 
-## 적합성 시험
+## Conformance tests
 
-`KRILL_CONFORMANCE_HOST=<기기> pnpm --filter @krill/orca-client conformance`
+`KRILL_CONFORMANCE_HOST=<device> pnpm --filter @krill/orca-client conformance`
 
-| 시험 | 맥북 | 맥미니 | 파일서버 |
+| Test | Local Mac | Remote Mac | Windows host |
 | --- | --- | --- | --- |
-| `status.get` 버전·프로토콜 | 통과 | 통과 | 통과 |
-| 저장소·워크트리·터미널 목록 모양 | 통과 | 통과 | 통과 |
-| 구독 첫 화면 → 입력 → 출력 → 크기 변경 → 닫으면 끝 | 통과 | 통과 | 통과(PowerShell로 크기 확인) |
-| 만든 터미널이 목록에 살아 있게 보임 | 통과 | 통과(고친 뒤) | 통과(고친 뒤) |
+| `status.get` version and protocol | Passed | Passed | Passed |
+| Shape of the repository, worktree and terminal lists | Passed | Passed | Passed |
+| First screen of a subscription → input → output → resize → ends when closed | Passed | Passed | Passed (size checked with PowerShell) |
+| A created terminal appears as live in the list | Passed | Passed (after a fix) | Passed (after a fix) |
 
-처음 실행에서 찾은 것:
+Found in the first run:
 
-1. **orca 1.4.295는 `terminal.list`에 `verdict`를 주지 않는다.** 터미널마다 `connected`·`orphaned`만 있다(맥미니 72개, 파일서버 49개 모두 `verdict` 없음, `connected: true`). krill이 `verdict === 'live'`만 살아 있다고 보아서 두 기기의 터미널이 트리에 하나도 안 보였다. orca 자신의 기준(`hostRecordsTerminalExit`: `verdict`가 있으면 `exited`만 끝, 없으면 죽었다는 증거가 없음)에 맞춰, `verdict`가 있으면 `exited`가 아닌 것, 없으면 `connected`가 `false`가 아닌 것을 살아 있다고 본다. 맥북(1.4.310)은 `verdict`를 준다.
-2. **파일서버는 PowerShell이 기본 셸이라 `stty`가 없다.** 크기 확인을 `$Host.UI.RawUI.WindowSize`로 바꿨다. `echo krill-$((20+22))`는 PowerShell에서도 `krill-42`가 된다.
-3. **맥미니 orca는 터미널 데몬 소켓(`daemon-v22.sock`)이 없어 `worktree.rm`이 `force`로도 실패한다**(`Failed to physically stop every PTY`). orca 쪽 상태라 krill이 고칠 수 없다. 시험 정리는 실패한 워크트리를 남기고 다음 실행이 그것을 다시 쓰게 했다(최대 1개). 맥미니 orca를 다시 켜면 풀릴 것으로 보지만, 실사용 터미널이 끊길 수 있어 하지 않았다.
+1. **orca 1.4.295 does not return `verdict` in `terminal.list`.** Each terminal has only `connected` and `orphaned` (all 72 on the remote Mac and 49 on the Windows host had no `verdict` and `connected: true`). krill treated only `verdict === 'live'` as live, so no terminal from either device appeared in the tree. To match the rule orca itself uses (`hostRecordsTerminalExit`: if there is a `verdict`, only `exited` means ended; without one there is no evidence that it died), a terminal now counts as live when `verdict` exists and is not `exited`, or when it is missing and `connected` is not `false`. The local Mac (1.4.310) does return `verdict`.
+2. **The default shell on the Windows host is PowerShell, so there is no `stty`.** The size check now uses `$Host.UI.RawUI.WindowSize`. `echo krill-$((20+22))` gives `krill-42` in PowerShell too.
+3. **orca on the remote Mac has no terminal daemon socket (`daemon-v22.sock`), so `worktree.rm` fails even with `force`** (`Failed to physically stop every PTY`). This is a state on the orca side that krill cannot fix. Test cleanup now leaves the worktree that failed and the next run reuses it (at most 1). Restarting orca on the remote Mac would probably clear it, but that could cut off terminals in real use, so it was not done.
 
-시험 뒤 남은 것: 맥북·파일서버는 시험 워크트리 0개·살아 있는 시험 터미널 0개. 맥미니는 지우지 못한 시험 워크트리 1개(`krill-conformance` 저장소 안, 숨김), 살아 있는 시험 터미널 0개.
+Left after the tests: on the local Mac and the Windows host, 0 test worktrees and 0 live test terminals. On the remote Mac, 1 test worktree that could not be deleted (inside the `krill-conformance` repository, hidden) and 0 live test terminals.
 
-## 확인 시나리오
+## Scenarios checked
 
-설치한 앱에서 세 기기를 연결했다. 트리에 세 기기가 모두 연결됨으로 보이고, 저장소 73개, 살아 있는 터미널 95개가 나왔다. 상태 표시줄의 원격 연결 수는 2다.
+Three devices were connected in the installed app. All three appeared as connected in the tree, with 73 repositories and 95 live terminals. The status bar showed 2 remote connections.
 
-터미널 동작은 실제 서버 + 각 기기 orca로 도는 e2e(`KRILL_E2E_HOST=<기기> pnpm --filter @krill/web e2e terminal`)로 확인했다. e2e는 숨긴 시험 저장소만 트리에 보이게 해서 실사용 워크트리에 터미널을 만들지 않는다.
+Terminal behavior was confirmed with e2e runs against the real server and orca on each device (`KRILL_E2E_HOST=<device> pnpm --filter @krill/web e2e terminal`). The e2e shows only the hidden test repository in the tree, so it does not create terminals in worktrees in real use.
 
-| 시나리오 | 맥북 | 맥미니 | 파일서버 |
+| Scenario | Local Mac | Remote Mac | Windows host |
 | --- | --- | --- | --- |
-| 명령 입력·출력 | 통과 | 통과 | 통과 |
-| 창 크기 변경 → PTY 크기 바뀜 | 통과 | 통과 | 통과 |
-| 새로 고친 뒤 트리에서 다시 열면 스냅샷 복원 | 통과 | 통과 | 통과 |
-| 큰 출력(`seq 1 300000`, Windows는 `1..200000`) 뒤 화면이 반응하고 다음 명령 실행 | 통과 | 통과 | 통과 |
-| 한글 입력(확정 문자열) 한 번만 전달 | 통과 | 통과 | 통과 |
-| 분할·새 탭 메뉴·탭 닫기(detach만) | 단위·화면 시험 통과 | — | — |
-| 기기 재접속 뒤 탭 다시 붙기 | 단위 시험 통과 | 실기 확인 안 함 | — |
-| 언어 전환(한국어·영어) | 화면 시험 통과 | — | — |
+| Command input and output | Passed | Passed | Passed |
+| Resizing the window → PTY size changes | Passed | Passed | Passed |
+| Reopening from the tree after a reload restores the snapshot | Passed | Passed | Passed |
+| After large output (`seq 1 300000`, `1..200000` on Windows) the screen responds and the next command runs | Passed | Passed | Passed |
+| Korean input (committed string) delivered exactly once | Passed | Passed | Passed |
+| Splits, new tab menu, closing a tab (detach only) | Passed unit and screen tests | — | — |
+| Reattaching tabs after a device reconnects | Passed unit tests | Not checked on the real device | — |
+| Language switching (Korean and English) | Passed screen tests | — | — |
 
-점검 중 고친 것:
+Fixed during the check:
 
-- **스냅샷을 다시 받으면 이전 내용이 남던 문제.** `term.reset()`은 바로 실행되고 `term.write()`는 큐를 거쳐서, 스냅샷이 두 번 오면 앞 내용이 지워지지 않았다. 지우기도 큐에 넣는다(`ESC c`).
-- **Enter 뒤 바로 친 입력이 한 덩어리로 가던 문제.** 16ms 묶음 안에 `"seq 1 300000\r" + "echo …\r"`가 함께 가면 셸이 뒤 명령을 실행하지 않았다. Enter로 끝난 입력 뒤 새 입력이 오면 먼저 보낸다. 붙여 넣기는 xterm이 `onData` 한 번으로 주므로(bracketed paste) 그대로 한 번에 간다.
-- 큰 출력 속도: orca → krill 서버는 30만 줄(약 2.2MB)을 1.6초에 받는다. 화면 도착은 약 2초. xterm(DOM 렌더러)이 30만 줄을 쓰는 데는 약 0.1초라 WebGL 렌더러는 넣지 않았다. 느린 화면 끊기(`slow-client`)는 이 출력량에서 일어나지 않았다.
+- **Old content remained when a snapshot arrived again.** `term.reset()` runs immediately while `term.write()` goes through a queue, so when a snapshot arrived twice the earlier content was not cleared. Clearing now goes through the queue too (`ESC c`).
+- **Input typed right after Enter was sent in one chunk.** When `"seq 1 300000\r" + "echo …\r"` went out together within the 16ms batch, the shell did not run the second command. If new input arrives after input that ended with Enter, the earlier part is sent first. xterm delivers a paste as a single `onData` call (bracketed paste), so it still goes out in one piece.
+- Speed with large output: orca → krill server takes 1.6 seconds for 300,000 lines (about 2.2MB). It reaches the screen in about 2 seconds. xterm (DOM renderer) takes about 0.1 seconds to write 300,000 lines, so the WebGL renderer was not added. Cutting off slow screens (`slow-client`) did not happen at this output volume.
 
-## 시안 비교(1440×900)
+## Mockup comparison (1440×900)
 
-시안 `ce2d926c`(데스크톱 · 터미널)와 `cf1d2519`(+ 새 탭 메뉴)를 같은 크기의 B1a 화면과 나란히 보았다. `01-design-mockup.md` 7.1절 점검표:
+Mockups `ce2d926c` (desktop, terminal) and `cf1d2519` (+ new tab menu) were viewed side by side with the B1a screens at the same size. Checklist from section 7.1 of `01-design-mockup.md`:
 
-| 항목 | 결과 |
+| Item | Result |
 | --- | --- |
-| 1 영역 크기 | 시안 실측 헤더 49, 왼쪽 261, 오른쪽 341, 탭 줄 41, 상태 표시줄 31. 시안은 `content-box`라 테두리 1px가 바깥에 붙는다. B1a는 처음 48/260/340/40/30이었고, 바깥 틀만 `content-box`로 바꿔 맞췄다(e2e로 고정). |
-| 4 탭 줄 | 활성 탭 위 2px accent 테두리, 바탕 `--bg` 맞음 |
-| 6 상태 표시줄 | mono 버전 표기 맞음 |
-| 8 오른쪽 패널 | Tickets·Files·Git 탭 맞음(본문은 다음 묶음 안내) |
-| 14 글꼴 | Inter·Noto Sans KR·JetBrains Mono 번들, 터미널 12.5px·줄 높이 1.7 |
-| + 메뉴 | 위치(`top 38, left 6`)·폭 280·머리 `OPEN NEW`·항목 h34·힌트 맞음 |
+| 1 Area sizes | Measured in the mockup: header 49, left 261, right 341, tab bar 41, status bar 31. The mockup uses `content-box`, so 1px borders are added outside. B1a started with 48/260/340/40/30 and was matched by switching only the outer frames to `content-box` (fixed in place by e2e). |
+| 4 Tab bar | 2px accent border on top of the active tab and the `--bg` background match |
+| 6 Status bar | Mono version label matches |
+| 8 Right panel | Tickets, Files and Git tabs match (the content shows a next-bundle notice) |
+| 14 Fonts | Inter, Noto Sans KR and JetBrains Mono bundled; terminal 12.5px, line height 1.7 |
+| + menu | Position (`top 38, left 6`), width 280, header `OPEN NEW`, item h34 and hints match |
 
-의도한 차이: Spaces 트리에 기기 단계가 있다. 에이전트 탭과 오른쪽 패널은 자리만 있다. Needs you 알약은 0이면 숨긴다. 상태 표시줄 사용량 칩이 없다. + 메뉴의 에이전트 묶음은 흐린 항목 하나씩이다(B1b에서 시안 묶음으로).
+Intended differences: the Spaces tree has a device level. The agent tab and the right panel are placeholders only. The Needs you pill is hidden at 0. The status bar has no usage chips. Each agent group in the + menu is a single dimmed item (B1b changes them to the groups in the mockup).
 
-## 측정
+## Measurements
 
-`09-desktop-stack-spike.md` 8.3절과 같은 방식(앱 메인 PID와 그 자손 프로세스의 `footprint` 합)으로, 설치본을 세 기기 연결 상태로 띄우고 30초 유휴 뒤 쟀다. 표본은 각 1개다.
+Measured the same way as section 8.3 of `09-desktop-stack-spike.md` (sum of `footprint` for the main app PID and its descendant processes): the installed build was started with three devices connected and measured after 30 seconds idle. One sample each.
 
-| 상태 | 합계 | 메인 | 렌더러 | GPU | 그 밖 |
+| State | Total | Main | Renderer | GPU | Other |
 | --- | --- | --- | --- | --- | --- |
-| 터미널 탭 0개 | 195MB | 67MB | 70MB | 49MB | 9MB |
-| 터미널 탭 3개(맥북 시험 워크트리) | 339MB | 61MB | 81MB | 188MB | 9MB |
+| 0 terminal tabs | 195MB | 67MB | 70MB | 49MB | 9MB |
+| 3 terminal tabs (test worktree on the local Mac) | 339MB | 61MB | 81MB | 188MB | 9MB |
 
-탭 3개에서 늘어난 양은 대부분 GPU 프로세스다(+139MB). 터미널 화면이 커서 깜빡임·스크롤로 합성 레이어를 계속 쓰는 것으로 보이나 원인은 확인하지 않았다. B1b 전에 탭 수에 따른 GPU 증가를 다시 잰다.
+Most of the increase with 3 tabs is in the GPU process (+139MB). The terminal screens seem to keep using compositing layers for cursor blinking and scrolling, but the cause was not confirmed. GPU growth by tab count will be measured again before B1b.
 
-## `layout.subscribe`를 쓰지 않은 까닭
+## Why `layout.subscribe` is not used
 
-`layout.subscribe`의 첫 스냅샷이 맥북에서 약 150KB였다. 저장소·워크트리·터미널 목록은 5초마다 다시 읽는다. 목록 세 개를 합쳐도 그보다 작고, 바뀔 때만 화면에 `tree.changed`를 보낸다.
+The first snapshot of `layout.subscribe` was about 150KB on the local Mac. The repository, worktree and terminal lists are read again every 5 seconds. The three lists together are smaller than that, and `tree.changed` is sent to the screen only when something changes.
 
-## 남은 위험(B1b·B1c로)
+## Remaining risks (for B1b and B1c)
 
-- **큰 출력 중에 미리 친 명령이 맥북에서 실행되지 않은 적이 있다.** 같은 입력을 orca에 직접 보내면 실행된다. 맥미니에서는 krill로도 실행됐다. 셸 설정(자동 제안 등)이나 xterm이 셸 질의에 답하는 순서와 관련된 것으로 보지만 확인하지 못했다. e2e는 출력이 끝난 뒤 입력하도록 바꿨다.
-- **실제 한글 IME 조합**은 자동화하지 못했다(확정 문자열만 확인). 실사용으로 확인한다.
-- **기기 재접속**은 단위 시험으로만 확인했다. 점검이 끝난 뒤 맥미니 orca를 다시 켰지만 krill 화면이 다시 붙는 것은 보지 않았다.
-- **맥미니 orca 터미널 데몬 없음**: 맥미니에서 워크트리 삭제가 안 됐다. 2026-12-19 orca를 다시 켠 뒤 남은 시험 워크트리를 지웠다.
-- **orca 1.4.295의 `connected` 기준**: `verdict` 없는 기기에서는 끝난 터미널도 `connected: true`로 남아 트리에 보일 수 있다.
-- 탭 수에 따른 GPU 메모리 증가.
-- 화면 언어를 바꿔도 트레이·앱 메뉴는 OS 언어를 따른다.
+- **A command typed ahead during large output once did not run on the local Mac.** The same input sent directly to orca does run. On the remote Mac it also ran through krill. It is probably related to the shell configuration (autosuggestions and so on) or the order in which xterm answers shell queries, but this was not confirmed. The e2e now types after the output ends.
+- **Real Korean IME composition** could not be automated (only committed strings were checked). It will be confirmed in real use.
+- **Device reconnection** was confirmed only with unit tests. After the check, orca on the remote Mac was restarted, but krill reattaching on screen was not observed.
+- **No orca terminal daemon on the remote Mac**: worktrees could not be deleted there. After orca was restarted on 2026-12-19, the leftover test worktree was deleted.
+- **The `connected` rule for orca 1.4.295**: on devices without `verdict`, ended terminals can stay `connected: true` and appear in the tree.
+- GPU memory growth with the number of tabs.
+- The tray and app menus follow the OS language even when the screen language is changed.
 
-## 내린 판단
+## Decisions made
 
-작업 기록의 판단 목록은 최종 보고에 모두 싣는다. 이 문서와 관련된 것만 적는다.
+The final report carries the full list of decisions from the work record. Only those related to this document are listed here.
 
-- 원격 기기 페어링 코드는 맥북 orca의 원격 서버 경로로 그 기기에 터미널을 잠깐 열어 받았다.
-- 살아 있는 터미널 기준을 orca와 맞췄다(위 1번).
-- 맥미니에서 지우지 못한 시험 워크트리는 다시 쓴다(위 3번).
-- 측정의 탭 3개는 맥북 시험 저장소를 잠깐 보이게 하고 그 안에서 열었다. 측정 뒤 시험 워크트리를 지우고 다시 숨겼다.
+- Pairing codes for remote devices were obtained by briefly opening a terminal on the device through the remote server path in orca on the local Mac.
+- The rule for live terminals was matched to orca (item 1 above).
+- The test worktree that could not be deleted on the remote Mac is reused (item 3 above).
+- For the measurement, the 3 tabs were opened inside the test repository on the local Mac after briefly making it visible. Afterwards the test worktree was deleted and the repository hidden again.
 
-## 설계 문서에 넣은 문장(2026-12-19 승인, 5.1·6.3절 반영)
+## Sentences added to the design document (approved 2026-12-19, in sections 5.1 and 6.3)
 
-- 5.1절: "다른 기기는 그 기기의 `orca pair --address <테일넷 주소> --json`으로 받은 코드로 붙는다. 제안 하나는 클라이언트 하나만 쓸 수 있으므로 클라이언트마다 `--rotate`로 새로 받는다."
-- 6.3절: "살아 있는 터미널은 orca와 같은 기준으로 본다: `verdict`가 있으면 `exited`가 아닌 것, 없으면(1.4.295) `connected`가 `false`가 아닌 것."
-- 6.3절: "적합성 시험은 Windows 기기에서 PowerShell로 같은 항목을 확인한다."
+- Section 5.1: "Other devices connect with a code obtained by running `orca pair --address <tailnet address> --json` on that device. An offer can be used by one client only, so get a new one for each client with `--rotate`."
+- Section 6.3: "Live terminals follow the same rule as orca: if there is a `verdict`, anything other than `exited`; if not (1.4.295), anything whose `connected` is not `false`."
+- Section 6.3: "On Windows devices the conformance tests check the same items with PowerShell."

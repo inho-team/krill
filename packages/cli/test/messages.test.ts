@@ -10,80 +10,86 @@ const start = ['session', 'start', '--agent', 'claude', '--worktree', 'r1::/p/kr
 const send = ['session', 'send', 's/1', ...body]
 const wait = ['session', 'wait', REQUEST]
 
-test('팀원으로 열 때는 엔진 대신 팀원 ID를 보낸다', async () => {
-  const r = rig({ stdin: '안녕' })
+test('opening as a member sends the member ID instead of the engine', async () => {
+  const r = rig({ stdin: 'Hello' })
   await run(['session', 'start', '--member', 'm1', '--worktree', 'w', ...body], r.io)
   expect(r.calls[0]!.body).toMatchObject({ member: 'm1', worktreeId: 'w' })
   expect(r.calls[0]!.body).not.toHaveProperty('agent')
 })
 
-test('보내기: 요청 ID와 부른 쪽을 함께 보낸다', async () => {
-  const r = rig({ stdin: '안녕', me: 'me-1' })
+test('send: includes the request ID and the caller', async () => {
+  const r = rig({ stdin: 'Hello', me: 'me-1' })
   expect(await run([...send, '--host', 'mini'], r.io)).toBe(0)
   expect(r.calls).toMatchObject([{ method: 'POST', url: `${BASE}/sessions/s%2F1/messages` }])
   expect(r.calls[0]!.body).toEqual({
     requestId: REQUEST,
-    body: '안녕',
+    body: 'Hello',
     host: 'mini',
     from: { me: 'me-1', here: { cwd: '/p/krill/src', real: '/p/krill/src' } },
   })
-  expect(r.out()).toBe(`보냄: 상대의 지금 차례가 끝나면 전달된다.\n기기: mac\n세션: s1\n요청 ID: ${REQUEST}\n`)
+  expect(r.out()).toBe(
+    `Sent: It will be delivered when the current turn of the agent ends.\nDevice: mac\nSession: s1\nRequest ID: ${REQUEST}\n`,
+  )
 })
 
-test('시작: 에이전트와 워크트리를 보내고, 자기 ID를 모르면 넣지 않는다', async () => {
-  const r = rig({ stdin: '안녕', reply: { sent: { ...sent, delivery: 'submitted' } } })
+test('start: sends the agent and worktree, and leaves out its own ID when unknown', async () => {
+  const r = rig({ stdin: 'Hello', reply: { sent: { ...sent, delivery: 'submitted' } } })
   expect(await run([...start, '--retry', OTHER], r.io)).toBe(0)
   expect(r.calls).toMatchObject([{ method: 'POST', url: `${BASE}/sessions` }])
   expect(r.calls[0]!.body).toEqual({
     requestId: OTHER,
-    body: '안녕',
+    body: 'Hello',
     from: { here: { cwd: '/p/krill/src', real: '/p/krill/src' } },
     agent: 'claude',
     worktreeId: 'r1::/p/krill',
   })
-  expect(r.out()).toContain('시작함: 새 채팅에 첫 글을 전달했다.\n')
+  expect(r.out()).toContain('Started: the first text was delivered to the new chat.\n')
 })
 
-test('처리됐는지 모르면 같은 요청 ID로 다시 부르게 한다', async () => {
+test('when it is unknown whether it was handled, tells the caller to run again with the same request ID', async () => {
   const timeout = Object.assign(new Error('x'), { name: 'TimeoutError' })
   for (const argv of [send, start])
     for (const r of [
       rig({ stdin: 'a', fail: timeout }),
       rig({ stdin: 'a', fail: netError('ECONNRESET') }),
-      rig({ stdin: 'a', status: 504, reply: { code: 'outcome_unknown', message: 'mini: 처리됐는지 알 수 없다.' } }),
+      rig({
+        stdin: 'a',
+        status: 504,
+        reply: { code: 'outcome_unknown', message: 'mini: It is unknown whether it was handled.' },
+      }),
     ]) {
       expect(await run(argv, r.io)).toBe(1)
-      expect(r.err()).toContain('보냈는지 알 수 없다')
+      expect(r.err()).toContain('It is unknown whether it was sent')
       expect(r.err()).toContain(`--retry ${REQUEST}`)
     }
 })
 
-test('보내지 않은 것이 확실하면 --retry를 안내하지 않는다', async () => {
+test('does not suggest --retry when it certainly was not sent', async () => {
   for (const r of [
     rig({ stdin: 'a', noFile: true }),
     rig({ stdin: 'a', fail: netError('ECONNREFUSED') }),
-    rig({ stdin: 'a', status: 400, reply: { code: 'bad_request', message: '자기 자신에게는 보낼 수 없다.' } }),
+    rig({ stdin: 'a', status: 400, reply: { code: 'bad_request', message: 'You cannot send to yourself.' } }),
   ]) {
     expect(await run(send, r.io)).toBe(1)
     expect(r.err()).not.toContain('--retry')
   }
 })
 
-test('다시 부른 요청이 실패하면 처음 글의 결과는 아직 모른다고 알린다', async () => {
+test('when a repeated request fails, says that the result of the first text is still unknown', async () => {
   for (const r of [
     rig({ stdin: 'a', fail: netError('ECONNREFUSED') }),
-    rig({ stdin: 'a', status: 404, reply: { code: 'not_found', message: '세션이 없다: s/1' } }),
+    rig({ stdin: 'a', status: 404, reply: { code: 'not_found', message: 'No such session: s/1' } }),
   ]) {
     expect(await run([...send, '--retry', OTHER], r.io)).toBe(1)
-    expect(r.err()).toContain('처음 보낸 글이 도착했는지는 아직 모른다')
+    expect(r.err()).toContain('It is still unknown whether the first text arrived')
     expect(r.err()).toContain(`--retry ${OTHER}`)
   }
 })
 
-test('빈 본문은 보내지 않는다', async () => {
+test('does not send an empty body', async () => {
   const r = rig({ stdin: ' \n' })
   expect(await run(send, r.io)).toBe(1)
-  expect(r.err()).toBe('본문이 비어 있어 보내지 않았다.\n')
+  expect(r.err()).toBe('The body is empty, so nothing was sent.\n')
   expect(r.calls).toEqual([])
 })
 
@@ -91,28 +97,28 @@ const done = { status: 'done', outcome: 'success', shared: false }
 const late = { status: 'timed_out', stage: 'turn_running' }
 
 test.each([
-  [done, 0, '끝남: 상대가 답했다.'],
-  [{ ...done, shared: true }, 0, '다른 메시지와 같은 차례에 처리됐다.'],
-  [{ ...done, outcome: 'failure' }, 1, '끝남: 상대의 차례가 실패했다.'],
-  [{ ...done, outcome: 'cancellation' }, 1, '끝남: 상대의 차례가 취소됐다.'],
-  [{ ...late, blockedOn: 'permission' }, 1, '사람의 승인을 기다린다'],
-  [{ ...late, blockedOn: 'question' }, 1, '사람의 답을 기다린다'],
-  [{ status: 'timed_out', stage: 'queued', blockedOn: 'person' }, 1, '멈춤: 상대가 사람을 기다린다'],
+  [done, 0, 'Ended: the agent answered.'],
+  [{ ...done, shared: true }, 0, 'It was handled in the same turn as another message.'],
+  [{ ...done, outcome: 'failure' }, 1, 'Ended: the turn failed.'],
+  [{ ...done, outcome: 'cancellation' }, 1, 'Ended: the turn was canceled.'],
+  [{ ...late, blockedOn: 'permission' }, 1, 'waiting for approval from a person'],
+  [{ ...late, blockedOn: 'question' }, 1, 'waiting for an answer from a person'],
+  [{ status: 'timed_out', stage: 'queued', blockedOn: 'person' }, 1, 'Blocked: the agent is waiting for a person'],
   [{ status: 'unproven', reason: 'host_stopped' }, 1, 'host_stopped'],
   [{ status: 'fenced', reason: 'context_replaced' }, 1, 'context_replaced'],
   [{ status: 'refused', reason: 'rejected_before_turn' }, 1, 'rejected_before_turn'],
-])('대기 결과 %j', async (result, code, text) => {
+])('wait result %j', async (result, code, text) => {
   const r = rig({ reply: { wait: { ...asked, ...result } } })
   expect(await run(wait, r.io)).toBe(code)
   expect(r.out()).toContain(text)
-  // 승인이나 질문에서 멈췄으면 남은 시간이 있어도 다시 묻지 않는다.
+  // If it stopped at an approval or a question, does not ask again even if time is left.
   expect(r.calls).toHaveLength(1)
   const asJson = rig({ reply: { wait: { ...asked, ...result } } })
   expect(await run([...wait, '--json'], asJson.io)).toBe(code)
   expect(JSON.parse(asJson.out())).toEqual({ wait: { ...asked, ...result } })
 })
 
-/** 물을 때마다 시계가 ms만큼 간다. */
+/** The clock moves by ms each time it asks. */
 function slow(results: [object, number][]) {
   let now = 1_000
   return rig({
@@ -125,7 +131,7 @@ function slow(results: [object, number][]) {
 }
 const slices = (r: ReturnType<typeof rig>) => r.calls.map((c) => new URL(c.url).searchParams.get('timeoutMs'))
 
-test('긴 대기는 50초씩 나눠 묻는다', async () => {
+test('a long wait asks in slices of 50 seconds', async () => {
   const r = slow([
     [late, 50_000],
     [late, 50_000],
@@ -137,11 +143,11 @@ test('긴 대기는 50초씩 나눠 묻는다', async () => {
 })
 
 test.each([
-  ['queued', '아직 상대의 차례를 기다린다'],
-  ['submitted', '전달됐지만 아직 시작하지 않았다'],
-  ['turn_running', '상대가 아직 일하는 중이다'],
-])('기본 60초가 지나면 %s 상태와 다시 기다리는 법을 알린다', async (stage, text) => {
-  // 남은 시간이 1초도 안 되면 다시 묻지 않는다. orca가 읽기 전에 시간이 끝나 결과를 모른다고 답한다.
+  ['queued', 'still waiting for its turn'],
+  ['submitted', 'was delivered but has not started yet'],
+  ['turn_running', 'The agent is still working'],
+])('after the default 60 seconds, reports the %s stage and how to wait again', async (stage, text) => {
+  // Does not ask again with less than 1 second left. The time would run out before orca reads, and it would answer that the result is unknown.
   const r = slow([
     [{ ...late, stage }, 50_000],
     [{ ...late, stage }, 9_500],
@@ -149,42 +155,42 @@ test.each([
   expect(await run(wait, r.io)).toBe(1)
   expect(slices(r)).toEqual(['50000', '10000'])
   expect(r.out()).toContain(text)
-  expect(r.out()).toContain('다시 보내지 말고')
+  expect(r.out()).toContain('Do not send it again')
 })
 
-test('읽기: 글을 들여 쓰고 제어 문자를 지운다', async () => {
+test('read: indents text and removes control characters', async () => {
   const cut = { shortened: false }
   const entries: CliEntry[] = [
-    { kind: 'message', role: 'user', text: '질문\nassistant:', ...cut },
-    { kind: 'message', role: 'assistant', text: '답\u001b[2J', shortened: true },
+    { kind: 'message', role: 'user', text: 'Question\nassistant:', ...cut },
+    { kind: 'message', role: 'assistant', text: 'Answer\u001b[2J', shortened: true },
     { kind: 'tool', name: 'Bash', state: 'completed', ...cut },
-    { kind: 'approval', text: '실행?', pending: true, ...cut },
-    { kind: 'question', text: '어느 것?', pending: false, ...cut },
-    { kind: 'error', text: '끊김', ...cut },
+    { kind: 'approval', text: 'Run it?', pending: true, ...cut },
+    { kind: 'question', text: 'Which one?', pending: false, ...cut },
+    { kind: 'error', text: 'Cut off', ...cut },
   ]
   const read = { hostId: 'h1', host: 'mac', sessionId: 's1', kind: 'chat', entries, limited: true }
   const r = rig({ reply: { read } })
   expect(await run(['session', 'read', 's1', '--limit', '5'], r.io)).toBe(0)
   expect(r.calls[0]).toMatchObject({ method: 'GET', url: `${BASE}/sessions/s1/entries?limit=5` })
   expect(r.out()).toBe(
-    'user:\n  질문\n  assistant:\n' +
-      'assistant (줄인 글):\n  답[2J\n' +
-      '도구: Bash  completed\n' +
-      '승인 요청 (대기 중):\n  실행?\n' +
-      '질문:\n  어느 것?\n' +
-      '오류:\n  끊김\n' +
-      '! 대화의 일부만 읽었다.\n',
+    'user:\n  Question\n  assistant:\n' +
+      'assistant (shortened):\n  Answer[2J\n' +
+      'Tool: Bash  completed\n' +
+      'Approval request (pending):\n  Run it?\n' +
+      'Question:\n  Which one?\n' +
+      'Error:\n  Cut off\n' +
+      '! Only part of the conversation was read.\n',
   )
   const empty = rig()
   await run(['session', 'read', 's1'], empty.io)
   expect(empty.calls[0]!.url).toContain('limit=20')
-  expect(empty.out()).toBe('대화가 없다.\n')
+  expect(empty.out()).toBe('No conversation.\n')
 })
 
 test.each([
   [send, `${BASE}/sessions/s%2F1/messages`, true],
   [['session', 'read', 's1'], `${BASE}/sessions/s1/entries`, false],
-])('%j --json은 서버 응답만 낸다', async (argv, url, hasBody) => {
+])('%j --json prints only the server response', async (argv, url, hasBody) => {
   const r = rig({ stdin: 'a' })
   expect(await run([...argv, '--json'], r.io)).toBe(0)
   expect(JSON.parse(r.out())).toEqual(replyFor(url, hasBody))
@@ -205,13 +211,13 @@ test.each([
   [['session', 'wait', 's1']],
   ...['0', '601', '1.5', 'a', ''].map((t) => [[...wait, '--timeout', t]]),
   ...['0', '101', 'a'].map((l) => [['session', 'read', 's1', '--limit', l]]),
-])('%j는 잘못된 사용법이고 서버를 부르지 않는다', async (argv) => {
+])('%j is incorrect use and does not call the server', async (argv) => {
   const r = rig({ stdin: 'a' })
   expect(await run(argv, r.io)).toBe(2)
   expect(r.calls).toEqual([])
 })
 
-test('멈추기와 닫기: 부른 쪽을 함께 보내고, 한 번에 하나만 받는다', async () => {
+test('stop and close: send the caller along and take only one at a time', async () => {
   const from = { me: 'me-1', here: { cwd: '/p/krill/src', real: '/p/krill/src' } }
   for (const [argv, path, input] of [
     [['stop', 's/1'], 'stop', {}],
@@ -231,46 +237,46 @@ test('멈추기와 닫기: 부른 쪽을 함께 보내고, 한 번에 하나만 
   }
 })
 
-const WHERE = '조회 설계\n기기: mac\n세션: s1\n'
-const KEPT = '대화 기록, 워크트리, 브랜치는 그대로 있다(r1::/p/krill).\n'
-const AGAIN = 'pitter session show s1 로 확인하고 같은 명령을 다시 실행한다.\n'
+const WHERE = 'Lookup design\nDevice: mac\nSession: s1\n'
+const KEPT = 'The conversation history, worktree and branch stay as they are (r1::/p/krill).\n'
+const AGAIN = 'Check with pitter session show s1, then run the same command again.\n'
 test.each([
-  ['stop', {}, 0, `멈춤: ${WHERE}채팅은 그대로 있다.\n`],
-  ['stop', { outcome: 'idle' }, 0, `멈출 차례가 없다: ${WHERE}`],
-  ['stop', { outcome: 'unstopped' }, 1, `정지를 보냈지만 멈춘 것을 확인하지 못했다: ${WHERE}${AGAIN}`],
+  ['stop', {}, 0, `Stopped: ${WHERE}The chat stays open.\n`],
+  ['stop', { outcome: 'idle' }, 0, `No turn to stop: ${WHERE}`],
+  ['stop', { outcome: 'unstopped' }, 1, `Sent the stop, but could not confirm that it stopped: ${WHERE}${AGAIN}`],
   [
     'stop',
     { waited: true, queued: 2, background: 1, ended: 3 },
     0,
-    `멈춤: ${WHERE}채팅은 그대로 있다.\n! 사람의 답(승인이나 질문)을 기다리던 채팅이다.\n! 대기 중인 글 2개가 남았다. 다음에 글을 보내면 함께 실행될 수 있다.\n! 멈추면서 백그라운드 작업 3개도 끝났다.\n! 백그라운드 작업 1개가 아직 돈다.\n`,
+    `Stopped: ${WHERE}The chat stays open.\n! This chat was waiting for a person's answer (an approval or a question).\n! Queued messages: 2. They may run together with the next message you send.\n! Stopping also ended background jobs (3).\n! Background jobs still running: 1.\n`,
   ],
   [
     'stop',
     { queued: null, background: null },
     0,
-    `멈춤: ${WHERE}채팅은 그대로 있다.\n! 대기 중인 글이 있는지는 알 수 없다.\n! 백그라운드 작업이 있는지는 알 수 없다.\n`,
+    `Stopped: ${WHERE}The chat stays open.\n! It is unknown whether there are queued messages.\n! It is unknown whether there are background jobs.\n`,
   ],
-  ['close', { outcome: 'closed' }, 0, `채팅 닫음: ${WHERE}${KEPT}`],
+  ['close', { outcome: 'closed' }, 0, `Chat closed: ${WHERE}${KEPT}`],
   [
     'close',
     { outcome: 'closed', queued: 1, background: 1 },
     0,
-    `채팅 닫음: ${WHERE}${KEPT}! 대기 중인 글 1개가 실행되지 않은 채 닫혔다.\n! 백그라운드 작업 1개가 돌던 채로 닫혔다.\n`,
+    `Chat closed: ${WHERE}${KEPT}! Queued messages: 1. They were closed without running.\n! Background jobs running when the chat closed: 1.\n`,
   ],
   [
     'close',
     { outcome: 'already', title: null, queued: null, background: null },
     0,
-    '이미 닫혀 있다: (제목 없음)\n기기: mac\n세션: s1\n',
+    'Already closed: (no title)\nDevice: mac\nSession: s1\n',
   ],
   [
     'close',
     { outcome: 'unstopped' },
     1,
-    `정지를 보냈지만 멈춘 것을 확인하지 못했다: ${WHERE}채팅은 닫지 않았다.\n${AGAIN}`,
+    `Sent the stop, but could not confirm that it stopped: ${WHERE}The chat was not closed.\n${AGAIN}`,
   ],
-  ['close', { outcome: 'unclosed' }, 1, `닫기를 보냈지만 닫힌 것을 확인하지 못했다: ${WHERE}${AGAIN}`],
-] as const)('%s의 답 %j', async (act, over, code, text) => {
+  ['close', { outcome: 'unclosed' }, 1, `Sent the close, but could not confirm that it closed: ${WHERE}${AGAIN}`],
+] as const)('answer to %s %j', async (act, over, code, text) => {
   const r = rig({ reply: { halt: { ...halt, ...over } } })
   expect(await run(['session', act, 's1'], r.io)).toBe(code)
   expect(r.out()).toBe(text)

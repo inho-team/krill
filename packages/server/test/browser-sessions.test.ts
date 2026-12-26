@@ -2,7 +2,7 @@ import { OrcaRpcError } from '@pitter/orca-client'
 import { expect, test } from 'vitest'
 import { BrowserSessions } from '../src/browser/browser-sessions.js'
 
-const unknown = () => new OrcaRpcError('agent.show', 'agent_unknown', '없는 에이전트')
+const unknown = () => new OrcaRpcError('agent.show', 'agent_unknown', 'no such agent')
 
 function rig(root: (me: string) => Promise<string> = async (me) => `root-${me}`) {
   const sent: { to: string; text: string }[] = []
@@ -22,12 +22,12 @@ function rig(root: (me: string) => Promise<string> = async (me) => `root-${me}`)
     log: (l) => void logs.push(l),
   })
   const tell = (s: { me?: string; ticket?: string }) =>
-    sessions.tell({ id: 'sp_a-1', name: '가입\n시험', why: 'handoff', ...s })
+    sessions.tell({ id: 'sp_a-1', name: 'Sign up\ntest', why: 'handoff', ...s })
   return { sessions, sent, logs, chats, asked, tell, changed: () => changed, pass: (ms: number) => (now += ms) }
 }
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
-test('만든 세션을 목록의 ID로 바꿔 보이고, 한 번만 묻는다', async () => {
+test('shows the session that made it by its ID in the list, and asks only once', async () => {
   const { sessions, asked, changed } = rig()
   expect(sessions.of('s1')).toBeUndefined()
   expect(sessions.of('s1')).toBeUndefined()
@@ -38,10 +38,10 @@ test('만든 세션을 목록의 ID로 바꿔 보이고, 한 번만 묻는다', 
   expect(sessions.of(undefined)).toBeUndefined()
 })
 
-test('묻지 못했으면 잠시 뒤 다시 묻는다', async () => {
+test('asks again a little later when asking failed', async () => {
   let fail = true
   const { sessions, asked, pass, logs } = rig(async (me) => {
-    if (fail) throw new Error('비밀 주소 10.0.0.1')
+    if (fail) throw new Error('secret address 10.0.0.1')
     return me
   })
   sessions.of('s1')
@@ -56,16 +56,16 @@ test('묻지 못했으면 잠시 뒤 다시 묻는다', async () => {
   expect(sessions.of('s1')?.sessionId).toBe('s1')
 })
 
-test('만든 채팅에 공간 이름과 id만 알린다', async () => {
+test('tells the chat that made it only the space name and id', async () => {
   const { sent, tell } = rig()
   await tell({ me: 's1', ticket: 'PIT-1' })
   expect(sent).toHaveLength(1)
   expect(sent[0]!.to).toBe('mac/root-s1')
-  expect(sent[0]!.text).toMatch(/^\[pitter\] .*"가입 시험"/)
+  expect(sent[0]!.text).toMatch(/^\[pitter\] .*"Sign up test"/)
   expect(sent[0]!.text).toContain('pitter browser wait sp_a-1')
 })
 
-test('세션을 모르면 티켓 담당의 채팅에 알리고, 그것도 없으면 보내지 않는다', async () => {
+test('when the session is unknown, tells the chat assigned to the ticket, and sends nothing if there is none', async () => {
   const { sent, tell } = rig(async () => {
     throw unknown()
   })
@@ -77,12 +77,12 @@ test('세션을 모르면 티켓 담당의 채팅에 알리고, 그것도 없으
   expect(sent).toHaveLength(2)
 })
 
-test('세션을 알지만 채팅이 아니거나, 확인하지 못했으면 담당에게 보내지 않는다', async () => {
+test('does not send to the assignee when the session is known but is not a chat, or could not be checked', async () => {
   const a = rig()
   await a.tell({ me: 'terminal', ticket: 'PIT-1' })
   expect(a.sent).toEqual([])
   const b = rig(async () => {
-    throw new Error('끊김')
+    throw new Error('disconnected')
   })
   await b.tell({ me: 's1', ticket: 'PIT-1' })
   expect(b.sent).toEqual([])

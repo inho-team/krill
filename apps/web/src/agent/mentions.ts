@@ -5,7 +5,7 @@ import type { PitterClient } from '../api/client.js'
 export { mentionTrigger } from '@pitter/protocol'
 
 export type MentionSource = {
-  /** @로 부를 수 있는 팀과 팀원. */
+  /** Teams and members that @ can call. */
   people?: CallTarget[]
   worktreeId?: string
   files?: Pick<PitterClient['files'], 'find' | 'list'>

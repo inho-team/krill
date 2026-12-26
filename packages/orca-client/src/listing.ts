@@ -32,10 +32,10 @@ export type OrcaWorktree = {
   path: string
   isMain: boolean
   displayName?: string
-  /** 부모 워크트리. orca가 지워진 부모와 순환을 걸러 준다. */
+  /** Parent worktree. orca filters out deleted parents and cycles. */
   parentId?: string
   pinned?: true
-  /** 연결한 이슈와 PR 가운데 주소를 아는 것. */
+  /** Linked issues and PRs whose address is known. */
   links?: TreeLink[]
 }
 export type OrcaTerminal = {
@@ -56,7 +56,7 @@ const RepoListShape = z
           path: z.string(),
           displayName: z.string().optional(),
           kind: z.enum(['folder', 'git']).optional(),
-          // 숨긴 시각. 숨기지 않은 저장소에는 없다.
+          // When it was hidden. Absent for repositories that are not hidden.
           hiddenAt: z.number().nullish(),
           projectGroupId: z.string().nullish(),
         })
@@ -93,7 +93,7 @@ const WorktreeListShape = z
           parentWorktreeId: z.string().nullish(),
           isPinned: z.boolean().optional(),
           linkedItems: z.array(LinkShape).nullish(),
-          // linkedItems가 없던 옛 orca는 하나만 준다.
+          // Older orca versions without linkedItems give only one.
           linkedWorkItem: LinkShape.nullish(),
         })
         .passthrough(),
@@ -225,7 +225,7 @@ export async function listRepos(conn: OrcaConnection): Promise<OrcaRepo[]> {
   return parseRepos(await callOrca(conn, 'repo.list', {}, Any, visibilityOptions))
 }
 
-/** 워크트리 id가 그 저장소의 것인가. id는 `저장소 id::경로`다. */
+/** Whether a worktree id belongs to that repository. The id is `repository id::path`. */
 export const inRepo = (worktreeId: string, repoId: string): boolean => worktreeId.startsWith(`${repoId}::`)
 
 export async function listProjectGroups(conn: OrcaConnection): Promise<OrcaProjectGroup[]> {
@@ -244,7 +244,7 @@ export async function listWorktrees(conn: OrcaConnection, repoId?: string) {
   )
 }
 
-/** 목록과 orca가 그것을 잘랐는지. */
+/** The list, and whether orca truncated it. */
 export async function listTerminalsPage(conn: OrcaConnection) {
   return parseTerminalsPage(
     await callOrca(conn, 'terminal.list', { limit: 1000, includePreview: false, includeVisualLayouts: false }, Any),
@@ -264,7 +264,7 @@ export async function createTerminal(
   command?: string,
   shell?: WindowsShell,
 ) {
-  // 기기 기본값보다 워크트리의 실행 위치가 우선한다. SSH와 WSL 전용 작업 공간에는 호환되지 않는 셸을 보내지 않는다.
+  // The worktree's execution location takes precedence over the device default. No incompatible shell is sent to SSH and WSL-only workspaces.
   if (shell) {
     const { shells } = await callOrca(
       conn,
@@ -296,8 +296,8 @@ const LeavesShape = z
   .passthrough()
 
 /**
- * 정한 폴더에서 터미널을 연다. 페어링한 화면의 terminal.create는 cwd를 받고도 쓰지 않아 폰이 쓰는 호출로 만든다.
- * 그 답의 핸들은 목록에 나오는 핸들과 다르므로(둘 다 같은 터미널을 가리킨다) 목록의 것을 찾아 준다.
+ * Opens a terminal in the given folder. terminal.create from a paired screen accepts cwd but ignores it, so this uses the call the phone uses.
+ * The handle in that answer differs from the one in the list (both refer to the same terminal), so the one from the list is looked up and returned.
  */
 export async function createTerminalAt(conn: OrcaConnection, worktreeId: string, cwd: string) {
   const worktree = `id:${worktreeId}`
@@ -309,7 +309,7 @@ export async function createTerminalAt(conn: OrcaConnection, worktreeId: string,
   )
   for (let i = 0; i < 10; i++) {
     const list = { worktree, limit: 1000, includePreview: false, includeVisualLayouts: false }
-    // 이미 만들었으므로 목록을 못 읽었다고 실패로 알리지 않는다.
+    // It is already created, so failing to read the list is not reported as a failure.
     const r = await callOrca(conn, 'terminal.list', list, LeavesShape).catch(() => undefined)
     const listed = r?.terminals.find((t) => t.leafId === tab.leafId)
     if (listed) return { handle: listed.handle }
@@ -322,7 +322,7 @@ const SendShape = z.object({ send: z.object({ accepted: z.boolean() }).passthrou
 
 export type InputClient = { id: string; type: 'desktop' | 'mobile' }
 
-/** 키 입력을 그대로 보낸다(enter 없이). 폰 크기 동안에는 orca가 입력권을 폰 client로 넘긴다. 거절되면 OrcaRpcError. */
+/** Sends key input as is (without enter). While at phone size, orca hands input control to the phone client. OrcaRpcError if refused. */
 export async function sendInput(
   conn: OrcaConnection,
   handle: string,
@@ -350,7 +350,7 @@ export async function updateViewport(
   )
 }
 
-/** 탭 제목은 유지한다. 빈 문자열을 보내면 해당 칸의 자동 제목으로 돌아간다. */
+/** Keeps the tab title. Sending an empty string returns the pane to its automatic title. */
 export async function setPaneTitle(conn: OrcaConnection, handle: string, title: string) {
   const result = await callOrca(
     conn,
@@ -361,7 +361,7 @@ export async function setPaneTitle(conn: OrcaConnection, handle: string, title: 
   return result.paneTitle.title
 }
 
-// 셸 입력으로 보내면 실행 중인 프로그램에 전달되므로 화면 전용 RPC를 사용한다.
+// Sent as shell input it would reach the running program, so a screen-only RPC is used.
 export async function changeTerminalBuffer(conn: OrcaConnection, handle: string, action: 'clear' | 'reset') {
   const terminal = z.literal(handle)
   if (action === 'clear') {
@@ -386,8 +386,8 @@ export async function closeTerminal(conn: OrcaConnection, handle: string): Promi
 }
 
 /**
- * orca와 같은 기준으로 살아 있는 터미널인지 본다. verdict가 있으면 exited만 끝난 것이다
- * (unverifiable은 살아 있다고 본다). orca 1.4.295처럼 verdict가 없으면 connected가 false일 때만 끝난 것으로 본다.
+ * Decides whether a terminal is alive by the same rule as orca. With a verdict, only exited means finished
+ * (unverifiable counts as alive). Without a verdict, as in orca 1.4.295, it is finished only when connected is false.
  */
 function isLive(t: { verdict?: string | undefined; connected?: boolean | undefined }): boolean {
   if (t.verdict !== undefined) return t.verdict !== 'exited'
@@ -403,8 +403,8 @@ const ResizeShape = z
   .passthrough()
 
 /**
- * 폰 크기로 줄이거나(`mobile-fit`) 되돌린다(`restore`). orca는 페어링한 기기 단위로 폰 크기를 들고 있어
- * clientId는 페어링이 없을 때만 쓰인다(Pitter 서버는 페어링 하나).
+ * Shrinks to phone size (`mobile-fit`) or restores (`restore`). orca keeps the phone size per paired device,
+ * so clientId is used only without a pairing (the Pitter server has one pairing).
  */
 export async function resizeForClient(
   conn: OrcaConnection,
@@ -420,9 +420,9 @@ export async function resizeForClient(
   return { mode: r.terminal.mode, cols: r.terminal.cols, rows: r.terminal.rows }
 }
 
-/** 서버가 발급한 전용 이름으로만 비서의 독립 저장소를 준비한다. 사용자 프로젝트를 재사용하지 않는다. */
+/** Prepares the assistant's own repository only under a dedicated name issued by the server. User projects are not reused. */
 export async function assistantWorktree(conn: OrcaConnection, name: string): Promise<string> {
-  if (!/^krill-assistant-[0-9a-f-]{36}$/.test(name)) throw new Error('비서 저장소 이름이 올바르지 않습니다.')
+  if (!/^krill-assistant-[0-9a-f-]{36}$/.test(name)) throw new Error('Invalid assistant repository name.')
   const { parentPath } = await callOrca(
     conn,
     'repo.defaultCreateParent',
@@ -436,11 +436,11 @@ export async function assistantWorktree(conn: OrcaConnection, name: string): Pro
     await callOrca(conn, 'repo.create', { parentPath, name, kind: 'git' }, Any)
     repo = await find()
   }
-  if (!repo) throw new Error('비서 전용 저장소를 찾을 수 없습니다.')
+  if (!repo) throw new Error('The assistant repository was not found.')
   if (!repo.hidden) await callOrca(conn, 'repo.setHidden', { repo: 'id:' + repo.id, hidden: true }, Any)
   const { worktrees } = await listWorktrees(conn, repo.id)
   const main = worktrees.find((w) => w.repoId === repo.id && w.isMain)
-  if (!main) throw new Error('비서 전용 워크트리를 찾을 수 없습니다.')
+  if (!main) throw new Error('The assistant worktree was not found.')
   return main.id
 }
 
@@ -480,13 +480,14 @@ const quickOptions = {
   ],
 }
 
-/** 목록 전체를 덮어쓰지 않는다. 편집을 시작한 뒤 바뀌거나 사라진 항목도 보호한다. */
+/** Does not overwrite the whole list. Entries that changed or disappeared since editing began are protected too. */
 export async function quickCommands(conn: OrcaConnection, add?: TerminalQuickCommand, change?: TerminalQuickChange) {
   const read = () => callOrca(conn, 'settings.getTerminalQuickCommands', undefined, QuickList, quickOptions)
   const id = change?.id ?? 'quick-command-' + randomUUID()
   if (change) {
     const previous = (await read()).find((item) => item.id === id)
-    if (!previous || !isDeepStrictEqual(previous.value, change.before)) throw new Error('빠른 명령이 변경되었습니다.')
+    if (!previous || !isDeepStrictEqual(previous.value, change.before))
+      throw new Error('The quick command has changed.')
   }
   const next = change ? change.after : add
   const mutation = next
@@ -508,7 +509,8 @@ export async function quickCommands(conn: OrcaConnection, add?: TerminalQuickCom
       : await read()
   if (add || change) {
     const saved = items.find((item) => item.id === id)
-    if (next ? !isDeepStrictEqual(saved?.value, next) : saved) throw new Error('저장된 빠른 명령을 확인할 수 없습니다.')
+    if (next ? !isDeepStrictEqual(saved?.value, next) : saved)
+      throw new Error('Cannot confirm the saved quick command.')
   }
   return items.map((item) => ({ ...item.value, id: item.id }))
 }

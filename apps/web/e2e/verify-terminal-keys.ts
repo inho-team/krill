@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 export async function verifyTerminalKeys(page: Page, run: (page: Page, cmd: string) => Promise<void>) {
   const screenText = (page: Page) => page.locator('.xterm-rows').last()
   const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'))
-  // 입력을 명령으로 실행하지 않고 원시 바이트로 읽는다. 시험이 실패해도 시간 제한 뒤 셸 상태를 복원한다.
+  // Reads input as raw bytes without running it as a command. The shell state is restored after a time limit even if the test fails.
   const probe = String.raw`import os, tty, termios, select
 saved = termios.tcgetattr(0)
 try:
@@ -39,7 +39,7 @@ finally:
   await verify(1, ['Shift+Enter', 'Alt+Enter'], '\x1b[27;2;13~\x1b[27;3;13~')
   await verify(2, ['Shift+Enter', 'Control+Enter', 'Alt+ArrowLeft'], '\x1b[13;2u\x1b[13;5u\x1b[1;3D')
   await verify(3, ['Shift+Enter', 'Alt+ArrowRight'], '\x1b\r\x1bf')
-  // xterm이 조합 위치를 타이머로 갱신하기 전에 후속 키가 먼저 오는 상황을 재현한다.
+  // Reproduces a following key arriving before xterm updates the composition position on its timer.
   for (const [i, shift] of [
     [4, false],
     [5, true],

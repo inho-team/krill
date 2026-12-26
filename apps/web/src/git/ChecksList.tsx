@@ -28,7 +28,7 @@ function summary(t: Translate, all: ReviewCheck[]): { text: string; state: Check
 type Opened = { key: string; details: ReviewCheckDetails | null | undefined; error?: string }
 const keyOf = (c: ReviewCheck) => `${c.checkRunId ?? ''}\u0000${c.name}\u0000${c.url ?? ''}`
 
-/** PR의 검사. 실패한 것은 출력을 보고 에이전트에게 맡기거나 다시 돌린다. */
+/** The PR's checks. For failed ones, view the output and hand them to an agent, or rerun them. */
 export function ChecksList(p: {
   store: PitterStore
   worktree: WorktreeRef
@@ -124,7 +124,7 @@ export function ChecksList(p: {
         p.checks.map((c) => {
           const state = stateOf(c)
           const key = keyOf(c)
-          // 다시 돌기 시작한 검사에는 옛 실패 출력을 보이지 않는다.
+          // Does not show old failure output for a check that has started running again.
           const mine = state === 'fail' && open?.key === key ? open : undefined
           const url = webUrl(c.url)
           const output = mine?.details ? outputOf(mine.details) : ''

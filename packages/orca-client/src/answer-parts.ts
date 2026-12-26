@@ -1,14 +1,14 @@
 import type { AgentPart } from '@pitter/protocol'
 import { orca } from './orca-runtime.js'
 
-// 코드 블록 규칙(CommonMark). orca의 native-chat-visual-directive.ts(MIT, NOTICE.md)와 같은 식이며,
-// orca가 이 판정을 내보내지 않아 여기에 둔다.
+// Code block rules (CommonMark). Same expressions as orca's native-chat-visual-directive.ts (MIT, NOTICE.md);
+// they live here because orca does not export this check.
 const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
 
 /**
- * 에이전트의 답을 글과 그림 자리로 나눈다. 그림 줄이 없고 쓰이는 중인 줄도 없으면 undefined.
- * 코드 블록 안의 줄과 모양이 틀린 줄은 글로 둔다.
+ * Splits an agent's answer into text and image slots. undefined if there is no image line and no line still being written.
+ * Lines inside code blocks and malformed lines stay as text.
  */
 export function answerParts(text: string): AgentPart[] | undefined {
   const lastLine = text.slice(text.lastIndexOf('\n') + 1)

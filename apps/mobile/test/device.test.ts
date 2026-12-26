@@ -9,10 +9,10 @@ import type { ScreenSocket } from '../src/state/screen'
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
-test('묶은 기기 화면 페이지가 소스와 같다', async () => {
+test('the bundled device screen page matches the source', async () => {
   vi.useRealTimers()
   const same = readFileSync(DEVICE_OUT, 'utf8').replaceAll('\r\n', '\n') === (await devicePage())
-  expect(same, 'pnpm --filter @pitter/mobile build:screen을 다시 실행한다').toBe(true)
+  expect(same, 'run pnpm --filter @pitter/mobile build:screen again').toBe(true)
 }, 30_000)
 
 type Sock = ScreenSocket & { sent: string[]; closed: boolean }
@@ -46,7 +46,7 @@ function rig(over: { needsH264?: boolean; open?: () => Promise<string> } = {}) {
     state,
     ...(code ? { code } : {}),
   })
-  /** 서버가 보낸 상태가 페이지를 거쳐 돌아온다. */
+  /** The state sent by the server comes back through the page. */
   const hear = (s: DeviceStatus) => {
     sockets.at(-1)!.onmessage!({ data: JSON.stringify(s) })
     expect(toPage.at(-1)).toEqual({ type: 'status', status: s })
@@ -56,7 +56,7 @@ function rig(over: { needsH264?: boolean; open?: () => Promise<string> } = {}) {
   return { session, sockets, toPage, opened, status, hear, settle }
 }
 
-test('영상 부탁은 그림이 나오기 전에도 보낸다', async () => {
+test('a video request is sent even before an image appears', async () => {
   const r = rig()
   r.session.start()
   r.session.fromPage({ type: 'ready', h264: false })
@@ -66,7 +66,7 @@ test('영상 부탁은 그림이 나오기 전에도 보낸다', async () => {
   expect(r.sockets[0]!.sent).toEqual([JSON.stringify({ type: 'video', want: 'jpeg' })])
 })
 
-test('세션을 열어 붙고, 서버가 live라고 하고 그림까지 그려야 live다', async () => {
+test('opens a session and attaches, and is live only once the server says live and an image is drawn', async () => {
   const r = rig()
   r.session.start()
   expect(r.sockets.length).toBe(0)
@@ -91,7 +91,7 @@ test('세션을 열어 붙고, 서버가 live라고 하고 그림까지 그려�
   expect(r.sockets[0]!.sent.map((s) => (JSON.parse(s) as { type: string }).type)).toEqual(['touch', 'button'])
 })
 
-test('끊기면 간격을 두고 세션을 다시 열어 붙고, 등록이 풀렸으면 그만둔다', async () => {
+test('reopens the session and reattaches at intervals after a disconnect, and stops if the registration was removed', async () => {
   const r = rig()
   r.session.fromPage({ type: 'ready', h264: true })
   r.session.start()
@@ -107,18 +107,18 @@ test('끊기면 간격을 두고 세션을 다시 열어 붙고, 등록이 풀�
   expect(r.opened.length).toBe(2)
 })
 
-test('열지 못하면 까닭을 보이고, 다시 열기를 누르면 다시 연다', async () => {
+test('shows the reason when opening fails, and opens again when reopen is pressed', async () => {
   let fail = true
   const r = rig({
     open: async () => {
-      if (fail) throw new Error('기기를 켜지 못했다')
+      if (fail) throw new Error('Could not boot the device')
       return 's2'
     },
   })
   r.session.fromPage({ type: 'ready', h264: true })
   r.session.start()
   await r.settle()
-  expect(r.session.view).toMatchObject({ state: 'error', code: 'open_failed', message: '기기를 켜지 못했다' })
+  expect(r.session.view).toMatchObject({ state: 'error', code: 'open_failed', message: 'Could not boot the device' })
   fail = false
   r.session.reopen()
   await r.settle()
@@ -126,7 +126,7 @@ test('열지 못하면 까닭을 보이고, 다시 열기를 누르면 다시 �
   expect(r.session.view.state).toBe('starting')
 })
 
-test('서버의 오류와 그리지 못한 것을 보이고, 가려지면 끊는다', async () => {
+test('shows server errors and failures to draw, and disconnects when covered', async () => {
   const r = rig()
   r.session.fromPage({ type: 'ready', h264: true })
   r.session.start()
@@ -141,7 +141,7 @@ test('서버의 오류와 그리지 못한 것을 보이고, 가려지면 끊는
   expect(r.toPage.at(-1)).toEqual({ type: 'close' })
 })
 
-test('H.264를 풀지 못하는 폰은 Android 화면을 열지 않는다', async () => {
+test('a phone that cannot decode H.264 does not open Android screens', async () => {
   const r = rig({ needsH264: true })
   r.session.start()
   r.session.fromPage({ type: 'ready', h264: false })
@@ -150,7 +150,7 @@ test('H.264를 풀지 못하는 폰은 Android 화면을 열지 않는다', asyn
   expect(r.opened).toEqual([])
 })
 
-test('친 글은 달라진 곳부터 지우고 다시 쓴다', () => {
+test('typed text is deleted from the first difference and written again', () => {
   expect(deviceTyped('', 'hi')).toEqual([{ type: 'text', text: 'hi' }])
   expect(deviceTyped('ㄹ', '러')).toEqual([
     { type: 'key', key: 'backspace' },

@@ -45,13 +45,13 @@ function legacyDiff(encoding?: DiffEncodingOptions) {
 
 export function createMockGit(legacy = false, spacedPath = false): Pick<PitterClient, 'git' | 'files'> {
   let commits: GitCommit[] = [
-    commit('a1b2c3d', 'docs(krill): tidy release notes table', ['4d8675b'], 0, [
+    commit('a1b2c3d', 'docs(pitter): tidy release notes table', ['4d8675b'], 0, [
       { name: 'release-0.3.1-result', kind: 'head' },
     ]),
-    commit('4d8675b', 'docs(krill): record 0.3.1 release and Mac mini install results', ['83fb63d'], 12 * min, [
+    commit('4d8675b', 'docs(pitter): record 0.3.1 release and Mac mini install results', ['83fb63d'], 12 * min, [
       { name: 'origin/release-0.3.1-result', kind: 'remote' },
     ]),
-    commit('83fb63d', 'Merge PR #50 feat/krill-desktop-workspace', ['e3fa6b8', 'f4ba8ff'], 60 * min, [
+    commit('83fb63d', 'Merge PR #50 feat/pitter-desktop-workspace', ['e3fa6b8', 'f4ba8ff'], 60 * min, [
       { name: 'main', kind: 'local' },
       { name: 'origin/main', kind: 'remote' },
     ]),
@@ -59,7 +59,7 @@ export function createMockGit(legacy = false, spacedPath = false): Pick<PitterCl
       { name: 'v0.3.1', kind: 'tag' },
     ]),
     commit('f4ba8ff', 'test(desktop): use Windows absolute paths in space path test', ['051488c'], 125 * min, [
-      { name: 'feat/krill-desktop-workspace', kind: 'local' },
+      { name: 'feat/pitter-desktop-workspace', kind: 'local' },
     ]),
     commit('7f8ec9a', 'fix(release): use non-Spectre MSVC runtime', ['051488c'], 180 * min, [
       { name: 'chore/release-0.3.1', kind: 'local' },
@@ -67,7 +67,7 @@ export function createMockGit(legacy = false, spacedPath = false): Pick<PitterCl
     commit('051488c', 'fix(release): remove duplicate windows-app job', ['c1d5356'], 190 * min),
     commit('c1d5356', 'fix(release): find MSVC runtime DLLs recursively', ['2c705e2'], 240 * min),
     commit('2c705e2', 'fix(desktop): rename input selects the full name', ['4e06a30'], 300 * min),
-    commit('4e06a30', 'docs(krill): record desktop 3a final review fixes', [], 26 * 60 * min),
+    commit('4e06a30', 'docs(pitter): record desktop 3a final review fixes', [], 26 * 60 * min),
   ]
   let changes: GitChange[] = [
     { path: 'docs/release/0.3.1.md', status: 'M', area: 'staged', added: 42, removed: 0 },
@@ -76,7 +76,7 @@ export function createMockGit(legacy = false, spacedPath = false): Pick<PitterCl
   let ahead = 1
   let branch = 'docs/release-0.3.1-result'
   const branches = (): GitBranch[] => [
-    ...['docs/release-0.3.1-result', 'main', 'feat/krill-desktop-workspace', 'chore/release-0.3.1'].map(
+    ...['docs/release-0.3.1-result', 'main', 'feat/pitter-desktop-workspace', 'chore/release-0.3.1'].map(
       (name): GitBranch => ({ name, kind: 'local', current: name === branch }),
     ),
     { name: 'origin/feat/desktop-tabs', kind: 'remote', current: false },
@@ -103,7 +103,7 @@ export function createMockGit(legacy = false, spacedPath = false): Pick<PitterCl
       { name: 'target', dir: true, link: false },
       { name: '.env', dir: false, link: false },
     ],
-    crates: ['krill-core', 'krill-daemon', 'krill-ide'].map((name) => ({ name, dir: true, link: false })),
+    crates: ['pitter-core', 'pitter-daemon', 'pitter-ide'].map((name) => ({ name, dir: true, link: false })),
     docs: [
       { name: 'release', dir: true, link: false },
       { name: 'install', dir: true, link: false },

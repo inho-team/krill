@@ -59,7 +59,7 @@ const bot: Member = {
   createdAt: 0,
 }
 
-test('겹치면 답할 일, 영상, 브라우저, 고친 파일, 말의 순서로 하나만 보인다', () => {
+test('shows only one of question, video, browser, edited file and message, in that order, when they overlap', () => {
   const all = { browserSpaces: [space], videoJobs: [job] }
   expect(one(all, card({ state: 'attention', ask: 'git push', files })).body).toEqual({ kind: 'ask', text: 'git push' })
   expect(one(all, card({ files })).body.kind).toBe('video')
@@ -68,37 +68,37 @@ test('겹치면 답할 일, 영상, 브라우저, 고친 파일, 말의 순서�
   expect(one({}, card()).body).toEqual({ kind: 'text', text: 'On it' })
 })
 
-test('브라우저를 잠깐 쉬면 그대로 두고, 오래 쉬면 고친 파일을 보인다', () => {
+test('keeps the browser through a short pause, and shows the edited file after a long one', () => {
   const idle = { browserSpaces: [{ ...space, running: false }] }
   expect(one(idle, card({ files }), 20_000).body.kind).toBe('browser')
   expect(one(idle, card({ files }), 40_000).body.kind).toBe('files')
 })
 
-test('브라우저에서 사람을 기다리면 확인 필요로 보이고 그 공간을 연다', () => {
+test('shows needs attention when the browser waits for a person, and opens that space', () => {
   const v = one({ browserSpaces: [{ ...space, state: 'waiting' as const }] }, card())
   expect(v).toMatchObject({ state: 'attention', target: { kind: 'space', spaceId: 'b' } })
 })
 
-test('이어지지 않은 영상은 따로 보이고 끝난 영상은 보이지 않는다', () => {
+test('shows unlinked videos separately and hides finished ones', () => {
   const { session: _, ...alone } = job
   const views = workViews({ ...base, videoJobs: [alone, { ...job, id: 'x', status: 'done' }] }, [card()], 0)
   expect(views.map((v) => v.key)).toEqual(['h\u0000s', 'video:v'])
 })
 
-test('Bot이면 Bot 이름과 맡은 일을, 서버가 끊기면 연결 끊김을 보인다', () => {
+test('shows the Bot name and its job for a Bot, and disconnected when the server drops', () => {
   expect(one({ members: [bot] }, card())).toMatchObject({ name: 'Mina', task: 'Build the page' })
   expect(one({ disconnected: true }, card()).state).toBe('unknown')
   expect(one({ disconnected: true }, card({ state: 'done' })).state).toBe('done')
 })
 
-test('경로는 워크트리 안의 경로로 줄인다', () => {
+test('shortens a path to one inside the worktree', () => {
   expect(shortPath('/p/app/src/a.ts', '/p/app')).toBe('src/a.ts')
   expect(shortPath('C:\\p\\app\\src\\a.ts', 'C:\\p\\app')).toBe('src/a.ts')
   expect(shortPath('/other/place/a.ts', '/p/app')).toBe('place/a.ts')
   expect(shortPath('src/deep/er/a.ts', undefined)).toBe('src/deep/er/a.ts')
 })
 
-test('지금 쓰는 도구를 이름과 함께 보인다', () => {
+test('shows the current tool with its name', () => {
   const worktree = { id: 'w', branch: 'b', isMain: true, displayName: 'b', terminals: [], rootPath: '/p/app' }
   const trees = { h: [{ id: 'r', name: 'app', worktrees: [worktree] }] }
   const tool = { name: 'Edit', target: '/p/app/src/a.ts' }
@@ -123,14 +123,14 @@ async function open() {
   return { fake, onChat, onVideo, emit, watches, close: view.unmount }
 }
 
-test('보는 동안만 서버에 켜 달라고 한다', async () => {
+test('asks the server to turn it on only while it is being viewed', async () => {
   const t = await open()
   expect(t.watches()).toEqual([true])
   t.close()
   expect(t.watches()).toEqual([true, false])
 })
 
-test('채널에서 시킨 세션도 Bot 이름으로 보인다', () => {
+test('a session started from a channel also shows the Bot name', () => {
   const owners = new Map([[JSON.stringify(['h', 's']), 'm']])
   expect(one({ members: [{ ...bot, session: undefined }], owners }, card())).toMatchObject({
     name: 'Mina',
@@ -138,7 +138,7 @@ test('채널에서 시킨 세션도 Bot 이름으로 보인다', () => {
   })
 })
 
-test('카드를 거르고, 누르면 채팅과 영상을 연다', async () => {
+test('filters cards, and clicking one opens the chat and video', async () => {
   const t = await open()
   expect(screen.getByText('Loading')).toBeTruthy()
   t.emit({ v: 1, type: 'work.changed', cards: [] })
@@ -165,7 +165,7 @@ test('카드를 거르고, 누르면 채팅과 영상을 연다', async () => {
   expect(t.onChat).toHaveBeenCalledWith(expect.objectContaining({ hostId: 'h', sessionId: 'q' }))
 })
 
-test('확인이 필요한 터미널은 마지막 말을 표시하고 해당 터미널을 연다', async () => {
+test('a terminal that needs attention shows its last message and opens that terminal', async () => {
   const t = await open()
   t.emit({
     v: 1,

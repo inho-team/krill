@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { emptyChannels, messageSession, type ChannelMessage, type ChannelSnapshot } from '../src/index.js'
+import { emptyChannels, messagePlace, messageSession, type ChannelMessage, type ChannelSnapshot } from '../src/index.js'
 
 const at = { hostId: 'h', worktreeId: 'w', roomId: 'r', threadId: 't', agent: 'claude' as const }
 const s: ChannelSnapshot = {
@@ -13,7 +13,7 @@ const s: ChannelSnapshot = {
       ref: null,
       sessionId: 's-b',
       state: 'done',
-      flow: { id: 'f', name: '영상', runId: 'fr', number: 1, posted: 2, step: '' },
+      flow: { id: 'f', name: 'Video', runId: 'fr', number: 1, posted: 2, step: '' },
     },
   ],
   sessions: [
@@ -34,10 +34,38 @@ const said = (author: string, more: Partial<ChannelMessage> = {}): ChannelMessag
   ...more,
 })
 
-test('업무 절차의 답은 마지막 세션이 아니라 그 답을 쓴 세션을 연다', () => {
+test('an answer in a work procedure opens the session that wrote it, not the last session', () => {
   expect(messageSession(s, said('a'))?.sessionId).toBe('s-a')
   expect(messageSession(s, said('b'))?.sessionId).toBe('s-b')
   expect(messageSession(s, said('a', { sessionId: 's-b' }))?.sessionId).toBe('s-b')
-  // 세션 없이 글로만 답한 단계에는 열 세션이 없다.
+  // A step that answered only in text, without a session, has no session to open.
   expect(messageSession(s, said('c'))).toBeUndefined()
+})
+
+test('files in an answer written in a bot folder open in the worktree where the worker ran', () => {
+  const worker = (id: string, worktreeId: string | null) => ({
+    id,
+    title: id,
+    agent: 'claude',
+    state: 'done' as const,
+    hostId: 'h',
+    worktreeId,
+    sessionId: id,
+  })
+  const place = (workers: ReturnType<typeof worker>[], ref: ChannelSnapshot['runs'][number]['ref']) =>
+    messagePlace(
+      {
+        ...emptyChannels(),
+        runs: [{ id: 'run', messageId: 't', origin: 't', memberId: 'a', ref, sessionId: 's', state: 'done', workers }],
+        sessions: [{ ...at, worktreeId: 'bot', sessionId: 's', memberId: 'a', home: true }],
+      },
+      said('a', { sessionId: 's' }),
+    )
+  const linked = { hostId: 'h', worktreeId: 'linked' }
+  expect(place([worker('1', 'new'), worker('2', 'new')], linked)?.worktreeId).toBe('new')
+  expect(place([worker('1', 'new'), worker('2', 'other')], linked)).toEqual(linked)
+  expect(place([worker('1', null)], linked)).toEqual(linked)
+  expect(place([], null)).toBeUndefined()
+  // A session opened directly in a worktree uses that worktree.
+  expect(messagePlace(s, said('a'))?.worktreeId).toBe('w')
 })

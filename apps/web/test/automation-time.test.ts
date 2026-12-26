@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { parseRepeat, repeatRule } from '../src/settings/automation-time.js'
-test('자동화 반복 규칙은 매시간, 매일, 평일, 매주와 cron을 보존한다', () => {
+test('automation repeat rules preserve hourly, daily, weekdays, weekly and cron', () => {
   for (const rule of [
     'FREQ=HOURLY;BYMINUTE=5',
     'FREQ=DAILY;BYHOUR=0;BYMINUTE=0',

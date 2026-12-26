@@ -33,7 +33,7 @@ export function saveHost(host: B0Host, home = defaultB0Home()): void {
 export function loadHost(name: string, home = defaultB0Home()): B0Host {
   const host = readAll(home)[name]
   if (!host) {
-    throw new Error(`krill-b0 호스트 '${name}'가 ${join(home, 'hosts.json')}에 없다. scripts/pair.mjs로 먼저 페어링한다.`)
+    throw new Error(`krill-b0 host '${name}' is not in ${join(home, 'hosts.json')}. Pair it first with scripts/pair.mjs.`)
   }
   return host
 }

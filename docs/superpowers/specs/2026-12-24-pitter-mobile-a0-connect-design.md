@@ -1,214 +1,214 @@
-# pitter 모바일 앱 A0 설계: 연결과 읽기 전용 목록
+# pitter mobile app A0 design: connecting and read-only lists
 
-- 날짜: 2026-12-24
-- 상태: 확정(사용자 승인, 2026-12-24)
-- 상위 설계: [pitter 모바일 앱 설계](2026-12-23-pitter-mobile-app-design.md) 6.1절과 9절의 A0
+- Date: 2026-12-24
+- Status: final (user approval, 2026-12-24)
+- Parent design: [pitter mobile app design](2026-12-23-pitter-mobile-app-design.md), section 6.1 and A0 in section 9
 
-## 1. 끝나는 조건
+## 1. Done when
 
-1. 실제 폰에 설치한 앱으로 컴퓨터의 QR을 찍거나 코드를 적어 연결한다.
-2. Bots, 스페이스, 컴퓨터, 티켓 탭에서 지금 상태를 본다. 컴퓨터에서 바뀐 상태가 저절로 반영된다.
-3. 컴퓨터에서 그 폰의 등록을 해제하면 연결이 바로 끊기고, 앱은 저장한 증명을 지운 뒤 `등록이 해제됐습니다`를 보인다.
-4. 지금의 모바일 웹과 데스크톱 앱은 그대로 동작한다.
+1. The app installed on a real phone connects by scanning the QR on the computer or typing a code.
+2. The Bots, Spaces, Computers and Tickets tabs show the current state. Changes on the computer appear by themselves.
+3. Removing that phone's registration on the computer cuts the connection right away, and the app deletes the stored credential and shows `This phone was removed`.
+4. The current mobile web and desktop app work as before.
 
-답하기, 대화, 터미널, 파일, 알림은 A0에 없다. 아직 안 되는 동작은 단추를 보이지 않는다. 세션이나 워크트리를 누르면 상태만 보인다.
+Answering, chat, terminals, files and notifications are not in A0. Buttons for actions that do not work yet are not shown. Pressing a session or worktree shows only its status.
 
-## 2. 지금 코드에서 확인한 것
+## 2. Confirmed in the current code
 
-| 사실 | 확인한 곳 |
+| Fact | Where confirmed |
 | --- | --- |
-| 폰은 8자 일회용 코드를 내고 기기 토큰을 받는다. 코드는 5분 동안 한 번만 쓰고, 다섯 번 틀리면 살아 있는 코드를 모두 버린다 | `packages/server/src/one-time-codes.ts` |
-| 서버는 토큰의 SHA-256만 저장한다 | `packages/server/src/remote.ts` |
-| 토큰은 `krill_device` 쿠키로만 주고받는다. HTTP와 WebSocket 모두 이 쿠키만 본다 | `packages/server/src/external.ts` |
-| 등록을 해제하면 열린 WebSocket을 4401로 닫는다. 연결을 토큰이 아니라 기기 id로 찾는다 | `packages/server/src/ws.ts` |
-| WebSocket은 `Origin`이 있을 때만 출처를 검사한다 | 위와 같음 |
-| 연결하자마자 컴퓨터, 세션, 팀, 티켓 목록을 WebSocket으로 보낸다. 워크트리 나무는 `GET /api/v1/hosts/:id/tree`로 받는다 | `packages/server/src/ws.ts`, `packages/server/src/http.ts` |
-| Cloudflare로 들어온 요청은 기기 확인보다 먼저 Cloudflare Access 로그인을 요구한다 | `packages/server/src/cloudflare.ts` |
-| React Native 0.88.2의 WebSocket은 요청 헤더를 넣을 수 있다. iOS와 Android 모두 접속 주소로 만든 `Origin`을 붙인다. HTTP 요청에는 붙지 않는다. 서버가 쿠키를 심지 않으므로 쿠키도 가지 않는다 | 시뮬레이터와 에뮬레이터에서 받은 요청 머리 |
+| The phone submits an 8-character one-time code and gets a device token. The code works once within 5 minutes, and five wrong attempts discard every live code | `packages/server/src/one-time-codes.ts` |
+| The server stores only the SHA-256 of the token | `packages/server/src/remote.ts` |
+| The token is exchanged only through the `krill_device` cookie. Both HTTP and WebSocket look only at this cookie | `packages/server/src/external.ts` |
+| Removing a registration closes open WebSockets with 4401. Connections are found by device id, not token | `packages/server/src/ws.ts` |
+| WebSocket checks the origin only when there is an `Origin` | Same as above |
+| Right after connecting, the computer, session, team and ticket lists are sent over WebSocket. The worktree tree comes from `GET /api/v1/hosts/:id/tree` | `packages/server/src/ws.ts`, `packages/server/src/http.ts` |
+| Requests coming through Cloudflare must pass the Cloudflare Access login before the device check | `packages/server/src/cloudflare.ts` |
+| WebSocket in React Native 0.88.2 can set request headers. Both iOS and Android add an `Origin` built from the address. HTTP requests do not get one. The server sets no cookie, so no cookie is sent either | Request headers received from the simulator and emulator |
 
-목록에 필요한 서버 기능은 이미 있다. 서버에서 바꿀 것은 인증과 등록 응답뿐이다.
+The server features needed for the lists already exist. Only authentication and the registration response change in the server.
 
-## 3. 앱 인증
+## 3. App authentication
 
-### 3.1 고른 방식
+### 3.1 The chosen method
 
-**앱은 쿠키 대신 `Authorization: Bearer <기기 토큰>`을 보낸다.** 토큰을 만들고 저장하고 해제하는 방식은 지금 것을 그대로 쓴다.
+**The app sends `Authorization: Bearer <device token>` instead of a cookie.** Creating, storing and removing tokens stay as they are.
 
-| 방식 | 장점 | 문제 |
+| Method | Pros | Problems |
 | --- | --- | --- |
-| **A. Bearer 토큰(선택)** | 앱이 토큰을 안전한 저장소에 두고 직접 지운다. HTTP와 WebSocket이 같은 증명을 쓴다. 웹을 지울 때 쿠키 코드만 빼면 된다 | 서버가 두 가지 증명을 받는 동안 규칙을 나눠야 한다 |
-| B. 지금의 쿠키 | 서버를 바꾸지 않는다 | 토큰이 시스템 쿠키 저장소에 남아 앱이 보관 방식을 정하지 못한다. 웹 삭제 뒤에도 웹용 방식이 남는다 |
-| C. 폰의 키로 요청마다 서명 | 토큰을 훔쳐도 다른 기기에서 쓸 수 없다 | 요청, WebSocket, 내려받기마다 서명과 재사용 방지가 필요하다 |
+| **A. Bearer token (chosen)** | The app keeps the token in secure storage and deletes it itself. HTTP and WebSocket use the same credential. When the web is deleted, only the cookie code has to go | While the server accepts two credentials, the rules have to be separated |
+| B. The current cookie | The server does not change | The token stays in the system cookie store, so the app cannot decide how it is kept. A web method remains after the web is deleted |
+| C. Sign every request with a key on the phone | A stolen token cannot be used on another device | Every request, WebSocket and download needs signing and replay protection |
 
-C는 지금 넣지 않는다. 접속 길이 이미 tailnet 안의 https이고, 관리 기능에는 PIN이 따로 있다.
+C is not added now. The connection path is already https inside the tailnet, and admin features have a separate PIN.
 
-### 3.2 등록
+### 3.2 Registration
 
 ```text
 POST /api/v1/pair
-{ "code": "ABCD2345", "name": "내 폰", "client": "app" }
+{ "code": "ABCD2345", "name": "My phone", "client": "app" }
 
-200  { ...지금의 whoami 응답, "token": "<기기 토큰>" }   쿠키를 심지 않는다
+200  { ...current whoami response, "token": "<device token>" }   sets no cookie
 ```
 
-- `client`가 없으면 지금과 똑같이 쿠키를 심고 본문에는 토큰을 넣지 않는다.
-- `client: "app"` 요청에 `Origin`이 있으면 거절한다. 브라우저의 페이지가 본문으로 토큰을 받는 길을 만들지 않는다. 앱의 HTTP 요청에는 두 플랫폼 모두 `Origin`이 붙지 않는 것을 확인했다.
-- 토큰을 담은 응답에는 `cache-control: no-store`를 붙인다.
+- Without `client`, it sets a cookie exactly as now and does not put the token in the body.
+- A `client: "app"` request with an `Origin` is refused. This leaves no way for a page in a browser to get a token in the body. It was confirmed that the app's HTTP requests have no `Origin` on either platform.
+- Responses containing a token have `cache-control: no-store`.
 
-### 3.3 요청 확인
+### 3.3 Checking requests
 
-- `Authorization`이 있으면 그 값만 본다. 틀리면 쿠키가 맞아도 401이다.
-- `Authorization`이 없을 때만 쿠키를 본다.
-- 데스크톱 창의 세션 토큰은 지금처럼 외부 포트에서 받지 않는다.
-- WebSocket도 업그레이드 요청의 같은 헤더로 확인한다. 토큰을 주소에 넣지 않는다.
-- `Origin` 검사는 바꾸지 않는다. 다른 출처를 허용하는 CORS 응답도 더하지 않는다.
-- 앱은 HTTP 요청에서 쿠키를 보내거나 저장하지 않는다.
+- If there is an `Authorization`, only its value is checked. If it is wrong, the answer is 401 even with a valid cookie.
+- The cookie is checked only when there is no `Authorization`.
+- The desktop window's session token is not accepted on the external port, as now.
+- WebSocket is checked with the same header on the upgrade request. The token is not put in the address.
+- The `Origin` check does not change. No CORS response allowing other origins is added.
+- The app does not send or store cookies in HTTP requests.
 
-### 3.4 폰에 보관
+### 3.4 Storing on the phone
 
-- iOS는 Keychain에 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`로 둔다. 잠금을 푼 동안에만 읽고 새 폰으로 옮겨 가지 않는다. A5에서 잠긴 화면의 알림에 답할 때 다시 정한다.
-- Android는 `expo-secure-store`의 기본 백업 제외 설정을 유지한다.
-- iOS에서는 앱을 지워도 Keychain 값이 남을 수 있다. 앱 저장소에 설치 표시를 두고, 표시가 없으면 남은 토큰을 지운 뒤 시작한다.
-- 토큰과 등록 코드는 로그, 오류 문구, 화면 기록에 넣지 않는다.
+- On iOS it goes in the Keychain with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. It can be read only while unlocked and does not move to a new phone. This is decided again in A5 for answering notifications on the lock screen.
+- On Android, the default backup exclusion of `expo-secure-store` is kept.
+- On iOS, Keychain values can remain after the app is deleted. An install mark is kept in the app's storage, and without the mark any leftover token is deleted before starting.
+- Tokens and registration codes never go into logs, error messages or screen recordings.
 
-### 3.5 해제
+### 3.5 Removal
 
-| 누가 | 하는 일 |
+| Who | What it does |
 | --- | --- |
-| 컴퓨터 | 지금의 해제를 쓴다. 열린 연결이 4401로 닫힌다 |
-| 앱 | `연결 끊기`를 누르면 `DELETE /api/v1/pair`로 **자기 기기만** 해제한다. 관리 잠금은 묻지 않는다 |
-| 꺼져 있던 앱 | 다음 요청에서 401을 받으면 토큰을 지운다 |
+| Computer | Uses the current removal. Open connections close with 4401 |
+| App | Pressing `Disconnect` sends `DELETE /api/v1/pair` and removes **only its own device**. It does not ask for the admin lock |
+| An app that was off | Deletes the token when the next request gets a 401 |
 
-서버에 닿지 않는 상태에서 앱이 연결을 끊으면 폰의 토큰만 지운다. 컴퓨터의 등록은 남는다고 알린다.
+If the app disconnects while the server cannot be reached, only the token on the phone is deleted. It says that the registration on the computer remains.
 
-앱은 Pitter 서버가 준 401(`code: unauthorized`)과 4401일 때만 토큰을 지운다. 접속 오류, 403, 다른 서버가 준 것 같은 응답에서는 지우지 않는다.
+The app deletes the token only on a 401 from the Pitter server (`code: unauthorized`) or a 4401. It does not delete it on connection errors, a 403, or a response that seems to come from another server.
 
-## 4. 연결 화면
+## 4. Connection screen
 
-1. **QR:** 데스크톱이 지금 보여 주는 QR(`https://<주소>/pair?code=<코드>`)을 그대로 쓴다. 앱 안의 스캐너로 찍는다. 폰의 기본 카메라로 찍으면 지금처럼 모바일 웹이 열린다.
-2. **직접 입력:** 주소와 코드를 적는다.
-3. **확인:** 접속할 주소를 보이고 폰 이름을 받는다. `연결`을 눌러야 코드를 보낸다.
+1. **QR:** uses the QR the desktop shows now (`https://<address>/pair?code=<code>`) as is. Scan it with the scanner in the app. Scanning with the phone's own camera opens the mobile web, as now.
+2. **Typing:** type the address and the code.
+3. **Confirming:** shows the address to connect to and asks for a phone name. The code is sent only after pressing `Connect`.
 
-- https 주소만 받는다. 개발용 빌드에서만 에뮬레이터용 http를 허용한다.
-- QR의 경로가 `/pair`가 아니거나 코드 형식이 틀리면 요청을 보내지 않는다.
-- 카메라를 거절하면 직접 입력으로 이어진다. 마이크 권한은 요구하지 않는다.
-- 폰에는 Tailscale 앱이 켜져 있어야 한다. 닿지 않으면 이 점을 먼저 안내한다.
-- 앱은 pitter 서버 하나에 연결한다. 다른 컴퓨터들은 지금처럼 그 서버를 통해 보인다.
+- Only https addresses are accepted. Only development builds allow http for the emulator.
+- If the path in the QR is not `/pair` or the code format is wrong, no request is sent.
+- Denying the camera leads to typing. The microphone permission is not requested.
+- The Tailscale app must be on on the phone. If the server cannot be reached, this is mentioned first.
+- The app connects to one pitter server. Other computers are seen through that server, as now.
 
-## 5. 연결 상태
+## 5. Connection states
 
-| 상태 | 화면 |
+| State | Screen |
 | --- | --- |
-| 연결 중 | 마지막 목록이 있으면 그대로 두고 위에 `연결 중`을 보인다 |
-| 연결됨 | 표시하지 않는다 |
-| 끊김 | 마지막 목록을 흐리게 두고 `12:40 기준`처럼 때를 적는다. 다시 연결하는 단추를 둔다 |
-| 해제됨 | 목록과 토큰을 지우고 연결 화면으로 간다 |
+| Connecting | If there is a last list, it stays with `Connecting` above it |
+| Connected | Nothing is shown |
+| Disconnected | The last list is dimmed with the time, such as `as of 12:40`. There is a button to reconnect |
+| Removed | The lists and token are deleted and the connection screen opens |
 
-- 0.25초부터 두 배씩, 최대 5초 간격으로 다시 붙는다. 지금 웹과 같다.
-- 앱이 뒤로 가면 연결을 닫고, 앞으로 오면 바로 다시 붙는다.
-- 다시 붙으면 서버가 보내는 목록으로 통째로 바꾼다. 옛 목록과 섞지 않는다.
-- 마지막 목록은 메모리에만 둔다. 앱을 끄면 사라진다.
-- 모르는 종류의 메시지는 화면을 멈추지 않고 넘기되, 종류 이름만 개발 로그에 남긴다. 아는 종류인데 모양이 다르면 오류로 보인다.
+- Reconnects at intervals that start at 0.25 seconds and double up to 5 seconds. Same as the current web.
+- When the app goes to the background it closes the connection, and it reconnects right away when it comes forward.
+- After reconnecting, the lists are replaced as a whole with those the server sends. They are not mixed with old lists.
+- The last lists are kept only in memory. They are gone when the app is closed.
+- Messages of an unknown kind are skipped without stopping the screen, and only the kind name goes in the development log. A known kind with a different shape is shown as an error.
 
-서버는 `whoami`와 등록 응답에 `appApi: 1`을 더한다. 앱은 이 값이 없거나 지원하는 값보다 작으면 컴퓨터의 pitter를, 크면 앱을 업데이트하라고 안내한다.
+The server adds `appApi: 1` to `whoami` and the registration response. If this value is missing or lower than what the app supports, the app says to update pitter on the computer; if it is higher, to update the app.
 
-## 6. 앱 구성
+## 6. App structure
 
 ```text
 apps/mobile/
-  app/            화면 경로(expo-router). 네 탭, 연결, 작업 상태
-  src/connection/ 등록, 토큰 보관, HTTP와 WebSocket, 다시 붙기
-  src/state/      서버 메시지를 목록으로 바꾸는 순수 함수
-  src/ui/         DESIGN.md의 토큰과 공통 부품
-  src/i18n/       한국어와 영어
+  app/            screen routes (expo-router). Four tabs, connection, work status
+  src/connection/ registration, token storage, HTTP and WebSocket, reconnecting
+  src/state/      pure functions that turn server messages into lists
+  src/ui/         tokens and shared parts from DESIGN.md
+  src/i18n/       Korean and English
 ```
 
-- Expo SDK 58을 쓴다. 정확한 패키지 버전은 `expo install`이 고른 값으로 고정한다.
-- 서버와 주고받는 형식은 `packages/protocol`을 쓴다. 앱에 같은 타입을 다시 적지 않는다.
-- `apps/web`의 화면 코드는 가져오지 않는다. 웹을 지울 때 앱이 묶이지 않게 한다.
-- orca 형식은 앱도 모른다.
-- iOS와 Android 폴더는 Expo가 만들게 하고 커밋하지 않는다.
-- 어두움과 밝음은 시스템 설정을 따른다.
+- Uses Expo SDK 58. Exact package versions are pinned to what `expo install` picks.
+- The format exchanged with the server comes from `packages/protocol`. The same types are not written again in the app.
+- Screen code from `apps/web` is not used, so that the app is not tied to it when the web is deleted.
+- The app does not know orca formats either.
+- The iOS and Android folders are generated by Expo and not committed.
+- Dark and light follow the system setting.
 
-**첫 작업에서 확인할 것.** 아래는 아직 돌려 보지 않았다.
+**To check in the first task.** The following have not been run yet.
 
-- `packages/protocol`은 `./agent.js`처럼 적고 실제 파일은 `.ts`다. 앱 번들러가 이를 찾는지 확인한다. 못 찾으면 앱의 번들러 설정에서만 고친다.
-- pnpm의 기본 설치 방식으로 앱과 웹의 React가 섞이지 않는지 확인한다. Expo 문서는 SDK 54부터 이 방식을 지원한다고 적는다.
-- `pnpm check`와 데스크톱 패키징이 그대로 되는지 확인한다.
+- `packages/protocol` writes imports like `./agent.js` while the actual files are `.ts`. Check that the app's bundler finds them. If not, fix it only in the app's bundler config.
+- Check that pnpm's default install does not mix the React of the app and the web. The Expo docs say this is supported from SDK 54.
+- Check that `pnpm check` and desktop packaging still work.
 
-## 7. 네 탭에 보이는 것
+## 7. What the four tabs show
 
-| 탭 | A0에서 보이는 것 | 받는 곳 |
+| Tab | Shown in A0 | Source |
 | --- | --- | --- |
-| Bots | 비서, 팀별 Bot, Bot 없이 연 세션. 상태는 답 필요, 진행 중, 끝남, 쉬는 중 | `teams.changed`, `agents.changed` |
-| 스페이스 | 컴퓨터, 프로젝트, 워크트리, 세션 | `hosts.changed`, `GET /hosts/:id/tree`, `tree.changed` |
-| 컴퓨터 | 이름, 연결 상태 | `hosts.changed` |
-| 티켓 | 상태별 목록과 제목 | `tickets.changed` |
+| Bots | The assistant, bots by team, sessions opened without a bot. The status is needs you, running, finished or idle | `teams.changed`, `agents.changed` |
+| Spaces | Computers, projects, worktrees, sessions | `hosts.changed`, `GET /hosts/:id/tree`, `tree.changed` |
+| Computers | Name, connection status | `hosts.changed` |
+| Tickets | List and titles by status | `tickets.changed` |
 
-답이 필요한 Bot은 맨 위에 두고 `컴퓨터에서 답해 주세요`라고 적는다. A1에서 답하기로 바꾼다.
+Bots that need an answer go to the top with `Answer on the computer`. A1 changes this to answering.
 
-설정은 연결된 주소, 이 폰의 이름, 연결 끊기, 앱 버전만 둔다.
+Settings has only the connected address, this phone's name, Disconnect and the app version.
 
-## 8. 작업 순서
+## 8. Work order
 
-| 순서 | 할 일 | 확인 |
+| Order | Work | Check |
 | --- | --- | --- |
-| 1 | 빈 앱을 만들어 `packages/protocol`을 불러오고, WebSocket 헤더와 `Origin`을 두 플랫폼에서 본다 | Android 에뮬레이터와 iOS 시뮬레이터에서 앱이 뜬다. `pnpm check` 통과 |
-| 2 | 서버의 Bearer 인증, 앱 등록, 자기 해제, `appApi` | 9절의 서버 시험 |
-| 3 | 연결 화면, 토큰 보관, 다시 붙기, 해제 | 가짜 서버로 자동 시험 |
-| 4 | 네 탭과 연결 상태 | 시안과 비교, 글자 200%, 두 테마 |
-| 5 | 실제 폰에 설치 | 1절의 네 조건 |
+| 1 | Create an empty app, import `packages/protocol`, and look at WebSocket headers and `Origin` on both platforms | The app starts on an Android emulator and an iOS simulator. `pnpm check` passes |
+| 2 | Bearer authentication, app registration, self-removal and `appApi` in the server | The server tests in section 9 |
+| 3 | Connection screen, token storage, reconnecting, removal | Automated tests with a fake server |
+| 4 | Four tabs and connection states | Compare with the mockup, 200% text, both themes |
+| 5 | Install on a real phone | The four conditions in section 1 |
 
-2번은 따로 PR로 낼 수 있다. 앱이 없어도 기존 동작이 바뀌지 않는다.
+Item 2 can go out as its own PR. Existing behavior does not change without the app.
 
-## 9. 검증
+## 9. Verification
 
-**서버(vitest)**
-- 앱 등록은 토큰을 본문으로 주고 쿠키를 심지 않는다. 웹 등록은 지금과 응답이 같다.
-- `Origin`이 있는 앱 등록을 거절한다.
-- Bearer로 HTTP와 WebSocket이 열린다. 틀린 Bearer는 맞는 쿠키가 있어도 401이다.
-- 세션 토큰을 Bearer로 보내도 외부 포트는 401이다.
-- 다른 출처의 WebSocket은 맞는 Bearer가 있어도 403이다.
-- 해제하면 열린 WebSocket이 4401로 닫히고 다음 요청이 401이다.
-- 앱의 자기 해제는 다른 기기를 지우지 않는다.
-- Cloudflare 포트에서는 Bearer가 맞아도 Access 로그인이 없으면 403이다.
+**Server (vitest)**
+- App registration returns the token in the body and sets no cookie. The response of web registration is the same as now.
+- App registration with an `Origin` is refused.
+- HTTP and WebSocket open with Bearer. A wrong Bearer is 401 even with a valid cookie.
+- Sending the session token as Bearer is still 401 on the external port.
+- A WebSocket from another origin is 403 even with a valid Bearer.
+- Removal closes open WebSockets with 4401, and the next request is 401.
+- The app's self-removal does not delete other devices.
+- On the Cloudflare port, a valid Bearer without the Access login is 403.
 
-**앱**
-- 상태 바꾸기, 다시 붙기, QR 읽기는 화면 없이 vitest로 시험한다.
-- 에뮬레이터와 시뮬레이터에서 등록, 끊김, 다시 붙기, 해제를 자동으로 돌린다. 시험용 서버와 가짜 목록을 쓰고 실사용 세션에 붙지 않는다.
-- 로그와 화면 캡처에 토큰이나 코드가 없는지 찾는다.
+**App**
+- State changes, reconnecting and QR parsing are tested with vitest, without screens.
+- Registration, disconnect, reconnect and removal run automatically on the emulator and simulator. They use a test server and fake lists and never attach to sessions in real use.
+- Search the logs and screen captures for tokens and codes.
 
-## 10. 준비할 것
+## 10. To prepare
 
-- iOS 시뮬레이터 런타임이 이 맥에 없다. 내려받아야 한다.
-- Android SDK와 에뮬레이터 프로그램은 있지만 `ANDROID_HOME`이 없는 폴더를 가리킨다. 빌드할 때 맞는 경로를 넘긴다.
-- 실제 iPhone에 설치할 때 개인 Apple 개발자 팀으로 서명한다.
+- This Mac has no iOS simulator runtime. It has to be downloaded.
+- The Android SDK and emulator are there, but `ANDROID_HOME` points to a folder that does not exist. Pass the right path when building.
+- Sign with the personal Apple developer team when installing on a real iPhone.
 
-## 11. 확인한 것(2026-12-24)
+## 11. Confirmed (2026-12-24)
 
-시험용 서버(실제 서버 코드에 가짜 목록)로 iPhone·iPad 시뮬레이터(iOS 27.2)와 Android 에뮬레이터(API 36, 폭 320)에서 개발용 빌드로 보았다.
+Development builds were checked with a test server (real server code with fake lists) on iPhone and iPad simulators (iOS 27.2) and an Android emulator (API 36, width 320).
 
-| 확인 | iOS | Android |
+| Check | iOS | Android |
 | --- | --- | --- |
-| 주소와 코드로 등록 | 됨 | 됨 |
-| 카메라로 QR을 찍어 등록 | 시뮬레이터에 카메라가 없어 못 봄 | 됨 |
-| 네 탭, 세션·워크트리 화면, 바뀐 상태 반영 | 됨 | 됨 |
-| 끊김 표시와 저절로 다시 붙기 | 됨 | 됨 |
-| 컴퓨터에서 해제 | 됨 | 됨 |
-| 앱에서 연결 끊기 | 됨 | 됨 |
-| 앱을 다시 켜도 등록이 남음 | 됨 | 됨 |
-| 밝은 테마, 큰 글자 | 됨 | 됨 |
-| 영어 | 됨 | 됨 |
-| 가로·태블릿 폭 | 됨 | 안 봄 |
+| Registering with an address and code | Works | Works |
+| Registering by scanning a QR with the camera | Not seen, the simulator has no camera | Works |
+| Four tabs, session and worktree screens, picking up changed states | Works | Works |
+| Disconnect notice and automatic reconnecting | Works | Works |
+| Removing on the computer | Works | Works |
+| Disconnecting in the app | Works | Works |
+| Registration remains after restarting the app | Works | Works |
+| Light theme, large text | Works | Works |
+| English | Works | Works |
+| Landscape and tablet widths | Works | Not checked |
 
-실제 폰, https 주소, 배포용 빌드, 화면 낭독기는 아직 확인하지 않았다. 1절의 끝나는 조건은 실제 폰에서 확인한 뒤에 채워진다.
+A real phone, an https address, a release build and screen readers have not been checked yet. The done conditions in section 1 are met only after checking on a real phone.
 
-## 12. 정한 것
+## 12. Decided
 
-사용자가 2026-12-24에 추천대로 정했다.
+The user decided these as recommended on 2026-12-24.
 
-| 항목 | 결정 | 이유 |
+| Item | Decision | Reason |
 | --- | --- | --- |
-| 접속 길 | A0은 Tailscale만 | Cloudflare는 앱에서 Access 로그인을 따로 거쳐야 한다. 필요하면 A1 뒤에 더한다. 그때까지 Cloudflare 주소의 QR에는 지원하지 않는다고 안내한다 |
-| 앱을 열 때 Face ID·지문 | 설정에 두고 기본은 끔 | 폰의 잠금이 이미 있고, 자주 여는 앱이다. 켜면 화면만 가린다. 폰을 잃어버렸을 때의 답은 등록 해제다 |
-| iPhone 서명 팀과 앱 id | 개인 팀, `dev.pitter.mobile` | 사용자가 개인 팀으로 정했다. 앱 id는 나중에 바꾸면 다른 앱이 되므로 처음에 정한다 |
+| Connection path | A0 is Tailscale only | Cloudflare needs a separate Access login in the app. It is added after A1 if needed. Until then, a QR with a Cloudflare address says it is not supported |
+| Face ID or fingerprint when opening the app | In settings, off by default | The phone already has a lock, and this app is opened often. Turning it on only covers the screen. The answer to a lost phone is removing its registration |
+| iPhone signing team and app id | Personal team, `dev.pitter.mobile` | The user chose the personal team. Changing the app id later makes it a different app, so it is set at the start |

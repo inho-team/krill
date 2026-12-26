@@ -24,16 +24,16 @@ fn wrap(mode: WrappingMode) -> u32 {
 impl Image {
     fn read(tex: gltf::Texture, blob: &[u8]) -> Result<Self, String> {
         let gltf::image::Source::View { view, mime_type } = tex.source().source() else {
-            return Err("GLB 텍스처는 파일 안에 PNG 또는 JPEG로 포함하세요".into());
+            return Err("embed GLB textures in the file as PNG or JPEG".into());
         };
         let png = match mime_type {
             "image/png" => true,
             "image/jpeg" => false,
-            _ => return Err("PNG 또는 JPEG 텍스처만 지원합니다".into()),
+            _ => return Err("only PNG or JPEG textures are supported".into()),
         };
         let bytes = blob
             .get(view.offset()..view.offset() + view.length())
-            .ok_or("GLB 이미지 범위 오류")?;
+            .ok_or("GLB image range error")?;
         let fmt = if png {
             image::ImageFormat::Png
         } else {
@@ -43,7 +43,7 @@ impl Image {
             .into_dimensions()
             .map_err(|e| e.to_string())?;
         if size.0.max(size.1) > 8192 || size.0.min(size.1) == 0 {
-            return Err("텍스처의 각 변은 1~8192 픽셀이어야 합니다".into());
+            return Err("each side of a texture must be 1 to 8192 pixels".into());
         }
         let sampler = tex.sampler();
         Ok(Self {
@@ -55,7 +55,7 @@ impl Image {
     }
 }
 impl Maps {
-    /// 재질 mat에 필요한 이미지를 GLB 데이터 blob 안에서만 읽어 maps에 등록한다.
+    /// Reads the images that the material mat needs only from inside the GLB data blob and registers them in maps.
     pub fn read(
         mat: gltf::Material,
         blob: &[u8],
@@ -86,12 +86,12 @@ impl Maps {
         for (i, layer) in layers.into_iter().enumerate() {
             if let Some((texture, set)) = layer {
                 if set != uv {
-                    return Err("한 재질의 텍스처는 같은 UV 세트를 사용해야 합니다".into());
+                    return Err("all textures of a material must use the same UV set".into());
                 }
                 let image = Image::read(texture, blob)?;
                 pixels += image.size.0 as u64 * image.size.1 as u64;
                 if pixels > 100_000_000 || maps.len() > 256 {
-                    return Err("장면의 텍스처 용량을 초과했습니다".into());
+                    return Err("the scene exceeds the texture size limit".into());
                 }
                 m.images[i] = Some(image);
             }
@@ -99,7 +99,7 @@ impl Maps {
         maps.push(m);
         Ok(((maps.len() - 1) as u32, uv))
     }
-    /// 장치 d와 전송 큐 q로 텍스처를 올리고 pipeline에 연결할 바인딩을 만든다.
+    /// Uploads textures with device d and queue q and makes the bindings to connect to pipeline.
     pub fn bind(
         &self,
         d: &w::Device,

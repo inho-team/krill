@@ -23,23 +23,23 @@ use crate::ready::{
 };
 use crate::{DIVERGE_MAX_ROWS, Fonts, LABEL_PX, VALUE_PX};
 
-/// 전환 시간(초)
+/// Transition time (seconds)
 pub(crate) const MORPH: f32 = 0.6;
 
-/// 한 단계의 항목
+/// An item of one step
 pub(crate) struct Entry {
     label: String,
     value: f64,
     hl: bool,
     empty: bool,
-    /// 막대·점·값 글자 색
+    /// Color of the bar, point and value text
     fill: [u8; 4],
     name: Layout,
-    /// 이름 글자를 쓰는 칸인지(x_every)
+    /// Whether this cell shows its name (x_every)
     show_name: bool,
-    /// line: 값 글자를 붙이는 점인지(labels)
+    /// line: whether this point gets value text (labels)
     label_flag: bool,
-    /// 최종 값 글자 폭(diverge 좌우 여백 계산)
+    /// Width of the final value text (used for the left and right margins of diverge)
     value_w: f32,
 }
 
@@ -55,11 +55,11 @@ pub(crate) struct Morph {
     unit: String,
     dec: Option<usize>,
     value_px: f32,
-    /// diverge 막대 색(상승·하락·0): 전환 중에는 지금 값의 부호로 고른다(섞은 색은 탁하다).
+    /// diverge bar colors (up, down, 0): during a transition, picked by the sign of the current value (a mixed color looks muddy).
     sign_colors: ([u8; 4], [u8; 4], [u8; 4]),
 }
 
-/// 항목을 만들 때 쓰는 값(prepare가 채운다). lib.rs의 items 규칙과 같다.
+/// Values used to make items (filled in by prepare). Same as the items rules in lib.rs.
 pub(crate) struct EntryCtx<'a> {
     pub kind: Kind,
     pub te: &'a Fonts,
@@ -70,13 +70,13 @@ pub(crate) struct EntryCtx<'a> {
     pub x_every: Option<usize>,
     pub up: [u8; 4],
     pub down: [u8; 4],
-    /// diverge 글자 배율
+    /// diverge text factor
     pub dk: f32,
     pub unit: &'a str,
     pub dec: Option<usize>,
-    /// 빡빡한 캔버스(최소 글자 크기): 이름을 말줄임한다(막대 2줄, 선·diverge 1줄)
+    /// Tight canvas (minimum font size): names are cut with an ellipsis (2 lines for bars, 1 for line and diverge)
     pub tight: bool,
-    /// diverge 이름 칸 폭
+    /// Width of the diverge name column
     pub name_cap: f32,
 }
 
@@ -96,7 +96,7 @@ fn value_text(kind: Kind, v: f64, unit: &str, dec: Option<usize>) -> String {
     }
 }
 
-/// 한 단계의 항목들(lib.rs prepare의 bar·line·share·diverge 항목과 같은 글자·색 규칙)
+/// Items of one step (same text and color rules as the bar, line, share and diverge items of prepare in lib.rs)
 pub(crate) fn entries(cx: &EntryCtx, data: &[Datum], highlight: Option<&str>) -> Vec<Entry> {
     let c = &cx.theme.color;
     let s = cx.s;
@@ -229,7 +229,7 @@ impl Morph {
         }
     }
 
-    /// 모든 단계 이름 글자 중 가장 큰 높이(빡빡한 캔버스의 축 자리 계산)
+    /// Largest height of the names in all steps (used to compute the axis position on a tight canvas)
     pub(crate) fn max_name_h(&self) -> f32 {
         self.states
             .iter()
@@ -237,7 +237,7 @@ impl Morph {
             .fold(0.0, f32::max)
     }
 
-    /// 값 글자 높이(전환 중에 그때그때 만드는 글자와 같은 크기)
+    /// Height of the value text (same size as the text made on the fly during a transition)
     pub(crate) fn value_h(&self, te: &Fonts) -> f32 {
         layout(te, "0", self.value_px, Weight::Bold, [0, 0, 0, 255], 1.0e6).height
     }
@@ -256,7 +256,7 @@ impl Morph {
         }
     }
 
-    /// 시각 t의 전환: (앞 단계, 뒤 단계, 진행도 0–1(ease 전)). 첫 단계 전이면 None.
+    /// Transition at time t: (previous step, next step, progress 0–1 (before the ease)). None before the first step.
     pub(crate) fn phase(&self, t: f32) -> Option<(usize, usize, f32)> {
         let k = self.states.iter().rposition(|s| s.at <= t)?;
         if k == 0 {
@@ -269,7 +269,7 @@ impl Morph {
         ))
     }
 
-    /// 지금 그릴 제목·부제와 불투명도. 바뀌는 글자는 앞 절반에 사라지고 뒤 절반에 나타난다.
+    /// Title and subtitle to draw now, with their opacity. Text that changes disappears in the first half and appears in the second half.
     pub(crate) fn heads(&self, t: f32) -> (Option<&Layout>, Option<&Layout>, f32, f32) {
         let Some((a, b, u)) = self.phase(t) else {
             let s = &self.states[0];
@@ -282,7 +282,7 @@ impl Morph {
     }
 }
 
-/// 같은 글자면 뒤 단계 것을 그대로, 다르면 앞 절반에 앞 글자가 사라지고 뒤 절반에 뒤 글자가 나타난다.
+/// For the same text, uses that of the next step as it is; for different text, the previous one disappears in the first half and the next one appears in the second half.
 fn pick_head<'s>(
     x: &'s Option<Layout>,
     y: &'s Option<Layout>,
@@ -302,7 +302,7 @@ fn pick_head<'s>(
     }
 }
 
-/// 앞·뒤 단계 짝: (앞 번호·항목, 뒤 번호·항목). 앞 순서, 그다음 새 항목.
+/// Pair of previous and next steps: (previous number and item, next number and item). In the previous order, then the new items.
 type Pair<'a> = (Option<(usize, &'a Entry)>, Option<(usize, &'a Entry)>);
 
 fn pairs<'a>(a: &'a State, b: &'a State) -> Vec<Pair<'a>> {
@@ -328,7 +328,7 @@ fn pairs<'a>(a: &'a State, b: &'a State) -> Vec<Pair<'a>> {
     out
 }
 
-/// a·(1−u) + b·u (u=1이면 정확히 b)
+/// a·(1−u) + b·u (exactly b when u=1)
 fn lerp(a: f32, b: f32, u: f32) -> f32 {
     a * (1.0 - u) + b * u
 }
@@ -337,7 +337,7 @@ fn lerp64(a: f64, b: f64, u: f32) -> f64 {
     a * (1.0 - u as f64) + b * u as f64
 }
 
-/// 그림 알파: 둘 다 있으면 1, 빠지면 1−u, 새로 오면 u. 글자 알파: 빠지면 앞 절반에, 새로 오면 뒤 절반에.
+/// Graphics alpha: 1 when both exist, 1−u when leaving, u when new. Text alpha: first half when leaving, second half when new.
 fn alphas(p: &Pair, u: f32) -> (f32, f32) {
     match (p.0.is_some(), p.1.is_some()) {
         (true, true) => (1.0, 1.0),
@@ -346,7 +346,7 @@ fn alphas(p: &Pair, u: f32) -> (f32, f32) {
     }
 }
 
-/// 이름 글자: 앞 절반은 앞 단계, 뒤 절반은 뒤 단계 글자(같은 글자면 차이가 보이지 않는다). 불투명도는 보임 여부를 섞는다.
+/// Names: the previous step's text in the first half and the next step's in the second (no visible difference for the same text). The opacity mixes whether each is shown.
 fn name_of<'a>(p: &Pair<'a>, u: f32) -> (&'a Layout, f32) {
     let show =
         |e: Option<(usize, &Entry)>| e.map_or(0.0, |(_, e)| if e.show_name { 1.0 } else { 0.0 });
@@ -396,12 +396,12 @@ fn max_of(s: &State) -> f64 {
     if m > 0.0 { m } else { 1.0 }
 }
 
-/// 항목 i(전체 n)의 가운데 x 비율
+/// Center x ratio of item i (of n)
 fn fx(i: usize, n: usize) -> f32 {
     (i as f32 + 0.5) / n as f32
 }
 
-/// (앞 x 비율, 뒤 x 비율). 한쪽에 없으면 다른 쪽과 같은 자리.
+/// (previous x ratio, next x ratio). When it is missing on one side, the same place as the other.
 fn fxs(p: &Pair, na: usize, nb: usize) -> (f32, f32) {
     let a = p.0.map(|(i, _)| fx(i, na));
     let b = p.1.map(|(i, _)| fx(i, nb));
@@ -412,7 +412,7 @@ fn fmt(m: &Morph, kind: Kind, v: f64) -> String {
     value_text(kind, v, &m.unit, m.dec)
 }
 
-/// 변형 중이면 그 차트를 그리고 true. 첫 단계 전이면 false(평소대로 그린다).
+/// While morphing, draws that chart and returns true. false before the first step (drawn as usual).
 pub(crate) fn draw(
     pm: &mut Pixmap,
     r: &Ready,
@@ -435,15 +435,15 @@ pub(crate) fn draw(
     true
 }
 
-/// 전환 단계. label 순서(또는 목록)가 바뀌면 앞 절반에 값만 바꾸고(새 항목은 끝 칸에 나타나고 빠지는 항목은 사라진다)
-/// 뒤 절반에 새 순서로 자리를 옮긴다(Heer & Robertson의 단계 전환). 순서가 같으면 전체 시간 동안 값만 바뀐다.
+/// Transition phases. When the label order (or list) changes, only the values change in the first half (new items appear in the end cells and leaving items disappear),
+/// and items move to the new order in the second half (Heer & Robertson's staged transitions). When the order is the same, only the values change over the whole time.
 struct Stage {
-    /// 값·색·나타남 진행도(ease 뒤)
+    /// Progress of values, colors and appearance (after the ease)
     uv: f32,
-    /// 자리 옮김 진행도(ease 뒤)
+    /// Progress of the position change (after the ease)
     up: f32,
     na: usize,
-    /// 값 단계가 끝났을 때 칸 수(앞 단계 + 새 항목)
+    /// Number of cells at the end of the value phase (previous step + new items)
     nmid: usize,
     nb: usize,
 }
@@ -480,7 +480,7 @@ fn stage(sa: &State, sb: &State, u: f32) -> Stage {
 }
 
 impl Stage {
-    /// 지금 칸 수
+    /// Current number of cells
     fn n(&self) -> f32 {
         if self.up > 0.0 {
             lerp(self.nmid as f32, self.nb as f32, self.up)
@@ -488,7 +488,7 @@ impl Stage {
             lerp(self.na as f32, self.nmid as f32, self.uv)
         }
     }
-    /// 짝마다 지금 자리(칸 번호, 0부터). 새 항목은 값 단계에서 끝 칸, 빠지는 항목은 제자리.
+    /// Current place of each pair (cell number, from 0). In the value phase, new items are in the end cells and leaving items stay in place.
     fn slots(&self, ps: &[Pair]) -> Vec<f32> {
         let mut k = 0;
         ps.iter()
@@ -507,7 +507,7 @@ impl Stage {
     }
 }
 
-/// 미뤄 그리는 가운데 정렬 글자
+/// Centered text drawn later
 enum Txt<'a> {
     Fixed(&'a Layout),
     Owned(Layout),
@@ -522,7 +522,7 @@ impl Txt<'_> {
     }
 }
 
-/// 빡빡한 캔버스: 보이는 글자 중 겹치는 것을 뺀다. 이름(아래 줄)을 먼저, 값 글자는 앞 항목부터 놓는다.
+/// Tight canvas: removes overlapping visible text. Places the names (bottom row) first, then the value text from the first item.
 fn thin<'a>(texts: Vec<(Txt<'a>, f32, f32, f32)>, g: &Geo) -> Vec<(Txt<'a>, f32, f32, f32)> {
     let rects: Vec<_> = texts
         .iter()

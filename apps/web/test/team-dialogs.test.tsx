@@ -272,3 +272,20 @@ test('channel settings are locked until loaded, and arrow keys move between tabs
   fireEvent.click(screen.getByRole('button', { name: 'Message' }))
   expect(openRoom).toHaveBeenCalledWith('dm:m1')
 })
+
+test('a session in the bot folder shows that name instead of an internal id', () => {
+  const at = { memberId: 'm1', roomId: 'dm:m1', agent: 'claude' as const, hostId: 'h' }
+  const data = {
+    ...emptyChannels(),
+    sessions: [
+      { ...at, home: true, worktreeId: 'folder:abc', sessionId: 's1', threadId: 't1' },
+      { ...at, worktreeId: 'w', sessionId: 's2', threadId: 't2' },
+    ],
+  }
+  const { profile } = source({ data })
+  member({ member: seoha, profile: { ...profile, spaces: [{ hostId: 'h', worktreeId: 'w', label: 'pitter · main' }] } })
+  fireEvent.click(screen.getByRole('tab', { name: /Sessions/ }))
+  expect(screen.getByText(/· Bot folder$/)).toBeTruthy()
+  expect(screen.getByText(/· pitter · main$/)).toBeTruthy()
+  expect(screen.queryByText(/folder:abc/)).toBeNull()
+})

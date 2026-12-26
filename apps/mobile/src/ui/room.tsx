@@ -1,30 +1,31 @@
-import type { ChannelRun } from '@pitter/protocol'
+import { isPending, type ChannelRun } from '@pitter/protocol'
 import { router } from 'expo-router'
-import { memo, useRef, useState } from 'react'
-import { FlatList, Pressable, TextInput, View } from 'react-native'
+import { memo, useState } from 'react'
+import { FlatList, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RequestFailed } from '../connection/api'
-import { useConnection, useRooms } from '../connection/provider'
-import { t } from '../i18n'
+import { useConnection } from '../connection/provider'
+import { reviewReply, serverText, t } from '../i18n'
 import { places } from '../state/delegate'
-import { useDraft } from '../state/device-drafts'
 import { gate } from '../state/press'
-import { newId, originalRecipient, roomTargets, type RoomLine, type RunLine } from '../state/rooms'
-import type { SpaceRef } from '../state/views'
-import { useDmPlace } from './dm'
+import { splitCalls, type RoomLine, type RunLine } from '../state/rooms'
+import { dayIn } from '../state/schedule'
+import { findSession, sessionStatus, type SpaceRef } from '../state/views'
+import { Icon, type IconName } from './icons'
 import { Markdown } from './markdown'
 import { PlacePicker } from './place-picker'
-import { Button, clock, Face, Note, openSession, StatusLabel } from './parts'
-import { useSuggest } from './suggest'
+import { clock, Face, Note, openSession, StatusLabel } from './parts'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
+import { useNow } from './use-now'
 import { Visual } from './visual'
+import { dayLabel } from './when'
 import { runHref } from './workflow'
 
 const EDGE = SIZES['space.4']
 
 /** 컴퓨터가 거절한 까닭을 적는다. 닿았는지 모르면 다시 보낼지는 사람이 정한다. */
-const why = (e: unknown): string =>
+export const why = (e: unknown): string =>
   e instanceof RequestFailed && e.reason === 'refused'
     ? t('room.sendFailed', { detail: e.detail ?? '' }).trim()
     : t('room.sendUnknown')
@@ -42,23 +43,48 @@ export function RoomList({
   empty: string
 }) {
   const insets = useSafeAreaInsets()
+  const now = useNow()
   if (!lines.length)
     return (
       <View style={{ paddingHorizontal: EDGE }}>
         <Note>{thread ? t('room.threadEmpty') : empty}</Note>
       </View>
     )
+  // When one session speaks several times in a row, only the last message links to the conversation.
+  const last = new Map(lines.map((l) => [l.session?.sessionId, l.message.id]))
+  const rows = lines.map((line, i) => {
+    const day = dayIn(line.message.at)
+    const before = lines[i - 1]
+    return {
+      line,
+      door: !!line.session && last.get(line.session.sessionId) === line.message.id,
+      mark: thread
+        ? i === 1
+          ? t('room.replies', { n: lines.length - 1 })
+          : undefined
+        : !before || dayIn(before.message.at) !== day
+          ? dayLabel(day, now)
+          : undefined,
+    }
+  })
   return (
     <FlatList
       inverted
-      data={[...lines].reverse()}
-      keyExtractor={(l) => l.message.id}
-      renderItem={({ item }) => <Line line={item} roomId={roomId} />}
+      data={rows.reverse()}
+      keyExtractor={(l) => l.line.message.id}
+      renderItem={({ item }) => (
+        <View style={{ gap: EDGE }}>
+          {item.mark && <Split day={!thread}>{item.mark}</Split>}
+          <Line line={item.line} roomId={roomId} door={item.door} />
+        </View>
+      )}
       maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
       contentContainerStyle={{
         gap: EDGE,
+        // The list is inverted, so its end is at the top. A thread reads from its first message down.
+        ...(thread ? { flexGrow: 1, justifyContent: 'flex-end' as const } : {}),
         paddingVertical: EDGE,
         paddingLeft: EDGE + insets.left,
         paddingRight: EDGE + insets.right,
@@ -70,34 +96,60 @@ export function RoomList({
   )
 }
 
-const Line = memo(function Line({ line, roomId }: { line: RoomLine; roomId: string }) {
+/** Line that splits the conversation by date or reply count. */
+function Split({ day, children }: { day: boolean; children: string }) {
+  const colors = useColors()
+  const rule = <View style={{ flex: 1, height: 1, backgroundColor: colors.lineSubtle }} />
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: day ? 0 : SIZES['space.3'] }}>
+      {day && rule}
+      <View
+        style={
+          day && {
+            paddingHorizontal: SIZES['space.3'],
+            paddingVertical: SIZES['space.1'],
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: colors.lineSubtle,
+          }
+        }
+      >
+        <Text kind="caption" color="muted" accessibilityRole="header">
+          {children}
+        </Text>
+      </View>
+      {rule}
+    </View>
+  )
+}
+
+const Line = memo(function Line({ line, roomId, door }: { line: RoomLine; roomId: string; door: boolean }) {
   const { lists } = useConnection()
+  const { teams = [], members = [] } = lists.teams ?? {}
   const { message, author } = line
   const name = line.mine ? t('room.me') : (author?.name ?? message.name)
   const lost = (message.unassigned ?? [])
-    .map((id) => lists.teams?.members.find((m) => m.id === id)?.name)
+    .map((id) => members.find((m) => m.id === id)?.name)
     .filter(Boolean)
     .join(', ')
   return (
     <View style={{ flexDirection: 'row', gap: SIZES['space.3'] }}>
-      <Face iconId={author?.iconId} name={name} color={author?.color} size={36} />
+      <Face iconId={author?.iconId} name={name} color={line.mine ? '#475569' : author?.color} size={38} />
       <View style={{ flex: 1, gap: SIZES['space.1'] }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SIZES['space.2'] }}>
-          <Text kind="row-title" color="strong" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <Text kind="name" color="strong" numberOfLines={1} style={{ flexShrink: 1 }}>
             {name}
           </Text>
-          <Text kind="caption" color="muted">
+          <Text kind="meta" color="muted">
             {clock(message.at)}
           </Text>
         </View>
         {line.mine ? (
-          <Text selectable color="strong">
-            {message.text}
-          </Text>
+          <Said text={message.text} names={['all', ...teams.map((x) => x.name), ...members.map((x) => x.name)]} />
         ) : (
           (message.parts ?? [{ kind: 'text' as const, text: message.text }]).map((p, i) =>
             p.kind === 'text' ? (
-              <Markdown key={i} text={p.text} />
+              <Markdown key={i} text={i ? p.text : reviewReply(p.text)} />
             ) : line.session ? (
               <Visual key={`${i}/${p.file}`} session={line.session} file={p.file} title={p.title} over={p.over} />
             ) : (
@@ -115,19 +167,130 @@ const Line = memo(function Line({ line, roomId }: { line: RoomLine; roomId: stri
         {line.runs.map((r) => (
           <Run key={r.run.id} line={r} />
         ))}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SIZES['space.4'] }}>
-          {line.replies !== undefined && (
-            <Link
-              label={line.replies > 0 ? t('room.replies', { n: line.replies }) : t('room.reply')}
-              onPress={() => router.push({ pathname: '/room/[id]', params: { id: roomId, thread: message.threadId } })}
-            />
-          )}
-          {line.session && <Link label={t('room.session')} onPress={() => openSession(line.session!)} />}
-        </View>
+        {door && <Door session={line.session!} />}
+        {line.replies !== undefined && (
+          <Replies
+            line={line}
+            onPress={() => router.push({ pathname: '/room/[id]', params: { id: roomId, thread: message.threadId } })}
+          />
+        )}
       </View>
     </View>
   )
 })
+
+/** My message. Highlights the names it calls. */
+function Said({ text, names }: { text: string; names: string[] }) {
+  const colors = useColors()
+  return (
+    <Text selectable color="body">
+      {splitCalls(text, names).map((p, i) =>
+        p.call ? (
+          <Text key={i} color="accentText" style={{ fontWeight: '600', backgroundColor: colors.needSoft }}>
+            {p.text}
+          </Text>
+        ) : (
+          p.text
+        ),
+      )}
+    </Text>
+  )
+}
+
+/** Link to the thread. With replies, shows who replied and the last time. */
+function Replies({ line, onPress }: { line: RoomLine; onPress(): void }) {
+  const members = useConnection().lists.teams?.members ?? []
+  const n = line.replies ?? 0
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={n ? t('room.replies', { n }) : t('room.replyAdd')}
+      onPress={onPress}
+      // Looks shorter but keeps a 48 touch target.
+      hitSlop={{ top: 8, bottom: 8 }}
+      style={({ pressed }) => ({
+        minHeight: 32,
+        alignSelf: 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: SIZES['space.1'],
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      {n > 0 &&
+        line.repliers?.slice(0, 3).map((id) => {
+          const m = members.find((x) => x.id === id)
+          return (
+            <Face
+              key={id ?? 'me'}
+              iconId={m?.iconId}
+              name={id === null ? t('room.me') : (m?.name ?? '')}
+              color={id === null ? '#475569' : m?.color}
+              size={24}
+            />
+          )
+        })}
+      <Text kind="section" color={n ? 'accentText' : 'muted'} style={{ marginLeft: n ? SIZES['space.1'] : 0 }}>
+        {n ? t('room.replies', { n }) : t('room.replyAdd')}
+      </Text>
+      {line.repliedAt !== undefined && (
+        <Text kind="meta" color="muted" style={{ marginLeft: SIZES['space.1'] }}>
+          {clock(line.repliedAt)}
+        </Text>
+      )}
+    </Pressable>
+  )
+}
+
+/** Link to the conversation this message came from, with its title and status. */
+function Door({ session }: { session: NonNullable<RoomLine['session']> }) {
+  const colors = useColors()
+  const { lists } = useConnection()
+  const found = findSession(lists, session)
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => openSession(session)}
+      style={({ pressed }) => ({
+        minHeight: SIZES['size.touch'],
+        marginTop: SIZES['space.1'],
+        padding: SIZES['space.2'],
+        paddingRight: SIZES['space.3'],
+        borderRadius: SIZES['radius.card'],
+        borderWidth: 1,
+        borderColor: colors.lineSubtle,
+        backgroundColor: pressed ? colors.control : colors.card,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: SIZES['space.3'],
+      })}
+    >
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 9,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: colors.badgeDone,
+        }}
+      >
+        <Icon name="dm" size={20} color={colors.badgeOn} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text kind="section" color="strong" numberOfLines={1}>
+          {found?.title || t('room.session')}
+        </Text>
+        {found && <StatusLabel status={sessionStatus(lists, found)} />}
+      </View>
+      {!!found?.title && (
+        <Text kind="section" color="accentText">
+          {t('room.session')}
+        </Text>
+      )}
+    </Pressable>
+  )
+}
 
 /** 글자로 된 단추. 누르는 자리는 48을 지킨다. */
 function Link({ label, onPress }: { label: string; onPress(): void }) {
@@ -148,30 +311,33 @@ function Link({ label, onPress }: { label: string; onPress(): void }) {
   )
 }
 
-const stateOf = (r: ChannelRun) => t(`room.${r.state}`)
+const stateOf = (r: ChannelRun) =>
+  r.phase && isPending(r)
+    ? t(r.state === 'waiting' ? 'room.workerAsks' : `room.phase.${r.phase}`)
+    : t(`room.${r.state}`)
 
 /** 말 하나로 시작된 일의 지금 상태. 업무 절차를 골라야 하면 여기서 고른다. */
 function Run({ line }: { line: RunLine }) {
   const { run } = line
   const text = run.flow
-    ? `${run.flow.name} #${run.flow.number} · ${stateOf(run)} ${run.flow.step}`.trim()
+    ? `${run.flow.name} #${run.flow.number} · ${stateOf(run)} ${serverText(run.flow.step)}`.trim()
     : run.routing
       ? t('room.routing')
-      : run.choices
-        ? t('room.pickFlow')
-        : [line.who, stateOf(run)].filter(Boolean).join(' · ')
+      : [line.who, stateOf(run)].filter(Boolean).join(' · ')
   return (
     <View style={{ gap: SIZES['space.2'] }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SIZES['space.3'] }}>
-        <StatusLabel status={line.status} text={text} />
-        {line.session && !run.choices && <Link label={t('room.session')} onPress={() => openSession(line.session!)} />}
-        {run.flow && run.state === 'waiting' && (
-          <Link label={t('room.decide')} onPress={() => router.push(runHref(run.flow!.runId))} />
-        )}
-      </View>
+      {!run.choices && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SIZES['space.3'] }}>
+          <StatusLabel status={line.status} text={text} />
+          {line.session && <Link label={t('room.session')} onPress={() => openSession(line.session!)} />}
+          {run.flow && run.state === 'waiting' && (
+            <Link label={t('room.decide')} onPress={() => router.push(runHref(run.flow!.runId))} />
+          )}
+        </View>
+      )}
       {!!run.reason && (
         <Text kind="support" color="muted" selectable>
-          {run.reason}
+          {serverText(run.reason)}
         </Text>
       )}
       {run.choices && <Choices run={run} />}
@@ -180,6 +346,7 @@ function Run({ line }: { line: RunLine }) {
 }
 
 function Choices({ run }: { run: ChannelRun }) {
+  const colors = useColors()
   const { lists, rooms } = useConnection()
   const [where, setWhere] = useState<SpaceRef>()
   const [busy, setBusy] = useState(false)
@@ -201,189 +368,76 @@ function Choices({ run }: { run: ChannelRun }) {
       .catch((e: unknown) => setProblem(why(e)))
       .finally(() => setBusy(false))
   }
+  const row = (key: string, icon: IconName, name: string, note: string, off: boolean, onPress: () => void) => (
+    <Pressable
+      key={key}
+      accessibilityRole="button"
+      accessibilityLabel={[name, note].filter(Boolean).join(', ')}
+      accessibilityState={{ disabled: off, busy }}
+      disabled={off}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: SIZES['size.touch'],
+        paddingHorizontal: SIZES['space.3'],
+        paddingVertical: SIZES['space.2'],
+        borderTopWidth: 1,
+        borderTopColor: colors.lineSubtle,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: SIZES['space.3'],
+        backgroundColor: pressed ? colors.control : undefined,
+        opacity: off ? 0.45 : 1,
+      })}
+    >
+      <Icon name={icon} size={20} color={colors.muted} />
+      <Text kind="preview" color="strong" style={{ flex: 1 }}>
+        {name}
+      </Text>
+      {note !== '' && (
+        <Text kind="meta" color="muted">
+          {note}
+        </Text>
+      )}
+      <Icon name="next" size={16} color={colors.muted} />
+    </Pressable>
+  )
   return (
     <View style={{ gap: SIZES['space.2'] }}>
       {needsPlace && <PlacePicker label={t('room.where')} all={all} place={place} onPick={setWhere} />}
-      {(run.choices ?? []).map((c) => (
-        <Button
-          key={c.id}
-          label={c.approval ? `${c.name} · ${t('room.approval')}` : c.name}
-          disabled={busy || (!!c.work && !run.recheck && !place)}
-          onPress={() => choose(c.id, !!c.work)}
-        />
-      ))}
       {needsPlace && !place && (
         <Text kind="support" color="muted">
           {t('room.needWhere')}
         </Text>
       )}
-      <Button
-        label={t(run.recheck ? 'room.cancel' : 'room.direct')}
-        disabled={busy}
-        onPress={() => choose(null, false)}
-      />
+      <View
+        style={{
+          borderWidth: 1,
+          borderColor: colors.lineSubtle,
+          borderRadius: SIZES['radius.card'],
+          backgroundColor: colors.card,
+          overflow: 'hidden',
+        }}
+      >
+        <Text kind="section" color="strong" style={{ padding: SIZES['space.3'] }}>
+          {t('room.pickFlow')}
+        </Text>
+        {(run.choices ?? []).map((c) =>
+          row(
+            c.id,
+            c.approval ? 'shield' : 'flow',
+            serverText(c.name),
+            c.approval ? t('room.approval') : '',
+            busy || (!!c.work && !run.recheck && !place),
+            () => choose(c.id, !!c.work),
+          ),
+        )}
+        {row('direct', 'send', t(run.recheck ? 'room.cancel' : 'room.direct'), '', busy, () => choose(null, false))}
+      </View>
       {problem && (
         <Text kind="support" color="need" accessibilityRole="alert" accessibilityLiveRegion="assertive">
           {problem}
         </Text>
       )}
-    </View>
-  )
-}
-
-/** 채널이나 DM에 올릴 말을 쓰는 칸(DESIGN.md composer). 쓰던 글은 채널과 스레드마다 남는다. */
-export function RoomComposer({
-  roomId,
-  name,
-  thread,
-  dm,
-}: {
-  roomId: string
-  name: string
-  thread: string | undefined
-  /** DM이면 그 Bot의 id. 일할 곳을 여기서 고른다. */
-  dm?: string | undefined
-}) {
-  const colors = useColors()
-  const insets = useSafeAreaInsets()
-  const { rooms, lists, phase } = useConnection()
-  const { data } = useRooms()
-  const { at, all, place, pick } = useDmPlace(dm, thread)
-  const room = data.rooms.find((r) => r.id === roomId)
-  const root = thread ? data.messages.find((m) => m.roomId === roomId && m.id === thread) : undefined
-  const [text, setText] = useDraft(`room/${roomId}/${thread ?? ''}`)
-  const [sending, setSending] = useState(false)
-  const [problem, setProblem] = useState<string>()
-  // 같은 글을 다시 보내도 서버가 한 번만 받게 글마다 id를 하나 쓴다.
-  const [id, setId] = useState(newId)
-  // 보내는 사이에 더 쓴 글을 알기 위해 마지막으로 쓴 글을 따로 둔다.
-  const latest = useRef(text)
-  const ready = phase.kind === 'connected'
-  const write = (next: string) => {
-    // 글을 고치면 다른 말이다.
-    if (problem) setId(newId())
-    setProblem(undefined)
-    latest.current = next
-    setText(next)
-  }
-  const { teams = [], members = [] } = lists.teams ?? {}
-  const receiver = room && originalRecipient(room, root, members)
-  const suggest = useSuggest({
-    text,
-    onText: write,
-    people: dm
-      ? []
-      : [
-          ...(room ? roomTargets(room, teams, members) : []),
-          { kind: 'team', id: 'all', name: t('suggest.everyone'), detail: t('suggest.everyoneHelp') },
-        ],
-    disabled: !ready,
-    load: { from: 'channel', read: () => rooms.skills() },
-  })
-  const hint = thread ? t('room.reply') : t(dm ? 'dm.placeholder' : 'room.placeholder', { name })
-  const send = () => {
-    const said = text.trim()
-    if (!said || !ready || sending || !gate.tap()) return
-    setSending(true)
-    setProblem(undefined)
-    rooms
-      .act({
-        kind: 'post',
-        id,
-        roomId,
-        text: said,
-        ...(thread ? { threadId: thread } : {}),
-        ...(at ? { dmRef: { hostId: at.hostId, worktreeId: at.worktreeId } } : {}),
-      })
-      .then(
-        () => {
-          // 보내는 사이에 더 쓴 글은 남긴다.
-          const rest = latest.current.trim() === said ? '' : latest.current.replace(said, '').trimStart()
-          latest.current = rest
-          setText(rest)
-          setId(newId())
-        },
-        (e: unknown) => setProblem(why(e)),
-      )
-      .finally(() => setSending(false))
-  }
-  return (
-    <View
-      style={{
-        borderTopWidth: 1,
-        borderTopColor: colors.lineSubtle,
-        backgroundColor: colors.raised,
-        paddingTop: SIZES['space.2'],
-        paddingBottom: Math.max(insets.bottom, SIZES['space.2']),
-        paddingLeft: EDGE + insets.left,
-        paddingRight: EDGE + insets.right,
-      }}
-    >
-      <View style={{ width: '100%', maxWidth: 760, alignSelf: 'center', gap: SIZES['space.2'] }}>
-        {problem && (
-          <Text kind="support" color="need" accessibilityRole="alert" accessibilityLiveRegion="assertive">
-            {problem}
-          </Text>
-        )}
-        {!ready && (
-          <Text kind="support" color="muted">
-            {t('room.offline')}
-          </Text>
-        )}
-        {ready && !text && (
-          <Text kind="caption" color="muted">
-            {receiver ? t('room.replyOriginal', { name: receiver }) : t(thread ? 'room.replyLead' : 'room.routingHelp')}
-          </Text>
-        )}
-        {suggest.list}
-        {dm && !thread && (
-          <PlacePicker
-            label={t('room.where')}
-            all={all}
-            place={place}
-            none={t('dm.noPlace')}
-            disabled={sending}
-            onPick={(ref) => {
-              // 곳을 바꾸면 다른 말이다. 닿았는지 모르는 앞 요청과 섞이지 않게 한다.
-              if (problem) setId(newId())
-              pick(ref)
-            }}
-          />
-        )}
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: SIZES['space.2'] }}>
-          <TextInput
-            accessibilityLabel={hint}
-            placeholder={hint}
-            placeholderTextColor={colors.muted}
-            multiline
-            value={text}
-            // 보내는 동안에도 칸을 잠그지 않는다. 잠그면 자판이 내려가 이어서 쓰기 어렵다.
-            onChangeText={write}
-            {...suggest.input}
-            style={{
-              flex: 1,
-              minHeight: SIZES['size.touch'],
-              maxHeight: 160,
-              paddingHorizontal: SIZES['space.3'],
-              paddingTop: SIZES['space.3'],
-              paddingBottom: SIZES['space.3'],
-              borderWidth: 1,
-              borderColor: colors.lineControl,
-              borderRadius: SIZES['radius.control'],
-              backgroundColor: colors.card,
-              color: colors.strong,
-              fontSize: 16,
-            }}
-          />
-          <Button
-            kind="primary"
-            label={t('talk.send')}
-            busy={sending}
-            disabled={!ready || !text.trim()}
-            onPress={send}
-          />
-        </View>
-      </View>
     </View>
   )
 }

@@ -123,3 +123,10 @@ test('빠른 이동은 DM을 아는 컴퓨터에서 메인 대화가 있는 Bot�
   expect(bots(false).map((x) => x.title)).toEqual(['하린', '민재'])
   expect(bots(true).map((x) => x.title)).toEqual(['서하', '태오', '하린', '민재'])
 })
+
+test('a DM row keeps the character icon of its Bot', () => {
+  const l = lists()
+  l.teams!.members = members.map((m, i) => ({ ...m, iconId: i }))
+  expect(row(emptyChannels(), members[0]!.id, l).iconId).toBe(0)
+  expect(row(emptyChannels(), members[1]!.id, l).iconId).toBe(1)
+})

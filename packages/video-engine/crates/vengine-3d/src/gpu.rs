@@ -16,10 +16,10 @@ struct Gpu {
     queue: w::Queue,
     depth: w::RenderPipeline,
     color: w::RenderPipeline,
-    /// 비치는 부품: 맨 앞면의 깊이를 먼저 그리고, 그 면에만 색을 섞는다.
+    /// See-through parts: draws the depth of the frontmost face first and blends color only on that face.
     front: w::RenderPipeline,
     blend: w::RenderPipeline,
-    // Rayon 작업들이 같은 GPU 표면을 동시에 쓰지 않도록 프레임 단위로 보호한다.
+    // Protected per frame so that Rayon jobs do not use the same GPU surface at once.
     targets: [Mutex<Option<Targets>>; 3],
     next: std::sync::atomic::AtomicUsize,
 }
@@ -38,11 +38,11 @@ struct Targets {
 }
 
 impl Targets {
-    /// 움직이는 정점의 버퍼. 변형하는 물체가 있으면 렌더 대상을 얻을 때 만들어 둔다.
+    /// Buffer for moving vertices. If any object deforms, it is made when the render target is acquired.
     fn animated(&self) -> Result<&w::Buffer, String> {
         self.animated
             .as_ref()
-            .ok_or_else(|| "움직이는 정점의 버퍼가 준비되지 않았습니다".into())
+            .ok_or_else(|| "the buffer for moving vertices is not ready".into())
     }
 }
 pub struct Renderer {
@@ -54,12 +54,12 @@ pub struct Renderer {
     motion: crate::motion::Motion,
     vertices: w::Buffer,
     rigs: Vec<crate::rig::Animated>,
-    // 프레임 갱신 버퍼에 연속 배치한 골격 부품의 시작 위치를 바이트 단위로 기록한다.
+    // Records the start of each skeletal part placed back to back in the frame update buffer, in bytes.
     offsets: Vec<Option<u64>>,
     animated_bytes: u64,
     instances: w::Buffer,
     batches: Vec<crate::batches::Batch>,
-    /// 부품마다 (시각, 보일 노드 순번). 비어 있으면 늘 보인다.
+    /// (time, node index to show) per part. Empty means always visible.
     stages: Vec<Vec<(f32, Option<usize>)>>,
     opacity: Vec<f32>,
     center: Vec3,
@@ -75,7 +75,7 @@ impl Gpu {
     fn init() -> Result<Arc<Self>, String> {
         let instance = w::Instance::default();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
-            .ok_or("wgpu GPU 어댑터가 없습니다")?;
+            .ok_or("no wgpu GPU adapter")?;
         let (device, queue) = pollster::block_on(adapter.request_device(&Default::default(), None))
             .map_err(|e| e.to_string())?;
         device.push_error_scope(w::ErrorFilter::Validation);
@@ -115,7 +115,7 @@ impl Gpu {
             bind_group_layouts: &groups.each_ref(),
             push_constant_ranges: &[],
         });
-        // 섞는 비율은 부품마다 다르므로 그릴 때 상수로 준다.
+        // The blend ratio differs per part, so it is passed as a constant when drawing.
         let mix = w::BlendComponent {
             src_factor: w::BlendFactor::Constant,
             dst_factor: w::BlendFactor::OneMinusConstant,
@@ -237,8 +237,8 @@ impl Gpu {
 }
 
 impl Renderer {
-    /// size 픽셀 크기와 cfg 설정으로 mesh를 렌더링하며 상대 경로는 base에서 찾는다.
-    /// 직선 이동 장면의 기존 구도를 유지하기 위해 키프레임이 있을 때만 중간 위치를 표본으로 쓴다.
+    /// Renders mesh at the pixel size with the settings cfg, looking up relative paths from base.
+    /// Samples intermediate positions only when there are keyframes, to keep the existing framing of scenes with straight movement.
     pub fn at(
         size: (u32, u32),
         cfg: &Config,
@@ -248,7 +248,7 @@ impl Renderer {
         static GPU: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
         let gpu = GPU.get_or_init(Gpu::init).clone()?;
         if size.0 == 0 || size.1 == 0 || size.0.max(size.1) > 4096 {
-            return Err("렌더 크기는 1~4096이어야 합니다".into());
+            return Err("the render size must be between 1 and 4096".into());
         }
         let motion = crate::motion::Motion::new(&cfg.parts)?;
         let (center, radius) = bounds(cfg, mesh, &motion)?;
@@ -276,7 +276,7 @@ impl Renderer {
             let index = batches
                 .iter()
                 .position(|b| ids[b.instances.start as usize] == obj.part)
-                .ok_or("GLB 인스턴스 누락")?;
+                .ok_or("missing GLB instance")?;
             offsets[index] = Some(animated_bytes);
             animated_bytes += (obj.range.len() * size_of::<Vertex>()) as u64;
         }
@@ -392,7 +392,7 @@ impl Renderer {
                     }
                     (None, Some(fov)) => Mat4::perspective_rh(fov.to_radians(), aspect, near, far),
                     (None, None) => {
-                        return Err("고정 카메라에 fov_y와 ortho_height가 모두 없습니다".into());
+                        return Err("the fixed camera has neither fov_y nor ortho_height".into());
                     }
                 };
                 (
@@ -436,8 +436,8 @@ impl Renderer {
         }
         Ok(data)
     }
-    /// 진행률 time에 그릴 묶음의 순번을 불투명한 것과 비치는 것으로 나눈다.
-    /// 비치는 것은 data의 시점에서 먼 것부터 놓는다.
+    /// Splits the indexes of the batches to draw at progress time into opaque and see-through ones.
+    /// See-through ones are ordered from the farthest from the viewpoint in data.
     fn visible(&self, time: f32, data: &[f32; FLOATS]) -> (Vec<usize>, Vec<usize>) {
         let shown = |b: &crate::batches::Batch| {
             let stages = &self.stages[b.part as usize];
@@ -454,7 +454,7 @@ impl Renderer {
             let b = &self.batches[i];
             let m = Mat4::from_cols_slice(&data[44 + 28 * b.part as usize..][..16]);
             let p = m.transform_point3(b.center);
-            // 직교 투영이면 eye에 시선 방향이 들어 있다.
+            // With orthographic projection, eye holds the view direction.
             if data[39] > 0.5 {
                 -p.dot(eye)
             } else {
@@ -495,7 +495,7 @@ impl Renderer {
         Ok(guard)
     }
 
-    /// 셔터가 열려 있으면 표본마다 버퍼를 돌려준다. 렌즈만 움직일 때는 그림자를 공유한다.
+    /// With an open shutter, rotates the buffer for each sample. When only the lens moves, the shadow is shared.
     pub fn draw(&self, pm: &mut Pixmap, time: f32) -> Result<(), String> {
         let size = (pm.width(), pm.height());
         let Some(c) = self
@@ -519,7 +519,7 @@ impl Renderer {
                     local = self.acquire(size)?;
                     &local
                 };
-                // 단계는 프레임의 가운데 시각으로 고른다. 두 단계가 겹쳐 보이지 않는다.
+                // The stage is chosen at the middle time of the frame, so two stages never show at once.
                 self.draw_sample(slot.as_ref(), pm, (time + dt).clamp(0., 1.), time, i)?;
             }
             for (v, b) in sum.iter_mut().zip(pm.data()) {
@@ -532,7 +532,7 @@ impl Renderer {
         }
         Ok(())
     }
-    /// 묶음 하나를 pass에 그린다. 그림자에는 재질을 쓰지 않는다.
+    /// Draws one batch into pass. Shadows do not use materials.
     fn draw_batch(
         &self,
         pass: &mut w::RenderPass,
@@ -569,7 +569,7 @@ impl Renderer {
         stage_time: f32,
         sample: u32,
     ) -> Result<(), String> {
-        let t = targets.ok_or("3D 렌더 대상이 준비되지 않았습니다")?;
+        let t = targets.ok_or("the 3D render target is not ready")?;
         let gpu = &self.gpu;
         let size = t.size;
         let data = self.uniforms(size.0 as f32 / size.1 as f32, time, sample)?;
@@ -584,7 +584,7 @@ impl Renderer {
             for obj in &self.rigs {
                 let frame = obj.sample(time)?;
                 if frame.len() != obj.range.len() {
-                    return Err("GLB 변형 정점 수가 변경됐습니다".into());
+                    return Err("the number of deformed GLB vertices changed".into());
                 }
                 let bytes = bytemuck::cast_slice(&frame);
                 gpu.queue.write_buffer(buffer, offset, bytes);
@@ -693,7 +693,7 @@ impl Renderer {
     }
 }
 
-// 가시 면을 합성한 뒤 명도 경계를 검출한다. 메시 내부의 삼각 분할선은 그리지 않는다.
+// Composites the visible faces, then detects brightness edges. Triangle split lines inside a mesh are not drawn.
 fn blueprint(pm: &mut Pixmap) {
     let w = pm.width() as usize;
     let luminance: Vec<i32> = pm
@@ -716,7 +716,7 @@ fn blueprint(pm: &mut Pixmap) {
     }
 }
 
-/// 부품 설정 cfg와 메시 mesh에 움직임 motion을 반영해 전체 경계의 중심과 반경을 계산한다.
+/// Computes the center and radius of the total bounds from the part settings cfg and mesh, with motion applied.
 pub fn bounds(
     cfg: &Config,
     mesh: &crate::mesh::Mesh,
@@ -745,7 +745,7 @@ pub fn bounds(
     let mut times = motion.times();
     if has_keyframes {
         if times.len() > 2048 {
-            return Err("장면의 서로 다른 키프레임 시점은 최대 2048개입니다".into());
+            return Err("a scene can have at most 2048 distinct keyframe times".into());
         }
         let mut samples = Vec::new();
         for pair in times.windows(2) {
@@ -784,10 +784,10 @@ pub fn bounds(
     let mut radius = 0.0f32;
     visit(&mut |p| radius = radius.max(p.distance(center)))?;
     if !radius.is_finite() || !center.is_finite() || radius > 1e8 {
-        return Err("장면 좌표 범위를 벗어났습니다".into());
+        return Err("out of the scene coordinate range".into());
     }
     if radius < 1e-6 {
-        return Err("표시할 수 있는 크기의 모델이 없습니다".into());
+        return Err("there is no model of a displayable size".into());
     }
     Ok((center, radius))
 }

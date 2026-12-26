@@ -5,7 +5,7 @@ use tiny_skia::{
 
 use crate::effects::{ease, prog};
 
-/// 둥근 사각형 경로(반지름은 짧은 변의 절반을 넘지 않는다)
+/// Rounded rectangle path (the radius never exceeds half the short side)
 pub fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {
     let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
     let k = 0.552_284_8 * r;
@@ -23,7 +23,7 @@ pub fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia:
     pb.finish()
 }
 
-/// 원본 src에 paint와 변환 tf를 적용해 pm에 그리며 소수 픽셀 이동을 보존한다.
+/// Draws src onto pm with paint and transform tf, keeping subpixel movement.
 pub fn draw_pixmap_subpixel(
     pm: &mut Pixmap,
     src: PixmapRef<'_>,
@@ -65,7 +65,7 @@ pub fn draw_pixmap_subpixel(
     );
 }
 
-/// `#RRGGBB`를 RGBA로 푼다(알파 255).
+/// Parses `#RRGGBB` into RGBA (alpha 255).
 pub fn parse_hex(s: &str) -> Option<[u8; 4]> {
     let h = s.strip_prefix('#')?;
     if h.len() != 6 || !h.is_ascii() {
@@ -75,13 +75,13 @@ pub fn parse_hex(s: &str) -> Option<[u8; 4]> {
     Some([v(0)?, v(2)?, v(4)?, 255])
 }
 
-/// a를 b 쪽으로 t만큼 섞은 색(알파 255)
+/// Color a mixed toward b by t (alpha 255)
 pub fn mix(a: [u8; 4], b: [u8; 4], t: f32) -> [u8; 4] {
     let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
     [m(a[0], b[0]), m(a[1], b[1]), m(a[2], b[2]), 255]
 }
 
-/// 알파를 `a`(0–1로 제한)배로 줄인 색
+/// Color with its alpha multiplied by `a` (clamped to 0–1)
 pub fn with_alpha(c: [u8; 4], a: f32) -> [u8; 4] {
     [
         c[0],
@@ -91,7 +91,7 @@ pub fn with_alpha(c: [u8; 4], a: f32) -> [u8; 4] {
     ]
 }
 
-/// 안티에일리어싱을 켠 단색 페인트
+/// Solid paint with anti-aliasing
 pub fn solid_paint(c: [u8; 4]) -> Paint<'static> {
     let mut p = Paint::default();
     p.set_color_rgba8(c[0], c[1], c[2], c[3]);
@@ -99,7 +99,7 @@ pub fn solid_paint(c: [u8; 4]) -> Paint<'static> {
     p
 }
 
-/// 화살표 획: 몸통과 머리 두 갈래. `head`는 머리 길이(px).
+/// Arrow strokes: the shaft and the two sides of the head. `head` is the head length (px).
 pub fn arrow_paths(a: (f32, f32), b: (f32, f32), head: f32) -> Vec<Vec<(f32, f32)>> {
     let ang = (a.1 - b.1).atan2(a.0 - b.0);
     let tip = |d: f32| (b.0 + head * (ang + d).cos(), b.1 + head * (ang + d).sin());
@@ -107,12 +107,12 @@ pub fn arrow_paths(a: (f32, f32), b: (f32, f32), head: f32) -> Vec<Vec<(f32, f32
     vec![vec![a, b], vec![b, tip(spread)], vec![b, tip(-spread)]]
 }
 
-/// 사각 테두리(왼쪽 위에서 시계 방향 한 바퀴)
+/// Rectangle outline (one clockwise turn from the top left)
 pub fn box_path(x: f32, y: f32, w: f32, h: f32) -> Vec<(f32, f32)> {
     vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y)]
 }
 
-/// 상자 안에 맞춘 타원(위쪽 가운데에서 시계 방향 한 바퀴)
+/// Ellipse fitted into the box (one clockwise turn from the top center)
 pub fn ellipse_path(x: f32, y: f32, w: f32, h: f32) -> Vec<(f32, f32)> {
     let n = 96;
     (0..=n)
@@ -126,7 +126,7 @@ pub fn ellipse_path(x: f32, y: f32, w: f32, h: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
-/// 텍스트와 화면 구역에서 동일한 순서로 교정 기호를 그린다.
+/// Draws proofreading marks in the same order for text and screen areas.
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Correction {
@@ -136,7 +136,7 @@ pub enum Correction {
 }
 
 impl Correction {
-    /// 좌상단 x, y와 크기 w, h에 맞는 도형 경로를 만든다.
+    /// Builds the shape paths for the top left x, y and size w, h.
     pub fn paths(self, [x, y, w, h]: [f32; 4]) -> Vec<Vec<(f32, f32)>> {
         match self {
             Self::Cross => vec![vec![(x, y), (x + w, y + h)], vec![(x + w, y), (x, y + h)]],
@@ -152,7 +152,7 @@ impl Correction {
     }
 }
 
-/// `at`부터 `dur` 동안 누적 길이만큼 이어 그리는 획 묶음
+/// A set of strokes drawn along their total length over `dur` from `at`
 pub struct Strokes {
     pub subpaths: Vec<Vec<(f32, f32)>>,
     pub total: f32,
@@ -163,7 +163,7 @@ pub struct Strokes {
 }
 
 impl Strokes {
-    /// 경로 subpaths, 색상 color와 굵기 width로 시작 시각 at부터 dur초 동안 그릴 획을 만든다.
+    /// Creates strokes from subpaths, color and width to be drawn for dur seconds from at.
     pub fn new(
         subpaths: Vec<Vec<(f32, f32)>>,
         color: [u8; 4],
@@ -189,7 +189,7 @@ impl Strokes {
         }
     }
 
-    /// 시각 t의 진행도만큼 그린다(알파 `alpha`를 곱한다). 그린 것이 있으면 true.
+    /// Draws as far as the progress at time t (multiplied by alpha `alpha`). Returns true if anything was drawn.
     pub fn draw(&self, pm: &mut Pixmap, t: f32, alpha: f32) -> bool {
         let u = ease(prog(t, self.at, self.at + self.dur));
         if u <= 0.0 || self.total <= 0.0 || alpha <= 0.0 {
@@ -233,7 +233,7 @@ impl Strokes {
     }
 }
 
-/// tiny-skia의 8비트 SourceOver 반올림에 맞춰 pixel에 불투명도 alpha의 검정을 합성한다.
+/// Composites black at opacity alpha onto pixel, matching tiny-skia's 8-bit SourceOver rounding.
 #[inline]
 fn darken(pixel: &mut [u8], alpha: u8) {
     let keep = 255 - u16::from(alpha);
@@ -243,7 +243,7 @@ fn darken(pixel: &mut [u8], alpha: u8) {
     pixel[3] += alpha;
 }
 
-/// pm의 픽셀마다 검정의 불투명도 mask를 순서대로 적용한다.
+/// Applies the opacity mask of black to each pixel of pm in order.
 pub fn apply_black_mask(pm: &mut Pixmap, mask: &[u8]) {
     assert_eq!(pm.data().len() / 4, mask.len());
     for (pixel, &alpha) in pm.data_mut().chunks_exact_mut(4).zip(mask) {
@@ -251,7 +251,7 @@ pub fn apply_black_mask(pm: &mut Pixmap, mask: &[u8]) {
     }
 }
 
-/// pm의 높이 방향으로 top에서 bottom까지 위치와 불투명도 stops로 정의한 검정 띠를 합성한다.
+/// Composites a black band from top to bottom of pm, defined by stops of position and opacity.
 pub fn black_band(pm: &mut Pixmap, top: f32, bottom: f32, stops: &[(f32, f32)]) {
     use tiny_skia::{Color, GradientStop, LinearGradient, Point, Rect, SpreadMode};
     let Some(rect) = Rect::from_ltrb(0.0, top.max(0.0), 1.0, bottom.min(pm.height() as f32)) else {
@@ -300,7 +300,7 @@ mod black_tests {
     use super::*;
     use tiny_skia::{Color, GradientStop, LinearGradient, Point, Rect, SpreadMode};
 
-    /// 모든 바탕 채널 값과 불투명도 조합을 기존 합성과 대조한다.
+    /// Compares every combination of background channel value and opacity with the original compositing.
     #[test]
     fn black_mask_matches_source_over() {
         let mut image = Pixmap::new(256, 256).unwrap();
@@ -324,7 +324,7 @@ mod black_tests {
         assert!(image.data() == expected.data());
     }
 
-    /// 소수점 위치와 화면 경계에서 세로 한 열과 전체 폭의 합성 결과가 같은지 검사한다.
+    /// Checks that compositing one column and the full width give the same result at fractional positions and screen edges.
     #[test]
     fn column_matches_full_width() {
         for (top, bottom) in [(-4.3, 33.5), (11.3, 54.7), (0., 49.), (9.5, 22.25)] {
@@ -391,7 +391,7 @@ mod subpixel_tests {
             let c = column_centroid(tx);
             assert!(
                 (c - (tx as f64 + 2.0)).abs() < 0.01,
-                "tx {tx}: 무게중심 {c:.4}"
+                "tx {tx}: centroid {c:.4}"
             );
         }
     }

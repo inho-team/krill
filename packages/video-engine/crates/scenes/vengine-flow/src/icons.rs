@@ -1,8 +1,8 @@
-//! 선으로 그리는 내장 아이콘
+//! Built-in icons drawn with lines
 
 use super::*;
 
-/// 아이콘 조각: 채움(ink), 구멍(노드 바탕색으로 채움), 획(ink, 단위 좌표 폭)
+/// Icon pieces: fills (ink), holes (filled with the node background color), strokes (ink, width in unit coordinates)
 pub(super) enum Piece {
     Fill(tiny_skia::Path),
     Cut(tiny_skia::Path),
@@ -30,7 +30,7 @@ fn ellipse(cx: f32, cy: f32, rx: f32, ry: f32) -> Option<tiny_skia::Path> {
         .and_then(PathBuilder::from_oval)
 }
 
-/// 단위 좌표(-1..1, y 아래)의 아이콘 조각들
+/// Icon pieces in unit coordinates (-1..1, y down)
 pub(super) fn icon_pieces(name: &str) -> Vec<Piece> {
     use Piece::*;
     let mut v: Vec<Option<Piece>> = Vec::new();

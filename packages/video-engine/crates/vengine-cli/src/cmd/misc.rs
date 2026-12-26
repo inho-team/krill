@@ -22,8 +22,8 @@ pub(crate) fn data_fetch() -> std::result::Result<(), Failure> {
     let dir = vengine_map::cache_dir()?;
     for step in data::fetch(&dir)? {
         match step {
-            data::Step::Exists(p) => println!("이미 있다: {}", p.display()),
-            data::Step::Downloaded(p) => println!("받았다: {}", p.display()),
+            data::Step::Exists(p) => println!("already there: {}", p.display()),
+            data::Step::Downloaded(p) => println!("downloaded: {}", p.display()),
         }
     }
     Ok(())
@@ -45,10 +45,10 @@ pub(crate) fn data_imagery(
             continue;
         };
         any = true;
-        println!("장면 {}: {} 타일 {}개 확인", i + 1, src.id, ids.len());
+        println!("scene {}: {}, checking {} tiles", i + 1, src.id, ids.len());
         let rep = data::fetch_tiles(src, &ids)?;
         println!(
-            "  이미 있음 {}, 받음 {}, 범위 밖 {}, 실패 {}",
+            "  already there {}, downloaded {}, out of coverage {}, failed {}",
             rep.existed,
             rep.downloaded,
             rep.outside,
@@ -56,24 +56,24 @@ pub(crate) fn data_imagery(
         );
         if rep.outside > 0 {
             println!(
-                "  범위 밖 타일은 비워 두고 그 자리에 지도 판이 보인다({} 범위: {})",
+                "  tiles out of coverage are left empty and the map plate shows there ({} covers: {})",
                 src.id, src.coverage
             );
         }
         if let Some(m) = &rep.server_message {
-            println!("  서버 응답: {m}");
+            println!("  server response: {m}");
         }
         for u in rep.failed.iter().take(5) {
-            println!("  실패: {u}");
+            println!("  failed: {u}");
         }
         if !rep.failed.is_empty() {
-            if src.coverage == "전 세계" {
+            if src.coverage == "worldwide" {
                 println!(
-                    "  서버 오류일 수 있다. 잠시 뒤 같은 명령을 다시 실행하면 못 받은 타일만 받는다"
+                    "  this may be a server error. Run the same command again later to download only the missing tiles"
                 );
             } else {
                 println!(
-                    "  {} 범위는 {}다. 범위 밖이면 전 세계 출처(s2cloudless-2016)를 쓴다",
+                    "  {} covers: {}. Outside it, use the worldwide source (s2cloudless-2016)",
                     src.id, src.coverage
                 );
             }
@@ -81,11 +81,11 @@ pub(crate) fn data_imagery(
         failed += rep.failed.len();
     }
     if !any {
-        println!("imagery를 쓰는 map 장면이 없다");
+        println!("no map scene uses imagery");
     }
     if failed > 0 {
         return Err(Failure::Other(format!(
-            "위성 사진 타일 {failed}개를 받지 못했다"
+            "failed to download {failed} satellite photo tiles"
         )));
     }
     Ok(())

@@ -2,7 +2,7 @@ import { test, expect } from 'vitest'
 import { DEFAULT_PREFERENCES as defaults } from '@pitter/protocol'
 import { resolveLink, safeWebAddress } from '../src/browser/link-routing.js'
 
-test('웹 주소만 허용하고 자격 증명과 제어 문자가 있는 링크를 거부한다', () => {
+test('allows only web addresses and refuses links with credentials or control characters', () => {
   for (const url of [
     'file:///a',
     'javascript:alert(1)',
@@ -14,7 +14,7 @@ test('웹 주소만 허용하고 자격 증명과 제어 문자가 있는 링크
     expect(safeWebAddress(url)).toBeUndefined()
   expect(safeWebAddress('HTTPS://EXAMPLE.COM')).toBe('https://example.com/')
 })
-test('클릭을 꺼도 보조 키로 직접 열 수 있고 Shift 전환은 선택한 경우에만 적용한다', () => {
+test('with clicks turned off, a modifier key still opens links, and the Shift swap applies only when chosen', () => {
   const e = { button: 0, ctrlKey: false, shiftKey: false, metaKey: false }
   const s = { ...defaults, terminalLinkClickBehavior: 'none' as const }
   expect(resolveLink(e, 'markdown', s)).toBe('none')

@@ -1,7 +1,7 @@
 import { memberStatus, type AgentSummary, type Member, type Ticket, type TicketStatus } from '@pitter/protocol'
 import type { CSSProperties } from 'react'
 
-/** 시안 4.0.5절 태그 색. 그 밖의 태그는 회색. */
+/** Tag colors from mockup section 4.0.5. Other tags are gray. */
 const TAGS: Record<string, { bg: string; fg: string }> = {
   gui: { bg: 'var(--tagblue)', fg: 'var(--blue)' },
   editor: { bg: 'var(--taggreen)', fg: 'var(--green)' },
@@ -22,7 +22,7 @@ export function TagPill({ tag, style }: { tag: string; style?: CSSProperties }) 
   )
 }
 
-/** 칸반 열 점 색(시안 4.7절). */
+/** Kanban column dot colors (mockup section 4.7). */
 export const STATUS_DOT: Record<TicketStatus, string> = {
   todo: 'var(--muted2)',
   progress: 'var(--hash)',
@@ -30,10 +30,10 @@ export const STATUS_DOT: Record<TicketStatus, string> = {
   done: 'var(--blue)',
 }
 
-/** 목록 묶음 순서(시안 4.0.5·5.5절): In progress → To do → Review → Done. */
+/** Order of the list groups (mockup sections 4.0.5 and 5.5): In progress → To do → Review → Done. */
 export const LIST_ORDER: TicketStatus[] = ['progress', 'todo', 'review', 'done']
 
-/** 담당 점 색: 담당 팀원 상태를 따른다. 미배정은 muted2. */
+/** Assignee dot color: follows the assigned member's state. Unassigned is muted2. */
 export function assigneeDot(m: Member | undefined, agents: Record<string, AgentSummary[]>): string {
   if (!m) return 'var(--muted2)'
   const s = memberStatus(m, agents)

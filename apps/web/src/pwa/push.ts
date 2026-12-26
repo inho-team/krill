@@ -1,7 +1,7 @@
 import type { PushStatus, PushSubscribeInput } from '@pitter/protocol'
 import { isStandalone } from './standalone.js'
 
-/** 폰 알림 상태. needsInstall은 iPhone 브라우저 탭(홈 화면에 추가해야 푸시가 된다). */
+/** Phone notification state. needsInstall is an iPhone browser tab (push works only after adding to the home screen). */
 export type PushState = 'unsupported' | 'needsInstall' | 'denied' | 'off' | 'on'
 
 type SubLike = {
@@ -16,7 +16,7 @@ function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
   return x.length === b.length && x.every((v, i) => v === b[i])
 }
 
-/** 브라우저 기능(시험에서 바꿔 끼운다). */
+/** Browser features (replaced in tests). */
 export type PushEnv = {
   supported: boolean
   ios: boolean
@@ -33,7 +33,7 @@ export type PushApi = {
   unsubscribe(): Promise<PushStatus>
 }
 
-/** 지금 브라우저의 PushEnv. */
+/** The PushEnv of the current browser. */
 export function browserPushEnv(): PushEnv {
   const supported =
     typeof navigator !== 'undefined' &&
@@ -67,7 +67,7 @@ export async function pushState(env: PushEnv, api: PushApi): Promise<PushState> 
   return status.subscribed && sub ? 'on' : 'off'
 }
 
-/** 권한을 묻고 구독해 서버에 보낸다. 이미 브라우저에 구독이 있으면 그것을 다시 보낸다. */
+/** Asks for permission, subscribes, and sends it to the server. If the browser already has a subscription, sends that again. */
 export async function enablePush(env: PushEnv, api: PushApi, lang: 'en' | 'ko'): Promise<PushState> {
   if (!env.supported) return pushState(env, api)
   const perm = await env.requestPermission()
@@ -75,7 +75,7 @@ export async function enablePush(env: PushEnv, api: PushApi, lang: 'en' | 'ko'):
   const { publicKey } = await api.status()
   const key = keyBytes(publicKey)
   let sub = await env.getSubscription()
-  // 맥의 Pitter 데이터를 지워 VAPID 키가 바뀌었으면 옛 구독은 푸시 서비스가 거절한다. 지우고 새로.
+  // If Pitter's data on the Mac was deleted and the VAPID key changed, the push service rejects the old subscription. Delete it and create a new one.
   if (sub && !sameKey(sub.options?.applicationServerKey, key)) {
     await sub.unsubscribe()
     sub = null

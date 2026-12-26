@@ -7,7 +7,7 @@
   border-radius: 12px;
   background: var(--surface);
 }
-/* 좁으면 두 한도를 위아래로 놓는다. 빈 자리도 같은 높이를 갖는다. */
+/* Stacks the two limits when narrow. An empty place has the same height. */
 .kr .usage-slots {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));

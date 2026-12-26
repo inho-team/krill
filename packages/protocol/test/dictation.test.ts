@@ -10,4 +10,6 @@ test.each([
   ['今日は', '晴れ', 'です', '晴れ'],
   ['say "', 'hi', '" now', 'hi'],
   ["don't", 'go', '', ' go'],
-])('%j 뒤, %j, %j 앞이면 %j', (before, said, after, want) => expect(spaceDictation(before, said, after)).toBe(want))
+])('after %j, %j before %j gives %j', (before, said, after, want) =>
+  expect(spaceDictation(before, said, after)).toBe(want),
+)

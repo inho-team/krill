@@ -1,38 +1,38 @@
 import { describe, expect, test } from 'vitest'
 import { Connection, ConnectionCreate, ConnectionUpdate, HostKey, HostKeyQuestion } from '../src/index.js'
 
-const base = { name: '웹 서버', kind: 'ssh', host: 'web.example.com', user: 'deploy', auth: 'agent' }
+const base = { name: 'Web server', kind: 'ssh', host: 'web.example.com', user: 'deploy', auth: 'agent' }
 const key = { algorithm: 'ssh-ed25519', fingerprint: `SHA256:${'A'.repeat(43)}` }
 
-describe('연결 형식', () => {
-  test('포트와 운영 표시의 기본값을 채운다', () => {
+describe('connection format', () => {
+  test('fills in defaults for the port and the production mark', () => {
     expect(ConnectionCreate.parse(base)).toMatchObject({ port: 22, production: false })
   })
 
-  test('모르는 종류와 인증 방식은 받지 않는다', () => {
+  test('rejects unknown kinds and authentication methods', () => {
     expect(ConnectionCreate.safeParse({ ...base, kind: 'telnet' }).success).toBe(false)
     expect(ConnectionCreate.safeParse({ ...base, auth: 'none' }).success).toBe(false)
   })
 
-  test('주소와 사용자 이름에 공백이나 줄바꿈을 받지 않는다', () => {
+  test('rejects spaces and line breaks in the address and user name', () => {
     for (const host of ['a b', 'a\nb', '', ' a'])
       expect(ConnectionCreate.safeParse({ ...base, host }).success, JSON.stringify(host)).toBe(false)
     expect(ConnectionCreate.safeParse({ ...base, user: 'root -oProxyCommand=x' }).success).toBe(false)
     expect(ConnectionCreate.safeParse({ ...base, host: '2001:db8::1' }).success).toBe(true)
   })
 
-  test('포트는 1에서 65535까지다', () => {
+  test('ports range from 1 to 65535', () => {
     for (const port of [0, 65536, 22.5]) expect(ConnectionCreate.safeParse({ ...base, port }).success).toBe(false)
     expect(ConnectionCreate.safeParse({ ...base, port: 2222 }).success).toBe(true)
   })
 
-  test('키 인증은 키 파일의 경로나 내용이 있어야 한다', () => {
+  test('key authentication needs the path or the contents of a key file', () => {
     expect(ConnectionCreate.safeParse({ ...base, auth: 'key' }).success).toBe(false)
     expect(ConnectionCreate.safeParse({ ...base, auth: 'key', keyPath: '~/.ssh/id_ed25519' }).success).toBe(true)
     expect(ConnectionCreate.safeParse({ ...base, auth: 'key', secrets: { privateKey: 'k' } }).success).toBe(true)
   })
 
-  test('화면에 주는 연결에는 비밀값 칸이 없다', () => {
+  test('a connection given to the screen has no fields for secrets', () => {
     const view = {
       ...base,
       id: 'c1',
@@ -46,19 +46,19 @@ describe('연결 형식', () => {
       expect(Connection.safeParse({ ...view, ...extra }).success).toBe(false)
   })
 
-  test('고칠 때 null은 지우기다', () => {
+  test('null deletes when editing', () => {
     const patch = ConnectionUpdate.parse({ group: null, via: null, secrets: { password: null, passphrase: 'p' } })
     expect(patch).toEqual({ group: null, via: null, secrets: { password: null, passphrase: 'p' } })
     expect(ConnectionUpdate.safeParse({ kind: 'ssh' }).success).toBe(false)
   })
 
-  test('지문은 SHA256 꼴만 받는다', () => {
+  test('fingerprints accept only the SHA256 form', () => {
     expect(HostKey.safeParse(key).success).toBe(true)
     expect(HostKey.safeParse({ ...key, fingerprint: 'MD5:aa:bb' }).success).toBe(false)
     expect(HostKey.safeParse({ ...key, fingerprint: `SHA256:${'A'.repeat(43)}=` }).success).toBe(false)
   })
 
-  test('바뀐 키를 물을 때는 받아 둔 키가 있어야 한다', () => {
+  test('asking about a changed key requires the accepted key', () => {
     expect(HostKeyQuestion.safeParse({ kind: 'first', connectionId: 'c1', seen: key }).success).toBe(true)
     expect(HostKeyQuestion.safeParse({ kind: 'changed', connectionId: 'c1', seen: key }).success).toBe(false)
     expect(HostKeyQuestion.safeParse({ kind: 'changed', connectionId: 'c1', seen: key, previous: key }).success).toBe(

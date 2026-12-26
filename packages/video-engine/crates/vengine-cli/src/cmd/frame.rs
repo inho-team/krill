@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use vengine_core::{Composer, Error};
 use vengine_render::{Failure, RenderScope, draw_frame, prepare_render};
 
-/// `vengine frame`: 시각 하나(초 또는 `n03.start`·`n03.end-0.3`·`n19@단어`)의 프레임을 PNG로 저장한다.
+/// `vengine frame`: saves the frame at one time (seconds, or `n03.start`, `n03.end-0.3`, `n19@word`) as a PNG.
 pub(crate) fn frame_cmd(
     episode: &Path,
     at: &str,
@@ -15,7 +15,7 @@ pub(crate) fn frame_cmd(
 ) -> std::result::Result<(), Failure> {
     let r: vengine_core::TimeRef = at.parse().map_err(|_| {
         Failure::Validation(vec![format!(
-            "--at {at}: 시각은 초(12.5) 또는 n03.start·n03.end-0.3·n19@단어 꼴이어야 한다"
+            "--at {at}: the time must be seconds (12.5) or look like n03.start, n03.end-0.3 or n19@word"
         )])
     })?;
     let p = prepare_render(RenderScope::Frame(&r), episode, audio, themes, page_numbers)?;
@@ -29,7 +29,7 @@ pub(crate) fn frame_cmd(
         std::fs::create_dir_all(dir).map_err(Error::from)?;
     }
     pm.save_png(out)
-        .map_err(|e| Failure::Other(format!("PNG 저장 실패: {e}")))?;
+        .map_err(|e| Failure::Other(format!("failed to save the PNG: {e}")))?;
     let frame = (t * fps) as u32;
     let scene = p.tl.scene_at(t);
     if json {
@@ -40,7 +40,7 @@ pub(crate) fn frame_cmd(
         println!("{v}");
     } else {
         println!(
-            "{}: {at} = {:.2}초(프레임 {frame}), 장면 {}({})",
+            "{}: {at} = {:.2}s (frame {frame}), scene {}({})",
             out.display(),
             frame as f32 / fps,
             scene + 1,

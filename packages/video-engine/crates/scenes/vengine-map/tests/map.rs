@@ -31,7 +31,7 @@ fn geojson(features: &[String]) -> String {
     )
 }
 
-/// 8×4 회색조 TIFF. 모든 값은 평지(206)다.
+/// An 8×4 grayscale TIFF. Every value is flat land (206).
 fn write_tiff(path: &Path) {
     use tiff::encoder::{TiffEncoder, colortype::Gray8};
     let mut data = vec![206u8; 8 * 4];
@@ -80,7 +80,7 @@ impl Fixture {
         Fixture { dir }
     }
 
-    /// scene_body: kind·lines·data 외 필드(JSON 객체 안쪽 문자열)
+    /// scene_body: fields other than kind, lines and data (a string of the inside of a JSON object)
     fn render(&self, countries: &str, scene_body: &str, t: f32) -> Pixmap {
         self.render_with(&Theme::default(), countries, scene_body, t)
     }
@@ -211,9 +211,15 @@ fn highlight_color_after_at() {
     let hl = [theme.highlight[0], theme.highlight[1], theme.highlight[2]];
 
     let before = px(&fx.render("countries.geojson", body, 0.5), W / 2, H / 2);
-    assert!(near(before, land, 6), "강조 전 {before:?}, 육지색 {land:?}");
+    assert!(
+        near(before, land, 6),
+        "before the highlight {before:?}, land color {land:?}"
+    );
     let after = px(&fx.render("countries.geojson", body, 2.0), W / 2, H / 2);
-    assert!(near(after, hl, 6), "강조 후 {after:?}, 강조색 {hl:?}");
+    assert!(
+        near(after, hl, 6),
+        "after the highlight {after:?}, highlight color {hl:?}"
+    );
 }
 
 #[test]
@@ -226,7 +232,10 @@ fn wraps_dateline() {
     let land_rows = (0..H)
         .filter(|&y| !near(px(&map, x, y), px(&sea, x, y), 3))
         .count();
-    assert!(land_rows > 50, "오른쪽 끝 열의 육지 픽셀 {land_rows}개");
+    assert!(
+        land_rows > 50,
+        "{land_rows} land pixels in the rightmost column"
+    );
 }
 
 #[test]
@@ -306,18 +315,18 @@ fn route_draws_progressively() {
     let pm = fx.render("countries.geojson", body, 1.5);
     assert!(
         near(px(&pm, 820, H / 2), accent, 6),
-        "경로 앞부분 {:?}",
+        "front of the route {:?}",
         px(&pm, 820, H / 2)
     );
     assert!(
         !near(px(&pm, 1100, H / 2), accent, 40),
-        "경로 뒷부분 {:?}",
+        "back of the route {:?}",
         px(&pm, 1100, H / 2)
     );
     let done = fx.render("countries.geojson", body, 2.5);
     assert!(
         near(px(&done, 1100, H / 2), accent, 6),
-        "다 그린 뒤 {:?}",
+        "after it is fully drawn {:?}",
         px(&done, 1100, H / 2)
     );
 }
@@ -339,9 +348,9 @@ fn highlight_until_must_follow_at() {
     let fx = Fixture::new();
     let body = r#""camera":[{"at":0,"lon":0,"lat":0,"zoom":1000}],"highlight":[{"iso":"AAA","at":2.0,"until":1.0}]"#;
     let (r, _, _) = fx.prepare(&Theme::default(), "countries.geojson", body);
-    let err = r.err().expect("오류여야 한다").to_string();
+    let err = r.err().expect("an error is expected").to_string();
     assert!(
-        err.contains("map 장면(n01)") && err.contains("until"),
+        err.contains("map scene(n01)") && err.contains("until"),
         "{err}"
     );
 }
@@ -357,7 +366,10 @@ fn pin_uses_ink_on_same_color_highlight() {
     same.color.ink = [0xF6, 0xF1, 0xE3, 255];
     let pm = fx.render_with(&same, "countries.geojson", body, 2.0);
     let c = px(&pm, W / 2, H / 2 - 30);
-    assert!(near(c, [0xF6, 0xF1, 0xE3], 6), "같은 색 위 핀 {c:?}");
+    assert!(
+        near(c, [0xF6, 0xF1, 0xE3], 6),
+        "pin on the same color {c:?}"
+    );
 
     let def = Theme::default();
     let pm = fx.render_with(&def, "countries.geojson", body, 2.0);
@@ -372,7 +384,7 @@ fn pin_uses_ink_on_same_color_highlight() {
             ],
             6
         ),
-        "다른 색 위 핀 {c:?}"
+        "pin on a different color {c:?}"
     );
 }
 
@@ -398,7 +410,7 @@ fn validate_rejects_unknown_line_in_map_body() {
     let errs = vengine_core::validate(&ep).unwrap_err();
     let m = errs.iter().map(|e| e.to_string()).collect::<String>();
     assert!(
-        m.contains("장면 1(map).highlight[0].at") && m.contains("n77"),
+        m.contains("scene 1(map).highlight[0].at") && m.contains("n77"),
         "{m}"
     );
     assert_eq!(errs.len(), 1);
@@ -454,8 +466,8 @@ fn tall_frame_applies_zoom_075() {
     };
     let wide = width_on_center_row((1920, 1080));
     let tall = width_on_center_row((1080, 1920));
-    assert!((wide - 226.9).abs() < 8.0, "가로 {wide}");
-    assert!((tall - 170.2).abs() < 8.0, "세로 {tall}");
+    assert!((wide - 226.9).abs() < 8.0, "landscape {wide}");
+    assert!((tall - 170.2).abs() < 8.0, "portrait {tall}");
 }
 
 const ROUTE_BODY: &str = r#""camera":[{"at":0,"lon":20,"lat":10,"zoom":2000}]"#;
@@ -471,7 +483,7 @@ fn ink3() -> [u8; 3] {
 }
 
 impl Fixture {
-    /// 단색 PNG(size×size)를 만든다.
+    /// Makes a solid-color PNG (size×size).
     fn png(&self, name: &str, rgb: [u8; 3], size: u32) {
         let mut pm = Pixmap::new(size, size).unwrap();
         pm.fill(tiny_skia::Color::from_rgba8(rgb[0], rgb[1], rgb[2], 255));
@@ -522,7 +534,7 @@ impl Fixture {
     }
 }
 
-/// 경도 15→25° 가로 경로(위도 10°, 화면 y=540): x 785~1134
+/// Horizontal route from longitude 15 to 25° (latitude 10°, screen y=540): x 785–1134
 fn route(extra: &str) -> String {
     format!(r#"{ROUTE_BODY},"routes":[{{"points":[[15,10],[25,10]],"from":0.0,"to":0.5{extra}}}]"#)
 }
@@ -539,11 +551,11 @@ fn route_dashed_and_dotted_leave_gaps() {
     let solid = count(&route(""));
     let dashed = count(&route(r#","style":"dashed""#));
     let dotted = count(&route(r#","style":"dotted""#));
-    assert_eq!(solid, 260, "실선은 빈틈이 없다");
-    assert!(dashed > 80 && dashed < 230, "점선(dashed) {dashed}");
+    assert_eq!(solid, 260, "a solid line has no gaps");
+    assert!(dashed > 80 && dashed < 230, "dashed line (dashed) {dashed}");
     assert!(
         dotted > 20 && dotted < dashed,
-        "점(dotted) {dotted}, dashed {dashed}"
+        "dots (dotted) {dotted}, dashed {dashed}"
     );
 }
 
@@ -554,7 +566,7 @@ fn route_arrow_can_be_turned_off() {
     let without = fx.render("countries.geojson", &route(r#","arrow":false"#), 2.0);
     assert!(
         near(px(&with, 1115, H / 2 + 7), accent3(), 20),
-        "기본은 화살촉 {:?}",
+        "an arrowhead by default {:?}",
         px(&with, 1115, H / 2 + 7)
     );
     assert!(
@@ -580,7 +592,7 @@ fn route_width_and_color() {
     let thin = fx.render("countries.geojson", &route(""), 2.0);
     assert!(
         !near(px(&thin, 900, H / 2 + 8), accent3(), 40),
-        "기본 폭 6px"
+        "6px wide by default"
     );
 }
 
@@ -590,12 +602,12 @@ fn route_curve_bends_toward_pole() {
     let pm = fx.render("countries.geojson", &route(r#","curve":0.5"#), 2.0);
     assert!(
         !near(px(&pm, 960, H / 2), accent3(), 40),
-        "직선 자리는 비어야 한다"
+        "the straight place must be empty"
     );
     let hit = (H / 2 - 60..H / 2 - 25).find(|&y| near(px(&pm, 960, y), accent3(), 20));
     assert!(
         hit.is_some_and(|y| (y as i32 - (H / 2 - 44) as i32).abs() <= 6),
-        "휜 자리 {hit:?}"
+        "bent place {hit:?}"
     );
 }
 
@@ -606,20 +618,20 @@ fn route_travel_token_moves_along_path() {
     let tok = |t: f32, x: u32| px(&fx.render("countries.geojson", &body, t), x, H / 2);
     assert!(
         near(tok(0.8, 960), accent3(), 20),
-        "출발 전에는 토큰이 없다"
+        "no token before departure"
     );
     assert!(
         near(tok(2.0, 960), ink3(), 30),
-        "중간 시각 토큰은 가운데 {:?}",
+        "the token is in the middle at the middle time {:?}",
         tok(2.0, 960)
     );
     assert!(
         !near(tok(2.0, 800), ink3(), 30),
-        "중간 시각에 출발점에는 없다"
+        "not at the start point at the middle time"
     );
     assert!(
         near(tok(3.5, 1132), ink3(), 30),
-        "도착 뒤 끝점에 머문다 {:?}",
+        "stays at the end point after arriving {:?}",
         tok(3.5, 1132)
     );
 }
@@ -648,23 +660,26 @@ fn marker_badge_is_circular_and_pops_in() {
         r#"{ROUTE_BODY},"markers":[{{"id":"a","lon":20,"lat":10,"at":1.0,"image":"flag.png","rights":"자체 제작","size":96,"label":"가나다"}}]"#
     );
     let (before, _) = fx.render_logged((W, H), &body, 0.9);
-    assert!(!near(px(&before, W / 2, H / 2), [255, 0, 0], 40), "등장 전");
+    assert!(
+        !near(px(&before, W / 2, H / 2), [255, 0, 0], 40),
+        "before appearing"
+    );
     let (pm, log) = fx.render_logged((W, H), &body, 2.0);
     assert!(
         near(px(&pm, W / 2, H / 2), [255, 0, 0], 10),
-        "가운데 {:?}",
+        "middle {:?}",
         px(&pm, W / 2, H / 2)
     );
     assert!(
         near(px(&pm, W / 2 + 30, H / 2 - 30), [255, 0, 0], 10),
-        "원 안쪽"
+        "inside the circle"
     );
     assert!(
         !near(px(&pm, W / 2 + 46, H / 2 - 46), [255, 0, 0], 60),
-        "원 밖 모서리 {:?}",
+        "corner outside the circle {:?}",
         px(&pm, W / 2 + 46, H / 2 - 46)
     );
-    assert_eq!(log.len(), 1, "라벨 하나가 기록된다");
+    assert_eq!(log.len(), 1, "one label is recorded");
     assert!(
         log[0].px >= 28.0 && log[0].x > W as f32 / 2.0 + 48.0,
         "{:?}",
@@ -673,7 +688,7 @@ fn marker_badge_is_circular_and_pops_in() {
     let (mid, _) = fx.render_logged((W, H), &body, 1.08);
     assert!(
         !near(px(&mid, W / 2 + 40, H / 2), [255, 0, 0], 40),
-        "등장 중 크기"
+        "size while appearing"
     );
 }
 
@@ -685,16 +700,16 @@ fn callout_follows_camera_and_side() {
                     {"lon":20,"lat":10,"title":"왼쪽","side":"left","at":0.5}]"#;
     let (_, a) = fx.render_logged((W, H), body, 1.0);
     let (_, b) = fx.render_logged((W, H), body, 2.0);
-    assert_eq!(a.len(), 3, "제목·부제·제목 {a:?}");
+    assert_eq!(a.len(), 3, "title, subtitle, title {a:?}");
     assert!(a.iter().all(|t| t.px >= 28.0));
     let shift = b[0].x - a[0].x;
     assert!(
         (shift + 34.9).abs() < 1.5,
-        "카메라 1° 이동 = -34.9px, 실제 {shift}"
+        "camera movement of 1° = -34.9px, actual {shift}"
     );
     let ax = 960.0 - 34.9;
-    assert!(a[0].x > ax + 40.0, "오른쪽 카드 {:?}", a[0]);
-    assert!(a[2].x + a[2].w < ax - 40.0, "왼쪽 카드 {:?}", a[2]);
+    assert!(a[0].x > ax + 40.0, "right card {:?}", a[0]);
+    assert!(a[2].x + a[2].w < ax - 40.0, "left card {:?}", a[2]);
 }
 
 #[test]
@@ -708,9 +723,9 @@ fn callout_avoids_caption_band_in_tall() {
         let (top, bot) = (t.y, t.y + t.h);
         assert!(
             bot < 1920.0 * 0.55 || top > 1920.0 * 0.70,
-            "자막 자리와 겹친다 {t:?}"
+            "overlaps the subtitles {t:?}"
         );
-        assert!(t.x >= 0.0 && t.x + t.w <= 1080.0, "화면 밖 {t:?}");
+        assert!(t.x >= 0.0 && t.x + t.w <= 1080.0, "off the screen {t:?}");
     }
 }
 
@@ -724,16 +739,19 @@ fn link_between_markers_draws_and_labels() {
         "links":[{"from":"a","to":"b","label":"원유","at":1.0,"arrow":false}]"#;
     let (before, _) = fx.render_logged((W, H), body, 0.9);
     let (after, log) = fx.render_logged((W, H), body, 2.5);
-    assert!(!near(px(&before, 860, H / 2), ink3(), 40), "등장 전");
+    assert!(
+        !near(px(&before, 860, H / 2), ink3(), 40),
+        "before appearing"
+    );
     assert!(
         near(px(&after, 860, H / 2), ink3(), 30),
-        "관계선 {:?}",
+        "link {:?}",
         px(&after, 860, H / 2)
     );
     assert_eq!(log.len(), 1);
     assert!(
         (log[0].x + log[0].w / 2.0 - 960.0).abs() < 4.0 && log[0].px >= 28.0,
-        "라벨은 가운데 {:?}",
+        "the label is in the middle {:?}",
         log[0]
     );
 }
@@ -786,7 +804,7 @@ fn map_extension_validation_messages() {
         r#"{cam},"callouts":[{{"lon":0,"lat":0,"title":" ","at":0,"side":"up"}}]"#
     ));
     assert!(m.contains("callouts[0]"), "{m}");
-    assert_eq!(check(cam), "", "기존 본문은 오류가 없다");
+    assert_eq!(check(cam), "", "the existing body has no errors");
 }
 
 #[test]
@@ -800,11 +818,11 @@ fn marker_label_avoids_caption_band_in_tall() {
     let t = &log[0];
     assert!(
         t.y + t.h < 1920.0 * 0.55 || t.y > 1920.0 * 0.70,
-        "자막 자리와 겹친다 {t:?}"
+        "overlaps the subtitles {t:?}"
     );
 }
 
-/// 지구본 장면 하나를 그린다(크기 지정, 글자 상자 포함). 음영 래스터는 픽스처의 작은 shade.tif다.
+/// Draws one globe scene (with a given size, text boxes included). The shading raster is the fixture's small shade.tif.
 fn globe(
     fx: &Fixture,
     size: (u32, u32),
@@ -821,7 +839,7 @@ fn globe(
     )
 }
 
-/// `globe`와 같되 data 객체 안쪽을 직접 준다
+/// Same as `globe` but takes the inside of the data object directly
 fn globe_data(
     fx: &Fixture,
     size: (u32, u32),
@@ -883,12 +901,19 @@ fn globe_draws_ocean_disc_and_atmosphere() {
     let (cx, cy, r) = vengine_map::globe::disc((W, H), 1.0);
     let center = px(&pm, cx as u32, cy as u32);
     let space = px(&pm, 40, 40);
-    assert!(!near(center, space, 10), "바다 {center:?} 우주 {space:?}");
+    assert!(!near(center, space, 10), "sea {center:?} space {space:?}");
     let ring = px(&pm, (cx + r + 6.0) as u32, cy as u32);
     let far = px(&pm, (cx + r + 120.0) as u32, cy as u32);
-    assert!(lum3(ring) > lum3(far) + 8, "대기 띠 {ring:?} 바깥 {far:?}");
+    assert!(
+        lum3(ring) > lum3(far) + 8,
+        "atmosphere band {ring:?} outside {far:?}"
+    );
     let (_, ty, tr) = vengine_map::globe::disc((1080, 1920), 1.0);
-    assert!(ty + tr < 1920.0 * 0.55, "세로 원반 아래 끝 {}", ty + tr);
+    assert!(
+        ty + tr < 1920.0 * 0.55,
+        "bottom end of the portrait disc {}",
+        ty + tr
+    );
 }
 
 #[test]
@@ -905,7 +930,7 @@ fn globe_shows_front_country_and_hides_back_country() {
             px(&a0, cx as u32, cy as u32),
             6
         ),
-        "앞면 나라가 보여야 한다"
+        "the country on the front must be visible"
     );
     let (b, _) = globe(&fx, (W, H), "countries.geojson", back, 1.0);
     let (b0, _) = globe(&fx, (W, H), "empty.geojson", back, 1.0);
@@ -914,7 +939,7 @@ fn globe_shows_front_country_and_hides_back_country() {
         .flat_map(|y| (0..W).step_by(8).map(move |x| (x, y)))
         .filter(|&(x, y)| !near(px(&b, x, y), px(&b0, x, y), 6))
         .count();
-    assert_eq!(diff, 0, "뒷면 나라는 그리지 않는다");
+    assert_eq!(diff, 0, "the country on the back is not drawn");
 }
 
 #[test]
@@ -935,7 +960,7 @@ fn globe_rotation_is_smooth_and_deterministic() {
     }
     let (a, la) = globe(&fx, (W, H), "countries.geojson", body, 1.3);
     let (b, lb) = globe(&fx, (W, H), "countries.geojson", body, 1.3);
-    assert_eq!(a.data(), b.data(), "같은 시각은 같은 프레임");
+    assert_eq!(a.data(), b.data(), "the same time gives the same frame");
     assert_eq!(la.len(), lb.len());
 }
 
@@ -947,11 +972,11 @@ fn globe_hides_labels_pins_and_callouts_on_back() {
         "callouts":[{"lon":-170,"lat":0,"title":"뒤 카드","at":0}]"#;
     let body = format!(r#""camera":[{{"at":0,"lon":20,"lat":10,"zoom":1}}],{items}"#);
     let (_, log) = globe(&fx, (W, H), "countries.geojson", &body, 2.0);
-    assert_eq!(log.len(), 1, "앞면 라벨 하나만 {log:?}");
+    assert_eq!(log.len(), 1, "only the one label on the front {log:?}");
     let (cx, _, _) = vengine_map::globe::disc((W, H), 1.0);
     assert!(
         (log[0].x + log[0].w / 2.0 - cx as f32).abs() < 4.0,
-        "정면 라벨은 가운데 {:?}",
+        "the front label is in the middle {:?}",
         log[0]
     );
     assert!(log[0].px >= 28.0);
@@ -968,12 +993,12 @@ fn globe_route_follows_great_circle() {
     let (off, _) = o.project(0.0, 40.0);
     assert!(
         near(px(&pm, on.0 as u32, on.1 as u32), accent3(), 30),
-        "대권 위 {:?}",
+        "on the great circle {:?}",
         px(&pm, on.0 as u32, on.1 as u32)
     );
     assert!(
         !near(px(&pm, off.0 as u32, off.1 as u32), accent3(), 30),
-        "위도선 위가 아니다"
+        "not on the parallel"
     );
     let late = r#""camera":[{"at":0,"lon":0,"lat":30,"zoom":1}],
         "routes":[{"points":[[-30,40],[30,40]],"from":2.5,"to":3.0,"arrow":false}]"#;
@@ -988,7 +1013,10 @@ fn globe_highlight_fills_country() {
     let (pm, _) = globe(&fx, (W, H), "countries.geojson", body, 2.0);
     let (cx, cy, _) = vengine_map::globe::disc((W, H), 1.0);
     let c = px(&pm, cx as u32, cy as u32);
-    assert!(c[0] > 150 && c[1] < 90 && c[2] < 90, "강조색 {c:?}");
+    assert!(
+        c[0] > 150 && c[1] < 90 && c[2] < 90,
+        "highlight color {c:?}"
+    );
 }
 
 #[test]
@@ -1041,18 +1069,25 @@ fn globe_curve_offsets_midpoint_toward_pole() {
             .to_degrees()
     };
     let base = lat_of(mid(&gc));
-    assert!((base - 44.1).abs() < 0.2, "대권 가운데 위도 {base}");
+    assert!(
+        (base - 44.1).abs() < 0.2,
+        "latitude of the middle of the great circle {base}"
+    );
     for curve in [0.5, -0.5, 1.0] {
         let c = arc_curved(&pts, curve);
         assert!((lat_of(c[0]) - 40.0).abs() < 1e-9 && (lon_of(c[0]) + 30.0).abs() < 1e-9);
         let last = *c.last().unwrap();
         assert!((lat_of(last) - 40.0).abs() < 1e-9 && (lon_of(last) - 30.0).abs() < 1e-9);
         let m = mid(&c);
-        assert!(lon_of(m).abs() < 1e-3, "가운데 경도 {}", lon_of(m));
+        assert!(
+            lon_of(m).abs() < 1e-3,
+            "longitude of the middle {}",
+            lon_of(m)
+        );
         let want = base + curve * ang / 4.0;
         assert!(
             (lat_of(m) - want).abs() < 0.05,
-            "curve {curve}: 가운데 위도 {} 기대 {want}",
+            "curve {curve}: latitude of the middle {} expected {want}",
             lat_of(m)
         );
         assert!(
@@ -1063,7 +1098,7 @@ fn globe_curve_offsets_midpoint_toward_pole() {
     let s = arc_curved(&[[-30.0, -40.0], [30.0, -40.0]], 0.5);
     assert!(
         lat_of(mid(&s)) < -44.1 - 1.0,
-        "남반구 가운데 {}",
+        "middle in the southern hemisphere {}",
         lat_of(mid(&s))
     );
 }
@@ -1083,12 +1118,12 @@ fn globe_route_curve_draws_bent_path_and_token_follows() {
     let (gc, _) = o.project_unit(*arc_slice(&straight, 0.0, 0.5).last().unwrap());
     assert!(
         near(px(&pm, on.0 as u32, on.1 as u32), accent3(), 30),
-        "휜 호 위 {:?}",
+        "on the bent arc {:?}",
         px(&pm, on.0 as u32, on.1 as u32)
     );
     assert!(
         !near(px(&pm, gc.0 as u32, gc.1 as u32), accent3(), 30),
-        "대권 가운데는 비어야 한다"
+        "the middle of the great circle must be empty"
     );
     for style in ["dashed", "dotted"] {
         let body = format!(
@@ -1105,7 +1140,7 @@ fn globe_route_curve_draws_bent_path_and_token_follows() {
             .count();
         assert!(
             hits >= 3 && hits < bent.len(),
-            "{style}: 휜 길 위 강조색 점 {hits}/{}",
+            "{style}: highlight-colored points on the bent path {hits}/{}",
             bent.len()
         );
     }
@@ -1116,12 +1151,12 @@ fn globe_route_curve_draws_bent_path_and_token_follows() {
     let (q, _) = o.project_unit(tok);
     assert!(
         near(px(&pm, q.0 as u32, q.1 as u32), ink3(), 40),
-        "토큰 {:?}",
+        "token {:?}",
         px(&pm, q.0 as u32, q.1 as u32)
     );
 }
 
-/// 북서쪽 끝 셀(경도 -180..-135, 위도 45..90)만 그늘인 픽스처 래스터를 정면에서 본 원반 가운데 밝기
+/// Brightness of the middle of the disc when facing a fixture raster in which only the northwest end cell (longitude -180..-135, latitude 45..90) is in shade
 fn relief_center(fx: &Fixture, data: &str, extra: &str) -> [u8; 3] {
     let body = format!(r#""camera":[{{"at":0,"lon":-160,"lat":70,"zoom":1}}]{extra}"#);
     let (pm, _) = globe_data(fx, (W, H), data, &body, 1.0);
@@ -1136,14 +1171,14 @@ fn globe_relief_darkens_shaded_terrain_and_can_be_turned_off() {
     let on = relief_center(&fx, data, "");
     let off = relief_center(&fx, data, r#","relief":false"#);
     let weak = relief_center(&fx, data, r#","relief_strength":0.2"#);
-    assert!(lum3(on) + 20 < lum3(off), "음영 켬 {on:?} 끔 {off:?}");
+    assert!(lum3(on) + 20 < lum3(off), "shading on {on:?} off {off:?}");
     assert!(
         lum3(on) < lum3(weak) && lum3(weak) < lum3(off),
-        "세기 0.2는 중간 {weak:?}"
+        "strength 0.2 is in between {weak:?}"
     );
     assert!(
         lum3(on) as f32 >= lum3(off) as f32 * 0.6,
-        "너무 어둡다 {on:?} / {off:?}"
+        "too dark {on:?} / {off:?}"
     );
     let flat_body = r#""camera":[{"at":0,"lon":20,"lat":-20,"zoom":1}]"#;
     let (a, _) = globe_data(&fx, (W, H), data, flat_body, 1.0);
@@ -1171,7 +1206,7 @@ fn globe_relief_missing_raster_renders_without_relief() {
         r#""countries":"empty.geojson","shade":"shade.tif""#,
         r#","relief":false"#,
     );
-    assert_eq!(missing, off, "래스터가 없으면 음영 없이 그린다");
+    assert_eq!(missing, off, "without a raster, drawn without shading");
 }
 
 #[test]
@@ -1242,7 +1277,7 @@ fn imagery_validation_needs_known_source_flat_map_and_credit() {
     let e = v(
         serde_json::json!({"camera": [{"at": 0, "lon": 0, "lat": 0, "zoom": 1.5}], "projection": "globe", "imagery": {"source": "s2cloudless-2016"}, "credit": "EOX"}),
     );
-    assert!(e.iter().any(|m| m.contains("평면 지도")), "{e:?}");
+    assert!(e.iter().any(|m| m.contains("flat map")), "{e:?}");
     let e = v(
         serde_json::json!({"camera": cam, "imagery": {"source": "usgs", "from_zoom": 9000, "full_zoom": 3000}, "credit": "USGS"}),
     );
@@ -1504,7 +1539,7 @@ fn latitude_scale_colors_land_continuously_and_labels_equator() {
     );
 }
 
-/// 한 행 밝기의 [a, b) 구간에서 부호 있는 기울기의 무게중심(소수 픽셀 경계 위치)
+/// Centroid of the signed gradient in the range [a, b) of the brightness of one row (subpixel position of the edge)
 fn edge_x(pm: &Pixmap, y: u32, a: u32, b: u32) -> f64 {
     let lum = |x: u32| {
         let [r, g, bl] = px(pm, x, y);
@@ -1557,7 +1592,7 @@ fn slow_pan_at_fixed_zoom_moves_map_by_subpixels() {
         let d = w[0] - w[1];
         assert!(
             (d - step).abs() < 0.02,
-            "프레임 {k}→{}: 경계 이동 {d:.3}px(기대 {step:.3}px), 경계 {edges:?}",
+            "frame {k}→{}: edge moved {d:.3}px (expected {step:.3}px), edges {edges:?}",
             k + 1
         );
     }
@@ -1583,14 +1618,14 @@ fn badge_at_fractional_position_is_not_snapped() {
         let c = centroid(x);
         assert!(
             (c - x as f64).abs() < 0.02,
-            "배지 가운데 {x} → 그려진 무게중심 {c:.3}"
+            "badge center {x} → drawn centroid {c:.3}"
         );
     }
 }
 
-/// 실제 인증키로 서울의 영상지도와 배경지도를 받아 메모리 프레임에 그린다.
+/// Downloads the satellite and base maps of Seoul with a real API key and draws them into a frame in memory.
 #[test]
-#[ignore = "브이월드 인증키와 네트워크가 필요합니다"]
+#[ignore = "needs a VWorld API key and a network connection"]
 fn vworld_live_render() {
     use vengine_map::imagery;
     let fx = Fixture::new();

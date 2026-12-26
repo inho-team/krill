@@ -8,7 +8,7 @@ import type { Checkpoint, LogRecord } from './session-log.js'
 
 const SCROLLBACK = 5000
 
-/** 데몬이 유지하는 터미널 화면. 쓰기와 크기 변경은 부른 순서대로 반영된다. */
+/** A terminal screen kept by the daemon. Writes and resizes are applied in call order. */
 export class Screen {
   private readonly terminal: InstanceType<typeof xterm.Terminal>
   private readonly serializer = new serialize.SerializeAddon()
@@ -28,12 +28,12 @@ export class Screen {
     const { parser } = this.terminal
     parser.registerOscHandler(7501, (body) => {
       const report = parseStatus(body)
-      // 단말 종류(DA1)를 함께 묻는 프로그램이 있다. 그 답보다 먼저 가도록 여기서 바로 답한다.
+      // Some programs also ask for the terminal type (DA1). Answer right here so this goes out before that reply.
       if (report === 'query') this.reply?.(STATUS_REPLY)
       else if (report) this.changeStatus(() => this.status.apply(report, Date.now()))
       return true
     })
-    // 셸 프롬프트가 다시 나오거나 단말을 초기화하면 프로그램이 끝난 것이다.
+    // If the shell prompt appears again or the terminal is reset, the program has ended.
     const ended = () => {
       this.changeStatus(() => this.status.reset())
       return false
@@ -58,8 +58,8 @@ export class Screen {
   }
 
   /**
-   * 이 뒤에 쓰는 출력에 커서 위치 같은 질의가 있으면 답을 reply로 준다. 지금까지 쓴 것에는 답하지 않는다.
-   * 답이 없으면 ConPTY와 프로그램이 기다리느라 멈춘다.
+   * If output written after this contains queries such as cursor position, answers go to reply. Nothing written so far is answered.
+   * Without an answer, ConPTY and programs hang waiting.
    */
   answer(reply: (data: string) => void): void {
     this.terminal.write('', () => {
@@ -68,7 +68,7 @@ export class Screen {
     })
   }
 
-  /** 지금까지 쓴 것을 반영한 뒤 한 번, 그 뒤로 에이전트 상태가 바뀔 때마다 부른다. */
+  /** Called once after everything written so far is applied, then each time the agent status changes. */
   onAgent(listener: (agent: AgentState | undefined) => void): void {
     this.terminal.write('', () => {
       this.agentListener = listener
@@ -82,29 +82,29 @@ export class Screen {
     if (JSON.stringify(this.status.saved) !== before) this.agentListener?.(this.status.current)
   }
 
-  /** 프로그램이 정한 창 제목. */
+  /** The window title set by the program. */
   onTitle(listener: (title: string) => void): void {
     this.terminal.onTitleChange(listener)
   }
 
-  /** 이번에 화면에 반영한 만큼을 돌려준다. 끝이 잘린 제어 문자는 나머지가 올 때 함께 반영한다. */
+  /** Returns the part applied to the screen this time. A control sequence cut off at the end is applied when the rest arrives. */
   write(data: Buffer): Buffer {
     const shown = this.gate.push(data)
     if (shown.length) this.terminal.write(shown)
     return shown
   }
 
-  /** 받았지만 아직 화면에 반영하지 않은 끝부분. */
+  /** The tail that was received but not yet applied to the screen. */
   get held(): Buffer {
     return this.gate.held
   }
 
-  /** write는 나중에 처리되므로 크기도 같은 줄에 세운다. */
+  /** write is processed later, so resizes join the same queue. */
   resize(cols: number, rows: number): void {
     this.terminal.write('', () => this.terminal.resize(cols, rows))
   }
 
-  /** 이 호출 전에 쓴 것까지만 담은 화면. */
+  /** A screen containing only what was written before this call. */
   snapshot(): Promise<Checkpoint> {
     return new Promise((ok, fail) =>
       this.terminal.write('', () => {
@@ -117,7 +117,7 @@ export class Screen {
     )
   }
 
-  /** 기다리던 스냅샷까지 끝낸 뒤 없앤다. */
+  /** Disposes after finishing any pending snapshots. */
   dispose(): void {
     this.terminal.write('', () => this.terminal.dispose())
   }

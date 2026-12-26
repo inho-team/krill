@@ -19,7 +19,7 @@ const isApp = (s: Sub): s is AppSub => 'platform' in s
 export type PushOptions = {
   store: Pick<Store, 'getSetting' | 'setSetting' | 'pushSubscriptions'>
   fetch?: typeof globalThis.fetch
-  /** 폰 앱에 보낼 때 쓰는 키의 폴더. 키는 사용자가 넣는다. */
+  /** Folder of the keys used to send to the phone app. The user puts the keys there. */
   keyDir: string
   apns?: Post
   log(line: string): void
@@ -29,7 +29,7 @@ export type PushOptions = {
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const SUBJECT = 'https://krill.invalid'
 
-/** 폰의 서비스 워커가 읽는 푸시 본문. 암호화 한 레코드에 들어가게 자른다(긴 결정 문구·알림 문구). */
+/** The push body read by the phone's service worker. Trimmed to fit one encrypted record (long decision and alert text). */
 export function pushPayload(a: Alert, lang: 'en' | 'ko'): string {
   const t = alertText(lang, a)
   return JSON.stringify({
@@ -42,7 +42,7 @@ export function pushPayload(a: Alert, lang: 'en' | 'ko'): string {
   })
 }
 
-/** 폰(기기)마다 등록 하나를 두고 알림을 기기 언어로 보낸다. 웹에는 암호화한 웹 푸시로, 앱에는 APNs와 FCM으로 간다. */
+/** Keeps one registration per phone (device) and sends alerts in the device's language: encrypted web push for the web, APNs and FCM for the app. */
 export class PushService {
   private readonly keys: VapidKeys
   private subs = new Map<string, Sub>()
@@ -100,19 +100,19 @@ export class PushService {
     this.subs.delete(deviceId)
   }
 
-  /** 기기를 해제하면 구독도 지운다. */
+  /** Revoking a device also deletes its subscription. */
   dropDevice(deviceId: string): void {
     this.unsubscribe(deviceId)
   }
 
-  /** 모든 구독(또는 only 기기)에 보낸다. 한 기기가 느려도 다른 기기를 막지 않는다. */
+  /** Sends to every subscription (or only the `only` device). A slow device does not hold up the others. */
   async send(alert: Alert, opts: { only?: string; timeoutMs?: number } = {}): Promise<void> {
     const targets = [...this.subs.values()].filter((s) => !opts.only || s.deviceId === opts.only)
     const timeoutMs = opts.timeoutMs ?? 10_000
     await Promise.all(targets.map((s) => (isApp(s) ? this.app(s, alert, timeoutMs) : this.one(s, alert, timeoutMs))))
   }
 
-  /** 앱에 시험 알림을 보내고 결과를 돌려준다. */
+  /** Sends a test notification to the app and returns the result. */
   async testApp(deviceId: string): Promise<Sent | undefined> {
     const s = this.subs.get(deviceId)
     return s && isApp(s) ? this.app(s, { kind: 'test', tag: 'krill-test' }, 10_000) : undefined
@@ -121,10 +121,10 @@ export class PushService {
   private async app(s: AppSub, alert: Alert, timeoutMs: number): Promise<Sent> {
     const r = await this.native.send(s, alert, timeoutMs)
     if (r.kind === 'gone') {
-      this.o.log(`앱 알림 등록이 만료돼 지운다(${s.platform})`)
+      this.o.log(`app notification registration expired, deleting it (${s.platform})`)
       const now = this.subs.get(s.deviceId)
       if (now && isApp(now) && now.token === s.token) this.unsubscribe(s.deviceId)
-    } else if (r.kind === 'failed') this.o.log(`앱 알림 보내기 실패(${s.platform}): ${r.why}`)
+    } else if (r.kind === 'failed') this.o.log(`could not send app notification (${s.platform}): ${r.why}`)
     return r
   }
 
@@ -134,7 +134,7 @@ export class PushService {
       const body = encryptPayload(Buffer.from(pushPayload(alert, s.lang)), s.keys)
       const urgent = alert.kind === 'needsYou' || alert.kind === 'inbox' || alert.kind === 'test'
       let timer: ReturnType<typeof setTimeout> | undefined
-      // 신호를 따르지 않는 fetch도 막히지 않게 시간 제한을 함께 건다. 끝나면 타이머를 지운다.
+      // Also set a time limit so a fetch that ignores the signal does not block. Clear the timer when done.
       const res = await Promise.race([
         this.fetch(s.endpoint, {
           method: 'POST',
@@ -150,28 +150,31 @@ export class PushService {
           redirect: 'error',
         }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('시간 초과')), timeoutMs)
+          timer = setTimeout(() => reject(new Error('timed out')), timeoutMs)
         }),
       ]).finally(() => clearTimeout(timer))
       if (res.status === 404 || res.status === 410) {
-        this.o.log(`푸시 구독이 만료돼 지운다(${host})`)
-        // 그사이 같은 기기가 새로 구독했으면 그것은 남긴다.
+        this.o.log(`push subscription expired, deleting it (${host})`)
+        // If the same device subscribed anew meanwhile, keep that one.
         const now = this.subs.get(s.deviceId)
         if (now && !isApp(now) && now.endpoint === s.endpoint) this.unsubscribe(s.deviceId)
-      } else if (!res.ok) this.o.log(`푸시 보내기 실패(${host}): HTTP ${res.status}`)
+      } else if (!res.ok) this.o.log(`could not send push (${host}): HTTP ${res.status}`)
     } catch (e) {
-      this.o.log(`푸시 보내기 실패(${host}): ${e instanceof Error ? e.message : String(e)}`)
+      this.o.log(`could not send push (${host}): ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 }
 
-/** 폰 전용 푸시 경로. deviceOf는 기기 쿠키로 찾은 기기 id(인증 뒤라 늘 있다). */
+/** Push routes for phones only. deviceOf is the device id found from the device cookie (always present, since this is after authentication). */
 export function mountPushRoutes(app: Hono, push: PushService, deviceOf: (c: Context) => string): void {
   app.get('/api/v1/push', (c) => c.json(push.status(deviceOf(c))))
   app.post('/api/v1/push/subscribe', async (c) => {
     const body = PushSubscribeInput.safeParse(await c.req.json().catch(() => null))
     if (!body.success)
-      return c.json({ code: 'bad_request', message: '푸시 구독 형식이 맞지 않다.' } satisfies ApiError, 400)
+      return c.json(
+        { code: 'bad_request', message: 'The push subscription is not in the right format.' } satisfies ApiError,
+        400,
+      )
     push.subscribe(deviceOf(c), body.data)
     return c.json(push.status(deviceOf(c)))
   })
@@ -179,12 +182,18 @@ export function mountPushRoutes(app: Hono, push: PushService, deviceOf: (c: Cont
     push.unsubscribe(deviceOf(c))
     return c.json(push.status(deviceOf(c)))
   })
-  // 폰 앱. 웹 푸시와 주소를 나눠, 옛 서버에서는 404로 알 수 있게 한다.
+  // The phone app. Kept at a different address from web push, so older servers show a 404.
   app.get('/api/v1/push/app', (c) => c.json(push.appStatus(deviceOf(c))))
   app.post('/api/v1/push/app', async (c) => {
     const body = AppPushInput.safeParse(await c.req.json().catch(() => null))
     if (!body.success)
-      return c.json({ code: 'bad_request', message: '앱 알림 등록 형식이 맞지 않다.' } satisfies ApiError, 400)
+      return c.json(
+        {
+          code: 'bad_request',
+          message: 'The app notification registration is not in the right format.',
+        } satisfies ApiError,
+        400,
+      )
     push.subscribe(deviceOf(c), body.data)
     return c.json(push.appStatus(deviceOf(c)))
   })
@@ -194,15 +203,23 @@ export function mountPushRoutes(app: Hono, push: PushService, deviceOf: (c: Cont
   })
   app.post('/api/v1/push/app/test', async (c) => {
     const r = await push.testApp(deviceOf(c))
-    if (!r) return c.json({ code: 'bad_request', message: '이 기기는 알림을 켜지 않았다.' } satisfies ApiError, 400)
+    if (!r)
+      return c.json(
+        { code: 'bad_request', message: 'Notifications are not turned on for this device.' } satisfies ApiError,
+        400,
+      )
     if (r.kind === 'ok') return c.json({ ok: true })
-    const message = r.kind === 'gone' ? '폰의 알림 주소가 더는 통하지 않는다. 알림을 다시 켠다.' : r.why
+    const message =
+      r.kind === 'gone' ? "The phone's notification address no longer works. Turn notifications on again." : r.why
     return c.json({ code: 'push_failed', message } satisfies ApiError, 502)
   })
   app.post('/api/v1/push/test', async (c) => {
     const id = deviceOf(c)
     if (!push.status(id).subscribed)
-      return c.json({ code: 'bad_request', message: '이 기기는 알림을 켜지 않았다.' } satisfies ApiError, 400)
+      return c.json(
+        { code: 'bad_request', message: 'Notifications are not turned on for this device.' } satisfies ApiError,
+        400,
+      )
     await push.send({ kind: 'test', tag: 'krill-test' }, { only: id })
     return c.json({ ok: true })
   })

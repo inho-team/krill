@@ -78,7 +78,7 @@ const step = (id: string, name: string, input: string, state: 'completed' | 'fai
 const work: AgentItem[] = [
   { ...user, text: '지금 하고 있는 작업을 모두 정리해 줘' },
   { id: 'r1', revision: 1, kind: 'reasoning', text: '기기마다 열린 세션을 먼저 센다.' },
-  step('t1', 'Bash', 'krill workspaces list --json'),
+  step('t1', 'Bash', 'pitter workspaces list --json'),
   step('t2', 'Read', 'docs/plan.md'),
   { id: 'r2', revision: 1, kind: 'reasoning', text: '남은 일을 문서와 맞춰 본다.' },
   step('t3', 'Bash', 'gh run list --limit 5', 'failed'),
@@ -249,7 +249,7 @@ export function mockChat(kind: string | null): MockChat | undefined {
           id: 'create',
           revision: 1,
           tool: { name: 'Bash', input: 'gh pr create', state: 'completed' },
-          activity: { opened: [{ url: 'https://github.com/example/krill/pull/42', number: 42, provider: 'github' }] },
+          activity: { opened: [{ url: 'https://github.com/example/pitter/pull/42', number: 42, provider: 'github' }] },
         },
         { kind: 'assistant', id: 'answer', revision: 1, text: '변경 사항을 올렸습니다.' },
       ],

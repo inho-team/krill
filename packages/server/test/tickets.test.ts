@@ -43,7 +43,7 @@ test('tickets get rising numbers that are never reused, defaults and patch', asy
 test('assignee must be a member; deleting the member unassigns its tickets', async () => {
   const t = await rig()
   expect((await t.req('POST', '/api/v1/tickets', { title: 'A', assigneeId: 'nobody' })).status).toBe(400)
-  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude' })).body.members[0]!
+  const m = (await t.req('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude' })).body.members[0]!
   const id = (await t.req('POST', '/api/v1/tickets', { title: 'A', assigneeId: m.id })).body.tickets[0]!.id
   await t.req('DELETE', `/api/v1/members/${m.id}`)
   expect((await t.req('GET', '/api/v1/tickets')).body.tickets[0]).toMatchObject({ id, assigneeId: null })

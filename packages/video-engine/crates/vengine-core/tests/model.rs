@@ -161,7 +161,7 @@ fn rejects_overlapping_scenes() {
         "{}",
     ));
     let m = msgs(validate(&e));
-    assert!(m.contains("n01") && m.contains("겹"), "{m}");
+    assert!(m.contains("n01") && m.contains("both"), "{m}");
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn rejects_non_contiguous_and_empty_non_title() {
         "{}",
     ));
     let m = msgs(validate(&e));
-    assert!(m.contains("연속") && m.contains("board"), "{m}");
+    assert!(m.contains("consecutive") && m.contains("board"), "{m}");
 }
 
 #[test]
@@ -190,19 +190,19 @@ fn title_must_be_last_lineless_and_single() {
         "{}",
     ));
     let m = msgs(validate(&e));
-    assert!(m.contains("장면 1") && m.contains("title"), "{m}");
+    assert!(m.contains("scene 1") && m.contains("title"), "{m}");
     let e = ep(&base(
         r#"[{"kind":"map","lines":["n01","n02"]},{"kind":"title","text":"a"},{"kind":"title","text":"b"}]"#,
         "{}",
     ));
     let m = msgs(validate(&e));
-    assert!(m.contains("장면 2") && !m.contains("장면 3"), "{m}");
+    assert!(m.contains("scene 2") && !m.contains("scene 3"), "{m}");
     let e = ep(&base(
         r#"[{"kind":"map","lines":["n01"]},{"kind":"title","lines":["n02"],"text":"a"}]"#,
         "{}",
     ));
     let m = msgs(validate(&e));
-    assert!(m.contains("장면 2") && m.contains("title"), "{m}");
+    assert!(m.contains("scene 2") && m.contains("title"), "{m}");
     let e = ep(&base(
         r#"[{"kind":"map","lines":["n01","n02"]},{"kind":"title","text":"끝"}]"#,
         "{}",
@@ -217,7 +217,7 @@ fn signature_only_on_first_scene() {
         "{}",
     ));
     let m = msgs(validate(&e));
-    assert!(m.contains("장면 2") && m.contains("signature"), "{m}");
+    assert!(m.contains("scene 2") && m.contains("signature"), "{m}");
     let e = ep(&base(
         r#"[{"kind":"map","lines":["n01"],"signature":true},{"kind":"map","lines":["n02"]}]"#,
         "{}",
@@ -225,7 +225,7 @@ fn signature_only_on_first_scene() {
     assert!(validate(&e).is_ok());
 }
 
-/// 문장 n01..n{n} 중 `q`에 적은 (번호, "main"|"sub")만 question을 단다. 장면은 하나가 전부 맡는다.
+/// Of sentences n01..n{n}, only the (number, "main"|"sub") pairs in `q` get a question. One scene covers them all.
 fn q_episode(n: usize, q: &[(usize, &str)]) -> Episode {
     let lines: Vec<String> = (1..=n)
         .map(|i| match q.iter().find(|(k, _)| *k == i) {
@@ -254,7 +254,7 @@ fn question_field_parses_and_round_trips() {
     assert_eq!(j["lines"][0]["question"], "main");
     assert!(
         j["lines"][2].get("question").is_none(),
-        "없는 question은 쓰지 않는다"
+        "an absent question is not written"
     );
     assert!(validate(&e).is_ok(), "{}", msgs(validate(&e)));
 }
@@ -274,14 +274,14 @@ fn question_structure_errors() {
         ),
         (
             &[(2, "main"), (3, "sub"), (5, "sub"), (7, "sub")],
-            "첫 문장",
+            "first sentence",
         ),
         (&[(1, "main"), (2, "sub"), (3, "sub"), (5, "sub")], "n03"),
         (&[(1, "main"), (2, "sub"), (4, "sub"), (8, "sub")], "n08"),
     ];
     for (q, want) in cases {
         let r = validate(&q_episode(8, q));
-        assert!(r.is_err(), "{q:?}는 오류여야 한다");
+        assert!(r.is_err(), "{q:?} must be an error");
         let errs = r.unwrap_err();
         assert!(
             errs.iter()
@@ -297,14 +297,14 @@ fn question_structure_errors() {
     }
 }
 
-/// 본편의 길이와 관계없이 필요한 중간 질문만 둔다.
+/// Uses only the mid questions it needs, regardless of the length of the full video.
 #[test]
 fn main_question_needs_no_padding() {
     assert!(validate(&q_episode(8, &[(1, "main")])).is_ok());
     assert!(validate(&q_episode(8, &[(1, "main"), (2, "sub"), (4, "sub")])).is_ok());
 }
 
-/// 쇼츠에서도 중심 질문은 첫 문장이어야 한다.
+/// In shorts too, the main question must be the first sentence.
 #[test]
 fn tall_episode_skips_sub_count_but_keeps_main_rule() {
     let mut e = q_episode(4, &[(1, "main")]);
@@ -313,10 +313,10 @@ fn tall_episode_skips_sub_count_but_keeps_main_rule() {
     let mut e = q_episode(4, &[(2, "main")]);
     e.format.aspect = vengine_core::Aspect::Tall;
     let m = msgs(validate(&e));
-    assert!(m.contains("첫 문장"), "{m}");
+    assert!(m.contains("first sentence"), "{m}");
 }
 
-/// 최상위 `overlays`(여러 장면에 걸친 고정 층): 시각 참조를 검사하고 time_refs에 모인다. 없으면 직렬화하지 않는다.
+/// Top-level `overlays` (a fixed layer across scenes): time references are checked and collected in time_refs. Not serialized when absent.
 #[test]
 fn episode_overlays_refs_are_checked_and_collected() {
     let json = base(r#"[{"kind":"card","lines":["n01","n02"]}]"#, "{}");

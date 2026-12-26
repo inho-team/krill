@@ -22,7 +22,7 @@ pub fn path(audio_dir: &Path, id: &str) -> PathBuf {
     audio_dir.join(format!("{id}.words.json"))
 }
 
-/// 단어 시각 파일을 읽는다. 없으면 None.
+/// Reads the word timing file. None when absent.
 pub fn load(audio_dir: &Path, id: &str) -> Result<Option<LineWords>> {
     let p = path(audio_dir, id);
     if !p.exists() {
@@ -31,14 +31,14 @@ pub fn load(audio_dir: &Path, id: &str) -> Result<Option<LineWords>> {
     Ok(Some(serde_json::from_str(&std::fs::read_to_string(&p)?)?))
 }
 
-/// 단어 시각 파일을 쓰고 경로를 돌려준다.
+/// Writes the word timing file and returns its path.
 pub fn save(audio_dir: &Path, w: &LineWords) -> Result<PathBuf> {
     let p = path(audio_dir, &w.id);
     std::fs::write(&p, serde_json::to_string_pretty(w)?)?;
     Ok(p)
 }
 
-/// words 파일이 문장 WAV보다 오래됐는가(WAV를 다시 만든 뒤 words를 갱신하지 않았다). 둘 중 하나라도 없으면 false.
+/// Whether the words file is older than the sentence WAV (the WAV was made again without updating words). False when either is missing.
 pub fn is_stale(audio_dir: &Path, id: &str) -> bool {
     let mtime = |p: PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     match (
@@ -50,7 +50,7 @@ pub fn is_stale(audio_dir: &Path, id: &str) -> bool {
     }
 }
 
-/// 공백·문장부호를 빼고 글자·숫자만 소문자로 남긴다.
+/// Drops spaces and punctuation and keeps only letters and digits in lowercase.
 pub fn normalize(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_alphanumeric())
@@ -58,8 +58,8 @@ pub fn normalize(s: &str) -> String {
         .collect()
 }
 
-/// 단어 참조의 시각(문장 WAV 기준 초, 일치한 첫 whisper 단어의 start).
-///  비교는 공백·문장부호를 뺀 뒤, whisper 단어 i부터 이어 붙인 문자열이 찾는 글자로 **시작**하면 일치로 본다 ("여든일곱곳," ↔ `여든일곱`, "십사"+"일"+"아침" ↔ `십사 일 아침`). `nth`번째 일치를 돌려주고, 없으면 None.
+/// Time of a word reference (seconds within the sentence WAV; the start of the first matching whisper word).
+///  Spaces and punctuation are dropped first. It matches when the string joined from whisper word i onward **starts** with the text being looked for ("여든일곱곳," ↔ `여든일곱`, "십사"+"일"+"아침" ↔ `십사 일 아침`). Returns the `nth` match, or None.
 pub fn find(lw: &LineWords, r: &WordRef) -> Option<f32> {
     let target = normalize(&r.text);
     if target.is_empty() || r.nth == 0 {
@@ -88,7 +88,7 @@ pub fn find(lw: &LineWords, r: &WordRef) -> Option<f32> {
     None
 }
 
-/// 오류 메시지용 단어 목록: `참여 / 대학은 / 여든일곱곳,`
+/// Word list for error messages: `참여 / 대학은 / 여든일곱곳,`
 pub fn listing(lw: &LineWords) -> String {
     lw.words
         .iter()
@@ -97,7 +97,7 @@ pub fn listing(lw: &LineWords) -> String {
         .join(" / ")
 }
 
-/// 대본 narration과 단어 시각 lw를 대조해 참조 r에 해당하는 시각을 찾는다.
+/// Compares the script narration with the word times lw to find the time for reference r.
 pub fn locate(narration: &str, lw: &LineWords, r: &WordRef) -> Option<f32> {
     let target = normalize(&r.text);
     if target.is_empty() || r.nth == 0 {
@@ -175,7 +175,7 @@ fn nth_index(hay: &[char], needle: &[char], nth: usize) -> Option<usize> {
     None
 }
 
-/// 대본 어절 범위 `s` ↔ whisper 단어 범위 `w`
+/// Script word range `s` ↔ whisper word range `w`
 struct Group {
     s: std::ops::Range<usize>,
     w: std::ops::Range<usize>,
@@ -183,7 +183,7 @@ struct Group {
 
 const MAX_GROUP: usize = 3;
 
-/// 어절·단어 묶음 정렬(동적 계획법). 묶음 비용 = (1 − 유사도) × 평균 크기, 건너뛰기 비용 = 1.
+/// Aligns groups of words (dynamic programming). Group cost = (1 − similarity) × average size; skip cost = 1.
 fn align(s: &[Vec<char>], w: &[Vec<char>]) -> Vec<Group> {
     let (m, n) = (s.len(), w.len());
     let mut cost = vec![vec![f32::MAX; n + 1]; m + 1];
@@ -241,8 +241,8 @@ fn align(s: &[Vec<char>], w: &[Vec<char>]) -> Vec<Group> {
     out
 }
 
-/// 대본 묶음 `a`(읽는 대로)와 whisper 묶음 `b`의 유사도 0..1.
-/// `b`에 숫자가 있으면("87곳") 숫자를 빼고 남은 글자("곳")가 `a`의 끝과 같은지만 본다(숫자를 읽는 법은 여럿이다).
+/// Similarity 0..1 between the script group `a` (as read aloud) and the whisper group `b`.
+/// When `b` has digits ("87곳"), drops the digits and only checks whether the remaining characters ("곳") match the end of `a` (numbers can be read in several ways).
 fn similarity(a: &[char], b: &[char]) -> f32 {
     if a.is_empty() || b.is_empty() {
         return 0.0;

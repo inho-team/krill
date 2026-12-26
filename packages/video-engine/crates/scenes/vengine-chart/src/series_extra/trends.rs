@@ -1,8 +1,8 @@
-//! 면적과 순위 경주
+//! Area and race charts
 
 use super::*;
 
-// 시점 사이를 보간한다. 누적 띠는 위·아래 경계에서 같은 x를 사용한다.
+// Interpolates between points in time. Stacked bands use the same x on their upper and lower edges.
 pub(super) fn trace(mut points: Vec<(f32, f32)>, progress: f32) -> Vec<(f32, f32)> {
     if progress >= 1.0 || points.len() < 2 {
         return points;

@@ -1,4 +1,4 @@
-// 지식 서비스: 폴더, 읽기, 색인, 묻기를 하나로 잇는다. 폴더 위치를 바꾸면 넷을 새로 연다.
+// Knowledge service: joins the folder, reading, indexing and asking. When the folder location changes, all four are opened anew.
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
@@ -29,15 +29,15 @@ import { KnowledgeIndex } from './index-client.js'
 import { KnowledgeIntake, type IntakeOptions } from './intake.js'
 import { SourceReader, type ReaderSpawn } from './reader-process.js'
 
-/** 앱이 넘기는 것. 없으면 지식 기능을 켜지 않는다. */
+/** What the app passes in. Without it, the knowledge feature stays off. */
 export type KnowledgeFiles = {
-  /** 처음 쓰는 지식 폴더의 위치. 주제를 만들 때 생긴다. */
+  /** Location of the knowledge folder on first use. Created when a topic is made. */
   dir: string
-  /** 묶은 읽기 파일과 색인 스레드 파일. */
+  /** Bundled reader file and index thread file. */
   reader: string
   indexWorker: string
   spawnReader: ReaderSpawn
-  /** 아래는 시험용이다. */
+  /** The following are for tests. */
   execArgv?: string[]
   ai?: AiRun
   fetch?: IntakeOptions['fetch']
@@ -45,10 +45,10 @@ export type KnowledgeFiles = {
 
 export type KnowledgeOptions = KnowledgeFiles & {
   store: Store
-  /** 앱 데이터 폴더. 색인을 둔다. */
+  /** App data folder. Holds the index. */
   dataDir: string
   ai: AiRun
-  /** `/api/v1/files`로 올린 파일을 꺼낸다. 없으면 던진다. */
+  /** Takes out a file uploaded to `/api/v1/files`. Throws if missing. */
   takeFile: (id: string) => { name: string; bytes: Buffer }
   log: (line: string) => void
 }
@@ -65,7 +65,7 @@ const FILE_KINDS: Record<string, 'text' | 'csv' | 'pdf'> = {
   '.markdown': 'text',
 }
 
-/** 바뀌면 'knowledge' 이벤트로 알림 메시지를 낸다. */
+/** On change, emits a notification message as a 'knowledge' event. */
 export class KnowledgeService extends EventEmitter {
   private opened: Opened | undefined
   private opening: Promise<unknown> = Promise.resolve()
@@ -75,11 +75,11 @@ export class KnowledgeService extends EventEmitter {
 
   constructor(private readonly opts: KnowledgeOptions) {
     super()
-    // 화면마다 하나씩 듣는다.
+    // Each screen adds one listener.
     this.setMaxListeners(0)
   }
 
-  /** 폴더를 연다. 서버 시작을 붙잡지 않도록 기다리지 않아도 된다. 실패하면 요청할 때 알린다. */
+  /** Opens the folder. It need not be awaited, so it does not hold up server startup. A failure is reported on request. */
   start(): Promise<void> {
     return this.queue(() => this.open(this.dir()))
   }
@@ -102,19 +102,20 @@ export class KnowledgeService extends EventEmitter {
     }
   }
 
-  /** 화면이 붙을 때 보내는 지금 상태. */
+  /** The current state, sent when a screen attaches. */
   message(): KnowledgeServerMessage {
     return { v: 1, type: 'knowledge.changed', revision: this.revision, topics: this.counts() }
   }
 
-  /** 폴더의 위치를 바꾼다. 있던 자료는 옮기지 않는다. */
+  /** Changes the folder's location. Existing sources are not moved. */
   async move(dir: string): Promise<void> {
     const next = resolve(dir)
     const found = isAbsolute(dir) && (await stat(next).catch(() => undefined))
-    if (!found || !found.isDirectory()) throw new KnowledgeError('bad_request', '있는 폴더의 전체 경로가 아니다.')
+    if (!found || !found.isDirectory())
+      throw new KnowledgeError('bad_request', 'That is not the full path of an existing folder.')
     await this.queue(() => this.open(next))
     await this.now()
-    if (this.opened?.folder.root !== next) throw new KnowledgeError('bad_request', '이 폴더를 읽지 못했다.')
+    if (this.opened?.folder.root !== next) throw new KnowledgeError('bad_request', 'Could not read this folder.')
     this.opts.store.setSetting(DIR_KEY, next)
   }
 
@@ -138,7 +139,7 @@ export class KnowledgeService extends EventEmitter {
     this.refresh(o)
   }
 
-  /** 새 판만. 답이 가리키는 앞 판은 `source`로 찾는다. */
+  /** Only the latest versions. An earlier version that an answer points to is found with `source`. */
   async sources(topicId: string): Promise<KnowledgeSource[]> {
     const { folder } = await this.now()
     folder.topic(topicId)
@@ -151,7 +152,7 @@ export class KnowledgeService extends EventEmitter {
 
   async add(topicId: string, q: KnowledgeSourceAdd): Promise<KnowledgeSourceAdded> {
     const { folder, intake } = await this.now()
-    // 올린 파일은 한 번 꺼내면 사라진다. 넣을 수 있는지 먼저 본다.
+    // An uploaded file is gone once taken out. First check whether it can be added.
     folder.topic(topicId)
     this.needParts()
     const added = await intake.add({ topicId, ...this.input(q) })
@@ -185,7 +186,7 @@ export class KnowledgeService extends EventEmitter {
 
   async link(topicId: string, id: string): Promise<KnowledgeLink> {
     const source = await this.source(topicId, id)
-    if (!source.original) throw new KnowledgeError('not_found', '받은 파일이 없다.')
+    if (!source.original) throw new KnowledgeError('not_found', 'There is no received file.')
     const now = Date.now()
     for (const [token, l] of this.links) if (l.expiresAt <= now) this.links.delete(token)
     const token = randomBytes(24).toString('hex')
@@ -194,10 +195,10 @@ export class KnowledgeService extends EventEmitter {
     return { url: `/knowledge-file/${token}`, expiresAt }
   }
 
-  /** 주소의 원본 파일. 만료됐거나 지웠으면 던진다. */
+  /** The original file at an address. Throws if it expired or was deleted. */
   async linked(token: string): Promise<{ name: string; bytes: Buffer }> {
     const link = this.links.get(token)
-    if (!link || link.expiresAt <= Date.now()) throw new KnowledgeError('not_found', '주소가 만료됐다.')
+    if (!link || link.expiresAt <= Date.now()) throw new KnowledgeError('not_found', 'The address expired.')
     const { folder } = await this.now()
     const source = folder.source(link.sourceId)
     const ext = extname(source.original ?? '')
@@ -209,7 +210,7 @@ export class KnowledgeService extends EventEmitter {
     const { folder, index } = await this.now()
     if (topicId !== undefined) folder.topic(topicId)
     const topics = new Map(folder.current().map((s) => [s.id, s.topicId]))
-    // 방금 지운 자료가 색인에 아직 남아 있을 수 있다.
+    // A source just deleted may still be in the index.
     return (await index.search(text, topicId)).flatMap((h) => {
       const at = topics.get(h.sourceId)
       return at === undefined ? [] : [{ ...h, topicId: at }]
@@ -236,7 +237,7 @@ export class KnowledgeService extends EventEmitter {
     return (await this.now()).asker.cancel(id)
   }
 
-  /** 폴더를 다시 읽고 색인을 처음부터 만든다. 밖에서 고친 파일은 이때 반영된다. */
+  /** Reads the folder again and builds the index from scratch. Files edited outside are picked up at this time. */
   async reindex(): Promise<void> {
     const { folder, index } = await this.now()
     await folder.load()
@@ -244,10 +245,10 @@ export class KnowledgeService extends EventEmitter {
     await index.rebuild()
   }
 
-  /** 뜻밖의 오류. 경로나 자료의 글이 섞일 수 있어 종류만 남긴다. */
+  /** An unexpected error. Paths or source text may be mixed in, so only the kind is kept. */
   failed(e: unknown): void {
     const { name, code } = e as NodeJS.ErrnoException
-    this.opts.log(`knowledge: 요청을 처리하지 못했다(${code ?? name})`)
+    this.opts.log(`knowledge: could not process a request (${code ?? name})`)
   }
 
   private available(): boolean {
@@ -256,13 +257,16 @@ export class KnowledgeService extends EventEmitter {
 
   private needParts(): void {
     if (!this.available())
-      throw new KnowledgeError('knowledge_unavailable', '자료를 읽고 찾는 부분이 이 앱에 들어 있지 않다.')
+      throw new KnowledgeError(
+        'knowledge_unavailable',
+        'This app does not include the part that reads and searches sources.',
+      )
   }
 
-  /** 다른 주제의 자료면 없는 것으로 답한다. */
+  /** A source of another topic is answered as missing. */
   private sourceIn({ folder }: Opened, topicId: string, id: string): KnowledgeSource {
     const source = folder.source(id)
-    if (source.topicId !== topicId) throw new KnowledgeError('not_found', '없는 자료다.')
+    if (source.topicId !== topicId) throw new KnowledgeError('not_found', 'No such source.')
     return source
   }
 
@@ -275,7 +279,7 @@ export class KnowledgeService extends EventEmitter {
     const { name, bytes } = this.uploaded(q.file)
     const ext = extname(name).toLowerCase()
     const kind = FILE_KINDS[ext]
-    if (!kind) throw new KnowledgeError('bad_request', 'PDF, CSV, TXT, 마크다운 파일만 넣을 수 있다.')
+    if (!kind) throw new KnowledgeError('bad_request', 'Only PDF, CSV, TXT and Markdown files can be added.')
     return { kind, title: name, original: { bytes, ext: ext.slice(1) } }
   }
 
@@ -283,7 +287,7 @@ export class KnowledgeService extends EventEmitter {
     try {
       return this.opts.takeFile(id)
     } catch {
-      throw new KnowledgeError('bad_request', '올린 파일이 만료됐다. 다시 올린다.')
+      throw new KnowledgeError('bad_request', 'The uploaded file expired. Upload it again.')
     }
   }
 
@@ -291,11 +295,11 @@ export class KnowledgeService extends EventEmitter {
     return this.opts.store.getSetting(DIR_KEY, this.opts.dir)
   }
 
-  /** 열기와 바꾸기를 차례로 한다. 실패는 기록하고, 열린 것이 없으면 요청이 알린다. */
+  /** Opens and changes in order. Failures are recorded, and if nothing is open, the request reports it. */
   private queue(work: () => Promise<void>): Promise<void> {
     const run = this.opening.then(work).catch((e: unknown) => {
       const { name, code } = e as NodeJS.ErrnoException
-      this.opts.log(`knowledge: 폴더를 열지 못했다(${code ?? name})`)
+      this.opts.log(`knowledge: could not open the folder (${code ?? name})`)
     })
     this.opening = run
     return run
@@ -303,7 +307,8 @@ export class KnowledgeService extends EventEmitter {
 
   private async now(): Promise<Opened> {
     await this.opening
-    if (!this.opened) throw new KnowledgeError('knowledge_unavailable', '지식 폴더를 열지 못했다. 위치를 확인한다.')
+    if (!this.opened)
+      throw new KnowledgeError('knowledge_unavailable', 'Could not open the knowledge folder. Check its location.')
     return this.opened
   }
 
@@ -311,7 +316,7 @@ export class KnowledgeService extends EventEmitter {
     if (this.closed) return
     const { store, log, reader, spawnReader, indexWorker, execArgv, ai, fetch, dataDir } = this.opts
     const folder = new KnowledgeFolder(dir)
-    // 새 폴더를 읽을 수 있을 때만 앞의 것을 닫는다. 색인 파일은 한 번에 하나만 연다.
+    // Close the previous one only when the new folder can be read. Only one index file is open at a time.
     await folder.load()
     await this.shut()
     const node = execArgv ? { execArgv } : {}
@@ -339,13 +344,13 @@ export class KnowledgeService extends EventEmitter {
     await o.index.close()
   }
 
-  /** 자료가 바뀌었다. 색인은 뒤에서 맞춘다. 묻기는 폴더의 지금 값으로 거르므로 기다리지 않아도 된다. */
+  /** Sources changed. The index catches up in the background. Asking filters by the folder's current values, so there is no need to wait. */
   private refresh(o: Opened): void {
     this.changed()
-    // 한 번도 쓰지 않았으면 색인 스레드를 띄우지 않는다.
+    // If it was never used, do not start the index thread.
     if (!o.folder.sources().length && !existsSync(join(this.opts.dataDir, 'knowledge.db'))) return
     void o.index.sync().catch((e: Error) => {
-      if (this.opened === o) this.opts.log(`knowledge: 색인을 맞추지 못했다(${e.name})`)
+      if (this.opened === o) this.opts.log(`knowledge: could not update the index (${e.name})`)
     })
   }
 

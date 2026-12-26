@@ -25,7 +25,7 @@ fn sine(path: &Path, secs: f32) {
     w.finalize().unwrap();
 }
 
-/// 단색 클립(`color`는 ffmpeg 색 이름), `secs`초
+/// A solid-color clip of `secs` seconds (`color` is an ffmpeg color name)
 fn color_clip(path: &Path, color: &str, secs: u32) {
     let st = Command::new("ffmpeg")
         .args([
@@ -57,7 +57,7 @@ fn color_png(path: &Path, rgb: [u8; 3]) {
         .unwrap();
 }
 
-/// 문장 n01·n02·n03(각 1초), 장면 하나(본문 `scene`)
+/// Sentences n01, n02 and n03 (1 second each) and one scene (body `scene`)
 fn setup(scene: &str) -> (tempfile::TempDir, Episode, Timeline) {
     let dir = tempfile::tempdir().unwrap();
     for id in ["n01", "n02", "n03"] {
@@ -90,7 +90,7 @@ fn prepared(ep: &Episode, tl: &Timeline, dir: &Path) -> Result<CutScene, String>
     Ok(c)
 }
 
-/// 시각 t 프레임 가운데 픽셀의 (r, g, b)
+/// (r, g, b) of the center pixel of the frame at time t
 fn center(c: &dyn SceneRenderer, tl: &Timeline, ep: &Episode, t: f32) -> (u8, u8, u8) {
     let theme = Theme::default();
     let span = tl.scene_span(&ep.scenes[0]);
@@ -209,7 +209,7 @@ fn cut_times_are_checked_against_scene() {
             "cuts":[{"at":"n03.start+0.1","image":"red.png"}]},{"kind":"card","lines":["n03"]}"#,
     );
     let e = prepared(&ep, &tl, dir.path()).err().unwrap();
-    assert!(e.contains("cuts[0]") && e.contains("장면"), "{e}");
+    assert!(e.contains("cuts[0]") && e.contains("scene"), "{e}");
 }
 
 #[test]
@@ -220,12 +220,12 @@ fn clip_cut_must_cover_its_segment() {
     );
     let e = prepared(&ep, &tl, dir.path()).err().unwrap();
     assert!(
-        e.contains("cuts[0]") && e.contains("green.mp4") && e.contains("길이"),
+        e.contains("cuts[0]") && e.contains("green.mp4") && e.contains("length"),
         "{e}"
     );
 }
 
-/// 장면 clip_audio는 첫 구간(장면 자신의 clip)에만: 첫 컷 시각(초). 컷이 없으면 None.
+/// The scene's clip_audio is only for the first section (the scene's own clip): time of the first cut (seconds). None when there are no cuts.
 #[test]
 fn first_cut_time_limits_clip_audio() {
     let (_dir, ep, tl) = setup(

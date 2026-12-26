@@ -40,7 +40,7 @@ function carried(q: string): string | undefined {
   return (q.slice(0, -1) + rest).normalize('NFD') + String.fromCharCode(0x1100 + CHO.indexOf(next!))
 }
 
-/** Whether text contains the query. Also matches syllables still being composed ("기" for "김") and initials ("ㄱㅈ" for "김진"). */
+/** Whether text contains the query. Also matches syllables still being composed ("바" for "박") and initials ("ㅂㅅ" for "박서"). */
 export function finds(text: string, query: string): boolean {
   const q = query.trim().normalize('NFC').toLowerCase()
   if (!q) return true

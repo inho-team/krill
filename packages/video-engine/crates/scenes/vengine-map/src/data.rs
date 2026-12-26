@@ -7,30 +7,30 @@ use crate::{COUNTRIES_FILE, SHADE_FILE};
 use vengine_core::Error;
 
 pub const COUNTRIES_URL: &str = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson";
-/// Natural Earth 1:10m 음영기복(Shaded Relief, High Res). 퍼블릭 도메인(https://www.naturalearthdata.com/about/terms-of-use/).
-/// 평면 지도 `shade`와 지구본 지형 음영 `relief`가 함께 쓴다.
+/// Natural Earth 1:10m shaded relief (Shaded Relief, High Res). Public domain (https://www.naturalearthdata.com/about/terms-of-use/).
+/// Used by both `shade` on flat maps and the terrain shading `relief` on the globe.
 pub const SHADE_ZIP_URL: &str = "https://naciscdn.org/naturalearth/10m/raster/SR_HR.zip";
 
 #[derive(Debug, PartialEq)]
 pub enum Step {
-    /// 이미 있어서 건너뛰었다
+    /// Skipped because it already exists
     Exists(PathBuf),
-    /// 받았다(압축 해제 포함)
+    /// Downloaded (including unpacking)
     Downloaded(PathBuf),
 }
 
 fn run(cmd: &mut Command, what: &str) -> Result<(), Error> {
     let st = cmd
         .status()
-        .map_err(|e| Error::Scene(format!("{what} 실행 실패: {e}")))?;
+        .map_err(|e| Error::Scene(format!("{what} could not be started: {e}")))?;
     if st.success() {
         Ok(())
     } else {
-        Err(Error::Scene(format!("{what} 실패: {st}")))
+        Err(Error::Scene(format!("{what} failed: {st}")))
     }
 }
 
-/// `url`을 `dest`로 받는다. `<dest>.part`에 받은 뒤 이름을 바꾼다.
+/// Downloads `url` to `dest`. Downloads to `<dest>.part` and then renames it.
 fn curl(url: &str, dest: &Path) -> Result<(), Error> {
     let part = dest.with_extension(format!(
         "{}.part",
@@ -53,7 +53,7 @@ fn curl(url: &str, dest: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// `dir`(보통 `~/.cache/video-engine`)에 나라 경계와 음영 래스터가 없으면 받는다.
+/// Downloads the country borders and the shading raster to `dir` (usually `~/.cache/video-engine`) when they are missing.
 pub fn fetch(dir: &Path) -> Result<Vec<Step>, Error> {
     let mut steps = Vec::new();
     std::fs::create_dir_all(dir)?;
@@ -86,7 +86,7 @@ pub fn fetch(dir: &Path) -> Result<Vec<Step>, Error> {
         )?;
         if !tif.exists() {
             return Err(Error::Scene(format!(
-                "{}를 풀었지만 {}가 없다",
+                "unpacked {} but {} is missing",
                 zip.display(),
                 tif.display()
             )));
@@ -96,33 +96,33 @@ pub fn fetch(dir: &Path) -> Result<Vec<Step>, Error> {
     Ok(steps)
 }
 
-/// 타일 요청에 쓰는 일반 클라이언트 이름(개인 정보를 넣지 않는다)
+/// Generic client name used for tile requests (contains no personal data)
 pub const TILE_USER_AGENT: &str = "vengine-map-imagery/0.1";
 
-/// 위성 사진 타일 받기 결과
+/// Result of downloading satellite imagery tiles
 #[derive(Debug, Default, PartialEq)]
 pub struct TileReport {
     pub needed: usize,
     pub existed: usize,
     pub downloaded: usize,
-    /// 출처가 서비스 범위 밖이라고 답한 타일 수(빈 타일 표시를 남기고 렌더는 그 자리를 비운다)
+    /// Number of tiles the source reported as outside its service area (an empty tile marker is left, and the renderer leaves that place empty)
     pub outside: usize,
-    /// 받지 못한 타일 주소(서버 오류·인증 오류). 키는 `{key}`로 가린다
+    /// Addresses of tiles that could not be downloaded (server or authentication errors). The key is hidden as `{key}`
     pub failed: Vec<String>,
-    /// 서버가 이미지 대신 보낸 오류 문구(처음 하나)
+    /// Error message the server sent instead of an image (the first one)
     pub server_message: Option<String>,
 }
 
-/// 이미지가 아닌 응답 분류
+/// Classification of responses that are not images
 #[derive(Debug, PartialEq)]
 pub enum NotImage {
-    /// 서비스 범위 밖(OGC ExceptionReport `FileNotFound`, 브이월드 "서비스 제공영역이 아닙니다")
+    /// Outside the service area (OGC ExceptionReport `FileNotFound`, VWorld's "서비스 제공영역이 아닙니다")
     Outside,
-    /// 그 밖의 오류. 서버 문구가 있으면 담는다
+    /// Any other error. Holds the server's message when there is one
     Other(Option<String>),
 }
 
-/// 이미지가 아닌 응답 본문을 분류한다
+/// Classifies a response body that is not an image
 pub fn classify_not_image(b: &[u8]) -> NotImage {
     let t = String::from_utf8_lossy(b);
     if t.contains("exceptionCode=\"FileNotFound\"") || t.contains("서비스 제공영역이 아닙니다")
@@ -137,13 +137,13 @@ pub fn classify_not_image(b: &[u8]) -> NotImage {
     NotImage::Other(msg)
 }
 
-/// 한 번에 curl 하나에 넘기는 타일 수
+/// Number of tiles handed to one curl at a time
 const TILE_BATCH: usize = 200;
-/// 동시 연결 수(서버에 부담을 주지 않을 만큼)
+/// Number of parallel connections (low enough not to burden the server)
 pub(crate) const TILE_PARALLEL: usize = 4;
 
-/// curl 하나로 (주소, 저장 경로) 묶음을 받는다. 받은 것은 저장 경로로 옮기고, 못 받은 것을 돌려준다.
-/// 범위 밖 응답은 빈 타일 표시(`<y>.none`)를 남기고 `rep.outside`에 센다.
+/// Downloads a batch of (address, save path) with one curl. Moves what was received to the save path and returns what was not.
+/// For responses outside the service area, leaves an empty tile marker (`<y>.none`) and counts it in `rep.outside`.
 fn curl_batch(
     list: &[(String, PathBuf)],
     parallel: &str,
@@ -179,7 +179,7 @@ fn curl_batch(
         ])
         .arg(&cfg_path)
         .status()
-        .map_err(|e| Error::Scene(format!("curl 실행 실패: {e}")))?;
+        .map_err(|e| Error::Scene(format!("curl could not be started: {e}")))?;
     let _ = std::fs::remove_file(&cfg_path);
     let mut failed = Vec::new();
     for (url, dest) in list {
@@ -206,13 +206,13 @@ fn curl_batch(
     Ok(failed)
 }
 
-/// 내용이 JPEG·PNG로 시작하는가(타일 응답 검사)
+/// Whether the content starts as JPEG or PNG (checks a tile response)
 pub fn is_image(b: &[u8]) -> bool {
     b.starts_with(&[0xFF, 0xD8, 0xFF]) || b.starts_with(b"\x89PNG\r\n\x1a\n")
 }
 
-/// 출처의 API 키를 환경 변수 → macOS 키체인 순서로 찾는다. 키가 필요 없는 출처는 None.
-/// 키를 파일·로그에 쓰지 않는다.
+/// Finds the source's API key in the environment variable, then the macOS keychain. None for sources that need no key.
+/// Does not write the key to files or logs.
 pub fn source_key(src: &crate::imagery::Source) -> Result<Option<String>, Error> {
     let Some(spec) = src.key else { return Ok(None) };
     if let Some(v) = std::env::var(spec.env)
@@ -230,25 +230,25 @@ pub fn source_key(src: &crate::imagery::Source) -> Result<Option<String>, Error>
         .unwrap_or_default();
     if v.is_empty() {
         return Err(Error::Scene(format!(
-            "{} 타일에는 API 키가 필요하다. {}에 넣거나 키체인에 저장한다: {}. \
-             `security add-generic-password -U -s {} -a api -w '<키>'`",
+            "{} tiles need an API key. Put it in {} or save it in the keychain: {}. \
+             `security add-generic-password -U -s {} -a api -w '<key>'`",
             src.id, spec.env, spec.how, spec.keychain
         )));
     }
     Ok(Some(v))
 }
 
-/// src의 인증키를 URL 경로 한 구간과 curl 설정에 안전한 문자로 제한한다.
+/// Limits the API key of src to characters that are safe in one URL path segment and in the curl configuration.
 pub(crate) fn memory_key(src: &Source) -> Result<String, Error> {
     source_key(src)?
         .filter(|key| {
             key.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
         })
-        .ok_or_else(|| Error::Scene(format!("{} 인증키 형식을 확인하세요", src.id)))
+        .ok_or_else(|| Error::Scene(format!("check the format of the API key for {}", src.id)))
 }
 
-/// src의 타일 id를 key로 요청한다. 주소는 표준 입력으로 보내고 원본은 표준 출력에서만 읽는다.
+/// Requests the tile id of src with key. The address is sent through standard input and the image is read only from standard output.
 pub(crate) fn memory_tile(src: &Source, id: TileId, key: &str) -> Result<Option<Vec<u8>>, Error> {
     let mut child = Command::new("curl")
         .args([
@@ -269,11 +269,13 @@ pub(crate) fn memory_tile(src: &Source, id: TileId, key: &str) -> Result<Option<
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| Error::Scene(format!("{} curl 실행 실패: {e}", src.id)))?;
+        .map_err(|e| Error::Scene(format!("{}: curl could not be started: {e}", src.id)))?;
     let url = tile_url(src, id, Some(key));
     let sent = match child.stdin.take() {
         Some(mut stdin) => writeln!(stdin, "url = \"{url}\""),
-        None => Err(std::io::Error::other("curl의 표준 입력을 열지 못했다")),
+        None => Err(std::io::Error::other(
+            "could not open curl's standard input",
+        )),
     };
     let response = child.wait_with_output()?;
     sent?;
@@ -286,13 +288,13 @@ pub(crate) fn memory_tile(src: &Source, id: TileId, key: &str) -> Result<Option<
         }
     }
     Err(Error::Scene(format!(
-        "{} 타일 {id:?} 요청 실패({}). 인증키와 네트워크를 확인하세요",
+        "request for {} tile {id:?} failed ({}). Check the API key and the network",
         src.id, response.status
     )))
 }
 
-/// 타일 목록 가운데 캐시에 없는 것을 받는다. curl 하나가 연결을 다시 쓰며 묶음(200개)을 동시 연결 4개로 받고,
-/// 못 받은 타일은 끝에 한 번 더 하나씩 받는다(서버가 연결을 잠깐 끊는 일이 있다).
+/// Downloads the tiles in the list that are not in the cache. One curl reuses its connections and downloads each batch (200 tiles) over 4 parallel connections,
+/// and tiles that failed are tried once more one by one at the end (the server sometimes drops connections for a moment).
 pub fn fetch_tiles(
     src: &crate::imagery::Source,
     ids: &[crate::imagery::TileId],
@@ -306,14 +308,14 @@ pub fn fetch_tiles(
             memory_key(src)?;
         }
         eprintln!(
-            "{} 타일은 저장하지 않고 장면 준비 시 메모리로만 받습니다.",
+            "{} tiles are not saved; they are downloaded into memory only while the scene is prepared.",
             src.id
         );
         return Ok(rep);
     }
     if src.key.is_some() {
         return Err(Error::Scene(
-            "인증키가 필요한 타일은 디스크에 저장할 수 없습니다".into(),
+            "tiles that need an API key cannot be saved to disk".into(),
         ));
     }
     let mut todo = Vec::new();
@@ -338,13 +340,13 @@ pub fn fetch_tiles(
             &mut rep,
         )?);
         eprintln!(
-            "  {}/{} 타일 받음",
+            "  {}/{} tiles downloaded",
             (k * TILE_BATCH + chunk.len()).min(total),
             total
         );
     }
     if !failed.is_empty() {
-        eprintln!("  못 받은 {}개를 다시 받는다", failed.len());
+        eprintln!("  trying again for the {} that failed", failed.len());
         std::thread::sleep(std::time::Duration::from_secs(2));
         failed = curl_batch(&failed, "1", "retry", &mut rep)?;
     }

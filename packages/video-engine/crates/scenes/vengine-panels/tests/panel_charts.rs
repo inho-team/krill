@@ -104,30 +104,30 @@ fn check(aspect: &str, layout: &str) {
         let (_, log) = f.draw(t);
         assert!(
             log.len() >= 30,
-            "{aspect} {layout}: 글자가 너무 적다 {}",
+            "{aspect} {layout}: too little text {}",
             log.len()
         );
         let small: Vec<_> = log.iter().filter(|b| b.px < 28.0 - 0.01).collect();
         assert!(
             small.is_empty(),
-            "{aspect} {layout} t={t}: 28px 미만 {small:?}"
+            "{aspect} {layout} t={t}: under 28px {small:?}"
         );
         for (i, a) in log.iter().enumerate() {
             for b in &log[i + 1..] {
                 assert!(
                     !overlap(a, b),
-                    "{aspect} {layout} t={t}: 글자 겹침 {a:?} ↔ {b:?}"
+                    "{aspect} {layout} t={t}: text overlaps {a:?} ↔ {b:?}"
                 );
             }
             if w >= h {
                 assert!(
                     a.y + a.h <= h * 0.78 + 0.5,
-                    "{aspect} {layout}: 자막 띠 침범 {a:?}"
+                    "{aspect} {layout}: enters the subtitle band {a:?}"
                 );
             } else {
                 assert!(
                     a.y + a.h <= 1056.5 || a.y >= 1343.5,
-                    "{aspect} {layout}: 자막 띠 침범 {a:?}"
+                    "{aspect} {layout}: enters the subtitle band {a:?}"
                 );
             }
         }
@@ -149,7 +149,7 @@ fn four_charts_in_tall_grid_keep_28px() {
     check("9:16", "grid");
 }
 
-/// 9:16 네 칸 위아래(row)는 아래 영역 칸이 1080×232 남짓이라 5행 diverge를 28px로 넣을 수 없다: 최대 행 수를 알리는 오류.
+/// Four cells stacked (row) at 9:16 leave only about 1080×232 per cell in the lower area, so a 5-row diverge cannot fit at 28px: the error gives the maximum number of rows.
 #[test]
 fn four_charts_stacked_in_tall_reports_row_limit() {
     let dir = tempfile::tempdir().unwrap();
@@ -174,7 +174,7 @@ fn four_charts_stacked_in_tall_reports_row_limit() {
         .unwrap_err()
         .to_string();
     assert!(
-        e.contains("panels[2]") && e.contains("diverge") && e.contains("최대"),
+        e.contains("panels[2]") && e.contains("diverge") && e.contains("at most"),
         "{e}"
     );
 }

@@ -1,6 +1,6 @@
 import * as z from 'zod'
 
-// UI 검사(설계: pitter-design-check). 브라우저가 잰 값, 판정한 결과, 명령의 요청이다.
+// UI checks (design: pitter-design-check). The values measured by the browser, the judged results and the CLI's requests.
 
 export const DESIGN_RULES = ['contrast', 'overflow', 'clip', 'target', 'focus', 'ko-break', 'token'] as const
 export const DesignRule = z.enum(DESIGN_RULES)
@@ -15,47 +15,47 @@ export const DesignSize = z.object({
 export type DesignSize = z.infer<typeof DesignSize>
 export const DESIGN_SIZES_MAX = 4
 
-/** 페이지에서 읽은 요소 하나. 옳고 그름은 없다. */
+/** One element read from the page. Nothing here says right or wrong. */
 export type MeasuredNode = {
   selector: string
-  /** 묶을 때 쓰는 모양: 태그와 클래스. */
+  /** Shape used for grouping: the tag and the classes. */
   shape: string
-  /** 앞 40자. */
+  /** First 40 characters. */
   text: string
-  /** 맨 위 문서 기준의 자리(CSS px). */
+  /** Position relative to the top document (CSS px). */
   rect: { x: number; y: number; w: number; h: number }
-  /** 글자가 있는 요소의 글자색. */
+  /** Text color of an element that has text. */
   color?: string
-  /** 아래에서 위로 겹친 바탕색. 맨 아래는 불투명하다. 그림·그라데이션·흐림이 끼면 'unknown'. */
+  /** Background color composited from bottom to top. The bottom is opaque. 'unknown' if an image, gradient or blur is involved. */
   grounds?: string[] | 'unknown'
   fontPx?: number
   weight?: number
   kind: 'heading' | 'control' | 'label' | 'text'
   disabled?: true
-  /** 말줄임표와 스크롤 없이 잘린 폭과 높이(px). */
+  /** Width and height cut off without an ellipsis or scrolling (px). */
   cut?: { x: number; y: number }
-  /** 누르는 요소. inline은 문장 속 링크다. seen은 스크롤 상자에 일부나 전부가 가려졌을 때 보이는 부분이다. */
+  /** A clickable element. inline is a link inside a sentence. seen is the visible part when a scroll box hides some or all of it. */
   target?: { inline: boolean; seen?: { x: number; y: number; w: number; h: number } }
-  /** 낱말 가운데에서 바뀐 줄. '저/장'처럼 앞뒤 글자를 적는다. */
+  /** Lines that broke in the middle of a word. Written with the characters on both sides, like 'sa/ve'. */
   broken?: string[]
-  /** 색을 스스로 정한 속성과 값. */
+  /** Properties and values where the element sets its own color. */
   paints?: Record<string, string>
-  /** `data-design-ignore`에 적힌 규칙. */
+  /** Rules written in `data-design-ignore`. */
   ignore?: DesignRule[]
 }
 
-/** Tab으로 간 요소. changed는 포커스 전과 겉모습이 다르다는 뜻이다. */
+/** An element reached with Tab. changed means it looks different from before the focus. */
 export type MeasuredFocus = Pick<MeasuredNode, 'selector' | 'shape' | 'text' | 'ignore'> & { changed: boolean }
 
-/** 크기 하나에서 잰 값. */
+/** Values measured at one size. */
 export type Measured = {
   url: string
   size: DesignSize
-  /** 문서와 창의 폭. wide는 창 밖으로 나간 요소의 선택자다. */
+  /** Width of the document and the window. wide holds the selectors of elements that go outside the window. */
   document: { width: number; client: number; wide: string[] }
   nodes: MeasuredNode[]
   focus: MeasuredFocus[]
-  /** 재지 못한 틀·canvas·요소의 수. focus는 다 보지 못했다는 뜻이다. */
+  /** Number of frames, canvases and elements that could not be measured. focus means that not all were seen. */
   skipped: { frames: number; canvas: number; nodes: number; focus: boolean }
 }
 
@@ -64,15 +64,15 @@ export const DesignGroup = z.object({
   rule: DesignRule,
   level: z.enum(DESIGN_LEVELS),
   message: z.string(),
-  /** 잰 값. 보여 줄 글이다. */
+  /** The measured value, as text to show. */
   value: z.string(),
-  /** 문서에서 처음 나온 요소의 글자. */
+  /** Text of the first such element in the document. */
   text: z.string(),
-  /** 묶인 요소 전부. 첫째가 대표다. */
+  /** All grouped elements. The first represents them. */
   selectors: z.array(z.string()).min(1),
-  /** 한 화면에서 걸린 수. 크기마다 다르면 가장 큰 값이다. */
+  /** Number of hits on one screen. The largest value if it differs by size. */
   count: z.int().min(1),
-  /** 걸린 크기('390x844'). */
+  /** Sizes with hits ('390x844'). */
   sizes: z.array(z.string()).min(1),
 })
 export type DesignGroup = z.infer<typeof DesignGroup>
@@ -81,7 +81,7 @@ export const DesignConditions = z.object({
   url: z.string(),
   sizes: z.array(z.string()),
   rules: z.array(DesignRule),
-  /** 견준 색. DESIGN.md가 없으면 null. */
+  /** The colors compared against. null if there is no DESIGN.md. */
   palette: z.array(z.string()).nullable(),
 })
 export type DesignConditions = z.infer<typeof DesignConditions>
@@ -90,7 +90,7 @@ export const DesignReport = z.object({
   version: z.literal(1),
   conditions: DesignConditions,
   groups: z.array(DesignGroup),
-  /** 재거나 판정하지 못한 수. 통과로 세지 않는다. */
+  /** Number that could not be measured or judged. Not counted as passing. */
   unknown: z.object({
     contrast: count,
     token: count,
@@ -99,7 +99,7 @@ export const DesignReport = z.object({
     nodes: count,
     focus: z.boolean(),
   }),
-  /** 표시로 숨긴 지적의 수. */
+  /** Number of findings hidden by a mark. */
   ignored: count,
 })
 export type DesignReport = z.infer<typeof DesignReport>
@@ -111,10 +111,10 @@ const conditions = {
     .array(z.string().regex(/^#[0-9a-f]{6}$/))
     .max(500)
     .nullable(),
-  /** 재기 전에 기다릴 요소. 브라우저 명령의 대상 표기다. */
+  /** Elements to wait for before measuring. Uses the target notation of the browser command. */
   waitFor: z.string().min(1).max(2000).optional(),
 }
-/** 주소를 임시 공간에서 열거나, 에이전트가 이미 연 페이지를 잰다. */
+/** Opens the address in a temporary space, or measures a page the agent already opened. */
 export const CliDesignCheck = z.union([
   z.object({ url: z.string().min(1).max(8192), ...conditions }).strict(),
   z.object({ space: z.string().min(1).max(200), page: z.string().regex(/^p[1-9]\d*$/), ...conditions }).strict(),
@@ -123,7 +123,7 @@ export type CliDesignCheck = z.infer<typeof CliDesignCheck>
 
 export const CliDesignChecked = z.object({
   report: DesignReport,
-  /** 크기마다 찍은 화면(base64 PNG)과 실제로 열려 있던 주소. 로그인 화면으로 옮겨 갔는지 알 수 있다. */
+  /** The screen taken at each size (base64 PNG) and the address that was really open. Shows whether it moved to a login screen. */
   shots: z.array(z.object({ size: z.string(), url: z.string(), png: z.string() })),
 })
 export type CliDesignChecked = z.infer<typeof CliDesignChecked>

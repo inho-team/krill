@@ -36,7 +36,7 @@ export default function Worktree() {
     )
   const space = spacesView(lists).find((s) => s.host.id === host)
   const w = space?.repos.flatMap((r) => r.worktrees).find((x) => x.id === id)
-  // 컴퓨터와 브랜치는 머리에 있다.
+  // The computer and branch are in the header.
   const rows: BotRow[] = (w?.sessions ?? []).map((s) => {
     const { host: _host, branch: _branch, ...row } = sessionRow(lists, s)
     return row

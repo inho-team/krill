@@ -1,18 +1,18 @@
 import { z } from 'zod'
 
-/** 화면 보는 쪽이 맥미니 같은 기기에 보내는 입력. 좌표는 화면 크기에 대한 비율이다. */
+/** Input that the viewing side sends to a device such as the remote Mac. Coordinates are ratios of the screen size. */
 export const ScreenInput = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('pointer'),
     x: z.number().min(0).max(1),
     y: z.number().min(0).max(1),
-    /** 1 왼쪽, 2 오른쪽 */
+    /** 1 left, 2 right */
     buttons: z.number().int().min(0).max(3),
     clicks: z.number().int().min(1).max(3),
   }),
   z.object({
     type: z.literal('wheel'),
-    /** 픽셀 */
+    /** Pixels */
     dx: z.number().min(-2000).max(2000),
     dy: z.number().min(-2000).max(2000),
   }),
@@ -25,9 +25,9 @@ export const ScreenInput = z.discriminatedUnion('type', [
     mods: z.number().int().min(0).max(15),
   }),
   z.object({ type: z.literal('text'), text: z.string().max(300) }),
-  /** 눌린 키와 버튼을 모두 뗀다. */
+  /** Releases all pressed keys and buttons. */
   z.object({ type: z.literal('release') }),
-  /** 이 연결에서 받은 프레임의 누적 수. 보내는 쪽이 밀림을 재는 데 쓴다. */
+  /** Total frames received on this connection. The sender uses it to measure lag. */
   z.object({ type: z.literal('ack'), frames: z.number().int().min(0) }),
 ])
 export type ScreenInput = z.infer<typeof ScreenInput>
@@ -43,7 +43,7 @@ export const ScreenStatus = z.object({
 export type ScreenStatus = z.infer<typeof ScreenStatus>
 
 /**
- * 화면 연결을 닫는 코드. 데몬은 disabled만 쓴다.
- * disabled 화면 꺼짐, unavailable 볼 수 없음(데몬·등록·화면 모듈 없음), retry 잠깐 끊김(이것만 다시 시도한다).
+ * Codes for closing a screen connection. The daemon only uses disabled.
+ * disabled: the screen is turned off, unavailable: cannot be viewed (no daemon, registration or screen module), retry: a short disconnection (only this one is retried).
  */
 export const SCREEN_CLOSE = { disabled: 4403, unavailable: 4404, retry: 1012 } as const

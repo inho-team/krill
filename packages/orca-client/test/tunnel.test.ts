@@ -3,7 +3,7 @@ import { openTunnel, TUNNEL_CAPABILITIES, UnexpectedOrcaResponse, type TunnelSub
 
 type Cb = Parameters<TunnelSubscribe>[4]
 
-// 가짜 구독: 시험이 콜백을 직접 몰아 준다.
+// Fake subscription: the test drives the callbacks directly.
 function fakeSubscribe() {
   const seen: { method?: string; options?: Parameters<TunnelSubscribe>[5]; cb?: Cb; closed: boolean } = {
     closed: false,
@@ -70,7 +70,7 @@ describe('openTunnel', () => {
     const p = openTunnel({}, { subscribe })
     await tick()
     seen.cb!.onResponse(ok({ type: 'closed', tunnelGeneration: 1 }))
-    await expect(p).rejects.toThrow(/터널/)
+    await expect(p).rejects.toThrow(/tunnel/)
   })
 
   test('error response before ready rejects with code', async () => {

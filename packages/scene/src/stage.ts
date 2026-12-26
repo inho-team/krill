@@ -1,4 +1,4 @@
-// 카메라, 빛, 젖은 길의 거울, 화면 효과. 한 장을 그리는 일을 맡는다.
+// Camera, light, the wet-road mirror and screen effects. Responsible for drawing one frame.
 import * as THREE from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
@@ -24,9 +24,9 @@ export class Stage {
   readonly camera = new THREE.PerspectiveCamera(66, 1, 0.12, 3500)
   readonly sky = makeSky()
   readonly sun = new THREE.DirectionalLight(0xff9550, 5.2)
-  /** 거울에 비치지 않는 것(땅, 눈, 핸들). */
+  /** Things not reflected in the mirror (ground, snow, handlebar). */
   readonly unmirrored: THREE.Object3D[] = []
-  /** 거울을 그리기 전과 본 화면을 그리기 전에 부른다. */
+  /** Called before drawing the mirror and before drawing the main screen. */
   onPass: (mirror: boolean) => void = () => {}
   private readonly composer: EffectComposer
   private readonly mirrorCamera = new THREE.PerspectiveCamera()
@@ -71,7 +71,7 @@ export class Stage {
     this.composer.addPass(new ShaderPass(grade))
   }
 
-  /** 눈송이의 크기를 정할 때 쓰는, 1m 앞의 1m가 차지하는 화소 수. */
+  /** How many pixels 1m takes up at a distance of 1m. Used to set the size of snowflakes. */
   pixelsPerMeter = 1
 
   resize(): void {
@@ -79,7 +79,7 @@ export class Stage {
     const h = Math.max(1, innerHeight)
     const { camera, ratio } = this
     camera.aspect = w / h
-    // 세로 화면에서는 위아래로 더 넓게 봐야 핸들이 잘리지 않는다.
+    // A portrait screen needs a wider vertical view so that the handlebar is not cut off.
     camera.fov = w < h ? 78 : 66
     camera.updateProjectionMatrix()
     this.renderer.setPixelRatio(ratio)
@@ -91,7 +91,7 @@ export class Stage {
     this.pixelsPerMeter = (h * ratio) / (2 * Math.tan((camera.fov * Math.PI) / 360))
   }
 
-  /** 계속 느리면 해상도를 한 단계 낮춘다. 더 낮출 수 없으면 false. */
+  /** If it stays slow, lowers the resolution by one step. false if it cannot go lower. */
   coarser(): boolean {
     if (this.ratio <= 0.7) return false
     this.ratio *= 0.85
@@ -99,7 +99,7 @@ export class Stage {
     return true
   }
 
-  /** 그림자 영역을 띄엄띄엄 옮겨 가장자리가 떨리지 않게 한다. */
+  /** Moves the shadow area in coarse steps so that its edges do not flicker. */
   lightAt(x: number, z: number): void {
     const step = (SHADOW_M / this.sun.shadow.mapSize.x) * 4
     this.sun.target.position.set(Math.round(x / step) * step, 0, Math.round(z / step) * step)
@@ -111,13 +111,13 @@ export class Stage {
     renderer.info.reset()
     renderer.shadowMap.autoUpdate = true
     this.drawMirror()
-    // 그림자는 거울을 그릴 때 이미 만들었다.
+    // The shadows were already made when drawing the mirror.
     renderer.shadowMap.autoUpdate = false
     this.onPass(false)
     this.composer.render()
   }
 
-  /** 젖은 길에 비칠 장면을 땅을 기준으로 뒤집어 한 번 더 그린다. */
+  /** Draws the scene to reflect on the wet road once more, flipped about the ground. */
   private drawMirror(): void {
     const { camera, mirrorCamera: m, renderer } = this
     camera.updateMatrixWorld()

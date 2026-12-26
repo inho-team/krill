@@ -1,42 +1,42 @@
-# 내부 이름을 krill에서 pitter로 옮기기
+# Moving internal names from krill to pitter
 
-사용자 결정(2026-12-24): 남은 내부 이름도 모두 바꾼다. 티켓 번호 `KRL-n`은 기존 링크와 기록이 깨지지 않게 그대로 둔다.
+User decision (2026-12-24): change all remaining internal names too. The ticket number `KRL-n` stays, so that existing links and records do not break.
 
-## 원칙
+## Principles
 
-- 단계마다 PR을 나누고, 앞 단계가 main에서 통과한 뒤 다음 단계를 합친다.
-- 새 이름을 쓰되 옛 이름도 읽는다. 옛 이름을 읽는 코드에는 언제까지 필요한지 주석으로 남긴다.
-- 저장된 데이터는 옮기지 않고 복사한다. 원본은 지우지 않는다.
+- Split the PRs by stage, and merge the next stage only after the previous one passes on main.
+- Use the new names but also read the old ones. Code that reads an old name has a comment saying how long it is needed.
+- Stored data is copied, not moved. The original is not deleted.
 
-## 단계
+## Stages
 
-| 단계 | 바꾸는 것 | 옛 이름 처리 |
+| Stage | What changes | Handling of old names |
 | --- | --- | --- |
-| A | `@krill/*` 패키지, 타입·함수 이름, `window.krill`, 앱 안의 IPC 이름, 홈페이지 DB | 원격 앱(Windows)과 맥의 화면은 버전이 다를 수 있다. 앱은 두 이름으로 넘기고, 화면은 둘 다 읽는다. |
-| B | `krill` 명령, `krill-*` 스킬, `KRILL_*` 환경 변수, `x-krill-*` 머리글, 쿠키, 화면 저장값, `[krill]` 표지, 마지막 줄 표시 `krill: 끝냄` | 아래 참고 |
-| C | 데이터 폴더, `krill.db`, 키체인 항목, `dev.krill.desktop` | 첫 실행 때 폴더를 복사한다. 암호화한 파일은 옛 키로 열어 새 키로 다시 저장한다. |
-| D | 데몬(`dev.krill.daemon`, `krill-daemon`), `krill Screen`, 파이프 이름 | 새 것을 설치해 붙은 것을 확인한 뒤 옛 것을 내린다. |
+| A | `@krill/*` packages, type and function names, `window.krill`, IPC names inside the app, the homepage DB | The remote app (Windows) and the Mac's screens can be different versions. The app passes both names, and screens read both. |
+| B | The `krill` command, `krill-*` skills, `KRILL_*` environment variables, `x-krill-*` headers, cookies, values stored by screens, the `[krill]` mark, the last-line mark `krill: 끝냄` ("done") | See below |
+| C | The data folder, `krill.db`, keychain items, `dev.krill.desktop` | The folder is copied on first run. Encrypted files are opened with the old key and saved again with the new key. |
+| D | The daemon (`dev.krill.daemon`, `krill-daemon`), `krill Screen`, pipe names | Install the new one, confirm that it is attached, then take the old one down. |
 
-## B에서 조심할 것
+## Points to watch in B
 
-- 다른 기기에 이미 설치된 명령은 묶음에 `krill.mjs`가 있고 정해진 이름의 파일만 있어야 `krill update`를 받는다. 묶음 안의 이름은 `krill.mjs`로 둔다.
-- 옛 명령이 `krill update`를 한 번 하면 본문과 새 스킬만 바뀐다. 새 본문이 한 번 더 하라고 알리고, 두 번째에 `pitter` 실행 파일을 놓고 옛 스킬을 치운다.
-- Windows에서는 실행 중인 `krill.cmd`를 바꿔 끼울 수 없다. `krill` 실행 파일의 내용은 한 글자도 바꾸지 않는다.
-- 설치된 실행 파일의 표시(`Managed by krill install`)로 우리 것인지 가린다. 새 표시와 옛 표시를 모두 우리 것으로 본다.
-- 사용자의 전역 지침이 `[krill] 다른 에이전트가 맡긴 일입니다.`를 파일 수정 허락의 조건으로 쓴다. 표지를 바꾸기 전에 지침에 새 표지를 먼저 넣는다. 에이전트가 도는 다른 기기의 지침도 함께 확인한다.
-- 맡은 에이전트가 옛 글을 받고 답할 수 있으므로 마지막 줄 표시는 두 이름을 모두 읽는다.
-- 등록한 폰의 쿠키 이름이 바뀌면 다시 등록해야 한다. 옛 쿠키도 계속 읽는다.
+- A command already installed on another device accepts `krill update` only if the bundle has `krill.mjs` and contains only files with fixed names. The name inside the bundle stays `krill.mjs`.
+- Running `krill update` once with the old command changes only the body and the new skills. The new body tells you to run it once more, and the second time it places the `pitter` launcher and clears the old skills.
+- On Windows, a running `krill.cmd` cannot be swapped. The content of the `krill` launcher does not change by a single character.
+- The mark in an installed launcher (`Managed by krill install`) tells whether it is ours. Both the new and the old mark count as ours.
+- The user's global guidelines use `[krill] 다른 에이전트가 맡긴 일입니다.` ("Work handed over by another agent.") as the condition for permission to edit files. Before changing the mark, put the new mark in the guidelines first. Check the guidelines on other devices that run agents too.
+- An agent may receive the old text and answer it, so both names are read for the last-line mark.
+- If the cookie name of registered phones changes, they have to register again. The old cookie is still read.
 
-## C에서 조심할 것
+## Points to watch in C
 
-- 데이터 폴더는 새 폴더가 비었을 때만 한 번 복사한다. 옆 폴더에 모두 복사한 뒤 이름을 바꾸므로, 도중에 꺼져도 반만 복사한 폴더를 쓰지 않는다. 이전 앱이 켜져 있거나 복사가 실패하면 알리고 끝낸다. 빈 상태로 시작하면 설정이 사라진 것처럼 보이고, 다음 실행에서도 복사하지 않기 때문이다.
-- 옛 폴더에는 데몬의 폴더도 있다. 데몬은 D에서 옮기므로 복사하지 않는다.
-- macOS 키체인 항목은 앱 이름을 따르고, 한 프로세스에서 두 이름을 쓸 수 없다. 새 키로 열리지 않으면 같은 앱을 옛 이름으로 한 번 띄워 연다. 다음에 저장할 때 새 키로 잠근다.
-- 앱의 서명이 바뀌었으면 옛 키를 열 때 macOS가 확인 창을 띄운다.
-- 앱 식별자가 바뀌어 macOS가 마이크·알림 권한을 다시 물을 수 있다. Windows 설치 프로그램은 옛 앱과 같은 `guid`를 써서 같은 자리에 설치한다.
-- 다른 기기의 명령 폴더(`krill-cli`, `krill\cli`)는 옮기지 않는다. 옛 `krill` 실행 파일의 내용을 바꿀 수 없어 두 명령이 다른 폴더를 보게 된다. 옛 명령을 없앨 때 함께 옮긴다.
+- The data folder is copied once, only when the new folder is empty. Everything is copied to a sibling folder and then renamed, so a half-copied folder is never used even if it is interrupted. If the previous app is running or the copy fails, it says so and exits. Starting empty would look as if the settings were gone, and the next run would not copy either.
+- The old folder also holds the daemon's folder. The daemon moves in D, so it is not copied.
+- macOS keychain items follow the app name, and one process cannot use two names. If the new key does not open a file, the same app is started once under the old name to open it. The next save locks it with the new key.
+- If the app's signature has changed, macOS shows a confirmation window when the old key is opened.
+- Because the app identifier changes, macOS may ask for the microphone and notification permissions again. The Windows installer uses the same `guid` as the old app, so it installs in the same place.
+- The command folders on other devices (`krill-cli`, `krill\cli`) are not moved. The content of the old `krill` launcher cannot change, so the two commands would look at different folders. They move together when the old command is removed.
 
-## D에서 조심할 것
+## Points to watch in D
 
-- `krill Screen`의 화면 기록·손쉬운 사용 권한은 식별자에 묶여 있어 그 맥에서 사용자가 다시 허용해야 한다.
-- Windows 데몬은 실사용 터미널을 맡고 있다. 열린 터미널이 없을 때만 바꾼다.
+- The Screen Recording and Accessibility permissions of `krill Screen` are tied to its identifier, so the user has to grant them again on that Mac.
+- The Windows daemon holds terminals in real use. Change it only when no terminal is open.

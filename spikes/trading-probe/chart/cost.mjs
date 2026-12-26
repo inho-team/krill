@@ -1,4 +1,4 @@
-// 버리는 시험 C3: 프레임 간격은 주사율에 묶이므로, 열 때와 옮길 때 메인 스레드가 실제로 일한 시간을 잰다(CDP Performance).
+// Throwaway test C3: frame intervals are tied to the refresh rate, so measure the time the main thread really worked when opening and moving (CDP Performance).
 import { createRequire } from 'node:module'
 const require = createRequire(new URL('../../../apps/web/package.json', import.meta.url))
 const { chromium } = require('@playwright/test')

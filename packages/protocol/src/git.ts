@@ -43,14 +43,14 @@ export const GitBlame = z.union([
 ])
 export type GitBlame = z.infer<typeof GitBlame>
 
-/** 충돌을 푸는 방법. resolved: 지금 파일 내용으로, keep: 파일을 남긴다, delete: 파일을 지운다. */
+/** Ways to resolve a conflict. resolved: with the current file contents, keep: keep the file, delete: delete the file. */
 export const ConflictFix = z.enum(['resolved', 'keep', 'delete'])
 export type ConflictFix = z.infer<typeof ConflictFix>
-/** 충돌로 멈출 수 있는 작업. */
+/** Operations that can stop at a conflict. */
 export const PausedOperation = z.enum(['merge', 'rebase', 'cherry-pick', 'revert'])
 export type PausedOperation = z.infer<typeof PausedOperation>
 
-/** 변경 파일 상태 글자. U는 추적하지 않는 새 파일이다. */
+/** Status letters of changed files. U is a new untracked file. */
 export type GitChangeStatus = 'M' | 'A' | 'D' | 'R' | 'C' | 'U'
 export type GitArea = 'staged' | 'unstaged' | 'untracked'
 export type GitChange = {
@@ -60,10 +60,10 @@ export type GitChange = {
   oldPath?: string
   added?: number
   removed?: number
-  /** 아직 풀지 않은 충돌이면 고를 수 있는 방법. 비었으면 여기서 풀 수 없다(서브모듈 등). */
+  /** Ways to choose from while the conflict is unresolved. If empty, it cannot be resolved here (submodules and so on). */
   conflict?: ConflictFix[]
 }
-/** 워크트리의 변경 상태. branch가 null이면 HEAD가 분리돼 있다. */
+/** State of changes in the worktree. With branch null, HEAD is detached. */
 export type GitStatus = {
   branch: string | null
   head: string | null
@@ -73,16 +73,16 @@ export type GitStatus = {
   ahead: number
   behind: number
   changes: GitChange[]
-  /** 진행 중인 merge·rebase 같은 작업(orca 값 그대로, 없으면 'unknown'). */
+  /** An operation in progress, such as a merge or rebase (value from orca as is, 'unknown' if absent). */
   operation: string
-  /** 멈춘 작업이 어느 것인지. 확인하고 그만두는 데 쓴다. null이면 기기가 알아내지 못했고, 옛 orca는 주지 않는다. */
+  /** Which operation is stopped. Used to confirm and abort. With null, the device could not find out; old versions of orca do not give it. */
   run?: string | null
-  /** 변경이 너무 많거나 git이 읽지 못해 changes가 전부가 아니다. */
+  /** changes is not complete because there are too many or git could not read them. */
   incomplete?: true
 }
 export type GitRefKind = 'head' | 'local' | 'remote' | 'tag'
 export type GitRef = { name: string; kind: GitRefKind }
-/** 커밋 하나. 작성자 이름·이메일은 화면·로그에 남기지 않으려고 담지 않는다. */
+/** One commit. Author names and emails are left out so that they do not end up on screen or in logs. */
 export type GitCommit = {
   id: string
   shortId: string
@@ -95,7 +95,7 @@ export type GitCommit = {
 export type GitHistory = { commits: GitCommit[]; hasMore: boolean }
 export type GitBranch = { name: string; kind: 'local' | 'remote'; current: boolean }
 export type GitDiff = { kind: 'text'; original: string; modified: string } | { kind: 'binary'; tooLarge: boolean }
-/** 기준 브랜치와 갈라진 뒤 커밋한 변경. 커밋하지 않은 변경은 들지 않는다. */
+/** Changes committed after branching off the base branch. Uncommitted changes are not included. */
 export type GitCompareFile = {
   path: string
   status: Exclude<GitChangeStatus, 'U'>
@@ -103,15 +103,15 @@ export type GitCompareFile = {
   added?: number
   removed?: number
 }
-/** 비교할 수 없는 이유. no-base: 저장소의 기본 기준을 정하지 못해 사용자가 골라야 한다. */
+/** Why it cannot be compared. no-base: the default base of the repository could not be determined, so the user has to choose. */
 export type GitCompareBlock = 'no-base' | 'invalid-base' | 'unborn-head' | 'no-merge-base' | 'loading' | 'error'
 export type GitCompare =
   | { state: 'ready'; base: string; mergeBase: string; head: string; files: GitCompareFile[] }
   | { state: 'blocked'; base: string | null; reason: GitCompareBlock; message?: string }
-/** 비교한 두 지점. 파일을 열 때 비교 응답의 값을 그대로 넘긴다. */
+/** The two points compared. When opening a file, the values from the comparison response are passed on as is. */
 export const GitComparePoints = z.object({ mergeBase: commitId, head: commitId })
 export type GitComparePoints = z.infer<typeof GitComparePoints>
-/** 버릴 수 있는 변경. token은 확인한 때의 상태와 내용이다. */
+/** Changes that can be discarded. token is the state and contents at the time of checking. */
 export type DiscardableChange = GitChange & { token: string }
 export const DiscardRequest = z
   .object({
@@ -126,17 +126,17 @@ export const DiscardRequest = z
   })
   .strict()
 export type DiscardRequest = z.infer<typeof DiscardRequest>
-/** kept: 작업 중 변경이 남아 있어 스테이지에서 내리기만 한 파일. changed면 아무것도 버리지 않았다. */
+/** kept: files that were only unstaged because they still have working changes. With changed, nothing was discarded. */
 export type DiscardResult = { state: 'discarded'; kept: string[] } | { state: 'changed'; files: DiscardableChange[] }
 
 const paths = z.array(z.string().min(1)).min(1)
 
-/** 무시되는지 물어볼 경로. 폴더를 펼칠 때마다 물으므로 답은 무시되는 것만 온다. */
+/** Paths to check for being ignored. This is asked every time a folder is expanded, so only the ignored ones come back. */
 export const GitIgnoredRequest = z.object({ worktree: z.string().min(1), paths: paths.max(5000) }).strict()
 export type GitIgnoredRequest = z.infer<typeof GitIgnoredRequest>
 export type GitIgnored = { paths: string[] }
 
-/** 화면이 보내는 git 동작. */
+/** git actions sent by the screen. */
 export const GitAction = z.discriminatedUnion('op', [
   z.object({ op: z.literal('stage'), paths }),
   z.object({ op: z.literal('unstage'), paths }),
@@ -149,9 +149,9 @@ export const GitAction = z.discriminatedUnion('op', [
   z.object({ op: z.literal('checkout'), commitId }),
   z.object({ op: z.literal('cherryPick'), commitId }),
   z.object({ op: z.literal('revert'), commitId }),
-  /** base는 `origin/main` 같은 원격 브랜치다. orca는 커밋이나 로컬 브랜치를 받지 않는다. */
+  /** base is a remote branch such as `origin/main`. orca does not accept commits or local branches. */
   z.object({ op: z.literal('rebaseOnto'), base: z.string().min(1) }),
-  // 화면이 본 멈춘 지점을 함께 보낸다. 그 사이 달라졌으면 아무것도 하지 않고 note가 stale이다.
+  // Sends along the stopping point that the screen saw. If it changed in the meantime, nothing is done and note is stale.
   z.object({
     op: z.literal('continue'),
     operation: PausedOperation,
@@ -163,12 +163,12 @@ export const GitAction = z.discriminatedUnion('op', [
 export type GitAction = z.infer<typeof GitAction>
 export const GitActionRequest = z.object({ worktree: z.string().min(1), action: GitAction })
 export type GitActionRequest = z.infer<typeof GitActionRequest>
-/** force가 아니면 파일에 충돌 표시가 남았는지 먼저 본다. */
+/** Without force, first checks whether conflict markers remain in the file. */
 export const ResolveConflictRequest = z
   .object({ worktree: z.string().min(1), path: FilePath, fix: ConflictFix, force: z.boolean() })
   .strict()
 export type ResolveConflictRequest = z.infer<typeof ResolveConflictRequest>
-/** markers: 충돌 표시가 남았다. unchecked: 글로 읽지 못해 확인하지 못했다. 둘 다 아무것도 바꾸지 않았다. */
+/** markers: conflict markers remain. unchecked: it could not be read as text, so it was not checked. In both cases nothing was changed. */
 export type ResolveConflictResult = { state: 'resolved' | 'markers' | 'unchecked' }
-/** 동작 결과. note는 성공했지만 알려야 할 것(예: pull 뒤 stash에 남은 변경). */
+/** Result of an action. note is something to report despite success (such as changes left in the stash after a pull). */
 export type GitActionResult = { ok: true; note?: string }

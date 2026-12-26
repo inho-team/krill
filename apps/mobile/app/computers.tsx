@@ -2,7 +2,7 @@ import type { HostSummary } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { View } from 'react-native'
 import { useConnection } from '../src/connection/provider'
-import { t } from '../src/i18n'
+import { t, serverText } from '../src/i18n'
 import { Icon } from '../src/ui/icons'
 import { Card, Note, Row, Screen, StatusLabel, Waiting } from '../src/ui/parts'
 import { Text, useColors, useLargeText } from '../src/ui/theme'
@@ -23,7 +23,7 @@ function Computer({ host }: { host: HostSummary }) {
   ]
     .filter(Boolean)
     .join(', ')
-  const about = host.state === 'connected' ? doing || t('host.resting') : (host.reason ?? '')
+  const about = host.state === 'connected' ? doing || t('host.resting') : (serverText(host.reason) ?? '')
   const speed = host.state === 'connected' && host.latencyMs !== undefined ? ` · ${Math.round(host.latencyMs)}ms` : ''
   const state = <StatusLabel status={SHAPE[host.state]} text={`${t(`host.${host.state}`)}${speed}`} />
   return (

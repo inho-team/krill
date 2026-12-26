@@ -1,20 +1,20 @@
-# 데몬 터미널의 에이전트 상태 신호
+# Agent status signals in daemon terminals
 
-- 날짜: 2026-12-20
-- 환경: 파일서버(Windows), orca 1.4.314 호스트(서명본), 설치 묶음의 ConPTY. 실사용 데몬과 따로 띄웠고 끝난 뒤 폴더를 지웠다
+- Date: 2026-12-20
+- Environment: the Windows host, orca 1.4.314 host (signed copy), ConPTY from the install bundle. It was started separately from the daemon in real use, and the folder was deleted afterwards
 
-## ConPTY 통과 확인
+## Passing through ConPTY
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 프로그램의 질의(`OSC 7501;?`)가 데몬에 온다 | 통과 |
-| 데몬의 답이 프로그램에 온전히 가고, 단말 종류(DA1) 답보다 먼저 간다 | 통과 |
-| 한글이 든 보고가 ST·BEL 어느 쪽으로 끝나도 그대로 온다 | 통과 |
-| PowerShell 프롬프트에 붙인 `OSC 133;A`가 온다 | 통과 |
+| A program's query (`OSC 7501;?`) reaches the daemon | Passed |
+| The daemon's answer reaches the program intact, before the terminal type (DA1) answer | Passed |
+| A report containing Korean arrives as is whether it ends with ST or BEL | Passed |
+| `OSC 133;A` attached to the PowerShell prompt arrives | Passed |
 
-## 실제 에이전트
+## Real agents
 
-- **Claude Code 2.1.337**: 켜자마자 묻고, 답을 받은 뒤 폴더 신뢰 창을 `blocked`(permission)로 알렸다. 끄면 `clear`를 보냈다.
-- **Codex 0.174.0**: 묻지 않고 보냈다. 시작할 때의 업데이트 창을 `blocked:kind=question:id=startup/update`로, 창을 넘기면 같은 `id`의 `clear`로 알렸다. `id`가 있는 보고를 모두 버리면 이 창을 놓치므로 설계를 고쳤다.
-- Codex의 로그인 화면은 아무 신호도 보내지 않는다. 소스(`rust-v0.174.0`)에서도 대화 화면과 시작 창만 보낸다.
-- 작업 중, 승인, 완료는 로그인이 필요해 아직 보지 못했다.
+- **Claude Code 2.1.337**: it asked as soon as it started and, after the answer, reported the folder trust prompt as `blocked` (permission). On exit it sent `clear`.
+- **Codex 0.174.0**: it sent without asking. It reported the update prompt at startup as `blocked:kind=question:id=startup/update`, and `clear` with the same `id` when the prompt was passed. Discarding every report with an `id` would miss this prompt, so the design was changed.
+- The Codex sign-in screen sends no signal. In the source (`rust-v0.174.0`) too, only the conversation screen and startup prompts send it.
+- Working, approval and completion need a sign-in and have not been seen yet.

@@ -54,14 +54,14 @@ for backend in ("METAL", "OPTIX", "CUDA"):
     except (TypeError, RuntimeError):
         continue
 
-# 이름 name과 원본 데이터 data로 객체를 만들어 장면에 연결한다.
+# Creates an object from name and the source data, and links it to the scene.
 def link(name, data):
     ob = bpy.data.objects.new(name, data)
     scene.collection.objects.link(ob)
     return ob
 
 
-# 색상 코드 hexcode를 RGB 성분으로 변환한다.
+# Converts the color code hexcode to RGB components.
 def rgb(hexcode):
     return tuple((x / 255) ** 2.2 for x in bytes.fromhex(hexcode)) + (1,)
 
@@ -69,7 +69,7 @@ def rgb(hexcode):
 mats = {}
 
 
-# 이름 name과 색상 hexcode, 금속성 metal, 거칠기 rough와 입자 grain으로 재질을 만든다.
+# Makes a material from name, the color hexcode, metalness metal, roughness rough and grain.
 def material(name, hexcode, metal=0, rough=0.62, grain=0):
     if name in mats:
         return name
@@ -120,12 +120,12 @@ def material(name, hexcode, metal=0, rough=0.62, grain=0):
     return name
 
 
-# 색상 목록 colors에 이름 접두사 prefix와 재질 옵션 args를 적용한다.
+# Applies the name prefix and the material options args to the list colors.
 def palette(prefix, colors, *args):
     return [material(prefix + str(i), v, *args) for i, v in enumerate(colors.split())]
 
 
-# 이름 name, 정점 verts, 면 faces와 재질 mat로 메시를 만든다.
+# Makes a mesh from name, vertices verts, faces and material mat.
 def mesh(name, verts, faces, mat):
     data = bpy.data.meshes.new(name)
     data.from_pydata(verts, [], faces)
@@ -137,7 +137,7 @@ def mesh(name, verts, faces, mat):
 batch = defaultdict(lambda: ([], []))
 
 
-# 모은 면을 이름 label의 배치로 내보낸다.
+# Emits the collected faces as a batch named label.
 def flush(label, motion=None):
     for mat, (verts, faces) in batch.items():
         if faces:
@@ -147,7 +147,7 @@ def flush(label, motion=None):
     batch.clear()
 
 
-# 네 점 a, b, c, d로 재질 mat의 사각 면을 추가한다.
+# Adds a quad of material mat with the points a, b, c, d.
 def quad(mat, a, b, c, d):
     vs, fs = batch[mat]
     i = len(vs)
@@ -155,7 +155,7 @@ def quad(mat, a, b, c, d):
     fs.append((i, i + 1, i + 2, i + 3))
 
 
-# 좌표 x, y, z에 폭 w, 깊이 d, 높이 h와 재질 m을 적용한 상자를 만든다.
+# Makes a box at x, y, z with width w, depth d, height h and material m.
 def box(m, x, y, z, w, d, h):
     vs, fs = batch[m]
     i = len(vs)
@@ -186,7 +186,7 @@ def box(m, x, y, z, w, d, h):
     )
 
 
-# 좌표 x, y, z에 반지름 r, 높이 h, 분할 수 n과 재질 m을 적용한 기둥을 만든다.
+# Makes a column at x, y, z with radius r, height h, n segments and material m.
 def tube(m, x, y, z, r, h, n=12):
     vs, fs = batch[m]
     i = len(vs)
@@ -200,7 +200,7 @@ def tube(m, x, y, z, r, h, n=12):
 
 
 
-# 도심 장면의 기본 배치를 생성한다.
+# Generates the basic layout of the downtown scene.
 def layout():
     rng = Random(12731)
     lots = []
@@ -250,7 +250,7 @@ def layout():
     return {"lots": lots, "seed": 311, "crossings": [-156 + i * 184 for i in range(10)]}
 
 
-# 시점 eye에 맞춰 장면의 광원을 배치한다.
+# Places the scene lights for the viewpoint eye.
 def light(eye):
     scene.world = bpy.data.worlds.new("Evening")
     world = scene.world
@@ -347,7 +347,7 @@ def light(eye):
     graph.links.new(glow.outputs["Image"], graph.nodes.new("NodeGroupOutput").inputs[0])
 
 
-# 도시 자료 data를 바탕으로 도심의 건물과 도로를 만든다.
+# Builds the downtown buildings and roads from the city data.
 def downtown(data):
     r = Random(data["seed"])
     pick = r.choice
@@ -1030,7 +1030,7 @@ def downtown(data):
     flush("Trees")
 
 
-# Cinematic City의 vent_mushroom 단면을 회전시켜 옥상 배기구를 만든다.
+# Makes a rooftop vent by rotating the vent_mushroom cross-section from Cinematic City.
 def vent(x, y, z, steel, dark):
     radius, height = .45, .92
     box(dark, x, y, z, 3 * radius, 3 * radius, .025)
@@ -1045,7 +1045,7 @@ def vent(x, y, z, steel, dark):
             quad(steel, point(i,a), point(i+1,a), point(i+1,b), point(i,b))
 
 
-# Cinematic City의 IDM에서 앞차와 속도가 같을 때 가속도가 0이 되는 속도를 구한다.
+# From Cinematic City's IDM, finds the speed at which acceleration is 0 when moving as fast as the car ahead.
 def cruise(gap, limit):
     low, high = 0, limit
     for _ in range(18):

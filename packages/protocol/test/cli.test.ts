@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { CliBrowserCreate, CliTerminalSend, CliTicketCreate, CliTicketUpdate, parseTicketKey } from '../src/index.js'
 
-test('티켓 키는 PIT-n과 옛 KRL-n만 받고 대소문자를 가리지 않는다', () => {
+test('ticket keys accept only PIT-n and the old KRL-n, case-insensitively', () => {
   expect(parseTicketKey('PIT-12')).toBe(12)
   expect(parseTicketKey('pit-1')).toBe(1)
   expect(parseTicketKey('KRL-12')).toBe(12)
@@ -9,13 +9,13 @@ test('티켓 키는 PIT-n과 옛 KRL-n만 받고 대소문자를 가리지 않�
     expect(parseTicketKey(bad), bad).toBeUndefined()
 })
 
-test('브라우저 공간은 옛 티켓 키를 새 키로 고쳐 받는다', () => {
+test('a browser space accepts an old ticket key and corrects it to the new key', () => {
   expect(CliBrowserCreate.parse({ name: 'a', ticket: 'KRL-3' }).ticket).toBe('PIT-3')
   expect(CliBrowserCreate.parse({ name: 'a', ticket: 'PIT-3' }).ticket).toBe('PIT-3')
   expect(CliBrowserCreate.safeParse({ name: 'a', ticket: 'ENG-3' }).success).toBe(false)
 })
 
-test('명령은 제목·본문으로 만들고 상태·링크만 고친다', () => {
+test('the CLI creates with a title and body and edits only the status and link', () => {
   expect(CliTicketCreate.safeParse({ title: 'a', body: 'b' }).success).toBe(true)
   expect(CliTicketCreate.safeParse({ title: ' ' }).success).toBe(false)
   expect(CliTicketCreate.safeParse({ title: 'a', body: 'x'.repeat(8001) }).success).toBe(false)
@@ -26,7 +26,7 @@ test('명령은 제목·본문으로 만들고 상태·링크만 고친다', () 
   expect(CliTicketUpdate.safeParse({ status: 'review', title: 'x' }).success).toBe(false)
 })
 
-test('터미널 입력은 글과 Enter, 또는 Ctrl+C 하나다', () => {
+test('terminal input is text with Enter, or a single Ctrl+C', () => {
   const ok = (v: unknown) => CliTerminalSend.safeParse(v).success
   expect(ok({ text: 'ls', enter: true, interrupt: false })).toBe(true)
   expect(ok({ text: ' ', enter: false, interrupt: false })).toBe(true)

@@ -29,7 +29,7 @@ export default function Browser() {
   )
 }
 
-/** 서버의 설명은 개발자용이라 아는 코드를 우리말로 바꾼다. */
+/** The server's descriptions are for developers, so known codes become plain wording. */
 function failure(e: unknown): string {
   const code = e instanceof RequestFailed ? e.code : undefined
   if (code === 'request_gone' || code === 'space_closed' || code === 'elsewhere') return t('browser.fail.gone')
@@ -38,7 +38,7 @@ function failure(e: unknown): string {
   return t('browser.fail.other')
 }
 
-/** 페이지 대신 보일 까닭. 볼 수 있으면 없다. */
+/** The reason to show instead of the page. Absent when the page can be seen. */
 function whyHidden(state: SpaceDoing, page: BrowserPage | undefined): string | undefined {
   if (state === 'interrupted') return t('browser.page.interrupted')
   if (!page) return t('browser.page.none')
@@ -47,7 +47,7 @@ function whyHidden(state: SpaceDoing, page: BrowserPage | undefined): string | u
   return undefined
 }
 
-/** 에이전트가 마지막으로 누른 곳. 사람이 조작하는 동안에는 보이지 않는다. */
+/** Where the agent last pressed. Hidden while a person is in control. */
 function agentPoint(space: BrowserSpaceView, state: SpaceDoing, pageId: string | undefined): Point | undefined {
   const last = space.last
   if (state === 'mine' || state === 'elsewhere' || !last?.point || last.pageId !== pageId) return undefined
@@ -57,21 +57,21 @@ function agentPoint(space: BrowserSpaceView, state: SpaceDoing, pageId: string |
 type Api = ReturnType<typeof browser>
 type Run = (act: Promise<void> | undefined) => void
 
-/** 에이전트가 쓰는 브라우저를 보고, 이어받아 손가락과 자판으로 조작한 뒤 돌려준다. */
+/** Watches the browser an agent is using, takes over to control it with fingers and the keyboard, then hands it back. */
 function Space({ space }: { space: BrowserSpaceView }) {
   const { session, phase } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
   const api = useMemo(() => (c ? browser(fetch, c) : undefined), [c])
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardOpen()
-  /** 페이지에 글을 치는 중. 화면이 좁으므로 주소와 아래 단추를 접는다. */
+  /** Typing into the page. The screen is small, so the address and the buttons below collapse. */
   const [typing, setTyping] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const state = doing(space)
   const mine = state === 'mine'
 
-  // 목록이 바뀐 그 자리에서 볼 페이지를 정한다.
+  // Decide which page to show right where the list changes.
   const [track, setTrack] = useState<Track>({ seen: [] })
   const now = follow(track, space.pages, mine, space.last?.pageId)
   if (now !== track) setTrack(now)
@@ -127,7 +127,7 @@ function Space({ space }: { space: BrowserSpaceView }) {
             onReload={() => run(api?.reload(page.id))}
           />
         )}
-        {/* 글을 치는 동안에도 고른 것이 남게 접기만 한다. */}
+        {/* Only collapse it, so the choice survives while typing. */}
         <View style={typing && { display: 'none' }}>
           <Foot
             space={space}
@@ -145,7 +145,7 @@ function Space({ space }: { space: BrowserSpaceView }) {
   )
 }
 
-/** 페이지 위: 주소, 에이전트의 부탁, 페이지 고르기. */
+/** Above the page: address, the agent's request, and the page picker. */
 function Head({
   space,
   page,
@@ -168,7 +168,7 @@ function Head({
     <View style={{ paddingHorizontal: SIZES['space.4'], gap: SIZES['space.2'], paddingBottom: SIZES['space.2'] }}>
       {page && (
         <Address
-          // 돌려주면 쓰다 만 주소를 버리고 지금 주소를 보인다.
+          // After handing back, drop the half-typed address and show the current one.
           key={`${page.id} ${page.url} ${mine}`}
           page={page}
           editable={mine && !off}
@@ -203,7 +203,7 @@ function Head({
   )
 }
 
-/** 페이지 아래: 이어받기, 돌려주기, 끝내기. */
+/** Below the page: take over, hand back, end. */
 function Foot({
   space,
   state,
@@ -216,7 +216,7 @@ function Foot({
 }: {
   space: BrowserSpaceView
   state: SpaceDoing
-  /** 돌려줄 때 로그인을 저장할 수 있는 사이트. */
+  /** The sites whose sign-in can be saved when handing back. */
   site: string | undefined
   busy: boolean
   offline: boolean
@@ -224,7 +224,7 @@ function Foot({
   api: Api | undefined
   run: Run
 }) {
-  /** 돌려줄 때 로그인을 저장하기로 고른 사이트. */
+  /** The sites chosen to have their sign-in saved when handing back. */
   const [save, setSave] = useState<string>()
   const saving = site !== undefined && save === site
   const giveBack = () => {
@@ -243,7 +243,7 @@ function Foot({
   const talk = space.session
   const off = busy || offline
   const can = {
-    // 에이전트가 쓰는 공간을 폰에서 잘못 눌러 지우지 않게, 남은 공간에만 둔다.
+    // Shown only on leftover spaces, so a space an agent is using is not deleted by a wrong tap on the phone.
     finish: space.kept || state === 'interrupted',
     give: state === 'mine' && !space.kept,
     take: state !== 'mine' && state !== 'interrupted' && space.ask?.kind !== 'handoff',

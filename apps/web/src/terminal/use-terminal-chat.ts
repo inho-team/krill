@@ -77,7 +77,7 @@ function canSubmit(
 
 function useStopState(open: boolean, view: TerminalConversation | null) {
   const [stopState, setStopState] = useState<'pending' | 'waiting' | 'unknown'>()
-  // Esc 전달 확인과 실제 작업 종료는 구분한다. 불확실한 입력은 자동으로 반복하지 않는다.
+  // Tells confirmation that Esc was delivered apart from the work actually ending. Uncertain input is not repeated automatically.
   if (stopState && stopState !== 'pending' && (!open || view?.status !== 'working')) setStopState(undefined)
   useEffect(() => {
     if (stopState !== 'waiting') return
@@ -87,7 +87,7 @@ function useStopState(open: boolean, view: TerminalConversation | null) {
   return [stopState, setStopState] as const
 }
 
-/** 가려진 터미널은 계속 출력을 받는다. 대화 기록만 활성 탭에서 갱신한다. */
+/** A hidden terminal keeps receiving output. Only the conversation history updates just in the active tab. */
 export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean, offline: boolean) {
   const { hostId, terminalId } = pane
   const [target, setTarget] = useState<TerminalConversation | null>(null)
@@ -125,7 +125,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     delivery.settle(entries, keep, confirmed)
   }, [delivery, entries, keep, confirmed])
   const hold = same(target, memory.hold?.identity) ? memory.hold : undefined
-  // 탭을 바꾸거나 휴대폰에서 칸을 다시 열어도 최초 확인 기한을 유지한다.
+  // Keeps the original confirmation deadline even after switching tabs or reopening the pane on a phone.
   useEffect(() => {
     if (!hold) return
     const matched = delivery.sawSubmission(hold.id)
@@ -234,7 +234,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       }
       if (cursor && (cursor.source !== result.source || (result.beforeOffset ?? 0) >= cursor.beforeOffset))
         throw new Error()
-      // 주기적인 갱신에서는 이미 불러온 전체 기록을 다시 직렬화하지 않는다.
+      // Periodic updates do not serialize the whole loaded history again.
       const snapshot = cursor ? '' : JSON.stringify(result)
       if (cursor || live.current || recent !== snapshot) {
         recent = snapshot
@@ -249,7 +249,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       return true
     }
     const restoreTarget = (result: TerminalConversation | null) => {
-      // 새로 열린 칸이면 서버가 확인한 같은 실행의 초안과 보기만 이어 간다.
+      // For a newly opened pane, carries over only the draft and view of the same run confirmed by the server.
       if (result && pane.chat && !same(result, pane.chat)) store.setPaneChat({ hostId, terminalId }, undefined)
       const saved = same(result, memory.draft?.identity) ? memory.draft : undefined
       setTarget(result)
@@ -274,7 +274,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       )
     const needsRead = () => !document.hidden && (cursor || !live.current || Date.now() - checked >= 15000)
     const poll = async () => {
-      // 다른 칸을 보는 동안 보낸 요청이 끝나야 초안을 다시 열 수 있다.
+      // The draft can be reopened only after a request sent while viewing another pane has finished.
       if (!open && memory.pending) {
         await memory.pending
         if (cancelled) return
@@ -372,7 +372,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     setFailed(false)
     const finish = modelChange ? observeModel(() => store.setPaneChat(requestPane, undefined)) : undefined
     const accept = () => {
-      // TUI가 직접 처리한 명령은 대화에 남지 않을 수 있다.
+      // Commands handled directly by the TUI may not remain in the conversation.
       if (command) {
         memory.rememberCommand(target, text.trim(), sentAt, after?.id)
         if (token === '/clear') memory.delivery.clear(target)

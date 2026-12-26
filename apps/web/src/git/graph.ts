@@ -1,12 +1,12 @@
-/** 커밋 그래프 한 행. lane은 점의 레인, down은 다음 행으로 내려가는 선(레인 → 레인). */
+/** One row of the commit graph. lane is the dot's lane; down is the lines going to the next row (lane → lane). */
 export type GraphRow = { lane: number; down: { from: number; to: number }[] }
 
-/** 시안 4.4절: 레인은 4개(x 8·21·34·47). 넘치는 가지는 마지막 레인에 접어 그린다. */
+/** Mockup section 4.4: 4 lanes (x 8, 21, 34, 47). Extra branches are folded into the last lane. */
 export const MAX_LANES = 4
 
 /**
- * 위(최신)에서 아래로 커밋을 놓는다. 각 레인은 다음에 올 커밋 id를 기다린다.
- * 첫 부모가 이미 더 오른쪽 레인에서 기다리면 그 레인을 이 커밋 레인으로 끌어와 왼쪽 레인이 이어지게 한다.
+ * Places commits from the top (newest) down. Each lane waits for the next commit id.
+ * If the first parent is already awaited in a lane further right, that lane is pulled into this commit's lane so the left lane continues.
  */
 export function layoutGraph(commits: readonly { id: string; parents: readonly string[] }[]): GraphRow[] {
   let lanes: (string | null)[] = []
@@ -20,7 +20,7 @@ export function layoutGraph(commits: readonly { id: string; parents: readonly st
     if (lane === -1) lane = free(lanes)
     const before = [...lanes]
     before[lane] = c.id
-    // 같은 커밋을 기다리던 다른 레인은 여기서 끝난다.
+    // Other lanes waiting for the same commit end here.
     const next = before.map((v, j) => (v === c.id && j !== lane ? null : v))
     next[lane] = null
     const [first, ...rest] = c.parents

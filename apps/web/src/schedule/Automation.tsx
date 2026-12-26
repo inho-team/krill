@@ -6,7 +6,7 @@ import {
   type Workflow,
   type WorkflowRun,
 } from '@pitter/protocol'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, reviewReply, serverText } from '../i18n/index.js'
 import { Select } from '../theme/pick.js'
 
 export function Automation({
@@ -97,10 +97,10 @@ export function Automation({
           {history.map((r) => (
             <p key={r.id}>
               {new Date(r.startedAt).toLocaleString(lang, { timeZone: zone })} ·{' '}
-              {t(r.status === 'canceled' ? 'wf.run.canceled' : `wf.step.${r.status}`)} {r.error}
+              {t(r.status === 'canceled' ? 'wf.run.canceled' : `wf.step.${r.status}`)} {serverText(r.error)}
               {r.replies?.map((reply, i) => (
                 <span style={{ display: 'block', whiteSpace: 'pre-wrap' }} key={i}>
-                  <b>{reply.name}</b> {reply.text}
+                  <b>{reply.name}</b> {reviewReply(reply.text)}
                 </span>
               ))}
             </p>

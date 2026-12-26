@@ -39,7 +39,7 @@ impl Spec {
                     || !unit(y + h) =>
             {
                 errors.push(
-                    "focus_region의 타원은 사진 좌표 0–1 안에 있어야 하며 w와 h가 양수여야 합니다"
+                    "the ellipse of focus_region must lie within photo coordinates 0–1, with positive w and h"
                         .into(),
                 );
             }
@@ -47,13 +47,14 @@ impl Spec {
                 if points.len() < 3 || points.iter().flatten().any(|&v| !unit(v)) =>
             {
                 errors.push(
-                    "focus_region.points에는 사진 좌표 0–1의 점이 세 개 이상 있어야 합니다".into(),
+                    "focus_region.points needs at least three points in photo coordinates 0–1"
+                        .into(),
                 );
             }
             _ => {}
         }
         if !unit(self.dim) {
-            errors.push("focus_region.dim은 0–1이어야 합니다".into());
+            errors.push("focus_region.dim must be between 0 and 1".into());
         }
         errors
     }
@@ -64,7 +65,7 @@ impl Spec {
         if let (Some(at), Some(until)) = (at, until)
             && until <= at
         {
-            return Err("focus_region.until은 at보다 늦어야 합니다".into());
+            return Err("focus_region.until must be later than at".into());
         }
         Ok(Ready {
             shape: self.shape,

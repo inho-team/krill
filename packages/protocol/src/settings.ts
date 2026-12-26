@@ -80,7 +80,7 @@ const Fields = {
   terminalSize: z.number().int().min(8).max(32),
 }
 
-/** Pitter 설정(서버에 저장해 로컬 화면과 폰이 함께 쓴다). 언어는 기기마다 따로 둔다. */
+/** Pitter settings (saved on the server and shared by the local screen and the phone). The language is kept per device. */
 export const PitterSettings = z.object({ ...Fields, notify: Notify, usage: Usage })
 export type PitterSettings = z.infer<typeof PitterSettings>
 
@@ -114,14 +114,14 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   usage: { alert80: true, handoff: true, stopAt50: false },
 }
 
-/** 설정 일부 바꾸기. 묶음(notify·usage)도 일부만 보낼 수 있다. */
+/** Changes part of the settings. Groups (notify, usage) can be sent partially too. */
 export const SettingsPatch = z
   .object({ ...Fields, notify: Notify.partial().strict(), usage: Usage.partial().strict() })
   .partial()
   .strict()
 export type SettingsPatch = z.infer<typeof SettingsPatch>
 
-/** 저장된 값(옛 형식일 수 있음)이나 PATCH를 base에 합친다. 틀리거나 모르는 값은 버린다. */
+/** Merges a stored value (possibly in an old format) or a PATCH into base. Wrong or unknown values are dropped. */
 export function mergeSettings(base: PitterSettings, input: unknown): PitterSettings {
   if (!input || typeof input !== 'object') return base
   const src = { ...(input as Record<string, unknown>) }
@@ -157,13 +157,13 @@ export function mergeSettings(base: PitterSettings, input: unknown): PitterSetti
   }
 }
 
-/** 저장된 설정을 읽는다. 옛 형식이어도 기본값과 합치고, 스킨과 따로 고르던 강조색은 버린다. */
+/** Reads the saved settings. Old formats are merged with the defaults, and an accent color chosen separately from the skin is dropped. */
 export function readStoredSettings(stored: unknown): PitterSettings {
   if (!stored || typeof stored !== 'object') return DEFAULT_SETTINGS
   return mergeSettings(DEFAULT_SETTINGS, { ...stored, skin: storedSkin('skin' in stored ? stored.skin : undefined) })
 }
 
-/** 엔진 사용량 한 창. resetText는 orca가 만든 사람용 문구(예: `Thu 8:00 AM`). */
+/** One window of engine usage. resetText is human-readable text made by orca (for example `Thu 8:00 AM`). */
 export type UsageWindow = {
   kind: 'session' | 'weekly' | 'monthly'
   usedPercent: number
@@ -171,7 +171,7 @@ export type UsageWindow = {
   resetText?: string
 }
 
-/** 한 기기에서 로그인한 엔진의 사용량. 계정 이메일 같은 개인 정보는 싣지 않는다. */
+/** Usage of the engines logged in on one device. Personal information such as the account email is not carried. */
 export type EngineUsage = {
   engine: 'claude' | 'codex' | 'antigravity' | 'gemini'
   status: 'ok' | 'unavailable' | 'error'

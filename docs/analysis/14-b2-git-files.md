@@ -1,64 +1,64 @@
-# B2 Git·Files 패널 점검 결과
+# B2 Git and Files panel check results
 
-- 날짜: 2026-12-19
-- 계획: [2026-12-19-krill-b2-git-files.md](../superpowers/plans/2026-12-19-krill-b2-git-files.md)
-- 브랜치: `b2-git-files`
+- Date: 2026-12-19
+- Plan: [2026-12-19-krill-b2-git-files.md](../superpowers/plans/2026-12-19-krill-b2-git-files.md)
+- Branch: `b2-git-files`
 
-## 만든 것
+## What was built
 
-- **Git 패널**(시안 4.4절): 브랜치 버튼·메뉴(현재 ✓, `Local · ↑n`, `Remote`, `+ New branch`), `↓ Pull n`·`↑ Push n`, Fetch 칩과 `✓ 결과` 줄, 커밋 그래프(레인 4개, 병합 고리, head·local·remote·tag·Not pushed 칩), 선택 커밋 카드(Check out·Cherry-pick·Rebase here·Revert·Create branch), 변경 목록(체크박스로 stage·unstage, `Unstage all`), 커밋 메시지·설명, Commit·Commit & push.
-- **오른쪽 탭 배지**: Git 탭에 `변경 수 · ↑ahead`(`var(--redtext)`), 탭 오른쪽에 현재 브랜치(mono 11 green, 최대 150px).
-- **Files 패널**(4.0.5절): 폴더 먼저·이름순, `.git` 숨김, 폴더를 펼 때 읽기, 변경 파일 상태 글자(M·A).
-- **파일·diff 탭**: 가운데 새 탭 종류 `file`. 파일은 읽기 전용 내용(큰 파일은 앞부분 안내), 변경 파일은 줄 단위 diff(바이너리·너무 큰 파일 안내). 같은 파일은 탭 하나.
-- **모바일 Changes**(5.7절): Spaces 머리 Git 버튼(배지) → Changes 화면(그래프 행 h36, 파일 카드 `+n`, 커밋 메시지, Commit). 고른 워크트리가 없으면 워크트리 목록에서 고른다.
-- **서버 REST**: `GET /api/v1/hosts/:id/git/{status,history,branches,diff}`, `POST …/git/action`, `GET …/files/{list,read}`. 워크트리 id는 `::`·`/`·공백이 섞여 쿼리로 받는다. 폰(기기 쿠키)도 git 동작을 쓸 수 있다(기기 추가·삭제만 막는다).
-- **orca 감싸기**: `orcaGit`·`orcaFiles`(`packages/orca-client`). 모르는 상태 값·응답 모양은 메서드 이름을 담은 오류. `git.history`의 작성자 이름·이메일은 krill 형식에 넣지 않는다.
+- **Git panel** (mockup section 4.4): branch button and menu (✓ on the current one, `Local · ↑n`, `Remote`, `+ New branch`), `↓ Pull n` and `↑ Push n`, a Fetch chip and a `✓ result` line, the commit graph (4 lanes, merge rings, head, local, remote, tag and Not pushed chips), a card for the selected commit (Check out, Cherry-pick, Rebase here, Revert, Create branch), the change list (checkboxes stage and unstage, `Unstage all`), commit message and description, Commit and Commit & push.
+- **Right tab badge**: the Git tab shows `changes · ↑ahead` (`var(--redtext)`), and the current branch appears at the right of the tabs (mono 11 green, 150px at most).
+- **Files panel** (section 4.0.5): folders first and sorted by name, `.git` hidden, folders read when expanded, status letters on changed files (M, A).
+- **File and diff tabs**: a new center tab kind, `file`. A file shows read-only content (with a notice when only the start of a large file is shown); a changed file shows a line diff (with notices for binary and very large files). The same file uses one tab.
+- **Mobile Changes** (section 5.7): Git button (badge) in the Spaces header → Changes screen (graph rows h36, file cards `+n`, commit message, Commit). If no worktree is selected, one is chosen from the worktree list.
+- **Server REST**: `GET /api/v1/hosts/:id/git/{status,history,branches,diff}`, `POST …/git/action`, `GET …/files/{list,read}`. Worktree ids mix `::`, `/` and spaces, so they are passed in the query. Phones (device cookie) can use git actions too (only adding and deleting devices is blocked).
+- **orca wrappers**: `orcaGit` and `orcaFiles` (`packages/orca-client`). Unknown status values or response shapes raise an error that names the method. The author name and email from `git.history` are not put in the krill format.
 
-## orca에 없어 비활성으로 둔 것
+## Disabled because orca lacks it
 
-| 시안 요소 | 이유 |
+| Mockup element | Reason |
 | --- | --- |
-| Stash, Pop stash, Merge…, Rebase…(칩), Tag, Reset…, Amend last commit | orca RPC가 없다(`git.*` 목록 기준). 툴팁 `Not available in orca yet` |
-| Create PR | 실제 원격에 PR을 만드는 바깥 작업. `hostedReview.create`로 다음 묶음에서 |
-| Files 새 파일 버튼 | `files.createFile`·`files.write`가 `expectedExecutionHostId` 없이 "Remote file changes require a newer Orca client"로 거절 |
+| Stash, Pop stash, Merge…, Rebase… (chip), Tag, Reset…, Amend last commit | orca has no RPC for them (according to the `git.*` list). Tooltip `Not available in orca yet` |
+| Create PR | An outward-facing action that creates a PR on a real remote. Next bundle, with `hostedReview.create` |
+| New file button in Files | `files.createFile` and `files.write` without `expectedExecutionHostId` are rejected with "Remote file changes require a newer Orca client" |
 
-## 시험
+## Tests
 
-| 시험 | 결과 |
+| Test | Result |
 | --- | --- |
-| `pnpm check`(타입·lint·형식·단위) | 통과(orca-client 58, server 73, web 92 등) |
-| 적합성 `KRILL_CONFORMANCE_HOST=<기기> pnpm --filter @krill/orca-client conformance git` | 맥북·맥미니·파일서버(Windows) 통과. 한글·공백·`#` 경로, stage·unstage·commit·history·branches·createBranch·switch 거절·revert |
-| e2e `KRILL_E2E_HOST=<기기> [KRILL_E2E_WINDOWS=1] pnpm --filter @krill/web e2e git` | 세 기기 통과(파일 만들기 → 체크로 stage → 커밋 → 그래프 첫 행 → Files에서 열기) |
-| e2e mock `pnpm --filter @krill/web e2e` | 8 통과(git-mock: 브랜치 h28, 커밋 행 h32·모바일 h36, ref 칩 문구, mono 글꼴) |
+| `pnpm check` (types, lint, format, unit) | Passed (orca-client 58, server 73, web 92 and others) |
+| Conformance `KRILL_CONFORMANCE_HOST=<device> pnpm --filter @krill/orca-client conformance git` | Passed on the local Mac, the remote Mac and the Windows host. Paths with Korean, spaces and `#`; stage, unstage, commit, history, branches, createBranch, rejected switch, revert |
+| e2e `KRILL_E2E_HOST=<device> [KRILL_E2E_WINDOWS=1] pnpm --filter @krill/web e2e git` | Passed on three devices (create a file → stage with the checkbox → commit → first graph row → open from Files) |
+| e2e mock `pnpm --filter @krill/web e2e` | 8 passed (git-mock: branch h28, commit row h32 and h36 on mobile, ref chip text, mono font) |
 
-## 시안 대조
+## Mockup comparison
 
-Playwright로 mock 화면(1440×900, 390×844)을 찍어 4.4·5.7절과 비교했다(캡처는 커밋하지 않음). 고친 것:
+The mock screens (1440×900, 390×844) were captured with Playwright and compared with sections 4.4 and 5.7 (captures are not committed). Fixed:
 
-- `.kr button { font: inherit }`가 `.mono`보다 앞서 mono 버튼(파일 행 등)이 비례 글꼴로 보였다 → `.kr .mono`로 올렸다.
-- 모바일 커밋 행이 비활성 버튼이라 흐렸다 → 고를 수 없는 행은 `div`.
+- `.kr button { font: inherit }` won over `.mono`, so mono buttons (file rows and so on) appeared in a proportional font → raised to `.kr .mono`.
+- Mobile commit rows were disabled buttons and looked dimmed → rows that cannot be selected are now `div`.
 - `1 hours` → `1 hour`.
 
-남은 차이: 그래프 레인 색은 레인 순서대로(맨 위 커밋이 레인 0 파랑), 시안은 main을 레인 0, 현재 브랜치를 레인 1로 둔다. head 칩은 시안처럼 초록이다.
+Remaining difference: graph lane colors follow lane order (the top commit is lane 0, blue), while the mockup puts main in lane 0 and the current branch in lane 1. The head chip is green as in the mockup.
 
-## 결정
+## Decisions
 
-- 상태는 화면 폴링(5초, 고른 워크트리, 보일 때)과 동작 직후 다시 읽기. 서버 푸시는 쓰지 않는다.
-- 모바일 Commit은 체크박스가 없어 보이는 변경을 모두 올린 뒤 커밋한다.
-- Create branch 칩은 이름을 묻지 않고 `branch-<짧은 해시>`로 만든다.
-- `All branches ▾`는 표시만 한다(항상 모든 브랜치).
+- Status comes from polling by the screen (every 5 seconds, for the selected worktree, while visible) and from reading again right after an action. Server push is not used.
+- Mobile Commit has no checkboxes, so it stages all visible changes before committing.
+- The Create branch chip does not ask for a name and creates `branch-<short hash>`.
+- `All branches ▾` is display only (always all branches).
 
-## 최종 리뷰 반영
+## Final review changes
 
-Opus 리뷰(Critical 0, Important 6)를 고쳤다. 각 항목은 실패하는 시험을 먼저 쓰고 고쳤다.
+The findings of the Opus review (Critical 0, Important 6) were fixed. For each, a failing test was written first.
 
-- 워크트리를 바꾸면 Git 패널·모바일 Changes의 커밋 메시지·결과 줄을 새로 시작한다(다른 워크트리에 앞 메시지로 커밋하던 문제).
-- 같은 워크트리에서 늦게 온 폴링 답이 동작 뒤 상태를 덮지 않는다. 앞 폴링이 안 끝났거나 창이 가려져 있으면 건너뛴다.
-- 폴링 오류는 같은 오류가 이어지는 동안 한 번만 알린다.
-- 폴링은 `git.status` 하나만 읽고, 커밋 목록·브랜치는 브랜치·HEAD·ahead·behind·진행 작업이 바뀌었거나 동작을 한 뒤에만 다시 읽는다.
-- Files 트리는 워크트리마다 새로 만들고, 변경 목록이 바뀌면 루트와 펼친 폴더를 다시 읽는다.
-- 풀지 않은 충돌(`conflictStatus: unresolved`)이 있으면 Commit을 막고 안내한다. 충돌·빈 커밋 결과는 경고 색 `!`로 보인다.
-- 바이너리 파일을 열면 orca `binary_file` 거절 대신 안내 문구를 보인다.
-- React StrictMode 이중 effect 때문에 처음부터 워크트리가 있는 화면(모바일 Changes)이 상태를 못 읽던 문제를 고쳤다.
+- Switching worktrees resets the commit message and result line in the Git panel and mobile Changes (before, you could commit to another worktree with the earlier message).
+- Within the same worktree, a late polling answer does not overwrite the state after an action. Polling is skipped if the previous poll has not finished or the window is hidden.
+- A polling error is reported only once while the same error continues.
+- Polling reads only `git.status`; the commit list and branches are read again only when the branch, HEAD, ahead, behind or an operation in progress changed, or after an action.
+- The Files tree is created anew for each worktree, and when the change list changes, the root and expanded folders are read again.
+- With unresolved conflicts (`conflictStatus: unresolved`), Commit is blocked with a notice. Conflict and empty commit results are shown with `!` in the warning color.
+- Opening a binary file shows a notice instead of the orca `binary_file` rejection.
+- Because of the double effect in React StrictMode, a screen that had a worktree from the start (mobile Changes) could not read the status; this was fixed.
 
-미룬 작은 항목: Not pushed 칩 기준(맨 위 ahead개), diff 재계산 memo, `landed-with-warning` 문구, Commit & push의 push만 실패한 경우 표시, history `limit` 검사, 일부만 stage한 파일 중복 집계.
+Minor items deferred: the rule for the Not pushed chip (the top `ahead` commits), a memo for recomputing diffs, `landed-with-warning` text, showing when only the push of Commit & push failed, validation of the history `limit`, double counting of partly staged files.

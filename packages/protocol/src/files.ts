@@ -1,26 +1,26 @@
 import * as z from 'zod'
 
 export type FileEntry = { name: string; dir: boolean; link: boolean }
-/** binary면 내용 없이 바이너리 파일임만 알린다. */
+/** With binary, only reports that it is a binary file, without contents. */
 export type FileContent = {
   path: string
   content: string
   truncated: boolean
   size: number
   binary?: boolean
-  /** 고칠 수 있는 파일에만 있다. 저장할 때 그대로 돌려주면 그 사이 바뀐 파일을 덮어쓰지 않는다. */
+  /** Only on files that can be edited. Returned as is when saving, so that a file changed in the meantime is not overwritten. */
   version?: string
-  /** 글이 온전한데도 고칠 수 없는 이유. encoding: UTF-8이 아니다. update: 그 기기의 orca가 조건부 저장을 모른다. */
+  /** Why it cannot be edited although the text is intact. encoding: not UTF-8. update: orca on that device does not know conditional saving. */
   locked?: 'encoding' | 'update'
 }
 
 /**
- * 글 파일의 한 쪽. 줄이 끝나는 곳에서 자른다. next가 있으면 그 바이트부터 더 읽는다.
- * binary면 글이 아니어서 내용이 없다.
+ * One page of a text file, cut at the end of a line. With next, reading continues from that byte.
+ * With binary, it is not text, so there are no contents.
  */
 export type TextPage = { content: string; size: number; next?: number; binary?: true }
 
-/** 워크트리 안의 상대 경로. 밖으로 나가는 경로와 git이 쓰는 폴더는 받지 않는다. */
+/** Relative path inside the worktree. Paths that lead outside and folders used by git are not accepted. */
 export const FilePath = z
   .string()
   .max(4096)
@@ -32,7 +32,7 @@ export const FilePath = z
       parts.every((p) => p !== '' && p !== '.' && p !== '..') &&
       parts[0]!.toLowerCase() !== '.git'
     )
-  }, '워크트리 안의 상대 경로가 아니다.')
+  }, 'Not a relative path inside the worktree.')
 
 export const WriteFileRequest = z
   .object({
@@ -40,7 +40,7 @@ export const WriteFileRequest = z
     path: FilePath,
     content: z.string().max(2_000_000),
     version: z.string().min(1).max(64),
-    /** 그 사이 지워진 파일이면 다시 만든다. */
+    /** If the file was deleted in the meantime, creates it again. */
     recreate: z.literal(true).optional(),
   })
   .strict()
@@ -48,25 +48,25 @@ export const FormatFileRequest = WriteFileRequest.pick({ worktree: true, path: t
 export type FormatFileRequest = z.infer<typeof FormatFileRequest>
 export type FormatFileResult = { kind: 'skipped' } | { kind: 'formatted'; text: string }
 export type WriteFileRequest = z.infer<typeof WriteFileRequest>
-/** conflict면 저장하지 않았다. */
+/** With conflict, it was not saved. */
 export type WriteFileResult =
   { state: 'saved'; version: string } | { state: 'conflict'; reason: 'changed' | 'missing' | 'not-utf8' }
 
 const worktree = z.string().min(1)
-/** 빈 파일을 만든다. 없는 폴더는 함께 만들고, 이미 있으면 거절한다. */
+/** Creates an empty file. Missing folders are created too, and it is refused if the file already exists. */
 export const CreateFileRequest = z.object({ worktree, path: FilePath }).strict()
 export type CreateFileRequest = z.infer<typeof CreateFileRequest>
-/** 파일이나 폴더의 경로를 바꾼다. 이미 있는 곳으로는 옮기지 않는다. */
+/** Changes the path of a file or folder. Does not move to a place that already exists. */
 export const RenameFileRequest = z.object({ worktree, from: FilePath, to: FilePath }).strict()
 export type RenameFileRequest = z.infer<typeof RenameFileRequest>
-/** 휴지통을 거치지 않고 지운다. folder가 false면 폴더는 지우지 않는다. */
+/** Deletes without going through the trash. With folder false, folders are not deleted. */
 export const DeleteFileRequest = z.object({ worktree, path: FilePath, folder: z.boolean() }).strict()
 export type DeleteFileRequest = z.infer<typeof DeleteFileRequest>
 
-/** exists면 그 이름이 이미 있어 아무것도 바꾸지 않았다. */
+/** With exists, the name already exists and nothing was changed. */
 export type ChangeFileResult = { state: 'done' | 'exists' }
 
-/** 이름으로 찾은 파일(가까운 순). */
+/** Files found by name (closest first). */
 export type FoundFiles = { files: { path: string; binary: boolean }[]; truncated: boolean }
 export const SearchTextRequest = z
   .object({
@@ -78,9 +78,9 @@ export const SearchTextRequest = z
   })
   .strict()
 export type SearchTextRequest = z.infer<typeof SearchTextRequest>
-/** 맞은 줄. 긴 줄은 맞은 곳 둘레만 온다. */
+/** The matching line. For a long line, only the part around the match. */
 export type TextMatch = { line: number; before: string; match: string; after: string }
-/** truncated면 결과가 더 있다. badPattern이면 정규식이 틀려 찾지 않았다. */
+/** With truncated, there are more results. With badPattern, the regular expression is wrong and nothing was searched. */
 export type FoundText = {
   files: { path: string; matches: TextMatch[] }[]
   total: number

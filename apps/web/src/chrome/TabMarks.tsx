@@ -9,10 +9,10 @@ export function dotColor(status: AgentStatus | undefined): string | undefined {
   return undefined
 }
 
-/** 탭 이름 뒤의 표시: 고른 색, 에이전트 상태나 벨, 저장하지 않음, 나눈 칸 수. */
+/** Marks after the tab name: chosen color, agent state or bell, unsaved, number of split panes. */
 export function TabMarks(p: {
   tab: Tab
-  /** SSH 탭이면 그 연결. */
+  /** For an SSH tab, its connection. */
   server?: Connection | undefined
   status: AgentStatus | undefined
   bell: boolean | undefined

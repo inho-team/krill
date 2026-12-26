@@ -11,7 +11,7 @@ import { SftpFiles } from './sftp-files.js'
 export type SshAuth =
   | { kind: 'password'; password: string }
   | { kind: 'key'; privateKey: string; passphrase?: string }
-  /** ssh-agent의 소켓 경로. */
+  /** Socket path of ssh-agent. */
   | { kind: 'agent'; socket: string }
   | { kind: 'keyboard' }
 
@@ -20,30 +20,30 @@ export type SshTarget = {
   port: number
   user: string
   auth: SshAuth
-  /** 사용자가 받아 둔 호스트 키. 없거나 다르면 붙지 않는다. */
+  /** The host key the user has accepted. If it is missing or different, do not connect. */
   trusted?: HostKey
 }
 
 export type SshPrompt = { prompt: string; echo: boolean }
 
 export type SshOptions = {
-  /** 붙을 때까지 기다리는 시간. 묻는 말에 사람이 답하는 인증은 더 길게 준다. */
+  /** How long to wait for the connection. Allow more for authentication where a person answers prompts. */
   readyTimeoutMs?: number
-  /** 살아 있는지 묻는 간격과, 답이 없어도 참는 횟수. */
+  /** Keepalive interval, and how many missed replies to tolerate. */
   keepaliveMs?: number
   keepaliveMisses?: number
-  /** 서버가 묻는 말에 답한다(keyboard 인증). */
+  /** Answers the server's prompts (keyboard authentication). */
   answer?(prompts: SshPrompt[]): Promise<string[]>
-  /** 이미 열린 길(다른 SSH 연결의 터널) 위에서 붙는다. */
+  /** Connects over an already open path (a tunnel of another SSH connection). */
   sock?: Duplex
 }
 
-/** 붙지 못했거나 끊긴 이유. 글에는 비밀값을 넣지 않는다. */
+/** Why it could not connect or was disconnected. The message never contains secrets. */
 export class SshFailure extends Error {
   constructor(
     readonly code: ConnectionFailure,
     message: string,
-    /** code가 host_key일 때 서버가 내민 키와 받아 둔 키. */
+    /** When code is host_key: the key the server presented and the accepted key. */
     readonly hostKey?: { seen: HostKey; previous?: HostKey },
     options?: ErrorOptions,
   ) {
@@ -55,15 +55,15 @@ export class SshFailure extends Error {
 export type ShellExit = { code?: number; signal?: string }
 type ShellEvents = { data: [text: string]; exit: [exit: ShellExit]; newListener: [name: string | symbol] }
 
-/** 서버의 셸 하나(SSH 채널 하나). PTY는 서버가 연다. */
+/** One shell on the server (one SSH channel). The server opens the PTY. */
 export class SshShell extends EventEmitter<ShellEvents> {
   private ended = false
-  /** 듣는 곳이 붙기 전에 온 출력. 셸을 열자마자 오는 인사말을 잃지 않는다. */
+  /** Output that arrived before a listener was attached. Keeps the greeting that comes as soon as the shell opens. */
   private early: string[] | undefined = []
 
   constructor(private readonly channel: ClientChannel) {
     super()
-    // 한글 한 글자가 두 조각으로 나뉘어 와도 깨지지 않게 모아 푼다.
+    // Decode with a buffer so that a Korean character split across two chunks does not break.
     const out = new StringDecoder('utf8')
     const say = (text: string) => {
       if (text === '') return
@@ -73,7 +73,7 @@ export class SshShell extends EventEmitter<ShellEvents> {
     const push = (chunk: Buffer) => say(out.write(chunk))
     this.on('newListener', (name) => {
       if (name !== 'data' || !this.early) return
-      // 듣는 곳이 등록된 다음에 모아 둔 것을 준다.
+      // Deliver what was buffered after the listener is registered.
       queueMicrotask(() => {
         const held = this.early
         this.early = undefined
@@ -106,7 +106,7 @@ export class SshShell extends EventEmitter<ShellEvents> {
     if (!this.ended) this.channel.setWindow(rows, cols, 0, 0)
   }
 
-  /** 받는 쪽이 밀리면 서버가 더 보내지 않게 한다. */
+  /** When the receiver falls behind, keeps the server from sending more. */
   pause(): void {
     if (this.ended) return
     this.channel.pause()
@@ -125,7 +125,7 @@ export class SshShell extends EventEmitter<ShellEvents> {
 }
 
 const READY_MS = 20_000
-/** 일회용 코드를 찾아 입력하는 시간. */
+/** Time to find and type a one-time code. */
 const READY_ASKING_MS = 120_000
 const KEEPALIVE_MS = 15_000
 const KEEPALIVE_MISSES = 3
@@ -133,13 +133,13 @@ const KEEPALIVE_MISSES = 3
 type LinkEvents = { state: [state: ConnectionState, failure: SshFailure | undefined] }
 
 /**
- * SSH 연결 하나. 셸 여러 개가 이 연결을 함께 쓴다.
- * 끊기면 알리기만 한다. 다시 붙어도 서버의 셸은 돌아오지 않으므로 스스로 다시 붙지 않는다.
+ * One SSH connection. Several shells share it.
+ * It only reports a disconnect. The shells on the server do not come back after reconnecting, so it never reconnects by itself.
  */
 export class SshLink extends EventEmitter<LinkEvents> {
   private current: ConnectionState = 'closed'
   private client: Client | undefined
-  /** 붙는 중에 끊으면 기다리던 요청을 끝낸다. */
+  /** If disconnected while connecting, ends the pending request. */
   private abort: (() => void) | undefined
 
   constructor(
@@ -153,9 +153,9 @@ export class SshLink extends EventEmitter<LinkEvents> {
     return this.current
   }
 
-  /** 붙는다. 실패하면 SshFailure로 거절한다. */
+  /** Connects. On failure, rejects with SshFailure. */
   connect(): Promise<void> {
-    if (this.current === 'connecting' || this.current === 'open') throw new Error('이미 붙었거나 붙는 중이다')
+    if (this.current === 'connecting' || this.current === 'open') throw new Error('Already connected or connecting')
     const { target, options } = this
     const client = new ssh2.Client()
     this.client = client
@@ -178,7 +178,7 @@ export class SshLink extends EventEmitter<LinkEvents> {
         if (done) return
         done = true
         this.set('closed')
-        if (!opened) reject(new SshFailure('lost', '붙기 전에 끊었다'))
+        if (!opened) reject(new SshFailure('lost', 'Disconnected before connecting'))
       }
       client.on('ready', () => {
         opened = true
@@ -191,13 +191,13 @@ export class SshLink extends EventEmitter<LinkEvents> {
       })
       client.on('close', () => {
         if (done) return
-        // 우리가 끊었다.
+        // We disconnected.
         if (this.client !== client) return this.abort?.()
-        fail(opened ? lost() : new SshFailure('network', '서버가 연결을 닫았다'))
+        fail(opened ? lost() : new SshFailure('network', 'The server closed the connection'))
       })
       client.on('keyboard-interactive', (_name, _instructions, _lang, prompts, finish) => {
         const asked = prompts.map((p) => ({ prompt: p.prompt, echo: p.echo === true }))
-        // 비밀번호를 이 방식으로만 받는 서버가 있다. 가리고 묻는 말 하나에만 비밀번호로 답한다.
+        // Some servers accept a password only this way. Answer with the password only for a single hidden prompt.
         if (target.auth.kind === 'password')
           return finish(asked.length === 1 && !asked[0]!.echo ? [target.auth.password] : [])
         if (!options.answer) return finish([])
@@ -220,7 +220,7 @@ export class SshLink extends EventEmitter<LinkEvents> {
             return false
           }
           if (target.trusted && sameHostKey(target.trusted, seen)) return true
-          // 인증을 시작하기 전에 멈춘다. 모르는 서버에 비밀번호를 보내지 않는다.
+          // Stop before authentication starts. Never send a password to an unknown server.
           hostKey = { seen, ...(target.trusted ? { previous: target.trusted } : {}) }
           return false
         },
@@ -230,55 +230,61 @@ export class SshLink extends EventEmitter<LinkEvents> {
       try {
         client.connect(config)
       } catch (e) {
-        // ssh2는 개인 키를 읽지 못하면 여기서 던진다.
-        fail(new SshFailure('key', '개인 키를 읽지 못했다. 형식과 암호를 확인한다', undefined, { cause: e }))
+        // ssh2 throws here if it cannot read the private key.
+        fail(
+          new SshFailure('key', 'Could not read the private key. Check its format and passphrase', undefined, {
+            cause: e,
+          }),
+        )
       }
     })
   }
 
-  /** 셸을 연다. 한 연결에서 여러 번 열 수 있다. */
+  /** Opens a shell. Can be called several times on one connection. */
   openShell(size: { cols: number; rows: number }, term = 'xterm-256color'): Promise<SshShell> {
     const client = this.client
-    if (!client || this.current !== 'open') return Promise.reject(new SshFailure('lost', '연결이 열려 있지 않다'))
+    if (!client || this.current !== 'open') return Promise.reject(new SshFailure('lost', 'The connection is not open'))
     return new Promise((resolve, reject) => {
       client.shell({ term, cols: size.cols, rows: size.rows }, (e, channel) => {
-        if (e) reject(new SshFailure('network', '서버가 셸을 열어 주지 않았다', undefined, { cause: e }))
+        if (e) reject(new SshFailure('network', 'The server did not open a shell', undefined, { cause: e }))
         else resolve(new SshShell(channel))
       })
     })
   }
 
-  /** 파일용 채널을 연다. 셸과 같은 연결을 쓴다. */
+  /** Opens a channel for files. Uses the same connection as the shells. */
   openFiles(): Promise<RemoteFiles> {
     const client = this.client
-    if (!client || this.current !== 'open') return Promise.reject(new SshFailure('lost', '연결이 열려 있지 않다'))
+    if (!client || this.current !== 'open') return Promise.reject(new SshFailure('lost', 'The connection is not open'))
     return new Promise((resolve, reject) => {
       client.sftp((e, sftp) => {
-        if (e) reject(new SshFailure('network', '서버가 파일 기능(SFTP)을 열어 주지 않았다', undefined, { cause: e }))
+        if (e)
+          reject(new SshFailure('network', 'The server did not open the file feature (SFTP)', undefined, { cause: e }))
         else resolve(new SftpFiles(sftp))
       })
     })
   }
 
-  /** 이 서버를 거쳐 다른 서버로 가는 길. 다른 SshLink의 sock으로 넘긴다. */
+  /** A path through this server to another server. Pass it as the sock of another SshLink. */
   openTunnel(host: string, port: number): Promise<Duplex> {
     const client = this.client
-    if (!client || this.current !== 'open') return Promise.reject(new SshFailure('lost', '연결이 열려 있지 않다'))
+    if (!client || this.current !== 'open') return Promise.reject(new SshFailure('lost', 'The connection is not open'))
     return new Promise((resolve, reject) => {
       client.forwardOut('127.0.0.1', 0, host, port, (e, channel) => {
-        if (e) reject(new SshFailure('network', '거쳐 가는 서버가 길을 열어 주지 않았다', undefined, { cause: e }))
+        if (e)
+          reject(new SshFailure('network', 'The intermediate server did not open the path', undefined, { cause: e }))
         else resolve(channel)
       })
     })
   }
 
-  /** 끊는다. 열린 셸도 함께 끝난다. */
+  /** Disconnects. Open shells end with it. */
   close(): void {
     const client = this.client
     if (!client) return
     this.client = undefined
     if (this.current === 'connecting') {
-      // 아직 소켓이 붙지 않았으면 닫힘 알림이 오지 않는다.
+      // If no socket is attached yet, no close event will come.
       client.destroy()
       this.abort?.()
     } else client.end()
@@ -291,7 +297,7 @@ export class SshLink extends EventEmitter<LinkEvents> {
   }
 }
 
-/** 암호로 잠근 개인 키인가. 읽지 못하는 키는 붙을 때 key 오류로 알린다. */
+/** Whether the private key is locked with a passphrase. An unreadable key is reported as a key error when connecting. */
 export function needsPassphrase(privateKey: string): boolean {
   const parsed = ssh2.utils.parseKey(privateKey)
   return parsed instanceof Error && /encrypted/i.test(parsed.message)
@@ -314,20 +320,23 @@ function authConfig(auth: SshAuth): ConnectConfig {
 }
 
 const hostKeyMessage = (k: { previous?: HostKey }) =>
-  k.previous ? '서버의 호스트 키가 받아 둔 것과 다르다' : '처음 보는 서버다. 호스트 키를 확인해야 한다'
+  k.previous
+    ? 'The host key of the server differs from the accepted one'
+    : 'This server is new. Its host key must be verified'
 
-const lost = (cause?: Error) => new SshFailure('lost', '연결이 끊겼다', undefined, cause ? { cause } : undefined)
+const lost = (cause?: Error) =>
+  new SshFailure('lost', 'The connection was lost', undefined, cause ? { cause } : undefined)
 
-/** 붙는 중에 난 오류를 이유로 바꾼다. */
+/** Turns an error raised while connecting into a reason. */
 function explain(e: Error & { level?: string; code?: string }): SshFailure {
   const cause = { cause: e }
   if (e.level === 'client-authentication')
-    return new SshFailure('auth', '서버가 사용자 이름이나 인증 정보를 받지 않았다', undefined, cause)
+    return new SshFailure('auth', 'The server did not accept the user name or credentials', undefined, cause)
   if (e.level === 'client-timeout' || e.code === 'ETIMEDOUT')
-    return new SshFailure('timeout', '시간 안에 서버의 답이 없다', undefined, cause)
+    return new SshFailure('timeout', 'The server did not answer in time', undefined, cause)
   if (e.code === 'ENOTFOUND' || e.code === 'EAI_AGAIN')
-    return new SshFailure('dns', '서버 이름을 주소로 바꾸지 못했다', undefined, cause)
-  if (e.code === 'ECONNREFUSED') return new SshFailure('refused', '서버가 연결을 거절했다', undefined, cause)
-  if (e.level === 'agent') return new SshFailure('auth', 'ssh-agent에서 키를 받지 못했다', undefined, cause)
-  return new SshFailure('network', '서버에 붙지 못했다', undefined, cause)
+    return new SshFailure('dns', 'Could not resolve the server name to an address', undefined, cause)
+  if (e.code === 'ECONNREFUSED') return new SshFailure('refused', 'The server refused the connection', undefined, cause)
+  if (e.level === 'agent') return new SshFailure('auth', 'Could not get a key from ssh-agent', undefined, cause)
+  return new SshFailure('network', 'Could not connect to the server', undefined, cause)
 }

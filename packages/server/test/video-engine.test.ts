@@ -1,4 +1,4 @@
-// 실제 vengine으로 예제 회차를 렌더한다. 엔진을 빌드하지 않았으면 건너뛴다
+// Renders the example episode with the real vengine. Skipped when the engine was not built
 // (`node packages/video-engine/scripts/build.mjs`).
 import { tempStore } from './temp-store.js'
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('../../video-engine/', import.meta.url))
 const engine = join(root, 'out/bin/vengine')
 
 test.skipIf(!existsSync(engine))(
-  '예제 회차를 임시 음성으로 검사하고 렌더해 재생 주소로 받는다',
+  'checks and renders the example episode with temporary voice and fetches it from the playback address',
   async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pitter-video-real-'))
     cpSync(join(root, 'examples/hello'), join(dir, 'hello'), { recursive: true })
@@ -68,7 +68,7 @@ test.skipIf(!existsSync(engine))(
     const app = new Hono()
     mountVideoFileRoute(app, video)
     const head = await app.request(video.link(job.id, 'out.mp4').url, { headers: { range: 'bytes=4-7' } })
-    // MP4의 첫 상자는 ftyp다.
+    // The first box of an MP4 is ftyp.
     expect([head.status, await head.text()]).toEqual([206, 'ftyp'])
     video.close()
   },
@@ -76,7 +76,7 @@ test.skipIf(!existsSync(engine))(
 )
 
 test.skipIf(!existsSync(engine))(
-  '렌더 중 취소하면 엔진이 끝나고 canceled가 된다',
+  'cancelling during a render ends the engine and becomes canceled',
   async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pitter-video-real-'))
     cpSync(join(root, 'examples/hello'), join(dir, 'hello'), { recursive: true })
@@ -89,7 +89,7 @@ test.skipIf(!existsSync(engine))(
     })
     const draft = await video.draft(episode)
     const job = video.create({ kind: 'render', episode, audio: draft.audio })
-    // 첫 진행 줄이 온 뒤(렌더가 실제로 도는 중)에 취소한다.
+    // Cancels after the first progress line (while the render is really running).
     await new Promise<void>((resolve) => {
       const on = (s: VideoSnapshot) => {
         if (!s.jobs[0]?.progress) return
@@ -106,11 +106,11 @@ test.skipIf(!existsSync(engine))(
   60_000,
 )
 
-// Sculta는 저장소에 넣지 않으므로 CI에는 없다. 설치된 기기에서만 돈다.
+// Sculta is not in the repository, so CI does not have it. Runs only on devices where it is installed.
 const installed = (name: string) =>
   ['/opt/homebrew/bin', ...(process.env.PATH ?? '').split(':')].some((d) => existsSync(join(d, name)))
 test.skipIf(!existsSync(engine) || !installed('sculta') || !installed('node'))(
-  '실제 sculta로 GLB를 만들고, 그 부품 이름으로 장면 검사를 통과한다',
+  'makes a GLB with the real sculta, and a scene check passes with its part names',
   async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pitter-video-real-'))
     cpSync(join(root, 'examples/model3d'), dir, { recursive: true })
@@ -132,7 +132,7 @@ test.skipIf(!existsSync(engine) || !installed('sculta') || !installed('node'))(
     await expect(video.model({ model: join(dir, 'bracket.sculta') })).rejects.toThrow(/line \d+/)
     expect(readFileSync(glb).equals(before)).toBe(true)
 
-    // 부품이 많아 JSON이 파이프 버퍼(64KB)보다 길어도 끝까지 읽는다.
+    // With many parts, the JSON is read to the end even when it is longer than the pipe buffer (64 KB).
     const many = Array.from({ length: 200 }, (_, i) => `p${i} = box(1,1,1,at=(${i * 2},0,0))`).join('\n')
     writeFileSync(join(dir, 'many.sculta'), many)
     expect((await video.model({ model: join(dir, 'many.sculta') })).parts).toHaveLength(200)

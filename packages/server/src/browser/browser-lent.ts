@@ -5,28 +5,33 @@ import { BrowserError } from './browser-url.js'
 import type { BrowserService } from './browser.js'
 
 type Hand = Pick<Driver, 'control' | 'input' | 'dispose' | 'pickAt' | 'stepAt'>
-type Link = { cdp: Cdp; driver: Hand; /** 이미 열린 문서에도 원격 조작을 켰다. */ started: Promise<void>; done(): void }
+type Link = {
+  cdp: Cdp
+  driver: Hand
+  /** Remote control was turned on for documents already open too. */ started: Promise<void>
+  done(): void
+}
 type Lent = {
-  /** 빌려 간 폰의 등록 ID. */
+  /** Registration ID of the phone that borrowed it. */
   device: string
   link: Promise<Link>
-  /** 붙어서 그림과 입력이 오갈 수 있다. */
+  /** Attached, so images and input can flow. */
   ready: boolean
-  /** 보는 화면이 없을 때부터 센다. */
+  /** Counted from when no screen is watching. */
   timer?: NodeJS.Timeout | undefined
 }
 
 /**
- * 폰에 빌려준 내 탭. 관리 잠금을 푼 폰만 빌릴 수 있고(그 판단은 경로가 한다), 빌려준 동안 그 탭은 컴퓨터의 창에서 떨어진다.
- * 한 탭은 한 폰만 쓴다. 폰이 돌려주거나, 잠금이 유지되는 시간만큼 보지 않거나, 등록을 해제하면 돌아온다.
+ * My tabs lent to a phone. Only a phone that opened the admin lock can borrow (the routes decide that), and while lent the tab is detached from the computer's window.
+ * One phone uses a tab at a time. It returns when the phone gives it back, does not view it for as long as the lock stays open, or is unregistered.
  */
 export class LentTabs {
   private readonly all = new Map<string, Lent>()
-  /** 돌려받는 중인 탭. 끝난 뒤에 다시 빌려준다. */
+  /** Tabs being taken back. They can be lent again after that finishes. */
   private readonly ending = new Map<string, Promise<void>>()
   private readonly attach: (cdp: Cdp, o: AttachOptions) => Promise<Hand>
   private readonly idleMs: number
-  /** 폰에 묻고 알린다. BrowserScreens가 넣는다. */
+  /** Asks and notifies the phone. Set by BrowserScreens. */
   prompt: (pageId: string, p: Prompt) => Promise<Answer | undefined> = async () => undefined
   file: AskFile = async () => undefined
 
@@ -47,19 +52,20 @@ export class LentTabs {
     return this.all.get(pageId)?.device
   }
 
-  /** 이 폰이 빌린 탭. */
+  /** Tabs borrowed by this phone. */
   of(device: string): string[] {
     return [...this.all].filter(([, l]) => l.device === device).map(([id]) => id)
   }
 
-  /** 폰의 요청이 빌리지 않은 탭을 움직이지 못하게 한다. 있는지도 알리지 않는다. */
+  /** Keeps a phone's request from moving a tab it did not borrow. Does not even reveal whether the tab exists. */
   only(pageId: string, device: string): void {
-    if (this.holder(pageId) !== device) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${pageId}`)
+    if (this.holder(pageId) !== device)
+      throw new BrowserError('page_closed', `This page is closed or does not exist: ${pageId}`)
   }
 
-  /** 다른 폰이 쓰던 것이면 그쪽에서 가져온다. */
+  /** If another phone was using it, takes it from there. */
   async take(pageId: string, device: string): Promise<void> {
-    // 기다리는 사이 다른 폰이 가져가거나 돌려받기가 시작될 수 있다. 기다릴 때마다 처음부터 다시 본다.
+    // While waiting, another phone may take it or a return may start. Check from the beginning after every wait.
     for (;;) {
       const ending = this.ending.get(pageId)
       const holder = this.holder(pageId)
@@ -79,7 +85,7 @@ export class LentTabs {
     this.follow(pageId, l)
   }
 
-  /** 컴퓨터의 창으로 돌려놓는다. 폰의 화면은 바로 끊긴다. */
+  /** Puts it back in the computer's window. The phone's screen is cut right away. */
   giveBack(pageId: string): Promise<void> {
     const l = this.all.get(pageId)
     if (!l) return this.ending.get(pageId) ?? Promise.resolve()
@@ -89,7 +95,7 @@ export class LentTabs {
     const work = l.link
       .then(async ({ driver, started, done }) => {
         await started
-        // 원격으로 쓰는 동안 막아 둔 드롭다운과 파일 고르기를 되돌린 뒤에 뗀다.
+        // Detach after undoing the dropdown and file picker blocking used during remote control.
         await driver.control('user').catch(() => {})
         driver.dispose()
         done()
@@ -108,7 +114,7 @@ export class LentTabs {
     await Promise.all(ids.map((id) => this.giveBack(id)))
   }
 
-  /** 보는 화면이 있는지. 없는 채로 오래 지나면 돌려받는다. */
+  /** Whether a screen is watching. After long enough without one, takes the tab back. */
   watched(pageId: string, on: boolean): void {
     const l = this.all.get(pageId)
     if (!l) return
@@ -116,7 +122,7 @@ export class LentTabs {
     if (!on) this.wait(pageId, l)
   }
 
-  /** 화면으로 보낼 수 있는 탭. 아직 붙지 않았으면 쉬는 것으로 준다. */
+  /** Tabs that can be sent to a screen. If not attached yet, given as resting. */
   page(pageId: string): BrowserPage | undefined {
     const l = this.all.get(pageId)
     const page = l && this.browser.myPage(pageId)
@@ -133,7 +139,7 @@ export class LentTabs {
 
   private linkOf(pageId: string): Promise<Link> {
     const l = this.all.get(pageId)
-    if (!l) throw new BrowserError('page_closed', `빌려주지 않은 탭이다: ${pageId}`)
+    if (!l) throw new BrowserError('page_closed', `This tab is not lent out: ${pageId}`)
     return l.link
   }
 
@@ -157,7 +163,7 @@ export class LentTabs {
     const { cdp, done } = await this.browser.inspect(pageId)
     const driver = await this.attach(cdp, {
       who: 'remote',
-      // 내 탭의 경고 창은 페이지 정보(prompt)로 알린다. 글을 받는 창과 로그인도 그 길로 답한다.
+      // Dialogs on my tab are reported in the page information (prompt). Text dialogs and sign-ins are answered that way too.
       onDialog: async () => undefined,
       onPick: async (pick) => pickedOf(await this.prompt(pageId, pick)),
       onFile: (f) => this.file(pageId, f),
@@ -165,7 +171,7 @@ export class LentTabs {
     return { cdp, driver, started: driver.control('remote').catch(() => {}), done }
   }
 
-  /** 붙으면 화면을 보내기 시작하게 알린다. 붙지 못하면 빌려주지 않은 것으로 한다. */
+  /** Once attached, tells it to start sending the screen. If it cannot attach, treats it as not lent. */
   private follow(pageId: string, l: Lent): void {
     const { link } = l
     const mine = () => this.all.get(pageId) === l && l.link === link
@@ -179,7 +185,7 @@ export class LentTabs {
     )
   }
 
-  /** 빌려준 탭의 페이지를 새로 띄웠다(프로필이나 기기를 바꾼 이동 등). 새 페이지에 다시 붙는다. */
+  /** The page of a lent tab was created anew (such as a move that changed the profile or device). Attaches again to the new page. */
   private woken(pageId: string): void {
     const l = this.all.get(pageId)
     if (!l) return
@@ -190,7 +196,7 @@ export class LentTabs {
     this.follow(pageId, l)
   }
 
-  /** 빌려준 탭이 연 새 창(로그인 팝업 등)은 함께 빌려준다. */
+  /** New windows opened by a lent tab (such as sign-in popups) are lent together. */
   private opened(pageId: string): void {
     const page = this.browser.myPage(pageId)
     const device = page?.openerId && !page.background ? this.holder(page.openerId) : undefined

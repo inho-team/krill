@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { deviceFrameKind, fitDeviceFrame } from '../src/device/device-frame.js'
 
-test('이름과 화면 비율로 폰과 태블릿을 가른다', () => {
+test('tells phones from tablets by name and screen ratio', () => {
   const [tall, wide] = [
     { width: 1206, height: 2622 },
     { width: 1640, height: 2360 },
@@ -12,7 +12,7 @@ test('이름과 화면 비율로 폰과 태블릿을 가른다', () => {
   expect(deviceFrameKind('Pixel_C', wide)).toBe('tablet')
 })
 
-test('테두리와 옆 단추까지 칸 안에 들어간다', () => {
+test('the frame and side buttons fit inside the pane too', () => {
   for (const box of [
     { width: 300, height: 900 },
     { width: 1400, height: 700 },
