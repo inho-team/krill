@@ -1,44 +1,44 @@
-# krill 브라우저 2단계(읽기와 조작) 결과
+# krill browser stage 2 (reading and control) results
 
-- 날짜: 2026-12-19
-- 설계: [krill 브라우저 설계](../superpowers/specs/2026-12-19-krill-browser-design.md), 계획: [2단계 계획](../superpowers/plans/2026-12-19-krill-browser-2-agent.md)
-- 환경: macOS(Apple Silicon), Electron 45.8.2, 임시 데이터 폴더
+- Date: 2026-12-19
+- Design: [krill browser design](../superpowers/specs/2026-12-19-krill-browser-design.md), plan: [stage 2 plan](../superpowers/plans/2026-12-19-krill-browser-2-agent.md)
+- Environment: macOS (Apple Silicon), Electron 45.8.2, temporary data folder
 
-## 완료 기준
+## Completion criteria
 
-| 기준 | 결과 | 확인한 방법 |
+| Criterion | Result | How it was checked |
 | --- | --- | --- |
-| Claude가 공간에서 양식을 저장한다 | 됨 | Claude Code 두 세션(Sonnet 5.5)을 동시에 실행. 각자 스킬을 읽고 공간을 만들어 이름·소개·날짜·요금·동의를 채우고 저장한 뒤 공간을 끝냄. 약 20초, 결과가 섞이지 않음 |
-| Codex가 공간에서 양식을 저장한다 | 확인 전 | 사용 한도가 풀리는 2026-12-22 뒤에 확인 |
+| Claude saves a form in a space | Yes | Two Claude Code sessions (Sonnet 5.5) ran at the same time. Each read the skill, created a space, filled in name, introduction, date, plan and consent, saved, and finished the space. About 20 seconds, and the results did not mix |
+| Codex saves a form in a space | Not yet confirmed | To be checked after the usage limit resets on 2026-12-22 |
 
-두 세션 모두 사용법 본문(`krill skills get krill-browser`)만 보고 명령을 썼다. 한 세션은 선택지 이름을 틀린 뒤 오류에 적힌 이름으로 다시 골랐다.
+Both sessions wrote their commands from the usage body alone (`krill skills get krill-browser`). One got an option name wrong and then chose again using the names in the error.
 
-## 되는 것
+## What works
 
-- `krill browser create | list | run | finish`. 스크립트는 명령 프로세스에서 돌고, 페이지 동작 하나가 서버 호출 하나다. 명령이 죽으면 실행도 끝나고 공간이 풀린다.
-- 페이지를 글로 읽기(보이는 영역·전체·일부·조작 요소만), 화면 캡처, 값 읽기(`evaluate`, 페이지를 바꾸는 코드는 거절).
-- 누르기, 채우기, 고르기, 키, 끌어 놓기, 파일 올리기, 기다리기. 다른 출처의 iframe, shadow DOM, 화면 밖의 요소에서도 된다.
-- 새 창은 같은 공간의 `p2`가 되고, 경고 창은 답할 때까지 다른 동작을 막는다.
-- 사용자의 클립보드, 초점, 파일 선택 창, 인쇄 창을 건드리지 않는다. 투명 창에서도 운영체제의 메뉴는 보이므로 드롭다운, 색·날짜 고르개, 제안 목록이 뜨지 않게 막고, macOS의 창 목록으로 확인했다. 소리도 끈다.
-- 30분 쓰지 않으면 페이지를 내리고 다음 동작 때 다시 연다. krill을 끄면 공간은 "중단됨"으로 남는다.
-- Agents 패널의 "브라우저 공간"에서 골라 탭으로 본다. 탭을 닫아도 공간은 남는다.
+- `krill browser create | list | run | finish`. The script runs in the command's process, and each page action is one server call. If the command dies, the run ends and the space is released.
+- Reading a page as text (visible area, everything, a part, or controls only), screenshots, and reading values (`evaluate`; code that changes the page is rejected).
+- Click, fill, select, keys, drag and drop, file upload, wait. They also work in cross-origin iframes, shadow DOM and on off-screen elements.
+- A new window becomes `p2` in the same space, and an alert window blocks other actions until it is answered.
+- It does not touch the user's clipboard, focus, file picker or print window. Operating system menus show even from a transparent window, so dropdowns, color and date pickers and suggestion lists are kept from appearing; this was confirmed with the macOS window list. Sound is off too.
+- After 30 minutes without use the page is unloaded and reopened on the next action. When krill quits, the space stays as "Interrupted".
+- Choose a space under "Browser spaces" in the Agents panel to view it as a tab. Closing the tab keeps the space.
 
-## 설계와 달라진 것
+## Changes from the design
 
-- `--keep`과 `wait`도 3단계로 미뤘다. 공간을 넘겨받을 화면이 아직 없다. 남기려면 `finish`를 부르지 않으면 된다.
-- 공간 보기는 0.5초마다 찍은 그림이다. 입력이 들어갈 길이 없다. 4단계에서 화면 전송으로 바꾼다.
-- ego-lite의 코드는 옮기지 않고 표준 CDP로 새로 썼다.
+- `--keep` and `wait` were also moved to stage 3. There is no screen to take over a space yet. To keep one, simply do not call `finish`.
+- The space view is a picture taken every 0.5 seconds. There is no path for input. Stage 4 changes it to screen streaming.
+- No ego-lite code was ported; it was written anew with standard CDP.
 
-## 지금의 한계
+## Current limits
 
-- 승인과 제어권이 없다. 에이전트가 사이트에서 하는 일을 krill이 막지 않으며, 스킬에 구매·게시·전송·삭제 전에 묻도록 적었을 뿐이다. 공간에는 사용자의 로그인이 없다.
-- `evaluate`로는 비밀번호 칸의 값도 읽을 수 있다. 페이지 읽기에서는 가린다.
-- 안쪽에서 스크롤되는 상자는 가려진 내용도 "보이는 영역"에 나온다.
-- 로그인이 필요한 사이트, 다운로드한 파일 쓰기, 클립보드는 쓸 수 없다.
-- 폰에서는 공간을 볼 수 없다(4단계).
-- `waitForText`는 방금 입력한 값과 페이지 제목에도 맞는다. 저장 확인에는 저장 뒤에만 나오는 글을 쓴다.
-- 떠나기를 막는 페이지에서 `goto`가 이동을 기다리지 않고 경고 창이 떴다고 알린다. 이동은 된다.
-- 페이지 한도(공간마다 5개)로 막힌 새 창을 알리지 않는다.
-- `evaluate`에 async 함수를 주면 오류 대신 `{}`가 나온다.
-- 쉬던 페이지를 다시 연 뒤 첫 동작이 실패하면, 다시 열었다는 알림이 빠진다.
-- 오래 쓰는 페이지에서 요소 번호가 정리되지 않고 조금씩 쌓인다.
+- There is no approval or control handover. krill does not stop what an agent does on a site; the skill only says to ask before buying, posting, sending or deleting. The space does not have the user's sign-ins.
+- `evaluate` can read the value of a password field. Reading the page masks it.
+- For boxes that scroll internally, hidden content also appears in the "visible area".
+- Sites that need sign-in, using downloaded files and the clipboard are not available.
+- Spaces cannot be viewed on a phone (stage 4).
+- `waitForText` also matches a value just typed and the page title. To confirm a save, use text that appears only after saving.
+- On a page that blocks leaving, `goto` does not wait for the navigation and reports that an alert window appeared. The navigation does work.
+- It does not report a new window blocked by the page limit (5 per space).
+- Giving `evaluate` an async function returns `{}` instead of an error.
+- If the first action after reopening an unloaded page fails, the notice that it was reopened is missing.
+- On long-used pages, element numbers are not cleaned up and slowly accumulate.
