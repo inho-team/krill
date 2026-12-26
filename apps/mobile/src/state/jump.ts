@@ -37,6 +37,7 @@ export function jumpItems(l: Lists, assistant: string, dms = false): JumpItem[] 
   const hostName = (id: string) => l.hosts?.find((h) => h.id === id)?.name
   const chats: JumpItem[] = Object.values(l.sessions)
     .flat()
+    .filter((s) => !s.hidden)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((s) => {
       const who = whoIs(l, s)

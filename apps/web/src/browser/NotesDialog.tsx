@@ -55,7 +55,7 @@ export function NotesDialog({
     .flatMap((h) =>
       (agents[h.id] ?? []).flatMap((s) => {
         // 터미널에서 도는 에이전트는 채팅이 아니다.
-        if (s.terminalId) return []
+        if (s.terminalId || s.hidden) return []
         const member = memberOf(members, s)
         const name = member && member.name !== s.title ? `${member.name} · ${s.title}` : s.title
         return { ...s, key: keyOf(s), label: hosts.length > 1 ? `${name} (${h.name})` : name }
