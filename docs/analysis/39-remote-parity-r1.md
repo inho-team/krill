@@ -1,58 +1,58 @@
-# 원격 동등화 R1(태블릿 배치와 폰의 빠진 기능) 결과
+# Remote parity R1 (tablet layout and features missing on the phone) results
 
-- 날짜: 2026-12-20
-- 설계: [원격 동등화 설계](../superpowers/specs/2026-12-20-krill-remote-parity-design.md), 계획: [R1 계획](../superpowers/plans/2026-12-20-krill-remote-parity-r1.md)
-- 확인한 곳: 맥북, iOS 27.2 시뮬레이터의 Safari(iPad Air 11, iPhone 16), Chromium. 실제 orca에는 시험용 워크트리만 만들고 지웠다. 시험 기기도 새로 만들어 지웠다.
+- Date: 2026-12-20
+- Design: [remote parity design](../superpowers/specs/2026-12-20-krill-remote-parity-design.md), plan: [R1 plan](../superpowers/plans/2026-12-20-krill-remote-parity-r1.md)
+- Checked on: the local Mac, Safari in the iOS 27.2 simulator (iPad Air 11, iPhone 16), Chromium. In the real orca only test worktrees were made, and then deleted. The test devices were also newly made and deleted.
 
-## 만든 것
+## What was built
 
-- **태블릿 배치:** 폭 641–899는 양쪽 패널이 서랍, 900–1159는 오른쪽만 서랍, 1160 이상은 데스크톱 그대로다. 서랍에서 터미널이나 파일을 열면 서랍이 닫힌다.
-- **터치:** 탭을 길게 누르면 메뉴가 열리고, 분할 경계를 손가락으로 끈다.
-- **화면 자판:** 자판이 가린 만큼 화면 전체가 줄어 터미널 마지막 줄과 단축키 줄이 자판 위에 남는다. 태블릿 터미널에도 단축키 줄이 있다.
-- **폰:** Spaces에 파일 탐색, 변경 화면에 `All Git actions`(브랜치, 스태시, 병합, 리베이스, 커밋 등 데스크톱 Git 패널 전체), 터미널 `⋯` 메뉴에 분할을 넣었다. 나뉜 칸은 탭 아래 줄에서 하나씩 골라 본다.
+- **Tablet layout:** at widths 641–899 both side panels are drawers, at 900–1159 only the right one is, and from 1160 it is the same as the desktop. Opening a terminal or file from a drawer closes it.
+- **Touch:** holding a tab opens its menu, and split dividers can be dragged with a finger.
+- **On-screen keyboard:** the whole screen shrinks by the height the keyboard covers, so the last terminal line and the shortcut key row stay above it. Tablet terminals have the shortcut key row too.
+- **Phone:** added file browsing in Spaces, `All Git actions` on the Changes screen (everything in the desktop Git panel: branches, stash, merge, rebase, commits and so on), and splits in the terminal `⋯` menu. Split panes are viewed one at a time, chosen in the row below the tabs.
 
-## 시뮬레이터에서 확인한 것
+## Confirmed on the simulator
 
-| 항목 | iPad | iPhone |
+| Item | iPad | iPhone |
 | --- | --- | --- |
-| 서랍 열기, 터미널을 열면 닫힘 | 됨 | 해당 없음 |
-| 서랍을 연 채 가로·세로 회전 | 됨. 어두운 막이 남지 않음 | 보지 않음 |
-| 탭 길게 누르기 | 됨 | 해당 없음 |
-| 분할 | 나누고 경계 끌기 됨 | 메뉴로 나누고 칸 줄이 보임 |
-| 화면 자판 위의 터미널과 단축키 줄 | 됨 | 됨 |
-| 한글(여러 낱말, 영문과 섞기, 엔터와 `↑` 뒤, 지우기) | 됨 | 됨 |
-| 단축키 줄 `ctrl` 다음 `c` | `ctrl` 걸림까지 | 됨 |
-| 파일 탐색, Git 전체 화면 | 보지 않음 | 보임. 커밋 같은 동작은 누르지 않음 |
+| Opening a drawer, closing it by opening a terminal | Yes | Not applicable |
+| Rotating between portrait and landscape with a drawer open | Yes. No dark overlay remains | Not looked at |
+| Holding a tab | Yes | Not applicable |
+| Splits | Splitting and dragging the divider work | Splits from the menu and the pane row appears |
+| Terminal and shortcut key row above the on-screen keyboard | Yes | Yes |
+| Korean (several words, mixed with English, after Enter and `↑`, deleting) | Yes | Yes |
+| `ctrl` in the shortcut row, then `c` | Up to `ctrl` being held | Yes |
+| File browsing, full Git screen | Not looked at | Shown. Actions such as commit were not pressed |
 
-## 시험에서 찾아 고친 것
+## Found and fixed in testing
 
-| 문제 | 고친 내용 |
+| Problem | Fix |
 | --- | --- |
-| iPhone·iPad 터미널에서 한글이 자모로 풀림(`ㅎㅏㄴㄱㅡㄹ`). 화면 자판과 하드웨어 자판 모두 | iOS는 조합 이벤트 없이 칸의 앞 글자를 고쳐 쓰는데 xterm이 글쇠를 막았다. iOS에서는 칸에 쓰게 두고 바뀐 만큼 터미널로 옮긴다(`apps/web/src/terminal/jamo-input.ts`). 낱말은 끝날 때 한 번에 보내고 그동안 커서 자리에 밑줄로 보인다 |
-| 공백이나 영문 뒤의 낱말이 다시 풀림 | 한글만이 아니라 글자·공백·엔터·지우기를 모두 칸에 쓰게 했다 |
-| 공백을 두 번 누르면 iOS가 마침표로 바꿔 `ls  a`가 `ls. a`가 됨 | 터미널에는 공백 둘로 보낸다 |
-| 서랍을 닫거나 기기를 돌리거나 폰에서 diff를 열면 쓰던 커밋 메시지와 펼친 폴더가 사라짐(검토에서 찾음) | 워크트리별로 기억한다. 앱을 새로 고치면 없어진다 |
-| iOS 터미널에서 오른쪽 클릭하면 친 글이 지워지고, 영문 뒤에 일본어처럼 조합하는 자판을 쓰면 글이 두 번 들어감(검토에서 찾음, 시험으로만 확인) | iOS에서는 입력을 xterm과 나눠 맡지 않는다 |
-| 헤더의 Needs you, 공간 알림, 티켓에서 열면 서랍이 닫히지 않고, 오른쪽 끝의 탭 메뉴가 잘림(검토에서 찾음) | 서랍을 닫고, 메뉴를 화면 안으로 당긴다 |
+| In iPhone and iPad terminals, Korean broke into separate letters (`ㅎㅏㄴㄱㅡㄹ`), with both the on-screen and hardware keyboards | iOS rewrites the previous character in the field without composition events, but xterm blocked the keys. On iOS the field is now allowed to be written, and whatever changed is passed to the terminal (`apps/web/src/terminal/jamo-input.ts`). A word is sent all at once when it ends, and until then it is shown underlined at the cursor |
+| A word after a space or English broke up again | Not only Korean but all characters, spaces, Enter and deletions are now written to the field |
+| Pressing space twice made iOS insert a period, turning `ls  a` into `ls. a` | Two spaces are sent to the terminal |
+| Closing a drawer, rotating the device or opening a diff on the phone lost the commit message being written and the expanded folders (found in review) | They are remembered per worktree. Reloading the app clears them |
+| Right-clicking in an iOS terminal deleted what was typed, and using a composing keyboard such as Japanese after English entered the text twice (found in review, confirmed only with tests) | On iOS, input handling is no longer shared with xterm |
+| Opening from Needs you in the header, a space notification or a ticket did not close the drawer, and the tab menu at the right edge was cut off (found in review) | The drawer closes and the menu is pulled inside the screen |
 
-원격 브라우저·기기 화면의 입력 칸(`KeySink`)은 같은 글을 넣어 보았고 문제가 없었다.
+The input field of the remote browser and device screens (`KeySink`) was tested with the same text and had no problem.
 
-## 시험
+## Tests
 
-- `pnpm check`와 같은 항목 모두 통과. 병렬로 나눠 돌렸다.
-- 가짜 API 화면 시험 32개(태블릿·폰 새 시험 8개 포함), PWA 4개, 실제 서버 시험 10개 통과. 에이전트 답변 시험 1개는 옵션이 필요해 건너뛰었다.
-- 한 번씩 실패한 시험이 둘 있다. 다시 돌리면 통과했지만 원인을 확정하지는 못했다.
-  - `browser-phone`의 로그인 시험: 확인 창이 30초 동안 뜨지 않음. 이후 단독 7번과 전체 1번은 통과.
-  - `large output does not freeze the screen`: 다음 명령이 실행되지 않음. 이후 5번 통과. 시험이 기다리는 `300000`이 친 명령에도 들어 있어 출력 중에 다음 명령을 칠 수 있다([B1a](11-b1a-desktop-terminal.md)의 남은 위험).
+- All the same items as `pnpm check` passed. They were run in parallel parts.
+- 32 fake API screen tests (including 8 new tablet and phone tests), 4 PWA tests and 10 real server tests passed. 1 agent answer test was skipped because it needs an option.
+- Two tests failed once each. They passed when run again, but the cause was not established.
+  - Sign-in test in `browser-phone`: the confirm window did not appear for 30 seconds. Afterwards it passed 7 times alone and once in the full run.
+  - `large output does not freeze the screen`: the next command did not run. It passed 5 times afterwards. The `300000` the test waits for is also in the typed command, so the next command may be typed during the output (a remaining risk in [B1a](11-b1a-desktop-terminal.md)).
 
-## 알아 둘 한계
+## Limits to know
 
-- 받아쓰기, 밀어서 입력, 천지인 자판은 확인하지 않았다.
-- 파일·브라우저·기기 탭을 길게 누르면 빈 메뉴가 뜬다(오른쪽 클릭에 원래 있던 문제).
-- 서랍을 열어도 키보드 초점은 헤더 버튼에 남는다.
-- 실제 iPhone·iPad, 홈 화면에 추가한 앱, Tailscale 주소에서는 확인하지 않았다. 시뮬레이터는 시험용 중계로 쿠키의 `Secure`만 떼고 붙었다.
-- 조합 중인 한글은 낱말이 끝나거나 단축키를 누르거나 초점이 떠날 때 터미널로 간다. 그 전에는 프로그램이 글을 모른다.
-- 한글 자판에서 `ctrl` 다음 `ㅊ`을 눌러도 `ctrl`+`c`가 되지 않는다. 영문으로 바꿔야 한다.
-- 태블릿의 왼쪽 목록은 데스크톱 줄 높이 그대로라 손가락에는 낮다.
-- 폰의 Git 전체 화면은 커밋 그래프가 먼저 나와, 변경 파일과 커밋 칸까지 많이 내려야 한다.
-- 등록 화면에서 자판을 연 채 등록 단추를 누르면 자판만 닫혀 한 번 더 눌러야 했다(iPhone).
+- Dictation, swipe typing and the Cheonjiin (천지인) Korean keyboard were not checked.
+- Holding a file, browser or device tab shows an empty menu (an existing problem with right click).
+- When a drawer opens, keyboard focus stays on the header button.
+- A real iPhone or iPad, the app added to the home screen, and the Tailscale address were not checked. The simulator connected through a test relay that only removed `Secure` from the cookie.
+- Korean being composed goes to the terminal when the word ends, a shortcut key is pressed or focus leaves. Until then the program does not know the text.
+- On a Korean keyboard, `ctrl` then `ㅊ` does not give `ctrl`+`c`. Switch to English first.
+- The left list on a tablet keeps the desktop row height, which is low for fingers.
+- On the phone, the full Git screen shows the commit graph first, so you have to scroll far down to the changed files and commit field.
+- On the registration screen, pressing the register button with the keyboard open only closed the keyboard, so it had to be pressed once more (iPhone).

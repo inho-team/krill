@@ -1,40 +1,40 @@
-# Orca 데스크톱의 좌우 패널을 Pitter에 적용한 결과
+# Applying the left and right panels of Orca desktop to Pitter
 
-2026-12-24에 [이식 계획](../superpowers/plans/2026-12-24-pitter-orca-sidebars.md)을 기준으로 작업했다. Pitter의 워크트리 계보 변경과 같은 소스 트리(`ac0fe45`)를 사용했다. Orca 데스크톱의 일반 창을 관찰하고 로컬 참조 소스(`2bff2a6317e`)의 기본값과 구분했다.
+The work followed the [porting plan](../superpowers/plans/2026-12-24-pitter-orca-sidebars.md) on 2026-12-24. It used the same source tree (`ac0fe45`) as the worktree lineage change in Pitter. A normal Orca desktop window was observed, and its values were kept separate from the defaults in the local reference source (`2bff2a6317e`).
 
-## 화면 구성을 비교했다
+## Comparing the layouts
 
-| 항목 | Orca에서 관찰한 값 | Pitter의 Electron 검증 창 |
+| Item | Observed in Orca | Pitter in the Electron test window |
 | --- | --- | --- |
-| 왼쪽 레일 | 약 40px | 48px |
-| 왼쪽 패널 | 기본 너비가 280px이다. | 테두리를 포함해 281px이다. |
-| 선택한 워크트리 행 | 약 38px | 38px |
-| 오른쪽 패널 | 기본 너비가 350px이고 관찰한 창에서는 약 356px였다. | 테두리를 포함해 361px이다. |
-| 오른쪽 도구 모음 | 약 35px | 41px |
-| 파일 행 | 약 26px | 26px |
+| Left rail | About 40px | 48px |
+| Left panel | The default width is 280px. | 281px including the border. |
+| Selected worktree row | About 38px | 38px |
+| Right panel | The default width is 350px; it was about 356px in the observed window. | 361px including the border. |
+| Right toolbar | About 35px | 41px |
+| File row | About 26px | 26px |
 
-Pitter는 기존 레일과 사용자가 저장한 패널 너비를 유지한다. 1440×900px의 시험 창에서 중앙 너비는 750px였다. 양쪽을 모두 접으면 1392px까지 넓어진다. 패널이 서랍으로 바뀌어도 중앙 터미널은 유지된다.
+Pitter keeps its existing rail and the panel widths saved by the user. In a 1440×900px test window the center was 750px wide. With both sides collapsed it grows to 1392px. The center terminal stays when the panels turn into drawers.
 
-## 선택과 저장 범위를 구분했다
+## Separating selection from what is saved
 
-- 왼쪽에서 다른 워크트리를 선택하면 가운데 탭은 유지하고 오른쪽 제목과 작업 대상을 바꾼다. 가운데 파일, 터미널 또는 에이전트 탭을 다시 선택하면 그 탭에 연결된 워크트리로 돌아간다.
-- 기기 ID와 워크트리 ID를 함께 사용해 도구, 커밋 초안과 파일 트리 상태를 창 메모리에 보관한다. 티켓은 전역으로 유지한다. 접힘은 `pitter.panels.v1`에 저장하고 너비는 기존 설정에서 읽는다.
-- 일반 폴더는 Orca의 저장소 유형을 서버가 `folderOnly`로 전달한다. 이때 Git과 PR 검사를 숨긴다. 연결이 끊기거나 선택이 바뀌면 이전 대상의 파일 작업 대화상자를 닫는다.
-- 최근 활동 정렬은 현재 제공되는 에이전트 갱신 시각을 사용한다. 터미널 입력 시각은 추정하지 않는다.
+- Selecting another worktree on the left keeps the center tab and changes the title and target on the right. Selecting a center file, terminal or agent tab again returns to the worktree linked to that tab.
+- The tool, commit draft and file tree state are kept in window memory by device ID and worktree ID together. Tickets stay global. Collapsing is saved in `pitter.panels.v1`, and widths are read from the existing settings.
+- For a plain folder, the server passes the Orca repository type as `folderOnly`, and Git and PR checks are hidden. If the connection drops or the selection changes, file dialogs for the previous target close.
+- Sorting by recent activity uses the agent update times available now. Terminal input times are not guessed.
 
-## 화면과 성능을 확인했다
+## Checking the screen and performance
 
-Chromium에서 모의 API와 기본 화면 시험 90개를 실행했다. WebKit에서는 패널, 원격 화면, 파일, Git 시험 24개를 실행했다. 두 환경에서 모두 통과했다. 창 너비 899·900·1159·1160·1250·1440px의 전환, 키보드 포커스 복귀, 작업별 초안과 폴더 복원, 파일 저장과 충돌 처리를 확인했다. Electron 검증 창에서도 모의 API를 사용했다. 실제 원격 호스트에서 커밋과 리베이스를 실행하는 시험은 호스트가 지정되지 않아 제외했다.
+In Chromium, 90 mock API and basic screen tests were run. In WebKit, 24 panel, remote screen, file and Git tests were run. All passed in both. They covered changes at window widths 899, 900, 1159, 1160, 1250 and 1440px, keyboard focus returning, restoring drafts and folders per task, saving files and handling conflicts. The Electron test window also used the mock API. Tests that run commits and rebases on a real remote host were left out because no host was designated.
 
-Chromium 개발 화면에서 한 저장소에 합성 워크트리를 넣고 조작 직후 두 번째 애니메이션 프레임까지 한 번씩 측정했다. 실제 기기의 응답 시간은 포함하지 않는다.
+On the Chromium development screen, synthetic worktrees were put in one repository and each action was measured once, up to the second animation frame after it. Response time of real devices is not included.
 
-| 행 수 | 스크롤 | 너비 조절 | 검색 | 검색 해제 |
+| Rows | Scroll | Resize | Search | Clear search |
 | --- | --- | --- | --- | --- |
 | 50 | 26ms | 33ms | 33ms | 31ms |
 | 1,000 | 15ms | 82ms | 33ms | 153ms |
 
-1,000개 행을 다시 표시할 때 지연이 가장 컸다. 배포 빌드에서 반복 측정한 뒤 목록 가상화 여부를 정한다. Git 조회 대상은 선택한 워크트리 하나로 유지했다.
+The delay was largest when showing 1,000 rows again. Whether to virtualize the list will be decided after repeated measurements on a release build. Git queries still cover only the one selected worktree.
 
-## 후속 기능을 구분했다
+## Separating later features
 
-기존 PR 조회 기능으로 검사 결과를 별도 탭에서 볼 수 있다. 과거 세션의 조회와 재개, 원격 포트 관리에는 기기별 지원 여부와 권한 확인이 필요하다. 세로 도구 모음, 수동 정렬과 작업 공간 보드는 별도 배치 설정과 동기화 범위를 정한 뒤 검토한다. 기존 티켓 보드는 그대로 사용할 수 있다.
+Check results can be viewed in a separate tab with the existing PR lookup. Viewing and resuming past sessions, and managing remote ports, need per-device support and permission checks. The vertical toolbar, manual sorting and the workspace board will be considered after deciding on separate layout settings and what to sync. The existing ticket board can be used as it is.
