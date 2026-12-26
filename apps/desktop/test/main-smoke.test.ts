@@ -104,7 +104,7 @@ test('묶은 pitter 명령이 켜진 앱의 티켓을 만들고 읽는다', asyn
   }
   expect(JSON.parse(await pitter('ticket', 'list', '--json'))).toEqual({ tickets: [] })
   await pitter('ticket', 'create', '--title', '앱 시험')
-  expect(await pitter('ticket', 'update', 'PIT-1', '--status', 'review')).toBe('PIT-1  review  앱 시험  미배정\n')
+  expect(await pitter('ticket', 'update', 'PIT-1', '--status', 'review')).toBe('PIT-1  review  앱 시험  unassigned\n')
 })
 
 test('로컬 창이 고급 설정을 저장하고 재시작 전 원래 값으로 되돌린다', async () => {
