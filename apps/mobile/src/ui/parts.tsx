@@ -52,7 +52,7 @@ export function Screen({
   wide?: boolean
   /** 아래에서 올라온 화면이다. 위쪽 안전 여백이 필요 없고 닫기로 끝낸다. */
   sheet?: boolean
-  /** 탭 화면의 머리(brand.bar). 모든 스킨에서 어두워 글자가 밝다. */
+  /** 탭 화면의 머리(brand.bar). */
   brand?: boolean
   /** 첫 화면처럼 목록의 바탕도 스킨의 색(brand.side)이다. */
   side?: boolean
@@ -76,8 +76,7 @@ export function Screen({
   const pad = { paddingLeft: EDGE + insets.left, paddingRight: EDGE + insets.right }
   return (
     <View style={{ flex: 1, backgroundColor: side ? colors.brandSide : colors.canvas }}>
-      {/* 스킨 색 머리 위에서는 시계와 배터리를 흰색으로 둔다. */}
-      <StatusBar style={brand || strips ? 'light' : 'auto'} />
+      <StatusBar style={brand || strips ? (colors.brandOn === '#ffffff' ? 'light' : 'dark') : 'auto'} />
       <View
         style={{
           backgroundColor: brand ? colors.brandBar : undefined,

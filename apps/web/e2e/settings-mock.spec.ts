@@ -23,7 +23,7 @@ test('settings dialog sizes, light theme reaches open terminals', async ({ page 
 
   await dialog.getByRole('button', { name: 'Light' }).click()
   await expect(page.locator('html')).toHaveClass(/light/)
-  await expect(page.locator('.kr').first()).toHaveCSS('background-color', 'rgb(255, 250, 243)')
+  await expect(page.locator('.kr').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(rows).toHaveCSS('color', 'rgb(46, 52, 52)')
 
   await dialog.getByRole('button', { name: 'Accent #8FB4FF' }).click()
@@ -43,16 +43,16 @@ test('고른 스킨은 다시 열 때 첫 그림부터 그 색이다', async ({ 
   await expect(screen).toHaveCSS('background-color', 'rgb(17, 24, 39)')
   await page.getByRole('button', { name: '설정', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '설정' })
-  await expect(dialog.locator('[data-skin-option]')).toHaveCount(5)
-  await dialog.locator('[data-skin-option="forest"]').click()
-  await expect(html).toHaveAttribute('data-skin', 'forest')
-  await expect(screen).toHaveCSS('background-color', 'rgb(16, 24, 17)')
+  await expect(dialog.locator('[data-skin-option]')).toHaveCount(6)
+  await dialog.locator('[data-skin-option="purple"]').click()
+  await expect(html).toHaveAttribute('data-skin', 'purple')
+  await expect(screen).toHaveCSS('background-color', 'rgb(17, 24, 39)')
 
   // 앱 코드를 막고 다시 열면 첫 스크립트가 칠한 화면만 남는다.
   await page.route('**/src/main.tsx', (route) => route.abort())
   await page.reload()
-  await expect(html).toHaveAttribute('data-skin', 'forest')
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#101811')
+  await expect(html).toHaveAttribute('data-skin', 'purple')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#111827')
 })
 
 test('status bar usage chips open Connected AI and the plug opens Daemons', async ({ page }) => {

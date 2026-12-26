@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "dev.pitter.mobile",
-      "backgroundColor": "#fffaf3",
+      "backgroundColor": "#ffffff",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -57,7 +57,7 @@
         {
           "image": "./assets/icon-foreground.png",
           "imageWidth": 168,
-          "backgroundColor": "#fffaf3",
+          "backgroundColor": "#ffffff",
           "dark": {
             "backgroundColor": "#111827"
           }

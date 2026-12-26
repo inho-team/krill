@@ -1321,7 +1321,7 @@
 }
 .skin-picker [role='group'] {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   gap: 10px;
 }
 .kr .skin-picker button {

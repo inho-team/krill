@@ -2,14 +2,7 @@ import { sendKeys } from '../agent/send-shortcut.js'
 import { MenuEditor } from './MenuEditor.js'
 import { RemotePanel, RestorePicker } from '../chrome/RemotePanel.js'
 import { ShortcutEditor } from './ShortcutEditor.js'
-import {
-  ACCENTS,
-  DEFAULT_SETTINGS,
-  SKIN_COLORS,
-  type HostSummary,
-  type PitterSettings,
-  type RemoteStatus,
-} from '@pitter/protocol'
+import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
@@ -21,7 +14,8 @@ import { card, select, Row, Segment, type Props } from './SettingsControls.js'
 export function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()
   const dot = useCoarsePointer() ? 32 : 22
-  const { settings, light, patch } = usePitterSettings()
+  const { settings, patch } = usePitterSettings()
+  const accent = settings.accent === '#F07454' ? 'skin' : settings.accent
   const { keys, alternate, breakLine } = chatKeys(settings)
   return (
     <>
@@ -36,12 +30,12 @@ export function General({ local, lang, onLang, client }: Props) {
         </Row>
         <SkinPicker />
         <Row title={t('settings.accent')} desc={t('settings.accentDesc')}>
-          {(['skin', ...ACCENTS] as const).map((c) => (
+          {(['skin', ...ACCENTS.filter((c) => c !== '#F07454')] as const).map((c) => (
             <button
               key={c}
               aria-label={c === 'skin' ? t('settings.accentSkin') : `Accent ${c}`}
               title={c === 'skin' ? t('settings.accentSkin') : c}
-              aria-pressed={settings.accent === c}
+              aria-pressed={accent === c}
               onClick={() => void patch({ accent: c })}
               style={{
                 width: dot,
@@ -50,8 +44,8 @@ export function General({ local, lang, onLang, client }: Props) {
                 minHeight: dot,
                 borderRadius: dot / 2,
                 marginRight: c === 'skin' ? 8 : 0,
-                background: c === 'skin' ? SKIN_COLORS[settings.skin][light ? 'light' : 'dark'].accentFill : c,
-                outline: settings.accent === c ? '2px solid var(--text)' : 'none',
+                background: c === 'skin' ? 'var(--skin-accent-fill)' : c,
+                outline: accent === c ? '2px solid var(--text)' : 'none',
                 outlineOffset: 2,
               }}
             />
@@ -70,57 +64,6 @@ export function General({ local, lang, onLang, client }: Props) {
         </Row>
       </div>
       <div style={{ ...card, marginTop: 12 }}>
-        <Row title={t('settings.leftSidebarAppearanceMode')}>
-          <select
-            aria-label={t('settings.leftSidebarAppearanceMode')}
-            style={select}
-            value={settings.leftSidebarAppearanceMode}
-            onChange={(e) =>
-              void patch({ leftSidebarAppearanceMode: e.target.value as PitterSettings['leftSidebarAppearanceMode'] })
-            }
-          >
-            <option value="default">{t('settings.sidebarDefault')}</option>
-            <option value="tinted">{t('settings.sidebarTinted')}</option>
-            <option value="match-terminal">{t('settings.sidebarTerminal')}</option>
-          </select>
-        </Row>
-        {settings.leftSidebarAppearanceMode === 'tinted' && (
-          <>
-            <Row title={t('settings.leftSidebarTintColor')}>
-              <input
-                type="color"
-                aria-label={t('settings.leftSidebarTintColor')}
-                value={settings.leftSidebarTintColor}
-                onChange={(e) => void patch({ leftSidebarTintColor: e.target.value })}
-              />
-              <button
-                title={t('settings.sidebarReset')}
-                aria-label={t('settings.sidebarReset')}
-                onClick={() =>
-                  void patch({
-                    leftSidebarTintColor: DEFAULT_SETTINGS.leftSidebarTintColor,
-                    leftSidebarTintOpacity: DEFAULT_SETTINGS.leftSidebarTintOpacity,
-                  })
-                }
-              >
-                ↺
-              </button>
-            </Row>
-            <Row title={t('settings.leftSidebarTintOpacity')}>
-              <input
-                type="range"
-                style={{ width: 'min(25vw, 140px)', accentColor: 'var(--accent)' }}
-                aria-label={t('settings.leftSidebarTintOpacity')}
-                min="0"
-                max="35"
-                step="1"
-                value={Math.round(settings.leftSidebarTintOpacity * 100)}
-                onChange={(e) => void patch({ leftSidebarTintOpacity: e.target.valueAsNumber / 100 })}
-              />
-              <span style={{ minWidth: 34 }}>{Math.round(settings.leftSidebarTintOpacity * 100)}%</span>
-            </Row>
-          </>
-        )}
         <Row title={t('settings.appRailAutoHide')} desc={t('settings.railHint')}>
           <input
             type="checkbox"

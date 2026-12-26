@@ -112,13 +112,13 @@ function ListPane() {
 
 function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
   const colors = useColors()
+  const statusBarStyle = colors.brandOn === '#ffffff' ? 'light' : 'dark'
   return (
     <Stack
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.canvas },
-        // 시계와 배터리가 늘 어두운 띠(brand.bar) 위에 있다.
-        ...(wide ? { statusBarStyle: 'light' as const } : {}),
+        ...(wide ? { statusBarStyle } : {}),
       }}
       screenLayout={({ route, options, children }) => (
         <WorkPane id={route.key} modal={options.presentation === 'modal'}>
@@ -127,8 +127,7 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
       )}
     >
       <Stack.Protected guard={paired}>
-        {/* 탭 화면의 머리는 모든 스킨에서 어두워 시계와 배터리를 흰색으로 둔다. iOS는 화면별 설정만 따른다. */}
-        <Stack.Screen name="(tabs)" options={{ statusBarStyle: 'light' }} />
+        <Stack.Screen name="(tabs)" options={{ statusBarStyle }} />
         <Stack.Screen name="settings" />
         <Stack.Screen name="admin" />
         <Stack.Screen name="logs" />

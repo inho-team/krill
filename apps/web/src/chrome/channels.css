@@ -1,4 +1,11 @@
 .ch-mode {
+  --ch-side: var(--surface);
+  --ch-ink: var(--text);
+  --ch-secondary: var(--muted);
+  --ch-selected: var(--accent-fill);
+  --ch-on: var(--accent-on);
+}
+.ch-mode :is(.ch-top, .rail, .settings-sidebar, [data-region='left']) {
   --ch-rail: var(--brand-bar);
   --ch-side: var(--brand-side);
   --ch-selected: var(--brand-selected);
@@ -30,7 +37,7 @@
 }
 .ch-top label {
   width: min(54%, 720px);
-  background: #ffffff29;
+  background: color-mix(in srgb, var(--ch-on) 12%, transparent);
   padding: 0 12px;
   border-radius: 8px;
   -webkit-app-region: no-drag;
@@ -49,17 +56,18 @@
 .ch-mode .rail {
   background: var(--ch-rail);
   --muted: color-mix(in srgb, var(--ch-on) 88%, var(--ch-rail));
-  --active: #ffffff32;
-  --hover: #ffffff25;
+  --active: var(--brand-selected);
+  --hover: color-mix(in srgb, var(--ch-on) 10%, transparent);
   --text: var(--ch-on);
   --line: transparent;
 }
 .ch-mode .rail-items {
   gap: 14px;
 }
-/* 왼쪽 옆줄은 스킨의 옆줄 색을 쓴다. 설정에서 터미널 색 등을 고르면 SidePanel이 덮어쓴다. */
+/* 왼쪽 옆줄은 스킨의 옆줄 색을 쓴다. */
 .ch-mode [data-region='left'] {
   --panel: var(--ch-side);
+  --accent: var(--ch-ink);
   --text: var(--ch-ink);
   --text2: var(--ch-ink);
   --text3: var(--ch-ink);
@@ -186,7 +194,7 @@
 }
 .kr.ch-mode .ch-head button[aria-pressed='true'] {
   background: var(--pick);
-  color: var(--brand-ink);
+  color: var(--text);
   font-weight: 600;
 }
 .kr.ch-mode .ch-head .ch-title {
@@ -204,7 +212,7 @@
 }
 .ch-mode .tab-strip [data-active='true'] {
   background: var(--pick);
-  color: var(--brand-ink);
+  color: var(--text);
 }
 .ch-mode [data-agent-pane] [role='log'],
 .ch-mode [data-agent-pane] div:has(> [data-composer]) {
@@ -235,7 +243,7 @@
   display: grid;
   place-items: center;
   background: var(--pick);
-  color: var(--brand-ink);
+  color: var(--text);
   border-radius: 8px;
 }
 @media (max-width: 1000px) {
@@ -288,4 +296,14 @@
   align-items: center;
   color: var(--blue);
   font-size: 14px;
+}
+
+.ch-mode .titlebar-left .brand-mark-fold {
+  fill: var(--ch-on);
+}
+:root[data-skin='pitter'] .titlebar-left .brand-mark path:last-child {
+  fill: #111827;
+}
+:root[data-skin='pitter'] .titlebar-left .brand-mark-fold {
+  fill: #fff4e6;
 }

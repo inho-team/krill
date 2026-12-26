@@ -36,11 +36,11 @@ function Preview({ colors: c }: { colors: SkinColors }) {
     <svg viewBox="0 0 96 60" aria-hidden="true">
       <rect width="96" height="60" fill={c.deep} />
       <rect width="96" height="10" fill={c.brandBar} />
-      <rect y="10" width="30" height="50" fill={c.raised} />
-      <rect x="5" y="17" width="20" height="7" rx="2" fill={c.control} />
-      <rect x="8" y="19.5" width="12" height="2" rx="1" fill={c.strong} />
-      <rect x="8" y="29" width="14" height="2" rx="1" fill={c.muted} />
-      <rect x="8" y="36" width="10" height="2" rx="1" fill={c.muted} />
+      <rect y="10" width="30" height="50" fill={c.brandSide} />
+      <rect x="5" y="17" width="20" height="7" rx="2" fill={c.brandSelected} />
+      <rect x="8" y="19.5" width="12" height="2" rx="1" fill={c.brandOn} />
+      <rect x="8" y="29" width="14" height="2" rx="1" fill={c.brandMuted} />
+      <rect x="8" y="36" width="10" height="2" rx="1" fill={c.brandMuted} />
       <rect x="37" y="18" width="42" height="2.5" rx="1" fill={c.strong} />
       <rect x="37" y="25" width="34" height="2" rx="1" fill={c.body} />
       <rect x="37" y="31" width="18" height="2" rx="1" fill={c.accentText} />

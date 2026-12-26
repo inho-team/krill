@@ -296,7 +296,7 @@
 }
 .kr .bot-assigned button {
   background: var(--pick);
-  color: var(--brand-ink);
+  color: var(--text);
   border-radius: 6px;
   padding: 4px 8px;
   font-size: 12px;

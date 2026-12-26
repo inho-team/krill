@@ -13,7 +13,7 @@ import { useColumns, useGo, useOpened, useShowTab } from '../../src/ui/columns'
 import { Icon, StatusShape } from '../../src/ui/icons'
 import { Face, JumpButton, Screen, sessionHref, SettingsButton, useSessionOpen, Waiting } from '../../src/ui/parts'
 import { Text, useColors } from '../../src/ui/theme'
-import { SIZES } from '../../src/ui/tokens'
+import { sidebarStatus, SIZES } from '../../src/ui/tokens'
 
 const EDGE = SIZES['space.4']
 
@@ -72,7 +72,7 @@ export default function Home() {
           {needs > 0 && q === '' && (
             <Line
               label={t('home.needs', { n: needs })}
-              lead={<StatusShape status="need" color={colors.need} on={colors.brandSide} />}
+              lead={<StatusShape status="need" color={sidebarStatus(colors, 'need')} on={colors.brandSide} />}
               // 폰에서 답할 수 있는 것이 있으면 바로 차례로 답한다.
               onPress={() => (asks.length ? router.push('/answer') : show('activity'))}
               strong
@@ -144,14 +144,14 @@ function Search({ value, onChange }: { value: string; onChange(text: string): vo
         minHeight: SIZES['size.touch'],
         paddingHorizontal: SIZES['space.3'],
         borderRadius: SIZES['radius.control'],
-        backgroundColor: '#ffffff29',
+        backgroundColor: colors.brandOn + '1f',
       }}
     >
       <Icon name="search" size={20} color={colors.brandOn} />
       <TextInput
         accessibilityLabel={t('home.search')}
         placeholder={t('home.search')}
-        placeholderTextColor="#ffffffc0"
+        placeholderTextColor={colors.brandOn}
         value={value}
         onChangeText={onChange}
         autoCorrect={false}
@@ -321,7 +321,7 @@ function Dot({ status }: { status: Status }) {
   return (
     <StatusShape
       status={status}
-      color={lit ? colors.brandOn : colors[status === 'unknown' ? 'idle' : status]}
+      color={lit ? colors.brandOn : sidebarStatus(colors, status === 'unknown' ? 'idle' : status)}
       on={lit ? colors.brandSelected : colors.brandSide}
       still={still}
     />
