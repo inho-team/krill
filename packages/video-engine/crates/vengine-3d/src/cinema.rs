@@ -28,7 +28,7 @@ impl Default for Cinema {
     }
 }
 impl Cinema {
-    /// ortho가 지정한 투영 방식에서 렌즈와 표본 설정이 유효한지 검사한다.
+    /// Checks that the lens and sample settings are valid for the projection given by ortho.
     pub fn check(&self, ortho: bool) -> Result<(), String> {
         if !(1..=64).contains(&self.samples)
             || !(0.0..=0.25).contains(&self.shutter)
@@ -37,17 +37,17 @@ impl Cinema {
             || !(0.001..=100.).contains(&self.exposure)
             || self.focus_mm.is_some_and(|v| !(0.001..=1e8).contains(&v))
         {
-            return Err("cinema의 샘플 수(1~64), 셔터(0~0.25), 조리개, 초점, 그림자, 노출 범위를 확인하세요".into());
+            return Err("check the ranges of cinema samples (1–64), shutter (0–0.25), aperture, focus, shadow and exposure".into());
         }
         if self.aperture_mm > 0. && ortho {
-            return Err("피사계 심도에는 원근 카메라가 필요합니다".into());
+            return Err("depth of field needs a perspective camera".into());
         }
         if (self.aperture_mm > 0. || self.shutter > 0.) && self.samples < 2 {
-            return Err("렌즈 또는 모션 블러에는 samples가 2 이상이어야 합니다".into());
+            return Err("lens or motion blur needs samples of 2 or more".into());
         }
         Ok(())
     }
-    /// 초점 aim과 위쪽 방향 up을 기준으로 i번째 표본의 시점 eye와 카메라 행렬 cam을 조정한다.
+    /// Adjusts the viewpoint eye and camera matrix cam of the i-th sample, based on the focus aim and up direction.
     pub fn lens(&self, cam: &mut Mat4, eye: &mut Vec3, aim: Vec3, up: Vec3, i: u32) {
         if self.aperture_mm == 0. {
             return;
@@ -64,7 +64,7 @@ impl Cinema {
     }
 }
 
-/// path의 환경 지도를 장치 device와 전송 큐 queue로 읽어 렌더링 파이프라인 pipeline에 연결한다.
+/// Reads the environment map at path with device and queue and connects it to the render pipeline.
 pub fn environment(
     device: &w::Device,
     queue: &w::Queue,
@@ -81,7 +81,7 @@ pub fn environment(
                 .is_some_and(|s| s.eq_ignore_ascii_case("hdr"))
         {
             return Err(
-                "hdri는 가로세로 비율이 2:1인 최대 8192px의 Radiance HDR 파일이어야 합니다".into(),
+                "hdri must be a Radiance HDR file with a 2:1 aspect ratio, at most 8192px".into(),
             );
         }
         image::open(path).map_err(|e| e.to_string())?.into_rgb32f()

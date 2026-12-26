@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use vengine_core::{Scene, TimeRef, Timeline};
 
-/// value의 내레이션 시각을 장면 진행률로 바꾼다. context에 시간표와 장면이 없으면 문법만 검사한다.
+/// Converts the narration times in value to scene progress. Without a timeline and scene in context, checks only the syntax.
 pub fn cues(value: &mut Value, context: Option<(&Timeline, &Scene)>) -> Result<(), String> {
     let track = |keys: &mut Value| -> Result<(), String> {
         let Some(keys) = keys.as_array_mut() else {
@@ -18,26 +18,26 @@ pub fn cues(value: &mut Value, context: Option<(&Timeline, &Scene)>) -> Result<(
         }
         let count = keys.len();
         for (i, k) in keys.iter_mut().enumerate() {
-            let time = k.get_mut("time").ok_or("키프레임에 time이 필요합니다")?;
+            let time = k.get_mut("time").ok_or("a keyframe needs time")?;
             if let Some(s) = time.as_str() {
                 let r = s.parse::<TimeRef>().map_err(|e| e.to_string())?;
                 let id = r
                     .line
                     .as_ref()
-                    .ok_or("문자열 time에는 문장 또는 단어 시각이 필요합니다")?;
+                    .ok_or("a string time needs a sentence or word time")?;
                 if let Some((tl, scene)) = context {
                     if !scene.lines.contains(id) || !tl.lines.iter().any(|l| &l.id == id) {
-                        return Err(format!("{s}은 이 장면의 문장이 아닙니다"));
+                        return Err(format!("{s} is not a sentence of this scene"));
                     }
                     let (a, b) = tl.scene_span(scene);
                     let t = (tl.resolve(&r) - a) / (b - a);
                     if !(0.0..=1.).contains(&t) {
-                        return Err(format!("{s}이 장면 시간 범위를 벗어났습니다"));
+                        return Err(format!("{s} is outside the time range of the scene"));
                     }
                     *time = Value::from(t);
                 }
             } else if !time.as_f64().is_some_and(|n| (0.0..=1.).contains(&n)) {
-                return Err("숫자 time은 0~1이어야 합니다".into());
+                return Err("a numeric time must be between 0 and 1".into());
             }
             if context.is_none() {
                 *time = Value::from(i as f32 / count as f32);
@@ -72,7 +72,7 @@ pub struct Assembly {
     ease: Ease,
 }
 
-/// keys의 조립 비율을 parts의 분해 거리와 결합해 부품별 애니메이션을 만든다.
+/// Combines the assembly ratios in keys with the explode distances in parts to make an animation per part.
 pub fn expand(parts: &mut [Part], keys: &[Assembly]) -> Result<(), String> {
     let has_parts = parts.iter().any(|p| p.explode_by.is_some());
     if keys.is_empty() && !has_parts {
@@ -82,13 +82,16 @@ pub fn expand(parts: &mut [Part], keys: &[Assembly]) -> Result<(), String> {
         || !(2..=256).contains(&keys.len())
         || keys.iter().any(|k| !(0.0..=1.).contains(&k.amount))
     {
-        return Err("assembly에는 0~1의 amount 키 2~256개와 explode_by 부품이 필요합니다".into());
+        return Err(
+            "assembly needs 2 to 256 keys with amount between 0 and 1, and a part with explode_by"
+                .into(),
+        );
     }
     for p in parts {
         let Some(offset) = p.explode_by else { continue };
         if !p.animation.is_empty() || p.move_by != [0.; 3] || offset.iter().any(|x| x.abs() > 1e6) {
             return Err(
-                "explode_by는 ±1000000mm 이내에서 animation, move_by 없이 지정하세요".into(),
+                "explode_by must be within ±1000000mm and used without animation or move_by".into(),
             );
         }
         p.animation = keys
@@ -118,7 +121,7 @@ struct View {
     ease: Ease,
 }
 impl CameraPath {
-    /// parts에서 추적 대상을 찾고 시점이 뒤집히는 수직축 통과 경로를 거부한다.
+    /// Finds the part to follow in parts and rejects paths that cross the vertical axis, where the view would flip.
     pub fn check(&mut self, parts: &[Part]) -> Result<(), String> {
         if !(2..=256).contains(&self.keys.len())
             || self.keys.iter().any(|k| {
@@ -128,14 +131,14 @@ impl CameraPath {
             })
             || self.keys.windows(2).any(|w| w[0].time >= w[1].time)
         {
-            return Err("camera_path에는 시간순으로 2~256개의 키와 유효한 eye, target, fov_y(1~160)가 필요합니다".into());
+            return Err("camera_path needs 2 to 256 keys in time order with valid eye, target and fov_y (1–160)".into());
         }
         if let Some(id) = &self.follow {
             self.index = Some(
                 parts
                     .iter()
                     .position(|p| p.id.as_ref() == Some(id))
-                    .ok_or_else(|| format!("camera_path.follow 부품 {id}를 찾을 수 없습니다"))?,
+                    .ok_or_else(|| format!("camera_path.follow part {id} not found"))?,
             );
         }
         for pair in self.keys.windows(2) {
@@ -144,12 +147,12 @@ impl CameraPath {
             let d = dir(&pair[1]) - a;
             let u = (-a.dot(d) / d.length_squared().max(f32::EPSILON)).clamp(0., 1.);
             if (a + u * d).length() < 0.001 {
-                return Err("camera_path가 목표점의 수직축과 겹칩니다".into());
+                return Err("camera_path overlaps the vertical axis of the target".into());
             }
         }
         Ok(())
     }
-    /// 진행률 t에서 부품 변환 행렬 pose를 기준으로 카메라 위치와 시야각을 보간한다.
+    /// Interpolates the camera position and field of view at progress t, based on the part transforms pose.
     pub fn sample(&self, t: f32, pose: &[Mat4]) -> Camera {
         let i = self.keys.partition_point(|k| k.time <= t);
         let a = &self.keys[i.saturating_sub(1)];
