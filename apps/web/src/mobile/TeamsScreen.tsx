@@ -1,3 +1,4 @@
+import { memberLabel } from '@pitter/protocol'
 import { exceptAssistant, memberStatus, type Member } from '@pitter/protocol'
 import { useMemo, useState } from 'react'
 import { DefaultBotRow } from '../agent/Assistant.js'
@@ -155,7 +156,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
                     <Avatar m={m} size={40} font={16} />
                     <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <span style={{ fontSize: 15, fontWeight: 600 }}>{m.name}</span>
+                        <span style={{ fontSize: 15, fontWeight: 600 }}>{memberLabel(m)}</span>
                         {g.leadId === m.id && (
                           <span title={t('team.lead')} style={{ fontSize: 12, color: 'var(--accent)' }}>
                             ★

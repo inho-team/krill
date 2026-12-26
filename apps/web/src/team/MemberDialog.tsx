@@ -154,7 +154,7 @@ function Head({
   const about = [d.role.trim(), t(`engine.${d.engine}`), d.model]
   return (
     <div className="ui-person">
-      <Avatar m={{ name: d.name || '?', color: member.color }} size={44} font={18} />
+      <Avatar m={{ ...member, name: d.name || '?' }} size={44} font={18} />
       <div>
         <strong>{d.name || member.name}</strong>
         <small>{about.filter(Boolean).join(' · ')}</small>

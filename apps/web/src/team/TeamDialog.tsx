@@ -1,3 +1,4 @@
+import { memberLabel } from '@pitter/protocol'
 import { TEAM_COLORS, TEAM_WORKFLOWS, type Member, type Team, type TeamInput } from '@pitter/protocol'
 import { useState } from 'react'
 import { Avatar } from '../chrome/AgentsPanel.js'
@@ -183,7 +184,7 @@ export function TeamDialog({ team, members, spaces, onSave, onCreateAndEdit, onN
                   }}
                 >
                   <button
-                    aria-label={m.name}
+                    aria-label={memberLabel(m)}
                     aria-pressed={on}
                     onClick={() => toggleMember(m.id)}
                     style={{
@@ -196,7 +197,7 @@ export function TeamDialog({ team, members, spaces, onSave, onCreateAndEdit, onN
                     }}
                   >
                     <Avatar m={m} size={26} font={11} />
-                    {m.name}
+                    {memberLabel(m)}
                   </button>
                   {on && (
                     <button

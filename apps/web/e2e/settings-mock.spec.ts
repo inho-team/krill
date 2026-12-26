@@ -87,7 +87,7 @@ test('phone settings is a full screen with usage and theme', async ({ page }) =>
   await expect(page.locator('html')).toHaveClass(/light/)
   await page.getByRole('button', { name: 'System' }).click()
   await expect(page.getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Settings' })).toHaveCount(0)
 })
 
