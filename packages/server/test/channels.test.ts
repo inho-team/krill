@@ -404,3 +404,14 @@ test('전체 호출은 @all만 허용하고 일반 답글은 수신자 전체를
   expect(targets(follow.id)).toEqual([t.lead.id])
   expect(targets(next.id)).toEqual([t.other.id])
 })
+
+test('Codex에서 지원하지 않는 편집 권한은 승인을 묻고 Claude의 설정은 유지한다', async () => {
+  const t = await setup(() => '확인')
+  for (const member of [t.lead, t.other]) {
+    await t.channels({ kind: 'profile', memberId: member.id, limit: 1, effort: 'medium', access: 'accept-edits' })
+    await t.channels(t.post('@' + member.name + ' 점검'))
+  }
+  await vi.waitFor(() => expect(t.options).toHaveLength(2))
+  expect(t.options[0]).toMatchObject({ agent: 'claude', permissionMode: 'accept-edits' })
+  expect(t.options[1]).toMatchObject({ agent: 'codex', permissionMode: 'ask' })
+})

@@ -6,6 +6,19 @@ const ref = z.object({ hostId: id, worktreeId: id }).strict()
 export type ChannelRef = z.infer<typeof ref>
 const access = z.enum(['ask', 'accept-edits', 'auto'])
 export type ChannelAccess = z.infer<typeof access>
+
+/** Orca가 엔진별로 지원하는 권한 중 채널에서 허용한 범위만 노출한다. */
+export const channelAccessModes: Record<Member['engine'], readonly ChannelAccess[]> = {
+  claude: access.options,
+  codex: ['ask', 'auto'],
+  gemini: ['ask'],
+}
+
+/** 이전 설정이나 엔진 교체로 지원하지 않는 값이 남아도 승인 범위를 넓히지 않는다. */
+export function channelAccess(engine: Member['engine'], mode: ChannelAccess | undefined) {
+  return mode && !channelAccessModes[engine].includes(mode) ? 'ask' : mode
+}
+
 const room = z
   .object({
     name: z

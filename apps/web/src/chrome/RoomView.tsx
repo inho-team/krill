@@ -4,6 +4,8 @@ import { BotTools, type BotToolsClient } from './BotTools.js'
 import {
   callTargets,
   channelTeams,
+  channelAccess,
+  channelAccessModes,
   defaultRecipient,
   isPending,
   mentions,
@@ -578,7 +580,7 @@ function Profile(p: Props & { member: Member }) {
   const [selected, setSelected] = useState(profile?.skills ?? [])
   const [search, setSearch] = useState('')
   const [catalog, setCatalog] = useState<Awaited<ReturnType<Props['skills']>>>([])
-  const [access, setAccess] = useState<ChannelAccess | undefined>(profile?.access)
+  const [access, setAccess] = useState<ChannelAccess | undefined>(channelAccess(m.engine, profile?.access))
   const [effort, setEffort] = useState(profile?.effort ?? '')
   const [limit, setLimit] = useState(profile?.limit ?? 3)
   const [error, setError] = useState('')
@@ -684,7 +686,7 @@ function Profile(p: Props & { member: Member }) {
             onChange={(e) => setAccess((e.target.value || undefined) as ChannelAccess | undefined)}
           >
             <option value="">{t('room.default')}</option>
-            {(['ask', 'accept-edits', 'auto'] as const).map((a) => (
+            {channelAccessModes[m.engine].map((a) => (
               <option key={a} value={a}>
                 {t(`perm.${a}`)}
               </option>

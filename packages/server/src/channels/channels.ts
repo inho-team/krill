@@ -16,6 +16,7 @@ import {
   enqueue,
   mentions,
   channelTeams,
+  channelAccess,
   sameResource,
   type ChannelRun,
   type ChannelSnapshot,
@@ -160,7 +161,7 @@ export class ChannelService {
       agent: m.engine,
       worktreeId,
       model: m.model,
-      permissionMode: profile?.access ?? 'ask',
+      permissionMode: channelAccess(m.engine, profile?.access) ?? 'ask',
       effort: profile?.effort || m.effort,
     })
     signal.throwIfAborted()
@@ -547,7 +548,7 @@ export class ChannelService {
             agent: m.engine,
             worktreeId,
             model: m.model,
-            permissionMode: profile?.access,
+            permissionMode: channelAccess(m.engine, profile?.access),
             effort,
           })
           if (this.stopped) return
