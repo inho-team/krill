@@ -119,7 +119,7 @@ test('이미 연 페이지는 그 상태로 재고 크기를 되돌린다', asyn
 
 test('명령이 꺼지면 검사를 멈추고 공간을 지운다', async () => {
   const { child, done } = pitter(`${site.url}/design-good`, '--wait-for', 'text=오지 않는 글')
-  await vi.waitFor(async () => expect(await spaces()).toEqual(['UI 검사']), 10_000)
+  await vi.waitFor(async () => expect(await spaces()).toEqual(['UI check']), 10_000)
   child.kill('SIGTERM')
   await done
   await vi.waitFor(async () => expect(await spaces()).toEqual([]), 5000)
