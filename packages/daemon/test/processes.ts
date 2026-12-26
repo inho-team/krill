@@ -5,7 +5,7 @@ const run = promisify(execFile)
 
 export type ProcessInfo = { pid: number; ppid: number; name: string; rssMb: number }
 
-/** 실행 중인 프로세스 목록. 경로에는 사용자 이름이 들 수 있어 파일 이름만 남긴다. */
+/** List of running processes. Paths may contain the user name, so only the file name is kept. */
 export async function processes(): Promise<ProcessInfo[]> {
   if (process.platform === 'win32') {
     const script =

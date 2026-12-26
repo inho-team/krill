@@ -1,11 +1,11 @@
 import { AgentState, WindowsShell, PosixProfile, WslDistro, ShellPath } from '@pitter/protocol'
 import * as z from 'zod'
 
-/** 데몬이 여는 로컬 포트. `tailscale serve`가 테일넷에 같은 포트로 내보낸다. */
+/** The local port the daemon opens. `tailscale serve` exposes the same port on the tailnet. */
 export const DAEMON_PORT = 47810
-/** 데몬 파일의 SHA-256으로 정하는 버전 */
+/** Version derived from the SHA-256 of the daemon file */
 export const appId = (sha256: string): string => sha256.slice(0, 12)
-/** 데몬 파일의 첫 줄에 적힌 번호. 묶음에 든 소스를 마지막으로 바꾼 커밋의 시각(초)이라 클수록 새롭다. */
+/** The number on the first line of the daemon file. It is the time (seconds) of the last commit that changed the bundled sources, so higher is newer. */
 export function buildOf(data: Uint8Array): number | undefined {
   const head = new TextDecoder().decode(data.subarray(0, 64))
   const found = /^\/\/ krill-daemon build=(\d{1,12})\n/.exec(head)
@@ -26,7 +26,7 @@ export const Session = z.object({
   alive: z.boolean(),
   exitCode: z.number().optional(),
   gap: z.boolean(),
-  /** 나중 버전이 모르는 상태를 보내도 터미널은 계속 쓴다. */
+  /** Even if a later version sends an unknown state, the terminal keeps working. */
   agent: AgentState.optional().catch(undefined),
 })
 export type Session = z.infer<typeof Session>
@@ -35,14 +35,14 @@ const reqId = z.string().max(100)
 const id = z.string().max(100)
 const size = { cols: z.number().int(), rows: z.number().int() }
 
-/** 화면 모듈 상태. `permission`은 마지막으로 확인한 값이다. */
+/** Screen module state. `permission` is the last checked value. */
 export const ScreenInfo = z.object({
   enabled: z.boolean(),
   permission: z.object({ screen: z.boolean(), input: z.boolean() }).optional(),
 })
 export type ScreenInfo = z.infer<typeof ScreenInfo>
 
-/** Pitter 서버 → 데몬 */
+/** Pitter server → daemon */
 export const ToDaemon = z.discriminatedUnion('type', [
   z.object({
     posix: PosixProfile.optional(),
@@ -62,7 +62,7 @@ export const ToDaemon = z.discriminatedUnion('type', [
 ])
 export type ToDaemon = z.infer<typeof ToDaemon>
 
-/** 데몬 → Pitter 서버 */
+/** Daemon → Pitter server */
 export const FromDaemon = z.discriminatedUnion('type', [
   z.object({
     posixShells: z.array(ShellPath).max(128).optional(),
@@ -71,13 +71,13 @@ export const FromDaemon = z.discriminatedUnion('type', [
     type: z.literal('hello'),
     v: z.literal(1),
     platform: z.string(),
-    /** 지금 도는 버전(appId). 원격으로 업데이트할 수 있는 데몬만 보낸다. */
+    /** The version running now (appId). Sent only by daemons that can be updated remotely. */
     app: z.string().optional(),
-    /** 지금 도는 파일의 번호(buildOf). 번호가 없는 파일이면 보내지 않는다. */
+    /** The number of the file running now (buildOf). Not sent if the file has no number. */
     build: z.number().optional(),
-    /** 터미널을 맡지 않을 때만 `false`를 보낸다. */
+    /** `false` is sent only when terminals are not handled. */
     terminals: z.boolean().optional(),
-    /** 화면 모듈이 있을 때만 보낸다. */
+    /** Sent only when there is a screen module. */
     screen: ScreenInfo.optional(),
     sessions: z.array(Session),
   }),
@@ -98,7 +98,7 @@ export const FromDaemon = z.discriminatedUnion('type', [
 ])
 export type FromDaemon = z.infer<typeof FromDaemon>
 
-/** 사용자가 파일서버에서 맥북 Pitter로 옮겨 붙이는 일회용 코드. */
+/** The one-time code the user copies from the Windows host and pastes into Pitter on the local Mac. */
 export type DaemonCode = { address: string; port: number; secret: string }
 
 export const encodeCode = ({ address, port, secret }: DaemonCode): string =>
@@ -106,6 +106,6 @@ export const encodeCode = ({ address, port, secret }: DaemonCode): string =>
 
 export function decodeCode(text: string): DaemonCode {
   const m = /^krill-daemon:\/\/(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})\/([\w-]{1,100})$/.exec(text.trim())
-  if (!m || Number(m[2]) > 65535) throw new Error('Pitter 데몬 등록 코드가 아니다')
+  if (!m || Number(m[2]) > 65535) throw new Error('Not a Pitter daemon pairing code')
   return { address: m[1]!, port: Number(m[2]), secret: m[3]! }
 }

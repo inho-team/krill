@@ -19,23 +19,23 @@ export type SessionInfo = {
   cwd: string
   worktreeId?: string
   shell: string
-  /** 프로그램이 정한 창 제목. 없으면 셸 이름. */
+  /** The window title set by the program. If none, the shell name. */
   title: string
   createdAt: string
   cols: number
   rows: number
   alive: boolean
   exitCode?: number
-  /** 출력 일부가 빠졌거나, 빠지지 않았다고 확신할 수 없다. 한 번 켜지면 꺼지지 않는다. */
+  /** Some output is missing, or we cannot be sure none is. Once on, it never turns off. */
   gap: boolean
-  /** 이 터미널에서 도는 에이전트가 알린 상태. */
+  /** The status reported by the agent running in this terminal. */
   agent?: AgentState
 }
-/** session.json. 호스트 PID, ptyId, 셸 PID가 모두 맞는 터미널만 같은 세션이다. */
+/** session.json. It is the same session only if the host PID, ptyId and shell PID all match. */
 export type SavedSession = Omit<SessionInfo, 'title' | 'agent'> & {
   hostPid: number
   ptyId: number
-  /** 앞 버전 데몬은 이 파일의 값을 그대로 내보낸다. 낡은 상태가 나가지 않게 agent와 다른 이름을 쓴다. */
+  /** Older daemons send out the values in this file as they are. Uses a name other than agent so stale status does not go out. */
   status?: SavedStatus
 }
 
@@ -45,24 +45,24 @@ export type SessionSink = {
   resize(cols: number, rows: number): void
   exit(code: number | undefined): void
 }
-/** 스냅샷이 나오기 전에 온 것은 waiting에 모은다. */
+/** Whatever arrives before the snapshot is ready is collected in waiting. */
 type Viewer = { sink: SessionSink; waiting?: ((sink: SessionSink) => void)[] }
 type Entry = {
   saved: SavedSession
-  /** 기록을 열 수 없으면 없다. 터미널은 기록 없이 계속 쓴다. */
+  /** Absent if the records cannot be opened. The terminal keeps working without records. */
   log?: SessionLog
   screen: Screen
   title?: string
   agent?: AgentState | undefined
-  /** 상태가 바뀌어 곧 저장하고 알린다. */
+  /** The status changed and will be saved and reported soon. */
   statusTimer?: NodeJS.Timeout | undefined
-  /** session.json에 못 쓴 내용이 있어 다시 쓰려고 기다린다. */
+  /** Some content could not be written to session.json, waiting to write again. */
   retry?: NodeJS.Timeout
   viewers: Set<Viewer>
   startupDa1?: StartupDa1
-  /** 이번 차례에 받은 출력. 호스트가 수십 바이트씩 나눠 주므로 묶어서 처리한다. */
+  /** Output received in this turn. The host sends a few dozen bytes at a time, so it is handled in batches. */
   batch?: Buffer[]
-  /** 다시 붙는 동안 온 출력과 종료. 기록과 이어 붙인 다음에 처리한다. */
+  /** Output and exits that arrive while reattaching. Handled after being joined to the records. */
   held?: { data: Buffer[]; exitCode?: number }
 }
 
@@ -71,24 +71,24 @@ export type ManagerOptions = {
   dir: string
   conptyDllPath?: string
   onHostLost(reason: string): void
-  /** 시험에서 쓰기 실패를 흉내 낼 때만 바꾼다. */
+  /** Changed only by tests, to simulate write failures. */
   writeFile?: WriteFile
 }
 
 const HOST_IDLE_MS = 15_000
-/** 앞 데몬이 방금 죽었으면 호스트가 끊김을 알아챌 때까지 잠깐 거절된다. */
+/** If the previous daemon just died, connections are refused briefly until the host notices the drop. */
 const BUSY_RETRY_MS = 2000
-/** 끝낼 때 호스트의 답을 기다리는 시간. launcher가 데몬을 기다리는 10초보다 짧아야 한다. */
+/** How long to wait for the host's reply when shutting down. Must be shorter than the 10 seconds the launcher waits for the daemon. */
 const DETACH_MS = 5000
 const MAX_SIZE = 1000
-/** 호스트 재생 버퍼(512KiB)보다 넉넉하게 읽어 대조한다. */
+/** Reads comfortably more than the host's replay buffer (512 KiB) to compare. */
 const COMPARE_BYTES = 1024 * 1024
 const REPLAY_TRIES = 5
 const SAVE_RETRY_MS = 1000
 const MAX_TITLE = 200
-/** 제목을 계속 바꾸는 프로그램(진행 표시)이 있어 이 간격으로만 알린다. */
+/** Some programs keep changing the title (progress display), so it is reported only at this interval. */
 const TITLE_MS = 1000
-/** 상태를 쏟아 내는 프로그램이 있어도 이 간격으로만 저장하고 알린다. */
+/** Even if a program floods status updates, they are saved and reported only at this interval. */
 const STATUS_MS = 100
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
@@ -125,7 +125,7 @@ export class SessionManager {
     })
   }
 
-  /** 모아 둔 출력을 처리한다. 크기 변경·종료·스냅샷처럼 순서가 중요한 일 앞에서 먼저 부른다. */
+  /** Processes the collected output. Called first before anything where order matters, such as resize, exit and snapshot. */
   private flush(entry: Entry): void {
     const { batch } = entry
     delete entry.batch
@@ -159,7 +159,7 @@ export class SessionManager {
     return [...this.entries.values()].map(info)
   }
 
-  /** 목록이나 제목이 바뀌면 부른다. 돌려준 함수로 그만둔다. */
+  /** Called when the list or a title changes. The returned function stops it. */
   onChange(listener: () => void): () => void {
     this.listeners.add(listener)
     return () => void this.listeners.delete(listener)
@@ -197,7 +197,7 @@ export class SessionManager {
       hostPid: this.host.hello.pid,
       ptyId: this.nextPtyId++,
     }
-    // 셸을 띄운 직후 죽어도 다시 찾을 수 있게 먼저 저장한다. 출력이 응답보다 먼저 올 수도 있다.
+    // Save first so it can be found again even if we die right after starting the shell. Output may also arrive before the response.
     const entry = this.add(saved, new Screen(opts.cols, opts.rows), this.openLog(saved.id))
     if (process.platform === 'win32') entry.startupDa1 = new StartupDa1()
     this.answerQueries(entry)
@@ -228,7 +228,7 @@ export class SessionManager {
 
   write(id: string, data: string): void {
     const { saved } = this.get(id)
-    if (!saved.alive) throw new Error(`끝난 터미널이다: ${id}`)
+    if (!saved.alive) throw new Error(`The terminal has ended: ${id}`)
     this.host.write(saved.ptyId, Buffer.from(data))
   }
 
@@ -236,7 +236,7 @@ export class SessionManager {
     checkSize(cols, rows)
     const entry = this.get(id)
     if (!entry.saved.alive) return
-    // 새 크기로 다시 그린 출력보다 먼저 화면과 기록에 반영한다.
+    // Apply it to the screen and records before the output redrawn at the new size.
     await this.host.call({ op: 'resize', ptyId: entry.saved.ptyId, cols, rows }, () => {
       this.flush(entry)
       Object.assign(entry.saved, { cols, rows })
@@ -247,12 +247,12 @@ export class SessionManager {
     })
   }
 
-  /** 스냅샷을 먼저 한 번, 그 뒤의 출력을 빠짐없이 한 번씩 준다. 돌려준 함수로 뗀다. */
+  /** Gives the snapshot once first, then all later output exactly once each. The returned function detaches. */
   async attach(id: string, sink: SessionSink): Promise<() => void> {
     const entry = this.get(id)
     this.flush(entry)
     const viewer: Viewer = { sink, waiting: [] }
-    // 이미 끝난 셸이면 끝났다는 알림이 다시 오지 않는다.
+    // If the shell already ended, the exit notice will not come again.
     const { alive, exitCode } = entry.saved
     if (!alive) viewer.waiting!.push((s) => s.exit(exitCode))
     entry.viewers.add(viewer)
@@ -260,7 +260,7 @@ export class SessionManager {
     const detach = () => void entry.viewers.delete(viewer)
     const missed = viewer.waiting!
     delete viewer.waiting
-    // 기다리는 사이에 세션이 닫혔어도 끝까지 알린다. 오류를 낸 화면에는 더 주지 않는다.
+    // Report the end even if the session was closed while waiting. A screen that threw an error gets nothing more.
     const events = [(s: SessionSink) => s.snapshot(snapshot), ...missed]
     events.every((event) => this.deliver(entry, viewer, event))
     return detach
@@ -270,7 +270,7 @@ export class SessionManager {
     const entry = this.get(id)
     const { alive, ptyId, pid } = entry.saved
     if (alive) {
-      // Windows에서는 Job에 든 자식까지 끝낸다. 다른 OS에서는 아무 일도 하지 않는다.
+      // On Windows, ends even the children in the Job. On other OSes it does nothing.
       await this.host.call({ op: 'terminateJob', ptyId, shellPid: pid })
       await this.host.call({ op: 'dispose', ptyId })
     }
@@ -280,11 +280,11 @@ export class SessionManager {
   }
 
   /**
-   * 보낸 입력을 호스트가 모두 받은 뒤에 연결을 끊는다. 터미널은 계속 산다.
-   * 그냥 끊으면 호스트가 아직 읽지 않은 입력을 버릴 수 있다. 호스트는 명령을 순서대로 처리하므로 답이 오면 다 받은 것이다.
+   * Disconnects after the host has received all the input sent. The terminals stay alive.
+   * Just disconnecting could make the host drop input it has not read yet. The host handles commands in order, so a reply means it has received everything.
    */
   async detach(): Promise<void> {
-    // 호스트는 답한 뒤 연결을 닫는다. 호스트를 잃은 것으로 보지 않는다.
+    // The host closes the connection after replying. This does not count as losing the host.
     this.host.off('close', this.lost)
     let timer: NodeJS.Timeout | undefined
     await Promise.race([
@@ -295,7 +295,7 @@ export class SessionManager {
     this.destroy()
   }
 
-  /** 호스트와의 연결만 바로 끊는다. 터미널은 계속 산다. */
+  /** Drops only the connection to the host, right away. The terminals stay alive. */
   destroy(): void {
     this.host.off('close', this.lost)
     this.host.destroy()
@@ -320,7 +320,7 @@ export class SessionManager {
     for (const saved of plan.lost) this.update(this.reopen({ ...saved, alive: false, gap: true }))
     for (const { saved, exitCode } of plan.exited) {
       const entry = this.reopen(saved)
-      // 재개하면 호스트가 끝난 셸의 재생 버퍼를 지우므로 먼저 받는다.
+      // On resume the host clears the replay buffer of shells that ended, so fetch it first.
       const { replay, truncated } = await this.replay(entry)
       this.join(entry, { replay, truncated })
       this.exited(entry, exitCode)
@@ -341,12 +341,12 @@ export class SessionManager {
         Screen.from(log.load(), saved, saved.status),
         log,
       )
-      // 저장된 크기는 마지막 크기라서, 처음 크기도 기록에 남긴다.
+      // The saved size is the last one, so record the initial size too.
       if (log.isNew) this.record(entry, () => log.appendResize(saved.cols, saved.rows))
       return entry
     } catch (e) {
-      // 파일 하나가 깨졌다고 데몬 전체가 멈추면 안 된다. 파일은 그대로 두고 기록 없이 계속한다.
-      console.error(`터미널 기록을 열지 못했다: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`)
+      // One corrupt file must not stop the whole daemon. Leave the file as it is and continue without records.
+      console.error(`Could not open the terminal records: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`)
       return this.add({ ...saved, gap: true }, new Screen(saved.cols, saved.rows, new AgentStatus(saved.status)))
     }
   }
@@ -369,31 +369,31 @@ export class SessionManager {
     return entry
   }
 
-  /** 기록에 없는 셸도 버려두지 않고 세션으로 삼는다. */
+  /** Shells missing from the records are not abandoned but become sessions. */
   private adopt(shell: HostSession): SavedSession {
     const { ptyId, cols, rows } = shell
-    // 셸이 기억하는 id를 그대로 써야 다음에도 같은 세션으로 맞춰진다. 폴더 이름이 되므로 형식을 확인한다.
+    // Use the id the shell remembers as is, so it matches the same session next time. It becomes a folder name, so check the format.
     const { sessionId = '' } = metaOf(shell)
     const id = UUID.test(sessionId) && !this.entries.has(sessionId) ? sessionId : randomUUID()
     const details = { pid: 0, ptyId, hostPid: 0, cwd: '', shell: '', createdAt: new Date().toISOString(), cols, rows }
     return { id, ...details, alive: true, gap: true }
   }
 
-  /** 끊긴 동안의 출력을 기록 뒤에 잇고, 모아 둔 출력부터 다시 흘려보낸다. */
+  /** Appends output from the disconnected period to the records, then lets output flow again starting with what was collected. */
   private async catchUp(entry: Entry): Promise<void> {
     const held = entry.held!
     let found = { replay: Buffer.alloc(0), truncated: true }
     for (let i = 0; i < REPLAY_TRIES; i++) {
       const before = held.data.length
       const got = await this.replay(entry)
-      // 그사이 출력이 왔으면 재생 버퍼의 끝과 받은 출력의 끝이 다를 수 있다.
+      // If output arrived meanwhile, the end of the replay buffer may differ from the end of the received output.
       if (held.data.length !== before) continue
       found = got
       break
     }
     delete entry.held
     this.join(entry, { received: Buffer.concat(held.data), ...found })
-    // 끊긴 동안의 질의는 물어본 쪽이 이미 포기했을 수 있다. 뒤늦은 답은 셸에 입력으로 들어간다.
+    // Whoever sent a query while we were disconnected may have given up already. A late answer would go into the shell as input.
     this.answerQueries(entry)
     if (held.exitCode !== undefined) this.exited(entry, held.exitCode)
   }
@@ -430,7 +430,7 @@ export class SessionManager {
     if (!saved.alive || JSON.stringify(status) === JSON.stringify(saved.status)) return
     entry.agent = agent
     saved.status = status
-    // 저장하기 전에 데몬이 죽어도 기록에서 다시 읽는다.
+    // Even if the daemon dies before saving, it is read again from the records.
     entry.statusTimer ??= setTimeout(() => {
       entry.statusTimer = undefined
       this.update(entry)
@@ -438,7 +438,7 @@ export class SessionManager {
   }
 
   private output(entry: Entry, data: Buffer): void {
-    // 기록은 받은 그대로 남긴다. 호스트의 재생 버퍼와 바이트로 맞춰 보기 때문이다.
+    // Records are kept exactly as received, because they are compared byte for byte with the host's replay buffer.
     this.record(entry, (log) => log.appendOutput(data))
     let shown = data
     if (entry.startupDa1) {
@@ -460,7 +460,7 @@ export class SessionManager {
   private exited(entry: Entry, code: number | undefined): void {
     if (!entry.saved.alive) return
     entry.saved.alive = false
-    // 셸이 끝났으면 그 안의 에이전트도 끝났다.
+    // If the shell ended, the agent inside it ended too.
     delete entry.agent
     delete entry.saved.status
     if (code !== undefined) entry.saved.exitCode = code
@@ -476,17 +476,19 @@ export class SessionManager {
       .then((checkpoint) => {
         if (this.entries.get(entry.saved.id) === entry) commit(checkpoint)
       })
-      // 옛 체크포인트와 로그가 그대로 남아 있어 잃은 것은 없다. 다음 세대에서 다시 한다.
-      .catch((e: Error) => console.error(`체크포인트를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? e.name}`))
+      // The old checkpoint and log are still there, so nothing is lost. It is tried again at the next generation.
+      .catch((e: Error) =>
+        console.error(`Could not write the checkpoint: ${(e as NodeJS.ErrnoException).code ?? e.name}`),
+      )
   }
 
-  /** 디스크에 못 써도 터미널은 계속 쓰게 하고, 기록이 빠졌다는 표시만 남긴다. */
+  /** Even if writing to disk fails, the terminal keeps working and only a mark that records are missing is left. */
   private record(entry: Entry, write: (log: SessionLog) => void): void {
     try {
       if (entry.log) write(entry.log)
     } catch (e) {
       if (entry.saved.gap) return
-      console.error(`터미널 기록을 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? 'unknown'}`)
+      console.error(`Could not write the terminal records: ${(e as NodeJS.ErrnoException).code ?? 'unknown'}`)
       entry.saved.gap = true
       this.update(entry)
     }
@@ -499,13 +501,13 @@ export class SessionManager {
     }
   }
 
-  /** 오류를 낸 화면은 뗀다. 다른 화면과 부른 쪽은 계속한다. */
+  /** Detaches a screen that threw an error. Other screens and the caller continue. */
   private deliver(entry: Entry, viewer: Viewer, event: (sink: SessionSink) => void): boolean {
     try {
       event(viewer.sink)
       return true
     } catch (e) {
-      console.error(`화면 하나를 뗐다: ${(e as Error).name}`)
+      console.error(`Detached a screen: ${(e as Error).name}`)
       entry.viewers.delete(viewer)
       return false
     }
@@ -528,7 +530,7 @@ export class SessionManager {
     renameSync(`${path}.tmp`, path)
   }
 
-  /** 저장하지 못하면 될 때까지 다시 한다. 다시 시작했을 때 gap이나 종료 코드를 잊지 않으려는 것이다. */
+  /** If saving fails, retries until it works, so that a restart does not forget the gap or the exit code. */
   private update(entry: Entry): void {
     clearTimeout(entry.retry)
     delete entry.retry
@@ -536,14 +538,14 @@ export class SessionManager {
     try {
       this.save(entry)
     } catch (e) {
-      console.error(`세션 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? 'unknown'}`)
+      console.error(`Could not write the session information: ${(e as NodeJS.ErrnoException).code ?? 'unknown'}`)
       entry.retry = setTimeout(() => this.update(entry), SAVE_RETRY_MS).unref()
     }
   }
 
   private get(id: string): Entry {
     const entry = this.entries.get(id)
-    if (!entry) throw new Error(`세션이 없다: ${id}`)
+    if (!entry) throw new Error(`No such session: ${id}`)
     return entry
   }
 
@@ -570,6 +572,6 @@ function info({ saved, title, agent }: Entry): SessionInfo {
 
 function checkSize(cols: number, rows: number): void {
   for (const n of [cols, rows]) {
-    if (!Number.isInteger(n) || n < 2 || n > MAX_SIZE) throw new Error(`터미널 크기가 잘못됐다: ${cols}x${rows}`)
+    if (!Number.isInteger(n) || n < 2 || n > MAX_SIZE) throw new Error(`Invalid terminal size: ${cols}x${rows}`)
   }
 }

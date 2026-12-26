@@ -3,19 +3,19 @@ import { ToDaemon, type FromDaemon, type ScreenInfo } from './protocol.js'
 import type { TerminalPort } from './no-terminals.js'
 import { posixShells, launchProfile, windowsShells, type Shell } from './shells.js'
 
-/** 이보다 밀리면 그 터미널의 출력을 건너뛴다. 느린 망에서도 ping이 제때 닿게 작게 둔다. */
+/** Past this backlog, skip that terminal's output. Kept small so pings still arrive on time on slow networks. */
 const SLOW_BYTES = 2 * 1024 * 1024
-/** 이 아래로 내려오면 새 스냅샷으로 따라잡게 한다. */
+/** Once it drops below this, let it catch up with a new snapshot. */
 const CAUGHT_UP_BYTES = 512 * 1024
 const CATCH_UP_MS = 100
 
-/** hello에 담을 이 데몬이 맡는 일 */
+/** What this daemon handles, sent in hello */
 export type Duties = { terminals: boolean; screen?: ScreenInfo }
 
-/** 터미널 하나를 보는 중인 상태. 떼거나 다시 붙으면 버리고 새로 만든다. */
+/** State of viewing one terminal. Discarded and recreated on detach or reattach. */
 type Watch = { off: boolean; detach?: () => void }
 
-/** Pitter 서버 하나와의 연결. 터미널 여럿을 함께 나른다. */
+/** A connection to one Pitter server. Carries several terminals together. */
 export class Connection {
   private readonly watches = new Map<string, Watch>()
   private readonly behind = new Set<string>()
@@ -54,7 +54,7 @@ export class Connection {
     })
   }
 
-  /** 화면 모듈의 켜짐이나 권한이 바뀌었음을 알린다. */
+  /** Reports that the screen module's on/off state or permissions changed. */
   sendScreen(screen: ScreenInfo): void {
     this.send({ type: 'screen', screen })
   }
@@ -65,11 +65,11 @@ export class Connection {
       const raw = JSON.parse(text) as { reqId?: unknown; type?: unknown } | null
       if (typeof raw?.reqId === 'string') reqId = raw.reqId
       const parsed = ToDaemon.safeParse(raw)
-      if (!parsed.success) throw new Error(`모르는 메시지: ${String(raw?.type).slice(0, 40)}`)
+      if (!parsed.success) throw new Error(`Unknown message: ${String(raw?.type).slice(0, 40)}`)
       const session = await this.handle(parsed.data)
       if (reqId) this.send({ type: 'reply', reqId, ok: true, ...(session ? { session } : {}) })
     } catch (e) {
-      // 답을 기다리지 않는 요청(입력 등)의 실패는 exit나 목록으로 알게 된다.
+      // Failures of requests that expect no reply (input and so on) show up through exit or the list.
       if (reqId) this.send({ type: 'reply', reqId, ok: false, message: (e as Error).message })
     }
   }
@@ -108,7 +108,7 @@ export class Connection {
     try {
       detach = await this.manager.attach(id, {
         snapshot: (s) => {
-          // 기다리는 사이에 유실이 드러났을 수 있다.
+          // A loss may have come to light while waiting.
           const gap = this.manager.list().find((x) => x.id === id)?.gap ?? found.gap
           send({ type: 'snapshot', id, ...s, gap })
         },
@@ -121,7 +121,7 @@ export class Connection {
         exit: (code) => send({ type: 'exit', id, ...(code === undefined ? {} : { exitCode: code }) }),
       })
     } catch {
-      // 빈 화면으로 두지 않는다. 다시 열면 새로 붙는다.
+      // Do not leave a blank screen. Opening it again attaches anew.
       send({ type: 'gone', id })
       return
     }
@@ -138,7 +138,7 @@ export class Connection {
     this.watches.delete(id)
   }
 
-  /** 다른 화면과 셸을 막지 않게 출력을 버리고, 밀린 것이 빠지면 새 스냅샷부터 다시 준다. */
+  /** Drops output so other screens and the shell are not blocked, then resumes from a new snapshot once the backlog drains. */
   private fallBehind(id: string): void {
     this.detach(id)
     this.behind.add(id)
