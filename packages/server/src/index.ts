@@ -15,6 +15,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { httpTimeouts } from './shared/http-timeouts.js'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { BrowserRoutes } from './browser/browser-route.js'
@@ -822,7 +823,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     authorize: sessionTokenAuth(opts.sessionToken),
     allowedOrigins: origins,
   })
-  const server = createServer(getRequestListener(app.fetch))
+  const server = createServer(httpTimeouts, getRequestListener(app.fetch))
   server.on('upgrade', ws.handleUpgrade)
   port = await listen(server, opts.port ?? 47800)
   try {

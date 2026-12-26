@@ -4,6 +4,7 @@ import type { CalendarService } from '../schedule/calendar.js'
 import type { ReadImage } from '../agents/visual-routes.js'
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { httpTimeouts } from '../shared/http-timeouts.js'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import {
@@ -399,7 +400,7 @@ export class ExternalAccess {
       },
       () => origins(bound),
     )
-    const server = createServer(getRequestListener(app.fetch))
+    const server = createServer(httpTimeouts, getRequestListener(app.fetch))
     server.on(
       'upgrade',
       gate

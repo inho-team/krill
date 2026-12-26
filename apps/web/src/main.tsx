@@ -13,6 +13,7 @@ import {
   sessionToken,
   type PitterClient,
 } from './api/client.js'
+import { useBoot, type Boot } from './api/use-boot.js'
 import { LinkProvider } from './browser/LinkProvider.js'
 import { BrowserPane, reloadActive } from './browser/BrowserPane.js'
 import { MobileSpacePane } from './browser/MobileSpacePane.js'
@@ -51,10 +52,6 @@ const mock = params.get('mock') === '1'
 const screenDeps = mock ? { deps: mockScreenDeps } : {}
 const version = window.pitter?.appVersion ?? '0.0.0-dev'
 
-/** 앱 상태: 서버에 붙었거나(ready), 폰 등록이 필요하거나(pair), 서버에 닿지 못했거나(offline), 아직 묻는 중. */
-type Boot =
-  { kind: 'loading' } | { kind: 'pair' } | { kind: 'offline' } | { kind: 'ready'; store: PitterStore; who: WhoAmI }
-
 function layoutStorage(who: WhoAmI) {
   try {
     if (mock) return params.get('restore') === '1' ? window.sessionStorage : undefined
@@ -74,7 +71,8 @@ const ready = (client: PitterClient, who: WhoAmI): Boot => ({
  * 맥북 창(세션 토큰)은 바로 붙는다. 토큰이 없으면 외부(폰)에서 연 것이라 기기 쿠키를 확인하고,
  * 등록 전이면 등록 화면을 보인다.
  */
-async function boot(): Promise<Boot> {
+async function boot(paired?: WhoAmI): Promise<Boot> {
+  if (paired) return ready(createHttpClient(), paired)
   if (mock) {
     const client = createMockClient(params.get('device') === '1', mockChat(params.get('chat')))
     return ready(client, await client.whoami())
@@ -97,14 +95,7 @@ function Root() {
       (localStorage.getItem('pitter.lang') as Lang | null) ??
       pickDefaultLanguage(navigator.language),
   )
-  const [state, setState] = useState<Boot>({ kind: 'loading' })
-  const load = () => boot().then(setState, () => setState({ kind: 'pair' }))
-  useEffect(() => void load(), [])
-  // 다시 시도: 묻는 동안은 빈 화면으로 두고 다시 묻는다.
-  const retry = () => {
-    setState({ kind: 'loading' })
-    void load()
-  }
+  const { state, retry, paired } = useBoot(boot)
   // html lang은 글꼴 선택과 줄바꿈에 쓰이므로 화면 언어와 맞춘다.
   useEffect(() => {
     document.documentElement.lang = lang
@@ -124,7 +115,7 @@ function Root() {
           onDone={(who) => {
             // 등록 코드는 일회용이라 주소창에서 지운다.
             history.replaceState(null, '', '/')
-            setState(ready(createHttpClient(), who))
+            paired(who)
           }}
         />
       )}

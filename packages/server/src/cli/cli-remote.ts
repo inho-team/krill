@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
+import { httpTimeouts } from '../shared/http-timeouts.js'
 import { getRequestListener } from '@hono/node-server'
 import {
   CLI_VERSION_HEADER,
@@ -143,7 +144,7 @@ export class CliRemote {
     // The device name changed. The old address no longer works, so open again at the new one.
     await this.open?.close()
     this.open = undefined
-    const server = createServer(getRequestListener(this.app(files, ts.url).fetch))
+    const server = createServer(httpTimeouts, getRequestListener(this.app(files, ts.url).fetch))
     await new Promise<void>((resolve, reject) => {
       server.once('error', (e: NodeJS.ErrnoException) =>
         reject(
