@@ -1,3 +1,4 @@
+import { AgentStatusWatcher } from '../src/agents/agent-status.js'
 import type { AgentItem, AgentSummary, WorkCard } from '@pitter/protocol'
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -166,11 +167,11 @@ test('기다리는 승인을 한 줄로 주고, 연결이 끊기면 작업 중�
       id: 'p',
       revision: 1,
       kind: 'approval',
-      approval: { title: 'Bash', detail: 'git push', options: [], state: 'pending' },
+      approval: { title: 'Bash', detail: '{\n  "command": "git push"\n}', options: [], state: 'pending' },
     },
   ])
   await t.tick()
-  expect(t.got.at(-1)).toMatchObject([{ state: 'attention', ask: 'git push' }])
+  expect(t.got.at(-1)).toMatchObject([{ state: 'attention', ask: '{ "command": "git push" }' }])
   t.set([], false)
   await t.tick()
   expect(t.got.at(-1)).toMatchObject([{ sessionId: 'a', state: 'unknown' }])
@@ -194,4 +195,57 @@ test('읽지 못하면 표시하고 다시 붙는다', async () => {
   t.page('a', [edit('1', 'x.ts')])
   await t.tick()
   expect(t.got.at(-1)![0]).not.toHaveProperty('failed')
+})
+
+test('대화 ID가 없는 같은 워크트리의 터미널을 나누고, 완료와 종료를 따로 반영한다', async () => {
+  const fake = fakeOrca()
+  const pane = (paneKey: string, status: 'idle' | 'attention' = 'attention') => ({
+    kind: 'terminal' as const,
+    paneKey,
+    sessionId: null,
+    worktreeId: 'w',
+    agent: 'codex',
+    status,
+    title: null,
+    workspace: 'videos',
+    repo: null,
+    lastMessage: 'Waiting',
+    updatedAt: 1,
+  })
+  let agents = [pane('tab:a'), pane('tab:b')]
+  fake.deps.listOpenAgents = async () => ({ agents, truncated: false })
+  fake.deps.listTerminals = async () => [
+    { handle: 'term_a', worktreeId: 'w', paneKey: 'tab:a', title: 'Shell', live: true },
+    { handle: 'term_b', worktreeId: 'w', paneKey: 'tab:b', title: 'Shell', live: true },
+    { handle: 'term_c', worktreeId: 'other', paneKey: 'tab:b', title: 'Shell', live: true },
+  ]
+  const watcher = new AgentStatusWatcher({ deps: fake.deps, connection: () => ({}), log: () => {} })
+  const attach = vi.fn(async () => {})
+  const floor = new WorkFloor({ watcher, relay: { attach, detach: vi.fn() }, task: () => undefined, log: () => {} })
+  let cards: WorkCard[] = []
+  const stop = floor.watch((list) => {
+    cards = list
+  })
+  watcher.sync([{ id: 'h', name: 'h', state: 'connected', isLocal: false }])
+  await vi.advanceTimersByTimeAsync(0)
+  fake.statusSubs[0]!.sink.onSnapshot([])
+  await vi.advanceTimersByTimeAsync(600)
+  expect(watcher.list('h').map((s) => s.terminalId)).toEqual(['term_a', 'term_b'])
+  expect(watcher.find('h', 'term_a')).toBeUndefined()
+  expect(cards.map((c) => c.state)).toEqual(['attention', 'attention'])
+  agents = [pane('tab:a', 'idle')]
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(cards).toMatchObject([{ sessionId: 'term_a', state: 'done' }])
+  expect(watcher.list('h').some((s) => s.status === 'attention')).toBe(false)
+  agents = [pane('tab:b')]
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(cards).toMatchObject([{ sessionId: 'term_b', state: 'attention' }])
+  fake.deps.listOpenAgents = async () => {
+    throw new Error('offline')
+  }
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(cards).toMatchObject([{ sessionId: 'term_b', state: 'unknown' }])
+  expect(attach).not.toHaveBeenCalled()
+  stop()
+  watcher.stopAll()
 })

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import type { OrcaConnection } from '@pitter/orca-client'
+import type { OpenAgent, OrcaConnection, OrcaTerminal } from '@pitter/orca-client'
 import type { AgentSummary, HostSummary } from '@pitter/protocol'
 import type { OrcaDeps } from '../orca/orca-deps.js'
 
@@ -10,6 +10,8 @@ type Sub = {
   timer?: ReturnType<typeof setTimeout>
   /** 에이전트 목록을 다시 물을 때. */
   listing?: ReturnType<typeof setTimeout>
+  polling?: ReturnType<typeof setTimeout>
+  panes: AgentSummary[]
   sessions: Map<string, AgentSummary>
   available: string[]
   /** 지금 구독에서 첫 목록을 받았다. */
@@ -17,7 +19,7 @@ type Sub = {
 }
 
 export type AgentStatusOptions = {
-  deps: Pick<OrcaDeps, 'subscribeAgentStatus' | 'listAgents' | 'listOpenAgents'>
+  deps: Pick<OrcaDeps, 'subscribeAgentStatus' | 'listAgents' | 'listOpenAgents' | 'listTerminals'>
   connection: (hostId: string) => OrcaConnection
   log: (line: string) => void
   /** 그 기기의 터미널에서 도는 에이전트. */
@@ -49,7 +51,9 @@ export class AgentStatusWatcher extends EventEmitter {
 
   list(hostId: string): AgentSummary[] {
     const chats = this.subs.get(hostId)?.sessions.values() ?? []
-    return [...chats, ...this.terminals(hostId)].sort((a, b) => b.updatedAt - a.updatedAt)
+    return [...chats, ...(this.subs.get(hostId)?.panes ?? []), ...this.terminals(hostId)].sort(
+      (a, b) => b.updatedAt - a.updatedAt,
+    )
   }
 
   // 구독에서 빠져도 열려 있는 채팅이 있다. 현재 상태를 덮어쓰거나 터미널을 채팅으로 붙이지 않는다.
@@ -120,9 +124,31 @@ export class AgentStatusWatcher extends EventEmitter {
   }
 
   private start(hostId: string): void {
-    const sub: Sub = { gen: 0, revision: 0, sessions: new Map(), available: [], ready: false }
+    const sub: Sub = { gen: 0, revision: 0, panes: [], sessions: new Map(), available: [], ready: false }
     this.subs.set(hostId, sub)
     this.open(hostId, sub)
+    void this.pollTerminals(hostId, sub)
+  }
+
+  // 채팅 상태 구독에는 Orca 터미널이 없다. 앞 조회가 끝난 뒤에만 다시 읽는다.
+  private async pollTerminals(hostId: string, sub: Sub) {
+    const live = () => this.subs.get(hostId) === sub
+    let next: AgentSummary[]
+    try {
+      const conn = this.opts.connection(hostId)
+      const { agents } = await this.opts.deps.listOpenAgents(conn)
+      if (!live()) return
+      const panes = agents.filter((a) => a.kind === 'terminal' && a.paneKey)
+      next = panes.length ? matchTerminals(hostId, panes, await this.opts.deps.listTerminals(conn)) : []
+    } catch {
+      next = sub.panes.map((s) => ({ ...s, status: 'unknown' }))
+    }
+    if (!live()) return
+    sub.polling = setTimeout(() => void this.pollTerminals(hostId, sub), 3000)
+    sub.polling.unref?.()
+    if (signature(next) === signature(sub.panes)) return
+    sub.panes = next
+    this.publish(hostId)
   }
 
   private open(hostId: string, sub: Sub): void {
@@ -202,6 +228,7 @@ export class AgentStatusWatcher extends EventEmitter {
     sub.gen++
     if (sub.timer) clearTimeout(sub.timer)
     clearTimeout(sub.listing)
+    clearTimeout(sub.polling)
     sub.close?.()
     this.subs.delete(hostId)
     this.publish(hostId)
@@ -209,3 +236,26 @@ export class AgentStatusWatcher extends EventEmitter {
 }
 
 const signature = (list: AgentSummary[]) => (list.length ? JSON.stringify(list) : undefined)
+
+// 대화 ID가 없거나 나중에 생겨도 터미널 핸들은 같다. 제목이나 에이전트 이름으로 추측하지 않는다.
+function matchTerminals(hostId: string, panes: OpenAgent[], terminals: OrcaTerminal[]): AgentSummary[] {
+  const result: AgentSummary[] = []
+  for (const t of terminals) {
+    if (!t.live || !t.paneKey) continue
+    const matches = panes.filter((a) => a.worktreeId === t.worktreeId && a.paneKey === t.paneKey)
+    const a = matches[0]
+    if (!a || matches.length !== 1) continue
+    result.push({
+      hostId,
+      sessionId: t.handle,
+      terminalId: t.handle,
+      worktreeId: t.worktreeId,
+      agent: a.agent ?? 'agent',
+      title: (a.title || t.paneTitle || a.workspace || t.title || a.agent || 'Terminal').slice(0, 120),
+      status: a.status,
+      updatedAt: a.updatedAt,
+      ...(a.lastMessage ? { lastMessage: a.lastMessage.slice(0, 200) } : {}),
+    })
+  }
+  return result
+}

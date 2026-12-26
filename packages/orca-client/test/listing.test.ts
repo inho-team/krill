@@ -195,3 +195,10 @@ test('빠른 명령의 저장소 범위와 입력 방식을 유지하고 불완�
   ])
   expect(QuickList.safeParse({ terminalQuickCommands: [{ ...shell, action: 'agent-prompt' }] }).success).toBe(false)
 })
+
+test('터미널의 탭과 분할 칸을 agent.list의 paneKey로 잇는다', () => {
+  const t = { handle: 'term_1', worktreeId: 'w', tabId: 'tab' }
+  const list = parseTerminals({ terminals: [{ ...t, leafId: 'leaf' }, t] })
+  expect(list[0]?.paneKey).toBe('tab:leaf')
+  expect(list[1]?.paneKey).toBeUndefined()
+})

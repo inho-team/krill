@@ -162,5 +162,20 @@ test('카드를 거르고, 누르면 채팅과 영상을 연다', async () => {
   expect(list).toHaveLength(1)
   expect(within(list[0]!).getByText('pnpm deploy')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Deploy: Answer' }))
-  expect(t.onChat).toHaveBeenCalledWith(expect.objectContaining({ hostId: 'h', sessionId: 'q' }), undefined)
+  expect(t.onChat).toHaveBeenCalledWith(expect.objectContaining({ hostId: 'h', sessionId: 'q' }))
+})
+
+test('확인이 필요한 터미널은 마지막 말을 표시하고 해당 터미널을 연다', async () => {
+  const t = await open()
+  t.emit({
+    v: 1,
+    type: 'agents.changed',
+    hostId: 'h',
+    available: [],
+    sessions: [{ ...session, terminalId: 's', status: 'attention' }],
+  })
+  t.emit({ v: 1, type: 'work.changed', cards: [card({ state: 'attention' })] })
+  expect(screen.getByText('On it')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Build the page: Open terminal' }))
+  expect(t.onChat).toHaveBeenCalledWith({ kind: 'terminal', hostId: 'h', sessionId: 's' })
 })

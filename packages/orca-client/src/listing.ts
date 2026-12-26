@@ -38,7 +38,14 @@ export type OrcaWorktree = {
   /** 연결한 이슈와 PR 가운데 주소를 아는 것. */
   links?: TreeLink[]
 }
-export type OrcaTerminal = { handle: string; worktreeId: string; title: string; paneTitle?: string; live: boolean }
+export type OrcaTerminal = {
+  paneKey?: string
+  handle: string
+  worktreeId: string
+  title: string
+  paneTitle?: string
+  live: boolean
+}
 
 const RepoListShape = z
   .object({
@@ -110,6 +117,8 @@ const TerminalListShape = z
           worktreeId: z.string(),
           title: z.string().nullish(),
           paneTitle: z.string().nullish(),
+          tabId: z.string().nullish(),
+          leafId: z.string().nullish(),
           verdict: z.string().optional(),
           connected: z.boolean().optional(),
         })
@@ -199,6 +208,7 @@ export function parseTerminalsPage(result: unknown): { terminals: OrcaTerminal[]
     truncated: parsed.truncated ?? false,
     terminals: parsed.terminals.map((t) => ({
       handle: t.handle,
+      ...(t.tabId && !t.tabId.includes(':') && t.leafId ? { paneKey: t.tabId + ':' + t.leafId } : {}),
       worktreeId: t.worktreeId,
       title: t.title ?? '',
       ...(t.paneTitle ? { paneTitle: t.paneTitle } : {}),

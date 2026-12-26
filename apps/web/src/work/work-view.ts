@@ -69,6 +69,7 @@ type Extra = {
 
 /** 겹치면 앞의 것 하나만 보인다: 답할 일, 영상, 브라우저, 고친 파일, 말. */
 function bodyOf(c: WorkCard, x: Extra): WorkBody {
+  if (x.session?.terminalId) return { kind: 'text', text: x.session.lastMessage || x.session.agent }
   if (c.state === 'attention') return { kind: 'ask', ...(c.ask ? { text: c.ask } : {}) }
   if (c.state === 'working' && x.space?.state === 'waiting') return { kind: 'browser-ask', space: x.space.name }
   if (x.job) return { kind: 'video', job: x.job }
