@@ -128,6 +128,12 @@
   height: 2px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .kr .settings-links button {
+    transition: background-color 120ms ease;
+  }
+  .terminal-surface .quick-trigger {
+    transition: opacity 120ms ease;
+  }
   .settings-preview i[data-blink='true'] {
     animation: settings-blink 1.2s steps(2, jump-none) infinite;
   }

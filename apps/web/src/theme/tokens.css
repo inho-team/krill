@@ -294,7 +294,11 @@ a,
   position: absolute;
   inset: 0 3px;
   background: transparent;
-  transition: background 0.15s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel-grip::after {
+    transition: background-color 150ms ease;
+  }
 }
 .panel-grip:hover::after,
 .panel-grip:active::after,
@@ -373,6 +377,9 @@ a,
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .kr [data-pane] :is([data-terminal], .pane-grip, .terminal-switch, .terminal-split) {
+    transition: none !important;
+  }
   .kr .mic-live::before {
     animation: none;
   }

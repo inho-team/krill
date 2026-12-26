@@ -49,7 +49,7 @@ const labelFor = (spaces: Space[], ref: ChannelRef) =>
   spaces.find((x) => workspaceKey(x) === workspaceKey(ref))?.label ?? ref.worktreeId
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-export function RoomView(p: Props) {
+export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): void; phone(): void } | undefined }) {
   const { rooms: r, members, spaces } = p
   const { data, room, dmId, roomId, thread } = r
   const { t, lang } = useI18n()
@@ -314,8 +314,24 @@ export function RoomView(p: Props) {
           {p.end}
         </div>
         <div className="room-empty">
-          {r.error ? t('room.offline') : t('room.welcome')}
-          <button onClick={() => r.edit({})}>{t('room.new')}</button>
+          {p.firstUse && !r.error ? (
+            <div className="room-start">
+              <h2>{t('room.start')}</h2>
+              <button onClick={() => r.edit({})}>{t('room.new')}</button>
+              <span>{t('room.startChannel')}</span>
+              <button onClick={p.firstUse.ticket}>{t('ticket.new')}</button>
+              <span>{t('room.startTicket')}</span>
+              <button onClick={p.firstUse.connect}>{t('empty.connectThisMac')}</button>
+              <span>{t('room.startMac')}</span>
+              <button onClick={p.firstUse.phone}>{t('remote.title')}</button>
+              <span>{t('room.startPhone')}</span>
+            </div>
+          ) : (
+            <>
+              {r.error ? t('room.offline') : t('room.welcome')}
+              <button onClick={() => r.edit({})}>{t('room.new')}</button>
+            </>
+          )}
         </div>
       </>
     )
@@ -548,8 +564,13 @@ function Configure(p: Props & { room: Room | undefined }) {
   const { room, rooms: r, members, spaces } = p
   const { t } = useI18n()
   const [name, setName] = useState(room?.name ?? '')
-  const [lead, setLead] = useState(room?.leadId ?? '')
-  const [refs, setRefs] = useState(() => new Map(room?.participants.map((x) => [x.memberId, x.ref])))
+  const sole = !room && members.length === 1 ? members[0] : undefined
+  const [lead, setLead] = useState(room?.leadId ?? sole?.id ?? '')
+  const [refs, setRefs] = useState(() => {
+    const initial = new Map(room?.participants.map((x) => [x.memberId, x.ref]))
+    if (sole) initial.set(sole.id, null)
+    return initial
+  })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const close = () => r.edit(undefined)
@@ -584,10 +605,12 @@ function Configure(p: Props & { room: Room | undefined }) {
     >
       <div className="room-form">
         <label>
-          {t('room.name')}
-          <input value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
+          {t('room.name')} {t('teamDlg.required')}
+          <input required value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
         </label>
-        <p>{t('room.assign')}</p>
+        <p>
+          {t('room.selectLead')} {t('room.assign')}
+        </p>
         {members.map((m) => {
           const at = refs.get(m.id)
           return (
@@ -645,8 +668,8 @@ function Configure(p: Props & { room: Room | undefined }) {
         )}
         {!spaces.length && <p>{t('room.noSpace')}</p>}
         <label>
-          {t('room.lead')}
-          <select value={lead} onChange={(e) => setLead(e.target.value)}>
+          {t('room.lead')} {t('teamDlg.required')}
+          <select required value={lead} onChange={(e) => setLead(e.target.value)}>
             {members
               .filter((m) => refs.has(m.id))
               .map((m) => (

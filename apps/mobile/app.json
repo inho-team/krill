@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "dev.pitter.mobile",
-      "backgroundColor": "#ffffff",
+      "backgroundColor": "#fffaf3",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -42,7 +42,7 @@
       [
         "expo-secure-store",
         {
-          "faceIDPermission": false
+          "faceIDPermission": "앱 잠금을 Face ID로 풉니다."
         }
       ],
       [
@@ -52,6 +52,17 @@
         }
       ],
       "./plugins/with-release-signing",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon-foreground.png",
+          "imageWidth": 168,
+          "backgroundColor": "#fffaf3",
+          "dark": {
+            "backgroundColor": "#111827"
+          }
+        }
+      ],
       "./plugins/with-night-start",
       "expo-notifications",
       "expo-video",
@@ -60,7 +71,7 @@
         "expo-image-picker",
         {
           "photosPermission": "대화에 붙일 사진을 고릅니다.",
-          "cameraPermission": false,
+          "cameraPermission": "컴퓨터에 뜬 연결 QR 코드를 찍습니다.",
           "microphonePermission": false
         }
       ]

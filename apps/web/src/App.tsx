@@ -993,7 +993,22 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 activateTab(id)
               }}
             />
-            {talking && <RoomView key={rooms.roomId} {...roomProps} {...headEnds} />}
+            {talking && (
+              <RoomView
+                key={rooms.roomId}
+                {...roomProps}
+                {...headEnds}
+                firstUse={
+                  who?.kind !== 'device' && !hosts.length && !tickets.length && rooms.loaded && !rooms.data.rooms.length
+                    ? {
+                        connect: () => void connectLocal(),
+                        ticket: () => setTicketAt({}),
+                        phone: () => setRemoteOpen(true),
+                      }
+                    : undefined
+                }
+              />
+            )}
             {working && (
               <WorkPane store={store} owners={roomOwners} onChat={openWorkChat} onVideo={setVideos} {...headEnds} />
             )}

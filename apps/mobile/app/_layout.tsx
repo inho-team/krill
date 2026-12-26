@@ -1,8 +1,9 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { useColorScheme, useWindowDimensions, View } from 'react-native'
+import { Image, useColorScheme, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectionProvider, useConnection } from '../src/connection/provider'
+import { t } from '../src/i18n'
 import { columnsOf, TABS, type Tab } from '../src/state/layout'
 import { AppLockGate } from '../src/ui/app-lock'
 import { ColumnsProvider, SidePane, usePlace, WindowInsetsProvider, WorkPane } from '../src/ui/columns'
@@ -50,7 +51,18 @@ function Pages() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
-  if (session.kind === 'loading') return <View style={{ flex: 1, backgroundColor: colors.canvas }} />
+  if (session.kind === 'loading') {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' }}>
+        <Image
+          source={require('../assets/icon-foreground.png')}
+          style={{ width: 168, height: 168 }}
+          fadeDuration={0}
+          accessibilityLabel={`Pitter. ${t('common.loading')}`}
+        />
+      </View>
+    )
+  }
   const paired = session.kind === 'paired'
   const columns = paired ? columnsOf(width) : 'one'
   const wide = columns !== 'one'
