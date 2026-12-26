@@ -57,7 +57,7 @@ function forHost(): PitterClient['speech'] {
   const update = (id: string, p: Partial<SpeechSetup['models'][number]>) => {
     state = { ...state, models: state.models.map((m) => (m.id === id ? { ...m, ...p } : m)) }
   }
-  const words = '첨부한 화면을 보고 여백을 고쳐 줘'.split(' ')
+  const words = 'Check the attached screen and fix the margins'.split(' ')
   let heard = 0
   return {
     manage: async (_h, e) => {

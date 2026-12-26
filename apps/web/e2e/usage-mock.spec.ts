@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const width of [820, 1440])
-  test(`연결된 AI 카드의 높이와 막대 자리가 맞는다 (${width}px)`, async ({ page }) => {
+  test(`linked AI cards have matching heights and bar positions (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.goto('/?mock=1&lang=ko')
     await page.getByRole('button', { name: /^Claude Code · / }).click()
@@ -26,7 +26,7 @@ for (const width of [820, 1440])
         }
       }),
     )
-    // 칸이 좁아 두 한도를 위아래로 놓아도 높이는 서로 같다.
+    // Heights stay equal even when a narrow pane stacks the two limits.
     await page.addStyleTag({ content: '.usage-card { width: 300px }' })
     const narrow = await cards.evaluateAll((list) => list.map((c) => Math.round(c.getBoundingClientRect().height)))
     expect(new Set(narrow).size).toBe(1)
@@ -35,12 +35,12 @@ for (const width of [820, 1440])
     for (const c of at) expect(c).toMatchObject({ height: at[0]!.height, left: at[0]!.left, top: at[0]!.top })
     expect(at.slice(0, 5).map((c) => c.first.slice(0, 5))).toEqual(Array(5).fill('주간 한도'))
     expect(at.slice(0, 4).map((c) => c.second.slice(0, 6))).toEqual(Array(4).fill('5시간 한도'))
-    // 5시간 한도가 없는 요금제와, 읽지 못한 엔진.
+    // A plan without a 5-hour limit, and an engine that could not be read.
     expect(at[4]!.second).toBe('')
     expect(at[5]!.first).toBe('사용량 정보 없음')
   })
 
-test('사용량과 비용에서 기기와 기간을 선택하고 공급자별 기록을 관리한다', async ({ page }) => {
+test('picks a device and period in usage and cost, and manages records per provider', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
   await page.getByRole('button', { name: '설정', exact: true }).click()
   const d = page.getByRole('dialog', { name: '설정' })

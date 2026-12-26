@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 export function registerTerminalViewsTests() {
-  test('터미널에서 전각 문장 부호의 간격을 유지하고 보조 입력 커서를 숨긴다', async ({ page }) => {
+  test('keeps full-width punctuation spacing in the terminal and hides the helper cursor', async ({ page }) => {
     await page.goto('/?mock=1&lang=en')
     await page.locator('[data-kind="terminal"]').first().click()
     const term = page.locator('[data-terminal] .xterm').first()
@@ -13,8 +13,8 @@ export function registerTerminalViewsTests() {
     }
   })
 
-  for (const method of ['단추', 'Esc']) {
-    test(`터미널 채팅에서 ${method}로 작업을 멈추고 초안과 현재 칸을 유지한다`, async ({ page }) => {
+  for (const method of ['button', 'Esc']) {
+    test(`stops work in terminal chat with ${method} and keeps the draft and current pane`, async ({ page }) => {
       await page.goto('/?mock=1&lang=en&chat=terminal-stop')
       await page.locator('[data-kind="terminal"]').first().click()
       await page.getByRole('button', { name: 'Switch to chat' }).click()
@@ -22,7 +22,7 @@ export function registerTerminalViewsTests() {
       const stop = card.getByRole('button', { name: /^Stop Codex/ })
       const input = card.locator('textarea')
       await expect(stop).toBeEnabled()
-      if (method === '단추') await stop.click()
+      if (method === 'button') await stop.click()
       else {
         await input.fill('Keep the draft')
         await expect(stop).toHaveCount(0)
@@ -36,7 +36,7 @@ export function registerTerminalViewsTests() {
     })
   }
 
-  test('정지 응답을 잃으면 재시도를 막고 터미널로 돌아갈 수 있다', async ({ page }) => {
+  test('blocks a retry and can return to the terminal when the stop response is lost', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=terminal-stop-unknown')
     await page.locator('[data-kind="terminal"]').first().click()
     await page.getByRole('button', { name: 'Switch to chat' }).click()
@@ -49,7 +49,7 @@ export function registerTerminalViewsTests() {
     await expect(page.locator('[data-terminal]').first()).toBeVisible()
   })
 
-  test('터미널이 승인을 기다리면 Esc로 요청을 거절하지 않는다', async ({ page }) => {
+  test('Esc does not reject the request while the terminal waits for approval', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=terminal-request')
     await page.locator('[data-kind="terminal"]').first().click()
     await page.getByRole('button', { name: 'Switch to chat' }).click()
@@ -60,7 +60,7 @@ export function registerTerminalViewsTests() {
     await expect(card.getByText(/pending request/)).toBeVisible()
   })
 
-  test('같은 터미널에서 20번 전환하고 초안과 입력 대상을 유지한다', async ({ page }) => {
+  test('switches 20 times in the same terminal and keeps the draft and input target', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind="terminal"]').first().click()
     const terminal = page.locator('[data-terminal]').first()
@@ -73,8 +73,8 @@ export function registerTerminalViewsTests() {
       await expect(page.getByRole('log')).toContainText('서울(본사)')
       await expect(input).toBeFocused()
       await expect(terminal).toBeHidden()
-      if (i === 0) await input.fill('초안')
-      await expect(input).toHaveValue('초안')
+      if (i === 0) await input.fill('Draft')
+      await expect(input).toHaveValue('Draft')
       await back.click()
       await expect(terminal.locator('textarea')).toBeFocused()
       expect(await terminal.evaluate((el, old) => el === old, original)).toBe(true)
@@ -90,14 +90,14 @@ export function registerTerminalViewsTests() {
     await expect(terminal).toHaveCount(1)
     await expect(terminal).not.toContainText('send once')
   })
-  test('연결 근거가 없는 셸에서는 채팅으로 전환할 수 없다', async ({ page }) => {
+  test('a shell without evidence of a link cannot switch to chat', async ({ page }) => {
     await page.goto('/?mock=1&lang=en')
     await page.locator('[data-kind="terminal"]').first().click()
     await expect(page.locator('.xterm-rows').first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Switch to chat' })).toHaveCount(0)
   })
 
-  test('터미널에서 찾고 대소문자와 정규식을 바꾼 뒤 입력으로 돌아간다', async ({ page }) => {
+  test('finds in the terminal, changes case and regex options, and returns to input', async ({ page }) => {
     await page.goto('/?mock=1&lang=en')
     await page.locator('[data-kind="terminal"]').first().click()
     const terminal = page.locator('[data-terminal]').first()
@@ -141,7 +141,7 @@ export function registerTerminalViewsTests() {
     await expect(panel.getByRole('button', { name: 'Regex' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test('선택한 칸을 아래로 나누고 확대와 복원 후에도 원래 터미널을 유지한다', async ({ page }) => {
+  test('splits the selected pane down and keeps the original terminal after zoom and restore', async ({ page }) => {
     await page.goto('/?mock=1&lang=en')
     await page.locator('[data-kind="terminal"]').first().click()
     const panes = page.locator('[data-pane]')
@@ -177,7 +177,7 @@ export function registerTerminalViewsTests() {
     expect(await box(0)).toEqual(a)
   })
 
-  test('긴 대화를 닫았다가 열면 읽던 위치로 돌아간다', async ({ page }) => {
+  test('reopening a long chat returns to the reading position', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=rail')
     await page.locator('[data-kind="terminal"]').first().click()
     const open = page.getByRole('button', { name: 'Switch to chat' })
@@ -198,7 +198,7 @@ export function registerTerminalViewsTests() {
       .toBeLessThanOrEqual(1)
   })
 
-  test('터미널 파일 경로를 보조키로 눌러 해당 줄을 열고 원래 셸을 유지한다', async ({ page }) => {
+  test('a modifier click on a terminal file path opens that line and keeps the original shell', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=paths')
     await page.locator('[data-kind="terminal"]').first().click()
     const terminal = page.locator('[data-terminal]').first()
@@ -225,7 +225,7 @@ export function registerTerminalViewsTests() {
     expect(await terminal.evaluate((el, old) => el === old, original)).toBe(true)
   })
 
-  test('터미널과 채팅 사이를 오갈 때 인용을 유지하고 전송 뒤에는 비운다', async ({ page }) => {
+  test('keeps a quote when moving between terminal and chat and clears it after sending', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=compare')
     await page.locator('[data-kind="terminal"]').first().click()
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -233,18 +233,18 @@ export function registerTerminalViewsTests() {
     const pane = page.locator('.terminal-chat')
     await pane.getByRole('button', { name: 'Reply', exact: true }).last().click()
     const box = pane.locator('textarea')
-    await box.fill('다시 확인해 주세요.')
+    await box.fill('Please check again.')
     await page.getByRole('button', { name: 'Switch to terminal' }).click()
     await chat.click()
     await expect(pane.locator('.chat-reply')).toContainText('한글을 조합')
-    await expect(box).toHaveValue('다시 확인해 주세요.')
+    await expect(box).toHaveValue('Please check again.')
     await pane.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(pane.locator('.chat-reply')).toHaveCount(0)
     await expect(pane.locator('.chat-quoted')).toContainText('한글을 조합')
     await expect(box).toHaveValue('')
   })
 
-  test('터미널 본문과 검색창이 Orca의 폭을 유지하고 좁아지면 두 줄로 바뀐다', async ({ page }) => {
+  test("the terminal body and search box keep Orca's widths and wrap to two lines when narrow", async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=terminal-compare')
     await page.locator('[data-kind="terminal"]').first().click()
     const terminal = page.locator('[data-terminal]').first()
@@ -269,7 +269,7 @@ export function registerTerminalViewsTests() {
         })
         .toEqual([784, 432])
     } else {
-      // 기본 글꼴마다 셀의 너비와 높이가 다르다.
+      // Cell width and height differ per default font.
       await expect
         .poll(async () => {
           const b = (await rows.boundingBox())!
@@ -294,7 +294,7 @@ export function registerTerminalViewsTests() {
     await expect(terminal.locator('textarea')).toBeFocused()
   })
 
-  test('터미널에서 이전 200행을 붙이고 갱신과 전환 뒤에도 읽던 질문을 유지한다', async ({ page }) => {
+  test('loads the previous 200 terminal rows and keeps the question being read', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=paged')
     await page.locator('[data-kind="terminal"]').first().click()
     const open = page.getByRole('button', { name: 'Switch to chat' })
@@ -320,7 +320,7 @@ export function registerTerminalViewsTests() {
     await expect(page.locator('[data-prompt-id=u999]')).toBeInViewport()
   })
 
-  test('터미널 채팅의 위쪽으로 스크롤하면 이전 페이지를 자동으로 읽는다', async ({ page }) => {
+  test('scrolling to the top of terminal chat loads the previous page automatically', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=paged')
     await page.locator('[data-kind="terminal"]').first().click()
     await page.getByRole('button', { name: 'Switch to chat' }).click()
@@ -333,13 +333,13 @@ export function registerTerminalViewsTests() {
     await expect(page.locator('[data-prompt-id=u902]')).toBeInViewport()
   })
 
-  test('터미널 채팅의 실시간 답변이 같은 행에서 갱신되고 작성 중인 초안을 유지한다', async ({ page }) => {
+  test('a live answer in terminal chat updates in the same row and keeps the draft being written', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=live')
     await page.locator('[data-kind="terminal"]').first().click()
     await page.getByRole('button', { name: 'Switch to chat' }).click()
     const log = page.getByRole('log')
     const input = page.locator('.terminal-compose textarea')
-    await input.fill('답변을 기다리는 중')
+    await input.fill('Waiting for the reply')
     await expect(log).toContainText('Reading…')
     await expect(log.locator('.turn-activity')).toHaveText('Working…')
     await expect(log).toContainText('Read complete')
@@ -347,10 +347,10 @@ export function registerTerminalViewsTests() {
     await expect(log).toContainText('Show me')
     await expect(log).not.toContainText('Reading…')
     await expect(log.locator('[data-message-id=live]')).toHaveCount(1)
-    await expect(input).toHaveValue('답변을 기다리는 중')
+    await expect(input).toHaveValue('Waiting for the reply')
   })
 
-  test('실시간 구독이 끊기면 전송 없이 최신 기록을 다시 읽는다', async ({ page }) => {
+  test('rereads the latest history without sending when the live subscription drops', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=live-end')
     await page.locator('[data-kind="terminal"]').first().click()
     await page.getByRole('button', { name: 'Switch to chat' }).click()
@@ -361,7 +361,7 @@ export function registerTerminalViewsTests() {
     await expect(log.locator('[data-message-id=live]')).toHaveCount(1)
   })
 
-  test('터미널 채팅의 스킬과 파일 선택은 전송하지 않고 초안에 남긴다', async ({ page }) => {
+  test('choosing skills and files in terminal chat leaves them in the draft without sending', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind="terminal"]').first().click()
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -389,7 +389,7 @@ export function registerTerminalViewsTests() {
     await expect(page.getByRole('listbox')).toHaveCount(0)
   })
 
-  test('터미널에서 열리는 명령은 선택한 뒤 직접 전송해야 원래 칸으로 돌아간다', async ({ page }) => {
+  test('a terminal command returns to its pane only after being chosen and sent by hand', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind="terminal"]').first().click()
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -408,7 +408,7 @@ export function registerTerminalViewsTests() {
     await expect(box).toBeVisible()
   })
 
-  test('터미널 채팅에서 첨부를 미리 보고 전환 후 글 없이 파일만 보낸다', async ({ page }) => {
+  test('previews attachments in terminal chat and sends only files without text after a switch', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind="terminal"]').first().click()
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -451,7 +451,7 @@ export function registerTerminalViewsTests() {
     await expect(page.locator('[data-item=user]').last()).not.toContainText('sample.png')
   })
 
-  test('모델과 권한 선택기는 확인한 명령만 보내고 채팅 초안과 첨부를 유지한다', async ({ page }) => {
+  test('model and permission pickers send only confirmed commands and keep the draft', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind="terminal"]').first().click()
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -459,7 +459,7 @@ export function registerTerminalViewsTests() {
     const composer = page.locator('.terminal-compose')
     const box = composer.locator('textarea')
     await expect(composer.getByRole('button', { name: 'Model example-model high' })).toBeVisible()
-    await box.fill('남겨 둘 글')
+    await box.fill('Text to keep')
     await composer
       .locator('[data-attach-input]')
       .setInputFiles({ name: 'keep.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') })
@@ -470,45 +470,45 @@ export function registerTerminalViewsTests() {
       await expect(confirm).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(confirm).toHaveCount(0)
-      await expect(box).toHaveValue('남겨 둘 글')
+      await expect(box).toHaveValue('Text to keep')
       await trigger.click()
       await confirm.click()
       await expect(page.locator('[data-terminal] textarea')).toBeFocused()
       await chat.click()
-      await expect(box).toHaveValue('남겨 둘 글')
+      await expect(box).toHaveValue('Text to keep')
       await expect(composer).toContainText('keep.pdf')
       await expect(page.locator('[data-item=muted]').last()).toHaveText('Ran /' + key)
       await expect(page.locator('[data-item=user]').filter({ hasText: '/' + key })).toHaveCount(0)
     }
   })
 
-  test('Claude 모델과 추론 강도를 채팅에서 고르고 캐시 경고만 터미널에서 확인한다', async ({ page }) => {
+  test('picks the Claude model and effort in chat; only the cache warning uses the terminal', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=claude-terminal')
     await page.locator('[data-kind="terminal"]').first().click()
     const chat = page.getByRole('button', { name: 'Switch to chat' })
     await chat.click()
     const composer = page.locator('.terminal-compose')
     const box = composer.locator('textarea')
-    await box.fill('기존 초안')
+    await box.fill('Existing draft')
     const model = composer.getByRole('button', { name: /^Model / })
     await model.click()
     await expect(composer.getByRole('menuitemradio', { name: /Opus/ })).toHaveAttribute('aria-checked', 'true')
     await composer.getByRole('menuitemradio', { name: 'High' }).click()
     await expect(model).toHaveAccessibleName(/high$/)
-    await expect(box).toHaveValue('기존 초안')
+    await expect(box).toHaveValue('Existing draft')
     await expect(page.locator('[data-item=muted]').last()).toHaveText('Ran /effort high')
     await model.click()
     await composer.getByRole('menuitemradio', { name: /Sonnet/ }).click()
     await expect(page.locator('[data-terminal] textarea')).toBeFocused()
     await chat.click()
-    await expect(box).toHaveValue('기존 초안')
+    await expect(box).toHaveValue('Existing draft')
     await expect(page.locator('[data-item=muted]').last()).toHaveText('Ran /model sonnet')
     await expect(model).toHaveAccessibleName(/Opus/)
     await model.click()
     await composer.getByRole('menuitemradio', { name: 'Haiku' }).click()
     await expect(model).toHaveAccessibleName(/Haiku/)
     await expect(model).toBeEnabled()
-    await expect(box).toHaveValue('기존 초안')
+    await expect(box).toHaveValue('Existing draft')
     await expect(page.locator('[data-item=muted]').last()).toHaveText('Ran /model haiku')
   })
 }

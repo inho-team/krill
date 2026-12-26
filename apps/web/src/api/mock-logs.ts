@@ -10,8 +10,8 @@ const line = (seq: number, level: LogLine['level'], from: string | undefined, te
 })
 const samples: Record<LogSource['kind'], LogLine[]> = {
   app: [
-    line(1, 'info', undefined, '기기에 연결했다: 3대'),
-    line(2, 'info', undefined, '사용량 읽기 실패: 기기의 응답이 없다'),
+    line(1, 'info', undefined, 'Connected to devices: 3'),
+    line(2, 'info', undefined, 'Could not read usage: no response from the device'),
   ],
   device: [
     line(1, 'debug', 'Runner', 'Loading bundle from cache'),

@@ -6,7 +6,7 @@ async function editorSettings(page: Page) {
   await d.getByRole('button', { name: '편집기', exact: true }).click()
   return d
 }
-test('Vim 모드에서 이동하고 입력한 뒤 :w로 저장하며 키 설정을 바꿔도 글을 유지한다', async ({ page }) => {
+test('Vim mode moves, types and saves with :w, and changing the key setting keeps the text', async ({ page }) => {
   await openFiles(page, 1440)
   await row(page, 'Cargo.toml').click()
   await page.getByRole('button', { name: '고치기', exact: true }).click()
@@ -38,7 +38,9 @@ test('Vim 모드에서 이동하고 입력한 뒤 :w로 저장하며 키 설정�
   await page.getByRole('button', { name: '편집 끝내기' }).click()
   await expect(page.locator('[data-file-view] pre')).toContainText('vim-testmembers')
 })
-test('Markdown 기본값은 새 파일에 적용하고 서식 편집과 원문 전환은 저장 전 글을 보존한다', async ({ page }) => {
+test('Markdown defaults apply to new files, and switching between rich and source editing keeps unsaved text', async ({
+  page,
+}) => {
   await openFiles(page, 1440)
   for (const path of ['docs', 'docs/release']) await row(page, path).click()
   await row(page, 'docs/release/0.3.1.md').dblclick()
@@ -77,7 +79,9 @@ test('Markdown 기본값은 새 파일에 적용하고 서식 편집과 원문 �
   await expect(editor).toContainText('Last line')
 })
 
-test('Markdown에서 같은 줄을 다시 검색하면 원문으로 돌아가며 Vim 저장도 외부 변경을 보호한다', async ({ page }) => {
+test('searching for the same line again in Markdown returns to the source, and saving from Vim also protects outside changes', async ({
+  page,
+}) => {
   await openFiles(page, 1440)
   for (const path of ['docs', 'docs/install', 'docs/install/mac-mini.md']) await row(page, path).click()
   const group = page.getByRole('group', { name: 'Markdown 보기' })
@@ -105,7 +109,7 @@ test('Markdown에서 같은 줄을 다시 검색하면 원문으로 돌아가며
   await expect(editor).toContainText('unsaved')
 })
 
-test('프로젝트별 포맷터를 저장하고 편집기와 디스크에 적용하며 실행 취소할 수 있다', async ({ page }) => {
+test('saves a formatter per project, applies it to the editor and disk, and can be undone', async ({ page }) => {
   await openFiles(page, 1440)
   const d = await editorSettings(page)
   const toggle = d.getByLabel('저장할 때 자동 포맷', { exact: true })
@@ -155,7 +159,7 @@ test('프로젝트별 포맷터를 저장하고 편집기와 디스크에 적용
   await expect(save).toBeDisabled()
 })
 
-test('현재 줄의 Git 작성자를 표시하고 편집한 줄과 원래 줄을 구분한다', async ({ page }) => {
+test('shows the Git author of the current line and tells edited lines from original ones', async ({ page }) => {
   await openFiles(page, 1440)
   const d = await editorSettings(page)
   const toggle = d.getByLabel('현재 줄의 Git 작성자 표시')
@@ -180,7 +184,7 @@ test('현재 줄의 Git 작성자를 표시하고 편집한 줄과 원래 줄을
   await expect(author).toHaveCount(0)
 })
 
-test('앱의 두 모드에서 편집기 테마를 따로 고르고 입력을 유지한다', async ({ page }) => {
+test('picks editor themes separately for both app modes and keeps input', async ({ page }) => {
   await openFiles(page, 1440)
   await row(page, 'Cargo.toml').click()
   await page.getByRole('button', { name: '고치기', exact: true }).click()
@@ -203,7 +207,7 @@ test('앱의 두 모드에서 편집기 테마를 따로 고르고 입력을 유
   await expect(editor).toContainText('# draft')
 })
 
-test('가운데 버튼으로 선택한 글을 입력란과 코드 편집기에 붙여넣는다', async ({ page }) => {
+test('the middle button pastes selected text into input fields and the code editor', async ({ page }) => {
   await openFiles(page, 1440)
   await row(page, 'Cargo.toml').click()
   await page.getByRole('button', { name: '고치기', exact: true }).click()
@@ -218,29 +222,29 @@ test('가운데 버튼으로 선택한 글을 입력란과 코드 편집기에 �
   await expect(mode).toHaveValue('auto')
   await mode.selectOption('off')
   async function selectAndPaste() {
-    await search.fill('예시')
+    await search.fill('pasted-text')
     await search.selectText()
     await search.evaluate((el) => el.dispatchEvent(new Event('selectionchange', { bubbles: true })))
     await search.press('End')
     await search.click({ button: 'middle' })
   }
   await selectAndPaste()
-  await expect(search).toHaveValue('예시')
+  await expect(search).toHaveValue('pasted-text')
   await search.fill('')
   await mode.selectOption('on')
   await mode.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await dialog.screenshot({ path: 'test-results/settings-ko-selectionPaste.png' })
   await selectAndPaste()
-  await expect(search).toHaveValue('예시예시')
+  await expect(search).toHaveValue('pasted-textpasted-text')
   await search.fill('')
   await page.keyboard.press('Escape')
   await editor.click({ button: 'middle', position: { x: 20, y: 10 } })
-  await expect(editor).toContainText('예시')
+  await expect(editor).toContainText('pasted-text')
   await page.keyboard.press('ControlOrMeta+z')
-  await expect(editor).not.toContainText('예시')
+  await expect(editor).not.toContainText('pasted-text')
 })
 
-test('편집기 단축키로 검색과 치환, Markdown, 줄바꿈과 문맥 복사를 제어한다', async ({ page }) => {
+test('editor shortcuts control find and replace, Markdown, line wrap and copying with context', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem(
       'pitter.shortcuts.v1',

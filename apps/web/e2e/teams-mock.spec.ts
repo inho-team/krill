@@ -2,18 +2,18 @@ import { expect, test } from '@playwright/test'
 
 const box = async (loc: import('@playwright/test').Locator) => (await loc.boundingBox())!
 
-// 가짜 API로 팀·팀원(시안 2.3·4.1·4.6·4.10·5.1·5.9·5.14절)을 확인한다.
+// Checks teams and members with the mock API (mockup sections 2.3, 4.1, 4.6, 4.10, 5.1, 5.9, 5.14).
 test('agents tab member rows match mockup and open sessions', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('button', { name: 'Bots', exact: true }).click()
   const release = page.getByRole('group', { name: 'Release' })
   await expect(release).toBeVisible()
   const row = release.locator('[data-member="m1"]')
-  // 위아래 7 + 아바타 30 위에 두 줄이 얹힌다.
+  // Two lines sit on 7 above and below plus a 30 avatar.
   expect(Math.round((await box(row)).height)).toBeGreaterThanOrEqual(44)
   const avatar = row.locator('span[aria-hidden="true"]').first()
   expect(Math.round((await box(avatar)).width)).toBe(30)
-  // 배지·엔진 표식이 팀원 워크플로우 버튼을 덮지 않는다(260 폭).
+  // The badge and engine mark do not cover the member workflow button (at width 260).
   const badge = row.getByText('In progress')
   const wf = row.getByRole('button', { name: 'Bot workflow' })
   const b = await box(badge)
@@ -22,7 +22,7 @@ test('agents tab member rows match mockup and open sessions', async ({ page }) =
   await row.getByRole('button').first().click()
   await expect(page.getByRole('tab', { name: /서하/ })).toBeVisible()
 
-  // Needs you 알약은 첫 도움 필요 세션을 연다.
+  // The Needs you pill opens the first session that needs help.
   const pill = page.getByRole('button', { name: /Needs you/ }).first()
   await expect(pill).toBeVisible()
 })

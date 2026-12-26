@@ -1,7 +1,7 @@
 import { expect, test, type WebSocketRoute } from '@playwright/test'
 import { E2E_URL } from './real-env.js'
 
-test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', '실제 시험 기기가 필요하다')
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'Needs a real test device')
 
 test('restores the active session and terminal, then resumes after socket loss', async ({ page }) => {
   test.setTimeout(120000)
