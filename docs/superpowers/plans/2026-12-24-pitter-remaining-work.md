@@ -136,9 +136,12 @@ macOS에서 부모 창 없이 띄운 메시지 창은 답할 때까지 메인 �
 
 같은 사용자의 다른 프로그램이 Pitter의 이름으로 코드를 돌려 Pitter의 키체인 항목을 읽을 수 있었다. 다음과 같이 막았다.
 
-- 앱의 실행 파일은 Node로 돌지 않는다. `pitter` 명령은 앱에 든 공식 Node(`scripts/node.mjs`가 버전과 해시를 고정해 받는다)로, 자료 읽기는 Electron의 `utilityProcess`로 옮겼다. Node에는 배포처의 서명을 그대로 두어 Pitter로 보이지 않게 한다. 앱은 118MB, 압축본은 40MB쯤 커진다.
+- 앱의 실행 파일은 Node로 돌지 않는다. `pitter` 명령은 앱에 든 공식 Node(`scripts/node.mjs`가 버전과 해시를 고정해 받는다)로, 자료 읽기는 Electron의 `utilityProcess`로 옮겼다. Node에는 배포처의 서명을 그대로 두어 Pitter로 보이지 않게 한다. 앱은 347.5MB에서 470.5MB로, DMG는 182.5MB에서 223.8MB로 커진다(같은 main에서 고치기 전·후를 공개판 방식으로 묶어 잰 값).
+- Node의 심볼은 지우지 않는다. 지우면 24MB(압축하면 3.4MB)가 줄지만 배포처의 서명이 깨져 실행되지 않고, 다시 서명하면 Pitter 팀의 서명이 된다.
+- Node를 넣지 않고 Electron 본체로 `pitter` 명령을 돌리는 방식은 고르지 않았다. 파일 읽기, `/private/tmp` 쓰기, 프로세스 실행과 opendirectory 조회만 허용한 `sandbox-exec`(`deny default`)에서 SIGABRT로 끝났다. 윈도 서버 접근과 `/Users` 쓰기만 막은 샌드박스에서는 돌았다. 공식 Node는 두 곳에서 모두 돌았다.
 - 바꿔 끼운 묶음과 다른 팀이 서명한 라이브러리는 불러오지 않는다. 앱 본체에서 `disable-library-validation`을 뺐고 영상 엔진에만 남겼다.
 - 이 맥에 설치하는 앱도 배포본과 같은 권한과 강화 런타임으로 서명한다. 두 방식 모두 `scripts/check-signed.sh`가 설정을 확인하고, 다르면 멈춘다.
+- 업데이트한 앱은 이전 판이 만든 항목을 확인 창 없이 연다. 시험용 이름의 앱과 항목으로, 이전 판과 새 판의 로컬 서명과 공개판 서명을 짝지은 네 경우를 모두 확인했다. adhoc으로 서명한 앱은 열지 못했다.
 - 다른 기기의 `pitter` 명령은 그 기기의 Orca 앱을 쓰므로 바뀌지 않는다.
 
 남은 것:
