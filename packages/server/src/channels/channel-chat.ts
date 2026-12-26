@@ -4,7 +4,7 @@ import { homedir, tmpdir, userInfo } from 'node:os'
 import { join, delimiter } from 'node:path'
 import { ChannelError, type Member } from '@pitter/protocol'
 
-// 대화 기록은 Pitter가 스레드별로 전달한다. CLI에는 프로젝트 경로나 셸 권한을 주지 않는다.
+// Pitter passes the conversation history per thread. The CLI gets no project path or shell permission.
 export async function chat(m: Pick<Member, 'engine' | 'model'>, effort: string, prompt: string, signal: AbortSignal) {
   const cwd = await mkdtemp(join(tmpdir(), 'pitter-chat-'))
   try {
@@ -17,7 +17,7 @@ export async function chat(m: Pick<Member, 'engine' | 'model'>, effort: string, 
       PATH: [join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', process.env.PATH].join(delimiter),
     }
     if ((m.model && !/^[a-zA-Z0-9][a-zA-Z0-9._:/+@-]*$/.test(m.model)) || (effort && !/^[a-z0-9-]+$/.test(effort)))
-      throw new ChannelError('모델이나 추론 강도 설정을 확인해 주세요.')
+      throw new ChannelError('Check the model or reasoning effort setting.')
     const args = m.model ? ['--model', m.model] : []
     if (m.engine === 'claude') {
       args.push(
@@ -72,7 +72,12 @@ export async function chat(m: Pick<Member, 'engine' | 'model'>, effort: string, 
         { cwd, env, signal, timeout: 180000, maxBuffer: 2 ** 20, encoding: 'utf8' },
         (err, out) => {
           if (err || !out.trim())
-            reject(new ChannelError(m.engine + ' 대화에 실패했어요. CLI 설치와 로그인, 모델 설정을 확인해 주세요.'))
+            reject(
+              new ChannelError(
+                m.engine +
+                  ' conversation failed. Check that the CLI is installed and signed in, and check the model setting.',
+              ),
+            )
           else resolve(out.trim())
         },
       )

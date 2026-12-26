@@ -14,33 +14,33 @@ import { isOver, isRunning, type TaskStore } from './task-store.js'
 import { type SavedTask } from '../storage/records.js'
 import { firstText, nextText } from './task-text.js'
 
-/** 멈춘 결과. halted: 정지를 보내고 확인했다. idle: 멈출 차례가 없었다. settled: 그 전에 결과가 정해졌다. */
+/** Result of a stop. halted: the stop was sent and confirmed. idle: there was no turn to stop. settled: a result was decided before that. */
 export type Halt = Pick<CliTaskStopped, 'outcome' | 'queued'>
 
-/** 맡긴 일을 살피는 쪽(TaskWatch). */
+/** What watches handed-out work (TaskWatch). */
 export type TaskWatchPort = {
-  /** 맡은 채팅을 멈추고 멈춤으로 저장한다. cancel은 정지를 보낸다. */
+  /** Stops the chat that took the work and stores it as halted. cancel sends the stop. */
   halt(id: string, cancel: () => Promise<void>, timeoutMs: number): Promise<Halt>
-  /** 곧 다시 살핀다. */
+  /** Looks again soon. */
   check(id: string): void
   view(t: SavedTask): CliTask
   wait(id: string, timeoutMs: number, signal?: AbortSignal): Promise<{ task: CliTask; timedOut: boolean }>
 }
 
-/** 한 채팅이 동시에 맡기는 일의 수. */
+/** Number of tasks one chat can have handed out at the same time. */
 const OPEN_MAX = 4
 
 const taskId = (requestId: string) => `tk_${requestId}`
 const noEffort = (at: At, model: string, effort: string, efforts: string[]) =>
   new LookupError(
     400,
-    `${at.host}의 ${model}은 강도 ${effort}를 받지 않는다.${efforts.length ? ` 쓸 수 있는 것: ${efforts.join(', ')}` : ''}`,
+    `${at.host}: ${model} does not accept effort ${effort}.${efforts.length ? ` Available: ${efforts.join(', ')}` : ''}`,
   )
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
 
-/** pitter task 명령. 작업은 orca를 부르기 전에 저장하고, 다시 부르면 저장한 단계부터 잇는다. */
+/** The pitter task command. A task is saved before orca is called, and repeated calls continue from the saved step. */
 export class CliTasks {
-  /** 작업마다 한 번에 하나씩 바꾼다. 응답을 기다리다 끊고 다시 부른 요청이 겹치지 않게 한다. */
+  /** Changes each task one at a time, so requests that were cut off while waiting and called again do not overlap. */
   private readonly turns = new Map<string, Promise<unknown>>()
   private readonly way: Parameters<typeof stopChat>[0]
 
@@ -57,7 +57,7 @@ export class CliTasks {
 
   async start(q: CliTaskStart, caller: CliCaller): Promise<CliTaskStarted> {
     return await this.inTurn(taskId(q.requestId), async (id) => {
-      // 강도가 없는 요청의 해시는 이 칸이 생기기 전과 같아야 한다.
+      // The hash of a request without effort must equal the one from before this field existed.
       const input = hash([
         q.title,
         q.body,
@@ -69,14 +69,15 @@ export class CliTasks {
         ...(q.effort ? [q.effort] : []),
       ])
       const known = this.tasks.get(id)
-      if (known && known.input !== input) throw new LookupError(400, '같은 요청 ID인데 내용이 처음과 다르다.')
+      if (known && known.input !== input)
+        throw new LookupError(400, 'Same request ID, but the content differs from the first time.')
       if (known) allow(caller, this.at(known))
       const t = known ?? (await this.plan(id, input, q, caller))
       return this.started(t.state === 'starting' ? await this.advance(t, known !== undefined) : t)
     })
   }
 
-  /** 맡긴 일. 최근 것부터. all이 아니면 부른 채팅이 맡긴 끝나지 않은 일만. */
+  /** Handed-out work, most recent first. Without all, only unfinished work handed out by the calling chat. */
   async list(q: { all: boolean; me?: string | undefined }, caller: CliCaller): Promise<CliTask[]> {
     const mine = q.all ? () => true : await this.ownedBy(q.me, caller)
     return this.tasks
@@ -100,7 +101,7 @@ export class CliTasks {
     return await this.watch.wait(id, q.timeoutMs, signal)
   }
 
-  /** 더는 결과를 기다리지 않는다. 에이전트와 워크트리는 그대로 둔다. */
+  /** Stops waiting for the result. The agent and worktree are left as they are. */
   async drop(id: string, q: { me?: string | undefined }, caller: CliCaller): Promise<CliTask> {
     await this.mine(id, q.me, caller)
     return await this.inTurn(id, async () => {
@@ -110,7 +111,7 @@ export class CliTasks {
     })
   }
 
-  /** 지금 차례를 멈춘다. 채팅과 워크트리는 그대로 둔다. */
+  /** Stops the current turn. The chat and worktree are left as they are. */
   async stop(id: string, q: { me?: string | undefined }, caller: CliCaller): Promise<CliTaskStopped> {
     allow(caller, this.at(await this.mine(id, q.me, caller)))
     return await this.inTurn(id, async () => {
@@ -118,7 +119,7 @@ export class CliTasks {
       if (t.state === 'starting')
         throw new LookupError(
           400,
-          `아직 시작하지 못한 일이다. task start 를 --retry ${t.round.requestId} 로 잇거나 pitter task drop 으로 정리한다.`,
+          `This work has not started yet. Continue it with task start --retry ${t.round.requestId}, or clear it with pitter task drop.`,
         )
       if (t.state !== 'working') return { task: this.watch.view(t), outcome: 'idle', queued: false }
       const to = this.at(t)
@@ -127,24 +128,26 @@ export class CliTasks {
     })
   }
 
-  /** 맡은 채팅을 닫는다. 워크트리와 orca의 대화 기록은 그대로 둔다. */
+  /** Closes the chat that took the work. The worktree and orca's conversation history are left as they are. */
   async close(id: string, q: { me?: string | undefined }, caller: CliCaller): Promise<CliTask> {
     allow(caller, this.at(await this.mine(id, q.me, caller)))
     return await this.inTurn(id, async () => {
       const t = this.get(id)
-      if (isRunning(t.state)) throw new LookupError(400, `아직 일하는 중이다. pitter task stop ${id} 로 먼저 멈춘다.`)
+      if (isRunning(t.state))
+        throw new LookupError(400, `It is still working. Stop it first with pitter task stop ${id}.`)
       if (t.chatClosed) return this.watch.view(t)
       await closeChat(this.way, this.at(t), t.sessionId)
       return this.watch.view(this.tasks.update(id, { chatClosed: true }))
     })
   }
 
-  /** 같은 워크트리에서 새 채팅으로 다시 맡긴다. 새 작업이 시작한 뒤에 앞 작업을 끝낸다. */
+  /** Hands it out again to a new chat in the same worktree. The earlier task ends after the new one starts. */
   async retry(id: string, q: CliTaskRetry, caller: CliCaller): Promise<CliTaskStarted> {
     return await this.inTurn(taskId(q.requestId), async (nextId) => {
       const input = hash(['retry', id, q.body, q.agent, q.model, q.effort])
       const known = this.tasks.get(nextId)
-      if (known && known.input !== input) throw new LookupError(400, '같은 요청 ID인데 내용이 처음과 다르다.')
+      if (known && known.input !== input)
+        throw new LookupError(400, 'Same request ID, but the content differs from the first time.')
       if (known) allow(caller, this.at(known))
       const t = known ?? (await this.planAgain(nextId, input, id, q, caller))
       const next = t.state === 'starting' ? await this.advance(t, known !== undefined) : t
@@ -168,22 +171,23 @@ export class CliTasks {
     const to = this.at(old)
     allow(caller, to)
     if (old.state === 'retried')
-      throw new LookupError(400, `이미 다시 맡긴 일이다. 새 작업: ${old.retriedBy ?? '(모름)'}`)
+      throw new LookupError(400, `This work was already handed out again. New task: ${old.retriedBy ?? '(unknown)'}`)
     if (isRunning(old.state) || old.worktreeId === null)
-      throw new LookupError(400, `아직 일하는 중이다. pitter task stop ${oldId} 로 먼저 멈춘다.`)
+      throw new LookupError(400, `It is still working. Stop it first with pitter task stop ${oldId}.`)
     const body = q.body ?? old.body
-    if (body === undefined) throw new LookupError(400, '처음 맡긴 본문이 남아 있지 않다. --body-file 로 본문을 준다.')
+    if (body === undefined)
+      throw new LookupError(400, 'The body first handed out is no longer stored. Give a body with --body-file.')
     const agent = q.agent ?? old.agent
-    // 에이전트를 바꾸면 앞 작업의 모델과 강도는 맞지 않는다.
+    // With a different agent, the earlier task's model and effort do not fit.
     const same = agent === old.agent
     const model = q.model ?? (same ? old.model : undefined)
     const effort = q.effort ?? (same && model === old.model ? old.effort : undefined)
-    if (effort && !model) throw new LookupError(400, '강도는 모델과 함께 준다.')
+    if (effort && !model) throw new LookupError(400, 'Give the effort together with a model.')
     const from = await this.messages.sender(q.from, caller)
     await this.knows(to, agent)
     if (effort) await this.offers(to, old.worktreeId, agent, model!, effort)
     const owner = { hostId: caller.hostId, sessionId: from.sessionId ?? null, chat: from.chat === true }
-    // 앞 작업은 곧 끝나므로 세지 않는다.
+    // The earlier task ends soon, so do not count it.
     this.admit(owner, from.sessionId ?? q.from.me, oldId)
     const at = Date.now()
     const t: SavedTask = {
@@ -214,7 +218,7 @@ export class CliTasks {
     return t
   }
 
-  /** 질문에 답하거나 이어서 맡긴다. 끝난 일은 다시 하는 중이 된다. */
+  /** Answers a question or hands out more. Finished work goes back to working. */
   async send(id: string, q: CliTaskSend, caller: CliCaller): Promise<CliTask> {
     allow(caller, this.at(await this.mine(id, q.from.me, caller)))
     return await this.inTurn(id, async () => {
@@ -222,9 +226,9 @@ export class CliTasks {
       const digest = hash(q.body)
       const again = was.round.requestId === q.requestId
       if (again && was.round.digest !== digest)
-        throw new LookupError(400, '같은 요청 ID인데 본문이 처음과 다르다. 이번 글은 보내지 않았다.')
+        throw new LookupError(400, 'Same request ID, but the body differs from the first time. This text was not sent.')
       if (again && was.round.sent) return this.watch.view(was)
-      if (was.state === 'starting') throw new LookupError(400, '아직 시작하지 못한 일이다. task start 를 다시 부른다.')
+      if (was.state === 'starting') throw new LookupError(400, 'This work has not started yet. Call task start again.')
       const text = again ? was.round.text : await this.nextRound(was, q, caller)
       const t = this.get(id)
       if (!again) {
@@ -233,9 +237,9 @@ export class CliTasks {
             t.owner,
             this.tasks.all().filter((x) => !isOver(x.state)),
           )
-        // 이어서 맡겼으면 앞 소식은 이미 안다.
+        // A follow-up means the previous news is already known.
         const news = t.news?.how === 'held' ? { ...t.news, how: 'taken' as const } : t.news
-        // 닫았던 채팅을 사용자가 다시 열었으면 닫음 기록을 지운다.
+        // If the user reopened a chat that was closed, clear the closed record.
         this.tasks.update(id, {
           state: 'working',
           round: { requestId: q.requestId, text, sent: false, digest },
@@ -257,7 +261,7 @@ export class CliTasks {
     })
   }
 
-  /** 저장한 글을 보낸다. orca는 거부한 요청 ID에 같은 거부를 되풀이하므로 다음에는 새 ID로 보내게 한다. */
+  /** Sends the saved text. orca repeats the same refusal for a refused request ID, so the next send uses a new ID. */
   private async post(id: string): Promise<void> {
     const t = this.get(id)
     const { requestId, sendId, text } = t.round
@@ -271,7 +275,7 @@ export class CliTasks {
   }
 
   private async nextRound(t: SavedTask, q: CliTaskSend, caller: CliCaller): Promise<string> {
-    // 멈추면서 목록에서 빠진 채팅은 글을 받으면 다시 열린다(적합성 시험). 닫은 채팅은 열지 않는다.
+    // A chat that dropped out of the list when stopped reopens when it gets text (conformance test). A closed chat is not reopened.
     const open =
       t.state === 'halted' && !t.chatClosed
         ? undefined
@@ -279,7 +283,7 @@ export class CliTasks {
             if (e instanceof LookupError && e.status === 404)
               throw new LookupError(
                 404,
-                `맡은 채팅이 닫혀 있다. 다시 열거나 pitter task retry ${t.id} 로 새 채팅에 다시 맡긴다.`,
+                `The chat that took the work is closed. Reopen it, or hand it out again to a new chat with pitter task retry ${t.id}.`,
               )
             throw e
           })
@@ -289,17 +293,18 @@ export class CliTasks {
 
   private get(id: string): SavedTask {
     const t = this.tasks.get(id)
-    if (!t) throw new LookupError(404, `맡긴 일이 없다: ${id}`)
+    if (!t) throw new LookupError(404, `No such task: ${id}`)
     return t
   }
 
   private async mine(id: string, me: string | undefined, caller: CliCaller): Promise<SavedTask> {
     const t = this.get(id)
-    if (!(await this.ownedBy(me, caller))(t)) throw new LookupError(403, '이 일을 맡긴 채팅만 쓸 수 있다.')
+    if (!(await this.ownedBy(me, caller))(t))
+      throw new LookupError(403, 'Only the chat that handed out this work can use it.')
     return t
   }
 
-  /** 부른 채팅이 맡긴 일인가. 세션 ID를 모르면 같은 기기인지만 본다. 실수를 막는 것이고 신원 증명이 아니다. */
+  /** Whether the calling chat handed out this work. If the session ID is unknown, only checks for the same device. This prevents mistakes; it is not proof of identity. */
   private async ownedBy(me: string | undefined, caller: CliCaller): Promise<(t: SavedTask) => boolean> {
     const found =
       me && caller.hostId
@@ -310,7 +315,7 @@ export class CliTasks {
       owner.hostId === caller.hostId && (!self || owner.sessionId === null || owner.sessionId === self)
   }
 
-  /** 맡길 곳을 정해 저장한다. 아직 아무것도 만들지 않는다. */
+  /** Decides where to hand it out and saves that. Nothing is created yet. */
   private async plan(id: string, input: string, q: CliTaskStart, caller: CliCaller): Promise<SavedTask> {
     const given = q.worktreeId ?? q.fresh?.from
     const [from, place] = await Promise.all([
@@ -322,7 +327,7 @@ export class CliTasks {
     if (q.effort) await this.offers(place, place.id, q.agent, q.model!, q.effort)
     const fresh = q.fresh && (await this.branchOff(place.hostId, place.id, q.fresh))
     const owner = { hostId: caller.hostId, sessionId: from.sessionId ?? null, chat: from.chat === true }
-    // 여기부터 저장까지는 기다리지 않는다. 동시에 부른 요청이 제한을 함께 넘지 못한다.
+    // Nothing waits from here to the save, so simultaneous requests cannot exceed the limit together.
     this.admit(owner, from.sessionId ?? q.from.me)
     const at = Date.now()
     const t: SavedTask = {
@@ -353,16 +358,16 @@ export class CliTasks {
     return t
   }
 
-  /** 그 기기에 있는 에이전트인가. 워크트리를 만든 뒤에 알면 빈 워크트리가 남는다. */
+  /** Whether the device has that agent. Finding out after creating the worktree would leave an empty worktree behind. */
   private async knows(at: At, agent: string): Promise<void> {
     const all = await this.deps.listAgents(this.hosts.connection(at.hostId)).catch((e: unknown) => {
-      throw this.messages.failed(at, e, '에이전트 목록을 읽지 못했다')
+      throw this.messages.failed(at, e, 'Could not read the agent list')
     })
     if (!all.includes(agent))
-      throw new LookupError(400, `${at.host}에 없는 에이전트다: ${agent}. 쓸 수 있는 것: ${all.join(', ')}`)
+      throw new LookupError(400, `${at.host} has no such agent: ${agent}. Available: ${all.join(', ')}`)
   }
 
-  /** 새 워크트리가 갈라질 저장소와 브랜치, 그리고 빠질 변경의 수. */
+  /** The repository and branch the new worktree forks from, and the number of changes that will be left out. */
   private async branchOff(
     hostId: string,
     worktreeId: string,
@@ -370,9 +375,9 @@ export class CliTasks {
   ): Promise<NonNullable<SavedTask['fresh']>> {
     const { worktrees } = await this.hosts.worktrees(hostId)
     const from = worktrees.find((w) => w.id === worktreeId)
-    if (!from) throw new LookupError(404, `워크트리가 없다: ${worktreeId}`)
+    if (!from) throw new LookupError(404, `No such worktree: ${worktreeId}`)
     const baseBranch = q.base ?? from.branch
-    if (!baseBranch) throw new LookupError(400, '이 워크트리에는 브랜치가 없다. --base 로 기준을 정한다.')
+    if (!baseBranch) throw new LookupError(400, 'This worktree has no branch. Set the base with --base.')
     const left = await this.deps.git.status(this.hosts.connection(hostId), worktreeId).then(
       (s) => new Set(s.changes.map((c) => c.path)).size,
       () => null,
@@ -380,7 +385,7 @@ export class CliTasks {
     return { repoId: from.repoId, name: q.name, baseBranch, left, setupSkipped: false, baseChanged: false }
   }
 
-  /** 새 채팅 전의 목록에 그 모델이 있으면 강도를 먼저 본다. 목록은 비어 올 때가 있어, 채팅을 만든 뒤에 다시 본다. */
+  /** If the list from before the new chat has the model, check the effort first. The list sometimes comes back empty, so check again after creating the chat. */
   private async offers(at: At, worktreeId: string, agent: string, model: string, effort: string): Promise<void> {
     const models = await this.deps
       .agentModelCatalog(this.hosts.connection(at.hostId), agent, worktreeId)
@@ -389,13 +394,13 @@ export class CliTasks {
     if (efforts.length && !efforts.includes(effort)) throw noEffort(at, model, effort, efforts)
   }
 
-  /** 만든 채팅이 그 강도로 시작했는가. orca는 모르는 값을 오류 없이 받는다. 아니면 채팅을 닫고 실패한다. */
+  /** Whether the created chat started with that effort. orca accepts unknown values without an error. If not, closes the chat and fails. */
   private async checkEffort(to: At, t: SavedTask): Promise<void> {
     if (!t.effort || !t.model) return
     const conn = this.hosts.connection(to.hostId)
     try {
       const o = await this.deps.agentOptions(conn, t.sessionId).catch((e: unknown) => {
-        throw this.messages.failed(to, e, '강도를 확인하지 못했다')
+        throw this.messages.failed(to, e, 'Could not check the effort')
       })
       const efforts = o.models.find((m) => m.id === t.model)?.efforts.map((e) => e.value) ?? []
       if (o.current.effort !== t.effort || (efforts.length && !efforts.includes(t.effort)))
@@ -409,7 +414,7 @@ export class CliTasks {
   private admit(owner: SavedTask['owner'], me: string | undefined, except?: string): void {
     const open = this.tasks.all().filter((t) => !isOver(t.state) && t.id !== except)
     if (me && open.some((t) => t.hostId === owner.hostId && t.sessionId === me))
-      throw new LookupError(403, '맡은 일을 하는 동안에는 다른 에이전트에게 맡길 수 없다.')
+      throw new LookupError(403, 'You cannot hand work to another agent while doing work that was handed to you.')
     this.limit(owner, open)
   }
 
@@ -418,19 +423,19 @@ export class CliTasks {
     if (mine.length >= OPEN_MAX)
       throw new LookupError(
         403,
-        '동시에 맡길 수 있는 일은 네 개까지다. 끝난 일을 확인하거나 pitter task drop 으로 정리한다.',
+        'Up to four tasks can be handed out at the same time. Check on finished ones, or clear them with pitter task drop.',
       )
   }
 
-  /** 워크트리, 채팅, 첫 글의 차례로 만든다. 단계마다 저장한다. */
+  /** Creates the worktree, the chat and the first text in that order. Saves after each step. */
   private async advance(saved: SavedTask, again: boolean): Promise<SavedTask> {
     let t = saved
     const to = this.at(t)
     if (t.fresh && t.worktreeId === null) t = await this.makeWorktree(to, t, t.fresh, again)
     const resume = (e: unknown, what: string): unknown => {
       if (!(e instanceof LookupError)) return e
-      // 결과를 모르는 오류에는 명령이 같은 안내를 붙인다.
-      const how = e.status === 504 ? '' : ` 이어서 하려면 같은 명령에 --retry ${t.round.requestId} 를 붙인다.`
+      // For errors with an unknown result, the command adds the same guidance.
+      const how = e.status === 504 ? '' : ` To continue, add --retry ${t.round.requestId} to the same command.`
       return new LookupError(e.status, `${what}. ${e.message}${how}`)
     }
     const { sessionId, agent, model, effort } = t
@@ -443,15 +448,15 @@ export class CliTasks {
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
       })
-      // 이미 있던 채팅은 앞 요청이 확인했거나 글을 보낸 것이다.
+      // A chat that already existed was checked by the earlier request or has been sent text.
       if (made) await this.checkEffort(to, t)
     } catch (e) {
       if (t.fresh) {
-        const err = resume(e, `워크트리는 만들었다(${worktreeId})`)
+        const err = resume(e, `The worktree was created (${worktreeId})`)
         if (!(err instanceof LookupError) || err.status === 504) throw err
         throw new LookupError(
           err.status,
-          `${err.message} 계속 실패하면 pitter task drop ${t.id} 로 정리하고 --worktree "${worktreeId}" 로 새로 맡긴다.`,
+          `${err.message} If it keeps failing, clear it with pitter task drop ${t.id} and hand it out anew with --worktree "${worktreeId}".`,
         )
       }
       if (e instanceof LookupError && e.status !== 504 && !again) this.tasks.remove(t.id)
@@ -460,7 +465,7 @@ export class CliTasks {
     try {
       await this.post(t.id)
     } catch (e) {
-      throw resume(e, `채팅은 만들었다(세션 ${sessionId})`)
+      throw resume(e, `The chat was created (session ${sessionId})`)
     }
     t = this.tasks.update(t.id, { state: 'working', round: { ...t.round, sent: true } })
     this.watch.check(t.id)
@@ -489,23 +494,27 @@ export class CliTasks {
       if (replay && err instanceof OrcaRpcError && err.code === 'retry_not_replayable') {
         const hint = await this.sameName(to.hostId, repoId, name)
         this.tasks.remove(t.id)
-        throw new LookupError(404, `워크트리를 만들었는지 알 수 없고 orca에 기록이 없다. ${hint}`)
+        throw new LookupError(
+          404,
+          `It is unknown whether the worktree was created, and orca has no record of it. ${hint}`,
+        )
       }
-      // orca가 만들지 못했다고 답했거나 처음부터 보내지 못했을 때만 지운다.
+      // Delete only when orca answered that it could not create it, or it was never sent.
       if (err instanceof OrcaRpcError || (!replay && !(err instanceof SendOutcomeUnknown))) this.tasks.remove(t.id)
-      throw this.messages.failed(to, err, '워크트리를 만들지 못했다')
+      throw this.messages.failed(to, err, 'Could not create the worktree')
     }
   }
 
   private async sameName(hostId: string, repoId: string, name: string): Promise<string> {
     const list = await this.hosts.worktrees(hostId).catch(() => undefined)
-    if (!list) return 'pitter worktree list 로 같은 이름의 워크트리가 있는지 확인한 뒤 다시 맡긴다.'
+    if (!list)
+      return 'Check with pitter worktree list whether a worktree with the same name exists, then hand it out again.'
     const found = list.worktrees.find(
       (w) => w.repoId === repoId && (w.branch === name || w.path.split(/[\\/]/).at(-1) === name),
     )
     return found
-      ? `같은 이름의 워크트리가 있다. 확인한 뒤 --worktree "${found.id}" 로 맡긴다.`
-      : '같은 이름의 워크트리는 없다. --retry 없이 새 요청으로 맡긴다.'
+      ? `A worktree with the same name exists. Check it, then hand out the work with --worktree "${found.id}".`
+      : 'There is no worktree with the same name. Hand it out as a new request without --retry.'
   }
 
   private started(t: SavedTask): CliTaskStarted {

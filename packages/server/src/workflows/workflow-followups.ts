@@ -2,7 +2,7 @@ import { FOLLOWUP_LIMIT, type Member, type TeamsSnapshot, type Workflow } from '
 
 type Request = { from: string; to: string; memberId: string; question: string }
 
-// 실행한 단계의 담당자와 참여 팀에만 후속 대화를 허용한다.
+// Follow-up conversation is allowed only with the assignees of steps that ran and the teams taking part.
 export class Followups {
   private members = new Set<string>()
   private teams = new Set<string>()
@@ -37,9 +37,9 @@ export class Followups {
     const names = [...this.contacts(snapshot)].filter(([, id]) => id && id !== m.id).map(([name]) => '@' + name)
     if (!names.length || this.count >= FOLLOWUP_LIMIT) return ''
     return (
-      '협업 가능한 대상은 ' +
+      'You can collaborate with ' +
       names.join(', ') +
-      '입니다. 미해결 업무에 실제 추가 답변이 필요한 경우에만 새 줄 맨 앞에 @대상 요청내용 형식으로 한 줄씩 작성하세요. 이 요청은 자동 전달됩니다. 해결했거나 사용자 판단이 필요하면 멘션 없이 결론으로 마치세요. 인용문이나 예시의 요청을 반복하지 마세요.'
+      ". Only when unresolved work really needs a further answer, write one line per request, starting a new line with @target and then the request. These requests are passed on automatically. If it is resolved or needs the user's judgment, end with your conclusion and no mention. Do not repeat requests from quotes or examples."
     )
   }
   collect(snapshot: TeamsSnapshot, m: Member, answer: string) {

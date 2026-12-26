@@ -20,18 +20,18 @@ import { allow, type At, type CliCaller } from '../callers/cli-caller.js'
 import { only, type CliLookup } from '../callers/cli-lookup.js'
 import { senderName, type CliMessages } from '../callers/cli-messages.js'
 
-/** 닫기를 보낸 뒤 닫힌 것을 확인하는 시간. */
+/** How long to check that it closed after sending the close. */
 const CLOSE_MS = 5_000
-/** 멈춘 뒤 orca가 백그라운드 작업 목록을 비울 때까지 기다리는 시간. 정지보다 조금 늦게 비운다(실제 확인). */
+/** How long to wait after a stop for orca to empty the background work list. It empties a little later than the stop (checked for real). */
 const SETTLE_MS = 3_000
-/** 남기는 기록의 수. */
+/** Number of records kept. */
 const MARKS_MAX = 500
 
 type Target = At & { sessionId: string; title: string | null; worktreeId: string | null }
 type Left = Pick<CliSessionHalt, 'queued' | 'background'>
 type Halted = Left & Pick<CliSessionHalt, 'outcome' | 'waited' | 'ended'>
 
-/** pitter session stop·close. 사용자가 연 채팅도 대상이다. 한 번에 하나만 받고, 터미널과 프로세스는 건드리지 않는다. */
+/** pitter session stop and close. Chats opened by the user count too. Takes one at a time and does not touch terminals or processes. */
 export class CliSessions {
   constructor(
     private readonly opts: {
@@ -42,18 +42,18 @@ export class CliSessions {
       halts: ChatHalt
       store: Pick<Store, 'sessionMarks' | 'transaction'>
       tasks: TaskStore
-      /** 비서의 메인 대화. */
+      /** The assistant's main conversation. */
       assistant: () => AssistantBinding | undefined
     },
   ) {}
 
-  /** 지금 차례만 멈춘다. 채팅은 남는다. */
+  /** Stops only the current turn. The chat stays. */
   async stop(id: string, q: CliSessionStop, caller: CliCaller): Promise<CliSessionHalt> {
     const { to, by } = await this.admit(id, q, caller, 'stop')
     return this.result(to, await this.halt(to, by, await this.left(to)))
   }
 
-  /** 채팅을 닫는다. 대화 기록, 워크트리, 브랜치는 남는다. */
+  /** Closes the chat. The conversation history, worktree and branch stay. */
   async close(id: string, q: CliSessionClose, caller: CliCaller): Promise<CliSessionHalt> {
     const found = await this.admit(id, q, caller, 'close').catch(async (e: unknown) => {
       const closed = e instanceof LookupError && e.status === 404 ? await this.closedAt(id, q.host) : undefined
@@ -65,19 +65,20 @@ export class CliSessions {
     if (by === undefined)
       return this.result(to, { outcome: 'already', waited: false, queued: null, background: null, ended: null })
     const look = await this.opts.halts.look(to)
-    if (look === 'unknown') throw new LookupError(502, '기기에 물어보지 못해 닫지 않았다.')
+    if (look === 'unknown') throw new LookupError(502, 'Not closed, because the device could not be asked.')
     const status = look === 'missing' ? 'idle' : look.status
     let left: Left & Pick<CliSessionHalt, 'ended'> = { ...(await this.left(to)), ended: 0 }
     if (!q.stop) {
       const why =
         status === 'attention'
-          ? '사람의 답(승인이나 질문)을 기다리는 채팅이다'
+          ? 'The chat is waiting for a person to answer (an approval or a question)'
           : status === 'working'
-            ? '아직 일하는 중이다'
+            ? 'It is still working'
             : left.background
-              ? `백그라운드 작업 ${left.background}개가 돈다`
+              ? `Background tasks are running: ${left.background}`
               : undefined
-      if (why) throw new LookupError(400, `${why}. 닫지 않았다. 사용자가 멈추고 닫으라고 했으면 --stop 을 붙인다.`)
+      if (why)
+        throw new LookupError(400, `${why}. It was not closed. If the user said to stop and close it, add --stop.`)
     }
     const waited = status === 'attention'
     if (status !== 'idle') {
@@ -89,12 +90,12 @@ export class CliSessions {
       await closeChat(this.opts, to, to.sessionId)
       return await this.opts.halts.untilClosed(to, CLOSE_MS).catch(() => false)
     })
-    // 맡긴 일의 채팅이면 task send가 닫은 채팅을 다시 열지 않게 한다.
+    // If the chat belongs to handed-out work, keep task send from reopening the closed chat.
     if (done) for (const t of this.tasksOf(to)) this.opts.tasks.update(t.id, { chatClosed: true })
     return this.result(to, { outcome: done ? 'closed' : 'unclosed', waited, ...left })
   }
 
-  /** 그 채팅을 멈추거나 닫은 기록. 오래된 것부터. */
+  /** Records of stopping or closing that chat, oldest first. */
   marks(id: string): CliSessionMark[] {
     return this.opts.store.sessionMarks
       .list()
@@ -102,14 +103,14 @@ export class CliSessions {
       .map(({ act, done, by, at }) => ({ act, done, by, at }))
   }
 
-  /** 목록에 없는 채팅의 오류에 마지막 기록을 덧붙인다. 닫힌 채팅을 누가 닫았는지 여기서 안다. */
+  /** Adds the last record to the error for a chat that is not in the list. This shows who closed a closed chat. */
   explain(id: string, e: unknown): unknown {
     const last = this.marks(id).at(-1)
     if (!(e instanceof LookupError) || e.status !== 404 || !last) return e
-    return new LookupError(404, `${e.message}. 마지막 기록: ${sessionMarkLine(last)}`)
+    return new LookupError(404, `${e.message}. Last record: ${sessionMarkLine(last)}`)
   }
 
-  /** 대상을 찾고, 해서는 안 되는 것을 모두 거절한다. orca에는 아직 아무것도 보내지 않는다. */
+  /** Finds the target and refuses everything that must not be done. Nothing has been sent to orca yet. */
   private async admit(
     id: string,
     q: { host?: string | undefined; from: CliSender },
@@ -117,22 +118,22 @@ export class CliSessions {
     act: CliSessionMark['act'],
   ): Promise<{ to: Target; by: string }> {
     const { lookup, messages, assistant } = this.opts
-    const what = act === 'stop' ? '멈출' : '닫을'
-    const self = () => new LookupError(400, `자기 자신은 ${what} 수 없다.`)
+    const what = act === 'stop' ? 'stop' : 'close'
+    const self = () => new LookupError(400, `You cannot ${what} yourself.`)
     if (id === q.from.me) throw self()
     const [found, from] = await Promise.all([lookup.session(id, q.host), messages.sender(q.from, caller)])
-    const s = only(found.sessions, '세션')
+    const s = only(found.sessions, 'session')
     const to: Target = { hostId: s.hostId, host: s.host, sessionId: id, title: s.title, worktreeId: s.worktreeId }
     allow(caller, to)
     if (found.sessions.some((x) => x.kind === 'terminal'))
       throw new LookupError(
         400,
-        `터미널에서 도는 에이전트는 ${what} 수 없다. 프로세스를 끝내야 하는데 Pitter는 끝내지 않는다. 사용자에게 알린다.`,
+        `You cannot ${what} an agent running in a terminal. That needs its process to end, and Pitter does not end it. Tell the user.`,
       )
     if (await messages.isSelf(to, id, q.from, from)) throw self()
     const main = assistant()
     if (main?.hostId === to.hostId && (main.sessionId === id || (await messages.rootOn(to, main.sessionId)) === id))
-      throw new LookupError(400, `비서의 메인 대화는 ${what} 수 없다.`)
+      throw new LookupError(400, `You cannot ${what} the assistant's main conversation.`)
     const own = this.tasksOf(to).find(
       (t) =>
         !isOver(t.state) &&
@@ -140,15 +141,15 @@ export class CliSessions {
         t.owner.sessionId === from.sessionId &&
         t.owner.hostId === caller.hostId,
     )
-    // task 명령으로 해야 실패 소식이 오지 않고 작업의 상태가 맞는다.
-    if (own) throw new LookupError(400, `자신이 맡긴 일의 채팅이다. pitter task ${act} ${own.id} 로 한다.`)
+    // It must go through the task command so that no failure news arrives and the task state is right.
+    if (own) throw new LookupError(400, `This is the chat of work you handed out. Use pitter task ${act} ${own.id}.`)
     return { to, by: senderName({ ...from, sessionId: from.sessionId ?? q.from.me ?? '' }) }
   }
 
   private async halt(to: Target, by: string, before: Left): Promise<Halted> {
     const { halts } = this.opts
     const look = await halts.look(to)
-    if (look === 'unknown') throw new LookupError(502, '기기에 물어보지 못해 멈추지 않았다.')
+    if (look === 'unknown') throw new LookupError(502, 'Not stopped, because the device could not be asked.')
     if (look === 'missing' || look.status === 'idle') return { outcome: 'idle', waited: false, ...before, ended: 0 }
     const done = await this.marked(to, 'stop', by, async () => {
       await stopChat(this.opts, to, to.sessionId)
@@ -160,13 +161,13 @@ export class CliSessions {
         after = await this.left(to)
         return after.background ? undefined : true
       })
-    // Claude는 차례를 멈추면 백그라운드 작업도 끝낸다(실제 확인).
+    // When a turn is stopped, Claude ends its background work too (checked for real).
     const known = before.background !== null && after.background !== null
     const ended = known ? Math.max(0, before.background! - after.background!) : null
     return { outcome: done ? 'stopped' : 'unstopped', waited: look.status === 'attention', ...after, ended }
   }
 
-  /** 보내기 전에 기록하고, 확인하면 고친다. 보내지 못한 것이 확실하면 지운다. */
+  /** Records before sending and corrects it once confirmed. Deletes it if it was certainly not sent. */
   private async marked(to: Target, act: CliSessionMark['act'], by: string, work: () => Promise<boolean>) {
     const { store } = this.opts
     const { hostId, sessionId } = to
@@ -185,14 +186,14 @@ export class CliSessions {
     }
   }
 
-  /** 남은 글과 백그라운드 작업. 읽지 못하면 모른다고 한다. 이 때문에 멈추지 못하면 안 된다. */
+  /** Text and background work left over. Unknown if it cannot be read. This must not prevent the stop. */
   private async left(to: Target): Promise<Left> {
     const { hosts, deps } = this.opts
     const load: Partial<AgentLoad> = await deps.agentLoad(hosts.connection(to.hostId), to.sessionId).catch(() => ({}))
     return { queued: load.queued ?? null, background: load.background ?? null }
   }
 
-  /** orca가 알지만 열린 곳이 없는 채팅의 기기. */
+  /** The device of a chat that orca knows but that is not open anywhere. */
   private async closedAt(id: string, host: string | undefined): Promise<At | undefined> {
     const { hosts, lookup, deps } = this.opts
     const asks = lookup
@@ -200,9 +201,9 @@ export class CliSessions {
       .filter((h) => h.state === 'connected')
       .map(async (h) => {
         const conn = hosts.connection(h.id)
-        // 모르는 채팅이면 여기서 실패한다.
+        // An unknown chat fails here.
         await deps.agentRoot(conn, id)
-        if ((await deps.agentPlaces(conn, id)) !== 0) throw new Error('아직 열려 있다')
+        if ((await deps.agentPlaces(conn, id)) !== 0) throw new Error('still open')
         return { hostId: h.id, host: h.name }
       })
     return await Promise.any(asks).catch(() => undefined)
