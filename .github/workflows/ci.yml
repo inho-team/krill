@@ -136,7 +136,7 @@ jobs:
 
       - name: 설치본
         working-directory: apps/desktop
-        run: pnpm exec electron-builder --win --x64 --publish never
+        run: pnpm pack:win
 
       - uses: actions/upload-artifact@v4
         with:

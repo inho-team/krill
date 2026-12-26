@@ -3,8 +3,21 @@
 import { read } from './read.js'
 import type { ReadJob } from './types.js'
 
-process.once('message', (job) => {
-  void read(job as ReadJob).then((result) => process.send!(result, () => process.exit()))
-})
-// 앱이 먼저 꺼지면 함께 끝난다.
-process.once('disconnect', () => process.exit())
+/** Electron의 utilityProcess가 주는 통로. 받은 값은 data에 들어 있다. */
+type ParentPort = {
+  once(event: 'message', cb: (e: { data: unknown }) => void): void
+  postMessage(value: unknown): void
+}
+const port = (process as unknown as { parentPort?: ParentPort }).parentPort
+
+if (port)
+  // 앱이 받은 뒤에 이 프로세스를 끝낸다. 여기서 먼저 끝내면 보내던 결과를 잃을 수 있다.
+  port.once('message', (e) => void read(e.data as ReadJob).then((result) => port.postMessage(result)))
+else {
+  // 시험은 Node의 fork로 띄운다.
+  process.once('message', (job) => {
+    void read(job as ReadJob).then((result) => process.send!(result, () => process.exit()))
+  })
+  // 앱이 먼저 꺼지면 함께 끝난다.
+  process.once('disconnect', () => process.exit())
+}

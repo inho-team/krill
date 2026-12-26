@@ -11,6 +11,7 @@ files:
   - '!out/cli/**'
   - '!out/daemon/**'
   - '!out/native/**'
+  - '!out/node/**'
   - '!out/knowledge/**'
   - package.json
 extraResources:
@@ -25,17 +26,23 @@ extraResources:
     to: scrcpy/NOTICE.md
 mac:
   target: dir
+  # 지식의 자료 읽기와 색인. Windows는 원격 창이라 쓰지 않는다. 무결성을 검사하도록 asar 안에 둔다.
+  files:
+    - out/knowledge/**
   # pitter 명령과 데몬 파일은 서버를 품은 맥 앱에만 넣는다(Windows는 원격 창).
   extraResources:
     - from: out/cli
       to: cli
+    # pitter 명령을 돌리는 공식 Node와 라이선스(scripts/node.mjs가 받는다). 앱의 실행 파일은 Node로 돌지 않는다.
+    - from: out/node
+      to: node
     - from: out/daemon/daemon.mjs
       to: daemon/daemon.mjs
     - from: out/native/trackpad.node
       to: trackpad.node
-    # 지식의 자료 읽기(자식 프로세스)와 색인(작업 스레드), 그 안에 든 패키지의 라이선스.
-    - from: out/knowledge
-      to: knowledge
+    # 지식 묶음(asar 안)에 든 패키지의 라이선스.
+    - from: out/knowledge/NOTICE.md
+      to: knowledge/NOTICE.md
     # 영상 엔진(packages/video-engine). dist가 먼저 빌드한다. 이 맥의 Homebrew FFmpeg 라이브러리를 읽는다.
     - from: ../../packages/video-engine/out/bin/vengine
       to: video/vengine
@@ -45,8 +52,9 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   # 웹 파일과 글꼴 1,200여 개에 하나씩 서명하면 한 시간이 걸린다. 앱 전체 서명에 들어가므로 따로 하지 않는다.
+  # Node는 배포처의 서명을 그대로 둔다. 영상 엔진은 필요한 권한이 달라 dist-mac.sh가 먼저 서명한다.
   signIgnore:
-    - /Contents/Resources/(web|assets|scrcpy)/
+    - /Contents/Resources/(web|assets|scrcpy|node|video)/
   extendInfo:
     LSUIElement: false
     NSMicrophoneUsageDescription: 채팅에 음성으로 입력하거나, 브라우저에서 허용한 사이트가 마이크를 쓸 때 필요합니다.
@@ -66,8 +74,12 @@ nsis:
   guid: 73ed73f3-0186-58d8-877c-05fe9de62cce
   allowToChangeInstallationDirectory: true
 # 다른 프로그램이 설치본에 코드를 넣어 키체인의 비밀번호를 읽지 못하게 한다. 서명하기 직전에 바뀐다.
-# runAsNode는 끄지 못한다. pitter 명령과 지식의 자료 읽기가 이 앱을 Node로 띄운다.
+# 앱을 Node로 띄우는 길을 막고, 묶음을 바꿔 끼운 사본은 열리지 않게 한다. 서명 없는 라이브러리는
+# build/entitlements.mac.plist에 disable-library-validation이 없어 불러오지 못한다.
 electronFuses:
+  runAsNode: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
 npmRebuild: false

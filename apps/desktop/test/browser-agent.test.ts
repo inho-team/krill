@@ -313,11 +313,10 @@ test('공간 네 개가 동시에 움직여도 서로 섞이지 않는다', asyn
   await next.close()
 })
 
-/** 설치된 명령과 같은 방법으로(앱의 Electron을 Node로) Pitter를 실행한다. */
+/** 설치된 명령과 같이 앱과 따로인 Node로 pitter 명령을 실행한다. */
 async function krill(argv: string[], script = '') {
-  const bin = await app.evaluate(() => process.execPath)
-  const child = spawn(bin, [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), ...argv], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PITTER_USER_DATA: userData },
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), ...argv], {
+    env: { ...process.env, PITTER_USER_DATA: userData },
     cwd: userData,
   })
   let out = ''
@@ -361,10 +360,13 @@ console.log(basename(await page.screenshot({ path: '${who}.png' })), await page.
 
 test('실행 중인 pitter 명령이 죽으면 공간이 바로 풀린다', async () => {
   const id = /sp_\S+/.exec((await krill(['browser', 'create', '--name', '죽음'])).out)![0]
-  const bin = await app.evaluate(() => process.execPath)
-  const child = spawn(bin, [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), 'browser', 'run', id], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PITTER_USER_DATA: userData },
-  })
+  const child = spawn(
+    process.execPath,
+    [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), 'browser', 'run', id],
+    {
+      env: { ...process.env, PITTER_USER_DATA: userData },
+    },
+  )
   child.stdin.end(`console.log('시작'); await new Promise((r) => setTimeout(r, 60_000))`)
   await new Promise((ok) => child.stdout.once('data', ok))
   expect((await krill(['browser', 'run', id], '1')).err).toContain('실행 중')

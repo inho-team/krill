@@ -1,6 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import electronPath from 'electron'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,9 +40,9 @@ const pitter = (...argv: string[]) =>
   new Promise<{ code: number; text: string }>((done) => {
     const { PITTER_CONNECTION: _, KRILL_CONNECTION: __, ...env } = process.env
     execFile(
-      electronPath as unknown as string,
+      process.execPath,
       [out('cli/pitter.mjs'), ...argv],
-      { env: { ...env, ELECTRON_RUN_AS_NODE: '1', PITTER_USER_DATA: userData } },
+      { env: { ...env, PITTER_USER_DATA: userData } },
       (e, stdout, stderr) => done({ code: e ? Number(e.code) : 0, text: stdout + stderr }),
     )
   })

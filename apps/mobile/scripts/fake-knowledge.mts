@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { KnowledgeSource, KnowledgeTopic } from '@pitter/protocol'
+import { nodeReader } from '../../../packages/server/test/node-reader.js'
 
 const server = (path: string) => fileURLToPath(new URL(`../../../packages/server/${path}`, import.meta.url))
 
@@ -47,6 +48,7 @@ export const fakeKnowledge = (home: string) => ({
   dir: join(home, 'Pitter Knowledge'),
   reader: server('src/knowledge/reader/main.ts'),
   indexWorker: server('src/knowledge/index-worker.ts'),
+  spawnReader: nodeReader,
   execArgv: ['--import', 'tsx'],
   ai: fakeAi,
 })

@@ -62,7 +62,7 @@ krill skills get krill-tickets
 ## 패키징(내 판단)
 
 - 새 패키지 `packages/cli`. 앱의 `Contents/Resources/cli`에 실행 스크립트, 묶은 JS, 스킬을 넣는다.
-- 실행 스크립트는 krill 앱의 실행 파일을 `ELECTRON_RUN_AS_NODE=1`로 띄운다. 사용자 컴퓨터의 Node 버전에 기대지 않는다(빌드본에서 Node 24 동작 확인).
+- 실행 스크립트는 앱에 든 공식 Node 24로 명령을 돌린다. 사용자 컴퓨터의 Node 버전에 기대지 않는다. 처음에는 앱의 실행 파일을 Node로 띄웠으나, 다른 프로그램이 같은 방법으로 앱의 권한을 쓸 수 있어 바꿨다(2026-12-26).
 - `~/.local/bin/krill` 링크와 스킬 설치는 홈 폴더를 바꾸므로 설치 직전에 사용자 승인을 받는다.
 
 ## 넣지 않는 것
