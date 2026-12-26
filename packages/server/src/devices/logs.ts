@@ -5,18 +5,18 @@ import type { OrcaLogEntry } from '@pitter/orca-client'
 import type { LogChunk, LogLevel, LogLine, LogRequest } from '@pitter/protocol'
 import { parseDeviceId } from './device-errors.js'
 
-/** 출처마다 남겨 두는 줄 수. 로그에는 비밀이 섞일 수 있어 파일로는 쓰지 않는다. */
+/** Lines kept per source. Logs may contain secrets, so they are never written to a file. */
 const KEEP = 1000
-/** 한 줄의 최대 길이. */
+/** Maximum length of a line. */
 const MAX_TEXT = 4000
-/** 보는 화면이 없으면 시뮬레이터 로그 읽기를 끝낸다. */
+/** Stops reading simulator logs when no screen is watching. */
 const IDLE_MS = 15_000
-/** Android에서 한 번에 읽는 줄 수. */
+/** Lines read at a time on Android. */
 const LOGCAT_LINES = 500
 
 type Entry = Omit<LogLine, 'seq'>
 
-/** 최근 줄만 갖는 기록. id는 서버를 다시 켜거나 다시 읽기 시작하면 바뀐다. */
+/** A record with only recent lines. The id changes when the server restarts or reading starts again. */
 export class LogBuffer {
   readonly id = randomUUID()
   private lines: LogLine[] = []
@@ -25,7 +25,7 @@ export class LogBuffer {
   push(e: Entry): void {
     const text = e.text.length > MAX_TEXT ? `${e.text.slice(0, MAX_TEXT)}…` : e.text
     this.lines.push({ ...e, text, seq: ++this.seq })
-    // 매번 옮기지 않도록 조금 넘친 뒤에 자른다.
+    // Trim only after overflowing a little, so it does not shift every time.
     if (this.lines.length > KEEP * 1.2) this.lines = this.lines.slice(-KEEP)
   }
 
@@ -37,7 +37,7 @@ export class LogBuffer {
 
 export class LogError extends Error {}
 
-/** 줄을 받는 쪽. 끝내는 함수를 돌려준다. 스스로 끝나면 까닭을 알린다. */
+/** The receiver of lines. Returns a function that ends it. If it ends by itself, reports why. */
 export type StreamIosLog = (
   udid: string,
   system: boolean,
@@ -46,7 +46,7 @@ export type StreamIosLog = (
 
 const streamIosLog: StreamIosLog = (udid, system, on) => {
   const args = ['simctl', 'spawn', udid, 'log', 'stream', '--style', 'ndjson', '--level', system ? 'default' : 'debug']
-  // 직접 설치한 앱만 고른다. 시스템 로그는 훨씬 많아 앱의 로그를 밀어낸다.
+  // Choose only directly installed apps. System logs are far more numerous and push out the app's logs.
   if (!system) args.push('--predicate', 'processImagePath CONTAINS "/Containers/Bundle/Application/"')
   const child = spawn('xcrun', args, { stdio: ['ignore', 'pipe', 'pipe'] })
   let err = ''
@@ -58,7 +58,7 @@ const streamIosLog: StreamIosLog = (udid, system, on) => {
   child.stderr.on('data', (b: Buffer) => (err = (err + b.toString()).slice(-500)))
   createInterface({ input: child.stdout }).on('line', (l) => over || on.line(l))
   child.on('error', (e) => end(e.message))
-  child.on('close', (code) => end(err.trim() || `simctl이 끝났다(${code ?? '신호'})`))
+  child.on('close', (code) => end(err.trim() || `simctl ended (${code ?? 'signal'})`))
   return () => {
     over = true
     child.kill('SIGTERM')
@@ -67,7 +67,7 @@ const streamIosLog: StreamIosLog = (udid, system, on) => {
 
 const IOS_LEVEL: Record<string, LogLevel> = { Debug: 'debug', Error: 'error', Fault: 'error' }
 
-/** `log stream --style ndjson`의 한 줄. 로그가 아닌 안내 줄이면 undefined. */
+/** One line of `log stream --style ndjson`. undefined for a notice line that is not a log. */
 export function parseIosLine(line: string): Entry | undefined {
   if (!line.startsWith('{')) return undefined
   let o: Record<string, unknown>
@@ -86,7 +86,7 @@ export function parseIosLine(line: string): Entry | undefined {
   }
 }
 
-/** 기기가 준 시각에서 시:분:초.밀리초만 쓴다. */
+/** From the time given by the device, uses only hour:minute:second.millisecond. */
 const timeOf = (s: string) => /\d{2}:\d{2}:\d{2}\.\d{3}/.exec(s)?.[0] ?? ''
 const now = () => {
   const d = new Date()
@@ -109,7 +109,7 @@ const androidEntry = (e: OrcaLogEntry): Entry => ({
   text: e.message,
 })
 
-/** 앞서 읽은 꼬리와 겹치는 만큼을 뺀 새 줄. 겹치지 않으면 전부 새 줄이다. */
+/** New lines without the part that overlaps the tail read before. If nothing overlaps, all are new. */
 export function newTail(prev: string[], next: string[]): number {
   for (let k = Math.min(prev.length, next.length); k > 0; k--) {
     const from = prev.length - k
@@ -125,13 +125,13 @@ type Android = { buffer: LogBuffer; seen: string[]; busy?: Promise<void> | undef
 
 export type LogServiceOptions = {
   logcat(deviceId: string, lines: number): Promise<OrcaLogEntry[]>
-  /** 이 컴퓨터가 맥인가. iOS 시뮬레이터 로그는 맥에서만 읽는다. */
+  /** Whether this computer is a Mac. iOS simulator logs are read only on a Mac. */
   mac?: boolean
   iosStream?: StreamIosLog
   idleMs?: number
 }
 
-/** 로그 탭이 보는 최근 줄. 메모리에만 두고, 기기 로그는 보는 동안만 읽는다. */
+/** Recent lines seen in the log tab. Kept only in memory, and device logs are read only while watched. */
 export class LogService {
   private readonly app = new LogBuffer()
   private readonly pages = new Map<string, LogBuffer>()
@@ -140,26 +140,26 @@ export class LogService {
 
   constructor(private readonly opts: LogServiceOptions) {}
 
-  /** Pitter 자신의 기록. */
+  /** Pitter's own record. */
   own(text: string): void {
     this.app.push({ at: now(), level: 'info', text })
   }
 
-  /** 내 브라우저 탭의 콘솔. */
+  /** The console of my browser tabs. */
   page(pageId: string, m: { level: LogLevel; text: string; from?: string }): void {
     let b = this.pages.get(pageId)
     if (!b) this.pages.set(pageId, (b = new LogBuffer()))
     b.push({ at: now(), ...m })
   }
 
-  /** 닫힌 탭의 콘솔을 버린다. */
+  /** Discards the consoles of closed tabs. */
   keepPages(ids: string[]): void {
     for (const id of this.pages.keys()) if (!ids.includes(id)) this.pages.delete(id)
   }
 
   async read({ source, log, after }: LogRequest): Promise<LogChunk> {
     if (source.kind === 'app') return this.app.read(log, after)
-    // 아직 콘솔에 아무것도 남기지 않은 탭이면 빈 기록이다.
+    // A tab that has not written to the console yet has an empty record.
     if (source.kind === 'page') return this.pages.get(source.pageId)?.read(log, after) ?? { log: '', lines: [] }
     const { platform, orcaId } = parseDeviceId(source.deviceId)
     const buffer = platform === 'ios' ? this.readIos(orcaId, source.system === true) : await this.readAndroid(orcaId)
@@ -176,13 +176,13 @@ export class LogService {
 
   private readIos(udid: string, system: boolean): LogBuffer {
     if (!(this.opts.mac ?? process.platform === 'darwin'))
-      throw new LogError('iOS 시뮬레이터 로그는 맥에서만 읽을 수 있다.')
-    // 명령의 인자로 쓰므로 UDID 모양만 받는다.
-    if (!/^[0-9A-F-]{36}$/i.test(udid)) throw new LogError('시뮬레이터 id가 맞지 않다.')
+      throw new LogError('iOS simulator logs can be read only on a Mac.')
+    // Used as a command argument, so accept only the shape of a UDID.
+    if (!/^[0-9A-F-]{36}$/i.test(udid)) throw new LogError('The simulator id is not valid.')
     const key = `${udid}/${system}`
     let r = this.ios.get(key)
     if (r?.ended !== undefined) {
-      // 꺼진 시뮬레이터처럼 끝난 읽기는 까닭을 한 번 알리고, 다음 물음에 다시 시작한다.
+      // A read that ended, as with a simulator that is off, reports why once and starts again on the next request.
       clearTimeout(r.idle)
       this.ios.delete(key)
       throw new LogError(r.ended)
@@ -208,7 +208,7 @@ export class LogService {
     return cur.buffer
   }
 
-  /** orca는 이어 읽기를 주지 않아 꼬리를 다시 읽고 새 줄만 더한다. */
+  /** orca has no continued reading, so read the tail again and add only the new lines. */
   private async readAndroid(id: string): Promise<LogBuffer> {
     let r = this.androids.get(id)
     if (!r) this.androids.set(id, (r = { buffer: new LogBuffer(), seen: [] }))
