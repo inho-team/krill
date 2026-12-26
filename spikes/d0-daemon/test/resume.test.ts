@@ -8,14 +8,14 @@ test('continues after the log if the replay buffer is complete from the start', 
   expect(resumeFrom(b('aaa'), b('aaaa'), false)).toEqual({ gap: false, rest: b('a') })
 })
 
-test('finds the log's tail and continues if the front of the replay buffer was cut', () => {
+test('finds the tail of the log and continues if the front of the replay buffer was cut', () => {
   expect(resumeFrom(long, Buffer.concat([long.subarray(2000), b('new output')]), true)).toEqual({
     gap: false,
     rest: b('new output'),
   })
 })
 
-test('there is a gap if the log's tail is not in the replay buffer', () => {
+test('there is a gap if the tail of the log is not in the replay buffer', () => {
   expect(resumeFrom(long, b('other output'), true)).toEqual({ gap: true, rest: b('other output') })
 })
 

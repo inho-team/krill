@@ -15,7 +15,7 @@ test('finds the query even when cut at a piece boundary', () => {
   expect(da1.push('cb')).toEqual({ rest: 'b', reply: '\x1b[?61;4c' })
 })
 
-test('does not touch a program's query after the startup period', () => {
+test('does not touch queries of programs after the startup period', () => {
   const da1 = new StartupDa1()
   da1.push('x'.repeat(5000))
   expect(da1.push('\x1b[c')).toEqual({ rest: '\x1b[c' })
