@@ -1,5 +1,5 @@
-/* 색 토큰. 테마별 본문 색과 스킨별 탐색 색은 skins.css에 있고, 여기에는 모든 스킨에서 같은 상태·분류 색만 둔다.
-   다크가 기본, html.light(설정 테마)면 라이트. 강조색을 직접 고르면 --pitter-accent*가 기본 강조색을 덮는다. */
+/* 색 토큰. 테마별 본문 색과 스킨별 탐색 색·강조색은 skins.css에 있고, 여기에는 모든 스킨에서 같은 상태·분류 색만 둔다.
+   다크가 기본, html.light(설정 테마)면 라이트. */
 @import './skins.css';
 :root,
 .kr,
@@ -26,9 +26,9 @@
   --amberbg: #40372a;
   --amberrow: #353028;
   /* 글자·선·점에 쓰는 강조. 단추의 바탕은 --accent-fill, 그 위의 글자는 --accent-on이다. */
-  --accent: var(--pitter-accent, var(--skin-accent));
-  --accent-fill: var(--pitter-accent-fill, var(--skin-accent-fill));
-  --accent-on: var(--pitter-accent-on, var(--skin-accent-on));
+  --accent: var(--skin-accent);
+  --accent-fill: var(--skin-accent-fill);
+  --accent-on: var(--skin-accent-on);
 }
 :root.light,
 .kr.light,
@@ -77,7 +77,7 @@
   --muted3: #949494;
   --taggray: #434343;
   --menu: #333333;
-  --accent: var(--pitter-accent-fill, #e8b86b);
+  --accent: #e8b86b;
 }
 .terminal-colors [data-terminal-mode='light'],
 .code-editor[data-editor-theme='light'] {
@@ -99,7 +99,7 @@
   --muted3: #a3a6ac;
   --taggray: #ecece8;
   --menu: #ffffff;
-  --accent: var(--pitter-accent, #7d5700);
+  --accent: #7d5700;
 }
 .brand-mark-fold {
   fill: #fff4e6;

@@ -3579,10 +3579,8 @@ export const en = {
   'settings.railShow': 'Show app rail',
   'settings.tabChooser': 'Switch tabs',
   'settings.skin': 'Skin',
-  'settings.skinDesc': 'Choose a color for the top bar and left sidebar. Your theme controls the content area.',
-  'settings.accent': 'Accent color',
-  'settings.accentDesc': 'Choose a button and highlight color independently of your skin.',
-  'settings.accentSkin': 'Default accent',
+  'settings.skinDesc':
+    'Changes the top bar, left sidebar, buttons, and highlights together. Your theme controls the content background.',
   'settings.language': 'Language',
   'agent.openUrl': 'Open in browser',
   'agent.copyUrl': 'Copy link',

@@ -729,7 +729,8 @@ const ko = {
   'team.removeTitle': '{name} 팀을 지울까요?',
   'team.removeBody': '팀만 지워요. 팀에 있던 Bot은 남아요.',
   'skin.title': '스킨',
-  'skin.help': '탐색 메뉴와 상단 바의 색을 선택하세요. 본문은 기기의 밝은 모드와 다크 모드를 따릅니다.',
+  'skin.help':
+    '탐색 메뉴, 상단 바, 버튼과 강조 표시의 색을 함께 바꿉니다. 본문 배경은 기기의 밝은 모드와 다크 모드를 따릅니다.',
   'settings.server': '연결된 주소',
   'settings.device': '이 폰의 이름',
   'settings.version': '앱 버전',
@@ -2349,7 +2350,8 @@ const en: Record<TextKey, string> = {
   'team.removeTitle': 'Delete the team {name}?',
   'team.removeBody': 'Only the team is deleted. Its Bots stay.',
   'skin.title': 'Skin',
-  'skin.help': 'Choose a color for navigation and the top bar. Content follows your device’s light or dark mode.',
+  'skin.help':
+    'Changes navigation, the top bar, buttons, and highlights together. The content background follows your device’s light or dark mode.',
   'settings.server': 'Connected address',
   'settings.device': 'Name of this phone',
   'settings.version': 'App version',
