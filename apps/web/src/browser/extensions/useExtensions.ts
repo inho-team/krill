@@ -1,10 +1,10 @@
 import type { ExtensionBar, ExtensionFail, ExtensionPanel, ExtensionResult } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { ExtensionBridge } from '../../api/client.js'
-import type { Translate } from '../../i18n/index.js'
+import { serverText, type Translate } from '../../i18n/index.js'
 
 export const failText = (r: { why: ExtensionFail; error?: string }, t: Translate) =>
-  r.why === 'other' ? r.error || t('extensions.fail.other') : t(`extensions.fail.${r.why}`)
+  r.why === 'other' ? serverText(r.error) || t('extensions.fail.other') : t(`extensions.fail.${r.why}`)
 
 /** undefined if it worked or the user stopped it. */
 export const failOf = (r: ExtensionResult, t: Translate) => (r.ok || r.why === 'cancelled' ? undefined : failText(r, t))

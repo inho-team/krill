@@ -14,7 +14,7 @@ async function read(provider: HistoryProvider) {
   return r.report
 }
 test.each(['claude', 'codex', 'opencode', 'muse'] as const)(
-  '%s 사용량을 정규화하고 불필요한 세션 정보는 제외한다',
+  'normalizes %s usage and leaves out unneeded session info',
   async (provider) => {
     const tokens =
       provider === 'claude'
@@ -67,7 +67,7 @@ test.each(['claude', 'codex', 'opencode', 'muse'] as const)(
     expect(JSON.stringify(r)).not.toContain('private')
   },
 )
-test('꺼진 기록은 반환하지 않으며 조회와 집계 설정을 구분한다', async () => {
+test('does not return history that is turned off, and distinguishes the query from the collection setting', async () => {
   reply({ scanState: { ...scanState, enabled: false }, summary: { sessions: 99 } })
   expect((await read('claude')).snapshot).toBeUndefined()
   reply(scanState)

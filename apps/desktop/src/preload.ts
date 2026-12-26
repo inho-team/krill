@@ -1,4 +1,4 @@
-// 화면에 Pitter 정보를 넘긴다. contextIsolation·sandbox라 Node 기능은 넘기지 않는다.
+// Passes Pitter info to the screen. With contextIsolation and sandbox, no Node features are passed.
 import type { ExtensionNews, ExtensionPanel, ExtensionPrompt } from '@pitter/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
@@ -42,7 +42,7 @@ const onCommand = (cb: (cmd: DesktopCommand) => void) => {
   return () => ipcRenderer.removeListener(COMMAND_CHANNEL, listener)
 }
 
-/** orca의 확장 묶음이 보내는 알림(shared/browser/extensions/*-types.ts의 채널)을 Pitter의 말로 바꾼다. */
+/** Turns notifications sent by orca's extension bundle (channels in shared/browser/extensions/*-types.ts) into Pitter's terms. */
 const EXTENSION_NEWS: Record<string, (v: unknown) => ExtensionNews> = {
   'browserExtensions:changed': () => ({ kind: 'list' }),
   'browserExtensions:toolbarChanged': (v) => ({ kind: 'bar', profileId: (v as { profileId: string }).profileId }),
@@ -60,7 +60,7 @@ const EXTENSION_NEWS: Record<string, (v: unknown) => ExtensionNews> = {
 }
 
 /**
- * 화면은 맥북의 서버가 주므로 원격 앱과 버전이 다를 수 있다. 이름이 krill이던 화면(0.4.1까지)도 읽게 두 이름으로 넘긴다.
+ * The screen comes from the server on the local Mac, so its version may differ from the remote app. Passed under both names so screens from when it was named krill (up to 0.4.1) can read it.
  */
 const expose = (api: Record<string, unknown>) => {
   contextBridge.exposeInMainWorld('pitter', api)
@@ -68,13 +68,13 @@ const expose = (api: Record<string, unknown>) => {
 }
 
 if (location.protocol === 'file:') {
-  // 원격 데스크톱의 연결 화면(앱에 든 파일): 맥북 Pitter 주소를 저장한다.
+  // Connection screen of the remote desktop (a file in the app): saves the address of Pitter on the local Mac.
   contextBridge.exposeInMainWorld('pitterConnect', {
     current: () => ipcRenderer.invoke(REMOTE_GET) as Promise<string | undefined>,
     save: (url: string) => ipcRenderer.invoke(REMOTE_CONNECT, String(url)) as Promise<string | undefined>,
   })
 } else if (remote) {
-  // 원격 데스크톱: 맥북 Pitter 화면에는 세션 토큰·잠자기 막기를 넘기지 않는다(기기 쿠키로 붙는다).
+  // Remote desktop: the session token and sleep prevention are not passed to the screen of Pitter on the local Mac (it connects with a device cookie).
   expose({
     sessionToken: '',
     appVersion: arg('pitter-version'),
@@ -86,12 +86,12 @@ if (location.protocol === 'file:') {
   })
 } else {
   expose({
-    // 화면이 시작할 때 바로 읽으므로 동기로 받는다. main은 Pitter 서버 출처의 메인 프레임에만 준다.
+    // The screen reads this right at startup, so it is received synchronously. main gives it only to the main frame of the Pitter server origin.
     sessionToken: String(ipcRenderer.sendSync(TOKEN_GET) ?? ''),
     appVersion: arg('pitter-version'),
     platform: process.platform,
     onCommand,
-    /** 끌어 놓거나 복사한 파일의 이 컴퓨터 경로. 파일에서 온 것이 아니면 빈 글이다. */
+    /** Path on this computer of a dropped or copied file. Empty string if it did not come from a file. */
     filePath: (file: File) => webUtils.getPathForFile(file),
     browser: {
       place: (pageId: string, bounds: unknown) => ipcRenderer.send(BROWSER_PLACE, String(pageId), bounds),
@@ -104,7 +104,7 @@ if (location.protocol === 'file:') {
         ipcRenderer.on(BROWSER_HOVER, listener)
         return () => ipcRenderer.removeListener(BROWSER_HOVER, listener)
       },
-      /** 놓은 페이지에 초점이 들어갔다. spaceId는 에이전트 공간의 페이지일 때만 온다. */
+      /** Focus entered the placed page. spaceId comes only for a page of an agent space. */
       onFocus: (cb: (pageId: string, spaceId?: string) => void) => {
         const listener = (_e: unknown, pageId: string, spaceId?: string) => cb(pageId, spaceId)
         ipcRenderer.on(BROWSER_FOCUS, listener)

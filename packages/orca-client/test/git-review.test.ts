@@ -71,7 +71,7 @@ test('compare lists committed files with the points to open them at', async () =
   ])
 })
 
-test('무시되는 경로를 묻고 모르는 답은 오류로 올린다', async () => {
+test('asks about ignored paths and raises an unknown answer as an error', async () => {
   replies = [['dist', 'a b.log'], { paths: [] }]
   expect(await orcaGit.ignored({}, 'wt-1', ['dist', 'src', 'a b.log'])).toEqual(['dist', 'a b.log'])
   expect(calls).toEqual([
@@ -96,7 +96,7 @@ test('compare keeps the reason when it is not ready and rejects a status it does
   await expect(orcaGit.compare({}, 'wt-1', 'main')).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
 })
 
-test('스테이지하지 않은 변경을 먼저 버리고, 스테이지한 것은 따로 버린다', async () => {
+test('discards unstaged changes first and staged ones separately', async () => {
   replies = [{ ok: true }, { ok: true, discardedStaged: true, keptWorktreePaths: ['b'] }]
   expect(await orcaGit.discard({}, 'wt-1', { paths: ['a'], stagedPaths: ['a', 'b'] })).toEqual({ kept: ['b'] })
   expect(calls).toEqual([
@@ -105,14 +105,14 @@ test('스테이지하지 않은 변경을 먼저 버리고, 스테이지한 것�
   ])
 })
 
-test('스테이지한 변경을 버릴 줄 모르는 옛 orca는 버렸다고 하지 않는다', async () => {
+test('does not claim to have discarded on older orca versions that cannot discard staged changes', async () => {
   replies = [{ ok: true }]
   await expect(orcaGit.discard({}, 'wt-1', { paths: [], stagedPaths: ['a'] })).rejects.toMatchObject({
     code: 'unsupported',
   })
 })
 
-test('멈춘 작업과, 충돌마다 고를 수 있는 방법을 읽는다', async () => {
+test('reads the stopped operation and the ways to resolve each conflict', async () => {
   const entry = (path: string, over: object) => ({
     path,
     status: 'modified',
@@ -143,7 +143,7 @@ const PAUSED = { entries: [], conflictOperation: 'rebase', operationRunIdentity:
 const STOP = { head: A, step: '1', incarnation: 'i' }
 const GO = { op: 'continue', operation: 'rebase', head: A, run: 'r' } as const
 
-test('rebase는 본 지점에 그대로 멈춰 있을 때만 이어 한다', async () => {
+test('continues a rebase only if it is still stopped at the point that was seen', async () => {
   replies = [PAUSED, { outcome: 'inspected', stop: STOP }, { outcome: 'empty', stop: STOP }]
   expect(await orcaGit.act({}, 'wt-1', GO)).toEqual({ ok: true, note: 'rebase-empty' })
   expect(calls[2]).toEqual({
@@ -160,7 +160,7 @@ test('rebase는 본 지점에 그대로 멈춰 있을 때만 이어 한다', asy
   await expect(orcaGit.act({}, 'wt-1', GO)).rejects.toThrow('hook said no')
 })
 
-test('포맷 요청은 기기 로컬 워크트리와 원문만 보내며 빈 결과로 내용을 잃지 않는다', async () => {
+test('a format request sends only the device-local worktree and the source text, and an empty result does not lose content', async () => {
   replies = [
     { kind: 'formatted', text: 'a = 1\n' },
     { kind: 'skipped' },
@@ -174,7 +174,7 @@ test('포맷 요청은 기기 로컬 워크트리와 원문만 보내며 빈 결
     params: { worktree: 'id:wt', relativePath: 'a.toml', expectedExecutionHostId: 'local', content: 'a=1' },
   })
   expect(await format()).toEqual({ kind: 'skipped' })
-  await expect(format()).rejects.toThrow('빈 글')
+  await expect(format()).rejects.toThrow('empty text')
   await expect(format()).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
 })
 
@@ -204,7 +204,7 @@ test('git.blame passes the shallow HEAD marker and validates line intervals', as
   }
 })
 
-test('커밋 초안은 기기 설정을 상속하고 프로젝트에서 끄면 에이전트를 호출하지 않는다', async () => {
+test('a commit draft inherits the device settings, and the agent is not called if the project turns it off', async () => {
   const target = { worktree: { id: 'wt', repoId: 'r' } }
   replies = [target, { repo: { id: 'r' } }, { settings: { sourceControlAi: { enabled: false } } }]
   expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'disabled' })
@@ -214,7 +214,7 @@ test('커밋 초안은 기기 설정을 상속하고 프로젝트에서 끄면 �
   expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'unavailable' })
   expect(calls.map((c) => c.method)).not.toContain('git.generateCommitMessage')
 })
-test('초안은 프로젝트 설정으로 생성하고 명령을 직접 넘기거나 커밋하지 않는다', async () => {
+test('generates a draft with the project settings, without passing a command directly or committing', async () => {
   const target = { worktree: { id: 'wt', repoId: 'r' } }
   replies = [
     target,

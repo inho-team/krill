@@ -39,9 +39,9 @@ export function releaseAction(options: DesktopOptions, published: unknown, manua
   return options.automaticUpdateMode
 }
 
-// 재시작해도 이미 검증한 설치 파일을 자동으로 또 받지 않는다. 수동 확인으로 다시 받을 수 있다.
+// After a restart, do not automatically download an installer that was already verified. A manual check can download it again.
 export function verifiedRelease(file: string) {
-  // 첫 줄은 해시, 둘째 줄은 받은 파일의 경로다. 0.5.0까지는 해시만 적었다.
+  // The first line is the hash, the second the path of the downloaded file. Up to 0.5.0 only the hash was written.
   const read = () => {
     try {
       const text = readFileSync(file, 'utf8')
@@ -53,7 +53,7 @@ export function verifiedRelease(file: string) {
   }
   return {
     matches: (digest: string) => read()?.digest === digest,
-    /** 받아 둔 설치 파일. 지웠거나 다른 버전의 것이면 없다. 열기 전에 해시를 다시 확인해야 한다. */
+    /** The downloaded installer. None if it was deleted or belongs to another version. Its hash must be checked again before opening. */
     saved(digest: string) {
       const last = read()
       return last?.digest === digest && last.path && existsSync(last.path) ? last.path : undefined

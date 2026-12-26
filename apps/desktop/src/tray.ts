@@ -7,7 +7,7 @@ type TrayOptions = {
   ko: boolean
   open(): void
   quit(): void
-  /** 없으면 기기 목록을 보이지 않는다(원격 데스크톱). */
+  /** If absent, the device list is not shown (remote desktop). */
   hosts?: () => Promise<TrayHost[]>
   update?: (() => void) | undefined
   changeServer?: () => void

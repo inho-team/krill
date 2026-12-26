@@ -1,28 +1,28 @@
 #!/bin/bash
-# 서명한 앱이 다른 프로그램의 코드를 Pitter로 돌리지 않는 설정인지 본다: check-signed.sh <앱 경로>
+# Checks that a signed app is set up so other programs' code cannot run as Pitter: check-signed.sh <app path>
 set -euo pipefail
-app=$(cd "${1:?앱 경로가 필요하다}" && pwd)
+app=$(cd "${1:?app path required}" && pwd)
 here=$(cd "$(dirname "$0")/.." && pwd)
 fail() {
-  echo "서명 확인 실패: $1" >&2
+  echo "signature check failed: $1" >&2
   exit 1
 }
 info() { codesign -dv --verbose=2 "$1" 2>&1; }
 team=$(info "$app" | sed -n 's/^TeamIdentifier=//p')
 while IFS= read -r file; do
   [[ "$(file -b "$file")" == Mach-O* ]] || continue
-  [[ "$(info "$file")" == *'(runtime)'* ]] || fail "강화 런타임이 없다: $file"
+  [[ "$(info "$file")" == *'(runtime)'* ]] || fail "no hardened runtime: $file"
   case $file in
     */Resources/node/node)
-      # 배포처의 서명 그대로여야 이 파일로 돌린 코드가 Pitter로 보이지 않는다.
-      codesign --verify --strict -R='certificate leaf[subject.OU] = "HX7739G8FX"' "$file" || fail 'Node의 서명이 바뀌었다'
+      # The publisher's signature must be intact, so code run with this file does not look like Pitter.
+      codesign --verify --strict -R='certificate leaf[subject.OU] = "HX7739G8FX"' "$file" || fail 'the signature of Node changed'
       ;;
     *)
-      [[ "$(info "$file")" == *"TeamIdentifier=$team"* ]] || fail "앱과 팀이 다르다: $file"
+      [[ "$(info "$file")" == *"TeamIdentifier=$team"* ]] || fail "the team differs from the app: $file"
       [[ "$file" == */Resources/video/vengine ]] && continue
       rights=$(codesign -d --entitlements - --xml "$file" 2>/dev/null)
       [[ "$rights" != *disable-library-validation* && "$rights" != *allow-dyld-environment-variables* ]] ||
-        fail "다른 코드를 불러올 수 있는 권한이 있다: $file"
+        fail "has an entitlement that allows loading other code: $file"
       ;;
   esac
 done < <(find "$app/Contents" -path '*/Resources/web' -prune -o -type f \( -perm +111 -o -name '*.dylib' -o -name '*.node' \) -print)
@@ -38,6 +38,6 @@ fuses=$(pnpm --dir "$here" exec electron-fuses read --app "$app")
 for want in 'RunAsNode is Disabled' 'EnableNodeOptionsEnvironmentVariable is Disabled' \
   'EnableNodeCliInspectArguments is Disabled' 'EnableEmbeddedAsarIntegrityValidation is Enabled' \
   'OnlyLoadAppFromAsar is Enabled'; do
-  [[ "$fuses" == *"$want"* ]] || fail "$want 이어야 한다"
+  [[ "$fuses" == *"$want"* ]] || fail "must be $want"
 done
-echo '서명 확인 통과'
+echo 'signature check passed'

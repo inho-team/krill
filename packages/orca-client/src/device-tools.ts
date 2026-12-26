@@ -209,7 +209,7 @@ async function accountStatus(conn: OrcaConnection): Promise<ToolData> {
   }
 }
 function check(ok: unknown): asserts ok {
-  if (!ok) throw new Error('변경할 수 없는 항목입니다. 기기 설정을 다시 불러오세요.')
+  if (!ok) throw new Error('This item cannot be changed. Reload the device settings.')
 }
 async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData> {
   const edit = ToolChange.parse(input)

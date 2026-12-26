@@ -21,7 +21,7 @@ async function open() {
   rpc.mockResolvedValueOnce({ repos: [row] }).mockResolvedValueOnce({ hasHooksFile: true })
   return api.hooks(conn, row.id)
 }
-test('목록에는 실행 정책만 담고 편집기는 선택한 프로젝트의 로컬 스크립트만 읽는다', async () => {
+test("the list has only the run policy, and the editor reads only the chosen project's local scripts", async () => {
   const listed = parseRepos({ repos: [row] })
   expect(listed[0]?.setupPolicy).toBe('ask')
   expect(JSON.stringify(listed)).not.toContain('private')
@@ -42,7 +42,7 @@ test('목록에는 실행 정책만 담고 편집기는 선택한 프로젝트�
     { repo: 'id:one', updates: { hookSettings: next } },
   ])
 })
-test('중복, 숨김, 원격 기기, 손상과 다른 편집자의 변경을 덮어쓰지 않는다', async () => {
+test("does not overwrite duplicates, hidden ones, remote devices, corrupted ones or another editor's changes", async () => {
   const state = await open()
   for (const repos of [
     [row, row],
@@ -59,7 +59,7 @@ test('중복, 숨김, 원격 기기, 손상과 다른 편집자의 변경을 덮
   }
   expect(rpc.mock.calls.some((c) => c[1] === 'repo.update')).toBe(false)
 })
-test('기준 브랜치와 공유 명령을 확인하고 관련 없는 명령이나 잘못된 승인 값은 거절한다', async () => {
+test('checks the base branch and shared commands, and refuses unrelated commands or invalid approval values', async () => {
   const command = 'echo shared'
   const hash = createHash('sha256').update(command).digest('hex')
   const preview = async (scriptContent: string, contentHash: string) => {

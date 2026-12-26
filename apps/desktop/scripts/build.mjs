@@ -1,4 +1,4 @@
-// main(ESM)과 preload(CJS, sandbox 요구)를 esbuild로 묶는다. 서버·orca 연결기까지 한 파일에 넣는다.
+// Bundles main (ESM) and preload (CJS, required by the sandbox) with esbuild. The server and the orca connector go into the same file.
 import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -14,11 +14,11 @@ const common = {
   platform: 'node',
   target: 'node22',
   sourcemap: true,
-  // ssh2가 있으면 쓰는 네이티브 모듈이다. 없어도 붙는다.
+  // A native module ssh2 uses when present. It connects without it too.
   external: ['electron', 'cpu-features', '*.node'],
   logLevel: 'warning',
 }
-// 묶은 CJS 의존성(ws 등)이 require를 쓰므로 ESM 안에 require를 만들어 둔다.
+// Bundled CJS dependencies (ws and others) use require, so create a require inside the ESM.
 const banner = {
   js: "import { createRequire as __pitterDesktopRequire } from 'node:module'; const require = __pitterDesktopRequire(import.meta.url);",
 }
@@ -26,25 +26,25 @@ await build({ ...common, entryPoints: ['src/entry.ts'], outfile: 'out/main.mjs',
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'out/preload.cjs', format: 'cjs' })
 await build({ ...common, entryPoints: ['src/browser-preload.ts'], outfile: 'out/browser-preload.cjs', format: 'cjs' })
 await build({ ...common, entryPoints: ['src/passkey-preload.ts'], outfile: 'out/passkey-preload.cjs', format: 'cjs' })
-// 크롬 확장 프로그램(orca 원본). 확장을 켠 때만 읽는다.
+// Chrome extensions (original orca code). Read only when extensions are on.
 await bundleExtensions(resolve('out'))
 
-// pitter 명령(설계: krill-cli-tickets). 실행 스크립트·스킬 본문·설치용 안내문을 한 폴더에 모은다.
+// The pitter command (design: krill-cli-tickets). Collects the run script, skill bodies, and install guides in one folder.
 const cli = '../../packages/cli'
-// 이름이 바뀌거나 지운 스킬이 이전 빌드에서 남지 않게 비운다.
+// Empty it so renamed or removed skills do not remain from an earlier build.
 rmSync('out/cli', { recursive: true, force: true })
 await build({ ...common, entryPoints: [`${cli}/src/main.ts`], outfile: 'out/cli/pitter.mjs', format: 'esm' })
-// 옛 이름의 링크(~/.local/bin/krill)도 계속 동작하게 두 이름으로 놓는다.
+// Installed under both names so links to the old name (~/.local/bin/krill) keep working.
 for (const name of ['pitter', 'krill']) {
   cpSync('cli/pitter', `out/cli/${name}`)
   chmodSync(`out/cli/${name}`, 0o755)
 }
 cpSync(`${cli}/src/skills`, 'out/cli/skills', { recursive: true })
 cpSync(`${cli}/stubs`, 'out/cli/stubs', { recursive: true })
-// 다른 기기에서 받아 실행하는 설치 스크립트. 서버가 주소를 채운다.
+// Install script that other devices download and run. The server fills in the address.
 for (const f of ['install.sh', 'install.ps1']) cpSync(`${cli}/install/${f}`, `out/cli/${f}`)
 
-// 트랙패드 쓸어넘기기(macOS). Node-API만 쓰므로 Electron 판이 바뀌어도 다시 만들지 않는다.
+// Trackpad swipe (macOS). Uses only Node-API, so it is not rebuilt when the Electron version changes.
 if (process.platform === 'darwin') {
   mkdirSync('out/native', { recursive: true })
   const flags = '-bundle -undefined dynamic_lookup -fobjc-arc -Os -mmacosx-version-min=11.0 -framework AppKit'
@@ -53,11 +53,11 @@ if (process.platform === 'darwin') {
   execFileSync('clang', [...`${flags} ${defines}`.split(' '), ...files], { stdio: 'inherit' })
 }
 
-// 연결한 기기의 Pitter 데몬을 업데이트할 때 보낼 파일.
+// Files to send when updating the Pitter daemon on a connected device.
 await bundleApp(resolve('out/daemon'))
 
-// 지식. 자료 읽기는 모르는 PDF와 HTML을 여는 자식 프로세스이고 색인은 작업 스레드라 앱 본체와 따로 묶는다.
-// 읽기 파일 안에 PDFium이 들어간다.
+// Knowledge. Reading sources is a child process that opens unknown PDFs and HTML, and the index is a worker thread, so both are bundled apart from the app.
+// PDFium is inside the reader file.
 rmSync('out/knowledge', { recursive: true, force: true })
 const knowledge = await build({
   ...common,
@@ -73,5 +73,5 @@ const knowledge = await build({
   banner,
 })
 writeFileSync('out/knowledge/NOTICE.md', notices(knowledge.metafile))
-// 3D 장면 키트와 내장 장소.
+// 3D scene kit and built-in places.
 await buildKit(resolve('out/scene'))

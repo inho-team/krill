@@ -25,7 +25,7 @@ export type HostConnectionOptions = {
   heartbeatMs?: number
 }
 
-// 화면을 연 기기와 셸이 실행되는 호스트의 운영체제가 다를 수 있다.
+// The operating system of the device showing the screen can differ from that of the host where the shell runs.
 function terminalHostOf({
   hostPlatform,
   terminalWindowsShell,
@@ -39,8 +39,8 @@ function terminalHostOf({
 const DEFAULT_BACKOFF = [1000, 2000, 5000, 10000, 30000]
 
 /**
- * 기기 하나의 연결 상태. orca 단발 요청은 요청마다 소켓을 열므로, status.get이 되는지로 연결을 본다.
- * 끊기면 backoffMs 간격(마지막 값 반복)으로 다시 묻고, 연결된 동안은 heartbeatMs마다 확인한다.
+ * Connection state of one device. One-off orca requests open a socket each time, so the connection is judged by whether status.get works.
+ * When disconnected, asks again at backoffMs intervals (repeating the last value); while connected, checks every heartbeatMs.
  */
 export class HostConnection extends EventEmitter {
   state: HostState = { kind: 'connecting' }
@@ -73,7 +73,7 @@ export class HostConnection extends EventEmitter {
     this.timer = undefined
   }
 
-  /** 스트림이 끊기는 등 다른 곳에서 문제를 봤을 때 곧바로 다시 확인한다. */
+  /** Checks again right away when a problem was seen elsewhere, such as a dropped stream. */
   reportFailure(_reason: string): void {
     if (this.running) this.schedule(0)
   }

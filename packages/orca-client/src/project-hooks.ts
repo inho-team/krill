@@ -23,7 +23,8 @@ const local = z.object({
 function current(rows: unknown[], id: string) {
   const matches = rows.filter((r) => z.object({ id: z.literal(id) }).safeParse(r).success)
   const result = local.safeParse(matches[0])
-  if (matches.length !== 1 || !result.success) throw new Error('기기의 로컬 프로젝트와 훅 설정을 확인하세요.')
+  if (matches.length !== 1 || !result.success)
+    throw new Error('Check the local project and hook settings on the device.')
   const hooks = result.data.hookSettings ?? {}
   const fields: HookFields = {
     setupRunPolicy: hooks.setupRunPolicy ?? 'run-by-default',
@@ -68,9 +69,9 @@ export function projectHookMethods(readRepos: (conn: OrcaConnection) => Promise<
               : trust.scriptContent) ||
           createHash('sha256').update(trust.scriptContent.trim()).digest('hex') !== trust.contentHash)
       )
-        throw new Error('공유 명령을 확인할 수 없습니다.')
+        throw new Error('Cannot read the shared commands.')
       if (config?.source === 'local' && command !== state.fields.setup.trim())
-        throw new Error('기기의 로컬 준비 명령을 다시 확인하세요.')
+        throw new Error('Check the local setup command on the device again.')
       const approvedSetupHash = config && config.source !== 'local' ? trust!.contentHash : 'local-only'
       return {
         command,
@@ -93,8 +94,8 @@ export function projectHookMethods(readRepos: (conn: OrcaConnection) => Promise<
     async changeHooks(conn: OrcaConnection, input: EditHooks): Promise<HookState> {
       const { id, revision, fields } = EditHooks.parse(input)
       const { hooks, state } = current(await readRepos(conn), id)
-      if (revision !== state.revision) throw new Error('기기에서 훅 설정이 변경되었습니다. 다시 불러오세요.')
-      // repo.update는 전체 객체를 교체한다. 기존 모드와 이 버전이 모르는 속성도 보존한다.
+      if (revision !== state.revision) throw new Error('The hook settings have changed on the device. Reload them.')
+      // repo.update replaces the whole object. The existing mode and properties this version does not know are preserved too.
       const next = {
         ...hooks,
         mode: hooks.mode ?? 'auto',
@@ -111,7 +112,7 @@ export function projectHookMethods(readRepos: (conn: OrcaConnection) => Promise<
       )
       const saved = current([result.repo], id)
       if (!isDeepStrictEqual(saved.state.fields, fields) || !isDeepStrictEqual(saved.hooks, next))
-        throw new Error('훅 저장 결과를 확인하지 못했습니다. 다시 불러오세요.')
+        throw new Error('Could not confirm that the hooks were saved. Reload them.')
       return saved.state
     },
   }

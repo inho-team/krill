@@ -1,25 +1,25 @@
-// 내 탭의 페이지와 main이 주고받는 말. 페이지의 프로세스는 믿을 수 없으므로 main은 받은 것을 모두 다시 본다.
+// Messages between pages of my tabs and main. The page's process cannot be trusted, so main checks everything it receives again.
 
-/** 페이지 → main. */
+/** page → main. */
 export const PASSWORD_SAYS = 'pitter:browser:password:says'
-/** main → 페이지: 살펴보기 시작한다. */
+/** main → page: starts watching. */
 export const PASSWORD_WATCH = 'pitter:browser:password:watch'
-/** main → 페이지: 고른 로그인을 채운다. */
+/** main → page: fills the chosen login. */
 export const PASSWORD_FILL = 'pitter:browser:password:fill'
 
 export type FormKind = 'login' | 'signup' | 'change' | 'username'
 export type Form = { form: string; kind: FormKind; user: string | null; pass: string | null; action: string | null }
-/** 사용자가 직접 적은 값만 담는다. */
+/** Holds only values the user typed. */
 export type Typed = Form & { username: string | null; password: string | null; newPassword: string | null }
 export type Box = { x: number; y: number; width: number; height: number }
 export type Focus = { field: string; box: Box; viewport: number }
 export type Says =
   | { say: 'typed' | 'submitted'; typed: Typed }
-  /** 보낸 양식이 화면에서 사라졌다. */
+  /** The submitted form disappeared from the screen. */
   | { say: 'gone'; form: string }
   | { say: 'forms'; forms: Form[] }
   | { say: 'focus'; focus: Focus }
-  /** left: 다른 곳을 눌러 떠났다. 아니면 자리가 바뀌었다. */
+  /** left: the user clicked elsewhere and left. Otherwise its position changed. */
   | { say: 'blur'; left: boolean }
   | { say: 'filled'; id: string; ok: boolean }
 export type Watch = { forms: boolean }

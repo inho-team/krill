@@ -1,12 +1,12 @@
 #!/bin/bash
-# 이 맥에 설치할 앱에 서명한다: sign-local.sh <앱 경로>
-# adhoc 서명은 빌드마다 달라져, macOS가 다시 설치한 앱을 다른 앱으로 보고 키체인 확인 창을 또 띄운다.
-# Developer ID로 서명하면 팀과 앱 식별자로 알아보므로 "항상 허용"이 다음 빌드에도 남는다.
-# 인증서가 여럿이면 PITTER_SIGN_TEAM으로 팀을 고른다. PITTER_SIGN_TEAM=adhoc이면 adhoc으로 서명한다.
-# 배포본과 같은 권한과 강화 런타임으로 서명한다. 그러지 않으면 다른 프로그램이 Pitter에 코드를 넣어 키체인을 읽을 수 있다.
-# 배포용 공증은 dist-mac.sh가 한다.
+# Signs the app to be installed on this Mac: sign-local.sh <app path>
+# An adhoc signature differs for every build, so macOS sees a reinstalled app as another app and shows the keychain dialog again.
+# With Developer ID it is recognized by team and app id, so "Always Allow" carries over to the next build.
+# With several certificates, choose the team with PITTER_SIGN_TEAM. PITTER_SIGN_TEAM=adhoc signs adhoc.
+# Signs with the same entitlements and hardened runtime as the release. Otherwise other programs could inject code into Pitter and read the keychain.
+# Notarizing for release is done by dist-mac.sh.
 set -euo pipefail
-app=${1:?앱 경로가 필요하다}
+app=${1:?app path required}
 here=$(cd "$(dirname "$0")/.." && pwd)
 team=${PITTER_SIGN_TEAM:-}
 if [[ "$team" == adhoc ]]; then
@@ -16,19 +16,19 @@ else
     /"Developer ID Application: / && !/CSSMERR/ && (team == "" || index($0, "(" team ")\"")) {print $2}' | sort -u)
 fi
 if [[ $(grep -c . <<<"$found") -gt 1 ]]; then
-  echo 'Developer ID 인증서가 여럿이다. PITTER_SIGN_TEAM에 팀 ID를 넣는다.' >&2
+  echo 'There are several Developer ID certificates. Set PITTER_SIGN_TEAM to a team ID.' >&2
   exit 1
 fi
 if [[ -z "$found" ]]; then
   if [[ -n "$team" && "$team" != adhoc ]]; then
-    echo "팀 ${team}의 Developer ID 인증서가 없다." >&2
+    echo "No Developer ID certificate for team ${team}." >&2
     exit 1
   fi
-  echo '주의: adhoc으로 서명한다. 다시 설치할 때마다 키체인 확인 창이 뜬다.' >&2
+  echo 'Warning: signing adhoc. The keychain dialog appears after every reinstall.' >&2
   codesign --force --deep --sign - "$app"
 else
   sign() { codesign --force --timestamp=none --options runtime --sign "$found" "$@"; }
-  # --deep은 이 파일들에 서명하지 않는다. 앱과 팀이 다르면 불러오지 못한다. Node는 배포처의 서명을 그대로 둔다.
+  # --deep does not sign these files. They cannot load if their team differs from the app. Node keeps its publisher's signature.
   find "$app/Contents" \( -name '*.dylib' -o -name '*.node' -o -name ShipIt \) -type f -print0 |
     while IFS= read -r -d '' file; do sign "$file"; done
   sign --entitlements "$here/build/entitlements.vengine.plist" "$app/Contents/Resources/video/vengine"

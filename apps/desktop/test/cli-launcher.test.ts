@@ -9,7 +9,7 @@ const launcher = fileURLToPath(new URL('../cli/pitter', import.meta.url))
 let root: string
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-/** 공백이 든 경로에 가짜 앱을 만들고, 다른 폴더의 상대 링크를 두 번 거쳐 실행한다. */
+/** Makes a fake app at a path with spaces and runs it through two relative links in another folder. */
 function fakeApp(exitCode: number) {
   root = mkdtempSync(join(tmpdir(), 'krill-launcher-'))
   const contents = join(root, 'My Apps/Pitter.app/Contents')
@@ -29,9 +29,9 @@ function fakeApp(exitCode: number) {
   return join(root, 'bin/krill')
 }
 
-test('링크와 공백 경로로도 앱에 든 Node로 실행된다', () => {
+test('runs with the Node in the app through links and paths with spaces', () => {
   const bin = fakeApp(0)
-  const r = spawnSync(bin, ['ticket', 'create', '--title', '두 단어'], {
+  const r = spawnSync(bin, ['ticket', 'create', '--title', 'two words'], {
     encoding: 'utf8',
     cwd: '/',
     env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=100', NODE_USE_ENV_PROXY: '1' },
@@ -40,14 +40,14 @@ test('링크와 공백 경로로도 앱에 든 Node로 실행된다', () => {
   const lines = r.stdout.trimEnd().split('\n')
   expect(lines.slice(0, 2)).toEqual(['nodeOptions=unset', 'proxy=unset'])
   expect(lines[2]).toMatch(/My Apps\/Pitter\.app\/Contents\/Resources\/cli\/pitter\.mjs$/)
-  expect(lines.slice(3)).toEqual(['arg=ticket', 'arg=create', 'arg=--title', 'arg=두 단어'])
+  expect(lines.slice(3)).toEqual(['arg=ticket', 'arg=create', 'arg=--title', 'arg=two words'])
 })
 
-test('종료 코드를 그대로 돌려준다', () => {
+test('returns the exit code as is', () => {
   expect(spawnSync(fakeApp(2), ['x']).status).toBe(2)
 })
 
-test('받는 쪽이 먼저 닫혀도 오류를 쏟지 않고 할 일을 마친다', async () => {
+test('does not spill errors and finishes its work even if the reader closes first', async () => {
   root = mkdtempSync(join(tmpdir(), 'krill-pipe-'))
   const p = spawn(process.execPath, [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), '--help'])
   p.stdout.destroy()

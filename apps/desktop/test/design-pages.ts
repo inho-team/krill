@@ -1,4 +1,4 @@
-// UI 검사 시험용 페이지. bad에는 규칙마다 문제를 하나씩 심고, good에는 비슷하지만 정상인 것을 둔다.
+// Pages for testing the UI check. bad has one planted problem per rule, and good has similar but correct things.
 
 const page = (style: string, body: string) => `<!doctype html><html lang=ko><meta charset=utf-8><title>검사</title>
   <style>*{box-sizing:border-box}body{margin:0;padding:20px;font:16px/1.5 sans-serif;color:#222222;background:#ffffff}
@@ -65,7 +65,7 @@ const GOOD = page(
 export const DESIGN_PAGES: Record<string, string> = {
   '/design-bad': BAD,
   '/design-good': GOOD,
-  // 재는 범위. 틀, shadow DOM, 다른 사이트의 틀, canvas, 판정할 수 없는 바탕, 입력한 값.
+  // Limits of measuring: frames, shadow DOM, frames of other sites, canvas, backgrounds that cannot be judged, and typed values.
   '/design-deep': page(
     `iframe{display:block;border:5px solid #777777}.pic{background-image:linear-gradient(#ffffff,#000000)}`,
     `<iframe id=same src="/design-inner"></iframe><x-card></x-card>
@@ -79,7 +79,7 @@ export const DESIGN_PAGES: Record<string, string> = {
       this.attachShadow({mode:'open'}).innerHTML='<style>p{color:#bbbbbb}</style><p class=in>그늘 글</p>'}})</script>`,
   ),
   '/design-inner': page('', `<p class=in style="color:#aaaaaa">틀 글</p><button>틀 단추</button>`),
-  // Tab에 반응하는 페이지. 편집기는 Tab을 글로 적고, 둘째 단추는 다른 곳으로 옮긴다.
+  // Pages that react to Tab. The editor writes Tab as text, and the second button goes elsewhere.
   '/design-editor': page(
     '',
     `<button>처음</button><textarea id=t onkeydown="if(event.key==='Tab'){event.preventDefault();this.value+='TAB'}">글</textarea>
@@ -87,12 +87,12 @@ export const DESIGN_PAGES: Record<string, string> = {
   ),
   '/design-leave': page('', `<button>하나</button><button onfocus="location='/design-inner'">둘</button>`),
   '/design-hash': page('', `<button>하나</button><button onfocus="history.pushState(0,'','?moved')">둘</button>`),
-  // 화면을 덮은 막 뒤의 글은 지금 쓰는 화면이 아니다.
+  // Text behind a veil covering the screen is not part of the screen in use.
   '/design-veil': page(
     '.faint { color: #aaa } .veil { position: fixed; inset: 0; background: rgba(0,0,0,.5) } .box { margin: 100px; background: #fff } .note { position: relative } .haze { position: absolute; inset: 0; background: rgba(0,0,0,.5) }',
     '<p class="faint">막 뒤의 글</p><div class="veil"><div class="box"><p class="faint">창의 글</p><div class="note"><p>일부만 덮인 글</p><div class="haze"></div></div></div></div>',
   ),
-  // 둘째 단추는 포커스가 이 줄에 있을 때만 있다.
+  // The second button exists only while focus is in this row.
   '/design-brief': page(
     '',
     `<div id=row><button>줄</button></div><button>끝</button><script>

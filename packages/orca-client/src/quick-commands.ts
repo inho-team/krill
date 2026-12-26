@@ -34,7 +34,7 @@ function library(data: z.infer<typeof result>): QuickLibrary {
         : { ...shared, kind: 'terminal', text: r.command, enter: r.appendEnter },
     )
   })
-  if (new Set(items.map((i) => i.id)).size !== items.length) throw new Error('빠른 명령 ID가 중복됩니다.')
+  if (new Set(items.map((i) => i.id)).size !== items.length) throw new Error('Duplicate quick command IDs.')
   return {
     items,
     agents: Object.entries(orca.TUI_AGENT_DISPLAY_NAMES)
@@ -53,11 +53,11 @@ export const orcaQuickCommands = {
     const id = next?.id ?? before!.id
     const current = await get(conn)
     if (!isDeepStrictEqual(current.items.find((i) => i.id === id) ?? null, before))
-      throw new Error('기기에서 명령이 변경되었습니다. 다시 불러오세요.')
+      throw new Error('The command was changed on the device. Reload it.')
     if (next?.kind === 'agent' && !current.agents.some((a) => a.id === next.agent))
-      throw new Error('이 에이전트는 빠른 명령을 지원하지 않습니다.')
+      throw new Error('This agent does not support quick commands.')
     if (next?.projectId && !(await orcaProjectPreferences.list(conn)).some((p) => p.id === next.projectId))
-      throw new Error('선택한 프로젝트를 사용할 수 없습니다.')
+      throw new Error('The selected project cannot be used.')
     const scope = next?.projectId ? { type: 'repo', repoId: next.projectId } : { type: 'global' }
     const mutation = next
       ? {
@@ -75,7 +75,7 @@ export const orcaQuickCommands = {
     const updated = library(await callOrca(conn, 'settings.updateTerminalQuickCommands', { mutation }, result, opts))
     const expected = next && { ...next, label: next.label.trim(), text: next.text.trimEnd() }
     if (!isDeepStrictEqual(updated.items.find((i) => i.id === id) ?? null, expected))
-      throw new Error('기기에서 빠른 명령의 변경 결과를 확인하지 못했습니다.')
+      throw new Error('Could not confirm the quick command change on the device.')
     return updated
   },
 }

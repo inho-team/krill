@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { ProjectChange } from '@pitter/protocol'
 import { projectRows } from '../src/project-preferences.js'
 
-test('숨긴 프로젝트와 모호한 ID를 제외하고 훅 명령을 전달하지 않는다', () => {
+test('leaves out hidden projects and ambiguous IDs, and does not pass hook commands', () => {
   const p = {
     id: 'one',
     displayName: 'Example',
@@ -18,7 +18,7 @@ test('숨긴 프로젝트와 모호한 ID를 제외하고 훅 명령을 전달�
   })
   expect(JSON.stringify(rows)).not.toContain('private')
 })
-test('프로젝트 설정은 허용된 키 하나만 받는다', () => {
+test('project settings accept only one allowed key', () => {
   for (const updates of [
     { hookSettings: {} },
     { hiddenAt: 0 },
@@ -30,7 +30,7 @@ test('프로젝트 설정은 허용된 키 하나만 받는다', () => {
   expect(ProjectChange.safeParse({ id: 'one', updates: { externalWorktreeVisibility: null } }).success).toBe(true)
 })
 
-test('기기 로컬 프로젝트에만 포맷터를 표시하고 명령과 대상 패턴을 한 번에 검사한다', () => {
+test('shows a formatter only for device-local projects, and checks the command and target patterns together', () => {
   const editorFormatter = { command: 'prettier --stdin-filepath "${file}"', include: ['**/*.ts', '.github/**/*.yml'] }
   const p = { id: 'a', displayName: 'a', badgeColor: '#112233', editorFormatter }
   const rows = projectRows([
@@ -57,7 +57,7 @@ test('기기 로컬 프로젝트에만 포맷터를 표시하고 명령과 대�
   ])
     expect(valid(patch)).toBe(false)
 })
-test('로컬 프로젝트만 공유 경로를 편집하며 손상된 경로는 덮어쓰지 않는다', () => {
+test('only local projects can edit shared paths, and corrupted paths are not overwritten', () => {
   const p = {
     id: 'a',
     displayName: 'demo',
@@ -80,9 +80,9 @@ test('로컬 프로젝트만 공유 경로를 편집하며 손상된 경로는 �
     expect(valid(paths)).toBe(false)
   expect(ProjectChange.safeParse({ id: 'a', updates: { symlinkPaths: [] } }).success).toBe(false)
 })
-test('프로젝트 사전에서 중복과 범위 초과를 거부하고 기존 형식이 다르면 편집하지 않는다', () => {
+test('rejects duplicates and out-of-range entries in the project dictionary, and does not edit if the existing format differs', () => {
   const p = { id: 'a', displayName: 'demo', badgeColor: '#abcdef' }
-  const entry = { term: 'Pitter', heardAs: '피터' }
+  const entry = { term: 'Pitter', heardAs: 'Peter' }
   const valid = (dictationTerms: unknown[]) =>
     ProjectChange.safeParse({ id: 'a', previousTerms: [], updates: { dictationTerms } }).success
   expect(valid([entry, { term: 'Pitter' }])).toBe(true)
@@ -92,7 +92,7 @@ test('프로젝트 사전에서 중복과 범위 초과를 거부하고 기존 �
   expect(projectRows([p])[0]?.values.dictationTerms).toEqual([])
   expect(projectRows([{ ...p, dictationTerms: [{ ...entry, hint: true }] }])[0]?.values.dictationTerms).toBeUndefined()
 })
-test('프로젝트 아이콘에는 두 글자까지 허용하고 주소, SVG, 알 수 없는 도형은 거부한다', () => {
+test('allows up to two characters in a project icon, and rejects addresses, SVGs and unknown shapes', () => {
   for (const repoIcon of [
     { type: 'letters', text: 'ABC' },
     { type: 'image', source: 'upload', src: 'data:image/svg+xml;base64,AA==' },

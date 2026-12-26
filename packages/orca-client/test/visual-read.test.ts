@@ -15,7 +15,7 @@ const { readAgentVisual } = await import('../src/visual-read.js')
 const { AGENT_CLIENT_CAPABILITIES } = await import('../src/agent-session.js')
 
 const ok = (result: unknown) => ({ id: 'x', ok: true, result })
-const failed = (code: string) => ({ id: 'x', ok: false, error: { code, message: '이유' } })
+const failed = (code: string) => ({ id: 'x', ok: false, error: { code, message: 'reason' } })
 const page = (html: string) => ok({ ok: true, revision: 'r1', sizeBytes: html.length, html })
 const image = (bytes: Buffer, offset: number, size: number) =>
   ok({
@@ -37,8 +37,8 @@ beforeEach(() => {
   calls.length = 0
 })
 
-test('이미지 없는 그림은 그대로 준다', async () => {
-  const html = '<h1>차트</h1><a href="https://a.test/">x</a>'
+test('gives a visual without images as is', async () => {
+  const html = '<h1>Chart</h1><a href="https://a.test/">x</a>'
   reply = () => page(html)
   expect(await read()).toEqual({ ok: true, html, isolated: false, links: [] })
   expect(calls).toEqual([
@@ -50,7 +50,7 @@ test('이미지 없는 그림은 그대로 준다', async () => {
   ])
 })
 
-test('로컬 이미지를 나눠 읽어 채우고, 격리 그림에서 열 수 있는 링크를 준다', async () => {
+test('reads and fills in local images in chunks, and gives the links an isolated visual can open', async () => {
   reply = (m, p) =>
     m === 'agentSession.readVisual'
       ? page('<a href="https://a.test/">x</a><img src="shot.png">')
@@ -69,10 +69,10 @@ test('로컬 이미지를 나눠 읽어 채우고, 격리 그림에서 열 수 �
 test.each([
   ['ko', '이미지가 없습니다'],
   ['en', 'Image not found'],
-] as const)('이미지 하나만 없으면 그 자리에만 이유를 쓴다(%s)', async (lang, label) => {
+] as const)('if only one image is missing, writes the reason only in its place (%s)', async (lang, label) => {
   reply = (m, p) =>
     m === 'agentSession.readVisual'
-      ? page('<p>본문</p><img src="a.png"><img src="b.png">')
+      ? page('<p>body</p><img src="a.png"><img src="b.png">')
       : p.src === 'a.png'
         ? ok({ ok: false, error: 'not_found' })
         : image(PNG, 0, PNG.length)
@@ -81,13 +81,13 @@ test.each([
   const html = r.ok ? r.html : ''
   expect(decodeURIComponent(html)).toContain(label)
   expect(html).toContain('data:image/png;base64,')
-  expect(html).toContain('<p>본문</p>')
+  expect(html).toContain('<p>body</p>')
 })
 
-test('이미지 하나에서 orca가 오류로 답해도 나머지는 보인다', async () => {
+test('the rest is shown even if orca answers with an error for one image', async () => {
   reply = (m, p) =>
     m === 'agentSession.readVisual'
-      ? page('<p>본문</p><img src="a.png"><img src="b.png">')
+      ? page('<p>body</p><img src="a.png"><img src="b.png">')
       : p.src === 'a.png'
         ? failed('runtime_error')
         : image(PNG, 0, PNG.length)
@@ -95,10 +95,10 @@ test('이미지 하나에서 orca가 오류로 답해도 나머지는 보인다'
   const html = r.ok ? r.html : ''
   expect(decodeURIComponent(html)).toContain('이미지를 읽지 못했습니다')
   expect(html).toContain('data:image/png;base64,')
-  expect(html).toContain('<p>본문</p>')
+  expect(html).toContain('<p>body</p>')
 })
 
-test('모르는 이미지 응답은 오류로 올린다', async () => {
+test('raises an unknown image response as an error', async () => {
   reply = (m) => (m === 'agentSession.readVisual' ? page('<img src="a.png">') : ok({ ok: false, error: 'weird' }))
   await expect(read()).rejects.toMatchObject({
     name: 'UnexpectedOrcaResponse',
@@ -106,7 +106,7 @@ test('모르는 이미지 응답은 오류로 올린다', async () => {
   })
 })
 
-test('이미지를 하나도 읽지 못해도 격리한다', async () => {
+test('isolates even if no image could be read', async () => {
   reply = (m) => (m === 'agentSession.readVisual' ? page('<img src="a.png">') : ok({ ok: false, error: 'denied' }))
   expect(await read()).toMatchObject({ ok: true, isolated: true })
 })
@@ -124,12 +124,12 @@ test.each([
   expect(await read()).toEqual({ ok: false, reason })
 })
 
-test('그림을 모르는 orca', async () => {
+test('an orca that does not know visuals', async () => {
   reply = () => failed('method_not_found')
   expect(await read()).toEqual({ ok: false, reason: 'unsupported' })
 })
 
-test('다른 실패는 오류로 올린다', async () => {
+test('raises other failures as errors', async () => {
   reply = () => failed('runtime_error')
   await expect(read()).rejects.toMatchObject({ name: 'OrcaRpcError', code: 'runtime_error' })
   reply = () => ok({ ok: false, error: 'weird' })
@@ -139,7 +139,7 @@ test('다른 실패는 오류로 올린다', async () => {
   })
 })
 
-test('중단하면 남은 이미지를 읽지 않는다', async () => {
+test('does not read the remaining images when aborted', async () => {
   const stop = new AbortController()
   reply = (m) => {
     if (m === 'agentSession.readVisual') return page('<img src="a.png"><img src="b.png"><img src="c.png">')

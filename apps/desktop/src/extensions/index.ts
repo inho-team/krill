@@ -1,5 +1,5 @@
-// 크롬 확장 프로그램. 켠 프로필에서만 orca의 확장 묶음(extensions.mjs)을 읽어 돌린다.
-// Electron은 확장을 디스크에 두는 세션에서만 돌리므로, 켠 프로필은 쿠키와 사이트 자료가 디스크에 남는다.
+// Chrome extensions. orca's extension bundle (extensions.mjs) is loaded and run only for profiles that turn it on.
+// Electron runs extensions only in sessions kept on disk, so for those profiles cookies and site data stay on disk.
 import { ExtensionAct, type ExtensionInfo, type ExtensionList, type ExtensionReply } from '@pitter/protocol'
 import { dialog, Menu, type BrowserWindow, type DownloadItem, type Session, type WebContents } from 'electron'
 import { randomBytes } from 'node:crypto'
@@ -25,7 +25,7 @@ function readSaved(file: string): Saved {
   }
   const v = JSON.parse(text) as Partial<Saved>
   const parts = Object.entries(v.partitions ?? {})
-  if (!parts.every(([, p]) => typeof p === 'string' && PARTITION.test(p))) throw new Error('모르는 형식이다')
+  if (!parts.every(([, p]) => typeof p === 'string' && PARTITION.test(p))) throw new Error('Unknown format')
   return { partitions: Object.fromEntries(parts), enabled: v.enabled ?? {}, pinned: v.pinned ?? {} }
 }
 
@@ -33,9 +33,9 @@ export type ExtensionsWants = Pick<
   ExtensionHost,
   'files' | 'quiet' | 'ko' | 'home' | 'window' | 'openTab' | 'closeTab' | 'showTab' | 'panels' | 'panelKeys'
 > & {
-  /** 앱의 자료 폴더. */
+  /** The app's data folder. */
   dir: string
-  /** 프로필의 세션이 바뀌기 전후의 일은 브라우저가 한다. swap이 세션의 이름을 바꾼다. */
+  /** The browser handles what comes before and after a profile's session changes. swap changes the session name. */
   move(profile: string, swap: () => Promise<void>): Promise<void>
   labelOf(profile: string): string
 }
@@ -45,12 +45,12 @@ export type Extensions = ReturnType<typeof createExtensions>
 export function createExtensions(o: ExtensionsWants) {
   const file = join(o.dir, 'browser-extensions.json')
   let saved: Saved
-  /** 목록을 읽지 못했으면 덮어쓰지 않고 이번 실행에서는 확장을 쓰지 않는다. */
+  /** If the list could not be read, it is not overwritten and extensions are off for this run. */
   let broken = false
   try {
     saved = readSaved(file)
   } catch {
-    console.error('[pitter] 확장 프로그램 목록을 읽지 못했다')
+    console.error('[pitter] Could not read the extension list')
     broken = true
     saved = { partitions: {}, enabled: {}, pinned: {} }
   }
@@ -59,7 +59,7 @@ export function createExtensions(o: ExtensionsWants) {
     writeFileSync(next, JSON.stringify(saved), { mode: 0o600 })
     renameSync(next, file)
   }
-  /** 확장을 끈 프로필의 자료. 크로미엄이 끝날 때까지 쥐고 있어 다음에 켤 때 지운다. */
+  /** Data of profiles with extensions turned off. Chromium holds it until it quits, so it is deleted at the next start. */
   const sweep = () => {
     if (broken) return
     const folder = join(o.dir, 'Partitions')
@@ -120,13 +120,13 @@ export function createExtensions(o: ExtensionsWants) {
       if (active) made.active(active)
       return made
     })().catch((e: unknown) => {
-      console.error('[pitter] 확장 프로그램을 시작하지 못했다', e)
+      console.error('[pitter] Could not start extensions', e)
       loading = undefined
       throw e
     }))
 
   const partitionOf = (profile: string): string | undefined => saved.partitions[profile]
-  /** 묶음을 읽지 못하면 확장 없이 페이지만 연다. */
+  /** If the bundle cannot be read, just open pages without extensions. */
   const running = async (): Promise<ExtensionEngine | undefined> => load().catch(() => undefined)
 
   const use = async (profile: string, on: boolean): Promise<void> => {
@@ -134,19 +134,19 @@ export function createExtensions(o: ExtensionsWants) {
     if (on) {
       await load()
       await o.move(profile, async () => {
-        // 끈 자료는 다음 실행에서 지워지므로 같은 이름을 다시 쓰지 않는다.
+        // Data turned off is deleted on the next run, so the same name is not reused.
         const partition = `persist:pitter-browser-${profile}-${randomBytes(4).toString('hex')}`
         saved = { ...saved, partitions: { ...saved.partitions, [profile]: partition } }
         save()
       })
     } else await o.move(profile, () => drop(profile))
   }
-  /** 프로필의 확장 자료를 지우고 목록에서 뺀다. */
+  /** Deletes the profile's extension data and removes it from the list. */
   const drop = async (profile: string): Promise<void> => {
     const p = profiles().find((x) => x.id === profile)
     if (!p) return
     const e = await running()
-    await e?.drop(p).catch(() => console.error('[pitter] 확장 프로그램의 자료를 지우지 못했다'))
+    await e?.drop(p).catch(() => console.error('[pitter] Could not delete extension data'))
     const without = <T>(all: Record<string, T>) =>
       Object.fromEntries(Object.entries(all).filter(([k]) => k !== profile))
     saved = { partitions: without(saved.partitions), enabled: without(saved.enabled), pinned: without(saved.pinned) }
@@ -165,7 +165,7 @@ export function createExtensions(o: ExtensionsWants) {
     return { on, extensions, ...(failed ? { broken: true as const } : {}) }
   }
 
-  /** 확장을 켜지 않은 프로필에서도 되는 일. */
+  /** Things that work even in a profile without extensions on. */
   const setUp = async (
     a: Extract<ExtensionAct, { do: 'use' | 'import' | 'storePage' }>,
     screen: WebContents,
@@ -174,7 +174,7 @@ export function createExtensions(o: ExtensionsWants) {
     try {
       if (a.do === 'import') {
         const e = await load()
-        // 가져올 것이 없는데 프로필의 자료를 디스크로 옮기지 않는다.
+        // Do not move the profile's data to disk when there is nothing to import.
         if (!partitionOf(a.profile) && (await e.importable(a.source, a.from))) await use(a.profile, true)
         return await e.act(a, screen)
       }
@@ -185,7 +185,7 @@ export function createExtensions(o: ExtensionsWants) {
       return { ok: false, why: 'other', error: e instanceof Error ? e.message : String(e) }
     }
   }
-  /** 확장이 돌지 않을 때의 답. */
+  /** The answer when extensions are not running. */
   const offReply = (what: ExtensionAct['do']): ExtensionReply => {
     if (what === 'bar' || what === 'menu') return null
     return what === 'panels' ? [] : { ok: false, why: 'off' }
@@ -226,16 +226,16 @@ export function createExtensions(o: ExtensionsWants) {
     partitionOf,
     act,
     drop,
-    /** 이 세션이 쓰는 묶음. 확장을 켜지 않았거나 아직 읽는 중이면 없다. */
+    /** The bundle this session uses. None if extensions are off or still loading. */
     engine: () => engine,
-    /** 앱의 창이 새로 만들어졌다. */
+    /** A new app window was created. */
     window: (w: BrowserWindow) => engine?.window(w),
-    /** 페이지를 열어도 될 때까지 기다린다. 확장을 켜지 않은 프로필은 바로 끝난다. */
+    /** Waits until pages may be opened. Finishes right away for a profile without extensions on. */
     ready: async (profile: string | undefined): Promise<void> => {
       const partition = profile && partitionOf(profile)
       if (partition) await (await running())?.ready(partition)
     },
-    /** 만드는 동안 생기는 webContents를 Pitter의 탭으로 알아보게 한다. */
+    /** Makes webContents created meanwhile recognized as Pitter's tab. */
     make: <T extends { webContents: WebContents }>(ses: Session, f: () => T): T => {
       making = ses
       try {
@@ -246,7 +246,7 @@ export function createExtensions(o: ExtensionsWants) {
         making = undefined
       }
     },
-    /** 이어서 Electron이 새 창의 webContents를 스스로 만든다. make가 끝을 맺고, 창이 생기지 않으면 곧 잊는다. */
+    /** Next, Electron creates the new window's webContents itself. make finishes it, and if no window appears it is soon forgotten. */
     expect: (ses: Session) => {
       making = ses
       clearTimeout(expiry)
@@ -263,10 +263,10 @@ export function createExtensions(o: ExtensionsWants) {
       }
       engine?.attached(id, contents)
     },
-    /** 페이지가 없어졌다. 탭은 잠든 채 남아 있을 수 있다. */
+    /** The page is gone. The tab may remain asleep. */
     gone: (id: string) => void pages.delete(id),
     napped: (id: string) => void (opened.has(id) && engine?.napped(id)),
-    /** 내 탭 전부. 여기서 빠진 것은 닫힌 것이다. */
+    /** All of my tabs. Any missing from here was closed. */
     listed: (all: ExtensionTab[]) => {
       tabs = all
       for (const [id, partition] of opened) {
@@ -279,13 +279,13 @@ export function createExtensions(o: ExtensionsWants) {
       active = id
       engine?.active(id)
     },
-    /** 확장이 이름이나 자리를 정해 준 다운로드. */
+    /** Downloads for which an extension set the name or location. */
     placeOf: (item: DownloadItem) => placed.get(item),
-    /** 이 프로필에서 도는 확장의 출처. */
+    /** Origins of the extensions running in this profile. */
     originsOf: (profile: string | undefined): string[] =>
       profile && partitionOf(profile) ? (engine?.installed(profile) ?? []).map((id) => `chrome-extension://${id}`) : [],
-    /** 끄기 전에 확장의 설정을 마저 저장한다. */
+    /** Finishes saving extension settings before quitting. */
     close: async (): Promise<void> =>
-      void (await engine?.close().catch(() => console.error('[pitter] 확장 프로그램의 설정을 저장하지 못했다'))),
+      void (await engine?.close().catch(() => console.error('[pitter] Could not save extension settings'))),
   }
 }

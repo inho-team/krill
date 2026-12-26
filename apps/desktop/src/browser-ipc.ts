@@ -4,7 +4,7 @@ import { BROWSER_CAPTURE, BROWSER_COPY, BROWSER_INSERT, BROWSER_PLACE, EXTENSION
 
 type FromPitter = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => boolean
 
-/** 글이나 그림(base64 PNG)을 클립보드에 넣고, 넣었는지 답한다. */
+/** Puts text or an image (base64 PNG) on the clipboard and answers whether it worked. */
 async function copy(what: unknown): Promise<boolean> {
   const { text, png } = (what ?? {}) as { text?: unknown; png?: unknown }
   if (typeof text === 'string' && text) {
@@ -18,7 +18,7 @@ async function copy(what: unknown): Promise<boolean> {
   return true
 }
 
-/** 화면이 브라우저 페이지를 다루는 요청. Pitter 화면에서 온 것만 받는다. */
+/** Requests from the screen to manage browser pages. Accepted only from the Pitter screen. */
 export function listenBrowser(browser: ReturnType<typeof createBrowserHost> | undefined, fromPitter: FromPitter): void {
   ipcMain.on(BROWSER_PLACE, (e, pageId: unknown, bounds: unknown) => {
     if (fromPitter(e)) browser?.place(pageId, bounds)

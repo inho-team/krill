@@ -21,7 +21,7 @@ import {
 import * as z from 'zod'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-// Orca는 sourceControlAi를 통째로 교체한다. 표시하지 않는 명령과 모델 설정은 기기 응답에서만 보존한다.
+// Orca replaces sourceControlAi as a whole. Commands and model settings that are not shown are preserved only from the device response.
 const review = z.looseObject({
   enabled: z.boolean().optional(),
   prCreationDefaults: z
@@ -194,13 +194,13 @@ export const orcaProjectPreferences = {
             'browserProfileId',
           ].includes(key))
       )
-        throw new Error('이 프로젝트에서는 해당 설정을 바꿀 수 없습니다.')
+        throw new Error('This setting cannot be changed for this project.')
       if (updates.repoIcon && !isDeepStrictEqual(projectIcon(updates.repoIcon), updates.repoIcon))
-        throw new Error('아이콘 형식을 확인하세요.')
+        throw new Error('Check the icon format.')
       if (previousTerms && !isDeepStrictEqual(previousTerms, current.values.dictationTerms))
-        throw new Error('받아쓰기 사전이 변경되었습니다. 프로젝트를 다시 불러오세요.')
+        throw new Error('The dictation dictionary has changed. Reload the project.')
       if (previousLinks && !isDeepStrictEqual(previousLinks, current.values.symlinkPaths))
-        throw new Error('공유 경로가 변경되었습니다. 프로젝트를 다시 불러오세요.')
+        throw new Error('The shared paths have changed. Reload the project.')
       return current
     }
     const current = editableProject()
@@ -208,7 +208,7 @@ export const orcaProjectPreferences = {
       if (updates.worktreeBaseRef) {
         const ref = updates.worktreeBaseRef
         if (!(await searchBaseRefs(conn, id, ref)).includes(ref) && (await defaultBaseRef(conn, id)) !== ref)
-          throw new Error('기준 브랜치를 다시 선택하세요.')
+          throw new Error('Choose the base branch again.')
       }
       if (key === 'browserProfileId' && updates.browserProfileId !== null) {
         const profiles = await orcaDeviceTools.get(conn, 'profiles')
@@ -218,7 +218,7 @@ export const orcaProjectPreferences = {
           profiles.items.filter((p) => p.id === updates.browserProfileId).length !== 1 ||
           !profiles.items.some((p) => p.id === updates.browserProfileId && !p.managed)
         )
-          throw new Error('이 기기에서 선택할 수 없는 브라우저 프로필입니다.')
+          throw new Error('This browser profile cannot be chosen on this device.')
       }
     }
     await validateTarget()
@@ -230,7 +230,7 @@ export const orcaProjectPreferences = {
     if (reviewKey) {
       const matches = repos.filter((r) => z.object({ id: z.literal(id) }).safeParse(r).success)
       if (matches.length !== 1 || current.values[reviewKey] === undefined)
-        throw new Error('프로젝트의 소스 제어 설정을 확인하지 못했습니다.')
+        throw new Error('Could not confirm the source control settings of the project.')
       patch = reviewPatch(row.parse(matches[0]).sourceControlAi, reviewKey, updates[reviewKey]!)
     }
     const result = await callOrca(
@@ -241,10 +241,10 @@ export const orcaProjectPreferences = {
       visibilityOptions,
     )
     if (updates.repoIcon === null && row.parse(result.repo).repoIcon != null)
-      throw new Error('아이콘 초기화 결과를 확인할 수 없습니다.')
+      throw new Error('Cannot confirm that the icon was reset.')
     const saved = projectRows([result.repo])[0]
     if (!saved || saved.id !== id || !isDeepStrictEqual(saved.values[key], updates[key]))
-      throw new Error('기기에서 변경 결과를 확인하지 못했습니다. 프로젝트 설정을 다시 불러오세요.')
+      throw new Error('Could not confirm the change on the device. Reload the project settings.')
     return saved
   },
 }

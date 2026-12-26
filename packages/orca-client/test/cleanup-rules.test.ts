@@ -15,7 +15,7 @@ const rules = { ...before, merged: { enabled: true } }
 const conn = {} as OrcaConnection
 const rpc = vi.mocked(callOrca)
 const current = { settings: { workspaceCleanupPolicy: before } }
-test('규칙이 변경되었거나 지원하지 않는 필드가 있으면 덮어쓰지 않는다', async () => {
+test('does not overwrite if the rules changed or have unsupported fields', async () => {
   expect(CleanupRules.safeParse({ ...before, unchanged: { enabled: true, afterDays: 0 } }).success).toBe(false)
   rpc.mockResolvedValueOnce({ settings: { workspaceCleanupPolicy: rules } })
   await expect(orcaCleanupRules.save(conn, { before, rules })).rejects.toThrow()
@@ -24,7 +24,7 @@ test('규칙이 변경되었거나 지원하지 않는 필드가 있으면 덮�
   ).rejects.toThrow()
   expect(rpc).toHaveBeenCalledTimes(1)
 })
-test('미리보기와 저장은 즉시 정리를 실행하지 않는다', async () => {
+test('previewing and saving do not run the cleanup right away', async () => {
   rpc.mockClear()
   rpc.mockResolvedValueOnce(current).mockResolvedValueOnce({
     rows: [{ repoName: 'demo', displayName: 'branch', path: 'private', evaluation: { action: 'delete' } }],
@@ -49,7 +49,7 @@ test('미리보기와 저장은 즉시 정리를 실행하지 않는다', async 
 
 const repo = { id: 'p1', displayName: 'P', badgeColor: '#ffffff' }
 const project = { id: 'p1', before: null, mode: 'custom' as const }
-test('프로젝트 미리보기는 해당 저장소만 허용하고 저장 후 규칙을 다시 읽는다', async () => {
+test('a project preview allows only that repository, and the rules are read again after saving', async () => {
   rpc.mockClear()
   const data = { before, rules, project }
   const policy = { mode: 'custom', rules }
@@ -59,7 +59,7 @@ test('프로젝트 미리보기는 해당 저장소만 허용하고 저장 후 �
     .mockResolvedValueOnce({
       rows: [{ repoId: 'p2', repoName: 'Other', displayName: 'x', evaluation: { action: 'delete' } }],
     })
-  await expect(orcaCleanupRules.preview(conn, data)).rejects.toThrow('미리보기 범위')
+  await expect(orcaCleanupRules.preview(conn, data)).rejects.toThrow('preview range')
   expect(rpc.mock.calls[2]?.[2]).toEqual({ repoOverride: { repoId: repo.id, policy } })
   rpc
     .mockResolvedValueOnce(current)
@@ -81,7 +81,7 @@ test('프로젝트 미리보기는 해당 저장소만 허용하고 저장 후 �
     'repo.list',
   ])
 })
-test('기기 기본값 복원은 null을 보내며, 다른 곳에서 바뀐 규칙과 대상 밖 프로젝트는 덮어쓰지 않는다', async () => {
+test('restoring the device default sends null, and rules changed elsewhere or projects outside the target are not overwritten', async () => {
   rpc.mockClear()
   const off = { ...repo, workspaceCleanupPolicy: { mode: 'off' } }
   for (const row of [
@@ -106,14 +106,14 @@ test('기기 기본값 복원은 null을 보내며, 다른 곳에서 바뀐 규�
   })
   expect(rpc.mock.calls.at(-2)?.[2]).toEqual({ repo: 'id:p1', updates: { workspaceCleanupPolicy: null } })
 })
-test('프로젝트에 연결할 프로필은 기기의 최신 목록에 있고 관리 대상이 아니어야 한다', async () => {
+test("the profile to link to a project must be in the device's latest list and not be managed", async () => {
   const { orcaProjectPreferences } = await import('../src/project-preferences.js')
   const input = { id: repo.id, updates: { browserProfileId: 'isolated' } }
   const standard = { id: 'default', label: 'Default', scope: 'default' }
   const profile = { id: 'isolated', label: 'Work', scope: 'isolated' }
   for (const profiles of [[standard], [profile], [standard, { ...profile, owner: {} }], [standard, profile, profile]]) {
     rpc.mockResolvedValueOnce({ repos: [repo] }).mockResolvedValueOnce({ profiles })
-    await expect(orcaProjectPreferences.change(conn, input)).rejects.toThrow('프로필')
+    await expect(orcaProjectPreferences.change(conn, input)).rejects.toThrow('profile')
   }
   rpc
     .mockResolvedValueOnce({ repos: [repo] })
@@ -122,7 +122,7 @@ test('프로젝트에 연결할 프로필은 기기의 최신 목록에 있고 �
   const saved = await orcaProjectPreferences.change(conn, input)
   expect(saved.values.browserProfileId).toBe('isolated')
 })
-test('프로젝트 PR 설정을 바꿀 때 다른 명령과 모델을 화면에 보내지 않고 유지한다', async () => {
+test("when changing a project's PR settings, keeps other commands and models without sending them to the screen", async () => {
   const { orcaProjectPreferences } = await import('../src/project-preferences.js')
   const sourceControlAi = {
     enabled: false,
@@ -150,7 +150,7 @@ test('프로젝트 PR 설정을 바꿀 때 다른 명령과 모델을 화면에 
   expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ repo: 'id:p1', updates: { sourceControlAi: null } })
 })
 
-test('포맷터는 기기 로컬 프로젝트에만 저장하고 응답의 명령과 패턴까지 대조한다', async () => {
+test('saves a formatter only for projects local to the device, and compares the command and patterns in the response too', async () => {
   const { orcaProjectPreferences } = await import('../src/project-preferences.js')
   const editorFormatter = { command: 'taplo format -', include: ['**/*.toml'] }
   const input = { id: repo.id, updates: { editorFormatter } }
@@ -161,7 +161,7 @@ test('포맷터는 기기 로컬 프로젝트에만 저장하고 응답의 명�
   rpc
     .mockResolvedValueOnce({ repos: [repo] })
     .mockResolvedValueOnce({ repo: { ...repo, editorFormatter: { ...editorFormatter, include: [] } } })
-  await expect(orcaProjectPreferences.change(conn, input)).rejects.toThrow('변경 결과')
+  await expect(orcaProjectPreferences.change(conn, input)).rejects.toThrow('confirm the change')
   rpc
     .mockResolvedValueOnce({ repos: [repo] })
     .mockResolvedValueOnce({ repo: { ...repo, editorFormatter: structuredClone(editorFormatter) } })

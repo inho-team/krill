@@ -65,14 +65,14 @@ async function setup() {
   const emit = (result: unknown) => callbacks.onResponse({ id: 'x', ok: true, result })
   return { sink, stream, emit, close, callbacks }
 }
-test('준비 중인 기록은 비우지 않고 겹치는 갱신은 출처 우선순위에 따라 합친다', async () => {
+test('does not clear a record that is being prepared, and merges overlapping updates by source priority', async () => {
   const { sink, emit, stream, close } = await setup()
   emit({ ...snapshot, pending: true, messages: [] })
   await vi.advanceTimersByTimeAsync(100)
   expect(sink.page).not.toHaveBeenCalled()
   emit(snapshot)
-  emit({ type: 'appended', messages: [row(0, '완료'), row(1)] })
-  emit({ type: 'appended', messages: [row(0, '화면', 'scrape')] })
+  emit({ type: 'appended', messages: [row(0, 'done'), row(1)] })
+  emit({ type: 'appended', messages: [row(0, 'screen', 'scrape')] })
   await vi.advanceTimersByTimeAsync(60)
   expect(sink.page).toHaveBeenCalledTimes(1)
   expect(sink.page).toHaveBeenCalledWith(
@@ -80,7 +80,7 @@ test('준비 중인 기록은 비우지 않고 겹치는 갱신은 출처 우선
       status: 'working',
       model: 'example-model',
       effort: 'high',
-      items: [expect.objectContaining({ text: '완료' }), expect.objectContaining({ text: '1' })],
+      items: [expect.objectContaining({ text: 'done' }), expect.objectContaining({ text: '1' })],
     }),
     false,
   )
@@ -93,7 +93,7 @@ test('준비 중인 기록은 비우지 않고 겹치는 갱신은 출처 우선
   stream.close()
   expect(close).toHaveBeenCalledOnce()
 })
-test('200개 경계에 걸친 원본의 여러 행을 함께 남긴다', async () => {
+test('keeps rows of one source record together across the 200-row boundary', async () => {
   const { sink, emit, stream } = await setup()
   emit({
     ...snapshot,
@@ -105,7 +105,7 @@ test('200개 경계에 걸친 원본의 여러 행을 함께 남긴다', async (
   expect(sink.page.mock.calls[0]![0].items).toHaveLength(201)
   stream.close()
 })
-test('검사 중 칸이 바뀌거나 구독을 닫으면 늦게 도착한 기록을 노출하지 않는다', async () => {
+test('does not expose late records if the pane changes during the check or the subscription is closed', async () => {
   const { sink, emit, callbacks, close } = await setup()
   rpc.callOrca.mockResolvedValueOnce({ ...frame, tabs: [] })
   emit(snapshot)
@@ -118,7 +118,7 @@ test('검사 중 칸이 바뀌거나 구독을 닫으면 늦게 도착한 기록
   expect(close).toHaveBeenCalledOnce()
 })
 
-test('구독을 닫으면 대상 확인 중인 요청을 취소하고 늦은 결과를 무시한다', async () => {
+test('closing the subscription cancels the pending target check and ignores late results', async () => {
   const { stream, sink, emit, close } = await setup()
   const pending = Promise.withResolvers<unknown>()
   rpc.callOrca.mockReturnValueOnce(pending.promise)
@@ -135,7 +135,7 @@ test('구독을 닫으면 대상 확인 중인 요청을 취소하고 늦은 결
   expect(close).toHaveBeenCalledOnce()
 })
 
-test('알 수 없는 프레임은 메서드와 받은 값을 담아 구독 오류로 전달한다', async () => {
+test('passes an unknown frame as a subscription error with the method and received value', async () => {
   const { sink, emit, close } = await setup()
   const received = { type: 'unknown', messages: [] }
   emit(received)
@@ -145,7 +145,7 @@ test('알 수 없는 프레임은 메서드와 받은 값을 담아 구독 오�
   expect(close).toHaveBeenCalledOnce()
   expect(sink.page).not.toHaveBeenCalled()
 })
-test('실시간으로 추가한 그림의 원본 경로는 항목 밖에서만 찾는다', async () => {
+test('finds the original path of an image added live only outside the item', async () => {
   const { sink, stream, emit } = await setup()
   emit(snapshot)
   emit({

@@ -9,7 +9,7 @@ import {
 } from '@pitter/protocol'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { useEscape } from '../theme/useEscape.js'
 import { BarButton, browserErrorText } from './AddressBar.js'
@@ -468,7 +468,7 @@ function Result({ done: { cookies, passwords, history, extensions } }: { done: D
             </p>
             {extensions.skipped.map((x) => (
               <p key={x.id}>
-                {x.name}: {x.reason}
+                {x.name}: {serverText(x.reason)}
               </p>
             ))}
           </>

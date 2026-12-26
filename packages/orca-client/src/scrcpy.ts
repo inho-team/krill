@@ -5,46 +5,46 @@ import { fileURLToPath } from 'node:url'
 import { orca, type OrcaFrameBuffer } from './orca-runtime.js'
 import type { AdbClient } from './adb.js'
 
-/** vendor의 scrcpy-server v2.4(Apache-2.0, NOTICE.md 참고)의 sha256. 읽을 때마다 확인한다. */
+/** sha256 of the vendored scrcpy-server v2.4 (Apache-2.0, see NOTICE.md). Checked on every read. */
 export const SCRCPY_JAR_SHA256 = '93c272b7438605c055e127f7444064ed78fa9ca49f81156777fd201e79ce7ba3'
 export const SCRCPY_SERVER_VERSION = '2.4'
-/** 기기 안에 두는 jar 경로. orca 쪽 jar(`scrcpy-server.jar`)와 겹치지 않게 이름을 따로 쓴다. */
+/** Path of the jar on the device. Uses its own name so that it does not clash with orca's jar (`scrcpy-server.jar`). */
 export const SCRCPY_DEVICE_JAR_PATH = '/data/local/tmp/krill-scrcpy-server-v2.4.jar'
 
 /**
- * 저장소 안 vendor jar 경로(개발·시험용 기본값). 묶은 앱에서는 이 상대 경로가 맞지 않으므로
- * 앱이 jar를 함께 싣고 StartScrcpyOptions.jarPath로 넘긴다.
+ * Path of the vendored jar in the repository (default for development and tests). In a bundled app this relative path is wrong,
+ * so the app ships the jar and passes it as StartScrcpyOptions.jarPath.
  */
 export function defaultScrcpyJarPath(): string {
   return fileURLToPath(new URL('../vendor/scrcpy-server-v2.4', import.meta.url))
 }
 const DEVICE_NAME_BYTES = 64
 const CODEC_META_BYTES = 12
-/** 키프레임 간격(초). scrcpy 기본은 10초라 새 화면이 늦게 뜬다. */
+/** Keyframe interval (seconds). scrcpy defaults to 10 seconds, which makes a new screen appear late. */
 const KEYFRAME_INTERVAL_SEC = 2
 const DEFAULT_TIMEOUT_MS = 10_000
 const RETRY_MS = 100
 
-/** startScrcpy가 쓰는 AdbClient 부분. 시험에서 가짜로 바꾼다. */
+/** The parts of AdbClient that startScrcpy uses. Replaced with a fake in tests. */
 export type ScrcpyAdb = Pick<AdbClient, 'shell' | 'push' | 'openService'>
 
 export type ScrcpyPacket = { kind: 'config' | 'key' | 'delta'; ptsMs: number; data: Uint8Array }
 
 export type ScrcpySession = {
-  /** 영상 크기(회전하면 바뀐다). 터치 좌표 변환에 쓴다. */
+  /** Video size (changes on rotation). Used to convert touch coordinates. */
   readonly width: number
   readonly height: number
   onPacket(cb: (p: ScrcpyPacket) => void): void
   onEnd(cb: (e?: Error) => void): void
-  /** x, y는 0..1(화면 비율). 세션이 영상 크기로 바꾼다. */
+  /** x, y are 0..1 (fraction of the screen). The session converts them to the video size. */
   touch(action: 'down' | 'move' | 'up', x: number, y: number): void
-  /** 이름 있는 키. code(KeyboardEvent.code)를 주면 되도록 기기에 붙인 자판으로 누른다. */
+  /** A named key. With code (KeyboardEvent.code), it is pressed on the keyboard attached to the device when possible. */
   key(keycode: number, shift?: boolean, at?: { code: string; key: string }): void
-  /** 영문 자판에 없는 글자나 paste는 기기 클립보드로 붙여 넣는다. 한 번에 보내기에 길면 거절한다. */
+  /** Characters not on a US keyboard, and paste, go through the device clipboard. Refused if too long to send at once. */
   text(text: string, paste?: boolean): Promise<void>
-  /** 자판에서 친 글자 하나. 영문 자판의 같은 자리 글자면 기기에 붙인 자판으로 눌러, 기기의 입력기가 받는다. */
+  /** One character typed on a keyboard. If it is the character at the same position on a US keyboard, it is pressed on the keyboard attached to the device so that the device's input method receives it. */
   typed(text: string, code: string, shift: boolean): Promise<void>
-  /** 기기에서 복사한 글. Pitter가 붙여 넣은 글은 알리지 않는다. */
+  /** Text copied on the device. Text that Pitter pasted is not reported. */
   onCopied(cb: (text: string) => void): void
   close(): void
 }
@@ -52,20 +52,21 @@ export type ScrcpySession = {
 export type StartScrcpyOptions = {
   maxSize: number
   bitRate: number
-  /** 소켓 열기·첫 영상까지 기다리는 한도(ms). 기본 10초. */
+  /** Limit (ms) for opening sockets and waiting for the first video. Default 10 seconds. */
   timeoutMs?: number
-  /** scrcpy-server jar 파일 경로. 기본은 defaultScrcpyJarPath(). sha256은 언제나 확인한다. */
+  /** Path of the scrcpy-server jar file. Defaults to defaultScrcpyJarPath(). The sha256 is always checked. */
   jarPath?: string
 }
 
 function loadJar(path: string): Buffer {
   const jar = readFileSync(path)
   const hash = createHash('sha256').update(jar).digest('hex')
-  if (hash !== SCRCPY_JAR_SHA256) throw new Error(`scrcpy-server jar의 sha256이 고정값과 다르다: ${hash}`)
+  if (hash !== SCRCPY_JAR_SHA256)
+    throw new Error(`The sha256 of the scrcpy-server jar differs from the pinned value: ${hash}`)
   return jar
 }
 
-/** scrcpy가 받는 부호 있는 32비트 scid를 16진 8자리로. */
+/** The signed 32-bit scid that scrcpy accepts, as 8 hex digits. */
 function newScid(): string {
   return (randomBytes(4).readUInt32BE(0) & 0x7fffffff).toString(16).padStart(8, '0')
 }
@@ -87,12 +88,12 @@ function serverCommand(scid: string, o: StartScrcpyOptions): string {
     'video_codec=h264',
     `max_size=${o.maxSize}`,
     `video_bit_rate=${o.bitRate}`,
-    // scrcpy 2.4 CodecOption: `키[:형]=값`, 형을 생략하면 int. MediaFormat.KEY_I_FRAME_INTERVAL 값이 이 키다.
+    // scrcpy 2.4 CodecOption: `key[:type]=value`; int if the type is omitted. This key is the value of MediaFormat.KEY_I_FRAME_INTERVAL.
     `video_codec_options=i-frame-interval=${KEYFRAME_INTERVAL_SEC}`,
   ].join(' ')
 }
 
-/** orca scrcpy-stream-session의 확인과 같다. */
+/** Same check as orca scrcpy-stream-session. */
 const UHID_KEYBOARD_PROBE = 'test -r /dev/uhid -a -w /dev/uhid && am get-config'
 
 /** KEYCODE_SHIFT_LEFT, AMETA_SHIFT_ON | AMETA_SHIFT_LEFT_ON. */
@@ -101,7 +102,7 @@ const META_SHIFT = 0x41
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
-/** 서비스 소켓을 연다. 서버가 아직 듣지 않으면 한도 안에서 다시 시도한다. */
+/** Opens a service socket. If the server is not listening yet, retries within the limit. */
 async function openWithRetry(
   adb: ScrcpyAdb,
   serial: string,
@@ -113,7 +114,7 @@ async function openWithRetry(
     try {
       return await adb.openService(serial, service)
     } catch (e) {
-      // 서버 쉘이 먼저 끝났으면 소켓 오류가 아니라 그 원인으로 바로 실패한다.
+      // If the server shell ended first, fail right away with that cause instead of a socket error.
       const cause = endCause()
       if (cause) throw cause
       if (Date.now() + RETRY_MS > deadline) throw e
@@ -123,18 +124,18 @@ async function openWithRetry(
 }
 
 /**
- * 기기에서 scrcpy-server v2.4를 돌려 H.264 영상과 제어 소켓을 연다.
- * 순서: jar 확인·push → 서버 시작 → 영상 소켓(첫 소켓, 더미 바이트) → 제어 소켓.
+ * Runs scrcpy-server v2.4 on the device and opens the H.264 video and control sockets.
+ * Order: check and push the jar → start the server → video socket (first socket, dummy byte) → control socket.
  */
 export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScrcpyOptions): Promise<ScrcpySession> {
   const deadline = Date.now() + (opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
   const jar = loadJar(opts.jarPath ?? defaultScrcpyJarPath())
 
-  // 기기 jar가 같으면 다시 올리지 않는다.
+  // If the jar on the device is the same, it is not uploaded again.
   const onDevice = (await adb.shell(serial, `sha256sum ${SCRCPY_DEVICE_JAR_PATH} 2>/dev/null`)).trim().split(/\s+/)[0]
   if (onDevice !== SCRCPY_JAR_SHA256) await adb.push(serial, SCRCPY_DEVICE_JAR_PATH, jar)
 
-  // 이미 자판이 있는 기기에만 붙인다. 첫 자판을 붙이면 화면 구성이 바뀌어 앱이 다시 시작될 수 있다.
+  // Attached only to devices that already have a keyboard. Attaching the first keyboard changes the screen configuration and may restart apps.
   const uhidKeyboard = await adb.shell(serial, UHID_KEYBOARD_PROBE).then(
     (out) => out.includes('-qwerty-'),
     () => false,
@@ -158,11 +159,11 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
     ended = true
     endError = e
     for (const s of [video, control, server]) s?.destroy()
-    ready?.reject(e ?? new Error('scrcpy 세션이 meta 전에 끝났다'))
+    ready?.reject(e ?? new Error('The scrcpy session ended before meta'))
     for (const cb of endCbs) cb(e)
   }
 
-  // 어느 스트림이든 끝나거나 오류가 나면 세션이 끝난 것이다.
+  // If any stream ends or fails, the session is over.
   const watch = (s: Duplex) => {
     s.on('error', (e: Error) => finish(e))
     s.on('close', () => finish())
@@ -173,13 +174,13 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
   try {
     server = await adb.openService(serial, `shell:${serverCommand(scid, opts)}`)
     watch(server)
-    // 서버 로그는 읽어서 흘려 보낸다(막히면 서버가 멈춘다).
+    // Server logs are read and discarded (if they block, the server stops).
     server.on('data', () => {})
 
-    const endCause = () => (ended ? (endError ?? new Error('scrcpy 서버가 끝났다')) : undefined)
+    const endCause = () => (ended ? (endError ?? new Error('The scrcpy server ended')) : undefined)
     video = await openWithRetry(adb, serial, `localabstract:scrcpy_${scid}`, deadline, endCause)
     watch(video)
-    if (ended) throw endError ?? new Error('scrcpy 서버가 끝났다')
+    if (ended) throw endError ?? new Error('The scrcpy server ended')
 
     const buf: OrcaFrameBuffer = new orca.RelayFrameBuffer()
     let headerLeft = 1 + DEVICE_NAME_BYTES
@@ -207,7 +208,7 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
         }
         for (const f of orca.parseScrcpyVideoFrames(buf)) {
           if (f.config) {
-            // 회전하면 인코더가 새 SPS를 보낸다. 터치 좌표는 새 크기로 바꿔야 한다.
+            // On rotation the encoder sends a new SPS. Touch coordinates must use the new size.
             const picture = orca.parseH264SpsPictureSize(f.data)
             if (picture) size = picture
           }
@@ -222,7 +223,7 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
       }
     })
 
-    // 제어 소켓은 두 번째로 연다(더미 바이트는 첫 소켓에만 온다).
+    // The control socket is opened second (the dummy byte only comes on the first socket).
     control = await openWithRetry(adb, serial, `localabstract:scrcpy_${scid}`, deadline, endCause)
     watch(control)
     control.on('data', (chunk: Buffer) =>
@@ -235,14 +236,14 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
     await new Promise<void>((resolve, reject) => {
       if (gotMeta) return resolve()
       const timer = setTimeout(
-        () => reject(new Error('scrcpy 영상 meta를 받지 못했다(시간 초과)')),
+        () => reject(new Error('Did not receive the scrcpy video meta (timed out)')),
         Math.max(0, deadline - Date.now()),
       )
       ready = {
         resolve: () => (clearTimeout(timer), resolve()),
         reject: (e) => (clearTimeout(timer), reject(e)),
       }
-      if (ended) ready.reject(endError ?? new Error('scrcpy 세션이 meta 전에 끝났다'))
+      if (ended) ready.reject(endError ?? new Error('The scrcpy session ended before meta'))
     })
     ready = undefined
   } catch (e) {
@@ -273,7 +274,7 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
     },
     onPacket(cb) {
       packetCbs.push(cb)
-      // 호출자가 붙기 전에 온 패킷(config 포함)을 먼저 준다.
+      // Packets that arrived before the caller attached (including config) are given first.
       for (const p of backlog.splice(0)) cb(p)
     },
     onEnd(cb) {
@@ -281,7 +282,7 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
       else endCbs.push(cb)
     },
     touch(action, x, y) {
-      // 크기는 차례가 됐을 때 본다. 기다리는 사이 화면이 돌면 서버가 옛 크기의 터치를 버린다.
+      // The size is read when its turn comes. If the screen rotates while waiting, the server drops touches with the old size.
       void orca.sendScrcpyInOrder(target, () => {
         const { width, height } = size
         return target.sendControl(
@@ -299,7 +300,7 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
       const inject = () =>
         orca.sendScrcpyInOrder(target, () => {
           if (!shift) return press('down', keycode) && press('up', keycode)
-          // 글 칸은 SHIFT를 누르고 있을 때만 고른다.
+          // Text fields select only while SHIFT is held down.
           return (
             press('down', KEYCODE_SHIFT_LEFT, META_SHIFT) &&
             press('down', keycode, META_SHIFT) &&

@@ -1,11 +1,11 @@
-// orca의 preload/browser/passkeys/browser-passkey-request-watch.ts에서 옮겼다. Windows Hello를 위한 부분은 뺐다.
+// Ported from orca's preload/browser/passkeys/browser-passkey-request-watch.ts, without the part for Windows Hello.
 
 /**
- * 글로 바뀌어 페이지의 실행 환경에서 돈다. 그래서 바깥의 것을 쓰지 않는다.
- * Electron은 패스키 요청을 main에 알리지 않으므로, 문서가 기다리기 시작하고 끝낸 때를 알린다. 취소하는 함수를 돌려준다.
+ * Turned into text and run in the page's execution world, so it uses nothing from outside.
+ * Electron does not tell main about passkey requests, so this reports when the document starts and stops waiting. Returns a function that cancels.
  */
 export function watchPasskeys(report: (pending: boolean) => void): () => void {
-  // 크로미엄은 Electron에 화면이 없는 QR과 자동 완성 방식도 된다고 답한다.
+  // Chromium answers that QR and autofill methods work even though Electron has no screen for them.
   if (typeof PublicKeyCredential !== 'undefined') {
     const pkc = PublicKeyCredential as unknown as {
       isConditionalMediationAvailable?: () => Promise<boolean>
@@ -27,22 +27,22 @@ export function watchPasskeys(report: (pending: boolean) => void): () => void {
         }
       }
   }
-  // 안전하지 않은 문서에는 이 기능이 없다.
+  // Insecure documents do not have this feature.
   if (typeof CredentialsContainer === 'undefined') return () => {}
   const pending = new Set<AbortController>()
-  // 사용자가 취소한 것과 같은 오류여야 페이지가 다른 로그인 방법을 보인다.
+  // The error must match a user cancel, so the page offers another way to log in.
   const cancelled = () => new DOMException('The passkey request was cancelled.', 'NotAllowedError')
   type Options = { publicKey?: unknown; mediation?: string; signal?: AbortSignal }
   type Ask = (this: CredentialsContainer, options?: Options) => Promise<Credential | null>
   const watch = (original: Ask): Ask =>
     function (options) {
-      // 자동 완성으로 기다리는 요청은 아무것도 막지 않는다.
+      // Requests waiting through autofill do not block anything.
       if (!options?.publicKey || options.mediation === 'conditional') return original.call(this, options)
       const stop = new AbortController()
       let asked: Promise<Credential | null>
       try {
         const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal
-        // signal만 바꾸고 나머지는 페이지의 것을 그대로 읽게 한다.
+        // Change only signal and let the rest be read from the page's object as is.
         const mine = new Proxy(options, {
           get: (target, key) => (key === 'signal' ? signal : (Reflect.get(target, key) as unknown)),
         })
@@ -59,7 +59,7 @@ export function watchPasskeys(report: (pending: boolean) => void): () => void {
   const all = CredentialsContainer.prototype as unknown as { get: Ask; create: Ask }
   all.get = watch(all.get)
   all.create = watch(all.create)
-  // 없앤 iframe의 요청은 끝나지 않을 수 있다.
+  // Requests of a removed iframe may never finish.
   addEventListener(
     'pagehide',
     (e) => {

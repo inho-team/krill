@@ -1,14 +1,14 @@
-// 자료 읽기를 Electron의 utilityProcess로 띄운다. 이 앱의 실행 파일은 Node로 돌지 않게 막아(electron-builder.yml의
-// runAsNode) child_process의 fork를 쓸 수 없다.
+// Runs source reading in Electron's utilityProcess. This app's executable is blocked from running as Node
+// (runAsNode in electron-builder.yml), so fork from child_process cannot be used.
 import type { ReaderSpawn } from '@pitter/server'
 import { utilityProcess } from 'electron'
 import { knowledgeFiles } from './knowledge.js'
 
 export const utilityReader: ReaderSpawn = (file) => {
   const child = utilityProcess.fork(file, [], {
-    // 앱의 환경 변수(토큰 등)를 넘기지 않는다. 비워 두면 Electron이 앱의 것을 모두 물려주므로 하나를 넣는다.
+    // Do not pass the app's environment variables (tokens and so on). If left empty, Electron passes all of the app's, so put one in.
     env: { PITTER_READER: '1' },
-    // 메모리를 다 쓰면 이 프로세스만 끝난다. --max-old-space-size를 그대로 주면 utilityProcess가 무시한다.
+    // When memory runs out, only this process ends. utilityProcess ignores --max-old-space-size when given directly.
     execArgv: ['--js-flags=--max-old-space-size=1024'],
     serviceName: 'Pitter Reader',
     stdio: 'ignore',
@@ -25,9 +25,9 @@ export const utilityReader: ReaderSpawn = (file) => {
         cb(result)
         child.kill()
       }),
-    onEnd: (cb) => void child.once('exit', (code) => cb(started ? undefined : `종료 코드 ${code}`)),
+    onEnd: (cb) => void child.once('exit', (code) => cb(started ? undefined : `exit code ${code}`)),
   }
 }
 
-/** 서버에 넘기는 지식의 파일과 읽기 프로세스를 띄우는 방법. */
+/** The knowledge files passed to the server and how to launch the reader process. */
 export const knowledgeParts = (here: string) => ({ ...knowledgeFiles(here), spawnReader: utilityReader })

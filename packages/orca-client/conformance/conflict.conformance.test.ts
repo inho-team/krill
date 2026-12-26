@@ -5,15 +5,15 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { raw } from './raw.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// merge·rebase·cherry-pick·revert의 충돌을 시험 워크트리에서 실제로 풀고, 이어 가고, 그만둔다.
+// Actually resolves, continues and aborts merge, rebase, cherry-pick and revert conflicts in a test worktree.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 
 let conn: OrcaConnection
 let wt: string
 let terminal: string | undefined
 let branch: string
-/** base에서 갈라진 두 커밋: side는 a.txt를 고치고 b.txt를 지웠고, mine은 둘 다 고쳤다. */
+/** Two commits diverged from base: side edited a.txt and deleted b.txt; mine edited both. */
 let [base, side, mine] = ['', '', '']
 
 const status = () => orcaGit.status(conn, wt)
@@ -37,7 +37,7 @@ const until = async (what: string, done: (s: GitStatus) => boolean) => {
   if (!done(s)) throw new Error(`${what}: ${JSON.stringify({ ...s, changes: s.changes.length })}`)
   return s
 }
-/** orca에 RPC가 없는 git 명령(merge, 커밋 위로 rebase, reset, 분리된 커밋에서 돌아오기)만 터미널로 보낸다. */
+/** Only git commands orca has no RPC for (merge, rebase onto a commit, reset, returning from a detached commit) are sent through a terminal. */
 const type = (command: string) =>
   sendInput(conn, terminal!, `${command}\r`, { id: 'krill-conformance', type: 'desktop' })
 
@@ -58,7 +58,7 @@ beforeAll(async () => {
   await orcaFiles.remove(conn, wt, { path: 'b.txt', folder: false })
   side = await commit('krill: side')
   await type(`git switch ${branch}`)
-  await until('브랜치로 돌아오지 못했다', (s) => s.branch === branch)
+  await until('Could not return to the branch', (s) => s.branch === branch)
   await put('a.txt', 'mine\n')
   await put('b.txt', 'mine\n')
   mine = await commit('krill: mine')
@@ -75,27 +75,27 @@ const START: Record<PausedOperation, () => Promise<unknown>> = {
   revert: () => orcaGit.act(conn, wt, { op: 'revert', commitId: base }),
 }
 
-test.each(Object.keys(START) as PausedOperation[])('%s 충돌을 풀고 이어 가고 그만둔다', async (operation) => {
+test.each(Object.keys(START) as PausedOperation[])('resolves, continues, aborts %s', async (operation) => {
   const start = async () => {
     const r = await START[operation]()
     if (operation === 'cherry-pick' || operation === 'revert') expect(r).toEqual({ ok: true, note: 'conflicted' })
-    return until('충돌로 멈추지 않았다', (s) => s.operation === operation && s.changes.some((c) => c.conflict))
+    return until('Did not stop on a conflict', (s) => s.operation === operation && s.changes.some((c) => c.conflict))
   }
   const fixes = (s: GitStatus) =>
     Object.fromEntries(s.changes.filter((c) => c.conflict).map((c) => [c.path, c.conflict!]))
 
   const first = await start()
   expect(typeof first.run).toBe('string')
-  // revert는 두 파일을 만든 커밋을 되돌리므로 둘 다 "한쪽이 지운" 충돌이다.
+  // revert undoes the commit that created both files, so both are "deleted on one side" conflicts.
   const both = ['keep', 'delete']
   expect(fixes(first)).toEqual({ 'a.txt': operation === 'revert' ? both : ['resolved'], 'b.txt': both })
 
-  // 다른 작업을 보고 누른 그만두기와 이어 하기는 아무것도 하지 않는다.
+  // Aborting or continuing after looking at another operation does nothing.
   expect(await orcaGit.act(conn, wt, { op: 'abort', operation, run: 'other' })).toEqual({ ok: true, note: 'stale' })
   const at = { op: 'continue', operation, head: first.head, run: first.run } as const
   expect(await orcaGit.act(conn, wt, { ...at, head: '0'.repeat(40) })).toEqual({ ok: true, note: 'stale' })
   expect(await orcaGit.act(conn, wt, { ...at, run: 'other' })).toEqual({ ok: true, note: 'stale' })
-  // 충돌이 남았으면 git이 거절하고 그대로 멈춰 있다.
+  // If conflicts remain, git refuses and stays stopped.
   await expect(orcaGit.act(conn, wt, at)).rejects.toMatchObject({ name: 'OrcaRpcError' })
   expect(await status()).toMatchObject({ operation, run: first.run })
 
@@ -125,20 +125,20 @@ test.each(Object.keys(START) as PausedOperation[])('%s 충돌을 풀고 이어 �
   else await expect(b).rejects.toMatchObject({ name: 'OrcaRpcError' })
 
   await type(`git reset --hard ${mine}`)
-  await until('되돌리지 못했다', (s) => s.head === mine && !s.changes.length)
+  await until('Could not restore', (s) => s.head === mine && !s.changes.length)
 })
 
-test('이어 가다 다음 커밋에서 또 멈추면 알린다', async () => {
+test('reports when continuing stops again at the next commit', async () => {
   await put('a.txt', 'mine 2\n')
   const second = await commit('krill: mine 2')
   await START.rebase()
-  const s = await until('충돌로 멈추지 않았다', (x) => x.operation === 'rebase')
+  const s = await until('Did not stop on a conflict', (x) => x.operation === 'rebase')
   await put('a.txt', 'both\n')
   await orcaGit.resolve(conn, wt, 'a.txt', 'resolved')
   await orcaGit.resolve(conn, wt, 'b.txt', 'keep')
   const next = await orcaGit.act(conn, wt, { op: 'continue', operation: 'rebase', head: s.head, run: s.run })
   expect(next).toEqual({ ok: true, note: 'conflicted' })
-  // 앞 단계를 보고 다시 누른 이어 하기는 하지 않는다.
+  // Continuing again after looking at the earlier step does nothing.
   expect(await orcaGit.act(conn, wt, { op: 'continue', operation: 'rebase', head: s.head, run: s.run })).toEqual({
     ok: true,
     note: 'stale',

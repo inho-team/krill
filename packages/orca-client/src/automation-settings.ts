@@ -45,7 +45,7 @@ const schedules = z.object({
     .optional(),
 })
 function check(ok: unknown): asserts ok {
-  if (!ok) throw new Error('자동화와 실행 기기를 다시 확인하세요.')
+  if (!ok) throw new Error('Check the automation and the device it runs on again.')
 }
 async function read(conn: OrcaConnection) {
   const data = await callOrca(conn, 'automation.list', {}, schedules)
@@ -177,7 +177,7 @@ export async function changeAutomation(conn: OrcaConnection, e: Edit): Promise<A
     check(prev)
     if (e.timing.rrule !== prev.rrule && orca.getAutomationScheduleInputError(e.timing.rrule))
       return { page: 'automations', items, invalidRule: true }
-    // 변경한 필드만 보내야 기존 시간대 추적, 시작일, 실행 옵션을 유지한다.
+    // Only changed fields may be sent, to keep the existing time zone tracking, start date and run options.
     const updates = {
       ...Object.fromEntries(Object.entries(e.timing).filter(([k, v]) => prev[k as keyof AutomationTiming] !== v)),
       ...(prev.timezone !== e.timing.timezone ? { timezoneExplicit: true } : {}),

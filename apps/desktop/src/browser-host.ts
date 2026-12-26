@@ -1,5 +1,5 @@
 import { bindTabSwitch } from './tab-switch.js'
-// 브라우저 페이지를 WebContentsView로 띄운다. 공간·한도·주소 판단은 서버의 BrowserService가 한다.
+// Shows browser pages as WebContentsViews. The server's BrowserService decides spaces, limits, and addresses.
 import {
   BROWSER_AGENT_SIZE,
   BROWSER_PERMISSIONS,
@@ -68,68 +68,68 @@ type Page = {
   id: string
   spaceId: string
   owner: 'user' | 'agent'
-  /** 쿠키와 로그인을 두는 곳. 에이전트는 공간마다, 나는 프로필마다 하나다. */
+  /** Where cookies and logins are kept. One per space for agents, one per profile for me. */
   jar: string
   view: WebContentsView
   placed: boolean
-  /** 주소 줄에서 옮긴 뒤 아직 놓이지 않았으면, 놓일 때 초점을 준다. */
+  /** Navigated from the address bar but not placed yet, so give it focus when it is placed. */
   wantsFocus?: boolean
-  /** 저장한 로그인을 되살린 뒤에 열 주소. */
+  /** Address to open after saved logins are restored. */
   next?: string
-  /** 에이전트 페이지가 CDP 명령을 받을 수 있게 되는 때. */
+  /** When the agent page becomes able to take CDP commands. */
   ready?: Promise<void>
-  /** 주소를 열기 전에 먼저 띄운 빈 페이지에 있다. */
+  /** On the blank page shown before opening the address. */
   blank?: true
-  /** 사용자가 마지막으로 누른 시각과, 그 누름으로 새 창을 열었는지. */
+  /** When the user last pressed, and whether that press opened a new window. */
   input: { at: number; popup: boolean }
   emulation: Emulation
-  /** 화면이 알려 준 자리. 흉내 낸 화면은 이 안에서 가운데에 놓는다. */
+  /** Bounds reported by the screen. The emulated screen is centered inside them. */
   area?: Rect
-  /** 영상 등을 창 전체로 보는 중. */
+  /** Showing a video or similar in the full window. */
   full?: true
-  /** 사이트의 너비 맞춤을 켰다. */
+  /** Fit to width is on for the site. */
   fit?: true
-  /** 답을 기다리는 창. 한 번에 하나다. 같은 로그인을 묻는 요청은 한 답을 함께 쓴다. */
+  /** The dialog waiting for an answer. One at a time. Requests for the same login share one answer. */
   ask?: { view: PageAsk; key: string; answer: ((a: AskAnswer) => void)[] }
-  /** 창을 물리친 뒤에는 사용자가 페이지를 다시 만질 때까지 띄우지 않는다. */
+  /** After a dialog is dismissed, show no more until the user touches the page again. */
   quiet?: true
-  /** 앞의 물음이 끝나기를 기다리는 물음들. */
+  /** Questions waiting for the one before them to finish. */
   turns: (() => void)[]
-  /** 문서가 바뀔 때마다 는다. */
+  /** Goes up each time the document changes. */
   doc: number
-  /** 마지막으로 휠로 확대를 바꾼 때. */
+  /** When the wheel last changed the zoom. */
   wheel?: number
-  /** 이어서 보지 않은 시간(분). 컴퓨터가 잠든 동안은 세지 않는다. */
+  /** Minutes in a row not viewed. Time while the computer sleeps does not count. */
   hidden: number
-  /** 이 문서에 글을 적었거나, 이 문서가 보낸 양식의 답이거나, 카메라·마이크를 쓴다. 내리면 잃는다. */
+  /** Text was typed in this document, or it is the response to a submitted form, or it uses the camera or microphone. Unloading would lose it. */
   dirty?: true
-  /** 지금 양식을 보내 옮겨 가는 중. */
+  /** Navigating because a form was just submitted. */
   post?: true
-  /** 소리가 마지막으로 멎은 때. */
+  /** When sound last stopped. */
   quietAt?: number
-  /** 저장한 로그인의 목록을 닫는다. 내 탭에만 있다. */
+  /** Closes the list of saved logins. Only on my tabs. */
   hideLogins?: () => void
-  /** 패스키를 기다리는 요청. 미리보기에는 없다. */
+  /** Requests waiting for a passkey. None on previews. */
   passkeys?: Passkeys
-  /** 다른 기기의 localhost를 여는 프록시가 이 문서를 받지 못한 이유. */
+  /** Why the proxy that opens another device's localhost could not fetch this document. */
   unrouted?: RouteFailure
-  /** 마지막으로 막힌 인증서. */
+  /** The last blocked certificate. */
   cert?: { host: string; fingerprint: string }
 }
-/** 기본 프로필의 쿠키를 두는 곳. 다른 프로필은 뒤에 id가 붙는다. */
+/** Where the default profile's cookies are kept. Other profiles add an id. */
 const ME = 'me'
-/** 워크트리 파일 미리보기. 밖과 끊긴 세션 하나를 함께 쓰고, 문서마다 출처가 달라 저장소는 나뉜다. */
+/** Worktree file previews. They share one session cut off from the outside, and each document has its own origin, so storage is separate. */
 const DOCS = 'docs'
-/** 밖으로 나가지 않는 주소. 뒤의 둘은 크로미엄에 든 PDF 보기와 그 화면의 자원이다. */
+/** Addresses that do not go outside. The last two are Chromium's PDF viewer and the resources of that screen. */
 const DOC_INSIDE =
   /^(data:|blob:|devtools:|chrome-extension:\/\/mhjfbmdgcfjbbpaeojofohoefgiehjai\/|chrome:\/\/(resources|theme)\/)/
-/** 한 번에 넣는 받아쓴 글의 길이. */
+/** Length of dictated text inserted at once. */
 const DICTATION_MAX = 20_000
-/** via: localhost를 다른 기기에서 여는 페이지. 이 컴퓨터의 localhost와 쿠키가 섞이지 않게 기기마다 따로 둔다. */
+/** via: pages that open localhost on another device. Kept apart per device so cookies do not mix with this computer's localhost. */
 const jarOf = (profile?: string, via?: string) =>
   `${ME}${profile ? `-${profile}` : ''}${via ? `${AT}${createHash('sha256').update(via).digest('hex').slice(0, 16)}` : ''}`
 const AT = '-at-'
-/** 기기를 뗀, 프로필의 쿠키를 두는 곳. */
+/** Where the profile's cookies are kept, without the device. */
 const baseOf = (jar: string) => jar.split(AT)[0]!
 const isMine = (jar: string) => jar === ME || jar.startsWith(`${ME}-`)
 type AskAnswer = {
@@ -142,58 +142,58 @@ type AskAnswer = {
 type NewAsk<T = PageAsk> = T extends unknown ? Omit<T, 'id'> : never
 export type Rect = { x: number; y: number; width: number; height: number }
 
-/** 묻지 않고 허용하는 것. 사용자가 누른 동작에서만 쓸 수 있고 정보를 내주지 않는다. */
+/** Allowed without asking. Usable only from a user action and gives out no information. */
 const SAFE_PERMISSIONS = new Set([
   'clipboard-sanitized-write',
   'pointerLock',
   'fullscreen',
-  // 다른 사이트에 든 창이 자기 쿠키를 쓰는 것(소셜 로그인)과, 저장한 것을 지우지 않게 하는 것. orca와 같다.
+  // Embedded frames of other sites using their own cookies (social login), and keeping stored data from being cleared. Same as orca.
   'storage-access',
   'persistent-storage',
 ])
-/** 사용자가 스스로 멈춘 이동(새 이동으로 바뀜 포함). 오류가 아니다. */
+/** Navigation the user stopped (including being replaced by a new one). Not an error. */
 const ERR_ABORTED = -3
 
-/** 누른 뒤 이 시간 안에만 새 창과 다른 앱을 열 수 있다. 로그인 팝업은 서버 답을 기다렸다 열기도 한다. */
+/** New windows and other apps can open only within this time after a press. Login popups sometimes wait for a server reply before opening. */
 const GESTURE_MS = 5000
 
-/** 에이전트가 쓰는 동안 사용자에게 물을 권한. 알림처럼 그 밖의 것은 묻지 않고 거절한다. */
+/** Permissions to ask the user about while an agent uses the page. Others, such as notifications, are denied without asking. */
 const AGENT_ASKS = new Set(['camera', 'microphone', 'geolocation', 'clipboard-read'])
 const CLOSE_READ_MS = 300
-/** 보안 키의 계정을 고르기를 기다리는 시간(orca와 같다). */
+/** How long to wait for an account to be chosen on a security key (same as orca). */
 const ACCOUNT_MS = 60_000
-/** 저장할 때 멈춘 탭이 다른 로그인까지 막지 않게 한다. */
+/** Keeps a frozen tab from blocking the other logins when saving. */
 const SAVE_READ_MS = 1000
 
-/** 휠을 한 번 굴리면 여러 번 온다. 이 간격마다 한 단계만 바꾼다. */
+/** One turn of the wheel sends several events. Change only one step per this interval. */
 const WHEEL_MS = 80
-/** 사이트 아이콘. 크거나 늦으면 받지 않는다. */
+/** Site icon. Not downloaded if large or slow. */
 const ICON_MAX = 256 * 1024
 const ICON_MS = 5000
 const ICONS_KEPT = 200
 
 const isPermission = (k: string): k is BrowserPermission => (BROWSER_PERMISSIONS as readonly string[]).includes(k)
-/** Electron이 다르게 부르는 이름. */
+/** Names that Electron calls differently. */
 const SAME_AS: Record<string, BrowserPermission> = {
   midiSysex: 'midi',
   'local-network-access': 'local-network',
   'loopback-network': 'local-network',
 }
 
-/** 요청한 장치(video·audio)를 우리 이름으로. 모르는 것이 섞이면 그대로 두어 거절되게 한다. */
+/** Requested devices (video, audio) in our names. Anything unknown is left as is so the request is denied. */
 const mediaKinds = (types: readonly string[] | undefined) =>
   (types ?? []).map((t) => (t === 'video' ? 'camera' : t === 'audio' ? 'microphone' : t))
 
-/** 인터넷에서 받았다는 표시. 있어야 받은 앱을 열 때 macOS가 검사한다. Electron은 스스로 남기지 않는다. */
+/** Mark that the file came from the internet. macOS checks a downloaded app on opening only if it is there. Electron does not leave it by itself. */
 function markDownloaded(path: string): void {
   if (process.platform !== 'darwin') return
   const value = `0081;${Math.floor(Date.now() / 1000).toString(16)};Pitter;`
   execFile('/usr/bin/xattr', ['-w', 'com.apple.quarantine', value, path], (e) => {
-    if (e) console.error('[pitter] 받은 파일에 격리 표시를 남기지 못했다')
+    if (e) console.error('[pitter] Could not mark the downloaded file as quarantined')
   })
 }
 
-/** 고른 요소의 그림에 함께 담는 둘레(CSS px). */
+/** Margin captured around the picked element (CSS px). */
 const SHOT_PAD = 8
 const isCopy = (k: Electron.Input) =>
   k.code === 'KeyC' &&
@@ -205,12 +205,12 @@ const NOTHING_TO_COPY = `(() => {
   if (e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT|CANVAS|IFRAME|EMBED|OBJECT)$/.test(e.tagName))) return false
   return String(getSelection()) === ''
 })()`
-/** 화면이 다시 그려지기를 기다리는 한도. 지나면 옛 화면이 찍힐 수 있으므로 찍지 않는다. */
+/** Limit for waiting until the screen is repainted. Past it an old screen could be captured, so nothing is captured. */
 const REPAINT_MS = 3000
-/** 페이지의 코드와 섞이지 않는 실행 환경 번호. */
+/** Id of an execution world that does not mix with the page's code. */
 const SHOT_WORLD = 901
 
-/** 방금 끈 강조 표시가 그림에 남지 않게, 화면이 몇 번 새로 그려질 때까지 기다린다. 한도 안에 그려지지 않으면 false. */
+/** Waits until the screen has repainted a few times so the highlight just turned off is not in the image. false if not painted within the limit. */
 async function repainted(wc: WebContents): Promise<boolean> {
   const code = 'new Promise((r) => { let n = 4; const f = () => (--n ? requestAnimationFrame(f) : r()); f() })'
   let limit: NodeJS.Timeout | undefined
@@ -225,44 +225,44 @@ async function repainted(wc: WebContents): Promise<boolean> {
   return done
 }
 
-/** 확장 프로그램이 보고 바꿀 수 있는 요청. */
+/** Requests that extensions can see and change. */
 const WEB_REQUESTS = ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']
 
 export type DesktopBrowserHost = BrowserHost & {
-  /** 내 페이지를 Pitter 창의 자리에 놓는다. null이면 뗀다. */
+  /** Places my page in the bounds in the Pitter window. null detaches it. */
   place(pageId: unknown, bounds: unknown): void
-  /** 페이지의 지금 화면(data URL). 메뉴가 겹친 내 페이지와, 보기만 하는 에이전트 페이지에 쓴다. */
+  /** The page's current screen (data URL). Used for my pages covered by a menu, and for view-only agent pages. */
   capture(pageId: unknown): Promise<string>
-  /** 놓인 페이지에서 고른 입력 칸에 받아쓴 글을 넣는다. */
+  /** Inserts dictated text into the focused input of the placed page. */
   insertText(pageId: unknown, text: unknown): Promise<boolean>
-  /** 화면이 저장한 비밀번호를 다룬다. 이 앱의 창에서 온 것만 넘긴다. */
+  /** The screen manages saved passwords. Only requests from this app's windows are passed on. */
   passwords(act: unknown): Promise<unknown>
-  /** 화면이 확장 프로그램을 다룬다. 이 앱의 창에서 온 것만 넘긴다. */
+  /** The screen manages extensions. Only requests from this app's windows are passed on. */
   extensions(act: unknown, screen: WebContents): Promise<unknown>
-  /** 앱의 창이 새로 만들어졌다. */
+  /** A new app window was created. */
   windowMade(w: BrowserWindow): void
-  /** 놓은 페이지를 모두 뗀다. 페이지는 계속 산다. */
+  /** Detaches all placed pages. The pages stay alive. */
   detachAll(): void
-  /** 1분이 지난 것으로 치고, 오래 보지 않은 탭을 내린다. */
+  /** Acts as if one minute passed and unloads tabs not viewed for long. */
   tick(minutes?: number): Promise<void>
-  /** 끄기 전에 내 로그인을 저장한다. */
+  /** Saves my logins before quitting. */
   flush(): Promise<void>
 }
 
-/** 붙인 개발자 도구를 가리키는 자리 이름. 페이지의 자리와 같은 길로 온다. */
+/** Bounds name for docked developer tools. Comes the same way as page bounds. */
 const DEVTOOLS = 'devtools:'
-/** 확장이 페이지 옆에 연 칸. */
+/** Panel an extension opened beside the page. */
 const PANEL = 'panel:'
 
-/** 화면에 알리는 받은 파일의 최대 수와, 받는 동안 알리는 간격. */
+/** Most downloads reported to the screen, and the interval between reports while downloading. */
 const MAX_DOWNLOADS = 50
 const PROGRESS_MS = 300
-/** 찾은 수를 기다리는 한도. */
+/** Limit for waiting for the match count. */
 const FIND_MS = 3000
 
-/** 인증서를 믿고 열 수 있는 곳은 이 컴퓨터뿐이다(orca와 같다). */
+/** Certificates can be trusted and opened only for this computer (same as orca). */
 const isLoopback = isLoopbackHost
-/** 프록시가 CONNECT를 잇지 못했다(ERR_TUNNEL_CONNECTION_FAILED). */
+/** The proxy could not connect the CONNECT (ERR_TUNNEL_CONNECTION_FAILED). */
 const TUNNEL_FAILED = -111
 const ROUTE_ERRORS: Record<RouteFailure, { code: number; text: string }> = {
   refused: { code: -102, text: 'ERR_CONNECTION_REFUSED' },
@@ -272,60 +272,60 @@ const ROUTE_ERRORS: Record<RouteFailure, { code: number; text: string }> = {
 
 export function createBrowserHost(opts: {
   window: () => BrowserWindow | undefined
-  /** 놓은 페이지에 초점이 들어갔다. spaceId는 에이전트 공간의 페이지일 때만 준다. */
+  /** Focus entered the placed page. spaceId is given only for a page of an agent space. */
   focused: (pageId: string, spaceId?: string) => void
-  /** 에이전트 공간의 다운로드를 받는 폴더. 공간을 닫을 때 지운다. */
+  /** Folder for downloads of agent spaces. Deleted when the space closes. */
   downloadsDir: string
   ko: () => boolean
-  /** 내 로그인을 암호화해 두는 파일. cipher가 없으면 저장하지 않는다. */
-  /** 페이지를 보며 누른 단축키 가운데 Pitter 화면이 받을 것. */
+  /** File where my logins are stored encrypted. Not saved without cipher. */
+  /** Shortcuts pressed while viewing a page that the Pitter screen should take. */
   command: (key: 'find' | 'address' | 'history' | 'pick' | 'copy') => void
-  /** 링크 위에 마우스를 올렸다. 벗어나면 빈 글이다. */
+  /** The mouse moved over a link. Empty string when it leaves. */
   hover: (pageId: string, url: string) => void
   search: () => BrowserSearch
-  /** 내 탭의 페이지에 붙는 프리로드 파일. */
+  /** Preload file attached to pages of my tabs. */
   preload: string
-  /** 패스키를 기다리는지 알리는 프리로드 파일. 에이전트 페이지에도 붙는다. */
+  /** Preload file that reports whether a passkey is awaited. Attached to agent pages too. */
   passkeyPreload: string
-  /** macOS가 이 앱에 카메라나 마이크를 허락했는지 보고, 처음이면 묻는다. */
+  /** Checks whether macOS allowed this app the camera or microphone, and asks the first time. */
   systemMedia: { has(kind: string): boolean; ask(kind: string): Promise<boolean> }
   loginFile: string
   cipher: Cipher | undefined
-  /** 저장한 비밀번호를 두는 파일. 다른 프로필은 뒤에 id가 붙는다. */
+  /** File where saved passwords are kept. Other profiles add an id. */
   passwordFile: string
   owner: Owner
-  /** 저장할지 묻는 로그인이 바뀌었다. */
+  /** The login asked about saving has changed. */
   passwordOffers: (all: PasswordOffer[]) => void
   passwordUnfilled: (pageId: string) => void
   extensions: {
-    /** 묶음과 프리로드가 있는 폴더, 목록과 자료를 두는 폴더. */
+    /** Folder with the bundle and preloads, and folder for the list and data. */
     files: string
     dir: string
     quiet: boolean
-    /** 확장을 가져올 다른 브라우저의 자료가 있는 홈 폴더. */
+    /** Home folder with the data of other browsers to import extensions from. */
     home: string
-    /** 확장이 이 탭을 앞으로 가져오라고 한다. */
+    /** The extension asks to bring this tab to the front. */
     show: (pageId: string) => void
   }
 }): DesktopBrowserHost {
   const pages = new Map<string, Page>()
-  /** 사용자가 이 맥에서 조작하려고 가져온 에이전트 공간. 원격 조작은 들어가지 않는다. */
+  /** Agent spaces the user took over to control on this Mac. Remote control is not included. */
   const taken = new Set<string>()
-  /** 폰에 빌려준 내 페이지와, 그 전에 소리를 껐는지. */
+  /** My pages lent to the phone, and whether they were muted before. */
   const lent = new Map<string, boolean>()
-  /** 투명 창에 두는 페이지: 에이전트 페이지와 빌려준 내 페이지. */
+  /** Pages kept in the transparent window: agent pages and my lent pages. */
   const staged = (p: Page) => p.owner === 'agent' || lent.has(p.id)
-  /** 원격 화면이나 UI 검사에 맞춘 크기. 공간이나 페이지마다 하나다. 없으면 BROWSER_AGENT_SIZE다. */
+  /** Size matched to a remote screen or a UI check. One per space or page. BROWSER_AGENT_SIZE if absent. */
   const sizes = new Map<string, { width: number; height: number }>()
   const byUser = (p: Page) => p.owner === 'user' || taken.has(p.spaceId)
-  /** 공간마다 연 적이 있는 출처. localStorage를 옮길 때 쓴다. */
+  /** Origins ever opened, per space. Used when moving localStorage. */
   const origins = new Map<string, Set<string>>()
   const visited = (spaceId: string) => {
     let all = origins.get(spaceId)
     if (!all) origins.set(spaceId, (all = new Set()))
     return all
   }
-  /** 메모리에서 내린 탭의 앞뒤 기록. 다시 볼 때 되살린다. */
+  /** Back and forward history of tabs unloaded from memory. Restored when viewed again. */
   const naps = new Map<string, { index: number; entries: Electron.NavigationEntry[] }>()
   const docks = createDevToolsDocks({
     changed: (pageId, open) => pages.has(pageId) && events?.state(pageId, { devtools: open }),
@@ -338,7 +338,7 @@ export function createBrowserHost(opts: {
   const sessions = new Map<string, { ses: Session; items: Set<DownloadItem> }>()
   let events: BrowserHostEvents | undefined
   let stage: BrowserWindow | undefined
-  /** 내 탭에서 받은 파일. 먼저 받은 것이 앞이다. */
+  /** Files downloaded in my tabs. Oldest first. */
   const downloads = new Map<string, { view: BrowserDownload; item: DownloadItem; path: string }>()
   let downloadSeq = 0
   let progress: NodeJS.Timeout | undefined
@@ -348,7 +348,7 @@ export function createBrowserHost(opts: {
     progress = undefined
     events?.downloads([...downloads.values()].map((d) => ({ ...d.view })))
   }
-  /** 사용자가 믿기로 한 이 컴퓨터의 인증서. 앱을 끄면 잊는다. */
+  /** Certificates of this computer the user chose to trust. Forgotten when the app quits. */
   const trusted = new Set<string>()
   app.on('certificate-error', (e, wc, url, _error, cert, done) => {
     const p = pageOf(wc)
@@ -361,14 +361,14 @@ export function createBrowserHost(opts: {
     p.cert = { host, fingerprint: cert.fingerprint }
   })
 
-  // Electron은 정하지 않으면 첫 인증서를 자동으로 낸다. 어느 페이지에도 내 인증서를 내지 않는다.
+  // Unless told otherwise, Electron sends the first certificate automatically. Never send my certificate to any page.
   app.on('select-client-certificate', (e, wc, _url, _list, done) => {
     if (!pageOf(wc)) return
     e.preventDefault()
     done()
   })
 
-  // 비밀번호를 묻는 사이트(HTTP 인증). 답하지 않으면 Electron이 요청을 취소한다.
+  // Sites that ask for a password (HTTP auth). If unanswered, Electron cancels the request.
   app.on('login', (e, wc, details, auth, done) => {
     const p = pageOf(wc)
     const route = p && routes.get(p.jar)
@@ -381,7 +381,7 @@ export function createBrowserHost(opts: {
     }
     const from = origin(details.url)
     if (auth.isProxy || !p || !wc || !(p.owner === 'user' || (byUser(p) && p.placed)) || !/^https?:/.test(from)) return
-    // 페이지에 든 다른 사이트의 그림이 비밀번호를 묻지 못하게 한다.
+    // Keeps images of other sites embedded in the page from asking for a password.
     if (!details.isRequestForNavigation && from !== origin(wc.getURL())) return
     const asked = openAsk(
       p,
@@ -392,7 +392,7 @@ export function createBrowserHost(opts: {
     if (asked) e.preventDefault()
   })
 
-  /** 페이지의 창을 띄운다. 이미 다른 것을 묻고 있거나 물리친 뒤면 띄우지 않고 false를 준다. */
+  /** Shows the page's dialog. If something else is being asked or it was dismissed, does not show it and returns false. */
   const openAsk = (p: Page, view: NewAsk, answer: (a: AskAnswer) => void, key = ''): boolean => {
     if (p.ask && key && p.ask.key === key) {
       p.ask.answer.push(answer)
@@ -411,9 +411,9 @@ export function createBrowserHost(opts: {
     for (const f of ask.answer) f(a)
     for (const next of p.turns.splice(0)) next()
   }
-  /** alert, confirm, prompt. Electron의 창은 앱 전체를 막고 prompt를 받지 않으므로 페이지 위에 직접 띄운다. */
+  /** alert, confirm, prompt. Electron's dialogs block the whole app and do not support prompt, so they are shown over the page. */
   const takeDialogs = (p: Page) => {
-    // 공개된 이벤트가 아니다. Electron을 올릴 때 시험이 확인한다.
+    // Not a public event. A test checks it when Electron is upgraded.
     const wc = p.view.webContents as unknown as NodeJS.EventEmitter
     wc.removeAllListeners('-run-dialog')
     wc.on(
@@ -427,7 +427,7 @@ export function createBrowserHost(opts: {
         },
         done: (ok: boolean, text: string) => void,
       ) => {
-        // 페이지에 든 다른 사이트가 이 사이트인 척하지 못하게, 물은 프레임을 밝힌다.
+        // State which frame asked, so another site embedded in the page cannot pose as this site.
         const from = info.frame?.origin ?? origin(p.view.webContents.getURL())
         const { messageText: text } = info
         const kind = info.dialogType === 'confirm' || info.dialogType === 'prompt' ? info.dialogType : 'alert'
@@ -455,13 +455,13 @@ export function createBrowserHost(opts: {
     const wc = pages.get(pageId)?.view.webContents
     return wc && !wc.isDestroyed() ? wc : undefined
   }
-  /** Pitter 화면이 놓을 수 있는 것은 내 페이지와, 내가 가져온 공간의 페이지뿐이다. */
+  /** The Pitter screen can place only my pages and pages of spaces I took over. */
   const placeable = (pageId: unknown) => {
     const p = typeof pageId === 'string' ? pages.get(pageId) : undefined
     return p && byUser(p) && !lent.has(p.id) && !p.view.webContents.isDestroyed() ? p : undefined
   }
 
-  /** 에이전트 페이지를 붙이는 투명 창. 표시하지 않은 창에서는 화면 전송이 되지 않는다(0단계). */
+  /** Transparent window that holds agent pages. A window that is not shown does not send frames (stage 0). */
   const agentStage = (): BrowserWindow => {
     if (stage && !stage.isDestroyed()) {
       if (!stage.isVisible()) stage.showInactive()
@@ -475,7 +475,7 @@ export function createBrowserHost(opts: {
       skipTaskbar: true,
       hasShadow: false,
       title: 'Pitter browser',
-      // 원격 화면이 이 맥의 화면보다 길 수 있다.
+      // A remote screen can be taller than this Mac's screen.
       enableLargerThanScreen: true,
     })
     stage.setOpacity(0)
@@ -492,7 +492,7 @@ export function createBrowserHost(opts: {
     p.hideLogins?.()
     const w = opts.window()
     if (w && !w.isDestroyed()) {
-      // 페이지가 받던 입력은 Pitter 화면(대화상자의 입력 칸 등)이 이어받는다.
+      // The Pitter screen (a dialog's input, for example) takes over the input the page was receiving.
       const wc = p.view.webContents
       const focused = !wc.isDestroyed() && wc.isFocused()
       w.contentView.removeChildView(p.view)
@@ -500,30 +500,30 @@ export function createBrowserHost(opts: {
     }
     if (staged(p) && pages.has(p.id)) toStage(p)
   }
-  /** 투명 창에 있는 페이지의 크기를 맞춘다. 창 밖으로 나간 부분은 그려지지 않으므로 창도 맞춘다. */
+  /** Sets the size of a page in the transparent window. Parts outside the window are not painted, so the window is resized too. */
   const fit = (p: Page) => {
     const size = sizes.get(p.id) ?? (p.owner === 'agent' ? sizes.get(p.spaceId) : undefined) ?? BROWSER_AGENT_SIZE
     const all = [BROWSER_AGENT_SIZE, ...sizes.values()]
     agentStage().setContentSize(Math.max(...all.map((s) => s.width)), Math.max(...all.map((s) => s.height)))
     p.view.setBounds({ x: 0, y: 0, ...size })
   }
-  /** 페이지를 투명 창에 둔다. */
+  /** Puts a page in the transparent window. */
   const toStage = (p: Page) => {
     p.view.setBorderRadius(0)
     fit(p)
     agentStage().contentView.addChildView(p.view)
   }
 
-  /** 투명 창에서 뺀다. 남은 페이지가 없으면 창도 감춘다. */
+  /** Removes it from the transparent window. Hides the window when no page is left. */
   const offStage = (p: Page) => {
     if (!stage || stage.isDestroyed()) return
     stage.contentView.removeChildView(p.view)
-    // 없애지 않고 감췄다가 다시 쓴다. 페이지를 닫는 중에 창을 없애면 드물게 Chromium의 검사에 걸려 앱이 죽는다.
+    // Hide and reuse it instead of destroying it. Destroying the window while a page closes can rarely hit a Chromium check and crash the app.
     if (![...pages.values()].some((x) => x !== p && staged(x))) stage.hide()
   }
 
-  /** 목록에서 빼고 자리를 치운다. */
-  /** 없앤 페이지인지 돌려준다. 재웠다 바로 다시 열면 같은 id의 새 페이지가 있으므로 id만 보지 않는다. */
+  /** Removes it from the list and clears its place. */
+  /** Returns whether this page was destroyed. After sleeping and reopening quickly there is a new page with the same id, so the id alone is not enough. */
   const forget = (p: Page): boolean => {
     if (pages.get(p.id) !== p) return false
     settle(p, { ok: false })
@@ -541,9 +541,9 @@ export function createBrowserHost(opts: {
   const origin = (url: string) => URL.parse(url)?.origin ?? ''
   const recent = (p: Page) => Date.now() - p.input.at < GESTURE_MS
 
-  /** 사용자가 보고 답할 수 있는 페이지. 권한과 다른 앱 열기는 이 컴퓨터의 것이라 폰에 묻지 않고 거절한다. */
+  /** A page the user can see and answer. Permissions and opening other apps belong to this computer, so they are denied without asking the phone. */
   const seen = (p: Page) => p.placed || lent.has(p.id)
-  /** 페이지 위에 묻고 답을 기다린다. 다른 것을 묻는 중이면 차례를 기다리고, 그사이 문서가 바뀌면 묻지 않는다. */
+  /** Asks over the page and waits for the answer. Waits its turn if something else is being asked, and does not ask if the document changes meanwhile. */
   const askOver = async (p: Page, view: NewAsk): Promise<AskAnswer> => {
     const { doc } = p
     while (p.ask) await new Promise<void>((r) => p.turns.push(r))
@@ -552,8 +552,8 @@ export function createBrowserHost(opts: {
   }
 
   /**
-   * 권한은 페이지가 보이는 동안에만 묻고 사이트와 종류마다 기억한다.
-   * 내 탭의 답은 서비스가 저장하고, 에이전트 공간의 답은 앱을 끌 때까지만 여기에 둔다.
+   * Permissions are asked only while the page is visible and remembered per site and kind.
+   * The service stores answers for my tabs. Answers for agent spaces are kept here only until the app quits.
    */
   const spaceAnswers = new Map<string, boolean>()
   const answered = (spaceId: string, from: string, kind: string) =>
@@ -569,13 +569,13 @@ export function createBrowserHost(opts: {
     if (!kinds.every(isPermission) || kinds.some((k) => answered(p.spaceId, from, k) === false)) return false
     const open = kinds.filter((k) => answered(p.spaceId, from, k) === undefined)
     if (open.length === 0) return true
-    // 같은 질문이 겹치면 먼저 띄운 답을 함께 쓴다.
+    // When the same question overlaps, share the answer to the first one shown.
     const key = keyOf(p.spaceId, from, open.join('+'))
     let pending = asking.get(key)
     if (!pending) {
       pending = askOver(p, { kind: 'permission', from, what: open })
         .then(({ ok, always }) => {
-          // 닫기만 한 것은 기억하지 않아 다음에 다시 묻는다.
+          // Just closing it is not remembered, so it is asked again next time.
           if (ok || always) remember(p.spaceId, from, open, ok)
           return ok
         })
@@ -585,14 +585,14 @@ export function createBrowserHost(opts: {
     return pending
   }
 
-  /** 사이트에 허락해도 macOS가 이 앱을 막으면 쓸 수 없다. */
+  /** Even if allowed for the site, it cannot be used if macOS blocks this app. */
   const bySystem = async (kinds: string[]) => {
     for (const k of kinds) if (!(await opts.systemMedia.ask(k))) return false
     return true
   }
   const askMedia = async (p: Page, kinds: string[], from: string) => (await ask(p, kinds, from)) && bySystem(kinds)
 
-  /** 에이전트가 쓰는 페이지의 요청. 공간을 멈추고 승인 카드로 묻는다. 답하지 않은 것은 기억하지 않는다. */
+  /** A request from a page an agent is using. Pauses the space and asks with an approval card. Unanswered ones are not remembered. */
   const askForAgent = async (p: Page, kinds: string[], from: string): Promise<boolean> => {
     const site = URL.parse(from)?.host
     if (!kinds.length || !site || !kinds.every((k) => AGENT_ASKS.has(k))) return false
@@ -604,7 +604,7 @@ export function createBrowserHost(opts: {
     return ok === true
   }
 
-  /** 다른 앱 열기는 사용자가 고르면 앱마다 기억한다. 사용자가 누른 뒤에만, 한 번에 하나만 묻는다. */
+  /** Opening other apps is remembered per app once the user chooses. Asked only after a user press, and only one at a time. */
   let askingApp = false
   const askApp = async (p: Page, from: string, target: string | undefined): Promise<boolean> => {
     const scheme = target && URL.parse(target)?.protocol
@@ -627,7 +627,7 @@ export function createBrowserHost(opts: {
     }
   }
 
-  /** 보안 키에 든 계정이 여럿이면 고르게 한다. 고르지 않으면 요청을 취소한다. */
+  /** When a security key holds several accounts, lets the user choose. If none is chosen, cancels the request. */
   const askAccount = async (d: Electron.SelectWebauthnAccountDetails): Promise<string | null> => {
     if (d.accounts.length <= 1) return d.accounts[0]?.credentialId ?? null
     const p = pageOf((d.frame && webContents.fromFrame(d.frame)) ?? null)
@@ -648,7 +648,7 @@ export function createBrowserHost(opts: {
   }
   const dropAccounts = (p: Page) => p.ask?.view.kind === 'account' && settle(p, { ok: false })
 
-  /** 앱 이름을 뺀 Electron의 값. */
+  /** Electron's value without the app name. */
   const agent = withoutApp(app.userAgentFallback)
   const mode = () => events?.identity() ?? 'native'
   const docSession = (): Session => {
@@ -657,9 +657,9 @@ export function createBrowserHost(opts: {
     const ses = session.fromPartition('pitter-docs')
     sessions.set(DOCS, { ses, items: new Set() })
     ses.setUserAgent(baseAgent(agent, mode()))
-    // 요청 없이 이어 보기만 하는 것(preconnect)과 WebRTC의 TCP도 아무도 듣지 않는 곳으로 보낸다.
+    // Also send connections opened ahead without a request (preconnect) and WebRTC TCP to a place where nobody listens.
     void ses.setProxy({ mode: 'fixed_servers', proxyRules: '127.0.0.1:9', proxyBypassRules: '<-loopback>' })
-    // 문서가 읽은 파일을 밖으로 보내지 못하게, 모두 막은 뒤에 파일을 읽는 길을 연다.
+    // Block everything first and then open the way to read files, so a document cannot send out the files it read.
     ses.webRequest.onBeforeRequest((d, done) => {
       const ours = d.url.startsWith(`${DOC_SCHEME}://`)
       if (ours && d.resourceType === 'mainFrame') {
@@ -683,8 +683,8 @@ export function createBrowserHost(opts: {
     const known = sessions.get(spaceId)
     if (known) return known.ses
     if (spaceId === DOCS) return docSession()
-    // `persist:`가 없으면 메모리에만 둔다. 내 로그인은 login이 암호화해 따로 저장한다(설계 7.4절).
-    // 확장 프로그램을 켠 프로필만 디스크에 둔다. Electron은 메모리 세션에서 확장을 돌리지 못한다.
+    // Without `persist:` it stays in memory only. login encrypts and stores my logins separately (design section 7.4).
+    // Only profiles with extensions on are kept on disk. Electron does not run extensions in a memory session.
     const profile = profileOf(spaceId)
     const partition = profile && ext.partitionOf(profile)
     const ses = session.fromPartition(partition ?? `pitter-browser-${spaceId}`)
@@ -749,7 +749,7 @@ export function createBrowserHost(opts: {
     ses.on('will-download', (_e, item) => {
       const dir = owner === 'user' ? app.getPath('downloads') : join(opts.downloadsDir, spaceId)
       mkdirSync(dir, { recursive: true })
-      // 확장의 처리기가 먼저 불려 이름이나 자리를 정해 둔다. 자리는 사용자가 저장 창에서 고른 것이다.
+      // The extension's handler runs first and sets the name and location. The location is the one the user chose in the save dialog.
       const at = ext.placeOf(item)
       const path = at && 'path' in at ? at.path : freePath(dir, at?.name ?? item.getFilename(), names)
       names.add(path)
@@ -803,11 +803,11 @@ export function createBrowserHost(opts: {
   }
 
   /**
-   * localhost로 가는 요청만 그 기기로 보내고, 나머지는 이 컴퓨터에서 바로 나간다.
-   * 뒤의 `<-loopback>`이 `*`에서 loopback과 링크 로컬을 도로 빼고, 끝의 둘이 링크 로컬을 되돌린다(orca와 같다).
+   * Only requests to localhost go to that device; the rest leave directly from this computer.
+   * `<-loopback>` takes loopback and link-local back out of `*`, and the last two restore link-local (same as orca).
    */
   const takeRoute = async (ses: Session, via: string): Promise<RouteProxy> => {
-    if (!events) throw new Error('아직 이어지지 않았다.')
+    if (!events) throw new Error('Not connected yet.')
     const route = await events.route(via)
     await ses.setProxy({
       mode: 'fixed_servers',
@@ -817,7 +817,7 @@ export function createBrowserHost(opts: {
     await ses.closeAllConnections()
     await signIn(ses, route)
     proxies.set(ses, route)
-    // 프록시가 스스로 낸 실패는 페이지에 답이 아니라 끊긴 요청으로 보인다.
+    // A failure raised by the proxy itself reaches the page as a dropped request, not a response.
     ses.webRequest.onHeadersReceived((d, done) => {
       const failed = Object.entries(d.responseHeaders ?? {}).find(([k]) => k.toLowerCase() === ROUTE_HEADER)
       const p = failed && d.resourceType === 'mainFrame' && pageOf(d.webContents ?? null)
@@ -826,7 +826,7 @@ export function createBrowserHost(opts: {
     })
     return route
   }
-  /** 프록시의 비밀번호를 세션에 넣는다. 프록시를 거치지 않으면 다른 답이 와서 실패한다. */
+  /** Puts the proxy password into the session. If the request does not go through the proxy, a different response comes and this fails. */
   const signIn = (ses: Session, route: RouteProxy) =>
     new Promise<void>((resolve, reject) => {
       const req = net.request({ url: `http://127.0.0.1:${route.port}/`, session: ses })
@@ -834,25 +834,25 @@ export function createBrowserHost(opts: {
       req.on('response', (r) => {
         r.on('data', () => {})
         if (r.statusCode === 204) resolve()
-        else reject(new Error(`기기로 가는 길을 열지 못했다: ${r.statusCode}`))
+        else reject(new Error(`Could not open the route to the device: ${r.statusCode}`))
       })
       req.on('error', reject)
       req.end()
     })
   const isRoute = (auth: { isProxy: boolean; host: string; port: number }, route: RouteProxy | undefined) =>
     auth.isProxy && auth.host === '127.0.0.1' && auth.port === route?.port
-  /** 쿠키를 두는 곳마다, localhost를 여는 기기. */
+  /** For each place cookies are kept, the device whose localhost it opens. */
   const vias = new Map<string, string>()
   const routes = new Map<string, Promise<RouteProxy>>()
   const proxies = new WeakMap<Session, RouteProxy>()
-  /** 페이지를 열지 못한 것이 다른 기기로 가는 길 때문이면 그 이유. */
+  /** If the page could not open because of the route to another device, the reason. */
   const unrouted = (p: Page, code: number): RouteFailure | undefined => {
     const why = p.unrouted
     delete p.unrouted
     const route = proxies.get(p.view.webContents.session)
     return route && code === TUNNEL_FAILED ? (route.failed() ?? 'refused') : why
   }
-  /** 프로필 하나가 쓰는 곳 모두: 이 컴퓨터의 것과, 기기마다 따로 둔 것. */
+  /** Every place one profile uses: this computer's, and the separate one for each device. */
   const jarsOf = (profile?: string): string[] => {
     const base = jarOf(profile)
     const file = `${basename(loginFile(base))}${AT}`
@@ -870,14 +870,14 @@ export function createBrowserHost(opts: {
     return [base, ...new Set(others)]
   }
 
-  /** 내 로그인을 둔 곳마다 파일 하나. 기본 프로필은 'me'다. */
+  /** One file per place my logins are kept. The default profile is 'me'. */
   const logins = new Map<string, LoginStore & { storage: Login['storage'] }>()
   const states = new Map<string, 'locked' | 'off'>()
-  /** 내 탭 하나의 localStorage를 적어 둔다. 제때 답하지 않으면 앞서 적은 값을 그대로 둔다. */
+  /** Records the localStorage of one of my tabs. If it does not answer in time, the earlier value is kept. */
   const note = async (p: Page, limitMs: number) => {
     const wc = p.view.webContents
     const from = wc.isDestroyed() || p.jar === DOCS ? '' : origin(wc.getURL())
-    // 읽는 중인 페이지에 시키면 다 읽을 때까지 미뤄지고, 그대로 앱을 끄면 끝나지 않는다.
+    // Asked of a page that is loading, this waits until loading ends, and quitting the app then would never finish.
     if (!/^https?:/.test(from) || wc.isLoadingMainFrame()) return
     let limit: NodeJS.Timeout | undefined
     const raw: unknown = await Promise.race([
@@ -885,11 +885,11 @@ export function createBrowserHost(opts: {
       new Promise((r) => (limit = setTimeout(() => r(undefined), limitMs))),
     ])
     clearTimeout(limit)
-    // 읽는 사이 옮겨 갔으면 다른 사이트의 것이다.
+    // If it navigated while reading, the value belongs to another site.
     if (raw !== undefined && !wc.isDestroyed() && origin(wc.getURL()) === from)
       loginOf(p.jar).storage[from] = entriesOf(raw)
   }
-  /** 저장할 로그인이 바뀌었을 수 있다. 에이전트 공간과 미리보기는 저장하지 않는다. */
+  /** Logins to save may have changed. Agent spaces and previews are not saved. */
   const touch = (p: Page) => {
     if (p.owner === 'user' && p.jar !== DOCS) loginOf(p.jar).touch()
   }
@@ -907,7 +907,7 @@ export function createBrowserHost(opts: {
       restore: async (saved) => {
         made.storage = mergeStorage(saved.storage, made.storage)
         for (const o of Object.keys(saved.storage)) visited(jar).add(o)
-        // 먼저 열어 쓰던 것이 있으면 그것이 새 것이다.
+        // If one was opened and used first, that one is newer.
         await Promise.all([writeCookies(ses(), saved.cookies, true), writeStorage(ses(), saved.storage, true)])
       },
       state: (s) => {
@@ -930,23 +930,23 @@ export function createBrowserHost(opts: {
     file: (jar) => fileOf(opts.passwordFile, jar),
     prefsFile: `${opts.passwordFile}.json`,
     owner: opts.owner,
-    // id는 파일 이름이 된다.
+    // The id becomes a file name.
     jarOf: (profile) => (profile === DEFAULT_PROFILE ? ME : /^[\w-]+$/.test(profile) ? jarOf(profile) : undefined),
     offers: opts.passwordOffers,
     unfilled: opts.passwordUnfilled,
   })
 
-  /** 쿠키를 두는 곳을 쓰는 프로필. 다른 기기로 이어지는 것, 미리보기, 에이전트의 것은 없다. */
+  /** The profile that uses a cookie store. None for those connected to another device, previews, and agents. */
   const profileOf = (jar: string): string | undefined =>
     !isMine(jar) || jar.includes(AT) ? undefined : jar === ME ? DEFAULT_PROFILE : jar.slice(ME.length + 1)
   const jarBy = (profile: string) => jarOf(profile === DEFAULT_PROFILE ? undefined : profile)
   /**
-   * 확장을 켜거나 끄면 세션이 디스크의 것과 메모리의 것 사이에서 바뀐다. 로그인은 옮기고 탭은 재운다.
-   * 보던 탭은 화면이 바로 깨우고, 나머지는 볼 때 앞뒤 기록까지 되살아난다.
+   * Turning extensions on or off switches the session between disk and memory. Logins are moved and tabs are put to sleep.
+   * The screen wakes the tab being viewed right away; the others come back with their history when viewed.
    */
   const move = async (profile: string, swap: () => Promise<void>): Promise<void> => {
     const jar = jarBy(profile)
-    if (held.has(jar)) throw new Error('앞의 것이 아직 끝나지 않았다.')
+    if (held.has(jar)) throw new Error('The previous one has not finished yet.')
     const waiting = new Map<string, Opening>()
     held.set(jar, waiting)
     const login = loginOf(jar)
@@ -974,7 +974,7 @@ export function createBrowserHost(opts: {
     }
   }
   type Opening = Parameters<BrowserHost['open']>[0]
-  /** 세션을 바꾸는 중인 곳마다, 끝나면 열 페이지. 도중에 열면 렌더러가 죽는다. */
+  /** For each place whose session is being switched, the pages to open when done. Opening one midway crashes the renderer. */
   const held = new Map<string, Map<string, Opening>>()
   const ext = createExtensions({
     files: opts.extensions.files,
@@ -986,7 +986,7 @@ export function createBrowserHost(opts: {
     move,
     labelOf: (profile) => events?.profileName(profile) ?? (opts.ko() ? '기본 프로필' : 'Default profile'),
     openTab: (o) => {
-      if (!events) throw new Error('아직 이어지지 않았다.')
+      if (!events) throw new Error('Not connected yet.')
       const id = events.openTab({ profile: o.profile, url: o.url, background: !o.active })
       if (o.active) opts.extensions.show(id)
       return id
@@ -1008,7 +1008,7 @@ export function createBrowserHost(opts: {
       return () => void (wc.isDestroyed() || wc.off('before-input-event', on))
     },
   })
-  /** 확장이 연 옆 칸. 화면이 자리를 처음 알려 줄 때 만든다. */
+  /** Side panel opened by an extension. Created when the screen first reports its bounds. */
   const panels = new Map<string, { view: WebContentsView; window?: BrowserWindow }>()
   const unplacePanel = (d: { view: WebContentsView; window?: BrowserWindow }) => {
     if (d.window && !d.window.isDestroyed()) d.window.contentView.removeChildView(d.view)
@@ -1056,9 +1056,9 @@ export function createBrowserHost(opts: {
           sandbox: true,
           contextIsolation: true,
           nodeIntegration: false,
-          // 안쪽 프레임에도 프리로드를 붙인다. 로그인 창은 다른 사이트의 iframe일 때가 많다. Node는 열리지 않는다.
+          // Attach the preload to inner frames too. Login forms are often iframes from another site. Node stays off.
           nodeIntegrationInSubFrames: true,
-          // 뒤에서 열리거나 옮겨 가는 페이지가 내 입력 초점을 가져가지 않게 한다.
+          // Keeps pages that open or navigate in the background from taking my input focus.
           focusOnNavigation: false,
           ...(p.owner === 'agent' ? { backgroundThrottling: false } : { safeDialogs: true }),
         },
@@ -1067,7 +1067,7 @@ export function createBrowserHost(opts: {
     const extended = profile !== undefined && ext.partitionOf(profile) !== undefined
     const view = extended ? ext.make(ses, make) : make()
     view.setBackgroundColor('#ffffff')
-    // 시안 4.3절의 페이지 영역 모서리.
+    // Corners of the page area from section 4.3 of the design draft.
     if (p.owner === 'user') view.setBorderRadius(8)
     const page: Page = {
       ...p,
@@ -1085,10 +1085,10 @@ export function createBrowserHost(opts: {
         if (pages.get(p.id) === page) events?.state(p.id, { passkey })
       })
     if (p.owner === 'agent') {
-      // 경고 창은 사용자 화면에 띄우지 않고 CDP로 답한다. 빼지 않으면 Electron이 창을 연다.
+      // Alert dialogs are answered over CDP, not shown on the user's screen. Without this, Electron opens a window.
       view.webContents.removeAllListeners('-run-dialog')
       view.webContents.debugger.attach('1.3')
-      // 보이지 않는 페이지의 소리가 사용자에게 들리지 않게 한다.
+      // Keep the user from hearing sound from a page that is not visible.
       view.webContents.setAudioMuted(!taken.has(p.spaceId))
       toStage(page)
     } else {
@@ -1109,13 +1109,13 @@ export function createBrowserHost(opts: {
     return page
   }
 
-  /** 미리보는 문서가 밖으로 나가지 못하게 한다. 사용자가 누른 웹 링크만 주소를 보이고 묻는다. */
+  /** Keeps a previewed document from reaching outside. Only for web links the user clicked, shows the address and asks. */
   const shutIn = (p: Page) => {
     const wc = p.view.webContents
-    // WebRTC는 요청을 막는 곳을 거치지 않는다.
+    // WebRTC does not pass through the place that blocks requests.
     wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     const leave = (e: { preventDefault(): void }, url: string) => {
-      // 웹이 아닌 주소의 origin은 모두 'null'이라 이름으로 견준다.
+      // The origin of every non-web address is 'null', so compare by name.
       if (url.startsWith(`${DOC_SCHEME}://${URL.parse(wc.getURL())?.host}/`)) return
       e.preventDefault()
       void askLeave(p, url)
@@ -1131,7 +1131,7 @@ export function createBrowserHost(opts: {
 
   const watch = (p: Page) => {
     const wc = p.view.webContents
-    // 주소로 옮긴 뒤 그 출처를 기억한다.
+    // After navigating to an address, remember its origin.
     const seen = () => {
       const from = wc.isDestroyed() ? '' : origin(wc.getURL())
       if (/^https?:/.test(from)) visited(p.jar).add(from)
@@ -1152,13 +1152,13 @@ export function createBrowserHost(opts: {
     wc.on('focus', () => {
       if (!p.placed) return
       opts.focused(p.id, p.owner === 'agent' ? p.spaceId : undefined)
-      // 확장이 보는 지금 탭은 나란히 놓인 것 중 쓰고 있는 페이지다.
+      // The current tab an extension sees is the page in use among those side by side.
       if (profileOf(p.jar)) ext.active(p.id)
     })
     wc.on('before-mouse-event', (e, m) => {
       onInput(m.type)
       if (!byUser(p) || !p.placed) return
-      // 옆 단추. Electron의 타입에는 없지만 'back'과 'forward'로 온다.
+      // Side buttons. Not in Electron's types, but they arrive as 'back' and 'forward'.
       const button = m.button as string | undefined
       if (m.type === 'mouseUp' && button === 'back') return wc.navigationHistory.goBack()
       if (m.type === 'mouseUp' && button === 'forward') return wc.navigationHistory.goForward()
@@ -1258,32 +1258,32 @@ export function createBrowserHost(opts: {
       Menu.buildFromTemplate(items).popup({ window: w })
     })
     bindTabSwitch(wc, () => (p.placed && wc.isFocused() ? opts.window()?.webContents : undefined))
-    // 닫는 중인 옛 페이지의 늦은 알림이, 같은 번호로 다시 연 페이지의 상태를 덮지 않게 한다.
+    // Keeps late events from an old page that is closing from overwriting the state of a page reopened with the same id.
     const tell = (patch: Parameters<BrowserHostEvents['state']>[1]) => {
       if (pages.get(p.id) === p) events?.state(p.id, patch)
     }
-    // 열지 못한 주소를 멈출 때의 주소로 덮지 않게 한다.
+    // Do not overwrite an address that failed to open with the address at the time of stopping.
     let failed = false
     const report = () => {
       if (wc.isDestroyed() || failed || p.blank) return
       tell({
         url: wc.getURL() || 'about:blank',
-        // 제목이 없는 빈 페이지는 주소를 제목으로 준다.
+        // For a blank page without a title, the address is given as the title.
         title: wc.getTitle() === 'about:blank' ? '' : wc.getTitle(),
         canGoBack: wc.navigationHistory.canGoBack(),
         canGoForward: wc.navigationHistory.canGoForward(),
       })
     }
-    // 페이지가 받지 않는 파일을 끌어 놓으면 그 파일로 옮겨 가려 한다. 보던 페이지를 막힌 화면으로 바꾸지 않는다.
+    // Dropping a file the page does not take makes it navigate to that file. Do not turn the page being viewed into a blocked screen.
     wc.on('will-navigate', (e, url) => url.startsWith('file:') && e.preventDefault())
     wc.on('did-start-loading', () => tell({ loading: true }))
-    // 다운로드나 취소로 끝난 이동이면 원래 주소로 되돌린다. 앞의 읽기가 끝난 알림은 새 이동을 시작한
-    // 뒤에도 오므로, 잠깐 뒤에 정말 멈췄는지 보고 알린다.
+    // If the navigation ended as a download or was cancelled, return to the original address. The event for the previous load ending can arrive
+    // after a new navigation starts, so check a moment later that it really stopped before reporting.
     wc.on('did-stop-loading', () => {
       touch(p)
       setTimeout(() => {
         if (wc.isDestroyed() || wc.isLoading()) return
-        // 실제 주소를 먼저 알려야, 열다 만 주소가 방문 기록에 남지 않는다.
+        // Report the real address first, so an address that never finished opening is not left in the history.
         report()
         tell({ loading: false })
       }, 30)
@@ -1291,23 +1291,23 @@ export function createBrowserHost(opts: {
     wc.on('did-start-navigation', (d) => {
       if (!d.isMainFrame || d.isSameDocument) return
       failed = false
-      // 주소 줄에서 옮긴 것은 사용자가 한 일이다.
+      // Navigation from the address bar was done by the user.
       if (!d.initiator) delete p.quiet
       if (p.ask?.view.kind === 'auth') settle(p, { ok: false })
       if (p.owner === 'user') {
         opts.hover(p.id, '')
-        // 새 문서가 그려지기 전에 그 사이트의 색 구성으로 바꾼다.
+        // Switch to the site's color scheme before the new document is painted.
         look(p, d.url, events?.displayOf(d.url).scheme)
       }
       tell({ error: null })
     })
     wc.on('did-navigate', (_e, url) => {
       if (!p.blank || url === 'about:blank') return
-      // 먼저 띄운 빈 페이지로는 뒤로 가지 않는다.
+      // Do not go back to the blank page shown first.
       delete p.blank
       wc.navigationHistory.clear()
     })
-    // 창을 띄운 문서가 사라졌다.
+    // The document that showed the dialog is gone.
     wc.on('did-navigate', () => {
       p.doc++
       settle(p, { ok: false })
@@ -1345,7 +1345,7 @@ export function createBrowserHost(opts: {
     })
     wc.on('render-process-gone', (_e, d) => {
       settle(p, { ok: false })
-      // 멈춘 에이전트 페이지는 닫아, 기다리던 동작이 바로 실패하게 한다.
+      // Close a frozen agent page so the action waiting on it fails right away.
       if (p.owner === 'agent' && d.reason !== 'clean-exit') {
         const gone = forget(p)
         wc.close()
@@ -1353,7 +1353,7 @@ export function createBrowserHost(opts: {
       } else if (d.reason !== 'clean-exit')
         tell({ loading: false, error: { code: d.exitCode, text: `renderer ${d.reason}` } })
     })
-    // 떠나기를 막는 페이지: 내 탭은 묻고, 에이전트 페이지는 그냥 떠난다.
+    // Pages that prevent leaving: my tabs ask, agent pages just leave.
     wc.on('will-prevent-unload', (e) => {
       const w = opts.window()
       if (!byUser(p) || !w || !p.placed) return e.preventDefault()
@@ -1377,7 +1377,7 @@ export function createBrowserHost(opts: {
         void askLeave(p, url)
         return { action: 'deny' }
       }
-      // 내 탭에서는 누른 뒤에만, 한 번 누르면 하나만 연다. 광고가 탭을 채우지 못하게 한다.
+      // My tabs open one only after a press, and one per press. Keeps ads from filling the tabs.
       if (byUser(p)) {
         if (!recent(p) || p.input.popup) {
           events?.blocked(p.id, url)
@@ -1391,9 +1391,9 @@ export function createBrowserHost(opts: {
       if (profile && ext.partitionOf(profile)) ext.expect(wc.session)
       return {
         action: 'allow',
-        // 기본값은 연 탭을 닫을 때 새 창도 닫는다. 일반 브라우저처럼 남긴다.
+        // By default, closing the opening tab closes the new window too. Keep it, like ordinary browsers.
         outlivesOpener: true,
-        // Electron이 만든 webContents를 그대로 써야 opener가 이어진다(로그인 팝업).
+        // The webContents created by Electron must be used as is for the opener to stay connected (login popups).
         createWindow: (o) => {
           const made = (o as { webContents?: WebContents }).webContents
           const child = add({ id, spaceId: p.spaceId, owner: p.owner, jar: p.jar }, made)
@@ -1426,19 +1426,19 @@ export function createBrowserHost(opts: {
     if (key === 'zoomIn') return events?.zoomBy(p.id, 'in')
     if (key === 'zoomOut') return events?.zoomBy(p.id, 'out')
     if (key === 'zoomReset') return events?.zoomBy(p.id, 'reset')
-    // 받을 칸이 Pitter 화면에 있다.
+    // The field to receive it is on the Pitter screen.
     opts.window()?.webContents.focus()
     opts.command(key)
   }
 
-  /** 고른 글이 없을 때 누른 복사는 요소를 골라 복사하는 것으로 받는다(orca와 같다). 글이 있으면 페이지가 복사한다. */
+  /** Copy pressed without selected text is taken as picking an element to copy (same as orca). With selected text, the page copies it. */
   const copyKey = async (p: Page) => {
     const wc = p.view.webContents
     const frame = wc.focusedFrame ?? wc.mainFrame
     const empty: unknown = await frame.executeJavaScript(NOTHING_TO_COPY).catch(() => false)
     if (empty === true && p.placed && !wc.isDestroyed()) opts.command('copy')
   }
-  /** to가 없으면 열고 닫는다. 내 탭은 칸 안에, 가져온 공간의 페이지는 따로 창에 연다. */
+  /** Without to, it toggles. For my tabs it opens in the pane, for pages of a taken-over space in a separate window. */
   const openDevTools = async (p: Page, to?: 'dock' | 'window' | 'close') => {
     const wc = p.view.webContents
     to ??= docks.isOpen(p.id, wc) ? 'close' : 'dock'
@@ -1446,7 +1446,7 @@ export function createBrowserHost(opts: {
     return to === 'dock' && p.owner === 'user' ? docks.open(p.id, wc) : docks.detach(p.id, wc)
   }
 
-  /** 페이지 자리와 흉내 낸 크기를 맞춘다. */
+  /** Matches the page bounds and the emulated size. */
   const lay = (p: Page) => {
     if (!p.area || p.full || lent.has(p.id)) return
     const view = viewOf(p.emulation.view)
@@ -1455,18 +1455,18 @@ export function createBrowserHost(opts: {
   }
   const emulate = (p: Page) => {
     lay(p)
-    // 요소를 고르는 동안에는 그쪽이 붙어 있다. 끝날 때 다시 부른다.
+    // While an element is being picked, the picker is attached. This is called again when it ends.
     if (inspecting.has(p.id) && !lent.has(p.id)) return
-    // 폰에서는 폰의 크기로 본다. 붙어 있는 쪽이 있으므로 떼지 않는다.
+    // On the phone it is shown at the phone's size. Something else is attached, so do not detach.
     const now = lent.has(p.id) ? { ...p.emulation, view: undefined } : p.emulation
     void applyEmulation(p.view, now, p.area, lent.has(p.id)).catch((e: unknown) => {
-      if (pages.get(p.id) === p) console.error('[pitter] 화면 흉내를 적용하지 못했다', e)
+      if (pages.get(p.id) === p) console.error('[pitter] Could not apply screen emulation', e)
     })
   }
   const inspecting = new Set<string>()
-  /** 떼는 중인 페이지. */
+  /** Pages being detached. */
   const releasing = new Map<string, Promise<void>>()
-  /** 주소에 맞는 색 구성과 브라우저 정보를 적용한다. */
+  /** Applies the color scheme and browser info for the address. */
   const look = (p: Page, url: string, scheme: 'light' | 'dark' | undefined) => {
     const now = p.emulation
     const next = pageAgent({ url, mobile: viewOf(now.view)?.mobile === true, mode: mode(), ua: agent })
@@ -1497,7 +1497,7 @@ export function createBrowserHost(opts: {
     return data.length && data.length <= ICON_MAX ? { type, data } : undefined
   }
 
-  /** 찾은 수는 여러 번 나뉘어 온다. 마지막 것을 준다. */
+  /** The match count arrives in several parts. Returns the last one. */
   const find = (wc: WebContents, a: { text: string; next?: boolean; back?: boolean }): Promise<BrowserFound> =>
     new Promise((done) => {
       let last: BrowserFound = { active: 0, total: 0 }
@@ -1513,11 +1513,11 @@ export function createBrowserHost(opts: {
       }
       const limit = setTimeout(end, FIND_MS)
       wc.on('found-in-page', on)
-      // Electron에서 findNext: true는 새로 찾기, false는 찾던 것의 다음이다.
+      // In Electron, findNext: true starts a new search and false moves to the next match of the current one.
       const id = wc.findInPage(a.text, { forward: !a.back, findNext: !a.next })
     })
 
-  /** 이 페이지에 가는 쿠키, 이 출처에 저장한 것을 지운다. */
+  /** Deletes the cookies sent to this page and the data stored for this origin. */
   const forgetSite = async (p: Page): Promise<void> => {
     const wc = p.view.webContents
     const at = URL.parse(wc.getURL())
@@ -1544,7 +1544,7 @@ export function createBrowserHost(opts: {
   }
   const answerAsk = (p: Page, a: Act<'answer'>) => {
     if (p.ask?.view.id !== a.id) return
-    // 취소한 뒤에도 거듭 띄우는 페이지에 붙잡히지 않게 한다. 다시 누르면 풀린다.
+    // Keeps the user from being trapped by a page that keeps showing dialogs after cancelling. Pressing again lifts it.
     if (!a.ok && !a.always) p.quiet = true
     return settle(p, a)
   }
@@ -1556,7 +1556,7 @@ export function createBrowserHost(opts: {
     return void dropAccounts(p)
   }
   const viewAs = (p: Page, id: Act<'view'>['id']) => {
-    // 에이전트 페이지는 에이전트의 CDP가 붙어 있고 크기도 따로 정한다.
+    // Agent pages have the agent's CDP attached and set their size separately.
     if (p.owner !== 'user') return
     p.emulation.view = id ?? undefined
     emulate(p)
@@ -1564,7 +1564,7 @@ export function createBrowserHost(opts: {
     events?.state(p.id, { view: id })
   }
 
-  /** 화면이 보낸 자리를 창의 좌표로 바꾼다. 가려져 크기가 없으면 null, 쓸 수 없는 값이면 undefined. */
+  /** Converts bounds sent by the screen to window coordinates. null if hidden and without size, undefined if the value is unusable. */
   const areaIn = (w: BrowserWindow | undefined, bounds: unknown): Rect | null | undefined => {
     const b = bounds as Partial<Rect> | undefined
     const n = [b?.x, b?.y, b?.width, b?.height]
@@ -1579,7 +1579,7 @@ export function createBrowserHost(opts: {
     if (resized && p.emulation.view) emulate(p)
     else lay(p)
     if (p.placed) return
-    // 탭 그룹을 나누면 여러 페이지가 함께 놓인다. 에이전트 공간은 탭이 하나라 그 안에서는 한 페이지만 보인다.
+    // With split tab groups, several pages are placed together. An agent space has one tab, so only one of its pages is visible.
     if (p.owner === 'agent') for (const other of pages.values()) if (other.spaceId === p.spaceId) detach(other)
     p.placed = true
     if (profileOf(p.jar)) ext.active(p.id)
@@ -1592,10 +1592,10 @@ export function createBrowserHost(opts: {
     p.wantsFocus = false
   }
 
-  /** 적던 글, 보낸 양식, 답을 기다리는 물음, 이어 갈 주소가 있다. */
+  /** There is typed text, a submitted form, a question waiting for an answer, or an address to continue to. */
   const unfinished = (p: Page) => p.dirty === true || p.post === true || p.ask !== undefined || p.next !== undefined
 
-  /** 내리면 잃는 것이 있는 탭인지. 확실히 없을 때만 false다. */
+  /** Whether unloading the tab would lose something. false only when it certainly would not. */
   const inUse = async (p: Page): Promise<boolean> => {
     const wc = p.view.webContents
     const now = () =>
@@ -1612,7 +1612,7 @@ export function createBrowserHost(opts: {
       docks.isOpen(p.id, wc) ||
       Date.now() - (p.quietAt ?? 0) < RECENT_AUDIO_MS ||
       !/^https?:/.test(wc.getURL()) ||
-      // 뒤에서 알림을 보내는 사이트다.
+      // A site that sends notifications from the background.
       events?.answered(origin(wc.getURL()), 'notifications') === true ||
       [...downloads.values()].some((d) => d.view.state === 'active')
     if (now()) return true
@@ -1625,7 +1625,7 @@ export function createBrowserHost(opts: {
     return busy !== false || now()
   }
   const nap = async (p: Page): Promise<void> => {
-    // 아직 쓰는 탭은 다시 처음부터 센다.
+    // A tab still in use starts counting from zero again.
     if (await inUse(p)) {
       if (p.dirty || p.placed) p.hidden = 0
       return
@@ -1634,7 +1634,7 @@ export function createBrowserHost(opts: {
     if (pages.get(p.id) !== p || p.placed) return
     sleep(p)
   }
-  /** 앞뒤 기록만 남기고 페이지를 없앤다. */
+  /** Destroys the page and keeps only its back and forward history. */
   const sleep = (p: Page) => {
     const { navigationHistory: h } = p.view.webContents
     naps.set(p.id, { index: h.getActiveIndex(), entries: h.getAllEntries() })
@@ -1659,10 +1659,10 @@ export function createBrowserHost(opts: {
       return false
     }
   }
-  // 컴퓨터가 잠들면 타이머도 멈추므로, 깨어 있던 시간만 센다.
+  // Timers stop while the computer sleeps, so only awake time is counted.
   setInterval(() => void tick(), 60_000).unref()
 
-  /** 주소를 연다. 내 탭은 저장한 로그인을 되살린 뒤에 연다. */
+  /** Opens an address. My tabs open it after saved logins are restored. */
   const go = (p: Page, url: string) => {
     const kept = naps.get(p.id)
     naps.delete(p.id)
@@ -1674,15 +1674,15 @@ export function createBrowserHost(opts: {
     if (p.owner !== 'user' || p.jar === DOCS) return load()
     p.next = url
     const mine = () => {
-      // 기다리는 사이 다른 주소로 바꿨으면 그쪽만 연다.
+      // If the address changed while waiting, open only the new one.
       if (p.next !== url) return false
       delete p.next
       return true
     }
-    // 프록시를 넣기 전에 열면 이 컴퓨터의 localhost가 열린다.
+    // Opening before the proxy is set would open this computer's localhost.
     void Promise.resolve(routes.get(p.jar))
       .then(() => loginOf(p.jar).ready())
-      // 확장이 다 켜지기 전에 읽기 시작한 요청은 Electron이 버린다.
+      // Electron drops requests that start loading before all extensions are on.
       .then(() => ext.ready(profileOf(p.jar)))
       .then(
         () => mine() && load(),
@@ -1697,11 +1697,11 @@ export function createBrowserHost(opts: {
     if (waiting) return void waiting.set(pageId, o)
     if (via) vias.set(jar, via)
     const p = add({ id: pageId, spaceId, owner, jar })
-    // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
+    // Do not load an empty new tab. A late about:blank would overwrite the address just typed and also stay in the back history.
     if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
     if (owner === 'user') return go(p, url)
-    // 아무 문서도 열지 않은 페이지는 CDP 명령에 답하지 않는다(2단계 시험). 서버가 답하지 않는 주소에
-    // 묶이지 않도록 빈 페이지를 먼저 띄운다. 실패는 did-fail-load로 알린다.
+    // A page that has never opened a document does not answer CDP commands (stage 2 test). Show a blank page first so it is not
+    // tied up by an address whose server does not answer. Failure is reported through did-fail-load.
     p.ready = p.view.webContents.loadURL('about:blank').catch(() => {})
     if (url === 'about:blank') return
     p.blank = true
@@ -1715,7 +1715,7 @@ export function createBrowserHost(opts: {
   return {
     bind: (e) => {
       events = e
-      // 이전 실행이 비정상 종료로 남긴 에이전트 다운로드를 지운다. 두 번째로 켠 앱은 건드리지 않는다.
+      // Delete agent downloads left by an earlier run that ended abnormally. Leave those of a second running app alone.
       if (app.hasSingleInstanceLock()) rmSync(opts.downloadsDir, { recursive: true, force: true })
     },
     open,
@@ -1751,7 +1751,7 @@ export function createBrowserHost(opts: {
           return openExternal(wc.getURL())
         case 'print':
           return wc.print({}, (_ok, why) => {
-            if (why && why !== 'Print job canceled') console.error(`[pitter] 인쇄하지 못했다: ${why}`)
+            if (why && why !== 'Print job canceled') console.error(`[pitter] Could not print: ${why}`)
           })
         case 'mute':
           return mute(p, a.on)
@@ -1789,13 +1789,13 @@ export function createBrowserHost(opts: {
       }
     },
     icon: (url, at) => {
-      // 방문 기록의 것은 어느 프로필에서 갔는지 모른다. 로그인을 보내지 않는다.
+      // The profile that visited a history entry is unknown. Do not send logins.
       const jar = at ? jarOf(at.profile, at.via) : ME
       const key = `${at ? jar : ''} ${url}`
       let icon = icons.get(key)
       if (!icon) {
         icons.set(key, (icon = fetchIcon(url, jar, !!at)))
-        // 받지 못한 것은 다음에 다시 받는다.
+        // What was not downloaded is downloaded again next time.
         icon.then((x) => x ?? icons.delete(key)).catch(() => icons.delete(key))
         if (icons.size > ICONS_KEPT) icons.delete(icons.keys().next().value!)
       }
@@ -1803,7 +1803,7 @@ export function createBrowserHost(opts: {
     },
     clearData: async (profile) => {
       const clear = async (jar: string) => {
-        // 이번에 열지 않은 기기의 것은 파일뿐이다.
+        // For devices not opened this time there is only a file.
         if (jar.includes(AT) && !sessions.has(jar)) return rmSync(loginFile(jar), { force: true })
         const login = loginOf(jar)
         await login.ready()
@@ -1812,7 +1812,7 @@ export function createBrowserHost(opts: {
         const ses = sessionOf(jar, 'user')
         const kept = ext.originsOf(profileOf(jar))
         await Promise.all([
-          // 확장의 저장소와 등록은 사이트 데이터가 아니다.
+          // Extension storage and registrations are not site data.
           kept.length ? ses.clearData({ excludeOrigins: kept }) : ses.clearStorageData(),
           ses.clearCache(),
           ses.clearAuthCache(),
@@ -1826,7 +1826,7 @@ export function createBrowserHost(opts: {
     },
     addCookies: async (cookies, profile) => {
       const jar = jarOf(profile)
-      // 저장한 로그인을 되살리는 중이어도 넣는다. 되살리기는 이미 있는 쿠키를 덮지 않는다.
+      // Insert even while saved logins are being restored. Restoring does not overwrite existing cookies.
       await loginOf(jar).ready()
       const n = await writeCookies(sessionOf(jar, 'user'), cookies)
       loginOf(jar).touch()
@@ -1868,7 +1868,7 @@ export function createBrowserHost(opts: {
         if (wc && !wc.isDestroyed()) wc.close()
       }
       if (p.owner !== 'user') return shut()
-      // 닫기 전에 localStorage를 적어 둔다. 멈춘 페이지는 기다리지 않는다.
+      // Record localStorage before closing. Do not wait for a frozen page.
       void note(p, CLOSE_READ_MS).finally(() => {
         touch(p)
         shut()
@@ -1886,7 +1886,7 @@ export function createBrowserHost(opts: {
           detach(p)
         }
         if (!p.placed) fit(p)
-        // 서버가 아직 답하지 않은 이동은 CDP 명령까지 붙잡는다. 멈추고 빈 페이지로 돌려준다.
+        // A navigation the server has not answered yet holds up CDP commands too. Stop it and return to the blank page.
         if (who === 'agent' && p.blank) {
           delete p.blank
           p.view.webContents.stop()
@@ -1902,7 +1902,7 @@ export function createBrowserHost(opts: {
       if (on) {
         void docks.close(pageId, wc)
         delete p.full
-        // 폰으로 보는 페이지의 소리가 이 컴퓨터에서 나지 않게 한다.
+        // Keeps sound of a page viewed on the phone from playing on this computer.
         lent.set(pageId, wc.isAudioMuted())
         wc.setAudioMuted(true)
         if (p.placed) detach(p)
@@ -1955,19 +1955,19 @@ export function createBrowserHost(opts: {
         defaultId: 0,
         cancelId: choice ? 1 : 0,
       })
-      // 글을 받는 창(prompt)은 Electron처럼 받지 않는다.
+      // Dialogs that take text (prompt) are not supported, as in Electron.
       return d.type !== 'prompt' && response === 0
     },
     copyLogin: async (from, to, site) => {
       const open = (id: string) => sessionOf(id, id === ME ? 'user' : 'agent')
       const login = loginOf(ME)
-      // 되살리기 전에는 저장하지 않으므로, 내 브라우저로 옮길 때도 먼저 연다.
+      // Nothing is saved before restoring, so open it first when moving to my browser too.
       await login.ready()
       if (from === 'me' && login.locked)
-        throw new Error('저장한 로그인을 아직 열지 못했다. 맥의 확인 창에 답한 뒤 다시 승인한다.')
+        throw new Error('Saved logins could not be opened yet. Answer the dialog on the Mac, then approve again.')
       const { count, storage: copied } = await copySite(open(from), open(to), site, [...visited(from)])
       if (to === 'me') {
-        // 내 탭이 아직 열지 않은 출처도 저장되게 한다.
+        // Make origins that my tabs have not opened yet get saved too.
         for (const o of visited(from)) if (belongs(URL.parse(o)?.hostname ?? '', site)) visited('me').add(o)
         login.storage = mergeStorage(login.storage, copied)
         login.touch()
@@ -1979,18 +1979,18 @@ export function createBrowserHost(opts: {
     listed: ext.listed,
     cdp: async (pageId) => {
       const p = pages.get(pageId)
-      if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
+      if (p?.owner !== 'agent') throw new Error(`Not an agent page: ${pageId}`)
       await p.ready
       return cdpOf(p.view)
     },
     inspect: async (pageId) => {
-      // 앞서 쓰던 쪽이 떼기로 했으면, 뗀 뒤에 새로 붙는다.
+      // If the previous user is about to detach, attach anew after it does.
       await releasing.get(pageId)
       const p = pages.get(pageId)
       const wc = p?.owner === 'user' ? live(pageId) : undefined
-      if (!wc) throw new Error(`내 페이지가 아니다: ${pageId}`)
+      if (!wc) throw new Error(`Not my page: ${pageId}`)
       const { debugger: dbg } = wc
-      // 개발자 도구처럼 먼저 붙은 것이 있으면 여기서 실패한다.
+      // If something is already attached, such as developer tools, it fails here.
       if (!dbg.isAttached()) dbg.attach('1.3')
       inspecting.add(pageId)
       const cdp = { ...cdpOf(p!.view), loaded: () => loadedOf(wc) }
@@ -2003,13 +2003,13 @@ export function createBrowserHost(opts: {
       }
       return {
         cdp: lent.has(pageId) ? remoteHands(cdp, hands) : cdp,
-        // 마지막 답을 받은 순간에 부르기 쉽다. Electron이 소식을 전하는 도중에 떼면 앱이 죽으므로, 다 전한 뒤에 뗀다.
+        // This is easily called right when the last reply arrives. Detaching while Electron delivers an event crashes the app, so detach after delivery.
         done: () => {
           const work = new Promise<void>((ok) => setImmediate(ok)).then(() => {
             inspecting.delete(pageId)
             if (releasing.get(pageId) === work) releasing.delete(pageId)
             if (!isOpen(p!.view, wc)) return
-            // 고르기가 남긴 설정까지 지우고, 흉내 내던 것이 있으면 다시 붙인다.
+            // Clear the settings left by picking, and reattach if something was being emulated.
             if (dbg.isAttached()) dbg.detach()
             emulate(p!)
           })
@@ -2020,7 +2020,7 @@ export function createBrowserHost(opts: {
     holdMouse: (pageId, keys) => {
       const p = pages.get(pageId)
       const wc = live(pageId)
-      if (!p || !wc) throw new Error(`페이지가 없다: ${pageId}`)
+      if (!p || !wc) throw new Error(`Page not found: ${pageId}`)
       return holdMouse({ wc, view: p.view, window: opts.window }, keys)
     },
     focus: (pageId) => live(pageId)?.focus(),
@@ -2028,8 +2028,8 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       const wc = live(pageId)
       if (!p?.placed || !wc) return ''
-      // 렌더러의 animation frame과 합성 화면의 갱신 시점은 다르다.
-      // 이전 화면이 남을 수 있는 첫 캡처는 한 픽셀만 읽어 버린 뒤 다시 그리기를 기다린다.
+      // The renderer's animation frame and the update of the composited screen happen at different times.
+      // The first capture may still hold the previous screen, so read only one pixel, discard it, and wait for a repaint.
       await wc.capturePage({ x: 0, y: 0, width: 1, height: 1 }).catch(() => {})
       if (!p.placed || wc.isDestroyed()) return ''
       if (!(await repainted(wc))) return ''

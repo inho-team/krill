@@ -1,5 +1,5 @@
-// 내 탭의 페이지에서 휠 값을 모아 보낸다. orca(MIT)의 history-swipe-wheel.ts를 옮겼다
-// (출처: packages/orca-client/NOTICE.md).
+// Collects and sends wheel values from pages of my tabs. Ported from history-swipe-wheel.ts in orca (MIT)
+// (source: packages/orca-client/NOTICE.md).
 import type { IpcRenderer } from 'electron'
 import { SWIPE_GESTURE, SWIPE_LOCK, SWIPE_WHEEL } from './channels.js'
 
@@ -18,7 +18,7 @@ function hasContainment(style: CSSStyleDeclaration): boolean {
 }
 
 function bodyStylePropagatesToViewport(htmlStyle: CSSStyleDeclaration, bodyStyle: CSSStyleDeclaration): boolean {
-  // contain을 쓰면 body의 글 방향과 overflow가 화면 전체로 옮겨 가지 않는다.
+  // With contain, the body's writing direction and overflow do not carry over to the viewport.
   return bodyStyle.display !== 'none' && !hasContainment(htmlStyle) && !hasContainment(bodyStyle)
 }
 
@@ -56,7 +56,7 @@ function canScrollToward(target: Element, deltaX: number, style: CSSStyleDeclara
     return false
   }
   const scrollLeft = target.scrollLeft
-  // 오른쪽에서 시작하는 글이나 거꾸로 놓은 flex는 scrollLeft가 음수다.
+  // Text starting from the right, or a reversed flex, has a negative scrollLeft.
   const negativeOrigin =
     Math.abs(scrollLeft) > 1 ? scrollLeft < 0 : hasNegativeHorizontalOrigin(target, style, isViewport)
   const fromLeft = negativeOrigin ? scrollLeft + range : scrollLeft
@@ -134,13 +134,13 @@ type Frozen = {
   nextScrollbarGutter: string | null
 }
 
-/** main이 지켜보는 동작의 휠 값만 보낸다(macOS). */
+/** Sends only the wheel values of the gesture main is watching (macOS). */
 export function watchSwipeWheel(ipc: Pick<IpcRenderer, 'on' | 'send'>): void {
   let activeId: number | null = null
   let lastPath: EventTarget[] = []
   let frozen: Frozen[] | null = null
 
-  // 잠근 사이에 페이지가 바꾼 것은 되돌리지 않는다.
+  // Do not revert what the page changed while locked.
   const stillOurs = (style: CSSStyleDeclaration, name: string, value: string | null): boolean =>
     value !== null && style.getPropertyValue(name) === value && style.getPropertyPriority(name) === 'important'
 
@@ -167,12 +167,12 @@ export function watchSwipeWheel(ipc: Pick<IpcRenderer, 'on' | 'send'>): void {
       return
     }
     const lockBodyForViewport = bodyPropagatesToViewport()
-    // 처음 휠만 막을 수 있어서, 이미 시작한 스크롤은 overflow를 숨겨 멈춘다.
+    // Only the first wheel event can be blocked, so scrolling already started is stopped by hiding overflow.
     frozen = lastPath.filter(isVerticalScroller).map((element) => {
-      // <html>을 잠그면 body의 overflow가 화면에 적용되지 않아 스크롤 위치를 잃는다.
+      // Locking <html> keeps the body's overflow from applying to the viewport, which loses the scroll position.
       const overflowElement =
         lockBodyForViewport && element === document.scrollingElement && document.body ? document.body : element
-      // 화면의 scrollbar-gutter는 늘 :root에서 온다.
+      // The viewport's scrollbar-gutter always comes from :root.
       const gutterElement =
         element === document.scrollingElement && document.documentElement instanceof HTMLElement
           ? document.documentElement
@@ -185,7 +185,7 @@ export function watchSwipeWheel(ipc: Pick<IpcRenderer, 'on' | 'send'>): void {
         overflowYPriority: overflowElement.style.getPropertyPriority('overflow-y'),
         scrollbarGutter: gutterElement.style.getPropertyValue('scrollbar-gutter'),
         scrollbarGutterPriority: gutterElement.style.getPropertyPriority('scrollbar-gutter'),
-        // 스크롤 막대 자리를 남겨 화면이 밀리지 않게 한다.
+        // Keep room for the scrollbar so the screen does not shift.
         nextScrollbarGutter: style.scrollbarGutter === 'auto' ? 'stable' : null,
       }
     })
@@ -219,13 +219,13 @@ export function watchSwipeWheel(ipc: Pick<IpcRenderer, 'on' | 'send'>): void {
         if (nonSwipeWheel) {
           return
         }
-        // 스크립트로 움직이는 목록에도 넘기지 않는다.
+        // Do not pass it to lists moved by script either.
         event.stopImmediatePropagation()
       } else {
         lastPath = event.composedPath()
         blocked = nonSwipeWheel || (deltaX !== 0 && ownsHorizontalScroll(lastPath, deltaX))
       }
-      // 페이지가 막았는지는 페이지의 처리가 모두 끝나야 안다.
+      // Whether the page blocked it is known only after all of the page's handlers finish.
       setTimeout(() => {
         if (activeId === gestureId) {
           ipc.send(SWIPE_WHEEL, {
