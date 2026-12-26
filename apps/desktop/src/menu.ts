@@ -8,7 +8,7 @@ const reloadWindow = (w: BaseWindow | undefined) => {
   if (w instanceof BrowserWindow) w.reload()
 }
 
-/** 앱 메뉴. ⌃` 는 화면이 직접 받는다(메뉴 단축키로 잡으면 화면 keydown까지 안 간다). */
+/** App menu. The screen takes ⌃` itself (as a menu shortcut it would never reach the screen's keydown). */
 export function buildMenu(
   send: (cmd: DesktopCommand) => void,
   ko: boolean,
@@ -16,7 +16,7 @@ export function buildMenu(
     update?: (() => void) | undefined
     trayOnClose?: { checked: boolean; set(checked: boolean): void }
     changeServer?: () => void
-    /** 브라우저 탭이 있는 앱(맥)인지. */
+    /** Whether this app has browser tabs (Mac). */
     browser?: boolean
   } = {},
 ): Menu {
@@ -30,7 +30,7 @@ export function buildMenu(
         ...(opts.update ? [{ label: L('업데이트 확인…', 'Check for Updates…'), click: opts.update }] : []),
         { type: 'separator' },
         { label: L('설정…', 'Settings…'), accelerator: 'CmdOrCtrl+,', click: () => send('settings') },
-        // 원격 데스크톱: 붙을 맥북 Pitter 주소를 바꾼다.
+        // Remote desktop: changes the address of the Pitter to connect to on the local Mac.
         ...(changeServer ? [{ label: L('Pitter 서버 바꾸기…', 'Change Pitter Server…'), click: changeServer }] : []),
         { type: 'separator' },
         ...(opts.trayOnClose
@@ -68,7 +68,7 @@ export function buildMenu(
               },
             ]
           : []),
-        // 브라우저 페이지에 초점이 있어도 열린다. Windows의 Ctrl+K는 터미널이 쓴다.
+        // Opens even when a browser page has focus. On Windows the terminal uses Ctrl+K.
         {
           label: L('빠른 이동…', 'Go to…'),
           accelerator: process.platform === 'darwin' ? 'Cmd+K' : 'Ctrl+Shift+K',
@@ -77,18 +77,18 @@ export function buildMenu(
         { label: L('탭 닫기', 'Close Tab'), accelerator: 'CmdOrCtrl+W', click: () => send('close-tab') },
       ],
     },
-    // 터미널 복사·붙여 넣기에 필요하다.
+    // Needed for copy and paste in the terminal.
     { role: 'editMenu' },
     {
       label: L('보기', 'View'),
       submenu: [
-        // 브라우저 탭을 보던 중이면 화면이 그 페이지만 다시 읽는다.
+        // If a browser tab is being viewed, the screen reloads only that page.
         {
           label: L('새로고침', 'Reload'),
           accelerator: 'CmdOrCtrl+R',
           click: (_item, w) => (browser ? send('reload') : reloadWindow(w)),
         },
-        // 화면이 응답하지 않을 때 쓴다.
+        // Used when the screen does not respond.
         ...(browser
           ? [
               {
