@@ -1,12 +1,12 @@
-// 적은 로그인이 통했는지 탭마다 판단한다. orca의 browser-password-login-tracker.ts에서 옮겼다.
+// Decides per tab whether the typed login worked. Ported from orca's browser-password-login-tracker.ts.
 import { siteOf } from '@pitter/server'
 import type { Form, Typed } from './messages.js'
 
-/** 보낸 양식이 같은 문서에 이만큼 남아 있으면 실패로 본다. */
+/** If the submitted form stays in the same document this long, treat it as failed. */
 const STAYED_MS = 6000
-/** 다음 문서가 같은 양식을 다시 보일 때까지 기다리는 시간. */
+/** How long to wait for the next document to show the same form again. */
 const SETTLE_MS = 2500
-/** 앞 단계에서 적은 아이디를 기억하는 시간. */
+/** How long to remember the username typed in the previous step. */
 const USER_MS = 5 * 60_000
 
 export type Worked = { origin: string; typed: Typed; username: string }
@@ -45,7 +45,7 @@ export class LoginTracker {
       ].slice(0, 10)
   }
 
-  /** byPage: 주소 줄이나 뒤로 가기가 아니라 페이지가 옮겼다. */
+  /** byPage: the page navigated, not the address bar or back. */
   leave(byPage: boolean): void {
     if (this.now && (this.now.stage === 'sent' || byPage)) {
       clearTimeout(this.timer)
@@ -64,7 +64,7 @@ export class LoginTracker {
     this.after(SETTLE_MS, () => this.succeed())
   }
 
-  /** 다음 문서의 양식을 봐야 하는지. */
+  /** Whether the forms of the next document need to be seen. */
   get waiting(): boolean {
     return this.now?.stage === 'loaded'
   }

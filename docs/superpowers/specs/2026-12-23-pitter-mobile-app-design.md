@@ -1,284 +1,284 @@
-# pitter 모바일 앱 설계(iPhone·Android·태블릿)
+# pitter mobile app design (iPhone, Android, tablets)
 
-- 날짜: 2026-12-23
-- 상태: 확정(사용자 승인, 2026-12-24 기록). 디자인 시스템은 루트의 `DESIGN.md`다(2절)
-- 상위 설계: [krill 설계](2026-12-18-krill-design.md)
-- 바꾸는 설계: [원격 동등화 설계](2026-12-20-krill-remote-parity-design.md)의 PWA 선택. 12절에 바꿔야 할 곳을 적었다
-- 이름: 사용자에게 보이는 이름은 pitter다. 기존 문서와 코드에 남은 krill은 같은 제품을 가리킨다
+- Date: 2026-12-23
+- Status: final (user approval, recorded 2026-12-24). The design system is `DESIGN.md` at the root (section 2)
+- Parent design: [krill design](2026-12-18-krill-design.md)
+- Changes: the PWA choice in the [remote parity design](2026-12-20-krill-remote-parity-design.md). Section 12 lists what has to change
+- Name: users see the name pitter. krill, which remains in existing documents and code, refers to the same product
 
-## 1. 의도
+## 1. Intent
 
-사용자는 자기 컴퓨터 여러 대에서 AI 에이전트를 돌리는 개발자 본인이다. 컴퓨터 앞에 있지 않아도 폰과 태블릿에서 **내 컴퓨터를 전부 제어**하고, 막힌 에이전트에 답하고, 파일을 형식과 상관없이 열고, 고쳐서 커밋한다.
+The user is a developer who runs AI agents on several computers of their own. Even away from the computer, they **control all of their computers** from a phone or tablet: answer agents that are stuck, open files of any format, edit and commit.
 
-폰은 작업이 도는 곳이 아니라 조작하는 곳이다. 이 점은 원격 동등화 설계와 같다. 달라지는 것은 웹앱이 아니라 네이티브 앱으로 만든다는 점이다.
+The phone is not where the work runs but where it is controlled from. This is the same as in the remote parity design. What changes is that it is a native app instead of a web app.
 
-## 2. 결정
+## 2. Decisions
 
-모두 사용자가 2026-12-23에 정했다.
+All decided by the user on 2026-12-23.
 
-| 항목 | 결정 |
+| Item | Decision |
 | --- | --- |
-| 기술 | Expo와 React Native로 새로 만든다. 화면도 새로 짠다 |
-| 지금의 모바일 웹(PWA) | 동결한다. 앱에서 세션, 터미널, 파일, Git을 쓸 수 있게 되면 삭제한다 |
-| 파일 범위 | 워크트리 안의 모든 형식. 컴퓨터 전체 탐색은 제외한다 |
-| 첫 화면 | 팀과 Bot 목록. 하단 탭은 Bots, 스페이스, 컴퓨터, 티켓이다 |
-| 컴퓨터에서만 되던 일 | 내 브라우저 탭, 잠자기 막기, PIN 정하기, Google 첫 연결도 폰에서 연다 |
-| 강조색 | 호박색을 유지한다. 진행 중은 파랑, 끝남은 초록으로 바꾼다 |
-| 구성원 이름 | `Bot`을 유지한다. `에이전트`는 Claude Code나 Codex 같은 엔진과 세션을 가리킨다 |
-| 처음 PIN | 폰에서 요청하고 컴퓨터에서 승인한다(7절) |
+| Technology | Built new with Expo and React Native. The screens are written new too |
+| Current mobile web (PWA) | Frozen. Deleted once sessions, terminals, files and Git can be used in the app |
+| File scope | Every format inside a worktree. Browsing the whole computer is excluded |
+| First screen | A list of teams and bots. The bottom tabs are Bots, Spaces, Computers and Tickets |
+| Things only the computer could do | My browser tabs, keeping awake, setting the PIN and the first Google connection open up on the phone too |
+| Accent color | Keep amber. Running changes to blue and finished to green |
+| Name for members | Keep `Bot`. `Agent` means an engine such as Claude Code or Codex, and its session |
+| First PIN | Requested on the phone and approved on the computer (section 7) |
 
-**아직 정하지 않은 것**
-- 앱 인증은 [A0 설계](2026-12-24-pitter-mobile-a0-connect-design.md)에서 정했다
-- 앱의 Face ID·지문으로 관리 잠금을 푸는 방식(6절)
-- 배포 경로. 릴리스 대상과 서명은 구현 계획에서 다시 확인한다
+**Not decided yet**
+- App authentication was decided in the [A0 design](2026-12-24-pitter-mobile-a0-connect-design.md)
+- How Face ID or fingerprint in the app releases the admin lock (section 6)
+- The distribution path. Release targets and signing are checked again in the implementation plan
 
-**디자인 시스템의 상태.** 저장소 루트의 [`DESIGN.md`](../../../DESIGN.md)가 기준이다. 사용자가 승인한 글을 그대로 두었다. omd의 채택 절차는 거치지 못했다. 채택 도구가 영어 절 제목만 받고, 미통과로 적은 검사 세 항목이 도구의 계산과 다르다며 거부했다. 그래서 omd가 관리하는 문서가 아니라 일반 문서로 다룬다.
+**State of the design system.** [`DESIGN.md`](../../../DESIGN.md) at the repository root is the reference. The text the user approved is kept as is. It could not go through omd's adoption process: the adoption tool accepts only English section titles, and it refused because three checks recorded as not passed differed from the tool's own calculation. So it is treated as an ordinary document, not one managed by omd.
 
-## 3. 목표, 비목표, 반목표
+## 3. Goals, non-goals, anti-goals
 
-**목표**
-- 데스크톱에서 되는 일마다 앱에서 같은 일을 하는 길이 있다.
-- 답할 일은 첫 화면에서 앱을 옮겨 다니지 않고 끝낸다.
-- 워크트리 하나의 대화, 터미널, 파일, 변경, 화면을 한곳에서 오간다.
-- 자주 쓰는 동작은 한 손으로 닿는 화면 아래쪽에 있다.
-- iPhone, Android, 태블릿, 어두움과 밝음, 한국어와 영어, 글자 크기 200%를 지원한다.
+**Goals**
+- For everything that works on the desktop, the app has a way to do the same.
+- Things to answer are finished on the first screen, without moving between apps.
+- The conversation, terminals, files, changes and screens of one worktree are reached from one place.
+- Frequent actions are at the bottom of the screen, within reach of one hand.
+- Supports iPhone, Android, tablets, dark and light, Korean and English, and 200% text size.
 
-**비목표**
-- 컴퓨터 전체의 파일 탐색.
-- 폰 안에서 에이전트나 개발 도구를 실행하는 일.
-- 컴퓨터 앱의 트레이와 앱 메뉴.
-- 컴퓨터가 꺼졌거나 잠들었을 때의 접속.
+**Non-goals**
+- Browsing files on the whole computer.
+- Running agents or development tools on the phone.
+- The computer app's tray and app menu.
+- Access while the computer is off or asleep.
 
-**반목표**
-- 읽지 않은 명령을 실수로 허용한다.
-- 보고 있는 워크트리와 다른 워크트리의 파일을 고친다.
-- 다른 사람이나 에이전트가 바꾼 내용을 모르는 사이에 덮거나 함께 커밋한다.
-- 등록된 폰 하나를 주운 사람이 PIN까지 정할 수 있다.
-- 됐는지 모르는 요청을 자동으로 다시 보낸다.
+**Anti-goals**
+- Allowing a command by mistake without reading it.
+- Editing a file in a worktree other than the one in view.
+- Overwriting or committing changes by another person or agent without knowing.
+- Someone who picks up one registered phone can even set the PIN.
+- Automatically resending a request whose result is unknown.
 
-## 4. 화면 구조
+## 4. Screen structure
 
 ```text
-홈         채널, 다이렉트 메시지(비서와 Bot), 워크트리를 한 목록으로. 찾기, 새로 맡기기
-DM         비서, 팀별 Bot, Bot 없이 연 세션, 맡길 일 쓰기
-활동       답을 기다리는 질문과 승인, 답을 기다리는 채널
-더보기     스페이스, 컴퓨터, 티켓, 설정
+Home       channels, direct messages (assistant and bots) and worktrees in one list. Find, new task
+DMs        assistant, bots by team, sessions opened without a bot, writing a task
+Activity   questions and approvals waiting for an answer, channels waiting for an answer
+More       Spaces, Computers, Tickets, Settings
 
-채널 화면  말, 스레드, 맡은 Bot의 진행 상태, 업무 절차 고르기, 입력 줄   ← 홈에서 채널을 누르면 열린다
+Channel    messages, threads, progress of assigned bots, choosing a workflow, input row   ← opens when a channel is pressed on Home
 
-DM 화면    메인 대화로 가는 줄, 말, 스레드, 일할 워크트리 고르기, 입력 줄   ← Bot의 DM을 누르면 열린다
+DM         row to the main conversation, messages, threads, choosing the worktree, input row   ← opens when a bot's DM is pressed
 
-작업 화면  대화 | 터미널 | 파일 | 변경 | 화면   ← 메인 대화나 워크트리를 누르면 열린다
+Work       chat | terminal | files | changes | screen   ← opens when the main conversation or a worktree is pressed
 ```
 
-2026-12-25에 첫 화면의 탭을 Bots·스페이스·컴퓨터·티켓에서 홈·DM·활동·더보기로 바꿨다. 데스크톱 채널 화면과 같은 구성이고 색도 같은 보라색을 쓴다([DESIGN.md](../../../DESIGN.md)). 스페이스·컴퓨터·티켓은 더보기에서 연다. 채널은 서버의 `/api/v1/channels`를 2초마다 물어 받는다. 컴퓨터의 pitter가 채널을 모르면 홈에 안내만 보이고 나머지는 그대로 동작한다. 채널 만들기와 설정, Bot별 설정은 아직 컴퓨터에서만 한다.
+On 2026-12-25, the tabs of the first screen changed from Bots, Spaces, Computers and Tickets to Home, DMs, Activity and More. It has the same structure as the desktop channel screen and uses the same purple ([DESIGN.md](../../../DESIGN.md)). Spaces, Computers and Tickets open from More. Channels are polled from the server's `/api/v1/channels` every 2 seconds. If pitter on the computer does not know channels, Home shows only a notice and the rest works as before. Creating and configuring channels and per-bot settings are still done only on the computer.
 
-2026-12-26에 Bot의 DM을 웹과 같은 스레드 방식으로 바꿨다. 말마다 스레드가 생기고 스레드마다 세션을 연다. 폰과 컴퓨터가 같은 방을 본다. 워크트리를 고르지 않고 대화만 할 수도 있으며, 스레드의 워크트리는 처음 정한 곳에서 바뀌지 않는다. 비서는 전처럼 비서 대화를 연다.
+On 2026-12-26, bot DMs changed to the same thread style as on the web. Every message gets a thread, and every thread opens a session. The phone and computer see the same room. You can also just chat without choosing a worktree, and a thread's worktree does not change from the one first set. The assistant opens the assistant conversation, as before.
 
-### 4.1 원칙
+### 4.1 Principles
 
-- 작업 화면은 컴퓨터와 워크트리를 늘 머리에 보인다. 편집과 비교 화면도 같다. 다섯 칸은 같은 워크트리를 쓴다.
-- 답이 필요한 Bot의 줄만 펼쳐 그 자리에서 답한다. `답 필요 N`을 누르면 한 건씩 차례로 답한다.
-- 답하기 시트가 열리거나 다음 질문으로 바뀐 직후의 누름은 받지 않는다. 앞 답을 두 번 눌러 다음 명령이 허용되는 일을 막는다. 보내기 단추가 정지로 바뀐 직후도 같다.
-- 보던 자리와 쓰던 글을 화면마다 기억한다. 저장하지 않은 편집이 있으면 파일 화면에서 알린다.
-- 모든 제스처에는 같은 일을 하는 단추가 있다. 승인과 거절은 제스처로 만들지 않는다.
-- 저장했다고 커밋에 저절로 담지 않는다. Git에 이미 담긴 상태는 그대로 보인다.
-- 커밋하기 전에 담은 파일, 보낼 원격 브랜치, 섞여 들어간 남의 줄을 알린다. 커밋 뒤에는 해시, 파일, push 여부를 남긴다.
+- The work screen always shows the computer and worktree in its header. The editing and comparison screens do the same. All five panes use the same worktree.
+- Only the rows of bots that need an answer expand, so you answer in place. Pressing `N need you` goes through them one by one.
+- Presses right after the answer sheet opens or moves to the next question are ignored. This keeps a double press on the previous answer from allowing the next command. The same applies right after the send button turns into stop.
+- Each screen remembers where you were and what you were writing. If there are unsaved edits, the files screen says so.
+- Every gesture has a button that does the same. Approving and denying are never gestures.
+- Saving does not stage anything for commit by itself. What is already staged in Git is shown as is.
+- Before committing, it shows the staged files, the remote branch to push to and lines by others that got mixed in. After committing, it keeps the hash, the files and whether it was pushed.
 
-### 4.2 폭
+### 4.2 Width
 
-| 폭 | 배치 |
+| Width | Layout |
 | --- | --- |
-| 640 이하 | 하단 탭과 한 화면 |
-| 641–899 | 왼쪽 레일과 한 화면. 레일을 누르면 열린 화면을 닫고 목록을 보인다 |
-| 900–1159 | 왼쪽 레일, 목록, 작업 화면 |
-| 1160 이상 | 위 배치에 변경 비교를 나란히 보인다. 아직 만들지 않아 세 칸으로 보인다 |
+| 640 or less | Bottom tabs and one screen |
+| 641–899 | Left rail and one screen. Pressing the rail closes the open screen and shows the list |
+| 900–1159 | Left rail, list, work screen |
+| 1160 or more | The layout above plus change comparison side by side. Not built yet, so it shows three panes |
 
-레일은 보라색 바탕에 하단 탭과 같은 선 아이콘과 이름을 쓰고, 어떤 화면을 열어도 남는다. 세 칸에서 목록의 줄을 고르면 작업 화면만 바뀌고 고른 줄에 색이 남는다. 접고 펴도 고른 탭과 열어 둔 화면은 그대로다.
+The rail has a purple background with the same line icons and names as the bottom tabs and stays whatever screen is open. In three panes, choosing a row in the list changes only the work screen, and the chosen row keeps its color. Folding and unfolding keeps the chosen tab and the open screen.
 
-### 4.3 화면 묶음
+### 4.3 Screen groups
 
-모두 57개다. 시안에는 주요 화면을 그렸고 나머지는 같은 틀을 따른다.
+There are 57 in all. The mockup draws the main screens, and the rest follow the same frame.
 
-| 묶음 | 화면이 하는 일 |
+| Group | What the screens do |
 | --- | --- |
-| 연결과 잠금 | QR과 코드로 연결, 연결 확인, 알림 허락, 끊김 안내, 등록 해제됨, 잠금 풀기, PIN 정하기 |
-| 막힌 일 | 한 건씩 답하기, 알림에서 답하기, 비서 대화, 새로 맡기기, 빠른 이동 |
-| 작업 | 대화, 터미널과 키 줄, 파일 목록, 글·코드, 이미지·PDF·영상, 편집과 충돌, 변경과 커밋, 비교, 커밋 기록과 브랜치, 세션 관리 |
-| 컴퓨터 | 목록과 상세, 화면 조작, 브라우저 공간, 내 브라우저, 요소 보내기, 시뮬레이터, 기능 설정, 컴퓨터 추가 |
-| 팀 | Bot과 팀 만들기, 워크플로 편집과 실행 기록 |
-| 티켓 | 목록, 보드, 상세, 월간 일정, 일정 편집 |
-| 설정 | 보기, 연결된 AI와 사용량, 알림, 접속과 기기, Google 캘린더 |
+| Connecting and locking | Connect by QR or code, confirm the connection, allow notifications, disconnect notice, registration removed, release the lock, set the PIN |
+| Stuck work | Answer one at a time, answer from a notification, assistant conversation, new task, quick navigation |
+| Work | Chat, terminal and key row, file list, text and code, images, PDFs and video, editing and conflicts, changes and commit, comparison, commit history and branches, session management |
+| Computers | List and details, screen control, browser spaces, my browser, sending elements, simulator, feature settings, adding a computer |
+| Teams | Creating bots and teams, workflow editing and run history |
+| Tickets | List, board, details, monthly schedule, schedule editing |
+| Settings | View, connected AI and usage, notifications, access and devices, Google Calendar |
 
-### 4.4 편집과 충돌
+### 4.4 Editing and conflicts
 
-1. 파일을 열 때의 상태를 기억하고, 저장할 때 컴퓨터의 파일이 그대로인지 확인한다.
-2. 바뀌었으면 쓰지 않고 멈춘다. 쓴 글은 폰에 남긴다.
-3. `합친 결과 보기`에서 누가 더한 줄인지 보인 뒤 저장한다. 자동으로 합칠 수 없으면 두 내용을 나란히 보이고 편집으로 돌아간다.
-4. 덮어쓰기는 한 번 더 묻고, 사라질 내용을 적는다.
+1. Remember the state when the file was opened and, when saving, check that the file on the computer is unchanged.
+2. If it changed, stop without writing. The text written stays on the phone.
+3. `View merged result` shows who added which lines before saving. If it cannot be merged automatically, both contents are shown side by side and you return to editing.
+4. Overwriting asks once more and lists what will be lost.
 
-[일 끝내기 설계](2026-12-23-krill-finish-work-design.md)의 M4와 같은 서버 기능을 쓴다. 저장할 때 디스크 상태를 확인할 수 없는 컴퓨터에서는 편집을 끈다.
+It uses the same server features as M4 of the [design for finishing work](2026-12-23-krill-finish-work-design.md). On computers where the disk state cannot be checked when saving, editing is off.
 
-## 5. 서버 작업
+## 5. Server work
 
-앱에서 쓰려면 새로 만들거나 넓혀야 하는 일이다. 1–5번, 7번, 12번, 14번, 15번은 서버에 있다. 나머지는 지금 동작하지 않는다.
+These have to be built or extended for the app. Items 1–5, 7, 12, 14 and 15 are in the server. The rest do not work now.
 
-| 번호 | 할 일 | 지금 상태 | 확인한 곳 |
+| No. | Work | Current state | Where confirmed |
 | --- | --- | --- | --- |
-| 1 | 이미지·PDF·영상 읽기 | 있다(A3). `files/raw`가 바이트를 구간으로 준다 | `packages/server/src/file-routes.ts` |
-| 2 | 큰 글 파일 이어 읽기 | 있다(A3). `files/text`가 줄 끝에서 자른 쪽을 준다 | 위와 같음 |
-| 3 | 저장, 새 파일, 이름 바꾸기, 지우기 | 있다(M4). 앱 화면은 A4에서 만든다 | 위와 같음 |
-| 4 | 워크트리 전체에서 이름과 내용 찾기 | 있다(M4). 앱은 A3에서 쓴다 | 위와 같음 |
-| 5 | 네이티브 푸시 등록과 발송 | 있다(A5a). FCM과 APNs에 직접 보낸다. 보낼 키는 사용자가 컴퓨터에 둔다 | `packages/server/src/native-push.ts` |
-| 6 | 알림에서 바로 답하기 | 알림에 질문과 선택지가 없고, 답은 WebSocket으로만 받는다 | `packages/server/src/alerts.ts`, `packages/protocol/src/agent.ts` |
-| 7 | 답할 일의 내용을 한 번에 받기 | 있다. `asks.watch`를 켠 화면이 있는 동안에만 답이 필요한 세션을 구독한다 | `packages/server/src/asks.ts` |
-| 8 | 앱 인증 | 기기 쿠키만 확인한다. 방식은 A0 설계 3절 | `packages/server/src/external.ts` |
-| 9 | 앱의 Face ID·지문으로 관리 잠금 풀기 | 서버는 바꾸지 않는다. 앱이 폰의 생체 인증으로 스스로 잠그고(A7b), 관리 잠금은 그대로 PIN으로 푼다 | `packages/server/src/passkey.ts` |
-| 10 | 내 브라우저 탭과 요소 보내기 | 내 탭은 관리 잠금을 푼 폰에 빌려준다. 조작하는 페이지에서 `요소`를 누르고 자리를 누르면 채팅에 보낸다 | `packages/server/src/browser/browser-mine-routes.ts` |
-| 11 | 브라우저 공간의 파일 올리기와 글 적는 창 | 컴퓨터에서 하라고 안내한다 | `packages/protocol/src/browser-screen.ts` |
-| 12 | 잠자기 막기 | 있다(A6a). `/api/v1/awake`로 서버가 도는 컴퓨터의 절전 방지를 보고 바꾼다 | `packages/server/src/awake-routes.ts` |
-| 13 | 폰에서 PIN 정하기와 Google 연결 | PIN은 컴퓨터에서만 정하고, Google 연결은 외부 접속을 거절한다 | `packages/server/src/admin-lock-routes.ts`, `packages/server/src/calendar.ts` |
-| 14 | 워크트리 만들기와 지우기 | 서버에 있다(#107, #108). 앱 화면만 만들면 된다 | `packages/server/src/worktree-routes.ts` |
-| 15 | 답 안의 그림 문서 만들기 | 있다(A1e). `hosts/:id/visual-page`가 그림을 격리한 문서로 만들어 준다. 폰에는 안전한 난수가 없어 스크립트를 막는 표시를 서버가 만든다 | `packages/server/src/visual-routes.ts` |
+| 1 | Reading images, PDFs and video | Exists (A3). `files/raw` returns bytes by range | `packages/server/src/file-routes.ts` |
+| 2 | Reading large text files in parts | Exists (A3). `files/text` returns pages cut at line ends | Same as above |
+| 3 | Saving, new files, renaming, deleting | Exists (M4). The app screens are built in A4 | Same as above |
+| 4 | Finding names and content across a worktree | Exists (M4). The app uses it in A3 | Same as above |
+| 5 | Registering and sending native push | Exists (A5a). Sends directly to FCM and APNs. The user puts the sending keys on the computer | `packages/server/src/native-push.ts` |
+| 6 | Answering right from a notification | Notifications have no question or choices, and answers are accepted only over WebSocket | `packages/server/src/alerts.ts`, `packages/protocol/src/agent.ts` |
+| 7 | Getting everything to answer at once | Exists. Sessions needing an answer are subscribed only while a screen has `asks.watch` on | `packages/server/src/asks.ts` |
+| 8 | App authentication | Only the device cookie is checked. For the method, see section 3 of the A0 design | `packages/server/src/external.ts` |
+| 9 | Releasing the admin lock with Face ID or fingerprint in the app | The server is not changed. The app locks itself with the phone's biometrics (A7b), and the admin lock is still released with the PIN | `packages/server/src/passkey.ts` |
+| 10 | My browser tabs and sending elements | My tabs are lent to a phone that released the admin lock. On the page being controlled, press `Element` and then a spot to send it to a chat | `packages/server/src/browser/browser-mine-routes.ts` |
+| 11 | File uploads and text prompts in browser spaces | Tells you to do it on the computer | `packages/protocol/src/browser-screen.ts` |
+| 12 | Keeping awake | Exists (A6a). `/api/v1/awake` reads and changes sleep prevention on the computer running the server | `packages/server/src/awake-routes.ts` |
+| 13 | Setting the PIN and connecting Google from the phone | The PIN is set only on the computer, and the Google connection refuses external access | `packages/server/src/admin-lock-routes.ts`, `packages/server/src/calendar.ts` |
+| 14 | Creating and deleting worktrees | In the server (#107, #108). Only the app screens need building | `packages/server/src/worktree-routes.ts` |
+| 15 | Making the document for visuals in answers | Exists (A1e). `hosts/:id/visual-page` turns a visual into an isolated document. The phone has no secure random numbers, so the server makes the mark that blocks scripts | `packages/server/src/visual-routes.ts` |
 
-1과 2는 orca의 `files.readChunk`로 읽는다. orca 1.4.321에서 응답 형식을 적합성 시험으로 확인했다. 한 번에 512KB까지 주고 파일 크기를 함께 준다. `.git` 안도 읽어 주므로 서버가 경로를 막는다.
+1 and 2 read with orca's `files.readChunk`. The response format was confirmed with a conformance test on orca 1.4.321. It returns up to 512KB at a time along with the file size. It also reads inside `.git`, so the server blocks those paths.
 
-작업 3은 [로드맵](2026-12-23-krill-roadmap.md)의 M4와 겹친다. 서버 기능은 한 번만 만들고 데스크톱과 앱이 함께 쓴다.
+Item 3 overlaps with M4 in the [roadmap](2026-12-23-krill-roadmap.md). The server feature is built once and shared by desktop and app.
 
-## 6. 앱 인증과 네이티브 푸시
+## 6. App authentication and native push
 
-### 6.1 인증
+### 6.1 Authentication
 
-지금은 등록한 기기를 httpOnly 쿠키로 확인한다. 앱은 쿠키 대신 기기 토큰을 `Authorization` 헤더로 보낸다. 자세한 내용은 [A0 설계](2026-12-24-pitter-mobile-a0-connect-design.md) 3절에 있다. 다음을 만족해야 한다.
+Registered devices are now checked with an httpOnly cookie. The app sends its device token in the `Authorization` header instead of a cookie. Details are in section 3 of the [A0 design](2026-12-24-pitter-mobile-a0-connect-design.md). It must meet the following.
 
-- 컴퓨터에서 등록을 해제하면 열려 있던 연결도 바로 끊긴다.
-- 증명은 폰의 안전한 저장소에 두고 로그와 백업에 남기지 않는다.
-- WebSocket과 파일 내려받기도 같은 증명으로 확인한다.
-- 웹이 막던 다른 출처의 요청을 앱 때문에 열지 않는다.
-- PWA를 동결한 동안에는 기존 쿠키 방식도 계속 동작한다.
+- Removing the registration on the computer also cuts off open connections right away.
+- The credential is kept in the phone's secure storage and never left in logs or backups.
+- WebSocket and file downloads are checked with the same credential.
+- Cross-origin requests the web blocked are not opened up because of the app.
+- While the PWA is frozen, the existing cookie method keeps working.
 
-### 6.2 푸시
+### 6.2 Push
 
-2026-12-25에 정했다. 컴퓨터의 서버가 APNs와 FCM에 직접 보낸다. 두 회사의 서버와 잠긴 화면에는 알림의 종류와 Bot 이름만 보인다. 대화 제목, 질문, 명령, 파일 이름, 사이트는 보내지 않는다. 키를 두는 방법은 [폰 앱에 알림 보내기](../../phone-notifications.md)에 있다.
+Decided on 2026-12-25. The server on the computer sends directly to APNs and FCM. The two companies' servers and the lock screen see only the kind of notification and the bot name. Conversation titles, questions, commands, file names and sites are not sent. Where to put the keys is in [Send notifications to the phone app](../../phone-notifications.md).
 
-알림에서 바로 답하기(A5b)를 만들 때 다음을 확인한다.
+When building answers from notifications (A5b), check the following.
 
-- 이미 답했거나 끝난 질문의 알림에 답하면 서버가 거절하는가.
-- 알림에서 바로 허용할 때 폰의 잠금 해제를 요구하는가.
+- Does the server refuse an answer from a notification for a question already answered or ended?
+- Is unlocking the phone required when allowing right from a notification?
 
-### 6.3 관리 잠금
+### 6.3 Admin lock
 
-PIN으로 푸는 길은 있다. 서버는 폰이 얼굴이나 지문을 확인했다는 말만으로 믿지 않는다.
+There is a way to release it with the PIN. The server does not trust a phone merely saying that it checked a face or fingerprint.
 
-2026-12-25에 정했다. Face ID와 지문은 앱 잠금에만 쓴다. 앱 잠금을 켠 폰은 앱을 열 때, 1분 넘게 떠났다 돌아올 때, 관리 화면에 들어갈 때 폰의 생체 인증이나 암호를 묻는다. 관리 잠금은 그 뒤에도 PIN으로 푼다.
+Decided on 2026-12-25. Face ID and fingerprint are used only for the app lock. A phone with the app lock on asks for the phone's biometrics or passcode when the app opens, when returning after more than 1 minute away, and when entering an admin screen. The admin lock is still released with the PIN after that.
 
-## 7. 처음 PIN을 정하는 흐름
+## 7. Flow for setting the first PIN
 
-사용자가 고른 방식이다. 폰만으로는 끝낼 수 없다.
+This is the way the user chose. The phone alone cannot finish it.
 
 ```text
-폰                          컴퓨터의 pitter
-PIN 정하기 요청       ──►   확인 번호와 요청한 기기를 보인다
-같은 번호를 보인다          원격 화면 입력을 멈춘다
-                      ◄──   Touch ID나 로그인 암호로 허용
-새 PIN을 두 번 쓴다   ──►   저장하고 원격 입력을 다시 연다
-                            다른 등록 기기에 알린다
+Phone                       pitter on the computer
+Request to set a PIN  ──►   shows a check number and the requesting device
+Shows the same number       pauses remote screen input
+                      ◄──   allow with Touch ID or the login password
+Type the new PIN twice ──►  saves it and opens remote input again
+                            tells the other registered devices
 ```
 
-- **승인하는 동안 원격 입력을 멈춰야 한다.** 등록된 폰은 컴퓨터 화면을 조작할 수 있다. 입력을 막지 않으면 폰을 가진 사람이 컴퓨터에 뜬 `허용`을 폰으로 눌러 스스로 승인할 수 있다. 화면 입력뿐 아니라 터미널과 에이전트의 화면 조작으로도 승인 창을 누를 수 없어야 한다.
-- 같은 이유로 `허용` 단추만으로 끝내지 않고 Touch ID나 로그인 암호를 받는다. Windows에서 무엇으로 확인할지는 정하지 않았다.
-- 요청은 2분 뒤 취소한다. 번호는 한 번만 쓴다.
-- 컴퓨터에서 거절하면 폰에 거절됐다고 알린다.
-- PIN을 바꿀 때는 옛 PIN을 묻는다. 지금 서버는 묻지 않으므로 고쳐야 한다.
-- PIN을 잊으면 폰에서 새로 정할 수 없다. 컴퓨터에서 지운다.
-- 다섯 번 틀리면 잠그고, 풀면 10분 동안 유지하는 기존 규칙은 그대로 둔다.
-- 등록된 폰은 지금도 PIN 없이 터미널을 쓴다. PIN은 관리 화면만 지킨다. 폰을 잃어버리면 등록 해제가 먼저다.
+- **Remote input must be paused during approval.** A registered phone can control the computer's screen. If input is not blocked, someone holding the phone could press `Allow` on the computer from the phone and approve themselves. It must be impossible to press the approval window not only through screen input but also through terminals and agents' screen control.
+- For the same reason, the `Allow` button alone is not enough; Touch ID or the login password is required. What to verify with on Windows is not decided.
+- The request is cancelled after 2 minutes. The number works once.
+- If it is denied on the computer, the phone says it was denied.
+- Changing the PIN asks for the old PIN. The server does not ask now, so this has to be fixed.
+- If the PIN is forgotten, a new one cannot be set from the phone. Delete it on the computer.
+- The existing rules stay: five wrong attempts lock it, and once released it stays released for 10 minutes.
+- A registered phone already uses terminals without a PIN. The PIN protects only the admin screens. If a phone is lost, removing its registration comes first.
 
-## 8. 모바일 웹의 동결과 삭제
+## 8. Freezing and deleting the mobile web
 
-| 때 | 하는 일 |
+| When | What to do |
 | --- | --- |
-| 지금 | 모바일 웹에 새 기능을 넣지 않는다. 보안 문제와 쓰지 못하게 되는 고장만 고친다 |
-| 앱에서 세션, 터미널, 파일, Git을 쓸 수 있을 때 | 사용자가 실제로 써 보고 확인한 뒤 폰 화면과 PWA를 삭제한다 |
+| Now | Add no new features to the mobile web. Fix only security problems and breakage that makes it unusable |
+| When sessions, terminals, files and Git can be used in the app | Delete the phone screens and PWA after the user has tried it for real and confirmed |
 
-삭제하기 전에 다음을 확인한다.
+Check the following before deleting.
 
-- 앱이 서버의 옛 쿠키 방식에 기대지 않는다.
-- 웹 푸시로만 가던 알림이 앱으로 온다.
-- 데스크톱 앱이 함께 쓰는 화면과 서버 경로를 구분했다. 데스크톱이 쓰는 코드는 지우지 않는다.
-- 태블릿의 브라우저로 쓰던 일도 앱에서 된다.
+- The app does not rely on the server's old cookie method.
+- Notifications that went only through web push arrive in the app.
+- Screens and server paths shared with the desktop app have been told apart. Code the desktop uses is not deleted.
+- What was done in a tablet's browser also works in the app.
 
-## 9. 구현 묶음(제안)
+## 9. Implementation bundles (proposal)
 
-묶음마다 폰에 설치해 써 보고, 의견을 반영한 뒤 다음 묶음을 시작한다.
+Install and use each bundle on the phone, take in the feedback, then start the next.
 
-| 묶음 | 내용 | 끝나는 조건 |
+| Bundle | Content | Done when |
 | --- | --- | --- |
-| A0 연결 | 앱 인증 결정과 구현, QR과 코드로 연결, 끊김 안내, 네 탭의 읽기 전용 목록 | 실제 폰에서 내 컴퓨터에 연결하고 Bot과 워크트리의 상태를 본다. 등록을 해제하면 바로 끊긴다 |
-| A1 답하기와 대화 | 첫 화면에서 답하기, 차례로 답하기, 대화, 새로 맡기기(서버 7) | 밖에서 막힌 일에 답하고 새 일을 맡긴다. 두 번 눌러도 다음 명령이 허용되지 않는다 |
-| A2 터미널 | 터미널, 키 줄, 글자 크기, 세션 관리 | 폰과 태블릿에서 터미널로 시험을 돌린다 |
-| A3 파일 | 목록, 찾기, 코드, 큰 글, 이미지·PDF·영상(서버 1, 2, 4) | 워크트리의 파일을 형식별로 열고 대화로 보낸다. 열 수 없는 형식은 다른 앱으로 넘긴다 |
-| A4 편집과 Git | 편집, 충돌, 비교, 커밋, push, 브랜치(서버 3) | 폰에서 한 파일만 고쳐 커밋하고 push한다. 동시에 바뀐 파일을 덮지 않는다 |
-| A5 알림 | 네이티브 푸시, 알림에서 답하기(서버 5, 6) | 앱을 닫아 두어도 답할 일이 오고, 알림에서 답한다 |
-| 웹 삭제 | 8절의 확인을 마친 뒤 모바일 웹 삭제 | 데스크톱의 모든 기능이 그대로 동작한다 |
-| A6 컴퓨터 | 화면 조작, 시뮬레이터, 브라우저 공간, 내 브라우저, 잠자기 막기(서버 10–12) | 폰에서 컴퓨터 화면을 끌기, 스크롤, 오른쪽 클릭, 자판으로 조작한다 |
-| A7 관리 | PIN 승인 흐름, Face ID·지문, 접속과 기기, Google 연결(서버 9, 13) | 폰에서 요청하고 컴퓨터에서 승인해 PIN을 정한다. 원격 입력으로는 승인할 수 없다 |
-| A8 팀과 티켓 | Bot과 팀 편집, 워크플로, 티켓, 일정, 워크트리 만들기(서버 14) | 데스크톱의 기능마다 앱에 길이 있다 |
+| A0 connecting | Decide and build app authentication, connect by QR or code, disconnect notice, read-only lists in four tabs | A real phone connects to my computer and shows the status of bots and worktrees. Removing the registration cuts it off right away |
+| A1 answering and chat | Answering on the first screen, answering one by one, chat, new task (server 7) | Away from home, I answer stuck work and hand over new work. Pressing twice does not allow the next command |
+| A2 terminal | Terminal, key row, text size, session management | I run tests in a terminal on the phone and tablet |
+| A3 files | List, find, code, large text, images, PDFs and video (server 1, 2, 4) | I open files in a worktree by format and send them to the chat. Formats that cannot be opened go to another app |
+| A4 editing and Git | Editing, conflicts, comparison, commit, push, branches (server 3) | On the phone I edit just one file, commit and push it. Files changed at the same time are not overwritten |
+| A5 notifications | Native push, answering from notifications (server 5, 6) | Things to answer arrive even with the app closed, and I answer from the notification |
+| Deleting the web | Delete the mobile web after the checks in section 8 | Every desktop feature works as before |
+| A6 computers | Screen control, simulator, browser spaces, my browser, keeping awake (server 10–12) | From the phone I control the computer's screen with dragging, scrolling, right click and the keyboard |
+| A7 admin | PIN approval flow, Face ID and fingerprint, access and devices, Google connection (server 9, 13) | The PIN is requested on the phone and set by approving on the computer. Remote input cannot approve it |
+| A8 teams and tickets | Editing bots and teams, workflows, tickets, schedule, creating worktrees (server 14) | The app has a way for every desktop feature |
 
-A6부터 A8까지는 사용자가 먼저 쓰고 싶은 순서로 바꿀 수 있다. 네 화면만 갖추고 웹을 먼저 삭제하면 A6–A8이 끝날 때까지 폰에서 컴퓨터 화면, 티켓, 설정을 쓸 수 없다. 사용자가 정한 삭제 조건은 네 기능이므로, 웹을 지우기 직전에 이 빈틈을 알리고 다시 묻는다.
+A6 through A8 can be reordered by what the user wants to use first. If only the four features are ready and the web is deleted first, the computer's screen, tickets and settings cannot be used from the phone until A6–A8 are done. The user's condition for deletion is the four features, so point out this gap and ask again right before deleting the web.
 
-## 10. 위험
+## 10. Risks
 
-| 위험 | 줄이는 방법 |
+| Risk | How to reduce it |
 | --- | --- |
-| orca의 파일 메서드가 예상과 다르거나 옛 버전에 없다 | A3의 읽기는 시험용 워크트리로 확인했다. A4의 첫 작업에서 쓰기를 같은 방법으로 확인한다. 없는 컴퓨터에서는 이유를 보이고 기능을 끈다 |
-| React Native에서 터미널이 느리거나 한글 조합이 깨진다 | WebView 안의 xterm으로 그린다. iOS 시뮬레이터에서 60,000줄(3.5MB)을 약 1초에 그렸고 한글 조합이 맞았다. 실제 기기와 Android는 아직 확인하지 않았다 |
-| 큰 영상과 PDF가 메모리를 많이 쓴다 | 서버가 512KB씩 나눠 흘려보내고 영상은 구간으로 읽는다. 다른 앱으로 넘길 때 20MB가 넘으면 먼저 묻는다 |
-| 등록된 폰을 잃어버린다 | 컴퓨터나 다른 기기에서 바로 해제한다. 앱 자체의 잠금을 둘지는 인증을 정할 때 함께 묻는다 |
-| 에이전트와 사용자가 같은 파일을 고친다 | 저장 조건을 확인하고, 섞인 줄을 커밋 전에 알린다 |
-| 앱과 서버의 버전이 다르다 | 서버가 지원하는 기능을 알려 주고, 앱은 없는 기능을 이유와 함께 끈다 |
-| `DESIGN.md`를 omd가 검사하지 못한다 | 앱의 토큰 값이 `DESIGN.md`와 같은지 시험으로 확인한다 |
+| orca's file methods differ from what is expected or are missing in older versions | Reading for A3 was confirmed in a test worktree. The first task of A4 confirms writing the same way. On computers without it, show the reason and turn the feature off |
+| Terminals are slow or Korean composition breaks in React Native | Draw with xterm inside a WebView. On an iOS simulator, 60,000 lines (3.5MB) were drawn in about 1 second and Korean composition was correct. Real devices and Android are not checked yet |
+| Large videos and PDFs use a lot of memory | The server streams in 512KB pieces, and video is read by range. Before passing more than 20MB to another app, ask first |
+| A registered phone is lost | Remove it right away on the computer or another device. Whether the app has its own lock is asked together when authentication is decided |
+| An agent and the user edit the same file | Check the save condition and point out mixed lines before committing |
+| The app and server versions differ | The server reports the features it supports, and the app turns off missing ones with a reason |
+| omd cannot check `DESIGN.md` | Tests check that the app's token values match `DESIGN.md` |
 
-## 11. 검증
+## 11. Verification
 
-**시안에서 한 것**
-- 가짜 데이터를 넣은 HTML 시안을 Chromium과 WebKit에서 자동으로 눌러 보았다. 폭 320·390·430·820·1180, 글자 200%, 어두움과 밝음을 살폈다.
-- 대비 4.5 이상, 누르는 자리 48 이상, 이름 없는 단추, 넘침을 검사했다. 폭 320의 달력은 일곱 칸이 들어가지 않아 너비만 45다.
-- 합성 페르소나 두 명으로 한 손 답하기와 폰에서 커밋하기를 시험했다. 실제 사용자 시험이 아니다. 두 번 눌러 명령이 허용되는 문제를 여기서 찾아 고쳤다.
+**Done with the mockup**
+- An HTML mockup with fake data was pressed through automatically in Chromium and WebKit. Widths 320, 390, 430, 820 and 1180, 200% text, dark and light were examined.
+- Contrast of 4.5 or more, touch targets of 48 or more, buttons without names, and overflow were checked. The calendar at width 320 cannot fit seven columns, so only its width is 45.
+- Two synthetic personas tried answering with one hand and committing on the phone. This is not a test with real users. The problem of a double press allowing a command was found and fixed here.
 
-**시안으로 확인하지 못한 것**
-- 실제 iPhone, Android, 태블릿의 손맛, 햅틱, 시스템 자판
-- VoiceOver와 TalkBack
-- 실제 서버와 느린 연결, 큰 파일
+**What the mockup could not confirm**
+- The feel, haptics and system keyboard of a real iPhone, Android phone and tablet
+- VoiceOver and TalkBack
+- A real server, slow connections and large files
 
-**구현하면서 할 것**
+**To do while implementing**
 
-| 대상 | 방법 |
+| Target | Method |
 | --- | --- |
-| 서버 | vitest로 권한, 기기 해제, 저장 충돌, 끝난 질문에 답하기, 외부 접속 거절을 확인한다 |
-| orca 연결 | 적합성 시험을 시험용 저장소와 워크트리에서만 돌리고 끝나면 지운다 |
-| 앱 | iOS 시뮬레이터와 Android 에뮬레이터에서 주요 흐름을 자동으로 확인한다 |
-| 접근성 | 글자 200%, 움직임 줄이기, VoiceOver, TalkBack으로 묶음마다 주요 화면을 확인한다 |
-| PIN | 승인 창이 떠 있을 때 화면, 터미널, 에이전트의 입력으로 허용할 수 없는지 시험한다 |
-| 실사용 | 묶음마다 사용자가 설치해 끝나는 조건의 일을 직접 해 보고 의견을 남긴다 |
+| Server | vitest checks rights, device removal, save conflicts, answering ended questions and refusing external access |
+| orca connection | Conformance tests run only in a test repository and worktree, which are deleted at the end |
+| App | The main flows are checked automatically on an iOS simulator and an Android emulator |
+| Accessibility | For each bundle, the main screens are checked with 200% text, reduced motion, VoiceOver and TalkBack |
+| PIN | Test that input from the screen, terminals and agents cannot allow it while the approval window is up |
+| Real use | For each bundle, the user installs it, does the work in the done condition and gives feedback |
 
-## 12. 기존 설계에서 바꿔야 할 곳
+## 12. What has to change in existing designs
 
-이 문서가 확정되어 고칠 차례다. 아직 고치지 않았다.
+This document is final, so it is time to fix them. They have not been fixed yet.
 
-| 문서 | 자리 | 바꿀 내용 |
+| Document | Place | Change |
 | --- | --- | --- |
-| 원격 동등화 설계 | 2절 비목표 `네이티브 앱과 스토어 배포` | 네이티브 앱은 목표가 됐다. 배포 경로는 따로 정한다 |
-| 원격 동등화 설계 | 2절 비목표의 `caffeinate` | 잠자기 막기는 앱에서 켜고 끈다 |
-| 원격 동등화 설계 | 4절의 PWA 선택 | 2026-12-23에 C안(네이티브 앱)으로 바뀌었다고 적는다 |
-| 원격 동등화 설계 | 7절의 `PIN은 맥북 krill 창에서 정하고`와 `PIN을 정하고 바꾸고 없애는 일…은 맥북에서만` | 처음 정하기와 바꾸기는 폰에서도 한다. 없애기와 잠긴 PIN 풀기는 컴퓨터에 남긴다 |
-| krill 설계 | 모바일 네이티브 앱을 비목표로 둔 줄 | 목표로 옮긴다 |
-| krill 설계 | 폭별로 같은 웹앱을 쓴다는 줄과 기기 쿠키를 설명한 줄 | 앱의 화면과 인증을 따로 적는다. 인증은 6절을 정한 뒤 고친다 |
-| krill 설계 | 모바일 웹과 PWA 화면 설명 | 동결했다고 적고 삭제할 때 지운다 |
+| Remote parity design | Section 2 non-goal `A native app and store distribution` | The native app became a goal. The distribution path is decided separately |
+| Remote parity design | `caffeinate` in the section 2 non-goals | Keeping awake is turned on and off in the app |
+| Remote parity design | The PWA choice in section 4 | Note that it changed to option C (native app) on 2026-12-23 |
+| Remote parity design | `The PIN is set in the krill window on the local Mac` and `Setting, changing and removing the PIN … are possible only on the local Mac` in section 7 | Setting it for the first time and changing it also work on the phone. Removing it and releasing a locked PIN stay on the computer |
+| krill design | The line that makes a native mobile app a non-goal | Move it to the goals |
+| krill design | The lines saying the same web app is used at every width and describing the device cookie | Write the app's screens and authentication separately. Fix authentication after section 6 is decided |
+| krill design | The description of the mobile web and PWA screens | Say that it is frozen, and remove it when the web is deleted |
 
-## 13. 빌더에게 맡기는 것
+## 13. Left to the builder
 
-- 화면 이동, 상태 관리, 목록에 쓸 라이브러리. 코드 강조는 라이브러리 없이 예약어, 문자열, 숫자, 함수, 주석만 칠한다(A3).
-- 앱의 저장소 안 위치와 `packages/protocol`을 함께 쓰는 방법.
-- 터미널을 그리는 방식. A2에서 WebView 안의 xterm으로 정했다. 웹과 같은 입력 처리를 쓰며, 그 코드가 바뀌면 `apps/mobile`에서 `pnpm build:terminal`로 페이지를 다시 묶는다.
-- 시트와 햅틱의 플랫폼별 구현. 시스템 기본 동작을 먼저 쓴다.
+- Libraries for navigation, state management and lists. Code highlighting colors only keywords, strings, numbers, functions and comments, without a library (A3).
+- Where the app lives in the repository and how it shares `packages/protocol`.
+- How terminals are drawn. A2 decided on xterm inside a WebView. It uses the same input handling as the web, and when that code changes, the page is bundled again with `pnpm build:terminal` in `apps/mobile`.
+- Platform implementations of sheets and haptics. System defaults are used first.

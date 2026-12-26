@@ -20,13 +20,13 @@ import {
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// 실제 orca 에이전트(Claude Code)로 세션 생성·이어 보내기·정지·승인·모델 목록을 확인한다.
-// 사용자 계정 토큰을 쓰므로 답이 짧게 끝나는 프롬프트만 쓴다. 만든 세션은 끝나면 모두 닫는다.
+// Checks creating a session, sending again, stopping, approvals and the model list with a real orca agent (Claude Code).
+// Uses the user's account tokens, so only prompts with short answers are used. Every session created is closed at the end.
 
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 
-// 기기에 따라 로그인한 에이전트가 다르다(파일서버는 Claude 미로그인). 기본은 claude.
+// Which agents are logged in depends on the device (the Windows host is not logged in to Claude). Default is claude.
 const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 let conn: OrcaConnection
 let worktreeId: string
@@ -45,7 +45,7 @@ afterAll(async () => {
   if (conn) await destroyScratchWorktrees(conn)
 })
 
-/** 세션 구독을 열어 항목을 itemId마다 가장 큰 revision으로 모은다. */
+/** Opens a session subscription and collects items, keeping the highest revision per itemId. */
 async function watch(sessionId: string) {
   const items = new Map<string, AgentItem>()
   let fence = 0
@@ -83,7 +83,7 @@ async function watch(sessionId: string) {
         () =>
           reject(
             new Error(
-              `${what}: ${ms}ms 안에 오지 않았다. 항목: ${JSON.stringify(list().map((i) => [i.kind, i.label ?? '', (i.text ?? i.tool?.name ?? '').slice(0, 80)]))}`,
+              `${what}: did not arrive within ${ms}ms. Items: ${JSON.stringify(list().map((i) => [i.kind, i.label ?? '', (i.text ?? i.tool?.name ?? '').slice(0, 80)]))}`,
             ),
           ),
         ms,
@@ -102,7 +102,7 @@ async function watch(sessionId: string) {
           resolve()
         } else if (ended) {
           clearTimeout(timer)
-          reject(new Error(`${what}: 구독이 끝났다 ${JSON.stringify(ended)}`))
+          reject(new Error(`${what}: the subscription ended ${JSON.stringify(ended)}`))
         } else waiters.push(check)
       }
       check()
@@ -118,17 +118,17 @@ async function watch(sessionId: string) {
 }
 
 const answered = (list: AgentItem[], word: string) => {
-  // 에이전트가 쓸 수 없는 상태(미로그인 등)면 orca가 상태 줄을 보낸다. 기다리지 않고 그 문구로 끝낸다.
+  // If the agent cannot be used (not logged in and so on), orca sends a status line. Ends with that message instead of waiting.
   const blocked = list.find((i) => i.kind === 'status' && /sign|log ?in|auth|not installed/i.test(i.text ?? ''))
-  if (blocked) throw new Error(`에이전트를 쓸 수 없다: ${blocked.text}`)
+  if (blocked) throw new Error(`The agent cannot be used: ${blocked.text}`)
   return list.some((i) => i.kind === 'assistant' && (i.text ?? '').toUpperCase().includes(word))
 }
 
-test('agentSession.agents에 시험 에이전트가 있다', async () => {
+test('agentSession.agents includes the test agent', async () => {
   expect(await listAgents(conn)).toContain(AGENT)
 })
 
-test('첫 메시지로 세션을 만들고 답을 받는다, 이어 보내기도 된다', { timeout: 300_000 }, async () => {
+test('creates a session with a first message, gets an answer and sends again', { timeout: 300_000 }, async () => {
   const { sessionId, fence } = await createAgentSession(conn, {
     worktreeId,
     agent: AGENT,
@@ -138,11 +138,11 @@ test('첫 메시지로 세션을 만들고 답을 받는다, 이어 보내기도
   expect(fence).toBeGreaterThanOrEqual(0)
   const w = await watch(sessionId)
   try {
-    await w.until(() => answered(w.list(), 'PONG'), '첫 답')
+    await w.until(() => answered(w.list(), 'PONG'), 'first answer')
     expect(w.list().some((i) => i.kind === 'user')).toBe(true)
-    await w.until(() => !w.working(), '첫 turn 끝')
+    await w.until(() => !w.working(), 'end of the first turn')
     await sendAgentMessage(conn, sessionId, w.fence(), 'Reply with exactly the word: PING')
-    await w.until(() => answered(w.list(), 'PING'), '이어 보낸 답')
+    await w.until(() => answered(w.list(), 'PING'), 'answer to the second message')
     const opts = await agentOptions(conn, sessionId)
     expect(opts.models.length).toBeGreaterThan(0)
     expect(opts.models[0]).toMatchObject({ id: expect.any(String), label: expect.any(String) })
@@ -151,7 +151,7 @@ test('첫 메시지로 세션을 만들고 답을 받는다, 이어 보내기도
   }
 })
 
-test('대화를 비운 뒤에도 같은 세션에서 이어 간다, 일하는 중에는 거절한다', { timeout: 120_000 }, async () => {
+test('continues the same session after clearing, refuses to clear while working', { timeout: 120_000 }, async () => {
   const { sessionId, fence } = await createAgentSession(conn, {
     worktreeId,
     agent: AGENT,
@@ -161,17 +161,17 @@ test('대화를 비운 뒤에도 같은 세션에서 이어 간다, 일하는 �
   const w = await watch(sessionId)
   try {
     await expect(clearAgentSession(conn, sessionId, fence)).rejects.toBeInstanceOf(ClearBlocked)
-    await w.until(() => answered(w.list(), 'PONG') && !w.working(), '첫 답', 60_000)
+    await w.until(() => answered(w.list(), 'PONG') && !w.working(), 'first answer', 60_000)
     const cleared = await clearAgentSession(conn, sessionId, w.fence())
     expect(w.working()).toBe(false)
     await sendAgentMessage(conn, sessionId, cleared.fence, 'What is the code word? If you do not know, reply: UNKNOWN')
-    await w.until(() => answered(w.list(), 'UNKNOWN') && !w.working(), '비운 뒤의 답', 60_000)
+    await w.until(() => answered(w.list(), 'UNKNOWN') && !w.working(), 'answer after clearing', 60_000)
   } finally {
     w.close()
   }
 })
 
-test('도는 turn을 정지한다', async () => {
+test('stops a running turn', async () => {
   const { sessionId } = await createAgentSession(conn, {
     worktreeId,
     agent: AGENT,
@@ -180,18 +180,18 @@ test('도는 turn을 정지한다', async () => {
   sessions.push(sessionId)
   const w = await watch(sessionId)
   try {
-    await w.until(() => w.working(), '작업 시작')
+    await w.until(() => w.working(), 'work started')
     await stopAgent(conn, sessionId, w.fence(), {
       ...(w.turnId() ? { turnId: w.turnId()! } : {}),
       conversationStop: caps.includes('agent-session.conversation-stop.v1'),
     })
-    await w.until(() => !w.working(), '정지 뒤 작업 끝', 60_000)
+    await w.until(() => !w.working(), 'work ended after stopping', 60_000)
   } finally {
     w.close()
   }
 })
 
-test('도구 승인 카드가 오면 거절로 닫힌다', { timeout: 300_000 }, async () => {
+test('a tool approval card closes when it is rejected', { timeout: 300_000 }, async () => {
   const { sessionId } = await createAgentSession(conn, {
     worktreeId,
     agent: AGENT,
@@ -206,19 +206,21 @@ test('도구 승인 카드가 오면 거절로 닫힌다', { timeout: 300_000 },
         answered(w.list(), '\u0000') ||
         pending() !== undefined ||
         (!w.working() && w.list().some((i) => i.kind === 'tool')),
-      '승인 또는 도구 실행',
+      'approval or tool run',
     )
     const card = pending()
     if (!card) {
-      // 이 기기의 권한 설정이 Bash를 묻지 않고 허용한다. 승인 경로는 확인하지 못했다고 남긴다.
-      console.warn(`[${hostName}] 승인 카드 없이 도구가 실행됐다(권한 설정). 승인 경로 미확인.`)
+      // The permission settings on this device allow Bash without asking. Records that the approval path was not checked.
+      console.warn(
+        `[${hostName}] The tool ran without an approval card (permission settings). Approval path not checked.`,
+      )
       return
     }
     const deny = card.approval!.options.find((o) => o.intent.startsWith('reject')) ?? card.approval!.options.at(-1)!
     await respondApproval(conn, sessionId, w.fence(), { itemId: card.id, revision: card.revision, optionId: deny.id })
     await w.until(
       () => w.list().find((i) => i.id === card.id)?.approval?.state === 'resolved',
-      '승인 카드가 닫힘',
+      'approval card closed',
       60_000,
     )
   } finally {
@@ -226,7 +228,7 @@ test('도구 승인 카드가 오면 거절로 닫힌다', { timeout: 300_000 },
   }
 })
 
-test('새 세션 전 모델 목록을 읽는다(모르면 빈 목록)', async () => {
+test('reads the model list before a new session (empty if unknown)', async () => {
   const models = await agentModelCatalog(conn, AGENT, worktreeId)
   expect(Array.isArray(models)).toBe(true)
 })

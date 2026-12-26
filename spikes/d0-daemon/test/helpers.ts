@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const BINARY = join(root, 'out/host', process.platform, 'orca-terminal-host')
 export const SHELL = '/bin/sh'
-/** 결과 문자열(한글-42)이 명령 줄에는 없다. 입력 메아리를 출력으로 세지 않는다. */
+/** The result string (한글-42) is not on the command line. The input echo is not counted as output. */
 export const PRINT_MARKER = "printf '한글-%s\\n' $((40+2))\n"
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -34,7 +34,7 @@ export function isAlive(pid: number): boolean {
   }
 }
 
-/** 이 시험이 띄운 호스트만 끄고 시험 폴더를 지운다. */
+/** Stops only the host started by this test and deletes the test folder. */
 export async function cleanup(dir: string): Promise<void> {
   const pidFile = join(dir, 'host.pid')
   if (existsSync(pidFile)) {
@@ -42,7 +42,7 @@ export async function cleanup(dir: string): Promise<void> {
     if (pid > 1 && isAlive(pid)) {
       process.kill(pid, 'SIGTERM')
       await waitFor(() => {
-        if (isAlive(pid)) throw new Error(`호스트가 남아 있다: ${pid}`)
+        if (isAlive(pid)) throw new Error(`the host is still there: ${pid}`)
       })
     }
   }

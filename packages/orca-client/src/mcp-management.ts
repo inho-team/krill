@@ -29,7 +29,7 @@ type Login = NonNullable<McpState['login']> & { flowId: string; revision: number
 const checks = new WeakMap<OrcaConnection, Set<string>>()
 const logins = new WeakMap<OrcaConnection, Login>()
 function check(ok: unknown): asserts ok {
-  if (!ok) throw new Error('MCP 설정을 다시 확인하세요.')
+  if (!ok) throw new Error('Check the MCP settings again.')
 }
 async function preview(conn: OrcaConnection, source: string) {
   const response = await callOrca(
@@ -103,7 +103,7 @@ async function catalog(conn: OrcaConnection, e: Operation<'catalog' | 'catalogAd
       check(entry)
       const url = mcpCatalogUrl(entry, e.site)
       check(url)
-      // GitHub 토큰은 고정된 GitHub 항목과 그 주소에서만 허용한다.
+      // A GitHub token is allowed only for the pinned GitHub entry and its address.
       const headers: { key: string; value: string }[] = []
       if (entry.headers) {
         check(entry.id === 'github' && entry.headers.length === 1 && e.credential)
@@ -354,7 +354,7 @@ async function editServer(
   const keys = 'url' in server ? server.headers : server.env
   if (e.op === 'details') return { ...(await mcpPage(conn)), details: { version: d.version, keys } }
   check(e.op === 'update' && d.version === e.version)
-  // 서버 주소나 실행 인수를 교체하면 이전 대상의 인증 정보를 재사용하지 않는다.
+  // When the server address or arguments are replaced, the previous target's credentials are not reused.
   const dest = e.location ?? ('url' in server ? { url: server.url } : { command: server.command, args: server.args })
   const http = 'url' in dest
   check(http === 'url' in server)

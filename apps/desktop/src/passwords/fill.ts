@@ -1,4 +1,4 @@
-// 고른 로그인을 칸에 적는다. 보이고 고칠 수 있는 칸에만 적는다. orca의 browser-password-field-fill.ts에서 옮겼다.
+// Writes the chosen login into the fields. Only into visible, editable fields. Ported from orca's browser-password-field-fill.ts.
 import { isFiller } from './fields.js'
 import { parentOf, type Found } from './forms.js'
 
@@ -13,7 +13,7 @@ function isVisible(input: HTMLInputElement): boolean {
   }
   return opacity >= 0.1
 }
-/** 투명한 것이 덮고 있거나 화면 밖의 칸이면 사용자가 모르는 채로 비밀번호를 받는다. */
+/** A field covered by something transparent or outside the screen would receive the password without the user knowing. */
 function isOnTop(input: HTMLInputElement, r: DOMRect): boolean {
   const at = input.getRootNode()
   const hit = (at instanceof ShadowRoot ? at : document).elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
@@ -27,13 +27,13 @@ function canFill(input: HTMLInputElement): boolean {
 
 function write(input: HTMLInputElement, value: string): void {
   input.focus()
-  // React와 Vue는 요소에 직접 넣은 값만 추적한다. 원형의 값 넣기를 써야 바뀐 것을 안다.
+  // React and Vue track only values set directly on the element. The prototype's setter must be used for them to notice the change.
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
   input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
   input.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
-/** 채웠으면 true. wrote는 우리가 적은 값을 알린다. */
+/** True if filled. wrote reports the values we wrote. */
 export function fillForm(
   form: Found,
   target: HTMLInputElement,
@@ -50,7 +50,7 @@ export function fillForm(
     wrote(i, value)
   }
   if (!box || (target === user && !canFill(box))) {
-    // 아이디를 먼저 묻는 단계에는 비밀번호 칸이 없거나 아직 숨어 있다.
+    // On a step that asks for the username first, the password field is missing or still hidden.
     if (!user || !login.username) return true
     if (!canFill(user)) return false
     put(user, login.username)
@@ -61,9 +61,9 @@ export function fillForm(
   if (user && login.username && !same) {
     if (canFill(user)) {
       put(user, login.username)
-      // 아이디를 적는 동안 페이지의 코드가 칸을 숨기거나 바꿨을 수 있다.
+      // While the username was being written, the page's code may have hidden or changed the field.
       if (!canFill(box)) return false
-    } else if (!isFiller(user.value)) return false // 바꿀 수 없는 다른 아이디 옆에 이 비밀번호를 적지 않는다.
+    } else if (!isFiller(user.value)) return false // Do not write this password next to a different username that cannot be changed.
   }
   put(box, login.password)
   return true

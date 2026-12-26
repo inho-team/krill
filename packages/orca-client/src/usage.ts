@@ -25,7 +25,7 @@ const LimitShape = z
     updatedAt: z.number().nullish(),
   })
   .passthrough()
-// 계정 목록(이메일 포함)은 읽지 않는다. rateLimits만 본다.
+// The account list (which includes emails) is not read. Only rateLimits is used.
 const OptionalLimit = LimitShape.nullish()
 const AccountsShape = z
   .object({
@@ -35,7 +35,7 @@ const AccountsShape = z
   })
   .passthrough()
 
-// 공급자 오류 문구에 계정 이메일이 섞일 수 있어 가린다(화면·로그에 남기지 않는다).
+// Provider error messages may contain the account email, so it is masked (not left on screen or in logs).
 const redact = (text: string) => text.replace(/[^\s@<>()"']{1,64}@[^\s@<>()"']{1,255}\.[A-Za-z]{2,63}/g, '<email>')
 
 function toWindow(kind: UsageWindow['kind'], w: z.infer<typeof WindowShape>): UsageWindow {
@@ -47,7 +47,7 @@ function toWindow(kind: UsageWindow['kind'], w: z.infer<typeof WindowShape>): Us
   }
 }
 
-/** orca accounts.list 응답을 엔진별 사용량으로 바꾼다. rateLimits에 없는 엔진은 뺀다. */
+/** Converts the orca accounts.list response into usage per engine. Engines missing from rateLimits are left out. */
 export function parseUsage(raw: unknown): EngineUsage[] {
   const { rateLimits } = expectShape(METHOD, raw, AccountsShape)
   const out: EngineUsage[] = []
@@ -73,7 +73,7 @@ export function parseUsage(raw: unknown): EngineUsage[] {
 
 export const orcaUsage = {
   history: usageHistory,
-  /** refresh면 orca가 공급자에 사용량을 다시 묻는다(느리다). 아니면 orca가 가진 마지막 값. */
+  /** With refresh, orca asks the provider for usage again (slow). Otherwise it is the last value orca has. */
   get: async (conn: OrcaConnection, opts: { refresh?: boolean } = {}): Promise<EngineUsage[]> =>
     parseUsage(await callOrca(conn, METHOD, { refreshUsage: opts.refresh === true }, z.unknown())),
 }

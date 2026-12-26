@@ -3,7 +3,7 @@ import { assistantWorktree } from '../src/listing.js'
 import { callOrca } from '../src/rpc.js'
 vi.mock('../src/rpc.js', () => ({ callOrca: vi.fn() }))
 
-test('비서 전용 저장소를 한 번만 만들고 숨긴 뒤 본 워크트리만 사용한다', async () => {
+test('creates the assistant repository only once, hides it, and uses only its main worktree', async () => {
   const name = 'krill-assistant-11111111-1111-4111-8111-111111111111'
   const path = '/projects/' + name
   const rpc = vi.mocked(callOrca)
@@ -30,5 +30,5 @@ test('비서 전용 저장소를 한 번만 만들고 숨긴 뒤 본 워크트�
   expect(rpc.mock.calls.filter((c) => c[1] === 'repo.setHidden').map((c) => c[2])).toEqual([
     { repo: 'id:owned', hidden: true },
   ])
-  await expect(assistantWorktree({}, '../other')).rejects.toThrow('비서')
+  await expect(assistantWorktree({}, '../other')).rejects.toThrow('assistant')
 })

@@ -1,4 +1,4 @@
-// 맥 OS 알림. 서버의 알림기가 부르고, Pitter 창이 앞에 있으면 화면에 이미 보이므로 띄우지 않는다.
+// macOS notifications. Called by the server's notifier. Not shown while a Pitter window is in front, since the screen already shows it.
 export type DesktopAlertDeps = {
   focused(): boolean
   show(n: { title: string; body: string }, onClick: () => void): void

@@ -1,5 +1,5 @@
-// 내 탭의 로그인을 저장하고 채운다. 페이지가 보낸 것은 최상위 프레임의 것만 받고, 출처는 Electron이 아는 것만 믿는다.
-// orca의 browser-password-{guest-service,save-prompts,picker-keyboard}.ts에서 옮겼다.
+// Saves and fills logins in my tabs. Takes messages only from the page's top frame and trusts only the origin Electron knows.
+// Ported from orca's browser-password-{guest-service,save-prompts,picker-keyboard}.ts.
 import {
   PasswordAct,
   type PasswordFail,
@@ -30,13 +30,13 @@ import { decideSave, isElsewhere, Vault, VaultError, webOrigin } from './vault.j
 
 const OFFER_MS = 5 * 60_000
 const CLIPBOARD_MS = 60_000
-/** 목록으로 초점이 옮겨 가는 동안에도 페이지는 떠났다고 알린다. */
+/** The page reports leaving even while focus moves to the list. */
 const LEAVE_MS = 120
-/** 목록을 닫고 페이지로 돌아갈 때 오는 초점은 새로 고른 것이 아니다. */
+/** Focus that arrives when closing the list and returning to the page is not a new choice. */
 const RETURN_MS = 400
 
 type Box = { x: number; y: number; width: number; height: number }
-/** away: 다른 기기의 localhost를 여는 페이지. */
+/** away: a page that opens another device's localhost. */
 export type PasswordPage = { id: string; jar: string; away: boolean; wc: WebContents; placed(): boolean; bounds(): Box }
 type Offered = { offer: PasswordOffer; jar: string; password: string; existing?: string; timer: NodeJS.Timeout }
 
@@ -47,11 +47,11 @@ export function createPasswords(o: {
   file: (jar: string) => string
   prefsFile: string
   owner: Owner
-  /** 화면이 고른 프로필의 자리. 이름이 이상하면 없다. */
+  /** The store of the profile chosen by the screen. None if the name is odd. */
   jarOf: (profile: string) => string | undefined
-  /** 저장할지 묻는 것이 바뀌었다. */
+  /** The login asked about saving has changed. */
   offers: (all: PasswordOffer[]) => void
-  /** 고른 로그인을 페이지에 채우지 못했다. */
+  /** The chosen login could not be filled into the page. */
   unfilled: (pageId: string) => void
 }) {
   const vaults = new Map<string, Vault>()
@@ -68,10 +68,10 @@ export function createPasswords(o: {
     const saved = JSON.parse(readFileSync(o.prefsFile, 'utf8')) as Partial<PasswordPrefs>
     prefs = { offer: saved.offer !== false, confirmFill: saved.confirmFill === true }
   } catch {
-    // 아직 바꾼 적이 없다.
+    // Never changed yet.
   }
 
-  // ── 저장할지 묻기 ──
+  // ── Asking to save ──
   const offers = new Map<string, Offered>()
   const tell = () => o.offers([...offers.values()].map((x) => x.offer))
   const close = (match: (x: Offered) => boolean) => {
@@ -109,7 +109,7 @@ export function createPasswords(o: {
     if (a.to === 'never') await vault.never(origin, true)
     if (a.to === 'save') {
       const username = a.username.trim()
-      // 아이디를 고쳐 이미 있는 것과 같아졌으면 그것을 바꾼다.
+      // If editing the username made it equal to an existing one, replace that one.
       const id = x.existing ?? vault.match(origin).exact.find((e) => e.username === username)?.id
       if (id) await vault.edit(id, { password: x.password })
       else await vault.add({ origin, username, password: x.password })
@@ -117,15 +117,15 @@ export function createPasswords(o: {
     close((y) => y === x)
   }
 
-  // ── 페이지 ──
+  // ── Pages ──
   const attach = (p: PasswordPage) => {
     const { wc } = p
     const tracker = new LoginTracker((w) => worked(p, w))
     let leaving: NodeJS.Timeout | undefined
     let ignore = 0
-    /** 채운 결과를 기다리는 것. */
+    /** What is waiting for the fill result. */
     let filling: { id: string; login: string } | undefined
-    /** 이 페이지가 띄운 목록이 떠 있다. */
+    /** The list shown by this page is open. */
     let shown = false
     const hide = () => {
       clearTimeout(leaving)
@@ -138,7 +138,7 @@ export function createPasswords(o: {
       if (isElsewhere(p.away, origin)) return
       const w = o.window()
       const vault = vaultOf(p.jar)
-      // 스스로 칸을 고르는 페이지가, 주소 줄처럼 Pitter 화면에 적는 중에 목록을 띄우지 못하게 한다.
+      // Keeps a page that focuses its own fields from showing the list while the user types in the Pitter screen, such as the address bar.
       if (!w || !p.placed() || w.webContents.isFocused() || vault.state !== 'ready' || viewport <= 0) return
       const { exact, near } = vault.match(origin)
       if (!exact.length && !near.length) return hide()
@@ -175,7 +175,7 @@ export function createPasswords(o: {
       const site = new URL(origin).host
       const why = say(`${site}에 저장한 비밀번호를 채우려고 해요`, `fill a saved password on ${site}`)
       if (prefs.confirmFill && !(await o.owner.confirm(why, true))) return
-      // 고르고 확인하는 사이에 다른 사이트로 옮겨 갔으면 주지 않는다.
+      // If it navigated to another site between choosing and confirming, do not give it.
       if (wc.isDestroyed() || !p.placed() || originNow() !== origin) return
       ignore = Date.now() + RETURN_MS
       wc.focus()
@@ -246,10 +246,10 @@ export function createPasswords(o: {
     return { hide }
   }
 
-  // ── 화면이 시키는 일 ──
+  // ── Requests from the screen ──
   const copy = async (password: string) => {
     await clipboard.writeText(password)
-    // 그사이 다른 것을 복사했으면 건드리지 않는다.
+    // If something else was copied meanwhile, leave it alone.
     setTimeout(() => {
       void clipboard
         .readText()
@@ -259,7 +259,7 @@ export function createPasswords(o: {
   }
   const setPrefs = async (a: Extract<PasswordAct, { do: 'prefs' }>) => {
     const next = { offer: a.offer ?? prefs.offer, confirmFill: a.confirmFill ?? prefs.confirmFill }
-    // 채울 때 묻기를 끄는 것도 본인만 한다.
+    // Only the owner can turn off asking before filling.
     if (prefs.confirmFill && !next.confirmFill) await confirm('비밀번호 설정을 바꾸려고 해요', 'change this setting')
     prefs = next
     writeFileSync(o.prefsFile, JSON.stringify(prefs), { mode: 0o600 })
@@ -283,7 +283,7 @@ export function createPasswords(o: {
     const jar = o.jarOf(a.profile)
     if (!jar) throw new VaultError('unavailable')
     const vault = vaultOf(jar)
-    // 키체인의 확인 창을 기다리는 동안에도 화면은 그 상태를 보인다.
+    // Even while waiting for the keychain dialog, the screen shows that state.
     if (a.do === 'list') {
       await Promise.race([vault.ready(), new Promise((r) => setTimeout(r, 300))])
       return { state: vault.state, ...vault.list(), prefs, check: await o.owner.check() }
@@ -324,7 +324,7 @@ export function createPasswords(o: {
       try {
         return ((await run(a.data)) ?? {}) as PasswordReply
       } catch (e) {
-        // 다른 오류의 글에는 값이 섞일 수 있어 남기지 않는다.
+        // Text of other errors may contain values, so it is not logged.
         return { failed: e instanceof VaultError ? e.why : 'unavailable' }
       }
     },

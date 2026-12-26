@@ -29,7 +29,7 @@ function read(storage: Storage | undefined): Stored | undefined {
 /** Whether the tab belongs to a device that is off. It returns when the device is on, so its place is kept. Before the device list arrives, all are kept. */
 function isAway({ hosts }: PitterState, key: string): boolean {
   const [kind, id] = key.split('|')
-  if (kind === 'b') return false
+  if (kind === 'b' || kind === 'r') return false
   if (!hosts.length) return true
   const host = hosts.find((h) => h.id === id)
   return !!host && host.state !== 'connected' && host.daemon?.state !== 'connected'

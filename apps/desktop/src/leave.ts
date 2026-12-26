@@ -1,20 +1,20 @@
 import { dialog, type BrowserWindow } from 'electron'
 
 /**
- * 저장하지 않은 글이 있으면 화면이 닫기·새로고침·종료를 막는다. 막은 채로 두지 않고 묻는다.
- * Electron은 그 자리에서 답을 받으려 하지만, 기다리면 같은 스레드의 서버까지 멈춘다.
- * 일단 막아 두고 물은 뒤, 버린다고 하면 막힌 동작을 다시 한다.
+ * With unsaved text, the screen blocks closing, reloading, and quitting. Ask instead of leaving it blocked.
+ * Electron wants an answer on the spot, but waiting would also stop the server on the same thread.
+ * Block it first, ask, and if the user discards, repeat the blocked action.
  */
 export function guardLeave(
   w: BrowserWindow,
   opts: {
     ko: () => boolean
-    /** 앱을 끝내는 중인지. */
+    /** Whether the app is quitting. */
     quitting: () => boolean
-    /** 끝내기를 그만둔다. */
+    /** Cancels quitting. */
     stay: () => void
     quit: () => void
-    /** 최소화한 창에 붙은 물음은 보이지 않으므로 먼저 창을 띄운다. */
+    /** A question attached to a minimized window is not visible, so show the window first. */
     show: () => void
   },
 ): { closing(): void; load(url: string): void } {
@@ -46,7 +46,7 @@ export function guardLeave(
     }
     const asked = again !== undefined
     const url = going
-    // 묻는 사이 다른 동작을 하면 마지막 것을 한다.
+    // If another action comes while asking, do the last one.
     if (opts.quitting()) again = opts.quit
     else if (closing) again = () => w.close()
     else if (url) again = () => void wc.loadURL(url).catch(() => {})
@@ -56,7 +56,7 @@ export function guardLeave(
     going = undefined
     if (!asked) void ask()
   })
-  // 묻지 않고 넘어갔으면(그 사이 저장했다) 다음에 쓴 글까지 버리지 않는다.
+  // If it passed without asking (saved in the meantime), do not discard text written later.
   wc.on('did-start-navigation', (d) => {
     if (!d.isMainFrame || d.isSameDocument) return
     discard = false

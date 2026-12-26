@@ -23,7 +23,7 @@ function equal(a: CleanupRules, b: CleanupRules) {
 async function currentPolicy(conn: OrcaConnection, id: string) {
   const current = (await orcaProjectPreferences.list(conn)).find((p) => p.id === id)
   if (!current || current.cleanup === undefined)
-    throw new Error('이 기기에서 정리 규칙을 변경할 수 없는 프로젝트입니다.')
+    throw new Error('The cleanup rules of this project cannot be changed on this device.')
   return current.cleanup
 }
 function samePolicy(a: ProjectCleanup, b: ProjectCleanup) {
@@ -32,12 +32,12 @@ function samePolicy(a: ProjectCleanup, b: ProjectCleanup) {
 export async function checkDraft(conn: OrcaConnection, input: CleanupDraft) {
   const { before, rules, project } = CleanupDraft.parse(input)
   if (!!rules.botWorkspaces !== !!before.botWorkspaces || rules.inactive.action !== before.inactive.action)
-    throw new Error('기기가 지원하지 않는 정리 규칙입니다.')
-  if (!equal(await get(conn), before)) throw new Error('기기의 정리 규칙이 달라졌습니다. 다시 불러오세요.')
+    throw new Error('The device does not support these cleanup rules.')
+  if (!equal(await get(conn), before)) throw new Error('The cleanup rules on the device have changed. Reload them.')
   if (!project) return { rules }
   if (!samePolicy(await currentPolicy(conn, project.id), project.before))
-    throw new Error('프로젝트의 정리 규칙이 달라졌습니다. 다시 불러오세요.')
-  if (project.mode !== 'custom' && !equal(before, rules)) throw new Error('기본 규칙을 다시 확인하세요.')
+    throw new Error('The cleanup rules of the project have changed. Reload them.')
+  if (project.mode !== 'custom' && !equal(before, rules)) throw new Error('Check the default rules again.')
   const policy: ProjectCleanup =
     project.mode === 'inherit' ? null : project.mode === 'off' ? { mode: 'off' } : { mode: 'custom', rules }
   return { repoOverride: { repoId: project.id, policy } }
@@ -49,7 +49,7 @@ export const orcaCleanupRules = {
     const params = await checkDraft(conn, input)
     const { rows } = await callOrca(conn, 'workspaceCleanup.preview', params, preview, { timeoutMs: 60000 })
     if (params.repoOverride && rows.some((r) => r.repoId !== params.repoOverride?.repoId))
-      throw new Error('프로젝트별 미리보기 범위를 확인하지 못했습니다.')
+      throw new Error('Could not confirm the per-project preview range.')
     return {
       kept: rows.filter((r) => r.evaluation.action === 'keep').length,
       remove: rows.flatMap((r) =>
@@ -68,14 +68,14 @@ export const orcaCleanupRules = {
         z.object({ repo: z.unknown() }),
       )
       if (!samePolicy(await currentPolicy(conn, repoId), policy))
-        throw new Error('프로젝트에 저장된 정리 규칙을 확인하지 못했습니다.')
+        throw new Error('Could not confirm the cleanup rules saved for the project.')
       return input.rules
     }
     const { rules } = params
-    // 예약 정책만 바꾼다. 즉시 삭제를 실행하는 applyRules와 runNow는 호출하지 않는다.
+    // Changes only the scheduled policy. Does not call applyRules or runNow, which delete right away.
     await callOrca(conn, 'settings.update', { workspaceCleanupPolicy: rules }, z.object({ settings: z.unknown() }))
     const saved = await get(conn)
-    if (!equal(saved, rules)) throw new Error('기기에서 정리 규칙을 확인하지 못했습니다.')
+    if (!equal(saved, rules)) throw new Error('Could not confirm the cleanup rules on the device.')
     return saved
   },
 }

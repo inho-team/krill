@@ -44,12 +44,12 @@ async function read(conn: OrcaConnection) {
     const group = accounts[provider]
     if (!group) continue
     const records = new Map(group.accounts.map((a) => [a.id, a]))
-    if (records.size !== group.accounts.length) throw new Error('계정 ID가 중복됩니다.')
+    if (records.size !== group.accounts.length) throw new Error('Duplicate account IDs.')
     const ordered = provider === 'claude' || provider === 'codex'
     const saved = ordered ? (settings.providerAccountOrder?.[provider] ?? []) : []
     const order = [...new Set([...saved, ...records.keys()])].filter((id) => records.has(id))
     const paused = settings.pausedAccounts?.[provider] ?? []
-    // 호스트에 속한 계정만 표시한다. 순서를 바꿀 때 WSL의 자리는 유지한다.
+    // Shows only accounts that belong to the host. Reordering keeps the WSL positions.
     const host = order.filter((id) => {
       const a = records.get(id)!
       return (a.managedAuthRuntime ?? a.managedHomeRuntime ?? 'host') === 'host'
@@ -91,15 +91,15 @@ export async function changeProvider(conn: OrcaConnection, e: Change) {
   const { items, refs } = await read(conn)
   const item = items.find((i) => i.id === e.id)
   const entry = refs.get(e.id)
-  if (!item || !entry || item.version !== e.version) throw new Error('계정 목록이 바뀌었습니다. 새로 불러오세요.')
+  if (!item || !entry || item.version !== e.version) throw new Error('The account list has changed. Reload it.')
   const { raw, paused, order, adjacent } = entry
   const current = items.indexOf(item)
   if (e.kind === 'pauseProvider') {
-    if (!item.canPause || item.paused === e.paused) throw new Error('계정 일시 중지 상태를 확인하세요.')
+    if (!item.canPause || item.paused === e.paused) throw new Error('Check whether the account is paused.')
     const next = e.paused ? [...paused, raw] : paused.filter((id) => id !== raw)
     await callOrca(conn, 'settings.update', { pausedAccounts: { [item.provider]: next } }, prefs)
   } else {
-    if (!item[e.direction]) throw new Error('계정 순서를 바꿀 수 없습니다.')
+    if (!item[e.direction]) throw new Error('The account order cannot be changed.')
     const a = order.indexOf(raw),
       b = adjacent[e.direction === 'up' ? 0 : 1]!
     order[a] = order[b]!
@@ -112,6 +112,6 @@ export async function changeProvider(conn: OrcaConnection, e: Change) {
       ? after.items.find((i) => i.id === e.id)?.paused !== e.paused
       : after.items[current + (e.direction === 'up' ? -1 : 1)]?.id !== e.id
   )
-    throw new Error('기기에서 계정 설정을 다시 확인하세요.')
+    throw new Error('Check the account settings on the device again.')
   return after
 }

@@ -1,8 +1,8 @@
-/** main → 페이지: 지켜볼 동작의 번호. null이면 끝났다. */
+/** main → page: id of the gesture to watch. null when it ended. */
 export const SWIPE_GESTURE = 'pitter:swipe:gesture'
-/** main → 페이지: 옆으로 미는 것으로 정해져 위아래 스크롤을 멈춘다. */
+/** main → page: the gesture was decided as sideways, so stop vertical scrolling. */
 export const SWIPE_LOCK = 'pitter:swipe:lock'
-/** 페이지 → main: 휠 값. */
+/** page → main: wheel values. */
 export const SWIPE_WHEEL = 'pitter:swipe:wheel'
-/** main → 페이지: 화살표를 보일 정도. null이면 숨긴다. */
+/** main → page: how much of the arrow to show. null hides it. */
 export const SWIPE_SHOW = 'pitter:swipe:show'

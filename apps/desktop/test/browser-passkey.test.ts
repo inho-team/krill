@@ -12,7 +12,7 @@ declare global {
   var placedContents: (url: string) => Electron.WebContents | undefined
 }
 
-// 패스키를 기다리는 페이지. 진짜 보안 키 대신 크로미엄의 가상 인증기와 만든 열쇠만 쓴다.
+// Pages waiting for a passkey. Uses only Chromium's virtual authenticator and generated keys instead of a real security key.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 let app: ElectronApplication
 let win: Page
@@ -21,7 +21,7 @@ let server: Server
 let url: string
 let other: string
 
-const PAGE = `<!doctype html><meta charset=utf-8><title>패스키</title><body>
+const PAGE = `<!doctype html><meta charset=utf-8><title>Passkey</title><body>
 <script>
   window.ask = (o) => { window.got = undefined; navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), timeout: 60000, ...o } })
     .then((c) => { window.got = 'ok ' + c.id }, (e) => { window.got = e.name }) }
@@ -77,7 +77,7 @@ const inPage = <T>(at: string, code: string, inner = false): Promise<T> =>
     { at, code, inner },
   )
 
-test('기다리는 동안 띠를 보이고, 취소하면 페이지가 사용자가 취소한 것으로 안다', async () => {
+test('shows a bar while waiting, and cancelling looks to the page like the user cancelled', async () => {
   const id = await open(`${url}/`)
   expect(await inPage(`${url}/`, 'PublicKeyCredential.isConditionalMediationAvailable()')).toBe(false)
   await inPage(`${url}/`, `ask({ rpId: 'localhost' })`)
@@ -88,14 +88,14 @@ test('기다리는 동안 띠를 보이고, 취소하면 페이지가 사용자�
   await expect.poll(() => inPage(`${url}/`, 'window.got')).toBe('NotAllowedError')
   await win.getByText(/is waiting for a passkey/).waitFor({ state: 'detached' })
 
-  // 옮겨 가면 앞 문서의 요청은 사라진다.
+  // Navigating away drops the requests of the previous document.
   await inPage(`${url}/`, `ask({ rpId: 'localhost' })`)
   await expect.poll(async () => !!(await page(id))?.passkey).toBe(true)
   await inPage(`${url}/`, `void setTimeout(() => (location.href = '/next'))`)
   await expect.poll(async () => (await page(id))?.passkey).toBeUndefined()
 }, 40_000)
 
-test('다른 사이트의 iframe이 물으면 그 사이트를 밝히고, 떼어 내면 지운다', async () => {
+test('names the other site when its iframe asks, and clears it when the iframe is removed', async () => {
   const id = await open(`${url}/outer`)
   await inPage(`${url}/outer`, `ask({ rpId: 'other.localhost' })`, true)
   await expect.poll(async () => (await page(id))?.passkey?.from).toBe(other)
@@ -103,9 +103,9 @@ test('다른 사이트의 iframe이 물으면 그 사이트를 밝히고, 떼어
   await expect.poll(async () => (await page(id))?.passkey).toBeUndefined()
 }, 40_000)
 
-test('보안 키에 계정이 여럿이면 고른 계정으로 들어간다', async () => {
+test('signs in with the chosen account when a security key has several', async () => {
   await open(`${url}/pick`)
-  const keys = ['가나', '다라'].map((name, i) => ({
+  const keys = ['Alpha', 'Beta'].map((name, i) => ({
     credentialId: Buffer.from(`key-${i}`).toString('base64'),
     userHandle: Buffer.from(`user-${i}`).toString('base64'),
     userName: `user${i}@example.com`,
@@ -140,6 +140,6 @@ test('보안 키에 계정이 여럿이면 고른 계정으로 들어간다', as
   const bar = win.getByRole('group', { name: 'Choose a passkey for localhost' })
   await bar.waitFor()
   if (process.env.PITTER_SHOTS) await win.screenshot({ path: `${process.env.PITTER_SHOTS}/passkey-pick.png` })
-  await bar.getByRole('button', { name: '다라' }).click()
+  await bar.getByRole('button', { name: 'Beta' }).click()
   await expect.poll(() => inPage(`${url}/pick`, 'window.got')).toBe(`ok ${Buffer.from('key-1').toString('base64url')}`)
 }, 40_000)

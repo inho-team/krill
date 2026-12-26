@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 const shot = async (page: Page, name: string) => {
   if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}.png` })
@@ -6,6 +7,7 @@ const shot = async (page: Page, name: string) => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
+  await closeChannelTab(page)
   for (const id of ['t1', 't2']) await page.locator(`[data-terminal-id="${id}"]`).click()
 })
 
@@ -75,6 +77,113 @@ test('overflowing tabs scroll sideways and keep the selected tab and new tab men
   await tabs.first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Split right' }).click()
   await expect(page.locator('[data-pane]:visible')).toHaveCount(2)
+})
+
+test('keeps the whole new tab menu inside short windows, by wheel and by keyboard', async ({ page }) => {
+  const add = page.getByRole('button', { name: 'New tab', exact: true })
+  const menu = page.getByRole('menu')
+  const last = menu.getByRole('menuitem').last()
+  const gap = (height: number) => menu.evaluate((el, h) => h - el.getBoundingClientRect().bottom, height)
+  await add.click()
+  // Resize while the menu stays open, both shorter and taller. The width stays the same.
+  for (const height of [820, 600, 420, 700]) {
+    await page.setViewportSize({ width: 1440, height })
+    await expect.poll(() => gap(height)).toBe(8)
+    await expect(menu).toBeInViewport({ ratio: 1 })
+  }
+  await page.setViewportSize({ width: 1440, height: 1200 })
+  await expect.poll(() => menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+  await page.setViewportSize({ width: 1440, height: 420 })
+  await expect.poll(() => gap(420)).toBe(8)
+  await expect(last).not.toBeInViewport()
+  await menu.hover()
+  await page.mouse.wheel(0, 2000)
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // Tab reaches every row, and each focused row scrolls fully into view.
+  await add.focus()
+  await page.keyboard.press('Enter')
+  await expect(last).not.toBeInViewport()
+  const stops = await menu.locator('button:enabled, select, input').count()
+  const focused = menu.locator(':focus')
+  for (let i = 0; i < stops; i++) {
+    await page.keyboard.press('Tab')
+    // Scrolling stops at whole pixels, so a fraction of a pixel of the row may stay hidden.
+    await expect(focused).toBeInViewport({ ratio: 0.99 })
+  }
+  await expect(last).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+})
+
+test('keeps the new tab menu of a lower tab group inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1160, height: 700 })
+  await page
+    .locator('[data-tab]')
+    .last()
+    .dragTo(page.locator('.tab-area-panel:visible').first(), { targetPosition: { x: 300, y: 480 } })
+  await expect(page.locator('.tab-area-strip')).toHaveCount(2)
+  await page.getByRole('button', { name: 'New tab', exact: true }).last().click()
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  await menu.getByRole('menuitem').last().scrollIntoViewIfNeeded()
+  await expect(menu.getByRole('menuitem').last()).toBeInViewport({ ratio: 1 })
+})
+
+test('keeps the list of many tabs inside short windows and lower tab groups', async ({ page }) => {
+  await page.setViewportSize({ width: 1160, height: 820 })
+  const add = page.getByRole('button', { name: 'New tab', exact: true })
+  const tabs = page.locator('[data-tab]')
+  for (let i = 0; i < 26; i++) {
+    await add.click()
+    await page
+      .getByRole('menuitem', { name: /Terminal/ })
+      .first()
+      .click()
+    await expect(tabs).toHaveCount(i + 3)
+  }
+  const more = page.getByRole('button', { name: 'More tabs' })
+  const menu = page.getByRole('menu')
+  const rows = menu.getByRole('menuitem')
+  const gap = (height: number) => menu.evaluate((el, h) => h - el.getBoundingClientRect().bottom, height)
+  await more.click()
+  await expect(rows).toHaveCount(28)
+  // Resize while the list stays open. The width stays the same.
+  for (const height of [820, 600, 420, 700]) {
+    await page.setViewportSize({ width: 1160, height })
+    await expect.poll(() => gap(height)).toBe(8)
+    await expect(menu).toBeInViewport({ ratio: 1 })
+  }
+  await expect(rows.last()).not.toBeInViewport()
+  await menu.hover()
+  await page.mouse.wheel(0, 2000)
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // Tab reaches every row, and Enter on the last one selects its tab.
+  await more.focus()
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 28; i++) {
+    await page.keyboard.press('Tab')
+    await expect(rows.nth(i)).toBeFocused()
+    await expect(rows.nth(i)).toBeInViewport({ ratio: 0.99 })
+  }
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await expect(tabs.last().getByRole('tab')).toHaveAttribute('aria-selected', 'true')
+
+  // Move the last tab to a group above, so that the long list opens from the lower group.
+  await tabs.last().dragTo(page.locator('.tab-area-panel:visible').first(), { targetPosition: { x: 300, y: 20 } })
+  await expect(page.locator('.tab-area-strip')).toHaveCount(2)
+  await more.click()
+  await expect(rows).toHaveCount(27)
+  expect((await menu.boundingBox())!.y).toBeGreaterThan(350)
+  await expect.poll(() => gap(700)).toBe(8)
+  await rows.last().focus()
+  await expect(rows.last()).toBeInViewport({ ratio: 0.99 })
 })
 
 test('Ctrl+Tab holds the selection and tells recently visited order from display order', async ({ page }) => {

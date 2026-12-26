@@ -94,7 +94,7 @@ export function NewTabMenu({
         left: 'var(--menu-left, 6px)',
         zIndex: 20,
         width: 300,
-        maxHeight: 'calc(100vh - 100px)',
+        maxHeight: 'var(--menu-height, calc(100vh - 100px))',
         overflowY: 'auto',
         padding: 6,
         borderRadius: 10,

@@ -259,7 +259,7 @@ test('files list and read', async () => {
   })
 })
 
-test('저장은 읽은 판을 조건으로 보내고, 실행 위치를 밝힌다', async () => {
+test('sends a save conditioned on the version read, and states the execution location', async () => {
   const file = (content: string, truncated = false) => ({ relativePath: 'a', content, truncated, byteLength: 9 })
   replies = [file('a\n'), { ok: true }, { ok: false, diskConflict: 'missing' }, { ok: false, diskConflict: 'busy' }]
   const { version } = await orcaFiles.read({}, 'wt-1', 'a')
@@ -281,7 +281,7 @@ test('저장은 읽은 판을 조건으로 보내고, 실행 위치를 밝힌다
   await expect(orcaFiles.write({}, 'wt-1', again)).rejects.toThrow('files.writeIfUnchanged')
 })
 
-test('일부만 읽었거나 UTF-8이 아닌 파일은 고칠 수 없다', async () => {
+test('a file read only partly or not in UTF-8 cannot be edited', async () => {
   replies = [
     { relativePath: 'a', content: 'a', truncated: true, byteLength: 9 },
     { relativePath: 'a', content: 'a\uFFFD', truncated: false, byteLength: 9 },
@@ -331,7 +331,7 @@ test('binary file read returns a binary marker instead of failing', async () => 
   })
 })
 
-test('변경 목록이 잘렸거나 git이 읽지 못했으면 전부가 아니라고 표시한다', () => {
+test('marks the change list as incomplete if it was truncated or git could not read it', () => {
   const read = (more: object) => parseGitStatus({ entries: [], conflictOperation: 'unknown', ...more }).incomplete
   expect([read({}), read({ didHitLimit: false }), read({ didHitLimit: true }), read({ readError: 'fatal' })]).toEqual([
     undefined,

@@ -54,6 +54,8 @@ type Props = {
   /** 제목 줄의 양 끝에 두는 단추(패널 열기, 새 탭). */
   start?: ReactNode
   end?: ReactNode
+  /** Whether the tab is visible. The scroll position lost while hidden is restored when shown again. */
+  visible?: boolean
 }
 /** Current state of a bot and the workers it started. */
 function runState(t: ReturnType<typeof useI18n>['t'], r: ChannelRun) {
@@ -126,6 +128,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
   const log = useRef<HTMLDivElement>(null)
   const lines = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const scrolled = useRef(0)
   const { messages, byThread, byRun, jobs } = useMemo(() => {
     const messages = data.messages.filter((m) => m.roomId === roomId && (!thread || m.threadId === thread))
     const byThread = new Map<string, ChannelMessage[]>()
@@ -173,13 +176,17 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
     r.reply(undefined)
   }
   useLayoutEffect(() => {
+    // Shortcuts and the left list also close a thread. The room then shows from its end.
+    if (!thread) stick.current = true
+    scrolled.current = 0
     const el = log.current
     if (el) el.scrollTop = stick.current ? el.scrollHeight : 0
   }, [thread, roomId])
   useLayoutEffect(() => {
     const el = log.current
-    if (el && stick.current) el.scrollTop = el.scrollHeight
-  }, [last?.id])
+    // Hiding loses the scroll position, so return to where the reader was when shown again.
+    if (el) el.scrollTop = stick.current ? el.scrollHeight : scrolled.current
+  }, [last?.id, p.visible])
   // 그림은 글보다 늦게 자리를 잡는다. 끝을 보고 있었으면 계속 끝을 보인다.
   useEffect(() => {
     if (!lines.current || typeof ResizeObserver !== 'function') return
@@ -549,6 +556,8 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
         ref={log}
         onScroll={(e) => {
           const el = e.currentTarget
+          if (!el.clientHeight) return
+          scrolled.current = el.scrollTop
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72
         }}
       >

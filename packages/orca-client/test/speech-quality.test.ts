@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { comparisonLanguages, compareSpeechModel } from '../src/dictation.js'
 
-test('같은 모델에서 언어별로 문자 오류율과 단어 오류율을 구분한다', () => {
+test('distinguishes character and word error rates per language for the same model', () => {
   expect(new Set(comparisonLanguages).size).toBe(57)
   expect(compareSpeechModel('whisper-tiny', 'ko')).toMatchObject({
     streaming: false,
@@ -14,7 +14,7 @@ test('같은 모델에서 언어별로 문자 오류율과 단어 오류율을 �
   })
 })
 
-test('고정 버전에서 모르는 모델과 언어 미지원, 측정값 누락을 구분한다', () => {
+test('in the pinned version, distinguishes an unknown model, an unsupported language and a missing measurement', () => {
   expect(compareSpeechModel('new-model', 'ko')).toBeUndefined()
   expect(compareSpeechModel('parakeet-tdt-0.6b-v3-int8', 'ko')?.quality.kind).toBe('unsupported')
   expect(compareSpeechModel('openai-gpt-transcribe', 'ko')?.quality.kind).toBe('unmeasured')

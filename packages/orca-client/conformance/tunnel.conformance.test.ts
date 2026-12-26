@@ -4,13 +4,13 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { openTunnel, TunnelOpenError, type OrcaConnection, type OrcaTunnel } from '../src/index.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 
-// 에코 서버는 이 시험 프로세스가 연다. 호스트가 같은 기기(macbook)일 때만 터널로 닿는다.
+// This test process opens the echo server. It is reachable through the tunnel only when the host is the same device (macbook).
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 const sameMachine = hostName === 'macbook'
 if (!sameMachine)
   console.log(
-    `터널 적합성 시험을 건너뛴다: ${hostName}는 이 기기가 아니라 에코 서버에 닿을 수 없다(macbook에서만 실행).`,
+    `Skipping the tunnel conformance test: ${hostName} is not this device, so the echo server cannot be reached (runs only on macbook).`,
   )
 
 let conn: OrcaConnection
@@ -43,7 +43,7 @@ afterAll(() => {
   server?.close()
 })
 
-test.skipIf(!sameMachine)('에코 서버와 1MB를 왕복한다', async () => {
+test.skipIf(!sameMachine)('round-trips 1MB with the echo server', async () => {
   const stream = await tunnel!.open(echoPort)
   const payload = Buffer.alloc(1024 * 1024)
   for (let i = 0; i < payload.length; i++) payload[i] = (i * 31 + 7) & 0xff
@@ -63,7 +63,7 @@ test.skipIf(!sameMachine)('에코 서버와 1MB를 왕복한다', async () => {
   stream.destroy()
 })
 
-test('듣는 것이 없는 포트는 destination_error로 거절된다', async () => {
+test('a port with no listener is refused with destination_error', async () => {
   prepareDevHome()
   const t = await openTunnel(loadDevHost(hostName))
   try {
@@ -79,7 +79,7 @@ test('듣는 것이 없는 포트는 destination_error로 거절된다', async (
   }
 })
 
-test.skipIf(!sameMachine)('::1에서만 듣는 서버는 localhost라는 이름으로 닿는다', async () => {
+test.skipIf(!sameMachine)('a server listening only on ::1 is reachable under the name localhost', async () => {
   const six = createServer((s) => s.end('six'))
   await new Promise<void>((resolve, reject) => {
     six.once('error', reject)
@@ -104,7 +104,7 @@ test.skipIf(!sameMachine)('::1에서만 듣는 서버는 localhost라는 이름�
   }
 })
 
-test.skipIf(!sameMachine)('orca 런타임 포트는 destination_blocked로 거절된다', async () => {
+test.skipIf(!sameMachine)('the orca runtime port is refused with destination_blocked', async () => {
   const endpoint = String((conn as { endpoint?: unknown }).endpoint)
   const port = Number(new URL(endpoint).port)
   expect(port).toBeGreaterThan(0)

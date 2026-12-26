@@ -1,4 +1,4 @@
-// updates.test.ts가 실제 Electron으로 띄우는 작은 앱. 메인 프로세스의 서버가 답하는지 밖에서 본다.
+// A small app that updates.test.ts launches in real Electron. Checks from outside whether the server in the main process answers.
 import { app, BrowserWindow, dialog, session, shell } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -25,12 +25,12 @@ app.setPath('userData', process.env.PITTER_USER_DATA!)
 app.setPath('downloads', process.env.PITTER_USER_DATA!)
 app.on('window-all-closed', () => {})
 
-// 서명한 릴리스 대신 이 컴퓨터에 맞는 새 버전이 있다고 답한다.
+// Answers that there is a new version for this computer, in place of a signed release.
 const name = process.platform === 'win32' ? 'pitter-win-x64.exe' : 'pitter-mac-arm64.dmg'
 const asset = {
   name,
   state: 'uploaded',
-  // 아래에서 내려 주는 'abc'의 값.
+  // The value of 'abc' served below.
   digest: 'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
   browser_download_url: `${releases}/download/v99.0.0/${name}`,
 }
@@ -39,11 +39,11 @@ globalThis.fetch = async () => Response.json({ tag_name: 'v99.0.0', draft: false
 shell.showItemInFolder = () => void state.opened++
 shell.openPath = async () => (state.opened++, '')
 
-// 실제 창을 띄우되 몇 번 물었고 무엇이라 답했는지 적는다.
+// Shows real dialogs, but records how many times it asked and what was answered.
 const real = dialog.showMessageBox.bind(dialog) as (...a: unknown[]) => Promise<Electron.MessageBoxReturnValue>
 dialog.showMessageBox = (async (...a: unknown[]) => {
   state.asked++
-  // 다운로드를 고른 것으로 하고, 고르자마자 창을 숨기거나 둔다.
+  // Acts as if download was chosen, and hides or keeps the window right after.
   if (accept) {
     if (accept === 'hide') win?.hide()
     accept = undefined
@@ -67,7 +67,7 @@ function open() {
 
 void app.whenReady().then(() => {
   const release = session.fromPartition('pitter-release')
-  // 네트워크에 가지 않고 'abc'를 받은 것으로 한다.
+  // Acts as if 'abc' was downloaded without going to the network.
   release.downloadURL = (url) => {
     const item = {
       getURLChain: () => [url],
@@ -108,7 +108,7 @@ void app.whenReady().then(() => {
     const path = req.url ?? ''
     if (!actions.has(path)) return void res.end(answer)
     const act = actions.get(path)!
-    // 답을 보낸 뒤에 움직인다. 창이 메인 스레드를 막아도 이 요청은 끝난다.
+    // Acts after sending the reply. This request finishes even if a dialog blocks the main thread.
     res.end(answer, () => setImmediate(() => act()))
   }).listen(0, '127.0.0.1', () => {
     const address = server.address()

@@ -1,22 +1,22 @@
-# 3D 탭 S1 계획
+# 3D tab S1 plan
 
-- 날짜: 2026-12-25
-- 설계: [3D 탭 설계](../specs/2026-12-25-pitter-3d-tab-design.md)
-- 브랜치: `feat/3d-tab`
-- 끝난 기준: 에이전트가 판교 장면을 고쳐 올리면 3D 탭에서 보던 자리를 지키며 바뀐다
+- Date: 2026-12-25
+- Design: [3D tab design](../specs/2026-12-25-pitter-3d-tab-design.md)
+- Branch: `feat/3d-tab`
+- Done when: an agent edits and uploads the Pangyo scene, and it changes in the 3D tab while keeping the place being viewed
 
-## 순서
+## Order
 
-| 번호 | 할 일 | 확인 |
+| Number | To do | Check |
 | --- | --- | --- |
-| 1 | `packages/scene`: 시제품을 TypeScript 키트로 옮기고 한 파일로 묶는다. 판교 지도를 함께 싣는다 | 타입 검사, 묶음 크기 |
-| 2 | 틀 문서와 메시지: 부모가 파일을 넘기면 틀이 실행한다. 준비, 오류, 프레임, 카메라를 알린다 | 실제 Chrome에서 격리 시험 |
-| 3 | `packages/protocol`: `scene.json`과 폴더 검사, 판, 메시지 | 단위 시험 |
-| 4 | `packages/server`: 저장과 판, 화면 경로와 명령 경로, `shot` | 단위 시험, 임시 데이터 폴더 |
-| 5 | `packages/cli`: `pitter scene save·shot·pull·list`, 스킬 `pitter-3d` | 단위 시험 |
-| 6 | `apps/web`: 3D 탭과 장면 목록, 새 탭 메뉴 | 단위 시험, 실제 화면 |
-| 7 | `apps/desktop`: 키트를 앱에 싣는다 | 격리한 데이터 폴더로 띄운 앱에서 처음부터 끝까지 |
+| 1 | `packages/scene`: move the prototype to a TypeScript kit and bundle it into one file. Ship the Pangyo map with it | Type check, bundle size |
+| 2 | Frame document and messages: the parent passes files and the frame runs them. Reports ready, errors, frames and camera | Isolation test in real Chrome |
+| 3 | `packages/protocol`: checks of `scene.json` and the folder, versions, messages | Unit tests |
+| 4 | `packages/server`: storage and versions, screen routes and command routes, `shot` | Unit tests, temporary data folder |
+| 5 | `packages/cli`: `pitter scene save·shot·pull·list`, skill `pitter-3d` | Unit tests |
+| 6 | `apps/web`: 3D tab and scene list, new tab menu | Unit tests, real screen |
+| 7 | `apps/desktop`: ship the kit in the app | End to end in an app started with an isolated data folder |
 
-## S1에 넣지 않는 것
+## Not in S1
 
-장소 찾기, 노을과 눈 밖의 시각과 날씨, 장면 찍기를 작성창에 붙이기, 폰, 영상은 다음 단계다. 다른 기기의 명령도 S2에서 연다.
+Finding places, times and weather other than sunset and snow, attaching a scene shot to the composer, the phone and video are the next stage. Commands from other devices also open in S2.

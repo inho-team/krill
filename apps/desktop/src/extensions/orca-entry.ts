@@ -1,4 +1,4 @@
-// 확장 프로그램 묶음의 들머리. orca의 클론을 바로 부르므로 형식 검사에서 뺀다(scripts/extensions.mjs가 묶는다).
+// Entry of the extension bundle. It imports the orca clone directly, so it is excluded from type checking (bundled by scripts/extensions.mjs).
 import { notifyBrowserExtensionActionsChanged } from 'orca/main/browser/extensions/actions/browser-extension-action-registry'
 import {
   activateBrowserExtensionAction,
@@ -85,7 +85,7 @@ const failed = (r: { error: string; failure?: { reason: keyof typeof FAILS } }) 
 const did = (ok: boolean) => (ok ? { ok: true as const } : { ok: false as const, why: 'other' as const })
 const result = (r: OrcaResult) => (r.ok ? { ok: true as const } : failed(r))
 
-/** orca의 저장된 창 상태처럼 보이게 한 Pitter의 탭 목록. 확장은 여기서 잠든 탭을 읽는다. */
+/** Pitter's tab list made to look like orca's saved window state. Extensions read sleeping tabs from here. */
 const savedTabs = (host: ExtensionHost) => {
   const heard = new Set<(hostId: null) => void>()
   return {
@@ -109,7 +109,7 @@ const savedTabs = (host: ExtensionHost) => {
   }
 }
 
-/** 서버가 찾은 브라우저의 이름은 orca의 family와 같다. */
+/** The browser names found by the server equal orca's family. */
 const importFrom = (host: ExtensionHost, source: string, from: string) => {
   const def = CHROMIUM_BROWSERS.find((b: { family: string }) => b.family === source)
   if (!def || !isSafeBrowserProfileDirectory(from)) return undefined
@@ -129,7 +129,7 @@ async function fromBrowser(host: ExtensionHost, a: Doing<'import'>, screen: Elec
   const from = importFrom(host, a.source, a.from)
   if (!from) return { ok: false as const, why: 'other' as const }
   const r = await importBrowserExtensionsFromProfile(from, a.profile, { renderer: screen })
-  // 하나씩의 이유가 있으면 그것을 보인다.
+  // If there are individual reasons, show those.
   if (r.status === 'error' && !r.skippedItems.length)
     return { ok: false as const, why: 'other' as const, error: r.error }
   return {

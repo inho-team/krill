@@ -1,4 +1,4 @@
-// 문서에서 로그인 양식을 찾는다. orca의 browser-password-form-scan.ts에서 옮겨 줄여 썼다. 상태는 페이지의 요소에 남기지 않는다.
+// Finds login forms in a document. Ported and shortened from orca's browser-password-form-scan.ts. Leaves no state on the page's elements.
 import { isCredentialType, parseForm, type Field, type Parsed } from './fields.js'
 import type { Form } from './messages.js'
 
@@ -14,7 +14,7 @@ export function isShown(e: Element): boolean {
   return width > 0 && height > 0 && style.display !== 'none' && style.visibility !== 'hidden'
 }
 
-/** 섀도 루트 안의 칸은 문서에서 보면 바깥 요소로 보이므로 지나온 길의 맨 앞을 본다. */
+/** A field inside a shadow root looks like its outer element from the document, so look at the first entry of the path. */
 export function inputOf(e: Event): HTMLInputElement | undefined {
   const at = e.composedPath()[0]
   return at instanceof HTMLInputElement ? at : undefined
@@ -24,14 +24,14 @@ export function parentOf(node: Node): Node | null {
   return node instanceof ShadowRoot ? node.host : node.parentNode
 }
 
-/** 가장 바깥의 form. 없으면 문서 전체를 양식 하나로 본다. */
+/** The outermost form. Without one, the whole document counts as one form. */
 export function rootOf(e: Element): Root {
   let out: HTMLFormElement | null = null
   for (let n: Node | null = e; n; n = parentOf(n)) if (n instanceof HTMLFormElement) out = n
   return out ?? (e instanceof HTMLInputElement ? e.form : null) ?? e.ownerDocument
 }
 
-/** 페이지가 읽거나 지어낼 수 없는, 요소의 임시 이름. */
+/** A temporary element name the page cannot read or make up. */
 export function createTokens<T extends object>() {
   const names = new WeakMap<T, string>()
   const known = new Map<string, WeakRef<T>>()
@@ -39,7 +39,7 @@ export function createTokens<T extends object>() {
     nameOf(x: T): string {
       let name = names.get(x)
       if (!name) {
-        // http 페이지에는 randomUUID가 없다.
+        // http pages do not have randomUUID.
         name = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
         names.set(x, name)
         if (known.size > 256) for (const [k, r] of known) if (!r.deref()) known.delete(k)
@@ -66,7 +66,7 @@ export function createScanner(valueOf: (i: HTMLInputElement) => string) {
   const shadows = new Set<ShadowRoot>()
   const keys = createTokens<Root>()
 
-  /** 새로 찾은 섀도 루트를 준다. */
+  /** Returns newly found shadow roots. */
   const findShadows = (from: Node): ShadowRoot[] => {
     const fresh: ShadowRoot[] = []
     const visit = (root: Node) => {
@@ -87,7 +87,7 @@ export function createScanner(valueOf: (i: HTMLInputElement) => string) {
   const inputs = (): HTMLInputElement[] => {
     for (const s of shadows) if (!s.host.isConnected) shadows.delete(s)
     if (!shadows.size) return [...document.querySelectorAll('input')]
-    // 섀도 루트가 있으면 화면에 보이는 순서로 모두 훑는다.
+    // With shadow roots, go through everything in the order shown on screen.
     const out: HTMLInputElement[] = []
     const visit = (root: Node) => {
       const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
@@ -137,7 +137,7 @@ export function createScanner(valueOf: (i: HTMLInputElement) => string) {
 
   return {
     findShadows,
-    /** 비밀번호 칸이었던 것을 기억한다. */
+    /** Remembers fields that were password fields. */
     note: (input: HTMLInputElement, was: string | null = input.type) =>
       void ((was === 'password' || input.type === 'password') && secrets.add(input)),
     scan,

@@ -1,4 +1,4 @@
-// orca(MIT)의 history-swipe-gesture.test.ts를 옮겼다(출처: packages/orca-client/NOTICE.md).
+// Ported from history-swipe-gesture.test.ts in orca (MIT) (source: packages/orca-client/NOTICE.md).
 import { describe, expect, it } from 'vitest'
 import { SwipeGesture, readSwipeWheel, type SwipeUpdate } from '../src/swipe/gesture.js'
 

@@ -12,7 +12,7 @@ export type PluginListing = {
 }
 
 export async function readListings(raw: unknown): Promise<PluginListing[]> {
-  // @ts-ignore 고정된 Orca 소스를 묶은 산출물에는 타입 선언이 없다.
+  // @ts-ignore The bundle built from the pinned Orca source has no type declarations.
   const catalog = await import('../out/plugin-catalog.mjs')
   return catalog.readListings(raw)
 }
@@ -24,6 +24,6 @@ export async function suggestionRules(): Promise<{
   normalizePluginFileTypeSuggestionSettings(input: Record<string, unknown>): SuggestionOptions
   blockedKeys(raw: unknown): string[]
 }> {
-  // @ts-ignore 고정된 Orca 소스를 묶은 산출물에는 타입 선언이 없다.
+  // @ts-ignore The bundle built from the pinned Orca source has no type declarations.
   return import('../out/plugin-catalog.mjs')
 }

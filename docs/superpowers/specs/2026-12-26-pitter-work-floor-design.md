@@ -1,144 +1,144 @@
-# 작업 현장 설계
+# Work floor design
 
-- 날짜: 2026-12-26
-- 상태: 승인(사용자, 2026-12-26). 1단계를 `feat/work-floor`에 구현했다. 실제 에이전트로는 아직 확인하지 않았다
-- 관련: [일 맡기기 설계](2026-12-20-krill-cli-tasks-design.md), [Bot의 메인 대화와 맡은 일](2026-12-25-pitter-bot-main-session-design.md), [영상 엔진 설계](2026-12-25-pitter-video-engine-design.md), [브라우저 설계](2026-12-19-krill-browser-design.md)
+- Date: 2026-12-26
+- Status: approved (user, 2026-12-26). Stage 1 is implemented in `feat/work-floor`. It has not been checked with real agents yet
+- Related: [handing out work design](2026-12-20-krill-cli-tasks-design.md), [a bot's main conversation and assigned work](2026-12-25-pitter-bot-main-session-design.md), [video engine design](2026-12-25-pitter-video-engine-design.md), [browser design](2026-12-19-krill-browser-design.md)
 
-## 의도
+## Intent
 
-여러 에이전트가 개발, 영상, 조사를 동시에 하는 모습을 한 화면에서 보여 준다. 처음 보는 사람은 Pitter로 어떤 일을 할 수 있는지 알고, 쓰는 사람은 막힌 일을 찾아 바로 처리한다.
+Show several agents doing development, video and research at the same time on one screen. A first-time viewer learns what can be done with Pitter, and a user finds blocked work and handles it right away.
 
-## 목표와 비목표
+## Goals and non-goals
 
-**목표**
+**Goals**
 
-- 지금 일하는 에이전트를 카드로 모으고, 하는 일에 맞는 내용을 보인다.
-- 답을 기다리는 에이전트가 눈에 띄고, 한 번 눌러 답할 곳으로 간다.
-- 화면의 모든 움직임은 실제로 일어난 일에서 나온다.
+- Gather the agents working now as cards, and show content that fits what each is doing.
+- Agents waiting for an answer stand out, and one press goes to where to answer.
+- Every movement on the screen comes from something that really happened.
 
-**비목표**
+**Non-goals**
 
-- 꾸민 커서, 가짜 진행률, 예상 완료 시각
-- 카드 안에서 승인하거나 답하기. 앞뒤 맥락이 있는 채팅에서 한다
-- 에이전트가 안에서 띄운 서브에이전트를 따로 보이기. 지금 받는 정보에서 구분할 값을 찾지 못했다
+- Decorative cursors, fake progress, estimated completion times
+- Approving or answering inside a card. That is done in the chat, which has the context
+- Showing subagents started inside an agent separately. No value that tells them apart was found in the information received now
 
-## 확인한 사실
+## Confirmed facts
 
-구현 전에 `origin/main`의 `0aa9c80f`에서 코드를 읽어 확인했다.
+Confirmed by reading the code at `0aa9c80f` on `origin/main` before implementing.
 
-- `AgentSummary`는 상태, 제목, 마지막 말, 바뀐 시각을 준다. 도구와 고친 파일은 없다.
-- 도구와 고친 파일(`AgentItem.tool`, `activity.edits`)은 그 채팅을 구독해야 온다. 구독하면 대화 항목 전체가 먼저 온다.
-- `AskWatcher`는 보는 화면이 있을 때만 답이 필요한 세션을 서버에서 구독하고, 필요한 것만 추려 보낸다. 같은 방법을 쓸 수 있다.
-- `AgentRelay`는 한 세션의 구독 하나를 여러 화면이 나눠 쓴다.
-- 터미널에서 도는 에이전트는 채팅으로 구독할 수 없다. 요약만 보일 수 있다.
-- `VideoJob`에는 렌더 진행률이 있지만 누가 시켰는지는 없다.
-- `BrowserSpaceView`에는 만든 세션(`session`)과 마지막 동작(`last`)이 있다. `last.point`는 마지막으로 누른 자리다.
-- `pitter browser`는 `ORCA_AGENT_SESSION_ID`로 부른 세션을 구분한다. 신원 증명은 아니다.
-- 한 턴에서 고친 파일을 합치는 코드는 웹의 `agent/turn-activity.ts`에 있다.
+- `AgentSummary` gives the state, title, last words and time of change. It has no tools or edited files.
+- Tools and edited files (`AgentItem.tool`, `activity.edits`) arrive only when subscribing to that chat. Subscribing first brings all conversation items.
+- `AskWatcher` subscribes on the server to sessions that need an answer only while a screen is watching, and sends only what is needed. The same method can be used.
+- `AgentRelay` lets several screens share one subscription to a session.
+- Agents running in a terminal cannot be subscribed to as a chat. Only a summary can be shown.
+- `VideoJob` has render progress but not who asked for it.
+- `BrowserSpaceView` has the session that made it (`session`) and the last action (`last`). `last.point` is the place last clicked.
+- `pitter browser` tells the calling session by `ORCA_AGENT_SESSION_ID`. It is not proof of identity.
+- The code that merges files edited in one turn is in the web's `agent/turn-activity.ts`.
 
-## 접근 방식
+## Approach
 
-| 방법 | 장점 | 단점 | 판단 |
+| Method | Pros | Cons | Verdict |
 | --- | --- | --- | --- |
-| A. 화면이 채팅을 모두 구독한다 | 서버를 고치지 않는다 | 대화 전체가 세션 수만큼 화면으로 온다. 폰에서 특히 무겁다 | 쓰지 않음 |
-| **B. 서버가 구독하고 요약만 보낸다** | 화면이 가볍고 폰도 같은 자료를 쓴다 | 요약 형식과 감시기를 새로 만든다 | **추천** |
-| C. 상태와 마지막 말만 보인다 | 가장 작다 | 무슨 일을 하는지 보이지 않는다 | 의도에 못 미침 |
+| A. The screen subscribes to every chat | No server changes | Whole conversations come to the screen for every session. Especially heavy on the phone | Not used |
+| **B. The server subscribes and sends only summaries** | The screen is light and the phone uses the same data | A summary format and a watcher have to be made | **Recommended** |
+| C. Show only state and last words | Smallest | It does not show what work is being done | Falls short of the intent |
 
-## 화면
+## Screen
 
-왼쪽 아이콘 줄의 `작업 현장` 단추로 연다. 채널과 같은 층의 화면이라 제목 줄에 이름과 거르기 단추가 있고 탭 줄은 없다. 구조는 Slack 화면을 따르고 색은 스킨의 값만 쓴다.
+It opens with the `Work floor` button in the left icon rail. It is a screen on the same level as channels, so the title bar has the name and filter buttons and there is no tab bar. The structure follows the Slack screen, and colors use only skin values.
 
-승인과 질문에 답하는 칸은 채팅에만 있다. 그래서 `답하러 가기`는 그 채팅을 바로 열고, 제목 줄의 `← 이름`은 그 일을 시킨 채널이나 Bot의 다이렉트 메시지로 간다.
+The place to answer approvals and questions is only in the chat. So `Answer` opens that chat directly, and `← name` in the title bar goes to the channel or the Bot's direct messages where the work was requested.
 
 ```text
-┌ 작업 현장 ──────── [전체 5] [작업 중 3] [확인 필요 1] ┐
-│ 민지 · 소개 페이지     4:12 │ 준호 · 소개 영상    6:31 │
-│ src/Header.tsx    +24 −6   │ 검토본 렌더              │
-│ src/Hero.tsx      +61 −0   │ 62%  558 / 900프레임     │
-│ Header.tsx 고치는 중 [채팅] │ 영상 만드는 중    [영상]  │
+┌ Work floor ──────── [All 5] [Working 3] [Needs you 1] ┐
+│ Minji · intro page     4:12 │ Junho · intro video 6:31 │
+│ src/Header.tsx    +24 −6   │ Review render            │
+│ src/Hero.tsx      +61 −0   │ 62%  558 / 900 frames    │
+│ Editing Header.tsx  [Chat] │ Making a video   [Video] │
 ├────────────────────────────┼──────────────────────────┤
-│ 소라 · 제품 조사       2:08 │ 도윤 · 배포    확인 필요  │
-│ example.com                │ 명령 실행을 묻고 있습니다 │
-│ 누름            [브라우저] │          [답하러 가기]    │
+│ Sora · product study   2:08 │ Doyun · deploy  Needs you │
+│ example.com                │ Asking to run a command  │
+│ Clicked          [Browser] │                [Answer]  │
 └────────────────────────────┴──────────────────────────┘
 ```
 
-### 카드에 나오는 것
+### What appears on a card
 
-- 작업 중이거나 확인이 필요한 세션을 보인다. 끝난 세션은 10분 동안 남긴다.
-- 이름은 Bot 이름을 쓴다. 채널에서 시킨 세션도 맡은 Bot의 이름으로 보인다. Bot이 아니면 채팅 제목을 쓴다. Pitter로 맡긴 일이면 그 일의 제목을 함께 보인다.
-- 상태가 바뀌어도 카드 자리를 옮기지 않는다. 확인이 필요한 카드는 테두리와 글자로 구분하고, 위의 거르기 단추로 모아 본다.
+- Sessions that are working or need you are shown. Finished sessions stay for 10 minutes.
+- The name is the Bot's name. Sessions requested in a channel also appear with the name of the Bot that took the work. If it is not a Bot, the chat title is used. If the work was handed out through Pitter, its title is shown too.
+- Cards do not move when their state changes. Cards that need you are distinguished by border and text, and can be gathered with the filter button at the top.
 
-카드 본문은 아래 순서로 처음 맞는 것 하나를 보인다.
+The card body shows the first one that matches in the order below.
 
-| 순서 | 조건 | 본문 | 단추 |
+| Order | Condition | Body | Button |
 | --- | --- | --- | --- |
-| 1 | 채팅이나 브라우저에서 답을 기다린다 | 질문, 승인할 내용, 브라우저 공간 이름 | 답하러 가기 |
-| 2 | 렌더 중인 영상이 있다 | 진행률과 프레임 수 | 영상 열기 |
-| 3 | 브라우저를 조작 중이다(마지막 동작 뒤 30초까지) | 사이트와 마지막 동작 | 브라우저 열기 |
-| 4 | 이번 턴에 파일을 고쳤다 | 최근에 고친 파일 4개와 줄 수 | 채팅 열기 |
-| 5 | 그 밖 | 지금 쓰는 도구나 마지막 말 | 채팅 열기 |
+| 1 | Waiting for an answer in the chat or browser | The question, what to approve, the browser space name | Answer |
+| 2 | There is a video rendering | Progress and frame count | Open video |
+| 3 | Controlling a browser (up to 30 seconds after the last action) | The site and the last action | Open browser |
+| 4 | Edited files in this turn | The 4 files edited most recently and their line counts | Open chat |
+| 5 | Otherwise | The tool in use now or the last words | Open chat |
 
-사용자가 직접 시작한 렌더처럼 세션과 이어지지 않은 영상 작업은 따로 카드 하나로 보인다.
+Video jobs not linked to a session, such as renders the user started directly, are shown as one separate card.
 
-### 비었거나 잘 안 될 때
+### When it is empty or something is wrong
 
-| 상황 | 보이는 글 |
+| Situation | Text shown |
 | --- | --- |
-| 일하는 에이전트가 없음 | 지금 일하는 에이전트가 없습니다. 에이전트에게 일을 맡기면 여기에 나옵니다. |
-| 기기 연결이 끊김 | 카드에 `연결 끊김`을 적고 마지막 내용을 흐리게 10분 남긴다 |
-| 터미널 에이전트 | 상태와 마지막 말만 보인다. `[터미널 열기]` |
-| 자세한 내용을 읽지 못함 | 자세한 내용을 읽지 못했습니다. 상태는 계속 보인다 |
+| No agents working | No agents are working now. When you give an agent work, it appears here. |
+| Device connection dropped | The card says `Disconnected` and keeps the last content dimmed for 10 minutes |
+| Terminal agent | Only the state and last words are shown. `[Open terminal]` |
+| Details could not be read | The details could not be read. The state is still shown |
 
-움직임을 줄이도록 설정한 기기에서는 전환 효과를 끈다. 상태는 색만으로 구분하지 않는다.
+On devices set to reduce motion, transition effects are off. States are not distinguished by color alone.
 
-## 구성
+## Structure
 
 ```text
-AgentStatusWatcher ─ 상태 ─┐
-AgentRelay ─ 도구·고친 파일 ─┼─► WorkFloor(서버) ─ work.changed ─► 작업 현장
-TaskStore ─ 맡긴 일의 제목 ─┘
-VideoService · 브라우저 공간 ─ 이미 있는 소식 ─────────────────────► (화면에서 세션으로 묶는다)
+AgentStatusWatcher ─ state ──┐
+AgentRelay ─ tools, edited files ─┼─► WorkFloor (server) ─ work.changed ─► work floor
+TaskStore ─ title of handed-out work ─┘
+VideoService · browser spaces ─ existing news ─────────────────────► (the screen groups them by session)
 ```
 
-카드의 형식은 `packages/protocol/src/work.ts`의 `WorkCard`, 감시기는 `packages/server/src/agents/work-floor.ts`, 화면은 `apps/web/src/work/`에 있다.
+The card format is `WorkCard` in `packages/protocol/src/work.ts`, the watcher is `packages/server/src/agents/work-floor.ts`, and the screen is in `apps/web/src/work/`.
 
-- 작업 현장을 보는 화면이 있을 때만 구독한다. 마지막 화면이 닫히면 모두 끊는다.
-- 작업 중이거나 확인이 필요한 채팅만, 12개까지 구독한다. 빈자리는 확인이 필요한 것, 최근 것 순서로 채운다. 읽던 채팅은 순서가 바뀌어도 갈아타지 않는다. 넘는 세션은 상태만 보인다.
-- 바뀐 내용은 0.5초에 한 번 이하로 모아 보낸다.
-- 기다리는 질문과 승인은 구독한 항목에서 한 줄만 뽑아 카드에 담는다. 화면이 `asks.watch`를 따로 켜지 않아도 된다.
-- 끝난 때를 알려고 상태는 보는 화면이 없어도 따라간다. 이때 채팅은 구독하지 않는다.
-- 파일을 합치는 `turn-activity.ts`를 `packages/protocol`로 옮겨 서버와 웹이 같이 쓴다.
-- 영상 작업에 부른 세션을 적는다. `pitter video`가 `ORCA_AGENT_SESSION_ID`를 함께 보내고 `VideoJob.me`에 선택 값으로 저장한다. 목록에 나오는 세션은 브라우저 공간과 같은 `BrowserSessions`로 찾아 보낼 때 붙인다. 값이 없는 옛 작업도 그대로 읽는다.
-- 도구의 대상과 파일 이름은 기록이나 DB에 남기지 않는다.
+- It subscribes only while a screen is watching the work floor. When the last screen closes, everything is disconnected.
+- It subscribes only to chats that are working or need you, up to 12. Free places are filled with those that need you first, then the most recent. A chat being read is not switched when the order changes. Sessions beyond that show only their state.
+- Changes are gathered and sent at most once every 0.5 seconds.
+- For waiting questions and approvals, only one line is taken from the subscribed items and put on the card. The screen does not need to turn on `asks.watch` separately.
+- To know when something finished, state is followed even when no screen is watching. Chats are not subscribed to then.
+- `turn-activity.ts`, which merges files, was moved to `packages/protocol` and is shared by the server and the web.
+- The calling session is written on video jobs. `pitter video` sends `ORCA_AGENT_SESSION_ID` along, and it is stored as an optional value in `VideoJob.me`. The session shown in the list is found with the same `BrowserSessions` as browser spaces and attached when sending. Old jobs without the value are read as they are.
+- Tool targets and file names are not left in logs or the DB.
 
-## 순서
+## Order
 
-| 단계 | 내용 | 끝났다고 보는 기준 |
+| Stage | Content | Considered done when |
 | --- | --- | --- |
-| 1. 모아 보기 | 위의 카드, 서버 요약, 영상과 세션 잇기 | 실제 에이전트 3개에 개발·영상·조사를 맡겨 각 카드가 제 내용을 보이고, 누르면 맞는 곳이 열린다 |
-| 2. 생생하게 | 렌더 중 미리보기, 브라우저 화면과 실제로 누른 자리의 커서, 네이티브 폰 화면 | 1단계를 써 본 뒤 정한다 |
-| 3. 다시 보기 | 작업 기록을 배속으로 재생하고 영상으로 내보낸다. 배속을 화면에 적는다 | 따로 설계한다. 이름, 경로, 명령에 든 비밀 값을 가리는 방법을 먼저 정한다 |
+| 1. Seeing together | The cards above, server summaries, linking videos to sessions | Give 3 real agents development, video and research; each card shows its own content, and pressing it opens the right place |
+| 2. Livelier | Preview while rendering, browser screen with a cursor at the place really clicked, native phone screen | Decided after using stage 1 |
+| 3. Watching again | Play back work records at higher speed and export them as video. The speed is written on screen | Designed separately. How to hide secrets in names, paths and commands is decided first |
 
-## 시험
+## Tests
 
-- 보는 화면이 없으면 구독이 0개다. 화면 둘이 봐도 세션마다 구독은 하나다.
-- 13번째 세션은 상태만 온다. 앞의 세션이 끝나면 구독으로 바뀐다.
-- 같은 파일을 여러 번 고쳐도 한 줄로 합쳐지고, 새 턴에서는 비운다.
-- 확인 필요, 영상, 브라우저가 겹치면 표의 순서대로 하나만 보인다.
-- 세션 값이 없는 옛 `VideoJob`을 읽는다.
-- 연결이 끊긴 기기의 카드를 작업 중으로 보이지 않는다.
+- With no screen watching, there are 0 subscriptions. Even with two screens watching, each session has one subscription.
+- The 13th session gets only its state. When an earlier session finishes, it changes to a subscription.
+- Editing the same file several times merges into one line, and it is cleared in a new turn.
+- When needs you, video and browser overlap, only one is shown in the order of the table.
+- Old `VideoJob`s without a session value are read.
+- Cards of a device whose connection dropped are not shown as working.
 
-## 설치본에서 확인할 것
+## To check in the installed app
 
-- 채팅 12개를 구독할 때 orca와 Pitter의 메모리와 전송량
-- 구독만 했을 때 orca에서 읽음 표시나 확인 필요 상태가 바뀌는지
+- Memory and transfer of orca and Pitter when subscribing to 12 chats
+- Whether subscribing alone changes read marks or the needs-you state in orca
 
-## 정한 것
+## Decided
 
-사용자가 2026-12-26에 정했다.
+Decided by the user on 2026-12-26.
 
-1. 이름은 `작업 현장`이다.
-2. 끝난 카드는 10분 동안 남긴다.
-3. 1단계는 데스크톱과 웹에 넣고, 폰은 2단계에 네이티브로 만든다.
-4. 화면은 Slack 구조로 고정하고 옛 기본 보기는 없앤다. 작업 현장도 채널과 같은 층에 둔다.
+1. The name is `Work floor` (`작업 현장` in Korean).
+2. Finished cards stay for 10 minutes.
+3. Stage 1 goes in the desktop and web, and the phone is made native in stage 2.
+4. The screen is fixed to the Slack structure and the old default view is removed. The work floor is also on the same level as channels.

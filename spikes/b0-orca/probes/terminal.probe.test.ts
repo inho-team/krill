@@ -15,7 +15,7 @@ import { observe, probeHost } from './observe.js'
 const hostName = probeHost()
 const host = loadHost(hostName)
 const worktree = process.env.B0_WORKTREE
-if (!worktree) throw new Error('B0_WORKTREE 환경 변수로 시험 워크트리 ID를 지정한다.')
+if (!worktree) throw new Error('Set the test worktree ID with the B0_WORKTREE environment variable.')
 let handle = ''
 
 beforeAll(async () => {
@@ -95,7 +95,7 @@ test('terminal stream reports close reason', async () => {
   await closeTerminal(host, own)
   const ended = await Promise.race([
     stream.closed,
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('10초 안에 끝나지 않음')), 10_000))
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('did not finish within 10 seconds')), 10_000))
   ])
   observe(hostName, 'terminal-close', ended)
   expect(ended.code !== undefined || ended.reason !== undefined).toBe(true)

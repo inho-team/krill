@@ -173,7 +173,7 @@ test('an edited text gets its attachment references back, and a message that is 
   const calls = fake.agentCalls.length
   await expect(
     relay.changeQueue('h', 's1', { op: 'edit', messageId: 'gone', version: 'v', text: 'x' }),
-  ).rejects.toThrow('이미 전달됐거나')
+  ).rejects.toThrow('already delivered')
   expect(fake.agentCalls).toHaveLength(calls)
 })
 

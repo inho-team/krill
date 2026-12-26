@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { createChatStreamState } from '../src/agent-session.js'
 import { createTerminalStreamState } from '../src/terminal.js'
 
-// orca 구독은 성립한 뒤 서버가 소켓을 닫으면 onClose만 부른다. 기다리던 것들이 원인을 담아 실패해야 한다.
+// Once an orca subscription is established, the server closing the socket only calls onClose. Whatever was waiting must fail with the cause included.
 const noop = () => undefined
 
 test('terminal waitFor rejects with close code and reason when the socket closes', async () => {

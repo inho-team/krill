@@ -82,6 +82,7 @@ import {
 import { assistantLook, syncAssistantTabs } from './assistant-tab.js'
 import { sessionLayout } from './session-layout.js'
 import { savedGroups } from './saved-groups.js'
+import { createRooms } from './room-tools.js'
 import { createGroups, newGroupId } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
@@ -255,6 +256,8 @@ export type ViewTab = { id: string; kind: 'view'; view: ViewName; title: string;
 export type FilesTab = { id: string; kind: 'files'; connectionId: string; title: string }
 /** 저장한 서버의 글 파일을 고치는 탭. */
 export type RemoteFileTab = { id: string; kind: 'remote-file'; connectionId: string; path: string; title: string }
+/** A tab showing a channel or a direct message (`dm:<member id>`). Shows only the thread when set. */
+export type RoomTab = { id: string; kind: 'room'; roomId: string; title: string; thread?: string }
 export type Tab = (
   | TerminalTab
   | AgentTab
@@ -268,8 +271,11 @@ export type Tab = (
   | ViewTab
   | FilesTab
   | RemoteFileTab
+  | RoomTab
 ) &
   TabMark
+/** Any tab but a channel. App renders channel tabs itself. */
+export type PaneTab = Exclude<Tab, RoomTab>
 const sceneTabId = (name: string) => `scene-${name}`
 const sceneTab = (s: Scene): SceneTab => ({
   id: sceneTabId(s.name),
@@ -738,6 +744,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     const { teams, members, assistant, assistantBot = DEFAULT_ASSISTANT, assistantPast = [] } = snap
     const tabs = syncAssistantTabs(state.tabs, { assistant, assistantBot, agents: state.agents })
     set({ teams, members, assistant, assistantBot, assistantPast, tabs })
+    api.syncRooms()
   }
   const onMessage = (m: ServerMessage) => {
     switch (m.type) {
@@ -1011,6 +1018,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     openFile: (t) => void api.openFile(t, t.path, t.diff, t.at?.line),
     openBrowser: (url) => api.openBrowser(url),
     leaveTab: (id) => api.leaveTab(id),
+    hasRoom: (id) => api.hasRoom(id),
   })
 
   const api = {
@@ -1027,7 +1035,11 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       terminalListeners.add(l)
       return () => terminalListeners.delete(l)
     },
+    /** Tabs left open last time have not all come back yet. */
+    restoring: () => layout?.restoring() ?? false,
     start: () => {
+      // Channel tabs come back at once, without waiting for a device.
+      if (layout?.restoring()) set({ hosts: state.hosts })
       const off = client.onMessage(onMessage)
       void client
         .listHosts()
@@ -1558,6 +1570,16 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       openTab({ id: newId('rfile'), kind: 'remote-file', connectionId, path, title: path.split('/').at(-1)! })
     },
     ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: newGroupId }),
+    ...createRooms({
+      get: () => state,
+      set,
+      newId: () => newId('room'),
+      activate: (id) => api.activate(id),
+      openTab,
+      recentTabs: tabTools.recentTabs,
+      splitTab: (tab, edge, target) => api.splitTab(tab, edge, target),
+      joinTab: (tab, group) => api.joinTab(tab, group),
+    }),
     keepFile,
     ...createDrafts({
       client,
@@ -1580,7 +1602,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
       const browser = browserTabId(page.id)
       if (options && source && state.activeTabId !== source.id) return
-      if (options?.split && source && ['terminal', 'file', 'agent'].includes(source.kind))
+      if (options?.split && source && ['terminal', 'file', 'agent', 'room'].includes(source.kind))
         return api.openBeside(browser, source.id, options.background)
       if (!options?.background || !source) set({ activeTabId: browser })
     },

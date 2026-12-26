@@ -37,7 +37,7 @@ beforeEach(() => {
   })
 })
 
-test('같은 제목이어도 워크트리와 실제 칸이 모두 일치해야 한다', async () => {
+test('even with the same title, both the worktree and the actual pane must match', async () => {
   const target = await terminalChatTarget({}, 't')
   expect(target).toMatchObject({ ...binding, agent: 'claude' })
   for (const agents of [
@@ -50,18 +50,18 @@ test('같은 제목이어도 워크트리와 실제 칸이 모두 일치해야 �
     expect(await terminalChatTarget({}, 't')).toBeNull()
   }
 })
-test('다른 대화의 기록은 표시하지 않는다', async () => {
+test('does not show the history of another conversation', async () => {
   rpc.raw.mockResolvedValue({
     ok: true,
     result: { kind: 'terminal', orcaSessionId: 'other', source: 'transcript', entries: [], limited: false },
   })
   await expect(readTerminalChat({}, 'sess-1')).rejects.toThrow('agent.read')
 })
-test('한글과 여러 줄을 한 번 붙여넣고 다시 검사한 뒤 Enter만 보낸다', async () => {
-  await sendTerminalChat({}, 't', binding, '한글\r\n두 줄', () => true)
+test('pastes Korean and multiple lines at once, checks again, and then sends only Enter', async () => {
+  await sendTerminalChat({}, 't', binding, '한글\r\ntwo lines', () => true)
   expect(sent()).toEqual([
     expect.objectContaining({
-      text: '\x1b[200~한글\n두 줄\x1b[201~',
+      text: '\x1b[200~한글\ntwo lines\x1b[201~',
       requireAgentStatus: 'sendable',
       expectedIncarnationId: 'one',
     }),
@@ -71,7 +71,7 @@ test('한글과 여러 줄을 한 번 붙여넣고 다시 검사한 뒤 Enter만
   expect(sent()[1]).not.toHaveProperty('text')
 })
 test.each(['approval', 'replaced', 'session', 'offline'])(
-  '붙여넣기 중 상태가 바뀌면 Enter를 보내지 않는다 (%s)',
+  'does not send Enter if the state changes while pasting (%s)',
   async (kind) => {
     rpc.call
       .mockResolvedValueOnce({ terminal })
@@ -94,7 +94,7 @@ test.each(['approval', 'replaced', 'session', 'offline'])(
     expect(sent()).toHaveLength(1)
   },
 )
-test('동일 연결에서 같은 칸에 겹친 전송은 거절하고 다른 기기의 같은 이름은 허용한다', async () => {
+test('refuses overlapping sends to the same pane on the same connection, and allows the same name on another device', async () => {
   const conn = {}
   const send = (c: Record<string, unknown>) => sendTerminalChat(c, 't', binding, 'hello', () => true)
   const first = send(conn)
@@ -103,7 +103,7 @@ test('동일 연결에서 같은 칸에 겹친 전송은 거절하고 다른 기
   expect(sent()).toHaveLength(4)
 })
 
-test('본문을 실제로 썼는지 확인되지 않으면 Enter를 보내지 않는다', async () => {
+test('does not send Enter unless it is confirmed that the body was written', async () => {
   rpc.call
     .mockResolvedValueOnce({ terminal })
     .mockResolvedValueOnce({ agents: [row], truncated: false })
@@ -112,7 +112,7 @@ test('본문을 실제로 썼는지 확인되지 않으면 Enter를 보내지 �
   expect(sent()).toHaveLength(1)
 })
 
-test('호스트가 프로세스의 생존을 확인하지 못하거나 관측한 에이전트가 다르면 연결하지 않는다', async () => {
+test('does not connect if the host cannot confirm the process is alive or observed a different agent', async () => {
   for (const patch of [{ verdict: 'unverifiable' }, { verdict: 'exited' }, { agentIdentity: 'codex' }]) {
     rpc.call.mockResolvedValueOnce({ terminal: { ...terminal, ...patch } })
     expect(await terminalChatTarget({}, 't')).toBeNull()
@@ -120,7 +120,7 @@ test('호스트가 프로세스의 생존을 확인하지 못하거나 관측한
   expect(sent()).toHaveLength(0)
 })
 
-test('고정한 Orca 명령 목록에서 터미널로 돌아갈 명령을 엔진별로 구분한다', () => {
+test('identifies per engine the commands in the pinned Orca command list that go back to the terminal', () => {
   const codex = terminalCommands('codex')
   expect(codex.find((c) => c.name === 'review')?.opensInTerminal).toBe(true)
   expect(terminalCommands('claude').find((c) => c.name === 'review')?.opensInTerminal).toBeUndefined()
@@ -146,35 +146,35 @@ function uploads(opts: { short?: boolean; changed?: boolean; unsafe?: boolean } 
     return base(conn, method, p)
   })
 }
-test('그림과 파일을 모두 올리고 그림 경로와 본문, Enter 순으로 보낸다', async () => {
+test('uploads all images and files, then sends the image paths, the body and Enter in order', async () => {
   uploads()
   const bytes = Buffer.alloc(393217)
-  await sendTerminalChat({}, 't', binding, '검토', () => true, [image, { name: 'a b.pdf', bytes }])
+  await sendTerminalChat({}, 't', binding, 'review', () => true, [image, { name: 'a b.pdf', bytes }])
   expect(sent().map((p) => p.text ?? p.enter)).toEqual([
     '\x1b[200~/tmp/shot.png\x1b[201~ ',
-    '\x1b[200~검토\n\n@"/tmp/a b.pdf"\x1b[201~',
+    '\x1b[200~review\n\n@"/tmp/a b.pdf"\x1b[201~',
     true,
   ])
   expect(
     rpc.call.mock.calls.filter((c) => c[1] === 'clipboard.appendImageUploadChunk').map((c) => c[2].offset),
   ).toEqual([0, 0, 524288])
 })
-test('이미지만 보내면 빈 본문을 붙이지 않는다', async () => {
+test('does not add an empty body when only an image is sent', async () => {
   uploads()
   await sendTerminalChat({}, 't', binding, '', () => true, [image])
   expect(sent().map((p) => p.text ?? p.enter)).toEqual(['\x1b[200~/tmp/shot.png\x1b[201~', true])
 })
 test.each(['short', 'changed', 'unsafe'] as const)(
-  '첨부 도중 %s 오류가 나면 셸에 아무 입력도 보내지 않는다',
+  'does not send any input to the shell if a %s error occurs while attaching',
   async (kind) => {
     uploads({ [kind]: true })
-    await expect(sendTerminalChat({}, 't', binding, '검토', () => true, [image])).rejects.toThrow()
+    await expect(sendTerminalChat({}, 't', binding, 'review', () => true, [image])).rejects.toThrow()
     expect(sent()).toEqual([])
     if (kind === 'short') expect(rpc.call.mock.calls.some((c) => c[1] === 'clipboard.abortImageUpload')).toBe(true)
   },
 )
 
-test('그림을 붙인 뒤 연결이 끊기면 본문과 Enter를 보내지 않는다', async () => {
+test('does not send the body and Enter if the connection drops after attaching an image', async () => {
   uploads()
   await expect(sendTerminalChat({}, 't', binding, 'body', () => !sent().length, [image])).rejects.toThrow()
   expect(sent()).toHaveLength(1)
@@ -191,7 +191,7 @@ function codex(stopAfter?: number) {
     return original(conn, method, p)
   })
 }
-test.each(['/model', '/permissions'])('Codex 선택기 %s는 붙여넣지 않고 한 키씩 보낸다', async (command) => {
+test.each(['/model', '/permissions'])('sends the Codex picker %s key by key, not pasted', async (command) => {
   codex()
   await sendTerminalChat({}, 't', binding, command, () => true)
   expect(sent().map((s) => s.text ?? s.enter)).toEqual(['\x15', ...command, true])
@@ -199,12 +199,12 @@ test.each(['/model', '/permissions'])('Codex 선택기 %s는 붙여넣지 않고
     expect.objectContaining({ name: command.slice(1), opensInTerminal: true }),
   )
 })
-test('선택기를 입력하다 승인이 필요해지면 나머지 키와 Enter를 보내지 않는다', async () => {
+test('does not send the remaining keys and Enter if approval becomes necessary while typing the picker command', async () => {
   codex(3)
   await expect(sendTerminalChat({}, 't', binding, '/model', () => true)).rejects.toThrow()
   expect(sent().map((s) => s.text)).toEqual(['\x15', '/', 'm'])
 })
-test('Claude 모델 선택기와 Codex의 인수가 있는 일반 명령은 본문으로 붙인다', async () => {
+test('pastes the Claude model picker and ordinary Codex commands with arguments as the body', async () => {
   expect(terminalCommands('claude')).toContainEqual(expect.objectContaining({ name: 'model', opensInTerminal: true }))
   await sendTerminalChat({}, 't', binding, '/model', () => true)
   codex()
@@ -218,7 +218,7 @@ test('Claude 모델 선택기와 Codex의 인수가 있는 일반 명령은 본�
 })
 
 test.each(['lost', 'handed', 'refused', 'not-sent', 'paste'] as const)(
-  'Claude의 마지막 Enter 확인만 유실된 경우를 구분한다 (%s)',
+  "recognizes when only Claude's last Enter confirmation was lost (%s)",
   async (kind) => {
     const verify = () =>
       rpc.call.mockResolvedValueOnce({ terminal }).mockResolvedValueOnce({ agents: [row], truncated: false })
@@ -252,7 +252,7 @@ function working(agent = 'claude', state = 'working') {
     .mockResolvedValueOnce({ agents: [{ ...row, agent, state }], truncated: false })
 }
 
-test.each(['claude', 'codex'])('%s 정지는 같은 실행에 Esc만 한 번 보내고 다른 전송과 겹치지 않는다', async (agent) => {
+test.each(['claude', 'codex'])('stopping %s sends one Esc to the same run, with no overlapping send', async (agent) => {
   const conn = {}
   working(agent)
   const stop = stopTerminalChat(conn, 't', binding, agent, () => true)
@@ -270,7 +270,7 @@ test.each(['claude', 'codex'])('%s 정지는 같은 실행에 Esc만 한 번 보
   ])
 })
 
-test('승인과 질문 대기, 종료, 연결 해제, 다른 실행과 다른 대화에는 Esc를 쓰지 않는다', async () => {
+test('does not send Esc while waiting for approval or a question, after exit or disconnect, or to another run or conversation', async () => {
   for (const state of ['blocked', 'waiting', 'done']) {
     working('claude', state)
     await stopTerminalChat({}, 't', binding, 'claude', () => true)
@@ -286,7 +286,7 @@ test('승인과 질문 대기, 종료, 연결 해제, 다른 실행과 다른 �
   expect(sent()).toHaveLength(0)
 })
 
-test.each(['working', 'blocked'])('OpenCode는 1초 뒤 상태를 다시 확인한다 (%s)', async (state) => {
+test.each(['working', 'blocked'])('OpenCode checks the state again after 1 second (%s)', async (state) => {
   vi.useFakeTimers()
   try {
     working('opencode')
@@ -302,7 +302,7 @@ test.each(['working', 'blocked'])('OpenCode는 1초 뒤 상태를 다시 확인�
     vi.useRealTimers()
   }
 })
-test('정지 입력이 확인되지 않으면 반복하지 않는다', async () => {
+test('does not repeat the stop input if it is not confirmed', async () => {
   working('opencode')
   rpc.call.mockResolvedValueOnce({
     send: { accepted: true, writeSettlement: { outcome: 'unverifiable', bytesHandedToTransport: true } },

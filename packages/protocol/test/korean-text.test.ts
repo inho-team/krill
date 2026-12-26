@@ -61,6 +61,28 @@ describe('Korean for server messages', () => {
     expect(koreanText('Invalid password')).toBe('Invalid password')
   })
 
+  it('keeps the orca method and code in front of an error', () => {
+    expect(koreanText('worktree.create: cannot tell whether the request was handled.')).toBe(
+      'worktree.create: 요청이 처리됐는지 알 수 없다.',
+    )
+    expect(
+      koreanText('git.discard: unsupported: orca on this device cannot discard staged changes. Update orca.'),
+    ).toBe('git.discard: unsupported: 이 기기의 orca는 스테이지한 변경을 버리지 못한다. orca를 업데이트한다.')
+    expect(
+      koreanText(
+        'a.b: unexpected orca response format: (root) questions is not an array; body.kind Invalid input: expected string, received null',
+      ),
+    ).toBe(
+      'a.b: orca 응답 형식이 예상과 다르다: (root) questions가 배열이 아니다; body.kind 잘못된 입력: 예상 타입은 string, 받은 타입은 null입니다',
+    )
+    expect(koreanText("Error invoking remote method 'browser:x': Error: Not connected yet.")).toBe(
+      "Error invoking remote method 'browser:x': Error: 아직 이어지지 않았다.",
+    )
+    expect(koreanText('git.push: failed: remote: Permission denied')).toBe(
+      'git.push: failed: remote: Permission denied',
+    )
+  })
+
   it('translates the message after the workflow step, the orca method or the desktop channel', () => {
     expect(koreanText('Model(node-1): There is no earlier agent step')).toBe('Model(node-1): 앞선 에이전트 단계가 없다')
     expect(koreanText('n(a): The wait time is not valid: done')).toBe('n(a): 기다릴 시간이 잘못됐다: done')

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 export function registerTerminalActionsTests() {
   test('칸 제목은 첫 출력 줄을 가리지 않고 한글 조합 중에는 확정하지 않는다', async ({ page }) => {
@@ -159,6 +160,7 @@ export function registerTerminalActionsTests() {
       }),
     )
     await page.goto('/?mock=1&lang=en&chat=markdown&restore=1')
+    await closeChannelTab(page)
     await page.locator('[data-kind=terminal]').first().click()
     const term = page.locator('[data-terminal]').first()
     await expect(page.locator('.terminal-switch').first()).toBeVisible()
@@ -240,6 +242,7 @@ export function registerTerminalActionsTests() {
 
   test('작업 넘기기는 전체 기록을 순서대로 새 탭에 보내고 원래 터미널을 유지한다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=handoff')
+    await closeChannelTab(page)
     await page.locator('[data-kind=terminal]').first().click()
     const term = page.locator('[data-terminal]').first()
     await expect(page.locator('.terminal-switch').first()).toBeVisible()
@@ -280,6 +283,7 @@ export function registerTerminalActionsTests() {
   })
   test('작업 넘기기에서 출처를 확인할 수 없는 전체 기록은 선택할 수 없다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
+    await closeChannelTab(page)
     await page.locator('[data-kind=terminal]').first().click()
     await expect(page.locator('.terminal-switch').first()).toBeVisible()
     const term = page.locator('[data-terminal]').first()
@@ -309,6 +313,7 @@ export function registerTerminalActionsTests() {
       '터미널로 작업을 넘길 때 ' + (claude ? 'Claude에 초안을 넣는다' : 'Codex가 준비되면 보낸다'),
       async ({ page }) => {
         await page.goto('/?mock=1&lang=en&chat=handoff')
+        await closeChannelTab(page)
         await page.locator('[data-kind=terminal]').first().click()
         await expect(page.locator('.terminal-switch').first()).toBeVisible()
         await page.locator('[data-terminal]').first().click({ button: 'right' })
@@ -334,6 +339,7 @@ export function registerTerminalActionsTests() {
 
   test('터미널 전송이 불확실하면 다시 시작하지 않고 기존 터미널을 연다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
+    await closeChannelTab(page)
     await page.locator('[data-kind=terminal]').first().click()
     await expect(page.locator('.terminal-switch').first()).toBeVisible()
     await page.locator('[data-terminal]').first().click({ button: 'right' })

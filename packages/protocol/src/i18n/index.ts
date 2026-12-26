@@ -1,9 +1,11 @@
+import { desktopKorean } from './desktop.js'
 import { koreanLookup, type Row } from './lookup.js'
+import { orcaKorean } from './orca.js'
 import { serverKorean } from './server.js'
 import { videoEngineKorean } from './video-engine.js'
 
 /** Every message the server words in English, with its Korean. Korean screens look messages up here. */
-export const KOREAN_TEXT: Row[] = [...serverKorean]
+export const KOREAN_TEXT: Row[] = [...serverKorean, ...orcaKorean, ...desktopKorean]
 
 const lookup = koreanLookup(KOREAN_TEXT)
 

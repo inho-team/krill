@@ -13,10 +13,10 @@ import {
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// pitter session start·send·wait·read가 쓰는 호출. 시험용 워크트리에서 만든 세션에만 보낸다.
-// 사용자 계정 토큰을 쓰므로 답이 짧게 끝나는 프롬프트만 쓴다.
+// Calls used by pitter session start, send, wait and read. Sends only to sessions created in the test worktree.
+// Uses the user's account tokens, so only prompts with short answers are used.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 
 let conn: OrcaConnection
@@ -34,7 +34,7 @@ afterAll(async () => {
   if (conn) await destroyScratchWorktrees(conn)
 })
 
-test('빈 채팅에 보내고, 기다리고, 읽고, 같은 요청은 한 번만 도착한다', { timeout: 300_000 }, async () => {
+test('sends to an empty chat, waits, reads, and one request arrives only once', { timeout: 300_000 }, async () => {
   const requestId = randomUUID()
   const sessionId = `krill-${requestId}`
   await expect(agentRoot(conn, sessionId)).rejects.toMatchObject({ code: 'agent_unknown' })
@@ -57,7 +57,7 @@ test('빈 채팅에 보내고, 기다리고, 읽고, 같은 요청은 한 번만
   expect((await listOpenAgents(conn)).agents.some((a) => a.sessionId === sessionId)).toBe(true)
 })
 
-test('모르는 요청 ID는 receipt_unavailable', async () => {
+test('an unknown request ID gives receipt_unavailable', async () => {
   expect(await waitForAgent(conn, { requestId: randomUUID(), timeoutMs: 1000 })).toEqual({
     status: 'unproven',
     reason: 'receipt_unavailable',

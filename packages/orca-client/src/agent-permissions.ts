@@ -1,6 +1,6 @@
 import type { PermissionMode } from '@pitter/protocol'
 
-// 도구마다 고를 수 있는 권한. orca shared/agent-launch/permissions/agent-chat-permission-support.ts를 옮겼다.
+// Permissions that can be chosen per tool. Ported from orca shared/agent-launch/permissions/agent-chat-permission-support.ts.
 const ALL: PermissionMode[] = ['ask', 'accept-edits', 'auto', 'full-access']
 const REVIEWED: PermissionMode[] = ['ask', 'auto', 'full-access']
 const PLAIN: PermissionMode[] = ['ask', 'full-access']
@@ -30,10 +30,10 @@ const MODES: Record<string, PermissionMode[]> = {
   'qoder-cn': PLAIN,
 }
 
-/** 채팅마다 권한을 고를 수 있는 orca인지. */
+/** Whether this orca lets you choose the permission per chat. */
 const PER_CHAT = 'agent-session.permission-modes.v1'
 
-/** 이 도구의 채팅에서 고를 수 있는 권한. pi와 aug처럼 묻지 않는 도구, 옛 orca, 모르는 도구는 빈 목록이다. */
+/** Permissions that can be chosen in this tool's chat. Empty for tools that never ask (such as pi and aug), older orca versions and unknown tools. */
 export function agentPermissionModes(agent: string, capabilities: readonly string[]): PermissionMode[] {
   return capabilities.includes(PER_CHAT) ? (MODES[agent] ?? []) : []
 }
