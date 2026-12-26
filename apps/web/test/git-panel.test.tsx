@@ -214,7 +214,7 @@ test('commit draft survives closing the panel and stays with its worktree', asyn
   await flush()
   fireEvent.change(title(), { target: { value: 'feat: my message' } })
   fireEvent.change(body(), { target: { value: 'why' } })
-  // 서랍을 닫거나 기기를 돌리거나 폰에서 diff를 열면 패널이 사라진다.
+  // The panel disappears when the drawer closes, the device rotates or a diff opens on a phone.
   first.unmount()
   const other = render(panel('wt-2'))
   await flush()
@@ -230,12 +230,12 @@ test('commit draft survives closing the panel and stays with its worktree', asyn
   expect(body().value).toBe('')
 })
 
-test('목록이 전부가 아니면 알린다', async () => {
+test('says so when the list is not complete', async () => {
   await setup({ status: { ...sampleStatus(), incomplete: true } })
   expect(screen.getByRole('note').textContent).toContain('Some files are missing')
 })
 
-test('커밋 초안은 사용자 확인 후 요청하고 실패해도 입력한 내용을 남긴다', async () => {
+test('a commit draft is requested after user confirmation, and a failure keeps the input', async () => {
   const { fake } = await setup()
   const generate = vi.spyOn(fake.client.git, 'commitDraft')
   const title = screen.getByLabelText<HTMLInputElement>('Commit message')

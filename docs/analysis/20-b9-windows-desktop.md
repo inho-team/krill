@@ -1,68 +1,68 @@
-# B9 Windows 데스크톱 점검 결과
+# B9 Windows desktop check results
 
-- 날짜: 2026-12-19
-- 계획: [2026-12-19-krill-b9-windows-desktop.md](../superpowers/plans/2026-12-19-krill-b9-windows-desktop.md)
-- 브랜치: `b9-windows`
+- Date: 2026-12-19
+- Plan: [2026-12-19-krill-b9-windows-desktop.md](../superpowers/plans/2026-12-19-krill-b9-windows-desktop.md)
+- Branch: `b9-windows`
 
-## 만든 것
+## What was built
 
-- **원격 모드**: Windows에서 krill 앱은 서버를 품지 않고 맥북 krill에 붙는 창이 된다(설계 3절 "서버는 맥북"). 같은 `apps/desktop` 코드이고, win32이거나 `KRILL_REMOTE=1`이면 원격 모드다.
-- **연결 화면**: 처음 켜면 맥북 krill의 외부 주소(설정 → Daemons · remote에 보이는 `https://<맥>.ts.net:47843`)를 묻는다. `host:47843`처럼 적으면 `https://`를 붙이고, https가 아니면 거절한다(시험용 localhost만 예외). 주소에 닿지 않으면 이 화면으로 돌아와 이유를 보인다. 메뉴·트레이의 "krill 서버 바꾸기…"로 다시 연다.
-- **등록**: 폰과 같은 일회용 코드 페어링(기기 쿠키). 원격 창에서는 "이 컴퓨터 등록"으로 부른다. 화면은 맥 창과 같은 데스크톱 레이아웃이다.
-- **알림**: 서버의 알림기가 WebSocket으로 `alert`를 보내고, 원격 창이 그 화면 언어로 Windows 토스트를 띄운다(창이 앞이면 띄우지 않는다). 창을 닫으면 숨기고 트레이에 남아 계속 받는다.
-- **preload 경계**: 원격 창에는 세션 토큰·잠자기 막기를 넘기지 않는다. 연결 화면(앱에 든 파일)에는 주소 저장만 넘긴다. 알림 IPC는 저장한 krill 주소에서 온 것만 받는다.
-- **설치본**: electron-builder로 zip과 nsis(x64, 서명 없음). 트레이는 색 있는 마크(`assets/tray.png`), 앱 아이콘은 `build/icon.png`.
-- **CI**: `windows-latest` 작업이 웹·데스크톱을 빌드하고 원격 모드 시험을 돌린 뒤 설치본을 만들어 올린다(14일 보관).
+- **Remote mode**: on Windows the krill app does not contain a server; it is a window that connects to krill on the local Mac (design section 3, "the server is on the local Mac"). It is the same `apps/desktop` code, in remote mode on win32 or with `KRILL_REMOTE=1`.
+- **Connect screen**: on first start it asks for the remote access address of krill on the local Mac (the `https://<mac>.ts.net:47843` shown in Settings → Daemons · remote). If you enter something like `host:47843`, `https://` is added; anything other than https is rejected (except localhost for tests). If the address cannot be reached, it returns to this screen and shows why. "Change krill Server…" in the menu and tray opens it again.
+- **Registration**: pairing with a one-time code, the same as a phone (device cookie). In the remote window it is called "Add this computer". The screen uses the same desktop layout as the Mac window.
+- **Notifications**: the notifier on the server sends `alert` over WebSocket, and the remote window shows a Windows toast in the language of that screen (not when the window is in front). Closing the window hides it; it stays in the tray and keeps receiving.
+- **preload boundary**: the remote window is not given the session token or sleep prevention. The connect screen (a file inside the app) is given only saving the address. Notification IPC is accepted only from the saved krill address.
+- **Installer**: zip and nsis with electron-builder (x64, unsigned). The tray uses the colored mark (`assets/tray.png`) and the app icon is `build/icon.png`.
+- **CI**: the `windows-latest` job builds the web and desktop packages, runs the remote mode tests, then builds and uploads the installer (kept for 14 days).
 
-## 넣지 않은 것
+## Left out
 
-| 항목 | 이유 |
+| Item | Reason |
 | --- | --- |
-| Windows에 krill 서버 두기 | 설계 결정(서버는 맥북) |
-| 코드 서명, 자동 업데이트 | 서명 인증서가 없다(macOS도 adhoc) |
-| 알림을 누르면 해당 세션으로 이동 | 웹 푸시와 같이 다음 묶음 |
-| Windows 터미널 데몬 | 다른 세션의 `d0-daemon` 작업 |
+| A krill server on Windows | Design decision (the server is on the local Mac) |
+| Code signing, automatic updates | There is no signing certificate (macOS is adhoc too) |
+| Going to the session when a notification is pressed | Next bundle, as with web push |
+| Windows terminal daemon | The `d0-daemon` work in another session |
 
-## 시험
+## Tests
 
-| 시험 | 결과 |
+| Test | Result |
 | --- | --- |
-| `pnpm check`(맥) | 통과(protocol 30, orca-client 67, server 146, web 207, desktop 14) |
-| 원격 모드 Electron 시험(맥, `KRILL_REMOTE=1`) | 3 통과: 연결 화면 → https 아닌 주소 거절 → 시험 서버(가짜 orca) 주소 → "Add this computer" → 코드 등록 → 데스크톱 헤더. 서버 알림 → OS 알림. 창 닫기 → 숨김, 다시 켜면 저장 주소로 바로 연결 |
-| CI Windows 작업(`windows-latest`) | 같은 원격 모드 시험 7개 통과, 설치본 `krill-0.1.0-win-x64.zip`·`krill-0.1.0-win-x64.exe` 생성 |
+| `pnpm check` (Mac) | Passed (protocol 30, orca-client 67, server 146, web 207, desktop 14) |
+| Remote mode Electron tests (Mac, `KRILL_REMOTE=1`) | 3 passed: connect screen → non-https address rejected → address of the test server (fake orca) → "Add this computer" → register with a code → desktop header. Server alert → OS notification. Closing the window → hidden, and restarting connects straight to the saved address |
+| CI Windows job (`windows-latest`) | The same remote mode tests, 7 passed; built the installers `krill-0.1.0-win-x64.zip` and `krill-0.1.0-win-x64.exe` |
 
-## 실측으로 고친 것
+## Fixed after measuring
 
-- orca 연결기 묶음 스크립트가 Windows 절대 경로(`D:\…`)인 진입점을 외부 패키지로 처리해 빈 묶음이 만들어졌다. 진입점과 절대 경로는 건너뛰고, 못 묶은 것이 있으면 실패로 끝내게 했다.
-- Windows에서 `npx vitest`가 경로를 잘못 찾았다. CI는 `pnpm exec`를 쓴다.
-- Windows는 앞 앱의 보조 프로세스가 단일 인스턴스 잠금을 늦게 풀어, 다시 켜는 시험이 창을 기다리다 끝났다. 시험이 앞 프로세스 종료를 기다린다.
-- 이 맥의 OS 언어가 한국어라 연결 화면 시험이 한국어 문구를 받았다. 시험은 `--lang=en-US`로 띄운다.
+- The script that bundles the orca connector treated an entry point given as an absolute Windows path (`D:\…`) as an external package and produced an empty bundle. It now skips entry points and absolute paths, and fails if anything could not be bundled.
+- On Windows, `npx vitest` looked in the wrong path. CI uses `pnpm exec`.
+- On Windows, helper processes of the previous app release the single instance lock late, so the restart test ended while waiting for a window. The test now waits for the previous process to exit.
+- The OS language of this Mac is Korean, so the connect screen test got Korean text. The test now starts with `--lang=en-US`.
 
-## 최종 리뷰 반영
+## Final review changes
 
-리뷰는 막을 결함(Critical) 없이 중요(Important) 2건, 작은 것 5건을 냈다.
+The review found no blocking defects (Critical), 2 important ones (Important) and 5 minor ones.
 
-| 지적 | 처리 |
+| Finding | Action |
 | --- | --- |
-| 원격 창에도 서비스 워커가 등록돼, 맥북 krill이 꺼지면 캐시한 화면이 떠서 연결 화면으로 돌아가지 못한다 | 고침. 등록 조건에 원격 창을 넣었다(`shouldRegister` 시험) |
-| Windows 토스트에 필요한 AUMID를 설정하지 않았다 | 고침. Windows에서 `dev.krill.desktop`(설치본 `appId`와 같은 값)으로 설정한다(같은 값인지 시험) |
+| The service worker is registered in the remote window too, so when krill on the local Mac is off, a cached screen appears and you cannot return to the connect screen | Fixed. The registration condition now covers the remote window (`shouldRegister` test) |
+| The AUMID needed for Windows toasts was not set | Fixed. On Windows it is set to `dev.krill.desktop` (the same value as `appId` of the installer; a test checks that they match) |
 
-판단: 이미 등록된 서비스 워커를 지우는 코드는 넣지 않았다. 원격 창 설치본을 아직 배포한 적이 없어 지울 등록이 없다. 틀리면 배포 전 시험판을 쓴 PC에서 한 번 캐시 화면이 뜨고, "krill 서버 바꾸기…"로 빠져나온다.
+Decision: no code was added to remove a service worker that is already registered. The remote window installer has never been released, so there is no registration to remove. If that is wrong, a PC that used a pre-release build shows the cached screen once, and "Change krill Server…" gets out of it.
 
-### 미룬 작은 것
+### Minor items deferred
 
-- 알림 IPC 출처 비교가 `startsWith`다. 최상위 이동이 출처로 막혀 지금은 악용되지 않지만 `URL.origin` 비교가 낫다.
-- `REMOTE_CONNECT`·`REMOTE_GET`이 보낸 쪽을 확인하지 않는다(연결 화면에만 노출됨).
-- Windows 종료·로그오프 때 `before-quit`이 오지 않아 닫기가 숨기기로 처리될 수 있다(`session-end` 처리, 실기 확인 필요).
-- 기기를 해제하면 원격 창이 4401 재연결을 반복하며 죽은 화면으로 남는다(폰과 같은 기존 동작, 새로 고치면 등록 화면).
-- 등록 코드가 붙은 주소를 넣으면 코드가 지워져 다시 입력해야 한다.
+- The origin check for notification IPC uses `startsWith`. Top-level navigation is blocked by origin so it cannot be abused now, but comparing `URL.origin` is better.
+- `REMOTE_CONNECT` and `REMOTE_GET` do not check the sender (exposed only to the connect screen).
+- On Windows shutdown or logoff, `before-quit` does not arrive, so closing may be treated as hiding (needs `session-end` handling and a check on a real device).
+- When a device is removed, the remote window keeps retrying after 4401 and stays as a dead screen (the same existing behavior as on phones; reloading shows the registration screen).
+- Entering an address with a registration code drops the code, so it has to be typed again.
 
-### 후속 처리(미룬 작은 것)
+### Follow-up (the deferred minor items)
 
-미룬 작은 것 다섯 가지를 모두 고쳤다. 고칠 때마다 실패하는 시험을 먼저 썼다.
+All five deferred items were fixed. For each, a failing test was written first.
 
-- 알림 IPC와 연결 실패 처리는 출처를 `URL.origin`으로 정확히 비교한다.
-- `REMOTE_CONNECT`·`REMOTE_GET`은 앱에 든 연결 화면에서 온 요청만 받는다.
-- Windows 종료·로그오프(`session-end`)가 오면 창 닫기를 숨기기로 바꾸지 않는다. 시험은 맥에서 이벤트를 직접 발생시켜 확인했고, Windows 실기에서는 확인하지 않았다.
-- 기기를 해제하면(4401) 다시 붙지 않고 화면을 다시 읽어 등록 화면을 보인다.
-- 등록 링크를 붙여 넣으면 코드를 남겨 등록 화면에 채운다.
+- Notification IPC and connection failure handling compare the origin exactly with `URL.origin`.
+- `REMOTE_CONNECT` and `REMOTE_GET` accept only requests from the connect screen inside the app.
+- On Windows shutdown or logoff (`session-end`), closing the window is no longer turned into hiding. This was confirmed on the Mac by firing the event directly, not on a real Windows device.
+- When a device is removed (4401), it does not reconnect; it reloads and shows the registration screen.
+- Pasting a registration link keeps the code and fills it in on the registration screen.

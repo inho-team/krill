@@ -1,4 +1,4 @@
-/* xterm 6의 자체 스크롤바와 브라우저 스크롤바가 겹치지 않도록 한다. */
+/* Keeps xterm 6's own scrollbar from overlapping the browser's. */
 [data-terminal] .xterm {
   height: 100%;
   width: 100%;
@@ -21,7 +21,7 @@
   forced-color-adjust: none;
 }
 
-/* 전각 문장 부호의 간격을 줄이면 캔버스에서 계산한 열과 어긋난다. */
+/* Narrowing the spacing of full-width punctuation would misalign it with the columns computed on the canvas. */
 [data-terminal] .xterm .xterm-rows {
   text-spacing-trim: space-all;
 }

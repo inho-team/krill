@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { E2E_URL } from './real-env.js'
 
-// 실제 서버 + 적합성 시험 기기의 orca. 사용량은 읽기만 한다(값은 계정마다 달라 검사하지 않는다).
-test.skip(!process.env.PITTER_E2E_HOST, 'PITTER_E2E_HOST가 없으면 건너뛴다')
+// A real server and the orca on a conformance test device. Usage is only read (values differ per account, so they are not checked).
+test.skip(!process.env.PITTER_E2E_HOST, 'Skipped without PITTER_E2E_HOST')
 
 test('status bar shows usage chips and Connected AI groups the connected device', async ({ page }) => {
   await page.goto(E2E_URL)

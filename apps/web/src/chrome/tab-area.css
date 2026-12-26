@@ -16,7 +16,7 @@
 .tab-area-strip {
   top: var(--y, 0);
 }
-/* 열린 메뉴가 옆 그룹의 줄 위에 온다. */
+/* An open menu goes above the row of the next group. */
 .tab-area-strip:has([role='menu']) {
   z-index: 11;
 }
@@ -60,7 +60,7 @@
   height: 1px;
   cursor: row-resize;
 }
-/* 선은 가늘게 두고 잡는 자리만 넓힌다. */
+/* The line stays thin; only the grab area is widened. */
 .tab-area-divider::after {
   content: '';
   position: absolute;

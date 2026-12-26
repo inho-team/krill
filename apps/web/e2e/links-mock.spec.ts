@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
     }
   })
 })
-test('링크를 오른쪽에 열고 브라우저만 남긴다', async ({ page }) => {
+test('opens a link on the right and leaves only the browser', async ({ page }) => {
   await page.addInitScript(() =>
     Object.assign(window, {
       pitter: {
@@ -31,14 +31,14 @@ test('링크를 오른쪽에 열고 브라우저만 남긴다', async ({ page })
   await expect(page.locator('.tab-area[data-split]')).toHaveCount(0)
   await expect(link).toBeHidden()
 })
-test('웹에서 채팅 링크의 메뉴를 닫고 보조 키로 바로 연다', async ({ page }) => {
+test('on the web, closes the chat link menu and opens directly with the modifier key', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko&chat=markdown')
   await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member="m1"] button').first().click()
   const link = page.locator('.md a[href="https://example.com/report"]').first()
   await link.press('Enter')
   const menu = page.getByRole('dialog', { name: 'https://example.com/report' })
-  // 주소 복사와 브라우저로 열기만 있다. 웹에는 Pitter 탭으로 여는 항목이 없다.
+  // Only copying the address and opening in the browser are offered. The web has no item to open in a Pitter tab.
   await expect(menu.getByRole('button')).toHaveCount(2)
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
@@ -46,7 +46,7 @@ test('웹에서 채팅 링크의 메뉴를 닫고 보조 키로 바로 연다', 
   await link.click({ modifiers: ['ControlOrMeta'] })
   await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://example.com/report')
 })
-test('터미널의 일반 URL에서 메뉴를 띄우고 가운데 버튼으로 연다', async ({ page }) => {
+test('shows a menu for a plain URL in the terminal and opens it with the middle button', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko&linkSample=1')
   await page.locator('[data-kind="terminal"]').first().click()
   const row = page.locator('.xterm-rows > div:visible').filter({ hasText: 'example.com' }).first()
@@ -60,7 +60,7 @@ test('터미널의 일반 URL에서 메뉴를 띄우고 가운데 버튼으로 �
   await page.mouse.click(x + 35, y + 6, { button: 'middle' })
   await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://example.com/report')
 })
-test('브라우저 대기 시간을 제한하고 끄거나 기본값으로 돌린다', async ({ page }) => {
+test('limits the browser wait time, turns it off and restores the default', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   const open = async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -88,7 +88,7 @@ test('브라우저 대기 시간을 제한하고 끄거나 기본값으로 돌�
   await expect(enabled).toBeChecked()
 })
 
-test('채팅 링크 미리보기는 잠깐 지나갈 때와 끈 상태에서 요청하지 않는다', async ({ page }) => {
+test('the chat link preview makes no request on a brief hover or when turned off', async ({ page }) => {
   await page.addInitScript(() =>
     window.addEventListener('pitter-mock-preview', () => {
       document.body.dataset.previewCount = String(Number(document.body.dataset.previewCount ?? 0) + 1)

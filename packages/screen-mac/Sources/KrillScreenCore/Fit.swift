@@ -1,6 +1,7 @@
 import CoreGraphics
 
-/// 비율을 지켜 한도 안에 맞춘 크기. 키우지 않고, 압축기가 받도록 짝수로 내린다.
+/// The size that fits within the limit, keeping the aspect ratio. Never enlarges, and rounds down to even numbers so
+/// the encoder accepts it.
 public func fit(width: Int, height: Int, maxWidth: Int, maxHeight: Int) -> (Int, Int) {
   guard width > 0, height > 0 else { return (0, 0) }
   var size = (width, height)
@@ -11,7 +12,8 @@ public func fit(width: Int, height: Int, maxWidth: Int, maxHeight: Int) -> (Int,
   return (size.0 & ~1, size.1 & ~1)
 }
 
-/// 비율 좌표(0..1)를 모니터 안의 점으로 바꾼다. 1은 마지막 픽셀이라 옆 모니터로 넘어가지 않는다.
+/// Converts ratio coordinates (0..1) to a point inside the display. 1 is the last pixel, so it never crosses to the
+/// next display.
 public func point(x: Double, y: Double, in bounds: CGRect) -> CGPoint {
   func place(_ ratio: Double, _ start: CGFloat, _ length: CGFloat) -> CGFloat {
     start + min(max(ratio, 0), 1) * (length - 1)

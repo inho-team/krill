@@ -6,24 +6,24 @@ import { useI18n } from '../i18n/index.js'
 import { fieldLabel } from '../team/DialogFrame.js'
 import { Button, CloseButton, fieldOf, Frame } from './Frame.js'
 
-/** 새 워크트리를 만들 저장소. */
+/** The repository to create the new worktree in. */
 export type RepoAt = { hostId: string; repoId: string; repoName: string }
 
-/** unknown: 만들었는지 답을 받지 못했다. 같은 요청으로 확인만 한다. */
+/** unknown: no answer came on whether it was created. Only checks again with the same request. */
 type Phase = 'editing' | 'sending' | 'unknown'
 
 const SEARCH_MS = 200
-/** 이만큼 걸리면 걸린 시간을 보인다. */
+/** Shows the elapsed time once it takes this long. */
 const SLOW_S = 3
 
-/** 저장소에 새 브랜치와 워크트리를 만든다. */
+/** Creates a new branch and worktree in the repository. */
 export function NewWorktreeDialog(p: {
   store: PitterStore
   at: RepoAt
   remote?: boolean
   phone?: boolean
   onClose(): void
-  /** 만든 워크트리가 목록에 들어온 뒤 부른다. */
+  /** Called after the created worktree appears in the list. */
   onCreated(ref: WorktreeRef): void
 }) {
   const { t } = useI18n()
@@ -31,7 +31,7 @@ export function NewWorktreeDialog(p: {
   const { hostId, repoId } = p.at
   const [name, setName] = useState('')
   const [base, setBase] = useState('')
-  /** 기준 칸에서 찾는 중이면 그 글. */
+  /** The text being searched in the base field, if any. */
   const [query, setQuery] = useState<string>()
   const [refs, setRefs] = useState<BaseRefs>()
   const [policy, setPolicy] = useState<BaseRefs['setupPolicy']>()
@@ -91,7 +91,7 @@ export function NewWorktreeDialog(p: {
   }, [phase])
 
   const trimmed = name.trim()
-  // 기준을 찾는 글이 남아 있으면 보이는 글과 고른 기준이 다르다.
+  // If search text for the base remains, the visible text differs from the chosen base.
   const ready =
     isWorktreeName(trimmed) && isWorktreeName(base) && !query && !loading && (policy !== 'ask' || setup !== undefined)
   const locked = phase !== 'editing'
@@ -101,7 +101,7 @@ export function NewWorktreeDialog(p: {
     setPhase('sending')
     setSeconds(0)
     setError(undefined)
-    /** 창을 닫은 뒤 실패하면 알림으로 알린다. */
+    /** If it fails after the dialog closed, reports it with a notice. */
     const fail = (message: string, next: Phase) => {
       if (!open.current) return store.notify(new Error(message))
       setError(message)
@@ -124,7 +124,7 @@ export function NewWorktreeDialog(p: {
       const code = e instanceof ApiFailure ? e.error.code : 'outcome_unknown'
       if (code === 'outcome_unknown') fail(t('wt.createUnknown'), 'unknown')
       else if (code === 'request_gone') fail(t('wt.createGone'), 'editing')
-      // 확인하지 못한 것은 만들지 못한 것이 아니다.
+      // Not being able to confirm does not mean it was not created.
       else fail((e as Error).message, replay ? 'unknown' : 'editing')
     }
   }

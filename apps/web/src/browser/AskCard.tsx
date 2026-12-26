@@ -2,7 +2,7 @@ import type { BrowserAsk, BrowserSpaceView } from '@pitter/protocol'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'
 
-/** 우리가 이름을 아는 권한. 모르는 것은 온 이름을 그대로 보인다. */
+/** Permissions we have names for. Unknown ones show the name as received. */
 const WHAT: Record<string, MessageKey> = {
   camera: 'space.what.camera',
   microphone: 'space.what.microphone',
@@ -10,7 +10,7 @@ const WHAT: Record<string, MessageKey> = {
   'clipboard-read': 'space.what.clipboard',
 }
 
-/** 에이전트가 부탁한 일에 답하는 카드. 항상 허용은 두지 않는다(설계 7.1절). */
+/** A card for answering an agent's request. There is no "always allow" (design section 7.1). */
 export function AskCard({
   space,
   ask,

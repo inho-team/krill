@@ -1,23 +1,23 @@
 import { expect, test } from '@playwright/test'
 
-// 입력창의 첨부, 권한, 음성 입력. 마이크는 브라우저가 내는 시험 소리를 쓴다.
+// Attachments, permissions and voice input in the composer. The microphone uses the test sound produced by the browser.
 test.use({
   permissions: ['microphone'],
   launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
 })
-test('파일을 끌어 놓고, 권한을 바꾸고, 마이크로 들은 말을 넣는다', async ({ page }) => {
+test('drops a file, changes permissions and inserts words heard by the microphone', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
   await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member="m1"] button').first().click()
   const composer = page.locator('[data-composer]')
   const drop = await page.evaluateHandle(() => {
     const d = new DataTransfer()
-    d.items.add(new File(['x'], '여백.png', { type: 'image/png' }))
+    d.items.add(new File(['x'], 'margins.png', { type: 'image/png' }))
     return d
   })
   await composer.dispatchEvent('drop', { dataTransfer: drop })
-  await expect(composer.getByText('여백.png')).toBeVisible()
-  // 붙인 그림의 번호가 본문에 들어간다.
+  await expect(composer.getByText('margins.png')).toBeVisible()
+  // The number of the attached image goes into the text.
   await expect(composer.locator('[data-image-reference]')).toHaveText(['이미지 #1'])
 
   await composer.getByRole('button', { name: '권한' }).click()
@@ -27,14 +27,16 @@ test('파일을 끌어 놓고, 권한을 바꾸고, 마이크로 들은 말을 �
   await composer.getByRole('button', { name: '음성 입력' }).click()
   await page.getByRole('button', { name: 'Whisper Tiny 이 모델 쓰기' }).click()
   await composer.getByRole('button', { name: '음성 입력' }).click()
-  // 마이크 소리가 실제로 모여 나가야 들은 글이 온다.
-  await expect(composer.getByText('첨부한 화면을', { exact: true })).toBeVisible()
+  // Transcribed text arrives only if microphone audio is really collected and sent.
+  await expect(composer.getByText('Check the', { exact: true })).toBeVisible()
   await composer.getByRole('button', { name: '음성 입력 끝내기' }).click()
-  // 들은 말은 그림 번호를 지우지 않고 그 뒤에 이어진다.
-  await expect(composer.getByRole('textbox')).toHaveValue(/^\[\s*이미지\s#1\s*\] 첨부한 화면을 보고 여백을 고쳐 줘$/)
+  // Transcribed words follow the image number without erasing it.
+  await expect(composer.getByRole('textbox')).toHaveValue(
+    /^\[\s*이미지\s#1\s*\] Check the attached screen and fix the margins$/,
+  )
 })
 
-test('후속 질문 추천은 선택한 뒤에만 입력하고 전송하지 않는다', async ({ page }) => {
+test('follow-up suggestions are inserted only after being chosen and are not sent', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/?mock=1&lang=ko&chat=suggestions')
   await page.getByRole('button', { name: 'Bots', exact: true }).click()
@@ -58,7 +60,7 @@ test('후속 질문 추천은 선택한 뒤에만 입력하고 전송하지 않�
   await expect(suggestion).toBeVisible()
   const expected = '실패한 테스트의 원인을 확인해 줘'
   await page.screenshot({ path: 'test-results/settings-ko-suggestion.png' })
-  await box.fill('직접 작성')
+  await box.fill('Typed by hand')
   await expect(suggestion).toHaveCount(0)
   await box.fill('')
   await box.press('Tab')
@@ -68,7 +70,9 @@ test('후속 질문 추천은 선택한 뒤에만 입력하고 전송하지 않�
   await expect(suggestion).toHaveCount(0)
 })
 
-test('Codex 모델 기억은 직접 켜며 새 모델에 이전 추론 강도를 표시하지 않는다', async ({ page }) => {
+test('remembering the Codex model is opt-in, and a new model does not show the old reasoning effort', async ({
+  page,
+}) => {
   await page.goto('/?mock=1&lang=ko')
   const settings = async () => {
     await page.getByRole('button', { name: '설정', exact: true }).click()

@@ -8,11 +8,11 @@ import { errorText, useAction } from './text.js'
 
 const FILES = ['.pdf', '.csv', '.txt', '.md', '.markdown']
 
-/** 넣지 않은 파일과 그 이유. */
+/** Files that were not added, and why. */
 export type AddNote = { name: string; why: string }
 export type Adding = { at: number; total: number } | undefined
 
-/** 파일을 하나씩 올려 넣는다. 한꺼번에 올리면 서버가 잠시 들고 있는 양을 넘는다. */
+/** Uploads and adds files one by one. All at once would exceed what the server can hold temporarily. */
 export function useAddFiles(client: PitterClient) {
   const { t } = useI18n()
   const [adding, setAdding] = useState<Adding>()
@@ -45,7 +45,7 @@ export function useAddFiles(client: PitterClient) {
 export function AddSheet(p: {
   client: PitterClient
   topicId: string
-  /** 다른 파일을 올리는 중이다. */
+  /** Another file is being uploaded. */
   busy: boolean
   onFiles(files: File[]): void
   onClose(): void

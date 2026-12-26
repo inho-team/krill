@@ -30,7 +30,7 @@ async function open() {
   return { fake, notify }
 }
 
-test('한 파일을 골라 열면 그것만 골라 있고, 확인해야 버린다', async () => {
+test('opening with one file selects only that one, and it is discarded only after confirming', async () => {
   const { fake } = await open()
   expect(screen.queryByRole('button', { name: 'Discard changes in fight.md' })).toBeNull()
   fireEvent.click(button('Discard changes in a.md'))
@@ -42,7 +42,7 @@ test('한 파일을 골라 열면 그것만 골라 있고, 확인해야 버린�
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('디스크에서 사라지는 새 파일은 따로 보이고, 충돌 파일은 고를 수 없다', async () => {
+test('new files that would vanish from disk are listed separately, and conflicted files cannot be selected', async () => {
   const { fake } = await open()
   fireEvent.click(button('Discard…'))
   await flush()
@@ -58,7 +58,7 @@ test('디스크에서 사라지는 새 파일은 따로 보이고, 충돌 파일
   expect(fake.discards[0]!.files.map((f) => f.path)).toEqual(['a.md', 'b.md', 'new.md'])
 })
 
-test('확인하는 사이 바뀐 파일은 고른 것에서 빼고 다시 보인다', async () => {
+test('a file that changed during confirmation is deselected and shown again', async () => {
   const { fake } = await open()
   fake.git.discarded = {
     state: 'changed',
@@ -77,7 +77,7 @@ test('확인하는 사이 바뀐 파일은 고른 것에서 빼고 다시 보인
   expect(box(/M ?b\.md/).checked).toBe(true)
 })
 
-test('남긴 파일과 모르는 결과를 알린다', async () => {
+test('reports files left behind and unknown results', async () => {
   const { fake, notify } = await open()
   fake.git.discarded = { state: 'discarded', kept: ['b.md'] }
   fireEvent.click(button('Discard changes in b.md'))

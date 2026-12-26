@@ -1,7 +1,7 @@
 import type { SpeechSetup } from '@pitter/protocol'
 import type { PitterClient } from './client.js'
 
-/** 시안용 받아쓰기: 처음에는 꺼져 있고, 고른 모델이 몇 초 만에 받아진다. */
+/** Dictation for mockups: off at first, and the chosen model downloads within a few seconds. */
 export function createMockSpeech(): PitterClient['speech'] {
   const hosts = new Map<string, PitterClient['speech']>()
   function get(h: string) {
@@ -57,7 +57,7 @@ function forHost(): PitterClient['speech'] {
   const update = (id: string, p: Partial<SpeechSetup['models'][number]>) => {
     state = { ...state, models: state.models.map((m) => (m.id === id ? { ...m, ...p } : m)) }
   }
-  const words = '첨부한 화면을 보고 여백을 고쳐 줘'.split(' ')
+  const words = 'Check the attached screen and fix the margins'.split(' ')
   let heard = 0
   return {
     manage: async (_h, e) => {

@@ -3,8 +3,8 @@ import { usePitter, worktreeOptions, type PitterStore, type WorktreeRef } from '
 import { useI18n } from '../i18n/index.js'
 
 /**
- * 고른 워크트리 이름(누르면 바꾸기)과 본문. 고르지 않았으면 목록부터 보인다.
- * 변경·파일·Git 화면이 함께 쓴다.
+ * The selected worktree's name (press to change) and the body. Without a selection, shows the list first.
+ * Shared by the changes, files and Git screens.
  */
 export function WorktreePicker({ store, children }: { store: PitterStore; children(ref: WorktreeRef): ReactNode }) {
   const { t } = useI18n()

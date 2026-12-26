@@ -11,10 +11,10 @@ import {
 } from '../../../packages/orca-client/src/index.js'
 import { E2E_EXT_URL, E2E_PORT, E2E_SCRATCH, E2E_TOKEN, E2E_URL } from './real-env.js'
 
-// 실제 서버와 적합성 시험 기기의 orca. 화면에서 시험 워크트리를 만들고 지운다.
-// PITTER_E2E_AGENT=1이면 실제 Claude가 파일을 만들고, 아니면 터미널 명령으로 만든다.
+// A real server and the orca on a conformance test device. Creates and deletes the test worktree on screen.
+// With PITTER_E2E_AGENT=1 a real Claude creates the files; otherwise terminal commands do.
 const hostName = process.env.PITTER_E2E_HOST
-test.skip(!hostName, 'PITTER_E2E_HOST가 없으면 건너뛴다')
+test.skip(!hostName, 'Skipped without PITTER_E2E_HOST')
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
 
@@ -26,13 +26,13 @@ let conn: OrcaConnection
 const found = async (name: string) =>
   (await listWorktrees(conn)).worktrees.find((w) => w.path.replace(/\\/g, '/').endsWith(`/${name}`))
 
-/** 워크트리에 터미널 하나를 열고, 거기서 파일을 쓰는 손을 준다. */
+/** Opens one terminal in the worktree and returns a function that writes files there. */
 async function writer(name: string) {
   const { id } = (await found(name))!
   const { terminal } = (await raw(conn, 'terminal.create', { worktree: `id:${id}` })) as {
     terminal: { handle: string }
   }
-  // 셸이 뜨기 전에 친 글은 Windows에서 일부가 사라진다. 프롬프트를 기다린다.
+  // On Windows, part of the text typed before the shell is up gets lost. Waits for the prompt.
   const prompt = async () => {
     const { lines } = await readTerminal(conn, { handle: terminal.handle, limit: 20, screen: false })
     return lines.findLast((l) => l.trim() !== '')?.trim() ?? ''
@@ -76,7 +76,7 @@ test.afterAll(async () => {
   await phoneCtx.close()
 })
 
-test('맥 창에서 만들고, 확인하는 사이 바뀌면 지우지 않고, 다시 확인하면 지운다', async () => {
+test('creates from the Mac window, does not delete if it changes during confirmation, and deletes after confirming again', async () => {
   const name = `${E2E_SCRATCH}w${suffix}`
   await wide.goto(E2E_URL)
   await create(wide, name)
@@ -98,7 +98,7 @@ test('맥 창에서 만들고, 확인하는 사이 바뀌면 지우지 않고, �
   const dialog = removeDialog(wide)
   await expect(dialog.getByText('1 uncommitted files will be lost')).toBeVisible({ timeout: 20_000 })
   await dialog.getByRole('textbox').fill(name)
-  // 파일 수는 그대로이고 내용만 바뀐다.
+  // The file count is the same and only the content changes.
   await write('made.txt', 'two')
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(dialog.getByText('Something changed. Please review it again.')).toBeVisible({ timeout: 20_000 })
@@ -112,13 +112,13 @@ test('맥 창에서 만들고, 확인하는 사이 바뀌면 지우지 않고, �
   await expect(dialog).toBeHidden({ timeout: 90_000 })
   await expect(row(wide, name)).toHaveCount(0, { timeout: 15_000 })
   await expect(wide.locator('[data-tab]')).toHaveCount(0)
-  // 닫힌 세션이 '다른 세션'으로 남지 않는다.
+  // A closed session does not remain as 'another session'.
   await expect(wide.locator('[data-kind="agent"]')).toHaveCount(0, { timeout: 30_000 })
   await expect(wide.locator('[data-rect="notices"]')).toHaveCount(0)
   await goneFromOrca(name, path)
 })
 
-test('폰에서 만들고, 이 폴더에만 있는 파일이 있으면 잠금을 풀어야 지운다', async () => {
+test('creates from the phone, and requires unlocking to delete when files exist only in this folder', async () => {
   const api = (path: string, method: string, body?: object) =>
     fetch(`http://127.0.0.1:${E2E_PORT}/api/v1${path}`, {
       method,
@@ -142,7 +142,7 @@ test('폰에서 만들고, 이 폴더에만 있는 파일이 있으면 잠금을
   await write('.gitignore', '*')
   await write('.env', 'A=1')
 
-  // 실제 손가락처럼 길게 누른다.
+  // A long press like a real finger.
   const target = row(phone, name).getByText(name, { exact: true }).first()
   await target.scrollIntoViewIfNeeded()
   const b = (await target.boundingBox())!
@@ -159,7 +159,7 @@ test('폰에서 만들고, 이 폴더에만 있는 파일이 있으면 잠금을
   await dialog.getByRole('button', { name: 'Delete', exact: true }).tap()
   const lock = phone.getByRole('dialog', { name: 'Remote admin lock' })
   await expect(lock).toBeVisible()
-  // 잠금을 풀지 않으면 지우지 않는다.
+  // Does not delete without unlocking.
   await lock.getByRole('button', { name: 'Cancel' }).tap()
   expect(await found(name)).toBeTruthy()
   await dialog.getByRole('button', { name: 'Delete', exact: true }).tap()

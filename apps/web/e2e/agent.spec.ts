@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
-// 실제 서버 + 적합성 시험 기기의 orca. 시험 워크트리에서만 에이전트 세션을 만들고 끝에 닫는다.
-// 에이전트가 로그인된 기기에서만 돈다(PITTER_E2E_AGENT=1).
-test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
+// A real server and the orca on a conformance test device. Creates agent sessions only in the test worktree and closes them at the end.
+// Runs only on a device with signed-in agents (PITTER_E2E_AGENT=1).
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'Skipped without PITTER_E2E_AGENT=1')
 test.describe.configure({ mode: 'serial' })
 
 let page: Page
@@ -20,7 +20,7 @@ test.beforeAll(async ({ browser }) => {
 })
 
 test.afterAll(async () => {
-  // 세션을 닫는다(탭이 남아 있으면 문맥 메뉴로).
+  // Closes the session (from the context menu if its tab remains).
   const tab = page
     .locator('[data-tab]')
     .filter({ has: page.getByRole('tab') })
@@ -78,7 +78,7 @@ test('open in terminal opens a terminal tab', async () => {
   await page.getByRole('menuitem', { name: 'Open in terminal' }).click()
   await expect(page.locator('.xterm')).toHaveCount(1, { timeout: 30_000 })
   await expect(page.locator('[data-tab]')).toHaveCount(2)
-  // 터미널 탭을 닫고 에이전트 탭으로 돌아간다(afterAll이 세션을 닫는다).
+  // Closes the terminal tab and returns to the agent tab (afterAll closes the session).
   await page
     .locator('[data-tab]')
     .nth(1)

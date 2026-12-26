@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// 태블릿과 폰 배치(원격 동등화 설계 5·6절). 가짜 API에 등록한 기기처럼 붙고, 손가락으로만 누른다.
+// Tablet and phone layout (remote parity design sections 5 and 6). Attaches like a paired device to the mock API and uses only touch.
 test.use({ hasTouch: true })
 
 const open = async (page: Page, width: number, height: number) => {
@@ -11,7 +11,9 @@ const width = async (page: Page, sel: string) => (await page.locator(sel).boundi
 const noOverflow = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 
-test('820: 가운데가 레일을 뺀 전체 폭이고, 서랍에서 터미널을 열면 닫힌다', async ({ page }) => {
+test('820: the middle takes the full width without the rail, and opening a terminal closes the drawer', async ({
+  page,
+}) => {
   await open(page, 820, 1180)
   expect(await width(page, '[data-region="center"]')).toBe(772)
   await page.getByRole('button', { name: 'Open left panel' }).tap()
@@ -20,13 +22,13 @@ test('820: 가운데가 레일을 뺀 전체 폭이고, 서랍에서 터미널�
   await drawer.getByRole('button', { name: /zsh · st/ }).tap()
   await expect(drawer).toHaveCount(0)
   await expect(page.locator('.xterm')).toBeVisible()
-  // 등록한 기기의 터치 화면에는 단축키 줄이 있고, 자기 폰 크기 띠는 없다.
+  // The touch screen of a paired device has a shortcut bar and no banner about its own phone size.
   await expect(page.locator('[data-shortcut-keys]')).toBeVisible()
   await expect(page.locator('[data-phone-fit]')).toHaveCount(0)
   await noOverflow(page)
 })
 
-test('820: 오른쪽 서랍에서 Git을 쓰고, 돌려서 넓어지면 제자리에 고정된다', async ({ page }) => {
+test('820: uses Git in the right drawer, which docks when rotation makes it wide', async ({ page }) => {
   await open(page, 820, 1180)
   await page.getByRole('button', { name: 'Open right panel' }).tap()
   await page.getByRole('tab', { name: /^Git/ }).tap()
@@ -37,7 +39,7 @@ test('820: 오른쪽 서랍에서 Git을 쓰고, 돌려서 넓어지면 제자�
   expect(await width(page, '[data-region="right"]')).toBe(291)
 })
 
-test('1024: 왼쪽은 고정이고 오른쪽만 서랍이다', async ({ page }) => {
+test('1024: the left is docked and only the right is a drawer', async ({ page }) => {
   await open(page, 1024, 1366)
   expect(await width(page, '[data-region="left"]')).toBe(281)
   expect(await width(page, '[data-region="center"]')).toBeGreaterThanOrEqual(690)
@@ -46,7 +48,7 @@ test('1024: 왼쪽은 고정이고 오른쪽만 서랍이다', async ({ page }) 
   await noOverflow(page)
 })
 
-test('1180: 양쪽 고정', async ({ page }) => {
+test('1180: both sides docked', async ({ page }) => {
   await open(page, 1180, 820)
   expect(await width(page, '[data-region="left"]')).toBe(281)
   expect(await width(page, '[data-region="right"]')).toBe(291)
@@ -54,8 +56,11 @@ test('1180: 양쪽 고정', async ({ page }) => {
   await noOverflow(page)
 })
 
-test('1180: 패널 경계를 손가락으로 끌어 폭을 바꾸고, 다시 열어도 그대로다', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'CDP 터치는 Chromium에만 있다')
+test('1180: dragging a panel edge by finger changes its width, which survives reopening', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'CDP touch exists only in Chromium')
   await open(page, 1180, 820)
   const s = (await page.getByRole('separator', { name: 'Resize left panel' }).boundingBox())!
   const cdp = await page.context().newCDPSession(page)
@@ -69,8 +74,8 @@ test('1180: 패널 경계를 손가락으로 끌어 폭을 바꾸고, 다시 열
   await noOverflow(page)
 })
 
-test('탭을 길게 누르면 메뉴가 열려 남아 있다', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'CDP 터치는 Chromium에만 있다')
+test('a long press on a tab opens the menu and leaves it open', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'CDP touch exists only in Chromium')
   await open(page, 1180, 820)
   await page
     .getByRole('button', { name: /zsh · st/ })
@@ -88,8 +93,8 @@ test('탭을 길게 누르면 메뉴가 열려 남아 있다', async ({ page, br
   expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 })
 
-test('분할 선을 손가락으로 끈다', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'CDP 터치는 Chromium에만 있다')
+test('drags the split line by finger', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'CDP touch exists only in Chromium')
   await open(page, 1180, 820)
   await page
     .getByRole('button', { name: /zsh · st/ })
@@ -102,7 +107,7 @@ test('분할 선을 손가락으로 끈다', async ({ page, browserName }) => {
   const before = (await page.locator('[data-pane]').first().boundingBox())!.width
   const cdp = await page.context().newCDPSession(page)
   const y = s.y + s.height / 2
-  // 선에서 8px 벗어나 잡아도 된다.
+  // Grabbing 8px off the line also works.
   const at = (dx: number) => ({ touchPoints: [{ x: s.x + 8 + dx, y }] })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(0) })
   for (const dx of [-10, -25, -40]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(dx) })
@@ -111,7 +116,7 @@ test('분할 선을 손가락으로 끈다', async ({ page, browserName }) => {
   expect(before - after).toBeGreaterThan(20)
 })
 
-test('390: 파일과 모든 Git 기능을 연다', async ({ page }) => {
+test('390: opens files and every Git feature', async ({ page }) => {
   await open(page, 390, 844)
   await page.getByRole('button', { name: 'Spaces' }).tap()
   await page.getByRole('button', { name: 'Files', exact: true }).tap()
@@ -134,7 +139,7 @@ test('390: 파일과 모든 Git 기능을 연다', async ({ page }) => {
   await noOverflow(page)
 })
 
-test('390: 터미널을 나누면 칸을 골라 본다', async ({ page }) => {
+test('390: after splitting a terminal, picks a pane to view', async ({ page }) => {
   await open(page, 390, 844)
   await page.getByRole('button', { name: 'Spaces' }).tap()
   await page.getByRole('button', { name: /zsh · st/ }).tap()

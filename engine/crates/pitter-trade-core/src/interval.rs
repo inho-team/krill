@@ -1,4 +1,5 @@
-//! 캔들의 간격. 업비트와 바이낸스가 모두 주는 것만 둔다(업비트의 10분, 바이낸스의 1초는 뺀다).
+//! Candle intervals. Only those that both Upbit and Binance provide (Upbit's 10 minutes and Binance's 1
+//! second are left out).
 
 use std::fmt;
 use std::str::FromStr;
@@ -56,7 +57,7 @@ impl Interval {
         }
     }
 
-    /// 이 시각(UTC 밀리초)이 든 캔들의 시작 시각.
+    /// Open time of the candle that contains this time (UTC milliseconds).
     pub fn floor(&self, time_ms: i64) -> i64 {
         time_ms - time_ms.rem_euclid(self.millis())
     }
@@ -69,7 +70,7 @@ impl FromStr for Interval {
         Self::ALL
             .into_iter()
             .find(|i| i.as_str() == text)
-            .ok_or_else(|| TradeError::invalid("간격", text))
+            .ok_or_else(|| TradeError::invalid("interval", text))
     }
 }
 
@@ -84,31 +85,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 간격을_읽고_쓴다() {
+    fn reads_and_writes_an_interval() {
         for interval in Interval::ALL {
             assert_eq!(interval.as_str().parse::<Interval>().unwrap(), interval);
         }
-        // 두 거래소가 함께 주지 않는 간격과 대소문자가 다른 표기는 받지 않는다.
+        // Rejects intervals that the two exchanges do not both provide, and notation in a different case.
         for bad in ["10m", "1s", "1H", "1w", ""] {
             assert_eq!(
                 bad.parse::<Interval>().unwrap_err(),
-                TradeError::invalid("간격", bad)
+                TradeError::invalid("interval", bad)
             );
         }
     }
 
     #[test]
-    fn 간격은_길이_순서다() {
+    fn intervals_are_ordered_by_length() {
         let lengths: Vec<i64> = Interval::ALL.iter().map(Interval::millis).collect();
         assert!(lengths.windows(2).all(|w| w[0] < w[1]));
         assert_eq!(Interval::Day1.millis(), 86_400_000);
     }
 
     #[test]
-    fn 시각을_캔들의_시작으로_내린다() {
+    fn floors_a_time_to_the_candle_open() {
         assert_eq!(Interval::Min5.floor(1_700_000_123_456), 1_700_000_100_000);
         assert_eq!(Interval::Min1.floor(1_700_000_100_000), 1_700_000_100_000);
-        // 1970년 앞의 시각도 아래로 내린다.
+        // Times before 1970 are rounded down too.
         assert_eq!(Interval::Min1.floor(-1), -60_000);
     }
 }

@@ -15,7 +15,7 @@ import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 import { TypeSink, type TypeSinkHandle } from './type-sink'
 
-/** 지금 주소. 내가 조작하는 동안에는 고쳐서 다른 곳으로 간다. */
+/** The current address. While I am in control, it can be edited to go elsewhere. */
 export function Address({ page, editable, onGo }: { page: BrowserPage; editable: boolean; onGo(url: string): void }) {
   const colors = useColors()
   const [text, setText] = useState(page.url)
@@ -47,7 +47,7 @@ export function Address({ page, editable, onGo }: { page: BrowserPage; editable:
   )
 }
 
-/** 그림이 없는 동안 페이지를 덮는다. */
+/** Covers the page while there is no image. */
 function Cover({ state, onReopen }: { state: Exclude<BrowserState, 'live'>; onReopen(): void }) {
   return (
     <View
@@ -71,7 +71,7 @@ function Cover({ state, onReopen }: { state: Exclude<BrowserState, 'live'>; onRe
   )
 }
 
-/** 페이지의 실시간 화면과, 조작하는 동안의 단추 줄. */
+/** The live view of the page, and the row of buttons while in control. */
 export function LivePage({
   page,
   control,
@@ -93,15 +93,15 @@ export function LivePage({
   busy: boolean
   onBack(): void
   onReload(): void
-  /** 뒤로와 새로고침 사이, 줄의 끝에 더 놓을 단추. */
+  /** A button to add at the end of the row, between back and reload. */
   between?: ReactNode
   after?: ReactNode
-  /** 고른 요소를 먼저 보낼 채팅. */
+  /** The chat to offer first for sending the picked element. */
   chat?: SessionRef | undefined
 }) {
   const colors = useColors()
   const sink = useRef<TypeSinkHandle>(null)
-  // 다른 칸을 눌렀을 수 있다. 앞 칸에 친 글과 견주지 않게 비운다.
+  // Another field may have been pressed. Clear it, so the text is not compared with what was typed in the previous field.
   const web = useBrowser(page.id, control, point, () => sink.current?.clear())
   const [empties, setEmpties] = useState(0)
   const file = useBrief(web.view.files)
@@ -109,7 +109,7 @@ export function LivePage({
   const { state, prompt } = web.view
   const live = control && state === 'live'
   const element = useElementPick(page.id, web, live, chat)
-  // 시트에 적느라 뜬 자판이 뒤의 페이지까지 줄이지 않게, 시트가 닫힌 뒤의 크기만 알린다.
+  // Report only the size after the sheet closes, so the keyboard raised for the sheet does not shrink the page behind it.
   const asking = page.prompt !== undefined || !!element.sheet
   const [box, setBox] = useState({ width: 0, height: 0 })
   const fit = useEffectEvent(web.resize)
@@ -120,7 +120,7 @@ export function LivePage({
     const text = await Clipboard.getStringAsync().catch(() => '')
     if (!text) return setEmpties((n) => n + 1)
     sink.current?.clear()
-    // 서버는 한 번에 5000자까지 받는다.
+    // The server takes up to 5000 characters at a time.
     const all = Array.from(text)
     for (let i = 0; i < all.length; i += 2000) web.send([{ type: 'text', text: all.slice(i, i + 2000).join('') }])
   }

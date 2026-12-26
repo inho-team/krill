@@ -1,4 +1,4 @@
-import type { ChannelRun } from '@pitter/protocol'
+import { isPending, type ChannelRun } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { memo, useRef, useState } from 'react'
 import { FlatList, Pressable, TextInput, View } from 'react-native'
@@ -148,7 +148,10 @@ function Link({ label, onPress }: { label: string; onPress(): void }) {
   )
 }
 
-const stateOf = (r: ChannelRun) => t(`room.${r.state}`)
+const stateOf = (r: ChannelRun) =>
+  r.phase && isPending(r)
+    ? t(r.state === 'waiting' ? 'room.workerAsks' : `room.phase.${r.phase}`)
+    : t(`room.${r.state}`)
 
 /** 말 하나로 시작된 일의 지금 상태. 업무 절차를 골라야 하면 여기서 고른다. */
 function Run({ line }: { line: RunLine }) {

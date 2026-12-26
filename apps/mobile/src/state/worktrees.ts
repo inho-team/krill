@@ -1,8 +1,8 @@
 import { needsForce, type RemovalCheck } from '@pitter/protocol'
 
 /**
- * 같은 요청을 다시 보내도 한 번만 만들게 하는 표. 보안에 쓰는 값이 아니라 겹치지 않으면 된다.
- * 서버가 UUID 모양만 받는다.
+ * A marker that makes a repeated request create only one. It is not a security value; it only has to be unique.
+ * The server accepts only the UUID form.
  */
 export function newRequestId(random: () => number = Math.random): string {
   const hex = (n: number) => Array.from({ length: n }, () => Math.floor(random() * 16).toString(16)).join('')
@@ -13,7 +13,7 @@ export function newRequestId(random: () => number = Math.random): string {
 export type Loss =
   { kind: 'changes' | 'localOnly' | 'unpushed'; n: number } | { kind: 'unknown' | 'noUpstream' | 'detached' }
 
-/** 지우면 사라지는 것. 브랜치를 남기면 커밋은 잃지 않는다. */
+/** What deleting would lose. If the branch is kept, no commits are lost. */
 export function losses(c: RemovalCheck, deleteBranch: boolean): Loss[] {
   const out: Loss[] = []
   if (c.changes > 0) out.push({ kind: 'changes', n: c.changes })
@@ -28,5 +28,5 @@ export function losses(c: RemovalCheck, deleteBranch: boolean): Loss[] {
   return out
 }
 
-/** 폰에서 지워도 되는지. 잃을 것이 있으면 관리 잠금을 풀 수 있는 컴퓨터에서 지운다. */
+/** Whether it can be deleted from the phone. If something would be lost, delete it on a computer that can open the admin lock. */
 export const removableHere = (c: RemovalCheck, deleteBranch: boolean): boolean => !needsForce(c, deleteBranch)

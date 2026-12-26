@@ -1,162 +1,162 @@
-# oh my teams와 pstack의 업무 처리 방식 분석
+# How oh my teams and pstack handle work
 
-2026-12-25에 두 플러그인을 읽고 Pitter의 일 맡기기와 비교했다. 설계는 [업무 처리 방식 설계](../superpowers/specs/2026-12-25-pitter-work-methods-design.md)에 있다.
+On 2026-12-25 the two plugins were read and compared with handing over tasks in Pitter. The design is the [work methods design](../superpowers/specs/2026-12-25-pitter-work-methods-design.md).
 
-| 대상 | 읽은 판 | 라이선스 |
+| Subject | Version read | License |
 | --- | --- | --- |
-| [oh my teams](https://github.com/inho-team/oh-my-teams) | 4.0.0, 커밋 `db143d7245f00becf1382fe7ba9cd9fc2454c945`의 `plugins/oh-my-teams/` | MIT |
-| [pstack](https://github.com/cursor/plugins/tree/main/pstack) | 0.15.51, `cursor/plugins` 커밋 `559923e0c8236ab1ca43d0ccf56a634248053548` | MIT |
-| Pitter | `origin/main` 커밋 `b7ca8da`의 `packages/cli/src/skills/pitter-team.md`, `packages/server/src/task-text.ts` | |
+| [oh my teams](https://github.com/inho-team/oh-my-teams) | 4.0.0, `plugins/oh-my-teams/` at commit `db143d7245f00becf1382fe7ba9cd9fc2454c945` | MIT |
+| [pstack](https://github.com/cursor/plugins/tree/main/pstack) | 0.15.51, `cursor/plugins` commit `559923e0c8236ab1ca43d0ccf56a634248053548` | MIT |
+| Pitter | `packages/cli/src/skills/pitter-team.md` and `packages/server/src/task-text.ts` at `origin/main` commit `b7ca8da` | |
 
-oh my teams는 스킬 3개와 `references/`의 절차·기준 문서를 읽었다. 화면 제작(`storyboard`, `screen-*`), 역할 배정(`roles/`), 환경 진단(`diagnostics.md`), 문서 양식의 스키마와 나머지 카드는 목록만 확인했다. pstack은 `poteto-mode`와 플레이북 22개, 원칙 24개, 위임 스킬(`swarm`, `arena`, `interrogate`, `architect`, `figure-it-out`), `show-me-your-work`, `blast-radius`, `tdd`, Claude Code 연동 문서를 읽었다. 나머지 스킬 27개(`unslop`, `technical-writing`, `statechart` 등)는 이름만 확인했다.
+For oh my teams, the 3 skills and the procedure and criteria documents in `references/` were read. Screen production (`storyboard`, `screen-*`), role assignment (`roles/`), environment diagnosis (`diagnostics.md`), the document schemas and the remaining cards were checked only by list. For pstack, `poteto-mode` with its 22 playbooks, the 24 principles, the delegation skills (`swarm`, `arena`, `interrogate`, `architect`, `figure-it-out`), `show-me-your-work`, `blast-radius`, `tdd` and the Claude Code integration document were read. The remaining 27 skills (`unslop`, `technical-writing`, `statechart` and so on) were checked only by name.
 
 ## 1. oh my teams 4.0.0
 
-### 1.1 구조
+### 1.1 Structure
 
-Orca의 워크트리와 그 안의 세션을 실행 단위로 쓴다. 별도 등록부를 두지 않고, 실행 상태의 정본은 Orca, 소스와 전달 상태의 정본은 Git 커밋과 PR이다(`references/architecture.md`).
+Its unit of execution is an Orca worktree and the sessions in it. It keeps no registry of its own: Orca is the source of truth for run state, and Git commits and PRs are the source of truth for sources and delivery (`references/architecture.md`).
 
-스킬은 셋뿐이다. `omt-mode`가 모든 업무의 입구이고, 상황에 맞는 절차 문서 하나와 업무 유형 플레이북 하나만 골라 읽게 한다. `omt-setup`은 환경 점검과 모델 설정, `omt-help`는 안내다. 3.11.0에는 스킬이 12개였고 4.0.0에서 절차를 `references/procedures/`로 옮겼다.
+There are only three skills. `omt-mode` is the entrance for all work, and it has the agent pick and read just one procedure document and one work type playbook that fit the situation. `omt-setup` checks the environment and sets models, and `omt-help` is guidance. 3.11.0 had 12 skills, and 4.0.0 moved the procedures to `references/procedures/`.
 
-3.11.0 뒤로 커밋 20개가 쌓였다. 바뀐 것은 네 가지다.
+20 commits have been added since 3.11.0. Four things changed.
 
-| 판 | 바뀐 것 |
+| Version | What changed |
 | --- | --- |
-| 3.13.0 | 코디네이터는 기본 브랜치에 머물고, 일은 범위에 따라 1차·2차 브랜치로 나눈다 |
-| 3.14.0 | 사용자 승인을 원문 그대로 하위 세션에 전달하고, 하위 세션은 근거가 부족하면 거절한다 |
-| 3.15.0 | 업무 유형 플레이북, 엔지니어링 원칙, 검토 기준을 넣었다(pstack에서 가져옴) |
-| 4.0.0 | 스킬을 `omt-mode`, `omt-setup`, `omt-help`로 줄였다 |
+| 3.13.0 | The coordinator stays on the default branch, and work is split into first-level and second-level branches by scope |
+| 3.14.0 | User approvals are passed to child sessions word for word, and a child session refuses if the evidence is insufficient |
+| 3.15.0 | Added work type playbooks, engineering principles and review criteria (taken from pstack) |
+| 4.0.0 | Reduced the skills to `omt-mode`, `omt-setup` and `omt-help` |
 
-### 1.2 워크트리 방식
+### 1.2 Worktree method
 
-기본 브랜치를 체크아웃한 워크트리의 세션이 코디네이터이고, 사용자는 코디네이터와만 대화한다.
+The session in the worktree with the default branch checked out is the coordinator, and the user talks only to the coordinator.
 
-| 단계 | 시작점과 통합 대상 | 맡는 일 |
+| Level | Starting point and integration target | Responsibility |
 | --- | --- | --- |
-| 코디네이터 | 기본 브랜치에 머문다 | 사용자와 대화, 배정, 결과 검증과 전달. 작은 일은 직접 한다 |
-| 1차 브랜치 | 기본 브랜치에서 갈라져 기본 브랜치로 | 목적이 하나인 구현이나 수정을 끝까지 |
-| 2차 브랜치 | 1차 브랜치에서 갈라져 그 1차로 | 1차 범위 안에서 독립적으로 나눌 수 있는 일부 |
+| Coordinator | Stays on the default branch | Talks with the user, assigns, verifies and delivers results. Does small work itself |
+| First-level branch | Branches from the default branch and returns to it | One implementation or fix with a single purpose, to the end |
+| Second-level branch | Branches from a first-level branch and returns to it | A part within the first-level scope that can be split off independently |
 
-규칙은 다음과 같다.
+The rules are as follows.
 
-- **브랜치를 바꾸지 않는다.** 어느 단계에서도 자기 워크트리의 브랜치를 바꾸지 않는다. 브랜치가 필요하면 자식 워크트리를 만든다.
-- **작은 일의 조건.** 수용 기준이 하나이고, 관련 파일이 적고, 공개 계약이나 여러 모듈에 영향을 주지 않아 바로 검증할 수 있는 일이다. 조건을 벗어나면 그때까지의 변경을 보존하고 1차 브랜치로 옮긴다.
-- **2차는 드물게.** 작업량이 크고, 서로 의존하지 않고, 편집할 파일이 겹치지 않을 때에만 연다. 2차에서는 더 나누지 않는다.
-- **읽기 전용은 그 자리에서.** 검수·확인·조사는 현재 워크트리에 배정한다. 별도 워크트리가 필요하지 않다.
-- **위로만 묻는다.** 2차는 1차에, 1차는 코디네이터에 묻고 회신한다. 사용자의 결정이 필요하면 코디네이터가 묻는다.
-- **같은 파일을 동시에 고치지 않는다.** 편집하는 워커마다 경로를 지정한다. 공유 매니페스트·잠금·버전 파일은 통합 세션이 고친다.
+- **Do not switch branches.** No level switches the branch of its own worktree. If a branch is needed, make a child worktree.
+- **What counts as small work.** Work with one acceptance criterion and few related files that does not affect public contracts or several modules, so it can be verified right away. If it goes beyond this, keep the changes so far and move to a first-level branch.
+- **Second level is rare.** Open one only when the work is large, the parts do not depend on each other, and the files to edit do not overlap. A second level is not split further.
+- **Read-only work stays in place.** Review, checks and investigation are assigned in the current worktree. No separate worktree is needed.
+- **Ask only upward.** The second level asks the first and the first asks the coordinator, and answers come back the same way. If a user decision is needed, the coordinator asks.
+- **Do not edit the same file at the same time.** Each editing worker is given its paths. Shared manifests, locks and version files are edited by the integrating session.
 
-### 1.3 요청, 검증, 종료
+### 1.3 Requests, verification and closing
 
-- **요청 구성**(`task-workflow.md`). 목표는 사용자가 얻으려는 결과로, 수용 기준은 실제 파일·실행 결과로 확인할 수 있는 조건으로 적는다. 이미 받은 허가를 다시 묻지 않는다. 세션 사이에는 YAML `task_request`로 넘기고, 짧은 직접 작업에는 문서를 요구하지 않는다.
-- **목표 재대조.** 위임 직전, 자식 결과를 통합한 직후, 컨텍스트 압축이나 재개 직후, 범위 변경 직후, 완료 판단 직전에 원래 목표와 현재 diff를 대조한다. 그 밖의 시점에는 반복하지 않는다.
-- **독립 검토.** 공개 계약이나 저장 형식, 여러 모듈의 동작, 보안·권한·데이터 삭제를 다루는 변경에 요구한다. 구현과 다른 실행이 고정된 커밋을 읽는다. 검토자에게는 변경을 깨뜨려 보게 하고, 지적마다 실행한 명령·실제 출력·기대한 결과를 받는다. 소유 세션이 명령을 다시 실행해 확인된 지적만 고친다(`procedures/consult.md`).
-- **완료 근거.** 최종 SHA, 그 SHA에서 돌린 검사, CI 빌드 ID, 검토, 전달 관측을 연결한다. 검사 뒤에 소스를 고쳤으면 다시 검사한다.
-- **승인 전달**(`approval-relay.md`). 병합·외부 전송·삭제·범위 변경에 적용한다. 코디네이터가 사용자의 말을 고치지 않고 출처·행동·대상·조건과 함께 전달한다. 하위 세션은 원문이 없거나 행동·대상이 다르면 거절하고, 거절은 실패가 아니다.
-- **종료**(`procedures/close.md`). 전달과 정리를 따로 보고한다. PR 생성 허가는 병합 허가가 아니다. 증거가 불명확한 워크트리는 보존하고, 자기가 서 있는 워크트리는 지우지 않는다.
-- **실패 판단**(`failure-handling.md`). 관측 실패와 실행 실패를 구분한다. 확인하지 못한 상태를 성공이나 종료로 바꾸지 않고, 관측 실패만으로 같은 에이전트를 다시 실행하지 않는다.
+- **Composing a request** (`task-workflow.md`). The goal is written as the result the user wants, and acceptance criteria as conditions that can be checked with real files and run results. Permission already given is not asked for again. Sessions pass a YAML `task_request`, and short direct work needs no document.
+- **Rechecking the goal.** The original goal is compared with the current diff right before delegating, right after integrating a child's result, right after context compaction or resuming, right after a scope change, and right before judging completion. It is not repeated at other times.
+- **Independent review.** Required for changes that touch public contracts or storage formats, the behavior of several modules, or security, permissions and data deletion. A run other than the implementation reads a pinned commit. The reviewer is asked to try to break the change, and each finding must come with the command run, the actual output and the expected result. The owning session runs the command again and fixes only confirmed findings (`procedures/consult.md`).
+- **Evidence of completion.** It links the final SHA, the checks run at that SHA, the CI build ID, the review and the observed delivery. If the source was changed after the checks, they are run again.
+- **Passing on approvals** (`approval-relay.md`). Applies to merging, sending outside, deleting and scope changes. The coordinator passes on the user's words unchanged, with their source, action, target and conditions. A child session refuses if the original words are missing or the action or target differs, and a refusal is not a failure.
+- **Closing** (`procedures/close.md`). Delivery and cleanup are reported separately. Permission to create a PR is not permission to merge. A worktree with unclear evidence is kept, and a session does not delete the worktree it stands in.
+- **Judging failures** (`failure-handling.md`). It distinguishes a failure to observe from a failure to run. A state that could not be confirmed is not turned into success or an end, and the same agent is not run again only because of an observation failure.
 
-### 1.4 업무 유형(pstack에서 가져온 부분)
+### 1.4 Work types (the part taken from pstack)
 
-`references/work-methods/`에 유형 5개와 원칙 24개가 있다. 유형마다 필수 근거를 정한 것이 pstack 원문과 다른 점이다.
+`references/work-methods/` has 5 types and 24 principles. Unlike the original pstack, each type has required evidence.
 
-| 유형 | 필수 근거 |
+| Type | Required evidence |
 | --- | --- |
-| 조사 | 코드 위치와 출처, 확인하지 못한 점 |
-| 버그 수정 | 수정 전 실패와 수정 후 통과 |
-| 기능 | 실제 실행 환경에서 관측한 동작 |
-| 리팩터링 | 변경 전에 고정한 동작과 변경 후의 비교 |
-| 성능 개선 | 기준값, 변경 후 값, 측정 편차와 병목 |
+| Investigation | Code locations and sources, what could not be confirmed |
+| Bug fix | Failure before the fix and success after it |
+| Feature | Behavior observed in the real runtime environment |
+| Refactoring | Behavior pinned before the change and compared after it |
+| Performance | Baseline, value after the change, measurement variation and the bottleneck |
 
-배정하는 세션이 유형과 필수 근거를 요청에 적고, 수행하는 세션은 완료 보고에 그 근거를 연결한다. README는 가져오지 않은 것을 적어 두었다. 필수 위임, 승인 없는 외부 작업, 강제 회수, 모델 지정, Cursor 전용 도구다.
+The assigning session writes the type and required evidence in the request, and the performing session links that evidence in its completion report. The README lists what was not taken: mandatory delegation, external actions without approval, forced reclaiming, model assignment and Cursor-only tools.
 
 ## 2. pstack 0.15.51
 
-### 2.1 구조
+### 2.1 Structure
 
-Cursor용 플러그인이고 Claude Code에서도 설치된다. npm 패키지가 아니다. 스킬 폴더 60개 가운데 24개가 원칙(`principle-*`)이다. 입구는 `poteto-mode` 하나이고, 이 스킬이 원칙 색인, 자율 범위, 서브에이전트 규칙, 플레이북 목록을 갖는다. Claude Code에서는 `docs/harness/claude-code.md`가 Cursor의 도구·필드·모델 이름을 바꿔 읽는 표를 준다.
+It is a plugin for Cursor that also installs in Claude Code. It is not an npm package. 24 of its 60 skill folders are principles (`principle-*`). The single entrance is `poteto-mode`, which holds the principle index, the scope of autonomy, the subagent rules and the playbook list. For Claude Code, `docs/harness/claude-code.md` gives a table for reading Cursor tools, fields and model names differently.
 
-### 2.2 플레이북 22개
+### 2.2 The 22 playbooks
 
-| 묶음 | 플레이북 | 핵심 |
+| Group | Playbooks | Main point |
 | --- | --- | --- |
-| 알아내기 | Investigation, Runtime forensics, Trace forensics | 읽기 전용. 실제 신호(프로파일·힙·추적)를 먼저 확보하고 코드 위치와 연결한다 |
-| 고치고 만들기 | Bug fix, Feature, Refactoring, Perf issue | 아래 2.3 |
-| 반복 개선 | Hillclimb, Eval, Visual parity | 측정 도구를 먼저 만들어 고정하고, 한 번에 하나를 바꿔 남기거나 되돌린다 |
-| 정하기 | Prototype, Multi-phase plan | 실행해서 정할 수 있으면 버릴 시안으로 정한다. 계획은 PR별 의존 관계와 검증 칸을 가진 점검표다 |
-| 이어 하기 | Session pickup, Pause safely, Autonomous run | 앞선 기록을 다시 하지 않고 이어받는다. 멈출 때는 `wip:` 커밋과 재개 메모를 남긴다 |
-| 내보내기 | Opening a PR, Babysit, Shipping, Autopilot-full, Autopilot-stack | PR 본문 형식, 코드를 쓰지 않은 검증자의 판정, 아래에서부터 하나씩 병합 |
-| 그 밖 | Authoring a skill, Worktree cleanup | 스킬 작성, 워크트리와 시뮬레이터 정리 |
+| Finding out | Investigation, Runtime forensics, Trace forensics | Read-only. Get real signals first (profiles, heaps, traces) and link them to code locations |
+| Fixing and building | Bug fix, Feature, Refactoring, Perf issue | See 2.3 below |
+| Iterative improvement | Hillclimb, Eval, Visual parity | Build and fix the measuring tool first, then change one thing at a time and keep or revert it |
+| Deciding | Prototype, Multi-phase plan | If running something can decide it, decide with a throwaway prototype. A plan is a checklist with dependencies and a verification field per PR |
+| Continuing | Session pickup, Pause safely, Autonomous run | Take over earlier records without redoing them. When stopping, leave a `wip:` commit and a note for resuming |
+| Shipping | Opening a PR, Babysit, Shipping, Autopilot-full, Autopilot-stack | PR body format, a verdict from a verifier who did not write the code, merging one at a time from the bottom |
+| Other | Authoring a skill, Worktree cleanup | Writing skills, cleaning up worktrees and simulators |
 
-### 2.3 핵심 네 플레이북에서 얻을 것
+### 2.3 What to take from the four core playbooks
 
-- **Bug fix.** 고친 줄마다 실행 근거가 있어야 한다. 같은 환경에서 직접 재현하고, 원인 후보를 가장 많이 줄이는 확인부터 하고, 원인이 증상을 만드는 과정을 실행으로 확인한 뒤 고친다. 실패하는 재현이 수정보다 먼저 커밋되게 한다.
-- **Feature.** 로직보다 데이터 구조를 먼저 정한다. 나누기 전에 네 가지를 적는다(먼저 끝낼 단계, 독립된 부분, 함께 쓰는 상태, 가장 작은 안전한 분할). 코드로 묶인 일은 한 소유자가 맡는다.
-- **Refactoring.** 구조를 옮기기 전에 동작을 특성화 테스트나 비교 스크립트로 고정한다. 타입 검사와 린트는 고정이 아니다. 읽는 부담이 줄지 않으면 되돌린다.
-- **Perf issue.** 모든 수정을 측정값에 묶는다. 싼 방법부터 일곱 단계(하지 않기, 한 번만, 덜, 나중에, 안 볼 때, 동시에, 더 싸게)로 시도한다.
+- **Bug fix.** Every changed line needs evidence from a run. Reproduce it yourself in the same environment, start with the check that rules out the most candidate causes, confirm by running how the cause produces the symptom, and then fix it. The failing reproduction must be committed before the fix.
+- **Feature.** Decide the data structures before the logic. Write four things before splitting (the step to finish first, independent parts, shared state, the smallest safe split). Work tied together by code has one owner.
+- **Refactoring.** Before moving structure, pin the behavior with characterization tests or a comparison script. Type checks and lint do not pin it. If the reading burden does not go down, revert.
+- **Perf issue.** Tie every change to a measurement. Try seven steps from the cheapest (don't do it, do it once, do less, do it later, do it when unseen, do it concurrently, do it more cheaply).
 
-### 2.4 원칙 24개
+### 2.4 The 24 principles
 
-핵심 10개(가장 작은 변경, 데이터 구조 먼저, 처음부터 다시 설계, 전제 의심, 더하기 전에 빼기, 읽는 부담, 최종 상태 기준, 사용자 경험 우선, 대안 비교, 도구 만들기), 구조 6개(도메인 모델, 경계 검증, 타입, 멱등, 호출부 이전 뒤 삭제, 공유 상태 분리), 검증 5개(실물 증명, 근본 원인, 검증 단위, 동작 검사, 수치 설명), 위임 2개(컨텍스트 아끼기, 사람을 기다리지 않기), 메타 1개(교훈을 구조로)다. `poteto-mode`는 결정을 바꾼 원칙만 보고에 적게 한다.
+10 core (smallest change, data structures first, redesign from scratch, question assumptions, subtract before adding, reading burden, judge by the final state, user experience first, compare alternatives, build tools), 6 on structure (domain model, boundary validation, types, idempotence, delete after moving callers, separate shared state), 5 on verification (prove with the real thing, root cause, unit of verification, behavior checks, explain numbers), 2 on delegation (save context, do not wait for people) and 1 meta (turn lessons into structure). `poteto-mode` has the report list only principles that changed a decision.
 
-### 2.5 위임 스킬
+### 2.5 Delegation skills
 
-| 스킬 | 하는 일 |
+| Skill | What it does |
 | --- | --- |
-| `swarm` | 워커 N개를 나눠 돌리고 보고 하나로 모은다. 워커마다 쓰는 자리를 따로 준다 |
-| `arena` | 같은 과제에 후보 N개를 내게 하고, 기준표로 하나를 고른 뒤 나머지의 좋은 부분을 옮긴다 |
-| `interrogate` | 서로 다른 모델이 변경을 깨뜨려 본다. 실행으로 증명된 지적만 남긴다 |
-| `architect` | 코드 전에 서로 다른 구조 두 개를 그려 고른다 |
-| `figure-it-out` | 맞는 플레이북이 없을 때 검증 도구부터 만드는 절차를 설계한다 |
+| `swarm` | Splits work among N workers and gathers it into one report. Each worker gets its own place to write |
+| `arena` | Has N candidates answer the same assignment, picks one with a rubric and carries over the good parts of the others |
+| `interrogate` | Different models try to break the change. Only findings proven by running remain |
+| `architect` | Draws two different structures before code and picks one |
+| `figure-it-out` | When no playbook fits, designs a procedure that starts by building verification tools |
 
-`worker.md`는 모든 하위 에이전트가 먼저 읽는 규칙이다. 맡긴 쪽이 정한 기준이 전부이고 그 위에 검사나 검토를 더하지 않는다는 것, 사용자에게 질문을 띄우지 않는다는 것이 들어 있다.
+`worker.md` holds the rules every child agent reads first. They include that the criteria set by the assigning side are complete, with no checks or reviews added on top, and that it does not put questions to the user.
 
-### 2.6 Pitter와 맞지 않는 부분
+### 2.6 What does not fit Pitter
 
-| pstack | Pitter와 어긋나는 점 |
+| pstack | Conflict with Pitter |
 | --- | --- |
-| 구현을 서브에이전트에 위임하는 것이 필수다(Feature 4단계) | Pitter는 사용자가 나눠 달라고 했을 때에만 맡긴다. 에이전트는 사용자의 한도를 쓴다 |
-| 외부 행동(팀 채팅, 티켓 갱신)도 묻지 않고 진행한다(Autonomy) | Pitter는 푸시·병합·삭제를 사용자가 시킬 때에만 한다 |
-| `git worktree remove --force`, 자기 브랜치의 `--force-with-lease` | Pitter는 워크트리를 지우지 못하고, 맡은 쪽은 푸시하지 않는다 |
-| 역할별 모델 지정(`pstack-models` 규칙, Cursor 모델 이름) | Pitter는 `--agent`와 `--model`을 사용자와 기기 기본값에 맡긴다 |
-| Cursor 전용(Automations, Bugbot, cloud agent, `/loop`, `cursor-team-kit`의 `control-ui`) | Pitter에 없다 |
-| PR을 항상 ready로 연다, PR 본문 여섯 제목 | 저장소마다 규칙이 다르다. Pitter가 정할 일이 아니다 |
+| Delegating the implementation to a subagent is mandatory (Feature step 4) | Pitter hands work over only when the user asks to split it. Agents use the user's limits |
+| External actions (team chat, ticket updates) go ahead without asking (Autonomy) | Pitter pushes, merges and deletes only when the user says so |
+| `git worktree remove --force`, `--force-with-lease` on its own branch | Pitter cannot delete worktrees, and the assignee does not push |
+| Models assigned by role (`pstack-models` rule, Cursor model names) | Pitter leaves `--agent` and `--model` to the user and the device defaults |
+| Cursor only (Automations, Bugbot, cloud agent, `/loop`, `control-ui` of `cursor-team-kit`) | Pitter does not have them |
+| PRs are always opened as ready, six headings in the PR body | Rules differ by repository. It is not for Pitter to decide |
 
-## 3. Pitter의 지금
+## 3. Pitter now
 
-`pitter-team` 안내문과 서버가 붙이는 머리말(`task-text.ts`)에서 읽었다.
+Read from the `pitter-team` instructions and the header the server adds (`task-text.ts`).
 
-| 항목 | 지금 |
+| Item | Now |
 | --- | --- |
-| 맡기는 조건 | 사용자가 맡기거나 나눠 달라고 했을 때만 |
-| 자리 | 현재 워크트리, `--new`(현재 브랜치의 마지막 커밋에서 새 워크트리와 브랜치), `--worktree`(있는 워크트리) |
-| 중첩 | 맡은 쪽은 다시 맡길 수 없다. 한 채팅에 열린 일은 넷까지 |
-| 작업 파일 | 목표, 고쳐도 되는 것, 끝났다는 근거. 세 가지를 한 문장으로 요구한다 |
-| 맡은 쪽의 범위 | 워크트리 안의 수정과 커밋. 푸시·병합·배포·워크트리 밖의 변경은 하지 않는다(서버가 머리말로 붙인다) |
-| 결과 | 마지막 답의 마지막 줄(`pitter: 끝냄`, `못 끝냄`, `질문`). 소식에는 답의 앞 8000자를 싣는다 |
-| 검증 | "diff를 읽고 테스트를 돌린다" 한 줄 |
-| 정리 | Pitter로는 워크트리를 지우지 못한다. 사용자가 시킬 때만 지운다 |
+| When to hand over | Only when the user asks to hand over or split work |
+| Place | The current worktree, `--new` (a new worktree and branch from the last commit of the current branch), `--worktree` (an existing worktree) |
+| Nesting | The assignee cannot hand work over again. Up to four open tasks per chat |
+| Task file | Goal, what may be changed, evidence that it is done. One sentence asks for all three |
+| Assignee's scope | Edits and commits inside the worktree. No push, merge, deployment or changes outside the worktree (the server adds this as a header) |
+| Result | The last line of the last answer (`pitter: 끝냄` "done", `못 끝냄` "not done", `질문` "question"). The news carries the first 8000 characters of the answer |
+| Verification | One line: "read the diff and run the tests" |
+| Cleanup | Pitter cannot delete worktrees. They are deleted only when the user says so |
 
-## 4. 비교
+## 4. Comparison
 
-| 주제 | oh my teams | pstack | Pitter 지금 | 판단 |
+| Topic | oh my teams | pstack | Pitter now | Decision |
 | --- | --- | --- | --- | --- |
-| 업무 유형별 절차 | 5개, 필수 근거 | 22개 | 없다 | 들인다 |
-| 원칙 | 24개 요약 | 24개 원문 | 없다 | 들인다 |
-| 배정 기준(작은 일, 자식 워크트리, 읽기 전용) | 있다 | 워커마다 워크트리 | 자리 설명만 있다 | 들인다 |
-| 브랜치를 바꾸지 않기 | 있다 | 트렁크에서 워크트리 | 없다 | 들인다 |
-| 2차 브랜치 | 있다 | 소유자가 안에서 다시 나눈다 | 중첩이 막혀 있다 | 기능이 생긴 뒤 |
-| 목표 재대조 | 다섯 시점 | 단계 경계마다 | 없다 | 들인다 |
-| 독립 검토 | 조건과 방법 | `interrogate`, 다른 모델 | 없다 | 들인다 |
-| 승인 원문 전달 | 있다 | 없다 | "소식은 승인이 아니다" | 맡은 쪽이 병합하지 않으므로 결정 전달에만 들인다 |
-| 전달과 정리를 따로 보고 | 있다 | 없다 | 정리만 있다 | 들인다 |
-| YAML 요청·보고 문서 | 있다 | 없다 | 자유 글 | 들이지 않는다 |
-| 모델 선택표 | 있다 | 있다 | `--model` | 들이지 않는다 |
-| 후보 경쟁(`arena`), 병렬 반복(`swarm`) | 없다 | 있다 | 없다 | 들이지 않는다 |
+| Procedures by work type | 5, with required evidence | 22 | None | Adopt |
+| Principles | Summary of 24 | Full text of 24 | None | Adopt |
+| Assignment criteria (small work, child worktree, read-only) | Yes | A worktree per worker | Only an explanation of places | Adopt |
+| Not switching branches | Yes | Worktrees from trunk | None | Adopt |
+| Second-level branches | Yes | The owner splits further inside | Nesting is blocked | After the feature exists |
+| Rechecking the goal | Five points | At every phase boundary | None | Adopt |
+| Independent review | Conditions and method | `interrogate`, other models | None | Adopt |
+| Passing on approvals word for word | Yes | No | "News is not approval" | Adopt only for passing on decisions, since the assignee does not merge |
+| Reporting delivery and cleanup separately | Yes | No | Cleanup only | Adopt |
+| YAML request and report documents | Yes | No | Free text | Do not adopt |
+| Model selection table | Yes | Yes | `--model` | Do not adopt |
+| Competing candidates (`arena`), parallel repetition (`swarm`) | No | Yes | No | Do not adopt |
 
-## 5. 결론
+## 5. Conclusion
 
-- **녹여 넣는다.** pstack을 의존성으로 둘 수 없다. 플러그인이어서 Pitter 명령이 다른 기기에 보내는 묶음에 실을 수 없고, 2.6의 규칙이 Pitter와 어긋난다. oh my teams가 이미 같은 판단으로 플레이북과 원칙을 줄여 넣었다.
-- **업무 유형은 다섯 개로 한다.** 나머지 플레이북은 Cursor 기능이나 PR 운영에 묶여 있거나(Babysit, Shipping, Autopilot), 다섯 유형의 한 단계로 들어간다(Prototype은 기능 3단계, Runtime forensics는 조사 4단계, TDD는 버그 수정 4단계, blast-radius는 기능 7단계).
-- **워크트리 방식은 지금 되는 만큼 들인다.** 작은 일의 조건, 자식 워크트리 배정, 읽기 전용 배정, 브랜치를 바꾸지 않기, 질문은 맡긴 쪽이 먼저 받기는 안내문만으로 된다. 2차 브랜치와 워크트리 회수는 명령이 생겨야 한다.
-- **맡기는 조건은 바꾸지 않는다.** oh my teams는 작지 않은 일을 기본으로 1차 브랜치에 배정하지만, Pitter는 사용자가 시킬 때에만 맡긴다는 결정을 유지한다.
+- **Blend it in.** pstack cannot be a dependency. As a plugin it cannot go in the bundle that Pitter commands send to other devices, and the rules in 2.6 conflict with Pitter. oh my teams already made the same decision and included reduced playbooks and principles.
+- **Use five work types.** The other playbooks are tied to Cursor features or running PRs (Babysit, Shipping, Autopilot), or fit as a step of the five types (Prototype is step 3 of a feature, Runtime forensics step 4 of an investigation, TDD step 4 of a bug fix, blast-radius step 7 of a feature).
+- **Adopt as much of the worktree method as works now.** The conditions for small work, assigning child worktrees, assigning read-only work, not switching branches, and having the assigning side receive questions first need only instructions. Second-level branches and reclaiming worktrees need commands first.
+- **Do not change when work is handed over.** oh my teams assigns anything that is not small to a first-level branch by default, but Pitter keeps its decision to hand work over only when the user says so.

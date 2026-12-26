@@ -15,12 +15,12 @@ type Props = {
   store: PitterStore
   hosts: HostSummary[]
   kind: AdminKind
-  /** 맥 창을 좁게 줄인 화면이면 true. 잠금 없이 쓰고, PIN을 정하는 칸도 보인다. */
+  /** true for a narrowed Mac window. Used without the lock, and also shows the section for setting the PIN. */
   local: boolean
   onBack(): void
 }
 
-/** 데스크톱의 기기 관리와 폰 접속을 폰 전체 화면으로 연다. 기능을 두 벌 만들지 않는다. */
+/** Opens the desktop's device management and phone access full screen on the phone. The features are not built twice. */
 export function AdminScreen({ store, hosts, kind, local, onBack }: Props) {
   const { t } = useI18n()
   const [adding, setAdding] = useState(false)

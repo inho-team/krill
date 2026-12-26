@@ -1,65 +1,65 @@
-# D2 krill 데몬 원격 연결 점검 결과
+# D2 krill daemon remote link check results
 
-- 날짜: 2026-12-19
-- 설계: [Windows 터미널 데몬 설계](../superpowers/specs/2026-12-19-krill-daemon-design.md), 계획: [D2 계획](../superpowers/plans/2026-12-19-krill-daemon-d2.md), 앞 단계: [D1 결과](25-d1-daemon.md)
-- 환경: Windows 11 파일서버(스마트 앱 컨트롤 켜짐, 관리자가 아닌 계정), orca 1.4.314 서명 호스트, 맥북의 시험용 krill 서버. 두 기기는 같은 테일넷에 있다.
+- Date: 2026-12-19
+- Design: [Windows terminal daemon design](../superpowers/specs/2026-12-19-krill-daemon-design.md), plan: [D2 plan](../superpowers/plans/2026-12-19-krill-daemon-d2.md), previous stage: [D1 results](25-d1-daemon.md)
+- Environment: the Windows 11 host (Smart App Control on, non-administrator account), signed host from orca 1.4.314, a test krill server on the local Mac. Both devices are on the same tailnet.
 
-## 만든 것
+## What was built
 
-파일서버의 krill 데몬이 맡은 터미널을 맥북 krill 창과 폰에서 함께 쓴다.
+Terminals run by the krill daemon on the Windows host are shared by the krill window on the local Mac and a phone.
 
-- **데몬:** `127.0.0.1:47810`에서 연결을 받고 `tailscale serve`로 테일넷에만 내보낸다. 명령은 `serve`, `pair`(10분짜리 일회용 코드), `clients`, `revoke`다. 토큰과 코드는 해시만 저장한다.
-- **krill 서버:** 이미 등록한 orca 기기에 데몬을 하나까지 붙인다. 터미널 id가 `krill:`로 시작하면 데몬으로, 나머지는 지금처럼 orca로 보낸다. 데몬을 붙이지 않은 기기는 전과 똑같이 움직인다.
-- **화면:** 설정 → 데몬 · 원격에서 등록 코드로 연결한다. krill 터미널은 워크트리 아래에 orca 터미널과 함께 보인다. 끝난 터미널은 흐리게 남고, 출력이 빠졌거나 데몬과 끊기면 터미널 위에 알린다.
+- **Daemon:** accepts connections on `127.0.0.1:47810` and publishes only to the tailnet with `tailscale serve`. The commands are `serve`, `pair` (a one-time code valid for 10 minutes), `clients` and `revoke`. Only hashes of tokens and codes are stored.
+- **krill server:** attaches at most one daemon to an orca device already registered. Terminal ids starting with `krill:` go to the daemon and the rest to orca as before. Devices without a daemon behave exactly as before.
+- **Screen:** connect with a registration code in Settings → Daemons · remote. krill terminals appear under the worktree together with orca terminals. Ended terminals stay, dimmed, and a notice above the terminal tells you when output is missing or the daemon is disconnected.
 
-## 파일서버에서 확인한 것
+## Confirmed on the Windows host
 
-시험 워크트리와 시험 터미널만 썼다.
+Only a test worktree and test terminals were used.
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 글자를 친 뒤 나올 때까지(20번씩 두 차례의 중앙값) | krill 14ms, 14ms / orca 86ms, 52ms |
-| 새 터미널 만들기, 붙기 | 약 1.2초(워크트리 조회와 셸 시작 포함), 32ms |
-| 함께 쓰기와 한글 | 통과. 어느 쪽에서 쳐도 두 화면에 나온다 |
-| 폰 크기 | 통과. 폰이 쓰는 동안 데스크톱이 크기를 바꿔도 폰 크기를 지키고, 떠나면 데스크톱 크기로 돌아온다 |
-| 쏟아지는 출력 | 통과. 4초 동안 두 화면이 각각 2,019KB를 받았고, Ctrl+C 뒤 52ms에 멈췄다 |
-| 데몬 강제 종료 후 다시 시작 | 통과. 같은 셸에 스스로 다시 붙었다. 그사이 나온 출력을 포함해 200줄이 빠짐없이 남았다 |
-| 테일넷 경로 끊김(47810 항목을 껐다 켬) | 통과. 45초 안에 끊김을 알리고, 켜면 스스로 다시 붙는다 |
-| `claude`, `codex` 화면 | 통과. 데스크톱과 폰에서 깨지지 않고, 끝낸 뒤 셸에 이상한 글자가 없다. `claude`는 폴더 신뢰를 묻는 화면까지 봤다 |
-| 이미 쓴 등록 코드 | 거절 |
+| From typing a character to seeing it (medians of two rounds of 20) | krill 14ms, 14ms / orca 86ms, 52ms |
+| Creating a new terminal, attaching | About 1.2 seconds (including worktree lookup and shell start), 32ms |
+| Shared use and Korean | Passed. Typing on either side appears on both screens |
+| Phone size | Passed. While the phone is using it, the phone size is kept even if the desktop resizes, and it returns to the desktop size when the phone leaves |
+| Flood of output | Passed. Both screens received 2,019KB each in 4 seconds, and it stopped 52ms after Ctrl+C |
+| Killing and restarting the daemon | Passed. It reattached to the same shell by itself. All 200 lines remained, including output from in between |
+| Tailnet path cut (47810 entry turned off and on) | Passed. It reports the disconnect within 45 seconds and reattaches by itself when turned on |
+| `claude` and `codex` screens | Passed. Not garbled on the desktop or the phone, and no stray characters in the shell after exit. `claude` was viewed up to the screen that asks to trust the folder |
+| A registration code already used | Rejected |
 
-`packages/server/test/daemon-e2e.test.ts`가 맥에서 실제 데몬과 호스트로 등록, 두 화면, 강제 종료, 이어 쓰기를 되풀이해 확인한다.
+`packages/server/test/daemon-e2e.test.ts` repeatedly checks registration, two screens, forced stop and continued use with a real daemon and host on the Mac.
 
-## 찾아서 고친 것
+## Found and fixed
 
-- **폰이 쓰는 동안 데스크톱 글자가 겹쳤다.** 터미널은 48×16인데 데스크톱은 제 크기로 그렸다. 이제 크기가 바뀌면 보던 화면이 모두 새 스냅샷을 받고 실제 크기로 그린다.
-- **`claude`를 찾지 못했다.** 설치 폴더(`.local\bin`)가 사용자 PATH에 없고, orca는 터미널에 따로 더해 주고 있었다. krill도 더한다.
-- **출력이 많으면 느렸다.** 호스트가 출력을 약 60바이트씩 준다. 한 차례에 온 조각을 묶어 처리한다.
-- **붙는 도중 화면 하나가 오류를 내면 붙기 전체가 실패했다(D1에서 미룬 것).** main CI가 가끔 실패한 원인이었다.
+- **Desktop characters overlapped while the phone was using the terminal.** The terminal was 48×16 but the desktop drew at its own size. Now, when the size changes, every viewing screen gets a new snapshot and draws at the real size.
+- **`claude` was not found.** Its install folder (`.local\bin`) is not in the user PATH, and orca was adding it to terminals itself. krill adds it too.
+- **Heavy output was slow.** The host delivers output in pieces of about 60 bytes. Pieces that arrive in one turn are now handled together.
+- **If one screen threw while attaching, the whole attach failed (deferred from D1).** This was why main CI failed now and then.
 
-마지막 검토에서 나와 고친 것:
+Found in the final review and fixed:
 
-- **느린 망에서 출력이 많으면 살아 있는 연결도 끊겼다.** 밀린 출력 뒤에 선 ping의 답이 15초를 넘겼다. 이제 잇달아 30초 답이 없어야 끊고, 밀려 두는 양도 4 MiB에서 2 MiB로 줄였다. 맥에서 200KB/s로 줄인 길에 55초 동안 쏟아 내도 끊기지 않았다(전에는 약 28초에 끊김).
-- **등록 목록 파일이 깨지면 접속 한 번에 데몬이 죽었다.** 그 접속만 거절하고 기록을 남긴다.
-- **다시 붙은 화면이 스냅샷보다 옛 출력을 먼저 받았다.** 그 안에 커서 질의가 있으면 화면의 답이 셸에 입력될 수 있었다. 첫 스냅샷 전에 온 것은 버린다.
-- **크기 변경과 붙기가 겹치면 혼자 보는 화면이 옛 크기로 남았다.** 스냅샷을 받고 2초 안에 크기가 바뀌면 새로 받는다.
-- **한 줄 높이로 붙은 폰이 그 터미널을 데스크톱에서도 열지 못하게 했다.** 2줄 이상으로 맞추고, 실패한 크기는 기억하지 않는다.
-- **해제한 연결이 닫기에 답하지 않으면 계속 입력할 수 있었다.** 2초 안에 끊는다.
-- **krill 터미널 묶음이 폰의 Git 목록과 팀 기본 공간에 나왔다.** 실제 워크트리만 나온다.
-- **밀린 화면이 따라잡다 실패하면 데몬이 죽을 수 있었다.** 그 화면만 끝으로 알린다.
+- **On a slow network, heavy output cut even live connections.** The answer to a ping queued behind the backlog took more than 15 seconds. It now disconnects only after 30 consecutive seconds without an answer, and the allowed backlog dropped from 4 MiB to 2 MiB. On a path limited to 200KB/s on the Mac, a flood lasting 55 seconds no longer disconnected (before, it did after about 28 seconds).
+- **With a corrupted registration list file, a single connection killed the daemon.** Only that connection is rejected and it is logged.
+- **A reattached screen received old output before the snapshot.** If it contained a cursor query, the screen's answer could be typed into the shell. Anything before the first snapshot is discarded.
+- **When a resize and an attach overlapped, a screen viewing alone stayed at the old size.** If the size changes within 2 seconds of a snapshot, a new one is fetched.
+- **A phone attached one line high made the terminal impossible to open on the desktop too.** The height is now at least 2 lines, and a size that failed is not remembered.
+- **A revoked connection could keep sending input if it did not answer the close.** It is cut within 2 seconds.
+- **The krill terminal group appeared in the phone's Git list and as a team default space.** Only real worktrees appear.
+- **If a lagging screen failed while catching up, the daemon could die.** Only that screen is told that it ended.
 
-## 알고도 남긴 것
+## Known and left as is
 
-- orca 앱이 꺼져 있으면 있던 krill 터미널은 쓸 수 있지만 새로 열 수는 없다. 워크트리 폴더를 orca가 알려 준다.
-- 재부팅하면 데몬을 손으로 다시 시작해야 한다(D3).
-- 데몬이 켜진 뒤 바뀐 PATH는 데몬을 다시 시작해야 새 터미널에 반영된다.
-- 셸을 띄우라는 요청의 응답이 15초를 넘기면, 뒤늦게 뜬 셸은 데몬이 다시 시작할 때까지 목록에 없다.
-- 데몬 연결을 해제했다가 새 코드로 다시 연결하면, 그 전에 열려 있던 탭은 입력만 들어가고 출력이 보이지 않는다. 탭을 닫고 다시 열면 된다.
-- 연결한 데몬을 다른 데몬으로 바꾸는 동안(최대 10초) 연 새 터미널은 orca에서 열릴 수 있다.
-- 데몬이 처음 시작하는 도중 터미널 호스트를 잃으면, 포트를 열지 않은 데몬 프로세스가 남을 수 있다.
+- If the orca app is off, existing krill terminals can be used but new ones cannot be opened, because orca provides the worktree folder.
+- After a reboot the daemon has to be started by hand (D3).
+- A PATH changed after the daemon started applies to new terminals only after the daemon restarts.
+- If the response to a request to start a shell takes more than 15 seconds, a shell that starts late is missing from the list until the daemon restarts.
+- If the daemon connection is removed and connected again with a new code, tabs opened before that accept input but show no output. Closing and reopening the tab fixes it.
+- A new terminal opened while a connected daemon is being replaced with another (up to 10 seconds) may open in orca.
+- If the daemon loses the terminal host during its first start, a daemon process that never opened its port may remain.
 
-## 확인하지 못한 것
+## Not confirmed
 
-- 실제 iPhone과 iOS 시뮬레이터. 이 맥에서는 시뮬레이터 안을 누를 수 없어 Playwright WebKit의 iPhone 15로 대신했다.
-- 맥북이 실제로 잠들었다 깨는 경우. 연결이 조용해지면 끊고 다시 붙는 것은 시험으로 확인했다.
-- 실제 에이전트가 일하는 중의 긴 세션
+- A real iPhone and the iOS simulator. The inside of the simulator cannot be tapped on this Mac, so iPhone 15 in Playwright WebKit was used instead.
+- The local Mac actually sleeping and waking. Tests confirmed that a connection that goes quiet is cut and reattached.
+- Long sessions while a real agent is working

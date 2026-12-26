@@ -20,7 +20,7 @@ function failure(t: Translate, r: Extract<CreatedReview, { state: 'failed' }>): 
   }
 }
 
-/** 올릴 저장소와 기준 브랜치를 보이고 PR을 만든다. 만들었는지 모르면 다시 만들지 않는다. */
+/** Shows the target repository and base branch, and creates the PR. If it is unknown whether it was created, does not create it again. */
 export function CreatePr(p: {
   store: PitterStore
   worktree: WorktreeRef
@@ -28,7 +28,7 @@ export function CreatePr(p: {
   push: boolean
   branches: GitBranch[]
   phone: boolean
-  /** 만들었거나 만들었는지 모를 때. 상태를 다시 읽는다. */
+  /** When it was created, or it is unknown whether it was. Rereads the state. */
   onDone(): void
   onClose(): void
 }) {
@@ -38,9 +38,9 @@ export function CreatePr(p: {
   const { repo, branch } = p.target
   const [base, setBase] = useState(p.target.base ?? '')
   const [read, setRead] = useState<{ base: string; commits: number | null }>()
-  /** 지금 기준의 커밋 수. 읽는 중이면 undefined, 모르면 null. */
+  /** The commit count for the current base. undefined while reading, null if unknown. */
   const commits = read?.base === base ? read.commits : undefined
-  // 사용자가 고친 칸은 기준을 바꿔도 덮어쓰지 않는다.
+  // Fields edited by the user are not overwritten when the base changes.
   const [auto, setAuto] = useState({ title: '', body: '' })
   const [title, setTitle] = useState<string>()
   const [body, setBody] = useState<string>()
@@ -58,7 +58,7 @@ export function CreatePr(p: {
         setAuto(d)
         setRead({ base, commits: d.commits })
       },
-      // 채우지 못해도 직접 써서 만들 수 있다.
+      // Even if it cannot be filled in, the user can write it and create the PR.
       () => live && setRead({ base, commits: null }),
     )
     return () => {
@@ -84,7 +84,7 @@ export function CreatePr(p: {
         push: p.push,
       })
     } catch (e) {
-      // 서버가 요청을 거절한 것만 만들지 않은 것이 확실하다.
+      // Only when the server refused the request is it certain that nothing was created.
       const refused = e instanceof ApiFailure && e.error.code === 'bad_request'
       r = refused ? { state: 'failed', reason: 'validation', message: e.message } : { state: 'unknown' }
     }

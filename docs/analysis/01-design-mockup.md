@@ -1,429 +1,429 @@
-# krill 디자인 목업 명세
+# krill design mockup specification
 
-출처: Drive 「krill ADE 레이아웃 개선」(krill.html, 2026-12-14)
+Source: "krill ADE layout improvements" in Drive (krill.html, 2026-12-14)
 
-이 문서는 사용자가 만든 krill UI 목업을 구현과 검수의 기준으로 옮긴 명세입니다. 이전 네이티브(gpui) 구현이 목업과 달라졌으므로, 다음 구현은 이 문서의 수치·색·문구·상태를 그대로 따릅니다. 수치는 목업 HTML의 인라인 스타일과 CSS 변수에서 그대로 옮겼습니다. 소스에 없고 화면이나 맥락에서 짐작한 내용에는 "(추정)"을 붙였습니다.
+This document turns the krill UI mockup made by the user into a specification that serves as the basis for implementation and review. The earlier native (gpui) implementation drifted from the mockup, so the next implementation follows the numbers, colors, texts and states of this document as they are. The numbers were taken directly from the inline styles and CSS variables of the mockup HTML. Content that is not in the source and was inferred from the screen or the context is marked "(assumption)".
 
-## 요약
+## Summary
 
-1. 목업은 화면 29개입니다. 데스크톱 12개(1440×900), 모바일 16개(390×844), 로고 시트 1개입니다. 데스크톱 화면은 모두 같은 컴포넌트(`Main`) 하나를 초기 상태만 바꿔 그렸고, 모바일 화면도 컴포넌트(`Mobile`) 하나를 같은 방식으로 그렸습니다. 그래서 화면 사이의 공통 크롬은 수치까지 똑같습니다.
-2. 데스크톱 골격은 위 헤더 48px, 왼쪽 패널 260px(Agents·Spaces 탭), 가운데 작업 영역(탭 행 40px), 오른쪽 패널 340px(Tickets·Files·Git 탭), 아래 상태 표시줄 30px입니다. 모바일 골격은 큰 제목 헤더와 떠 있는 알약형 하단 탭 3개(Teams·Tickets·Spaces)이고, 세션 화면은 뒤로 가기 헤더와 가로 탭 줄을 씁니다.
-3. 제품 개념은 "에이전트 팀"입니다. 한국어 이름을 가진 팀원(서하, 태오, 하린, 민재, 도윤, 지안)이 팀(Release, Platform, Docs)에 속하고, 각자 엔진(Claude Code·Codex·Gemini CLI)과 상태(Needs you·In progress·Done·Idle)를 가집니다. 일은 티켓(`KRL-xx`)으로 주고받고, 팀·에이전트마다 노드형 워크플로우가 있습니다.
-4. 색은 CSS 변수 36개(다크·라이트 두 벌)와 하드코딩 색 몇 개로 이뤄집니다. 강조색 기본값은 `#E8B86B`(호박색)이고, 라이트 모드에서도 바뀌지 않습니다. 글꼴은 Inter + Noto Sans KR(UI), JetBrains Mono(코드)입니다.
-5. 화면에 보이는 UI 문구는 거의 모두 영어이고 팀원 이름만 한국어입니다. 문구를 한국어로 바꿀지, 웹 글꼴을 그대로 쓸지 등 목업만으로 정할 수 없는 항목은 7.2절에 미결정 질문으로 모았습니다.
+1. The mockup has 29 screens: 12 desktop (1440×900), 16 mobile (390×844) and 1 logo sheet. All desktop screens draw the same single component (`Main`) with only a different initial state, and the mobile screens draw one component (`Mobile`) in the same way. The chrome shared between screens is therefore identical down to the numbers.
+2. The desktop frame is a 48px header at the top, a 260px left panel (Agents and Spaces tabs), the work area in the center (40px tab row), a 340px right panel (Tickets, Files and Git tabs) and a 30px status bar at the bottom. The mobile frame is a large title header and a floating pill of 3 bottom tabs (Teams, Tickets, Spaces), and session screens use a header with a back button and a horizontal tab strip.
+3. The product concept is a "team of agents". Members with Korean names (서하 Seoha, 태오 Taeo, 하린 Harin, 민재 Minjae, 도윤 Doyun, 지안 Jian) belong to teams (Release, Platform, Docs), and each has an engine (Claude Code, Codex, Gemini CLI) and a status (Needs you, In progress, Done, Idle). Work is passed around as tickets (`KRL-xx`), and each team and agent has a node-based workflow.
+4. The colors are 36 CSS variables (two sets, dark and light) and a few hard-coded colors. The default accent color is `#E8B86B` (amber), and it does not change in light mode. The fonts are Inter + Noto Sans KR (UI) and JetBrains Mono (code).
+5. Nearly all UI text on screen is English, and only the member names are Korean. Items that the mockup alone cannot settle, such as whether to change the text to Korean or use the web fonts as they are, are collected as open questions in section 7.2.
 
 ---
 
-## 1. 출처와 읽는 법
+## 1. Source and how to read it
 
-### 1.1 화면 목록
+### 1.1 List of screens
 
-목업의 각 화면은 같은 컴포넌트에 서로 다른 초기 속성(prop)을 넘겨 그린 것입니다. 구현에서는 이 속성을 "그 화면에 들어가는 상태"로 읽으면 됩니다.
+Each screen of the mockup draws the same component with different initial properties (props). For implementation, read these properties as "the state that enters that screen".
 
-| ID | 제목 | 크기 | 컴포넌트·초기 속성 |
+| ID | Title | Size | Component and initial props |
 |---|---|---|---|
-| `ce2d926c` | 데스크톱 · 터미널 | 1440×900 | `Main` 기본값(`initialTab="term"`, 오른쪽 Tickets) |
-| `dfa57a3b` | 데스크톱 · 에이전트 | 1440×900 | `initial-tab="chat"` |
-| `e592074b` | 데스크톱 · 브라우저 | 1440×900 | `initial-tab="browser"` |
-| `ec1dd073` | 데스크톱 · Git 패널 | 1440×900 | `initial-tab="term"`, `initial-rtab="git"` |
-| `cf1d2519` | 데스크톱 · + 새 탭 메뉴 | 1440×900 | `initial-menu=true`, `initial-tab="term"` |
-| `124a1d0a` | 데스크톱 · 팀원(봇) 설정 | 1440×900 | `initial-bot=true`(서하) |
-| `444687ac` | 데스크톱 · 칸반 보드 | 1440×900 | `initial-kanban=true` |
-| `7416a9cc` | 데스크톱 · 라이트 모드 | 1440×900 | `initial-theme="light"` |
-| `ad0fbf1d` | 데스크톱 · 설정 | 1440×900 | `initial-settings=true`(Connected AI 탭) |
-| `ac391614` | 데스크톱 · 새 팀 | 1440×900 | `initial-team-new=true` |
-| `82a60330` | 데스크톱 · 팀 워크플로우 | 1440×900 | `initial-wf="team"`(Release) |
-| `e9b8c9f4` | 데스크톱 · 에이전트 워크플로우 | 1440×900 | `initial-wf="agent"`(서하) |
-| `9a2f3c60` | 모바일 · 팀 | 390×844 | `Mobile` 기본값(`screen="agents"`) |
-| `4edadf07` | 모바일 · 세션 터미널 | 390×844 | `screen="term"` |
-| `f3ee5817` | 모바일 · 세션 에이전트 | 390×844 | `screen="chat"` |
-| `44c230af` | 모바일 · 세션 브라우저 | 390×844 | `screen="browser"` |
-| `2789fd62` | 모바일 · 티켓 | 390×844 | `screen="tickets"` |
-| `61bba142` | 모바일 · 스페이스 | 390×844 | `screen="spaces"` |
-| `8de3a719` | 모바일 · 변경 사항 | 390×844 | `screen="git"` |
-| `72c075a8` | 모바일 · + 새 탭 시트 | 390×844 | `screen="term"`, `sheet=true` |
-| `1345f409` | 모바일 · 팀원 설정 | 390×844 | `bot-edit=true`(서하) |
-| `99fbb3f5` | 모바일 · 칸반 보드 | 390×844 | `screen="tickets"`, `kanban=true` |
-| `f7b04e16` | 모바일 · 라이트 모드 | 390×844 | `theme="light"`(팀 화면) |
-| `1261ec55` | 모바일 · 라이트 세션 | 390×844 | `theme="light"`, `screen="chat"` |
-| `f5eae59e` | 모바일 · 설정 | 390×844 | `settings=true` |
-| `1c815543` | 모바일 · 새 팀 | 390×844 | `team-new=true` |
-| `3870d656` | 모바일 · 팀 워크플로우 | 390×844 | `wf="team"` |
-| `c5f57014` | 모바일 · 에이전트 워크플로우 | 390×844 | `wf="agent"` |
-| `b7f637b2` | 로고 | 1440×640 | 독립 시트 |
+| `ce2d926c` | Desktop · Terminal | 1440×900 | `Main` defaults (`initialTab="term"`, Tickets on the right) |
+| `dfa57a3b` | Desktop · Agent | 1440×900 | `initial-tab="chat"` |
+| `e592074b` | Desktop · Browser | 1440×900 | `initial-tab="browser"` |
+| `ec1dd073` | Desktop · Git panel | 1440×900 | `initial-tab="term"`, `initial-rtab="git"` |
+| `cf1d2519` | Desktop · + New tab menu | 1440×900 | `initial-menu=true`, `initial-tab="term"` |
+| `124a1d0a` | Desktop · Member (bot) settings | 1440×900 | `initial-bot=true` (Seoha) |
+| `444687ac` | Desktop · Kanban board | 1440×900 | `initial-kanban=true` |
+| `7416a9cc` | Desktop · Light mode | 1440×900 | `initial-theme="light"` |
+| `ad0fbf1d` | Desktop · Settings | 1440×900 | `initial-settings=true` (Connected AI tab) |
+| `ac391614` | Desktop · New team | 1440×900 | `initial-team-new=true` |
+| `82a60330` | Desktop · Team workflow | 1440×900 | `initial-wf="team"` (Release) |
+| `e9b8c9f4` | Desktop · Agent workflow | 1440×900 | `initial-wf="agent"` (Seoha) |
+| `9a2f3c60` | Mobile · Team | 390×844 | `Mobile` defaults (`screen="agents"`) |
+| `4edadf07` | Mobile · Session terminal | 390×844 | `screen="term"` |
+| `f3ee5817` | Mobile · Session agent | 390×844 | `screen="chat"` |
+| `44c230af` | Mobile · Session browser | 390×844 | `screen="browser"` |
+| `2789fd62` | Mobile · Tickets | 390×844 | `screen="tickets"` |
+| `61bba142` | Mobile · Spaces | 390×844 | `screen="spaces"` |
+| `8de3a719` | Mobile · Changes | 390×844 | `screen="git"` |
+| `72c075a8` | Mobile · + New tab sheet | 390×844 | `screen="term"`, `sheet=true` |
+| `1345f409` | Mobile · Member settings | 390×844 | `bot-edit=true` (Seoha) |
+| `99fbb3f5` | Mobile · Kanban board | 390×844 | `screen="tickets"`, `kanban=true` |
+| `f7b04e16` | Mobile · Light mode | 390×844 | `theme="light"` (team screen) |
+| `1261ec55` | Mobile · Light session | 390×844 | `theme="light"`, `screen="chat"` |
+| `f5eae59e` | Mobile · Settings | 390×844 | `settings=true` |
+| `1c815543` | Mobile · New team | 390×844 | `team-new=true` |
+| `3870d656` | Mobile · Team workflow | 390×844 | `wf="team"` |
+| `c5f57014` | Mobile · Agent workflow | 390×844 | `wf="agent"` |
+| `b7f637b2` | Logo | 1440×640 | Separate sheet |
 
-두 컴포넌트에는 `accent` 속성도 있습니다. 기본값은 `#E8B86B`이고, 선택지는 `#E8B86B`, `#8FB4FF`, `#7FD1A0`, `#C9A2F2`입니다. 목업의 모든 화면은 기본값으로 그려졌습니다.
+Both components also have an `accent` prop. The default is `#E8B86B`, and the choices are `#E8B86B`, `#8FB4FF`, `#7FD1A0` and `#C9A2F2`. Every screen of the mockup was drawn with the default.
 
-### 1.2 이 문서의 표기
+### 1.2 Notation in this document
 
-- `var(--x)`는 2장의 색 토큰입니다. 다크·라이트 값은 2.1절 표를 봅니다.
-- `accent`는 강조색 속성(기본 `#E8B86B`)입니다.
-- 크기는 CSS px입니다. "h36"은 높이 36px, "r8"은 모서리 반경 8px, "p 12 14"는 padding(위아래 12, 좌우 14)입니다. "12/600"은 글자 크기 12px, 굵기 600입니다.
-- 문구는 목업 원문을 바꾸지 않고 따옴표나 코드 서식으로 옮겼습니다. 가운뎃점(`·`), 말줄임표(`…`), 화살표(`→`, `↑`, `↓`)도 원문 그대로입니다.
-- 목업에 들어 있던 실제 계정·호스트명·내부 IP는 개인 정보라 `<host>`, `<account>`, `100.x.x.x` 같은 자리표시자로 바꿨습니다. 구현에서는 데몬이 주는 실제 값을 씁니다.
+- `var(--x)` is a color token from chapter 2. For the dark and light values, see the table in section 2.1.
+- `accent` is the accent color prop (`#E8B86B` by default).
+- Sizes are CSS px. "h36" is a height of 36px, "r8" a corner radius of 8px, and "p 12 14" padding (12 top and bottom, 14 left and right). "12/600" is a font size of 12px with weight 600.
+- Texts are carried over from the mockup unchanged, in quotes or code formatting. The middle dot (`·`), ellipsis (`…`) and arrows (`→`, `↑`, `↓`) are also as in the original.
+- Real accounts, host names and internal IPs that were in the mockup are personal information, so they were replaced with placeholders such as `<host>`, `<account>` and `100.x.x.x`. The implementation uses the real values given by the daemon.
 
 ---
 
-## 2. 개요
+## 2. Overview
 
-### 2.1 정보 구조
+### 2.1 Information architecture
 
 ```
-데스크톱
-┌ 헤더 48 ─ 로고·krill ─────────────────────── Needs you 2 · ⚙ ┐
-├ 왼쪽 260 ──────┬ 가운데(나머지) ─────────────┬ 오른쪽 340 ─────┤
-│ Agents | Spaces│ 탭 행 40: 탭들 + ＋ … ⧉ ⋯   │ Tickets|Files|Git│
-│  팀 > 팀원      │ 탭 내용: 터미널/에이전트/브라우저│  목록·패널       │
+Desktop
+┌ Header 48 ─ logo·krill ─────────────────────── Needs you 2 · ⚙ ┐
+├ Left 260 ──────┬ Center (the rest) ──────────┬ Right 340 ──────┤
+│ Agents | Spaces│ Tab row 40: tabs + ＋ … ⧉ ⋯ │ Tickets|Files|Git│
+│  Team > Members│ Tab body: terminal/agent/browser│ List·panel    │
 ├────────────────┴─────────────────────────────┴─────────────────┤
-└ 상태 표시줄 30 ─ 버전 · 사용량 C/X/G · ↻ ──── ☕ · 서버 · 터미널 · 데몬 ┘
+└ Status bar 30 ─ version · usage C/X/G · ↻ ──── ☕ · servers · terminals · daemons ┘
 
-모바일
-탭 화면: 큰 제목(Teams/Tickets/Spaces/Changes) + Git·⚙·🔍 → 본문 → 떠 있는 하단 탭(Teams·Tickets·Spaces)
-세션 화면: ‹ 이름/경로 ⋮ → 가로 탭 줄 + ＋ → 터미널/에이전트/브라우저
-전체 화면 오버레이: 설정, 칸반, 워크플로우 / 아래 시트: 새 탭, 팀원 설정, 새 팀
+Mobile
+Tab screens: large title (Teams/Tickets/Spaces/Changes) + Git·⚙·🔍 → body → floating bottom tabs (Teams·Tickets·Spaces)
+Session screens: ‹ name/path ⋮ → horizontal tab strip + ＋ → terminal/agent/browser
+Full screen overlays: settings, kanban, workflow / bottom sheets: new tab, member settings, new team
 ```
 
-| 영역 | 데스크톱 | 모바일 |
+| Area | Desktop | Mobile |
 |---|---|---|
-| 팀·팀원 목록 | 왼쪽 패널 Agents 탭 | 하단 탭 Teams |
-| 스페이스(저장소·워크트리) | 왼쪽 패널 Spaces 탭 | 하단 탭 Spaces |
-| 세션 탭(터미널·에이전트·브라우저) | 가운데 탭 행 | 세션 화면의 가로 탭 줄 |
-| 티켓 | 오른쪽 패널 Tickets 탭, 칸반 대화상자 | 하단 탭 Tickets, 칸반 전체 화면 |
-| 파일 | 오른쪽 패널 Files 탭 | 없음 |
-| Git | 오른쪽 패널 Git 탭 | 헤더 Git 아이콘 → Changes 화면 |
-| 사용량 | 상태 표시줄 C/X/G 칩, 설정 Connected AI | 팀 화면 위 사용량 카드, 설정 |
-| 설정 | 헤더 ⚙ → 대화상자(4개 섹션) | 헤더 ⚙ → 전체 화면 |
-| 워크플로우 | 팀·팀원 행의 워크플로우 버튼 → 전체 화면 노드 편집기 | 팀 머리의 "Workflow" → 단계 목록 |
+| List of teams and members | Agents tab of the left panel | Teams bottom tab |
+| Spaces (repositories and worktrees) | Spaces tab of the left panel | Spaces bottom tab |
+| Session tabs (terminal, agent, browser) | Tab row in the center | Horizontal tab strip of the session screen |
+| Tickets | Tickets tab of the right panel, kanban dialog | Tickets bottom tab, full screen kanban |
+| Files | Files tab of the right panel | None |
+| Git | Git tab of the right panel | Git icon in the header → Changes screen |
+| Usage | C/X/G chips in the status bar, Connected AI in settings | Usage card at the top of the team screen, settings |
+| Settings | Header ⚙ → dialog (4 sections) | Header ⚙ → full screen |
+| Workflow | Workflow button on team and member rows → full screen node editor | "Workflow" in the team header → list of steps |
 
-### 2.2 목업이 전제하는 개념
+### 2.2 Concepts the mockup assumes
 
-| 개념 | 목업에서 보이는 모습 |
+| Concept | How it appears in the mockup |
 |---|---|
-| 팀(Team) | `Release`(3명), `Platform`(2명), `Docs`(1명). 접고 펼 수 있고 팀마다 워크플로우가 있습니다. 새 팀에는 색(보라·파랑·초록·주황)과 한 글자 아이콘이 있습니다. |
-| 팀원(Member, 봇) | 한국어 이름, 이름 첫 글자 아바타, 역할, 엔진, 상태, 한 줄 메시지, 맡은 티켓을 가집니다. 한 사람이 여러 팀에 속할 수 있고 팀장은 ★로 표시합니다("A member can be on several teams. The star marks the team lead."). |
-| 엔진 | `Claude Code`(C, Anthropic), `Codex`(X, OpenAI), `Gemini CLI`(G, Google). 정사각형 글자 표식으로 구분합니다. |
-| 상태 | `Needs you`(빨강), `In progress`(호박), `Done`(파랑), `Idle`(회색), `Abort`(회색, 화면에는 나오지 않음). |
-| Needs you | 사람의 확인·승인이 필요한 상태입니다. 헤더 알약 "Needs you 2", 탭의 빨간 점, 빨간 메시지, 칸반 필터, 워크플로우 Human check 노드로 이어집니다. |
-| 티켓 | `KRL-37`~`KRL-46`. 제목, 키, 태그(GUI·Editor·Windows·Wiki·Release), 담당자를 가집니다. 열은 To do·In progress·Review·Done입니다. |
-| 스페이스 | 저장소 하나(`krill`, `inho-team/krill`)와 그 아래 워크트리 트리입니다. 워크트리마다 담당 팀원 아바타가 붙습니다. |
-| 세션 탭 | 터미널(`zsh · st`, `cargo build`), 에이전트(`서하`, `도윤`), 브라우저(`localhost:5173`). 에이전트 탭은 상태 점을 가집니다. |
-| 워크플로우 | Trigger·Agent·Flow·Human·Action 노드로 된 그래프입니다. 변수(`$vars.*`, `$team.*`, `$env.*`, `$trigger.*`, `$node[...]`)를 `{{ }}`로 끼워 씁니다. 실행 기록("Recent runs")이 있습니다. |
-| 사용량 미터 C/X/G | 엔진별 첫 번째 한도의 %입니다(C 62%, X 28%, G 34%). 80% 이상이면 빨강, 60% 이상이면 강조색, 그 밑은 초록입니다(막대 기준). |
-| caffeinate | 상태 표시줄의 컵 아이콘 토글입니다. 켜져 있으면 강조색입니다(기본 켜짐). |
-| 원격 데몬 | 상태 표시줄 "3"(플러그 아이콘), 설정 "Daemons · remote". 이 컴퓨터 + 원격 3대입니다. |
-| 폰 크기 세션 | 모바일 터미널 첫 줄 "Phone size · restores 5 min after you leave", 데스크톱 설정 "Restore phone-size sessions". |
+| Team | `Release` (3 people), `Platform` (2), `Docs` (1). Teams collapse and expand, and each has a workflow. A new team has a color (purple, blue, green, orange) and a one-letter icon. |
+| Member (bot) | Has a Korean name, an avatar with the first character of the name, a role, an engine, a status, a one-line message and assigned tickets. One person can belong to several teams, and the team lead is marked with ★ ("A member can be on several teams. The star marks the team lead."). |
+| Engine | `Claude Code` (C, Anthropic), `Codex` (X, OpenAI), `Gemini CLI` (G, Google). Told apart by a square letter mark. |
+| Status | `Needs you` (red), `In progress` (amber), `Done` (blue), `Idle` (gray), `Abort` (gray, does not appear on any screen). |
+| Needs you | The state in which a person has to check or approve. It connects to the header pill "Needs you 2", the red dot on tabs, red messages, the kanban filter and the Human check node of workflows. |
+| Ticket | `KRL-37` to `KRL-46`. Has a title, a key, a tag (GUI, Editor, Windows, Wiki, Release) and an assignee. The columns are To do, In progress, Review and Done. |
+| Space | One repository (`krill`, `inho-team/krill`) and the tree of worktrees under it. Each worktree has the avatar of the member in charge. |
+| Session tab | Terminal (`zsh · st`, `cargo build`), agent (`서하`, `도윤`), browser (`localhost:5173`). Agent tabs have a status dot. |
+| Workflow | A graph of Trigger, Agent, Flow, Human and Action nodes. Variables (`$vars.*`, `$team.*`, `$env.*`, `$trigger.*`, `$node[...]`) are inserted with `{{ }}`. It has a run history ("Recent runs"). |
+| Usage meters C/X/G | The % of the first limit per engine (C 62%, X 28%, G 34%). Red at 80% or more, the accent color at 60% or more, and green below that (for the bars). |
+| caffeinate | A toggle with a cup icon in the status bar. It has the accent color when on (on by default). |
+| Remote daemons | "3" in the status bar (plug icon), "Daemons · remote" in settings. This computer + 3 remote ones. |
+| Phone-size sessions | First line of the mobile terminal "Phone size · restores 5 min after you leave", desktop setting "Restore phone-size sessions". |
 
-### 2.3 목업 데이터
+### 2.3 Mockup data
 
-여러 화면이 같은 데이터를 씁니다. 화면을 맞춰 볼 때 아래 값을 기준으로 삼습니다.
+Several screens use the same data. When comparing screens, use the values below as the reference.
 
-**팀원**
+**Members**
 
-| 팀 | 이름 | 첫 글자 | 아바타색 | 역할 | 엔진 | 상태 | 메시지 | 티켓 |
+| Team | Name | First character | Avatar color | Role | Engine | Status | Message | Ticket |
 |---|---|---|---|---|---|---|---|---|
-| Release | 서하 | 서 | `#D0694A` | Release manager | claude | work | `Writing 0.3.1 release notes…` | KRL-40 |
-| Release | 태오 | 태 | `#4B76D1` | Build engineer | claude | done | `Fixed recursive MSVC runtime DLL search` | KRL-37 |
-| Release | 하린 | 하 | `#348F63` | QA | gemini | idle | `Waiting for the next ticket` | KRL-38 |
-| Platform | 민재 | 민 | `#8455C9` | Backend developer | claude | work | `Cleaning up crate dependencies` | KRL-42 |
-| Platform | 도윤 | 도 | `#5B6675` | Windows engineer | codex | need | `Needs permission for a hands-on check` | KRL-44 |
-| Docs | 지안 | 지 | `#B8507A` | Docs reviewer | claude | need | `Which of the 3 wiki branches should I merge into?` | KRL-46 |
+| Release | 서하 (Seoha) | 서 | `#D0694A` | Release manager | claude | work | `Writing 0.3.1 release notes…` | KRL-40 |
+| Release | 태오 (Taeo) | 태 | `#4B76D1` | Build engineer | claude | done | `Fixed recursive MSVC runtime DLL search` | KRL-37 |
+| Release | 하린 (Harin) | 하 | `#348F63` | QA | gemini | idle | `Waiting for the next ticket` | KRL-38 |
+| Platform | 민재 (Minjae) | 민 | `#8455C9` | Backend developer | claude | work | `Cleaning up crate dependencies` | KRL-42 |
+| Platform | 도윤 (Doyun) | 도 | `#5B6675` | Windows engineer | codex | need | `Needs permission for a hands-on check` | KRL-44 |
+| Docs | 지안 (Jian) | 지 | `#B8507A` | Docs reviewer | claude | need | `Which of the 3 wiki branches should I merge into?` | KRL-46 |
 
-서하는 "현재 선택된 팀원"이라 행 배경이 `var(--hover)`입니다.
+Seoha is the "currently selected member", so the row background is `var(--hover)`.
 
-**티켓**
+**Tickets**
 
-| 키 | 제목 | 태그 | 담당 | 칸반 열 | 비고 |
+| Key | Title | Tag | Assignee | Kanban column | Note |
 |---|---|---|---|---|---|
-| KRL-40 | Record 0.3.1 release notes and Mac mini · file server install results | Release | 서하(C) | In progress | |
-| KRL-42 | Clean up crate dependencies | GUI | 민재(C) | In progress | 오른쪽 목록에는 없음 |
-| KRL-44 | Hands-on Windows check for orchestration tier slots | Windows | 도윤(X) | In progress | `Needs you` |
+| KRL-40 | Record 0.3.1 release notes and remote Mac · Windows host install results | Release | Seoha (C) | In progress | |
+| KRL-42 | Clean up crate dependencies | GUI | Minjae (C) | In progress | Not in the list on the right |
+| KRL-44 | Hands-on Windows check for orchestration tier slots | Windows | Doyun (X) | In progress | `Needs you` |
 | KRL-41 | Verify open hands-on items in GUI plans 1·3–7 | GUI | Unassigned | To do | |
-| KRL-45 | Editor plan 5 — hands-on check of repo search · replace | Editor | Unassigned | To do | 모바일 목록에는 없음 |
-| KRL-46 | Review and tidy wiki branches · bundles | Wiki | 지안(C) | To do | `Needs you` |
-| KRL-43 | Review desktop 3b results | GUI | 하린(G) | Review | `PR #52` |
-| KRL-37 | Find MSVC runtime DLLs recursively | Windows | 태오(C) | Done | |
-| KRL-38 | Record desktop 3b results | GUI | 하린(G) | Done | 칸반에만 있음 |
+| KRL-45 | Editor plan 5 — hands-on check of repo search · replace | Editor | Unassigned | To do | Not in the mobile list |
+| KRL-46 | Review and tidy wiki branches · bundles | Wiki | Jian (C) | To do | `Needs you` |
+| KRL-43 | Review desktop 3b results | GUI | Harin (G) | Review | `PR #52` |
+| KRL-37 | Find MSVC runtime DLLs recursively | Windows | Taeo (C) | Done | |
+| KRL-38 | Record desktop 3b results | GUI | Harin (G) | Done | Only in the kanban |
 
-**세션 탭**(데스크톱 순서. 모바일에는 5번이 없습니다)
+**Session tabs** (in desktop order; mobile has no number 5)
 
-| # | 종류 | 이름 | 점 |
+| # | Kind | Name | Dot |
 |---|---|---|---|
-| 1 | term | `zsh · st` | 없음 |
-| 2 | chat | `서하` | work(강조색) |
-| 3 | browser | `localhost:5173` | 없음 |
-| 4 | chat | `도윤` | need(`#F2685E`) |
-| 5 | term | `cargo build` | 없음 |
+| 1 | term | `zsh · st` | None |
+| 2 | chat | `서하` | work (accent color) |
+| 3 | browser | `localhost:5173` | None |
+| 4 | chat | `도윤` | need (`#F2685E`) |
+| 5 | term | `cargo build` | None |
 
 ---
 
-## 3. 디자인 토큰
+## 3. Design tokens
 
-### 3.1 색 토큰
+### 3.1 Color tokens
 
-두 컴포넌트가 같은 표를 씁니다. 루트 요소에 `.kr` 클래스를, 라이트 모드면 `.kr.light`를 붙입니다. 역할 열은 목업에서 그 토큰이 실제로 쓰인 곳입니다.
+Both components use the same table. The root element gets the class `.kr`, or `.kr.light` in light mode. The role column lists where the token is actually used in the mockup.
 
-| 토큰 | 다크 | 라이트 | 역할 |
+| Token | Dark | Light | Role |
 |---|---|---|---|
-| `--engc` | `#E39A6B` | `#B4592C` | Claude 엔진 표식 글자색 |
-| `--bg` | `#0E0F12` | `#FAFAF8` | 앱 바탕, 가운데 작업 영역, 활성 탭 배경, 입력란 배경, 칸반 열 |
-| `--panel` | `#121419` | `#F3F3F0` | 헤더, 좌우 패널, 탭 행, 상태 표시줄, 칸반·설정 대화상자, 워크플로우 상단·좌우 패널 |
-| `--surface` | `#15171C` | `#FFFFFF` | 카드, 컴포저, 도구 호출 카드, 브라우저 주소창, 워크플로우 노드, 세그먼트 바탕 |
-| `--hover` | `#1C1F26` | `#E9E9E5` | `.row` hover, 선택된 팀원·워크트리 행, 정지 버튼, 원격 ref 칩 |
-| `--active` | `#1F2330` | `#E4E8F3` | 선택된 세그먼트·설정 메뉴·필터 알약, 사용자 말풍선, 선택된 칩·카드, caffeinate 켜짐, 선택된 커밋 |
-| `--line` | `#23262D` | `#E2E2DE` | 기본 경계선·구분선, 진행 막대 바탕 |
-| `--line2` | `#2A2E36` | `#D5D5D0` | 버튼·입력란 테두리, 메뉴 구분선, 점선 버튼, 트리 가이드 세로선, 캔버스 점 |
-| `--line3` | `#2E323B` | `#CFCFC9` | 메뉴·대화상자·시트 테두리, 정지 버튼 테두리, 원격 ref 테두리 |
-| `--line4` | `#3A3F49` | `#BDBDB6` | 트리 가이드 글자(`├ └ │`), 워크플로우 연결선·포트, 시트 손잡이 |
-| `--text` | `#E6E8EC` | `#17181B` | 기본 글자 |
-| `--text2` | `#D4D7DD` | `#2A2C31` | 터미널 출력, 에이전트 답변, 커서 블록 |
-| `--text3` | `#C9CDD4` | `#3A3D44` | 보조 제목, 아이콘 버튼, 팀 이름, 라벨 |
-| `--text4` | `#A9AFBA` | `#565B64` | 팀원 메시지(보통), 꺼진 칩, 보조 버튼 글자 |
-| `--muted` | `#8A909C` | `#6A6F79` | 개수, 메타, 비활성 탭, 플레이스홀더 성격 글자 |
-| `--muted2` | `#6B717C` | `#8D9199` | Idle 점, 병합된 브랜치, To do 열 점 |
-| `--muted3` | `#5E636D` | `#A3A6AC` | 비활성 탭의 닫기 ×(가장 흐림) |
-| `--green` | `#7FD1A0` | `#1E8049` | Done(도구), Connected·Running, 추가(A), 브랜치 아이콘, Trigger |
-| `--blue` | `#8FB4FF` | `#2D5BC9` | Done 상태, 링크, GUI 태그, 터미널 단축키 글자, Action |
-| `--purple` | `#C9A2F2` | `#7442B8` | Review 열, Wiki 태그, 변수, Flow, 팀 아이콘 |
-| `--hash` | `#E8C468` | `#956800` | 커밋 해시, `In progress` 배지 글자, 수정(M) |
-| `--ref` | `#F08C7E` | `#B4432F` | 터미널 로그의 ref 괄호 |
-| `--redtext` | `#F59A92` | `#B3261E` | Needs you 글자, 경고 메시지, 위험 동작 |
-| `--redbg` | `#2A1A1A` | `#FBE8E6` | Needs you 배지·알약 배경, Human 아이콘 바탕 |
-| `--redrow` | `#1A1516` | `#FDF1F0` | 빨간 행 배경(목업 화면에는 쓰이지 않음) |
-| `--redline` | `#5A2E2B` | `#F0C2BD` | 위험 버튼·Not pushed 칩 테두리 |
-| `--tagblue` | `#1E2638` | `#E5ECFB` | GUI 태그, Done 배지, Gemini 표식 바탕, Action 아이콘 바탕 |
-| `--taggreen` | `#22302A` | `#E2F3E8` | Editor 태그, Trigger 아이콘 바탕 |
-| `--tagamber` | `#2D2418` | `#F9EDD8` | Windows 태그, In progress 배지, Claude 표식 바탕, tag ref 칩 |
-| `--tagpurple` | `#2A2236` | `#EFE6F9` | Wiki 태그, Flow 아이콘 바탕, 변수 칩, 새 팀 아이콘 |
-| `--taggray` | `#2A2A2A` | `#ECECE8` | Release 태그, Idle 배지, Codex 표식 바탕, 미배정 표식, 노드 종류 알약 |
-| `--amberline` | `#4A3A22` | `#E8CF9F` | 모바일 권한 요청 카드 테두리, tag ref 칩 테두리 |
-| `--amberbg` | `#2A2318` | `#F9EDD8` | 데스크톱 에이전트 답변 아바타 바탕 |
-| `--amberrow` | `#1F1A12` | `#FDF7EC` | 모바일 권한 요청 카드 배경 |
-| `--menu` | `#1A1D23` | `#FFFFFF` | 팝오버 메뉴, 대화상자(팀원 설정·새 팀), 아래 시트, 모바일 하단 탭 |
+| `--engc` | `#E39A6B` | `#B4592C` | Text color of the Claude engine mark |
+| `--bg` | `#0E0F12` | `#FAFAF8` | App background, center work area, active tab background, input background, kanban columns |
+| `--panel` | `#121419` | `#F3F3F0` | Header, left and right panels, tab row, status bar, kanban and settings dialogs, top, left and right panels of the workflow |
+| `--surface` | `#15171C` | `#FFFFFF` | Cards, composer, tool call cards, browser address bar, workflow nodes, segment background |
+| `--hover` | `#1C1F26` | `#E9E9E5` | `.row` hover, selected member and worktree rows, stop button, remote ref chip |
+| `--active` | `#1F2330` | `#E4E8F3` | Selected segment, settings menu and filter pill, user bubble, selected chips and cards, caffeinate on, selected commit |
+| `--line` | `#23262D` | `#E2E2DE` | Default borders and dividers, progress bar background |
+| `--line2` | `#2A2E36` | `#D5D5D0` | Button and input borders, menu dividers, dashed buttons, vertical tree guide lines, canvas dots |
+| `--line3` | `#2E323B` | `#CFCFC9` | Menu, dialog and sheet borders, stop button border, remote ref border |
+| `--line4` | `#3A3F49` | `#BDBDB6` | Tree guide characters (`├ └ │`), workflow edges and ports, sheet handle |
+| `--text` | `#E6E8EC` | `#17181B` | Default text |
+| `--text2` | `#D4D7DD` | `#2A2C31` | Terminal output, agent answers, cursor block |
+| `--text3` | `#C9CDD4` | `#3A3D44` | Secondary titles, icon buttons, team names, labels |
+| `--text4` | `#A9AFBA` | `#565B64` | Member messages (normal), chips that are off, secondary button text |
+| `--muted` | `#8A909C` | `#6A6F79` | Counts, meta, inactive tabs, placeholder-like text |
+| `--muted2` | `#6B717C` | `#8D9199` | Idle dot, merged branches, To do column dot |
+| `--muted3` | `#5E636D` | `#A3A6AC` | Close × of inactive tabs (the faintest) |
+| `--green` | `#7FD1A0` | `#1E8049` | Done (tools), Connected and Running, added (A), branch icon, Trigger |
+| `--blue` | `#8FB4FF` | `#2D5BC9` | Done status, links, GUI tag, terminal shortcut text, Action |
+| `--purple` | `#C9A2F2` | `#7442B8` | Review column, Wiki tag, variables, Flow, team icon |
+| `--hash` | `#E8C468` | `#956800` | Commit hashes, `In progress` badge text, modified (M) |
+| `--ref` | `#F08C7E` | `#B4432F` | Ref parentheses in the terminal log |
+| `--redtext` | `#F59A92` | `#B3261E` | Needs you text, warning messages, dangerous actions |
+| `--redbg` | `#2A1A1A` | `#FBE8E6` | Needs you badge and pill background, Human icon background |
+| `--redrow` | `#1A1516` | `#FDF1F0` | Red row background (not used on any mockup screen) |
+| `--redline` | `#5A2E2B` | `#F0C2BD` | Borders of dangerous buttons and the Not pushed chip |
+| `--tagblue` | `#1E2638` | `#E5ECFB` | GUI tag, Done badge, Gemini mark background, Action icon background |
+| `--taggreen` | `#22302A` | `#E2F3E8` | Editor tag, Trigger icon background |
+| `--tagamber` | `#2D2418` | `#F9EDD8` | Windows tag, In progress badge, Claude mark background, tag ref chip |
+| `--tagpurple` | `#2A2236` | `#EFE6F9` | Wiki tag, Flow icon background, variable chips, new team icon |
+| `--taggray` | `#2A2A2A` | `#ECECE8` | Release tag, Idle badge, Codex mark background, unassigned mark, node type pill |
+| `--amberline` | `#4A3A22` | `#E8CF9F` | Border of the mobile permission request card, border of the tag ref chip |
+| `--amberbg` | `#2A2318` | `#F9EDD8` | Background of the desktop agent answer avatar |
+| `--amberrow` | `#1F1A12` | `#FDF7EC` | Background of the mobile permission request card |
+| `--menu` | `#1A1D23` | `#FFFFFF` | Popover menus, dialogs (member settings, new team), bottom sheets, mobile bottom tabs |
 
-**변수가 아닌 고정 색**(라이트 모드에서도 그대로입니다)
+**Fixed colors that are not variables** (the same in light mode)
 
-| 값 | 쓰임 |
+| Value | Use |
 |---|---|
-| `accent` `#E8B86B` | 활성 탭 윗줄·밑줄, 주 버튼 배경, work 점, 선택 테두리, 하단 탭 활성 글자, caffeinate 켜짐, 슬라이더, Git 배지 바탕 |
-| `#F2685E` | need 점(탭·메뉴·티켓 담당자), "Needs you" 알약의 점, 80% 이상 사용량, 워크플로우 실패 연결선·라벨, Human 팔레트 색 |
-| `#1A1408` | 강조색 버튼과 Git 배지 위 글자 |
-| `#FFFFFF` | 아바타 글자 |
-| `#E8B86B` | Windows 태그 글자, tag ref 칩 글자, Git 그래프 4번 레인(강조색과 같은 값이지만 별도 하드코딩) |
-| `#8FB4FF`, `#7FD1A0`, `#C9A2F2` | Git 그래프 1~3번 레인 선(SVG에 하드코딩) |
-| `#F07454` | 로고 새우색, 설정 강조색 견본 2번, 새 팀 색 견본 4번 |
-| `#B9D0FF` | 링크 hover(`a:hover`) |
-| `#F4F4F2`, `#1B1C1F`, `#55595F`, `#E4E4E0` | 브라우저 탭 안의 예시 웹 페이지(배경·제목·본문·자리표시 블록) |
-| 팀원 아바타색 | 2.3절 표 |
+| `accent` `#E8B86B` | Top line and underline of active tabs, primary button background, work dot, selection border, active text of the bottom tabs, caffeinate on, slider, Git badge background |
+| `#F2685E` | need dot (tabs, menus, ticket assignees), dot of the "Needs you" pill, usage of 80% or more, workflow failure edges and labels, Human palette color |
+| `#1A1408` | Text on accent buttons and the Git badge |
+| `#FFFFFF` | Avatar text |
+| `#E8B86B` | Windows tag text, tag ref chip text, lane 4 of the Git graph (same value as the accent color but hard-coded separately) |
+| `#8FB4FF`, `#7FD1A0`, `#C9A2F2` | Lane lines 1–3 of the Git graph (hard-coded in the SVG) |
+| `#F07454` | Shrimp color of the logo, accent color swatch 2 in settings, color swatch 4 for a new team |
+| `#B9D0FF` | Link hover (`a:hover`) |
+| `#F4F4F2`, `#1B1C1F`, `#55595F`, `#E4E4E0` | Example web page in the browser tab (background, title, body, placeholder blocks) |
+| Member avatar colors | Table in section 2.3 |
 
-**그림자와 가림막**
+**Shadows and scrims**
 
-| 대상 | 값 |
+| Target | Value |
 |---|---|
-| 새 탭 메뉴(데스크톱) | `0 12px 32px rgba(0,0,0,.5)` |
-| 그 밖의 팝오버(브랜치 메뉴, 실행 중 서버, 엔진 목록) | `0 12px 32px rgba(0,0,0,.35)` |
-| 대화상자(팀원 설정, 칸반, 설정, 새 팀) | `0 24px 60px rgba(0,0,0,.45)` |
-| 컴포저 | `0 1px 0 rgba(0,0,0,.08)` |
-| 워크플로우 노드 | 기본 `0 1px 2px rgba(0,0,0,.15)`, 선택 `0 0 0 3px rgba(232,184,107,.25)` |
-| 모바일 하단 탭 | `0 10px 28px rgba(0,0,0,.28)` |
-| 가림막(scrim) | 데스크톱 `rgba(0,0,0,.5)`, 모바일 시트 `rgba(0,0,0,.55)` |
+| New tab menu (desktop) | `0 12px 32px rgba(0,0,0,.5)` |
+| Other popovers (branch menu, running servers, engine list) | `0 12px 32px rgba(0,0,0,.35)` |
+| Dialogs (member settings, kanban, settings, new team) | `0 24px 60px rgba(0,0,0,.45)` |
+| Composer | `0 1px 0 rgba(0,0,0,.08)` |
+| Workflow node | Default `0 1px 2px rgba(0,0,0,.15)`, selected `0 0 0 3px rgba(232,184,107,.25)` |
+| Mobile bottom tabs | `0 10px 28px rgba(0,0,0,.28)` |
+| Scrim | Desktop `rgba(0,0,0,.5)`, mobile sheets `rgba(0,0,0,.55)` |
 
-### 3.2 글꼴
+### 3.2 Fonts
 
-| 항목 | 값 |
+| Item | Value |
 |---|---|
-| UI 글꼴 | `Inter, 'Noto Sans KR', system-ui, sans-serif` |
-| 코드 글꼴(`.mono`) | `'JetBrains Mono', ui-monospace, monospace` |
-| 불러오는 굵기 | Inter 400·500·600, Noto Sans KR 400·500·600, JetBrains Mono 400·500(Google Fonts) |
-| 기본 크기 | 데스크톱 13px, 모바일 14px. 줄 높이는 지정하지 않은 곳에서 브라우저 기본(`normal`) |
-| 섹션 라벨(`.lbl`) | 11px / 600 / `letter-spacing: .06em` / `var(--muted)`. 데스크톱만 `text-transform: uppercase`(모바일은 대소문자 그대로) |
+| UI font | `Inter, 'Noto Sans KR', system-ui, sans-serif` |
+| Code font (`.mono`) | `'JetBrains Mono', ui-monospace, monospace` |
+| Weights loaded | Inter 400, 500, 600, Noto Sans KR 400, 500, 600, JetBrains Mono 400, 500 (Google Fonts) |
+| Base size | Desktop 13px, mobile 14px. Where no line height is set, the browser default (`normal`) |
+| Section label (`.lbl`) | 11px / 600 / `letter-spacing: .06em` / `var(--muted)`. `text-transform: uppercase` on the desktop only (mobile keeps the original case) |
 
-쓰인 글자 크기와 굵기는 다음과 같습니다.
+The font sizes and weights used are as follows.
 
-| 크기 | 데스크톱 주요 쓰임 | 모바일 주요 쓰임 |
+| Size | Main uses on the desktop | Main uses on mobile |
 |---|---|---|
-| 8.5·9·9.5 | 사용량 칩 표식, 팀원 행 엔진 표식, 모델 버튼 표식 | Git 배지 숫자, 모델 버튼 표식 |
-| 10·10.5 | 노드 실행 배지, 변수 형식, 상태 배지, 커밋 메타 | 엔진 표식, 실행 배지 |
-| 11·11.5 | 개수, 메타, 라벨, 단축키, Git 동작 칩 | 하단 탭 라벨, 커밋 메타, 단계 메모 |
-| 12·12.5 | 본문 보조, 탭 이름, 목록 항목, 입력란 | 터미널, 메타, 보조 설명 |
-| 13·13.5 | 기본 본문, 팀원 이름, 메뉴 항목, 설정 행 제목 | 메시지, 탭 이름, 버튼 |
-| 14·14.5 | 컴포저 입력, 로고 글자, 엔진 이름 | 기본 본문, 티켓 제목, 단계 제목 |
-| 15·16·17 | 대화상자 제목(16), 설정 제목(17), 워크플로우 소유자(15) | 팀원 이름(15), 세션 제목(16), 시트 제목(17) |
-| 18·20·22 | 새 팀 아이콘(18), 팀원 아바타 큰 것(20), 브라우저 예시 제목(22) | 칸반·설정 제목(20), 탭 화면 큰 제목(22) |
+| 8.5, 9, 9.5 | Usage chip marks, engine marks on member rows, model button mark | Git badge number, model button mark |
+| 10, 10.5 | Node run badges, variable types, status badges, commit meta | Engine marks, run badges |
+| 11, 11.5 | Counts, meta, labels, shortcuts, Git action chips | Bottom tab labels, commit meta, step notes |
+| 12, 12.5 | Secondary body, tab names, list items, inputs | Terminal, meta, secondary descriptions |
+| 13, 13.5 | Default body, member names, menu items, settings row titles | Messages, tab names, buttons |
+| 14, 14.5 | Composer input, logo text, engine names | Default body, ticket titles, step titles |
+| 15, 16, 17 | Dialog titles (16), settings title (17), workflow owner (15) | Member names (15), session titles (16), sheet titles (17) |
+| 18, 20, 22 | New team icon (18), large member avatar (20), browser example title (22) | Kanban and settings titles (20), large title of tab screens (22) |
 
-굵기는 400·500·600을 기본으로 씁니다. 700은 엔진 표식, Git 배지, 새 팀 아이콘, 워크플로우 단계 글리프에만 씁니다. 헤더의 "krill"은 `<strong>`이라 브라우저 기본 굵기(700)입니다. 700은 불러오지 않는 굵기라 브라우저가 600 글꼴로 합성하거나 대체합니다(7.2절 Q7).
+The basic weights are 400, 500 and 600. 700 is used only for engine marks, the Git badge, the new team icon and workflow step glyphs. The "krill" in the header is a `<strong>`, so it has the browser's default weight (700). 700 is not among the loaded weights, so the browser synthesizes it from the 600 font or substitutes it (Q7 in section 7.2).
 
-줄 높이: 1.4(티켓 제목), 1.45(카드 제목), 1.5(컴포저·입력), 1.55(모바일 채팅), 1.6(에이전트 답변), 1.7(터미널), 고정 15px·16px·17px(배지).
+Line heights: 1.4 (ticket titles), 1.45 (card titles), 1.5 (composer and inputs), 1.55 (mobile chat), 1.6 (agent answers), 1.7 (terminal), fixed 15px, 16px and 17px (badges).
 
-### 3.3 간격·크기
+### 3.3 Spacing and sizes
 
-목업은 4px 격자를 엄격히 따르지 않습니다. 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 24px가 섞여 있으니 화면별 수치를 그대로 씁니다. 자주 나오는 값은 다음과 같습니다.
+The mockup does not strictly follow a 4px grid. 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20 and 24px are mixed, so use the numbers of each screen as they are. The most frequent values are as follows.
 
-| 구분 | 값 |
+| Category | Value |
 |---|---|
-| 데스크톱 행 높이 | 헤더 48, 탭 행·패널 탭 40, 상태 표시줄 30, 메뉴 항목 34, 워크트리 행 28, 커밋 행 32, 노드 64 |
-| 데스크톱 버튼 | 아이콘 버튼 22·24·26·28·32 정사각, 작은 버튼 h26·h28·h30, 대화상자 버튼 h36 |
-| 모바일 터치 대상 | 44×44 이상(뒤로·더보기·편집·검색·단축키). 큰 버튼 h46·h48, 하단 탭 항목 h52 |
-| 아바타 | 데스크톱 팀원 30, 워크트리 담당 18, 노드 32, 새 팀 칩 26, 팀원 설정 52 / 모바일 팀원 40, 워크트리 22, 단계 36, 새 팀 칩 28, 시트 44 |
-| 엔진 표식(정사각) | 14(상태 표시줄), 15(데스크톱 팀원 행), 16(모델 버튼), 17(모바일 팀원 행·사용량 카드), 18(메뉴·칸반), 20(모바일 시트·칸반), 22(엔진 목록), 28(엔진 선택), 30(모바일 엔진), 32(모바일 설정), 36(데스크톱 설정) |
+| Desktop row heights | Header 48, tab row and panel tabs 40, status bar 30, menu items 34, worktree rows 28, commit rows 32, nodes 64 |
+| Desktop buttons | Icon buttons 22, 24, 26, 28 and 32 square, small buttons h26, h28 and h30, dialog buttons h36 |
+| Mobile touch targets | 44×44 or more (back, more, edit, search, shortcuts). Large buttons h46 and h48, bottom tab items h52 |
+| Avatars | Desktop: member 30, worktree assignee 18, node 32, new team chip 26, member settings 52 / Mobile: member 40, worktree 22, step 36, new team chip 28, sheet 44 |
+| Engine marks (square) | 14 (status bar), 15 (desktop member row), 16 (model button), 17 (mobile member row and usage card), 18 (menu and kanban), 20 (mobile sheet and kanban), 22 (engine list), 28 (engine picker), 30 (mobile engine), 32 (mobile settings), 36 (desktop settings) |
 
-### 3.4 모서리 반경
+### 3.4 Corner radius
 
-| 반경 | 쓰임 |
+| Radius | Use |
 |---|---|
-| 2·3 | 팔레트 색 사각(2), 진행 막대(3), 시트 손잡이(2) |
-| 4 | 상태 배지, 태그, 엔진 표식(14~17), ref 칩, 실행 배지 |
-| 5 | 탭 닫기 버튼, 엔진 표식(18~20), 저장소 글자 상자 |
-| 6 | 데스크톱 작은 버튼·아이콘 버튼, 세그먼트 안 버튼, 커밋 행, 엔진 표식(22), 팀 아이콘(워크플로우) |
-| 7·8 | `.row`(8), 입력란·select, 브라우저 주소창, 세그먼트 바깥, 엔진 표식(28·30·32는 7·8) |
-| 9·10 | 메뉴·팝오버(10), 모바일 입력·버튼(10), 데스크톱 설정 엔진 표식(9), 칸반 카드(10) |
-| 12 | 카드, 칸반 열, 노드, 모바일 팀원 행·카드·점선 버튼 |
-| 14 | 대화상자, 모바일 카드(설정·스페이스), 모바일 칸반 열·채팅 말풍선 |
-| 18 | 컴포저, 모바일 시트 위쪽(`18px 18px 0 0`) |
-| 999 | 알약(Needs you, 필터, 특성 칩, 팀원 칩, 노드 실행 배지, 하단 탭) |
-| 50% | 아바타, 점, 정지 버튼 |
+| 2, 3 | Palette color squares (2), progress bars (3), sheet handle (2) |
+| 4 | Status badges, tags, engine marks (14–17), ref chips, run badges |
+| 5 | Tab close button, engine marks (18–20), repository letter box |
+| 6 | Small desktop buttons and icon buttons, buttons inside segments, commit rows, engine mark (22), team icon (workflow) |
+| 7, 8 | `.row` (8), inputs and selects, browser address bar, outside of segments, engine marks (28, 30 and 32 use 7 and 8) |
+| 9, 10 | Menus and popovers (10), mobile inputs and buttons (10), desktop settings engine mark (9), kanban cards (10) |
+| 12 | Cards, kanban columns, nodes, mobile member rows, cards and dashed buttons |
+| 14 | Dialogs, mobile cards (settings, spaces), mobile kanban columns and chat bubbles |
+| 18 | Composer, top of mobile sheets (`18px 18px 0 0`) |
+| 999 | Pills (Needs you, filters, trait chips, member chips, node run badges, bottom tabs) |
+| 50% | Avatars, dots, stop button |
 
-### 3.5 테두리
+### 3.5 Borders
 
-- 경계선은 모두 1px 실선입니다. 영역 구분은 `var(--line)`, 컨트롤 테두리는 `var(--line2)`, 떠 있는 표면은 `var(--line3)`입니다.
-- 점선(`1px dashed var(--line2)`)은 "추가" 버튼에만 씁니다. 예: `+ Add card`, `+ New team`, `+ Add member`, `+ Add custom`, `+ Connect AI`, `+ Add variable`, `+ Add step`, `+ New worktree`, `+ New member`.
-- 선택 카드(새 팀의 워크플로우 카드, 워크플로우 노드)는 1.5px 테두리를 씁니다.
-- 탭 표시: 가운데 탭은 위쪽 2px(`border-top`), 패널 탭과 모바일 탭은 아래쪽 2px(`border-bottom`)입니다. 비활성일 때도 2px 투명 테두리를 두어 높이가 흔들리지 않습니다.
+- All borders are 1px solid. Areas are divided with `var(--line)`, controls are bordered with `var(--line2)`, and floating surfaces with `var(--line3)`.
+- Dashed lines (`1px dashed var(--line2)`) are used only for "add" buttons. Examples: `+ Add card`, `+ New team`, `+ Add member`, `+ Add custom`, `+ Connect AI`, `+ Add variable`, `+ Add step`, `+ New worktree`, `+ New member`.
+- Selectable cards (the workflow cards of a new team, workflow nodes) use a 1.5px border.
+- Tab marks: center tabs have 2px at the top (`border-top`), and panel tabs and mobile tabs 2px at the bottom (`border-bottom`). Inactive ones keep a 2px transparent border so the height does not shift.
 
-### 3.6 아이콘
+### 3.6 Icons
 
-모든 아이콘은 `viewBox="0 0 24 24"` 인라인 SVG입니다. 대부분 `fill="none" stroke="currentColor"` 선 아이콘이고, 둥근 끝(`stroke-linecap="round"`)을 씁니다. 모양은 Lucide 계열과 비슷하지만 경로를 직접 그렸습니다(추정). 아래 경로를 그대로 옮기면 같은 모양이 나옵니다.
+Every icon is an inline SVG with `viewBox="0 0 24 24"`. Most are line icons with `fill="none" stroke="currentColor"` and round ends (`stroke-linecap="round"`). They look like the Lucide family, but the paths were drawn by hand (assumption). Copying the paths below gives the same shapes.
 
-| 이름(용도) | 크기·선 굵기 | 경로 |
+| Name (use) | Size / stroke width | Path |
 |---|---|---|
-| 설정 톱니 | 16/2(데스크톱), 19/2(모바일) | `<circle cx=12 cy=12 r=3>` + 표준 톱니 경로(`M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8…`) |
-| 새 팀(사람+) | 15/2 | `circle 9,8 r3.5` + `M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6` |
-| 접기 화살표 ⌄ | 10/3, 12/2.4, 14/2.4 | `m6 9 6 6 6-6` |
-| 펼치기 화살표 › | 10/3 | `m9 6 6 6-6 6` |
-| 뒤로 ‹ | 18/2, 20/2 | `M15 5l-7 7 7 7` |
-| 워크플로우 | 14/2(데스크톱), 17/2(모바일), `stroke-linejoin=round` | `rect 2,3 7×6 rx1.5` + `rect 15,3 7×6 rx1.5` + `rect 8.5,15 7×6 rx1.5` + `M9 6h6M18.5 9v3H12v3` |
-| 연필(팀원 설정) | 13/2, 16/2 | `M4 20h4L19 9l-4-4L4 16z` |
-| 터미널 탭 | 15/2, 16/2, 17/2 | `rect 3,4 18×16 rx2.5` + `m7 9 3 3-3 3M12.5 15H17` |
-| 에이전트(봇) 탭 | 15/2, 16/2, 17/2, 하단 탭 22/1.8 | `rect 4,7 16×12 rx3` + `M12 7V4M9 12h.01M15 12h.01M9.5 15.5h5` |
-| 브라우저(지구) | 15/2, 16/2, 17/2 | `circle 12,12 r9` + `M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3` |
-| 닫기 × | 12/2.4, 14/2.4, 18/2.2 | `M6 6l12 12M18 6 6 18` |
-| 더하기 + | 14~18 / 2~2.2 | `M12 5v14M5 12h14` |
-| 오른쪽 분할 | 16/2 | `rect 3,4 18×16 rx2` + `M12 4v16` |
-| 가로 점 3개 ⋯ | 16, 채움 | `circle 5/12/19,12 r1.6` |
-| 세로 점 3개 ⋮(모바일) | 18, 채움 | `circle 12,5/12/19 r1.7` |
-| 권한(방패+체크) | 17/2 | `M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z` + `m9 12 2 2 4-4` |
-| 컨텍스트 링 | 20, 선 2.6 | 바탕 원 `r8.5 stroke var(--line2)` + 진행 원 `stroke var(--text3) dasharray "20.3 53.4" rotate(-90)` (38%) |
-| 마이크 | 17/2 | `rect 9,3 6×11 rx3` + `M5 11a7 7 0 0 0 14 0M12 18v3` |
-| 정지 ■ | 12, 채움 | `rect 5,5 14×14 rx2.5`(서버 정지는 rx2) |
-| 칸반 | 15/2 | `rect 3,4 5×16` + `rect 10,4 5×11` + `rect 17,4 4×7`, 모두 rx1.5 |
-| Git 브랜치 | 13/2.2, 20/2, 하단 탭 22/1.8 | `circle 6,6`·`6,18`·`18,9` r2.5 + `M6 8.5v7M18 11.5c0 3-4 3-10 5` |
-| 기본 브랜치(main) | 13/2.2(선 색 `accent`), 15/2.2 | `circle 6,6`·`6,18` r2.5 + `M6 8.5v7` |
-| 워크트리 | 13/2, 15/2 | `circle 6,6`·`18,12` r2.5 + `M6 8.5c0 3 3 3.5 9.5 3.5` |
-| 새로고침 | 13/2 | `M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4` |
-| caffeinate(컵) | 16/2 | `M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M8 3c-.6.8-.6 1.7 0 2.5M12 3c-.6.8-.6 1.7 0 2.5` |
-| 실행 중 서버 | 16/2 | `rect 3,6 18×12 rx2` + `M7 10h.01M7 14h.01M11 10h6M11 14h6` |
-| 열린 터미널 | 16/2 | `m5 7 5 5-5 5M12 17h7` |
-| 원격 데몬(플러그) | 16/2 | `M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4` |
-| 바깥 열기 | 14/2 | `M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5` |
-| 자동 작성(마술봉) | 13/2 | `m4 20 11-11M14 4v3M12.5 5.5h3M19 9v3M17.5 10.5h3M9 3v2M8 4h2` |
-| 재생 ▶ | 12, 채움 | `M7 4v16l13-8z` |
-| Trigger(번개) | 16, 채움 | `M13 2 4 14h7l-1 8 9-12h-7z` |
-| Flow(갈래) | 16/2.2 | `M6 3v6a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v4M18 3v6a4 4 0 0 1-4 4` |
-| Human(사람) | 16/2.2 | `circle 12,8 r4` + `M4 21a8 8 0 0 1 16 0` |
-| Action(화살표) | 16/2.2 | `M5 12h14M13 6l6 6-6 6` |
-| 검색(모바일) | 20/2 | `circle 11,11 r7` + `m20 20-3.5-3.5` |
-| 티켓(모바일 하단 탭) | 22/1.8 | `rect 4,4 16×16 rx3` + `m8 9 1.5 1.5L12 8M8 15h8` |
+| Settings gear | 16/2 (desktop), 19/2 (mobile) | `<circle cx=12 cy=12 r=3>` + standard gear path (`M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8…`) |
+| New team (person +) | 15/2 | `circle 9,8 r3.5` + `M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6` |
+| Collapse arrow ⌄ | 10/3, 12/2.4, 14/2.4 | `m6 9 6 6 6-6` |
+| Expand arrow › | 10/3 | `m9 6 6 6-6 6` |
+| Back ‹ | 18/2, 20/2 | `M15 5l-7 7 7 7` |
+| Workflow | 14/2 (desktop), 17/2 (mobile), `stroke-linejoin=round` | `rect 2,3 7×6 rx1.5` + `rect 15,3 7×6 rx1.5` + `rect 8.5,15 7×6 rx1.5` + `M9 6h6M18.5 9v3H12v3` |
+| Pencil (member settings) | 13/2, 16/2 | `M4 20h4L19 9l-4-4L4 16z` |
+| Terminal tab | 15/2, 16/2, 17/2 | `rect 3,4 18×16 rx2.5` + `m7 9 3 3-3 3M12.5 15H17` |
+| Agent (bot) tab | 15/2, 16/2, 17/2, bottom tab 22/1.8 | `rect 4,7 16×12 rx3` + `M12 7V4M9 12h.01M15 12h.01M9.5 15.5h5` |
+| Browser (globe) | 15/2, 16/2, 17/2 | `circle 12,12 r9` + `M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3` |
+| Close × | 12/2.4, 14/2.4, 18/2.2 | `M6 6l12 12M18 6 6 18` |
+| Plus + | 14–18 / 2–2.2 | `M12 5v14M5 12h14` |
+| Split right | 16/2 | `rect 3,4 18×16 rx2` + `M12 4v16` |
+| Three horizontal dots ⋯ | 16, filled | `circle 5/12/19,12 r1.6` |
+| Three vertical dots ⋮ (mobile) | 18, filled | `circle 12,5/12/19 r1.7` |
+| Permissions (shield + check) | 17/2 | `M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z` + `m9 12 2 2 4-4` |
+| Context ring | 20, stroke 2.6 | Background circle `r8.5 stroke var(--line2)` + progress circle `stroke var(--text3) dasharray "20.3 53.4" rotate(-90)` (38%) |
+| Microphone | 17/2 | `rect 9,3 6×11 rx3` + `M5 11a7 7 0 0 0 14 0M12 18v3` |
+| Stop ■ | 12, filled | `rect 5,5 14×14 rx2.5` (rx2 for stopping a server) |
+| Kanban | 15/2 | `rect 3,4 5×16` + `rect 10,4 5×11` + `rect 17,4 4×7`, all rx1.5 |
+| Git branch | 13/2.2, 20/2, bottom tab 22/1.8 | `circle 6,6`, `6,18`, `18,9` r2.5 + `M6 8.5v7M18 11.5c0 3-4 3-10 5` |
+| Default branch (main) | 13/2.2 (stroke color `accent`), 15/2.2 | `circle 6,6`, `6,18` r2.5 + `M6 8.5v7` |
+| Worktree | 13/2, 15/2 | `circle 6,6`, `18,12` r2.5 + `M6 8.5c0 3 3 3.5 9.5 3.5` |
+| Refresh | 13/2 | `M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4` |
+| caffeinate (cup) | 16/2 | `M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M8 3c-.6.8-.6 1.7 0 2.5M12 3c-.6.8-.6 1.7 0 2.5` |
+| Running servers | 16/2 | `rect 3,6 18×12 rx2` + `M7 10h.01M7 14h.01M11 10h6M11 14h6` |
+| Open terminals | 16/2 | `m5 7 5 5-5 5M12 17h7` |
+| Remote daemons (plug) | 16/2 | `M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4` |
+| Open externally | 14/2 | `M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5` |
+| Auto-write (magic wand) | 13/2 | `m4 20 11-11M14 4v3M12.5 5.5h3M19 9v3M17.5 10.5h3M9 3v2M8 4h2` |
+| Play ▶ | 12, filled | `M7 4v16l13-8z` |
+| Trigger (lightning) | 16, filled | `M13 2 4 14h7l-1 8 9-12h-7z` |
+| Flow (fork) | 16/2.2 | `M6 3v6a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v4M18 3v6a4 4 0 0 1-4 4` |
+| Human (person) | 16/2.2 | `circle 12,8 r4` + `M4 21a8 8 0 0 1 16 0` |
+| Action (arrow) | 16/2.2 | `M5 12h14M13 6l6 6-6 6` |
+| Search (mobile) | 20/2 | `circle 11,11 r7` + `m20 20-3.5-3.5` |
+| Tickets (mobile bottom tab) | 22/1.8 | `rect 4,4 16×16 rx3` + `m8 9 1.5 1.5L12 8M8 15h8` |
 
-글자 아이콘도 씁니다. `←` `↻`(브라우저), `↓ Pull` `↑ Push`, `▾`(All branches), `☁`(원격 ref), `⌂`(태그 ref), `✓`(선택·완료), `★`(팀장), `▸` `·`(파일 트리).
+Character icons are used too: `←` `↻` (browser), `↓ Pull` `↑ Push`, `▾` (All branches), `☁` (remote ref), `⌂` (tag ref), `✓` (selected, done), `★` (team lead), `▸` `·` (file tree).
 
-### 3.7 움직임
+### 3.7 Motion
 
-목업에 있는 전환은 하나뿐입니다. 팀·스페이스 접기 화살표가 `transform: rotate(0deg ↔ -90deg)`로 `.15s` 동안 돕니다. hover 배경(`.row:hover`), 메뉴 열기, 시트 올리기에는 전환이 정의돼 있지 않습니다. 시트를 아래에서 밀어 올리는 동작은 모바일 관례상 필요해 보이지만 목업에는 없습니다(7.2절 Q13).
+The mockup has only one transition. The collapse arrow of teams and spaces turns with `transform: rotate(0deg ↔ -90deg)` over `.15s`. No transition is defined for the hover background (`.row:hover`), opening menus or raising sheets. Sliding a sheet up from the bottom seems needed by mobile convention, but it is not in the mockup (Q13 in section 7.2).
 
-### 3.8 스크롤바
+### 3.8 Scrollbars
 
-`.kr`과 그 자손은 스크롤바를 모두 숨깁니다(`scrollbar-width: none`, WebKit 스크롤바 `display:none`). 스크롤은 되지만 막대는 보이지 않습니다.
+`.kr` and its descendants hide all scrollbars (`scrollbar-width: none`, WebKit scrollbars `display:none`). Scrolling works, but no bar is visible.
 
-### 3.9 로고
+### 3.9 Logo
 
-로고 시트(`b7f637b2`, 1440×640, 바탕 `#E9E9E5`, 4열 격자, 간격 20, 패딩 40)에 파일 4개가 있습니다.
+The logo sheet (`b7f637b2`, 1440×640, background `#E9E9E5`, 4-column grid, gap 20, padding 40) has 4 files.
 
-| 파일 | 설명(원문) | 색 | viewBox |
+| File | Description | Color | viewBox |
 |---|---|---|---|
-| `krill-logo.svg` | 밝은 배경용 · 투명 배경 | 새우 `#F07454`, 글자 `#111A2B` | 1463×446 |
-| `krill-logo-dark.svg` | 어두운 배경용 · 투명 배경 | 새우 `#F07454`, 글자 `#F3F4F6` | 1463×446 |
-| `krill-mark.svg` | 심볼만 · 투명 배경 · 앱 헤더에 사용 | `#F07454` | 868×507 |
-| `krill-app-icon.svg` | 앱 아이콘 · 1024×1024 | 바탕 `#111827`(rx 228), 새우 `#F07454` | 1024×1024 |
+| `krill-logo.svg` | For light backgrounds · transparent background | Shrimp `#F07454`, text `#111A2B` | 1463×446 |
+| `krill-logo-dark.svg` | For dark backgrounds · transparent background | Shrimp `#F07454`, text `#F3F4F6` | 1463×446 |
+| `krill-mark.svg` | Symbol only · transparent background · used in the app header | `#F07454` | 868×507 |
+| `krill-app-icon.svg` | App icon · 1024×1024 | Background `#111827` (rx 228), shrimp `#F07454` | 1024×1024 |
 
-앱 헤더에는 `krill-mark.svg`를 데스크톱 34×20, 모바일 36×21(`object-fit: contain`)로 넣습니다. 설정 대화상자 메뉴 위에는 30×18로 넣습니다.
+The app header uses `krill-mark.svg` at 34×20 on the desktop and 36×21 on mobile (`object-fit: contain`). Above the menu of the settings dialog it is 30×18.
 
 ---
 
-## 4. 화면별 명세: 데스크톱
+## 4. Specification per screen: desktop
 
-### 4.0 데스크톱 공통 크롬
+### 4.0 Common desktop chrome
 
-12개 데스크톱 화면이 모두 이 크롬 위에 그려집니다. 4.1절부터는 이 크롬과 다른 점만 적습니다.
+All 12 desktop screens are drawn on this chrome. From section 4.1 on, only the differences from it are given.
 
-#### 4.0.1 전체 배치
+#### 4.0.1 Overall layout
 
-| 영역 | 크기·배치 |
+| Area | Size and layout |
 |---|---|
-| 루트 | `min-height: 100vh`, 세로 flex, 바탕 `var(--bg)`, 글꼴 13px |
-| 헤더 | h48, 아래 경계선 `var(--line)`, 바탕 `var(--panel)` |
-| 본문 | 가로 flex, `flex-wrap: wrap`, `min-height: 820px` |
-| 왼쪽 패널 | `flex: 1 1 260px`, `max-height: 820px`, 세로 스크롤, 오른쪽 경계선, 바탕 `var(--panel)` |
-| 가운데 | `flex: 999 1 560px`, `min-width: 0`, 바탕 `var(--bg)` |
-| 오른쪽 패널 | `flex: 1 1 340px`, `max-height: 820px`, 세로 스크롤, 왼쪽 경계선, 바탕 `var(--panel)` |
-| 상태 표시줄 | h30, 위 경계선, 바탕 `var(--panel)` |
+| Root | `min-height: 100vh`, vertical flex, background `var(--bg)`, 13px font |
+| Header | h48, bottom border `var(--line)`, background `var(--panel)` |
+| Body | Horizontal flex, `flex-wrap: wrap`, `min-height: 820px` |
+| Left panel | `flex: 1 1 260px`, `max-height: 820px`, vertical scroll, right border, background `var(--panel)` |
+| Center | `flex: 999 1 560px`, `min-width: 0`, background `var(--bg)` |
+| Right panel | `flex: 1 1 340px`, `max-height: 820px`, vertical scroll, left border, background `var(--panel)` |
+| Status bar | h30, top border, background `var(--panel)` |
 
-1440px 폭에서는 왼쪽 260, 가운데 840, 오른쪽 340이 됩니다(화면에서 x=0–260, 261–1099, 1100–1440). 세 영역의 기본 폭 합은 1160px입니다. 창이 이보다 좁으면 `flex-wrap` 때문에 오른쪽 패널이 다음 줄로 내려갑니다(목업 동작. 실제 의도는 7.2절 Q14).
+At a width of 1440px, the left is 260, the center 840 and the right 340 (x=0–260, 261–1099, 1100–1440 on screen). The base widths of the three areas add up to 1160px. If the window is narrower, `flex-wrap` moves the right panel to the next line (the mockup's behavior; for the real intent see Q14 in section 7.2).
 
-#### 4.0.2 헤더(h48)
+#### 4.0.2 Header (h48)
 
-- 안쪽: `padding: 0 16px`, 간격 12.
-- 왼쪽 브랜드 블록: 폭 236, 간격 8. 로고 마크 34×20 + "krill"(14px, `<strong>`).
-- 가운데: 빈 공간(`flex: 1`). 목업에는 검색이나 명령 팔레트가 없습니다.
-- "Needs you 2" 알약: `padding: 4px 10px`, r999, 바탕 `var(--redbg)`, 글자 `var(--redtext)` 12/500, 간격 6, 앞에 6px 점 `#F2685E`. 목업에서는 누를 수 없습니다(7.2절 Q9).
-- 설정 버튼: 32×32, r8, 테두리 `var(--line2)`, 아이콘 16 `var(--text3)`, `aria-label="Settings"`. 누르면 설정 대화상자의 **General** 탭이 열립니다.
+- Inside: `padding: 0 16px`, gap 12.
+- Brand block on the left: width 236, gap 8. Logo mark 34×20 + "krill" (14px, `<strong>`).
+- Center: empty space (`flex: 1`). The mockup has no search or command palette.
+- "Needs you 2" pill: `padding: 4px 10px`, r999, background `var(--redbg)`, text `var(--redtext)` 12/500, gap 6, preceded by a 6px dot `#F2685E`. In the mockup it cannot be pressed (Q9 in section 7.2).
+- Settings button: 32×32, r8, border `var(--line2)`, icon 16 `var(--text3)`, `aria-label="Settings"`. Pressing it opens the **General** tab of the settings dialog.
 
-#### 4.0.3 왼쪽 패널
+#### 4.0.3 Left panel
 
-**패널 탭 행**(h40, `padding: 0 8px 0 10px`, 간격 2, 아래 경계선)
+**Panel tab row** (h40, `padding: 0 8px 0 10px`, gap 2, bottom border)
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 탭 | `Agents` `6`, `Spaces` `2`. 버튼 `padding: 0 8px`, 12.5/600, 간격 6, 아래 2px 줄(활성 `accent`, 비활성 투명). 글자 활성 `var(--text)`, 비활성 `var(--muted)`. 개수 11/500 `var(--muted)` |
-| Agents일 때 오른쪽 버튼 | "New team"(사람+ 아이콘 15, 24×24 r6 `var(--muted)`), "Add member"(`+` 글자 16px, 24×24 r6). 간격 2 |
-| Spaces일 때 오른쪽 버튼 | "Add space"(`+` 16px, 24×24 r6) |
+| Tabs | `Agents` `6`, `Spaces` `2`. Buttons `padding: 0 8px`, 12.5/600, gap 6, 2px line at the bottom (active `accent`, inactive transparent). Text active `var(--text)`, inactive `var(--muted)`. Count 11/500 `var(--muted)` |
+| Buttons on the right for Agents | "New team" (person + icon 15, 24×24 r6 `var(--muted)`), "Add member" (`+` character 16px, 24×24 r6). Gap 2 |
+| Button on the right for Spaces | "Add space" (`+` 16px, 24×24 r6) |
 
-**Agents 탭 본문**(`padding: 4px 10px 8px`, 세로 스크롤)
+**Agents tab body** (`padding: 4px 10px 8px`, vertical scroll)
 
-팀 머리 행:
+Team header row:
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 접기 버튼 | `padding: 8px 6px 4px 18px`, 간격 6, 왼쪽 정렬 |
-| 화살표 | ⌄ 10px, 선 3, `var(--muted)`, 접히면 `rotate(-90deg)`, `transition: transform .15s` |
-| 팀 이름 | 12/600 `var(--text3)` |
-| 인원 | 11px `var(--muted)` |
-| 팀 워크플로우 버튼 | 26×26, `margin-top: 6px`, r6, 워크플로우 아이콘 14 `var(--muted)`, `title="Team workflow"`, `aria-label="{팀} workflow"` |
+| Collapse button | `padding: 8px 6px 4px 18px`, gap 6, left aligned |
+| Arrow | ⌄ 10px, stroke 3, `var(--muted)`, `rotate(-90deg)` when collapsed, `transition: transform .15s` |
+| Team name | 12/600 `var(--text3)` |
+| Number of members | 11px `var(--muted)` |
+| Team workflow button | 26×26, `margin-top: 6px`, r6, workflow icon 14 `var(--muted)`, `title="Team workflow"`, `aria-label="{team} workflow"` |
 
-팀원 목록은 `margin-left: 22px; padding-left: 4px; border-left: 1px solid var(--line2)`로 세로 가이드선을 그립니다.
+The member list draws a vertical guide line with `margin-left: 22px; padding-left: 4px; border-left: 1px solid var(--line2)`.
 
-팀원 행(`.row`, r8, hover `var(--hover)`, 선택 행도 `var(--hover)`):
+Member row (`.row`, r8, hover `var(--hover)`, selected row also `var(--hover)`):
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 본문 버튼 | `padding: 7px 4px 7px 8px`, 간격 10, 위 정렬 |
-| 아바타 | 30×30 원, 팀원색, 흰 글자 13/600, 이름 첫 글자 |
-| 1행 | 이름 13/600(줄바꿈 없음) → 상태 배지(`margin-left: auto`, `padding: 1px 6px`, r4, 10.5/600, 줄 높이 15) → 엔진 표식(15×15 r4, 9/700). 간격 6 |
-| 2행 | 메시지 12px, 한 줄 말줄임. 색은 need면 `var(--redtext)`, 아니면 `var(--text4)` |
-| 워크플로우 버튼 | 26×26, `margin-top: 8px`, r6, 아이콘 14, `title="Agent workflow"` → 에이전트 워크플로우 |
-| 설정 버튼 | 26×26, `margin: 8px 4px 0 0`, r6, 연필 13, `title="Member settings"` → 팀원 설정 대화상자 |
+| Body button | `padding: 7px 4px 7px 8px`, gap 10, top aligned |
+| Avatar | 30×30 circle, member color, white text 13/600, first character of the name |
+| Line 1 | Name 13/600 (no wrapping) → status badge (`margin-left: auto`, `padding: 1px 6px`, r4, 10.5/600, line height 15) → engine mark (15×15 r4, 9/700). Gap 6 |
+| Line 2 | Message 12px, one line with ellipsis. Color `var(--redtext)` for need, otherwise `var(--text4)` |
+| Workflow button | 26×26, `margin-top: 8px`, r6, icon 14, `title="Agent workflow"` → agent workflow |
+| Settings button | 26×26, `margin: 8px 4px 0 0`, r6, pencil 13, `title="Member settings"` → member settings dialog |
 
-상태 배지 색:
+Status badge colors:
 
-| 상태 | 문구 | 배경 | 글자 | 점(티켓 등) |
+| Status | Text | Background | Text color | Dot (tickets and so on) |
 |---|---|---|---|---|
 | need | `Needs you` | `var(--redbg)` | `var(--redtext)` | `#F2685E` |
 | work | `In progress` | `var(--tagamber)` | `var(--hash)` | `accent` |
@@ -431,90 +431,90 @@
 | idle | `Idle` | `var(--taggray)` | `var(--text4)` | `var(--muted2)` |
 | abort | `Abort` | `var(--taggray)` | `var(--muted)` | `var(--muted2)` |
 
-엔진 표식 색:
+Engine mark colors:
 
-| 엔진 | 글자 | 배경 | 글자색 | 보조 문구 | 모델 ID(목업) |
+| Engine | Letter | Background | Text color | Secondary text | Model ID (mockup) |
 |---|---|---|---|---|---|
 | Claude Code | `C` | `var(--tagamber)` | `var(--engc)` | Anthropic | `claude-opus` |
 | Codex | `X` | `var(--taggray)` | `var(--text)` | OpenAI | `gpt-codex` |
 | Gemini CLI | `G` | `var(--tagblue)` | `var(--blue)` | Google | `gemini-pro` |
 
-> 목업 렌더링에서 260px 패널 안의 1행(이름+배지+표식)이 두 버튼(26+26)과 겹칩니다. 서하·민재·지안 행에서 엔진 표식 `C`가 워크플로우 아이콘에 가려집니다. 의도한 배치가 아니라 공간 부족으로 보입니다(7.2절 Q2).
+> In the mockup rendering, line 1 (name + badge + mark) in the 260px panel overlaps the two buttons (26+26). On the Seoha, Minjae and Jian rows, the engine mark `C` is hidden behind the workflow icon. This looks like a lack of space rather than an intended layout (Q2 in section 7.2).
 
-**Spaces 탭 본문**(목업의 어느 화면에도 열린 상태로 나오지 않습니다. 소스 기준)
+**Spaces tab body** (not open on any mockup screen; based on the source)
 
-- 본문 `padding: 8px 10px`, 간격 2.
-- 저장소 행(`.row`, `padding: 5px 8px`, 간격 8): 화살표 ⌄ 10 → 20×20 r5 `var(--line)` 바탕 글자 상자 `K`(11/600) → `krill`(600) → 오른쪽 `inho-team/krill`(mono 11 `var(--muted)`).
-- 워크트리 행(h28, `padding: 0 8px 0 14px`, 간격 6):
+- Body `padding: 8px 10px`, gap 2.
+- Repository row (`.row`, `padding: 5px 8px`, gap 8): arrow ⌄ 10 → 20×20 r5 letter box `K` with background `var(--line)` (11/600) → `krill` (600) → on the right `inho-team/krill` (mono 11 `var(--muted)`).
+- Worktree row (h28, `padding: 0 8px 0 14px`, gap 6):
 
-| 순서 | 가이드 | 아이콘 | 이름 | 담당 | 메타 | 상태 |
+| Order | Guide | Icon | Name | Assignee | Meta | State |
 |---|---|---|---|---|---|---|
-| 1 | 없음 | 기본 브랜치(선 `accent`) | `main`(600, `var(--text)`) | 없음 | `default · v0.3.1` | |
-| 2 | `├ ` | 워크트리 | `docs/release-0.3.1-result` | 서 | | 선택(`var(--hover)`) |
-| 3 | `├ ` | 워크트리 | `feat/krill-desktop-workspace` | 민 | | |
-| 4 | `│ └ ` | 워크트리 | `feat/desktop-tabs` | 도 | | |
-| 5 | `└ ` | 워크트리 | `chore/release-0.3.1`(`var(--muted2)`) | 없음 | `merged` | |
+| 1 | None | Default branch (stroke `accent`) | `main` (600, `var(--text)`) | None | `default · v0.3.1` | |
+| 2 | `├ ` | Worktree | `docs/release-0.3.1-result` | 서 | | Selected (`var(--hover)`) |
+| 3 | `├ ` | Worktree | `feat/krill-desktop-workspace` | 민 | | |
+| 4 | `│ └ ` | Worktree | `feat/desktop-tabs` | 도 | | |
+| 5 | `└ ` | Worktree | `chore/release-0.3.1` (`var(--muted2)`) | None | `merged` | |
 
-가이드는 mono 12 `var(--line4)`, `white-space: pre`. 이름은 mono 12, 말줄임, 보통 `var(--text3)`. 담당 아바타는 18 원(10/600). 메타는 11px `var(--muted)`.
+The guide is mono 12 `var(--line4)`, `white-space: pre`. The name is mono 12 with ellipsis, normally `var(--text3)`. The assignee avatar is an 18 circle (10/600). Meta is 11px `var(--muted)`.
 
-- 접힌 두 번째 저장소: › 화살표, `S` 상자, `st`, 오른쪽 `master · 2 trees`(mono 11).
+- Collapsed second repository: › arrow, `S` box, `st`, on the right `master · 2 trees` (mono 11).
 
-#### 4.0.4 가운데 탭 행(h40)
+#### 4.0.4 Center tab row (h40)
 
-- 탭 행: 바탕 `var(--panel)`, 아래 경계선 `var(--line)`.
-- 탭: `padding: 0 6px 0 12px`, `max-width: 200px`, 오른쪽 경계선 `var(--line)`, 위 2px 줄, 간격 2.
+- Tab row: background `var(--panel)`, bottom border `var(--line)`.
+- Tab: `padding: 0 6px 0 12px`, `max-width: 200px`, right border `var(--line)`, 2px line at the top, gap 2.
 
-| 상태 | 위 줄 | 배경 | 글자 | 닫기 × |
+| State | Top line | Background | Text | Close × |
 |---|---|---|---|---|
-| 활성 | `accent` | `var(--bg)` | `var(--text)` | `var(--text3)` |
-| 비활성 | 투명 | 투명 | `var(--muted)` | `var(--muted3)` |
+| Active | `accent` | `var(--bg)` | `var(--text)` | `var(--text3)` |
+| Inactive | Transparent | Transparent | `var(--muted)` | `var(--muted3)` |
 
-- 탭 안 고르기 버튼: 간격 8, 12.5px. 종류 아이콘 15 → 이름(말줄임) → 상태 점 6px(work=`accent`, need=`#F2685E`).
-- 닫기 버튼: 22×22, r5, × 12(선 2.4). 모든 탭에 늘 보입니다(hover 때만 보이는 방식 아님). `aria-label="Close {이름} tab"`.
-- 활성 탭은 위쪽에 강조색 줄이 있고 배경이 본문색(`var(--bg)`)입니다. 탭 행의 아래 경계선은 활성 탭 밑에서도 끊기지 않습니다(소스 기준).
-- 탭 폭은 내용에 맞춥니다. 1440 화면에서 `zsh · st` 약 120, `서하` 약 115, `localhost:5173` 약 161, `도윤` 약 115, `cargo build` 약 143px입니다(렌더링 실측).
-- 탭 오른쪽 `+` 버튼: 28×28 r6, + 16 `var(--text3)`, 메뉴가 열리면 바탕 `var(--line)`. `title="New tab (⌘T)"`.
-- 오른쪽 끝(`padding: 0 8px`, 간격 2): "Split right"(분할 아이콘 16), "More tabs"(⋯ 16). 둘 다 28×28 r6 `var(--muted)`.
-- 탭이 하나도 없으면 가운데에 "No open tabs"와 `+ Open new tab` 버튼(h34, `padding: 0 14px`, r8, 테두리 `var(--line2)`)을 둡니다.
-- 탭을 닫으면 닫은 탭이 활성일 때 마지막 탭이 활성이 됩니다.
+- Select button inside the tab: gap 8, 12.5px. Kind icon 15 → name (ellipsis) → 6px status dot (work=`accent`, need=`#F2685E`).
+- Close button: 22×22, r5, × 12 (stroke 2.4). Always visible on every tab (not only on hover). `aria-label="Close {name} tab"`.
+- The active tab has an accent line at the top and the body color (`var(--bg)`) as background. The bottom border of the tab row is not interrupted under the active tab (based on the source).
+- Tab widths fit the content. On the 1440 screen, `zsh · st` is about 120, `서하` about 115, `localhost:5173` about 161, `도윤` about 115 and `cargo build` about 143px (measured from the rendering).
+- `+` button to the right of the tabs: 28×28 r6, + 16 `var(--text3)`, background `var(--line)` when the menu is open. `title="New tab (⌘T)"`.
+- Right end (`padding: 0 8px`, gap 2): "Split right" (split icon 16), "More tabs" (⋯ 16). Both 28×28 r6 `var(--muted)`.
+- With no tabs at all, the center shows "No open tabs" and a `+ Open new tab` button (h34, `padding: 0 14px`, r8, border `var(--line2)`).
+- When the closed tab was the active one, the last tab becomes active.
 
-#### 4.0.5 오른쪽 패널
+#### 4.0.5 Right panel
 
-**패널 탭 행**(h40, `padding: 0 8px 0 10px`, 간격 2, `role="tablist"`)
+**Panel tab row** (h40, `padding: 0 8px 0 10px`, gap 2, `role="tablist"`)
 
-| 탭 | 배지 | 배지 색 |
+| Tab | Badge | Badge color |
 |---|---|---|
 | `Tickets` | `7` | `var(--muted)` |
-| `Files` | 없음 | |
+| `Files` | None | |
 | `Git` | `2 · ↑1` | `var(--redtext)` |
 
-탭 모양은 왼쪽 패널 탭과 같습니다. 탭에 따라 오른쪽 버튼이 바뀝니다.
+The tabs look the same as the left panel tabs. The buttons on the right change with the tab.
 
-| 탭 | 오른쪽 요소 |
+| Tab | Elements on the right |
 |---|---|
-| Tickets | 칸반 버튼(28×26 r6, 테두리 `var(--line2)`, 칸반 아이콘 15 `var(--text3)`, `title="Kanban board"`) + 새 티켓 버튼(같은 크기, + 15) |
-| Files | 새 파일 버튼(24×24 r6, + 14 `var(--muted)`) |
-| Git | 현재 브랜치 `release-0.3.1-result`(mono 11 `var(--green)`, 최대 150px 말줄임) |
+| Tickets | Kanban button (28×26 r6, border `var(--line2)`, kanban icon 15 `var(--text3)`, `title="Kanban board"`) + new ticket button (same size, + 15) |
+| Files | New file button (24×24 r6, + 14 `var(--muted)`) |
+| Git | Current branch `release-0.3.1-result` (mono 11 `var(--green)`, ellipsis at 150px) |
 
-**Tickets 탭 본문**(`padding: 6px 12px 8px`)
+**Tickets tab body** (`padding: 6px 12px 8px`)
 
-- 그룹 머리: `padding: 8px 4px 4px`, 11/600 `var(--muted)`, 개수는 굵기 400. 순서는 `In progress 2`, `To do 3`, `Done 1`.
-- 티켓 항목(`.row`, `padding: 8px`, 세로 간격 5):
-  - 제목 12.5px, 줄 높이 1.4, `var(--text)`. 두 줄까지 감깁니다.
-  - 메타 11px `var(--muted)`, 간격 8: 키(mono) → 태그 알약(`padding: 1px 6px`, r4) → 오른쪽 담당(6px 점 + 이름, 간격 4).
+- Group header: `padding: 8px 4px 4px`, 11/600 `var(--muted)`, count in weight 400. The order is `In progress 2`, `To do 3`, `Done 1`.
+- Ticket item (`.row`, `padding: 8px`, vertical gap 5):
+  - Title 12.5px, line height 1.4, `var(--text)`. Wraps up to two lines.
+  - Meta 11px `var(--muted)`, gap 8: key (mono) → tag pill (`padding: 1px 6px`, r4) → assignee on the right (6px dot + name, gap 4).
 
-| 그룹 | 키 | 태그 | 담당(점) |
+| Group | Key | Tag | Assignee (dot) |
 |---|---|---|---|
-| In progress | KRL-40 | Release | 서하(`accent`) |
-| In progress | KRL-44 | Windows | 도윤(`#F2685E`) |
+| In progress | KRL-40 | Release | Seoha (`accent`) |
+| In progress | KRL-44 | Windows | Doyun (`#F2685E`) |
 | To do | KRL-41 | GUI | Unassigned(`var(--muted2)`) |
-| To do | KRL-46 | Wiki | 지안(`#F2685E`) |
+| To do | KRL-46 | Wiki | Jian (`#F2685E`) |
 | To do | KRL-45 | Editor | Unassigned(`var(--muted2)`) |
-| Done | KRL-37 | Windows | 태오(`var(--blue)`) |
+| Done | KRL-37 | Windows | Taeo (`var(--blue)`) |
 
-태그 색:
+Tag colors:
 
-| 태그 | 배경 | 글자 |
+| Tag | Background | Text |
 |---|---|---|
 | GUI | `var(--tagblue)` | `var(--blue)` |
 | Editor | `var(--taggreen)` | `var(--green)` |
@@ -522,9 +522,9 @@
 | Wiki | `var(--tagpurple)` | `var(--purple)` |
 | Release | `var(--taggray)` | `var(--text3)` |
 
-**Files 탭 본문**(어느 화면에도 열린 상태로 나오지 않습니다. 소스 기준)
+**Files tab body** (not open on any screen; based on the source)
 
-mono 12, `padding: 8px 10px`. 행(`.row`)은 `padding: 3px 8px 3px {8 + 깊이×14}px`, 간격 6. 폴더는 `▸` + `var(--text3)`, 파일은 `·` + `var(--text4)`. 아이콘 글자는 `var(--muted)`. 오른쪽 상태 글자는 `M`이면 `var(--hash)`, `A`면 `var(--green)`.
+mono 12, `padding: 8px 10px`. Rows (`.row`) are `padding: 3px 8px 3px {8 + depth×14}px`, gap 6. Folders are `▸` + `var(--text3)`, files `·` + `var(--text4)`. Icon characters are `var(--muted)`. The status letter on the right is `var(--hash)` for `M` and `var(--green)` for `A`.
 
 ```
 ▸ crates
@@ -535,67 +535,67 @@ mono 12, `padding: 8px 10px`. 행(`.row`)은 `padding: 3px 8px 3px {8 + 깊이×
   ▸ release
     · 0.3.1.md          M
   ▸ install
-    · mac-mini.md       A
+    · remote-mac.md     A
 · Cargo.toml
 ```
 
-**Git 탭 본문**은 4.4절에 적습니다.
+The **Git tab body** is described in section 4.4.
 
-#### 4.0.6 상태 표시줄(h30)
+#### 4.0.6 Status bar (h30)
 
-- `padding: 0 10px 0 14px`, 간격 16, 11px `var(--muted)`.
-- 왼쪽부터:
-  1. `krill v0.3.1`(mono).
-  2. 사용량 칩 3개(간격 10). 칩은 h26 버튼, 간격 4: 엔진 표식 14×14 r4(8.5/700) + 숫자 12/600 + `%` 10/500(`margin-left: 1px`). 숫자 색은 80% 이상이면 `#F2685E`, 아니면 `var(--text)`. 값은 `C 62%`, `X 28%`, `G 34%`. 누르면 설정의 Connected AI가 열립니다. 툴팁 예: `Claude Code · 5-hour limit 62% · Resets in 1h 12m · Weekly limit 41%`.
-  3. 새로고침 버튼(22×22 r6, 아이콘 13, `title="Refresh usage · updated 1m ago"`).
-- 오른쪽(`margin-left: auto`, 간격 2). 버튼은 모두 h26, `padding: 0 7px`, r6, 아이콘 16, 숫자 12px, 글자 `var(--text3)`:
+- `padding: 0 10px 0 14px`, gap 16, 11px `var(--muted)`.
+- From the left:
+  1. `krill v0.3.1` (mono).
+  2. Three usage chips (gap 10). A chip is an h26 button, gap 4: engine mark 14×14 r4 (8.5/700) + number 12/600 + `%` 10/500 (`margin-left: 1px`). The number is `#F2685E` at 80% or more, otherwise `var(--text)`. The values are `C 62%`, `X 28%`, `G 34%`. Pressing one opens Connected AI in settings. Example tooltip: `Claude Code · 5-hour limit 62% · Resets in 1h 12m · Weekly limit 41%`.
+  3. Refresh button (22×22 r6, icon 13, `title="Refresh usage · updated 1m ago"`).
+- On the right (`margin-left: auto`, gap 2). All buttons are h26, `padding: 0 7px`, r6, icon 16, number 12px, text `var(--text3)`:
 
-| 버튼 | 숫자 | 동작·툴팁 |
+| Button | Number | Action and tooltip |
 |---|---|---|
-| caffeinate(컵) | 없음 | 토글. 켜짐: 글자 `accent`, 바탕 `var(--active)`, `caffeinate on · preventing sleep`. 꺼짐: `var(--muted)`, 투명, `caffeinate off`. 기본 켜짐 |
-| 실행 중 서버 | `2` | 팝오버 토글(열리면 바탕 `var(--active)`). `2 running servers` |
-| 열린 터미널 | `5` | `5 open terminals` |
-| 원격 데몬(플러그) | `3` | 설정의 Daemons · remote. `3 remote daemons connected` |
+| caffeinate (cup) | None | Toggle. On: text `accent`, background `var(--active)`, `caffeinate on · preventing sleep`. Off: `var(--muted)`, transparent, `caffeinate off`. On by default |
+| Running servers | `2` | Toggles a popover (background `var(--active)` when open). `2 running servers` |
+| Open terminals | `5` | `5 open terminals` |
+| Remote daemons (plug) | `3` | Daemons · remote in settings. `3 remote daemons connected` |
 
-**실행 중 서버 팝오버**(목업 화면에는 열린 상태가 없습니다): `right: 60px; bottom: 34px`, 폭 300, `padding: 6px`, r10, 바탕 `var(--menu)`, 테두리 `var(--line3)`, 그림자 .35. 머리 `.lbl` "Running servers". 행 h40(`.row`, 간격 8): 7px 초록 점 → 주소(mono 12) / 설명(11px `var(--muted)`) → "Open in browser tab"(바깥 열기 14) → "Stop server"(■ 12). 26×26 버튼.
+**Running servers popover** (not open on any mockup screen): `right: 60px; bottom: 34px`, width 300, `padding: 6px`, r10, background `var(--menu)`, border `var(--line3)`, shadow .35. Header `.lbl` "Running servers". Rows h40 (`.row`, gap 8): 7px green dot → address (mono 12) / description (11px `var(--muted)`) → "Open in browser tab" (open externally 14) → "Stop server" (■ 12). 26×26 buttons.
 
-| 주소 | 설명 |
+| Address | Description |
 |---|---|
 | `localhost:5173` | `vite · desktop app preview · 서하` |
 | `localhost:8080` | `krill-ide dev server · 민재` |
 
-#### 4.0.7 공통 대화상자 틀
+#### 4.0.7 Common dialog frame
 
-| 항목 | 팀원 설정·새 팀 | 칸반·설정 |
+| Item | Member settings, new team | Kanban, settings |
 |---|---|---|
-| 가림막 | `inset: 0`, `rgba(0,0,0,.5)`, 패딩 24 | 같은 색, 패딩 32 |
-| 상자 | r14, 바탕 `var(--menu)`, 테두리 `var(--line3)`, 그림자 `0 24px 60px rgba(0,0,0,.45)` | r14, 바탕 `var(--panel)`, 나머지 같음 |
-| 머리 | `padding: 16px 20px`, 아래 경계선, 제목 16/600, 닫기 32×32 r8 × 14 `var(--muted)` | 칸반 `14px 20px`, 설정 `16px 24px`(제목 17/600) |
-| 바닥 | `padding: 14px 20px`, 위 경계선, 오른쪽 정렬, 간격 8 | 없음 |
-| z-index | 팀원 설정 40, 새 팀 42 | 칸반 40, 설정 45, 워크플로우 46 |
+| Scrim | `inset: 0`, `rgba(0,0,0,.5)`, padding 24 | Same color, padding 32 |
+| Box | r14, background `var(--menu)`, border `var(--line3)`, shadow `0 24px 60px rgba(0,0,0,.45)` | r14, background `var(--panel)`, the rest the same |
+| Header | `padding: 16px 20px`, bottom border, title 16/600, close 32×32 r8 × 14 `var(--muted)` | Kanban `14px 20px`, settings `16px 24px` (title 17/600) |
+| Footer | `padding: 14px 20px`, top border, right aligned, gap 8 | None |
+| z-index | Member settings 40, new team 42 | Kanban 40, settings 45, workflow 46 |
 
-버튼 모양:
+Button styles:
 
-| 종류 | 명세 |
+| Kind | Specification |
 |---|---|
-| 주 버튼(Save, Create team, Commit 등) | 바탕 `accent`, 글자 `#1A1408` 600, 테두리 없음 |
-| 보조 버튼(Cancel 등) | 투명, 테두리 1px `var(--line2)`, 글자 `var(--text)` |
-| 위험 동작(Reset…) | 테두리 `var(--redline)`, 글자 `var(--redtext)` |
+| Primary buttons (Save, Create team, Commit and so on) | Background `accent`, text `#1A1408` 600, no border |
+| Secondary buttons (Cancel and so on) | Transparent, 1px border `var(--line2)`, text `var(--text)` |
+| Dangerous actions (Reset…) | Border `var(--redline)`, text `var(--redtext)` |
 
-#### 4.0.8 공통 팝오버 메뉴
+#### 4.0.8 Common popover menu
 
-바탕 `var(--menu)`, 테두리 `var(--line3)`, r10, `padding: 6px`. 머리는 `.lbl`, 구분선은 높이 1px `var(--line2)`, `margin: 6px 4px`. 항목은 `.row`(r8, hover `var(--hover)`).
+Background `var(--menu)`, border `var(--line3)`, r10, `padding: 6px`. The header is `.lbl`, and dividers are 1px high `var(--line2)`, `margin: 6px 4px`. Items are `.row` (r8, hover `var(--hover)`).
 
-### 4.1 데스크톱 · 터미널 (`ce2d926c`)
+### 4.1 Desktop · Terminal (`ce2d926c`)
 
-공통 크롬 + 가운데 첫 탭 `zsh · st` 활성 + 오른쪽 Tickets.
+Common chrome + first center tab `zsh · st` active + Tickets on the right.
 
-가운데 본문은 세로 경계선으로 나뉜 두 칸입니다(`flex: 1`씩, 각 420px). 두 칸 모두 mono 12.5px, 줄 높이 1.7, `padding: 16px 20px`입니다.
+The center body is two panes divided by a vertical border (`flex: 1` each, 420px each). Both are mono 12.5px, line height 1.7, `padding: 16px 20px`.
 
-**왼쪽 칸(git log 출력)**: 오른쪽 경계선 `var(--line)`. 줄마다 한 줄 말줄임이고, 해시는 `var(--hash)`, ref는 `var(--ref)`, 메시지는 `var(--text2)`입니다.
+**Left pane (git log output)**: right border `var(--line)`. Each line is one line with ellipsis; the hash is `var(--hash)`, the ref `var(--ref)` and the message `var(--text2)`.
 
 ```
-4d8675b7 (HEAD → docs/release-0.3.1-result) docs(krill): record 0.3.1 release and Mac mini install results
+4d8675b7 (HEAD → docs/release-0.3.1-result) docs(krill): record 0.3.1 release and remote Mac install results
 83fb63d2 (main) Merge pull request #50 feat/krill-desktop-workspace
 e3fa6b8d (tag: v0.3.1) Merge pull request #49 chore/release-0.3.1
 f4ba8ff6 test(desktop): use Windows absolute paths in space path test
@@ -607,14 +607,14 @@ c1d53561 fix(release): find MSVC runtime DLLs recursively
 099319ab fix(desktop): keep the closing notice while a tab closes
 ```
 
-그 아래 `margin-top: 8px`, `var(--muted)`로 프롬프트 `<user>@<host> st % `와 커서 블록(8×15, `var(--text2)`, 세로 가운데)을 둡니다.
+Below it, with `margin-top: 8px` and `var(--muted)`, come the prompt `<user>@<host> st % ` and a cursor block (8×15, `var(--text2)`, vertically centered).
 
-**오른쪽 칸(다른 터미널)**: 글자 `var(--text3)`.
+**Right pane (another terminal)**: text `var(--text3)`.
 
 ```
 — Terminal 9 · claude                         ← var(--muted)
 As of 2026-12-13, version 0.3.1.
-Plans in main:                                ← margin-top 8, 글자 accent
+Plans in main:                                ← margin-top 8, text accent
 - Phase 1 daemon · holder · CLI, agent tools
 - GUI plans 1·3–7 (some hands-on checks open)
 - Editor plans 1–4, LSP, krill-editor
@@ -622,68 +622,68 @@ Plans in main:                                ← margin-top 8, 글자 accent
 - App Inbox approvals, Android notifications
 ```
 
-탭 하나 안에 두 터미널이 나란히 있는 모습입니다. 분할 칸 사이에는 세로 경계선만 있고 칸 머리(제목 줄)는 없습니다(7.2절 Q5).
+It shows two terminals side by side inside one tab. Between the split panes there is only a vertical border, with no pane header (title row) (Q5 in section 7.2).
 
-### 4.2 데스크톱 · 에이전트 (`dfa57a3b`)
+### 4.2 Desktop · Agent (`dfa57a3b`)
 
-공통 크롬 + `서하` 탭 활성. 가운데는 대화 목록과 컴포저로 나뉩니다.
+Common chrome + `서하` tab active. The center is divided into the message list and the composer.
 
-**대화 목록**: `max-width: 760px`, 가운데 정렬, `padding: 24px`, 간격 16, 세로 스크롤.
+**Message list**: `max-width: 760px`, centered, `padding: 24px`, gap 16, vertical scroll.
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 사용자 말풍선 | 오른쪽 정렬, 최대 75%, `padding: 10px 14px`, r12, 바탕 `var(--active)`. 문구 `Summarize the 0.3.1 release notes and list the plans that landed in main` |
-| 답변 아바타 | 24×24 r6, 바탕 `var(--amberbg)`, 글자 `accent` 11/700 `C`(엔진 표식. 팀원 아바타가 아님, 7.2절 Q6) |
-| 답변 본문 | 간격 8, 줄 높이 1.6, `var(--text2)` |
-| 답변 1 | `Summarized from tag v0.3.1 (e3fa6b8d). Four crates and nine plans are in main.` |
-| 도구 카드 | 테두리 `var(--line2)`, r8, `padding: 10px 12px`, 간격 10, 바탕 `var(--surface)`. `Tool`(mono 11 `var(--muted)`) → `git log v0.3.0..v0.3.1`(mono 12) → 오른쪽 `Done`(11px `var(--green)`) |
-| 답변 2 | `Items still needing hands-on checks are filed as KRL-41 and KRL-44 on the right.` |
+| User bubble | Right aligned, at most 75%, `padding: 10px 14px`, r12, background `var(--active)`. Text `Summarize the 0.3.1 release notes and list the plans that landed in main` |
+| Answer avatar | 24×24 r6, background `var(--amberbg)`, text `accent` 11/700 `C` (the engine mark, not the member avatar; Q6 in section 7.2) |
+| Answer body | Gap 8, line height 1.6, `var(--text2)` |
+| Answer 1 | `Summarized from tag v0.3.1 (e3fa6b8d). Four crates and nine plans are in main.` |
+| Tool card | Border `var(--line2)`, r8, `padding: 10px 12px`, gap 10, background `var(--surface)`. `Tool` (mono 11 `var(--muted)`) → `git log v0.3.0..v0.3.1` (mono 12) → `Done` on the right (11px `var(--green)`) |
+| Answer 2 | `Items still needing hands-on checks are filed as KRL-41 and KRL-44 on the right.` |
 
-**컴포저**: 바깥 `padding: 12px 24px 20px`, `max-width: 760px`. 상자는 테두리 `var(--line2)`, r18, `padding: 12px 10px 10px 16px`, 바탕 `var(--surface)`, 그림자 `0 1px 0 rgba(0,0,0,.08)`, 세로 간격 8.
+**Composer**: outside `padding: 12px 24px 20px`, `max-width: 760px`. The box has border `var(--line2)`, r18, `padding: 12px 10px 10px 16px`, background `var(--surface)`, shadow `0 1px 0 rgba(0,0,0,.08)`, vertical gap 8.
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 입력란 | textarea 2줄, 14px, 줄 높이 1.5, 테두리·바탕 없음. 플레이스홀더 `Ask 서하 anything, @ or /` |
-| 도구 줄 | 간격 2 |
-| 첨부 | 36×36 r10, + 18 `var(--text4)`, `aria-label="Attach files · images"` |
-| 권한 | 36×36 r10, 방패 17 `var(--text4)`, `title="Permissions · ask before edits"` |
-| (빈 공간) | `flex: 1` |
-| 모델 버튼 | h36, `padding: 0 10px`, r10, 간격 6, 13px: 표식 16×16 r4(9.5/700 `C`, `var(--tagamber)`/`var(--engc)`) → `Opus 5.5`(600) → `Medium`(`var(--muted)`) → ⌄ 12 |
-| 컨텍스트 링 | 36×36 칸에 20px 링, 38%. `title="38% of context used"` |
-| 음성 | 36×36 r10, 마이크 17 `var(--muted)` |
-| 정지 | 36×36 원, `margin-left: 4px`, 바탕 `var(--hover)`, 테두리 `var(--line3)`, ■ 12 `var(--text)`. `aria-label="Stop 서하"`, `title="Stop work"` |
+| Input | textarea with 2 lines, 14px, line height 1.5, no border or background. Placeholder `Ask 서하 anything, @ or /` |
+| Tool row | Gap 2 |
+| Attach | 36×36 r10, + 18 `var(--text4)`, `aria-label="Attach files · images"` |
+| Permissions | 36×36 r10, shield 17 `var(--text4)`, `title="Permissions · ask before edits"` |
+| (Empty space) | `flex: 1` |
+| Model button | h36, `padding: 0 10px`, r10, gap 6, 13px: mark 16×16 r4 (9.5/700 `C`, `var(--tagamber)`/`var(--engc)`) → `Opus 5.5` (600) → `Medium` (`var(--muted)`) → ⌄ 12 |
+| Context ring | 20px ring in a 36×36 cell, 38%. `title="38% of context used"` |
+| Voice | 36×36 r10, microphone 17 `var(--muted)` |
+| Stop | 36×36 circle, `margin-left: 4px`, background `var(--hover)`, border `var(--line3)`, ■ 12 `var(--text)`. `aria-label="Stop 서하"`, `title="Stop work"` |
 
-화면상 컴포저 상자는 x 324–1035, y 740–848입니다.
+On screen the composer box is at x 324–1035, y 740–848.
 
-### 4.3 데스크톱 · 브라우저 (`e592074b`)
+### 4.3 Desktop · Browser (`e592074b`)
 
-공통 크롬 + `localhost:5173` 탭 활성. 가운데는 `padding: 12px`입니다.
+Common chrome + `localhost:5173` tab active. The center has `padding: 12px`.
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 주소 줄 | `padding: 6px 10px`, 테두리 `var(--line2)`, r8, 바탕 `var(--surface)`, 간격 8. `←`(Back) `↻`(Reload) `var(--muted)` → 주소 `http://localhost:5173/wiki`(mono 12 `var(--text4)`) |
-| 페이지 영역 | `margin-top: 10px`, r8, 바탕 `#F4F4F2`, 글자 `#1B1C1F`, `padding: 32px`, 간격 12, 남은 높이를 채움 |
-| 페이지 제목 | `krill wiki` 22/600 |
-| 페이지 본문 | `Preview apps, docs and PRs in a browser tab while agents drive it with browser use.`(`#55595F`) |
-| 자리표시 블록 | h120, r8, `#E4E4E0` |
+| Address row | `padding: 6px 10px`, border `var(--line2)`, r8, background `var(--surface)`, gap 8. `←` (Back) `↻` (Reload) `var(--muted)` → address `http://localhost:5173/wiki` (mono 12 `var(--text4)`) |
+| Page area | `margin-top: 10px`, r8, background `#F4F4F2`, text `#1B1C1F`, `padding: 32px`, gap 12, fills the remaining height |
+| Page title | `krill wiki` 22/600 |
+| Page body | `Preview apps, docs and PRs in a browser tab while agents drive it with browser use.` (`#55595F`) |
+| Placeholder block | h120, r8, `#E4E4E0` |
 
-목업의 페이지 영역은 실제 웹 페이지 자리를 보여 주는 예시입니다. 페이지 영역 색은 라이트 모드에서도 바뀌지 않습니다.
+The page area of the mockup is an example that shows where the real web page goes. Its colors do not change in light mode either.
 
-### 4.4 데스크톱 · Git 패널 (`ec1dd073`)
+### 4.4 Desktop · Git panel (`ec1dd073`)
 
-공통 크롬 + 가운데 터미널 + 오른쪽 **Git** 탭. 패널 본문은 `padding: 10px 12px`, 세로 간격 8이고, 패널 높이(820)를 넘으면 세로 스크롤합니다(화면 아래쪽 Commit 버튼 줄이 잘려 보이는 것은 스크롤 위치 때문입니다).
+Common chrome + terminal in the center + the **Git** tab on the right. The panel body has `padding: 10px 12px` and a vertical gap of 8, and scrolls vertically past the panel height (820). (The Commit button row at the bottom of the screen looks cut off because of the scroll position.)
 
-**① 브랜치·Pull·Push 줄**(간격 8)
+**① Branch, Pull and Push row** (gap 8)
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 브랜치 버튼 | `flex: 1`, h28, `padding: 0 8px`, r6, 테두리 `var(--line2)`, 간격 6, 12px. 브랜치 아이콘 13 `var(--green)` → `docs/release-0.3.1-result`(mono, 말줄임) → ⌄ 10. `title="Check out branch"` |
-| Pull | h28, `padding: 0 10px`, r6, 테두리, 12px `var(--text3)`, `↓ Pull 0` |
-| Push | h28, `padding: 0 10px`, r6, 바탕 `accent`, 글자 `#1A1408` 600 12px, `↑ Push 1` |
+| Branch button | `flex: 1`, h28, `padding: 0 8px`, r6, border `var(--line2)`, gap 6, 12px. Branch icon 13 `var(--green)` → `docs/release-0.3.1-result` (mono, ellipsis) → ⌄ 10. `title="Check out branch"` |
+| Pull | h28, `padding: 0 10px`, r6, border, 12px `var(--text3)`, `↓ Pull 0` |
+| Push | h28, `padding: 0 10px`, r6, background `accent`, text `#1A1408` 600 12px, `↑ Push 1` |
 
-브랜치 메뉴(목업 화면에는 열린 상태가 없음): 버튼 아래 `top: 32px`, 좌우 꽉 채움, z 25, 공통 팝오버 틀(그림자 .35). 머리 `Check out branch`. 항목 h30, `padding: 0 8px`, 간격 8, 12px: 현재 표시 `✓`(폭 12 `var(--green)`) → 이름(mono 말줄임) → 메타(11px `var(--muted)`). 구분선 뒤 `+ New branch`(`padding-left: 28px`, `var(--text3)`).
+Branch menu (not open on any mockup screen): `top: 32px` below the button, full width, z 25, common popover frame (shadow .35). Header `Check out branch`. Items h30, `padding: 0 8px`, gap 8, 12px: current mark `✓` (width 12 `var(--green)`) → name (mono, ellipsis) → meta (11px `var(--muted)`). After a divider, `+ New branch` (`padding-left: 28px`, `var(--text3)`).
 
-| 브랜치 | 메타 |
+| Branch | Meta |
 |---|---|
 | `docs/release-0.3.1-result` ✓ | `Local · ↑1` |
 | `main` | `Local` |
@@ -691,299 +691,299 @@ Plans in main:                                ← margin-top 8, 글자 accent
 | `chore/release-0.3.1` | `merged` |
 | `origin/feat/desktop-tabs` | `Remote` |
 
-**② 동작 칩 줄**: 줄바꿈 허용, 간격 4. 칩은 h26, `padding: 0 8px`, r6, 테두리 `var(--line2)`, 11.5px `var(--text3)`. `Fetch` `Stash` `Pop stash` `Merge…` `Rebase…`. 누르면 아래에 `✓ {결과}`(11.5px `var(--green)`) 한 줄이 나타납니다(예: `Fetched from origin · no new commits`).
+**② Action chip row**: wrapping allowed, gap 4. Chips are h26, `padding: 0 8px`, r6, border `var(--line2)`, 11.5px `var(--text3)`. `Fetch` `Stash` `Pop stash` `Merge…` `Rebase…`. Pressing one shows a single line `✓ {result}` (11.5px `var(--green)`) below (for example `Fetched from origin · no new commits`).
 
-**③ 커밋 그래프 머리**: `Commit graph`(12/600) + `All branches ▾`(mono 11 `var(--muted)`).
+**③ Commit graph header**: `Commit graph` (12/600) + `All branches ▾` (mono 11 `var(--muted)`).
 
-**④ 커밋 그래프**: 왼쪽 SVG 56×320 + 오른쪽 커밋 행(간격 4).
+**④ Commit graph**: 56×320 SVG on the left + commit rows on the right (gap 4).
 
-- 레인 x 좌표와 색: 8 = `#8FB4FF`(main), 21 = `#7FD1A0`(현재 브랜치), 34 = `#C9A2F2`, 47 = `#E8B86B`. 선 굵기 2.
-- 행 간격 32px, 첫 점 y=16.
-- 점: 보통 커밋은 r4 채움. 현재 브랜치 끝(y16)은 r4.5 고리(채움 `var(--panel)`). main 위 두 커밋(y80·112)은 r5.5 고리 + r2.5 가운데 점.
-- 커밋 행: h32, `padding: 0 6px`, r6, 세로 간격 2. 메시지 12px 말줄임(첫 행 `var(--text)`, 나머지 `var(--text3)`). 메타 10.5px `var(--muted)`: 해시(mono) → ref 칩 → 오른쪽 시간.
-- 선택 행 바탕은 `var(--active)`입니다. 기본 선택은 5번째(`f4ba8ff`). 다시 누르면 선택이 풀립니다.
+- Lane x coordinates and colors: 8 = `#8FB4FF` (main), 21 = `#7FD1A0` (current branch), 34 = `#C9A2F2`, 47 = `#E8B86B`. Line width 2.
+- Row spacing 32px, first dot at y=16.
+- Dots: a normal commit is a filled r4. The tip of the current branch (y16) is an r4.5 ring (filled with `var(--panel)`). Two commits on main (y80, 112) are an r5.5 ring + an r2.5 center dot.
+- Commit row: h32, `padding: 0 6px`, r6, vertical gap 2. Message 12px with ellipsis (first row `var(--text)`, the rest `var(--text3)`). Meta 10.5px `var(--muted)`: hash (mono) → ref chips → time on the right.
+- The selected row has background `var(--active)`. The default selection is the 5th (`f4ba8ff`). Pressing it again clears the selection.
 
-| # | 해시 | 메시지 | ref | 시간 |
+| # | Hash | Message | ref | Time |
 |---|---|---|---|---|
-| 1 | a1b2c3d | docs(krill): tidy release notes table | head `HEAD → release-0.3.1-result`(초록), `Not pushed` | now |
-| 2 | 4d8675b | docs(krill): record 0.3.1 release and Mac mini install results | remote `☁ origin/release-0.3.1-result` | 12 min |
-| 3 | 83fb63d | Merge PR #50 feat/krill-desktop-workspace | local `main`(파랑), remote `☁ origin/main` | 1 hour |
+| 1 | a1b2c3d | docs(krill): tidy release notes table | head `HEAD → release-0.3.1-result` (green), `Not pushed` | now |
+| 2 | 4d8675b | docs(krill): record 0.3.1 release and remote Mac install results | remote `☁ origin/release-0.3.1-result` | 12 min |
+| 3 | 83fb63d | Merge PR #50 feat/krill-desktop-workspace | local `main` (blue), remote `☁ origin/main` | 1 hour |
 | 4 | e3fa6b8 | Merge PR #49 chore/release-0.3.1 | tag `⌂ v0.3.1` | 2 hours |
-| 5 | f4ba8ff | test(desktop): use Windows absolute paths in space path test | local `feat/krill-desktop-workspace`(보라) | 2 hours |
+| 5 | f4ba8ff | test(desktop): use Windows absolute paths in space path test | local `feat/krill-desktop-workspace` (purple) | 2 hours |
 | 6 | 7f8ec9a | fix(release): use non-Spectre MSVC runtime | local `chore/release-0.3.1`(`#E8B86B`) | 3 hours |
 | 7 | 051488c | fix(release): remove duplicate windows-app job | | 3 hours |
 | 8 | c1d5356 | fix(release): find MSVC runtime DLLs recursively | | 4 hours |
 | 9 | 2c705e2 | fix(desktop): rename input selects the full name | | 5 hours |
 | 10 | 4e06a30 | docs(krill): record desktop 3a final review fixes | | Yesterday |
 
-ref 칩 공통: mono, `padding: 0 5px`, r4, 줄 높이 15, 테두리 1px, 최대 폭 150 말줄임.
+Common to ref chips: mono, `padding: 0 5px`, r4, line height 15, 1px border, ellipsis at a maximum width of 150.
 
-| 종류 | 배경 | 글자 | 테두리 | 접두 |
+| Kind | Background | Text | Border | Prefix |
 |---|---|---|---|---|
-| head | 레인 색 | `var(--bg)` | 레인 색 | 없음 |
-| local | 투명 | 레인 색 | 레인 색 | 없음 |
+| head | Lane color | `var(--bg)` | Lane color | None |
+| local | Transparent | Lane color | Lane color | None |
 | remote | `var(--hover)` | `var(--text4)` | `var(--line3)` | `☁ ` |
 | tag | `var(--tagamber)` | `#E8B86B` | `var(--amberline)` | `⌂ ` |
-| unpushed | 투명 | `var(--redtext)` | `var(--redline)` | 문구 `Not pushed` |
+| unpushed | Transparent | `var(--redtext)` | `var(--redline)` | Text `Not pushed` |
 
-head·local 칩의 레인 색은 `var(--blue)`, `var(--green)`, `var(--purple)`, `#E8B86B` 순이고, SVG 선은 하드코딩 hex입니다. 라이트 모드에서는 칩과 선의 색이 서로 달라집니다(7.2절 Q11).
+The lane colors of head and local chips are `var(--blue)`, `var(--green)`, `var(--purple)` and `#E8B86B` in that order, and the SVG lines are hard-coded hex values. In light mode the colors of the chips and lines differ (Q11 in section 7.2).
 
-**⑤ 선택 커밋 카드**: r8, 테두리 `var(--line2)`, 바탕 `var(--surface)`, `padding: 8px`, 간격 8.
+**⑤ Selected commit card**: r8, border `var(--line2)`, background `var(--surface)`, `padding: 8px`, gap 8.
 
-- 1행(11.5px): 해시(mono `var(--hash)`) + 메시지(`var(--text3)`, 말줄임). 선택이 없으면 `Click a commit to check out, cherry-pick or rebase`.
-- 동작 칩(h26, `padding: 0 8px`, r6, 11.5px, 테두리 `var(--line2)`, 글자 `var(--text3)`):
+- Line 1 (11.5px): hash (mono `var(--hash)`) + message (`var(--text3)`, ellipsis). Without a selection, `Click a commit to check out, cherry-pick or rebase`.
+- Action chips (h26, `padding: 0 8px`, r6, 11.5px, border `var(--line2)`, text `var(--text3)`):
 
-| 칩 | 툴팁 |
+| Chip | Tooltip |
 |---|---|
 | `Check out` | Check out this commit (detached HEAD) |
-| `Cherry-pick` | Bring this commit onto {브랜치 끝 이름} |
+| `Cherry-pick` | Bring this commit onto {name of the branch tip} |
 | `Rebase here` | Rebase this branch onto this commit |
 | `Revert` | Create revert commit |
 | `Create branch` | New branch from this commit |
 | `Tag` | Add tag |
-| `Reset…` | soft · mixed · hard(위험 색) |
+| `Reset…` | soft · mixed · hard (danger color) |
 
-**⑥ 변경·커밋 영역**
+**⑥ Changes and commit area**
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 요약 줄 | 11px `var(--muted)`: `2 changes · 2 staged` + 오른쪽 `Unstage all` |
-| 파일 행 | mono 12, h22, 간격 6: 체크박스(체크됨) → 상태 글자 → 경로. `M docs/release/0.3.1.md`(M `var(--hash)`), `A docs/install/mac-mini.md`(A `var(--green)`) |
-| 라벨 | `Commit message` 11px `var(--muted)` |
-| 커밋 메시지 | input h30, `padding: 0 10px`, r6, 테두리 `var(--line2)`, 바탕 `var(--bg)`, 12px. 값 `docs(krill): record 0.3.1 release and Mac mini install results` |
-| 설명 | textarea 2줄, `padding: 6px 10px`, r6, 12px, 줄 높이 1.5, 세로 크기 조절. 플레이스홀더 `Description (optional)` |
-| Amend | 체크박스 + `Amend last commit`(11.5px `var(--text4)`) |
-| 버튼 줄(간격 6) | `Commit`(flex 1, h30, 주 버튼 12/600) · `Commit & push`(h30, `padding: 0 10px`, 테두리) · `Create PR`(h30, `padding: 0 12px`, 테두리) |
+| Summary row | 11px `var(--muted)`: `2 changes · 2 staged` + `Unstage all` on the right |
+| File row | mono 12, h22, gap 6: checkbox (checked) → status letter → path. `M docs/release/0.3.1.md` (M `var(--hash)`), `A docs/install/remote-mac.md` (A `var(--green)`) |
+| Label | `Commit message` 11px `var(--muted)` |
+| Commit message | input h30, `padding: 0 10px`, r6, border `var(--line2)`, background `var(--bg)`, 12px. Value `docs(krill): record 0.3.1 release and remote Mac install results` |
+| Description | textarea with 2 lines, `padding: 6px 10px`, r6, 12px, line height 1.5, vertically resizable. Placeholder `Description (optional)` |
+| Amend | Checkbox + `Amend last commit` (11.5px `var(--text4)`) |
+| Button row (gap 6) | `Commit` (flex 1, h30, primary button 12/600) · `Commit & push` (h30, `padding: 0 10px`, border) · `Create PR` (h30, `padding: 0 12px`, border) |
 
-> 렌더링에서 오른쪽 탭 행이 좁아 `Git` 배지 `2 · ↑1`이 두 줄로 감기고, 브랜치 이름 `release-0.3.1-resul…`이 패널 밖으로 넘칩니다(7.2절 Q3).
+> In the rendering, the tab row on the right is narrow, so the `Git` badge `2 · ↑1` wraps to two lines and the branch name `release-0.3.1-resul…` overflows the panel (Q3 in section 7.2).
 
-### 4.5 데스크톱 · + 새 탭 메뉴 (`cf1d2519`)
+### 4.5 Desktop · + New tab menu (`cf1d2519`)
 
-공통 크롬(터미널 탭 활성) + `+` 버튼 아래 메뉴가 열린 상태입니다. `+` 버튼 바탕은 `var(--line)`입니다.
+Common chrome (terminal tab active) with the menu open below the `+` button. The background of the `+` button is `var(--line)`.
 
-- 위치: `+` 버튼 기준 `top: 38px; left: 6px`, z 20, 폭 280, 공통 팝오버 틀, 그림자 `0 12px 32px rgba(0,0,0,.5)`.
-- 머리: `.lbl`, `padding: 8px 10px 4px`(대문자로 표시: OPEN NEW 등).
-- 항목: h34, `padding: 0 10px`, 간격 10, 13px `var(--text)`. 아이콘 칸 폭 18(가운데 정렬) → 이름(말줄임) → 오른쪽 힌트(mono 11 `var(--muted)`).
+- Position: `top: 38px; left: 6px` from the `+` button, z 20, width 280, common popover frame, shadow `0 12px 32px rgba(0,0,0,.5)`.
+- Header: `.lbl`, `padding: 8px 10px 4px` (shown in capitals: OPEN NEW and so on).
+- Items: h34, `padding: 0 10px`, gap 10, 13px `var(--text)`. Icon cell of width 18 (centered) → name (ellipsis) → hint on the right (mono 11 `var(--muted)`).
 
-| 묶음 | 항목 | 아이콘 | 힌트 | 고르면 |
+| Group | Item | Icon | Hint | When chosen |
 |---|---|---|---|---|
-| `Open new` | `Terminal` | 터미널 16(`var(--text4)`) | `` ⌃` `` | 터미널 탭 `zsh · st` 추가 |
-| | `Browser` | 지구 16 | `⌘⇧B` | 브라우저 탭 `New tab` 추가 |
-| (구분선) | | | | |
-| `Start agent` | `Claude Code` | 엔진 표식 18×18 r5(10/700) `C` | | 에이전트 탭 `claude`(work 점) |
+| `Open new` | `Terminal` | Terminal 16 (`var(--text4)`) | `` ⌃` `` | Adds a terminal tab `zsh · st` |
+| | `Browser` | Globe 16 | `⌘⇧B` | Adds a browser tab `New tab` |
+| (Divider) | | | | |
+| `Start agent` | `Claude Code` | Engine mark 18×18 r5 (10/700) `C` | | Agent tab `claude` (work dot) |
 | | `Codex` | `X` | | `codex` |
 | | `Gemini CLI` | `G` | | `gemini` |
-| (구분선) | | | | |
-| `Attach to a running agent` | `지안 · Docs` | 8px 점 `#F2685E` | `Needs you` | 에이전트 탭 `지안`(need 점) |
-| | `민재 · Platform` | 8px 점 `accent` | `In progress` | 에이전트 탭 `민재`(work 점) |
+| (Divider) | | | | |
+| `Attach to a running agent` | `지안 · Docs` | 8px dot `#F2685E` | `Needs you` | Agent tab `지안` (need dot) |
+| | `민재 · Platform` | 8px dot `accent` | `In progress` | Agent tab `민재` (work dot) |
 
-새 탭은 끝에 붙고 바로 활성이 되며, 메뉴는 닫힙니다.
+A new tab is added at the end and becomes active right away, and the menu closes.
 
-### 4.6 데스크톱 · 팀원(봇) 설정 (`124a1d0a`)
+### 4.6 Desktop · Member (bot) settings (`124a1d0a`)
 
-공통 크롬 위에 팀원 설정 대화상자가 뜹니다(공통 대화상자 틀, 최대 폭 540).
+The member settings dialog appears over the common chrome (common dialog frame, maximum width 540).
 
-- 제목: `서하 · Member settings`. 새 팀원이면 `New member`.
-- 본문: `padding: 18px 20px`, 세로 간격 16.
+- Title: `서하 · Member settings`. For a new member, `New member`.
+- Body: `padding: 18px 20px`, vertical gap 16.
 
-**① 이름 줄**(간격 12, 아래 정렬)
+**① Name row** (gap 12, bottom aligned)
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 아바타 | 52 원, 팀원색, 20/600(새 팀원이면 `?`, 바탕 `var(--muted2)`) |
-| Name | 라벨 12/600 `var(--text3)`. input h38, `padding: 0 12px`, r8, 테두리 `var(--line2)`, 바탕 `var(--bg)`, 14px. 플레이스홀더 `e.g. 서하` |
-| Teams | 폭 150. 라벨 `Teams`. select h38: `Release`, `Platform`, `Docs`, `+ New team` |
+| Avatar | 52 circle, member color, 20/600 (`?` with background `var(--muted2)` for a new member) |
+| Name | Label 12/600 `var(--text3)`. input h38, `padding: 0 12px`, r8, border `var(--line2)`, background `var(--bg)`, 14px. Placeholder `e.g. 서하` |
+| Teams | Width 150. Label `Teams`. select h38: `Release`, `Platform`, `Docs`, `+ New team` |
 
-**② Personality · working style**: 라벨 12/600 `var(--text3)`. 상자는 `padding: 12px`, r10, 테두리 `var(--line)`, 바탕 `var(--bg)`, 간격 10.
+**② Personality · working style**: label 12/600 `var(--text3)`. The box has `padding: 12px`, r10, border `var(--line)`, background `var(--bg)`, gap 10.
 
-- 3열 격자(간격 10). 각 칸: 라벨 11px `var(--muted)` + 세그먼트(`padding: 2px`, r8, 바탕 `var(--surface)`, 테두리 `var(--line2)`). 세그먼트 버튼은 `flex: 1`, h26, r6, 12px. 선택은 바탕 `var(--active)`, 글자 `var(--text)` 600, 비선택은 `var(--text4)`.
+- 3-column grid (gap 10). Each cell: label 11px `var(--muted)` + segments (`padding: 2px`, r8, background `var(--surface)`, border `var(--line2)`). Segment buttons are `flex: 1`, h26, r6, 12px. Selected has background `var(--active)` and text `var(--text)` 600, unselected `var(--text4)`.
 
-| 라벨 | 선택 | 비선택 |
+| Label | Selected | Unselected |
 |---|---|---|
 | `Tone` | `Polite` | `Casual` |
 | `Reporting` | `Brief` | `Detailed` |
 | `When stuck` | `Ask first` | `Autonomous` |
 
-- `Work style` 슬라이더: `Careful` ─ range(0–100, 값 35, `accent-color: accent`) ─ `Bold refactors`. 12px `var(--text4)`.
-- `Traits` 칩(h28, `padding: 0 12px`, r999, 12.5px, 간격 6, 줄바꿈 허용):
+- `Work style` slider: `Careful` ─ range (0–100, value 35, `accent-color: accent`) ─ `Bold refactors`. 12px `var(--text4)`.
+- `Traits` chips (h28, `padding: 0 12px`, r999, 12.5px, gap 6, wrapping allowed):
 
-| 칩 | 상태 | 모양 |
+| Chip | State | Look |
 |---|---|---|
-| `Thorough` | 켜짐 | 테두리 1px `accent`, 바탕 `var(--active)` |
-| `Test first` | 켜짐 | 같음 |
-| `Keeps docs updated` | 꺼짐 | 테두리 `var(--line2)`, 글자 `var(--text4)` |
-| `Small commits` | 꺼짐 | 같음 |
-| `+ Add custom` | 추가 | 점선 `var(--line2)`, 글자 `var(--muted)` |
+| `Thorough` | On | 1px border `accent`, background `var(--active)` |
+| `Test first` | On | Same |
+| `Keeps docs updated` | Off | Border `var(--line2)`, text `var(--text4)` |
+| `Small commits` | Off | Same |
+| `+ Add custom` | Add | Dashed `var(--line2)`, text `var(--muted)` |
 
-**③ Agent engine**: 선택 버튼 h44, `padding: 0 12px 0 8px`, r8, 테두리 `var(--line2)`, 바탕 `var(--bg)`, 간격 10. 표식 28×28 r7(13/700) → `Claude Code`(13/600) → `Anthropic`(12px `var(--muted)`) → 오른쪽 `claude-opus`(mono 11 `var(--muted)`) → ⌄ 12.
+**③ Agent engine**: picker button h44, `padding: 0 12px 0 8px`, r8, border `var(--line2)`, background `var(--bg)`, gap 10. Mark 28×28 r7 (13/700) → `Claude Code` (13/600) → `Anthropic` (12px `var(--muted)`) → `claude-opus` on the right (mono 11 `var(--muted)`) → ⌄ 12.
 
-펼친 목록(목업 화면에는 없음): `top: 48px`, 좌우 꽉, 최대 높이 260, 공통 팝오버(그림자 .35), `role="listbox"`. 항목 h40, `padding: 0 8px`, 간격 10: 표식 22×22 r6(11/700) → 이름 13/600 → 보조 12px → 모델 mono 11 → `✓`(폭 14 `var(--green)`). 선택 항목 바탕 `var(--active)`. 구분선 뒤 `+ Connect another engine`(h34, `padding-left: 40px`, 12.5px `var(--text3)`) → 설정 Connected AI.
+Expanded list (not on any mockup screen): `top: 48px`, full width, maximum height 260, common popover (shadow .35), `role="listbox"`. Items h40, `padding: 0 8px`, gap 10: mark 22×22 r6 (11/700) → name 13/600 → secondary 12px → model mono 11 → `✓` (width 14 `var(--green)`). The selected item has background `var(--active)`. After a divider, `+ Connect another engine` (h34, `padding-left: 40px`, 12.5px `var(--text3)`) → Connected AI in settings.
 
-**④ Instructions**: 라벨 옆 오른쪽에 `Auto-write` 버튼(h26, `padding: 0 10px`, r6, 테두리, 간격 6, 12px `var(--text3)`, 마술봉 13, `title="Draft instructions from name, team, role and personality"`). 한 번 쓰면 문구가 `Rewrite`로 바뀝니다. textarea 5줄, `padding: 10px 12px`, r8, 13px, 줄 높이 1.5, 세로 크기 조절.
+**④ Instructions**: to the right of the label is an `Auto-write` button (h26, `padding: 0 10px`, r6, border, gap 6, 12px `var(--text3)`, magic wand 13, `title="Draft instructions from name, team, role and personality"`). After one use its text becomes `Rewrite`. textarea with 5 lines, `padding: 10px 12px`, r8, 13px, line height 1.5, vertically resizable.
 
-- 기본 값: `You are 서하 on Release. Write release notes in docs/release and turn anything that needs hands-on checks into tickets.`
-- `Auto-write` 결과 틀:
+- Default value: `You are 서하 on Release. Write release notes in docs/release and turn anything that needs hands-on checks into tickets.`
+- Template of the `Auto-write` result:
 
 ```
-You are {이름}, the {역할} on {팀}.
-- {역할별 의무}
+You are {name}, the {role} on {team}.
+- {duty for the role}
 - Check carefully and keep reports short.
 - If you get stuck or go out of scope, stop and ask first.
 - When done, write the result and what is left on the ticket.
 ```
 
-역할별 의무 문구(원문): Release manager `Write release notes in docs/release and keep tags and changelogs aligned with main.` / Build engineer `When build or CI breaks, find the cause first and note repro steps in the fix commit.` / QA `List hands-on checks for each change and file tickets for anything unverified.` / Backend developer `Respect crate boundaries; when a public API changes, update tests and docs too.` / Windows engineer `Suspect Windows path and runtime differences first, and ask for permission when a hands-on check is needed.` / Docs reviewer `Find duplicates and forks in the wiki and docs, and ask before deciding how to merge them.` / 그 밖 `Stay within the ticket scope and record results on the ticket when done.`
+Duty texts per role (original): Release manager `Write release notes in docs/release and keep tags and changelogs aligned with main.` / Build engineer `When build or CI breaks, find the cause first and note repro steps in the fix commit.` / QA `List hands-on checks for each change and file tickets for anything unverified.` / Backend developer `Respect crate boundaries; when a public API changes, update tests and docs too.` / Windows engineer `Suspect Windows path and runtime differences first, and ask for permission when a hands-on check is needed.` / Docs reviewer `Find duplicates and forks in the wiki and docs, and ask before deciding how to merge them.` / others `Stay within the ticket scope and record results on the ticket when done.`
 
-**⑤ 바닥**: 왼쪽 `Edit workflow`(h36, `padding: 0 12px`, r8, 테두리, 간격 6, 13px, 워크플로우 아이콘 14, `margin-right: auto`) → 이 팀원의 에이전트 워크플로우로 이동. 오른쪽 `Cancel`(h36, `padding: 0 16px`) · `Save`(h36, `padding: 0 18px`, 주 버튼).
+**⑤ Footer**: on the left `Edit workflow` (h36, `padding: 0 12px`, r8, border, gap 6, 13px, workflow icon 14, `margin-right: auto`) → goes to this member's agent workflow. On the right `Cancel` (h36, `padding: 0 16px`) · `Save` (h36, `padding: 0 18px`, primary button).
 
-> 데이터에는 역할(`Release manager` 등)이 있고 역할 칩 목록도 계산되지만, 대화상자에는 역할 입력이 없습니다(7.2절 Q8).
+> The data has roles (`Release manager` and so on) and a list of role chips is computed too, but the dialog has no role input (Q8 in section 7.2).
 
-### 4.7 데스크톱 · 칸반 보드 (`444687ac`)
+### 4.7 Desktop · Kanban board (`444687ac`)
 
-공통 크롬 위에 칸반 대화상자(최대 1180×780, 가림막 패딩 32, 바탕 `var(--panel)`, `overflow: hidden`)가 뜹니다. 오른쪽 패널 Tickets의 칸반 버튼으로 엽니다.
+The kanban dialog (at most 1180×780, scrim padding 32, background `var(--panel)`, `overflow: hidden`) appears over the common chrome. It opens with the kanban button of Tickets in the right panel.
 
-**머리**(`padding: 14px 20px`, 간격 10, 아래 경계선): `Ticket board`(16/600) → 세로 구분선(1×18 `var(--line2)`, `margin: 0 4px`) → 필터 알약(h28, `padding: 0 10px`, r999, 12px): `All`(바탕 `var(--active)`), `Needs you`(테두리 `var(--line2)`, 글자 `var(--text4)`) → 빈 공간 → 새 티켓(32×32 r8 테두리, + 15) → 닫기(32×32, × 14 `var(--muted)`).
+**Header** (`padding: 14px 20px`, gap 10, bottom border): `Ticket board` (16/600) → vertical divider (1×18 `var(--line2)`, `margin: 0 4px`) → filter pills (h28, `padding: 0 10px`, r999, 12px): `All` (background `var(--active)`), `Needs you` (border `var(--line2)`, text `var(--text4)`) → empty space → new ticket (32×32 r8 border, + 15) → close (32×32, × 14 `var(--muted)`).
 
-**열 격자**: `grid-template-columns: repeat(4, minmax(240px, 1fr))`, 간격 14, `padding: 16px 20px`, 넘치면 스크롤.
+**Column grid**: `grid-template-columns: repeat(4, minmax(240px, 1fr))`, gap 14, `padding: 16px 20px`, scrolls on overflow.
 
-| 열 | 점 색 | 개수 |
+| Column | Dot color | Count |
 |---|---|---|
 | `To do` | `var(--muted2)` | 3 |
 | `In progress` | `accent` | 3 |
 | `Review` | `var(--purple)` | 1 |
 | `Done` | `var(--blue)` | 2 |
 
-- 열: `padding: 10px`, r12, 바탕 `var(--bg)`, 테두리 `var(--line)`, 세로 간격 8. 머리는 `padding: 2px 4px 4px`, 간격 8: 8px 점 → 이름 13/600 → 개수 12px `var(--muted)`.
-- 카드: `padding: 12px`, r10, 바탕 `var(--surface)`, 테두리 `var(--line)`, 간격 10.
-  - 제목 13px, 줄 높이 1.45.
-  - 메타 11px `var(--muted)`, 간격 6: 키(mono) → 추가 문구(`var(--redtext)`: `Needs you` 또는 `PR #52`).
-  - 바닥: `padding-top: 8px`, 위 경계선 `var(--line)`, 12px `var(--text4)`, 간격 6: 엔진 표식 18×18 r5(10/700) → 담당 이름. 미배정은 표식 `–`(`var(--taggray)`/`var(--muted)`) + `Unassigned`.
-- 열 끝 `+ Add card`(h32, r8, 점선, 12px `var(--muted)`).
+- Column: `padding: 10px`, r12, background `var(--bg)`, border `var(--line)`, vertical gap 8. The header has `padding: 2px 4px 4px`, gap 8: 8px dot → name 13/600 → count 12px `var(--muted)`.
+- Card: `padding: 12px`, r10, background `var(--surface)`, border `var(--line)`, gap 10.
+  - Title 13px, line height 1.45.
+  - Meta 11px `var(--muted)`, gap 6: key (mono) → extra text (`var(--redtext)`: `Needs you` or `PR #52`).
+  - Footer: `padding-top: 8px`, top border `var(--line)`, 12px `var(--text4)`, gap 6: engine mark 18×18 r5 (10/700) → assignee name. Unassigned has the mark `–` (`var(--taggray)`/`var(--muted)`) + `Unassigned`.
+- `+ Add card` at the end of a column (h32, r8, dashed, 12px `var(--muted)`).
 
-카드 순서는 2.3절 티켓 표의 칸반 열 순서와 같습니다. 데스크톱 칸반 카드에는 태그 알약이 없습니다(모바일 칸반에는 있음, 5.10절).
+The card order is the same as the kanban column order of the ticket table in section 2.3. Desktop kanban cards have no tag pill (the mobile kanban does, section 5.10).
 
-### 4.8 데스크톱 · 라이트 모드 (`7416a9cc`)
+### 4.8 Desktop · Light mode (`7416a9cc`)
 
-배치는 4.1절과 같고 루트에 `.light`만 붙습니다. 달라지는 점은 6.2절에 모았습니다.
+The layout is the same as in section 4.1, with only `.light` added to the root. The differences are collected in section 6.2.
 
-### 4.9 데스크톱 · 설정 (`ad0fbf1d`)
+### 4.9 Desktop · Settings (`ad0fbf1d`)
 
-설정 대화상자(최대 1040×760, 가림막 패딩 32, 바탕 `var(--panel)`, 가로 flex, `overflow: hidden`)입니다. 이 화면은 **Connected AI** 탭으로 열린 상태입니다.
+This is the settings dialog (at most 1040×760, scrim padding 32, background `var(--panel)`, horizontal flex, `overflow: hidden`). On this screen it is open on the **Connected AI** tab.
 
-**왼쪽 메뉴**(폭 220, 오른쪽 경계선, `padding: 18px 10px`, 간격 2)
+**Left menu** (width 220, right border, `padding: 18px 10px`, gap 2)
 
-- 위: 로고 마크 30×18 + `Settings`(16/600). `padding: 0 10px 14px`, 간격 8.
-- 항목: h34, `padding: 0 12px`, r8, 13px, 왼쪽 정렬. 선택: 바탕 `var(--active)`, 글자 `var(--text)` 600. 비선택: 투명, `var(--text4)` 400.
+- Top: logo mark 30×18 + `Settings` (16/600). `padding: 0 10px 14px`, gap 8.
+- Items: h34, `padding: 0 12px`, r8, 13px, left aligned. Selected: background `var(--active)`, text `var(--text)` 600. Unselected: transparent, `var(--text4)` 400.
   - `General`, `Connected AI`, `Daemons · remote`, `Notifications`
-- 아래 끝: `krill v0.3.1 · daemon connected`(mono 11 `var(--muted)`, `padding: 0 12px`).
+- Bottom end: `krill v0.3.1 · daemon connected` (mono 11 `var(--muted)`, `padding: 0 12px`).
 
-**오른쪽**: 머리(`padding: 16px 24px`, 아래 경계선): 섹션 제목 17/600 + 닫기 32×32. 본문 `padding: 20px 24px`, 간격 14, 스크롤.
+**Right**: header (`padding: 16px 24px`, bottom border): section title 17/600 + close 32×32. Body `padding: 20px 24px`, gap 14, scrolls.
 
-**Connected AI**(엔진마다 카드 하나)
+**Connected AI** (one card per engine)
 
-카드: r12, 테두리 `var(--line)`, 바탕 `var(--surface)`, `padding: 16px`, 간격 12.
+Card: r12, border `var(--line)`, background `var(--surface)`, `padding: 16px`, gap 12.
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 표식 | 36×36 r9, 16/700 |
-| 이름 줄 | 엔진 이름 14.5/600 + `Connected`(12px `var(--green)`, 6px 초록 점, 간격 5) |
-| 둘째 줄 | `{계정} · {요금제}` 12px `var(--muted)` |
-| 오른쪽 | `Default model` 라벨(12px `var(--text4)`) + select(h30 r6 12px) · `Disconnect`(h30, `padding: 0 12px`, r6, 테두리 12px) |
-| 막대 2개 | 2열 격자, 간격 14. 라벨 12px `var(--text3)` + 오른쪽 %(mono 500, 막대 색). 막대 h6 r3 바탕 `var(--line)`, 채움은 막대 색. 아래 리셋 문구 11px `var(--muted)` |
-| 맨 아래 | `Members on this engine` 12px `var(--muted)` + 이름들 `var(--text3)` |
+| Mark | 36×36 r9, 16/700 |
+| Name row | Engine name 14.5/600 + `Connected` (12px `var(--green)`, 6px green dot, gap 5) |
+| Second row | `{account} · {plan}` 12px `var(--muted)` |
+| Right | `Default model` label (12px `var(--text4)`) + select (h30 r6 12px) · `Disconnect` (h30, `padding: 0 12px`, r6, border, 12px) |
+| Two bars | 2-column grid, gap 14. Label 12px `var(--text3)` + % on the right (mono 500, bar color). Bar h6 r3 with background `var(--line)`, filled with the bar color. Reset text below, 11px `var(--muted)` |
+| Bottom | `Members on this engine` 12px `var(--muted)` + names `var(--text3)` |
 
-막대 색: 80% 이상 `#F2685E`, 60% 이상 `accent`, 그 밑 `var(--green)`.
+Bar color: `#F2685E` at 80% or more, `accent` at 60% or more, `var(--green)` below that.
 
-| 엔진 | 요금제 | 기본 모델 | 막대 1 | 막대 2 | 팀원 |
+| Engine | Plan | Default model | Bar 1 | Bar 2 | Members |
 |---|---|---|---|---|---|
 | Claude Code | `Max plan` | `claude-opus` | `5-hour limit` 62% · `Resets in 1h 12m` | `Weekly limit` 41% · `Resets Thu 09:00` | `서하 · 태오 · 민재 · 지안` |
 | Codex | `Pro` | `gpt-codex` | `5-hour limit` 28% · `Resets in 3h` | `Weekly limit` 55% · `Resets Fri 00:00` | `도윤` |
 | Gemini CLI | `Free tier` | `gemini-pro` | `Requests today` 34% · `Resets at midnight` | `Requests / min` 12% · `Plenty left` | `하린` |
 
-카드 아래 체크박스 상자(`padding: 14px 16px`, r12, 테두리 `var(--line)`, 바탕 없음, 간격 10, 13px):
+Checkbox box below the cards (`padding: 14px 16px`, r12, border `var(--line)`, no background, gap 10, 13px):
 - [x] `Notify at 80% of a limit`
 - [x] `When a limit is hit, hand off to another engine in the same team`
 - [ ] `Stop assigning new work when 50% of the weekly limit is left`
 
-마지막에 `+ Connect AI`(h44, r10, 점선, `var(--text4)`).
+Last, `+ Connect AI` (h44, r10, dashed, `var(--text4)`).
 
-**General**(카드 하나, 행마다 `padding: 14px 16px` + 아래 경계선)
+**General** (one card, each row with `padding: 14px 16px` + bottom border)
 
-| 행 | 제목(13.5/500) | 설명(12px muted) | 컨트롤 |
+| Row | Title (13.5/500) | Description (12px muted) | Control |
 |---|---|---|---|
-| 1 | `Theme` | `Follow the system or pick one` | 세그먼트(`padding: 3px`, r8, 바탕 `var(--bg)`, 테두리): `Dark` `Light` `System`. 버튼 h28, `padding: 0 12px`, r6, 12px. 선택 바탕 `var(--active)`. `System`은 `var(--text4)`이고 동작이 없음 |
-| 2 | `Accent color` | | 22px 원 4개(간격 8): `#E8B86B`(선택: `outline: 2px solid var(--text)`, `outline-offset: 2px`), `#F07454`, `#8FB4FF`, `#7FD1A0` |
-| 3 | `Language` | | select h32 r6: `English`, `한국어` |
+| 1 | `Theme` | `Follow the system or pick one` | Segments (`padding: 3px`, r8, background `var(--bg)`, border): `Dark` `Light` `System`. Buttons h28, `padding: 0 12px`, r6, 12px. Selected has background `var(--active)`. `System` is `var(--text4)` and does nothing |
+| 2 | `Accent color` | | Four 22px circles (gap 8): `#E8B86B` (selected: `outline: 2px solid var(--text)`, `outline-offset: 2px`), `#F07454`, `#8FB4FF`, `#7FD1A0` |
+| 3 | `Language` | | select h32 r6: `English`, `한국어` (Korean) |
 | 4 | `Terminal font` | | select: `JetBrains Mono · 13`, `D2Coding · 13` |
 | 5 | `Restore phone-size sessions` | `Return to desktop size after leaving a session on the phone` | select: `After 5 min`, `Immediately` |
 
-**Daemons · remote**(카드 하나)
+**Daemons · remote** (one card)
 
-| 행 | 이름 | 보조(mono 12 muted) | 상태(12px green + 점) |
+| Row | Name | Secondary (mono 12 muted) | Status (12px green + dot) |
 |---|---|---|---|
 | 1 | `This computer` | `<host> · krill-daemon 0.3.1` | `Running` |
-| 2 | `st` | `100.x.x.x:7741 · Mac mini` | `Connected · 12ms` |
-| 3 | `macmini-2` | `100.x.x.x:7741 · Mac mini` | `Connected · 14ms` |
-| 4 | `fileserver` | `100.x.x.x:7741 · file server` | `Connected · 21ms` |
-| 5 | 버튼 `+ Connect remote computer`, `Show pairing QR`(h32, `padding: 0 12px`, r6, 테두리, 12.5px) | | |
+| 2 | `st` | `100.x.x.x:7741 · remote Mac` | `Connected · 12ms` |
+| 3 | `remote-mac-2` | `100.x.x.x:7741 · remote Mac` | `Connected · 14ms` |
+| 4 | `windows-host` | `100.x.x.x:7741 · Windows host` | `Connected · 21ms` |
+| 5 | Buttons `+ Connect remote computer`, `Show pairing QR` (h32, `padding: 0 12px`, r6, border, 12.5px) | | |
 
-**Notifications**(카드 하나, `padding: 16px`, 간격 12, 13px)
+**Notifications** (one card, `padding: 16px`, gap 12, 13px)
 - [x] `Notify my phone when a member needs me`
 - [x] `Notify when work finishes`
 - [x] `Inbox approvals (wiki bundles · bot memory · orchestration decisions)`
 - [ ] `Notify on push · PR`
 - [ ] `Do not disturb from 11 PM to 8 AM`
 
-열리는 탭: 헤더 ⚙ → General, 상태 표시줄 사용량 칩·엔진 목록의 `+ Connect another engine` → Connected AI, 상태 표시줄 플러그 → Daemons · remote.
+Tabs that open: header ⚙ → General; usage chips in the status bar and `+ Connect another engine` in the engine list → Connected AI; plug in the status bar → Daemons · remote.
 
-### 4.10 데스크톱 · 새 팀 (`ac391614`)
+### 4.10 Desktop · New team (`ac391614`)
 
-공통 대화상자 틀(최대 폭 600, 최대 높이 100%, 넘치면 스크롤). 왼쪽 패널의 "New team" 버튼으로 엽니다.
+Common dialog frame (maximum width 600, maximum height 100%, scrolls on overflow). It opens with the "New team" button of the left panel.
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 제목 | `New team` |
-| 팀 아이콘 | 44×44 r12, 바탕 `var(--tagpurple)`, 글자 `var(--purple)` 18/700 `Q` |
-| Team name | 라벨 12/600 `var(--text3)`. input h38 r8 14px, 값 `QA` |
-| 색 견본 | 22×22 r6 4개(간격 6, 아래 패딩 7): `var(--purple)`(선택, 바깥선 2px `var(--text)` 간격 2), `var(--blue)`, `var(--green)`, `#F07454` |
-| What the team owns | textarea 2줄, `padding: 10px 12px`, r8, 13px, 줄 높이 1.5. 값 `Owns hands-on checks before release, regression tests and bug repros. Picks up tickets labeled QA.` |
-| Members | 칩(h34, `padding: 0 12px 0 4px`, r999, 간격 7, 12.5px): 아바타 26(11/600) + 이름 + 메모(10.5px `var(--muted)`). 선택은 테두리 `accent`, 바탕 `var(--active)`, 글자 `var(--text)`. 비선택은 테두리 `var(--line2)`, 글자 `var(--text4)` |
-| 팀원 칩 순서 | `하린`(선택, `★ Lead`), `도윤`(선택), `태오`, `지안`, `서하`, `민재`, 그리고 `+ New member`(점선) |
-| 도움말 | `A member can be on several teams. The star marks the team lead.`(11.5px `var(--muted)`) |
+| Title | `New team` |
+| Team icon | 44×44 r12, background `var(--tagpurple)`, text `var(--purple)` 18/700 `Q` |
+| Team name | Label 12/600 `var(--text3)`. input h38 r8 14px, value `QA` |
+| Color swatches | Four 22×22 r6 (gap 6, bottom padding 7): `var(--purple)` (selected, outline 2px `var(--text)` with offset 2), `var(--blue)`, `var(--green)`, `#F07454` |
+| What the team owns | textarea with 2 lines, `padding: 10px 12px`, r8, 13px, line height 1.5. Value `Owns hands-on checks before release, regression tests and bug repros. Picks up tickets labeled QA.` |
+| Members | Chips (h34, `padding: 0 12px 0 4px`, r999, gap 7, 12.5px): avatar 26 (11/600) + name + note (10.5px `var(--muted)`). Selected has border `accent`, background `var(--active)`, text `var(--text)`. Unselected has border `var(--line2)`, text `var(--text4)` |
+| Order of member chips | `하린` (selected, `★ Lead`), `도윤` (selected), `태오`, `지안`, `서하`, `민재`, and `+ New member` (dashed) |
+| Help | `A member can be on several teams. The star marks the team lead.` (11.5px `var(--muted)`) |
 | Default space | select h36 r8: `krill · main`, `st · master` |
 | Tickets to pick up | select: `Label QA · GUI`, `Only assigned to them` |
-| Team workflow | 3열 카드(간격 8). 카드 `padding: 12px`, r10, 테두리 1.5px, 간격 4: 이름 13/600 + 설명 11.5px `var(--muted)` 줄 높이 1.4. 선택은 테두리 `accent` + 바탕 `var(--active)`, 비선택은 `var(--line2)` + `var(--surface)` |
+| Team workflow | 3-column cards (gap 8). Card `padding: 12px`, r10, 1.5px border, gap 4: name 13/600 + description 11.5px `var(--muted)` line height 1.4. Selected has border `accent` + background `var(--active)`, unselected `var(--line2)` + `var(--surface)` |
 
-| 워크플로우 카드 | 설명 | 선택 |
+| Workflow card | Description | Selected |
 |---|---|---|
 | `Release pipeline` | `Assign → parallel build · QA → approve → tag` | |
 | `Review loop` | `Work → self-check → review → apply` | ✓ |
 | `Blank workflow` | `Start from a single trigger` | |
 
-바닥 버튼: `Cancel` · `Create and edit workflow`(h36, `padding: 0 14px`, 테두리) · `Create team`(주 버튼). `Create and edit workflow`는 대화상자를 닫고 팀 워크플로우 편집기(소유자 `QA`)를 엽니다.
+Footer buttons: `Cancel` · `Create and edit workflow` (h36, `padding: 0 14px`, border) · `Create team` (primary button). `Create and edit workflow` closes the dialog and opens the team workflow editor (owner `QA`).
 
-팀원 칩을 누르면 선택이 켜지고 꺼집니다. 팀장 지정 방법은 목업에 없습니다(7.2절 Q10).
+Pressing a member chip turns the selection on and off. The mockup has no way to set the team lead (Q10 in section 7.2).
 
-### 4.11 데스크톱 · 팀 워크플로우 (`82a60330`)
+### 4.11 Desktop · Team workflow (`82a60330`)
 
-워크플로우 편집기는 앱 전체를 덮는 전체 화면 오버레이입니다(`inset: 0`, z 46, 바탕 `var(--bg)`). 헤더·패널·상태 표시줄이 모두 가려집니다.
+The workflow editor is a full screen overlay that covers the whole app (`inset: 0`, z 46, background `var(--bg)`). The header, panels and status bar are all hidden.
 
-**상단 막대**(h52, `padding: 0 14px`, 간격 10, 아래 경계선, 바탕 `var(--panel)`)
+**Top bar** (h52, `padding: 0 14px`, gap 10, bottom border, background `var(--panel)`)
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 닫기 | 32×32 r8, ‹ 18 `var(--text3)`, `aria-label="Close workflow"` |
-| 범위 세그먼트 | `padding: 3px`, r8, 바탕 `var(--bg)`, 테두리 `var(--line2)`. 버튼 h28, `padding: 0 12px`, r6, 12px: `Teams` / `Agent`. 선택 바탕 `var(--active)` |
-| 소유자 | 24×24 아이콘(팀: r6, 바탕 `var(--purple)`, 팀 첫 글자 `R` / 에이전트: 원, 팀원색, 이름 첫 글자) 11/600 + 이름 15/600 + `/`(`var(--muted)`) |
-| 워크플로우 이름 | 드롭다운 버튼 h30, `padding: 0 10px`, r8, 테두리, 13px, 간격 6 + ⌄ 12. 팀은 `Release pipeline`, 에이전트는 `Personal routine` |
-| 오른쪽 | `On` 체크박스(12.5px `var(--text3)`, 체크됨) · `Test run`(h32, `padding: 0 12px`, r8, 테두리, 12.5px, ▶ 12) · `Save`(h32, `padding: 0 14px`, 주 버튼 12.5px) |
+| Close | 32×32 r8, ‹ 18 `var(--text3)`, `aria-label="Close workflow"` |
+| Scope segments | `padding: 3px`, r8, background `var(--bg)`, border `var(--line2)`. Buttons h28, `padding: 0 12px`, r6, 12px: `Teams` / `Agent`. Selected has background `var(--active)` |
+| Owner | 24×24 icon (team: r6, background `var(--purple)`, first letter of the team `R` / agent: circle, member color, first character of the name) 11/600 + name 15/600 + `/` (`var(--muted)`) |
+| Workflow name | Dropdown button h30, `padding: 0 10px`, r8, border, 13px, gap 6 + ⌄ 12. `Release pipeline` for the team, `Personal routine` for the agent |
+| Right | `On` checkbox (12.5px `var(--text3)`, checked) · `Test run` (h32, `padding: 0 12px`, r8, border, 12.5px, ▶ 12) · `Save` (h32, `padding: 0 14px`, primary button 12.5px) |
 
-**왼쪽 팔레트**(폭 210, 오른쪽 경계선, 바탕 `var(--panel)`, `padding: 8px`)
+**Left palette** (width 210, right border, background `var(--panel)`, `padding: 8px`)
 
-- 위 세그먼트(`margin-bottom: 8px`): `Nodes` / `Variables`. 버튼 `flex: 1`, h28, r6, 12/600. 선택은 바탕 `var(--active)` 글자 `var(--text)`, 비선택은 `var(--muted)`.
-- Nodes 탭: 검색 input(h32 r8 12.5px, 플레이스홀더 `Find node`) → 묶음 머리 `.lbl`(`padding: 12px 6px 4px`) → 항목(`.row`, h32, `padding: 0 8px`, 간격 8, 12.5px `var(--text3)`, `cursor: grab`, 끌기 가능): 8×8 r2 색 사각 + 이름.
+- Segments at the top (`margin-bottom: 8px`): `Nodes` / `Variables`. Buttons `flex: 1`, h28, r6, 12/600. Selected has background `var(--active)` and text `var(--text)`, unselected `var(--muted)`.
+- Nodes tab: search input (h32 r8 12.5px, placeholder `Find node`) → group header `.lbl` (`padding: 12px 6px 4px`) → items (`.row`, h32, `padding: 0 8px`, gap 8, 12.5px `var(--text3)`, `cursor: grab`, draggable): 8×8 r2 color square + name.
 
-| 묶음 | 색 | 항목 |
+| Group | Color | Items |
 |---|---|---|
 | `Trigger` | `var(--green)` | Ticket created · status changed / PR opened · review / Schedule (cron) / Webhook / Manual run |
 | `Agent` | `accent` | Assign to member / Request review / Lead distributes |
@@ -991,213 +991,213 @@ You are {이름}, the {역할} on {팀}.
 | `Human` | `#F2685E` | Human check (Needs you) / Ask with options |
 | `Action` | `var(--blue)` | Git commit · push / Create PR / Change ticket status / Shell command / Phone alert / HTTP request |
 
-- Variables 탭(목업 화면에는 없음): 묶음 `.lbl`(`padding: 10px 6px 4px`) → 항목(`.row`, `padding: 6px 8px`, 끌기, `title="Drag into a field"`): 1행 이름(mono 11.5 `var(--purple)`) + 오른쪽 형식 알약(10px, `padding: 0 5px`, r4, `var(--taggray)`/`var(--text4)`), 2행 값(mono 11 `var(--muted)`). 끝에 `+ Add variable`(h32, r8, 점선).
+- Variables tab (not on any mockup screen): group `.lbl` (`padding: 10px 6px 4px`) → items (`.row`, `padding: 6px 8px`, draggable, `title="Drag into a field"`): line 1 name (mono 11.5 `var(--purple)`) + type pill on the right (10px, `padding: 0 5px`, r4, `var(--taggray)`/`var(--text4)`), line 2 value (mono 11 `var(--muted)`). At the end `+ Add variable` (h32, r8, dashed).
 
-| 묶음 | 이름 | 값 | 형식 |
+| Group | Name | Value | Type |
 |---|---|---|---|
 | Workflow | `$vars.release_version` | 0.3.2 | text |
 | | `$vars.last_tag` | v0.3.1 | text |
 | | `$vars.max_steps` | 5 | number |
-| | `$vars.reviewer` | 지안 | agent |
+| | `$vars.reviewer` | Jian | agent |
 | Team · global | `$team.repo` | inho-team/krill | text |
-| | `$team.lead` | 서하 | agent |
+| | `$team.lead` | Seoha | agent |
 | | `$env.GITHUB_TOKEN` | •••••••• | secret |
 | From steps | `$trigger.ticket` | KRL-40 · release | object |
-| | `$vars.notes` | output of 서하 | text |
-| | `$vars.build.artifacts` | output of 태오 | list |
+| | `$vars.notes` | output of Seoha | text |
+| | `$vars.build.artifacts` | output of Taeo | list |
 
-**캔버스**: 바탕 `var(--bg)` + 점 격자 `radial-gradient(var(--line2) 1px, transparent 1px)`, 간격 20px. 바깥 `padding: 24px`, 무대 830×600(절대 좌표).
+**Canvas**: background `var(--bg)` + dot grid `radial-gradient(var(--line2) 1px, transparent 1px)`, spacing 20px. Outer `padding: 24px`, stage 830×600 (absolute coordinates).
 
-노드(200×64, r12, 바탕 `var(--surface)`, 테두리 1.5px, `padding: 0 12px`, 간격 10):
+Node (200×64, r12, background `var(--surface)`, 1.5px border, `padding: 0 12px`, gap 10):
 
-| 상태 | 테두리 | 그림자 |
+| State | Border | Shadow |
 |---|---|---|
-| 기본 | `var(--line2)` | `0 1px 2px rgba(0,0,0,.15)` |
-| 선택 | `accent` | `0 0 0 3px rgba(232,184,107,.25)` |
+| Default | `var(--line2)` | `0 1px 2px rgba(0,0,0,.15)` |
+| Selected | `accent` | `0 0 0 3px rgba(232,184,107,.25)` |
 
-- 포트: 8×8 원, 바탕 `var(--surface)`, 테두리 1.5px `var(--line4)`. 왼쪽 `left: -5px; top: 27px`(Trigger는 숨김), 오른쪽 `right: -5px; top: 27px`.
-- 아이콘: Agent는 32 원 아바타(13/600). 나머지는 32×32 r8 상자, 아이콘 16:
+- Ports: 8×8 circles, background `var(--surface)`, 1.5px border `var(--line4)`. Left `left: -5px; top: 27px` (hidden for Trigger), right `right: -5px; top: 27px`.
+- Icon: Agent has a 32 circle avatar (13/600). The others have a 32×32 r8 box with a 16 icon:
 
-| 종류 | 바탕 | 글자 | 아이콘 | 종류 라벨 |
+| Kind | Background | Text | Icon | Kind label |
 |---|---|---|---|---|
-| trig | `var(--taggreen)` | `var(--green)` | 번개(채움) | `Trigger` |
-| logic | `var(--tagpurple)` | `var(--purple)` | 갈래 | `Flow` |
-| human | `var(--redbg)` | `var(--redtext)` | 사람 | `Human check` |
-| act | `var(--tagblue)` | `var(--blue)` | 화살표 | `Action` |
-| agent | 팀원색 | `#FFFFFF` | 첫 글자 | `Agent` |
+| trig | `var(--taggreen)` | `var(--green)` | Lightning (filled) | `Trigger` |
+| logic | `var(--tagpurple)` | `var(--purple)` | Fork | `Flow` |
+| human | `var(--redbg)` | `var(--redtext)` | Person | `Human check` |
+| act | `var(--tagblue)` | `var(--blue)` | Arrow | `Action` |
+| agent | Member color | `#FFFFFF` | First character | `Agent` |
 
-- 글: 제목 12.5/600 말줄임, 보조 11px `var(--muted)` 말줄임.
-- 실행 배지: 노드 오른쪽 위 밖(`right: 8px; top: -9px`), `padding: 0 6px`, 줄 높이 17, r999, 10/600. `Done`은 `var(--tagblue)`/`var(--blue)`, `In progress`는 `var(--tagamber)`/`var(--hash)`.
-- 연결선: 2px `var(--line4)` 곡선(세로 이동은 중간 y에서 꺾는 3차 베지어), 도착점에 r3.5 점. 되돌림·실패선은 `stroke-dasharray: 5 5`, `#F2685E`.
-- 연결선 라벨: 알약(`padding: 2px 8px`, r999, 11px, 바탕 `var(--panel)`, 테두리 `var(--line2)`).
+- Text: title 12.5/600 with ellipsis, secondary 11px `var(--muted)` with ellipsis.
+- Run badge: outside the top right of the node (`right: 8px; top: -9px`), `padding: 0 6px`, line height 17, r999, 10/600. `Done` is `var(--tagblue)`/`var(--blue)`, `In progress` is `var(--tagamber)`/`var(--hash)`.
+- Edges: 2px `var(--line4)` curves (a vertical move is a cubic Bézier that bends at the middle y), with an r3.5 dot at the end. Return and failure edges are `stroke-dasharray: 5 5`, `#F2685E`.
+- Edge labels: pills (`padding: 2px 8px`, r999, 11px, background `var(--panel)`, border `var(--line2)`).
 
-**팀 워크플로우 노드**(좌표는 무대 기준 왼쪽 위)
+**Team workflow nodes** (coordinates are the top left, relative to the stage)
 
-| ID | x,y | 종류 | 제목 | 보조 | 담당 | 실행 |
+| ID | x,y | Kind | Title | Secondary | Assignee | Run |
 |---|---|---|---|---|---|---|
 | n1 | 24,60 | trig | Ticket status changed | Label release · moved to In progress | | Done |
-| n2 | 314,60 | agent | Assign to 서하 | Draft release notes | 서하 | In progress(선택) |
+| n2 | 314,60 | agent | Assign to Seoha | Draft release notes | Seoha | In progress (selected) |
 | n3 | 604,60 | logic | Parallel | 2 branches · join when both finish | | |
-| n4 | 314,210 | agent | Assign to 태오 | Build · package Windows zip | 태오 | |
-| n5 | 604,210 | agent | Assign to 하린 | Run the QA checklist hands-on | 하린 | |
+| n4 | 314,210 | agent | Assign to Taeo | Build · package Windows zip | Taeo | |
+| n5 | 604,210 | agent | Assign to Harin | Run the QA checklist hands-on | Harin | |
 | n6 | 459,360 | human | Human check | Needs you · approve release | | |
 | n7 | 314,510 | act | Open PR and tag | chore/release → main · v0.3.2 | | |
 | n8 | 604,510 | act | Notify phone | Send release summary | | |
 
-연결: n1→n2, n2→n3, n3→n4, n3→n5, n4→n6, n5→n6, n6→n7(라벨 `Approve`, 초록, 위치 500,452), n7→n8, n6→n2 점선 빨강(라벨 `Back on reject`, 빨강, 위치 196,236. 선은 n6 왼쪽에서 x=272까지 간 뒤 위로 올라가 n2 왼쪽으로 들어감).
+Edges: n1→n2, n2→n3, n3→n4, n3→n5, n4→n6, n5→n6, n6→n7 (label `Approve`, green, at 500,452), n7→n8, n6→n2 dashed red (label `Back on reject`, red, at 196,236; the line goes from the left of n6 to x=272, then up, and enters the left of n2).
 
-**바닥 실행 기록 줄**(h40, `padding: 0 16px`, 간격 16, 위 경계선, 바탕 `var(--panel)`, 12px `var(--muted)`): `Recent runs`(600 `var(--text3)`) + 항목(간격 6: 번호 mono + 배지(`padding: 0 6px`, 줄 높이 17, r4, 10.5/600) + 메타).
+**Run history row at the bottom** (h40, `padding: 0 16px`, gap 16, top border, background `var(--panel)`, 12px `var(--muted)`): `Recent runs` (600 `var(--text3)`) + items (gap 6: number mono + badge (`padding: 0 6px`, line height 17, r4, 10.5/600) + meta).
 
-| 번호 | 배지 | 메타 |
+| Number | Badge | Meta |
 |---|---|---|
-| `#12` | `In progress`(`var(--tagamber)`/`var(--hash)`) | `서하 step · 4 min` |
+| `#12` | `In progress` (`var(--tagamber)`/`var(--hash)`) | `서하 step · 4 min` |
 | `#11` | `Done`(`var(--tagblue)`/`var(--blue)`) | `Yesterday · 18 min` |
 | `#10` | `Needs you`(`var(--redbg)`/`var(--redtext)`) | `Awaiting approval 2h` |
 
-**오른쪽 속성 패널**(폭 300, 왼쪽 경계선, 바탕 `var(--panel)`, `padding: 16px`, 간격 14, 스크롤)
+**Properties panel on the right** (width 300, left border, background `var(--panel)`, `padding: 16px`, gap 14, scrolls)
 
-- 머리: 노드 제목 14/600 + 오른쪽 종류 알약(11px, `padding: 1px 8px`, r999, `var(--taggray)`/`var(--text4)`).
-- 필드 라벨: 11.5/600 `var(--text4)`. 입력류: h32, `padding: 0 10px`, r8, 테두리 `var(--line2)`, 바탕 `var(--bg)`, 12.5px.
+- Header: node title 14/600 + kind pill on the right (11px, `padding: 1px 8px`, r999, `var(--taggray)`/`var(--text4)`).
+- Field labels: 11.5/600 `var(--text4)`. Inputs: h32, `padding: 0 10px`, r8, border `var(--line2)`, background `var(--bg)`, 12.5px.
 
-Agent 노드일 때(이 화면은 n2 선택):
+For an Agent node (this screen has n2 selected):
 
-| 필드 | 내용 |
+| Field | Content |
 |---|---|
-| `Agent` | 세그먼트 `Specific agent`(선택) / `By role` / `Auto`(h26 12px). Specific이면 select(`서하`, 태오, 하린, 민재, 도윤, 지안). By role이면 select(`Release manager · any free`, `QA · least busy`, `Build engineer · any free`). Auto면 안내 `The team lead picks someone at run time, based on load and skills.` |
-| `Model` | select: `Inherit from agent`, `Claude · Opus 5.5`(n2 선택), `Claude · Sonnet 5.5`, `Claude · Haiku 5.5`, `Codex · gpt-5-codex`, `Gemini · 2.5 Pro`. 아래 세그먼트 `Low effort` / `Medium`(선택) / `High` |
-| `Instructions` | textarea 5줄(12.5px, 줄 높이 1.55). n2 값: `Read the commits and PRs from {{ $vars.last_tag }} to main and write release notes for v{{ $vars.release_version }} in docs/release.` 아래 변수 칩(h22, `padding: 0 7px`, r6, mono 10.5, `var(--tagpurple)`/`var(--purple)`, `title="Insert variable"`): `{{ $vars.release_version }}`, `{{ $trigger.ticket.title }}`, `{{ $team.repo }}`, `{{ $vars.notes }}` |
-| `Inputs` | 행: 키(mono 11.5 폭 70 `var(--text3)`) + 값 상자(mono 11 `var(--purple)`, `padding: 6px 8px`, r6, 바탕 `var(--bg)`, 테두리 `var(--line)`, 말줄임). n2: `ticket` = `{{ $trigger.ticket }}`, `range` = `{{ $vars.last_tag }}..main`. 아래 `+ Add input`(12px muted) |
-| `Save output as` / `Run only if` | 2열. mono 상자(`padding: 7px 8px`, r8). n2: `$vars.notes`(`var(--purple)`), `{{ $trigger.ticket.label }} == "release"`(11px `var(--text3)`, 말줄임) |
-| `Tools` | 체크박스 12.5px `var(--text3)`, 간격 10×14: [x] `Edit files` [x] `Shell` [ ] `Browser` [ ] `Git push` |
-| `Timeout` / `On failure` | 2열 select: `30 min`·`2 hours` / `Retry twice`·`Human check`·`Another agent`·`Stop` |
+| `Agent` | Segments `Specific agent` (selected) / `By role` / `Auto` (h26 12px). For Specific, a select (`서하`, 태오, 하린, 민재, 도윤, 지안). For By role, a select (`Release manager · any free`, `QA · least busy`, `Build engineer · any free`). For Auto, the note `The team lead picks someone at run time, based on load and skills.` |
+| `Model` | select: `Inherit from agent`, `Claude · Opus 5.5` (selected for n2), `Claude · Sonnet 5.5`, `Claude · Haiku 5.5`, `Codex · gpt-5-codex`, `Gemini · 2.5 Pro`. Below it, segments `Low effort` / `Medium` (selected) / `High` |
+| `Instructions` | textarea with 5 lines (12.5px, line height 1.55). n2 value: `Read the commits and PRs from {{ $vars.last_tag }} to main and write release notes for v{{ $vars.release_version }} in docs/release.` Below it, variable chips (h22, `padding: 0 7px`, r6, mono 10.5, `var(--tagpurple)`/`var(--purple)`, `title="Insert variable"`): `{{ $vars.release_version }}`, `{{ $trigger.ticket.title }}`, `{{ $team.repo }}`, `{{ $vars.notes }}` |
+| `Inputs` | Rows: key (mono 11.5 width 70 `var(--text3)`) + value box (mono 11 `var(--purple)`, `padding: 6px 8px`, r6, background `var(--bg)`, border `var(--line)`, ellipsis). n2: `ticket` = `{{ $trigger.ticket }}`, `range` = `{{ $vars.last_tag }}..main`. Below them `+ Add input` (12px muted) |
+| `Save output as` / `Run only if` | 2 columns. mono boxes (`padding: 7px 8px`, r8). n2: `$vars.notes` (`var(--purple)`), `{{ $trigger.ticket.label }} == "release"` (11px `var(--text3)`, ellipsis) |
+| `Tools` | Checkboxes 12.5px `var(--text3)`, gap 10×14: [x] `Edit files` [x] `Shell` [ ] `Browser` [ ] `Git push` |
+| `Timeout` / `On failure` | 2 columns of selects: `30 min`, `2 hours` / `Retry twice`, `Human check`, `Another agent`, `Stop` |
 
-다른 종류 노드를 고르면 패널 내용이 바뀝니다(소스 기준).
+Selecting a node of another kind changes the panel content (based on the source).
 
-| 종류 | 필드 |
+| Kind | Fields |
 |---|---|
-| Trigger | `Event` select(현재 제목, `When a PR opens`, `Daily 09:00`, `Webhook`, `Manual run`), `Condition` mono 상자 |
-| Flow | `Rule` mono 상자(여러 줄, 줄 높이 1.6) |
-| Human | `Who` select(`Me`), `Notifications` 문구 `Phone push + app Inbox · shown as Needs you`, `What to show` mono 상자 |
-| Action | `Settings` mono 상자(여러 줄) |
+| Trigger | `Event` select (current title, `When a PR opens`, `Daily 09:00`, `Webhook`, `Manual run`), `Condition` mono box |
+| Flow | `Rule` mono box (several lines, line height 1.6) |
+| Human | `Who` select (`Me`), `Notifications` text `Phone push + app Inbox · shown as Needs you`, `What to show` mono box |
+| Action | `Settings` mono box (several lines) |
 
-노드별 조건·설정 값은 다음과 같습니다(mono 상자 내용).
+The condition and setting values per node are as follows (content of the mono boxes).
 
-| 노드 | 값 |
+| Node | Value |
 |---|---|
 | n1 | `label == "release" && status → In progress` |
 | n3 | `branches: [build, QA]` / `join: all` |
 | n6 | `Release notes summary · build results · QA table` |
 | n7 | `git.pr(base=main)` / `git.tag("v" + release.version)` |
 | n8 | `notify(phone, "v0.3.2 is out")` |
-| n4 | 지시문 `Build macOS and Windows for v{{ $vars.release_version }} and confirm the zip bundles the MSVC runtime.`, 입력 `version`, 출력 `$vars.build`, 조건 `always`, 모델 `Claude · Sonnet 5.5` |
-| n5 | 지시문 `Run the open items in gui-acceptance.md against {{ $vars.build.artifacts }} and record results as a table.`, 입력 `notes`·`build`, 출력 `$vars.qa`, 모델 `Gemini · 2.5 Pro` |
+| n4 | Instructions `Build macOS and Windows for v{{ $vars.release_version }} and confirm the zip bundles the MSVC runtime.`, input `version`, output `$vars.build`, condition `always`, model `Claude · Sonnet 5.5` |
+| n5 | Instructions `Run the open items in gui-acceptance.md against {{ $vars.build.artifacts }} and record results as a table.`, inputs `notes`, `build`, output `$vars.qa`, model `Gemini · 2.5 Pro` |
 
-### 4.12 데스크톱 · 에이전트 워크플로우 (`e9b8c9f4`)
+### 4.12 Desktop · Agent workflow (`e9b8c9f4`)
 
-4.11절과 같은 편집기입니다. 범위 세그먼트는 `Agent`, 소유자는 서하(원 아바타 `#D0694A`), 이름은 `Personal routine`, 선택 노드는 a3입니다.
+The same editor as in section 4.11. The scope segment is `Agent`, the owner is Seoha (circle avatar `#D0694A`), the name is `Personal routine`, and the selected node is a3.
 
-| ID | x,y | 종류 | 제목 | 보조 | 담당 | 실행 |
+| ID | x,y | Kind | Title | Secondary | Assignee | Run |
 |---|---|---|---|---|---|---|
-| a1 | 24,60 | trig | When assigned a ticket | When assigned to 서하 | | Done |
+| a1 | 24,60 | trig | When assigned a ticket | When assigned to Seoha | | Done |
 | a2 | 314,60 | act | Gather context | Wiki · related PRs · past releases | | Done |
-| a3 | 604,60 | agent | Plan | Leaves a to-do list on the ticket | 서하 | In progress(선택) |
-| a4 | 604,210 | agent | Work | Edits and commands in its sandbox | 서하 | |
+| a3 | 604,60 | agent | Plan | Leaves a to-do list on the ticket | Seoha | In progress (selected) |
+| a4 | 604,210 | agent | Work | Edits and commands in its sandbox | Seoha | |
 | a5 | 314,210 | logic | Self-check | Build · lint · retry twice on failure | | |
-| a7 | 314,360 | agent | Request review | Hand to 지안 | 지안 | |
+| a7 | 314,360 | agent | Request review | Hand to Jian | Jian | |
 | a8 | 604,360 | act | Ticket Done · report | Summary to ticket and phone | | |
 | a9 | 24,360 | human | Human check | Needs you · shows why it is stuck | | |
 
-연결: a1→a2, a2→a3, a3→a4, a4→a5(직선 `M604 242H514`, 오른쪽에서 왼쪽), a5→a7(라벨 `Pass`, 초록, 420,304), a7→a8, a5→a9 점선 빨강(라벨 `Failed twice`, 빨강, 176,300).
+Edges: a1→a2, a2→a3, a3→a4, a4→a5 (straight line `M604 242H514`, right to left), a5→a7 (label `Pass`, green, 420,304), a7→a8, a5→a9 dashed red (label `Failed twice`, red, 176,300).
 
-a3 속성: 모델 `Inherit from agent`, 지시문 `Turn {{ $trigger.ticket.title }} and {{ $node["Gather context"].output }} into a to-do list. Suggest splitting past {{ $vars.max_steps }} items.`, 입력 `ticket` = `{{ $trigger.ticket }}`, `context` = `{{ $node["Gather context"].output }}`, 출력 `$vars.plan`, 조건 `always`.
+a3 properties: model `Inherit from agent`, instructions `Turn {{ $trigger.ticket.title }} and {{ $node["Gather context"].output }} into a to-do list. Suggest splitting past {{ $vars.max_steps }} items.`, inputs `ticket` = `{{ $trigger.ticket }}`, `context` = `{{ $node["Gather context"].output }}`, output `$vars.plan`, condition `always`.
 
-그 밖 노드 값: a2 `wiki.search(ticket.title)` / `git.log(--since=2w)` / `pr.list(label=ticket.label)`. a5 `cargo build && cargo clippy` / `fail → back to Work (max 2)`. a8 `ticket.status = Done` / `notify(phone, summary)`. a9 `Last 40 lines of the failure log + what was tried`. a4 지시문 `Work through {{ $vars.plan.steps }} one by one. One commit per step.`, 출력 `$vars.diff`. a7 지시문 `Review only the changed docs in {{ $vars.diff }} and leave fixes as comments.`, 조건 `{{ $vars.diff.files }}.length > 0`, 모델 `Claude · Haiku 5.5`.
+Values of the other nodes: a2 `wiki.search(ticket.title)` / `git.log(--since=2w)` / `pr.list(label=ticket.label)`. a5 `cargo build && cargo clippy` / `fail → back to Work (max 2)`. a8 `ticket.status = Done` / `notify(phone, summary)`. a9 `Last 40 lines of the failure log + what was tried`. a4 instructions `Work through {{ $vars.plan.steps }} one by one. One commit per step.`, output `$vars.diff`. a7 instructions `Review only the changed docs in {{ $vars.diff }} and leave fixes as comments.`, condition `{{ $vars.diff.files }}.length > 0`, model `Claude · Haiku 5.5`.
 
-바닥 실행 기록 줄은 팀 워크플로우와 같은 값을 씁니다(7.2절 Q12).
+The run history row at the bottom uses the same values as the team workflow (Q12 in section 7.2).
 
-열리는 경로: 팀원 행의 워크플로우 버튼, 팀원 설정의 `Edit workflow`, 상단 범위 세그먼트의 `Agent`.
+Ways to open it: the workflow button on a member row, `Edit workflow` in member settings, `Agent` in the scope segments at the top.
 
 ---
 
-## 5. 화면별 명세: 모바일
+## 5. Specification per screen: mobile
 
-### 5.0 모바일 공통 크롬
+### 5.0 Common mobile chrome
 
-- 루트: 390×844 고정, 세로 flex, `overflow: hidden`, 바탕 `var(--bg)`, 14px.
-- 상태 표시줄(시계·배터리)이나 홈 인디케이터 같은 기기 안전 영역은 그리지 않았습니다(7.2절 Q15).
-- `.lbl`은 데스크톱과 같지만 대문자 변환이 없습니다(`Open new`, `In progress · 2`처럼 원문 대소문자).
-- hover 상태는 없습니다. 모든 버튼은 44px 이상 터치 대상을 씁니다.
+- Root: fixed 390×844, vertical flex, `overflow: hidden`, background `var(--bg)`, 14px.
+- Device safe areas such as the status bar (clock, battery) and the home indicator were not drawn (Q15 in section 7.2).
+- `.lbl` is the same as on the desktop but without the change to capitals (original case, as in `Open new`, `In progress · 2`).
+- There are no hover states. Every button uses a touch target of 44px or more.
 
-#### 5.0.1 탭 화면(Teams·Tickets·Spaces·Changes)
+#### 5.0.1 Tab screens (Teams, Tickets, Spaces, Changes)
 
-**머리**(`padding: 20px 20px 12px`, 간격 8)
+**Header** (`padding: 20px 20px 12px`, gap 8)
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 로고 | Teams 화면에서만 로고 마크 36×21 |
-| 제목 | 22/600: `Teams`, `Tickets`, `Spaces`, `Changes` |
-| Git 버튼 | 44×44, 브랜치 아이콘 20. 아이콘 색 `var(--text3)`(Changes 화면에서는 `accent`). 배지: `top: 7px; right: 6px`, 최소 폭 15, h15, `padding: 0 3px`, r999, 바탕 `accent`, 글자 `#1A1408` 9.5/700 `2`. `aria-label="Git · 2 changes"` |
-| 설정 | 44×44, 톱니 19 `var(--text3)` |
-| 검색 | 44×44, 돋보기 20 `var(--text4)`. 동작 없음 |
+| Logo | Logo mark 36×21, only on the Teams screen |
+| Title | 22/600: `Teams`, `Tickets`, `Spaces`, `Changes` |
+| Git button | 44×44, branch icon 20. Icon color `var(--text3)` (`accent` on the Changes screen). Badge: `top: 7px; right: 6px`, minimum width 15, h15, `padding: 0 3px`, r999, background `accent`, text `#1A1408` 9.5/700 `2`. `aria-label="Git · 2 changes"` |
+| Settings | 44×44, gear 19 `var(--text3)` |
+| Search | 44×44, magnifier 20 `var(--text4)`. Does nothing |
 
-**본문**: 세로 스크롤, 아래 패딩 96(하단 탭에 가리지 않도록).
+**Body**: vertical scroll, bottom padding 96 (so the bottom tabs do not cover it).
 
-**하단 탭**(떠 있는 알약)
+**Bottom tabs** (floating pill)
 
-| 항목 | 명세 |
+| Item | Specification |
 |---|---|
-| 위치 | `position: absolute; left: 16px; right: 16px; bottom: 16px`, z 10 |
-| 틀 | `padding: 6px`, 간격 4, r999, 테두리 `var(--line2)`, 바탕 `var(--menu)`, 그림자 `0 10px 28px rgba(0,0,0,.28)` |
-| 항목 | `flex: 1`, h52, r999, 세로 배치 간격 3, 11px. 아이콘 22(선 1.8) + 라벨 |
-| 활성 | 글자·아이콘 `accent`, 바탕 `var(--active)` |
-| 비활성 | `var(--muted)`, 투명 |
-| 항목 목록 | `Teams`(봇 아이콘), `Tickets`(체크 상자 아이콘), `Spaces`(브랜치 아이콘) |
+| Position | `position: absolute; left: 16px; right: 16px; bottom: 16px`, z 10 |
+| Frame | `padding: 6px`, gap 4, r999, border `var(--line2)`, background `var(--menu)`, shadow `0 10px 28px rgba(0,0,0,.28)` |
+| Item | `flex: 1`, h52, r999, vertical layout with gap 3, 11px. Icon 22 (stroke 1.8) + label |
+| Active | Text and icon `accent`, background `var(--active)` |
+| Inactive | `var(--muted)`, transparent |
+| List of items | `Teams` (bot icon), `Tickets` (checkbox icon), `Spaces` (branch icon) |
 
-화면에서 하단 탭 틀은 y 762–828입니다. Changes 화면에서는 하단 탭의 어느 항목도 활성이 아닙니다.
+On screen the frame of the bottom tabs is at y 762–828. On the Changes screen none of the bottom tab items is active.
 
-#### 5.0.2 세션 화면(터미널·에이전트·브라우저)
+#### 5.0.2 Session screens (terminal, agent, browser)
 
-세션 화면에는 하단 탭이 없습니다. 머리는 두 줄입니다(바탕 `var(--panel)`, 아래 경계선).
+Session screens have no bottom tabs. The header has two rows (background `var(--panel)`, bottom border).
 
-| 줄 | 명세 |
+| Row | Specification |
 |---|---|
-| 1줄 | `padding: 12px 8px 4px`, 간격 4. 뒤로(44×44, ‹ 20) → 제목(16/600 말줄임, 현재 탭 이름) / 부제(mono 11 `var(--muted)` 말줄임, `krill / docs/release-0.3.1-result`) → 더보기(44×44, ⋮ 18 `var(--text4)`) |
-| 2줄(탭 줄) | h44. 왼쪽 가로 스크롤 영역(`padding-left: 8px`) + 오른쪽 `+`(폭 48, 왼쪽 경계선 `var(--line)`, + 18 `var(--text)`) |
-| 탭 | `padding: 0 12px`, 간격 7, 최대 폭 150, 13px, 아래 2px 줄(활성 `accent`). 글자 활성 `var(--text)`, 비활성 `var(--muted)`. 아이콘 15 + 이름(말줄임) + 6px 상태 점 |
+| Row 1 | `padding: 12px 8px 4px`, gap 4. Back (44×44, ‹ 20) → title (16/600 with ellipsis, name of the current tab) / subtitle (mono 11 `var(--muted)` with ellipsis, `krill / docs/release-0.3.1-result`) → more (44×44, ⋮ 18 `var(--text4)`) |
+| Row 2 (tab strip) | h44. Horizontal scroll area on the left (`padding-left: 8px`) + `+` on the right (width 48, left border `var(--line)`, + 18 `var(--text)`) |
+| Tab | `padding: 0 12px`, gap 7, maximum width 150, 13px, 2px line at the bottom (active `accent`). Text active `var(--text)`, inactive `var(--muted)`. Icon 15 + name (ellipsis) + 6px status dot |
 
-모바일 세션 탭은 `zsh · st`, `서하`(work 점), `localhost:5173`, `도윤`(need 점) 4개입니다. 탭 줄이 넘치므로 4번째 탭은 잘려 보입니다. 뒤로 가기는 Teams 화면으로 돌아갑니다.
+The mobile session tabs are the four `zsh · st`, `서하` (work dot), `localhost:5173` and `도윤` (need dot). The tab strip overflows, so the 4th tab looks cut off. Back returns to the Teams screen.
 
-### 5.1 모바일 · 팀 (`9a2f3c60`)
+### 5.1 Mobile · Team (`9a2f3c60`)
 
-본문 `padding: 0 12px 12px`.
+Body `padding: 0 12px 12px`.
 
-**사용량 카드**: 버튼, 폭 `calc(100% - 16px)`, `margin: 0 8px 4px`, h44, `padding: 0 14px`, r12, 테두리 `var(--line)`, 바탕 `var(--surface)`, 간격 16. 누르면 설정이 열립니다.
-- 엔진마다: 표식 17×17 r4(10/700) + 숫자 14/600 + `%` 11/500. `C 62%`, `X 28%`, `G 34%`. 숫자 색은 늘 `var(--text)`입니다(데스크톱과 달리 80% 빨강 규칙 없음).
-- 오른쪽(간격 10, `var(--muted)`): caffeinate 컵 16(`accent`) + 플러그 16 + `3`(12.5px).
+**Usage card**: a button, width `calc(100% - 16px)`, `margin: 0 8px 4px`, h44, `padding: 0 14px`, r12, border `var(--line)`, background `var(--surface)`, gap 16. Pressing it opens settings.
+- Per engine: mark 17×17 r4 (10/700) + number 14/600 + `%` 11/500. `C 62%`, `X 28%`, `G 34%`. The numbers are always `var(--text)` (unlike the desktop, there is no red rule at 80%).
+- On the right (gap 10, `var(--muted)`): caffeinate cup 16 (`accent`) + plug 16 + `3` (12.5px).
 
-**팀 머리**(`padding: 14px 8px 6px`, 간격 8): 팀 이름 13/600 `var(--text3)` + 인원 12px `var(--muted)` + 오른쪽 `Workflow` 버튼(h32, `padding: 0 10px`, r8, 간격 6, 12px `var(--text4)`, 워크플로우 아이콘 17). 접기 기능은 없습니다.
+**Team header** (`padding: 14px 8px 6px`, gap 8): team name 13/600 `var(--text3)` + number of members 12px `var(--muted)` + `Workflow` button on the right (h32, `padding: 0 10px`, r8, gap 6, 12px `var(--text4)`, workflow icon 17). It cannot be collapsed.
 
-**팀원 행**(r12, 선택 행 바탕 `var(--hover)`)
+**Member row** (r12, selected row background `var(--hover)`)
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 본문 버튼 | `padding: 10px 4px 10px 8px`, 간격 12, 가운데 정렬 |
-| 아바타 | 40 원, 16/600 |
-| 1행 | 이름 15/600 → 상태 배지(`margin-left: auto`, `padding: 1px 7px`, r4, 11/600, 줄 높이 16) → 엔진 표식 17×17 r4(10/700). 간격 7 |
-| 2행 | 메시지 13px 말줄임(need면 `var(--redtext)`) |
-| 편집 | 44×44, 연필 16 `var(--muted)` → 팀원 설정 시트 |
+| Body button | `padding: 10px 4px 10px 8px`, gap 12, centered |
+| Avatar | 40 circle, 16/600 |
+| Line 1 | Name 15/600 → status badge (`margin-left: auto`, `padding: 1px 7px`, r4, 11/600, line height 16) → engine mark 17×17 r4 (10/700). Gap 7 |
+| Line 2 | Message 13px with ellipsis (`var(--redtext)` for need) |
+| Edit | 44×44, pencil 16 `var(--muted)` → member settings sheet |
 
-모바일 팀원 행에는 데스크톱의 팀원별 워크플로우 버튼이 없습니다.
+Mobile member rows lack the desktop's workflow button per member.
 
-**아래 버튼 줄**(`margin: 12px 8px 0`, 간격 8): `+ New team`, `+ Add member`. 각각 `flex: 1`, h46, r12, 점선, 글자 `var(--text4)`.
+**Button row at the bottom** (`margin: 12px 8px 0`, gap 8): `+ New team`, `+ Add member`. Each is `flex: 1`, h46, r12, dashed, text `var(--text4)`.
 
-팀원 행을 누르면 세션 화면으로 갑니다(목업에서는 누른 팀원과 관계없이 현재 탭으로 감, 7.2절 Q16).
+Pressing a member row goes to the session screen (in the mockup it goes to the current tab regardless of which member was pressed; Q16 in section 7.2).
 
-### 5.2 모바일 · 세션 터미널 (`4edadf07`)
+### 5.2 Mobile · Session terminal (`4edadf07`)
 
-세션 머리(제목 `zsh · st`) + 터미널 본문 + 단축키 줄.
+Session header (title `zsh · st`) + terminal body + shortcut row.
 
-**터미널 본문**: mono 12px, 줄 높이 1.7, `padding: 14px`, `var(--text3)`.
+**Terminal body**: mono 12px, line height 1.7, `padding: 14px`, `var(--text3)`.
 
 ```
 Phone size · restores 5 min after you leave   ← var(--muted), margin-bottom 6
@@ -1210,320 +1210,320 @@ f4ba8ff6 test(desktop): Windows absolute paths
 c1d53561 fix(release): recursive DLL search
 0725f616 chore(release): bump to 0.3.1
 2c705e2e fix(desktop): select full name
-st % ▮                                         ← margin-top 8, muted, 커서 7×14
+st % ▮                                         ← margin-top 8, muted, cursor 7×14
 ```
 
-해시는 `var(--hash)`, 메시지는 `var(--text2)`입니다. 모바일 로그는 줄을 자르지 않고 메시지를 짧게 바꾼 버전입니다(데스크톱처럼 ref 색 구분이 없습니다).
+Hashes are `var(--hash)` and messages `var(--text2)`. The mobile log is a version with shorter messages rather than cut lines (and without the desktop's separate ref color).
 
-**단축키 줄**: `padding: 6px 8px 12px`, 위 경계선, 바탕 `var(--panel)`, 양끝 정렬. 키는 최소 폭 44, h44, r8, mono 13 `var(--blue)`: `esc` `ctrl` `alt` `tab` `↑` `↓` `⏎`.
+**Shortcut row**: `padding: 6px 8px 12px`, top border, background `var(--panel)`, justified to both ends. Keys have a minimum width of 44, h44, r8, mono 13 `var(--blue)`: `esc` `ctrl` `alt` `tab` `↑` `↓` `⏎`.
 
-### 5.3 모바일 · 세션 에이전트 (`f3ee5817`)
+### 5.3 Mobile · Session agent (`f3ee5817`)
 
-세션 머리(제목 `서하`). 본문 `padding: 16px`, 간격 14, 14px, 줄 높이 1.55.
+Session header (title `서하`). Body `padding: 16px`, gap 14, 14px, line height 1.55.
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 사용자 말풍선 | 오른쪽, 최대 82%, `padding: 10px 14px`, r14, 바탕 `var(--active)`. `Summarize the 0.3.1 release notes and list the plans in main` |
-| 답변 | 아바타 없음, `var(--text2)`, 간격 8. `Summarized from tag v0.3.1. Four crates and nine plans are in main.` |
-| 도구 카드 | 테두리 `var(--line2)`, r10, `padding: 10px 12px`, 바탕 `var(--surface)`: `git log v0.3.0..v0.3.1`(mono 12) + 오른쪽 `Done`(12px green). `Tool` 라벨 없음 |
-| 답변 | `Open hands-on checks are filed as KRL-41 and KRL-44.` |
-| 권한 요청 카드 | `padding: 12px`, r12, 테두리 `var(--amberline)`, 바탕 `var(--amberrow)`, 간격 10. 문구 `Edit permission request · docs/release/0.3.1.md`(13px, 경로만 mono). 버튼 줄(간격 8): `Allow`(flex 1, h44, r10, 주 버튼) · `Deny`(flex 1, h44, r10, 테두리) |
+| User bubble | Right, at most 82%, `padding: 10px 14px`, r14, background `var(--active)`. `Summarize the 0.3.1 release notes and list the plans in main` |
+| Answer | No avatar, `var(--text2)`, gap 8. `Summarized from tag v0.3.1. Four crates and nine plans are in main.` |
+| Tool card | Border `var(--line2)`, r10, `padding: 10px 12px`, background `var(--surface)`: `git log v0.3.0..v0.3.1` (mono 12) + `Done` on the right (12px green). No `Tool` label |
+| Answer | `Open hands-on checks are filed as KRL-41 and KRL-44.` |
+| Permission request card | `padding: 12px`, r12, border `var(--amberline)`, background `var(--amberrow)`, gap 10. Text `Edit permission request · docs/release/0.3.1.md` (13px, only the path in mono). Button row (gap 8): `Allow` (flex 1, h44, r10, primary button) · `Deny` (flex 1, h44, r10, border) |
 
-**컴포저**: 바깥 `padding: 10px 12px 16px`, 위 경계선. 상자는 r18, `padding: 12px 8px 8px 14px`, 나머지는 데스크톱과 같습니다.
-- 입력란 15px, 플레이스홀더 `Ask 서하, @ or /`.
-- 버튼 높이 40. 첨부·권한·음성은 36×40, 모델 버튼은 `padding: 0 6px` 간격 5, 컨텍스트 링 칸은 28×40, 정지는 40 원.
+**Composer**: outside `padding: 10px 12px 16px`, top border. The box is r18, `padding: 12px 8px 8px 14px`, and the rest is the same as on the desktop.
+- Input 15px, placeholder `Ask 서하, @ or /`.
+- Button height 40. Attach, permissions and voice are 36×40, the model button has `padding: 0 6px` and gap 5, the context ring cell is 28×40, and stop is a 40 circle.
 
-권한 요청 카드는 모바일에만 있습니다. 데스크톱 에이전트 화면에는 같은 카드가 없습니다(7.2절 Q6).
+The permission request card exists only on mobile. The desktop agent screen has no such card (Q6 in section 7.2).
 
-### 5.4 모바일 · 세션 브라우저 (`44c230af`)
+### 5.4 Mobile · Session browser (`44c230af`)
 
-세션 머리(제목 `localhost:5173`). 본문 `padding: 10px 12px 16px`, 간격 10.
+Session header (title `localhost:5173`). Body `padding: 10px 12px 16px`, gap 10.
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 주소 | mono 12 `var(--text4)`, `padding: 10px 12px`, r10, 테두리 `var(--line2)`, 바탕 `var(--surface)`. `localhost:5173/wiki`. 뒤로·새로고침 버튼 없음 |
-| 페이지 | r12, 바탕 `#F4F4F2`, 글자 `#1B1C1F`, `padding: 22px`, 간격 12, 남은 높이 채움 |
-| 페이지 제목 | `krill wiki` 20/600 |
-| 페이지 본문 | `Watch the page an agent is driving, right on your phone.`(14px 줄 높이 1.5 `#55595F`) |
-| 자리표시 | 블록 h140 r8 `#E4E4E0`, 막대 h14 r4 폭 70%·55% |
-| 아래 표시 | 6px `accent` 점 + `서하 is driving`(12px `var(--muted)`) |
+| Address | mono 12 `var(--text4)`, `padding: 10px 12px`, r10, border `var(--line2)`, background `var(--surface)`. `localhost:5173/wiki`. No back or reload button |
+| Page | r12, background `#F4F4F2`, text `#1B1C1F`, `padding: 22px`, gap 12, fills the remaining height |
+| Page title | `krill wiki` 20/600 |
+| Page body | `Watch the page an agent is driving, right on your phone.` (14px line height 1.5 `#55595F`) |
+| Placeholders | Block h140 r8 `#E4E4E0`, bars h14 r4 of width 70% and 55% |
+| Mark at the bottom | 6px `accent` dot + `서하 is driving` (12px `var(--muted)`) |
 
-### 5.5 모바일 · 티켓 (`2789fd62`)
+### 5.5 Mobile · Tickets (`2789fd62`)
 
-탭 화면, 제목 `Tickets`, 하단 탭 `Tickets` 활성. 본문 `padding: 0 12px 12px`.
+Tab screen, title `Tickets`, bottom tab `Tickets` active. Body `padding: 0 12px 12px`.
 
-- 필터 칩(`padding: 0 8px 8px`, 간격 6): 칩 `padding: 6px 12px`, r999, 13px. `All`(바탕 `var(--active)`), `My agents`, `Unassigned`(테두리 `var(--line2)`, 글자 `var(--text4)`).
-- 그룹 머리: `.lbl`, `padding: 14px 8px 6px`, 문구 `{그룹} · {개수}`.
-- 카드: `padding: 12px`, `margin-bottom: 6px`, r12, 바탕 `var(--surface)`, 테두리 `var(--line)`, 간격 8. 제목 14px 줄 높이 1.45. 메타 12px `var(--muted)`, 간격 8: 키(mono) → 태그(`padding: 1px 7px` r4) → 오른쪽 6px 점 + 담당(간격 5).
+- Filter chips (`padding: 0 8px 8px`, gap 6): chip `padding: 6px 12px`, r999, 13px. `All` (background `var(--active)`), `My agents`, `Unassigned` (border `var(--line2)`, text `var(--text4)`).
+- Group header: `.lbl`, `padding: 14px 8px 6px`, text `{group} · {count}`.
+- Card: `padding: 12px`, `margin-bottom: 6px`, r12, background `var(--surface)`, border `var(--line)`, gap 8. Title 14px line height 1.45. Meta 12px `var(--muted)`, gap 8: key (mono) → tag (`padding: 1px 7px` r4) → 6px dot + assignee on the right (gap 5).
 
-| 그룹 | 티켓 |
+| Group | Tickets |
 |---|---|
-| `In progress · 2` | KRL-40(Release, 서하), KRL-44(Windows, 도윤) |
-| `To do · 2` | KRL-41(GUI, Unassigned), KRL-46(Wiki, 지안) |
-| `Done · 1` | KRL-37(Windows, 태오) |
+| `In progress · 2` | KRL-40 (Release, Seoha), KRL-44 (Windows, Doyun) |
+| `To do · 2` | KRL-41 (GUI, Unassigned), KRL-46 (Wiki, Jian) |
+| `Done · 1` | KRL-37 (Windows, Taeo) |
 
-모바일 목록에는 KRL-45가 없습니다(데스크톱 To do는 3개). 칸반을 여는 버튼도 이 화면에 없습니다(7.2절 Q4).
+The mobile list has no KRL-45 (the desktop To do has 3). This screen has no button for opening the kanban either (Q4 in section 7.2).
 
-### 5.6 모바일 · 스페이스 (`61bba142`)
+### 5.6 Mobile · Spaces (`61bba142`)
 
-탭 화면, 제목 `Spaces`. 본문 `padding: 0 20px 12px`, 간격 14.
+Tab screen, title `Spaces`. Body `padding: 0 20px 12px`, gap 14.
 
-**저장소 카드**(r14, 바탕 `var(--surface)`, 테두리 `var(--line)`, `overflow: hidden`)
-- 머리(`padding: 14px`, 간격 10): 28×28 r7 `var(--line)` 상자 `K`(600) → `krill`(15/600) → 오른쪽 `100.x.x.x`(mono 12 `var(--muted)`).
-- 워크트리 행(h46, `padding: 0 14px`, 위 경계선, 간격 8): 가이드(mono 13 `var(--line4)`) → 아이콘 15 → 이름(mono 12.5) → 담당 아바타 22(11/600) → 메타 12px `var(--muted)`. 행 내용과 선택 행은 데스크톱 Spaces와 같습니다(4.0.3절 표).
+**Repository card** (r14, background `var(--surface)`, border `var(--line)`, `overflow: hidden`)
+- Header (`padding: 14px`, gap 10): 28×28 r7 `var(--line)` box `K` (600) → `krill` (15/600) → `100.x.x.x` on the right (mono 12 `var(--muted)`).
+- Worktree row (h46, `padding: 0 14px`, top border, gap 8): guide (mono 13 `var(--line4)`) → icon 15 → name (mono 12.5) → assignee avatar 22 (11/600) → meta 12px `var(--muted)`. The row contents and the selected row are the same as in the desktop Spaces (table in section 4.0.3).
 
-**두 번째 카드**(`padding: 14px`, r14, 간격 10, 글자 `var(--text4)`): 28×28 상자 `0` + `0d2e4584-3195-45`(mono 13). 데스크톱 Spaces의 두 번째 저장소는 `st`입니다(7.2절 Q4).
+**Second card** (`padding: 14px`, r14, gap 10, text `var(--text4)`): 28×28 box `0` + `0d2e4584-3195-45` (mono 13). In the desktop Spaces the second repository is `st` (Q4 in section 7.2).
 
-**`+ New worktree`**: h48, r12, 점선, `var(--text4)`.
+**`+ New worktree`**: h48, r12, dashed, `var(--text4)`.
 
-모바일 저장소 머리에는 GitHub 경로(`inho-team/krill`) 대신 데몬 주소가 보입니다.
+The mobile repository header shows the daemon address instead of the GitHub path (`inho-team/krill`).
 
-### 5.7 모바일 · 변경 사항 (`8de3a719`)
+### 5.7 Mobile · Changes (`8de3a719`)
 
-탭 화면, 제목 `Changes`, Git 아이콘이 `accent`. 본문 `padding: 0 20px 12px`, 간격 10.
+Tab screen, title `Changes`, Git icon in `accent`. Body `padding: 0 20px 12px`, gap 10.
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 머리 줄 | `Commit graph`(12/600) + `All branches ▾`(mono 11 muted) + 빈 공간 + `↓ Pull 0`(h36, `padding: 0 10px`, r6, 테두리, 12px `var(--text3)`) + `↑ Push 1`(h36 주 버튼 12px) |
-| 그래프 | SVG 56×360, 행 간격 36, 첫 점 y=18. 레인과 색은 데스크톱과 같음 |
-| 커밋 행 | h36, 간격 2. 메시지 13.5px 말줄임, 메타 11px. 선택 상태·동작 칩 없음 |
-| 변경 라벨 | `.lbl` `2 changes` |
-| 파일 카드 | r12, 바탕 `var(--surface)`, 테두리. 행 `padding: 12px 14px`, mono 12.5, 간격 10: `M docs/release/0.3.1.md` 오른쪽 `+42`(green), `A docs/install/mac-mini.md` 오른쪽 `+88`(green). 둘째 행 위 경계선. 체크박스 없음 |
-| 커밋 메시지 | `.lbl` `Commit message` + input h44, `padding: 0 12px`, r10, 테두리 `var(--line2)`, 바탕 `var(--surface)`, 14px. 값 `docs(krill): record 0.3.1 release results` |
-| 버튼 | `Commit`(flex 1, h46, r10, 주 버튼) · `Create PR`(h46, `padding: 0 16px`, r10, 테두리) |
+| Header row | `Commit graph` (12/600) + `All branches ▾` (mono 11 muted) + empty space + `↓ Pull 0` (h36, `padding: 0 10px`, r6, border, 12px `var(--text3)`) + `↑ Push 1` (h36 primary button 12px) |
+| Graph | SVG 56×360, row spacing 36, first dot at y=18. Lanes and colors as on the desktop |
+| Commit row | h36, gap 2. Message 13.5px with ellipsis, meta 11px. No selected state or action chips |
+| Changes label | `.lbl` `2 changes` |
+| File card | r12, background `var(--surface)`, border. Rows `padding: 12px 14px`, mono 12.5, gap 10: `M docs/release/0.3.1.md` with `+42` on the right (green), `A docs/install/remote-mac.md` with `+88` on the right (green). Top border on the second row. No checkboxes |
+| Commit message | `.lbl` `Commit message` + input h44, `padding: 0 12px`, r10, border `var(--line2)`, background `var(--surface)`, 14px. Value `docs(krill): record 0.3.1 release results` |
+| Buttons | `Commit` (flex 1, h46, r10, primary button) · `Create PR` (h46, `padding: 0 16px`, r10, border) |
 
-커밋 목록은 데스크톱 4.4절 표와 같습니다. 모바일에는 브랜치 전환, Fetch 등 동작 칩, 설명, Amend, Commit & push가 없습니다.
+The commit list is the same as the table in desktop section 4.4. Mobile has no branch switching, no action chips such as Fetch, no description, no Amend and no Commit & push.
 
-### 5.8 모바일 · + 새 탭 시트 (`72c075a8`)
+### 5.8 Mobile · + New tab sheet (`72c075a8`)
 
-세션 터미널 화면 위에 아래 시트가 올라온 상태입니다.
+A bottom sheet raised over the session terminal screen.
 
-- 가림막: `inset: 0`, `rgba(0,0,0,.55)`, z 30. 위쪽 빈 영역을 누르면 닫힙니다.
-- 시트: r `18px 18px 0 0`, 바탕 `var(--menu)`, 위 경계선 `var(--line3)`, `padding: 8px 12px 20px`.
-- 손잡이: 36×4 r2 `var(--line4)`, 가운데, 아래 여백 8.
-- 제목: `New tab` 16/600, `padding: 4px 8px 6px`.
-- 묶음 머리: `.lbl`, `padding: 10px 8px 4px`(대소문자 그대로).
-- 항목: h48, `padding: 0 8px`, 간격 12, 15px, r10. 아이콘 타일 32×32 r8 바탕 `var(--line)`(아이콘 17 `var(--text3)` / 엔진 표식 20×20 r5 11/700 / 점 9px) → 이름 → 오른쪽 힌트 12px `var(--muted)`.
+- Scrim: `inset: 0`, `rgba(0,0,0,.55)`, z 30. Pressing the empty area above closes it.
+- Sheet: r `18px 18px 0 0`, background `var(--menu)`, top border `var(--line3)`, `padding: 8px 12px 20px`.
+- Handle: 36×4 r2 `var(--line4)`, centered, bottom margin 8.
+- Title: `New tab` 16/600, `padding: 4px 8px 6px`.
+- Group header: `.lbl`, `padding: 10px 8px 4px` (original case).
+- Items: h48, `padding: 0 8px`, gap 12, 15px, r10. Icon tile 32×32 r8 with background `var(--line)` (icon 17 `var(--text3)` / engine mark 20×20 r5 11/700 / dot 9px) → name → hint on the right 12px `var(--muted)`.
 
-항목은 데스크톱 메뉴(4.5절)와 같고, 키보드 단축키 힌트(`` ⌃` ``, `⌘⇧B`)만 없습니다. 묶음 사이 구분선도 없습니다.
+The items are the same as in the desktop menu (section 4.5), without only the keyboard shortcut hints (`` ⌃` ``, `⌘⇧B`). There are no dividers between groups either.
 
-### 5.9 모바일 · 팀원 설정 (`1345f409`)
+### 5.9 Mobile · Member settings (`1345f409`)
 
-팀 화면 위 아래 시트(가림막 .55, z 36, 시트 틀은 5.8절과 같음, `padding: 8px 20px 20px`, 간격 14).
+A bottom sheet over the team screen (scrim .55, z 36, sheet frame as in section 5.8, `padding: 8px 20px 20px`, gap 14).
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 머리 | 아바타 44 원(바탕 `#D0694A` 고정, 18/600) + `Member settings`(17/600) / 팀 이름(12.5px muted, `Release`) |
-| Name | 라벨 12/600 `var(--text3)`. input h44, `padding: 0 12px`, r10, 15px |
-| Agent engine | 접이식 목록(r12, 테두리 `var(--line2)`, 바탕 `var(--bg)`, `overflow: hidden`). 머리 행 h52, `padding: 0 14px 0 10px`, 간격 10: 표식 30×30 r8(14/700) → `Claude Code` 15/600 → `Anthropic` 12.5px → 오른쪽 ⌄ 14 |
-| 펼친 목록 | 행 h48, 위 경계선, 같은 배치 + 오른쪽 `✓`(green). 선택 행 바탕 `var(--active)`. 끝에 `+ Connect another engine`(h48, `padding-left: 50px`, 14px `var(--text3)`) → 설정 |
-| 버튼 | `Cancel` · `Save`(각각 flex 1, h48, r12), 위 여백 4 |
+| Header | Avatar 44 circle (fixed background `#D0694A`, 18/600) + `Member settings` (17/600) / team name (12.5px muted, `Release`) |
+| Name | Label 12/600 `var(--text3)`. input h44, `padding: 0 12px`, r10, 15px |
+| Agent engine | Collapsible list (r12, border `var(--line2)`, background `var(--bg)`, `overflow: hidden`). Header row h52, `padding: 0 14px 0 10px`, gap 10: mark 30×30 r8 (14/700) → `Claude Code` 15/600 → `Anthropic` 12.5px → ⌄ 14 on the right |
+| Expanded list | Rows h48, top border, same layout + `✓` on the right (green). Selected row background `var(--active)`. At the end `+ Connect another engine` (h48, `padding-left: 50px`, 14px `var(--text3)`) → settings |
+| Buttons | `Cancel` · `Save` (flex 1 each, h48, r12), top margin 4 |
 
-모바일 팀원 설정에는 팀 선택, 성격·작업 방식, 지시문, 워크플로우 편집이 없습니다. 아바타 색이 서하 색(`#D0694A`)으로 고정돼 있습니다(7.2절 Q16).
+Mobile member settings have no team choice, personality and working style, instructions or workflow editing. The avatar color is fixed to Seoha's color (`#D0694A`) (Q16 in section 7.2).
 
-### 5.10 모바일 · 칸반 보드 (`99fbb3f5`)
+### 5.10 Mobile · Kanban board (`99fbb3f5`)
 
-전체 화면 오버레이(z 35, 바탕 `var(--bg)`). 하단 탭이 가려집니다.
+Full screen overlay (z 35, background `var(--bg)`). The bottom tabs are hidden.
 
-- 머리(`padding: 16px 8px 8px 20px`, 간격 6): `Ticket board`(20/600) + 닫기(44×44, × 18 `var(--text3)`). 필터 알약과 새 티켓 버튼은 없습니다.
-- 열 줄: 가로 스크롤, 간격 10, `padding: 6px 20px 20px`, `scroll-snap-type: x mandatory`.
-- 열: 폭 300 고정, `scroll-snap-align: start`, `padding: 10px`, r14, 바탕 `var(--panel)`, 테두리 `var(--line)`, 간격 8, 세로 스크롤. 머리: 8px 점 + 이름 14/600 + 개수 12px.
-- 카드: `padding: 12px`, r12, 바탕 `var(--surface)`, 테두리, 간격 10. 제목 14px 줄 높이 1.45. 메타 12px: 키(mono) → **태그 알약**(`padding: 1px 6px` r4) → 추가 문구(`var(--redtext)`). 바닥: 위 경계선, `padding-top: 8px`, 13px `var(--text4)`: 엔진 표식 20×20 r5(11/700) + 담당.
-- `+ Add card`: 최소 h44, r10, 점선, 13px.
+- Header (`padding: 16px 8px 8px 20px`, gap 6): `Ticket board` (20/600) + close (44×44, × 18 `var(--text3)`). There are no filter pills or new ticket button.
+- Column strip: horizontal scroll, gap 10, `padding: 6px 20px 20px`, `scroll-snap-type: x mandatory`.
+- Column: fixed width 300, `scroll-snap-align: start`, `padding: 10px`, r14, background `var(--panel)`, border `var(--line)`, gap 8, vertical scroll. Header: 8px dot + name 14/600 + count 12px.
+- Card: `padding: 12px`, r12, background `var(--surface)`, border, gap 10. Title 14px line height 1.45. Meta 12px: key (mono) → **tag pill** (`padding: 1px 6px` r4) → extra text (`var(--redtext)`). Footer: top border, `padding-top: 8px`, 13px `var(--text4)`: engine mark 20×20 r5 (11/700) + assignee.
+- `+ Add card`: at least h44, r10, dashed, 13px.
 
-화면에는 To do 열 전체와 In progress 열 앞부분이 보입니다. 열 바탕이 데스크톱(`var(--bg)`)과 달리 `var(--panel)`입니다.
+The screen shows the whole To do column and the beginning of the In progress column. Unlike the desktop (`var(--bg)`), the column background is `var(--panel)`.
 
-### 5.11 모바일 · 라이트 모드 (`f7b04e16`)
+### 5.11 Mobile · Light mode (`f7b04e16`)
 
-5.1절 팀 화면에 `.light`를 붙인 것입니다. 6.2절을 봅니다.
+The team screen of section 5.1 with `.light` added. See section 6.2.
 
-### 5.12 모바일 · 라이트 세션 (`1261ec55`)
+### 5.12 Mobile · Light session (`1261ec55`)
 
-5.3절 에이전트 세션에 `.light`를 붙인 것입니다. 권한 요청 카드는 `var(--amberrow)` `#FDF7EC` 바탕, `var(--amberline)` `#E8CF9F` 테두리가 됩니다.
+The agent session of section 5.3 with `.light` added. The permission request card gets the background `var(--amberrow)` `#FDF7EC` and the border `var(--amberline)` `#E8CF9F`.
 
-### 5.13 모바일 · 설정 (`f5eae59e`)
+### 5.13 Mobile · Settings (`f5eae59e`)
 
-전체 화면 오버레이(z 37). 데스크톱과 달리 섹션 탭 없이 한 화면에 이어 붙였습니다.
+Full screen overlay (z 37). Unlike the desktop, everything is on one screen without section tabs.
 
-- 머리(`padding: 12px 8px 8px`, 간격 4): 뒤로(44×44, ‹ 20) + `Settings`(20/600).
-- 본문: `padding: 4px 16px 24px`, 간격 10, 스크롤.
+- Header (`padding: 12px 8px 8px`, gap 4): back (44×44, ‹ 20) + `Settings` (20/600).
+- Body: `padding: 4px 16px 24px`, gap 10, scrolls.
 - `.lbl` `Connected AI`(`padding: 6px 4px 0`).
-- 엔진 카드(r14, 테두리 `var(--line)`, 바탕 `var(--surface)`, `padding: 14px`, 간격 10):
-  - 머리(간격 10): 표식 32×32 r8(14/700) → 이름 15/600 / `{요금제} · {n} members`(12px muted) → 오른쪽 `Connected`(12px green, 6px 점).
-  - 막대 2개: 1행 라벨(12.5px `var(--text3)`) + 리셋(11.5px muted, 왼쪽 여백 8) + 오른쪽 %(mono 500 막대 색). 2행 막대 h6 r3.
+- Engine cards (r14, border `var(--line)`, background `var(--surface)`, `padding: 14px`, gap 10):
+  - Header (gap 10): mark 32×32 r8 (14/700) → name 15/600 / `{plan} · {n} members` (12px muted) → `Connected` on the right (12px green, 6px dot).
+  - Two bars: row 1 label (12.5px `var(--text3)`) + reset (11.5px muted, left margin 8) + % on the right (mono 500, bar color). Row 2 bar h6 r3.
 
-| 엔진 | 둘째 줄 | 막대 1 | 막대 2 |
+| Engine | Second line | Bar 1 | Bar 2 |
 |---|---|---|---|
 | Claude Code | `Max plan · 4 members` | `5-hour limit` `in 1h 12m` 62% | `Weekly limit` `Thu 09:00` 41% |
 | Codex | `Pro · 1 members` | `5-hour limit` `in 3h` 28% | `Weekly limit` `Fri 00:00` 55% |
 | Gemini CLI | `Free tier · 1 members` | `Requests today` `midnight` 34% | `Requests / min` `Plenty` 12% |
 
-- `.lbl` `General`(`padding: 10px 4px 0`) + 카드(r14):
+- `.lbl` `General` (`padding: 10px 4px 0`) + card (r14):
 
-| 행 | 명세 |
+| Row | Specification |
 |---|---|
-| `Theme` | `padding: 10px 14px`, 최소 h36. 세그먼트(`padding: 3px`, r9, 바탕 `var(--bg)`, 테두리): `Dark` `Light`(h32, `padding: 0 14px`, r7, 13px). `System` 없음 |
-| `Remote daemons` | h52. 오른쪽 `st · connected`(mono 12 green) |
-| `Needs-you alerts` | h52, 오른쪽 체크박스 20×20(체크됨) |
-| `Alert at 80% of limit` | h52, 체크박스(체크됨) |
+| `Theme` | `padding: 10px 14px`, at least h36. Segments (`padding: 3px`, r9, background `var(--bg)`, border): `Dark` `Light` (h32, `padding: 0 14px`, r7, 13px). No `System` |
+| `Remote daemons` | h52. `st · connected` on the right (mono 12 green) |
+| `Needs-you alerts` | h52, checkbox 20×20 on the right (checked) |
+| `Alert at 80% of limit` | h52, checkbox (checked) |
 
-행 사이는 아래 경계선, 글자 14px입니다.
+Rows are separated by a bottom border, and the text is 14px.
 
-### 5.14 모바일 · 새 팀 (`1c815543`)
+### 5.14 Mobile · New team (`1c815543`)
 
-팀 화면 위 아래 시트(z 38, 시트 틀 5.8절, `padding: 8px 20px 20px`, 간격 14).
+A bottom sheet over the team screen (z 38, sheet frame of section 5.8, `padding: 8px 20px 20px`, gap 14).
 
-| 요소 | 명세 |
+| Element | Specification |
 |---|---|
-| 제목 | `New team` 17/600 |
-| Team name | input h44 r10 15px, 값 `QA` |
-| Members | 칩 h38, `padding: 0 12px 0 5px`, r999, 간격 7, 13px. 아바타 28(12/600). 선택 칩은 테두리 `accent` 바탕 `var(--active)`. 순서 `하린`(선택) `도윤`(선택) `태오` `지안` `서하` `민재`. 팀장 ★ 표시와 `+ New member` 없음 |
-| Start from a workflow | 카드 세로 목록(간격 8). 카드 `padding: 10px 12px`, r10, 테두리 1.5px, 간격 2: 이름 14/600 + 설명 12px muted. `Review loop` 선택 |
-| 버튼 | `Cancel` · `Create team`(각각 flex 1, h48, r12) |
+| Title | `New team` 17/600 |
+| Team name | input h44 r10 15px, value `QA` |
+| Members | Chips h38, `padding: 0 12px 0 5px`, r999, gap 7, 13px. Avatar 28 (12/600). Selected chips have border `accent` and background `var(--active)`. Order `하린` (selected) `도윤` (selected) `태오` `지안` `서하` `민재`. No team lead ★ mark and no `+ New member` |
+| Start from a workflow | Vertical list of cards (gap 8). Card `padding: 10px 12px`, r10, 1.5px border, gap 2: name 14/600 + description 12px muted. `Review loop` selected |
+| Buttons | `Cancel` · `Create team` (flex 1 each, h48, r12) |
 
-데스크톱에 있는 팀 아이콘·색, "What the team owns", Default space, Tickets to pick up, `Create and edit workflow`가 모바일에는 없습니다.
+Mobile lacks the desktop's team icon and color, "What the team owns", Default space, Tickets to pick up and `Create and edit workflow`.
 
-### 5.15 모바일 · 팀 워크플로우 (`3870d656`)
+### 5.15 Mobile · Team workflow (`3870d656`)
 
-전체 화면 오버레이(z 38). 노드 그래프 대신 세로 단계 목록으로 보여 줍니다.
+Full screen overlay (z 38). It shows a vertical list of steps instead of a node graph.
 
-**머리**(`padding: 12px 8px 4px`, 간격 4): 뒤로(44×44) → 제목 `Release pipeline`(17/600) / 부제 `Release workflow · On`(12px muted) → 오른쪽 `Test`(h36, `padding: 0 12px`, r10, 테두리, 13px).
+**Header** (`padding: 12px 8px 4px`, gap 4): back (44×44) → title `Release pipeline` (17/600) / subtitle `Release workflow · On` (12px muted) → `Test` on the right (h36, `padding: 0 12px`, r10, border, 13px).
 
-**범위 세그먼트**(`padding: 6px 16px 10px`): 틀 `padding: 3px`, r10, 바탕 `var(--panel)`, 테두리 `var(--line2)`. 버튼 h34, `padding: 0 16px`, r8, 13px: `Teams`(선택) / `Agent`.
+**Scope segments** (`padding: 6px 16px 10px`): frame `padding: 3px`, r10, background `var(--panel)`, border `var(--line2)`. Buttons h34, `padding: 0 16px`, r8, 13px: `Teams` (selected) / `Agent`.
 
-**단계 목록**(`padding: 4px 16px 24px`). 단계마다 가로 배치, 간격 12:
-- 왼쪽 열(폭 36): 아이콘 36×36(팀원이면 원 + 팀원색 + 흰 첫 글자, 아니면 r10 + 종류 색) 13/700 → 아래 세로선(폭 2, 최소 h14, `var(--line2)`, 마지막 단계는 숨김).
-- 오른쪽(`padding: 2px 0 14px`, 간격 3): 제목 14.5/600 + 실행 배지(`padding: 0 6px`, 줄 높이 17, r4, 10.5/600) / 보조 12.5px muted / 메모 알약(`margin-top: 4px`, `padding: 2px 8px`, r999, 11.5px, 테두리 `var(--line2)`, 글자 메모 색).
+**List of steps** (`padding: 4px 16px 24px`). Each step is laid out horizontally, gap 12:
+- Left column (width 36): icon 36×36 (for a member a circle + member color + white first character, otherwise r10 + kind color) 13/700 → vertical line below (width 2, at least h14, `var(--line2)`, hidden on the last step).
+- Right (`padding: 2px 0 14px`, gap 3): title 14.5/600 + run badge (`padding: 0 6px`, line height 17, r4, 10.5/600) / secondary 12.5px muted / note pill (`margin-top: 4px`, `padding: 2px 8px`, r999, 11.5px, border `var(--line2)`, text in the note color).
 
-종류별 글리프: trig `▶`, logic `∥`, human `!`, act `→`. 색은 데스크톱 노드 아이콘과 같습니다.
+Glyphs per kind: trig `▶`, logic `∥`, human `!`, act `→`. The colors are the same as the desktop node icons.
 
-| # | 종류 | 제목 | 보조 | 실행 | 메모(색) |
+| # | Kind | Title | Secondary | Run | Note (color) |
 |---|---|---|---|---|---|
 | 1 | trig | Ticket status changed | Label release · moved to In progress | Done | |
-| 2 | 서하 | Assign to 서하 | Draft release notes | In progress | |
-| 3 | logic | Parallel | `태오: build · Windows zip  ·  하린: QA hands-on` | | `Continue when both finish`(`var(--text4)`) |
-| 4 | human | Human check | Needs you · approve release | | `Back to 서하 on reject`(`#F2685E`) |
+| 2 | Seoha | Assign to Seoha | Draft release notes | In progress | |
+| 3 | logic | Parallel | `태오: build · Windows zip  ·  하린: QA hands-on` | | `Continue when both finish` (`var(--text4)`) |
+| 4 | human | Human check | Needs you · approve release | | `Back to 서하 on reject` (`#F2685E`) |
 | 5 | act | Open PR and tag | chore/release → main · v0.3.2 | | |
 | 6 | act | Notify phone | Send release summary | | |
 
-목록 끝: `+ Add step`(폭 100%, h46, r12, 점선, `var(--text4)`) + 안내 `Free-form node editing is on desktop`(12px muted, 가운데, 위 여백 10).
+End of the list: `+ Add step` (width 100%, h46, r12, dashed, `var(--text4)`) + the note `Free-form node editing is on desktop` (12px muted, centered, top margin 10).
 
-데스크톱의 n4(태오)·n5(하린) 두 노드가 모바일에서는 Parallel 단계의 보조 문구 하나로 합쳐집니다.
+The desktop's two nodes n4 (Taeo) and n5 (Harin) are merged on mobile into one secondary text of the Parallel step.
 
-### 5.16 모바일 · 에이전트 워크플로우 (`c5f57014`)
+### 5.16 Mobile · Agent workflow (`c5f57014`)
 
-5.15절과 같은 틀. 제목 `Personal routine`, 부제 `서하 workflow · On`, 세그먼트 `Agent` 선택.
+Same frame as section 5.15. Title `Personal routine`, subtitle `서하 workflow · On`, segment `Agent` selected.
 
-| # | 종류 | 제목 | 보조 | 실행 | 메모 |
+| # | Kind | Title | Secondary | Run | Note |
 |---|---|---|---|---|---|
-| 1 | trig | When assigned a ticket | When assigned to 서하 | Done | |
+| 1 | trig | When assigned a ticket | When assigned to Seoha | Done | |
 | 2 | act | Gather context | Wiki · related PRs · past releases | Done | |
-| 3 | 서하 | Plan | Leaves a to-do list on the ticket | In progress | |
-| 4 | 서하 | Work | Edits and commands in its sandbox | | |
+| 3 | Seoha | Plan | Leaves a to-do list on the ticket | In progress | |
+| 4 | Seoha | Work | Edits and commands in its sandbox | | |
 | 5 | logic | Self-check | Build · lint | | `On failure back to Work · human check after 2`(`#F2685E`) |
-| 6 | 지안 | Request review | Hand to 지안 | | |
+| 6 | Jian | Request review | Hand to Jian | | |
 | 7 | act | Ticket Done · report | Summary to ticket and phone | | |
 
-데스크톱의 a9(Human check) 노드는 모바일에서 5번 단계의 메모로 바뀝니다.
+The desktop's a9 (Human check) node becomes the note of step 5 on mobile.
 
 ---
 
-## 6. 데스크톱과 모바일 대응, 라이트 모드
+## 6. Desktop and mobile correspondence, light mode
 
-### 6.1 데스크톱 ↔ 모바일 대응표
+### 6.1 Desktop ↔ mobile table
 
-| 기능 | 데스크톱 | 모바일 | 차이 |
+| Feature | Desktop | Mobile | Difference |
 |---|---|---|---|
-| 팀·팀원 목록 | 왼쪽 패널 Agents 탭(아바타 30, 팀 접기, 트리 가이드선) | Teams 화면(아바타 40, 접기 없음) | 모바일은 팀원별 워크플로우 버튼이 없고 팀 머리에 `Workflow` 글자 버튼 |
-| 사용량 | 상태 표시줄 칩(80% 이상 빨강) | Teams 화면 위 카드(색 규칙 없음) | 모바일 카드에 caffeinate·데몬 수도 함께 |
-| 세션 탭 | 가운데 탭 행(위 줄 강조, 닫기 ×) | 세션 머리의 탭 줄(아래 줄 강조, 닫기 없음) | 모바일에는 탭 닫기가 없음 |
-| 새 탭 | `+` 팝오버 메뉴(단축키 힌트) | 아래 시트(아이콘 타일, 힌트 없음) | 항목 구성은 같음 |
-| 터미널 | 분할 두 칸, 줄 말줄임 | 한 칸, 폰 크기 안내 줄, 단축키 줄 | |
-| 에이전트 | 아바타 `C`, `Tool` 라벨, 오른쪽 안내 문구 | 아바타 없음, 권한 요청 카드 | 권한 요청은 모바일에만 |
-| 브라우저 | 뒤로·새로고침 + 전체 URL | URL만, "서하 is driving" | |
-| 티켓 목록 | 오른쪽 패널(6개, `.row` hover) | Tickets 화면 카드(5개), 필터 칩 | 모바일은 KRL-45 없음 |
-| 칸반 | 대화상자, 4열 격자, 필터 알약, 카드에 태그 없음 | 전체 화면, 열 300px 가로 스냅, 카드에 태그 | |
-| 스페이스 | 왼쪽 패널 Spaces 탭(28px 행) | Spaces 화면 카드(46px 행) | 두 번째 저장소가 `st` ↔ `0d2e4584-3195-45` |
-| Git | 오른쪽 패널(브랜치 메뉴, 동작 칩, 선택 커밋, Amend 등) | Changes 화면(그래프·변경·커밋만) | 모바일 Git 진입은 머리 아이콘 |
-| 파일 | 오른쪽 패널 Files | 없음 | |
-| 팀원 설정 | 대화상자(성격·엔진·지시문·워크플로우) | 아래 시트(이름·엔진만) | |
-| 새 팀 | 대화상자(아이콘·색·소유 범위·스페이스·티켓 규칙) | 아래 시트(이름·팀원·워크플로우) | |
-| 워크플로우 | 노드 편집기(팔레트·캔버스·속성) | 단계 목록 + `+ Add step` | 모바일 안내 `Free-form node editing is on desktop` |
-| 설정 | 대화상자 4개 섹션 | 한 화면(Connected AI + General) | 모바일에 Language·Terminal font·Accent·Notifications 상세 없음 |
-| 상태 표시줄 항목 | caffeinate, 서버 2, 터미널 5, 데몬 3 | 사용량 카드의 컵·플러그 3 | 서버·터미널 수는 모바일에 없음 |
-| Needs you 총계 | 헤더 알약 `Needs you 2` | 없음 | |
-| 검색 | 없음 | 머리 돋보기(동작 없음) | |
+| List of teams and members | Agents tab of the left panel (avatar 30, collapsible teams, tree guide lines) | Teams screen (avatar 40, not collapsible) | Mobile has no workflow button per member, and a `Workflow` text button in the team header |
+| Usage | Chips in the status bar (red at 80% or more) | Card at the top of the Teams screen (no color rule) | The mobile card also has caffeinate and the number of daemons |
+| Session tabs | Center tab row (accent line at the top, close ×) | Tab strip in the session header (accent line at the bottom, no close) | Mobile cannot close tabs |
+| New tab | `+` popover menu (shortcut hints) | Bottom sheet (icon tiles, no hints) | The items are the same |
+| Terminal | Two split panes, lines with ellipsis | One pane, phone size notice line, shortcut row | |
+| Agent | Avatar `C`, `Tool` label, text pointing to the right | No avatar, permission request card | Permission requests only on mobile |
+| Browser | Back and reload + full URL | URL only, "서하 is driving" | |
+| Ticket list | Right panel (6, `.row` hover) | Cards on the Tickets screen (5), filter chips | No KRL-45 on mobile |
+| Kanban | Dialog, 4-column grid, filter pills, no tags on cards | Full screen, 300px columns with horizontal snap, tags on cards | |
+| Spaces | Spaces tab of the left panel (28px rows) | Cards on the Spaces screen (46px rows) | The second repository is `st` ↔ `0d2e4584-3195-45` |
+| Git | Right panel (branch menu, action chips, selected commit, Amend and so on) | Changes screen (graph, changes and commit only) | Git is entered from the header icon on mobile |
+| Files | Files in the right panel | None | |
+| Member settings | Dialog (personality, engine, instructions, workflow) | Bottom sheet (name and engine only) | |
+| New team | Dialog (icon, color, scope owned, space, ticket rules) | Bottom sheet (name, members, workflow) | |
+| Workflow | Node editor (palette, canvas, properties) | List of steps + `+ Add step` | Mobile note `Free-form node editing is on desktop` |
+| Settings | Dialog with 4 sections | One screen (Connected AI + General) | No Language, Terminal font, Accent or detailed Notifications on mobile |
+| Status bar items | caffeinate, 2 servers, 5 terminals, 3 daemons | Cup and plug 3 in the usage card | No server or terminal counts on mobile |
+| Needs you total | Header pill `Needs you 2` | None | |
+| Search | None | Magnifier in the header (does nothing) | |
 
-### 6.2 라이트 모드
+### 6.2 Light mode
 
-라이트 모드는 루트에 `.light` 클래스를 붙여 3.1절 변수만 바꿉니다. 배치·크기·문구는 그대로입니다. 렌더링을 비교하면 다음이 달라 보입니다.
+Light mode adds the class `.light` to the root and changes only the variables of section 3.1. Layout, sizes and texts stay the same. Comparing the renderings, the following look different.
 
-| 항목 | 다크 | 라이트 |
+| Item | Dark | Light |
 |---|---|---|
-| 앱 바탕 / 패널 | `#0E0F12` / `#121419` | `#FAFAF8` / `#F3F3F0` |
-| 카드·컴포저 | `#15171C` | `#FFFFFF` |
-| 선택 행 | `#1C1F26` | `#E9E9E5` |
-| 활성 세그먼트·말풍선 | `#1F2330`(남색 기운) | `#E4E8F3`(옅은 파랑) |
-| 기본 글자 | `#E6E8EC` | `#17181B` |
-| 커밋 해시·In progress 글자 | `#E8C468` | `#956800` |
-| Needs you 글자 / 바탕 | `#F59A92` / `#2A1A1A` | `#B3261E` / `#FBE8E6` |
-| Claude 표식 글자 | `#E39A6B` | `#B4592C` |
-| 메뉴·시트·하단 탭 | `#1A1D23` | `#FFFFFF` |
+| App background / panels | `#0E0F12` / `#121419` | `#FAFAF8` / `#F3F3F0` |
+| Cards and composer | `#15171C` | `#FFFFFF` |
+| Selected row | `#1C1F26` | `#E9E9E5` |
+| Active segment and bubbles | `#1F2330` (navy tint) | `#E4E8F3` (pale blue) |
+| Default text | `#E6E8EC` | `#17181B` |
+| Commit hash and In progress text | `#E8C468` | `#956800` |
+| Needs you text / background | `#F59A92` / `#2A1A1A` | `#B3261E` / `#FBE8E6` |
+| Claude mark text | `#E39A6B` | `#B4592C` |
+| Menus, sheets and bottom tabs | `#1A1D23` | `#FFFFFF` |
 
-바뀌지 않는 것(하드코딩)과 그 결과:
+What does not change (hard-coded), and the result:
 
-- 강조색 `#E8B86B`가 그대로입니다. 밝은 바탕 위에서 활성 탭 줄, 하단 탭 활성 글자(`Teams`), 터미널 `Plans in main:` 글자, caffeinate 아이콘의 대비가 낮아집니다.
-- Windows 태그 글자 `#E8B86B`가 옅은 호박색 바탕(`#F9EDD8`) 위에 놓여 거의 읽히지 않습니다.
-- need 점 `#F2685E`, 아바타색, 브라우저 예시 페이지 색, 강조 버튼 글자 `#1A1408`은 그대로입니다.
-- Git 그래프 SVG 선은 다크용 hex라 라이트에서 ref 칩 색(`--blue` `#2D5BC9` 등)과 어긋납니다.
-- 그림자 값은 다크와 같습니다(라이트에서 상대적으로 진해 보임).
-- 로고 마크는 같은 파일을 씁니다. 로고 시트에는 라이트용 로고(글자 `#111A2B`)가 따로 있지만 헤더는 마크만 쓰므로 영향이 없습니다.
-- 모바일 라이트 화면에서도 같은 규칙입니다.
+- The accent color `#E8B86B` stays the same. On light backgrounds the contrast drops for the active tab line, the active text of the bottom tabs (`Teams`), the terminal text `Plans in main:` and the caffeinate icon.
+- The Windows tag text `#E8B86B` sits on a pale amber background (`#F9EDD8`) and is almost unreadable.
+- The need dot `#F2685E`, avatar colors, the colors of the browser example page and the accent button text `#1A1408` stay the same.
+- The SVG lines of the Git graph use the dark hex values, so in light mode they do not match the ref chip colors (`--blue` `#2D5BC9` and so on).
+- Shadow values are the same as in dark mode (they look relatively strong in light mode).
+- The logo mark uses the same file. The logo sheet has a separate logo for light mode (text `#111A2B`), but the header uses only the mark, so there is no effect.
+- The same rules apply to the mobile light screens.
 
 ---
 
-## 7. 구현 시 주의점
+## 7. Notes for implementation
 
-### 7.1 틀리기 쉬운 것
+### 7.1 Easy to get wrong
 
-1. **탭 모양이 두 가지입니다.** 가운데 세션 탭은 위쪽 2px 강조 줄, 활성 배경 `var(--bg)`, 오른쪽 경계선, 닫기 ×가 늘 보이는 사각 탭입니다. 패널 탭(Agents/Spaces, Tickets/Files/Git)과 모바일 탭은 아래쪽 2px 밑줄만 있는 글자 탭입니다. 둥근 모서리나 알약 탭으로 바꾸지 않습니다. 비활성 탭도 2px 투명 줄을 둬서 높이를 맞춥니다.
-2. **상태 배지와 점은 색이 다릅니다.** `In progress` 배지 글자는 `var(--hash)`(`#E8C468`)이고, 같은 상태의 점은 `accent`(`#E8B86B`)입니다. `Needs you` 배지 글자는 `var(--redtext)`, 점은 `#F2685E`입니다. 하나로 합치지 않습니다.
-3. **엔진 표식은 엔진마다 바탕·글자 조합이 다릅니다.** Codex `X`는 회색 바탕에 기본 글자색이라 다크에서는 흰 글자입니다. 표식 크기는 쓰이는 곳마다 14~36px로 다르니 3.3절 표를 따릅니다.
-4. **말줄임 위치.** 팀원 메시지, 탭 이름, 커밋 메시지, 워크트리 이름, 노드 제목·보조, ref 칩(150px)은 한 줄 말줄임입니다. 티켓 제목과 칸반 카드 제목은 여러 줄로 감깁니다. 데스크톱 터미널 로그는 줄마다 말줄임이고, 모바일 터미널은 감기도록 짧은 문구를 씁니다.
-5. **한국어 이름은 줄바꿈하지 않습니다.** 팀원 이름에는 `white-space: nowrap`이 있습니다. 아바타 글자는 이름의 첫 글자 하나(`서`, `태` …)이고 흰색입니다.
-6. **글자 크기에 소수점이 있습니다.** 10.5, 11.5, 12.5, 13.5, 14.5px를 반올림하지 않습니다. 기본 크기는 데스크톱 13px, 모바일 14px로 서로 다릅니다.
-7. **`.lbl` 대문자 변환은 데스크톱에만 있습니다.** 같은 문구(`Open new`)가 데스크톱에서는 `OPEN NEW`, 모바일에서는 `Open new`로 보입니다.
-8. **경계선 단계.** 영역은 `--line`, 컨트롤은 `--line2`, 떠 있는 표면은 `--line3`, 트리·연결선은 `--line4`입니다. 섞으면 대비가 바뀝니다.
-9. **대화상자 바탕이 두 종류입니다.** 팀원 설정·새 팀은 `var(--menu)`, 칸반·설정은 `var(--panel)`입니다. 워크플로우는 대화상자가 아니라 앱 전체를 덮는 화면입니다.
-10. **주 버튼 글자는 `#1A1408`입니다.** 흰색이나 `var(--bg)`가 아닙니다.
-11. **팀원 행 레이아웃.** 이름·배지·표식 한 줄 + 메시지 한 줄 + 오른쪽 26px 버튼 두 개입니다. 260px 안에서 겹치지 않게 만들어야 합니다(Q2 결정에 따름).
-12. **Needs you 연결.** 헤더 개수(2)는 need 상태 팀원 수(도윤·지안)와 같습니다. 탭 점, 새 탭 메뉴의 `Attach to a running agent`, 티켓 담당 점, 칸반 `Needs you` 필터, 워크플로우 실행 `#10`이 모두 같은 상태를 다른 곳에서 보여 줍니다.
-13. **사용량 색 규칙이 두 가지입니다.** 막대는 80%↑ 빨강, 60%↑ 강조색, 나머지 초록. 상태 표시줄 숫자는 80%↑만 빨강이고 나머지는 기본 글자색. 모바일 카드 숫자는 늘 기본 글자색입니다.
-14. **스크롤바는 숨깁니다.** 스크롤 자체는 됩니다.
-15. **데스크톱 고정 높이.** 본문 영역 820px(`min-height`, 좌우 패널 `max-height`)은 900px 창을 전제로 한 값입니다. 실제 창 높이에 맞춰 늘어나야 하는지는 Q14를 봅니다.
-16. **목업 렌더링의 로고.** 앱 화면 28개 가운데 2개(`ce2d926c`, `9a2f3c60`)만 로고 이미지를 품고 있고, 나머지는 이미지 경로가 깨져 빈 상자로 보입니다. 내보내기 문제이므로 모든 화면에 `krill-mark.svg`를 넣습니다.
+1. **There are two tab styles.** The session tabs in the center are rectangular tabs with a 2px accent line at the top, the active background `var(--bg)`, a right border and an always visible close ×. The panel tabs (Agents/Spaces, Tickets/Files/Git) and mobile tabs are text tabs with only a 2px underline at the bottom. Do not turn them into rounded or pill tabs. Inactive tabs also keep a 2px transparent line so the height matches.
+2. **Status badges and dots have different colors.** The `In progress` badge text is `var(--hash)` (`#E8C468`), and the dot of the same status is `accent` (`#E8B86B`). The `Needs you` badge text is `var(--redtext)`, and the dot is `#F2685E`. Do not merge them.
+3. **Each engine mark has its own combination of background and text.** Codex `X` has the default text color on a gray background, so it is white text in dark mode. Mark sizes differ by place from 14 to 36px, so follow the table in section 3.3.
+4. **Where ellipsis applies.** Member messages, tab names, commit messages, worktree names, node titles and secondary texts, and ref chips (150px) are one line with ellipsis. Ticket titles and kanban card titles wrap to several lines. The desktop terminal log has an ellipsis on each line, and the mobile terminal uses short texts so that they can wrap.
+5. **Korean names do not wrap.** Member names have `white-space: nowrap`. The avatar text is the single first character of the name (`서`, `태` …) and is white.
+6. **Font sizes have decimals.** Do not round 10.5, 11.5, 12.5, 13.5 and 14.5px. The base sizes differ: 13px on the desktop and 14px on mobile.
+7. **The change of `.lbl` to capitals is only on the desktop.** The same text (`Open new`) appears as `OPEN NEW` on the desktop and `Open new` on mobile.
+8. **Border levels.** Areas use `--line`, controls `--line2`, floating surfaces `--line3`, and trees and edges `--line4`. Mixing them changes the contrast.
+9. **There are two dialog backgrounds.** Member settings and new team use `var(--menu)`, and kanban and settings `var(--panel)`. The workflow is not a dialog but a screen that covers the whole app.
+10. **The primary button text is `#1A1408`.** It is neither white nor `var(--bg)`.
+11. **Member row layout.** One line with name, badge and mark + one line with the message + two 26px buttons on the right. They have to be made not to overlap within 260px (depending on the decision on Q2).
+12. **Needs you connections.** The header count (2) equals the number of members in the need status (Doyun and Jian). The tab dot, `Attach to a running agent` in the new tab menu, the assignee dot on tickets, the kanban `Needs you` filter and workflow run `#10` all show the same status in different places.
+13. **There are two usage color rules.** Bars are red at 80% or more, the accent color at 60% or more, and green otherwise. Status bar numbers are red only at 80% or more and have the default text color otherwise. The numbers on the mobile card always have the default text color.
+14. **Scrollbars are hidden.** Scrolling itself works.
+15. **Fixed desktop height.** The 820px of the body area (`min-height`, and `max-height` of the left and right panels) assumes a 900px window. For whether it should grow with the real window height, see Q14.
+16. **The logo in the mockup rendering.** Of the 28 app screens only 2 (`ce2d926c`, `9a2f3c60`) contain the logo image; on the rest the image path is broken and an empty box appears. This is an export problem, so put `krill-mark.svg` on every screen.
 
-### 7.2 미결정 질문(사용자 확인 필요)
+### 7.2 Open questions (need the user's confirmation)
 
-| # | 질문 | 근거 |
+| # | Question | Basis |
 |---|---|---|
-| Q1 | **UI 문구 언어.** 목업 문구는 영어이고 팀원 이름만 한국어입니다. 설정에 `Language: English / 한국어`가 있습니다. 첫 구현의 기본 언어를 영어로 둘지, 한국어 문구도 함께 만들지 정해 주세요. | 화면 전체, 4.9절 General |
-| Q2 | **좁은 팀원 행.** 260px 왼쪽 패널에서 상태 배지·엔진 표식이 두 버튼(워크플로우·설정)과 겹칩니다. 버튼을 hover 때만 보일지, 패널을 넓힐지, 배지를 줄일지 정해 주세요. | 4.0.3절, 렌더링 |
-| Q3 | **Git 탭 행 넘침.** Git 탭이 열리면 배지 `2 · ↑1`이 두 줄로 감기고 브랜치 이름이 340px 패널 밖으로 넘칩니다. 브랜치 이름을 탭 행에서 뺄지, 줄일지 정해 주세요. | 4.4절, 렌더링 |
-| Q4 | **목업 데이터 불일치.** Tickets 배지는 7인데 오른쪽 목록은 6개, 칸반은 9개, 모바일 목록은 5개입니다. 스페이스의 두 번째 저장소는 데스크톱 `st`, 모바일 `0d2e4584-3195-45`입니다. 원격 데몬은 상태 표시줄·설정에서 3대, 모바일 설정에서 `st` 하나입니다. 모두 예시 데이터로 보고 실제 데이터를 따르면 되는지 확인해 주세요. 모바일 Tickets 화면에서 칸반을 여는 버튼 위치도 정해 주세요. | 2.3절, 5.5·5.6·5.13절 |
-| Q5 | **터미널 탭 안 분할.** `zsh · st` 탭 하나 안에 두 칸(`git log`와 `Terminal 9 · claude`)이 나란히 있습니다. 탭 하나가 여러 칸을 품는 구조(칸 분할)인지, 기본 화면이 분할 상태인지 확인해 주세요. 칸 머리나 칸 크기 조절 손잡이는 목업에 없습니다. | 4.1절 |
-| Q6 | **에이전트 화면 차이.** 데스크톱 답변 아바타는 팀원 아바타가 아니라 엔진 표식 `C`입니다. 권한 요청 카드(`Allow`/`Deny`)는 모바일에만 있습니다. 데스크톱에도 같은 카드를 둘지, 아바타를 팀원으로 바꿀지 정해 주세요. | 4.2·5.3절 |
-| Q7 | **글꼴.** 목업은 Inter·Noto Sans KR·JetBrains Mono 웹 글꼴을 씁니다. 네이티브 앱에서 이 글꼴을 번들할지, 시스템 글꼴로 대신할지 정해 주세요. 700 굵기는 불러오지 않아 합성됩니다. 터미널 글꼴은 설정에서 `JetBrains Mono · 13` / `D2Coding · 13`을 고르게 돼 있습니다. | 3.2절, 4.9절 |
-| Q8 | **팀원 역할 입력.** 데이터와 `Auto-write`는 역할(`Release manager` 등)을 쓰지만 팀원 설정 대화상자에는 역할 입력이 없습니다. 역할 칩을 추가할지 정해 주세요. 모바일 팀원 설정에는 성격·지시문도 없습니다. | 4.6·5.9절 |
-| Q9 | **눌리지 않는 요소.** 헤더 `Needs you 2` 알약, 모바일 검색 버튼, 설정 `System` 테마, 데스크톱 `Split right`·`More tabs`, `+ New ticket`에는 동작이 없습니다. 각각 무엇을 여는지 정해 주세요(예: `Needs you`를 누르면 칸반 Needs you 필터) (추정). | 4.0.2절 등 |
-| Q10 | **팀장 지정.** 새 팀 대화상자는 `★ Lead`를 보여 주지만 팀장을 바꾸는 방법이 없습니다. 칩을 누르면 선택만 켜고 꺼집니다. 팀장 지정 방식을 정해 주세요. 새 팀에 고른 색이 왼쪽 패널 어디에 보이는지도 목업에 없습니다(워크플로우 머리의 팀 아이콘은 보라 `R`). | 4.10·4.11절 |
-| Q11 | **라이트 모드 강조색.** 강조색 `#E8B86B`, Windows 태그 글자, Git 그래프 선 색이 라이트에서도 그대로라 대비가 낮습니다. 라이트용 강조색 값을 따로 둘지 정해 주세요. | 6.2절 |
-| Q12 | **실행 기록 범위.** 에이전트 워크플로우 화면도 팀 워크플로우와 같은 `Recent runs`(`#12 서하 step` 등)를 보여 줍니다. 워크플로우마다 기록이 따로인지 확인해 주세요. | 4.12절 |
-| Q13 | **움직임.** 목업에는 접기 화살표 회전(.15s)만 있습니다. 메뉴·대화상자·모바일 시트의 등장 애니메이션을 넣을지, 넣지 않을지 정해 주세요. | 3.7절 |
-| Q14 | **창 크기 대응.** 데스크톱은 1440×900 한 장뿐입니다. 창이 1160px보다 좁으면 목업 CSS로는 오른쪽 패널이 아래로 내려갑니다. 좁은 창에서 패널을 접을지, 최소 창 크기를 둘지, 좌우 패널 폭을 끌어서 바꿀 수 있는지 정해 주세요. 창 제목 표시줄(macOS 신호등 버튼, Windows 캡션)의 위치도 목업에 없습니다. | 4.0.1절 |
-| Q15 | **모바일 안전 영역.** 모바일 목업은 기기 상태 표시줄과 홈 인디케이터를 그리지 않았습니다. 하단 탭 `bottom: 16px`을 안전 영역 위에서 잴지 정해 주세요. | 5.0절 |
-| Q16 | **모바일 이동 규칙.** 팀 화면에서 팀원 행을 누르면 그 팀원의 에이전트 세션이 아니라 마지막 세션 탭(터미널)으로 갑니다. 모바일 팀원 설정 시트의 아바타 색도 서하 색으로 고정돼 있습니다. 둘 다 목업 단순화로 보고 "누른 팀원의 세션으로 이동", "팀원 색 사용"으로 구현해도 되는지 확인해 주세요(추정). | 5.1·5.9절 |
-| Q17 | **강조색 선택지.** 컴포넌트 속성의 강조색 선택지는 `#E8B86B`, `#8FB4FF`, `#7FD1A0`, `#C9A2F2`인데, 설정 화면 견본은 `#E8B86B`, `#F07454`, `#8FB4FF`, `#7FD1A0`입니다. 어느 4색을 제공할지 정해 주세요. | 1.1절, 4.9절 |
-| Q18 | **모델 이름.** 목업의 모델 이름(`Opus 5.5`, `Sonnet 5.5`, `Haiku 5.5`, `gpt-5-codex`, `Gemini 2.5 Pro`)과 모델 ID(`claude-opus`, `gpt-codex`, `gemini-pro`)는 예시인지, 표시 형식을 이대로 고정할지 확인해 주세요. | 4.2·4.9·4.11절 |
-| Q19 | **칸반 추가 문구 색.** 칸반 카드의 `PR #52`가 `Needs you`와 같은 빨간 글자(`var(--redtext)`)입니다. PR 링크를 경고색으로 보여 주는 것이 의도인지 확인해 주세요. | 4.7절 |
-| Q20 | **문법.** 모바일 설정의 `1 members`처럼 단수형 처리가 빠진 문구가 있습니다. 원문을 그대로 둘지, 단·복수를 맞출지 정해 주세요. | 5.13절 |
+| Q1 | **Language of the UI text.** The mockup text is English and only the member names are Korean. Settings have `Language: English / 한국어` (Korean). Please decide whether the default language of the first implementation is English, and whether Korean text is made along with it. | All screens, General in section 4.9 |
+| Q2 | **Narrow member rows.** In the 260px left panel, the status badge and engine mark overlap the two buttons (workflow, settings). Please decide whether to show the buttons only on hover, widen the panel or shrink the badge. | Section 4.0.3, rendering |
+| Q3 | **Overflow of the Git tab row.** When the Git tab is open, the badge `2 · ↑1` wraps to two lines and the branch name overflows the 340px panel. Please decide whether to take the branch name out of the tab row or shorten it. | Section 4.4, rendering |
+| Q4 | **Inconsistent mockup data.** The Tickets badge says 7, but the list on the right has 6, the kanban 9 and the mobile list 5. The second repository in spaces is `st` on the desktop and `0d2e4584-3195-45` on mobile. There are 3 remote daemons in the status bar and settings, and only `st` in the mobile settings. Please confirm that all of this can be treated as example data and the real data followed. Please also decide where the button that opens the kanban goes on the mobile Tickets screen. | Section 2.3, sections 5.5, 5.6 and 5.13 |
+| Q5 | **Splits inside a terminal tab.** One tab, `zsh · st`, has two panes side by side (`git log` and `Terminal 9 · claude`). Please confirm whether one tab can hold several panes (pane splits) or whether the default screen is split. The mockup has no pane header and no handle for resizing panes. | Section 4.1 |
+| Q6 | **Differences between agent screens.** The desktop answer avatar is the engine mark `C`, not the member avatar. The permission request card (`Allow`/`Deny`) exists only on mobile. Please decide whether the desktop gets the same card and whether the avatar becomes the member. | Sections 4.2 and 5.3 |
+| Q7 | **Fonts.** The mockup uses the web fonts Inter, Noto Sans KR and JetBrains Mono. Please decide whether the native app bundles these fonts or uses system fonts instead. Weight 700 is not loaded, so it is synthesized. The terminal font is chosen in settings between `JetBrains Mono · 13` / `D2Coding · 13`. | Section 3.2, section 4.9 |
+| Q8 | **Member role input.** The data and `Auto-write` use roles (`Release manager` and so on), but the member settings dialog has no role input. Please decide whether to add role chips. Mobile member settings have no personality or instructions either. | Sections 4.6 and 5.9 |
+| Q9 | **Elements that cannot be pressed.** The header pill `Needs you 2`, the mobile search button, the `System` theme in settings, `Split right` and `More tabs` on the desktop, and `+ New ticket` do nothing. Please decide what each opens (for example, pressing `Needs you` opens the kanban Needs you filter) (assumption). | Section 4.0.2 and others |
+| Q10 | **Setting the team lead.** The new team dialog shows `★ Lead`, but there is no way to change the lead. Pressing a chip only turns the selection on and off. Please decide how the lead is set. The mockup also does not show where in the left panel the color chosen for a new team appears (the team icon in the workflow header is a purple `R`). | Sections 4.10 and 4.11 |
+| Q11 | **Accent color in light mode.** The accent color `#E8B86B`, the Windows tag text and the Git graph line colors stay the same in light mode, so the contrast is low. Please decide whether to have a separate accent color value for light mode. | Section 6.2 |
+| Q12 | **Scope of the run history.** The agent workflow screen shows the same `Recent runs` (`#12 서하 step` and so on) as the team workflow. Please confirm whether each workflow has its own history. | Section 4.12 |
+| Q13 | **Motion.** The mockup has only the rotation of the collapse arrow (.15s). Please decide whether to add entrance animations for menus, dialogs and mobile sheets. | Section 3.7 |
+| Q14 | **Responding to window size.** The desktop has only 1440×900. If the window is narrower than 1160px, the mockup CSS moves the right panel below. Please decide whether to collapse panels in a narrow window, whether to have a minimum window size, and whether the widths of the left and right panels can be changed by dragging. The mockup also does not show where the window title bar goes (macOS traffic light buttons, Windows caption). | Section 4.0.1 |
+| Q15 | **Mobile safe areas.** The mobile mockup does not draw the device status bar and home indicator. Please decide whether the bottom tabs' `bottom: 16px` is measured from above the safe area. | Section 5.0 |
+| Q16 | **Mobile navigation rules.** Pressing a member row on the team screen goes to the last session tab (terminal), not to that member's agent session. The avatar color in the mobile member settings sheet is also fixed to Seoha's color. Please confirm whether both can be treated as simplifications of the mockup and implemented as "go to the session of the pressed member" and "use the member's color" (assumption). | Sections 5.1 and 5.9 |
+| Q17 | **Accent color choices.** The accent color choices of the component prop are `#E8B86B`, `#8FB4FF`, `#7FD1A0` and `#C9A2F2`, but the swatches on the settings screen are `#E8B86B`, `#F07454`, `#8FB4FF` and `#7FD1A0`. Please decide which 4 colors to offer. | Section 1.1, section 4.9 |
+| Q18 | **Model names.** Please confirm whether the mockup's model names (`Opus 5.5`, `Sonnet 5.5`, `Haiku 5.5`, `gpt-5-codex`, `Gemini 2.5 Pro`) and model IDs (`claude-opus`, `gpt-codex`, `gemini-pro`) are examples or whether the display format is fixed as shown. | Sections 4.2, 4.9 and 4.11 |
+| Q19 | **Color of the extra text on kanban cards.** `PR #52` on a kanban card has the same red text (`var(--redtext)`) as `Needs you`. Please confirm whether showing a PR link in the warning color is intended. | Section 4.7 |
+| Q20 | **Grammar.** Some texts, such as `1 members` in the mobile settings, do not handle the singular. Please decide whether to keep the original or match singular and plural. | Section 5.13 |

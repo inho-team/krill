@@ -2,12 +2,12 @@ import { test, expect, vi } from 'vitest'
 import { resolveTerminalJisYenInput } from '../src/terminal/orca/terminal-jis-yen-input.js'
 import { stripTerminalSelectionGutter } from '../src/terminal/orca/terminal-selection-gutter.js'
 import { attachTerminalMouseWheelMultiplier } from '../src/terminal/orca/pane-terminal-mouse-wheel.js'
-test('복사할 때 공통 여백만 제거하고 빈 줄과 코드의 상대 들여쓰기를 유지한다', () => {
+test('copying removes only the common margin and keeps blank lines and relative code indentation', () => {
   expect(stripTerminalSelectionGutter('   test\r\n \r\n     next')).toBe('test\r\n\r\n  next')
   expect(stripTerminalSelectionGutter('first\n  second')).toBe('first\n  second')
   expect(stripTerminalSelectionGutter('  \n ')).toBe('  \n ')
 })
-test('Mac JIS 키보드의 실제 엔화 키만 처리하고 조합 입력이나 보조 키를 가로채지 않는다', () => {
+test('handles only the real yen key on a Mac JIS keyboard and leaves composition and modifier keys alone', () => {
   const e = {
     type: 'keydown',
     key: '¥',
@@ -33,7 +33,7 @@ test('Mac JIS 키보드의 실제 엔화 키만 처리하고 조합 입력이나
   expect(resolveTerminalJisYenInput(e, { ...opts, enabled: false })).toBeNull()
   expect(resolveTerminalJisYenInput(e, { ...opts, isMac: false })).toBeNull()
 })
-test('마우스 보고가 켜진 터미널에서만 휠 단계를 늘리고 재생 이벤트는 다시 증폭하지 않는다', async () => {
+test('multiplies wheel steps only in terminals with mouse reporting on, and does not amplify replayed events again', async () => {
   const element = document.createElement('div')
   element.classList.add('enable-mouse-events')
   let handle!: (e: WheelEvent) => boolean
@@ -62,7 +62,7 @@ test('마우스 보고가 켜진 터미널에서만 휠 단계를 늘리고 재�
 })
 
 import { resolveTerminalLigaturesEnabled } from '../src/terminal/orca/terminal-ligatures.js'
-test('합자는 자동 모드에서 첫 번째 글꼴만 확인하고 사용자가 지정한 값을 우선한다', () => {
+test('automatic ligatures check only the first font, and a user setting takes priority', () => {
   expect(resolveTerminalLigaturesEnabled('auto', '"JetBrainsMono NF", monospace')).toBe(true)
   expect(resolveTerminalLigaturesEnabled('auto', 'Menlo, "Fira Code"')).toBe(false)
   expect(resolveTerminalLigaturesEnabled('on', 'Menlo')).toBe(true)

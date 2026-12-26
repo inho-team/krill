@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { createPitterStore } from '../src/api/store.js'
 import { fakeClient } from './fake-client.js'
-test('새 연결은 이전 구독을 무시하고 같은 연결의 겹치는 행만 재사용한다', () => {
+test('a new connection ignores the old subscription and reuses only overlapping rows from the same connection', () => {
   const fake = fakeClient()
   const store = createPitterStore(fake.client)
   store.start()
@@ -11,7 +11,7 @@ test('새 연결은 이전 구독을 무시하고 같은 연결의 겹치는 행
   const stop = store.watchTerminalChat(ref, binding, 'a'.repeat(64), receive)
   const last = () => {
     const request = fake.sent.at(-1)
-    if (request?.type !== 'terminal.watchChat') throw new Error('구독이 없습니다.')
+    if (request?.type !== 'terminal.watchChat') throw new Error('No subscription.')
     return request.watchId
   }
   const watchId = last()

@@ -1,91 +1,91 @@
-# 6-1단계: 채팅 시각화와 마크다운 결과
+# Stage 6-1: chat visuals and Markdown results
 
-설계: [채팅 시각화와 마크다운](../superpowers/specs/2026-12-20-krill-chat-visuals-design.md) · 계획: [구현 계획](../superpowers/plans/2026-12-20-krill-chat-visuals.md)
+Design: [chat visuals and Markdown](../superpowers/specs/2026-12-20-krill-chat-visuals-design.md) · Plan: [implementation plan](../superpowers/plans/2026-12-20-krill-chat-visuals.md)
 
-## 전제 확인(2026-12-20)
+## Checking the assumptions (2026-12-20)
 
-### 그림 읽기
+### Reading visuals
 
-krill로 만든 시험용 Claude 채팅이 그림 폴더를 받고, 그 폴더에 쓴 HTML과 PNG를 krill의 연결로 읽는다.
+A test Claude chat made with krill receives a visuals folder, and the HTML and PNG written there are read over the krill connection.
 
-| 기기 | 그림 HTML | 그림 안의 이미지 | `/clear` 뒤 앞 그림 |
+| Device | Visual HTML | Image inside the visual | Earlier visual after `/clear` |
 | --- | --- | --- | --- |
-| 맥북 | 됨 | 됨 | 읽힘 |
-| 맥미니 | 됨 | 됨 | 읽힘 |
+| Local Mac | Yes | Yes | Readable |
+| Remote Mac | Yes | Yes | Readable |
 
-파일서버는 에이전트 로그인이 풀려 있어 확인하지 않았다.
+The Windows host was not checked because its agents are signed out.
 
-### `/clear`(6-1단계 뒤에 고침)
+### `/clear` (fixed after stage 6-1)
 
-6-1단계 때 krill 채팅에 `/clear`를 보내면 맥미니에서 5분이 지나도 작업 중으로 남았다. orca는 `/clear`를 글(`agentSession.send`)이 아니라 대화 명령(`agentSession.conversationCommand`)으로 보내는데 krill은 글로 보낸 탓이다. 같은 채팅에서 두 방법을 비교했다.
+During stage 6-1, sending `/clear` in a krill chat left it working for more than 5 minutes on the remote Mac. orca sends `/clear` as a conversation command (`agentSession.conversationCommand`), not as text (`agentSession.send`), but krill sent it as text. The two ways were compared in the same chat.
 
-| 보낸 방법 | 맥북 | 맥미니 |
+| Sent as | Local Mac | Remote Mac |
 | --- | --- | --- |
-| 글 | 차례는 끝나지만 `Context cleared`가 없음 | 작업 중이 풀리지 않고 30초 뒤 시간 초과 |
-| 대화 명령 | 약 1초에 끝남 | 약 1초에 끝남 |
+| Text | The turn ends, but without `Context cleared` | Stays working, and times out after 30 seconds |
+| Conversation command | Ends in about 1 second | Ends in about 1 second |
 
-이제 화면에서 보낸 `/clear`는 대화 명령으로 나간다. 세션 ID와 보던 글은 그대로이고 에이전트는 앞 내용을 잊는다. 비운 뒤에도 앞 그림과 새 그림이 모두 뜬다. 에이전트가 일하는 중이면 이유를 알리고 비우지 않으며, `/clear` 뒤에 다른 글이 붙으면 보내지 않는다. `/compact`는 글로 보내도 두 기기에서 정상으로 끝나 그대로 뒀다.
+`/clear` sent from the screen now goes out as a conversation command. The session ID and the text on screen stay the same, and the agent forgets the earlier content. After clearing, both earlier and new visuals appear. If the agent is working, it says why and does not clear, and if other text follows `/clear` it is not sent. `/compact` ends normally on both devices even as text, so it was left alone.
 
-새 채팅의 첫 글로 보낸 `/clear`와 `krill` 명령으로 보낸 `/clear`는 바꾸지 않았고 확인하지 않았다.
+`/clear` sent as the first message of a new chat, and `/clear` sent with the `krill` command, were neither changed nor checked.
 
-### 틀 격리
+### Frame isolation
 
-`spikes/c8-visual-frame/server.mjs`로 확인했다. `frame-src 'none'`을 meta로 넣은 화면에서 `sandbox="allow-scripts"` 틀을 띄우고, 틀이 스스로 주소 바꾸기·`data:` 이동·meta refresh·링크 누르기를 한다.
+Checked with `spikes/c8-visual-frame/server.mjs`. A page with `frame-src 'none'` in a meta tag opens a `sandbox="allow-scripts"` frame, and the frame tries to change its own address, go to a `data:` URL, use meta refresh and press a link.
 
-| 환경 | 격리된 틀이 뜬다 | 밖으로 나간 요청 |
+| Environment | The isolated frame appears | Requests that got out |
 | --- | --- | --- |
-| Chromium 161 | 됨 | 0 |
-| WebKit(Safari 27.2) | 됨 | 0 |
-| Electron 45.8 | 됨 | 0 |
-| iOS 시뮬레이터 Safari | 됨 | 0 |
-| Android 에뮬레이터 Chrome 133 | 됨 | 0 |
+| Chromium 161 | Yes | 0 |
+| WebKit (Safari 27.2) | Yes | 0 |
+| Electron 45.8 | Yes | 0 |
+| iOS simulator Safari | Yes | 0 |
+| Android emulator Chrome 133 | Yes | 0 |
 
-Chromium, WebKit, Electron에서 `frame-src`를 빼면 세 요청이 모두 나간다. 막는 것은 `sandbox`가 아니라 `frame-src`다. Chromium 계열은 막힌 틀이 오류 화면으로 바뀌고, WebKit은 그림이 그대로 남는다.
+Without `frame-src`, all three requests get out in Chromium, WebKit and Electron. What blocks them is `frame-src`, not `sandbox`. In Chromium-based browsers a blocked frame turns into an error page, and in WebKit the visual stays.
 
-## 화면 묶음 크기
+## Screen bundle size
 
-| | 원본 | gzip |
+| | Raw | gzip |
 | --- | --- | --- |
-| 시작 전 | 1,071.08 kB | 298.02 kB |
-| 마크다운 뒤 | 1,258.60 kB | 356.33 kB |
-| 그림 틀까지 넣은 뒤(원격 main을 합친 값) | 1,284.94 kB | 365.45 kB |
+| Before starting | 1,071.08 kB | 298.02 kB |
+| After Markdown | 1,258.60 kB | 356.33 kB |
+| After adding the visual frame (merged with remote main) | 1,284.94 kB | 365.45 kB |
 
-## 실제로 확인한 것(2026-12-20, 설치 전 개발 실행)
+## Confirmed in practice (2026-12-20, development run before installing)
 
-시험용 워크트리에서 실제 Claude 채팅에 사람이 쓰는 말로만 시켰다(`apps/web/e2e/visual.spec.ts`).
+In a test worktree, a real Claude chat was instructed only in everyday language (`apps/web/e2e/visual.spec.ts`).
 
-| 확인한 것 | 맥북 | 맥미니 |
+| Checked | Local Mac | Remote Mac |
 | --- | --- | --- |
-| "차트로 보여 줘"라고만 하면 그 자리에 뜬다 | 됨(아래 참고) | 됨 |
-| 테마 바꾸기, 크게 보기, 파일을 고친 뒤 새로 고침 | 됨 | 됨 |
-| 로컬 이미지가 든 그림, 표·중첩 목록·코드·조사가 붙은 굵은 글씨 | 됨 | 됨 |
-| 폰 크기(390px) 화면에서 같은 차트가 뜨고 옆으로 밀리지 않는다 | 됨 | 됨 |
+| Saying only "show it as a chart" makes it appear in place | Yes (see below) | Yes |
+| Changing the theme, enlarging, refreshing after editing the file | Yes | Yes |
+| A visual with a local image, tables, nested lists, code, bold text followed by a Korean particle | Yes | Yes |
+| The same chart appears on a phone-size (390px) screen without scrolling sideways | Yes | Yes |
 
-- 맥북에서는 차트 요청 열 번 가운데 두 번, Claude가 그림 대신 글자 차트를 그렸다. 화면 기록이 남은 한 번은 파일을 만들기 전에 허락을 받으라는 사용자 규칙 때문이라고 답했다. 나머지 한 번은 기록이 덮어써져 이유를 확인하지 못했다.
-- iOS 시뮬레이터 Safari 27.2(402px)와 Android 에뮬레이터 Chrome 133(320px)에서는 가짜 대화로 확인했다. 옆 밀림 0, 바닥 간격 0, 읽던 줄 이동 0이다. 두 기기에서 실제 에이전트 채팅을 열거나 그림 속 링크를 눌러 보지는 않았다.
-- 크게 보기에서 그림 안을 누른 뒤에는 Esc가 듣지 않는다. 글쇠가 격리된 틀 안으로 가기 때문이다.
+- On the local Mac, in two of ten chart requests Claude drew a text chart instead of a visual. In the one whose screen record remains, it answered that this was because of a user rule to get permission before creating files. The record of the other was overwritten, so the reason could not be confirmed.
+- iOS simulator Safari 27.2 (402px) and Android emulator Chrome 133 (320px) were checked with a fake conversation. Sideways scrolling 0, gap at the bottom 0, movement of the line being read 0. On these two devices no real agent chat was opened and no link in a visual was pressed.
+- After clicking inside a visual in the enlarged view, Esc does not work, because keys go into the isolated frame.
 
-## 설치본에서 확인한 것(2026-12-20)
+## Confirmed with the installed build (2026-12-20)
 
-원격 main(제목 줄 제거, 요소 고르기 수정)을 합친 빌드로 앱을 바꾸고, 설치한 앱의 화면에서 새 Claude 채팅으로 확인했다. 맥북과 맥미니 모두 같은 결과다.
+The app was replaced with a build merged with remote main (title bar removed, element picking fixed) and checked with new Claude chats on the screen of the installed app. The local Mac and the remote Mac gave the same results.
 
-- "차트로 보여 줘"라고만 하면 그 자리에 뜨고, 그림 기호는 글로 남지 않는다.
-- 테마를 바꾸면 그림도 따라 바뀐다. 크게 보기가 열리고 닫힌다. 파일을 고친 뒤 새로 고침하면 바뀐 내용이 보인다.
-- 표가 보이고, `3~5분, 많으면 10~15분`에 취소선이 없고, `https://example.com/report에`의 링크에 조사가 들어가지 않는다.
-- 옆으로 밀리지 않는다. 맥미니 채팅에서 재니 맨 아래에 있을 때 새 그림이 떠도 바닥 간격은 0이다.
+- Saying only "show it as a chart" makes it appear in place, and the visual marker does not remain as text.
+- Visuals follow theme changes. The enlarged view opens and closes. Refreshing after editing the file shows the new content.
+- Tables appear, `3~5분, 많으면 10~15분` ("3–5 minutes, 10–15 at most") has no strikethrough, and the link in `https://example.com/report에` does not include the Korean particle.
+- It does not scroll sideways. Measured in a chat on the remote Mac, the gap at the bottom stays 0 when a new visual appears while at the bottom.
 
-설치본에서 요청한 차트 네 번(맥북 한 번, 맥미니 세 번)은 모두 그림으로 떴다. 맥북의 전역 규칙에는 채팅 그림용 임시 폴더는 묻지 않고 써도 된다는 예외를 더했다. 예외를 넣은 뒤 맥북에서 한 번만 확인했으므로, 글자 차트가 얼마나 줄었는지는 아직 모른다.
+All four charts requested in the installed build (one on the local Mac, three on the remote Mac) appeared as visuals. An exception was added to the global rules on the local Mac: the temporary folder for chat visuals may be written without asking. Since then it was checked only once on the local Mac, so how much text charts decreased is not known yet.
 
-## 검토에서 고친 것
+## Fixed in review
 
-새 검토자가 브랜치 전체를 한 번 검토했다. 고친 것은 모두 실패하는 시험을 먼저 썼다.
+A new reviewer reviewed the whole branch once. For every fix, a failing test was written first.
 
-| 문제 | 고친 뒤 |
+| Problem | After the fix |
 | --- | --- |
-| `3~5분, 많으면 10~15분`의 물결표가 취소선이 됐다 | 물결표 두 개만 취소선으로 본다 |
-| `https://a.test에서`가 조사까지 주소로 읽어 다른 도메인을 열었다 | 영문·숫자에 이어 붙은 한글은 링크에서 뺀다 |
-| 이미지 하나에서 orca가 오류로 답하면 그림 전체가 사라졌다 | 그 이미지 자리에만 이유를 쓴다 |
-| 위가 잘린 그림이 늦게 뜨면 읽던 글이 밀렸다 | 윗변까지 보이는 첫 줄을 기준으로 잡는다 |
-| 웹 빌드 명령이 Windows에 없는 `/dev/null`을 썼다 | 쓰지 않는다 |
+| The tildes in `3~5분, 많으면 10~15분` became a strikethrough | Only double tildes count as strikethrough |
+| `https://a.test에서` was read as an address including the Korean particle and opened another domain | Hangul attached to Latin letters or digits is left out of the link |
+| If orca answered with an error for one image, the whole visual disappeared | The reason is written only in place of that image |
+| When a visual cut off at the top appeared late, the text being read shifted | The first line visible up to its top edge is used as the anchor |
+| The web build command used `/dev/null`, which Windows does not have | It is no longer used |
 
-남겨 둔 것: 링크를 건 이미지는 이미지 주소가 열린다. 바닥에서 긴 생각이나 도구 출력을 펼치면 끝으로 내려간다. 그림을 다시 읽는 동안 표시가 없고, 새로 고침에 실패하면 보던 그림이 이유 글로 바뀐다.
+Left as is: an image with a link opens the image address. Expanding long thoughts or tool output at the bottom scrolls to the end. There is no indicator while a visual is read again, and if a refresh fails, the visual on screen changes to the reason text.

@@ -13,7 +13,7 @@ import { Text } from './theme'
 import { SIZES } from './tokens'
 import type { Act } from './use-work'
 
-/** 바로 읽어 줄 문제. */
+/** A problem to be read out right away. */
 export function Problem({ children }: { children: string | undefined }) {
   if (!children) return null
   return (
@@ -25,7 +25,7 @@ export function Problem({ children }: { children: string | undefined }) {
 
 export const openTopic = (topic: string) => router.push({ pathname: '/knowledge/[topic]', params: { topic } })
 
-/** 자료의 원문. 자리를 주면 그 문단부터 보인다. quoted가 아니면 찾기에서 온 자리다. */
+/** The original text of a source. Given a spot, it starts at that paragraph. Without quoted, the spot came from a search. */
 export const openSource = (
   topic: string,
   id: string,
@@ -33,7 +33,7 @@ export const openSource = (
   quoted = true,
 ) => router.push({ pathname: '/source/[id]', params: { id, topic, ...(spot ? spotParams(spot, quoted) : {}) } })
 
-/** 되돌릴 수 없는 일의 확인. 대상의 이름을 보인다. */
+/** Confirmation for something that cannot be undone. Shows the name of the target. */
 export function ConfirmDelete({
   title,
   name,
@@ -64,12 +64,12 @@ export function ConfirmDelete({
   )
 }
 
-/** 관리 잠금을 PIN으로 푸는 칸. 기다리는 일이 있을 때만 보이고, 풀리면 그 일을 이어서 한다. */
+/** A field for opening the admin lock with the PIN. Shown only when something is waiting, which then continues once unlocked. */
 export function UnlockCard({ act }: { act: Act }) {
   return act.locked ? <PinForm onOpen={act.unlocked} onCancel={act.giveUp} /> : null
 }
 
-/** 관리 PIN을 받아 잠금을 푸는 카드. */
+/** A card that takes the admin PIN and opens the lock. */
 export function PinForm({ onOpen, onCancel }: { onOpen(): void; onCancel(): void }) {
   const { session, phase } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
@@ -80,7 +80,7 @@ export function PinForm({ onOpen, onCancel }: { onOpen(): void; onCancel(): void
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
 
-  /** 틀릴 때마다 남은 횟수를 다시 읽는다. */
+  /** Reads the remaining tries again after each wrong one. */
   const [tries, setTries] = useState(0)
   useEffect(() => {
     if (!api || !connected) return
@@ -157,7 +157,7 @@ export function PinForm({ onOpen, onCancel }: { onOpen(): void; onCancel(): void
   )
 }
 
-/** AI에 보내지 않는 주제의 안내와 그 한계. */
+/** Notice for topics that are not sent to AI, and its limits. */
 export function AiOffNote() {
   return (
     <View style={{ gap: SIZES['space.1'] }}>

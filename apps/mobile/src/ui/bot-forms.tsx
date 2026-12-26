@@ -7,7 +7,7 @@ import { Button, Card } from './parts'
 import { Text } from './theme'
 import { SIZES } from './tokens'
 
-/** 팀 색의 화면 색(Bot 색 견본과 같은 계열). */
+/** Screen colors for team colors (the same family as the Bot color swatches). */
 export const TEAM_CSS: Record<Team['color'], string> = {
   purple: '#8455C9',
   blue: '#4B76D1',
@@ -17,14 +17,14 @@ export const TEAM_CSS: Record<Team['color'], string> = {
 export const TEAM_SWATCHES = TEAM_COLORS.map((id) => ({ id, css: TEAM_CSS[id] }))
 export const BOT_SWATCHES = MEMBER_COLORS.map((id) => ({ id: id as string, css: id as string }))
 
-/** 저장이나 지우기가 실패한 까닭. */
+/** Why saving or deleting failed. */
 export function saveProblem(e: unknown): string {
   if (!(e instanceof RequestFailed)) throw e
   if (e.reason === 'unreachable') return t('bot.offline')
   return t('bot.failed', { detail: e.detail ?? '' }).trim()
 }
 
-/** 지우기 전에 한 번 더 묻는 카드. */
+/** A card that asks once more before deleting. */
 export function RemoveCard({
   title,
   body,
@@ -38,7 +38,7 @@ export function RemoveCard({
   body: string
   busy: boolean
   disabled: boolean
-  /** 지우는 일이 아니면 그 일의 이름. */
+  /** The name of the action, if it is not a delete. */
   confirm?: string
   onCancel(): void
   onRemove(): void
@@ -69,7 +69,7 @@ export function RemoveCard({
   )
 }
 
-/** 이름이 붙은 고르기 묶음. */
+/** A labeled group of choices. */
 export function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View style={{ gap: SIZES['space.2'] }}>

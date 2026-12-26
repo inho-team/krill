@@ -29,12 +29,12 @@ const entry = (name: string, more: Partial<RemoteEntry> = {}): RemoteEntry => ({
   modifiedAt: 0,
   ...more,
 })
-const failed = (failure: 'closed' | 'denied') => new RequestFailed('refused', '원문', 'file_failed', 409, failure)
+const failed = (failure: 'closed' | 'denied') => new RequestFailed('refused', 'original', 'file_failed', 409, failure)
 const reply = (status: number, body: unknown) =>
   vi.fn<Fetch>(async () => new Response(JSON.stringify(body), { status }))
-const credentials = { origin: 'http://pc', token: 'T', deviceName: '폰' }
+const credentials = { origin: 'http://pc', token: 'T', deviceName: 'phone' }
 
-test('폴더를 앞에 두고 숨김 파일을 감춘 수를 센다', () => {
+test('puts folders first and counts the hidden files left out', () => {
   const l: FolderListing = {
     path: '/a',
     entries: [
@@ -51,18 +51,18 @@ test('폴더를 앞에 두고 숨김 파일을 감춘 수를 센다', () => {
   expect(shownEntries(l, true).entries.map((e) => e.name)).toContain('.env')
 })
 
-test('이름, 권한, 글로 열어 볼 파일을 가린다', () => {
+test('tells names, permissions and files worth opening as text', () => {
   expect(['a', '..', '.', '', 'a/b', '한글 .txt'].map(goodName)).toEqual([true, false, false, false, false, true])
   expect(modeText(0o754)).toBe('rwxr-xr--')
   const file = (name: string, size = 10, kind: 'file' | 'link' = 'file') => maybeText({ name, size, kind })
   expect(['nginx.conf', 'Makefile', '.env'].every((n) => file(n))).toBe(true)
   expect(['a.PNG', 'dump.tar.gz'].some((n) => file(n))).toBe(false)
-  // 큰 파일은 서버가 글로 열어 주지 않는다. 링크의 크기로는 알 수 없다.
+  // The server does not open large files as text. A link's size does not tell.
   expect([file('app.log', 3_000_000), file('app.log', 3_000_000, 'link')]).toEqual([false, true])
 })
 
-test('요청에 잠금을 푼 표를 싣고 파일 오류의 까닭을 가져온다', async () => {
-  const doFetch = reply(409, { code: 'file_failed', failure: 'closed', message: '닫힘' })
+test('includes the unlock token in requests and gets the reason for a file error', async () => {
+  const doFetch = reply(409, { code: 'file_failed', failure: 'closed', message: 'closed' })
   const f = remoteFiles(doFetch, credentials, () => 'U')
   const e = await f.list('c 1', '/a b').catch((x: unknown) => x)
   expect(e).toMatchObject({ code: 'file_failed', failure: 'closed', status: 409 })
@@ -75,13 +75,13 @@ test('요청에 잠금을 푼 표를 싣고 파일 오류의 까닭을 가져온
   )
 })
 
-test('모르는 까닭은 처리하지 못함으로 보고, 옛 컴퓨터는 업데이트하라고 한다', async () => {
-  const odd = await remoteFiles(reply(400, { code: 'file_failed', failure: '새것' }), credentials, () => undefined)
+test('treats an unknown reason as failed, and tells the user to update an old computer', async () => {
+  const odd = await remoteFiles(reply(400, { code: 'file_failed', failure: 'brand_new' }), credentials, () => undefined)
     .list('c', '/')
     .catch((x: unknown) => x)
   expect(fileFailureText(t, odd)).toBe(t('rf.fail.failed'))
   const old = await remoteFiles(
-    vi.fn<Fetch>(async () => new Response('없음', { status: 404 })),
+    vi.fn<Fetch>(async () => new Response('missing', { status: 404 })),
     credentials,
     () => undefined,
   )
@@ -90,13 +90,13 @@ test('모르는 까닭은 처리하지 못함으로 보고, 옛 컴퓨터는 업
   expect(fileFailureText(t, old)).toBe(t('rf.unsupported'))
 })
 
-test('지운 글 파일은 글을 그대로 보내 다시 만든다', async () => {
+test('creates a deleted text file again by sending the text as is', async () => {
   const doFetch = reply(200, { ok: true })
-  await remoteFiles(doFetch, credentials, () => undefined).create('c', '/a.txt', '가\n')
-  expect(doFetch.mock.calls[0]![1]).toMatchObject({ method: 'PUT', body: '가\n' })
+  await remoteFiles(doFetch, credentials, () => undefined).create('c', '/a.txt', 'a\n')
+  expect(doFetch.mock.calls[0]![1]).toMatchObject({ method: 'PUT', body: 'a\n' })
 })
 
-test('닫혀 있으면 다시 붙고 한 번 더 한다', async () => {
+test('if closed, reconnects and tries once more', async () => {
   const run = vi.fn(async () => 'ok').mockRejectedValueOnce(failed('closed'))
   const reopen = vi.fn(async () => '/home')
   expect(await withFiles(run, reopen)).toBe('ok')
@@ -104,8 +104,8 @@ test('닫혀 있으면 다시 붙고 한 번 더 한다', async () => {
   expect(run).toHaveBeenCalledTimes(2)
 })
 
-test('붙기를 그만두면 처음 까닭을 알리고, 다른 오류에는 다시 붙지 않는다', async () => {
-  const locked = new RequestFailed('refused', '잠김', 'locked', 403)
+test('reports the first reason when reconnecting is cancelled, and does not reconnect for other errors', async () => {
+  const locked = new RequestFailed('refused', 'locked', 'locked', 403)
   const reopen = vi.fn(async () => undefined)
   await expect(withFiles(() => Promise.reject(locked), reopen)).rejects.toBe(locked)
   expect(reopen).toHaveBeenCalledWith(true)
@@ -113,7 +113,7 @@ test('붙기를 그만두면 처음 까닭을 알리고, 다른 오류에는 다
   expect(reopen).toHaveBeenCalledTimes(1)
 })
 
-test('같은 서버를 여럿이 기다려도 창은 하나이고, 닫히면 다음에 새로 띄운다', async () => {
+test('one dialog even when several wait for the same server, and a new one next time after it closes', async () => {
   const gate = new FilesGate()
   const show = vi.fn()
   const both = [gate.open('c', show), gate.open('c', show)]
@@ -127,7 +127,7 @@ test('같은 서버를 여럿이 기다려도 창은 하나이고, 닫히면 다
   expect(show).toHaveBeenCalledTimes(2)
 })
 
-test('접속 창은 셸 대신 파일을 열고, 비밀번호를 물은 뒤 이어진다', async () => {
+test('the connect dialog opens files instead of a shell and continues after asking the password', async () => {
   const answer = vi.fn(async () => ({ state: 'files' as const, connectionId: 'c', home: '/home/me' }))
   const open = vi.fn()
   const files = vi.fn(async () => ({
@@ -142,7 +142,7 @@ test('접속 창은 셸 대신 파일을 열고, 비밀번호를 물은 뒤 이�
   expect(open).not.toHaveBeenCalled()
 })
 
-test('지울 것과 전송을 글로 적는다', () => {
+test('writes what will be deleted and transfers as text', () => {
   const count = { files: 3, folders: 1, links: 0, bytes: 2048, more: false }
   expect(countText(t, count)).toBe('폴더 1개, 파일 3개, 2.0KB')
   expect(countText(t, { ...count, more: true })).toContain('적어도')
@@ -171,7 +171,7 @@ test('지울 것과 전송을 글로 적는다', () => {
 const file = (name: string) => ({ uri: `file:///${name}`, name, size: 1 })
 const join = (n: string) => `/up/${n}`
 
-test('겹치는 이름은 풀어쓴 한글까지 찾아내고 고른 대로 자리를 정한다', () => {
+test('finds clashing names even in decomposed Hangul, and decides places as chosen', () => {
   const files = [file('사진.jpg'.normalize('NFD')), file('b.txt'), file('dir')]
   const there = [
     { name: '사진.jpg', folder: false },
@@ -183,11 +183,11 @@ test('겹치는 이름은 풀어쓴 한글까지 찾아내고 고른 대로 자�
     planUpload(files, there, join, how).map((w) => `${w.to}${w.overwrite ? '!' : ''}`)
   expect(to('skip')).toEqual(['/up/b.txt'])
   expect(to('rename')).toEqual(['/up/사진 (3).jpg', '/up/b.txt', '/up/dir (2)'])
-  // 폴더는 덮어쓰지 않는다.
+  // Folders are not overwritten.
   expect(to('overwrite')).toEqual(['/up/사진.jpg!', '/up/b.txt', '/up/dir (2)'])
 })
 
-test('고른 것끼리 이름이 같아도 서로 덮어쓰지 않는다', () => {
+test('chosen files with the same name do not overwrite each other', () => {
   const twice = [file('IMG.JPG'), file('IMG.JPG')]
   expect(planUpload(twice, [], join, 'rename').map((w) => w.to)).toEqual(['/up/IMG.JPG', '/up/IMG (2).JPG'])
   const over = planUpload(twice, [{ name: 'IMG.JPG', folder: false }], join, 'overwrite')
@@ -200,7 +200,7 @@ test('고른 것끼리 이름이 같아도 서로 덮어쓰지 않는다', () =>
 const wanted = (name: string): Wanted => ({ ...file(name), to: join(name), overwrite: false })
 const settled = () => new Promise((r) => setTimeout(r))
 
-test('하나씩 올리고, 실패해도 다음 것을 올리며, 실패한 것은 다시 올린다', async () => {
+test('uploads one at a time, goes on after a failure, and uploads a failed one again', async () => {
   const u = new Uploads()
   const order: string[] = []
   let ok = false
@@ -225,7 +225,7 @@ test('하나씩 올리고, 실패해도 다음 것을 올리며, 실패한 것�
   expect(u.finished('c', '/up')).toBe(2)
 })
 
-test('올리는 중에 취소하면 멈추고 다음 것을 올린다', async () => {
+test('cancelling during an upload stops it and uploads the next one', async () => {
   const u = new Uploads()
   const send: Send = (x, _sent, signal) =>
     x.name === 'b'

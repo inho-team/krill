@@ -6,7 +6,7 @@ import { useDictation } from '../voice/use-dictation.js'
 import { VoiceSetup } from '../voice/VoiceSetup.js'
 import { BarButton } from './AddressBar.js'
 
-/** 이 칸에 놓인 페이지에서 고른 입력 칸에 말로 적는다. 말은 이 컴퓨터의 orca가 글로 바꾼다. */
+/** Dictates into the input field selected on the page in this pane. This computer's orca turns the speech into text. */
 export function usePageVoice(
   store: PitterStore,
   pageId: string | undefined,
@@ -16,7 +16,7 @@ export function usePageVoice(
   const hosts = usePitter(store, (s) => s.hosts)
   const insert = window.pitter?.browser?.insertText
   const host = hosts.find((h) => h.isLocal && h.state === 'connected') ?? hosts.find((h) => h.state === 'connected')
-  /** 넣을 칸을 찾지 못한 글. 다시 말하지 않게 남긴다. */
+  /** Text for which no target field was found. Kept so it need not be spoken again. */
   const [left, setLeft] = useState('')
   const put = (text: string) => {
     if (!pageId || !insert) return setLeft(text)

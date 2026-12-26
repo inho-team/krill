@@ -1,4 +1,4 @@
-// Orca의 작성창 편집 규칙을 옮겼다. 출처와 라이선스는 apps/web/NOTICE.md에 있다.
+// Ported from Orca's composer editing rules. The source and license are in apps/web/NOTICE.md.
 import {
   columns,
   fencedLines,
@@ -19,7 +19,7 @@ function nextMarker(item: ListItem): string {
   return `${item.indent}${marker} ${item.task ? '[ ] ' : ''}`
 }
 
-// 코드 예제 안의 번호는 목록 항목으로 세지 않는다.
+// Numbers inside code samples are not counted as list items.
 function* itemsAbove(text: string, line: Line): Generator<ListItem> {
   const code = fencedLineStarts(text.slice(0, line.start))
   for (let start = line.start; start > 0;) {
@@ -67,7 +67,7 @@ function* linesUnder(text: string, line: Line, width: number): Generator<[Line, 
   }
 }
 
-// 9에서 10으로 넘어갈 때처럼 자릿수가 늘면 하위 항목도 함께 옮긴다.
+// When the number gains a digit, as from 9 to 10, child items move along too.
 function renumberFollowing(
   text: string,
   line: Line,
@@ -129,7 +129,7 @@ function shiftIndent(line: Line, delta: number): MarkdownTextChange {
   return { from: line.start, to: line.start + space.length, text: ' '.repeat(kept) }
 }
 
-// 빈 항목은 현재 단계를 끝내고, 그 밖에는 다음 항목을 만든다.
+// An empty item ends the current level; otherwise the next item is created.
 export function listLineBreak(text: string, caret: number): MarkdownTextChange[] | null {
   const line = lineAt(text, caret)
   const item = parseListItem(line.text)

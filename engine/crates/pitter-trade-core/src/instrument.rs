@@ -1,4 +1,4 @@
-//! 거래소와 종목. 거래소의 표기(`KRW-BTC`, `BTCUSDT`)는 연결기가 바꾼다.
+//! Venues and instruments. Connectors convert the venue's own notation (`KRW-BTC`, `BTCUSDT`).
 
 use std::fmt;
 use std::str::FromStr;
@@ -7,7 +7,7 @@ use pitter_trade_error::{Result, TradeError};
 
 use crate::Asset;
 
-/// 연결한 곳. 연결기를 더할 때 여기에 더한다.
+/// A connected venue. Add an entry here when adding a connector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Venue {
     Upbit,
@@ -32,7 +32,7 @@ impl FromStr for Venue {
         Self::ALL
             .into_iter()
             .find(|v| v.as_str() == text)
-            .ok_or_else(|| TradeError::invalid("거래소", text))
+            .ok_or_else(|| TradeError::invalid("venue", text))
     }
 }
 
@@ -42,7 +42,7 @@ impl fmt::Display for Venue {
     }
 }
 
-/// 한 거래소의 한 종목. `base`를 `quote`로 값을 매긴다.
+/// One instrument on one venue. `base` is priced in `quote`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Instrument {
     pub venue: Venue,
@@ -56,7 +56,7 @@ impl Instrument {
     }
 }
 
-/// 엔진 안의 표기: `upbit:BTC/KRW`.
+/// Notation inside the engine: `upbit:BTC/KRW`.
 impl fmt::Display for Instrument {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}:{}/{}", self.venue, self.base, self.quote)
@@ -67,7 +67,7 @@ impl FromStr for Instrument {
     type Err = TradeError;
 
     fn from_str(text: &str) -> Result<Self> {
-        let bad = || TradeError::invalid("종목", text);
+        let bad = || TradeError::invalid("instrument", text);
         let (venue, pair) = text.split_once(':').ok_or_else(bad)?;
         let (base, quote) = pair.split_once('/').ok_or_else(bad)?;
         Ok(Self::new(
@@ -83,7 +83,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 종목을_읽고_쓴다() {
+    fn reads_and_writes_an_instrument() {
         for text in ["upbit:BTC/KRW", "binance:BTC/USDT"] {
             let instrument: Instrument = text.parse().unwrap();
             assert_eq!(instrument.to_string(), text);
@@ -96,7 +96,7 @@ mod tests {
     }
 
     #[test]
-    fn 거래소의_표기는_받지_않는다() {
+    fn does_not_accept_venue_notation() {
         for bad in [
             "KRW-BTC",
             "BTCUSDT",
@@ -107,7 +107,7 @@ mod tests {
         ] {
             assert_eq!(
                 bad.parse::<Instrument>().unwrap_err(),
-                TradeError::invalid("종목", bad)
+                TradeError::invalid("instrument", bad)
             );
         }
     }

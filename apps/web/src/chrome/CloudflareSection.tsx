@@ -9,20 +9,20 @@ type Props = {
   status: CloudflareStatus | undefined
   onStatus(s: CloudflareStatus): void
   onError(message: string | undefined): void
-  /** 사용자가 취소한 것이면 없다. */
+  /** Absent if the user cancelled it. */
   errorText(e: unknown): string | undefined
-  /** 연결 중·오류일 때 상태를 다시 읽는 간격(ms). */
+  /** Interval for rereading the state while connecting or in error (ms). */
   pollMs?: number
 }
 
 const FIELDS = ['hostname', 'team', 'aud'] as const
 
-/** 폰 접속 대화상자의 Cloudflare 칸(설계 6.2: Tunnel 앞에 Access). 터널 토큰은 저장한 뒤 다시 보이지 않는다. */
+/** The Cloudflare section of the phone access dialog (design 6.2: Access in front of Tunnel). The tunnel token is never shown again once saved. */
 export function CloudflareSection({ remote, status, onStatus, onError, errorText, pollMs = 2000 }: Props) {
   const { t } = useI18n()
   const [draft, setDraft] = useState<Partial<Record<(typeof FIELDS)[number] | 'token', string>>>({})
   const [busy, setBusy] = useState(false)
-  /** 연결을 기다리는 사이 잠겨 상태를 볼 수 없다. */
+  /** It got locked while waiting for the connection, so the state cannot be seen. */
   const [locked, setLocked] = useState(false)
 
   const send = (p: CloudflarePatch, after?: () => void) => {
@@ -37,7 +37,7 @@ export function CloudflareSection({ remote, status, onStatus, onError, errorText
       .catch((e: unknown) => onError(errorText(e)))
       .finally(() => setBusy(false))
   }
-  // 입력 중인 값 중 저장한 값과 다른 것만 보낸다.
+  // Sends only the entered values that differ from the saved ones.
   const changes = () => {
     const p: CloudflarePatch = {}
     for (const k of FIELDS) {
@@ -52,10 +52,10 @@ export function CloudflareSection({ remote, status, onStatus, onError, errorText
     const p = changes()
     if (Object.keys(p).length > 0) send(p, () => setDraft({}))
   }
-  // 켜기는 저장하지 않은 입력도 함께 보낸다(네 칸을 채우고 바로 켜는 경우).
+  // Turning it on also sends unsaved input (for filling in the four fields and turning it on directly).
   const toggle = (enabled: boolean) => send({ ...(enabled ? changes() : {}), enabled }, () => enabled && setDraft({}))
 
-  // cloudflared가 연결되거나 끝나는 것은 서버에서 늦게 바뀐다. 그동안 상태를 다시 읽는다.
+  // cloudflared connecting or exiting changes late on the server. Rereads the state meanwhile.
   const waiting = !!status?.enabled && (status.state === 'starting' || status.state === 'error')
   useEffect(() => {
     if (!waiting || locked) return

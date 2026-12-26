@@ -10,7 +10,7 @@ import './browser.css'
 export const profileName = (profiles: BrowserProfile[], id: string | undefined, t: Translate) =>
   profiles.find((p) => p.id === id)?.name ?? t('browser.profileDefault')
 
-/** 고를 수 있는 프로필. 기본 프로필이 맨 앞이다. */
+/** Profiles to choose from. The default profile comes first. */
 export function ProfileOptions({ profiles }: { profiles: BrowserProfile[] }) {
   const { t } = useI18n()
   return (
@@ -25,7 +25,7 @@ export function ProfileOptions({ profiles }: { profiles: BrowserProfile[] }) {
   )
 }
 
-/** 쿠키와 로그인을 따로 두는 프로필을 만들고, 새 탭이 쓸 것을 고른다. */
+/** Creates profiles with separate cookies and logins, and chooses which one new tabs use. */
 export function ProfilesDialog({
   api,
   profiles,
@@ -36,13 +36,13 @@ export function ProfilesDialog({
   api: PitterClient['browser']
   profiles: BrowserProfile[]
   prefs: BrowserPrefs
-  /** 지금 고른 워크트리의 프로젝트. */
+  /** The project of the currently selected worktree. */
   project: { id: string; name: string } | undefined
   onClose(): void
 }) {
   const { t } = useI18n()
   const [name, setName] = useState('')
-  /** 한 번 더 눌러야 지운다. */
+  /** Deletes only after a second press. */
   const [sure, setSure] = useState<string>()
   const [failed, setFailed] = useState<string>()
   useEscape(onClose)

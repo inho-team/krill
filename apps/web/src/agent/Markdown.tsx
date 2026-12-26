@@ -10,7 +10,7 @@ import './markdown.css'
 import { remarkBreaks } from './remark-breaks.js'
 import { remarkUrlTail } from './remark-url-tail.js'
 
-// 물결표 하나는 범위(3~5분)를 쓸 때 흔해서 취소선으로 보지 않는다.
+// A single tilde is common in ranges (3~5 min), so it is not treated as strikethrough.
 const plugins: Options['remarkPlugins'] = [
   [remarkGfm, { singleTilde: false }],
   remarkCjkFriendly,
@@ -18,7 +18,7 @@ const plugins: Options['remarkPlugins'] = [
   remarkBreaks,
 ]
 
-/** 누를 수 있는 주소는 http·https뿐이다. 나머지는 빈 값이 되어 글자로 보인다. */
+/** Only http and https addresses can be clicked. The rest become empty values and show as text. */
 const webUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '')
 
 export function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
@@ -60,7 +60,7 @@ export function Link({ href, children }: { href?: string | undefined; children?:
   )
 }
 
-/** 굵은 글씨만 있는 문단인지. 에이전트는 소제목을 자주 이렇게 쓴다. */
+/** Whether a paragraph holds only bold text. Agents often write subheadings this way. */
 const boldOnly = (node: { children: { type: string; value?: string; tagName?: string }[] } | undefined) => {
   const rest = node?.children.filter((c) => c.type !== 'text' || c.value?.trim()) ?? []
   return rest.length === 1 && rest[0]!.tagName === 'strong'
@@ -96,7 +96,7 @@ const components: Components = {
   },
   p: ({ node, children }) => <p data-bold-line={boldOnly(node) || undefined}>{children}</p>,
   a: ({ href, children }) => <Link href={href}>{children}</Link>,
-  // 답을 보는 것만으로 밖에 요청이 나가지 않게, 이미지는 불러오지 않고 링크로 보인다.
+  // Images are shown as links instead of loaded, so that merely viewing an answer sends no request outside.
   img: ({ src, alt }) => <Link href={typeof src === 'string' ? src : undefined}>{alt || src}</Link>,
   table: ({ children }) => (
     <div data-scroll-x className="md-table">
@@ -106,7 +106,7 @@ const components: Components = {
   pre: ({ node, children }) => <Fence line={node?.position?.start.line}>{children}</Fence>,
 }
 
-/** 에이전트의 답을 꾸며 보인다. 답에 든 HTML은 실행하지 않고 글자로 보인다. */
+/** Renders an agent's answer with formatting. HTML in the answer is shown as text, never executed. */
 export const Markdown = memo(function Markdown({
   text,
   source,
@@ -114,7 +114,7 @@ export const Markdown = memo(function Markdown({
 }: {
   text: string
   source?: string
-  /** 그린 뒤의 모양을 바꾸는 플러그인(지식의 인용 자리 칠하기). 부를 때마다 새로 만들지 않는다. */
+  /** A plugin that changes the rendered result (highlighting quoted spots in knowledge). Do not create a new one on every call. */
   rehypePlugins?: Options['rehypePlugins']
 }) {
   const scope = useContext(ChatFileScope)

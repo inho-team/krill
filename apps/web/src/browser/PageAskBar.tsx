@@ -4,7 +4,7 @@ import { useI18n, type Translate } from '../i18n/index.js'
 import { useEscape } from '../theme/useEscape.js'
 import './browser.css'
 
-/** 물음이 뜬 직후의 누름과 Enter는 페이지에 하던 것일 수 있다. 이만큼 지난 뒤에 받는다. */
+/** A press or Enter right after the prompt appears may have been meant for the page. Accepted only after this much time. */
 const SETTLE_MS = 500
 const input = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'off' } as const
 
@@ -32,8 +32,8 @@ function submitOf({ kind }: PageAsk) {
 }
 
 /**
- * 페이지가 띄운 창과 로그인·권한 요청. 페이지는 창 위에 따로 그려져 겹칠 수 없으므로 페이지 위쪽에 끼워 보인다.
- * 무엇이 물었는지 늘 밝힌다.
+ * Dialogs opened by the page, and login and permission requests. The page is drawn separately over the window and cannot be overlapped, so this is inserted above the page.
+ * Always states what is asking.
  */
 export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): void }) {
   const { t } = useI18n()
@@ -53,7 +53,7 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
     const timer = setTimeout(() => setReady(true), SETTLE_MS)
     return () => clearTimeout(timer)
   }, [ready])
-  /** keep: 이 사이트의 답으로 기억한다. */
+  /** keep: remember this as the answer for the site. */
   const answer = (ok: boolean, keep = false, chosen = text) =>
     act({
       do: 'answer',
@@ -71,7 +71,7 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
       role="group"
       aria-label={title}
       className="browser-ask"
-      // 단추가 아니라 띠에 초점을 둔다. 바로 누른 Enter가 답이 되지 않는다.
+      // Focus goes to the bar, not a button, so an immediate Enter does not become the answer.
       {...(guarded ? { tabIndex: -1, ref: first as React.RefObject<HTMLFormElement> } : {})}
       onSubmit={(e) => {
         e.preventDefault()
@@ -121,7 +121,7 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
   )
 }
 
-/** 물음마다 다른 가운데 부분. */
+/** The middle part, which differs per prompt. */
 function AskBody({
   ask,
   host,

@@ -16,7 +16,7 @@ import { useKeyboardOpen } from '../../../src/ui/use-keyboard'
 
 const ERRORS = new Set(['android_boot_refused', 'adb_not_running', 'open_failed', 'boot_timeout', 'decode_failed'])
 
-/** 덮개에 보일 말. 서버가 준 설명에는 기기 이름이 섞일 수 있어 아는 코드는 정해 둔 말로 바꾼다. */
+/** The text on the cover. The server's description may contain a device name, so known codes become fixed wording. */
 function cover(v: State): string {
   if (v.state !== 'error') return t(`device.${v.state}` as TextKey)
   if (v.code && ERRORS.has(v.code)) return t(`device.error.${v.code}` as TextKey)
@@ -28,7 +28,7 @@ export default function Device() {
   return <Page key={`${host}/${id}`} host={host} id={id} name={name ?? ''} />
 }
 
-/** 다른 컴퓨터의 시뮬레이터·에뮬레이터를 보고 손가락과 자판으로 조작한다. */
+/** Watches a simulator or emulator on another computer and controls it with fingers and the keyboard. */
 function Page({ host, id, name }: { host: string; id: string; name: string }) {
   const { lists } = useConnection()
   const colors = useColors()

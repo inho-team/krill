@@ -12,7 +12,7 @@ import { SIZES } from './tokens'
 
 const MODES = ['on', 'agents', 'off'] as const
 
-/** 연결한 컴퓨터의 잠자기 막기. 그 컴퓨터가 받아들인 값만 고른 것으로 보인다. 못 하는 서버면 아무것도 보이지 않는다. */
+/** Keeps the connected computer awake. Only the value that computer accepted shows as chosen. If the server cannot do this, nothing is shown. */
 export function AwakeCard() {
   const { session, phase } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
@@ -28,14 +28,14 @@ export function AwakeCard() {
     const mine = ++turn.current
     try {
       const now = await api.get()
-      // 늦게 온 옛 답은 버린다.
+      // Drop old replies that arrive late.
       if (mine === turn.current) setState(now)
     } catch (e) {
       if (!(e instanceof RequestFailed)) throw e
       if (mine === turn.current) setProblem(t('awake.readFailed'))
     }
   }, [api, connected])
-  // 다시 연결되면 read가 바뀌어 다시 읽는다.
+  // On reconnect, read changes and it is read again.
   useFocusEffect(
     useCallback(() => {
       void read()
@@ -52,7 +52,7 @@ export function AwakeCard() {
     } catch (e) {
       if (!(e instanceof RequestFailed)) throw e
       setProblem(t('awake.failed'))
-      // 바뀌었는지 모르므로 지금 값을 다시 읽어 보인다.
+      // We do not know whether it changed, so read and show the current value again.
       await read()
     } finally {
       setBusy(false)

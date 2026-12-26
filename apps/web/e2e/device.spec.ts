@@ -7,15 +7,15 @@ import { promisify } from 'node:util'
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { E2E_EXT_URL, E2E_PORT, E2E_TOKEN, E2E_URL } from './real-env.js'
 
-// 실제 기기 칸 e2e(PITTER_E2E_HOST=macbook PITTER_E2E_DEVICE=1). 이 맥에 시험 시뮬레이터 krill-conf-sim-*를 만들어
-// Pitter 탭으로 열고, 설정 아이콘 자리를 눌러 화면이 바뀌는지 본 뒤 홈으로 돌아온다. 끝나면 그 시뮬레이터만 지운다.
-// PITTER_E2E_ANDROID=1이면 시험 AVD krill-conf-avd-*도 만들어 띄우고 같은 확인과 끄기(orca emulator.shutdown, 거절되면 adb reboot -p)까지 본다.
-// 디스크가 모자라 새 AVD(약 7GB)를 만들 수 없으면 PITTER_E2E_AVD_FROM에 꺼진 AVD 이름을 준다. 그 AVD를 복제해 쓰고 원본은 건드리지 않는다.
-// 실제 서버(real-server.ts)는 기기 목록을 krill-conf- 접두어 기기로만 거른다.
+// e2e for a real device pane (PITTER_E2E_HOST=macbook PITTER_E2E_DEVICE=1). Creates a test simulator krill-conf-sim-* on this Mac,
+// opens it in a Pitter tab, presses where the Settings icon is, checks that the screen changes and returns home. Only that simulator is deleted at the end.
+// With PITTER_E2E_ANDROID=1 it also creates and starts a test AVD krill-conf-avd-*, makes the same checks and shuts it down (orca emulator.shutdown, or adb reboot -p if refused).
+// If there is not enough disk space for a new AVD (about 7 GB), set PITTER_E2E_AVD_FROM to the name of a stopped AVD. That AVD is cloned and the original is not touched.
+// The real server (real-server.ts) lists only devices with the krill-conf- prefix.
 const host = process.env.PITTER_E2E_HOST
-test.skip(!host || process.env.PITTER_E2E_DEVICE !== '1', 'PITTER_E2E_HOST와 PITTER_E2E_DEVICE=1이 없으면 건너뛴다')
-// 시뮬레이터·AVD를 simctl·avdmanager로 직접 만들어야 하므로 이 맥(macbook)에서만 돈다.
-test.skip(host !== 'macbook', '시험 기기를 만들 수 있는 이 맥(macbook)에서만 돈다')
+test.skip(!host || process.env.PITTER_E2E_DEVICE !== '1', 'Skipped without PITTER_E2E_HOST and PITTER_E2E_DEVICE=1')
+// Simulators and AVDs have to be created directly with simctl and avdmanager, so this runs only on this Mac (macbook).
+test.skip(host !== 'macbook', 'Runs only on this Mac (macbook), where test devices can be created')
 test.describe.configure({ mode: 'serial' })
 test.use({ screenshot: 'only-on-failure' })
 
@@ -28,7 +28,7 @@ const simctl = (...args: string[]) =>
 let simName = ''
 let simUdid = ''
 
-/** iPhone 17 Pro(없으면 다른 iPhone)와 가장 새 iOS 런타임으로 시험 시뮬레이터를 만든다. */
+/** Creates a test simulator from an iPhone 17 Pro (or another iPhone if missing) and the newest iOS runtime. */
 function createSim(): void {
   const list = JSON.parse(simctl('list', '-j', 'devicetypes', 'runtimes')) as {
     devicetypes: { name: string; identifier: string }[]
@@ -40,7 +40,7 @@ function createSim(): void {
   const runtime = list.runtimes
     .filter((r) => r.isAvailable && r.identifier.includes('.iOS-'))
     .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0]
-  if (!type || !runtime) throw new Error('iPhone 기기 유형 또는 iOS 런타임이 없다')
+  if (!type || !runtime) throw new Error('No iPhone device type or iOS runtime')
   simName = `${SIM_PREFIX}${randomBytes(4).toString('hex')}`
   simUdid = simctl('create', simName, type.identifier, runtime.identifier).trim()
 }
@@ -49,18 +49,18 @@ test.beforeAll(() => createSim())
 
 test.afterAll(() => {
   if (!simUdid) return
-  // 지우기 전에 대상을 출력하고, 접두어가 맞을 때만 지운다(udid는 출력하지 않는다).
-  console.log(`정리 대상: ${SIM_PREFIX}* 시험 시뮬레이터`)
+  // Prints the target before deleting, and deletes only when the prefix matches (the udid is not printed).
+  console.log(`Cleanup target: ${SIM_PREFIX}* test simulators`)
   if (!simName.startsWith(SIM_PREFIX)) return
   try {
     simctl('shutdown', simUdid)
   } catch {
-    // 이미 꺼져 있다.
+    // Already off.
   }
   simctl('delete', simUdid)
 })
 
-/** 캔버스를 32×64 칸으로 줄인 밝기 값. 위 8%(상태 표시줄 시계)는 뺀다. */
+/** Brightness values of the canvas reduced to 32×64 cells, without the top 8% (the status bar clock). */
 async function screenGrid(canvas: Locator): Promise<number[]> {
   return await canvas.evaluate((el: HTMLCanvasElement) => {
     const ctx = el.getContext('2d')!
@@ -79,14 +79,14 @@ async function screenGrid(canvas: Locator): Promise<number[]> {
   })
 }
 
-/** 두 화면에서 밝기가 크게(32 넘게) 다른 칸의 비율. */
+/** Share of cells whose brightness differs strongly (by more than 32) between two screens. */
 function changed(a: number[], b: number[]): number {
   let n = 0
   for (let i = 0; i < a.length; i++) if (Math.abs(a[i]! - b[i]!) > 32) n++
   return n / a.length
 }
 
-/** 화면이 4초 동안 거의 그대로이고 대부분 검지 않을 때까지 기다린다(부팅 로고·애니메이션·위젯 그리기 끝). */
+/** Waits until the screen is nearly still for 4 seconds and mostly not black (boot logo, animation and widget drawing done). */
 async function stableGrid(canvas: Locator, timeout = 60_000, allowDark = false): Promise<number[]> {
   const end = Date.now() + timeout
   let prev = await screenGrid(canvas)
@@ -99,7 +99,7 @@ async function stableGrid(canvas: Locator, timeout = 60_000, allowDark = false):
     if (calm >= 2) return cur
     prev = cur
   }
-  throw new Error('화면이 멈추지 않는다')
+  throw new Error('The screen does not settle')
 }
 
 async function tapAt(page: Page, canvas: Locator, x: number, y: number): Promise<void> {
@@ -107,7 +107,7 @@ async function tapAt(page: Page, canvas: Locator, x: number, y: number): Promise
   await page.mouse.click(c.x + c.width * x, c.y + c.height * y)
 }
 
-/** 기기 탭이 live가 되고 캔버스에 그림이 생길 때까지 기다린다. */
+/** Waits until the device tab is live and the canvas has a picture. */
 async function liveCanvas(page: Page): Promise<Locator> {
   const pane = page.locator('[data-device-pane]').last()
   await expect(pane.locator('[data-device-state="live"]')).toBeVisible({ timeout: 180_000 })
@@ -116,28 +116,29 @@ async function liveCanvas(page: Page): Promise<Locator> {
   return canvas
 }
 
-/** 홈 → 설정 아이콘 자리 누름 → 화면이 바뀜 → 홈 버튼 → 처음 화면으로 돌아옴. */
+/** Home → press the Settings icon position → the screen changes → home button → back to the first screen. */
 async function tapSettingsAndHome(page: Page, canvas: Locator, settings: { x: number; y: number }) {
   const pane = page.locator('[data-device-pane]').last()
   await pane.getByRole('button', { name: 'Home' }).click()
   const home = await stableGrid(canvas, 120_000)
   await tapAt(page, canvas, settings.x, settings.y)
   await expect.poll(async () => changed(home, await screenGrid(canvas)), { timeout: 30_000 }).toBeGreaterThan(0.2)
-  // 새 시뮬레이터에서 앱 첫 실행은 느리다. 앱이 다 뜬 뒤에 홈을 누른다.
+  // On a new simulator the first launch of an app is slow. Presses home after the app is fully up.
   await stableGrid(canvas)
-  // 갓 만든 시뮬레이터는 첫 부팅 직후 홈 버튼을 받고도(오류 없음) 무시한 적이 있다(실측, 십여 초 뒤에는 먹음).
-  // 그래서 홈 화면으로 돌아올 때까지 5초마다 다시 누른다.
+  // A freshly created simulator has ignored the home button right after its first boot without an error (measured; it worked some ten seconds later).
+  // So it presses again every 5 seconds until the home screen returns.
   const end = Date.now() + 60_000
   for (;;) {
     await pane.getByRole('button', { name: 'Home' }).click()
     await sleep(5000)
     const diff = changed(home, await screenGrid(canvas))
     if (diff < 0.1) break
-    if (Date.now() > end) throw new Error(`홈 버튼 뒤에도 홈 화면이 아니다(다른 칸 비율 ${diff})`)
+    if (Date.now() > end)
+      throw new Error(`Not on the home screen after the home button (share of differing cells ${diff})`)
   }
 }
 
-/** 기기 연결로 받은 프레임의 종류(첫 바이트: 1 JPEG, 2~4 H.264). page를 열기 전에 부른다. */
+/** Kinds of frames received over the device connection (first byte: 1 JPEG, 2-4 H.264). Call before opening the page. */
 function frameKinds(page: Page): Set<number> {
   const kinds = new Set<number>()
   page.on('websocket', (ws) => {
@@ -149,7 +150,7 @@ function frameKinds(page: Page): Set<number> {
   return kinds
 }
 
-// iPhone 17 Pro(iOS 27) 첫 화면에서 설정 아이콘은 셋째 줄 오른쪽 끝에 있다.
+// On the first screen of an iPhone 17 Pro (iOS 27), the Settings icon is at the right end of the third row.
 const IOS_SETTINGS = { x: 0.845, y: 0.485 }
 
 test('desktop opens the test simulator, tap changes the screen and Home returns', async ({ page }) => {
@@ -162,10 +163,10 @@ test('desktop opens the test simulator, tap changes the screen and Home returns'
   await picker.getByRole('button', { name: new RegExp(simName) }).click({ timeout: 30_000 })
   await expect(picker).toBeHidden()
   const canvas = await liveCanvas(page)
-  // 새로 만든 시뮬레이터는 첫 부팅이 길다. 부팅 화면도 멈춰 있으므로 부팅이 끝난 뒤 홈 화면을 기준으로 삼는다.
+  // The first boot of a new simulator is long. The boot screen is still too, so the home screen after boot is the baseline.
   await promisify(execFile)('xcrun', ['simctl', 'bootstatus', simUdid], { timeout: 300_000 })
   await tapSettingsAndHome(page, canvas, IOS_SETTINGS)
-  // JPEG로 물러나지 않고 H.264로만 그렸다.
+  // Drawn only with H.264, without falling back to JPEG.
   expect([...kinds].sort()).toEqual([2, 3, 4])
   if (process.env.PITTER_SHOTS) await page.screenshot({ path: `${process.env.PITTER_SHOTS}/device-ios.png` })
 })
@@ -199,7 +200,7 @@ test.describe('phone', () => {
     const sheet = phone.getByRole('dialog', { name: 'Choose a device' })
     const item = sheet.getByRole('menuitem', { name: new RegExp(simName) })
     await expect(item).toBeVisible({ timeout: 30_000 })
-    // 실사용 orca의 알림(사용량 한도 등)이 폰 화면 아래 시트 항목을 덮을 수 있어 먼저 닫는다(실측).
+    // Notices from the orca in daily use (usage limits and so on) can cover the sheet items at the bottom of the phone screen, so close them first (measured).
     for (const alert of await phone.getByRole('alert').all())
       await alert
         .getByRole('button', { name: 'Dismiss' })
@@ -217,7 +218,7 @@ test.describe('phone', () => {
 
 type Sdk = { root: string; adb: string; emulator: string; avdmanager: string; image: string }
 
-/** ANDROID_HOME, /opt/homebrew/share/android-commandlinetools, ~/Library/Android/sdk 순서로 쓸 수 있는 SDK를 찾는다. */
+/** Looks for a usable SDK in ANDROID_HOME, /opt/homebrew/share/android-commandlinetools and ~/Library/Android/sdk, in that order. */
 function findSdk(): Sdk | undefined {
   const roots = [
     process.env.ANDROID_HOME,
@@ -244,7 +245,7 @@ function findSdk(): Sdk | undefined {
 }
 
 test.describe('android', () => {
-  test.skip(process.env.PITTER_E2E_ANDROID !== '1', 'PITTER_E2E_ANDROID=1이 없으면 건너뛴다')
+  test.skip(process.env.PITTER_E2E_ANDROID !== '1', 'Skipped without PITTER_E2E_ANDROID=1')
   let sdk: Sdk | undefined
   let avdName = ''
   let emu: ChildProcess | undefined
@@ -256,7 +257,7 @@ test.describe('android', () => {
   test.beforeAll(async () => {
     test.setTimeout(10 * 60_000)
     sdk = findSdk()
-    if (!sdk) throw new Error('쓸 수 있는 Android SDK(adb·emulator·avdmanager·arm64 이미지)가 없다')
+    if (!sdk) throw new Error('No usable Android SDK (adb, emulator, avdmanager, arm64 image)')
     const before = new Set(
       run(sdk.adb, ['devices'])
         .split('\n')
@@ -268,12 +269,12 @@ test.describe('android', () => {
     const avds = join(homedir(), '.android/avd')
     const from = process.env.PITTER_E2E_AVD_FROM
     if (from) {
-      // APFS 복제라 바뀐 만큼만 자리를 쓴다.
+      // It is an APFS clone, so it only uses space for what changes.
       execFileSync('cp', ['-cR', join(avds, `${from}.avd`), join(avds, `${avdName}.avd`)])
       const ini = readFileSync(join(avds, `${from}.ini`), 'utf8')
       writeFileSync(join(avds, `${avdName}.ini`), ini.replaceAll(`${from}.avd`, `${avdName}.avd`))
     } else run(sdk.avdmanager, ['create', 'avd', '-n', avdName, '-k', sdk.image], 'no\n')
-    // Android Studio가 만드는 AVD처럼 자판이 있는 기기로 띄운다. 그래야 Pitter가 자판(UHID)을 붙인다.
+    // Starts as a device with a keyboard, like AVDs made by Android Studio, so that Pitter attaches a keyboard (UHID).
     const config = join(avds, `${avdName}.avd/config.ini`)
     const kept = readFileSync(config, 'utf8')
       .split('\n')
@@ -283,10 +284,10 @@ test.describe('android', () => {
       stdio: 'ignore',
       env: env(),
     })
-    console.log(`에뮬레이터 시작(${AVD_PREFIX}*), PID ${emu.pid}`)
+    console.log(`Starting emulator (${AVD_PREFIX}*), PID ${emu.pid}`)
     const deadline = Date.now() + 8 * 60_000
     while (!serial) {
-      if (Date.now() > deadline) throw new Error('에뮬레이터가 adb에 나타나지 않았다')
+      if (Date.now() > deadline) throw new Error('The emulator did not appear in adb')
       for (const line of run(sdk.adb, ['devices']).split('\n').slice(1)) {
         const [s, state] = line.split('\t')
         if (!s || before.has(s) || state !== 'device') continue
@@ -295,10 +296,10 @@ test.describe('android', () => {
       if (!serial) await sleep(3000)
     }
     while (run(sdk.adb, ['-s', serial, 'shell', 'getprop', 'sys.boot_completed']).trim() !== '1') {
-      if (Date.now() > deadline) throw new Error('에뮬레이터 부팅이 끝나지 않았다')
+      if (Date.now() > deadline) throw new Error('The emulator did not finish booting')
       await sleep(3000)
     }
-    // 막 켠 기기가 느려서 뜨는 '응답 없음' 창이 화면을 덮지 않게 한다.
+    // Keeps the not-responding dialog of a slow, freshly started device from covering the screen.
     run(sdk.adb, ['-s', serial, 'shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'])
   })
 
@@ -309,18 +310,18 @@ test.describe('android', () => {
         try {
           run(sdk!.adb, ['-s', serial, 'emu', 'kill'])
         } catch {
-          // 이미 꺼졌다.
+          // Already off.
         }
       const exited = new Promise<void>((r) => emu!.once('exit', () => r()))
       await Promise.race([exited, sleep(30_000)])
       if (emu.exitCode === null && emu.signalCode === null) {
-        console.log(`에뮬레이터 PID ${emu.pid}에 SIGTERM`)
+        console.log(`SIGTERM to emulator PID ${emu.pid}`)
         emu.kill('SIGTERM')
         await Promise.race([exited, sleep(15_000)])
       }
     }
     if (avdName && sdk) {
-      console.log(`정리 대상: ${AVD_PREFIX}* 시험 AVD`)
+      console.log(`Cleanup target: ${AVD_PREFIX}* test AVDs`)
       if (avdName.startsWith(AVD_PREFIX)) run(sdk.avdmanager, ['delete', 'avd', '-n', avdName])
     }
   })
@@ -337,10 +338,10 @@ test.describe('android', () => {
     const canvas = await liveCanvas(page)
     const pane = page.locator('[data-device-pane]').last()
     await pane.getByRole('button', { name: 'Home' }).click()
-    // Android 홈 화면은 어두운 배경이다.
+    // The Android home screen has a dark background.
     const home = await stableGrid(canvas, 120_000, true)
-    // 홈 화면 빈 곳에서 위로 끌면 앱 서랍이 열린다(H.264 delta가 실제로 풀려 그려져야 바뀐다).
-    // 새로 켠 AVD의 런처는 첫 끌기를 무시할 때가 있어(실측) 화면이 안 바뀌면 세 번까지 다시 끈다.
+    // Dragging up from an empty spot on the home screen opens the app drawer (it changes only if H.264 deltas are really decoded and drawn).
+    // The launcher of a freshly started AVD sometimes ignores the first drag (measured), so drag up to three times if the screen does not change.
     const c = (await canvas.boundingBox())!
     let moved = 0
     for (let attempt = 0; attempt < 3 && moved <= 0.2; attempt++) {
@@ -357,9 +358,9 @@ test.describe('android', () => {
     expect(moved).toBeGreaterThan(0.2)
     const drawer = await stableGrid(canvas, 30_000, true)
     await pane.getByRole('button', { name: 'Home' }).click()
-    // 새 AVD의 런처는 처음 몇 분 동안 독 아이콘을 더 넣어 홈 배치가 바뀐다(실측). 처음 홈과 같은지 대신 서랍에서 벗어났는지 본다.
+    // The launcher of a new AVD adds dock icons for the first few minutes, which changes the home layout (measured). So check that the drawer is gone rather than that it matches the first home screen.
     await expect.poll(async () => changed(drawer, await screenGrid(canvas)), { timeout: 15_000 }).toBeGreaterThan(0.2)
-    // 자판에서 친 글자는 기기에 붙인 자판(UHID)으로 들어간다. 설정 앱의 찾기 칸에 친 글을 기기에서 읽는다.
+    // Characters typed on the keyboard go through the keyboard attached to the device (UHID). Reads the text typed in the Settings search field back from the device.
     const shell = (...args: string[]) => run(sdk!.adb, ['-s', serial, 'shell', ...args])
     shell('am', 'start', '-a', 'android.settings.APP_SEARCH_SETTINGS')
     await expect.poll(() => shell('dumpsys', 'input_method'), { timeout: 60_000 }).toContain('mInputShown=')
@@ -374,7 +375,7 @@ test.describe('android', () => {
       .toMatch(/text="Wi"[^>]*class="android.widget.(EditText|AutoCompleteTextView)"/)
     expect(shell('dumpsys', 'input')).toMatch(/scrcpy/i)
     if (process.env.PITTER_SHOTS) await page.screenshot({ path: `${process.env.PITTER_SHOTS}/device-android.png` })
-    // 끄기: 두 번 눌러 확인하면 에뮬레이터 프로세스가 끝나야 한다(orca가 SDK를 못 찾아 거절하면 adb reboot -p로 끈다).
+    // Shutdown: after a two-press confirmation the emulator process must end (if orca refuses because it cannot find the SDK, adb reboot -p turns it off).
     await pane.getByRole('button', { name: 'Shut down', exact: true }).click()
     await pane.getByRole('button', { name: 'Shut down now' }).click()
     const exited = new Promise<void>((r) => (emu!.exitCode !== null ? r() : emu!.once('exit', () => r())))

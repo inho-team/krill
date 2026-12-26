@@ -38,17 +38,17 @@ type Props = {
   pane: Pane
   active?: boolean
   focus?: boolean
-  /** 모바일 화면(5.2절: mono 12, padding 14, 위 안내 줄, 아래 단축키 줄). */
+  /** The mobile screen (section 5.2: mono 12, padding 14, hint row on top, shortcut row at the bottom). */
   mobile?: boolean
-  /** 등록한 폰이 붙는다: 서버가 터미널을 이 화면 크기로 맞춘다. */
+  /** A registered phone is attaching: the server fits the terminal to this screen's size. */
   phone?: boolean
-  /** 모바일 터미널 위 안내 줄(폰 크기·복원 시간). */
+  /** The hint row above the mobile terminal (phone size, restore time). */
   note?: string
-  /** 아래 단축키 줄(esc·ctrl·방향키). 기본은 모바일 화면에서만 둔다. */
+  /** The bottom shortcut row (esc, ctrl, arrows). By default only on mobile screens. */
   keys?: boolean
 }
 
-/** 터미널 한 칸은 세션을 유지한 채 테마와 글꼴을 바꾼다. */
+/** A terminal pane changes theme and font while keeping its session. */
 export function TerminalPane({ store, pane, tab, active = true, focus, mobile, phone, note, keys = mobile }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
@@ -60,7 +60,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       s.hosts.some((h) => h.id === pane.hostId && h.state !== 'connected' && h.daemon?.state !== 'connected'),
   )
   const chat = useTerminalChat(store, pane, active, offline)
-  /** 마우스 아래의 웹 주소. 우클릭 메뉴가 쓴다. */
+  /** The web address under the mouse. Used by the right-click menu. */
   const follow = useWebLink()
   const followRef = useRef(follow)
   useEffect(() => {
@@ -104,7 +104,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     if (!term || offline) return
     try {
       const text = await navigator.clipboard.readText()
-      // 권한 대화상자를 기다리는 동안 다른 칸으로 옮겨 갔다면 입력을 버린다.
+      // Drops the input if focus moved to another pane while waiting for the permission dialog.
       if (text && !request.signal.aborted && term === termRef.current && document.activeElement === term.textarea)
         term.paste(text)
     } catch {
@@ -118,16 +118,16 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     endedLabel.current = t
   }, [t])
   const latch = useKeyLatch()
-  // apply는 안정된 함수라(useCallback) 터미널을 다시 만들지 않는다.
+  // apply is a stable function (useCallback), so it does not recreate the terminal.
   const applyLatch = latch.apply
   const sendRef = useRef<(d: string) => void>(() => {})
   const finishRef = useRef<() => void>(() => {})
-  // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
+  // Uses only the id so a title change does not recreate the terminal.
   const { hostId, terminalId, worktreeId } = pane
   const { settings, light, localFonts } = usePitterSettings()
-  // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
+  // Mobile is fixed at 12px as in the mockup; desktop uses the font and size from settings.
   const base = baseFont(settings, !!mobile, localFonts)
-  // ⌘+·⌘-로 이 칸만 키운 만큼. 설정의 글꼴 크기는 그대로 둔다.
+  // How much ⌘+ and ⌘- enlarged only this pane. The font size in settings stays the same.
   const [bigger, setBigger] = useState(0)
   const font = { ...base, fontSize: Math.min(32, Math.max(8, base.fontSize + bigger)) }
   const prefs = usePanePreferences(
@@ -180,7 +180,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       allowTransparency: true,
       allowProposedApi: true,
       macOptionClickForcesSelection: true,
-      // 데몬·SSH 터미널의 질의에는 Pitter 쪽이 답하는데 아직 이 방식을 모른다.
+      // Pitter answers queries for daemon and SSH terminals, and does not know this method yet.
       vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile && isOrcaTerminal(terminalId) },
       ...(!mobile ? { scrollbar: { width: 7 } } : {}),
       theme: renderTheme(el, optionsRef.current.palette),
@@ -226,7 +226,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       inApp,
       unavailable: () => store.notify(endedLabel.current('agent.fileUnavailable')),
     })
-    /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 Pitter 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
+    /** Measures the size that fits the pane. A Pitter terminal used at phone size keeps that size, and only the size to restore is reported. */
     const measure = () => {
       if (el.clientWidth <= 0 || el.clientHeight <= 0) return { cols: term.cols, rows: term.rows }
       if (!phone && answered && store.fitOf(hostId, terminalId)) return fit.proposeDimensions() ?? term
@@ -234,13 +234,13 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       return { cols: term.cols, rows: term.rows }
     }
     measure()
-    // 다시 그리는 지난 출력에 든 요청이 지금 클립보드를 바꾸지 않게 한다.
+    // Keeps requests inside replayed output from changing the clipboard now.
     let replaying = false
     const session = store.connectPane(
       { hostId, terminalId },
       { cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) },
       {
-        // reset()은 바로 실행되고 write()는 큐를 거치므로, 지우기도 큐에 넣어(ESC c) 순서를 지킨다.
+        // reset() runs at once while write() goes through a queue, so the clear is queued too (ESC c) to keep the order.
         reset: () => {
           const saved = snapshotCwd
           term.write('\x1bc', () => {
@@ -253,7 +253,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           setEnded(undefined)
           snapshotCwd = s.cwd
           answered = s.answered
-          // Pitter 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
+          // A Pitter terminal must be drawn at its real size so text does not overlap (for example while a phone uses it at phone size).
           if (answered && (s.cols !== term.cols || s.rows !== term.rows)) term.resize(s.cols, s.rows)
         },
         ended: (reason) => {
@@ -265,7 +265,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       phone ? { phone: true } : {},
     )
     const batcher = createInputBatcher(session.input)
-    // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
+    // If ctrl or alt is latched in the phone's shortcut row, applies it to the next character.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
     const ios = isIOS(navigator.userAgent, navigator.maxTouchPoints)
     const macWebKit =
@@ -296,7 +296,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       onImage: addImage,
     })
     tools.current = attached
-    // 크기가 바뀌면 100ms 묶어서 한 번만 알린다.
+    // Size changes are grouped over 100ms and reported once.
     let timer: ReturnType<typeof setTimeout> | undefined
     const ro = new ResizeObserver(() => {
       clearTimeout(timer)
@@ -329,7 +329,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     }
   }, [store, hostId, terminalId, worktreeId, mobile, phone, applyLatch, setLink, addImage])
 
-  // 다음 프레임에 이전 칸으로 초점을 돌리면 그사이에 선택한 다른 칸의 입력을 가로챈다.
+  // Returning focus to the previous pane in the next frame would steal input from another pane selected meanwhile.
   const wasChat = useRef(false)
   useEffect(() => {
     if (
@@ -351,7 +351,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       if (term.options.fontFamily !== fontFamily || term.options.fontSize !== fontSize) {
         term.options.fontFamily = fontFamily
         term.options.fontSize = fontSize
-        // 글꼴이 바뀌면 칸 수가 달라진다: ResizeObserver가 다시 재지 않으므로 직접 알린다.
+        // A font change alters the number of cells. ResizeObserver does not measure again, so it is reported directly.
         el.dispatchEvent(new Event('krill-refit'))
       }
     })
@@ -504,7 +504,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
         </div>
         {ended && !offline && <ExitCard store={store} pane={pane} lost={ended === 'lost'} />}
         {keys && (
-          // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
+          // Sends the Hangul being composed first, then handles the shortcut.
           <div style={{ flex: 'none' }} onClickCapture={() => finishRef.current()}>
             <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />
           </div>

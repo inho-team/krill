@@ -9,8 +9,8 @@ import { ChangeRow } from './ChangeRow.js'
 import { useKept } from './kept.js'
 
 /**
- * 기준 브랜치와 갈라진 뒤 커밋한 변경. 기준은 워크트리마다 기억한다.
- * head가 바뀌면(새 커밋, 브랜치 전환) 다시 읽는다.
+ * Committed changes since diverging from the base branch. The base is remembered per worktree.
+ * Rereads when head changes (new commit, branch switch).
  */
 export function BranchCompare(p: {
   client: PitterClient
@@ -19,7 +19,7 @@ export function BranchCompare(p: {
   upstreamOid?: string | undefined
   head: string | null
   branches: GitBranch[]
-  /** 비교에 들지 않는, 커밋하지 않은 파일 수. */
+  /** The number of uncommitted files, which are not part of the comparison. */
   uncommitted: number
   touch?: boolean | undefined
   onOpen(path: string, source: DiffSource): void
@@ -143,7 +143,7 @@ const Muted = ({ text }: { text: string }) => (
   <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--muted)' }}>{text}</div>
 )
 
-/** 작업 중 변경과 브랜치 비교를 오가는 단추. */
+/** The buttons that switch between working changes and branch comparison. */
 export function ChangesTabs(p: { compare: boolean; onChange(compare: boolean): void; touch?: boolean | undefined }) {
   const { t } = useI18n()
   return (

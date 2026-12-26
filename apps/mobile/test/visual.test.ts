@@ -4,14 +4,14 @@ import { SKIN_PALETTES } from '../src/ui/tokens'
 
 const PALETTES = SKIN_PALETTES.pitter
 
-test('그림에 앱의 색을 입힌다', () => {
+test("applies the app's colors to a visual", () => {
   const dark = visualTheme(PALETTES.dark, false)
   expect(dark.colorScheme).toBe('dark')
   expect(dark.tokens['--background']).toBe(PALETTES.dark.canvas)
   const light = visualTheme(PALETTES.light, true)
   expect(light.colorScheme).toBe('light')
   expect(light.tokens['--foreground']).toBe(PALETTES.light.strong)
-  // 서버가 받는 이름과 길이를 지킨다.
+  // Keeps to the names and lengths the server accepts.
   for (const [name, value] of Object.entries(light.tokens)) {
     expect(name).toMatch(/^--[a-z0-9-]{1,60}$/)
     expect(value.length).toBeLessThanOrEqual(200)
@@ -19,7 +19,7 @@ test('그림에 앱의 색을 입힌다', () => {
   expect(Object.keys(light.tokens).length).toBeLessThanOrEqual(64)
 })
 
-test('그림이 열어 달라는 주소는 웹 주소만, 로컬 그림이 든 그림은 알려 준 링크만 묻는다', () => {
+test('asks only about web addresses a visual wants to open, and for one with local images only about reported links', () => {
   const open = { isolated: false, links: [] }
   expect(canAskLink(open, 'https://example.com/a')).toBe(true)
   expect(canAskLink(open, 'http://example.com')).toBe(true)
@@ -31,11 +31,11 @@ test('그림이 열어 달라는 주소는 웹 주소만, 로컬 그림이 든 �
   expect(canAskLink(closed, 'https://example.com/other')).toBe(false)
 })
 
-test('그림 문서는 다른 곳으로 옮겨 가지 못한다', () => {
+test("a visual's document cannot navigate elsewhere", () => {
   expect(mayLoad({ url: 'about:blank', isTopFrame: true })).toBe(true)
   expect(mayLoad({ url: 'about:srcdoc' })).toBe(true)
   expect(mayLoad({ url: 'https://example.com/moved', isTopFrame: true })).toBe(false)
-  // Android는 맨 위 틀인지 알려 주지 않는다. 모르면 막는다.
+  // Android does not say whether it is the top frame. If unknown, block it.
   expect(mayLoad({ url: 'https://example.com/moved' })).toBe(false)
   expect(mayLoad({ url: 'https://example.com/embed', isTopFrame: false })).toBe(true)
 })

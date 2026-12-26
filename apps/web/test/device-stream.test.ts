@@ -83,12 +83,12 @@ test('h264 config configures decoder and is prepended to the first key frame', (
     deps: { VideoDecoder: dec.VideoDecoder, EncodedVideoChunk: dec.EncodedVideoChunk },
     sink: { status: vi.fn(), notice: vi.fn(), draw, closed: vi.fn() },
   })
-  // 설정 전 delta는 버린다.
+  // A delta before the config is dropped.
   c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 1])))
   c.handlers.frame(frame(2, config))
   const d = dec.made[0]!
   expect(d.configured).toEqual([{ codec: 'avc1.640028', optimizeForLatency: true }])
-  // 키프레임 전 delta도 버린다.
+  // A delta before the keyframe is dropped too.
   c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 2]), 5))
   expect(d.chunks).toHaveLength(0)
   const key = new Uint8Array([0, 0, 0, 1, 0x65, 9])
@@ -97,7 +97,7 @@ test('h264 config configures decoder and is prepended to the first key frame', (
   expect(d.chunks.map((x) => x.type)).toEqual(['key', 'delta'])
   expect([...d.chunks[0]!.data]).toEqual([...config, ...key])
   expect(d.chunks[1]!.timestamp).toBe(20_000)
-  // 디코더가 낸 그림을 그리고 닫는다.
+  // Draws the image from the decoder and closes it.
   const vf = { displayWidth: 576, displayHeight: 1280, close: vi.fn() }
   d.init.output(vf)
   expect(draw).toHaveBeenCalledWith(vf, 576, 1280)
@@ -120,11 +120,11 @@ test('full decode queue drops frames until the next key frame', () => {
   c.handlers.frame(frame(3, new Uint8Array([0, 0, 0, 1, 0x65, 1]), 0))
   c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 2]), 10))
   expect(d.chunks).toHaveLength(2)
-  // 디코더가 밀리면(orca AVCC_MAX_DECODE_QUEUE와 같은 8) 쌓지 않고 버린다.
+  // When the decoder falls behind (8, same as orca AVCC_MAX_DECODE_QUEUE), drops instead of piling up.
   d.decodeQueueSize = 8
   c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 3]), 20))
   expect(d.chunks).toHaveLength(2)
-  // 풀려도 버린 delta 뒤의 delta는 그릴 수 없으니 다음 키프레임까지 기다린다.
+  // Even once it clears, a delta after a dropped one cannot be drawn, so it waits for the next keyframe.
   d.decodeQueueSize = 0
   c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 4]), 30))
   expect(d.chunks).toHaveLength(2)
@@ -145,7 +145,7 @@ test('status with input code is a notice, not a state change', () => {
   createDeviceStream({ connect: c.connect, deps: {}, sink: { status, notice, draw: vi.fn(), closed: vi.fn() } })
   const live: DeviceStatus = { type: 'status', state: 'live', width: 1, height: 2 }
   c.handlers.status(live)
-  c.handlers.status({ ...live, code: 'bad_input', message: '잘못' })
+  c.handlers.status({ ...live, code: 'bad_input', message: 'wrong' })
   expect(status).toHaveBeenCalledTimes(1)
   expect(notice).toHaveBeenCalledWith('bad_input')
 })
@@ -168,12 +168,12 @@ test('jpeg frames draw latest only while a decode is pending', async () => {
   const b1 = { width: 10, height: 20, close: vi.fn() }
   resolve(b1)
   await new Promise((r) => setTimeout(r, 0))
-  // 머리에 크기가 없으면(0) 그림 크기를 쓴다.
+  // Without a size in the header (0), uses the image size.
   expect(draw).toHaveBeenCalledWith(b1, 10, 20)
-  // 2는 건너뛰고 마지막 3만 푼다.
+  // Skips 2 and decodes only the last one, 3.
   expect(createImageBitmap).toHaveBeenCalledTimes(2)
   const blob = (createImageBitmap.mock.calls[1] as unknown as [Blob])[0]
-  // jsdom Blob에는 arrayBuffer가 없어 FileReader로 읽는다.
+  // The jsdom Blob has no arrayBuffer, so it is read with FileReader.
   const bytes = await new Promise<ArrayBuffer>((r) => {
     const fr = new FileReader()
     fr.onload = () => r(fr.result as ArrayBuffer)
@@ -199,7 +199,7 @@ test('decoder error recovers with a fresh decoder and config before the next key
   const d0 = dec.made[0]!
   d0.init.error(new Error('decode failed'))
   expect(d0.state).toBe('closed')
-  // 다음 키프레임 전 delta는 버린다.
+  // A delta before the next keyframe is dropped.
   c.handlers.frame(frame(4, DELTA, 20))
   c.handlers.frame(frame(3, KEY, 30))
   const d1 = dec.made[1]!
@@ -227,7 +227,7 @@ test('repeated decoder errors surface an error state', () => {
     dec.made.at(-1)!.init.error(new Error('bad'))
   }
   expect(status).toHaveBeenCalledWith(expect.objectContaining({ state: 'error', code: 'decode_failed' }))
-  // 그 뒤에는 디코더를 더 만들지 않는다.
+  // No further decoders are created after that.
   const made = dec.made.length
   c.handlers.frame(frame(3, KEY, 99))
   expect(dec.made.length).toBe(made)
@@ -251,7 +251,7 @@ test('configure that throws surfaces an error state', () => {
   expect(status).toHaveBeenCalledWith(expect.objectContaining({ state: 'error', code: 'decode_failed' }))
 })
 
-test('iOS에서 디코더가 밀리면 키프레임을 다시 달라고 하고, 풀지 못하면 JPEG를 달라고 한다', () => {
+test('on iOS, asks for a keyframe when the decoder falls behind, and for JPEG when it cannot decode', () => {
   const dec = fakeDecoder()
   const c = connectFake()
   const status = vi.fn()
@@ -267,24 +267,24 @@ test('iOS에서 디코더가 밀리면 키프레임을 다시 달라고 하고, 
   c.handlers.frame(frame(3, key))
   dec.made[0]!.decodeQueueSize = 8
   c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 3]), 20))
-  // 기다리는 동안에는 다시 부탁하지 않는다.
+  // Does not ask again while waiting.
   c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 4]), 30))
   expect(c.sent).toEqual([{ type: 'video', want: 'key' }])
   dec.made[0]!.decodeQueueSize = 0
   for (let i = 0; i < 4; i++) {
     c.handlers.frame(frame(3, key, 40 + i))
-    dec.made.at(-1)!.init.error(new DOMException('깨짐'))
+    dec.made.at(-1)!.init.error(new DOMException('broken'))
   }
   expect(c.sent.at(-1)).toEqual({ type: 'video', want: 'jpeg' })
   expect(status.mock.calls.map(([s]) => (s as DeviceStatus).state)).toEqual(['live'])
-  // 바뀌는 사이에 온 H.264는 버린다.
+  // H.264 that arrives during the switch is dropped.
   const made = dec.made.length
   c.handlers.frame(frame(2, config))
   c.handlers.frame(frame(3, key, 90))
   expect(dec.made).toHaveLength(made)
 })
 
-test('WebCodecs가 없으면 연결이 열린 뒤 JPEG를 달라고 한다', () => {
+test('without WebCodecs, asks for JPEG after the connection opens', () => {
   const c = connectFake()
   createDeviceStream({
     connect: c.connect,

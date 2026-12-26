@@ -47,7 +47,7 @@ const press = async (el: HTMLElement) => {
   await flush()
 }
 
-test('이 컴퓨터는 스위치만으로 켜고 끈다', async () => {
+test('this computer turns on and off with just the switch', async () => {
   const t = await rig({ on: false }, { isLocal: true })
   expect(box().checked).toBe(false)
   await press(box())
@@ -57,7 +57,7 @@ test('이 컴퓨터는 스위치만으로 켜고 끈다', async () => {
   expect(t.calls).toEqual(['on h1 -', 'off h1'])
 })
 
-test('다른 기기는 한 줄을 보이고 코드를 넣어야 켜진다. 끄면 해제 명령을 보인다', async () => {
+test('another device shows one line and turns on after entering the code; turning off shows the revoke command', async () => {
   const t = await rig({ on: false, pair: PAIR }, { off: { revoke: 'orca pair revoke dev1' } })
   expect(screen.queryByText(PAIR)).toBeNull()
   await press(box())
@@ -79,7 +79,7 @@ test('다른 기기는 한 줄을 보이고 코드를 넣어야 켜진다. 끄�
   expect(screen.getByText('orca pair revoke dev1')).toBeTruthy()
 })
 
-test('켜지지 않으면 이유를 화면 말로 보이고 코드 칸을 비운다', async () => {
+test('when it does not turn on, shows the reason in UI text and clears the code field', async () => {
   const t = await rig({ on: false, pair: PAIR })
   t.state.fail = new ApiFailure({ code: 'computer_wrong_host', message: 'x' })
   await press(box())
@@ -90,35 +90,35 @@ test('켜지지 않으면 이유를 화면 말로 보이고 코드 칸을 비운
   expect(box().checked).toBe(false)
 })
 
-test('권한이 빠졌거나 쓸 수 없으면 알린다', async () => {
+test('says so when a permission is missing or it is unavailable', async () => {
   await rig({ on: true, missing: ['accessibility', 'screenshots'] })
   expect(screen.getByText(/손쉬운 사용, 화면 기록/).textContent).toContain('orca computer permissions')
 })
 
-test('켜져 있지만 닿지 않으면 이유를 보인다', async () => {
-  await rig({ on: true, error: '조작 연결이 해제됐다.' })
+test('when it is on but unreachable, shows the reason', async () => {
+  await rig({ on: true, error: 'The control connection was revoked.' })
   expect(box().checked).toBe(true)
-  expect(screen.getByText(/조작 연결이 해제됐다/)).toBeTruthy()
+  expect(screen.getByText(/The control connection was revoked/)).toBeTruthy()
 })
 
-/** 잠금 창에서 취소한 오류. */
+/** The error from cancelling in the unlock dialog. */
 async function declined(): Promise<Error> {
   const gate = { ...createUnlockGate(sessionStorage), ask: async () => false }
   return sendAdmin(gate, async () => {
-    throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
+    throw new ApiFailure({ code: 'locked', message: 'Locked.' })
   }).then(
     () => expect.unreachable(),
     (e: Error) => e,
   )
 }
 
-test('잠금 풀기를 취소하면 오류를 보이지 않고, 누르면 다시 읽는다', async () => {
+test('cancelling the unlock shows no error, and pressing reads again', async () => {
   const t = await rig({ on: true }, { unread: await declined() })
   expect(screen.queryByRole('alert')).toBeNull()
   expect(box().checked).toBe(false)
   delete t.state.unread
   await press(box())
-  // 상태를 모른 채 켜거나 끄지 않는다.
+  // Does not turn it on or off without knowing the state.
   expect(t.calls).toEqual([])
   expect(box().checked).toBe(true)
   t.state.fail = await declined()

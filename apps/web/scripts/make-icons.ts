@@ -1,16 +1,16 @@
-// PWA 아이콘을 pitter-mark.svg로 만든다. 결과 PNG는 public/에 커밋한다.
-// 실행: pnpm exec tsx scripts/make-icons.ts
+// Makes the PWA icons from pitter-mark.svg. The resulting PNGs are committed to public/.
+// Run: pnpm exec tsx scripts/make-icons.ts
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
 
 const pub = join(import.meta.dirname, '..', 'public')
 const svg = readFileSync(join(pub, 'pitter-mark.svg'), 'utf8')
-// 바탕은 pitter-mark.svg와 같은 브랜드 남색이다.
+// The background is the same brand navy as pitter-mark.svg.
 const BG = '#111827'
 
-// [파일, 크기, 표식 상자 너비 비율]. pitter-mark.svg는 384×512 세로 마크라 너비 0.45가 높이 60%다.
-// maskable은 이 높이의 최대 반지름(37.5%)이 안전 영역(가운데 80% 원) 안에 들어간다.
+// [file, size, ratio of the mark box width]. pitter-mark.svg is a tall 384×512 mark, so a width of 0.45 gives a height of 60%.
+// For maskable, the largest radius at this height (37.5%) fits inside the safe area (the central 80% circle).
 const icons: [string, number, number][] = [
   ['icon-192.png', 192, 0.45],
   ['icon-512.png', 512, 0.45],

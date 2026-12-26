@@ -83,6 +83,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     agentRoot: async (_c, id) => id,
     listOpenAgents: async () => ({ agents: [], truncated: false }),
     assistantWorktree: async () => 'private',
+    botFolder: async (_c, path) => 'home::' + path,
     listAgents: async () => ['claude', 'codex', 'pi'],
     subscribeAgentStatus: async (_c, hostId, sink) => {
       const s = { hostId, sink, closed: false }

@@ -2,7 +2,7 @@ import type { BrowserPage } from '@pitter/protocol'
 import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 
-/** 폰에 빌려준 탭의 자리. 페이지는 폰에서만 보이고, 여기서는 돌려받을 수 있다. */
+/** The place of a tab lent to a phone. The page is shown only on the phone; it can be taken back here. */
 export function LentTab({ page, reclaim }: { page: BrowserPage; reclaim(): Promise<void> }) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
