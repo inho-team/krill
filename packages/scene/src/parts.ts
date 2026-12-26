@@ -1,4 +1,4 @@
-// 도형을 칠하고 합치고 여러 자리에 놓는 도구.
+// Tools that paint and merge shapes and place them at many spots.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -22,7 +22,7 @@ export const box = (w: number, h: number, d: number, x: number, y: number, z: nu
 export const tube = (r0: number, r1: number, h: number, x: number, y: number, z: number, c: number, seg = 8) =>
   paint(new THREE.CylinderGeometry(r1, r0, h, seg).translate(x, y + h / 2, z), c)
 
-/** 같은 모형을 놓을 자리. r은 돌린 각도, s는 크기다. */
+/** Where to place copies of the same model. r is the rotation angle and s is the size. */
 export type Put = { x: number; y?: number; z: number; r?: number; s?: number }
 
 export function instances(

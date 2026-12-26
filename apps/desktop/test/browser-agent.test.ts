@@ -98,7 +98,7 @@ test('양식을 채우고 저장한다', async () => {
   await s.act({ do: 'upload', target: 'loc=css:[name=file]', paths: [file] })
   const text = await s.read()
   expect(text).toContain('textbox "이름" value="krill 새우"')
-  expect(text).toContain('value=(가림)')
+  expect(text).toContain('value=(masked)')
   expect(text).not.toContain('hunter2')
   expect(text).toMatch(/textbox "메모" value="새 메모"/)
   expect(text).toMatch(/checkbox "동의" checked/)
@@ -164,7 +164,7 @@ test('iframe과 shadow DOM 안, 화면 밖의 것도 읽고 누른다', async ()
 test('누를 수 없는 것은 이유를 알리고, 늦게 나타나는 것은 기다린다', async () => {
   const s = await space('/tricky')
   expect(await s.fails({ do: 'click', target: 'loc=role:button[name=덮임]' })).toMatch(/^not_actionable .*div#cover/)
-  expect(await s.fails({ do: 'click', target: 'loc=role:button[name=꺼짐]' })).toMatch(/^not_actionable .*꺼져/)
+  expect(await s.fails({ do: 'click', target: 'loc=role:button[name=꺼짐]' })).toMatch(/^not_actionable .*disabled/)
   expect(await s.fails({ do: 'click', target: 'loc=role:button[name=없음]' })).toMatch(/^not_found/)
   expect(await s.fails({ do: 'click', target: 'loc=css:[[' })).toMatch(/^bad_request/)
   expect(await s.fails({ do: 'waitForText', text: '오지 않음' })).toMatch(/^timeout/)
@@ -238,7 +238,7 @@ test('evaluate는 읽기만 하고, 화면을 그림으로 준다', async () => 
     'document.querySelector("button").click()',
     'window.z = 1',
   ])
-    expect(await s.fails({ do: 'evaluate', code })).toMatch(/^script_error .*읽는 데만/)
+    expect(await s.fails({ do: 'evaluate', code })).toMatch(/^script_error .*only for reading/)
   expect(await s.fails({ do: 'evaluate', code: 'nope.x' })).toMatch(/^script_error .*nope is not defined/)
   const size = async (full: boolean) => {
     const png = Buffer.from((await s.act({ do: 'screenshot', full })).value as string, 'base64')
@@ -258,7 +258,7 @@ test('요소 1,000개를 1초 안에 읽고, 길면 잘렸다고 적는다', asy
   const text = await s.read({ full: true, max: 100_000 })
   expect(Date.now() - at).toBeLessThan(1000)
   expect(text.match(/\[ref=/g)).toHaveLength(1000)
-  expect(await s.read({ full: true })).toMatch(/… 잘렸다/)
+  expect(await s.read({ full: true })).toMatch(/… truncated/)
   await s.close()
 })
 
@@ -433,7 +433,7 @@ test('iframe을 덮은 요소를 대신 누르지 않는다', async () => {
   const s = await space('/traps')
   const refs = (await s.read({ full: true })).match(/button "안쪽" \[ref=(\d+)\]/g)!.map((x) => `@${/\d+/.exec(x)![0]}`)
   expect(refs).toHaveLength(2)
-  for (const r of refs) expect(await s.fails({ do: 'click', target: r })).toMatch(/^not_actionable .*덮고/)
+  for (const r of refs) expect(await s.fails({ do: 'click', target: r })).toMatch(/^not_actionable .*covers it/)
   expect(await s.title()).toBe('함정')
 })
 
@@ -442,8 +442,8 @@ test('초점을 받지 못하는 대상에 보낸 키가 다른 요소로 가지
   await s.act({ do: 'press', keys: 'Shift', target: 'loc=css:#del' }).catch(() => {})
   await s.act({ do: 'press', keys: 'Tab', target: 'loc=css:#del' }).catch(() => {})
   await s.act({ do: 'press', keys: 'ArrowDown', target: 'loc=css:#del' })
-  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#save' })).toMatch(/^not_actionable .*꺼져/)
-  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#plain' })).toMatch(/^not_actionable .*초점/)
+  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#save' })).toMatch(/^not_actionable .*disabled/)
+  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#plain' })).toMatch(/^not_actionable .*focus/)
   expect(await s.title()).toBe('함정')
 })
 

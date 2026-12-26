@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 
-// 페이지의 격리된 환경에서 요소를 `this`로 받아 도는 함수들. 글로 바꿔 보내므로 바깥 이름을 쓸 수 없다.
-// 빌드가 도우미 함수를 끼워 넣지 않도록 글로 적어 둔다.
+// Functions that run in the page's isolated world with the element as `this`. They are sent as text, so they cannot use outside names.
+// They are written as text so that the build does not insert helper functions.
 
-/** 누를 자리를 찾는다. 좌표는 요소가 속한 문서의 화면 기준이다. */
+/** Finds where to click. Coordinates are relative to the viewport of the document that holds the element. */
 export const PROBE = `function (hit) {
   const el = this.nodeType === 1 ? this : this.parentElement
   if (!el || !el.isConnected) return { error: 'detached' }
@@ -12,7 +12,7 @@ export const PROBE = `function (hit) {
   if (el.closest('[inert]')) return { error: 'disabled' }
   if (el.matches(':disabled') || el.closest('[aria-disabled="true"]')) return { error: 'disabled' }
   if (hit === 'click') {
-    // 누르면 운영체제의 메뉴나 색 고르개가 사용자 화면에 뜬다.
+    // Clicking would open an operating system menu or color picker on the user's screen.
     const label = el.closest('label')
     const on = (label && label.control) || el
     if (el.tagName === 'SELECT' && !el.multiple && el.size < 2) return { error: 'use', use: 'select' }
@@ -36,7 +36,7 @@ export const PROBE = `function (hit) {
   return by ? { error: 'covered', by } : { error: 'outside' }
 }`
 
-/** 글을 적을 준비를 한다. 날짜처럼 글로 적을 수 없는 칸은 값을 바로 넣는다. */
+/** Prepares for typing text. Fields that cannot be typed into, such as dates, get their value set directly. */
 export const PREPARE_FILL = `function (text) {
   let el = this.nodeType === 1 ? this : this.parentElement
   if (!el || !el.isConnected) return { error: 'detached' }
@@ -69,7 +69,7 @@ export const PREPARE_FILL = `function (text) {
   return { error: 'use', use: 'click' }
 }`
 
-/** 적은 글이 들어갔는지. 값은 돌려주지 않는다(비밀번호일 수 있다). */
+/** Whether the typed text went in. The value is not returned (it may be a password). */
 export const CHECK_FILL = `function (text) {
   let el = this.nodeType === 1 ? this : this.parentElement
   if (el && el.tagName === 'LABEL' && el.control) el = el.control
@@ -101,12 +101,12 @@ export const FOCUS = `function () {
   if (el.tagName === 'LABEL' && el.control) el = el.control
   if (el.matches(':disabled') || el.closest('[inert]')) return { error: 'disabled' }
   el.focus()
-  // 초점을 받지 못했으면 키가 다른 요소로 간다.
+  // If it did not get the focus, keys would go to another element.
   const on = el.getRootNode().activeElement
   return on && (on === el || el.contains(on)) ? {} : { error: 'focus' }
 }`
 
-/** 초점이 드롭다운에 있는지. 이때 화살표와 Space는 사용자 화면에 메뉴를 띄운다. */
+/** Whether the focus is on a dropdown. Arrow keys and Space would then open a menu on the user's screen. */
 export const ON_DROPDOWN = `(() => {
   let el = document.activeElement
   for (;;) {
@@ -123,7 +123,7 @@ export const IS_FILE = `function () {
   return this.tagName === 'INPUT' && this.type === 'file' ? { multiple: this.multiple } : { error: 'use', use: 'click' }
 }`
 
-/** CSS로 찾는다. 열린 shadow DOM 안도 본다. */
+/** Finds by CSS. Also looks inside open shadow DOM. */
 export const QUERY = `(css) => {
   const out = []
   const visit = (root) => {
@@ -135,10 +135,10 @@ export const QUERY = `(css) => {
 }`
 
 /**
- * 모든 문서가 실행되기 전에 넣는다. 사용자의 화면에 인쇄 창, 드롭다운 메뉴, 색·날짜 고르개를 띄우거나
- * 클립보드를 바꾸지 못하게 한다. 에이전트 페이지의 창은 투명하지만 운영체제의 메뉴는 그대로 보이기 때문이다.
- * 탐지를 피하려는 것이 아니며 그 밖의 동작은 바꾸지 않는다.
- * 사용자가 조작하는 동안에는 끈다. 켜고 끄는 이벤트 이름은 실행할 때마다 정해 페이지가 알 수 없게 한다.
+ * Injected before every document runs. Keeps pages from opening print dialogs, dropdown menus and color or date pickers on the
+ * user's screen, or changing the clipboard. The agent's page window is transparent, but operating system menus still show.
+ * This is not meant to avoid detection and changes no other behavior.
+ * It is off while the user is in control. The names of the on/off events are chosen on each run so that pages cannot know them.
  */
 const GUARD_EVENT = `krill-${randomUUID()}`
 export const guard = (on: boolean) => `(() => {
@@ -164,7 +164,7 @@ export const guard = (on: boolean) => `(() => {
     w.addEventListener('keydown', stop((el, e) =>
       (dropdown(el) && /^( |ArrowUp|ArrowDown|F4)$/.test(e.key)) ||
       (picker(el) && (/^( |F4)$/.test(e.key) || (e.altKey && e.key === 'ArrowDown') || (el.type === 'color' && e.key === 'Enter')))), true)
-    // 제안 목록도 따로 뜨는 창이다. 초점이 있는 동안만 떼어 둔다.
+    // The suggestion list is a separate window too. Detach it only while the field has the focus.
     w.addEventListener('focus', (e) => {
       const el = e.composedPath()[0]
       const list = el && el.tagName === 'INPUT' && el.getAttribute('list')
@@ -172,7 +172,7 @@ export const guard = (on: boolean) => `(() => {
       el.removeAttribute('list')
       el.addEventListener('blur', () => el.hasAttribute('list') || el.setAttribute('list', list), { once: true })
     }, true)
-    // 빈 새 창은 연 쪽이 바로 내용을 채우므로, 돌려주기 전에 같은 보호를 넣는다.
+    // The opener fills an empty new window right away, so add the same guard before returning it.
     const open = w.open
     w.open = function (...a) {
       const made = open.apply(this, a)
@@ -183,5 +183,5 @@ export const guard = (on: boolean) => `(() => {
   guard(window)
 })()`
 
-/** 열려 있는 문서의 보호를 켜고 끈다. 페이지가 바꿔치기할 수 없게 따로 떨어진 실행 환경에서 돌린다. */
+/** Turns the guard of open documents on and off. Runs in an isolated world so that the page cannot replace it. */
 export const setGuard = (on: boolean) => `void window.dispatchEvent(new Event('${GUARD_EVENT}-${on ? 'on' : 'off'}'))`

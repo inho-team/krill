@@ -1,4 +1,5 @@
 import {
+  browserFailureIn,
   addressOf,
   completeAddress,
   readTyped,
@@ -43,6 +44,8 @@ export function browserErrorText(e: unknown, t: Translate): string {
       case 'browser_unavailable':
         return t('browser.desktopOnly')
     }
+  const failure = e instanceof ApiFailure ? browserFailureIn(e.error) : undefined
+  if (failure) return t(`browser.fail.${failure}`)
   return e instanceof Error ? e.message : String(e)
 }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { groundMaterial, type Kind } from './ground-material.js'
 import type { P2 } from './types.js'
 
-// 땅 위에 그릴 도형을 모아 메시 하나로 만든다.
+// Collects the shapes to draw on the ground into one mesh.
 export class Layer {
   private readonly pos: number[] = []
   private readonly edge: number[] = []
@@ -11,7 +11,7 @@ export class Layer {
     return this.pos.length === 0
   }
   tri(a: P2, b: P2, c: P2, ea = 0, eb = 0, ec = 0): void {
-    // 위에서 볼 때 앞면이 되도록 방향을 맞춘다.
+    // Fix the winding so that the front faces up when seen from above.
     const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])
     if (up < 0) [b, c, eb, ec] = [c, b, ec, eb]
     this.pos.push(a[0], 0, a[1], b[0], 0, b[1], c[0], 0, c[1])

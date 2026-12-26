@@ -1,4 +1,4 @@
-// 땅: 보도, 젖은 아스팔트, 차선, 횡단보도, 길가의 눈. 모두 y=0 평면이라 깊이를 쓰지 않고 순서대로 덧그린다.
+// Ground: sidewalks, wet asphalt, lanes, crosswalks, roadside snow. Everything is on the y=0 plane, so it is painted in order without depth.
 import * as THREE from 'three'
 import { Layer } from './ground-layer.js'
 import type { Kind } from './ground-material.js'
@@ -16,7 +16,7 @@ export function makeGround(world: World, glows: Glow[]): THREE.Group {
   const L = Object.fromEntries(NAMES.map((k) => [k, new Layer()])) as Layers
   L.snow.quad(0, 0, 1, 0, 6000, 6000)
   for (const a of data.areas) L[a.kind].poly(a.ring)
-  // 건물 둘레의 포장
+  // Paving around buildings
   for (const b of data.buildings) if (b.type !== 'apartments') L.paver.ribbon([...b.ring, b.ring[0]], 11)
   for (const p of data.paths)
     (p.cls === 'service' ? L.service : p.cls === 'cycleway' ? L.bike : L.paver).ribbon(p.pts, p.w)
@@ -42,7 +42,7 @@ export function makeGround(world: World, glows: Glow[]): THREE.Group {
   for (const name of NAMES) if (!L[name].empty) group.add(L[name].mesh(order[name][0], -50 + order[name][1]))
 
   group.add(makeGlow(glows))
-  // 마지막에 땅의 깊이만 써서 땅 아래가 비치지 않게 한다.
+  // At the end, write only the depth of the ground so that nothing below it shows through.
   const depth = new THREE.Mesh(
     new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ colorWrite: false, fog: false }),
@@ -54,7 +54,7 @@ export function makeGround(world: World, glows: Glow[]): THREE.Group {
 
 function paintLanes(world: World, L: Layers): void {
   const { data } = world
-  // 차선. 다른 길과 겹치는 곳(교차로)에는 긋지 않는다.
+  // Lane lines. Not drawn where another road overlaps (intersections).
   for (const r of data.roads) {
     if (r.w < 6) continue
     const ends = new Set([r.a, r.b])
@@ -91,7 +91,7 @@ function paintLanes(world: World, L: Layers): void {
 }
 
 function paintCrossings(world: World, L: Layers): void {
-  // 횡단보도와 정지선
+  // Crosswalks and stop lines
   const done: P2[] = []
   for (const c of world.crossings) {
     const { d, seg } = world.road(...c.p)
@@ -99,7 +99,7 @@ function paintCrossings(world: World, L: Layers): void {
     done.push(c.p)
     const l = Math.hypot(seg.b[0] - seg.a[0], seg.b[1] - seg.a[1])
     const [dx, dz] = [(seg.b[0] - seg.a[0]) / l, (seg.b[1] - seg.a[1]) / l]
-    // 점이 길 한쪽에 있어도 길 중심선으로 옮긴다.
+    // Even if the point is on one side of the road, move it to the center line.
     const off = (c.p[0] - seg.a[0]) * -dz + (c.p[1] - seg.a[1]) * dx
     const [cx, cz] = [c.p[0] + dz * off, c.p[1] - dx * off]
     const half = seg.road.w / 2 - 0.5
@@ -115,7 +115,7 @@ function paintCrossings(world: World, L: Layers): void {
 }
 
 function makeGlow(glows: Glow[]): THREE.Mesh {
-  // 가로등과 가게 불빛이 바닥에 번진 자국
+  // Glow of street lamps and shop lights spread on the ground
   const gg = new THREE.BufferGeometry()
   const pos: number[] = []
   const uv: number[] = []
@@ -156,7 +156,7 @@ function makeGlow(glows: Glow[]): THREE.Mesh {
   return glow
 }
 
-// 연석 옆으로 밀어 둔 눈 둔덕
+// Snow banks pushed beside the curb
 export function makeSnowbanks(world: World): THREE.Mesh {
   const pos: number[] = []
   for (const r of world.data.roads) {
