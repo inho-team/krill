@@ -4,10 +4,6 @@ import { DEFAULT_PREFERENCES, PreferenceFields } from './preferences.js'
 import { DEFAULT_SKIN, SKINS, storedSkin } from './skins.js'
 import * as z from 'zod'
 
-/** 사용자가 직접 고르는 강조색 4개. 고르지 않으면(`skin`) 기본 강조색을 쓴다. */
-export const ACCENTS = ['#E8B86B', '#F07454', '#8FB4FF', '#7FD1A0'] as const
-export type Accent = (typeof ACCENTS)[number]
-
 const Notify = z.object({
   needsYou: z.boolean(),
   workDone: z.boolean(),
@@ -72,7 +68,6 @@ const Fields = {
   newTabMenuLayout: NewTabMenuLayout,
   appRailAutoHide: z.boolean(),
   skin: z.enum(SKINS),
-  accent: z.enum(['skin', ...ACCENTS]),
   cursorStyle: z.enum(['block', 'bar', 'underline']),
   cursorBlink: z.boolean(),
   scrollback: z.number().int().min(1000).max(50000),
@@ -109,7 +104,6 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   newTabMenuLayout: { order: [], hidden: [] },
   appRailAutoHide: false,
   skin: DEFAULT_SKIN,
-  accent: 'skin',
   terminalFont: 'system',
   terminalSize: 14,
   cursorStyle: 'block',
@@ -163,13 +157,10 @@ export function mergeSettings(base: PitterSettings, input: unknown): PitterSetti
   }
 }
 
-/** 저장된 설정을 읽는다. 옛 형식이어도 기본값과 합친다. */
+/** 저장된 설정을 읽는다. 옛 형식이어도 기본값과 합치고, 스킨과 따로 고르던 강조색은 버린다. */
 export function readStoredSettings(stored: unknown): PitterSettings {
-  if (stored && typeof stored === 'object' && 'skin' in stored)
-    return mergeSettings(DEFAULT_SETTINGS, { ...stored, skin: storedSkin(stored.skin) })
-  const old = stored && typeof stored === 'object' && !('skin' in stored) ? (stored as Record<string, unknown>) : null
-  // 스킨이 없던 때에는 강조색을 고르지 않아도 기본값인 금색이 함께 저장됐다. 고른 금색과 구별할 수 없어 고르지 않은 것으로 본다.
-  return mergeSettings(DEFAULT_SETTINGS, old?.accent === ACCENTS[0] ? { ...old, accent: 'skin' } : stored)
+  if (!stored || typeof stored !== 'object') return DEFAULT_SETTINGS
+  return mergeSettings(DEFAULT_SETTINGS, { ...stored, skin: storedSkin('skin' in stored ? stored.skin : undefined) })
 }
 
 /** 엔진 사용량 한 창. resetText는 orca가 만든 사람용 문구(예: `Thu 8:00 AM`). */

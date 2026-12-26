@@ -65,15 +65,15 @@ function rig(opts: { section?: SettingsSection; device?: boolean; hosts?: HostSu
   return { fake, calls, ui }
 }
 
-test('general: theme, accent, and language go to settings', async () => {
+test('general: theme, skin, and language go to settings', async () => {
   const { fake, calls } = rig()
   await flush()
   fireEvent.click(screen.getByText('Light', { selector: 'button' }))
-  fireEvent.click(screen.getByLabelText('Accent #8FB4FF', { selector: 'button' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Blue' }))
   fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ko' } })
   fireEvent.click(screen.getByText(/^(Ctrl\+|⌘ )Enter$/, { selector: 'button' }))
   await flush()
-  expect(fake.settingsCalls).toEqual([{ theme: 'light' }, { accent: '#8FB4FF' }, { chatSendShortcut: 'mod-enter' }])
+  expect(fake.settingsCalls).toEqual([{ theme: 'light' }, { skin: 'blue' }, { chatSendShortcut: 'mod-enter' }])
   expect(calls.lang).toEqual(['ko'])
   expect(screen.getByText('Light', { selector: 'button' }).getAttribute('aria-pressed')).toBe('true')
 })

@@ -43,9 +43,9 @@ export function readVisualTheme(el: Element): VisualTheme {
   return { colorScheme: document.documentElement.classList.contains('light') ? 'light' : 'dark', tokens }
 }
 
-/** 설정에서 테마나 강조색을 바꾸면 부른다(html의 class와 style이 바뀐다). */
+/** 설정에서 테마나 스킨을 바꾸면 부른다(html의 class와 data-skin이 바뀐다). */
 export function onThemeChange(run: () => void): () => void {
   const observer = new MutationObserver(run)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-skin'] })
   return () => observer.disconnect()
 }

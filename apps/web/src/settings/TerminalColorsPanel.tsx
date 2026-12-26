@@ -77,7 +77,7 @@ export function TerminalColorsPanel() {
       setLine(getComputedStyle(el).getPropertyValue('--line').trim() || '#444444')
     })
     return () => cancelAnimationFrame(frame)
-  }, [slot, s.accent, light, s.terminalUseSeparateLightTheme])
+  }, [slot, s.skin, light, s.terminalUseSeparateLightTheme])
   const divider = slot ? 'terminalDividerColorLight' : 'terminalDividerColorDark'
   const group = slot ? 'terminalColorOverridesLight' : 'terminalColorOverrides'
   const chosen = slot ? 'terminalCustomLight' : 'terminalCustomDark'

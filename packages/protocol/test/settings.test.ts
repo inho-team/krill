@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { ACCENTS, DEFAULT_SETTINGS, mergeSettings, readStoredSettings, SettingsPatch, SKINS } from '../src/index.js'
+import { DEFAULT_SETTINGS, mergeSettings, readStoredSettings, SettingsPatch, SKINS } from '../src/index.js'
 
 describe('설정', () => {
   test('링크 설정이 없는 기기는 메뉴를 띄우고 다른 설정을 바꿔도 선택을 보존한다', () => {
@@ -23,7 +23,6 @@ describe('설정', () => {
   test('기본값', () => {
     expect(DEFAULT_SETTINGS.theme).toBe('dark')
     expect(DEFAULT_SETTINGS.skin).toBe('pitter')
-    expect(DEFAULT_SETTINGS.accent).toBe('skin')
     expect(DEFAULT_SETTINGS.terminalSize).toBe(14)
     expect(DEFAULT_SETTINGS.notify).toEqual({
       needsYou: true,
@@ -39,18 +38,18 @@ describe('설정', () => {
   test('부분 PATCH를 받고 틀린 값은 거절한다', () => {
     expect(SettingsPatch.safeParse({ theme: 'light' }).success).toBe(true)
     expect(SettingsPatch.safeParse({ notify: { dnd: true } }).success).toBe(true)
-    expect(SettingsPatch.safeParse({ accent: '#8FB4FF', terminalSize: 14 }).success).toBe(true)
+    expect(SettingsPatch.safeParse({ skin: 'blue', terminalSize: 14 }).success).toBe(true)
     expect(SettingsPatch.safeParse({ theme: 'blue' }).success).toBe(false)
     expect(SettingsPatch.safeParse({ extra: 1 }).success).toBe(false)
     expect(SettingsPatch.safeParse({ notify: { other: true } }).success).toBe(false)
-    expect(SettingsPatch.safeParse({ accent: '#000000' }).success).toBe(false)
+    expect(SettingsPatch.safeParse({ skin: '#000000' }).success).toBe(false)
   })
 
   test('mergeSettings는 맞는 값만 덮고 나머지는 그대로 둔다', () => {
-    const s = mergeSettings(DEFAULT_SETTINGS, { theme: 'light', notify: { dnd: true }, accent: '#000', junk: 1 })
+    const s = mergeSettings(DEFAULT_SETTINGS, { theme: 'light', notify: { dnd: true }, skin: '#000', junk: 1 })
     expect(s.theme).toBe('light')
     expect(s.notify).toEqual({ ...DEFAULT_SETTINGS.notify, dnd: true })
-    expect(s.accent).toBe(DEFAULT_SETTINGS.accent)
+    expect(s.skin).toBe(DEFAULT_SETTINGS.skin)
     expect(s.usage).toEqual(DEFAULT_SETTINGS.usage)
     expect(s).not.toHaveProperty('junk')
     expect(mergeSettings(DEFAULT_SETTINGS, null)).toEqual(DEFAULT_SETTINGS)
@@ -153,31 +152,30 @@ test('이전 설정에는 Enter와 대기열을 적용하며 잘못된 키를 �
   expect(SettingsPatch.safeParse({ chatSendShortcut: 'alt-enter' }).success).toBe(false)
 })
 
-test('스킨이 없던 설정은 기본 스킨으로 읽고, 직접 고른 것이 분명한 강조색만 남긴다', () => {
+test('스킨이 없던 설정은 기본 스킨으로 읽고, 따로 고른 옛 강조색은 버린다', () => {
   const old = { theme: 'light', terminalSize: 16 }
-  expect(readStoredSettings({ ...old, accent: '#8FB4FF' })).toMatchObject({ ...old, skin: 'pitter', accent: '#8FB4FF' })
-  // 옛 기본값이라 골랐는지 알 수 없다.
-  expect(readStoredSettings({ ...old, accent: ACCENTS[0] })).toMatchObject({ ...old, skin: 'pitter', accent: 'skin' })
+  const read = readStoredSettings({ ...old, accent: '#8FB4FF' })
+  expect(read).toEqual({ ...DEFAULT_SETTINGS, ...old })
+  expect(readStoredSettings({ ...old, skin: 'blue', accent: '#E8B86B' })).toEqual({
+    ...DEFAULT_SETTINGS,
+    ...old,
+    skin: 'blue',
+  })
   expect(readStoredSettings(null)).toEqual(DEFAULT_SETTINGS)
 })
 
-test('강조색을 고르면 스킨을 바꿔도 남고 스킨의 색으로 되돌릴 수 있다', () => {
-  const gold = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse({ accent: ACCENTS[0] }))
-  // 새로 고른 금색은 저장한 뒤 다시 읽어도 남는다.
-  expect(readStoredSettings(JSON.parse(JSON.stringify(gold))).accent).toBe(ACCENTS[0])
-  for (const skin of SKINS)
-    expect(mergeSettings(gold, SettingsPatch.parse({ skin }))).toMatchObject({ skin, accent: ACCENTS[0] })
-  expect(mergeSettings(gold, SettingsPatch.parse({ accent: 'skin' })).accent).toBe('skin')
+test('스킨은 표에 있는 것만 고른다', () => {
+  for (const skin of SKINS) expect(mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse({ skin })).skin).toBe(skin)
   expect(SettingsPatch.safeParse({ skin: 'neon' }).success).toBe(false)
   expect(mergeSettings(DEFAULT_SETTINGS, { skin: 'neon' }).skin).toBe('pitter')
 })
 
 test('이전 스킨을 읽을 때 테마와 다른 설정을 유지한다', () => {
   for (const [old, skin] of Object.entries({ graphite: 'black', plum: 'purple', sea: 'blue', forest: 'pitter' })) {
-    expect(readStoredSettings({ skin: old, theme: 'light', accent: '#8FB4FF' })).toMatchObject({
+    expect(readStoredSettings({ skin: old, theme: 'light', terminalSize: 16 })).toMatchObject({
       skin,
       theme: 'light',
-      accent: '#8FB4FF',
+      terminalSize: 16,
     })
   }
 })
