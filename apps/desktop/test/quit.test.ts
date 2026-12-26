@@ -92,3 +92,26 @@ test('저장하지 않은 글이 있으면 끝내기 전에 묻고, 돌아가기
   }
   expect(await quits(tmp(), {}, asked)).toBe('꺼짐')
 })
+
+test('답이 없는 기기의 페이지를 여는 중에 끝내도 앱이 꺼진다', async () => {
+  const opening = async (app: ElectronApplication) => {
+    await app.evaluate(() => {
+      const { opts } = (
+        globalThis.pitterBrowser as unknown as {
+          opts: { routes: { opts: { remote: (id: string) => boolean; open: () => Promise<never> } } }
+        }
+      ).opts.routes
+      const g = globalThis as unknown as { asked?: boolean }
+      opts.remote = (id) => id === 'far'
+      opts.open = () => {
+        g.asked = true
+        return new Promise(() => {})
+      }
+      globalThis.pitterBrowser.openMine('https://localhost:3000/', { host: 'far' })
+    })
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as unknown as { asked?: boolean }).asked), { timeout: 10_000 })
+      .toBe(true)
+  }
+  expect(await quits(tmp(), {}, opening)).toBe('꺼짐')
+})

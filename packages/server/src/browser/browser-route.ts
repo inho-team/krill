@@ -70,6 +70,8 @@ class Route {
   private readonly expected = Buffer.from(`Basic ${Buffer.from(`${USER}:${this.password}`).toString('base64')}`)
   private readonly agent: Agent
   private readonly tunnels = new Set<Duplex>()
+  /** CONNECT로 넘겨받은 연결. 서버의 `closeAllConnections`가 닫지 않는다. */
+  private readonly joined = new Set<Duplex>()
   private tunnel: Promise<Tunnel> | undefined
   private busy = 0
   private idle: NodeJS.Timeout | undefined
@@ -107,7 +109,7 @@ class Route {
 
   async close(): Promise<void> {
     clearTimeout(this.idle)
-    for (const s of this.tunnels) s.destroy()
+    for (const s of [...this.tunnels, ...this.joined]) s.destroy()
     this.hangUp()
     this.server.closeAllConnections()
     await new Promise<void>((r) => this.server.close(() => r()))
@@ -212,6 +214,8 @@ class Route {
 
   /** https와 WebSocket은 바이트를 그대로 잇는다. */
   private async join(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
+    this.joined.add(socket)
+    socket.once('close', () => this.joined.delete(socket))
     socket.on('error', () => socket.destroy())
     const refuse = (line: string) =>
       void socket.end(`HTTP/1.1 ${line}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`)
