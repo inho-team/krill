@@ -74,6 +74,15 @@ test('채널에는 스레드의 첫 말만 보이고 답글 수를 센다', () =
   expect(lines[1]!.runs.map((r) => [r.status, r.who, r.run.reason])).toEqual([['need', lead!.name, '확인 필요']])
 })
 
+test('이미 이어 보인 답은 답글 수에 세지 않는다', () => {
+  const lines = roomLines(snapshot(), 'r1', undefined, members, true)
+  expect(lines.map((l) => [l.message.id, l.replies])).toEqual([
+    ['m1', undefined],
+    ['m2', 0],
+    ['m3', 0],
+  ])
+})
+
 test('스레드에는 그 안의 말이 모두 보이고 Bot의 답에서 세션을 연다', () => {
   const lines = roomLines(snapshot(), 'r1', 'm1', members)
   expect(lines.map((l) => l.message.id)).toEqual(['m1', 'm2'])

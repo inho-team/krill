@@ -801,9 +801,11 @@ export class WorkflowEngine {
         : text
       if ((textOnly && this.o.chat) || isolated) {
         a.abort = new AbortController()
+        let wroteIn: string | undefined
         const result =
           isolated && ref && this.o.work
             ? this.o.work(m, ref, prompt, a.abort.signal, (sessionId, waiting) => {
+                wroteIn = sessionId
                 if (l.done || l.active.get(n.id) !== a) return
                 const sessions = (l.run.sessions ??= [])
                 if (!sessions.some((s) => s.sessionId === sessionId))
@@ -827,6 +829,7 @@ export class WorkflowEngine {
               nodeId: n.id,
               name: m.name,
               text: answer.slice(0, 8000),
+              ...(wroteIn ? { sessionId: wroteIn } : {}),
               ...(question && l.run.followUp ? { requestedBy: l.run.followUp.from, question } : {}),
             }
             if (targets.length) {
