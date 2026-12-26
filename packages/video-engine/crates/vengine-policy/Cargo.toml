@@ -3,8 +3,8 @@ name = "vengine-policy"
 version.workspace = true
 edition.workspace = true
 
-# 엔진 공통 기준값.
-# core도 이 크레이트를 쓰므로 다른 vengine 크레이트에 기대지 않는다.
+# Reference values shared across the engine.
+# core uses this crate too, so it must not depend on other vengine crates.
 [dependencies]
 
 [lints]
