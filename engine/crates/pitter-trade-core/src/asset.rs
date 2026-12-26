@@ -1,4 +1,4 @@
-//! 자산(통화와 코인)과 통화가 붙은 금액.
+//! Assets (currencies and coins) and amounts with a currency.
 
 use std::fmt;
 use std::str::FromStr;
@@ -7,7 +7,7 @@ use pitter_trade_error::{Result, TradeError};
 
 use crate::Decimal;
 
-/// 자산의 기호. `KRW`, `USDT`, `BTC`처럼 대문자와 숫자로 적는다.
+/// Symbol of an asset, written in uppercase letters and digits such as `KRW`, `USDT` or `BTC`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Asset(String);
 
@@ -26,7 +26,7 @@ impl FromStr for Asset {
         if ok {
             Ok(Self(text.to_string()))
         } else {
-            Err(TradeError::invalid("자산 기호", text))
+            Err(TradeError::invalid("asset symbol", text))
         }
     }
 }
@@ -37,7 +37,7 @@ impl fmt::Display for Asset {
     }
 }
 
-/// 통화가 붙은 금액. 통화가 다른 금액끼리는 더하지 않는다(설계 8.2절).
+/// An amount with a currency. Amounts in different currencies are never added (design section 8.2).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Money {
     pub amount: Decimal,
@@ -52,7 +52,7 @@ impl Money {
     pub fn checked_add(&self, other: &Self) -> Result<Self> {
         if self.asset != other.asset {
             return Err(TradeError::invalid(
-                "같은 통화의 금액",
+                "amounts in the same currency",
                 format!("{self} + {other}"),
             ));
         }
@@ -78,25 +78,28 @@ mod tests {
     }
 
     #[test]
-    fn 자산_기호는_대문자와_숫자만_받는다() {
+    fn asset_symbol_accepts_only_uppercase_letters_and_digits() {
         for ok in ["KRW", "USDT", "BTC", "1INCH"] {
             assert_eq!(ok.parse::<Asset>().unwrap().as_str(), ok);
         }
         for bad in ["", "btc", "KRW-BTC", "US DT", "원"] {
             assert_eq!(
                 bad.parse::<Asset>().unwrap_err(),
-                TradeError::invalid("자산 기호", bad)
+                TradeError::invalid("asset symbol", bad)
             );
         }
     }
 
     #[test]
-    fn 같은_통화만_더한다() {
+    fn adds_only_the_same_currency() {
         assert_eq!(
             money("5000", "KRW").checked_add(&money("2500.5", "KRW")).unwrap(),
             money("7500.5", "KRW")
         );
         let e = money("5000", "KRW").checked_add(&money("5", "USDT")).unwrap_err();
-        assert_eq!(e, TradeError::invalid("같은 통화의 금액", "5000 KRW + 5 USDT"));
+        assert_eq!(
+            e,
+            TradeError::invalid("amounts in the same currency", "5000 KRW + 5 USDT")
+        );
     }
 }

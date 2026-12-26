@@ -13,7 +13,7 @@ import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 import { useAct, useKnowledge, useKnowledgeApi } from '../src/ui/use-knowledge'
 
-/** 자료 하나의 정보. AI 전송과 지우기는 관리 잠금을 푼 뒤에 한다. */
+/** Details of one source. Sending to AI and deleting need the admin lock open. */
 export default function KnowledgeSourceInfo() {
   const { topic, id } = useLocalSearchParams<{ topic: string; id: string }>()
   const { data, problem, reload } = useKnowledge(`info/${topic}/${id}`, async (k) => {

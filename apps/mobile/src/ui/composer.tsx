@@ -18,14 +18,14 @@ import { useKeyboardOpen } from './use-keyboard'
 
 export const talkDraft = (s: SessionRef) => `talk/${s.hostId}/${s.sessionId}`
 
-/** 컴퓨터가 거절한 까닭. 됐는지 모르는 요청과 구분한다. */
+/** Why the computer refused. Kept apart from requests whose outcome is unknown. */
 export function whyFailed(e: unknown, unknown: string, failed: (detail: string) => string): string {
   if (!(e instanceof LiveError)) throw e
   if (e.code === 'outcome_unknown') return unknown
   return failed(e.code === 'offline' ? '' : e.message).trim()
 }
 
-/** 할 말을 쓰는 칸(DESIGN.md composer). 일하는 중에 칸이 비면 보내기가 정지로 바뀐다. */
+/** The field for writing a message (composer in DESIGN.md). While the agent works and the field is empty, send turns into stop. */
 export function Composer({ session, talk }: { session: SessionRef; talk: Talk }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -47,7 +47,7 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
   })
   const empty = !text.trim() && !files.picked.length
   const stops = talk.working && empty && !sending
-  // 보내기가 정지로 바뀌었거나 자판이 오르내려 단추가 옮겨진 직후의 누름은 받지 않는다.
+  // Ignore presses right after send turned into stop, or after the keyboard moved the button.
   useLayoutEffect(() => gate.changed(), [stops, keyboard])
 
   const send = async () => {
@@ -57,13 +57,13 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
     setProblem(undefined)
     setAdding(false)
     try {
-      // 파일은 보낼 때마다 새로 맡긴다. 맡긴 것은 한 번 쓰면 컴퓨터가 버린다.
+      // Files are handed over anew on every send. The computer drops them after one use.
       const ids = await files.upload()
       await live.say(session, said, ids)
       setText('')
       files.clear()
     } catch (e) {
-      // 됐는지 모르면 글과 파일을 남기고 다시 보낼지는 사람이 정한다.
+      // If the outcome is unknown, keep the text and files, and let the person decide whether to send again.
       if (e instanceof UploadFailed) setProblem(e.message)
       else setProblem(whyFailed(e, t('talk.unknown'), (detail) => t('talk.failed', { detail })))
     } finally {
@@ -87,7 +87,7 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
       return 'failed'
     }
   }
-  // 고치는 사이 전달된 말은 다시 보낼 수 있게 아래 칸으로 옮긴다.
+  // A message that was delivered while being edited moves to the field below so it can be sent again.
   const orphan = (said: string) => {
     setText([text.trim(), said].filter(Boolean).join('\n\n'))
     setProblem(t('talk.orphan'))
@@ -176,7 +176,7 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
 
 type QueueOutcome = 'done' | 'gone' | 'failed'
 
-/** 에이전트가 일하는 동안 컴퓨터가 맡아 둔 말. 고치기와 순서 바꾸기는 컴퓨터가 알 때만 보인다. */
+/** Messages the computer holds while the agent works. Editing and reordering show only when the computer supports them. */
 function Queue({
   queue,
   disabled,
@@ -186,7 +186,7 @@ function Queue({
   queue: AgentQueue
   disabled: boolean
   onChange(action: QueueAction): Promise<QueueOutcome>
-  /** 고치던 말이 그 사이 전달됐다. */
+  /** The message being edited was delivered in the meantime. */
   onOrphan(text: string): void
 }) {
   const colors = useColors()
@@ -205,7 +205,7 @@ function Queue({
   }
   const several = !!queue.movable && queue.messages.length > 1
   return (
-    // 기다리는 말이 많아도 대화를 다 가리지 않게 높이를 묶고 안에서 민다.
+    // Limit the height and scroll inside, so many waiting messages do not cover the whole chat.
     <ScrollView
       style={{ maxHeight: 264, flexGrow: 0 }}
       contentContainerStyle={{ gap: SIZES['space.2'] }}
@@ -284,7 +284,7 @@ function Queue({
                     disabled={disabled}
                     onPress={() => void onChange({ op: 'remove', messageId: m.id })}
                   />
-                  {/* 끝에 있는 말에는 갈 수 없는 쪽 단추를 두지 않는다. */}
+                  {/* A message at either end has no button for the direction it cannot go. */}
                   {several && up && (
                     <Button label={t('talk.up')} disabled={disabled} onPress={() => void onChange(up)} />
                   )}

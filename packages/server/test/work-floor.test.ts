@@ -249,3 +249,14 @@ test('대화 ID가 없는 같은 워크트리의 터미널을 나누고, 완료�
   stop()
   watcher.stopAll()
 })
+
+test('숨긴 저장소의 세션은 카드로 만들지 않고, 보이던 카드도 거둔다', async () => {
+  const t = setup()
+  t.set([session('a'), session('b', { hidden: true })])
+  t.watch()
+  await t.tick()
+  expect(t.got.at(-1)!.map((c) => c.sessionId)).toEqual(['a'])
+  t.set([session('a', { hidden: true })])
+  await t.tick()
+  expect(t.got.at(-1)).toEqual([])
+})

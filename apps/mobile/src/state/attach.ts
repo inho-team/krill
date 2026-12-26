@@ -1,13 +1,13 @@
 import { ATTACH_MAX_BYTES, ATTACH_MAX_FILES, ATTACH_MAX_TOTAL_BYTES } from '@pitter/protocol'
 
-/** 보내기 전에 골라 둔 파일. 크기를 모르면 컴퓨터가 받을 때 확인한다. */
+/** A file chosen before sending. If the size is unknown, the computer checks it on receipt. */
 export type Picked = { key: string; uri: string; name: string; size?: number }
 
 export type Refused = 'count' | 'size' | 'total'
 
 /**
- * 고른 파일을 한도 안에서 더한다. 넘는 것은 빼고 까닭을 하나 알린다.
- * 한도는 컴퓨터의 orca와 같다: 하나 50MB, 한 번에 20개, 모두 합쳐 64MB.
+ * Adds chosen files within the limits. Those over are left out, and one reason is reported.
+ * The limits are the same as orca's on the computer: 50MB each, 20 at a time, 64MB in total.
  */
 export function addPicked(now: Picked[], more: Picked[]): { picked: Picked[]; refused?: Refused } {
   const picked = [...now]
@@ -26,7 +26,7 @@ export function addPicked(now: Picked[], more: Picked[]): { picked: Picked[]; re
   return { picked, ...(refused ? { refused } : {}) }
 }
 
-/** 서버가 올린 파일에 준 답에서 id를 꺼낸다. 아니면 서버가 적은 까닭이다. */
+/** Takes the id from the server's reply to an uploaded file. Otherwise it is the reason the server wrote. */
 export function heldId(status: number, body: string): { id: string } | { why: string } {
   let v: unknown
   try {

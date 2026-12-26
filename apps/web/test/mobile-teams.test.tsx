@@ -80,12 +80,15 @@ test('pencil opens the member sheet and saves name and engine', async () => {
   const { fake } = await setup()
   fireEvent.click(screen.getByRole('button', { name: '서하 · Bot settings' }))
   const sheet = screen.getByRole('dialog', { name: 'Bot settings' })
+  fireEvent.change(within(sheet).getByLabelText('Role'), { target: { value: '영상 제작' } })
   fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: '서하2' } })
   fireEvent.click(within(sheet).getByRole('button', { name: /Claude Code/ }))
   fireEvent.click(within(sheet).getByRole('option', { name: /Codex/ }))
   fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
   await flush()
-  expect(fake.teamCalls.at(-1)).toBe(`patchMember:m1:${JSON.stringify({ name: '서하2', engine: 'codex' })}`)
+  expect(fake.teamCalls.at(-1)).toBe(
+    `patchMember:m1:${JSON.stringify({ name: '서하2', engine: 'codex', role: '영상 제작' })}`,
+  )
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 

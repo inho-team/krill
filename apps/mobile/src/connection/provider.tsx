@@ -25,7 +25,7 @@ import type { PairTarget } from './pair-link'
 
 type Session =
   | { kind: 'loading' }
-  /** revoked: 컴퓨터가 이 폰의 등록을 해제해서 끊겼다. */
+  /** revoked: disconnected because the computer removed this phone's registration. */
   | { kind: 'unpaired'; revoked: boolean }
   | { kind: 'paired'; credentials: Credentials }
 
@@ -33,20 +33,20 @@ export type Connection = {
   session: Session
   phase: Phase
   lists: Lists
-  /** 목록이 마지막으로 맞았던 때. */
+  /** The last time the lists were correct. */
   seenAt?: number
-  /** 읽지 못한 메시지의 종류. */
+  /** The type of the message that could not be read. */
   problem?: string
   pair(target: PairTarget, name: string): Promise<void>
-  /** 이 폰의 등록을 해제한다. 서버에 닿지 않아 폰에서만 지웠으면 false다. */
+  /** Removes this phone's registration. false if the server was out of reach and it was deleted only on the phone. */
   leave(): Promise<boolean>
   retry(): void
-  /** 컴퓨터 하나의 저장소 목록을 지금 다시 읽는다. */
-  /** 저장소 목록을 다시 읽는다. 읽기를 마치면(실패해도) 끝난다. */
+  /** Reads one computer's repository list again now. */
+  /** Reads the repository list again. Finishes when the read is done, even if it failed. */
   reload(hostId: string): Promise<void>
-  /** 대화 구독과 요청. 연결이 바뀌어도 같은 것을 쓴다. */
+  /** Chat subscriptions and requests. The same one is used even when the connection changes. */
   live: Live
-  /** 채널. 연결된 동안에만 새로 받는다. */
+  /** Channels. New data arrives only while connected. */
   rooms: Rooms
 }
 
@@ -54,11 +54,11 @@ const Context = createContext<Connection | undefined>(undefined)
 
 export function useConnection(): Connection {
   const c = useContext(Context)
-  if (!c) throw new Error('ConnectionProvider 밖에서 썼다.')
+  if (!c) throw new Error('useConnection was used outside ConnectionProvider.')
   return c
 }
 
-/** 대화 하나를 보는 동안 구독한다. */
+/** Subscribes to one chat while it is being viewed. */
 export function useTalk(ref: SessionRef): Talk {
   const { live } = useConnection()
   const { hostId, sessionId } = ref
@@ -66,13 +66,13 @@ export function useTalk(ref: SessionRef): Talk {
   return useSyncExternalStore(live.subscribe, () => live.talk({ hostId, sessionId }))
 }
 
-/** 답을 기다리는 질문과 승인. 컴퓨터의 pitter가 알려 주지 못하면 undefined다. */
+/** Questions and approvals waiting for an answer. undefined if the computer's pitter cannot report them. */
 export function useAsks(): PendingAsk[] | undefined {
   const { live } = useConnection()
   return useSyncExternalStore(live.subscribe, () => live.asks)
 }
 
-/** 채널의 지금 상태. */
+/** The channel's current state. */
 export function useRooms(): RoomsState {
   const { rooms } = useConnection()
   return useSyncExternalStore(rooms.subscribe, () => rooms.state)
@@ -80,7 +80,7 @@ export function useRooms(): RoomsState {
 
 export const appVersion = Constants.expoConfig?.version ?? ''
 
-/** React Native의 WebSocket은 셋째 인자로 요청 헤더를 받는다. 토큰을 주소에 넣지 않는다. */
+/** React Native's WebSocket takes request headers as its third argument. The token does not go in the address. */
 const NativeSocket = WebSocket as unknown as new (
   url: string,
   protocols: string[],
@@ -98,7 +98,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [lists, setLists] = useState<Lists>(EMPTY)
   const [seenAt, setSeenAt] = useState<number>()
   const [problem, setProblem] = useState<string>()
-  // 렌더와 상관없이 지금 연결만 가리킨다.
+  // Points only at the current connection, regardless of rendering.
   const linkRef = useRef<ServerLink>(undefined)
   const reloadRef = useRef<(hostId: string) => Promise<void>>(undefined)
   const [live] = useState(() => new Live())
@@ -124,14 +124,14 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     deviceVault.load().then(
       (c) => setSession(c ? { kind: 'paired', credentials: c } : { kind: 'unpaired', revoked: false }),
-      // 저장소를 읽지 못하면 등록이 없는 것으로 본다. 값은 지우지 않는다.
+      // If storage cannot be read, treat it as not registered. The value is not deleted.
       () => setSession({ kind: 'unpaired', revoked: false }),
     )
   }, [])
 
   useEffect(() => {
     if (!credentials) return
-    // 저장소 목록은 컴퓨터마다 마지막 요청의 답만 쓴다.
+    // For repository lists, use only the reply to the last request for each computer.
     const asked = new Map<string, number>()
     const connected = new Set<string>()
     let current = true
@@ -158,7 +158,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
               act: (action) => channelAct(fetch, credentials, action),
               skills: () => channelSkills(fetch, credentials),
             })
-          // 끊긴 때를 `기준` 시각으로 남긴다. 다시 시도하는 동안에는 바꾸지 않는다.
+          // Keep the time of the disconnect as the `as of` time. It does not change while retrying.
           setSeenAt((at) => (p.kind === 'connected' ? undefined : (at ?? Date.now())))
         },
         opened: () => {
@@ -198,7 +198,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         live.closed()
         rooms.stop()
         drafts.save()
-        // 목록은 앱이 뒤로 간 때에 멈춘다.
+        // The lists stop at the time the app went to the background.
         setSeenAt((at) => at ?? Date.now())
       }
     })
@@ -227,7 +227,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       },
       leave: async () => {
         if (!credentials) return true
-        // 먼저 끊는다. 서버가 해제하며 닫은 연결을 남이 해제한 것으로 보지 않게 한다.
+        // Disconnect first, so the server closing the connection on removal is not taken as someone else removing it.
         linkRef.current?.stop()
         const told = await unpair(fetch, credentials).then(
           () => true,

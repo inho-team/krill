@@ -2,10 +2,10 @@ import type { BrowserPick } from '@pitter/protocol'
 
 const attr = (s: string) => s.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]!)
 
-/** 에이전트가 연 페이지에서 온 값이라 정해 둔 종류만 쓰고 나머지는 글자로만 넣는다. */
+/** The value comes from a page an agent opened, so use only the fixed types and insert the rest as text only. */
 const TYPES = new Set(['date', 'time', 'month', 'week', 'datetime-local', 'color'])
 
-/** 날짜·시각·색을 고르는 글 칸 하나만 든 페이지. 바뀐 값을 앱에 알린다. */
+/** A page with a single input for picking a date, time or color. It reports changed values to the app. */
 export function pickerPage(
   p: Extract<BrowserPick, { kind: 'input' }>,
   look: { background: string; text: string; line: string },
@@ -20,7 +20,7 @@ export function pickerPage(
 <script>var v=document.getElementById('v');var tell=function(){window.ReactNativeWebView.postMessage(JSON.stringify({value:v.value}))};v.addEventListener('input',tell);v.addEventListener('change',tell)</script></body></html>`
 }
 
-/** 페이지가 알린 값. 모양이 다르면 버린다. 서버는 100자까지 받는다. */
+/** A value the page reported. Dropped if the shape differs. The server takes up to 100 characters. */
 export function pickerAnswer(data: string): string | undefined {
   try {
     const { value } = JSON.parse(data) as { value?: unknown }

@@ -41,7 +41,7 @@ const SHORTCUTS: { id: 'hangul' | 'switchApp' | 'spotlight' | 'missionControl'; 
   { id: 'spotlight', codes: ['MetaLeft', 'Space'] },
   { id: 'missionControl', codes: ['ControlLeft', 'ArrowUp'] },
 ]
-/** 글 칸에 쌓인 글이 이만큼 되면 낱말이 끝날 때 비운다. */
+/** Once the text field holds this much text, empty it at the end of a word. */
 const KEEP = 80
 
 export default function ComputerScreen() {
@@ -49,7 +49,7 @@ export default function ComputerScreen() {
   return <Page key={host} host={host} />
 }
 
-/** 다른 컴퓨터의 화면을 보고 손가락과 자판으로 조작한다. */
+/** Watches another computer's screen and controls it with fingers and the keyboard. */
 function Page({ host }: { host: string }) {
   const { lists } = useConnection()
   const colors = useColors()
@@ -59,7 +59,7 @@ function Page({ host }: { host: string }) {
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   useBlurOnHide(input)
   const [buffer, setBuffer] = useState('')
-  /** 그 컴퓨터에 보낸 데까지의 글. */
+  /** The text sent to that computer so far. */
   const sent = useRef('')
   const [mods, setMods] = useState<Mod[]>([])
   const { state, viewOnly, control, zoomed } = screen.view
@@ -70,11 +70,11 @@ function Page({ host }: { host: string }) {
     setMods([])
   }
   const onText = (next: string) => {
-    // 글 칸은 같은 글을 두 번 알리기도 한다. 화면에 그려진 값이 아니라 마지막으로 보낸 글과 견준다.
+    // The text field may report the same text twice. Compare with the last text sent, not the rendered value.
     const before = sent.current
     const added = next.startsWith(before) ? next.slice(before.length) : undefined
     const code = added?.length === 1 ? codeOf(added) : undefined
-    // 수정 키를 켜 두었으면 글자가 아니라 그 키를 누른다(⌘C처럼). 글 칸에는 남기지 않는다.
+    // If a modifier key is on, press that key instead of typing a character (as in ⌘C). Leave nothing in the text field.
     if (mods.length > 0 && code) {
       setBuffer(before)
       return press(code)
@@ -150,13 +150,13 @@ function Page({ host }: { host: string }) {
               </KeyButton>
             ))}
           </ScrollView>
-          {/* 보이지 않는 글 칸. 자판을 띄우고 친 글을 받는다. */}
+          {/* An invisible text field. It brings up the keyboard and receives the typed text. */}
           <TextInput
             ref={input}
             value={buffer}
             onChangeText={onText}
             onKeyPress={(e) => {
-              // 글 칸이 비었으면 지우기가 글의 변화로 오지 않는다.
+              // When the text field is empty, backspace does not arrive as a text change.
               if (e.nativeEvent.key === 'Backspace' && sent.current === '') press('Backspace')
             }}
             multiline

@@ -7,8 +7,8 @@ import XCTest
 final class VideoTests: XCTestCase {
   func testFit() {
     XCTAssertTrue(fit(width: 3840, height: 2160, maxWidth: 1920, maxHeight: 1080) == (1920, 1080))
-    XCTAssertTrue(fit(width: 3456, height: 2234, maxWidth: 1920, maxHeight: 1080) == (1670, 1080))  // 짝수로 내림
-    XCTAssertTrue(fit(width: 1280, height: 720, maxWidth: 1920, maxHeight: 1080) == (1280, 720))  // 키우지 않음
+    XCTAssertTrue(fit(width: 3456, height: 2234, maxWidth: 1920, maxHeight: 1080) == (1670, 1080))  // rounded down to even
+    XCTAssertTrue(fit(width: 1280, height: 720, maxWidth: 1920, maxHeight: 1080) == (1280, 720))  // not enlarged
     XCTAssertTrue(fit(width: 1080, height: 1920, maxWidth: 1920, maxHeight: 1080) == (606, 1080))
     XCTAssertTrue(fit(width: 0, height: 0, maxWidth: 1920, maxHeight: 1080) == (0, 0))
   }
@@ -23,7 +23,7 @@ final class VideoTests: XCTestCase {
   func testAnnexB() {
     let avcc = Data([0, 0, 0, 2, 0x65, 1, 0, 0, 0, 1, 0x41])
     XCTAssertEqual(annexB(avcc: avcc), Data([0, 0, 0, 1, 0x65, 1, 0, 0, 0, 1, 0x41]))
-    XCTAssertEqual(annexB(avcc: avcc.dropFirst(6)), Data([0, 0, 0, 1, 0x41]))  // 잘라 낸 Data도 읽는다
+    XCTAssertEqual(annexB(avcc: avcc.dropFirst(6)), Data([0, 0, 0, 1, 0x41]))  // also reads a Data slice
     XCTAssertNil(annexB(avcc: Data([0, 0, 0, 3, 0x65, 1])))
     XCTAssertNil(annexB(avcc: Data([0, 0, 0, 1, 0x65, 0, 0])))
     XCTAssertNil(annexB(avcc: Data([0, 0, 0, 0])))
@@ -32,10 +32,10 @@ final class VideoTests: XCTestCase {
 
   func testGateEncodesOnlyNewPictures() {
     var gate = FrameGate(limit: 3)
-    XCTAssertNil(gate.next(), "아직 캡처한 화면이 없다")
+    XCTAssertNil(gate.next(), "nothing captured yet")
     gate.captured()
-    XCTAssertEqual(gate.next(), true, "첫 장은 키프레임")
-    XCTAssertNil(gate.next(), "같은 화면을 거듭 압축하지 않는다")
+    XCTAssertEqual(gate.next(), true, "the first frame is a keyframe")
+    XCTAssertNil(gate.next(), "does not encode the same picture again")
     gate.captured()
     XCTAssertEqual(gate.next(), false)
   }
@@ -44,7 +44,7 @@ final class VideoTests: XCTestCase {
     var gate = streaming()
     XCTAssertNil(gate.next())
     gate.keyframe()
-    XCTAssertEqual(gate.next(), true, "화면이 멈춰 있어도 마지막 화면을 다시 압축한다")
+    XCTAssertEqual(gate.next(), true, "encodes the latest picture again even if the screen is still")
   }
 
   func testGateHold() {
@@ -53,10 +53,10 @@ final class VideoTests: XCTestCase {
     gate.captured()
     XCTAssertNil(gate.next())
     gate.hold(false)
-    XCTAssertEqual(gate.next(), false, "압축 전에 버렸으므로 이어진다")
+    XCTAssertEqual(gate.next(), false, "dropped before encoding, so the chain continues")
     gate.hold(true)
     gate.hold(false)
-    XCTAssertEqual(gate.next(), false, "새 화면이 없어도 마지막 화면을 한 번 보낸다")
+    XCTAssertEqual(gate.next(), false, "sends the latest picture once even without a new one")
     XCTAssertNil(gate.next())
   }
 
@@ -67,11 +67,11 @@ final class VideoTests: XCTestCase {
       XCTAssertNotNil(gate.next())
     }
     gate.captured()
-    XCTAssertNil(gate.next(), "압축기와 소켓에 둘이 남아 있다")
+    XCTAssertNil(gate.next(), "two are left in the encoder and the socket")
     XCTAssertTrue(gate.encoded(key: true, usable: true, asked: true))
-    XCTAssertNil(gate.next(), "압축이 끝나도 소켓에 쓰기 전이면 남은 것이다")
+    XCTAssertNil(gate.next(), "encoded but not yet written to the socket still counts")
     gate.sent()
-    XCTAssertEqual(gate.next(), false, "자리가 나면 버린 화면 대신 최신 화면을 보낸다")
+    XCTAssertEqual(gate.next(), false, "when there is room, sends the latest picture instead of the dropped one")
   }
 
   func testGateResumesWithKeyAfterLoss() {
@@ -80,20 +80,20 @@ final class VideoTests: XCTestCase {
       gate.captured()
       XCTAssertEqual(gate.next(), false)
     }
-    XCTAssertFalse(gate.encoded(key: false, usable: false, asked: false), "압축한 프레임을 잃었다")
+    XCTAssertFalse(gate.encoded(key: false, usable: false, asked: false), "lost an encoded frame")
     XCTAssertEqual(gate.next(), true)
-    XCTAssertFalse(gate.encoded(key: false, usable: true, asked: false), "잃은 프레임에 기댄 프레임은 보내지 않는다")
+    XCTAssertFalse(gate.encoded(key: false, usable: true, asked: false), "does not send a frame that depends on a lost one")
     XCTAssertTrue(gate.encoded(key: true, usable: true, asked: true))
-    XCTAssertEqual(gate.next(), false, "키프레임을 거듭 시키지 않는다")
+    XCTAssertEqual(gate.next(), false, "does not request a keyframe twice")
   }
 
   func testGateAsksAgainWhenEncoderIgnoresKey() {
     var gate = streaming()
     gate.keyframe()
     XCTAssertEqual(gate.next(), true)
-    XCTAssertTrue(gate.encoded(key: false, usable: true, asked: true), "이어지는 프레임이라 보낼 수는 있다")
+    XCTAssertTrue(gate.encoded(key: false, usable: true, asked: true), "a delta frame, so it can still be sent")
     gate.sent()
-    XCTAssertEqual(gate.next(), true, "키프레임은 다시 시킨다")
+    XCTAssertEqual(gate.next(), true, "requests the keyframe again")
     XCTAssertTrue(gate.encoded(key: true, usable: true, asked: true))
     gate.sent()
     XCTAssertNil(gate.next())
@@ -101,7 +101,7 @@ final class VideoTests: XCTestCase {
     var first = FrameGate(limit: 3)
     first.captured()
     XCTAssertEqual(first.next(), true)
-    XCTAssertFalse(first.encoded(key: false, usable: true, asked: true), "첫 장이 키프레임이 아니면 보내지 않는다")
+    XCTAssertFalse(first.encoded(key: false, usable: true, asked: true), "does not send a first frame that is not a keyframe")
     XCTAssertEqual(first.next(), true)
   }
 
@@ -110,15 +110,15 @@ final class VideoTests: XCTestCase {
     gate.captured()
     XCTAssertEqual(gate.next(), false)
     gate.skipped(key: false)
-    XCTAssertEqual(gate.next(), false, "압축기가 건너뛴 화면은 다시 압축한다")
+    XCTAssertEqual(gate.next(), false, "encodes a picture the encoder skipped again")
     gate.skipped(key: false)
     gate.keyframe()
     XCTAssertEqual(gate.next(), true)
     gate.skipped(key: true)
-    XCTAssertEqual(gate.next(), true, "건너뛴 키프레임은 다시 시킨다")
+    XCTAssertEqual(gate.next(), true, "requests a skipped keyframe again")
   }
 
-  /// 첫 키프레임까지 보낸 상태.
+  /// State after the first keyframe has been sent.
   private func streaming() -> FrameGate {
     var gate = FrameGate(limit: 3)
     gate.captured()

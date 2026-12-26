@@ -1,53 +1,53 @@
-# Orca 설정을 Pitter에 적용한 기준
+# How Orca settings were applied to Pitter
 
-[Orca 설정 하위 항목 조사표와 최신 이식 현황](orca-settings/README.md)을 함께 확인한다.
+See also the [survey of Orca settings and the current porting status](orca-settings/README.md).
 
-2026-12-24에 Pitter의 기준 커밋 2972df5와 Orca의 고정 커밋 2bff2a6317e를 비교했다. 아래 Orca 경로는 `src/renderer/src/components/settings/`에서 시작한다. 화면 구성과 동작은 소스를 기준으로 확인했다. 실제 계정이나 프로젝트 설정은 변경하지 않았다.
+On 2026-12-24, Pitter at base commit 2972df5 was compared with Orca at pinned commit 2bff2a6317e. The Orca paths below start from `src/renderer/src/components/settings/`. Screen layout and behavior were checked in the source. No real account or project setting was changed.
 
-## Orca에서 설정을 찾는 과정
+## How settings are found in Orca
 
-- `navigation/settings-pages.ts:18–193,237–291`은 상단, 에이전트, 연결, 작업 공간, 앱에 페이지를 배치하고 사용량과 계정은 별도로 고정한다. 23개는 정의한 페이지 수다. 여러 섹션을 한 페이지에 묶고 표시할 수 있는 섹션이 없으면 페이지를 숨긴다. 따라서 모든 환경에서 23개가 보이지는 않는다.
-- `navigation/SettingsProjectGroupNav.tsx:254`는 프로젝트 탐색을 따로 제공한다. Pitter에서는 같은 저장소가 기기마다 존재할 수 있다. 설정을 열었을 때 선택한 프로젝트나 기기가 암묵적으로 바뀌지 않도록 기존 기기별 관리 화면을 유지했다.
-- `navigation/SettingsSidebarSearch.tsx:35,116`과 `navigation/settings-search-results.ts:68–119,177`은 입력란과 검색 결과를 분리하고 일치하는 항목에 순위를 매긴다. 결과는 최대 50개다. Pitter에는 메뉴가 6개라 한국어와 영어 명칭에서 공백과 대소문자를 무시하고 각 페이지의 첫 일치 항목을 보여 준다. Enter로 첫 페이지를 열고 Esc로 검색어를 지운다. 검색어가 없으면 Esc로 창을 닫는다. 현재는 페이지 단위로 이동하며 개별 행으로 스크롤하거나 오타를 보정하지 않는다.
-- `terminal/terminal-search.ts:1–85`는 글꼴·커서·렌더링·셸·테마 가져오기·세션 관리까지 다룬다. Pitter에서 열린 터미널에 직접 적용할 수 있는 표시 설정을 우선했다. 원격 컴퓨터의 셸이나 프로세스는 바꾸지 않는다.
+- `navigation/settings-pages.ts:18–193,237–291` places pages at the top and under agents, connections, workspaces and app, with usage and accounts pinned separately. 23 is the number of pages defined. Several sections are grouped in one page, and a page with no section to show is hidden, so not every environment shows 23.
+- `navigation/SettingsProjectGroupNav.tsx:254` provides separate project navigation. In Pitter the same repository can exist on several devices. The existing per-device management screen was kept so that the selected project or device does not change implicitly when settings open.
+- `navigation/SettingsSidebarSearch.tsx:35,116` and `navigation/settings-search-results.ts:68–119,177` separate the input from the results and rank the matches. There are at most 50 results. Pitter has 6 menus, so it ignores spaces and case in the Korean and English names and shows the first match of each page. Enter opens the first page and Esc clears the search text. Without search text, Esc closes the window. For now it moves by page and does not scroll to individual rows or correct typos.
+- `terminal/terminal-search.ts:1–85` covers fonts, cursor, rendering, shells, theme import and session management. Display settings that Pitter can apply directly to open terminals came first. It does not change shells or processes on remote computers.
 
-## 페이지별 판단
+## Decision for each page
 
-| Orca 페이지 | Pitter에서 어떻게 처리했는가 |
+| Orca page | How Pitter handled it |
 | --- | --- |
-| General | 일반 화면에서 언어, 화면 표시, 채팅 전송 키와 폰 크기 복원을 관리한다. 개발자용 옵션은 제외했다. |
-| Plugins | Orca의 플러그인을 설치하거나 제거하는 기능은 제외했다. |
-| Agents | 모델과 권한은 에이전트별 선택 화면에 유지했다. 전역값이 세션 설정을 덮어쓰지 않는다. |
-| AI Provider Accounts | 연결된 AI에 기기별 사용량과 오류를 표시한다. 로그인과 계정 교체는 해당 컴퓨터의 Orca가 담당한다. |
-| Bots | 봇 설정과 팀원 설정의 적용 범위가 달라 기존 팀원 편집 화면을 유지했다. |
-| Chat & voice | 일반에 전송 키를 추가했다. 마이크 설정은 기존 채팅 입력창에서 처리한다. |
-| Orchestration | 사용량 한도에 따른 작업 배정 정책은 연결된 AI에 유지했다. |
-| Automations | 실행 조건과 작업 단계는 기존 워크플로에서 편집한다. |
-| Browser & computer use | 기기별 화면 보기와 승인 절차를 유지했다. 모든 기기의 조작을 한꺼번에 허용하는 옵션은 두지 않았다. |
-| Skills & MCP | 원격 호스트의 구성 파일을 수정하는 기능은 제외했다. |
-| Remote hosts | 데몬 · 원격에서 연결 상태, 원격 컴퓨터 추가와 CLI 등록을 관리한다. SSH 자격 증명은 추가로 받지 않는다. |
-| Mobile | 폰 접속과 QR 등록 절차를 유지했다. 모바일 설정에도 시스템 테마를 추가했다. |
-| Integrations | 외부 서비스 토큰을 저장하는 기능은 제외했다. |
-| Sharing | 공개 링크를 발급하는 기능은 제외했다. 폰 등록을 공개 공유와 구분했다. |
-| Workspaces & input | 단축키 안내를 추가하고 워크트리 생성과 제거는 해당 작업 공간에서 처리한다. |
-| Terminal | 글꼴을 전용 페이지로 옮기고 커서 모양과 깜박임, 스크롤 기록, 미리 보기를 추가했다. |
-| Git & review | 브랜치와 충돌 처리는 저장소별로 유지했다. 전역 Git 설정을 변경하지 않는다. |
-| Appearance | 일반의 테마와 강조색을 유지했다. 외부 테마 가져오기는 제외했다. |
-| Notifications | 응답 요청, 작업 완료, 승인, 푸시·PR, 방해 금지 설정을 유지했다. 폰의 푸시 구독은 각 기기에서 관리한다. |
-| Keyboard shortcuts | 파일명·내용 검색, 새 터미널, 채팅 전송·줄바꿈, 창 닫기를 안내한다. 전송 키는 일반에서 고른다. |
-| Privacy & security | 원격 관리 잠금과 기기별 권한 확인을 유지했다. Orca의 세션 기록 삭제는 제공하지 않는다. |
-| Experimental | Pitter에서 동작하지 않는 실험 옵션은 표시하지 않는다. |
-| Usage & accounts | 연결된 AI와 상태 표시줄에 통합했다. 사용량 칩에서 바로 열 수 있다. |
+| General | The General screen manages the language, display, chat send key and restoring the phone size. Developer options were left out. |
+| Plugins | Installing and removing Orca plugins was left out. |
+| Agents | Models and permissions stay in the picker for each agent. Global values do not overwrite session settings. |
+| AI Provider Accounts | Connected AI shows usage and errors per device. Signing in and switching accounts belong to Orca on that computer. |
+| Bots | Bot settings and member settings apply to different scopes, so the existing member editing screen was kept. |
+| Chat & voice | A send key was added to General. Microphone settings are handled in the existing chat input. |
+| Orchestration | The policy for assigning work by usage limit stays in Connected AI. |
+| Automations | Run conditions and steps are edited in the existing workflows. |
+| Browser & computer use | Screen viewing per device and the approval steps were kept. There is no option to allow control of all devices at once. |
+| Skills & MCP | Editing configuration files on remote hosts was left out. |
+| Remote hosts | Daemons · remote manages connection status, adding remote computers and CLI registration. No additional SSH credentials are taken. |
+| Mobile | Phone access and QR registration were kept. The system theme was added to mobile settings too. |
+| Integrations | Storing tokens of external services was left out. |
+| Sharing | Issuing public links was left out. Phone registration was kept distinct from public sharing. |
+| Workspaces & input | A keyboard shortcut guide was added; worktrees are created and removed in the workspace itself. |
+| Terminal | Fonts moved to their own page, and cursor shape and blinking, scrollback and a preview were added. |
+| Git & review | Branches and conflicts stay per repository. Global Git settings are not changed. |
+| Appearance | Theme and accent color in General were kept. Importing external themes was left out. |
+| Notifications | Settings for reply requests, finished work, approvals, push and PR, and do not disturb were kept. Push subscriptions of phones are managed on each device. |
+| Keyboard shortcuts | It explains file name and content search, new terminal, chat send and newline, and closing windows. The send key is chosen in General. |
+| Privacy & security | The remote management lock and permission checks per device were kept. Deleting Orca session records is not provided. |
+| Experimental | Experimental options that do not work in Pitter are not shown. |
+| Usage & accounts | Merged into Connected AI and the status bar. It opens directly from the usage chips. |
 
-## 저장과 적용 범위
+## Where settings are saved and applied
 
-- 언어는 기기별로 유지한다. 그 외 일반 설정은 기존 `/api/v1/settings`에 저장한다. 폰 크기 복원은 기존 원격 접속 설정에 저장한다. 다른 기기는 설정을 다시 읽을 때 변경 사항을 받는다.
-- 기존 저장값에 새 필드가 없으면 Enter로 전송하고 블록 커서를 사용한다. 포커스가 있을 때만 깜박이며 스크롤 기록은 5,000줄이다. 전송 키는 Enter, ⌘/Ctrl+Enter, Shift+Enter 중에서 고르며, Enter가 전송 키가 아니면 Enter로 줄을 바꾼다. 한글 조합을 확정하는 Enter는 전송하지 않는다.
-- `PREFERENCE_OPTIONS`의 첫 값은 이전 화면을 그대로 유지한다. 터미널의 줄 높이, 글자 굵기, 스크롤 감도, 최소 명암비는 화면과 운영체제, 밝기에 따라 달라서 `default`로 저장하고 `terminalOptions`가 값을 정한다. GPU 가속은 고른 경우에만 쓴다.
-- 폰은 기기 설정 경로를 쓸 수 없다. `LOCAL_PREFERENCES`에 적은 설정은 폰 화면에서 숨기고, 폰이 직접 보내도 서버가 거절한다.
-- 스크롤 기록은 터미널마다 1,000·5,000·10,000·20,000줄 중 하나를 선택한다. 줄이면 현재 화면을 넘어 보관한 오래된 줄이 사라질 수 있다. 서버의 세션 보존 기간에는 영향을 주지 않는다. 모바일 터미널의 글자 크기는 기존 12px을 유지한다.
-- 이전 분석 문서 15의 미구현 목록은 현재와 다르다. `packages/protocol/src/push.ts:50–58`이 알림 설정을 확인하고 `packages/server/src/usage-gate.ts:42–43`이 한도 소진과 주간 사용량 50%에 따른 배정 정책을 적용한다. 따라서 해당 설정을 제거하지 않았다.
+- The language stays per device. Other general settings are saved in the existing `/api/v1/settings`. Restoring the phone size is saved in the existing remote access settings. Other devices receive changes when they read the settings again.
+- If existing saved values lack the new fields, Enter sends and the block cursor is used. It blinks only with focus, and scrollback is 5,000 lines. The send key is Enter, ⌘/Ctrl+Enter or Shift+Enter, and when Enter is not the send key, Enter inserts a newline. The Enter that commits a Korean composition does not send.
+- The first value of each `PREFERENCE_OPTIONS` entry keeps the previous screen unchanged. Terminal line height, font weight, scroll sensitivity and minimum contrast differ by screen, operating system and brightness, so they are saved as `default` and `terminalOptions` decides the value. GPU acceleration is used only when chosen.
+- Phones cannot use the device settings routes. Settings listed in `LOCAL_PREFERENCES` are hidden on the phone screen, and the server rejects them even if a phone sends them directly.
+- Scrollback is 1,000, 5,000, 10,000 or 20,000 lines per terminal. Reducing it can drop old lines kept beyond the current screen. It does not affect how long the server keeps sessions. The mobile terminal keeps its existing font size of 12px.
+- The not-implemented list in the earlier analysis document 15 no longer matches. `packages/protocol/src/push.ts:50–58` checks the notification settings, and `packages/server/src/usage-gate.ts:42–43` applies the assignment policy for exhausted limits and 50% weekly usage. Those settings were therefore not removed.
 
-## 확인 방법
+## How to check
 
-`pnpm check`로 저장소를 검사한다. `apps/web`에서 `PITTER_E2E_PORT=28683 pnpm exec playwright test settings-mock.spec.ts`를 실행하면 가짜 기기를 사용해 설정 이동, 테마, 터미널 글꼴 반영과 기기 관리 화면을 검증한다. 실제 Orca 연결이나 원격 권한 변경은 필요하지 않다.
+`pnpm check` checks the repository. Running `PITTER_E2E_PORT=28683 pnpm exec playwright test settings-mock.spec.ts` in `apps/web` uses fake devices to verify settings navigation, themes, terminal fonts taking effect and the device management screen. It needs no real Orca connection and no change of remote permissions.

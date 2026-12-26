@@ -21,7 +21,7 @@ import { SIZES } from '../../src/ui/tokens'
 import { useNow } from '../../src/ui/use-now'
 import { Problem, RunAsk, runStatus, Steps, triggerText, useWorkflows, workflowHref } from '../../src/ui/workflow'
 
-/** 실행 하나. 기다리는 물음에 답하고, 어디까지 왔는지와 단계마다 나온 답을 본다. */
+/** One run. Answer the question it waits on, and see how far it got and the answer from each step. */
 export default function RunScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { lists } = useConnection()

@@ -5,6 +5,7 @@ import {
   defaultRecipient,
   emptyChannels,
   isPending,
+  messageSession,
   type AgentCommands,
   type ChannelAction,
   type ChannelMessage,
@@ -142,7 +143,7 @@ export type RoomLine = {
   /** 내가 쓴 말. */
   mine: boolean
   author?: Member
-  /** 스레드에 달린 답글 수. 스레드로 가는 단추를 둘 줄에만 있다. */
+  /** 스레드에서만 볼 수 있는 답글 수. 스레드로 가는 단추를 둘 줄에만 있다. */
   replies?: number
   runs: RunLine[]
   /** Bot의 답이 나온 세션. */
@@ -188,7 +189,10 @@ export function roomLines(
   }
   return shown.map((message, i) => {
     const author = members.find((m) => m.id === message.author)
-    const session = sessionOf(message.runId ? runOf.get(message.runId) : undefined)
+    const wrote = messageSession(s, message)
+    const session = wrote
+      ? { hostId: wrote.hostId, sessionId: wrote.sessionId }
+      : sessionOf(message.runId ? runOf.get(message.runId) : undefined)
     const runs = s.runs
       // 끝난 일은 답글로 보인다. 업무 절차는 끝난 뒤에도 남긴다.
       .filter((r) => r.messageId === message.id && (r.state !== 'done' || r.flow))
@@ -204,7 +208,7 @@ export function roomLines(
       // 한 스레드에서 이어 보인 말 가운데 마지막 줄에만 단추를 둔다.
       ...(thread || shown[i + 1]?.threadId === message.threadId
         ? {}
-        : { replies: here.filter((m) => m.threadId === message.threadId && m.id !== m.threadId).length }),
+        : { replies: here.filter((m) => m.threadId === message.threadId && !shown.includes(m)).length }),
       runs,
       ...(session ? { session } : {}),
     }

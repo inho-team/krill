@@ -1,4 +1,4 @@
-명령	이름	그룹	범위	플랫폼별 기본 조합	Pitter 대응 명령	위치
+Command	Name	Group	Scope	Default bindings by platform	Pitter equivalent command	Location
 worktree.quickOpen	Go to File	Global	global	platformBindings(['Mod+P'])	findFile	src/shared/keybindings/definitions-core-1.ts:6
 app.settings	Open Settings	Global	global	{ darwin: ['Mod+Comma'], linux: [], win32: [] }	openSettings	src/shared/keybindings/definitions-core-1.ts:14
 app.forceReload	Force Reload	Global	global	platformBindings(['Mod+Shift+R'])	—	src/shared/keybindings/definitions-core-1.ts:26

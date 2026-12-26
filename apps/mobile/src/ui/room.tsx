@@ -18,6 +18,7 @@ import { Button, clock, Face, Note, openSession, StatusLabel } from './parts'
 import { useSuggest } from './suggest'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
+import { Visual } from './visual'
 import { runHref } from './workflow'
 
 const EDGE = SIZES['space.4']
@@ -79,7 +80,7 @@ const Line = memo(function Line({ line, roomId }: { line: RoomLine; roomId: stri
     .join(', ')
   return (
     <View style={{ flexDirection: 'row', gap: SIZES['space.3'] }}>
-      <Face name={name} color={author?.color} size={36} />
+      <Face iconId={author?.iconId} name={name} color={author?.color} size={36} />
       <View style={{ flex: 1, gap: SIZES['space.1'] }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SIZES['space.2'] }}>
           <Text kind="row-title" color="strong" numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -94,7 +95,17 @@ const Line = memo(function Line({ line, roomId }: { line: RoomLine; roomId: stri
             {message.text}
           </Text>
         ) : (
-          <Markdown text={message.text} />
+          (message.parts ?? [{ kind: 'text' as const, text: message.text }]).map((p, i) =>
+            p.kind === 'text' ? (
+              <Markdown key={i} text={p.text} />
+            ) : line.session ? (
+              <Visual key={`${i}/${p.file}`} session={line.session} file={p.file} title={p.title} over={p.over} />
+            ) : (
+              <Text key={i} color="muted">
+                {p.title ?? p.file}
+              </Text>
+            ),
+          )
         )}
         {lost !== '' && (
           <Text kind="support" color="muted">

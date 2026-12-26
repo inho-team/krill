@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { type ChannelSnapshot, type TeamsSnapshot } from '@pitter/protocol'
+import { messageSession, type ChannelSnapshot, type TeamsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test, vi } from 'vitest'
 import { startTestServer } from './helpers.js'
 
@@ -180,6 +180,19 @@ test('채널 배정을 바꿔도 기존 스레드는 원래 세션을 계속 사
   expect(t.options[1]).toMatchObject({ worktreeId: 'new-tree' })
 })
 
+test('답 중간의 그림을 글과 나누고, 그림을 읽을 세션을 함께 남긴다', async () => {
+  const t = await setup(() => '앞\n\n::orca-visual{file="a.html" title="표"}\n\n뒤')
+  await t.channels(t.post('표로 보여 주세요.'))
+  await vi.waitFor(async () => expect((await t.channels()).messages).toHaveLength(2))
+  const answer = (await t.channels()).messages[1]!
+  expect(answer.sessionId).toBe(t.opened[0])
+  expect(answer.parts).toMatchObject([
+    { kind: 'text' },
+    { kind: 'visual', file: 'a.html', title: '표' },
+    { kind: 'text' },
+  ])
+  expect([...t.sent.values()][0]).toContain('::orca-visual{')
+})
 test('다른 요청에 대한 답은 채널에 게시하거나 전달하지 않는다', async () => {
   const t = await setup(() => '@태오 다른 대화의 답', undefined, true)
   await t.channels(t.post('여기에서 물어본 질문'))
@@ -322,7 +335,12 @@ test('채팅 요청을 한 번만 인계하고 결과를 같은 스레드에 쌓
   expect(new Set(t.opened).size).toBe(2)
   expect(t.options).toMatchObject([{ worktreeId: t.ref.worktreeId }, { worktreeId: t.ref.worktreeId }])
   expect(t.sent.get(t.opened[1]!)).toContain('일반 답변')
-  expect((await t.channels()).sessions.filter((s) => s.workflowRun)).toHaveLength(2)
+  const flowed = await t.channels()
+  const opened = flowed.sessions.filter((s) => s.workflowRun)
+  expect(opened).toHaveLength(2)
+  // 단계마다 세션이 다르다. 답은 저마다 그 답을 쓴 세션으로 이어진다.
+  const answers = flowed.messages.filter((m) => opened.some((s) => s.sessionId === m.sessionId))
+  expect(answers.map((m) => messageSession(flowed, m)?.sessionId)).toEqual(opened.map((s) => s.sessionId))
 })
 
 test('완료된 작업에 재검수를 요청하면 원래 워크트리에서 검수부터 시작한다', async () => {

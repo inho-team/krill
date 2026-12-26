@@ -12,21 +12,21 @@ import { Button } from './parts'
 import { Text } from './theme'
 import { SIZES } from './tokens'
 
-/** 대화의 파일 길. 등록이 풀리면 없다. */
+/** The file route of a chat. Absent if the registration was removed. */
 export function useChat(): Chat | undefined {
   const { session } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
   return useMemo(() => (c ? chat(fetch, c) : undefined), [c])
 }
 
-/** 사진 고르는 창은 시스템이 띄우므로 사진첩 권한을 묻지 않는다. 그만두면 undefined다. */
+/** The system shows the photo picker, so photo library permission is not requested. undefined if cancelled. */
 export async function pickPhotos({ many, original = false }: { many: boolean; original?: boolean }) {
   const modes = ImagePicker.UIImagePickerPreferredAssetRepresentationMode
   const r = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: original ? ['images', 'videos'] : ['images'],
     allowsMultipleSelection: many,
     quality: 1,
-    // 에이전트는 HEIC를 읽지 못해 JPEG로 받는다. 서버에는 원본을 올린다.
+    // Agents cannot read HEIC, so take JPEG. The original is uploaded to the server.
     preferredAssetRepresentationMode: original ? modes.Current : modes.Compatible,
   })
   if (r.canceled) return undefined
@@ -43,23 +43,23 @@ export async function pickFiles(many: boolean) {
   return r.assets.map((a) => ({ uri: a.uri, name: a.name, ...(a.size ? { size: a.size } : {}) }))
 }
 
-/** 올리지 못한 까닭. 보내기는 하지 않았다. */
+/** Why the upload failed. Nothing was sent. */
 export class UploadFailed extends Error {}
 
 export type Attachments = {
   picked: Picked[]
-  /** 고르다가 한도에 걸렸거나 고르는 창을 열지 못했다. */
+  /** A limit was reached while choosing, or the picker could not open. */
   problem: string
   busy: boolean
   addPhotos(): void
   addFiles(): void
   remove(key: string): void
   clear(): void
-  /** 고른 파일을 모두 컴퓨터에 맡기고 id를 준다. 하나라도 실패하면 UploadFailed를 던진다. */
+  /** Hands all chosen files to the computer and returns their ids. Throws UploadFailed if any of them fails. */
   upload(): Promise<string[]>
 }
 
-/** 보내기 전에 고른 사진과 파일. 화면을 떠나면 사라진다(쓰던 글과 달리 폰에 남기지 않는다). one이면 새로 고른 것으로 바꾼다. */
+/** Photos and files chosen before sending. They are gone when leaving the screen (unlike unsent text, they are not kept on the phone). With one, a new choice replaces the old. */
 export function useAttachments(one = false): Attachments {
   const source = useChat()
   const [picked, setPicked] = useState<Picked[]>([])
@@ -67,7 +67,7 @@ export function useAttachments(one = false): Attachments {
   const [busy, setBusy] = useState(false)
   const serial = useRef(0)
 
-  // 고르는 창이 닫힐 때는 그 사이 뺀 것이 반영된 지금 목록에 더해야 한다.
+  // When the picker closes, add to the current list, which reflects anything removed in the meantime.
   const list = useRef<Picked[]>([])
   const put = (next: Picked[]) => {
     list.current = next
@@ -122,7 +122,7 @@ export function useAttachments(one = false): Attachments {
   }
 }
 
-/** 고른 파일의 이름과 빼기 단추. */
+/** The names of the chosen files and their remove buttons. */
 export function PickedList({ files, disabled }: { files: Attachments; disabled: boolean }) {
   if (!files.picked.length && !files.problem) return null
   return (

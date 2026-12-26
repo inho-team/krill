@@ -11,12 +11,12 @@ import {
 } from '@pitter/protocol'
 import { call, RequestFailed, type Credentials, type Fetch } from './api'
 
-/** 서버를 거쳐 붙으면 시간이 걸린다. 그 사이 끊으면 됐는지 알 수 없다. */
+/** Connecting through the server takes time. If it is cut off meanwhile, there is no way to know whether it worked. */
 const OPEN_MS = 90_000
 
 /**
- * 저장한 서버. 바뀌었다는 알림(connections.changed)에는 내용이 없어 화면이 다시 읽는다. token은 관리 잠금을 푼
- * 표다. 만들기·고치기·지우기에는 꼭 있어야 하고, 목록은 표가 있어야 운영 서버의 열린 터미널을 준다.
+ * Saved servers. The change notice (connections.changed) has no content, so screens read again. token comes from
+ * opening the admin lock. Create, edit and delete require it, and the list includes production servers' open terminals only with it.
  */
 export function connections(doFetch: Fetch, c: Credentials) {
   const send = async <T>(
@@ -46,7 +46,7 @@ export function connections(doFetch: Fetch, c: Credentials) {
       send<ConnectionResult>(`${at(id)}/open`, 'state', token, post(size, OPEN_MS)),
     answer: (body: ConnectionAnswer, token?: string) =>
       send<ConnectionResult>('/answer', 'state', token, post(body, OPEN_MS)),
-    /** 사용자가 본 호스트 키를 받아들인다. */
+    /** Accepts the host key the user has seen. */
     trust: async (id: string, seen: HostKey, token?: string) =>
       void (await send(`${at(id)}/host-key`, 'ok', token, post({ accept: true, seen }))),
   }
