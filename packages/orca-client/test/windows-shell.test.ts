@@ -7,7 +7,7 @@ test.each([
   { shells: [], override: undefined },
   { shells: ['wsl.exe'], override: undefined },
   { shells: ['cmd.exe', 'powershell.exe'], override: 'pwsh.exe' },
-])('워크트리가 허용한 셸만 terminal.create로 전달한다 $shells', async ({ shells, override }) => {
+])('passes only shells the worktree allows to terminal.create $shells', async ({ shells, override }) => {
   rpc.mockClear()
   rpc.mockResolvedValueOnce({ shells }).mockResolvedValueOnce({ terminal: { handle: 'a' } })
   await createTerminal({} as OrcaConnection, 'work', 'tab', undefined, 'pwsh.exe')

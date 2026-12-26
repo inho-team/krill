@@ -10,7 +10,7 @@ import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { callOrca, type CallOptions, type OrcaConnection } from './rpc.js'
 
-// orca 받아쓰기(speech.*). 소리를 글로 바꾸는 일은 그 기기의 orca가 한다.
+// orca dictation (speech.*). The orca on that device turns sound into text.
 
 const STATES = {
   'not-downloaded': 'none',
@@ -62,14 +62,15 @@ function mapSetup(r: z.infer<typeof Setup>): SpeechSetup {
   }
 }
 
-/** orca가 오류 글로 주는 이유를 사람이 읽을 말로 바꾼다. 모르는 이유는 그대로 올린다. */
+/** Turns the reasons orca gives as error text into words people can read. Unknown reasons are passed on as is. */
 const REASONS: Record<string, string> = {
-  voice_dictation_disabled: '이 기기의 orca에서 받아쓰기가 꺼져 있다.',
-  voice_model_not_selected: '받아쓰기 모델을 고르지 않았다.',
-  dictation_model_busy: '받아쓰기 모델을 다른 곳에서 쓰고 있다. 잠시 뒤 다시 한다.',
-  dictation_session_limit: '이 기기에서 받아쓰기가 이미 여러 개 돌고 있다. 잠시 뒤 다시 한다.',
-  dictation_stream_not_started: '받아쓰기가 끊겼다. 다른 화면에서 새로 시작했거나 오래 멈춰 있었다.',
-  dictation_canceled: '받아쓰기가 취소됐다.',
+  voice_dictation_disabled: 'Dictation is turned off in orca on this device.',
+  voice_model_not_selected: 'No dictation model is selected.',
+  dictation_model_busy: 'The dictation model is in use elsewhere. Try again in a moment.',
+  dictation_session_limit: 'Several dictations are already running on this device. Try again in a moment.',
+  dictation_stream_not_started:
+    'Dictation was interrupted. It was started again on another screen or was idle for too long.',
+  dictation_canceled: 'Dictation was cancelled.',
 }
 export class SpeechRefused extends Error {
   constructor(readonly reason: string) {
@@ -119,7 +120,8 @@ export const orcaSpeech = {
       case 'keySet': {
         const key = await call(conn, 'speech.openAiKey.status', undefined, KeyStatus)
         if (edit.op === 'keyStatus') return { key }
-        if (key.configured !== (edit.op === 'keyClear' || edit.configured)) throw new Error('키 상태가 바뀌었습니다.')
+        if (key.configured !== (edit.op === 'keyClear' || edit.configured))
+          throw new Error('The key state has changed.')
         return {
           key:
             edit.op === 'keyClear'
@@ -133,7 +135,7 @@ export const orcaSpeech = {
           (current.selectedModelId === edit.modelId) !== edit.selected ||
           !current.models.some((m) => m.id === edit.modelId && m.provider === 'local' && m.status === 'ready')
         )
-          throw new Error('모델 상태가 바뀌었습니다.')
+          throw new Error('The model state has changed.')
         return { setup: mapSetup(await call(conn, 'speech.models.delete', { locale, modelId: edit.modelId }, Setup)) }
       }
       default: {
@@ -147,16 +149,16 @@ export const orcaSpeech = {
   },
   setup: async (conn: OrcaConnection, locale: string) =>
     mapSetup(await call(conn, 'speech.models.list', { locale }, Setup)),
-  /** 기기 orca의 설정을 바꾼다. 사용자가 고른 때만 부른다. */
+  /** Changes the settings of the device's orca. Called only when the user chose to. */
   use: async (conn: OrcaConnection, modelId: string, locale: string) =>
     mapSetup(await call(conn, 'speech.dictation.setup', { enabled: true, modelId, locale }, Setup)),
-  /** 내려받기를 시작한다. 진행은 setup으로 본다. */
+  /** Starts the download. Progress is read through setup. */
   download: async (conn: OrcaConnection, modelId: string): Promise<void> => {
     await call(conn, 'speech.models.download', { modelId }, z.object({ started: z.literal(true) }))
   },
   start: async (conn: OrcaConnection, a: { id: string; worktreeId?: string | undefined }): Promise<void> => {
     const params = { dictationId: a.id, ...(a.worktreeId ? { worktreeId: a.worktreeId } : {}) }
-    // 큰 모델은 처음 읽는 데 오래 걸린다.
+    // A large model takes a long time to load the first time.
     await call(conn, 'speech.dictation.start', params, Handle, { timeoutMs: 60_000 })
   },
   chunk: async (conn: OrcaConnection, a: { id: string; seq: number; audio: string }): Promise<DictationHeard> => {
@@ -173,7 +175,7 @@ export const orcaSpeech = {
   },
   finish: async (conn: OrcaConnection, id: string): Promise<{ text: string }> => {
     const shape = Handle.extend({ text: z.string() })
-    // 말을 다 들은 뒤 한꺼번에 바꾸는 모델과 글 다듬기를 기다린다.
+    // Waits for models that convert everything after hearing all of it, and for text cleanup.
     const r = await call(conn, 'speech.dictation.finish', { dictationId: id }, shape, { timeoutMs: 120_000 })
     return { text: r.text }
   },

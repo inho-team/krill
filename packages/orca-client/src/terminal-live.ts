@@ -23,7 +23,7 @@ const Frame = z.discriminatedUnion('type', [
 ])
 type WindowPage = z.infer<typeof Page>
 
-// 같은 행이 갱신되면 처음 보인 순서를 유지한다. 원본 레코드를 나눈 행들은 함께 남겨야 이전 페이지와 이어진다.
+// When a row is updated, it keeps the order in which it first appeared. Rows split from one source record must stay together to join up with the previous page.
 function append(page: WindowPage, rows: WindowPage['messages']): WindowPage | null {
   const byId = new Map(page.messages.map((row) => [row.id, row]))
   const priority = { transcript: 3, hook: 2, scrape: 1 }
@@ -67,7 +67,7 @@ export function watchTerminalPage(
     close()
     sink.end(error)
   }
-  // 연달아 도착한 토큰은 한 번에 보낸다. 대상 확인 중 새 기록이 오면 확인이 끝난 시점의 창을 쓴다.
+  // Tokens that arrive in quick succession are sent at once. If a new record arrives while the target is being checked, the window at the end of the check is used.
   const publish = async () => {
     if (ended || checking) return
     checking = true

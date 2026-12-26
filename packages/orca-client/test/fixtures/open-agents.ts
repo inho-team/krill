@@ -1,4 +1,4 @@
-// 실제 agent.list 응답의 모양을 따라 만든 가짜 값. 실제 제목·답변·경로는 커밋하지 않는다.
+// Fake values modeled on the shape of real agent.list responses. Real titles, answers and paths are not committed.
 const row = {
   orcaSessionId: 'sess-1',
   kind: 'chat',
@@ -9,8 +9,8 @@ const row = {
   repo: 'krill',
   hostId: 'local',
   paneKey: 'tab-1:leaf-1',
-  title: '조회 설계',
-  lastAssistantMessage: '읽는 중',
+  title: 'Query design',
+  lastAssistantMessage: 'Reading',
   updatedAt: 5,
 }
 const { repo: _repo, ...noRepo } = row

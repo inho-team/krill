@@ -170,13 +170,13 @@ const RESOLUTION: Record<ConflictFix, string> = {
   keep: 'keep_file',
   delete: 'keep_deletion',
 }
-/** 커밋을 만드는 쓰기는 훅까지 돌린다. orca도 기한을 두지 않으므로 오래 기다린다. */
+/** Writes that create a commit also run hooks. orca sets no deadline either, so this waits a long time. */
 const COMMIT_MS = 5 * 60_000
-/** orca가 원격을 받아 온 뒤 rebase하는 데 주는 시간(REBASE_FROM_BASE_RPC_TIMEOUT_MS). */
+/** Time orca allows for the rebase after fetching the remote (REBASE_FROM_BASE_RPC_TIMEOUT_MS). */
 const REBASE_MS = 135_000
-/** 확인한 뒤 멈춘 작업이 바뀌었을 때 orca가 오류 문구 앞에 붙이는 표지. */
+/** The marker orca puts in front of the error message when the stopped operation changed after it was checked. */
 const RUN_CHANGED = 'ORCA_OPERATION_RUN_CHANGED'
-/** 이것을 밝히지 않으면 orca는 멈춘 revert를 unknown으로 알린다. */
+/** Without declaring this, orca reports a stopped revert as unknown. */
 const REVERT_CAPABILITY = 'git.conflict-operation.revert.v1'
 const STALE: GitActionResult = { ok: true, note: 'stale' }
 
@@ -184,7 +184,7 @@ const sel = (worktreeId: string) => `id:${worktreeId}`
 const Any = z.unknown()
 const shortBranch = (b: string | null | undefined) => (b ? b.replace(/^refs\/heads\//, '') : null)
 
-/** orca의 getConflictResolutions와 같은 규칙. */
+/** Same rule as orca's getConflictResolutions. */
 function fixesOf(e: z.infer<typeof StatusShape>['entries'][number]): ConflictFix[] {
   if (!e.conflictKind || e.submoduleRoot !== undefined) return []
   if (e.status === 'deleted') return ['delete']
@@ -219,7 +219,7 @@ export function parseGitStatus(result: unknown): GitStatus {
   }
 }
 
-/** 커밋 목록. author·authorEmail은 버린다(이름·이메일을 화면·로그에 남기지 않는다). */
+/** Commit list. author and authorEmail are dropped (names and emails are not left on screen or in logs). */
 export function parseGitHistory(result: unknown): GitHistory {
   const r = expectShape('git.history', result, HistoryShape)
   const current = r.currentRef?.category === 'branches' ? r.currentRef.id : undefined
@@ -269,7 +269,7 @@ export function parseGitCompare(result: unknown): GitCompare {
     }
   if (!s.mergeBase || !s.headOid)
     throw new UnexpectedOrcaResponse('git.branchCompare', result, [
-      { code: 'custom', path: ['summary'], message: '비교한 커밋이 없다', input: s },
+      { code: 'custom', path: ['summary'], message: 'there is no compared commit', input: s },
     ])
   return {
     state: 'ready',
@@ -286,7 +286,7 @@ export function parseGitCompare(result: unknown): GitCompare {
   }
 }
 
-/** cherry-pick·revert·브랜치 만들기 결과. 거절은 오류, 충돌·빈 커밋은 note로 알린다. */
+/** Result of cherry-pick, revert or creating a branch. Refusals are errors; conflicts and empty commits are reported in note. */
 function outcome(method: string, result: z.infer<typeof OutcomeShape>): GitActionResult {
   if (result.outcome === 'refused') throw new OrcaRpcError(method, 'refused', result.message ?? 'refused')
   if (result.outcome === 'landed') return { ok: true }
@@ -294,8 +294,8 @@ function outcome(method: string, result: z.infer<typeof OutcomeShape>): GitActio
 }
 
 /**
- * 변경을 버린다. orca는 stagedPaths가 있으면 filePaths를 보지 않으므로 나눠 부른다.
- * 스테이지한 것을 먼저 버리면, 작업 중 변경이 남은 파일은 스테이지에서 내리기만 하고 그 변경이 남는다.
+ * Discards changes. orca ignores filePaths when stagedPaths is present, so the calls are split.
+ * Discarding staged ones first only unstages files that still have working changes, and those changes remain.
  */
 async function discard(
   conn: OrcaConnection,
@@ -307,17 +307,13 @@ async function discard(
   if (a.paths.length) await callOrca(conn, method, { worktree, filePaths: a.paths }, DiscardShape)
   if (!a.stagedPaths.length) return { kept: [] }
   const r = await callOrca(conn, method, { worktree, filePaths: [], stagedPaths: a.stagedPaths }, DiscardShape)
-  // 옛 orca는 stagedPaths를 모르고 지나친다. 버린 것으로 알리지 않는다.
+  // Older orca versions do not know stagedPaths and skip it. That is not reported as discarded.
   if (!r.discardedStaged)
-    throw new OrcaRpcError(
-      method,
-      'unsupported',
-      '이 기기의 orca는 스테이지한 변경을 버리지 못한다. orca를 업데이트한다.',
-    )
+    throw new OrcaRpcError(method, 'unsupported', "'orca on this device cannot discard staged changes. Update orca.'")
   return { kept: r.keptWorktreePaths ?? [] }
 }
 
-/** 멈춘 작업을 이어 간다. 화면이 본 지점이 아니면 아무것도 하지 않는다. */
+/** Continues a stopped operation. Does nothing if it is not at the point the screen saw. */
 async function resume(
   conn: OrcaConnection,
   worktreeId: string,
@@ -349,7 +345,7 @@ async function resume(
       return { ok: true, note: 'autostash-conflict' }
     case 'conflicted':
       return { ok: true, note: 'conflicted' }
-    // rebase에서는 orca가 빈 커밋을 건너뛰어 주지 않는다.
+    // During a rebase, orca does not skip empty commits for us.
     case 'empty':
       return { ok: true, note: 'rebase-empty' }
     case 'stopped':
@@ -362,7 +358,7 @@ async function resume(
   }
 }
 
-/** 멈춘 작업을 그만두고 시작하기 전으로 돌린다. run을 주면 그 작업일 때만 한다. */
+/** Aborts a stopped operation and returns to the state before it started. If run is given, only when it is that operation. */
 async function abort(
   conn: OrcaConnection,
   worktreeId: string,
@@ -384,7 +380,7 @@ async function abort(
   }
 }
 
-/** pull과 rebase는 충돌로 멈추면 오류를 낸다. 멈춘 것이 맞으면 오류 대신 알린다. */
+/** pull and rebase raise an error when they stop on a conflict. If it really stopped, that is reported instead of the error. */
 async function orConflicted(conn: OrcaConnection, worktreeId: string, run: () => Promise<GitActionResult>) {
   try {
     return await run()
@@ -455,7 +451,7 @@ async function act(conn: OrcaConnection, worktreeId: string, a: GitAction): Prom
   }
 }
 
-/** orca git RPC를 Pitter 형식으로 감싼다. */
+/** Wraps the orca git RPC in the Pitter format. */
 export const orcaGit = {
   status: async (conn: OrcaConnection, worktreeId: string) =>
     parseGitStatus(
@@ -501,10 +497,10 @@ export const orcaGit = {
         Any,
       ),
     ),
-  /** 준 경로 가운데 git이 무시하는 것. */
+  /** The given paths that git ignores. */
   ignored: async (conn: OrcaConnection, worktreeId: string, paths: string[]): Promise<string[]> =>
     callOrca(conn, 'git.checkIgnored', { worktree: sel(worktreeId), paths }, z.array(z.string())),
-  /** 기준과 갈라진 뒤 커밋한 변경 목록. */
+  /** List of changes committed since diverging from the base. */
   compare: async (conn: OrcaConnection, worktreeId: string, base: string) =>
     parseGitCompare(await callOrca(conn, 'git.branchCompare', { worktree: sel(worktreeId), baseRef: base }, Any)),
   compareDiff: async (
@@ -529,7 +525,7 @@ export const orcaGit = {
       'git.branchDiff',
     ),
   discard,
-  /** 충돌 하나를 푼다. resolved는 충돌 표시가 남았는지 보지 않으므로 부르기 전에 확인한다. */
+  /** Resolves one conflict. resolved does not check whether conflict markers remain, so check before calling. */
   resolve: async (conn: OrcaConnection, worktreeId: string, path: string, fix: ConflictFix): Promise<void> => {
     const params = { worktree: sel(worktreeId), filePath: path, resolution: RESOLUTION[fix] }
     await callOrca(conn, 'git.resolveConflict', params, OkShape, { timeoutMs: 60_000 })

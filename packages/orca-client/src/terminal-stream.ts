@@ -18,7 +18,7 @@ type Callbacks = RemoteRuntimeTransportCallbacks
 
 const METHOD = 'terminal.subscribe'
 
-// 데스크톱 구독(JSON) 프레임. B0에서 관찰한 형식(docs/analysis/10 확정 2).
+// Desktop subscription (JSON) frames. The format observed in B0 (docs/analysis/10, decision 2).
 const Frame = z.discriminatedUnion('type', [
   z
     .object({
@@ -36,7 +36,7 @@ const Frame = z.discriminatedUnion('type', [
   z.object({ type: z.literal('end') }).passthrough(),
 ])
 
-/** orca 구독 콜백을 sink 호출로 바꾼다. 끝(end·닫힘·오류·모르는 프레임)은 한 번만 알린다. */
+/** Turns orca subscription callbacks into sink calls. The end (end, close, error, unknown frame) is reported only once. */
 export function createTerminalStreamCallbacks(sink: TerminalStreamSink): Callbacks {
   let ended = false
   const end = (why: TerminalEnd) => {
@@ -53,7 +53,7 @@ export function createTerminalStreamCallbacks(sink: TerminalStreamSink): Callbac
       }
       const parsed = Frame.safeParse(response.result)
       if (!parsed.success) {
-        end({ error: `${METHOD}: 모르는 프레임: ${JSON.stringify(response.result).slice(0, 300)}` })
+        end({ error: `${METHOD}: unknown frame: ${JSON.stringify(response.result).slice(0, 300)}` })
         return
       }
       const frame = parsed.data
@@ -78,8 +78,8 @@ export function createTerminalStreamCallbacks(sink: TerminalStreamSink): Callbac
       }
     },
     onBinary: () => {
-      // 데스크톱 구독은 JSON만 받는다. 바이너리는 오면 무시하지 않고 끝낸다.
-      end({ error: `${METHOD}: 데스크톱 구독에 바이너리 프레임이 왔다` })
+      // Desktop subscriptions only accept JSON. Binary is not ignored but ends the subscription.
+      end({ error: `${METHOD}: received a binary frame on a desktop subscription` })
     },
     onError: (error) => end({ error: `${METHOD}: ${error.code}: ${error.message}` }),
     onClose: (code, reason) => end({ ...(code !== undefined ? { code } : {}), reason: reason ?? '' }),
@@ -88,7 +88,7 @@ export function createTerminalStreamCallbacks(sink: TerminalStreamSink): Callbac
 
 export type TerminalStreamOptions = { clientId: string; cols: number; rows: number }
 
-/** 데스크톱 클라이언트로 터미널을 구독한다. viewport가 PTY 크기를 정한다. */
+/** Subscribes to a terminal as a desktop client. viewport sets the PTY size. */
 export async function openTerminalStream(
   conn: OrcaConnection,
   handle: string,

@@ -12,7 +12,7 @@ function track(host: HostConnection): HostState[] {
   return states
 }
 
-test('status.get이 되면 버전을 담아 connected가 된다', async () => {
+test('becomes connected with the version once status.get works', async () => {
   const host = new HostConnection({ getStatus: async () => status() })
   const states = track(host)
   host.start()
@@ -25,7 +25,7 @@ test('status.get이 되면 버전을 담아 connected가 된다', async () => {
   host.stop()
 })
 
-test('끊기면 1000·2000ms 간격으로 다시 시도한다', async () => {
+test('retries at 1000 and 2000ms intervals when disconnected', async () => {
   let calls = 0
   const host = new HostConnection({
     getStatus: async () => {
@@ -50,7 +50,7 @@ test('끊기면 1000·2000ms 간격으로 다시 시도한다', async () => {
   host.stop()
 })
 
-test('연결된 동안 실패를 알리면 곧바로 다시 확인한다', async () => {
+test('checks again right away when a failure is reported while connected', async () => {
   let ok = true
   const host = new HostConnection({
     getStatus: async () => {
@@ -68,7 +68,7 @@ test('연결된 동안 실패를 알리면 곧바로 다시 확인한다', async
   host.stop()
 })
 
-test('검증하지 않은 버전이면 verified false로 연결된다', async () => {
+test('connects with verified false for an unverified version', async () => {
   const host = new HostConnection({ getStatus: async () => status('1.4.400') })
   const states = track(host)
   host.start()
@@ -77,7 +77,7 @@ test('검증하지 않은 버전이면 verified false로 연결된다', async ()
   host.stop()
 })
 
-test('stop 뒤에는 다시 시도하지 않는다', async () => {
+test('does not retry after stop', async () => {
   let calls = 0
   const host = new HostConnection({
     getStatus: async () => {
@@ -92,7 +92,7 @@ test('stop 뒤에는 다시 시도하지 않는다', async () => {
   expect(calls).toBe(1)
 })
 
-test('연결 상태에 status.get 왕복 시간을 싣는다', async () => {
+test('puts the status.get round-trip time in the connection state', async () => {
   const host = new HostConnection({
     getStatus: () => new Promise((resolve) => setTimeout(() => resolve(status()), 30)),
   })
@@ -103,7 +103,7 @@ test('연결 상태에 status.get 왕복 시간을 싣는다', async () => {
   host.stop()
 })
 
-test('Windows에서만 셸 기본값과 Git Bash 상태를 보관한다', async () => {
+test('keeps the default shell and Git Bash state only on Windows', async () => {
   const host = new HostConnection({
     getStatus: async () => ({
       ...status(),
@@ -125,10 +125,13 @@ test.each([
   ['win32', 'cmd.exe', 'cmd'],
   ['win32', 'powershell.exe', 'windows'],
   ['win32', null, 'windows'],
-])('터미널 입력을 위해 기기 %s와 기본 셸 %s를 구분한다', async (hostPlatform, terminalWindowsShell, terminalHost) => {
-  const host = new HostConnection({ getStatus: async () => ({ ...status(), hostPlatform, terminalWindowsShell }) })
-  host.start()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(host.state).toMatchObject({ kind: 'connected', terminalHost })
-  host.stop()
-})
+])(
+  'distinguishes device %s and default shell %s for terminal input',
+  async (hostPlatform, terminalWindowsShell, terminalHost) => {
+    const host = new HostConnection({ getStatus: async () => ({ ...status(), hostPlatform, terminalWindowsShell }) })
+    host.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(host.state).toMatchObject({ kind: 'connected', terminalHost })
+    host.stop()
+  },
+)

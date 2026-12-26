@@ -7,7 +7,7 @@ import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
 const fx = (name: string): unknown =>
   JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/${name}.json`, import.meta.url)), 'utf8'))
 
-describe('emulator RPC 해석', () => {
+describe('parsing emulator RPCs', () => {
   test('parses availability', () => {
     const a = parseAvailability(fx('emulator-availability-macbook'))
     expect(a).toMatchObject({ platform: 'darwin', iosReady: true, android: { sdkFound: false }, message: 'Ready' })
@@ -23,7 +23,7 @@ describe('emulator RPC 해석', () => {
     expect(d[0]).toMatchObject({ backend: 'ios', state: 'shutdown' })
     expect(d[1]).toMatchObject({ backend: 'android', state: 'booted', avd: true })
   })
-  test('기기 목록의 OS·실제 휴대폰·열 수 없는 까닭을 읽는다', () => {
+  test('reads the OS, real phones and why a device cannot be opened from the device list', () => {
     expect(
       parseDevices([
         { backend: 'ios', id: 'a', name: 'A', state: 'booted', detail: 'com.apple.CoreSimulator.SimRuntime.iOS-27-2' },
@@ -36,8 +36,8 @@ describe('emulator RPC 해석', () => {
       { backend: 'android', id: 'c', name: 'C', state: 'booted', os: 'Android 16 · API 36', physical: true },
     ])
   })
-  test('serve-sim 인자는 따옴표와 공백이 섞여도 하나로 읽힌다', () => {
-    // orca parseServeSimCommandArgs의 규칙: 따옴표는 짝을 만나면 끝나고 이스케이프가 없다.
+  test('a serve-sim argument is read as one even with mixed quotes and spaces', () => {
+    // Rule of orca parseServeSimCommandArgs: a quote ends at its match, and there is no escape.
     const parse = (input: string) => {
       const args: string[] = []
       let cur = ''
@@ -51,7 +51,7 @@ describe('emulator RPC 해석', () => {
       }
       return [...args, cur]
     }
-    for (const text of ['안녕 세상', `it's "ok" now`, '""', `' '`, ' 앞뒤 ', '줄\n바꿈'])
+    for (const text of ['안녕 세상', `it's "ok" now`, '""', `' '`, ' padded ', 'line\nbreak'])
       expect(parse(`paste ${quoteServeSimArg(text)}`)).toEqual(['paste', text])
   })
   test('attach maps urls to port and paths', () => {
@@ -107,10 +107,10 @@ describe('emulator RPC 해석', () => {
   })
 })
 
-test('logcat은 쓰는 값만 읽고, 모르는 모양이면 메서드 이름을 담아 던진다', () => {
-  const line = { timestamp: '12-25 01:02:03.004', pid: 1, tid: 2, level: 'E', tag: 'App', message: '실패' }
+test('reads only the logcat values in use, and throws with the method name for an unknown shape', () => {
+  const line = { timestamp: '12-25 01:02:03.004', pid: 1, tid: 2, level: 'E', tag: 'App', message: 'failed' }
   expect(parseLogcat([line, { message: '--------- beginning of main' }])).toEqual([
-    { timestamp: '12-25 01:02:03.004', level: 'E', tag: 'App', message: '실패' },
+    { timestamp: '12-25 01:02:03.004', level: 'E', tag: 'App', message: 'failed' },
     { message: '--------- beginning of main' },
   ])
   expect(() => parseLogcat({ entries: [] })).toThrow('emulator.logcat')

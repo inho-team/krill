@@ -146,6 +146,7 @@ export async function usageHistory(conn: OrcaConnection, q: HistoryQuery): Promi
     projectBreakdown: projects,
     recentSessions: recent,
   } = snapshot(q.provider).parse(raw)
-  if (summary.range !== q.range || summary.scope !== q.scope) throw new Error('요청한 사용량 범위와 응답이 다릅니다.')
+  if (summary.range !== q.range || summary.scope !== q.scope)
+    throw new Error('The response does not match the requested usage range.')
   return { report: { ...report, snapshot: { summary, daily, models, projects, recent: recent.slice(0, 10) } } }
 }

@@ -24,7 +24,7 @@ const recipe = z.object({
     .optional(),
 })
 
-// 기기 설정에는 다른 프로젝트와 에이전트의 명령도 들어 있다. 선택한 작업에서 표시할 필드만 반환한다.
+// Device settings also contain commands of other projects and agents. Returns only the fields to show for the chosen action.
 export async function gitDefaults(conn: OrcaConnection, input: GitDefaultsQuery): Promise<GitDefaults> {
   const { action } = GitDefaultsQuery.parse(input)
   const { settings } = await callOrca(

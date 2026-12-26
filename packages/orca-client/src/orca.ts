@@ -1,6 +1,6 @@
 export { parsePluginGitInstallInput } from '../../../docs/references/orca/src/shared/plugins/installation/plugin-git-install-input'
 export { getAutomationScheduleInputError } from '../../../docs/references/orca/src/shared/automations/scheduling/automation-schedule-parsing'
-// orca(MIT) 고정 커밋 클론에서 가져오는 클라이언트 코드의 단일 입구. NOTICE.md 참고.
+// The single entry point for client code taken from the pinned orca (MIT) clone. See NOTICE.md.
 export { sendRemoteRuntimeRequestOnSocket } from '../../../docs/references/orca/src/shared/remote-runtime/requests/remote-runtime-request-socket'
 export { subscribeRemoteRuntimeTransport } from '../../../docs/references/orca/src/shared/remote-runtime/requests/remote-runtime-subscription-transport'
 export { parsePairingCode } from '../../../docs/references/orca/src/shared/remote-runtime/pairing/pairing'
@@ -27,7 +27,7 @@ export {
 export { typeAgentTuiCommand } from '../../../docs/references/orca/src/shared/agent-launch/startup/agent-tui-command-typing'
 export { getAgentSlashCommands } from '../../../docs/references/orca/src/shared/native-chat/input/commands/native-chat-slash-commands'
 export { recognizeAgentProcess } from '../../../docs/references/orca/src/shared/agent-status/process/agent-process-recognition'
-// 터널(network.portForward) 클라이언트 표면. 모듈 상태를 가르지 않으려고 같은 묶음에 둔다.
+// Tunnel (network.portForward) client surface. Kept in the same bundle so that module state is not split.
 export { BrowserNetworkTunnelClient } from '../../../docs/references/orca/src/main/browser/network/tunnels/browser-network-tunnel-client'
 export {
   BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
@@ -37,7 +37,7 @@ export { pipeUpstreamToClient } from '../../../docs/references/orca/src/main/bro
 export { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '../../../docs/references/orca/src/shared/browser/runtime/browser-runtime-capabilities'
 export { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../docs/references/orca/src/shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 export { BrowserNetworkTunnelEvent } from '../../../docs/references/orca/src/shared/browser/client-hosting/browser-client-host-protocol'
-// Android 화면(scrcpy v2.4) 영상 파서·제어 메시지 인코더·SPS 크기 읽기
+// Android screen (scrcpy v2.4): video parser, control message encoder, SPS size reader
 export { RelayFrameBuffer } from '../../../docs/references/orca/src/shared/remote-runtime/relay/relay-frame-buffer'
 export {
   parseScrcpyVideoFrames,
@@ -47,22 +47,22 @@ export {
   encodeInjectKeycode,
   encodeInjectTouchEvent,
 } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-control-protocol'
-// 글·키·터치를 한 줄로 세워 보내기(영문이 아닌 글은 기기 클립보드로 붙여 넣는다), 기기에서 복사한 글 읽기
+// Sending text, keys and touches in one queue (non-English text is pasted through the device clipboard), and reading text copied on the device
 export {
   sendScrcpyHidKey,
   sendScrcpyInOrder,
   sendScrcpyText,
 } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-input-queue'
 export { ScrcpyDeviceClipboard } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-device-clipboard'
-// 영문 자판으로 같은 글자가 나오는 키는 기기에 붙인 자판(UHID)으로 누른다.
+// Keys that give the same character on a US keyboard are pressed on the keyboard attached to the device (UHID).
 export {
   isUSKeyboardText,
   usKeyboardUsageForKey,
 } from '../../../docs/references/orca/src/shared/emulator/emulator-keyboard-frame'
-// iOS 화면의 H.264(serve-sim /stream.avcc)
+// H.264 for the iOS screen (serve-sim /stream.avcc)
 export { AvccFrameParser } from '../../../docs/references/orca/src/main/emulator/avcc-frame-parser'
 export { parseH264SpsPictureSize } from '../../../docs/references/orca/src/main/emulator/android/h264-sps-picture-size'
-// 채팅 그림: 답의 그림 줄 읽기, 그림 안 로컬 이미지 읽기와 채워 넣기
+// Chat visuals: reading visual lines in an answer, reading local images inside a visual and filling them in
 export {
   isPendingNativeChatVisualDirectiveTail,
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
@@ -76,14 +76,14 @@ export {
   extractNativeChatVisualStaticLinks,
   findNativeChatVisualImageRefs,
 } from '../../../docs/references/orca/src/shared/native-chat/visuals/native-chat-visual-images'
-// 컴퓨터 제어: 창 요소 글을 줄마다 나누기
+// Computer control: splitting window element text into lines
 export { parseComputerTreeText } from '../../../docs/references/orca/src/shared/computer/computer-use-tree-text'
-// 파일 저장: 읽은 뒤 바뀌지 않았는지 가르는 서명
+// Saving files: signature that tells whether the file changed after it was read
 export {
   getDiskBaselineSignature,
   getWrittenContentDiskSignature,
 } from '../../../docs/references/orca/src/shared/file-write/disk-baseline-signature'
-// 내용 찾기: 맞은 줄을 앞·맞은 곳·뒤로 나누기
+// Content search: splitting a matching line into before, match and after
 export { searchMatchLineParts } from '../../../docs/references/orca/src/shared/file-search/search-match-line-parts'
 export { TUI_AGENT_DISPLAY_NAMES } from '../../../docs/references/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
 export { supportsTerminalAgentQuickCommand } from '../../../docs/references/orca/src/shared/terminal/quick-commands/terminal-quick-commands'
@@ -118,7 +118,7 @@ import { buildEditSummaries } from '../../../docs/references/orca/src/shared/nat
 import { companionDiffCallId } from '../../../docs/references/orca/src/shared/native-chat/tools/native-chat-companion-diff'
 import { nativeChatTurnOpenedPullRequests } from '../../../docs/references/orca/src/shared/native-chat/tools/native-chat-opened-pull-requests'
 
-/** 긴 입력을 한 줄로 줄이기 전에 Orca가 표시하는 변경과 생성 결과만 뽑는다. */
+/** Extracts only the changes and created results Orca displays, before a long input is shortened to one line. */
 export function journalActivity(item: Parameters<typeof itemBlocks>[0]) {
   const row = itemBlocks(item)
   if (!row) return

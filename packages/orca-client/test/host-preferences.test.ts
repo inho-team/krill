@@ -21,7 +21,7 @@ const raw = {
   botsBlockedByTeam: true,
 }
 
-test('MiniMax는 기기가 공개한 그룹과 모델만 각각 수정하고 쿠키는 반환하지 않는다', () => {
+test('for MiniMax, edits only the group and model the device exposes, one at a time, and does not return the cookie', () => {
   const state = readHostPreferences({
     settings: { minimaxGroupId: '12', minimaxUsageModels: 'general', minimaxCookie: 'private' },
   })
@@ -32,7 +32,7 @@ test('MiniMax는 기기가 공개한 그룹과 모델만 각각 수정하고 쿠
   expect(() => hostUpdate(readHostPreferences(raw), { minimaxGroup: '42' })).toThrow()
 })
 
-test('필요한 필드만 반환하고 팀 정책과 호스트가 보고한 쓰기 범위를 지킨다', () => {
+test('returns only the needed fields and respects team policy and the write scope the host reports', () => {
   const result = readHostPreferences(raw)
   expect(result.values).toEqual({
     idleMinutes: 30,
@@ -57,7 +57,7 @@ test('필요한 필드만 반환하고 팀 정책과 호스트가 보고한 쓰�
     expect(() => hostUpdate(result, patch)).toThrow()
   expect(() => readHostPreferences({ settings: { prAutoRefresh: 'unknown' } })).toThrow(UnexpectedOrcaResponse)
 })
-test('저장 직전에 권한을 확인하고 응답에 생략된 설정을 다시 읽는다', async () => {
+test('checks permission right before saving and rereads settings omitted from the response', async () => {
   const fn = vi.mocked(callOrca)
   fn.mockResolvedValueOnce(raw)
     .mockResolvedValueOnce({ settings: {} })
@@ -71,7 +71,7 @@ test('저장 직전에 권한을 확인하고 응답에 생략된 설정을 다�
     ['settings.get', undefined],
   ])
 })
-test('공유와 승인 항목은 쓰기 목록에 있더라도 데스크톱에서만 바꾼다', () => {
+test('sharing and approval items are changed only on the desktop, even if they are in the write list', () => {
   const settings = {
     artifactSharingEnabled: false,
     agentSkillSharingEnabled: false,
@@ -86,7 +86,7 @@ test('공유와 승인 항목은 쓰기 목록에 있더라도 데스크톱에�
   expect(() => hostUpdate(s, { coordinatorApprovals: true })).toThrow()
 })
 
-test('분리된 기록 삭제 옵션이 있으면 통합 스위치를 쓰지 않는다', () => {
+test('does not use the combined switch if there are split history deletion options', () => {
   const settings = {
     deleteChatHistoryWithWorkspace: false,
     hostSettingWrites: [
@@ -105,7 +105,7 @@ test('분리된 기록 삭제 옵션이 있으면 통합 스위치를 쓰지 않
   expect(hostUpdate(split, { deleteChats: true })).toEqual({ deleteOrcaChatsWithWorkspace: true })
   expect(hostUpdate(split, { deleteTranscripts: false })).toEqual({ deleteAgentTranscriptsWithWorkspace: false })
 })
-test('외부 워크트리의 경로와 개별 표시 규칙은 보내지 않고 기본 표시 방식만 수정한다', () => {
+test('does not send external worktree paths and per-item visibility rules, and edits only the default display mode', () => {
   const state = readHostPreferences({
     settings: {
       worktreeVisibilityDefaults: { external: 'hide', customSources: [{ rootPath: 'private' }] },
@@ -116,7 +116,7 @@ test('외부 워크트리의 경로와 개별 표시 규칙은 보내지 않고 
   expect(hostUpdate(state, { externalTrees: 'show' })).toEqual({ worktreeVisibilityDefaults: { external: 'show' } })
   expect(hostUpdate(state, { resumeChats: false })).toEqual({ nativeChatResumeWorkOnRestart: false })
 })
-test('Orca 화면만 바꾸는 설정은 읽지도 바꾸지도 않는다', () => {
+test('neither reads nor changes settings that only affect the Orca screen', () => {
   const settings = {
     nativeChatCiResultLines: true,
     compactWorktreeCards: false,
@@ -143,7 +143,7 @@ test('Orca 화면만 바꾸는 설정은 읽지도 바꾸지도 않는다', () =
       expect.objectContaining({ code: 'unrecognized_keys', keys: [key] }),
     )
 })
-test('배열 설정은 저장한 뒤 다시 읽은 값과 대조한다', async () => {
+test('compares array settings with the value reread after saving', async () => {
   const settings = {
     nativeChatInheritShellEnvironment: false,
     nativeChatShellEnvironmentVariables: ['ONE', 'TWO'],
@@ -157,9 +157,9 @@ test('배열 설정은 저장한 뒤 다시 읽은 값과 대조한다', async (
     return orcaHostPreferences.patch({} as OrcaConnection, { shellNames: ['ONE'] })
   }
   expect((await patch(['ONE'])).values.shellNames).toEqual(['ONE'])
-  await expect(patch(['ONE', 'TWO'])).rejects.toThrow('확인')
+  await expect(patch(['ONE', 'TWO'])).rejects.toThrow('confirm')
 })
-test('기기의 사용자 테마는 읽을 수 있고 내장 테마만 변경할 수 있다', () => {
+test("the device's custom themes can be read, and only built-in themes can be set", () => {
   const settings = {
     terminalThemeDark: 'Plugin Theme',
     terminalThemeLight: 'One Light',
@@ -172,7 +172,7 @@ test('기기의 사용자 테마는 읽을 수 있고 내장 테마만 변경할
   expect(() => hostUpdate(state, { lightPalette: 'Nord' })).toThrow()
 })
 
-test('채팅은 로그인 셸 변수 이름만 전달하고 전체 상속 중에는 목록을 바꾸지 않는다', () => {
+test('chat passes only the names of login shell variables, and does not change the list while everything is inherited', () => {
   const settings = {
     nativeChatInheritShellEnvironment: false,
     nativeChatShellEnvironmentVariables: ['MY_VAR', 'MY_VAR', 'KEY=value', 'not valid'],
@@ -198,7 +198,7 @@ test('채팅은 로그인 셸 변수 이름만 전달하고 전체 상속 중에
   expect(() => hostUpdate(legacy, { inheritShell: false })).toThrow()
 })
 
-test('PR 봇 작성자는 한 명씩 변경하고 동시에 추가된 다른 이름을 유지한다', async () => {
+test('changes PR bot authors one at a time and keeps other names added at the same time', async () => {
   const fn = vi.mocked(callOrca).mockReset()
   const conn = {} as OrcaConnection
   const result = (names: string[]) => ({ settings: { prBotAuthorOverrides: names } })
@@ -219,7 +219,7 @@ test('PR 봇 작성자는 한 명씩 변경하고 동시에 추가된 다른 이
     (await orcaHostPreferences.patch(conn, { reviewBots: { author: 'a', isBot: false } })).values.reviewBots,
   ).toEqual(['b'])
 })
-test('PR 봇 목록이 없거나 가득 찼을 때 쓰지 않고 실제 반영되지 않은 변경을 감지한다', async () => {
+test('does not write when the PR bot list is missing or full, and detects a change that was not applied', async () => {
   const fn = vi.mocked(callOrca).mockReset()
   const conn = {} as OrcaConnection
   const add = () => orcaHostPreferences.patch(conn, { reviewBots: { author: 'a', isBot: true } })
@@ -230,5 +230,5 @@ test('PR 봇 목록이 없거나 가득 찼을 때 쓰지 않고 실제 반영�
   expect(fn.mock.calls.map((c) => c[1])).toEqual(['settings.get', 'settings.get'])
   const empty = { settings: { prBotAuthorOverrides: [] } }
   fn.mockResolvedValueOnce(empty).mockResolvedValueOnce(empty).mockResolvedValueOnce(empty)
-  await expect(add()).rejects.toThrow('확인')
+  await expect(add()).rejects.toThrow('confirm')
 })

@@ -65,7 +65,7 @@ export async function workspaceCatalog(conn: OrcaConnection, blocked: string[]) 
       .map((r) => ({ id: r.id, name: r.displayName, hidden: r.hiddenAt != null })),
     ...folders.folderWorkspaces.map((f) => ({ id: key.parse('folder:' + f.id), name: f.name, hidden: !!f.isArchived })),
   ]
-  if (new Set(all.map((p) => p.id)).size !== all.length) throw new Error('워크스페이스 ID가 중복됩니다.')
+  if (new Set(all.map((p) => p.id)).size !== all.length) throw new Error('Duplicate workspace IDs.')
   return { keys: all.map((p) => p.id), visible: all.filter((p) => !p.hidden && !blocked.includes(p.id)) }
 }
 type Scope = z.infer<typeof scope>
@@ -73,7 +73,7 @@ function active(s: Scope, k: string) {
   return s.on.includes(k) || (s.later && !s.off.includes(k))
 }
 export function updateScope(base: Scope, keys: string[], target: string | null, enabled: boolean) {
-  // 새로 추가할 작업 공간의 기본값을 바꿔도 기존 선택과 숨긴 항목은 유지한다.
+  // Changing the default for newly added workspaces keeps existing choices and hidden entries.
   const later = target === null ? enabled : base.later
   const known = new Set([...base.on, ...base.off, ...keys])
   const exceptions = [...known].filter((k) => (target === k ? enabled : active(base, k)) !== later)
@@ -128,7 +128,7 @@ export async function changeMcpScope(conn: OrcaConnection, id: string, target: s
     (target !== null && !catalog.visible.some((p) => p.id === target)) ||
     (target === null ? base.later : active(base, target)) === enabled
   )
-    throw new Error('워크스페이스 설정을 다시 확인하세요.')
+    throw new Error('Check the workspace settings again.')
   const workspaces = updateScope(base, catalog.keys, target, enabled)
   await callOrca(conn, 'mcpServers.setWorkspaces', { id, base, workspaces }, z.unknown())
   return mcpPage(conn)

@@ -5,17 +5,17 @@ import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 import { orca } from './orca-runtime.js'
 import { callOrcaRaw, resultOf, type OrcaConnection } from './rpc.js'
 
-// pitter computer 명령이 쓰는 호출. 조작 권한(desktop-control)이 든 연결로만 된다.
+// Calls used by the pitter computer command. They work only over a connection that has the control permission (desktop-control).
 
 const READ_MS = 20_000
-/** 무엇을 바꾸는 호출의 제한. */
+/** Limit for calls that change something. */
 const ACT_MS = 30_000
-/** 캡처의 긴 변. 모델이 줄이지 않고 읽는 크기다. */
+/** Long side of a capture. The size a model reads without downscaling. */
 const SHOT_EDGE = 1568
 
 export type OrcaApp = {
   name: string
-  /** macOS의 번들 ID, Windows의 프로세스 이름. */
+  /** Bundle ID on macOS, process name on Windows. */
   id: string | null
   pid: number
 }
@@ -31,9 +31,9 @@ export type OrcaComputerState = {
   app: OrcaApp
   window: Pick<OrcaAppWindow, 'id' | 'title' | 'width' | 'height'>
   treeText: string
-  /** 쓸 수 없는 요소의 번호. 오래된 orca는 주지 않는다. */
+  /** Numbers of elements that cannot be used. Older orca versions do not give them. */
   disabled: number[] | undefined
-  /** 창의 요소를 다 읽지 않았다. */
+  /** Not all elements of the window were read. */
   partial: boolean
   shot: { jpeg: string; width: number; height: number; scale: number } | null
   shotFailed?: string
@@ -44,7 +44,7 @@ export type OrcaComputerInfo = {
   missing: ('accessibility' | 'screenshots')[]
   locked: boolean
 }
-/** session이 같은 호출끼리 요소 번호를 나눠 쓴다. front면 창을 앞으로 가져와 한다. */
+/** Calls with the same session share element numbers. front brings the window to the front first. */
 export type ComputerTarget = { app: string; session: string; window?: number; front?: boolean }
 
 const AppShape = z.object({ name: z.string(), bundleId: z.string().nullish(), pid: z.number() })
@@ -88,7 +88,7 @@ const AbleShape = z.object({
   }),
 })
 
-/** 값은 빼고 모양만. 응답에는 화면 내용과 창 제목이 들어 있다. */
+/** Only the shape, without values. Responses contain screen content and window titles. */
 function shapeOf(v: unknown): unknown {
   if (Array.isArray(v)) return v.length ? [shapeOf(v[0])] : []
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shapeOf(x)]))
@@ -103,11 +103,11 @@ function privately<T>(method: string, value: unknown, schema: z.ZodType<T>): T {
   }
 }
 
-/** 그 기기에서 연결을 해제했으면 orca의 답이 아니라 전송 오류로 온다. 보내기 전에 거절된 것이다. */
+/** If the device revoked the connection, it arrives as a transport error rather than an orca answer. It was refused before sending. */
 const call: typeof callOrcaRaw = (conn, method, params, options) =>
   callOrcaRaw(conn, method, params, options).catch((e: unknown) => {
     if ((e as { code?: unknown } | undefined)?.code !== 'unauthorized') throw e
-    throw new OrcaRpcError(method, 'unauthorized', '연결이 해제됐다.')
+    throw new OrcaRpcError(method, 'unauthorized', 'The connection was revoked.')
   })
 
 async function ask<T>(conn: OrcaConnection, name: string, params: unknown, schema: z.ZodType<T>): Promise<T> {
@@ -115,7 +115,7 @@ async function ask<T>(conn: OrcaConnection, name: string, params: unknown, schem
   return privately(method, resultOf(method, await call(conn, method, params, { timeoutMs: READ_MS })), schema)
 }
 
-/** 무엇을 바꾸는 호출. 닿았는지 모르는 전송 오류는 SendOutcomeUnknown이다. */
+/** A call that changes something. A transport error where delivery is unknown becomes SendOutcomeUnknown. */
 async function change<T>(conn: OrcaConnection, name: string, params: unknown, schema: z.ZodType<T>): Promise<T> {
   const method = `computer.${name}`
   const r = await call(conn, method, params, { timeoutMs: ACT_MS }).catch((e: unknown) => {
@@ -125,8 +125,8 @@ async function change<T>(conn: OrcaConnection, name: string, params: unknown, sc
 }
 
 /**
- * orca가 아무것도 보내지 않고 거절하는 코드. 여기 없는 것은 보냈을 수 있다고 본다.
- * 앱·창이 없음, 잠김, 권한 없음은 동작을 보낸 뒤 창을 다시 읽다가도 난다.
+ * Codes with which orca refuses without sending anything. Codes not listed here are treated as possibly sent.
+ * A missing app or window, a locked screen and a missing permission can also occur while rereading the window after the action was sent.
  */
 const NOT_SENT = new Set([
   'action_not_supported',
@@ -145,7 +145,7 @@ const NOT_SENT = new Set([
   'window_stale',
 ])
 
-/** 동작이 앱에 가지 않은 것이 확실한 오류인가. */
+/** Whether the error means the action certainly did not reach the app. */
 export function computerNotSent(e: unknown): boolean {
   if (e instanceof OrcaRpcError)
     return (
@@ -181,7 +181,7 @@ const targetOf = ({ app, session, window, front }: ComputerTarget) => ({
 const spot = (a: { element?: number | undefined; at?: { x: number; y: number } | undefined }) =>
   a.at ? { x: a.at.x, y: a.at.y } : { elementIndex: a.element }
 
-/** 한 키(+ 포함)와 조합을 orca는 다른 메서드로 받는다. */
+/** orca takes a single key (including +) and a combination through different methods. */
 const isChord = (key: string) => key.trim() !== '+' && key.includes('+')
 
 function callFor(a: ComputerAction): [method: string, params: object] {
@@ -219,7 +219,7 @@ function callFor(a: ComputerAction): [method: string, params: object] {
 }
 
 export const orcaComputer = {
-  /** 권한과 잠금. 조작 권한이 없는 연결로도 된다. */
+  /** Permissions and lock state. Also works over a connection without the control permission. */
   async info(conn: OrcaConnection): Promise<OrcaComputerInfo> {
     const r = await ask(conn, 'permissionsStatus', {}, InfoShape)
     return {
@@ -231,7 +231,7 @@ export const orcaComputer = {
     }
   },
 
-  /** 실행 중인 앱. */
+  /** Running apps. */
   async apps(conn: OrcaConnection): Promise<OrcaApp[]> {
     return (await ask(conn, 'listApps', {}, AppsShape)).apps.filter((a) => a.isRunning).map(appOf)
   },
@@ -263,12 +263,12 @@ export const orcaComputer = {
     return stateOf(await ask(conn, 'getAppState', params, StateShape))
   },
 
-  /** 요소를 쓸 수 있는지 알려 주는 orca인가. */
+  /** Whether this orca tells if an element can be used. */
   async tellsDisabled(conn: OrcaConnection): Promise<boolean> {
     return (await ask(conn, 'capabilities', {}, AbleShape)).supports.observation.disabledState === true
   },
 
-  /** ready는 보내기 직전에 부른다. 던지면 보내지 않는다. */
+  /** ready is called right before sending. If it throws, nothing is sent. */
   async act(
     conn: OrcaConnection,
     t: ComputerTarget,
@@ -277,12 +277,12 @@ export const orcaComputer = {
   ): Promise<OrcaComputerActed> {
     if (a.kind === 'type' && a.element !== undefined) {
       const { supports } = await ask(conn, 'capabilities', {}, AbleShape)
-      // 오래된 orca는 요소 번호를 무시하고 지금 포커스에 입력한다.
+      // Older orca versions ignore the element number and type into the current focus.
       if (supports.actions.typeTextElement !== true)
         throw new OrcaRpcError(
           'computer.typeText',
           'unsupported_capability',
-          '이 기기의 orca는 요소를 골라 입력하지 못한다. 요소를 click한 뒤 --element 없이 입력한다.',
+          "'orca on this device cannot type into a chosen element. Click the element, then type without --element.'",
         )
     }
     const [name, params] = callFor(a)
@@ -297,7 +297,7 @@ export const orcaComputer = {
     }
   },
 
-  /** 앱을 뒤에서 켠다. app은 번들 ID나 실행 파일 경로. */
+  /** Starts an app in the background. app is a bundle ID or an executable path. */
   async launch(conn: OrcaConnection, app: string): Promise<{ app: OrcaApp; launched: boolean; front: boolean }> {
     const r = await change(conn, 'launchApp', { app }, LaunchShape)
     return { app: appOf(r.app), launched: r.launched, front: r.delivery === 'foreground' }
@@ -305,7 +305,7 @@ export const orcaComputer = {
 }
 export type OrcaComputer = typeof orcaComputer
 
-/** 창 요소 하나. label은 번호를 뺀 첫 줄(종류와 이름). */
+/** One window element. label is the first line without the number (kind and name). */
 export type TreeElement = { index: number; depth: number; label: string; text: string }
 
 export const treeElements = (treeText: string): TreeElement[] =>
@@ -321,14 +321,14 @@ const matching = (els: TreeElement[], find: string) => {
   return els.filter((e) => e.label.toLowerCase().includes(needle))
 }
 
-/** 보일 요소를 조상과 함께 낸다. max 글자를 넘으면 요소 단위로 자른다. */
+/** Outputs the elements to show together with their ancestors. Past max characters, cuts at an element boundary. */
 export function showTree(
   els: TreeElement[],
   { find, max = Infinity }: { find?: string | undefined; max?: number },
 ): { text: string; shown: number; cut: boolean } {
   const wanted = new Set(find === undefined ? els : matching(els, find))
   const lines: string[] = []
-  /** 지금 요소까지의 조상과, 이미 냈는지. */
+  /** Ancestors up to the current element, and whether each was already output. */
   const path: ({ e: TreeElement; out: boolean } | undefined)[] = []
   let size = 0
   let shown = 0
@@ -349,10 +349,10 @@ export function showTree(
   return { text: lines.join('\n'), shown, cut: false }
 }
 
-// 종류 뒤의 괄호에 상태가 온다(`button (selected, disabled) 저장`).
+// The state follows the kind in parentheses (`button (selected, disabled) Save`).
 const DISABLED = /\((?:[a-z]+, )*disabled(?:, [a-z]+)*\)/
 
-/** 글이 든 요소 수와 그 가운데 쓸 수 없는 것의 수. */
+/** Number of elements that contain the text, and how many of them cannot be used. */
 export function findElements(
   els: TreeElement[],
   find: string,

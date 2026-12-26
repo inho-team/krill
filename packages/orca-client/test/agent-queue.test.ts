@@ -3,7 +3,7 @@ import { fileReference } from '../src/agent-files.js'
 import { parseQueue, publicQueue } from '../src/agent-queue.js'
 
 const parse = (frame: Record<string, unknown>) => parseQueue('agentSession.subscribe', 's1', frame)
-const card = (over: Record<string, unknown> = {}, text = '안녕') => ({
+const card = (over: Record<string, unknown> = {}, text = 'hello') => ({
   messageId: 'm1',
   position: 1,
   state: 'waiting',
@@ -11,13 +11,13 @@ const card = (over: Record<string, unknown> = {}, text = '안녕') => ({
   ...over,
 })
 
-test('칸이 없으면 바뀌지 않은 것이고, null과 빈 배열은 빈 대기열이다', () => {
+test('a missing field means unchanged, and null and an empty array mean an empty queue', () => {
   expect(parse({})).toBeUndefined()
   expect(parse({ queuedMessages: null })).toEqual({ cards: [], paused: false })
   expect(parse({ queuedMessages: [], queuePause: { reason: 'stopped' } })).toEqual({ cards: [], paused: true })
 })
 
-test('보낸 순서로 놓고, 저절로 보내지 않는 카드는 held다', () => {
+test('orders by send order, and a card that is not sent automatically is held', () => {
   const q = parse({
     queuedMessages: [
       card({ messageId: 'b', position: 2, paused: true, pausedReason: 'send_failed', state: 'returned' }),
@@ -31,14 +31,14 @@ test('보낸 순서로 놓고, 저절로 보내지 않는 카드는 held다', ()
   expect(q.cards[0]!.version).toMatch(/^[0-9a-f]{64}$/)
 })
 
-test('첨부 참조는 이름으로 보이고, 화면에는 경로를 보내지 않는다', () => {
+test('attachment references appear by name, and paths are not sent to the screen', () => {
   const tail = `\n\n${fileReference('/o/agent-session-attachments/s/a.pdf')}`
-  const q = parse({ queuedMessages: [card({}, `봐 줘${tail}`)] })!
-  expect(q.cards[0]).toMatchObject({ text: '봐 줘', files: ['a.pdf'], tail })
+  const q = parse({ queuedMessages: [card({}, `please look${tail}`)] })!
+  expect(q.cards[0]).toMatchObject({ text: 'please look', files: ['a.pdf'], tail })
   expect(JSON.stringify(publicQueue(q))).not.toContain('/o/')
 })
 
-test('명령과 모르는 블록은 고칠 수 없다', () => {
+test('commands and unknown blocks cannot be edited', () => {
   const body = card().body
   const editable = (b: object) => parse({ queuedMessages: [card({ body: { ...body, ...b } })] })!.cards[0]!.editable
   expect(editable({})).toBe(true)
@@ -46,13 +46,13 @@ test('명령과 모르는 블록은 고칠 수 없다', () => {
   expect(editable({ blocks: [{ type: 'x' }] })).toBe(false)
 })
 
-test('모르는 모양은 메서드 이름을 담은 오류다', () => {
+test('an unknown shape is an error that carries the method name', () => {
   expect(() => parse({ queuedMessages: 'x' })).toThrow(/agentSession\.subscribe/)
   expect(() => parse({ queuedMessages: [{}] })).toThrow(/agentSession\.subscribe/)
   expect(() => parse({ queuedMessages: [card({ state: 'later' })] })).toThrow(/agentSession\.subscribe/)
 })
 
-test('전송 조건은 글자 대신 기기가 보낸 명령, 자동 실행과 대상 정보로 판단한다', () => {
+test('decides whether it can be sent from the command, autorun and target info sent by the device, not from the text', () => {
   const body = card().body
   const read = (over: Record<string, unknown>) =>
     publicQueue(parse({ queuedMessages: [card(over, '/compact')] })!).messages[0]!

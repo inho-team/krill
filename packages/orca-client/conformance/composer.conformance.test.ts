@@ -20,10 +20,10 @@ import {
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// 입력창의 권한, 첨부, 음성 입력. 기기의 받아쓰기 설정은 읽기만 하고 바꾸지 않는다.
+// Permissions, attachments and voice input in the composer. The device's dictation settings are only read, not changed.
 
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 let conn: OrcaConnection
 let worktreeId: string
@@ -41,7 +41,7 @@ afterAll(async () => {
   if (conn) await destroyScratchWorktrees(conn)
 })
 
-test('고른 권한으로 빈 채팅을 만들고 다시 바꾼다', async () => {
+test('creates an empty chat with the chosen permission and changes it again', async () => {
   expect(agentPermissionModes(AGENT, caps)).toContain('ask')
   await createEmptyAgentSession(conn, { sessionId, worktreeId, agent: AGENT, permissionMode: 'full-access' })
   expect((await agentOptions(conn, sessionId)).current.permissionMode).toBe('full-access')
@@ -49,9 +49,9 @@ test('고른 권한으로 빈 채팅을 만들고 다시 바꾼다', async () =>
   expect((await agentOptions(conn, sessionId)).current.permissionMode).toBe('ask')
 })
 
-test('그림과 글 파일을 붙여 보내면 에이전트가 읽는다', async () => {
+test('the agent reads an attached image and text file', async () => {
   expect(caps).toContain('agent-session.attachments.v1')
-  // 1x1 빨간 점
+  // A 1x1 red dot
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
   const said = await attachAgentFiles(conn, {
     sessionId,
@@ -81,18 +81,21 @@ test('그림과 글 파일을 붙여 보내면 에이전트가 읽는다', async
       text: 'Read the attached text file and reply with only the code word in it.',
       files: [expect.stringContaining('점'), expect.stringContaining('암호 메모')],
     })
-    // 보낸 그림을 그대로 다시 읽는다. 글 파일과 없는 그림은 읽지 않는다.
+    // Reads the sent image back as is. The text file and a missing image are not read.
     expect(mine?.images).toBe(1)
     const path = imagePath(mine, 0)!
     expect(await readChatImage(conn, worktreeId, path)).toEqual({ ok: true, mimeType: 'image/png', data: png })
     expect(await readChatImage(conn, worktreeId, `${path}.none.png`)).toEqual({ ok: false })
-    if (!answered()) console.warn(`[${hostName}] 파일 읽기 승인을 물었다. 답은 확인하지 못했다. working=${working}`)
+    if (!answered())
+      console.warn(
+        `[${hostName}] Asked for approval to read the file. The answer could not be checked. working=${working}`,
+      )
   } finally {
     stream.close()
   }
 }, 120_000)
 
-test('받아쓰기 준비 상태를 읽고, 꺼져 있으면 이유를 준다', async () => {
+test('reads whether dictation is ready, and gives the reason if it is off', async () => {
   const s = await orcaSpeech.setup(conn, 'ko')
   expect(s.models.length).toBeGreaterThan(0)
   if (!s.enabled)

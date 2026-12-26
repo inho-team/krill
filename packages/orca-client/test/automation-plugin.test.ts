@@ -43,7 +43,7 @@ const draft = {
   workspace: { mode: 'existing', id: 'main', reuseSession: true },
 } as const
 const creationKey = '998db9c3-6e89-43b5-a62b-b58491f64c11'
-test('자동화 등록 시 프로젝트와 작업 공간을 다시 검증하고 중복 방지 키와 실행 대상을 지정한다', async () => {
+test('when registering an automation, revalidates the project and workspace and sets the deduplication key and run target', async () => {
   responses.push(jobs, repos, trees, repos, trees, { automation: job }, jobs)
   const first = await tools.change(conn, { kind: 'scheduleNew' })
   if (first.page !== 'automations') throw new Error('page')
@@ -82,7 +82,7 @@ test('자동화 등록 시 프로젝트와 작업 공간을 다시 검증하고 
   })
   expect(rpc.mock.calls.at(-2)?.[2]).not.toHaveProperty('workspace')
 })
-test('자동화 대상이 보관되거나 다른 기기에 있으면 등록하지 않는다', async () => {
+test('does not register if the automation target is archived or on another device', async () => {
   for (const update of [
     { repoId: 'remote' },
     { repoId: 'hidden' },
@@ -96,7 +96,7 @@ test('자동화 대상이 보관되거나 다른 기기에 있으면 등록하�
   }
   expect(rpc.mock.calls.some((c) => c[1] === 'automation.create')).toBe(false)
 })
-test('Orca가 거부하는 반복 규칙은 저장하지 않고 수정한 일정 필드만 보낸다', async () => {
+test('does not save recurrence rules that Orca rejects, and sends only the edited schedule fields', async () => {
   const base = { kind: 'scheduleUpdate', ...automationRef } as const
   for (const rrule of ['0 0 31 2 *', 'FREQ=WEEKLY', 'FREQ=DAILY;INTERVAL=3', 'FREQ=DAILY;BYHOUR=24']) {
     responses.push(jobs)
@@ -111,7 +111,7 @@ test('Orca가 거부하는 반복 규칙은 저장하지 않고 수정한 일정
     updates: { rrule: '30 9 * * 1-5', timezone: 'UTC', timezoneExplicit: true },
   })
 })
-test('실행 기록은 선택한 작업의 상태와 시간만 반환하고 원문과 세션을 제외한다', async () => {
+test('run history returns only the state and times of the chosen task, without original text or sessions', async () => {
   const run = {
     id: 'run',
     automationId: 'job',
@@ -136,7 +136,7 @@ test('실행 기록은 선택한 작업의 상태와 시간만 반환하고 원�
   responses.push(jobs, { runs: [{ ...run, automationId: 'other' }] })
   await expect(tools.change(conn, { kind: 'scheduleRuns', ...automationRef })).rejects.toThrow()
 })
-test('일시 중지한 반복 작업만 제거할 수 있고 수정 시각, 소유자, 이벤트 조건을 확인한다', async () => {
+test('only a paused recurring task can be removed, after checking the edit time, owner and event condition', async () => {
   const remove = { kind: 'scheduleDelete', ...automationRef } as const
   for (const over of [{ enabled: true }, { updatedAt: 18 }, { once: {} }, { on: [{}] }, { bot: {} }]) {
     responses.push({ ...jobs, automations: [{ ...job, ...over }] })
@@ -193,7 +193,7 @@ async function startReview() {
   expect(JSON.stringify(result)).not.toMatch(/ap1-|private/)
   return { kind: 'pluginApprove', token: result.review.token } as const
 }
-test('플러그인 승인은 기기와 요청에 묶이고 내용이 바뀌면 다시 검토한다', async () => {
+test('plugin approval is bound to the device and request, and is reviewed again if the content changes', async () => {
   const approve = await startReview()
   await expect(tools.change({}, approve)).rejects.toThrow()
   rpc.mockRejectedValueOnce(challenge(true))
@@ -211,7 +211,7 @@ test('플러그인 승인은 기기와 요청에 묶이고 내용이 바뀌면 �
     ...['a', 'b'].map((v) => ({ source: install.source, approvalFingerprint: 'ap1-' + v.repeat(32) })),
   ])
 })
-test('취소했거나 5분이 지난 설치 요청은 승인할 수 없다', async () => {
+test('an install request that was cancelled or is over 5 minutes old cannot be approved', async () => {
   const approve = await startReview()
   responses.push([], [])
   await tools.change(conn, { ...approve, kind: 'pluginCancel' })
@@ -224,7 +224,7 @@ test('취소했거나 5분이 지난 설치 요청은 승인할 수 없다', asy
     now.mockRestore()
   }
 })
-test('공식 카탈로그와 팀 플러그인을 보호하고 기기의 내부 정보는 전송하지 않는다', async () => {
+test("protects the official catalog and team plugins and does not send the device's internal info", async () => {
   const p = {
     pluginKey: 'demo.preview',
     name: 'Preview',
@@ -247,7 +247,7 @@ test('공식 카탈로그와 팀 플러그인을 보호하고 기기의 내부 �
   await expect(tools.change(conn, { kind: 'pluginCatalogRemove', id: 'orca' })).rejects.toThrow()
   expect(rpc.mock.calls.every((c) => ['plugins.list', 'plugins.catalogList'].includes(c[1]))).toBe(true)
 })
-test('카탈로그 추가 승인은 검토한 저장소에만 사용한다', async () => {
+test('uses the approval to add a catalog only for the reviewed repository', async () => {
   const fingerprint = 'cat1-' + 'a'.repeat(32)
   rpc.mockRejectedValueOnce(
     new OrcaRpcError('plugins.catalogAdd', 'approval_required', 'review', {
@@ -265,7 +265,7 @@ test('카탈로그 추가 승인은 검토한 저장소에만 사용한다', asy
   expect(rpc.mock.calls[3]?.[2]).toEqual({ input: 'demo/catalog', approvalFingerprint: fingerprint })
 })
 
-test('개발 폴더를 검토한 기기와 경로에만 일회성 승인을 적용한다', async () => {
+test('applies the one-time approval of a development folder only to the reviewed device and path', async () => {
   const path = '/projects/Plugin Demo'
   const request = { kind: 'pluginDev', action: 'load', path } as const
   const data = { ...(challenge().data as object), action: 'dev-load', isDev: true, source: undefined }
@@ -290,7 +290,7 @@ test('개발 폴더를 검토한 기기와 경로에만 일회성 승인을 적�
   )
   await expect(tools.change(conn, request)).rejects.toThrow()
 })
-test('개발 폴더 등록 해제는 설치 삭제와 구분하며 버전과 팀 관리를 다시 확인한다', async () => {
+test('distinguishes unregistering a development folder from uninstalling, and rechecks the version and team management', async () => {
   const item = {
     pluginKey: 'demo.dev',
     version: '1',
@@ -321,7 +321,7 @@ test('개발 폴더 등록 해제는 설치 삭제와 구분하며 버전과 팀
   expect(rpc.mock.calls.some((c) => c[1] === 'plugins.uninstall')).toBe(false)
 })
 
-test('카탈로그에서 선택한 ID와 다른 출처는 승인할 수 없다', async () => {
+test('a source that differs from the ID chosen in the catalog cannot be approved', async () => {
   const edit = {
     kind: 'pluginInstall',
     source: { kind: 'catalog', pluginKey: 'demo.preview', catalog: 'selected' },
@@ -344,7 +344,7 @@ test('카탈로그에서 선택한 ID와 다른 출처는 승인할 수 없다',
   expect(result.review.details).toContain('Demo · selected · https://example.org/demo')
   expect(rpc.mock.calls[1]?.[2]).toEqual({ source: edit.source })
 })
-test('카탈로그 요청의 브랜치가 바뀌면 승인을 만들지 않는다', async () => {
+test('does not create an approval if the branch of a catalog request changes', async () => {
   const edit = { kind: 'pluginCatalogAdd', input: 'demo/catalog', ref: 'release/stable' } as const
   rpc.mockRejectedValueOnce(
     new OrcaRpcError('plugins.catalogAdd', 'approval_required', 'review', {

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { checkOrcaVersion } from '../src/version.js'
 
-test('1.4.318 프로토콜 3은 검증된 버전이다', () => {
+test('1.4.318 with protocol 3 is a verified version', () => {
   expect(checkOrcaVersion({ appVersion: '1.4.318', runtimeProtocolVersion: 3 })).toEqual({
     verified: true,
     appVersion: '1.4.318',
@@ -9,10 +9,10 @@ test('1.4.318 프로토콜 3은 검증된 버전이다', () => {
   })
 })
 
-test('1.4.400은 검증하지 않은 버전이다', () => {
+test('1.4.400 is not a verified version', () => {
   expect(checkOrcaVersion({ appVersion: '1.4.400', runtimeProtocolVersion: 3 }).verified).toBe(false)
 })
 
-test('프로토콜이 다르면 앱 버전이 같아도 검증하지 않은 버전이다', () => {
+test('with a different protocol it is not verified even if the app version matches', () => {
   expect(checkOrcaVersion({ appVersion: '1.4.318', runtimeProtocolVersion: 4 }).verified).toBe(false)
 })

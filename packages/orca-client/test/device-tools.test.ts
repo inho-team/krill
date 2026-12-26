@@ -9,7 +9,7 @@ beforeEach(() => {
   responses.length = 0
   rpc.mockReset().mockImplementation(async (_conn, _method, _args, schema) => schema.parse(responses.shift()))
 })
-test('계정과 프로필에서 식별 정보와 세션 저장소를 제외한다', async () => {
+test('leaves identifying info and the session store out of accounts and profiles', async () => {
   responses.push({
     state: 'signed-in',
     userId: 'secret',
@@ -30,7 +30,7 @@ test('계정과 프로필에서 식별 정보와 세션 저장소를 제외한�
   }
   expect(rpc.mock.calls.map((c) => c[1])).toEqual(['orcaAccount.status', ...Array(3).fill('browser.profileList')])
 })
-test('승인 대기 중인 플러그인과 허용하지 않은 에이전트를 변경하지 않는다', async () => {
+test('does not change a plugin waiting for approval or an agent that is not allowed', async () => {
   responses.push([
     { pluginKey: 'p', version: '1', publisher: 'test', name: 'P', needsReconsent: true, status: 'disabled' },
   ])
@@ -57,7 +57,7 @@ test('승인 대기 중인 플러그인과 허용하지 않은 에이전트를 �
     { id: 'm', agent: 'codex', enabled: true },
   ])
 })
-test('자동화는 수정 시각을 확인하고 실행 기기 조건을 지정해 활성 상태만 바꾼다', async () => {
+test('for automations, checks the edit time, sets the run device condition and changes only the enabled state', async () => {
   const selector = { kind: 'ssh', targetId: 't', targetGeneration: 3 }
   const list = {
     automations: [
@@ -83,13 +83,13 @@ test('자동화는 수정 시각을 확인하고 실행 기기 조건을 지정�
     { id: 'a', updates: { enabled: false }, expectedOwner: { selector } },
   ])
 })
-test('SSH 대상이 바뀌면 연결하지 않고 새로 조회하도록 한다', async () => {
+test('if the SSH target changed, does not connect and asks for a fresh read', async () => {
   responses.push({ targets: [{ id: 'h', label: 'H', connected: false, generation: 2 }] })
   await expect(tools.change(conn, { kind: 'connect', id: 'h', generation: 1 })).rejects.toThrow()
   expect(rpc).toHaveBeenCalledTimes(1)
 })
 
-test('서비스별 오류를 분리하고 계정과 URL의 민감한 정보를 보내지 않는다', async () => {
+test('separates errors per service and does not send sensitive info from accounts and URLs', async () => {
   responses.push(
     {
       connected: true,
@@ -110,7 +110,7 @@ test('서비스별 오류를 분리하고 계정과 URL의 민감한 정보를 �
   await expect(tools.change(conn, { kind: 'selectService', id: 'unknown', service: 'linear' })).rejects.toThrow()
   expect(rpc).toHaveBeenCalledTimes(4)
 })
-test('권한과 에뮬레이터 검사에서 로컬 경로와 기기 식별자를 생략한다', async () => {
+test('omits local paths and device identifiers from the permission and emulator checks', async () => {
   responses.push(
     { sessionLocked: true, helperAppPath: 'private', permissions: [{ id: 'accessibility', status: 'not-granted' }] },
     {
@@ -127,7 +127,7 @@ test('권한과 에뮬레이터 검사에서 로컬 경로와 기기 식별자�
   expect(b.items).toHaveLength(4)
   expect(JSON.stringify([a, b])).not.toContain('private')
 })
-test('공유 링크를 새로 확인하고 선택한 봇만 중지한다', async () => {
+test('checks a share link again and stops only the chosen bot', async () => {
   const result = { status: 'ok', value: [{ id: 'link', name: 'Review', createdAt: 'date', url: 'private' }] }
   responses.push(result, result, { status: 'ok', value: true }, { status: 'ok', value: [] })
   expect(JSON.stringify(await tools.get(conn, 'links'))).not.toContain('private')
@@ -136,7 +136,7 @@ test('공유 링크를 새로 확인하고 선택한 봇만 중지한다', async
   expect(after.items).toHaveLength(0)
 })
 
-test('MCP 기본값을 변경해도 기존 프로젝트, 숨긴 프로젝트, 폴더의 선택을 유지한다', async () => {
+test('changing the MCP default keeps the choices of existing projects, hidden projects and folders', async () => {
   const base = { later: true, on: [], off: ['old'] }
   const list = {
     servers: [
@@ -177,7 +177,7 @@ test('MCP 기본값을 변경해도 기존 프로젝트, 숨긴 프로젝트, �
   }
   expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.setWorkspaces')).toHaveLength(1)
 })
-test('MCP 프로젝트 하나만 끄고 기존 예외를 유지하며 폴더 목록이 없으면 저장을 중단한다', async () => {
+test('turns off a single MCP project while keeping existing exceptions, and aborts saving without a folder list', async () => {
   const base = { later: true, on: [], off: ['other'] }
   const list = {
     servers: [
@@ -215,7 +215,7 @@ const providerSettings = {
   providerAccountOrder: { codex: ['account1', 'account2', 'account3'] },
   pausedAccounts: { devin: ['another'] },
 }
-test('계정 이메일과 ID를 내보내지 않고 WSL의 순서를 유지한다', async () => {
+test('does not export account emails and IDs, and keeps the WSL order', async () => {
   const state = { settings: providerSettings }
   responses.push(accounts, state)
   const data = await tools.get(conn, 'providers')
@@ -232,7 +232,7 @@ test('계정 이메일과 ID를 내보내지 않고 WSL의 순서를 유지한�
   expect(rpc.mock.calls[4]?.slice(1, 3)).toEqual(['settings.update', { providerAccountOrder: { codex: order } }])
   expect(after.items[1]?.name).toBe('Studio')
 })
-test('선택한 공급자의 자동 전환만 수정하고 오래된 요청과 지원하지 않는 기기를 거부한다', async () => {
+test("edits only the chosen provider's automatic switching, and rejects stale requests and unsupported devices", async () => {
   const state = { settings: providerSettings }
   responses.push(accounts, state)
   const data = await tools.get(conn, 'providers')
@@ -250,7 +250,7 @@ test('선택한 공급자의 자동 전환만 수정하고 오래된 요청과 �
   expect(rpc.mock.calls.filter((c) => c[1] === 'settings.update')).toHaveLength(1)
 })
 
-test('작업 저장소는 프로젝트별로 묶고 원격 위치 선택과 향후 추가 자동 포함을 구분한다', async () => {
+test('groups task repositories by project and distinguishes choosing a remote location from automatically including future additions', async () => {
   const auto = { settings: { defaultRepoSelection: null } }
   const fixed = { settings: { defaultRepoSelection: ['remote'] } }
   const upstream = { owner: 'private', repo: 'private' }
@@ -293,7 +293,7 @@ test('작업 저장소는 프로젝트별로 묶고 원격 위치 선택과 향�
   ])
 })
 
-test('Linear 팀은 현재 워크스페이스에서만 조회하고 연결 실패와 사라진 팀을 구분한다', async () => {
+test('queries Linear teams only in the current workspace, and distinguishes a connection failure from a missing team', async () => {
   const initial = { settings: { defaultLinearTeamSelection: ['old', 'one'] } }
   const status = { connected: true, selectedWorkspaceId: 'chosen', activeWorkspaceId: 'other' }
   const teams = [
@@ -346,7 +346,7 @@ async function inspect() {
   expect(JSON.stringify(page)).not.toMatch(/private proxy|password|hidden.example/)
   return page.detail.revision
 }
-test('SSH 목록에서는 주소를 숨기고 선택한 호스트 편집 시에만 기존 설정을 보존한다', async () => {
+test('hides addresses in the SSH list and preserves existing settings only when editing the chosen host', async () => {
   responses.push(sshList)
   expect(await tools.get(conn, 'ssh')).toEqual({ page: 'ssh', items: [{ ...sshRef, name: 'Dev', connected: false }] })
   const revision = await inspect()
@@ -360,7 +360,7 @@ test('SSH 목록에서는 주소를 숨기고 선택한 호스트 편집 시에�
     ])
   }
 })
-test('변경되거나 관리되는 SSH 호스트와 연결 중인 호스트는 삭제하지 않는다', async () => {
+test('does not delete changed or managed SSH hosts or connected hosts', async () => {
   const revision = await inspect()
   for (const overrides of [
     { port: 23 },
@@ -378,7 +378,7 @@ test('변경되거나 관리되는 SSH 호스트와 연결 중인 호스트는 �
   expect(await tools.change(conn, { kind: 'sshRemove', ...sshRef, revision })).toEqual({ page: 'ssh', items: [] })
   expect(rpc.mock.calls.at(-2)?.slice(1, 3)).toEqual(['ssh.removeTarget', { targetId: 'dev' }])
 })
-test('SSH 등록은 자동 연결하지 않고 진단에는 공개 상태만 담는다', async () => {
+test('registering SSH does not connect automatically, and diagnostics contain only public state', async () => {
   responses.push({ target: sshRow }, sshList, sshList, {
     state: { targetId: 'dev', status: 'auth-failed', remotePlatform: 'linux', reconnectAttempt: 3, error: 'private' },
   })
