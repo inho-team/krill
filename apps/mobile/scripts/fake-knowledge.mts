@@ -16,15 +16,20 @@ const SLOW_MS = 30_000
  * that is not in the original, so the unconfirmed-source mark shows. To a question containing 'missing', it answers that nothing was found.
  */
 async function fakeAi(prompt: string, signal: AbortSignal): Promise<string> {
-  const question = /^질문: (.*)$/m.exec(prompt.slice(prompt.lastIndexOf('\n질문: ') + 1))?.[1] ?? ''
+  // The server's prompt is moving from Korean to English. Read both forms.
+  const question = [...prompt.matchAll(/^(?:Question|질문): (.*)$/gm)].at(-1)?.[1] ?? ''
   await new Promise<void>((done, fail) => {
     const timer = setTimeout(done, question.includes('slowly') ? SLOW_MS : ANSWER_MS)
     signal.addEventListener('abort', () => (clearTimeout(timer), fail(new Error('stopped'))))
   })
-  if (prompt.includes('{"words":["낱말"]}')) return '{"words":[]}'
+  if (/\{"words":\["(?:word|낱말)"\]\}/.test(prompt)) return '{"words":[]}'
   if (question.includes('missing')) return '{"sentences":[],"missing":""}'
   const words = question.split(/\s+/).map((w) => w.slice(0, 2))
-  const lines = [...prompt.matchAll(/\[\[조각 (\d+)\]\]\n제목: .*\n\n([\s\S]*?)\n\[\[조각 \1 끝\]\]/g)].flatMap((m) =>
+  const lines = [
+    ...prompt.matchAll(
+      /\[\[(?:Excerpt|조각) (\d+)\]\]\n(?:Title|제목): .*\n\n([\s\S]*?)\n\[\[(?:Excerpt|조각) \1 (?:end|끝)\]\]/g,
+    ),
+  ].flatMap((m) =>
     m[2]!
       .split('\n')
       .filter((x) => x.length >= 10 && !/^(#|\||<!--)/.test(x))
