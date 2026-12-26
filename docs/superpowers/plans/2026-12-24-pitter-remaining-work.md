@@ -184,6 +184,16 @@ U1(`pitter design check`와 `pitter-design` 스킬)을 `feat/design-check`에서
 | Windows 설치본은 묶음의 무결성 검사를 켜지 않았다. 원격 창이라 키체인 항목이 없고, 실제 Windows에서 켠 앱을 확인하지 못했다 | 데스크톱 `package.json`의 `pack:win` |
 | 공식 Node가 든 앱을 Apple 공증이 받는지 확인한다. 공증 업로드는 이번에 하지 않았다 | `scripts/dist-mac.sh` |
 
+### 가상 도시 장면
+
+멈춰 있던 `feat/cinematic-city`의 작업을 최신 main으로 옮겼다. 영상 엔진의 `cinematic` 장면이 Blender 5.3의 Cycles로 강남풍 대로를 그린다. Blender는 앱에 넣지 않고 렌더하는 Mac에 설치된 것을 쓴다.
+
+남은 것은 다음과 같다.
+
+- `quality: "cinematic"`과 영상 전체 렌더는 아직 확인하지 않았다. 초안 품질의 1080p 프레임 두 장만 실제 Blender로 확인했다.
+- 작업을 취소하면 Blender는 그리던 프레임을 마친 뒤 끝난다.
+- 프레임 캐시에 용량 제한이 없다.
+
 ### 다른 세션이 맡은 범위
 
 사용자가 직접 맡긴 일이다. 이 장부의 작업은 아래 파일을 고치기 전에 그 세션의 상태를 확인한다.

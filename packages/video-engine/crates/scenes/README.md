@@ -4,6 +4,7 @@
 
 | 크레이트 | 장면 종류 |
 |---|---|
+| `vengine-cinematic` | `cinematic`(Blender Cycles로 그리는 가상 도시) |
 | `vengine-map` | `map` |
 | `vengine-chart` | `chart` |
 | `vengine-board` | `board` |

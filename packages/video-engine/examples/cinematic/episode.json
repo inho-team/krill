@@ -1,0 +1,19 @@
+{
+  "channel": "example",
+  "format": { "aspect": "16:9", "fps": 24 },
+  "timing": { "lead_in": 0, "outro": 0.5 },
+  "lines": [{ "id": "n01", "narration": "해 질 무렵, 빌딩 사이로 차들이 이어집니다." }],
+  "scenes": [
+    {
+      "kind": "cinematic",
+      "lines": ["n01"],
+      "environment": "city",
+      "style": "gangnam",
+      "time": "sunset",
+      "traffic": "heavy",
+      "crowd": "medium",
+      "camera": { "motion": "drone_forward", "altitude": 120 },
+      "quality": "draft"
+    }
+  ]
+}

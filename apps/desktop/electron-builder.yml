@@ -46,6 +46,8 @@ mac:
     # 영상 엔진(packages/video-engine). dist가 먼저 빌드한다. 이 맥의 Homebrew FFmpeg 라이브러리를 읽는다.
     - from: ../../packages/video-engine/out/bin/vengine
       to: video/vengine
+    - from: ../../packages/video-engine/crates/scenes/vengine-cinematic/LICENSE-Cinematic-City
+      to: video/LICENSE-Cinematic-City
   icon: build/icon.icns
   category: public.app-category.developer-tools
   identity: null

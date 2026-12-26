@@ -219,3 +219,75 @@ fn removed_commands_are_gone() {
         assert_eq!(vengine(&[name]).status.code(), Some(2), "{name}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn cinematic_preview_cache_and_child_failure() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let (dir, episode, audio) = example("cinematic");
+    let root = dir.path();
+    let output = root.join("frame.png");
+    let mock = root.join("blender");
+    let fixture = root.join("fixture.png");
+    let (_other, hello, voice) = example("hello");
+    assert!(
+        vengine(&[
+            "frame",
+            hello.to_str().unwrap(),
+            "--audio",
+            voice.to_str().unwrap(),
+            "--at",
+            "0",
+            "--out",
+            fixture.to_str().unwrap()
+        ])
+        .status
+        .success()
+    );
+    fs::write(
+        &mock,
+        r#"#!/bin/sh
+set -eu
+for arg in "$@"; do script="$arg"; done
+while read -r times; do
+    echo "$times" >> "$VENGINE_CACHE_DIR/requests"
+    cp "$VENGINE_CACHE_DIR/fixture.png" "$(dirname "$script")/render.png"
+    echo PITTER_FRAME_READY
+done
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&mock, fs::Permissions::from_mode(0o700)).unwrap();
+    let preview = |at: &str| {
+        Command::new(env!("CARGO_BIN_EXE_vengine"))
+            .env("BLENDER", &mock)
+            .env("VENGINE_CACHE_DIR", root)
+            .arg("frame")
+            .arg(&episode)
+            .arg("--audio")
+            .arg(&audio)
+            .args(["--at", at, "--out"])
+            .arg(&output)
+            .output()
+            .unwrap()
+    };
+    for at in ["0", "0", "1"] {
+        let result = preview(at);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("requests"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+    fs::write(&mock, "#!/bin/sh\nexit 3\n").unwrap();
+    let error = preview("2");
+    assert!(!error.status.success());
+    assert!(String::from_utf8_lossy(&error.stderr).contains("Blender"));
+}

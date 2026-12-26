@@ -2217,6 +2217,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "vengine-cinematic"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tiny-skia",
+ "vengine-core",
+]
+
+[[package]]
 name = "vengine-cli"
 version = "0.1.0"
 dependencies = [
@@ -2422,6 +2434,7 @@ dependencies = [
  "vengine-3d",
  "vengine-board",
  "vengine-chart",
+ "vengine-cinematic",
  "vengine-core",
  "vengine-cuts",
  "vengine-document",

@@ -508,10 +508,11 @@ export class VideoService extends EventEmitter {
       let out = ''
       let err = ''
       let done = false
+      const timeoutMs = this.opts.quickMs ?? (args[0] === 'frame' ? 10 * 60_000 : 60_000)
       const timer = setTimeout(() => {
         this.kill(child)
         settle(() => reject(new VideoError('bad_request', late)))
-      }, this.opts.quickMs ?? 60_000)
+      }, timeoutMs)
       const settle = (fn: () => void) => {
         if (done) return
         done = true

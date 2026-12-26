@@ -34,7 +34,10 @@ fn assets(value: &Value, base: &Path, hash: &mut Sha256) -> io::Result<()> {
         }
         Value::Object(fields) => {
             if fields.contains_key("imagery")
-                || fields.get("kind").and_then(Value::as_str) == Some("model3d")
+                || matches!(
+                    fields.get("kind").and_then(Value::as_str),
+                    Some("model3d" | "cinematic")
+                )
             {
                 return Err(io::Error::other(
                     "외부 타일과 3D 장면은 캐시를 사용하지 않는다",

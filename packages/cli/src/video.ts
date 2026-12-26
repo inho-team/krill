@@ -26,6 +26,8 @@ const Schema = z.object({ schema: z.unknown() })
 const flag = { type: 'boolean' } as const
 /** 검사·미리보기·임시 음성은 엔진을 돌리고 답한다. */
 const QUICK_MS = 150_000
+/** 첫 Cycles 프레임은 Metal 컴파일을 포함한다. 서버의 10분 제한 뒤에 응답을 받는다. */
+const FRAME_MS = 11 * 60_000
 const WAIT_DEFAULT_S = 600
 const WAIT_MAX_S = 3600
 
@@ -148,7 +150,7 @@ async function frame(argv: string[], io: Io): Promise<0> {
     ...optional(io, 'audio', values.audio),
     ...(values.final ? { final: true } : {}),
   }
-  const r = await call(io, 'POST', '/video/frame', VideoFrame, body, QUICK_MS)
+  const r = await call(io, 'POST', '/video/frame', VideoFrame, body, FRAME_MS)
   print(
     io,
     values.json,
