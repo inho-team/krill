@@ -1,4 +1,4 @@
-// 버리는 시험 C4의 확인. 엔진 값이 늦게 와도 그려지는지, 실시간으로 바뀌는지, 과거를 더 받을 때 이어 붙는지 본다.
+// Check for throwaway test C4. Sees whether engine values are drawn even when they come late, change live, and join when more of the past is received.
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
 const require = createRequire(new URL('../../../apps/web/package.json', import.meta.url))
@@ -19,12 +19,12 @@ out.afterValues = await page.evaluate(() => window.state())
 out.probe = await page.evaluate(() => window.probe)
 await page.screenshot({ path: shot('kline-engine-init') })
 
-// 실시간: 마지막 캔들과 그 지표 값을 바꾼다.
+// Live: change the last candle and its indicator values.
 await page.evaluate(() => window.tick(55555, 54321, 77.7))
 await page.waitForTimeout(200)
 out.afterTick = await page.evaluate(() => window.state())
 
-// 과거로 옮겨 더 받는다.
+// Move to the past and receive more.
 await page.mouse.move(700, 200)
 for (let round = 0; round < 6; round++) {
   await page.evaluate(() => chart.scrollByDistance(40000))

@@ -20,7 +20,7 @@ import { SpacePane } from './browser/SpacePane.js'
 import { mockScreenDeps } from './api/mock-screen.js'
 import { createMockClient } from './api/mock.js'
 import { mockChat } from './api/mock-chat.js'
-import { createPitterStore, shownPane, usePitter, type PitterStore, type Tab } from './api/store.js'
+import { createPitterStore, shownPane, usePitter, type PitterStore, type PaneTab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
@@ -182,7 +182,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
           ? t('mobile.phoneSizeNow')
           : t('mobile.phoneSize', { minutes: who.restoreMinutes ?? 5 })
       : undefined
-    const renderTab = (tab: Tab, active: boolean) => {
+    const renderTab = (tab: PaneTab, active: boolean) => {
       if (tab.kind === 'agent') return <AgentPane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'file') return <FileView store={store} tab={tab} readOnly={who.kind === 'device'} />
       if (tab.kind === 'device') return <DevicePane store={store} tab={tab} active={active} mobile />

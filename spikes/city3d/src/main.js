@@ -12,7 +12,7 @@ import { Network, makeTraffic } from './traffic.js'
 import { World, rng } from './world.js'
 
 const $ = (s) => document.querySelector(s)
-const fail = (e) => { $('#load').hidden = false; $('#load').style.display = 'grid'; $('#load').textContent = `3D 화면을 열지 못했습니다.\n${e?.message ?? e}`; console.error(e) }
+const fail = (e) => { $('#load').hidden = false; $('#load').style.display = 'grid'; $('#load').textContent = `Could not open the 3D screen.\n${e?.message ?? e}`; console.error(e) }
 addEventListener('error', (e) => fail(e.error ?? e.message))
 addEventListener('unhandledrejection', (e) => fail(e.reason))
 
@@ -59,7 +59,7 @@ const traffic = makeTraffic(world, net, LOW ? 34 : 70)
 const snow = makeSnow(LOW ? 5000 : 13000)
 scene.add(houses, signs.group, props.group, ground, makeSnowbanks(world), people.group, traffic.group, snow)
 
-// 자전거 핸들과 속도계. 카메라에 붙어 다닌다.
+// Bicycle handlebar and speedometer. They stay attached to the camera.
 const bike = new THREE.Group()
 const dash = document.createElement('canvas')
 dash.width = 256
@@ -97,7 +97,7 @@ function drawDash(speed) {
   dashTex.needsUpdate = true
 }
 
-// 젖은 길에 비칠 장면을 땅을 기준으로 뒤집어 한 번 더 그린다.
+// Draws the scene once more, flipped about the ground, to reflect on wet roads.
 const mirrorCam = new THREE.PerspectiveCamera()
 const mirrorRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType })
 mirror.tMirror.value = mirrorRT.texture
@@ -142,7 +142,7 @@ let ratio = Math.min(devicePixelRatio, LOW ? 1.25 : 1.5)
 function resize() {
   const [w, h] = [innerWidth, innerHeight]
   camera.aspect = w / h
-  // 세로 화면에서는 위아래로 더 넓게 봐야 핸들이 잘리지 않는다.
+  // On a portrait screen the vertical view must be wider so that the handlebar is not cut off.
   camera.fov = w < h ? 78 : 66
   camera.updateProjectionMatrix()
   renderer.setPixelRatio(ratio)
@@ -155,13 +155,13 @@ function resize() {
 }
 addEventListener('resize', resize)
 
-// 자전거와 드론 조작
+// Bicycle and drone controls
 const random = rng(8)
 const me = { x: 470, z: -160.6, yaw: Math.PI / 2, v: 0, dx: -1, dz: 0, len: 2, look: 0, pitch: -0.045, lean: 0, y: 1.62, drone: false, auto: null }
 if (data.name !== 'pangyo') {
-  // 다른 동네는 가운데에서 가장 가까운 큰길에서 출발한다.
+  // Other neighborhoods start from the main road nearest the center.
   const e = net.edges.filter((v) => v.total > 60).sort((a, b) => Math.hypot(...a.pts[0]) - Math.hypot(...b.pts[0]))[0]
-  if (!e) throw new Error('달릴 도로가 없습니다.')
+  if (!e) throw new Error('There is no road to ride on.')
   const s = net.spot(e, 5, 9, {})
   Object.assign(me, { x: s.x, z: s.z, yaw: Math.atan2(-s.dx, -s.dz) })
 }
@@ -193,7 +193,7 @@ function toggleDrone(on = !me.drone) {
   if (on) { me.y = Math.max(me.y, 38); me.pitch = -0.28 } else {
     me.y = 1.62
     me.pitch = -0.045
-    // 건물 위에서 내리면 가장 가까운 길로 옮긴다.
+    // If you come down on a building, move to the nearest road.
     if (world.blocked(me.x, me.z)) {
       let best = null
       const s = {}
@@ -251,7 +251,7 @@ function drive(dt) {
     if (me.auto) {
       const a = me.auto
       const was = net.spot(a.e, a.at, 9, aim)
-      // 달리는 만큼 목표점을 앞으로 옮긴다.
+      // Move the target point forward by the distance ridden.
       const ahead = Math.hypot(was.x - me.x, was.z - me.z)
       if (ahead < 9) a.at += (9 - ahead) + me.v * dt
       if (a.at > a.e.total) {
@@ -277,7 +277,7 @@ function drive(dt) {
     me.yaw += turn * dt
     me.lean += (turn * Math.min(1, Math.abs(me.v) / 6) * 0.1 - me.lean) * Math.min(1, dt * 5)
     const [nx, nz] = [me.x - Math.sin(me.yaw) * me.v * dt, me.z - Math.cos(me.yaw) * me.v * dt]
-    // 벽에 닿으면 막히지 않은 축으로만 미끄러진다.
+    // On touching a wall, slide only along the axis that is not blocked.
     if (!world.blocked(nx, nz)) { me.x = nx; me.z = nz }
     else if (!world.blocked(nx, me.z)) { me.x = nx; me.v *= 0.96 }
     else if (!world.blocked(me.x, nz)) { me.z = nz; me.v *= 0.96 }
@@ -291,7 +291,7 @@ function drive(dt) {
   me.dz = -Math.cos(me.yaw)
 }
 
-// 작은 지도
+// Small map
 const plan = document.createElement('canvas')
 const PS = 1.2
 plan.width = plan.height = 1900 * PS
@@ -326,8 +326,8 @@ function drawMap() {
 }
 function drawPlace() {
   const { d, seg } = world.road(me.x, me.z)
-  $('#place b').textContent = (d < 12 && seg?.road.name) || (data.name === 'pangyo' ? '판교역 일대' : data.name)
-  $('#place span').textContent = me.drone ? `드론 · 높이 ${Math.round(me.y)}m · Q/E로 오르내리기` : '눈 · -2°C · 화면을 끌면 둘러보기'
+  $('#place b').textContent = (d < 12 && seg?.road.name) || (data.name === 'pangyo' ? 'Around Pangyo Station' : data.name)
+  $('#place span').textContent = me.drone ? `Drone · height ${Math.round(me.y)}m · Q/E to go down and up` : 'Snow · -2°C · drag the screen to look around'
 }
 
 const clock = { t: 0, last: performance.now(), n: 0, sum: 0, slow: 0 }
@@ -343,7 +343,7 @@ function step(dt) {
   bike.rotation.y = -me.look
   bike.visible = !me.drone
   snow.material.uniforms.uTime.value = sky.material.uniforms.uTime.value = clock.t
-  // 그림자 영역을 띄엄띄엄 옮겨 가장자리가 떨리지 않게 한다.
+  // Move the shadow area in steps so that its edges do not shake.
   const [ax, az] = [me.x + me.dx * 75, me.z + me.dz * 75].map((v) => Math.round(v / snapT) * snapT)
   sun.target.position.set(ax, 0, az)
   sun.position.copy(SUN).multiplyScalar(750).add(sun.target.position)
@@ -367,7 +367,7 @@ function frame(now) {
     const fps = clock.n / clock.sum
     $('#stat').textContent = `${Math.round(fps)} fps`
     drawPlace()
-    // 계속 느리면 해상도를 한 단계씩 낮춘다.
+    // If it stays slow, lower the resolution one step at a time.
     clock.slow = fps < 40 && raw < 0.5 ? clock.slow + 1 : 0
     if (clock.slow > 5 && ratio > 0.7) { ratio *= 0.85; clock.slow = 0; resize() }
     clock.n = clock.sum = 0
@@ -375,7 +375,7 @@ function frame(now) {
 }
 
 resize()
-// 시험용: 위치를 옮기고, GPU가 끝날 때까지 기다리며 한 장을 그리는 시간을 잰다.
+// For tests: moves the position and measures the time to draw one frame, waiting until the GPU finishes.
 window.city = {
   me, renderer, camera, toggleAuto, toggleDrone, step, draw,
   counts: { buildings: data.buildings.length, signs: signs.total, realSigns: signs.real, ...props.count, cars: traffic.cars.length },

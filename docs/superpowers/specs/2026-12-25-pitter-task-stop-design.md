@@ -1,183 +1,183 @@
-# Pitter 일 맡기기 O1: 멈춤과 정리 설계
+# Pitter handing out work O1: stop and cleanup design
 
-- 날짜: 2026-12-25
-- 상태: 승인(사용자, 2026-12-25). 적합성 시험 뒤에 고친 네 가지도 승인(2026-12-25). 구현하며 다르게 한 것은 [결과](../../analysis/51-o1-task-stop.md)에 있다
-- 앞 단계: [일 맡기기 설계](2026-12-20-krill-cli-tasks-design.md)
-- 계획: [orchestration 수준으로 맞추는 계획](../plans/2026-12-25-pitter-orchestration-parity.md)
+- Date: 2026-12-25
+- Status: approved (user, 2026-12-25). The four changes made after the conformance tests are approved too (2026-12-25). What was done differently during implementation is in the [result](../../analysis/51-o1-task-stop.md)
+- Previous step: [handing out work design](2026-12-20-krill-cli-tasks-design.md)
+- Plan: [plan to reach the level of orchestration](../plans/2026-12-25-pitter-orchestration-parity.md)
 
-## 의도
+## Intent
 
-맡긴 일을 멈추고, 끝난 채팅을 닫고, 실패한 일을 다시 맡긴다. 지금은 `task drop`으로 기다리기만 그만둘 수 있고, 에이전트는 계속 일한다. 멈추거나 닫으려면 orca 창이나 `orca` 명령을 써야 한다.
+Stop handed-out work, close finished chats, and hand failed work out again. Today `task drop` can only stop the waiting, and the agent keeps working. Stopping or closing needs the orca window or the `orca` command.
 
-orca의 `worker-stop`, `worker-release`, `worker-start --retry-of`, `--effort`에 해당한다.
+This corresponds to orca's `worker-stop`, `worker-release`, `worker-start --retry-of` and `--effort`.
 
-## 확인한 사실
+## Confirmed facts
 
-Pitter 코드에서 읽었다.
+Read from the Pitter code.
 
-- 맡긴 일의 채팅은 언제나 `task start`가 새로 만든다. 세션 ID는 `krill-<요청 ID>`다(`cli-tasks.ts`).
-- 화면의 정지 단추는 `agentSession.cancel`을 부른다. 호스트가 `agent-session.conversation-stop.v1`을 알면 대상 차례 없이 보낸다(`ws.ts`).
-- `agentSession.cancel`은 fence를 받는다. Pitter는 fence를 모를 때 `null`(확인 안 함)로 보낸다(`agent-session.ts`의 `expectedFence`).
-- 화면의 닫기는 `agentSession.close`를 부른다. 연결기의 주석에 따르면 provider와 메모리만 닫고 기록은 orca에 남는다.
-- 채팅을 만들 때 `model`과 `effort`를 함께 줄 수 있다(`createOptions`). `task start`는 `model`만 넘긴다.
-- 모델 목록(`agentSession.modelCatalog`)에는 모델별 추론 강도 선택지가 있다.
-- 감시(`TaskWatch`)는 끝난 일(`done`, `not_done`, `dropped`)을 더 살피지 않는다. 차례가 오류나 중지로 끝나면 `차례 실패`로 정한다.
-- `task send`는 마지막으로 보낸 글만 저장한다. 처음 맡긴 본문은 이어서 맡기면 덮인다.
-- 감시는 채팅이 다시 일하면 상태를 `하는 중`으로 되돌린다. 그 차례를 맡긴 쪽이 시작했는지 사용자가 시작했는지는 가리지 않는다.
+- The chat for handed-out work is always newly created by `task start`. The session ID is `krill-<request ID>` (`cli-tasks.ts`).
+- The Stop button on screen calls `agentSession.cancel`. If the host knows `agent-session.conversation-stop.v1`, it is sent without a target turn (`ws.ts`).
+- `agentSession.cancel` takes a fence. When Pitter does not know the fence, it sends `null` (no check) (`expectedFence` in `agent-session.ts`).
+- Close on screen calls `agentSession.close`. According to a comment in the connector, it closes only the provider and memory, and the record stays in orca.
+- `model` and `effort` can both be given when creating a chat (`createOptions`). `task start` passes only `model`.
+- The model list (`agentSession.modelCatalog`) has effort choices for each model.
+- The watcher (`TaskWatch`) no longer looks at finished work (`done`, `not_done`, `dropped`). If a turn ends with an error or an interruption, it is set to `turn failed`.
+- `task send` stores only the last message sent. The body handed out first is overwritten by a follow-up.
+- When a chat works again, the watcher returns the state to `working`. It does not tell whether the side that handed it out or the user started that turn.
 
-## 적합성 시험 결과(2026-12-25)
+## Conformance test results (2026-12-25)
 
-`packages/orca-client/conformance/task-stop.conformance.test.ts`로 확인했다. 맥북은 Claude와 Codex, 맥미니는 Claude로 돌렸다. **파일서버는 확인하지 못했다.** 그 기기의 Claude와 Codex가 로그인되어 있지 않아 차례가 시작 전에 거절된다.
+Checked with `packages/orca-client/conformance/task-stop.conformance.test.ts`. The local Mac ran Claude and Codex, and the remote Mac ran Claude. **The Windows host could not be checked.** Claude and Codex on that device are not signed in, so turns are refused before they start.
 
-| 확인한 것 | 결과 |
+| Checked | Result |
 | --- | --- |
-| 구독 없이 fence를 모르는 채로 보낸 정지 | 도는 차례가 멈춘다. 0.1초 안에 `쉬는 중`이 된다. 멈춘 차례는 `agent.wait`에서 `done`·`cancellation`이다 |
-| 쉬는 채팅에 정지 | 오류가 없다. 두 번 보내도 된다 |
-| 멈춘 뒤 보낸 글 | 바로 실행된다 |
-| 일을 시작하자마자 정지 | 채팅이 `쉬는 중`이 되지 않고 목록에서 빠진다. `agent.show`의 열린 곳이 0이고, 그 차례의 `agent.wait`는 `unproven`이다. 글을 보내면 다시 열려 일한다 |
-| 대기 중인 글이 있을 때 정지 | 그 글은 지워지지 않고 대기로 남는다. 다음 글을 보내면 함께 실행된다 |
-| 질문 창에서 기다리는 Claude에 정지 | 멈추고 `쉬는 중`이 된다 |
-| 기다리는 Codex에 정지 | 그 차례의 `agent.wait`는 `done`·`cancellation`이 되지만 목록의 상태는 `사람을 기다림`으로 남는다 |
-| 닫은 채팅 | 목록에서 빠진다. 다시 닫아도 오류가 없다. 글을 보내면 orca가 거절하지 않고 채팅을 다시 연다 |
-| 강도 | 준 값으로 시작한다. 모르는 값은 오류 없이 채팅이 만들어진다. 값을 버린 때와 그대로 둔 때가 모두 있었다 |
-| 모델과 강도의 선택지 | 새 채팅 전의 목록(`agentSession.modelCatalog`)은 같은 기기에서도 비어 올 때가 있다. 열린 채팅의 선택지(`agentSession.options`)에는 있었다 |
+| A stop sent without subscribing and without knowing the fence | The running turn stops. It becomes `idle` within 0.1 seconds. The stopped turn is `done` and `cancellation` in `agent.wait` |
+| Stop on an idle chat | No error. It can be sent twice |
+| A message sent after stopping | Runs right away |
+| Stop right after work starts | The chat does not become `idle` and drops out of the list. `agent.show` has 0 open places, and `agent.wait` for that turn is `unproven`. Sending a message reopens it and it works |
+| Stop with a queued message | The message is not deleted and stays queued. It runs together with the next message sent |
+| Stop on Claude waiting in a question window | It stops and becomes `idle` |
+| Stop on Codex waiting | `agent.wait` for that turn becomes `done` and `cancellation`, but the state in the list stays `waiting for a person` |
+| A closed chat | Drops out of the list. Closing again gives no error. If a message is sent, orca does not refuse and reopens the chat |
+| Effort | Starts with the given value. With an unknown value the chat is created without an error. Sometimes the value was dropped and sometimes it was kept |
+| Choices of model and effort | The list before a new chat (`agentSession.modelCatalog`) sometimes comes back empty even on the same device. The choices of an open chat (`agentSession.options`) had them |
 
-승인 창에서의 정지는 확인하지 못했다. 맥북의 권한 설정이 묻지 않고 실행한다.
+Stopping at an approval window could not be checked. The local Mac's permission settings run without asking.
 
-이 결과로 처음 설계에서 바꾼 것은 다음과 같다.
+These results changed the following from the first design.
 
-- 멈춤의 확인을 `쉬는 중` 하나에서 세 가지 중 하나로 넓혔다(아래 stop).
-- 대기 중인 글이 남으면 `stop`이 알린다.
-- 멈춘 일에 보내는 `task send`는 채팅이 목록에 없어도 보낸다.
-- 강도는 채팅을 만든 뒤 그 채팅의 선택지로 확인한다. "확인할 수 없으면 그대로 넘긴다"는 뺐다. orca가 오류를 내지 않기 때문이다.
+- The confirmation of a stop was widened from `idle` alone to any one of three (stop below).
+- If a queued message remains, `stop` reports it.
+- `task send` to stopped work is sent even if the chat is not in the list.
+- Effort is checked against the chat's choices after the chat is created. "If it cannot be checked, pass it on as is" was removed, because orca gives no error.
 
-## 명령
+## Commands
 
 ```text
-pitter task stop <작업 ID> [--json]
-pitter task close <작업 ID> [--json]
-pitter task retry <작업 ID> [--agent 에이전트] [--model 모델] [--effort 강도]
-                  [--body-file 파일|-] [--retry 요청ID] [--json]
-pitter task start … [--effort 강도]
+pitter task stop <task ID> [--json]
+pitter task close <task ID> [--json]
+pitter task retry <task ID> [--agent agent] [--model model] [--effort effort]
+                  [--body-file file|-] [--retry requestID] [--json]
+pitter task start … [--effort effort]
 ```
 
 ### stop
 
-- 지금 차례를 멈추고 작업을 `멈춤`으로 둔다. 채팅과 워크트리는 그대로다.
-- `하는 중`이거나 `사람을 기다림`인 일에만 쓴다. `시작하는 중`인 일은 `--retry`로 잇거나 `drop`으로 정리하라고 답한다. 이미 끝난 일은 지금 상태를 그대로 보인다.
-- 정지를 보낸 뒤 멈춘 것을 확인하고 `멈춤`으로 저장한다. 다음 중 하나면 멈춘 것이다.
-  - 채팅이 `쉬는 중`이다.
-  - 채팅이 온전한 목록에 없고, orca에 직접 물어도 열린 곳이 없다.
-  - 마지막으로 보낸 글의 차례가 끝났다고 orca가 답한다(`agent.wait`의 `done`).
-- 10초 안에 확인하지 못하면 상태를 바꾸지 않고 "정지를 보냈지만 멈춘 것을 확인하지 못했다"고 답하며 1로 끝난다. 다시 불러도 된다.
-- 마지막으로 보낸 글이 아직 대기 중이었으면 그 사실을 알린다. 그 글은 지워지지 않고, 다음에 글을 보내면 함께 실행된다.
-- `멈춤`은 끝난 상태다. 동시에 맡기는 네 개에서 빠지고, 감시가 더 살피지 않는다. 멈춘 차례의 실패 소식은 맡긴 채팅에 보내지 않는다. 멈춘 쪽이 이미 안다.
-- 기다리던 `task wait`는 `멈춤`을 받고 1로 끝난다.
-- 멈춘 일에 `task send`를 보내면 같은 채팅이 이어서 일한다. 멈추면서 목록에서 빠진 채팅도 글을 받으면 다시 열리므로, 멈춘 일에는 채팅이 열려 있는지 보지 않고 보낸다.
+- Stops the current turn and sets the task to `stopped`. The chat and the worktree stay as they are.
+- Used only on work that is `working` or `waiting for a person`. For work that is `starting`, it answers to continue it with `--retry` or clean it up with `drop`. For work already finished, it shows the current state as is.
+- After sending the stop, it confirms that the chat stopped and stores `stopped`. Any one of the following counts as stopped.
+  - The chat is `idle`.
+  - The chat is not in the complete list, and asking orca directly also shows no open place.
+  - orca answers that the turn of the last message sent has ended (`done` from `agent.wait`).
+- If it cannot confirm within 10 seconds, it leaves the state unchanged, answers "the stop was sent, but it could not be confirmed that it stopped", and exits with 1. It can be called again.
+- If the last message sent was still queued, it says so. That message is not deleted and runs together with the next message sent.
+- `stopped` is a finished state. It no longer counts toward the four handed out at once, and the watcher stops looking at it. News of the stopped turn's failure is not sent to the chat that handed out the work. The side that stopped it already knows.
+- A waiting `task wait` receives `stopped` and exits with 1.
+- If `task send` is sent to stopped work, the same chat continues. Chats that dropped out of the list when stopped also reopen when they receive a message, so for stopped work it sends without checking whether the chat is open.
 
 ### close
 
-- 맡은 채팅을 닫는다. 워크트리, 브랜치, orca의 대화 기록은 그대로다.
-- 끝난 일에만 쓴다(`끝냄`, `못 끝냄`, `멈춤`, `그만 기다림`, `차례 실패`, `결과 표시 없이 멈춤`). 일하는 중이면 거절하고 `stop`을 먼저 쓰라고 답한다.
-- 상태는 바꾸지 않고 "채팅 닫음"을 따로 기록해 `list --all`과 `show`에 보인다.
-- 이미 닫혔으면 그렇게 답하고 0으로 끝난다.
-- 닫은 뒤 `task send`는 지금처럼 "맡은 채팅이 닫혀 있다"고 답하고, `task retry`를 안내한다. orca는 닫은 채팅에 보낸 글을 받아 채팅을 다시 열지만, 닫은 채팅을 Pitter가 열지 않는다는 지금의 규칙을 유지한다.
+- Closes the chat that took the work. The worktree, the branch and orca's conversation record stay as they are.
+- Used only on finished work (`done`, `not done`, `stopped`, `no longer waiting`, `turn failed`, `stopped without a result line`). If it is working, it refuses and answers to use `stop` first.
+- The state does not change. "Chat closed" is recorded separately and shown in `list --all` and `show`.
+- If it is already closed, it says so and exits with 0.
+- After closing, `task send` answers as now that "the chat that took the work is closed" and points to `task retry`. orca accepts a message sent to a closed chat and reopens it, but the current rule that Pitter does not open closed chats is kept.
 
 ### retry
 
-- 같은 워크트리에서 새 채팅으로 다시 맡긴다. 새 작업 ID가 생기고, 앞 작업은 `다시 맡김`이 되어 끝난다.
-- 끝난 일과 `질문`, `세션 닫힘`인 일에 쓴다. 일하는 중이면 거절하고 `stop`을 먼저 쓰라고 답한다.
-- 본문을 주지 않으면 처음 맡긴 본문을 쓴다. 이 변경 전에 맡긴 일은 본문이 남아 있지 않으므로 `--body-file`을 요구한다.
-- 에이전트, 모델, 강도를 바꿀 수 있다. 주지 않으면 앞 작업의 값을 쓴다.
-- 첫 글에 한 줄을 더한다: `앞 시도가 이 워크트리에 변경을 남겼을 수 있습니다. git status와 git log를 먼저 확인합니다.`
-- 앞 채팅은 닫지 않는다. 닫으려면 `close`를 쓴다.
-- 네 개 한도와 "맡은 일을 하는 동안에는 맡기지 못한다"는 규칙을 `start`와 같이 적용한다.
-- `--retry 요청ID`는 `start`와 같은 뜻이다. 결과를 모를 때 같은 요청을 잇는다. 명령 이름과 겹치므로 도움말에 한 줄로 구분해 적는다.
+- Hands the work out again to a new chat in the same worktree. A new task ID is created, and the previous task ends as `handed out again`.
+- Used on finished work and on work that is `question` or `session closed`. If it is working, it refuses and answers to use `stop` first.
+- If no body is given, the body handed out first is used. Work handed out before this change has no stored body, so it requires `--body-file`.
+- The agent, model and effort can be changed. If not given, the values of the previous task are used.
+- One line is added to the first message: `앞 시도가 이 워크트리에 변경을 남겼을 수 있습니다. git status와 git log를 먼저 확인합니다.` ("An earlier attempt may have left changes in this worktree. Check git status and git log first.")
+- The previous chat is not closed. Use `close` to close it.
+- The limit of four and the rule "cannot hand out work while doing handed-out work" apply as in `start`.
+- `--retry requestID` means the same as in `start`. It continues the same request when the result is unknown. It overlaps with the command name, so the help distinguishes them in one line.
 
 ### --effort
 
-- `start`와 `retry`가 받는다. `--model`과 함께 줄 때만 받는다. orca의 `worker-start`와 같은 규칙이다.
-- 새 채팅 전의 목록에 그 모델이 있으면 먼저 확인한다. 선택지에 없는 값이면 쓸 수 있는 값을 보이고 아무것도 만들지 않는다.
-- 목록이 비어 오면 채팅을 만든 뒤 그 채팅의 선택지로 확인한다. 선택지에 없는 값이거나 채팅의 지금 값이 준 값과 다르면, 글을 보내지 않고 그 채팅을 닫은 뒤 쓸 수 있는 값을 보이며 실패한다. 새 워크트리를 이미 만들었으면 지금의 "워크트리는 만들었다" 안내를 따른다.
+- Accepted by `start` and `retry`, only together with `--model`. This is the same rule as orca's `worker-start`.
+- If the model is in the list before the new chat, it is checked first. If the value is not among the choices, the usable values are shown and nothing is created.
+- If the list comes back empty, it is checked against the chat's choices after the chat is created. If the value is not among the choices or the chat's current value differs from the given one, no message is sent, the chat is closed, and it fails showing the usable values. If a new worktree was already created, it follows the current "the worktree was created" notice.
 
-## 상태
+## States
 
-| 상태 | 언제 | 끝난 상태인가 | 맡긴 쪽에 알림 |
+| State | When | Is it finished? | Notice to the side that handed it out |
 | --- | --- | --- | --- |
-| 멈춤(`halted`) | `task stop`이 쉬는 것을 확인했다 | 예 | 없음 |
-| 다시 맡김(`retried`) | `task retry`가 새 작업을 만들었다 | 예 | 없음 |
+| Stopped (`halted`) | `task stop` confirmed that it is idle | Yes | None |
+| Handed out again (`retried`) | `task retry` created a new task | Yes | None |
 
-`show`와 `--json`에는 다음을 더한다.
+`show` and `--json` get the following additions.
 
-- `chatClosed`: `task close`로 닫았는가.
-- `retryOf`, `retriedBy`: 앞뒤 작업의 ID.
-- `effort`: 준 강도.
+- `chatClosed`: whether it was closed with `task close`.
+- `retryOf`, `retriedBy`: IDs of the previous and next tasks.
+- `effort`: the effort given.
 
-## 누가 쓸 수 있나
+## Who can use it
 
-- `stop`, `close`, `retry`는 맡긴 채팅만 쓴다. `send`·`wait`·`drop`과 같은 확인이다.
-- 다른 기기에서 부를 때는 `send`와 같다. 자기 기기의 일에만 되고, **모든 기기에서 실행 허용**을 켜면 풀린다.
-- 폰과 외부 포트에는 이 경로가 없다.
+- Only the chat that handed out the work uses `stop`, `close` and `retry`. This is the same check as `send`, `wait` and `drop`.
+- Calling from another device is the same as `send`. It works only on work on its own device, and turning on **Allow running on every device** lifts this.
+- The phone and the external port do not have this path.
 
-## 실패했을 때
+## When it fails
 
-| 상황 | 동작 |
+| Situation | Behavior |
 | --- | --- |
-| 기기 연결이 끊겼다 | 아무것도 바꾸지 않고 연결이 끊겼다고 답한다 |
-| 정지를 보냈는지 모른다 | 상태를 바꾸지 않는다. 다시 부르면 다시 보낸다. 정지는 두 번 보내도 결과가 같다 |
-| 닫았는지 모른다 | 채팅이 목록에 있는지 다시 보고 답한다 |
-| `retry`가 채팅을 만들었는지 모른다 | `start`와 같이 요청 ID와 `--retry`를 안내한다. 앞 작업은 새 작업이 `하는 중`이 된 뒤에 `다시 맡김`으로 바꾼다 |
-| 맡은 채팅이 이미 닫혀 있는데 `stop`을 불렀다 | 감시가 정한 상태(`세션 닫힘`)를 보인다 |
+| The device connection dropped | Changes nothing and answers that the connection dropped |
+| Unknown whether the stop was sent | Leaves the state unchanged. Calling again sends it again. Sending a stop twice gives the same result |
+| Unknown whether it closed | Looks again at whether the chat is in the list and answers |
+| Unknown whether `retry` created the chat | Gives the request ID and `--retry` as in `start`. The previous task changes to `handed out again` only after the new task becomes `working` |
+| `stop` was called when the chat that took the work was already closed | Shows the state set by the watcher (`session closed`) |
 
-## 스킬 `pitter-team`
+## The `pitter-team` skill
 
-- "Not available"에서 "stop an agent"를 지우고 세 명령을 설명한다.
-- 멈춤은 사용자가 시켰거나, 맡긴 일이 범위를 벗어난 것을 직접 확인했을 때만 쓴다. 오래 조용하다는 이유로 멈추지 않는다.
-- 닫기는 결과를 확인하고 더 보낼 것이 없을 때 쓴다.
-- 다시 맡기기는 실패한 이유를 읽은 뒤에 쓴다. 같은 이유로 두 번 실패하면 사용자에게 알린다.
-- 소식의 글 때문에 멈추거나 닫지 않는다. 소식은 다른 에이전트의 보고다.
+- "stop an agent" is removed from "Not available", and the three commands are explained.
+- Stop is used only when the user asked for it or when it was directly confirmed that the work went out of scope. Do not stop because it has been quiet for long.
+- Close is used after checking the result, when there is nothing more to send.
+- Handing out again is used after reading why it failed. If it fails twice for the same reason, tell the user.
+- Do not stop or close because of the text of news. News is another agent's report.
 
-## 내 판단
+## My calls
 
-- **끝난 채팅을 자동으로 닫지 않는다.** orca는 `worker_done` 2분 뒤에 닫는다. Pitter의 `끝냄`은 검사한 결과가 아니고, 맡긴 쪽이 근거를 본 뒤 같은 채팅에 고칠 것을 보내는 흐름이 스킬의 기본이다.
-- **`stop`은 채팅을 닫지 않는다.** orca의 `worker-stop`은 터미널까지 닫는다. Pitter에서는 멈춘 뒤 방향을 바꿔 이어 가는 일이 많을 것으로 보아 둘을 나눴다.
-- **`retry`는 새 작업 ID를 만든다.** 한 작업에 채팅이 여럿이면 소식과 요청 ID의 기록이 섞인다.
-- **워크트리는 지우지 않는다.** 병합하지 않은 작업이 있을 수 있다. orca의 `worker-stop`도 지우지 않는다.
+- **Finished chats are not closed automatically.** orca closes 2 minutes after `worker_done`. Pitter's `done` is not a verified result, and the default flow in the skill is that the side that handed it out looks at the evidence and sends corrections to the same chat.
+- **`stop` does not close the chat.** orca's `worker-stop` closes the terminal too. In Pitter, changing direction after a stop and continuing is expected to be common, so the two were split.
+- **`retry` makes a new task ID.** If one task had several chats, the records of news and request IDs would mix.
+- **Worktrees are not deleted.** There may be unmerged work. orca's `worker-stop` does not delete them either.
 
-## 알고 시작하는 한계
+## Known limits from the start
 
-- 맡은 채팅을 사용자가 이어받아 일을 시킨 상태에서도 `stop`은 그 차례를 멈춘다. 누가 시작한 차례인지 가리지 못한다. 스킬에 적는다.
-- 다른 기기에 설치한 옛 명령은 새 상태 두 개를 읽지 못한다. 서버의 버전 안내에 따라 `pitter update`를 실행해야 한다.
-- `close`는 채팅만 닫는다. 그 채팅이 연 터미널이나 띄운 프로세스는 닫지 않는다.
-- 멈춘 채팅에 대기하던 글은 Pitter가 지우지 못한다. 알리기만 한다. 지우는 것은 O4에서 다룬다.
-- 기다리는 Codex를 멈추면 orca의 목록에는 `사람을 기다림`이 남는다. Pitter는 차례가 끝났다는 orca의 답으로 `멈춤`을 정한다.
-- 일을 시작하자마자 사용자가 화면에서 멈춘 채팅은 지금도 `세션 닫힘`으로 알려진다. 목록에서 빠지는 모습이 닫힌 채팅과 같기 때문이다. 이번에 고치지 않는다.
-- 파일서버에서는 확인하지 못했다. 그 기기의 에이전트에 로그인한 뒤 같은 시험을 돌린다.
+- Even when the user has taken over the chat and given it work, `stop` stops that turn. It cannot tell who started a turn. The skill says so.
+- Old commands installed on other devices cannot read the two new states. `pitter update` must be run, following the server's version notice.
+- `close` closes only the chat. It does not close terminals the chat opened or processes it started.
+- Pitter cannot delete a message queued in a stopped chat. It only reports it. Deleting is handled in O4.
+- When waiting Codex is stopped, `waiting for a person` stays in orca's list. Pitter decides `stopped` from orca's answer that the turn ended.
+- A chat the user stopped on screen right after work started is still reported as `session closed`, because dropping out of the list looks the same as a closed chat. This is not fixed this time.
+- It could not be checked on the Windows host. The same tests are run after signing in to the agents on that device.
 
-## 만들 곳
+## Where to build
 
-| 곳 | 바꾸는 것 |
+| Location | Change |
 | --- | --- |
-| `packages/protocol/src/cli-task.ts` | 상태 두 개, `effort`, `chatClosed`, `retryOf`·`retriedBy`, `retry` 입력 |
-| `packages/server/src/task-store.ts` | 처음 맡긴 본문, `effort`, 닫음 기록, 앞뒤 작업. `isOver`에 새 상태 |
-| `packages/server/src/cli-tasks.ts` | `stop`, `close`, `retry`, 강도 확인 |
-| `packages/server/src/task-watch.ts` | 멈춘 뒤 쉬는 것을 기다리는 길 |
-| `packages/server/src/task-text.ts` | 다시 맡길 때의 한 줄, 새 상태의 표시 |
-| `packages/server/src/http.ts` | 경로 세 개 |
-| `packages/cli/src/tasks.ts`, `run.ts` | 명령 세 개와 `--effort`, 도움말 |
-| `packages/cli/src/skills/pitter-team.md` | 위 스킬 절 |
-| `packages/orca-client` | 적합성 시험(멈춤, 닫기, 강도) |
+| `packages/protocol/src/cli-task.ts` | Two states, `effort`, `chatClosed`, `retryOf` and `retriedBy`, `retry` input |
+| `packages/server/src/task-store.ts` | The body handed out first, `effort`, close record, previous and next tasks. New states in `isOver` |
+| `packages/server/src/cli-tasks.ts` | `stop`, `close`, `retry`, effort check |
+| `packages/server/src/task-watch.ts` | The way of waiting for idle after a stop |
+| `packages/server/src/task-text.ts` | The one line when handing out again, labels of the new states |
+| `packages/server/src/http.ts` | Three paths |
+| `packages/cli/src/tasks.ts`, `run.ts` | Three commands and `--effort`, help |
+| `packages/cli/src/skills/pitter-team.md` | The skill section above |
+| `packages/orca-client` | Conformance tests (stop, close, effort) |
 
-## 이번에 하지 않는 것
+## Not done this time
 
-작업 순서와 묶음(O2), 권한 요청 알림과 게이트(O3), 끼어들어 보내기(O4), 터미널 에이전트(O5), 화면의 작업 목록과 단추(O6), 워크트리 삭제, 끝난 채팅 자동 닫기.
+Task order and bundles (O2), permission request notices and gates (O3), sending as an interruption (O4), terminal agents (O5), task list and buttons on screen (O6), deleting worktrees, closing finished chats automatically.
 
-## 완료 기준
+## Done when
 
-맥북의 Claude가 일 둘을 맡긴다. 하나는 일하는 도중에 `task stop`으로 멈추고 `task retry`로 다른 에이전트에게 다시 맡겨 `끝냄`을 받는다. 다른 하나는 `끝냄` 뒤에 `task close`로 닫는다. 다른 기기의 일 하나도 같은 방법으로 멈춘다. 그동안 orca 창을 열지 않고 `orca` 명령을 쓰지 않는다. 멈춘 일의 실패 소식이 채팅에 오지 않고, 앱을 껐다 켜도 상태가 그대로다.
+Claude on the local Mac hands out two pieces of work. One is stopped midway with `task stop` and handed out again to another agent with `task retry`, and `done` is received. The other is closed with `task close` after `done`. One piece of work on another device is stopped the same way. Meanwhile the orca window is not opened and the `orca` command is not used. News of the stopped work's failure does not arrive in the chat, and the states stay the same after the app is quit and reopened.
 
-## 확인
+## Checks
 
-- **자동 시험:** 멈춤의 각 갈래(쉬는 것을 봄, 시간 안에 쉬지 않음, 연결 끊김, 이미 끝남), 닫기, 다시 맡기기의 요청 잇기, 한도, 강도 확인, 옛 기록(본문 없음).
-- **적합성 시험:** 위 표의 항목. 시험용 저장소와 워크트리만 만들고 끝나면 지운다. 파일서버는 로그인 뒤에 돌린다.
-- **실제 확인:** 설치본에서 완료 기준의 흐름을 맥북과 다른 기기 한 대로 한다. 실사용 세션은 건드리지 않는다.
+- **Automated tests:** each branch of stopping (saw it go idle, not idle in time, connection dropped, already finished), closing, continuing a request when handing out again, limits, the effort check, old records (no body).
+- **Conformance tests:** the items in the table above. Only test repositories and worktrees are created, and they are deleted at the end. The Windows host is run after signing in.
+- **Real check:** follow the "Done when" flow in the installed app, on the local Mac and one other device. Sessions in real use are not touched.

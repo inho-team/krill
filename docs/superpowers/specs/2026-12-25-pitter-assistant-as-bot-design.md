@@ -1,86 +1,86 @@
-# 비서를 다른 Bot과 같게 다루기(8번 2단계)
+# Treating the assistant like other bots (item 8, stage 2)
 
-상태: B1은 #194, B2는 `feat/assistant-work`에 구현했다. 아래 세 결정은 사용자가 확인했다(2026-12-25).
+Status: B1 is implemented in #194 and B2 in `feat/assistant-work`. The user confirmed the three decisions below (2026-12-25).
 
-1단계(#125)는 비서를 Bots 목록 맨 위에 놓았을 뿐이고, 저장과 실행은 여전히 따로다. 2단계는 비서에도 설정·팀·티켓·워크플로를 쓸 수 있게 한다.
+Stage 1 (#125) only put the assistant at the top of the Bots list; storage and running are still separate. Stage 2 lets the assistant use settings, teams, tickets and workflows too.
 
-## 지금 다른 점
+## Current differences
 
-| 항목 | Bot(`Member`) | 비서 |
+| Item | Bot (`Member`) | Assistant |
 | --- | --- | --- |
-| 저장 | `members` 표, id 있음 | `assistant`(세션 묶음), `assistant_home`(저장소 이름). id 없음 |
-| 이름·색·엔진·모델·성격·지시문 | 사용자가 고친다 | 코드에 고정. Codex, `gpt-6.2-sol`, 강도 High |
-| 시작 | `agent.create` + `memberId`. 워크트리를 고른다 | `agent.assistant`. 전용 숨은 저장소의 본 워크트리 |
-| 대화 닫기 | 된다 | 서버가 막는다 |
-| 팀·티켓 담당·워크플로·채널 | 된다 | id가 없어 고를 수 없다 |
+| Storage | `members` table, has an id | `assistant` (session binding), `assistant_home` (repository name). No id |
+| Name, color, engine, model, personality, instructions | The user edits them | Fixed in code. Codex, `gpt-6.2-sol`, effort High |
+| Starting | `agent.create` + `memberId`. A worktree is chosen | `agent.assistant`. The main worktree of its own hidden repository |
+| Closing the conversation | Works | The server blocks it |
+| Teams, ticket assignee, workflows, channels | Work | It has no id, so it cannot be chosen |
 
-웹은 `tab.assistant`, 폰은 `Who.assistant`로 갈라져 있다.
+The web branches on `tab.assistant` and the phone on `Who.assistant`.
 
-## 정한 방법
+## Decided approach
 
-### 1. 비서를 Bot 목록에 싣되 메인 대화의 묶음은 뺀다
+### 1. Put the assistant in the bot list, but leave out the main conversation's binding
 
-처음에는 `members` 표에 행을 만들고 옛 세션 묶음을 옮기려 했다. 구현하면서 옮기지 않는 쪽으로 바꿨다. 워크플로는 `member.session`이 있을 때만 그 대화에 이어 보내므로, 비서를 `session` 없이 실으면 맡은 일이 늘 따로 연 세션에서 돈다.
+At first the plan was to create a row in the `members` table and move the old session binding. While implementing, this changed to not moving it. A workflow continues in a member's conversation only when there is a `member.session`, so listing the assistant without a `session` makes its work always run in a separately opened session.
 
-- 설정은 `settings`의 `assistant.profile`에 둔다. DB 버전이 그대로라 옛 앱도 연다.
-- `TeamsSnapshot.members` 끝에 id가 `assistant`인 비서를 싣는다. `session`은 없다.
-- 메인 대화는 `TeamsSnapshot.assistant`, 설정은 `assistantBot`으로 따로 보낸다. 옛 폰 앱도 비서를 찾지만, 이 판보다 옛 폰 앱은 Bot 목록에 비서를 한 번 더 보인다.
-- 강도는 `Member.effort?`에 담는다. 지금은 비서만 정한다.
+- Settings are kept in `assistant.profile` in `settings`. The DB version stays the same, so older apps can open it too.
+- The assistant is added at the end of `TeamsSnapshot.members` with the id `assistant`. It has no `session`.
+- The main conversation is sent separately as `TeamsSnapshot.assistant` and the settings as `assistantBot`. Older phone apps still find the assistant, but phone apps older than this version show the assistant once more in the bot list.
+- Effort goes in `Member.effort?`. Only the assistant sets it for now.
 
-### 2. 지울 수 없고, 바탕 지시문은 남는다
+### 2. It cannot be deleted, and the base instructions stay
 
-- 지우기는 서버가 거절하고 화면은 단추를 보이지 않는다.
-- 이름·색·역할·성격·모델·강도는 고칠 수 있다.
-- 비서의 바탕 지시문(위임 규칙, 대신 승인하지 않기)은 코드에 두고, 사용자가 쓰는 지시문은 그 뒤에 붙인다. 화면에 바탕 지시문을 읽기 전용으로 보여 준다.
-- 엔진과 지시문을 바꾸면 다음에 여는 대화부터 쓰인다. 비서의 메인 대화는 닫을 수 없으므로 `새 대화로 시작`을 더한다. 앞 대화는 닫지 않는다. 비서 저장소가 숨김이라 웹의 스페이스 목록에는 나오지 않으므로, 최근 20개를 기억해 설정 창에서 다시 연다.
+- The server refuses deletion and the screen shows no button.
+- Name, color, role, personality, model and effort can be edited.
+- The assistant's base instructions (delegation rules, not approving on the user's behalf) stay in code, and the instructions the user writes are added after them. The screen shows the base instructions read-only.
+- Changes to the engine and instructions apply from the next conversation opened. The assistant's main conversation cannot be closed, so `Start a new conversation` is added. The previous conversation is not closed. The assistant's repository is hidden and does not appear in the web's space list, so the latest 20 are remembered and reopened from the settings window.
 
-### 3. 맡긴 일은 메인 대화에 섞지 않는다
+### 3. Assigned work is not mixed into the main conversation
 
-지금 워크플로는 Bot의 세션이 열려 있으면 그 대화에 지시를 이어 보낸다(`workflow-engine.ts`의 `agent`). 비서를 그대로 넣으면 단계의 지시와 답이 사용자의 메인 대화에 끼어들고, `bindSession`이 메인 대화의 묶음을 바꿀 수 있다.
+Today a workflow sends its instructions into a bot's conversation if its session is open (`agent` in `workflow-engine.ts`). If the assistant were added as is, step instructions and answers would cut into the user's main conversation, and `bindSession` could change the main conversation's binding.
 
-- 비서가 맡은 워크플로 단계·채널 요청·일정은 늘 따로 연 세션에서 돈다. 대화만 하는 단계는 지금의 글 전용 실행을, 파일을 고치는 단계는 워크트리를 정한 격리 실행을 쓴다.
-- 파일을 고치는 단계에 워크트리가 없으면 비서의 숨은 저장소로 보내지 않고 `실행할 워크트리를 지정하세요`로 멈춘다.
-- `bindSession`은 비서의 묶음을 바꾸지 않는다. 비서의 묶음은 `새 대화로 시작`만 바꾼다.
-- 티켓 시작처럼 비서로 직접 여는 `agent.create`는 고른 워크트리에 따로 연 세션이 되고, 메인 대화의 묶음은 그대로다.
+- Workflow steps, channel requests and schedules assigned to the assistant always run in a separately opened session. Steps that only talk use the current text-only run, and steps that edit files use an isolated run with a chosen worktree.
+- If a step that edits files has no worktree, it is not sent to the assistant's hidden repository and stops with `Choose a worktree to run in`.
+- `bindSession` does not change the assistant's binding. Only `Start a new conversation` changes it.
+- An `agent.create` opened directly for the assistant, as when starting a ticket, becomes a separately opened session in the chosen worktree, and the main conversation's binding stays.
 
-### 4. 팀·티켓·채널
+### 4. Teams, tickets, channels
 
-- 티켓 담당과 팀원으로 고를 수 있다. 티켓을 맡겨도 저절로 일하지 않는다. 지금 Bot과 같이 워크플로가 시작한다.
-- 새 팀을 만들 때 비서를 저절로 넣지 않는다.
-- 팀장으로도 고를 수 있다.
-- 채널에서 부르면 3절의 따로 연 세션으로 답한다.
-- 권한은 늘지 않는다. CLI로 할 수 있는 일은 지금의 기기·워크트리 허용 설정을 따른다.
+- It can be chosen as a ticket assignee and team member. Assigning a ticket does not start work by itself. As with bots now, a workflow starts it.
+- The assistant is not added automatically when a new team is created.
+- It can also be chosen as the lead.
+- When called in a channel, it answers in the separately opened session of section 3.
+- Its rights do not grow. What it can do through the CLI follows the current device and worktree permission settings.
 
-### 5. 화면
+### 5. Screens
 
-- Bot 설정 창을 비서에도 쓴다. 숨길 것은 지우기, 더할 것은 바탕 지시문과 `새 대화로 시작`이다.
-- 비서는 Bots 목록 맨 위와 DM 맨 위에 하나만 보인다. 팀에 넣어도 팀 아래에 다시 보이지 않고, 팀 화면의 구성원에는 보인다.
-- 폰의 비서 전용 갈래(`Who.assistant`)는 첫 대화를 만들 때만 남긴다.
+- The bot settings window is used for the assistant too. Delete is hidden, and the base instructions and `Start a new conversation` are added.
+- The assistant appears only once, at the top of the Bots list and at the top of DMs. When added to a team, it does not appear again under the team, but it does appear among the members on the team screen.
+- The phone's assistant-only branch (`Who.assistant`) remains only for creating the first conversation.
 
-## 나눠서 하는 순서
+## Order of work
 
-| 묶음 | 내용 | 써 볼 것 |
+| Bundle | Content | What to try |
 | --- | --- | --- |
-| B1 | 설정 창, `effort`, `새 대화로 시작`(웹과 폰). #194 | 이름·모델·지시문을 바꿔 새 대화 |
-| B2 | 따로 연 세션(3절), 티켓 담당·팀·팀장·워크플로·채널에서 고르기 | 메인 대화에 일이 섞이지 않는지 |
-| B3 | 비서의 도구 소유(`pitter-bot-tools` 설계 6번에서 미룬 것) | B2를 써 본 뒤 정한다 |
+| B1 | Settings window, `effort`, `Start a new conversation` (web and phone). #194 | Change the name, model and instructions and start a new conversation |
+| B2 | Separately opened sessions (section 3), choosing it as ticket assignee, in teams, as lead, in workflows and in channels | Whether work stays out of the main conversation |
+| B3 | The assistant owning tools (postponed in item 6 of the `pitter-bot-tools` design) | Decided after using B2 |
 
-## 시험할 것
+## To test
 
-- 비서가 맡은 단계와 티켓을 돌려도 메인 대화로 보낸 글이 없고 묶음이 그대로다.
-- 비서 지우기와 메인 대화 닫기를 거절한다.
-- 비서는 Bot 목록에 한 번만 보이고, 고르는 곳에는 나온다.
+- Running a step or ticket assigned to the assistant sends nothing to the main conversation, and its binding stays.
+- Deleting the assistant and closing its main conversation are refused.
+- The assistant appears only once in the bot list, and it appears where bots are chosen.
 
-## 확인받을 것
+## To be confirmed
 
-셋 다 권하는 쪽으로 만들었고, 사용자가 확인했다(2026-12-25).
+All three were built as recommended, and the user confirmed them (2026-12-25).
 
-1. **맡긴 일을 메인 대화와 나누기(3절).** 권하는 쪽이다. 메인 대화가 섞이지 않는 대신, 비서가 맡은 일의 내용을 메인 대화에서 바로 기억하지는 못한다. 물으면 CLI로 그 세션을 찾아 읽는다.
-2. **바탕 지시문은 고칠 수 없게 두기(2절).** 권하는 쪽이다. 고치게 하면 대신 승인하지 않는 규칙까지 지울 수 있다.
-3. **팀장으로 고를 수 있게 하기(4절).** 권하는 쪽이다. 막을 까닭을 찾지 못했다.
+1. **Separating assigned work from the main conversation (section 3).** Recommended. The main conversation stays clean, but it does not directly remember the content of work assigned to the assistant. When asked, the assistant finds and reads that session with the CLI.
+2. **Keeping the base instructions fixed (section 2).** Recommended. If they could be edited, even the rule against approving on the user's behalf could be removed.
+3. **Allowing it to be chosen as the lead (section 4).** Recommended. No reason was found to block it.
 
-## 범위 밖
+## Out of scope
 
-- 비서를 둘 이상 두기.
-- 비서가 여러 기기에서 메인 대화를 갖기.
-- 저장 이름 `krill-assistant-*` 바꾸기. 내부 이름 변경 D와 함께 다룬다.
+- Having two or more assistants.
+- The assistant having main conversations on several devices.
+- Renaming the stored name `krill-assistant-*`. Handled together with stage D of the internal rename.

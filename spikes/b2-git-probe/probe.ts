@@ -1,4 +1,4 @@
-// B2 시험: orca git·files RPC의 실제 응답 모양을 시험 워크트리에서 본다(버리는 시험).
+// B2 test: looks at the real response shapes of orca's git and files RPC in a test worktree (throwaway test).
 import { loadDevHost, prepareDevHome } from '../../packages/orca-client/conformance/dev-hosts.js'
 import { raw } from '../../packages/orca-client/conformance/raw.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from '../../packages/orca-client/conformance/scratch.js'
@@ -9,7 +9,7 @@ const conn = loadDevHost(host)
 const wt = await prepareScratchWorktree(conn)
 const sel = `id:${wt.id}`
 const show = (label: string, v: unknown) => {
-  // 개인 경로는 줄인다.
+  // Shorten personal paths.
   const text = JSON.stringify(v, null, 1).replace(/\/Users\/[^/"]+/g, '~').replace(/C:\\\\Users\\\\[^\\"]+/g, '~')
   console.log(`== ${label}\n${text.slice(0, 1500)}`)
 }
@@ -25,7 +25,7 @@ const call = async (m: string, p: unknown) => {
 }
 try {
   await call('files.readDir', { worktree: sel, relativePath: '' })
-  // 파일 쓰기 RPC는 expectedExecutionHostId가 필요하다. 시험 파일은 터미널 명령으로 만든다.
+  // The file write RPC needs expectedExecutionHostId. The test file is made with a terminal command.
   await call('terminal.create', {
     worktree: sel,
     title: 'probe',

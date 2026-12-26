@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { browserTabId, usePitter, type PitterStore, type Tab } from '../api/store.js'
 import { dragDivider } from '../terminal/divider-drag.js'
 import { locate, replaceNode, type Box, type Divider, type DropEdge } from '../terminal/pane-layout.js'
-import { setDraggedTab, useDraggedTab } from './tab-drag.js'
+import { roomOfDrag, setDraggedTab, useDraggedTab } from './tab-drag.js'
 import { dropZone, isShown, splitGroup, joinGroup, type TabGroups } from './tab-groups.js'
 import './tab-area.css'
 
@@ -156,14 +156,20 @@ function GroupDivider({ d, onStart, onReset }: { d: Divider; onStart(): void; on
 
 /** The body of a group receiving a dragged tab. Places where dropping would do nothing are not marked. */
 function DropArea(p: { store: PitterStore; groups: TabGroups; tab: string; group: string; box: Box }) {
-  const { store, groups, tab, group } = p
+  const { store, groups, group } = p
+  const room = roomOfDrag(p.tab)
+  const opened = store.get().tabs.find((t) => t.kind === 'room' && t.roomId === room)?.id
+  /** The dragged tab. Undefined for a channel that is not open yet. */
+  const tab = room === undefined ? p.tab : opened
   const [zone, setZone] = useState<DropEdge | 'center'>()
   const zoneAt = (e: DragEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     // Keeps a slightly missed press on a tab from splitting the screen (18px, same as Orca).
-    if (groups.of[tab] === group && e.clientY - r.top < 18) return
+    if (tab && groups.of[tab] === group && e.clientY - r.top < 18) return
     const next = dropZone((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
     const ids = store.get().tabs.map((t) => t.id)
+    // An unopened channel opens wherever it drops. Dropping an open one on its own group's center shows it.
+    if (tab === undefined || (room !== undefined && next === 'center')) return next
     const after = next === 'center' ? joinGroup(groups, ids, tab, group) : splitGroup(groups, ids, tab, group, next, '')
     return after === groups ? undefined : next
   }
@@ -183,7 +189,9 @@ function DropArea(p: { store: PitterStore; groups: TabGroups; tab: string; group
         if (!next) return
         e.preventDefault()
         setDraggedTab(undefined)
-        if (next === 'center') store.joinTab(tab, group)
+        if (room !== undefined) store.placeRoom(room, group, next)
+        else if (tab === undefined) return
+        else if (next === 'center') store.joinTab(tab, group)
         else store.splitTab(tab, next, group)
       }}
     >

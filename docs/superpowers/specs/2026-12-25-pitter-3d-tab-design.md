@@ -1,100 +1,100 @@
-# 3D 탭 설계
+# 3D tab design
 
-- 날짜: 2026-12-25
-- 상태: 승인(사용자, 2026-12-25). 장면은 승인 없이 띄우고, 장소 이름과 좌표를 OpenStreetMap 서비스에 보내며, S1부터 S4 순서로 만든다. 나머지 "내 판단"은 써 보며 다시 본다
-- 시제품: [`spikes/city3d`](../../../spikes/city3d/README.md)
-- 관련: [채팅 시각화 설계](2026-12-20-krill-chat-visuals-design.md), [봇이 만든 도구 설계](2026-12-25-pitter-bot-tools-design.md), [모바일 앱 설계](2026-12-23-pitter-mobile-app-design.md)
+- Date: 2026-12-25
+- Status: approved (user, 2026-12-25). Scenes load without approval, place names and coordinates are sent to OpenStreetMap services, and it is built in the order S1 to S4. The remaining "my call" items are looked at again through use
+- Prototype: [`spikes/city3d`](../../../spikes/city3d/README.md)
+- Related: [chat visuals design](2026-12-20-krill-chat-visuals-design.md), [bot-made tools design](2026-12-25-pitter-bot-tools-design.md), [mobile app design](2026-12-23-pitter-mobile-app-design.md)
 
-## 의도
+## Intent
 
-채팅에서 "모현읍을 비 오는 밤으로 만들어 줘"라고 하면 에이전트가 3D 장면을 만들고, 사용자는 Pitter의 탭에서 그 안을 돌아다닌다. "간판을 더 밝게"라고 하면 보던 자리에서 장면이 바뀐다. 만든 장면은 남아 있어 언제든 다시 연다.
+Say "make Mohyeon-eup a rainy night" in a chat, and an agent builds a 3D scene that the user walks around in, inside a Pitter tab. Say "make the signs brighter", and the scene changes while you stay where you are. Scenes are kept, so they can be opened again at any time.
 
-이미 있는 [영상 엔진의 3D 장면](2026-12-25-pitter-video-3d-design.md)은 정해진 카메라로 MP4를 만든다. 3D 탭은 사용자가 그 자리에서 돌아다니는 화면이다. 둘은 서로 대신하지 않는다.
+The existing [3D scenes of the video engine](2026-12-25-pitter-video-3d-design.md) make an MP4 with a fixed camera. The 3D tab is a screen the user moves around in live. Neither replaces the other.
 
-## 목표와 비목표
+## Goals and non-goals
 
-**목표**
+**Goals**
 
-- 한 문장으로 실제 동네의 장면을 만들고, 이어지는 말로 고친다.
-- 에이전트가 결과를 눈으로 확인하고 고친 뒤 끝낸다.
-- 에이전트가 쓴 코드가 Pitter의 화면, 로그인, 파일, 네트워크에 닿지 못한다.
-- 맥과 폰에서 같은 장면을 연다.
+- Build a scene of a real neighborhood from one sentence and refine it in follow-up messages.
+- The agent checks the result by eye and fixes it before finishing.
+- Code written by an agent cannot reach Pitter's screens, sign-ins, files or network.
+- The same scene opens on the Mac and the phone.
 
-**비목표**
+**Non-goals**
 
-- 자체 3D 엔진, Unity나 Unreal 연결
-- 마우스로 물체를 놓고 옮기는 편집기
-- 여러 사람이 함께 들어가는 장면, 물리 시뮬레이션
-- 실제 건물의 외벽 재현(지도에 없는 자료다)
+- Our own 3D engine, or connecting Unity or Unreal
+- An editor for placing and moving objects with the mouse
+- Scenes several people enter together, physics simulation
+- Reproducing the facades of real buildings (the map does not have that data)
 
-## 확인한 사실
+## Confirmed facts
 
-- 시제품은 판교역 반경 650m(건물 258동)를 Three.js로 그린다. M3 Pro의 Pitter 브라우저에서 1920×1200으로 60~62fps였다.
-- 같은 시제품을 `sandbox="allow-scripts"` 틀에 넣고 네트워크를 막은 상태에서도 60fps로 돌았다(Chrome, 1440×900). 부모가 모듈 21개(압축 전 2.3MB)와 지도 자료를 메시지로 넘기고, 틀이 blob 주소로 실행했다.
-- 그 틀에서 쿠키, 부모 화면, `localStorage` 읽기는 `SecurityError`로, `fetch`는 CSP로 막혔다.
-- 틀이 다른 주소로 가는 것은 이미 막혀 있다. 데스크톱은 `will-frame-navigate`, 웹 화면은 `frame-src 'none'`이다.
-- 채팅 그림은 HTML 하나, 512KB까지라 이 크기의 장면을 담지 못한다.
-- Pitter의 단축키는 화면의 `keydown`으로 받는다. 틀에 포커스가 있으면 전달되지 않는다.
-- 네이티브 폰 앱(`apps/mobile`)에는 `react-native-webview`가 있다. 답 안의 그림을 그것으로 보인다.
-- Pitter 브라우저의 페이지는 Pitter 서버의 포트에 요청하지 못한다(`isAllowedRequest`).
-- 워크트리 파일 API는 글 파일만 다룬다. 봇 도구의 저장 한도는 32개, 256KB다.
+- The prototype draws a 650m radius around Pangyo Station (258 buildings) with Three.js. It ran at 60–62fps at 1920×1200 in the Pitter browser on an M3 Pro.
+- The same prototype also ran at 60fps inside a `sandbox="allow-scripts"` frame with the network blocked (Chrome, 1440×900). The parent passed 21 modules (2.3MB before compression) and the map data as messages, and the frame ran them from blob addresses.
+- In that frame, reading cookies, the parent screen and `localStorage` was blocked with `SecurityError`, and `fetch` by CSP.
+- Navigating the frame to another address is already blocked: `will-frame-navigate` on the desktop and `frame-src 'none'` on the web screens.
+- A chat visual is a single HTML file of up to 512KB, so it cannot hold a scene of this size.
+- Pitter's shortcuts are received through the screen's `keydown`. They do not arrive while a frame has focus.
+- The native phone app (`apps/mobile`) has `react-native-webview`. It shows visuals in answers with it.
+- Pages in the Pitter browser cannot send requests to the Pitter server's ports (`isAllowedRequest`).
+- The worktree file API handles only text files. The storage limit for bot tools is 32 files and 256KB.
 
-## 접근 방식
+## Approach
 
-| 방법 | 장점 | 단점 | 판단 |
+| Method | Pros | Cons | Verdict |
 | --- | --- | --- | --- |
-| A. 에이전트는 설정만 쓴다(장소, 시각, 날씨) | 안전하고 결과가 고르다 | Pitter가 미리 만든 것만 된다 | 단독으로는 부족 |
-| B. 에이전트가 3D 코드를 전부 쓴다 | 무엇이든 만든다 | 매번 처음부터 만들어 느리고 품질이 들쭉날쭉하다 | 단독으로는 부족 |
-| **C. 설정으로 시작하고 필요할 때 코드를 더한다** | 동네는 몇 줄로 나오고, 특별한 것도 만든다 | 함께 주는 부품을 관리해야 한다 | **추천** |
+| A. Agents write only settings (place, time, weather) | Safe, with even results | Only what Pitter prepared in advance is possible | Not enough alone |
+| B. Agents write all of the 3D code | Can make anything | Starts from nothing each time, so it is slow and quality varies | Not enough alone |
+| **C. Start with settings and add code when needed** | A neighborhood takes a few lines, and special things are possible too | The shared parts have to be maintained | **Recommended** |
 
-C에서는 Three.js와 시제품의 동네 부품을 묶은 **장면 키트**를 Pitter가 제공한다. 설정만 쓴 장면과 코드를 쓴 장면은 같은 틀에서 돈다.
+In C, Pitter provides a **scene kit** that bundles Three.js and the prototype's neighborhood parts. Scenes with only settings and scenes with code run in the same frame.
 
-## 쓰는 모습
+## How it looks in use
 
 ```text
-나        모현읍을 비 오는 밤으로 만들어 줘
-에이전트   (장소를 찾아 지도를 받고, 장면을 올리고, 찍어서 확인한다)
-          만들었습니다. 3D 탭에 열어 두었습니다.
+Me        Make Mohyeon-eup a rainy night
+Agent     (finds the place, gets the map, uploads the scene, captures it to check)
+          Done. It is open in a 3D tab.
 ```
 
 ```text
-┌ 채팅 ┬ 모현읍, 비 오는 밤 ✕ ┬ + ────────────────────────────┐
+┌ chat ┬ Mohyeon-eup, rainy night ✕ ┬ + ────────────────────────┐
 │                                                               │
-│                         (3D 화면)                              │
+│                         (3D view)                              │
 │                                                               │
 ├───────────────────────────────────────────────────────────────┤
-│ [처음 위치] [크게 보기] [장면 찍기] [판 3 ▾]        60fps  출처 │
+│ [Starting point] [Expand] [Capture scene] [Version 3 ▾]  60fps  Credits │
 └───────────────────────────────────────────────────────────────┘
 ```
 
-- 처음 올린 장면은 탭으로 열되, 보던 탭을 바꾸지 않는다. 탭에 새 장면 표시를 한다(내 판단).
-- 새 판이 올라오면 카메라 위치를 지키며 바꾼다. 새 판이 실패하면 보던 판을 그대로 두고 이유를 보인다.
-- **장면 찍기**는 지금 화면을 채팅 작성창에 붙인다. "여기 이 건물"을 말로 설명하지 않아도 된다.
-- 새 탭 메뉴의 **3D 장면**에서 지난 장면을 열고, 이름을 바꾸고, 지운다.
-- 출처는 항상 보인다. 지도 자료의 이용 조건이 요구한다.
-- `Esc`를 누르면 조작이 Pitter로 돌아오고 단축키가 다시 듣는다. 3D 화면을 누르면 다시 장면을 조작한다.
+- A scene uploaded for the first time opens as a tab but does not change the tab in view. The tab gets a new scene mark (my call).
+- When a new version arrives, it switches while keeping the camera position. If the new version fails, the current one stays and the reason is shown.
+- **Capture scene** attaches the current view to the chat composer. You do not have to describe "this building here" in words.
+- **3D scenes** in the new tab menu opens past scenes, renames them and deletes them.
+- Credits are always visible. The terms of use of the map data require it.
+- Pressing `Esc` returns control to Pitter, and shortcuts work again. Pressing the 3D view controls the scene again.
 
-| 상황 | 보이는 글 |
+| Situation | Text shown |
 | --- | --- |
-| 장면 코드에 오류 | 장면을 실행하지 못했습니다. 오류 한 줄과 `[다시 열기]`. `[에이전트에게 보내기]`는 S2에서 더한다 |
-| 15초 안에 첫 화면이 없음 | 장면이 응답하지 않습니다. `[다시 열기]` |
-| 3D를 쓸 수 없는 기기 | 이 기기에서는 3D를 열 수 없습니다. |
-| 지도에 건물이 거의 없음 | 이 동네는 지도에 건물 자료가 적습니다(12동). |
+| Error in the scene code | The scene could not run. One line of the error and `[Reopen]`. `[Send to agent]` is added in S2 |
+| No first frame within 15 seconds | The scene is not responding. `[Reopen]` |
+| A device that cannot use 3D | 3D cannot be opened on this device. |
+| Almost no buildings on the map | The map has little building data for this neighborhood (12 buildings). |
 
-## 장면 폴더
+## Scene folder
 
 ```text
 mohyeon-rain/
-  scene.json     필수
-  main.js        코드를 쓸 때만
-  assets/        그림과 3D 모형(선택)
+  scene.json     required
+  main.js        only when using code
+  assets/        images and 3D models (optional)
 ```
 
 ```json
 {
   "kit": 1,
   "name": "mohyeon-rain",
-  "title": "모현읍, 비 오는 밤",
+  "title": "Mohyeon-eup, rainy night",
   "place": { "id": "pl_8f2c", "start": [120, -40] },
   "time": "night",
   "weather": "rain",
@@ -103,7 +103,7 @@ mohyeon-rain/
 }
 ```
 
-`main.js`는 키트가 만든 장면을 받아 더하거나 바꾼다.
+`main.js` receives the scene made by the kit and adds to it or changes it.
 
 ```js
 export default ({ THREE, scene, city, onFrame }) => {
@@ -113,107 +113,107 @@ export default ({ THREE, scene, city, onFrame }) => {
 }
 ```
 
-- `name`은 소문자, 숫자, `-`로 40자까지다. 같은 이름으로 올리면 그 장면의 새 판이 된다.
-- `place`를 빼면 빈 장면에서 시작한다. 제품 모형이나 데이터 시각화에 쓴다.
-- 파일은 64개, 합쳐 20MB까지다. `json`, `js`, `png`, `jpg`, `webp`, `glb`만 받는다. 폴더 밖 경로와 심볼릭 링크는 거절한다(내 판단).
-- `kit`은 키트의 큰 판 번호다. 호환되지 않게 바꿀 때 번호를 올리고, 앞 번호의 키트도 앱에 남겨 옛 장면을 연다.
-- 다른 곳에서 가져온 모형은 `scene.json`의 `credits`에 출처와 이용 조건을 적는다. 탭의 출처에 함께 보인다.
+- `name` is lowercase letters, digits and `-`, up to 40 characters. Uploading under the same name makes a new version of that scene.
+- Without `place`, it starts from an empty scene. Use this for product models or data visualization.
+- Up to 64 files, 20MB in total. Only `json`, `js`, `png`, `jpg`, `webp` and `glb` are accepted. Paths outside the folder and symbolic links are refused (my call).
+- `kit` is the major version of the kit. It goes up on incompatible changes, and the previous version of the kit also stays in the app to open old scenes.
+- For models taken from elsewhere, write the source and terms of use in `credits` in `scene.json`. They appear with the tab's credits.
 
-## 명령
+## Commands
 
-| 명령 | 하는 일 |
+| Command | What it does |
 | --- | --- |
-| `pitter scene place "모현읍"` | 장소를 찾는다. 후보가 여럿이면 목록을 준다 |
-| `pitter scene place --at 37.33,127.24 --radius 600` | 그 둘레의 지도를 받아 장소 ID를 준다 |
-| `pitter scene save <폴더>` | 새 장면이나 새 판을 올린다 |
-| `pitter scene shot <장면> [--view 이름\|x,y,z,방향]` | 화면을 PNG로 찍고 오류와 프레임 시간을 준다 |
-| `pitter scene pull <장면> [--to 폴더]` | 가장 최근 판의 파일을 받는다 |
-| `pitter scene list` | 장면 목록 |
+| `pitter scene place "모현읍"` | Finds a place (here Mohyeon-eup). If there are several candidates, returns a list |
+| `pitter scene place --at 37.33,127.24 --radius 600` | Gets the map around that point and returns a place ID |
+| `pitter scene save <folder>` | Uploads a new scene or a new version |
+| `pitter scene shot <scene> [--view name\|x,y,z,heading]` | Captures the view as PNG and returns errors and frame time |
+| `pitter scene pull <scene> [--to folder]` | Downloads the files of the latest version |
+| `pitter scene list` | Scene list |
 
-- `save`는 봇 도구와 달리 승인을 받지 않는다. 도구는 사용자의 컴퓨터에서 실행되지만, 장면은 격리된 틀에서만 돈다(내 판단).
-- 지우기는 화면에서 사용자만 한다.
-- `pitter-3d` 스킬을 더한다. 만드는 순서, 키트 사용법, 올린 뒤 반드시 `shot`으로 확인하고 고치라는 지침을 담는다.
+- Unlike bot tools, `save` needs no approval. Tools run on the user's computer, but scenes run only in an isolated frame (my call).
+- Only the user deletes, on screen.
+- A `pitter-3d` skill is added. It covers the order of work, how to use the kit, and the instruction to always check with `shot` after uploading and fix problems.
 
-## 구성
+## Structure
 
 ```text
-에이전트 ─ pitter scene ─► 서버: 장면 저장 · 장소와 지도 ─► 지도 서비스
+agent ─ pitter scene ─► server: scene storage · places and maps ─► map services
                               │
                               ▼
-        3D 탭(부모): 장면 파일 · 지도 · 키트를 읽는다
-                              │ 메시지로 넘긴다
+        3D tab (parent): reads scene files · map · kit
+                              │ passes them as messages
                               ▼
-        격리된 틀: 키트 + main.js 실행. 네트워크 없음
+        isolated frame: runs kit + main.js. No network
 ```
 
-| 위치 | 맡는 일 |
+| Location | Responsibility |
 | --- | --- |
-| `packages/scene`(새로 만듦) | 장면 키트. Three.js, 동네 부품, 조작, 부모와 주고받는 메시지. 시제품을 옮겨 TypeScript로 쓴다 |
-| `packages/protocol` | `scene.json`, 장면, 판, 장소, 명령의 타입과 검사 |
-| `packages/server` | 장면과 판 저장, 장소 찾기, 지도 받기와 보관 |
-| `packages/cli` | `pitter scene` 명령과 `pitter-3d` 스킬 |
-| `apps/web` | `SceneTab`과 `ScenePane`, 장면 목록 |
-| `apps/desktop` | 키트를 앱에 싣는다 |
+| `packages/scene` (new) | Scene kit. Three.js, neighborhood parts, controls, messages exchanged with the parent. The prototype is ported to TypeScript |
+| `packages/protocol` | Types and checks for `scene.json`, scenes, versions, places and commands |
+| `packages/server` | Storing scenes and versions, finding places, fetching and keeping maps |
+| `packages/cli` | The `pitter scene` command and the `pitter-3d` skill |
+| `apps/web` | `SceneTab` and `ScenePane`, the scene list |
+| `apps/desktop` | Ships the kit in the app |
 
-- 장면과 판의 정보는 `pitter.db`에, 파일은 데이터 폴더의 `scenes/`에 둔다. 워크트리를 지워도 장면은 남는다. 판은 장면마다 10개까지 남긴다(내 판단).
-- 키트는 3D 탭을 처음 열 때만 읽는다. 앱을 켜는 속도에 영향을 주지 않는다.
-- 다른 기기의 에이전트가 올리는 것은 S2에서 연다. S1의 명령은 `pitter video`처럼 Pitter 앱이 있는 컴퓨터에서만 된다. 장면은 Pitter가 도는 컴퓨터에 저장되고 그리는 일은 보는 기기가 한다.
+- Information about scenes and versions is in `pitter.db`, and files are in `scenes/` in the data folder. Scenes remain when a worktree is deleted. Up to 10 versions are kept per scene (my call).
+- The kit is read only when a 3D tab first opens. It does not affect how fast the app starts.
+- Uploads by agents on other devices open in S2. The S1 commands work only on the computer with the Pitter app, like `pitter video`. Scenes are stored on the computer running Pitter, and the viewing device does the drawing.
 
-### 장소와 지도
+### Places and maps
 
-- 건물과 도로는 시제품처럼 OpenStreetMap의 Overpass에서 받는다. 장소 이름은 OpenStreetMap의 Nominatim으로 찾는다. 두 곳에는 장소 이름이나 좌표만 보낸다.
-- 받은 지도는 보관하고 다시 쓴다. 같은 요청을 되풀이하지 않고, 요청은 한 번에 하나씩 보낸다.
-- 반경은 1.2km까지다(내 판단). 더 넓은 동네는 성능을 본 뒤 정한다.
-- 높이가 없는 건물 수를 결과에 적는다. 에이전트는 추정한 높이를 사실처럼 말하지 않는다.
+- Buildings and roads come from OpenStreetMap's Overpass, as in the prototype. Place names are looked up with OpenStreetMap's Nominatim. Only place names or coordinates are sent to these two.
+- Fetched maps are kept and reused. The same request is not repeated, and requests are sent one at a time.
+- The radius is at most 1.2km (my call). Larger areas are decided after looking at performance.
+- The result states the number of buildings without a height. The agent does not present estimated heights as fact.
 
-## 안전
+## Safety
 
-에이전트가 속아서 나쁜 코드를 쓸 수 있다고 보고 막는다.
+The design assumes an agent may be tricked into writing bad code, and blocks it.
 
-- 틀에는 `sandbox="allow-scripts"`만 준다. `allow-same-origin`은 넣지 않는다.
-- 틀의 CSP는 외부 주소를 하나도 열지 않는다. 채팅 그림이 허용하는 주소 여섯 곳도 뺀다. 필요한 것은 부모가 모두 넘긴다.
-- 부모는 정한 모양의 메시지(준비됨, 오류, 프레임 시간, 카메라 위치, 찍은 화면)만 받고, 보낸 틀과 그 틀의 표시를 확인한다. 글자는 화면에 글로만 보인다.
-- `shot`은 브라우저 공간을 잠깐 열어 찍는다. 서버가 찍는 동안만 이 컴퓨터의 임시 포트로 장면 문서를 한 번 내주고, 응답의 CSP에 `sandbox allow-scripts`를 넣어 탭과 똑같이 가둔다. 장면 코드를 Node나 Pitter 화면에서 실행하지 않는다.
-- 장면에는 채팅 내용, 파일, 기기 이름을 넘기지 않는다.
+- The frame gets only `sandbox="allow-scripts"`. `allow-same-origin` is not added.
+- The frame's CSP opens no external address at all. The six addresses allowed for chat visuals are also removed. The parent passes everything that is needed.
+- The parent accepts only messages of fixed shapes (ready, error, frame time, camera position, captured view) and checks the sending frame and its mark. Text is shown on screen only as text.
+- `shot` briefly opens a browser space to capture. Only while capturing, the server hands out the scene document once on a temporary port on this computer and puts `sandbox allow-scripts` in the CSP of the response, so it is confined exactly as in the tab. Scene code is not run in Node or on Pitter's screens.
+- Chat content, files and device names are not passed to scenes.
 
-남는 위험: 무거운 장면은 GPU를 많이 쓸 수 있다. 아래 제한으로 줄이고, 멈춘 틀은 탭을 닫아 없앤다. 무한 반복하는 장면은 Pitter 창을 멈추지 않았다(S1, Electron 45 맥 앱에서 확인). 15초 뒤 틀을 내리고 보던 판을 그대로 둔다.
+Remaining risk: a heavy scene can use a lot of GPU. The limits below reduce this, and a frozen frame is removed by closing its tab. A scene with an endless loop did not freeze the Pitter window (confirmed in S1 in the Mac app on Electron 45). After 15 seconds the frame is unloaded and the current version stays.
 
-## 성능
+## Performance
 
-- 보이지 않는 탭은 그리기를 멈춘다. 5분이 지나면 틀을 내리고 카메라 위치만 기억한다(내 판단).
-- 40fps 아래가 이어지면 해상도를 낮춘다. 시제품의 방식이다.
-- 배터리로 쓸 때는 30fps로 제한한다(내 판단).
+- Tabs that are not visible stop drawing. After 5 minutes the frame is unloaded and only the camera position is remembered (my call).
+- If it stays below 40fps, the resolution is lowered. This is how the prototype does it.
+- On battery it is limited to 30fps (my call).
 
-## 폰
+## Phone
 
-폰 앱의 WebView에서 같은 키트를 돌린다. 화면을 영상으로 보내는 방식은 쓰지 않는다. 화면 단추와 끌기로 조작하고 가벼운 품질로 시작한다.
+The same kit runs in the phone app's WebView. Sending the view as video is not used. It is controlled with on-screen buttons and dragging, and starts at a light quality.
 
-실제 폰에서의 속도는 아직 재지 않았다. S3의 첫 작업에서 재고, 30fps가 안 되면 건물 거리와 반사를 줄인다. 그래도 안 되면 맥에서 그려 보내는 방식을 다시 검토한다.
+Speed on a real phone has not been measured yet. The first task of S3 measures it, and if it does not reach 30fps, building distance and reflections are reduced. If that is still not enough, drawing on the Mac and sending the result is considered again.
 
-## 단계
+## Stages
 
-각 단계가 끝나면 설치본에서 써 보고 다음으로 간다.
+After each stage, use it in the installed app before moving on.
 
-| 단계 | 내용 | 끝난 기준 |
+| Stage | Content | Done when |
 | --- | --- | --- |
-| **S1 장면과 탭** | 키트, 저장과 판, `save`·`shot`·`pull`·`list`, 3D 탭, 격리, 판교 장면 | 에이전트가 판교 장면을 고쳐 올리면 탭에서 자리를 지키며 바뀐다 |
-| **S2 아무 동네나** | `place`, 시각(낮·노을·밤), 날씨(맑음·눈·비), 스킬, 장면 찍기 | "모현읍을 비 오는 밤으로" 한 문장으로 탭에 뜬다 |
-| **S3 폰** | WebView, 터치 조작, 가벼운 품질 | 실제 폰에서 같은 장면을 돌아다닌다 |
-| **S4 영상** | 카메라 길을 정해 MP4로 저장하고 영상 엔진의 회차에 넣는다 | 따로 설계한다 |
+| **S1 Scenes and tab** | Kit, storage and versions, `save`, `shot`, `pull`, `list`, 3D tab, isolation, Pangyo scene | When an agent edits and uploads the Pangyo scene, the tab changes while you stay in place |
+| **S2 Any neighborhood** | `place`, time (day, sunset, night), weather (clear, snow, rain), skill, scene capture | One sentence, "Mohyeon-eup as a rainy night", makes it appear in a tab |
+| **S3 Phone** | WebView, touch controls, light quality | The same scene can be walked around on a real phone |
+| **S4 Video** | Set a camera path, save as MP4 and put it in a video engine episode | Designed separately |
 
-언덕, 고가와 신호를 지키는 차는 S2를 써 본 뒤 우선순위를 정한다.
+The priority of hills, overpasses and cars that obey signals is decided after using S2.
 
-## 시험
+## Tests
 
-- 격리: 쿠키, 부모 화면, 저장소, 네트워크, 다른 주소로 이동을 시도하는 장면이 모두 막힌다.
-- 저장: 한도 초과, 폴더 밖 경로, 심볼릭 링크, 허용하지 않은 파일을 거절한다. 실패한 저장이 앞 판을 바꾸지 않는다.
-- 탭: 오류가 난 새 판에서 보던 판이 남는다. 숨은 탭은 그리지 않는다. `Esc` 뒤에 단축키가 듣는다.
-- 지도: 저장해 둔 응답으로 시험한다. 시험이 지도 서비스를 부르지 않는다.
-- 성능: 판교 장면을 M3 Pro에서 1920×1200으로 돌려 55fps 이상이다.
+- Isolation: scenes that try to reach cookies, the parent screen, storage, the network or another address are all blocked.
+- Storage: exceeding limits, paths outside the folder, symbolic links and disallowed files are refused. A failed save does not change the previous version.
+- Tab: when a new version has an error, the current version stays. Hidden tabs do not draw. Shortcuts work after `Esc`.
+- Map: tested with stored responses. Tests do not call the map services.
+- Performance: the Pangyo scene runs at 55fps or more at 1920×1200 on an M3 Pro.
 
-## 구현 전에 확인할 것
+## To check before implementing
 
-1. 키트를 묶었을 때의 크기.
-2. 숨은 페이지에서 찍은 화면이 탭과 같은지.
-3. Nominatim과 Overpass의 이용 조건에 맞는 요청 방식.
-4. 진행 중인 화면 작업과 `App.tsx`, `store.ts`가 겹친다. 별도 워크트리에서 만들고 앞선 변경이 병합된 뒤 맞춘다.
+1. The size of the bundled kit.
+2. Whether a capture from a hidden page matches the tab.
+3. How to send requests within the terms of use of Nominatim and Overpass.
+4. It overlaps with screen work in progress in `App.tsx` and `store.ts`. Build in a separate worktree and bring it in line after the earlier changes are merged.

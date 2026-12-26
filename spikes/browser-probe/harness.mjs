@@ -1,4 +1,4 @@
-// 0단계 시험 공용 코드(버리는 코드). 임시 데이터 폴더에서만 돈다.
+// Shared code for the stage 0 tests (throwaway code). Runs only in a temporary data folder.
 import { app, BrowserWindow, WebContentsView } from 'electron'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export function withTimeout(promise, ms, label) {
   let timer
   const limit = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${label}: ${ms}ms 안에 끝나지 않음`)), ms)
+    timer = setTimeout(() => reject(new Error(`${label}: did not finish within ${ms}ms`)), ms)
   })
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer))
 }
@@ -30,15 +30,15 @@ export function check(name, ok, info = '') {
 }
 export const info = (name, value) => console.log(`INFO ${name} ${value}`)
 
-/** 이름과 위치를 확인하고 이 시험의 임시 폴더만 지운다. */
+/** Checks the name and location and deletes only this test's temporary folder. */
 function removeProbeDir(dir) {
   const ok = dirname(realpathSync(dir)) === realpathSync(tmpdir()) && basename(dir).startsWith('krill-browser-probe-')
-  console.log(`정리 대상 ${dir}`)
-  if (!ok) throw new Error(`시험 폴더가 아니어서 지우지 않음: ${dir}`)
+  console.log(`To clean up: ${dir}`)
+  if (!ok) throw new Error(`Not deleted because it is not a test folder: ${dir}`)
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
 }
 
-/** 시험을 감싼다. ESM 최상위에서 ready를 기다리면 멈추므로 콜백으로 받는다. */
+/** Wraps a test. Waiting for ready at the ESM top level hangs, so it takes a callback. */
 export function runProbe(main, { accessory = true } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'krill-browser-probe-'))
   app.setName('krill-browser-probe')
@@ -50,14 +50,14 @@ export function runProbe(main, { accessory = true } = {}) {
     try {
       await main({ dataDir })
     } catch (e) {
-      check('시험 실행', false, e.stack)
+      check('test run', false, e.stack)
     }
     for (const w of BrowserWindow.getAllWindows()) w.destroy()
     app.exit(failed ? 1 : 0)
   })
 }
 
-/** 페이지 하나. host는 붙일 곳이다. */
+/** One page. host is where it is attached. */
 export async function openPage({ partition, host, url }) {
   const view = new WebContentsView({
     webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
@@ -76,8 +76,8 @@ export async function openPage({ partition, host, url }) {
   const wc = view.webContents
   await wc.loadURL(url)
   wc.debugger.attach('1.3')
-  // 첫 화면을 그리기 전의 입력은 버려진다. 캡처로 한 번 그리게 한다.
-  await withTimeout(wc.debugger.sendCommand('Page.captureScreenshot', { format: 'jpeg' }), 5000, '첫 화면')
+  // Input before the first paint is dropped. A capture makes it paint once.
+  await withTimeout(wc.debugger.sendCommand('Page.captureScreenshot', { format: 'jpeg' }), 5000, 'first paint')
   return {
     view,
     win,

@@ -1,247 +1,247 @@
-# UI 검사 엔진 설계 (U1)
+# UI check engine design (U1)
 
-- 날짜: 2026-12-26
-- 상태: 승인(사용자, 2026-12-26). 규칙 일곱 개와 등급, 첫 검사 대상(Pitter 웹의 가짜 API 화면)을 승인받았다. "내 판단"은 써 보며 다시 본다
-- 계획: [UI 검사 엔진 U1 구현 계획](../plans/2026-12-26-pitter-design-check.md)
-- 근거: OmD(oh-my-design-cli) 2.0.6의 코드와 규칙, `origin/main`의 `cb2a4bfd`
-- 관련: [브라우저 설계](2026-12-19-krill-browser-design.md), [3D 탭 설계](2026-12-25-pitter-3d-tab-design.md), [업무 처리 방식 설계](2026-12-25-pitter-work-methods-design.md)
+- Date: 2026-12-26
+- Status: approved (user, 2026-12-26). The seven rules and their levels, and the first target (the fake API screens of Pitter web), were approved. "My calls" are looked at again through use
+- Plan: [UI check engine U1 implementation plan](../plans/2026-12-26-pitter-design-check.md)
+- Basis: code and rules of OmD (oh-my-design-cli) 2.0.6, `cb2a4bfd` on `origin/main`
+- Related: [browser design](2026-12-19-krill-browser-design.md), [3D tab design](2026-12-25-pitter-3d-tab-design.md), [work methods design](2026-12-25-pitter-work-methods-design.md)
 
-## 의도
+## Intent
 
-에이전트가 화면을 만들거나 고친 뒤 `pitter design check <주소>`를 실행하면, Pitter가 그 화면을 실제로 열어 재고 고칠 곳을 알려 준다. 에이전트는 고친 뒤 같은 조건으로 다시 재서 무엇이 해결됐는지 확인한다.
+After an agent makes or changes a screen, it runs `pitter design check <address>`, and Pitter actually opens the screen, measures it and says what to fix. After fixing, the agent measures again under the same conditions and confirms what was resolved.
 
-지금은 에이전트가 화면 사진을 보고 "괜찮아 보인다"고 판단한다. 대비가 모자라거나 폰 폭에서 글자가 잘리는 문제는 사진만으로 놓치기 쉽다.
+Today an agent looks at a screenshot and judges that it "looks fine". Low contrast or text cut off at phone width is easy to miss from a picture alone.
 
-## 목표와 비목표
+## Goals and non-goals
 
-**목표**
+**Goals**
 
-- 실행 중인 웹 화면을 넓은 폭과 폰 폭에서 재고, 문제마다 위치와 잰 값을 준다.
-- 같은 원인은 하나로 묶는다.
-- 고치기 전과 비교해 해결된 것, 남은 것, 새로 생긴 것을 나눠 보인다.
-- 재지 못한 것을 통과로 세지 않는다.
+- Measure a running web screen at a wide width and at phone width, and give the location and measured value for each problem.
+- Group problems with the same cause into one.
+- Compare with the state before the fix and show separately what is fixed, what is left and what is new.
+- Do not count what could not be measured as a pass.
 
-**비목표**
+**Non-goals**
 
-- 점수 매기기, "AI가 만든 것 같다"는 판정, 취향 평가
-- 화면을 자동으로 고치기. 고치는 일은 에이전트가 한다
-- 소스 코드 검사와 문구 검사
-- 네이티브 앱(폰 앱, 데스크톱 앱) 화면
-- Pitter 안의 결과 화면(U2), `DESIGN.md` 편집(U3), 시안 제작(U4)
+- Scoring, verdicts such as "looks AI-made", judging taste
+- Fixing screens automatically. The agent does the fixing
+- Checking source code and wording
+- Native app screens (phone app, desktop app)
+- Result screens inside Pitter (U2), editing `DESIGN.md` (U3), making mockups (U4)
 
-## 확인한 사실
+## Confirmed facts
 
 ### OmD
 
-- 렌더 검사(`check render`, `check contrast`, `check landing`)는 `file://`로 HTML 파일만 연다. 실행 중인 앱의 주소를 받지 않는다. `check restraint`는 주소를 받지만, 밀도가 기능인 앱 화면은 대상이 아니라고 스스로 적고 있다.
-- 화면 디테일 규칙 `omd-feel`은 17축 113개이고 규칙마다 근거 등급이 있다. 이를 검사하는 전용 스크립트는 없다.
-- 한글 낱말이 줄 끝에서 끊긴 곳은 글자마다 `Range.getClientRects`로 자리를 재서 찾는다.
-- 문구 검사기를 Pitter 웹 코드에 돌리니 563건 가운데 526건이 한 규칙(말투 혼용)이었다. 지적을 묶지 않으면 읽을 수 없다.
-- 코드는 MIT다. 브랜드 자료 530개는 각 회사의 디자인이라고 README에 적혀 있다.
+- The render checks (`check render`, `check contrast`, `check landing`) open only HTML files through `file://`. They do not take the address of a running app. `check restraint` takes an address, but it says itself that app screens where density is the function are not its target.
+- The screen detail rules `omd-feel` are 113 rules on 17 axes, and each has an evidence grade. There is no dedicated script that checks them.
+- Places where a Korean word breaks at the end of a line are found by measuring each character's position with `Range.getClientRects`.
+- Running the wording checker on Pitter's web code gave 563 findings, of which 526 were one rule (mixed speech levels). Without grouping, findings cannot be read.
+- The code is MIT. The README says the 530 brand materials are the designs of each company.
 
 ### Pitter
 
-- 에이전트 공간의 페이지는 1280×800이다. 폰의 원격 화면을 위해 공간의 크기를 바꾸는 길(`BrowserService.resize`)이 이미 있다. 에이전트가 쓰는 명령으로는 열려 있지 않다.
-- 서버가 공간을 잠깐 만들어 페이지를 열고, 읽고, 닫는 본보기가 있다(`scenes/scene-shot.ts`).
-- 에이전트의 `evaluate`는 값을 읽기만 한다. 페이지를 바꾸는 코드는 Chromium이 거절한다. 드라이버는 이와 별도로 페이지와 떨어진 실행 환경에서 자기 코드를 돌린다.
-- 에이전트 공간은 Pitter 자신의 포트로 요청하지 못한다(`isAllowedRequest`). 켜 둔 Pitter를 그대로 검사할 수 없고, 가짜 API로 띄운 개발 서버(`?mock=1`)는 검사할 수 있다.
-- `DESIGN.md`의 색은 데스크톱과 폰이 함께 쓴다(`packages/protocol/src/skins.ts`). 글자와 크기 값은 폰 앱의 단위와 글꼴로 적혀 있다.
-- 데스크톱은 표에 없는 중간 색을 섞어 만든다(`skin-tokens.ts`). `DESIGN.md`에 없는 색이 모두 잘못은 아니다.
-- 브라우저, 영상, 3D 명령은 Pitter 앱이 있는 컴퓨터에서만 된다. 그 스킬은 다른 기기에 보내지 않는다(`cli-bundle.ts`의 `LOCAL_ONLY`).
+- A page in an agent space is 1280×800. There is already a way to change a space's size for the phone's remote screen (`BrowserService.resize`). It is not open as a command for agents.
+- There is a model for the server briefly creating a space, opening a page, reading it and closing it (`scenes/scene-shot.ts`).
+- An agent's `evaluate` only reads values. Chromium refuses code that changes the page. Separately, the driver runs its own code in an execution context isolated from the page.
+- Agent spaces cannot send requests to Pitter's own ports (`isAllowedRequest`). A running Pitter cannot be checked as is, but a dev server started with the fake API (`?mock=1`) can.
+- Colors in `DESIGN.md` are used by both desktop and phone (`packages/protocol/src/skins.ts`). Text and size values are written in the phone app's units and fonts.
+- The desktop mixes intermediate colors that are not in the table (`skin-tokens.ts`). Not every color missing from `DESIGN.md` is a mistake.
+- The browser, video and 3D commands work only on the computer with the Pitter app. Those skills are not sent to other devices (`LOCAL_ONLY` in `cli-bundle.ts`).
 
-## 접근 방식
+## Approach
 
-| 방법 | 장점 | 단점 | 판단 |
+| Method | Pros | Cons | Verdict |
 | --- | --- | --- | --- |
-| A. OmD를 설치하고 `omd check`를 부른다 | 빨리 붙인다 | 실행 중인 앱을 재지 못한다. Playwright와 브라우저가 하나 더 필요하다 | 버림 |
-| B. 규칙을 스킬 글로만 준다 | 코드가 거의 없다 | 에이전트마다 결과가 다르고, 고친 뒤 비교할 값이 없다 | 단독으로는 부족 |
-| **C. Pitter 브라우저로 재고 규칙은 따로 판정한다** | 로그인한 화면과 열린 대화상자도 잰다. U2에서 결과를 화면에 겹쳐 보일 수 있다 | 재는 코드를 새로 쓴다 | **추천** |
+| A. Install OmD and call `omd check` | Quick to attach | Cannot measure a running app. Needs one more Playwright and browser | Dropped |
+| B. Give the rules only as skill text | Almost no code | Results differ by agent, and there are no values to compare after fixing | Not enough alone |
+| **C. Measure with the Pitter browser and judge the rules separately** | Measures signed-in screens and open dialogs too. U2 can overlay results on the screen | The measuring code has to be written | **Recommended** |
 
-OmD에서는 규칙의 기준값, 넘침과 한글 줄바꿈을 찾는 방식, `DESIGN.md` 형식을 가져온다. 브랜드 자료, 스킬 본문, 에이전트 역할, 훅은 가져오지 않는다.
+From OmD, we take the rules' reference values, the way it finds overflow and Korean line breaks, and the `DESIGN.md` format. Brand materials, skill bodies, agent roles and hooks are not taken.
 
-## 쓰는 모습
+## How it looks in use
 
 ```text
 $ pitter design check http://localhost:5173/settings
-오류 2 · 경고 1 · 참고 1 · 판정 못 함 3
-조건: 1440×900, 390×844 · 색 기준: DESIGN.md
+errors 2 · warnings 1 · notes 1 · could not judge 3
+Conditions: 1440×900, 390×844 · colors from: DESIGN.md
 
-오류 contrast  2.90:1  글자 대비가 모자란다. 기준 4.5:1
-  .hint  "기본값을 씁니다"  외 11곳  [1440×900, 390×844]
-오류 overflow  412/390  화면이 옆으로 밀린다. 내용의 폭/창의 폭
+error contrast  2.90:1  Text contrast is too low. Required: 4.5:1
+  .hint  "Uses the default"  and 11 more  [1440×900, 390×844]
+error overflow  412/390  The page scrolls sideways. Content width/window width
   .shortcut-table  [390×844]
-경고 ko-break  사항저/장  낱말 가운데에서 줄이 바뀐다
+warning ko-break  사항저/장  A line breaks in the middle of a word
   button.save  "변경 사항저장"  [390×844]
-참고 token  #6b7280  DESIGN.md에 없는 색
-  .hint  외 11곳  [1440×900, 390×844]
+note token  #6b7280  Color not in DESIGN.md
+  .hint  and 11 more  [1440×900, 390×844]
 
-판정 못 함: 바탕을 알 수 없는 글자 3곳
-결과: /tmp/pitter-design-x1/check.json
+Could not judge: 3 text with unknown background
+Result: /tmp/pitter-design-x1/check.json
 ```
 
-고친 뒤에는 앞의 결과와 비교한다.
+After fixing, it is compared with the earlier result.
 
 ```text
 $ pitter design check http://localhost:5173/settings --against /tmp/pitter-design-x1/check.json
-해결 2 · 남음 2 · 새로 생김 0
+fixed 2 · left 2 · new 0
 ```
 
-## 명령
+## Commands
 
 ```text
-pitter design check <주소> [--size 1440x900,390x844] [--wait-for 대상] [--design 파일]
-                    [--rule 규칙,…] [--against 결과.json] [--out 폴더] [--json]
-pitter design check --space <공간> --page p1 [같은 옵션]
+pitter design check <address> [--size 1440x900,390x844] [--wait-for target] [--design file]
+                    [--rule rule,…] [--against result.json] [--out folder] [--json]
+pitter design check --space <space> --page p1 [same options]
 ```
 
-- `<주소>`를 주면 크기마다 임시 공간을 만들고 끝나면 지운다. 로그인이 없는 상태로 열린다. 로그인 화면처럼 다른 주소로 옮겨 갔으면 결과에 그 주소를 적는다.
-- `--space`는 에이전트가 이미 연 페이지를 그대로 잰다. 로그인한 화면, 열린 대화상자, 오류 상태를 볼 때 쓴다. 자기가 조작 중인 공간만 되고, 스크립트가 실행 중이면 `busy`로 거절한다. 고른 페이지의 크기만 바꾸고, 끝나면 원래대로 돌린다.
-- `--size`는 네 개까지다. 창의 크기만 바꾼다. 폰의 터치나 브라우저 종류를 흉내 내지 않는다.
-- `--wait-for`는 `pitter browser`의 대상 표기를 쓴다. 없으면 페이지를 다 읽고 글꼴이 준비된 뒤 잰다.
-- `--design`이 없으면 부른 폴더에서 저장소 맨 위까지 올라가며 `DESIGN.md`를 찾는다. 없으면 `token`을 건너뛰고 그 사실을 적는다. 파일은 명령이 읽고, 서버에는 뽑아낸 값만 보낸다.
-- 결과 폴더에는 `check.json`과 폭마다 화면 사진 한 장을 둔다. `--out`이 없으면 임시 폴더다.
-- 글 출력은 묶음 20개까지 보이고 나머지는 개수로 적는다. 파일에는 모두 있다.
+- With `<address>`, a temporary space is made for each size and deleted at the end. It opens without a sign-in. If it moved to another address, such as a sign-in screen, the result states that address.
+- `--space` measures the page an agent already has open, as it is. Use it for signed-in screens, open dialogs and error states. It works only on a space the agent itself is controlling, and is refused with `busy` while a script is running. Only the size of the chosen page changes, and it is restored at the end.
+- `--size` takes up to four. It changes only the window size. It does not imitate a phone's touch or browser type.
+- `--wait-for` uses the target notation of `pitter browser`. Without it, measuring starts after the page has loaded and fonts are ready.
+- Without `--design`, it looks for `DESIGN.md` going up from the calling folder to the repository root. If there is none, `token` is skipped and this is stated. The command reads the file and sends only the extracted values to the server.
+- The result folder has `check.json` and one screenshot for each width. Without `--out`, it is a temporary folder.
+- Text output shows up to 20 groups and gives the rest as a count. The file has all of them.
 
-| 종료 코드 | 뜻 |
+| Exit code | Meaning |
 | --- | --- |
-| 0 | 검사를 마쳤고 `오류`가 없다 |
-| 1 | `오류`가 있거나 검사하지 못했다. `--json`의 `done`으로 구분한다 |
-| 2 | 명령을 잘못 썼다 |
-| 3 | 사용자가 그 공간을 조작 중이다 |
+| 0 | The check finished and there is no `error` |
+| 1 | There is an `error`, or it could not check. `done` in `--json` tells them apart |
+| 2 | The command was used wrongly |
+| 3 | The user is controlling that space |
 
-## 규칙
+## Rules
 
-| 규칙 | 재는 것 | 등급 | 기준의 출처 |
+| Rule | What it measures | Level | Source of the criterion |
 | --- | --- | --- | --- |
-| `contrast` | 글자와 바탕의 대비. 4.5:1, 큰 글자(24px 이상, 굵으면 18.66px 이상)는 3:1 | 오류 | WCAG 2.2의 1.4.3 |
-| `overflow` | 문서가 창보다 넓다. 원인으로 보이는 요소를 함께 적는다 | 오류 | OmD 렌더 검사 |
-| `clip` | 글자가 상자에서 잘렸는데 말줄임표도 스크롤도 없다 | 경고 | OmD 렌더 검사 |
-| `target` | 누르는 자리가 24×24px보다 작고 둘레 간격도 모자라다 | 오류 | WCAG 2.2의 2.5.8 |
-| `focus` | Tab으로 간 요소의 겉모습이 포커스 전과 같다 | 경고 | WCAG 2.2의 2.4.7 |
-| `ko-break` | 한글 낱말 가운데에서 줄이 바뀐다. 제목, 단추, 이름표만 경고이고 본문은 참고다 | 경고·참고 | OmD 한글 검사 |
-| `token` | `DESIGN.md`에 없는 색 | 참고 | 프로젝트의 `DESIGN.md` |
+| `contrast` | Contrast between text and background. 4.5:1, or 3:1 for large text (24px or more, or 18.66px or more if bold) | Error | WCAG 2.2, 1.4.3 |
+| `overflow` | The document is wider than the window. The element that seems to be the cause is given too | Error | OmD render check |
+| `clip` | Text is cut off in its box with neither an ellipsis nor scrolling | Warning | OmD render check |
+| `target` | The area to press is smaller than 24×24px and the spacing around it is not enough either | Error | WCAG 2.2, 2.5.8 |
+| `focus` | An element reached with Tab looks the same as before focus | Warning | WCAG 2.2, 2.4.7 |
+| `ko-break` | A line breaks in the middle of a Korean word. Only headings, buttons and labels are warnings; body text is a note | Warning, note | OmD Korean check |
+| `token` | A color not in `DESIGN.md` | Note | The project's `DESIGN.md` |
 
-- **오류는 공개된 기준을 어겼거나 화면이 깨진 것만** 쓴다. 관례와 취향은 오류로 올리지 않는다.
-- `contrast`는 꺼진 단추와 로고처럼 기준이 예외로 두는 것을 뺀다. 로고는 기계가 알 수 없어 `data-design-ignore="contrast"`로 표시한다. 이 표시가 숨긴 개수는 결과에 적는다.
-- `contrast`는 바탕이 단색(반투명 포함)일 때만 판정한다. 그림, 그라데이션, 흐림 효과 위의 글자는 "판정 못 함"이다.
-- `target`은 문장 속 링크를 뺀다. 간격 예외도 기준대로 계산한다.
-- `focus`는 테두리, 외곽선, 그림자, 바탕, 글자색을 견준다. 글을 적는 칸은 커서가 포커스를 알리므로 지적하지 않는다. 40번까지 누르고, 넘으면 다 보지 못했다고 적는다.
-- `token`은 색을 정확한 값으로 견준다. 반투명 색과 `inherit`으로 받은 값은 한 번만 센다. 글자 크기와 모서리는 U1에서 보지 않는다.
+- **Errors are used only for breaking a published standard or a broken screen.** Convention and taste are not raised to errors.
+- `contrast` leaves out what the standard exempts, such as disabled buttons and logos. A machine cannot recognize a logo, so it is marked with `data-design-ignore="contrast"`. The number hidden by this mark is given in the result.
+- `contrast` judges only when the background is a solid color (including translucent). Text over images, gradients or blur effects is "could not judge".
+- `target` leaves out links inside sentences. The spacing exception is also computed as in the standard.
+- `focus` compares border, outline, shadow, background and text color. Text fields are not reported, because the cursor shows focus. It presses up to 40 times, and beyond that states that not everything was seen.
+- `token` compares colors by exact value. Translucent colors and values received through `inherit` are counted only once. Font sizes and corners are not checked in U1.
 
-### 묶는 방법
+### How problems are grouped
 
-규칙, 잰 값, 클래스 모양이 같은 요소를 한 묶음으로 만든다. 묶음에는 대표 요소 하나의 선택자, 앞 글자 40자, 자리, 잰 값과 개수가 있다. 폭이 달라도 같은 묶음이면 한 줄에 폭만 덧붙인다.
+Elements with the same rule, measured value and class shape form one group. A group has the selector of one representative element, the first 40 characters, the position, the measured value and the count. If the widths differ but the group is the same, only the width is added to one line.
 
-### 비교하는 방법
+### How results are compared
 
-`--against`는 규칙이 같고 묶인 요소가 하나라도 겹치면 같은 문제로 본다. 일부만 고친 묶음은 "남음"이고 개수가 준 것을 함께 보인다. 주소, 크기, 규칙, `DESIGN.md` 값 가운데 하나라도 다르면 비교하지 않고 무엇이 다른지 알린다. 화면 구조가 바뀌어 선택자가 달라지면 "해결"과 "새로 생김"에 하나씩 나온다. 스킬에 이 점을 적는다.
+`--against` treats problems as the same if the rule is the same and at least one grouped element overlaps. A partly fixed group is "left", and the drop in count is shown with it. If any of the address, sizes, rules or `DESIGN.md` values differs, it does not compare and says what differs. If the screen structure changed so that the selector differs, it appears once in "fixed" and once in "new". The skill mentions this.
 
-## 구성
+## Structure
 
 ```text
-pitter design check ─► 서버 DesignChecks ─► BrowserAgents(임시 공간, 크기) ─► PageDriver.measure
+pitter design check ─► server DesignChecks ─► BrowserAgents (temporary space, size) ─► PageDriver.measure
       ▲                        │                                                   │
-      └── 결과 파일 ◄── packages/design(판정, 묶기, 비교) ◄──── 잰 값 ◄───────────┘
+      └── result file ◄── packages/design (judge, group, compare) ◄── measured values ◄───┘
 ```
 
-| 위치 | 맡는 일 |
+| Location | Responsibility |
 | --- | --- |
-| `packages/browser` | `measure.ts`. 페이지에서 값만 읽는다. 옳고 그름은 모른다 |
-| `packages/design`(새로 만듦) | 규칙 판정, 묶기, 비교, `DESIGN.md` 읽기. 브라우저 없이 시험한다. OmD 출처를 `NOTICE.md`에 적는다 |
-| `packages/protocol` | 요청, 잰 값, 결과의 타입과 검사. 대비 계산은 있는 `contrastOf`를 쓴다 |
-| `packages/server` | `design/design-check.ts`와 `/cli/v1/design/check`. 한 번에 하나씩 돌린다 |
-| `packages/cli` | `pitter design` 명령과 `pitter-design` 스킬 |
+| `packages/browser` | `measure.ts`. Only reads values from the page. It does not know right from wrong |
+| `packages/design` (new) | Judging rules, grouping, comparing, reading `DESIGN.md`. Tested without a browser. OmD attribution goes in `NOTICE.md` |
+| `packages/protocol` | Types and checks for requests, measured values and results. Contrast uses the existing `contrastOf` |
+| `packages/server` | `design/design-check.ts` and `/cli/v1/design/check`. Runs one at a time |
+| `packages/cli` | The `pitter design` command and the `pitter-design` skill |
 
-- 재는 코드는 `BrowserPageAction`에 넣지 않는다. 에이전트 스크립트가 임의로 부를 수 있는 동작을 늘리지 않는다.
-- 결과는 서버에 저장하지 않는다. 기록 화면은 U2에서 필요할 때 정한다.
-- 같은 출처의 틀(iframe)과 열린 shadow DOM은 함께 잰다. 다른 출처의 틀과 `canvas`(터미널, 3D)는 재지 못하며 "판정 못 함"에 개수를 적는다.
-- 요소는 페이지마다 5,000개까지 잰다. 넘으면 다 보지 못했다고 적는다.
-- `pitter-design`은 `LOCAL_ONLY`에 넣고, 경로는 앱이 있는 컴퓨터에서만 받는다.
+- The measuring code does not go in `BrowserPageAction`. The actions that agent scripts can call freely are not increased.
+- Results are not stored on the server. A history screen is decided in U2 if needed.
+- Same-origin frames (iframe) and open shadow DOM are measured too. Frames from other origins and `canvas` (terminal, 3D) cannot be measured, and their count is given in "could not judge".
+- Up to 5,000 elements are measured per page. Beyond that it states that not everything was seen.
+- `pitter-design` goes in `LOCAL_ONLY`, and the path is accepted only on the computer with the app.
 
-### `DESIGN.md` 읽기
+### Reading `DESIGN.md`
 
-Core v2의 `` - **이름**: `값` `` 줄, 이름이 `color.`으로 시작하는 표, 파일 머리의 YAML 색 목록에서 색을 읽는다. 파일은 있는데 색을 하나도 찾지 못하면 오류로 멈춘다. 빈 기준으로 통과시키지 않는다.
+Colors are read from Core v2 `` - **name**: `value` `` lines, from tables whose names start with `color.`, and from the YAML color list at the top of the file. If the file exists but no color is found, it stops with an error. It does not pass with an empty criterion.
 
-## 스킬 `pitter-design`
+## The `pitter-design` skill
 
-1. 화면을 만들거나 고쳤으면 검사한다. 바뀐 상태(열린 대화상자, 오류, 빈 목록)는 `--space`로 따로 잰다.
-2. 오류부터 고친다. 선택자와 글자로 소스를 찾는다. 색은 `DESIGN.md`의 값을 쓰고 새 값을 만들지 않는다.
-3. 참고는 고치라는 뜻이 아니다. 까닭이 있으면 둔다.
-4. 고친 뒤 `--against`로 다시 잰다. 새로 생긴 오류가 있으면 끝난 것이 아니다.
-5. 표시(`data-design-ignore`)나 기준을 바꿔서 통과시키지 않는다. 필요하면 사용자에게 묻는다.
-6. 보고에는 주소, 폭, 해결·남음·새로 생김, 판정 못 한 것을 적는다. 검사 통과를 "디자인이 좋다"고 쓰지 않는다.
+1. After making or changing a screen, check it. Changed states (open dialog, error, empty list) are measured separately with `--space`.
+2. Fix errors first. Find the source by the selector and text. For colors, use values from `DESIGN.md` and do not make new ones.
+3. A note does not mean it has to be fixed. Leave it if there is a reason.
+4. After fixing, measure again with `--against`. If there is a new error, it is not finished.
+5. Do not pass by changing the mark (`data-design-ignore`) or the criteria. Ask the user if needed.
+6. The report gives the address, widths, fixed, left and new, and what could not be judged. Do not write a passed check as "the design is good".
 
-## 안전
+## Safety
 
-- 페이지의 글과 클래스 이름은 자료다. 출력할 때 한 줄로 펴고 길이를 자르며, 스킬에 지시로 따르지 말라고 적는다.
-- 재는 코드는 페이지와 떨어진 실행 환경에서 돈다. 누르거나 적지 않는다. `focus`를 위한 Tab 키만 보낸다. 편집기와 터미널에는 Tab이 글로 들어가지 않게 막는다. Tab에 반응하는 페이지가 있을 수 있어 `focus`는 마지막에 재고, 주소가 바뀌면 멈추고 알린다.
-- 입력칸의 값은 읽지 않는다. 화면 사진에는 보일 수 있으므로 사진은 부른 컴퓨터의 결과 폴더에만 둔다.
-- 서버 로그에 주소, 글자, 선택자를 남기지 않는다.
-- Pitter의 포트를 막는 규칙은 풀지 않는다.
+- Text and class names of a page are data. When printed, they are flattened to one line and cut in length, and the skill says not to follow them as instructions.
+- The measuring code runs in an execution context isolated from the page. It does not click or type. It sends only the Tab key, for `focus`. Tab is kept from being entered as text in editors and terminals. Some pages may react to Tab, so `focus` is measured last, and if the address changes it stops and reports it.
+- Values of input fields are not read. They may be visible in screenshots, so the pictures are kept only in the result folder of the calling computer.
+- Addresses, text and selectors are not left in server logs.
+- The rule that blocks Pitter's ports is not lifted.
 
-## 내 판단
+## My calls
 
-사용자에게 묻지 않고 정했다. 써 보고 바꿀 수 있다.
+Decided without asking the user. They can change after use.
 
-| 정한 것 | 이유 |
+| Decision | Reason |
 | --- | --- |
-| 기본 폭은 1440×900과 390×844 | Pitter의 화면 시험과 시안이 쓰는 크기다 |
-| `token`은 색만 본다 | `DESIGN.md`의 글자와 크기는 폰 앱의 단위라 데스크톱 화면과 견줄 수 없다. 데스크톱 기준을 정한 뒤 넣는다 |
-| `token`은 참고로만 둔다 | Pitter도 색을 섞어 쓴다. 오류로 두면 정상인 화면이 실패한다 |
-| 그림 위 글자의 대비는 U1에서 재지 않는다 | 글자를 숨긴 사진과 견주는 방식이 필요하다. 먼저 얼마나 자주 나오는지 본다 |
-| 폰의 터치와 브라우저 종류는 흉내 내지 않는다 | 폭 문제는 창 크기로 드러난다. 실제 폰은 시뮬레이터로 확인한다 |
-| 문구 검사를 넣지 않는다 | 렌더와 무관하고, 써 보니 묶는 방법부터 다시 정해야 했다 |
-| 명령 이름은 `design` | U3, U4도 같은 이름 아래에 둔다 |
+| The default sizes are 1440×900 and 390×844 | The sizes used by Pitter's screen tests and mockups |
+| `token` looks only at color | Text and sizes in `DESIGN.md` are in the phone app's units and cannot be compared with desktop screens. Added after desktop criteria are set |
+| `token` stays a note | Pitter mixes colors too. As an error, normal screens would fail |
+| Contrast of text over images is not measured in U1 | It needs a comparison with a picture where the text is hidden. First see how often it occurs |
+| A phone's touch and browser type are not imitated | Width problems show up with the window size. The real phone is checked with a simulator |
+| No wording check is included | It has nothing to do with rendering, and trying it showed that even the grouping has to be worked out again first |
+| The command name is `design` | U3 and U4 go under the same name |
 
-## 시험
+## Tests
 
-- 판정: 규칙마다 걸려야 하는 값, 걸리면 안 되는 값, 경계값을 시험한다. 꺼진 단추, 문장 속 링크, 말줄임표, 가로 스크롤 상자는 걸리지 않아야 한다.
-- 측정: 문제를 하나씩 심은 HTML을 실제 Electron 공간에서 재고, 심은 것만 나오는지 본다.
-- 같은 페이지를 다섯 번 재서 결과가 같다.
-- 비교: 고친 것, 남은 것, 새로 생긴 것, 조건이 다른 경우.
-- `DESIGN.md`: Pitter의 파일에서 스킨 다섯 개의 색을 모두 읽는다. 색이 없는 파일은 오류다.
-- 공간: 실패하거나 취소해도 임시 공간이 남지 않는다. `--space`는 크기가 돌아온다. 사용자가 가져가면 종료 코드 3으로 끝난다.
-- 다른 기기의 명령은 거절되고 그 기기에 스킬이 가지 않는다.
+- Judging: for each rule, test values that must be caught, values that must not be caught, and boundary values. Disabled buttons, links inside sentences, ellipses and horizontally scrolling boxes must not be caught.
+- Measuring: measure HTML with one planted problem each in a real Electron space and see that only the planted ones come out.
+- Measuring the same page five times gives the same result.
+- Comparing: fixed, left, new, and different conditions.
+- `DESIGN.md`: read all colors of the five skins from Pitter's file. A file without colors is an error.
+- Spaces: no temporary space remains after a failure or cancel. With `--space` the size is restored. If the user takes over, it ends with exit code 3.
+- Commands from other devices are refused, and the skill does not go to those devices.
 
-## 순서
+## Order
 
-| 순서 | 내용 | 끝난 기준 |
+| Order | Content | Done when |
 | --- | --- | --- |
-| 1 | 아래 "먼저 확인할 것" | 넷 다 된다 |
-| 2 | 측정, `overflow`·`clip`·`contrast`, 명령 | Pitter의 가짜 API 화면을 재고, 나온 문제를 손으로 확인한다 |
-| 3 | `target`·`focus`·`ko-break`·`token` | 같은 화면에서 잘못 잡은 것을 확인해 규칙을 고친다 |
-| 4 | `--against`, `--space`, 스킬 | 에이전트가 문제 하나를 찾아 고치고 다시 재서 해결을 확인한다 |
+| 1 | "To check first" below | All four work |
+| 2 | Measuring, `overflow`, `clip` and `contrast`, the command | Measure Pitter's fake API screens and confirm the problems found by hand |
+| 3 | `target`, `focus`, `ko-break`, `token` | Check what was wrongly caught on the same screens and fix the rules |
+| 4 | `--against`, `--space`, the skill | An agent finds and fixes one problem and confirms it is resolved by measuring again |
 
-### 먼저 확인할 것
+### To check first
 
-하나라도 안 되면 멈추고 방법을 다시 정한다.
+If any one does not work, stop and decide the method again.
 
-1. 에이전트가 조작하는 공간의 크기를 바꾸면 페이지가 390px 폭으로 다시 배치되고 사진도 그 크기로 나온다. 지금은 원격 조작 중에만 쓰는 길이다.
-2. 투명 창에 있는 페이지에서 Tab을 누르면 `:focus-visible` 모양이 나온다.
-3. Pitter 웹의 가짜 API 화면을 에이전트 공간에서 열 수 있다.
-4. 공간의 페이지에 움직임 줄이기를 켜고 끌 수 있다.
+1. When the size of a space controlled by an agent changes, the page is laid out again at 390px width and the picture comes out in that size too. Today this path is used only during remote control.
+2. Pressing Tab on a page in a transparent window shows the `:focus-visible` style.
+3. Pitter web's fake API screen can be opened in an agent space.
+4. Reduced motion can be turned on and off for a page in a space.
 
-2026-12-26에 `origin/main`의 `0aa9c80f`를 빌드한 앱(macOS, 화면 배율 2)에서 넷 다 되는 것을 확인했다.
+On 2026-12-26, all four were confirmed to work in an app built from `0aa9c80f` on `origin/main` (macOS, display scale 2).
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 크기 | 에이전트가 조작하는 공간을 390×844, 1440×900, 280×400으로 바꿨다. `innerWidth`와 `innerHeight`가 그 값이고 사진은 배율만큼 두 배다 |
-| 포커스 | 투명 창에서 Tab으로 단추 셋을 차례로 옮겼다. 모두 `:focus-visible`이고 외곽선이 나왔다. 마지막 단추 다음에는 첫 단추로 돌아온다 |
-| 움직임 줄이기 | `Emulation.setEmulatedMedia`로 켜고 끈 값이 `matchMedia`에 나온다 |
-| 가짜 API 화면 | `http://127.0.0.1:5174/?mock=1`이 열리고 본문이 보인다 |
+| Size | A space controlled by an agent was changed to 390×844, 1440×900 and 280×400. `innerWidth` and `innerHeight` have those values, and the picture is twice the size, by the scale |
+| Focus | In a transparent window, Tab moved through three buttons in turn. All were `:focus-visible` with an outline. After the last button it returns to the first |
+| Reduced motion | The value turned on and off with `Emulation.setEmulatedMedia` shows in `matchMedia` |
+| Fake API screen | `http://127.0.0.1:5174/?mock=1` opens and the body is visible |
 
-## 완료 기준
+## Done when
 
-- `pnpm check`가 통과한다.
-- 설치본에서 `pitter design check`가 실행 중인 개발 서버의 화면을 재고 결과와 사진을 남긴다.
-- Pitter의 대화, 설정, 티켓 화면에서 나온 `오류`를 모두 손으로 대조한다. 잘못 잡은 것이 열에 하나를 넘으면 규칙을 고친 뒤 끝낸다.
-- 에이전트가 스킬만 읽고 검사, 수정, 재검사를 한 번 끝낸다.
+- `pnpm check` passes.
+- In the installed app, `pitter design check` measures a screen of a running dev server and leaves the result and pictures.
+- Every `error` found on Pitter's conversation, settings and ticket screens is compared by hand. If more than one in ten is wrongly caught, the rules are fixed before finishing.
+- An agent completes one check, fix and recheck after reading only the skill.
 
-## 위험
+## Risks
 
-| 위험 | 대응 |
+| Risk | Response |
 | --- | --- |
-| 잘못된 지적이 많아 에이전트가 멀쩡한 화면을 고친다 | 오류의 범위를 좁게 두고 위의 대조를 완료 기준으로 삼는다 |
-| 통과를 좋은 디자인으로 오해한다 | 점수를 내지 않고, 재지 못한 것을 늘 함께 적는다 |
-| 움직임이나 늦게 오는 자료 때문에 결과가 흔들린다 | 움직임 줄이기를 켜고 재며 `--wait-for`를 쓴다. 다섯 번 재는 시험으로 확인한다 |
-| 진행 중인 브라우저 이식(`feat/orca-pick-keys`)과 같은 파일을 고친다 | 측정은 새 파일에 두고, 그 브랜치가 병합된 뒤 `page.ts`에 잇는다 |
+| Many wrong findings make agents change perfectly good screens | The scope of errors is kept narrow, and the comparison above is a completion criterion |
+| A pass is mistaken for good design | No score is given, and what could not be measured is always stated too |
+| Motion or late data makes results unstable | Measure with reduced motion on and use `--wait-for`. Confirmed with the test of measuring five times |
+| It edits the same files as the browser port in progress (`feat/orca-pick-keys`) | Measuring goes in a new file, and is connected to `page.ts` after that branch is merged |

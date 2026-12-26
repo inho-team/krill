@@ -1,67 +1,67 @@
-# B0 orca 연결 검증 구현 계획
+# B0 orca connection verification implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Node 스크립트로 맥북·맥미니의 켜 둔 orca 앱에 붙어 터미널 구독·입력·크기 변경·폰 뷰어·native chat 메시지 1개를 실제로 확인하고, 설계 5.1·5.3·6.4절의 추정을 확정한다.
+**Goal:** With Node scripts, attach to the running orca apps on the local Mac and the remote Mac, actually check terminal subscription, input, resizing, the phone viewer and one native chat message, and settle the assumptions in sections 5.1, 5.3 and 6.4 of the design.
 
-**Architecture:** 버리는 시험이다. `spikes/b0-orca/`에 TypeScript 탐침(probe)을 두고, orca 클라이언트 코드는 복사하지 않고 고정 커밋 클론(`docs/references/orca/src`)을 직접 import해 esbuild로 묶는다. 탐침마다 vitest 시험 파일 하나이고, 실제 orca에 붙어 단언(assert)으로 통과·실패를 가른다. 결과는 `docs/analysis/10-b0-orca-connection.md`에 쓰고 설계 문서를 고친다.
+**Architecture:** This is a throwaway test. TypeScript probes go in `spikes/b0-orca/`. The orca client code is not copied; the clone at a pinned commit (`docs/references/orca/src`) is imported directly and bundled with esbuild. Each probe is one vitest test file that attaches to a real orca and separates pass from fail with assertions. Results go in `docs/analysis/10-b0-orca-connection.md`, and the design document is corrected.
 
-**Tech Stack:** Node 26, TypeScript, pnpm 10, vitest, esbuild, `@xterm/headless`(스냅샷 재생 확인), orca 클론의 `zod`·`ws` 등 의존성(Task 1에서 확정).
+**Tech Stack:** Node 26, TypeScript, pnpm 10, vitest, esbuild, `@xterm/headless` (checking snapshot replay), dependencies of the orca clone such as `zod` and `ws` (settled in Task 1).
 
-**Spec:** `docs/superpowers/specs/2026-12-18-krill-design.md` (7절 B0, 5.1·5.3·6.4·6.3절)
+**Spec:** `docs/superpowers/specs/2026-12-18-krill-design.md` (section 7 B0, sections 5.1, 5.3, 6.4 and 6.3)
 
 ## Global Constraints
 
-- 실사용 세션을 건드리지 않는다. 시험용 저장소·워크트리·터미널·에이전트 세션만 만들고 마지막에 지운다.
-- krill 전용 `orca serve`를 띄우지 않는다. 켜 둔 orca 앱에 붙는다(설계 4.3).
-- orca 코드는 MIT, 고정 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`(`docs/references/orca`)에서 쓴다. 출처·라이선스 고지를 `spikes/b0-orca/NOTICE.md`에 남긴다.
-- 페어링 토큰·기기 토큰·`orca-runtime.json`의 `authToken`은 저장소에 넣지 않는다. 자격 정보는 `~/.krill-b0/hosts.json`(권한 0600)에만 둔다. 기록하는 응답 표본(fixture)에서는 토큰·호스트 키·절대 경로를 가린다.
-- 문서·커밋 메시지는 한국어, 커밋 형식은 `영역(범위): 한국어 요약`, 문서에 `/Users/` 절대 경로를 쓰지 않는다.
-- 커밋 끝에 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- 로컬 프로세스를 끌 때는 정확한 PID에 SIGTERM만 쓴다(`pkill -f`, `killall` 금지).
-- 맥북 orca 앱 1.4.310(설치본)과 클론 커밋이 다르다. 결과 문서에 둘 다 적는다.
+- Do not touch sessions in real use. Create only test repositories, worktrees, terminals and agent sessions, and delete them at the end.
+- Do not start an `orca serve` only for krill. Attach to the running orca app (design 4.3).
+- orca code is MIT and is used from the pinned commit `2bff2a6317e7cfbd7edc011fe96d4649975b696e` (`docs/references/orca`). The attribution and license notice goes in `spikes/b0-orca/NOTICE.md`.
+- Pairing tokens, device tokens and the `authToken` in `orca-runtime.json` do not go in the repository. Credentials are kept only in `~/.krill-b0/hosts.json` (mode 0600). Tokens, host keys and absolute paths are masked in recorded response samples (fixtures).
+- Documents and commit messages in Korean, commit format `area(scope): Korean summary`, no `/Users/` absolute paths in documents.
+- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- When ending a local process, use only SIGTERM to the exact PID (`pkill -f` and `killall` are forbidden).
+- The orca app on the local Mac, 1.4.310 (installed), differs from the clone commit. Write both in the result document.
 
-## 코드에서 이미 확인한 사실(계획의 전제)
+## Facts already confirmed in the code (premises of the plan)
 
-- unix 소켓 전송은 스트리밍 메서드를 받지 않는다(`src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts`의 `allowStreaming: isBrowserEngineSidecarLaunch()`). 그래서 맥북도 스트림은 WebSocket(`ws://0.0.0.0:6768`) + 페어링으로 붙는다고 보고 계획한다. Task 2가 이 전제를 실측으로 확정한다.
-- WebSocket은 기기별 토큰 + E2EE로 인증한다(`runtime-rpc-websocket-dispatch.ts`). 페어링은 `orca pair --address <주소> --json`(다른 Orca용 접속 링크)과 `--mobile`(폰, 허용 목록 적용) 두 종류다. krill은 접속 링크로 시작하고, 폰 뷰어가 거절되면 `--mobile`로 한 번 더 시도한다.
-- 일반 요청: `sendRemoteRuntimeRequestOnSocket(connection, method, params, timeoutMs, ...)` (`src/shared/remote-runtime/requests/remote-runtime-request-socket.ts`).
-- 스트림: `subscribeRemoteRuntimeTransport(connection, method, params, timeoutMs, callbacks, options)` (`.../requests/remote-runtime-subscription-transport.ts`). 콜백은 `onResponse`, `onBinary`, `onError`, `onClose`.
-- 페어링: `parsePairingCode` (`.../pairing/pairing.ts`), `exchangeRemotePairingTicket` (`.../pairing/remote-pairing-ticket-exchange.ts`), `pairedRuntimeConnectionFromOffer` (`.../pairing/paired-runtime-connection.ts`). CLI의 사용 예는 `src/cli/runtime/pairing/runtime-remote-pairing.ts`.
-- 파라미터 스키마: `src/shared/rpc-contract/terminal/terminal-stream-params.ts`(`TerminalSubscribe`, `TerminalResizeForClient`), `.../terminal-handle-params.ts`(`TerminalSend`). 나머지(`terminal.create`, `agentSession.*`)는 `src/shared/rpc-contract/` 아래에서 찾아 쓴다.
-- 폰 뷰어 구독(`client.type: 'mobile'`)은 `capabilities.terminalBinaryStream: 1`이 없으면 `binary_terminal_stream_required`로 거절된다.
+- The unix socket transport does not accept streaming methods (`allowStreaming: isBrowserEngineSidecarLaunch()` in `src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts`). So the plan assumes that on the local Mac too, streams attach over WebSocket (`ws://0.0.0.0:6768`) + pairing. Task 2 settles this premise by measuring.
+- WebSocket authenticates with a per-device token + E2EE (`runtime-rpc-websocket-dispatch.ts`). There are two kinds of pairing: `orca pair --address <address> --json` (access link for another Orca) and `--mobile` (phone, with an allowlist). krill starts with the access link, and if the phone viewer is refused, tries once more with `--mobile`.
+- Ordinary requests: `sendRemoteRuntimeRequestOnSocket(connection, method, params, timeoutMs, ...)` (`src/shared/remote-runtime/requests/remote-runtime-request-socket.ts`).
+- Streams: `subscribeRemoteRuntimeTransport(connection, method, params, timeoutMs, callbacks, options)` (`.../requests/remote-runtime-subscription-transport.ts`). The callbacks are `onResponse`, `onBinary`, `onError`, `onClose`.
+- Pairing: `parsePairingCode` (`.../pairing/pairing.ts`), `exchangeRemotePairingTicket` (`.../pairing/remote-pairing-ticket-exchange.ts`), `pairedRuntimeConnectionFromOffer` (`.../pairing/paired-runtime-connection.ts`). An example of use in the CLI is `src/cli/runtime/pairing/runtime-remote-pairing.ts`.
+- Parameter schemas: `src/shared/rpc-contract/terminal/terminal-stream-params.ts` (`TerminalSubscribe`, `TerminalResizeForClient`), `.../terminal-handle-params.ts` (`TerminalSend`). The rest (`terminal.create`, `agentSession.*`) are found under `src/shared/rpc-contract/`.
+- A phone viewer subscription (`client.type: 'mobile'`) is refused with `binary_terminal_stream_required` without `capabilities.terminalBinaryStream: 1`.
 
 ## Review Focus
 
-- **orca 앱 재시작·업데이트 중 연결 끊김:** 탐침이 멈추지 않고 `onClose`/`onError`의 원인을 담아 실패해야 한다 → Task 3의 `terminal stream reports close reason` 시험.
-- **모르는 응답 형식:** orca가 바뀐 응답을 보내면 조용히 넘기지 말고 메서드 이름과 받은 값을 담아 실패해야 한다(설계 6.3) → Task 1의 `expectShape` 시험.
-- **자격 정보 노출:** `hosts.json`이 0600이 아니거나 fixture에 토큰이 남으면 실패 → Task 2의 저장소 시험, Task 6의 fixture 검사.
-- **시험 뒤 찌꺼기:** 실패해도 시험 터미널·에이전트 세션·워크트리가 남지 않아야 한다 → Task 3·4·5의 `afterAll` 정리와 Task 6의 잔존 확인.
-- **폰 크기 복원 누락:** 폰 뷰어가 떠난 뒤 원래 크기로 돌아오지 않으면 데스크톱 사용자가 작은 터미널에 갇힌다 → Task 4의 `restore returns original size` 시험.
+- **Connection drops while the orca app restarts or updates:** the probe must not hang but fail with the cause from `onClose`/`onError` → the `terminal stream reports close reason` test in Task 3.
+- **Unknown response format:** if orca sends a changed response, do not pass over it silently but fail with the method name and the value received (design 6.3) → the `expectShape` test in Task 1.
+- **Credential exposure:** fail if `hosts.json` is not 0600 or a token remains in a fixture → the storage tests in Task 2 and the fixture check in Task 6.
+- **Leftovers after tests:** even on failure, no test terminal, agent session or worktree may remain → `afterAll` cleanup in Tasks 3, 4 and 5 and the leftover check in Task 6.
+- **Phone size not restored:** if the original size does not come back after the phone viewer leaves, the desktop user is stuck in a small terminal → the `restore returns original size` test in Task 4.
 
 ---
 
-### Task 1: 탐침 뼈대와 orca 코드 묶기
+### Task 1: probe skeleton and bundling the orca code
 
 **Files:**
 - Create: `spikes/b0-orca/package.json`, `spikes/b0-orca/tsconfig.json`, `spikes/b0-orca/vitest.config.ts`, `spikes/b0-orca/NOTICE.md`
-- Create: `spikes/b0-orca/src/orca.ts` (클론 import를 한곳에서 다시 내보냄)
+- Create: `spikes/b0-orca/src/orca.ts` (re-exports the clone imports from one place)
 - Create: `spikes/b0-orca/src/expect-shape.ts`
 - Create: `spikes/b0-orca/scripts/bundle-report.mjs`
 - Test: `spikes/b0-orca/test/bundle.test.ts`, `spikes/b0-orca/test/expect-shape.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `src/orca.ts`가 다시 내보내는 것: `sendRemoteRuntimeRequestOnSocket`, `subscribeRemoteRuntimeTransport`, `parsePairingCode`, `exchangeRemotePairingTicket`, `pairedRuntimeConnectionFromOffer`, 타입 `PairedRuntimeConnection`, `RuntimeRpcResponse`, `RemoteRuntimeTransportSubscription`.
-  - `expectShape<T>(method: string, value: unknown, schema: z.ZodType<T>): T` — 맞지 않으면 `UnexpectedOrcaResponse`(필드 `method`, `received`, `issues`)를 던진다.
+  - What `src/orca.ts` re-exports: `sendRemoteRuntimeRequestOnSocket`, `subscribeRemoteRuntimeTransport`, `parsePairingCode`, `exchangeRemotePairingTicket`, `pairedRuntimeConnectionFromOffer`, and the types `PairedRuntimeConnection`, `RuntimeRpcResponse`, `RemoteRuntimeTransportSubscription`.
+  - `expectShape<T>(method: string, value: unknown, schema: z.ZodType<T>): T` — if it does not match, throws `UnexpectedOrcaResponse` (fields `method`, `received`, `issues`).
   - `scripts/bundle-report.mjs` → `spikes/b0-orca/out/bundle-report.json`: `{ inputsFromClone: number, externalPackages: string[], unresolved: string[] }`.
 
-- [ ] **Step 1: 시험 작성**
+- [ ] **Step 1: Write the tests**
 
 ```ts
 // test/bundle.test.ts
 test('orca client entry bundles with no unresolved imports', async () => {
-  const report = await runBundleReport()          // scripts/bundle-report.mjs 실행 후 JSON 읽기
+  const report = await runBundleReport()          // run scripts/bundle-report.mjs, then read the JSON
   expect(report.unresolved).toEqual([])
   expect(report.inputsFromClone).toBeGreaterThan(0)
   expect(report.externalPackages).toContain('zod')
@@ -75,31 +75,31 @@ test('expectShape throws with method and received value on mismatch', () => {
 })
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [ ] **Step 2: Confirm they fail**
 
 Run: `cd spikes/b0-orca && pnpm install && pnpm vitest run test/bundle.test.ts test/expect-shape.test.ts`
-Expected: FAIL (모듈 없음)
+Expected: FAIL (module missing)
 
-- [ ] **Step 3: 구현**
+- [ ] **Step 3: Implement**
 
-`src/orca.ts`는 `../../../docs/references/orca/src/shared/...` 상대 경로로 import한다. `bundle-report.mjs`는 esbuild `bundle: true, platform: 'node', metafile: true, packages: 'external'`로 `src/orca.ts`를 묶고, metafile에서 클론 입력 파일 수와 외부 패키지 이름을 뽑는다. 클론 쪽 tsconfig 경로 별칭이 있으면 esbuild `alias`로 맞춘다. 외부 패키지는 `package.json` 의존성에 넣는다(버전은 클론의 `package.json`·lockfile과 같게). `NOTICE.md`에 orca 저장소 주소, 고정 커밋, MIT 전문을 적는다.
+`src/orca.ts` imports with the relative path `../../../docs/references/orca/src/shared/...`. `bundle-report.mjs` bundles `src/orca.ts` with esbuild `bundle: true, platform: 'node', metafile: true, packages: 'external'` and takes the number of clone input files and the external package names from the metafile. If the clone has tsconfig path aliases, match them with esbuild `alias`. External packages go in the `package.json` dependencies (versions equal to the clone's `package.json` and lockfile). `NOTICE.md` has the orca repository address, the pinned commit and the full MIT text.
 
-- [ ] **Step 4: 통과 확인**
+- [ ] **Step 4: Confirm they pass**
 
 Run: `pnpm vitest run test/bundle.test.ts test/expect-shape.test.ts`
-Expected: PASS. `out/bundle-report.json`의 `inputsFromClone`과 `externalPackages`를 결과 문서용으로 메모한다.
+Expected: PASS. Note `inputsFromClone` and `externalPackages` in `out/bundle-report.json` for the result document.
 
-- [ ] **Step 5: 커밋**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add spikes/b0-orca .gitignore
-git commit -m "chore(b0): orca 연결 탐침 뼈대와 클라이언트 묶기"
+git commit -m "chore(b0): orca connection probe skeleton and client bundle"
 ```
-(`.gitignore`에 `spikes/b0-orca/node_modules/`, `spikes/b0-orca/out/` 추가)
+(Add `spikes/b0-orca/node_modules/` and `spikes/b0-orca/out/` to `.gitignore`)
 
 ---
 
-### Task 2: 페어링과 연결 확인(맥북 로컬)
+### Task 2: pairing and connection check (locally on the Mac)
 
 **Files:**
 - Create: `spikes/b0-orca/src/hosts.ts`, `spikes/b0-orca/src/connect.ts`, `spikes/b0-orca/src/local-socket.ts`
@@ -107,63 +107,63 @@ git commit -m "chore(b0): orca 연결 탐침 뼈대와 클라이언트 묶기"
 - Test: `spikes/b0-orca/test/hosts.test.ts`, `spikes/b0-orca/probes/connect.probe.test.ts`
 
 **Interfaces:**
-- Consumes: Task 1의 `src/orca.ts`, `expectShape`
+- Consumes: `src/orca.ts` and `expectShape` from Task 1
 - Produces:
   - `type B0Host = { name: string; connection: PairedRuntimeConnection; pairedAt: string; pairingKind: 'access-link' | 'mobile' }`
-  - `loadHost(name: string, home = defaultB0Home()): B0Host` / `saveHost(host: B0Host, home = defaultB0Home()): void` — `~/.krill-b0/hosts.json`, 파일 0600·폴더 0700. `KRILL_B0_HOME` 환경 변수로 바꿀 수 있다.
-  - `pairFromCode(name: string, code: string, kind: B0Host['pairingKind']): Promise<B0Host>` — `parsePairingCode` → `status.get`으로 호스트 capability 확인 → `exchangeRemotePairingTicket` → `saveHost`.
-  - `call<T>(host: B0Host, method: string, params: unknown, schema: z.ZodType<T>, timeoutMs = 15_000): Promise<T>` — 실패 응답이면 `OrcaRpcError(method, code, message)`.
-  - `callLocalSocket(method: string, params: unknown): Promise<RuntimeRpcResponse<unknown>>` — `orca-runtime.json`의 unix 전송과 `authToken`으로 한 번 요청(형식은 `src/cli/runtime/connection/transport.ts`를 따른다).
+  - `loadHost(name: string, home = defaultB0Home()): B0Host` / `saveHost(host: B0Host, home = defaultB0Home()): void` — `~/.krill-b0/hosts.json`, file 0600 and folder 0700. Can be changed with the `KRILL_B0_HOME` environment variable.
+  - `pairFromCode(name: string, code: string, kind: B0Host['pairingKind']): Promise<B0Host>` — `parsePairingCode` → check host capabilities with `status.get` → `exchangeRemotePairingTicket` → `saveHost`.
+  - `call<T>(host: B0Host, method: string, params: unknown, schema: z.ZodType<T>, timeoutMs = 15_000): Promise<T>` — `OrcaRpcError(method, code, message)` on a failed response.
+  - `callLocalSocket(method: string, params: unknown): Promise<RuntimeRpcResponse<unknown>>` — one request with the unix transport and `authToken` from `orca-runtime.json` (the format follows `src/cli/runtime/connection/transport.ts`).
 
-- [ ] **Step 1: 시험 작성**
+- [ ] **Step 1: Write the tests**
 
 ```ts
-// test/hosts.test.ts (임시 폴더를 KRILL_B0_HOME으로)
+// test/hosts.test.ts (a temporary folder as KRILL_B0_HOME)
 test('saveHost writes hosts.json with mode 0600 and loadHost round-trips', ...)
   // expect((statSync(file).mode & 0o777)).toBe(0o600); expect(loadHost('mac')).toEqual(host)
 test('loadHost throws naming the host when missing', ...)
   // toThrow(/mac-mini/)
-// probes/connect.probe.test.ts (B0_HOST 환경 변수로 대상 선택)
+// probes/connect.probe.test.ts (target chosen with the B0_HOST environment variable)
 test('status.get over paired websocket returns runtimeId and app version', ...)
-  // result.runtimeId 문자열, 앱 버전 문자열 → out/observed/<host>-status.json 저장
-test('local unix socket answers status.get but refuses terminal.subscribe', ...)  // 맥북에서만
-  // status.get ok === true; terminal.subscribe는 ok === false 또는 연결 종료. 받은 그대로 기록
+  // result.runtimeId string, app version string → save out/observed/<host>-status.json
+test('local unix socket answers status.get but refuses terminal.subscribe', ...)  // only on the local Mac
+  // status.get ok === true; terminal.subscribe has ok === false or the connection ends. Record exactly what is received
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [ ] **Step 2: Confirm they fail**
 
 Run: `pnpm vitest run test/hosts.test.ts`
-Expected: FAIL (모듈 없음)
+Expected: FAIL (module missing)
 
-- [ ] **Step 3: `hosts.ts`, `connect.ts`, `local-socket.ts`, `scripts/pair.mjs` 구현**
+- [ ] **Step 3: Implement `hosts.ts`, `connect.ts`, `local-socket.ts`, `scripts/pair.mjs`**
 
-`status.get` 응답 스키마는 `src/shared/remote-runtime/session-graph/runtime-session-contracts.ts`의 `RuntimeStatus`에서 탐침이 쓰는 필드만 골라 zod로 적는다(그 밖의 필드는 `.passthrough()`).
+The `status.get` response schema is written in zod with only the fields the probe uses from `RuntimeStatus` in `src/shared/remote-runtime/session-graph/runtime-session-contracts.ts` (other fields use `.passthrough()`).
 
-- [ ] **Step 4: 단위 시험 통과 확인**
+- [ ] **Step 4: Confirm the unit tests pass**
 
 Run: `pnpm vitest run test/hosts.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: 맥북 페어링**
+- [ ] **Step 5: Pair the local Mac**
 
-Run: `orca pair --address 127.0.0.1 --json` → 나온 코드로 `node scripts/pair.mjs macbook '<code>'`
-Expected: `~/.krill-b0/hosts.json`에 `macbook` 저장. orca 앱 설정의 페어링 기기 목록에 새 기기가 하나 보인다(`orca pair devices --json`로 확인하고 기기 ID를 메모 — Task 6에서 해제).
+Run: `orca pair --address 127.0.0.1 --json` → with the code it prints, `node scripts/pair.mjs macbook '<code>'`
+Expected: `macbook` saved in `~/.krill-b0/hosts.json`. One new device appears in the paired device list in the orca app settings (check with `orca pair devices --json` and note the device ID — it is revoked in Task 6).
 
-- [ ] **Step 6: 탐침 실행**
+- [ ] **Step 6: Run the probes**
 
 Run: `B0_HOST=macbook pnpm vitest run probes/connect.probe.test.ts`
-Expected: 둘 다 PASS. 두 번째 시험이 "unix 소켓으로도 구독된다"로 나오면 실패로 두지 말고 관찰값을 그대로 기록하고 결과 문서에서 5.1절 결론을 바꾼다(시험 단언을 관찰 기록형으로 바꾸는 것은 허용).
+Expected: both PASS. If the second test shows "subscribing works over the unix socket too", do not leave it as a failure; record the observation as is and change the conclusion of section 5.1 in the result document (changing the test assertion to one that records observations is allowed).
 
-- [ ] **Step 7: 커밋**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add spikes/b0-orca
-git commit -m "feat(b0): orca 페어링·연결 확인 탐침"
+git commit -m "feat(b0): orca pairing and connection probe"
 ```
 
 ---
 
-### Task 3: 시험 작업 공간과 터미널 탐침
+### Task 3: test workspace and terminal probe
 
 **Files:**
 - Create: `spikes/b0-orca/scripts/scratch-setup.sh` (`scratch-setup.sh create|destroy`)
@@ -173,101 +173,101 @@ git commit -m "feat(b0): orca 페어링·연결 확인 탐침"
 **Interfaces:**
 - Consumes: `call`, `loadHost`, `expectShape`, `subscribeRemoteRuntimeTransport`
 - Produces:
-  - 시험 작업 공간 규칙: 대상 기기의 `~/krill-b0-scratch`(빈 git 저장소, 커밋 1개)를 `orca repo add`로 등록하고 `orca worktree create --repo path:<그 경로> --name krill-b0 --setup skip --json`으로 워크트리를 만든다. 워크트리 ID를 `B0_WORKTREE` 환경 변수로 탐침에 넘긴다. `destroy`는 `orca worktree rm`, `orca repo hide`, 폴더 삭제 순서(저장소 등록을 지우는 CLI가 없어서 숨김까지만 한다).
-  - `createScratchTerminal(host, worktree): Promise<string>` → 터미널 handle
+  - Test workspace rules: register `~/krill-b0-scratch` on the target device (an empty git repository with 1 commit) with `orca repo add`, and create a worktree with `orca worktree create --repo path:<that path> --name krill-b0 --setup skip --json`. Pass the worktree ID to the probe in the `B0_WORKTREE` environment variable. `destroy` goes in the order `orca worktree rm`, `orca repo hide`, delete the folder (there is no CLI to delete a repository registration, so it only gets as far as hiding).
+  - `createScratchTerminal(host, worktree): Promise<string>` → terminal handle
   - `openTerminalStream(host, handle, opts: { clientId: string; type: 'desktop' | 'mobile'; cols?: number; rows?: number }): Promise<TerminalStream>`
   - `type TerminalStream = { firstFrame: Promise<unknown>; output(): string; waitFor(text: string, ms: number): Promise<void>; closed: Promise<{ code?: number; reason?: string }>; close(): void }`
-  - `sendLine(host, handle, text: string): Promise<void>` (`terminal.send`의 `text` + `enter: true`)
+  - `sendLine(host, handle, text: string): Promise<void>` (`text` + `enter: true` of `terminal.send`)
   - `closeTerminal(host, handle): Promise<void>`
 
-- [ ] **Step 1: 시험 작성**
+- [ ] **Step 1: Write the tests**
 
 ```ts
-// probes/terminal.probe.test.ts — beforeAll: createScratchTerminal, afterAll: closeTerminal(실패해도)
+// probes/terminal.probe.test.ts — beforeAll: createScratchTerminal, afterAll: closeTerminal (even on failure)
 test('subscribe delivers an initial frame', ...)
-  // firstFrame을 out/observed/<host>-terminal-first-frame.json에 저장(토큰·경로 가림)
+  // save firstFrame to out/observed/<host>-terminal-first-frame.json (tokens and paths masked)
 test('send echoes a unique marker back on the stream', ...)
   // marker = `krill-b0-${randomUUID().slice(0,8)}`; sendLine(`echo ${marker}`); waitFor(marker, 5000)
 test('initial snapshot replays into @xterm/headless', ...)
-  // 마커 출력 뒤 새 구독을 열어 첫 프레임의 스냅샷을 headless Terminal에 write → 버퍼 텍스트에 marker 포함
+  // after the marker is printed, open a new subscription and write the snapshot in the first frame to a headless Terminal → the buffer text contains marker
 test('desktop viewport change resizes the pty', ...)
-  // 데스크톱 구독의 viewport(또는 terminal.updateViewport)로 cols 100 rows 30 → sendLine('stty size') → '30 100'
+  // cols 100 rows 30 with the viewport of the desktop subscription (or terminal.updateViewport) → sendLine('stty size') → '30 100'
 test('terminal stream reports close reason', ...)
-  // 구독 중 closeTerminal → closed가 10초 안에 풀리고 code 또는 reason이 있다
+  // closeTerminal while subscribed → closed resolves within 10 seconds and has a code or reason
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [ ] **Step 2: Confirm they fail**
 
 Run: `B0_HOST=macbook B0_WORKTREE=<id> pnpm vitest run probes/terminal.probe.test.ts`
-Expected: FAIL (모듈 없음)
+Expected: FAIL (module missing)
 
-- [ ] **Step 3: `scratch-setup.sh`와 `terminal.ts` 구현**
+- [ ] **Step 3: Implement `scratch-setup.sh` and `terminal.ts`**
 
-스트림 첫 프레임이 JSON 응답(`onResponse`)으로 오는지 바이너리(`onBinary`)로 오는지는 관찰해 기록한다. 바이너리 프레임 해석은 `src/main/runtime/rpc/methods/terminal/terminal-subscribe-binary-live.ts`와 `src/shared/remote-runtime/protocol/runtime-binary-channel.ts`를 따른다. 데스크톱 구독은 `capabilities.outputAck`를 켜지 않는다(B0 범위 밖, 결과 문서에 "흐름 제어 미검증"으로 적는다).
+Whether the first frame of the stream arrives as a JSON response (`onResponse`) or binary (`onBinary`) is observed and recorded. Parsing of binary frames follows `src/main/runtime/rpc/methods/terminal/terminal-subscribe-binary-live.ts` and `src/shared/remote-runtime/protocol/runtime-binary-channel.ts`. The desktop subscription does not turn on `capabilities.outputAck` (outside the scope of B0; write "flow control not verified" in the result document).
 
-- [ ] **Step 4: 맥북에서 통과 확인**
+- [ ] **Step 4: Confirm they pass on the local Mac**
 
 Run: `scripts/scratch-setup.sh create` → `B0_HOST=macbook B0_WORKTREE=<id> pnpm vitest run probes/terminal.probe.test.ts`
-Expected: 5개 PASS. 스냅샷 시험이 실패하면 받은 형식을 기록하고 결과 문서에 "xterm 직렬화 아님, B1에서 변환 필요"로 적는다(5.3절 추정 반증도 결과다).
+Expected: 5 PASS. If the snapshot test fails, record the format received and write "not xterm serialization, conversion needed in B1" in the result document (disproving the assumption of section 5.3 is a result too).
 
-- [ ] **Step 5: 커밋**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add spikes/b0-orca
-git commit -m "feat(b0): 터미널 구독·입력·크기 탐침"
+git commit -m "feat(b0): terminal subscription, input and size probe"
 ```
 
 ---
 
-### Task 4: 폰 뷰어 탐침
+### Task 4: phone viewer probe
 
 **Files:**
-- Modify: `spikes/b0-orca/src/terminal.ts` (모바일 구독 옵션, `resizeForClient`)
+- Modify: `spikes/b0-orca/src/terminal.ts` (mobile subscription options, `resizeForClient`)
 - Test: `spikes/b0-orca/probes/phone-viewer.probe.test.ts`
 
 **Interfaces:**
-- Consumes: Task 3의 `openTerminalStream(..., { type: 'mobile' })`, `createScratchTerminal`, `sendLine`
+- Consumes: `openTerminalStream(..., { type: 'mobile' })`, `createScratchTerminal`, `sendLine` from Task 3
 - Produces: `resizeForClient(host, handle, clientId: string, size: { cols: number; rows: number } | 'restore'): Promise<unknown>` (`terminal.resizeForClient`, `mode: 'mobile-fit' | 'restore'`)
 
-- [ ] **Step 1: 시험 작성**
+- [ ] **Step 1: Write the tests**
 
 ```ts
 test('mobile subscribe without binary capability is refused', ...)
-  // capabilities 없이 type 'mobile' → 오류 메시지에 'binary_terminal_stream_required'
+  // type 'mobile' without capabilities → 'binary_terminal_stream_required' in the error message
 test('mobile subscribe with terminalBinaryStream receives output', ...)
-  // capabilities.terminalBinaryStream = 1, 마커 echo가 스트림에 보인다
+  // capabilities.terminalBinaryStream = 1, the marker echo is visible in the stream
 test('mobile-fit shrinks the pty to phone size', ...)
   // resizeForClient(clientId, { cols: 40, rows: 20 }) → stty size → '20 40'
 test('restore returns original size', ...)
-  // 시작 전 stty size 기록 → resizeForClient(clientId, 'restore') → 같은 값
+  // record stty size before starting → resizeForClient(clientId, 'restore') → the same value
 test('leaving without restore: observe auto-restore timing', ...)
-  // mobile-fit 뒤 구독만 닫고 70초 동안 10초마다 stty size 기록 → out/observed/<host>-auto-restore.json (단언 없음, 관찰)
+  // after mobile-fit, close only the subscription and record stty size every 10 seconds for 70 seconds → out/observed/<host>-auto-restore.json (no assertion, observation)
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [ ] **Step 2: Confirm they fail**
 
 Run: `B0_HOST=macbook B0_WORKTREE=<id> pnpm vitest run probes/phone-viewer.probe.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: 구현**
+- [ ] **Step 3: Implement**
 
-접속 링크 페어링에서 모바일 구독이 권한 오류로 거절되면, `orca pair --mobile --address 127.0.0.1 --json`으로 `macbook-mobile` 호스트를 따로 페어링하고(`pairingKind: 'mobile'`) 이 파일의 시험만 그 호스트로 돌린다. 어느 쪽에서 됐는지 기록한다.
+If the mobile subscription is refused with a permission error under access-link pairing, pair a separate `macbook-mobile` host with `orca pair --mobile --address 127.0.0.1 --json` (`pairingKind: 'mobile'`) and run only the tests of this file with that host. Record which one worked.
 
-- [ ] **Step 4: 통과 확인**
+- [ ] **Step 4: Confirm they pass**
 
-Run: 위와 같음
-Expected: 앞의 4개 PASS, 다섯째는 관찰 파일 생성. mobile-fit 중에 맥북 orca 앱 창을 `orca computer` 스크린샷으로 찍어 Take back/Restore 배너가 떴는지 기록한다(스크린샷은 커밋하지 않고 결과 문서에 글로만 적는다).
+Run: same as above
+Expected: the first 4 PASS, and the fifth creates an observation file. During mobile-fit, take a screenshot of the orca app window on the local Mac with `orca computer` and record whether the Take back/Restore banner appeared (the screenshot is not committed; it is only described in the result document).
 
-- [ ] **Step 5: 커밋**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add spikes/b0-orca
-git commit -m "feat(b0): 폰 뷰어 구독·폰 크기 탐침"
+git commit -m "feat(b0): phone viewer subscription and phone size probe"
 ```
 
 ---
 
-### Task 5: native chat 탐침
+### Task 5: native chat probe
 
 **Files:**
 - Create: `spikes/b0-orca/src/agent-session.ts`
@@ -276,97 +276,97 @@ git commit -m "feat(b0): 폰 뷰어 구독·폰 크기 탐침"
 **Interfaces:**
 - Consumes: `call`, `subscribeRemoteRuntimeTransport`, `B0_WORKTREE`
 - Produces:
-  - `createChat(host, worktree, agent: 'claude' | 'codex'): Promise<string>` (`agentSession.create`) → 세션 ID
+  - `createChat(host, worktree, agent: 'claude' | 'codex'): Promise<string>` (`agentSession.create`) → session ID
   - `openChatStream(host, sessionId): Promise<{ events: unknown[]; waitForText(text: string, ms: number): Promise<void>; close(): void }>` (`agentSession.subscribe`)
   - `sendChat(host, sessionId, text: string): Promise<void>` (`agentSession.send`)
   - `closeChat(host, sessionId): Promise<void>` (`agentSession.close`)
 
-- [ ] **Step 1: 시험 작성**
+- [ ] **Step 1: Write the tests**
 
 ```ts
-// beforeAll: createChat(..., 'claude'), afterAll: closeChat (실패해도)
+// beforeAll: createChat(..., 'claude'), afterAll: closeChat (even on failure)
 test('agentSession.subscribe delivers events for the new session', ...)
-  // 첫 이벤트를 out/observed/<host>-chat-first-event.json에 저장
+  // save the first event to out/observed/<host>-chat-first-event.json
 test('sent message gets an assistant reply containing the marker', ...)
   // sendChat('Reply with exactly: krill-b0-ok'); waitForText('krill-b0-ok', 120_000)
-  // 받은 이벤트 전체를 out/observed/<host>-chat-events.json에 저장(메시지·도구 호출·승인 이벤트 종류 목록 포함)
+  // save all received events to out/observed/<host>-chat-events.json (including a list of event kinds: messages, tool calls, approvals)
 ```
 
-- [ ] **Step 2: 실패 확인**
+- [ ] **Step 2: Confirm they fail**
 
 Run: `B0_HOST=macbook B0_WORKTREE=<id> pnpm vitest run probes/agent-session.probe.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: 구현**
+- [ ] **Step 3: Implement**
 
-파라미터·응답 스키마는 `src/shared/rpc-contract/` 아래 agentSession 계약과 `src/main/runtime/rpc/methods/agent-conversations/`를 읽어 정한다. 클라이언트 capability는 `src/cli/runtime/connection/websocket-transport.ts`의 `AGENT_READ_CLIENT_CAPABILITIES`와 같은 묶음을 넘긴다. 모델은 지정하지 않는다(호스트 기본값).
+Parameter and response schemas are decided by reading the agentSession contracts under `src/shared/rpc-contract/` and `src/main/runtime/rpc/methods/agent-conversations/`. Client capabilities pass the same set as `AGENT_READ_CLIENT_CAPABILITIES` in `src/cli/runtime/connection/websocket-transport.ts`. No model is given (host default).
 
-- [ ] **Step 4: 통과 확인**
+- [ ] **Step 4: Confirm they pass**
 
-Run: 위와 같음
-Expected: 2개 PASS
+Run: same as above
+Expected: 2 PASS
 
-- [ ] **Step 5: 커밋**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add spikes/b0-orca
-git commit -m "feat(b0): native chat 메시지 탐침"
+git commit -m "feat(b0): native chat message probe"
 ```
 
 ---
 
-### Task 6: 맥미니에서 같은 탐침, 정리, 결과 기록
+### Task 6: the same probes on the remote Mac, cleanup, recording results
 
 **Files:**
 - Create: `spikes/b0-orca/scripts/check-fixtures.mjs`
 - Create: `docs/analysis/10-b0-orca-connection.md`
-- Modify: `docs/analysis/README.md` (문서 목록에 10 추가)
-- Modify: `docs/superpowers/specs/2026-12-18-krill-design.md` (5.1·5.3·6.4절 확정, 6.3절의 검증 버전 기록)
+- Modify: `docs/analysis/README.md` (add 10 to the document list)
+- Modify: `docs/superpowers/specs/2026-12-18-krill-design.md` (settle sections 5.1, 5.3 and 6.4, record the verified version in section 6.3)
 - Create: `spikes/b0-orca/test/fixtures-clean.test.ts`
 
 **Interfaces:**
-- Consumes: Task 2–5의 탐침 전부
+- Consumes: all probes of Tasks 2–5
 
-- [ ] **Step 1: fixture 검사 시험 작성**
+- [ ] **Step 1: Write the fixture check test**
 
 ```ts
 test('observed fixtures contain no tokens, host keys or absolute home paths', ...)
-  // out/observed/*.json 전체에서 /Users\//, /deviceToken|authToken|publicKeyB64/ 값이 '<redacted>' 외에는 없다
+  // in all of out/observed/*.json, values of /Users\//, /deviceToken|authToken|publicKeyB64/ are nothing but '<redacted>'
 ```
 
-- [ ] **Step 2: 맥미니 준비와 페어링**
+- [ ] **Step 2: Prepare and pair the remote Mac**
 
-맥미니에서 `orca terminal create --environment 'Mac Mini1'`로 터미널을 하나 열고, 거기서 `scripts/scratch-setup.sh create`와 같은 명령, 그리고 `orca pair --address <맥미니 테일넷 주소> --json`을 실행한다(페어링 코드는 터미널 출력에서 읽고 저장소·로그에 남기지 않는다). 맥북에서 `node scripts/pair.mjs mac-mini '<code>'`.
-Expected: `hosts.json`에 `mac-mini` 저장.
+Open a terminal on the remote Mac with `orca terminal create --environment 'remote-mac'`, and run there the same commands as `scripts/scratch-setup.sh create`, and `orca pair --address <tailnet address of the remote Mac> --json` (read the pairing code from the terminal output and leave it in neither the repository nor logs). On the local Mac, `node scripts/pair.mjs remote-mac '<code>'`.
+Expected: `remote-mac` saved in `hosts.json`.
 
-- [ ] **Step 3: 맥미니 탐침 실행**
+- [ ] **Step 3: Run the probes on the remote Mac**
 
-Run: `B0_HOST=mac-mini B0_WORKTREE=<id> pnpm vitest run probes/` (unix 소켓 시험은 맥북 전용이라 건너뛴다)
-Expected: Task 2–5와 같은 결과. 다르면 차이를 기록한다.
+Run: `B0_HOST=remote-mac B0_WORKTREE=<id> pnpm vitest run probes/` (the unix socket test is only for the local Mac and is skipped)
+Expected: the same results as Tasks 2–5. Record any differences.
 
-- [ ] **Step 4: 정리**
+- [ ] **Step 4: Clean up**
 
-양쪽에서 `scratch-setup.sh destroy`, `orca pair devices --json`으로 krill-b0 기기를 찾아 `orca pair revoke <id>`, `rm -rf ~/.krill-b0`.
-Expected: `orca terminal list --json`·`orca worktree list --json`에 krill-b0 항목이 없다. 페어링 기기 목록에 krill-b0이 없다.
+On both, `scratch-setup.sh destroy`, find the krill-b0 device with `orca pair devices --json` and `orca pair revoke <id>`, `rm -rf ~/.krill-b0`.
+Expected: no krill-b0 entries in `orca terminal list --json` and `orca worktree list --json`. No krill-b0 in the paired device list.
 
-- [ ] **Step 5: fixture 검사 통과 확인**
+- [ ] **Step 5: Confirm the fixture check passes**
 
 Run: `pnpm vitest run test/fixtures-clean.test.ts`
-Expected: PASS. 결과 문서에 넣을 표본은 `out/`에서 가린 것만 `spikes/b0-orca/observed/`로 옮겨 커밋한다.
+Expected: PASS. Of the samples in `out/`, only the masked ones for the result document are moved to `spikes/b0-orca/observed/` and committed.
 
-- [ ] **Step 6: 결과 문서 작성**
+- [ ] **Step 6: Write the result document**
 
-`docs/analysis/10-b0-orca-connection.md`에 다음을 쓴다: 대상(기기, orca 앱 버전, 클론 커밋), 탐침별 결과표(통과/실패/관찰), 확정 사항 3개(5.1 로컬 연결 경로, 5.3 스냅샷 형식, 6.4 폰 뷰어 경로와 필요한 페어링 종류), 묶은 클론 파일 수와 외부 패키지(Task 1), B1이 넘겨받을 위험(흐름 제어 미검증, 바이너리 프레임 형식, 버전 차이 등).
+Write in `docs/analysis/10-b0-orca-connection.md`: the targets (devices, orca app versions, clone commit), a result table per probe (pass/fail/observation), 3 settled items (5.1 local connection path, 5.3 snapshot format, 6.4 phone viewer path and the kind of pairing needed), the number of clone files bundled and external packages (Task 1), and the risks B1 takes over (flow control not verified, binary frame format, version differences and so on).
 
-- [ ] **Step 7: 설계 문서 갱신**
+- [ ] **Step 7: Update the design document**
 
-5.1·5.3·6.4절의 "(추정, B0에서 확인)" 문구를 결과로 바꾸고, 6.3절에 "검증한 orca 버전: <버전>, 클론 커밋: <커밋>"을 넣는다. 결과가 설계를 바꿔야 하는 수준이면(예: 맥북도 페어링 필수) 바뀐 문장을 사용자에게 먼저 보여 승인받는다.
+Replace the text "(assumed, checked in B0)" in sections 5.1, 5.3 and 6.4 with the results, and add "verified orca version: <version>, clone commit: <commit>" to section 6.3. If a result is large enough to change the design (for example, the local Mac needs pairing too), show the changed sentences to the user first and get approval.
 
-- [ ] **Step 8: 커밋과 푸시**
+- [ ] **Step 8: Commit and push**
 
 ```bash
 git add spikes/b0-orca docs/analysis docs/superpowers/specs/2026-12-18-krill-design.md
-git commit -m "docs(b0): orca 연결 검증 결과와 설계 확정"
+git commit -m "docs(b0): orca connection verification results and settled design"
 git push origin main
 gh run list --limit 3
 ```

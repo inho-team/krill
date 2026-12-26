@@ -2,7 +2,7 @@
 
 - Date: 2026-12-26
 - Status: approved by the user (2026-12-26) and implemented with option A. Notarization of a public build is not checked yet
-- Related: "키체인 보호" in the [remaining work ledger](../plans/2026-12-24-pitter-remaining-work.md), [internal rename](2026-12-24-pitter-internal-rename-design.md)
+- Related: "Keychain protection" in the [remaining work ledger](../plans/2026-12-24-pitter-remaining-work.md), [internal rename](2026-12-24-pitter-internal-rename-design.md)
 - Basis: `origin/main` at `ac794b66`, and measurements with test programs and test items (macOS 27.2, 2026-12-26)
 
 ## Intent
