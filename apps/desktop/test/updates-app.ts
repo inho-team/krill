@@ -61,10 +61,12 @@ void app.whenReady().then(() => {
     ['/quit', () => app.quit()],
   ])
   const server = createServer((req, res) => {
+    const answer = JSON.stringify({ ...state, visible: !!win?.isVisible() })
+    const path = req.url ?? ''
+    if (!actions.has(path)) return void res.end(answer)
+    const act = actions.get(path)!
     // 답을 보낸 뒤에 움직인다. 창이 메인 스레드를 막아도 이 요청은 끝난다.
-    res.end(JSON.stringify({ ...state, visible: !!win?.isVisible() }), () =>
-      setImmediate(() => actions.get(req.url!)?.()),
-    )
+    res.end(answer, () => setImmediate(() => act()))
   }).listen(0, '127.0.0.1', () => {
     const address = server.address()
     if (address && typeof address === 'object') console.log(`port=${address.port}`)
