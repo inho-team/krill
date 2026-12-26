@@ -66,13 +66,13 @@ import { mountLogRoutes } from '../devices/log-routes.js'
 import type { LogService } from '../devices/logs.js'
 
 const COOKIE = 'pitter_device'
-/** 이름을 바꾸기 전에 등록한 폰의 쿠키. 계속 받아 다시 등록하지 않게 한다. */
+/** Cookie of phones registered before the rename. Still accepted so they do not have to register again. */
 const OLD_COOKIE = 'krill_device'
 const YEAR = 365 * 24 * 3600
 
 /**
- * 기기 토큰. 앱은 Authorization 헤더로, 웹은 쿠키로 보낸다.
- * 헤더가 있으면 그 값만 본다. 틀린 헤더를 쿠키로 대신하지 않는다.
+ * Device token. The app sends it in the Authorization header, the web in a cookie.
+ * If the header is present, only its value counts. A wrong header does not fall back to the cookie.
  */
 function deviceToken(authorization: string | undefined, cookie: string | undefined): string | undefined {
   if (authorization === undefined) return cookieValue(cookie, COOKIE) ?? cookieValue(cookie, OLD_COOKIE)
@@ -100,57 +100,57 @@ export type ExternalOptions = {
   store: Store
   files: HeldFiles
   remote: RemoteAccess
-  /** 원격 관리의 추가 잠금. */
+  /** The extra lock for remote admin. */
   lock: AdminLock
   tailscale: Tailscale
   hosts: HostsService
   worktrees: WorktreeService
-  /** 이 컴퓨터의 잠자기 막기. 데스크톱 앱이 넘긴다. */
+  /** Sleep prevention on this computer. Passed in by the desktop app. */
   awake?: Awake | undefined
-  /** 앱과 시뮬레이터의 최근 로그. */
+  /** Recent logs of apps and simulators. */
   logs?: LogService | undefined
   review: ReviewDeps
   teams: TeamsService
   tickets: TicketsService
   workflows: WorkflowsService
   channels?: ChannelService
-  /** 봇이 만든 도구. 폰에서는 관리 잠금을 푼 뒤에 승인한다. */
+  /** Tools made by bots. On phones they are approved after the admin lock is opened. */
   botTools?: BotTools
   runner: WorkflowRunner
-  /** 기기 칸. 폰도 기기 탭을 열고 조작한다. */
+  /** Device pane. Phones can open and control device tabs too. */
   devices?: DeviceService
   push?: PushService
-  /** 에이전트 공간. 폰에서 이어받고 돌려준다. */
+  /** Agent spaces. Phones can take them over and give them back. */
   browser?: {
     service: BrowserService
     agents: BrowserAgents
     lent: LentTabs
     picker: RemotePicker
-    /** 고른 요소를 채팅에 보낸다. */
+    /** Sends the picked element to a chat. */
     send(m: BrowserSend): Promise<void>
   }
   suggestions?: (enabled: boolean) => void
-  /** 채팅 메시지에 붙인 그림. */
+  /** Images attached to chat messages. */
   chatImage: ReadImage
-  /** 앱 조작. 폰에서 답하고 멈춘다. */
+  /** App control. Phones answer and stop it. */
   computer?: ComputerControl
-  /** 영상 작업. 폰에서도 같은 API로 보고 시작하고 취소한다. */
+  /** Video jobs. Phones view, start and cancel them through the same API. */
   video?: VideoService
-  /** 지식. 폰에서는 지우기와 AI 전송 바꾸기만 관리 잠금 뒤에 둔다. */
+  /** Knowledge. On phones, only deleting and changing what is sent to AI sit behind the admin lock. */
   knowledge?: KnowledgeService
-  /** 연결 목록과 SSH 터미널. 폰에서 고치기와 운영 연결은 관리 잠금 뒤에 둔다. */
+  /** Connection list and SSH terminals. On phones, edits and production connections sit behind the admin lock. */
   connections?: { store: ConnectionsStore; terminals: SshTerminals; files: FileServices }
-  /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
+  /** Creates the WebSocket handler for the external port (device cookie auth, external origins only). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
-  /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
+  /** External local port. Default 47801; 0 for a free port. */
   port: number
   webRoot?: string
   log(line: string): void
 }
 
 /**
- * 외부 접속(설계 6.2). 켜면 127.0.0.1의 외부 전용 포트를 열고 `tailscale serve`가 https로 내보낸다.
- * 외부 포트는 기기 토큰(앱은 Bearer, 웹은 쿠키)만 받는다(세션 토큰 무시). 기기·접속 관리는 추가 잠금을 푼 기기만 한다.
+ * External access (design 6.2). When on, opens an external-only port on 127.0.0.1 and `tailscale serve` publishes it over https.
+ * The external port accepts only device tokens (Bearer for the app, cookie for the web) and ignores session tokens. Only a device that opened the extra lock can manage devices and access.
  */
 export class ExternalAccess {
   private main: Listener | undefined
@@ -167,20 +167,20 @@ export class ExternalAccess {
     })
   }
 
-  /** Tailscale 주소가 없을 때 등록 코드에 쓸 다른 외부 주소(Cloudflare). */
+  /** Another external address (Cloudflare) to use in registration codes when there is no Tailscale address. */
   setAltUrl(f: () => string | undefined): void {
     this.altUrl = f
   }
 
-  /** 맥 창과 함께 쓰는 관리 API. 여기로 붙는 경로는 모두 잠금 뒤에 놓인다. 포트를 열기 전에 부른다. */
+  /** Admin API shared with the Mac window. Every route attached here sits behind the lock. Called before the port opens. */
   setAdmin(mount: (app: Hono) => void, cloudflare: CloudflareAccess): void {
     this.admin = { mount, cloudflare }
   }
 
-  /** 시작할 때 설정이 켜져 있으면 다시 연다. */
+  /** Opens again if the setting is on at startup. */
   async resume(): Promise<void> {
     if (this.opts.store.getSetting('remoteEnabled', false))
-      await this.open().catch((e: unknown) => this.opts.log(`외부 접속 열기 실패: ${(e as Error).message}`))
+      await this.open().catch((e: unknown) => this.opts.log(`could not open external access: ${(e as Error).message}`))
   }
 
   async status(): Promise<RemoteStatus> {
@@ -216,7 +216,7 @@ export class ExternalAccess {
     return { ...c, ...(base ? { url: `${base}/pair?code=${c.code}` } : {}) }
   }
 
-  /** 외부 리스너를 닫는다(서버 종료). tailscale serve는 설정대로 남겨 다음 실행이 같은 주소를 쓴다. */
+  /** Closes the external listener (server shutdown). tailscale serve stays as configured so the next run uses the same address. */
   async close(): Promise<void> {
     await this.stopListener()
   }
@@ -243,12 +243,12 @@ export class ExternalAccess {
     if (this.tailscaleState.tailscale === 'ok')
       await this.opts.tailscale
         .unserve()
-        .catch((e: unknown) => this.opts.log(`tailscale serve 끄기 실패: ${(e as Error).message}`))
+        .catch((e: unknown) => this.opts.log(`could not turn off tailscale serve: ${(e as Error).message}`))
     this.url = undefined
     await this.stopListener()
   }
 
-  /** 기기 whoami: 이름과 폰 크기 안내에 쓸 설정. */
+  /** Device whoami: the name and the settings used for the phone-size notice. */
   private who(deviceName: string): WhoAmI {
     return {
       kind: 'device',
@@ -273,8 +273,8 @@ export class ExternalAccess {
   }
 
   /**
-   * 기기 토큰으로 인증하는 외부 리스너를 127.0.0.1에 연다. gate가 있으면 모든 요청과
-   * WebSocket 업그레이드에서 먼저 Access JWT를 확인한다(Cloudflare 포트).
+   * Opens an external listener on 127.0.0.1 that authenticates with device tokens. With gate, every request and
+   * WebSocket upgrade must first pass the Access JWT check (Cloudflare port).
    */
   async listen(port: number, origins: (port: number) => string[], gate?: ListenerGate): Promise<Listener> {
     const deviceOf = (c: Context) => this.device(c)!.id
@@ -301,25 +301,34 @@ export class ExternalAccess {
         if (gate)
           a.use('*', async (c, next) => {
             if (await gate(c.req.header('cf-access-jwt-assertion'))) return next()
-            return c.json({ code: 'forbidden', message: 'Cloudflare Access 인증이 필요하다.' } satisfies ApiError, 403)
+            return c.json(
+              { code: 'forbidden', message: 'Cloudflare Access authentication is required.' } satisfies ApiError,
+              403,
+            )
           })
         a.post('/api/v1/pair', async (c) => {
           const body = ClaimRequest.safeParse(await c.req.json().catch(() => null))
           if (!body.success)
-            return c.json({ code: 'bad_request', message: '코드와 기기 이름이 필요하다.' } satisfies ApiError, 400)
+            return c.json(
+              { code: 'bad_request', message: 'A code and a device name are required.' } satisfies ApiError,
+              400,
+            )
           const native = body.data.client === 'app'
-          // 토큰을 본문으로 받는 길은 네이티브 앱에만 연다. 브라우저의 페이지는 출처를 붙인다.
+          // Receiving the token in the body is open only to the native app. A page in a browser attaches an origin.
           if (native && c.req.header('origin') !== undefined)
-            return c.json({ code: 'forbidden', message: '앱에서만 쓸 수 있는 등록이다.' } satisfies ApiError, 403)
+            return c.json(
+              { code: 'forbidden', message: 'This registration is available only in the app.' } satisfies ApiError,
+              403,
+            )
           try {
             const { token, device } = this.opts.remote.claim(body.data.code, body.data.name)
             if (native) {
               c.header('cache-control', 'no-store')
-              this.opts.log(`기기 등록(앱): ${device.id}`)
+              this.opts.log(`device registered (app): ${device.id}`)
               return c.json({ ...this.who(device.name), token } satisfies AppPaired)
             }
             c.header('set-cookie', `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${YEAR}`)
-            this.opts.log(`기기 등록: ${device.id}`)
+            this.opts.log(`device registered: ${device.id}`)
             return c.json(this.who(device.name))
           } catch (e) {
             if (e instanceof ClaimRefused)
@@ -330,7 +339,7 @@ export class ExternalAccess {
       },
     })
     app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))
-    // 기기가 자기 등록만 해제한다. 다른 기기는 관리 잠금을 풀고 /devices에서 해제한다.
+    // A device can only revoke its own registration. Others are revoked in /devices after opening the admin lock.
     app.delete('/api/v1/pair', (c) => {
       this.opts.remote.revoke(deviceOf(c))
       return c.json({ ok: true })
@@ -370,8 +379,8 @@ export class ExternalAccess {
       mountRemoteFileRoutes(app, connections.files, phone)
     }
     if (this.opts.webRoot) {
-      // 설치한 앱(PWA)이 새 빌드를 바로 받도록 서비스 워커·매니페스트는 매번 확인하게 한다.
-      // 화면 껍데기(HTML, SPA 대체 응답 포함)도 HTTP 캐시에 남지 않게 한다.
+      // Make the service worker and manifest be checked every time so the installed app (PWA) gets a new build right away.
+      // Keep the app shell (HTML, including the SPA fallback) out of the HTTP cache too.
       app.use('/*', htmlNoCache)
       app.use('/sw.js', noCache)
       app.use('/manifest.webmanifest', noCache)
@@ -413,7 +422,7 @@ export class ExternalAccess {
     })
     this.handlers.add(ws)
     bound = (server.address() as AddressInfo).port
-    this.opts.log(`외부 포트 열림: 127.0.0.1:${bound}`)
+    this.opts.log(`external port open: 127.0.0.1:${bound}`)
     return {
       port: bound,
       close: async () => {
@@ -455,18 +464,22 @@ export class ExternalAccess {
   }
 }
 
-/** 원격 설정·등록 기기 관리. */
+/** Remote settings and registered device management. */
 export function mountRemoteRoutes(app: Hono, ext: ExternalAccess, remote: RemoteAccess): void {
   app.get('/api/v1/remote', async (c) => c.json(await ext.status()))
   app.patch('/api/v1/remote', async (c) => {
     const body = RemoteSettingsPatch.safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return c.json({ code: 'bad_request', message: '설정 값이 맞지 않다.' } satisfies ApiError, 400)
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: 'The setting value is not valid.' } satisfies ApiError, 400)
     return c.json(await ext.patch(body.data))
   })
   app.post('/api/v1/remote/code', (c) => {
     const code = ext.pairCode(c.req.query('route'))
     if (!code)
-      return c.json({ code: 'bad_request', message: '선택한 연결 주소를 사용할 수 없습니다.' } satisfies ApiError, 400)
+      return c.json(
+        { code: 'bad_request', message: 'The selected connection address cannot be used.' } satisfies ApiError,
+        400,
+      )
     return c.json(code)
   })
   app.get('/api/v1/devices', (c) => c.json(remote.list()))

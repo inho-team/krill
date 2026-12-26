@@ -19,9 +19,9 @@ import type { HostsService } from '../hosts/hosts-service.js'
 import type { OrcaDeps } from '../orca/orca-deps.js'
 import type { Store } from '../storage/store.js'
 
-/** 기억하는 만든 터미널의 수. 넘으면 오래된 것부터 잊는다(잊은 터미널에는 입력하지 못한다). */
+/** Number of created terminals remembered. Beyond it the oldest are forgotten (a forgotten terminal cannot be typed into). */
 const MADE_MAX = 1000
-/** 만든 터미널의 기록. 명령 원문 대신 비교용 해시만 둔다. */
+/** Records of created terminals. Keeps only a hash for comparison instead of the command text. */
 const Made = z.object({ requestId: z.string(), hostId: z.string(), handle: z.string(), digest: z.string() })
 type Made = z.infer<typeof Made>
 
@@ -30,7 +30,7 @@ const digest = (q: CliTerminalCreate) =>
     .update(JSON.stringify([q.worktreeId, q.title ?? null, q.command ?? null]))
     .digest('hex')
 
-/** ms 안에 끝나지 않으면 undefined. */
+/** undefined if it does not finish within ms. */
 async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<undefined>((resolve) => {
@@ -44,8 +44,8 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
 }
 
 /**
- * pitter 명령의 터미널. 입력과 닫기는 pitter terminal create로 만든 터미널에만 되고, 거기서 에이전트가 돌면 막는다.
- * 사용자가 쓰는 셸과 다른 에이전트를 건드리지 않게 한다.
+ * Terminals for the pitter command. Typing and closing work only on terminals made with pitter terminal create, and are blocked while an agent runs there.
+ * This keeps it away from the user's own shells and other agents.
  */
 export class CliTerminals {
   constructor(
@@ -67,7 +67,7 @@ export class CliTerminals {
       const conn = this.hosts.connection(h.id)
       const [page, trees] = await Promise.all([
         this.deps.listTerminalsPage(conn),
-        // 이름을 붙이는 데만 쓴다. 못 읽어도 터미널은 낸다.
+        // Used only to attach names. If it cannot be read, the terminals are still returned.
         this.hosts.worktrees(h.id).catch(() => ({ repos: [], worktrees: [] })),
       ])
       const live = page.terminals.filter((t) => t.live && (q.worktree === undefined || t.worktreeId === q.worktree))
@@ -96,9 +96,12 @@ export class CliTerminals {
     const known = this.made().find((m) => m.requestId === q.requestId)
     if (known) {
       if (known.digest !== digest(q))
-        throw new LookupError(400, '같은 요청 ID인데 워크트리, 제목, 명령이 처음과 다르다. 새로 만들지 않았다.')
+        throw new LookupError(
+          400,
+          'Same request ID, but the worktree, title or command differs from the first time. No new terminal was created.',
+        )
       const host = this.hosts.summaries().find((h) => h.id === known.hostId)
-      if (!host) throw new LookupError(404, '이 요청으로 터미널을 만든 기기가 이제 Pitter에 없다.')
+      if (!host) throw new LookupError(404, 'The device where this request created a terminal is no longer in Pitter.')
       allow(caller, { hostId: host.id, host: host.name })
       return { hostId: host.id, host: host.name, id: known.handle, requestId: q.requestId }
     }
@@ -119,7 +122,7 @@ export class CliTerminals {
       this.remember({ requestId: q.requestId, hostId, handle, digest: digest(q) })
       return { hostId, host, id: handle, requestId: q.requestId }
     } catch (e) {
-      throw this.failed({ hostId, host }, e, '터미널을 만들지 못했다')
+      throw this.failed({ hostId, host }, e, 'Could not create the terminal')
     }
   }
 
@@ -137,13 +140,13 @@ export class CliTerminals {
       })
       return { hostId, host, id, ...r }
     } catch (e) {
-      throw this.failed({ hostId, host }, e, '터미널을 읽지 못했다')
+      throw this.failed({ hostId, host }, e, 'Could not read the terminal')
     }
   }
 
   async send(id: string, q: CliTerminalSend, caller: CliCaller): Promise<void> {
     const at = await this.target(id, q.host, caller)
-    await this.guard(at, id, '입력하지 않았다.')
+    await this.guard(at, id, 'Nothing was typed.')
     const keys = q.interrupt
       ? ({ interrupt: true } as const)
       : { ...(q.text === undefined ? {} : { text: q.text }), enter: q.enter }
@@ -152,50 +155,50 @@ export class CliTerminals {
     } catch (e) {
       if (e instanceof OrcaRpcError && e.code === 'input_rejected') {
         this.note(at.hostId, e)
-        // orca는 글과 Enter를 따로 쓰므로 글만 들어갔을 수 있다.
+        // orca writes the text and Enter separately, so only the text may have gone in.
         throw new LookupError(
           502,
-          `${at.host}: 터미널이 입력을 다 받지 않았다. 일부만 들어갔을 수 있으니 읽어서 확인한다.`,
+          `${at.host}: the terminal did not accept all of the input. Part of it may have gone in, so read the terminal to check.`,
         )
       }
       throw this.failed(
         at,
         settled('terminal.send', e),
-        '입력하다가 실패했다(일부만 들어갔을 수 있으니 읽어서 확인한다)',
+        'Typing failed (part of it may have gone in, so read the terminal to check)',
       )
     }
   }
 
   async close(id: string, host: string | undefined, caller: CliCaller): Promise<CliTerminalClosed> {
     const at = await this.target(id, host, caller)
-    await this.guard(at, id, '닫지 않았다.')
+    await this.guard(at, id, 'It was not closed.')
     try {
       const stopped = await this.deps.closeTerminalChecked(this.hosts.connection(at.hostId), id)
       return { hostId: at.hostId, host: at.host, id, stopped }
     } catch (e) {
-      throw this.failed(at, settled('terminal.close', e), '닫지 못했다')
+      throw this.failed(at, settled('terminal.close', e), 'Could not close it')
     }
   }
 
-  /** 만든 터미널이고 에이전트가 없다고 확인됐을 때만 지나간다. */
+  /** Passes only when the terminal was created here and is confirmed to have no agent. */
   private async guard(at: At, id: string, refused: string): Promise<void> {
     const no = (why: string) => new LookupError(400, `${why} ${refused}`)
     if (!this.made().some((m) => m.hostId === at.hostId && m.handle === id))
-      throw no('pitter terminal create로 만든 터미널이 아니어서')
+      throw no('This terminal was not created with pitter terminal create.')
     let occupant
     try {
       occupant = await within(this.deps.terminalOccupant(this.hosts.connection(at.hostId), id), this.guardTimeoutMs)
     } catch (e) {
-      throw this.failed(at, e, `에이전트가 도는지 확인하지 못해 ${refused.slice(0, -1)}`)
+      throw this.failed(at, e, `Could not check whether an agent is running there. ${refused.slice(0, -1)}`)
     }
-    // 명령이 포기한 뒤에 입력되지 않게, 늦으면 여기서 그만둔다.
+    // If this is late, stop here so nothing is typed after the command has given up.
     if (occupant === undefined)
-      throw new LookupError(502, `${at.host}: 에이전트가 도는지 제때 확인하지 못해 ${refused}`)
-    if (occupant === 'agent') throw no('에이전트가 도는 터미널이어서')
-    if (occupant !== 'none') throw no('에이전트가 도는지 확인할 수 없어')
+      throw new LookupError(502, `${at.host}: could not check in time whether an agent is running there. ${refused}`)
+    if (occupant === 'agent') throw no('An agent is running in this terminal.')
+    if (occupant !== 'none') throw no('It cannot be confirmed whether an agent is running there.')
   }
 
-  /** 살아 있는 터미널 하나. 끝난 터미널은 읽기만 해도 orca가 다시 시작할 수 있어 다루지 않는다. */
+  /** One live terminal. orca may restart an ended terminal just by reading it, so those are not touched. */
   private async target(id: string, host: string | undefined, caller: CliCaller): Promise<At> {
     const { hosts, rows } = await this.lookup.readAll(this.lookup.pick(host), async (h) => {
       const { terminals, truncated } = await this.deps.listTerminalsPage(this.hosts.connection(h.id))
@@ -205,18 +208,18 @@ export class CliTerminals {
       }
     })
     if (rows.length) {
-      const at = only(rows, '터미널')
+      const at = only(rows, 'terminal')
       allow(caller, at)
       return at
     }
     const missed = hosts.filter((h) => h.error || h.truncated).map((h) => h.name)
     throw new LookupError(
       404,
-      `살아 있는 터미널이 없다: ${id}${missed.length ? `. 다 읽지 못한 기기: ${missed.join(', ')}` : ''}`,
+      `No live terminal: ${id}${missed.length ? `. Devices not fully read: ${missed.join(', ')}` : ''}`,
     )
   }
 
-  /** 목록에 보일 값. 늦거나 확인하지 못하면 null이다. */
+  /** The value shown in the list. null if it is late or cannot be checked. */
   private async hasAgent(hostId: string, handle: string): Promise<boolean | null> {
     const asked = this.deps.terminalOccupant(this.hosts.connection(hostId), handle).catch(() => undefined)
     const found = await within(asked, this.agentTimeoutMs)
@@ -238,16 +241,19 @@ export class CliTerminals {
     })
   }
 
-  /** 명령과 입력한 글이 섞일 수 있는 원문은 남기지 않는다. */
+  /** Raw text that may contain commands and typed input is not kept. */
   private note(hostId: string, e: unknown): void {
     const code =
       e instanceof OrcaRpcError ? ` ${e.method} ${e.code}` : e instanceof UnexpectedOrcaResponse ? ` ${e.method}` : ''
-    this.log(`터미널 명령 실패: ${hostId.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}${code}`)
+    this.log(
+      `terminal command failed: ${hostId.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}${code}`,
+    )
   }
 
   private failed(at: At, e: unknown, what: string): LookupError {
     this.note(at.hostId, e)
-    if (e instanceof SendOutcomeUnknown) return new LookupError(504, `${at.host}: 처리됐는지 알 수 없다.`)
+    if (e instanceof SendOutcomeUnknown)
+      return new LookupError(504, `${at.host}: it is unknown whether this was processed.`)
     return new LookupError(502, `${at.host}: ${what}. ${reason(e)}`)
   }
 }
