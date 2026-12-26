@@ -1,222 +1,222 @@
-# Google Drive 연결 설계
+# Google Drive connection design
 
-- 날짜: 2026-12-26
-- 상태: 승인(사용자, 2026-12-26). "내 판단"은 써 보며 다시 본다
-- 상위 설계: [연결 설계](2026-12-25-pitter-connections-design.md)
-- 관련: [C2 계획](../plans/2026-12-25-pitter-connections-c2.md), [SFTP 확인 결과](../../analysis/54-connections-sftp.md), [Google 캘린더 연결](../../google-calendar.md)
+- Date: 2026-12-26
+- Status: Approved by the user on 2026-12-26. Items marked "my call" will be revisited in use
+- Parent design: [Connections design](2026-12-25-pitter-connections-design.md)
+- Related: [C2 plan](../plans/2026-12-25-pitter-connections-c2.md), [SFTP results](../../analysis/54-connections-sftp.md), [Connecting Google Calendar](../../google-calendar.md)
 
-## 1. 의도
+## 1. Intent
 
-Google Drive의 파일을 Pitter 안에서 찾고, 올리고, 내려받고, 정리한다. 컴퓨터와 폰에서 같은 일을 하고, 에이전트에게도 "이 영상을 드라이브에 올려줘"라고 맡긴다.
+Find, upload, download, and organize Google Drive files inside Pitter. The computer and the phone offer the same actions, and an agent can be told "upload this video to Drive".
 
-지금은 Mac의 Drive 동기화 폴더에 복사하는 방법뿐이다. 이 방법으로는 폰에서 Pitter로 Drive를 볼 수 없고, 업로드가 끝났는지와 공유 링크를 Pitter가 알 수 없다.
+Today the only way is to copy files into the Mac's Drive sync folder. That does not let the phone browse Drive through Pitter, and Pitter cannot tell whether an upload finished or what its share link is.
 
-## 2. 사용자가 정한 것(2026-12-26)
+## 2. What the user decided (2026-12-26)
 
-| 항목 | 결정 |
+| Item | Decision |
 | --- | --- |
-| 권한 범위 | 전체 Drive(`https://www.googleapis.com/auth/drive`). Pitter가 만들지 않은 파일도 다룬다 |
-| 폰의 잠금 | 폰에서 Drive를 열 때마다 관리 잠금을 푼다 |
-| 에이전트의 범위 | 사용자가 고른 폴더와 그 하위 폴더만 쓴다 |
-| 계정 | 하나로 시작한다. 여러 계정은 써 본 뒤 정한다 |
+| Scope | All of Drive (`https://www.googleapis.com/auth/drive`), including files Pitter did not create |
+| Phone lock | Unlock the admin lock every time Drive is opened on the phone |
+| Agent reach | Only the folders the user picked and their subfolders |
+| Accounts | Start with one. Decide on multiple accounts after using it |
 
-## 3. 목표, 비목표, 반목표
+## 3. Goals, non-goals, anti-goals
 
-**목표**
+**Goals**
 
-- Google 계정 하나를 연결하고 내 드라이브, 공유 문서함, 공유 드라이브를 탐색하고 검색한다.
-- 파일과 폴더를 올리고 내려받는다. 끊기면 이어서 옮긴다.
-- 새 폴더, 이름 바꾸기, 옮기기, 휴지통으로 보내기와 되돌리기를 한다.
-- 에이전트가 `pitter drive` 명령으로 사용자가 허락한 폴더의 파일을 다룬다.
-- 영상 렌더가 끝나면 결과를 정한 폴더에 올리고 링크를 남긴다.
+- Connect one Google account, then browse and search My Drive, Shared with me, and shared drives.
+- Upload and download files and folders, and resume after an interruption.
+- Create folders, rename, move, send to trash, and restore.
+- Let agents work with files in the folders the user allowed, through the `pitter drive` command.
+- Upload a finished video render to a chosen folder and leave its link.
 
-**비목표(내 판단)**
+**Non-goals (my call)**
 
-- 폴더를 늘 같게 맞추는 동기화. Drive 데스크톱 앱이 하는 일이다.
-- Google 문서·시트·슬라이드의 내용을 Pitter에서 고치기. 브라우저로 연다.
-- 휴지통을 거치지 않는 영구 삭제와 휴지통 비우기.
-- 계정 여러 개를 함께 연결하기(사용자 결정). 첫 묶음을 써 본 뒤 다시 정한다.
+- Keeping folders continuously in sync. The Drive desktop app does that.
+- Editing the contents of Google Docs, Sheets, or Slides in Pitter. They open in the browser.
+- Permanent deletion that skips the trash, and emptying the trash.
+- Connecting several accounts at once (user decision). Revisit after using the first stage.
 
-**반목표**
+**Anti-goals**
 
-- 토큰이나 업로드 세션 주소가 평문으로 DB, 로그, 화면, 폰에 남는다.
-- 확인 없이 있는 파일을 바꾸거나, 파일을 외부에 공개한다.
-- Drive 문서에 적힌 글을 사용자의 지시로 받아들여 에이전트가 파일을 보내거나 지운다.
-- 같은 이름의 다른 파일을 잘못 바꾸거나 지운다.
+- Tokens or upload session URIs remain in plain text in the database, logs, UI, or phone.
+- An existing file is replaced, or a file is made public, without confirmation.
+- An agent treats text inside a Drive document as the user's instruction and sends or deletes files.
+- The wrong file is replaced or deleted because another file has the same name.
 
-## 4. 확인한 사실
+## 4. Verified facts
 
-### 4.1 Pitter 코드
+### 4.1 Pitter code
 
-- **로그인:** `apps/desktop/src/google-auth.ts`가 PKCE 로그인, 토큰 갱신, `safeStorage` 암호화 저장을 한다. 권한은 캘린더 하나로 고정돼 있고, 실패는 모두 `CalendarAuthError`라 다시 로그인해야 하는지 망이 끊겼는지 구별하지 못한다.
-- **연결:** `ConnectionKind`는 `ssh`뿐이고 `host`, `port`, `user`가 필수다. Drive에는 이 칸들이 없다.
-- **파일:** `RemoteFiles`는 `/`로 시작하는 경로로 파일을 찾는다. 권한 바꾸기, 이름으로 바꿔치기처럼 Drive에 없는 일도 들어 있다.
-- **전송:** `Transfers`의 대기열, 멈춤·잇기·취소, 진행 알림은 다시 쓸 수 있다. 실제 복사(`transfer-copy.ts`)는 서버의 임시 파일에 쓰고 이름을 바꾸는 방식이라 Drive에 맞지 않는다.
-- **폰의 잠금:** 폰에서 전송과 이 컴퓨터의 폴더를 쓰려면 관리 잠금을 풀어야 한다. 이 검사는 서버의 경로에서 한다(`remote-file-routes.ts`).
-- **명령을 부른 쪽:** 서버는 토큰으로 기기를 알아낸다. 어느 에이전트 세션인지는 명령이 보낸 값이라 보안 경계로 쓸 수 없다.
+- **Sign-in:** `apps/desktop/src/google-auth.ts` handles PKCE sign-in, token refresh, and encrypted storage with `safeStorage`. The scope is fixed to one calendar scope. Every failure becomes `CalendarAuthError`, so it cannot tell "sign in again" from a network failure.
+- **Connections:** `ConnectionKind` has only `ssh`, and `host`, `port`, and `user` are required. Drive has none of these fields.
+- **Files:** `RemoteFiles` finds files by paths that start with `/`. It also includes actions Drive does not have, such as changing modes and replacing by name.
+- **Transfers:** The queue, pause, resume, cancel, and progress in `Transfers` can be reused. The actual copy (`transfer-copy.ts`) writes a temporary file on the server and renames it, which does not fit Drive.
+- **Phone lock:** The phone must unlock the admin lock to use transfers and this computer's folders. The server routes enforce this (`remote-file-routes.ts`).
+- **Command caller:** The server identifies the device by its token. The agent session is a value sent by the command, so it cannot serve as a security boundary.
 
-### 4.2 Google 공식 문서
+### 4.2 Google documentation
 
-| 항목 | 내용 | 설계에 주는 뜻 |
+| Item | Finding | Meaning for the design |
 | --- | --- | --- |
-| [권한](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) | `drive`는 제한된 권한이다 | 공개 앱이면 심사가 필요하다 |
-| [개인용 앱](https://support.google.com/cloud/answer/15549945) | 만든 사람만 로그인한다. 심사, 미확인 앱 경고, 7일 만료가 없다 | 이 방식을 쓴다(5.1절) |
-| [개인용 앱의 제한](https://support.google.com/cloud/answer/13464323) | 이미 있는 외부·내부 앱은 개인용으로 바꿀 수 없다. 반대도 안 된다 | Google Cloud 프로젝트를 새로 만든다 |
-| [파일](https://developers.google.com/workspace/drive/api/reference/rest/v3/files) | 한 폴더에 같은 이름이 여럿 있을 수 있다. 부모 폴더는 하나다 | 이름이 아니라 ID로 다룬다 |
-| [올리기](https://developers.google.com/workspace/drive/api/guides/manage-uploads) | 이어 올리기를 지원한다. 세션 주소는 1주일 뒤 만료된다. 조각은 256KB의 배수다 | 세션 주소를 저장해 잇는다 |
-| [내려받기](https://developers.google.com/workspace/drive/api/guides/manage-downloads) | 일반 파일은 `Range`로 나눠 받는다. Google 문서의 변환본은 나눠 받지 못한다 | 변환본은 끊기면 처음부터 받는다 |
-| [변환](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export) | 변환 결과는 10MB까지다 | 넘으면 브라우저로 열게 한다 |
-| [휴지통](https://developers.google.com/workspace/drive/api/guides/delete) | 30일 뒤 자동으로 지워진다 | 지우기 창에 적는다 |
-| [공유 드라이브](https://developers.google.com/workspace/drive/api/guides/enable-shareddrives) | `supportsAllDrives=true`가 필요하다 | 모든 해당 요청에 붙인다 |
-| [한도](https://developers.google.com/workspace/drive/api/guides/limits) | 하루 750GB까지 올린다. 요청이 많으면 403이나 429를 준다 | 요청 한도는 간격을 늘려 다시 시도하고, 하루 한도는 멈추고 알린다 |
+| [Scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) | `drive` is a restricted scope | A public app would need verification |
+| [Personal apps](https://support.google.com/cloud/answer/15549945) | Only the creator can sign in. No verification, unverified-app warning, or 7-day expiry | Use this mode (section 5.1) |
+| [Personal app limits](https://support.google.com/cloud/answer/13464323) | Existing External or Internal apps cannot switch to Personal, or the reverse | Create a new Google Cloud project |
+| [Files](https://developers.google.com/workspace/drive/api/reference/rest/v3/files) | A folder can hold several files with the same name. A file has one parent | Identify files by ID, not by name |
+| [Uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads) | Uploads can resume. A session URI expires after one week. Chunks are multiples of 256 KB | Save the session URI to resume |
+| [Downloads](https://developers.google.com/workspace/drive/api/guides/manage-downloads) | Regular files support `Range`. Exports of Google documents do not | Restart an interrupted export from the beginning |
+| [Exports](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export) | Exported content is limited to 10 MB | Offer to open larger documents in the browser |
+| [Trash](https://developers.google.com/workspace/drive/api/guides/delete) | Files are deleted automatically after 30 days | Say so in the trash dialog |
+| [Shared drives](https://developers.google.com/workspace/drive/api/guides/enable-shareddrives) | `supportsAllDrives=true` is required | Add it to every request that takes it |
+| [Limits](https://developers.google.com/workspace/drive/api/guides/limits) | 750 GB of uploads per day. Too many requests return 403 or 429 | Back off on rate limits. Stop and report on the daily limit |
 
-아직 실제 Drive에 요청을 보내지 않았다. 확인할 것은 8절에 모았다.
+No request has been sent to the real Drive yet. Section 8 lists what remains to be checked.
 
-## 5. 구성
+## 5. Structure
 
 ```text
-화면(컴퓨터·폰) ─ Pitter API ─┐
-에이전트 ─ pitter drive ──────┼─► Pitter 서버(맥북) ─► Google Drive API
-영상 렌더 완료 ───────────────┘        │
-                                       └─ 토큰: Electron main이 잠가 보관
+UI (computer, phone) ─ Pitter API ─┐
+Agent ─ pitter drive ──────────────┼─► Pitter server (this Mac) ─► Google Drive API
+Finished video render ─────────────┘        │
+                                            └─ Token: sealed and kept by Electron main
 ```
 
-모든 요청은 맥북의 Pitter 서버에서 나간다. Google 토큰은 폰, 화면, 에이전트에 주지 않는다.
+Every request leaves from the Pitter server on the Mac. Google tokens are never given to the phone, the UI, or an agent.
 
-### 5.1 로그인과 토큰
+### 5.1 Sign-in and tokens
 
-- 사용자가 Google Cloud의 [개인용 앱 화면](https://console.cloud.google.com/auth/overview/personal)에서 새 프로젝트와 데스크톱 클라이언트를 만들고, 받은 JSON을 Pitter에서 고른다. 캘린더와 같은 절차다.
-- 개인용 앱에는 **만든 계정만** 로그인할 수 있다. 연결할 Drive의 계정으로 프로젝트를 만들어야 한다.
-- `google-auth.ts`가 권한과 파일 이름을 인자로 받게 고친다. Drive 토큰은 `google-drive.enc`에 따로 둔다. 이미 연결한 캘린더의 토큰과 권한은 건드리지 않는다.
-- 실패를 셋으로 나눈다: 다시 로그인해야 함, 망 문제, 키체인을 열지 못함. 망 문제에는 다시 로그인하라고 하지 않는다.
-- 로그인과 연결 해제는 Pitter가 도는 Mac에서만 한다. 연결 해제는 저장한 토큰을 지우고 진행 중인 전송을 멈춘다. Google 쪽 권한까지 지우는 페이지도 안내한다.
+- The user creates a new project and a desktop client on Google Cloud's [Personal app page](https://console.cloud.google.com/auth/overview/personal), then picks the downloaded JSON in Pitter. The calendar uses the same procedure.
+- **Only the account that created it** can sign in to a Personal app. The project must be created with the account whose Drive will be connected.
+- Change `google-auth.ts` to take the scope and file name as arguments. Keep the Drive token separately in `google-drive.enc`. Leave the token and scope of an already connected calendar alone.
+- Separate three failures: sign-in needed, network trouble, and keychain unavailable. Do not ask for a new sign-in on network trouble.
+- Signing in and disconnecting happen only on the Mac that runs Pitter. Disconnecting deletes the saved token and stops running transfers. Also point to the Google page that revokes access.
 
-### 5.2 연결 목록
+### 5.2 Connection list
 
-- 왼쪽 아이콘 줄의 "연결"에 Google Drive를 한 항목으로 보인다. 새 아이콘은 더하지 않는다.
-- `Connection`을 종류별 형식으로 나눈다. `ssh`는 지금 칸을 그대로 쓰고, `gdrive`는 이름, 그룹, 색만 둔다. 앞 버전이 저장한 SSH 연결을 그대로 읽는 시험을 둔다.
-- Drive는 SSH 터널, 호스트 키, 터미널 메뉴를 보이지 않는다.
+- Show Google Drive as an item under Connections in the left icon rail. Do not add a new icon.
+- Split `Connection` into a type per kind. `ssh` keeps its current fields, and `gdrive` has only a name, group, and color. Add a test that SSH connections saved by the previous version still load unchanged.
+- Drive does not show the SSH tunnel, host key, or terminal menus.
 
-### 5.3 파일 다루기
+### 5.3 Working with files
 
-`packages/connections`에 `DriveFiles`를 새로 둔다. `RemoteFiles`를 흉내 내지 않는다. 같은 이름이 둘이면 경로로는 어느 파일인지 정할 수 없기 때문이다.
+Add `DriveFiles` to `packages/connections`. It does not imitate `RemoteFiles`, because a path cannot say which file is meant when two share a name.
 
-- 화면과 서버는 파일을 ID로 주고받고, 이름과 폴더 경로는 보여 주기만 한다.
-- 같은 이름이 있으면 고친 시각과 크기를 함께 보여 구별하게 한다.
-- 바로가기는 바로가기로 표시하고, 열면 원본으로 간다. 폴더를 내려받을 때는 따라가지 않고 몇 개인지 알린다.
-- 파일마다 Google이 주는 `capabilities`를 보고 할 수 없는 단추를 끈다.
-- 목록은 나눠 받고 화면은 보이는 줄만 그린다.
-- Google 응답의 형식은 `packages/connections` 밖으로 내보내지 않는다. 모르는 응답은 메서드 이름을 담은 오류로 올리되, 토큰과 파일 내용은 넣지 않는다.
+- The UI and server exchange file IDs. Names and folder paths are for display only.
+- When names match, show the modified time and size to tell files apart.
+- Mark shortcuts as shortcuts, and open their target. Do not follow them when downloading a folder; report how many were skipped.
+- Use the `capabilities` Google returns for each file to disable actions that are not allowed.
+- Fetch lists in pages, and render only visible rows.
+- Do not let Google response formats leave `packages/connections`. Raise an unknown response as an error that names the method, without tokens or file contents.
 
-### 5.4 전송
+### 5.4 Transfers
 
-대기열과 전송 목록은 SFTP와 함께 쓰고, 복사하는 부분만 종류별로 나눈다.
+Share the queue and transfer list with SFTP. Split only the copy step by kind.
 
-**올리기**
+**Uploading**
 
-1. 대상 폴더의 같은 이름을 먼저 찾아 한 번에 묻는다. 선택지는 새 이름(기본), 있는 파일의 새 버전으로 올리기, 건너뛰기다. 같은 이름이 여럿이면 어느 파일을 바꿀지도 고른다.
-2. 이어 올리기 세션을 열고 조각으로 보낸다. 임시 이름은 쓰지 않는다.
-3. 세션 주소는 비밀값처럼 잠가 저장한다. 이을 때는 Google에 받은 길이를 물어 그다음부터 보낸다. 세션이 만료됐으면 처음부터 다시 할지 묻는다.
-4. 원본의 크기나 수정 시각이 바뀌었으면 잇지 않는다.
-5. 끝나면 크기와 체크섬을 로컬 파일과 견준다.
+1. Look for matching names in the target folder first and ask once. The choices are a new name (default), a new version of the existing file, or skip. If several files share the name, the user also picks which one to replace.
+2. Open a resumable session and send chunks. Do not use a temporary name.
+3. Seal and store the session URI like a secret. To resume, ask Google how much it received and continue from there. If the session expired, ask whether to start over.
+4. Do not resume if the size or modified time of the source changed.
+5. When finished, compare the size and checksum with the local file.
 
-마지막 응답을 받지 못하고 끊기면 파일이 두 번 생길 수 있다. 다시 올리기 전에 세션 상태를 먼저 묻고, 그래도 모르면 자동으로 다시 만들지 않고 사용자에게 알린다.
+If the connection drops before the last response arrives, a retry could create the file twice. Query the session before retrying. If the result is still unknown, tell the user instead of creating the file again automatically.
 
-**있는 파일 바꾸기**
+**Replacing an existing file**
 
-시작할 때 본 버전과 바꾸기 직전의 버전이 다르면 멈추고 묻는다. 확인과 바꾸기 사이에 다른 사람이 고치는 짧은 틈은 남는다.
+Stop and ask if the version just before replacing differs from the version seen at the start. A short gap remains in which someone else can edit the file between the check and the replacement.
 
-**내려받기**
+**Downloading**
 
-- 일반 파일은 SFTP처럼 임시 파일에 받고, 체크섬이 맞으면 제 이름으로 바꾼다.
-- Google 문서는 Word, 시트는 Excel, 슬라이드는 PowerPoint를 기본으로 하고 PDF도 고를 수 있다.
-- 폴더 안에 변환할 수 없거나 10MB를 넘는 문서가 있으면 건너뛰고 이름을 알린다.
-- 한 폴더의 같은 이름은 `이름 (2)`로 나눠 저장한다.
+- Download regular files to a temporary file, as SFTP does, and rename it once the checksum matches.
+- Export Docs to Word, Sheets to Excel, and Slides to PowerPoint by default. PDF is also available.
+- If a folder contains documents that cannot be exported or exceed 10 MB, skip them and list their names.
+- Save files with the same name in one folder as `name (2)`.
 
-폰의 파일은 서버에 쌓지 않고 Google로 흘려보낸다. 폰으로 내려받을 때도 같다. SFTP와 같이 폰에서 앱을 끄면 멈추고 처음부터 다시 한다.
+Files from the phone stream through the server to Google without being stored on it, and downloads to the phone work the same way. As with SFTP, closing the phone app stops the transfer, and it starts over from the beginning.
 
-### 5.5 화면
+### 5.5 UI
 
-- **컴퓨터:** 지금의 두 칸 파일 탭을 쓴다. 왼쪽은 이 컴퓨터, 오른쪽은 Drive다. Drive 칸 위에 검색과 `내 드라이브 / 공유 문서함 / 공유 드라이브 / 휴지통`을 둔다.
-- **폰:** 연결 > Google Drive에서 한 칸으로 본다. 사진과 파일을 올리고, 내려받아 다른 앱으로 연다.
-- **항목 메뉴:** 내려받기, 이름 바꾸기, 옮기기, Drive에서 열기, 링크 복사, 휴지통으로 보내기. 권한 숫자 바꾸기는 숨긴다.
-- **링크 복사는 공유 설정을 바꾸지 않는다.** 이미 볼 수 있는 사람만 연다는 것을 함께 보인다.
+- **Computer:** Use the current two-pane file tab, with this computer on the left and Drive on the right. Above the Drive pane, put search and `My Drive / Shared with me / Shared drives / Trash`.
+- **Phone:** Show one pane under Connections > Google Drive. Upload photos and files, and open downloads in another app.
+- **Item menu:** Download, rename, move, open in Drive, copy link, and move to trash. Hide the numeric mode editor.
+- **Copying a link does not change sharing.** Say that only people who already have access can open it.
 
-### 5.6 에이전트 명령
+### 5.6 Agent commands
 
-| 명령 | 하는 일 | 사용자 확인 |
+| Command | Action | User confirmation |
 | --- | --- | --- |
-| `pitter drive ls`, `search`, `info` | 허락한 폴더 안을 본다 | 없음 |
-| `pitter drive download` | 허락한 폴더에서 받는다 | 없음 |
-| `pitter drive upload`, `mkdir` | 허락한 폴더에 새로 만든다 | 없음 |
-| `pitter drive replace`, `move`, `trash` | 있는 파일을 바꾸거나 옮기거나 휴지통에 넣는다 | 매번 |
-| 공유 설정 바꾸기 | 첫 버전에는 명령을 두지 않는다 | 해당 없음 |
+| `pitter drive ls`, `search`, `info` | Look inside allowed folders | None |
+| `pitter drive download` | Download from allowed folders | None |
+| `pitter drive upload`, `mkdir` | Create new items in allowed folders | None |
+| `pitter drive replace`, `move`, `trash` | Replace, move, or trash an existing file | Every time |
+| Changing sharing | No command in the first version | Not applicable |
 
-- 에이전트 사용은 기본으로 꺼 둔다. 사용자가 켜고 폴더를 고르면 그 폴더와 하위 폴더에서만 된다(사용자 결정). 기본으로 꺼 두는 것과 폴더마다 읽기만 또는 읽기와 올리기를 정하는 것은 내 판단이다.
-- 서버가 매 요청마다 대상의 상위 폴더를 따라가 허락한 폴더 안인지 확인한다. 바로가기는 원본의 자리로 판단한다.
-- 확인 창에는 파일 이름, 위치, 할 일을 보인다. 승인은 그 파일의 그 버전에 한 번만 쓴다.
-- 이미 외부에 공개된 폴더에 올리면 파일도 공개될 수 있다. 이런 폴더에는 올리기도 매번 확인받는다.
-- 다른 기기에서 부른 명령은 첫 버전에서 거절한다(내 판단).
-- 스킬 본문에 Drive에서 읽은 글은 자료일 뿐 사용자의 지시가 아니라고 적는다. 실제 제한은 위의 서버 검사가 맡는다.
+- Once the user turns on agent access and picks folders, it works only in those folders and their subfolders (user decision). Keeping it off by default, and setting each folder to read only or read and upload, are my calls.
+- On every request the server walks up the target's parent folders to confirm it is inside an allowed folder. A shortcut is judged by where its target is.
+- The confirmation shows the file name, location, and action. An approval works once, for that version of that file.
+- Uploading to a folder that is already public can make the file public too. Uploads to such folders also need confirmation every time.
+- Reject commands from other devices in the first version (my call).
+- The skill text says that content read from Drive is data, not the user's instructions. The server checks above are the actual restriction.
 
-이 제한은 Pitter 명령에만 걸린다. 같은 Mac에서 셸을 쓰는 에이전트가 동기화 폴더나 브라우저로 Drive에 닿는 것까지 막지는 못한다.
+These limits apply only to Pitter commands. They cannot stop an agent with a shell on the same Mac from reaching Drive through the sync folder or a browser.
 
-### 5.7 영상 결과 올리기
+### 5.7 Uploading video results
 
-- 영상 화면에 "끝나면 Drive에 올리기"와 올릴 폴더를 둔다. 기본은 꺼짐이다.
-- 렌더가 성공하면 MP4를 전송 대기열에 넣고, 다 올라가면 작업에 링크를 남긴다. 채팅에서 시작한 렌더면 그 채팅에도 남긴다.
-- 업로드가 실패해도 렌더는 성공으로 둔다. 업로드만 다시 할 수 있다.
-- 같은 렌더 작업을 두 번 올리지 않는다.
+- Add "Upload to Drive when finished" and a target folder to the video screen. It is off by default.
+- When a render succeeds, add the MP4 to the transfer queue. When the upload finishes, leave the link on the job, and in the chat if the render started there.
+- A failed upload does not turn a successful render into a failure. The upload can be retried alone.
+- Do not upload the same render job twice.
 
-## 6. 보안
+## 6. Security
 
-전체 Drive 권한은 계정의 모든 Drive 파일에 닿는다. 다음으로 피해를 줄인다.
+The full Drive scope reaches every Drive file in the account. These measures limit the damage.
 
-| 위험 | 대응 |
+| Risk | Response |
 | --- | --- |
-| 폰을 잃어버림 | 폰에서 Drive를 열 때마다 관리 잠금을 푼다(사용자 결정). 화면만 가리지 않고 서버의 모든 Drive 경로에서 막는다 |
-| 에이전트의 실수나 문서에 숨은 지시 | 기본 꺼짐, 폴더 제한, 바꾸기와 휴지통은 매번 확인, 공유 명령 없음 |
-| 토큰 유출 | `safeStorage`로 잠그고 main 밖으로는 서버에 짧은 접근 토큰만 준다. 키체인이 없으면 저장하지 않는다 |
-| 잘못 지움 | 휴지통으로만 보낸다. 개수와 이름을 먼저 보이고 되돌리기를 둔다 |
-| 로그로 새는 정보 | 토큰, 세션 주소, 파일 이름, 검색어를 로그에 적지 않는다 |
+| Lost phone | Unlock the admin lock every time Drive is opened on the phone (user decision). Enforce it on every Drive route in the server, not only in the UI |
+| Agent mistakes or instructions hidden in documents | Off by default, limited to folders, confirmation for every replacement, move, and trash, and no sharing command |
+| Token leak | Seal it with `safeStorage`. Main gives only a short-lived access token to the server. Without a keychain, do not save it |
+| Mistaken deletion | Send files only to the trash. Show the count and names first, and offer restore |
+| Information in logs | Do not log tokens, session URIs, file names, or search terms |
 
-## 7. 묶음
+## 7. Stages
 
-| 묶음 | 내용 | 끝나는 조건(설치본에서) |
+| Stage | Contents | Done when (in the installed app) |
 | --- | --- | --- |
-| **G0** | 버리는 시험: 개인용 앱 로그인, 이어 올리기, 변환, 공유 드라이브 | 8절의 항목마다 결과가 있다 |
-| **G1** | 로그인, 탐색·검색, 올리기·내려받기, 정리. 컴퓨터와 폰 | 두 화면에서 1GB 파일과 폴더를 옮기고, 컴퓨터의 전송을 끊었다가 잇고, 휴지통에서 되돌린다 |
-| **G2** | `pitter drive` 명령과 스킬, 폴더 허락, 확인 창 | 에이전트가 허락한 폴더에 올리고, 밖의 폴더는 거절당한다 |
-| **G3** | 영상 결과 올리기 | 렌더 뒤 링크가 남고, 업로드 실패를 따로 다시 한다 |
+| **G0** | Throwaway tests: Personal app sign-in, resumable uploads, exports, shared drives | Every item in section 8 has a result |
+| **G1** | Sign-in, browsing and search, uploads and downloads, organizing. Computer and phone | A 1 GB file and a folder transfer from both, a computer transfer resumes after an interruption, and a trashed file is restored |
+| **G2** | `pitter drive` command and skill, allowed folders, confirmations | An agent uploads to an allowed folder and is refused outside it |
+| **G3** | Uploading video results | A link remains after a render, and a failed upload is retried alone |
 
-묶음마다 설치해 쓰고 피드백을 받은 뒤 다음 묶음을 확정한다. 구현 계획은 G0의 결과를 보고 쓴다.
+Install and use each stage, then settle the next one from the feedback. Write the implementation plan after seeing the G0 results.
 
-## 8. 검증
+## 8. Verification
 
-**G0에서 확인할 것**
+**To check in G0**
 
-- 개인용 앱에서 `drive` 권한이 심사와 경고 없이 승인되는지, 7일이 지나도 토큰이 갱신되는지. 기다리는 동안 G1을 진행한다.
-- 멈춘 업로드를 Pitter를 다시 켠 뒤 이을 수 있는지. 마지막 응답을 놓쳤을 때 세션이 완료를 알려 주는지.
-- 있는 파일의 내용을 바꿀 때 링크와 공유 설정, 이전 버전이 남는지.
-- 미리 만든 파일 ID로 중복 생성을 막을 수 있는지. 문서에서는 확인하지 못했다.
-- 공유 문서함과 공유 드라이브에서 휴지통으로 보낼 수 있는 조건. 공식 문서 안의 설명이 서로 다르다.
+- Whether a Personal app is granted the `drive` scope without verification or a warning, and whether its token still refreshes after 7 days. G1 proceeds during the wait.
+- Whether a paused upload resumes after Pitter restarts, and whether the session reports completion when the last response was missed.
+- Whether the link, sharing, and earlier versions survive when a file's content is replaced.
+- Whether pre-generated file IDs prevent duplicates. The documentation did not say.
+- When files in Shared with me and shared drives can be sent to the trash. The official documentation contradicts itself.
 
-**자동 시험**
+**Automated tests**
 
-- 가짜 Drive 서버로 같은 이름, 나눠 받은 목록, 401·403·429·5xx, 만료된 세션, 끊긴 조각, 바뀐 원본을 시험한다. CI에서 실제 Google에 붙지 않는다.
-- 잠금을 풀지 않은 폰이 모든 Drive 경로에서 거절되는지, 허락한 폴더 밖과 바로가기를 통한 우회가 막히는지 본다.
-- DB, 로그, API 응답에 토큰과 세션 주소가 없는지 찾는다.
-- 기존 SSH 연결과 SFTP 전송, 캘린더 로그인이 그대로인지 본다.
+- Use a fake Drive server to test duplicate names, paged lists, 401, 403, 429, and 5xx responses, expired sessions, interrupted chunks, and changed sources. CI does not contact Google.
+- Check that every Drive route rejects a locked phone, and that access outside allowed folders, including through shortcuts, is blocked.
+- Search the database, logs, and API responses for tokens and session URIs.
+- Check that existing SSH connections, SFTP transfers, and calendar sign-in still work.
 
-**실제 확인**
+**Real checks**
 
-- 시험용 폴더를 새로 만들어 그 안에서만 쓰고, 지우기 전에 대상을 출력한다. 사용자의 기존 파일은 바꾸지 않는다.
-- `pnpm check`, 390·820·1440 폭, iOS 시뮬레이터와 Android 에뮬레이터, 1GB 전송 전후의 메모리를 확인한다.
+- Create a test folder and work only inside it. Print the targets before deleting. Do not change the user's existing files.
+- Run `pnpm check`, and check widths of 390, 820, and 1440, the iOS simulator, the Android emulator, and memory before and after a 1 GB transfer.
 
-## 9. 사용자가 정할 것
+## 9. Open question for the user
 
-| 질문 | 권고 | 필요한 때 |
+| Question | Recommendation | Needed |
 | --- | --- | --- |
-| 영상을 올릴 기본 폴더 | 채널마다 고른다 | G3 시작 전 |
+| Default folder for uploaded videos | Choose one per channel | Before G3 |
 
-G0을 하려면 사용자가 개인용 Google Cloud 프로젝트와 데스크톱 클라이언트를 만들고, 브라우저에서 권한을 승인해야 한다.
+For G0, the user must create a Personal Google Cloud project and desktop client, and approve access in the browser.
