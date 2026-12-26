@@ -23,7 +23,7 @@ function useModifier(box: RefObject<HTMLTextAreaElement | null>, enabled: boolea
       if (!chord || !mod || other || e.shiftKey || e.altKey !== withAlt || e.isComposing || e.keyCode === 229)
         return release()
       clearTimeout(timer)
-      // 복사·붙여넣기처럼 짧은 조합에서는 단추가 깜박이지 않게 한다.
+      // Keeps the button from flickering during short combinations such as copy and paste.
       timer = setTimeout(() => setHeld(document.hasFocus() && document.activeElement === field), 150)
     }
     field.addEventListener('keydown', down)

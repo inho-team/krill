@@ -39,7 +39,7 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-/* 오른쪽 아래의 알림(폭 360, 여백 16)이 단추를 가리지 않게 그 왼쪽에 둔다. */
+/* Placed to the left of the bottom-right notices (width 360, margin 16) so they do not cover the buttons. */
 .kr .tidy-card {
   position: fixed;
   right: 392px;

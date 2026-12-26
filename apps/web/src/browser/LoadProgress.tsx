@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
 
-// 움직임은 orca(MIT)의 주소 줄을 따른다(출처: packages/orca-client/NOTICE.md).
-/** 이보다 빨리 열리는 페이지에는 아무것도 보이지 않는다. */
+// The motion follows orca's (MIT) address bar (source: packages/orca-client/NOTICE.md).
+/** Nothing is shown for pages that open faster than this. */
 const SHOW_MS = 200
 const CREEP_MS = 30_000
-/** Electron은 얼마나 읽었는지 알려 주지 않는다. 90%까지 천천히 가다가 실제로 끝나면 채운다. */
+/** Electron does not report how much has loaded. Moves slowly to 90% and fills up when it really finishes. */
 const CREEP: Keyframe[] = (
   [
     [0, 0],
@@ -20,13 +20,13 @@ const CREEP: Keyframe[] = (
   opacity: at === 0 ? 0 : 1,
   easing: 'ease-out',
 }))
-/** 움직임을 줄인 설정에서는 가만히 있는 흐린 줄로 보인다. */
+/** With reduced motion, shows as a still, faint line. */
 const STILL: Keyframe[] = [
   { transform: 'scaleX(1)', opacity: 0 },
   { transform: 'scaleX(1)', opacity: 0.5 },
 ]
 
-/** 페이지를 읽는 동안 주소 줄 아래쪽에 흐르는 가는 줄. */
+/** A thin line that runs along the bottom of the address bar while a page loads. */
 export function LoadProgress({ loading, failed }: { loading: boolean; failed: boolean }) {
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -35,7 +35,7 @@ export function LoadProgress({ loading, failed }: { loading: boolean; failed: bo
     const now = el.getAnimations().find((a) => a.id === 'load')
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     if (loading) {
-      // 읽던 중에 다른 주소로 옮겨도 이어서 흐른다.
+      // Keeps running when moving to another address while loading.
       if (now) return
       el.getAnimations().forEach((a) => a.cancel())
       el.animate(still ? STILL : CREEP, {
@@ -50,7 +50,7 @@ export function LoadProgress({ loading, failed }: { loading: boolean; failed: bo
     const { transform, opacity } = getComputedStyle(el)
     now.cancel()
     if (Number(opacity) === 0) return
-    // 실패하면 다 연 것처럼 채우지 않고 멈춘 자리에서 사라진다.
+    // On failure, fades out where it stopped instead of filling up as if finished.
     const end = failed || still ? transform : 'scaleX(1)'
     el.animate(
       [

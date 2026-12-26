@@ -56,7 +56,7 @@ function acceptsPane(
   return true
 }
 
-// 원본 탭과 대상 탭을 한 번에 바꿔 칸에 묶인 초안과 전송 기록이 중간에 삭제되지 않게 한다.
+// Swaps the source and target tabs at once so drafts and send records tied to a pane are not deleted midway.
 export function transferPane(
   tabs: Tab[],
   source: TerminalTab,

@@ -13,7 +13,7 @@ import './connections.css'
 type Menu = (items: MenuItem[], x: number, y: number, keyboard: boolean) => void
 type Props = {
   store: PitterStore
-  /** 탭을 연 뒤에 부른다(서랍을 닫는다). */
+  /** Called after opening a tab (closes the drawer). */
   onOpened(): void
   onMenu: Menu
 }
@@ -27,7 +27,7 @@ const stateOf = (ssh: SshState, id: string) =>
         ? 'failed'
         : 'closed'
 
-/** 저장한 서버를 그룹별로 보인다. 누르면 열린 터미널로 가고, 없으면 새로 연다. */
+/** Shows saved servers by group. Pressing one goes to its open terminal, or opens a new one. */
 export function ConnectionsPanel({ store, onOpened, onMenu }: Props) {
   const { t } = useI18n()
   const ssh = usePitter(store, (s) => s.ssh)
@@ -35,7 +35,7 @@ export function ConnectionsPanel({ store, onOpened, onMenu }: Props) {
   const groups = new Map<string, Connection[]>()
   for (const c of ssh.connections.toSorted((a, b) => a.name.localeCompare(b.name)))
     groups.set(c.group ?? '', [...(groups.get(c.group ?? '') ?? []), c])
-  // 그룹이 없는 것은 마지막에 둔다.
+  // Those without a group go last.
   const names = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))
   const open = (id: string) => {
     onOpened()
@@ -82,7 +82,7 @@ export function ConnectionsPanel({ store, onOpened, onMenu }: Props) {
         )}
         {names.map((name) => (
           <div key={name} role="group" aria-label={name || t('ssh.noGroup')}>
-            {/* 그룹을 쓰지 않으면 머리글도 두지 않는다. */}
+            {/* Without groups, there are no headers either. */}
             {(name || names.length > 1) && <div className="lbl cn-group">{name || t('ssh.noGroup')}</div>}
             {groups.get(name)!.map((c) => (
               <Row
@@ -115,7 +115,7 @@ function Row(p: {
   const state = stateOf(ssh, c.id)
   const press = useLongPress((x, y, el) => {
     const box = el.getBoundingClientRect()
-    // 키보드로 열면 좌표가 없다.
+    // Opening with the keyboard gives no coordinates.
     const keyboard = !x && !y
     p.onMenu(keyboard ? box.left + 24 : x, keyboard ? box.bottom : y, keyboard)
   })

@@ -22,7 +22,7 @@ function rig() {
   const store = createPitterStore(fake.client)
   return { fake, store }
 }
-/** 대화상자만 연다. */
+/** Opens only the dialog. */
 function dialog({ fake, store } = rig()) {
   const onCreated = vi.fn()
   const view = render(
@@ -40,7 +40,7 @@ const filled = async (r = rig()) => {
 }
 const unknown = () => Promise.reject(new ApiFailure({ code: 'outcome_unknown', message: 'x' }))
 
-test('기준 브랜치를 기본값으로 채우고, 찾아서 바꾼다', async () => {
+test('fills in the default base branch, and search changes it', async () => {
   const { fake, onCreated } = await filled()
   fireEvent.focus(base())
   type(base(), 'feat')
@@ -52,7 +52,7 @@ test('기준 브랜치를 기본값으로 채우고, 찾아서 바꾼다', async
         .map((o) => o.textContent),
     ).toEqual(['feat/x']),
   )
-  // 찾는 중에는 보이는 글과 고른 기준이 다르다.
+  // While searching, the visible text differs from the chosen base.
   expect(button('Create').disabled).toBe(true)
   fireEvent.click(within(list).getByRole('option'))
   expect(base().value).toBe('feat/x')
@@ -61,7 +61,7 @@ test('기준 브랜치를 기본값으로 채우고, 찾아서 바꾼다', async
   expect(fake.worktrees.calls).toMatchObject([{ repoId: 'repo-1', name: 'fix', baseBranch: 'feat/x' }])
 })
 
-test('기본값이 없으면 고를 때까지 만들기가 꺼진다', async () => {
+test('without a default, create stays off until one is chosen', async () => {
   const r = rig()
   r.fake.worktrees.refs = { defaultRef: null, refs: ['dev'] }
   dialog(r)
@@ -73,7 +73,7 @@ test('기본값이 없으면 고를 때까지 만들기가 꺼진다', async () 
   expect(button('Create').disabled).toBe(false)
 })
 
-test('쓸 수 없는 이름은 보내지 않는다', async () => {
+test('does not send an unusable name', async () => {
   const { fake } = await filled()
   for (const bad of ['', '   ', '-f']) {
     type(name(), bad)
@@ -84,7 +84,7 @@ test('쓸 수 없는 이름은 보내지 않는다', async () => {
   expect(fake.worktrees.calls).toEqual([])
 })
 
-test('만드는 중에는 한 번만 보내고 오래 걸리면 시간을 보인다', async () => {
+test('sends only once while creating, and shows the time if it takes long', async () => {
   const r = rig()
   r.fake.worktrees.create = () => new Promise(noop)
   await filled(r)
@@ -101,7 +101,7 @@ test('만드는 중에는 한 번만 보내고 오래 걸리면 시간을 보인
   }
 })
 
-test('결과를 모르면 같은 요청으로 확인만 한다', async () => {
+test('when the result is unknown, only checks with the same request', async () => {
   const r = rig()
   r.fake.worktrees.create = unknown
   const { onCreated } = await filled(r)
@@ -115,7 +115,7 @@ test('결과를 모르면 같은 요청으로 확인만 한다', async () => {
   expect(second).toEqual({ ...first, replay: true })
 })
 
-test('확인도 실패하면 새로 만들게 두지 않는다. 기록이 없을 때만 다시 만든다', async () => {
+test('if the check fails too, does not allow creating anew; creates again only when there is no record', async () => {
   const r = rig()
   r.fake.worktrees.create = unknown
   await filled(r)
@@ -134,7 +134,7 @@ test('확인도 실패하면 새로 만들게 두지 않는다. 기록이 없을
   expect(calls[3]!.requestId).not.toBe(calls[0]!.requestId)
 })
 
-test('준비 스크립트를 건너뛰었거나 기준이 바뀌었으면 알린다', async () => {
+test('says so when the setup script was skipped or the base changed', async () => {
   const r = rig()
   r.fake.worktrees.create = async () => ({ worktreeId: 'w', branch: 'fix', setupSkipped: true, baseChanged: true })
   const { onCreated } = await filled(r)
@@ -146,7 +146,7 @@ test('준비 스크립트를 건너뛰었거나 기준이 바뀌었으면 알린
   ])
 })
 
-test('창을 닫은 뒤 실패하면 알림으로 알린다', async () => {
+test('a failure after the dialog closed is reported with a notice', async () => {
   const r = rig()
   let fail: (e: Error) => void = noop
   r.fake.worktrees.create = () => new Promise((_ok, no) => (fail = no))
@@ -158,7 +158,7 @@ test('창을 닫은 뒤 실패하면 알림으로 알린다', async () => {
   expect(onCreated).not.toHaveBeenCalled()
 })
 
-test('연결이 끊긴 기기의 저장소에는 단추가 꺼진다', () => {
+test('the button is off for repositories on a disconnected device', () => {
   const show = (state: HostSummary['state']) => (
     <I18nProvider lang="en">
       <SpacesTree
@@ -178,18 +178,18 @@ test('연결이 끊긴 기기의 저장소에는 단추가 꺼진다', () => {
   expect(button('New worktree in krill').disabled).toBe(true)
 })
 
-test.each(['넓은 화면', '폰'])('%s: 만들면 그 워크트리를 고르고 새 탭 메뉴를 연다', async (where) => {
+test.each(['wide screen', 'phone'])('%s: creating selects that worktree and opens the new tab menu', async (where) => {
   const { fake, store } = rig()
   render(
     <I18nProvider lang="en">
-      {where === '폰' ? (
+      {where === 'phone' ? (
         <MobileApp store={store} who={undefined} lang="en" onLang={noop} renderTab={() => null} />
       ) : (
         <App store={store} version="1" />
       )}
     </I18nProvider>,
   )
-  if (where === '폰') fireEvent.click(screen.getByRole('button', { name: 'Spaces' }))
+  if (where === 'phone') fireEvent.click(screen.getByRole('button', { name: 'Spaces' }))
   fireEvent.click(await screen.findByRole('button', { name: 'New worktree in krill' }))
   await waitFor(() => expect(base().value).toBe('main'))
   type(name(), 'fix')

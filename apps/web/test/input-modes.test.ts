@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { resetInputModes } from '../src/terminal/input-modes.js'
 
 test.each([true, false])(
-  '터미널 초기화는 셸 기록을 남기며 ConPTY에서만 포커스 보고를 유지한다 (ConPTY=%s)',
+  'terminal reset keeps the shell history and keeps focus reporting only on ConPTY (ConPTY=%s)',
   async (conpty) => {
     const term = new Terminal({ allowProposedApi: true })
     const write = (s: string) => new Promise<void>((resolve) => term.write(s, resolve))

@@ -3,15 +3,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConnection } from '../connection/provider'
 
 /**
- * 읽은 값을 지금 상태로 유지한다. 컴퓨터의 알림(changed)에는 내용이 없어 바뀔 때마다 다시 읽고, 읽는 동안 온
- * 알림은 모아서 한 번만 더 읽는다. 끊긴 동안에도 마지막으로 읽은 것은 남긴다. key가 바뀌면 새로 읽는다.
+ * Keeps a read value current. The computer's notice (changed) has no content, so it reads again on every change, and notices that
+ * arrive while reading are combined into one more read. The last value read stays while disconnected. When key changes, it reads anew.
  */
 export function useReading<A, T>(
   key: string,
   api: A | undefined,
   load: (api: A) => Promise<T>,
   changed: ServerMessage['type'],
-  /** 읽지 못한 까닭의 문구. */
+  /** The wording for why it could not be read. */
   say: (e: unknown) => string,
 ) {
   const { live, phase } = useConnection()

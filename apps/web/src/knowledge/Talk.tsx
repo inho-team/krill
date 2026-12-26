@@ -17,7 +17,7 @@ import { CancelButton, MainButton, Problem, Sheet } from './Sheet.js'
 import { errorText, useAction } from './text.js'
 import { useLive, useSourceLookup } from './use-knowledge.js'
 
-/** 보내는 내용을 한 번 알렸는지. 기기마다 한 번이다. */
+/** Whether it was explained once what is sent. Once per device. */
 const TOLD = 'pitter.knowledge.told'
 const told = () => {
   try {
@@ -30,11 +30,11 @@ const remember = () => {
   try {
     localStorage.setItem(TOLD, '1')
   } catch {
-    // 저장하지 못하면 다음에 다시 알린다.
+    // If it cannot be saved, it is explained again next time.
   }
 }
 
-/** 지금 물을 수 없는 까닭. */
+/** Why a question cannot be asked now. */
 function whyNot(
   available: boolean,
   topic: KnowledgeTopicView,
@@ -50,7 +50,7 @@ function whyNot(
   return ready.some((s) => s.ai) ? undefined : 'knowledge.ask.allOff'
 }
 
-/** 아직 묻지 않은 주제의 첫 문구. */
+/** The opening text of a topic with no questions yet. */
 const START: Partial<Record<string, MessageKey>> = {
   'knowledge.ask.noSources': 'knowledge.start.noSources',
   'knowledge.ask.aiOff': 'knowledge.start.aiOff',
@@ -63,7 +63,7 @@ type Props = {
   sources: KnowledgeSource[] | undefined
   draft: string
   onDraft(text: string): void
-  /** 보고 있는 대화. 'new'면 새로 묻는다. 없으면 마지막 대화다. */
+  /** The conversation being viewed. 'new' starts a new one. Without it, the last conversation. */
   thread: string | undefined
   onThread(id: string): void
   onSpot(sourceId: string, spot?: KnowledgeSpot): void
@@ -71,12 +71,12 @@ type Props = {
   onBack(): void
 }
 
-/** 묻고 답하기. */
+/** Questions and answers. */
 export function Talk(p: Props) {
   const { t } = useI18n()
   const { client, topic, sources } = p
   const live = useLive(client, topic.id, () => client.knowledge.answers(topic.id))
-  /** 방금 물은 것. 목록을 다시 읽기 전에도 보인다. */
+  /** What was just asked. Visible even before the list is reread. */
   const [fresh, setFresh] = useState<KnowledgeAnswer>()
   const list = live.data ?? []
   const answers = fresh && !list.some((a) => a.id === fresh.id) ? [...list, fresh] : list
@@ -255,7 +255,7 @@ function Composer(p: {
           value={p.value}
           onChange={(e) => p.onChange(e.target.value)}
           onKeyDown={(e) => {
-            // 한글을 조합하는 동안의 Enter와 Esc는 조합을 끝내는 키다.
+            // Enter and Esc during Hangul composition are keys that end the composition.
             if (e.nativeEvent.isComposing || e.keyCode === 229) return e.stopPropagation()
             const action = chatEnter(e, chatSendShortcut)
             if (!action || action === 'newline') return

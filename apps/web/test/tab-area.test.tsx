@@ -34,7 +34,7 @@ const open = (store: Awaited<ReturnType<typeof setup>>, id: string) => {
   store.attachTerminal('h1', id, id, 'wt')
   return store.get().activeTabId!
 }
-/** 그룹마다 든 터미널. 보이는 것에 *를 붙인다. */
+/** Terminals in each group. The visible one is marked with *. */
 const shape = (store: Awaited<ReturnType<typeof setup>>) => {
   const { groups, tabs } = store.get()
   return groupIds(groups).map((g) =>
@@ -49,7 +49,7 @@ beforeEach(() => {
   setDraggedTab(undefined)
 })
 
-test('나눈 그룹은 앱을 다시 켜도 같은 자리와 보던 탭으로 돌아온다', async () => {
+test('split groups return to the same places and current tabs after the app restarts', async () => {
   const store = await setup(localStorage)
   const [a, , c] = [open(store, 'a'), open(store, 'b'), open(store, 'c')]
   store.splitTab(c, 'right')
@@ -60,14 +60,14 @@ test('나눈 그룹은 앱을 다시 켜도 같은 자리와 보던 탭으로 �
   const again = await setup(localStorage)
   expect(shape(again)).toEqual([['a*', 'b'], ['c*']])
   expect(again.get().groups.layout).toMatchObject({ direction: 'right', ratio: 0.3 })
-  // 돌아온 자리는 한 번만 쓴다. 닫았다 다시 연 탭은 보고 있는 그룹에 열린다.
+  // A restored place is used only once. A tab closed and reopened opens in the current group.
   again.closeTab(again.get().tabs.at(-1)!.id)
   expect(shape(again)).toEqual([['a*', 'b']])
   open(again, 'c')
   expect(shape(again)).toEqual([['a', 'b', 'c*']])
 })
 
-test('다른 그룹의 탭 옆에 놓으면 그 그룹으로 가고, 그룹을 닫으면 탭도 닫힌다', async () => {
+test('dropping next to a tab in another group moves it there, and closing a group closes its tabs', async () => {
   const store = await setup()
   const [a, b, c] = [open(store, 'a'), open(store, 'b'), open(store, 'c')]
   store.splitTab(c, 'bottom')
@@ -83,7 +83,7 @@ test('다른 그룹의 탭 옆에 놓으면 그 그룹으로 가고, 그룹을 �
   expect(shape(store)).toEqual([['a*']])
 })
 
-test('옮겨도 탭 내용을 다시 만들지 않고, 놓을 수 있는 자리만 알려 준다', async () => {
+test('moving does not recreate the tab content, and only valid drop places are shown', async () => {
   const store = await setup()
   const [a, b] = [open(store, 'a'), open(store, 'b')]
   const { container } = render(
@@ -102,7 +102,7 @@ test('옮겨도 탭 내용을 다시 만들지 않고, 놓을 수 있는 자리�
   expect(screen.getByLabelText(b)).toBe(body)
   expect(screen.getByLabelText(a).dataset.state).toBe('true false')
   expect(body.dataset.state).toBe('true true')
-  // 왼쪽 그룹에 초점이 들어가면 그쪽 탭이 보고 있는 탭이다.
+  // When the left group takes focus, its tab becomes the current tab.
   fireEvent.focus(screen.getByLabelText(a))
   expect(store.get().activeTabId).toBe(a)
 
@@ -115,7 +115,7 @@ test('옮겨도 탭 내용을 다시 만들지 않고, 놓을 수 있는 자리�
   }
   expect(over(areas[0]!, 50, 50)).toBe('center')
   expect(over(areas[0]!, 50, 95)).toBe('bottom')
-  // 이미 오른쪽에 있고, 하나뿐인 자기 그룹은 나눌 수 없다.
+  // It is already on the right, and a group with a single tab cannot be split.
   expect(over(areas[0]!, 95, 50)).toBeUndefined()
   expect(over(areas[1]!, 5, 50)).toBeUndefined()
   fireEvent(areas[0]!, new MouseEvent('drop', { clientX: 50, clientY: 50, bubbles: true, cancelable: true }))

@@ -16,7 +16,7 @@ async function setup() {
   return { fake, store, update, list: () => quoteTargets(store, source) }
 }
 
-test('같은 기기와 워크트리의 대화만 열고 인용문은 한 번만 가져간다', async () => {
+test('opens only conversations of the same device and worktree, and takes a quote only once', async () => {
   const { fake, store, update, list } = await setup()
   store.startAgent({ ...ref, hostId: 'h2' }, 'codex')
   store.startAgent({ ...ref, worktreeId: 'wt-tabs' }, 'claude')
@@ -29,37 +29,37 @@ test('같은 기기와 워크트리의 대화만 열고 인용문은 한 번만 
   expect(choices.targets.map((t) => t.title)).toEqual(['Fix the build'])
   expect(choices.engines).toEqual(['codex'])
   expect(choices.start('claude', 'hidden')).toBe(false)
-  expect(choices.targets[0]!.add('인용문')).toBe(true)
+  expect(choices.targets[0]!.add('quoted text')).toBe(true)
   const tab = store.get().tabs.at(-1) as AgentTab
   expect(tab.sessionId).toBe('s1')
-  expect(JSON.stringify(store.get())).not.toContain('인용문')
-  expect(store.takeAgentQuote(tab)).toBe('인용문')
+  expect(JSON.stringify(store.get())).not.toContain('quoted text')
+  expect(store.takeAgentQuote(tab)).toBe('quoted text')
   expect(store.takeAgentQuote(tab)).toBeUndefined()
   expect(list().targets).toHaveLength(1)
-  expect(list().targets[0]!.add('다시')).toBe(true)
-  expect(store.takeAgentQuote(tab)).toBe('다시')
-  expect(list().start('codex', '새 초안')).toBe(true)
+  expect(list().targets[0]!.add('again')).toBe(true)
+  expect(store.takeAgentQuote(tab)).toBe('again')
+  expect(list().start('codex', 'new draft')).toBe(true)
   const draft = store.get().tabs.at(-1) as AgentTab
   expect(draft.sessionId).toBeUndefined()
-  expect(store.takeAgentQuote(draft)).toBe('새 초안')
+  expect(store.takeAgentQuote(draft)).toBe('new draft')
   expect(
     fake.sent.some((m) => ['agent.create', 'agent.send', 'terminal.input', 'terminal.chat'].includes(m.type)),
   ).toBe(false)
 })
 
-test('선택 전에 닫힌 탭과 다른 워크트리로 바뀐 세션에 인용하지 않는다', async () => {
+test('does not quote into a tab closed before choosing or a session moved to another worktree', async () => {
   const { store, update, list } = await setup()
   const initial = list()
   update([summary({ worktreeId: 'wt-tabs' })])
-  expect(initial.targets[0]!.add('제외')).toBe(false)
+  expect(initial.targets[0]!.add('left out')).toBe(false)
   store.startAgent(ref, 'codex')
   const draft = list().targets[0]!
   store.closeTab(store.get().activeTabId!)
-  expect(draft.add('제외')).toBe(false)
+  expect(draft.add('left out')).toBe(false)
   expect(store.get().tabs).toHaveLength(1)
 })
 
-test('메뉴를 연 뒤 실행이 교체되면 같은 터미널 번호에도 인용을 넣지 않는다', async () => {
+test('if the run is replaced after the menu opened, does not quote even into the same terminal number', async () => {
   const { store, list } = await setup()
   const memory = store.terminalMemory(source)
   const action = {
@@ -73,7 +73,7 @@ test('메뉴를 연 뒤 실행이 교체되면 같은 터미널 번호에도 인
   const old = list().targets[0]!
   const next = { ...action, identity: { ...action.identity, incarnation: 'new' }, addQuote: vi.fn() }
   memory.registerSwitch(next)
-  expect(old.add('제외')).toBe(false)
+  expect(old.add('left out')).toBe(false)
   expect(action.addQuote).not.toHaveBeenCalled()
   expect(next.addQuote).not.toHaveBeenCalled()
   expect(list().targets[0]!.add('선택')).toBe(true)

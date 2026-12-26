@@ -27,7 +27,7 @@ const rig = (reply: (a: ExtensionAct) => unknown = () => ({ ok: true })) => {
 }
 const info: ExtensionList['extensions'][number] = {
   id: ID,
-  name: '만든 확장',
+  name: 'My extension',
   version: '1.0',
   source: 'unpacked',
   path: '',
@@ -43,8 +43,8 @@ const bar: ExtensionBar = {
   actions: [
     {
       extensionId: ID,
-      name: '만든 확장',
-      title: '만든 단추',
+      name: 'My extension',
+      title: 'My button',
       iconDataUrl: null,
       badgeText: '12345',
       badgeBackgroundColor: null,
@@ -60,7 +60,7 @@ const bar: ExtensionBar = {
 const show = (el: React.ReactNode) => render(<I18nProvider lang="ko">{el}</I18nProvider>)
 const button = (name: string) => screen.getByRole('button', { name })
 
-test('권한을 사이트와 할 수 있는 일로 풀어 적고, 겹치는 것은 합친다', () => {
+test('writes permissions as sites and abilities, and merges overlapping ones', () => {
   const t = (key: string, p?: Record<string, unknown>) => (p ? `${key} ${JSON.stringify(p)}` : key)
   const lines = (permissions: string[], hosts: string[]) => accessLines(permissions, hosts, t as never)
   expect(siteOf('*://*.example.com/*')).toBe('example.com')
@@ -75,7 +75,7 @@ test('권한을 사이트와 할 수 있는 일로 풀어 적고, 겹치는 것�
   ).toEqual(['extensions.access.moreSites {"hosts":"a.test, b.test, c.test","n":1}'])
 })
 
-test('페이지의 옆 칸이 탭의 옆 칸보다 먼저고, 숨긴 페이지에는 보이지 않는다', () => {
+test('the side pane of the page comes before that of the tab, and is not shown for hidden pages', () => {
   const tab: ExtensionPanel = { id: 't', workspaceId: 'p', extensionId: ID, name: '', iconDataUrl: null }
   const page = { ...tab, id: 'g', browserPageId: 'p' }
   expect(panelFor([tab, page], 'p')?.id).toBe('g')
@@ -84,7 +84,7 @@ test('페이지의 옆 칸이 탭의 옆 칸보다 먼저고, 숨긴 페이지�
   expect(panelFor([tab, page], 'q')).toBeUndefined()
 })
 
-test('켜지 않은 프로필은 켜기만 보이고, 끄기와 지우기는 두 번 눌러야 한다', async () => {
+test('a profile without extensions shows only the switch to turn them on; turning off and removing need two presses', async () => {
   let on = false
   const t = rig((a) => {
     if (a.do === 'list') return { on, extensions: on ? [info] : [] }
@@ -93,9 +93,9 @@ test('켜지 않은 프로필은 켜기만 보이고, 끄기와 지우기는 두
   })
   show(<ExtensionsDialog api={t.api} profiles={[]} onClose={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: '이 프로필에서 쓰기' }))
-  fireEvent.click(await screen.findByRole('button', { name: '만든 확장 지우기' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'My extension 지우기' }))
   expect(t.calls.some((a) => a.do === 'remove')).toBe(false)
-  fireEvent.click(button('만든 확장 지우기'))
+  fireEvent.click(button('My extension 지우기'))
   expect(t.calls).toContainEqual({ do: 'remove', id: ID })
   await act(async () => {})
   fireEvent.click(button('이 프로필에서 그만 쓰기'))
@@ -104,7 +104,7 @@ test('켜지 않은 프로필은 켜기만 보이고, 끄기와 지우기는 두
   await screen.findByRole('button', { name: '이 프로필에서 쓰기' })
 })
 
-test('더하지 못한 이유를 알리고 적은 주소를 남긴다. 스스로 그만둔 것은 알리지 않는다', async () => {
+test('reports why an extension could not be added and keeps the typed address; stopping it oneself is not reported', async () => {
   let why = 'already'
   const t = rig((a) => (a.do === 'list' ? { on: true, extensions: [] } : { ok: false, why }))
   show(<ExtensionsDialog api={t.api} profiles={[]} onClose={() => {}} />)
@@ -120,24 +120,24 @@ test('더하지 못한 이유를 알리고 적은 주소를 남긴다. 스스로
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('고정한 단추를 누르면 그 자리와 함께 알리고, 배지는 네 글자까지 보인다', async () => {
+test('pressing a pinned button reports its position too, and a badge shows up to four characters', async () => {
   const fails: string[] = []
-  const t = rig(() => ({ ok: false, why: 'other', error: '안 됨' }))
+  const t = rig(() => ({ ok: false, why: 'other', error: 'failed' }))
   show(<ExtensionButtons api={t.api} pageId="p" bar={bar} onManage={() => {}} onFail={(x) => fails.push(x)} />)
-  const pinned = button('만든 단추')
+  const pinned = button('My button')
   expect(pinned.textContent).toBe('1234')
   fireEvent.click(pinned)
   await act(async () => {})
   expect(t.calls).toEqual([{ do: 'press', page: 'p', id: ID, anchor: { x: 0, y: 0, width: 0, height: 0 } }])
-  expect(fails).toEqual(['안 됨'])
-  // 확장이 스스로 연 팝업은 이 페이지의 것만 연다.
+  expect(fails).toEqual(['failed'])
+  // A popup opened by an extension itself opens only for this page.
   await t.tell({ kind: 'popup', pageId: 'q', extensionId: ID })
   expect(t.calls).toHaveLength(1)
   await t.tell({ kind: 'popup', pageId: 'p', extensionId: ID })
   expect(t.calls[1]).toMatchObject({ do: 'press', popupOnly: true })
 })
 
-test('확인 창은 온 차례로 하나씩 묻고, Esc는 거절이며, main이 거두면 사라진다', async () => {
+test('confirmation dialogs ask one at a time in order, Esc means no, and they disappear when main withdraws them', async () => {
   const t = rig()
   show(<ExtensionPrompts api={t.api} />)
   const ask = (requestId: string, name: string) =>
@@ -153,14 +153,14 @@ test('확인 창은 온 차례로 하나씩 묻고, Esc는 거절이며, main이
         profileLabel: null,
       },
     })
-  await ask('1', '첫째')
-  await ask('2', '둘째')
-  await ask('3', '셋째')
-  screen.getByRole('alertdialog', { name: '첫째 추가할까요?' })
-  // 바로 Enter를 눌러도 더해지지 않게 취소에 초점을 둔다.
+  await ask('1', 'First')
+  await ask('2', 'Second')
+  await ask('3', 'Third')
+  screen.getByRole('alertdialog', { name: 'First 추가할까요?' })
+  // Focuses Cancel so an immediate Enter does not add it.
   expect(document.activeElement).toBe(button('취소'))
   fireEvent.keyDown(window, { key: 'Escape' })
-  screen.getByRole('alertdialog', { name: '둘째 추가할까요?' })
+  screen.getByRole('alertdialog', { name: 'Second 추가할까요?' })
   fireEvent.click(button('추가'))
   await t.tell({ kind: 'promptClosed', requestId: '3' })
   expect(screen.queryByRole('alertdialog')).toBeNull()

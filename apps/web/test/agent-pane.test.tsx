@@ -63,7 +63,7 @@ test('renders user bubble, assistant text, tool card, approval buttons', async (
   expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.approve', itemId: 'p1', revision: 3, optionId: 'reject' })
 })
 
-test('이어진 도구는 묶고, 답이나 승인이 끼면 끊는다', () => {
+test('groups consecutive tools and breaks the group at an answer or approval', () => {
   const tool = (id: string): AgentItem => ({
     id,
     revision: 1,
@@ -80,11 +80,11 @@ test('이어진 도구는 묶고, 답이나 승인이 끼면 끊는다', () => {
   ])
   expect(ids([tool('a'), say('x', 'assistant'), tool('b')])).toEqual(['a', 'x', 'b'])
   expect(ids([tool('a'), turn('ok', 'completed'), tool('b')])).toEqual([['a', 'ok', 'b']])
-  // 실패한 턴은 사람이 알아야 하므로 묶음 속에 숨기지 않는다.
+  // A failed turn is something a person must know about, so it is not hidden inside a group.
   expect(ids([tool('a'), turn('bad', 'failed'), tool('b')])).toEqual(['a', 'bad', 'b'])
 })
 
-test('일하는 중에는 접힌 묶음이 지금 도는 도구를 보인다', () => {
+test('while working, a collapsed group shows the tool now running', () => {
   const run = (state: 'running' | 'completed'): AgentItem[] => [
     { id: 'a', revision: 1, kind: 'tool', tool: { name: 'Bash', input: 'pnpm lint', state: 'completed' } },
     { id: 'b', revision: 1, kind: 'tool', tool: { name: 'Bash', input: 'pnpm test', state } },
@@ -159,20 +159,20 @@ test('first message shows while the session is being created', async () => {
   expect(screen.getByText('hello there')).toBeTruthy()
 })
 
-test('답만 마크다운으로 꾸민다', async () => {
+test('formats only answers as Markdown', async () => {
   const { fake } = await setup()
   const styled: AgentItem[] = [
-    { id: 'u9', revision: 1, kind: 'user', text: '**내 글**' },
-    { id: 'a9', revision: 1, kind: 'assistant', text: '**답**' },
+    { id: 'u9', revision: 1, kind: 'user', text: '**My text**' },
+    { id: 'a9', revision: 1, kind: 'assistant', text: '**Answer**' },
   ]
   await act(async () => {
     fake.emit({ v: 1, type: 'agent.snapshot', hostId: 'h1', sessionId: 's1', items: styled, working: false })
   })
-  expect(screen.getByText('**내 글**')).toBeTruthy()
-  expect(screen.getByText('답').tagName).toBe('STRONG')
+  expect(screen.getByText('**My text**')).toBeTruthy()
+  expect(screen.getByText('Answer').tagName).toBe('STRONG')
 })
 
-test('쓰이는 중인 그림 줄은 답이 끝난 뒤에만 글로 보인다', async () => {
+test('an image line still being written shows as text only after the answer ends', async () => {
   const { fake } = await setup(true)
   const show = (working: boolean) =>
     act(async () => {
@@ -187,9 +187,9 @@ test('쓰이는 중인 그림 줄은 답이 끝난 뒤에만 글로 보인다', 
             id: 'a9',
             revision: 1,
             kind: 'assistant',
-            text: '앞\n::orca-vis',
+            text: 'Before\n::orca-vis',
             parts: [
-              { kind: 'text', text: '앞\n' },
+              { kind: 'text', text: 'Before\n' },
               { kind: 'text', text: '::orca-vis', pending: true },
             ],
           },
@@ -197,13 +197,13 @@ test('쓰이는 중인 그림 줄은 답이 끝난 뒤에만 글로 보인다', 
       })
     })
   await show(true)
-  expect(screen.getByText('앞')).toBeTruthy()
+  expect(screen.getByText('Before')).toBeTruthy()
   expect(screen.queryByText('::orca-vis')).toBeNull()
   await show(false)
   expect(screen.getByText('::orca-vis')).toBeTruthy()
 })
 
-test('승인 실패 후 다시 선택할 수 있고 응답이 확정되면 기록에만 남는다', async () => {
+test('after a failed approval it can be chosen again, and once the answer is settled only the record remains', async () => {
   const { fake } = await setup()
   const reject = () => screen.getByRole('button', { name: 'Reject' }) as HTMLButtonElement
   fireEvent.click(reject())
@@ -234,20 +234,20 @@ test('승인 실패 후 다시 선택할 수 있고 응답이 확정되면 기�
   expect(screen.getByText('Answered: Reject')).toBeTruthy()
 })
 
-test('빈 스냅샷을 받으면 연결 안내가 사라지고 새 글을 쓸 수 있다', async () => {
+test('an empty snapshot removes the connecting message and allows writing', async () => {
   await setup(false, [])
   expect(screen.queryByText('Connecting…')).toBeNull()
   expect(screen.getByText('Start the conversation below.')).toBeTruthy()
   expect(document.querySelector<HTMLTextAreaElement>('[data-composer] textarea')?.readOnly).toBe(false)
 })
 
-test('승인 대기 중에는 작성창에서 Esc를 눌러도 거절하거나 정지하지 않는다', async () => {
+test('Esc in the composer neither rejects nor stops while an approval is pending', async () => {
   const { fake } = await setup(true)
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
   expect(fake.sent.filter((m) => m.type === 'agent.approve' || m.type === 'agent.stop')).toHaveLength(0)
 })
 
-test('작업 중 첫 Esc는 인용만 취소하고 다음 Esc가 작업을 정지한다', async () => {
+test('while working, the first Esc only cancels the quote and the next one stops the work', async () => {
   const { fake } = await setup(true, items.slice(0, 1))
   fireEvent.click(screen.getByRole('button', { name: 'Reply' }))
   const field = screen.getByRole('textbox')

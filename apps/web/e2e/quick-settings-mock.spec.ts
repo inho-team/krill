@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
-test('명령을 저장하고, 현재 터미널에서 보낼 내용을 확인하고, 변경과 삭제를 검증한다', async ({ page }) => {
+test('saves commands, reviews what will be sent in the current terminal, and verifies changes and deletion', async ({
+  page,
+}) => {
   await page.goto('/?mock=1&lang=en')
   await page.locator('[data-kind=terminal]').first().click()
   const settings = page.getByRole('button', { name: 'Settings', exact: true })
@@ -60,7 +62,7 @@ async function installMic(page: import('@playwright/test').Page) {
     })
   })
 }
-test('터미널 받아쓰기를 검토하고 고치거나 취소하고 이 브라우저에서 자동으로 넣는다', async ({ page }) => {
+test('reviews terminal dictation, edits or cancels it, and inserts automatically in this browser', async ({ page }) => {
   await page.addInitScript(() => {
     window.addEventListener('pitter-mock-terminal-input', (event) => {
       const { hostId, terminalId, data } = (event as CustomEvent<{ hostId: string; terminalId: string; data: string }>)
@@ -99,16 +101,16 @@ test('터미널 받아쓰기를 검토하고 고치거나 취소하고 이 브�
   await start()
   await dialog.getByRole('button', { name: '음성 입력 끝내기' }).click()
   const draft = dialog.getByLabel('받아쓴 글')
-  await expect(draft).toHaveValue('첨부한 화면을 보고 여백을 고쳐 줘')
+  await expect(draft).toHaveValue('Check the attached screen and fix the margins')
   await dialog.screenshot({ path: 'test-results/settings-ko-terminalVoice.png' })
   const body = page.locator('body')
   await expect(body).not.toHaveAttribute('data-sent')
   await draft.fill('a\u001bb')
   await expect(dialog.getByRole('button', { name: '터미널에 입력' })).toBeDisabled()
-  await draft.fill('첫 줄\n둘째 줄')
+  await draft.fill('first line\nsecond line')
   await dialog.getByRole('button', { name: '터미널에 입력' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(body).toHaveAttribute('data-sent', '첫 줄 둘째 줄')
+  await expect(body).toHaveAttribute('data-sent', 'first line second line')
   await expect(body).toHaveAttribute('data-target', 'mac/t1')
   await expect(page.locator('.xterm-helper-textarea').first()).toBeFocused()
   await open()
@@ -117,11 +119,13 @@ test('터미널 받아쓰기를 검토하고 고치거나 취소하고 이 브�
   await start()
   await dialog.getByRole('button', { name: '음성 입력 끝내기' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(body).toHaveAttribute('data-sent', '첫 줄 둘째 줄첨부한 화면을 보고 여백을 고쳐 줘')
+  await expect(body).toHaveAttribute('data-sent', 'first line second lineCheck the attached screen and fix the margins')
   await expect(page.locator('body')).toHaveAttribute('data-stopped', '3')
 })
 
-test('마이크 시험은 재생과 기기 인식을 구분하고 닫을 때 장치를 놓는다', async ({ page }) => {
+test('the microphone test tells playback from device recognition and releases the device on close', async ({
+  page,
+}) => {
   await installMic(page)
   await page.goto('/?mock=1&lang=ko')
   await page.getByRole('button', { name: '설정', exact: true }).click()
@@ -146,7 +150,7 @@ test('마이크 시험은 재생과 기기 인식을 구분하고 닫을 때 장
   await box.getByRole('button', { name: '녹음 끝내기' }).click()
   await expect(box.locator('output')).toHaveCount(0)
   await box.getByRole('button', { name: 'Whisper Tiny 모델로 인식하기' }).click()
-  await expect(box.locator('output')).toHaveText('첨부한 화면을 보고 여백을 고쳐 줘')
+  await expect(box.locator('output')).toHaveText('Check the attached screen and fix the margins')
   await box.evaluate((e) => e.scrollIntoView({ block: 'center' }))
   await d.screenshot({ path: 'test-results/settings-ko-microphoneTest.png' })
   await start.click()

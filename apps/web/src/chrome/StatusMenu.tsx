@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import './machine-tools.css'
 
-/** 상태 줄 단추와 그 위로 열리는 창. 바깥을 누르거나 Esc를 누르면 닫히고 초점이 단추로 돌아온다. */
+/** A status bar button and the panel that opens above it. An outside press or Esc closes it and returns focus to the button. */
 export function StatusMenu(p: {
   icon: ReactNode
-  /** 단추의 이름과 툴팁. */
+  /** The button's name and tooltip. */
   label: string
   title: string
   count?: number | undefined
-  /** 강조색으로 보인다. */
+  /** Shown in the accent color. */
   on?: boolean
   onOpen?(open: boolean): void
   children: ReactNode

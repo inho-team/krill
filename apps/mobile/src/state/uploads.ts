@@ -4,13 +4,13 @@ import { folderOf } from './server-files'
 export type OnSame = 'skip' | 'rename' | 'overwrite'
 export type PhoneFile = { uri: string; name: string; size?: number }
 
-/** 서버에 올릴 자리가 정해진 파일. */
+/** A file whose place on the server is decided. */
 export type Wanted = PhoneFile & { to: string; overwrite: boolean }
 
-/** 한글 이름은 서버에 NFC로 적는다. iOS가 주는 이름은 풀어쓴 것일 수 있다. */
+/** Hangul names are written to the server in NFC. Names from iOS may be decomposed. */
 const clean = (name: string) => name.normalize('NFC').replace(/[/\0]/g, '_')
 
-/** `이름 (2).확장자`처럼 쓰지 않는 이름. 컴퓨터의 전송과 같은 규칙이다. */
+/** An unused name such as `name (2).ext`. The same rule as the computer's transfers. */
 function unused(name: string, taken: Set<string>): string {
   const ext = /^.+?(\.(?:tar\.)?[^.]{1,16})$/.exec(name)?.[1] ?? ''
   const stem = name.slice(0, name.length - ext.length)
@@ -20,13 +20,13 @@ function unused(name: string, taken: Set<string>): string {
   }
 }
 
-/** 폴더에 이미 있는 이름과 겹치는 파일. */
+/** Files that clash with a name already in the folder. */
 export function sameNames(files: PhoneFile[], there: { name: string }[]): string[] {
   const taken = new Set(there.map((e) => e.name.normalize('NFC')))
   return files.map((f) => clean(f.name)).filter((n) => taken.has(n))
 }
 
-/** 올릴 자리를 정한다. 사진첩은 같은 이름을 여럿 줄 수 있어 고른 것끼리도 겹치지 않게 한다. 폴더는 덮어쓰지 않는다. */
+/** Decides where uploads go. The photo library can give several files the same name, so the chosen files are kept from clashing with each other too. Folders are not overwritten. */
 export function planUpload(
   files: PhoneFile[],
   there: { name: string; folder: boolean }[],
@@ -46,7 +46,7 @@ export function planUpload(
     const to = overwrite || free ? name : unused(name, taken)
     taken.add(to)
     mine.add(to)
-    // 덮어쓰는 것은 목록에 있던 이름 그대로 적는다.
+    // When overwriting, write the name exactly as it was in the list.
     out.push({ ...f, name: to, to: join(overwrite ? found.name : to), overwrite })
   }
   return out
@@ -56,15 +56,15 @@ export type Upload = Wanted & {
   key: string
   connectionId: string
   state: 'waiting' | 'running' | 'done' | 'failed'
-  /** 보낸 바이트. */
+  /** Bytes sent. */
   sent: number
   failure?: FileFailure | 'offline' | 'locked' | 'proxy_limit'
 }
 
-/** 파일 하나를 올린다. 실패하면 까닭을 준다. */
+/** Uploads one file. Returns the reason on failure. */
 export type Send = (u: Upload, sent: (bytes: number) => void, signal: AbortSignal) => Promise<Upload['failure']>
 
-/** 이 폰에서 올리는 파일. 폴더를 옮겨 다녀도 이어지고, 앱을 끄면 사라진다. 한 번에 하나씩 올린다. */
+/** Files being uploaded from this phone. They continue across folders and are gone when the app quits. Uploaded one at a time. */
 export class Uploads {
   list: readonly Upload[] = []
   private readonly listeners = new Set<() => void>()
@@ -85,7 +85,7 @@ export class Uploads {
     void this.go()
   }
 
-  /** 이 폴더에 다 올린 수. 목록에서 빼도 줄지 않는다. */
+  /** How many finished uploading to this folder. Removing them from the list does not lower it. */
   finished(connectionId: string, folder: string): number {
     return this.ended.get(`${connectionId}\n${folder}`) ?? 0
   }
@@ -101,14 +101,14 @@ export class Uploads {
     void this.go()
   }
 
-  /** 올리는 중이면 멈춘다. 덜 올라간 파일은 컴퓨터가 지운다. */
+  /** Stops it if uploading. The computer deletes the partly uploaded file. */
   drop(key: string): void {
     if (this.now?.key === key) this.now.stop.abort()
     this.senders.delete(key)
     this.show(this.list.filter((u) => u.key !== key))
   }
 
-  /** 등록이 풀렸다. */
+  /** The registration was removed. */
   clear(): void {
     for (const u of this.list) this.drop(u.key)
   }

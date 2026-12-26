@@ -2,7 +2,7 @@ import type { AgentModel } from '@pitter/protocol'
 import type { PitterStore } from '../api/store.js'
 import { useEffect, useRef, useState } from 'react'
 
-// 호스트가 반환한 선택지는 한 명령의 인수로만 쓴다. Claude의 문맥 크기 접미사도 허용한다.
+// The choices returned by the host are used only as arguments to one command. Claude's context size suffix is allowed too.
 export function terminalModels(models: AgentModel[]) {
   const token = /^[a-z0-9][a-z0-9._:/-]*(?:\[[0-9]+[km]\])?$/i
   return models
@@ -10,10 +10,10 @@ export function terminalModels(models: AgentModel[]) {
     .map((m) => ({ ...m, efforts: m.efforts.filter((e) => token.test(e.value)) }))
 }
 
-// Claude가 단어 사이에 공백 대신 커서 이동을 쓰기도 한다. 두 문구가 함께 있을 때만 확인 화면을 연다.
+// Claude sometimes moves the cursor instead of writing spaces between words. The confirmation screen opens only when both phrases are present.
 export function needsModelConfirmation(output: string) {
   const compact = output
-    // oxlint-disable-next-line no-control-regex -- 터미널의 ANSI 제어 시퀀스를 제거한다.
+    // oxlint-disable-next-line no-control-regex -- removes the terminal's ANSI control sequences.
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
     .replace(/\s/g, '')
     .toLowerCase()
@@ -39,7 +39,7 @@ export function useClaudeModels(store: PitterStore, hostId: string, worktreeId: 
   return catalog && catalog.hostId === hostId && catalog.worktreeId === worktreeId ? catalog.models : undefined
 }
 
-// 명령 전송 직전에 구독한다. 확인 화면이 나타나도 사용자를 대신해 Enter를 보내지 않는다.
+// Subscribes right before sending the command. Does not send Enter for the user even if a confirmation screen appears.
 export function useModelConfirmation(
   store: PitterStore,
   hostId: string,

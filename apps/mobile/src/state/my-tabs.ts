@@ -3,13 +3,13 @@ import { RequestFailed } from '../connection/api'
 import type { Translate } from '../i18n/text'
 import { hostOf } from './browser'
 
-/** 빈 새 탭. 볼 것이 없으므로 주소부터 받는다. */
+/** An empty new tab. There is nothing to see, so start with the address. */
 export const isBlank = (p: Pick<BrowserPage, 'url'>) => p.url === '' || p.url === 'about:blank'
 
-/** 탭 줄에 보일 곳. 워크트리의 파일이면 그 경로다. */
+/** What to show in the tab row. For a worktree file, it is the path. */
 export const placeOf = (p: BrowserPage) => p.doc?.path ?? (isBlank(p) ? '' : hostOf(p.url))
 
-/** 이 폰이 쓰는 탭이 앞에 오고, 나머지는 컴퓨터의 순서 그대로다. */
+/** The tabs this phone uses come first; the rest keep the computer's order. */
 export function tabRows(m: BrowserMine): { page: BrowserPage; here: boolean; elsewhere: boolean }[] {
   const rows = m.pages.map((page) => {
     const here = m.here.includes(page.id)
@@ -18,7 +18,7 @@ export function tabRows(m: BrowserMine): { page: BrowserPage; here: boolean; els
   return [...rows.filter((r) => r.here), ...rows.filter((r) => !r.here)]
 }
 
-/** 서버의 설명은 개발자용이라 아는 코드를 우리말로 바꾼다. */
+/** The server's descriptions are for developers, so known codes become plain wording. */
 export function tabProblem(t: Translate, e: unknown): string {
   const code = e instanceof RequestFailed ? e.code : undefined
   if (code === 'page_closed') return t('mine.fail.gone')
@@ -28,7 +28,7 @@ export function tabProblem(t: Translate, e: unknown): string {
   return t('browser.fail.other')
 }
 
-/** 페이지가 물은 것에 보내는 답. text는 적은 글, login은 사이트 로그인이다. */
+/** The reply to what the page asked. text is what was typed; login is a site sign-in. */
 export function askAnswer(
   ask: PageAsk,
   ok: boolean,
@@ -43,13 +43,13 @@ export function askAnswer(
   }
 }
 
-/** 물은 곳의 이름. 웹 주소가 아니면 없다. */
+/** The name of who asked. Absent if it is not a web address. */
 export const askedBy = (from: string) => (/^https?:/.test(from) ? hostOf(from) : undefined)
 
-/** 이 탭과, 이 탭에서 이어 열린 새 창 가운데 이 폰이 쓰는 것. 화면 하나가 함께 보인다. */
+/** This tab and the new windows opened from it that this phone uses. One screen shows them together. */
 export function familyOf(m: BrowserMine, id: string): BrowserPage[] {
   const kin = new Set([id])
-  // 새 창은 늘 연 탭보다 뒤에 있다.
+  // A new window always comes after the tab that opened it.
   for (const p of m.pages) if (p.openerId && kin.has(p.openerId)) kin.add(p.id)
   return m.pages.filter((p) => kin.has(p.id) && m.here.includes(p.id))
 }

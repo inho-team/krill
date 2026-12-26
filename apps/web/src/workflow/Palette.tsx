@@ -14,11 +14,11 @@ export const VARIABLES = [
 
 type Props = {
   onAdd(kind: NodeKind): void
-  /** 고른 노드에 변수를 넣는다(고른 노드가 없으면 undefined). */
+  /** Inserts a variable into the selected node (undefined without a selected node). */
   onVariable?: (v: string) => void
 }
 
-/** 왼쪽 팔레트(폭 210, 시안 4.11절). Nodes/Variables 탭. 노드는 눌러 더하거나 캔버스로 끌어 놓는다. */
+/** The left palette (width 210, mockup section 4.11). Nodes/Variables tabs. Press a node to add it, or drag it onto the canvas. */
 export function Palette({ onAdd, onVariable }: Props) {
   const { t } = useI18n()
   const [tab, setTab] = useState<'nodes' | 'vars'>('nodes')

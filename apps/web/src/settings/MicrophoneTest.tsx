@@ -119,7 +119,7 @@ export function MicrophoneTest({ setup, speech, id }: Props) {
     fail('')
     heard('')
     try {
-      // 녹음하는 동안 다른 기기에서 클라우드 모델로 바뀌었을 수 있다.
+      // It may have been switched to a cloud model from another device while recording.
       const latest = await speech.setup(id, lang)
       signal.throwIfAborted()
       if (

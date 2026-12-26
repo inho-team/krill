@@ -28,7 +28,7 @@ import { useNow } from '../src/ui/use-now'
 import { saveProblem, useGoogle, useSchedule } from '../src/ui/use-schedule'
 import { Problem } from '../src/ui/workflow'
 
-/** 일정. 달력에서 날을 고르고, 그날의 일정과 예약 작업을 본다. */
+/** The schedule. Pick a day on the calendar and see that day's events and scheduled jobs. */
 export default function Schedule() {
   const { data, failed } = useSchedule()
   return (
@@ -91,7 +91,7 @@ function Body({ data }: { data: ScheduleSnapshot }) {
   const card = { zone: data.zone, off: busy || phase.kind !== 'connected', onToggle: toggle }
   return (
     <>
-      {/* 찾는 동안에는 달력을 접어, 찾는 칸과 찾은 것이 자판 위에 함께 보이게 한다. */}
+      {/* Collapse the calendar while searching, so the search field and the results fit above the keyboard. */}
       {!typing && !term && (
         <Card style={{ padding: SIZES['space.3'], marginBottom: SIZES['space.3'] }}>
           <Month day={day} today={today} dots={dots} onPick={setDay} />
@@ -166,7 +166,7 @@ function Body({ data }: { data: ScheduleSnapshot }) {
   )
 }
 
-/** 찾는 말이 있으면 고른 날 대신 모든 날에서 찾은 것을 보여 준다. */
+/** With a search text, show matches from every day instead of the chosen day. */
 function Found(p: { entries: Entry[]; today: string; month: string; google: boolean }) {
   return (
     <>
@@ -185,7 +185,7 @@ function Found(p: { entries: Entry[]; today: string; month: string; google: bool
   )
 }
 
-/** 한 줄로 적으면 날짜와 시각을 읽어 새 일정의 칸을 채운다. 저장은 다음 화면에서 한다. */
+/** Type one line and the date and time are read from it to fill in a new event. Saving happens on the next screen. */
 function Quick({ day, today }: { day: string; today: string }) {
   const go = useGo()
   const [text, setText] = useState('')

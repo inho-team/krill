@@ -9,7 +9,7 @@ import { ExtensionIcon } from './ExtensionButtons.js'
 import './extensions.css'
 
 const KEY = 'pitter.browserExtensionPanel'
-/** 처음 너비와 한계는 orca와 같다. */
+/** The initial width and limits match orca. */
 const FIRST = 400
 const MIN = 360
 const SHARE = 2 / 3
@@ -18,7 +18,7 @@ const load = () => {
   return Number.isFinite(n) && n >= MIN ? n : FIRST
 }
 
-/** 페이지와, 확장이 열었으면 그 오른쪽 칸(chrome.sidePanel). 칸도 데스크톱 앱이 이 자리 위에 그린다. */
+/** The page, and the pane to its right when an extension opened one (chrome.sidePanel). The desktop app draws that pane over this spot too. */
 export function ExtensionPanelSplit(p: {
   api: ExtensionBridge | undefined
   panel: ExtensionPanel | undefined

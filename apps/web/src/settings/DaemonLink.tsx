@@ -25,7 +25,7 @@ const btn = {
 } as const
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 
-/** 설정의 기기 줄: 그 기기의 Pitter 데몬을 붙이고 뗀다. */
+/** A device row in settings: attaches and detaches that device's Pitter daemon. */
 export function DaemonLink({
   host,
   api,
@@ -49,7 +49,7 @@ export function DaemonLink({
       const key = e instanceof ApiFailure ? REASONS[e.error.code as keyof typeof REASONS] : undefined
       if (!isDeclined(e)) setError(key ? t(key) : e instanceof Error ? e.message : String(e))
     } finally {
-      // 코드는 한 번만 쓴다. 실패해도 화면에 남기지 않는다.
+      // The code is single-use. Not left on screen even after a failure.
       setCode('')
       setBusy(false)
     }
@@ -61,7 +61,7 @@ export function DaemonLink({
   }
 
   const { daemon } = host
-  // 단추를 누른 직후, 서버가 상태를 보내기 전에도 진행 중으로 보인다.
+  // Shown as in progress right after the press, even before the server sends the state.
   const updating = daemon?.update === 'updating' || (busy && step === 'idle')
   const canLink = !daemon || daemon.reason === 'unauthorized'
   const state = !daemon

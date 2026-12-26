@@ -2,18 +2,18 @@ import type { LogLine, LogSource } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
 
-/** 화면에 두는 줄 수. */
+/** The number of lines kept on screen. */
 const KEEP = 2000
 const EVERY_MS = 1000
-/** 꺼진 시뮬레이터처럼 읽지 못하면 천천히 다시 묻는다. */
+/** When reading fails, as with a simulator that is off, asks again slowly. */
 const RETRY_MS = 5000
 
 type State = { lines: LogLine[]; loaded: boolean; error?: string }
 
-/** 보는 동안만 새 줄을 묻는다. 출처가 바뀌면 부르는 쪽이 key로 새로 만든다. */
+/** Asks for new lines only while viewed. When the source changes, the caller recreates it with key. */
 export function useLog(client: PitterClient, source: LogSource, on: boolean) {
   const [state, setState] = useState<State>({ lines: [], loaded: false })
-  /** 마지막으로 받은 기록과 줄. 멈췄다 이어도 그 뒤부터 묻는다. */
+  /** The last record and lines received. After a pause, continues from there. */
   const cursor = useRef({ log: '', after: 0 })
   const key = JSON.stringify(source)
   useEffect(() => {

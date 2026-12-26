@@ -1,4 +1,4 @@
-// 시험용 서버가 보여 줄 파일. 임시 폴더에 형식별 파일을 만들고 진짜 디스크처럼 읽어 준다.
+// The files the test server shows. Creates files of each format in a temporary folder and reads them like a real disk.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -19,7 +19,7 @@ import type { OrcaFiles } from '@pitter/orca-client'
 
 const quiet = { stdio: 'ignore' } as const
 
-/** 글, 코드, 큰 로그, 이미지, PDF, 영상, 알 수 없는 형식을 만든다. 없는 도구로 만드는 파일은 건너뛴다. */
+/** Creates text, code, a large log, images, a PDF, a video and unknown formats. Files that need a missing tool are skipped. */
 function makeSamples(): string {
   const root = mkdtempSync(join(tmpdir(), 'pitter-files-'))
   const put = (path: string, content: string | Uint8Array) => {
@@ -28,14 +28,14 @@ function makeSamples(): string {
   }
   put(
     'README.md',
-    '# 시험 저장소\n\n폰에서 **파일**을 열어 보는 데 쓴다.\n\n- 글과 코드\n- 이미지, PDF, 영상\n\n```sh\npnpm check\n```\n',
+    '# Test repository\n\nFor opening **files** on the phone.\n\n- Text and code\n- Images, PDF, video\n\n```sh\npnpm check\n```\n',
   )
   put(
     'src/app.ts',
     [
       "import { readFile } from 'node:fs/promises'",
       '',
-      '/** 설정을 읽는다. 없으면 기본값을 쓴다. */',
+      '/** Reads the settings. Uses the defaults if there are none. */',
       'export async function loadConfig(path: string): Promise<Config> {',
       '  const text = await readFile(path, "utf8").catch(() => undefined)',
       '  if (text === undefined) return { port: 47843, name: `pitter-${Date.now()}` }',
@@ -43,12 +43,12 @@ function makeSamples(): string {
       '}',
       '',
       '/*',
-      ' * 여러 줄 주석도',
-      ' * 색이 이어진다.',
+      ' * A comment over several lines',
+      ' * keeps its color too.',
       ' */',
-      `const veryLongLine = [${Array.from({ length: 60 }, (_, i) => `"값 ${i}"`).join(', ')}]`,
+      `const veryLongLine = [${Array.from({ length: 60 }, (_, i) => `"value ${i}"`).join(', ')}]`,
       '\texport const tabbed = true',
-      ...Array.from({ length: 400 }, (_, i) => `export const n${i} = ${i} // ${i}번째 줄`),
+      ...Array.from({ length: 400 }, (_, i) => `export const n${i} = ${i} // line ${i}`),
     ].join('\n') + '\n',
   )
   put('src/한글 이름.py', 'def 인사(이름):\n    """문서 문자열"""\n    return f"안녕, {이름}"\n')
@@ -92,7 +92,7 @@ function makeSamples(): string {
       quiet,
     )
   } catch {
-    console.log('ffmpeg가 없어 이미지와 영상은 만들지 않았다.')
+    console.log('ffmpeg is missing, so no images or video were created.')
   }
   try {
     put('media/pages.txt', Array.from({ length: 200 }, (_, i) => `PDF line ${i + 1}`).join('\n'))
@@ -101,12 +101,12 @@ function makeSamples(): string {
       execFileSync('cupsfilter', [join(root, 'media/pages.txt')], { stdio: ['ignore', 'pipe', 'ignore'] }),
     )
   } catch {
-    console.log('cupsfilter가 없어 PDF는 만들지 않았다.')
+    console.log('cupsfilter is missing, so no PDF was created.')
   }
   return root
 }
 
-/** 가짜 orca의 파일 읽기를 임시 폴더로 잇는다. */
+/** Connects the fake orca's file reads to the temporary folder. */
 export function sampleFiles(): Pick<OrcaFiles, 'list' | 'chunk' | 'find' | 'search' | 'read' | 'write'> & {
   root: string
 } {
@@ -130,7 +130,7 @@ export function sampleFiles(): Pick<OrcaFiles, 'list' | 'chunk' | 'find' | 'sear
       if (bytes.includes(0)) return { path, content: '', truncated: false, size: 0, binary: true }
       return { path, content: bytes.toString('utf8'), truncated: false, size: bytes.length, version: versionOf(bytes) }
     },
-    // 연 때의 버전과 디스크가 같을 때만 쓴다.
+    // Write only when the version from opening matches the disk.
     write: async (_c, _wt, a) => {
       const disk = diskOf(a.path)
       if (!disk && !a.recreate) return { state: 'conflict', reason: 'missing' }

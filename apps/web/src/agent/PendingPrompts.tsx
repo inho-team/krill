@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react'
 import { ApprovalCard } from './ApprovalCard.js'
 import { QuestionCard } from './QuestionCard.js'
 
-/** 작성창 위에 고정하는 승인·질문 카드. */
+/** Approval and question cards pinned above the composer. */
 export function PendingPrompts({
   scope,
   items,
@@ -11,7 +11,7 @@ export function PendingPrompts({
   onApprove,
   ...state
 }: {
-  /** 다른 대화의 같은 항목 ID와 입력 상태가 섞이지 않게 한다. */
+  /** Keeps the same item ID and input state in another conversation from mixing. */
   scope: (string | undefined)[]
   items: AgentItem[]
   mobile: boolean

@@ -15,13 +15,13 @@ const renderRow = () =>
     </I18nProvider>,
   )
 
-test('비활성 탭의 닫기 버튼에도 접근 가능한 이름을 제공한다', () => {
+test('gives the close buttons of inactive tabs an accessible name too', () => {
   renderRow()
   expect(screen.getByLabelText('Close zsh · st tab')).toBeTruthy()
   expect(screen.getByLabelText('Close cargo build tab')).toBeTruthy()
 })
 
-test('활성 탭만 키보드 탭 이동의 시작점으로 둔다', () => {
+test('only the active tab is the starting point for keyboard tab movement', () => {
   renderRow()
   const active = screen.getByRole('tab', { name: 'zsh · st' })
   const inactive = screen.getByRole('tab', { name: 'cargo build' })

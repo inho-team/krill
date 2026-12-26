@@ -1,41 +1,41 @@
-# C3 krill 명령·스킬(채팅 시작·메시지) 점검 결과
+# C3 krill command and skill (starting chats, messages) check results
 
-- 날짜: 2026-12-19
-- 설계: [2026-12-19-krill-cli-messages-design.md](../superpowers/specs/2026-12-19-krill-cli-messages-design.md)
-- 계획: [2026-12-19-krill-cli-messages.md](../superpowers/plans/2026-12-19-krill-cli-messages.md)
-- 브랜치: `c3-cli-sessions`
+- Date: 2026-12-19
+- Design: [2026-12-19-krill-cli-messages-design.md](../superpowers/specs/2026-12-19-krill-cli-messages-design.md)
+- Plan: [2026-12-19-krill-cli-messages.md](../superpowers/plans/2026-12-19-krill-cli-messages.md)
+- Branch: `c3-cli-sessions`
 
-## 만든 것
+## What was built
 
-- **명령**: `krill session start`·`send`·`wait`·`read`.
-- **보낸 이 표시**: krill 서버가 모든 글 앞에 두 줄을 붙인다.
-- **다시 보내기**: 명령이 요청 ID를 먼저 정한다. 응답을 잃어도 `--retry`로 한 번만 도착한다.
-- **스킬**: `krill-agents`(안내문과 본문).
+- **Commands**: `krill session start`, `send`, `wait`, `read`.
+- **Sender mark**: the krill server puts two lines before every message.
+- **Sending again**: the command chooses the request ID first. Even if the response is lost, `--retry` delivers it only once.
+- **Skill**: `krill-agents` (stub and body).
 
-## 시험
+## Tests
 
-| 시험 | 결과 |
+| Test | Result |
 | --- | --- |
-| 전송·재시도·대기·읽기 적합성(macbook·macmini) | 통과. 빈 채팅이 글을 받았고, 같은 요청을 두 번 보내도 한 번만 도착했고, 다른 글은 거부됐다 |
-| 같은 시험(fileserver) | 전송과 재시도까지만 확인. 에이전트가 답하지 못했다(Claude `rejected_before_turn`, Codex 차례 실패) |
-| `pnpm check` 항목 | 통과(protocol 34, cli 114, orca-client 93, server 264, web 235, desktop 44, daemon 65) |
-| 설치한 앱으로 주고받기 | 통과. 시작·대기·전송·읽기가 됐고, `--retry`로 다시 부른 두 글은 각각 한 번만 있었다. 본문을 바꾼 재시도와 자기 자신에게 보내기는 거부됐다 |
-| 보낸 이 표시 | 통과. 받은 세션이 사용자가 아니라 다른 에이전트가 보낸 글이라고 답했다 |
-| 멈춘 상대 | 통과. 질문에서 멈춘 세션과, 그 뒤에 줄 선 글 모두 `멈춤`으로 나왔다. 승인 창으로는 확인하지 않았다 |
-| Claude 실제 확인 | 통과. 새 세션 2개 가운데 2개가 `krill-agents`를 골라 `krill`만으로 묻고 답을 전했다 |
-| Codex 실제 확인 | 아직(사용 한도, 12월 22일 08:13 이후) |
+| Conformance of send, retry, wait and read (the local Mac, the remote Mac) | Passed. An empty chat received the message, sending the same request twice delivered it once, and different text was rejected |
+| Same test (the Windows host) | Confirmed only up to send and retry. The agents could not answer (Claude `rejected_before_turn`, Codex turn failed) |
+| `pnpm check` items | Passed (protocol 34, cli 114, orca-client 93, server 264, web 235, desktop 44, daemon 65) |
+| Exchange with the installed app | Passed. Start, wait, send and read worked, and two messages called again with `--retry` each appeared only once. A retry with changed text and sending to itself were rejected |
+| Sender mark | Passed. The receiving session answered that the message came from another agent, not the user |
+| Blocked recipient | Passed. A session blocked on a question, and a message queued behind it, both showed `멈춤` ("blocked"). Not checked with an approval prompt |
+| Check with real Claude | Passed. 2 of 2 new sessions picked `krill-agents`, asked using only `krill` and relayed the answer |
+| Check with real Codex | Not yet (usage limit, after December 22 08:13) |
 
-## 검토에서 고친 것
+## Fixed in review
 
-- 이미 승인이나 질문에서 멈춘 상대에게 보내면 orca는 줄을 섰다고만 알린다. 목록의 상태를 함께 보고 `멈춤`으로 알린다(실제 질문 창으로 확인했다).
-- `start`가 결과를 모르는데도 첫 글을 보내지 못했다고 했다. 이제 도착했는지 모른다고 알린다.
-- 조회가 잠깐 늦으면 보낸 이 표시가 달라져 `--retry`가 거부됐다. 서버가 처음 쓴 표시를 기억해 다시 쓴다.
-- `--retry`가 실패하면 처음 글의 결과도 실패로 읽혔다. 아직 모른다고 알린다.
-- 이 컴퓨터로 등록한 기기가 없으면 `/clear`한 채팅이 자기 자신에게 보낼 수 있었다.
-- 대기가 기기의 실제 오류를 숨겼다.
+- When sending to a recipient already blocked on an approval or question, orca only says that it was queued. The status in the list is now read too, and it is reported as `멈춤` (confirmed with a real question prompt).
+- `start` said that the first message could not be sent even when the result was unknown. It now says that it does not know whether it arrived.
+- When a lookup was briefly slow, the sender mark changed and `--retry` was rejected. The server now remembers the mark it first used and uses it again.
+- When `--retry` failed, the result of the first message was read as a failure too. It now says that it is still unknown.
+- If no device was registered as this computer, a chat after `/clear` could send to itself.
+- Waiting hid the real error from the device.
 
-## 남은 것
+## Remaining
 
-- 마지막 대기가 1초쯤으로 짧으면 시간 초과 대신 `알 수 없음`이 나올 수 있다. 얼마나 생기는지는 재지 않았다.
-- 명령이 답을 받기 전에 강제로 끝나면 요청 ID가 남지 않는다.
-- 앱을 다시 켜면 기억한 보낸 이 표시가 사라진다. 그 뒤 브랜치가 바뀌었으면 `--retry`가 거부된다(두 번 보내지는 않는다).
+- If the last wait is as short as about 1 second, `알 수 없음` ("unknown") may appear instead of a timeout. How often this happens was not measured.
+- If the command is killed before it gets an answer, the request ID is lost.
+- Restarting the app loses the remembered sender marks. If the branch has changed since, `--retry` is rejected (it does not send twice).

@@ -3,8 +3,8 @@ import { useCallback, useReducer } from 'react'
 const all = new WeakMap<object, Map<string, unknown>>()
 
 /**
- * 화면에서 사라져도 남는 상태. 서랍을 닫거나 기기를 돌리거나 폰에서 diff를 열면 패널이 사라지므로,
- * 쓰던 커밋 메시지와 펼친 폴더를 워크트리별로 기억한다. 앱(owner)을 닫으면 없어진다.
+ * State that survives leaving the screen. The panel disappears when the drawer closes, the device rotates or a diff opens on a phone,
+ * so the commit message being written and the expanded folders are remembered per worktree. Gone when the app (owner) closes.
  */
 export function useKept<T>(
   owner: object,
@@ -26,7 +26,7 @@ export function useKept<T>(
   return [values?.has(key) ? (values.get(key) as T) : initial, set]
 }
 
-/** 삭제가 확정된 작업의 초안과 도구 상태만 비운다. */
+/** Clears only the drafts and tool state of work whose deletion is confirmed. */
 export function forgetWorkspace(owner: object, ref: { hostId: string; worktreeId: string }) {
   const values = all.get(owner)
   if (!values) return

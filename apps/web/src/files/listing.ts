@@ -1,10 +1,10 @@
 import type { FolderListing, RemoteEntry } from '@pitter/protocol'
 
-/** 링크는 가리키는 것으로 본다. 폴더를 가리키면 들어갈 수 있다. */
+/** Links count as what they point to. One that points to a folder can be entered. */
 export const isFolder = (e: RemoteEntry) => e.kind === 'dir' || (e.kind === 'link' && e.target === 'dir')
 export const isFile = (e: RemoteEntry) => e.kind === 'file' || (e.kind === 'link' && e.target === 'file')
 
-/** 폴더가 먼저 오고, 이름은 숫자를 수로 견준다. */
+/** Folders come first, and numbers in names compare as numbers. */
 export function shownEntries(list: RemoteEntry[], hidden: boolean): RemoteEntry[] {
   const by = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
   return list
@@ -12,13 +12,13 @@ export function shownEntries(list: RemoteEntry[], hidden: boolean): RemoteEntry[
     .toSorted((a, b) => Number(isFolder(b)) - Number(isFolder(a)) || by.compare(a.name, b.name))
 }
 
-/** 폴더 안의 경로. Windows의 경로는 그쪽 구분자로 잇는다. */
+/** A path inside the folder. Windows paths are joined with their own separator. */
 export function childOf(folder: string, name: string): string {
   const sep = /^[A-Za-z]:|^\\\\/.test(folder) ? '\\' : '/'
   return folder.endsWith(sep) ? folder + name : folder + sep + name
 }
 
-/** 고른 이름들. anchor에서 cursor까지 넓힌다. */
+/** The selected names. Extends from anchor to cursor. */
 export type Selection = { names: ReadonlySet<string>; anchor?: string | undefined; cursor?: string | undefined }
 export const NOTHING: Selection = { names: new Set() }
 
@@ -37,7 +37,7 @@ export function extended(s: Selection, order: string[], name: string): Selection
   return { names: new Set(order.slice(Math.min(from, to), Math.max(from, to) + 1)), anchor: order[from], cursor: name }
 }
 
-/** 새로 읽은 목록에 없는 이름은 뺀다. */
+/** Leaves out names missing from the newly read list. */
 export function kept(s: Selection, order: string[]): Selection {
   const there = new Set(order)
   const has = (name: string | undefined) => (name !== undefined && there.has(name) ? name : undefined)

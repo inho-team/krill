@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest'
 import { saveVocabulary, vocabulary, createSpellingPass, type Vocabulary } from '../src/voice/vocabulary.js'
 
-test('기기 사전이 없으면 별칭을 건너뛰고 군더더기 제거 설정만 적용한다', () => {
+test('skips aliases and applies only filler removal when there is no device dictionary', () => {
   const data: Vocabulary = { language: 'ko', removeFillers: true, terms: [{ term: 'Pitter', heardAs: '피터' }] }
   expect(createSpellingPass(data, undefined)('음, 피터에서는')).toBe('피터에서는')
   expect(createSpellingPass(data, [])('음, 피터에서는')).toBe('Pitter에서는')
   expect(createSpellingPass({ ...data, removeFillers: false }, [])('음, 피터에서는')).toBe('음, Pitter에서는')
 })
-test('다른 창이 바꾼 단어를 오래된 편집으로 덮어쓰지 않는다', () => {
+test('an old edit does not overwrite words changed in another window', () => {
   const prev = vocabulary('device')
   const next = { ...prev, terms: [{ term: 'Pitter' }] }
   expect(saveVocabulary('device', prev, next)).toBe(true)
@@ -16,7 +16,7 @@ test('다른 창이 바꾼 단어를 오래된 편집으로 덮어쓰지 않는�
   expect(vocabulary('other').terms).toEqual([])
 })
 
-test('띄어쓰기가 없는 언어에서도 기기가 확정한 표기를 개인 별칭으로 다시 바꾸지 않는다', () => {
+test('does not turn a spelling confirmed by the device back into a personal alias, even in languages without spaces', () => {
   const data: Vocabulary = { language: 'ja', removeFillers: false, terms: [{ term: 'Pitter', heardAs: 'ピッター' }] }
   expect(createSpellingPass(data, [{ term: 'ピッター' }])('ピッターです')).toBe('ピッターです')
 })

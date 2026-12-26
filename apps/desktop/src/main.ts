@@ -413,6 +413,8 @@ void app.whenReady().then(async () => {
   server = await startPitterServer({
     calendar,
     dataDir: app.getPath('userData'),
+    // A hidden test instance must not touch the real bot folders.
+    botsDir: join(browsersHome, '.pitter', 'bots'),
     sessionToken,
     webRoot: webRoot(),
     daemonFile: daemonFile(),

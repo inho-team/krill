@@ -1,6 +1,6 @@
 import { destinations } from './orca-settings-destinations.mjs'
 import { mappedFields } from './orca-settings-ports.mjs'
-// 고정한 Orca 소스만 읽는다. 프로필이나 실행 중인 기기에는 접근하지 않는다.
+// Reads only the pinned Orca source. Does not access profiles or running devices.
 import ts from 'typescript'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -13,7 +13,7 @@ const pinned = readFileSync(join(root, 'packages/orca-client/scripts/bundle.mjs'
   /PINNED_ORCA_COMMIT = '([0-9a-f]+)'/,
 )[1]
 if (execFileSync('git', ['-C', clone, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== pinned)
-  throw Error('Orca 고정 커밋을 확인하세요.')
+  throw Error('Check the pinned Orca commit.')
 const out = resolve(process.argv[2] ?? join(root, 'docs/analysis/orca-settings'))
 mkdirSync(out, { recursive: true })
 const ui = join(clone, 'src/renderer/src/components/settings')
@@ -35,7 +35,7 @@ function save(name, header, rows) {
   const text =
     [header, ...rows].map((row) => row.map((s) => compact(String(s ?? '')) || '—').join('\t')).join('\n') + '\n'
   const clean = text.replaceAll(clone + '/', '').replaceAll(clone.replaceAll('\\', '/') + '/', '')
-  if (/\/(?:Users|home)\//.test(clean)) throw Error('개인 경로를 확인하세요: ' + name)
+  if (/\/(?:Users|home)\//.test(clean)) throw Error('Check for personal paths: ' + name)
   writeFileSync(join(out, name + '.tsv'), clean)
   console.log(name, rows.length)
 }
@@ -54,13 +54,13 @@ function label(node) {
     return label(node.arguments[1])
   return compact(node.getText()).slice(0, 180)
 }
-// 설정 디렉터리 밖에서 관리하는 추천 서버와 가변 주소를 정적 데이터로 대조한다.
+// Checks recommended servers and variable addresses, which are managed outside the settings directory, as static data.
 function catalogLiteral(n) {
   if (ts.isStringLiteralLike(n)) return n.text
   if (ts.isArrayLiteralExpression(n)) return n.elements.map(catalogLiteral)
   if (ts.isObjectLiteralExpression(n))
     return Object.fromEntries(n.properties.map((p) => [p.name.getText(), catalogLiteral(p.initializer)]))
-  throw Error('추천 서버 정의를 확인하세요. ' + loc(n))
+  throw Error('Check the recommended server definition. ' + loc(n))
 }
 const catalogRows = []
 for (const file of ['mcp-servers/mcp-server-catalog.ts', 'bots/bot-mcp-apps.ts']) {
@@ -76,11 +76,11 @@ for (const file of ['mcp-servers/mcp-server-catalog.ts', 'bots/bot-mcp-apps.ts']
         app.id,
         app.name,
         category,
-        choice?.name ?? (v ? '자체 호스트 입력 가능' : ''),
+        choice?.name ?? (v ? 'Self-hosted address allowed' : ''),
         choice?.place,
-        value === v?.default ? '기본' : '',
+        value === v?.default ? 'Default' : '',
         url,
-        app.headers ? '토큰' : app.signIn === 'browser' ? '브라우저' : '없음',
+        app.headers ? 'Token' : app.signIn === 'browser' ? 'Browser' : 'None',
         loc(node),
       ])
     }
@@ -88,7 +88,7 @@ for (const file of ['mcp-servers/mcp-server-catalog.ts', 'bots/bot-mcp-apps.ts']
 }
 save(
   'mcp-catalog',
-  ['서버 ID', '서비스', '분류', '선택지', '지역', '기본값', '연결 주소', '인증 방식', '원본 위치'],
+  ['Server ID', 'Service', 'Category', 'Choice', 'Region', 'Default', 'Address', 'Authentication', 'Source location'],
   catalogRows,
 )
 const defaults = new Map()
@@ -160,7 +160,7 @@ for (const [i, name] of ['GlobalSettings', 'Repo'].entries()) {
   }
   add(type, i ? 'repo.' : '', 0)
 }
-if (fields.size < 300) throw Error('설정 타입을 읽지 못했습니다.')
+if (fields.size < 300) throw Error('Could not read the settings types.')
 const rpc = new Map()
 for (const file of sources.slice(2)) {
   walk(parse(join(shared, file)), (node) => {
@@ -244,14 +244,14 @@ for (const file of files) {
 save(
   'fields',
   [
-    '키',
-    'Pitter 대응 경로',
-    '타입과 선택지',
-    '초기값 또는 초기화 식',
-    '선언',
-    '초기화',
-    'RPC 검증식',
-    '설정 화면의 이름 참조 후보',
+    'Key',
+    'Pitter equivalent',
+    'Type and choices',
+    'Initial value or initializer',
+    'Declaration',
+    'Initialization',
+    'RPC schema',
+    'Possible name references in the settings screen',
   ],
   [...fields.values()]
     .sort((a, b) => (a.key < b.key ? -1 : 1))
@@ -268,18 +268,28 @@ save(
 )
 save(
   'controls',
-  ['분류', '컨트롤', '표시명 또는 식', '현재값 식', '필드 후보', '선택지 리터럴', '비활성 조건', '위치'],
+  [
+    'Category',
+    'Control',
+    'Label or expression',
+    'Current value expression',
+    'Possible fields',
+    'Choice literals',
+    'Disabled condition',
+    'Location',
+  ],
   controls,
 )
-save('search', ['분류', '검색명 또는 식', '설명 또는 식', '이동 대상', '위치'], search)
+save('search', ['Category', 'Search title or expression', 'Description or expression', 'Target', 'Location'], search)
 save(
   'rpc',
-  ['키', '검증식', '위치'],
+  ['Key', 'Schema', 'Location'],
   [...rpc].map(([key, [schema, pos]]) => [key, schema, pos]),
 )
-save('files', ['파일', '검색 항목과 컨트롤 후보 수'], sites)
+save('files', ['File', 'Number of search entries and possible controls'], sites)
 
-// 단축키 화면은 행을 동적으로 만든다. 실제 명령 카탈로그와 에이전트별 명령을 별도로 펼친다.
+// The shortcuts screen builds its rows dynamically. Expand the real command catalog and the per-agent commands
+// separately.
 const shortcuts = []
 const equivalents = JSON.parse(readFileSync(join(root, 'apps/web/src/settings/shortcut-map.json'), 'utf8'))
 for (let i = 1; i <= 4; i++) {
@@ -317,9 +327,13 @@ walk(parse(join(shared, 'agent-launch/catalog/tui-agent-display-names.ts')), (n)
     ])
   }
 })
-save('shortcuts', ['명령', '이름', '그룹', '범위', '플랫폼별 기본 조합', 'Pitter 대응 명령', '위치'], shortcuts)
+save(
+  'shortcuts',
+  ['Command', 'Name', 'Group', 'Scope', 'Default bindings by platform', 'Pitter equivalent command', 'Location'],
+  shortcuts,
+)
 
-// 별도의 프로젝트 화면, 안내 화면과 고정 메뉴도 같은 목록에 남긴다.
+// Keep the separate project screen, guide screens and fixed menus in the same list too.
 const pageMembers = new Map()
 walk(parse(join(ui, 'navigation/settings-pages.ts')), (n) => {
   if (!ts.isObjectLiteralExpression(n)) return
@@ -335,13 +349,21 @@ walk(parse(join(ui, 'navigation/settings-navigation-types.ts')), (n) => {
   if (!ts.isVariableDeclaration(n) || n.name.getText() !== 'SETTINGS_NAV_TARGETS') return
   for (const item of n.initializer.expression.elements) {
     const id = label(item)
-    if (!Object.hasOwn(destinations, id)) throw Error('이동 대상 확인 필요 ' + id)
+    if (!Object.hasOwn(destinations, id)) throw Error('Check the target ' + id)
     const [group, page, line] = pageMembers.get(id) ?? []
     routes.push([group, page, id, ...destinations[id], line, loc(item)])
   }
 })
 save(
   'navigation',
-  ['그룹', '페이지', '이동 대상', 'Pitter 대응 화면', '제공 범위와 남은 작업', '페이지 정의', '이동 대상 정의'],
+  [
+    'Group',
+    'Page',
+    'Target',
+    'Pitter equivalent screen',
+    'What is provided and what remains',
+    'Page definition',
+    'Target definition',
+  ],
   routes,
 )

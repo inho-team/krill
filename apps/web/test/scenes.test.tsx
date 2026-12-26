@@ -27,7 +27,7 @@ function setup(...scenes: Scene[]) {
 const sceneTabs = (store: ReturnType<typeof createPitterStore>) =>
   store.get().tabs.filter((t): t is SceneTab => t.kind === 'scene')
 
-test('처음 받은 목록은 탭을 열지 않고, 새 장면과 새 판은 보던 탭을 두고 뒤에 연다', () => {
+test('the first list opens no tab; new scenes and versions open behind the tab being viewed', () => {
   const { fake, store } = setup(scene('old', 1))
   expect(store.get().scenesReady).toBe(true)
   expect(sceneTabs(store)).toEqual([])
@@ -37,12 +37,12 @@ test('처음 받은 목록은 탭을 열지 않고, 새 장면과 새 판은 보
   expect(sceneTabs(store).at(-1)).toMatchObject({ name: 'snow', title: 'snow 1', fresh: true })
   store.openScene('snow')
   expect(sceneTabs(store).at(-1)!.fresh).toBe(false)
-  // 보고 있는 장면의 새 판에는 새 표시를 하지 않는다.
+  // A new version of the scene being viewed gets no new mark.
   push(fake, scene('snow', 1, 2), scene('old', 1))
   expect(sceneTabs(store).filter((t) => t.name)).toMatchObject([{ title: 'snow 2', fresh: false }])
 })
 
-test('지운 장면의 탭을 닫는다', () => {
+test('closes the tab of a deleted scene', () => {
   const { fake, store } = setup(scene('snow', 1), scene('old', 1))
   store.openScene('old')
   store.openScene('snow')
@@ -51,7 +51,7 @@ test('지운 장면의 탭을 닫는다', () => {
   expect(store.get().activeTabId).toBe('scene-old')
 })
 
-test('새 판이 와도 탭에 단 고정과 색은 남는다', () => {
+test('pins and colors on the tab stay when a new version arrives', () => {
   const { fake, store } = setup(scene('snow', 1))
   store.openScene('snow')
   store.pinTab('scene-snow', true)
@@ -60,14 +60,14 @@ test('새 판이 와도 탭에 단 고정과 색은 남는다', () => {
   expect(sceneTabs(store)).toMatchObject([{ title: 'snow 2', pinned: true, color: '#3b82f6' }])
 })
 
-test('닫은 장면 탭을 새 제목으로 되살리고, 지운 장면은 건너뛴다', async () => {
+test('restores a closed scene tab with its new title, and skips deleted scenes', async () => {
   const { fake, store } = setup(scene('snow', 1), scene('old', 1))
   for (const name of ['snow', 'old']) {
     store.openScene(name)
     store.requestClose(`scene-${name}`)
   }
   expect(sceneTabs(store)).toEqual([])
-  // 닫아 둔 사이 old는 지워지고 snow는 새 판이 됐다. 새 판이 연 탭은 다시 닫는다.
+  // While closed, old was deleted and snow got a new version. The tab opened by the new version is closed again.
   push(fake, scene('snow', 1, 2))
   store.requestClose('scene-snow')
   expect(await store.reopenTab()).toBe(true)
@@ -75,11 +75,11 @@ test('닫은 장면 탭을 새 제목으로 되살리고, 지운 장면은 건�
   expect(await store.reopenTab()).toBe(false)
 })
 
-test('탭에 새 장면 표시를 보인다', () => {
+test('marks new scenes on the tab', () => {
   render(
     <I18nProvider lang="ko">
       <TabRow
-        tabs={[{ id: 'a', kind: 'scene', name: 'a', title: '판교', fresh: true }]}
+        tabs={[{ id: 'a', kind: 'scene', name: 'a', title: 'Pangyo', fresh: true }]}
         activeTabId={undefined}
         onActivate={() => {}}
         onClose={() => {}}
@@ -88,7 +88,7 @@ test('탭에 새 장면 표시를 보인다', () => {
       />
     </I18nProvider>,
   )
-  expect(within(screen.getByRole('tab', { name: /판교/ })).getByRole('img', { name: '새 장면' })).toBeTruthy()
+  expect(within(screen.getByRole('tab', { name: /Pangyo/ })).getByRole('img', { name: '새 장면' })).toBeTruthy()
 })
 
 const VIEW = { x: 1, y: 2, z: 3, yaw: 0.5, pitch: 0, drone: false }
@@ -107,7 +107,7 @@ function show(t: ReturnType<typeof setup>, name?: string) {
 }
 const frames = () => [...document.querySelectorAll('iframe')]
 const front = () => frames().filter((f) => f.dataset.front === 'true')
-/** 틀이 부모에게 보낸 것처럼 한다. 틀이 받은 말은 heard에 모인다. */
+/** Acts as if the frame sent it to its parent. What the frame received gathers in heard. */
 function say(f: HTMLIFrameElement, m: SceneFrameMessage) {
   act(() => {
     window.dispatchEvent(new MessageEvent('message', { source: f.contentWindow, data: { pitterScene: m } }))
@@ -115,7 +115,7 @@ function say(f: HTMLIFrameElement, m: SceneFrameMessage) {
 }
 const heard = (f: HTMLIFrameElement) => vi.spyOn(f.contentWindow!, 'postMessage')
 
-test('틀은 allow-scripts만 갖고, 준비되면 보인다. 다른 창의 말은 듣지 않는다', async () => {
+test('the frame has only allow-scripts and is shown once ready; messages from other windows are not heard', async () => {
   const t = setup(scene('snow', 1))
   show(t, 'snow')
   await flush()
@@ -142,7 +142,7 @@ test('틀은 allow-scripts만 갖고, 준비되면 보인다. 다른 창의 말�
   expect(document.activeElement).toBe(document.querySelector('.scene-pane'))
 })
 
-test('새 판은 뒤에서 준비해 보던 자리로 바꿔 넣고, 실패하면 보던 판을 둔다', async () => {
+test('a new version is prepared behind and swapped in at the viewed position, and on failure the current one stays', async () => {
   const t = setup(scene('snow', 1))
   show(t, 'snow')
   await flush()
@@ -175,7 +175,7 @@ test('새 판은 뒤에서 준비해 보던 자리로 바꿔 넣고, 실패하�
   expect(t.fake.sceneCalls.filter((c) => c === 'load:snow:3')).toHaveLength(2)
 })
 
-test('지난 판을 고르면 그 판을 받는다', async () => {
+test('choosing an earlier version fetches it', async () => {
   const t = setup(scene('snow', 1, 2))
   show(t, 'snow')
   await flush()
@@ -185,7 +185,7 @@ test('지난 판을 고르면 그 판을 받는다', async () => {
   expect(frames()).toHaveLength(1)
 })
 
-test('숨은 탭은 그리기를 멈추고 새 판도 받지 않으며, 5분 뒤 틀을 내렸다가 다시 볼 때 그 자리로 연다', async () => {
+test('a hidden tab stops drawing and fetches no new versions, unloads the frame after 5 minutes, and reopens at the same position', async () => {
   const t = setup(scene('snow', 1))
   const pane = show(t, 'snow')
   await flush()
@@ -212,7 +212,7 @@ test('숨은 탭은 그리기를 멈추고 새 판도 받지 않으며, 5분 뒤
   expect(again.mock.calls[0]![0]).toMatchObject({ pitterScene: { payload: { view: VIEW } } })
 })
 
-test('첫 화면이 나오지 않으면 틀을 내리고 알린다', async () => {
+test('if the first picture does not appear, unloads the frame and says so', async () => {
   const t = setup(scene('snow', 1))
   vi.useFakeTimers()
   try {
@@ -227,7 +227,7 @@ test('첫 화면이 나오지 않으면 틀을 내리고 알린다', async () =>
   }
 })
 
-test('목록에서 열고, 한 번 더 확인한 뒤 지운다', async () => {
+test('opens from the list, and deletes after one more confirmation', async () => {
   const t = setup(scene('snow', 1), scene('old', 1))
   show(t)
   fireEvent.click(screen.getByRole('button', { name: 'snow 1 지우기' }))

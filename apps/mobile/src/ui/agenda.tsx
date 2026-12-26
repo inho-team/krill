@@ -19,7 +19,7 @@ export function useKindColor(): (kind: ReturnType<typeof entryKind>) => string {
   return (kind) => ({ personal: c.muted, tickets: c.work, agent: c.accentText, google: c.done })[kind]
 }
 
-/** 일정 하나를 여는 주소. day는 목록에서 고른 날이다. */
+/** The address that opens one event. day is the day chosen in the list. */
 export const eventHref = (id: string, extra: Record<string, string> = {}): Href => ({
   pathname: '/event/[id]',
   params: { id, ...extra },
@@ -29,7 +29,7 @@ function Dot({ color }: { color: string }) {
   return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color, marginHorizontal: 6 }} />
 }
 
-/** 이날의 일정. 끝냈다고 적을 수 있는 것은 앞의 네모를 누른다. */
+/** This day's events. For ones that can be marked done, tap the box in front. */
 export function AgendaCard({
   entries,
   day,
@@ -88,7 +88,7 @@ function GoogleRow({ entry, day, first }: { entry: Entry & { from: 'google' }; d
   )
 }
 
-/** 찾은 일정. 다른 날의 것도 있으므로 날짜를 함께 적는다. month는 Google 일정을 받아 온 달이다. */
+/** Events that were found. They may be on other days, so the date is shown too. month is the month Google events were fetched for. */
 export function FoundCard({ found, month }: { found: { entry: Entry; day: string }[]; month: string }) {
   const go = useGo()
   const color = useKindColor()
@@ -118,7 +118,7 @@ export function FoundCard({ found, month }: { found: { entry: Entry; day: string
   )
 }
 
-/** 언제, 어떻게 되풀이하고, 무엇과 이어졌는지. */
+/** When it is, how it repeats, and what it is linked to. */
 function useAbout(x: ScheduleItem, day: string): string {
   const { lists } = useConnection()
   const ticket = lists.tickets?.find((k) => k.id === x.ticketId)
@@ -210,7 +210,7 @@ function ItemRow({
   )
 }
 
-/** 켜 둔 워크플로가 날마다 스스로 시작하는 것. */
+/** What enabled workflows start by themselves each day. */
 export function JobCard({ jobs, day, zone }: { jobs: DailyJob[]; day: string; zone: string }) {
   const go = useGo()
   const { lists } = useConnection()

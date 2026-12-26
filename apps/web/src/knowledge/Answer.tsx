@@ -15,7 +15,7 @@ export function titleOf(t: Translate, found: FoundSource): string {
   return t(found.state === 'gone' ? 'knowledge.gone' : 'knowledge.untitled')
 }
 
-/** 인용한 자리마다 번호를 붙인다. 같은 자리를 다시 인용하면 같은 번호다. */
+/** Numbers each quoted place. Quoting the same place again gives the same number. */
 function numbering(sentences: KnowledgeSentence[]) {
   const numbers = new Map<string, number>()
   const key = (s: KnowledgeSpot) => `${s.sourceId}:${s.start}:${s.end}`
@@ -29,7 +29,7 @@ export function Answer(p: {
   answer: KnowledgeAnswer
   lookup: Lookup
   onSpot: OpenSpot
-  /** 없으면 지금은 다시 물을 수 없다. */
+  /** If absent, it cannot be asked again right now. */
   onRetry: (() => void) | undefined
 }) {
   const { t } = useI18n()

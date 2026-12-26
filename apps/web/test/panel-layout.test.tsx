@@ -22,9 +22,9 @@ test.each([
   [900, 'docked', 'drawer'],
   [1159, 'docked', 'drawer'],
   [1160, 'docked', 'docked'],
-])('폭 %i', (w, left, right) => expect(panelLayoutFor(w)).toEqual({ left, right }))
+])('width %i', (w, left, right) => expect(panelLayoutFor(w)).toEqual({ left, right }))
 
-/** 가운데 칸이 가려졌는지 함께 본다(네이티브 브라우저 페이지를 떼는 기준). */
+/** Also checks whether the center pane is covered (the condition for detaching the native browser page). */
 function Cover() {
   const ref = useRef<HTMLDivElement>(null)
   return (
@@ -50,7 +50,7 @@ async function rig(width = 820) {
 const openLeft = () => fireEvent.click(screen.getByRole('button', { name: 'Open left panel' }))
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
-test('서랍은 닫힌 채 시작하고 헤더 버튼으로 연다', async () => {
+test('the drawer starts closed and opens with the header button', async () => {
   await rig()
   expect(screen.queryByRole('dialog')).toBeNull()
   openLeft()
@@ -60,7 +60,7 @@ test('서랍은 닫힌 채 시작하고 헤더 버튼으로 연다', async () =>
   expect(screen.getByRole('dialog', { name: 'Right panel' })).toBeTruthy()
 })
 
-test('터미널을 열면 닫히고, 패널 안의 탭을 바꾸면 그대로다', async () => {
+test('opening a terminal closes it, and switching tabs inside the panel does not', async () => {
   const { store } = await rig()
   openLeft()
   fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
@@ -71,7 +71,7 @@ test('터미널을 열면 닫히고, 패널 안의 탭을 바꾸면 그대로다
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('헤더의 Needs you로 세션을 열어도 닫힌다', async () => {
+test('opening a session from Needs you in the header closes it too', async () => {
   const { store, fake } = await rig()
   const session = summary({ status: 'attention' })
   act(() => fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [session], available: ['claude'] }))
@@ -81,7 +81,7 @@ test('헤더의 Needs you로 세션을 열어도 닫힌다', async () => {
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('탭 메뉴는 화면 오른쪽 끝을 넘지 않는다', async () => {
+test('the tab menu does not go past the right edge of the screen', async () => {
   const { store } = await rig()
   act(() => store.attachTerminal('h1', 'term-1', 'zsh'))
   const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(180)
@@ -90,7 +90,7 @@ test('탭 메뉴는 화면 오른쪽 끝을 넘지 않는다', async () => {
   width.mockRestore()
 })
 
-test('이미 보던 터미널을 다시 눌러도 닫힌다', async () => {
+test('pressing the terminal already being viewed closes it too', async () => {
   const { store } = await rig()
   act(() => store.attachTerminal('h1', 'term-1', 'zsh'))
   openLeft()
@@ -99,7 +99,7 @@ test('이미 보던 터미널을 다시 눌러도 닫힌다', async () => {
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('바깥과 Escape로 닫힌다', async () => {
+test('closes on an outside press and Escape', async () => {
   await rig()
   openLeft()
   fireEvent.click(document.querySelector('[data-drawer-backdrop]')!)
@@ -109,7 +109,7 @@ test('바깥과 Escape로 닫힌다', async () => {
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('연 채 넓어지면 막이 사라지고 패널은 제자리에 보인다', async () => {
+test('widening while open removes the scrim and shows the panel in place', async () => {
   await rig()
   openLeft()
   setWidth(1440)
@@ -118,12 +118,12 @@ test('연 채 넓어지면 막이 사라지고 패널은 제자리에 보인다'
   expect(document.querySelector('aside[data-region="left"]')).toBeTruthy()
   expect(document.querySelector('aside[data-region="right"]')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Open left panel' })).toBeNull()
-  // 다시 좁아져도 저절로 열리지 않는다.
+  // Does not open by itself when it narrows again.
   setWidth(820)
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('서랍이 열리면 네이티브 페이지를 떼도록 가려짐으로 본다', async () => {
+test('an open drawer counts as covering, so the native page is detached', async () => {
   await rig()
   expect(screen.getByTestId('cover').textContent).toBe('false')
   openLeft()
@@ -131,7 +131,7 @@ test('서랍이 열리면 네이티브 페이지를 떼도록 가려짐으로 �
   expect(screen.getByTestId('cover').textContent).toBe('true')
 })
 
-test('서랍 위 대화 상자가 떠 있으면 Escape가 서랍을 닫지 않는다', async () => {
+test('Escape does not close the drawer while a dialog is open above it', async () => {
   await rig()
   openLeft()
   fireEvent.click(screen.getByRole('button', { name: 'Add space' }))
@@ -140,7 +140,7 @@ test('서랍 위 대화 상자가 떠 있으면 Escape가 서랍을 닫지 않�
   expect(screen.getByRole('dialog', { name: 'Left panel' })).toBeTruthy()
 })
 
-test('일반 폴더에서는 Git과 PR을 숨기고 파일만 읽는다', async () => {
+test('a plain folder hides Git and PR and reads only files', async () => {
   setWidth(1440)
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: [{ ...sampleTree[0]!, folderOnly: true }] } })
   const store = createPitterStore(fake.client)
@@ -157,7 +157,7 @@ test('일반 폴더에서는 Git과 PR을 숨기고 파일만 읽는다', async 
   expect(fake.reads.some((r) => r.startsWith('status:'))).toBe(false)
 })
 
-test('다른 워크트리를 선택하면 열린 파일 쓰기 창이 닫힌다', async () => {
+test('selecting another worktree closes an open file writing dialog', async () => {
   const { store } = await rig(1440)
   act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-main' }))
   await settle()
@@ -168,7 +168,7 @@ test('다른 워크트리를 선택하면 열린 파일 쓰기 창이 닫힌다'
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('버전은 앱에서만 왼쪽 위에 보인다', async () => {
+test('the version shows at the top left only in the app', async () => {
   await rig(1440)
   expect(screen.getByRole('img', { name: 'Pitter' })).toBeTruthy()
   expect(document.querySelector('[data-app-version]')).toBeNull()
@@ -179,7 +179,7 @@ test('버전은 앱에서만 왼쪽 위에 보인다', async () => {
   vi.unstubAllGlobals()
 })
 
-test('묻는 창(alertdialog)이 뜨면 자리가 겹치지 않아도 페이지를 뗀다', async () => {
+test('a confirmation (alertdialog) detaches the page even without overlapping', async () => {
   const { rerender } = render(<Cover />)
   expect(screen.getByTestId('cover').textContent).toBe('false')
   rerender(

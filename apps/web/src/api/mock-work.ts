@@ -8,7 +8,7 @@ const EDITS = [
 ]
 const TICK_MS = 1500
 
-/** 가짜 작업 현장. 보는 동안 파일을 돌아가며 고친다. 주소에 workSample이 있으면 끝난 일을 더 보인다. */
+/** A fake work site. Edits files in turn while being viewed. With workSample in the address, also shows finished work. */
 export function createMockWork(emit: (m: ServerMessage) => void, sessions: AgentSummary[]) {
   const began = Date.now() - 252_000
   const files = EDITS.map((f) => ({ ...f }))

@@ -19,7 +19,7 @@ const tabHref = (id: string) => ({ pathname: '/tab/[id]' as const, params: { id 
 
 export const tabName = (p: BrowserPage) => (isBlank(p) && !p.doc ? t('mine.blank') : pageLabel(p))
 
-/** 컴퓨터의 내 브라우저 탭. 로그인된 사이트가 열리므로 관리 잠금을 풀어야 보인다. */
+/** My browser tabs on the computer. They open signed-in sites, so they show only with the admin lock open. */
 export function MyTabs({ tabs }: { tabs: ReturnType<typeof useMyTabs> }) {
   const { data, problem, reload } = tabs
   const connected = useConnection().phase.kind === 'connected'
@@ -111,5 +111,5 @@ function Rows({ data }: { data: BrowserMine }) {
   )
 }
 
-/** 닫을 화면이 하나뿐이면 목록으로 간다. */
+/** If there is only one screen to close, go to the list. */
 export const leaveTab = () => (router.canGoBack() ? router.back() : router.replace('/browsers'))

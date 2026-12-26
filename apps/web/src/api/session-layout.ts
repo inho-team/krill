@@ -43,7 +43,7 @@ function read(storage: Storage): Layout {
     )
       return data
   } catch {
-    /* 저장소가 막혀 있어도 화면을 연다. */
+    /* Opens the screen even when storage is blocked. */
   }
   return { tabs: [], active: -1 }
 }
@@ -56,7 +56,7 @@ const sshTerminals = ({ ssh }: PitterState, hostId: string): Live[] => {
   return ssh.terminals.filter((x) => x.hostId === hostId).map((x) => ({ id: x.terminalId, title }))
 }
 
-// 대화, 제목, 입력은 저장하지 않는다. 서버 목록에 다시 나타난 식별자만 복원한다.
+// Conversations, titles and input are not saved. Only identifiers that reappear in the server list are restored.
 export function sessionLayout(storage: Storage, newId: () => string) {
   const saved = read(storage)
   const pending = new Map(saved.tabs.map((t, i) => [i, t]))
@@ -155,7 +155,7 @@ export function sessionLayout(storage: Storage, newId: () => string) {
             ]
           })
           if (!panes.length) {
-            // 서버를 다시 켜면 셸은 없다. 기다려도 돌아오지 않는다.
+            // Shells are gone after the server restarts. Waiting does not bring them back.
             if (remote) pending.delete(i)
             continue
           }
@@ -220,7 +220,7 @@ export function sessionLayout(storage: Storage, newId: () => string) {
         storage.setItem(key, json)
         last = json
       } catch {
-        /* 저장 실패가 작업을 막지 않는다. */
+        /* A failed save does not block the work. */
       }
     },
   }

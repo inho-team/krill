@@ -1,5 +1,5 @@
-// 페이지 위에 그린 표시. orca(MIT)의 browser-pane/annotate/drawing을 옮겨 줄였다(출처: packages/orca-client/NOTICE.md).
-// 자리는 화면의 CSS px이고, 화면에 보일 때와 그림으로 만들 때 같은 코드로 그린다.
+// Marks drawn on the page. Ported and trimmed from orca's (MIT) browser-pane/annotate/drawing (source: packages/orca-client/NOTICE.md).
+// Positions are CSS px on screen, and the same code draws them on screen and into the image.
 
 export type Point = { x: number; y: number }
 export type Box = Point & { width: number; height: number }
@@ -12,7 +12,7 @@ export type Drag = Exclude<Shape, { kind: 'text' }>
 export type Tool = Shape['kind'] | 'eraser'
 
 export const TOOLS: Tool[] = ['pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'eraser']
-/** 그림에 남는 색이라 화면의 색 구성을 따르지 않는다. */
+/** These colors stay in the image, so they do not follow the screen's color scheme. */
 export const COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#111827', '#ffffff']
 export const WIDTHS = [2, 4, 8]
 export const TEXT_SIZES = [14, 18, 24, 32, 48]
@@ -20,9 +20,9 @@ export const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto
 
 const HIGHLIGHT_WIDER = 4
 const HIGHLIGHT_ALPHA = 0.35
-/** 지우개가 선에서 이만큼 안에 들면 지운다. */
+/** The eraser removes a line within this distance. */
 const ERASER = 8
-/** 이보다 적게 움직이면 끈 것이 아니라 누른 것이다. 누르면 맨 위의 하나만 지운다. */
+/** Moving less than this is a press, not a drag. A press erases only the topmost one. */
 const CLICK_SLOP = 4
 
 const boxOf = (a: Point, b: Point): Box => ({
@@ -41,7 +41,7 @@ function arrowHead(from: Point, to: Point, width: number): Point[] {
   return [side(-0.45), to, side(0.45)]
 }
 
-/** 선이 지나는 길. 네모와 동그라미는 테두리만 있다. */
+/** The path a line follows. Rectangles and circles have only outlines. */
 function paths(s: Drag): Point[][] {
   if ('points' in s) return [s.points]
   if (s.kind === 'arrow') return [[s.from, s.to], arrowHead(s.from, s.to, s.width)]
@@ -72,7 +72,7 @@ export function draw(ctx: CanvasRenderingContext2D, shapes: readonly Shape[]): v
     ctx.fillStyle = s.color
     if (s.kind === 'text') {
       textStyle(ctx, s.size)
-      // 바탕이 어떤 색이어도 읽히게 둘레를 두른다.
+      // Adds an outline so it is readable on any background color.
       ctx.strokeStyle = s.color === '#ffffff' ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.85)'
       ctx.strokeText(s.text, s.at.x, s.at.y)
       ctx.fillText(s.text, s.at.x, s.at.y)
@@ -94,7 +94,7 @@ function stroke(ctx: CanvasRenderingContext2D, path: Point[], width: number) {
   if (!first) return
   ctx.beginPath()
   if (!rest.length) {
-    // 한 번 찍은 점도 보이게 한다.
+    // Makes a single dot visible too.
     ctx.arc(first.x, first.y, Math.max(width / 2, 1), 0, Math.PI * 2)
     return ctx.fill()
   }
@@ -107,7 +107,7 @@ function textStyle(ctx: CanvasRenderingContext2D, size: number) {
   ctx.textBaseline = 'top'
   ctx.lineWidth = Math.max(size / 6, 2)
 }
-/** 글이 실제로 덮는 자리. */
+/** The area the text really covers. */
 export function textBox(ctx: CanvasRenderingContext2D, s: Extract<Shape, { kind: 'text' }>): Box {
   ctx.save()
   textStyle(ctx, s.size)
@@ -124,7 +124,7 @@ export function textBox(ctx: CanvasRenderingContext2D, s: Extract<Shape, { kind:
 
 export type Measure = (s: Extract<Shape, { kind: 'text' }>) => Box | undefined
 
-/** a에서 b로 지나간 지우개가 닿는지. */
+/** Whether an eraser moving from a to b touches it. */
 function touches(s: Shape, a: Point, b: Point, measure: Measure): boolean {
   if (s.kind !== 'text') return paths(s).some((p) => distance(a, b, p) <= inkWidth(s) / 2 + ERASER)
   const box = measure(s)
@@ -150,12 +150,12 @@ function toSegment(p: Point, a: Point, b: Point): number {
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
 }
 
-/** 그림과 지금 하는 동작. 되돌리기는 목록 전체를 되돌린다. */
+/** The drawing and the current action. Undo restores the whole list. */
 export type Drawing = {
   shapes: Shape[]
   past: Shape[][]
   future: Shape[][]
-  /** 먼저 누른 손가락 하나만 받는다. */
+  /** Accepts only the finger pressed first. */
   hold?:
     | { pointer: number; shape: Drag }
     | { pointer: number; start: Point; last: Point; dragging: boolean; erased: ReadonlySet<number> }
@@ -166,7 +166,7 @@ const set = (d: Drawing, shapes: Shape[]): Drawing => ({ shapes, past: [...d.pas
 export const add = (d: Drawing, s: Shape): Drawing => set(d, [...d.shapes, s])
 export const clear = (d: Drawing): Drawing => (d.shapes.length ? set(d, []) : d)
 export function undo(d: Drawing): Drawing {
-  // 그리던 것이 있으면 그것부터 없앤다.
+  // If something is being drawn, removes that first.
   if (d.hold) return { shapes: d.shapes, past: d.past, future: d.future }
   const prev = d.past.at(-1)
   return prev ? { shapes: prev, past: d.past.slice(0, -1), future: [d.shapes, ...d.future] } : d
@@ -175,12 +175,12 @@ export function redo(d: Drawing): Drawing {
   const next = d.future[0]
   return next ? { shapes: next, past: [...d.past, d.shapes], future: d.future.slice(1) } : d
 }
-/** 지금 화면에 보일 것. 지우는 중인 것은 뺀다. */
+/** What to show on screen now. Leaves out what is being erased. */
 export const visible = ({ shapes, hold }: Drawing): Shape[] =>
   hold && 'erased' in hold ? shapes.filter((s) => !hold.erased.has(s.id)) : shapes
 
 export function press(d: Drawing, pointer: number, what: Drag | Point, measure: Measure): Drawing {
-  // 같은 손가락이 다시 눌렀으면 뗀 것을 놓친 것이다.
+  // If the same finger presses again, its release was missed.
   if (d.hold?.pointer === pointer) d = release(d, pointer)
   if (d.hold) return d
   if ('kind' in what) return { ...d, hold: { pointer, shape: what } }
@@ -195,7 +195,7 @@ export function move(d: Drawing, pointer: number, to: Point, measure: Measure): 
     return { ...d, hold: { pointer, shape: 'points' in s ? { ...s, points: [...s.points, to] } : { ...s, to } } }
   }
   if (!hold.dragging && Math.hypot(to.x - hold.start.x, to.y - hold.start.y) < CLICK_SLOP) return d
-  // 빠르게 지나가면 움직임이 드문드문 오므로 지나온 길 전체를 본다.
+  // Fast strokes give sparse moves, so the whole traveled path is checked.
   const hit = d.shapes.filter((s) => !hold.erased.has(s.id) && touches(s, hold.last, to, measure)).map((s) => s.id)
   return {
     ...d,
@@ -218,9 +218,9 @@ export function cancel(d: Drawing, pointer: number): Drawing {
   return hold?.pointer === pointer ? rest : d
 }
 
-/** 이보다 큰 그림은 줄인다. */
+/** Images larger than this are scaled down. */
 const MAX_PIXELS = 16_000_000
-/** 바탕 그림에 표시를 얹어 PNG(base64)로 만든다. */
+/** Lays the marks over the background image and makes a PNG (base64). */
 export function compose(image: HTMLImageElement, size: { width: number; height: number }, shapes: Shape[]): string {
   const scale = Math.min(window.devicePixelRatio || 1, 4, Math.sqrt(MAX_PIXELS / (size.width * size.height)))
   const canvas = document.createElement('canvas')

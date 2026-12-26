@@ -1,8 +1,8 @@
 import { newNode, type WorkflowNode } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 
-test('새 단계는 이미 있는 단계와 겹치지 않는 자리에 놓인다', () => {
-  // 셋째 자리(604, 60)가 이미 찼는데 단계는 둘뿐이다.
+test('a new step goes where it does not overlap existing steps', () => {
+  // The third place (604, 60) is taken although there are only two steps.
   const at = (id: string, x: number, y: number) => ({ ...newNode('flow.wait', id, []), id, x, y }) as WorkflowNode
   const nodes = [at('s1', 24, 60), at('s2', 604, 60)]
   for (let i = 0; i < 6; i++) nodes.push(newNode('flow.wait', 'w', nodes))

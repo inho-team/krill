@@ -11,13 +11,13 @@ export type VoiceSource = {
   speech: PitterClient['speech']
   hostId: string
   worktreeId?: string | undefined
-  /** 시험에서 마이크를 바꾼다. */
+  /** Replaces the microphone in tests. */
   record?: Record
 }
 
 const usable = (s: SpeechSetup) => s.enabled && s.models.some((m) => m.id === s.modelId && m.state === 'ready')
 
-/** 마이크 단추의 상태. setup은 기기의 받아쓰기가 꺼졌거나 모델이 없어 사용자가 골라야 하는 때다. */
+/** The microphone button's state. setup is when the device's dictation is off or has no model, so the user must choose. */
 export function useDictation(
   source: VoiceSource,
   onText: (text: string, partial: boolean) => void,
@@ -31,7 +31,7 @@ export function useDictation(
   const press = useRef<Press>(undefined)
   const active = useRef<Dictation>(undefined)
   const heardNow = useRef('')
-  // 취소하거나 화면이 닫힌 뒤 늦게 온 답은 버린다.
+  // Discards answers that arrive after cancelling or closing the screen.
   const turn = useRef(0)
   const latest = useRef({ onText, onError })
   useEffect(() => {
@@ -74,7 +74,7 @@ export function useDictation(
       text = await d.finish()
       if (!text) error = t('voice.nothing')
     } catch (e) {
-      // 끊겨도 그때까지 받아쓴 글은 남긴다.
+      // Even if cut off, keeps the text dictated so far.
       text = heardNow.current
       error = explain(e)
     }
@@ -167,7 +167,7 @@ export function useDictation(
       window.removeEventListener('keydown', escape)
     }
   }, [cancel])
-  // 탭을 닫거나 다른 기기로 바뀌면 마이크를 놓는다.
+  // Releases the microphone when the tab closes or the device changes.
   useEffect(
     () => () => {
       cancel()

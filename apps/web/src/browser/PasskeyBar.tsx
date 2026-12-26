@@ -3,12 +3,12 @@ import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import './browser.css'
 
-/** 패스키를 기다리는 페이지. macOS의 패스키를 쓸 수 없으므로 취소하거나 기본 브라우저에서 잇게 한다. */
+/** A page waiting for a passkey. macOS passkeys cannot be used here, so it offers to cancel or continue in the default browser. */
 export function PasskeyBar({ page, act }: { page: BrowserPage; act(a: BrowserAct): void }) {
   const { t } = useI18n()
   const [hidden, setHidden] = useState('')
   const asked = page.passkey
-  // 보안 키의 계정을 고르는 중이면 그 창에 답하면 된다.
+  // While choosing an account on a security key, answering that dialog is enough.
   if (!asked || asked.id === hidden || page.prompt?.kind === 'account') return null
   const host = /^https?:/.test(asked.from) ? URL.parse(asked.from)?.host : undefined
   return (

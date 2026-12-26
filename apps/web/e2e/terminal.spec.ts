@@ -2,11 +2,11 @@ import { verifyTerminalKeys } from './verify-terminal-keys.js'
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
-// 실제 서버 + 적합성 시험 기기의 orca. 시험 워크트리에서만 터미널을 만든다.
-test.skip(!process.env.PITTER_E2E_HOST, 'PITTER_E2E_HOST가 없으면 건너뛴다')
+// A real server and the orca on a conformance test device. Creates terminals only in the test worktree.
+test.skip(!process.env.PITTER_E2E_HOST, 'Skipped without PITTER_E2E_HOST')
 test.describe.configure({ mode: 'serial' })
 
-// Windows 기기는 PowerShell이라 stty·seq가 없다.
+// A Windows device uses PowerShell, which has no stty or seq.
 const windows = process.env.PITTER_E2E_WINDOWS === '1'
 const sizeCmd = windows
   ? 'Clear-Host; "$($Host.UI.RawUI.WindowSize.Height) $($Host.UI.RawUI.WindowSize.Width)"'
@@ -54,7 +54,7 @@ test('snapshot restores after reload', async ({ page }) => {
   await expect(screenText(page)).toContainText('restore-42', { timeout: 15_000 })
   const id = await page.locator('[data-terminal]').last().getAttribute('data-terminal')
   await page.reload()
-  // 같은 터미널 탭을 자동으로 열고 스냅샷도 복원해야 한다.
+  // The same terminal tab should open automatically and its snapshot be restored.
   await expect(page.locator('[data-terminal]')).toHaveAttribute('data-terminal', id!, { timeout: 20000 })
   await expect(screenText(page)).toContainText('restore-42', { timeout: 15_000 })
 })
@@ -63,20 +63,20 @@ test('large output does not freeze the screen', async ({ page }) => {
   test.setTimeout(120_000)
   await openScratchTerminal(page)
   await run(page, windows ? '1..200000; "done-$(20+22)"' : 'seq 1 300000 && echo done-$((20+22))')
-  // 출력이 끝난 뒤에 친다. 출력 중에 미리 친 입력은 셸 설정에 따라 버려질 수 있다(B1a 결과 문서 남은 위험).
+  // Types after the output ends. Input typed ahead during output may be dropped depending on shell settings (remaining risks in the B1a results).
   await expect(screenText(page)).toContainText('done-42', { timeout: 60_000 })
   await expect(screenText(page)).toContainText(windows ? '200000' : '300000')
   await run(page, 'echo after-$((40+2))')
   await expect(screenText(page)).toContainText('after-42', { timeout: 90_000 })
-  // 화면이 멈추지 않았는지: 탭 행 버튼이 바로 반응한다.
+  // Checks that the screen is not frozen: the tab row button responds at once.
   await page.getByRole('button', { name: 'New tab', exact: true }).click({ timeout: 2_000 })
 })
 
 test('korean text round-trips', async ({ page }) => {
   await openScratchTerminal(page)
   await page.locator('.xterm').last().click()
-  // 실제 IME 조합은 수동 확인. 여기서는 확정된 한글이 한 번만 가는지 본다.
-  // 셸이 계산한 값(한글-2)으로 본다. 입력 줄·자동 제안에는 $((1+1))가 그대로 보이므로 세지 않는다.
+  // Real IME composition is checked by hand. This checks that committed Hangul is sent only once.
+  // Looks for the value the shell computed (한글-2). The input line and suggestions show $((1+1)) as is, so they are not counted.
   await page.keyboard.insertText('echo 한글-$((1+1))')
   await page.keyboard.press('Enter')
   await expect(screenText(page)).toContainText('한글-2', { timeout: 15_000 })
@@ -84,7 +84,7 @@ test('korean text round-trips', async ({ page }) => {
   expect(text.split('한글-2').length - 1).toBe(1)
 })
 
-test('중첩 분할을 새로고침하면 선택한 칸과 분할 방향이 유지된다', async ({ page }) => {
+test('reloading nested splits keeps the selected pane and split directions', async ({ page }) => {
   await openScratchTerminal(page)
   const panes = page.locator('[data-pane]')
   await page.locator('[data-tab][data-active="true"]').click({ button: 'right' })
@@ -107,7 +107,7 @@ test('중첩 분할을 새로고침하면 선택한 칸과 분할 방향이 유�
   expect(right!.height).toBeGreaterThan(first!.height)
 })
 
-test('여러 줄을 붙여넣고 대체 화면에서 돌아온다', async ({ page }) => {
+test('pastes several lines and returns from the alternate screen', async ({ page }) => {
   await openScratchTerminal(page)
   await run(page, 'echo start-$((2+3))')
   await expect(screenText(page)).toContainText('start-5')
@@ -132,8 +132,11 @@ test('여러 줄을 붙여넣고 대체 화면에서 돌아온다', async ({ pag
   await expect(screenText(page)).toContainText('second-12')
 })
 
-test('확정 전 한글 조합은 보내지 않고 확정된 글만 한 번 보낸다', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Chromium의 입력기 조합 이벤트를 사용한다.')
+test('does not send uncommitted Hangul composition and sends only the committed text once', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Uses Chromium input method composition events.')
   await openScratchTerminal(page)
   const session = await page.context().newCDPSession(page)
   await page.locator('.xterm').last().click()
@@ -150,7 +153,7 @@ test('확정 전 한글 조합은 보내지 않고 확정된 글만 한 번 보�
   expect(text).not.toContain('한글한글')
 })
 
-test('웹 주소는 일반 클릭으로 열리지 않고 보조키를 누르면 한 번 열린다', async ({ page }) => {
+test('a plain click does not open a web address, and a modifier click opens it once', async ({ page }) => {
   await openScratchTerminal(page)
   await page.evaluate(() => {
     window.open = (url) => {
@@ -181,7 +184,7 @@ test('웹 주소는 일반 클릭으로 열리지 않고 보조키를 누르면 
   await expect(page.locator('body')).toHaveAttribute('data-link', 'https://example.org/path')
 })
 
-test('실제 셸의 상대 경로를 눌러 시험 워크트리 파일의 두 번째 줄로 이동한다', async ({ page }) => {
+test('clicking a relative path in a real shell goes to the second line of a test worktree file', async ({ page }) => {
   await openScratchTerminal(page)
   await run(
     page,
@@ -208,7 +211,7 @@ test('실제 셸의 상대 경로를 눌러 시험 워크트리 파일의 두 �
   await expect(file.locator('[data-line="2"]')).toHaveCount(1)
 })
 
-test('실제 출력에서 다음 결과와 이전 결과를 찾고 셸 입력으로 돌아간다', async ({ page }) => {
+test('finds the next and previous results in real output and returns to shell input', async ({ page }) => {
   await openScratchTerminal(page)
   await run(
     page,
@@ -233,20 +236,22 @@ test('실제 출력에서 다음 결과와 이전 결과를 찾고 셸 입력으
   await expect(screenText(page)).toContainText('after-43')
 })
 
-test('셸에서 보조키와 키보드 모드별 Enter 입력을 바이트로 확인한다', async ({ page }) => {
-  test.skip(windows, 'POSIX의 tty와 termios를 사용한다.')
+test('checks Enter input in the shell byte by byte for each modifier and keyboard mode', async ({ page }) => {
+  test.skip(windows, 'Uses POSIX tty and termios.')
   await openScratchTerminal(page)
   await verifyTerminalKeys(page, run)
 })
 
-test('시험 터미널의 칸 제목을 호스트에 저장하고 새로고침 뒤 자동 제목으로 되돌린다', async ({ page }) => {
+test('saves a test terminal pane title on the host and restores the automatic title after a reload', async ({
+  page,
+}) => {
   await openScratchTerminal(page)
   const term = page.locator('[data-terminal]')
   const id = await term.getAttribute('data-terminal')
   const header = page.locator('.pane-header')
   const name = header.locator('.pane-name')
   const edit = header.getByRole('textbox', { name: 'Pane title' })
-  const title = '제목 검증 ' + Date.now()
+  const title = 'Title check ' + Date.now()
   await name.click()
   await edit.fill(title)
   await edit.press('Enter')
@@ -263,8 +268,11 @@ test('시험 터미널의 칸 제목을 호스트에 저장하고 새로고침 �
   await expect(header.getByRole('button', { name: 'Clear Pane Title' })).toHaveCount(0)
 })
 
-test('두 창에서 화면을 지우고 입력 모드를 초기화해도 같은 셸을 유지한다', async ({ page, context }) => {
-  test.skip(windows, '대체 화면은 POSIX 셸의 printf로 연다.')
+test('clearing the screen and resetting input modes from two windows keeps the same shell', async ({
+  page,
+  context,
+}) => {
+  test.skip(windows, 'Opens the alternate screen with printf in a POSIX shell.')
   await openScratchTerminal(page)
   const term = page.locator('[data-terminal]')
   const id = await term.getAttribute('data-terminal')
@@ -297,8 +305,10 @@ test('두 창에서 화면을 지우고 입력 모드를 초기화해도 같은 
   await expect(screenText(second)).toContainText('same-shell-45', { timeout: 15000 })
 })
 
-test('분기 생성 응답을 잃으면 같은 요청으로 결과만 조회하고 원래 셸을 유지한다', async ({ page }) => {
-  test.skip(!!process.env.PITTER_E2E_REPO, '시험 전용 저장소에서만 만든다.')
+test('after losing the branch creation response, only looks up the result with the same request and keeps the original shell', async ({
+  page,
+}) => {
+  test.skip(!!process.env.PITTER_E2E_REPO, 'Creates only in the test repository.')
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'clipboard', {
       value: {
@@ -342,8 +352,10 @@ test('분기 생성 응답을 잃으면 같은 요청으로 결과만 조회하�
   await expect(screenText(page)).toContainText('fork-original-43', { timeout: 15000 })
 })
 
-test('실제 셸에서 OSC 7로 폴더를 바꾸고 공백이 있는 파일의 두 번째 줄 세 번째 열로 이동한다', async ({ page }) => {
-  test.skip(windows, 'POSIX 셸의 OSC 7 출력을 검사한다.')
+test('changes folder with OSC 7 in a real shell and goes to line 2, column 3 of a file with spaces', async ({
+  page,
+}) => {
+  test.skip(windows, 'Checks OSC 7 output from a POSIX shell.')
   await openScratchTerminal(page)
   await run(
     page,
@@ -368,8 +380,10 @@ test('실제 셸에서 OSC 7로 폴더를 바꾸고 공백이 있는 파일의 �
   await expect(file.locator('[data-column="3"]')).toHaveCount(1)
 })
 
-// 셸·PTY·입력 경로는 실제 서버를 쓴다. 기록 조회 응답만 대체하고 채팅 전송은 서버로 보내지 않는다.
-test('실제 셸에 합성 기록을 연결해 20회 전환해도 셸과 읽던 메시지, 초안을 유지한다', async ({ page }) => {
+// The shell, PTY and input path use the real server. Only the history response is replaced, and chat sends do not reach the server.
+test('linking synthetic history to a real shell and switching 20 times keeps the shell, the message being read and the draft', async ({
+  page,
+}) => {
   test.setTimeout(90000)
   let first = 0
   let opened = 0
@@ -380,7 +394,7 @@ test('실제 셸에 합성 기록을 연결해 20회 전환해도 셸과 읽던 
     socket.onMessage((data) => {
       const frame = typeof data === 'string' ? JSON.parse(data) : null
       if (frame?.type === 'terminal.open') opened++
-      // 포커스 보고를 켠 PowerShell은 전환할 때마다 CSI I/O를 받는다.
+      // PowerShell with focus reporting on receives CSI I/O on every switch.
       if (frame?.type === 'terminal.input' && frame.data !== '\x1b[I' && frame.data !== '\x1b[O') writes++
       if (frame?.type !== 'terminal.chat') return server.send(data)
       if (frame.action.kind === 'send') {
@@ -440,12 +454,12 @@ test('실제 셸에 합성 기록을 연결해 20회 전환해도 셸과 읽던 
     await chat.click()
     await expect(page.getByRole('log')).toContainText('Message ' + (39 + first))
     if (n === 0) {
-      await box.fill('아직 보내지 않은 초안')
+      await box.fill('Unsent draft')
       await message.evaluate((el) => el.scrollIntoView({ block: 'start' }))
       await expect(page.locator('.chat-jump')).toHaveAttribute('aria-hidden', 'false')
       baseline = await offset()
     }
-    await expect(box).toHaveValue('아직 보내지 않은 초안')
+    await expect(box).toHaveValue('Unsent draft')
     await expect.poll(async () => Math.abs((await offset()) - baseline)).toBeLessThanOrEqual(1)
     await back.click()
     await expect(terminal.locator('textarea')).toBeFocused()
@@ -455,7 +469,7 @@ test('실제 셸에 합성 기록을 연결해 20회 전환해도 셸과 읽던 
   expect(await pid('after')).toBe(before)
 })
 
-test('탭을 분리하고 다시 합친 뒤 새로고침해도 같은 셸에 입력한다', async ({ page }) => {
+test('types into the same shell after detaching a tab, merging it back and reloading', async ({ page }) => {
   test.setTimeout(90000)
   let opens = 0
   page.on('websocket', (socket) =>

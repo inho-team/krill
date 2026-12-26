@@ -6,15 +6,15 @@ import { useI18n } from '../i18n/index.js'
 import { DialogFrame, ghostBtn, input } from '../team/DialogFrame.js'
 import { PhoneIcon } from '../theme/icons.js'
 
-/** 에뮬레이터를 만들고 켜는 공식 도구. Pitter가 직접 설치하지는 않는다. */
+/** The official tools for creating and starting emulators. Pitter does not install them itself. */
 const STUDIO_URL = 'https://developer.android.com/studio'
 
-/** 기기가 이보다 많을 때만 검색 칸을 보인다. */
+/** The search field appears only with more devices than this. */
 const SEARCH_FROM = 6
 
 /**
- * 기기 고르기(+ 메뉴 → New simulator). Pitter를 켠 컴퓨터의 시뮬레이터·에뮬레이터만
- * 플랫폼별로 켜짐/꺼짐과 함께 보인다. 고르면 기기 탭을 열고 닫힌다.
+ * Device picker (+ menu → New simulator). Shows only the simulators and emulators of the computer running Pitter,
+ * by platform, with their on/off state. Choosing one opens a device tab and closes this.
  */
 export function DevicePicker({
   store,
@@ -109,11 +109,11 @@ function Group(p: {
   devices: EmulatorDeviceSummary[]
   query: string
   onPick(d: EmulatorDeviceSummary): void
-  /** 쓸 수 없을 때 orca의 까닭 대신 보일 안내. */
+  /** The guidance shown instead of orca's reason when unavailable. */
   missing?: ReactNode
 }) {
   const { t } = useI18n()
-  // 쓸 수 없는 플랫폼이라도 orca가 알려 준 까닭은 보인다(예: Xcode 없음).
+  // Even for an unavailable platform, shows the reason orca gave (for example, no Xcode).
   if (!p.availability.available && !p.availability.message && !p.missing && p.devices.length === 0) return null
   const found = searchDevices(p.devices, p.query)
   const { used, other, unavailable } = groupDevices(found)
@@ -127,7 +127,7 @@ function Group(p: {
       {p.availability.available && p.devices.length === 0 && <Muted>{t('device.pick.empty')}</Muted>}
       {p.devices.length > 0 && found.length === 0 && <Muted>{t('device.pick.none')}</Muted>}
       {used.map(row)}
-      {/* 묶음이 하나뿐이면 이름을 붙이지 않는다. */}
+      {/* With only one group, it gets no name. */}
       {used.length > 0 && other.length > 0 && <Sub>{t('device.pick.other')}</Sub>}
       {other.map(row)}
       {unavailable.length > 0 && <Sub>{t('device.pick.unavailable')}</Sub>}
@@ -185,13 +185,13 @@ function DeviceRow({ device: d, onPick }: { device: EmulatorDeviceSummary; onPic
   )
 }
 
-/** 띄어 쓴 낱말이 이름이나 OS에 모두 있는 기기. */
+/** Devices whose name or OS contains every space-separated word. */
 export function searchDevices(devices: EmulatorDeviceSummary[], query: string): EmulatorDeviceSummary[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   return devices.filter((d) => words.every((w) => `${d.name} ${d.os ?? ''}`.toLowerCase().includes(w)))
 }
 
-/** 켜져 있거나 쓴 적 있는 기기를 앞에, 열 수 없는 기기를 끝에 둔다. 쓴 기기는 최근 순이다. */
+/** Running or previously used devices come first, ones that cannot be opened last. Used devices are in most recent order. */
 export function groupDevices(devices: EmulatorDeviceSummary[]) {
   const open = devices.filter((d) => d.unavailable === undefined)
   const inUse = (d: EmulatorDeviceSummary) => d.state !== 'shutdown' || d.lastUsedAt !== undefined

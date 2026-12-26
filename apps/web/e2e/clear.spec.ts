@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
-// 실제 에이전트 채팅에서 /clear가 바로 끝나고, 그 뒤에 만든 그림도 뜨는지 본다.
-test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
+// Checks that /clear finishes at once in a real agent chat and that a visual made afterwards appears.
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'Skipped without PITTER_E2E_AGENT=1')
 test.setTimeout(240_000)
 
-test('/clear는 대화를 비우고 다음 그림이 뜬다', async ({ page }) => {
+test('/clear empties the chat and the next visual appears', async ({ page }) => {
   const box = page.getByRole('textbox', { name: /anything/ })
   const send = page.getByRole('button', { name: 'Send' })
   const say = async (text: string) => {
@@ -26,10 +26,10 @@ test('/clear는 대화를 비우고 다음 그림이 뜬다', async ({ page }) =
     await expect(send).toBeVisible()
     await expect(page.getByRole('alert')).toHaveCount(0)
 
-    await say('서울 31ms, 도쿄 82ms를 차트로 보여 줘')
+    await say('Show Seoul 31ms and Tokyo 82ms as a chart')
     const visual = page.locator('[data-item="visual"]')
     await expect(visual).toBeVisible({ timeout: 120_000 })
-    await expect(visual.frameLocator('iframe').locator('body')).toContainText('도쿄')
+    await expect(visual.frameLocator('iframe').locator('body')).toContainText('Tokyo')
     await expect(send).toBeVisible({ timeout: 60_000 })
   } finally {
     const tab = page.locator('[data-tab]').filter({ has: page.getByRole('tab') })

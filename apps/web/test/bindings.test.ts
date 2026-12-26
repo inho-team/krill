@@ -10,7 +10,7 @@ import {
   normalizeKey,
 } from '../src/settings/bindings.js'
 
-test('모든 에이전트 명령을 기본 미지정으로 두고 기존 키는 그대로 읽는다', () => {
+test('leaves every agent command unassigned by default and reads existing keys as they are', () => {
   const base = defaults(true)
   expect(new Set(actions).size).toBe(actions.length)
   expect(agentActions).toHaveLength(47)
@@ -18,7 +18,7 @@ test('모든 에이전트 명령을 기본 미지정으로 두고 기존 키는 
   expect(combos(base.findFile)).toEqual(['Meta+KeyP'])
   expect(matchesKey('findFile', 'Meta+KeyP Alt+KeyP', 'Alt+KeyP')).toBe(true)
 })
-test('번호 이동과 일반 단축키의 충돌은 양쪽에서 감지한다', () => {
+test('detects conflicts between number shortcuts and ordinary shortcuts from both sides', () => {
   const base = defaults(false)
   base.tabIndex = normalizeKey('tabIndex', 'Control+Digit4')
   expect(matchesKey('tabIndex', base.tabIndex, 'Control+Digit9')).toBe(true)
@@ -28,7 +28,7 @@ test('번호 이동과 일반 단축키의 충돌은 양쪽에서 감지한다',
   expect(conflictOf(base, 'files', base.files)).toBe('tabIndex')
 })
 
-test('운영체제별 덮어쓰기와 예약 키, 미지원 명령, 충돌을 확인한다', () => {
+test('checks per-OS overrides, reserved keys, unsupported commands and conflicts', () => {
   const base = defaults(true)
   const raw = JSON.stringify({
     keybindings: {
@@ -50,7 +50,7 @@ test('운영체제별 덮어쓰기와 예약 키, 미지원 명령, 충돌을 �
   expect(importKeys(exportKeys(next), base, 'darwin').next).toEqual(next)
   expect(() => importKeys('{"version":2}', base, 'linux')).toThrow()
 })
-test('편집기와 터미널은 같은 키를 허용하고 전역 명령과는 충돌한다', () => {
+test('the editor and terminal may share a key, but it conflicts with global commands', () => {
   const base = defaults(true)
   const { next, conflicts, skipped } = importKeys(
     JSON.stringify({

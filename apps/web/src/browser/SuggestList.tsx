@@ -8,13 +8,13 @@ export type Suggestion = {
   url: string
   title: string
   icon?: string
-  /** 적은 말을 이 사이트에서 찾는 줄. */
+  /** The row that searches this site for the typed words. */
   search?: BrowserSearch | undefined
-  /** 방문 기록에서 온 줄. 여기서 바로 지울 수 있다. */
+  /** A row from history. Can be deleted right here. */
   visited?: boolean
 }
 
-/** 주소 줄 아래의 목록. 맨 위 줄은 지금 Enter를 누르면 갈 곳이다. 초점은 주소 칸에 남는다. */
+/** The list below the address bar. The top row is where Enter goes now. Focus stays in the address field. */
 export function SuggestList(p: {
   id: string
   api: PitterClient['browser']
@@ -35,7 +35,7 @@ export function SuggestList(p: {
       role="option"
       aria-selected={i === p.picked}
       title={v.search ? undefined : v.url}
-      // 누르는 동안 주소 칸이 초점을 잃으면 목록이 먼저 사라진다.
+      // If the address field loses focus during the press, the list disappears first.
       onMouseDown={(e) => {
         e.preventDefault()
         if (e.button === 0) p.onGo(v.url)

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { closeChannelTab } from './channel-tab.js'
 
 export function registerTerminalPanesTests() {
-  test('아래로 분할한 터미널의 긴 초안은 자기 칸 안에서 스크롤한다', async ({ page }) => {
+  test('a long draft in a terminal split below scrolls inside its own pane', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind="terminal"]').first().click()
     await page.locator('[data-tab][data-active="true"]').click({ button: 'right' })
@@ -10,7 +10,7 @@ export function registerTerminalPanesTests() {
     const first = page.locator('[data-pane]').first()
     await first.getByRole('button', { name: 'Switch to chat' }).click()
     const input = first.locator('.terminal-compose textarea')
-    const draft = '한글 입력 확인\n'.repeat(80)
+    const draft = 'Check long input\n'.repeat(80)
     await input.fill(draft)
     for (const height of [900, 720, 1200]) {
       await page.setViewportSize({ width: 1440, height })
@@ -39,8 +39,10 @@ export function registerTerminalPanesTests() {
     await expect(input).toHaveValue(draft)
   })
 
-  test('탭 메뉴로 바꾼 보기는 같은 실행에서만 복원하고 초안과 첨부는 저장하지 않는다', async ({ page }) => {
-    // 앱은 열어 본 chat 매개변수를 지우므로 새 문서에도 같은 시험 대화를 지정한다.
+  test('a view changed from the tab menu is restored only within the same run, and drafts and attachments are not saved', async ({
+    page,
+  }) => {
+    // The app clears the chat parameter it has opened, so set the same test chat for the new document too.
     const url = '/?mock=1&lang=en&chat=markdown&restore=1'
     await page.goto(url)
     await closeChannelTab(page)
@@ -51,7 +53,7 @@ export function registerTerminalPanesTests() {
     await tab.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Switch to chat' }).click()
     const input = page.locator('.terminal-compose textarea')
-    await input.fill('비공개 초안')
+    await input.fill('Private draft')
     await page
       .locator('.terminal-compose [data-attach-input]')
       .setInputFiles({ name: 'private.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') })
@@ -59,7 +61,7 @@ export function registerTerminalPanesTests() {
     const key = 'pitter.spaces.layout.v1'
     const saved = await page.evaluate((k) => sessionStorage.getItem(k)!, key)
     expect(saved).toContain('incarnation')
-    expect(saved).not.toMatch(/비공개 초안|private.pdf|서울/)
+    expect(saved).not.toMatch(/Private draft|private.pdf|서울/)
     await page.goto(url)
     await expect(input).toHaveValue('')
     await expect(page.locator('.draft-files li')).toHaveCount(0)
@@ -80,7 +82,7 @@ export function registerTerminalPanesTests() {
     await expect.poll(() => page.evaluate((k) => sessionStorage.getItem(k), key)).not.toContain('stale')
   })
 
-  test('폰에서 분할 칸을 오가도 각 실행의 초안과 첨부가 섞이지 않는다', async ({ page }) => {
+  test("moving between split panes on a phone does not mix each run's draft and attachments", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.getByRole('button', { name: 'Spaces' }).click()
@@ -88,7 +90,7 @@ export function registerTerminalPanesTests() {
     const chat = page.getByRole('button', { name: 'Switch to chat' })
     await chat.click()
     const input = page.locator('.terminal-compose textarea')
-    await input.fill('원래 초안')
+    await input.fill('Original draft')
     await page
       .locator('.terminal-compose [data-attach-input]')
       .setInputFiles({ name: 'private.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') })
@@ -99,15 +101,15 @@ export function registerTerminalPanesTests() {
     await chat.click()
     await expect(input).toHaveValue('')
     await expect(page.locator('.draft-files li')).toHaveCount(0)
-    await input.fill('새 초안')
+    await input.fill('New draft')
     await panes.first().click()
-    await expect(input).toHaveValue('원래 초안')
+    await expect(input).toHaveValue('Original draft')
     await expect(page.locator('.draft-files li')).toHaveCount(1)
     await panes.last().click()
-    await expect(input).toHaveValue('새 초안')
+    await expect(input).toHaveValue('New draft')
   })
 
-  test('칸의 긴 방향을 따라 분할 단추가 바뀌고 클릭한 칸만 나뉜다', async ({ page }) => {
+  test('the split button follows the longer side of the pane, and only the clicked pane splits', async ({ page }) => {
     await page.setViewportSize({ width: 1800, height: 670 })
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
@@ -140,7 +142,7 @@ export function registerTerminalPanesTests() {
     await expect(panes.nth(2).locator('[data-terminal] textarea')).toBeFocused()
   })
 
-  test('Orca 단축키로 채팅과 터미널을 오가며 분할, 확대, 순환 이동과 크기 맞추기를 한다', async ({ page }) => {
+  test('Orca shortcuts switch between chat and terminal, split, zoom, cycle and equalize sizes', async ({ page }) => {
     await page.setViewportSize({ width: 1800, height: 800 })
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
@@ -155,7 +157,7 @@ export function registerTerminalPanesTests() {
     await page.keyboard.press(toggle)
     const input = panes.first().locator('.terminal-compose textarea')
     await expect(input).toBeFocused()
-    await input.fill('키보드 전환')
+    await input.fill('Keyboard switch')
     await page.keyboard.press(right)
     await expect(terminal(1)).toBeFocused()
     await page.keyboard.press(right)
@@ -164,11 +166,11 @@ export function registerTerminalPanesTests() {
     await expect(panes.first()).toBeHidden()
     await page.keyboard.press(mod + '+BracketRight')
     await expect(input).toBeFocused()
-    await expect(input).toHaveValue('키보드 전환')
+    await expect(input).toHaveValue('Keyboard switch')
     await page.keyboard.press(toggle)
     await expect(terminal(0)).toBeFocused()
     await page.keyboard.press(mod + '+BracketLeft')
-    // 채팅을 닫은 칸이 다음 프레임에 다시 포커스를 가져가지 않는지 확인한다.
+    // Checks that the pane whose chat was closed does not take focus back on the next frame.
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
     await expect(terminal(2)).toBeFocused()
     await page.locator('[data-tab][data-active=true]').click({ button: 'right' })
@@ -188,10 +190,10 @@ export function registerTerminalPanesTests() {
     await panes.first().locator('.terminal-switch').click()
     await expect(panes.first()).toHaveAttribute('data-selected', 'true')
     await expect(input).toBeFocused()
-    await expect(input).toHaveValue('키보드 전환')
+    await expect(input).toHaveValue('Keyboard switch')
   })
 
-  test('터미널 초안의 같은 이름을 가진 그림도 구분하고 깨진 첨부는 건너뛴다', async ({ page }) => {
+  test('tells images with the same name in a terminal draft apart and skips broken attachments', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
     await page.getByRole('button', { name: 'Switch to chat' }).click()
@@ -227,7 +229,7 @@ export function registerTerminalPanesTests() {
     await expect(second).toBeFocused()
     await expect(composer.locator('.draft-files li')).toHaveCount(4)
   })
-  test('터미널 기록의 그림에서 실시간으로 추가된 그림까지 넘겨 메모한다', async ({ page }) => {
+  test('steps from images in terminal history to ones added live, and annotates them', async ({ page }) => {
     await page.addInitScript(() => {
       window.addEventListener('error', (event) => {
         if (event.message.includes('ResizeObserver loop')) document.documentElement.dataset.resizeLoop = 'true'
@@ -249,7 +251,7 @@ export function registerTerminalPanesTests() {
     await dialog.getByRole('button', { name: 'Annotate' }).click()
     await dialog.locator('.media-stage').focus()
     await page.keyboard.press('Enter')
-    await dialog.locator('textarea').fill('확인')
+    await dialog.locator('textarea').fill('Check')
     await dialog.locator('textarea').press('Enter')
     await dialog.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(area.locator('.terminal-compose textarea')).toHaveValue(/Notes on second.png/)
@@ -257,7 +259,7 @@ export function registerTerminalPanesTests() {
     await expect(page.locator('html')).not.toHaveAttribute('data-resize-loop', 'true')
   })
 
-  test('터미널 본문 메뉴에서 선택한 출력을 기존 초안에 추가하고 전송하지 않는다', async ({ page }) => {
+  test('adds output selected in the terminal body menu to the existing draft without sending', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {
         value: {
@@ -275,7 +277,7 @@ export function registerTerminalPanesTests() {
     const item = (name: string) => menu.getByRole('menuitem', { name, exact: true })
     await page.getByRole('button', { name: 'Switch to chat' }).click()
     const input = page.locator('.terminal-compose textarea')
-    await input.fill('초안')
+    await input.fill('Draft')
     await page.getByRole('button', { name: 'Switch to terminal' }).click()
     await open()
     await expect(item('Add to chat')).toBeDisabled()
@@ -289,10 +291,10 @@ export function registerTerminalPanesTests() {
     await open()
     await item('Add to chat').click()
     await menu.getByRole('menuitem', { name: /zsh/ }).click()
-    await expect(input).toHaveValue(/^초안\n\n> .+\n> ```\n> user@host st %\n> ```\n\n$/)
+    await expect(input).toHaveValue(/^Draft\n\n> .+\n> ```\n> user@host st %\n> ```\n\n$/)
     await expect(input).toBeFocused()
   })
-  test('터미널 본문 메뉴를 창 안에 놓고 비활성 칸을 확대하거나 분할한다', async ({ page }) => {
+  test('keeps the terminal body menu inside the window and zooms or splits an inactive pane', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 })
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
@@ -333,7 +335,7 @@ export function registerTerminalPanesTests() {
     expect(last.x).toBe(first.x)
     expect(last.y - first.y - first.height).toBeCloseTo(3, 0)
   })
-  test('터미널 본문 메뉴는 지연된 붙여넣기를 다른 칸이나 채팅으로 보내지 않는다', async ({ page }) => {
+  test('the terminal body menu does not send a delayed paste to another pane or chat', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {
         value: {
@@ -386,7 +388,9 @@ export function registerTerminalPanesTests() {
     await expect(term.locator('.xterm-rows')).toContainText('END_CHECKDONE')
   })
 
-  test('터미널 인용 메뉴에서 새 채팅을 열고 같은 대화의 기존 초안에 한 번씩만 추가한다', async ({ page }) => {
+  test('opens a new chat from the terminal quote menu and adds once each to the existing draft of the same chat', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await page.goto('/?mock=1&lang=en&chat=markdown&restore=1')
     await closeChannelTab(page)
@@ -414,7 +418,7 @@ export function registerTerminalPanesTests() {
     await expect(editor).toBeFocused()
     await expect(editor).toHaveValue(/^> .+\n> ```\n> user@host st %\n> ```\n\n$/)
     const quote = await editor.inputValue()
-    await editor.fill('기존 초안  ')
+    await editor.fill('Existing draft  ')
     await page.locator('[data-tab]').first().getByRole('tab').click()
     await open()
     await trigger.hover()
@@ -424,12 +428,12 @@ export function registerTerminalPanesTests() {
     await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 12 })
     await existing.click()
     await expect(editor).toBeFocused()
-    await expect(editor).toHaveValue('기존 초안\n\n' + quote)
+    await expect(editor).toHaveValue('Existing draft\n\n' + quote)
     await expect(page.locator('[data-tab]')).toHaveCount(2)
-    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/기존 초안|user@host st %/)
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/Existing draft|user@host st %/)
   })
 
-  test('분할한 터미널의 두 번째 대화에만 인용을 추가한다', async ({ page }) => {
+  test('adds a quote only to the second chat of a split terminal', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
     const panes = page.locator('[data-pane]')
@@ -437,7 +441,7 @@ export function registerTerminalPanesTests() {
     const second = panes.nth(1)
     await first.locator('.terminal-split').click()
     await second.locator('.terminal-switch').click()
-    await second.locator('.terminal-compose textarea').fill('두 번째')
+    await second.locator('.terminal-compose textarea').fill('second')
     const term = first.locator('[data-terminal]')
     const open = () => term.click({ button: 'right' })
     const menu = page.getByRole('menu', { name: 'Terminal actions' })
@@ -446,7 +450,7 @@ export function registerTerminalPanesTests() {
     await open()
     await menu.getByRole('menuitem', { name: 'Add to chat' }).click()
     await menu.getByRole('menuitem', { name: /zsh.* · 2/ }).click()
-    await expect(second.locator('.terminal-compose textarea')).toHaveValue(/^두 번째\n\n> .+\n> ```\n> user@host st %/)
+    await expect(second.locator('.terminal-compose textarea')).toHaveValue(/^second\n\n> .+\n> ```\n> user@host st %/)
     await expect(second.locator('.terminal-compose textarea')).toBeFocused()
     await first.locator('.terminal-switch').click()
     await expect(first.locator('.terminal-compose textarea')).toHaveValue('')

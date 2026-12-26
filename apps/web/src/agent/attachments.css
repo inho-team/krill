@@ -104,7 +104,7 @@
   line-height: 14px;
   border-radius: 999px;
 }
-/* 그림이 없을 때는 입력칸이 추천 단추 위로 올라오지 않아야 한다. */
+/* Without an image, the input must not rise above the suggestion buttons. */
 .chat .prompt-field:has(.image-marks) {
   position: relative;
 }

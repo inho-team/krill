@@ -4,7 +4,7 @@ import { cacheVersion, swSource } from '../src/pwa/sw-source.js'
 
 const ORIGIN = 'https://mac.tail1.ts.net:47843'
 
-/** sw.js를 가짜 self·caches로 실행해 이벤트 처리기를 모은다. */
+/** Runs sw.js with fake self and caches and collects its event handlers. */
 function runSw(
   src: string,
   existing: string[] = [],
@@ -75,7 +75,7 @@ test('api fetches are left to the network', () => {
 test('shouldRegister only for the external browser build', () => {
   const base = { token: false, mock: false, dev: false, remote: false, supported: true }
   expect(shouldRegister(base)).toBe(true)
-  // Windows 원격 창은 캐시가 서버 꺼짐을 가려 연결 화면으로 돌아가지 못하게 하므로 등록하지 않는다.
+  // Not registered in Windows remote windows, since the cache would hide that the server is off and block the return to the connection screen.
   expect(shouldRegister({ ...base, remote: true })).toBe(false)
   expect(shouldRegister({ ...base, token: true })).toBe(false)
   expect(shouldRegister({ ...base, mock: true })).toBe(false)
@@ -83,7 +83,7 @@ test('shouldRegister only for the external browser build', () => {
   expect(shouldRegister({ ...base, supported: false })).toBe(false)
 })
 
-/** 화면 이동·자산 fetch 이벤트를 보내고 respondWith로 받은 응답을 돌려준다. */
+/** Sends navigation and asset fetch events and returns the response given to respondWith. */
 async function respond(sw: ReturnType<typeof runSw>, path: string, mode: string) {
   let out: Promise<unknown> | undefined
   sw.handlers.fetch!({

@@ -2,11 +2,11 @@ import type { FolderListing } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Loaded } from './listing.js'
 
-/** 폴더 하나를 읽고 옮겨 다닌다. 옮기지 못하면 보던 폴더가 남고 까닭만 보인다. */
+/** Reads one folder and navigates. If moving fails, the current folder stays and only the reason is shown. */
 export function useFolder(read: (path?: string) => Promise<FolderListing>) {
   const [state, setState] = useState<Loaded>({ loading: true })
   const turn = useRef(0)
-  /** 마지막으로 가려던 곳과 지금 보는 곳. */
+  /** The last requested place and the one being viewed. */
   const wanted = useRef<string>(undefined)
   const shown = useRef<string>(undefined)
   const go = useCallback(
@@ -28,7 +28,7 @@ export function useFolder(read: (path?: string) => Promise<FolderListing>) {
   const reload = useCallback(() => go(shown.current), [go])
   const retry = useCallback(() => go(wanted.current), [go])
   useEffect(() => {
-    // 화면을 바꿔 끼운 뒤에 온 답은 버린다.
+    // Discards answers that arrive after the screen was replaced.
     const turns = turn
     void Promise.resolve().then(() => go())
     return () => void turns.current++

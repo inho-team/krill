@@ -3,7 +3,9 @@ import { test, expect } from '@playwright/test'
 for (const width of [1240, 1536])
   for (const light of [true, false])
     test(
-      '채널 채팅과 터미널의 이름, 본문, 배경을 비교한다 ' + width + (light ? ' 밝은 테마' : ' 어두운 테마'),
+      'compares names, text and backgrounds of the channel chat and terminal ' +
+        width +
+        (light ? ' light theme' : ' dark theme'),
       async ({ page }) => {
         await page.setViewportSize({ width, height: 920 })
         await page.goto('/?mock=1&lang=ko&chat=compare')
@@ -20,7 +22,7 @@ for (const width of [1240, 1536])
         const log = page.locator('[data-agent-pane] [role=log]')
         if (width === 1240) await expect(log).toHaveCSS('padding-right', '41px')
         const box = page.locator('[data-agent-pane] textarea').first()
-        await box.fill('채널 전환 초안')
+        await box.fill('Channel switch draft')
         const primary = await page
           .locator('[data-agent-pane]')
           .first()
@@ -51,6 +53,6 @@ for (const width of [1240, 1536])
         await expect(chat.locator('[data-item=user]').first()).toHaveCSS('padding-left', '0px')
         await expect(chat.locator('[data-item=answer]').first()).toHaveCSS('padding-left', '0px')
         await expect(chat.locator('.ch-by')).toHaveCount(0)
-        await chat.locator('textarea').fill('터미널 초안')
+        await chat.locator('textarea').fill('Terminal draft')
       },
     )

@@ -1,6 +1,6 @@
 import type { Divider } from './pane-layout.js'
 
-/** 나눈 선을 끄는 동안 비율을 알린다. 끝내거나 그만두는 함수를 돌려준다. */
+/** Reports the ratio while a divider is dragged. Returns a function that ends or cancels it. */
 export function dragDivider(root: () => DOMRect | undefined, d: Divider, onRatio: (ratio: number) => void) {
   const horizontal = d.node.direction === 'right'
   const onMove = (e: PointerEvent) => {

@@ -16,7 +16,7 @@ function useQuickScope(
 ) {
   const [context] = useState(() => (pane ? quickContext(store, pane) : undefined))
   const tree = usePitter(store, (s) => s.trees[hostId])
-  // 다른 기기의 저장소 이름이 같아도 ID가 다르면 범위를 공유하지 않는다.
+  // Repositories on different devices do not share a scope if their IDs differ, even with the same name.
   const [currentRepo] = useState(() =>
     pane?.hostId === hostId ? context?.repo : tree?.find((r) => r.kind !== 'krill' && r.id === context?.repo?.id),
   )

@@ -22,6 +22,9 @@ import {
   type ChannelSnapshot,
   type Member,
   type ChannelMessage,
+  type ChannelRef,
+  type ChannelSession,
+  type ChannelWorker,
 } from '@pitter/protocol'
 import { answerParts } from '@pitter/orca-client'
 import type { Hono } from 'hono'
@@ -29,6 +32,10 @@ import type { OrcaDeps } from '../orca/orca-deps.js'
 import type { HostsService } from '../hosts/hosts-service.js'
 import type { SettingsStore } from '../hosts/settings-routes.js'
 import { tailOf } from '../tasks/task-text.js'
+import { LookupError } from '../shared/errors.js'
+import type { SavedTask } from '../storage/records.js'
+import type { BotHomes } from './bot-home.js'
+import { answerTo, hear, homeGuide, pending, unheard, workersOf } from './bot-turn.js'
 
 type Options = {
   teams: () => Team[]
@@ -41,7 +48,14 @@ type Options = {
   allowed: (hostId: string, engine: Member['engine']) => boolean
   /** 워크트리 세션의 봇에게 줄 도구 안내. */
   toolGuide?: (memberId: string) => string
+  /** Bot folders and the tasks bots started. Without them, bots work directly in the linked worktree. */
+  homes?: Pick<BotHomes, 'open' | 'reach'>
+  tasks?: () => SavedTask[]
+  /** Whether the worker is waiting for a person. */
+  asks?: (t: SavedTask) => boolean
 }
+/** How often to look at worker state again. This reads in-memory records only. */
+const LOOK_MS = 500
 const key = 'pitter.channels.v1'
 /** 답 중간의 그림(HTML)은 답을 쓴 세션의 전용 폴더에서 읽는다. */
 const VISUAL_GUIDE =
@@ -442,6 +456,25 @@ export class ChannelService {
     this.data.revision++
     this.o.store.setSetting(key, this.data)
   }
+  /** Same bot in the same thread. */
+  private sameTalk(a: ChannelRun, b: ChannelRun) {
+    const thread = (r: ChannelRun) => this.data.messages.find((m) => m.id === r.messageId)?.threadId
+    return a.memberId === b.memberId && thread(a) === thread(b)
+  }
+  /** Checks a task a bot starts and decides the worker's permission. Changes nothing for sessions that are not a bot's. */
+  worker(owner: { hostId: string | undefined; sessionId: string | null }, to: ChannelRef, agent: string) {
+    if (this.data.sessions.some((s) => s.home && sameResource(s, to)))
+      throw new LookupError(400, 'Workers cannot run in a bot folder. Choose where to work with --worktree or --from.')
+    const s = this.data.sessions.find((x) => x.home && x.hostId === owner.hostId && x.sessionId === owner.sessionId)
+    if (!s) return undefined
+    const engine = this.o.members().find((m) => m.engine === agent)?.engine
+    if (engine && !this.o.allowed(to.hostId, engine))
+      throw new LookupError(403, 'The usage settings do not allow giving work to this agent.')
+    // Pass the permission the user gave the bot only to the linked worktree.
+    const ref = this.data.runs.findLast((r) => r.sessionId === s.sessionId)?.ref
+    if (!engine || !ref || !sameResource(ref, to)) return undefined
+    return channelAccess(engine, this.data.profiles.find((p) => p.memberId === s.memberId)?.access)
+  }
   private pump() {
     if (this.stopped) return
     for (const r of this.data.runs) {
@@ -450,13 +483,14 @@ export class ChannelService {
       const limit = this.data.profiles.find((p) => p.memberId === r.memberId)?.limit ?? 3
       if (
         busy.some((b) =>
-          b.ref && r.ref
-            ? sameResource(b.ref, r.ref)
-            : b.memberId === r.memberId &&
-              this.data.messages.find((m) => m.id === b.messageId)?.threadId ===
-                this.data.messages.find((m) => m.id === r.messageId)?.threadId,
+          // The bot is idle while it waits for workers, so accept the next message in the same thread.
+          b.phase === 'worker' && this.sameTalk(b, r)
+            ? false
+            : b.ref && r.ref
+              ? sameResource(b.ref, r.ref)
+              : this.sameTalk(b, r),
         ) ||
-        busy.filter((b) => b.memberId === r.memberId).length >= limit
+        busy.filter((b) => b.memberId === r.memberId && !(b.phase === 'worker' && this.sameTalk(b, r))).length >= limit
       )
         continue
       r.state = 'running'
@@ -485,7 +519,7 @@ export class ChannelService {
       )
         return
       const marker = '[pitter:' + run.id + ']'
-      const makePrompt = () => {
+      const makePrompt = (home: boolean) => {
         const names = this.o
           .members()
           .filter((x) => room?.participants.some((p) => p.memberId === x.id))
@@ -502,7 +536,8 @@ export class ChannelService {
           marker,
           // 사용자가 /로 고른 스킬은 배정하지 않은 것도 이번 답에 쓴다.
           guidance([...new Set([...(msg.author ? [] : calledSkills(msg.text)), ...(profile?.skills ?? [])])]),
-          ref
+          ...(home ? [homeGuide(m, ref)] : []),
+          home || ref
             ? [this.o.toolGuide?.(m.id), VISUAL_GUIDE].filter(Boolean).join('\n')
             : '스페이스 없는 대화입니다. 텍스트로만 답하고 파일, 도구, 외부 작업을 실행하거나 완료했다고 말하지 마세요.',
           '당신은 ' + m.name + ' (' + m.role + ')입니다. 최종 답변만 대화에 공개됩니다.',
@@ -523,80 +558,40 @@ export class ChannelService {
 
         return composeFirstMessage(m, prompt)
       }
-      if (!ref) {
-        const text = await chat(m, profile?.effort || m.effort || '', makePrompt(), this.abort.signal)
-        if (this.stopped) return
-        this.publish(run, msg, m, text.slice(0, 24000), text.length > 24000)
-        run.state = 'done'
-        return
-      }
-      const { hostId, worktreeId } = ref
-      const conn = this.o.hosts.connection(hostId)
+      let session = resume ? s.sessions.find((x) => x.sessionId === run.sessionId) : undefined
       if (!resume) {
-        let session = s.sessions.find(
-          (b) => !b.workflowRun && b.threadId === msg.threadId && b.memberId === m.id && sameResource(b, ref),
-        )
-        if (!this.o.allowed(hostId, session?.agent ?? m.engine))
-          throw new ChannelError('사용량 설정에 따라 실행하지 못했어요.')
-
-        if (!session) {
-          const effort = profile?.effort || m.effort
-          session = {
-            hostId,
-            worktreeId,
-            sessionId: 'pitter-' + randomUUID(),
-            agent: m.engine,
-            memberId: m.id,
-            threadId: msg.threadId,
-            roomId: msg.roomId,
-            ...(m.model ? { model: m.model } : {}),
-            ...(effort ? { effort } : {}),
-          }
-          await deps.createEmptyAgentSession(conn, {
-            sessionId: session.sessionId,
-            agent: m.engine,
-            worktreeId,
-            model: m.model,
-            permissionMode: channelAccess(m.engine, profile?.access),
-            effort,
-          })
+        const home = await this.o.homes?.open(m, ref ? [ref] : [])
+        if (this.stopped) return
+        const place = home ?? ref
+        if (!place) {
+          const text = await chat(m, profile?.effort || m.effort || '', makePrompt(false), this.abort.signal)
           if (this.stopped) return
-          s.sessions.push(session)
+          this.publish(run, msg, m, text.slice(0, 24000), text.length > 24000)
+          run.state = 'done'
+          return
         }
+        session = await this.openSession(run, msg, m, place, !!home)
+        if (!session) return
         run.sessionId = session.sessionId
         this.save()
         sent = true
-        await deps.sendToAgent(conn, {
+        await deps.sendToAgent(this.o.hosts.connection(session.hostId), {
           id: session.sessionId,
           requestId: run.id,
-          text: makePrompt(),
+          text: makePrompt(!!home),
         })
       }
-      if (!run.sessionId) throw new Error()
-      while (!this.stopped) {
-        const result = await deps.waitForAgent(conn, { requestId: run.id, timeoutMs: 10000 })
-        if (this.stopped) return
-        if (result.status === 'timed_out') {
-          if (result.sessionId && result.sessionId !== run.sessionId) throw new Error()
-          const state = result.blockedOn ? 'waiting' : 'running'
-          if (run.state !== state) {
-            run.state = state
-            this.save()
-          }
-          continue
-        }
-        if (result.status !== 'done' || result.shared) throw new Error()
-        if (result.outcome !== 'success')
-          throw new ChannelError('실행이 취소되었거나 실패했어요. 실행 기록을 확인해 주세요.')
-        const { entries } = await deps.readAgent(conn, { id: run.sessionId, limit: 80 })
-        if (this.stopped) return
-        const ask = entries.findLast((e) => e.kind === 'message' && e.role === 'user')
-        const { answer, shortened } = tailOf(entries)
-        if (ask?.kind !== 'message' || !ask.text.includes(marker) || !answer?.trim()) throw new Error()
-        this.publish(run, msg, m, answer, shortened)
-        run.state = 'done'
-        return
+      const at = session ?? (ref && run.sessionId ? { hostId: ref.hostId, sessionId: run.sessionId } : undefined)
+      if (!at) throw new Error()
+      if (!run.phase) {
+        const said = await this.turn(run, at, run.id, marker)
+        if (!said) return
+        this.publish(run, msg, m, said.answer, said.shortened)
       }
+      if (session?.home) await this.follow(run, msg, m, session.sessionId)
+      if (this.stopped) return
+      delete run.phase
+      run.state = 'done'
     } catch (error) {
       if (this.stopped) return
       run.state = sent && !(error instanceof ChannelError) ? 'unknown' : 'failed'
@@ -612,6 +607,153 @@ export class ChannelService {
         queueMicrotask(() => this.pump())
       }
     }
+  }
+  /** Finds the session this thread was using or opens a new one. Undefined if the server stops. */
+  private async openSession(
+    run: ChannelRun,
+    msg: ChannelMessage,
+    m: Member,
+    place: ChannelRef,
+    home: boolean,
+  ): Promise<ChannelSession | undefined> {
+    const s = this.data
+    const { hostId, worktreeId } = place
+    const known = s.sessions.find(
+      (b) =>
+        !b.workflowRun &&
+        !!b.home === home &&
+        b.threadId === msg.threadId &&
+        b.memberId === m.id &&
+        sameResource(b, place),
+    )
+    if (!this.o.allowed(hostId, known?.agent ?? m.engine))
+      throw new ChannelError('사용량 설정에 따라 실행하지 못했어요.')
+    if (known) return known
+    const profile = s.profiles.find((p) => p.memberId === m.id)
+    const effort = profile?.effort || m.effort
+    const session: ChannelSession = {
+      hostId,
+      worktreeId,
+      ...(home ? { home } : {}),
+      sessionId: 'pitter-' + randomUUID(),
+      agent: m.engine,
+      memberId: m.id,
+      threadId: msg.threadId,
+      roomId: msg.roomId,
+      ...(m.model ? { model: m.model } : {}),
+      ...(effort ? { effort } : {}),
+    }
+    await this.o.deps.createEmptyAgentSession(this.o.hosts.connection(hostId), {
+      sessionId: session.sessionId,
+      agent: m.engine,
+      worktreeId,
+      model: m.model,
+      // Use the bot's permission only when a worktree is linked. Chats without one always ask.
+      permissionMode: home && !run.ref ? 'ask' : channelAccess(m.engine, profile?.access),
+      effort,
+    })
+    if (this.stopped) return undefined
+    s.sessions.push(session)
+    return session
+  }
+  /** Waits for one request's turn to end and reads its answer. Undefined if the server stops. */
+  private async turn(
+    run: ChannelRun,
+    at: Pick<ChannelSession, 'hostId' | 'sessionId'>,
+    requestId: string,
+    marker: string,
+    news = false,
+  ) {
+    const { deps } = this.o
+    const conn = this.o.hosts.connection(at.hostId)
+    while (!this.stopped) {
+      const result = await deps.waitForAgent(conn, { requestId, timeoutMs: 10000 })
+      if (this.stopped) return undefined
+      if (result.status === 'timed_out') {
+        if (result.sessionId && result.sessionId !== at.sessionId) throw new Error()
+        this.show(run, result.blockedOn ? 'waiting' : 'running')
+        continue
+      }
+      // A report can be merged into one turn with other queued messages.
+      if (result.status !== 'done' || (result.shared && !news)) throw new Error()
+      if (result.outcome !== 'success')
+        throw new ChannelError('실행이 취소되었거나 실패했어요. 실행 기록을 확인해 주세요.')
+      const { entries } = await deps.readAgent(conn, { id: at.sessionId, limit: 80 })
+      if (this.stopped) return undefined
+      const said = answerTo(entries, marker)
+      if (!said) throw new Error()
+      return said
+    }
+    return undefined
+  }
+  private show(run: ChannelRun, state: ChannelRun['state']) {
+    if (run.state === state) return
+    run.state = state
+    this.save()
+  }
+  /** The next request started in the same chat, so it takes over the remaining workers. */
+  private passed(run: ChannelRun) {
+    const mine = this.data.runs.indexOf(run)
+    return this.data.runs.some((r, i) => i > mine && r.sessionId === run.sessionId && active(r))
+  }
+  /** Looks at the bot's workers once and updates what the UI shows. Undefined when there is no report to read and no worker to wait for. */
+  private lookAt(run: ChannelRun, session: ChannelSession): { news?: SavedTask | undefined } | undefined {
+    const tasks = (this.o.tasks?.() ?? []).filter(
+      (t) => t.owner.hostId === session.hostId && t.owner.sessionId === session.sessionId,
+    )
+    const news = unheard(session, tasks)
+    const workers = workersOf(run, session, tasks, (t) => this.o.asks?.(t) ?? false)
+    const same = JSON.stringify(run.workers ?? []) === JSON.stringify(workers)
+    if (!news && !tasks.some(pending)) {
+      if (!same) run.workers = workers
+      return undefined
+    }
+    const phase = news ? 'review' : 'worker'
+    const state = !news && workers.some((w) => w.asks) ? 'waiting' : 'running'
+    if (!same || run.phase !== phase || run.state !== state) {
+      if (!same) this.showWork(run, workers)
+      Object.assign(run, { workers, phase, state })
+      this.save()
+      queueMicrotask(() => this.pump())
+    }
+    return { news }
+  }
+  /** Lets the bot see a new worker's result. If this fails, the bot asks the user for approval. */
+  private showWork(run: ChannelRun, workers: ChannelWorker[]) {
+    const refs = workers.flatMap(({ hostId, worktreeId }) => (worktreeId ? [{ hostId, worktreeId }] : []))
+    void this.o.homes?.reach({ id: run.memberId }, refs).catch(() => undefined)
+  }
+  /** Posts the bot's answer to a worker report in the thread. */
+  private async hearNews(run: ChannelRun, msg: ChannelMessage, m: Member, session: ChannelSession, t: SavedTask) {
+    const said = await this.turn(run, session, t.news!.requestId, `작업: ${t.id} `, true)
+    if (!said) return
+    // Reports merged into one turn share one answer.
+    const last = this.data.messages.findLast((x) => x.runId === run.id)
+    if (last?.text !== said.answer) this.publish(run, msg, m, said.answer, said.shortened)
+  }
+  /** Watches until every worker the bot started has finished. */
+  private async follow(run: ChannelRun, msg: ChannelMessage, m: Member, sessionId: string) {
+    // A new request replaces the stored data, so look the session up every time.
+    const find = () => this.data.sessions.find((s) => s.sessionId === sessionId)
+    let lost = false
+    while (!this.stopped && !this.passed(run)) {
+      const session = find()
+      const seen = session && this.lookAt(run, session)
+      if (!seen) break
+      const { news } = seen
+      if (!news) {
+        await new Promise((r) => setTimeout(r, LOOK_MS).unref())
+        continue
+      }
+      const { requestId } = news.news!
+      // Keep watching the other workers even if the answer to this report is lost.
+      await this.hearNews(run, msg, m, session, news).catch(() => (lost = true))
+      if (this.stopped) return
+      const now = find()
+      if (now) hear(now, requestId)
+      this.save()
+    }
+    if (lost && !this.stopped) throw new Error()
   }
   private publish(run: ChannelRun, msg: ChannelMessage, m: Member, answer: string, shortened: boolean) {
     const s = this.data

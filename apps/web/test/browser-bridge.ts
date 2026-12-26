@@ -1,4 +1,4 @@
-/** 데스크톱 앱이 넣어 주는 브라우저 통로. 부른 일을 적는다. */
+/** The browser bridge that the desktop app injects. Records the calls made. */
 export function installBridge() {
   const calls: string[] = []
   window.pitter = {
