@@ -18,6 +18,7 @@ import {
   type TreeWorktree,
 } from '@pitter/protocol'
 import type { Lists } from './lists'
+import { plainText } from './markdown'
 
 export type Status = MemberStatus
 
@@ -134,7 +135,7 @@ export function sessionRow(l: Lists, s: AgentSummary): BotRow {
     name: s.title || s.agent,
     lead: false,
     status: sessionStatus(l, s),
-    ...(s.lastMessage ? { text: s.lastMessage } : {}),
+    ...(s.lastMessage ? { text: plainText(s.lastMessage) } : {}),
     at: s.updatedAt,
     ...place(l, s),
     session: { hostId: s.hostId, sessionId: s.sessionId },

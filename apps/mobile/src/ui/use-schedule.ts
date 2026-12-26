@@ -1,11 +1,11 @@
 import type { CalendarEvent, CalendarStatus, ScheduleSnapshot } from '@pitter/protocol'
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { RequestFailed, type Credentials } from '../connection/api'
 import { schedule, type ScheduleApi } from '../connection/planning'
 import { useConnection } from '../connection/provider'
 import { t } from '../i18n'
-import { Agenda } from '../state/schedule'
+import { Agenda, dayEntries, dayIn } from '../state/schedule'
 
 type Source = { api: ScheduleApi; agenda: Agenda }
 /** 연결마다 하나를 두어 목록과 고치는 화면이 같은 일정을 본다. 등록이 풀리면 함께 사라진다. */
@@ -42,6 +42,31 @@ export function useSchedule(): { source: Source | undefined; data: ScheduleSnaps
     ),
   )
   return { source, data, failed }
+}
+
+/** Number of Pitter schedules today; undefined until loaded. Loads regardless of focus, because Home also appears in the list column. */
+export function useTodayCount(now: number): number | undefined {
+  const { session } = useConnection()
+  const agenda = session.kind === 'paired' ? sourceOf(session.credentials).agenda : undefined
+  const data = useSyncExternalStore(agenda?.subscribe ?? never, agenda?.get ?? nothing)
+  useEffect(
+    () =>
+      agenda?.watch(
+        (e) => {
+          // Leave the count empty on failure. The schedule screen explains why.
+          if (!(e instanceof RequestFailed)) throw e
+        },
+        () => undefined,
+      ),
+    [agenda],
+  )
+  return (
+    data &&
+    dayEntries(
+      data.items.map((item) => ({ from: 'pitter', item })),
+      dayIn(now, data.zone),
+    ).length
+  )
 }
 
 export function saveProblem(e: unknown): string {

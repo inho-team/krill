@@ -7,4 +7,4 @@ export const lang: 'ko' | 'en' = getLocales()[0]?.languageCode === 'ko' ? 'ko' :
 export const t = translator(lang)
 showServerTextIn(lang)
 export { reviewReply, serverText } from './server-text'
-export { ago, type TextKey } from './text'
+export { ago, asking, josa, type TextKey } from './text'
