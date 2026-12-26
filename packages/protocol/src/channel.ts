@@ -178,40 +178,46 @@ export function defaultRecipient(leadId: string, root: ChannelMessage | undefine
   return prior && ids.includes(prior) ? prior : leadId
 }
 
-/** 인용이나 코드 안에서 언급한 예시는 호출하지 않는다. 봇은 줄 맨 앞에 수신자를 명시한다. */
+/** 실제로 부르는 줄만 남긴다. 인용과 코드 안의 예시는 뺀다. */
+function callLines(text: string) {
+  const lines: string[] = []
+  let fence = ''
+  for (const raw of text.split('\n')) {
+    const marker = raw.trimStart().match(/^`{3,}|^~{3,}/)?.[0]
+    if (marker && !fence) fence = marker
+    else if (marker?.startsWith(fence) && raw.trim() === marker) fence = ''
+    else if (!marker && !fence && !/^\s*>/.test(raw)) lines.push(raw.replace(/(`+).*?\1/g, ' '))
+  }
+  return lines
+}
+
+/** 인용이나 코드 안에서 언급한 예시는 호출하지 않는다. 봇(handoff)은 줄 맨 앞에 수신자를 명시한다. */
 export function mentions(text: string, members: Member[], strict = true, teams: Team[] = [], handoff = false) {
   const names = [
     ...members.map((m) => ({ name: m.name, ids: [m.id] })),
     ...teams.map((t) => ({ name: t.name, ids: t.memberIds.filter((id) => members.some((m) => m.id === id)) })),
   ].sort((a, b) => b.name.length - a.name.length)
+  /** 부른 이름의 길이와 받을 봇. 모르는 이름이거나 둘 이상이 같은 이름이면 없다. */
+  const find = (word: string) => {
+    const has = (n: string) => word.startsWith(n) && /^(?:[\s,!?;:，。！？]|\.(?:\s|$)|$)/.test(word.slice(n.length))
+    const target = names.find((n) => has(n.name))
+    if (has('all') && (!target || target.name.length <= 3)) return { length: 3, ids: members.map((m) => m.id) }
+    if (!target?.ids.length || names.some((n) => n !== target && n.name === target.name)) return undefined
+    return { length: target.name.length, ids: target.ids }
+  }
   const result = new Set<string>()
-  let fence = ''
-  for (const raw of text.split('\n')) {
-    const marker = raw.trimStart().match(/^`{3,}|^~{3,}/)?.[0]
-    if (marker) {
-      if (!fence) fence = marker
-      else if (marker.startsWith(fence) && raw.trim() === marker) fence = ''
-      continue
-    }
-    if (fence || /^\s*>/.test(raw) || (handoff && !raw.startsWith('@'))) continue
-    const line = raw.replace(/(`+).*?\1/g, ' ')
+  for (const line of callLines(text)) {
+    if (handoff && !line.startsWith('@')) continue
     let end = 0
     for (const match of line.matchAll(/(?:^|[\s,，])@/gu)) {
       const start = match.index + match[0].length
       if (handoff && !/^[\s,，]*$/.test(line.slice(end, start - 1))) break
-      const word = line.slice(start)
-      const has = (n: string) => word.startsWith(n) && /^(?:[\s,!?;:，。！？]|\.(?:\s|$)|$)/.test(word.slice(n.length))
-      const target = names.find((n) => has(n.name))
-      if (has('all') && (!target || target.name.length <= 3)) {
-        for (const m of members) result.add(m.id)
-        end = start + 3
-      } else if (!target?.ids.length || names.some((n) => n !== target && n.name === target.name)) {
-        if (strict) throw new ChannelError('태그한 팀이나 봇의 이름과 채널 참여 여부를 확인해 주세요.')
-        if (handoff) break
-      } else {
-        for (const id of target.ids) result.add(id)
-        end = start + target.name.length
-      }
+      const found = find(line.slice(start))
+      if (found) {
+        for (const id of found.ids) result.add(id)
+        end = start + found.length
+      } else if (strict) throw new ChannelError('태그한 팀이나 봇의 이름과 채널 참여 여부를 확인해 주세요.')
+      else if (handoff) break
     }
   }
   return [...result]

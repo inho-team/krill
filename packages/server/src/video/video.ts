@@ -23,6 +23,7 @@ import {
   type VideoStatus,
 } from '@pitter/protocol'
 import { missingSentenceAudio } from './video-audio.js'
+import { defaultOutput, outputPaths } from './video-output.js'
 import { readSculta, SCULTA } from './sculta.js'
 import type { Store } from '../storage/store.js'
 
@@ -69,21 +70,7 @@ export type VideoOptions = {
 
 /** 앱은 Finder에서 켜면 PATH가 짧다. ffmpeg·whisper-cli·uv가 있는 곳을 앞에 붙인다. */
 const TOOL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
-const OUTPUT_SUFFIXES = ['mp4', 'srt', 'narration.wav', 'mix.wav', 'render-log.json']
 const MESSAGE_MAX = 4000
-
-const outputPaths = (out: string) => OUTPUT_SUFFIXES.map((suffix) => out.replace(/\.mp4$/, '.' + suffix))
-
-/** 이전 작업이 끝난 뒤 기본 이름을 고른다. MP4가 지워져도 기록과 부속 파일은 보존한다. */
-function defaultOutput(job: VideoJob, jobs: Iterable<VideoJob>): string {
-  const used = new Set(Array.from(jobs, (j) => j.out))
-  const dir = dirname(job.episode)
-  const suffix = job.final ? '.publish.mp4' : '.mp4'
-  for (let n = 1; ; n++) {
-    const out = join(dir, (n === 1 ? 'out' : 'out-' + n) + suffix)
-    if (!used.has(out) && !outputPaths(out).some((file) => existsSync(file))) return out
-  }
-}
 
 type Running = { id: string; child: EngineChild; canceled: boolean; tail: string[] }
 type Link = { path: string; expiresAt: number }

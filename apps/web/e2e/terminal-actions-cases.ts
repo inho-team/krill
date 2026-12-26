@@ -15,10 +15,10 @@ export function registerTerminalActionsTests() {
     expect(rect.height).toBe(24)
     expect((await grid.boundingBox())!.y - rect.y).toBeCloseTo(28, 0)
     await expect(name).toHaveCSS('font-size', '11px')
-    // 칸 제목은 스킨의 옆줄 색을 따른다.
+    // 칸 제목은 본문이라 스킨이 아니라 테마의 글자색을 따른다.
     const ink = await header.evaluate((el) => getComputedStyle(el).getPropertyValue('--ch-ink').trim())
-    expect(ink).toBe('#fdf0e0')
-    await expect(name).toHaveCSS('color', 'rgb(253, 240, 224)')
+    expect(ink).toBe('#fff8ef')
+    await expect(name).toHaveCSS('color', 'rgb(255, 248, 239)')
     await name.click()
     await expect(edit).toBeFocused()
     await expect(edit).toHaveValue('zsh · st')
