@@ -22,14 +22,14 @@ pub(super) struct Spec {
 
 pub(super) fn check(body: &Value) -> Result<(Layout, Vec<Spec>), Vec<String>> {
     let Some(items) = body["pages"].as_array() else {
-        return Err(vec!["pages에는 페이지 배열이 필요합니다".into()]);
+        return Err(vec!["pages needs an array of pages".into()]);
     };
     let Ok(layout) = serde_json::from_value::<Layout>(body["page_layout"].clone()) else {
-        return Err(vec!["page_layout은 compare 또는 turn이어야 합니다".into()]);
+        return Err(vec!["page_layout must be compare or turn".into()]);
     };
     let mut errors = Vec::new();
     if items.len() < 2 || (layout == Layout::Compare && items.len() != 2) {
-        errors.push("compare에는 두 페이지가, turn에는 두 페이지 이상이 필요합니다".into());
+        errors.push("compare needs two pages and turn needs two or more".into());
     }
     for key in [
         "file",
@@ -42,13 +42,15 @@ pub(super) fn check(body: &Value) -> Result<(Layout, Vec<Spec>), Vec<String>> {
         "camera",
     ] {
         if body.get(key).is_some() {
-            errors.push(format!("pages와 장면의 {key}는 함께 쓸 수 없습니다"));
+            errors.push(format!(
+                "pages cannot be used together with the scene's {key}"
+            ));
         }
     }
     let mut specs: Vec<Spec> = Vec::new();
     for (i, item) in items.iter().enumerate() {
         let Some(map) = item.as_object() else {
-            errors.push(format!("pages[{i}]는 객체여야 합니다"));
+            errors.push(format!("pages[{i}] must be an object"));
             continue;
         };
         for key in map.keys() {
@@ -67,7 +69,7 @@ pub(super) fn check(body: &Value) -> Result<(Layout, Vec<Spec>), Vec<String>> {
             ) || (key == "credit" && layout == Layout::Compare)
             {
                 errors.push(format!(
-                    "pages[{i}].{key}는 이 페이지 배치에서 지원하지 않습니다"
+                    "pages[{i}].{key} is not supported in this page layout"
                 ));
             }
         }
@@ -80,14 +82,14 @@ pub(super) fn check(body: &Value) -> Result<(Layout, Vec<Spec>), Vec<String>> {
                 Ok(at) => Some(at),
                 Err(e) => {
                     errors.push(format!(
-                        "pages[{i}].at에 넘기기 시작할 시각이 필요합니다: {e}"
+                        "pages[{i}].at needs the time to start turning: {e}"
                     ));
                     None
                 }
             }
         } else {
             if item.get("at").is_some() || item.get("dur").is_some() {
-                errors.push(format!("pages[{i}]에는 at·dur를 쓰지 않습니다"));
+                errors.push(format!("pages[{i}] does not use at or dur"));
             }
             None
         };
@@ -96,7 +98,9 @@ pub(super) fn check(body: &Value) -> Result<(Layout, Vec<Spec>), Vec<String>> {
             Some(value) => match value.as_f64().map(|v| v as f32) {
                 Some(dur) if dur.is_finite() && dur > 0.0 => dur,
                 _ => {
-                    errors.push(format!("pages[{i}].dur는 0보다 큰 초 단위 숫자여야 합니다"));
+                    errors.push(format!(
+                        "pages[{i}].dur must be a number of seconds greater than 0"
+                    ));
                     0.55
                 }
             },
@@ -110,7 +114,7 @@ pub(super) fn check(body: &Value) -> Result<(Layout, Vec<Spec>), Vec<String>> {
             && at.offset < previous_at.offset + prev.dur
         {
             errors.push(format!(
-                "pages[{i}].at는 앞쪽 페이지 전환이 끝난 뒤여야 합니다"
+                "pages[{i}].at must come after the previous page turn ends"
             ));
         }
         specs.push(Spec {
@@ -158,7 +162,7 @@ impl Ready {
                 .map_or(f32::NEG_INFINITY, |at| ctx.timeline.resolve(at));
             if at < previous_end {
                 return Err(format!(
-                    "pages[{i}].at는 앞쪽 페이지 전환이 끝난 뒤여야 합니다"
+                    "pages[{i}].at must come after the previous page turn ends"
                 ));
             }
             previous_end = at + spec.dur;
