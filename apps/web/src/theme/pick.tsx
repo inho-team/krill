@@ -72,10 +72,14 @@ export function Select<T extends string>(
     /** One action pinned below the list. */
     foot?: { label: string; run(): void }
     large?: boolean
+    /** Sized for a settings row: as wide as its text in a row, full width in a stacked form. */
+    compact?: boolean
   },
 ) {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
+  // A modal dialog makes everything outside it inert, including lists portaled to the body.
+  const [container, setContainer] = useState<HTMLElement | null>(null)
+  const button = useRef<HTMLButtonElement>(null)
   const all = p.options.flatMap((x) => (isGroup(x) ? x.options : [x]))
   const now = all.find((x) => x.value === p.value)
   const list = (
@@ -94,21 +98,30 @@ export function Select<T extends string>(
   )
   return (
     <Root
-      className="ui-field"
+      className={p.compact ? 'ui-field ui-compact' : 'ui-field'}
       aria-label={p['aria-label']}
       value={now ? keyOf(now.value) : null}
       onChange={(k) => k !== null && p.onChange(valueOf(k) as T)}
       isDisabled={!!p.disabled}
-      isOpen={open}
-      onOpenChange={setOpen}
+      isOpen={!!container}
+      onOpenChange={(on) => {
+        const trigger = button.current
+        // The library does not see a disabled fieldset around the field.
+        setContainer(
+          on && trigger && !trigger.matches(':disabled') ? (trigger.closest('dialog') ?? document.body) : null,
+        )
+      }}
     >
       <FieldLabel label={p.label} aside={p.aside} />
-      <Button className={p.large ? 'ui-input ui-pick large' : 'ui-input ui-pick'}>
+      <Button ref={button} data-value={p.value} className={p.large ? 'ui-input ui-pick large' : 'ui-input ui-pick'}>
         <Picked now={now} placeholder={p.placeholder} />
         <ChevronDown size={12} />
       </Button>
       <FieldHint>{p.hint}</FieldHint>
-      <Pop>
+      <Pop
+        {...(container?.tagName === 'DIALOG' && { UNSTABLE_portalContainer: container })}
+        {...(p.compact ? { className: 'ui-wide', placement: 'bottom end' as const } : {})}
+      >
         {all.length < SEARCH_FROM ? (
           list
         ) : (
@@ -124,7 +137,7 @@ export function Select<T extends string>(
           <Button
             className="ui-foot"
             onPress={() => {
-              setOpen(false)
+              setContainer(null)
               p.foot!.run()
             }}
           >

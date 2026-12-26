@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import type { ProjectPreferences, ProjectTerms, ProjectValues } from '@pitter/protocol'
 import { useEffect, useMemo, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -90,27 +91,25 @@ export function VoiceVocabulary({
     <>
       <label data-setting="voiceVocabulary">
         {t('settings.voiceVocabulary')}
-        <select
-          value={scope}
+        <Select
+          compact
+          aria-label={t('settings.voiceVocabulary')}
           disabled={busy}
-          onChange={(e) => {
-            select(e.target.value)
+          value={scope}
+          onChange={(v) => {
+            select(v)
             fail('')
             search('')
           }}
-        >
-          <option value="personal">
-            {t('settings.voicePersonal')} · {data.terms.length}
-          </option>
-          <option value="host">
-            {t('settings.voiceDeviceTerms')} · {host?.length ?? '–'}
-          </option>
-          {projects?.map((p) => (
-            <option key={p.id} value={'repo:' + p.id}>
-              {t('settings.dictationTerms')} · {p.values.displayName} ({p.values.dictationTerms?.length})
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: 'personal', label: `${t('settings.voicePersonal')} · ${data.terms.length}` },
+            { value: 'host', label: `${t('settings.voiceDeviceTerms')} · ${host?.length ?? '–'}` },
+            ...(projects?.map((p) => ({
+              value: 'repo:' + p.id,
+              label: `${t('settings.dictationTerms')} · ${p.values.displayName} (${p.values.dictationTerms?.length})`,
+            })) ?? []),
+          ]}
+        />
       </label>
       {(host === null || projects === null || error) && (
         <div role="alert">
@@ -167,16 +166,16 @@ export function VoiceVocabulary({
       </label>
       <label data-setting="voiceLanguage">
         {t('settings.voiceLanguage')}
-        <select
+        <Select
+          compact
+          aria-label={t('settings.voiceLanguage')}
           value={data.language}
-          onChange={(e) => save({ ...data, language: e.target.value as Vocabulary['language'] })}
-        >
-          {languages.map((l) => (
-            <option key={l} value={l}>
-              {l === 'auto' ? t('hostPrefs.auto') : names.of(l)}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => save({ ...data, language: v })}
+          options={languages.map((l) => ({
+            value: l,
+            label: l === 'auto' ? t('hostPrefs.auto') : (names.of(l) ?? l),
+          }))}
+        />
       </label>
       <small>{t('settings.voiceLanguageHint')}</small>
       <label data-setting="voicePreview">

@@ -24,8 +24,8 @@
   max-width: 100%;
 }
 .kr .quick-settings > button:hover,
-.kr .quick-row button:hover,
-.quick-row:is(:hover, :focus-within) {
+.kr .quick-results .quick-row button:hover,
+.quick-results .quick-row:is(:hover, :focus-within) {
   background: var(--active);
 }
 .quick-settings button:disabled {
@@ -36,13 +36,21 @@
   order: 1;
   color: var(--muted);
 }
-.quick-host select {
+.quick-host:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.quick-host > .ui-field {
+  align-self: stretch;
+}
+/* The box around the name and the list is the control, so the list has no border of its own. */
+.kr .quick-host .ui-compact > .ui-input.ui-pick {
   min-width: 0;
   height: 100%;
-  background: none;
-  color: var(--text);
+  padding: 0;
   border: 0;
-  font: inherit;
+  background: none;
+  box-shadow: none;
 }
 .quick-settings > button,
 .quick-results {
@@ -96,45 +104,46 @@
   text-align: center;
   padding: 24px;
 }
-.quick-row,
-.quick-row > div > div {
+/* Other settings pages use .quick-row too, so keep these inside this list. */
+.quick-results .quick-row,
+.quick-results .quick-row > div > div {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-.quick-row {
+.quick-results .quick-row {
   padding: 10px 8px;
   border-radius: 6px;
   gap: 2px;
 }
-.quick-row > div {
+.quick-results .quick-row > div {
   flex: 1;
   min-width: 0;
 }
-.quick-row > div > div + div {
+.quick-results .quick-row > div > div + div {
   margin-top: 2px;
   color: var(--muted);
   gap: 6px;
 }
-.quick-row :is(code, strong, small, .quick-prompt) {
+.quick-results .quick-row :is(code, strong, small, .quick-prompt) {
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
   min-width: 0;
 }
-.quick-row strong {
+.quick-results .quick-row strong {
   font-size: 14px;
   font-weight: 500;
 }
-.quick-row small {
+.quick-results .quick-row small {
   max-width: 44%;
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 5px;
   border: 1px solid var(--line2);
 }
-.quick-row > span {
+.quick-results .quick-row > span {
   flex: none;
   text-align: right;
   font-size: 11px;
@@ -142,15 +151,15 @@
   color: var(--muted);
   margin: 0 10px;
 }
-.quick-row svg {
+.quick-results .quick-row svg {
   flex: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  .quick-row:not(:hover, :focus-within) button {
+  .quick-results .quick-row:not(:hover, :focus-within) button {
     opacity: 0;
   }
 }
-.kr .quick-row button {
+.kr .quick-results .quick-row button {
   height: 32px;
   flex: none;
   border-radius: 6px;
@@ -160,7 +169,7 @@
   width: 32px;
   color: var(--muted);
 }
-.kr .quick-row button:last-child:hover,
+.kr .quick-results .quick-row button:last-child:hover,
 .kr .quick-remove button:last-child {
   color: var(--red);
 }

@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { defaultWordSeparator, type PitterSettings } from '@pitter/protocol'
 import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
@@ -5,7 +6,7 @@ import { usePitterSettings } from './SettingsProvider.js'
 import { FONTS, terminalFontOf } from './appearance.js'
 import { useMobileLayout } from '../mobile/layout.js'
 import { terminalOptions } from '../terminal/pane-preferences.js'
-import { card, select, Row, Segment } from './SettingsControls.js'
+import { card, Row, Segment } from './SettingsControls.js'
 const historyPresets = [1000, 5000, 10000, 20000, 25000, 50000]
 function HistorySettings({ rows }: { rows: number }) {
   const { t } = useI18n()
@@ -16,23 +17,22 @@ function HistorySettings({ rows }: { rows: number }) {
   return (
     <>
       <Row title={t('settings.scrollback')} desc={t('settings.scrollHint')} last={!custom}>
-        <select
+        <Select
+          compact
           aria-label={t('settings.scrollback')}
-          style={select}
-          value={custom ? 'custom' : rows}
-          onChange={(e) => {
-            const value = e.target.value
+          value={custom ? 'custom' : String(rows)}
+          onChange={(value) => {
             choose(value === 'custom')
             if (value !== 'custom') void patch({ scrollback: Number(value) })
           }}
-        >
-          {historyPresets.map((n) => (
-            <option key={n} value={n}>
-              {t('settings.lines', { n: n.toLocaleString('en-US') })}
-            </option>
-          ))}
-          <option value="custom">{t('settings.customRows')}</option>
-        </select>
+          options={[
+            ...historyPresets.map((n) => ({
+              value: String(n),
+              label: t('settings.lines', { n: n.toLocaleString('en-US') }),
+            })),
+            { value: 'custom', label: t('settings.customRows') },
+          ]}
+        />
       </Row>
       {custom && (
         <form
@@ -132,26 +132,24 @@ export function TerminalSettings() {
           title={t('settings.terminalFont')}
           {...(settings.terminalFont === 'd2coding' ? { desc: t('settings.d2codingNote') } : {})}
         >
-          <select
+          <Select
+            compact
             aria-label={t('settings.terminalFont')}
             value={`${settings.terminalFont}:${settings.terminalSize}`}
-            onChange={(e) => {
-              const [font, size] = e.target.value.split(':')
+            onChange={(v) => {
+              const [font, size] = v.split(':')
               void patch({
                 terminalFont: font as PitterSettings['terminalFont'],
                 terminalSize: Number(size) as PitterSettings['terminalSize'],
               })
             }}
-            style={select}
-          >
-            {FONTS.flatMap((f) =>
-              Array.from({ length: 25 }, (_, i) => 8 + i).map((size) => (
-                <option key={`${f.font}:${size}`} value={`${f.font}:${size}`}>
-                  {`${f.label} · ${size}`}
-                </option>
-              )),
+            options={FONTS.flatMap((f) =>
+              Array.from({ length: 25 }, (_, i) => 8 + i).map((size) => ({
+                value: `${f.font}:${size}`,
+                label: `${f.label} · ${size}`,
+              })),
             )}
-          </select>
+          />
         </Row>
         <Row title={t('settings.cursorStyle')}>
           <Segment

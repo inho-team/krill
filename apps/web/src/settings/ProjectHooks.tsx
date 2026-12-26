@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { useState } from 'react'
 import { HookFields, type HookState, type ProjectPreferences } from '@pitter/protocol'
 import type { PitterClient } from '../api/client.js'
@@ -71,17 +72,13 @@ export function ProjectHooks({
             {fields.map((k) => (
               <label key={k} data-setting={k}>
                 <span>{t(`settings.${k}`)}</span>
-                <select
+                <Select
+                  compact
                   aria-label={t(`settings.${k}`)}
                   value={draft[k]}
-                  onChange={(e) => change({ [k]: e.target.value })}
-                >
-                  {HookFields.shape[k].options.map((v) => (
-                    <option key={v} value={v}>
-                      {t(`hook.${v}`)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => change({ [k]: v })}
+                  options={HookFields.shape[k].options.map((v) => ({ value: v, label: t(`hook.${v}`) }))}
+                />
                 {k === 'commandSourcePolicy' && <small>{t('settings.hookSourceHint')}</small>}
               </label>
             ))}

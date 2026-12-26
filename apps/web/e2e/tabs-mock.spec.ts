@@ -1,3 +1,4 @@
+import { pickValue, select } from './pick.js'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { closeChannelTab } from './channel-tab.js'
 
@@ -212,7 +213,7 @@ test('Ctrl+Tab holds the selection and tells recently visited order from display
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const d = page.getByRole('dialog', { name: 'Settings' })
-  await d.getByLabel('Ctrl+Tab order').selectOption('sequential')
+  await pickValue(select(d, 'Ctrl+Tab order'), 'sequential')
   await page.keyboard.press('Control+Tab')
   await expect(choose).toHaveCount(0)
   await d.getByRole('button', { name: 'Close', exact: true }).click()

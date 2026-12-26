@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import type { CloudflareStatus, DeviceSummary, PairCode, RemoteSettingsPatch, RemoteStatus } from '@pitter/protocol'
 import QRCode from 'qrcode'
 import { useEffect, useState, useRef, useCallback, useId } from 'react'
@@ -250,24 +251,21 @@ export function RemotePanel({ client, local, cloudflarePollMs, settingsPage }: R
           {status?.enabled && cf?.enabled && status.url && cf.url ? (
             <label style={row}>
               <span style={label}>{t('remote.route')}</span>
-              <select
+              <Select
+                compact
+                aria-label={t('remote.route')}
                 disabled={creating}
                 value={selected ?? ''}
-                onChange={(e) => {
-                  setRoute(
-                    e.target.value === 'tailscale'
-                      ? 'tailscale'
-                      : e.target.value === 'cloudflare'
-                        ? 'cloudflare'
-                        : undefined,
-                  )
+                onChange={(v) => {
+                  setRoute(v || undefined)
                   setCode(undefined)
                 }}
-              >
-                <option value="">{t('remote.autoRoute')}</option>
-                <option value="tailscale">Tailscale</option>
-                <option value="cloudflare">Cloudflare</option>
-              </select>
+                options={[
+                  { value: '', label: t('remote.autoRoute') },
+                  { value: 'tailscale', label: 'Tailscale' },
+                  { value: 'cloudflare', label: 'Cloudflare' },
+                ]}
+              />
             </label>
           ) : (
             <span style={label}>{t('remote.qr')}</span>
@@ -443,30 +441,22 @@ export function RestorePicker({
   const value = !status ? '' : status.keepPhoneSize ? 'keep' : String(status.restoreMinutes)
   const minutes = [...new Set([0, 1, 5, 30, status?.restoreMinutes ?? 5])].sort((a, b) => a - b)
   return (
-    <select
+    <Select
+      compact
       aria-label={t('settings.restore')}
-      style={{
-        height: 32,
-        padding: '0 8px',
-        background: 'var(--bg)',
-        color: 'var(--text)',
-        borderRadius: 6,
-        border: '1px solid var(--line2)',
-      }}
       value={value}
       disabled={!status || busy}
-      onChange={(e) => {
-        const v = e.target.value
+      onChange={(v) =>
         patch(v === 'keep' ? { keepPhoneSize: true } : { keepPhoneSize: false, restoreMinutes: Number(v) })
-      }}
-    >
-      <option value="keep">{t('settings.restore.keep')}</option>
-      {minutes.map((m) => (
-        <option key={m} value={String(m)}>
-          {m === 0 ? t('settings.restore.now') : t('settings.restore.after', { n: m })}
-        </option>
-      ))}
-    </select>
+      }
+      options={[
+        { value: 'keep', label: t('settings.restore.keep') },
+        ...minutes.map((m) => ({
+          value: String(m),
+          label: m === 0 ? t('settings.restore.now') : t('settings.restore.after', { n: m }),
+        })),
+      ]}
+    />
   )
 }
 function useNow(expiresAt?: number) {

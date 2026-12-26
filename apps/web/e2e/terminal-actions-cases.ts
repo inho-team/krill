@@ -1,3 +1,4 @@
+import { pickValue, select } from './pick.js'
 import { expect, test } from '@playwright/test'
 import { closeChannelTab } from './channel-tab.js'
 
@@ -103,7 +104,7 @@ export function registerTerminalActionsTests() {
     await dialog.getByLabel('Label').fill('전역 명령')
     await command.fill('echo global')
     await dialog.locator('summary').click()
-    await dialog.getByLabel('Scope').selectOption('global')
+    await pickValue(select(dialog, 'Scope'), 'global')
     await save.click()
     await expect(dialog).toHaveCount(0)
     await panes.first().locator('.terminal-split').click()
@@ -420,7 +421,7 @@ export function registerTerminalActionsTests() {
       await page.getByRole('button', { name: 'Settings' }).click()
       const dialog = page.getByRole('dialog', { name: 'Settings' })
       await dialog.getByRole('button', { name: 'Browser and links', exact: true }).click()
-      await dialog.getByLabel('Click a chat or terminal link').selectOption(value)
+      await pickValue(select(dialog, 'Click a chat or terminal link'), value)
       await dialog.getByRole('button', { name: 'Close' }).click()
       await expect.poll(() => screen.evaluate((el, old) => el === old, original)).toBe(true)
     }

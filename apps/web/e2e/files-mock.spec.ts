@@ -1,3 +1,4 @@
+import { pickValue, select } from './pick.js'
 import { expect, test, type Page } from '@playwright/test'
 import { openFiles, row, MOD } from './file-editor.js'
 
@@ -158,13 +159,13 @@ test('changing editor settings keeps written text, and autosave does not overwri
   await page.getByRole('button', { name: '설정', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '설정' })
   await dialog.getByRole('button', { name: '편집기', exact: true }).click()
-  await dialog.getByLabel('글자 크기', { exact: true }).selectOption('18')
+  await pickValue(select(dialog, '글자 크기'), '18')
   await dialog.getByLabel('긴 줄 자동 줄바꿈').check()
   await expect(editor).toHaveClass(/cm-lineWrapping/)
   await expect(page.locator('.cm-editor').first()).toHaveCSS('font-size', '18px')
   await expect(editor).toContainText('draft')
   await dialog.getByLabel('편집 중 자동 저장').check()
-  await dialog.getByLabel('마지막 입력 후 저장까지의 시간').selectOption('500')
+  await pickValue(select(dialog, '마지막 입력 후 저장까지의 시간'), '500')
   await dialog.screenshot({ path: 'test-results/settings-editor.png' })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('alert').filter({ hasText: '다른 곳에서 이 파일을 고쳤어요' })).toBeVisible()
@@ -228,7 +229,7 @@ test('the final newline added on save also shows in the open editor', async ({ p
   await page.getByRole('button', { name: '설정', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '설정' })
   await dialog.getByRole('button', { name: '편집기', exact: true }).click()
-  await dialog.getByLabel('줄바꿈 방식').selectOption('crlf')
+  await pickValue(select(dialog, '줄바꿈 방식'), 'crlf')
   await dialog.getByLabel('저장할 때 파일 끝에 줄바꿈 추가').check()
   await page.keyboard.press('Escape')
   await row(page, 'Cargo.toml').click()

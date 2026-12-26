@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { UsageCardPreview } from './UsageCardPreview.js'
 import {
   historyProviders,
@@ -66,34 +67,36 @@ export function UsageHistory({ client, id }: Props) {
       <fieldset className="history-filters" disabled={busy}>
         <label data-setting="historyProvider">
           {t('settings.historyProvider')}
-          <select value={provider} onChange={(e) => select(e.target.value as Source)}>
-            <option value="overview">{t('settings.historyOverview')}</option>
-            {historyProviders.map((p) => (
-              <option key={p} value={p}>
-                {names[p]}
-              </option>
-            ))}
-          </select>
+          <Select
+            compact
+            aria-label={t('settings.historyProvider')}
+            value={provider}
+            onChange={(v) => select(v)}
+            options={[
+              { value: 'overview', label: t('settings.historyOverview') },
+              ...historyProviders.map((p) => ({ value: p, label: names[p] })),
+            ]}
+          />
         </label>
         <label data-setting="historyScope">
           {t('settings.historyScope')}
-          <select value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
-            {(['orca', 'all'] as const).map((s) => (
-              <option key={s} value={s}>
-                {scopeLabel(t, s)}
-              </option>
-            ))}
-          </select>
+          <Select
+            compact
+            aria-label={t('settings.historyScope')}
+            value={scope}
+            onChange={(v) => setScope(v)}
+            options={(['orca', 'all'] as const).map((s) => ({ value: s, label: scopeLabel(t, s) }))}
+          />
         </label>
         <label data-setting="historyRange">
           {t('settings.historyRange')}
-          <select value={range} onChange={(e) => setRange(e.target.value as HistoryRange)}>
-            {historyRanges.map((r) => (
-              <option key={r} value={r}>
-                {rangeLabel(t, r)}
-              </option>
-            ))}
-          </select>
+          <Select
+            compact
+            aria-label={t('settings.historyRange')}
+            value={range}
+            onChange={(v) => setRange(v)}
+            options={historyRanges.map((r) => ({ value: r, label: rangeLabel(t, r) }))}
+          />
         </label>
       </fieldset>
       <ReportsPanel key={scope + range} {...{ id, client, provider, select, scope, range, busy, lock }} />
@@ -388,13 +391,13 @@ function ReportBody({
       {single && (
         <label>
           {t('settings.historyDetails')}
-          <select value={tab} onChange={(e) => setTab(e.target.value as typeof tab)}>
-            {Object.entries(tabs).map(([v, label]) => (
-              <option key={v} value={v}>
-                {label}
-              </option>
-            ))}
-          </select>
+          <Select
+            compact
+            aria-label={t('settings.historyDetails')}
+            value={tab}
+            onChange={(v) => setTab(v)}
+            options={Object.entries(tabs).map(([v, label]) => ({ value: v, label: label }))}
+          />
         </label>
       )}
     </>

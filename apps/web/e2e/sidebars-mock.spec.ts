@@ -1,3 +1,4 @@
+import { expectValue, pickValue, select } from './pick.js'
 import { expect, test, type Page } from '@playwright/test'
 import { closeChannelTab } from './channel-tab.js'
 
@@ -119,7 +120,7 @@ test('고정 워크트리와 자식의 위치, 검색, 현재 위치와 독립�
   await page.goto('/?mock=1&lang=ko')
   const left = page.locator('aside[data-region=left]')
   const d = page.getByRole('dialog', { name: '설정' })
-  const placement = d.getByLabel('고정 워크트리 표시 위치', { exact: true })
+  const placement = select(d, '고정 워크트리 표시 위치')
   async function open() {
     await page.getByRole('button', { name: '설정', exact: true }).click()
     await d.getByRole('searchbox').fill('showPinnedWorktreesInGroups')
@@ -131,8 +132,8 @@ test('고정 워크트리와 자식의 위치, 검색, 현재 위치와 독립�
   const child = 'feat/desktop-tabs'
   const parent = 'feat/pitter-desktop-workspace'
   await open()
-  await expect(placement).toHaveValue('original')
-  await placement.selectOption('pinned')
+  await expectValue(placement, 'original')
+  await pickValue(placement, 'pinned')
   await d.screenshot({ path: 'test-results/settings-ko-pinnedSettings.png' })
   await page.keyboard.press('Escape')
   await expect(pinned.getByText(child, { exact: true })).toBeVisible()
@@ -155,7 +156,7 @@ test('고정 워크트리와 자식의 위치, 검색, 현재 위치와 독립�
   await left.getByRole('button', { name: '모두 접기', exact: true }).click()
   await left.getByRole('button', { name: '모두 펼치기', exact: true }).click()
   await open()
-  await placement.selectOption('both')
+  await pickValue(placement, 'both')
   await page.keyboard.press('Escape')
   await expect(work(page, child)).toHaveCount(2)
   await page.screenshot({ path: 'test-results/settings-ko-pinnedTree.png' })

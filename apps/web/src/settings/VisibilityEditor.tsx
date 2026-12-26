@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { useState } from 'react'
 import { VisibilityFields, type VisibilityState } from '@pitter/protocol'
 import type { PitterClient } from '../api/client.js'
@@ -54,22 +55,22 @@ export function VisibilityEditor({
     return (
       <label key={id}>
         <span>{label}</span>
-        <select
+        <Select
+          compact
           aria-label={label}
           value={values[id] ?? ''}
-          onChange={(e) => {
+          onChange={(v) => {
             const next = { ...values }
-            if (e.target.value) next[id] = e.target.value === 'show' ? 'show' : 'hide'
+            if (v) next[id] = v === 'show' ? 'show' : 'hide'
             else delete next[id]
             patch({ [group]: next })
           }}
-        >
-          <option value="">
-            {t('projectValue.default')} ({t(`projectValue.${fallback}`)})
-          </option>
-          <option value="show">{t('projectValue.show')}</option>
-          <option value="hide">{t('projectValue.hide')}</option>
-        </select>
+          options={[
+            { value: '', label: `${t('projectValue.default')} (${t(`projectValue.${fallback}`)})` },
+            { value: 'show', label: t('projectValue.show') },
+            { value: 'hide', label: t('projectValue.hide') },
+          ]}
+        />
       </label>
     )
   }

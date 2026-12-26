@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import {
   mcpCatalog,
   mcpCategories,
@@ -124,17 +125,16 @@ export function McpCatalogPanel({
         ('choices' in v ? (
           <label>
             {t('settings.mcpSite')}
-            <select
+            <Select
+              compact
               aria-label={t('settings.mcpSite')}
               value={site || v.default}
-              onChange={(e) => region(e.target.value)}
-            >
-              {v.choices.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.name} · {lang === 'ko' ? (places[c.place] ?? c.place) : c.place}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => region(v)}
+              options={v.choices.map((c) => ({
+                value: c.value,
+                label: `${c.name} · ${lang === 'ko' ? (places[c.place] ?? c.place) : c.place}`,
+              }))}
+            />
           </label>
         ) : (
           <>
@@ -189,19 +189,17 @@ export function McpCatalogPanel({
           )}
           <label>
             {t('settings.mcpScope')}
-            <select
+            <Select
+              compact
               aria-label={t('settings.mcpScope')}
               disabled={scope === undefined}
               value={workspace}
-              onChange={(e) => pick(e.target.value)}
-            >
-              <option value="">{t('settings.mcpAll')}</option>
-              {scope?.map((p) => (
-                <option value={p.id} key={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => pick(v)}
+              options={[
+                { value: '', label: t('settings.mcpAll') },
+                ...(scope?.map((p) => ({ value: p.id, label: p.name })) ?? []),
+              ]}
+            />
           </label>
           {scope === null && <small>{t('settings.mcpMissing')}</small>}
           {error && <div role="alert">{error}</div>}

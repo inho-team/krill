@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { useEffect, useState } from 'react'
 import { ShellChoice, WindowsShell, type TerminalShellInfo } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
@@ -60,25 +61,23 @@ export function TerminalShellPanel({ id, client }: { id: string; client: PitterC
           {t('settings.shellLabel')}
           <small>{t(info.provider === 'daemon' ? 'settings.shellDaemon' : 'settings.shellOrca')}</small>
         </span>
-        <select
+        <Select
+          compact
+          aria-label={t('settings.shellLabel')}
           disabled={busy}
           value={info.shell ?? ''}
-          aria-label={t('settings.shellLabel')}
-          onChange={(e) => {
-            const shell = e.target.value ? WindowsShell.parse(e.target.value) : null
+          onChange={(v) => {
+            const shell = v ? WindowsShell.parse(v) : null
             update({ shell })
           }}
-        >
-          <option value="">
-            {t('settings.shellDefault')}
-            {info.current ? ' · ' + labels[info.current] : ''}
-          </option>
-          {info.choices.map((k) => (
-            <option value={k} key={k}>
-              {labels[k]}
-            </option>
-          ))}
-        </select>
+          options={[
+            {
+              value: '',
+              label: `${t('settings.shellDefault')}${info.current ? ' · ' + labels[info.current] : ''}`,
+            },
+            ...info.choices.map((k) => ({ value: k, label: labels[k] })),
+          ]}
+        />
       </label>
       {info.shell === 'wsl.exe' && info.supportsWslDistro && (
         <ShellDetails key={info.wslDistro} info={info} busy={busy} update={update} />
@@ -137,37 +136,37 @@ function ShellDetails({
               {t('settings.posixPath')}
               <small>{t('settings.posixHint')}</small>
             </span>
-            <select
+            <Select
+              compact
               aria-label={t('settings.posixPath')}
               disabled={busy}
               value={file}
-              onChange={(e) => {
-                setFile(e.target.value)
+              onChange={(v) => {
+                setFile(v)
                 setCustom(false)
                 setArgs('')
               }}
-            >
-              <option value="">{t('settings.shellDefault')}</option>
-              {info.posixShells?.map((path) => (
-                <option value={path} key={path}>
-                  {path}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: t('settings.shellDefault') },
+                ...(info.posixShells?.map((path) => ({ value: path, label: path })) ?? []),
+              ]}
+            />
           </label>
           {file && (
             <>
               <label>
                 <span>{t('settings.shellArgs')}</span>
-                <select
+                <Select
+                  compact
                   aria-label={t('settings.shellArgs')}
                   disabled={busy}
                   value={custom ? 'custom' : 'default'}
-                  onChange={(e) => setCustom(e.target.value === 'custom')}
-                >
-                  <option value="default">{t('settings.shellDefault')}</option>
-                  <option value="custom">{t('settings.shellCustom')}</option>
-                </select>
+                  onChange={(v) => setCustom(v === 'custom')}
+                  options={[
+                    { value: 'default', label: t('settings.shellDefault') },
+                    { value: 'custom', label: t('settings.shellCustom') },
+                  ]}
+                />
               </label>
               {custom && (
                 <label>

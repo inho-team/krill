@@ -20,7 +20,6 @@
 .mobile-prefs .prefs-list label {
   padding: 9px 10px;
 }
-.mobile-prefs .prefs-list select,
 .mobile-prefs .prefs-list input {
   max-width: 100%;
 }
@@ -42,7 +41,7 @@
 .mobile-prefs .prefs-title button {
   min-height: 40px;
 }
-.mobile-prefs .prefs-list select {
+.mobile-prefs .prefs-list .ui-pick {
   min-height: 38px;
 }
 .mobile-prefs .prefs-list input[type='checkbox'] {

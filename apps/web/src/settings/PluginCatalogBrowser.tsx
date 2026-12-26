@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import type { PluginListing } from '@pitter/orca-client/plugin-catalog'
 import type { PluginPage } from '@pitter/protocol'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -125,19 +126,19 @@ function Listings({
             show(20)
           }}
         />
-        <select
+        <Select
+          compact
           aria-label={t('settings.pluginCategory')}
           value={tag}
-          onChange={(e) => {
-            filter(e.target.value)
+          onChange={(v) => {
+            filter(v)
             show(20)
           }}
-        >
-          <option value="">{t('settings.pluginAnyCategory')}</option>
-          {tags.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: t('settings.pluginAnyCategory') },
+            ...tags.map((c) => ({ value: c, label: c })),
+          ]}
+        />
       </div>
       {rows.slice(0, count).map((e) => (
         <div className="plugin-entry" key={e.id}>

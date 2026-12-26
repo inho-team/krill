@@ -1,3 +1,4 @@
+import { pickValue, select } from './pick.js'
 import { expect, test } from '@playwright/test'
 
 export function registerTerminalHistoryTests() {
@@ -92,10 +93,14 @@ export function registerTerminalHistoryTests() {
       await expect(form).toHaveCount(0)
     }
     await expect(rows).toHaveCount(2)
-    const host = settings.getByLabel('Saved on')
-    await host.selectOption('mini')
+    const host = select(settings, 'Saved on')
+    await expect(settings.locator('.quick-host')).toHaveCSS('height', '32px')
+    await expect(host).toHaveCSS('border-top-width', '0px')
+    await rows.first().hover()
+    await expect(rows.first().getByRole('button', { name: 'Edit Probe' })).toHaveCSS('opacity', '1')
+    await pickValue(host, 'mini')
     await expect(settings.getByText('No quick commands')).toBeVisible()
-    await host.selectOption('mac')
+    await pickValue(host, 'mac')
     const search = settings.getByLabel('Search commands')
     await search.fill('BETA')
     await expect(rows).toHaveCount(1)
@@ -108,7 +113,7 @@ export function registerTerminalHistoryTests() {
     await edit.getByLabel('Label').fill('Renamed')
     await edit.getByRole('switch').click()
     await edit.locator('summary').click()
-    await edit.getByLabel('Scope').selectOption({ index: 0 })
+    await pickValue(select(edit, 'Scope'), { index: 0 })
     await edit.getByRole('button', { name: 'Save' }).click()
     await expect(edit).toHaveCount(0)
     await search.fill('')
@@ -159,7 +164,7 @@ export function registerTerminalHistoryTests() {
       await form.getByRole('textbox', { name: 'Command', exact: true }).fill('echo ' + host)
       await form.getByRole('switch').click()
       await form.locator('summary').click()
-      await expect(form.getByLabel('Scope').locator('option:checked')).toHaveText(host === 'MacBook' ? 'Global' : 'st')
+      await expect(select(form, 'Scope')).toHaveText(host === 'MacBook' ? 'Global' : 'st')
       await form.getByRole('button', { name: 'Save' }).click()
       await expect(form).toHaveCount(0)
     }
@@ -181,7 +186,7 @@ export function registerTerminalHistoryTests() {
     const rows = settings.locator('.quick-row')
     await expect(rows).toHaveCount(1)
     await expect(rows).toContainText('MacBook test')
-    await settings.getByLabel('Saved on').selectOption('mini')
+    await pickValue(select(settings, 'Saved on'), 'mini')
     await expect(rows).toHaveCount(1)
     await expect(rows).toContainText('Mac mini test')
   })

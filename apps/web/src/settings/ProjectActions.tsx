@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import {
   ActionModel,
   ActionFields,
@@ -177,24 +178,21 @@ export function ProjectActions({
     <>
       <label>
         <span>{t('settings.agentPicker')}</span>
-        <select
+        <Select
+          compact
+          aria-label={t('settings.agentPicker')}
           disabled={state.boundAgent}
           value={fields.agentId === null ? 'auto' : (fields.agentId ?? '')}
-          onChange={(e) => change({ agentId: e.target.value === 'auto' ? null : e.target.value || undefined })}
-        >
-          <option value="">{t('settings.globalAction')}</option>
-          <option value="auto">{t('settings.autoAction')}</option>
-          {fields.agentId && !agents.some((a) => a.id === fields.agentId) && (
-            <option disabled value={fields.agentId}>
-              {fields.agentId}
-            </option>
-          )}
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => change({ agentId: v === 'auto' ? null : v || undefined })}
+          options={[
+            { value: '', label: t('settings.globalAction') },
+            { value: 'auto', label: t('settings.autoAction') },
+            ...(fields.agentId && !agents.some((a) => a.id === fields.agentId)
+              ? [{ value: fields.agentId, label: fields.agentId, disabled: true }]
+              : []),
+            ...agents.map((a) => ({ value: a.id, label: a.name })),
+          ]}
+        />
       </label>
     </>
   )
@@ -247,24 +245,21 @@ export function ProjectActions({
         <>
           <label>
             <span>{t('settings.gitModel')}</span>
-            <select
+            <Select
+              compact
+              aria-label={t('settings.gitModel')}
               value={chosen === null ? '' : (row?.id ?? (missing ? '__missing' : '__custom'))}
-              onChange={(e) => updateModel({ id: e.target.value === '__custom' ? '' : e.target.value || null })}
-            >
-              <option value="">{t('settings.globalAction')}</option>
-              {menu.models.map((m) => (
-                <option value={m.id} key={m.id}>
-                  {m.label}
-                  {m.preferred ? ` · ${t('settings.default')}` : ''}
-                </option>
-              ))}
-              {missing && (
-                <option disabled value="__missing">
-                  {chosen}
-                </option>
-              )}
-              {menu.dynamic && !device && <option value="__custom">{t('settings.gitModelInput')}</option>}
-            </select>
+              onChange={(v) => updateModel({ id: v === '__custom' ? '' : v || null })}
+              options={[
+                { value: '', label: t('settings.globalAction') },
+                ...menu.models.map((m) => ({
+                  value: m.id,
+                  label: `${m.label}${m.preferred ? ` · ${t('settings.default')}` : ''}`,
+                })),
+                ...(missing ? [{ value: '__missing', label: String(chosen), disabled: true }] : []),
+                ...(menu.dynamic && !device ? [{ value: '__custom', label: t('settings.gitModelInput') }] : []),
+              ]}
+            />
             <small>{t('settings.gitModelHint')}</small>
           </label>
           {menu.dynamic && <div>{modelStatus(menu)}</div>}
@@ -282,17 +277,16 @@ export function ProjectActions({
           {row && row.levels.length > 0 && (
             <label>
               <span>{t('settings.agentEffort')}</span>
-              <select
+              <Select
+                compact
+                aria-label={t('settings.agentEffort')}
                 value={effort ?? ''}
-                onChange={(e) => updateModel({ id: row.id, effort: e.target.value || null })}
-              >
-                <option value="">{t('settings.globalAction')}</option>
-                {row.levels.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => updateModel({ id: row.id, effort: v || null })}
+                options={[
+                  { value: '', label: t('settings.globalAction') },
+                  ...row.levels.map((l) => ({ value: l.id, label: l.label })),
+                ]}
+              />
             </label>
           )}
           {model && !ActionModel.safeParse(model).success && <div role="alert">{t('settings.invalidGitModel')}</div>}
@@ -305,17 +299,20 @@ export function ProjectActions({
       {isLaunchAction(action) && (
         <label>
           <span>{t('settings.actionSurface')}</span>
-          <select
+          <Select
+            compact
+            aria-label={t('settings.actionSurface')}
             value={fields.surface ?? ''}
-            onChange={(e) => {
-              const v = e.target.value
+            onChange={(to) => {
+              const v = to
               change({ surface: v === 'chat' || v === 'terminal' ? v : undefined })
             }}
-          >
-            <option value="">{t('projectValue.default')}</option>
-            <option value="chat">{t('settings.chat')}</option>
-            <option value="terminal">{t('settings.terminal')}</option>
-          </select>
+            options={[
+              { value: '', label: t('projectValue.default') },
+              { value: 'chat', label: t('settings.chat') },
+              { value: 'terminal', label: t('settings.terminal') },
+            ]}
+          />
         </label>
       )}
       <label className="quick-check">
@@ -361,24 +358,22 @@ export function ProjectActions({
     <>
       <label>
         <span>{t('settings.actionArguments')}</span>
-        <select
+        <Select
+          compact
+          aria-label={t('settings.actionArguments')}
           disabled={state.boundArgs}
           value={fields.agentArgs === undefined ? 'inherit' : fields.agentArgs === null ? 'none' : 'custom'}
-          onChange={(e) =>
+          onChange={(v) =>
             change({
-              agentArgs:
-                e.target.value === 'inherit'
-                  ? undefined
-                  : e.target.value === 'none'
-                    ? null
-                    : (state.fields.agentArgs ?? ''),
+              agentArgs: v === 'inherit' ? undefined : v === 'none' ? null : (state.fields.agentArgs ?? ''),
             })
           }
-        >
-          <option value="inherit">{t('settings.globalAction')}</option>
-          <option value="none">{t('settings.noArguments')}</option>
-          <option value="custom">{t('settings.customArguments')}</option>
-        </select>
+          options={[
+            { value: 'inherit', label: t('settings.globalAction') },
+            { value: 'none', label: t('settings.noArguments') },
+            { value: 'custom', label: t('settings.customArguments') },
+          ]}
+        />
       </label>
       {typeof fields.agentArgs === 'string' && (
         <>
@@ -445,18 +440,17 @@ export function ProjectActions({
       <fieldset disabled={busy}>
         <label>
           <span>{t('settings.gitAction')}</span>
-          <select
-            value={action ?? ''}
+          <Select
+            compact
+            aria-label={t('settings.gitAction')}
             disabled={!!dirty}
-            onChange={(e) => void choose(projectActions.find((a) => a === e.target.value))}
-          >
-            <option value="">{t('settings.pickAction')}</option>
-            {projectActions.map((a) => (
-              <option key={a} value={a}>
-                {t(`settings.${a}`)}
-              </option>
-            ))}
-          </select>
+            value={action ?? ''}
+            onChange={(v) => void choose(projectActions.find((a) => a === v))}
+            options={[
+              { value: '', label: t('settings.pickAction') },
+              ...projectActions.map((a) => ({ value: a, label: t(`settings.${a}`) })),
+            ]}
+          />
           <small>{t('settings.actionHelp')}</small>
         </label>
         {action && state && (

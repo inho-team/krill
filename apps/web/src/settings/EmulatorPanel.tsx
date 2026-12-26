@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import type { DeviceListResponse, EmulatorPreferences } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -53,20 +54,21 @@ export function EmulatorPanel({ client, id }: { client: Pick<PitterClient, 'sett
       </label>
       <label data-setting="emulatorMode">
         <span>{t('settings.emulatorMode')}</span>
-        <select
-          value={mode}
-          disabled={!enabled || !loaded}
+        <Select
+          compact
           aria-label={t('settings.emulatorMode')}
-          onChange={(e) => {
-            const v = e.target.value
+          disabled={!enabled || !loaded}
+          value={mode}
+          onChange={(v) => {
             retry((n) => n + 1)
             update({ mode: v === 'ask' || v === 'specific' ? v : 'last-used' })
           }}
-        >
-          <option value="last-used">{t('settings.emulatorLast')}</option>
-          <option value="ask">{t('settings.emulatorAsk')}</option>
-          <option value="specific">{t('settings.emulatorSpecific')}</option>
-        </select>
+          options={[
+            { value: 'last-used', label: t('settings.emulatorLast') },
+            { value: 'ask', label: t('settings.emulatorAsk') },
+            { value: 'specific', label: t('settings.emulatorSpecific') },
+          ]}
+        />
       </label>
     </>
   )
@@ -78,37 +80,44 @@ export function EmulatorPanel({ client, id }: { client: Pick<PitterClient, 'sett
             {t('settings.emulatorDefault')}
             <small>{t('settings.emulatorFallback')}</small>
           </span>
-          <select
+          <Select
+            compact
             aria-label={t('settings.emulatorDefault')}
             disabled={!enabled || !loaded || !list}
             value={fixed?.id ?? (profile.fixed ? 'missing' : '')}
-            onChange={(e) => {
-              const d = list?.devices.find((d) => d.id === e.target.value && d.hostId === id)
+            onChange={(v) => {
+              const d = list?.devices.find((d) => d.id === v && d.hostId === id)
               update({ fixed: d ? identity(d) : null })
             }}
-          >
-            <option value="">{enabled && !list && !error ? t('device.pick.loading') : t('device.pick.title')}</option>
-            {profile.fixed && !fixed && (
-              <option value="missing" disabled>
-                {profile.fixed.name}
-                {list ? ' · ' + t('settings.emulatorNotFound') : ''}
-              </option>
-            )}
-            {list?.devices
-              .filter((d) => d.hostId === id)
-              .map((d) => (
-                <option key={d.id} value={d.id} disabled={!eligible(list, d) || !identity(d)}>
-                  {d.os ?? t(d.platform === 'ios' ? 'device.ios' : 'device.android')} · {d.name} ·{' '}
-                  {t(
+            options={[
+              {
+                value: '',
+                label: enabled && !list && !error ? t('device.pick.loading') : t('device.pick.title'),
+              },
+              ...(profile.fixed && !fixed
+                ? [
+                    {
+                      value: 'missing',
+                      label: `${profile.fixed.name}${list ? ' · ' + t('settings.emulatorNotFound') : ''}`,
+                      disabled: true,
+                    },
+                  ]
+                : []),
+              ...(list?.devices
+                .filter((d) => d.hostId === id)
+                .map((d) => ({
+                  value: d.id,
+                  label: `${d.os ?? t(d.platform === 'ios' ? 'device.ios' : 'device.android')} · ${d.name} · ${t(
                     !eligible(list, d) || !identity(d)
                       ? 'settings.emulatorUnavailable'
                       : d.state === 'booted'
                         ? 'device.state.booted'
                         : 'device.state.shutdown',
-                  )}
-                </option>
-              ))}
-          </select>
+                  )}`,
+                  disabled: !eligible(list, d) || !identity(d),
+                })) ?? []),
+            ]}
+          />
         </label>
       )}
     </>

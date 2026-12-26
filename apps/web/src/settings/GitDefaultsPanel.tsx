@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { isLaunchAction, projectActions, type GitDefaults, type GitDefaultsQuery } from '@pitter/protocol'
 import { useState, useEffect } from 'react'
 import { useI18n } from '../i18n/index.js'
@@ -66,20 +67,19 @@ export function GitDefaultsPanel({
             </div>
             <label>
               <span>{t('settings.gitAction')}</span>
-              <select
+              <Select
+                compact
+                aria-label={t('settings.gitAction')}
                 value={action ?? ''}
-                onChange={(e) => {
-                  select(actions.find((a) => a === e.target.value))
+                onChange={(v) => {
+                  select(actions.find((a) => a === v))
                   set(undefined)
                 }}
-              >
-                <option value="">{t('settings.pickAction')}</option>
-                {actions.map((a) => (
-                  <option key={a} value={a}>
-                    {t(`settings.${a}`)}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: t('settings.pickAction') },
+                  ...actions.map((a) => ({ value: a, label: t(`settings.${a}`) })),
+                ]}
+              />
             </label>
             {action &&
               (!fields ? (

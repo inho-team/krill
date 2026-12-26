@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { ShortcutFile } from './ShortcutFile.js'
 import { useState } from 'react'
 import { translator, useI18n } from '../i18n/index.js'
@@ -133,20 +134,19 @@ export function ShortcutEditor({ local }: { local: boolean }) {
             search(e.target.value)
           }}
         />
-        <select
+        <Select
+          compact
           aria-label={t('settings.keyFilter')}
           value={filter}
-          onChange={(e) => {
+          onChange={(v) => {
             cancel()
-            filterBy(e.target.value as typeof filter)
+            filterBy(v)
           }}
-        >
-          {filters.map((f) => (
-            <option key={f} value={f}>
-              {t(`settings.${f}`)} ({rows.filter((row) => matches(row, f)).length})
-            </option>
-          ))}
-        </select>
+          options={filters.map((f) => ({
+            value: f,
+            label: `${t(`settings.${f}`)} (${rows.filter((row) => matches(row, f)).length})`,
+          }))}
+        />
         <button
           disabled={!actions.some((key) => bindings[key] !== base[key])}
           onClick={() => {

@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { MicrophoneTest } from './MicrophoneTest.js'
 import { VoiceVocabulary } from './VoiceVocabulary.js'
 import { inputPreferences, saveInput, intervals, type InputPreferences } from '../voice/input-preferences.js'
@@ -99,14 +100,17 @@ export function Dictation({
           {setup.mode && (
             <label data-setting="voiceMode">
               {t('settings.voiceMode')}
-              <select
+              <Select
+                compact
+                aria-label={t('settings.voiceMode')}
                 value={setup.mode}
-                onChange={(e) => void change({ op: 'mode', mode: e.target.value as NonNullable<SpeechSetup['mode']> })}
-              >
-                <option value="auto">{t('settings.voiceAuto')}</option>
-                <option value="toggle">{t('settings.voiceToggle')}</option>
-                <option value="hold">{t('settings.voiceHold')}</option>
-              </select>
+                onChange={(v) => void change({ op: 'mode', mode: v })}
+                options={[
+                  { value: 'auto', label: t('settings.voiceAuto') },
+                  { value: 'toggle', label: t('settings.voiceToggle') },
+                  { value: 'hold', label: t('settings.voiceHold') },
+                ]}
+              />
             </label>
           )}
           {setup.removeFillerWords !== undefined && (
@@ -249,29 +253,25 @@ function AudioInput({ setup, speech, id }: { setup: SpeechSetup; speech: PitterC
       <small>{t('settings.voiceLocal')}</small>
       <label data-setting="voiceMic">
         {t('settings.voiceMic')}
-        <select
+        <Select
+          compact
           aria-label={t('settings.voiceMic')}
           value={prefs.deviceId}
-          onChange={(e) =>
+          onChange={(v) =>
             save({
               ...prefs,
-              deviceId: e.target.value,
-              label: devices.find((d) => d.deviceId === e.target.value)?.label ?? '',
+              deviceId: v,
+              label: devices.find((d) => d.deviceId === v)?.label ?? '',
             })
           }
-        >
-          <option value="">{t('settings.voiceDefault')}</option>
-          {prefs.deviceId && !devices.some((d) => d.deviceId === prefs.deviceId) && (
-            <option value={prefs.deviceId}>
-              {prefs.label} ({t('settings.voiceMissing')})
-            </option>
-          )}
-          {devices.map((d, i) => (
-            <option key={d.deviceId} value={d.deviceId}>
-              {d.label || t('settings.voiceMic') + ' ' + (i + 1)}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: t('settings.voiceDefault') },
+            ...(prefs.deviceId && !devices.some((d) => d.deviceId === prefs.deviceId)
+              ? [{ value: prefs.deviceId, label: `${prefs.label} (${t('settings.voiceMissing')})` }]
+              : []),
+            ...devices.map((d, i) => ({ value: d.deviceId, label: d.label || t('settings.voiceMic') + ' ' + (i + 1) })),
+          ]}
+        />
       </label>
       <div className="cleanup-actions">
         <button disabled={busy || !navigator.mediaDevices?.getUserMedia} onClick={() => void scan()}>
@@ -296,18 +296,19 @@ function AudioInput({ setup, speech, id }: { setup: SpeechSetup; speech: PitterC
       <p>{t('settings.terminalVoiceHint')}</p>
       <label data-setting="voiceSilence">
         {t('settings.voiceSilence')}
-        <select
+        <Select
+          compact
+          aria-label={t('settings.voiceSilence')}
           value={prefs.silence}
-          onChange={(e) => save({ ...prefs, silence: e.target.value as InputPreferences['silence'] })}
-        >
-          {intervals.map((v) => (
-            <option key={v} value={v}>
-              {v === 'host'
+          onChange={(v) => save({ ...prefs, silence: v })}
+          options={intervals.map((v) => ({
+            value: v,
+            label:
+              v === 'host'
                 ? t('settings.voiceHost') + ' (' + seconds(setup.silence === undefined ? 60 : setup.silence) + ')'
-                : seconds(v === 'never' ? null : Number(v))}
-            </option>
-          ))}
-        </select>
+                : seconds(v === 'never' ? null : Number(v)),
+          }))}
+        />
       </label>
     </>
   )

@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { useEffect, useState } from 'react'
 import { delayChoices, type DesktopOptions } from '@pitter/protocol'
 import type { DesktopState, AwakeSetting } from '../api/client.js'
@@ -62,18 +63,14 @@ export function DesktopPanel() {
                   {t('settings.computerAwakeMode')}
                   <small>{t(`awake.${mode}Hint`)}</small>
                 </span>
-                <select
-                  disabled={awake.busy}
+                <Select
+                  compact
                   aria-label={t('settings.computerAwakeMode')}
+                  disabled={awake.busy}
                   value={mode}
-                  onChange={(e) => power({ mode: e.target.value as AwakeSetting['mode'], screen: awake.state!.screen })}
-                >
-                  {(['on', 'agents', 'off'] as const).map((m) => (
-                    <option key={m} value={m}>
-                      {t(`awake.${m}`)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => power({ mode: v, screen: awake.state!.screen })}
+                  options={(['on', 'agents', 'off'] as const).map((m) => ({ value: m, label: t(`awake.${m}`) }))}
+                />
               </label>
               <label data-setting="keepScreenOn">
                 <span>
@@ -106,44 +103,35 @@ export function DesktopPanel() {
                 {t('settings.automaticUpdateMode')}
                 <small>{t('settings.releaseHint')}</small>
               </span>
-              <select
+              <Select
+                compact
                 aria-label={t('settings.automaticUpdateMode')}
                 disabled={busy}
                 value={options.automaticUpdateMode}
-                onChange={(e) =>
-                  void change({ automaticUpdateMode: e.target.value as DesktopOptions['automaticUpdateMode'] })
-                }
-              >
-                {(['off', 'notify', 'auto'] as const).map((m) => (
-                  <option key={m} value={m}>
-                    {t(`settings.release.${m}`)}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => void change({ automaticUpdateMode: v })}
+                options={(['off', 'notify', 'auto'] as const).map((m) => ({
+                  value: m,
+                  label: t(`settings.release.${m}`),
+                }))}
+              />
             </label>
             <label data-setting="updateDelayDays">
               <span>
                 {t('settings.updateDelayDays')}
                 <small>{t('settings.delayHint')}</small>
               </span>
-              <select
+              <Select
+                compact
                 aria-label={t('settings.updateDelayDays')}
                 disabled={busy || options.automaticUpdateMode === 'off'}
-                value={options.updateDelayDays}
-                onChange={(e) =>
-                  void change({ updateDelayDays: Number(e.target.value) as DesktopOptions['updateDelayDays'] })
-                }
-              >
-                {delayChoices.map((n) => (
-                  <option key={n} value={n}>
-                    {n === 0
-                      ? t('settings.noDelay')
-                      : n === 1
-                        ? t('settings.oneDay')
-                        : t('settings.releaseDays', { n })}
-                  </option>
-                ))}
-              </select>
+                value={String(options.updateDelayDays)}
+                onChange={(v) => void change({ updateDelayDays: Number(v) as DesktopOptions['updateDelayDays'] })}
+                options={delayChoices.map((n) => ({
+                  value: String(n),
+                  label:
+                    n === 0 ? t('settings.noDelay') : n === 1 ? t('settings.oneDay') : t('settings.releaseDays', { n }),
+                }))}
+              />
             </label>
           </>
         )}

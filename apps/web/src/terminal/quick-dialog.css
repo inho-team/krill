@@ -83,13 +83,13 @@
   min-width: 0;
   font-weight: 500;
 }
-.kr .quick-dialog :is(input:not([type='checkbox']), select, button) {
+.kr .quick-dialog :is(input:not([type='checkbox']), button:not(.ui-pick)) {
   padding: 7px 12px;
   font: inherit;
   color: inherit;
   border-radius: 7px;
 }
-.kr .quick-dialog :is(input:not([type='checkbox']), select, .quick-options, section) {
+.kr .quick-dialog :is(input:not([type='checkbox']), .quick-options, section) {
   border: 1px solid var(--line3);
   min-width: 0;
   background: var(--field);

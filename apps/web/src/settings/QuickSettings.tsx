@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import type { HostSummary, SavedQuickCommand } from '@pitter/protocol'
 import { Check, Copy, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -17,18 +18,14 @@ export function QuickSettings({ store, hosts }: { store: PitterStore; hosts: Hos
       {hosts.length > 1 && (
         <label className="quick-host">
           {t('quick.host')}
-          <select aria-label={t('quick.host')} value={host?.id ?? ''} onChange={(e) => select(e.target.value)}>
-            {!host && (
-              <option disabled value="">
-                {t('quick.host')}
-              </option>
-            )}
-            {hosts.map((h) => (
-              <option key={h.id} value={h.id} disabled={h.state !== 'connected'}>
-                {h.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            compact
+            aria-label={t('quick.host')}
+            value={host?.id ?? ''}
+            onChange={select}
+            placeholder={t('quick.host')}
+            options={hosts.map((h) => ({ value: h.id, label: h.name, disabled: h.state !== 'connected' }))}
+          />
         </label>
       )}
       {host?.state === 'connected' ? (

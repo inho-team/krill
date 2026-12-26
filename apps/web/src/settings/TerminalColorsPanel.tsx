@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
   ansiKeys,
@@ -147,17 +148,20 @@ export function TerminalColorsPanel() {
     <>
       <label>
         {t('settings.colorSlot')}
-        <select
+        <Select
+          compact
+          aria-label={t('settings.colorSlot')}
           value={darkOrLight}
-          onChange={(e) => {
-            setSlot(e.target.value === 'light')
+          onChange={(v) => {
+            setSlot(v === 'light')
             setDraft(null)
             ask('')
           }}
-        >
-          <option value="dark">{t('settings.colorBase')}</option>
-          <option value="light">{t('settings.colorLight')}</option>
-        </select>
+          options={[
+            { value: 'dark', label: t('settings.colorBase') },
+            { value: 'light', label: t('settings.colorLight') },
+          ]}
+        />
       </label>
       {disabled && <small>{t('settings.themeInactive')}</small>}
       <Preview colors={valid && target !== 'dividerColor' ? { ...palette, [target]: value } : palette} />
