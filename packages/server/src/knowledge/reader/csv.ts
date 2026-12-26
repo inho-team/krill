@@ -1,6 +1,6 @@
 import { mark, plainOfMarks } from '../marks.js'
 
-/** 행으로 나눈다. 따옴표 안의 쉼표와 줄바꿈, 두 번 적은 따옴표를 지킨다. */
+/** Splits into rows. Handles commas and line breaks inside quotes, and doubled quotes. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
@@ -37,14 +37,14 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
-/** 행마다 `머리글: 값`으로 펼친다. 행 번호는 머리글이 1인 표의 행 번호다. */
+/** Expands each row as `header: value`. The row number is the table's row number, with the header as 1. */
 export function csvText(text: string): string {
   const [head = [], ...body] = parseCsv(plainOfMarks(text))
   const flat = (value: string) => value.replace(/\s+/g, ' ').trim()
   if (!body.length) return head.some(flat) ? mark('row', 1) + head.map(flat).join(', ') : ''
-  const names = head.map((name, i) => flat(name) || `열 ${i + 1}`)
+  const names = head.map((name, i) => flat(name) || `Column ${i + 1}`)
   const rows = body.map((row, i) => {
-    const lines = row.flatMap((value, c) => (flat(value) ? [`${names[c] ?? `열 ${c + 1}`}: ${flat(value)}`] : []))
+    const lines = row.flatMap((value, c) => (flat(value) ? [`${names[c] ?? `Column ${c + 1}`}: ${flat(value)}`] : []))
     return lines.length ? `${mark('row', i + 2)}${lines.join('\n')}\n\n` : ''
   })
   return rows.join('').trimEnd()

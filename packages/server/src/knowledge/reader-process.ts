@@ -1,31 +1,31 @@
-// 자료 읽기를 자료마다 새로 띄우는 자식 프로세스에 맡긴다. 한 번에 하나만 읽는다.
+// Hands the reading of each source to a newly started child process. Reads only one at a time.
 import { existsSync } from 'node:fs'
 import { KnowledgeError } from './errors.js'
 import type { ReadJob, ReadResult } from './reader/types.js'
 
-/** 띄운 읽기 프로세스. */
+/** The started reading process. */
 export type ReaderChild = {
   send(job: ReadJob): void
   kill(): void
   onMessage(cb: (result: ReadResult) => void): void
-  /** 끝나면 한 번 부른다. 띄우지 못했으면 까닭을 넘긴다. */
+  /** Called once when it ends. If it could not start, passes the reason. */
   onEnd(cb: (unstarted?: string) => void): void
 }
 /**
- * 읽기 프로세스를 띄우는 방법. 앱의 환경 변수(토큰 등)를 넘기지 않고 메모리를 제한해야 한다.
- * 설치한 앱의 실행 파일은 Node로 돌지 않으므로 child_process의 fork를 쓸 수 없어 앱이 정한다.
+ * How to start the reading process. It must not pass on the app's environment variables (such as tokens) and must limit memory.
+ * The installed app's executable does not run as Node, so child_process fork cannot be used and the app decides.
  */
 export type ReaderSpawn = (file: string) => ReaderChild
 
 export type ReaderOptions = {
-  /** 묶은 읽기 파일(reader.mjs). 없으면 자료를 읽을 수 없다. */
+  /** Bundled reader file (reader.mjs). Without it, sources cannot be read. */
   file: string | undefined
-  /** 하나를 읽는 제한 시간(ms). 기본 60초. */
+  /** Time limit for reading one source (ms). Default 60 seconds. */
   ms?: number
   spawn: ReaderSpawn
 }
 
-/** 앱이 꺼져 읽기를 그만두었다. 자료의 잘못이 아니다. */
+/** Reading was abandoned because the app is quitting. It is not the source's fault. */
 export class ReadStopped extends Error {}
 
 export class SourceReader {
@@ -54,7 +54,9 @@ export class SourceReader {
     const { file, ms = 60_000, spawn } = this.opts
     if (this.closed) return Promise.reject(new ReadStopped())
     if (!file || !this.available())
-      return Promise.reject(new KnowledgeError('knowledge_unavailable', '자료를 읽는 부분이 이 앱에 들어 있지 않다.'))
+      return Promise.reject(
+        new KnowledgeError('knowledge_unavailable', 'This app does not include the part that reads sources.'),
+      )
     return new Promise((resolve, reject) => {
       const child = spawn(file)
       this.child = child
@@ -71,10 +73,12 @@ export class SourceReader {
         this.child = undefined
         if (result) resolve(result)
         else if (this.closed) reject(new ReadStopped())
-        // 띄우지 못한 것은 자료 탓이 아니다.
+        // Failing to start is not the source's fault.
         else if (unstarted !== undefined)
-          reject(new KnowledgeError('knowledge_unavailable', `자료를 읽는 프로세스를 띄우지 못했다: ${unstarted}`))
-        // 읽다가 죽었다. 그 자료가 원인이다.
+          reject(
+            new KnowledgeError('knowledge_unavailable', `Could not start the process that reads sources: ${unstarted}`),
+          )
+        // It died while reading. The source is the cause.
         else resolve({ ok: false, reason: 'broken' })
       })
       child.send(job)

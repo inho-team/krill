@@ -1,13 +1,13 @@
 import { sections, type MarkKind } from './marks.js'
 
-/** 조각 하나. start와 end는 `text.md`에서의 자리다. */
+/** One excerpt. start and end are positions in `text.md`. */
 export type Chunk = { start: number; end: number; page?: number; row?: number }
 
 const SIZE = 800
-/** 이보다 긴 CSV 행만 가른다. */
+/** Only CSV rows longer than this are split. */
 const ROW_MAX = 4000
 
-/** 찾고 AI에 보낼 조각으로 나눈다. 쪽을 넘지 않고, CSV는 행을 가르지 않는다. */
+/** Splits into excerpts for searching and sending to AI. Never crosses a page, and never splits a CSV row. */
 export function chunksOf(text: string, marks: MarkKind | undefined): Chunk[] {
   const found = sections(text, marks)
   if (marks === 'row') return rowChunks(text, found)
@@ -16,7 +16,7 @@ export function chunksOf(text: string, marks: MarkKind | undefined): Chunk[] {
   )
 }
 
-/** 이어진 행을 SIZE까지 묶는다. */
+/** Groups consecutive rows up to SIZE. */
 function rowChunks(text: string, rows: ReturnType<typeof sections>): Chunk[] {
   const chunks: Chunk[] = []
   for (const { start, end, n } of rows) {
@@ -27,7 +27,7 @@ function rowChunks(text: string, rows: ReturnType<typeof sections>): Chunk[] {
   return chunks
 }
 
-/** 문단, 줄, 문장, 낱말 순서로 나눌 곳을 찾는다. */
+/** Looks for a split point in the order paragraph, line, sentence, word. */
 function split(text: string, from: number, to: number, size: number): Chunk[] {
   const chunks: Chunk[] = []
   let start = skipSpace(text, from, to)
@@ -41,13 +41,13 @@ function split(text: string, from: number, to: number, size: number): Chunk[] {
 }
 
 function cutAt(part: string): number {
-  // 너무 짧은 조각이 생기지 않게 뒤의 절반에서만 찾는다.
+  // Look only in the second half, so no excerpt is too short.
   const half = part.length >> 1
   for (const mark of ['\n\n', '\n', '. ', ' ']) {
     const at = part.lastIndexOf(mark)
     if (at >= half) return at + mark.length
   }
-  // 이모지 같은 글자의 가운데를 가르지 않는다.
+  // Do not split in the middle of a character such as an emoji.
   return /[\uD800-\uDBFF]$/.test(part) ? part.length - 1 : part.length
 }
 
