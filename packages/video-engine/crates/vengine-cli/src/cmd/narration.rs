@@ -58,7 +58,7 @@ pub(crate) fn narration_cmd(cmd: NarrationCmd) -> std::result::Result<(), Failur
             }
             let stills = d.dir.parent().unwrap_or(&d.dir).join("stills");
             println!(
-                "임시 WAV {}개(합계 {:.1}초)를 썼다: {}",
+                "wrote {} draft WAVs ({:.1}s in total): {}",
                 d.lines.len(),
                 d.total,
                 d.dir.display()

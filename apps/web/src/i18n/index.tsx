@@ -3,7 +3,7 @@ import { en, type MessageKey } from './en.js'
 import { ko } from './ko.js'
 import { showServerTextIn } from './server-text.js'
 
-export { reviewReply, serverText } from './server-text.js'
+export { reviewReply, serverText, videoText } from './server-text.js'
 
 export type Lang = 'en' | 'ko'
 export type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string

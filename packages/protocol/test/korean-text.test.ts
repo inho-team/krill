@@ -76,6 +76,17 @@ describe('Korean for server messages', () => {
     ).toBe('a.b: orca 응답 형식이 예상과 다르다: body.kind 잘못된 입력: 예상 타입은 string, 받은 타입은 null입니다')
   })
 
+  it('answers quickly for long text that almost fits a message', () => {
+    const almost = KOREAN_TEXT.filter(([e]) => e.includes('{0')).map(([e]) => {
+      const [start = '', ...rest] = e.split(/\{\d+\*?\}/)
+      return (start + `${rest.join('x')}x`.repeat(4000)).slice(0, 3999) + '\u0001'
+    })
+    const at = performance.now()
+    for (const text of [...almost, '('.repeat(4000), 'a.'.repeat(2000), 'a b; '.repeat(800)]) koreanText(text)
+    // Takes about 0.2 seconds. With backtracking it took minutes.
+    expect(performance.now() - at).toBeLessThan(5000)
+  })
+
   it('translates only the label of a review reply', () => {
     expect(koreanReviewLabel('[Fix round 2 → Bob]\nThe connection changed.')).toBe(
       '[수정 2차 → Bob]\nThe connection changed.',
