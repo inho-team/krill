@@ -1,40 +1,40 @@
-# 엔진 구조(pitter-trade)
+# Engine structure (pitter-trade)
 
-AI가 큰 파일을 읽지 않고 고칠 곳을 찾기 위한 지도다. 작업 폴더는 `engine/`(Rust 워크스페이스, `crates/*`). 설계는 [매매 엔진 설계](../docs/superpowers/specs/2026-12-25-pitter-trading-engine-design.md)에 있다.
+A map that lets an AI find the place to change without reading large files. The working folder is `engine/` (Rust workspace, `crates/*`). The design is in the [trading engine design](../docs/superpowers/specs/2026-12-25-pitter-trading-engine-design.md).
 
-## crate
+## Crates
 
-지금 있는 것만 적는다. crate를 더하면 이 표와 `ops/check.mjs`의 층 규칙을 함께 고친다.
+This lists only what exists now. When you add a crate, update this table and the layer rules in `ops/check.mjs` together.
 
-| crate | 하는 일 |
+| Crate | Role |
 | --- | --- |
-| `pitter-trade-error` | 공통 오류 타입(`TradeError`) |
-| `pitter-trade-core` | 종목, 캔들, 금액과 수량의 타입. 외부 형식을 모른다 |
-| `pitter-trade-cli` | 실행 파일 `pitter-trade`. 명령을 받아 다른 crate로 넘긴다 |
+| `pitter-trade-error` | Shared error type (`TradeError`) |
+| `pitter-trade-core` | Types for instruments, candles, amounts, and quantities. Knows no external formats |
+| `pitter-trade-cli` | The `pitter-trade` executable. Takes commands and passes them to other crates |
 
-## 층 규칙
+## Layer rules
 
-`ops/check.mjs`가 `cargo metadata`로 확인한다. 어기면 `pnpm check:engine`이 실패한다.
+`ops/check.mjs` checks these with `cargo metadata`. Breaking one makes `pnpm check:engine` fail.
 
-- `error`는 다른 crate를 쓰지 않는다.
-- `core`는 `error`만 쓴다.
-- `venue-*`(거래소와 증권사 연결기)는 서로를 쓰지 않는다. 함께 쓰는 것은 `venue`에 둔다.
-- `script`와 `backtest`는 `venue*`를 쓰지 않는다. 백테스트가 실제 주문 길에 닿지 않게 하려는 것이다.
-- `cli`는 무엇이든 쓴다. 아무도 `cli`를 쓰지 않는다.
+- `error` uses no other crate.
+- `core` uses only `error`.
+- `venue-*` (exchange and broker connectors) do not use each other. Put what they share in `venue`.
+- `script` and `backtest` do not use `venue*`. This keeps backtests away from the real order path.
+- `cli` may use anything. Nothing uses `cli`.
 
-## 코드 규칙
+## Code rules
 
-- 금액과 수량에 부동소수점을 쓰지 않는다(`clippy::float_arithmetic`을 막아 두었다). 지표처럼 부동소수점이 필요한 crate는 그 crate에서만 풀고 이유를 적는다.
-- `unwrap`과 `expect`는 시험에서만 쓴다. 나머지는 오류로 올린다.
-- `unsafe`를 쓰지 않는다.
-- 모르는 응답은 조용히 넘기지 않는다. 어느 연결기의 어느 요청에서 무엇을 받았는지 담은 오류로 올린다.
-- 주석은 한국어로 쓴다.
-- 외부 crate를 더할 때는 라이선스를 확인하고 `THIRD-PARTY.md`에 적는다. 지금은 외부 crate가 없다.
+- Do not use floating point for amounts and quantities (`clippy::float_arithmetic` is denied). A crate that needs floating point, such as indicators, allows it only in that crate and states the reason.
+- Use `unwrap` and `expect` only in tests. Everywhere else, return an error.
+- Do not use `unsafe`.
+- Do not silently ignore an unknown response. Return an error that says which connector and which request received what, with any secrets removed.
+- Write comments in English.
+- Before adding an external crate, check its license and record it in `THIRD-PARTY.md`. There are no external crates now.
 
-## 검사
+## Checks
 
 ```sh
-pnpm check:engine   # 형식, lint, 시험, 층 규칙
+pnpm check:engine   # format, lint, tests, layer rules
 ```
 
-워크트리끼리 `CARGO_TARGET_DIR`을 함께 쓰지 않는다. 다른 워크트리의 산출물이 섞여 거짓으로 실패하거나 통과한다.
+Do not share `CARGO_TARGET_DIR` between worktrees. Artifacts from another worktree get mixed in and cause false failures or passes.
