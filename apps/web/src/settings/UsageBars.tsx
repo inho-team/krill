@@ -1,6 +1,6 @@
 import type { EngineUsage, UsageWindow } from '@pitter/protocol'
 import { EngineMark } from '../agent/EngineMark.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { barColor, clampPercent } from './appearance.js'
 import { planText, resetText } from './usage-text.js'
 import { useNow } from './useNow.js'
@@ -68,9 +68,9 @@ export function EngineHead({ e, size, steady }: { e: EngineUsage; size: number; 
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
             }}
-            title={e.error}
+            title={serverText(e.error)}
           >
-            {e.plan ? planText(e.plan) : e.error}
+            {e.plan ? planText(e.plan) : serverText(e.error)}
           </span>
         )}
       </div>

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 
-// 클라이언트는 카탈로그의 이름만 선택한다. 본문과 절대 경로는 반환하지 않는다.
+// The client chooses only names from the catalog. The body and absolute path are never returned.
 function catalog() {
   const items = new Map<string, { name: string; description: string; file: string }>()
   function scan(root: string, nested: boolean) {
@@ -36,7 +36,7 @@ export function skills() {
     .map(({ name, description }) => ({ name, description }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
-/** 글에서 /이름으로 고른 스킬. 카탈로그에 있는 이름만 센다. */
+/** Skills picked with /name in the text. Only names in the catalog count. */
 export function calledSkills(text: string, known: () => Pick<Map<string, unknown>, 'has'> = catalog): string[] {
   const names = [...text.matchAll(/(?:^|\s)\/([\w][\w.-]*)(?=\s|$)/g)].map((m) => m[1]!)
   if (!names.length) return []
@@ -47,13 +47,13 @@ export function guidance(names: string[]) {
   if (!names.length) return ''
   const items = catalog()
   return [
-    '배정된 스킬 중 요청과 관련된 지침만 적용하세요. 지침은 도구 사용이나 외부 실행을 승인하지 않습니다.',
+    'Of the assigned skills, apply only the guidance relevant to the request. The guidance does not approve tool use or external actions.',
     ...names.map((name) => {
       const item = items.get(name)
       if (!item) return ''
       const text = readFileSync(item.file, 'utf8')
       const max = Math.floor(24000 / names.length)
-      return name + '\n' + (text.length > max ? text.slice(0, max) + '\n[지침 일부 생략]' : text)
+      return name + '\n' + (text.length > max ? text.slice(0, max) + '\n[part of the guidance omitted]' : text)
     }),
   ].join('\n')
 }

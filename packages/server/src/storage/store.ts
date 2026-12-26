@@ -11,16 +11,16 @@ import type { Store } from './types.js'
 
 export type { Store, StoredHost } from './types.js'
 
-/** 이름이 krill일 때의 DB를 새 이름으로 복사한다. 쓰다 만 기록이 있으면 함께 옮겨야 SQLite가 되돌린다. */
+/** Copies the DB from when the name was krill to the new name. If there is an unfinished journal it must move too, so SQLite can roll it back. */
 function adopt(old: string, file: string): void {
   if (existsSync(file) || !existsSync(old)) return
   for (const tail of ['-journal', '-wal']) if (existsSync(old + tail)) copyFileSync(old + tail, file + tail)
-  // 본 파일은 마지막에 이름을 바꿔 놓는다. 도중에 꺼지면 다음에 처음부터 다시 복사한다.
+  // The main file is renamed into place last. If it stops midway, the next run copies everything again from the start.
   copyFileSync(old, `${file}.next`)
   renameSync(`${file}.next`, file)
 }
 
-/** Pitter 고유 상태(SQLite). 파일 0600, 폴더 0700. */
+/** Pitter's own state (SQLite). File 0600, folder 0700. */
 export function openStore(dataDir: string): Store {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })
   chmodSync(dataDir, 0o700)

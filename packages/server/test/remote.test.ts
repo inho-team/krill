@@ -19,7 +19,7 @@ test('code is single use', () => {
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/)
   const first = remote.claim(code, 'iPhone')
   expect(first.token).toHaveLength(43)
-  expect(() => remote.claim(code, 'iPad')).toThrow(/코드/)
+  expect(() => remote.claim(code, 'iPad')).toThrow(/code/i)
 })
 
 test('code expires after 5 minutes', () => {
@@ -27,14 +27,14 @@ test('code expires after 5 minutes', () => {
   const { code, expiresAt } = remote.createCode()
   expect(expiresAt).toBe(Date.now() + 5 * 60_000)
   vi.advanceTimersByTime(5 * 60_000 + 1)
-  expect(() => remote.claim(code, 'iPhone')).toThrow(/코드/)
+  expect(() => remote.claim(code, 'iPhone')).toThrow(/code/i)
 })
 
 test('code dies after 5 wrong tries', () => {
   const { remote } = make()
   const { code } = remote.createCode()
   for (let i = 0; i < 5; i++) expect(() => remote.claim('ZZZZZZZZ', 'x')).toThrow()
-  expect(() => remote.claim(code, 'iPhone')).toThrow(/코드/)
+  expect(() => remote.claim(code, 'iPhone')).toThrow(/code/i)
 })
 
 test('claim stores only hash and verify finds device', () => {

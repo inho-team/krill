@@ -17,8 +17,8 @@ import { tempStore } from './temp-store.js'
 const folder = (body = 'console.log(1)', over: Record<string, unknown> = {}): ToolFiles => ({
   'tool.json': JSON.stringify({
     name: 'pr-summary',
-    description: 'PR 본문 초안을 만든다.',
-    usage: 'pr-summary [--base 브랜치]',
+    description: 'Drafts the body of a PR.',
+    usage: 'pr-summary [--base branch]',
     run: ['node', 'main.mjs'],
     ...over,
   }),
@@ -26,7 +26,7 @@ const folder = (body = 'console.log(1)', over: Record<string, unknown> = {}): To
 })
 const rig = () => {
   const store = tempStore()
-  const names: Record<string, string> = { m1: '서하', m2: '도윤', m3: '지우' }
+  const names: Record<string, string> = { m1: 'Seoha', m2: 'Doyun', m3: 'Jiwoo' }
   return {
     store,
     tools: new BotTools(
@@ -42,11 +42,11 @@ const approve = (tools: BotTools, n: number) => {
   tools.act({ kind: 'approve', id: t.id, n, hash: t.versions.find((v) => v.n === n)!.hash })
 }
 
-test('올린 판은 승인 전에 실행되지 않고, 본 내용의 해시로만 승인된다', () => {
+test('an uploaded version does not run before approval, and is approved only by the hash of what was seen', () => {
   const { tools } = rig()
   const saved = tools.save('m1', folder())
   expect(saved).toMatchObject({ n: 1, same: false, tool: { state: 'pending', runnable: false, approved: null } })
-  expect(() => tools.runnable('m1', 'pr-summary')).toThrow(/아직 승인된 판이 없다/)
+  expect(() => tools.runnable('m1', 'pr-summary')).toThrow(/no approved version yet/)
   const t = only(tools)
   expect(() => tools.act({ kind: 'approve', id: t.id, n: 1, hash: 'a'.repeat(64) })).toThrow(ToolActionRefused)
   expect(only(tools).approved).toBeNull()
@@ -57,7 +57,7 @@ test('올린 판은 승인 전에 실행되지 않고, 본 내용의 해시로�
   expect(tools.show('m1', 'pr-summary')).toMatchObject({ state: 'approved', runnable: true, approved: 1 })
 })
 
-test('고친 판이 대기 중이면 앞의 승인 판이 실행되고, 대기 판은 하나만 둔다', () => {
+test('while a changed version waits, the earlier approved one runs, and only one waiting version is kept', () => {
   const { tools } = rig()
   tools.save('m1', folder())
   approve(tools, 1)
@@ -66,39 +66,39 @@ test('고친 판이 대기 중이면 앞의 승인 판이 실행되고, 대기 �
   expect(tools.save('m1', folder('console.log(2)'))).toMatchObject({ n: 2, same: false, tool: { pending: 2 } })
   expect(tools.runnable('m1', 'pr-summary').n).toBe(1)
   expect(tools.source('m1', 'pr-summary').n).toBe(2)
-  // 다시 올리면 앞의 대기 판을 덮는다. 번호는 다시 쓰지 않는다.
+  // Uploading again replaces the waiting version. Numbers are not reused.
   expect(tools.save('m1', folder('console.log(3)')).n).toBe(3)
   expect(only(tools).versions.map((v) => [v.n, v.state])).toEqual([
     [1, 'approved'],
     [3, 'pending'],
   ])
   expect(tools.filesOf(only(tools).id, 2)).toBeUndefined()
-  // 그 사이 바뀐 판은 옛 번호로 승인하지 못한다.
+  // A version that changed in the meantime cannot be approved by its old number.
   expect(() => tools.act({ kind: 'approve', id: only(tools).id, n: 2, hash: toolHash(folder()) })).toThrow(
     ToolActionRefused,
   )
   approve(tools, 3)
   expect(tools.runnable('m1', 'pr-summary')).toMatchObject({ n: 3, files: folder('console.log(3)') })
-  // 승인된 내용으로 되돌려 올리면 대기 판을 거둔다.
+  // Uploading the approved content again withdraws the waiting version.
   tools.save('m1', folder('console.log(4)'))
   expect(tools.save('m1', folder('console.log(3)'))).toMatchObject({ same: true, n: 3 })
   expect(only(tools).pending).toBeNull()
 })
 
-test('거절, 끄기, 지우기', () => {
+test('reject, turn off and delete', () => {
   const { tools, store } = rig()
   tools.save('m1', folder())
-  tools.act({ kind: 'reject', id: only(tools).id, n: 1, reason: '네트워크 호출을 빼 주세요' })
-  expect(tools.show('m1', 'pr-summary')).toMatchObject({ state: 'rejected', reason: '네트워크 호출을 빼 주세요' })
-  expect(() => tools.runnable('m1', 'pr-summary')).toThrow(/거절했다\(네트워크 호출을 빼 주세요\)/)
+  tools.act({ kind: 'reject', id: only(tools).id, n: 1, reason: 'Please remove the network call' })
+  expect(tools.show('m1', 'pr-summary')).toMatchObject({ state: 'rejected', reason: 'Please remove the network call' })
+  expect(() => tools.runnable('m1', 'pr-summary')).toThrow(/refused it \(Please remove the network call\)/)
   tools.save('m1', folder('console.log(2)'))
   approve(tools, 2)
   tools.act({ kind: 'off', id: only(tools).id, off: true })
-  expect(() => tools.runnable('m1', 'pr-summary')).toThrow(/꺼 둔 도구/)
+  expect(() => tools.runnable('m1', 'pr-summary')).toThrow(/turned this tool off/)
   expect(tools.show('m1', 'pr-summary')).toMatchObject({ state: 'off', runnable: false })
   tools.act({ kind: 'off', id: only(tools).id, off: false })
   expect(tools.runnable('m1', 'pr-summary').n).toBe(2)
-  // 다시 열어도 같다.
+  // The same after reopening.
   const again = new BotTools(store)
   expect(again.runnable('m1', 'pr-summary').files).toEqual(folder('console.log(2)'))
   again.act({ kind: 'delete', id: only(again).id })
@@ -108,18 +108,18 @@ test('거절, 끄기, 지우기', () => {
   expect(() => again.act({ kind: 'delete', id: 'x' })).toThrow(ToolActionRefused)
 })
 
-test('다른 봇의 도구는 보이지 않고, 같은 이름을 따로 가진다', () => {
+test('tools of another bot are not visible, and each bot can have its own tool of the same name', () => {
   const { tools } = rig()
   tools.save('m1', folder())
   expect(tools.list('m2')).toEqual([])
   expect(() => tools.show('m2', 'pr-summary')).toThrow(LookupError)
-  expect(() => tools.runnable('m2', 'pr-summary')).toThrow(/쓸 수 있는 도구에 없다/)
-  expect(() => tools.show('m1', '../x')).toThrow(/도구 이름이 아니다/)
+  expect(() => tools.runnable('m2', 'pr-summary')).toThrow(/not among the tools you can use/)
+  expect(() => tools.show('m1', '../x')).toThrow(/not a tool name/i)
   tools.save('m2', folder('other'))
   expect(tools.snapshot().tools.map((t) => t.ownerId)).toEqual(['m1', 'm2'])
 })
 
-test('받을 수 없는 폴더는 이유와 함께 거절한다', () => {
+test('rejects an unacceptable folder with the reason', () => {
   const { tools } = rig()
   const bad: [ToolFiles, RegExp][] = [
     [{ 'main.mjs': '' }, /tool\.json이 없다/],
@@ -142,7 +142,7 @@ test('받을 수 없는 폴더는 이유와 함께 거절한다', () => {
   expect(tools.snapshot().tools).toEqual([])
 })
 
-test('지난 판은 정해진 수만 남기고 실행되는 판은 지우지 않는다', () => {
+test('keeps only a fixed number of past versions and never deletes the one that runs', () => {
   const { tools, store } = rig()
   tools.save('m1', folder('v1'))
   approve(tools, 1)
@@ -157,24 +157,24 @@ test('지난 판은 정해진 수만 남기고 실행되는 판은 지우지 않
   expect(tools.runnable('m1', 'pr-summary').files).toEqual(folder('v1'))
 })
 
-test('안내에는 승인된 도구만 적고 승인하는 법은 적지 않는다', () => {
+test('the guide lists only approved tools and does not say how to approve', () => {
   const { tools } = rig()
   expect(tools.guide('m1')).toContain('pitter skills get pitter-tools')
   expect(tools.guide('m1')).not.toContain('pr-summary')
   tools.save('m1', folder())
   expect(tools.guide('m1')).not.toContain('pr-summary')
   approve(tools, 1)
-  expect(tools.guide('m1')).toContain('- pr-summary: PR 본문 초안을 만든다. (사용법: pr-summary [--base 브랜치])')
+  expect(tools.guide('m1')).toContain('- pr-summary: Drafts the body of a PR. (usage: pr-summary [--base branch])')
   expect(tools.guide('m2')).not.toContain('pr-summary')
-  expect(tools.guide('m1')).toContain('승인은 사용자만')
+  expect(tools.guide('m1')).toContain('Only the user approves tools')
 })
 
-test('팀원을 지우면 도구는 소유자 없이 남는다', () => {
+test('deleting a member leaves the tools without an owner', () => {
   const store = tempStore()
   const teams = new TeamsService(store)
   const tools = new BotTools(store)
   teams.on('memberDeleted', (id: string) => tools.dropOwner(id))
-  const id = teams.createMember({ name: '팀원', engine: 'codex' }).members[0]!.id
+  const id = teams.createMember({ name: 'Member', engine: 'codex' }).members[0]!.id
   tools.save(id, folder())
   teams.deleteMember(id)
   expect(only(tools).ownerId).toBeNull()
@@ -182,44 +182,44 @@ test('팀원을 지우면 도구는 소유자 없이 남는다', () => {
   expect(tools.list(id)).toEqual([])
 })
 
-test('배정받은 봇은 실행만 하고, 고치기와 대기 판은 만든 봇의 것이다', () => {
+test('an assigned bot can only run the tool; changes and waiting versions belong to the bot that made it', () => {
   const { tools } = rig()
   tools.save('m1', folder())
   const id = only(tools).id
-  expect(() => tools.act({ kind: 'share', id, memberId: 'm1', on: true })).toThrow(/배정할 팀원/)
-  expect(() => tools.act({ kind: 'share', id, memberId: 'nobody', on: true })).toThrow(/배정할 팀원/)
+  expect(() => tools.act({ kind: 'share', id, memberId: 'm1', on: true })).toThrow(/members to assign/)
+  expect(() => tools.act({ kind: 'share', id, memberId: 'nobody', on: true })).toThrow(/members to assign/)
   tools.act({ kind: 'share', id, memberId: 'm2', on: true })
   tools.act({ kind: 'share', id, memberId: 'm2', on: true })
   expect(only(tools).sharedWith).toEqual(['m2'])
-  // 승인 전에는 배정받아도 실행되지 않는다.
-  expect(() => tools.runnable('m2', 'pr-summary')).toThrow(/만든 봇의 도구를 사용자가/)
+  // Before approval it does not run even when assigned.
+  expect(() => tools.runnable('m2', 'pr-summary')).toThrow(/under the bot that made it/)
   approve(tools, 1)
   tools.save('m1', folder('console.log(2)'))
   expect(tools.list('m2')).toEqual([
-    expect.objectContaining({ ref: 'pr-summary', owner: '서하', runnable: true, approved: 1, pending: null }),
+    expect.objectContaining({ ref: 'pr-summary', owner: 'Seoha', runnable: true, approved: 1, pending: null }),
   ])
   expect(tools.runnable('m2', 'pr-summary')).toMatchObject({ n: 1, files: folder() })
-  expect(() => tools.source('m2', 'pr-summary')).toThrow(/만든 봇만 받아서 고친다/)
-  expect(tools.guide('m2')).toContain('- pr-summary [서하이 만듦]: PR 본문 초안을 만든다.')
+  expect(() => tools.source('m2', 'pr-summary')).toThrow(/Only the bot that made it can fetch and change it/)
+  expect(tools.guide('m2')).toContain('- pr-summary [made by Seoha]: Drafts the body of a PR.')
   expect(tools.list('m3')).toEqual([])
-  expect(() => tools.runnable('m3', 'pr-summary')).toThrow(/쓸 수 있는 도구에 없다/)
-  // 같은 이름으로 올리면 배정받은 도구를 고치지 않고 자기 도구가 생긴다.
+  expect(() => tools.runnable('m3', 'pr-summary')).toThrow(/not among the tools you can use/)
+  // Uploading under the same name creates its own tool instead of changing the assigned one.
   tools.save('m2', folder('mine'))
   expect(tools.snapshot().tools.map((t) => [t.ownerId, t.versions.length])).toEqual([
     ['m1', 2],
     ['m2', 1],
   ])
-  // 이름만 쓰면 내 도구가 먼저다. 배정받은 것은 ID로 가린다.
-  expect(() => tools.runnable('m2', 'pr-summary')).toThrow(/아직 승인된 판이 없다\. 사용자가/)
+  // The bare name means my own tool first. An assigned one is told apart by ID.
+  expect(() => tools.runnable('m2', 'pr-summary')).toThrow(/no approved version yet\. The user/)
   const ref = `pr-summary@${id.slice(0, 8)}`
   expect(tools.list('m2').map((t) => t.ref)).toEqual(['pr-summary', ref])
   expect(tools.runnable('m2', ref).files).toEqual(folder())
-  expect(() => tools.runnable('m2', 'pr-summary@00000000')).toThrow(/쓸 수 있는 도구에 없다/)
+  expect(() => tools.runnable('m2', 'pr-summary@00000000')).toThrow(/not among the tools you can use/)
   tools.act({ kind: 'share', id, memberId: 'm2', on: false })
-  expect(() => tools.runnable('m2', ref)).toThrow(/쓸 수 있는 도구에 없다/)
+  expect(() => tools.runnable('m2', ref)).toThrow(/not among the tools you can use/)
 })
 
-test('같은 이름을 둘 배정받으면 고르게 한다', () => {
+test('asks to choose when two tools of the same name are assigned', () => {
   const { tools } = rig()
   tools.save('m1', folder('a'))
   tools.save('m2', folder('b'))
@@ -228,12 +228,12 @@ test('같은 이름을 둘 배정받으면 고르게 한다', () => {
     tools.act({ kind: 'approve', id: t.id, n: 1, hash: t.versions[0]!.hash })
     tools.act({ kind: 'share', id: t.id, memberId: 'm3', on: true })
   }
-  expect(() => tools.runnable('m3', 'pr-summary')).toThrow(/같은 이름의 도구를 여럿 배정받았다/)
+  expect(() => tools.runnable('m3', 'pr-summary')).toThrow(/several tools with the same name are assigned/)
   expect(tools.runnable('m3', `pr-summary@${b!.id.slice(0, 8)}`).files).toEqual(folder('b'))
-  expect(tools.guide('m3')).toContain(`- pr-summary@${a!.id.slice(0, 8)} [서하이 만듦]`)
+  expect(tools.guide('m3')).toContain(`- pr-summary@${a!.id.slice(0, 8)} [made by Seoha]`)
 })
 
-test('전에 승인한 판으로만 되돌린다', () => {
+test('restores only to a version approved before', () => {
   const { tools } = rig()
   tools.save('m1', folder('v1'))
   approve(tools, 1)
@@ -243,37 +243,40 @@ test('전에 승인한 판으로만 되돌린다', () => {
   tools.act({ kind: 'reject', id: only(tools).id, n: 3 })
   tools.save('m1', folder('v4'))
   const id = only(tools).id
-  for (const n of [2, 3, 4, 9]) expect(() => tools.act({ kind: 'restore', id, n }), String(n)).toThrow(/되돌릴 수 없는/)
+  for (const n of [2, 3, 4, 9])
+    expect(() => tools.act({ kind: 'restore', id, n }), String(n)).toThrow(/cannot be restored/)
   tools.act({ kind: 'restore', id, n: 1 })
   expect(only(tools)).toMatchObject({ approved: 1, pending: 4 })
   expect(tools.runnable('m1', 'pr-summary').files).toEqual(folder('v1'))
-  // 되돌린 뒤 같은 내용을 올리면 대기 판을 거둔다.
+  // Uploading the same content after restoring withdraws the waiting version.
   expect(tools.save('m1', folder('v1'))).toMatchObject({ same: true, n: 1 })
 })
 
-test('팀원을 지우면 배정을 거두고, 주인 없는 도구는 다른 봇에게 넘긴다', () => {
+test('deleting a member removes its assignments, and a tool without an owner can be handed to another bot', () => {
   const store = tempStore()
   const teams = new TeamsService(store)
   const tools = new BotTools(store, Date.now, (id) => teams.snapshot().members.find((m) => m.id === id)?.name)
   teams.on('memberDeleted', (id: string) => tools.dropOwner(id))
-  // 비서가 늘 목록 끝에 있다.
-  const [a, b, c] = ['가', '나', '다'].map((name) => teams.createMember({ name, engine: 'codex' }).members.at(-2)!.id)
+  // The assistant is always at the end of the list.
+  const [a, b, c] = ['Ana', 'Ben', 'Cho'].map(
+    (name) => teams.createMember({ name, engine: 'codex' }).members.at(-2)!.id,
+  )
   tools.save(a!, folder())
   tools.save(c!, folder('other'))
   const [mine, theirs] = tools.snapshot().tools
   tools.act({ kind: 'approve', id: mine!.id, n: 1, hash: mine!.versions[0]!.hash })
   tools.act({ kind: 'share', id: mine!.id, memberId: b!, on: true })
   tools.act({ kind: 'share', id: theirs!.id, memberId: a!, on: true })
-  expect(() => tools.act({ kind: 'transfer', id: mine!.id, ownerId: b! })).toThrow(/주인이 있는/)
+  expect(() => tools.act({ kind: 'transfer', id: mine!.id, ownerId: b! })).toThrow(/has an owner/)
   teams.deleteMember(a!)
   const [orphan, kept] = tools.snapshot().tools
   expect(orphan).toMatchObject({ ownerId: null, sharedWith: [b] })
   expect(kept!.sharedWith).toEqual([])
-  // 배정받은 봇은 계속 쓴다.
+  // The assigned bot keeps using it.
   expect(tools.runnable(b!, 'pr-summary').n).toBe(1)
   expect(tools.list(b!)[0]).toMatchObject({ owner: '' })
-  expect(() => tools.act({ kind: 'transfer', id: orphan!.id, ownerId: c! })).toThrow(/같은 이름의 도구/)
-  expect(() => tools.act({ kind: 'transfer', id: orphan!.id, ownerId: a! })).toThrow(/넘겨받을 팀원/)
+  expect(() => tools.act({ kind: 'transfer', id: orphan!.id, ownerId: c! })).toThrow(/tool with the same name/)
+  expect(() => tools.act({ kind: 'transfer', id: orphan!.id, ownerId: a! })).toThrow(/member who will take it over/)
   tools.act({ kind: 'transfer', id: orphan!.id, ownerId: b! })
   expect(new BotTools(store).snapshot().tools.find((t) => t.id === orphan!.id)).toMatchObject({
     ownerId: b,
@@ -304,7 +307,7 @@ function cliApp(tools: BotTools, caller: CliCaller) {
   return ask
 }
 
-test('명령 경로는 이 컴퓨터의 봇 세션만 받고, 승인하는 길이 없다', async () => {
+test('the command route accepts only bot sessions on this computer and has no way to approve', async () => {
   const { tools } = rig()
   const local = { hostId: 'h1', local: true, everywhere: true }
   const ask = cliApp(tools, local)
@@ -321,15 +324,15 @@ test('명령 경로는 이 컴퓨터의 봇 세션만 받고, 승인하는 길�
     expect((await ask('POST', path, { me: 's-bot' })).status).toBe(404)
   approve(tools, 1)
   expect((await ask('GET', '/tools/pr-summary/run?me=s-bot')).body).toMatchObject({ n: 1, hash: toolHash(folder()) })
-  // 다른 기기에서 온 명령은 아직 받지 않는다.
+  // Commands from another device are not accepted yet.
   const far = cliApp(tools, { hostId: 'h1', local: false, everywhere: true })
   expect((await far('GET', '/tools?me=s-bot')).status).toBe(403)
 })
 
-test('화면 경로: 파일을 읽고 승인한다. 폰에서는 관리 잠금을 풀어야 바꾼다', async () => {
+test('screen route: reads files and approves; a phone has to open the admin lock to change anything', async () => {
   const { tools } = rig()
   tools.save('m1', folder())
-  // 폰은 관리 잠금을 풀었을 때만 바꾼다.
+  // A phone can change things only with the admin lock open.
   let unlocked = false
   const make = (phone: boolean) => {
     const app = new Hono()
@@ -361,7 +364,7 @@ test('화면 경로: 파일을 읽고 승인한다. 폰에서는 관리 잠금�
   expect((await mac('POST', '/api/v1/bot-tools', action)).status).toBe(400)
 })
 
-test('서버 전체: 채널이 연 봇 세션이 도구를 올리고, 화면에서 승인한 뒤 실행할 판을 받는다', async () => {
+test('whole server: a bot session opened by a channel uploads a tool, and gets the version to run after approval on the screen', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'pitter-tools-'))
   const orca = fakeOrca()
   const server = await startPitterServer({
@@ -389,14 +392,14 @@ test('서버 전체: 채널이 연 봇 세션이 도구를 올리고, 화면에�
   const ui = (method: string, path: string, body?: unknown) => ask(TOKEN, method, path, body)
   const cli = (method: string, path: string, body?: unknown) => ask(conn.token, method, `/cli/v1${path}`, body)
   const hostId = (await ui('POST', '/api/v1/hosts/local', { name: 'mac' })).body.id as string
-  const added = await ui('POST', '/api/v1/members', { name: '서하', engine: 'claude' })
+  const added = await ui('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude' })
   const memberId = (added.body.members as { id: string }[])[0]!.id
-  // 워크트리를 붙인 개인 대화가 봇의 세션을 연다.
+  // A direct message with a worktree attached opens the bot's session.
   const posted = await ui('POST', '/api/v1/channels', {
     kind: 'post',
     id: randomUUID(),
     roomId: `dm:${memberId}`,
-    text: '도구를 만들어 줘',
+    text: 'Make a tool',
     dmRef: { hostId, worktreeId: 'r1::/p/krill' },
   })
   expect(posted.status).toBe(200)
@@ -408,7 +411,7 @@ test('서버 전체: 채널이 연 봇 세션이 도구를 올리고, 화면에�
   expect((await cli('POST', '/tools', { me: 'someone-else', files: folder() })).status).toBe(403)
   expect((await cli('POST', '/tools', { me, files: folder() })).body).toMatchObject({ n: 1, same: false })
   expect((await cli('GET', `/tools/pr-summary/run?me=${me}`)).status).toBe(403)
-  // 명령 토큰으로는 승인 경로에 닿지 못한다.
+  // The command token cannot reach the approval route.
   const snap = (await ui('GET', '/api/v1/bot-tools')).body as BotToolsSnapshot
   const action = { kind: 'approve', id: snap.tools[0]!.id, n: 1, hash: snap.tools[0]!.versions[0]!.hash }
   expect((await ask(conn.token, 'POST', '/api/v1/bot-tools', action)).status).toBe(401)

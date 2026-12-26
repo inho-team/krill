@@ -1,3 +1,4 @@
+import { serverText } from '../i18n/server-text'
 import {
   daemonFailureIn,
   type AgentAnswer,
@@ -44,7 +45,7 @@ export class LiveError extends Error {
     /** Set when the Pitter daemon could not do the request. */
     readonly daemon?: DaemonFailure,
   ) {
-    super(message)
+    super(serverText(message))
   }
 }
 

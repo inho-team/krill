@@ -6,8 +6,8 @@ import type { BrowserSnapshot } from '@pitter/protocol'
 import type { BrowserService } from './browser.js'
 
 /**
- * 폰에서 페이지에 올린 파일. 페이지는 나중에(보내기를 누를 때) 읽으므로 그 페이지가 닫힐 때까지 둔다.
- * 앱이 꺼지며 남은 것은 다음에 켤 때 지운다.
+ * Files uploaded to a page from a phone. The page reads them later (when submit is pressed), so they are kept until the page closes.
+ * Files left when the app quits are deleted at the next start.
  */
 export class BrowserUploads {
   private readonly pages = new Map<string, string[]>()
@@ -15,7 +15,7 @@ export class BrowserUploads {
   constructor(
     browser: BrowserService,
     private readonly dir: string,
-    /** 맡아 둔 파일을 꺼낸다. 이름은 이미 안전하게 다듬은 것이다. */
+    /** Takes out a held file. The name has already been made safe. */
     private readonly take: (ids: string[]) => { name: string; bytes: Uint8Array }[],
   ) {
     rmSync(dir, { recursive: true, force: true })
@@ -30,7 +30,7 @@ export class BrowserUploads {
     })
   }
 
-  /** 파일을 이 컴퓨터에 두고 경로를 준다. 이름이 같은 파일도 섞이지 않게 하나씩 따로 둔다. */
+  /** Places a file on this computer and gives its path. Each is kept separately so that files with the same name do not mix. */
   async put(pageId: string, ids: string[]): Promise<string[]> {
     const files = this.take(ids)
     const at = join(this.dir, randomUUID())

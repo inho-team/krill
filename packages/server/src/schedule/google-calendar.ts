@@ -111,7 +111,7 @@ export class GoogleCalendar implements CalendarService {
     return response
   }
   async list(month: string) {
-    // 이전 달과 다음 달이 보이는 6주 달력 전체를 포함한다.
+    // Covers the whole 6-week calendar, where the previous and next months are visible.
     const start = new Date(month + '-01T00:00:00')
     const end = new Date(start)
     start.setDate(start.getDate() - 7)
@@ -147,7 +147,7 @@ export class GoogleCalendar implements CalendarService {
     else {
       const payload = body(change.event)
       const old = parse(original)
-      // 제목이나 메모만 수정하면 원래 시간대와 시각을 그대로 유지한다.
+      // Editing only the title or notes keeps the original time zone and time as they are.
       if (!!old.time !== !!change.event.time) {
         const clear = old.time ? { dateTime: null, timeZone: null } : { date: null }
         Object.assign(payload.start, clear)

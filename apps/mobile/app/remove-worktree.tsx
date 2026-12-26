@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { RequestFailed, worktrees } from '../src/connection/api'
 import { useConnection } from '../src/connection/provider'
-import { t } from '../src/i18n'
+import { t, serverText } from '../src/i18n'
 import { losses, removableHere, type Loss } from '../src/state/worktrees'
 import { Mark } from '../src/ui/field'
 import { Button, Card, Note, Screen, Waiting } from '../src/ui/parts'
@@ -91,7 +91,7 @@ export default function RemoveWorktree() {
           )}
           {!!done.warning && (
             <Text kind="support" color="need">
-              {done.warning}
+              {serverText(done.warning)}
             </Text>
           )}
           <Button kind="primary" label={t('common.close')} onPress={() => router.dismissAll()} />

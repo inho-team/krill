@@ -6,15 +6,15 @@ import { connect } from 'node:http2'
 import { join } from 'node:path'
 import * as z from 'zod'
 
-/** 폰 앱의 식별자. APNs가 어느 앱의 알림인지 이것으로 가른다. */
+/** The phone app's identifier. APNs uses it to tell which app a notification is for. */
 const TOPIC = 'dev.pitter.mobile'
 const APNS = { production: 'https://api.push.apple.com', sandbox: 'https://api.sandbox.push.apple.com' } as const
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
-/** Apple은 토큰을 20분보다 자주 새로 만들거나 1시간 넘게 쓰면 거절한다. */
+/** Apple refuses tokens renewed more often than every 20 minutes or used for more than an hour. */
 const JWT_MS = 40 * 60_000
 
 export type AppSub = AppPushInput & { deviceId: string; createdAt: number }
-/** 보낸 결과. gone이면 그 폰이 더는 받지 않으므로 등록을 지운다. */
+/** The result of sending. gone means that phone no longer receives, so its registration is deleted. */
 export type Sent = { kind: 'ok' } | { kind: 'gone' } | { kind: 'failed'; why: string }
 
 type AppleKey = { keyId: string; teamId: string; key: KeyObject }
@@ -34,22 +34,22 @@ export type Post = (
 
 export type NativePushOptions = {
   /**
-   * 사용자가 발급한 키를 두는 폴더.
-   * AuthKey_<키 ID>.p8(Apple에서 받은 이름 그대로), apple-team.txt(팀 ID), firebase.json(서비스 계정 키).
+   * Folder for the keys issued by the user.
+   * AuthKey_<key ID>.p8 (the name as received from Apple), apple-team.txt (team ID), firebase.json (service account key).
    */
   keyDir: string
-  /** APNs(HTTP/2). 시험에서 바꾼다. */
+  /** APNs (HTTP/2). Replaced in tests. */
   apns?: Post
   fetch?: typeof globalThis.fetch
   now(): number
 }
 
-/** 폴더의 키를 읽는다. 없으면 undefined, 있는데 못 쓰면 오류다. 키 내용은 오류에 담지 않는다. */
+/** Reads the keys in the folder. undefined if missing, an error if present but unusable. Key contents are left out of errors. */
 export function readAppleKey(dir: string): AppleKey | undefined {
   const name = list(dir).find((f) => /^AuthKey_[A-Z0-9]{10}\.p8$/.test(f))
   if (!name) return undefined
   const teamId = read(join(dir, 'apple-team.txt'))?.trim() ?? ''
-  if (!/^[A-Z0-9]{10}$/.test(teamId)) throw new Error('apple-team.txt에 10자리 팀 ID가 없다')
+  if (!/^[A-Z0-9]{10}$/.test(teamId)) throw new Error('apple-team.txt has no 10-character team ID')
   return { keyId: name.slice(8, 18), teamId, key: privateKey(read(join(dir, name)) ?? '', name) }
 }
 
@@ -63,7 +63,7 @@ export function readFirebaseKey(dir: string): FirebaseKey | undefined {
     json = undefined
   }
   const v = ServiceAccount.safeParse(json)
-  if (!v.success) throw new Error('firebase.json이 서비스 계정 키가 아니다')
+  if (!v.success) throw new Error('firebase.json is not a service account key')
   return {
     project: v.data.project_id,
     email: v.data.client_email,
@@ -91,18 +91,18 @@ function privateKey(pem: string, name: string): KeyObject {
   try {
     return createPrivateKey(pem)
   } catch {
-    throw new Error(`${name}의 키를 읽지 못했다`)
+    throw new Error(`could not read the ${name} key`)
   }
 }
 
 const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
 function jwt(header: object, claims: object, key: KeyObject): string {
   const text = `${b64(header)}.${b64(claims)}`
-  // ES256은 r과 s를 이어 붙인 서명을 쓴다. RSA는 이 설정을 쓰지 않는다.
+  // ES256 uses a signature with r and s joined. RSA ignores this setting.
   return `${text}.${sign('sha256', Buffer.from(text), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`
 }
 
-/** 알림을 눌렀을 때 앱이 열 곳. FCM이 글자만 받으므로 모두 글자다. id는 이 컴퓨터 안에서만 뜻이 있다. */
+/** Where the app opens when a notification is pressed. FCM takes only strings, so all are strings. The id has meaning only on this computer. */
 export function alertData(a: Alert): Record<string, string> {
   const session = a.session ?? a.chat
   return {
@@ -114,10 +114,10 @@ export function alertData(a: Alert): Record<string, string> {
 }
 
 const isUrgent = (a: Alert) => a.kind === 'needsYou' || a.kind === 'inbox' || a.kind === 'test'
-/** 같은 일의 알림은 하나로 겹친다. tag에는 세션 id가 들어 있고 APNs는 64바이트까지만 받아 줄여 쓴다. */
+/** Notifications about the same thing collapse into one. tag contains the session id, and APNs takes only up to 64 bytes, so it is shortened. */
 const collapse = (a: Alert) => createHash('sha256').update(a.tag).digest('base64url')
 
-/** 폰 앱에 Apple과 Google을 거쳐 알린다. 두 회사가 내용을 볼 수 있으므로 종류와 Bot 이름만 보낸다. */
+/** Notifies the phone app through Apple and Google. Both companies can see the content, so only the kind and the bot's name are sent. */
 export class NativePush {
   private apple: { id: string; token: string; at: number } | undefined
   private google: { id: string; token: string; until: number } | undefined
@@ -129,7 +129,7 @@ export class NativePush {
     this.fetch = o.fetch ?? globalThis.fetch
   }
 
-  /** 이 컴퓨터가 그 종류의 폰에 보낼 수 있는지. */
+  /** Whether this computer can send to that kind of phone. */
   ready(platform: AppPushInput['platform']): boolean {
     try {
       return !!(platform === 'ios' ? readAppleKey(this.o.keyDir) : readFirebaseKey(this.o.keyDir))
@@ -148,7 +148,7 @@ export class NativePush {
 
   private async toApple(s: AppSub, a: Alert, timeoutMs: number): Promise<Sent> {
     const k = readAppleKey(this.o.keyDir)
-    if (!k) return { kind: 'failed', why: 'APNs 키가 없다' }
+    if (!k) return { kind: 'failed', why: 'there is no APNs key' }
     const headers = {
       authorization: `bearer ${this.appleToken(k)}`,
       'apns-topic': TOPIC,
@@ -159,10 +159,10 @@ export class NativePush {
     }
     const body = JSON.stringify({
       aps: { alert: appAlertText(s.lang, a), sound: 'default', 'thread-id': a.kind },
-      // expo-notifications는 body 아래의 것을 앱에 넘긴다.
+      // expo-notifications passes what is under body to the app.
       body: alertData(a),
     })
-    // 개발용으로 설치한 앱의 토큰은 시험용 서버에서만 통한다. 어느 쪽인지 앱이 믿을 만하게 알지 못해 차례로 보낸다.
+    // A token from a development install works only on the test server. The app cannot reliably tell which it is, so try them in turn.
     for (const host of [APNS.production, APNS.sandbox]) {
       const r = await this.apns(`${host}/3/device/${s.token}`, headers, body, timeoutMs)
       if (r.status === 200) return { kind: 'ok' }
@@ -188,7 +188,7 @@ export class NativePush {
 
   private async toGoogle(s: AppSub, a: Alert, timeoutMs: number): Promise<Sent> {
     const k = readFirebaseKey(this.o.keyDir)
-    if (!k) return { kind: 'failed', why: 'Firebase 키가 없다' }
+    if (!k) return { kind: 'failed', why: 'there is no Firebase key' }
     const token = await this.googleToken(k, timeoutMs)
     const r = await this.fetch(`https://fcm.googleapis.com/v1/projects/${k.project}/messages:send`, {
       method: 'POST',
@@ -211,7 +211,7 @@ export class NativePush {
     if (r.ok) return { kind: 'ok' }
     const text = await r.text()
     if (text.includes('UNREGISTERED')) return { kind: 'gone' }
-    // 접근 토큰이 거절되면 다음에 새로 받는다.
+    // If the access token is refused, get a new one next time.
     if (r.status === 401) this.google = undefined
     return { kind: 'failed', why: `FCM HTTP ${r.status}` }
   }
@@ -234,9 +234,9 @@ export class NativePush {
       signal: AbortSignal.timeout(timeoutMs),
       redirect: 'error',
     })
-    if (!r.ok) throw new Error(`Google 인증 HTTP ${r.status}`)
+    if (!r.ok) throw new Error(`Google authentication HTTP ${r.status}`)
     const v = z.object({ access_token: z.string().min(1), expires_in: z.number() }).safeParse(await r.json())
-    if (!v.success) throw new Error('Google 인증 답이 예상과 다르다')
+    if (!v.success) throw new Error('unexpected Google authentication response')
     this.google = { id, token: v.data.access_token, until: now + (v.data.expires_in - 300) * 1000 }
     return this.google.token
   }
@@ -251,12 +251,12 @@ function reasonOf(body: string): string {
   }
 }
 
-/** APNs는 HTTP/2만 받는다. Node의 fetch는 HTTP/1.1이라 따로 보낸다. */
+/** APNs accepts only HTTP/2. Node's fetch is HTTP/1.1, so send it separately. */
 export const postHttp2: Post = (url, headers, body, timeoutMs) =>
   new Promise((resolve, reject) => {
     const { origin, pathname } = new URL(url)
     const session = connect(origin)
-    const timer = setTimeout(() => session.destroy(new Error('APNs 시간 초과')), timeoutMs)
+    const timer = setTimeout(() => session.destroy(new Error('APNs timed out')), timeoutMs)
     const fail = (e: Error) => {
       clearTimeout(timer)
       session.destroy()
@@ -274,7 +274,7 @@ export const postHttp2: Post = (url, headers, body, timeoutMs) =>
       clearTimeout(timer)
       session.close()
       if (status) resolve({ status, body: text })
-      else reject(new Error('APNs가 답하지 않았다'))
+      else reject(new Error('APNs did not answer'))
     })
     req.end(body)
   })

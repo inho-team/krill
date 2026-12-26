@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { ComputerLinks } from '../src/computer/computer-links.js'
 import { rig } from './cli-fixture.js'
 
-/** 기기마다 공개키가 다르고, 조작 코드는 'orca://pair?<기기 번호>'다. */
+/** Each device has a different public key, and the control code is 'orca://pair?<device number>'. */
 async function make(over: { denied?: boolean; missing?: 'accessibility'[]; gone?: boolean } = {}) {
   const revoked: string[] = []
   let paired = 0
@@ -42,21 +42,21 @@ const code = (p: Promise<unknown>) =>
     (e: { code?: string }) => e.code,
   )
 
-test('이 컴퓨터는 코드 없이 켜고, 끄면 남은 권한까지 없앤다', async () => {
+test('this computer turns on without a code, and turning it off removes what is left of the permission', async () => {
   const t = await make()
   expect(await t.links.status(t.mac)).toEqual({ on: false })
-  expect(() => t.links.get(t.mac)).toThrow(/설정/)
+  expect(() => t.links.get(t.mac)).toThrow(/settings/)
   expect(await t.links.enable(t.mac)).toEqual({ on: true })
   expect(t.links.get(t.mac)).toMatchObject({ platform: 'darwin', conn: { hostPublicKeyB64: 'key-0' } })
-  // 앱을 다시 켜도 남는다.
+  // It stays after an app restart.
   expect(t.open().get(t.mac)).toMatchObject({ platform: 'darwin' })
   expect(await t.links.disable(t.mac)).toEqual({})
   expect(t.off).toEqual([t.mac])
   expect(t.revoked).toHaveLength(1)
-  expect(() => t.links.get(t.mac)).toThrow(/설정/)
+  expect(() => t.links.get(t.mac)).toThrow(/settings/)
 })
 
-test('다른 기기는 그 기기에서 실행할 명령을 주고, orca가 낸 JSON을 통째로 받아도 된다', async () => {
+test('another device gives a command to run on that device, and the whole JSON printed by orca is accepted', async () => {
   const t = await make()
   expect(await t.links.status(t.mini)).toEqual({
     on: false,
@@ -71,26 +71,26 @@ test('다른 기기는 그 기기에서 실행할 명령을 주고, orca가 낸 
   expect(t.revoked).toEqual([])
 })
 
-test('다른 기기의 코드와 조작 권한이 없는 코드는 저장하지 않는다', async () => {
+test('does not save the code of another device or one without control permission', async () => {
   const t = await make()
   expect(await code(t.links.enable(t.mini, 'orca://pair?0'))).toBe('computer_wrong_host')
   t.over.denied = true
   expect(await code(t.links.enable(t.mini, 'orca://pair?1'))).toBe('computer_no_control')
   expect(await code(t.links.enable(t.mac))).toBe('computer_no_control')
-  // 이 컴퓨터에 새로 만든 페어링은 남기지 않는다.
+  // A pairing newly made on this computer is not left behind.
   expect(t.revoked).toEqual(['dev-local'])
   expect(t.store.computerLinks.list()).toEqual([])
   expect(t.logs.join('\n')).not.toContain('orca://')
 })
 
-test('켜져 있는 동안 빠진 권한과 해제된 연결을 알린다', async () => {
+test('tells about a permission missing or a connection revoked while it is on', async () => {
   const t = await make({ missing: ['accessibility'] })
   expect(await t.links.enable(t.mac)).toEqual({ on: true, missing: ['accessibility'] })
   t.over.gone = true
-  expect(await t.links.status(t.mac)).toMatchObject({ on: true, error: expect.stringContaining('다시 켠다') })
+  expect(await t.links.status(t.mac)).toMatchObject({ on: true, error: expect.stringContaining('off and on again') })
 })
 
-test('krill에서 지운 기기의 연결을 없앤다', async () => {
+test('removes the connection of a device deleted in krill', async () => {
   const t = await make()
   await t.links.enable(t.mini, 'orca://pair?1')
   t.hosts.remove(t.mini)
@@ -98,7 +98,7 @@ test('krill에서 지운 기기의 연결을 없앤다', async () => {
   expect(t.store.computerLinks.list()).toEqual([])
 })
 
-test('이 컴퓨터를 지우거나 다시 연결해도 남은 권한을 없앤다', async () => {
+test('removes the leftover permission also when this computer is deleted or connected again', async () => {
   const t = await make()
   await t.links.enable(t.mac)
   t.hosts.remove(t.mac)

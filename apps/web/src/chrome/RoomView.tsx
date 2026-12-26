@@ -24,7 +24,7 @@ import {
 } from '@pitter/protocol'
 import { useEffect, useState, useRef, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { DialogFrame } from '../team/DialogFrame.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { Avatar } from './AgentsPanel.js'
 import { workspaceKey } from './panel-routing.js'
 import type { Rooms } from './rooms.js'
@@ -306,7 +306,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
                     disabled={!p.workflows.some((w) => w.id === x.flow?.id)}
                     onClick={() => p.openProcess(x.flow!.id)}
                   >
-                    {x.flow.name} #{x.flow.number} · {t(`room.${x.state}`)} {x.flow.step}
+                    {x.flow.name} #{x.flow.number} · {t(`room.${x.state}`)} {serverText(x.flow.step)}
                   </button>
                 ) : x.routing ? (
                   t('room.route')
@@ -317,7 +317,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
                     {members.find((m) => m.id === x.memberId)?.name} · {runState(t, x)}
                   </>
                 )}{' '}
-                {x.reason}
+                {serverText(x.reason)}
                 {thread &&
                   msg.id === thread &&
                   x.flow &&
@@ -373,7 +373,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
                         disabled={w.work && !selectedTree}
                         onClick={() => void chooseFlow(x.id, w.id, w.work ? selectedTree : undefined)}
                       >
-                        {w.name}
+                        {x.recheck ? serverText(w.name) : w.name}
                         {w.approval ? ' · ' + t('room.approval') : ''}
                       </button>
                     ))}

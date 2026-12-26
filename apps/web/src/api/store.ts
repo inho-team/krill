@@ -87,6 +87,7 @@ import { createGroups, newGroupId } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
+import { serverText } from '../i18n/index.js'
 import { createRemoteFileTools } from './remote-files.js'
 import { createConnectionTools, NO_SSH, type SshState } from './connection-tools.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
@@ -316,7 +317,7 @@ const noticeOf = (e: Pick<ApiError, 'message' | 'orcaMethod' | 'daemonFailure'>)
   const daemonFailure = daemonFailureIn(e)
   return {
     id: newId('n'),
-    message: e.message,
+    message: serverText(e.message),
     ...(e.orcaMethod ? { orcaMethod: e.orcaMethod } : {}),
     ...(daemonFailure ? { daemonFailure } : {}),
   }
@@ -667,7 +668,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     const n: Notice =
       e instanceof ApiFailure
         ? noticeOf(e.error)
-        : { id: newId('n'), message: e instanceof Error ? e.message : String(e) }
+        : { id: newId('n'), message: serverText(e instanceof Error ? e.message : String(e)) }
     set({ notices: [...state.notices, { ...n, tone }] })
   }
 

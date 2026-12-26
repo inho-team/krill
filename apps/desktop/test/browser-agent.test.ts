@@ -369,7 +369,7 @@ test('실행 중인 pitter 명령이 죽으면 공간이 바로 풀린다', asyn
   )
   child.stdin.end(`console.log('시작'); await new Promise((r) => setTimeout(r, 60_000))`)
   await new Promise((ok) => child.stdout.once('data', ok))
-  expect((await krill(['browser', 'run', id], '1')).err).toContain('실행 중')
+  expect((await krill(['browser', 'run', id], '1')).err).toContain('is running in this space')
   child.kill('SIGKILL')
   await expect.poll(async () => (await krill(['browser', 'run', id], '1')).code, { timeout: 5000 }).toBe(0)
   await krill(['browser', 'finish', id])

@@ -6,7 +6,7 @@ import { ApiFailure } from '../api/client.js'
 import { refusedText } from '../api/daemon-failure.js'
 import { unsaved } from '../api/drafts.js'
 import type { PitterStore, WorktreeRef } from '../api/store.js'
-import { useI18n, type Translate } from '../i18n/index.js'
+import { useI18n, type Translate, serverText } from '../i18n/index.js'
 import { Button, CloseButton, fieldOf, Frame } from './Frame.js'
 
 /** The worktree to remove. */
@@ -95,7 +95,7 @@ export function RemoveWorktreeDialog(p: { store: PitterStore; at: WorktreeAt; ph
       if (r.state === 'removing') tell(t('wt.removing', { name }))
       else if (deleteBranch && r.branch !== 'deleted') tell(t('wt.branchLeft', { branch: check.branch ?? name }))
       if (r.scriptSkipped) tell(t('wt.archiveSkipped'))
-      if (r.warning) tell(r.warning)
+      if (r.warning) tell(serverText(r.warning))
       void store.refreshTree(hostId)
       onClose()
     } catch (e) {

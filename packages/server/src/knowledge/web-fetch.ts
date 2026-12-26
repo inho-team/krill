@@ -1,5 +1,5 @@
-// 웹 글 받기. 이 컴퓨터와 내부망을 가리키는 주소에는 연결하지 않는다.
-// 이름은 연결마다 한 번만 풀고, 검사한 바로 그 주소로 붙는다. 검사한 뒤 DNS가 바뀌어도 다른 곳으로 가지 않는다.
+// Fetches web pages. Does not connect to addresses pointing to this computer or the internal network.
+// A name is resolved only once per connection, and it connects to exactly the address that was checked. A DNS change after the check does not send it elsewhere.
 import dns from 'node:dns/promises'
 import http from 'node:http'
 import https from 'node:https'
@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream/promises'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import type { KnowledgeReason } from '@pitter/protocol'
 
-/** 압축을 풀기 전과 푼 뒤 모두의 크기 한도. */
+/** Size limit both before and after decompression. */
 export const PAGE_MAX = 10 * 1024 * 1024
 const HOPS_MAX = 5
 
@@ -26,15 +26,15 @@ export class FetchError extends Error {
 type Address = { address: string; family: number }
 export type FetchOptions = {
   signal?: AbortSignal
-  /** 전체 제한 시간(ms). */
+  /** Total time limit (ms). */
   ms?: number
-  /** 아래는 시험에서만 바꾼다. */
+  /** The following change only in tests. */
   resolve?: (host: string) => Promise<Address[]>
   allow?: (address: string) => boolean
   anyPort?: boolean
 }
 
-// IANA의 특수 주소 목록(IPv4, IPv6)에서 인터넷에 있지 않은 범위.
+// Ranges that are not on the internet, from IANA's special address lists (IPv4, IPv6).
 const special = new BlockList()
 const SPECIAL4 =
   '0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4'
@@ -47,7 +47,7 @@ for (const [list, family] of [
     const [net, prefix] = range.split('/')
     special.addSubnet(net!, Number(prefix), family)
   }
-/** 공개 IPv6는 모두 이 안에 있다. */
+/** All public IPv6 addresses are inside this. */
 const global6 = new BlockList()
 global6.addSubnet('2000::', 3, 'ipv6')
 
@@ -57,7 +57,8 @@ export function isPublic(address: string): boolean {
   return version === 6 && global6.check(address, 'ipv6') && !special.check(address, 'ipv6')
 }
 
-const blocked = () => new FetchError('blocked', '이 컴퓨터나 내부망을 가리키는 주소는 받지 않는다.')
+const blocked = () =>
+  new FetchError('blocked', 'Addresses pointing to this computer or the internal network are not fetched.')
 
 export async function fetchPage(start: string, options: FetchOptions = {}): Promise<Page> {
   const timeout = AbortSignal.timeout(options.ms ?? 20_000)
@@ -74,31 +75,31 @@ export async function fetchPage(start: string, options: FetchOptions = {}): Prom
       }
       if (status !== 200) {
         res.destroy()
-        throw new FetchError('network', `웹 서버가 ${status}로 답했다.`)
+        throw new FetchError('network', `The web server answered ${status}.`)
       }
       const type = pageType(headers['content-type'])
       if (!type) {
         res.destroy()
-        throw new FetchError('broken', '글이나 PDF가 아니다.')
+        throw new FetchError('broken', 'It is not text or a PDF.')
       }
       return { ...type, url: url.href, bytes: await body(res, signal) }
     }
-    throw new FetchError('network', '주소가 계속 다른 곳으로 넘어간다.')
+    throw new FetchError('network', 'The address keeps redirecting elsewhere.')
   } catch (e) {
     if (e instanceof FetchError) throw e
-    if (timeout.aborted) throw new FetchError('timeout', '웹 글을 받는 시간이 지났다.')
+    if (timeout.aborted) throw new FetchError('timeout', 'Fetching the web page timed out.')
     options.signal?.throwIfAborted()
-    throw new FetchError('network', '웹 글을 받지 못했다.')
+    throw new FetchError('network', 'Could not fetch the web page.')
   }
 }
 
-/** 붙어도 되는 주소인가. 이름은 풀 때 다시 본다. */
+/** Whether the address may be connected to. Names are checked again when resolved. */
 function target(href: string, from: URL | undefined, { allow = isPublic, anyPort }: FetchOptions): URL {
-  if (!URL.canParse(href, from)) throw new FetchError('network', '주소가 올바르지 않다.')
+  if (!URL.canParse(href, from)) throw new FetchError('network', 'The address is not valid.')
   const url = new URL(href, from)
   if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw blocked()
   if (!anyPort && !['', '80', '443'].includes(url.port)) throw blocked()
-  // 숫자로 적은 주소는 이름 풀이를 거치지 않으므로 여기서 본다.
+  // An address written in numbers skips name resolution, so check it here.
   const host = url.hostname.replace(/^\[|\]$/g, '')
   if (isIP(host) && !allow(host)) throw blocked()
   return url
@@ -109,7 +110,7 @@ function request(url: URL, signal: AbortSignal, options: FetchOptions): Promise<
   const lookup: LookupFunction = (host, { all }, done) => {
     resolve(host).then(
       (found) => {
-        // 하나라도 공개 주소가 아니면 붙지 않는다.
+        // If even one is not a public address, do not connect.
         if (!found.length || found.some((a) => !allow(a.address))) done(blocked(), '')
         else if (all) done(null, found)
         else done(null, found[0]!.address, found[0]!.family)
@@ -124,7 +125,7 @@ function request(url: URL, signal: AbortSignal, options: FetchOptions): Promise<
       accept: 'text/html,*/*;q=0.8',
       'accept-encoding': 'gzip, deflate, br',
     }
-    // 연결을 다시 쓰면 검사를 건너뛴다.
+    // Reusing a connection would skip the check.
     get(url, { agent: false, lookup, signal, headers }, done).on('error', fail)
   })
 }
@@ -163,7 +164,7 @@ async function* limited(source: AsyncIterable<Buffer>): AsyncGenerator<Buffer> {
   let size = 0
   for await (const chunk of source) {
     size += chunk.length
-    if (size > PAGE_MAX) throw new FetchError('too_big', '웹 글이 너무 크다.')
+    if (size > PAGE_MAX) throw new FetchError('too_big', 'The web page is too large.')
     yield chunk
   }
 }

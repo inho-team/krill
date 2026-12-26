@@ -14,7 +14,7 @@ type Entry = Ref & {
   connected: () => boolean
 }
 type Hosts = { connection(id: string): OrcaConnection }
-// 본문은 웹소켓의 터미널 출력을 막지 않도록 별도 HTTP 요청으로만 전달한다.
+// The body is delivered only over a separate HTTP request so it does not hold up terminal output on the WebSocket.
 const byServer = new WeakMap<Hosts, Map<string, Entry>>()
 export function terminalImages(hosts: Hosts, connected: () => boolean) {
   const registry = byServer.get(hosts) ?? new Map<string, Entry>()
@@ -101,7 +101,7 @@ export async function terminalImage(
     const image = await resolved.readImage(row.source, path, signal)
     if (current()) return image
   } catch {
-    // 경로나 원격 오류를 웹에 전달하지 않는다.
+    // Do not pass paths or remote errors to the web.
   }
   return { ok: false }
 }

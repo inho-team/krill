@@ -1,7 +1,7 @@
 import { branchLabel, triggerLabel } from './labels.js'
 import type { WorkflowRun, WorkflowNode } from '@pitter/protocol'
 import type { MessageKey } from '../i18n/en.js'
-import { useI18n, type Translate } from '../i18n/index.js'
+import { useI18n, type Translate, reviewReply, serverText } from '../i18n/index.js'
 import { useNow } from '../settings/useNow.js'
 import { BadgePill, RUN_BADGE } from './kinds.js'
 
@@ -120,12 +120,14 @@ export function RunsBar({ nodes, runs, selected, onSelect, onDecide, onCancel }:
               ) : (
                 <strong>{r.name}</strong>
               )}
-              <div>{r.text}</div>
+              <div>{reviewReply(r.text)}</div>
             </div>
           ))}
         </details>
       )}
-      {cur?.error && <span style={{ color: 'var(--redtext)', marginLeft: cur.need ? 0 : 'auto' }}>{cur.error}</span>}
+      {cur?.error && (
+        <span style={{ color: 'var(--redtext)', marginLeft: cur.need ? 0 : 'auto' }}>{serverText(cur.error)}</span>
+      )}
       {live && (
         <button
           onClick={() => onCancel(cur.id)}

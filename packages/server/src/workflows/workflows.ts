@@ -16,7 +16,7 @@ import { TeamBadInput, TeamNotFound } from '../teams/teams.js'
 
 type DocStore = Pick<Store, 'workflows' | 'workflowRuns' | 'transaction' | 'afterCommit'>
 
-/** 주인 확인과 틀 채우기. 없는 주인이면 TeamNotFound를 던진다. */
+/** Checks the owner and fills in the template. Throws TeamNotFound if there is no such owner. */
 export type WorkflowOwners = {
   team(id: string): { workflow: TeamWorkflow; memberIds: string[] }
   member(id: string): unknown
@@ -24,13 +24,13 @@ export type WorkflowOwners = {
 }
 
 /**
- * 워크플로우와 실행 기록(Pitter 고유 상태). 팀과 팀원마다 기본 그래프와 별도 업무 프로세스를 보관한다.
- * 바뀔 때마다 'workflows'로 스냅샷을 알린다.
+ * Workflows and run records (Pitter's own state). Keeps a default graph and separate work processes for each team and member.
+ * Every change announces a snapshot via 'workflows'.
  */
-/** 고치는 사이 다른 기기가 먼저 바꿨다. */
+/** Another device made a change first while this one was editing. */
 export class WorkflowChanged extends Error {
   constructor() {
-    super('다른 기기에서 워크플로우를 바꿨습니다.')
+    super('The workflow was changed on another device.')
   }
 }
 
@@ -55,7 +55,7 @@ export class WorkflowsService extends EventEmitter {
 
   workflow(id: string): Workflow {
     const w = this.workflows.find((x) => x.id === id)
-    if (!w) throw new TeamNotFound('워크플로우', id)
+    if (!w) throw new TeamNotFound('Workflow', id)
     return w
   }
 
@@ -65,11 +65,11 @@ export class WorkflowsService extends EventEmitter {
 
   run(id: string): WorkflowRun {
     const r = this.runs.find((x) => x.id === id)
-    if (!r) throw new TeamNotFound('실행', id)
+    if (!r) throw new TeamNotFound('Run', id)
     return r
   }
 
-  /** 주인의 워크플로우를 돌려준다. 없으면 틀로 만든다. */
+  /** Returns the owner's workflow. If there is none, creates it from the template. */
   ensure(scope: WorkflowScope, ownerId: string, process?: WorkflowInput): WorkflowsSnapshot {
     if (!process && this.workflows.some((w) => !w.process && w.scope === scope && w.ownerId === ownerId))
       return this.snapshot()
@@ -95,7 +95,7 @@ export class WorkflowsService extends EventEmitter {
     return workflowTemplate('team', t.workflow, this.owners.people(t.memberIds))
   }
 
-  /** 팀이 고른 틀이 바뀌면 만들어 둔 워크플로우를 새 틀로 바꾸고 끈다. 아직 만들지 않았으면 그대로 둔다. */
+  /** When the team picks a different template, replaces the existing workflow with the new template and turns it off. If none was created yet, does nothing. */
   retemplate(teamId: string): void {
     const w = this.workflows.find((x) => !x.process && x.scope === 'team' && x.ownerId === teamId)
     if (!w) return
@@ -108,13 +108,13 @@ export class WorkflowsService extends EventEmitter {
   }
 
   /**
-   * 그래프를 바꾼다. 실행 못 하는 노드가 생기면 끈다.
-   * base는 고치기 시작할 때의 updatedAt이다. 그사이 바뀌었으면 저장하지 않는다.
+   * Changes the graph. Turns it off if it now has nodes that cannot run.
+   * base is the updatedAt from when editing began. If it changed meanwhile, nothing is saved.
    */
   save(id: string, input: WorkflowInput, base?: number): WorkflowsSnapshot {
     const w = this.workflow(id)
     if (base !== undefined && base !== w.updatedAt) throw new WorkflowChanged()
-    // 같은 밀리초에 두 번 저장해도 값이 달라야 base로 가릴 수 있다.
+    // The value must differ even for two saves in the same millisecond, so base can tell them apart.
     const next: Workflow = { ...w, ...input, updatedAt: Math.max(this.now(), w.updatedAt + 1) }
     if (unrunnable(next).length > 0) next.on = false
     this.replace(next)
@@ -125,7 +125,7 @@ export class WorkflowsService extends EventEmitter {
     const w = this.workflow(id)
     const bad = unrunnable(w)
     if (on && bad.length > 0)
-      throw new TeamBadInput(`아직 실행할 수 없는 노드가 있다: ${bad.map((n) => `${n.id}(${n.kind})`).join(', ')}`)
+      throw new TeamBadInput(`Some nodes cannot run yet: ${bad.map((n) => `${n.id}(${n.kind})`).join(', ')}`)
     this.replace({ ...w, on, updatedAt: Math.max(this.now(), w.updatedAt + 1) })
     return this.changed()
   }
@@ -141,23 +141,23 @@ export class WorkflowsService extends EventEmitter {
     return this.snapshot()
   }
 
-  /** 주인이 지워지면 그 워크플로우를 지운다. */
+  /** When an owner is deleted, deletes its workflows. */
   dropOwner(scope: WorkflowScope, ownerId: string): void {
     for (const w of this.workflows.filter((x) => x.scope === scope && x.ownerId === ownerId)) this.delete(w.id)
   }
 
-  /** 새 실행 번호. 남은 기록 중 가장 큰 번호 다음. */
+  /** A new run number: one after the highest among the remaining records. */
   nextRunNumber(workflowId: string): number {
     return Math.max(0, ...this.runs.filter((r) => r.workflowId === workflowId).map((r) => r.number)) + 1
   }
 
-  /** 실행 기록을 넣거나 바꾼다. 워크플로우마다 최근 RUNS_KEPT개만 남긴다. */
+  /** Adds or replaces a run record. Keeps only the latest RUNS_KEPT per workflow. */
   putRun(run: WorkflowRun): void {
     const i = this.runs.findIndex((r) => r.id === run.id)
     const runs = [...this.runs]
     if (i >= 0) runs[i] = run
     else runs.push(run)
-    // 돌거나 기다리는 실행은 지우지 않는다. 끝난 실행 중 오래된(startedAt) 것부터 지운다.
+    // Do not delete running or waiting runs. Delete finished ones from the oldest (startedAt) first.
     const mine = runs.filter((r) => r.workflowId === run.workflowId)
     const finished = mine
       .filter((r) => r.status !== 'running' && r.status !== 'waiting')

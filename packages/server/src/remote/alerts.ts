@@ -17,25 +17,25 @@ export type DesktopAlert = { title: string; body: string; tag: string }
 export type AlerterOptions = {
   settings(): PitterSettings
   push: { send(a: Alert): Promise<void> }
-  /** 맥 OS 알림(Electron main). 없으면 폰만. */
+  /** macOS notifications (Electron main). Without it, phones only. */
   desktop?: (a: DesktopAlert) => void
   lang(): 'en' | 'ko'
   now(): number
-  /** 세션을 부를 이름(묶인 팀원 이름, 없으면 세션 제목). */
+  /** What to call the session (the tied member's name, or the session title). */
   sessionName(s: AgentSummary): string
-  /** 세션을 맡은 Bot의 이름. 없으면 undefined다. */
+  /** Name of the bot that has the session. undefined if none. */
   botName?(ref: { hostId: string; sessionId: string }): string | undefined
   log?: (line: string) => void
 }
 
 const REPEAT_MS = 60_000
-/** 벨은 orca처럼 짧게만 묶는다. */
+/** Bells are grouped only briefly, as in orca. */
 const BELL_MS = 5_000
 const ENGINE = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', gemini: 'Gemini' } as const
 
 /**
- * 에이전트 상태·워크플로우·사용량 변화를 보고 알림을 만든다.
- * 각 흐름의 첫 값은 기준선이라 켜자마자 옛 상태로 알림을 쏟지 않는다.
+ * Watches agent state, workflow and usage changes and makes alerts.
+ * The first value of each stream is the baseline, so starting up does not pour out alerts for old states.
  */
 export class Alerter extends EventEmitter {
   private readonly sessions = new Map<string, Map<string, AgentStatus>>()
@@ -43,9 +43,9 @@ export class Alerter extends EventEmitter {
   private readonly over80 = new Set<string>()
   private readonly sent = new Map<string, number>()
   private notices = 0
-  /** 공간마다 이미 알린 요청. */
+  /** Requests already announced per space. */
   private asks = new Map<string, string>()
-  /** 이미 알린 앱 조작 부탁. */
+  /** App control requests already announced. */
   private computerAsks = new Set<string>()
 
   constructor(private readonly o: AlerterOptions) {
@@ -58,18 +58,18 @@ export class Alerter extends EventEmitter {
       this.sessions.set(hostId, new Map(list.map((s) => [s.sessionId, s.status])))
       return
     }
-    // 목록에서 잠깐 빠진 세션은 지우지 않는다(돌아왔을 때 같은 상태면 알리지 않는다).
+    // Sessions briefly missing from the list are not removed (if they return in the same state, no alert).
     for (const s of list) {
-      // 연결이 끊긴 동안에는 마지막으로 확인한 상태를 유지한다.
+      // While disconnected, keep the last confirmed state.
       if (s.status === 'unknown') continue
       const prev = known.get(s.sessionId)
       known.set(s.sessionId, s.status)
       const tag = `session-${hostId}-${s.sessionId}`
-      // 처음 보는 세션은 기준선(목록이 스냅샷보다 먼저 와 비어 있을 수 있다).
+      // A session seen for the first time is the baseline (the list may arrive empty before the snapshot).
       if (prev === undefined) continue
       if (s.status === 'attention' && prev !== 'attention')
         this.fire({ kind: 'needsYou', name: this.o.sessionName(s), ...this.who(hostId, s.sessionId), tag })
-      // 터미널 에이전트는 켤 때나 멈췄을 때도 쉬는 상태가 된다.
+      // Terminal agents also become idle when starting up or when stopped.
       else if (prev === 'working' && s.status === 'idle' && (s.terminalId === undefined || s.done))
         this.fire({ kind: 'workDone', name: this.o.sessionName(s), ...this.who(hostId, s.sessionId), tag })
     }
@@ -102,7 +102,7 @@ export class Alerter extends EventEmitter {
     this.runs = next
   }
 
-  /** 답이 필요해진 공간을 요청마다 한 번 알린다. 기다리던 요청은 재시작을 넘기지 않으므로 기준선이 없다. */
+  /** Announces a space that needs an answer once per request. Waiting requests do not survive a restart, so there is no baseline. */
   onSpaces(spaces: BrowserSpaceView[]): void {
     const next = new Map<string, string>()
     for (const { id, ask, who } of spaces) {
@@ -121,7 +121,7 @@ export class Alerter extends EventEmitter {
     this.asks = next
   }
 
-  /** 앱 조작 부탁을 카드마다 한 번 알린다. 이유는 에이전트가 쓴 글이라 넣지 않는다. */
+  /** Announces an app control request once per card. The reason is text written by the agent, so it is left out. */
   onComputer(asks: ComputerAsk[], nameOf: (chat: ComputerAsk['session']) => string | undefined): void {
     const known = this.computerAsks
     this.computerAsks = new Set(asks.map((a) => a.id))
@@ -140,7 +140,7 @@ export class Alerter extends EventEmitter {
     }
   }
 
-  /** 보지 않는 터미널의 벨. 여러 화면이 같은 벨을 알려도 한 번만 울린다. */
+  /** The bell of a terminal nobody is watching. Rings once even if several screens report the same bell. */
   async onBell(id: string, find: () => Promise<{ worktree?: string; title?: string }>): Promise<void> {
     if (!this.o.settings().notify.bell || this.repeated('bell', `bell-${id}`)) return
     const { worktree, title } = await find().catch((): { worktree?: string; title?: string } => ({}))
@@ -161,7 +161,7 @@ export class Alerter extends EventEmitter {
     this.fire({ kind: 'phone', detail: text, tag: `notice-${++this.notices}` })
   }
 
-  /** (기기, 엔진, 창)이 80% 이상이 될 때 한 번. 내려가면 다시 알릴 수 있다. */
+  /** Once when (device, engine, window) reaches 80% or more. After it drops, it can alert again. */
   onUsage(hostId: string, hostName: string, engines: EngineUsage[]): void {
     for (const e of engines)
       for (const w of e.windows) {
@@ -193,9 +193,9 @@ export class Alerter extends EventEmitter {
     if (this.repeated(a.kind, a.tag)) return
     this.sent.set(`${a.kind}:${a.tag}`, now)
     if (this.sent.size > 1000) this.sent.delete(this.sent.keys().next().value!)
-    this.o.push.send(a).catch((e: unknown) => this.o.log?.(`푸시 보내기 실패: ${String(e)}`))
+    this.o.push.send(a).catch((e: unknown) => this.o.log?.(`could not send push: ${String(e)}`))
     this.o.desktop?.({ ...alertText(this.o.lang(), a), tag: a.tag })
-    // 화면(원격 데스크톱)도 받아 그 화면 언어로 띄운다.
+    // Screens (remote desktops) get it too and show it in their own language.
     this.emit('alert', a)
   }
 }

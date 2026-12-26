@@ -14,20 +14,20 @@ const on = (port: string) => ['serve', '--bg', '--https=47844', `http://127.0.0.
 const OFF = ['serve', '--https=47844', 'off']
 
 function bundle() {
-  const dir = mkdtempSync(join(tmpdir(), 'krill 묶음-'))
+  const dir = mkdtempSync(join(tmpdir(), 'krill bundle-'))
   mkdirSync(join(dir, 'skills'))
   for (const s of ['pitter-tickets', 'pitter-browser', 'pitter-design'])
     mkdirSync(join(dir, 'stubs', s), { recursive: true })
   for (const [f, s] of Object.entries({
-    'pitter.mjs': '// 명령',
+    'pitter.mjs': '// command',
     'pitter.mjs.map': '{}',
     krill: '#!/bin/sh',
-    'skills/pitter-tickets.md': '# 본문',
-    'skills/pitter-browser.md': '# 브라우저',
-    'skills/pitter-design.md': '# UI 검사',
-    'stubs/pitter-tickets/SKILL.md': '안내',
-    'stubs/pitter-browser/SKILL.md': '안내',
-    'stubs/pitter-design/SKILL.md': '안내',
+    'skills/pitter-tickets.md': '# Body',
+    'skills/pitter-browser.md': '# Browser',
+    'skills/pitter-design.md': '# UI check',
+    'stubs/pitter-tickets/SKILL.md': 'Guide',
+    'stubs/pitter-browser/SKILL.md': 'Guide',
+    'stubs/pitter-design/SKILL.md': 'Guide',
     'install.sh': "url='__PITTER_URL__'",
     'install.ps1': "$url = '__PITTER_URL__'",
   }))
@@ -100,7 +100,7 @@ async function start(
   return { dataDir, server, stop, runs, logs, ask, ui, serves, base, add, install, claim, devices }
 }
 
-test('코드를 만들면 열고, 등록도 코드도 없으면 닫는다', async () => {
+test('opens when a code is made, and closes when there is neither a registration nor a code', async () => {
   const t = await start()
   const mini = await t.add('mini', '1')
   expect(t.serves()).toEqual([])
@@ -125,7 +125,7 @@ test('코드를 만들면 열고, 등록도 코드도 없으면 닫는다', asyn
   expect(t.runs.flat().join(' ')).not.toContain('47843')
 })
 
-test('앱을 다시 켜면 등록이 있을 때만 연다', async () => {
+test('after an app restart, opens only when there is a registration', async () => {
   const a = await start()
   const { token } = await a.claim(await a.add('mini', '1'))
   await a.stop()
@@ -134,7 +134,7 @@ test('앱을 다시 켜면 등록이 있을 때만 연다', async () => {
   expect((await b.ask(b.base(), token, 'GET', '/cli/v1/hosts')).status).toBe(200)
   await b.stop()
 
-  // 코드만 만들고 껐으면 다음에 켤 때 남은 serve 항목을 지운다.
+  // If it was quit after only making a code, the leftover serve entry is removed at the next start.
   const c = await start()
   await c.install(await c.add('mini', '1'))
   await c.stop()
@@ -145,7 +145,7 @@ test('앱을 다시 켜면 등록이 있을 때만 연다', async () => {
   expect(e.serves()).toEqual([])
 })
 
-test('토큰은 저마다의 문에서만 통한다', async () => {
+test('each token works only at its own door', async () => {
   const t = await start()
   const mini = await t.add('mini', '1')
   const { token } = await t.claim(mini)
@@ -161,7 +161,7 @@ test('토큰은 저마다의 문에서만 통한다', async () => {
   const phone = /pitter_device=([^;]+)/.exec(paired.headers.get('set-cookie') ?? '')![1]!
   for (const bad of [undefined, local, TOKEN, phone])
     expect((await t.ask(base, bad, 'GET', '/cli/v1/hosts')).status).toBe(401)
-  // 폰 코드로는 명령을 등록하지 못하고, 그 반대도 안 된다.
+  // A phone code cannot register commands, and the reverse does not work either.
   const phoneCode = (await t.ui('POST', '/api/v1/remote/code')).json.code
   expect((await t.ask(base, undefined, 'POST', '/claim', { code: phoneCode })).status).toBe(400)
   const ours = (await t.install(mini)).code
@@ -175,19 +175,19 @@ test('토큰은 저마다의 문에서만 통한다', async () => {
   for (const bad of [token, undefined])
     expect((await t.ask(ext, bad, 'POST', `/api/v1/hosts/${mini}/cli`)).status).toBe(401)
   const cookie = { cookie: `pitter_device=${phone}` }
-  // 폰은 추가 잠금을 풀어야 명령을 관리한다.
+  // A phone has to open the extra lock to manage commands.
   for (const method of ['POST', 'PATCH', 'DELETE'])
     expect((await fetch(`${ext}/api/v1/hosts/${mini}/cli`, { method, headers: cookie })).status).toBe(403)
 })
 
-test('설치 파일에는 주소만 들어가고, 묶음에는 명령과 스킬만 있다', async () => {
+test('the install file holds only the address, and the bundle only the command and the skills', async () => {
   const t = await start()
   const { code } = await t.install(await t.add('mini', '1'))
   const base = t.base()
   for (const [path, text] of [
     ['/install.sh', `url='${URL47844}'`],
     ['/install.ps1', `$url = '${URL47844}'`],
-    ['/pitter.mjs', '// 명령'],
+    ['/pitter.mjs', '// command'],
   ]) {
     const r = await fetch(`${base}${path}`, { headers: { 'x-forwarded-host': 'evil.example' } })
     expect(r.headers.get('content-type')).toContain('charset=utf-8')
@@ -199,20 +199,20 @@ test('설치 파일에는 주소만 들어가고, 묶음에는 명령과 스킬�
   const b = r.json as unknown as CliBundle
   expect(b.version).toMatch(/^[0-9a-f]{16}$/)
   expect(r.version).toBe(b.version)
-  // 이름을 바꾸기 전에 설치한 명령은 이 이름과 이 머리글만 안다.
+  // A command installed before the rename knows only this name and this header.
   expect((await fetch(`${base}/bundle`)).headers.get('x-krill-cli')).toBe(b.version)
   expect(b.files).toEqual({
-    'krill.mjs': '// 명령',
-    'skills/pitter-tickets.md': '# 본문',
-    'stubs/pitter-tickets/SKILL.md': '안내',
+    'krill.mjs': '// command',
+    'skills/pitter-tickets.md': '# Body',
+    'stubs/pitter-tickets/SKILL.md': 'Guide',
   })
 })
 
-test('스위치는 바로 듣고, 해제하면 기다리던 요청도 끊긴다', async () => {
+test('the switch acts at once, and revoking also cuts waiting requests', async () => {
   let asked = () => {}
   const waiting = new Promise<void>((r) => (asked = r))
   const t = await start({ orca: { waitForAgent: () => (asked(), new Promise(() => {})) } })
-  // 다른 기기의 등록이 남아 있어 문은 닫히지 않는다.
+  // The registration of another device remains, so the door does not close.
   const other = await t.claim(await t.add('other', '0'))
   const mini = await t.add('mini', '1')
   const { token } = await t.claim(mini)
@@ -230,7 +230,7 @@ test('스위치는 바로 듣고, 해제하면 기다리던 요청도 끊긴다'
   expect((await t.ask(base, other.token, 'GET', '/cli/v1/hosts')).status).toBe(200)
 })
 
-test('다시 설치해도 문을 새로 열지 않고 앞 토큰만 끊는다', async () => {
+test('installing again does not reopen the door and only cuts the previous token', async () => {
   const t = await start()
   const mini = await t.add('mini', '1')
   const first = await t.claim(mini)
@@ -242,7 +242,7 @@ test('다시 설치해도 문을 새로 열지 않고 앞 토큰만 끊는다', 
   expect(t.serves()).toHaveLength(1)
 })
 
-test('열 수 없으면 코드를 만들지 않고 이유를 준다', async () => {
+test('gives the reason instead of a code when it cannot be opened', async () => {
   const none = await start({ tailscale: null })
   expect((await none.ui('POST', `/api/v1/hosts/${await none.add('mini', '1')}/cli`)).json).toMatchObject({
     code: 'cli_tailscale_missing',
@@ -250,7 +250,7 @@ test('열 수 없으면 코드를 만들지 않고 이유를 준다', async () =
   const broken = await start({
     tailscale: async (a) => {
       if (a[0] === 'status') return JSON.stringify({ Self: { DNSName: 'mac.tail1.ts.net.' } })
-      throw new Error('serve 실패')
+      throw new Error('serve failed')
     },
   })
   const id = await broken.add('mini', '1')
@@ -267,20 +267,20 @@ test('열 수 없으면 코드를 만들지 않고 이유를 준다', async () =
   expect(t.serves()).toEqual([])
 })
 
-test('접속이 열린 뒤 Tailscale이 꺼지면 코드를 만들지 않고, 이름이 바뀌면 새 주소로 다시 연다', async () => {
+test('makes no code when Tailscale goes off after access opened, and reopens at the new address when the name changes', async () => {
   let name: string | undefined = 'mac.tail1.ts.net.'
   let state = 'Running'
   const serves: string[] = []
   const t = await start({
     tailscale: async (a) => {
       if (a[0] !== 'status') serves.push(a.join(' '))
-      else if (name === undefined) throw new Error('꺼짐')
+      else if (name === undefined) throw new Error('off')
       return a[0] === 'status' ? JSON.stringify({ BackendState: state, Self: { DNSName: name } }) : ''
     },
   })
   const mini = await t.add('mini', '1')
   expect((await t.install(mini)).mac).toContain(URL47844)
-  // 꺼져 있어도 tailscale은 기기 이름을 알려 준다.
+  // Even when off, tailscale tells the device name.
   state = 'Stopped'
   expect((await t.ui('POST', `/api/v1/hosts/${mini}/cli`)).json).toMatchObject({ code: 'cli_tailscale_error' })
   state = 'Running'
@@ -293,7 +293,7 @@ test('접속이 열린 뒤 Tailscale이 꺼지면 코드를 만들지 않고, �
   expect((await t.ask(`http://127.0.0.1:${port}`, undefined, 'GET', '/install.sh')).text).toContain('new.tail1.ts.net')
 })
 
-test('포트를 다른 프로그램이 쓰면 이유를 알린다', async () => {
+test('gives the reason when another program uses the port', async () => {
   const other = createServer()
   await new Promise<void>((r) => other.listen(0, '127.0.0.1', r))
   cleanup.push(() => new Promise<void>((r) => other.close(() => r())))
@@ -303,7 +303,7 @@ test('포트를 다른 프로그램이 쓰면 이유를 알린다', async () => 
   expect(t.serves()).toEqual([])
 })
 
-test('쓰지 않은 코드가 지나면 닫는다', async () => {
+test('closes when an unused code expires', async () => {
   const t = await start()
   const timers = vi.spyOn(globalThis, 'setTimeout')
   const mini = await t.add('mini', '1')
@@ -316,7 +316,7 @@ test('쓰지 않은 코드가 지나면 닫는다', async () => {
   now.mockRestore()
 })
 
-test('Tailscale이 Pitter보다 늦게 켜져도 등록된 기기가 다시 붙는다', async () => {
+test('registered devices attach again even when Tailscale starts later than Pitter', async () => {
   const a = await start()
   const { token } = await a.claim(await a.add('mini', '1'))
   await a.stop()
@@ -326,7 +326,7 @@ test('Tailscale이 Pitter보다 늦게 켜져도 등록된 기기가 다시 붙�
     dataDir: a.dataDir,
     cliRetryMs: 20,
     tailscale: async (args) => {
-      if (!up) throw new Error('꺼짐')
+      if (!up) throw new Error('off')
       runs.push(args)
       return args[0] === 'status' ? JSON.stringify({ Self: { DNSName: 'mac.tail1.ts.net.' } }) : ''
     },

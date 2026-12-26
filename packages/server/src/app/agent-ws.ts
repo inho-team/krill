@@ -66,7 +66,8 @@ function rememberChoice(
         v: 1,
         type: 'error',
         code: 'settings_write_failed',
-        message: '현재 대화에 적용했지만 다음 Codex 채팅을 위한 선택을 기기에 저장하지 못했습니다.',
+        message:
+          'Applied to the current conversation, but the choice for the next Codex chat could not be saved on the device.',
       }),
     )
     .finally(() => {
@@ -84,9 +85,9 @@ async function startTerminal(
   const { send } = viewer
 
   if (!capabilities.includes('agent.launch.v2') || !capabilities.includes('agent.launch.surface.v1'))
-    throw new Error('이 기기는 에이전트 실행 위치를 지정할 수 없습니다. 채팅을 선택하거나 Orca를 업데이트하세요.')
+    throw new Error('This device cannot set where an agent runs. Choose a chat, or update Orca.')
   if (!(await opts.deps.listAgents(conn)).includes(a.agent))
-    throw new Error('이 기기에서 사용할 수 없는 에이전트입니다.')
+    throw new Error('This agent is not available on this device.')
   const { handle, warning } = await opts.deps.startTerminalAgent(conn, a.worktreeId, a.agent)
   send({
     v: 1,
@@ -108,17 +109,17 @@ async function resumeTerminal(
   const { send } = viewer
 
   const summary = opts.watcher.find(a.hostId, a.sessionId)
-  if (!summary?.worktreeId) throw new Error(`agent.terminal: 세션의 워크트리를 모른다: ${a.sessionId}`)
+  if (!summary?.worktreeId) throw new Error(`agent.terminal: the worktree of the session is unknown: ${a.sessionId}`)
   const provider = await opts.deps.agentProviderSession(conn, a.sessionId)
-  if (!provider) throw new Error('agent.terminal: orca가 이 세션의 provider 세션 id를 주지 않았다')
+  if (!provider) throw new Error('agent.terminal: orca did not give the provider session id of this session')
   const command = resumeCommand(summary.agent, provider.id, a.type === 'agent.forkTerminal')
-  if (!command) throw new Error(`agent.terminal: ${summary.agent}는 터미널로 이어 갈 수 없다`)
+  if (!command) throw new Error(`agent.terminal: ${summary.agent} cannot be continued in a terminal`)
   const { handle } = await opts.deps.createTerminal(conn, summary.worktreeId, summary.agent, command)
   send({ v: 1, type: 'agent.terminalOpened', reqId: a.reqId, hostId: a.hostId, terminalId: handle })
   return
 }
 
-/** 사용자가 @로 부른 팀과 팀원의 정보를 글에 붙인다. */
+/** Adds information about the teams and members the user called with @ to the text. */
 function calling(
   opts: AgentWsOptions,
   text: string,
@@ -155,7 +156,7 @@ async function startAgent(
   switch (a.type) {
     case 'agent.assistant': {
       if (!opts.hosts.summaries().some((h) => h.id === a.hostId && h.isLocal && h.state === 'connected'))
-        throw new Error('비서는 연결된 로컬 기기에서만 시작할 수 있습니다.')
+        throw new Error('The assistant can only be started on the connected local device.')
       const main = await opts.teams.assistant.start(async (name) => {
         const worktreeId = await opts.deps.assistantWorktree(conn, name)
         const first = {
@@ -171,7 +172,7 @@ async function startAgent(
       return
     }
     case 'agent.create': {
-      // 팀원으로 시작하면 지시문과 성격을 첫 메시지 앞에 붙인다. 메인 대화가 열려 있으면 맡은 일로 적는다.
+      // When starting as a member, put its instructions and personality before the first message. If its main conversation is open, record this one as a task.
       const member = a.memberId ? opts.teams.member(a.memberId) : undefined
       const first = {
         worktreeId: a.worktreeId,
@@ -195,7 +196,7 @@ async function startAgent(
     }
     case 'agent.launchTerminal': {
       if (!opts.watcher.available(a.hostId).includes(a.agent))
-        throw new Error('이 기기에서 사용할 수 없는 에이전트입니다.')
+        throw new Error('This agent is not available on this device.')
       const result = await opts.deps.launchTerminalAgent(conn, capabilities, a)
       send({ v: 1, type: 'agent.terminalLaunched', reqId: a.reqId, hostId: a.hostId, ...result })
       return
@@ -272,13 +273,13 @@ async function configureAgent(
     case 'agent.options': {
       if (a.sessionId) {
         const { models, current } = await opts.deps.agentOptions(conn, a.sessionId)
-        // 지금 권한을 알려 주지 않는 채팅에서는 고를 수도 없다.
+        // A chat that does not report its current permissions cannot choose them either.
         const permissionModes = current.permissionMode && a.agent ? agentPermissionModes(a.agent, capabilities) : []
         send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models, current, permissionModes })
       } else {
-        if (!a.agent) throw new Error('agent.options: sessionId 또는 agent가 필요하다')
+        if (!a.agent) throw new Error('agent.options: sessionId or agent is required')
         const permissionModes = agentPermissionModes(a.agent, capabilities)
-        // 비서는 첫 말을 보낼 때 워크트리가 생기므로 그 전에는 모델 목록이 없다.
+        // The assistant's worktree is created when the first message is sent, so there is no model list before that.
         const models = a.worktreeId ? await opts.deps.agentModelCatalog(conn, a.agent, a.worktreeId) : []
         send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models, current: {}, permissionModes })
       }
@@ -403,14 +404,14 @@ async function controlAgent(
       return
     case 'agent.close':
       if (opts.teams.assistant.matches(a.hostId, a.sessionId))
-        throw new Error('비서 메인 세션은 닫을 수 없습니다. 탭만 닫으세요.')
+        throw new Error('The assistant main session cannot be closed. Close only the tab.')
       opts.agents.detach(viewer, a.hostId, a.sessionId)
       await opts.deps.closeAgentSession(conn, a.sessionId)
       return
   }
 }
 
-/** provider 세션 id로 CLI 이어가기 명령을 만든다(orca의 터미널로 보기와 같은 방식). */
+/** Builds the CLI resume command from the provider session id (the same way orca's view in terminal does). */
 export function resumeCommand(agent: string, providerId: string, fork = false): string | undefined {
   if (!/^[A-Za-z0-9._:][A-Za-z0-9._:-]{0,199}$/.test(providerId)) return undefined
   if (fork) {

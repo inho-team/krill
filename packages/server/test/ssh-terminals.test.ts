@@ -49,7 +49,7 @@ function api(call: Call) {
     list: async () => (await call('/connections')).body as ConnectionsSnapshot,
     create: async (s: FakeSshd, over: Record<string, unknown> = {}) => {
       const r = await call('/connections', 'POST', {
-        name: '시험',
+        name: 'Test',
         kind: 'ssh',
         host: '127.0.0.1',
         port: s.port,
@@ -73,20 +73,20 @@ async function setup() {
     const r = await t.local(`/api/v1${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     return { status: r.status, body: await r.json() }
   })
-  /** 호스트 키를 받아들이고 연다. */
+  /** Accepts the host key and opens. */
   const opened = async (id: string) => {
     for (let i = 0; i < 3; i++) {
       const r = await mac.open(id)
       if (r.state !== 'host_key') return as(r, 'opened').terminal
       expect((await mac.trust(r.question.connectionId, r.question.seen)).status).toBe(200)
     }
-    throw new Error('호스트 키를 계속 묻는다')
+    throw new Error('keeps asking about the host key')
   }
   return { t, mac, opened }
 }
 const at = (x: { hostId: string; terminalId: string }) => ({ hostId: x.hostId, terminalId: x.terminalId })
 type Screen = Awaited<ReturnType<typeof screen>>
-/** 화면이 그린 글(스냅샷과 그 뒤 출력). */
+/** The text a screen drew (the snapshot and the output after it). */
 const text = (s: Screen) =>
   s.ofType('terminal.snapshot').at(-1)?.serialized +
   s
@@ -94,14 +94,14 @@ const text = (s: Screen) =>
     .map((m) => m.data)
     .join('')
 
-describe('열기', () => {
-  test('처음 보는 서버는 키를 확인한 뒤에 붙고, 화면이 글을 주고받는다', async () => {
+describe('opening', () => {
+  test('a server seen for the first time attaches after its key is confirmed, and the screen exchanges text', async () => {
     const { t, mac } = await setup()
     const s = await sshd()
     const c = await mac.create(s)
     const { question } = as(await mac.open(c.id), 'host_key')
     expect(question).toEqual({ kind: 'first', connectionId: c.id, seen: s.hostKey })
-    // 확인하기 전에는 비밀번호를 보내지 않는다.
+    // The password is not sent before the confirmation.
     expect(s.events).toEqual([])
     const other = { ...s.hostKey, fingerprint: `SHA256:${'A'.repeat(43)}` }
     expect((await mac.trust(c.id, other)).status).toBe(400)
@@ -114,29 +114,29 @@ describe('열기', () => {
     a.send({ type: 'terminal.attach', reqId: 'r', ...at(terminal), cols: 100, rows: 30 })
     await until(() => expect(text(a)).toContain('ready 100x30'))
     expect(a.ofType('terminal.snapshot')[0]).toMatchObject({ cols: 100, rows: 30, answered: true })
-    a.send({ type: 'terminal.input', ...at(terminal), data: '안녕' })
-    await until(() => expect(text(a)).toContain('echo:안녕'))
+    a.send({ type: 'terminal.input', ...at(terminal), data: 'hello' })
+    await until(() => expect(text(a)).toContain('echo:hello'))
     a.ws.close()
   })
 
-  test('저장하지 않은 비밀번호는 묻고, 답은 저장하지 않는다', async () => {
+  test('asks for a password that is not saved, and does not save the answer', async () => {
     const { mac } = await setup()
     const s = await sshd()
     const c = await mac.create(s, { secrets: undefined })
-    // 키를 확인하기 전에는 묻지 않는다.
+    // It does not ask before the key is confirmed.
     as(await mac.open(c.id), 'host_key')
     await mac.trust(c.id, s.hostKey)
     const { prompt } = as(await mac.open(c.id), 'prompt')
     expect(prompt).toMatchObject({ connectionId: c.id, kind: 'password', prompts: [{ prompt: '', echo: false }] })
     as(await mac.answer(prompt.attempt, [PASSWORD]), 'opened')
     expect((await mac.list()).connections[0]!.saved.password).toBe(false)
-    // 끝난 물음에는 답하지 못한다.
+    // A question that has ended cannot be answered.
     expect((await mac.call('/connections/answer', 'POST', { attempt: prompt.attempt, answers: ['x'] })).status).toBe(
       404,
     )
   })
 
-  test('서버가 묻는 말을 전하고, 그만두면 그만둔 것으로 끝난다', async () => {
+  test('passes on what the server asks, and giving up ends it as given up', async () => {
     const { mac } = await setup()
     const s = await sshd({ code: '123456', methods: ['keyboard-interactive'] })
     const c = await mac.create(s, { auth: 'keyboard', secrets: undefined })
@@ -149,9 +149,9 @@ describe('열기', () => {
     as(await mac.answer(second.attempt, ['123456']), 'opened')
   })
 
-  test('개인 키 파일을 읽고, 잠긴 키면 암호를 묻는다. 없는 파일의 경로는 오류에 넣지 않는다', async () => {
+  test('reads a private key file and asks for the passphrase of a locked key; the path of a missing file is not put in the error', async () => {
     const { mac } = await setup()
-    const key = newKey('열쇠말')
+    const key = newKey('key phrase')
     const s = await sshd({ keys: [key] })
     const file = join(mkdtempSync(join(tmpdir(), 'pitter-key-')), 'id_test')
     writeFileSync(file, key.private)
@@ -160,14 +160,14 @@ describe('열기', () => {
     await mac.trust(c.id, s.hostKey)
     const { prompt } = as(await mac.open(c.id), 'prompt')
     expect(prompt.kind).toBe('passphrase')
-    as(await mac.answer(prompt.attempt, ['열쇠말']), 'opened')
-    await mac.call(`/connections/${c.id}`, 'PATCH', { keyPath: `${file}-없음` })
+    as(await mac.answer(prompt.attempt, ['key phrase']), 'opened')
+    await mac.call(`/connections/${c.id}`, 'PATCH', { keyPath: `${file}-missing` })
     const failed = as(await mac.open(c.id), 'failed')
     expect(failed.failure).toBe('key')
     expect(failed.message).not.toContain('id_test')
   })
 
-  test('틀린 비밀번호는 auth로 끝나고 응답과 로그에 비밀번호가 없다', async () => {
+  test('a wrong password ends as auth, and neither the response nor the logs hold the password', async () => {
     const { mac } = await setup()
     const s = await sshd()
     const c = await mac.create(s, { secrets: { password: 'wrong-pw' } })
@@ -178,7 +178,7 @@ describe('열기', () => {
     expect(JSON.stringify([r, await mac.list()])).not.toContain('wrong-pw')
   })
 
-  test('바뀐 호스트 키는 옛 키와 함께 묻는다', async () => {
+  test('a changed host key is asked about together with the old key', async () => {
     const { mac, opened } = await setup()
     const s = await sshd()
     const c = await mac.create(s)
@@ -191,42 +191,42 @@ describe('열기', () => {
     expect(next.events).toEqual([])
   })
 
-  test('다른 서버를 거쳐 붙고, 다 쓰면 두 연결을 모두 끊는다', async () => {
+  test('attaches through another server, and cuts both connections when done', async () => {
     const { mac, opened } = await setup()
     const [hop, target] = [await sshd(), await sshd()]
-    const via = await mac.create(hop, { name: '길목' })
+    const via = await mac.create(hop, { name: 'Jump' })
     const c = await mac.create(target, { via: via.id })
     const first = await opened(c.id)
     expect(hop.events).toContain(`tunnel 127.0.0.1:${target.port}`)
-    // 길목이 끊기면 그 위의 터미널도 끝난다.
+    // When the jump disconnects, the terminals over it end too.
     hop.drop()
     await until(async () => expect((await mac.list()).terminals).toEqual([]))
     expect((await opened(c.id)).terminalId).not.toBe(first.terminalId)
   })
 })
 
-describe('화면', () => {
-  test('늦게 붙은 화면도 지난 출력을 받고, 같은 셸을 함께 본다', async () => {
+describe('screen', () => {
+  test('a late screen gets the earlier output too, and both watch the same shell', async () => {
     const { t, mac, opened } = await setup()
     const s = await sshd()
     const x = at(await opened((await mac.create(s)).id))
     const a = await screen(t.server.url)
     a.send({ type: 'terminal.attach', reqId: 'r', ...x, cols: 100, rows: 30 })
     await until(() => expect(text(a)).toContain('ready'))
-    s.say('지난 출력\r\n')
-    await until(() => expect(text(a)).toContain('지난 출력'))
+    s.say('earlier output\r\n')
+    await until(() => expect(text(a)).toContain('earlier output'))
     const b = await screen(t.server.url)
     b.send({ type: 'terminal.attach', reqId: 'r', ...x, cols: 100, rows: 30 })
-    await until(() => expect(text(b)).toContain('지난 출력'))
-    s.say('함께\r\n')
+    await until(() => expect(text(b)).toContain('earlier output'))
+    s.say('together\r\n')
     await until(() => {
-      for (const v of [a, b]) expect(text(v).split('함께')).toHaveLength(2)
+      for (const v of [a, b]) expect(text(v).split('together')).toHaveLength(2)
     })
     a.ws.close()
     b.ws.close()
   })
 
-  test('폰이 보는 동안은 폰 크기를 쓰고, 되돌리면 데스크톱 크기로 온다', async () => {
+  test('uses the phone size while a phone watches, and returns to the desktop size after that', async () => {
     const { t, mac, opened } = await setup()
     const s = await sshd()
     const x = at(await opened((await mac.create(s)).id))
@@ -243,7 +243,7 @@ describe('화면', () => {
     phone.ws.close()
   })
 
-  test('셸이 끝나면 end, 연결이 끊기면 ssh_lost로 알리고 목록에서 뺀다', async () => {
+  test('reports end when the shell ends and ssh_lost when the connection drops, and removes it from the list', async () => {
     const { t, mac, opened } = await setup()
     const s = await sshd()
     const { id } = await mac.create(s)
@@ -264,7 +264,7 @@ describe('화면', () => {
     view.ws.close()
   })
 
-  test('연결을 지우면 그 터미널을 닫는다', async () => {
+  test('deleting a connection closes its terminals', async () => {
     const { mac, opened } = await setup()
     const s = await sshd()
     const { id } = await mac.create(s)
@@ -274,7 +274,7 @@ describe('화면', () => {
   })
 })
 
-describe('폰', () => {
+describe('phone', () => {
   async function phoneSetup() {
     const base = await setup()
     const { port } = await base.t.enable()
@@ -294,7 +294,7 @@ describe('폰', () => {
       token = ((await phone.call('/unlock/pin', 'POST', { pin: PIN })).body as Unlocked).token
     }
     const c = await connect(`${ext.replace('http', 'ws')}/api/v1/ws`, { cookie, origin: ext })
-    if (!('ws' in c)) throw new Error('폰이 붙지 못했다')
+    if (!('ws' in c)) throw new Error('the phone could not attach')
     onTestFinished(() => c.ws.close())
     const got: ServerMessage[] = []
     c.ws.on('message', (raw) => got.push(JSON.parse(String(raw)) as ServerMessage))
@@ -303,7 +303,7 @@ describe('폰', () => {
   }
   const refused = (r: { status: number; body: unknown }) => [r.status, (r.body as ApiError).code]
 
-  test('만들기·고치기·지우기는 잠금을 풀어야 한다', async () => {
+  test('creating, editing and deleting need the lock to be opened', async () => {
     const { mac, phone, unlock } = await phoneSetup()
     const s = await sshd()
     const c = await mac.create(s)
@@ -315,7 +315,7 @@ describe('폰', () => {
     expect((await phone.call(`/connections/${c.id}`, 'PATCH', { name: 'x' })).status).toBe(200)
   })
 
-  test('운영 터미널은 잠금을 푼 폰만 열고, id를 알아도 붙지 못한다', async () => {
+  test('only an unlocked phone opens a production terminal, and knowing the id is not enough to attach', async () => {
     const { mac, opened, phone, unlock, send, got } = await phoneSetup()
     const s = await sshd()
     const c = await mac.create(s, { production: true })
@@ -335,14 +335,14 @@ describe('폰', () => {
     await until(() => expect(got.some((m) => m.type === 'terminal.snapshot')).toBe(true))
   })
 
-  test('운영 서버를 거쳐 가는 연결도 잠금을 풀어야 연다', async () => {
+  test('a connection that goes through a production server also needs the lock to be opened', async () => {
     const { mac, phone } = await phoneSetup()
     const via = await mac.create(await sshd(), { production: true })
     const c = await mac.create(await sshd(), { via: via.id })
     expect(refused(await phone.call(`/connections/${c.id}/open`, 'POST', { cols: 40, rows: 20 }))[0]).toBe(403)
   })
 
-  test('처음 보는 키는 폰에서 받지만, 바뀐 키는 잠금을 풀어야 받는다', async () => {
+  test('a key seen for the first time is accepted on the phone, but a changed key needs the lock to be opened', async () => {
     const { mac, phone, unlock } = await phoneSetup()
     const s = await sshd()
     const c = await mac.create(s)
@@ -358,7 +358,7 @@ describe('폰', () => {
   })
 })
 
-describe('셸을 남기는 시간', () => {
+describe('how long the shell is kept', () => {
   async function service(idleMs: number) {
     const store = new ConnectionsStore(openStore(mkdtempSync(join(tmpdir(), 'pitter-ssh-'))), box)
     const ssh = new SshTerminals({ store, log: () => {}, idleMs })
@@ -385,7 +385,7 @@ describe('셸을 남기는 시간', () => {
     onEnd: () => {},
   })
 
-  test('보는 화면이 없으면 정한 시간 뒤에 끊고, 보는 동안은 남긴다', async () => {
+  test('without a watching screen it is cut after the set time, and it is kept while being watched', async () => {
     const { ssh, host, id } = await service(80)
     const view = host.open(id, sink())
     await new Promise((r) => setTimeout(r, 200))
@@ -394,15 +394,15 @@ describe('셸을 남기는 시간', () => {
     await until(() => expect(ssh.list()).toEqual([]))
   })
 
-  test('한꺼번에 많이 온 출력을 빠뜨리지 않는다', async () => {
+  test('does not lose output that arrives in a large burst', async () => {
     const { s, host, id } = await service(60_000)
     const got: string[] = []
     host.open(id, sink(got))
     await until(() => expect(got.join('')).toContain('ready'))
     const line = `${'가'.repeat(1000)}\r\n`
     for (let i = 0; i < 4000; i++) s.say(line)
-    s.say('끝났다')
-    await vi.waitFor(() => expect(got.at(-1)).toContain('끝났다'), { timeout: 20_000, interval: 50 })
+    s.say('all done')
+    await vi.waitFor(() => expect(got.at(-1)).toContain('all done'), { timeout: 20_000, interval: 50 })
     expect(got.join('').split('가').length - 1).toBe(4_000_000)
   }, 30_000)
 })

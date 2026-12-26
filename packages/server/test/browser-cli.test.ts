@@ -36,31 +36,31 @@ async function rig(withHost = true) {
       ...(signal ? { signal } : {}),
     })
   const create = async () =>
-    ((await (await req('POST', B, { name: '조사', me: 's1' })).json()) as { space: CliBrowserSpace }).space.id
+    ((await (await req('POST', B, { name: 'Research', me: 's1' })).json()) as { space: CliBrowserSpace }).space.id
   return { server, fake, req, create }
 }
 const B = '/cli/v1/browser/spaces'
 
-/** 실행을 열고 첫 줄의 runId를 읽는다. 연결은 그대로 둔다. */
+/** Opens a run and reads the runId from the first line. The connection stays open. */
 async function open(res: Response) {
   const reader = res.body!.getReader()
   const { value } = await reader.read()
   return (JSON.parse(new TextDecoder().decode(value)) as { runId: string }).runId
 }
 
-test('공간을 만들고 보고 끝낸다', async () => {
+test('creates, looks at and finishes a space', async () => {
   const { req, create } = await rig()
   const id = await create()
   const list = async (q: string) =>
     ((await (await req('GET', `${B}${q}`)).json()) as { spaces: CliBrowserSpace[] }).spaces
-  expect(await list('?me=s1')).toMatchObject([{ id, name: '조사', state: 'agent', running: false, pages: [] }])
+  expect(await list('?me=s1')).toMatchObject([{ id, name: 'Research', state: 'agent', running: false, pages: [] }])
   expect(await list('')).toEqual([])
   expect((await req('POST', B, { name: ' ' })).status).toBe(400)
   expect((await req('POST', `${B}/${id}/finish`, {})).status).toBe(200)
   expect((await req('POST', `${B}/${id}/finish`, {})).status).toBe(404)
 })
 
-test('연결이 끊기면 실행이 끝난다', async () => {
+test('the run ends when the connection breaks', async () => {
   const { req, create, server } = await rig()
   const id = await create()
   const stop = new AbortController()
@@ -74,7 +74,7 @@ test('연결이 끊기면 실행이 끝난다', async () => {
   await open(await req('POST', `${B}/${id}/runs`, {}))
 })
 
-test('모르는 동작은 이유와 함께 거절한다', async () => {
+test('rejects an unknown action with the reason', async () => {
   const { req, create } = await rig()
   const runId = await open(await req('POST', `${B}/${await create()}/runs`, {}))
   for (const body of [
@@ -87,7 +87,7 @@ test('모르는 동작은 이유와 함께 거절한다', async () => {
   }
 })
 
-test('명령 토큰과 화면 토큰은 서로의 경로를 쓸 수 없다', async () => {
+test("the command token and the screen token cannot use each other's routes", async () => {
   const { req, create } = await rig()
   const id = await create()
   expect((await req('GET', `${B}?me=s1`, undefined, TOKEN)).status).toBe(401)
@@ -95,7 +95,7 @@ test('명령 토큰과 화면 토큰은 서로의 경로를 쓸 수 없다', asy
   expect((await req('DELETE', `/api/v1/browser/spaces/${id}`, undefined, TOKEN)).status).toBe(200)
 })
 
-test('로그인을 부탁하고 기다리는 것은 명령이, 승인하고 돌려주는 것은 화면만 한다', async () => {
+test('a command asks for a login and waits; only the screen approves and gives back', async () => {
   const { req, create, server, fake } = await rig()
   const id = await create()
   const code = async (r: Response) => [r.status, ((await r.json()) as { code?: string }).code]
@@ -106,7 +106,7 @@ test('로그인을 부탁하고 기다리는 것은 명령이, 승인하고 돌�
   expect(await (await req('GET', `${B}/${id}/wait?timeout=0`)).json()).toMatchObject({ space: { state: 'waiting' } })
   const ask = server.browser.snapshot().spaces[0]!.ask!.id
   const ui = `/api/v1/browser/spaces/${id}`
-  // 명령 토큰으로는 화면의 경로를 부를 수 없고, 명령 쪽에는 그런 경로가 없다.
+  // The command token cannot call the screen's routes, and the command side has no such route.
   for (const [path, body] of [
     ['answer', { ask, allow: true }],
     ['take', {}],
@@ -131,7 +131,7 @@ test('로그인을 부탁하고 기다리는 것은 명령이, 승인하고 돌�
   expect(server.browser.snapshot().spaces[0]).toMatchObject({ state: 'user', kept: true })
 })
 
-test('페이지를 띄울 수 없는 환경이면 쓸 수 없다고 답한다', async () => {
+test('answers that it is unavailable where pages cannot be shown', async () => {
   const { req } = await rig(false)
   const r = await req('POST', B, { name: 'a' })
   expect([r.status, ((await r.json()) as { code: string }).code]).toEqual([503, 'browser_unavailable'])

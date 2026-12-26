@@ -10,30 +10,30 @@ import { localSide } from './transfer-sides.js'
 
 const BLOCK = 256 * 1024
 
-/** 원본의 모습. 멈췄다가 이을 때 그대로인지 본다. */
+/** The state of the original. Checked for being unchanged when resuming after a pause. */
 export type Source = { size: number; modifiedAt: number }
 export type CopyJob = {
   files: RemoteFiles
   file: PlannedFile
-  /** 임시 파일의 이름을 만들 표시. 전송과 순서로 정해져 다시 켜도 같다. */
+  /** A mark for building the temporary file name. Fixed by the transfer and the order, so it is the same after a restart. */
   part: string
-  /** 앞서 옮기다 만 원본의 모습. 없으면 처음부터 옮긴다. */
+  /** State of the original that was partly moved earlier. Without it, moves from the start. */
   resume: Source | undefined
   signal: AbortSignal
-  /** 옮기기 시작했다. 이을 때 견줄 원본의 모습을 적어 둔다. */
+  /** Moving started. Records the state of the original to compare when resuming. */
   started(source: Source): void
   progress(bytes: number): void
 }
 
-const changed = () => refuse('source_changed', '옮기는 동안 원본이 바뀌었다')
+const changed = () => refuse('source_changed', 'The original changed while it was being moved')
 const same = (a: Source, b: Source) => a.size === b.size && a.modifiedAt === b.modifiedAt
-/** SFTP의 시각은 초 단위다. */
+/** SFTP times are in seconds. */
 const sameTime = (a: number, b: number) => Math.floor(a / 1000) === Math.floor(b / 1000)
 
 export const remotePart = (to: string, part: string): string => joinPath(parentOf(to), partName(part))
 const localPart = (to: string, part: string) => join(dirname(to), partName(part))
 
-/** 이을 자리. 원본이 바뀌었으면 잇지 않는다. */
+/** Where to resume. If the original changed, does not resume. */
 function begin(job: CopyJob, source: Source): boolean {
   if (job.resume && !same(job.resume, source)) throw changed()
   job.started(source)
@@ -45,7 +45,7 @@ export async function upload(job: CopyJob): Promise<void> {
   const temp = remotePart(file.to, job.part)
   const look = async (): Promise<Source> => {
     const s = await localSide.stat(file.from)
-    if (s?.kind !== 'file') throw refuse('not_found', '이 컴퓨터에 원본 파일이 없다')
+    if (s?.kind !== 'file') throw refuse('not_found', 'The original file does not exist on this computer')
     return { size: s.size, modifiedAt: s.modifiedAt }
   }
   const source = await look()
@@ -53,14 +53,14 @@ export async function upload(job: CopyJob): Promise<void> {
   job.progress(from)
   const mode = file.mode === undefined ? undefined : file.mode & 0o777
   const reading = createReadStream(file.from, { start: from, highWaterMark: BLOCK, signal })
-  // 서버가 먼저 거절하면 아무도 이 스트림의 오류를 듣지 않는다.
+  // If the server refuses first, nobody listens for this stream's error.
   reading.on('error', () => {})
   try {
     await files.write(temp, reading, {
       from,
       signal,
       acked: (n) => job.progress(n),
-      // 읽기만 되는 파일도 다 올릴 때까지는 우리가 쓸 수 있어야 한다.
+      // Even a read-only file must be writable by us until the upload finishes.
       ...(mode === undefined ? {} : { mode: mode | 0o600 }),
     })
   } finally {
@@ -69,7 +69,7 @@ export async function upload(job: CopyJob): Promise<void> {
   if (mode !== undefined && (mode & 0o600) !== 0o600) await files.chmod(temp, mode).catch(() => {})
   const made = await files.stat(temp)
   if (made?.size !== source.size || !same(await look(), source)) throw changed()
-  // 시각을 못 바꾸는 서버도 있다. 내용은 다 올라갔다.
+  // Some servers cannot change the time. The content is all uploaded.
   await files.setModified(temp, source.modifiedAt).catch(() => {})
   signal.throwIfAborted()
   const there = await files.stat(file.to)
@@ -86,7 +86,7 @@ export async function download(job: CopyJob): Promise<void> {
   const temp = localPart(file.to, job.part)
   const look = async (): Promise<Source> => {
     const s = await files.stat(file.from)
-    if (s?.kind !== 'file') throw refuse('not_found', '서버에 원본 파일이 없다')
+    if (s?.kind !== 'file') throw refuse('not_found', 'The original file does not exist on the server')
     return { size: s.size, modifiedAt: s.modifiedAt }
   }
   const source = await look()
@@ -120,14 +120,14 @@ export async function download(job: CopyJob): Promise<void> {
   await rename(temp, file.to)
 }
 
-/** 그 자리에 파일이 생겼다. 우리가 옮겨 놓고 적기 전에 꺼진 것이면 끝난 것으로 본다. */
+/** A file appeared in that place. If we moved it there and quit before recording it, treat it as done. */
 async function finished(there: Source, source: Source, drop: () => Promise<void>): Promise<void> {
   if (there.size !== source.size || !sameTime(there.modifiedAt, source.modifiedAt))
-    throw refuse('exists', '옮기는 동안 같은 이름이 생겼다')
+    throw refuse('exists', 'The same name appeared while moving')
   await drop()
 }
 
-/** 서버에 남은 임시 파일에서 이을 자리. 끊은 직후에는 서버가 받아 둔 것을 마저 쓰느라 크기가 는다. */
+/** Where to resume from the temporary file left on the server. Right after a disconnect its size grows as the server finishes writing what it received. */
 async function settled(files: RemoteFiles, temp: string): Promise<number> {
   let size = -1
   for (let i = 0; i < 20; i++) {

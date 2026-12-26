@@ -19,7 +19,7 @@ beforeEach(() => {
     readPage: async () => null,
   })
 })
-test('지원하지 않는 호스트와 오래된 칸에서는 대화를 조회하지 않는다', async () => {
+test('does not look up the conversation on an unsupported host or in a stale pane', async () => {
   for (const c of [[], caps.slice(0, 1), caps.slice(1)])
     expect(await terminalConversation({}, c, 'h', read, () => true)).toBeNull()
   expect(mocks.resolveTerminalChat).not.toHaveBeenCalled()
@@ -28,27 +28,27 @@ test('지원하지 않는 호스트와 오래된 칸에서는 대화를 조회�
   ).toBeNull()
   expect(mocks.readTerminalChat).not.toHaveBeenCalled()
 })
-test('기록의 역할과 잘린 표시를 유지하고 도구 상태를 구분한다', async () => {
+test('keeps the roles and the shortened mark of the history and tells tool states apart', async () => {
   mocks.readTerminalChat.mockResolvedValue({
     limited: true,
     entries: [
-      { kind: 'message', role: 'user', text: '질문' },
-      { kind: 'message', role: 'user', text: '일부', shortened: true },
+      { kind: 'message', role: 'user', text: 'question' },
+      { kind: 'message', role: 'user', text: 'part', shortened: true },
       { kind: 'tool', name: 'Bash', state: 'failed' },
-      { kind: 'message', role: 'assistant', text: '답', shortened: true },
+      { kind: 'message', role: 'assistant', text: 'answer', shortened: true },
     ],
   })
   expect(await terminalConversation({}, caps, 'h', read, () => true)).toMatchObject({
     limited: true,
     items: [
-      { kind: 'user', text: '질문' },
-      { kind: 'user', text: '일부…', excludeFromRecall: true },
+      { kind: 'user', text: 'question' },
+      { kind: 'user', text: 'part…', excludeFromRecall: true },
       { kind: 'tool', tool: { state: 'failed' } },
-      { kind: 'assistant', text: '답…' },
+      { kind: 'assistant', text: 'answer…' },
     ],
   })
 })
-test('채팅의 본문에 제어 명령이나 단독 Enter를 넣을 수 없다', () => {
+test('control commands or a lone Enter cannot be put into the body of a chat', () => {
   const valid = (text: string, files?: string[]) =>
     ClientMessage.safeParse({
       v: 1,
@@ -58,14 +58,14 @@ test('채팅의 본문에 제어 명령이나 단독 Enter를 넣을 수 없다'
       terminalId: 't',
       action: { kind: 'send', binding, text, files },
     }).success
-  expect(valid('가\r\n나')).toBe(true)
+  expect(valid('a\r\nb')).toBe(true)
   expect(valid('', [])).toBe(false)
   expect(valid('ok', ['invalid'])).toBe(false)
   expect(valid('', ['8753a140-51ae-423a-8c36-11e29bcc4b20'])).toBe(true)
   for (const text of ['a\x1b[201~', 'a\rb', '\n', '\u0003']) expect(valid(text)).toBe(false)
 })
 
-test('전환을 표시하기 전에 조회 가능한 기록인지 확인한다', async () => {
+test('checks that the history can be looked up before showing the switch', async () => {
   const probe = () => terminalConversation({}, caps, 'h', { kind: 'probe' }, () => true)
   mocks.readTerminalChat.mockRejectedValueOnce(new Error('unavailable'))
   expect(await probe()).toBeNull()
@@ -74,14 +74,14 @@ test('전환을 표시하기 전에 조회 가능한 기록인지 확인한다',
   expect(await probe()).toMatchObject({ ...binding, commands: [{ name: 'status', opensInTerminal: true }] })
 })
 
-test('이전 기록 요청에 실패하면 최근 기록으로 대체하지 않는다', async () => {
+test('when a request for earlier history fails, does not replace it with recent history', async () => {
   const cursor = { source: 'a'.repeat(64), beforeOffset: 40 }
   await expect(terminalConversation({}, caps, 'h', { ...read, cursor }, () => true)).rejects.toThrow()
   await expect(terminalConversation({}, caps, 'h', { ...read, requireNative: true }, () => true)).rejects.toThrow()
   expect(mocks.readTerminalChat).not.toHaveBeenCalled()
 })
 
-test('파일만 보내는 요청에서 보관한 첨부가 없으면 전송하지 않는다', async () => {
+test('does not send a request with only files when a held attachment is missing', async () => {
   const action = { kind: 'send' as const, binding, text: '', files: ['8753a140-51ae-423a-8c36-11e29bcc4b20'] }
   const connected = () => true
   await expect(terminalConversation({}, caps, 'h', action, connected)).rejects.toThrow()
@@ -91,7 +91,7 @@ test('파일만 보내는 요청에서 보관한 첨부가 없으면 전송하�
   expect(mocks.sendTerminalChat).toHaveBeenCalledWith({}, 'h', binding, '', connected, files)
 })
 
-test('최근 기록이 밀려도 명령 직전 행의 ID를 유지하고 같은 본문끼리 구분한다', async () => {
+test('keeps the ID of the row right before the command even when recent history is pushed on, and tells the same bodies apart', async () => {
   const ids = async (...texts: string[]) => {
     mocks.readTerminalChat.mockResolvedValue({
       limited: true,
@@ -106,7 +106,7 @@ test('최근 기록이 밀려도 명령 직전 행의 ID를 유지하고 같은 
   expect(after[2]).not.toBe(before[2])
 })
 
-test('정지 요청은 대상과 엔진만 받고 확인 기능이 있는 호스트로만 보낸다', async () => {
+test('a stop request takes only the target and the engine, and goes only to hosts that can confirm it', async () => {
   const action = { kind: 'stop', binding, agent: 'codex' } as const
   const request = { v: 1, type: 'terminal.chat', reqId: 'r', hostId: 'h', terminalId: 't', action }
   expect(ClientMessage.safeParse(request).success).toBe(true)

@@ -25,7 +25,7 @@ test.each([
   ['win32', 'WindowsTerminal'],
   ['win32', 'pwsh'],
   ['win32', 'ApplicationFrameHost'],
-])('%s의 %s는 막는다', (platform, id) => {
+])('on %s, %s is blocked', (platform, id) => {
   expect(blockedApp(id, platform)).toBeTruthy()
   expect(blockedApp(id.toUpperCase(), platform)).toBeTruthy()
 })
@@ -37,17 +37,17 @@ test.each([
   ['win32', 'explorer'],
   ['win32', 'Notepad'],
   ['win32', 'krillin'],
-])('%s의 %s는 막지 않는다', (platform, id) => expect(blockedApp(id, platform)).toBeUndefined())
+])('on %s, %s is not blocked', (platform, id) => expect(blockedApp(id, platform)).toBeUndefined())
 
-test('브라우저를 알아본다', () => {
+test('recognizes browsers', () => {
   for (const id of ['com.google.Chrome', 'com.apple.Safari', 'msedge', 'company.thebrowser.Browser', 'firefox'])
     expect(isBrowser(id)).toBe(true)
-  // 설치한 웹 앱도 브라우저 안에서 돈다.
+  // An installed web app runs inside the browser too.
   expect(isBrowser('com.google.Chrome.app.abcdef')).toBe(true)
   expect(isBrowser('com.apple.TextEdit')).toBe(false)
 })
 
-test('꺼진 앱은 macOS의 번들 ID, Windows의 실행 파일 경로로만 가리킨다', () => {
+test('an app that is not running is named only by its bundle ID on macOS and its executable path on Windows', () => {
   expect(appToLaunch('com.apple.TextEdit', 'darwin')).toEqual({ id: 'com.apple.TextEdit', name: 'com.apple.TextEdit' })
   expect(appToLaunch('TextEdit', 'darwin')).toBeUndefined()
   expect(appToLaunch('/Applications/X.app', 'darwin')).toBeUndefined()

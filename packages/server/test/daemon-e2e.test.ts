@@ -10,13 +10,13 @@ import { screen, startTestServer } from './helpers.js'
 
 const script = join(root, 'out/app/daemon.mjs')
 
-/** 실제 데몬을 별도 프로세스로 띄운다. */
+/** Starts the real daemon as a separate process. */
 async function startDaemon(dir: string, port: number) {
   const args = ['serve', '--dir', dir, '--binary', hostBinary, '--port', String(port), '--no-tailscale']
   const child = spawn(process.execPath, [script, ...args, ...(conptyDllPath ? ['--conpty', conptyDllPath] : [])], {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
-    // 사용자 셸 설정에 따라 시험 결과가 달라지지 않게 한다.
+    // Keeps the test result from depending on the user's shell settings.
     env: { ...process.env, SHELL: '/bin/sh' },
   })
   const exited = new Promise((r) => child.once('close', r))
@@ -29,68 +29,74 @@ async function startDaemon(dir: string, port: number) {
   onTestFinished(kill)
   const listening = await waitFor(() => {
     const m = /127\.0\.0\.1:(\d+)/.exec(log)
-    if (!m) throw new Error(`아직 켜지지 않았다: ${log}`)
+    if (!m) throw new Error(`not started yet: ${log}`)
     return Number(m[1])
   })
   return { port: listening, kill }
 }
 
-test('실제 데몬을 강제로 끝냈다 다시 켜도 두 화면이 같은 터미널을 이어 쓴다', { timeout: 60_000 }, async () => {
-  for (const file of [script, hostBinary])
-    if (!existsSync(file)) throw new Error(`${file}이 없다. pnpm --filter @pitter/daemon test를 먼저 돌린다`)
-  const dir = testDir()
-  onTestFinished(() => cleanup(dir))
-  const first = await startDaemon(dir, 0)
-  const cwd = mkdtempSync(join(tmpdir(), 'krill-e2e-'))
-  const { server, auth } = await startTestServer({
-    listWorktrees: async () => ({
-      truncated: false,
-      worktrees: [{ id: 'wt-1', repoId: 'repo-1', branch: 'main', path: cwd, isMain: true }],
-    }),
-  })
-  onTestFinished(() => server.close())
-  const api = async (path: string, method: string, body: object) => {
-    const r = await fetch(`${server.url}/api/v1${path}`, { method, headers: auth, body: JSON.stringify(body) })
-    expect(r.status).toBeLessThan(300)
-    return r.json() as Promise<{ id: string }>
-  }
-  const { id: hostId } = await api('/hosts', 'POST', { name: '시험', pairingCode: 'x' })
-  const [a, b] = [await screen(server.url), await screen(server.url)]
-  const code = encodeCode({ address: '127.0.0.1', port: first.port, secret: new Clients(dir).createCode() })
-  await api(`/hosts/${hostId}/daemon`, 'PUT', { code })
-  const state = () => a.ofType('hosts.changed').at(-1)?.hosts[0]?.daemon?.state
-  await waitFor(() => expect(state()).toBe('connected'))
+test(
+  'two screens keep the same terminal after the real daemon is killed and restarted',
+  { timeout: 60_000 },
+  async () => {
+    for (const file of [script, hostBinary])
+      if (!existsSync(file)) throw new Error(`${file} is missing. Run pnpm --filter @pitter/daemon test first`)
+    const dir = testDir()
+    onTestFinished(() => cleanup(dir))
+    const first = await startDaemon(dir, 0)
+    const cwd = mkdtempSync(join(tmpdir(), 'krill-e2e-'))
+    const { server, auth } = await startTestServer({
+      listWorktrees: async () => ({
+        truncated: false,
+        worktrees: [{ id: 'wt-1', repoId: 'repo-1', branch: 'main', path: cwd, isMain: true }],
+      }),
+    })
+    onTestFinished(() => server.close())
+    const api = async (path: string, method: string, body: object) => {
+      const r = await fetch(`${server.url}/api/v1${path}`, { method, headers: auth, body: JSON.stringify(body) })
+      expect(r.status).toBeLessThan(300)
+      return r.json() as Promise<{ id: string }>
+    }
+    const { id: hostId } = await api('/hosts', 'POST', { name: 'Test', pairingCode: 'x' })
+    const [a, b] = [await screen(server.url), await screen(server.url)]
+    const code = encodeCode({ address: '127.0.0.1', port: first.port, secret: new Clients(dir).createCode() })
+    await api(`/hosts/${hostId}/daemon`, 'PUT', { code })
+    const state = () => a.ofType('hosts.changed').at(-1)?.hosts[0]?.daemon?.state
+    await waitFor(() => expect(state()).toBe('connected'))
 
-  a.send({ type: 'terminal.open', reqId: 'r1', hostId, worktreeId: 'wt-1' })
-  const terminalId = await waitFor(() => a.ofType('terminal.opened')[0]!.terminalId)
-  const ref = { hostId, terminalId }
-  const shown = (s: typeof a) =>
-    s
-      .ofType('terminal.data')
-      .map((m) => m.data)
-      .join('')
-  for (const s of [a, b]) {
-    s.send({ type: 'terminal.attach', reqId: 'r2', ...ref, cols: 100, rows: 30 })
-    await waitFor(() => expect(s.ofType('terminal.snapshot')).not.toHaveLength(0))
-  }
-  a.send({ type: 'terminal.input', ...ref, data: printLine('가-', 'A') })
-  for (const s of [a, b]) await waitFor(() => expect(shown(s)).toContain('가-A'))
-  b.send({ type: 'terminal.input', ...ref, data: printLine('나-', 'B') })
-  for (const s of [a, b]) await waitFor(() => expect(shown(s)).toContain('나-B'))
+    a.send({ type: 'terminal.open', reqId: 'r1', hostId, worktreeId: 'wt-1' })
+    const terminalId = await waitFor(() => a.ofType('terminal.opened')[0]!.terminalId)
+    const ref = { hostId, terminalId }
+    const shown = (s: typeof a) =>
+      s
+        .ofType('terminal.data')
+        .map((m) => m.data)
+        .join('')
+    for (const s of [a, b]) {
+      s.send({ type: 'terminal.attach', reqId: 'r2', ...ref, cols: 100, rows: 30 })
+      await waitFor(() => expect(s.ofType('terminal.snapshot')).not.toHaveLength(0))
+    }
+    a.send({ type: 'terminal.input', ...ref, data: printLine('가-', 'A') })
+    for (const s of [a, b]) await waitFor(() => expect(shown(s)).toContain('가-A'))
+    b.send({ type: 'terminal.input', ...ref, data: printLine('나-', 'B') })
+    for (const s of [a, b]) await waitFor(() => expect(shown(s)).toContain('나-B'))
 
-  await first.kill()
-  await waitFor(() => expect(state()).toBe('disconnected'))
-  const before = [a, b].map((s) => s.ofType('terminal.snapshot').length)
-  await startDaemon(dir, first.port)
-  await waitFor(() => expect(state()).toBe('connected'))
-  // 화면은 아무것도 하지 않아도 새 스냅샷을 받고, 앞의 내용이 들어 있다.
-  for (const [i, s] of [a, b].entries()) {
-    await waitFor(() => expect(s.ofType('terminal.snapshot').length).toBeGreaterThan(before[i]!))
-    expect(s.ofType('terminal.snapshot').at(-1)!.serialized).toContain('나-B')
-  }
-  b.send({ type: 'terminal.input', ...ref, data: printLine('다-', 'C') })
-  for (const s of [a, b]) await waitFor(() => expect(shown(s)).toContain('다-C'))
-  a.send({ type: 'terminal.close', ...ref })
-  await waitFor(() => expect(a.ofType('terminal.ended').length + b.ofType('terminal.ended').length).toBeGreaterThan(0))
-  expect([...a.ofType('error'), ...b.ofType('error')]).toEqual([])
-})
+    await first.kill()
+    await waitFor(() => expect(state()).toBe('disconnected'))
+    const before = [a, b].map((s) => s.ofType('terminal.snapshot').length)
+    await startDaemon(dir, first.port)
+    await waitFor(() => expect(state()).toBe('connected'))
+    // The screens get a new snapshot without doing anything, and it holds the earlier content.
+    for (const [i, s] of [a, b].entries()) {
+      await waitFor(() => expect(s.ofType('terminal.snapshot').length).toBeGreaterThan(before[i]!))
+      expect(s.ofType('terminal.snapshot').at(-1)!.serialized).toContain('나-B')
+    }
+    b.send({ type: 'terminal.input', ...ref, data: printLine('다-', 'C') })
+    for (const s of [a, b]) await waitFor(() => expect(shown(s)).toContain('다-C'))
+    a.send({ type: 'terminal.close', ...ref })
+    await waitFor(() =>
+      expect(a.ofType('terminal.ended').length + b.ofType('terminal.ended').length).toBeGreaterThan(0),
+    )
+    expect([...a.ofType('error'), ...b.ofType('error')]).toEqual([])
+  },
+)

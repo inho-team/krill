@@ -26,16 +26,16 @@ import {
 import { DeviceTunnels } from './device-tunnels.js'
 import { refresh, syncVideo, want } from './device-video.js'
 
-/** 마지막 화면이 떠나고 세션을 닫기까지(ms). */
+/** From the last screen leaving to closing the session (ms). */
 export const IDLE_CLOSE_MS = 60_000
-/** 끊긴 뒤 다시 붙기를 시도하는 한도(ms). */
+/** How long to keep trying to reattach after a disconnect (ms). */
 export const RECONNECT_LIMIT_MS = 30_000
 const RECONNECT_FIRST_MS = 500
 const RECONNECT_MAX_STEP_MS = 5_000
 
 /**
- * 기기 칸(iOS 시뮬레이터·Android 에뮬레이터)의 목록·화면 세션·입력.
- * 기기마다 세션 하나를 화면들이 나눠 쓰고, 호스트마다 orca 터널 하나를 세션들이 나눠 쓴다.
+ * List, screen sessions and input for the device pane (iOS simulators and Android emulators).
+ * Screens share one session per device, and sessions share one orca tunnel per host.
  */
 export class DeviceService {
   private readonly sessions = new Map<string, Session>()
@@ -60,9 +60,9 @@ export class DeviceService {
     return await listDevices(hostId, this.opts.connection(hostId), this.deps, this.tunnels)
   }
 
-  // ── 세션 ──
+  // ── Sessions ──
 
-  /** 기기 화면 세션을 연다(이미 있으면 그 세션). 시작은 뒤에서 이어지고 상태는 화면에 알린다. */
+  /** Opens a device screen session (or returns the existing one). The start continues in the background, and the state is reported to the screens. */
   async open(hostId: string, deviceId: string, phone: boolean): Promise<string> {
     const { platform, orcaId } = parseDeviceId(deviceId)
     this.opts.connection(hostId)
@@ -109,13 +109,13 @@ export class DeviceService {
     }
     this.sessions.set(s.id, s)
     this.byDevice.set(key, s)
-    // 화면이 붙지 않으면 이 세션도 유휴로 닫힌다.
+    // If no screen attaches, this session closes as idle too.
     this.armIdle(s)
     void this.begin(s)
     return s.id
   }
 
-  /** 화면을 붙인다. 현재 상태와 바로 그릴 수 있는 프레임을 곧장 보낸다. 돌려준 함수로 뗀다. */
+  /** Attaches a screen. Sends the current state and frames it can draw right away. Detach with the returned function. */
   attachViewer(sessionId: string, viewer: DeviceViewer): () => void {
     const s = this.sessions.get(sessionId)
     if (!s || s.closed) throw new DeviceSessionNotFound()
@@ -128,7 +128,7 @@ export class DeviceService {
     if (s.platform === 'ios' && (jpeg || !s.video?.h264Path)) {
       if (s.lastJpeg) q.queue.push(s.lastJpeg)
     } else {
-      // 키프레임은 정지 화면에서 몇 초(iOS는 1분까지) 간격이라, 새 화면에 마지막 config·키·delta를 바로 준다.
+      // On a still screen, keyframes are seconds apart (up to a minute on iOS), so give a new screen the last config, keyframe and deltas right away.
       if (s.config) q.queue.push(s.config)
       q.queue.push(...s.gop)
       q.dropping = s.gopBroken
@@ -141,20 +141,20 @@ export class DeviceService {
       clearTimeout(q.timer)
       if (s.closed) return
       if (s.viewers.size > 0) return syncVideo(s)
-      // 끄는 중에 탭을 닫으면 기기에는 손가락이 눌린 채 남는다.
+      // If the tab closes mid-drag, the finger would stay pressed on the device.
       if (s.touching) void this.input(s.id, { ...s.touching, phase: 'end' }).catch(() => undefined)
       this.armIdle(s)
     }
   }
 
-  /** 화면이 다시 그릴 조각이나 JPEG를 달라고 한다. */
+  /** The screen asks for pieces to draw again, or for JPEG. */
   want(sessionId: string, viewer: DeviceViewer, what: 'key' | 'jpeg'): void {
     const s = this.sessions.get(sessionId)
     const q = s && [...s.viewers].find((x) => x.v === viewer)
     if (s && q) want(s, q, what)
   }
 
-  /** 세션의 지금 상태(없으면 undefined). */
+  /** The session's current state (undefined if none). */
   status(sessionId: string): DeviceStatus | undefined {
     const s = this.sessions.get(sessionId)
     return s && !s.closed ? s.state : undefined
@@ -163,15 +163,15 @@ export class DeviceService {
   async input(sessionId: string, m: DeviceInput): Promise<void> {
     const s = this.sessions.get(sessionId)
     if (!s || s.closed) throw new DeviceSessionNotFound()
-    // 붙는 중·끊긴 동안의 입력은 버린다(다시 붙은 뒤 엉뚱한 곳을 누르지 않게).
+    // Input while attaching or disconnected is dropped (so it does not press the wrong place after reattaching).
     if (s.state.state !== 'live') return
     if (m.type === 'touch') s.touching = m.phase === 'end' ? undefined : m
     if (s.ios) {
-      // 받은 차례대로 보낸다(실측: "7","8",지우기가 "78"이 됐다).
+      // Send in the order received (measured: "7", "8", backspace became "78").
       const ios = s.ios
       if (m.type === 'touch' && m.phase === 'begin') void checkBlocked(s, ios.udid, this.opts)
       const typed = m.type === 'text' && !m.paste ? m : undefined
-      // 글자마다 orca를 부르면 한글이 몇 초씩 밀린다. 앞 글을 보내는 동안 친 글은 모은다.
+      // Calling orca per character delays Korean by seconds. Gather text typed while the previous text is being sent.
       if (typed && s.typing) {
         s.typing.text += typed.text
         return await s.typing.done
@@ -191,8 +191,8 @@ export class DeviceService {
   }
 
   /**
-   * 기기 자체를 끈다. 둘 다 orca emulator.shutdown(Android는 그 기기에서 `adb emu kill`)을 쓴다.
-   * Android는 orca가 거절하면(그 orca가 SDK를 못 찾음 등) 터널 adb `reboot -p`로 끈다. emulator.kill은 부르지 않는다.
+   * Turns off the device itself. Both use orca emulator.shutdown (for Android, `adb emu kill` on that device).
+   * For Android, if orca refuses (for example that orca cannot find the SDK), turns it off with adb `reboot -p` over the tunnel. emulator.kill is not called.
    */
   async shutdown(hostId: string, deviceId: string): Promise<void> {
     const { platform, orcaId } = parseDeviceId(deviceId)
@@ -201,18 +201,18 @@ export class DeviceService {
     if (platform === 'ios') await this.deps.emulator.shutdown(conn, orcaId)
     else
       try {
-        // 실측: `reboot -p`로 끄면 quickboot가 꺼지는 중인 화면을 저장해 다음 부팅이 adb offline에 멈췄다.
+        // Measured: with `reboot -p`, quickboot saved the screen while shutting down and the next boot stuck at adb offline.
         await this.deps.emulator.shutdown(conn, orcaId)
       } catch (e) {
         if (!(e instanceof OrcaRpcError)) throw e
-        this.opts.log(`Android 끄기: orca 거절(${errorKind(e)}), 터널 adb로 끔`)
+        this.opts.log(`Android off: orca refused (${errorKind(e)}), turned off with adb over the tunnel`)
         await this.tunnels.withAdb(hostId, async (adb) => {
           const serial = await findSerial(adb, orcaId).catch((err: unknown) => {
             throw adbError(err)
           })
-          // 못 찾았는데 끈 척하면(204) 화면은 기기가 꺼졌다고 믿는다.
+          // Pretending it was turned off (204) when it was not found would make the screen believe the device is off.
           if (!serial) throw new DeviceNotRunning()
-          // orca의 거절에는 실제 휴대폰이라는 까닭도 있다. 휴대폰을 끄면 여기서 다시 켤 수 없다.
+          // One reason orca refuses is that it is a real phone. A phone turned off cannot be turned on again from here.
           if (!(await isEmulator(adb, serial))) throw new DeviceError('physical_device')
           await adb.shell(serial, 'reboot -p')
         })
@@ -222,13 +222,13 @@ export class DeviceService {
     }
   }
 
-  /** 서버 종료: 모든 세션과 터널을 닫는다. */
+  /** Server shutdown: closes all sessions and tunnels. */
   closeAll(): void {
     for (const s of this.sessions.values()) this.closeSession(s)
     this.tunnels.closeAll()
   }
 
-  // ── 상태·타이머 ──
+  // ── State and timers ──
 
   private armIdle(s: Session): void {
     clearTimeout(s.idleTimer)
@@ -250,14 +250,14 @@ export class DeviceService {
     for (const q of s.viewers) clearTimeout(q.timer)
   }
 
-  /** 지금 연결 자원을 모두 닫고 대기열·캐시를 비운다. 뒤에 오는 콜백은 세대로 버린다. */
+  /** Closes all current connection resources and empties queues and caches. Later callbacks are dropped by generation. */
   private teardown(s: Session): void {
     s.gen++
     for (const c of s.closers.splice(0).reverse()) {
       try {
         c()
       } catch {
-        // 이미 닫힘
+        // Already closed
       }
     }
     s.ios = undefined
@@ -279,20 +279,20 @@ export class DeviceService {
     this.tunnels.release(s.hostId, s)
   }
 
-  /** 스트림이 끝났다. 터널이 죽어서면 다시 붙고, 아니면(기기를 껐다 등) disconnected. */
+  /** The stream ended. Reattaches if the tunnel died; otherwise (such as the device being turned off) disconnected. */
   private lost(s: Session, gen: number): void {
     if (s.closed || gen !== s.gen) return
     const viaTunnel = s.tunnel?.closed === true
     this.teardown(s)
     if (viaTunnel) this.reconnect(s)
     else {
-      this.opts.log(`기기 화면 끝남: ${s.platform}`)
+      this.opts.log(`device screen ended: ${s.platform}`)
       setState(s, { state: 'disconnected' })
     }
   }
 
   private reconnect(s: Session): void {
-    this.opts.log(`기기 화면 다시 연결: ${s.platform}`)
+    this.opts.log(`device screen reconnecting: ${s.platform}`)
     setState(s, { state: 'reconnecting' })
     clearTimeout(s.limitTimer)
     clearTimeout(s.retryTimer)
@@ -328,7 +328,7 @@ export class DeviceService {
     s.retryTimer.unref?.()
   }
 
-  // ── 시작 ──
+  // ── Start ──
 
   private async begin(s: Session): Promise<void> {
     try {
@@ -337,21 +337,21 @@ export class DeviceService {
       if (e instanceof Stale || s.closed) return
       this.teardown(s)
       const code = e instanceof DeviceError ? e.code : 'open_failed'
-      this.opts.log(`기기 화면 열기 실패: ${s.platform} ${code} (${errorKind(e)})`)
+      this.opts.log(`could not open device screen: ${s.platform} ${code} (${errorKind(e)})`)
       setState(s, { state: 'error', code, message: clientMessage(code) })
     }
   }
 
-  /** 터널을 잡고 기기 화면을 연다. 성공하면 live. 도중에 만든 자원은 s.closers에 둔다. */
+  /** Takes the tunnel and opens the device screen. On success, live. Resources created along the way go in s.closers. */
   private async start(s: Session): Promise<void> {
     const gen = s.gen
-    /** await 뒤에 부른다. 그 사이 정리됐으면 방금 만든 것을 닫고 그만둔다. */
+    /** Called after an await. If cleaned up meanwhile, closes what was just created and gives up. */
     const keep = <T>(thing: T, close: (t: T) => void): T => {
       if (s.closed || s.gen !== gen) {
         try {
           close(thing)
         } catch {
-          // 이미 닫힘
+          // Already closed
         }
         throw new Stale()
       }
@@ -379,16 +379,16 @@ export class DeviceService {
       if (s.platform === 'ios') await startIos(start)
       else await startAndroid(start)
     } catch (e) {
-      // 시작 도중 정리됐으면(터널 끊김 → 다시 연결이 이미 돌고 있다) 이 실패는 버린다.
+      // If it was cleaned up during the start (tunnel dropped → reconnecting is already running), drop this failure.
       if (e instanceof Stale || s.closed || s.gen !== gen) throw new Stale()
-      // 터널이 죽었는데 아직 lost가 돌지 않았으면 여기서 다시 연결로 넘긴다.
+      // If the tunnel died but lost has not run yet, hand over to reconnecting here.
       if (tunnel.closed) {
         this.lost(s, gen)
         throw new Stale()
       }
       throw e
     }
-    // 시작하는 사이 터널이 죽었으면 바로 다시 붙는다.
+    // If the tunnel died while starting, reattach right away.
     if (tunnel.closed) {
       this.lost(s, gen)
       throw new Stale()

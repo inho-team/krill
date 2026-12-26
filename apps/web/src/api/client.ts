@@ -1,4 +1,5 @@
 import type { BrowserDocOpen } from '@pitter/protocol'
+import { serverText } from '../i18n/index.js'
 import type {
   ExtensionAct,
   ExtensionNews,
@@ -616,8 +617,12 @@ export interface PitterClient {
 }
 
 export class ApiFailure extends Error {
-  constructor(readonly error: ApiError) {
-    super(error.message)
+  /** The message is in the language of the screen. */
+  readonly error: ApiError
+  constructor(error: ApiError) {
+    const message = serverText(error.message)
+    super(message)
+    this.error = { ...error, message }
   }
 }
 

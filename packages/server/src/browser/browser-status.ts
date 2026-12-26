@@ -1,6 +1,6 @@
 import type { BrowserError } from './browser-url.js'
 
-/** 오류 코드마다 답할 HTTP 상태. */
+/** HTTP status to answer for each error code. */
 export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503> = {
   bad_url: 400,
   blocked_url: 400,

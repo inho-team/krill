@@ -31,9 +31,9 @@ async function rig() {
   return { ...t, req }
 }
 
-test('ensure는 팀 틀로 하나만 만들고 팀원 이름을 채운다', async () => {
+test('ensure creates only one from the team template and fills in the member name', async () => {
   const t = await rig()
-  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude' })).body.members[0]!
+  const m = (await t.req('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude' })).body.members[0]!
   const team = (
     await t.req('POST', '/api/v1/teams', { name: 'Rel', color: 'purple', memberIds: [m.id], workflow: 'release' })
   ).body.teams[0]!
@@ -42,10 +42,10 @@ test('ensure는 팀 틀로 하나만 만들고 팀원 이름을 채운다', asyn
   expect(one.workflows).toHaveLength(1)
   expect(two.workflows).toHaveLength(1)
   expect(two.workflows[0]).toMatchObject({ scope: 'team', ownerId: team.id, name: 'Release pipeline', on: false })
-  expect(two.workflows[0]!.nodes.find((n) => n.id === 'n2')?.title).toBe('Assign to 서하')
+  expect(two.workflows[0]!.nodes.find((n) => n.id === 'n2')?.title).toBe('Assign to Seoha')
 })
 
-test('팀 틀을 바꾸면 만들어 둔 워크플로우도 새 틀로 바뀌고 꺼진다', async () => {
+test('changing the team template changes workflows already made to the new template and turns them off', async () => {
   const t = await rig()
   const team = (await t.req('POST', '/api/v1/teams', { name: 'Rel', color: 'purple', workflow: 'blank' })).body
     .teams[0]!
@@ -57,10 +57,10 @@ test('팀 틀을 바꾸면 만들어 둔 워크플로우도 새 틀로 바뀌고
   expect(await list()).toMatchObject([{ id: wf.id, name: 'Ticket review', on: false }])
 })
 
-test('없는 주인은 404, 저장은 그래프를 바꾸고 잘못된 그래프는 400', async () => {
+test('a missing owner is 404, saving changes the graph, and a wrong graph is 400', async () => {
   const t = await rig()
   expect((await t.req('POST', '/api/v1/workflows/ensure', { scope: 'member', ownerId: 'nope' })).status).toBe(404)
-  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude' })).body.members[0]!
+  const m = (await t.req('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude' })).body.members[0]!
   const wf = (await t.req('POST', '/api/v1/workflows/ensure', { scope: 'member', ownerId: m.id })).body.workflows[0]!
   expect(wf.name).toBe('Personal routine')
   const saved = (
@@ -75,14 +75,14 @@ test('없는 주인은 404, 저장은 그래프를 바꾸고 잘못된 그래프
   expect(bad.status).toBe(400)
 })
 
-test('실행 못 하는 노드가 있으면 켜기를 거절하고 노드 id를 알린다', async () => {
+test('refuses to turn on and tells the node ids when there is a node that cannot run', async () => {
   const t = await rig()
-  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude' })).body.members[0]!
+  const m = (await t.req('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude' })).body.members[0]!
   const wf = (await t.req('POST', '/api/v1/workflows/ensure', { scope: 'member', ownerId: m.id })).body.workflows[0]!
   expect((await t.req('POST', `/api/v1/workflows/${wf.id}/on`, { on: true })).body.workflows[0]!.on).toBe(true)
   const pr = { id: 'p1', kind: 'trigger.pr', title: 'PR', sub: '', x: 0, y: 0, config: {} }
   await t.req('PUT', `/api/v1/workflows/${wf.id}`, { name: wf.name, nodes: [...wf.nodes, pr], edges: wf.edges })
-  // 실행 못 하는 노드를 넣어 저장하면 꺼진다.
+  // Saving with a node that cannot run turns it off.
   const after = (await t.req('GET', '/api/v1/workflows')).body.workflows[0]!
   expect(after.on).toBe(false)
   const r = await t.req('POST', `/api/v1/workflows/${wf.id}/on`, { on: true })
@@ -90,9 +90,9 @@ test('실행 못 하는 노드가 있으면 켜기를 거절하고 노드 id를 
   expect(r.body.message).toContain('p1')
 })
 
-test('팀이나 팀원을 지우면 그 워크플로우도 지운다', async () => {
+test('deleting a team or member deletes its workflows too', async () => {
   const t = await rig()
-  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude' })).body.members[0]!
+  const m = (await t.req('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude' })).body.members[0]!
   const team = (await t.req('POST', '/api/v1/teams', { name: 'Rel', color: 'purple' })).body.teams[0]!
   await t.req('POST', '/api/v1/workflows/ensure', { scope: 'team', ownerId: team.id })
   await t.req('POST', '/api/v1/workflows/ensure', { scope: 'member', ownerId: m.id })
@@ -101,7 +101,7 @@ test('팀이나 팀원을 지우면 그 워크플로우도 지운다', async () 
   expect((await t.req('GET', '/api/v1/workflows')).body.workflows).toEqual([])
 })
 
-test('실행 기록은 워크플로우마다 최근 20개만 남는다', () => {
+test('only the last 20 run records are kept per workflow', () => {
   const store = tempStore()
   const s = new WorkflowsService(store, {
     team: () => ({ workflow: 'blank', memberIds: [] }),
@@ -125,7 +125,7 @@ test('실행 기록은 워크플로우마다 최근 20개만 남는다', () => {
   expect(s.nextRunNumber('w')).toBe(22)
 })
 
-test('붙는 화면은 워크플로우 스냅샷을 받는다', async () => {
+test('a screen that attaches gets the workflow snapshot', async () => {
   const t = await rig()
   const team = (await t.req('POST', '/api/v1/teams', { name: 'Rel', color: 'purple' })).body.teams[0]!
   await t.req('POST', '/api/v1/workflows/ensure', { scope: 'team', ownerId: team.id })
@@ -142,7 +142,7 @@ test('붙는 화면은 워크플로우 스냅샷을 받는다', async () => {
   ws.close()
 })
 
-test('켜 둔 워크플로우: 티켓을 In progress로 옮기면 팀원 세션을 만들고, 일을 마치면 티켓을 Review로 옮긴다', async () => {
+test('a workflow that is on: moving a ticket to In progress creates a member session, and finishing the work moves the ticket to Review', async () => {
   const t = await rig()
   const host = (await (
     await fetch(`${t.server.url}/api/v1/hosts`, {
@@ -151,8 +151,9 @@ test('켜 둔 워크플로우: 티켓을 In progress로 옮기면 팀원 세션�
       body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
     })
   ).json()) as { id: string }
-  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude', instructions: 'You are 서하.' }))
-    .body.members[0]!
+  const m = (
+    await t.req('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude', instructions: 'You are Seoha.' })
+  ).body.members[0]!
   const team = (
     await t.req('POST', '/api/v1/teams', {
       name: 'Rel',
@@ -207,7 +208,7 @@ test('켜 둔 워크플로우: 티켓을 In progress로 옮기면 팀원 세션�
   expect(runs.map((r) => [r.status, r.trigger])).toEqual([['done', 'PIT-1 · status']])
 })
 
-test('Test run과 사람 결정 REST', async () => {
+test('REST for a test run and a human decision', async () => {
   const t = await rig()
   const team = (await t.req('POST', '/api/v1/teams', { name: 'Rel', color: 'purple' })).body.teams[0]!
   const wf = (await t.req('POST', '/api/v1/workflows/ensure', { scope: 'team', ownerId: team.id })).body.workflows[0]!
@@ -225,7 +226,7 @@ test('Test run과 사람 결정 REST', async () => {
   expect((await t.req('POST', '/api/v1/runs/nope/cancel')).status).toBe(404)
 })
 
-test('리뷰 5: 보관 개수를 넘겨도 돌거나 기다리는 실행은 지우지 않는다', () => {
+test('review 5: runs that are going or waiting are not deleted even past the number kept', () => {
   const store = tempStore()
   const s = new WorkflowsService(store, {
     team: () => ({ workflow: 'blank', memberIds: [] }),
@@ -252,20 +253,20 @@ test('리뷰 5: 보관 개수를 넘겨도 돌거나 기다리는 실행은 지�
   expect(s.snapshot().runs.map((r) => r.id)[0]).toBe('r0')
 })
 
-test('고치기 시작한 뒤에 다른 기기가 바꿨으면 저장하지 않는다', async () => {
+test('does not save when another device changed it after editing began', async () => {
   const t = await rig()
-  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude' })).body.members[0]!
+  const m = (await t.req('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude' })).body.members[0]!
   const made = (await t.req('POST', '/api/v1/workflows/ensure', { scope: 'member', ownerId: m.id })).body.workflows[0]!
   const at = `/api/v1/workflows/${made.id}`
   const input = (name: string) => ({ name, nodes: made.nodes, edges: made.edges })
-  const first = await t.req('PUT', `${at}?base=${made.updatedAt}`, input('먼저'))
+  const first = await t.req('PUT', `${at}?base=${made.updatedAt}`, input('earlier'))
   expect(first.status).toBe(200)
-  const late = await t.req('PUT', `${at}?base=${made.updatedAt}`, input('늦게'))
+  const late = await t.req('PUT', `${at}?base=${made.updatedAt}`, input('later'))
   expect(late.status).toBe(409)
   expect(late.body).toMatchObject({ code: 'conflict' })
-  expect((await t.req('PUT', `${at}?base=x`, input('늦게'))).status).toBe(400)
+  expect((await t.req('PUT', `${at}?base=x`, input('later'))).status).toBe(400)
   const now = (await t.req('GET', '/api/v1/workflows')).body.workflows[0]!
-  expect(now.name).toBe('먼저')
-  // base를 보내지 않는 화면은 예전처럼 나중 저장이 이긴다.
-  expect((await t.req('PUT', at, input('그냥'))).body.workflows[0]!.name).toBe('그냥')
+  expect(now.name).toBe('earlier')
+  // For a screen that does not send base, the later save wins as before.
+  expect((await t.req('PUT', at, input('plain'))).body.workflows[0]!.name).toBe('plain')
 })

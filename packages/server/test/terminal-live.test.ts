@@ -24,7 +24,7 @@ const setup = (send = vi.fn()) => ({
     () => true,
   ),
 })
-test('취소한 요청의 연결이 늦게 끝나도 새 구독을 덮어쓰지 않는다', async () => {
+test('a cancelled request whose connection finishes late does not overwrite the new subscription', async () => {
   const { watches, send } = setup()
   const pending = Promise.withResolvers<unknown>()
   const watch = vi.fn(() => ({ close: vi.fn() }))
@@ -40,7 +40,7 @@ test('취소한 요청의 연결이 늦게 끝나도 새 구독을 덮어쓰지 
   expect(watch.mock.results[0]?.value.close).toHaveBeenCalledOnce()
   expect(send).not.toHaveBeenCalled()
 })
-test('창이 밀려도 동일한 행만 생략하고 교체할 때에는 전체를 보낸다', async () => {
+test('when the window moves on, leaves out only identical rows, and sends everything when replacing', async () => {
   const { watches, send } = setup()
   const watch = vi.fn()
   const close = vi.fn()

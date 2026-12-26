@@ -14,12 +14,12 @@ import { HostNotFound } from '../shared/errors.js'
 type Live = { stored: StoredHost; conn: HostConnectionLike; treeSig?: string; hidden?: string[] }
 
 /**
- * 등록한 기기들의 연결을 유지한다. 상태가 바뀌면 'hosts', 트리가 바뀌면 'tree'(hostId), 숨긴 저장소가 바뀌면 'hidden'(hostId)을 낸다.
- * 트리 변경은 treePollMs마다 목록을 다시 읽어 비교한다(Task 3 Ruling: layout.subscribe 대신 폴링).
+ * Keeps the connections of registered devices. Emits 'hosts' when a state changes, 'tree' (hostId) when the tree changes, and 'hidden' (hostId) when the hidden repositories change.
+ * Tree changes are found by rereading the list every treePollMs and comparing (Task 3 Ruling: polling instead of layout.subscribe).
  */
 export class HostsService extends EventEmitter {
   private readonly live = new Map<string, Live>()
-  /** 기기마다 마지막으로 알린 데몬 터미널 목록(제목은 자주 바뀌어 빼고 본다). */
+  /** Daemon terminal list last announced per device (compared without titles, which change often). */
   private readonly daemonSigs = new Map<string, string>()
   private poller: ReturnType<typeof setInterval> | undefined
 
@@ -79,12 +79,12 @@ export class HostsService extends EventEmitter {
     return l.stored.connection
   }
 
-  /** Git·Files 패널용: 그 기기의 연결과 orca git·files 감싸기. */
+  /** For the Git and Files panels: that device's connection and wrappers for orca git and files. */
   gitFor(id: string): { conn: OrcaConnection; git: OrcaDeps['git']; files: OrcaDeps['files'] } {
     return { conn: this.connection(id), git: this.deps.git, files: this.deps.files }
   }
 
-  /** 이 워크트리의 저장소가 정한 기본 기준 브랜치. 모르면 null. */
+  /** The default base branch set by this worktree's repository. null if unknown. */
   async repoOf(id: string, worktreeId: string): Promise<TreeRepo | undefined> {
     return (await this.tree(id)).find((r) => r.kind !== 'krill' && r.worktrees.some((w) => w.id === worktreeId))
   }
@@ -100,22 +100,22 @@ export class HostsService extends EventEmitter {
   previewLink(id: string, url: string, signal: AbortSignal) {
     return this.deps.readLinkPreview(this.connection(id), url, signal)
   }
-  /** 채팅 그림용: 그 기기의 연결과 그림 읽기. */
+  /** For chat images: that device's connection and image reading. */
   visualFor(id: string): { conn: OrcaConnection; read: OrcaDeps['readAgentVisual'] } {
     return { conn: this.connection(id), read: this.deps.readAgentVisual }
   }
 
-  /** 터미널에 붙이는 파일용: 그 기기의 연결과 올리기. */
+  /** For files attached to a terminal: that device's connection and uploading. */
   terminalFilesFor(id: string): { conn: OrcaConnection; files: OrcaDeps['terminalFiles'] } {
     return { conn: this.connection(id), files: this.deps.terminalFiles }
   }
 
-  /** 음성 입력용: 그 기기의 연결과 orca 받아쓰기. */
+  /** For voice input: that device's connection and orca dictation. */
   speechFor(id: string): { conn: OrcaConnection; speech: OrcaDeps['speech'] } {
     return { conn: this.connection(id), speech: this.deps.speech }
   }
 
-  /** 설정 Connected AI용: 그 기기의 연결과 orca 사용량 읽기. */
+  /** For Connected AI in settings: that device's connection and reading orca usage. */
   usageFor(id: string): { conn: OrcaConnection; usage: OrcaDeps['usage'] } {
     return { conn: this.connection(id), usage: this.deps.usage }
   }
@@ -182,7 +182,7 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), machine: this.deps.machine }
   }
 
-  /** status.get이 밝힌 호스트 capability(연결 전이면 빈 목록). */
+  /** Host capabilities reported by status.get (an empty list before connecting). */
   capabilities(id: string): readonly string[] {
     const st = this.live.get(id)?.conn.state
     return st?.kind === 'connected' ? (st.capabilities ?? []) : []
@@ -197,7 +197,7 @@ export class HostsService extends EventEmitter {
     if (isLocal) for (const l of this.live.values()) if (l.stored.isLocal) this.remove(l.stored.id)
     const stored: StoredHost = { id: randomUUID(), name, connection, pairedAt: new Date().toISOString(), isLocal }
     this.store.saveHost(stored)
-    this.log(`기기 추가: ${stored.id.slice(0, 8)}${isLocal ? ' (이 컴퓨터)' : ''}`)
+    this.log(`device added: ${stored.id.slice(0, 8)}${isLocal ? ' (this computer)' : ''}`)
     const l = this.track(stored)
     return summarize(stored, l.conn.state)
   }
@@ -213,7 +213,7 @@ export class HostsService extends EventEmitter {
     this.live.delete(id)
     this.store.setSetting('terminalShell.' + id, null)
     this.store.deleteHost(id)
-    this.log(`기기 삭제: ${l.stored.id.slice(0, 8)}`)
+    this.log(`device deleted: ${l.stored.id.slice(0, 8)}`)
     void this.daemons?.unlink(id)
     this.daemonSigs.delete(id)
     this.emit('hosts', this.summaries())
@@ -222,8 +222,8 @@ export class HostsService extends EventEmitter {
   async tree(id: string): Promise<TreeRepo[]> {
     const conn = this.connection(id)
     const sessions = this.daemonSessions(id)
-    // orca 앱이 꺼져 있어도 데몬 터미널은 쓸 수 있다.
-    // 화면 전용 데몬은 터미널을 맡지 않으니 없는 것과 같다.
+    // Daemon terminals work even when the orca app is off.
+    // A screen-only daemon does not handle terminals, so it counts as missing.
     if (this.daemons?.get(id)?.terminals && this.live.get(id)?.conn.state.kind !== 'connected')
       return looseTerminals(sessions)
     const [repos, { worktrees }, terminals] = await Promise.all([
@@ -233,7 +233,7 @@ export class HostsService extends EventEmitter {
     ])
     this.keepHidden(id, repos)
     const shown = repos.filter((r) => !r.hidden)
-    // 그룹에 든 저장소가 있을 때만 묻는다. 그룹을 모르는 옛 orca에는 부르지 않게 된다.
+    // Ask only when some repository is in a group. This way older orcas that do not know groups are not called.
     const groups = shown.some((r) => r.groupId) ? await this.deps.listProjectGroups(conn) : []
     const here = new Set(worktrees.filter((w) => shown.some((r) => r.id === w.repoId)).map((w) => w.id))
     const tree: TreeRepo[] = shown.map((r) => ({
@@ -269,7 +269,7 @@ export class HostsService extends EventEmitter {
     return [...tree, ...looseTerminals(sessions.filter((s) => !s.worktreeId || !here.has(s.worktreeId)))]
   }
 
-  /** 그 워크트리의 저장소를 orca에서 숨겼는가. 트리를 읽을 때마다 새로 안다. */
+  /** Whether that worktree's repository was hidden in orca. Learned anew each time the tree is read. */
   isHidden(id: string, worktreeId: string): boolean {
     return this.live.get(id)?.hidden?.some((repoId) => inRepo(worktreeId, repoId)) ?? false
   }
@@ -283,19 +283,19 @@ export class HostsService extends EventEmitter {
     this.emit('hidden', id)
   }
 
-  /** 명령 조회용: 경로와 숨긴 저장소까지 담은 orca 목록. */
+  /** For command lookups: orca's list with paths and hidden repositories. */
   async worktrees(id: string): Promise<{ repos: OrcaRepo[]; worktrees: OrcaWorktree[]; truncated: boolean }> {
     const conn = this.connection(id)
     const [repos, list] = await Promise.all([this.deps.listRepos(conn), this.deps.listWorktrees(conn)])
     return { repos, ...list }
   }
 
-  /** 명령 조회용: 열려 있는 에이전트(채팅형과 터미널형). */
+  /** For command lookups: open agents (chats and terminals). */
   async openAgents(id: string): Promise<{ agents: OpenAgent[]; truncated: boolean }> {
     return await this.deps.listOpenAgents(this.connection(id))
   }
 
-  /** 명령 조회용: 실행 중인 세션 ID를 목록에 나오는 대화 ID로 바꾼다. */
+  /** For command lookups: turns a running session ID into the conversation ID shown in lists. */
   async agentRoot(id: string, sessionId: string): Promise<string> {
     return await this.deps.agentRoot(this.connection(id), sessionId)
   }
@@ -311,9 +311,9 @@ export class HostsService extends EventEmitter {
     this.live.set(stored.id, l)
     let wasUp = false
     conn.on('state', (s: HostState) => {
-      if (s.kind === 'disconnected') this.log(`기기 연결 끊김: ${stored.id.slice(0, 8)}: ${s.reason}`)
+      if (s.kind === 'disconnected') this.log(`device disconnected: ${stored.id.slice(0, 8)}: ${s.reason}`)
       this.emit('hosts', this.summaries())
-      // orca가 꺼지고 켜질 때 데몬 터미널이 놓이는 자리가 바뀐다.
+      // When orca turns off and on, the place where daemon terminals sit changes.
       const up = s.kind === 'connected'
       if (up !== wasUp && this.daemonSessions(stored.id).length > 0) this.emit('tree', stored.id)
       wasUp = up
@@ -330,7 +330,7 @@ export class HostsService extends EventEmitter {
         if (l.treeSig !== undefined && l.treeSig !== sig) this.emit('tree', id)
         l.treeSig = sig
       } catch (e) {
-        this.log(`트리 읽기 실패: ${l.stored.id.slice(0, 8)}: ${(e as Error).message}`)
+        this.log(`could not read the tree: ${l.stored.id.slice(0, 8)}: ${(e as Error).message}`)
       }
     }
   }
@@ -342,7 +342,7 @@ const daemonTerminal = (s: Session): TreeTerminal => ({
   ...(s.alive ? {} : { ended: true as const }),
 })
 
-/** 놓일 워크트리가 없는 데몬 터미널을 폴더별로 묶는다. */
+/** Groups daemon terminals that have no worktree to sit in by folder. */
 function looseTerminals(sessions: Session[]): TreeRepo[] {
   if (sessions.length === 0) return []
   const folders = [...new Set(sessions.map((s) => s.cwd))]

@@ -4,7 +4,7 @@ import { usePitter, type DeviceTab, type PitterStore } from '../api/store.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { deviceFrameKind, fitDeviceFrame, type DeviceFrame } from './device-frame.js'
 import { deviceLabel, deviceSource } from '../logs/LogPane.js'
-import { useI18n, type Translate } from '../i18n/index.js'
+import { useI18n, type Translate, serverText } from '../i18n/index.js'
 import { en, type MessageKey } from '../i18n/en.js'
 import {
   BackIcon,
@@ -665,7 +665,7 @@ function stateLabel(state: DeviceStatus['state'], t: Translate): string {
 function errorText(s: DeviceStatus, t: Translate): string {
   const key = `device.error.${s.code}`
   if (s.code && hasKey(key)) return t(key)
-  return s.message ?? t('device.status.error')
+  return serverText(s.message) ?? t('device.status.error')
 }
 
 function noticeText(code: string, t: Translate): string {

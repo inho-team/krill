@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
-// 원격 워크트리의 localhost는 그 기기에서 연다.
+// localhost of a remote worktree opens on that device.
 function rig(settings = new Map<string, unknown>()) {
   const fake = fakeBrowser()
   const service = new BrowserService({
@@ -21,7 +21,7 @@ function rig(settings = new Map<string, unknown>()) {
   return { fake, service, settings, page }
 }
 
-test('다른 기기의 워크트리에서 연 localhost만 그 기기에서 연다', () => {
+test('only localhost opened from a worktree on another device opens on that device', () => {
   const t = rig()
   t.service.openMine('localhost:3000', { host: 'h2' })
   t.service.openMine('http://0.0.0.0:3000/a', { host: 'h2' })
@@ -35,17 +35,17 @@ test('다른 기기의 워크트리에서 연 localhost만 그 기기에서 연�
   ])
 })
 
-test('Pitter의 포트 번호도 다른 기기에서는 그 기기의 것이라 연다', () => {
+test("even Pitter's port number opens on another device, because there it belongs to that device", () => {
   const t = rig()
   t.service.openMine('localhost:47800', { host: 'h2' })
-  expect(() => t.service.openMine('localhost:47800', { host: 'h1' })).toThrow(/포트/)
+  expect(() => t.service.openMine('localhost:47800', { host: 'h1' })).toThrow(/port/i)
   expect(t.fake.events.allows('http://localhost:47800/x', true)).toBe(true)
   expect(t.fake.events.allows('http://localhost:47800/x')).toBe(false)
-  // 기기를 거치지 않는 요청은 그대로 막는다.
+  // A request that does not go through a device is still blocked.
   expect(t.fake.events.allows('http://my-mac.local:47800/x', true)).toBe(false)
 })
 
-test('주소 줄로 localhost에 들어가고 나갈 때 페이지를 새로 만든다', () => {
+test('recreates the page when the address bar enters or leaves localhost', () => {
   const t = rig()
   t.service.openMine('https://a.example/', { host: 'h2' })
   t.fake.calls.length = 0
@@ -53,7 +53,7 @@ test('주소 줄로 localhost에 들어가고 나갈 때 페이지를 새로 만
   expect(t.fake.calls).toEqual(['close me-p1', 'open me-p1 user http://localhost:3000/ via h2'])
   expect(t.page()?.via).toBe('h2')
   t.fake.calls.length = 0
-  // localhost 안에서는 워크트리를 바꿔도 보던 기기에 머문다.
+  // Within localhost it stays on the device being viewed even when the worktree changes.
   t.service.navigate('me-p1', 'localhost:4000', true, 'h3')
   expect(t.fake.calls).toEqual(['navigate me-p1 http://localhost:4000/'])
   t.fake.calls.length = 0
@@ -62,7 +62,7 @@ test('주소 줄로 localhost에 들어가고 나갈 때 페이지를 새로 만
   expect(t.page()?.via).toBeUndefined()
 })
 
-test('이 컴퓨터를 고르면 localhost 안에서 되돌아가지 않는다', async () => {
+test('choosing this computer does not go back while within localhost', async () => {
   const t = rig()
   t.service.openMine('localhost:3000', { host: 'h2' })
   await t.service.act('me-p1', { do: 'via', host: null })
@@ -72,10 +72,10 @@ test('이 컴퓨터를 고르면 localhost 안에서 되돌아가지 않는다',
   await t.service.act('me-p1', { do: 'via', host: 'h2' })
   expect(t.page()?.via).toBe('h2')
   t.service.navigate('me-p1', 'https://a.example/', true)
-  await expect(t.service.act('me-p1', { do: 'via', host: 'h2' })).rejects.toThrow(/기기/)
+  await expect(t.service.act('me-p1', { do: 'via', host: 'h2' })).rejects.toThrow(/device/i)
 })
 
-test('로그인하러 다른 사이트로 옮겨 간 페이지는 그 세션에서 다시 읽는다', () => {
+test('a page that moved to another site to log in is read again in that session', () => {
   const t = rig()
   t.service.openMine('localhost:3000', { host: 'h2' })
   t.fake.events.state('me-p1', { url: 'https://login.example/' })
@@ -84,7 +84,7 @@ test('로그인하러 다른 사이트로 옮겨 간 페이지는 그 세션에�
   expect(t.fake.calls).toEqual(['navigate me-p1 https://login.example/'])
 })
 
-test('새 창은 연 페이지의 기기를 따르고, 새 탭으로 연 바깥 링크는 이 컴퓨터에서 연다', async () => {
+test('a new window follows the device of the page that opened it, and an outside link opened in a new tab opens on this computer', async () => {
   const t = rig()
   t.service.openMine('localhost:3000', { host: 'h2' })
   const id = t.fake.events.popup('me-p1', 'https://login.example/', false)!
@@ -100,7 +100,7 @@ test('새 창은 연 페이지의 기기를 따르고, 새 탭으로 연 바깥 
   expect(t.fake.calls.at(-1)).toBe('icon http://localhost:3000/i.png via h2')
 })
 
-test('기기는 앱을 다시 켜거나 닫은 탭을 되살려도 남는다', () => {
+test('the device stays after an app restart or after restoring a closed tab', () => {
   const t = rig()
   t.service.openMine('localhost:47800', { host: 'h2' })
   const again = rig(t.settings)

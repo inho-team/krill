@@ -1,5 +1,5 @@
-// 영상 엔진(vengine) 실행기. 렌더와 분할은 작업으로 줄을 세워 한 번에 하나만 돌리고,
-// 검사·미리보기·필드 목록·임시 음성은 요청 안에서 끝낸다. 엔진은 셸 없이 인자 배열로 띄운다.
+// Runs the video engine (vengine). Renders and splits are queued as jobs and run one at a time;
+// checks, previews, field lists and draft audio finish within the request. The engine is started with an argument array, without a shell.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
@@ -27,12 +27,12 @@ import { defaultOutput, outputPaths } from './video-output.js'
 import { readSculta, SCULTA } from './sculta.js'
 import type { Store } from '../storage/store.js'
 
-/** 영상 명령을 받지 못한 이유. status는 HTTP 상태다. */
+/** Why a video command could not be accepted. status is the HTTP status. */
 export class VideoError extends Error {
   constructor(
     readonly code: 'bad_request' | 'not_found' | 'video_unavailable' | 'conflict',
     message: string,
-    /** 엔진의 종료 코드(엔진이 거절했을 때). */
+    /** The engine's exit code (when the engine refused). */
     readonly exit?: number | null,
   ) {
     super(message)
@@ -42,33 +42,33 @@ export class VideoError extends Error {
   }
 }
 
-/** 띄운 엔진에서 서비스가 쓰는 부분(시험에서 가짜로 바꾼다). */
+/** The part of the started engine that the service uses (replaced with a fake in tests). */
 export type EngineChild = Pick<ChildProcess, 'stdout' | 'stderr' | 'kill' | 'once' | 'exitCode' | 'signalCode'>
 export type EngineSpawn = (bin: string, args: string[], env: NodeJS.ProcessEnv) => EngineChild
 
 export type VideoOptions = {
   store: Pick<Store, 'videoJobs'>
-  /** vengine 실행 파일. 없으면 영상 기능을 쓸 수 없다. */
+  /** vengine executable. Without it, video features are unavailable. */
   engine: string | undefined
-  /** 사용자가 테마 파일(`<channel>.toml`)을 두는 폴더. */
+  /** Folder where the user keeps theme files (`<channel>.toml`). */
   themesDir: string
   log: (line: string) => void
-  /** 명령을 부른 세션을 찾는다. 아직 모르면 undefined이고, 알게 되면 부르는 쪽이 refresh한다. */
+  /** Finds the session that called the command. undefined if not known yet; once known, the caller calls refresh. */
   session?: (me: string) => VideoJob['session']
   spawn?: EngineSpawn
-  /** 준비물을 찾는 PATH 폴더(시험용). */
+  /** PATH folders searched for required tools (for tests). */
   searchPath?: string[]
   now?: () => number
   newId?: () => string
-  /** 짧은 명령의 제한 시간(ms). */
+  /** Time limit for short commands (ms). */
   quickMs?: number
-  /** SIGTERM 뒤 SIGKILL까지(ms). */
+  /** From SIGTERM to SIGKILL (ms). */
   killMs?: number
-  /** 산출물 주소의 수명(ms). */
+  /** Lifetime of output addresses (ms). */
   linkMs?: number
 }
 
-/** 앱은 Finder에서 켜면 PATH가 짧다. ffmpeg·whisper-cli·uv가 있는 곳을 앞에 붙인다. */
+/** When started from Finder, the app has a short PATH. Puts the places with ffmpeg, whisper-cli and uv in front. */
 const TOOL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
 const MESSAGE_MAX = 4000
 
@@ -97,10 +97,10 @@ export class VideoService extends EventEmitter {
     this.dirs = opts.searchPath ?? [...TOOL_DIRS.filter((d) => !path.includes(d)), ...path]
     this.env = { ...process.env, PATH: this.dirs.join(delimiter) }
     for (const j of opts.store.videoJobs.list()) {
-      // 앱이 꺼지면 엔진도 끝난다. 돌던 작업과 줄 서 있던 작업은 실패로 닫는다.
+      // When the app quits, the engine ends too. Close running and queued jobs as failed.
       if (!isVideoJobOver(j.status)) {
         j.status = 'failed'
-        j.error = { code: null, message: '앱이 꺼져 끝내지 못했다. 다시 시작한다.' }
+        j.error = { code: null, message: 'The app quit before it finished. Start it again.' }
         j.endedAt = this.now()
         delete j.progress
         opts.store.videoJobs.save(j.id, j, j.createdAt)
@@ -117,12 +117,12 @@ export class VideoService extends EventEmitter {
       ffmpeg: has('ffmpeg'),
       whisper: has('whisper-cli'),
       uv: has('uv'),
-      // sculta는 Node 스크립트라 node도 있어야 돈다.
+      // sculta is a Node script, so node is needed too.
       sculta: has('sculta') && has('node'),
     }
   }
 
-  /** 만든 순서의 작업 목록. 상태가 바뀌어도 순서는 그대로다. */
+  /** Job list in creation order. The order stays the same when states change. */
   list(): VideoJob[] {
     return [...this.jobs.values()].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
   }
@@ -131,7 +131,7 @@ export class VideoService extends EventEmitter {
     return { status: this.status(), jobs: this.list().map((j) => this.withSession(j)) }
   }
 
-  /** 세션을 새로 알게 됐을 때 목록을 다시 보낸다. */
+  /** Sends the list again when a session becomes known. */
   refresh(): void {
     if ([...this.jobs.values()].some((j) => j.me)) this.emit('video', this.snapshot())
   }
@@ -143,7 +143,7 @@ export class VideoService extends EventEmitter {
 
   get(id: string): VideoJob {
     const job = this.jobs.get(id)
-    if (!job) throw new VideoError('not_found', `없는 영상 작업: ${id}`)
+    if (!job) throw new VideoError('not_found', `No such video job: ${id}`)
     return job
   }
 
@@ -154,15 +154,15 @@ export class VideoService extends EventEmitter {
     let out: string | undefined
     if (input.kind === 'render') {
       const final = input.final === true
-      out = input.out ? this.path(input.out, '출력') : undefined
-      if (out && !out.endsWith('.mp4')) throw new VideoError('bad_request', '출력은 .mp4 파일이어야 한다.')
+      out = input.out ? this.path(input.out, 'output') : undefined
+      if (out && !out.endsWith('.mp4')) throw new VideoError('bad_request', 'The output must be an .mp4 file.')
       args = ['render', episode, '--progress', '--themes', this.opts.themesDir]
-      if (input.audio) args.push('--audio', this.path(input.audio, '음성 폴더'))
+      if (input.audio) args.push('--audio', this.path(input.audio, 'audio folder'))
       const missing = missingSentenceAudio(episode, input.audio)
       if (missing) throw new VideoError('bad_request', missing)
       if (final) args.push('--no-page-numbers')
     } else {
-      args = ['narration', 'split', this.file(input.take, '녹음 WAV'), episode]
+      args = ['narration', 'split', this.file(input.take, 'recording WAV'), episode]
     }
     const job: VideoJob = {
       id: this.newId(),
@@ -180,7 +180,7 @@ export class VideoService extends EventEmitter {
     return job
   }
 
-  /** 줄 서 있으면 바로, 돌고 있으면 엔진을 끝내고 취소로 닫는다. 이미 끝난 작업은 그대로 둔다. */
+  /** If queued, closes it as canceled right away; if running, ends the engine first. A job that already ended is left alone. */
   cancel(id: string): VideoJob {
     const job = this.get(id)
     if (isVideoJobOver(job.status)) return job
@@ -197,7 +197,7 @@ export class VideoService extends EventEmitter {
     return job
   }
 
-  /** 작업이 끝나거나 signal이 끊길 때까지 기다린다(워크플로 노드용). */
+  /** Waits until the job ends or signal is aborted (for workflow nodes). */
   async until(id: string, signal: AbortSignal): Promise<VideoJob | undefined> {
     for (;;) {
       if (signal.aborted) return undefined
@@ -206,7 +206,7 @@ export class VideoService extends EventEmitter {
     }
   }
 
-  /** 작업이 끝나거나 seconds가 지날 때까지 기다린다. */
+  /** Waits until the job ends or seconds pass. */
   async wait(id: string, seconds: number, signal?: AbortSignal): Promise<VideoJob> {
     const job = this.get(id)
     if (isVideoJobOver(job.status) || seconds <= 0) return job
@@ -228,22 +228,22 @@ export class VideoService extends EventEmitter {
   async schema(kind?: string): Promise<unknown> {
     this.ready()
     if (kind !== undefined && !/^[a-z0-9_]{1,40}$/.test(kind))
-      throw new VideoError('bad_request', `모르는 종류: ${kind}`)
+      throw new VideoError('bad_request', `Unknown kind: ${kind}`)
     const r = await this.quick(['schema', ...(kind ? [kind] : []), '--json'])
-    if (r.code !== 0) throw new VideoError('bad_request', r.err || `모르는 종류: ${kind}`, r.code)
+    if (r.code !== 0) throw new VideoError('bad_request', r.err || `Unknown kind: ${kind}`, r.code)
     return JSON.parse(r.out) as unknown
   }
 
   async check(q: VideoCheckRequest): Promise<VideoCheck> {
     this.ready()
     const args = ['check', this.file(q.episode, 'episode.json'), '--json', '--themes', this.opts.themesDir]
-    if (q.audio) args.push('--audio', this.path(q.audio, '음성 폴더'))
+    if (q.audio) args.push('--audio', this.path(q.audio, 'audio folder'))
     if (q.deep) args.push('--deep')
     const r = await this.quick(args)
     const report = parseJson(r.out)
     if (!report || typeof report.ok !== 'boolean')
-      throw new VideoError('bad_request', r.err || '검사하지 못했다.', r.code)
-    // 작성 중인 회차는 WAV 없이도 구조를 검사할 수 있다. 렌더용 정밀 검사에서만 막는다.
+      throw new VideoError('bad_request', r.err || 'Could not check it.', r.code)
+    // An episode being written can have its structure checked without WAVs. Only the detailed check for rendering blocks on them.
     const missing =
       q.deep && (report.audio === 'none' || report.audio === 'partial')
         ? missingSentenceAudio(q.episode, q.audio)
@@ -270,11 +270,11 @@ export class VideoService extends EventEmitter {
 
   async frame(q: VideoFrameRequest): Promise<VideoFrame> {
     this.ready()
-    const out = this.path(q.out, '출력')
-    if (!out.endsWith('.png')) throw new VideoError('bad_request', '출력은 .png 파일이어야 한다.')
+    const out = this.path(q.out, 'output')
+    if (!out.endsWith('.png')) throw new VideoError('bad_request', 'The output must be a .png file.')
     const args = ['frame', this.file(q.episode, 'episode.json'), '--at', q.at, '--out', out, '--json']
     args.push('--themes', this.opts.themesDir)
-    if (q.audio) args.push('--audio', this.path(q.audio, '음성 폴더'))
+    if (q.audio) args.push('--audio', this.path(q.audio, 'audio folder'))
     if (q.final) args.push('--no-page-numbers')
     const r = await this.quick(args)
     const v = parseJson(r.out)
@@ -289,12 +289,12 @@ export class VideoService extends EventEmitter {
     }
   }
 
-  /** 내레이션 전 확인용 임시 음성을 episode 옆 draft/audio에 만든다. */
+  /** Makes draft audio for checking before narration, in draft/audio next to the episode. */
   async draft(episodePath: string): Promise<VideoDraft> {
     this.ready()
     const episode = this.file(episodePath, 'episode.json')
     const r = await this.quick(['narration', 'draft', episode])
-    if (r.code !== 0) throw new VideoError('bad_request', r.err || '임시 음성을 만들지 못했다.', r.code)
+    if (r.code !== 0) throw new VideoError('bad_request', r.err || 'Could not make the draft audio.', r.code)
     const total = r.out.match(/임시 WAV (\d+)개\(합계 ([\d.]+)초\)/)
     return {
       audio: join(dirname(episode), 'draft/audio'),
@@ -303,34 +303,37 @@ export class VideoService extends EventEmitter {
     }
   }
 
-  /** `.sculta` 모델을 GLB로 만든다. 성공했을 때만 앞서 만든 GLB를 바꾼다. 엔진과 ffmpeg는 필요 없다. */
+  /** Turns a `.sculta` model into a GLB. Replaces an earlier GLB only on success. The engine and ffmpeg are not needed. */
   async model(q: VideoModelRequest): Promise<VideoModel> {
     const sculta = this.tool('sculta')
-    const looked = `찾은 곳: ${this.dirs.join(', ')}`
+    const looked = `Looked in: ${this.dirs.join(', ')}`
     if (!sculta)
-      throw new VideoError('video_unavailable', `sculta가 없다. \`npm install -g ${SCULTA}\`로 설치한다. ${looked}`)
+      throw new VideoError('video_unavailable', `sculta is missing. Install: \`npm install -g ${SCULTA}\`. ${looked}`)
     if (!this.tool('node'))
-      throw new VideoError('video_unavailable', `sculta(${sculta})를 돌릴 node가 없다. Node.js가 필요하다. ${looked}`)
-    const model = this.file(q.model, '모델')
-    if (!model.endsWith('.sculta')) throw new VideoError('bad_request', '모델은 .sculta 파일이어야 한다.')
-    const out = q.out ? this.path(q.out, '출력') : model.replace(/\.sculta$/, '.glb')
-    if (!out.endsWith('.glb')) throw new VideoError('bad_request', '출력은 .glb 파일이어야 한다.')
-    if (!existsSync(dirname(out))) throw new VideoError('bad_request', `출력 폴더가 없다: ${dirname(out)}`)
-    if (existsSync(out) && !statSync(out).isFile()) throw new VideoError('bad_request', `출력이 파일이 아니다: ${out}`)
+      throw new VideoError(
+        'video_unavailable',
+        `There is no node to run sculta (${sculta}). Node.js is required. ${looked}`,
+      )
+    const model = this.file(q.model, 'model')
+    if (!model.endsWith('.sculta')) throw new VideoError('bad_request', 'The model must be a .sculta file.')
+    const out = q.out ? this.path(q.out, 'output') : model.replace(/\.sculta$/, '.glb')
+    if (!out.endsWith('.glb')) throw new VideoError('bad_request', 'The output must be a .glb file.')
+    if (!existsSync(dirname(out))) throw new VideoError('bad_request', `No such output folder: ${dirname(out)}`)
+    if (existsSync(out) && !statSync(out).isFile()) throw new VideoError('bad_request', `Output is not a file: ${out}`)
 
     const temp = join(dirname(out), `.${basename(out, '.glb')}.${randomBytes(6).toString('hex')}.glb`)
     try {
       const r = await this.quick(
         ['eval', model, '--unit', 'mm', '--scene', '--strict', '--critique', '--json', '--out', temp],
         sculta,
-        '모델이 제한 시간 안에 만들어지지 않았다. 부품을 나누거나 원과 곡면의 분할 수를 줄인다.',
+        'The model was not built within the time limit. Split the parts, or reduce the segments of circles and curved surfaces.',
       )
       const made = readSculta(
         r.code === 0 ? parseJson(r.out) : { ...parseJson(r.out), ok: false },
-        r.err || `sculta가 끝났다(종료 코드 ${r.code})`,
+        r.err || `sculta ended (exit code ${r.code})`,
       )
       if ('error' in made) throw new VideoError('bad_request', made.error.slice(0, MESSAGE_MAX), r.code)
-      if (!existsSync(temp)) throw new VideoError('bad_request', 'sculta가 GLB를 쓰지 않았다.')
+      if (!existsSync(temp)) throw new VideoError('bad_request', 'sculta did not write a GLB.')
       renameSync(temp, out)
       return { out, ...made }
     } finally {
@@ -338,13 +341,13 @@ export class VideoService extends EventEmitter {
     }
   }
 
-  /** 산출물 하나를 받을 주소를 만든다. 작업의 산출물 목록에 있는 이름만 된다. */
+  /** Makes an address for downloading one output. Only names in the job's output list are allowed. */
   link(id: string, name: string): VideoLink {
     const job = this.get(id)
     if (!job.out || !job.outputs?.some((o) => o.name === name))
-      throw new VideoError('not_found', `이 작업에 없는 파일: ${name}`)
+      throw new VideoError('not_found', `This job has no such file: ${name}`)
     const path = join(dirname(job.out), name)
-    if (!existsSync(path)) throw new VideoError('not_found', `파일이 지워졌다: ${name}`)
+    if (!existsSync(path)) throw new VideoError('not_found', `The file was deleted: ${name}`)
     const now = this.now()
     for (const [token, l] of this.links) if (l.expiresAt <= now) this.links.delete(token)
     const token = randomBytes(24).toString('hex')
@@ -353,13 +356,13 @@ export class VideoService extends EventEmitter {
     return { url: `/video-file/${token}`, expiresAt }
   }
 
-  /** 주소의 토큰이 가리키는 파일. 만료됐거나 모르는 토큰이면 undefined. */
+  /** The file the address token points to. undefined if the token expired or is unknown. */
   linked(token: string): string | undefined {
     const l = this.links.get(token)
     return l && l.expiresAt > this.now() ? l.path : undefined
   }
 
-  /** 서버를 끌 때: 도는 엔진을 끝낸다. 작업은 다음에 켤 때 실패로 닫힌다. */
+  /** When the server shuts down: ends the running engine. Jobs are closed as failed at the next start. */
   close(): void {
     this.closed = true
     this.queue.length = 0
@@ -372,21 +375,22 @@ export class VideoService extends EventEmitter {
 
   private ready(split = false): void {
     const s = this.status()
-    if (!s.engine) throw new VideoError('video_unavailable', '영상 엔진이 이 앱에 들어 있지 않다.')
-    if (!s.ffmpeg) throw new VideoError('video_unavailable', 'ffmpeg가 없다. `brew install ffmpeg`로 설치한다.')
+    if (!s.engine) throw new VideoError('video_unavailable', 'This app has no video engine.')
+    if (!s.ffmpeg) throw new VideoError('video_unavailable', 'ffmpeg is missing. Install: `brew install ffmpeg`.')
     if (split && !s.whisper)
-      throw new VideoError('video_unavailable', 'whisper-cli가 없다. `brew install whisper-cpp`로 설치한다.')
-    if (split && !s.uv) throw new VideoError('video_unavailable', 'uv가 없다. `brew install uv`로 설치한다.')
+      throw new VideoError('video_unavailable', 'whisper-cli is missing. Install it with `brew install whisper-cpp`.')
+    if (split && !s.uv) throw new VideoError('video_unavailable', 'uv is missing. Install it with `brew install uv`.')
   }
 
   private path(p: string, what: string): string {
-    if (!isAbsolute(p)) throw new VideoError('bad_request', `${what} 경로는 절대 경로여야 한다: ${p}`)
+    if (!isAbsolute(p)) throw new VideoError('bad_request', `The ${what} path must be absolute: ${p}`)
     return p
   }
 
   private file(p: string, what: string): string {
     const path = this.path(p, what)
-    if (!existsSync(path) || !statSync(path).isFile()) throw new VideoError('bad_request', `${what} 파일이 없다: ${p}`)
+    if (!existsSync(path) || !statSync(path).isFile())
+      throw new VideoError('bad_request', `The ${what} file does not exist: ${p}`)
     return path
   }
 
@@ -443,7 +447,7 @@ export class VideoService extends EventEmitter {
       rest = lines.pop() ?? ''
       for (const line of lines) this.onLine(job, run, line)
     })
-    // 실행하지 못하면(ENOENT·EACCES) exit 없이 error만 온다. 끝난 것과 같이 다룬다(한 번만).
+    // If it cannot run (ENOENT, EACCES), only error arrives, without exit. Treat it like an end (once).
     let ended = false
     const end = (code: number | null, why?: string) => {
       if (ended) return
@@ -464,7 +468,7 @@ export class VideoService extends EventEmitter {
       const p = parseJson(text)
       if (p && typeof p.frame === 'number' && typeof p.total === 'number') {
         job.progress = { frame: p.frame, total: p.total }
-        // 엔진이 1초에 한 번 이하로 낸다. 저장하지 않고 화면에만 민다.
+        // The engine emits at most once a second. It is not saved, only pushed to the screen.
         this.emit('video', this.snapshot())
       }
       return
@@ -476,12 +480,12 @@ export class VideoService extends EventEmitter {
   private ended(job: VideoJob, run: Running, out: string | undefined, code: number | null, why?: string): void {
     if (this.closed) return
     if (run.canceled) return this.finish(job, 'canceled')
-    // 엔진의 진행 기록(encoder=… 등)은 빼고 사용자에게 뜻이 있는 줄만 남긴다.
+    // Leave out the engine's progress records (encoder=… and so on) and keep only lines meaningful to the user.
     const said = run.tail.filter(
       (l) => !/^(encoder|frame_format|frame_transport|render frames|scene_cache|audio_cache)\b/.test(l),
     )
     const message = said.join('\n').slice(-MESSAGE_MAX)
-    // 종료 코드 3: 분할은 끝났고 일치도가 낮은 문장이 있다.
+    // Exit code 3: the split finished, and some sentences have a low match.
     if (code === 0 || (code === 3 && job.kind === 'split')) {
       if (code === 3) job.warning = message
       if (out) {
@@ -492,16 +496,16 @@ export class VideoService extends EventEmitter {
       }
       return this.finish(job, 'done')
     }
-    job.error = { code, message: why ?? (message || `엔진이 끝났다(종료 코드 ${code})`) }
-    this.opts.log(`영상 작업 ${job.id} 실패(종료 코드 ${code})`)
+    job.error = { code, message: why ?? (message || `The engine ended (exit code ${code})`) }
+    this.opts.log(`video job ${job.id} failed (exit code ${code})`)
     this.finish(job, 'failed')
   }
 
-  /** 짧은 명령 하나를 끝까지 돌린다. 제한 시간을 넘기면 끝내고 오류를 낸다. */
+  /** Runs one short command to the end. If it passes the time limit, ends it and raises an error. */
   private quick(
     args: string[],
     bin = this.opts.engine!,
-    late = '엔진이 제한 시간 안에 끝나지 않았다.',
+    late = 'The engine did not finish within the time limit.',
   ): Promise<{ code: number | null; out: string; err: string }> {
     return new Promise((resolve, reject) => {
       const child = this.spawnEngine(bin, args, this.env)
@@ -524,7 +528,7 @@ export class VideoService extends EventEmitter {
       child.stderr?.setEncoding('utf8')
       child.stderr?.on('data', (d: string) => (err += d))
       child.once('error', (e: Error) => settle(() => reject(new VideoError('video_unavailable', e.message))))
-      // exit는 출력이 다 오기 전에 날 수 있다. 긴 JSON이 잘리지 않게 close를 기다린다.
+      // exit may fire before all output has arrived. Wait for close so long JSON is not cut.
       child.once('close', (code: number | null) =>
         settle(() => resolve({ code, out, err: err.trim().slice(-MESSAGE_MAX) })),
       )
@@ -558,10 +562,10 @@ function issues(v: unknown): VideoCheck['errors'] {
   })
 }
 
-/** `--json` 실패 객체의 문구. 없으면 표준 오류. */
+/** Text of a `--json` failure object, or standard error if there is none. */
 function failure(v: Record<string, unknown> | undefined, err: string): string {
   const said = issues(v?.errors)
     .map((i) => i.message)
     .join('\n')
-  return said || err || '엔진이 요청을 거절했다.'
+  return said || err || 'The engine refused the request.'
 }

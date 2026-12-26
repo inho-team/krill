@@ -1,3 +1,4 @@
+import { serverText } from '../i18n/server-text'
 import {
   daemonFailureIn,
   type ClientMessage,
@@ -125,10 +126,10 @@ export class Pane {
     }
     if (m.type === 'error') {
       if (m.reqId !== undefined && m.reqId === this.attaching)
-        return this.ssh ? this.finish('gone') : this.failed(m.message, daemonFailureIn(m))
+        return this.ssh ? this.finish('gone') : this.failed(serverText(m.message), daemonFailureIn(m))
       // Input and resizes have no number.
       if (m.reqId === undefined && this.view.phase === 'live')
-        this.show({ problem: m.message, daemon: daemonFailureIn(m) })
+        this.show({ problem: serverText(m.message), daemon: daemonFailureIn(m) })
       return
     }
     if (!('terminalId' in m) || m.hostId !== this.ref.hostId || m.terminalId !== this.ref.terminalId) return

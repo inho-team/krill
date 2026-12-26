@@ -55,6 +55,7 @@ import {
   type TeamsSnapshot,
   type AssistantPatch,
 } from '@pitter/protocol'
+import { serverText } from '../i18n/server-text'
 import type { PairTarget } from './pair-link'
 
 export type Credentials = { origin: string; token: string; deviceName: string }
@@ -66,10 +67,11 @@ export type Credentials = { origin: string; token: string; deviceName: string }
 export type Failure = 'unreachable' | 'revoked' | 'cloudflare' | 'outdated_server' | 'outdated_app' | 'refused'
 
 export class RequestFailed extends Error {
+  /** The server's description, in the app's language. It contains no token or code. */
+  readonly detail?: string
   constructor(
     readonly reason: Failure,
-    /** The server's description. It contains no token or code. */
-    readonly detail?: string,
+    detail?: string,
     /** The error name from the server. With outcome_unknown, it is not known whether the request was handled. */
     readonly code?: string,
     /** The HTTP status the server replied with. Absent if it was not reached. */
@@ -79,7 +81,9 @@ export class RequestFailed extends Error {
     /** Set when the Pitter daemon could not do the request. */
     readonly daemon?: DaemonFailure,
   ) {
-    super(detail ?? reason)
+    const said = serverText(detail)
+    super(said ?? reason)
+    if (said !== undefined) this.detail = said
   }
 }
 

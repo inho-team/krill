@@ -1,6 +1,6 @@
 import type { BrowserImportFail } from '@pitter/protocol'
 
-/** 가져오지 못한 까닭. 읽은 값은 담지 않는다. */
+/** Why it could not be imported. Values that were read are left out. */
 export class ImportError extends Error {
   constructor(readonly why: BrowserImportFail) {
     super(why)

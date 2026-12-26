@@ -1,15 +1,15 @@
-// Cloudflare 공개(설계 6.2). 사용자 터널 토큰으로 cloudflared를 띄우고, 전용 외부 포트는
-// 모든 요청에서 Cloudflare Access JWT를 확인한 뒤 Tailscale 경로와 같이 기기 쿠키를 요구한다.
+// Cloudflare publishing (design 6.2). Runs cloudflared with the user's tunnel token; the dedicated external port
+// checks the Cloudflare Access JWT on every request and then requires a device cookie, as on the Tailscale route.
 import { CloudflarePatch, cloudflareIssue, type ApiError, type CloudflareStatus } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import { createAccessVerifier, type AccessVerifier } from '../shared/access-jwt.js'
 import type { Cloudflared } from './cloudflared.js'
 import type { Store } from '../storage/store.js'
 
-/** Cloudflare 포트용: Access JWT(Cf-Access-Jwt-Assertion)를 검사한다. */
+/** For the Cloudflare port: checks the Access JWT (Cf-Access-Jwt-Assertion). */
 export type ListenerGate = (jwt: string | undefined) => Promise<boolean>
 export type Listener = { port: number; close(): Promise<void> }
-/** 외부 접속 서버에서 이 파일이 쓰는 부분(external.ts가 채운다). */
+/** The part of the external access server this file uses (filled in by external.ts). */
 export type ExternalPort = {
   setAltUrl(get: () => string | undefined): void
   listen(port: number, origins: (port: number) => string[], gate?: ListenerGate): Promise<Listener>
@@ -25,7 +25,7 @@ export class CloudflareAccess {
   private listener: Listener | undefined
   private verifier: AccessVerifier | undefined
   private openError: string | undefined
-  // 켜기·끄기·종료를 한 줄로 세워 겹친 요청이 서로의 상태를 덮지 않게 한다.
+  // Turning on, turning off and shutdown run in a single line, so overlapping requests do not overwrite each other's state.
   private queue: Promise<unknown> = Promise.resolve()
 
   private serial<T>(f: () => Promise<T>): Promise<T> {
@@ -39,7 +39,7 @@ export class CloudflareAccess {
       store: Store
       ext: ExternalPort
       cloudflared: Cloudflared
-      /** 터널 서비스가 가리킬 로컬 포트(기본 47802, 0이면 빈 포트). */
+      /** Local port the tunnel service points to (default 47802, 0 for a free port). */
       port: number
       fetch?: typeof fetch
       log(line: string): void
@@ -56,7 +56,7 @@ export class CloudflareAccess {
     return this.opts.store.getSetting<string | undefined>(TOKEN_KEY, undefined)
   }
 
-  /** 켜져 있고 포트가 열렸을 때의 공개 주소. */
+  /** The public address when it is on and the port is open. */
   url(): string | undefined {
     const s = this.saved()
     return s.enabled && this.listener && s.hostname ? `https://${s.hostname}` : undefined
@@ -99,7 +99,7 @@ export class CloudflareAccess {
     const next: Saved = { ...prev, ...fields, ...(enabled !== undefined ? { enabled } : {}) }
     const nextToken = token ?? prevToken
     if (next.enabled && (!next.hostname || !next.team || !next.aud || !nextToken))
-      throw new CloudflareRefused('호스트 이름, 팀 이름, AUD 태그, 터널 토큰을 모두 넣어야 켤 수 있다.')
+      throw new CloudflareRefused('The host name, team name, AUD tag and tunnel token are all required to turn it on.')
     this.opts.store.transaction(() => {
       this.opts.store.setSetting(KEY, next)
       if (token !== undefined) this.opts.store.setSetting(TOKEN_KEY, token)
@@ -107,7 +107,7 @@ export class CloudflareAccess {
     if (!next.enabled) await this.shut()
     else if (!this.listener) await this.open()
     else {
-      // 켠 채로 바꾸면 검증기와 터널을 새 값으로 바꾼다.
+      // If changed while on, switch the verifier and tunnel to the new values.
       if (next.team !== prev.team || next.aud !== prev.aud) this.verifier = this.makeVerifier(next)
       if (nextToken !== prevToken) this.opts.cloudflared.start(nextToken!)
     }
@@ -145,9 +145,9 @@ export class CloudflareAccess {
       )
       this.openError = undefined
     } catch (e) {
-      // 포트를 열지 못해도 켜짐 설정은 남긴다(상태에 오류로 보이고, 다시 시작할 때 다시 연다).
+      // Even if the port cannot be opened, keep the on setting (the status shows the error, and it opens again on restart).
       this.openError = (e as Error).message
-      this.opts.log(`Cloudflare 포트 열기 실패: ${this.openError}`)
+      this.opts.log(`could not open the Cloudflare port: ${this.openError}`)
       return
     }
     this.opts.cloudflared.start(token)
@@ -160,7 +160,7 @@ export class CloudflareAccess {
   }
 }
 
-/** Cloudflare 설정. 폰에서는 잠금을 풀어야 한다. */
+/** Cloudflare settings. Phones must open the lock. */
 export function mountCloudflareRoutes(app: Hono, cf: CloudflareAccess): void {
   app.get('/api/v1/remote/cloudflare', (c) => c.json(cf.status()))
   app.patch('/api/v1/remote/cloudflare', async (c) => {
@@ -170,7 +170,7 @@ export function mountCloudflareRoutes(app: Hono, cf: CloudflareAccess): void {
       return c.json(
         {
           code: 'bad_request',
-          message: field ? `Cloudflare 설정 값이 맞지 않다: ${field}` : 'Cloudflare 설정 값이 맞지 않다.',
+          message: field ? `Cloudflare setting is not valid: ${field}` : 'The Cloudflare settings are not valid.',
           ...(field ? { field } : {}),
         } satisfies ApiError,
         400,

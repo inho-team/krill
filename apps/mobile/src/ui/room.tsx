@@ -5,7 +5,7 @@ import { FlatList, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RequestFailed } from '../connection/api'
 import { useConnection } from '../connection/provider'
-import { t } from '../i18n'
+import { reviewReply, serverText, t } from '../i18n'
 import { places } from '../state/delegate'
 import { gate } from '../state/press'
 import { splitCalls, type RoomLine, type RunLine } from '../state/rooms'
@@ -149,7 +149,7 @@ const Line = memo(function Line({ line, roomId, door }: { line: RoomLine; roomId
         ) : (
           (message.parts ?? [{ kind: 'text' as const, text: message.text }]).map((p, i) =>
             p.kind === 'text' ? (
-              <Markdown key={i} text={p.text} />
+              <Markdown key={i} text={i ? p.text : reviewReply(p.text)} />
             ) : line.session ? (
               <Visual key={`${i}/${p.file}`} session={line.session} file={p.file} title={p.title} over={p.over} />
             ) : (
@@ -320,7 +320,7 @@ const stateOf = (r: ChannelRun) =>
 function Run({ line }: { line: RunLine }) {
   const { run } = line
   const text = run.flow
-    ? `${run.flow.name} #${run.flow.number} · ${stateOf(run)} ${run.flow.step}`.trim()
+    ? `${run.flow.name} #${run.flow.number} · ${stateOf(run)} ${serverText(run.flow.step)}`.trim()
     : run.routing
       ? t('room.routing')
       : [line.who, stateOf(run)].filter(Boolean).join(' · ')
@@ -337,7 +337,7 @@ function Run({ line }: { line: RunLine }) {
       )}
       {!!run.reason && (
         <Text kind="support" color="muted" selectable>
-          {run.reason}
+          {serverText(run.reason)}
         </Text>
       )}
       {run.choices && <Choices run={run} />}
@@ -425,7 +425,7 @@ function Choices({ run }: { run: ChannelRun }) {
           row(
             c.id,
             c.approval ? 'shield' : 'flow',
-            c.name,
+            serverText(c.name),
             c.approval ? t('room.approval') : '',
             busy || (!!c.work && !run.recheck && !place),
             () => choose(c.id, !!c.work),

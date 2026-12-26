@@ -3,13 +3,13 @@ import type { OrcaConnection } from '@pitter/orca-client'
 import type { GitChange } from '@pitter/protocol'
 import type { OrcaDeps } from '../orca/orca-deps.js'
 
-/** 내용까지 견줄 변경 파일 수. 넘치면 이름과 상태만 견준다. */
+/** Number of changed files compared by content. Beyond it, only names and states are compared. */
 const MAX_CONTENTS = 200
 const PARALLEL = 8
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
-/** 바뀐 파일마다 내용의 해시. 읽지 못한 파일은 null이고 이름과 상태로만 견준다. */
+/** Content hash of each changed file. Files that could not be read are null and are compared only by name and state. */
 export async function hashContents(
   git: OrcaDeps['git'],
   conn: OrcaConnection,

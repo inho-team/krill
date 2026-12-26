@@ -7,7 +7,7 @@ import type { HostsService } from '../hosts/hosts-service.js'
 import { ClaimRefused, OneTimeCodes } from '../shared/one-time-codes.js'
 import type { Store } from '../storage/store.js'
 
-/** 마지막 사용 시각을 적는 간격. */
+/** Interval for recording the last use. */
 const TOUCH_MS = 60_000
 const Saved = CliDevice.extend({ tokenHash: z.string() })
 type Saved = z.infer<typeof Saved>
@@ -15,8 +15,8 @@ type Saved = z.infer<typeof Saved>
 const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 
 /**
- * pitter 명령을 쓰도록 등록한 다른 기기(설계: krill-cli-remote). 기기 하나에 등록 하나이고 토큰은 해시만 저장한다.
- * 등록이 바뀌면 'changed', 쓰던 토큰이 끊기면 'revoked'(기기 ID)를 낸다.
+ * Other devices registered to use the pitter command (design: krill-cli-remote). One registration per device, and only the token's hash is stored.
+ * Emits 'changed' when registrations change, and 'revoked' (device ID) when a token in use is cut off.
  */
 export class CliDevices extends EventEmitter {
   private readonly codes = new OneTimeCodes<string>()
@@ -39,7 +39,8 @@ export class CliDevices extends EventEmitter {
 
   claim(code: string): { token: string; hostId: string } {
     const hostId = this.codes.take(code)
-    if (hostId === undefined) throw new ClaimRefused('코드가 맞지 않거나 만료됐다. Pitter 설정에서 새 코드를 받는다.')
+    if (hostId === undefined)
+      throw new ClaimRefused('The code is wrong or has expired. Get a new code in Pitter settings.')
     const token = randomBytes(32).toString('base64url')
     const had = this.find(hostId)
     this.save({ hostId, createdAt: Date.now(), lastUsedAt: null, everywhere: false, tokenHash: hash(token) })
@@ -78,12 +79,12 @@ export class CliDevices extends EventEmitter {
     this.emit('changed')
   }
 
-  /** 등록이나 살아 있는 코드가 있다. 없으면 바깥 문을 열어 둘 이유가 없다. */
+  /** There is a registration or a live code. Without one, there is no reason to keep the outside door open. */
   get needed(): boolean {
     return this.codes.live || this.saved().length > 0
   }
 
-  /** Pitter에서 지운 기기의 등록을 없앤다. 연결 목록은 켜고 끌 때 비어 있으므로 저장된 기기로 따진다. */
+  /** Removes registrations of devices deleted in Pitter. The connection list is empty while turning on and off, so this goes by the saved devices. */
   private prune(): void {
     const known = new Set(this.store.listHosts().map((h) => h.id))
     this.codes.drop((h) => !known.has(h))

@@ -2,6 +2,7 @@ import type { AgentVisual, ChannelMessage, ChannelRef, ChannelSession } from '@p
 import { useMemo, type ReactNode, type RefObject } from 'react'
 import { Markdown } from '../agent/Markdown.js'
 import { Visual, type VisualSource } from '../agent/Visual.js'
+import { reviewReply } from '../i18n/index.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 
 /** 답을 쓴 세션에서 파일과 그림을 여는 방법. */
@@ -37,7 +38,7 @@ export function RoomText({
   const parts = message.parts ?? [{ kind: 'text' as const, text: message.text }]
   const body = parts.map((p, i) =>
     p.kind === 'text' ? (
-      <Markdown key={i} source={JSON.stringify([message.id, i])} text={p.text} />
+      <Markdown key={i} source={JSON.stringify([message.id, i])} text={i ? p.text : reviewReply(p.text)} />
     ) : settings.nativeChatInlineVisuals ? (
       <Visual key={i} source={source} file={p.file} title={p.title} over={p.over} mobile={false} />
     ) : (

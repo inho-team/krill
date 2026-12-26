@@ -1,26 +1,26 @@
 import { AdbError, OrcaRpcError, TunnelOpenError, UnexpectedOrcaResponse } from '@pitter/orca-client'
 
-const BOOT_MESSAGE = '그 기기의 orca에서 에뮬레이터를 켜 주세요'
+const BOOT_MESSAGE = 'Start the emulator in orca on that device'
 
 /**
- * 화면에 보내는 문구는 코드마다 고정한다. orca·adb 원문에는 serial·udid가 섞일 수 있어 화면·로그에 싣지 않는다.
+ * Text sent to the screen is fixed per code. Raw orca and adb text may contain a serial or udid, so it goes to neither the screen nor the log.
  */
 const CLIENT_MESSAGE: Record<string, string> = {
   adb_not_running: BOOT_MESSAGE,
   android_boot_refused: BOOT_MESSAGE,
-  stream_unsupported: '이 기기 화면 형식은 지원하지 않습니다',
-  stream_failed: '기기 화면 스트림을 받지 못했습니다',
-  open_failed: '기기 화면을 열지 못했습니다',
-  physical_device: '실제 휴대폰은 여기서 끌 수 없습니다. 휴대폰에서 꺼 주세요',
-  boot_timeout: '에뮬레이터가 켜지기를 기다리다 시간이 지났습니다',
-  input_failed: '입력을 보내지 못했습니다',
-  bad_input: '알 수 없는 입력입니다',
+  stream_unsupported: "This device's screen format is not supported",
+  stream_failed: 'Could not receive the device screen stream',
+  open_failed: 'Could not open the device screen',
+  physical_device: 'A real phone cannot be turned off here. Turn it off on the phone',
+  boot_timeout: 'Timed out waiting for the emulator to start',
+  input_failed: 'Could not send the input',
+  bad_input: 'Unknown input',
 }
 export function clientMessage(code: string): string {
   return CLIENT_MESSAGE[code] ?? CLIENT_MESSAGE.open_failed!
 }
 
-/** 화면에 상태 코드로 보여 줄 오류. */
+/** Errors shown to the screen with a status code. */
 export class DeviceError extends Error {
   constructor(readonly code: string) {
     super(clientMessage(code))
@@ -29,19 +29,19 @@ export class DeviceError extends Error {
 }
 export class DeviceSessionNotFound extends Error {
   constructor() {
-    super('기기 화면 세션이 없다')
+    super('There is no device screen session')
   }
 }
-/** 끄려는 Android 에뮬레이터가 켜져 있지 않다(adb에 없다). */
+/** The Android emulator to turn off is not running (not in adb). */
 export class DeviceNotRunning extends Error {
   constructor() {
-    super('켜진 에뮬레이터를 찾지 못했습니다')
+    super('Could not find the running emulator')
     this.name = 'DeviceNotRunning'
   }
 }
 export class BadDeviceId extends Error {
   constructor() {
-    super('기기 id 형식이 맞지 않다(ios:<id> 또는 android:<id>)')
+    super('The device id format is not valid (ios:<id> or android:<id>)')
   }
 }
 
@@ -54,8 +54,8 @@ export function parseDeviceId(id: string): { platform: Platform; orcaId: string 
 }
 
 /**
- * 로그에 남길 오류 종류. 원문(message)은 serial·udid·경로가 섞일 수 있어 쓰지 않고,
- * 이름과 고정 식별자(adb 상태, orca 오류 코드·메서드, errno 코드)만 쓴다.
+ * The kind of error to log. The raw text (message) may contain a serial, udid or path, so it is not used;
+ * only names and fixed identifiers are (adb state, orca error code and method, errno code).
  */
 export function errorKind(e: unknown): string {
   if (!(e instanceof Error)) return typeof e
@@ -73,7 +73,7 @@ export function errorKind(e: unknown): string {
   return detail ? `${name}/${detail}` : name
 }
 
-/** 터널이 adb 포트를 열지 못했으면(adb 서버가 꺼짐) 안내 오류로 바꾼다. */
+/** If the tunnel could not open the adb port (the adb server is off), turns it into an error with guidance. */
 export function adbError(e: unknown): Error {
   if (e instanceof TunnelOpenError && e.code === 'destination_error') return new DeviceError('adb_not_running')
   return e as Error

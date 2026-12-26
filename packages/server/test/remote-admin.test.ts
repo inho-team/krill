@@ -15,7 +15,7 @@ import { TOKEN } from './helpers.js'
 const PIN = '482913'
 type Init = { method?: string; headers?: Record<string, string>; body?: string }
 
-/** 외부 접속을 켜고 폰 하나를 등록한다. */
+/** Turns on external access and registers one phone. */
 async function phoneOf(t: Awaited<ReturnType<typeof start>>, ext: string, extra: Record<string, string> = {}) {
   const { cookie } = await pair(t, ext, extra)
   const call = (path: string, init: Init = {}) =>
@@ -43,7 +43,7 @@ async function setup(more: Parameters<typeof start>[2] = {}) {
   return { t, ext, ...(await phoneOf(t, ext)) }
 }
 
-test('잃을 것이 있는 워크트리를 지울 때만 잠금을 풀어야 한다', async () => {
+test('the lock has to be opened only for deleting a worktree that has something to lose', async () => {
   const { t, call, unlock } = await setup()
   const remove = vi.spyOn(t.fake.deps, 'removeWorktree')
   t.fake.deps.listWorktrees = async () => ({
@@ -67,7 +67,7 @@ test('잃을 것이 있는 워크트리를 지울 때만 잠금을 풀어야 한
   expect(remove).toHaveBeenCalledTimes(2)
 })
 
-test('관리 경로는 모두 잠금을 풀어야 쓴다', async () => {
+test('every admin route needs the lock to be opened', async () => {
   const { call, ext } = await setup()
   for (const [method, path] of [
     ['POST', '/hosts'],
@@ -97,13 +97,13 @@ test('관리 경로는 모두 잠금을 풀어야 쓴다', async () => {
     const r = await call(path, { method })
     expect([method, path, r.status, ((await r.json()) as { code: string }).code]).toEqual([method, path, 403, 'locked'])
   }
-  // 잠금과 상관없는 일은 그대로 된다.
+  // What has nothing to do with the lock still works.
   expect((await call('/hosts')).status).toBe(200)
-  // 등록하지 않은 기기에는 잠금이 있는지도 알리지 않는다.
+  // An unregistered device is not even told that there is a lock.
   expect((await fetch(`${ext}/api/v1/remote`)).status).toBe(401)
 })
 
-test('잠금 뒤에 붙인 경로는 새로 더한 것도 저절로 잠긴다', async () => {
+test('a route attached behind the lock is locked by itself, even a newly added one', async () => {
   const app = new Hono()
   let open = false
   mountLocked(
@@ -120,7 +120,7 @@ test('잠금 뒤에 붙인 경로는 새로 더한 것도 저절로 잠긴다', 
   expect(await status()).toEqual([200, 200])
 })
 
-test('잠금을 푼 폰에서 새 기기를 등록하고 orca 기기를 더하고 지운다', async () => {
+test('an unlocked phone registers a new device, and adds and deletes an orca device', async () => {
   const { call, unlock, ext } = await setup()
   const admin = await unlock()
   const { code, url } = (await (await admin('/remote/code', { method: 'POST' })).json()) as {
@@ -137,12 +137,12 @@ test('잠금을 푼 폰에서 새 기기를 등록하고 orca 기기를 더하�
   const body = JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' })
   const host = (await (await admin('/hosts', { method: 'POST', body })).json()) as HostSummary
   expect((await admin(`/hosts/${host.id}`, { method: 'DELETE' })).status).toBe(200)
-  // 토큰은 그 요청에만 통한다.
+  // The token works only for that request.
   expect((await call('/devices')).status).toBe(403)
 })
 
-test('잠금을 푼 폰에서 데몬을 업데이트한다', async () => {
-  const FILE = '// 새 데몬'
+test('an unlocked phone updates the daemon', async () => {
+  const FILE = '// new daemon'
   const daemonFile = join(mkdtempSync(join(tmpdir(), 'krill-app-')), 'daemon.mjs')
   writeFileSync(daemonFile, FILE)
   const daemon = await fakeDaemon()
@@ -169,7 +169,7 @@ test('잠금을 푼 폰에서 데몬을 업데이트한다', async () => {
   expect((await result).status).toBe(200)
 })
 
-test('해제 토큰만으로는, 또 다른 기기에서는 쓸 수 없다', async () => {
+test('the unlock token alone, or on another device, does not work', async () => {
   const { t, ext, call } = await setup()
   const r = await call('/unlock/pin', { method: 'POST', body: JSON.stringify({ pin: PIN }) })
   const { token } = (await r.json()) as Unlocked
@@ -180,7 +180,7 @@ test('해제 토큰만으로는, 또 다른 기기에서는 쓸 수 없다', asy
   expect((await call('/devices', { headers: { [UNLOCK_HEADER]: token } })).status).toBe(403)
 })
 
-test('PIN은 맥 창에서만 정하고, 잠긴 PIN도 맥 창에서만 푼다', async () => {
+test('the PIN is set only in the Mac window, and a locked PIN is released only there too', async () => {
   const { t, call, unlock } = await setup()
   const admin = await unlock()
   for (const [method, path] of [
@@ -211,13 +211,13 @@ test('PIN은 맥 창에서만 정하고, 잠긴 PIN도 맥 창에서만 푼다',
 const off = { method: 'PATCH', body: '{"enabled":false}' }
 const sure = (i: Init) => ({ ...i, headers: { [CUT_HEADER]: '1' } })
 
-test('Tailscale로 붙은 폰이 그 접속을 끄면 먼저 확인하고, 답한 뒤에 끊는다', async () => {
+test('when a phone attached over Tailscale turns that access off, it confirms first and disconnects after answering', async () => {
   const { t, unlock } = await setup()
   const admin = await unlock()
   const asked = await admin('/remote', off)
   expect([asked.status, await asked.json()]).toEqual([409, expect.objectContaining({ code: 'would_disconnect' })])
   expect(await (await admin('/remote')).json()).toMatchObject({ enabled: true })
-  // 끊지 않는 변경은 묻지 않는다.
+  // A change that does not disconnect is not asked about.
   expect((await admin('/remote', { method: 'PATCH', body: '{"keepPhoneSize":true}' })).status).toBe(200)
   const r = await admin('/remote', sure(off))
   expect([r.status, await r.json()]).toEqual([200, expect.objectContaining({ enabled: false })])
@@ -226,7 +226,7 @@ test('Tailscale로 붙은 폰이 그 접속을 끄면 먼저 확인하고, 답�
   expect(t.runs.at(-1)).toEqual(['serve', '--https=47843', 'off'])
 })
 
-test('자기 기기를 해제할 때만 확인한다', async () => {
+test('confirms only when a device revokes itself', async () => {
   const { t, ext, unlock } = await setup()
   await phoneOf(t, ext)
   const admin = await unlock()
@@ -237,7 +237,7 @@ test('자기 기기를 해제할 때만 확인한다', async () => {
   expect((await admin('/hosts')).status).toBe(401)
 })
 
-test('Cloudflare로 붙은 폰이 그 접속을 바꾸면 확인하고, 다른 길로 붙었으면 묻지 않는다', async () => {
+test('confirms when a phone attached over Cloudflare changes that access, and does not ask when it came another way', async () => {
   const TEAM = 'myteam'
   const AUD = 'f'.repeat(64)
   const key = accessKey('k1')
@@ -266,14 +266,14 @@ test('Cloudflare로 붙은 폰이 그 접속을 바꾸면 확인하고, 다른 �
   const change = (b: object) => ({ method: 'PATCH', body: JSON.stringify(b) })
   for (const b of [{ enabled: false }, { hostname: 'b.example.com' }, { team: 'other' }, { token: saved.token }])
     expect((await admin('/remote/cloudflare', change(b))).status).toBe(409)
-  // 같은 값이면 끊기지 않으므로 묻지 않는다. Tailscale을 끄는 것도 이 접속과 상관없다.
+  // The same value does not disconnect, so it does not ask. Turning Tailscale off has nothing to do with this access either.
   expect((await admin('/remote/cloudflare', change({ hostname: saved.hostname }))).status).toBe(200)
   expect((await admin('/remote', off)).status).toBe(200)
   const r = await admin('/remote/cloudflare', sure(change({ enabled: false })))
   expect([r.status, await r.json()]).toEqual([200, expect.objectContaining({ enabled: false })])
   await vi.waitFor(() => expect(calls.at(-1)).toBe('stop'), 5000)
   await t.enable()
-  // Tailscale로 붙은 폰은 Cloudflare를 확인 없이 바꾼다.
+  // A phone attached over Tailscale changes Cloudflare without confirming.
   const viaTs = await phoneOf(
     t,
     `http://127.0.0.1:${((await (await t.local('/api/v1/remote')).json()) as { port: number }).port}`,
@@ -281,7 +281,7 @@ test('Cloudflare로 붙은 폰이 그 접속을 바꾸면 확인하고, 다른 �
   expect((await (await viaTs.unlock())('/remote/cloudflare', change({ enabled: false }))).status).toBe(200)
 })
 
-test('PIN과 해제 토큰은 로그에 남지 않는다', async () => {
+test('the PIN and the unlock token are not left in the logs', async () => {
   const logs: string[] = []
   const { call } = await setup({ log: (l) => logs.push(l) })
   await call('/unlock/pin', { method: 'POST', body: '{"pin":"000000"}' })
@@ -292,7 +292,7 @@ test('PIN과 해제 토큰은 로그에 남지 않는다', async () => {
   for (const secret of [PIN, '000000', token, TOKEN]) expect(logs.join('\n')).not.toContain(secret)
 })
 
-test('다른 출처의 페이지는 잠금을 건드리지 못한다(PIN을 일부러 틀려 잠그기)', async () => {
+test('a page of another origin cannot touch the lock (locking it by entering wrong PINs on purpose)', async () => {
   const { call } = await setup()
   const body = JSON.stringify({ pin: '000000' })
   for (let i = 0; i < 6; i++) {
@@ -302,7 +302,7 @@ test('다른 출처의 페이지는 잠금을 건드리지 못한다(PIN을 일�
   expect(await (await call('/unlock')).json()).toMatchObject({ pinLocked: false, triesLeft: 5 })
 })
 
-test('기기를 더하고 지우는 경로도 관리 API 묶음에 있다', () => {
+test('the routes for adding and deleting devices are in the admin API group too', () => {
   const admin = new Hono()
   mountHostAdminRoutes(admin, {} as never, () => {})
   expect(admin.routes.map((r) => `${r.method} ${r.path}`)).toEqual([
@@ -310,7 +310,7 @@ test('기기를 더하고 지우는 경로도 관리 API 묶음에 있다', () =
     'POST /api/v1/hosts/local',
     'DELETE /api/v1/hosts/:id',
   ])
-  // 묶음 밖의 공용 API에는 기기 목록을 바꾸는 경로가 없다.
+  // The common API outside the group has no route that changes the device list.
   const common = createApi({} as never, { auth: () => true, store: {} as never } as never)
   const writes = common.routes.filter((r) => /^\/api\/v1\/hosts(\/(local|:id))?$/.test(r.path) && r.method !== 'GET')
   expect(writes).toEqual([])
