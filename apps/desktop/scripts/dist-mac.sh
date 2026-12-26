@@ -14,7 +14,10 @@ identity=$(security find-identity -v -p codesigning | awk -v suffix="($team)\"" 
 unset CSC_LINK CSC_NAME APPLE_ID APPLE_API_KEY APPLE_KEYCHAIN_PROFILE
 pnpm --filter @pitter/web build
 node scripts/build.mjs
+node scripts/node.mjs
 node ../../packages/video-engine/scripts/build.mjs
+codesign --force --timestamp --options runtime --entitlements build/entitlements.vengine.plist \
+  --sign "$identity" ../../packages/video-engine/out/bin/vengine
 out=dist/signed
 app="$out/mac-arm64/Pitter.app"
 dmg="$out/pitter-mac-arm64.dmg"
@@ -22,6 +25,7 @@ pnpm exec electron-builder --mac dir --arm64 --publish never \
   -c.directories.output="$out" -c.mac.identity="$identity" \
   -c.mac.hardenedRuntime=true -c.mac.notarize=false -c.forceCodeSigning=true
 codesign --verify --strict --deep "$app"
+bash scripts/check-signed.sh "$app"
 info=$(codesign -dv --verbose=4 "$app" 2>&1)
 grep -Fx "TeamIdentifier=$team" <<<"$info"
 grep -F 'Authority=Developer ID Application:' <<<"$info"

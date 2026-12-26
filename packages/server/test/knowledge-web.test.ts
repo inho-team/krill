@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { KnowledgeFolder } from '../src/knowledge/folder.js'
 import { KnowledgeIntake } from '../src/knowledge/intake.js'
 import { SourceReader } from '../src/knowledge/reader-process.js'
+import { nodeReader } from './node-reader.js'
 import { fetchPage, isPublic, PAGE_MAX, type FetchOptions } from '../src/knowledge/web-fetch.js'
 
 // '공개 서버' 역할은 ::1에서 한다. 시험에서만 ::1을 공개 주소로 친다.
@@ -184,7 +185,7 @@ test('받은 글을 자료로 넣고, 막은 주소에는 이유를 남긴다', 
   const file = fileURLToPath(new URL('../src/knowledge/reader/main.ts', import.meta.url))
   const intake = new KnowledgeIntake({
     folder,
-    reader: new SourceReader({ file, execArgv: ['--import', 'tsx'] }),
+    reader: new SourceReader({ file, spawn: nodeReader }),
     onRead: () => {},
     log: () => {},
     fetch: (url, o) => fetchPage(url, { ...open6, ...o }),

@@ -27,7 +27,7 @@ import { KnowledgeError } from './errors.js'
 import { KnowledgeFolder, type NewSource } from './folder.js'
 import { KnowledgeIndex } from './index-client.js'
 import { KnowledgeIntake, type IntakeOptions } from './intake.js'
-import { SourceReader } from './reader-process.js'
+import { SourceReader, type ReaderSpawn } from './reader-process.js'
 
 /** 앱이 넘기는 것. 없으면 지식 기능을 켜지 않는다. */
 export type KnowledgeFiles = {
@@ -36,6 +36,7 @@ export type KnowledgeFiles = {
   /** 묶은 읽기 파일과 색인 스레드 파일. */
   reader: string
   indexWorker: string
+  spawnReader: ReaderSpawn
   /** 아래는 시험용이다. */
   execArgv?: string[]
   ai?: AiRun
@@ -308,7 +309,7 @@ export class KnowledgeService extends EventEmitter {
 
   private async open(dir: string): Promise<void> {
     if (this.closed) return
-    const { store, log, reader, indexWorker, execArgv, ai, fetch, dataDir } = this.opts
+    const { store, log, reader, spawnReader, indexWorker, execArgv, ai, fetch, dataDir } = this.opts
     const folder = new KnowledgeFolder(dir)
     // 새 폴더를 읽을 수 있을 때만 앞의 것을 닫는다. 색인 파일은 한 번에 하나만 연다.
     await folder.load()
@@ -317,7 +318,7 @@ export class KnowledgeService extends EventEmitter {
     const index = new KnowledgeIndex({ folder, worker: indexWorker, file: join(dataDir, 'knowledge.db'), log, ...node })
     const intake = new KnowledgeIntake({
       folder,
-      reader: new SourceReader({ file: reader, ...node }),
+      reader: new SourceReader({ file: reader, spawn: spawnReader }),
       onRead: () => this.refresh(o),
       log,
       ...(fetch ? { fetch } : {}),

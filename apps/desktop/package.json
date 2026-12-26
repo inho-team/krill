@@ -10,10 +10,12 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "pnpm --filter @pitter/web build >/dev/null && node scripts/build.mjs && vitest run --dir test",
     "dist:mac": "bash scripts/dist-mac.sh",
-    "dist:win": "pnpm --filter @pitter/web build && node scripts/build.mjs && electron-builder --win --x64 --publish never",
-    "dist": "pnpm --filter @pitter/web build && node scripts/build.mjs && node ../../packages/video-engine/scripts/build.mjs && electron-builder --mac dir && bash scripts/sign-local.sh dist/mac-arm64/Pitter.app"
+    "pack:win": "electron-builder --win --x64 --publish never -c.electronFuses.enableEmbeddedAsarIntegrityValidation=false",
+    "dist:win": "pnpm --filter @pitter/web build && node scripts/build.mjs && pnpm pack:win",
+    "dist": "pnpm --filter @pitter/web build && node scripts/build.mjs && node scripts/node.mjs && node ../../packages/video-engine/scripts/build.mjs && electron-builder --mac dir && bash scripts/sign-local.sh dist/mac-arm64/Pitter.app"
   },
   "devDependencies": {
+    "@electron/fuses": "1.8.0",
     "@pitter/protocol": "workspace:*",
     "@pitter/server": "workspace:*",
     "@playwright/test": "^1.58.0",
