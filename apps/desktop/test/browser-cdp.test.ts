@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { expect, test } from 'vitest'
-import { cdpOf, type PageView } from '../src/browser-cdp.js'
+import { cdpOf, loadedOf, type PageView } from '../src/browser-cdp.js'
 
 function rig() {
   const answer = new Map<string, (v: unknown) => void>()
@@ -59,4 +59,19 @@ test('iframe이 사라졌다는 소식을 전하는 도중에는 기다리던 �
   expect(failed).toBe(false)
   await sent
   expect(failed).toBe(true)
+})
+
+test('로딩 중이면 끝날 때까지, 끝나지 않으면 정한 시간까지만 기다린다', async () => {
+  let loading = false
+  const wc = Object.assign(new EventEmitter(), { isLoading: () => loading }) as unknown as Parameters<
+    typeof loadedOf
+  >[0] &
+    EventEmitter
+  expect(loadedOf(wc)).toBeUndefined()
+  loading = true
+  const stopped = loadedOf(wc, 60_000)
+  wc.emit('did-stop-loading')
+  await stopped
+  await loadedOf(wc, 10)
+  expect(wc.listenerCount('did-stop-loading')).toBe(0)
 })

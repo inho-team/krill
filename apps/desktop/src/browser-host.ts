@@ -49,7 +49,7 @@ import { createExtensions } from './extensions/index.js'
 import { BUSY_SCRIPT, dueToRest, memoryCritical, RECENT_AUDIO_MS } from './browser-rest.js'
 import { FIT_WORLD, fitWidthScript } from './browser-fit.js'
 import { baseAgent, headersFor, pageAgent, REWRITTEN, withoutApp } from './browser-identity.js'
-import { cdpOf, isOpen } from './browser-cdp.js'
+import { cdpOf, isOpen, loadedOf } from './browser-cdp.js'
 import { applyEmulation, fitView, viewOf, type Emulation } from './browser-emulate.js'
 import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
 import { holdMouse } from './browser-hold.js'
@@ -1467,6 +1467,8 @@ export function createBrowserHost(opts: {
     })
   }
   const inspecting = new Set<string>()
+  /** 떼는 중인 페이지. */
+  const releasing = new Map<string, Promise<void>>()
   /** 주소에 맞는 색 구성과 브라우저 정보를 적용한다. */
   const look = (p: Page, url: string, scheme: 'light' | 'dark' | undefined) => {
     const now = p.emulation
@@ -1977,6 +1979,8 @@ export function createBrowserHost(opts: {
       return cdpOf(p.view)
     },
     inspect: async (pageId) => {
+      // 앞서 쓰던 쪽이 떼기로 했으면, 뗀 뒤에 새로 붙는다.
+      await releasing.get(pageId)
       const p = pages.get(pageId)
       const wc = p?.owner === 'user' ? live(pageId) : undefined
       if (!wc) throw new Error(`내 페이지가 아니다: ${pageId}`)
@@ -1984,6 +1988,7 @@ export function createBrowserHost(opts: {
       // 개발자 도구처럼 먼저 붙은 것이 있으면 여기서 실패한다.
       if (!dbg.isAttached()) dbg.attach('1.3')
       inspecting.add(pageId)
+      const cdp = { ...cdpOf(p!.view), loaded: () => loadedOf(wc) }
       const hands = {
         pressed: () => {
           p!.input = { at: Date.now(), popup: false }
@@ -1992,13 +1997,18 @@ export function createBrowserHost(opts: {
         typed: () => void (p!.dirty = true),
       }
       return {
-        cdp: lent.has(pageId) ? remoteHands(cdpOf(p!.view), hands) : cdpOf(p!.view),
+        cdp: lent.has(pageId) ? remoteHands(cdp, hands) : cdp,
+        // 마지막 답을 받은 순간에 부르기 쉽다. Electron이 소식을 전하는 도중에 떼면 앱이 죽으므로, 다 전한 뒤에 뗀다.
         done: () => {
-          inspecting.delete(pageId)
-          if (!isOpen(p!.view, wc)) return
-          // 고르기가 남긴 설정까지 지우고, 흉내 내던 것이 있으면 다시 붙인다.
-          if (dbg.isAttached()) dbg.detach()
-          emulate(p!)
+          const work = new Promise<void>((ok) => setImmediate(ok)).then(() => {
+            inspecting.delete(pageId)
+            if (releasing.get(pageId) === work) releasing.delete(pageId)
+            if (!isOpen(p!.view, wc)) return
+            // 고르기가 남긴 설정까지 지우고, 흉내 내던 것이 있으면 다시 붙인다.
+            if (dbg.isAttached()) dbg.detach()
+            emulate(p!)
+          })
+          releasing.set(pageId, work)
         },
       }
     },
