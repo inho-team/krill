@@ -1,6 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { OrcaRpcError, SendOutcomeUnknown, SendRefused } from '@pitter/orca-client'
-import type { CliTask, CliTaskRetry, CliTaskSend, CliTaskStart, CliTaskStarted, CliTaskStopped } from '@pitter/protocol'
+import type {
+  ChannelAccess,
+  ChannelRef,
+  CliTask,
+  CliTaskRetry,
+  CliTaskSend,
+  CliTaskStart,
+  CliTaskStarted,
+  CliTaskStopped,
+} from '@pitter/protocol'
 import { closeChat, HALT_MS, stopChat } from './chat-halt.js'
 import { allow, type CliCaller } from '../callers/cli-caller.js'
 import { type CliLookup } from '../callers/cli-lookup.js'
@@ -38,6 +47,14 @@ const noEffort = (at: At, model: string, effort: string, efforts: string[]) =>
   )
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
 
+/** Choices for handing a task out again. If the agent changes, the previous model, effort, and permission do not apply. */
+function picksAgain(old: SavedTask, q: CliTaskRetry, agent: string) {
+  const same = agent === old.agent
+  const model = q.model ?? (same ? old.model : undefined)
+  const effort = q.effort ?? (same && model === old.model ? old.effort : undefined)
+  return { model, effort, permissionMode: same ? old.permissionMode : undefined }
+}
+
 /** pitter task 명령. 작업은 orca를 부르기 전에 저장하고, 다시 부르면 저장한 단계부터 잇는다. */
 export class CliTasks {
   /** 작업마다 한 번에 하나씩 바꾼다. 응답을 기다리다 끊고 다시 부른 요청이 겹치지 않게 한다. */
@@ -51,6 +68,8 @@ export class CliTasks {
     private readonly deps: OrcaDeps,
     private readonly tasks: TaskStore,
     private readonly watch: TaskWatchPort,
+    /** Checks a task a bot starts and decides the worker's permission. */
+    private readonly bots?: (owner: SavedTask['owner'], to: ChannelRef, agent: string) => ChannelAccess | undefined,
   ) {
     this.way = { hosts, deps, messages }
   }
@@ -174,10 +193,7 @@ export class CliTasks {
     const body = q.body ?? old.body
     if (body === undefined) throw new LookupError(400, '처음 맡긴 본문이 남아 있지 않다. --body-file 로 본문을 준다.')
     const agent = q.agent ?? old.agent
-    // 에이전트를 바꾸면 앞 작업의 모델과 강도는 맞지 않는다.
-    const same = agent === old.agent
-    const model = q.model ?? (same ? old.model : undefined)
-    const effort = q.effort ?? (same && model === old.model ? old.effort : undefined)
+    const { model, effort, permissionMode } = picksAgain(old, q, agent)
     if (effort && !model) throw new LookupError(400, '강도는 모델과 함께 준다.')
     const from = await this.messages.sender(q.from, caller)
     await this.knows(to, agent)
@@ -192,6 +208,7 @@ export class CliTasks {
       agent,
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
+      ...(permissionMode ? { permissionMode } : {}),
       body,
       retryOf: oldId,
       state: 'starting',
@@ -322,6 +339,7 @@ export class CliTasks {
     if (q.effort) await this.offers(place, place.id, q.agent, q.model!, q.effort)
     const fresh = q.fresh && (await this.branchOff(place.hostId, place.id, q.fresh))
     const owner = { hostId: caller.hostId, sessionId: from.sessionId ?? null, chat: from.chat === true }
+    const permissionMode = this.bots?.(owner, { hostId: place.hostId, worktreeId: place.id }, q.agent)
     // 여기부터 저장까지는 기다리지 않는다. 동시에 부른 요청이 제한을 함께 넘지 못한다.
     this.admit(owner, from.sessionId ?? q.from.me)
     const at = Date.now()
@@ -331,6 +349,7 @@ export class CliTasks {
       agent: q.agent,
       ...(q.model ? { model: q.model } : {}),
       ...(q.effort ? { effort: q.effort } : {}),
+      ...(permissionMode ? { permissionMode } : {}),
       body: q.body,
       state: 'starting',
       owner,
@@ -442,6 +461,7 @@ export class CliTasks {
         agent,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
+        ...(t.permissionMode ? { permissionMode: t.permissionMode } : {}),
       })
       // 이미 있던 채팅은 앞 요청이 확인했거나 글을 보낸 것이다.
       if (made) await this.checkEffort(to, t)
