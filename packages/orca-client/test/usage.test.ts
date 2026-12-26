@@ -116,3 +116,14 @@ test('오류 문구 속 이메일은 가린다', () => {
   )
   expect(r[0]!.error).toBe('token for <email> expired')
 })
+
+test('로그인하지 않은 공급자의 null 사용량은 건너뛰고 다른 공급자는 표시한다', () => {
+  expect(parseUsage(raw({ claude: null, codex: null, antigravity: null, gemini: null }))).toEqual([])
+  expect(parseUsage(raw({ claude: null, codex: { status: 'ok', weekly }, antigravity: null }))).toEqual([
+    {
+      engine: 'codex',
+      status: 'ok',
+      windows: [{ kind: 'weekly', usedPercent: 23, resetsAt: 1798066800000, resetText: 'Thu 8:00 AM' }],
+    },
+  ])
+})

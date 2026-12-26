@@ -22,6 +22,7 @@ import {
   type VideoSnapshot,
   type VideoStatus,
 } from '@pitter/protocol'
+import { missingSentenceAudio } from './video-audio.js'
 import { readSculta, SCULTA } from './sculta.js'
 import type { Store } from '../storage/store.js'
 
@@ -70,6 +71,19 @@ export type VideoOptions = {
 const TOOL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
 const OUTPUT_SUFFIXES = ['mp4', 'srt', 'narration.wav', 'mix.wav', 'render-log.json']
 const MESSAGE_MAX = 4000
+
+const outputPaths = (out: string) => OUTPUT_SUFFIXES.map((suffix) => out.replace(/\.mp4$/, '.' + suffix))
+
+/** 이전 작업이 끝난 뒤 기본 이름을 고른다. MP4가 지워져도 기록과 부속 파일은 보존한다. */
+function defaultOutput(job: VideoJob, jobs: Iterable<VideoJob>): string {
+  const used = new Set(Array.from(jobs, (j) => j.out))
+  const dir = dirname(job.episode)
+  const suffix = job.final ? '.publish.mp4' : '.mp4'
+  for (let n = 1; ; n++) {
+    const out = join(dir, (n === 1 ? 'out' : 'out-' + n) + suffix)
+    if (!used.has(out) && !outputPaths(out).some((file) => existsSync(file))) return out
+  }
+}
 
 type Running = { id: string; child: EngineChild; canceled: boolean; tail: string[] }
 type Link = { path: string; expiresAt: number }
@@ -153,10 +167,12 @@ export class VideoService extends EventEmitter {
     let out: string | undefined
     if (input.kind === 'render') {
       const final = input.final === true
-      out = input.out ? this.path(input.out, '출력') : join(dirname(episode), final ? 'out.publish.mp4' : 'out.mp4')
-      if (!out.endsWith('.mp4')) throw new VideoError('bad_request', '출력은 .mp4 파일이어야 한다.')
-      args = ['render', episode, '--progress', '--out', out, '--themes', this.opts.themesDir]
+      out = input.out ? this.path(input.out, '출력') : undefined
+      if (out && !out.endsWith('.mp4')) throw new VideoError('bad_request', '출력은 .mp4 파일이어야 한다.')
+      args = ['render', episode, '--progress', '--themes', this.opts.themesDir]
       if (input.audio) args.push('--audio', this.path(input.audio, '음성 폴더'))
+      const missing = missingSentenceAudio(episode, input.audio)
+      if (missing) throw new VideoError('bad_request', missing)
       if (final) args.push('--no-page-numbers')
     } else {
       args = ['narration', 'split', this.file(input.take, '녹음 WAV'), episode]
@@ -240,16 +256,28 @@ export class VideoService extends EventEmitter {
     const report = parseJson(r.out)
     if (!report || typeof report.ok !== 'boolean')
       throw new VideoError('bad_request', r.err || '검사하지 못했다.', r.code)
+    // 작성 중인 회차는 WAV 없이도 구조를 검사할 수 있다. 렌더용 정밀 검사에서만 막는다.
+    const missing =
+      q.deep && (report.audio === 'none' || report.audio === 'partial')
+        ? missingSentenceAudio(q.episode, q.audio)
+        : undefined
+    const errors = issues(report.errors)
+    const warnings = issues(report.warnings)
+    if (missing) {
+      const issue = errors.find((i) => i.code === 'missing_audio')
+      if (issue) issue.message = missing
+      else errors.push({ code: 'missing_audio', message: missing })
+    }
     return {
-      ok: report.ok,
+      ok: report.ok && !missing,
       ...(typeof report.lines === 'number' ? { lines: report.lines } : {}),
       ...(typeof report.scenes === 'number' ? { scenes: report.scenes } : {}),
       ...(report.audio === 'ok' || report.audio === 'none' || report.audio === 'partial'
         ? { audio: report.audio }
         : {}),
       ...(typeof report.total_secs === 'number' ? { totalSecs: report.total_secs } : {}),
-      errors: issues(report.errors),
-      warnings: issues(report.warnings),
+      errors,
+      warnings: missing ? warnings.filter((i) => i.code !== 'no_audio') : warnings,
     }
   }
 
@@ -410,6 +438,10 @@ export class VideoService extends EventEmitter {
     if (!next) return
     const job = this.jobs.get(next.id)
     if (!job) return this.pump()
+    if (job.kind === 'render') {
+      next.out ??= defaultOutput(job, this.jobs.values())
+      next.args.splice(3, 0, '--out', next.out)
+    }
     const child = this.spawnEngine(this.opts.engine!, next.args, this.env)
     const run: Running = { id: job.id, child, canceled: false, tail: [] }
     this.running = run
@@ -467,7 +499,7 @@ export class VideoService extends EventEmitter {
       if (code === 3) job.warning = message
       if (out) {
         job.out = out
-        job.outputs = OUTPUT_SUFFIXES.map((s) => out.replace(/\.mp4$/, `.${s}`))
+        job.outputs = outputPaths(out)
           .filter((p) => existsSync(p))
           .map((p) => ({ name: p.slice(dirname(p).length + 1), bytes: statSync(p).size }))
       }
