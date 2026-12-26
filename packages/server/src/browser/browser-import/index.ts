@@ -11,23 +11,23 @@ import { sweepCopies } from './snapshot.js'
 import { findSources } from './sources.js'
 
 const MAX_VISITS = 1000
-/** 사용자가 macOS 확인 창에 암호를 넣을 때까지 기다린다. */
+/** Waits until the user enters the password in the macOS prompt. */
 const KEY_MS = 120_000
 
-/** macOS가 사용자에게 허락을 묻는다. */
+/** macOS asks the user for permission. */
 const keychain = async (service: string, account: string) => {
   const args = ['find-generic-password', '-s', service, '-a', account, '-w']
   return (await promisify(execFile)('/usr/bin/security', args, { timeout: KEY_MS })).stdout.trim()
 }
 
-/** 이 맥의 다른 브라우저에서 쿠키, 비밀번호, 방문 기록을 내 프로필로 가져온다. */
+/** Imports cookies, passwords and visit history from other browsers on this Mac into my profile. */
 export class BrowserImporter {
   private busy = false
 
   constructor(
     private readonly opts: {
       browser: BrowserService
-      /** 다른 브라우저의 자료가 있는 홈 폴더. */
+      /** Home folder holding other browsers' data. */
       home: string
       secret?: (service: string, account: string) => Promise<string>
     },
@@ -56,7 +56,7 @@ export class BrowserImporter {
     return this.alone(async () => {
       const { source, profile } = await this.find(a.source, a.profile)
       const done: BrowserImportDone = {}
-      // 쿠키와 비밀번호를 함께 가져와도 macOS는 한 번만 묻는다.
+      // Even when importing cookies and passwords together, macOS asks only once.
       let asked: Promise<string> | undefined
       const secret = (service: string, account: string) => (asked ??= (this.opts.secret ?? keychain)(service, account))
       if (a.cookies) done.cookies = await this.put(a.into, () => readCookies(source, profile, secret, a.sites))
@@ -95,12 +95,12 @@ export class BrowserImporter {
   private async find(id: string, profileId: string) {
     const source = (await findSources(this.opts.home)).find((s) => s.id === id)
     const profile = source?.profiles.find((p) => p.id === profileId)
-    if (!source || !profile) throw new BrowserError('bad_request', '그 브라우저나 프로필을 찾지 못했다.')
+    if (!source || !profile) throw new BrowserError('bad_request', 'Could not find that browser or profile.')
     return { source, profile }
   }
 
   private async alone<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.busy) throw new BrowserError('busy', '이미 가져오는 중이다.')
+    if (this.busy) throw new BrowserError('busy', 'An import is already running.')
     this.busy = true
     try {
       return await fn()

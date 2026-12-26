@@ -5,7 +5,7 @@ const MAX = 1000
 const SAVE_MS = 1000
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
-/** 내 탭의 방문 기록. 에이전트 공간은 남기지 않는다. 최근 것이 앞이다. */
+/** Visit history of my tabs. Agent spaces are not recorded. Most recent first. */
 export class BrowserHistory {
   private visits: BrowserVisit[]
   private timer: NodeJS.Timeout | undefined
@@ -38,7 +38,7 @@ export class BrowserHistory {
     this.later()
   }
 
-  /** 다른 브라우저의 기록을 합치고 새로 생긴 수를 준다. 같은 주소는 최근 때와 많은 횟수를 남긴다. */
+  /** Merges another browser's history and gives the number of new entries. For the same address, keeps the latest time and the larger count. */
   merge(others: BrowserVisit[]): number {
     const mine = new Map(this.visits.map((v) => [v.url, v]))
     const fresh = new Set<string>()
@@ -60,7 +60,7 @@ export class BrowserHistory {
     return this.visits.filter((v) => fresh.has(v.url)).length
   }
 
-  /** 늦게 온 제목. 새 방문으로 세지 않는다. */
+  /** A title that arrived late. Not counted as a new visit. */
   retitle(raw: string, title: string): void {
     const url = clean(raw)
     const v = this.visits.find((x) => x.url === url)
@@ -69,7 +69,7 @@ export class BrowserHistory {
     this.later()
   }
 
-  /** 사이트 아이콘의 주소. 페이지에 든 그림은 커서 남기지 않는다. */
+  /** Address of the site icon. Images embedded in the page are large and not kept. */
   setIcon(raw: string, icon: string): void {
     const url = clean(raw)
     const v = this.visits.find((x) => x.url === url)
@@ -82,7 +82,7 @@ export class BrowserHistory {
     return this.visits.some((v) => v.icon === icon)
   }
 
-  /** 자주 가는 곳. 사이트마다 가장 자주 간 페이지 하나만 준다. */
+  /** Frequent places. Gives only the most visited page of each site. */
   top(limit: number): BrowserVisit[] {
     const best = new Map<string, BrowserVisit>()
     const score = (v: BrowserVisit) => v.count / (1 + Math.max(0, this.now() - v.at) / WEEK_MS)
@@ -93,7 +93,7 @@ export class BrowserHistory {
     return [...best.values()].slice(0, limit)
   }
 
-  /** 낱말이 모두 들어 있는 기록. 호스트가 그 글로 시작하는 것, 자주 간 것, 최근 것 순서다. */
+  /** History entries containing all the words. Ordered by hosts starting with the text, then most visited, then most recent. */
   find(query: string, limit: number): BrowserVisit[] {
     const words = query.normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean)
     if (!words.length) return this.visits.slice(0, limit)
@@ -114,14 +114,14 @@ export class BrowserHistory {
       .map((x) => x.v)
   }
 
-  /** 주소를 주지 않으면 모두 지운다. */
+  /** Without an address, deletes everything. */
   forget(url?: string): void {
     if (url === undefined) this.visits = []
     else this.take(url)
     this.save()
   }
 
-  /** 미룬 저장을 마친다. */
+  /** Finishes the postponed save. */
   save(): void {
     clearTimeout(this.timer)
     this.timer = undefined
@@ -143,7 +143,7 @@ export class BrowserHistory {
   }
 }
 
-/** 아이디와 암호가 든 주소는 그 부분을 빼고 남긴다. 웹 주소가 아니면 남기지 않는다. */
+/** For an address with a user name and password, keeps it without that part. Not kept if it is not a web address. */
 function clean(raw: string): string | undefined {
   const url = URL.parse(raw)
   if (!url || !/^https?:$/.test(url.protocol) || raw.length > 4096) return undefined

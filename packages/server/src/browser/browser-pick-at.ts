@@ -5,7 +5,7 @@ import type { LentTabs } from './browser-lent.js'
 import { shaped } from './browser-pick.js'
 import type { BrowserService } from './browser.js'
 
-/** 폰이 조작하는 페이지에서 누른 자리의 요소를 고른다. 어느 폰의 것인지는 경로가 먼저 확인한다. */
+/** Picks the element at the pressed spot on a page a phone controls. The route checks first which phone it belongs to. */
 export class RemotePicker {
   constructor(
     private readonly browser: BrowserService,
@@ -13,7 +13,7 @@ export class RemotePicker {
     private readonly lent: LentTabs,
   ) {}
 
-  /** 그 자리에 요소가 없으면 undefined. */
+  /** undefined if there is no element at that spot. */
   at(pageId: string, at: BrowserPickAt): Promise<PickedElement | undefined> {
     return this.read(pageId, (hand) => hand.pickAt(at))
   }
@@ -28,7 +28,7 @@ export class RemotePicker {
   ): Promise<PickedElement | undefined> {
     const mine = this.browser.isMine(pageId)
     const picked = await work(await (mine ? this.lent : this.agents).remoteHand(pageId))
-    // 읽는 사이 닫혔거나 다른 쪽이 가져갔으면 주지 않는다.
+    // If it closed or someone else took over while reading, do not return it.
     const now = mine ? this.lent.page(pageId) : this.agents.remotePage(pageId)
     if (!picked || !now) return undefined
     const { image, ...rest } = picked
