@@ -5,10 +5,10 @@ edition.workspace = true
 
 [features]
 default = ["footage"]
-# 영상 클립 장면(C++ FFmpeg 디코더). 끄면 "footage" 장면은 오류를 낸다.
+# Video clip scenes (C++ FFmpeg decoder). When off, "footage" scenes return an error.
 footage = ["dep:vengine-footage", "vengine-cuts/footage", "vengine-map/footage", "vengine-chart/footage", "vengine-flow/footage", "vengine-title/footage"]
 
-# 회차 렌더 모듈(render): 장면 등록표, 렌더 준비·그리기·저장, 렌더 전 검사.
+# Episode rendering module (render): scene registry, render preparation, drawing and saving, checks before a render.
 [dependencies]
 vengine-core = { path = "../vengine-core" }
 vengine-text = { path = "../vengine-text" }

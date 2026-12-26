@@ -1,23 +1,23 @@
-//! 렌더 기록에 남기는 입력·산출물 해시.
+//! Hashes of the inputs and outputs kept in the render log.
 use sha2::{Digest, Sha256};
 use std::{fs::File, path::Path};
 
-/// 경로 p의 파일을 읽어 내용 해시를 반환한다.
+/// Reads the file at p and returns its content hash.
 pub fn digest(p: &Path) -> std::io::Result<String> {
     let mut hash = Sha256::new();
     std::io::copy(&mut File::open(p)?, &mut hash)?;
     Ok(format!("{:x}", hash.finalize()))
 }
 
-/// 회차 ep와 영상 mp4에 대해 장면 번호 여부 numbers를 포함한 기록을 만든다.
+/// Makes a record for episode ep and the video mp4, including whether scene numbers are drawn (numbers).
 pub fn proof(ep: &Path, mp4: &Path, numbers: bool) -> std::io::Result<serde_json::Value> {
     Ok(
         serde_json::json!({"episode_sha256":digest(ep)?,"mp4_sha256":digest(mp4)?,"page_numbers":numbers}),
     )
 }
 
-// 문장 순서대로 WAV와 선택적인 단어 시각 파일의 해시를 연결한다.
-// 파일 경로를 포함하지 않아 회차 폴더를 옮겨도 대조할 수 있다.
+// Joins the hashes of the WAVs and optional word timing files in sentence order.
+// File paths are not included, so records can be compared even after the episode folder moves.
 pub fn inputs(ep: &vengine_core::Episode, dir: &Path) -> std::io::Result<String> {
     let mut hash = Sha256::new();
     for line in &ep.lines {
@@ -32,7 +32,7 @@ pub fn inputs(ep: &vengine_core::Episode, dir: &Path) -> std::io::Result<String>
     Ok(format!("{:x}", hash.finalize()))
 }
 
-/// 기록 record에 입력 음원 inputs와 영상 mp4 옆 음성 파일의 해시를 추가한다.
+/// Adds the hashes of the input audio inputs and the audio files next to mp4 to record.
 pub fn add_audio(record: &mut serde_json::Value, inputs: &str, mp4: &Path) -> std::io::Result<()> {
     record["audio_inputs_sha256"] = inputs.into();
     record["narration_sha256"] = digest(&mp4.with_extension("narration.wav"))?.into();

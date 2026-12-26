@@ -1,16 +1,16 @@
-// 영상 엔진(vengine)을 빌드한다. 산출물은 out/에 둔다.
+// Builds the video engine (vengine). The output goes in out/.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-if (process.platform !== 'darwin') throw new Error('영상 엔진은 지금 macOS에서만 빌드한다')
+if (process.platform !== 'darwin') throw new Error('The video engine builds only on macOS for now')
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 try {
   execFileSync('cargo', ['--version'], { stdio: 'ignore' })
 } catch {
-  throw new Error('cargo가 없어 영상 엔진을 빌드할 수 없다. https://rustup.rs 로 Rust를 설치한다')
+  throw new Error('Cannot build the video engine without cargo. Install Rust from https://rustup.rs')
 }
 const target = join(root, 'out/target')
 execFileSync('cargo', ['build', '--release', '--locked', '--target-dir', target, ...process.argv.slice(2)], {

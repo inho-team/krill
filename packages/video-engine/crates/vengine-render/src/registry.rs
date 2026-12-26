@@ -5,42 +5,62 @@ use vengine_title::Signed;
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// footage 모듈 없이 빌드됐을 때 footage 자리를 채우는 정의. 표(`vengine schema`)는 그대로 보이고 만들기만 오류를 낸다.
+/// Definition that stands in for footage when built without the footage module. The table (`vengine schema`) stays visible; only building returns an error.
 #[cfg(not(feature = "footage"))]
 const FOOTAGE_OFF: KindDef = KindDef {
     name: "footage",
-    desc: "영상 클립",
+    desc: "Video clip",
     fields: &[
-        vengine_core::kind::field("frame", "{x, y, w, h}", false, "화면 비율로 정한 영상 상자"),
-        vengine_core::kind::field("clip", "경로", true, "클립 파일(base_dir 기준)"),
-        vengine_core::kind::field("in", "초", false, "시작 지점(기본 0)"),
-        vengine_core::kind::field("out", "초", true, "끝 지점(in보다 크고 클립 길이 이하)"),
-        vengine_core::kind::field("rights", "문자열", true, "사용 근거(비면 검증 오류)"),
+        vengine_core::kind::field(
+            "frame",
+            "{x, y, w, h}",
+            false,
+            "Video box given as ratios of the screen",
+        ),
+        vengine_core::kind::field("clip", "path", true, "Clip file (relative to base_dir)"),
+        vengine_core::kind::field("in", "seconds", false, "Start point (default 0)"),
+        vengine_core::kind::field(
+            "out",
+            "seconds",
+            true,
+            "End point (greater than in, at most the clip length)",
+        ),
+        vengine_core::kind::field(
+            "rights",
+            "string",
+            true,
+            "Basis for use (validation error when empty)",
+        ),
         vengine_core::kind::field(
             "clip_audio",
             "{use?, gain_db?}",
             false,
-            "클립 원음을 믹스에 넣는다",
+            "Puts the clip's original audio in the mix",
         ),
-        vengine_core::kind::field("credit", "문자열", false, "작은 출처 글자"),
-        vengine_core::kind::field("caption_box", "불리언", false, "자막 뒤 배경 상자"),
+        vengine_core::kind::field("credit", "string", false, "Small credit text"),
+        vengine_core::kind::field(
+            "caption_box",
+            "boolean",
+            false,
+            "Background box behind subtitles",
+        ),
         vengine_core::kind::field(
             "embedded_captions",
-            "불리언",
+            "boolean",
             false,
-            "기존 영상에 자막이 합성된 경우 중복 표시를 생략한다",
+            "Leaves out our subtitles when the original video already has them burned in",
         ),
-        vengine_core::kind::field("grade", "객체", false, "색 처리"),
-        vengine_core::kind::field("fit", "\"cover\"|\"contain\"", false, "맞춤(기본 cover)"),
-        vengine_core::kind::field("zoom", "[처음, 끝]", false, "천천히 확대"),
-        vengine_core::kind::field("cuts", "배열", false, "장면 안 컷 전환"),
+        vengine_core::kind::field("grade", "object", false, "Color treatment"),
+        vengine_core::kind::field("fit", "\"cover\"|\"contain\"", false, "Fit (default cover)"),
+        vengine_core::kind::field("zoom", "[start, end]", false, "Slow zoom"),
+        vengine_core::kind::field("cuts", "array", false, "Cuts within the scene"),
     ],
     example: r#"{"kind":"footage","lines":["n01"],"clip":"a.mp4","in":0,"out":1,"rights":"자체 촬영"}"#,
     build: |_, _| Err(no_footage()),
     validate: |_, _| Vec::new(),
 };
 
-/// 장면 종류 목록(`vengine schema`가 이 순서로 보인다). 새 종류는 크레이트에 `KIND`를 두고 여기에 한 줄을 더한다.
+/// List of scene kinds (`vengine schema` shows them in this order). For a new kind, define `KIND` in its crate and add one line here.
 pub fn kinds() -> &'static [&'static KindDef] {
     static KINDS: &[&KindDef] = &[
         &vengine_map::KIND,
@@ -62,12 +82,12 @@ pub fn kinds() -> &'static [&'static KindDef] {
     KINDS
 }
 
-/// 이름으로 장면 종류 정의를 찾는다.
+/// Finds a scene kind definition by name.
 pub fn find(name: &str) -> Option<&'static KindDef> {
     kinds().iter().copied().find(|k| k.name == name)
 }
 
-/// 컷 분기와 화면 추천에 앞서 현재 빌드에서 실행 가능한 정의인지 확인한다.
+/// Checks that the definition can run in this build before branching on cuts or suggesting screens.
 pub(crate) fn renderer_def(name: &str) -> Result<&'static KindDef> {
     #[cfg(not(feature = "footage"))]
     if name == "footage" {
@@ -76,14 +96,14 @@ pub(crate) fn renderer_def(name: &str) -> Result<&'static KindDef> {
     find(name).ok_or_else(|| {
         let names: Vec<&str> = kinds().iter().map(|k| k.name).collect();
         Error::Scene(format!(
-            "알 수 없는 장면 종류: {name} (가능: {})",
+            "unknown scene kind: {name} (available: {})",
             names.join(" ")
         ))
     })
 }
 
-/// 장면 종류 이름으로 렌더러를 만든다. 모르는 종류는 오류.
-/// 장면 `overlays`, map·footage(·컷이 있는 image) `credit`이 있으면 오버레이 층으로 감싼다. 시그니처는 그 바깥이다.
+/// Builds a renderer by scene kind name. An unknown kind is an error.
+/// Wraps it in an overlay layer when the scene has `overlays`, or `credit` on map or footage (or image with cuts). The signature goes outside that.
 pub fn build(scene: &Scene, index: usize) -> Result<Box<dyn SceneRenderer>> {
     let def = renderer_def(&scene.kind)?;
     let inner: Box<dyn SceneRenderer> =
@@ -112,7 +132,7 @@ pub fn build(scene: &Scene, index: usize) -> Result<Box<dyn SceneRenderer>> {
         .enumerate()
         .map(|(i, v)| {
             (
-                format!("장면 {}({}) overlays[{i}]", index + 1, scene.kind),
+                format!("scene {}({}) overlays[{i}]", index + 1, scene.kind),
                 v.clone(),
             )
         })
@@ -145,12 +165,12 @@ pub fn build(scene: &Scene, index: usize) -> Result<Box<dyn SceneRenderer>> {
     }
 }
 
-/// episode 최상위 `overlays` 층(없으면 None). 장면 위·자막 아래에 한 번만 그리고, 시그니처 동안은 그리지 않는다.
+/// Layer for the episode's top-level `overlays` (None when absent). Drawn once above the scene and below the subtitles, and not during the signature.
 pub fn episode_layer(ep: &vengine_core::Episode) -> Option<Box<dyn SceneRenderer>> {
     vengine_overlay::EpisodeLayer::new(&ep.overlays).map(|l| Box::new(l) as Box<dyn SceneRenderer>)
 }
 
-/// 장면 종류별 본문 검사(+ 모든 종류 공통 `overlays`, map·footage `credit`). `validate_with`에 넘긴다.
+/// Body check per scene kind (plus `overlays` for every kind, and `credit` for map and footage). Passed to `validate_with`.
 pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::ValidationError> {
     let err = |msg: String| vengine_core::ValidationError::InvalidBody {
         scene: 0,
@@ -168,7 +188,7 @@ pub fn validate_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::
         out.extend(vengine_overlay::validate_follow_camera(body.get("overlays")).map(err));
     }
     if matches!(kind, "map" | "footage") && body.get("credit").is_some_and(|c| !c.is_string()) {
-        out.push(err("credit은 문자열이어야 합니다".into()));
+        out.push(err("credit must be a string".into()));
     }
     out.extend(vengine_cuts::validate(kind, body).into_iter().map(err));
     out.extend(kind_body(kind, body));
@@ -181,7 +201,7 @@ fn kind_body(kind: &str, body: &serde_json::Value) -> Vec<vengine_core::Validati
         .unwrap_or_default()
 }
 
-/// episode 전체 검증: 장면 검사(`validate_with` + 종류별 본문)와 최상위 `overlays` 항목 검사.
+/// Validates the whole episode: the scene check (`validate_with` + the body per kind) and the top-level `overlays` items.
 pub fn validate(
     ep: &vengine_core::Episode,
 ) -> std::result::Result<(), Vec<vengine_core::ValidationError>> {
@@ -195,7 +215,7 @@ pub fn validate(
     );
     if ep.overlays.iter().any(|item| item["follow_camera"] == true) {
         errs.push(vengine_core::ValidationError::InvalidOverlay {
-            msg: "follow_camera는 image 장면의 overlays에서만 쓸 수 있습니다".into(),
+            msg: "follow_camera can only be used in overlays of image scenes".into(),
         });
     }
     if errs.is_empty() { Ok(()) } else { Err(errs) }
@@ -203,14 +223,14 @@ pub fn validate(
 
 #[cfg(not(feature = "footage"))]
 const FOOTAGE_DISABLED: &str =
-    "C++ 모듈 없이 빌드됨(vengine-cli를 기본 기능 footage를 켜고 다시 빌드)";
+    "built without the C++ module (rebuild vengine-cli with the default feature footage on)";
 
 #[cfg(not(feature = "footage"))]
 fn no_footage() -> Error {
-    Error::Scene(format!("footage 장면: {FOOTAGE_DISABLED}"))
+    Error::Scene(format!("footage scene: {FOOTAGE_DISABLED}"))
 }
 
-/// footage 장면 중 `clip_audio.use`인 것의 원음(48kHz 모노)을 장면 시작 시각과 함께 모은다.
+/// Collects the original audio (48kHz mono) of footage scenes with `clip_audio.use`, together with the scene start times.
 #[cfg(feature = "footage")]
 pub fn clip_audio(
     ep: &vengine_core::Episode,
@@ -233,7 +253,7 @@ pub fn clip_audio(
     Ok(out)
 }
 
-/// footage 모듈 없이 빌드되면 footage 장면이 있을 때 오류.
+/// When built without the footage module, a footage scene is an error.
 #[cfg(not(feature = "footage"))]
 pub fn clip_audio(
     ep: &vengine_core::Episode,
@@ -258,17 +278,17 @@ mod failure_tests {
         }
         fn draw(&self, _: &mut tiny_skia::Pixmap, _: &vengine_core::DrawCtx) {}
         fn failure(&self) -> Option<String> {
-            Some("깨짐".into())
+            Some("broken".into())
         }
     }
 
-    /// 다른 장면을 감싸는 장면은 안쪽의 그리기 실패를 숨기지 않는다.
+    /// A scene that wraps another does not hide a drawing failure inside it.
     #[test]
     fn wrappers_pass_failures_on() {
         let layer = vengine_overlay::OverlayLayer::new(vec![]);
         let overlaid = vengine_overlay::Overlaid::new(Box::new(Broken), layer);
         let signed = Signed::new(Box::new(overlaid));
-        assert_eq!(signed.failure().as_deref(), Some("깨짐"));
+        assert_eq!(signed.failure().as_deref(), Some("broken"));
 
         let scene: Scene =
             serde_json::from_value(json!({"kind":"panels","lines":["n01"],"panels":[
@@ -277,6 +297,6 @@ mod failure_tests {
         let sub: SceneBuilder =
             std::sync::Arc::new(|_: &Scene| Ok(Box::new(Broken) as Box<dyn SceneRenderer>));
         let panels = (vengine_panels::KIND.build)(&scene, &sub).unwrap();
-        assert_eq!(panels.failure().as_deref(), Some("깨짐"));
+        assert_eq!(panels.failure().as_deref(), Some("broken"));
     }
 }

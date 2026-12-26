@@ -4,7 +4,7 @@ use vengine_cli::narration;
 use vengine_core::{Episode, Error};
 use vengine_render::Failure;
 
-/// 내레이션 하위 명령 cmd를 실행하고 결과를 명령줄 형식으로 출력한다.
+/// Runs the narration subcommand cmd and prints the result for the command line.
 pub(crate) fn narration_cmd(cmd: NarrationCmd) -> std::result::Result<(), Failure> {
     match cmd {
         NarrationCmd::Split {
@@ -17,7 +17,7 @@ pub(crate) fn narration_cmd(cmd: NarrationCmd) -> std::result::Result<(), Failur
                 serde_json::from_slice(&std::fs::read(&episode).map_err(Error::from)?)
                     .map_err(Error::from)?;
             let report = voice::inspect(&full, &episode)?;
-            eprintln!("내레이션 화자 일관성: {report}");
+            eprintln!("narration speaker consistency: {report}");
             let dir = ep.paths(&episode).audio_dir;
             let ids: Vec<String> = ep.lines.iter().map(|line| line.id.clone()).collect();
             let previous = narration::Recordings::keep(&dir, &ids)?;
@@ -32,14 +32,14 @@ pub(crate) fn narration_cmd(cmd: NarrationCmd) -> std::result::Result<(), Failur
                     previous.restore()?;
                     return Err(match err {
                         Failure::Other(msg) => {
-                            Failure::Other(format!("문장 파일을 교체하지 않았다. {msg}"))
+                            Failure::Other(format!("the sentence files were not replaced. {msg}"))
                         }
                         other => other,
                     });
                 }
             };
-            println!("split.json을 썼다");
-            println!("문장별 목소리: {report}");
+            println!("wrote split.json");
+            println!("voice per sentence: {report}");
             if low.is_empty() {
                 Ok(())
             } else {
@@ -49,12 +49,12 @@ pub(crate) fn narration_cmd(cmd: NarrationCmd) -> std::result::Result<(), Failur
         NarrationCmd::Draft { episode, out, cps } => {
             if !(cps.is_finite() && cps > 0.0) {
                 return Err(Failure::Validation(vec![format!(
-                    "--cps는 0보다 커야 한다: {cps}"
+                    "--cps must be greater than 0: {cps}"
                 )]));
             }
             let d = narration::draft(&episode, out.as_deref(), cps)?;
             for (id, secs) in &d.lines {
-                println!("{id}  {secs:.1}초");
+                println!("{id}  {secs:.1}s");
             }
             let stills = d.dir.parent().unwrap_or(&d.dir).join("stills");
             println!(
@@ -63,7 +63,9 @@ pub(crate) fn narration_cmd(cmd: NarrationCmd) -> std::result::Result<(), Failur
                 d.total,
                 d.dir.display()
             );
-            println!("회차 audio/는 건드리지 않았다. 확인할 때는 --audio로 이 폴더를 준다:");
+            println!(
+                "The episode's audio/ was not touched. To check with these files, pass this folder with --audio:"
+            );
             println!(
                 "  vengine check \"{}\" --audio \"{}\"",
                 episode.display(),

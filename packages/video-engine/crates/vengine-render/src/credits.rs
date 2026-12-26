@@ -15,7 +15,7 @@ pub(crate) struct Credit {
     seconds: Vec<u32>,
 }
 
-/// 렌더용 장면 scenes에서 시간표 timeline에 맞춰 출처를 모은다. 채널과 무관하다.
+/// Collects the sources of the scenes to render, following timeline. Does not depend on the channel.
 pub(crate) fn collect(scenes: &mut [Scene], timeline: &Timeline) -> Result<Vec<Credit>, Error> {
     let mut records = Vec::new();
     for (scene, (start, _)) in scenes.iter_mut().zip(timeline.scene_spans()) {
@@ -24,7 +24,7 @@ pub(crate) fn collect(scenes: &mut [Scene], timeline: &Timeline) -> Result<Vec<C
     Ok(records)
 }
 
-/// 종류 kind의 자료 body와 패널·페이지의 최초 시각 start를 records에 기록하고 timeline으로 하위 시각을 계산한다.
+/// Records the material body of kind and the first time start of its panels and pages in records, computing the times of children with timeline.
 fn visit(
     body: &mut Value,
     kind: &str,
@@ -39,9 +39,7 @@ fn visit(
         Some(Value::Bool(enabled)) => *enabled,
         None => false,
         _ => {
-            return Err(Error::Scene(
-                "credit_inline에는 true 또는 false를 지정하세요.".into(),
-            ));
+            return Err(Error::Scene("credit_inline must be true or false".into()));
         }
     };
     if let Some(label) = fields
@@ -55,7 +53,7 @@ fn visit(
             None => "",
             _ => {
                 return Err(Error::Scene(
-                    "credit_detail에 공개할 출처를 적으세요.".into(),
+                    "write the source to publish in credit_detail".into(),
                 ));
             }
         };
@@ -83,7 +81,7 @@ fn visit(
         }
     } else if inline || fields.contains_key("credit_detail") {
         return Err(Error::Scene(
-            "credit_inline 또는 credit_detail을 쓰려면 credit이 필요합니다.".into(),
+            "credit_inline and credit_detail need credit".into(),
         ));
     }
     for key in ["panels", "pages"] {
@@ -109,7 +107,7 @@ pub(crate) struct Ending {
 }
 
 impl Ending {
-    /// 출처 records를 테마 theme와 출력 크기 size에 맞게 여러 쪽으로 나눈다.
+    /// Splits the source records into pages that fit theme and the output size.
     pub(crate) fn new(records: &[Credit], theme: &Theme, size: (u32, u32)) -> Result<Self, Error> {
         let font = engine_for(theme)?;
         let width = size.0 as f32 * 0.8;
@@ -130,7 +128,7 @@ impl Ending {
             let limit = size.1 as f32 * 0.27;
             if row.height > limit || row.width > width + 1. {
                 return Err(Error::Scene(format!(
-                    "엔딩 credit을 줄이고 상세 내용은 credit_detail에 적으세요: {}",
+                    "shorten the ending credit and put the details in credit_detail: {}",
                     record.label
                 )));
             }
@@ -152,7 +150,7 @@ impl Ending {
 }
 
 impl Overlay for Ending {
-    /// 시각 ctx에 해당하는 엔딩을 화면 pm에 그린다. log는 내레이션 자막 전용이다.
+    /// Draws the ending for the time in ctx onto pm. log is only for narration subtitles.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx, _log: &mut Vec<TextBox>) {
         let duration = (PAGE_SECONDS * self.pages.len() as f32).min(ctx.timeline.total * 0.5);
         let elapsed = ctx.t - (ctx.timeline.total - duration);
@@ -191,7 +189,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// 채널 이름과 무관하게 중복 자료, 패널별 표시 예외와 지도 맥락을 검사한다.
+    /// Checks duplicate material, per-panel display exceptions and map context regardless of the channel name.
     #[test]
     fn grouped_sources() {
         let folder = tempfile::tempdir().unwrap();

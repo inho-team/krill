@@ -13,7 +13,7 @@ path = "src/lib.rs"
 
 [features]
 default = ["footage"]
-# 영상 클립 장면(C++ FFmpeg 디코더). 끄면 "footage" 장면은 오류를 낸다.
+# Video clip scenes (C++ FFmpeg decoder). When off, "footage" scenes return an error.
 footage = ["vengine-render/footage"]
 
 [dependencies]
