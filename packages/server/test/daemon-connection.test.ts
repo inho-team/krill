@@ -181,9 +181,9 @@ test('screens get the reason of a failed request next to the original code and m
     daemonFailure: 'bad_size',
   })
   // A daemon from before the reason was added.
-  expect(await failed(conn.create({ ...create, cwd: 'C:\\없는' }))).toEqual({
+  expect(await failed(conn.create({ ...create, cwd: 'C:\\missing' }))).toEqual({
     code: 'internal',
-    message: '폴더가 없다',
+    message: 'no such folder',
     daemonFailure: 'failed',
   })
   expect(toApiError(new Error('x')).body).toEqual({ code: 'internal', message: 'x' })
