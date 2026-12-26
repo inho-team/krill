@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream'
 import iconv from 'iconv-lite'
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import { openReader } from '../src/reader.js'
@@ -128,6 +129,67 @@ test('survives odd messages: one part, no text, a broken header and a forwarded 
   expect((await reader.open(4))!.attachments).toMatchObject([{ part: '2', type: 'message/rfc822' }])
   expect(await reader.open(99)).toBeUndefined()
   expect(await reader.attachment(1, '7')).toBeUndefined()
+})
+
+const big = (uid: number): FakeMessage => ({
+  uid,
+  at,
+  body: {
+    multipart: 'mixed',
+    children: [
+      text('see the file'),
+      { type: 'application/zip', name: 'a.zip', disposition: 'attachment', body: Buffer.alloc(3_000_000, uid) },
+    ],
+  },
+})
+const pieces = (server: FakeImap) => server.commands.filter((c) => /BODY\.PEEK\[2\]/.test(c)).length
+/** Starts reading and stops after the first piece. */
+async function begin(content: Readable) {
+  for await (const b of content.iterator({ destroyOnReturn: false })) return b as Buffer
+  throw new Error('no content')
+}
+
+test.each([0, 40])(
+  'a canceled download stops asking and leaves the connection usable (answers after %i ms)',
+  async (bodyMs) => {
+    const { server, reader } = await open([big(1), big(2)], { bodyMs })
+    const { content } = (await reader.attachment(1, '2'))!
+    await begin(content)
+    // With slow answers this lands while a piece is still on its way.
+    content.destroy()
+    expect((await reader.open(2))!.texts[0]!.text).toBe('see the file')
+    const asked = pieces(server)
+    await new Promise((r) => setTimeout(r, 150))
+    expect(pieces(server)).toBe(asked)
+    // The whole file takes over 60 pieces.
+    expect(asked).toBeLessThan(20)
+    const again = await read((await reader.attachment(2, '2'))!.content)
+    expect(again.equals(Buffer.alloc(3_000_000, 2))).toBe(true)
+    expect(server.logins()).toBe(1)
+  },
+)
+
+test('a download that nobody reads on does not hold up other commands', async () => {
+  const { reader } = await open([big(1), big(2)])
+  const { content } = (await reader.attachment(1, '2'))!
+  const first = await begin(content)
+  expect((await reader.list(since)).uids).toEqual([1, 2])
+  expect((await reader.open(2))!.texts[0]!.text).toBe('see the file')
+  expect((await reader.search('file', 5)).rows).toHaveLength(2)
+  // It then goes on where it stopped.
+  expect(Buffer.concat([first, await read(content)]).equals(Buffer.alloc(3_000_000, 1))).toBe(true)
+})
+
+test('a connection lost during a download ends it with an error, not as a complete file', async () => {
+  const { server, reader } = await open([big(1)], { bodyMs: 20 })
+  const lost = vi.fn()
+  reader.onLost(lost)
+  const { content } = (await reader.attachment(1, '2'))!
+  await begin(content)
+  server.drop()
+  await expect(read(content)).rejects.toThrow()
+  expect(lost).toHaveBeenCalledTimes(1)
+  await expect(reader.list(since)).rejects.toMatchObject({ failure: 'lost' })
 })
 
 test('puts shown images into the text and lists the others as attachments', async () => {

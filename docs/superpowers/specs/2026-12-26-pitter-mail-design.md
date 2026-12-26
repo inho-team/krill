@@ -120,7 +120,7 @@ Only the server on the Mac talks to mail services. Phones never connect to them 
 - **Texts and attachments:** never written to disk. An opened text stays in a bounded memory cache. An attachment becomes a file only when the user saves it.
 - **Removal:** removing an account removes its secret, list and cached texts. The app password itself must be revoked at the service, so the screen links there.
 
-Subjects and senders in `mail.db` are not encrypted. Programs running as the same Mac user can read them. `pitter.db` does not use `secure_delete`, so the address and the locked password of a removed account can remain in its free pages until they are reused.
+Subjects and senders in `mail.db` are not encrypted. Programs running as the same Mac user can read them. Both databases use `secure_delete`, and removing an account also empties the write-ahead log of `mail.db`, so nothing of it stays in either file while the app runs. `pitter.db` has no such log. Backups and the free space of the disk are not covered.
 
 ### 6.2 Sync
 

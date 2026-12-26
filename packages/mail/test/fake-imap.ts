@@ -34,6 +34,8 @@ export type FakeImapOptions = {
   noSearch?: boolean
   /** Never answers text searches. */
   hangSearch?: boolean
+  /** Answers each piece of a message only after this many milliseconds. */
+  bodyMs?: number
   /** Leaves the read-only mark out of the answer to EXAMINE. */
   writable?: boolean
 }
@@ -178,7 +180,10 @@ export async function startFakeImap(messages: FakeMessage[] = [], options: FakeI
         return write('+ idling\r\n')
       }
       if (command === 'SEARCH') return search(rest, tag, ok)
-      if (command === 'FETCH') return fetch(rest, ok)
+      if (command === 'FETCH') {
+        if (!options.bodyMs || !/BODY\.PEEK/.test(rest)) return fetch(rest, ok)
+        return void setTimeout(() => !s.destroyed && fetch(rest, ok), options.bodyMs)
+      }
       const answers: Record<string, string> = {
         LIST: '* LIST (\\HasNoChildren) "/" "INBOX"\r\n',
         LSUB: '* LSUB (\\HasNoChildren) "/" "INBOX"\r\n',

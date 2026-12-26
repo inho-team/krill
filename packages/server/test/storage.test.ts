@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
@@ -21,6 +21,21 @@ function legacy() {
   )
   return { db, dir }
 }
+
+test('removed and replaced values leave nothing in the file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pitter-erase-'))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const store = openStore(dir)
+  // Enough rows to split and merge pages, and a value that needs pages of its own.
+  const ids = Array.from({ length: 400 }, (_, i) => `row-${i}`)
+  const value = (i: number) => (i % 50 ? `erase-me-${'x'.repeat(i)}` : `erase-me-${'x'.repeat(9000)}`)
+  ids.forEach((id, i) => store.mailSecrets.save(id, { id, password: value(i) }, i))
+  ids.forEach((id, i) => i % 3 === 0 && store.mailSecrets.save(id, { id, password: 'kept' }, i))
+  ids.forEach((id, i) => i % 3 !== 0 && store.mailSecrets.delete(id))
+  store.close()
+  expect(readdirSync(dir)).toEqual(['pitter.db'])
+  expect(readFileSync(join(dir, 'pitter.db')).includes('erase-me')).toBe(false)
+})
 
 test('moves existing documents by kind only once, and keeps the sort order and unknown documents', () => {
   const { dir, db } = legacy()

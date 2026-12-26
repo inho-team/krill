@@ -104,12 +104,16 @@ export class MailDb {
   /** Ages rows out while an account is offline, and drops accounts that no longer exist. */
   prune(before: number, accounts: string[]): void {
     const keep = JSON.stringify(accounts)
+    let dropped = false
     this.transaction(() => {
       this.db
         .prepare('DELETE FROM messages WHERE at < ? OR account NOT IN (SELECT value FROM json_each(?))')
         .run(before, keep)
-      this.db.prepare('DELETE FROM boxes WHERE account NOT IN (SELECT value FROM json_each(?))').run(keep)
+      const gone = this.db.prepare('DELETE FROM boxes WHERE account NOT IN (SELECT value FROM json_each(?))').run(keep)
+      dropped = gone.changes > 0
     })
+    // The erased pages are only in the log so far. Without this the mail of a removed account stays until the app quits.
+    if (dropped) this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
   }
 
   close(): void {

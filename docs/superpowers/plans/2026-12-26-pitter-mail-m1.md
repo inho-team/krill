@@ -41,7 +41,8 @@ Real accounts, together with the user:
 - [x] Step 9 of `pitter.db` adds `mail_accounts` and `mail_secrets`.
 - [x] `accounts.ts`: the same address of a service is refused twice. Without a keychain the password stays in memory, and the account says `temporary`.
 - [x] `mail-db.ts`: mode `0600`, `secure_delete`, made again when it is broken.
-- [x] No file or answer contains the test password. Removing an account leaves no row of it in either database.
+- [x] `pitter.db` uses `secure_delete` too. Saving and deleting usual rows took the same time as before (median 0.2 ms), and saving a value of 200 KB took 0.9 instead of 0.4 ms.
+- [x] No file or answer contains the test password. Removing an account leaves no trace of it in either file, also while the app keeps running.
 
 ## Task 3: Reading IMAP (`packages/mail`)
 
@@ -66,6 +67,7 @@ Real accounts, together with the user:
 - [x] The list continues by position, so new mail neither repeats nor skips a row.
 - [x] A search waits 15 s per account and names the ones that failed. Up to 200 characters and 100 results per account (my call).
 - [x] Attachments are streamed as `application/octet-stream` with a cleaned name.
+- [x] After a canceled download the same connection answers the next command and no more pieces are asked for. When the connection drops, the download ends with an error and not as a complete file.
 - [x] Up to 20 opened texts and 20 MB in memory (my call).
 - [x] `mail.changed` over WebSocket carries no content.
 - [x] Without accounts, neither `packages/mail` nor `mail.db` is opened.

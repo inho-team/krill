@@ -144,13 +144,15 @@ describe('accounts', () => {
     expect(second.subjects()).toEqual(['Mail 2'])
     expect((await second.call(`/messages?account=${a.id}`)).status).toBe(404)
     await wait(() => expect(gmail.connections()).toBe(0))
-    second.stop()
+    // Checked while the app still runs, so the write-ahead log of mail.db counts too.
+    const sealed = Buffer.from(await box.seal(PASSWORD)).toString('base64')
     for (const f of readdirSync(first.dir)) {
       const data = readFileSync(join(first.dir, f))
-      expect(data.includes('Secret plan')).toBe(false)
-      // The shared pitter.db reuses freed space later; its rows are checked below.
-      if (f !== 'pitter.db') expect(data.includes(a.id)).toBe(false)
+      for (const trace of ['Secret plan', a.id, 'me@gmail.example.com']) expect(data.includes(trace), f).toBe(false)
+      // Both accounts have the same password here. Only the one that was kept may still have it.
+      expect(data.toString('latin1').split(sealed).length - 1, f).toBe(f === 'pitter.db' ? 1 : 0)
     }
+    second.stop()
     const store = openStore(first.dir)
     onTestFinished(() => store.close())
     expect(store.mailAccounts.list().map((x) => x.id)).toEqual([b.id])
@@ -333,6 +335,38 @@ describe('a message', () => {
     expect((await s.call(`/messages/${id}/attachments/HEADER`)).status).toBe(400)
     expect((await s.call('/messages/nonsense')).status).toBe(404)
     expect(gmail.box.messages[0]!.unread).toBe(true)
+  })
+
+  test('a canceled or broken download does not stop the account', async () => {
+    const file = { type: 'application/zip', name: 'a.zip', disposition: 'attachment', body: Buffer.alloc(3_000_000, 1) }
+    const gmail = await imap([message(1, { body: { multipart: 'mixed', children: [text('hi'), file] } }), message(2)], {
+      bodyMs: 10,
+    })
+    const s = service({ gmail: gmail.endpoint })
+    const account = (await s.add()).body.id
+    await s.ready(account)
+    const id = s.mail.page().rows.find((r) => r.attachments)!.id
+    const other = s.mail.page().rows.find((r) => !r.attachments)!.id
+    const at = `/api/v1/mail/messages/${id}/attachments/2`
+    const canceled = (await s.app.request(at)).body!.getReader()
+    await canceled.read()
+    await canceled.cancel()
+    expect((await s.call<MailBody>(`/messages/${other}`)).status).toBe(200)
+    expect((await (await s.app.request(at)).arrayBuffer()).byteLength).toBe(3_000_000)
+    expect(gmail.logins()).toBe(2)
+
+    const broken = (await s.app.request(at)).body!.getReader()
+    await broken.read()
+    gmail.drop()
+    await expect(
+      (async () => {
+        while (!(await broken.read()).done);
+      })(),
+    ).rejects.toThrow()
+    // It connects again by itself.
+    await wait(() => expect(gmail.logins()).toBe(3))
+    await s.ready(account)
+    expect((await (await s.app.request(at)).arrayBuffer()).byteLength).toBe(3_000_000)
   })
 
   test('texts are not written to the disk', async () => {
