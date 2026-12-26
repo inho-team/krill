@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
 import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -22,6 +22,18 @@ test('only Terminal item is enabled', () => {
       .map((i) => i.textContent),
   ).toEqual([expect.stringContaining('Terminal')])
   expect(items.length).toBeGreaterThan(1)
+})
+
+test('작업 화면 다섯 개를 보이고 고른 화면을 알린다', () => {
+  const onView = vi.fn()
+  render(
+    <I18nProvider lang="ko">
+      <NewTabMenu onTerminal={() => {}} onView={onView} />
+    </I18nProvider>,
+  )
+  for (const name of ['작업 현장', '칸반 보드', '일정', '영상', '지식'])
+    fireEvent.click(screen.getByRole('menuitem', { name }))
+  expect(onView.mock.calls.flat()).toEqual(['work', 'board', 'calendar', 'videos', 'knowledge'])
 })
 
 test('menu closes and new tab becomes active', async () => {

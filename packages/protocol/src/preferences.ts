@@ -67,13 +67,8 @@ export function diffEncodingOptions(
 ): DiffEncodingOptions {
   return fileEncoding === 'utf8' ? { guessFileEncoding } : { fileEncoding, guessFileEncoding }
 }
-/** Settings neither shown nor accepted on the phone. They only change the button row and dialogs of the Mac window. */
-export const LOCAL_PREFERENCES = [
-  'showPluginsButton',
-  'showAutomationsButton',
-  'showMobileButton',
-  'skipDeleteAutomationConfirm',
-] as const
+/** Settings neither shown nor accepted on the phone. They only change the confirmation dialogs of the Mac window. */
+export const LOCAL_PREFERENCES = ['skipDeleteAutomationConfirm'] as const
 export const PREFERENCE_OPTIONS = {
   appFontFamily: [
     'default',
@@ -177,10 +172,6 @@ export const PREFERENCE_OPTIONS = {
   pinnedWorktreePlacement: ['original', 'pinned', 'both'],
   rightSidebarOpenByDefault: enabled,
   skipDeleteAutomationConfirm: toggle,
-  showTasksButton: enabled,
-  showAutomationsButton: enabled,
-  showMobileButton: enabled,
-  showPluginsButton: toggle,
   promptCacheTimerEnabled: toggle,
   promptCacheTtlMs: [300_000, 3_600_000],
   nativeChatOpenedPullRequests: enabled,

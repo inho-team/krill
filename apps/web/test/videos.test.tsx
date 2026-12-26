@@ -28,14 +28,19 @@ async function open(jobs: VideoJob[] = [], over: Partial<typeof status> = {}) {
   const store = createPitterStore(fake.client)
   store.start()
   await flush()
-  let closed = 0
-  render(
+  const view = (props: Partial<Parameters<typeof Videos>[0]> = {}) => (
     <I18nProvider lang="en">
-      <Videos store={store} close={() => closed++} />
-    </I18nProvider>,
+      <Videos store={store} {...props} />
+    </I18nProvider>
   )
+  const { rerender } = render(view())
   await flush()
-  return { fake, store, dialog: screen.getByRole('dialog', { name: 'Videos' }), closed: () => closed }
+  return {
+    fake,
+    store,
+    dialog: screen.getByRole('region', { name: 'Videos' }),
+    show: (p: Parameters<typeof view>[0]) => rerender(view(p)),
+  }
 }
 
 test('store: 처음 읽은 목록을 걸고, video.changed가 오면 그것으로 바꾼다', async () => {
@@ -209,9 +214,23 @@ test('실패한 작업은 엔진 문구를 보이고, 도는 작업은 취소할
   expect(within(dialog).getByLabelText('Engine output').textContent).toBe('scene 3: unknown field')
 })
 
-test('Esc와 닫기 단추로 닫는다', async () => {
-  const { dialog, closed } = await open()
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
-  fireEvent.keyDown(document, { key: 'Escape' })
-  expect(closed()).toBe(2)
+test('다른 화면에서 고른 작업으로 가고, 같은 작업을 다시 골라도 간다', async () => {
+  const { dialog, show } = await open([job(), job({ id: 'b', createdAt: 2 })])
+  const at = () => dialog.querySelector('[data-job][aria-current]')?.getAttribute('data-job')
+  expect(at()).toBe('b')
+  show({ pick: { id: 'a' } })
+  expect(at()).toBe('a')
+  fireEvent.click(dialog.querySelector('[data-job="b"]')!)
+  expect(at()).toBe('b')
+  show({ pick: { id: 'a' } })
+  expect(at()).toBe('a')
+})
+
+test('다른 탭으로 가면 재생을 멈춘다', async () => {
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  const { show } = await open([job()])
+  expect(pause).not.toHaveBeenCalled()
+  show({ active: false })
+  expect(pause).toHaveBeenCalledOnce()
+  pause.mockRestore()
 })

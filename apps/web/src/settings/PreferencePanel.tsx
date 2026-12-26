@@ -8,7 +8,6 @@ import { visiblePreference, preferenceGroups, type PreferenceGroup, type Prefere
 const hints = {
   pinnedWorktreePlacement: 'settings.pinHint',
   rightSidebarOpenByDefault: 'settings.rightDefaultHint',
-  showTasksButton: 'settings.boardRailHint',
   promptCacheTimerEnabled: 'settings.cacheHint',
   promptCacheTtlMs: 'settings.cacheDurationHint',
   diffFileEncoding: 'settings.diffEncodingHint',

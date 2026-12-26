@@ -29,6 +29,7 @@ import { sshHostOf } from '../api/terminal-id.js'
 import { draggedTab, setDraggedTab } from './tab-drag.js'
 import { useTabStrip } from './useTabStrip.js'
 import { Avatar } from './AgentsPanel.js'
+import { VIEWS } from '../views/view-look.js'
 
 export function tabTitle(tab: Tab): string {
   if (tab.kind === 'file') return `${tab.path.split('/').at(-1) ?? tab.path}${tab.diff ? ' (diff)' : ''}`
@@ -40,7 +41,11 @@ const tabHost = (tab: Tab) =>
     ? (tab.panes[0]?.hostId ?? '')
     : tab.kind === 'files' || tab.kind === 'remote-file'
       ? sshHostOf(tab.connectionId)
-      : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log' || tab.kind === 'scene'
+      : tab.kind === 'browser' ||
+          tab.kind === 'space' ||
+          tab.kind === 'log' ||
+          tab.kind === 'scene' ||
+          tab.kind === 'view'
         ? ''
         : tab.hostId
 
@@ -58,6 +63,10 @@ export const TabIcon = ({
   site?: { api: PitterClient['browser']; pages: Record<string, BrowserPage> } | undefined
 }) => {
   if (site && tab.kind === 'browser') return <SiteIcon api={site.api} url={site.pages[tab.pageId]?.icon} size={size} />
+  if (tab.kind === 'view') {
+    const { Icon } = VIEWS[tab.view]
+    return <Icon size={size} />
+  }
   const bot = tab.kind === 'agent' && tab.memberId ? members.find((m) => m.id === tab.memberId) : undefined
   if (bot) return <Avatar m={bot} size={size + 2} font={Math.round(size * 0.6)} />
   return tab.kind === 'agent' ? (

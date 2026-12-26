@@ -2,15 +2,15 @@ import { isVideoJobOver, type VideoCheck, type VideoJob, type VideoStatus } from
 import { useEffect, useId, useRef, useState } from 'react'
 import { type PitterStore, usePitter } from '../api/store.js'
 import { useI18n, type Translate } from '../i18n/index.js'
-import { CloseIcon, PlusIcon } from '../theme/icons.js'
-import { useEscape } from '../theme/useEscape.js'
+import { PlusIcon } from '../theme/icons.js'
 import './video.css'
 
 type Props = {
   store: PitterStore
-  /** 처음 고를 작업. */
-  first?: string
-  close(): void
+  /** 보고 있는 탭인지. 다른 탭으로 가면 재생을 멈춘다. */
+  active?: boolean
+  /** 다른 화면에서 고른 작업. */
+  pick?: { id: string } | undefined
 }
 
 /** 상태를 모양과 글자로 함께 보인다(색만으로 구분하지 않는다). */
@@ -36,65 +36,65 @@ function missing(t: Translate, s: VideoStatus | null): string | undefined {
   return undefined
 }
 
-/** 영상 대화상자. 왼쪽은 작업 목록, 오른쪽은 고른 작업이나 새 렌더다. */
-export function Videos({ store, first, close }: Props) {
+/** 영상 탭. 왼쪽은 작업 목록, 오른쪽은 고른 작업이나 새 렌더다. */
+export function Videos({ store, active = true, pick }: Props) {
   const { t } = useI18n()
   const jobs = usePitter(store, (s) => s.videoJobs)
   const status = usePitter(store, (s) => s.videoStatus)
   // 만든 시각 순서. 상태가 바뀌어도 자리를 옮기지 않는다.
   const list = [...jobs].sort((a, b) => b.createdAt - a.createdAt)
-  const [picked, setPicked] = useState<string | 'new' | undefined>(first)
+  const [picked, setPicked] = useState<string | 'new' | undefined>(pick?.id)
+  const [seen, setSeen] = useState(pick)
+  if (seen !== pick) {
+    setSeen(pick)
+    if (pick) setPicked(pick.id)
+  }
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!active) for (const v of root.current?.querySelectorAll('video') ?? []) v.pause()
+  }, [active])
   const at = picked ?? list[0]?.id ?? 'new'
   const job = at === 'new' ? undefined : list.find((j) => j.id === at)
-  useEscape(close)
   return (
-    <div role="presentation" className="video-veil" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-modal="true" aria-label={t('video.title')} className="video-dialog">
-        <div className="video-head">
-          <span style={{ fontSize: 16, fontWeight: 600 }}>{t('video.title')}</span>
-          <button aria-label={t('add.close')} className="video-close" onClick={close}>
-            <CloseIcon size={14} stroke={2.4} />
+    <section ref={root} aria-label={t('video.title')} className="video-pane">
+      <div className="video-body">
+        <nav className="video-list" aria-label={t('video.jobs')}>
+          <button
+            className="video-new"
+            aria-current={at === 'new' || !job ? 'true' : undefined}
+            onClick={() => setPicked('new')}
+          >
+            <PlusIcon size={14} stroke={2.2} />
+            {t('video.new')}
           </button>
-        </div>
-        <div className="video-body">
-          <nav className="video-list" aria-label={t('video.jobs')}>
+          {list.length === 0 && <p className="video-empty">{t('video.empty')}</p>}
+          {list.map((j) => (
             <button
-              className="video-new"
-              aria-current={at === 'new' || !job ? 'true' : undefined}
-              onClick={() => setPicked('new')}
+              key={j.id}
+              className="video-row"
+              data-job={j.id}
+              data-status={j.status}
+              aria-current={job?.id === j.id ? 'true' : undefined}
+              onClick={() => setPicked(j.id)}
             >
-              <PlusIcon size={14} stroke={2.2} />
-              {t('video.new')}
+              <span className="video-row-title">{folder(j.out ?? j.episode)}</span>
+              <span className="video-row-meta">
+                <span aria-hidden="true">{MARK[j.status]}</span> {t(`video.status.${j.status}`)}
+                {j.status === 'running' && j.progress ? ` ${percent(j)}%` : ''} · {kindOf(t, j)}
+              </span>
+              {j.status === 'running' && <Bar job={j} label={t('video.progress')} />}
             </button>
-            {list.length === 0 && <p className="video-empty">{t('video.empty')}</p>}
-            {list.map((j) => (
-              <button
-                key={j.id}
-                className="video-row"
-                data-job={j.id}
-                data-status={j.status}
-                aria-current={job?.id === j.id ? 'true' : undefined}
-                onClick={() => setPicked(j.id)}
-              >
-                <span className="video-row-title">{folder(j.out ?? j.episode)}</span>
-                <span className="video-row-meta">
-                  <span aria-hidden="true">{MARK[j.status]}</span> {t(`video.status.${j.status}`)}
-                  {j.status === 'running' && j.progress ? ` ${percent(j)}%` : ''} · {kindOf(t, j)}
-                </span>
-                {j.status === 'running' && <Bar job={j} label={t('video.progress')} />}
-              </button>
-            ))}
-          </nav>
-          <section className="video-main">
-            {job ? (
-              <Detail key={job.id} store={store} job={job} />
-            ) : (
-              <NewRender store={store} status={status} onStarted={(id) => setPicked(id)} />
-            )}
-          </section>
-        </div>
+          ))}
+        </nav>
+        <section className="video-main">
+          {job ? (
+            <Detail key={job.id} store={store} job={job} />
+          ) : (
+            <NewRender store={store} status={status} onStarted={(id) => setPicked(id)} />
+          )}
+        </section>
       </div>
-    </div>
+    </section>
   )
 }
 
