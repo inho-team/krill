@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -21,11 +21,15 @@ import { applyUpdate } from '../updates'
 import { useColumns, useFirst, useGo, useOpened, useWindowInsets } from './columns'
 import { Icon, StatusShape, type IconName } from './icons'
 import { Text, useColors, useLargeText } from './theme'
-import { SIZES } from './tokens'
+import { groundInk, SIZES } from './tokens'
 
 export const EDGE = SIZES['space.4']
 /** 큰 태블릿에서도 줄이 너무 길지 않게 한다. 머리와 내용이 같은 선에서 시작한다. */
 const COLUMN = { width: '100%', maxWidth: 760, alignSelf: 'center' } as const
+
+/** 스킨 색(brand.side) 바탕의 화면 안인가. 안내 글이 바탕에 맞는 색을 고른다. */
+const OnSide = createContext(false)
+const useInk = () => groundInk(useContext(OnSide))
 
 /** 화면 하나: 머리, 연결 띠, 스크롤되는 내용. fill이면 내용이 스스로 스크롤하고 아래 칸이 자판 위에 붙는다. */
 export function Screen({
@@ -156,7 +160,9 @@ export function Screen({
           >
             {linked && !back && <UpdateNotice />}
             {linked && <ConnectionBanner />}
-            <View style={linked && offline && { opacity: 0.7 }}>{children}</View>
+            <View style={linked && offline && { opacity: 0.7 }}>
+              <OnSide.Provider value={side}>{children}</OnSide.Provider>
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       )}
@@ -358,14 +364,15 @@ export function Fact({ name, value, first }: { name: string; value: string; firs
 }
 
 export function Note({ title, children, action }: { title?: string; children?: string; action?: ReactNode }) {
+  const ink = useInk()
   return (
     <View style={{ paddingVertical: SIZES['space.8'], gap: SIZES['space.3'] }}>
       {title && (
-        <Text kind="row-title" color="strong">
+        <Text kind="row-title" color={ink.strong}>
           {title}
         </Text>
       )}
-      {children && <Text color="muted">{children}</Text>}
+      {children && <Text color={ink.muted}>{children}</Text>}
       {action}
     </View>
   )
@@ -478,17 +485,18 @@ function ConnectionBanner() {
 /** 목록이 아직 없을 때: 불러오는 중이거나 닿지 않는다. */
 export function Waiting() {
   const { phase, retry } = useConnection()
+  const ink = useInk()
   if (phase.kind !== 'offline') return <Note>{t('common.loading')}</Note>
   if (phase.reason !== 'unreachable')
     return <Note action={<Button label={t('link.retry')} onPress={retry} />}>{t(`fail.${phase.reason}`)}</Note>
   return (
     <View style={{ paddingVertical: SIZES['space.6'], gap: EDGE }}>
       <Button kind="primary" label={t('link.retry')} onPress={retry} />
-      <Text kind="row-title" color="strong">
+      <Text kind="row-title" color={ink.strong}>
         {t('offline.check')}
       </Text>
       {(['offline.vpn', 'offline.sleep', 'offline.running'] as const).map((k, i) => (
-        <Text key={k}>{`${i + 1}. ${t(k)}`}</Text>
+        <Text key={k} color={ink.body}>{`${i + 1}. ${t(k)}`}</Text>
       ))}
     </View>
   )

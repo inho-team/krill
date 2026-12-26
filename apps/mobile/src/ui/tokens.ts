@@ -115,3 +115,9 @@ export const TYPE = {
 export function sidebarStatus(colors: Palette, status: 'need' | 'work' | 'done' | 'idle') {
   return contrastOf(colors[status], colors.brandSide) >= 4.5 ? colors[status] : colors.brandInk
 }
+
+/** 바탕에 맞는 글자색. 스킨 색 바탕에서는 테마의 글자색이 묻힐 수 있어 탐색 글자색을 쓴다. */
+export const groundInk = (side: boolean) =>
+  side
+    ? ({ strong: 'brandInk', body: 'brandInk', muted: 'brandMuted' } as const)
+    : ({ strong: 'strong', body: 'body', muted: 'muted' } as const)

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { contrastOf, DEFAULT_SKIN, SKIN_NAMES, SKINS } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { ago, translator } from '../src/i18n/text'
-import { COLOR_NAMES, sidebarStatus, SIZES, SKIN_PALETTES, TYPE, type Palette } from '../src/ui/tokens'
+import { COLOR_NAMES, groundInk, sidebarStatus, SIZES, SKIN_PALETTES, TYPE, type Palette } from '../src/ui/tokens'
 
 const doc = readFileSync(fileURLToPath(import.meta.resolve('../../../DESIGN.md')), 'utf8')
 const token = (name: string) =>
@@ -85,4 +85,18 @@ test('모든 탐색 배경에서 상태 기호를 구별할 수 있다', () => {
       for (const status of ['need', 'work', 'done', 'idle'] as const)
         expect(contrastOf(sidebarStatus(c, status), c.brandSide)).toBeGreaterThanOrEqual(4.5)
     }
+})
+
+test('안내 글은 스킨 색 바탕과 본문 바탕에서 모두 읽힌다', () => {
+  const short = SKINS.flatMap((id) =>
+    THEMES.flatMap((theme) =>
+      [true, false].flatMap((side) => {
+        const c = SKIN_PALETTES[id][theme]
+        return Object.values(groundInk(side))
+          .filter((ink) => contrastOf(c[ink], side ? c.brandSide : c.canvas) < 4.5)
+          .map((ink) => `${id} ${theme} ${ink}`)
+      }),
+    ),
+  )
+  expect(short).toEqual([])
 })
