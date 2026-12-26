@@ -6,7 +6,16 @@ import {
   type ChannelSnapshot,
 } from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { newId, originalRecipient, roomInput, roomLines, roomRows, roomTargets, Rooms } from '../src/state/rooms'
+import {
+  newId,
+  originalRecipient,
+  roomInput,
+  roomLines,
+  roomRows,
+  roomTargets,
+  Rooms,
+  splitCalls,
+} from '../src/state/rooms'
 import { members, teams } from './fixture'
 
 const [lead, other] = members
@@ -58,8 +67,15 @@ const snapshot = (): ChannelSnapshot => ({
 
 test('답을 기다리는 채널과 일하는 채널을 구분한다', () => {
   expect(roomRows(snapshot())).toEqual([
-    { id: 'r1', name: '릴리스', people: 2, waiting: true, working: false },
-    { id: 'r2', name: '잡담', people: 1, waiting: false, working: true },
+    {
+      id: 'r1',
+      name: '릴리스',
+      people: 2,
+      waits: 1,
+      working: false,
+      asked: { text: snapshot().messages.find((m) => m.id === 'm3')!.text, choose: false },
+    },
+    { id: 'r2', name: '잡담', people: 1, waits: 0, working: true },
   ])
 })
 
@@ -68,6 +84,12 @@ test('채널에는 스레드의 첫 말만 보이고 답글 수를 센다', () =
   expect(lines.map((l) => [l.message.id, l.mine, l.replies])).toEqual([
     ['m1', true, 1],
     ['m3', true, 0],
+  ])
+  // Only a message with replies has repliers and a last time.
+  const reply = snapshot().messages.find((m) => m.id === 'm2')!
+  expect(lines.map((l) => [l.repliers, l.repliedAt])).toEqual([
+    [[lead!.id], reply.at],
+    [undefined, undefined],
   ])
   // 끝난 일은 답글로 보이므로 줄에 남기지 않는다.
   expect(lines[0]!.runs).toEqual([])
@@ -207,4 +229,17 @@ test('첫 메시지를 한 명이 받았고 아직 채널에 있을 때만 답�
   expect(originalRecipient(room, { ...first, targets: ['taeo'] }, members)).toBe('태오')
   expect(originalRecipient(room, { ...first, targets: ['taeo', 'seoha'] }, members)).toBeUndefined()
   expect(originalRecipient(room, { ...first, targets: ['harin'] }, members)).toBeUndefined()
+})
+
+test('splits out only the called names', () => {
+  expect(splitCalls('@서하 와 @서하린, @all 확인', ['서하', '서하린', 'all'])).toEqual([
+    { text: '@서하', call: true },
+    { text: ' 와 ', call: false },
+    { text: '@서하린', call: true },
+    { text: ', ', call: false },
+    { text: '@all', call: true },
+    { text: ' 확인', call: false },
+  ])
+  expect(splitCalls('a@b.c', ['(x)'])).toEqual([{ text: 'a@b.c', call: false }])
+  expect(splitCalls('안녕', [])).toEqual([{ text: '안녕', call: false }])
 })
