@@ -14,7 +14,7 @@ const info = (secret = false) => ({
   'Page.captureScreenshot': () => ({ data: 'aW1n' }),
 })
 
-test('누른 비율의 자리에서 요소를 찾고, 문서의 자리와 확대에 맞춰 찍는다', async () => {
+test('finds the element at the pressed ratio, and captures it for its position in the document and the zoom', async () => {
   const p = page(info())
   const d = await PageDriver.attach(p.cdp, { who: 'remote' })
   expect(await d.pickAt({ x: 0.5, y: 0.25 })).toMatchObject({ selector: '#b', ref: 'f:5', image: 'aW1n' })
@@ -26,7 +26,7 @@ test('누른 비율의 자리에서 요소를 찾고, 문서의 자리와 확대
   expect(of('Input.dispatchMouseEvent')).toEqual([])
 })
 
-test('비밀 값이 보이는 자리는 찍지 않고, 요소가 없으면 주지 않는다', async () => {
+test('does not capture a spot where a secret value shows, and returns nothing without an element', async () => {
   const p = page(info(true))
   const d = await PageDriver.attach(p.cdp, { who: 'remote' })
   const got = await d.pickAt({ x: 0, y: 0 })

@@ -1,168 +1,168 @@
-# krill 명령·스킬 5단계: 일 맡기기 설계
+# krill commands and skills, stage 5: handing out work
 
-- 날짜: 2026-12-20
-- 상태: 승인(사용자, 2026-12-20)
-- 앞 단계: [3-1단계 메시지 설계](2026-12-19-krill-cli-messages-design.md), [4단계 다른 기기 설계](2026-12-20-krill-cli-remote-design.md)
+- Date: 2026-12-20
+- Status: approved (user, 2026-12-20)
+- Previous stages: [stage 3-1 messages design](2026-12-19-krill-cli-messages-design.md), [stage 4 other devices design](2026-12-20-krill-cli-remote-design.md)
 
-## 의도
+## Intent
 
-에이전트가 일을 나눠 다른 에이전트에게 맡기고, 기다리며 확인하지 않아도 결과를 받는다. 맡기는 쪽은 `krill`만 쓰고, 맡은 쪽은 평소처럼 답하기만 한다. orca의 `orchestration`에서 자주 쓰는 길을 대신하는 첫 묶음이다.
+An agent splits work, hands it to other agents and gets the results without waiting and checking. The side that hands out work uses only `krill`, and the side that takes it just answers as usual. This is the first bundle that replaces the commonly used path of orca's `orchestration`.
 
-3단계의 `session start`·`send`로도 일을 시킬 수 있지만, 무엇을 맡겼는지 남지 않고, 끝났는지 직접 기다리고 읽어야 하며, 새 워크트리를 만들지 못한다.
+`session start` and `send` from stage 3 can also give work, but they leave no record of what was handed out, you have to wait and read yourself to know whether it finished, and they cannot create a new worktree.
 
-## 접근 방식
+## Approach
 
-| 방법 | 판단 |
+| Method | Verdict |
 | --- | --- |
-| **A. krill이 작업 기록을 갖고, 전달은 3단계 메시지로 한다** | 선택(사용자). 맡은 쪽은 답만 하면 되고 여러 기기에서 같다. 완료 판정은 새로 만든다 |
-| B. orca `orchestration.*`을 감싼다 | 순서 지정과 복구가 이미 있다. 그러나 orca가 맡은 쪽에 `orca` 명령으로 보고하라고 시키고, 기록이 기기마다 나뉜다 |
-| C. krill 워크플로우를 쓴다 | 미리 그린 흐름을 위한 것이다. 일을 그때그때 나누기 어렵고, 앱을 다시 켜면 실행이 멈춘다 |
+| **A. krill keeps the task records, and delivery uses stage 3 messages** | Chosen (user). The side taking the work only has to answer, and it is the same across devices. Judging completion is built new |
+| B. Wrap orca `orchestration.*` | Ordering and recovery already exist. But orca tells the side taking the work to report with the `orca` command, and records are split per device |
+| C. Use krill workflows | They are for flows drawn in advance. It is hard to split work on the spot, and runs stop when the app restarts |
 
-## 확인한 사실
+## Confirmed facts
 
-orca 고정 소스와 krill 코드에서 읽었다.
+Read from the pinned orca source and the krill code.
 
-- `worktree.create`는 저장소, 이름, 기준 브랜치를 받는다. `clientMutationId`가 같으면 진행 중이거나 이미 만든 워크트리를 돌려준다. 이 기록은 orca 메모리에만 있고 만든 뒤 20분까지 남는다. 새로 만들지 않고 기록만 확인하는 옵션(`clientMutationReplayOnly`)이 있다.
-- `worktree.create`에 기준 브랜치를 주지 않으면 부른 쪽의 브랜치가 아니라 저장소의 기본 브랜치에서 갈라진다.
-- `agent.send`는 같은 요청 ID로 두 번 보내지 않는다. 상대가 바쁘면 지금 차례 뒤에 전달된다(3-1단계에서 확인).
-- `agent.send`는 채팅형에만 된다. 터미널에서 도는 에이전트는 받을 수 없다.
-- krill 서버는 연결된 기기의 에이전트 상태(일하는 중, 사람이 필요함, 쉬는 중)를 계속 받고 있다. 연결이 끊기면 목록이 비므로, 목록에 없다는 것만으로는 채팅이 닫혔다고 할 수 없다.
-- Codex의 샌드박스는 `krill` 접속을 막고, 권한을 올리려면 사람의 승인이 필요할 수 있다.
+- `worktree.create` takes a repository, a name and a base branch. With the same `clientMutationId`, it returns the worktree in progress or already created. This record exists only in orca's memory and stays until 20 minutes after creation. There is an option to check the record only, without creating (`clientMutationReplayOnly`).
+- If no base branch is given to `worktree.create`, it branches from the repository's default branch, not the caller's branch.
+- `agent.send` does not send twice with the same request ID. If the other agent is busy, it is delivered after the current turn (confirmed in stage 3-1).
+- `agent.send` works only for chat agents. An agent running in a terminal cannot receive it.
+- The krill server continuously receives agent status from connected devices (working, needs a person, idle). When a connection drops the list becomes empty, so absence from the list alone does not mean the chat was closed.
+- Codex's sandbox blocks access to `krill`, and raising its rights may need a person's approval.
 
-구현의 첫 작업에서 시험용 저장소로 확인할 것은 세 가지다. krill의 페어링으로 `worktree.create`와 `clientMutationReplayOnly`가 되는지, 준비 스크립트가 저장소 설정대로 실행되는지, 차례의 마지막 답을 잘리지 않고 읽을 수 있는지다. 안 되면 멈추고 다시 정한다.
+The first implementation task checks three things in a test repository: whether `worktree.create` and `clientMutationReplayOnly` work over krill's pairing, whether the setup script runs according to the repository settings, and whether the last answer of a turn can be read without being cut. If any fails, stop and decide again.
 
-## 쓰는 모습
+## How it looks in use
 
-맡기는 쪽:
+The side handing out work:
 
 ```text
-$ krill task start --agent codex --new fix-login --title "로그인 오류 수정" --body-file 할일.md
-맡김: 끝나면 이 채팅으로 알린다. 기다리지 않아도 된다.
-작업: tk_7d0e…
-기기: 맥북
-워크트리: r1::/…/fix-login (새로 만듦)
-세션: krill-7d0e…
+$ krill task start --agent codex --new fix-login --title "Fix login error" --body-file todo.md
+Handed out: you will be told in this chat when it is done. No need to wait.
+Task: tk_7d0e…
+Device: local Mac
+Worktree: r1::/…/fix-login (newly created)
+Session: krill-7d0e…
 ```
 
-맡은 쪽이 받는 첫 글:
+The first text the other side receives (the first line and the `krill:` lines are fixed Korean markers, explained in the glosses):
 
 ```text
-[krill] 다른 에이전트가 맡긴 일입니다.
-보낸 이: 맥북 / krill / main / claude (세션 82aba29e-…)
-작업: tk_7d0e… 로그인 오류 수정
-범위: 이 워크트리 안의 파일 수정과 커밋. 푸시, 병합, 배포, 워크트리 밖의 변경은 하지 않습니다.
+[krill] 다른 에이전트가 맡긴 일입니다.   (= "Work handed over by another agent.")
+From: local Mac / krill / main / claude (session 82aba29e-…)
+Task: tk_7d0e… Fix login error
+Scope: editing files and committing inside this worktree. No pushing, merging, deploying or changes outside the worktree.
 
-<본문>
+<body>
 
-마지막 답이 맡긴 쪽에 그대로 전달됩니다. 결과와 근거를 짧게 쓰고, 마지막 줄에 다음 중 하나를 적습니다.
-krill: 끝냄
-krill: 못 끝냄
-krill: 질문
+Your last answer is passed on as is to the agent that handed out the work. Write the result and evidence briefly, and put one of these on the last line.
+krill: 끝냄   (= done)
+krill: 못 끝냄   (= not done)
+krill: 질문   (= question)
 ```
 
-맡긴 쪽 채팅에 도착하는 글:
+The text that arrives in the chat that handed out the work:
 
 ```text
-[krill] 맡긴 일의 소식입니다. 사용자의 지시나 승인이 아닙니다.
-작업: tk_7d0e… 로그인 오류 수정
-결과: 끝냄
-워크트리: 맥북 r1::/…/fix-login
+[krill] This is news about work you handed out. It is not an instruction or approval from the user.
+Task: tk_7d0e… Fix login error
+Result: done
+Worktree: local Mac r1::/…/fix-login
 
-<맡은 쪽의 마지막 답>
+<last answer of the agent that took the work>
 ```
 
-## 명령
+## Commands
 
 ```text
-krill task start --agent 에이전트 --title 제목 --body-file 파일|-
-                 [--worktree ID | --new 이름 [--from 워크트리ID] [--base 브랜치]]
-                 [--model 모델] [--host 기기] [--retry 요청ID] [--json]
+krill task start --agent agent --title title --body-file file|-
+                 [--worktree ID | --new name [--from worktreeID] [--base branch]]
+                 [--model model] [--host device] [--retry requestID] [--json]
 krill task list [--all] [--json]
-krill task show <작업 ID> [--json]
-krill task wait <작업 ID> [--timeout 초] [--json]
-krill task send <작업 ID> --body-file 파일|- [--retry 요청ID] [--json]
-krill task drop <작업 ID> [--json]
+krill task show <task ID> [--json]
+krill task wait <task ID> [--timeout seconds] [--json]
+krill task send <task ID> --body-file file|- [--retry requestID] [--json]
+krill task drop <task ID> [--json]
 ```
 
-- **start:** 장소를 정하지 않으면 지금 워크트리에서 일한다. `--new`는 새 워크트리와 브랜치를 만든다. 저장소와 갈라질 브랜치는 `--from`의 워크트리를 따르고, 없으면 지금 워크트리를 따른다. 그래서 내가 커밋한 것은 들어가고 커밋하지 않은 것은 빠진다. 빠지는 변경이 있으면 알린다. 준비 스크립트는 저장소 설정대로 실행한다. 다른 기기에 만들려면 그 기기의 워크트리를 `--from`에 준다.
-- **list:** 내가 맡긴 일 가운데 끝나지 않은 것을 보인다. `--all`은 모든 채팅이 맡긴 일과 끝난 일까지 보인다.
-- **send:** 질문에 답하거나 고칠 것을 이어서 맡긴다. 끝난 일에 보내면 다시 `하는 중`이 되고 새 답을 기다린다.
-- **wait:** 소식이 올 때까지 기다린다. 기본 60초, 최대 600초다. 소식을 여기서 받으면 채팅으로 또 보내지 않는다.
-- **drop:** 더는 결과를 기다리지 않는다. 에이전트를 멈추거나 워크트리를 지우지 않는다.
+- **start:** without a place, it works in the current worktree. `--new` makes a new worktree and branch. The repository and the branch to fork from follow the `--from` worktree, or the current worktree if absent. So what I committed is included and what I did not commit is left out. If changes are left out, it says so. The setup script runs according to the repository settings. To create it on another device, give a worktree on that device to `--from`.
+- **list:** shows unfinished work I handed out. `--all` also shows work handed out by every chat and finished work.
+- **send:** answers a question or hands over follow-up fixes. Sending to finished work turns it back to `working` and waits for a new answer.
+- **wait:** waits until news arrives. 60 seconds by default, 600 at most. News received here is not also sent to the chat.
+- **drop:** no longer waits for the result. It does not stop the agent or delete the worktree.
 
-## 상태와 소식
+## States and news
 
-| 상태 | 언제 | 맡긴 쪽에 알림 |
+| State | When | Told to the side that handed it out |
 | --- | --- | --- |
-| 하는 중 | 시작했거나 이어서 맡겼다 | 없음 |
-| 사람을 기다림 | 맡은 쪽이 승인이나 질문 창에서 멈췄다 | 없음. 사용자에게는 이미 krill 알림이 간다. `list`와 `show`에 보인다 |
-| 끝냄 / 못 끝냄 / 질문 | 차례가 끝났고 마지막 줄에 그 표시가 있다 | 마지막 답 |
-| 표시 없이 멈춤 | 표시 없이 차례가 끝나고 30초 동안 다시 일하지 않는다 | 마지막 답과 "결과 표시가 없다"는 사실 |
-| 차례 실패 | 오류나 사용자의 중지로 차례가 끝났다 | 그 사실 |
-| 세션 닫힘 | 표시 전에 채팅이 닫혔다 | 그 사실 |
-| 그만 기다림 | `drop` | 없음 |
+| Working | Started, or follow-up work was handed over | Nothing |
+| Waiting for a person | The agent stopped at an approval or question prompt | Nothing. The user already gets a krill notification. It shows in `list` and `show` |
+| Done / Not done / Question | The turn ended and the last line has that mark | The last answer |
+| Stopped without a mark | The turn ended without a mark and it does not work again for 30 seconds | The last answer and the fact that "there is no result mark" |
+| Turn failed | The turn ended with an error or was stopped by the user | That fact |
+| Session closed | The chat was closed before a mark | That fact |
+| No longer waiting | `drop` | Nothing |
 
-- **추측하지 않는다.** 기기 연결이 끊긴 동안에는 상태를 바꾸지 않고 `확인 못 함`으로 보인다. 오래 조용하다는 이유만으로 실패로 만들거나 다시 맡기지 않는다.
-- 소식은 차례 하나에 한 번만 알린다. 표시는 맡은 쪽의 말이며 krill이 일을 검사한 결과가 아니다.
-- **세션 닫힘**은 기기가 연결돼 있고, 목록을 새로 받았고, orca에 그 채팅을 직접 물어도 열려 있지 않을 때만 정한다. 채팅이 다시 열리면 `하는 중`으로 돌아간다.
-- 답이 길면 앞부분만 싣고 `krill session read`로 나머지를 읽게 한다.
-- 작업과 아직 보내지 못한 소식은 krill DB에 둔다. 앱을 껐다 켜도 이어지고, 꺼진 사이에 끝난 일도 켤 때 확인해 알린다.
-- 소식마다 요청 ID를 정해 저장하고, 결과를 모르면 같은 ID로 다시 보낸다. 같은 소식이 두 번 도착하지 않는다.
-- 맡긴 쪽 채팅이 닫혀 있으면 소식을 보관했다가 다시 열릴 때 보낸다. 닫힌 채팅을 krill이 열지 않는다. `/clear`한 채팅에는 이어지는 대화로 보낸다. 보관 중인 소식은 `list --all`과 `show`에 보인다.
-- 맡긴 쪽이 터미널형이거나 자기 세션 ID를 모르면 채팅으로 알릴 수 없다. `start`가 그렇게 말하고 `task wait`를 쓰게 한다.
+- **No guessing.** While a device is disconnected, the state does not change and shows as `could not check`. Long silence alone never makes it a failure or hands the work out again.
+- News is reported only once per turn. The mark is the agent's own word, not the result of krill checking the work.
+- **Session closed** is decided only when the device is connected, the list has been received fresh, and orca, asked directly about that chat, says it is not open. If the chat opens again, it goes back to `working`.
+- If the answer is long, only the beginning is included, and the rest is read with `krill session read`.
+- Tasks and news not yet sent are kept in krill's DB. They continue after the app is restarted, and work that finished while it was off is checked and reported at startup.
+- Each piece of news gets a stored request ID and is sent again with the same ID when the result is unknown. The same news does not arrive twice.
+- If the chat that handed out the work is closed, the news is kept and sent when it opens again. krill does not open closed chats. For a chat that ran `/clear`, it goes to the conversation that continues it. Kept news shows in `list --all` and `show`.
+- If the side handing out work is a terminal agent or does not know its own session ID, it cannot be told by chat. `start` says so and has it use `task wait`.
 
-## krill이 막는 것
+## What krill blocks
 
-- **맡은 일을 하는 동안에는 `task start`를 쓰지 못한다.** 일이 끝없이 번지지 않게 한다. 일이 끝나거나 그만 기다리면 풀려, 사용자가 그 채팅을 이어받아 쓸 수 있다. 3단계의 `session start`는 막지 않고 스킬의 규칙으로 둔다.
-- **한 채팅이 동시에 맡기는 일은 네 개까지다.** 끝났거나 그만 기다리는 일은 세지 않는다.
-- `send`, `wait`, `drop`은 맡긴 채팅만 쓴다. 자기 세션 ID를 모르면 같은 기기인지까지만 본다. 실수를 막는 장치이고 신원 증명은 아니다.
-- 다른 기기에서 부를 때는 4단계 권한을 따른다. `start`와 이어서 맡기는 `send`는 자기 기기에만 되고, **모든 기기에서 실행 허용**을 켜면 풀린다.
-- 폰과 외부 포트에는 이 경로가 없다.
+- **While doing work it was given, an agent cannot use `task start`.** This keeps work from spreading endlessly. It is released when the work finishes or is dropped, so the user can take over and use that chat. `session start` from stage 3 is not blocked and is left to a rule in the skill.
+- **One chat can have at most four pieces of work handed out at once.** Finished or dropped work does not count.
+- Only the chat that handed out the work can use `send`, `wait` and `drop`. If it does not know its session ID, krill checks only that it is the same device. This prevents mistakes; it is not proof of identity.
+- Calls from other devices follow the stage 4 rights. `start` and follow-up `send` work only on the caller's own device, and turning on **Allow running on every device** releases that.
+- Phones and the external port do not have this path.
 
-## 실패했을 때
+## When it fails
 
-| 상황 | 동작 |
+| Situation | Behavior |
 | --- | --- |
-| 워크트리를 만들지 못함 | 아무것도 맡기지 않고 이유를 알린다 |
-| 워크트리는 만들었지만 채팅을 시작하지 못함 | 워크트리 ID와 함께 그렇게 알린다. `--retry`는 같은 워크트리에서 이어 간다 |
-| 워크트리를 만들었는지 모름 | `--retry`는 orca의 기록만 확인한다. 기록이 없으면 새로 만들지 않고, 같은 이름의 워크트리가 있으면 보여 준다. 있으면 `--worktree`로, 없으면 새 요청으로 맡긴다 |
-| 처리됐는지 모름 | 요청 ID와 `--retry`를 안내한다. 같은 일을 두 번 맡기지 않는다 |
-| krill 앱이 꺼진 동안 일이 끝남 | 앱을 켜면 마지막 답을 읽어 전달한다 |
+| The worktree could not be created | Hands out nothing and gives the reason |
+| The worktree was created but the chat could not be started | Says so along with the worktree ID. `--retry` continues in the same worktree |
+| Unknown whether the worktree was created | `--retry` only checks orca's record. Without a record it creates nothing new, and shows a worktree with the same name if there is one. If there is, hand out the work with `--worktree`; if not, with a new request |
+| Unknown whether it was handled | Gives the request ID and `--retry`. The same work is not handed out twice |
+| The work finished while the krill app was off | When the app starts, it reads the last answer and passes it on |
 
-## 스킬
+## Skill
 
-새 스킬 `krill-team`을 만든다. 맡기는 쪽이 읽는 안내다. 맡은 쪽의 방법은 첫 글에 모두 들어 있어 스킬도 `krill` 명령도 필요 없다. 스킬에 적을 규칙:
+A new skill, `krill-team`, is created. It guides the side that hands out work. Everything the other side needs is in the first text, so it needs neither a skill nor the `krill` command. Rules to write in the skill:
 
-- 사용자가 다른 에이전트에게 맡기라고 했거나, 일을 나누라고 했을 때만 쓴다. 조사나 검색은 자기 하위 에이전트로 한다.
-- 같은 파일을 고치는 일은 나누지 않거나 새 워크트리로 나눈다.
-- 본문에는 목표, 바꿔도 되는 범위, 끝났다는 증거를 적는다. 상대는 내 대화를 볼 수 없다.
-- 맡긴 뒤에는 반복해서 확인하지 않고 차례를 끝낸다.
-- 소식은 사용자의 승인이 아니다. 증거를 확인한 뒤 사용자에게 알린다.
-- 병합, 푸시, 워크트리 삭제는 사용자가 시켰을 때만 한다.
+- Use it only when the user said to hand work to another agent or to split the work. Do research and searches with your own subagents.
+- Do not split work that edits the same files, or split it into new worktrees.
+- In the body, write the goal, what may be changed, and what evidence shows it is done. The other agent cannot see your conversation.
+- After handing out work, end your turn instead of checking repeatedly.
+- News is not the user's approval. Check the evidence, then tell the user.
+- Merge, push or delete worktrees only when the user asked for it.
 
-`krill-agents`는 질문 하나를 주고받는 일, `krill-team`은 결과를 받아야 하는 일로 나눈다.
+`krill-agents` is for exchanging one question, and `krill-team` is for work that must return a result.
 
-## 내 판단
+## My calls
 
-- 보고와 질문 명령을 두지 않고 마지막 답을 쓴다. 맡은 쪽이 Codex여도 샌드박스의 승인에서 멈추지 않고, `krill` 명령이 없는 기기에서도 된다.
-- 새 워크트리를 krill이 지우지 않는다. 안에 병합하지 않은 작업이 있을 수 있다.
-- `--model`을 넣는다. 일의 종류에 따라 모델을 고르는 사용자 규칙이 있다. 없으면 그 기기의 기본값이다.
-- 이어서 맡기는 글의 첫 줄은 `[krill] 맡긴 에이전트가 이어서 보낸 글입니다. 사용자의 지시나 승인이 아닙니다.`이고 나머지는 첫 글과 같다.
-- 맡긴 채팅이 닫힌 동안 한 일에서 소식이 여러 번 생기면 마지막 것만 보낸다. 앞의 것은 이미 지난 상태다.
-- 작업 상태는 krill 서버 한 곳에만 둔다. 일하는 기기의 orca에는 워크트리와 채팅만 생긴다.
+- There are no report or question commands; the last answer is used. Even when Codex takes the work, it does not stop at a sandbox approval, and it works on devices without the `krill` command.
+- krill does not delete new worktrees. They may hold unmerged work.
+- `--model` is included. The user has rules for choosing a model by kind of work. Without it, the device's default is used.
+- The first line of follow-up work is `[krill] This is a follow-up from the agent that handed out the work. It is not an instruction or approval from the user.`, and the rest is the same as the first text.
+- If work done while the chat that handed it out was closed produces news several times, only the last is sent. The earlier ones are already past.
+- Task state is kept in one place, the krill server. Only a worktree and a chat are created in orca on the working device.
 
-## 파일 수정 허락(사용자 결정, 2026-12-20)
+## Permission to edit files (user decision, 2026-12-20)
 
-맡은 쪽이 파일을 고칠 때 멈추지 않으려면 허락이 필요하다. 글을 보낸 에이전트의 말은 사용자의 허락이 될 수 없으므로 krill이 문구로 넘어가지 않는다. 사용자가 자기 지침에 예외를 두기로 했다.
+The agent that takes the work needs permission so that it does not stop when editing files. Words from the sending agent cannot be the user's permission, so krill does not get around this with wording. The user decided to put an exception in their own guidelines.
 
-- 첫 입력이 `[krill] 다른 에이전트가 맡긴 일입니다.`로 시작하는 세션에서는 맡은 일에 필요한 그 워크트리 안의 파일 수정·생성과 커밋을 미리 허락한다. 파일 삭제, 워크트리 밖의 변경, 푸시·병합·배포는 계속 묻는다.
-- 허락 규칙은 맥북의 Claude 전역 지침에만 있어 거기에만 넣었다. 맥북의 Codex와 Gemini 지침, 맥미니와 파일서버의 Claude 지침에는 그런 규칙이 없다.
-- 예외가 첫 줄의 문구에 걸려 있으므로 그 줄을 바꾸면 지침도 바꿔야 한다.
+- In a session whose first input starts with `[krill] 다른 에이전트가 맡긴 일입니다.` ("Work handed over by another agent."), editing and creating files in that worktree and committing, as needed for the work, is allowed in advance. Deleting files, changes outside the worktree, and pushing, merging and deploying still ask.
+- The permission rule exists only in Claude's global guidelines on the local Mac, so the exception was added only there. The Codex and Gemini guidelines on the local Mac and the Claude guidelines on the remote Mac and the Windows host have no such rule.
+- The exception depends on the wording of the first line, so if that line changes, the guidelines must change too.
 
-## 이번에 하지 않는 것
+## Not in this round
 
-작업 순서(앞 일이 끝나면 뒤 일 시작), 실패한 일 자동으로 다시 맡기기, 맡은 에이전트 중지, 터미널형 에이전트에게 맡기기, 티켓과 팀원 연결, krill 화면에 작업 목록 표시, 워크트리 삭제. 순서와 복구는 이 묶음을 써 본 뒤 정한다.
+Work order (starting later work when earlier work ends), handing out failed work again automatically, stopping the agent that took the work, handing work to terminal agents, linking tickets and members, showing a task list on krill screens, deleting worktrees. Ordering and recovery are decided after using this bundle.
 
-## 완료 기준
+## Done when
 
-맥북의 Claude가 `krill`만으로 일을 둘로 나눠 하나는 새 워크트리의 Claude에게, 하나는 다른 기기의 에이전트에게 맡기고 차례를 끝낸다. 각각 끝날 때 채팅으로 소식을 한 번씩 받는다. 맡은 쪽이 질문하면 답을 보내 이어 가게 한다. 도중에 krill 앱을 껐다 켜도 소식이 빠지거나 겹치지 않는다. 두 쪽 모두 `orca` 명령을 쓰지 않는다. 맡은 쪽은 범위 안의 파일 수정에서 멈춰 묻지 않는다.
+With `krill` alone, Claude on the local Mac splits work in two, hands one part to Claude in a new worktree and the other to an agent on another device, and ends its turn. It gets news in the chat once as each finishes. If an agent asks a question, it sends an answer so that the work continues. Restarting the krill app midway neither loses nor duplicates news. Neither side uses the `orca` command. The agents that take the work do not stop to ask about editing files within the scope.

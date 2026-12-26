@@ -4,17 +4,17 @@ import { TabSplit } from './TabSplit.js'
 import type { DropEdge } from '../terminal/pane-layout.js'
 import type { MenuItem } from './tab-menu.js'
 
-/** 문맥 메뉴. */
+/** Context menu. */
 export function ContextMenu(p: {
   heading?: string
   x: number
   y: number
   items: MenuItem[]
-  /** 키보드로 열었다. 첫 항목에 초점을 두고, 닫으면 있던 곳으로 돌아간다. */
+  /** Opened with the keyboard. Focuses the first item and, when closed, returns to where focus was. */
   keyboard?: boolean | undefined
-  /** 탭 메뉴에만 있는 색 줄. */
+  /** The color row found only in tab menus. */
   color?: { value: string | undefined; pick(color: string | undefined): void } | undefined
-  /** 탭을 새 분할로 옮기는 줄. 옮길 수 없으면 두지 않는다. */
+  /** The row that moves the tab to a new split. Absent when it cannot be moved. */
   onSplit?: ((edge: DropEdge) => void) | undefined
   onPicked(): void
   onDismiss(): void
@@ -22,7 +22,7 @@ export function ContextMenu(p: {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const close = () => p.onDismiss()
-    // 메뉴 뒤에 있는 터미널이나 편집기까지 Esc가 가지 않게 먼저 받는다.
+    // Receives Esc first so it does not reach the terminal or editor behind the menu.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || box.current?.contains(document.activeElement)) return
       e.preventDefault()
@@ -39,7 +39,7 @@ export function ContextMenu(p: {
   const back = useRef<Element | null>(null)
   useEffect(() => {
     if (!p.keyboard) return
-    // 다시 불려도 메뉴 자신을 돌아갈 곳으로 삼지 않는다.
+    // When called again, does not treat the menu itself as the place to return to.
     if (!box.current?.contains(document.activeElement)) back.current = document.activeElement
     box.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
   }, [p.keyboard])
@@ -56,7 +56,7 @@ export function ContextMenu(p: {
     items.at((items.indexOf(document.activeElement as HTMLElement) + step) % items.length)?.focus()
   }
   const [{ left, top }, setAt] = useState({ left: p.x, top: p.y })
-  // 메뉴가 창 밖으로 잘리지 않게 안으로 당긴다.
+  // Pulls the menu inward so it is not cut off by the window.
   useLayoutEffect(() => {
     const { offsetWidth: w = 0, offsetHeight: h = 0 } = box.current ?? {}
     setAt({
@@ -76,7 +76,7 @@ export function ContextMenu(p: {
         top,
         zIndex: 30,
         minWidth: 180,
-        // 창 끝에서 열면 줄어든 폭으로 재지 않게 한다.
+        // Keeps it from being measured at a reduced width when opened at the window's edge.
         width: 'max-content',
         padding: 6,
         borderRadius: 10,

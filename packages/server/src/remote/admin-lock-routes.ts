@@ -19,12 +19,12 @@ const refuse = (c: Context, status: 400 | 403 | 409, code: ApiError['code'], mes
   c.json({ code, message } satisfies ApiError, status)
 const json = (c: Context) => c.req.json<unknown>().catch(() => null)
 
-/** 맥 창 API: PIN을 정하고 잠긴 기기를 푼다. 폰에는 없다. */
+/** Mac window API: sets the PIN and unlocks locked devices. Not available on phones. */
 export function mountAdminLockRoutes(app: Hono, lock: AdminLock): void {
   app.get('/api/v1/admin-lock', (c) => c.json(lock.status()))
   app.put('/api/v1/admin-lock/pin', async (c) => {
     const body = AdminPin.safeParse(await json(c))
-    if (!body.success) return refuse(c, 400, 'bad_request', 'PIN은 숫자 6~12자리다.')
+    if (!body.success) return refuse(c, 400, 'bad_request', 'The PIN must be 6 to 12 digits.')
     await lock.setPin(body.data.pin)
     return c.json(lock.status())
   })
@@ -38,25 +38,25 @@ export function mountAdminLockRoutes(app: Hono, lock: AdminLock): void {
   })
 }
 
-/** 이 요청이 들어온 주소. 리스너가 허용하는 출처가 아니면 없다. */
+/** The address this request came in on. Missing if it is not an origin the listener allows. */
 export const originOf =
   (allowed: () => string[]) =>
   (c: Context): string | undefined => {
     const sent = c.req.header('origin')
     if (sent !== undefined) return allowed().find((o) => o === sent)
-    // 브라우저는 같은 주소로 보내는 GET에 출처를 붙이지 않는다.
+    // Browsers do not attach an origin to a GET to the same address.
     const host = c.req.header('host')
     return allowed().find((o) => new URL(o).host === host)
   }
 
-/** 기기 API: 잠금을 풀고 다시 잠근다. */
+/** Device API: opens and closes the lock. */
 export function mountUnlockRoutes(
   app: Hono,
   lock: AdminLock,
   deviceOf: DeviceOf,
   origin: (c: Context) => string | undefined,
 ): void {
-  /** 맞지 않으면 이유를 담아 403으로 답한다. */
+  /** If it does not match, answers 403 with the reason. */
   const answer = async (c: Context, run: () => object | Promise<object>) => {
     try {
       return c.json(await run())
@@ -67,12 +67,13 @@ export function mountUnlockRoutes(
   }
   const here = (c: Context) => {
     const o = origin(c)
-    if (!o) throw new LockRefused('passkey_failed', '이 주소에서는 패스키를 쓸 수 없다.')
+    if (!o) throw new LockRefused('passkey_failed', 'Passkeys cannot be used at this address.')
     return o
   }
-  // 같은 컴퓨터의 다른 포트에서 연 페이지도 쿠키가 붙는다. 일부러 틀려 PIN을 잠그지 못하게 출처를 본다.
+  // A page opened from another port on the same computer also sends the cookie. Check the origin so it cannot lock the PIN by failing on purpose.
   app.use('/api/v1/unlock/*', async (c, next) => {
-    if (c.req.header('origin') !== undefined && !origin(c)) return refuse(c, 403, 'forbidden', '허용하지 않은 출처다.')
+    if (c.req.header('origin') !== undefined && !origin(c))
+      return refuse(c, 403, 'forbidden', 'This origin is not allowed.')
     await next()
   })
   app.get('/api/v1/unlock', (c) => {
@@ -85,17 +86,17 @@ export function mountUnlockRoutes(
   })
   app.post('/api/v1/unlock/pin', async (c) => {
     const body = AdminPin.safeParse(await json(c))
-    if (!body.success) return refuse(c, 400, 'bad_request', 'PIN은 숫자 6~12자리다.')
+    if (!body.success) return refuse(c, 400, 'bad_request', 'The PIN must be 6 to 12 digits.')
     return answer(c, () => lock.unlockWithPin(deviceOf(c), body.data.pin))
   })
-  // 쿠키만 훔쳐서는 패스키를 더하지 못하게, 등록은 잠금을 푼 뒤에만 받는다.
+  // Accept registration only after the lock is opened, so a stolen cookie alone cannot add a passkey.
   app.use('/api/v1/unlock/passkey/register/*', unlockedOnly(lock, deviceOf))
   app.post('/api/v1/unlock/passkey/register/options', (c) =>
     answer(c, () => lock.passkeyOptions(deviceOf(c), here(c), 'create')),
   )
   app.post('/api/v1/unlock/passkey/register', async (c) => {
     const body = PasskeyCreated.safeParse(await json(c))
-    if (!body.success) return refuse(c, 400, 'bad_request', '패스키 값이 맞지 않다.')
+    if (!body.success) return refuse(c, 400, 'bad_request', 'The passkey value is not valid.')
     return answer(c, () => {
       lock.registerPasskey(deviceOf(c), here(c), body.data)
       return { ok: true }
@@ -104,21 +105,21 @@ export function mountUnlockRoutes(
   app.post('/api/v1/unlock/passkey/options', (c) => answer(c, () => lock.passkeyOptions(deviceOf(c), here(c), 'get')))
   app.post('/api/v1/unlock/passkey', async (c) => {
     const body = PasskeyAssertion.safeParse(await json(c))
-    if (!body.success) return refuse(c, 400, 'bad_request', '패스키 값이 맞지 않다.')
+    if (!body.success) return refuse(c, 400, 'bad_request', 'The passkey value is not valid.')
     return answer(c, () => lock.unlockWithPasskey(deviceOf(c), here(c), body.data))
   })
 }
 
-/** 잠금을 푼 기기만 지나간다. */
+/** Passes only devices that opened the lock. */
 export const unlockedOnly =
   (lock: AdminLock, deviceOf: DeviceOf): MiddlewareHandler =>
   async (c, next) => {
     if (!lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)))
-      return refuse(c, 403, 'locked', '원격 관리 잠금을 풀어야 한다.')
+      return refuse(c, 403, 'locked', 'The remote admin lock must be opened.')
     await next()
   }
 
-/** mount가 붙이는 경로를 모두 guard 뒤에 둔다. 나중에 더한 관리 경로도 저절로 잠긴다. */
+/** Puts every route attached by mount behind guard. Admin routes added later are locked automatically. */
 export function mountLocked(app: Hono, mount: (app: Hono) => void, guard: MiddlewareHandler): void {
   const probe = new App()
   mount(probe)
@@ -128,14 +129,14 @@ export function mountLocked(app: Hono, mount: (app: Hono) => void, guard: Middle
   mount(app)
 }
 
-/** 폰이 들어온 길. */
+/** The way the phone came in. */
 export type Via = 'tailscale' | 'cloudflare'
 export type CutOptions = {
   via: Via
   deviceOf: DeviceOf
-  /** 저장된 Cloudflare 설정(토큰은 없다). */
+  /** Saved Cloudflare settings (without the token). */
   cloudflare(): { hostname?: string; team?: string; aud?: string }
-  /** 끊기는 변경을 적용한다. 답은 이미 나갔다. */
+  /** Applies a change that disconnects. The answer has already gone out. */
   patchRemote(p: RemoteSettingsPatch): Promise<unknown>
   patchCloudflare(p: CloudflarePatch): Promise<unknown>
   remoteStatus(): Promise<object>
@@ -143,15 +144,24 @@ export type CutOptions = {
   log(line: string): void
 }
 
-/** 자기 접속을 끊는 요청은 사용자가 확인한 뒤에만 받는다. 접속 길을 닫는 변경은 답을 보낸 다음 적용한다. */
+/** A request that cuts its own connection is accepted only after the user confirms. A change that closes the access path is applied after the answer is sent. */
 export function guardCut(app: Hono, o: CutOptions): void {
   const confirmed = (c: Context) => c.req.header(CUT_HEADER) === '1'
-  const ask = (c: Context) => refuse(c, 409, 'would_disconnect', '지금 쓰는 접속이 끊긴다. 맥북에서만 다시 켤 수 있다.')
+  const ask = (c: Context) =>
+    refuse(
+      c,
+      409,
+      'would_disconnect',
+      'This will disconnect the connection you are using. You can turn it on again only on the Mac.',
+    )
   const later = (c: Context, run: () => Promise<unknown>) => {
     const { outgoing } = c.env as { outgoing: NodeJS.EventEmitter }
-    // 앞단(tailscale·cloudflared)이 답을 폰까지 넘길 시간을 둔다.
+    // Leave time for the front end (tailscale, cloudflared) to pass the answer to the phone.
     outgoing.once('close', () =>
-      setTimeout(() => void run().catch((e: unknown) => o.log(`접속 설정 변경 실패: ${(e as Error).message}`)), 500),
+      setTimeout(
+        () => void run().catch((e: unknown) => o.log(`could not change access settings: ${(e as Error).message}`)),
+        500,
+      ),
     )
   }
   app.delete('/api/v1/devices/:id', async (c, next) => {

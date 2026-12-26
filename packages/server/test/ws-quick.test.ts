@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import type { SavedQuickCommand } from '@pitter/protocol'
 import { screen, startTestServer } from './helpers.js'
 
-test('빠른 명령은 요청한 화면에만 보내고 저장해도 터미널에 입력하지 않는다', async () => {
+test('quick commands go only to the screen that asked, and saving one types nothing into the terminal', async () => {
   const saved: SavedQuickCommand[] = []
   const { server, auth, logs } = await startTestServer({
     quickCommands: async (_conn, add, change) => {
@@ -26,7 +26,7 @@ test('빠른 명령은 요청한 화면에만 보내고 저장해도 터미널�
     const client = await screen(server.url)
     const other = await screen(server.url)
     try {
-      const add = { kind: 'shell', repoId: 'r', label: '실행', text: 'echo test-quick-content', enter: false } as const
+      const add = { kind: 'shell', repoId: 'r', label: 'Run', text: 'echo test-quick-content', enter: false } as const
       client.send({ type: 'terminal.quick', reqId: 'save', hostId, add })
       await vi.waitFor(() =>
         expect(client.ofType('terminal.quickResult')).toEqual([
@@ -40,7 +40,7 @@ test('빠른 명령은 요청한 화면에만 보내고 저장해도 터미널�
           commands: [{ ...add, id: 'one' }],
         }),
       )
-      const edited = { ...add, label: '변경' }
+      const edited = { ...add, label: 'Changed' }
       client.send({ type: 'terminal.quick', reqId: 'edit', hostId, change: { id: 'one', before: add, after: edited } })
       await vi.waitFor(() =>
         expect(client.ofType('terminal.quickResult')[2]).toMatchObject({ commands: [{ ...edited, id: 'one' }] }),

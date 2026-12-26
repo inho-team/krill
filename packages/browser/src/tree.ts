@@ -1,7 +1,7 @@
 import { squeeze } from './target.js'
 
 type Value = { value?: unknown }
-/** CDP Accessibility.AXNode에서 쓰는 부분. */
+/** The parts we use of the CDP Accessibility.AXNode. */
 export type AxNode = {
   nodeId: string
   parentId?: string
@@ -17,11 +17,11 @@ export type FrameInput = {
   id: string
   url: string
   nodes: AxNode[]
-  /** 값을 가려야 하는 칸의 DOM 번호. */
+  /** DOM numbers of fields whose value must be masked. */
   passwords: Set<number>
-  /** iframe 요소의 DOM 번호 → 안쪽 문서. */
+  /** DOM number of an iframe element → the document inside. */
   frames: Map<number, FrameInput>
-  /** 화면에 보이는 요소의 DOM 번호. 없으면 모두 보이는 것으로 본다. */
+  /** DOM numbers of elements visible on screen. If missing, all count as visible. */
   visible?: Set<number>
 }
 export type Hit = { frame: FrameInput; node: AxNode }
@@ -32,7 +32,7 @@ const INTERACTIVE = new Set(
   ),
 )
 const FIELDS = new Set(['textbox', 'searchbox', 'spinbutton'])
-/** 이름이 없으면 뜻이 없는 묶음. 안의 것만 남긴다. */
+/** Groups that mean nothing without a name. Only their contents are kept. */
 const WRAPPERS = new Set(['generic', 'none', 'paragraph', 'section', 'group', 'LabelText', 'presentation'])
 const SKIP = new Set(['InlineTextBox', 'LineBreak', 'ListMarker'])
 const MAX_VALUE = 200
@@ -43,7 +43,7 @@ const prop = (n: AxNode, name: string) => n.properties?.find((p) => p.name === n
 const yes = (v: unknown) => v === true || v === 'true'
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}…` : s)
 
-/** 누르거나 적을 수 있는 것. 역할이 없어도 초점을 받으면 포함한다. */
+/** Things that can be clicked or typed into. Includes ones without a role if they take the focus. */
 const actionable = (n: AxNode) =>
   INTERACTIVE.has(roleOf(n)) || (prop(n, 'focusable') === true && !/^(RootWebArea|Iframe)$/.test(roleOf(n)))
 
@@ -56,7 +56,7 @@ type RenderOptions = {
 }
 type Out = { depth: number; text: string; static?: string }
 
-/** 접근성 트리를 들여쓴 글로 만든다. */
+/** Turns the accessibility tree into indented text. */
 export function render(root: FrameInput, opts: RenderOptions): { text: string; truncated: boolean } {
   const indexes = new Map<FrameInput, Map<string, AxNode>>()
   const child = (f: FrameInput, id: string) => {
@@ -90,13 +90,13 @@ export function render(root: FrameInput, opts: RenderOptions): { text: string; t
     const inner = n.backendDOMNodeId === undefined ? undefined : f.frames.get(n.backendDOMNodeId)
     if (role === 'Iframe') {
       const body = inner ? page(inner, opts.interactive ? depth : depth + 1) : []
-      // 보이는 것이 없는 iframe은 줄인다.
+      // Drop an iframe that has nothing visible.
       if (body.length <= 1 && !shown) return []
       return opts.interactive ? body : [{ depth, text: name ? `iframe ${JSON.stringify(name)}` : 'iframe' }, ...body]
     }
     const secret = n.backendDOMNodeId !== undefined && f.passwords.has(n.backendDOMNodeId)
     const body = FIELDS.has(role) ? [] : kids(f, n, depth + (opts.interactive ? 0 : 1))
-    // 이름이 안쪽 글자와 같으면 한 번만 쓴다.
+    // If the name equals the text inside, write it only once.
     const texts = squeeze(body.map((l) => l.static ?? '').join(' '))
     const rest = name && texts && squeeze(name) === texts ? body.filter((l) => l.static === undefined) : body
     if (!shown && rest.length === 0) return []
@@ -113,14 +113,14 @@ export function render(root: FrameInput, opts: RenderOptions): { text: string; t
   if (total <= opts.max) return { text: full.join('\n'), truncated: false }
   let used = 0
   const kept = full.filter((l) => (used += l.length + 1) <= opts.max)
-  const note = `… 잘렸다(${total}자 중 ${opts.max}자까지). within으로 일부만 읽거나 interactive, max를 쓴다.`
+  const note = `… truncated (${opts.max} of ${total} characters). Read a part with within, or use interactive or max.`
   return { text: [...kept, note].join('\n'), truncated: true }
 }
 
 function states(f: FrameInput, n: AxNode, secret: boolean): string {
   const out: string[] = []
   const value = n.value?.value
-  if (secret) out.push('value=(가림)')
+  if (secret) out.push('value=(masked)')
   else if (value !== undefined && value !== '' && roleOf(n) !== 'link')
     out.push(`value=${JSON.stringify(clip(String(value), MAX_VALUE))}`)
   const level = prop(n, 'level')
@@ -140,7 +140,7 @@ function states(f: FrameInput, n: AxNode, secret: boolean): string {
   return out.length ? ` ${out.join(' ')}` : ''
 }
 
-/** 같은 사이트의 주소는 경로만 쓴다. */
+/** For an address on the same site, writes only the path. */
 function short(url: string, base: string): string {
   const u = URL.parse(url)
   return u && u.origin !== 'null' && u.origin === URL.parse(base)?.origin ? `${u.pathname}${u.search}${u.hash}` : url
@@ -156,14 +156,14 @@ export const findRole = (root: FrameInput, role: string, name?: string): Hit[] =
     ({ node }) => roleOf(node).toLowerCase() === role.toLowerCase() && (name === undefined || nameOf(node) === name),
   )
 
-/** 글자로 찾는다. 같은 글자의 누를 수 있는 것이 있으면 그것만 고른다. */
+/** Finds by text. If something clickable has the same text, selects only that. */
 export function findText(root: FrameInput, text: string): Hit[] {
   const hits = [...all(root)].filter(({ node }) => nameOf(node) === text && roleOf(node) !== 'RootWebArea')
   const can = hits.filter((h) => actionable(h.node))
   return can.length ? can : hits.filter((h) => roleOf(h.node) === 'StaticText')
 }
 
-/** 글자가 어딘가에 들어 있는지. 나뉜 글자도 찾도록 이어서 본다. */
+/** Whether the text is anywhere on the page. Joins the parts so that split text is found too. */
 export function hasText(root: FrameInput, text: string): boolean {
   const want = squeeze(text)
   const parts: string[] = []
@@ -177,5 +177,5 @@ export function hasText(root: FrameInput, text: string): boolean {
   return parts.some((p) => p.includes(want)) || parts.join('').includes(want) || parts.join(' ').includes(want)
 }
 
-/** 오류에 보여 줄 한 줄. */
+/** One line to show in an error. */
 export const describe = ({ node }: Hit) => `${roleOf(node)} ${JSON.stringify(clip(nameOf(node), 80))}`

@@ -5,7 +5,7 @@ import { body, id, run } from '../teams/teams-routes.js'
 import { TeamBadInput } from '../teams/teams.js'
 import { WorkflowChanged, type WorkflowsService } from './workflows.js'
 
-/** 실행기(Task 3). 손 실행·사람 결정·취소. */
+/** The runner (Task 3). Manual runs, human decisions, cancel. */
 export type WorkflowRunner = {
   start(workflowId: string): void
   decide(runId: string, option: string): void
@@ -18,7 +18,7 @@ const Ensure = zod
 const On = zod.object({ on: zod.boolean() }).strict()
 const Decide = zod.object({ option: zod.string().min(1).max(40) }).strict()
 
-/** 워크플로우 REST. 모두 바뀐 뒤 전체 스냅샷을 돌려준다. 폰(기기 쿠키)도 쓴다. */
+/** REST for workflows. All return the full snapshot after the change. Phones (device cookie) use it too. */
 export function mountWorkflowRoutes(app: Hono, workflows: WorkflowsService, runner: WorkflowRunner): void {
   app.get('/api/v1/workflows', (c) => run(c, () => workflows.snapshot()))
   app.post('/api/v1/workflows/ensure', (c) =>
@@ -27,13 +27,13 @@ export function mountWorkflowRoutes(app: Hono, workflows: WorkflowsService, runn
       return workflows.ensure(e.scope, e.ownerId, e.process)
     }),
   )
-  // ?base=는 고치기 시작할 때의 updatedAt이다. 없으면 나중에 저장한 것이 이긴다.
+  // ?base= is the updatedAt from when editing began. Without it, the later save wins.
   app.put('/api/v1/workflows/:id', async (c) => {
     try {
       const input = await body(c, WorkflowInput)
       const raw = c.req.query('base')
       const base = raw === undefined ? undefined : Number(raw)
-      if (base !== undefined && !Number.isSafeInteger(base)) throw new TeamBadInput('base가 숫자가 아니다')
+      if (base !== undefined && !Number.isSafeInteger(base)) throw new TeamBadInput('base is not a number')
       return c.json(workflows.save(id(c), input, base))
     } catch (e) {
       if (e instanceof WorkflowChanged) return c.json({ code: 'conflict', message: e.message } satisfies ApiError, 409)

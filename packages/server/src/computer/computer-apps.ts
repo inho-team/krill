@@ -1,20 +1,20 @@
 import type { ComputerAppRef } from '@pitter/protocol'
 
-// 앱 ID는 macOS의 번들 ID, Windows의 프로세스 이름이다. 대소문자는 가리지 않는다.
+// An app ID is the bundle ID on macOS and the process name on Windows. Case does not matter.
 
-/** 앱 ID 하나, 또는 점으로 이어지는 그 아래 전부(`x.*`). */
+/** One app ID, or everything under it joined by dots (`x.*`). */
 type Rule = { why: string; ids: string[] }
 
-const SELF = '사용자의 승인 화면을 누를 수 있다'
-const PASSWORDS = '비밀번호가 보인다'
-const SETTINGS = '앱 권한을 바꿀 수 있다'
-const SHELL = '셸 전체를 허용하는 것과 같다. pitter terminal을 쓴다'
+const SELF = "It could press the user's approval screen"
+const PASSWORDS = 'Passwords are visible'
+const SETTINGS = 'It could change app permissions'
+const SHELL = 'It is the same as allowing the whole shell. Use pitter terminal'
 
 const MAC: Rule[] = [
   { why: SELF, ids: ['dev.pitter.*', 'dev.krill.*', 'com.stablyai.orca.*'] },
   {
     why: PASSWORDS,
-    // 앞의 여덟 묶음은 orca가 막는 목록과 같다.
+    // The first eight groups match the list orca blocks.
     ids: [
       'com.1password.*',
       'com.agilebits.*',
@@ -32,7 +32,7 @@ const MAC: Rule[] = [
     why: SETTINGS,
     ids: [
       'com.apple.systempreferences',
-      // 권한과 암호를 묻는 시스템 창.
+      // System windows that ask for permission or a password.
       'com.apple.securityagent',
       'com.apple.usernotificationcenter',
       'com.apple.accessibility.universalaccessauthwarn',
@@ -94,13 +94,13 @@ const WINDOWS: Rule[] = [
       'hyper',
     ],
   },
-  { why: '앱을 서로 구분할 수 없다', ids: ['applicationframehost'] },
+  { why: 'Its apps cannot be told apart', ids: ['applicationframehost'] },
 ]
 
 const matches = (rule: string, id: string) =>
   rule.endsWith('.*') ? id === rule.slice(0, -2) || id.startsWith(rule.slice(0, -1)) : id === rule
 
-/** 항상 막는 앱이면 이유. */
+/** If the app is always blocked, the reason. */
 export function blockedApp(id: string, platform: string): string | undefined {
   const key = id.toLowerCase()
   return (platform === 'win32' ? WINDOWS : MAC).find((r) => r.ids.some((x) => matches(x, key)))?.why
@@ -130,10 +130,10 @@ const BROWSERS = [
   'arc',
   'zen',
 ]
-/** 허용하면 열린 모든 탭에 통하는 앱. 카드에 그 사실을 적는다. */
+/** Apps where one permission covers every open tab. The card says so. */
 export const isBrowser = (id: string): boolean => BROWSERS.some((b) => matches(b, id.toLowerCase()))
 
-/** 꺼진 앱을 가리키는 값이면 켜진 뒤에 가질 ID. 이름으로는 어느 앱인지 정할 수 없다. */
+/** If the value points to an app that is not running, the ID it will have once running. A name does not settle which app it is. */
 export function appToLaunch(app: string, platform: string): ComputerAppRef | undefined {
   const id =
     platform === 'win32'

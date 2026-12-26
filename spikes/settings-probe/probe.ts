@@ -1,4 +1,4 @@
-// 설정 묶음 시험: orca accounts.list 응답 모양을 본다(버리는 시험). 이메일·이름·경로는 가린다.
+// Settings bundle test: looks at the shape of orca's accounts.list response (throwaway test). Emails, names and paths are masked.
 import { loadDevHost, prepareDevHome } from '../../packages/orca-client/conformance/dev-hosts.js'
 import { raw } from '../../packages/orca-client/conformance/raw.js'
 

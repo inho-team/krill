@@ -1,7 +1,7 @@
 /**
- * vitest를 돌릴 수 없는 PC(서명 안 된 실행 파일을 막는 Windows)에서 쓰는 확인. 결과는 관문마다 JSON 한 줄이다.
- *   windows-check.mjs [관문,관문…]
- * 같은 폴더에 driver.mjs와 bin/(호스트, conpty/)이 있어야 한다. 묶음은 scripts/pack-check.mjs가 만든다.
+ * Checks for PCs that cannot run vitest (Windows that blocks unsigned executables). The result is one line of JSON per gate.
+ *   windows-check.mjs [gate,gate…]
+ * The same folder must contain driver.mjs and bin/ (host, conpty/). scripts/pack-check.mjs makes the bundle.
  */
 import { copyFileSync, mkdirSync, readFileSync, writeSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -34,7 +34,7 @@ const start = (dir: string, root = here) => spawnDriver(dir, filesIn(root))
 
 const until = (check: () => Promise<boolean>, ms?: number) =>
   waitFor(async () => {
-    if (!(await check())) throw new Error('아직')
+    if (!(await check())) throw new Error('not yet')
   }, ms).then(
     () => true,
     () => false,
@@ -46,7 +46,7 @@ async function works(d: Driver, id: string): Promise<boolean> {
 }
 const consecutive = (list: number[]) => list.every((n, i) => n === list[0]! + i)
 
-/** 데몬을 죽인 동안 명령을 돌리고 다시 붙는다. */
+/** Runs commands while the daemon is killed, then reattaches. */
 async function away(dir: string, command: string, then = '') {
   const a = await start(dir)
   const s = await a.create({ cwd: dir })
@@ -142,7 +142,7 @@ const closeLeak: Gate = async (dir) => {
   const cmd = { file: join(process.env.SystemRoot ?? 'C:\\Windows', 'System32\\cmd.exe'), args: ['/d'] }
   const pids: number[] = []
   for (let i = 0; i < 100; i++) {
-    // PowerShell은 시작이 느려 다섯 번에 한 번만 쓴다.
+    // PowerShell is slow to start, so use it only once in five.
     const s = await d.create({ cwd: dir, ...(win && i % 5 ? { shell: cmd } : {}) })
     pids.push(s.pid)
     await d.close(s.id)
@@ -155,7 +155,7 @@ const closeLeak: Gate = async (dir) => {
 const paths: Gate = async (dir) => {
   const root = join(dir, '한글 폴더')
   const files = filesIn(root)
-  // cpSync는 Windows에서 한글 경로를 받으면 Node를 죽인다(24.11.0에서 확인).
+  // On Windows, cpSync crashes Node when given a Korean path (seen on 24.11.0).
   mkdirSync(join(root, 'bin/conpty'), { recursive: true })
   const conpty = win ? ['bin/conpty/conpty.dll', 'bin/conpty/OpenConsole.exe'] : []
   for (const name of ['driver.mjs', join('bin', basename(files.binary)), ...conpty])
@@ -170,7 +170,7 @@ const paths: Gate = async (dir) => {
   return { pass: input, detail: { input } }
 }
 
-/** 기준 없이 값만 남긴다. 프로필을 읽는 기본 셸이다. */
+/** Records only the values, with no threshold. This is the default shell, which loads the profile. */
 const profile: Gate = async (dir) => {
   const d = await start(dir)
   const times: number[] = []
@@ -198,11 +198,11 @@ const gates: Record<string, Gate> = {
   'close-leak': closeLeak,
 }
 
-// Windows 파이프에서는 console.log 뒤 바로 끝내면 출력이 사라져 동기로 쓴다.
+// On Windows pipes, exiting right after console.log loses the output, so write synchronously.
 const report = (line: object) => writeSync(1, `${JSON.stringify(line)}\n`)
-/** 결과에 사용자 이름이 든 경로를 남기지 않는다. */
+/** Keeps paths containing the user name out of the results. */
 const hidePaths = (text: string) =>
-  text.replace(/[A-Za-z]:\\[^>\n"']*|\/(Users|home|private|var|tmp)\/[^\s>"']*/g, '<경로>')
+  text.replace(/[A-Za-z]:\\[^>\n"']*|\/(Users|home|private|var|tmp)\/[^\s>"']*/g, '<path>')
 
 let failed = false
 for (const name of process.argv[2]?.split(',') ?? Object.keys(gates)) {

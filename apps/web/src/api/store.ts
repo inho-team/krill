@@ -1,5 +1,5 @@
 import { trackPromptIdle, type TimedAgent } from './prompt-cache.js'
-import type { PitterSettings } from '@pitter/protocol'
+import { daemonFailureIn, type DaemonFailure, type PitterSettings } from '@pitter/protocol'
 import { transferPane, type TabDrop } from '../terminal/pane-transfer.js'
 import { TerminalDelivery } from '../terminal/terminal-delivery.js'
 import { sameTerminal, type TerminalCommand } from '../terminal/terminal-history.js'
@@ -82,10 +82,12 @@ import {
 import { assistantLook, syncAssistantTabs } from './assistant-tab.js'
 import { sessionLayout } from './session-layout.js'
 import { savedGroups } from './saved-groups.js'
+import { createRooms } from './room-tools.js'
 import { createGroups, newGroupId } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
+import { serverText } from '../i18n/index.js'
 import { createRemoteFileTools } from './remote-files.js'
 import { createConnectionTools, NO_SSH, type SshState } from './connection-tools.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
@@ -254,6 +256,8 @@ export type ViewTab = { id: string; kind: 'view'; view: ViewName; title: string;
 export type FilesTab = { id: string; kind: 'files'; connectionId: string; title: string }
 /** 저장한 서버의 글 파일을 고치는 탭. */
 export type RemoteFileTab = { id: string; kind: 'remote-file'; connectionId: string; path: string; title: string }
+/** A tab showing a channel or a direct message (`dm:<member id>`). Shows only the thread when set. */
+export type RoomTab = { id: string; kind: 'room'; roomId: string; title: string; thread?: string }
 export type Tab = (
   | TerminalTab
   | AgentTab
@@ -267,8 +271,11 @@ export type Tab = (
   | ViewTab
   | FilesTab
   | RemoteFileTab
+  | RoomTab
 ) &
   TabMark
+/** Any tab but a channel. App renders channel tabs itself. */
+export type PaneTab = Exclude<Tab, RoomTab>
 const sceneTabId = (name: string) => `scene-${name}`
 const sceneTab = (s: Scene): SceneTab => ({
   id: sceneTabId(s.name),
@@ -298,7 +305,23 @@ export type AgentOptions = {
 }
 /** error는 실패, warn은 곧 막힐 일, info는 알려 주기만 하는 말이다. */
 export type NoticeTone = 'info' | 'warn' | 'error'
-export type Notice = { id: string; message: string; orcaMethod?: string; tone?: NoticeTone }
+export type Notice = {
+  id: string
+  message: string
+  orcaMethod?: string
+  daemonFailure?: DaemonFailure
+  tone?: NoticeTone
+}
+/** What a notice shows from an error the server sent. */
+const noticeOf = (e: Pick<ApiError, 'message' | 'orcaMethod' | 'daemonFailure'>): Notice => {
+  const daemonFailure = daemonFailureIn(e)
+  return {
+    id: newId('n'),
+    message: serverText(e.message),
+    ...(e.orcaMethod ? { orcaMethod: e.orcaMethod } : {}),
+    ...(daemonFailure ? { daemonFailure } : {}),
+  }
+}
 export type WorktreeRef = { hostId: string; worktreeId: string }
 /** 터미널 화면(xterm)이 받는 쪽. */
 export type PaneSink = {
@@ -644,12 +667,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   const notify = (e: unknown, tone: NoticeTone = 'error') => {
     const n: Notice =
       e instanceof ApiFailure
-        ? {
-            id: newId('n'),
-            message: e.error.message,
-            ...(e.error.orcaMethod ? { orcaMethod: e.error.orcaMethod } : {}),
-          }
-        : { id: newId('n'), message: e instanceof Error ? e.message : String(e) }
+        ? noticeOf(e.error)
+        : { id: newId('n'), message: serverText(e instanceof Error ? e.message : String(e)) }
     set({ notices: [...state.notices, { ...n, tone }] })
   }
 
@@ -725,6 +744,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     const { teams, members, assistant, assistantBot = DEFAULT_ASSISTANT, assistantPast = [] } = snap
     const tabs = syncAssistantTabs(state.tabs, { assistant, assistantBot, agents: state.agents })
     set({ teams, members, assistant, assistantBot, assistantPast, tabs })
+    api.syncRooms()
   }
   const onMessage = (m: ServerMessage) => {
     switch (m.type) {
@@ -867,7 +887,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         break
       case 'error':
         if (m.reqId) {
-          pendingOpens.get(m.reqId)?.reject(new Error(m.message))
+          pendingOpens.get(m.reqId)?.reject(new ApiFailure(m as ApiError))
           pendingOpens.delete(m.reqId)
           const asked = pendingAgent.get(m.reqId)
           pendingAgent.delete(m.reqId)
@@ -877,12 +897,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             break
           }
         }
-        set({
-          notices: [
-            ...state.notices,
-            { id: newId('n'), message: m.message, ...(m.orcaMethod ? { orcaMethod: m.orcaMethod } : {}) },
-          ],
-        })
+        set({ notices: [...state.notices, noticeOf(m)] })
         break
       default:
         break
@@ -1003,6 +1018,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     openFile: (t) => void api.openFile(t, t.path, t.diff, t.at?.line),
     openBrowser: (url) => api.openBrowser(url),
     leaveTab: (id) => api.leaveTab(id),
+    hasRoom: (id) => api.hasRoom(id),
   })
 
   const api = {
@@ -1019,7 +1035,11 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       terminalListeners.add(l)
       return () => terminalListeners.delete(l)
     },
+    /** Tabs left open last time have not all come back yet. */
+    restoring: () => layout?.restoring() ?? false,
     start: () => {
+      // Channel tabs come back at once, without waiting for a device.
+      if (layout?.restoring()) set({ hosts: state.hosts })
       const off = client.onMessage(onMessage)
       void client
         .listHosts()
@@ -1550,6 +1570,16 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       openTab({ id: newId('rfile'), kind: 'remote-file', connectionId, path, title: path.split('/').at(-1)! })
     },
     ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: newGroupId }),
+    ...createRooms({
+      get: () => state,
+      set,
+      newId: () => newId('room'),
+      activate: (id) => api.activate(id),
+      openTab,
+      recentTabs: tabTools.recentTabs,
+      splitTab: (tab, edge, target) => api.splitTab(tab, edge, target),
+      joinTab: (tab, group) => api.joinTab(tab, group),
+    }),
     keepFile,
     ...createDrafts({
       client,
@@ -1572,7 +1602,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
       const browser = browserTabId(page.id)
       if (options && source && state.activeTabId !== source.id) return
-      if (options?.split && source && ['terminal', 'file', 'agent'].includes(source.kind))
+      if (options?.split && source && ['terminal', 'file', 'agent', 'room'].includes(source.kind))
         return api.openBeside(browser, source.id, options.background)
       if (!options?.background || !source) set({ activeTabId: browser })
     },

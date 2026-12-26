@@ -1,6 +1,6 @@
 import { isInlineImage } from '@pitter/protocol'
 
-// 파일 이름이 같아도 서로 다른 첨부다. 첨부 배열 안의 위치와 글 안의 범위를 따로 추적한다.
+// Attachments with the same file name are still different. The position in the attachment array and the range in the text are tracked separately.
 export type ImageMark = { start: number; end: number; file: number }
 export type Prompt = { text: string; marks: ImageMark[] }
 
@@ -9,7 +9,7 @@ export function imageNumbers(files: File[]) {
   return files.map((file) => (isInlineImage(file.name) ? ++number : 0))
 }
 
-// 직접 입력한 [Image #1]과 첨부로 생긴 참조를 구분한다. 변경된 범위 밖의 참조만 유지한다.
+// Tells a hand-typed [Image #1] from a reference created by an attachment. Only references outside the changed range are kept.
 export function editPrompt(old: Prompt, text: string, caret?: number): Prompt {
   if (old.text === text) return old
   if (!old.marks.length) return { text, marks: [] }
@@ -34,7 +34,7 @@ export function editPrompt(old: Prompt, text: string, caret?: number): Prompt {
 }
 
 type Label = (n: number) => string
-// 입력칸의 줄바꿈과 선택 범위를 유지하면서 그림 아이콘이 들어갈 자리를 확보한다.
+// Makes room for the image icon while keeping the input's line wrapping and selection.
 const token = (label: string) => '[\u00a0\u00a0' + label.replaceAll(' ', '\u00a0') + '\u00a0\u00a0]'
 
 export function insertImages(old: Prompt, start: number, end: number, numbers: number[], first: number, label: Label) {

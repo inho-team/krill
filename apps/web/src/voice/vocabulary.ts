@@ -15,7 +15,7 @@ export function vocabulary(id: string): Vocabulary {
     )
       return data
   } catch {
-    /* 저장소 접근이 거부되어도 기기의 받아쓰기는 계속 사용할 수 있다. */
+    /* The device's dictation keeps working even if storage access is denied. */
   }
   return { terms: [], language: 'auto', removeFillers: false }
 }
@@ -25,6 +25,6 @@ export function saveVocabulary(id: string, previous: Vocabulary, next: Vocabular
   return true
 }
 export function createSpellingPass(data: Vocabulary, host: ProjectTerms | undefined) {
-  // 기기 사전을 읽지 못하면 프로젝트 표기를 덮어쓰지 않는다.
+  // If the device's dictionary cannot be read, project spellings are not overwritten.
   return spellingPass(host ? data.terms : [], host ?? [], data.language, data.removeFillers)
 }

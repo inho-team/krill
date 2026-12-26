@@ -4,7 +4,7 @@ import { call, callRaw, OrcaRpcError } from './connect.js'
 import type { B0Host } from './hosts.js'
 import { orca } from './orca-runtime.js'
 
-/** 구조화 세션을 쓰는 client가 밝혀야 하는 capability(orca CLI의 AGENT_READ_CLIENT_CAPABILITIES와 같은 묶음 중 세션 쪽). */
+/** Capabilities a client using structured sessions must declare (the session part of the same set as the orca CLI's AGENT_READ_CLIENT_CAPABILITIES). */
 export const CHAT_CLIENT_CAPABILITIES = [
   'agent-session.structured.v1',
   'agent-session.structured.claude.v1',
@@ -13,7 +13,7 @@ export const CHAT_CLIENT_CAPABILITIES = [
 
 const CreateShape = z.object({}).passthrough()
 
-/** 세션을 만들고 첫 메시지를 함께 보낸다. 세션 ID를 돌려준다. */
+/** Creates a session and sends the first message with it. Returns the session ID. */
 export async function createChat(
   host: B0Host,
   worktree: string,
@@ -50,7 +50,7 @@ function strings(value: unknown, out: string[] = []): string[] {
   return out
 }
 
-/** role이 'user'가 아닌 메시지(assistant 등) 아래의 글만 모은다. */
+/** Collects only the text under messages whose role is not 'user' (assistant and so on). */
 function assistantStrings(value: unknown, out: string[] = []): string[] {
   if (Array.isArray(value)) for (const v of value) assistantStrings(v, out)
   else if (value && typeof value === 'object') {
@@ -77,7 +77,7 @@ function shape(value: unknown, depth = 0): unknown {
 
 export type ChatStreamCallbacks = Parameters<typeof orca.subscribeRemoteRuntimeTransport>[4]
 
-/** 구독 콜백과 대화 상태. 소켓이 닫히거나 오류가 나면 기다리던 것을 원인을 담아 실패시킨다. */
+/** Subscription callbacks and conversation state. If the socket closes or an error occurs, whatever was waiting fails with the cause included. */
 export function createChatStreamState(closeSubscription: () => void): {
   callbacks: ChatStreamCallbacks
   stream: ChatStream
@@ -95,7 +95,7 @@ export function createChatStreamState(closeSubscription: () => void): {
   firstEvent.catch(() => undefined)
   const end = (message: string) => {
     if (ended) return
-    ended = new Error(`agentSession.subscribe 끝남: ${message}`)
+    ended = new Error(`agentSession.subscribe ended: ${message}`)
     rejectFirst(ended)
     for (const w of [...waiters]) w.check()
     for (const w of [...waiters]) w.fail(ended)
@@ -112,7 +112,7 @@ export function createChatStreamState(closeSubscription: () => void): {
       for (const w of [...waiters]) w.check()
     },
     onError: (error) => end(`${error.code}: ${error.message}`),
-    onClose: (code, reason) => end(`소켓 닫힘 code=${code ?? '?'} reason=${reason ?? ''}`)
+    onClose: (code, reason) => end(`socket closed code=${code ?? '?'} reason=${reason ?? ''}`)
   }
   const stream: ChatStream = {
     firstEvent,
@@ -129,10 +129,10 @@ export function createChatStreamState(closeSubscription: () => void): {
           fail: (error: Error) => {
             waiters.delete(waiter)
             clearTimeout(timer)
-            reject(new Error(`'${needle}'가 assistant 답에 없다(이벤트 ${events.length}개): ${error.message}`))
+            reject(new Error(`'${needle}' is not in the assistant answer (${events.length} events): ${error.message}`))
           }
         }
-        const timer = setTimeout(() => waiter.fail(new Error(`${ms}ms 시간 초과`)), ms)
+        const timer = setTimeout(() => waiter.fail(new Error(`timed out after ${ms}ms`)), ms)
         waiters.add(waiter)
         waiter.check()
         if (waiters.has(waiter) && ended) waiter.fail(ended)

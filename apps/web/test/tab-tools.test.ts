@@ -21,7 +21,7 @@ async function setup(...ids: string[]) {
   store.start()
   await flush()
   const opens = () => fake.sent.filter((m) => m.type === 'terminal.open')
-  /** 새 터미널 요청에 답한다. */
+  /** Answers a new terminal request. */
   const answer = async (terminalId: string) => {
     await flush()
     const reqId = opens().at(-1)!.reqId
@@ -37,7 +37,7 @@ async function setup(...ids: string[]) {
 }
 const pane = (terminalId: string): Pane => ({ hostId: 'h1', terminalId, title: '', worktreeId: 'wt' })
 
-test('닫은 탭은 있던 자리로 돌아오고, 살아 있는 터미널에 다시 붙는다', async () => {
+test('a closed tab returns to its place and reattaches to the live terminal', async () => {
   const { store, open, panes, opens } = await setup('a', 'b', 'c')
   const [first] = [open('a'), open('b'), open('c')]
   store.closeTab(first)
@@ -49,7 +49,7 @@ test('닫은 탭은 있던 자리로 돌아오고, 살아 있는 터미널에 �
   expect(await store.reopenTab()).toBe(false)
 })
 
-test('끝낸 터미널은 마지막 폴더에서 새로 열고, 목록에 아직 남아 있어도 다시 붙지 않는다', async () => {
+test('an ended terminal reopens in its last folder and is not reattached even if it is still listed', async () => {
   const { store, open, panes, opens, answer } = await setup('a')
   open('a')
   store.setCwd(pane('a'), '/p/krill/packages')
@@ -61,7 +61,7 @@ test('끝낸 터미널은 마지막 폴더에서 새로 열고, 목록에 아직
   expect(panes()).toEqual(['new'])
 })
 
-test('나눈 탭은 배치까지 되살리고, 그 사이 다른 탭에 연 칸은 뺀다', async () => {
+test('restores a split tab with its layout, leaving out panes since opened in another tab', async () => {
   const { store, open, panes, answer } = await setup('a', 'b')
   const id = open('a')
   const split = store.splitPane(id, 'down')
@@ -78,7 +78,7 @@ test('나눈 탭은 배치까지 되살리고, 그 사이 다른 탭에 연 칸�
   expect((store.get().tabs.find((t) => t.id === id) as TerminalTab).sizes).toEqual([1])
 })
 
-test('없어진 워크트리의 탭은 건너뛰고 그 전에 닫은 것을 되살린다', async () => {
+test('skips tabs of missing worktrees and restores the one closed before them', async () => {
   const { store, open, panes } = await setup('a', 'b')
   store.closeTab(open('a'))
   store.attachTerminal('h1', 'gone', 'gone', 'wt-gone')
@@ -87,7 +87,7 @@ test('없어진 워크트리의 탭은 건너뛰고 그 전에 닫은 것을 되
   expect(panes()).toEqual(['a'])
 })
 
-test('나눈 칸은 보던 칸의 현재 폴더에서 연다', async () => {
+test('a split pane opens in the current folder of the pane being viewed', async () => {
   const { store, open, opens, answer } = await setup('a')
   const id = open('a')
   store.setCwd(pane('a'), '/p/krill/apps')
@@ -97,14 +97,14 @@ test('나눈 칸은 보던 칸의 현재 폴더에서 연다', async () => {
   expect(opens()).toMatchObject([{ cwd: '/p/krill/apps' }])
 })
 
-test('최근에 본 순서는 지금 탭부터 준다', async () => {
+test('lists recently viewed tabs starting with the current one', async () => {
   const { store, open } = await setup('a', 'b', 'c')
   const [a, b, c] = [open('a'), open('b'), open('c')]
   store.activate(a)
   expect(store.recentTabs().map((t) => t.id)).toEqual([a, c, b])
 })
 
-test('보지 않는 탭에서 울린 벨만 표시하고, 보면 지운다', async () => {
+test('marks only bells from tabs not being viewed, and clears the mark on viewing', async () => {
   const { store, open } = await setup('a', 'b')
   const [a, b] = [open('a'), open('b')]
   store.ring(pane('a'))
@@ -114,7 +114,7 @@ test('보지 않는 탭에서 울린 벨만 표시하고, 보면 지운다', asy
   store.activate(b)
 })
 
-test('도는 프로그램이 있으면 묻고, 쉬는 셸은 바로 끝낸다', async () => {
+test('asks when a program is running and ends an idle shell at once', async () => {
   const { fake, store, open, panes } = await setup('a', 'b')
   open('a')
   open('b')
@@ -124,7 +124,7 @@ test('도는 프로그램이 있으면 묻고, 쉬는 셸은 바로 끝낸다', 
   expect(store.get().ending).toMatchObject({ program: 'node', pane: { terminalId: 'a' } })
   store.answerEnding(false)
   expect([closes(), panes()]).toEqual([0, ['a', 'b']])
-  // 알아내지 못한 것은 없는 것이 아니다.
+  // Unknown does not mean none.
   fake.running = { state: 'unknown' }
   await store.endTerminal(pane('a'))
   store.answerEnding(true)
@@ -135,7 +135,7 @@ test('도는 프로그램이 있으면 묻고, 쉬는 셸은 바로 끝낸다', 
   expect(closes()).toBe(2)
 })
 
-test('셸이 알린 폴더를 읽는다', () => {
+test('reads the folder reported by the shell', () => {
   expect(cwdFromUri('file://mac.local/p/%ED%95%9C%EA%B8%80%20a')).toBe('/p/한글 a')
   expect(cwdFromUri('file:///C:/p/krill')).toBe('C:\\p\\krill')
   expect(cwdFromUri('https://example.com/p')).toBeUndefined()

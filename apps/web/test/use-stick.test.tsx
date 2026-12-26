@@ -6,7 +6,7 @@ import { useStick, type Stick } from '../src/agent/use-stick.js'
 let grow: () => void
 let stick: Stick
 let height: number
-/** 첫 줄과 둘째 줄의 문서 안 자리. */
+/** Positions of the first and second rows in the document. */
 let lines: [number, number][]
 
 beforeEach(() => {
@@ -70,7 +70,7 @@ function open() {
   return { el, scroll, scrollTo }
 }
 
-test('바닥에 있으면 내용이 늘어도 바닥에 머문다', () => {
+test('stays at the bottom when content grows while at the bottom', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
   height = 1300
@@ -78,7 +78,7 @@ test('바닥에 있으면 내용이 늘어도 바닥에 머문다', () => {
   expect(el.scrollTop).toBe(900)
 })
 
-test('내용이 먼저 늘고 scroll 이벤트가 늦게 와도 바닥을 놓치지 않는다', () => {
+test('does not lose the bottom when content grows first and the scroll event arrives late', () => {
   const { el, scroll, scrollTo } = open()
   scrollTo(600)
   height = 1300
@@ -87,7 +87,7 @@ test('내용이 먼저 늘고 scroll 이벤트가 늦게 와도 바닥을 놓치
   expect(el.scrollTop).toBe(900)
 })
 
-test('위를 읽는 중이면 그대로 두고, 바닥으로 돌아오면 다시 머문다', () => {
+test('leaves the position alone while reading above, and sticks again after returning to the bottom', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
   scrollTo(500)
@@ -100,7 +100,7 @@ test('위를 읽는 중이면 그대로 두고, 바닥으로 돌아오면 다시
   expect(el.scrollTop).toBe(1100)
 })
 
-/** 둘째 줄 위의 내용이 delta만큼 늘었다. */
+/** Content above the second row grew by delta. */
 const push = (delta: number) => {
   height += delta
   lines = [
@@ -109,7 +109,7 @@ const push = (delta: number) => {
   ]
 }
 
-test('위쪽 내용이 늘면 읽던 줄을 제자리에 둔다', () => {
+test('keeps the row being read in place when content above grows', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
   scrollTo(400)
@@ -120,28 +120,28 @@ test('위쪽 내용이 늘면 읽던 줄을 제자리에 둔다', () => {
   expect(el.scrollTop).toBe(600)
 })
 
-test('위가 잘린 첫 줄이 늘면 그 아래에서 읽던 줄을 제자리에 둔다', () => {
+test('keeps the row being read in place when a first row cut off at the top grows', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
-  scrollTo(250) // 첫 줄은 위가 잘려 있고, 둘째 줄은 처음부터 보인다.
+  scrollTo(250) // The first row is cut off at the top, and the second is visible from its start.
   push(200)
   grow()
   expect(el.scrollTop).toBe(450)
 })
 
-test('스크롤하는 도중에 위쪽이 늘어도 늘어난 만큼만 옮긴다', () => {
+test('moves only by the growth when content above grows during a scroll', () => {
   const { el, scroll, scrollTo } = open()
   scrollTo(600)
   scrollTo(500)
   push(200)
-  el.scrollTop = 450 // 사용자가 50 올린 것과 겹쳤다.
+  el.scrollTop = 450 // It overlapped with the user scrolling up by 50.
   scroll()
   expect(el.scrollTop).toBe(650)
   grow()
   expect(el.scrollTop).toBe(650)
 })
 
-test('읽던 줄보다 아래가 늘면 움직이지 않는다', () => {
+test('does not move when content below the row being read grows', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
   scrollTo(400)
@@ -154,7 +154,7 @@ test('읽던 줄보다 아래가 늘면 움직이지 않는다', () => {
   expect(el.scrollTop).toBe(400)
 })
 
-test('글을 보내면 다시 바닥에 머문다', () => {
+test('sticks to the bottom again after sending a message', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
   scrollTo(100)
@@ -164,7 +164,7 @@ test('글을 보내면 다시 바닥에 머문다', () => {
   expect(el.scrollTop).toBe(800)
 })
 
-test('바닥에서 48px까지는 이동 버튼을 숨기고 49px에서 표시한다', () => {
+test('hides the jump button within 48px of the bottom and shows it at 49px', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
   scrollTo(552)
@@ -182,7 +182,7 @@ test('바닥에서 48px까지는 이동 버튼을 숨기고 49px에서 표시한
   expect(el.scrollTop).toBe(900)
 })
 
-test('5px 올려 읽으면 새 글이 와도 움직이지 않고 4px까지 내려오면 다시 따라간다', () => {
+test('stays put on new messages after scrolling up 5px, and follows again within 4px', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
   scrollTo(595)
@@ -199,7 +199,7 @@ test('5px 올려 읽으면 새 글이 와도 움직이지 않고 4px까지 내�
   expect(el.scrollTop).toBe(800)
 })
 
-test('편집창이 열리면서 브라우저가 스크롤을 먼저 줄여도 바닥에 머문다', () => {
+test('stays at the bottom even when the browser reduces the scroll first as the editor opens', () => {
   const { el, scrollTo } = open()
   scrollTo(600)
   Object.defineProperty(el, 'clientHeight', { get: () => 450 })

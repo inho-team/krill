@@ -2,7 +2,7 @@ import { TAB_COLORS } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import './tab-row.css'
 
-/** 탭 메뉴 아래의 색 줄. */
+/** The color row below the tab menu. */
 export function TabColors({ value, onPick }: { value: string | undefined; onPick(color: string | undefined): void }) {
   const { t } = useI18n()
   const swatch = (name: 'none' | (typeof TAB_COLORS)[number][0], color?: string) => (

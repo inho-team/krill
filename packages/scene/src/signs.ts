@@ -1,10 +1,10 @@
-// 간판: 지도에 이름이 있는 가게는 가장 가까운 벽에, 나머지는 지어낸 업종 이름으로 채운다.
+// Signs: shops named on the map go on the nearest wall, and the rest are filled with invented business names.
 import * as THREE from 'three'
 import type { House, Wall } from './buildings.js'
 import type { Glow, P2 } from './types.js'
 import { rng, type World } from './world.js'
 
-/** plate가 없으면 벽에 바로 쓴 글자다. paint면 빛나지 않는다. */
+/** Without plate, the letters are written directly on the wall. With paint, they do not glow. */
 type Sign = {
   x: number
   z: number
@@ -120,7 +120,7 @@ function planSigns(world: World, walls: Wall[], glows: Glow[]) {
   return { jobs, real }
 }
 
-/** 큰 건물의 이름은 꼭대기에, 아파트 동 번호는 옆벽에 쓴다. */
+/** Writes the name of a large building at the top, and apartment building numbers on the side wall. */
 function nameSigns(world: World, walls: Wall[]): Sign[] {
   const jobs: Sign[] = []
   for (const b of world.data.buildings) {
@@ -146,14 +146,14 @@ function nameSigns(world: World, walls: Wall[]): Sign[] {
   return jobs
 }
 
-/** glow는 간판의 밝기다. 1이 기본이다. */
+/** glow is the brightness of the signs. 1 is the default. */
 export function makeSigns(world: World, walls: Wall[], glows: Glow[], glow: number) {
   const { jobs, real } = planSigns(world, walls, glows)
   return { group: drawSigns(jobs, glow), real, total: jobs.length }
 }
 
 function drawSigns(jobs: Sign[], glow: number): THREE.Group {
-  // 글자를 여러 장의 큰 그림에 모아 그린다.
+  // Collect the letters into several large images and draw them.
   const [W, H, RH] = [2048, 4096, 80]
   const pages: { canvas: HTMLCanvasElement; light: number[]; paint: number[] }[] = []
   let ctx!: CanvasRenderingContext2D

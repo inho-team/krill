@@ -40,29 +40,29 @@ const ZOOMS = BROWSER_ZOOMS
 
 export type BrowserOptions = {
   store: { getSetting<T>(key: string, fallback: T): T; setSetting(key: string, value: unknown): void }
-  /** 설정 화면의 '메모리 절약'. 없으면 내리지 않는다. */
+  /** 'Memory saver' on the settings screen. Without it, nothing is unloaded. */
   memoryPolicy?: () => { browserGuestWorktreeRetentionBudget: boolean; browserMemorySaverHours: number }
   host?: BrowserHost
   pitterPorts: () => number[]
-  /** 워크트리의 파일을 읽는다. 없으면 미리보기를 열지 않는다. */
+  /** Reads worktree files. Without it, previews do not open. */
   readDoc?: DocRead
-  /** 다른 기기의 localhost를 여는 길. remote가 거짓인 기기는 이 컴퓨터이거나 모르는 곳이다. */
+  /** The way to open localhost on other devices. A device whose remote is false is this computer or an unknown place. */
   routes?: Pick<BrowserRoutes, 'remote' | 'at'>
 }
 
-/** 프로필, 사이트마다 기억하는 것, 받은 파일, 주소 규칙. 페이지를 띄우는 쪽에 그대로 넘기는 일도 여기 둔다. */
+/** Profiles, what is remembered per site, downloaded files, and address rules. Passing work straight to the side showing pages is here too. */
 export abstract class BrowserSettings extends EventEmitter {
-  /** 호스트마다 고른 확대 비율. 기본값과 같은 것은 두지 않는다. */
+  /** Zoom chosen per host. Values equal to the default are not kept. */
   protected readonly zooms: Map<string, number>
 
-  /** 호스트마다 고른 색 구성과 너비 맞춤. */
+  /** Color scheme and width fitting chosen per host. */
   protected readonly looks: Map<string, Omit<SiteDisplay, 'zoom'>>
 
-  /** 출처마다 사용자가 한 답. */
+  /** Answers the user gave per origin. */
   protected readonly permissions: Map<string, Record<string, boolean>>
 
   protected downloads: BrowserDownload[] = []
-  /** 목록에서 지운 받은 파일. */
+  /** Downloaded files removed from the list. */
   private readonly cleared = new Set<string>()
 
   constructor(protected readonly opts: BrowserOptions) {
@@ -77,11 +77,11 @@ export abstract class BrowserSettings extends EventEmitter {
     )
   }
 
-  /** 화면에 다시 알린다. */
+  /** Tells the screens again. */
   abstract refresh(): void
-  /** 바뀐 보기를 열린 탭에 적용한다. host가 없으면 모든 탭이다. */
+  /** Applies a changed view to open tabs. Without host, to all tabs. */
   protected abstract show(host?: string): void
-  /** 내 탭. 없으면 undefined. */
+  /** My tab. undefined if none. */
   abstract myPage(pageId: string): BrowserPage | undefined
 
   get search(): BrowserSearch {
@@ -117,9 +117,9 @@ export abstract class BrowserSettings extends EventEmitter {
 
   createProfile(name: string, owner?: string): BrowserProfile {
     const all = this.profiles
-    // 자리마다 저절로 생기는 것은 세지 않는다. 막으면 새 자리에서 탭을 열 수 없다.
+    // Ones created automatically per place are not counted. If blocked, no tab could open in a new place.
     if (!owner && all.filter((p) => !p.owner).length >= MAX_PROFILES)
-      throw new BrowserError('limit_reached', `프로필은 ${MAX_PROFILES}개까지 만들 수 있다.`)
+      throw new BrowserError('limit_reached', `You can create up to ${MAX_PROFILES} profiles.`)
     const made = { id: randomBytes(6).toString('hex'), name, ...(owner ? { owner } : {}) }
     this.profiles = [...all, made]
     this.refresh()
@@ -132,22 +132,22 @@ export abstract class BrowserSettings extends EventEmitter {
     this.refresh()
   }
 
-  /** 새로 여는 주소의 localhost를 열 기기. 이 컴퓨터면 비운다. */
+  /** The device on which localhost opens for a newly opened address. Empty for this computer. */
   protected viaOf(url: string, host: string | undefined): { via?: string } {
     const there = host && isLoopbackHost(URL.parse(url)?.hostname ?? '') && this.opts.routes?.remote(host)
     return there ? { via: host } : {}
   }
 
   protected knownProfile(id: string): void {
-    if (!this.profiles.some((p) => p.id === id)) throw new BrowserError('bad_request', `없는 프로필이다: ${id}`)
+    if (!this.profiles.some((p) => p.id === id)) throw new BrowserError('bad_request', `No such profile: ${id}`)
   }
 
-  /** 페이지에 적을 프로필. 기본이거나 없어진 것이면 비운다. */
+  /** The profile to record on a page. Empty if it is the default or no longer exists. */
   protected inProfile(id: string | undefined): { profile?: string } {
     return id && this.profiles.some((p) => p.id === id) ? { profile: id } : {}
   }
 
-  /** 새 탭의 프로필: 프로젝트에 고른 것, 자리마다 따로 두는 것, 새 탭에 고른 것 순서다. */
+  /** The profile of a new tab, in order: chosen for the project, separate per place, chosen for new tabs. */
   protected profileFor(at: BrowserPlace): string {
     const { projects, scope, profile } = this.prefs
     const picked = at.project && projects[at.project.id]
@@ -170,14 +170,14 @@ export abstract class BrowserSettings extends EventEmitter {
     this.opts.store.setSetting(PREFS_KEY, next)
     if (next.identity !== old.identity) this.host().identify()
     if (next.zoom !== old.zoom) {
-      // 기본값과 같아진 사이트는 이제 기본값을 따른다.
+      // Sites that became equal to the default now follow the default.
       for (const [host, z] of this.zooms) if (z === next.zoom) this.zooms.delete(host)
       this.opts.store.setSetting(ZOOM_KEY, Object.fromEntries(this.zooms))
     }
     this.show()
   }
 
-  /** 사이트마다 답한 권한. */
+  /** Permissions answered per site. */
   sitePermissions(): BrowserSitePermissions[] {
     return [...this.permissions].map(([origin, answers]) => ({ origin, answers: { ...answers } }))
   }
@@ -185,7 +185,7 @@ export abstract class BrowserSettings extends EventEmitter {
   permit({ origin, kind, allow }: BrowserPermissionSet): void {
     const known = (BROWSER_PERMISSIONS as readonly string[]).includes(kind) || /^app:[a-z][a-z0-9+.-]*$/.test(kind)
     if (!known || !/^https?:/.test(origin) || URL.parse(origin)?.origin !== origin)
-      throw new BrowserError('bad_request', '모르는 권한이다.')
+      throw new BrowserError('bad_request', 'Unknown permission.')
     this.setPermission(origin, [kind], allow)
   }
 
@@ -199,7 +199,7 @@ export abstract class BrowserSettings extends EventEmitter {
     this.opts.store.setSetting(PERMISSION_KEY, Object.fromEntries(this.permissions))
   }
 
-  /** Pitter 자신의 포트에는 묻지 않는다. */
+  /** Pitter's own ports are not asked about. */
   mayProbe(port: number): boolean {
     return !this.opts.pitterPorts().includes(port)
   }
@@ -227,9 +227,9 @@ export abstract class BrowserSettings extends EventEmitter {
 
   download(id: string, a: BrowserDownloadAct): void {
     const d = this.downloads.find((x) => x.id === id && !this.cleared.has(id))
-    if (!d) throw new BrowserError('request_gone', `목록에 없는 파일이다: ${id}`)
+    if (!d) throw new BrowserError('request_gone', `This file is not in the list: ${id}`)
     if (a !== 'clear') return this.host().download(id, a)
-    if (d.state === 'active') throw new BrowserError('busy', '아직 받는 중이다.')
+    if (d.state === 'active') throw new BrowserError('busy', 'It is still downloading.')
     this.cleared.add(id)
     this.refresh()
   }
@@ -242,7 +242,7 @@ export abstract class BrowserSettings extends EventEmitter {
     return { zoom: this.zoomOf(url), ...this.looks.get(siteOf(url)) }
   }
 
-  /** 사이트의 색 구성이나 너비 맞춤을 바꾼다. */
+  /** Changes a site's color scheme or width fitting. */
   protected look(page: BrowserPage, p: { scheme?: 'light' | 'dark' | undefined; fit?: true | undefined }): void {
     const host = siteOf(page.url)
     if (!host || !this.myPage(page.id)) return
@@ -266,14 +266,14 @@ export abstract class BrowserSettings extends EventEmitter {
     this.show(host)
   }
 
-  /** 주소에 맞는 보기를 담은 페이지. */
+  /** A page with the view that matches its address. */
   protected displayed(from: BrowserPage): BrowserPage {
     const { zoom: _, scheme: _s, fit: _f, ...page } = from
     const { zoom, ...look } = this.displayOf(page.url)
     return { ...page, ...look, ...(zoom === 100 ? {} : { zoom }) }
   }
 
-  /** 주소 줄에 적은 글이면 주소가 아닌 것은 검색한다. */
+  /** For text typed in the address bar, searches if it is not an address. */
   typed(text: string, typed = true): string {
     return typed ? parseTyped(text, this.search) : text
   }
@@ -294,7 +294,7 @@ export abstract class BrowserSettings extends EventEmitter {
     return this.host().message(pageId, d)
   }
 
-  /** 에이전트가 적은 주소를 확인한다. */
+  /** Checks an address written by an agent. */
   checkAddress(text: string): string {
     return this.address(text)
   }
@@ -320,11 +320,12 @@ export abstract class BrowserSettings extends EventEmitter {
   }
 
   protected host(): BrowserHost {
-    if (!this.opts.host) throw new BrowserError('browser_unavailable', '이 환경에서는 브라우저를 쓸 수 없다.')
+    if (!this.opts.host)
+      throw new BrowserError('browser_unavailable', 'The browser is not available in this environment.')
     return this.opts.host
   }
 
-  /** 열 주소와 그 localhost를 열 기기. 서버가 `0.0.0.0`으로 알린 주소는 그 기기의 localhost다. */
+  /** The address to open and the device whose localhost it is. An address the server reported as `0.0.0.0` is that device's localhost. */
   protected routed(address: string, host: string | undefined): { url: string; via?: string } {
     const parsed = parseAddress(address)
     const at = URL.parse(parsed)
@@ -338,7 +339,7 @@ export abstract class BrowserSettings extends EventEmitter {
   protected address(text: string, routed = false): string {
     const url = parseAddress(text)
     if (!isAllowedRequest(url, this.opts.pitterPorts(), routed))
-      throw new BrowserError('blocked_url', 'Pitter 자신의 포트는 열 수 없다.')
+      throw new BrowserError('blocked_url', "Pitter's own port cannot be opened.")
     return url
   }
 }

@@ -25,7 +25,7 @@ async function rig() {
     run: async (a, signal) => (await next.shift()?.(a, signal)) ?? { receipt: {} },
     control: async (who) => void fake.calls.push(`driver ${who}`),
     input: (m) => void fake.calls.push(`input ${m.type}`),
-    measure: () => Promise.reject(new Error('재지 않는다')),
+    measure: () => Promise.reject(new Error('not measured')),
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},
@@ -42,25 +42,25 @@ async function rig() {
     now: () => now,
     resumed: (r) => void told.push(r),
   })
-  const { id } = agents.create({ name: '조사', me: 's1' })
+  const { id } = agents.create({ name: 'Research', me: 's1' })
   const run = agents.start(id)
   await agents.act(run.id, { open: 'https://app.example.com/login' })
-  fake.events.state(`${id}-p1`, { url: 'https://app.example.com/login', title: '로그인', loading: false })
+  fake.events.state(`${id}-p1`, { url: 'https://app.example.com/login', title: 'Log in', loading: false })
   fake.calls.length = 0
   const view = () => browser.snapshot().spaces.find((s) => s.id === id)!
-  /** 신호가 올 때까지 끝나지 않는 동작. */
+  /** An action that does not end until the signal arrives. */
   const hang = () =>
     next.push((_a, signal) => new Promise((_r, no) => signal.addEventListener('abort', () => no(signal.reason))))
   return { fake, browser, agents, told, id, run, view, hang, pass: (ms: number) => (now += ms) }
 }
 
-test('가져오면 하던 동작과 남은 동작이 모두 멈추고, 돌려줘도 그 실행은 살아나지 않는다', async () => {
+test('taking over stops the current and remaining actions, and giving back does not revive that run', async () => {
   const { agents, id, run, view, hang, fake } = await rig()
   hang()
   const going = agents.act(run.id, { page: 'p1', action: { do: 'click', target: '@1' } })
   await new Promise((r) => setTimeout(r, 5))
   const took = agents.take(id)
-  // 누르는 즉시 막힌다. 페이지를 옮기는 일을 기다리지 않는다.
+  // It is blocked the moment it is pressed, without waiting for the page to move.
   expect(view().state).toBe('user')
   await expect(going).rejects.toThrow(code('user_in_control'))
   await expect(agents.act(run.id, snapshot)).rejects.toThrow(code('user_in_control'))
@@ -76,9 +76,9 @@ test('가져오면 하던 동작과 남은 동작이 모두 멈추고, 돌려줘
   await agents.act(again.id, snapshot)
 })
 
-test('원격 화면에서 가져오고, 맥과 원격 사이를 오가다 돌려준다', async () => {
+test('takes over from a remote screen, moves between the Mac and the remote, and gives back', async () => {
   const { agents, id, run, view, fake } = await rig()
-  const touch = () => agents.input(`${id}-p1`, { type: 'text', text: '가' })
+  const touch = () => agents.input(`${id}-p1`, { type: 'text', text: 'a' })
   const size = () => agents.resize(id, { width: 390, height: 700 })
   touch()
   size()
@@ -103,7 +103,7 @@ test('원격 화면에서 가져오고, 맥과 원격 사이를 오가다 돌려
   await expect(agents.act(run.id, snapshot)).rejects.toThrow(code('user_in_control'))
 })
 
-test('돌려주는 사이 다른 화면이 가져가면 그쪽이 조작한다', async () => {
+test('if another screen takes over while giving back, that screen is in control', async () => {
   const { agents, id, view } = await rig()
   await agents.take(id, true)
   const back = agents.giveBack(id)
@@ -113,7 +113,7 @@ test('돌려주는 사이 다른 화면이 가져가면 그쪽이 조작한다',
   expect(view().remote).toBeUndefined()
 })
 
-test('로그인을 저장하는 사이 다른 화면이 가져가면 에이전트에게 넘기지 않는다', async () => {
+test('if another screen takes over while a login is being saved, it is not handed to the agent', async () => {
   const { agents, id, view, fake } = await rig()
   await agents.take(id, true)
   let saved = () => {}
@@ -126,21 +126,21 @@ test('로그인을 저장하는 사이 다른 화면이 가져가면 에이전�
   expect(fake.calls.at(-1)).toBe('driver user')
 })
 
-test('사용자가 조작하는 동안에는 주소와 제목도 에이전트에게 주지 않는다', async () => {
+test('while the user is in control, the agent does not get the address or title either', async () => {
   const { agents, id } = await rig()
-  expect(agents.space(id).pages[0]).toMatchObject({ title: '로그인' })
+  expect(agents.space(id).pages[0]).toMatchObject({ title: 'Log in' })
   await agents.take(id)
   expect(agents.space(id)).toMatchObject({ state: 'user', pages: [{ page: 'p1', url: '', title: '' }] })
   await agents.giveBack(id)
-  expect(agents.space(id).pages[0]).toMatchObject({ title: '로그인' })
+  expect(agents.space(id).pages[0]).toMatchObject({ title: 'Log in' })
 })
 
-test('넘기면 실행이 멈추고, 이어받았다 돌려주면 기다리던 명령이 끝난다', async () => {
+test('a handoff stops the run, and taking over and giving back ends the waiting command', async () => {
   const { agents, id, run, view } = await rig()
-  agents.handoff(id, '로그인이 필요함')
-  expect(view()).toMatchObject({ state: 'waiting', ask: { kind: 'handoff', reason: '로그인이 필요함' } })
+  agents.handoff(id, 'A login is needed')
+  expect(view()).toMatchObject({ state: 'waiting', ask: { kind: 'handoff', reason: 'A login is needed' } })
   await expect(agents.act(run.id, snapshot)).rejects.toThrow(code('waiting_approval'))
-  expect(() => agents.handoff(id, '또')).toThrow(code('waiting_approval'))
+  expect(() => agents.handoff(id, 'again')).toThrow(code('waiting_approval'))
   expect((await agents.wait(id, 10, live())).space.state).toBe('waiting')
   const waiting = agents.wait(id, 5000, live())
   await agents.take(id)
@@ -149,7 +149,7 @@ test('넘기면 실행이 멈추고, 이어받았다 돌려주면 기다리던 �
   expect(await waiting).toMatchObject({ space: { state: 'agent' }, answer: { kind: 'handoff' } })
 })
 
-test('로그인은 승인해야만 그 사이트만 복사한다', async () => {
+test('a login copies only that site, and only after approval', async () => {
   const { agents, id, view, fake } = await rig()
   agents.login(id, 'https://app.example.com/x')
   const { ask } = view()
@@ -159,12 +159,12 @@ test('로그인은 승인해야만 그 사이트만 복사한다', async () => {
   await agents.answer(id, ask!.id, true)
   expect(fake.calls).toEqual([`copy me ${id} example.com`])
   expect(await waiting).toMatchObject({ answer: { kind: 'login', site: 'example.com', empty: false } })
-  // 다음에는 다시 묻는다.
+  // It asks again next time.
   agents.login(id, 'example.com')
   expect(view().state).toBe('waiting')
 })
 
-test('본 요청이 바뀌었으면 답하지 않는다', async () => {
+test('does not answer if the request that was seen has changed', async () => {
   const { agents, id, view, fake } = await rig()
   agents.login(id, 'example.com')
   const seen = view().ask!.id
@@ -176,7 +176,7 @@ test('본 요청이 바뀌었으면 답하지 않는다', async () => {
   expect(fake.calls).toEqual([])
 })
 
-test('거절은 다음 명령에 한 번만 알리고 공간은 남는다', async () => {
+test('a refusal is told once to the next command and the space stays', async () => {
   const { agents, id, run, view, fake } = await rig()
   run.end()
   const deny = async () => {
@@ -193,12 +193,12 @@ test('거절은 다음 명령에 한 번만 알리고 공간은 남는다', asyn
   expect(fake.calls).toEqual([])
 })
 
-test('복사하지 못하면 승인 카드가 남고, 저장된 로그인이 없으면 알린다', async () => {
+test('the approval card stays if copying fails, and it says so when there is no saved login', async () => {
   const { agents, id, view, fake } = await rig()
   agents.login(id, 'example.com')
   const { copyLogin } = fake.host
-  fake.host.copyLogin = async () => Promise.reject(new Error('실패'))
-  await expect(agents.answer(id, view().ask!.id, true)).rejects.toThrow('실패')
+  fake.host.copyLogin = async () => Promise.reject(new Error('failed'))
+  await expect(agents.answer(id, view().ask!.id, true)).rejects.toThrow('failed')
   expect(view().state).toBe('waiting')
   fake.host.copyLogin = copyLogin
   fake.copied = 0
@@ -206,7 +206,7 @@ test('복사하지 못하면 승인 카드가 남고, 저장된 로그인이 없
   expect((await agents.wait(id, 10, live())).answer).toMatchObject({ empty: true })
 })
 
-test('돌려줄 때 고른 사이트만, 열린 페이지의 것일 때만 저장한다', async () => {
+test('saves only the sites chosen when giving back, and only those of open pages', async () => {
   const { agents, id, view, fake } = await rig()
   expect(view().pages[0]!.site).toBeUndefined()
   await agents.take(id)
@@ -218,10 +218,10 @@ test('돌려줄 때 고른 사이트만, 열린 페이지의 것일 때만 저�
   expect(fake.calls[0]).toBe(`copy ${id} me example.com`)
 })
 
-test('사용자가 조작하거나 기다리는 공간은 쉬지 않는다', async () => {
+test('a space the user controls, or that is waiting, does not go idle', async () => {
   const { agents, id, run, view, pass } = await rig()
   run.end()
-  agents.handoff(id, '확인')
+  agents.handoff(id, 'check')
   pass(31 * MIN)
   agents.sweep()
   expect(view().pages[0]!.sleeping).toBeUndefined()
@@ -229,19 +229,19 @@ test('사용자가 조작하거나 기다리는 공간은 쉬지 않는다', asy
   pass(31 * MIN)
   agents.sweep()
   expect(view().pages[0]!.sleeping).toBeUndefined()
-  // 돌려준 때부터 다시 센다.
+  // Counted again from the moment it is given back.
   await agents.giveBack(id)
   agents.sweep()
   expect(view().pages[0]!.sleeping).toBeUndefined()
   pass(31 * MIN)
   agents.sweep()
   expect(view().pages[0]!.sleeping).toBe(true)
-  // 쉬던 공간을 가져오면 페이지를 다시 연다.
+  // Taking over an idle space opens its pages again.
   await agents.take(id)
   expect(view().pages[0]!.sleeping).toBeUndefined()
 })
 
-test('가져온 공간의 페이지만 화면에서 움직일 수 있다', async () => {
+test('only pages of a space that was taken over can be moved from the screen', async () => {
   const { agents, browser, id, fake } = await rig()
   const page = `${id}-p1`
   expect(() => browser.reload(page)).toThrow(code('page_closed'))
@@ -255,7 +255,7 @@ test('가져온 공간의 페이지만 화면에서 움직일 수 있다', async
   expect(() => browser.back(page)).toThrow(code('page_closed'))
 })
 
-test('페이지를 남기고 끝내면 사용자의 것이 되고, 에이전트는 더 쓰지 못한다', async () => {
+test("finishing while keeping the pages makes them the user's, and the agent can no longer use them", async () => {
   const { agents, id, view } = await rig()
   await agents.keep(id)
   expect(view()).toMatchObject({ state: 'user', kept: true })
@@ -268,18 +268,18 @@ test('페이지를 남기고 끝내면 사용자의 것이 되고, 에이전트�
   expect(agents.list({ me: 's1' })).toEqual([])
 })
 
-test('에이전트는 사용자가 조작하는 공간을 끝낼 수 없다', async () => {
+test('an agent cannot finish a space the user controls', async () => {
   const { agents, id } = await rig()
   await agents.take(id)
   await expect(agents.end(id)).rejects.toThrow(code('user_in_control'))
   await agents.giveBack(id)
-  agents.handoff(id, '확인')
+  agents.handoff(id, 'check')
   const waiting = agents.wait(id, 5000, live())
   await agents.end(id)
   await expect(waiting).rejects.toThrow(code('space_closed'))
 })
 
-test('실행 중인 페이지의 권한 요청은 사용자에게 묻는다', async () => {
+test('a permission request from a page in a run is put to the user', async () => {
   const { agents, id, run, view, fake } = await rig()
   const page = `${id}-p1`
   const ask = fake.events.permission(page, 'app.example.com', ['geolocation'])
@@ -291,18 +291,18 @@ test('실행 중인 페이지의 권한 요청은 사용자에게 묻는다', as
   expect(await ask).toBe(true)
   expect((await agents.wait(id, 10, live())).answer).toMatchObject({ kind: 'permission' })
   run.end()
-  // 에이전트가 쓰지 않을 때의 요청으로는 공간을 멈추지 않는다.
+  // A request made while the agent is not using it does not stop the space.
   expect(await fake.events.permission(page, 'app.example.com', ['camera'])).toBeUndefined()
   expect(view().state).toBe('agent')
   const again = agents.start(id)
   const second = fake.events.permission(page, 'app.example.com', ['camera'])
   await agents.take(id)
-  // 답하지 않고 가져가면 거절로 기억하지 않는다.
+  // Taking over without answering is not remembered as a refusal.
   expect(await second).toBeUndefined()
   again.end()
 })
 
-test('가져온 공간에서 뜬 새 창은 사용자 것으로 붙는다', async () => {
+test('a new window opened in a space that was taken over belongs to the user', async () => {
   const { agents, id, view, fake } = await rig()
   await agents.take(id)
   fake.calls.length = 0
@@ -313,17 +313,17 @@ test('가져온 공간에서 뜬 새 창은 사용자 것으로 붙는다', asyn
   expect(fake.calls.filter((c) => c === 'driver agent')).toHaveLength(2)
 })
 
-test('멈춘 실행의 오류는 하던 일의 오류보다 먼저 알린다', async () => {
+test('the error of a stopped run is told before the error of what it was doing', async () => {
   const { agents, id, run, hang } = await rig()
   hang()
   const going = agents.act(run.id, snapshot).catch((e: unknown) => e)
   await new Promise((r) => setTimeout(r, 5))
-  agents.handoff(id, '도움')
+  agents.handoff(id, 'help')
   expect(await going).toBeInstanceOf(ActionError)
   expect(await going).toMatchObject({ code: 'waiting_approval' })
 })
 
-test('여는 중에 가져오거나 권한을 물어도 그 페이지는 남는다', async () => {
+test('a page stays when it is taken over or asks for a permission while opening', async () => {
   for (const how of ['take', 'permission'] as const) {
     const { agents, id, run, view, hang, fake } = await rig()
     hang()
@@ -334,7 +334,7 @@ test('여는 중에 가져오거나 권한을 물어도 그 페이지는 남는�
     expect(await going).toMatchObject({ code: how === 'take' ? 'user_in_control' : 'waiting_approval' })
     expect(view().pages.map((p) => p.id)).toEqual([`${id}-p1`, `${id}-p2`])
   }
-  // 실행이 그냥 끝났으면 열다 만 페이지를 치운다.
+  // If the run simply ended, the half-opened page is cleaned up.
   const { agents, id, run, view, hang } = await rig()
   hang()
   const going = agents.act(run.id, { open: 'https://slow.example/' }).catch((e: unknown) => e)
@@ -345,7 +345,7 @@ test('여는 중에 가져오거나 권한을 물어도 그 페이지는 남는�
   await agents.finish(id)
 })
 
-test('답하지 않는 페이지가 있어도 가져오고 돌려줄 수 있다', async () => {
+test('can take over and give back even when a page does not answer', async () => {
   const { agents, id, run, view, pass, fake } = await rig()
   run.end()
   pass(31 * MIN)
@@ -358,12 +358,12 @@ test('답하지 않는 페이지가 있어도 가져오고 돌려줄 수 있다'
   expect(view().state).toBe('user')
   await agents.giveBack(id)
   expect(view().state).toBe('agent')
-  // 늦게 답해도 지금 조작하는 쪽에만 맞춘다.
+  // Even a late answer only adjusts to the side in control now.
   wake()
   await expect.poll(() => fake.calls.filter((c) => c.startsWith('driver'))).toEqual(['driver agent'])
 }, 15_000)
 
-test('복사하는 중인 승인은 다시 답할 수 없다', async () => {
+test('an approval being copied cannot be answered again', async () => {
   const { agents, id, view, fake } = await rig()
   agents.login(id, 'example.com')
   const { ask } = view()
@@ -378,7 +378,7 @@ test('복사하는 중인 승인은 다시 답할 수 없다', async () => {
 
 afterEach(() => void vi.useRealTimers())
 
-test('돌려준 뒤 5초 동안 아무도 듣지 않으면 한 번 알린다', async () => {
+test('if nobody listens for 5 seconds after giving back, it tells once', async () => {
   const { agents, id, run, told } = await rig()
   run.end()
   vi.useFakeTimers()
@@ -387,12 +387,12 @@ test('돌려준 뒤 5초 동안 아무도 듣지 않으면 한 번 알린다', a
   await vi.advanceTimersByTimeAsync(4900)
   expect(told).toEqual([])
   await vi.advanceTimersByTimeAsync(60_000)
-  expect(told).toEqual([{ id, name: '조사', me: 's1', why: 'handoff' }])
-  // 알린 뒤에도 결과는 남아 있다.
+  expect(told).toEqual([{ id, name: 'Research', me: 's1', why: 'handoff' }])
+  // The result stays after it is told.
   expect((await agents.wait(id, 0, live())).answer).toEqual({ kind: 'handoff' })
 })
 
-test('기다리던 명령이 들었거나, 에이전트가 움직였거나, 다시 가져갔으면 알리지 않는다', async () => {
+test('does not tell when a waiting command heard it, the agent acted, or it was taken over again', async () => {
   const { agents, id, run, told, pass } = await rig()
   run.end()
   vi.useFakeTimers()
@@ -416,7 +416,7 @@ test('기다리던 명령이 들었거나, 에이전트가 움직였거나, 다�
   expect(told).toEqual([])
 })
 
-test('요청을 허용하거나 거절한 것도 알린다', async () => {
+test('also tells about an allowed or refused request', async () => {
   const { agents, id, run, told, view } = await rig()
   run.end()
   vi.useFakeTimers()

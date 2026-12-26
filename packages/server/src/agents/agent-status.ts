@@ -8,13 +8,13 @@ type Sub = {
   revision: number
   close?: () => void
   timer?: ReturnType<typeof setTimeout>
-  /** 에이전트 목록을 다시 물을 때. */
+  /** When to ask for the agent list again. */
   listing?: ReturnType<typeof setTimeout>
   polling?: ReturnType<typeof setTimeout>
   panes: AgentSummary[]
   sessions: Map<string, AgentSummary>
   available: string[]
-  /** 지금 구독에서 첫 목록을 받았다. */
+  /** The first list has arrived on the current subscription. */
   ready: boolean
 }
 
@@ -22,20 +22,20 @@ export type AgentStatusOptions = {
   deps: Pick<OrcaDeps, 'subscribeAgentStatus' | 'listAgents' | 'listOpenAgents' | 'listTerminals'>
   connection: (hostId: string) => OrcaConnection
   log: (line: string) => void
-  /** 그 기기의 터미널에서 도는 에이전트. */
+  /** Agents running in that device's terminals. */
   terminals?: (hostId: string) => AgentSummary[]
-  /** 목록에서 뺄 세션(숨긴 저장소). */
+  /** Sessions to leave out of the list (hidden repositories). */
   hidden?: (s: AgentSummary) => boolean
   retryMs?: number
 }
 
 /**
- * 연결된 기기마다 agentSession.subscribeStatus를 구독해 세션 목록을 든다.
- * 터미널에서 도는 에이전트도 같은 목록에 넣는다. 바뀔 때마다 'agents'(hostId, sessions, available)를 낸다. sessions는 최근에 바뀐 순서.
+ * Subscribes to agentSession.subscribeStatus on every connected device and keeps the session list.
+ * Agents running in terminals go into the same list. Every change emits 'agents' (hostId, sessions, available). sessions are ordered by most recent change.
  */
 export class AgentStatusWatcher extends EventEmitter {
   private readonly subs = new Map<string, Sub>()
-  /** 기기마다 마지막으로 알린 터미널 에이전트. */
+  /** Terminal agents last announced per device. */
   private readonly shown = new Map<string, string>()
   private readonly retryMs: number
 
@@ -44,7 +44,7 @@ export class AgentStatusWatcher extends EventEmitter {
     this.retryMs = opts.retryMs ?? 5000
   }
 
-  /** 기기 연결 상태에 맞춰 구독을 열고 닫는다. */
+  /** Opens and closes subscriptions to match the device's connection state. */
   sync(hosts: HostSummary[]): void {
     const connected = new Set(hosts.filter((h) => h.state === 'connected').map((h) => h.id))
     for (const id of connected) if (!this.subs.has(id)) this.start(id)
@@ -58,7 +58,7 @@ export class AgentStatusWatcher extends EventEmitter {
       .sort((a, b) => b.updatedAt - a.updatedAt)
   }
 
-  // 구독에서 빠져도 열려 있는 채팅이 있다. 현재 상태를 덮어쓰거나 터미널을 채팅으로 붙이지 않는다.
+  // A chat can be open while missing from the subscription. Do not overwrite the current state or attach a terminal as a chat.
   async reconcile(hostId: string) {
     const sub = this.subs.get(hostId)
     if (!sub) return
@@ -83,7 +83,7 @@ export class AgentStatusWatcher extends EventEmitter {
       }
       if (changed) this.publish(hostId)
     } catch {
-      this.opts.log('열린 채팅 목록을 다시 확인하지 못했습니다.')
+      this.opts.log('Could not recheck the list of open chats.')
     }
   }
 
@@ -95,22 +95,22 @@ export class AgentStatusWatcher extends EventEmitter {
     return [...new Set([...this.subs.keys(), ...this.shown.keys()])]
   }
 
-  /** 채팅 세션만 찾는다. 터미널 에이전트에는 채팅으로 보낼 수 없다. */
+  /** Finds chat sessions only. Terminal agents cannot be sent chat messages. */
   find(hostId: string, sessionId: string): AgentSummary | undefined {
     return this.subs.get(hostId)?.sessions.get(sessionId)
   }
 
-  /** 지금 구독으로 세션 목록을 받았는가. 연결된 직후에는 orca가 채팅을 아직 되살리는 중일 수 있다. */
+  /** Whether the current subscription has delivered the session list. Right after connecting, orca may still be restoring chats. */
   ready(hostId: string): boolean {
     return this.subs.get(hostId)?.ready ?? false
   }
 
-  /** 터미널 에이전트가 바뀌었으면 알린다. */
+  /** Announces if the terminal agents changed. */
   refresh(hostId: string): void {
     if (signature(this.terminals(hostId)) !== this.shown.get(hostId)) this.publish(hostId)
   }
 
-  /** 숨긴 저장소가 바뀌었다. 표시를 다시 붙여 알린다. */
+  /** The hidden repositories changed. Mark the sessions again and announce. */
   rehide(hostId: string): void {
     if (this.hosts().includes(hostId)) this.publish(hostId)
   }
@@ -137,7 +137,7 @@ export class AgentStatusWatcher extends EventEmitter {
     void this.pollTerminals(hostId, sub)
   }
 
-  // 채팅 상태 구독에는 Orca 터미널이 없다. 앞 조회가 끝난 뒤에만 다시 읽는다.
+  // The chat status subscription has no Orca terminals. Read again only after the previous read finishes.
   private async pollTerminals(hostId: string, sub: Sub) {
     const live = () => this.subs.get(hostId) === sub
     let next: AgentSummary[]
@@ -162,7 +162,7 @@ export class AgentStatusWatcher extends EventEmitter {
     const gen = ++sub.gen
     const live = () => this.subs.get(hostId) === sub && sub.gen === gen
     const conn = this.opts.connection(hostId)
-    // 한 번 실패했다고 새 탭 메뉴가 비어 있으면 안 된다. 받을 때까지 다시 묻는다.
+    // One failure must not leave the new tab menu empty. Keep asking until it arrives.
     const listAgents = () => {
       void this.opts.deps
         .listAgents(conn)
@@ -173,7 +173,7 @@ export class AgentStatusWatcher extends EventEmitter {
         })
         .catch((e) => {
           if (!live()) return
-          this.opts.log(`에이전트 목록 실패: ${hostId.slice(0, 8)}: ${(e as Error).message}`)
+          this.opts.log(`agent list failed: ${hostId.slice(0, 8)}: ${(e as Error).message}`)
           sub.listing = setTimeout(() => live() && listAgents(), this.retryMs)
           sub.listing.unref?.()
         })
@@ -215,7 +215,7 @@ export class AgentStatusWatcher extends EventEmitter {
         },
         onEnd: (why) => {
           if (!live()) return
-          if (why.error) this.opts.log(`에이전트 상태 구독 끝: ${hostId.slice(0, 8)}: ${why.error}`)
+          if (why.error) this.opts.log(`agent status subscription ended: ${hostId.slice(0, 8)}: ${why.error}`)
           retry()
         },
       })
@@ -224,7 +224,7 @@ export class AgentStatusWatcher extends EventEmitter {
         else h.close()
       })
       .catch((e) => {
-        this.opts.log(`에이전트 상태 구독 실패: ${hostId.slice(0, 8)}: ${(e as Error).message}`)
+        this.opts.log(`agent status subscription failed: ${hostId.slice(0, 8)}: ${(e as Error).message}`)
         retry()
       })
   }
@@ -244,7 +244,7 @@ export class AgentStatusWatcher extends EventEmitter {
 
 const signature = (list: AgentSummary[]) => (list.length ? JSON.stringify(list) : undefined)
 
-// 대화 ID가 없거나 나중에 생겨도 터미널 핸들은 같다. 제목이나 에이전트 이름으로 추측하지 않는다.
+// The terminal handle is the same even if the conversation ID is missing or appears later. Do not guess from the title or agent name.
 function matchTerminals(hostId: string, panes: OpenAgent[], terminals: OrcaTerminal[]): AgentSummary[] {
   const result: AgentSummary[] = []
   for (const t of terminals) {

@@ -1,10 +1,10 @@
-# krill 명령·스킬 1단계(티켓) 구현 계획
+# krill command and skills stage 1 (tickets) implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 맥북의 에이전트가 `krill ticket` 명령과 `krill-tickets` 스킬로 티켓을 읽고 만들고 Review로 옮긴다.
+**Goal:** Agents on the local Mac read and create tickets and move them to Review with the `krill ticket` command and the `krill-tickets` skill.
 
-**Architecture:** krill 서버가 로컬 포트에 명령 전용 경로 `/cli/v1/tickets`를 열고 주소와 토큰을 `cli.json`에 쓴다. 새 패키지 `packages/cli`가 이를 읽어 호출한다. 데스크톱 앱이 명령과 스킬을 함께 담는다.
+**Architecture:** The krill server opens the command-only route `/cli/v1/tickets` on the local port and writes the address and token to `cli.json`. The new package `packages/cli` reads it and makes the calls. The desktop app carries both the command and the skill.
 
 **Tech Stack:** TypeScript, Hono, zod, `node:util` parseArgs, esbuild, vitest.
 
@@ -12,25 +12,25 @@
 
 ## Global Constraints
 
-- `b7-workflows`가 main에 병합된 뒤 그 main에서 시작한다. 같은 `index.ts`·`tickets.ts`를 고치기 때문이다.
-- 별도 worktree와 브랜치 `c1-cli-tickets`에서 작업한다. 공유 체크아웃의 브랜치는 바꾸지 않는다.
-- 새 런타임 의존성을 넣지 않는다.
-- 코드 주석·명령 출력·오류·문서는 한국어. 스킬 본문과 `description`은 영어(사용자의 다른 에이전트 스킬과 같은 방식).
-- 토큰을 로그·오류·명령 출력에 남기지 않는다.
-- 시험은 임시 데이터 폴더만 쓴다. 설치본의 데이터는 건드리지 않는다.
-- 커밋 전 `pnpm check` 통과. 커밋 형식은 `영역(범위): 한국어 요약`.
+- Start from main after `b7-workflows` is merged into it, because it changes the same `index.ts` and `tickets.ts`.
+- Work in a separate worktree and the branch `c1-cli-tickets`. Do not change the branch of the shared checkout.
+- No new runtime dependency.
+- Code comments, command output, errors and documents in Korean. Skill body and `description` in English (the same way as the user's other agent skills).
+- The token is not left in logs, errors or command output.
+- Tests use only temporary data folders. The data of the installed app is not touched.
+- `pnpm check` passes before committing. Commit format `area(scope): Korean summary`.
 
 ## Review Focus
 
-- 앱이 비정상 종료해 낡은 `cli.json`이 남음 → 연결 실패를 "krill 앱이 꺼져 있다"로 안내한다(Task 2).
-- Codex 샌드박스가 로컬 접속을 막음(`EPERM`·`EACCES`) → 앱 꺼짐과 구분해 권한 상승 재실행을 안내한다(Task 2).
-- 없는 티켓, `KRL-0`, `krl-12` → 없는 번호는 404, 잘못된 키는 사용법 오류, 소문자는 허용한다(Task 1·2).
-- 본문이 8000자를 넘거나 파일이 없음 → 티켓을 만들지 않고 이유를 알린다(Task 1·2).
-- 앱 경로에 공백이 있거나 링크를 거쳐 실행함 → 그대로 동작한다(Task 3).
+- The app crashed and an old `cli.json` remains → a failed connection is explained as "the krill app is not running" (Task 2).
+- The Codex sandbox blocks local connections (`EPERM`, `EACCES`) → distinguished from the app being off, with guidance to run again with escalated permissions (Task 2).
+- A missing ticket, `KRL-0`, `krl-12` → a missing number is 404, a wrong key is a usage error, and lowercase is allowed (Tasks 1 and 2).
+- The body is over 8000 characters or the file is missing → no ticket is created and the reason is given (Tasks 1 and 2).
+- The app path has spaces or it runs through a link → works as is (Task 3).
 
 ---
 
-### Task 1: 서버 — 명령 전용 경로와 `cli.json`
+### Task 1: server — command-only routes and `cli.json`
 
 **Files:**
 - Create: `packages/protocol/src/cli.ts`, `packages/server/src/cli-access.ts`
@@ -42,8 +42,8 @@
 ```ts
 // protocol
 export const CliConnection: z.ZodType<{ v: 1; url: string; token: string }>
-export const CliTicketCreate // strict: title(필수), body(선택). TicketInput과 같은 길이 제한
-export const CliTicketUpdate // strict: status, link. 둘 중 하나 이상 필수
+export const CliTicketCreate // strict: title (required), body (optional). Same length limits as TicketInput
+export const CliTicketUpdate // strict: status, link. At least one of the two required
 export type CliTicket = {
   key: string; title: string; body: string; tag: string
   status: TicketStatus; assignee: string | null; link: string; updatedAt: number
@@ -57,29 +57,29 @@ export function removeCliConnection(dataDir: string, token: string): void
 export function mountCliRoutes(app: Hono, o: { token: string; tickets: TicketsService; teams: TeamsService }): void
 ```
 
-경로와 응답: `GET /cli/v1/tickets?status=` → `{ tickets: CliTicket[] }`. `GET /cli/v1/tickets/:key`, `POST /cli/v1/tickets`, `PATCH /cli/v1/tickets/:key` → `{ ticket: CliTicket }`. 오류는 기존 `ApiError`다.
+Routes and responses: `GET /cli/v1/tickets?status=` → `{ tickets: CliTicket[] }`. `GET /cli/v1/tickets/:key`, `POST /cli/v1/tickets`, `PATCH /cli/v1/tickets/:key` → `{ ticket: CliTicket }`. Errors are the existing `ApiError`.
 
-- [ ] **Step 1: 실패하는 시험을 쓴다.** `startKrillServer`를 임시 `dataDir`로 띄우고 `cli.json`의 토큰으로 부른다.
-  - `cli.json은 0600이고 세션 토큰을 담지 않는다`: `mode & 0o777 === 0o600`, 내용에 `TOKEN` 없음, 종료 뒤 파일 없음.
-  - `명령 토큰은 티켓 경로에만 통한다`: `/cli/v1/tickets` 200, `/api/v1/hosts`·`/api/v1/tickets` 401. 토큰이 없거나 세션 토큰이면 `/cli/v1/tickets` 401.
-  - `티켓을 만들고 읽고 옮긴다`: POST → `KRL-1`·`todo`, PATCH `{status:'review', link:'PR #52'}` → 두 값 반영, `GET ?status=review`에 1건, `GET krl-1` 200.
-  - `담당은 팀원 이름으로 나온다`: 팀원에게 배정한 티켓의 `assignee === '서하'`.
-  - `잘못된 요청을 거절한다`: `KRL-0` 400, `KRL-99` 404, 빈 PATCH·모르는 상태·8001자 본문·PATCH의 `title` 400, DELETE 404.
-  - `바뀐 티켓이 화면에 온다`: 화면 WS가 `tickets.changed`를 받고 상태가 `review`다.
-  - `외부 포트에는 명령 경로가 없다`: `external.test.ts`의 방식으로 외부 포트를 열고 명령 토큰으로 POST → 티켓 수가 늘지 않는다.
-- [ ] **Step 2:** `pnpm --filter @krill/server test -- cli-access` → `cli.json` 없음으로 실패.
-- [ ] **Step 3: 구현한다.** 토큰은 `randomBytes(32).toString('hex')`, 비교는 `sameToken`. `mountCliRoutes`는 정적 파일 처리보다 먼저, 로컬 앱에만 붙이고 `/cli/*`의 나머지는 404 `not_found`로 끝낸다. 파일은 같은 폴더의 0600 임시 파일에 쓴 뒤 rename한다. 서버가 포트를 얻은 뒤 쓰고, 종료할 때 토큰이 자기 것일 때만 지운다.
-- [ ] **Step 4:** 같은 명령이 통과한다.
-- [ ] **Step 5:** `pnpm check` 통과 후 커밋 `server(cli): 명령 전용 티켓 경로와 연결 파일`.
+- [ ] **Step 1: Write failing tests.** Start `startKrillServer` with a temporary `dataDir` and call it with the token of `cli.json`.
+  - `cli.json is 0600 and does not hold the session token`: `mode & 0o777 === 0o600`, no `TOKEN` in the content, no file after shutdown.
+  - `the command token works only on the ticket routes`: `/cli/v1/tickets` 200, `/api/v1/hosts` and `/api/v1/tickets` 401. Without a token or with the session token, `/cli/v1/tickets` 401.
+  - `creates, reads and moves a ticket`: POST → `KRL-1`, `todo`; PATCH `{status:'review', link:'PR #52'}` → both values applied; 1 item in `GET ?status=review`; `GET krl-1` 200.
+  - `the assignee comes out as the member name`: `assignee === 'Seoha'` for a ticket assigned to a member.
+  - `refuses wrong requests`: `KRL-0` 400, `KRL-99` 404, an empty PATCH, an unknown state, a body of 8001 characters and `title` in PATCH 400, DELETE 404.
+  - `a changed ticket reaches the screen`: the screen WS receives `tickets.changed` and the state is `review`.
+  - `the external port has no command routes`: open the external port the way `external.test.ts` does and POST with the command token → the number of tickets does not grow.
+- [ ] **Step 2:** `pnpm --filter @krill/server test -- cli-access` → fails because there is no `cli.json`.
+- [ ] **Step 3: Implement.** The token is `randomBytes(32).toString('hex')`, compared with `sameToken`. `mountCliRoutes` attaches only to the local app, before static file handling, and ends the rest of `/cli/*` with 404 `not_found`. The file is written to a 0600 temporary file in the same folder and then renamed. It is written after the server has its port, and deleted on shutdown only when the token is its own.
+- [ ] **Step 4:** The same command passes.
+- [ ] **Step 5:** After `pnpm check` passes, commit `server(cli): command-only ticket routes and connection file`.
 
-### Task 2: `packages/cli` — 티켓 명령과 스킬 출력
+### Task 2: `packages/cli` — ticket commands and skill output
 
 **Files:**
 - Create: `packages/cli/package.json`, `packages/cli/tsconfig.json`, `packages/cli/src/main.ts`, `run.ts`, `client.ts`, `skills.ts`, `packages/cli/src/skills/krill-tickets.md`, `packages/cli/stubs/krill-tickets/SKILL.md`
 - Test: `packages/cli/test/run.test.ts`, `packages/cli/test/skills.test.ts`
 
 **Interfaces:**
-- Consumes: Task 1의 `CliConnection`, `CliTicket`, `CliTicketCreate`, `CliTicketUpdate`, `parseTicketKey`.
+- Consumes: `CliConnection`, `CliTicket`, `CliTicketCreate`, `CliTicketUpdate`, `parseTicketKey` of Task 1.
 - Produces:
 
 ```ts
@@ -91,33 +91,33 @@ export type Io = {
 export function run(argv: string[], io: Io): Promise<0 | 1 | 2>
 ```
 
-연결 파일 위치는 `KRILL_USER_DATA`, 없으면 `<home>/Library/Application Support/krill`이다. 스킬은 `new URL('./skills/', import.meta.url)`에서 읽는다.
+The location of the connection file is `KRILL_USER_DATA`, or `<home>/Library/Application Support/krill` if missing. Skills are read from `new URL('./skills/', import.meta.url)`.
 
-- [ ] **Step 1: 실패하는 시험을 쓴다.** 가짜 `fetch`와 임시 폴더를 쓴다.
-  - 명령 네 개가 맞는 메서드·경로·본문·Bearer 헤더로 부르고 0을 돌려준다. `--json`은 서버 응답과 같은 JSON 하나만 낸다.
-  - 사람용 `list`는 한 줄에 `KRL-12  review  제목  담당`, 없으면 `티켓이 없다.`를 낸다.
-  - `--body-file -`은 stdin을, 경로는 파일을 읽는다. 없는 파일이면 1이고 `fetch`를 부르지 않는다.
-  - 제목 없는 create, 빈 update, `KRL-0`, 모르는 옵션·명령은 2이고 `fetch`를 부르지 않는다.
-  - `cli.json` 없음과 `ECONNREFUSED`는 1, `krill 앱이 꺼져 있다. 앱을 켠 뒤 다시 실행한다.`
-  - `EPERM`·`EACCES`(파일 읽기와 `fetch`의 `cause`)는 1, `샌드박스가 krill 접속을 막았다. 권한을 올려 같은 명령을 다시 실행한다.`
-  - 서버 404는 1이고 서버 메시지를 낸다. 모든 경우에 출력에 토큰이 없다.
-  - `skills list`는 `krill-tickets`를, `skills get krill-tickets`는 본문 전체를 낸다. `skills get ../x`는 2다.
-  - 본문에 나온 모든 `krill ticket` 예시의 하위 명령과 옵션이 실제 파서에 있다. 안내문의 frontmatter `name`은 `krill-tickets`이고 `krill skills get krill-tickets`를 담는다.
-- [ ] **Step 2:** `pnpm install && pnpm --filter @krill/cli test` → 모듈 없음으로 실패.
-- [ ] **Step 3: 구현한다.** 안내문의 `description`은 다음으로 고정한다.
+- [ ] **Step 1: Write failing tests.** Uses a fake `fetch` and temporary folders.
+  - The four commands call with the right method, path, body and Bearer header and return 0. `--json` prints only one JSON equal to the server response.
+  - The human `list` prints `KRL-12  review  title  assignee` on one line, and `No tickets.` if there are none.
+  - `--body-file -` reads stdin, and a path reads the file. A missing file gives 1 without calling `fetch`.
+  - create without a title, an empty update, `KRL-0`, and unknown options and commands give 2 without calling `fetch`.
+  - A missing `cli.json` and `ECONNREFUSED` give 1, `The krill app is not running. Open the app and try again.`
+  - `EPERM` and `EACCES` (reading the file and the `cause` of `fetch`) give 1, `The sandbox blocked the connection to krill. Run the same command again with escalated permissions.`
+  - A server 404 gives 1 with the server message. In every case the output has no token.
+  - `skills list` prints `krill-tickets`, and `skills get krill-tickets` the whole body. `skills get ../x` gives 2.
+  - The subcommands and options of every `krill ticket` example in the body exist in the real parser. The frontmatter `name` of the stub is `krill-tickets`, and it holds `krill skills get krill-tickets`.
+- [ ] **Step 2:** `pnpm install && pnpm --filter @krill/cli test` → fails because the module is missing.
+- [ ] **Step 3: Implement.** The `description` of the stub is fixed as follows.
 
 ```text
 Read and update krill tickets (KRL-n) through the krill CLI. Use when a task names a KRL-n ticket, when work that came from a krill ticket is finished, or when the user asks to list or create krill tickets. Not for Linear, Jira or GitHub issues.
 ```
 
-  본문은 스펙 "스킬" 절의 규칙을 Read first, Start, Finish, Blocked, Create, Safety, Errors 순서로 담는다. Create는 사용자가 요청한 때만 쓴다고 적는다.
-- [ ] **Step 4:** 같은 명령이 통과한다.
-- [ ] **Step 5:** `pnpm check` 통과 후 커밋 `cli(tickets): krill 티켓 명령과 스킬`.
+  The body holds the rules of the spec's "Skills" section in the order Read first, Start, Finish, Blocked, Create, Safety, Errors. Create says to use it only when the user asks.
+- [ ] **Step 4:** The same command passes.
+- [ ] **Step 5:** After `pnpm check` passes, commit `cli(tickets): krill ticket command and skill`.
 
-### Task 3: 데스크톱 앱에 명령 담기
+### Task 3: putting the command in the desktop app
 
 **Files:**
-- Create: `apps/desktop/cli/krill`(실행 권한 있는 sh)
+- Create: `apps/desktop/cli/krill` (sh with execute permission)
 - Modify: `apps/desktop/scripts/build.mjs`, `apps/desktop/electron-builder.yml`, `apps/desktop/package.json`
 - Test: `apps/desktop/test/cli-launcher.test.ts`, `apps/desktop/test/main-smoke.test.ts`
 
@@ -125,24 +125,24 @@ Read and update krill tickets (KRL-n) through the krill CLI. Use when a task nam
 - Consumes: `packages/cli/src/main.ts`, `packages/cli/src/skills/`, `packages/cli/stubs/`.
 - Produces: `krill.app/Contents/Resources/cli/{krill,krill.mjs,skills/,stubs/}`.
 
-- [ ] **Step 1: 실패하는 시험을 쓴다.**
-  - `링크와 공백 경로로도 실행된다`: 임시 `My Apps/krill.app/Contents` 구조에 실행 스크립트와 인자를 그대로 출력하는 가짜 `MacOS/krill`을 두고, 다른 폴더의 상대 링크로 실행한다. 받은 인자가 `Resources/cli/krill.mjs`, `ticket`, `create`, `--title`, `두 단어`이고 환경에 `ELECTRON_RUN_AS_NODE=1`이 있으며 `NODE_OPTIONS`가 없다. 종료 코드가 그대로 전달된다.
-  - `main-smoke`: 앱이 떠 있을 때 `out/cli/krill.mjs ticket list --json`을 같은 `KRILL_USER_DATA`로 실행하면 `{"tickets":[]}`이다.
-- [ ] **Step 2:** `pnpm --filter @krill/desktop test` → 실행 스크립트 없음으로 실패.
-- [ ] **Step 3: 구현한다.** `build.mjs`가 CLI를 ESM `out/cli/krill.mjs`로 묶고 실행 스크립트·`skills`·`stubs`를 `out/cli`에 복사한다. `electron-builder.yml`은 `out/cli`를 `extraResources`의 `cli`로 넣고 `files`에서는 뺀다.
-- [ ] **Step 4:** 같은 명령이 통과한다.
-- [ ] **Step 5:** `pnpm --filter @krill/desktop dist` 뒤 `apps/desktop/dist/mac-arm64/krill.app/Contents/Resources/cli/krill skills get krill-tickets`가 본문을 내고, `codesign --verify --deep --strict apps/desktop/dist/mac-arm64/krill.app`이 성공한다.
-- [ ] **Step 6:** `pnpm check` 통과 후 커밋 `desktop(cli): 앱에 krill 명령과 스킬 포함`.
+- [ ] **Step 1: Write failing tests.**
+  - `runs through a link and a path with spaces`: in a temporary `My Apps/krill.app/Contents` layout, place the launcher script and a fake `MacOS/krill` that prints its arguments as they are, and run it through a relative link in another folder. The arguments received are `Resources/cli/krill.mjs`, `ticket`, `create`, `--title`, `two words`, and the environment has `ELECTRON_RUN_AS_NODE=1` and no `NODE_OPTIONS`. The exit code is passed on unchanged.
+  - `main-smoke`: while the app is up, running `out/cli/krill.mjs ticket list --json` with the same `KRILL_USER_DATA` gives `{"tickets":[]}`.
+- [ ] **Step 2:** `pnpm --filter @krill/desktop test` → fails because there is no launcher script.
+- [ ] **Step 3: Implement.** `build.mjs` bundles the CLI as ESM `out/cli/krill.mjs` and copies the launcher script, `skills` and `stubs` to `out/cli`. `electron-builder.yml` puts `out/cli` in `extraResources` as `cli` and leaves it out of `files`.
+- [ ] **Step 4:** The same command passes.
+- [ ] **Step 5:** After `pnpm --filter @krill/desktop dist`, `apps/desktop/dist/mac-arm64/krill.app/Contents/Resources/cli/krill skills get krill-tickets` prints the body, and `codesign --verify --deep --strict apps/desktop/dist/mac-arm64/krill.app` succeeds.
+- [ ] **Step 6:** After `pnpm check` passes, commit `desktop(cli): include the krill command and skills in the app`.
 
-### Task 4: 실제 확인과 문서
+### Task 4: real check and documents
 
 **Files:**
-- Create: `docs/analysis/19-c1-cli-tickets.md`(병합 시점에 번호가 쓰였으면 다음 번호)
-- Modify: `docs/analysis/README.md`, `CLAUDE.md`(저장소 구성 표에 `packages/cli`), `docs/superpowers/specs/2026-12-18-krill-design.md`(이후 묶음에 새 설계 링크)
+- Create: `docs/analysis/19-c1-cli-tickets.md` (the next number if it is already used at merge time)
+- Modify: `docs/analysis/README.md`, `CLAUDE.md` (`packages/cli` in the repository layout table), `docs/superpowers/specs/2026-12-18-krill-design.md` (link to the new design in the later bundles)
 
-- [ ] **Step 1: 사용자 승인을 받는다.** 현재 설치본 위치를 확인한 뒤 바꿀 경로를 모두 보여 준다: 설치본 교체, `~/.local/bin/krill` 링크, `~/.agents/skills/krill-tickets` 복사, `~/.claude/skills/krill-tickets` 링크. 같은 이름이 이미 있으면 덮지 않고 묻는다.
-- [ ] **Step 2: 승인받은 항목만 설치한다.** 새 orca 터미널에서 `command -v krill`과 `krill ticket list`가 성공한다.
-- [ ] **Step 3: Claude로 확인한다.** 시험용 워크트리와 시험 티켓 `C1 시험: README 첫 줄 읽기`를 만든다. 칸반을 열어 둔 채 Claude에게 `KRL-n 처리해줘`만 보낸다. 스킬을 불러 티켓을 읽고 Review로 옮기며, 새로고침 없이 칸반에 보이는지 확인한다.
-- [ ] **Step 4: Codex로 확인한다.** 새 시험 티켓으로 같은 확인을 하고, 샌드박스 안내가 필요한지 기록한다.
-- [ ] **Step 5: 정리한다.** 대상을 먼저 출력하고 이번에 만든 시험 티켓·세션·워크트리만 지운다.
-- [ ] **Step 6:** 결과 문서에 만든 것, 넣지 않은 것, 시험 수, 두 에이전트의 실제 결과를 적는다. `pnpm check` 통과 후 커밋 `docs(cli): 티켓 명령 점검 결과`.
+- [ ] **Step 1: Get user approval.** After checking where the current installed app is, show every path to be changed: replacing the installed app, the `~/.local/bin/krill` link, the `~/.agents/skills/krill-tickets` copy, the `~/.claude/skills/krill-tickets` link. If the same name already exists, ask instead of overwriting.
+- [ ] **Step 2: Install only the approved items.** `command -v krill` and `krill ticket list` succeed in a new orca terminal.
+- [ ] **Step 3: Check with Claude.** Create a test worktree and the test ticket `C1 test: read the first line of README`. With the kanban open, send Claude only `Handle KRL-n`. Check that it loads the skill, reads the ticket and moves it to Review, and that this shows in the kanban without a reload.
+- [ ] **Step 4: Check with Codex.** Do the same with a new test ticket and record whether the sandbox guidance is needed.
+- [ ] **Step 5: Clean up.** Print the targets first and delete only the test tickets, sessions and worktree created this time.
+- [ ] **Step 6:** Write in the result document what was built, what was left out, the number of tests and the real results of the two agents. After `pnpm check` passes, commit `docs(cli): ticket command check results`.

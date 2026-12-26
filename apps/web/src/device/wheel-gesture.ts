@@ -1,15 +1,15 @@
 import type { Point, TouchPhase } from './device-input.js'
 
-// 휠·트랙패드 스크롤을 손가락 하나의 끌기로 바꾼다. orca의 use-emulator-wheel-gesture와 같은 움직임이다.
-// 굴리는 동안 손가락을 떼지 않고 따라가다가, 멈추면 천천히 놓아 화면이 더 미끄러지지 않게 한다.
+// Turns wheel and trackpad scrolling into a one-finger drag. Moves the same way as orca's use-emulator-wheel-gesture.
+// The finger follows without lifting while scrolling, and lets go slowly once it stops, so the screen does not glide further.
 
-/** iOS는 화면 가장자리를 시스템 제스처로 쓴다. 손가락은 이 안에서만 움직인다. */
+/** iOS uses the screen edges for system gestures. The finger moves only inside this area. */
 const [LOW, HIGH] = [0.12, 0.88]
 const FRAME_MS = 16
 const RELEASE_MS = 80
 const TINY = 1e-9
 
-/** 한 걸음: 가장자리에 닿아 있으면 반대쪽에서 다시 시작하고, 넘지 않는 만큼만 간다. */
+/** One step: if touching an edge, starts again from the opposite side, and goes only as far as stays inside. */
 export function wheelStep(point: Point, delta: Point): { start: Point; end: Point } | undefined {
   if (Math.hypot(delta.x, delta.y) < TINY) return undefined
   const start = { x: Math.max(LOW, Math.min(HIGH, point.x)), y: Math.max(LOW, Math.min(HIGH, point.y)) }
@@ -31,9 +31,9 @@ export function wheelStep(point: Point, delta: Point): { start: Point; end: Poin
 }
 
 export type WheelGesture = {
-  /** 손가락이 갈 거리(기기 화면 비율)를 더한다. */
+  /** Adds to the distance the finger should travel (ratio of the device screen). */
   roll(at: Point, delta: Point): void
-  /** 손가락을 바로 뗀다. */
+  /** Lifts the finger right away. */
   cancel(): void
 }
 
@@ -52,7 +52,7 @@ export function createWheelGesture(touch: (phase: TouchPhase, p: Point) => void)
   const advance = () => {
     if (!g) return
     const far = Math.hypot(g.left.x, g.left.y)
-    // 끝은 고르게 나눠 천천히 놓는다. 마지막에 크게 움직이면 화면이 미끄러진다.
+    // The end is spread evenly for a slow release. A large last movement would make the screen glide.
     if (g.tail === 0 && !g.first && far <= 0.01) g.tail = 6
     const part = g.tail > 0 ? 1 / g.tail : g.first ? Math.min(0.9, 0.012 / far) : 0.35
     const step = wheelStep(g.at, { x: g.left.x * part, y: g.left.y * part })
@@ -61,7 +61,7 @@ export function createWheelGesture(touch: (phase: TouchPhase, p: Point) => void)
       return
     }
     if (step.start.x !== g.at.x || step.start.y !== g.at.y) {
-      // 화면 끝까지 갔다. 손가락을 떼고 반대쪽에서 이어 민다.
+      // Reached the end of the screen. Lifts the finger and continues from the opposite side.
       touch('end', g.at)
       touch('begin', step.start)
       g.at = step.start
@@ -90,7 +90,7 @@ export function createWheelGesture(touch: (phase: TouchPhase, p: Point) => void)
       const waiting = Math.hypot(g.left.x, g.left.y) >= TINY
       g.left = { x: g.left.x + delta.x, y: g.left.y + delta.y }
       g.tail = 0
-      // 이미 움직이는 중이면 그 걸음이 이어 받는다. iOS는 누른 순간과 같은 프레임의 첫 움직임을 버린다.
+      // If already moving, that step takes this over. iOS drops the first movement in the same frame as the press.
       if (waiting) return
       clearTimeout(g.timer)
       g.timer = setTimeout(advance, FRAME_MS)

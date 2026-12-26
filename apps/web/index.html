@@ -2,8 +2,8 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
-    <!-- 채팅 그림의 틀이 스스로 다른 주소로 가지 못하게 한다. srcdoc으로 띄우는 것은 막히지 않는다.
-         응답 머리가 아니라 여기 두어 개발 서버와 저장된 화면(PWA)에도 걸리게 한다. -->
+    <!-- Keeps the chat visual frame from navigating itself to another address. Loading through srcdoc is not blocked.
+         It is set here rather than in a response header so it also applies to the dev server and the saved page (PWA). -->
     <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#111827" />
@@ -13,7 +13,7 @@
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Pitter</title>
-    <!-- 첫 화면을 그리기 전에 지난번의 스킨과 테마를 건다(settings/look.ts). -->
+    <!-- Applies the last skin and theme before the first paint (settings/look.ts). -->
     <script>
       try {
         const look = JSON.parse(localStorage.getItem('pitter.look'))
@@ -23,7 +23,7 @@
         document.documentElement.classList.toggle('light', light)
         document.querySelector('meta[name="theme-color"]').content = look.ground[light ? 1 : 0]
       } catch {
-        // 처음 켰거나 저장소가 막혀 있으면 기본 스킨의 어두운 테마로 시작한다.
+        // On the first launch, or when storage is blocked, starts with the dark theme of the default skin.
       }
     </script>
   </head>

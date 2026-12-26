@@ -1,13 +1,13 @@
-# 출처 고지
+# Attribution notice
 
-UI 검사의 일부 방식은 oh-my-design(https://github.com/kwakseongjae/oh-my-design)의 npm 패키지 `oh-my-design-cli` 2.0.6을 읽고 Pitter에 맞춰 새로 썼다. 코드를 그대로 옮기지 않았다.
+Some methods of the UI check were newly written for Pitter after reading the npm package `oh-my-design-cli` 2.0.6 of oh-my-design (https://github.com/kwakseongjae/oh-my-design). No code was copied as is.
 
-| 가져온 방식 | 원본 파일 |
+| Borrowed method | Original file |
 | --- | --- |
-| 화면이 옆으로 밀리는지, 글자가 6px 넘게 잘렸는지 보는 기준 | `test-v2/tools/render-integrity.mjs` |
-| 한글 낱말 가운데에서 바뀐 줄을 알리는 규칙 | `skills/hangul/scripts/render-check.mjs` |
+| The criteria for whether the page scrolls sideways and whether text is cut by more than 6px | `test-v2/tools/render-integrity.mjs` |
+| The rule that reports line breaks in the middle of a Korean word | `skills/hangul/scripts/render-check.mjs` |
 
-브랜드 자료(`web/references`), 스킬 본문, 에이전트 역할, 훅은 가져오지 않았다. 대비와 누르는 자리의 기준은 WCAG 2.2에서 왔다.
+Brand material (`web/references`), skill texts, agent roles and hooks were not taken. The criteria for contrast and target size come from WCAG 2.2.
 
 ```
 MIT License

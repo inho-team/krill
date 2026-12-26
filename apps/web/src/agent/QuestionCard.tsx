@@ -33,7 +33,7 @@ function isQuestionKey(e: KeyboardEvent) {
   )
 }
 
-/** 에이전트의 질문. 기기가 답을 받은 것은 구독으로 온 상태(resolved)로만 보인다. revision이 바뀌면 새로 그린다. */
+/** An agent's question. Whether the device received the answer is shown only through the subscribed state (resolved). Redrawn when revision changes. */
 export function QuestionCard({
   item,
   docked = false,
@@ -46,7 +46,7 @@ export function QuestionCard({
   item: AgentItem
   ask: NonNullable<AgentItem['ask']>
   mobile: boolean
-  /** 기기나 서버와 끊겨 답할 수 없다. */
+  /** Disconnected from the device or server, so it cannot be answered. */
   disabled: boolean
   onAnswer(itemId: string, revision: number, answers: AgentAnswer[]): Promise<AnswerOutcome>
 }) {
@@ -63,7 +63,7 @@ export function QuestionCard({
   const submit = async (from: Record<string, AnswerDraft>) => {
     const answers = toAnswers(ask.questions, from)
     if (answers.some((a) => new TextEncoder().encode(a.other).length > ANSWER_MAX_BYTES)) return setOutcome('tooLong')
-    // 상태가 다시 그려지기 전의 두 번째 누름도 막는다.
+    // Also blocks a second press before the state is redrawn.
     if (busy.current) return
     busy.current = true
     setOutcome('sending')
@@ -351,7 +351,7 @@ function FreeText(p: {
     value: p.value,
     disabled: p.disabled,
     className: 'question-text',
-    // iOS는 16px보다 작은 칸을 누르면 화면을 키운다.
+    // iOS zooms the page when a field smaller than 16px is tapped.
     style: { fontSize: p.mobile ? 16 : 13, minHeight: p.mobile ? 44 : 32 },
   }
   return p.free.multiline ? (

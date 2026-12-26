@@ -10,7 +10,8 @@ test('채널로 시작하고, 대화방에서 패널을 접고 펴고 새 탭을
   }
   await page.getByRole('button', { name: '새 탭', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: /터미널/ }).first()).toBeVisible()
-  await expect(page.locator('.room-compose')).toHaveCount(0)
+  // The channel is a tab too, so it stays visible behind the menu.
+  await expect(page.locator('.room-compose')).toBeVisible()
 })
 
 test('대화방에 다녀와도 채팅의 초안을 유지한다', async ({ page }) => {
@@ -23,7 +24,7 @@ test('대화방에 다녀와도 채팅의 초안을 유지한다', async ({ page
   await page.locator('.ch-row').filter({ hasText: '하린' }).click()
   await expect(page.locator('.room-compose')).toBeVisible()
   await expect(input).toBeHidden()
-  await page.getByRole('button', { name: '열린 탭 1' }).click()
+  await page.getByRole('tab').nth(1).click()
   await expect(input).toHaveValue('테스트 초안')
   await page.locator('.ch-row').filter({ hasText: '하린' }).click()
   // 이미 고른 탭이어도 다시 열면 대화방이 걷힌다.
@@ -40,7 +41,7 @@ test('채널에서 스레드를 열고 파일 패널을 확인한다', async ({ 
   await page.evaluate(() => document.documentElement.classList.add('light'))
   await page.locator('.ch-head button[title="파일"]').click()
   await expect(page.locator('[data-region=right]')).toBeVisible()
-  await page.locator('.ch-title').click()
+  await page.locator('.ch-title:visible').click()
   await expect(page.locator('.ch-feed')).toBeVisible()
   await page.locator('.ch-feed button').first().click()
   await expect(page.locator('[data-composer]')).toBeVisible()
@@ -68,18 +69,18 @@ test('공용 대화에서 두 팀원을 부르고 답글은 같은 세션을 사
   await input.press('Enter')
   await page.locator('.room-thread').click()
   await expect(page.locator('.room-line')).toHaveCount(3)
-  await expect(page.locator('.room-meta')).toContainText('실행 세션 · 2')
+  await expect(page.locator('.room-meta')).toContainText('워커 · 2')
   await input.fill('@태오 테스트 결과를 알려 주세요.')
   await input.press('Enter')
   await expect(page.locator('.room-line')).toHaveCount(5)
-  await expect(page.locator('.room-meta')).toContainText('실행 세션 · 2')
+  await expect(page.locator('.room-meta')).toContainText('워커 · 2')
   await page.locator('.room-people button').nth(1).click()
   await expect(page.getByRole('dialog')).toContainText('역할 및 모델 설정')
   await page.keyboard.press('Escape')
   await page.getByTitle('대화로 돌아가기').click()
   await input.fill('새 작업을 시작해 주세요.')
   await input.press('Enter')
-  await expect(page.locator('.room-meta')).toContainText('실행 세션 · 3')
+  await expect(page.locator('.room-meta')).toContainText('워커 · 3')
   if (process.env.PITTER_E2E_SHOTS) {
     await page.screenshot({ path: process.env.PITTER_E2E_SHOTS + '/rooms.png' })
     await page.evaluate(() => document.documentElement.classList.add('light'))

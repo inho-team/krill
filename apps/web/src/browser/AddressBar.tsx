@@ -1,4 +1,5 @@
 import {
+  browserFailureIn,
   addressOf,
   completeAddress,
   readTyped,
@@ -17,7 +18,7 @@ import { SuggestList, type Suggestion } from './SuggestList.js'
 const SUGGEST_MS = 80
 const SUGGESTIONS = 7
 
-/** 브라우저 요청이 실패한 이유를 화면 언어로 바꾼다. 모르는 오류는 서버 문구를 그대로 쓴다. */
+/** Turns the reason a browser request failed into the UI language. Unknown errors keep the server's text. */
 export function browserErrorText(e: unknown, t: Translate): string {
   if (e instanceof ApiFailure)
     switch (e.error.code) {
@@ -43,16 +44,18 @@ export function browserErrorText(e: unknown, t: Translate): string {
       case 'browser_unavailable':
         return t('browser.desktopOnly')
     }
+  const failure = e instanceof ApiFailure ? browserFailureIn(e.error) : undefined
+  if (failure) return t(`browser.fail.${failure}`)
   return e instanceof Error ? e.message : String(e)
 }
 
-/** 빈 새 탭. 주소 없이 연 새 창은 연 쪽이 내용을 채우므로 빈 탭으로 보지 않는다. */
+/** An empty new tab. A new window opened without an address is filled in by its opener, so it does not count as empty. */
 export const isBlank = (page: BrowserPage | undefined) => page?.url === 'about:blank' && !page.openerId
 
-/** 적은 글 뒤에 채운 나머지. */
+/** The rest filled in after the typed text. */
 type Tail = { text: string; url: string }
 
-/** 맨 위 줄(지금 Enter를 누르면 갈 곳)과 그 아래 줄. engine이 없으면 찾지 않는 중이다. */
+/** The top row (where Enter goes now) and the rows below. Without engine, no search is in progress. */
 function suggestionsOf(
   engine: BrowserSearch | undefined,
   query: string,
@@ -76,7 +79,7 @@ function suggestionsOf(
   }
 }
 
-/** 고른 줄의 주소를 칸에 채워 보인다. 검색 줄은 적은 말 그대로 둔다. */
+/** Shows the chosen row's address in the field. A search row keeps the typed words. */
 const shownOf = (row: Suggestion | undefined, tail: Tail | undefined, address: string) =>
   row && !row.search ? row.url : (tail?.text ?? address)
 
@@ -126,7 +129,7 @@ function NavButtons({
   )
 }
 
-/** 뒤로, 새로고침, 주소 줄. 빈 탭을 보고 있으면 주소 줄에 초점을 준다. */
+/** Back, reload and the address bar. Focuses the address bar when an empty tab is shown. */
 export function AddressBar({
   api,
   page,
@@ -142,15 +145,15 @@ export function AddressBar({
   api: PitterClient['browser']
   page: BrowserPage
   active: boolean
-  /** 적는 동안 방문 기록에서 찾아 보인다. 값은 적은 말을 찾을 사이트다. 내 탭에서만 쓴다. */
+  /** Shows matches from history while typing. The value is the site that the typed words would search. Used only in my tabs. */
   history?: BrowserSearch
-  /** 바뀌면 주소 칸에 초점을 준다. */
+  /** Focuses the address field when it changes. */
   focus?: number
-  /** 페이지에서 마우스를 올린 링크. 적는 중이 아니면 주소 대신 보인다. */
+  /** The link hovered on the page. Shown instead of the address unless typing. */
   link?: string
-  /** 열린 탭. 찾은 주소가 이미 열려 있으면 그 탭으로 갈 수 있다. */
+  /** Open tabs. If a found address is already open, that tab can be shown. */
   open?: Record<string, BrowserPage>
-  /** 보고 있는 워크트리의 기기. localhost 주소를 그 기기에서 연다. */
+  /** The device of the worktree being viewed. localhost addresses open on that device. */
   host?: string | undefined
   onSwitch?(pageId: string): void
   children?: ReactNode
@@ -171,14 +174,14 @@ export function AddressBar({
   }, [focus])
 
   const [visits, setVisits] = useState<BrowserVisit[]>([])
-  /** 고른 줄. -1은 맨 위 줄로, 지금 Enter를 누르면 갈 곳이다. */
+  /** The chosen row. -1 is the top row, where Enter goes now. */
   const [picked, setPicked] = useState(-1)
-  /** Tab으로 고른 줄의 단추에 갔다. 초점은 주소 칸에 남는다. */
+  /** Tab moved to the button of the chosen row. Focus stays in the address field. */
   const [onButton, setOnButton] = useState(false)
   const [focused, setFocused] = useState(false)
-  /** 목록만 닫고 적던 글은 둔다(Esc). */
+  /** Closes only the list and keeps the typed text (Esc). */
   const [closed, setClosed] = useState(false)
-  /** 적은 글 뒤에 채운 나머지. 골라 둔 채로 보이므로 이어서 적으면 덮인다. */
+  /** The rest filled in after the typed text. Shown selected, so typing on replaces it. */
   const [tail, setTail] = useState<Tail>()
   const typing = useRef(false)
   const query = draft?.trim() ?? ''
@@ -200,7 +203,7 @@ export function AddressBar({
             if (off) return
             setVisits(v)
             const box = input.current
-            // 늦게 온 답이 옮긴 커서나 이미 채운 글을 건드리지 않게 한다.
+            // Keeps a late answer from touching a moved cursor or text already filled in.
             if (typing.current && box?.value === draft && box.selectionStart === draft?.length)
               setTail((now) => now ?? complete(draft!, v))
           },
@@ -215,7 +218,7 @@ export function AddressBar({
   }, [api, asks, draft, query])
   useLayoutEffect(() => {
     if (tail && draft !== undefined) input.current?.setSelectionRange(draft.length, tail.text.length)
-    // 같은 글을 다시 채워도 고른 자리를 되돌린다.
+    // Restores the selection even when the same text is filled in again.
   }, [tail, draft])
 
   const { top, rows } = suggestionsOf(asks ? history : undefined, query, tail, visits)
@@ -267,7 +270,7 @@ export function AddressBar({
           if (row && onButton) switchTo(row.url)
           else if (row) go(row.url, false)
           else if (tail) go(tail.url, false)
-          // 파일의 경로는 주소가 아니다. 그대로 Enter를 누르면 다시 읽는다.
+          // A file path is not an address. Pressing Enter on it as is reloads.
           else if (page.doc && draft === undefined) run(api.reload(pageId))
           else if (address.trim()) go(address)
         }}
@@ -297,14 +300,14 @@ export function AddressBar({
             onChange={(e) => {
               const now = e.target.value
               const how = e.nativeEvent as InputEvent
-              // 붙여넣기, 지우기, 한글 조합에는 채우지 않는다. 방금 지운 글이 되살아나면 안 된다.
+              // Does not fill in on paste, delete or Hangul composition. Text just deleted must not come back.
               typing.current = !!history && how.inputType === 'insertText' && e.target.selectionStart === now.length
               setDraft(now)
               setTail(typing.current ? complete(now, visits) : undefined)
               setClosed(false)
               pick(-1)
             }}
-            // 커서를 옮기면 채운 글을 적은 글로 받아들인다.
+            // Moving the cursor accepts the filled text as typed.
             onSelect={(e) => {
               const box = e.currentTarget
               if (!tail || row || box.value !== tail.text) return
@@ -317,7 +320,7 @@ export function AddressBar({
               setFocused(true)
               e.target.select()
             }}
-            // 페이지로 돌아간 뒤에는 적다 만 글이 아니라 지금 보는 주소를 보인다.
+            // After returning to the page, shows the current address rather than half-typed text.
             onBlur={() => {
               setFocused(false)
               drop()
@@ -329,7 +332,7 @@ export function AddressBar({
                 e.preventDefault()
                 const n = rows.length + 1
                 pick(((picked + 1 + (e.key === 'ArrowDown' ? 1 : n - 1)) % n) - 1)
-                // 맨 위로 돌아오면 채운 글의 고른 자리도 되돌린다.
+                // Returning to the top also restores the selection of the filled text.
                 setTail((now) => now && { ...now })
                 return
               }
@@ -343,7 +346,7 @@ export function AddressBar({
               }
               if (e.key !== 'Escape') return
               setFailed(undefined)
-              // 고른 줄 → 목록 → 적던 글 순서로 하나씩 되돌린다.
+              // Undoes one step at a time: the chosen row, the list, then the typed text.
               if (row) return pick(-1)
               if (showing) {
                 typing.current = false

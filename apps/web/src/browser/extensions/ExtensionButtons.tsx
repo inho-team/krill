@@ -8,7 +8,7 @@ import { Popup } from '../BrowserTools.js'
 import { failOf } from './useExtensions.js'
 import './extensions.css'
 
-/** 크롬은 배지에 네 글자까지 보인다. */
+/** Chrome shows up to four characters in a badge. */
 const BADGE_MAX = 4
 
 export function ExtensionIcon({ src, dim, size = 16 }: { src: string | null; dim?: boolean; size?: number }) {
@@ -19,7 +19,7 @@ export function ExtensionIcon({ src, dim, size = 16 }: { src: string | null; dim
   )
 }
 
-/** 주소 줄의 확장 단추: 고정한 것과, 모두 담은 목록. */
+/** Extension buttons in the address bar: the pinned ones, and a list of all. */
 export function ExtensionButtons(p: {
   api: ExtensionBridge
   pageId: string
@@ -31,7 +31,7 @@ export function ExtensionButtons(p: {
   const { api, pageId, bar } = p
   const root = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  /** 목록에서 연 확장 하나의 메뉴. */
+  /** The menu of one extension opened from the list. */
   const [one, setOne] = useState<string>()
   const chosen = bar.actions.find((a) => a.extensionId === one)
   const tell = async (r: Promise<ExtensionResult>) => {
@@ -60,7 +60,7 @@ export function ExtensionButtons(p: {
   useEffect(() => {
     latest.current = press
   })
-  // 확장이 스스로 팝업을 열거나 단축키로 연 때. 단추의 자리는 화면만 안다.
+  // When an extension opens its own popup or is opened with a shortcut. Only the screen knows the button's position.
   useEffect(
     () => api.onNews((n) => n.kind === 'popup' && n.pageId === pageId && latest.current(n.extensionId, true)),
     [api, pageId],
@@ -130,7 +130,7 @@ export function ExtensionButtons(p: {
                     disabled={!a.enabled}
                     onClick={() => {
                       close()
-                      // 목록이 닫히며 페이지가 돌아온 뒤에 연다. 먼저 열면 초점을 잃어 바로 닫힌다.
+                      // Opens after the list closes and the page is back. Opened earlier, it loses focus and closes at once.
                       setTimeout(() => latest.current(a.extensionId))
                     }}
                   >
@@ -179,7 +179,7 @@ function Badge({ of: a }: { of: ExtensionButton }) {
   const text = [...new Intl.Segmenter().segment(a.badgeText)].slice(0, BADGE_MAX).map((s) => s.segment)
   if (!text.length) return null
   return (
-    // 색은 확장이 정한다.
+    // The extension decides the color.
     <span
       style={{
         ...(a.badgeBackgroundColor ? { background: a.badgeBackgroundColor } : {}),
@@ -191,7 +191,7 @@ function Badge({ of: a }: { of: ExtensionButton }) {
   )
 }
 
-/** 확장 하나의 메뉴: 고정, 옵션, 확장이 넣은 항목, 지우기. */
+/** One extension's menu: pin, options, items added by the extension, remove. */
 function One(p: {
   api: ExtensionBridge
   pageId: string
@@ -268,7 +268,7 @@ function One(p: {
   )
 }
 
-/** 확장이 넣은 항목. 안에 든 항목은 이름 아래에 들여 보인다. */
+/** Items added by the extension. Nested items are indented below their name. */
 function Items({ all, click }: { all: ExtensionMenuItem[]; click(key: string): void }) {
   return all.map((i) =>
     i.type === 'separator' ? (

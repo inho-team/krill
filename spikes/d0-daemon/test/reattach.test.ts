@@ -35,7 +35,7 @@ async function setup(onTestFinished: (fn: () => Promise<void>) => void) {
   }
 }
 
-test('데몬을 강제 종료해도 같은 셸에 다시 붙는다', async ({ onTestFinished }) => {
+test('reattaches to the same shell even after the daemon is force-killed', async ({ onTestFinished }) => {
   const start = await setup(onTestFinished)
   const a = await start()
   const s = await a.create({ file: SHELL, args: [], cwd: '/tmp' })
@@ -49,7 +49,7 @@ test('데몬을 강제 종료해도 같은 셸에 다시 붙는다', async ({ on
   await waitFor(async () => expect(await b.screen(s.id)).toContain('한글-42'))
 })
 
-test('데몬이 없는 동안 끝난 셸은 종료 코드를 준다', async ({ onTestFinished }) => {
+test('a shell that ended while there was no daemon gives its exit code', async ({ onTestFinished }) => {
   const start = await setup(onTestFinished)
   const a = await start()
   const s = await a.create({ file: SHELL, args: [], cwd: '/tmp' })
@@ -60,7 +60,7 @@ test('데몬이 없는 동안 끝난 셸은 종료 코드를 준다', async ({ o
   expect((await b.list())[0]).toMatchObject({ id: s.id, alive: false, exitCode: 9 })
 })
 
-test('한도를 넘긴 출력은 빠진 구간이 있다고 알린다', async ({ onTestFinished }) => {
+test('output over the limit is reported as having a gap', async ({ onTestFinished }) => {
   const start = await setup(onTestFinished)
   const a = await start()
   const s = await a.create({ file: SHELL, args: [], cwd: '/tmp' })
@@ -72,7 +72,7 @@ test('한도를 넘긴 출력은 빠진 구간이 있다고 알린다', async ({
   expect(await b.screen(s.id)).toContain('END-42')
 })
 
-test('데몬이 살아 있으면 두 번째 데몬은 거절된다', async ({ onTestFinished }) => {
+test('a second daemon is refused while a daemon is alive', async ({ onTestFinished }) => {
   const start = await setup(onTestFinished)
   const a = await start()
   await a.create({ file: SHELL, args: [], cwd: '/tmp' })
@@ -80,12 +80,12 @@ test('데몬이 살아 있으면 두 번째 데몬은 거절된다', async ({ on
   expect((await a.list())[0]!.alive).toBe(true)
 })
 
-test('호스트에 기록이 없는 셸은 출력이 빠졌을 수 있다고 알린다', async ({ onTestFinished }) => {
+test('a shell without a record on the host is reported as possibly missing output', async ({ onTestFinished }) => {
   const start = await setup(onTestFinished)
   const a = await start()
   const s = await a.create({ file: SHELL, args: [], cwd: '/tmp' })
   await a.kill()
-  // 이 시험이 방금 띄운 호스트다.
+  // This is the host this test just started.
   process.kill(a.hostPid, 'SIGTERM')
   await waitFor(() => expect(isAlive(a.hostPid)).toBe(false))
   const b = await start()

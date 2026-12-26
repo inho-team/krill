@@ -1,4 +1,4 @@
-// 시험 안에서 띄우는 SSH 서버. 진짜 셸 대신 받은 글을 되돌려 준다.
+// An SSH server started inside tests. It echoes the received text instead of running a real shell.
 import net from 'node:net'
 import type { AddressInfo, Socket } from 'node:net'
 import ssh2 from 'ssh2'
@@ -16,26 +16,26 @@ export type FakeSshdOptions = {
   port?: number
   hostKey?: KeyPair
   password?: string
-  /** 받아 줄 공개 키. */
+  /** The public key to accept. */
   keys?: KeyPair[]
-  /** 묻는 말에 이 답이 오면 받는다. */
+  /** Accepts if a prompt gets this answer. */
   code?: string
-  /** 되돌려 주는 셸 대신 쓸 셸. 크기가 바뀌면 부를 것을 돌려준다. */
+  /** A shell to use instead of the echo shell. Returns what to call when the size changes. */
   shell?: (stream: ServerChannel, size: { cols: number; rows: number }) => (cols: number, rows: number) => void
-  /** 파일을 보인다. 없으면 SFTP를 거절한다. */
+  /** Shows files. Refuses SFTP if missing. */
   sftp?: FakeSftp
-  /** 서버가 알려 주는 인증 방식. 기본은 셋 다. */
+  /** The authentication methods the server announces. All three by default. */
   methods?: ('password' | 'publickey' | 'keyboard-interactive')[]
 }
 
 export type FakeSshd = {
   port: number
   hostKey: ReturnType<typeof hostKeyOf>
-  /** 서버가 본 일. `auth password`, `pty 80x24 xterm-256color`, `resize 100x30` 같은 줄. */
+  /** What the server saw. Lines like `auth password`, `pty 80x24 xterm-256color`, `resize 100x30`. */
   events: string[]
-  /** 열린 셸에 글을 보낸다. */
+  /** Sends text to the open shells. */
   say(data: string | Buffer): void
-  /** 붙어 있는 연결을 모두 끊는다. */
+  /** Drops all current connections. */
   drop(): void
   stop(): Promise<void>
 }
@@ -74,7 +74,7 @@ export async function startFakeSshd(opts: FakeSshdOptions = {}): Promise<FakeSsh
       ctx.reject(methods)
     })
     client.on('ready', () => {
-      // 이 서버를 거쳐 다른 서버로 가는 길.
+      // A path through this server to another server.
       client.on('tcpip', (accept, _reject, info) => {
         events.push(`tunnel ${info.destIP}:${info.destPort}`)
         const channel = accept()
@@ -122,7 +122,7 @@ export async function startFakeSshd(opts: FakeSshdOptions = {}): Promise<FakeSsh
     })
     client.on('error', () => {})
   })
-  // 연결을 끊어 보려면 소켓을 쥐고 있어야 한다. 직접 받아서 SSH 서버에 넘긴다.
+  // Dropping connections requires holding the sockets, so accept them here and hand them to the SSH server.
   const listener = net.createServer((socket: Socket) => {
     sockets.add(socket)
     socket.on('close', () => sockets.delete(socket))

@@ -11,7 +11,7 @@ import {
   UnexpectedOrcaResponse,
 } from '@pitter/orca-client'
 import type { ApiError } from '@pitter/protocol'
-import { HostNotFound } from './errors.js'
+import { DaemonRequestFailed, HostNotFound } from './errors.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
   if (!given) return false
@@ -24,7 +24,7 @@ export function cookieValue(cookie: string | undefined, name: string): string | 
   return cookie?.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))?.[1]
 }
 
-/** 오류를 화면용 ApiError로 바꾼다. 페어링 코드 같은 입력값은 담지 않는다. */
+/** Turns an error into an ApiError for the screen. Input values such as pairing codes are left out. */
 export function toApiError(e: unknown): { status: 400 | 404 | 502 | 500; body: ApiError } {
   if (e instanceof HostNotFound) return { status: 404, body: { code: 'host_not_found', message: e.message } }
   if (e instanceof UnexpectedOrcaResponse)
@@ -46,5 +46,7 @@ export function toApiError(e: unknown): { status: 400 | 404 | 502 | 500; body: A
   if (e instanceof AnswerUnsupported) return { status: 400, body: { code: 'answer_unsupported', message: e.message } }
   if (e instanceof SpeechRefused || e instanceof AutoPermissionUnavailable)
     return { status: 400, body: { code: 'bad_request', message: e.message } }
+  if (e instanceof DaemonRequestFailed)
+    return { status: 500, body: { code: 'internal', message: e.message, daemonFailure: e.failure } }
   return { status: 500, body: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }
 }

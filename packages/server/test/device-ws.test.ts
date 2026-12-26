@@ -74,13 +74,13 @@ test('rest lists, opens and shuts down devices', async () => {
   const off = await t.local(`/api/v1/hosts/${t.hostId}/devices/${enc('ios:U1')}/shutdown`, { method: 'POST' })
   expect(off.status).toBe(204)
   expect(t.f.callsOf('shutdown')).toEqual([['U1']])
-  // 켜진 에뮬레이터를 못 찾으면(orca도 거절) 끈 척하지 않고 알린다.
+  // When no running emulator is found (orca refuses too), says so instead of pretending it was turned off.
   t.f.state.shutdownError = new OrcaRpcError('emulator.shutdown', 'emulator_device_not_found', 'not running')
   const missing = await t.local(`/api/v1/hosts/${t.hostId}/devices/${enc('android:Gone_AVD')}/shutdown`, {
     method: 'POST',
   })
   expect(missing.status).toBe(404)
-  expect(await missing.json()).toEqual({ code: 'not_found', message: '켜진 에뮬레이터를 찾지 못했습니다' })
+  expect(await missing.json()).toEqual({ code: 'not_found', message: 'Could not find the running emulator' })
   const bad = await t.local(`/api/v1/hosts/${t.hostId}/devices/${enc('nope')}/open`, { method: 'POST' })
   expect(bad.status).toBe(400)
   expect((await t.local(`/api/v1/hosts/missing/devices`)).status).toBe(404)
@@ -98,7 +98,7 @@ test('unknown session closes with 4404', async () => {
   const c = await connect(`${t.server.url.replace('http', 'ws')}/api/v1/device-ws?session=nope&token=${TOKEN}`, {
     origin: t.server.url,
   })
-  if (c.status !== 'open') throw new Error(`열리지 않음 ${c.status}`)
+  if (c.status !== 'open') throw new Error(`did not open ${c.status}`)
   expect(await closeCode(c.ws)).toBe(4404)
 })
 
@@ -109,18 +109,18 @@ test('invalid input is ignored with error status', async () => {
   const c = await connect(`${t.server.url.replace('http', 'ws')}/api/v1/device-ws?session=${session}&token=${TOKEN}`, {
     origin: t.server.url,
   })
-  if (c.status !== 'open') throw new Error('열리지 않음')
+  if (c.status !== 'open') throw new Error('did not open')
   await until(() => c.got.some((m) => !Buffer.isBuffer(m) && m.state === 'live'), 'live')
-  // 데스크톱이 연 세션은 1600.
+  // A session opened by the desktop is 1600.
   expect(t.f.scrcpys[0]!.opts.maxSize).toBe(1600)
   c.ws.send('{"type":"nope"}')
   c.ws.send('not json')
   const bad = await until(() => {
     const b = c.got.filter((m): m is DeviceStatus => !Buffer.isBuffer(m) && m.code === 'bad_input')
     return b.length >= 2 && b
-  }, 'bad_input 두 번')
+  }, 'bad_input twice')
   expect(bad[0]).toMatchObject({ type: 'status', state: 'live', code: 'bad_input' })
-  // 입력 실패 문구에 adb 원문(serial)을 싣지 않는다.
+  // The text for a failed input does not carry adb's own words (the serial).
   t.f.state.shellError = new Error('adb: device emulator-5554 offline')
   c.ws.send(JSON.stringify({ type: 'rotate' }))
   const failed = await until(
@@ -130,10 +130,10 @@ test('invalid input is ignored with error status', async () => {
   expect(failed.state).toBe('live')
   expect(JSON.stringify(c.got.filter((m) => !Buffer.isBuffer(m)))).not.toContain('emulator-5554')
   c.ws.send(JSON.stringify({ type: 'button', name: 'back' }))
-  await until(() => t.f.scrcpys[0]!.keys.length > 0, '키 입력')
+  await until(() => t.f.scrcpys[0]!.keys.length > 0, 'key input')
   expect(t.f.scrcpys[0]!.keys).toEqual([4])
   t.f.scrcpys[0]!.packet({ kind: 'config', ptsMs: 0, data: new Uint8Array([1, 2]) })
-  await until(() => c.got.some((m) => Buffer.isBuffer(m)), '바이너리 프레임')
+  await until(() => c.got.some((m) => Buffer.isBuffer(m)), 'binary frame')
   expect((c.got.find((m) => Buffer.isBuffer(m)) as Buffer)[0]).toBe(2)
   c.ws.close()
 })
@@ -151,7 +151,7 @@ test('revoked phone device-ws closes', async () => {
     body: JSON.stringify({ code, name: 'iPhone' }),
   })
   const cookie = (pr.headers.get('set-cookie') ?? '').split(';')[0]!
-  // 폰이 연 세션은 body에 phone이 없어도 폰 크기(1024).
+  // A session opened by a phone gets the phone size (1024) even without phone in the body.
   const r = await fetch(`${ext}/api/v1/hosts/${t.hostId}/devices/${enc('android:Pixel_9')}/open`, {
     method: 'POST',
     headers: { cookie, 'content-type': 'application/json' },
@@ -161,21 +161,21 @@ test('revoked phone device-ws closes', async () => {
   await until(() => t.f.scrcpys[0], 'scrcpy')
   expect(t.f.scrcpys[0]!.opts.maxSize).toBe(1024)
   const c = await connect(`ws://127.0.0.1:${port}/api/v1/device-ws?session=${session}`, { origin: ext, cookie })
-  if (c.status !== 'open') throw new Error(`열리지 않음 ${c.status}`)
+  if (c.status !== 'open') throw new Error(`did not open ${c.status}`)
   const closed = closeCode(c.ws)
   const [d] = (await (await t.local('/api/v1/devices')).json()) as { id: string }[]
   await t.local(`/api/v1/devices/${d!.id}`, { method: 'DELETE' })
   expect(await closed).toBe(4401)
 })
 
-test('H.264를 받을 줄 안다는 표는 주소로 받는다', async () => {
+test('the mark for being able to receive H.264 comes in the address', async () => {
   const t = await start()
   const attach = vi.spyOn(DeviceService.prototype, 'attachViewer')
   try {
     const base = `${t.server.url.replace('http', 'ws')}/api/v1/device-ws?session=nope&token=${TOKEN}`
     for (const url of [base, `${base}&h264=1`]) {
       const c = await connect(url, { origin: t.server.url })
-      if (c.status !== 'open') throw new Error(`열리지 않음 ${c.status}`)
+      if (c.status !== 'open') throw new Error(`did not open ${c.status}`)
       await closeCode(c.ws)
     }
     expect(attach.mock.calls.map(([, v]) => v.h264)).toEqual([false, true])

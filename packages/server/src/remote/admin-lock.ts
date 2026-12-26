@@ -16,7 +16,7 @@ import type { Store } from '../storage/store.js'
 const MAX_WRONG = 5
 const PIN_KEY = 'adminPin'
 
-/** 패스키 질문값을 쓸 수 있는 시간. */
+/** How long a passkey challenge can be used. */
 const CHALLENGE_MS = 5 * 60_000
 
 type Asked = { kind: 'create' | 'get'; challenge: string; origin: string; expiresAt: number }
@@ -27,14 +27,14 @@ const derive = promisify(scrypt) as (pin: string, salt: Buffer, length: number) 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex')
 
 /**
- * 원격 관리의 추가 잠금(설계: 원격 동등화 7절). 등록한 기기가 PIN이나 패스키로 풀면 10분 동안 관리 API를 쓴다.
- * PIN은 해시만 저장한다. 풀린 상태는 메모리에만 있어 앱을 끄면 다시 잠긴다.
+ * Extra lock for remote admin (design: remote parity, section 7). A registered device that opens it with a PIN or passkey can use the admin API for 10 minutes.
+ * Only the PIN's hash is stored. The unlocked state is only in memory, so quitting the app locks it again.
  */
 export class AdminLock {
   private readonly unlocked = new Map<string, { deviceId: string; expiresAt: number }>()
-  /** 기기마다 마지막으로 낸 패스키 질문값 하나. */
+  /** The one passkey challenge last issued per device. */
   private readonly asked = new Map<string, Asked>()
-  /** PIN을 바꾸거나 없애 풀린 잠금이 모두 다시 걸렸다. */
+  /** The PIN was changed or removed, so all open locks closed again. */
   onReset: () => void = () => {}
 
   constructor(
@@ -62,14 +62,14 @@ export class AdminLock {
     this.onReset()
   }
 
-  /** PIN을 없앤다. 원격 관리가 꺼진다. */
+  /** Removes the PIN. Remote admin turns off. */
   clearPin(): void {
     this.store.setSetting(PIN_KEY, null)
     this.unlocked.clear()
     this.onReset()
   }
 
-  /** 맥 창에서 잠긴 PIN을 푼다. */
+  /** Unlocks a locked PIN from the Mac window. */
   resetDevice(deviceId: string): void {
     const d = this.find(deviceId)
     if (d) this.save({ ...d, fails: 0 })
@@ -100,19 +100,20 @@ export class AdminLock {
   async unlockWithPin(deviceId: string, pin: string): Promise<Unlocked> {
     const saved = this.needPin()
     const before = this.find(deviceId) ?? { id: deviceId, fails: 0, passkeys: [] }
-    if (before.fails >= MAX_WRONG) throw new LockRefused('pin_locked', 'PIN이 잠겼다. 맥북 Pitter에서 푼다.')
-    // 확인하는 동안 온 다른 요청도 횟수에 들어가게 먼저 센다.
+    if (before.fails >= MAX_WRONG)
+      throw new LockRefused('pin_locked', 'The PIN is locked. Unlock it in Pitter on the Mac.')
+    // Count first, so other requests arriving during the check are included.
     this.save({ ...before, fails: before.fails + 1 })
     const hash = await derive(pin, Buffer.from(saved.salt, 'base64'), 32)
-    // 확인하는 사이 PIN이 바뀌었거나 기기가 해제됐으면(기록이 지워진다) 풀지 않는다.
+    // If the PIN changed or the device was revoked during the check (its record is deleted), do not unlock.
     const after = this.find(deviceId)
     if (!after || this.pin()?.hash !== saved.hash || !timingSafeEqual(hash, Buffer.from(saved.hash, 'base64')))
-      throw new LockRefused('pin_wrong', 'PIN이 맞지 않다.')
+      throw new LockRefused('pin_wrong', 'The PIN is wrong.')
     this.save({ ...after, fails: 0 })
     return this.open(deviceId)
   }
 
-  /** 패스키를 만들거나(create) 확인할(get) 질문값을 낸다. 앞서 낸 질문값은 버린다. */
+  /** Issues a challenge to create a passkey (create) or verify one (get). The previous challenge is discarded. */
   passkeyOptions(deviceId: string, origin: string, kind: Asked['kind']): PasskeyOptions {
     this.needPin()
     const challenge = randomBytes(32).toString('base64url')
@@ -122,21 +123,21 @@ export class AdminLock {
     return { challenge, rpId, ids: keys.filter((k) => k.rpId === rpId).map((k) => k.id) }
   }
 
-  /** 새 패스키를 더한다. 잠금을 푼 기기인지는 경로가 먼저 확인한다. */
+  /** Adds a new passkey. The route checks first that the device opened the lock. */
   registerPasskey(deviceId: string, origin: string, r: PasskeyCreated): void {
     const key = verifyCreated(r, this.take(deviceId, origin, 'create'))
     const d = this.find(deviceId)
-    // PIN을 푼 적이 있으면 기록이 있다. 없으면 그사이 해제된 기기다.
-    if (!d) throw new LockRefused('passkey_failed', '등록이 해제된 기기다.')
+    // If the PIN was ever opened there is a record. Without one, the device was revoked meanwhile.
+    if (!d) throw new LockRefused('passkey_failed', "This device's registration was revoked.")
     this.save({ ...d, passkeys: [...d.passkeys.filter((k) => k.id !== key.id), key] })
   }
 
-  /** 패스키로 푼다. PIN이 잠긴 기기도 풀 수 있다. */
+  /** Opens the lock with a passkey. Works even on a device whose PIN is locked. */
   unlockWithPasskey(deviceId: string, origin: string, r: PasskeyAssertion): Unlocked {
     const want = this.take(deviceId, origin, 'get')
     const d = this.find(deviceId)
     const key = d?.passkeys.find((k) => k.id === r.id)
-    if (!d || !key) throw new LockRefused('passkey_failed', '이 기기에 등록하지 않은 패스키다.')
+    if (!d || !key) throw new LockRefused('passkey_failed', 'This passkey is not registered on this device.')
     const counter = verifyAssertion(r, key, want)
     this.save({ ...d, passkeys: d.passkeys.map((k) => (k === key ? { ...k, counter } : k)) })
     return this.open(deviceId)
@@ -159,19 +160,19 @@ export class AdminLock {
     return { token, expiresAt }
   }
 
-  /** 낸 질문값을 꺼낸다. 맞든 틀리든 한 번만 쓴다. */
+  /** Takes out the issued challenge. It is used once, whether right or wrong. */
   private take(deviceId: string, origin: string, kind: Asked['kind']): Expected {
     this.needPin()
     const a = this.asked.get(deviceId)
     this.asked.delete(deviceId)
     if (!a || a.kind !== kind || a.origin !== origin || a.expiresAt <= this.now())
-      throw new LockRefused('passkey_failed', '확인할 시간이 지났다. 다시 시도한다.')
+      throw new LockRefused('passkey_failed', 'The time to verify has passed. Try again.')
     return { challenge: a.challenge, origin, rpId: new URL(origin).hostname }
   }
 
   private needPin(): SavedPin {
     const saved = this.pin()
-    if (!saved) throw new LockRefused('pin_not_set', '맥북 Pitter에서 원격 관리 PIN을 먼저 정한다.')
+    if (!saved) throw new LockRefused('pin_not_set', 'Set the remote admin PIN in Pitter on the Mac first.')
     return saved
   }
 

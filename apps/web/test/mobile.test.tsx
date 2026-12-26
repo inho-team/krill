@@ -39,7 +39,7 @@ test('spaces screen lists worktrees with sessions', async () => {
   expect(screen.getByRole('heading', { name: 'Spaces' })).toBeTruthy()
   expect(screen.getByText('krill')).toBeTruthy()
   expect(screen.getByText('feat/desktop-tabs')).toBeTruthy()
-  // 도움 필요 묶음과 워크트리 아래 두 곳에 보인다.
+  // Shown in two places: the needs-attention group and under the worktree.
   expect(screen.getAllByText('Fix the build')).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: /zsh/ }))
   expect(store.get().tabs[0]).toMatchObject({ kind: 'terminal', panes: [{ terminalId: 'term-1' }] })
@@ -82,7 +82,7 @@ test('session screen tab strip switches tabs', async () => {
   const tabs = screen.getAllByRole('tab')
   expect(tabs).toHaveLength(2)
   expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
-  // 부제는 기기 / 워크트리.
+  // The subtitle is device / worktree.
   expect(screen.getByText('MacBook / main')).toBeTruthy()
   fireEvent.click(tabs[0]!)
   expect(store.get().activeTabId).toBe(store.get().tabs[0]!.id)
@@ -111,10 +111,10 @@ test('shortcut keys send escape and ctrl sequences', () => {
   fireEvent.click(screen.getByRole('button', { name: 'esc' }))
   fireEvent.click(screen.getByRole('button', { name: 'ctrl' }))
   expect(screen.getByRole('button', { name: 'ctrl' }).getAttribute('aria-pressed')).toBe('true')
-  // 빈 글은 걸린 ctrl을 풀지 않는다.
+  // Empty text does not release a latched ctrl.
   fireEvent.click(screen.getByRole('button', { name: 'empty' }))
   fireEvent.click(screen.getByRole('button', { name: 'type-c' }))
-  // ctrl은 한 번만 걸린다.
+  // ctrl latches only once.
   fireEvent.click(screen.getByRole('button', { name: 'type-c' }))
   fireEvent.click(screen.getByRole('button', { name: 'alt' }))
   fireEvent.click(screen.getByRole('button', { name: 'type-c' }))
@@ -262,7 +262,7 @@ test('mobile settings: usage cards, theme, alerts, language and back', async () 
   expect(onBack).toHaveBeenCalled()
 })
 
-test('mobile settings: 화면 보기는 상태만 보이고 단추가 없다', async () => {
+test('mobile settings: screen viewing shows only the state, without a button', async () => {
   const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
   const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
   const hosts = [
@@ -391,7 +391,7 @@ test('pair screen on the Windows desktop says computer', async () => {
   expect(claim).toHaveBeenCalledWith('ABCD2345', 'Office PC')
 })
 
-test('mobile settings: orca가 끊겨도 데몬 화면 상태 줄이 보이고, 데몬이 끊기면 연결이 끊겼다고 보인다', async () => {
+test('mobile settings: the daemon screen status row shows even without orca, and says disconnected when the daemon drops', async () => {
   const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
   const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
   const hosts = [

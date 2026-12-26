@@ -2,14 +2,14 @@ const ESC = 0x1b
 const BEL = 0x07
 const CAN = 0x18
 const SUB = 0x1a
-/** 끝나지 않는 문자열(큰 그림 등)은 이만큼만 붙든다. */
+/** Strings that never end (large images and so on) are held only up to this much. */
 const MAX_HELD = 64 * 1024
 
 type State = 'ground' | 'escape' | 'intermediate' | 'csi' | 'osc' | 'string' | 'utf8'
 
 /**
- * 조각 끝에서 잘린 제어 문자열과 UTF-8 글자를 나머지가 올 때까지 붙든다.
- * 화면과 스냅샷이 늘 완성된 데까지만 담게 해서, 그 순간 붙은 화면에 나머지 글자가 새지 않게 한다.
+ * Holds control strings and UTF-8 characters cut off at the end of a chunk until the rest arrives.
+ * Keeps the screen and snapshots at a complete point, so the remaining characters do not leak into a screen attached at that moment.
  */
 export class SequenceGate {
   held: Buffer = Buffer.alloc(0)
@@ -38,7 +38,7 @@ export class SequenceGate {
         if (--this.more === 0) this.state = 'ground'
         return
       }
-      // 잘못된 글자다. 이 바이트부터 새로 본다.
+      // Invalid character. Start over from this byte.
       this.state = 'ground'
     }
     if (byte === ESC) {

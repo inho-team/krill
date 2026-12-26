@@ -6,7 +6,7 @@ export function sameTerminal(a: ChatIdentity | null | undefined, b: ChatIdentity
   return !!a && !!b && a.sessionId === b.sessionId && a.incarnation === b.incarnation && a.agent === b.agent
 }
 
-// 최신 창이 밀려도 앞서 읽은 행은 남긴다. 두 창이 끊기면 중간에 공백이 생기므로 새 창부터 다시 읽는다.
+// Keeps rows read earlier even when the latest window moves on. If the two windows do not meet, there would be a gap, so reads again from the new window.
 export function mergeTerminalPage(
   prev: TerminalConversation | null,
   page: TerminalConversation,
@@ -35,8 +35,8 @@ export function mergeTerminalPage(
   }
 }
 
-// 명령을 처리한 TUI는 대화에 사용자 행을 남기지 않기도 한다.
-// 시각이 없는 호스트에서는 전송 직전 행으로 명령 위치를 찾는다.
+// A TUI that handled a command sometimes leaves no user row in the conversation.
+// On hosts without timestamps, finds the command's place by the row right before sending.
 export type TerminalCommand = {
   id: string
   text: string
@@ -65,7 +65,7 @@ export function commandRows(
     return rows.at(-1)?.observedAt !== undefined ? rows.length : 0
   })
   const clear = commands.findLastIndex((c) => c.text.split(/\s/, 1)[0] === '/clear')
-  // 최신 페이지 전체가 명령 뒤에 생겼다면 이전 페이지도 계속 읽을 수 있다.
+  // If the whole latest page came after the command, earlier pages can still be read.
   const start = clear < 0 ? 0 : positions[clear]!
   let index = start
   const appendUntil = (end: number) => {
@@ -87,7 +87,7 @@ export function commandRows(
     if (i >= clear) appendUntil(positions[i]!)
     appendPending(command.sentAt)
     const row = { id: command.id, revision: 0, observedAt: command.sentAt }
-    // 같은 명령이 대화에도 남으면 실행 표시와 사용자 말풍선으로 두 번 그리지 않는다.
+    // If the same command also remains in the conversation, it is not drawn twice as both a run mark and a user bubble.
     const echo = rows[index]
     if (
       i >= clear &&

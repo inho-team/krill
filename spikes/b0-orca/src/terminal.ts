@@ -11,7 +11,7 @@ export async function createScratchTerminal(host: B0Host, worktree: string): Pro
   return result.terminal.handle
 }
 
-/** 입력 주체를 밝혀 보낸다. 밝히지 않으면 같은 기기의 폰 구독이 입력권을 쥔 것으로 보고 거절될 수 있다. */
+/** Sends while stating who is typing. Otherwise it may be refused, because the same device's phone subscription is seen as holding the input right. */
 export async function sendLine(
   host: B0Host,
   handle: string,
@@ -19,7 +19,7 @@ export async function sendLine(
   client: { id: string; type: 'desktop' | 'mobile' } = { id: 'krill-b0-desktop', type: 'desktop' }
 ): Promise<void> {
   const result = await call(host, 'terminal.send', { terminal: handle, text, enter: true, client }, SendShape)
-  if (!result.send.accepted) throw new Error(`terminal.send: 입력이 거절됐다(${handle}): ${JSON.stringify(result.send)}`)
+  if (!result.send.accepted) throw new Error(`terminal.send: input was refused (${handle}): ${JSON.stringify(result.send)}`)
 }
 
 export async function closeTerminal(host: B0Host, handle: string): Promise<void> {
@@ -52,8 +52,8 @@ type Waiter = { check: () => void; fail: (error: Error) => void }
 export type TerminalStreamCallbacks = Parameters<typeof orca.subscribeRemoteRuntimeTransport>[4]
 
 /**
- * 구독 콜백과 스트림 상태. 소켓이 닫히거나 오류가 나면 기다리던 것(firstFrame, waitFor, waitForFrame)을
- * 원인(close code·reason 또는 오류 코드)을 담아 실패시킨다.
+ * Subscription callbacks and stream state. If the socket closes or an error occurs, whatever was waiting (firstFrame, waitFor, waitForFrame)
+ * fails with the cause (close code and reason, or the error code) included.
  */
 export function createTerminalStreamState(closeSubscription: () => void): {
   callbacks: TerminalStreamCallbacks
@@ -77,7 +77,7 @@ export function createTerminalStreamState(closeSubscription: () => void): {
   }
   const end = (why: { code?: number; reason?: string }, message: string) => {
     if (ended) return
-    ended = new Error(`terminal.subscribe 끝남: ${message}`)
+    ended = new Error(`terminal.subscribe ended: ${message}`)
     resolveClosed(why)
     rejectFirst(ended)
     notify()
@@ -100,7 +100,7 @@ export function createTerminalStreamState(closeSubscription: () => void): {
           reject(new Error(`${describe}: ${error.message}`))
         }
       }
-      const timer = setTimeout(() => waiter.fail(new Error(`${ms}ms 시간 초과`)), ms)
+      const timer = setTimeout(() => waiter.fail(new Error(`timed out after ${ms}ms`)), ms)
       waiters.add(waiter)
       waiter.check()
       if (waiters.has(waiter) && ended) waiter.fail(ended)
@@ -120,7 +120,7 @@ export function createTerminalStreamState(closeSubscription: () => void): {
         output += result.chunk
       }
       notify()
-      if (result.type === 'end') end({ reason: 'end' }, '터미널이 닫혔다(type: end)')
+      if (result.type === 'end') end({ reason: 'end' }, 'the terminal closed (type: end)')
     },
     onBinary: (bytes) => {
       const frame = orca.decodeTerminalStreamFrame(bytes)
@@ -133,20 +133,20 @@ export function createTerminalStreamState(closeSubscription: () => void): {
       notify()
     },
     onError: (error) => end({ reason: `error: ${error.code}: ${error.message}` }, `${error.code}: ${error.message}`),
-    onClose: (code, reason) => end({ code, reason }, `소켓 닫힘 code=${code ?? '?'} reason=${reason ?? ''}`)
+    onClose: (code, reason) => end({ code, reason }, `socket closed code=${code ?? '?'} reason=${reason ?? ''}`)
   }
   const stream: TerminalStream = {
     firstFrame,
     frames,
     output: () => output,
     waitFor: (text, ms) =>
-      wait(() => (output.includes(text) ? true : undefined), `'${JSON.stringify(text)}'가 출력에 없다`, ms).then(() => undefined),
+      wait(() => (output.includes(text) ? true : undefined), `'${JSON.stringify(text)}' is not in the output`, ms).then(() => undefined),
     closed,
     waitForFrame: (match, ms) =>
       wait(
         () =>
           frames.find((f): f is Record<string, unknown> => Boolean(f) && typeof f === 'object' && match(f as Record<string, unknown>)),
-        '맞는 프레임이 없다',
+        'no matching frame',
         ms
       ),
     close: closeSubscription
@@ -171,15 +171,15 @@ export async function openTerminalStream(
   return stream
 }
 
-/** 첫 프레임의 스냅샷 글(xterm 직렬화로 추정). */
+/** Snapshot text of the first frame (presumably xterm serialization). */
 export function snapshotText(frame: unknown): string {
   const f = frame as { serialized?: string; lines?: string[] }
   if (typeof f.serialized === 'string') return f.serialized
   if (Array.isArray(f.lines)) return f.lines.join('\r\n')
-  throw new Error('첫 프레임에 serialized·lines가 없다')
+  throw new Error('the first frame has no serialized or lines')
 }
 
-/** 관찰 기록용: 글 내용 대신 키, 형식, 길이만 남긴다(프롬프트에 개인정보가 찍힘). */
+/** For observation records: keeps only keys, types and lengths instead of the text (prompts print personal information). */
 export function shapeOfFrame(frame: unknown): unknown {
   if (Array.isArray(frame)) return { array: frame.length, first: shapeOfFrame(frame[0]) }
   if (frame && typeof frame === 'object') {
@@ -201,7 +201,7 @@ export function shapeOfFrame(frame: unknown): unknown {
 
 const ResizeShape = z.object({ terminal: z.object({ handle: z.string() }).passthrough() }).passthrough()
 
-/** 폰 크기로 줄이거나('mobile-fit') 원래대로 되돌린다('restore'). */
+/** Shrinks to phone size ('mobile-fit') or restores the original ('restore'). */
 export async function resizeForClient(
   host: B0Host,
   handle: string,

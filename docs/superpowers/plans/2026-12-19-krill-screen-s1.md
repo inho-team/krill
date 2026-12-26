@@ -1,76 +1,76 @@
-# S1 화면 모듈(맥미니 쪽) 구현 계획
+# S1 screen module (remote Mac side) implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 맥미니에 화면 전용 krill 데몬과 `krill Screen` 앱을 설치하고, 켜고 끄는 데 따라 화면 프로그램이 생기고 사라지게 한다.
+**Goal:** Install a screen-only krill daemon and the `krill Screen` app on the remote Mac, and have the screen program appear and disappear as it is turned on and off.
 
-**Architecture:** 데몬이 켜짐 상태와 인증을 맡고 `/v1/screen` WebSocket으로 화면을 내보낸다. 볼 사람이 생기면 launchd로 `krill Screen`(Swift)을 띄우고, 앱이 데몬의 로컬 소켓으로 **거꾸로 접속해** H.264 프레임을 주고 입력을 받는다. 앱은 포트를 열지 않고, 소켓이 닫히면 스스로 끝난다.
+**Architecture:** The daemon is in charge of the on/off state and authentication and publishes the screen over the `/v1/screen` WebSocket. When someone wants to watch, it starts `krill Screen` (Swift) through launchd, and the app **connects back** to the daemon's local socket, gives H.264 frames and takes input. The app opens no port and ends by itself when the socket closes.
 
 **Tech Stack:** TypeScript, Node 24, `ws`, zod, vitest / Swift, ScreenCaptureKit, VideoToolbox, CGEvent, launchd
 
-**Spec:** `docs/superpowers/specs/2026-12-19-krill-screen-design.md`(5~9절), `docs/superpowers/specs/2026-12-19-krill-daemon-design.md`(7절)
+**Spec:** `docs/superpowers/specs/2026-12-19-krill-screen-design.md` (sections 5–9), `docs/superpowers/specs/2026-12-19-krill-daemon-design.md` (section 7)
 
 ## Global Constraints
 
-- 브랜치 `screen-s1`에서 작업한다. 푸시와 병합은 사용자에게 묻는다.
-- 웹과 `packages/server`는 바꾸지 않는다(S2). **S2 전에는 맥미니 데몬을 실사용 krill에 등록하지 않는다.** 지금 서버는 데몬이 붙은 기기의 새 터미널을 데몬으로 보내기 때문이다.
-- Windows 터미널 데몬의 동작을 바꾸지 않는다.
-- **순서:** Task 1~4는 바로 할 수 있다. Task 5·6은 D3(`d3-daemon-install`)가 `main`에 합쳐진 뒤 한다. D3도 `daemon.ts`, `main.ts`, `connection.ts`를 고치므로 이 파일에서는 필요한 줄만 바꾸고, Task 5 전에 `main`을 합친다.
-- 화면 모듈의 기본은 꺼짐이다. 마지막 화면이 닫히고 60초 뒤 화면 프로그램을 끝낸다.
-- 영상은 주 모니터를 1920×1080 안에 비율대로 맞추고(짝수 픽셀), 최대 60fps, 평균 15Mbps로 보낸다.
-- 화면 내용, 누른 키, 토큰, 기기 이름, 사용자 이름, 테일넷 주소를 로그·결과·커밋에 남기지 않는다. 파일 권한은 0600, 폴더는 0700이다.
-- 권한 창은 사용자가 직접 누른다. 자동화로 누르지 않는다.
-- PID로 프로세스를 끄지 않는다. 앱은 소켓을 닫아 끝내고, 남으면 launchd 라벨로만 끝낸다.
-- 맥미니에서는 `~/Library/Application Support/krill/`, `~/Applications/krill Screen.app`, `~/Library/LaunchAgents/dev.krill.*.plist` 밖에 쓰지 않는다. `tailscale serve`는 TCP `47810` 항목만 더한다. 이미 있는 항목(웹, DB)은 바꾸지 않는다. 관리자 권한을 쓰지 않는다.
-- `rmSync`와 `cpSync`를 쓰지 않는다. 주석·문서·커밋은 한국어. 커밋 전 `pnpm check` 통과. 커밋 끝에 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Work in the branch `screen-s1`. Ask the user about pushing and merging.
+- The web and `packages/server` do not change (S2). **Before S2, do not register the daemon of the remote Mac in the krill in real use**, because the current server sends new terminals of a device with a daemon attached to the daemon.
+- Do not change the behavior of the Windows terminal daemon.
+- **Order:** Tasks 1–4 can be done right away. Tasks 5 and 6 come after D3 (`d3-daemon-install`) is merged into `main`. D3 changes `daemon.ts`, `main.ts` and `connection.ts` too, so change only the lines needed in these files, and merge `main` before Task 5.
+- The screen module is off by default. The screen program ends 60 seconds after the last screen closes.
+- Video fits the main monitor inside 1920×1080 in proportion (even pixels) and is sent at up to 60fps, averaging 15Mbps.
+- Screen content, pressed keys, tokens, device names, user names and tailnet addresses are not left in logs, results or commits. File permissions are 0600 and folders 0700.
+- The user presses the permission dialogs. They are not pressed by automation.
+- Processes are not ended by PID. The app is ended by closing the socket, and if it remains, only by its launchd label.
+- On the remote Mac, write nothing outside `~/Library/Application Support/krill/`, `~/Applications/krill Screen.app` and `~/Library/LaunchAgents/dev.krill.*.plist`. Add only the TCP `47810` entry to `tailscale serve`. Do not change existing entries (web, DB). Do not use administrator rights.
+- Do not use `rmSync` or `cpSync`. Comments, documents and commits in Korean. `pnpm check` passes before committing. Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
 
-- **폰이나 느린 망에서 봄:** 영상이 몇 초씩 밀리지 않고, 프레임을 버려 최신 화면을 보여야 한다 → Task 2
-- **키를 누른 채 망이 끊김:** 맥미니에 Shift나 Cmd가 눌린 채 남지 않아야 한다 → Task 2, 4
-- **권한을 안 줬거나 앱 업데이트로 권한이 풀림:** 검은 화면 대신 빠진 권한을 알려야 한다 → Task 2, 4
-- **보는 중에 화면 앱이 죽음:** 스스로 다시 뜨고, 계속 죽으면 멈추고 이유를 알려야 한다 → Task 2
-- **보는 중에 끔:** 화면이 바로 끊기고 입력이 더 들어가지 않아야 한다 → Task 3
+- **Viewed from a phone or a slow network:** video must not lag by seconds; frames must be dropped to show the latest screen → Task 2
+- **The network drops while a key is held:** Shift or Cmd must not stay pressed on the remote Mac → Tasks 2 and 4
+- **Permission was not given, or an app update revoked it:** the missing permission must be reported instead of a black screen → Tasks 2 and 4
+- **The screen app dies while being watched:** it must start again by itself, and if it keeps dying, stop and say why → Task 2
+- **Turned off while being watched:** the screen must drop at once and no more input may go in → Task 3
 
-## 미리 확인한 사실 (2026-12-19, 맥미니)
+## Facts checked beforehand (2026-12-19, remote Mac)
 
-- launchd가 띄운 앱은 Orca의 권한을 물려받지 않는다(`screen false ax false ppid 1`). 같은 파일을 Orca 터미널에서 띄우면 물려받는다(`true true`). 그래서 **시험도 반드시 launchd로 띄운다.**
-- `RunAtLoad`가 없는 LaunchAgent는 `launchctl bootstrap` 때 실행되지 않고 `kickstart`로만 실행된다.
-- adhoc 서명의 지정 요구 조건은 `cdhash`다. 실행 파일이 한 바이트라도 바뀌면 권한을 다시 줘야 한다.
-- `tailscale`이 PATH에 없다. `/Applications/Tailscale.app/Contents/MacOS/Tailscale`에 있다.
-- 시스템 Node는 22다. 데몬은 Node 24가 필요하므로 함께 넣는다: `node-v24.24.0-darwin-arm64.tar.gz`, SHA-256 `a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14`.
-- `tailscale serve`에서 `ws.bufferedAmount`는 데몬과 로컬 tailscaled 사이만 보인다. 실제 밀림은 받는 쪽의 확인(`ack`)으로 잰다.
-- 웹의 H.264 재생기(`apps/web/src/device/device-stream.ts`)는 kind 2(SPS·PPS)를 받은 뒤의 kind 3부터 그린다.
+- An app started by launchd does not inherit Orca's permissions (`screen false ax false ppid 1`). The same file started from an Orca terminal does (`true true`). So **tests too must always start it through launchd.**
+- A LaunchAgent without `RunAtLoad` does not run at `launchctl bootstrap` and runs only with `kickstart`.
+- The designated requirement of an adhoc signature is the `cdhash`. If the executable changes by even one byte, permissions must be given again.
+- `tailscale` is not on the PATH. It is at `/Applications/Tailscale.app/Contents/MacOS/Tailscale`.
+- The system Node is 22. The daemon needs Node 24, so it is included: `node-v24.24.0-darwin-arm64.tar.gz`, SHA-256 `a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14`.
+- With `tailscale serve`, `ws.bufferedAmount` shows only what is between the daemon and the local tailscaled. The real backlog is measured by the receiver's acknowledgement (`ack`).
+- The web's H.264 player (`apps/web/src/device/device-stream.ts`) draws from a kind 3 after receiving kind 2 (SPS and PPS).
 
-## D3와 나누는 일
+## Splitting work with D3
 
-D3는 Windows용 설치를 만들면서 데몬을 지켜보고 되돌리는 launcher(`runLauncher`)와 폴더 구성(`current.json`, `runtime/<id>/`, `app/<id>/`)을 만든다. 맥에서 같은 것을 또 만들지 않는다.
+While making the installation for Windows, D3 makes the launcher that watches and rolls back the daemon (`runLauncher`) and the folder layout (`current.json`, `runtime/<id>/`, `app/<id>/`). The same things are not made again for the Mac.
 
-| 일 | 맡는 곳 |
+| Work | Done by |
 | --- | --- |
-| launcher, `current.json`, 원격 업데이트, 로그 파일 | D3 코드를 그대로 쓴다 |
-| 맥의 자동 시작(LaunchAgent), `krill Screen.app` 설치, 맥 묶음 | S1 Task 5 |
+| launcher, `current.json`, remote update, log file | D3 code used as is |
+| Automatic start on the Mac (LaunchAgent), installing `krill Screen.app`, Mac bundle | S1 Task 5 |
 
-아래의 D3 이름은 2026-12-19의 D3 계획을 따랐다. 합쳐진 코드와 다르면 합쳐진 코드를 따른다.
+The D3 names below follow the D3 plan of 2026-12-19. If they differ from the merged code, follow the merged code.
 
-## 파일 구조
+## File structure
 
-| 파일 | 책임 |
+| File | Responsibility |
 | --- | --- |
-| `packages/protocol/src/screen.ts` | 화면 상태·입력 형식(S2의 서버·웹도 씀) |
-| `packages/daemon/src/screen-module/wire.ts` | 데몬 ↔ 앱 소켓의 묶음 형식 |
-| `packages/daemon/src/screen-module/hub.ts` | 앱 수명, 보는 화면 여럿, 프레임 버리기 |
-| `packages/daemon/src/screen-module/setting.ts` | 켜짐 상태 저장 |
-| `packages/daemon/src/screen-module/launcher-mac.ts` | launchd로 앱 띄우기·끝내기 |
-| `packages/daemon/src/install/mac.ts` | 맥 설치·제거(launcher는 D3) |
-| `packages/screen-mac/` | Swift 패키지: `KrillScreenCore`(순수 로직), `krill-screen`(캡처·입력) |
-| `packages/daemon/scripts/pack-mac.mjs` | 설치 묶음 `out/krill-mac.zip` 만들기 |
+| `packages/protocol/src/screen.ts` | Screen state and input formats (also used by the server and web in S2) |
+| `packages/daemon/src/screen-module/wire.ts` | Packet format of the daemon ↔ app socket |
+| `packages/daemon/src/screen-module/hub.ts` | App lifetime, several viewing screens, dropping frames |
+| `packages/daemon/src/screen-module/setting.ts` | Storing the on/off state |
+| `packages/daemon/src/screen-module/launcher-mac.ts` | Starting and ending the app through launchd |
+| `packages/daemon/src/install/mac.ts` | Installing and uninstalling on the Mac (the launcher is D3's) |
+| `packages/screen-mac/` | Swift package: `KrillScreenCore` (pure logic), `krill-screen` (capture and input) |
+| `packages/daemon/scripts/pack-mac.mjs` | Making the install bundle `out/krill-mac.zip` |
 
-이미 있는 `packages/daemon/src/screen.ts`는 터미널 화면이다. 헷갈리지 않게 새 코드는 `screen-module/`에 둔다.
+The existing `packages/daemon/src/screen.ts` is the terminal screen. To avoid confusion, new code goes in `screen-module/`.
 
 ---
 
-### Task 1: 화면 형식과 터미널 없는 데몬
+### Task 1: screen formats and a daemon without terminals
 
 **Files:**
 - Create: `packages/protocol/src/screen.ts`, `packages/protocol/test/screen.test.ts`, `packages/daemon/src/no-terminals.ts`, `packages/daemon/test/screen-only.test.ts`
@@ -78,23 +78,23 @@ D3는 Windows용 설치를 만들면서 데몬을 지켜보고 되돌리는 laun
 
 **Interfaces:**
 - Produces:
-  - `ScreenInput`(zod, `type`으로 구분):
-    - `{type:'pointer', x, y, buttons, clicks}`: x·y는 0..1, `buttons`는 0..3(1 왼쪽, 2 오른쪽), `clicks`는 1..3
-    - `{type:'wheel', dx, dy}`: 픽셀, -2000..2000
-    - `{type:'key', code, down, mods}`: `KeyboardEvent.code`(최대 32자), `mods`는 0..15(1 Shift, 2 Ctrl, 4 Alt, 8 Cmd)
-    - `{type:'text', text}`: 최대 300자
-    - `{type:'release'}`, `{type:'ack', frames}`: `frames`는 이 연결에서 받은 프레임의 누적 수
-  - `ScreenStatus = {type:'status', state:'starting'|'live'|'error', code?, width?, height?, canControl?}`. `code`는 `'no_screen_permission' | 'helper_failed'`
+  - `ScreenInput` (zod, told apart by `type`):
+    - `{type:'pointer', x, y, buttons, clicks}`: x and y are 0..1, `buttons` 0..3 (1 left, 2 right), `clicks` 1..3
+    - `{type:'wheel', dx, dy}`: pixels, -2000..2000
+    - `{type:'key', code, down, mods}`: `KeyboardEvent.code` (up to 32 characters), `mods` 0..15 (1 Shift, 2 Ctrl, 4 Alt, 8 Cmd)
+    - `{type:'text', text}`: up to 300 characters
+    - `{type:'release'}`, `{type:'ack', frames}`: `frames` is the cumulative number of frames received on this connection
+  - `ScreenStatus = {type:'status', state:'starting'|'live'|'error', code?, width?, height?, canControl?}`. `code` is `'no_screen_permission' | 'helper_failed'`
   - `SCREEN_CLOSE = {disabled: 4403} as const`
   - `type TerminalPort = Pick<SessionManager, 'list'|'onChange'|'create'|'attach'|'write'|'resize'|'close'|'destroy'>`, `noTerminals(): TerminalPort`
-  - `DaemonOptions.binary?: string`. 없으면 터미널 호스트를 띄우지 않고 `noTerminals()`를 쓴다
+  - `DaemonOptions.binary?: string`. Without it, no terminal host is started and `noTerminals()` is used
   - CLI `serve --no-terminals`
 
-- [ ] **Step 1: 실패하는 시험을 쓴다**
+- [ ] **Step 1: Write failing tests**
 
 ```ts
 // packages/protocol/test/screen.test.ts
-test('화면 입력의 범위를 지킨다', () => {
+test('keeps screen input within range', () => {
   const ok = (v: unknown) => ScreenInput.safeParse(v).success
   expect(ok({ type: 'pointer', x: 0.5, y: 1, buttons: 1, clicks: 2 })).toBe(true)
   expect(ok({ type: 'pointer', x: 1.01, y: 0, buttons: 0, clicks: 1 })).toBe(false)
@@ -104,20 +104,20 @@ test('화면 입력의 범위를 지킨다', () => {
   expect(ok({ type: 'ack', frames: -1 })).toBe(false)
 })
 
-// packages/daemon/test/screen-only.test.ts — binary 없이 startDaemon, 등록한 토큰으로 /v1/ws에 붙는다
-test('터미널 없는 데몬은 빈 목록을 주고 새 터미널을 거절한다', async () => {
+// packages/daemon/test/screen-only.test.ts — startDaemon without binary, attach to /v1/ws with a registered token
+test('a daemon without terminals gives an empty list and refuses new terminals', async () => {
   expect(hello.sessions).toEqual([])
-  expect(reply).toMatchObject({ ok: false, message: '이 데몬은 터미널을 맡지 않는다' })
-  expect(existsSync(hostAddress(dir).tokenPath)).toBe(false) // 호스트를 띄우지 않았다
+  expect(reply).toMatchObject({ ok: false, message: 'This daemon does not handle terminals' })
+  expect(existsSync(hostAddress(dir).tokenPath)).toBe(false) // no host was started
 })
 ```
 
-- [ ] **Step 2: 실패를 확인한다.** `pnpm --filter @krill/protocol test && pnpm --filter @krill/daemon test screen-only` → `ScreenInput` 없음
-- [ ] **Step 3: 위 형식과 `noTerminals`를 구현한다.** `Connection`과 `startDaemon`은 `SessionManager` 대신 `TerminalPort`를 받는다.
-- [ ] **Step 4: 통과를 확인한다.** 같은 명령과 `pnpm --filter @krill/daemon test` 전체 → PASS
-- [ ] **Step 5: 커밋한다.** `daemon(screen): 화면 형식과 터미널 없는 데몬`
+- [ ] **Step 2: Confirm failure.** `pnpm --filter @krill/protocol test && pnpm --filter @krill/daemon test screen-only` → no `ScreenInput`
+- [ ] **Step 3: Implement the formats above and `noTerminals`.** `Connection` and `startDaemon` take `TerminalPort` instead of `SessionManager`.
+- [ ] **Step 4: Confirm it passes.** The same command and all of `pnpm --filter @krill/daemon test` → PASS
+- [ ] **Step 5: Commit.** `daemon(screen): screen formats and a daemon without terminals`
 
-### Task 2: 앱 소켓과 화면 나누기
+### Task 2: app socket and sharing the screen
 
 **Files:**
 - Create: `packages/daemon/src/screen-module/{wire,hub}.ts`, `packages/daemon/test/{screen-wire,screen-hub}.test.ts`, `packages/daemon/test/fake-helper.ts`
@@ -125,51 +125,51 @@ test('터미널 없는 데몬은 빈 목록을 주고 새 터미널을 거절한
 **Interfaces:**
 - Consumes: `ScreenInput`, `ScreenStatus`(Task 1), `decodeDeviceFrame`(`@krill/protocol`)
 - Produces:
-  - 소켓 묶음: `u32 길이(빅엔디언, 뒤따르는 바이트 수) | u8 종류 | 내용`. 종류 1은 JSON, 2는 프레임(krill 기기 프레임 그대로, kind 2·3·4). 한 묶음은 최대 8 MiB
-  - `encodeWire(kind: 1|2, body: Uint8Array): Buffer`, `class WireReader { push(chunk: Buffer): {kind: 1|2; body: Buffer}[] }`. 길이가 0이거나 한도를 넘거나 종류를 모르면 throw
-  - 앱 → 데몬 JSON: `{type:'auth', token}`(첫 묶음), `{type:'hello', v:1, screen: boolean, input: boolean, width, height}`
-  - 데몬 → 앱 JSON: `ScreenInput`(`ack` 제외), `{type:'start'}`, `{type:'keyframe'}`, `{type:'hold', on: boolean}`, `{type:'request'}`(빠진 권한을 macOS에 요청)
-  - `screenEndpoint(dir): string`. Windows는 폴더 해시를 넣은 named pipe, 나머지는 `<dir>/screen.sock`(0600)
+  - Socket packet: `u32 length (big-endian, number of bytes that follow) | u8 kind | content`. Kind 1 is JSON, 2 a frame (a krill device frame as is, kinds 2, 3 and 4). One packet is at most 8 MiB
+  - `encodeWire(kind: 1|2, body: Uint8Array): Buffer`, `class WireReader { push(chunk: Buffer): {kind: 1|2; body: Buffer}[] }`. Throws if the length is 0 or over the limit, or the kind is unknown
+  - App → daemon JSON: `{type:'auth', token}` (first packet), `{type:'hello', v:1, screen: boolean, input: boolean, width, height}`
+  - Daemon → app JSON: `ScreenInput` (except `ack`), `{type:'start'}`, `{type:'keyframe'}`, `{type:'hold', on: boolean}`, `{type:'request'}` (ask macOS for the missing permission)
+  - `screenEndpoint(dir): string`. A named pipe with the folder hash on Windows, `<dir>/screen.sock` (0600) elsewhere
   - `type ScreenLauncher = { start(): Promise<void>; stop(): Promise<void> }`
   - `type Viewer = { send(data: Uint8Array | ScreenStatus): void; close(code: number): void }`
   - `class ScreenHub { constructor(o: {dir; launcher; log; idleMs?; restartMs?}); listen(): Promise<void>; add(v: Viewer): {input(i: ScreenInput): void; remove(): void}; askPermission(): Promise<{screen: boolean; input: boolean}>; stop(code: number): Promise<void>; close(): Promise<void> }`
 
-**정한 규칙**
-- 앱을 띄울 때마다 32바이트 난수를 `<dir>/screen-token`에 쓰고, 인증이 끝나면 지운다. 토큰이 다르거나 2초 안에 오지 않으면 끊는다. 앱은 한 번에 하나만 받는다.
-- 새로 들어온 화면에는 마지막 kind 2를 먼저 주고 `keyframe`을 청한다. kind 3부터 보낸다.
-- 화면마다 `보낸 프레임 수 - ack`를 센다. 가장 빠른 화면이 15를 넘으면 앱에 `hold on`(압축 전에 버림), 5 이하면 `hold off`를 보낸다. 한 화면만 45를 넘으면 그 화면만 멈추고, 5 이하로 내려오면 `keyframe`을 청해 kind 3부터 잇는다. 프레임 수에는 kind 3·4만 센다.
-- `keyframe` 요청은 500ms에 한 번으로 합친다.
-- 앱이 죽으면 1초 뒤 다시 띄운다. 60초 안에 세 번 죽으면 `error/helper_failed`로 알리고 멈춘다. 새 화면이 들어오면 다시 시도한다.
-- 화면 하나가 나가면 앱에 `release`를 보낸다.
+**Rules decided**
+- Each time the app is started, 32 random bytes are written to `<dir>/screen-token`, and deleted once authentication is done. If the token differs or does not come within 2 seconds, the connection is cut. Only one app is accepted at a time.
+- A screen that newly joins is first given the last kind 2, and a `keyframe` is requested. Sending starts from kind 3.
+- `frames sent - ack` is counted per screen. If the fastest screen passes 15, `hold on` (dropped before encoding) is sent to the app, and `hold off` at 5 or less. If only one screen passes 45, only that screen stops, and when it comes to 5 or less a `keyframe` is requested and it continues from kind 3. Only kinds 3 and 4 count as frames.
+- `keyframe` requests are merged into one per 500ms.
+- If the app dies, it starts again after 1 second. If it dies three times within 60 seconds, `error/helper_failed` is reported and it stops. It tries again when a new screen joins.
+- When a screen leaves, `release` is sent to the app.
 
-- [ ] **Step 1: 실패하는 시험을 쓴다.** `fake-helper.ts`는 토큰 파일을 읽어 소켓에 붙고, 받은 JSON을 모으며, 시킨 프레임을 보낸다. `launcher.start`가 이것을 띄운다.
+- [ ] **Step 1: Write failing tests.** `fake-helper.ts` reads the token file and attaches to the socket, collects the JSON it receives, and sends the frames it is told to. `launcher.start` starts it.
 
 ```ts
-test('쪼개지거나 붙어 온 묶음을 되살린다', () => {
+test('restores packets that arrive split or joined', () => {
   const all = Buffer.concat([encodeWire(1, Buffer.from('{}')), encodeWire(2, Buffer.alloc(70_000, 7))])
   const r = new WireReader()
   const got = [...all].flatMap((b) => r.push(Buffer.from([b])))
   expect(got.map((g) => [g.kind, g.body.length])).toEqual([[1, 2], [2, 70_000]])
   expect(() => new WireReader().push(Buffer.from([0xff, 0xff, 0xff, 0xff, 1]))).toThrow()
 })
-test('보는 사람이 있을 때만 앱이 돈다')          // add 전 start 0회, 둘이 봐도 1회, 모두 나가고 idleMs 뒤 소켓이 닫힌다
-test('유휴 시간 안에 다시 보면 앱을 이어 쓴다')    // start 1회 그대로
-test('토큰이 틀린 접속은 끊고, 맞으면 토큰 파일을 지운다')
-test('늦게 온 화면은 설정과 키프레임부터 받는다')   // 받은 kind가 [2, 3, 4]
-test('가장 빠른 화면도 밀리면 앱이 쉬고, 따라잡으면 잇는다') // ack 없이 16장 → hold on, ack 11 → hold off
-test('느린 화면만 건너뛰고 빠른 화면은 다 받는다')   // 100장: 빠른 쪽 100, 느린 쪽 46 이하이고 다시 시작은 kind 3
-test('권한이 없으면 이유를 알리고 화면을 시작하지 않는다') // hello screen:false → error/no_screen_permission, start 메시지 없음
-test('입력 권한만 없으면 보기 전용이다')          // live, canControl false, pointer를 앱에 보내지 않는다
-test('화면이 나가면 눌린 키를 떼게 한다')          // remove 뒤 앱이 {type:'release'}를 받는다
-test('앱이 죽으면 다시 띄우고, 세 번 죽으면 멈춘다') // start 3회, 마지막 상태 error/helper_failed
+test('the app runs only while someone is watching')          // start 0 times before add, once even with two watching, socket closes after idleMs when all leave
+test('watching again within the idle time keeps using the app')    // start still once
+test('drops a connection with a wrong token, and deletes the token file when right')
+test('a screen that comes late gets the config and a keyframe first')   // kinds received are [2, 3, 4]
+test('when even the fastest screen falls behind the app pauses, and continues when it catches up') // 16 frames without ack → hold on, ack 11 → hold off
+test('only the slow screen skips and the fast one gets everything')   // 100 frames: 100 on the fast side, 46 or fewer on the slow side, restarting with kind 3
+test('without permission, tells the reason and does not start the screen') // hello screen:false → error/no_screen_permission, no start message
+test('without only the input permission, it is view only')          // live, canControl false, pointer not sent to the app
+test('when a screen leaves, pressed keys are released')          // after remove the app receives {type:'release'}
+test('starts the app again when it dies, and stops after three deaths') // start 3 times, last state error/helper_failed
 ```
 
-- [ ] **Step 2: 실패를 확인한다.** `pnpm --filter @krill/daemon test screen-` → 모듈 없음
-- [ ] **Step 3: `wire.ts`와 `hub.ts`를 구현한다.** 로그에는 상태 변화와 오류 코드만 남긴다.
-- [ ] **Step 4: 통과를 확인한다.** 같은 명령을 세 번 되풀이한다 → 모두 PASS
-- [ ] **Step 5: 커밋한다.** `daemon(screen): 앱 소켓과 화면 여럿에 나누기`
+- [ ] **Step 2: Confirm failure.** `pnpm --filter @krill/daemon test screen-` → modules missing
+- [ ] **Step 3: Implement `wire.ts` and `hub.ts`.** Logs have only state changes and error codes.
+- [ ] **Step 4: Confirm it passes.** Repeat the same command three times → all PASS
+- [ ] **Step 5: Commit.** `daemon(screen): app socket and sharing with several screens`
 
-### Task 3: `/v1/screen`과 켜기·끄기
+### Task 3: `/v1/screen` and turning on and off
 
 **Files:**
 - Create: `packages/daemon/src/screen-module/setting.ts`, `packages/daemon/test/screen-server.test.ts`
@@ -178,149 +178,149 @@ test('앱이 죽으면 다시 띄우고, 세 번 죽으면 멈춘다') // start 
 **Interfaces:**
 - Consumes: `ScreenHub`, `ScreenLauncher`(Task 2)
 - Produces:
-  - `class ScreenSetting { constructor(dir: string); get(): boolean; set(on: boolean): void }`. 파일 `<dir>/screen.json` `{"enabled": boolean}`. 없으면 꺼짐, **깨졌으면 꺼짐으로 보고 로그를 남긴다**
+  - `class ScreenSetting { constructor(dir: string); get(): boolean; set(on: boolean): void }`. File `<dir>/screen.json` `{"enabled": boolean}`. Off if missing, and **if broken it is taken as off and logged**
   - `DaemonOptions.screen?: ScreenLauncher`
-  - WebSocket `/v1/screen`: 데몬 → 클라이언트는 `ScreenStatus` 글자와 프레임 바이너리, 반대는 `ScreenInput` 글자
+  - WebSocket `/v1/screen`: daemon → client is `ScreenStatus` text and frame binaries, the other way `ScreenInput` text
   - CLI `screen on | off | status`
 
-**정한 규칙**
-- 인증, Origin 거절, ping, 해제 확인은 `/v1/ws`와 같은 코드를 쓴다. `screen`이 없는 데몬은 404, 꺼져 있으면 403이다.
-- CLI와 데몬은 파일로 주고받는다(`revoke`와 같은 방식, 1초마다 확인). 꺼지면 모든 화면을 4403으로 닫고 500ms 뒤 `terminate`하며 앱을 끝낸다. 끈 것을 알아챈 순간부터 입력을 버린다.
-- 꺼짐에서 켜짐으로 바뀌면 `askPermission()`을 한 번 부르고 결과를 `<dir>/screen-status.json`에 쓴다. `screen status`는 켜짐 여부와 두 권한을 한국어로 보인다.
+**Rules decided**
+- Authentication, Origin refusal, ping and revocation checks use the same code as `/v1/ws`. A daemon without `screen` gives 404, and 403 when off.
+- The CLI and the daemon communicate through files (the same way as `revoke`, checked every second). When turned off, every screen closes with 4403, is `terminate`d after 500ms, and the app ends. Input is dropped from the moment turning off is noticed.
+- Changing from off to on calls `askPermission()` once and writes the result to `<dir>/screen-status.json`. `screen status` shows whether it is on and the two permissions, in Korean.
 
-- [ ] **Step 1: 실패하는 시험을 쓴다**
+- [ ] **Step 1: Write failing tests**
 
 ```ts
-test('기본은 꺼짐이고 403으로 거절한다')         // launcher.start 0회
-test('토큰이 없으면 401, Origin이 있으면 403')
-test('켜면 프레임이 오고 입력이 앱에 닿는다')      // 바이너리가 decodeDeviceFrame으로 읽힌다
-test('보는 중에 끄면 2초 안에 4403으로 닫히고 앱 소켓도 닫힌다')
-test('끈 뒤에 보낸 입력은 앱에 닿지 않는다')
-test('모르는 입력은 무시하고 연결을 유지한다')
-test('설정 파일이 깨지면 꺼짐으로 본다')
-test('등록을 해제하면 화면도 4401로 끊긴다')
-test('screen on·status·off 명령이 켜져 있는 데몬에 닿는다') // main.test.ts
+test('is off by default and refuses with 403')         // launcher.start 0 times
+test('gives 401 without a token and 403 with an Origin')
+test('when turned on, frames arrive and input reaches the app')      // binaries are readable with decodeDeviceFrame
+test('turning off while watching closes with 4403 within 2 seconds and closes the app socket too')
+test('input sent after turning off does not reach the app')
+test('ignores unknown input and keeps the connection')
+test('a broken settings file is taken as off')
+test('revoking a registration drops the screen with 4401 too')
+test('the screen on, status and off commands reach a running daemon') // main.test.ts
 ```
 
-- [ ] **Step 2: 실패를 확인한다.** `pnpm --filter @krill/daemon test screen-server main`
-- [ ] **Step 3: 구현한다.** `daemon.ts`의 `open`에 경로 종류를 더해 ping과 해제를 함께 쓴다.
-- [ ] **Step 4: 통과를 확인한다.** `pnpm --filter @krill/daemon test` 전체 → PASS
-- [ ] **Step 5: 커밋한다.** `daemon(screen): 화면 연결과 켜기·끄기`
+- [ ] **Step 2: Confirm failure.** `pnpm --filter @krill/daemon test screen-server main`
+- [ ] **Step 3: Implement.** Add the kind of route to `open` in `daemon.ts` so that ping and revocation are shared.
+- [ ] **Step 4: Confirm it passes.** All of `pnpm --filter @krill/daemon test` → PASS
+- [ ] **Step 5: Commit.** `daemon(screen): screen connection and turning on and off`
 
-### Task 4: `krill Screen` 앱
+### Task 4: the `krill Screen` app
 
 **Files:**
-- Create: `packages/screen-mac/Package.swift`(macOS 15 이상), `Sources/KrillScreenCore/{Wire,Keys,InputState,Fit,AnnexB}.swift`, `Sources/krill-screen/{main,Capture,Link}.swift`, `Info.plist`, `Tests/KrillScreenCoreTests/*.swift`
-- Modify: `.github/workflows/ci.yml`(`check`에 `swift test --package-path packages/screen-mac`), `.prettierignore`(`.build`), `.gitignore`(`.build/`)
+- Create: `packages/screen-mac/Package.swift` (macOS 15 or later), `Sources/KrillScreenCore/{Wire,Keys,InputState,Fit,AnnexB}.swift`, `Sources/krill-screen/{main,Capture,Link}.swift`, `Info.plist`, `Tests/KrillScreenCoreTests/*.swift`
+- Modify: `.github/workflows/ci.yml` (`swift test --package-path packages/screen-mac` in `check`), `.prettierignore` (`.build`), `.gitignore` (`.build/`)
 
 **Interfaces:**
-- Consumes: Task 2의 소켓 형식과 JSON, Task 1의 `ScreenInput`
-- Produces: 실행 인자 `krill-screen --dir <데이터 폴더>`. 번들 id `dev.krill.screen`, `LSUIElement` true
+- Consumes: the socket format and JSON of Task 2, `ScreenInput` of Task 1
+- Produces: the run arguments `krill-screen --dir <data folder>`. Bundle id `dev.krill.screen`, `LSUIElement` true
 - Core:
   - `Wire.encode(kind: UInt8, body: Data) -> Data`, `WireReader.push(_: Data) throws -> [(kind: UInt8, body: Data)]`
   - `Keys.virtualKey(_ code: String) -> CGKeyCode?`
   - `fit(width: Int, height: Int, maxWidth: Int, maxHeight: Int) -> (Int, Int)`
   - `annexB(avcc: Data) -> Data?`
-  - `struct InputState { mutating func apply(_: Input) -> [Action]; mutating func releaseAll() -> [Action] }`. `Action`은 CGEvent로 바꾸기 직전의 값이다
+  - `struct InputState { mutating func apply(_: Input) -> [Action]; mutating func releaseAll() -> [Action] }`. `Action` is the value just before it is turned into a CGEvent
 
-출발점은 시험 코드 `spikes/remote-desktop-probe/screen.swift`(커밋하지 않은 파일, 본 체크아웃에 있음)다. 시험 코드와 달라지는 것:
-- 포트를 열지 않고 `<dir>/screen.sock`에 접속한다. 소켓이 닫히면 `releaseAll()`을 실행하고 끝난다.
-- 시작하면 `CGPreflightScreenCaptureAccess`, `AXIsProcessTrusted` 결과를 `hello`로 보내고, **`start`를 받은 뒤에만 캡처한다.** `request`를 받으면 `CGRequestScreenCaptureAccess`와 `AXIsProcessTrustedWithOptions`(안내 창)를 부른다.
-- 키프레임마다 kind 2(SPS·PPS)와 kind 3을 나눠 보낸다.
-- `hold on`이면 압축하지 않고 버린다. `hold off`가 되면 마지막 화면을 한 번 보낸다. 멈춘 화면이 옛 모습으로 남지 않게 하기 위해서다.
-- 키 표에 F1~F12, Delete, Home, End, PageUp, PageDown, 숫자판, 좌우 Shift·Ctrl·Alt·Meta, CapsLock, `Lang1`(한영), `Lang2`를 더한다. 표에 없는 키는 버린다.
-- `text`는 `CGEventKeyboardSetUnicodeString`으로 넣는다.
-- 모니터 구성이 바뀌거나 캡처가 중단되면 끝난다. 데몬이 다시 띄운다.
+The starting point is the test code `spikes/remote-desktop-probe/screen.swift` (an uncommitted file, in the main checkout). What differs from the test code:
+- It opens no port and connects to `<dir>/screen.sock`. When the socket closes it runs `releaseAll()` and ends.
+- On start it sends the results of `CGPreflightScreenCaptureAccess` and `AXIsProcessTrusted` in `hello`, and **captures only after receiving `start`.** On `request` it calls `CGRequestScreenCaptureAccess` and `AXIsProcessTrustedWithOptions` (the prompt).
+- For each keyframe it sends kind 2 (SPS and PPS) and kind 3 separately.
+- On `hold on` it drops frames without encoding. On `hold off` it sends the last screen once, so that a still screen does not stay in its old state.
+- F1–F12, Delete, Home, End, PageUp, PageDown, the number pad, left and right Shift, Ctrl, Alt and Meta, CapsLock, `Lang1` (Korean/English) and `Lang2` are added to the key table. Keys not in the table are dropped.
+- `text` is entered with `CGEventKeyboardSetUnicodeString`.
+- It ends when the monitor layout changes or capture is interrupted. The daemon starts it again.
 
-- [ ] **Step 1: 실패하는 시험을 쓴다**
+- [ ] **Step 1: Write failing tests**
 
 ```swift
 func testFit() {
   XCTAssertTrue(fit(width: 3840, height: 2160, maxWidth: 1920, maxHeight: 1080) == (1920, 1080))
-  XCTAssertTrue(fit(width: 3456, height: 2234, maxWidth: 1920, maxHeight: 1080) == (1670, 1080)) // 짝수로 내림
-  XCTAssertTrue(fit(width: 1280, height: 720, maxWidth: 1920, maxHeight: 1080) == (1280, 720))   // 키우지 않음
+  XCTAssertTrue(fit(width: 3456, height: 2234, maxWidth: 1920, maxHeight: 1080) == (1670, 1080)) // rounded down to even
+  XCTAssertTrue(fit(width: 1280, height: 720, maxWidth: 1920, maxHeight: 1080) == (1280, 720))   // not enlarged
 }
-func testReleaseAll() // KeyA·ShiftLeft·왼쪽 버튼을 누른 뒤 releaseAll → 셋 다 떼는 동작, 두 번째 호출은 빈 배열
-func testDrag()       // 버튼 1을 누른 채 움직이면 down 뒤 dragged, 떼면 up
-func testWire()       // Task 2와 같은 바이트(한 바이트씩 넣어도 같은 결과), 한도를 넘으면 throw
-func testAnnexB()     // NAL 둘 → 시작 코드 둘, 길이가 남은 바이트보다 크면 nil
-func testKeys()       // KeyA=0, Enter=36, MetaLeft=55, Lang1=104, 없는 코드는 nil
+func testReleaseAll() // after pressing KeyA, ShiftLeft and the left button, releaseAll → releases all three, and the second call gives an empty array
+func testDrag()       // moving with button 1 held gives down then dragged, releasing gives up
+func testWire()       // the same bytes as Task 2 (the same result one byte at a time), throws over the limit
+func testAnnexB()     // two NALs → two start codes, nil if the length is larger than the remaining bytes
+func testKeys()       // KeyA=0, Enter=36, MetaLeft=55, Lang1=104, nil for a missing code
 ```
 
-- [ ] **Step 2: 실패를 확인한다.** `swift test --package-path packages/screen-mac` → 컴파일 실패
-- [ ] **Step 3: Core를 구현하고 시험을 통과시킨다.**
-- [ ] **Step 4: 앱을 구현한다.** 확인: `swift build -c release --package-path packages/screen-mac`이 경고 없이 끝난다.
-- [ ] **Step 5: `pnpm check`를 돌리고 커밋한다.** `screen(mac): 화면 캡처·입력 앱`
+- [ ] **Step 2: Confirm failure.** `swift test --package-path packages/screen-mac` → compilation fails
+- [ ] **Step 3: Implement Core and make the tests pass.**
+- [ ] **Step 4: Implement the app.** Check: `swift build -c release --package-path packages/screen-mac` finishes without warnings.
+- [ ] **Step 5: Run `pnpm check` and commit.** `screen(mac): screen capture and input app`
 
-### Task 5: 맥 설치와 launchd
+### Task 5: Mac installation and launchd
 
-**D3가 `main`에 합쳐진 뒤 시작한다.** 먼저 `main`을 합치고 `pnpm check`를 통과시킨다.
+**Start after D3 is merged into `main`.** First merge `main` and make `pnpm check` pass.
 
 **Files:**
 - Create: `packages/daemon/src/screen-module/launcher-mac.ts`, `packages/daemon/src/install/mac.ts`, `packages/daemon/scripts/pack-mac.mjs`, `packages/daemon/test/mac-install.test.ts`
-- Modify: `packages/daemon/src/main.ts`(macOS의 `install`·`uninstall`, `tailscale` 경로)
+- Modify: `packages/daemon/src/main.ts` (`install` and `uninstall` on macOS, the `tailscale` path)
 
 **Interfaces:**
-- Consumes: `ScreenLauncher`(Task 2), `serve --no-terminals`(Task 1), D3의 `runLauncher({root, dataDir, args})`·`readCurrent`·`writeCurrent`·`out/app/launcher.mjs`
+- Consumes: `ScreenLauncher` (Task 2), `serve --no-terminals` (Task 1), D3's `runLauncher({root, dataDir, args})`, `readCurrent`, `writeCurrent`, `out/app/launcher.mjs`
 - Produces:
   - `type Exec = (file: string, args: string[]) => Promise<string>`
-  - `macLauncher(exec: Exec): ScreenLauncher`. `start`는 `launchctl kickstart gui/<uid>/dev.krill.screen`, `stop`은 소켓이 닫힌 뒤 3초가 지나도 남아 있을 때만 `launchctl kill SIGTERM gui/<uid>/dev.krill.screen`
+  - `macLauncher(exec: Exec): ScreenLauncher`. `start` is `launchctl kickstart gui/<uid>/dev.krill.screen`, and `stop` is `launchctl kill SIGTERM gui/<uid>/dev.krill.screen` only if it still remains 3 seconds after the socket closed
   - `agentPlists(p: {home: string; runtime: string}): {daemon: string; screen: string}`
   - `installMac(o: {from: string; home: string; exec: Exec}): Promise<{appChanged: boolean}>`, `uninstallMac(o: {home: string; exec: Exec}): Promise<void>`
-  - 묶음 `out/krill-mac.zip`: `runtime/`(`node`, `launcher.mjs`, 고지 파일), `daemon.mjs`, `krill Screen.app`
+  - Bundle `out/krill-mac.zip`: `runtime/` (`node`, `launcher.mjs`, notice files), `daemon.mjs`, `krill Screen.app`
 
-**정한 규칙**
-- D3의 폴더 구성을 `~/Library/Application Support/krill/daemon/`에 그대로 둔다. 자료는 `~/Library/Application Support/krill/daemon-data/`이고, macOS `serve`의 기본 폴더도 이것으로 바꾼다.
-- `dev.krill.daemon`은 launcher를 띄운다: `RunAtLoad`, `KeepAlive {SuccessfulExit: false}`, `LimitLoadToSessionType Aqua`. launcher는 데몬에 `--no-terminals`를 넘긴다.
-- `dev.krill.screen`은 앱을 띄운다: `RunAtLoad` 없음, `KeepAlive` 없음, `ProcessType Interactive`.
-- **앱 실행 파일의 해시가 같으면 앱을 바꾸지 않는다.** 바뀌면 "권한을 다시 허용해야 한다"고 출력한다. 원격 업데이트는 데몬 파일만 바꾸므로 권한에 영향이 없다.
-- `uninstallMac`은 D3의 `stopped`로 데몬을 닫고, 두 에이전트를 내리고, 위 경로의 krill 파일만 지운다. 지우기 전에 대상을 출력한다. 자료 폴더는 남긴다. `tailscale serve`의 47810이 `127.0.0.1:47810`을 가리킬 때만 그 항목을 끈다.
-- `pack-mac.mjs`는 Node 묶음의 SHA-256을 위 값으로 확인하고, 앱을 `codesign --force --sign - --identifier dev.krill.screen`으로 서명한다.
+**Rules decided**
+- D3's folder layout is placed as is in `~/Library/Application Support/krill/daemon/`. The data is `~/Library/Application Support/krill/daemon-data/`, and the default folder of `serve` on macOS changes to this too.
+- `dev.krill.daemon` starts the launcher: `RunAtLoad`, `KeepAlive {SuccessfulExit: false}`, `LimitLoadToSessionType Aqua`. The launcher passes `--no-terminals` to the daemon.
+- `dev.krill.screen` starts the app: no `RunAtLoad`, no `KeepAlive`, `ProcessType Interactive`.
+- **If the hash of the app executable is the same, the app is not replaced.** If it changes, it prints that permissions must be allowed again. A remote update changes only the daemon file, so permissions are not affected.
+- `uninstallMac` closes the daemon with D3's `stopped`, unloads the two agents and deletes only krill files at the paths above. It prints the targets before deleting. The data folder stays. The 47810 entry of `tailscale serve` is turned off only when it points to `127.0.0.1:47810`.
+- `pack-mac.mjs` checks the SHA-256 of the Node archive against the value above and signs the app with `codesign --force --sign - --identifier dev.krill.screen`.
 
-- [ ] **Step 1: 실패하는 시험을 쓴다.** 임시 홈 폴더와 가짜 `exec`를 쓴다. macOS가 아니면 건너뛴다.
+- [ ] **Step 1: Write failing tests.** Uses a temporary home folder and a fake `exec`. Skipped if not on macOS.
 
 ```ts
-test('두 에이전트를 만들고 plutil 검사를 통과한다')  // screen에는 RunAtLoad가 없다
-test('홈 경로에 한글·공백·&가 있어도 plist가 맞다')
-test('앱이 같으면 바꾸지 않고, 다르면 appChanged')
-test('다시 설치해도 등록 정보와 켜짐 상태가 남는다')
-test('제거는 krill 파일만 지우고 자료 폴더와 남의 serve 항목을 남긴다')
-test('launcher.stop은 앱이 이미 끝났으면 kill을 부르지 않는다')
+test('makes two agents that pass the plutil check')  // screen has no RunAtLoad
+test('the plist is right even if the home path has Hangul, spaces and &')
+test('does not replace the app if it is the same, appChanged if it differs')
+test('registrations and the on/off state remain after installing again')
+test("uninstall deletes only krill files and keeps the data folder and others' serve entries")
+test('launcher.stop does not call kill if the app has already ended')
 ```
 
-- [ ] **Step 2: 실패를 확인한다.** `pnpm --filter @krill/daemon test mac-install`
-- [ ] **Step 3: 구현한다.**
-- [ ] **Step 4: 통과를 확인하고 묶음을 만든다.** `pnpm --filter @krill/daemon test`, `node packages/daemon/scripts/pack-mac.mjs` → `out/krill-mac.zip`
-- [ ] **Step 5: 커밋한다.** `daemon(mac): 설치와 로그인 자동 시작`
+- [ ] **Step 2: Confirm failure.** `pnpm --filter @krill/daemon test mac-install`
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Confirm it passes and make the bundle.** `pnpm --filter @krill/daemon test`, `node packages/daemon/scripts/pack-mac.mjs` → `out/krill-mac.zip`
+- [ ] **Step 5: Commit.** `daemon(mac): installation and automatic start at login`
 
-### Task 6: 맥미니 확인과 결과
+### Task 6: check on the remote Mac and results
 
 **Files:**
-- Create: `packages/daemon/scripts/screen-check.ts`(맥북에서 돌리는 확인 도구), `docs/analysis/32-s1-screen.md`
-- Modify: `docs/analysis/README.md`, 설계 문서(확인한 사실이 다르면)
+- Create: `packages/daemon/scripts/screen-check.ts` (a checking tool run on the local Mac), `docs/analysis/32-s1-screen.md`
+- Modify: `docs/analysis/README.md`, the design document (if checked facts differ)
 
 **Interfaces:**
-- Consumes: 앞의 모든 Task
-- Produces: `screen-check.ts <등록 코드>`. `127.0.0.1`에 확인 화면(WebCodecs 재생, 입력, 측정)을 열고, 받은 프레임마다 `ack`를 보낸다. 토큰은 메모리에만 두고, 끝날 때 `DELETE /v1/self`로 등록을 해제한다
+- Consumes: all earlier Tasks
+- Produces: `screen-check.ts <registration code>`. It opens a check page on `127.0.0.1` (WebCodecs playback, input, measuring) and sends `ack` for every frame received. The token is kept only in memory, and at the end the registration is revoked with `DELETE /v1/self`
 
-- [ ] **Step 1: 확인 도구를 만들고 커밋한다.** 재생 화면은 시험 코드 `page2.html`을 바탕으로 한다.
-- [ ] **Step 2: 사용자에게 맥미니 설치를 알리고 설치한다.** `install` → `screen on`.
-- [ ] **Step 3: 사용자가 권한을 준다.** 시스템 설정 → 개인정보 보호 및 보안에서 `krill Screen`의 **화면 기록**과 **손쉬운 사용**을 켠다. `screen status`가 둘 다 허용으로 나오는지 본다. 권한을 주기 전에 `no_screen_permission`이 나오는 것도 확인한다.
-- [ ] **Step 4: 확인표를 채운다.**
+- [ ] **Step 1: Make the checking tool and commit.** The playback page is based on the test code `page2.html`.
+- [ ] **Step 2: Tell the user about the installation on the remote Mac and install.** `install` → `screen on`.
+- [ ] **Step 3: The user gives permissions.** In System Settings → Privacy & Security, turn on **Screen Recording** and **Accessibility** for `krill Screen`. See that `screen status` shows both as allowed. Also check that `no_screen_permission` appears before permission is given.
+- [ ] **Step 4: Fill in the check table.**
 
-| 확인 | 통과 기준 |
+| Check | Pass criterion |
 | --- | --- |
-| 움직이는 화면(60fps 시험 창, 10초씩 세 번) | 초당 30장 이상 |
-| 키 → 화면 중앙값(16회) | 0.15초 이하 |
-| 위 두 값을 `tailscale serve` 경로로 잼. 유선이면 Wi-Fi와 함께 적음 | 값 기록 |
-| 보는 사람이 없으면 60초 뒤, 끄면 바로 앱이 사라짐 | `launchctl print`에 실행 중인 프로세스 없음 |
-| 꺼진 상태에서 접속 | 403 |
-| 보는 중에 앱을 `launchctl kill`로 끝냄 | 5초 안에 화면이 다시 나오고 데몬은 그대로 |
-| Shift를 누른 채 연결을 끊음 | 다음 입력이 대문자가 되지 않음 |
-| 한글, 영문, Cmd+A·C·V, 드래그, 오른쪽 클릭, 스크롤 | 동작 |
-| 2Mbps로 줄인 길(맥북 로컬 프록시) | 30초 뒤에도 화면 지연이 1초를 넘지 않음 |
-| 잠긴 화면, 꺼진 모니터 | 보이는 것과 되는 조작을 기록 |
-| 다시 로그인 | 데몬이 스스로 뜸. 사용자에게 시점을 묻고 한다 |
+| Moving screen (60fps test window, 10 seconds three times) | 30 frames per second or more |
+| Key → screen median (16 times) | 0.15 seconds or less |
+| The two values above measured through `tailscale serve`. If wired, written together with Wi-Fi | Values recorded |
+| With nobody watching, the app disappears after 60 seconds, and at once when turned off | No running process in `launchctl print` |
+| Connecting while off | 403 |
+| Ending the app with `launchctl kill` while watching | The screen comes back within 5 seconds and the daemon is unchanged |
+| Dropping the connection with Shift held | The next input is not uppercase |
+| Korean, English, Cmd+A, C and V, drag, right click, scroll | Works |
+| A path narrowed to 2Mbps (local proxy on the local Mac) | Screen latency is not over 1 second even after 30 seconds |
+| Locked screen, monitor off | Record what is visible and which operations work |
+| Logging in again | The daemon starts by itself. Ask the user when to do it |
 
-- [ ] **Step 5: 결과 문서를 쓴다.** 기준에 못 미친 항목은 고치고 다시 잰다. 고치지 못하면 그대로 적는다.
-- [ ] **Step 6: 정리하고 커밋한다.** 시험 창과 확인용 등록을 지우고 화면 모듈을 끈다. 설치는 S2를 위해 남긴다. `docs(screen): S1 확인 결과`
+- [ ] **Step 5: Write the result document.** Fix items that miss the criteria and measure again. If they cannot be fixed, write that as is.
+- [ ] **Step 6: Clean up and commit.** Remove the test window and the registration for checking, and turn off the screen module. The installation stays for S2. `docs(screen): S1 check results`

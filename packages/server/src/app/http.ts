@@ -33,59 +33,59 @@ function tokenFrom(header: string | undefined, cookie: string | undefined): stri
   return cookieValue(cookie, 'pitter_session')
 }
 
-/** 로컬 창: Bearer 또는 pitter_session 쿠키의 세션 토큰. */
+/** Local window: the session token in Bearer or the pitter_session cookie. */
 export const sessionTokenApiAuth = (token: string) => (c: Context) =>
   sameToken(tokenFrom(c.req.header('authorization'), c.req.header('cookie')), token)
 
 export type ApiOptions = {
   calendar?: CalendarService
-  /** /api/* 요청을 받아도 되는가. */
+  /** Whether an /api/* request may be accepted. */
   auth: (c: Context) => boolean
-  /** 인증 앞에 둘 경로(외부의 기기 등록). */
+  /** Routes placed before authentication (external device registration). */
   before?: (app: Hono) => void
-  /** 설정 저장소(SQLite settings). */
+  /** Settings store (SQLite settings). */
   store: SettingsStore
-  /** 채팅에 붙일 파일을 잠시 맡는 곳. */
+  /** Where files to attach to a chat are held for a while. */
   files: HeldFiles
-  /** 팀·팀원. */
+  /** Teams and members. */
   teams: TeamsService
-  /** 티켓. */
+  /** Tickets. */
   tickets: TicketsService
-  /** 워크플로우와 실행기. */
+  /** Workflows and their runner. */
   workflows: WorkflowsService
   channels?: ChannelService
-  /** 봇이 만든 도구. */
+  /** Tools made by bots. */
   botTools?: BotTools
-  /** 폰에서 관리 잠금을 풀었는가. 봇 도구와 지식이 쓴다. 맥 창에서는 없고 막지 않는다. */
+  /** Whether the phone has opened the admin lock. Used by bot tools and knowledge. Absent on the Mac window, which is not blocked. */
   unlocked?: (c: Context) => boolean
   runner: WorkflowRunner
-  /** 채팅 메시지에 붙인 그림. */
+  /** Images attached to chat messages. */
   suggestions?: ((enabled: boolean) => void) | undefined
   chatImage: ReadImage
-  /** 영상 엔진. */
+  /** Video engine. */
   video?: VideoService
-  /** 3D 장면. */
+  /** 3D scenes. */
   scenes?: SceneService
-  /** 지식. */
+  /** Knowledge. */
   knowledge?: KnowledgeService
-  /** 기기 칸(시뮬레이터·에뮬레이터). */
+  /** Device pane (simulators and emulators). */
   devices?: DeviceService
-  /** 폰(외부 리스너)에서 온 요청이다. 기기 화면을 폰 크기로 연다. */
+  /** The request came from a phone (external listener). Opens the device screen at phone size. */
   phoneClient?: boolean
 }
 
-/** 기기를 더하고 지운다. 관리 기능이라 폰에서는 잠금을 풀어야 한다. */
+/** Adds and removes devices. This is an admin feature, so phones must open the lock. */
 export function mountHostAdminRoutes(app: Hono, hosts: HostsService, log: (line: string) => void): void {
   app.post('/api/v1/hosts', async (c) => {
     const body = AddHostRequest.safeParse(await c.req.json().catch(() => null))
     if (!body.success)
-      return c.json({ code: 'bad_request', message: '이름과 페어링 코드가 필요하다.' } satisfies ApiError, 400)
+      return c.json({ code: 'bad_request', message: 'A name and a pairing code are required.' } satisfies ApiError, 400)
     try {
       return c.json(await hosts.addFromCode(body.data.name, body.data.pairingCode))
     } catch (e) {
-      // 페어링 실패 이유만 남긴다. 코드는 로그·응답에 넣지 않는다.
+      // Keep only the reason pairing failed. The code goes into neither the log nor the response.
       const reason = (e instanceof Error ? e.message : String(e)).replaceAll(body.data.pairingCode, '<code>')
-      log(`페어링 실패: ${reason}`)
+      log(`pairing failed: ${reason}`)
       return c.json({ code: 'pairing_failed', message: reason } satisfies ApiError, 400)
     }
   })
@@ -94,7 +94,7 @@ export function mountHostAdminRoutes(app: Hono, hosts: HostsService, log: (line:
     try {
       return c.json(await hosts.addLocal(name))
     } catch (e) {
-      log(`이 컴퓨터 연결 실패: ${(e as Error).message}`)
+      log(`could not connect this computer: ${(e as Error).message}`)
       return c.json({ code: 'pairing_failed', message: (e as Error).message } satisfies ApiError, 400)
     }
   })
@@ -103,7 +103,7 @@ export function mountHostAdminRoutes(app: Hono, hosts: HostsService, log: (line:
       hosts.remove(c.req.param('id'))
       return c.json({
         ok: true,
-        note: 'orca 쪽 페어링은 그 기기에서 `orca pair devices`·`orca pair revoke <id>`로 해제한다.',
+        note: 'Revoke the pairing on the orca side from that device with `orca pair devices` and `orca pair revoke <id>`.',
       })
     } catch (e) {
       const { status, body } = toApiError(e)
@@ -115,11 +115,12 @@ export function mountHostAdminRoutes(app: Hono, hosts: HostsService, log: (line:
 export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   const app = new Hono()
   opts.before?.(app)
-  // 산출물 주소는 토큰이 곧 인증이라 인증 미들웨어 밖에 둔다.
+  // In an artifact address the token itself is the authentication, so keep it outside the auth middleware.
   if (opts.video) mountVideoFileRoute(app, opts.video)
   if (opts.knowledge) mountKnowledgeFileRoute(app, opts.knowledge)
   app.use('/api/*', async (c, next) => {
-    if (!opts.auth(c)) return c.json({ code: 'unauthorized', message: '인증이 필요하다.' } satisfies ApiError, 401)
+    if (!opts.auth(c))
+      return c.json({ code: 'unauthorized', message: 'Authentication is required.' } satisfies ApiError, 401)
     await next()
   })
   app.get('/api/v1/hosts', (c) => c.json(hosts.summaries()))

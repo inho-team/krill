@@ -14,7 +14,7 @@ export type Session = {
   pid: number
   alive: boolean
   exitCode?: number
-  /** 데몬이 없던 동안의 출력 일부가 빠졌거나, 빠지지 않았다고 확신할 수 없다. */
+  /** Part of the output while there was no daemon is missing, or it cannot be certain that none is. */
   gap: boolean
   systemConpty?: boolean
 }
@@ -25,7 +25,7 @@ const COLS = 120
 const ROWS = 30
 const SCROLLBACK = 5000
 const HOST_IDLE_MS = 15_000
-/** 앞 데몬이 방금 죽었으면 호스트가 끊김을 알아챌 때까지 잠깐 거절된다. */
+/** If the previous daemon has just died, attaching is refused briefly until the host notices the drop. */
 const BUSY_RETRY_MS = 2000
 
 export class SessionStore {
@@ -77,7 +77,7 @@ export class SessionStore {
   async create(opts: { file: string; args: string[]; cwd: string }): Promise<Session> {
     const id = randomUUID()
     const ptyId = this.nextPtyId++
-    // 출력이 생성 응답보다 먼저 올 수 있어 자리를 미리 만든다.
+    // Output may come before the creation response, so make the place in advance.
     const entry = this.add({ id, hostPid: this.hostPid, ptyId, pid: 0, cols: COLS, rows: ROWS }, { alive: true, gap: false })
     if (process.platform === 'win32') entry.startupDa1 = new StartupDa1()
     try {
@@ -89,7 +89,7 @@ export class SessionStore {
         cols: COLS,
         rows: ROWS,
         meta: JSON.stringify({ sessionId: id }),
-        // 'system'이면 호스트 옆의 conpty.dll도 쓰지 않고 Windows 내장 것을 쓴다.
+        // With 'system', it uses the one built into Windows, not even the conpty.dll next to the host.
         ...(this.conptyDllPath === 'system'
           ? { preferSystemConpty: true }
           : this.conptyDllPath
@@ -110,7 +110,7 @@ export class SessionStore {
     this.host.write(this.get(id).ptyId, Buffer.from(text))
   }
 
-  /** 스크롤백까지 화면 글자. 폭 때문에 꺾인 줄은 하나로 잇는다. */
+  /** Screen text including scrollback. Lines wrapped by width are joined into one. */
   async screen(id: string): Promise<string> {
     const { terminal } = this.get(id)
     await new Promise<void>((r) => terminal.write('', r))
@@ -132,7 +132,7 @@ export class SessionStore {
   async close(id: string): Promise<void> {
     const entry = this.get(id)
     if (entry.state.alive) {
-      // Windows에서는 Job에 든 자식까지 끝낸다. 다른 OS에서는 아무 일도 하지 않는다.
+      // On Windows, ends the children in the Job too. On other OSes it does nothing.
       await this.host.call({ op: 'terminateJob', ptyId: entry.ptyId, shellPid: entry.pid })
       await this.host.call({ op: 'dispose', ptyId: entry.ptyId })
     }
@@ -141,7 +141,7 @@ export class SessionStore {
     this.save()
   }
 
-  /** 남은 셸을 모두 끝내고 호스트를 끈다. 시험 정리용. */
+  /** Ends all remaining shells and stops the host. For cleaning up tests. */
   async shutdownHost(): Promise<void> {
     await this.host.call({ op: 'shutdown' })
   }
@@ -163,7 +163,7 @@ export class SessionStore {
       const log = this.readLog(saved.id)
       entry.terminal.write(log)
       if (!live && !exited) {
-        // 호스트가 죽었거나 끝난 기록이 지워졌다(5분). 마지막 출력을 다 받았는지 알 수 없다.
+        // The host died or the record of ending was deleted (5 minutes). It is unknown whether all of the last output was received.
         entry.state.gap = true
         continue
       }
@@ -188,7 +188,7 @@ export class SessionStore {
   }
 
   private output(entry: Entry, data: Buffer): void {
-    // 기록은 받은 그대로 남긴다. 재생 버퍼와 바이트로 맞춰 보기 때문이다.
+    // The log is kept exactly as received, because it is matched byte by byte against the replay buffer.
     appendFileSync(this.logPath(entry.id), data, { mode: 0o600 })
     if (!entry.startupDa1) {
       entry.terminal.write(data)
@@ -201,7 +201,7 @@ export class SessionStore {
 
   private get(id: string): Entry {
     const entry = this.entries.get(id)
-    if (!entry) throw new Error(`세션이 없다: ${id}`)
+    if (!entry) throw new Error(`no such session: ${id}`)
     return entry
   }
 

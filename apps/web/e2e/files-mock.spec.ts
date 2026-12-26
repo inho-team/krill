@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openFiles, row, MOD } from './file-editor.js'
 
-// 가짜 API로 파일 편집(M4)을 확인한다. docs/install/mac-mini.md는 처음 저장할 때 에이전트가 먼저 고친 것처럼 답한다.
+// Checks file editing (M4) with the mock API. The first save of docs/install/mac-mini.md is answered as if an agent had edited it first.
 const shot = async (page: Page, name: string) => {
   if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}.png` })
 }
 
 for (const width of [820, 1440])
-  test(`파일을 고치고 저장하고, 바뀐 파일은 덮어쓰지 않는다 (${width}px)`, async ({ page }) => {
+  test(`edits and saves a file, and does not overwrite a changed one (${width}px)`, async ({ page }) => {
     await openFiles(page, width)
     await row(page, 'docs').click()
     await row(page, 'docs/install').click()
@@ -16,7 +16,7 @@ for (const width of [820, 1440])
     const editor = page.getByRole('textbox', { name: 'mac-mini.md 편집기' })
     await expect(editor).toBeFocused()
     await page.keyboard.press('ControlOrMeta+End')
-    await page.keyboard.type('내가 쓴 줄')
+    await page.keyboard.type('my line')
     await expect(page.getByRole('tab', { name: /mac-mini\.md/ }).getByRole('img')).toBeVisible()
     await shot(page, `m4-edit-${width}`)
 
@@ -29,9 +29,9 @@ for (const width of [820, 1440])
     await expect(problem).toBeHidden()
     await expect(page.getByRole('tab', { name: /mac-mini\.md/ }).getByRole('img')).toHaveCount(0)
 
-    // 저장하지 않은 글은 묻지 않고 버리지 않는다.
+    // Unsaved text is not discarded without asking.
     await editor.click()
-    await page.keyboard.type('더 쓴 글')
+    await page.keyboard.type('more text')
     await page.getByRole('button', { name: '편집 끝내기' }).click()
     const title = page.getByRole('dialog').getByText('저장하지 않은 글이 있어요', { exact: true })
     expect(await title.evaluate((el) => getComputedStyle(el).color)).toBe(
@@ -44,7 +44,7 @@ for (const width of [820, 1440])
     await expect(page.getByRole('tab', { name: /mac-mini\.md/ })).toHaveCount(0)
   })
 
-test('편집기는 고칠 때만 받고, 창 폭을 바꿔도 쓰던 글이 남는다', async ({ page }) => {
+test('the editor loads only for editing, and text being written survives window width changes', async ({ page }) => {
   const loaded: string[] = []
   page.on('request', (r) => /CodeEditor|codemirror/.test(r.url()) && loaded.push(r.url()))
   await openFiles(page, 1440)
@@ -54,14 +54,14 @@ test('편집기는 고칠 때만 받고, 창 폭을 바꿔도 쓰던 글이 남�
   await page.getByRole('button', { name: '고치기', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Cargo.toml 편집기' })).toBeFocused()
   expect(loaded.length).toBeGreaterThan(0)
-  await page.keyboard.type('# 쓰던 글 ')
+  await page.keyboard.type('# my draft ')
   await page.setViewportSize({ width: 600, height: 844 })
   await expect(page.locator('.ch-mode')).toHaveCount(0)
   await page.setViewportSize({ width: 1440, height: 844 })
-  await expect(page.getByRole('textbox', { name: 'Cargo.toml 편집기' })).toContainText('# 쓰던 글')
+  await expect(page.getByRole('textbox', { name: 'Cargo.toml 편집기' })).toContainText('# my draft')
 })
 
-/** 창이 화면 안에 있고 옆으로 넘치지 않는다. */
+/** The window is on screen and does not overflow sideways. */
 const fits = async (page: Page, width: number) => {
   const dialog = page.getByRole('dialog').last()
   const b = (await dialog.boundingBox())!
@@ -72,7 +72,7 @@ const fits = async (page: Page, width: number) => {
 }
 
 for (const width of [820, 1440])
-  test(`이름과 내용으로 찾아 그 줄로 간다 (${width}px)`, async ({ page }) => {
+  test(`searches by name and content and goes to that line (${width}px)`, async ({ page }) => {
     await openFiles(page, width)
     await page.keyboard.press(`${MOD}+p`)
     const field = page.getByRole('combobox')
@@ -95,7 +95,7 @@ for (const width of [820, 1440])
     await page.keyboard.press('Enter')
     await expect(page.locator('[data-line="2"]')).toBeVisible()
     await shot(page, `m4-find-line-${width}`)
-    // 고치는 중에 다시 찾으면 편집기가 그 줄로 간다.
+    // Searching again while editing moves the editor to that line.
     await page.getByRole('button', { name: '고치기', exact: true }).click()
     await expect(page.getByRole('textbox', { name: 'Cargo.toml 편집기' })).toBeFocused()
     await page.keyboard.press(`${MOD}+Shift+f`)
@@ -105,7 +105,7 @@ for (const width of [820, 1440])
   })
 
 for (const width of [820, 1440])
-  test(`파일을 만들고, 옮기고, 지운다 (${width}px)`, async ({ page }) => {
+  test(`creates, moves and deletes a file (${width}px)`, async ({ page }) => {
     const files = async () => {
       if (width < 1100 && !(await row(page, 'docs').isVisible()))
         await page.getByRole('button', { name: '오른쪽 패널 열기' }).click()
@@ -148,7 +148,7 @@ for (const width of [820, 1440])
     await expect(page.getByRole('tab', { name: /start\.md/ })).toHaveCount(0)
   })
 
-test('편집기 설정을 바꿔도 작성한 글을 유지하고 자동 저장이 충돌을 덮어쓰지 않는다', async ({ page }) => {
+test('changing editor settings keeps written text, and autosave does not overwrite a conflict', async ({ page }) => {
   await openFiles(page, 1440)
   for (const path of ['docs', 'docs/install', 'docs/install/mac-mini.md']) await row(page, path).click()
   await page.getByRole('button', { name: '고치기', exact: true }).click()
@@ -171,7 +171,9 @@ test('편집기 설정을 바꿔도 작성한 글을 유지하고 자동 저장�
   await expect(editor).toContainText('draft')
 })
 
-test('좁은 패널에서 깊은 폴더와 긴 한글 이름을 키보드로 다루고, 열린 파일로 돌아간다', async ({ page }) => {
+test('handles deep folders and long Hangul names by keyboard in a narrow panel and returns to the open file', async ({
+  page,
+}) => {
   await openFiles(page, 1440)
   const right = page.locator('aside[data-region=right]')
   const grip = (await page.getByRole('separator', { name: '오른쪽 패널 폭 조절' }).boundingBox())!
@@ -181,7 +183,7 @@ test('좁은 패널에서 깊은 폴더와 긴 한글 이름을 키보드로 다
   await page.mouse.up()
   expect((await right.boundingBox())!.width).toBeLessThanOrEqual(300)
 
-  // 깊은 곳에 긴 이름으로 만든다. 만든 줄이 트리에 보인다.
+  // Creates a file with a long name in a deep place. The new row shows in the tree.
   const name = '여러 기기에서 함께 확인한 릴리스 준비 결과와 남은 일 정리.md'
   const path = `docs/가/나/다/라/마/${name}`
   await right.getByRole('button', { name: '새 파일' }).click()
@@ -196,14 +198,14 @@ test('좁은 패널에서 깊은 폴더와 긴 한글 이름을 키보드로 다
   expect((await made.boundingBox())!.x).toBeGreaterThanOrEqual(panel.x)
   await shot(page, 'm4-tree-narrow')
 
-  // 접은 뒤에도 열린 파일 위치로 갈 수 있다.
+  // The open file can still be located after collapsing.
   await right.getByRole('button', { name: '모두 접기' }).click()
   await expect(made).toHaveCount(0)
   await right.getByRole('button', { name: '파일 작업 더보기' }).click()
   await page.getByRole('menuitem', { name: '열린 파일 위치로 가기' }).click()
   await expect(made).toBeVisible()
 
-  // 키보드로 연 메뉴는 초점을 받고, 닫으면 줄로 돌아온다.
+  // A menu opened by keyboard takes focus, and closing it returns to the row.
   await row(page, 'docs').focus()
   await page.keyboard.press('Shift+F10')
   await expect(page.getByRole('menuitem', { name: '여기에 새 파일…' })).toBeFocused()
@@ -213,7 +215,7 @@ test('좁은 패널에서 깊은 폴더와 긴 한글 이름을 키보드로 다
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(row(page, 'docs')).toBeFocused()
 
-  // 무시 항목은 처음에 보이고, 끄면 감춘다.
+  // Ignored entries show at first and are hidden when turned off.
   await expect(row(page, 'target').getByRole('img', { name: 'Git이 무시하는 항목' })).toBeVisible()
   await right.getByRole('button', { name: '파일 작업 더보기' }).click()
   await page.getByRole('menuitem', { name: '✓ Git이 무시하는 항목 표시' }).click()
@@ -221,7 +223,7 @@ test('좁은 패널에서 깊은 폴더와 긴 한글 이름을 키보드로 다
   await expect(row(page, 'Cargo.toml')).toBeVisible()
 })
 
-test('저장할 때 추가한 마지막 줄이 열린 편집기에도 보인다', async ({ page }) => {
+test('the final newline added on save also shows in the open editor', async ({ page }) => {
   await openFiles(page, 1440)
   await page.getByRole('button', { name: '설정', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '설정' })
@@ -241,7 +243,7 @@ test('저장할 때 추가한 마지막 줄이 열린 편집기에도 보인다'
   await expect(editor.locator('.cm-line').first()).toHaveText('one')
 })
 
-test('미리보기 탭을 재사용하고 고정하거나 설정을 끄면 열린 파일을 유지한다', async ({ page }) => {
+test('reuses the preview tab, and pinning or turning the setting off keeps the open file', async ({ page }) => {
   await openFiles(page, 1440)
   const file = row(page, 'Cargo.toml')
   const cargo = page.getByRole('tab', { name: 'Cargo.toml' })
@@ -272,7 +274,7 @@ test('미리보기 탭을 재사용하고 고정하거나 설정을 끄면 열�
   await page.getByRole('menuitem', { name: '미리보기 탭 고정' }).click()
   await expect(cargo).not.toHaveAttribute('data-preview', 'true')
 })
-test('미니맵은 편집 중인 문서를 따라가고 마우스와 키보드로 이동한다', async ({ page }) => {
+test('the minimap follows the document being edited and moves by mouse and keyboard', async ({ page }) => {
   await openFiles(page, 1440)
   await row(page, 'Cargo.toml').click()
   await page.getByRole('button', { name: '고치기', exact: true }).click()

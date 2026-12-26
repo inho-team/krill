@@ -1,156 +1,156 @@
-# krill 화면 모듈(원격 데스크톱) 설계
+# krill screen module (remote desktop) design
 
-- 날짜: 2026-12-19
-- 상태: 사용자 승인(2026-12-19)
-- 상위 설계: [krill 설계](2026-12-18-krill-design.md), [krill 데몬 설계](2026-12-19-krill-daemon-design.md), [시뮬레이터·에뮬레이터 칸](2026-12-19-krill-emulator-design.md)
-- 근거: 2026-12-19 시험(아래 3절). 시험 코드는 `spikes/remote-desktop-probe/`(버리는 시험, 커밋하지 않음)
+- Date: 2026-12-19
+- Status: approved by the user (2026-12-19)
+- Parent designs: [krill design](2026-12-18-krill-design.md), [krill daemon design](2026-12-19-krill-daemon-design.md), [simulator and emulator pane](2026-12-19-krill-emulator-design.md)
+- Sources: test on 2026-12-19 (section 3 below). The test code is in `spikes/remote-desktop-probe/` (throwaway test, not committed)
 
-## 1. 의도
+## 1. Intent
 
-다른 컴퓨터의 화면 전체를 krill 탭에서 부드럽게 보고 조작한다. 터미널로 할 수 없는 일(설정 창, 권한 창, GUI 앱)을 그 컴퓨터 앞에 가지 않고 처리한다.
+View and control another computer's whole screen smoothly in a krill tab. Handle what a terminal cannot do (settings windows, permission windows, GUI apps) without going to that computer.
 
-화면 기능은 krill 데몬의 모듈로 두고 기기마다 켜고 끈다(사용자 제안 2026-12-19). 끄면 화면에 접근하는 프로그램이 돌지 않는다.
+The screen feature is a module of the krill daemon, turned on and off per device (user's suggestion 2026-12-19). When it is off, no program that accesses the screen runs.
 
-데몬 설계의 비목표 "macOS용 데몬 배포"를 바꾼다(사용자 승인 2026-12-19). **macOS 데몬은 화면 모듈만 맡는다.** macOS의 터미널은 계속 orca가 맡는다.
+This changes the daemon design's non-goal "shipping a daemon for macOS" (user approval 2026-12-19). **The macOS daemon handles only the screen module.** macOS terminals stay with orca.
 
-## 2. 목표, 비목표, 반목표
+## 2. Goals, non-goals, anti-goals
 
-**목표**
-- 맥미니 화면을 맥북과 폰의 krill에서 보고 조작한다.
-- 움직이는 화면이 초당 30장 이상이고, 키를 누른 뒤 보일 때까지 0.1초 안팎이다.
-- 한글 입력이 그 컴퓨터 앞에 앉은 것처럼 된다.
-- 기기마다 켜고 끌 수 있고, 기본은 꺼짐이다.
+**Goals**
+- View and control the remote Mac's screen from krill on the local Mac and the phone.
+- Moving content runs at 30 frames per second or more, and a key press shows in about 0.1 seconds.
+- Korean input works as if sitting at that computer.
+- It can be turned on and off per device and is off by default.
 
-**비목표**
-- 소리, 파일 끌어다 놓기, 프린터, 게임 패드
-- 여러 모니터 동시 보기(주 모니터만)
-- 로그인 전 화면과 재부팅 직후 접속
+**Non-goals**
+- Sound, dragging files, printers, game pads
+- Viewing several monitors at once (main monitor only)
+- The screen before login and access right after a reboot
 - Linux
-- 첫 묶음의 Windows, 클립보드 공유
+- Windows and clipboard sharing in the first bundle
 
-**반목표**
-- 꺼 둔 기기의 화면을 보거나 조작할 수 있다.
-- 화면 영상 때문에 터미널이 느려지거나, 화면 프로그램이 죽을 때 터미널도 끊긴다.
-- 연결이 끊긴 뒤 키나 마우스 버튼이 눌린 채로 남는다.
-- 네트워크가 느릴 때 지연이 계속 쌓인다.
+**Anti-goals**
+- Someone can view or control the screen of a device that is turned off.
+- Screen video slows down terminals, or terminals are cut off when the screen program dies.
+- Keys or mouse buttons stay pressed after a disconnect.
+- Latency keeps building up when the network is slow.
 
-## 3. 확인한 것
+## 3. Confirmed
 
-맥미니(M1, macOS 26.5, Wi-Fi)의 화면을 orca 터널로 맥북(Wi-Fi) 브라우저에 띄웠다.
+The screen of the remote Mac (M1, macOS 26.5, Wi-Fi) was shown in a browser on the local Mac (Wi-Fi) through the orca tunnel.
 
-| 항목 | noVNC + macOS 화면 공유 | 직접 만든 프로그램(H.264, 1080p) |
+| Item | noVNC + macOS Screen Sharing | Our own program (H.264, 1080p) |
 | --- | --- | --- |
-| 첫 화면 | 약 1.5초 | 0.56초 |
-| 움직이는 화면 | 초당 약 7회(설정 창 스크롤) | 초당 46~47장(60fps 시험 창) |
-| 프레임 지연(캡처 → 그림) 중앙값 | 재지 않음 | 16~24ms |
-| 키 → 화면 변화 중앙값 | 약 130ms(검색칸) | 120ms(16회, 61~198ms, 시험 창) |
-| 한글 | 확인하지 않음 | 맥미니 입력기로 "안녕하세요" 조합됨 |
+| First frame | about 1.5 s | 0.56 s |
+| Moving content | about 7 per second (scrolling the settings window) | 46–47 frames per second (60fps test window) |
+| Median frame latency (capture → draw) | not measured | 16–24ms |
+| Median key → screen change | about 130ms (search field) | 120ms (16 times, 61–198ms, test window) |
+| Korean | not checked | "안녕하세요" ("hello") composed with the remote Mac's input method |
 
-두 방식은 움직인 화면과 키 측정 방법이 달라 수치를 정밀하게 비교할 수는 없다.
+The two methods used different moving content and key measurements, so the numbers cannot be compared precisely.
 
-- 시험 창을 보낼 때 약 4.5Mbps를 썼고, 캡처한 5,138장을 버리지 않고 모두 보냈다. 프로그램 메모리(RSS)는 약 45MB다.
-- orca 터널은 약 95Mbps까지 나왔고 가짜 60fps 영상 40Mbps를 받아냈다. Tailscale 직결도 최대 속도는 비슷했다.
-- 0.1초 넘는 끊김이 10초에 7~8회 있었다. 맥미니에서 자기 공유기까지의 왕복이 최대 94ms로 튀었고 맥북에서 공유기까지는 최대 4ms였다. 맥미니 Wi-Fi 구간이 원인으로 보인다. 유선으로는 아직 재지 않았다.
-- macOS 화면 공유를 명령으로 켜면 캡처 권한이 없어 검은 화면이 나온다. 이 설계는 화면 공유를 쓰지 않는다.
-- 시험 프로그램은 Orca 앱의 화면 기록·손쉬운 사용 권한을 물려받았다. 자체 앱의 권한 흐름은 확인하지 않았다.
-- 캡처를 시작하자 macOS가 "화면에 직접 접근"을 허용할지 묻는 창을 띄웠다. 답하지 않은 동안에도 캡처는 됐다. 거절하거나 오래 두었을 때는 확인하지 않았다.
+- Sending the test window used about 4.5Mbps, and all 5,138 captured frames were sent without dropping any. Program memory (RSS) is about 45MB.
+- The orca tunnel reached about 95Mbps and carried a fake 60fps video at 40Mbps. A direct Tailscale connection had a similar top speed.
+- Stalls longer than 0.1 seconds happened 7–8 times in 10 seconds. The round trip from the remote Mac to its router spiked to 94ms, while from the local Mac to the router it was at most 4ms. The remote Mac's Wi-Fi link seems to be the cause. Wired has not been measured yet.
+- Turning on macOS Screen Sharing by command gives a black screen because it lacks the capture permission. This design does not use Screen Sharing.
+- The test program inherited the Orca app's Screen Recording and Accessibility permissions. The permission flow of our own app was not checked.
+- When capture started, macOS showed a window asking whether to allow "direct access to the screen". Capture worked even while it was unanswered. What happens after denying it or leaving it for long was not checked.
 
-## 4. 검토한 방식
+## 4. Options considered
 
-| 안 | 장점 | 단점 |
+| Option | Pros | Cons |
 | --- | --- | --- |
-| **A. 데몬이 켜고 끄는 별도 화면 프로그램(선택)** | 끄면 프로세스가 없다. 죽어도 터미널에 영향이 없다. orca 없이도 된다 | macOS 데몬 설치와 권한 허용이 필요하다 |
-| B. 데몬 프로세스 안에 캡처를 넣기 | 프로그램이 하나다 | 데몬은 TypeScript라 네이티브 모듈이 필요하고, 캡처 오류가 터미널까지 끊는다 |
-| C. orca 터미널로 프로그램을 띄우기(시험 방식) | 설치가 거의 없다 | Orca 앱의 권한을 빌려 쓰고, 터미널을 닫으면 끝나며, orca가 꺼지면 못 쓴다 |
-| D. noVNC 또는 Sunshine | 이미 있는 제품이다 | noVNC는 느리다. Sunshine은 GPL-3.0이고 로그인과 화면이 krill과 따로다 |
+| **A. A separate screen program the daemon starts and stops (chosen)** | No process when off. If it dies, terminals are not affected. Works without orca | Needs a macOS daemon install and granted permissions |
+| B. Capture inside the daemon process | Only one program | The daemon is TypeScript, so it needs a native module, and a capture error cuts off terminals too |
+| C. Start the program in an orca terminal (the test method) | Almost nothing to install | Borrows the Orca app's permissions, ends when the terminal closes, and does not work while orca is off |
+| D. noVNC or Sunshine | Existing products | noVNC is slow. Sunshine is GPL-3.0, and its sign-in and screens are separate from krill |
 
-## 5. 구성
+## 5. Structure
 
 ```
-krill 화면(맥북·폰) ─ 기기 WS ─► krill 서버(맥북)
-                                   │ 화면 전용 WebSocket(테일넷, 기기 토큰)
+krill screen (local Mac, phone) ─ device WS ─► krill server (local Mac)
+                                   │ dedicated screen WebSocket (tailnet, device token)
                                    ▼
-                           krill 데몬(맥미니)
-                                   │ 로컬 소켓 + 일회용 토큰
+                           krill daemon (remote Mac)
+                                   │ local socket + one-time token
                                    ▼
-                        krill Screen(캡처 · H.264 · 입력)
+                        krill Screen (capture · H.264 · input)
 ```
 
-- **krill Screen(새로 만듦, Swift):** ScreenCaptureKit으로 캡처하고 VideoToolbox로 압축하고 CGEvent로 입력한다. 시험 코드를 정리해 쓴다.
-- **데몬:** 모듈의 켜짐 상태를 저장하고, 화면 프로그램을 시작·종료하며, 영상과 입력을 중계한다.
-- **krill 서버:** 보는 화면마다 데몬의 `/v1/screen`에 연결을 하나씩 열어 프레임과 입력을 그대로 잇는다. 여러 화면 나누기, 프레임 버리기, 밀림 재기는 데몬이 하고, 서버는 `ack`를 만들거나 고치지 않는다. 대신 맥북과 폰이 함께 보면 맥미니에서 맥북까지 같은 영상이 두 번 흐른다.
-- **웹:** 에뮬레이터 칸의 H.264 재생 코드를 함께 쓰고, 탭 종류 `screen`을 더한다.
-- 영상은 터미널과 **다른 연결**을 쓴다. 한 연결에 섞으면 영상이 밀릴 때 터미널 입력도 늦어진다.
+- **krill Screen (new, Swift):** captures with ScreenCaptureKit, compresses with VideoToolbox and sends input with CGEvent. The test code is cleaned up and reused.
+- **Daemon:** stores whether the module is on, starts and stops the screen program, and relays video and input.
+- **krill server:** opens one connection to the daemon's `/v1/screen` per viewing screen and passes frames and input through as they are. Splitting to several screens, dropping frames and measuring backlog are done by the daemon; the server does not create or change `ack`. In return, when the local Mac and a phone watch together, the same video flows twice from the remote Mac to the local Mac.
+- **Web:** shares the emulator pane's H.264 playback code and adds the tab kind `screen`.
+- Video uses a **different connection** from terminals. If they shared one, terminal input would also be delayed when video backs up.
 
-## 6. 동작 규칙
+## 6. Behavior rules
 
-### 6.1 켜기와 끄기
+### 6.1 Turning on and off
 
-| 상태 | 뜻 | 화면 프로그램 |
+| State | Meaning | Screen program |
 | --- | --- | --- |
-| 꺼짐(기본) | 화면 요청을 모두 거절한다 | 없음 |
-| 켜짐 | 탭을 열 수 있다 | 없음 |
-| 보는 중 | 한 명 이상 보고 있다 | 실행 중 |
+| Off (default) | Refuses every screen request | None |
+| On | Tabs can be opened | None |
+| Viewing | At least one viewer | Running |
 
-- 켜 두어도 보는 사람이 없으면 프로그램은 돌지 않는다. 마지막 화면이 닫히고 1분 뒤 종료한다(빌더 판단).
-- 끄면 보던 화면을 바로 끊고 프로그램을 종료한다.
-- 켜고 끄기는 설정의 기기 항목에 둔다. 폰과 태블릿에서는 원격 관리 잠금을 풀어야 바꿀 수 있고, 풀기 전에는 상태만 보인다(원격 동등화 R2에서 바꿈, 내 판단).
-- 켜짐 상태는 데몬이 저장하고 판단한다. 서버나 웹의 값만 믿지 않는다.
+- Even when it is on, the program does not run while nobody is watching. It ends 1 minute after the last screen closes (builder's call).
+- Turning it off cuts off current viewers right away and ends the program.
+- The switch is in the device items in settings. On phones and tablets, the remote admin lock has to be released before changing it; until then only the state is shown (changed in remote parity R2, my call).
+- The daemon stores and judges the on state. It does not rely only on values from the server or web.
 
-### 6.2 권한(macOS)
-- 화면 기록과 손쉬운 사용은 사용자가 그 컴퓨터에서 직접 허용한다. krill이 대신 누르지 않는다.
-- 권한이 없으면 검은 화면 대신 빠진 권한의 이름과 허용 방법을 보인다. 손쉬운 사용만 없으면 보기 전용으로 연다.
-- 권한이 krill Screen 앱에 붙도록 launchd가 앱을 직접 시작하게 한다. 터미널이나 데몬의 자식으로 띄우면 권한이 부모 앱에 붙을 수 있다. S1에서 확인한다.
-- 지금의 adhoc 서명으로는 화면 프로그램을 바꿀 때마다 권한을 다시 허용해야 할 수 있다. 화면 프로그램은 데몬과 따로 버전을 매겨 꼭 필요할 때만 바꾼다. Developer ID 서명을 쓰게 되면 이 제약을 다시 본다.
+### 6.2 Permissions (macOS)
+- The user grants Screen Recording and Accessibility personally on that computer. krill does not click it for them.
+- Without the permission, the name of the missing permission and how to allow it are shown instead of a black screen. If only Accessibility is missing, it opens view-only.
+- launchd starts the app directly so that the permission attaches to the krill Screen app. If it is started as a child of a terminal or the daemon, the permission may attach to the parent app. Checked in S1.
+- With the current adhoc signature, permissions may have to be granted again each time the screen program changes. The screen program is versioned separately from the daemon and changed only when really needed. When a Developer ID signature is used, this constraint is looked at again.
 
-### 6.3 영상
-- 주 모니터를 1920×1080 안에 맞춰 최대 60fps, 평균 15Mbps로 시작한다(빌더 판단). 화면이 바뀔 때만 프레임을 보낸다.
-- 밀리면 압축하기 전에 프레임을 버린다. 늦은 프레임을 쌓아 두지 않는다.
-- 느린 화면 하나가 다른 화면을 늦추지 않는다. 그 화면만 다음 키프레임까지 건너뛴다.
-- 끊기면 재연결 중임을 표시한다. 멈춘 화면을 정상처럼 보이지 않는다.
+### 6.3 Video
+- The main monitor is fitted within 1920×1080, starting at up to 60fps and 15Mbps on average (builder's call). Frames are sent only when the screen changes.
+- When it falls behind, frames are dropped before compression. Late frames are not stacked up.
+- One slow screen does not slow the others. Only that screen skips to the next keyframe.
+- On a disconnect, it shows that it is reconnecting. A frozen screen is not shown as if it were normal.
 
-### 6.4 입력
-- 실제 자판은 글자가 아니라 **눌린 키의 위치**를 보낸다. 한글 조합과 단축키를 그 컴퓨터가 처리한다.
-- 폰 자판은 키 위치를 알 수 없으므로 완성된 글자를 보낸다.
-- 브라우저나 macOS가 먼저 가로채는 단축키(Cmd+Tab 등)는 버튼으로 보낸다(빌더 판단).
-- 연결이 끊기거나 탭이 초점을 잃으면 눌린 키와 버튼을 모두 뗀다.
-- 폰에서는 두 손가락으로 확대·이동하고, 한 손가락 탭은 클릭, 길게 누르기는 오른쪽 클릭이다(빌더 판단).
+### 6.4 Input
+- A physical keyboard sends **the position of the pressed key**, not the character. That computer handles Korean composition and shortcuts.
+- A phone keyboard cannot tell key positions, so it sends finished characters.
+- Shortcuts the browser or macOS takes first (Cmd+Tab and so on) are sent with buttons (builder's call).
+- When the connection drops or the tab loses focus, all pressed keys and buttons are released.
+- On the phone, two fingers zoom and pan, a one-finger tap is a click, and a long press is a right click (builder's call).
 
-## 7. 보안
+## 7. Security
 
-- 데몬의 등록 코드·기기별 토큰·테일넷 전용 규칙을 그대로 따른다. 화면 프로그램은 네트워크에 포트를 열지 않는다.
-- 데몬은 화면 프로그램을 시작할 때마다 새 일회용 토큰을 넘긴다. 토큰이 다른 연결은 끊는다.
-- 폰은 기존 기기 쿠키 인증을 쓴다. 기기를 해제하면 화면과 입력도 바로 끊는다.
-- 화면 내용, 누른 키, 토큰을 로그나 파일에 남기지 않는다. 화면을 저장하는 기능은 두지 않는다.
-- 화면 모듈을 켜면 krill에 들어온 사람은 그 컴퓨터를 앞에 앉은 것처럼 쓸 수 있다. 켜는 자리에 이 사실을 적는다.
-- 그 컴퓨터에서 같은 사용자로 도는 다른 프로그램이 krill Screen의 화면·입력 권한을 빌려 쓰는 것은 막지 못한다.
+- The daemon's registration code, per-device token and tailnet-only rules apply as they are. The screen program opens no network port.
+- The daemon passes a new one-time token each time it starts the screen program. Connections with a different token are dropped.
+- Phones use the existing device cookie authentication. Removing a device cuts off the screen and input right away.
+- Screen content, pressed keys and tokens are not left in logs or files. There is no feature to save the screen.
+- With the screen module on, anyone who gets into krill can use that computer as if sitting at it. This is stated where it is turned on.
+- It cannot stop another program running as the same user on that computer from borrowing krill Screen's screen and input permissions.
 
-## 8. 묶음
+## 8. Bundles
 
-| 묶음 | 내용 | 끝나는 조건 |
+| Bundle | Content | Done when |
 | --- | --- | --- |
-| **S1** | krill Screen 앱, macOS 데몬(화면 모듈만), 로그인할 때 자동 시작, 켜기·끄기 | 맥미니에서 자체 앱이 권한을 받고, 켜기·끄기에 따라 프로그램이 생기고 사라진다 |
-| **S2** | 서버 연결, 웹 `screen` 탭, 설정의 켜기·끄기 | 맥북 krill에서 맥미니를 실제로 써 본다. **여기서 피드백을 받는다** |
-| **S3** | 폰: 확대·이동, 글자 입력, 화질 조절 | 폰 크기 에뮬레이터로 확인하고 LTE 수준 속도에서 쓸 만하다 |
-| **S4** | Windows(파일서버) 화면 프로그램 | 파일서버 화면을 같은 탭에서 쓴다 |
+| **S1** | krill Screen app, macOS daemon (screen module only), automatic start at login, turning on and off | On the remote Mac, our own app gets its permissions, and the program appears and disappears as it is turned on and off |
+| **S2** | Server connection, web `screen` tab, on and off in settings | The remote Mac is used for real from krill on the local Mac. **Feedback is collected here** |
+| **S3** | Phone: zoom and pan, typing text, quality control | Checked on a phone-size emulator and usable at LTE-like speed |
+| **S4** | Screen program for Windows (the Windows host) | The Windows host's screen is used in the same tab |
 
-**먼저 끝나야 하는 것:** 에뮬레이터 칸(`emulator`)과 데몬 원격 연결(D2)이 `main`에 합쳐져야 S1을 시작한다(사용자 결정 2026-12-19).
+**What must be finished first:** S1 starts only after the emulator pane (`emulator`) and the daemon's remote connection (D2) are merged into `main` (user decision 2026-12-19).
 
-## 9. 검증
+## 9. Verification
 
-- **성능:** 60fps 시험 창으로 10초씩 잰다. 초당 30장 이상, 키 → 화면 중앙값 0.15초 이하를 통과로 본다. 유선과 Wi-Fi를 각각 적는다.
-- **경로:** 시험은 orca 터널로 했다. S1에서 데몬 경로(`tailscale serve`)로 같은 값을 다시 잰다.
-- **끄기:** 꺼진 상태에서 화면 요청이 거절되고, 끈 뒤 프로세스와 로컬 소켓이 남지 않는다.
-- **격리:** 화면을 보는 중에 프로그램을 강제로 끝내도 데몬이 살아 있고 다시 연결된다. Windows에서는 터미널도 확인한다(S4).
-- **입력:** 키를 누른 채 연결을 끊어도 눌린 상태가 남지 않는다. 한글, 영문, 단축키, 드래그를 확인한다.
-- **잠긴 화면과 꺼진 모니터:** 무엇이 보이고 어디까지 조작되는지 확인해 결과에 적는다.
+- **Performance:** measure 10 seconds at a time with a 60fps test window. 30 frames per second or more and a median key → screen time of 0.15 seconds or less count as a pass. Record wired and Wi-Fi separately.
+- **Path:** the test used the orca tunnel. S1 measures the same values again on the daemon path (`tailscale serve`).
+- **Off:** screen requests are refused while it is off, and after turning it off no process or local socket remains.
+- **Isolation:** force-ending the program while viewing leaves the daemon alive, and it reconnects. On Windows, terminals are checked too (S4).
+- **Input:** cutting the connection with a key held down leaves nothing pressed. Check Korean, English, shortcuts and dragging.
+- **Locked screen and turned-off monitor:** check what is visible and how much can be controlled, and record it in the results.
 
-## 10. 사용자가 정한 것(2026-12-19)
+## 10. Decided by the user (2026-12-19)
 
-1. macOS 데몬을 화면 모듈 전용으로 배포한다.
-2. 폰에서도 보기뿐 아니라 조작까지 허용한다.
-3. 에뮬레이터 칸과 D2를 `main`에 합친 뒤 S1을 시작한다.
+1. Ship the macOS daemon for the screen module only.
+2. Allow control, not just viewing, from the phone too.
+3. Start S1 after merging the emulator pane and D2 into `main`.
 
-## 11. 빌더에게 맡기는 것
+## 11. Left to the builder
 
-메시지의 세부 형식, 로컬 소켓 종류, 유휴 시간 상수, 시안에 없는 화면의 문구와 아이콘.
+The detailed message format, the kind of local socket, idle time constants, and copy and icons for screens not in the mockup.

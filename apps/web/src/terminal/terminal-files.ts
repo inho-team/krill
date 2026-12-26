@@ -24,7 +24,7 @@ function inside(root: string, path: string) {
   return full.slice(prefix.length).replace(/\/$/, '')
 }
 
-// 호스트의 작업 폴더와 OSC 7은 경로 해석에만 사용한다. 파일 API에는 워크트리 안의 상대 경로만 보낸다.
+// The host's working folder and OSC 7 are used only to resolve paths. Only relative paths inside the worktree go to the file API.
 export function relativePath(raw: string, { root, cwd }: Location) {
   const path = localPath(raw)
   if (!path || path.startsWith('//') || path.includes('\\')) return
@@ -82,7 +82,7 @@ export function fileTargets(text: string, location: Location = {}) {
   return targets
 }
 
-/** xterm의 한글은 두 칸이고 결합 문자는 한 칸이다. UTF-16 오프셋마다 실제 칸을 기록한다. */
+/** In xterm, Hangul takes two cells and a combining character one. Records the real cell for each UTF-16 offset. */
 export function fileProvider(
   term: Terminal,
   activate: (event: MouseEvent, target: FileTarget) => void,

@@ -3,17 +3,17 @@ export type MoveItem = {
   id: string
   group: MoveGroup
   title: string
-  /** 오른쪽에 옅게 보이고 함께 찾는 글. */
+  /** Text shown faintly on the right and searched along with the rest. */
   detail: string
   keywords?: string
   run(): void
 }
 
-/** 묻지 않았을 때 종류마다 보이는 수와, 찾았을 때 모두 합친 수. */
+/** The number shown per kind without a query, and the total when searching. */
 const FIRST = 5
 const MOST = 50
 
-/** 모든 낱말이 든 것만 남긴다. 제목의 앞, 낱말의 앞, 그 밖의 순서이고 같으면 원래 순서다. */
+/** Keeps only those containing every word. Order: start of the title, start of a word, then the rest; ties keep the original order. */
 export function findMoves(items: MoveItem[], query: string): MoveItem[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) {

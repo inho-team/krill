@@ -34,7 +34,7 @@ async function rig(...a: Parameters<typeof startTestServer>) {
 }
 const fresh = (over = {}) => ({ requestId: randomUUID(), repoId: 'repo-1', name: 'fix', baseBranch: 'main', ...over })
 
-test('기준 브랜치의 기본값과 목록을 준다', async () => {
+test('gives the default and the list of base branches', async () => {
   const { get, called } = await rig()
   expect(await (await get('/refs?repo=repo-1&query=ma')).json()).toEqual({
     defaultRef: 'main',
@@ -44,7 +44,7 @@ test('기준 브랜치의 기본값과 목록을 준다', async () => {
   expect((await get('/refs')).status).toBe(400)
 })
 
-test('워크트리를 만들고 목록이 바뀌었다고 알린다', async () => {
+test('creates a worktree and tells that the list changed', async () => {
   const { post, called, server, id } = await rig()
   const s = await screen(server.url)
   const body = fresh()
@@ -56,14 +56,14 @@ test('워크트리를 만들고 목록이 바뀌었다고 알린다', async () =
   s.ws.close()
 })
 
-test('git 옵션으로 읽히거나 빈 이름은 orca에 보내지 않는다', async () => {
+test('a name that could be read as a git option, or an empty one, is not sent to orca', async () => {
   const { post, called } = await rig()
   for (const bad of [{ name: '' }, { name: '  ' }, { name: '-f' }, { baseBranch: '--all' }, { requestId: 'x' }])
     expect((await post('', fresh(bad))).status).toBe(400)
   expect(called('createWorktree')).toEqual([])
 })
 
-test('확인만 할 때는 replay를 넘기고, 기록이 없으면 그렇다고 답한다', async () => {
+test('when only checking, passes replay, and says so when there is no record', async () => {
   const seen: boolean[] = []
   const { post } = await rig({
     createWorktree: async (_c, a) => {
@@ -76,7 +76,7 @@ test('확인만 할 때는 replay를 넘기고, 기록이 없으면 그렇다고
   expect(seen).toEqual([true])
 })
 
-test('만들었는지 모르면 outcome_unknown이다', async () => {
+test('outcome_unknown when it is unknown whether it was created', async () => {
   const errors = [
     new SendOutcomeUnknown('worktree.create', new Error('closed')),
     new UnexpectedOrcaResponse('worktree.create', {}, []),
@@ -100,7 +100,7 @@ const clean: GitStatus = {
 }
 const edited = (path: string) => ({ path, status: 'M' as const, area: 'unstaged' as const })
 
-/** 지울 수 있는 워크트리 wt-2가 있는 기기. git 상태와 파일 내용은 시험이 바꾼다. */
+/** A device with a worktree wt-2 that can be deleted. The test changes the git state and file contents. */
 async function removal(over: Parameters<typeof startTestServer>[0] = {}, dataDir?: string) {
   const git = { status: clean, text: 'one' }
   const orca = {
@@ -128,7 +128,7 @@ async function removal(over: Parameters<typeof startTestServer>[0] = {}, dataDir
 }
 const removed = (force: boolean, deleteBranch = false) => [[{ worktreeId: 'wt-2', deleteBranch, force }]]
 
-test('잃을 것이 없으면 force 없이 지우고 목록이 바뀌었다고 알린다', async () => {
+test('when nothing would be lost, deletes without force and tells that the list changed', async () => {
   const { check, remove, called, server, id } = await removal()
   const s = await screen(server.url)
   const c = await check()
@@ -140,7 +140,7 @@ test('잃을 것이 없으면 force 없이 지우고 목록이 바뀌었다고 �
   s.ws.close()
 })
 
-test('확인한 뒤 파일 수, 파일, 내용, 커밋 가운데 하나라도 바뀌면 지우지 않고 새 상태를 준다', async () => {
+test('when any of the file count, files, content or commit changed after the confirmation, does not delete and gives the new state', async () => {
   const { check, remove, called, git } = await removal()
   git.status = { ...clean, changes: [edited('a.ts')] }
   for (const change of [
@@ -158,7 +158,7 @@ test('확인한 뒤 파일 수, 파일, 내용, 커밋 가운데 하나라도 �
   expect(called('removeWorktree')).toEqual([])
 })
 
-test('force가 필요한데 없으면 거절하고, 있으면 orca에 넘긴다', async () => {
+test('refuses when force is needed but missing, and passes it to orca when given', async () => {
   const { check, remove, called, git } = await removal()
   git.status = { ...clean, changes: [edited('a.ts')] }
   const { token } = await check()
@@ -168,7 +168,7 @@ test('force가 필요한데 없으면 거절하고, 있으면 orca에 넘긴다'
   expect(called('removeWorktree')).toEqual(removed(true))
 })
 
-test('이 폴더에만 있는 파일은 확인받지만 orca에는 force를 넘기지 않는다', async () => {
+test('files that exist only in this folder need a confirmation, but force is not passed to orca', async () => {
   const { check, remove, called } = await removal({
     atRiskFiles: async () => ({ count: 1, samples: ['.env'], paths: ['.env'], complete: true }),
   })
@@ -179,20 +179,20 @@ test('이 폴더에만 있는 파일은 확인받지만 orca에는 force를 넘�
   expect(called('removeWorktree')).toEqual(removed(false))
 })
 
-test('변경 목록이 전부가 아니면 force가 필요하다', async () => {
+test('force is needed when the change list is not complete', async () => {
   const { check, remove, git } = await removal()
   git.status = { ...clean, incomplete: true }
   expect((await remove((await check()).token)).status).toBe(400)
 })
 
-test('폴더에만 있는 파일을 읽지 못하면 force가 필요하다', async () => {
+test('force is needed when files that exist only in the folder could not be read', async () => {
   const { check, remove } = await removal({ atRiskFiles: () => Promise.reject(new Error('no method')) })
   const { token, localOnly } = await check()
   expect(localOnly).toBeNull()
   expect((await remove(token)).status).toBe(400)
 })
 
-test('푸시하지 않은 커밋은 브랜치도 지울 때만 force가 필요하다', async () => {
+test('unpushed commits need force only when the branch is deleted too', async () => {
   const { check, remove, git, called } = await removal()
   git.status = { ...clean, hasUpstream: false }
   const { token, unpushed } = await check()
@@ -202,7 +202,7 @@ test('푸시하지 않은 커밋은 브랜치도 지울 때만 force가 필요�
   expect(called('removeWorktree')).toEqual(removed(false))
 })
 
-test('본 워크트리와 목록에 없는 워크트리는 지울 수 없다', async () => {
+test('the main worktree and worktrees not in the list cannot be deleted', async () => {
   const { get, remove, called } = await removal()
   expect((await get('/removal?worktree=wt-1')).status).toBe(400)
   expect((await get('/removal?worktree=gone')).status).toBe(404)
@@ -211,7 +211,7 @@ test('본 워크트리와 목록에 없는 워크트리는 지울 수 없다', a
   expect(called('removeWorktree')).toEqual([])
 })
 
-test('지웠는지 모르면 outcome_unknown이고 다시 부르지 않는다', async () => {
+test('outcome_unknown when it is unknown whether it was deleted, and it is not called again', async () => {
   const removeWorktree = vi.fn(() => Promise.reject(new SendOutcomeUnknown('worktree.rm', new Error('closed'))))
   const { check, remove } = await removal({ removeWorktree })
   const r = await remove((await check()).token)
@@ -219,7 +219,7 @@ test('지웠는지 모르면 outcome_unknown이고 다시 부르지 않는다', 
   expect(removeWorktree).toHaveBeenCalledTimes(1)
 })
 
-test('그 폴더의 데몬 터미널을 먼저 닫고 지운다', async () => {
+test('closes the daemon terminals of that folder first and then deletes', async () => {
   const { fake } = await removal()
   const order: string[] = []
   const terminals = [
@@ -252,7 +252,7 @@ test('그 폴더의 데몬 터미널을 먼저 닫고 지운다', async () => {
   expect(order).toEqual(['krill:s1', 'rm', 'notes:wt-2'])
 })
 
-test('새 워크트리에서 프로젝트 기준과 Git 기본 브랜치를 구별한다', async () => {
+test('a new worktree tells the project base apart from the Git default branch', async () => {
   const { get } = await rig({
     listRepos: async () => [{ id: 'repo-1', path: '/p', name: 'krill', hidden: false, worktreeBaseRef: 'release' }],
   })
@@ -262,7 +262,7 @@ test('새 워크트리에서 프로젝트 기준과 Git 기본 브랜치를 구�
   })
 })
 
-test('준비 명령의 확인 값이 달라지면 만들기 전에 중단하고 이미 만든 내역 확인은 유지한다', async () => {
+test('when the confirmed value of the setup command differs, stops before creating, and checking what was already created still works', async () => {
   const { post, called } = await rig()
   const setup = { decision: 'run', approvedSetupHash: 'b'.repeat(64), revision: 'a'.repeat(64) }
   for (const bad of [
@@ -283,7 +283,7 @@ test('준비 명령의 확인 값이 달라지면 만들기 전에 중단하고 
   expect(called('createWorktree')).toHaveLength(3)
 })
 
-test('고정 요청은 목록에 있는 워크트리의 고정 여부만 바꾸고 목록을 갱신한다', async () => {
+test('a pin request changes only the pin of a worktree in the list and refreshes the list', async () => {
   const { post, called, server, id } = await rig()
   const s = await screen(server.url)
   for (const body of [
@@ -316,13 +316,13 @@ const server = (port: number, pid: number, worktreeId = 'wt-2') => ({
   owner: { worktreeId, name: 'x' },
 })
 
-test('정리 후보는 목록에 있는 것만 주고 본 워크트리는 뺀다', async () => {
+test('cleanup candidates are only those in the list, without the main worktree', async () => {
   const of = (worktreeId: string) => ({ worktreeId, repo: 'krill', name: worktreeId, branch: worktreeId })
   const { get } = await removal({ mergedWorktrees: async () => ['wt-1', 'wt-2', 'gone'].map(of) })
   expect(await (await get('/merged')).json()).toEqual([of('wt-2')])
 })
 
-test('병합된 작업은 원격 브랜치가 없어도 orca에 force 없이 브랜치까지 지우고 커밋을 적어 둔다', async () => {
+test('merged work is deleted without force to orca, branch included, even without a remote branch, and its commit is written down', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'pitter-tidy-'))
   const { check, remove, called, git, id } = await removal({}, dataDir)
   git.status = { ...clean, hasUpstream: false }
@@ -332,7 +332,7 @@ test('병합된 작업은 원격 브랜치가 없어도 orca에 force 없이 브
   expect(line).toMatchObject({ hostId: id, repoId: 'repo-1', branch: 'fix', head: clean.head })
 })
 
-test('병합된 작업이라도 커밋하지 않은 변경이나 분리된 HEAD가 있으면 force여도 지우지 않는다', async () => {
+test('even merged work is not deleted, with force either, when it has uncommitted changes or a detached HEAD', async () => {
   const { check, remove, called, git } = await removal()
   for (const bad of [{ changes: [edited('a.ts')] }, { incomplete: true as const }, { branch: null }]) {
     git.status = { ...clean, ...bad }
@@ -342,7 +342,7 @@ test('병합된 작업이라도 커밋하지 않은 변경이나 분리된 HEAD�
   expect(called('machine.stopPort')).toEqual([])
 })
 
-test('그 폴더의 서버만 프로세스마다 한 번 끝내고, 끝내지 못한 포트를 알린다', async () => {
+test('ends only the servers of that folder, once per process, and tells which ports could not be ended', async () => {
   const r = await removal()
   r.fake.deps.machine = {
     ...r.fake.deps.machine,

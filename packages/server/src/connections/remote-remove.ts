@@ -2,22 +2,22 @@ import { joinPath, nameOf, trimEnd, type RemoteFiles } from '@pitter/connections
 import type { RemoveCount } from '@pitter/protocol'
 import { refuse } from './file-errors.js'
 
-/** 세는 데 오래 걸리면 이만큼에서 멈추고 더 있다고 알린다. */
+/** If counting takes long, stop at this many and say there is more. */
 const COUNT_LIMIT = 20_000
-/** 한 폴더에서 함께 보내는 지우기 요청 수. */
+/** Number of delete requests sent together in one folder. */
 const TOGETHER = 16
 
-/** 서버의 뿌리와 홈 폴더, 그 윗폴더는 지우지 않는다. */
+/** Does not delete the server's root, the home folder or the folders above it. */
 function guard(paths: string[], home: string): void {
   for (const path of paths) {
     const clean = trimEnd(path)
     const odd = clean.split('/').some((x) => x === '..' || x === '.')
     if (odd || clean === '' || home === clean || home.startsWith(`${clean}/`))
-      throw refuse('denied', '홈 폴더와 그 윗폴더는 지우지 않는다')
+      throw refuse('denied', 'The home folder and the folders above it are not deleted')
   }
 }
 
-/** 지울 것을 센다. 링크는 따라가지 않는다. */
+/** Counts what will be deleted. Does not follow links. */
 export async function countRemoval(files: RemoteFiles, paths: string[], home: string): Promise<RemoveCount> {
   guard(paths, home)
   const count: RemoveCount = { files: 0, folders: 0, links: 0, bytes: 0, more: false }
@@ -34,7 +34,7 @@ export async function countRemoval(files: RemoteFiles, paths: string[], home: st
   }
   for (const path of paths) {
     const stat = await files.lstat(path)
-    if (!stat) throw refuse('not_found', '서버에 그 파일이나 폴더가 없다')
+    if (!stat) throw refuse('not_found', 'That file or folder does not exist on the server')
     if (stat.kind === 'dir') count.confirm ??= nameOf(path)
     add(path, stat)
   }
@@ -45,7 +45,7 @@ export async function countRemoval(files: RemoteFiles, paths: string[], home: st
   return count
 }
 
-/** 안쪽부터 지운다. 링크는 링크만 지운다. */
+/** Deletes from the inside out. For a link, deletes only the link. */
 export async function removeAll(files: RemoteFiles, paths: string[], home: string): Promise<void> {
   guard(paths, home)
   const remove = async (path: string, kind: string): Promise<void> => {

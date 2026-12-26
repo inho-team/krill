@@ -14,7 +14,7 @@ function orcaUserDataPath(): string {
   return process.env.ORCA_USER_DATA_PATH ?? join(homedir(), 'Library', 'Application Support', 'orca')
 }
 
-/** orca CLI처럼 orca-runtime.json의 unix 소켓과 공유 토큰으로 요청 하나를 보낸다(맥북 전용). */
+/** Like the orca CLI, sends one request with the unix socket and shared token of orca-runtime.json (local Mac only). */
 export async function callLocalSocket(
   method: string,
   params: unknown,
@@ -24,14 +24,14 @@ export async function callLocalSocket(
     readFileSync(join(orcaUserDataPath(), 'orca-runtime.json'), 'utf8')
   ) as RuntimeMetadata
   const transport = metadata.transports.find((t) => t.kind === 'unix')
-  if (!transport) throw new Error('orca-runtime.json에 unix 전송이 없다.')
+  if (!transport) throw new Error('orca-runtime.json has no unix transport.')
   return await new Promise((resolve, reject) => {
     const socket = createConnection(transport.endpoint)
     const id = randomUUID()
     let buffer = ''
     const timer = setTimeout(() => {
       socket.destroy()
-      reject(new Error(`${method}: 로컬 소켓 응답 시간 초과`))
+      reject(new Error(`${method}: local socket response timed out`))
     }, timeoutMs)
     socket.setEncoding('utf8')
     socket.on('error', (error) => {
@@ -40,7 +40,7 @@ export async function callLocalSocket(
     })
     socket.on('close', () => {
       clearTimeout(timer)
-      reject(new Error(`${method}: 로컬 소켓이 응답 없이 닫혔다`))
+      reject(new Error(`${method}: local socket closed without a response`))
     })
     socket.on('data', (chunk: string) => {
       buffer += chunk

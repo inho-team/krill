@@ -1,11 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite'
 
-/** 같은 연결의 동기 작업만 묶는다. 커밋에 성공해야 화면과 메모리에 반영한다. */
+/** Groups only synchronous work on the same connection. The screen and memory are updated only once the commit succeeds. */
 export function transactions(db: DatabaseSync) {
   let pending: (() => void)[] | undefined
   return {
     transaction(write: () => undefined, restore?: () => void) {
-      if (pending) throw new Error('트랜잭션을 중첩할 수 없습니다.')
+      if (pending) throw new Error('Transactions cannot be nested.')
       db.exec('BEGIN IMMEDIATE')
       const actions: (() => void)[] = []
       pending = actions

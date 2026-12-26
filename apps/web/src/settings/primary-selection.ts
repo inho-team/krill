@@ -25,7 +25,7 @@ export function registerSelectionEditor(el: Element, paste: Paste) {
   }
 }
 
-// 선택한 글은 이 창에서만 보관한다. 일반 클립보드와 공유하지 않는다.
+// Selected text is kept only in this window. Not shared with the normal clipboard.
 export function usePrimarySelection(mode: Mode) {
   useEffect(() => {
     const enabled = selectionEnabled(mode, navigator.userAgent)

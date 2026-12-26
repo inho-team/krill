@@ -15,22 +15,22 @@ import type { BrowserService } from './browser.js'
 export type ScreenViewer = {
   frame(b: Uint8Array): void
   message(m: BrowserScreenMessage): void
-  /** 아직 보내지 못한 바이트. */
+  /** Bytes not sent yet. */
   bufferedAmount(): number
-  /** 페이지가 닫혔다. */
+  /** The page closed. */
   gone(): void
-  /** 페이지가 달라는 파일을 올릴 수 있다. */
+  /** Can upload files the page asks for. */
   files?: boolean
-  /** 커서를 그리고, 닿으면 arrived로 답한다고 알린 화면. */
+  /** A screen that said it draws the cursor and answers arrived when it gets there. */
   arrives?: boolean
 }
 type View = {
   viewer: ScreenViewer
   pageId: string
-  /** 함께 조작하고 크기를 맞추는 단위. 에이전트 공간의 id이거나, 빌려준 내 탭의 id다. */
+  /** The unit that is controlled together and shares a size: the id of an agent space, or of my lent tab. */
   spaceId: string
   size?: { width: number; height: number }
-  /** 느린 화면이 다음에 받을 그림. 더 새 것이 오면 바꾼다. */
+  /** The next image for a slow screen. Replaced when a newer one arrives. */
   pending?: Uint8Array
   timer?: NodeJS.Timeout
 }
@@ -38,33 +38,33 @@ type Cast = {
   views: Set<View>
   stop?: () => void
   last?: Uint8Array
-  /** 마지막 그림의 크기(페이지 좌표). 아직 없으면 0이다. */
+  /** Size of the last image (page coordinates). 0 if there is none yet. */
   width: number
   height: number
-  /** 다시 그리게 하려고 기다리는 중. */
+  /** Waiting to make it draw again. */
   redraw?: NodeJS.Timeout
 }
 type Waiting = { pageId: string; prompt: BrowserPrompt; done(v: Answer | undefined): void }
 
 const CAST = { format: 'jpeg', quality: 60, maxWidth: 1600, maxHeight: 1600 }
 const FLUSH_MS = 20
-/** 이만큼 기다려도 맞는 그림이 없으면 페이지를 다시 그리게 한다. */
+/** If no matching image arrives within this long, the page is made to draw again. */
 const REDRAW_MS = 150
 const REDRAW_TRIES = 5
-/** 커서가 닿기를 이만큼만 기다린다. 끊긴 화면이 에이전트를 붙잡지 못하게 한다. */
+/** Waits only this long for the cursor to arrive, so a disconnected screen cannot hold up the agent. */
 const ARRIVE_MS = 1500
 
-/** 에이전트 공간의 화면을 보는 쪽에 보내고, 원격으로 조작하는 화면의 입력과 답을 받는다. */
+/** Sends the screen of an agent space to viewers, and takes input and answers from the screen controlling it remotely. */
 export class BrowserScreens {
   private readonly casts = new Map<string, Cast>()
-  /** 공간의 크기를 정한 화면. 마지막에 조작한 쪽이다. */
+  /** The screen that set the space's size: the one that controlled it last. */
   private readonly sizer = new Map<string, View>()
   private readonly waiting = new Map<string, Waiting[]>()
-  /** 커서가 닿기를 기다리는 화면. */
+  /** Screens whose cursor arrival is being awaited. */
   private readonly aiming = new Map<number, { left: Set<View>; done(): void }>()
   private aims = 0
   private last = 0
-  /** 앱이 끝나 닫혔다. 이 뒤로는 공간을 읽지 않는다. */
+  /** Closed because the app is ending. Spaces are not read after this. */
   private closed = false
 
   constructor(
@@ -80,7 +80,7 @@ export class BrowserScreens {
     browser.on('pages', () => this.sync())
   }
 
-  /** 앱이 끝날 때 공간보다 먼저 닫는다. 전송과 타이머를 거두고 보던 화면에 끝났다고 알린다. */
+  /** Closed before the spaces when the app ends. Collects transfers and timers and tells watching screens it is over. */
   close(): void {
     if (this.closed) return
     this.closed = true
@@ -103,7 +103,7 @@ export class BrowserScreens {
   private groupOf(pageId: string): string {
     return this.browser.isMine(pageId) ? pageId : spaceOf(pageId)
   }
-  /** 이 묶음을 조작하게 해 주는 쪽. */
+  /** Whoever lets this group be controlled. */
   private hand(group: string): BrowserAgents | LentTabs {
     return this.browser.isMine(group) ? this.lent : this.agents
   }
@@ -111,11 +111,11 @@ export class BrowserScreens {
     return this.hand(group).remote(group)
   }
 
-  /** 페이지 하나를 보기 시작한다. 에이전트 공간의 페이지와, device가 빌려 간 내 탭만 볼 수 있다. */
+  /** Starts viewing one page. Only pages of agent spaces and my tabs borrowed by device can be viewed. */
   attach(pageId: string, viewer: ScreenViewer, device?: string): { input(m: BrowserScreenInput): void; close(): void } {
     const others = this.browser.isMine(pageId) && this.lent.holder(pageId) !== device
     if (this.closed || others || !this.page(pageId))
-      throw new BrowserError('page_closed', `닫혔거나 볼 수 없는 페이지다: ${pageId}`)
+      throw new BrowserError('page_closed', `This page is closed or cannot be viewed: ${pageId}`)
     const view: View = { viewer, pageId, spaceId: this.groupOf(pageId) }
     this.lent.watched(pageId, true)
     let cast = this.casts.get(pageId)
@@ -123,7 +123,7 @@ export class BrowserScreens {
     cast.views.add(view)
     if (cast.last) viewer.frame(cast.last)
     const ask = this.waiting.get(view.spaceId)?.[0]
-    // 파일을 고르느라 끊겼다 돌아온 화면은 그 사이 끝난 물음을 모른다.
+    // A screen that disconnected while choosing a file and came back does not know about prompts that ended meanwhile.
     if (ask || viewer.files) this.show(view, ask?.prompt ?? null)
     this.start(pageId, cast)
     return { input: (m) => this.input(view, m), close: () => this.detach(view) }
@@ -134,7 +134,7 @@ export class BrowserScreens {
     if (!cast?.views.delete(view)) return
     for (const n of this.aiming.keys()) this.arrived(n, view)
     clearTimeout(view.timer)
-    // 누르던 화면이 끊겨도 눌린 채로 남지 않게 한다.
+    // Keep a press from staying down when the pressing screen disconnects.
     if (this.sizer.get(view.spaceId) === view) {
       this.sizer.delete(view.spaceId)
       this.hand(view.spaceId).input(view.pageId, { type: 'touch', phase: 'cancel', x: 0, y: 0 })
@@ -159,12 +159,12 @@ export class BrowserScreens {
     if (this.sizer.get(spaceId) !== view) this.resize(view)
     if (m.type === 'text' || m.type === 'key') return this.hand(spaceId).input(pageId, m)
     const cast = this.casts.get(pageId)
-    // 그림을 받기 전에는 어디를 누른 것인지 알 수 없다.
+    // Before an image arrives, it is not known what is being pressed.
     if (!cast?.width) return
     this.hand(spaceId).input(pageId, { ...m, x: m.x * cast.width, y: m.y * cast.height })
   }
 
-  /** 그림을 받은 화면에 자리를 보내고, 답하는 화면에 모두 닿거나 시간이 지나면 끝난다. */
+  /** Sends the spot to screens that have an image, and completes when all answering screens have arrived or time runs out. */
   private aim(pageId: string, p: { x: number; y: number; press: boolean }): Promise<void> | undefined {
     const cast = this.casts.get(pageId)
     if (this.closed || !cast?.width || !cast.views.size) return undefined
@@ -177,7 +177,7 @@ export class BrowserScreens {
       y: at(p.y, cast.height),
       ...(p.press ? { press: true } : {}),
     }
-    // 답하지 않는 화면(폰)만 보고 있으면 기다리지 않는다.
+    // If only screens that do not answer (phones) are watching, do not wait.
     const left = new Set([...cast.views].filter((v) => v.viewer.arrives))
     const shown = left.size ? this.waitFor(n, left) : undefined
     for (const v of cast.views) v.viewer.message(m)
@@ -214,7 +214,7 @@ export class BrowserScreens {
     return space?.pages.find((p) => p.id === pageId)
   }
 
-  /** 공간과 페이지가 바뀔 때마다 맞춘다. */
+  /** Adjusts whenever spaces and pages change. */
   private sync(): void {
     if (this.closed) return
     for (const [pageId, cast] of this.casts) {
@@ -228,7 +228,7 @@ export class BrowserScreens {
       delete cast.stop
       delete cast.last
       cast.width = 0
-      // 내 탭을 새로 띄우면 크기를 다시 맞춘다.
+      // If my tab was created anew, fit the size again.
       if (page && this.browser.isMine(pageId)) this.sizer.delete(pageId)
       if (page) continue
       this.casts.delete(pageId)
@@ -239,7 +239,7 @@ export class BrowserScreens {
       }
     }
     for (const id of this.sizer.keys()) if (!this.remote(id)) this.sizer.delete(id)
-    // 원격으로 막 가져갔으면, 크기를 이미 알린 화면에 맞춘다.
+    // If remote control was just taken, fit to a screen that already reported its size.
     for (const { views } of this.casts.values()) for (const v of views) if (!this.sizer.has(v.spaceId)) this.resize(v)
     for (const [id, all] of this.waiting)
       for (const w of all.slice()) if (!this.remote(id) || !this.page(w.pageId)) this.drop(id, w)
@@ -277,14 +277,14 @@ export class BrowserScreens {
       await c.send('Page.startScreencast', CAST)
       this.redraw(pageId, cast)
     })().catch(() => {
-      // 다음에 공간이 바뀔 때 다시 켠다.
+      // Turned on again the next time the space changes.
       if (!live()) return
       off()
       delete cast.stop
     })
   }
 
-  /** 지금 와야 하는 그림이 왔는지. 맥의 창에 놓인 페이지는 크기를 모르므로 있기만 하면 된다. */
+  /** Whether the image due now has arrived. The size of a page in the Mac window is unknown, so having one is enough. */
   private fits(pageId: string, { width, height }: Cast): boolean {
     const id = this.groupOf(pageId)
     const placed = this.browser.snapshot().spaces.find((s) => s.id === id)?.state === 'user' && !this.remote(id)
@@ -292,7 +292,7 @@ export class BrowserScreens {
     return want ? width === want.width && height === want.height : width > 0
   }
 
-  /** 막 열거나 크기를 바꾼 정지 화면은 그림이 빠질 때가 있다. 한 번 찍으면 다시 그린다(4단계 시험). */
+  /** A still screen that was just opened or resized sometimes misses an image. Capturing once makes it draw again (stage 4 test). */
   private redraw(pageId: string, cast: Cast, tries = REDRAW_TRIES): void {
     if (this.closed || cast.redraw || !tries || this.fits(pageId, cast)) return
     cast.redraw = setTimeout(() => {
@@ -305,7 +305,7 @@ export class BrowserScreens {
     }, REDRAW_MS)
   }
 
-  /** 앞의 그림을 다 보낸 화면에만 보낸다. 밀린 화면에는 가장 새 그림만 남긴다. */
+  /** Sent only to screens that finished sending the previous image. For a screen that fell behind, only the newest image is kept. */
   private push(view: View, b: Uint8Array): void {
     if (view.viewer.bufferedAmount() === 0) {
       delete view.pending
@@ -322,7 +322,7 @@ export class BrowserScreens {
     for (const { views } of this.casts.values()) for (const v of views) if (v.spaceId === spaceId) v.viewer.message(m)
   }
 
-  /** 파일을 묻는 것은 올릴 수 있는 화면에만 보인다. */
+  /** A prompt for files is shown only to screens that can upload. */
   private show(v: View, prompt: BrowserPrompt | null): void {
     if (prompt?.kind === 'file' && !v.viewer.files) return v.viewer.message({ type: 'notice', code: 'file' })
     v.viewer.message({ type: 'prompt', prompt })
@@ -360,7 +360,7 @@ export class BrowserScreens {
     if (value === false || fits(w.prompt, value)) this.drop(spaceId, w, value)
   }
 
-  /** 물음을 끝내고 다음 것을 보인다. */
+  /** Ends the prompt and shows the next one. */
   private drop(spaceId: string, w: Waiting, value?: Answer): void {
     const all = this.waiting.get(spaceId)!
     const first = all[0] === w
@@ -370,7 +370,7 @@ export class BrowserScreens {
     if (first) this.ask(spaceId, all[0]?.prompt ?? null)
   }
 
-  /** 페이지 쪽에서 이미 끝난 물음을 거둔다. */
+  /** Withdraws a prompt that already ended on the page side. */
   private dropPage(pageId: string, what: 'dialog' | 'pick'): void {
     const id = this.groupOf(pageId)
     for (const w of (this.waiting.get(id) ?? []).slice())
@@ -386,5 +386,5 @@ function fits(p: BrowserPrompt, v: Answer): boolean {
   return v.length > 0 && (p.multiple || v.length === 1) && v.every((x) => typeof x === 'string')
 }
 
-/** `sp_x-p1` → `sp_x`. 공간 id에도 `-`가 들어간다. */
+/** `sp_x-p1` → `sp_x`. The space id contains `-` too. */
 export const spaceOf = (pageId: string) => pageId.slice(0, Math.max(0, pageId.lastIndexOf('-p')))

@@ -10,10 +10,10 @@ import { cleanup, conptyDllPath, hostBinary, plainText, root as packageRoot, tes
 
 type OnFinished = (fn: () => Promise<void> | void) => void
 
-/** global-setup이 만든 실제 데몬 묶음. */
+/** The real daemon bundle made by global-setup. */
 export const daemonFile = () => readFileSync(join(packageRoot, 'out/app/daemon.mjs'))
 
-/** 설치한 것처럼 폴더를 두고, 실제 launcher와 데몬을 별도 프로세스로 켠다. */
+/** Lays out folders as if installed, and runs the real launcher and daemon as separate processes. */
 export function installed(onFinished: OnFinished, app = 'a') {
   const base = testDir()
   const root = join(base, 'daemon')
@@ -38,11 +38,11 @@ export function installed(onFinished: OnFinished, app = 'a') {
     onFinished(kill)
     return kill
   }
-  /** n번째로 켜진 데몬의 포트. 시험에서는 켤 때마다 다르다. */
+  /** Port of the nth daemon started. In tests it differs at each start. */
   const port = (n: number) =>
     waitFor(() => {
       const ports = [...readFileSync(join(root, 'daemon.log'), 'utf8').matchAll(/127\.0\.0\.1:(\d+)/g)]
-      if (!ports[n - 1]) throw new Error(`아직 ${n}번째로 켜지지 않았다`)
+      if (!ports[n - 1]) throw new Error(`Start number ${n} has not happened yet`)
       return Number(ports[n - 1]![1])
     })
   const token = once(() => newToken(dataDir))
@@ -60,7 +60,7 @@ function newToken(dataDir: string): string {
   return clients.claim(clients.createCode())!.token
 }
 
-/** Pitter 서버처럼 붙는다. */
+/** Connects like a Pitter server. */
 export async function connectTo(onFinished: OnFinished, dataDir: string, port: number, token = newToken(dataDir)) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`, { headers: { authorization: `Bearer ${token}` } })
   onFinished(() => ws.terminate())
@@ -76,7 +76,7 @@ export async function connectTo(onFinished: OnFinished, dataDir: string, port: n
   const find = <T extends FromDaemon['type']>(type: T) =>
     waitFor(() => {
       const m = got.find((x): x is Extract<FromDaemon, { type: T }> => x.type === type)
-      if (!m) throw new Error(`${type}을 받지 못했다`)
+      if (!m) throw new Error(`Did not receive ${type}`)
       return m
     })
   return {

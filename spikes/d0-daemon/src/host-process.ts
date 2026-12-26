@@ -5,9 +5,9 @@ import { createConnection, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 
 const READY_TIMEOUT_MS = 30_000
-/** 호스트가 아직 안 떴거나 파이프 인스턴스를 바꾸는 사이에 나는 오류. 다시 시도하면 된다. */
+/** Errors that occur when the host is not up yet or while it swaps pipe instances. Retrying is enough. */
 const TRANSIENT = new Set(['ENOENT', 'EBUSY', 'ECONNREFUSED', 'ECONNRESET', 'EPIPE'])
-/** 다른 호스트가 먼저 같은 주소를 잡았을 때의 종료 코드. */
+/** Exit code when another host took the same address first. */
 const EXIT_OCCUPIED = 2
 
 export type HostAddress = { endpoint: string; tokenPath: string; pidPath: string }
@@ -33,7 +33,7 @@ function connectOnce(endpoint: string): Promise<Socket> {
   })
 }
 
-/** 잠깐 나는 오류만 다시 시도한다. stop()이 값을 주면 그 오류로 바로 끝낸다. */
+/** Retries only passing errors. If stop() gives a value, ends right away with that error. */
 export async function connectHost(endpoint: string, timeoutMs: number, stop?: () => Error | undefined): Promise<Socket> {
   const until = Date.now() + timeoutMs
   for (;;) {
@@ -56,7 +56,7 @@ function ensureToken(path: string): void {
   }
 }
 
-/** 호스트가 떠 있으면 그대로 쓰고, 없으면 떼어 놓은 프로세스로 띄운다. */
+/** Uses the host as is if it is running, and otherwise starts it as a detached process. */
 export async function startHost(opts: {
   binary: string
   dir: string
@@ -82,14 +82,14 @@ export async function startHost(opts: {
         pidPath,
         '--idle-timeout-ms',
         String(opts.idleTimeoutMs),
-        // 호스트가 죽으면 셸도 함께 정리한다. 데몬의 생사와는 상관없다.
+        // If the host dies, clean up the shells too. This does not depend on whether the daemon is alive.
         ...(process.platform === 'win32' ? ['--kill-on-close-job'] : []),
       ],
       { cwd: opts.dir, detached: true, stdio: 'ignore', windowsHide: true },
     )
     child.once('error', (e) => (failed = e))
     child.once('exit', (code) => {
-      if (code !== EXIT_OCCUPIED) failed = new Error(`호스트가 시작하자마자 끝났다: ${code}`)
+      if (code !== EXIT_OCCUPIED) failed = new Error(`the host ended right after starting: ${code}`)
     })
     child.unref()
     ;(await connectHost(endpoint, READY_TIMEOUT_MS, () => failed)).destroy()
@@ -97,7 +97,7 @@ export async function startHost(opts: {
   return { endpoint, tokenPath, pid: await readPid(pidPath) }
 }
 
-/** 호스트는 주소를 연 뒤에 pid 파일을 쓰므로 잠깐 기다린다. */
+/** The host writes the pid file after opening the address, so wait briefly. */
 async function readPid(path: string): Promise<number> {
   for (let i = 0; ; i++) {
     try {

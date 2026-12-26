@@ -6,13 +6,13 @@ import { CloseIcon } from '../theme/icons.js'
 import { SiteIcon } from './SiteIcon.js'
 import './browser.css'
 
-/** 이 에뮬레이터 프로세스는 포트에 GET을 보내면 멈춘다(orca #42748). */
+/** This emulator process hangs when a GET is sent to its port (orca #42748). */
 const QEMU = /^qemu-system-/i
 type Found = BrowserServer & { owner?: { worktreeId: string; name: string }; hostId: string }
 
 type Linked = TreeLink & { state?: PullRequest['state'] }
 
-/** 브랜치의 PR과, 워크트리에 연결한 이슈·PR. */
+/** The branch's PR, and the issues and PRs linked to the worktree. */
 function useLinked(store: PitterStore, at: WorktreeRef | undefined): Linked[] {
   const { client } = store
   const repo = usePitter(store, (s) =>
@@ -41,7 +41,7 @@ function useLinked(store: PitterStore, at: WorktreeRef | undefined): Linked[] {
   return mine ? [mine, ...links.filter((l) => l.url !== mine.url)] : links
 }
 
-/** 빈 새 탭: 이 컴퓨터와 보고 있는 기기에서 실행 중인 서버와 자주 가는 곳. 구성은 orca의 새 탭 화면을 따른다. */
+/** Empty new tab: servers running on this computer and the viewed device, and frequently visited places. The layout follows orca's new tab screen. */
 export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: string, hostId?: string): void }) {
   const { t } = useI18n()
   const { client } = store
@@ -63,7 +63,7 @@ export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: 
       off = true
     }
   }, [client])
-  /** 보고 있는 다른 기기의 서버. 제목은 그 기기에 물어야 해서 프로그램 이름을 보인다. */
+  /** Servers on the other device being viewed. Titles would require asking that device, so the program name is shown. */
   const [far, setFar] = useState<Found[]>([])
   useEffect(() => {
     if (!away) return
@@ -92,7 +92,7 @@ export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: 
     let off = false
     const find = async () => {
       const { ports } = await client.machine.ports(local)
-      // 다른 앱이 연 포트까지 두드리지 않는다. 워크트리와 컨테이너의 것만 본다.
+      // Does not knock on ports opened by other apps. Looks only at those of worktrees and containers.
       const mine = ports.filter((p) => p.kind !== 'external' && !QEMU.test(p.process ?? ''))
       if (!mine.length) return []
       const pages = await client.browser.servers([...new Set(mine.map((p) => p.port))])

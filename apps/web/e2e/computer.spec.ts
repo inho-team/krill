@@ -81,7 +81,7 @@ test('허용한 앱만 읽고 조작하고, 폰에서 멈추고 허용한다', a
     me = ours[0]!
 
     const off = await computer(['apps'])
-    expect(off).toMatchObject({ code: 1, err: expect.stringContaining('앱 조작이 꺼져 있다') })
+    expect(off).toMatchObject({ code: 1, err: expect.stringContaining('App control is off') })
     await settings(true)
     expect(await pid(), '앱이 이미 켜져 있다').toBeUndefined()
 
@@ -95,13 +95,13 @@ test('허용한 앱만 읽고 조작하고, 폰에서 멈추고 허용한다', a
 
     // 거절하고, 그 거절을 허용으로 바꾼다.
     const use = ['use', '--app', APP, '--reason', '시험 파일의 글을 고치기']
-    expect((await computer(['read', '--app', APP])).err).toContain('허용이 없다')
+    expect((await computer(['read', '--app', APP])).err).toContain('You have no permission for this app')
     const denied = computer(use)
     const card = page.getByRole('group', { name: /Wants to control/ })
     await expect(card).toBeVisible({ timeout: 30_000 })
     await shot(page, 'card-use')
     await card.getByRole('button', { name: 'Deny' }).click()
-    expect(await denied).toMatchObject({ code: 1, err: expect.stringContaining('거절') })
+    expect(await denied).toMatchObject({ code: 1, err: expect.stringContaining('The user refused') })
     await page.getByRole('button', { name: /Change to allow/ }).click()
     expect(await computer(use)).toMatchObject({ code: 0 })
     await expect(page.getByText(/^Controlling /)).toBeVisible()
@@ -169,7 +169,7 @@ test('허용한 앱만 읽고 조작하고, 폰에서 멈추고 허용한다', a
     await phone.getByRole('button', { name: 'Stop', exact: true }).last().click()
     await expect(page.getByText(/^Controlling /)).toHaveCount(0)
     const stopped = await computer(['read', '--app', APP])
-    expect(stopped).toMatchObject({ code: 1, out: '', err: expect.stringContaining('멈췄다') })
+    expect(stopped).toMatchObject({ code: 1, out: '', err: expect.stringContaining('The user stopped this') })
     const again = computer(use)
     const onPhone = phone.getByRole('group', { name: /Wants to control/ })
     await expect(onPhone).toBeVisible({ timeout: 30_000 })
@@ -190,7 +190,7 @@ test('허용한 앱만 읽고 조작하고, 폰에서 멈추고 허용한다', a
 
     // 기기 설정을 끄면 바로 끝난다.
     await settings(false)
-    expect((await computer(['read', '--app', APP])).err).toContain('앱 조작이 꺼져 있다')
+    expect((await computer(['read', '--app', APP])).err).toContain('App control is off')
   } finally {
     // 이 시험이 연 앱만 끈다.
     if (mine) await sh(windows ? `Stop-Process -Id ${mine}` : `kill ${mine}`).catch(() => undefined)

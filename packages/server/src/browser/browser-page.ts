@@ -6,21 +6,21 @@ import type { BrowserOwner, PagePatch } from './browser-host.js'
 export type Space = {
   id: string
   owner: BrowserOwner
-  /** 지금 조작하는 쪽. 내 공간은 늘 나다. */
+  /** Who is in control now. For my space it is always me. */
   control: BrowserOwner
   name: string
   seq: number
   pages: Map<string, BrowserPage>
 }
 
-/** 웹 주소이거나 페이지에 든 작은 그림만 아이콘으로 쓴다. */
+/** Uses only a web address or a small image embedded in the page as the icon. */
 const isIcon = (url: string) =>
   /^https?:/.test(url) ? url.length < 4096 : url.startsWith('data:image/') && url.length < 32_768
 export const MAX_PAGES: Record<BrowserOwner, number> = { user: 20, agent: 5 }
-/** 페이지가 떠 있는 에이전트 공간의 최대 수. 하나에 80~90MB쯤 든다(0단계 측정). */
+/** Maximum number of agent spaces with pages loaded. Each takes about 80 to 90 MB (measured in stage 0). */
 const MAX_AGENT_SPACES = 4
 
-/** 에이전트 페이지는 빈 채로 띄운 뒤 CDP로 옮긴다. */
+/** Agent pages open blank and are then navigated over CDP. */
 export const opening = (space: Space, { id, url, profile, doc, via }: BrowserPage) => ({
   pageId: id,
   spaceId: space.id,
@@ -32,14 +32,14 @@ export const opening = (space: Space, { id, url, profile, doc, via }: BrowserPag
 })
 
 export type SavedTab = { url: string; profile?: string; via?: string; doc?: BrowserDocOpen }
-/** 미리보기 주소의 이름은 앱을 끄면 쓸 수 없다. 파일만 적어 두고 다시 열 때 새로 만든다. */
+/** The name in a preview address stops working when the app quits. Records only the file and makes a new one when reopened. */
 export const savedOf = ({ url, profile, doc, via }: BrowserPage): SavedTab =>
   doc
     ? { url: '', doc: { hostId: doc.hostId, worktreeId: doc.worktreeId, path: doc.path } }
     : { url, ...(profile ? { profile } : {}), ...(via ? { via } : {}) }
-/** 사이트마다 기억하는 값의 이름. 미리보기는 모두 같은 곳으로 본다. */
+/** Name of the values remembered per site. All previews count as the same place. */
 export const siteOf = (url: string) => (readDocUrl(url) ? 'preview' : (URL.parse(url)?.host ?? ''))
-/** 기본 프로필의 탭은 주소만 적어 둔다. */
+/** For tabs of the default profile, records only the address. */
 export function savedTab(raw: unknown): SavedTab {
   const v = (typeof raw === 'object' && raw ? raw : { url: raw }) as {
     url?: unknown
@@ -56,10 +56,10 @@ export function savedTab(raw: unknown): SavedTab {
   }
 }
 
-/** 값이 오면 적고, null이나 false가 오면 지우는 칸. */
+/** Fields that are written when a value arrives and cleared when null or false arrives. */
 const TOGGLED = ['view', 'prompt', 'passkey', 'devtools', 'audible', 'muted'] as const
 
-/** 띄우는 쪽이 알린 변화를 적은 페이지. */
+/** A page with the changes reported by the side showing it. */
 export function patched(page: BrowserPage, all: PagePatch): BrowserPage {
   const { error, trustable, view, prompt, passkey, devtools, audible, muted, icon, ...patch } = all
   const next: BrowserPage = { ...page, ...patch }
@@ -78,7 +78,7 @@ export function patched(page: BrowserPage, all: PagePatch): BrowserPage {
     if (v) Object.assign(next, { [k]: v })
     else if (v === null || v === false) delete next[k]
   }
-  // 다른 사이트로 옮기면 앞 사이트의 아이콘을 보이지 않는다.
+  // After moving to another site, do not show the previous site's icon.
   if (patch.url && URL.parse(patch.url)?.host !== URL.parse(page.url)?.host) delete next.icon
   if (icon && isIcon(icon)) next.icon = icon
   return next
@@ -87,11 +87,11 @@ export function patched(page: BrowserPage, all: PagePatch): BrowserPage {
 function retitleDoc(next: BrowserPage, doc: NonNullable<BrowserPage['doc']>, url: string | undefined): void {
   const path = (url && readDocUrl(url)?.path) || doc.path
   next.doc = { ...doc, path }
-  // 제목이 없는 그림이나 PDF는 주소가 제목으로 온다.
+  // For images and PDFs without a title, the address arrives as the title.
   if (!next.title || next.title.startsWith(`${DOC_SCHEME}:`)) next.title = path.split('/').at(-1)!
 }
 
-/** 쉬던 공간을 깨워도 되는지 본다. 넘으면 오류다. */
+/** Checks whether an idle space may be woken. An error beyond the limit. */
 export function checkAwake(space: Space, all: Iterable<Space>): void {
   const awake = (s: Space) => [...s.pages.values()].some((p) => !p.sleeping)
   if (space.owner === 'user' || awake(space)) return
@@ -99,17 +99,17 @@ export function checkAwake(space: Space, all: Iterable<Space>): void {
   if (busy >= MAX_AGENT_SPACES)
     throw new BrowserError(
       'limit_reached',
-      `에이전트 공간은 ${MAX_AGENT_SPACES}개까지 쓸 수 있다. 다른 공간이 끝난 뒤 연다.`,
+      `Up to ${MAX_AGENT_SPACES} agent spaces can be used. Open one after another space ends.`,
     )
 }
 
-/** 다시 열 때 쓸 탭의 주소. */
+/** The tab address to use when reopening. */
 export const savedTabs = (space: Space) =>
   [...space.pages.values()]
     .filter((p) => p.doc || /^https?:/.test(p.url))
     .map((p) => (p.doc || p.profile || p.via ? savedOf(p) : p.url))
 
-/** 쿠키를 두는 곳을 바꿔 새로 만든 페이지. 앞뒤 기록과 오류는 두고 간다. */
+/** A page created anew because its cookie store changed. Leaves behind the back and forward history and errors. */
 export function moved(page: BrowserPage, at: { profile?: string; via?: string }, url: string): BrowserPage {
   const { id, title, view, muted, remote } = page
   return {

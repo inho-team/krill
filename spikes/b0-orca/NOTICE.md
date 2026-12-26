@@ -1,6 +1,6 @@
-# 출처 고지
+# Attribution notice
 
-B0 탐침은 orca(https://github.com/stablyai/orca)의 클라이언트 코드를 고정 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 클론(`docs/references/orca`)에서 직접 import해 esbuild로 묶는다(`src/orca.ts`, `scripts/bundle-report.mjs`). 코드는 복사하지 않았다. orca의 라이선스는 아래와 같다.
+The B0 probe imports orca's (https://github.com/stablyai/orca) client code directly from a clone (`docs/references/orca`) at the pinned commit `2bff2a6317e7cfbd7edc011fe96d4649975b696e` and bundles it with esbuild (`src/orca.ts`, `scripts/bundle-report.mjs`). No code was copied. orca's license is as follows.
 
 ```
 MIT License

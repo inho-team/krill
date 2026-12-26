@@ -1,149 +1,149 @@
-# krill 장기 로드맵: orca 창으로 돌아가지 않고 일을 끝내기
+# krill long-term roadmap: finishing work without going back to the orca window
 
-- 날짜: 2026-12-23
-- 상태: 초안(사용자 승인 전)
-- 기준: krill `main` `eb44b7d`(0.4.1), 설치된 orca 1.4.318, 참고 소스 `stablyai/orca@2bff2a6317e7`
-- 상위 설계: [krill 설계](2026-12-18-krill-design.md)
-- 상세 설계: [일 끝내기 설계(M1–M5)](2026-12-23-krill-finish-work-design.md)
-- 구현 계획: [M1](../plans/2026-12-23-krill-m1-agent-answers.md), [M2](../plans/2026-12-23-krill-m2-worktrees.md)
+- Date: 2026-12-23
+- Status: draft (not yet approved by the user)
+- Based on: krill `main` `eb44b7d` (0.4.1), installed orca 1.4.318, reference source `stablyai/orca@2bff2a6317e7`
+- Parent design: [krill design](2026-12-18-krill-design.md)
+- Detailed design: [design for finishing work (M1–M5)](2026-12-23-krill-finish-work-design.md)
+- Implementation plans: [M1](../plans/2026-12-23-krill-m1-agent-answers.md), [M2](../plans/2026-12-23-krill-m2-worktrees.md)
 
-## 1. 목표
+## 1. Goal
 
-일을 맡기고, 결과를 검토하고, 고쳐서 PR로 끝내는 과정을 krill 안에서 마친다. 맥 창, 폰, 태블릿 모두에서 된다.
+Do everything inside krill: hand over work, review the result, fix it and finish it as a PR. It works in the Mac window, on the phone and on the tablet.
 
-orca의 모든 기능을 따라 만드는 것은 목표가 아니다. 터미널, 에이전트, 워크트리의 실행은 계속 orca가 맡는다. krill은 orca가 이미 제공하는 메서드를 불러 화면을 채운다.
+Copying every orca feature is not the goal. orca keeps running terminals, agents and worktrees. krill fills in its screens by calling methods orca already provides.
 
-**끝난 상태는 다음 시나리오로 판단한다.** orca 창을 한 번도 열지 않고 아래를 마친다.
+**Whether it is finished is judged by the following scenario.** Complete all of it without opening the orca window once.
 
-1. 새 워크트리를 만들어 에이전트에게 일을 맡긴다.
-2. 에이전트의 질문과 승인 요청에 답한다.
-3. 바뀐 코드를 보고 줄에 메모를 달아 다시 고치게 한다.
-4. 작은 오타는 직접 고친다.
-5. 커밋하고 PR을 만들고 CI 결과를 확인한다.
-6. 병합한 뒤 워크트리를 지운다.
+1. Create a new worktree and hand work to an agent.
+2. Answer the agent's questions and approval requests.
+3. Look at the changed code, add notes to lines and have it fixed again.
+4. Fix small typos yourself.
+5. Commit, create a PR and check the CI results.
+6. Merge, then delete the worktree.
 
-## 2. 지금의 차이
+## 2. Current differences
 
-| 단계 | 지금 `main` | 막히는 곳 | 묶음 |
+| Step | `main` now | Where it gets stuck | Bundle |
 | --- | --- | --- | --- |
-| 워크트리 만들기 | `krill task`로 일을 맡길 때만 된다 | 화면에 만들기가 없다 | M2 |
-| 첨부, 권한, 음성 | 단추가 꺼져 있다 | `feat/engine-icons`에서 만드는 중이다(미커밋) | M0 |
-| 질문에 답하기 | 질문이 글로만 보인다 | 답할 수 없다 | M1 |
-| 일하는 중에 다음 말 보내기 | 바로 보낸다 | 대기열에 세우거나 뺄 수 없다 | M1 |
-| 바뀐 코드 검토 | 파일별 작업 중 변경만 본다 | 브랜치 전체 비교와 줄 메모가 없다 | M3 |
-| 직접 고치기 | 파일이 읽기 전용이다 | 편집, 새 파일, 내용 검색이 없다 | M4 |
-| 변경 버리기 | 없다 | orca에서 해야 한다 | M3 |
-| PR과 CI | 단추가 꺼져 있다 | PR 만들기와 CI 확인이 없다 | M3 |
-| 충돌 | "orca에서 해결하세요"라고 안내한다 | 해결, 이어 하기, 그만두기가 없다 | M4 |
-| 워크트리 지우기 | 없다 | orca에서 해야 한다 | M2 |
-| 빠른 이동 | 없다 | ⌘K 검색이 없다 | M5 |
+| Creating worktrees | Only when handing out work with `krill task` | No way to create one on screen | M2 |
+| Attachments, permissions, voice | The buttons are off | Being built in `feat/engine-icons` (uncommitted) | M0 |
+| Answering questions | Questions show only as text | They cannot be answered | M1 |
+| Sending the next message while it works | Sent right away | It cannot be queued or removed | M1 |
+| Reviewing changed code | Only working changes per file | No comparison of the whole branch and no line notes | M3 |
+| Fixing by hand | Files are read-only | No editing, new files or content search | M4 |
+| Discarding changes | None | It has to be done in orca | M3 |
+| PRs and CI | The buttons are off | No creating PRs or checking CI | M3 |
+| Conflicts | Says "Resolve this in orca" | No resolving, continuing or aborting | M4 |
+| Deleting worktrees | None | It has to be done in orca | M2 |
+| Quick navigation | None | No ⌘K search | M5 |
 
-## 3. 묶음
+## 3. Bundles
 
 ```text
-M0 기반 맞추기 ─┬─► M1 에이전트에게 답하기 ─┐
-                ├─► M2 워크트리             ├─► M3 검토와 PR ─► M4 고치기와 충돌 ─► M5 빠른 이동
+M0 groundwork ──┬─► M1 answering agents ─────┐
+                ├─► M2 worktrees             ├─► M3 review and PRs ─► M4 editing and conflicts ─► M5 quick navigation
                 └─────────────────────────┘                                      │
-                                                          M6 원격 R3·팀원 메인 세션 ◄┘
+                                                          M6 remote R3, member main sessions ◄┘
 ```
 
-M1과 M2는 서로 기다리지 않는다. 다만 문구 파일(`ko.ts`, `en.ts`)을 함께 고치므로 하나를 병합한 뒤 다른 하나를 맞춘다. M3부터는 앞 묶음을 써 본 뒤 순서를 다시 확인한다.
+M1 and M2 do not wait for each other. But both edit the copy files (`ko.ts`, `en.ts`), so merge one and then bring the other in line. From M3 on, the order is checked again after using the earlier bundles.
 
-| 묶음 | 내용 | 끝나는 조건(설치본에서) |
+| Bundle | Content | Done when (in the installed app) |
 | --- | --- | --- |
-| **M0** | 진행 중인 입력창·레일 작업 병합, orca 1.4.318 적합성, 승인 카드 실기 확인 | 1.4.318이 검증한 버전에 들어가고, 실제 승인 카드를 krill에서 허용하고 거절한다 |
-| **M1** | 질문 답하기, 대기열 | 맥 창과 폰에서 에이전트의 질문에 답해 일이 이어진다 |
-| **M2** | 워크트리 만들기와 지우기 | 만들고, 일을 시키고, 지우는 과정을 krill에서 마친다. 커밋하지 않은 변경은 확인 없이 지워지지 않는다 |
-| **M3** | 브랜치 비교, 줄 메모, 변경 버리기, PR 만들기, CI | 시험 저장소에서 메모로 고친 변경을 PR로 올리고 실패한 CI를 에이전트에게 맡긴다 |
-| **M4** | 파일 편집, 파일 찾기, 내용 검색, 충돌 해결 | 에이전트가 동시에 고친 파일을 덮어쓰지 않고 저장한다. rebase 충돌을 풀고 이어 한다 |
-| **M5** | ⌘K 검색, 단축키 | 마우스 없이 다른 기기의 워크트리와 세션으로 이동한다 |
-| **M6** | 폰의 내 브라우저 탭과 워크플로우 편집([원격 동등화 R3](2026-12-20-krill-remote-parity-design.md)), 팀원별 메인 세션 | 각 설계에서 정한다 |
+| **M0** | Merge the composer and rail work in progress, orca 1.4.318 conformance, check approval cards for real | 1.4.318 is among the verified versions, and a real approval card is allowed and denied in krill |
+| **M1** | Answering questions, queue | In the Mac window and on the phone, answering an agent's question lets the work continue |
+| **M2** | Creating and deleting worktrees | Creating, giving work and deleting are all done in krill. Uncommitted changes are never deleted without confirmation |
+| **M3** | Branch comparison, line notes, discarding changes, creating PRs, CI | In a test repository, a change fixed through notes goes up as a PR, and a failed CI is handed to an agent |
+| **M4** | Editing files, finding files, searching content, resolving conflicts | Saves without overwriting a file an agent changed at the same time. Resolves a rebase conflict and continues |
+| **M5** | ⌘K search, shortcuts | Moves to worktrees and sessions on other devices without a mouse |
+| **M6** | My browser tabs and workflow editing on the phone ([remote parity R3](2026-12-20-krill-remote-parity-design.md)), a main session per member | Decided in each design |
 
-### M0 할 일
+### M0 to do
 
-- [ ] `feat/engine-icons`를 커밋으로 나누고 `origin/main`에 맞춘 뒤 `pnpm check`를 통과시켜 병합한다. 119개 파일을 고치고 26개 경로를 더한 미커밋 변경이며, `main`보다 5개 커밋 뒤에 있다. **이 변경을 다른 작업이 덮어쓰지 않게 한다.**
-- [ ] M1–M5는 병합된 화면을 기준으로 시작한다. 이 브랜치가 `App.tsx`, `store.ts`, `Composer.tsx`, `AgentItems.tsx`, `SpacesTree.tsx`, `GitPanel.tsx`, `ws.ts`를 모두 고치기 때문이다.
-- [ ] 연결한 기기마다 orca 버전을 확인하고 적합성 시험을 돌린다. 통과한 버전만 `packages/orca-client/src/version.ts`의 `VERIFIED_ORCA`에 넣는다.
-- [ ] 참고 소스를 설치된 버전에 맞춰 갱신한다. 지금 클론의 `package.json`은 1.4.214다. 갱신하면 아래 5절의 메서드 정의를 다시 비교한다.
-- [ ] 권한을 "묻기"로 둔 시험 세션에서 승인 카드의 허용과 거절을 실기로 확인한다. 지금까지는 자동 허용 설정 때문에 카드가 오지 않아 [확인하지 못했다](../../analysis/12-b1b-agent-tab.md).
-- [ ] 맥북 설치본을 0.4.1 이상으로 올린다. 지금 설치본은 0.4.0이다.
+- [ ] Split `feat/engine-icons` into commits, bring it in line with `origin/main`, pass `pnpm check` and merge. It is an uncommitted change that edits 119 files and adds 26 paths, and it is 5 commits behind `main`. **Do not let other work overwrite this change.**
+- [ ] M1–M5 start from the merged screens, because this branch edits `App.tsx`, `store.ts`, `Composer.tsx`, `AgentItems.tsx`, `SpacesTree.tsx`, `GitPanel.tsx` and `ws.ts`.
+- [ ] Check the orca version on each connected device and run the conformance tests. Put only versions that pass in `VERIFIED_ORCA` in `packages/orca-client/src/version.ts`.
+- [ ] Update the reference source to the installed version. The clone's `package.json` is now 1.4.214. After updating, compare the method definitions in section 5 below again.
+- [ ] In a test session with permissions set to "Ask", check allowing and denying an approval card for real. So far the auto-allow setting meant no card came, so it [could not be checked](../../analysis/12-b1b-agent-tab.md).
+- [ ] Update the installed app on the local Mac to 0.4.1 or later. It is 0.4.0 now.
 
-## 4. 모든 묶음에 적용하는 규칙
+## 4. Rules for every bundle
 
-1. **폰과 태블릿을 함께 만든다.** 맥에만 넣고 미루지 않는다. 뺄 것은 사용자에게 묻는다.
-2. **orca 형식은 `packages/orca-client`에만 둔다.** 화면은 krill 형식만 안다.
-3. **모르는 응답은 메서드 이름을 담은 오류로 올린다.**
-4. **기능 유무는 capability로 판단한다.** 기기가 지원하지 않으면 단추를 끄고 이유를 보인다. 버전 번호로 짐작하지 않는다.
-5. **지우거나 덮어쓰는 동작은 대상을 먼저 보여 준다.** 서버가 다시 확인하고, 자동으로 `force`를 붙이지 않는다.
-6. **결과를 모르면 모른다고 알린다.** 보낸 뒤 연결이 끊긴 쓰기 요청을 자동으로 다시 보내지 않는다.
-7. **묶음마다 설치해 쓴다.** 사용자 피드백을 받은 뒤 다음 묶음의 계획을 확정한다.
-8. **실사용 세션을 시험에 쓰지 않는다.** 시험은 `krill-conformance` 저장소와 시험용 워크트리에서만 한다.
+1. **Build phone and tablet together.** Do not add something only to the Mac and postpone the rest. Ask the user before leaving something out.
+2. **Keep orca formats only in `packages/orca-client`.** Screens know only the krill format.
+3. **Raise unknown responses as errors that name the method.**
+4. **Judge features by capability.** If a device does not support one, turn the button off and show why. Do not guess from version numbers.
+5. **For actions that delete or overwrite, show the target first.** The server checks again, and `force` is never added automatically.
+6. **If the result is unknown, say so.** Do not automatically resend a write request whose connection dropped after sending.
+7. **Install and use every bundle.** Fix the next bundle's plan after user feedback.
+8. **Do not use sessions in real use for tests.** Tests run only in the `krill-conformance` repository and test worktrees.
 
-묶음은 아래를 모두 채워야 끝난다.
+A bundle is finished only when all of the following are met.
 
-- [ ] `pnpm check` 통과, 병합 뒤 `main`의 CI 통과(Windows 포함)
-- [ ] 새 메서드의 적합성 시험을 macOS와 Windows 기기에서 통과
-- [ ] 390, 820, 1440 폭의 화면 시험 통과
-- [ ] iOS 시뮬레이터와 Android 에뮬레이터에서 새 동작 확인
-- [ ] 설치본에서 끝나는 조건 확인, 결과와 한계를 `docs/analysis/`에 기록
+- [ ] `pnpm check` passes, and CI on `main` passes after merging (including Windows)
+- [ ] Conformance tests for new methods pass on macOS and Windows devices
+- [ ] Screen tests at widths 390, 820 and 1440 pass
+- [ ] New behavior checked on an iOS simulator and an Android emulator
+- [ ] The done condition checked in the installed app, with results and limits recorded in `docs/analysis/`
 
-## 5. orca 메서드 확인 상태
+## 5. Status of checking orca methods
 
-아래 메서드의 이름이 설치된 1.4.318 앱 파일에 모두 있는 것을 확인했다. 매개변수와 응답 형식은 참고 소스에서 읽었고, **실제 호출은 아직 하지 않았다.** 각 묶음의 첫 작업에서 적합성 시험으로 확인한다.
+The names of all methods below were found in the files of the installed 1.4.318 app. Parameters and response formats were read from the reference source, and **no real calls have been made yet.** The first task of each bundle confirms them with conformance tests.
 
-| 묶음 | 메서드 |
+| Bundle | Methods |
 | --- | --- |
-| M1 | `agentSession.respondToQuestion`, `agentSession.send`의 `delivery`, `agentSession.queuedMessageUpdate`, `agentSession.queuedMessageDelete` |
-| M2 | `worktree.create`(사용 중), `worktree.rm`, `repo.baseRefDefault`, `repo.searchRefs`, `git.status`(사용 중) |
+| M1 | `agentSession.respondToQuestion`, `delivery` in `agentSession.send`, `agentSession.queuedMessageUpdate`, `agentSession.queuedMessageDelete` |
+| M2 | `worktree.create` (in use), `worktree.rm`, `repo.baseRefDefault`, `repo.searchRefs`, `git.status` (in use) |
 | M3 | `git.branchCompare`, `git.branchDiff`, `git.bulkDiscard`, `hostedReview.getCreationEligibility`, `hostedReview.create`, `hostedReview.forBranch`, `github.prChecks`, `github.prCheckDetails`, `github.rerunPRChecks` |
 | M4 | `files.writeIfUnchanged`, `files.createFile`, `files.rename`, `files.delete`, `files.searchPaths`, `files.search`, `git.resolveConflict`, `git.abortMerge`, `git.continueRebase`, `git.sequencerContinue` |
 
-표에 없는 `agentSession.queuedMessageSend`, `agentSession.queuedMessagesResume`(M1), `git.atRiskLocalFiles`(M2), `git.completeMerge`, `git.abortRebase`, `git.sequencerAbort`(M4)도 이름은 있다.
+The names of `agentSession.queuedMessageSend`, `agentSession.queuedMessagesResume` (M1), `git.atRiskLocalFiles` (M2), `git.completeMerge`, `git.abortRebase` and `git.sequencerAbort` (M4), which are not in the table, also exist.
 
-## 6. 하지 않을 것과 나중에 정할 것
+## 6. What we will not do, and what we decide later
 
-**하지 않는다.** 플러그인 체계, 펫, 기능 투어, 앱 안 광고, 언어 서버와 디버거, orca 계정과 관리형 서버, Linux 앱.
+**Not doing.** A plugin system, pets, a feature tour, in-app ads, language servers and debuggers, orca accounts and managed servers, a Linux app.
 
-**필요가 생기면 정한다.** 아래는 지금 근거가 부족해 묶음에 넣지 않았다. 실사용에서 같은 이유로 orca를 다시 여는 일이 반복되면 묶음으로 올린다.
+**Decide when needed.** The evidence for these is too thin now, so they are not in a bundle. If real use keeps reopening orca for the same reason, they are raised to a bundle.
 
-| 후보 | 올리는 기준 |
+| Candidate | When to raise it |
 | --- | --- |
-| PR 댓글에 답하기, PR 병합 | GitHub 화면을 여는 일이 M3 뒤에도 잦다 |
-| AI 커밋 메시지, 쌓은 PR | M3를 쓰며 직접 요청한다 |
-| 대화 되감기, 대기열 순서 바꾸기 | M1을 쓰며 직접 요청한다 |
-| MCP와 스킬 관리 | 여러 기기의 설정을 krill에서 맞춰야 한다 |
-| Linear, Jira, GitHub 이슈 | krill 티켓과 이어야 할 외부 일감이 생긴다 |
-| SSH 기기 | orca 앱을 켤 수 없는 기기를 써야 한다 |
+| Replying to PR comments, merging PRs | GitHub is still opened often after M3 |
+| AI commit messages, stacked PRs | The user asks for it while using M3 |
+| Rewinding conversations, reordering the queue | The user asks for it while using M1 |
+| Managing MCP and skills | Settings of several devices need to be aligned from krill |
+| Linear, Jira, GitHub issues | External work items need to be linked to krill tickets |
+| SSH devices | A device that cannot run the orca app has to be used |
 
-## 7. 위험
+## 7. Risks
 
-| 위험 | 대응 |
+| Risk | Response |
 | --- | --- |
-| orca 업데이트로 메서드가 바뀐다 | 묶음마다 적합성 시험을 더한다. 검증하지 않은 버전은 지금처럼 화면에 알린다 |
-| 진행 중인 큰 변경과 충돌한다 | M0 병합 전에는 화면 코드를 고치지 않는다 |
-| 원격에서 파일과 워크트리를 잃는다 | 저장은 조건부 쓰기만 쓴다. 삭제는 서버가 대상을 다시 확인한다 |
-| 편집기 때문에 메모리가 는다 | 편집기는 파일을 열 때만 불러온다. M4 전후의 앱 전체 메모리를 같은 방법으로 잰다 |
-| 등록한 폰을 잃어버린다 | 지금도 폰에서 터미널을 쓸 수 있으므로 새 기능이 권한을 크게 넓히지는 않는다. 그래도 워크트리 강제 삭제는 추가 잠금 뒤에 둔다 |
+| An orca update changes methods | Add conformance tests in every bundle. Unverified versions are shown on screen, as now |
+| Conflicts with the large change in progress | Do not edit screen code before the M0 merge |
+| Files or worktrees are lost remotely | Saving uses only conditional writes. For deletion, the server checks the target again |
+| The editor increases memory | The editor loads only when a file is opened. Measure the whole app's memory the same way before and after M4 |
+| A registered phone is lost | Terminals can already be used from the phone, so new features do not widen its rights much. Even so, force-deleting worktrees sits behind the extra lock |
 
-## 8. 사용자가 정할 것
+## 8. For the user to decide
 
-권고대로 진행해도 되는지만 확인하면 된다. M1은 이 결정들과 무관하게 시작할 수 있다.
+Only confirm whether to go ahead as recommended. M1 can start regardless of these decisions.
 
-| 질문 | 권고 | 필요한 때 |
+| Question | Recommendation | Needed by |
 | --- | --- | --- |
-| 묶음 순서 | 위 순서대로 | M1 시작 전 |
-| 폰에서 워크트리 강제 삭제 | 허용하되 PIN이나 Face ID를 요구한다 | M2 시작 전 |
-| PR 지원 범위 | GitHub만. 다른 서비스는 단추를 끄고 이유를 보인다 | M3 시작 전 |
-| 편집기 | CodeMirror 6. 폰에서도 같은 편집기를 써야 하는데 Monaco는 모바일 브라우저를 지원하지 않는다 | M4 시작 전 |
+| Bundle order | As above | Before M1 starts |
+| Force-deleting worktrees from the phone | Allow, but require a PIN or Face ID | Before M2 starts |
+| Scope of PR support | GitHub only. For other services, turn the button off and show why | Before M3 starts |
+| Editor | CodeMirror 6. The phone must use the same editor, and Monaco does not support mobile browsers | Before M4 starts |
 
-## 9. 진행 기록
+## 9. Progress
 
-| 묶음 | 상태 | PR | 결과 문서 |
+| Bundle | Status | PR | Results document |
 | --- | --- | --- | --- |
-| M0 | 병합. 승인 카드 확인 | #103 | [43](../../analysis/43-m1-agent-answers.md) |
-| M1 | 구현. 설치본·iOS·Windows 확인 남음 | #104, #105 | [43](../../analysis/43-m1-agent-answers.md) |
-| M2 | 구현. 설치본·iOS 확인 남음 | #107, #108 | [44](../../analysis/44-m2-worktrees.md) |
-| M3 | 구현. 설치본 확인 남음 | #109, #110, #111, #112 | [45](../../analysis/45-m3-review-pr.md) |
-| M4 | 구현. 설치본 확인 남음 | #119, #120, #122 | [46](../../analysis/46-m4-edit-conflicts.md) |
-| M5 | 설계 작성 | | |
-| M6 | 워크플로 편집 병합, 메인 세션 구현, 내 브라우저 탭 남음 | #177 | |
+| M0 | Merged. Approval card checked | #103 | [43](../../analysis/43-m1-agent-answers.md) |
+| M1 | Implemented. Installed app, iOS and Windows checks remain | #104, #105 | [43](../../analysis/43-m1-agent-answers.md) |
+| M2 | Implemented. Installed app and iOS checks remain | #107, #108 | [44](../../analysis/44-m2-worktrees.md) |
+| M3 | Implemented. Installed app check remains | #109, #110, #111, #112 | [45](../../analysis/45-m3-review-pr.md) |
+| M4 | Implemented. Installed app check remains | #119, #120, #122 | [46](../../analysis/46-m4-edit-conflicts.md) |
+| M5 | Design written | | |
+| M6 | Workflow editing merged, main sessions implemented, my browser tabs remain | #177 | |

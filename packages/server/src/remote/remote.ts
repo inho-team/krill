@@ -9,8 +9,8 @@ export { ClaimRefused }
 const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 
 /**
- * 폰 등록(설계 6.2). 데스크톱이 일회용 코드를 띄우고, 폰이 그 코드로 기기 토큰을 받는다.
- * 토큰은 SHA-256만 저장한다. 해제하면 'revoked'를 내서 열린 연결을 끊게 한다.
+ * Phone registration (design 6.2). The desktop shows a one-time code, and the phone gets a device token with it.
+ * Only the token's SHA-256 is stored. Revoking emits 'revoked' so open connections are cut.
  */
 export class RemoteAccess extends EventEmitter {
   private readonly codes = new OneTimeCodes<true>()
@@ -24,7 +24,8 @@ export class RemoteAccess extends EventEmitter {
   }
 
   claim(code: string, name: string): { token: string; device: DeviceSummary } {
-    if (!this.codes.take(code)) throw new ClaimRefused('코드가 맞지 않거나 만료됐다. 데스크톱에서 새 코드를 띄우세요.')
+    if (!this.codes.take(code))
+      throw new ClaimRefused('The code is wrong or has expired. Show a new code on the desktop.')
     const token = randomBytes(32).toString('base64url')
     const device: DeviceSummary = { id: randomUUID(), name, createdAt: Date.now() }
     this.store.saveDevice({ ...device, tokenHash: hash(token) })

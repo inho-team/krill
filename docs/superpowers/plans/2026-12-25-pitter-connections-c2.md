@@ -1,103 +1,103 @@
-# Pitter 연결 C2(SFTP·FTP·FTPS 파일) 구현 계획
+# Pitter connections C2 (SFTP, FTP and FTPS files) implementation plan
 
-- 상태: **SFTP(작업 1–6)는 2026-12-25에 승인받아 구현했다.** [확인 결과](../../analysis/54-connections-sftp.md). FTP·FTPS(작업 7)는 SFTP를 써 본 뒤 확정한다
-- 설계: [연결 설계](../specs/2026-12-25-pitter-connections-design.md) 5.3절
-- 앞 묶음: [C1 계획](2026-12-25-pitter-connections-c1.md), [C1 결과](../../analysis/53-connections-ssh.md)
+- Status: **SFTP (tasks 1–6) was approved and implemented on 2026-12-25.** [Check results](../../analysis/54-connections-sftp.md). FTP and FTPS (task 7) are settled after using SFTP
+- Design: [connections design](../specs/2026-12-25-pitter-connections-design.md) section 5.3
+- Previous bundle: [C1 plan](2026-12-25-pitter-connections-c1.md), [C1 results](../../analysis/53-connections-ssh.md)
 
-**목표:** 저장한 서버의 폴더를 올리고 내려받고, 원격 설정 파일을 열어 고쳐 저장한다. 맥 창과 폰에서 된다.
+**Goal:** Upload and download folders of saved servers, and open, edit and save remote configuration files. It works in the Mac window and on the phone.
 
-## 1. 시험으로 확인한 것(2026-12-25)
+## 1. Confirmed by testing (2026-12-25)
 
-버리는 시험이다. SFTP는 `ssh2` 2.0.0을 macOS의 `/usr/libexec/sftp-server`에, FTP·FTPS는 `basic-ftp` 6.2.8(MIT, 의존성 없음)을 `ftp-srv` 4.6.3에 붙였다. 모두 같은 맥 안에서 임시 폴더로 돌렸다.
+These were throwaway tests. For SFTP, `ssh2` 2.0.0 was attached to macOS's `/usr/libexec/sftp-server`, and for FTP and FTPS, `basic-ftp` 6.2.8 (MIT, no dependencies) to `ftp-srv` 4.6.3. All ran inside the same Mac with temporary folders.
 
-| 항목 | SFTP | FTP·FTPS | 계획에 주는 뜻 |
+| Item | SFTP | FTP and FTPS | Meaning for the plan |
 | --- | --- | --- | --- |
-| 한글 이름 | 됨 | 됨(서버가 `UTF8`을 알릴 때) | UTF-8이 아닌 옛 FTP 서버는 확인하지 못했다 |
-| 이어받기, 이어 올리기 | 됨(내용이 같음) | 됨(내용이 같음) | 둘 다 넣는다 |
-| 멈춘 직후의 원격 크기 | 0.3초 뒤에 읽어 이어 올렸고 맞았다 | **계속 늘어남.** 끊은 직후 208,928,768, 1.5초 뒤 209,715,200바이트 | 크기가 두 번 연속 같을 때까지 기다린 뒤 잇고, 끝나면 크기를 견준다 |
-| 있는 이름으로 바꾸기 | 기본 명령은 거절, `posix-rename@openssh.com`은 덮어씀 | **묻지 않고 덮어씀** | 바꾸기 전에 있는지 우리가 확인한다 |
-| 한 연결에서 두 명령 | 채널을 여럿 연다 | 거절하고 **연결까지 닫힘** | FTP는 목록용과 전송용 연결을 나누고, 연결마다 한 줄로 세운다 |
-| 전송 멈추기 | 스트림만 멈춤 | 연결을 닫아야 함 | FTP는 멈출 때마다 전송용 연결을 새로 연다 |
-| 수정 시각 | 초 단위 | 목록에는 없음(분 단위 글). `MDTM`으로 얻음 | 저장 전 비교는 `MDTM`과 크기로 한다. `MDTM`이 없는 서버에서는 저장 전에 내용을 다시 읽어 비교한다 |
-| 자체 서명 인증서 | 해당 없음 | 기본으로 거절 | 호스트 키처럼 지문을 보여 주고 받는다. 검사를 끄는 설정은 두지 않는다 |
-| 비지 않은 폴더 지우기 | 거절 | 재지 않음 | 안쪽부터 지우고, 먼저 개수를 센다 |
-| 1GB 올리기, 내려받기 | 스트림 3.1초, 3.3초. 메모리는 약 100MB 늘었다가 180MB 안에 머묾 | 재지 않음(200MB만 옮김) | 스트림으로 옮긴다. 파일을 통째로 메모리에 두지 않는다 |
-| 2만 개 폴더 목록 | 0.1초 | 재지 않음 | 화면이 보이는 줄만 그린다 |
+| Korean names | Works | Works (when the server announces `UTF8`) | Old FTP servers that are not UTF-8 could not be checked |
+| Resuming downloads and uploads | Works (same content) | Works (same content) | Include both |
+| Remote size right after stopping | Read 0.3 seconds later, resumed the upload, and it was right | **Keeps growing.** 208,928,768 right after cutting, 209,715,200 bytes 1.5 seconds later | Resume after waiting until the size is the same twice in a row, and compare sizes at the end |
+| Renaming to an existing name | The basic command refuses, `posix-rename@openssh.com` overwrites | **Overwrites without asking** | We check whether it exists before renaming |
+| Two commands on one connection | Open several channels | Refused, and **even the connection closes** | FTP splits the listing and transfer connections and lines commands up per connection |
+| Stopping a transfer | Only the stream stops | The connection must be closed | FTP opens a new transfer connection every time it stops |
+| Modification time | In seconds | Not in the list (text in minutes). Obtained with `MDTM` | The comparison before saving uses `MDTM` and size. On servers without `MDTM`, the content is read again and compared before saving |
+| Self-signed certificate | Not applicable | Refused by default | Shows the fingerprint and accepts it like a host key. There is no setting that turns the check off |
+| Deleting a folder that is not empty | Refused | Not measured | Delete from the inside, and count first |
+| Uploading and downloading 1GB | Streams 3.1 seconds, 3.3 seconds. Memory grew by about 100MB and stayed within 180MB | Not measured (only 200MB moved) | Move with streams. Never keep a whole file in memory |
+| Listing a folder of 20,000 | 0.1 seconds | Not measured | The screen draws only visible rows |
 
-실제 망의 속도, Windows, 실제 FTP 서버(vsftpd, IIS)는 확인하지 못했다.
+Speed over a real network, Windows and real FTP servers (vsftpd, IIS) could not be checked.
 
-## 2. 정한 방식
+## 2. How it was decided to work
 
-- **연결 하나를 함께 쓴다.** SFTP는 `SshLinks`가 쥔 연결에 채널을 더 연다. 터미널이 열려 있으면 비밀번호를 다시 묻지 않는다. 터미널과 같이 쓰는 수(`users`)를 세어, 파일 탭과 전송이 모두 끝나야 끊는다.
-- **형식을 숨긴다.** `packages/connections`에 `RemoteFiles`(목록, 정보, 읽기, 쓰기, 이름 바꾸기, 지우기, 새 폴더, 권한)를 두고 SFTP와 FTP가 같은 모양을 낸다. 못 하는 일은 `can`으로 알려 화면이 단추를 끈다.
-- **저장은 바꿔치기로 한다.**
-  1. 링크면 실제 파일의 자리를 먼저 찾는다. 그러지 않으면 링크가 보통 파일로 바뀐다.
-  2. 연 뒤로 내용이 같은지 해시로 본다. 다르면 저장하지 않고 두 내용을 보인다. SFTP의 수정 시각은 초 단위라, 같은 초에 같은 크기로 바뀐 것을 놓칠 수 있어 크기와 시각으로 보지 않는다.
-  3. 같은 폴더에 임시 파일을 쓰고 권한을 맞춘 뒤 `posix-rename`으로 바꾼다.
-  4. 이 기능이 없는 서버, 주인이 다른 파일, 폴더에 쓸 권한이 없는 경우는 제자리에 쓴다. 쓰다가 끊기면 파일이 잘릴 수 있으므로 저장 전에 알리고, 원래 내용은 화면에 남긴다.
-- **전송은 서버가 한다.** 화면을 닫아도 이어지고, Pitter를 끄면 멈춘다. 다시 켜면 `멈춤`으로 보이고 사람이 잇는다. 스스로 다시 시작하지 않는다.
-- **올리기는 임시 이름으로 한다.** 다 올라가고 크기가 맞으면 제 이름으로 바꾼다. 덜 올라간 파일을 다른 프로그램이 읽지 않게 한다.
-- **덮어쓰기는 미리 묻는다.** 폴더를 옮길 때는 시작 전에 겹치는 이름을 세어 한 번에 묻는다(모두 덮어쓰기, 건너뛰기, 이름 바꾸기, 하나씩). 파일과 폴더의 이름이 겹치면 덮어쓰지 않는다.
-- **지우기는 대상을 보인다.** 폴더면 안의 파일 수와 크기를 센 뒤 묻는다. 링크는 링크만 지우고 따라가지 않는다. 운영 연결에서는 폴더 이름을 적어야 지운다.
-- **폴더 옮기기에서 링크는 건너뛰고 몇 개인지 알린다.** 따라가면 끝없이 돌거나 폴더 밖의 파일을 옮길 수 있다.
+- **One connection is shared.** SFTP opens one more channel on the connection held by `SshLinks`. If a terminal is open, the password is not asked again. The number of users shared with terminals (`users`) is counted, and the connection is cut only when file tabs and transfers have all ended.
+- **Formats are hidden.** `packages/connections` has `RemoteFiles` (list, info, read, write, rename, delete, new folder, permissions), and SFTP and FTP give the same shape. What cannot be done is told through `can`, and the screen disables the button.
+- **Saving is done by swapping.**
+  1. If it is a link, find the place of the real file first. Otherwise the link would turn into an ordinary file.
+  2. See by hash whether the content is the same as when it was opened. If it differs, do not save and show both contents. SFTP modification times are in seconds, so a change to the same size within the same second could be missed; size and time are therefore not used.
+  3. Write a temporary file in the same folder, match the permissions and swap it with `posix-rename`.
+  4. On servers without this feature, for files with another owner and where there is no permission to write in the folder, write in place. If it is cut off while writing the file may be truncated, so tell the user before saving and keep the original content on screen.
+- **The server does the transfers.** They continue when the screen is closed and stop when Pitter quits. After starting again they show as `Paused` and a person resumes them. They do not restart by themselves.
+- **Uploads use a temporary name.** When everything is uploaded and the size is right, it changes to its own name. This keeps other programs from reading a partly uploaded file.
+- **Overwriting is asked in advance.** When moving a folder, overlapping names are counted before starting and asked about at once (overwrite all, skip, rename, one by one). If a file and a folder have the same name, it does not overwrite.
+- **Deleting shows the target.** For a folder, the number and size of the files inside are counted before asking. For a link, only the link is deleted and not followed. On a production connection the folder name must be typed to delete.
+- **When moving folders, links are skipped and their number is told.** Following them could loop forever or move files outside the folder.
 
-## 3. 폰의 잠금
+## 3. The lock on the phone
 
-왼쪽 칸은 컴퓨터의 폴더라, 폰에서 열면 등록만 한 폰이 맥의 파일 전부를 읽게 된다. 지금 폰이 보는 것은 워크트리 안의 파일뿐이다.
+The left pane shows the computer's folders, so opening it on the phone would let a merely registered phone read every file on the Mac. What the phone sees now is only files inside worktrees.
 
-- 폰에서 컴퓨터의 폴더를 고르려면 관리 잠금을 푼다.
-- 운영 연결의 파일 탭과 전송도 C1의 터미널과 같이 잠금을 푼 기기에만 보인다.
-- 폰의 파일을 바로 올리고 폰으로 바로 내려받는 길은 잠금 없이 된다(운영 연결은 제외). 지금 쓰는 `HeldFiles`는 메모리에 두고 한 파일 50MB까지라 쓰지 않고, 받는 대로 서버로 흘려보낸다.
+- Choosing a folder of the computer on the phone requires releasing the admin lock.
+- File tabs and transfers of production connections also show only on devices that released the lock, as with C1 terminals.
+- Uploading a file of the phone directly and downloading directly to the phone work without the lock (except production connections). The current `HeldFiles` keeps files in memory with a limit of 50MB per file, so it is not used, and data streams to the server as it is received.
 
-## 4. 작업
+## 4. Tasks
 
-### 작업 1: 형식
-- [x] `packages/protocol`: 원격 항목, 전송, 겹침 질문, 실패 이유의 형식을 둔다. 연결 종류 `ftp`(암호화: 없음, 명시적 TLS, 암묵적 TLS)는 작업 7에서 더한다.
+### Task 1: Formats
+- [x] `packages/protocol`: formats for remote entries, transfers, overlap questions and failure reasons. The connection kind `ftp` (encryption: none, explicit TLS, implicit TLS) is added in task 7.
 
-### 작업 2: SFTP
-- [x] `packages/connections`: `RemoteFiles`와 SFTP 구현. `SshLink`에 SFTP 채널 열기.
-- [x] 시험용 sshd에 SFTP를 더한다. macOS와 Linux는 시스템의 `sftp-server`, Windows CI는 `ssh2`의 서버 기능으로 임시 폴더를 보인다.
-- [x] 시험: 한글 이름, 따옴표가 든 이름, 링크, 권한, 바꿔치기 저장, 확장이 없는 서버, 도중에 끊김.
+### Task 2: SFTP
+- [x] `packages/connections`: `RemoteFiles` and the SFTP implementation. Opening an SFTP channel in `SshLink`.
+- [x] Add SFTP to the test sshd. macOS and Linux use the system's `sftp-server`, and Windows CI shows a temporary folder with the server feature of `ssh2`.
+- [x] Tests: Korean names, names with quotes, links, permissions, saving by swapping, servers without the extension, cutting off midway.
 
-### 작업 3: 전송 대기열
-- [x] `packages/server/src/connections/transfers.ts`: 더하기, 멈춤, 잇기, 취소, 진행. 연결마다 두 개씩 돈다.
-- [x] 겹침 확인과 임시 이름. 취소하면 덜 올라간 임시 파일을 지우고, 멈추면 남긴다.
-- [x] 잇기 전에 크기가 멈췄는지, 원본의 크기와 수정 시각이 그대로인지 본다. 바뀌었으면 처음부터 다시 할지 묻는다.
-- [x] 시험: 200MB를 도중에 끊고 잇기, 원본이 바뀐 잇기의 거절, 서버 재시작 뒤의 `멈춤`.
+### Task 3: Transfer queue
+- [x] `packages/server/src/connections/transfers.ts`: add, pause, resume, cancel, progress. Two run at a time per connection.
+- [x] Overlap checks and temporary names. Cancelling deletes the partly uploaded temporary file, and pausing keeps it.
+- [x] Before resuming, see whether the size has stopped and whether the size and modification time of the original are unchanged. If they changed, ask whether to start over.
+- [x] Tests: cutting 200MB midway and resuming, refusing to resume when the original changed, `Paused` after a server restart.
 
-### 작업 4: 경로와 잠금
-- [x] `/api/v1/connections/:id/files`(목록, 새 폴더, 이름, 권한, 지우기, 읽기, 저장)와 `/api/v1/transfers`.
-- [x] 이 컴퓨터의 폴더 목록. 폰은 관리 잠금을 푼 뒤에만.
-- [x] 폰의 파일을 바로 흘려보내는 올리기와 내려받기.
-- [x] 시험: 잠금을 풀지 않은 폰에는 전송이 보이지 않음, 운영 연결, 오류 글에 비밀값과 컴퓨터의 경로가 없음.
+### Task 4: Routes and lock
+- [x] `/api/v1/connections/:id/files` (list, new folder, name, permissions, delete, read, save) and `/api/v1/transfers`.
+- [x] Folder list of this computer. On the phone only after releasing the admin lock.
+- [x] Uploads and downloads that stream the phone's files directly.
+- [x] Tests: transfers do not show on a phone that has not released the lock, production connections, no secrets or paths of the computer in error texts.
 
-### 작업 5: 컴퓨터 화면
-- [x] 연결에서 `파일 열기`로 두 칸 탭을 연다. 끌어다 놓기, 여러 개 고르기, 자판으로 옮기기.
-- [x] 전송 목록(진행, 멈춤, 잇기, 실패한 까닭)과 겹침 창.
-- [x] 원격 파일을 기존 편집기로 열고 저장한다. 바뀌었으면 비교 화면을 보인다.
-- [x] 820, 1440 폭의 화면 시험.
+### Task 5: Computer screen
+- [x] `Open files` in a connection opens a two-pane tab. Drag and drop, selecting several, moving with the keyboard.
+- [x] Transfer list (progress, pause, resume, reason of failure) and overlap window.
+- [x] Open and save remote files with the existing editor. If they changed, show the comparison screen.
+- [x] Screen tests at widths 820 and 1440.
 
-### 작업 6: 폰 화면
-- [x] 연결 > `파일`: 목록, 올리기(사진, 파일), 내려받아 다른 앱으로 넘기기, 새 폴더, 이름, 지우기.
-- [x] 글 파일 고치기는 기존 편집 화면을 쓴다. 전송 목록을 보고 멈추고 잇는다.
-- [x] iOS 시뮬레이터와 Android 에뮬레이터에서 확인한다.
+### Task 6: Phone screen
+- [x] Connections > `Files`: list, upload (photos, files), download and pass to another app, new folder, name, delete.
+- [x] Editing text files uses the existing edit screen. The transfer list can be viewed, paused and resumed.
+- [x] Check in the iOS simulator and the Android emulator.
 
-### 작업 7: FTP·FTPS
-- [ ] 연결 종류를 더한 뒤에도 앞 버전이 만든 연결을 그대로 읽는 시험.
-- [ ] `basic-ftp`로 `RemoteFiles`를 낸다. 목록용과 전송용 연결을 나눈다.
-- [ ] 연결을 만들 때 FTPS가 먼저 골라져 있고, 암호화 없는 FTP를 고르면 비밀번호가 그대로 보인다고 알린다.
-- [ ] 처음 보는 인증서는 지문을 보여 주고 받고, 바뀌면 멈춘다. 인증을 시작하기 전에 확인한다.
-- [ ] 시험용 FTP 서버로 1절의 표를 시험으로 옮긴다. `ftp-srv`는 시험에만 쓰므로 `devDependencies`에 둔다.
+### Task 7: FTP and FTPS
+- [ ] A test that connections made by the previous version are still read after adding the connection kind.
+- [ ] Provide `RemoteFiles` with `basic-ftp`. Split the listing and transfer connections.
+- [ ] When creating a connection FTPS is selected first, and choosing FTP without encryption tells that the password is visible as is.
+- [ ] A certificate seen for the first time is accepted after showing its fingerprint, and it stops if it changes. Checked before authentication starts.
+- [ ] Move the table of section 1 into tests with a test FTP server. `ftp-srv` is used only in tests, so it goes in `devDependencies`.
 
-### 작업 8: 확인
-- [x] `pnpm check`, 앱 전체 메모리를 파일 탭을 열기 전, 연 뒤, 닫은 뒤에 잰다.
-- [ ] Windows CI. 설치본에서 폴더를 올리고 내려받고, 원격 설정 파일을 고쳐 저장한다. 운영 서버에서는 읽기만 한다.
+### Task 8: Check
+- [x] `pnpm check`; measure the memory of the whole app before opening a file tab, after opening and after closing.
+- [ ] Windows CI. In the installed app, upload and download a folder, and edit and save a remote configuration file. On a production server only read.
 
-작업 1–6(SFTP)을 한 번 내보내 써 보고, 작업 7(FTP)을 이어 붙인다.
+Tasks 1–6 (SFTP) are shipped once and tried, and task 7 (FTP) follows.
 
-## 5. 확정할 때 사용자가 정할 것
+## 5. For the user to decide when settling the plan
 
-| 질문 | 권고 | 까닭 |
+| Question | Recommendation | Reason |
 | --- | --- | --- |
-| 왼쪽 칸에 다른 기기의 폴더도 두는가 | C2에서는 이 컴퓨터만 | 결정(설계 2절)은 "Pitter 기기의 폴더"다. 지금 orca 연결로 다른 기기에서 읽고 쓰는 길은 워크트리 안의 파일뿐이라, 다른 기기의 임의 폴더는 길을 새로 만들어야 한다 |
-| 암호화 없는 FTP를 넣는가 | 넣되 경고한다 | 설계에 있다. 쓰는 서버가 없으면 FTPS만 두는 편이 단순하다 |
+| Whether the left pane also has folders of other devices | Only this computer in C2 | The decision (design section 2) is "folders of a Pitter device". Reading and writing on other devices through the orca connection now covers only files inside worktrees, so arbitrary folders of other devices need a new path |
+| Whether to include FTP without encryption | Include it with a warning | It is in the design. If no server in use needs it, keeping only FTPS is simpler |

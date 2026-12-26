@@ -12,7 +12,7 @@ function open(onFinished: (fn: () => Promise<void>) => void, now?: () => number)
   return { dir, clients: new Clients(dir, now) }
 }
 
-test('코드는 한 번만 쓰이고, 받은 토큰으로 확인된다', ({ onTestFinished }) => {
+test('a code works only once, and the token received is accepted', ({ onTestFinished }) => {
   const { clients } = open(onTestFinished)
   const code = clients.createCode()
   const { id, token } = clients.claim(code)!
@@ -23,18 +23,18 @@ test('코드는 한 번만 쓰이고, 받은 토큰으로 확인된다', ({ onTe
   expect(clients.list()).toEqual([{ id, createdAt: expect.any(String) }])
 })
 
-test('코드는 10분이 지나거나 다섯 번 틀리면 못 쓴다', ({ onTestFinished }) => {
+test('a code stops working after 10 minutes or five wrong tries', ({ onTestFinished }) => {
   let now = 1_000_000
   const { clients } = open(onTestFinished, () => now)
   const late = clients.createCode()
   now += 10 * 60_000 + 1
   expect(clients.claim(late)).toBeUndefined()
   const code = clients.createCode()
-  for (let i = 0; i < 5; i++) expect(clients.claim('틀린 코드')).toBeUndefined()
+  for (let i = 0; i < 5; i++) expect(clients.claim('wrong code')).toBeUndefined()
   expect(clients.claim(code)).toBeUndefined()
 })
 
-test('파일에 코드와 토큰 원문을 남기지 않는다', ({ onTestFinished }) => {
+test('the files do not contain the plain code or token', ({ onTestFinished }) => {
   const { dir, clients } = open(onTestFinished)
   const first = clients.createCode()
   const { token } = clients.claim(first)!
@@ -47,7 +47,7 @@ test('파일에 코드와 토큰 원문을 남기지 않는다', ({ onTestFinish
   }
 })
 
-test('다른 프로세스가 해제하면 바로 거절한다', ({ onTestFinished }) => {
+test('refuses right away once another process has revoked it', ({ onTestFinished }) => {
   const { dir, clients } = open(onTestFinished)
   const { id, token } = clients.claim(clients.createCode())!
   expect(new Clients(dir).revoke(id)).toBe(true)
@@ -55,16 +55,16 @@ test('다른 프로세스가 해제하면 바로 거절한다', ({ onTestFinishe
   expect(clients.revoke(id)).toBe(false)
 })
 
-test('깨진 목록을 빈 목록으로 여겨 덮어쓰지 않는다', ({ onTestFinished }) => {
+test('does not treat a corrupt list as empty and overwrite it', ({ onTestFinished }) => {
   const { dir, clients } = open(onTestFinished)
   const code = clients.createCode()
-  writeFileSync(join(dir, 'clients.json'), '{깨짐')
+  writeFileSync(join(dir, 'clients.json'), '{broken')
   expect(() => clients.claim(code)).toThrow('clients.json')
-  expect(readFileSync(join(dir, 'clients.json'), 'utf8')).toBe('{깨짐')
+  expect(readFileSync(join(dir, 'clients.json'), 'utf8')).toBe('{broken')
   expect(existsSync(join(dir, 'code.json'))).toBe(true)
 })
 
-test('다른 프로세스가 읽는 동안 거절당하면 다시 바꿔 쓰고, 다른 오류는 바로 올린다', () => {
+test('retries the replace if refused while another process is reading, and throws other errors right away', () => {
   const refuse = (code: string) => Object.assign(new Error(code), { code })
   let calls = 0
   replaceFile('a', 'b', () => {

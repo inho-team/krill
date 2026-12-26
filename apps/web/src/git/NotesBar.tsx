@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/index.js'
 import { noteMessage, notesOf } from './notes.js'
 import { SendToAgent } from './SendToAgent.js'
 
-/** 이 워크트리에 단 메모의 수와 보내기. 메모가 없으면 보이지 않는다. */
+/** The number of notes in this worktree, and sending them. Hidden without notes. */
 export function NotesBar(p: {
   store: PitterStore
   worktree: WorktreeRef

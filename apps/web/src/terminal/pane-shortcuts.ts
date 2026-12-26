@@ -17,7 +17,7 @@ const other: Binding[] = [
   { action: 'down', code: 'KeyD', shift: true, alt: true },
 ]
 
-// 한글 자판에서도 같은 위치의 키를 쓴다. Ctrl+D와 AltGr 조합은 셸에 남긴다.
+// Uses the key in the same position with a Korean layout too. Ctrl+D and AltGr combinations are left to the shell.
 export function paneShortcut(e: Chord, mac: boolean): PaneAction | undefined {
   if (e.isComposing || e.keyCode === 229 || (!e.metaKey && !e.ctrlKey && !e.altKey)) return
   return (mac ? apple : other).find(

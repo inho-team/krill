@@ -54,3 +54,6 @@ export function moveAction(messages: QueuedMessage[], id: string, by: -1 | 1): Q
 /** 지금 모델. 고른 것이 없으면 기기의 기본 모델이다. */
 export const modelNow = (models: AgentModel[], id: string | undefined): AgentModel | undefined =>
   models.find((m) => m.id === id) ?? (id === undefined ? models.find((m) => m.isDefault) : undefined)
+
+/** One-line title of a question or approval. */
+export const askTitle = (item: AgentItem): string => item.approval?.title ?? item.ask?.questions[0]?.text ?? ''

@@ -31,8 +31,8 @@ export function forkSource(store: PitterStore, pane: Pane, agent?: string) {
 }
 export type Fork = ReturnType<typeof forkSource> & { prompt: string }
 
-// 두 번째 요청은 이전 생성 결과만 조회한다. 응답을 잃어도 새 워크트리를 더 만들지 않는다.
+// A second request only looks up the earlier creation result. Even if the response is lost, no further worktree is created.
 export function forkRequest(source: Fork, requestId: string, replay: boolean): CreateWorktree {
-  if (!source.target) throw new Error('분기할 워크트리가 없습니다.')
+  if (!source.target) throw new Error('There is no worktree to fork from.')
   return { ...source.target, requestId, ...(replay ? { replay: true } : {}) }
 }

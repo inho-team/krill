@@ -2,7 +2,7 @@ import type { AgentItem } from '@pitter/protocol'
 
 type Entry = { id: string; text: string }
 
-// 대화가 갱신돼도 현재 위치는 메시지 ID로 찾는다. 임시 항목이 교체됐을 때만 본문으로 찾는다.
+// Finds the current position by message ID even after the conversation updates. Falls back to the text only when a temporary item was replaced.
 export function recallPrompt(items: readonly AgentItem[], recalled: string | undefined, draft: string, back: boolean) {
   if (!recalled && (draft || !back)) return
   const entries: Entry[] = []
@@ -20,7 +20,7 @@ export function recallPrompt(items: readonly AgentItem[], recalled: string | und
   return back ? entries[index - 1] : (entries[index + 1] ?? { id: undefined, text: '' })
 }
 
-// textarea는 커서의 화면 좌표를 주지 않는다. 같은 폭과 글꼴로 자동 줄바꿈을 재현한다.
+// A textarea does not give the cursor's screen coordinates. Automatic wrapping is reproduced with the same width and font.
 export function onEdge(field: HTMLTextAreaElement, back: boolean) {
   const pos = field.selectionStart
   if (pos !== field.selectionEnd) return false

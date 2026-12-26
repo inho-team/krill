@@ -12,8 +12,8 @@ const underIgnored = (path: string, ignored: ReadonlySet<string>) => {
 }
 
 /**
- * 읽은 항목 가운데 git이 무시하는 것. 목록을 다시 읽을 때마다 다시 묻는다.
- * 무시하는 폴더 안은 묻지 않는다(node_modules처럼 많을 수 있다).
+ * Which of the read items git ignores. Asks again whenever the list is reread.
+ * Does not ask about the inside of ignored folders (there can be many, as in node_modules).
  */
 export function useIgnored(
   client: PitterClient,
@@ -39,7 +39,7 @@ export function useIgnored(
         found = await client.git.ignored(hostId, worktreeId, paths)
         failed.current = false
       } catch (e) {
-        // 모르면 모두 보인다. 같은 실패를 목록을 읽을 때마다 되풀이해 알리지 않는다.
+        // If unknown, everything is shown. The same failure is not reported on every list read.
         if (live && !failed.current) notify(e)
         failed.current = true
       }
@@ -47,7 +47,7 @@ export function useIgnored(
       const ignored = new Set(found)
       latest.current = { ignored, checked: new Set(failed.current ? all : paths) }
       setKnown(latest.current)
-      // 무시가 풀린 폴더 안은 아직 묻지 않았다.
+      // The inside of a folder that is no longer ignored has not been queried yet.
       if (!failed.current && paths.some((path) => before.has(path) && !ignored.has(path))) await ask()
     }
     void ask()

@@ -1,7 +1,7 @@
 import type { Cdp } from '../src/index.js'
 
 export type Sent = { method: string; params: Record<string, unknown> }
-/** 요소 하나(버튼)가 있는 페이지 흉내. answer로 특정 명령의 답을 바꾼다. */
+/** Imitates a page with one element (a button). answer replaces the reply to specific commands. */
 export function page(answer: Record<string, (p: never) => unknown> = {}) {
   const sent: Sent[] = []
   let listener: Parameters<Cdp['on']>[0] = () => {}
@@ -22,7 +22,7 @@ export function page(answer: Record<string, (p: never) => unknown> = {}) {
           parentId: '1',
           ignored: false,
           role: { value: 'button' },
-          name: { value: '저장' },
+          name: { value: 'Save' },
           backendDOMNodeId: 5,
           childIds: [],
         },

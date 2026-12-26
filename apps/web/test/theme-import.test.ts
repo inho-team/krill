@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, SettingsPatch } from '@pitter/protocol'
 import { readTheme } from '../src/settings/theme-import.js'
 import { terminalPalette, renderTheme } from '../src/terminal/xterm-theme.js'
 const file = (name: string, text: string) => ({ name, size: text.length, text: async () => text })
-test('Ghostty에서 색상만 가져오고 명령과 범위를 벗어난 팔레트는 버린다', async () => {
+test('imports only colors from Ghostty and drops commands and out-of-range palette entries', async () => {
   const theme = await readTheme(
     file(
       'sample.ghostty',
@@ -27,7 +27,7 @@ test('Ghostty에서 색상만 가져오고 명령과 범위를 벗어난 팔레�
   ).toBe(false)
   expect(await readTheme(file('saved.json', JSON.stringify(theme)))).toMatchObject({ terminal: theme.terminal })
 })
-test('Warp의 일반 색상과 밝은 색상을 구별하고 잘못된 파일과 별칭을 거절한다', async () => {
+test('tells normal and bright Warp colors apart and rejects invalid files and aliases', async () => {
   const yaml =
     'name: Night\nbackground: "#101010"\nforeground: "#eee"\nterminal_colors:\n  normal: {red: "#e00"}\n  bright: {red: "#f11"}'
   expect(await readTheme(file('night.yaml', yaml))).toMatchObject({
@@ -39,7 +39,7 @@ test('Warp의 일반 색상과 밝은 색상을 구별하고 잘못된 파일과
   await expect(readTheme(file('bad.yaml', 'name: Empty'))).rejects.toThrow()
   await expect(readTheme({ ...file('oversize.yaml', yaml), size: 262145 })).rejects.toThrow()
 })
-test('색상과 불투명도는 해당 테마에만 적용하고 선택 색상을 유지한다', () => {
+test('colors and opacity apply only to their own theme, and the selection color is kept', () => {
   const s = {
     ...DEFAULT_SETTINGS,
     terminalCursorOpacity: 50 as const,

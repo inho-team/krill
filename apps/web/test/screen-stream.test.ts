@@ -4,7 +4,7 @@ import type { ScreenHandlers } from '../src/api/client.js'
 import { createScreenStream } from '../src/screen/screen-stream.js'
 
 const PPS = [0, 0, 0, 1, 0x68, 0xeb, 0xe3, 0xcb]
-// SPS(High, 레벨만 다름) + PPS, Annex-B.
+// SPS (High, only the level differs) + PPS, Annex-B.
 const sps = (level: number) => new Uint8Array([0, 0, 0, 1, 0x67, 0x64, 0x00, level, 0xac, 0xd9, ...PPS])
 const frame = (kind: 1 | 2 | 3 | 4, data: Uint8Array) =>
   encodeDeviceFrame(kind, 1920, 1080, 0, data).buffer as ArrayBuffer
@@ -39,7 +39,7 @@ class FakeDecoder {
   close() {
     this.state = 'closed'
   }
-  /** 그림 하나를 내보낸다. */
+  /** Emits one picture. */
   output() {
     const image = { displayWidth: 1920, displayHeight: 1080, close: vi.fn() }
     this.init.output(image)
@@ -80,7 +80,7 @@ afterEach(() => {
   FakeDecoder.refuse = undefined
 })
 
-test('디코더에서 나온 뒤에 ack를 보낸다', () => {
+test('sends the ack after the frame leaves the decoder', () => {
   const { h, sent, sink } = open()
   h.frame(config)
   h.frame(key)
@@ -94,7 +94,7 @@ test('디코더에서 나온 뒤에 ack를 보낸다', () => {
   expect(sent).toEqual([ack(1), ack(2)])
 })
 
-test('키프레임 앞의 delta는 그리지 않지만 ack에는 센다', () => {
+test('deltas before a keyframe are not drawn but count in the ack', () => {
   const { h, sent } = open()
   h.frame(delta)
   h.frame(config)
@@ -107,7 +107,7 @@ test('키프레임 앞의 delta는 그리지 않지만 ack에는 센다', () => 
   expect(sent.at(-1)).toEqual(ack(3))
 })
 
-test('디코더가 밀려도 프레임을 버리지 않는다', () => {
+test('keeps every frame even when the decoder falls behind', () => {
   const { h, sent } = open()
   h.frame(config)
   h.frame(key)
@@ -118,7 +118,7 @@ test('디코더가 밀려도 프레임을 버리지 않는다', () => {
   expect(sent).toEqual([])
 })
 
-test('설정이 바뀌어 디코더가 비워지면 그 안에 있던 프레임도 ack에 센다', () => {
+test('frames inside a decoder that a config change flushes also count in the ack', () => {
   const { h, sent } = open()
   h.frame(config)
   h.frame(key)
@@ -130,7 +130,7 @@ test('설정이 바뀌어 디코더가 비워지면 그 안에 있던 프레임�
   expect(sent).toEqual([ack(2), ack(3)])
 })
 
-test('같은 설정이 다시 와도 디코더 안의 프레임은 아직 ack에 세지 않는다', () => {
+test('receiving the same config again does not ack frames still inside the decoder', () => {
   const { h, sent } = open()
   h.frame(config)
   h.frame(key)
@@ -140,7 +140,7 @@ test('같은 설정이 다시 와도 디코더 안의 프레임은 아직 ack에
   expect(sent).toEqual([ack(1)])
 })
 
-test('디코더 오류는 lost(decode_failed) 한 번이고 연결을 닫는다', () => {
+test('a decoder error reports lost(decode_failed) once and closes the connection', () => {
   const { h, sent, sink, disconnect } = open()
   h.frame(config)
   h.frame(key)
@@ -148,7 +148,7 @@ test('디코더 오류는 lost(decode_failed) 한 번이고 연결을 닫는다'
   expect(sink.lost).toHaveBeenCalledExactlyOnceWith('decode_failed')
   expect(disconnect).toHaveBeenCalledOnce()
   expect(decoder().state).toBe('closed')
-  // 그 뒤에 무엇이 와도 다시 알리거나 보내지 않는다.
+  // Nothing that arrives afterwards is reported or sent again.
   h.frame(key)
   h.status(live)
   h.closed(SCREEN_CLOSE.retry)
@@ -159,8 +159,8 @@ test('디코더 오류는 lost(decode_failed) 한 번이고 연결을 닫는다'
   expect(sent).toEqual([])
 })
 
-// 주기 키프레임이 없어, 프레임 하나를 받아 주지 않은 디코더로는 이어서 그릴 수 없다.
-test.each(['configure', 'decode'] as const)('디코더가 %s를 거절해도 lost(decode_failed)다', (step) => {
+// There are no periodic keyframes, so a decoder that refused one frame cannot continue drawing.
+test.each(['configure', 'decode'] as const)('a decoder that rejects %s is also lost(decode_failed)', (step) => {
   FakeDecoder.refuse = step
   const { h, sink, disconnect } = open()
   h.frame(config)
@@ -169,7 +169,7 @@ test.each(['configure', 'decode'] as const)('디코더가 %s를 거절해도 los
   expect(disconnect).toHaveBeenCalledOnce()
 })
 
-test('12초 동안 아무것도 오지 않으면 lost(silent), 상태만 와도 살아 있다', () => {
+test('12 seconds of nothing is lost(silent), but a status message alone keeps it alive', () => {
   const { h, sink, disconnect } = open()
   vi.advanceTimersByTime(11_999)
   h.status(live)
@@ -184,14 +184,14 @@ test('12초 동안 아무것도 오지 않으면 lost(silent), 상태만 와도 
   expect(vi.getTimerCount()).toBe(0)
 })
 
-test('연결이 닫히면 닫기 코드를 한 번 알리고 시계를 멈춘다', () => {
+test('reports the close code once and stops the clock when the connection closes', () => {
   const { h, sink } = open()
   h.closed(SCREEN_CLOSE.disabled)
   expect(sink.lost).toHaveBeenCalledExactlyOnceWith({ code: SCREEN_CLOSE.disabled })
   expect(vi.getTimerCount()).toBe(0)
 })
 
-test('닫은 뒤에 나온 그림은 그리지 않고 닫는다', () => {
+test('closes pictures that come out after close without drawing them', () => {
   const { h, sent, sink, stream, disconnect } = open()
   h.frame(config)
   h.frame(key)
@@ -209,7 +209,7 @@ test('닫은 뒤에 나온 그림은 그리지 않고 닫는다', () => {
   expect(vi.getTimerCount()).toBe(0)
 })
 
-test('낡았다고 친 그림은 넘기지 않고 ack만 하며, 그 뒤에 받은 그림은 넘긴다', () => {
+test('pictures marked stale are only acked, not passed on, and pictures received later are passed on', () => {
   const { h, sent, sink, stream } = open()
   h.frame(config)
   h.frame(key)
@@ -224,7 +224,7 @@ test('낡았다고 친 그림은 넘기지 않고 ack만 하며, 그 뒤에 받�
   expect(sink.draw).toHaveBeenCalledExactlyOnceWith(image, 1920, 1080)
 })
 
-test('디코더가 비워지면 낡은 그림도 사라져 새 그림을 삼키지 않는다', () => {
+test('flushing the decoder also drops stale pictures, so new pictures are not swallowed', () => {
   const { h, sink, stream } = open()
   h.frame(config)
   h.frame(key)
@@ -236,7 +236,7 @@ test('디코더가 비워지면 낡은 그림도 사라져 새 그림을 삼키�
   expect(sink.draw).toHaveBeenCalledOnce()
 })
 
-test('그림을 내지 않고 멈춘 하드웨어 디코더는 소프트웨어로 바꾼다', () => {
+test('replaces a hardware decoder that stalls without output with software', () => {
   const deps = { softDecode: false }
   const a = open(deps)
   a.h.frame(config)
@@ -246,7 +246,7 @@ test('그림을 내지 않고 멈춘 하드웨어 디코더는 소프트웨어�
   vi.advanceTimersByTime(3000)
   expect(a.sink.lost).toHaveBeenCalledWith('decode_failed')
   expect(deps.softDecode).toBe(true)
-  // 다시 붙은 뒤에는 소프트웨어로 풀고, 또 바꾸지 않는다.
+  // After reconnecting it decodes in software and does not switch again.
   const b = open(deps)
   b.h.frame(config)
   b.h.frame(key)
@@ -255,7 +255,7 @@ test('그림을 내지 않고 멈춘 하드웨어 디코더는 소프트웨어�
   expect(b.sink.lost).not.toHaveBeenCalled()
 })
 
-test('그림이 나오는 디코더와 웹의 디코더는 바꾸지 않는다', () => {
+test('does not replace a decoder that produces pictures, or the decoder on the web', () => {
   const deps = { softDecode: false }
   const a = open(deps)
   a.h.frame(config)

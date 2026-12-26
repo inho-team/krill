@@ -5,12 +5,12 @@ import { raw } from '../../../packages/orca-client/conformance/raw.js'
 import { listWorktrees, orcaFiles, type OrcaConnection } from '../../../packages/orca-client/src/index.js'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
-// 실제 orca, GitHub, Claude로 메모 → 고치기 → PR → 실패한 검사 맡기기까지 화면에서 해 본다.
-// PR은 시험 전용 비공개 저장소에만 만들고, 끝나면 닫고 브랜치와 워크트리를 지운다.
+// Goes from notes → fix → PR → handing over a failed check on screen, with real orca, GitHub and Claude.
+// PRs are created only in a private repository for tests, and at the end the PR is closed and the branch and worktree deleted.
 const REPO = 'pitter-conformance'
 const REMOTE = `inho-team/${REPO}`
 const hostName = process.env.PITTER_E2E_HOST
-test.skip(!hostName || process.env.PITTER_E2E_REPO !== REPO, `PITTER_E2E_HOST와 PITTER_E2E_REPO=${REPO}가 있어야 한다`)
+test.skip(!hostName || process.env.PITTER_E2E_REPO !== REPO, `Needs PITTER_E2E_HOST and PITTER_E2E_REPO=${REPO}`)
 test.setTimeout(600_000)
 test.use({ actionTimeout: 30_000 })
 
@@ -33,14 +33,14 @@ test.afterAll(async () => {
   const branch = w.branch?.replace(/^refs\/heads\//, '')
   const prs = JSON.parse(gh('pr', 'list', '--head', branch ?? name, '--json', 'number')) as { number: number }[]
   for (const { number } of prs) {
-    console.log(`시험 PR 닫기: ${REMOTE}#${number}`)
+    console.log(`Closing test PR: ${REMOTE}#${number}`)
     gh('pr', 'close', String(number), '--delete-branch')
   }
-  console.log(`시험 워크트리 삭제: ${name}`)
+  console.log(`Deleting test worktree: ${name}`)
   await raw(conn, 'worktree.rm', { worktree: `id:${w.id}`, force: true, deleteBranch: true })
 })
 
-test('메모로 고친 변경을 PR로 올리고, 실패한 검사를 에이전트가 고친다', async ({ page }) => {
+test('opens a PR with changes made from notes, and an agent fixes the failed check', async ({ page }) => {
   await page.goto(E2E_URL)
   await page.getByRole('button', { name: `New worktree in ${REPO}` }).click({ timeout: 20_000 })
   const made = page.getByRole('dialog', { name: 'New worktree' })
@@ -59,7 +59,7 @@ test('메모로 고친 변경을 PR로 올리고, 실패한 검사를 에이전�
   await box.press('Enter')
   await expect.poll(greeting, { timeout: 120_000 }).toBe('goodbye')
 
-  // 변경을 보고 메모를 달아 같은 채팅에 보낸다.
+  // Reviews the change, adds a note and sends it to the same chat.
   await page.getByRole('tab', { name: /^Git/ }).click()
   const panel = page.locator('[data-panel="git"]')
   const bar = panel.locator('[data-review-bar]')
@@ -76,7 +76,7 @@ test('메모로 고친 변경을 PR로 올리고, 실패한 검사를 에이전�
   await send.getByRole('button', { name: 'Close', exact: true }).last().click()
   await expect.poll(greeting, { timeout: 120_000 }).toBe('bonjour')
 
-  // 커밋하고 PR을 만든다.
+  // Commits and creates a PR.
   await panel.getByRole('button', { name: 'Stage all' }).click()
   await panel.locator('#git-commit-message').fill('feat: say bonjour')
   await panel.getByRole('button', { name: 'Commit', exact: true }).click()
@@ -92,7 +92,7 @@ test('메모로 고친 변경을 PR로 올리고, 실패한 검사를 에이전�
   await expect(bar.getByRole('link', { name: /#\d+/ })).toBeVisible({ timeout: 30_000 })
   await expect(bar.getByText('Draft')).toBeVisible()
 
-  // 직접 새로 고치지 않아도 1분마다 읽어 실패를 보인다.
+  // Reads every minute and shows the failure without a manual refresh.
   await bar.getByRole('button', { name: /Checks failed: 1 of 2/ }).click({ timeout: 240_000 })
   await bar.getByRole('button', { name: /greeting/ }).click()
   await expect(bar.locator('pre')).toContainText('hello', { timeout: 60_000 })

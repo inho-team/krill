@@ -1,19 +1,19 @@
 import type { PickedBox } from '@pitter/protocol'
 
-/** 요소 둘레에 함께 담는 자리. 앱이 찍는 그림과 같다. */
+/** The margin captured around the element. Same as the images the app takes. */
 const PAD = 8
 
 const base64Of = async (blob: Blob): Promise<string> => {
   const url = await new Promise<string>((ok, no) => {
     const r = new FileReader()
     r.onload = () => ok(String(r.result))
-    r.onerror = () => no(r.error ?? new Error('그림을 읽지 못했다'))
+    r.onerror = () => no(r.error ?? new Error('Could not read the image'))
     r.readAsDataURL(blob)
   })
   return url.slice(url.indexOf(',') + 1)
 }
 
-/** 붙인 그림을 base64 PNG로 바꾼다. 보내는 쪽은 PNG만 안다. */
+/** Converts a pasted image into a base64 PNG. The sending side only knows PNG. */
 export async function pngOf(file: Blob): Promise<string> {
   if (file.type === 'image/png') return base64Of(file)
   const image = await createImageBitmap(file)
@@ -22,7 +22,7 @@ export async function pngOf(file: Blob): Promise<string> {
   return base64Of(await canvas.convertToBlob({ type: 'image/png' }))
 }
 
-/** 화면 전체를 찍은 그림에서 요소의 자리만 자른다. 화면 밖이면 빈 글. */
+/** Crops only the element's area from an image of the whole screen. Empty text if off screen. */
 export async function cropBox(shot: string, box: PickedBox): Promise<string> {
   const image = new Image()
   image.src = shot

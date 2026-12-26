@@ -18,7 +18,7 @@ const DIE = `process.exit(1)`
 const READY_THEN_DIE = `process.send({ type: 'ready' }, () => process.exit(1))`
 const HANG = `setInterval(() => {}, 1e6)`
 
-/** 시작과 종료를 적는 가짜 데몬을 두고 launcher를 이 프로세스에서 돌린다. */
+/** Sets up fake daemons that record starts and exits, and runs the launcher in this process. */
 function setup(onFinished: OnFinished, apps: Record<string, string>) {
   const root = testDir()
   const dataDir = join(root, 'data')
@@ -31,7 +31,7 @@ function setup(onFinished: OnFinished, apps: Record<string, string>) {
       `import { appendFileSync } from 'node:fs'
 const say = (s) => appendFileSync(${JSON.stringify(file)}, s + '\\n')
 say('${id}')
-process.on('message', (m) => { if (m.type === 'stop') { say('${id} 정상 종료'); process.exit(0) } })
+process.on('message', (m) => { if (m.type === 'stop') { say('${id} clean exit'); process.exit(0) } })
 process.on('disconnect', () => process.exit(0))
 ${body}
 `,
@@ -57,48 +57,52 @@ ${body}
   return { root, starts, launch, log }
 }
 
-test('데몬이 죽으면 다시 켠다', async ({ onTestFinished }) => {
+test('restarts the daemon if it dies', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY_THEN_DIE })
   writeCurrent(root, { runtime: 'r', app: 'a' })
   void launch()
   await waitFor(() => expect(starts().slice(0, 2)).toEqual(['a', 'a']))
 })
 
-test('current.json이 바뀌면 멈추라고 한 뒤 새 버전을 켠다', async ({ onTestFinished }) => {
+test('when current.json changes, asks the daemon to stop and then starts the new version', async ({
+  onTestFinished,
+}) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY, b: READY })
   writeCurrent(root, { runtime: 'r', app: 'a' })
   void launch({ healthyMs: 5000 })
   await waitFor(() => expect(starts()).toEqual(['a']))
   writeCurrent(root, { runtime: 'r', app: 'b', previous: 'a' })
-  await waitFor(() => expect(starts()).toEqual(['a', 'a 정상 종료', 'b']))
+  await waitFor(() => expect(starts()).toEqual(['a', 'a clean exit', 'b']))
   expect(readCurrent(root)?.previous).toBe('a')
-  // 한동안 잘 돌면 검증이 끝난 버전이다.
+  // A version that has run well for a while counts as verified.
   await waitFor(() => expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'b' }))
 })
 
-test('새 버전이 ready를 보내기 전에 죽으면 앞 버전으로 되돌린다', async ({ onTestFinished }) => {
+test('if the new version dies before sending ready, rolls back to the previous version', async ({ onTestFinished }) => {
   const { root, starts, launch, log } = setup(onTestFinished, { a: READY, b: DIE })
   writeCurrent(root, { runtime: 'r', app: 'a' })
   void launch()
   await waitFor(() => expect(starts()).toEqual(['a']))
   writeCurrent(root, { runtime: 'r2', app: 'b', previous: 'a' })
-  await waitFor(() => expect(starts()).toEqual(['a', 'a 정상 종료', 'b', 'a']))
-  // 함께 바뀐 runtime도 잘 돌던 것으로 돌아간다.
+  await waitFor(() => expect(starts()).toEqual(['a', 'a clean exit', 'b', 'a']))
+  // The runtime that changed along with it also goes back to the one that worked.
   expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'a' })
-  expect(log()).toContain('되돌린다')
+  expect(log()).toContain('Rolling back')
 })
 
-test('켜지는 중에 바뀐 버전도 원래 runtime으로 되돌린다', async ({ onTestFinished }) => {
+test('a version that changed during startup also rolls back to the original runtime', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: `setTimeout(() => ${READY}, 1000)`, b: DIE })
   writeCurrent(root, { runtime: 'r', app: 'a' })
   void launch()
   await waitFor(() => expect(starts()).toEqual(['a']))
   writeCurrent(root, { runtime: 'r2', app: 'b', previous: 'a' })
-  await waitFor(() => expect(starts()).toEqual(['a', 'a 정상 종료', 'b', 'a']))
+  await waitFor(() => expect(starts()).toEqual(['a', 'a clean exit', 'b', 'a']))
   expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'a' })
 })
 
-test('막 켜진 launcher도 앞 버전의 runtime으로 되돌린다', async ({ onTestFinished }) => {
+test('a launcher that just started also rolls back to the runtime of the previous version', async ({
+  onTestFinished,
+}) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY, b: DIE })
   writeCurrent(root, { runtime: 'r2', app: 'b', previous: 'a', previousRuntime: 'r1' })
   void launch()
@@ -106,14 +110,16 @@ test('막 켜진 launcher도 앞 버전의 runtime으로 되돌린다', async ({
   expect(readCurrent(root)).toEqual({ runtime: 'r1', app: 'a' })
 })
 
-test('한동안 잘 돌면 되돌아갈 버전과 runtime을 함께 잊는다', async ({ onTestFinished }) => {
+test('after running well for a while, forgets both the version and the runtime to go back to', async ({
+  onTestFinished,
+}) => {
   const { root, launch } = setup(onTestFinished, { b: READY })
   writeCurrent(root, { runtime: 'r2', app: 'b', previous: 'a', previousRuntime: 'r1' })
   void launch({ healthyMs: 2000 })
   await waitFor(() => expect(readCurrent(root)).toEqual({ runtime: 'r2', app: 'b' }))
 })
 
-test('새 버전이 제한 시간 안에 ready를 보내지 않으면 되돌린다', async ({ onTestFinished }) => {
+test('rolls back if the new version does not send ready in time', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY, b: HANG })
   writeCurrent(root, { runtime: 'r', app: 'b', previous: 'a' })
   void launch({ healthyMs: 1500 })
@@ -122,14 +128,14 @@ test('새 버전이 제한 시간 안에 ready를 보내지 않으면 되돌린�
   expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'a' })
 })
 
-test('새 버전의 파일이 없어도 되돌린다', async ({ onTestFinished }) => {
+test('rolls back even if the files of the new version are missing', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY })
   writeCurrent(root, { runtime: 'r', app: 'none', previous: 'a' })
   void launch()
   await waitFor(() => expect(starts()).toEqual(['a']))
 })
 
-test('되돌릴 버전이 없으면 간격을 늘리며 계속 다시 켠다', async ({ onTestFinished }) => {
+test('with no version to go back to, keeps restarting at growing intervals', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: DIE })
   writeCurrent(root, { runtime: 'r', app: 'a' })
   const at: number[] = []
@@ -143,7 +149,7 @@ test('되돌릴 버전이 없으면 간격을 늘리며 계속 다시 켠다', a
   expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'a' })
 })
 
-test('새 버전이 ready를 보낸 직후에 죽어도 되돌린다', async ({ onTestFinished }) => {
+test('rolls back even if the new version dies right after sending ready', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY, b: READY_THEN_DIE })
   writeCurrent(root, { runtime: 'r', app: 'b', previous: 'a' })
   void launch()
@@ -151,7 +157,7 @@ test('새 버전이 ready를 보낸 직후에 죽어도 되돌린다', async ({ 
   expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'a' })
 })
 
-test('한동안 잘 돈 버전은 나중에 죽어도 되돌리지 않는다', async ({ onTestFinished }) => {
+test('a version that ran well for a while is not rolled back if it dies later', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY, b: `${READY}; setTimeout(() => ${DIE}, 8000)` })
   writeCurrent(root, { runtime: 'r', app: 'b', previous: 'a' })
   void launch({ healthyMs: 5000 })
@@ -159,7 +165,7 @@ test('한동안 잘 돈 버전은 나중에 죽어도 되돌리지 않는다', a
   expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'b' })
 })
 
-test('current.json이 깨지면 지금 데몬을 그대로 둔다', async ({ onTestFinished }) => {
+test('keeps the current daemon as it is if current.json becomes corrupt', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY, b: READY })
   writeCurrent(root, { runtime: 'r', app: 'a' })
   void launch()
@@ -174,20 +180,20 @@ test('current.json이 깨지면 지금 데몬을 그대로 둔다', async ({ onT
   await waitFor(() => expect(starts().at(-1)).toBe('b'))
 })
 
-test('stopped가 되면 데몬을 닫고 끝난다', async ({ onTestFinished }) => {
+test('when stopped is set, closes the daemon and ends', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY })
   writeCurrent(root, { runtime: 'r', app: 'a' })
   const done = launch()
   await waitFor(() => expect(starts()).toEqual(['a']))
   writeCurrent(root, { runtime: 'r', app: 'a', stopped: true })
   await done
-  expect(starts()).toEqual(['a', 'a 정상 종료'])
-  // 멈춘 채로 다시 불려도 켜지 않는다(예약 작업이 1분마다 부른다).
+  expect(starts()).toEqual(['a', 'a clean exit'])
+  // Called again while stopped, it does not start (the scheduled task calls it every minute).
   await launch()
   expect(starts()).toHaveLength(2)
 })
 
-test('기록 파일은 1MB를 넘으면 하나만 남기고 새로 쓴다', ({ onTestFinished }) => {
+test('when the log file exceeds 1 MB, keeps only one old file and starts a new one', ({ onTestFinished }) => {
   const dir = testDir()
   mkdirSync(dir)
   onTestFinished(() => cleanup(dir))
@@ -198,12 +204,14 @@ test('기록 파일은 1MB를 넘으면 하나만 남기고 새로 쓴다', ({ o
   for (const p of [path, `${path}.1`]) expect(statSync(p).size).toBeLessThanOrEqual(1_048_576)
   expect(existsSync(`${path}.2`)).toBe(false)
   expect(readFileSync(path, 'utf8')).toContain(`11${chunk}`)
-  // 다시 켜도 이어서 쓴다.
-  logFile(path)('다음\n')
-  expect(readFileSync(path, 'utf8')).toContain(`11${chunk}\n다음`)
+  // Continues in the same file after a restart.
+  logFile(path)('next\n')
+  expect(readFileSync(path, 'utf8')).toContain(`11${chunk}\nnext`)
 })
 
-test('launcher가 강제로 끝나면 데몬도 스스로 닫고, 다시 켜면 같은 셸에 붙는다', async ({ onTestFinished }) => {
+test('if the launcher is killed, the daemon closes on its own, and starting again attaches to the same shell', async ({
+  onTestFinished,
+}) => {
   const krill = installed(onTestFinished)
   const kill = krill.launch()
   const first = await krill.port(1)
@@ -217,7 +225,7 @@ test('launcher가 강제로 끝나면 데몬도 스스로 닫고, 다시 켜면 
   expect(hello.sessions.map((s) => [s.id, s.pid, s.alive])).toEqual([[id, pid, true]])
 })
 
-test('기록에는 사용자 폴더를 ~로 적는다', ({ onTestFinished }) => {
+test('logs write the user folder as ~', ({ onTestFinished }) => {
   const dir = testDir()
   mkdirSync(dir)
   onTestFinished(() => cleanup(dir))
@@ -227,14 +235,14 @@ test('기록에는 사용자 폴더를 ~로 적는다', ({ onTestFinished }) => 
     return readFileSync(path, 'utf8')
   }
   const home = 'C:\\Users\\홍 길동'
-  expect(written(home, `a ${home}\\x 끝`)).toBe('a ~\\x 끝')
+  expect(written(home, `a ${home}\\x end`)).toBe('a ~\\x end')
   expect(written(home, Buffer.from('c:\\USERS\\홍 길동\\x'))).toBe('~\\x')
   expect(written(home, JSON.stringify({ p: `${home}\\x` }))).toBe('{"p":"~\\\\x"}')
   expect(written(home, 'at file:///C:/Users/%ED%99%8D%20%EA%B8%B8%EB%8F%99/x:1')).toBe('at file:///~/x:1')
   expect(written('/home/a.b/', '/home/a.b/x /home/aXb/x')).toBe('~/x /home/aXb/x')
-  // 사용자 폴더가 없거나 맨 위면 그대로 둔다.
+  // If the user folder is missing or is the root, leave the text as it is.
   for (const none of ['', '/', 'C:\\']) expect(written(none, 'C:\\x /y')).toBe('C:\\x /y')
-  // 글자 중간에서 끊긴 조각도 망가뜨리지 않는다.
+  // Chunks cut in the middle of a character are not damaged either.
   const half = join(dir, 'half.log')
   const log = logFile(half, home)
   const bytes = Buffer.from('가')
@@ -243,7 +251,9 @@ test('기록에는 사용자 폴더를 ~로 적는다', ({ onTestFinished }) => 
   expect(readFileSync(half, 'utf8')).toBe('가')
 })
 
-test('launcher와 IPC가 끊긴 뒤 닫히지 않는 데몬은 제한 시간에 스스로 끝난다', async ({ onTestFinished }) => {
+test('a daemon that does not close after losing IPC with the launcher ends on its own at the time limit', async ({
+  onTestFinished,
+}) => {
   const krill = installed(onTestFinished)
   const file = join(krill.root, 'app', 'a', 'daemon.mjs')
   writeFileSync(
@@ -252,7 +262,7 @@ test('launcher와 IPC가 끊긴 뒤 닫히지 않는 데몬은 제한 시간에 
 stuckHttp.Server.prototype.close = function () { return this }
 ${daemonFile().toString('utf8')}`,
   )
-  // launcher 강제 종료와 셸 복구는 별도로 검증한다. 여기서는 IPC만 끊어 종료 타이머를 확인한다.
+  // Killing the launcher and recovering the shell are tested separately. Here only IPC is cut to check the exit timer.
   const args = ['serve', '--dir', krill.dataDir, '--port', '0', '--no-tailscale', '--binary', hostBinary]
   if (conptyDllPath) args.push('--conpty', conptyDllPath)
   const child = fork(file, args, { execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] })
@@ -268,7 +278,7 @@ ${daemonFile().toString('utf8')}`,
   expect(performance.now() - start).toBeGreaterThanOrEqual(8500)
 })
 
-test('launcher.id가 있으면 파이프 이름이 폴더만으로 정해지지 않는다', ({ onTestFinished }) => {
+test('with launcher.id, the pipe name is not determined by the folder alone', ({ onTestFinished }) => {
   const root = testDir()
   mkdirSync(root)
   onTestFinished(() => cleanup(root))
@@ -282,12 +292,12 @@ test('launcher.id가 있으면 파이프 이름이 폴더만으로 정해지지 
     return endpointOf(root, 'win32')
   })
   expect(new Set([d3, ...names]).size).toBe(3)
-  // 쓰다 만 파일은 없는 것으로 본다.
+  // A partly written file counts as missing.
   writeFileSync(join(root, 'launcher.id'), '')
   expect(endpointOf(root, 'win32')).toBe(d3)
 })
 
-test('launcher는 launcher.id를 한 번만 만들고 다시 켜도 그대로 쓴다', async ({ onTestFinished }) => {
+test('the launcher creates launcher.id only once and keeps using it after a restart', async ({ onTestFinished }) => {
   const root = testDir()
   mkdirSync(root)
   onTestFinished(() => cleanup(root))
@@ -308,10 +318,10 @@ test('launcher는 launcher.id를 한 번만 만들고 다시 켜도 그대로 �
   expect(readFileSync(file, 'utf8')).toBe(launcherId(root))
 })
 
-test('바꾸다 중단된 채 남은 stopped는 다음에 켜질 때 푼다', async ({ onTestFinished }) => {
+test('a stopped left by an interrupted replacement is cleared at the next start', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY + '\n' + HANG })
   const stopped = { runtime: 'r', app: 'a', stopped: true }
-  // 사용자가 멈췄거나 지금 바꾸는 중이면 켜지 않는다. 묻는 이름도 바꾸지 않는다.
+  // Does not start if the user stopped it or it is being replaced now. The name to ask under does not change either.
   for (const current of [stopped, { ...stopped, replacing: Date.now() }]) {
     writeCurrent(root, current)
     await launch()

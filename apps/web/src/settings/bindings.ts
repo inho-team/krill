@@ -30,7 +30,7 @@ export function scopeOf(key: Action) {
 type Receiver =
   | { scope: 'editor'; run: (key: EditorAction) => boolean }
   | { scope: 'terminal'; run: (key: TerminalAction) => boolean }
-// 좁은 화면에서도 같은 명령을 쓰도록 입력 영역에 직접 연결한다.
+// Attached directly to the input area so narrow screens can use the same commands.
 export function usePaneKeys(policy: 'terminal-first' | 'pitter-first' | 'vim' | 'standard') {
   const bindings = useBindings()
   const latest = useRef({ bindings, policy })
@@ -181,7 +181,7 @@ export function conflictOf(keys: Bindings, key: Action, value = '') {
 export type Bindings = Record<Action, string>
 const storageKey = 'pitter.shortcuts.v1'
 const changed = 'pitter-shortcuts-changed'
-// 데스크톱 메뉴에서도 이 키로 빠른 이동을 연다.
+// Opens quick move with this key from the desktop menu too.
 export function quickMoveKey(mac = navigator.platform.startsWith('Mac')) {
   return mac ? 'Meta+KeyK' : 'Control+Shift+KeyK'
 }
@@ -220,7 +220,7 @@ export function defaults(mac: boolean): Bindings {
     newTerm: 'Control+Backquote',
     openSettings: mod + '+Comma',
     newMenu: '',
-    // orca와 같다. 다른 OS에서는 Ctrl+Alt+글자가 글자 입력(AltGr)이라 비워 둔다.
+    // Same as orca. On other OSes Ctrl+Alt+character is text input (AltGr), so it is left empty.
     newSimulator: mac ? 'Meta+Alt+Shift+KeyE' : '',
     closeTab: '',
     prevTab: '',
@@ -311,13 +311,13 @@ export function useBindings(): Bindings {
             )
               result[key] = value
           }
-          // 새 기본값으로 이전 버전에서 직접 지정한 전역 조합을 가리지 않는다.
+          // New defaults do not hide global combinations assigned by hand in earlier versions.
           for (const key of [...editorActions, ...terminalActions]) {
             if (!Object.hasOwn(saved, key) && conflictOf(result, key, result[key])) result[key] = ''
           }
         }
       } catch {
-        /* 손상된 값은 무시하고 기본 키로 시작한다. */
+        /* Ignores damaged values and starts with the default keys. */
       }
     return result
   }, [raw])

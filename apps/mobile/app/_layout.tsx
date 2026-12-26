@@ -8,6 +8,7 @@ import { columnsOf, TABS, type Tab } from '../src/state/layout'
 import { AppLockGate } from '../src/ui/app-lock'
 import { ColumnsProvider, SidePane, usePlace, WindowInsetsProvider, WorkPane } from '../src/ui/columns'
 import { PushListener } from '../src/ui/push'
+import { headStatusBar } from '../src/ui/parts'
 import { Rail } from '../src/ui/rail'
 import { useColors } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
@@ -71,7 +72,7 @@ function Pages() {
       {paired && <PushListener />}
       <ColumnsProvider value={columns}>
         {/* 넓으면 위쪽 안전 영역이 레일과 이어진 띠다. */}
-        <View style={wide ? { flex: 1, paddingTop: insets.top, backgroundColor: colors.brandBar } : { flex: 1 }}>
+        <View style={wide ? { flex: 1, paddingTop: insets.top, backgroundColor: colors.headBar } : { flex: 1 }}>
           <View style={{ flex: 1, flexDirection: 'row' }}>
             {wide && <Rail />}
             {columns === 'split' && <ListPane />}
@@ -112,7 +113,7 @@ function ListPane() {
 
 function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
   const colors = useColors()
-  const statusBarStyle = colors.brandOn === '#ffffff' ? 'light' : 'dark'
+  const statusBarStyle = headStatusBar(colors)
   return (
     <Stack
       screenOptions={{
@@ -152,6 +153,7 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
         <Stack.Screen name="new-workflow" />
         <Stack.Screen name="run/[id]" />
         <Stack.Screen name="room/[id]" />
+        <Stack.Screen name="room-info/[id]" />
         <Stack.Screen name="session/[host]/[id]" />
         <Stack.Screen name="worktree/[host]/[id]" />
         <Stack.Screen name="terminal/[host]/[id]" />

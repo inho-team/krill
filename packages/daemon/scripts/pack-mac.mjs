@@ -1,6 +1,6 @@
-// 맥 설치 묶음(out/krill-mac.zip)을 만든다. macOS(arm64)에서 돌린다.
+// Makes the Mac install bundle (out/krill-mac.zip). Run on macOS (arm64).
 //   node scripts/pack-mac.mjs
-// 푼 폴더에서 `./runtime/node daemon.mjs install`로 설치한다.
+// Install from the unpacked folder with `./runtime/node daemon.mjs install`.
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -19,7 +19,7 @@ const runtime = join(pack, 'runtime')
 async function node() {
   const name = `node-${NODE}-darwin-arm64`
   const archive = await download(`https://nodejs.org/dist/${NODE}/${name}.tar.gz`)
-  if (hash('sha256', archive) !== NODE_SHA256) throw new Error('Node.js 해시가 다르다')
+  if (hash('sha256', archive) !== NODE_SHA256) throw new Error('The Node.js hash does not match')
   const temp = mkdtempSync(join(tmpdir(), 'krill-pack-'))
   writeFileSync(join(temp, 'node.tgz'), archive)
   execFileSync('tar', ['-xzf', join(temp, 'node.tgz'), '-C', temp, `${name}/bin/node`, `${name}/LICENSE`])
@@ -30,7 +30,7 @@ async function node() {
 
 function screenApp() {
   const source = resolve(root, '../screen-mac')
-  // 디버그 기록에는 빌드한 폴더가 들어 있다. 빼야 같은 소스가 같은 파일이 되어 권한이 이어진다.
+  // Debug records contain the build folder. Strip them so the same source gives the same file and permissions carry over.
   const swift = ['build', '-c', 'release', '--package-path', source, '-Xlinker', '-S']
   execFileSync('swift', swift, { stdio: 'inherit' })
   const built = execFileSync('swift', [...swift, '--show-bin-path'], { encoding: 'utf8' }).trim()

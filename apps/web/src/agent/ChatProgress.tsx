@@ -36,7 +36,7 @@ function read() {
     const data = JSON.parse(localStorage.getItem(key) ?? '[]')
     if (Array.isArray(data)) return new Map<string, Position>(data)
   } catch {
-    /* 저장 공간을 사용할 수 없는 창에서도 채팅은 계속 쓴다. */
+    /* The chat keeps working in windows where storage is unavailable. */
   }
   return new Map<string, Position>()
 }
@@ -48,7 +48,7 @@ function save(scope: string, position: Position) {
     records.set(scope, position)
     localStorage.setItem(key, JSON.stringify([...records].slice(-200)))
   } catch {
-    /* 저장 용량이나 정책으로 거부될 수 있다. */
+    /* May be refused because of the storage quota or policy. */
   }
 }
 
@@ -81,7 +81,7 @@ export function useChatVisible() {
 }
 const visible = () => !document.hidden && document.hasFocus()
 
-/** 한 기기에서 마지막으로 본 위치만 기억한다. 본문이나 추천 문구는 저장하지 않는다. */
+/** Remembers only the last viewed position, on one device. Does not store message text or suggested prompts. */
 export function useNewMessages(
   host: string,
   session: string | undefined,
@@ -122,7 +122,7 @@ export function useNewMessages(
     if (!seen.current) {
       const previous = read().get(scope)
       const id = previous && enabled ? firstMissed(items, previous) : undefined
-      // 탭에 돌아온 시점의 경계를 고정한다. 이후 도착하는 항목은 경계를 옮기지 않는다.
+      // Fixes the boundary at the moment of returning to the tab. Items that arrive later do not move it.
       // oxlint-disable-next-line react/set-state-in-effect
       setMark(id ? { scope, id } : null)
     }

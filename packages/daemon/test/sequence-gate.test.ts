@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { SequenceGate } from '../src/sequence-gate.js'
 
-/** 어디서 잘라도: 합치면 원본이고, 앞부분은 항상 완성된 데서 끝난다. */
+/** Wherever it is cut: joined, it is the original, and the first part always ends at a complete point. */
 const samples = [
   'a\x1b[31mb',
   '가🙂',
@@ -16,7 +16,7 @@ const samples = [
 // oxlint-disable-next-line no-control-regex
 const UNFINISHED = /\x1b(\(|\[[\d;]*|[\]P][^\x07\x1b]*\x1b?)?$/
 
-test('덜 온 제어 문자와 글자는 나머지가 올 때까지 붙든다', () => {
+test('holds incomplete control sequences and characters until the rest arrives', () => {
   for (const sample of samples) {
     const bytes = Buffer.from(sample)
     for (let cut = 1; cut < bytes.length; cut++) {
@@ -32,13 +32,13 @@ test('덜 온 제어 문자와 글자는 나머지가 올 때까지 붙든다', 
   }
 })
 
-test('완성된 것은 기다리지 않는다', () => {
+test('does not wait for what is complete', () => {
   for (const whole of ['\x1b[31m', '가', '\x1b]0;t\x07', '\x1b[?2004h\r\n', '\x1b7']) {
     expect(new SequenceGate().push(Buffer.from(whole)).toString()).toBe(whole)
   }
 })
 
-test('잘못된 바이트나 끝나지 않는 문자열을 끝없이 붙들지 않는다', () => {
+test('does not hold invalid bytes or never-ending strings forever', () => {
   const gate = new SequenceGate()
   expect(gate.push(Buffer.from([0xec, 0x41])).toString('latin1')).toBe('\xecA')
   gate.push(Buffer.from('\x1b]0;'))

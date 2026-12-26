@@ -27,7 +27,7 @@ function promptsOf(items: AgentItem[]) {
   return prompts
 }
 
-/** 처음과 끝을 고정하고 현재 읽는 질문이 표본 사이에 있으면 가장 가까운 안쪽 눈금을 교체한다. */
+/** Pins the first and last marks. If the question being read falls between samples, replaces the nearest inner mark. */
 export function railIndices(length: number, capacity: number, current: number) {
   const count = Math.min(length, Math.max(3, capacity))
   if (length <= count) return Array.from({ length }, (_, i) => i)
@@ -41,7 +41,7 @@ export function railIndices(length: number, capacity: number, current: number) {
   return ticks
 }
 
-// Orca의 원통형 눈금과 클릭 영역은 같은 호를 따른다.
+// Orca's cylindrical marks and their click areas follow the same arc.
 function railSlot(i: number, count: number) {
   const angle = (slot: number) => ((slot * 2) / count - 1) * 1.06
   const edge = (slot: number) => count * 5.5 * (1 + Math.sin(angle(slot)) / Math.sin(1.06))
@@ -221,7 +221,7 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
   const slot = anchor === null ? overview.indexOf(current) : Math.min(overview.length - 1, anchor)
   const ticks = anchor === null || searching || !expanded ? overview : overview.map((_, i) => current + i - slot)
   const offset = !searching && slot >= 0 ? railSlot(slot, ticks.length).center - ticks.length * 5.5 : 0
-  // 검색창은 전체 질문 수에 맞춰 고정하고 눈금만 필터링된 목록의 중앙으로 이동한다.
+  // Fixes the search box to the total number of questions and moves only the marks to the center of the filtered list.
   const searchTop = Math.min(12, prompts.length - 1) * 14 + 78
   const searchCenter = 98 + Math.min(12, Math.max(0, results.length - 1)) * 14
   const step = (index: number) => {
@@ -296,7 +296,7 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
           e.preventDefault()
           e.stopPropagation()
           resetWheel()
-          // 포인터가 이미 목적지를 강조해도 키보드 초점은 다른 눈금에 남아 있을 수 있다.
+          // Even when the pointer already highlights a target, keyboard focus may remain on another mark.
           if (!searching && next === current) {
             root.current?.querySelector<HTMLButtonElement>('[data-lit=true]')?.focus({ preventScroll: true })
             return

@@ -2,7 +2,7 @@
 <html lang="ko">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
-<title>판교, 눈 오는 해질녘</title>
+<title>Pangyo, a snowy dusk</title>
 <link rel="icon" href="data:," />
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2436; color: #fff; font: 14px/1.5 "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
@@ -35,17 +35,17 @@
 <canvas id="map" class="hud" width="296" height="296"></canvas>
 <div id="stat" class="hud"></div>
 <div id="keys" class="hud">
-  <button data-k="KeyW" aria-label="앞으로">W</button>
-  <button data-k="KeyA" aria-label="왼쪽">A</button>
-  <button data-k="KeyS" aria-label="뒤로">S</button>
-  <button data-k="KeyD" aria-label="오른쪽">D</button>
+  <button data-k="KeyW" aria-label="Forward">W</button>
+  <button data-k="KeyA" aria-label="Left">A</button>
+  <button data-k="KeyS" aria-label="Back">S</button>
+  <button data-k="KeyD" aria-label="Right">D</button>
 </div>
 <div id="menu" class="hud">
-  <button id="auto" aria-pressed="false">자동 주행 (T)</button>
-  <button id="drone" aria-pressed="false">드론 (F)</button>
+  <button id="auto" aria-pressed="false">Autopilot (T)</button>
+  <button id="drone" aria-pressed="false">Drone (F)</button>
 </div>
-<div id="credit" class="hud">지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자 · 간판·차·사람은 연출</div>
-<div id="load">동네를 짓는 중…</div>
+<div id="credit" class="hud">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · signs, cars and people are staged</div>
+<div id="load">Building the neighborhood…</div>
 <script type="importmap">
   { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
 </script>

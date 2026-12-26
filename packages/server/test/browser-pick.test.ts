@@ -8,7 +8,7 @@ import { fakeBrowser } from './fake-browser.js'
 const PICKED: Picked = {
   url: 'https://a.example/',
   selector: '#b',
-  html: '<button id="b">저장</button>',
+  html: '<button id="b">Save</button>',
   styles: {},
   rect: { x: 1, y: 2, width: 30, height: 40 },
   secret: false,
@@ -20,14 +20,14 @@ const soon = () => new Promise((r) => setTimeout(r, 10))
 async function rig() {
   const fake = fakeBrowser()
   const store = { getSetting: <T>(_k: string, f: T) => f, setSetting: () => {} }
-  /** 고른 것을 넣는 손. 신호가 오면 고르지 않은 것으로 끝난다. */
+  /** The hand that supplies the pick. When the signal arrives it ends as if nothing was picked. */
   let choose: (p: Picked | undefined) => void = () => {}
   const marks: string[][] = []
   const driver: Driver = {
     run: async () => ({ receipt: {} }),
     control: async () => {},
     input: () => {},
-    measure: () => Promise.reject(new Error('재지 않는다')),
+    measure: () => Promise.reject(new Error('not measured')),
     pickOne: (signal) =>
       new Promise((r) => {
         choose = r
@@ -42,13 +42,13 @@ async function rig() {
   const browser = new BrowserService({ store, host: fake.host, pitterPorts: () => [] })
   const agents = new BrowserAgents({ browser, store, attach: async () => driver })
   const picker = new BrowserPicker(browser, agents)
-  const { id } = agents.create({ name: '조사' })
+  const { id } = agents.create({ name: 'Research' })
   await agents.act(agents.start(id).id, { open: 'https://a.example/' })
   fake.events.state(`${id}-p1`, { url: 'https://a.example/', loading: false })
   return { fake, browser, agents, picker, marks, id, page: `${id}-p1`, choose: (p?: Picked) => choose(p) }
 }
 
-/** 내 탭에 붙는 CDP. 검사를 켜면 바로 Esc를 누른 것으로 친다. */
+/** The CDP attached to my tab. Turning on inspection counts as pressing Esc at once. */
 const escape = (): Cdp => {
   const all = new Set<Parameters<Cdp['on']>[0]>()
   return {
@@ -65,26 +65,26 @@ const escape = (): Cdp => {
   }
 }
 
-test('내 탭은 고르는 동안만 붙고, 끝나면 뗀다', async () => {
+test('attaches to my tab only while picking and detaches at the end', async () => {
   const { fake, browser, picker } = await rig()
   browser.openMine('https://me.example/')
   fake.calls.length = 0
   fake.inspected = escape()
   expect(await picker.pick('me-p1', live())).toBeUndefined()
-  // 누름은 검사를 켜기 전부터 끈 다음까지 막는다.
+  // Presses are blocked from before inspection turns on until after it turns off.
   expect(fake.calls).toEqual(['hold me-p1', 'focus me-p1', 'inspect me-p1', 'inspect done me-p1', 'release me-p1'])
-  // 복사하려고 고를 때만 키를 막는다.
+  // Keys are blocked only when picking to copy.
   fake.calls.length = 0
   await picker.pick('me-p1', live(), true)
   expect(fake.calls[0]).toBe('hold me-p1 keys')
-  // 붙은 뒤 실패해도 뗀다.
+  // It detaches even on a failure after attaching.
   fake.calls.length = 0
-  fake.inspected = { send: () => Promise.reject(new Error('깨짐')), on: () => () => {} }
-  await expect(picker.pick('me-p1', live())).rejects.toThrow('깨짐')
+  fake.inspected = { send: () => Promise.reject(new Error('broken')), on: () => () => {} }
+  await expect(picker.pick('me-p1', live())).rejects.toThrow('broken')
   expect(fake.calls.slice(-2)).toEqual(['inspect done me-p1', 'release me-p1'])
 })
 
-test('가져온 공간에서 고르면 그림까지 주고, iframe이면 그 주소도 준다', async () => {
+test('picking in a space that was taken over also gives a picture, and the address for an iframe', async () => {
   const { agents, picker, id, page, choose } = await rig()
   await agents.take(id)
   const one = picker.pick(page, live())
@@ -103,7 +103,7 @@ test('가져온 공간에서 고르면 그림까지 주고, iframe이면 그 주
   expect(await two).toMatchObject({ url: 'https://a.example/', frame: 'https://pay.example/' })
 })
 
-test('비밀 값이 글자로 보이는 자리는 찍지 않는다', async () => {
+test('does not capture a spot where a secret value shows as text', async () => {
   const { agents, fake, picker, id, page, choose } = await rig()
   await agents.take(id)
   const one = picker.pick(page, live())
@@ -115,7 +115,7 @@ test('비밀 값이 글자로 보이는 자리는 찍지 않는다', async () =>
   expect(fake.calls.some((c) => c.startsWith('shot'))).toBe(false)
 })
 
-test('에이전트나 원격이 조작하는 공간에서는 고르지 못한다', async () => {
+test('cannot pick in a space controlled by the agent or a remote screen', async () => {
   const { agents, picker, id, page } = await rig()
   await expect(picker.pick(page, live())).rejects.toThrow(code('page_closed'))
   await agents.take(id, true)
@@ -123,7 +123,7 @@ test('에이전트나 원격이 조작하는 공간에서는 고르지 못한다
   await expect(picker.pick('me-p9', live())).rejects.toThrow(code('page_closed'))
 })
 
-test('앞의 고르기가 멈춰 끝나지 않아도 다음 고르기는 시작한다', async () => {
+test('the next pick starts even if the previous one hangs', async () => {
   const { fake, agents, picker, id, page, choose } = await rig()
   await agents.take(id)
   const shot = fake.host.shot
@@ -139,7 +139,7 @@ test('앞의 고르기가 멈춰 끝나지 않아도 다음 고르기는 시작�
   expect(await Promise.race([next, soon()])).toMatchObject({ selector: '#b', image: 'aW1n' })
 })
 
-test('고르는 중에 폰이 가져가거나 공간이 끝나거나 다시 고르면 앞의 고르기가 끝난다', async () => {
+test('the previous pick ends when a phone takes over, the space ends or another pick starts', async () => {
   const { agents, picker, id, page, choose } = await rig()
   await agents.take(id)
   const a = picker.pick(page, live())
@@ -157,17 +157,17 @@ test('고르는 중에 폰이 가져가거나 공간이 끝나거나 다시 고�
   choose()
 })
 
-test('붙여 둔 번호는 그림을 찍기 전에 지우고, 고르는 중에 온 번호는 다 고른 뒤에 붙인다', async () => {
+test('numbers already attached are cleared before the picture is taken, and numbers that arrive during a pick are attached after it', async () => {
   const { agents, fake, picker, marks, id, page, choose } = await rig()
   await agents.take(id)
   const mark = (label: string) => ({ label, selector: '#b' })
-  // 붙인 적이 없으면 지울 것도 없다.
+  // If none were attached there is nothing to clear.
   await picker.mark(page, [])
   expect(marks).toEqual([])
   await picker.mark(page, [mark('1')])
   const shot = fake.host.shot
   fake.host.shot = async (...a) => {
-    marks.push(['찍음'])
+    marks.push(['shot'])
     return shot(...a)
   }
   const one = picker.pick(page, live())
@@ -177,24 +177,24 @@ test('붙여 둔 번호는 그림을 찍기 전에 지우고, 고르는 중에 �
   choose(PICKED)
   await one
   await later
-  expect(marks).toEqual([['1'], [], ['찍음'], ['1', '2']])
+  expect(marks).toEqual([['1'], [], ['shot'], ['1', '2']])
 })
 
-test('기다리는 번호가 있어도 다시 고르면 앞의 고르기가 바로 끝난다', async () => {
+test('picking again ends the previous pick at once even with numbers waiting', async () => {
   const { agents, picker, id, page, choose } = await rig()
   await agents.take(id)
   const one = picker.pick(page, live())
   await soon()
   const later = picker.mark(page, [])
   const two = picker.pick(page, live())
-  expect(await Promise.race([one.then(() => '끝'), new Promise((r) => setTimeout(r, 500, '멈춤'))])).toBe('끝')
+  expect(await Promise.race([one.then(() => 'done'), new Promise((r) => setTimeout(r, 500, 'stuck'))])).toBe('done')
   await later
   await soon()
   choose(PICKED)
   expect(await two).toMatchObject({ selector: '#b' })
 })
 
-test('바깥 요소로 옮기면 그림 없이 주고, 고를 수 없는 페이지는 거절한다', async () => {
+test('moving to an outer element gives no picture, and a page that cannot be picked is refused', async () => {
   const { agents, picker, id, page } = await rig()
   await expect(picker.step(page, { from: 'f:5', to: 'parent' })).rejects.toThrow(code('page_closed'))
   await agents.take(id)

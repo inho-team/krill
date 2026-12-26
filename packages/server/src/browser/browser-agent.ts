@@ -38,61 +38,61 @@ import type { BrowserService } from './browser.js'
 
 export type Driver = {
   run(action: BrowserPageAction, signal: AbortSignal): Promise<ActionResult>
-  /** 지금 화면을 잰다. */
+  /** Measures the current screen. */
   measure(size: DesignSize, focus: boolean, signal: AbortSignal): Promise<Measured>
-  /** 조작하는 쪽을 바꾼다. */
+  /** Changes who is in control. */
   control(who: Operator): Promise<void>
-  /** 원격 화면의 입력. */
+  /** Input from a remote screen. */
   input(m: PageInput): void
-  /** 사용자가 요소 하나를 고르게 한다. */
+  /** Lets the user pick one element. */
   pickOne(signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined>
   stepOne(step: BrowserPickStep): Promise<Picked | undefined>
   mark(marks: BrowserMark[]): Promise<void>
-  /** 원격 화면에서 누른 자리의 요소와, 그 바깥이나 안의 요소. */
+  /** The element at the pressed spot on a remote screen, and the elements outside or inside it. */
   pickAt(at: BrowserPickAt): Promise<PickedAt | undefined>
   stepAt(step: BrowserPickStep): Promise<PickedAt | undefined>
   dispose(): void
-  /** 답을 기다리는 경고 창. */
+  /** A dialog waiting for an answer. */
   readonly waitingDialog?: { type: string; message: string } | undefined
 }
 export type Run = { id: string; spaceId: string; end(): void }
 
 type Meta = { id: string; name: string; ticket?: string; me?: string }
-/** 사용자가 답했는데 듣는 명령이 없는 공간. handoff: 조작을 마치고 돌려줬다, answer: 요청에 답했다. */
+/** A space where the user answered but no command is listening. handoff: finished controlling and gave it back, answer: answered a request. */
 export type Resumed = Meta & { why: 'handoff' | 'answer' }
 type Space = Meta & {
-  /** sized: 이 실행이 크기를 바꾼 공간이나 페이지. */
+  /** sized: the space or pages whose size this run changed. */
   run?: { id: string; stop: AbortController; sized?: string }
-  /** 끝나지 않은 동작 수와, 마지막으로 일한 시각. 쉬는 공간을 가릴 때 쓴다. */
+  /** Number of unfinished actions and the time of the last work. Used to tell which spaces are idle. */
   busy: number
   used: number
-  /** 이 공간에서 지금까지 열린 새 창. 동작 결과에 담고 비운다. */
+  /** New windows opened in this space so far. Included in the action result, then cleared. */
   popups: { opener: string; page: string }[]
   log: BrowserActivity[]
   state: 'agent' | 'waiting' | 'user'
   ask?: Ask
-  /** 사용자의 답. 에이전트가 한 번 들으면 비운다. */
+  /** The user's answer. Cleared once the agent has heard it. */
   answer?: CliBrowserWait['answer']
   denied?: BrowserAsk
-  /** 에이전트가 끝내며 사용자에게 남긴 공간. */
+  /** A space the agent left to the user when finishing. */
   kept?: true
-  /** 페이지를 맞춰 둘 쪽. 돌려줄 때는 state보다 먼저 바뀐다. */
+  /** Who the pages are fitted for. When giving back, this changes before state. */
   operator: Operator
-  /** 원격 화면에서 가져갔다. */
+  /** Taken over from a remote screen. */
   remote?: true
-  /** 허용해서 로그인을 복사하는 중인 요청. */
+  /** A request that was allowed and whose sign-in is being copied. */
   copying?: Ask
-  /** 상태가 바뀌기를 기다리는 명령. */
+  /** Commands waiting for the state to change. */
   waiters: Set<() => void>
 }
-/** answer: 권한을 요청한 페이지에 답을 준다. 답 없이 끝나면 undefined. */
+/** answer: gives the answer to the page that asked for permission. undefined if it ends without one. */
 type Ask = BrowserAsk & { answer?: (allow: boolean | undefined) => void }
 type Request<T = BrowserAsk> = T extends BrowserAsk ? Omit<T, 'id'> : never
 
-/** 원격 화면에 파일을 묻고, 고른 파일을 이 컴퓨터에 둔 경로를 준다. */
+/** Asks the remote screen for files and gives the paths where the chosen files were placed on this computer. */
 export type AskFile = (pageId: string, f: { multiple?: boolean }) => Promise<string[] | undefined>
 export type Answer = Extract<BrowserScreenInput, { type: 'answer' }>['value']
-/** 드롭다운과 날짜에 온 답만 고른다. */
+/** Picks only answers meant for dropdowns and dates. */
 export const pickedOf = (v: Answer | undefined) =>
   typeof v === 'boolean' || (Array.isArray(v) && typeof v[0] === 'string')
     ? undefined
@@ -103,18 +103,18 @@ const SPACES_KEY = 'browser.spaces'
 const IDLE_MS = 30 * 60_000
 const SWEEP_MS = 60_000
 const LOG_MAX = 500
-/** 답하지 않는 페이지를 기다리는 한도. */
+/** Limit for waiting on a page that does not respond. */
 const CONTROL_MS = 3000
-/** 에이전트가 wait로 듣거나 움직이기를 기다리는 시간. 넘으면 세션에 알린다. */
+/** How long to wait for the agent to listen with wait or act. Beyond it, the session is told. */
 const RESUME_MS = 5000
-/** 내린 페이지를 다시 열었을 때 결과에 적는 말. */
+/** What to write in the result when an unloaded page was opened again. */
 const REOPENED =
-  '쉬는 동안 내렸던 페이지를 다시 열었다. 입력하던 내용은 사라졌고 요소 번호도 바뀌었다. snapshot으로 다시 읽는다.'
+  'The page was unloaded while idle and has been opened again. What was being typed is gone and the element numbers changed. Read it again with snapshot.'
 
 const PASSKEY = (from: string) =>
-  `${from}에서 패스키나 보안 키를 기다린다. 대신할 수 없다. handoff로 사용자에게 부탁하거나 dismissDialog()로 취소한다.`
+  `${from} is waiting for a passkey or security key. You cannot do this for the user. Ask the user with handoff, or cancel with dismissDialog().`
 
-/** 에이전트 공간의 실행과 동작. 누가 언제 무엇을 해도 되는지는 여기서만 정한다. */
+/** Runs and actions in agent spaces. Who may do what, and when, is decided only here. */
 export class BrowserAgents {
   private readonly spaces = new Map<string, Space>()
   private readonly interrupted = new Map<string, Meta>()
@@ -122,11 +122,11 @@ export class BrowserAgents {
   private readonly timer: NodeJS.Timeout
   private readonly attach: (cdp: Cdp, opts: AttachOptions) => Promise<Driver>
   private readonly now: () => number
-  /** 원격 화면에 묻는다. 답 없이 끝나면 undefined. BrowserScreens가 넣는다. */
+  /** Asks the remote screen. undefined if it ends without an answer. Set by BrowserScreens. */
   prompt: (pageId: string, p: Prompt) => Promise<Answer | undefined> = async () => undefined
-  /** 원격 화면에 잠깐 알린다. */
+  /** Briefly notifies the remote screen. */
   file: AskFile = async () => undefined
-  /** 곧 조작할 자리를 보는 화면에 알린다. 보는 화면이 없으면 undefined. BrowserScreens가 넣는다. */
+  /** Tells watching screens the spot about to be used. undefined if no screen is watching. Set by BrowserScreens. */
   aim: (pageId: string, p: { x: number; y: number; press: boolean }) => Promise<void> | undefined = () => undefined
 
   constructor(
@@ -135,11 +135,11 @@ export class BrowserAgents {
       store: { getSetting<T>(key: string, fallback: T): T; setSetting(key: string, value: unknown): void }
       attach?: (cdp: Cdp, opts: AttachOptions) => Promise<Driver>
       now?: () => number
-      /** 공간에 보일 팀원 이름. */
+      /** Member name shown on the space. */
       who?: (s: { me?: string; ticket?: string }) => string | undefined
-      /** 공간을 만든 세션. */
+      /** The session that created the space. */
       session?: (me: string | undefined) => BrowserSpaceView['session']
-      /** 사용자의 답을 아무도 듣지 않았다. */
+      /** Nobody listened to the user's answer. */
       resumed?: (s: Resumed) => void
     },
   ) {
@@ -151,7 +151,7 @@ export class BrowserAgents {
     opts.browser.on('agentPopup', (opener: string, page: string) => {
       this.spaceOf(page)?.popups.push({ opener, page })
     })
-    // 바로 붙어야 새 창이 띄우는 경고 창을 놓치지 않고, 인쇄도 처음부터 막는다.
+    // Attach right away so dialogs opened by a new window are not missed, and printing is blocked from the start.
     opts.browser.on('agentOpened', (page: string) => void this.driver(page).catch(() => {}))
     const saved = opts.store.getSetting<unknown>(SPACES_KEY, [])
     for (const m of Array.isArray(saved) ? (saved as Meta[]) : [])
@@ -183,9 +183,9 @@ export class BrowserAgents {
     return this.space(id)
   }
 
-  /** 같은 티켓이나 같은 세션의 공간. 어느 쪽도 모르면 보여 주지 않는다. */
+  /** Spaces of the same ticket or the same session. If neither is known, shows none. */
   list({ ticket, me }: { ticket?: string | undefined; me?: string | undefined }): CliBrowserSpace[] {
-    // 키가 KRL-이던 때 저장한 공간과 옛 명령도 같은 티켓으로 찾도록 번호로 견준다.
+    // Compare by number so spaces saved when keys were KRL-, and old commands, find the same ticket.
     const number = ticket ? parseTicketKey(ticket) : undefined
     const mine = (s: Meta) =>
       ticket ? number !== undefined && !!s.ticket && parseTicketKey(s.ticket) === number : !!me && s.me === me
@@ -203,7 +203,7 @@ export class BrowserAgents {
       running: !!s.run,
       pages: this.opts.browser.pagesOf(id).map((p) => ({
         page: short(p.id),
-        // 로그인하는 동안의 주소와 제목에는 사용자의 정보가 있을 수 있다.
+        // Addresses and titles during sign-in may contain the user's information.
         url: s.state === 'agent' ? p.url : '',
         title: s.state === 'agent' ? p.title : '',
         ...(p.openerId ? { opener: short(p.openerId) } : {}),
@@ -216,11 +216,14 @@ export class BrowserAgents {
     return [...this.get(id).log]
   }
 
-  /** 스크립트 하나를 시작한다. end를 부르면 남은 동작이 들어가지 않는다. */
+  /** Starts one script. After end is called, remaining actions do not go in. */
   start(id: string): Run {
     const s = this.mine(id)
     if (s.run)
-      throw new BrowserError('busy', '이 공간에서 다른 스크립트가 실행 중이다. 끝난 뒤 다시 하거나 새 공간을 만든다.')
+      throw new BrowserError(
+        'busy',
+        'Another script is running in this space. Try again after it ends, or create a new space.',
+      )
     const run: NonNullable<Space['run']> = {
       id: `run_${randomBytes(12).toString('base64url')}`,
       stop: new AbortController(),
@@ -237,7 +240,7 @@ export class BrowserAgents {
         if (s.run !== run) return
         delete s.run
         s.used = this.now()
-        // 사용자가 가져갔으면 크기는 이미 그쪽에 맞춰졌다.
+        // If the user took over, the size already fits that side.
         if (run.sized && this.spaces.get(id) === s && s.operator === 'agent') this.opts.browser.resize(run.sized, null)
         this.opts.browser.refresh()
       },
@@ -258,7 +261,7 @@ export class BrowserAgents {
     }
   }
 
-  /** 실행 중인 공간의 페이지를 잰다. 스크립트가 아니라 UI 검사만 부른다. */
+  /** Measures a page of a space in a run. Called only by the UI check, not by scripts. */
   async measure(runId: string, name: string, size: DesignSize, focus: boolean): Promise<Measured> {
     const { s, signal } = this.running(runId)
     s.busy++
@@ -272,7 +275,7 @@ export class BrowserAgents {
     }
   }
 
-  /** 실행 중인 공간이나 그 안의 한 페이지의 크기를 바꾼다. 실행이 끝나면 원래대로 돌아간다. */
+  /** Changes the size of a space in a run, or of one page in it. It goes back when the run ends. */
   setSize(runId: string, size: DesignSize, page?: string): void {
     const { s } = this.running(runId)
     const id = page === undefined ? s.id : this.page(s, page).id
@@ -282,16 +285,16 @@ export class BrowserAgents {
 
   private running(runId: string): { s: Space; signal: AbortSignal } {
     const s = [...this.spaces.values()].find((x) => x.run?.id === runId)
-    if (!s) throw new BrowserError('run_ended', '이 실행은 이미 끝났다. 스크립트를 다시 실행한다.')
+    if (!s) throw new BrowserError('run_ended', 'This run has already ended. Run the script again.')
     const { signal } = s.run!.stop
-    // 제어권이 바뀐 실행은 돌려받은 뒤에도 이어지지 않는다.
+    // A run whose control changed hands does not continue even after control returns.
     signal.throwIfAborted()
     return { s, signal }
   }
 
   /**
-   * 사용자가 공간을 가져온다. 하던 동작과 남은 동작이 바로 멈춘다.
-   * remote: 맥의 Pitter 창이 아닌 화면에서 조작한다. 이미 가져왔으면 조작하는 곳만 바꾼다.
+   * The user takes over a space. The action in progress and the remaining ones stop right away.
+   * remote: controlled from a screen that is not the Pitter window on the Mac. If already taken over, only changes where it is controlled from.
    */
   async take(id: string, remote = false): Promise<void> {
     const s = this.get(id)
@@ -306,30 +309,30 @@ export class BrowserAgents {
     await this.control(s)
   }
 
-  /** 폰의 늦은 요청이 맥에서 하는 조작에 끼어들지 못하게 한다. */
+  /** Keeps a late request from a phone from interfering with control on the Mac. */
   onlyRemote(id: string): void {
     if (this.spaces.get(id)?.state === 'user' && !this.remote(id))
-      throw new BrowserError('elsewhere', `다른 화면에서 조작 중인 공간이다: ${id}`)
+      throw new BrowserError('elsewhere', `This space is being controlled from another screen: ${id}`)
   }
 
-  /** 사용자가 돌려준다. saveSite면 그 사이트의 로그인을 내 브라우저에 저장한다. */
+  /** The user gives it back. With saveSite, that site's sign-in is saved to my browser. */
   async giveBack(id: string, saveSite?: string): Promise<void> {
     const s = this.get(id)
-    if (s.kept) throw new BrowserError('space_closed', '에이전트가 이미 일을 끝낸 공간이다.')
+    if (s.kept) throw new BrowserError('space_closed', 'The agent has already finished its work in this space.')
     if (s.state !== 'user') return
     const who = s.operator
     if (saveSite !== undefined) {
       if (!this.opts.browser.pagesOf(id).some((p) => siteOf(p.url) === saveSite))
-        throw new BrowserError('bad_request', `지금 열린 페이지의 사이트가 아니다: ${saveSite}`)
+        throw new BrowserError('bad_request', `That is not the site of a page open now: ${saveSite}`)
       await this.opts.browser.copyLogin(id, 'me', saveSite)
     }
-    // 저장하는 사이 다른 화면에서 가져갔으면 그쪽이 조작한다.
+    // If another screen took over while saving, that side is in control.
     if (this.spaces.get(id) !== s || s.operator !== who) return
-    // 먼저 창에서 떼고, 보호를 다시 건 다음에 에이전트가 움직이게 한다.
+    // Detach from the window first and restore the protection, then let the agent act.
     s.operator = 'agent'
     this.opts.browser.setControl(id, 'agent')
     await this.control(s)
-    // 그사이 다른 화면에서 다시 가져갔으면 그쪽이 조작한다.
+    // If another screen took over again meanwhile, that side is in control.
     if (this.spaces.get(id) !== s || s.operator !== 'agent') return
     s.answer = { kind: 'handoff' }
     this.change(s, 'agent')
@@ -337,12 +340,12 @@ export class BrowserAgents {
     this.tellLater(s, 'handoff')
   }
 
-  /** 승인 카드의 답. 화면에서 본 그 요청일 때만 듣는다. */
+  /** Answer to an approval card. Accepted only if it is the same request that was seen on the screen. */
   async answer(id: string, askId: string, allow: boolean, remote = false): Promise<void> {
     const s = this.get(id)
     const { ask } = s
-    const gone = () => new BrowserError('request_gone', '이미 끝났거나 바뀐 요청이다.')
-    // 허용해서 복사하는 중이면 거절로 뒤집을 수 없다.
+    const gone = () => new BrowserError('request_gone', 'This request has already ended or changed.')
+    // If it was allowed and is being copied, it cannot be turned into a refusal.
     if (s.state !== 'waiting' || ask?.id !== askId || s.copying === ask) throw gone()
     if (allow && ask.kind === 'handoff') return this.take(id, remote)
     if (!allow) s.denied = ask
@@ -358,7 +361,7 @@ export class BrowserAgents {
     this.tellLater(s, 'answer')
   }
 
-  /** 에이전트가 기다리지 않고 차례를 끝냈으면 답을 들을 명령이 없다. 잠시 보고 세션에 알린다. */
+  /** If the agent ended its turn without waiting, no command will hear the answer. Watches for a moment, then tells the session. */
   private tellLater(s: Space, why: Resumed['why']): void {
     const { resumed } = this.opts
     if (!resumed) return
@@ -372,13 +375,13 @@ export class BrowserAgents {
     }, RESUME_MS).unref()
   }
 
-  /** 원격 화면에서 조작하는 중인지. */
+  /** Whether it is being controlled from a remote screen. */
   remote(id: string): boolean {
     const s = this.spaces.get(id)
     return s?.state === 'user' && s.operator === 'remote'
   }
 
-  /** 원격 화면의 입력. 그 공간을 원격으로 조작하는 중이 아니면 버린다. */
+  /** Input from a remote screen. Dropped if the space is not being controlled remotely. */
   input(pageId: string, m: PageInput): void {
     const s = this.spaceOf(pageId)
     if (s && this.remote(s.id))
@@ -388,7 +391,7 @@ export class BrowserAgents {
       )
   }
 
-  /** 맥의 Pitter 창에서 요소를 고를 수 있는 페이지: 내 탭과, 맥에서 조작하려고 가져온 공간의 페이지. */
+  /** Pages where an element can be picked in the Pitter window on the Mac: my tabs, and pages of spaces taken over for control on the Mac. */
   pickable(pageId: string): BrowserPage | undefined {
     if (this.opts.browser.isMine(pageId)) {
       const page = this.opts.browser.myPage(pageId)
@@ -418,32 +421,32 @@ export class BrowserAgents {
     return s && this.remote(s.id) ? this.find(s, pageId) : undefined
   }
 
-  /** 원격으로 조작하는 공간의 페이지를 다루는 손. */
+  /** The hand that works on a page of a remotely controlled space. */
   async remoteHand(pageId: string): Promise<Pick<Driver, 'pickAt' | 'stepAt'>> {
     const s = this.spaceOf(pageId)
-    if (!s || !this.remote(s.id)) throw new BrowserError('page_closed', `조작 중인 페이지가 아니다: ${pageId}`)
+    if (!s || !this.remote(s.id)) throw new BrowserError('page_closed', `This page is not being controlled: ${pageId}`)
     return this.driver(pageId)
   }
 
-  /** 페이지를 원격 화면의 크기로 바꾼다. */
+  /** Changes the page to the size of the remote screen. */
   resize(id: string, size: { width: number; height: number }): void {
     if (this.remote(id)) this.opts.browser.resize(id, size)
   }
 
-  /** 에이전트가 사용자에게 넘긴다. */
+  /** The agent hands over to the user. */
   handoff(id: string, reason: string): CliBrowserSpace {
     this.request(this.mine(id), { kind: 'handoff', reason })
     return this.space(id)
   }
 
-  /** 에이전트가 사이트의 로그인을 부탁한다. 승인하기 전에는 아무것도 복사하지 않는다. */
+  /** The agent asks for a site's sign-in. Nothing is copied before approval. */
   login(id: string, text: string): CliBrowserSpace {
     const site = parseSite(text)
     this.request(this.mine(id), { kind: 'login', site })
     return this.space(id)
   }
 
-  /** 에이전트가 다시 움직일 수 있을 때까지 기다린다. 시간이 지나면 지금 상태를 준다. */
+  /** Waits until the agent can act again. When time runs out, gives the current state. */
   async wait(id: string, ms: number, signal: AbortSignal): Promise<CliBrowserWait> {
     const until = Date.now() + ms
     for (;;) {
@@ -470,7 +473,7 @@ export class BrowserAgents {
     }
   }
 
-  /** 에이전트가 페이지를 남기고 끝낸다. 공간은 사용자의 것이 된다. */
+  /** The agent finishes and leaves the pages. The space becomes the user's. */
   async keep(id: string): Promise<void> {
     const s = this.agents(id)
     s.kept = true
@@ -478,7 +481,7 @@ export class BrowserAgents {
     this.opts.browser.refresh()
   }
 
-  /** 에이전트가 끝낸다. 사용자가 조작하는 중이면 끝내지 못한다. */
+  /** The agent finishes. It cannot while the user is in control. */
   async end(id: string): Promise<void> {
     if (this.interrupted.has(id)) return this.finish(id)
     const s = this.agents(id)
@@ -498,7 +501,7 @@ export class BrowserAgents {
     await this.opts.browser.closeSpace(id)
   }
 
-  /** 30분 동안 명령이 없던 공간의 페이지를 내린다. */
+  /** Unloads the pages of spaces that had no command for 30 minutes. */
   sweep(): void {
     for (const s of this.spaces.values()) {
       if (s.state !== 'agent' || s.busy > 0 || this.now() - s.used < IDLE_MS) continue
@@ -509,14 +512,14 @@ export class BrowserAgents {
     }
   }
 
-  /** 앱을 끌 때. 열려 있던 공간은 다음에 "중단됨"으로 보인다. */
+  /** When the app quits. Spaces that were open show as "interrupted" next time. */
   async close(): Promise<void> {
     clearInterval(this.timer)
     for (const s of this.spaces.values()) s.run?.stop.abort()
     for (const id of this.drivers.keys()) this.drop(id)
   }
 
-  /** 상태를 바꾸고 하던 실행을 멈춘다. 답하지 않은 요청은 답 없이 끝낸다. */
+  /** Changes the state and stops the current run. Unanswered requests end without an answer. */
   private change(s: Space, state: Space['state'], ask?: Ask): void {
     const old = s.ask
     delete s.ask
@@ -540,34 +543,35 @@ export class BrowserAgents {
     this.opts.browser.refresh()
   }
 
-  /** 에이전트가 움직이는 중에 페이지가 권한을 요청하면 사용자에게 묻는다. 그 밖에는 답하지 않는다. */
+  /** If a page asks for permission while the agent is acting, asks the user. Otherwise it gives no answer. */
   private permission(pageId: string, site: string, what: string[]): Promise<boolean | undefined> {
     const s = this.spaceOf(pageId)
     if (!s || s.state !== 'agent' || !s.run || s.run.stop.signal.aborted) return Promise.resolve(undefined)
     return new Promise((done) => this.request(s, { kind: 'permission', site, what }, done))
   }
 
-  /** 열려 있는 모든 페이지를 사용자에게 넘기거나 돌려받는다. */
+  /** Hands all open pages to the user, or takes them back. */
   private async control(s: Space): Promise<void> {
     const who = s.operator
     const all = this.opts.browser.pagesOf(s.id).map((p) =>
-      // 늦게 붙은 페이지는 그때 조작하는 쪽에만 맞춘다.
+      // A page attached late is fitted only to whoever is in control at that time.
       this.driver(p.id).then((d) => (s.operator === who ? d.control(who) : undefined)),
     )
-    // 그사이 닫히거나 멈춘 페이지가 제어권을 붙잡지 않게 한다.
+    // Keep a page that closed or hung meanwhile from holding on to control.
     let limit: NodeJS.Timeout | undefined
     await Promise.race([Promise.allSettled(all), new Promise((r) => (limit = setTimeout(r, CONTROL_MS)))])
     clearTimeout(limit)
   }
 
-  /** 에이전트가 쓸 수 있는 공간. 사용자에게 남긴 공간은 이미 끝난 것이다. */
+  /** Spaces the agent can use. A space left to the user has already ended. */
   private agents(id: string): Space {
     const s = this.get(id)
-    if (s.kept) throw new BrowserError('space_closed', '끝내면서 사용자에게 남긴 공간이다. 새 공간을 만든다.')
+    if (s.kept)
+      throw new BrowserError('space_closed', 'This space was left to the user when finishing. Create a new space.')
     return s
   }
 
-  /** 지금 에이전트가 움직일 수 있는 공간. 거절당한 일이 있으면 먼저 알린다. */
+  /** A space the agent can act in now. If something was refused, says so first. */
   private mine(id: string): Space {
     const s = this.agents(id)
     if (s.state !== 'agent') throw blocked(s)
@@ -581,11 +585,11 @@ export class BrowserAgents {
     delete s.denied
     const what =
       denied.kind === 'login'
-        ? `${denied.site} 로그인을 쓰는 것을`
+        ? `to let you use the ${denied.site} sign-in`
         : denied.kind === 'permission'
-          ? `${denied.site}의 권한 요청을`
-          : '이어받는 것을'
-    throw new BrowserError('denied', `사용자가 ${what} 거절했다. 다시 부탁하지 않는다. 공간은 계속 쓸 수 있다.`)
+          ? `the permission request of ${denied.site}`
+          : 'to take over'
+    throw new BrowserError('denied', `The user refused ${what}. Do not ask again. You can keep using the space.`)
   }
 
   private async perform(s: Space, input: CliBrowserAct, signal: AbortSignal) {
@@ -603,7 +607,7 @@ export class BrowserAgents {
         const r = await this.drive(s, id, { do: 'goto', url, timeout: input.timeout }, signal)
         return { page: short(id), receipt: r.receipt }
       } catch (e) {
-        // 열지 못한 페이지가 한도를 차지하지 않게 한다. 제어권이 바뀌어 멈춘 것이면 사용자가 볼 페이지다.
+        // Keep pages that failed to open from using up the limit. If it stopped because control changed hands, it is a page the user will see.
         const handed = signal.reason instanceof ActionError
         if (!handed && this.spaces.get(s.id) === s && this.find(s, id)) {
           this.drop(id)
@@ -617,7 +621,7 @@ export class BrowserAgents {
         ? { ...input.action, url: this.opts.browser.checkAddress(input.action.url) }
         : input.action
     const page = this.page(s, input.page)
-    // 패스키 요청은 크롬이라면 창으로 떴을 것이다. 에이전트는 취소만 할 수 있다.
+    // In Chrome a passkey request would have opened a window. The agent can only cancel it.
     if (action.do === 'dialog' && !action.accept && !(await this.dialogOf(page.id)))
       if (this.opts.browser.cancelPasskey(s.id, page.id)) return { receipt: {} }
     const notes: string[] = []
@@ -640,7 +644,7 @@ export class BrowserAgents {
       if (signal.aborted)
         throw signal.reason instanceof ActionError
           ? signal.reason
-          : new ActionError('run_ended', '실행이 끝나 남은 동작을 하지 않았다.')
+          : new ActionError('run_ended', 'The run ended, so the remaining actions were not done.')
       const r = await driver.run(action, signal)
       this.record(s, action.do, pageId, r.point ? { point: r.point } : {})
       return r
@@ -658,7 +662,7 @@ export class BrowserAgents {
     return (await this.drivers.get(pageId)?.catch(() => undefined))?.waitingDialog
   }
 
-  /** 새 창의 경고 창은 그 창을 연 페이지까지 멈춘다. 어디에 답해야 하는지 알린다. */
+  /** A dialog in a new window also stops the page that opened it. Tells where to answer. */
   private async dialogElsewhere(s: Space, pageId: string): Promise<ActionError | undefined> {
     for (const { id } of this.opts.browser.pagesOf(s.id)) {
       if (id === pageId) continue
@@ -666,7 +670,7 @@ export class BrowserAgents {
       if (d)
         return new ActionError(
           'dialog_open',
-          `${short(id)}에 ${d.type} 창이 떠 있어 이 페이지도 멈췄다: ${JSON.stringify(d.message)}. space.page('${short(id)}')의 acceptDialog()나 dismissDialog()로 답한다.`,
+          `${short(id)} has an open ${d.type} dialog, so this page stopped too: ${JSON.stringify(d.message)}. Answer with acceptDialog() or dismissDialog() of space.page('${short(id)}').`,
         )
     }
     return undefined
@@ -682,7 +686,7 @@ export class BrowserAgents {
           onDialog: async (x) => {
             if (s?.operator !== 'remote') return this.opts.browser.message(pageId, x)
             const ok = await this.prompt(pageId, { kind: 'dialog', dialog: x.type, message: x.message })
-            // 글을 받는 창(prompt)은 받지 않는다.
+            // Dialogs that take text (prompt) are not accepted.
             return ok === undefined ? undefined : ok !== false && x.type !== 'prompt'
           },
           onPick: async (pick) => {
@@ -694,7 +698,7 @@ export class BrowserAgents {
         }),
       )
       this.drivers.set(pageId, d)
-      // 붙지 못했으면 다음 동작 때 다시 해 본다.
+      // If it could not attach, try again on the next action.
       d.catch(() => this.drivers.get(pageId) === d && this.drivers.delete(pageId))
     }
     return d
@@ -722,8 +726,8 @@ export class BrowserAgents {
     throw new BrowserError(
       'space_closed',
       this.interrupted.has(id)
-        ? 'Pitter가 꺼지면서 중단된 공간이다. 이어서 쓸 수 없으니 새 공간을 만든다.'
-        : `닫혔거나 없는 공간이다: ${id}`,
+        ? 'This space was interrupted when Pitter quit. It cannot be continued, so create a new one.'
+        : `This space is closed or does not exist: ${id}`,
     )
   }
 
@@ -733,7 +737,7 @@ export class BrowserAgents {
 
   private page(s: Space, name: string): BrowserPage {
     const page = this.find(s, `${s.id}-${name}`)
-    if (!page) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${name}`)
+    if (!page) throw new BrowserError('page_closed', `This page is closed or does not exist: ${name}`)
     return page
   }
 
@@ -793,8 +797,8 @@ const blocked = (s: Space) =>
   s.state === 'user'
     ? new ActionError(
         'user_in_control',
-        `사용자가 이 공간을 조작하고 있다. pitter browser wait ${s.id}로 돌려받을 때까지 기다린다.`,
+        `The user is controlling this space. Wait with pitter browser wait ${s.id} until it is returned.`,
       )
-    : new ActionError('waiting_approval', `사용자의 답을 기다리고 있다. pitter browser wait ${s.id}로 기다린다.`)
-/** `sp_x-p1` → `p1`. 공간 id에도 `-`가 들어간다. */
+    : new ActionError('waiting_approval', `Waiting for the user's answer. Wait with pitter browser wait ${s.id}.`)
+/** `sp_x-p1` → `p1`. The space id contains `-` too. */
 const short = (pageId: string) => pageId.slice(pageId.lastIndexOf('-p') + 1)

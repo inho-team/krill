@@ -4,7 +4,7 @@ import { encryptPayload, generateVapidKeys, vapidAuth } from '../src/remote/web-
 
 const b = (s: string) => Buffer.from(s, 'base64url')
 
-test('RFC 8291 부록 A 값과 똑같이 암호화한다', () => {
+test('encrypts exactly to the values of RFC 8291 appendix A', () => {
   const body = encryptPayload(
     Buffer.from('When I grow up, I want to be a watermelon'),
     {
@@ -18,11 +18,11 @@ test('RFC 8291 부록 A 값과 똑같이 암호화한다', () => {
   )
 })
 
-test('받는 쪽이 복호화하면 원문이 나온다', () => {
+test('the original text comes out when the receiver decrypts it', () => {
   const ua = createECDH('prime256v1')
   ua.generateKeys()
   const auth = Buffer.from('0123456789abcdef')
-  const plain = Buffer.from(JSON.stringify({ title: '서하 님이 기다려요', body: 'x'.repeat(300) }))
+  const plain = Buffer.from(JSON.stringify({ title: 'Zoë is waiting', body: 'x'.repeat(300) }))
   const body = encryptPayload(plain, {
     p256dh: ua.getPublicKey().toString('base64url'),
     auth: auth.toString('base64url'),
@@ -44,7 +44,7 @@ test('받는 쪽이 복호화하면 원문이 나온다', () => {
   expect(out.subarray(0, out.length - 1).equals(plain)).toBe(true)
 })
 
-test('VAPID 토큰은 푸시 서비스 출처를 대상으로 공개키로 검증된다', () => {
+test('a VAPID token is verified with the public key, with the origin of the push service as its audience', () => {
   const keys = generateVapidKeys()
   expect(b(keys.publicKey).length).toBe(65)
   expect(b(keys.privateKey).length).toBe(32)
@@ -71,6 +71,6 @@ test('VAPID 토큰은 푸시 서비스 출처를 대상으로 공개키로 검�
   expect(verify('sha256', Buffer.from(`${head}.${claims}`), { key, dsaEncoding: 'ieee-p1363' }, b(sig))).toBe(true)
 })
 
-test('리뷰 10: 비밀키는 앞자리가 0이어도 늘 32바이트로 저장한다', () => {
+test('review 10: the private key is always saved as 32 bytes even when it starts with 0', () => {
   for (let i = 0; i < 3000; i++) expect(b(generateVapidKeys().privateKey).length).toBe(32)
 })

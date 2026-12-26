@@ -1,3 +1,4 @@
+import { serverText } from '../i18n/server-text'
 import { DeviceStatus, type DeviceInput } from '@pitter/protocol'
 import type { FromPage, ToPage } from '../device/bridge'
 import type { ScreenSocket } from './screen'
@@ -153,7 +154,7 @@ export class DeviceSession {
     const live = s.state === 'live' && this.drawn
     this.deps.toPage({ type: 'allow', on: live })
     if (live) return this.set({ state: 'live', code: undefined, message: undefined })
-    if (s.state === 'error') return this.set({ state: 'error', code: s.code, message: s.message })
+    if (s.state === 'error') return this.set({ state: 'error', code: s.code, message: serverText(s.message) })
     if (s.state === 'live') return
     this.set({ state: s.state, code: undefined, message: undefined })
   }

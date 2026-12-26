@@ -129,7 +129,7 @@ export function ImageViewer({ gallery, offset, onClose, onSave }: Props) {
   const blocked = !!(notes.length || edit || pending || saving)
   const step = (delta: number) => {
     if (blocked || drag.current || pan.current || index + delta < 0 || index + delta >= count) return
-    // 같은 주소의 그림으로 이동할 때도 이전 메모를 다시 실행하거나 확대 비율을 물려받지 않는다.
+    // Moving to an image with the same address does not rerun the earlier note or inherit its zoom level.
     resetHistory()
     setError('')
     setSize({ width: 0, height: 0 })

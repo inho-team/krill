@@ -1,13 +1,13 @@
-// screen-check.ts의 측정에 쓰는 시험 창. 보는 기기(맥)에서 컴파일해 띄운다. 정한 시간이 지나면 스스로 닫힌다.
-//   swiftc -O screen-motion.swift -o screen-motion && ./screen-motion [초, 기본 600]
-// 위 막대: 키를 누를 때마다 파랑 ↔ 빨강. 아래 막대: 맥이 Shift를 눌린 것으로 보면 자홍, 아니면 초록.
-// 그 사이는 60fps로 글을 흘려 화면을 계속 바꾼다. 누른 키와 글자는 어디에도 남기지 않는다.
+// Test window for the measurements in screen-check.ts. Compile and run it on the device being viewed (Mac). It closes itself after the set time.
+//   swiftc -O screen-motion.swift -o screen-motion && ./screen-motion [seconds, default 600]
+// Top bar: blue ↔ red on each key press. Bottom bar: magenta if the Mac considers Shift pressed, otherwise green.
+// In between, text scrolls at 60 fps so the screen keeps changing. Pressed keys and characters are not recorded anywhere.
 import AppKit
 
 final class MotionView: NSView {
   private var toggled = false
   private let start = CACurrentMediaTime()
-  private let lines = (0..<60).map { "\($0) 부드러운 화면 시험 The quick brown fox jumps 0123456789" }
+  private let lines = (0..<60).map { "\($0) Smooth screen test The quick brown fox jumps 0123456789" }
 
   override var acceptsFirstResponder: Bool { true }
   override var isFlipped: Bool { true }
@@ -34,8 +34,8 @@ final class MotionView: NSView {
     bar(y: bounds.height - 60, shiftHeld ? .magenta : .green)
   }
 
-  /// 화면 앱은 키마다 조합 상태를 따로 적어 보내서, 다음 글자만 봐서는 남은 Shift를 알 수 없다.
-  /// 그래서 macOS가 기억하는 키 상태를 직접 읽는다.
+  /// The screen app sends the modifier state with each key, so the next character alone does not reveal a stuck Shift.
+  /// So read the key state that macOS remembers directly.
   private var shiftHeld: Bool {
     let left: CGKeyCode = 56
     let right: CGKeyCode = 60
@@ -60,7 +60,7 @@ let window = NSWindow(
   styleMask: [.titled], backing: .buffered, defer: false)
 let view = MotionView()
 window.contentView = view
-window.title = "Pitter 화면 시험"
+window.title = "Pitter screen test"
 window.level = .floating
 window.makeKeyAndOrderFront(nil)
 window.makeFirstResponder(view)

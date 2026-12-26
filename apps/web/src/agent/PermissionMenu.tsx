@@ -7,15 +7,15 @@ export const isMode = (v: string | undefined): v is PermissionMode =>
   v === 'ask' || v === 'accept-edits' || v === 'auto' || v === 'full-access'
 
 type Props = {
-  /** undefined면 아직 읽는 중, 비었으면 이 채팅에서 고를 수 없다. */
+  /** undefined while still loading; empty when this chat offers no choice. */
   modes: PermissionMode[] | undefined
-  /** 기기가 준 지금 값. 새 채팅에서 고르기 전이면 없다. */
+  /** The current value reported by the device. Absent in a new chat before a choice is made. */
   current: string | undefined
   onPick(mode: PermissionMode): void
   onDismiss(): void
 }
 
-/** 권한 메뉴. 전체 허용은 한 번 더 묻는다. */
+/** The permission menu. Full access asks once more. */
 export function PermissionMenu({ modes, current, onPick, onDismiss }: Props) {
   const { t } = useI18n()
   const [confirming, setConfirming] = useState(false)

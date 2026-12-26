@@ -23,15 +23,17 @@
 
 ### Design direction
 
-- 로고의 주황색 탐색 바와 남색 글자(기본 스킨). 데스크톱 채널 화면과 같은 색을 쓴다
+- The light theme head is the logo orange with navy text (default skin). The dark theme head is navy
 
 - 밝기 차이로 나눈 층
 
 - 촘촘하지만 누르기 쉬운 목록
 
-- 색은 행동과 상태, 그리고 첫 화면의 머리와 목록에만
+- Color is only for actions, status, and the head of tab screens
 
-- 첫 화면은 채널, 다이렉트 메시지, 워크트리를 한 목록으로 보인다
+- The layout follows Slack mobile. A rounded body panel overlaps the head color, and lists sit on white (bg.canvas in the dark theme)
+
+- Home shows, in order: horizontal cards, the waiting banner, channels, direct messages, worktrees
 
 ### Principles
 
@@ -68,17 +70,21 @@
 - **color.dark.accent.fill**: `#f07454` — 어두운 테마. 화면에서 가장 중요한 단추 하나의 바탕
 - **color.dark.accent.on**: `#111827` — 어두운 테마. 강조 단추 위의 글자
 - **color.dark.accent.text**: `#ffcfae` — 어두운 테마. 고른 탭, 링크, 커서, 포커스 테두리
+- **color.dark.badge.done**: `#1e7446` — Dark theme. Done badge fill
+- **color.dark.badge.fill**: `#c9382c` — Dark theme. Fill of the waiting count and the needs-answer badge
+- **color.dark.badge.on**: `#ffffff` — Dark theme. Digits and symbols on a badge
+- **color.dark.badge.work**: `#2d5bc9` — Dark theme. Working badge fill
 - **color.dark.bg.canvas**: `#111827` — 어두운 테마. 화면 바탕
 - **color.dark.bg.card**: `#1c2639` — 어두운 테마. 카드와 시트
 - **color.dark.bg.control**: `#29354b` — 어두운 테마. 단추, 고른 줄, 누른 상태
 - **color.dark.bg.deep**: `#0d1320` — 어두운 테마. 넓은 화면의 대화와 메뉴. 폰은 bg.canvas를 쓴다
 - **color.dark.bg.raised**: `#172033` — 어두운 테마. 머리, 하단 탭, 입력 줄
-- **color.dark.brand.bar**: `#f07454` — 어두운 테마. 탭 화면의 머리
-- **color.dark.brand.ink**: `#20191a` — 어두운 테마. 첫 화면 목록의 글자
-- **color.dark.brand.muted**: `#512718` — 어두운 테마. 첫 화면 목록의 묶음 이름과 보조 글자
-- **color.dark.brand.on**: `#111827` — 어두운 테마. 머리와 고른 줄 위의 글자
-- **color.dark.brand.selected**: `#ffceb9` — 어두운 테마. 첫 화면 목록에서 누르거나 고른 줄
-- **color.dark.brand.side**: `#ff9979` — 어두운 테마. 첫 화면 목록의 바탕
+- **color.dark.brand.bar**: `#f07454` — Dark theme. Desktop top bar
+- **color.dark.brand.ink**: `#20191a` — Dark theme. Text in the desktop left list
+- **color.dark.brand.muted**: `#512718` — Dark theme. Group names and secondary text in the desktop left list
+- **color.dark.brand.on**: `#111827` — Dark theme. Text on the desktop top bar and selected rows
+- **color.dark.brand.selected**: `#ffceb9` — Dark theme. Pressed or selected row in the desktop left list
+- **color.dark.brand.side**: `#ff9979` — Dark theme. Desktop left list background
 - **color.dark.code.call**: `#8fb4ff` — 어두운 테마. 함수
 - **color.dark.code.comment**: `#8d939d` — 어두운 테마. 주석
 - **color.dark.code.keyword**: `#c9a2f2` — 어두운 테마. 예약어
@@ -88,12 +94,18 @@
 - **color.dark.danger.on**: `#ffffff` — 어두운 테마. 위험 단추 위의 글자
 - **color.dark.diff.add.bg**: `#10271a` — 어두운 테마. 더한 줄
 - **color.dark.diff.del.bg**: `#331715` — 어두운 테마. 지운 줄
+- **color.dark.head.bar**: `#1f2a40` — Dark theme. Head of phone tab screens and the rail on wide screens
+- **color.dark.head.field**: `#333d51` — Dark theme. Search field in the head and the selected tab on the rail
+- **color.dark.head.muted**: `#b9c1cf` — Dark theme. Search text in the head
+- **color.dark.head.on**: `#fff8ef` — Dark theme. Title and icons on the head
 - **color.dark.line.control**: `#77839a` — 어두운 테마. 입력칸과 외곽선 단추의 테두리
 - **color.dark.line.subtle**: `#2a3549` — 어두운 테마. 장식용 구분선
 - **color.dark.status.done**: `#7fd1a0` — 어두운 테마. 끝남, 연결됨, 성공
 - **color.dark.status.idle**: `#a3abba` — 어두운 테마. 대기, 확인 중
 - **color.dark.status.need**: `#ff9a90` — 어두운 테마. 답 필요, 오류
 - **color.dark.status.need-bg**: `#2c1614` — 어두운 테마. 답 필요 줄의 바탕
+- **color.dark.status.need-line**: `#5b3a38` — Dark theme. Border of the waiting banner
+- **color.dark.status.need-soft**: `#2a2029` — Dark theme. Background of the waiting banner and called names
 - **color.dark.status.work**: `#8fb4ff` — 어두운 테마. 진행 중
 - **color.dark.text.body**: `#d8dbe2` — 어두운 테마. 본문
 - **color.dark.text.muted**: `#a3abba` — 어두운 테마. 시각, 위치, 도움말
@@ -101,17 +113,21 @@
 - **color.light.accent.fill**: `#f07454` — 밝은 테마. 화면에서 가장 중요한 단추 하나의 바탕
 - **color.light.accent.on**: `#111827` — 밝은 테마. 강조 단추 위의 글자
 - **color.light.accent.text**: `#9c4a16` — 밝은 테마. 고른 탭, 링크, 커서, 포커스 테두리
+- **color.light.badge.done**: `#1e7446` — Light theme. Done badge fill
+- **color.light.badge.fill**: `#b3261e` — Light theme. Fill of the waiting count and the needs-answer badge
+- **color.light.badge.on**: `#ffffff` — Light theme. Digits and symbols on a badge
+- **color.light.badge.work**: `#2d5bc9` — Light theme. Working badge fill
 - **color.light.bg.canvas**: `#ffffff` — 밝은 테마. 화면 바탕
 - **color.light.bg.card**: `#ffffff` — 밝은 테마. 카드와 시트
 - **color.light.bg.control**: `#eef0f3` — 밝은 테마. 단추, 고른 줄, 누른 상태
 - **color.light.bg.deep**: `#ffffff` — 밝은 테마. 넓은 화면의 대화와 메뉴. 폰은 bg.canvas를 쓴다
 - **color.light.bg.raised**: `#ffffff` — 밝은 테마. 머리, 하단 탭, 입력 줄
-- **color.light.brand.bar**: `#f07454` — 밝은 테마. 탭 화면의 머리
-- **color.light.brand.ink**: `#20191a` — 밝은 테마. 첫 화면 목록의 글자
-- **color.light.brand.muted**: `#512718` — 밝은 테마. 첫 화면 목록의 묶음 이름과 보조 글자
-- **color.light.brand.on**: `#111827` — 밝은 테마. 머리와 고른 줄 위의 글자
-- **color.light.brand.selected**: `#ffceb9` — 밝은 테마. 첫 화면 목록에서 누르거나 고른 줄
-- **color.light.brand.side**: `#ff9979` — 밝은 테마. 첫 화면 목록의 바탕
+- **color.light.brand.bar**: `#f07454` — Light theme. Desktop top bar
+- **color.light.brand.ink**: `#20191a` — Light theme. Text in the desktop left list
+- **color.light.brand.muted**: `#512718` — Light theme. Group names and secondary text in the desktop left list
+- **color.light.brand.on**: `#111827` — Light theme. Text on the desktop top bar and selected rows
+- **color.light.brand.selected**: `#ffceb9` — Light theme. Pressed or selected row in the desktop left list
+- **color.light.brand.side**: `#ff9979` — Light theme. Desktop left list background
 - **color.light.code.call**: `#2d5bc9` — 밝은 테마. 함수
 - **color.light.code.comment**: `#5c626b` — 밝은 테마. 주석
 - **color.light.code.keyword**: `#7442b8` — 밝은 테마. 예약어
@@ -121,12 +137,18 @@
 - **color.light.danger.on**: `#ffffff` — 밝은 테마. 위험 단추 위의 글자
 - **color.light.diff.add.bg**: `#e3f5ea` — 밝은 테마. 더한 줄
 - **color.light.diff.del.bg**: `#fdeae8` — 밝은 테마. 지운 줄
+- **color.light.head.bar**: `#f07454` — Light theme. Head of phone tab screens and the rail on wide screens
+- **color.light.head.field**: `#f59e87` — Light theme. Search field in the head and the selected tab on the rail
+- **color.light.head.muted**: `#3a2220` — Light theme. Search text in the head
+- **color.light.head.on**: `#111827` — Light theme. Title and icons on the head
 - **color.light.line.control**: `#808691` — 밝은 테마. 입력칸과 외곽선 단추의 테두리
 - **color.light.line.subtle**: `#e2e5e9` — 밝은 테마. 장식용 구분선
 - **color.light.status.done**: `#1e7446` — 밝은 테마. 끝남, 연결됨, 성공
 - **color.light.status.idle**: `#5c6372` — 밝은 테마. 대기, 확인 중
 - **color.light.status.need**: `#b3261e` — 밝은 테마. 답 필요, 오류
 - **color.light.status.need-bg**: `#fdeae8` — 밝은 테마. 답 필요 줄의 바탕
+- **color.light.status.need-line**: `#f6cdbf` — Light theme. Border of the waiting banner
+- **color.light.status.need-soft**: `#fff3ee` — Light theme. Background of the waiting banner and called names
 - **color.light.status.work**: `#2d5bc9` — 밝은 테마. 진행 중
 - **color.light.text.body**: `#333b4a` — 밝은 테마. 본문
 - **color.light.text.muted**: `#5c6372` — 밝은 테마. 시각, 위치, 도움말
@@ -145,10 +167,13 @@
 - **motion.sheet**: `280ms` — 시트와 화면 이동
 - **radius.card**: `12px` — 카드. px는 iOS의 pt, Android의 dp로 읽는다
 - **radius.control**: `8px` — 단추, 입력칸. px는 iOS의 pt, Android의 dp로 읽는다
+- **radius.panel**: `18px` — Top corners of the body panel over the head and of the channel composer. px means pt on iOS and dp on Android
 - **radius.pill**: `999px` — 상태 표시, 둥근 입력칸, 얼굴 그림. px는 iOS의 pt, Android의 dp로 읽는다
 - **radius.sheet**: `16px` — 시트의 위쪽 모서리. px는 iOS의 pt, Android의 dp로 읽는다
+- **radius.tile**: `14px` — Horizontal cards, waiting banner, search field. px means pt on iOS and dp on Android
 - **size.avatar**: `40px` — Bot 얼굴 그림. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.edge**: `20px` — 터미널과 컴퓨터 화면에서 비우는 왼쪽 가장자리. px는 iOS의 pt, Android의 dp로 읽는다
+- **size.fab**: `56px` — Floating button. px means pt on iOS and dp on Android
 - **size.icon**: `24px` — 아이콘. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.list**: `320px` — 세 칸 배치의 목록 너비. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.rail**: `76px` — 넓은 화면의 왼쪽 레일 너비. 왼쪽 안전 영역은 따로 더한다. px는 iOS의 pt, Android의 dp로 읽는다
@@ -164,7 +189,7 @@
 
 ### Skins
 
-스킨은 상단 바와 왼쪽 탐색 영역의 색, 그리고 강조색을 함께 정한다. 강조색은 따로 고르지 않는다. 본문·설정·대화의 바탕과 글자는 흰색 또는 다크 테마를 따른다. 탐색 영역의 상태 기호는 대비가 부족하면 해당 스킨의 글자색으로 표시한다.
+A skin sets the top bar and left navigation colors together with the accent color. The accent is not chosen separately. The phone uses only the head.* tokens: in the light theme head.bar equals brand.bar (gray for the white skin, to separate it from the body), and in the dark theme it is lowered to avoid glare. Body, settings, and conversation backgrounds and text follow the white or dark theme. Status symbols in the navigation area use the skin's text color when their contrast is too low.
 
 | ID | 이름 | English |
 | --- | --- | --- |
@@ -186,6 +211,10 @@
 | color.dark.brand.on | `#111827` | `#ffffff` | `#ffffff` | `#111827` | `#ffffff` | `#ffffff` |
 | color.dark.brand.ink | `#20191a` | `#f5f8ff` | `#fcf5ff` | `#171b24` | `#f5f5f5` | `#ffffff` |
 | color.dark.brand.muted | `#512718` | `#c0cbdf` | `#e4c8ee` | `#515968` | `#c2c2c2` | `#e0edff` |
+| color.dark.head.bar | `#1f2a40` | `#1b2840` | `#321c40` | `#2a2f3a` | `#000000` | `#17305e` |
+| color.dark.head.field | `#333d51` | `#303b51` | `#443051` | `#3d424c` | `#212121` | `#2c436c` |
+| color.dark.head.on | `#fff8ef` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
+| color.dark.head.muted | `#b9c1cf` | `#b9c1cf` | `#d6c3e0` | `#c2c5cc` | `#c2c2c2` | `#bccbe8` |
 
 | Token | pitter | navy | purple | white | black | blue |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -198,6 +227,10 @@
 | color.light.brand.on | `#111827` | `#ffffff` | `#ffffff` | `#111827` | `#ffffff` | `#ffffff` |
 | color.light.brand.ink | `#20191a` | `#f5f8ff` | `#fcf5ff` | `#171b24` | `#f5f5f5` | `#ffffff` |
 | color.light.brand.muted | `#512718` | `#c0cbdf` | `#e4c8ee` | `#515968` | `#c2c2c2` | `#e0edff` |
+| color.light.head.bar | `#f07454` | `#111827` | `#39164b` | `#eef0f3` | `#000000` | `#1047ac` |
+| color.light.head.field | `#f59e87` | `#303643` | `#533462` | `#ffffff` | `#212121` | `#2f5fb7` |
+| color.light.head.on | `#111827` | `#ffffff` | `#ffffff` | `#111827` | `#ffffff` | `#ffffff` |
+| color.light.head.muted | `#3a2220` | `#c0cbdf` | `#e4c8ee` | `#515968` | `#c2c2c2` | `#e0edff` |
 
 ### Contrast pairs
 
@@ -327,6 +360,26 @@
 - color.light.line.control on color.light.bg.canvas: minimum 3:1
 - color.light.line.control on color.light.bg.raised: minimum 3:1
 - color.light.line.control on color.light.bg.card: minimum 3:1
+- color.dark.head.on on color.dark.head.bar: minimum 4.5:1
+- color.dark.head.on on color.dark.head.field: minimum 4.5:1
+- color.dark.head.muted on color.dark.head.field: minimum 4.5:1
+- color.dark.text.strong on color.dark.status.need-soft: minimum 4.5:1
+- color.dark.text.muted on color.dark.status.need-soft: minimum 4.5:1
+- color.dark.accent.text on color.dark.status.need-soft: minimum 4.5:1
+- color.dark.badge.on on color.dark.badge.fill: minimum 4.5:1
+- color.dark.badge.on on color.dark.badge.work: minimum 4.5:1
+- color.dark.badge.on on color.dark.badge.done: minimum 4.5:1
+- color.dark.badge.fill on color.dark.bg.canvas: minimum 3:1
+- color.light.head.on on color.light.head.bar: minimum 4.5:1
+- color.light.head.on on color.light.head.field: minimum 4.5:1
+- color.light.head.muted on color.light.head.field: minimum 4.5:1
+- color.light.text.strong on color.light.status.need-soft: minimum 4.5:1
+- color.light.text.muted on color.light.status.need-soft: minimum 4.5:1
+- color.light.accent.text on color.light.status.need-soft: minimum 4.5:1
+- color.light.badge.on on color.light.badge.fill: minimum 4.5:1
+- color.light.badge.on on color.light.badge.work: minimum 4.5:1
+- color.light.badge.on on color.light.badge.done: minimum 4.5:1
+- color.light.badge.fill on color.light.bg.canvas: minimum 3:1
 
 ### Reduced motion
 
@@ -334,7 +387,7 @@ Required.
 
 ### Foundation rules
 
-- 강조색은 화면마다 가장 중요한 단추 하나와 고른 탭, 링크, 커서, 포커스에만 쓴다.
+- Use the accent color only for the single most important button on a screen, links, the cursor, and focus. In Activity, use it for one allow button per item. Mark the selected tab with a filled icon and bold text.
 
 - 스킨은 Skins 표의 토큰만 바꾼다. 상태 색은 바뀌지 않는다. Contrast pairs의 기준은 모든 스킨의 두 테마에서 지킨다.
 
@@ -342,7 +395,7 @@ Required.
 
 - 상태는 늘 모양과 글자를 함께 쓴다. 강조색이 파랑이나 보라인 스킨에서도 구분할 수 있어야 한다.
 
-- 층은 그림자보다 바탕 밝기로 나눈다. 그림자는 시트와 떠 있는 창에만 쓴다.
+- Separate layers by background brightness rather than shadow. Use shadows only for sheets, floating windows, and floating buttons.
 
 - 구분선은 장식이다. 입력칸처럼 경계를 알아야 하는 곳에는 line.control을 쓴다.
 
@@ -366,6 +419,14 @@ Required.
 | caption | 시각, 상태, 탭 이름. 가장 작은 글자다. iOS Caption 1, Android labelMedium | iOS: SF Pro와 Apple SD Gothic Neo. Android: Roboto와 기기의 한글 글꼴 | 12px | 500 | 1.33 |
 | code | 코드와 비교 | JetBrains Mono. 한글은 기기의 시스템 글꼴 | 13px | 400 | 1.54 |
 | terminal | 터미널. 사용자가 12·13·14를 고른다 | JetBrains Mono. 한글은 기기의 시스템 글꼴 | 13px | 400 | 1.38 |
+| head-title | Tab screen title | iOS: SF Pro and Apple SD Gothic Neo. Android: Roboto and the device's Hangul font | 22px | 800 | 1.27 |
+| group | Home group names and the waiting banner title | iOS: SF Pro and Apple SD Gothic Neo. Android: Roboto and the device's Hangul font | 15px | 700 | 1.33 |
+| list | Names in the Home list | iOS: SF Pro and Apple SD Gothic Neo. Android: Roboto and the device's Hangul font | 17px | 400 | 1.41 |
+| list-strong | Names of Home rows that need an answer | iOS: SF Pro and Apple SD Gothic Neo. Android: Roboto and the device's Hangul font | 17px | 700 | 1.41 |
+| name | Speaker in a conversation and the conversation title | iOS: SF Pro and Apple SD Gothic Neo. Android: Roboto and the device's Hangul font | 16px | 700 | 1.375 |
+| preview | Last message in the DM list | iOS: SF Pro and Apple SD Gothic Neo. Android: Roboto and the device's Hangul font | 15px | 400 | 1.4 |
+| meta | Time and secondary text in a conversation | iOS: SF Pro and Apple SD Gothic Neo. Android: Roboto and the device's Hangul font | 13px | 400 | 1.38 |
+| badge | Waiting count and activity kind | iOS: SF Pro and Apple SD Gothic Neo. Android: Roboto and the device's Hangul font | 13px | 700 | 1.38 |
 | location | 컴퓨터와 워크트리 이름 | JetBrains Mono. 한글은 기기의 시스템 글꼴 | 12px | 400 | 1.33 |
 
 ### Assets
@@ -377,7 +438,7 @@ Required.
 
 ### Rules
 
-- 화면 글자는 시스템 글꼴을 쓴다. 한글 굵기는 400, 500, 600만 쓴다.
+- Interface text uses the system font. Hangul uses weights 400, 500, and 600. Use 700 only for group names, speakers, rows that need an answer, and the selected tab, and 800 only for tab screen titles.
 
 - 글자는 시스템 글자 크기를 따른다. 정해 둔 높이로 자르지 않고 줄을 늘린다.
 
@@ -421,10 +482,10 @@ Required.
 
 **Semantics:** 첫 화면 목록에서 채널, Bot, 워크트리 하나를 고른다
 
-- Anatomy: 앞 표시(#, 얼굴 그림, ›), 이름, 상태나 참여자 수, 답 필요 수
+- Anatomy: leading mark (icon or face with status), name with role, last message or question, waiting count
 - Variants: 채널, 다이렉트 메시지, 워크트리
 - States: default, hover, focus-visible, pressed, selected
-- Token references: color.dark.brand.side, color.light.brand.side, color.dark.brand.ink, color.light.brand.ink, color.dark.brand.muted, color.light.brand.muted, color.dark.brand.selected, color.light.brand.selected, color.dark.brand.on, color.light.brand.on, color.dark.status.need, color.light.status.need, size.touch
+- Token references: color.dark.bg.canvas, color.light.bg.canvas, color.dark.bg.control, color.light.bg.control, color.dark.text.strong, color.light.text.strong, color.dark.text.body, color.light.text.body, color.dark.text.muted, color.light.text.muted, color.dark.badge.fill, color.light.badge.fill, color.dark.badge.on, color.light.badge.on, size.touch
 
 - Interaction kind: interactive
 
@@ -440,11 +501,45 @@ Required.
 | error | not-applicable | 오류는 연결 띠에 보인다 |
 | success | not-applicable | 이동에는 성공 표시가 필요 없다 |
 
+### Component: activity-row
+
+**Semantics:** Shows what needs an answer and where it came from, and takes the answer in place
+
+- Anatomy: kind icon and name (question, command approval, waiting), computer and worktree, time, red dot, face, name, question or command, answer buttons
+- Variants: question, command approval, workflow choice in a channel, answered in the terminal
+- States: default, hover, focus-visible, pressed, disabled, loading, error
+- Token references: color.dark.text.strong, color.light.text.strong, color.dark.text.muted, color.light.text.muted, color.dark.badge.fill, color.light.badge.fill, color.dark.accent.fill, color.light.accent.fill, color.dark.line.subtle, color.light.line.subtle, size.touch
+
+- Interaction kind: interactive
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | applicable |  |
+| focus-visible | applicable |  |
+| disabled | applicable |  |
+| loading | applicable |  |
+| error | applicable |  |
+| success | not-applicable | The row disappears once the answer is delivered |
+
+### Component: face-badge
+
+**Semantics:** Shows the status of a Bot on its face
+
+- Anatomy: circle at the bottom right of the face, a different symbol per status, ring in the background color
+- Variants: needs answer (exclamation mark), working (open ring), done (check), idle (empty circle), checking (question mark)
+- States: default
+- Token references: color.dark.badge.fill, color.light.badge.fill, color.dark.badge.work, color.light.badge.work, color.dark.badge.done, color.light.badge.done, color.dark.badge.on, color.light.badge.on, color.dark.text.muted, color.light.text.muted
+
+- Interaction kind: static
+
 ### Component: message-row
 
 **Semantics:** 채널에 올라온 말 하나와 그 말로 시작된 일을 읽는다
 
-- Anatomy: 얼굴 그림, 이름, 시각, 본문, 맡은 Bot과 진행 상태, 업무 절차 고르기, 답글 수, 세션 열기
+- Anatomy: date divider, face, name, time, body, assigned Bot and progress, workflow choice, link to the conversation, repliers' faces with the count and last time
 - Variants: 내 말, Bot의 말, 스레드의 첫 말
 - States: default, hover, focus-visible, pressed
 - Token references: color.dark.text.strong, color.light.text.strong, color.dark.text.body, color.light.text.body, color.dark.text.muted, color.light.text.muted, color.dark.accent.text, color.light.accent.text, color.dark.status.need, color.light.status.need, color.dark.status.work, color.light.status.work, size.avatar, size.touch
@@ -547,8 +642,8 @@ Required.
 
 **Semantics:** 할 말을 쓰고 첨부, 권한, 모델을 고른다
 
-- Anatomy: 입력칸, 첨부, 권한, 모델, 음성, 보내기 또는 정지
-- Variants: 첫 화면의 한 줄, 대화의 두 줄
+- Anatomy: field, attachment, permission, model, voice, send or stop. Channels and DMs: resize handle, field, @ and / buttons, receiving Bot, send
+- Variants: session conversation, rounded panel for channels and DMs
 - States: default, hover, focus-visible, disabled, loading, error, 듣는 중, 오프라인
 - Token references: color.dark.bg.card, color.light.bg.card, color.dark.line.control, color.light.line.control, color.dark.text.strong, color.light.text.strong, color.dark.text.muted, color.light.text.muted, color.dark.accent.fill, color.light.accent.fill, size.touch
 
@@ -570,10 +665,10 @@ Required.
 
 **Semantics:** 같은 층의 화면을 오간다
 
-- Anatomy: 아이콘, 이름, 답 필요 수
+- Anatomy: icon (filled when selected), name, red dot when an answer is needed (a count on the rail)
 - Variants: 첫 화면의 네 칸(홈, DM, 활동, 더보기), 작업 화면의 다섯 칸, 태블릿의 왼쪽 레일
 - States: default, hover, focus-visible, pressed, selected
-- Token references: color.dark.bg.raised, color.light.bg.raised, color.dark.accent.text, color.light.accent.text, color.dark.text.muted, color.light.text.muted, color.dark.status.need, color.light.status.need, size.tabbar, size.touch
+- Token references: color.dark.bg.canvas, color.light.bg.canvas, color.dark.text.strong, color.light.text.strong, color.dark.text.muted, color.light.text.muted, color.dark.badge.fill, color.light.badge.fill, size.tabbar, size.touch
 
 - Interaction kind: interactive
 
@@ -798,9 +893,11 @@ Required.
 
 - 640 이하는 하단 탭과 한 화면이다.
 
+- A tab screen has the title, my face (Settings), the search field, and the filter button in the head, with the body panel overlapping below. The button for new work floats at the bottom right.
+
 - 641부터 899까지는 왼쪽 레일과 한 화면이다. 레일을 누르면 열린 화면을 닫고 목록을 보인다.
 
-- 레일은 하단 탭과 같은 선 아이콘과 이름을 쓴다. 바탕은 첫 화면의 머리와 같은 brand.bar이고, 화면을 열어도 남는다.
+- The rail uses the same line icons and names as the bottom tabs. Its background is head.bar, like the head of tab screens, and it stays when a screen is open.
 
 - 900부터 1159까지는 레일, 목록, 작업 화면을 나란히 둔다.
 

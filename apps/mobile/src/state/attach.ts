@@ -1,3 +1,4 @@
+import { serverText } from '../i18n/server-text'
 import { ATTACH_MAX_BYTES, ATTACH_MAX_FILES, ATTACH_MAX_TOTAL_BYTES } from '@pitter/protocol'
 
 /** A file chosen before sending. If the size is unknown, the computer checks it on receipt. */
@@ -36,5 +37,5 @@ export function heldId(status: number, body: string): { id: string } | { why: st
   }
   const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
   if (status >= 200 && status < 300 && typeof o.id === 'string') return { id: o.id }
-  return { why: typeof o.message === 'string' ? o.message : '' }
+  return { why: typeof o.message === 'string' ? serverText(o.message) : '' }
 }

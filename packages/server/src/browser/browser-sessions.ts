@@ -8,30 +8,30 @@ type Session = NonNullable<BrowserSpaceView['session']>
 const RETRY_MS = 30_000
 const ROOTS_MAX = 500
 
-/** 공간을 만든 세션을 찾고, 사용자가 답한 소식을 그 채팅에 알린다. */
+/** Finds the session that created a space and tells that chat when the user has answered. */
 export class BrowserSessions {
-  /** 명령이 적은 세션 ID → 목록에 나오는 ID. null이면 orca가 모르는 세션이다. */
+  /** Session ID written by the command → the ID shown in lists. null if orca does not know the session. */
   private readonly roots = new Map<string, string | null>()
   private readonly asking = new Map<string, Promise<string | null>>()
   private readonly failed = new Map<string, number>()
 
   constructor(
     private readonly opts: {
-      /** 명령을 부른 기기. 브라우저 명령은 이 컴퓨터에서만 부른다. */
+      /** The device that called the command. Browser commands are called only on this computer. */
       local: () => string | undefined
       root: (hostId: string, me: string) => Promise<string>
       isChat: (hostId: string, sessionId: string) => boolean
-      /** 티켓 담당 팀원의 세션. */
+      /** Session of the member assigned to the ticket. */
       assignee: (ticket: string) => Session | undefined
       send: (hostId: string, sessionId: string, text: string, requestId: string) => Promise<unknown>
-      /** 세션을 새로 알게 됐다. */
+      /** A session became known. */
       changed: () => void
       now?: () => number
       log: (line: string) => void
     },
   ) {}
 
-  /** 지금 아는 세션. 모르면 묻기 시작하고, 알게 되면 changed를 부른다. */
+  /** The session known now. If unknown, starts asking and calls changed once known. */
   of(me: string | undefined): Session | undefined {
     const hostId = this.opts.local()
     if (!me || !hostId) return undefined
@@ -41,16 +41,16 @@ export class BrowserSessions {
     return root ? { hostId, sessionId: root } : undefined
   }
 
-  /** 주소나 페이지 내용은 담지 않는다. 자세한 답은 에이전트가 wait로 듣는다. */
+  /** Contains no address or page content. The agent hears the detailed answer with wait. */
   async tell(s: Resumed): Promise<void> {
     try {
       const to = await this.target(s)
-      if (!to) return this.opts.log(`브라우저 공간 ${s.id}: 알릴 채팅이 없다`)
-      const what = s.why === 'handoff' ? '을 다 쓰고 돌려줬습니다' : '의 요청에 답했습니다'
+      if (!to) return this.opts.log(`browser space ${s.id}: no chat to tell`)
+      const what = s.why === 'handoff' ? 'finished with and returned' : 'answered the request of'
       await this.opts.send(
         to.hostId,
         to.sessionId,
-        `[pitter] 사용자가 브라우저 공간 "${flat(s.name)}"(${s.id})${what}. pitter browser wait ${s.id}로 결과를 듣고 하던 일을 이어서 합니다.`,
+        `[pitter] The user ${what} browser space "${flat(s.name)}" (${s.id}). Get the result with pitter browser wait ${s.id} and continue what you were doing.`,
         randomUUID(),
       )
     } catch (e) {
@@ -58,7 +58,7 @@ export class BrowserSessions {
     }
   }
 
-  /** 세션을 알면 그 채팅에만 알린다. 모르는 세션일 때만 티켓 담당을 찾는다. */
+  /** If the session is known, tells only that chat. Looks for the ticket's assignee only when the session is unknown. */
   private async target({ me, ticket }: Resumed): Promise<Session | undefined> {
     const hostId = this.opts.local()
     const root = me && hostId ? (this.roots.get(me) ?? (await this.ask(hostId, me))) : null
@@ -93,9 +93,11 @@ export class BrowserSessions {
     return (this.opts.now ?? Date.now)()
   }
 
-  /** 주소나 본문이 섞일 수 있는 원문은 남기지 않는다. */
+  /** Raw text that may contain addresses or the body is not kept. */
   private note(e: unknown): void {
     const code = e instanceof OrcaRpcError ? ` ${e.method} ${e.code}` : ''
-    this.opts.log(`브라우저 공간의 세션에 닿지 못했다: ${e instanceof Error ? e.constructor.name : typeof e}${code}`)
+    this.opts.log(
+      `could not reach the session of a browser space: ${e instanceof Error ? e.constructor.name : typeof e}${code}`,
+    )
   }
 }

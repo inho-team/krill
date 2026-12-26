@@ -6,6 +6,7 @@ Pitter (formerly krill) is an ADE that brings the orca apps running on each of y
 
 - Write everything in the repository in English: code, comments, tests, error messages, docs, commit messages, and pull requests.
 - Korean is allowed only in the Korean locale tables (such as `apps/web/src/i18n/ko.ts`) and in code, data, or tests that must handle Korean input. Keep those strings as small as the case needs.
+- A message that the server words for the screen also needs its Korean line in `packages/protocol/src/i18n`. The web and phone apps look it up when their language is Korean. The CLI and logs stay in English.
 - Older files still contain Korean and are being translated package by package. Do not add more. When you change a Korean comment or message, translate it.
 
 ## Secrets and personal data

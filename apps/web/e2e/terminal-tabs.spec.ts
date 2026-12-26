@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
-// 실제 서버 + 적합성 시험 기기의 orca. 시험 워크트리에서만 터미널을 만든다.
+// A real server and the orca on a conformance test device. Creates terminals only in the test worktree.
 test.skip(
   !process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_WINDOWS === '1',
-  'POSIX 셸이 있는 시험 기기가 필요하다',
+  'Needs a test device with a POSIX shell',
 )
 
 const mac = process.platform === 'darwin'
@@ -16,7 +16,7 @@ async function newTab(page: Page, mark: string) {
   const before = await tabs(page).count()
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
   await page.getByRole('menuitem', { name: /Terminal/ }).click()
-  // 뜨기 전에 치면 앞 탭의 셸로 간다.
+  // Typing before it is up goes to the previous tab's shell.
   await expect(tabs(page)).toHaveCount(before + 1, { timeout: 15_000 })
   await expect(tabs(page).last()).toHaveAttribute('aria-selected', 'true')
   await page.locator('.xterm:visible').last().click()
@@ -39,7 +39,7 @@ const tabMenu = async (page: Page, tab: number, name: string) => {
   await page.getByRole('menuitem', { name, exact: true }).click()
 }
 
-test('나눈 칸은 지금 폴더에서 열린다', async ({ page }) => {
+test('a split pane opens in the current folder', async ({ page }) => {
   await open(page)
   await run(page, 'mkdir -p deep/한글 && cd deep/한글')
   await run(page, 'echo moved-$((40+2))')
@@ -51,7 +51,7 @@ test('나눈 칸은 지금 폴더에서 열린다', async ({ page }) => {
   await expect(rows(page)).toContainText('at:한글#', { timeout: 15_000 })
 })
 
-test('닫은 탭을 되살리면 하던 셸로 돌아간다', async ({ page }) => {
+test('restoring a closed tab returns to the same shell', async ({ page }) => {
   await open(page)
   await run(page, 'kept=$((600+66))')
   await newTab(page, 'two')
@@ -66,23 +66,23 @@ test('닫은 탭을 되살리면 하던 셸로 돌아간다', async ({ page }) =
   await expect(rows(page)).toContainText('kept:666#', { timeout: 15_000 })
 })
 
-test('이름을 바꾸면 orca의 이름이 바뀌고, 비우면 돌아온다', async ({ page }) => {
+test('renaming changes the name in orca, and clearing it restores the name', async ({ page }) => {
   await open(page)
   const before = await tabs(page).first().innerText()
   await tabs(page).first().dblclick()
-  await page.getByRole('textbox', { name: 'Rename' }).fill('빌드 서버')
+  await page.getByRole('textbox', { name: 'Rename' }).fill('Build server')
   await page.keyboard.press('Enter')
-  await expect(tabs(page).first()).toHaveText('빌드 서버', { timeout: 15_000 })
+  await expect(tabs(page).first()).toHaveText('Build server', { timeout: 15_000 })
   await page.reload()
-  await expect(tabs(page).first()).toHaveText('빌드 서버', { timeout: 20_000 })
+  await expect(tabs(page).first()).toHaveText('Build server', { timeout: 20_000 })
   await tabMenu(page, 0, 'Rename')
   await page.getByRole('textbox', { name: 'Rename' }).fill('')
   await page.keyboard.press('Enter')
-  await expect(tabs(page).first()).not.toHaveText('빌드 서버', { timeout: 15_000 })
+  await expect(tabs(page).first()).not.toHaveText('Build server', { timeout: 15_000 })
   expect(before.length).toBeGreaterThan(0)
 })
 
-test('프로그램이 돌면 끝내기 전에 묻고, 쉬는 셸은 바로 끝낸다', async ({ page }) => {
+test('asks before ending when a program is running, and ends an idle shell at once', async ({ page }) => {
   await open(page)
   await run(page, 'sleep 300')
   await page.waitForTimeout(1000)
@@ -95,14 +95,14 @@ test('프로그램이 돌면 끝내기 전에 묻고, 쉬는 셸은 바로 끝�
   await page.keyboard.press('Control+c')
   await run(page, 'echo idle-$((40+2))')
   await expect(rows(page)).toContainText('idle-42', { timeout: 15_000 })
-  // orca는 마지막 판정을 1초쯤 기억한다.
+  // orca remembers its last verdict for about a second.
   await page.waitForTimeout(1500)
   await tabMenu(page, 0, 'Close terminal')
   await expect(tabs(page)).toHaveCount(0, { timeout: 15_000 })
   await expect(ask).toHaveCount(0)
 })
 
-test('Ctrl+Tab과 숫자로 탭을 옮기고, 다른 탭의 벨을 보인다', async ({ page }) => {
+test("moves between tabs with Ctrl+Tab and numbers, and shows another tab's bell", async ({ page }) => {
   await open(page)
   await run(page, "(sleep 4; printf '\\a') &")
   await newTab(page, 'two')
@@ -112,7 +112,7 @@ test('Ctrl+Tab과 숫자로 탭을 옮기고, 다른 탭의 벨을 보인다', a
   await page.keyboard.press(mac ? 'Control+1' : 'Alt+1')
   await expect.poll(selected).toBe(0)
   await expect(page.getByRole('img', { name: 'Bell rang' })).toHaveCount(0)
-  // 최근 순서는 1, 3, 2다. 한 번이면 3으로 간다.
+  // The recent order is 1, 3, 2. One press goes to 3.
   await page.keyboard.down('Control')
   await page.keyboard.press('Tab')
   await expect(page.getByRole('listbox', { name: 'Recent tabs' })).toBeVisible()

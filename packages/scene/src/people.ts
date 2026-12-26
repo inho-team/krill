@@ -1,4 +1,4 @@
-// 보도를 걷는 사람. 열에 일곱은 우산을 쓴다.
+// People walking on sidewalks. Seven out of ten carry an umbrella.
 import * as THREE from 'three'
 import { isLink } from './ground.js'
 import { merge, paint } from './parts.js'
@@ -13,7 +13,7 @@ export function makePeople(world: World, wanted: number) {
       routes.push({ pts: p.pts, off: 0 })
   for (const r of world.data.roads) {
     if (isLink(r) || length(r.pts) < 40) continue
-    // 출발 거리에는 사람을 더 많이 둔다.
+    // Put more people on the starting street.
     const more = r.name === '대왕판교로606번길' ? 3 : 1
     for (let i = 0; i < more; i++) for (const s of [1, -1]) routes.push({ pts: r.pts, off: s * (r.w / 2 + 3.2) })
   }
@@ -108,7 +108,7 @@ export function makePeople(world: World, wanted: number) {
         },
         p.at,
       )
-      // 도로 옆길을 걷다 건물이나 교차로 차도에 들어가면 그 구간은 숨긴다.
+      // When someone walking beside a road enters a building or the roadway of an intersection, hide them for that stretch.
       if ((p.tick++ + i) % 20 === 0) p.hide = !!world.house(spot[0], spot[1])
       const step = Math.sin(t * p.speed * 5.2 + p.phase)
       base.position.set(spot[0], Math.abs(step) * 0.025, spot[1])

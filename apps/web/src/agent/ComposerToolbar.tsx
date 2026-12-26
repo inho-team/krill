@@ -17,17 +17,17 @@ type Controls = {
 
 type Control = 'context' | 'voice' | 'permission' | 'attach'
 
-// 데스크톱에서만 모델 이름을 먼저 접는다. 오른쪽은 6px, 왼쪽은 2px, 두 묶음 사이는 8px이다.
+// Only the desktop folds the model name first. The right side is 6px, the left is 2px, and the two groups are 8px apart.
 function fit(p: Controls, width: number, modelWidth: number, pinned: Control[]) {
   const hidden = new Set(pinned)
   const required = (model: number) => {
-    // 왼쪽 버튼마다 뒤 간격을 더한 다음 마지막 간격을 뺀다.
+    // Adds the trailing gap for each left button, then subtracts the last one.
     const left =
       (hidden.has('attach') ? 0 : 34) +
       (p.permission && !hidden.has('permission') ? 30 : 0) +
       (hidden.size ? 26 : 0) -
       2
-    // 모델 뒤에는 사용량과 마이크, 녹음 취소, 정지 또는 전송이 차례로 온다.
+    // After the model come usage, the microphone, cancel recording, then stop or send, in that order.
     const right = (p.context && !hidden.has('context') ? 34 : 0) + (hidden.has('voice') ? 0 : p.recording ? 76 : 38)
     return left + 8 + model + right + 44
   }
@@ -86,7 +86,7 @@ export function ComposerToolbar(p: Controls) {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
-      // 크기 변경 알림보다 Esc가 먼저 오면 닫힌 뒤 사라질 단추로 초점이 간다.
+      // If Esc arrives before the resize notification, focus goes to a button that disappears after closing.
       const width = bar.current!.clientWidth
       setMeasure((previous) => ({ ...previous, width }))
       restoreFocus.current = true

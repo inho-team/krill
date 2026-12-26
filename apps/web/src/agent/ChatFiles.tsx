@@ -29,7 +29,7 @@ export function ChatFiles({ store, hostId, worktreeId, children }: Props) {
   const [popup, setPopup] = useState<LinkAction>()
   const scope = useMemo<Scope | null>(() => {
     const local = worktreeId && !worktreeId.startsWith('krill:')
-    // 같은 폴더의 파일이 반복되면 한 번만 조회한다. 열 때는 최신 목록으로 다시 확인한다.
+    // Queries once when files in the same folder repeat. Opening checks again against the latest list.
     let ticket = 0
     const folders = new Map<string, Promise<Set<string>>>()
     const exists = async (path: string, fresh = false) => {

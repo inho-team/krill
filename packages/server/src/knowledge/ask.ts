@@ -1,4 +1,4 @@
-// 묻고 답하기. 바로 `running` 기록을 만들어 돌려주고, 끝나면 알린다.
+// Asking and answering. Creates and returns a `running` record right away, and announces when it is done.
 import { randomBytes } from 'node:crypto'
 import type { KnowledgeAnswer, KnowledgeAnswerError, KnowledgeAsk, KnowledgeSentence } from '@pitter/protocol'
 import type { Store } from '../storage/store.js'
@@ -9,7 +9,7 @@ import type { KnowledgeIndex } from './index-client.js'
 import type { Hit } from './index-db.js'
 import { answerPrompt, readAnswer, readWords, wordsPrompt, type Turn } from './prompt.js'
 
-/** 도구 없이 글만 주고받는 AI 실행. 부를 때마다 새 세션이다. */
+/** Runs an AI that only exchanges text, without tools. Every call is a new session. */
 export type AiRun = (prompt: string, signal: AbortSignal) => Promise<string>
 
 export type AskOptions = {
@@ -17,25 +17,25 @@ export type AskOptions = {
   index: Pick<KnowledgeIndex, 'forAi'>
   store: Pick<Store, 'knowledgeAnswers'>
   run: AiRun
-  /** 답의 상태가 바뀌었다. */
+  /** The state of an answer changed. */
   onChange: (answer: KnowledgeAnswer) => void
   log: (line: string) => void
-  /** 실행 한 번의 제한 시간(ms). */
+  /** Time limit for one run (ms). */
   ms?: number
   now?: () => number
   newId?: () => string
 }
 
 const HITS = 12
-/** 이어서 물을 때 앞의 질문으로 찾은 조각에 남겨 둘 자리. */
+/** Room kept for excerpts found with the previous question when asking a follow-up. */
 const HITS_BEFORE = 4
 const TURNS = 6
 const AT_ONCE = 2
 const TITLES = 50
-/** 실행 자체의 제한은 180초다. 먼저 끊어야 시간이 지난 것인지 안다. */
+/** The run itself is limited to 180 seconds. Cut it first, to know that it was a timeout. */
 const RUN_MS = 175_000
 
-/** 답을 만들지 못한 까닭. */
+/** Why no answer could be made. */
 class AskFailed extends Error {
   constructor(readonly reason: KnowledgeAnswerError) {
     super(reason)
@@ -47,7 +47,7 @@ const NOT_FOUND: Outcome = { sentences: [], notFound: true }
 const asTurns = (answers: KnowledgeAnswer[]): Turn[] =>
   answers.map((a) => ({
     question: a.question,
-    answer: a.sentences.map((s) => s.text).join(' ') || '자료에서 찾지 못했다.',
+    answer: a.sentences.map((s) => s.text).join(' ') || 'Not found in the sources.',
   }))
 
 export class KnowledgeAsker {
@@ -62,12 +62,12 @@ export class KnowledgeAsker {
     this.newId = opts.newId ?? (() => randomBytes(8).toString('hex'))
     for (const a of opts.store.knowledgeAnswers.list()) {
       this.answers.set(a.id, a)
-      // 앱이 꺼지면 실행도 끝난다.
+      // When the app quits, the run ends too.
       if (a.status === 'running') this.save({ ...a, status: 'failed', error: 'restarted', endedAt: this.now() })
     }
   }
 
-  /** 물은 순서의 기록. */
+  /** Records in the order asked. */
   list(topicId: string): KnowledgeAnswer[] {
     return [...this.answers.values()]
       .filter((a) => a.topicId === topicId)
@@ -76,7 +76,7 @@ export class KnowledgeAsker {
 
   get(id: string): KnowledgeAnswer {
     const answer = this.answers.get(id)
-    if (!answer) throw new KnowledgeError('not_found', '없는 질문이다.')
+    if (!answer) throw new KnowledgeError('not_found', 'No such question.')
     return answer
   }
 
@@ -84,12 +84,18 @@ export class KnowledgeAsker {
     this.opts.folder.topic(topicId)
     if (threadId !== undefined) {
       const thread = this.list(topicId).filter((a) => a.threadId === threadId)
-      if (!thread.length) throw new KnowledgeError('not_found', '이어서 물을 대화가 없다.')
+      if (!thread.length) throw new KnowledgeError('not_found', 'There is no conversation to follow up on.')
       if (thread.some((a) => a.status === 'running'))
-        throw new KnowledgeError('conflict', '앞의 질문에 답하는 중이다. 끝난 뒤에 이어서 묻는다.')
+        throw new KnowledgeError(
+          'conflict',
+          'The previous question is still being answered. Ask the follow-up after it finishes.',
+        )
     }
     if (this.running.size >= AT_ONCE)
-      throw new KnowledgeError('conflict', `한꺼번에 ${AT_ONCE}개까지 물을 수 있다. 앞의 답을 기다린다.`)
+      throw new KnowledgeError(
+        'conflict',
+        `Up to ${AT_ONCE} questions can be asked at the same time. Wait for the earlier answers.`,
+      )
     const id = this.newId()
     const answer: KnowledgeAnswer = {
       id,
@@ -104,13 +110,13 @@ export class KnowledgeAsker {
     }
     this.save(answer)
     const stop = new AbortController()
-    // 돌려준 뒤에 시작한다. 바로 끝나도 부른 쪽이 `running`을 먼저 본다.
+    // Start after returning. Even if it ends right away, the caller sees `running` first.
     const done = Promise.resolve().then(() => this.answer(answer, stop.signal))
     this.running.set(id, { stop, done })
     return answer
   }
 
-  /** 이미 끝났으면 그대로 둔다. */
+  /** If it has already ended, leaves it alone. */
   cancel(id: string): KnowledgeAnswer {
     const answer = this.get(id)
     const run = this.running.get(id)
@@ -121,7 +127,7 @@ export class KnowledgeAsker {
     return canceled
   }
 
-  /** 주제를 지울 때 그 기록도 지운다. */
+  /** When a topic is deleted, deletes its records too. */
   forget(topicId: string): void {
     for (const { id } of this.list(topicId)) {
       this.running.get(id)?.stop.abort()
@@ -135,7 +141,7 @@ export class KnowledgeAsker {
     while (this.running.size) await Promise.all([...this.running.values()].map((r) => r.done))
   }
 
-  /** 서버를 끌 때. 답하던 것은 다음에 켤 때 실패로 닫힌다. */
+  /** When the server shuts down. Answers in progress are closed as failed at the next start. */
   close(): void {
     this.closed = true
     for (const { stop } of this.running.values()) stop.abort()
@@ -154,11 +160,11 @@ export class KnowledgeAsker {
     try {
       end = { status: 'done', ...(await this.find(id, signal)) }
     } catch (e) {
-      // 취소하거나 지웠거나 앱을 끄는 중이다. 기록은 그쪽이 맡는다.
+      // It was canceled or deleted, or the app is quitting. That side handles the record.
       if (signal.aborted) return
       const error = e instanceof AskFailed ? e.reason : 'internal'
-      // 질문과 자료의 글이 섞일 수 있어 오류의 글은 남기지 않는다.
-      this.opts.log(`knowledge: 답하지 못했다(${error}, ${(e as Error).name})`)
+      // Text of the question and sources may be mixed in, so the error text is not kept.
+      this.opts.log(`knowledge: could not answer (${error}, ${(e as Error).name})`)
       end = { status: 'failed', error }
     }
     if (signal.aborted || this.closed) return
@@ -166,7 +172,7 @@ export class KnowledgeAsker {
     this.save({ ...this.get(id), ...end, endedAt: this.now() })
   }
 
-  /** 실행은 세 번(답, 찾을 말, 다시 답)까지다. */
+  /** Up to three runs (answer, search words, answer again). */
   private async find(id: string, signal: AbortSignal): Promise<Outcome> {
     const { topicId, question } = this.get(id)
     if (!this.titles(topicId).length) return NOT_FOUND
@@ -174,7 +180,7 @@ export class KnowledgeAsker {
     const answered = first.length ? await this.read(id, first, signal) : NOT_FOUND
     if (!answered.notFound) return answered
 
-    // 앞의 실행 동안 꺼 둔 자료는 제목도 보내지 않게 여기서 다시 고른다.
+    // Choose again here so that not even the titles of sources turned off during the previous run are sent.
     const titles = this.titles(topicId)
     if (!titles.length) return answered
     const turns = this.turns(id)
@@ -183,19 +189,19 @@ export class KnowledgeAsker {
     const more = words.length ? await this.opts.index.forAi(words.join(' '), topicId, HITS) : []
     const key = (h: Hit) => `${h.sourceId}:${h.start}`
     const seen = new Set(first.map(key))
-    // 새로 찾은 조각이 없으면 다시 물어도 같은 답이다.
+    // If no new excerpts were found, asking again gives the same answer.
     if (more.every((h) => seen.has(key(h)))) return answered
     return this.read(id, more, signal)
   }
 
-  /** 지금 AI에 보내도 되는 자료의 제목. */
+  /** Titles of sources that may be sent to AI now. */
   private titles(topicId: string): string[] {
     const { folder } = this.opts
     const ready = folder.current(topicId).filter((s) => s.status === 'ready' && folder.sendable(s))
     return ready.map((s) => s.title)
   }
 
-  /** 이어서 물은 짧은 질문("그건 언제까지야?")은 앞의 질문으로도 찾는다. */
+  /** A short follow-up question ("When is that due?") is also searched with the previous question. */
   private async search(id: string): Promise<Hit[]> {
     const { topicId, question } = this.get(id)
     const { index } = this.opts
@@ -212,7 +218,7 @@ export class KnowledgeAsker {
   private async read(id: string, found: Hit[], signal: AbortSignal): Promise<Outcome> {
     signal.throwIfAborted()
     const { folder } = this.opts
-    // 찾는 동안 꺼 두거나 지운 자료를 뺀다. 여기서 보낼 때까지 기다리는 곳이 없다.
+    // Leave out sources turned off or deleted during the search. Nothing waits from here until sending.
     const allowed = new Set(folder.sources().flatMap((s) => (folder.sendable(s) ? [s.id] : [])))
     const hits = found.filter((h) => allowed.has(h.sourceId))
     if (!hits.length) return NOT_FOUND
@@ -221,7 +227,7 @@ export class KnowledgeAsker {
     const prompt = answerPrompt(this.get(id).question, asTurns(turns), hits, (source) => folder.source(source).title)
     const out = await this.run(prompt, signal)
     const answer = readAnswer(out)
-    // 모양이 어긋나면 받은 글을 그대로 보인다. 확인한 것이 없다.
+    // If the shape is wrong, show the received text as is. Nothing in it was checked.
     if (!answer) return { sentences: [{ text: out.trim(), quotes: [], checked: false }], notFound: false }
     return {
       sentences: checkQuotes(answer.claims, hits),
@@ -231,8 +237,8 @@ export class KnowledgeAsker {
   }
 
   /**
-   * 보내기 전에 적는다. 답을 받지 못해도 보낸 것은 남긴다.
-   * 앞의 답에는 그 답이 쓴 자료의 내용이 들어 있으므로 그 자료도 보낸 것이다. 그래야 나중에 꺼 두면 이 답까지 빠진다.
+   * Written before sending. What was sent is recorded even if no answer comes back.
+   * An earlier answer contains content of the sources it used, so those sources count as sent too. That way, turning them off later removes this answer as well.
    */
   private sending(id: string, turns: KnowledgeAnswer[], hits: Hit[]): void {
     const now = this.get(id)
@@ -240,7 +246,7 @@ export class KnowledgeAsker {
     if (sent.size > now.sent.length) this.save({ ...now, sent: [...sent] })
   }
 
-  /** 같은 묶음의 앞 답. 그 답에 보낸 자료를 그 뒤에 꺼 두거나 지웠으면 뺀다. */
+  /** Earlier answers in the same thread. Left out if a source sent for them was turned off or deleted since. */
   private turns(id: string): KnowledgeAnswer[] {
     const { folder } = this.opts
     const { topicId, threadId, createdAt } = this.get(id)

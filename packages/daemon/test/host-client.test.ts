@@ -30,13 +30,13 @@ async function echo(host: { endpoint: string; tokenPath: string }, cwd: string, 
   return client
 }
 
-test('셸을 띄우고 입출력한다. 호스트 PID는 실제 프로세스다', async ({ onTestFinished }) => {
+test('starts a shell and handles input and output. The host PID is a real process', async ({ onTestFinished }) => {
   const host = await start(onTestFinished)
   const client = await echo(host, host.dir, onTestFinished)
   expect(isAlive(client.hello.pid)).toBe(true)
 })
 
-test('공백과 한글이 든 폴더에서도 호스트가 시작된다', async ({ onTestFinished }) => {
+test('the host starts even in a folder with spaces and Korean characters', async ({ onTestFinished }) => {
   const parent = testDir()
   const dir = join(parent, '한글 폴더')
   mkdirSync(dir, { recursive: true })
@@ -45,18 +45,18 @@ test('공백과 한글이 든 폴더에서도 호스트가 시작된다', async 
   await echo(host, dir, onTestFinished)
 })
 
-test('틀린 토큰은 거절된다', async ({ onTestFinished }) => {
+test('a wrong token is refused', async ({ onTestFinished }) => {
   const { dir, endpoint } = await start(onTestFinished)
   const wrong = join(dir, 'wrong.token')
   writeFileSync(wrong, '0'.repeat(64))
-  // Windows에서는 호스트가 이유를 쓰고 바로 파이프를 끊어, 읽기 전에 이유가 버려질 수 있다.
+  // On Windows the host writes the reason and drops the pipe right away, so the reason may be lost before it is read.
   await expect(HostClient.connect({ endpoint, tokenPath: wrong, startBuffered: false })).rejects.toThrow(
-    win ? /unauthorized|호스트가 연결을 받지 않았다/ : 'unauthorized',
+    win ? /unauthorized|The host did not accept the connection/ : 'unauthorized',
   )
 })
 
-test('호스트가 답 없이 끊으면 이유를 알 수 있는 오류를 낸다', async ({ onTestFinished }) => {
-  // Windows에서는 이미 데몬이 붙어 있을 때 거절 답이 오기 전에 파이프가 닫힌다.
+test('if the host drops without a reply, the error explains why', async ({ onTestFinished }) => {
+  // On Windows, when a daemon is already attached, the pipe closes before the refusal arrives.
   const dir = testDir()
   mkdirSync(dir)
   onTestFinished(() => cleanup(dir))
@@ -67,7 +67,7 @@ test('호스트가 답 없이 끊으면 이유를 알 수 있는 오류를 낸�
   await expect(HostClient.connect({ endpoint, tokenPath, startBuffered: true })).rejects.toBeInstanceOf(HostRefused)
 })
 
-test.skipIf(win)('소켓 경로가 너무 길면 바로 알린다', async () => {
+test.skipIf(win)('reports right away that the socket path is too long', async () => {
   const dir = join(testDir(), 'x'.repeat(100))
-  await expect(startHost({ binary: hostBinary, dir, idleTimeoutMs: 2000 })).rejects.toThrow('소켓 경로가 너무 길다')
+  await expect(startHost({ binary: hostBinary, dir, idleTimeoutMs: 2000 })).rejects.toThrow('Host socket path too long')
 })

@@ -1,14 +1,14 @@
 import { randomInt } from 'node:crypto'
 
-/** 혼동 글자(0·1·O·I)를 뺀 코드 글자. */
+/** Code characters without the confusing ones (0, 1, O, I). */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const TTL_MS = 5 * 60_000
 const MAX_WRONG = 5
 
-/** 코드가 틀리거나 지났다. */
+/** The code is wrong or has expired. */
 export class ClaimRefused extends Error {}
 
-/** 5분 동안 한 번만 쓰는 등록 코드. 값은 코드가 무엇을 등록하는지다. */
+/** Registration codes usable once within 5 minutes. The value says what the code registers. */
 export class OneTimeCodes<T> {
   private readonly codes = new Map<string, { value: T; expiresAt: number }>()
   private wrong = 0
@@ -22,12 +22,12 @@ export class OneTimeCodes<T> {
     return { code, expiresAt }
   }
 
-  /** 맞으면 코드를 버리고 값을 준다. */
+  /** If it matches, discards the code and returns the value. */
   take(code: string): T | undefined {
     const found = this.codes.get(code)
     this.codes.delete(code)
     if (found && found.expiresAt >= Date.now()) return found.value
-    // 틀린 코드가 5번이면 살아 있는 코드를 모두 버린다(맞혀 보기 막기).
+    // After 5 wrong codes, discard every live code (to prevent guessing).
     if (++this.wrong >= MAX_WRONG) this.codes.clear()
     return undefined
   }
@@ -36,7 +36,7 @@ export class OneTimeCodes<T> {
     for (const [code, { value }] of this.codes) if (when(value)) this.codes.delete(code)
   }
 
-  /** 아직 쓸 수 있는 코드가 있다. */
+  /** Some code can still be used. */
   get live(): boolean {
     return [...this.codes.values()].some((c) => c.expiresAt >= Date.now())
   }

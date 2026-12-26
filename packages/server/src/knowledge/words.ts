@@ -1,16 +1,16 @@
-// 찾을 말로 나누기. SQLite의 기본 나누기는 두 글자 한국어 낱말을 찾지 못해 우리가 두 글자씩 끊어 넣는다.
+// Splits into words to search. SQLite's default splitting cannot find two-character Korean words, so we index them in pairs of characters.
 
-/** 한자, 가나, 한글. 띄어쓰기만으로는 낱말을 가를 수 없는 글자다. */
+/** Chinese characters, kana and Hangul: characters whose words cannot be split by spaces alone. */
 const CJK = '\\u3400-\\u9fff\\u3040-\\u30ff\\uac00-\\ud7a3'
 const RUN = new RegExp(`[${CJK}]+|[[\\p{L}\\p{N}]--[${CJK}]]+`, 'gv')
 const isCjk = (run: string) => new RegExp(`^[${CJK}]`).test(run)
 
-/** 글자 종류가 바뀌거나 띄어 쓴 곳에서 나눈다. `API는`은 `api`와 `는`이다. */
+/** Splits where the kind of character changes or at spaces. `API는` becomes `api` and `는`. */
 function runs(text: string): string[] {
   const flat = text
     .normalize('NFC')
     .toLowerCase()
-    // PDF는 낱말 가운데에서 줄이 바뀐다.
+    // PDFs break lines in the middle of words.
     .replace(/([가-힣])\n(?=[가-힣])/g, '$1')
   return flat.match(RUN) ?? []
 }
@@ -20,10 +20,10 @@ function grams(run: string): string[] {
   return Array.from({ length: run.length - 1 }, (_, i) => run.slice(i, i + 2))
 }
 
-/** 색인에 넣을 글. */
+/** Text to put in the index. */
 export const indexWords = (text: string) => runs(text).flatMap(grams).join(' ')
 
-/** 물을 때 찾을 두 글자들. 한 글자는 거의 조사라 그것밖에 없을 때만 쓴다. */
+/** Two-character pairs to search when asking. Single characters are almost always particles, so they are used only when there is nothing else. */
 export function askWords(question: string): string[] {
   const all = [...new Set(runs(question).flatMap(grams))]
   const long = all.filter((w) => w.length > 1)
@@ -31,10 +31,10 @@ export function askWords(question: string): string[] {
 }
 
 const quoted = (word: string) => `"${word}"`
-/** 어느 하나라도 든 조각. 낱말에는 글자와 숫자만 있어 FTS5 문법이 끼어들지 못한다. */
+/** Excerpts containing any of them. Words have only letters and digits, so FTS5 syntax cannot get in. */
 export const anyOf = (words: string[]) => words.map(quoted).join(' OR ')
 
-/** 적은 낱말이 모두 든 조각. 한 글자 낱말은 그 글자로 시작하는 말을 찾는다. 찾을 말이 없으면 undefined. */
+/** Excerpts containing all the words typed. A one-character word finds words that start with it. undefined if there is nothing to search for. */
 export function allOf(text: string): string | undefined {
   const parts = runs(text).map((run) =>
     isCjk(run) && run.length === 1 ? `${quoted(run)}*` : quoted(grams(run).join(' ')),

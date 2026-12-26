@@ -37,7 +37,7 @@ export async function start(
             return args[0] === 'status' ? JSON.stringify({ Self: { DNSName: 'mac.tail1.ts.net.' } }) : ''
           },
   })
-  /** 시험 도중에 끈다. 여러 번 불러도 한 번만 끈다. */
+  /** Turns it off during a test. Called several times, it turns off only once. */
   let stopped: Promise<void> | undefined
   const stop = () => (stopped ??= server.close())
   onTestFinished(stop)

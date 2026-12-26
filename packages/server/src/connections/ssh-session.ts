@@ -3,15 +3,15 @@ import serialize from '@xterm/addon-serialize'
 import unicode11 from '@xterm/addon-unicode11'
 import headless from '@xterm/headless'
 
-/** 늦게 붙은 화면에 줄 지난 출력의 줄 수. */
+/** Lines of past output given to a screen that attaches late. */
 const SCROLLBACK = 5000
-/** 풀지 못하고 쌓인 글이 이보다 많으면 서버가 보내는 것을 멈추고, 이만큼 줄면 다시 받는다. */
+/** If more unprocessed text than this piles up, the server is told to stop sending; once it falls to this, receiving resumes. */
 const HIGH = 1024 * 1024
 const LOW = 256 * 1024
 
 type Size = { cols: number; rows: number }
 type End = { reason?: string; error?: string }
-/** 터미널 중계(TerminalRelay)가 받는 모양과 같다. */
+/** Same shape as what the terminal relay (TerminalRelay) takes. */
 export type SshSink = {
   onSnapshot(s: Size & { serialized: string; answered: boolean }): void
   onData(data: string): void
@@ -21,23 +21,23 @@ export type SshSink = {
 
 export type SshSessionOptions = {
   shell: SshShell
-  /** 셸이 끝난 이유가 연결이 끊긴 것인가. */
+  /** Whether the shell ended because the connection dropped. */
   lost(): boolean
-  /** 보는 화면이 없는 채로 이만큼 지나면 끊는다. */
+  /** Disconnects after this long with no screen watching. */
   idleMs: number
   ended(): void
 }
 
 /**
- * 셸 하나와 그 화면 상태. 서버가 화면을 함께 그려 두고 늦게 붙은 화면에 준다.
- * 출력은 이 화면에 그린 순서대로 내보낸다. 그래야 스냅샷과 그 뒤 출력이 겹치거나 빠지지 않는다.
+ * One shell and its screen state. The server draws the screen too and gives it to screens that attach late.
+ * Output is emitted in the order it was drawn on this screen, so that the snapshot and the output after it neither overlap nor miss anything.
  */
 export class SshSession {
   private readonly term: InstanceType<typeof headless.Terminal>
   private readonly serializer = new serialize.SerializeAddon()
-  /** 스냅샷을 받아 출력을 이어 받는 화면. */
+  /** Screens that got the snapshot and are receiving output. */
   private readonly ready = new Set<SshSink>()
-  /** 붙어 있는 화면. 아직 스냅샷을 받지 못한 화면도 들어 있다. */
+  /** Attached screens, including ones that have not received the snapshot yet. */
   private readonly viewers = new Set<SshSink>()
   private waiting = 0
   private paused = false
@@ -54,11 +54,11 @@ export class SshSession {
     this.term.loadAddon(new unicode11.Unicode11Addon())
     this.term.unicode.activeVersion = '11'
     const { shell } = opts
-    // 커서 위치 같은 단말 질의에는 여기서만 답한다. 화면마다 답하면 여러 번 들어간다.
+    // Terminal queries such as the cursor position are answered only here. If each screen answered, it would go in several times.
     this.term.onData((reply) => shell.write(reply))
     shell.on('data', (data) => this.receive(data))
     shell.on('exit', (exit) => {
-      // 남은 출력을 다 내보낸 뒤에 끝을 알린다.
+      // Announce the end after all remaining output is sent.
       this.term.write('', () => {
         const lost = exit.code === undefined && exit.signal === undefined && opts.lost()
         this.finish(lost ? { error: 'ssh_lost' } : { reason: 'end' })
@@ -82,7 +82,7 @@ export class SshSession {
   open(sink: SshSink): { close(): void } {
     let closed = false
     clearTimeout(this.idle)
-    // 이미 받은 출력을 다 그린 다음의 화면을 준다.
+    // Give the screen after all output received so far has been drawn.
     this.term.write('', () => {
       if (closed || this.over) return
       this.ready.add(sink)
@@ -112,7 +112,7 @@ export class SshSession {
     for (const sink of this.ready) sink.onResize({ mode: 'krill', cols, rows })
   }
 
-  /** 사용자가 닫았다. */
+  /** The user closed it. */
   close(): void {
     this.opts.shell.close()
     this.finish({ reason: 'end' })

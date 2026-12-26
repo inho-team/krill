@@ -1,6 +1,6 @@
 import { EditorView, ViewPlugin } from '@codemirror/view'
 
-/** 긴 파일도 화면 높이만큼만 그린다. 문서가 그대로면 보이는 구간의 위치만 고친다. */
+/** Draws only as much as the screen height even for long files. If the document is unchanged, only the visible range's position is updated. */
 export function minimap(label: string) {
   return ViewPlugin.define((view) => {
     const rail = document.createElement('div')
@@ -30,7 +30,7 @@ export function minimap(label: string) {
         const ctx = canvas.getContext('2d')
         if (!ctx) return
         const rows = Math.min(height, doc.lines)
-        // 1픽셀보다 짧은 행은 일정 간격으로 표본을 뽑는다.
+        // Rows shorter than 1 pixel are sampled at a fixed interval.
         for (let r = 0; r < rows; r++) {
           const text = doc
             .line(1 + Math.floor((r * doc.lines) / rows))

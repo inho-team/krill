@@ -1,12 +1,12 @@
-// 3D 탭과 서버가 함께 쓰는 틀 문서와 메시지. 여기서는 three를 불러오지 않는다.
+// The frame document and messages shared by the 3D tab and the server. Does not load three here.
 import type { ScenePayload, View } from './types.js'
 
 export { emptyPlace } from './types.js'
 export type { PlaceData, ScenePayload, SceneSettings, View } from './types.js'
 
 /**
- * 장면 문서의 정책. 외부 주소를 하나도 열지 않는다. 필요한 것은 부모가 모두 넘긴다.
- * blob:은 틀이 스스로 만든 파일만 가리킨다.
+ * Policy of the scene document. Opens no external address at all. The parent hands over everything needed.
+ * blob: points only to files that the frame made itself.
  */
 export const SCENE_CSP = [
   "default-src 'none'",
@@ -19,24 +19,24 @@ export const SCENE_CSP = [
   "base-uri 'none'",
 ].join('; ')
 
-/** 틀 → 부모. 장면의 코드도 꾸며 보낼 수 있으므로 화면에 글로만 보인다. */
+/** Frame → parent. The scene's code can forge these too, so they are only shown on screen as text. */
 export type SceneFrameMessage =
-  /** 문서가 떴다. 부모가 장면을 넘긴다. */
+  /** The document is up. The parent hands over the scene. */
   | { kind: 'loaded' }
   | { kind: 'ready' }
   | { kind: 'error'; message: string }
   | { kind: 'stats'; fps: number; view: View }
-  /** 사용자가 Esc를 눌러 조작을 돌려준다. */
+  /** The user pressed Esc to give back control. */
   | { kind: 'leave' }
-/** 부모 → 틀 */
+/** Parent → frame */
 export type SceneHostMessage =
   | { kind: 'start'; payload: ScenePayload }
   | { kind: 'active'; on: boolean }
   | { kind: 'home' }
-  /** 앞 판에서 보던 자리로 옮긴다. */
+  /** Moves to the view from the previous version. */
   | { kind: 'view'; view: View }
 
-/** 서버가 판마다 주는 것. 키트와 보는 자리는 부모가 더한다. */
+/** What the server gives for each version. The parent adds the kit and the view. */
 export type SceneSource = Pick<ScenePayload, 'settings' | 'place' | 'files' | 'credits'> & { n: number }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -48,7 +48,7 @@ export function readView(v: unknown): View | undefined {
     : undefined
 }
 
-/** 틀에서 온 메시지를 읽는다. 모르는 모양이면 undefined. */
+/** Reads a message from the frame. undefined for an unknown shape. */
 export function readFrameMessage(data: unknown): SceneFrameMessage | undefined {
   const m = (data as { pitterScene?: unknown } | null)?.pitterScene as Record<string, unknown> | undefined
   if (typeof m !== 'object' || !m) return undefined
@@ -60,10 +60,10 @@ export function readFrameMessage(data: unknown): SceneFrameMessage | undefined {
   return undefined
 }
 
-// 틀이 처음 실행하는 코드. 키트와 장면의 파일을 blob 주소로 만들고 이름을 이어 준다.
+// The first code the frame runs. Turns the kit and the scene's files into blob addresses and maps their names.
 const BOOT = `
 const say = (m) => parent !== window && parent.postMessage({ pitterScene: m }, '*');
-const fail = (e) => { const message = String(e && e.message || e || '알 수 없는 오류'); (window.__sceneErrors ||= []).push(message);
+const fail = (e) => { const message = String(e && e.message || e || 'Unknown error'); (window.__sceneErrors ||= []).push(message);
   document.documentElement.dataset.scene = 'error'; document.documentElement.dataset.error = message.slice(0, 500); say({ kind: 'error', message }) };
 addEventListener('error', (e) => fail(e.error || e.message));
 addEventListener('unhandledrejection', (e) => fail(e.reason));
@@ -84,9 +84,9 @@ if (own) start(JSON.parse(own.textContent));
 else { addEventListener('message', (e) => { if (e.source === parent && e.data?.pitterScene?.kind === 'start') start(e.data.pitterScene.payload) }); say({ kind: 'loaded' }) }
 `
 
-/** 장면 문서. payload를 주면 문서가 스스로 시작하고(찍기), 없으면 부모의 메시지를 기다린다. */
+/** The scene document. With payload, the document starts by itself (capture). Without it, it waits for the parent's message. */
 export function sceneDocument(payload?: ScenePayload): string {
-  // JSON 안의 `<`를 바꿔 script가 일찍 닫히지 않게 한다.
+  // Replace `<` inside the JSON so that the script is not closed early.
   const own = payload
     ? `<script type="application/json" id="payload">${JSON.stringify(payload).replaceAll('<', '\\u003c')}</script>`
     : ''

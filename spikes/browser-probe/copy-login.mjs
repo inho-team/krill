@@ -1,4 +1,4 @@
-// 한 사이트의 쿠키와 localStorage만 다른 저장소로 복사한다. 값은 어디에도 출력하지 않는다.
+// Copies the cookies and localStorage of only one site to another storage. Values are never printed anywhere.
 import { WebContentsView } from 'electron'
 import { withTimeout } from './harness.mjs'
 
@@ -7,7 +7,7 @@ export const belongs = (domain, site) => {
   return host === site || host.endsWith(`.${site}`)
 }
 
-/** 실제 사이트에 요청하지 않고 그 출처의 빈 페이지에서 fn을 돌린다. */
+/** Runs fn on an empty page of that origin without sending requests to the real site. */
 async function atOrigin(session, origin, expression) {
   const view = new WebContentsView({ webPreferences: { session, sandbox: true, contextIsolation: true } })
   const wc = view.webContents
@@ -24,9 +24,9 @@ async function atOrigin(session, origin, expression) {
       })
     })
     await d.sendCommand('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
-    await withTimeout(wc.loadURL(`${origin}/`), 5000, '빈 페이지')
+    await withTimeout(wc.loadURL(`${origin}/`), 5000, 'empty page')
     const r = await d.sendCommand('Runtime.evaluate', { expression, returnByValue: true })
-    if (r.exceptionDetails) throw new Error('localStorage 접근 실패')
+    if (r.exceptionDetails) throw new Error('could not access localStorage')
     return r.result.value
   } finally {
     wc.close()
@@ -52,7 +52,7 @@ export async function copyLogin(from, to, site, origins = []) {
       })
       cookies += 1
     } catch {
-      failed.push(c.name.startsWith('__') ? '__*' : '기타')
+      failed.push(c.name.startsWith('__') ? '__*' : 'other')
     }
   }
   let localStorage = 0
