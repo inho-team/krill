@@ -130,7 +130,15 @@ export type WorkflowRun = {
   followUp?: { from: string; to: string; number: number }
   followUpStop?: 'duplicate' | 'limit' | 'unavailable'
   sessions?: { sessionId: string; hostId: string; worktreeId: string; memberId: string; nodeId: string }[]
-  replies?: { memberId?: string; nodeId: string; name: string; text: string; requestedBy?: string; question?: string }[]
+  replies?: {
+    memberId?: string
+    nodeId: string
+    name: string
+    text: string
+    sessionId?: string
+    requestedBy?: string
+    question?: string
+  }[]
   id: string
   workflowId: string
   /** 워크플로우마다 1부터 오르는 실행 번호(#12). */

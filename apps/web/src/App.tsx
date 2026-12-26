@@ -4,6 +4,8 @@ import { preferred } from './device/opening.js'
 import { RecentTabs } from './chrome/RecentTabs.js'
 import { useRooms } from './chrome/rooms.js'
 import { RoomView, RoomDialog } from './chrome/RoomView.js'
+import type { RoomReader } from './chrome/RoomText.js'
+import { ChatFiles } from './agent/ChatFiles.js'
 import { Channels, Sender, ThreadFeed } from './chrome/Channels.js'
 import { usePendingTools } from './chrome/BotTools.js'
 import { BranchIcon, TerminalIcon, FileIcon } from './theme/icons.js'
@@ -723,7 +725,19 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     closeDrawer()
   }
   const [editRequest, setEditRequest] = useState<{ id: string; text: string }>()
+  const roomReader = useMemo<RoomReader>(
+    () => ({
+      files: (at, children) => (
+        <ChatFiles store={store} hostId={at.hostId} worktreeId={at.worktreeId}>
+          {children}
+        </ChatFiles>
+      ),
+      visual: (at, file, lang, signal) => store.client.visual(at.hostId, at.sessionId, file, lang, signal),
+    }),
+    [store],
+  )
   const roomProps = {
+    reader: roomReader,
     requestEdit: (id: string, text: string) => {
       setEditRequest({ id, text })
       store.selectProcess(id)
