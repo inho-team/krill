@@ -1,7 +1,6 @@
 import { SKIN_COLORS, type HostSummary, type HostUsage, type PitterSettings } from '@pitter/protocol'
-import { pickedAccent } from '../theme/skin-tokens.js'
 
-/** 스킨·테마·강조색을 화면 뿌리(html)에 건다. 스킨의 색은 theme/skins.css가 data-skin으로 고른다. */
+/** 스킨과 테마를 화면 뿌리(html)에 건다. 스킨의 색은 theme/skins.css가 data-skin으로 고른다. */
 export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLight: boolean): void {
   const light = s.theme === 'light' || (s.theme === 'system' && prefersLight)
   root.classList.toggle('reduce-effects', s.reduceVisualEffects)
@@ -11,14 +10,6 @@ export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLig
   root.ownerDocument
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute('content', SKIN_COLORS[s.skin][light ? 'light' : 'dark'].canvas)
-  const accent = pickedAccent(s.accent, light)
-  for (const [name, color] of [
-    ['--pitter-accent', accent?.text],
-    ['--pitter-accent-fill', accent?.fill],
-    ['--pitter-accent-on', accent?.on],
-  ] as const)
-    if (color) root.style.setProperty(name, color)
-    else root.style.removeProperty(name)
   if (s.appFontFamily === 'default') root.style.removeProperty('--app-family')
   else root.style.setProperty('--app-family', s.appFontFamily + ', system-ui, sans-serif')
   root.style.setProperty('--app-size', s.appFontSize + 'px')

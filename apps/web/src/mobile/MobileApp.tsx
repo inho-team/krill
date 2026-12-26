@@ -88,7 +88,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
     () =>
       Object.values(agents)
         .flat()
-        .filter((s) => s.status === 'attention' || s.status === 'working')
+        .filter((s) => !s.hidden && (s.status === 'attention' || s.status === 'working'))
         .sort((a, b) => Number(b.status === 'attention') - Number(a.status === 'attention')),
     [agents],
   )

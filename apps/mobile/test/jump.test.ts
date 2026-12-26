@@ -47,3 +47,11 @@ test('묻지 않으면 종류마다 다섯 개, 물으면 제목 앞에서 맞�
   const chat = jumpItems(lists(), '비서')
   expect(findJumps(chat, 'git log')[0]?.title).toBe('서하')
 })
+
+test('숨긴 저장소의 대화는 찾기에 나오지 않는다', () => {
+  const l = lists()
+  l.sessions = Object.fromEntries(
+    Object.entries(l.sessions).map(([h, all]) => [h, all.map((s) => ({ ...s, hidden: true as const }))]),
+  )
+  expect(jumpItems(l, '비서').filter((x) => x.group === 'chats')).toEqual([])
+})

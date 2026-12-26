@@ -15,7 +15,7 @@ function Computer({ host }: { host: HostSummary }) {
   const { lists } = useConnection()
   const colors = useColors()
   const large = useLargeText()
-  const sessions = lists.sessions[host.id] ?? []
+  const sessions = (lists.sessions[host.id] ?? []).filter((s) => !s.hidden)
   const count = (status: string) => sessions.filter((s) => s.status === status).length
   const doing = [
     count('working') > 0 && t('host.work', { n: count('working') }),

@@ -25,7 +25,6 @@ export const pages = {
       'appRailAutoHide',
       'newTabMenuLayout',
       'ctrlTabOrderMode',
-      'accent',
       'language',
       'chatSendShortcut',
       'chatQueueFollowUps',

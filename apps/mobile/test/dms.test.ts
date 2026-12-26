@@ -47,7 +47,8 @@ test('DM에는 첫 말과 바로 온 답을 이어 보이고, 스레드로 가�
   const lines = roomLines(s, dmRoom('harin'), undefined, members, true)
   expect(lines.map((l) => [l.message.id, l.replies])).toEqual([
     ['m1', undefined],
-    ['a1', 3],
+    // a1은 이미 보이므로 스레드에서만 볼 수 있는 m2와 a2를 센다.
+    ['a1', 2],
     ['m3', 0],
   ])
   expect(roomLines(s, dmRoom('harin'), 'm1', members, true).map((l) => l.message.id)).toEqual(['m1', 'a1', 'm2', 'a2'])

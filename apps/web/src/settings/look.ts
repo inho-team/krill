@@ -11,10 +11,10 @@ import {
 const KEY = 'pitter.look'
 
 /** 마지막으로 본 화면의 색을 이 기기에 남긴다. 다음에 켤 때 서버의 설정을 읽기 전부터 같은 색으로 그린다. */
-export function rememberLook({ skin, theme, accent }: PitterSettings): void {
+export function rememberLook({ skin, theme }: PitterSettings): void {
   const { dark, light } = SKIN_COLORS[skin]
   try {
-    localStorage.setItem(KEY, JSON.stringify({ skin, theme, accent, ground: [dark.canvas, light.canvas] }))
+    localStorage.setItem(KEY, JSON.stringify({ skin, theme, ground: [dark.canvas, light.canvas] }))
   } catch {
     // 저장소가 막혀 있으면 다음에 켤 때 기본 스킨으로 시작했다가 바뀐다.
   }
@@ -23,8 +23,8 @@ export function rememberLook({ skin, theme, accent }: PitterSettings): void {
 /** 설정을 읽기 전에 쓸 값. 색 말고는 기본값이다. */
 export function firstSettings(): PitterSettings {
   try {
-    const { skin, theme, accent } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as SettingsPatch
-    return mergeSettings(DEFAULT_SETTINGS, { skin: storedSkin(skin), theme, accent })
+    const { skin, theme } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as SettingsPatch
+    return mergeSettings(DEFAULT_SETTINGS, { skin: storedSkin(skin), theme })
   } catch {
     return DEFAULT_SETTINGS
   }

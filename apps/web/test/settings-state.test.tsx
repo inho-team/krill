@@ -8,16 +8,12 @@ import { connectedHost, fakeClient } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
-test('applyAppearance toggles light and sets the skin and a picked accent', () => {
+test('applyAppearance toggles light and sets the skin', () => {
   const root = document.createElement('div')
-  applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'light', accent: '#8FB4FF' }, false)
+  applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'light' }, false)
   expect(root.classList.contains('light')).toBe(true)
-  expect(root.style.getPropertyValue('--pitter-accent-fill')).toBe('#8FB4FF')
-  // 밝은 바탕의 글자는 같은 계열의 짙은 색이다.
-  expect(root.style.getPropertyValue('--pitter-accent')).toBe('#2d5bc9')
   applyAppearance(root, { ...DEFAULT_SETTINGS, skin: 'blue' }, false)
   expect(root.dataset.skin).toBe('blue')
-  expect(root.style.getPropertyValue('--pitter-accent')).toBe('')
   applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'system' }, true)
   expect(root.classList.contains('light')).toBe(true)
   applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'system' }, false)
@@ -80,9 +76,9 @@ test('patch applies at once and rolls back on failure', async () => {
   expect(fake.settingsCalls).toEqual([{ theme: 'light' }])
   fake.settingsFail = new Error('no')
   await act(async () => {
-    await result.current.patch({ accent: '#7FD1A0' }).catch(() => undefined)
+    await result.current.patch({ skin: 'blue' }).catch(() => undefined)
   })
-  expect(result.current.settings.accent).toBe(DEFAULT_SETTINGS.accent)
+  expect(result.current.settings.skin).toBe(DEFAULT_SETTINGS.skin)
   expect(result.current.settings.theme).toBe('light')
 })
 
@@ -145,15 +141,15 @@ test('overlapping patches keep the latest server state', async () => {
   act(() => {
     a = result.current.patch({ theme: 'light' })
   })
-  await act(() => result.current.patch({ accent: '#7FD1A0' }))
-  expect(result.current.settings.accent).toBe('#7FD1A0')
+  await act(() => result.current.patch({ skin: 'blue' }))
+  expect(result.current.settings.skin).toBe('blue')
   await act(async () => {
     failA(new Error('no'))
     await a
   })
   await flush()
   // A가 실패해도 이미 저장된 B는 남고, 화면은 서버 값과 같다.
-  expect(result.current.settings.accent).toBe('#7FD1A0')
+  expect(result.current.settings.skin).toBe('blue')
   expect(result.current.settings.theme).toBe('dark')
 })
 

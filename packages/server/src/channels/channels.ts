@@ -23,6 +23,7 @@ import {
   type Member,
   type ChannelMessage,
 } from '@pitter/protocol'
+import { answerParts } from '@pitter/orca-client'
 import type { Hono } from 'hono'
 import type { OrcaDeps } from '../orca/orca-deps.js'
 import type { HostsService } from '../hosts/hosts-service.js'
@@ -42,6 +43,13 @@ type Options = {
   toolGuide?: (memberId: string) => string
 }
 const key = 'pitter.channels.v1'
+/** 답 중간의 그림(HTML)은 답을 쓴 세션의 전용 폴더에서 읽는다. */
+const VISUAL_GUIDE =
+  '차트, 표, 시안처럼 그림이 이해를 돕는 답이면 ORCA_CHAT_SCRATCH_DIR 폴더에 HTML 파일을 저장하고, 최종 답변에서 보여 줄 자리에 한 줄로 ::orca-visual{file="파일이름.html" title="제목"}을 적으세요. 이 폴더는 워크트리 밖이어도 써도 됩니다. 이 환경 변수가 없으면 글로만 답하세요.'
+const written = (text: string, sessionId: string | undefined): Pick<ChannelMessage, 'text' | 'sessionId' | 'parts'> => {
+  const parts = sessionId ? answerParts(text) : undefined
+  return { text, ...(sessionId ? { sessionId } : {}), ...(parts ? { parts } : {}) }
+}
 const active = (r: ChannelRun) => r.state === 'running' || r.state === 'waiting'
 export class ChannelService {
   private readonly data: ChannelSnapshot
@@ -179,6 +187,7 @@ export class ChannelService {
           [
             marker,
             guidance(profile?.skills ?? []),
+            VISUAL_GUIDE,
             '선택한 워크트리 안에서만 작업하세요. 기존 변경을 보존하고 외부 전송이나 배포를 하지 마세요. 실제 산출물의 상대 경로와 검증 결과를 다음 담당자에게 알려 주세요.',
             text,
           ].join('\n'),
@@ -346,7 +355,7 @@ export class ChannelService {
           threadId: msg.threadId,
           author: answer.memberId ?? 'workflow:' + f.id,
           name: answer.name,
-          text: answer.text,
+          ...written(answer.text, answer.sessionId),
           at: Date.now(),
           targets: [],
           runId: r.id,
@@ -494,7 +503,7 @@ export class ChannelService {
           // 사용자가 /로 고른 스킬은 배정하지 않은 것도 이번 답에 쓴다.
           guidance([...new Set([...(msg.author ? [] : calledSkills(msg.text)), ...(profile?.skills ?? [])])]),
           ref
-            ? (this.o.toolGuide?.(m.id) ?? '')
+            ? [this.o.toolGuide?.(m.id), VISUAL_GUIDE].filter(Boolean).join('\n')
             : '스페이스 없는 대화입니다. 텍스트로만 답하고 파일, 도구, 외부 작업을 실행하거나 완료했다고 말하지 마세요.',
           '당신은 ' + m.name + ' (' + m.role + ')입니다. 최종 답변만 대화에 공개됩니다.',
           room
@@ -613,7 +622,7 @@ export class ChannelService {
       roomId: msg.roomId,
       author: m.id,
       name: m.name,
-      text: answer + (shortened ? '\n…' : ''),
+      ...written(answer + (shortened ? '\n…' : ''), run.sessionId),
       at: Date.now(),
       targets: [],
       runId: run.id,

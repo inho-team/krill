@@ -2,20 +2,17 @@ import { sendKeys } from '../agent/send-shortcut.js'
 import { MenuEditor } from './MenuEditor.js'
 import { RemotePanel, RestorePicker } from '../chrome/RemotePanel.js'
 import { ShortcutEditor } from './ShortcutEditor.js'
-import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
+import { type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
-import { useCoarsePointer } from '../mobile/layout.js'
 import { SkinPicker } from './SkinPicker.js'
 import { UsageCard } from './UsageBars.js'
 import { usePitterSettings } from './SettingsProvider.js'
 import { card, select, Row, Segment, type Props } from './SettingsControls.js'
 export function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()
-  const dot = useCoarsePointer() ? 32 : 22
   const { settings, patch } = usePitterSettings()
-  const accent = settings.accent === '#F07454' ? 'skin' : settings.accent
   const { keys, alternate, breakLine } = chatKeys(settings)
   return (
     <>
@@ -29,28 +26,6 @@ export function General({ local, lang, onLang, client }: Props) {
           />
         </Row>
         <SkinPicker />
-        <Row title={t('settings.accent')} desc={t('settings.accentDesc')}>
-          {(['skin', ...ACCENTS.filter((c) => c !== '#F07454')] as const).map((c) => (
-            <button
-              key={c}
-              aria-label={c === 'skin' ? t('settings.accentSkin') : `Accent ${c}`}
-              title={c === 'skin' ? t('settings.accentSkin') : c}
-              aria-pressed={accent === c}
-              onClick={() => void patch({ accent: c })}
-              style={{
-                width: dot,
-                height: dot,
-                // 손가락 크기 규칙(44px)이 세로로만 늘리지 않게 한다.
-                minHeight: dot,
-                borderRadius: dot / 2,
-                marginRight: c === 'skin' ? 8 : 0,
-                background: c === 'skin' ? 'var(--skin-accent-fill)' : c,
-                outline: accent === c ? '2px solid var(--text)' : 'none',
-                outlineOffset: 2,
-              }}
-            />
-          ))}
-        </Row>
         <Row title={t('settings.language')} last>
           <select
             aria-label={t('settings.language')}
