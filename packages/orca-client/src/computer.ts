@@ -350,7 +350,12 @@ export function showTree(
 }
 
 // The state follows the kind in parentheses (`button (selected, disabled) Save`).
-const DISABLED = /\((?:[a-z]+, )*disabled(?:, [a-z]+)*\)/
+function isDisabled(label: string): boolean {
+  return [...label.matchAll(/\(([^()]*)\)/g)].some(([, state = '']) => {
+    const words = state.split(', ')
+    return words.includes('disabled') && words.every((w) => /^[a-z]+$/.test(w))
+  })
+}
 
 /** Number of elements that contain the text, and how many of them cannot be used. */
 export function findElements(
@@ -361,6 +366,6 @@ export function findElements(
   const hits = matching(els, find)
   return {
     found: hits.length,
-    disabled: hits.filter((e) => (disabled ? disabled.includes(e.index) : DISABLED.test(e.label))).length,
+    disabled: hits.filter((e) => (disabled ? disabled.includes(e.index) : isDisabled(e.label))).length,
   }
 }

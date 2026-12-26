@@ -225,5 +225,9 @@ describe('window elements', () => {
     expect(findElements(els, 'Save', undefined)).toEqual({ found: 1, disabled: 1 })
     expect(findElements(els, 'Save', [])).toEqual({ found: 1, disabled: 0 })
     expect(findElements(els, 'Close', undefined)).toEqual({ found: 1, disabled: 0 })
+    const one = (label: string) => findElements([{ index: 1, depth: 0, label, text: label }], '', undefined).disabled
+    expect(one('button (selected, disabled) Save')).toBe(1)
+    expect(one('text (not disabled) Save')).toBe(0)
+    expect(one(`button (${'a, '.repeat(50_000)}`)).toBe(0)
   })
 })
