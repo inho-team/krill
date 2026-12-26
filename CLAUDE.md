@@ -24,7 +24,7 @@ This repository is public. Treat every pushed commit as permanently published.
 - Use `Pitter` in UI text, the app name, and icons.
 - Names in code (`@pitter/*` packages, types, functions) are `pitter` too. On a branch that split off before this change, run `node scripts/rename-internal.mjs`, commit, and then merge main.
 - The command is `pitter`, skills are `pitter-*`, environment variables are `PITTER_*`, and the message marker is `[pitter]`. Keep accepting the `krill` command, `KRILL_*`, `krill: 끝냄`, and the old cookies so that existing installations keep working. Do not rename `krill.mjs` inside the bundle sent to other devices.
-- The app identifier is `dev.pitter.desktop`, the data folder and keychain name are `Pitter`, and the database is `pitter.db`. The first launch copies the `krill` folder, and files locked with the old key are opened by a process started under the old name. Do not delete the old folder.
+- The app identifier is `dev.pitter.desktop`, the data folder is `Pitter`, the keychain name is `Pitter 2` (never shown on screen), and the database is `pitter.db`. The first launch copies the `krill` folder. Files locked with the keys of the old names (`Pitter`, `krill`) are resealed with the new key, and then the old keychain items are deleted. Do not delete the old folder.
 - The daemon (`dev.krill.daemon`), `krill Screen`, the folders of both daemons, and the command folders on other devices (`krill-cli`, `krill\cli`) are still `krill`. Installations and permissions depend on these names, so change them only by following the stages in the [internal rename design](docs/superpowers/specs/2026-12-24-pitter-internal-rename-design.md).
 
 ## Repository layout
