@@ -3,6 +3,7 @@ import type { DaemonLinks } from '../hosts/daemon-links.js'
 import type { DaemonConnection, DaemonStreamSink } from '../hosts/daemon-connection.js'
 import type { HostsService } from '../hosts/hosts-service.js'
 import type { OrcaDeps } from '../orca/orca-deps.js'
+import { DaemonRequestFailed } from '../shared/errors.js'
 import { bareTerminalId, isPitterTerminal, isSshHost, TERMINAL_PREFIX } from '../shared/terminal-id.js'
 import { PHONE_CLIENT_ID } from './phone-fit.js'
 
@@ -158,7 +159,7 @@ export class Terminals {
 
   private owner(hostId: string): Owner {
     const daemon = this.find(hostId)
-    if (!daemon) throw new Error('No Pitter daemon is connected on this device')
+    if (!daemon) throw new DaemonRequestFailed('not_linked', 'No Pitter daemon is connected on this device')
     return daemon
   }
 

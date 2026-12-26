@@ -69,7 +69,7 @@ export class DesignChecks {
         if (now.measured.url !== first)
           throw new ActionError(
             'navigation_failed',
-            "'The page address changed while measuring. Check one size at a time, or leave out focus with --rule.'",
+            'The page address changed while measuring. Check one size at a time, or leave out focus with --rule.',
           )
         out.push(now)
       }

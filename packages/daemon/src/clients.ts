@@ -14,8 +14,8 @@ const hash = (secret: string) => createHash('sha256').update(secret).digest('hex
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 /**
- * 등록한 Pitter 서버. 토큰과 코드는 해시만 저장한다.
- * `pair`·`revoke` 명령은 따로 뜬 프로세스라서, 켜져 있는 데몬과 파일로 주고받는다.
+ * Registered Pitter servers. Tokens and codes are stored only as hashes.
+ * The `pair` and `revoke` commands run in separate processes, so they talk to the running daemon through files.
  */
 export class Clients {
   private readonly file: string
@@ -29,7 +29,7 @@ export class Clients {
     this.codeFile = join(dir, 'code.json')
   }
 
-  /** 일회용 코드. 앞서 만든 코드는 못 쓰게 된다. */
+  /** One-time code. Any code made earlier stops working. */
   createCode(): string {
     const code = randomBytes(16).toString('base64url')
     save(this.codeFile, { hash: hash(code), expiresAt: this.now() + CODE_TTL_MS, wrong: 0 })
@@ -53,7 +53,7 @@ export class Clients {
     return { id, token }
   }
 
-  /** 다른 프로세스가 해제했을 수 있어 늘 파일을 본다. */
+  /** Another process may have revoked it, so always look at the file. */
   verify(token: string | undefined): string | undefined {
     if (!token) return undefined
     const given = hash(token)
@@ -87,8 +87,8 @@ export function read<T>(path: string, shape: z.ZodType<T>): T | undefined {
   try {
     return shape.parse(JSON.parse(raw.toString('utf8')))
   } catch {
-    // 빈 값으로 여기면 다음 저장 때 등록 정보를 지운다.
-    throw new Error(`${path.split(/[\\/]/).at(-1)}을 읽지 못했다. 파일이 깨졌다`)
+    // Treating it as empty would erase the registrations on the next save.
+    throw new Error(`Could not read ${path.split(/[\\/]/).at(-1)}. The file is corrupt`)
   }
 }
 
@@ -100,8 +100,8 @@ export function save(path: string, value: unknown): void {
 const BUSY = ['EPERM', 'EACCES', 'EBUSY']
 
 /**
- * 파일을 바꿔 쓴다. Windows는 데몬과 명령 가운데 한쪽이 파일을 읽는 동안 이름 바꾸기를 거절한다.
- * 읽기는 곧 끝나므로 1초까지 다시 해 본다.
+ * Replaces the file. Windows refuses the rename while either the daemon or a command is reading the file.
+ * Reads finish quickly, so retry for up to 1 second.
  */
 export function replaceFile(from: string, to: string, rename: typeof renameSync = renameSync): void {
   for (let left = 50; ; left--) {

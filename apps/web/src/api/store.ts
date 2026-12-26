@@ -1,5 +1,5 @@
 import { trackPromptIdle, type TimedAgent } from './prompt-cache.js'
-import type { PitterSettings } from '@pitter/protocol'
+import { daemonFailureIn, type DaemonFailure, type PitterSettings } from '@pitter/protocol'
 import { transferPane, type TabDrop } from '../terminal/pane-transfer.js'
 import { TerminalDelivery } from '../terminal/terminal-delivery.js'
 import { sameTerminal, type TerminalCommand } from '../terminal/terminal-history.js'
@@ -299,7 +299,23 @@ export type AgentOptions = {
 }
 /** error는 실패, warn은 곧 막힐 일, info는 알려 주기만 하는 말이다. */
 export type NoticeTone = 'info' | 'warn' | 'error'
-export type Notice = { id: string; message: string; orcaMethod?: string; tone?: NoticeTone }
+export type Notice = {
+  id: string
+  message: string
+  orcaMethod?: string
+  daemonFailure?: DaemonFailure
+  tone?: NoticeTone
+}
+/** What a notice shows from an error the server sent. */
+const noticeOf = (e: Pick<ApiError, 'message' | 'orcaMethod' | 'daemonFailure'>): Notice => {
+  const daemonFailure = daemonFailureIn(e)
+  return {
+    id: newId('n'),
+    message: serverText(e.message),
+    ...(e.orcaMethod ? { orcaMethod: e.orcaMethod } : {}),
+    ...(daemonFailure ? { daemonFailure } : {}),
+  }
+}
 export type WorktreeRef = { hostId: string; worktreeId: string }
 /** 터미널 화면(xterm)이 받는 쪽. */
 export type PaneSink = {
@@ -645,11 +661,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   const notify = (e: unknown, tone: NoticeTone = 'error') => {
     const n: Notice =
       e instanceof ApiFailure
-        ? {
-            id: newId('n'),
-            message: e.error.message,
-            ...(e.error.orcaMethod ? { orcaMethod: e.error.orcaMethod } : {}),
-          }
+        ? noticeOf(e.error)
         : { id: newId('n'), message: serverText(e instanceof Error ? e.message : String(e)) }
     set({ notices: [...state.notices, { ...n, tone }] })
   }
@@ -868,7 +880,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         break
       case 'error':
         if (m.reqId) {
-          pendingOpens.get(m.reqId)?.reject(new Error(serverText(m.message)))
+          pendingOpens.get(m.reqId)?.reject(new ApiFailure(m as ApiError))
           pendingOpens.delete(m.reqId)
           const asked = pendingAgent.get(m.reqId)
           pendingAgent.delete(m.reqId)
@@ -878,12 +890,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             break
           }
         }
-        set({
-          notices: [
-            ...state.notices,
-            { id: newId('n'), message: serverText(m.message), ...(m.orcaMethod ? { orcaMethod: m.orcaMethod } : {}) },
-          ],
-        })
+        set({ notices: [...state.notices, noticeOf(m)] })
         break
       default:
         break

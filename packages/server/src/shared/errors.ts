@@ -1,4 +1,5 @@
 import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@pitter/orca-client'
+import type { DaemonFailure } from '@pitter/protocol'
 
 export class HostNotFound extends Error {
   constructor(id: string) {
@@ -37,4 +38,14 @@ export function reason(e: unknown): string {
     return 'orca does not know this command. Update orca on that device.'
   if (e instanceof OrcaRpcError || e instanceof UnexpectedOrcaResponse) return e.message
   return 'Could not connect.'
+}
+
+/** A daemon request that failed. toApiError passes the reason on to the screens. */
+export class DaemonRequestFailed extends Error {
+  constructor(
+    readonly failure: DaemonFailure,
+    message: string,
+  ) {
+    super(message)
+  }
 }

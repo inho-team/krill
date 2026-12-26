@@ -214,7 +214,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const logs = new LogService({
     logcat: (device, lines) => {
       const local = hosts.summaries().find((h) => h.isLocal)
-      if (!local) throw new LogError("'Not connected to orca on this computer.'")
+      if (!local) throw new LogError('Not connected to orca on this computer.')
       return deps.emulator.logcat(hosts.connection(local.id), device, lines)
     },
   })

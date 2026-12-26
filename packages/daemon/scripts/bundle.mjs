@@ -1,4 +1,4 @@
-// 데몬과 launcher를 파일 하나씩(out/app/*.mjs)으로 묶는다. Node만 있으면 돈다.
+// Bundles the daemon and the launcher into one file each (out/app/*.mjs). They run with just Node.
 import { execFileSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,7 +15,7 @@ const bundle = (outdir, entryPoints, first = '', more = {}) =>
     bundle: true,
     platform: 'node',
     format: 'esm',
-    // ws는 CommonJS라 require를 쓴다.
+    // ws is CommonJS, so it uses require.
     banner: {
       js: `${first}import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);`,
     },
@@ -24,7 +24,7 @@ const bundle = (outdir, entryPoints, first = '', more = {}) =>
     ...more,
   })
 
-/** 묶음에 든 Pitter 소스를 마지막으로 바꾼 커밋의 시각(초). git으로 알 수 없으면 undefined. */
+/** Time (seconds) of the last commit that changed the Pitter sources in the bundle. undefined if git cannot tell. */
 function lastChange({ inputs }) {
   const files = Object.keys(inputs).filter((path) => !path.includes('node_modules/'))
   try {
@@ -40,8 +40,8 @@ function lastChange({ inputs }) {
 }
 
 /**
- * 같은 커밋은 어디서 묶어도 같은 파일이 된다. 버전을 파일 해시로 구분하기 때문이다.
- * 데몬은 첫 줄에 버전의 앞뒤를 가릴 번호를 적는다(protocol.ts의 buildOf가 읽는다).
+ * The same commit gives the same file wherever it is bundled, because versions are told apart by file hash.
+ * The daemon has a number on its first line that tells which version is newer (read by buildOf in protocol.ts).
  */
 export async function bundleApp(outdir = join(root, 'out/app')) {
   const daemon = { daemon: join(root, 'src/cli.ts') }

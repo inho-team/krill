@@ -674,7 +674,7 @@ export const serverKorean: [en: string, ko: string][] = [
   // design/design-check.ts
   ['UI check', 'UI 검사'],
   [
-    "'The page address changed while measuring. Check one size at a time, or leave out focus with --rule.'",
+    'The page address changed while measuring. Check one size at a time, or leave out focus with --rule.',
     '재는 사이에 페이지의 주소가 바뀌었다. 크기를 하나씩 검사하거나 --rule로 focus를 뺀다.',
   ],
   // devices/device-errors.ts
@@ -840,7 +840,7 @@ export const serverKorean: [en: string, ko: string][] = [
   ['Check the agent settings.', '에이전트 설정을 확인하세요.'],
   ['Change device settings one at a time.', '기기 설정을 한 번에 하나씩 변경하세요.'],
   // index.ts
-  ["'Not connected to orca on this computer.'", '이 컴퓨터의 orca에 연결되지 않았다.'],
+  ['Not connected to orca on this computer.', '이 컴퓨터의 orca에 연결되지 않았다.'],
   ['{0} has no default team space to use', '{0}에게 쓸 팀 기본 스페이스가 없다'],
   ['That chat is closed or does not exist.', '닫혔거나 없는 채팅이다.'],
   [

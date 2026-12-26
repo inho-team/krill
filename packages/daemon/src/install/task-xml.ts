@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 
 export const TASK_NAME = 'krill-daemon'
 
-/** 이 설치 폴더의 작업이라는 표시. schtasks가 한글을 깨뜨려 돌려줄 수 있어 해시로 적는다. */
+/** Marks the task as belonging to this install folder. Written as a hash because schtasks may return Korean text garbled. */
 export const taskMark = (root: string) =>
   `krill-daemon:${createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0, 12)}`
 
@@ -10,9 +10,9 @@ const ENTITIES: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;
 export const escapeXml = (text: string) => text.replace(/[<>&"']/g, (c) => ENTITIES[c]!)
 
 /**
- * 로그인할 때 launcher를 창 없이 켜는 작업.
- * conhost가 늘 종료 코드 0을 돌려줘 "실패하면 다시 시작"이 통하지 않는다.
- * 대신 1분마다 켜 보고, 켜져 있으면 IgnoreNew로 넘어간다(t3code의 방식, NOTICE.md).
+ * The task that starts the launcher without a window at login.
+ * conhost always returns exit code 0, so "restart on failure" does not work.
+ * Instead it tries to start every minute, and IgnoreNew skips it if already running (the approach used by t3code, NOTICE.md).
  */
 export function taskXml(opts: {
   userId: string
