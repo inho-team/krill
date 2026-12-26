@@ -115,14 +115,7 @@ test('휴대폰에서 공유 설정과 알림을 바꾸고 그룹을 복원하�
     const panel = page.locator('.mobile-prefs[data-page=' + key + ']')
     await panel.locator(':scope > summary').click()
     await expect(panel.locator('.prefs-group').first()).toBeVisible()
-    if (key === 'general') {
-      await expect(panel.locator('[data-setting=showTasksButton]')).toBeVisible()
-      await expect(
-        panel.locator(
-          '[data-setting=showPluginsButton],[data-setting=showAutomationsButton],[data-setting=showMobileButton]',
-        ),
-      ).toHaveCount(0)
-    }
+    if (key === 'general') await expect(panel.locator('[data-setting=skipDeleteAutomationConfirm]')).toHaveCount(0)
     if (key === 'terminal') {
       await panel.getByLabel('입력하면 맨 아래로 이동', { exact: true }).click()
       await panel.locator(':scope > summary').evaluate((el) => el.scrollIntoView({ block: 'start' }))

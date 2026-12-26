@@ -246,6 +246,10 @@ export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: str
 export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string }
 /** 3D 장면을 보는 탭. name이 없으면 장면 목록이다. fresh: 새 장면이나 새 판을 아직 보지 않았다. */
 export type SceneTab = { id: string; kind: 'scene'; name?: string; title: string; fresh?: boolean }
+/** 탭으로 여는 작업 화면. */
+export type ViewName = 'work' | 'board' | 'calendar' | 'videos' | 'knowledge'
+/** 작업 화면 탭. 화면마다 하나다. pick은 영상에서 고를 작업이고, 같은 것을 다시 골라도 가게 고를 때마다 새로 만든다. */
+export type ViewTab = { id: string; kind: 'view'; view: ViewName; title: string; pick?: { id: string } }
 /** 저장한 서버의 파일을 다루는 탭. 연결마다 하나다. */
 export type FilesTab = { id: string; kind: 'files'; connectionId: string; title: string }
 /** 저장한 서버의 글 파일을 고치는 탭. */
@@ -260,6 +264,7 @@ export type Tab = (
   | ScreenTab
   | LogTab
   | SceneTab
+  | ViewTab
   | FilesTab
   | RemoteFileTab
 ) &
@@ -1634,6 +1639,14 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const scene = state.scenes.find((s) => s.name === name)
       if (name === undefined) openTab({ id, kind: 'scene', title })
       else if (scene) openTab(sceneTab(scene))
+    },
+    /** 작업 화면 탭을 연다. 이미 열었으면 그 탭으로 간다. jobId는 영상에서 고를 작업이다. */
+    openView: (view: ViewName, title: string, jobId?: string): void => {
+      const id = `view-${view}`
+      const pick = jobId === undefined ? {} : { pick: { id: jobId } }
+      if (!state.tabs.some((t) => t.id === id)) return openTab({ id, kind: 'view', view, title, ...pick })
+      if (jobId !== undefined) set({ tabs: state.tabs.map((t) => (t.id === id ? { ...t, ...pick } : t)) })
+      api.activate(id)
     },
     deleteScene: async (name: string): Promise<void> => {
       try {

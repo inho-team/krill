@@ -4,8 +4,8 @@ import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react'
 export function focusBack(to: Element | null): void {
   if (document.activeElement && document.activeElement !== document.body) return
   if (to instanceof HTMLElement && to.isConnected) to.focus()
-  // 지운 자료의 단추처럼 돌아갈 곳이 사라졌으면 뒤의 창에 둔다.
-  else document.querySelector<HTMLElement>('.kn-dialog')?.focus()
+  // 지운 자료의 단추처럼 돌아갈 곳이 사라졌으면 지식 탭에 둔다.
+  else document.querySelector<HTMLElement>('.kn-pane')?.focus()
 }
 
 /** 창이 닫히면 열기 전에 있던 자리로 초점을 돌린다. */
