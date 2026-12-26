@@ -186,7 +186,7 @@ export function botsView(l: Lists): BotsView {
   if (teamless.length) sections.push({ key: 'teamless', kind: 'teamless', rows: teamless })
   const loose = Object.values(l.sessions)
     .flat()
-    .filter((s) => !(bound && same(bound, s)) && !memberOf(members, s))
+    .filter((s) => !s.hidden && !(bound && same(bound, s)) && !memberOf(members, s))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((s) => sessionRow(l, s))
   if (loose.length) sections.push({ key: 'loose', kind: 'loose', rows: loose })
@@ -197,7 +197,7 @@ export function botsView(l: Lists): BotsView {
   // 한 Bot이 여러 팀에 있어도 답할 일은 하나다.
   const waiting = Object.values(l.sessions)
     .flat()
-    .filter((s) => s.status === 'attention')
+    .filter((s) => s.status === 'attention' && !s.hidden)
   return {
     ...(assistant ? { assistant } : {}),
     sections: needsFirst(

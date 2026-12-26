@@ -58,7 +58,13 @@ export function SpacesScreen({
   const hosts = usePitter(store, (s) => s.hosts)
   const trees = usePitter(store, (s) => s.trees)
   const agents = usePitter(store, (s) => s.agents)
-  const all = useMemo(() => Object.values(agents).flat(), [agents])
+  const all = useMemo(
+    () =>
+      Object.values(agents)
+        .flat()
+        .filter((s) => !s.hidden),
+    [agents],
+  )
   const press = useLongPress((_x, _y, el) => {
     const { host = '', worktree = '', name = '' } = el.dataset
     onRemoveWorktree?.({ hostId: host, worktreeId: worktree, name })

@@ -593,7 +593,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const browserPages = usePitter(store, (s) => s.browserPages)
   const browserSpaces = usePitter(store, (s) => s.browserSpaces)
   const waiting = browserSpaces.filter((s) => s.state === 'waiting')
-  const needsYou = allSessions.filter((s) => s.status === 'attention').length + waiting.length
+  const needsYou = allSessions.filter((s) => s.status === 'attention' && !s.hidden).length + waiting.length
   useOpenSpace(store, closeDrawer)
   const teams = usePitter(store, (s) => s.teams)
   const members = usePitter(store, (s) => s.members)
@@ -640,7 +640,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   }
   /** Needs you 알약: 나를 기다리는 첫 세션이나 공간을 연다. */
   const openNeedsYou = () => {
-    const s = allSessions.find((x) => x.status === 'attention')
+    const s = allSessions.find((x) => x.status === 'attention' && !x.hidden)
     if (s) {
       selectTarget({ hostId: s.hostId, worktreeId: s.worktreeId })
       store.attachAgent(s.hostId, s.sessionId)
@@ -650,6 +650,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     const rank = (s: AgentSummary) => (s.status === 'attention' ? 0 : s.status === 'working' ? 1 : 2)
     return Object.values(workAgents)
       .flat()
+      .filter((s) => !s.hidden)
       .sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
   }, [workAgents])
   const agentStatus = useMemo(() => {

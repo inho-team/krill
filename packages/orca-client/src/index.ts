@@ -37,6 +37,7 @@ export {
   createTerminal,
   createTerminalAt,
   listProjectGroups,
+  inRepo,
   listRepos,
   listTerminals,
   listTerminalsPage,
