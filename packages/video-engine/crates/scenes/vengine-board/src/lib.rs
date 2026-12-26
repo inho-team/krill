@@ -38,19 +38,19 @@ const MARKER_INK: [u8; 4] = [0x1C, 0x24, 0x30, 255];
 const CHALKBOARD_BG: [u8; 3] = [0x1F, 0x3A, 0x2E];
 const CHALK_INK: [u8; 4] = [0xF2, 0xF0, 0xE6, 255];
 const RED: [u8; 4] = [0xD6, 0x34, 0x3C, 255];
-/// 옛 종이: 따뜻한 종이색 바탕. 글자는 채널 배경색(어두우면)이나 먹색으로 쓴다.
+/// Old paper: warm paper background. Text uses the channel background color (when dark) or ink black.
 const PAPER_BG: [u8; 3] = [0xEE, 0xE4, 0xCC];
 const PAPER_INK: [u8; 4] = [0x2A, 0x26, 0x20, 255];
-/// 신문지: 누런 회색 종이, 윗단 이중선·아랫단 선, 검은 활자.
+/// Newspaper: yellowish gray paper, a double line at the top, a line at the bottom, black type.
 const NEWS_BG: [u8; 3] = [0xE6, 0xE2, 0xD6];
 const NEWS_RULE: [u8; 3] = [0xB8, 0xB2, 0xA4];
 const NEWS_INK: [u8; 4] = [0x1A, 0x1A, 0x1A, 255];
-/// 청사진: 파란 설계도 바탕, 모눈, 흰 선.
+/// Blueprint: blue drawing background, grid, white lines.
 const BLUEPRINT_BG: [u8; 3] = [0x1B, 0x4A, 0x7E];
 const BLUEPRINT_INK: [u8; 4] = [0xEA, 0xF2, 0xFF, 255];
 const BLUEPRINT_Y: [u8; 4] = [0xFF, 0xD5, 0x6B, 255];
 const BLUEPRINT_R: [u8; 4] = [0xFF, 0x8A, 0x80, 255];
-/// 쓸 수 있는 판 이름(장면 `style`·회차 `board_style`)
+/// Available board names (scene `style`, episode `board_style`)
 pub const STYLES: [&str; 6] = [
     "whiteboard",
     "chalkboard",
@@ -63,12 +63,12 @@ const LINE_HEIGHT: f32 = 1.3;
 const PAD: f32 = 4.0;
 const DEFAULT_DUR: f32 = 0.8;
 const DEFAULT_PX: f32 = 64.0;
-/// 화면에 그려지는 글자의 최소 크기(1080p 기준 px)
+/// Minimum size of text drawn on the screen (px at 1080p)
 pub const MIN_PX: f32 = 28.0;
-/// 사진 항목: 기본 나타나는 시간(초)과 액자 테두리 두께(1080p 기준 px)
+/// Photo items: default time to appear (seconds) and frame border width (px at 1080p)
 const IMAGE_DUR: f32 = 0.4;
 const PHOTO_FRAME: f32 = 10.0;
-/// 도장 항목: 기본 글자 크기·기울기, 테두리 두께(1080p 기준 px), 튀어나오는 시간(초)과 시작 배율
+/// Stamp items: default font size and tilt, border width (px at 1080p), pop time (seconds) and starting scale
 const STAMP_PX: f32 = 96.0;
 const STAMP_ROTATE: f32 = -8.0;
 const STAMP_LINE: f32 = 6.0;
@@ -79,18 +79,18 @@ const STAMP_FROM: f32 = 1.6;
 enum Style {
     White,
     Chalk,
-    /// 채널 배경색 위에 채널 글자색·강조색으로 그린다(질감 없음).
+    /// Draws in the channel's text and accent colors on the channel background color (no texture).
     Flat,
-    /// 옛 종이(섬유 얼룩·가장자리 그늘)
+    /// Old paper (fiber specks, shaded edges)
     Paper,
-    /// 신문지(단 구분선·윗단 이중선)
+    /// Newspaper (column rules, double line at the top)
     News,
-    /// 청사진(모눈)
+    /// Blueprint (grid)
     Blueprint,
 }
 
 impl Style {
-    /// 밝은 바탕이면 밝은 강조색을 어둡게 해서 쓴다.
+    /// On a bright background, bright accent colors are darkened.
     fn light(self) -> bool {
         matches!(self, Style::White | Style::Paper | Style::News)
     }
@@ -108,7 +108,7 @@ impl Style {
     }
 }
 
-/// 한 줄 글자. 미리 그려 둔 비트맵을 가로로 잘라 드러낸다.
+/// One line of text. Reveals a pre-drawn bitmap by cutting it horizontally.
 struct Line {
     bitmap: Pixmap,
     width: f32,
@@ -118,7 +118,7 @@ struct Block {
     lines: Vec<Line>,
     x: f32,
     y: f32,
-    /// 레이아웃 글자 크기(가상 캔버스 기준 px)
+    /// Layout font size (px on the virtual canvas)
     px: f32,
     line_h: f32,
     at: f32,
@@ -131,7 +131,7 @@ struct Entry {
     bullet: (f32, f32, f32),
 }
 
-/// 테두리까지 미리 합성한 사진. 가운데(cx, cy) 기준으로 회전해 놓는다.
+/// Photo composited in advance with its border. Placed rotated around its center (cx, cy).
 struct Photo {
     bitmap: Pixmap,
     cx: f32,
@@ -142,7 +142,7 @@ struct Photo {
     until: Option<f32>,
 }
 
-/// 테두리와 글자를 미리 그린 도장 비트맵
+/// Stamp bitmap with the border and text drawn in advance
 struct Stamp {
     bitmap: Pixmap,
     cx: f32,
@@ -150,7 +150,7 @@ struct Stamp {
     rotate: f32,
     at: f32,
     until: Option<f32>,
-    /// 회전 전 글자 상자(가운데 기준 왼쪽 위 오프셋, 폭, 높이)와 레이아웃 px, 줄 수
+    /// Text box before rotation (top left offset from the center, width, height), layout px and line count
     text_box: (f32, f32, f32, f32),
     px: f32,
     lines: usize,
@@ -171,20 +171,20 @@ struct Ready {
     style: Style,
     bg: Pixmap,
     items: Vec<Prepared>,
-    /// 세로 화면(9:16)이면 16:9 구성을 그린 가상 캔버스 크기
+    /// On portrait screens (9:16), the size of the virtual canvas the 16:9 composition is drawn on
     virt: Option<(u32, u32)>,
-    /// 항목을 준비한 캔버스 크기(구성 크기 × pre)
+    /// Canvas size the items were prepared for (composition size × pre)
     lay: (u32, u32),
     camera: Option<Camera>,
 }
 
-/// 세로 화면에서 구성을 앉히는 좌우 여백 px
+/// Left and right margins for placing the composition on portrait screens, px
 const TALL_MARGIN: f32 = 80.0;
 
-/// 구성의 세로 중심(화면 높이 비율). 자막(62% 지점)과 겹치지 않게 화면 중앙보다 조금 위
+/// Vertical center of the composition (ratio of the screen height). Slightly above the middle to avoid the subtitles (at 62%)
 const TALL_CENTER_Y: f32 = 0.44;
 
-/// 가상 16:9 캔버스를 화면 폭(여백 제외)에 맞춘 배율과 왼쪽 위 좌표
+/// Scale that fits the virtual 16:9 canvas to the screen width (without margins) and its top left coordinates
 fn tall_fit(frame: (u32, u32), virt: (u32, u32)) -> (f32, f32, f32) {
     let k = (frame.0 as f32 - 2.0 * TALL_MARGIN) / virt.0 as f32;
     (
@@ -200,7 +200,7 @@ pub struct BoardScene {
 }
 
 impl BoardScene {
-    /// 장면 정의 s를 읽어 렌더링에 사용할 객체를 만든다.
+    /// Builds the object used for rendering from the scene definition s.
     pub fn from_scene(s: &Scene) -> Result<Self> {
         Ok(BoardScene {
             scene: s.clone(),
@@ -219,11 +219,11 @@ fn for_style_highlight(c: &Ctx) -> [u8; 4] {
 }
 
 impl SceneRenderer for BoardScene {
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let lines = self.scene.lines.join(", ");
         let body: Body = serde_json::from_value(self.scene.body.clone())
-            .map_err(|e| Error::Scene(format!("board 장면 [{lines}]: {e}")))?;
+            .map_err(|e| Error::Scene(format!("board scene [{lines}]: {e}")))?;
         let name = body
             .style
             .as_deref()
@@ -231,7 +231,7 @@ impl SceneRenderer for BoardScene {
             .unwrap_or("whiteboard");
         let style = Style::parse(name).ok_or_else(|| {
             Error::Scene(format!(
-                "board 장면 [{lines}]: 알 수 없는 style \"{name}\" ({})",
+                "board scene [{lines}]: unknown style \"{name}\" ({})",
                 STYLES.join(", ")
             ))
         })?;
@@ -244,7 +244,7 @@ impl SceneRenderer for BoardScene {
         .map_err(|e| Error::Scene(e.to_string()))?;
         let virt = (ctx.size.0 < ctx.size.1).then_some((1920, 1080));
         let camera = Camera::parse_for(body.camera.as_ref(), ctx.timeline, ctx.size.0 < ctx.size.1)
-            .map_err(|e| Error::Scene(format!("board 장면 [{lines}]: {e}")))?;
+            .map_err(|e| Error::Scene(format!("board scene [{lines}]: {e}")))?;
         let pre = camera.as_ref().map_or(1.0, Camera::max_zoom);
         let base = virt.unwrap_or(ctx.size);
         let lay_size = (
@@ -285,12 +285,12 @@ impl SceneRenderer for BoardScene {
         Ok(())
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         let Some(r) = &self.ready else { return };
         if (pm.width(), pm.height()) == (r.bg.width(), r.bg.height()) {
@@ -412,36 +412,41 @@ impl SceneRenderer for BoardScene {
     }
 }
 
-/// 장면 종류 정의. 레지스트리와 `vengine schema`가 이것을 읽는다.
+/// Scene kind definition. The registry and `vengine schema` read it.
 pub const KIND: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     name: "board",
-    desc: "칠판·화이트보드에 글자·화살표·상자·사진·도장",
+    desc: "Text, arrows, boxes, photos and stamps on a blackboard or whiteboard",
     fields: &[
         vengine_core::kind::field(
             "style",
             "\"whiteboard\"|\"chalkboard\"",
             false,
-            "판 모양(기본 whiteboard)",
+            "Board look (default whiteboard)",
         ),
         vengine_core::kind::field(
             "items",
             "[{type, ...}]",
             false,
-            "항목: text line arrow box circle underline strike cross list image stamp",
+            "Items: text line arrow box circle underline strike cross list image stamp",
         ),
-        vengine_core::kind::field("camera", "배열", false, "판 좌표(0–1) 키프레임 카메라"),
+        vengine_core::kind::field(
+            "camera",
+            "array",
+            false,
+            "Keyframe camera in board coordinates (0–1)",
+        ),
     ],
     example: r#"{"kind":"board","lines":["n01"],"items":[{"type":"text","text":"가","x":0.1,"y":0.1,"at":"n01.start"}]}"#,
     build: kind_build,
     validate: kind_validate,
 };
 
-/// 장면 정의 s에 해당하는 렌더러를 생성한다.
+/// Creates the renderer for the scene definition s.
 fn kind_build(s: &Scene, _: &vengine_core::kind::SceneBuilder) -> Result<Box<dyn SceneRenderer>> {
     Ok(Box::new(BoardScene::from_scene(s)?))
 }
 
-/// 장면 본문 body의 형식을 검사해 잘못된 필드와 이유를 반환한다.
+/// Checks the format of the scene body and returns the invalid fields and reasons.
 fn kind_validate(body: &serde_json::Value, _: vengine_core::BodyCheck<'_>) -> Vec<ValidationError> {
     validate_body("board", body)
 }
