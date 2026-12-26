@@ -50,19 +50,21 @@ void app.whenReady().then(() => {
       clicked = onClick
     },
   })
-  const actions: Record<string, () => void> = {
-    '/auto': () => void check(false),
-    '/manual': () => void check(true),
-    '/click': () => clicked(),
-    '/open': () => void open(),
-    '/minimize': () => win?.minimize(),
-    '/hide': () => win?.hide(),
-    '/close': () => win?.close(),
-    '/quit': () => app.quit(),
-  }
+  const actions = new Map<string, () => void>([
+    ['/auto', () => void check(false)],
+    ['/manual', () => void check(true)],
+    ['/click', () => clicked()],
+    ['/open', () => void open()],
+    ['/minimize', () => win?.minimize()],
+    ['/hide', () => win?.hide()],
+    ['/close', () => win?.close()],
+    ['/quit', () => app.quit()],
+  ])
   const server = createServer((req, res) => {
     // 답을 보낸 뒤에 움직인다. 창이 메인 스레드를 막아도 이 요청은 끝난다.
-    res.end(JSON.stringify({ ...state, visible: !!win?.isVisible() }), () => setImmediate(() => actions[req.url!]?.()))
+    res.end(JSON.stringify({ ...state, visible: !!win?.isVisible() }), () =>
+      setImmediate(() => actions.get(req.url!)?.()),
+    )
   }).listen(0, '127.0.0.1', () => {
     const address = server.address()
     if (address && typeof address === 'object') console.log(`port=${address.port}`)
