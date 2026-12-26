@@ -516,7 +516,10 @@ fn invalid_stages_and_opacity() {
             json!({"stages":[stage(json!(0),json!("a")),stage(json!(0),json!("b"))]}),
             "stages[1]",
         ),
-        (json!({"stages":[stage(json!(1.5),json!("a"))]}), "between 0 and 1"),
+        (
+            json!({"stages":[stage(json!(1.5),json!("a"))]}),
+            "between 0 and 1",
+        ),
         (
             json!({"stages":[stage(json!(0),json!(null))]}),
             "at least one",
