@@ -11,11 +11,11 @@ import type { Store } from '../storage/store.js'
 export { TERMINAL_PREFIX, isDaemonTerminal } from '../shared/terminal-id.js'
 
 const REQUEST_MS = 10_000
-/** 데몬 파일(약 0.7MB)을 느린 망으로 보내는 시간 */
+/** Time to send the daemon file (about 0.7 MB) over a slow network */
 const UPLOAD_MS = 120_000
-/** 새 데몬이 켜지거나, 켜지지 않아 앞 버전으로 돌아올 때까지 */
+/** Until the new daemon starts, or fails to start and the previous version comes back */
 const SWITCH_MS = 60_000
-/** 새 버전이 붙자마자 죽는지 이만큼 지켜본다. */
+/** How long to watch whether the new version dies right after attaching. */
 const SETTLE_MS = 2000
 const Link = z.object({
   hostId: z.string(),
@@ -25,15 +25,15 @@ const Link = z.object({
   terminals: z.boolean().optional(),
 })
 type Link = z.infer<typeof Link>
-/** screens는 이 데몬에 열어 둔 화면 연결이다. */
+/** screens are the screen connections open on this daemon. */
 type Live = { link: Link; conn: DaemonConnection; screens: Set<WebSocket> }
 
 export type LinkFailure = 'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'
 const MESSAGES: Record<LinkFailure, string> = {
-  bad_code: 'Pitter 데몬 등록 코드가 아니다',
-  not_tailnet: '테일넷 주소가 아닌 데몬에는 연결하지 않는다',
-  refused: '코드가 맞지 않거나 만료됐다',
-  unreachable: 'Pitter 데몬에 연결할 수 없다',
+  bad_code: 'That is not a Pitter daemon registration code',
+  not_tailnet: 'Daemons at addresses outside the tailnet are not connected',
+  refused: 'The code is wrong or has expired',
+  unreachable: 'Could not connect to the Pitter daemon',
 }
 
 export class LinkRefused extends Error {
@@ -42,7 +42,7 @@ export class LinkRefused extends Error {
   }
 }
 
-/** 데몬을 새 버전으로 바꾸지 못했다. */
+/** Could not switch the daemon to the new version. */
 export class UpdateFailed extends Error {
   constructor(
     message: string,
@@ -52,10 +52,10 @@ export class UpdateFailed extends Error {
   }
 }
 
-/** 데몬에 화면을 켜고 끄라고 했지만 닿지 않았거나 데몬이 받지 않았다. */
+/** The daemon was told to turn the screen on or off, but it was not reached or did not accept. */
 export class ScreenFailed extends Error {}
 
-/** 기기마다 Pitter 데몬을 하나까지 붙인다. 'state'와 'sessions'는 바뀐 기기의 id를 준다. */
+/** Attaches at most one Pitter daemon per device. 'state' and 'sessions' give the id of the device that changed. */
 export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; sessions: [hostId: string] }> {
   private readonly live = new Map<string, Live>()
   private readonly updating = new Set<string>()
@@ -64,9 +64,9 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
   constructor(
     private readonly store: Store,
     private readonly log: (line: string) => void,
-    /** 이 앱에 든 데몬 파일. 없으면 업데이트를 알리지 않는다. */
+    /** The daemon file inside this app. Without it, updates are not announced. */
     daemonFile?: string,
-    /** 시험에서 짧게 줄인다. */
+    /** Shortened in tests. */
     private readonly switchMs = SWITCH_MS,
   ) {
     super()
@@ -102,11 +102,11 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     await this.unlink(hostId)
     this.store.daemons.save(hostId, link, Date.now())
     this.track(link)
-    this.log(`Pitter 데몬 연결: ${hostId.slice(0, 8)}`)
+    this.log(`Pitter daemon connected: ${hostId.slice(0, 8)}`)
     this.emit('state', hostId)
   }
 
-  /** 데몬의 토큰도 해제한다. 데몬이 꺼져 있으면 이쪽만 지운다. */
+  /** Revokes the daemon's token too. If the daemon is off, only this side is removed. */
   async unlink(hostId: string): Promise<void> {
     const found = this.live.get(hostId)
     if (!found) return
@@ -122,7 +122,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
       method: 'DELETE',
       headers: { authorization: `Bearer ${link.token}` },
     })
-    if (!res?.ok) this.log(`Pitter 데몬의 등록은 남아 있을 수 있다: ${hostId.slice(0, 8)}`)
+    if (!res?.ok) this.log(`the registration may still be on the Pitter daemon: ${hostId.slice(0, 8)}`)
   }
 
   updateState(hostId: string): NonNullable<HostSummary['daemon']>['update'] {
@@ -131,22 +131,22 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     if (this.updating.has(hostId)) return 'updating'
     if (conn.state !== 'connected' || conn.app === this.ours.app) return undefined
     if (!conn.app) return 'manual'
-    // 번호가 없으면 번호를 넣기 전 버전이다. 같으면 앞뒤를 모르므로 바꿀 수 있게 둔다.
+    // Without a number, it is a version from before the number was added. If the versions are equal, which is newer is unknown, so allow the change.
     return (this.ours.build ?? 0) < (conn.build ?? 0) ? 'app_older' : 'available'
   }
 
-  /** 이 앱에 든 데몬을 보내고, 그 버전으로 다시 붙을 때까지 기다린다. */
+  /** Sends the daemon inside this app and waits until it reattaches with that version. */
   async update(hostId: string): Promise<void> {
     const found = this.live.get(hostId)
     const { ours } = this
     const state = this.updateState(hostId)
     if (state === 'app_older') throw tooOld()
-    if (!found || !ours || state !== 'available') throw new UpdateFailed('업데이트할 것이 없다')
+    if (!found || !ours || state !== 'available') throw new UpdateFailed('There is nothing to update')
     this.updating.add(hostId)
     this.emit('state', hostId)
     try {
       await this.sendUpdate(hostId, found, ours)
-      this.log(`Pitter 데몬 업데이트: ${hostId.slice(0, 8)} ${ours.app}`)
+      this.log(`Pitter daemon update: ${hostId.slice(0, 8)} ${ours.app}`)
     } finally {
       this.updating.delete(hostId)
       this.emit('state', hostId)
@@ -154,12 +154,12 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
   }
 
   /**
-   * 데몬에 화면 켜기·끄기를 청한다. 상태는 고치지 않는다. 데몬이 'screen' 메시지로 알리면 그때 바뀐다.
-   * 닿지 않았거나 200이 아니면 모두 실패다.
+   * Asks the daemon to turn the screen on or off. Does not change the state; it changes when the daemon reports with a 'screen' message.
+   * Not reaching it or anything other than 200 is a failure.
    */
   async setScreen(hostId: string, enabled: boolean): Promise<void> {
     const found = this.live.get(hostId)
-    if (!found) throw new ScreenFailed('이 기기에 연결한 Pitter 데몬이 없다')
+    if (!found) throw new ScreenFailed('No Pitter daemon is connected on this device')
     const { link } = found
     const res = await call(`http://${link.address}:${link.port}/v1/screen`, {
       method: 'PUT',
@@ -167,12 +167,12 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
       body: JSON.stringify({ enabled }),
     })
     if (!res) throw new ScreenFailed(MESSAGES.unreachable)
-    if (!res.ok) throw new ScreenFailed(`Pitter 데몬이 화면 설정을 받지 않았다: ${res.status}`)
+    if (!res.ok) throw new ScreenFailed(`The Pitter daemon did not accept the screen setting: ${res.status}`)
   }
 
   /**
-   * 데몬의 화면에 새로 붙는다. 등록한 데몬이 없으면 undefined. 등록을 해제하면 이 연결도 끊는다.
-   * 받은 쪽이 바로 'error'를 들어야 한다. 오류 글에는 주소가 있어 기록하지 않는다.
+   * Attaches to the daemon's screen anew. undefined if no daemon is registered. Revoking the registration cuts this connection too.
+   * The receiver must listen for 'error' right away. The error text contains the address, so it is not logged.
    */
   openScreen(hostId: string): WebSocket | undefined {
     const found = this.live.get(hostId)
@@ -204,24 +204,25 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     )
     if (!res) throw new UpdateFailed(MESSAGES.unreachable)
     if (res.status === 412) throw tooOld()
-    if (!res.ok) throw new UpdateFailed(`Pitter 데몬이 새 버전을 받지 않았다: ${res.status}`)
-    // 데몬이 바뀌면 연결이 한 번 끊긴다. 다시 붙었는데 새 버전이 아니면 되돌아온 것이다.
+    if (!res.ok) throw new UpdateFailed(`The Pitter daemon did not accept the new version: ${res.status}`)
+    // When the daemon is replaced the connection drops once. If it reattached and is not the new version, it rolled back.
     let left = false
     let since: number | undefined
     for (const until = Date.now() + this.switchMs; Date.now() < until; await new Promise((r) => setTimeout(r, 100))) {
-      if (this.get(hostId) !== conn) throw new UpdateFailed('업데이트하는 동안 연결을 해제했다')
+      if (this.get(hostId) !== conn) throw new UpdateFailed('The connection was removed during the update')
       if (conn.state !== 'connected') {
         left = true
         since = undefined
       } else if (conn.app === ours.app) {
         since ??= Date.now()
         if (Date.now() - since >= SETTLE_MS) return
-      } else if (left) throw new UpdateFailed('새 버전이 켜지지 않아 앞 버전으로 돌아갔다', 'update_reverted')
+      } else if (left)
+        throw new UpdateFailed('The new version did not start, so it went back to the previous one', 'update_reverted')
     }
-    throw new UpdateFailed('새 버전이 켜졌는지 확인하지 못했다', 'update_timeout')
+    throw new UpdateFailed('Could not confirm that the new version started', 'update_timeout')
   }
 
-  /** hello가 알린 맡는 일을 저장한다. 서버를 다시 켜도 첫 hello 전에 맞게 보내려는 것이다. */
+  /** Saves the duties reported by hello, so that after a server restart things are sent correctly even before the first hello. */
   private remember({ link, conn }: Live): void {
     if (this.live.get(link.hostId)?.conn !== conn || (link.terminals === false) === !conn.terminals) return
     if (conn.terminals) delete link.terminals
@@ -242,7 +243,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
   }
 }
 
-const tooOld = () => new UpdateFailed('이 앱에 든 데몬이 더 오래됐다', 'update_older')
+const tooOld = () => new UpdateFailed('The daemon inside this app is older', 'update_older')
 
 function parse(text: string): DaemonCode {
   let code: DaemonCode
@@ -251,7 +252,7 @@ function parse(text: string): DaemonCode {
   } catch {
     throw new LinkRefused('bad_code')
   }
-  // 테일넷 밖에서는 토큰과 터미널 내용이 암호화되지 않는다.
+  // Outside the tailnet, the token and terminal content are not encrypted.
   const [a, b] = code.address.split('.').map(Number) as [number, number]
   const tailnet = a === 100 && b >= 64 && b < 128
   if (!tailnet && code.address !== '127.0.0.1') throw new LinkRefused('not_tailnet')
@@ -268,7 +269,7 @@ function readDaemon(path: string, log: (line: string) => void) {
     const sha256 = createHash('sha256').update(data).digest('hex')
     return { data, sha256, app: appId(sha256), build: buildOf(data) }
   } catch (e) {
-    log(`앱에 든 Pitter 데몬을 읽지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
+    log(`could not read the Pitter daemon inside the app: ${(e as NodeJS.ErrnoException).code ?? 'unknown error'}`)
     return undefined
   }
 }

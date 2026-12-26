@@ -23,7 +23,7 @@ class BadRequest extends Error {}
 
 export type ReviewDeps = { hosts: HostsService; notes: NotesService; agents: AgentRelay; deps: OrcaDeps }
 
-/** 검토 REST: 줄 메모와 에이전트에게 보내기. 맥 창과 폰이 함께 쓴다. */
+/** REST for reviews: line notes and sending to an agent. Shared by the Mac window and phones. */
 export function mountReviewRoutes(app: Hono, { hosts, notes, agents, deps }: ReviewDeps): void {
   const run = async (c: Context, fn: () => unknown) => {
     try {
@@ -47,7 +47,7 @@ export function mountReviewRoutes(app: Hono, { hosts, notes, agents, deps }: Rev
   const HOST = '/api/v1/hosts/:id'
   const need = (c: Context, key: string): string => {
     const v = c.req.query(key)
-    if (!v) throw new BadRequest(`${key}가 필요하다.`)
+    if (!v) throw new BadRequest(`${key} is required.`)
     return v
   }
   app.get(`${HOST}/review`, (c) =>
@@ -71,7 +71,7 @@ export function mountReviewRoutes(app: Hono, { hosts, notes, agents, deps }: Rev
   app.post('/api/v1/notes', (c) =>
     run(c, async () => {
       const input = await body(c, NoteInput)
-      if (!hosts.summaries().some((h) => h.id === input.hostId)) throw new BadRequest('모르는 기기다.')
+      if (!hosts.summaries().some((h) => h.id === input.hostId)) throw new BadRequest('Unknown device.')
       return notes.create(input)
     }),
   )

@@ -4,11 +4,11 @@ import type { NoteInput, NotesSnapshot, ReviewNote } from '@pitter/protocol'
 import type { Store } from '../storage/store.js'
 
 export class NoteNotFound extends Error {}
-/** 넘치면 모든 화면에 보내는 목록이 너무 커진다. */
+/** Beyond this, the list sent to every screen becomes too large. */
 export class TooManyNotes extends Error {}
 const MAX_NOTES = 1000
 
-/** 비교 화면의 줄 메모(Pitter 고유 상태). 바뀔 때마다 'notes'로 스냅샷을 알린다. */
+/** Line notes in the diff view (Pitter's own state). Every change announces a snapshot via 'notes'. */
 export class NotesService extends EventEmitter {
   private notes: ReviewNote[]
 
@@ -25,17 +25,18 @@ export class NotesService extends EventEmitter {
   }
 
   create(input: NoteInput): NotesSnapshot {
-    if (this.notes.length >= MAX_NOTES) throw new TooManyNotes('메모가 너무 많다. 보낸 메모를 지운 뒤 다시 단다.')
+    if (this.notes.length >= MAX_NOTES)
+      throw new TooManyNotes('There are too many notes. Delete notes you have sent, then add more.')
     const note: ReviewNote = { ...input, id: randomUUID(), state: 'draft', createdAt: this.now() }
     this.save(note)
     this.notes = [...this.notes, note]
     return this.changed()
   }
 
-  /** 글을 고친 메모는 아직 보내지 않은 것이다. */
+  /** A note whose text was edited counts as not sent yet. */
   edit(id: string, text: string): NotesSnapshot {
     const old = this.notes.find((n) => n.id === id)
-    if (!old) throw new NoteNotFound('이미 지운 메모다.')
+    if (!old) throw new NoteNotFound('This note was already deleted.')
     this.replace({ ...old, text, state: 'draft' })
     return this.changed()
   }
@@ -45,7 +46,7 @@ export class NotesService extends EventEmitter {
     return this.snapshot()
   }
 
-  /** 보내는 사이에 고친 메모는 그대로 둔다. */
+  /** Leaves notes that were edited during sending. */
   markSent(sent: { id: string; text: string }[]): void {
     const hit = this.notes.filter((n) => sent.some((s) => s.id === n.id && s.text === n.text))
     if (!hit.length) return
@@ -61,7 +62,7 @@ export class NotesService extends EventEmitter {
     this.drop((n) => n.hostId === hostId && n.worktreeId === worktreeId)
   }
 
-  /** 연결을 지운 기기의 메모를 버린다. */
+  /** Discards the notes of a device whose connection was deleted. */
   keepHosts(ids: string[]): void {
     this.drop((n) => !ids.includes(n.hostId))
   }

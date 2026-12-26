@@ -18,9 +18,9 @@ export type DaemonConnectionOptions = {
   port: number
   token: string
   backoffMs?: number[]
-  /** 데몬은 15초마다 ping을 보낸다. 이만큼 조용하면 끊긴 것으로 본다(맥북 절전, 망 전환). */
+  /** The daemon sends a ping every 15 seconds. This much silence counts as disconnected (Mac asleep, network switch). */
   silenceMs?: number
-  /** 저장해 둔 값. 서버를 막 켜서 hello를 받기 전에도 맞게 보내려는 것이다. */
+  /** Saved values. Used to send correctly even right after the server starts, before hello arrives. */
   terminals?: boolean
   log(line: string): void
 }
@@ -31,11 +31,11 @@ type Ask<T = ToDaemon> = T extends { reqId: string } ? Omit<T, 'reqId'> : never
 const BACKOFF_MS = [1000, 2000, 5000, 10_000]
 const SILENCE_MS = 35_000
 const REQUEST_MS = 20_000
-const UNREACHABLE = 'Pitter 데몬에 연결할 수 없다'
+const UNREACHABLE = 'Could not connect to the Pitter daemon'
 
 /**
- * 파일서버의 Pitter 데몬 하나와의 연결. 끊기면 스스로 다시 붙고, 보던 터미널은 새 스냅샷으로 이어진다.
- * 'state'는 연결 상태, 'sessions'는 터미널 목록이 바뀔 때 낸다.
+ * Connection to one Pitter daemon on the Windows host. Reattaches by itself when dropped, and terminals being watched continue from a new snapshot.
+ * Emits 'state' for the connection state and 'sessions' when the terminal list changes.
  */
 export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> {
   state: 'connecting' | 'connected' | 'disconnected' = 'connecting'
@@ -44,15 +44,15 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   supportsWslDistro = false
   windowsShells: WindowsShell[] = []
   platform: string | undefined
-  /** 데몬의 버전. 원격으로 업데이트할 수 없는 데몬은 알리지 않는다. */
+  /** The daemon's version. Daemons that cannot be updated remotely do not report it. */
   app: string | undefined
-  /** 지금 도는 데몬 파일의 번호(buildOf). 번호를 넣기 전 버전이면 없다. */
+  /** Number of the daemon file running now (buildOf). Missing on versions from before the number was added. */
   build: number | undefined
-  /** 끊겨도 마지막 목록을 유지한다. */
+  /** Keeps the last list even when disconnected. */
   sessions: Session[] = []
-  /** false면 화면만 맡는 데몬이다. hello가 알려 주기 전에는 저장해 둔 값을 쓴다. */
+  /** false means the daemon handles only the screen. Until hello says so, the saved value is used. */
   terminals: boolean
-  /** 화면 모듈이 없으면 undefined. 끊겨도 마지막 값을 유지한다. */
+  /** undefined without the screen module. Keeps the last value even when disconnected. */
   screen: ScreenInfo | undefined
   private ws: WebSocket | undefined
   private running = false
@@ -61,7 +61,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   private retry: NodeJS.Timeout | undefined
   private readonly requests = new Map<string, Request>()
   private readonly streams = new Map<string, DaemonStreamSink>()
-  /** 붙기를 요청하고 첫 스냅샷을 기다리는 터미널. 그 전에 오는 것은 옛 구독의 출력이다. */
+  /** Terminals that asked to attach and wait for the first snapshot. Anything before that is output of the old subscription. */
   private readonly waiting = new Set<string>()
 
   constructor(private readonly opts: DaemonConnectionOptions) {
@@ -82,7 +82,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
     this.failRequests()
   }
 
-  /** 이 데몬과 연결을 끊었다. 보던 화면에 더 올 것이 없다고 알린다. */
+  /** Disconnected from this daemon. Tells watching screens that nothing more will come. */
   endStreams(): void {
     const sinks = [...this.streams.values()]
     this.streams.clear()
@@ -99,11 +99,11 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
     rows: number
   }): Promise<Session> {
     const session = await this.request({ type: 'create', ...opts })
-    if (!session) throw new Error('Pitter 데몬이 만든 터미널을 알려 주지 않았다')
+    if (!session) throw new Error('The Pitter daemon did not report the terminal it created')
     return session
   }
 
-  /** 연결이 끊겨 있으면 붙는 대로 스냅샷을 준다. */
+  /** If disconnected, gives a snapshot as soon as it attaches. */
   open(id: string, sink: DaemonStreamSink): { close(): void } {
     this.streams.set(id, sink)
     if (this.state === 'connected') this.attach(id)
@@ -141,7 +141,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
     return new Promise((ok, fail) => {
       const timer = setTimeout(() => {
         this.requests.delete(reqId)
-        fail(new Error('Pitter 데몬이 답하지 않는다'))
+        fail(new Error('The Pitter daemon is not answering'))
       }, REQUEST_MS)
       const done = () => {
         clearTimeout(timer)
@@ -175,7 +175,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
       refused = res.statusCode === 401
       ws.terminate()
     })
-    // 이유는 close에서 정한다. 오류 글에는 주소가 들어 있다.
+    // The reason is decided at close. The error text contains the address.
     ws.on('error', () => undefined)
     ws.on('message', (raw) => {
       heard()
@@ -195,7 +195,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   private lost(unauthorized: boolean): void {
     this.failRequests()
     this.setState('disconnected', unauthorized ? 'unauthorized' : 'unreachable')
-    // 다시 등록하기 전에는 몇 번을 시도해도 거절된다.
+    // Until it is registered again, every attempt will be refused.
     if (unauthorized) return
     const backoff = this.opts.backoffMs ?? BACKOFF_MS
     this.retry = setTimeout(() => this.connect(), backoff[Math.min(this.failures++, backoff.length - 1)])
@@ -215,7 +215,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   private receive(text: string): void {
     const raw = JSON.parse(text) as { type?: unknown }
     const parsed = FromDaemon.safeParse(raw)
-    if (!parsed.success) throw new Error(`Pitter 데몬이 모르는 메시지를 보냈다: ${String(raw.type).slice(0, 40)}`)
+    if (!parsed.success) throw new Error(`The Pitter daemon sent an unknown message: ${String(raw.type).slice(0, 40)}`)
     const m = parsed.data
     switch (m.type) {
       case 'hello':
@@ -245,13 +245,13 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
       case 'reply': {
         const r = this.requests.get(m.reqId)
         const made = m.session
-        // 목록보다 답이 먼저 올 수 있다. 만든 터미널을 바로 쓸 수 있게 목록에 넣는다.
+        // The answer may come before the list. Add the created terminal to the list so it can be used right away.
         if (made && !this.sessions.some((s) => s.id === made.id)) {
           this.sessions = [...this.sessions, made]
           this.emit('sessions')
         }
         if (m.ok) r?.ok(m.session)
-        else r?.fail(new Error(m.message ?? '알 수 없는 오류'))
+        else r?.fail(new Error(m.message ?? 'unknown error'))
         return
       }
       case 'snapshot': {
