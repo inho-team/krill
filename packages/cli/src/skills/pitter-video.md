@@ -34,6 +34,10 @@ pitter video frame /path/to/episode.json --at n03.end-0.3 --out /tmp/n03.png --a
 
 `--at` takes seconds, `n03.start`, `n03.end-0.3`, or a word in a sentence such as `n19@word`. Open the PNG and look at it before you render: a frame that passes `check` can still be unreadable.
 
+## Render a city
+
+Run `pitter video schema cinematic` to check support. A `cinematic` scene generates a fictional boulevard with Blender 5.3 and Cycles. The engine includes the city generator. Blender must be available on the rendering Mac. No Sculta model, add-on or external Python environment is needed. Use `quality: "draft"` for previews, then `quality: "cinematic"` for the more detailed render. The first frame may take several minutes. Preview with `frame` before submitting a long job. Restarting a job can reuse completed city frames.
+
 ## Make a 3D model
 
 A `model3d` scene draws GLB files. When the user has none, write the shape as a `.sculta` script and turn it into a GLB. Sculta is a separate program that the user installs; read its syntax from the program and do not guess it.
@@ -112,7 +116,7 @@ A line that starts with `!` after `끝남` names sentences that did not match th
 
 ## Not available
 
-Automatic review of a finished video, shorts, thumbnails and channel themes are not part of this engine. `model3d` scenes draw only GLB files: CAD solids, `.3dm` files, physics and Blender renders do not work. Map scenes need map data on that Mac; if `check` says that it is missing, tell the user.
+Automatic review of a finished video, shorts, thumbnails and channel themes are not part of this engine. `model3d` scenes draw only GLB files: CAD solids, `.3dm` files, physics and Cycles are unavailable in that scene type. Map scenes need map data on that Mac; if `check` says that it is missing, tell the user.
 
 ## Errors
 

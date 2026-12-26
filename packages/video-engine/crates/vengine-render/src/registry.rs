@@ -56,6 +56,7 @@ pub fn kinds() -> &'static [&'static KindDef] {
         &vengine_flow::KIND,
         &vengine_panels::KIND,
         &vengine_3d::KIND,
+        &vengine_cinematic::KIND,
         &vengine_title::TITLE,
     ];
     KINDS

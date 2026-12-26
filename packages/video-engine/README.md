@@ -76,3 +76,22 @@ sculta eval --unit mm --scene --strict --out bracket.glb bracket.sculta
 | `vengine-cli`                                              | 실행 파일 `vengine`                                 |
 
 새 장면 종류는 그 크레이트에 `KindDef`를 두고 `vengine-render/src/registry.rs`의 `kinds()`에 한 줄을 더한다.
+
+## 가상의 강남 대로를 렌더링한다
+
+[예제 회차](examples/cinematic/episode.json)의 `cinematic` 장면은 Blender 5.3의 Cycles를 사용한다. 도시 생성 코드는 엔진에 포함된다. Blender는 환경 변수 `BLENDER`, 기본 앱 경로 `/Applications/Blender.app/Contents/MacOS/Blender`, PATH의 `blender` 순으로 찾는다. 다른 장면에는 Blender가 필요 없다.
+
+```sh
+cd packages/video-engine
+out/bin/vengine schema cinematic
+ep=examples/cinematic/episode.json
+audio=examples/cinematic/draft/audio
+out/bin/vengine narration draft "$ep"
+out/bin/vengine check "$ep" --audio "$audio" --deep
+out/bin/vengine frame "$ep" --audio "$audio" --at 1 --out out/city.png
+out/bin/vengine render "$ep" --audio "$audio" --progress --out out/city.mp4
+```
+
+`check --deep`은 장면 설정을 검사한다. Blender는 첫 프레임에서 실행된다. `quality`가 `draft`이면 4샘플로 건물을 단순하게 그리고, `cinematic`이면 24샘플로 외벽과 옥상을 더 자세히 그린다. 실제 지리 데이터는 사용하지 않는다. 차량은 차선별로 일정한 속도로 달리고 보행자는 보도 위에서 움직인다. 신호와 차선 변경은 모사하지 않는다.
+
+렌더링을 다시 시작하면 `$VENGINE_CACHE_DIR/cinematic`(기본 `~/.cache/video-engine/cinematic`)에 저장한 PNG를 재사용한다. 설정이나 해상도, 장면 길이, 생성 코드가 바뀌면 다시 그린다. 캐시에는 자동 용량 제한이 없으므로 긴 영상은 여유 공간을 확인한다.

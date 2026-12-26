@@ -1,0 +1,15 @@
+[package]
+name = "vengine-cinematic"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vengine-core = { path = "../../vengine-core" }
+tiny-skia.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+sha2 = "0.10"
+
+[lints]
+workspace = true
