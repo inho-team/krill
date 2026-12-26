@@ -2,7 +2,7 @@ import { act, render } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/index.js'
 import { MessageCalendar, MessageTime } from '../src/agent/MessageTime.js'
-test('해가 바뀌어도 어제 보낸 글은 어제로 표시하고 더 오래된 글에는 연도를 붙인다', () => {
+test('a message sent yesterday says yesterday even across a new year, and older ones include the year', () => {
   vi.useFakeTimers()
   try {
     const at = new Date(2026, 11, 31, 23, 59, 50)

@@ -12,7 +12,7 @@ const BY_CODE: Partial<Record<string, MessageKey>> = {
   internal: 'knowledge.error.internal',
 }
 
-/** conflict는 하는 일마다 뜻이 달라 부르는 쪽이 문구를 정한다. */
+/** conflict means something different per action, so the caller chooses the text. */
 export function errorText(t: Translate, e: unknown, conflict?: MessageKey): string {
   if (e instanceof ApiFailure) {
     const key = e.error.code === 'conflict' ? conflict : BY_CODE[e.error.code]
@@ -21,7 +21,7 @@ export function errorText(t: Translate, e: unknown, conflict?: MessageKey): stri
   return t('knowledge.error.offline')
 }
 
-/** 누른 일의 진행과 오류. 사용자가 잠금 창에서 취소한 것은 오류로 보이지 않는다. */
+/** Progress and errors of a pressed action. Cancelling in the unlock dialog is not shown as an error. */
 export function useAction(conflict?: MessageKey) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
@@ -40,7 +40,7 @@ export function useAction(conflict?: MessageKey) {
   return { busy, error, run }
 }
 
-/** 원문 자리의 쪽이나 행. 없는 자료도 있다. */
+/** The page or row of a place in a source. Some sources have none. */
 export function placeText(t: Translate, spot: Pick<KnowledgeSpot, 'page' | 'row'>): string {
   if (spot.page !== undefined) return t('knowledge.page', { n: spot.page })
   return spot.row === undefined ? '' : t('knowledge.row', { n: spot.row })

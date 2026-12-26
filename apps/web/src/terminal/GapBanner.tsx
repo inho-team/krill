@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/index.js'
 
 type Props = { store: PitterStore; hostId: string; terminalId: string }
 
-/** 데몬이 다시 시작하는 사이 출력이 빠졌을 때 터미널 위에 뜨는 띠. 닫으면 그 탭에서는 다시 뜨지 않는다. */
+/** The bar above a terminal when output was missed while the daemon restarted. Once closed, it does not appear again in that tab. */
 export function GapBanner({ store, hostId, terminalId }: Props) {
   const { t } = useI18n()
   const gap = usePitter(store, (s) => s.gaps[`${hostId}\u0000${terminalId}`])
@@ -31,7 +31,7 @@ export function GapBanner({ store, hostId, terminalId }: Props) {
   )
 }
 
-/** Pitter 데몬과 끊긴 동안 그 터미널 위에 뜨는 띠. 마지막 화면은 그대로 둔다. */
+/** The bar above a terminal while disconnected from the Pitter daemon. The last screen stays as it is. */
 export function DaemonBanner({ store, hostId, terminalId }: Props) {
   const { t } = useI18n()
   const daemon = usePitter(store, (s) => s.hosts.find((h) => h.id === hostId)?.daemon)

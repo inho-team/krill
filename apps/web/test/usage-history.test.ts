@@ -21,7 +21,7 @@ function snapshot(cost: number | null, partial = false): HistorySnapshot {
     recent: [],
   }
 }
-test('같은 날짜를 합치고 추론과 읽기 토큰을 중복 집계하지 않는다', () => {
+test('merges the same dates without double counting reasoning and read tokens', () => {
   expect(combineUsage([snapshot(2), snapshot(3)])).toMatchObject({
     total: 280,
     reasoning: 20,
@@ -31,7 +31,7 @@ test('같은 날짜를 합치고 추론과 읽기 토큰을 중복 집계하지 
     days: [['2026-12-25', 280]],
   })
 })
-test('가격 미제공, 일부 미집계와 실제 0달러를 구분한다', () => {
+test('tells missing prices, partial totals and a real 0 dollars apart', () => {
   expect(combineUsage([snapshot(null)]).cost).toBeNull()
   expect(combineUsage([snapshot(0)])).toMatchObject({ cost: 0, partial: false })
   expect(combineUsage([snapshot(1), snapshot(null)])).toMatchObject({ cost: 1, partial: true })

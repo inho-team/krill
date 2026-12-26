@@ -53,7 +53,7 @@ test('menu close-tab closes the active tab', async () => {
   ).toEqual(['a'])
 })
 
-// 설정 화면 전체를 그려, 다른 묶음과 함께 돌면 5초를 넘기도 한다.
+// Draws the whole settings screen, so it can take over 5 seconds when run alongside other groups.
 test('menu settings opens settings on General, pairing QR opens phone access', { timeout: 20_000 }, async () => {
   await setup()
   act(() => fire!('settings'))
@@ -62,7 +62,7 @@ test('menu settings opens settings on General, pairing QR opens phone access', {
   await act(() => new Promise((r) => setTimeout(r, 0)))
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
-  // 헤더 ⚙도 같은 대화상자를 연다. Daemons의 페어링 QR은 폰 접속 대화상자로 바꾼다.
+  // The header ⚙ opens the same dialog. The pairing QR in Daemons switches to the phone access dialog.
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   fireEvent.click(screen.getByRole('button', { name: 'Daemons · remote' }))
   fireEvent.click(screen.getByRole('button', { name: 'Show pairing QR' }))

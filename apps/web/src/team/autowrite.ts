@@ -1,4 +1,4 @@
-/** 역할별 의무 문구(시안 4.6절 원문). */
+/** Duty text per role (verbatim from mockup section 4.6). */
 const DUTIES: Record<string, string> = {
   'Release manager': 'Write release notes in docs/release and keep tags and changelogs aligned with main.',
   'Build engineer': 'When build or CI breaks, find the cause first and note repro steps in the fix commit.',
@@ -10,7 +10,7 @@ const DUTIES: Record<string, string> = {
 }
 const OTHER = 'Stay within the ticket scope and record results on the ticket when done.'
 
-/** 이름·역할·팀으로 지시문 초안을 만든다(시안 Auto-write 틀). 성격은 서버가 첫 메시지에 따로 붙인다. LLM을 부르지 않는다. */
+/** Drafts instructions from the name, role and team (the mockup's Auto-write template). The server adds the personality separately to the first message. Does not call an LLM. */
 export function autoWrite({ name, role, team }: { name: string; role: string; team: string }): string {
   const who = role ? `the ${role}` : 'a member'
   const where = team ? ` on ${team}` : ''

@@ -6,7 +6,7 @@ import { connectedHost, fakeClient, summary } from './fake-client.js'
 const flush = () => new Promise((r) => setTimeout(r, 0))
 const member = (over: Partial<Member> = {}): Member => ({
   id: 'm1',
-  name: '서하',
+  name: 'Seoha',
   color: '#D0694A',
   role: 'Release manager',
   engine: 'claude',
@@ -62,8 +62,8 @@ test('openMember attaches the live session', async () => {
   })
   store.openMember('m1')
   const tab = store.get().tabs[0]!
-  expect(tab).toMatchObject({ kind: 'agent', sessionId: 's1', title: '서하', memberId: 'm1' })
-  // orca 세션 제목이 바뀌어도 팀원 탭은 팀원 이름을 지킨다.
+  expect(tab).toMatchObject({ kind: 'agent', sessionId: 's1', title: 'Seoha', memberId: 'm1' })
+  // A member tab keeps the member's name even when the orca session title changes.
   fake.emit({
     v: 1,
     type: 'agents.changed',
@@ -71,7 +71,7 @@ test('openMember attaches the live session', async () => {
     sessions: [summary({ sessionId: 's1', title: 'Reply with exactly PONG' })],
     available: ['claude'],
   })
-  expect(store.get().tabs[0]).toMatchObject({ title: '서하' })
+  expect(store.get().tabs[0]).toMatchObject({ title: 'Seoha' })
 })
 
 test('openMember without a session opens a member draft tab in the selected worktree, first send carries memberId', async () => {
@@ -85,11 +85,11 @@ test('openMember without a session opens a member draft tab in the selected work
     worktreeId: 'wt-1',
     agent: 'claude',
     model: 'opus',
-    title: '서하',
+    title: 'Seoha',
     memberId: 'm1',
   })
-  store.sendAgent(tab.id, '시작해')
-  expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.create', memberId: 'm1', text: '시작해', model: 'opus' })
+  store.sendAgent(tab.id, 'Start')
+  expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.create', memberId: 'm1', text: 'Start', model: 'opus' })
 })
 
 test('openMember falls back to the team default space, else notifies', async () => {

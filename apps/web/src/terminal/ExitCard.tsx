@@ -4,7 +4,7 @@ import { isSshTerminal } from '../api/terminal-id.js'
 import { useI18n } from '../i18n/index.js'
 import './terminal-tools.css'
 
-/** 터미널이 끝났을 때 아래에 뜨는 카드. 마지막 출력은 그대로 볼 수 있다. lost는 서버와 끊긴 것이다. */
+/** The card at the bottom when a terminal has ended. The last output stays visible. lost means it was cut off from the server. */
 export function ExitCard({ store, pane, lost = false }: { store: PitterStore; pane: Pane; lost?: boolean }) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)

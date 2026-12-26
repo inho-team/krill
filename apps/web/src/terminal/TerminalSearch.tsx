@@ -38,7 +38,7 @@ export function TerminalSearch({ termRef, ref, state, update, close }: Props) {
       sub.dispose()
       if (term.element?.isConnected) {
         search.clearDecorations()
-        // 강조 장식을 지워도 현재 일치는 xterm의 선택 영역에 남는다.
+        // Even after clearing the highlights, the current match stays in xterm's selection.
         search.findNext('')
       }
       search.dispose()

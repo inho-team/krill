@@ -27,7 +27,7 @@ function viewLog() {
   return { views, ends, sink: { update: (v: AgentView) => views.push(v), ended: (r: string) => ends.push(r) } }
 }
 
-test('작업을 재개하거나 세션이 사라지면 Claude 캐시 타이머를 지운다', async () => {
+test('clears the Claude cache timer when work resumes or the session disappears', async () => {
   const { fake, store } = await setup()
   const emit = (sessions: ReturnType<typeof summary>[]) =>
     fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions, available: ['claude'] })
@@ -37,7 +37,7 @@ test('작업을 재개하거나 세션이 사라지면 Claude 캐시 타이머�
   emit([summary()])
   const time = started()
   expect(time).toBeGreaterThan(0)
-  emit([summary({ title: '새 제목' })])
+  emit([summary({ title: 'New title' })])
   expect(started()).toBe(time)
   emit([summary({ status: 'working' })])
   expect(started()).toBeUndefined()
@@ -93,7 +93,7 @@ test('connectAgent applies snapshot then items by revision', async () => {
     working: true,
   })
   fake.emit({ v: 1, type: 'agent.items', hostId: 'h1', sessionId: 's1', items: [item('a1', 3, 'hello')], removed: [] })
-  // 낮은 revision은 버린다.
+  // Drop a lower revision.
   fake.emit({ v: 1, type: 'agent.items', hostId: 'h1', sessionId: 's1', items: [item('a1', 2, 'he')], removed: [] })
   fake.emit({
     v: 1,
@@ -105,7 +105,7 @@ test('connectAgent applies snapshot then items by revision', async () => {
     working: false,
     contextPercent: 38,
   })
-  // 다른 세션 것은 무시한다.
+  // Ignore another session's data.
   fake.emit({ v: 1, type: 'agent.items', hostId: 'h1', sessionId: 'sX', items: [item('z', 1, 'z')], removed: [] })
   const last = views.at(-1)!
   expect(last.items.map((i) => `${i.id}:${i.text}`)).toEqual(['a1:hello', 'a2:more'])
@@ -232,7 +232,7 @@ test('pending agent requests fail after websocket reconnect', async () => {
   expect(types(fake.sent).filter((t) => t === 'agent.create')).toHaveLength(2)
 })
 
-test('새 탭은 공통 실행 위치보다 개별 선택을 먼저 적용한다', async () => {
+test('a new tab applies its own choice before the shared run location', async () => {
   const { fake, store } = await setup()
   const ref = { hostId: 'h1', worktreeId: 'wt-main' }
   const prefs = { agentDefaultSurface: 'terminal' as const, nativeChatProviders: { claude: true } }
@@ -247,7 +247,7 @@ test('새 탭은 공통 실행 위치보다 개별 선택을 먼저 적용한다
   expect(store.get().tabs[1]).toMatchObject({ kind: 'terminal', panes: [{ terminalId: 'term-launch' }] })
 })
 
-test('새 모델로 이전 추론 강도를 넘기지 않고, 열린 세션이 거절한 모델은 탭에 적용하지 않는다', async () => {
+test('does not carry the old reasoning effort to a new model, or apply a model the open session rejected to the tab', async () => {
   const { fake, store } = await setup()
   const tab = store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'codex')
   await store.setAgentOption(tab, 'model', 'a')
@@ -268,7 +268,7 @@ test('새 모델로 이전 추론 강도를 넘기지 않고, 열린 세션이 �
   expect(store.get().tabs[0]).toMatchObject({ model: 'b' })
   expect(store.get().notices.at(-1)?.message).toBe('unknown model')
 })
-test('이전 대화 조회 중에 삭제되거나 수정된 항목은 다시 살아나지 않는다', async () => {
+test('an item deleted or edited while older messages load does not come back', async () => {
   const { fake, store } = await setup()
   const { sink, views } = viewLog()
   const ref = { v: 1 as const, hostId: 'h1', sessionId: 's1' }
@@ -305,22 +305,22 @@ test('이전 대화 조회 중에 삭제되거나 수정된 항목은 다시 살
   expect(views.at(-1)!.items.map((i) => i.text)).toEqual(['reset'])
 })
 
-test('명령 목록은 요청한 세션의 응답만 받는다', async () => {
+test('the command list accepts only the response for the requested session', async () => {
   const { fake, store } = await setup()
   const result = store.agentCommands('h1', 's1')
   const message = fake.sent.at(-1)!
-  if (message.type !== 'agent.commands') throw new Error('명령 요청이 없다.')
+  if (message.type !== 'agent.commands') throw new Error('No command request.')
   fake.emit({ ...message, type: 'agent.commandsResult', sessionId: 's2', catalog: { commands: [], pending: false } })
   await expect(result).rejects.toThrow('다른 세션')
 })
 
 test.each([{ worktreeId: 'w2' }, { hostId: 'h2' }, { agent: 'claude' as const }])(
-  '스킬 목록에서 다른 대상의 응답을 버린다 %o',
+  'drops skill list responses for another target %o',
   async (change) => {
     const { fake, store } = await setup()
     const result = store.workspaceSkills('h1', 'w1', 'codex')
     const message = fake.sent.at(-1)!
-    if (message.type !== 'agent.skills') throw new Error('스킬 요청이 없다.')
+    if (message.type !== 'agent.skills') throw new Error('No skill request.')
     fake.emit({ ...message, ...change, type: 'agent.skillsResult', catalog: { commands: [], pending: false } })
     await expect(result).rejects.toThrow('다른 워크트리')
   },

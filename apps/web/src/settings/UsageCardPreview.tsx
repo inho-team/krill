@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from './SettingsProvider.js'
 
-/** 복사용 카드에는 계정, 기기, 프로젝트, 세션 식별자와 비용을 넣지 않는다. */
+/** The card for copying contains no account, device, project or session identifiers and no cost. */
 export function UsageCardPreview({
   title,
   subtitle,
@@ -16,7 +16,7 @@ export function UsageCardPreview({
   days: [string, number][]
 }) {
   const { t } = useI18n()
-  // 남에게 보이는 그림이라 테마와 상관없이 스킨의 어두운 색으로 그린다.
+  // The image is for showing to others, so it uses the skin's dark colors regardless of the theme.
   const c = SKIN_COLORS[usePitterSettings().settings.skin].dark
   const canvas = useRef<HTMLCanvasElement>(null)
   const [result, set] = useState<boolean>()

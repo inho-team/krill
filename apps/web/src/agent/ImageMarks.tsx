@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type RefObject, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import type { Prompt } from './image-references.js'
 
-/** 글자 입력과 한글 조합은 textarea가 맡는다. 같은 폭과 글꼴의 층에 참조만 그린다. */
+/** The textarea handles typing and Hangul composition. Only the references are drawn, in a layer with the same width and font. */
 export function ImageMarks({
   box,
   prompt,

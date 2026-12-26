@@ -9,20 +9,20 @@ const read = (all: string, start: number, end: number) => ({
   total: all.length,
 })
 
-test('인용한 자리의 앞뒤를 함께 읽고, 긴 자리도 끝까지 읽는다', () => {
+test('reads around the quoted place, and reads even a long place to its end', () => {
   expect(firstWindow(undefined).start).toBe(0)
   expect(firstWindow({ start: 100, end: 120 }).start).toBe(0)
   expect(firstWindow({ start: 50_000, end: 50_020 }).start).toBe(50_000 - BEFORE)
   expect(firstWindow({ start: 0, end: 90_000 }).end).toBeGreaterThan(90_000)
 })
 
-test('끊긴 문단은 버리고 인용한 자리와 원문에서의 위치는 지킨다', () => {
-  const all = '첫 문단이다.\n\n둘째 문단이다.\n\n셋째 문단이다.\n\n넷째 문단이다.'
-  const at = all.indexOf('셋째')
+test('drops cut-off paragraphs and keeps the quoted place and its position in the source', () => {
+  const all = 'First paragraph.\n\nSecond paragraph.\n\nThird paragraph.\n\nFourth paragraph.'
+  const at = all.indexOf('Third')
   const piece = trimPiece(read(all, 3, all.length - 3), { start: at, end: at + 2 }, { head: true, tail: true })
-  expect(piece.text).toBe('둘째 문단이다.\n\n셋째 문단이다.\n\n')
+  expect(piece.text).toBe('Second paragraph.\n\nThird paragraph.\n\n')
   expect(all.slice(piece.start, piece.start + piece.text.length)).toBe(piece.text)
-  // 나눌 곳이 없으면 읽은 것을 모두 보인다.
+  // If there is nowhere to split, shows everything that was read.
   const long = 'ㄱ'.repeat(50)
   expect(trimPiece(read(long, 10, 40), { start: 20, end: 25 }, { head: true, tail: true })).toEqual({
     start: 10,
@@ -30,32 +30,32 @@ test('끊긴 문단은 버리고 인용한 자리와 원문에서의 위치는 �
   })
 })
 
-test('쪽 표시로 나누고, 이어 읽은 토막에는 앞 쪽의 번호를 잇는다', () => {
-  const all = '<!-- 쪽 1 -->\n하나\n\n<!-- 쪽 2 -->\n둘의 앞\n\n둘의 뒤'
-  const mid = all.indexOf('둘의 뒤')
+test('splits at page marks, and a piece read later continues the earlier page number', () => {
+  const all = '<!-- 쪽 1 -->\none\n\n<!-- 쪽 2 -->\nstart of two\n\nend of two'
+  const mid = all.indexOf('end of two')
   const pieces = [
     { start: 0, text: all.slice(0, mid) },
     { start: mid, text: all.slice(mid) },
   ]
   const sections = sectionsOf(pieces, true)
   expect(sections.map((s) => [s.n, s.text.trim()])).toEqual([
-    [1, '하나'],
-    [2, '둘의 앞'],
-    [2, '둘의 뒤'],
+    [1, 'one'],
+    [2, 'start of two'],
+    [2, 'end of two'],
   ])
   for (const s of sections) expect(all.slice(s.start, s.start + s.text.length)).toBe(s.text)
-  // 표시가 없는 자료에 적힌 같은 글은 나누지 않는다.
+  // The same text written in a source without marks is not split.
   expect(sectionsOf(pieces, false)).toEqual(pieces)
 })
 
-test('웹에서 받은 PDF에도 쪽이 있다', () => {
+test('a PDF fetched from the web has pages too', () => {
   const s = { kind: 'web', original: 'original.pdf' } as KnowledgeSource
   expect(markedBy(s)).toBe('page')
   expect(markedBy({ ...s, original: 'original.html' })).toBeUndefined()
   expect(markedBy({ ...s, kind: 'csv', original: 'original.csv' })).toBe('row')
 })
 
-test('찾은 말을 대소문자와 관계없이 찾고, 표시에 적힌 글자는 찾은 것으로 보지 않는다', () => {
+test('finds words regardless of case, and does not count characters inside marks as matches', () => {
   expect(wordIn('Use the API key', 'api')).toEqual({ start: 8, end: 11 })
   expect(wordIn('환불은 이틀 걸린다', '절차 환불')).toEqual({ start: 0, end: 2 })
   const row = '<!-- 행 3 -->\n고행 길'

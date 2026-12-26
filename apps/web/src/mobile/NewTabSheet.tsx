@@ -12,16 +12,16 @@ type Props = {
   onTerminal(): void
   onStartAgent(agent: string): void
   onAttach(s: AgentSummary): void
-  /** 있으면 새 시뮬레이터 항목을 보인다. */
+  /** If present, shows the new simulator item. */
   chooseSimulator?: (() => void) | undefined
   onSimulator?(): void
-  /** 화면을 볼 수 있는 기기. 기기마다 한 줄씩 보인다. */
+  /** Devices whose screens can be viewed. One row per device. */
   screens?: { hostId: string; name: string }[]
   onScreen?(hostId: string): void
   onClose(): void
 }
 
-/** 모바일 + 새 탭 시트(5.8절). 항목은 데스크톱 메뉴(4.5절)와 같고 단축키 힌트만 없다. */
+/** The mobile + new tab sheet (section 5.8). Same items as the desktop menu (section 4.5), only without shortcut hints. */
 export function NewTabSheet({
   available,
   running,
@@ -109,7 +109,7 @@ export function NewTabSheet({
   )
 }
 
-/** 아래 시트 틀: 가림막(.55) + r 18 18 0 0 + 손잡이. 위쪽 빈 곳을 누르면 닫힌다. */
+/** Bottom sheet frame: scrim (.55) + r 18 18 0 0 + handle. Pressing the empty area above closes it. */
 export function Sheet({
   title,
   onClose,
@@ -119,7 +119,7 @@ export function Sheet({
   title: string
   onClose(): void
   children: ReactNode
-  /** 전체 화면 보드(z 35) 위에서도 보이게 올릴 때. */
+  /** For raising it above the full-screen board (z 35). */
   zIndex?: number
 }) {
   return (

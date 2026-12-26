@@ -167,7 +167,7 @@ test('open folders survive closing the panel', async () => {
 
 const names = () => [...document.querySelectorAll('[data-file-row]')].map((e) => e.getAttribute('data-file-row'))
 
-test('화살표로 옮기고 펼치고 접으며, 한 줄만 Tab 순서에 든다', async () => {
+test('arrows move, expand and collapse, and only one row is in the Tab order', async () => {
   const fake = fakeClient()
   const onMenu = vi.fn()
   render(
@@ -205,7 +205,7 @@ test('화살표로 옮기고 펼치고 접으며, 한 줄만 Tab 순서에 든�
   expect(names()).toEqual(['docs', 'README.md'])
 })
 
-test('무시하는 항목은 표시하고, 감추면 사라지고, 그 안은 묻지 않는다', async () => {
+test('marks ignored items, removes them when hidden, and does not ask about their contents', async () => {
   const fake = fakeClient()
   fake.git.ignored = ['docs']
   const props = { client: fake.client, worktree: REF, changes: [], notify: () => {}, onOpen: () => {}, git: true }
@@ -226,7 +226,7 @@ test('무시하는 항목은 표시하고, 감추면 사라지고, 그 안은 �
     </I18nProvider>,
   )
   expect(names()).toEqual(['README.md'])
-  // 무시를 풀면 안의 항목까지 다시 물어 보인다.
+  // When no longer ignored, asks again down to the items inside.
   fake.git.ignored = []
   rerender(
     <I18nProvider lang="en">
@@ -238,7 +238,7 @@ test('무시하는 항목은 표시하고, 감추면 사라지고, 그 안은 �
   expect(names()).toEqual(['docs', 'docs/a.md', 'README.md'])
 })
 
-test('무시 여부를 알 수 없으면 한 번만 알리고 모두 보인다', async () => {
+test('when the ignored state is unknown, reports it once and shows everything', async () => {
   const fake = fakeClient()
   fake.client.git.ignored = async () => {
     throw new Error('no answer')
@@ -266,7 +266,7 @@ test('무시 여부를 알 수 없으면 한 번만 알리고 모두 보인다',
   expect(notify).toHaveBeenCalledTimes(1)
 })
 
-test('파일이 아주 많아도 보이는 줄만 그린다', async () => {
+test('draws only visible rows even with very many files', async () => {
   const fake = fakeClient()
   fake.client.files.list = async () =>
     Array.from({ length: 5000 }, (_, i) => ({ name: `f${String(i).padStart(4, '0')}.ts`, dir: false, link: false }))

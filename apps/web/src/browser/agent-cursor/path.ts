@@ -1,5 +1,5 @@
-// 에이전트 커서가 날아가는 곡선. 먼 곳으로는 화살표가 향한 쪽으로 떠나 그 쪽으로 닿아, 손으로 움직인 마우스처럼 보인다.
-// orca(MIT)의 agent-cursor에서 옮겼다(출처: packages/orca-client/NOTICE.md).
+// The curve the agent cursor flies along. For far targets it leaves and arrives in the direction the arrow points, like a mouse moved by hand.
+// Ported from orca's (MIT) agent-cursor (source: packages/orca-client/NOTICE.md).
 
 export type CursorPoint = { x: number; y: number }
 export type CursorBounds = { width: number; height: number }
@@ -19,7 +19,7 @@ type PathMeasure = {
   totalTurn: number
   inBounds: boolean
 }
-/** 가만히 있을 때 화살표가 향하는 쪽. 위에서 시계 방향으로 잰 각도다. */
+/** The direction the arrow points at rest. An angle measured clockwise from up. */
 export const CURSOR_REST_HEADING_DEG = -44
 
 const BOUNDS_MARGIN_PX = 20
@@ -44,14 +44,14 @@ function headingVector(degrees: number): CursorPoint {
   const radians = (degrees * Math.PI) / 180
   return { x: Math.sin(radians), y: -Math.cos(radians) }
 }
-/** 나아가는 쪽을 위에서 시계 방향으로 잰 각도로. */
+/** Turns the direction of travel into an angle clockwise from up. */
 function headingOf(direction: CursorPoint): number {
   if (Math.hypot(direction.x, direction.y) < 0.001) {
     return CURSOR_REST_HEADING_DEG
   }
   return (Math.atan2(direction.y, direction.x) * 180) / Math.PI + 90
 }
-/** 조절점이 페이지 밖으로 나가지 않게 줄인다. */
+/** Shortens the control points so they do not leave the page. */
 function handleInside(from: CursorPoint, direction: CursorPoint, length: number, bounds: CursorBounds): CursorPoint {
   let reach = length
   if (direction.x < 0) {
@@ -140,7 +140,7 @@ function measurePath(path: CursorPath, bounds: CursorBounds): PathMeasure {
   }
   return measure
 }
-/** 화살표가 향한 쪽으로 가면 0, 거꾸로 가면 1. */
+/** 0 when moving where the arrow points, 1 when moving backwards. */
 function againstPointing(path: CursorPath): number {
   const end = path.segments.at(-1)?.end ?? path.start
   const travel = unit({ x: end.x - path.start.x, y: end.y - path.start.y })
@@ -223,7 +223,7 @@ type PlannedCursorPath = {
   path: CursorPath
   response: number
 }
-/** 페이지 안에서 가장 덜 꺾이는 곡선과 걸릴 시간을 고른다. */
+/** Picks the least bent curve within the page and its duration. */
 export function planCursorPath(start: CursorPoint, end: CursorPoint, bounds: CursorBounds): PlannedCursorPath {
   const scored = candidatePaths(start, end, bounds).map((path) => {
     const measure = measurePath(path, bounds)
@@ -249,7 +249,7 @@ function pathResponse(path: CursorPath, measure: PathMeasure): number {
   const base = 0.42 + lengthWeight * 0.22 + curviness * 0.12 + againstPointing(path) * 0.28 + (path.arc ? 0.04 : 0)
   return clamp(base * 0.7 * (path.arc ? 0.9 : 1), 0.12, 2.2)
 }
-/** 경로의 0..1 지점의 자리와 향하는 쪽. */
+/** The position and heading at a point 0..1 along the path. */
 export function samplePath(path: CursorPath, progress: number): { point: CursorPoint; heading: number } {
   const clamped = clamp(progress, 0, 1)
   const scaled = clamped === 1 ? path.segments.length - 1 : clamped * path.segments.length
@@ -262,7 +262,7 @@ export function samplePath(path: CursorPath, progress: number): { point: CursorP
     heading: headingOf(cubicTangent(segmentStart, segment, t)),
   }
 }
-/** 곧은 길에서 얼마나 갔는지(0..1). */
+/** How far along a straight path it is (0..1). */
 export function projectedProgress(point: CursorPoint, start: CursorPoint, end: CursorPoint): number {
   const span = { x: end.x - start.x, y: end.y - start.y }
   const lengthSquared = span.x * span.x + span.y * span.y

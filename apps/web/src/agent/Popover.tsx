@@ -1,6 +1,6 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
 
-/** 상자 안의 작은 단추. */
+/** A small button inside the box. */
 export const popButton: CSSProperties = {
   height: 30,
   padding: '0 12px',
@@ -12,13 +12,13 @@ export const popButton: CSSProperties = {
   whiteSpace: 'nowrap',
 }
 
-/** 입력창 단추 위에 뜨는 상자. 바깥을 누르거나 Esc를 누르면 닫힌다. 여는 단추는 mousedown을 밖으로 내보내지 않는다. */
+/** The box above an input button. Closes on an outside press or Esc. The opening button does not let mousedown bubble out. */
 export function Popover(p: {
   label: string
   role?: 'menu' | 'dialog'
   width: number | string
   align: 'left' | 'right'
-  /** 위쪽 막대의 단추처럼 아래로 열어야 하는 자리. */
+  /** Places that must open downward, such as the buttons in the top bar. */
   down?: boolean
   onDismiss(): void
   children: ReactNode

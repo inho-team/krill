@@ -24,7 +24,7 @@ import { BarButton } from './AddressBar.js'
 import './browser.css'
 import { ProfileOptions } from './ProfilesDialog.js'
 
-/** 단추 아래로 열리는 창. 바깥이나 Esc로 닫힌다. */
+/** A panel that opens below its button. Closes on an outside press or Esc. */
 export function Popup(p: { button: ReactNode; open: boolean; onClose(): void; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null)
   const close = useRef(p.onClose)
@@ -36,7 +36,7 @@ export function Popup(p: { button: ReactNode; open: boolean; onClose(): void; ch
     const outside = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) close.current()
     }
-    // 브라우저 페이지를 누르면 Pitter 화면은 초점만 잃는다.
+    // Pressing the browser page only takes focus away from the Pitter screen.
     const away = () => close.current()
     window.addEventListener('mousedown', outside)
     window.addEventListener('blur', away)
@@ -57,27 +57,27 @@ function Escapable({ onClose, children }: { onClose(): void; children: ReactNode
   return children
 }
 
-/** 주소 줄 끝의 ⋯ 메뉴. 항목은 orca의 브라우저 메뉴를 따른다. */
+/** The ⋯ menu at the end of the address bar. The items follow orca's browser menu. */
 export function BrowserMenu(p: {
   page: BrowserPage
   search: BrowserSearch
   act(a: BrowserAct): void
   onFind(): void
   onHistory(): void
-  /** 다른 기기에서 연 localhost를 이 컴퓨터에서 연다. */
+  /** Opens on this computer a localhost that was opened on another device. */
   onHere?(): void
   prefs: BrowserPrefs
   onPrefs(p: BrowserPrefsPatch): void
   onSettings(): void
   profiles: BrowserProfile[]
   onProfile(id: string): void
-  /** 프로필 관리 창을 연다. */
+  /** Opens the profile management dialog. */
   onProfiles(): void
-  /** 다른 브라우저에서 가져오는 창을 연다. */
+  /** Opens the dialog for importing from another browser. */
   onImport(): void
-  /** 저장한 비밀번호 창을 연다. 맥 앱에만 있다. */
+  /** Opens the saved passwords dialog. Mac app only. */
   onPasswords?(): void
-  /** 확장 프로그램 창을 연다. 맥 앱에만 있다. */
+  /** Opens the extensions dialog. Mac app only. */
   onExtensions?(): void
   onSearch(engine: BrowserSearch): void
 }) {
@@ -85,9 +85,9 @@ export function BrowserMenu(p: {
   const [open, setOpen] = useState(false)
   const { page, act, prefs } = p
   const web = /^https?:/.test(page.url)
-  /** 한 번 더 눌러야 지운다. */
+  /** Deletes only after a second press. */
   const [sure, setSure] = useState(false)
-  /** 옮기기로 고른 프로필. 페이지를 다시 열어야 해서 한 번 더 묻는다. */
+  /** The profile chosen to move to. Asks once more because the page must be reopened. */
   const [moving, setMoving] = useState<string>()
   const mac = navigator.platform.startsWith('Mac')
   const key = (k: string, shift = false) => (mac ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`)
@@ -187,7 +187,7 @@ export function BrowserMenu(p: {
             value={moving ?? page.profile ?? DEFAULT_PROFILE}
             onChange={(e) => {
               const to = e.target.value
-              // 빈 탭은 잃을 것이 없다.
+              // An empty tab has nothing to lose.
               if (web && to !== (page.profile ?? DEFAULT_PROFILE)) return setMoving(to)
               setMoving(undefined)
               if (!web) p.onProfile(to)
@@ -267,7 +267,7 @@ const size = (n: number) =>
       ? `${(n / 1e6).toFixed(1)} MB`
       : `${(n / 1e9).toFixed(2)} GB`
 
-/** 내 탭에서 받은 파일. 받은 것이 없으면 단추도 없다. */
+/** Files downloaded in my tabs. Without any, there is no button. */
 export function DownloadsButton({ api, list }: { api: PitterClient['browser']; list: BrowserDownload[] }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)

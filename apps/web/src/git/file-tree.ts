@@ -4,9 +4,9 @@ export type TreeRow = {
   path: string
   entry: FileEntry
   depth: number
-  /** git이 무시한다. 무시하는 폴더 안의 것도 포함한다. */
+  /** Ignored by git. Includes things inside ignored folders. */
   ignored: boolean
-  /** 무시하는 폴더 안에 있어 저절로 무시된다. */
+  /** Ignored automatically for being inside an ignored folder. */
   inherited: boolean
 }
 
@@ -15,11 +15,11 @@ export type TreeFilter = {
   ignored: ReadonlySet<string>
   showHidden: boolean
   showIgnored: boolean
-  /** 아직 무시 여부를 모르는 경로. 무시 항목을 감추는 동안에는 알 때까지 보이지 않는다. */
+  /** Paths whose ignored state is not known yet. While ignored items are hidden, these are not shown until known. */
   unknown?(path: string): boolean
 }
 
-/** 펼친 폴더를 따라 보이는 줄을 위에서 아래로 늘어놓는다. */
+/** Lists the visible rows from top to bottom, following expanded folders. */
 export function treeRows(dirs: Record<string, FileEntry[]>, f: TreeFilter): TreeRow[] {
   const rows: TreeRow[] = []
   const walk = (dir: string, depth: number, inherited: boolean) => {
@@ -36,7 +36,7 @@ export function treeRows(dirs: Record<string, FileEntry[]>, f: TreeFilter): Tree
   return rows
 }
 
-/** 파일과 그 위 폴더의 상태. 폴더 안의 상태가 섞이면 M이다. */
+/** The state of files and the folders above them. Mixed states inside a folder give M. */
 export function treeStatus(changes: GitChange[]): Map<string, GitChange['status']> {
   const map = new Map<string, GitChange['status']>()
   for (const c of changes) {
@@ -51,11 +51,11 @@ export function treeStatus(changes: GitChange[]): Map<string, GitChange['status'
   return map
 }
 
-/** 깊이 한 칸의 들여쓰기. 좁거나 깊으면 줄여 이름이 보일 자리를 절반은 남긴다. */
+/** The indent for one level. Shrinks when narrow or deep, leaving at least half the space for the name. */
 export const indentStep = (width: number, deepest: number) =>
   Math.max(4, Math.min(width < 300 ? 10 : 16, Math.floor(width / 2 / Math.max(1, deepest))))
 
-/** 말줄임이 되어도 확장자가 남도록 긴 이름을 둘로 나눈다. */
+/** Splits a long name in two so the extension stays when it is truncated. */
 export function splitName(name: string): [stem: string, tail: string] {
   const dot = name.lastIndexOf('.')
   if (name.length <= 20 || dot <= 0 || name.length - dot > 9) return [name, '']

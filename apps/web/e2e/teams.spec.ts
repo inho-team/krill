@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_URL } from './real-env.js'
 
-// 실제 서버 + 적합성 시험 기기의 orca. 팀·팀원은 시험 서버의 임시 저장소에만 쓰고,
-// 팀원 세션은 시험 워크트리에서만 만들고 끝에 닫는다(PITTER_E2E_AGENT=1).
-test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
+// A real server and the orca on a conformance test device. Teams and members are written only to the test server's temporary store,
+// and member sessions are created only in the test worktree and closed at the end (PITTER_E2E_AGENT=1).
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'Skipped without PITTER_E2E_AGENT=1')
 test.describe.configure({ mode: 'serial' })
 
 let page: Page
-const NAME = 'E2E봇'
+const NAME = 'E2E bot'
 const memberRow = () => page.locator('[data-member]', { hasText: NAME })
 
 test.beforeAll(async ({ browser }) => {
@@ -15,7 +15,7 @@ test.beforeAll(async ({ browser }) => {
 })
 
 test.afterAll(async () => {
-  // 세션 탭을 닫고, 팀원·팀을 지운다.
+  // Closes the session tab and deletes the member and team.
   const tab = page.locator('[data-tab]').first()
   if (await tab.count()) {
     await tab.click({ button: 'right' }).catch(() => undefined)
@@ -74,7 +74,7 @@ test('member starts in the scratch worktree and finishes', async () => {
   await expect(composer).toBeVisible()
   await composer.fill('Reply with exactly the word PONG and nothing else.')
   await composer.press('Enter')
-  // 팀원 행이 세션 상태를 따라간다: 일하는 중 → 끝남.
+  // The member row follows the session state: working → finished.
   await expect(memberRow()).toContainText(/In progress|Done/, { timeout: 120_000 })
   await expect(page.locator('[data-item="answer"]').filter({ hasText: 'PONG' }).first()).toBeVisible({
     timeout: 240_000,

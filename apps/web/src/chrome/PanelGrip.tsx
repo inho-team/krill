@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { DEFAULT_WIDTHS, MIN_WIDTHS, type Side } from './panel-widths.js'
 
-/** 고정된 패널과 가운데 사이의 손잡이. 끌거나 화살표 키로 폭을 바꾸고, 두 번 누르면 처음 폭으로 돌린다. */
+/** The handle between a pinned panel and the center. Drag it or use the arrow keys to change the width; double-click to restore the initial width. */
 export function PanelGrip(p: { side: Side; label: string; width: number; max: number; onResize(w: number): void }) {
   const from = useRef<{ x: number; width: number } | undefined>(undefined)
   const sign = p.side === 'left' ? 1 : -1
@@ -21,7 +21,7 @@ export function PanelGrip(p: { side: Side; label: string; width: number; max: nu
       className="panel-grip"
       onPointerDown={(e) => {
         if (e.button !== 0) return
-        // 가운데에 그림 틀이나 터미널이 있어도 끄는 동안 움직임을 계속 받는다.
+        // Keeps receiving movement while dragging, even over an image frame or terminal in the center.
         e.currentTarget.setPointerCapture?.(e.pointerId)
         from.current = { x: e.clientX, width: p.width }
         document.body.style.cursor = 'col-resize'

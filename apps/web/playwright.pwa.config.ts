@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test'
 
-// PWA 시험. 서비스 워커는 빌드본에서만 등록되므로 vite preview(5175)로 띄운다. API는 시험에서 page.route로 정한다.
+// PWA tests. The service worker registers only in a build, so this uses vite preview (5175). The tests define the API with page.route.
 export default defineConfig({
   testDir: 'e2e-pwa',
   workers: 1,

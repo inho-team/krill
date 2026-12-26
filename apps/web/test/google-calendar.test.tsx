@@ -4,7 +4,7 @@ import { createPitterStore } from '../src/api/store.js'
 import { fakeClient } from './fake-client.js'
 import { Schedule } from '../src/schedule/Schedule.js'
 
-test('Google 일정은 별도 API로 저장하며 AI 작업이나 내부 일정을 만들지 않는다', async () => {
+test('Google events are saved through a separate API and create no AI task or internal schedule', async () => {
   const { client } = fakeClient()
   const write = vi.fn(async () => {})
   const date = new Date().toLocaleDateString('sv-SE')
@@ -54,7 +54,7 @@ test('Google 일정은 별도 API로 저장하며 AI 작업이나 내부 일정�
   expect((await client.schedule.list()).items).toEqual([])
 })
 
-test('Google 연결을 취소하면 다시 연결할 수 있게 오류를 남긴다', async () => {
+test('cancelling the Google connection leaves an error so it can be connected again', async () => {
   const { client } = fakeClient()
   client.calendar.status = async () => ({ connected: false, available: true, manage: true, temporary: false })
   client.calendar.connect = async () => {

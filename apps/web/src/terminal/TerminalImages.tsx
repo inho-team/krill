@@ -4,11 +4,11 @@ import { ImageViewer } from '../agent/ImageViewer.js'
 import type { PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 
-/** 이 터미널에 붙인 그림. 주소는 이 창에 있는 원본을 가리킨다. */
+/** Images attached to this terminal. The addresses point to the originals in this window. */
 export type SentImage = { path: string; name: string; src: string; pasted: boolean; at: number; bytes: number }
 const MAX = 4
 
-/** 최근에 붙인 그림을 넷까지 기억한다. 빠지거나 칸이 닫히면 원본을 놓는다. */
+/** Remembers up to four recently attached images. Releases the original when one drops out or the pane closes. */
 export function useSentImages() {
   const [images, setImages] = useState<SentImage[]>([])
   const held = useRef(new Set<string>())
@@ -38,7 +38,7 @@ export function useSentImages() {
 const size = (n: number) =>
   n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
 
-/** 칸 머리 오른쪽의 최근 그림. 올리면 작은 그림과 경로가 보이고, 누르면 크게 본다. */
+/** Recent images at the right of the pane header. Hovering shows a small image and its path; pressing opens it large. */
 export function TerminalImages({
   store,
   images,
@@ -46,7 +46,7 @@ export function TerminalImages({
 }: {
   store: PitterStore
   images: SentImage[]
-  /** 표시를 그린 그림을 다시 터미널에 붙인다. */
+  /** Attaches the image with drawn marks to the terminal again. */
   onSave(file: File, notes: string): void
 }) {
   const { t, lang } = useI18n()

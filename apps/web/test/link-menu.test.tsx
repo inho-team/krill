@@ -5,9 +5,9 @@ import { expect, test, vi } from 'vitest'
 import { LinkMenu } from '../src/agent/LinkMenu.js'
 import { LinkTabs } from '../src/browser/link-context.js'
 
-test('링크 메뉴는 앱 안 브라우저가 있을 때만 웹 주소에 탭으로 여는 항목을 더한다', () => {
+test('the link menu adds an open-in-tab item for web addresses only with an in-app browser', () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
-  // jsdom에는 popover가 없다.
+  // jsdom has no popover.
   HTMLElement.prototype.showPopover = () => {}
   HTMLElement.prototype.hidePopover = () => {}
   const box = document.body.appendChild(document.createElement('div'))

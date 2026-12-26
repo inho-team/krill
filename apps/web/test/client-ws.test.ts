@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { createHttpClient } from '../src/api/client.js'
 
-// 소켓을 흉내 내 닫힘 코드에 따른 동작을 본다.
+// Imitates a socket to check the behavior per close code.
 class FakeSocket {
   static all: FakeSocket[] = []
   onopen?: () => void
@@ -25,7 +25,7 @@ afterEach(() => {
   FakeSocket.all = []
 })
 
-test('기기 해제(4401)로 닫히면 다시 붙지 않고 onRevoked를 부른다', () => {
+test('when closed because the device was unregistered (4401), calls onRevoked instead of reconnecting', () => {
   vi.useFakeTimers()
   vi.stubGlobal('WebSocket', FakeSocket)
   const revoked = vi.fn()
@@ -37,7 +37,7 @@ test('기기 해제(4401)로 닫히면 다시 붙지 않고 onRevoked를 부른�
   expect(revoked).toHaveBeenCalledOnce()
 })
 
-test('다른 이유로 닫히면 다시 붙는다', () => {
+test('reconnects when closed for other reasons', () => {
   vi.useFakeTimers()
   vi.stubGlobal('WebSocket', FakeSocket)
   const revoked = vi.fn()
@@ -48,14 +48,14 @@ test('다른 이유로 닫히면 다시 붙는다', () => {
   expect(revoked).not.toHaveBeenCalled()
 })
 
-test('화면 연결은 기기 id와 토큰으로 열고 상태, 프레임, 닫힘을 나눠 준다', () => {
+test('opens the screen connection with a device id and token, and separates state, frames and close', () => {
   vi.stubGlobal('WebSocket', FakeSocket)
   const client = createHttpClient('https://mac.ts.net:47843', 'a b')
   const h = { status: vi.fn(), frame: vi.fn(), closed: vi.fn() }
   const conn = client.screen.connect('m/1', h)
   const sock = FakeSocket.all[1]!
   expect(sock.url).toBe('wss://mac.ts.net:47843/api/v1/screen-ws?host=m%2F1&token=a+b')
-  // 열리기 전 입력은 버린다.
+  // Input before opening is dropped.
   conn.send({ type: 'release' })
   sock.readyState = FakeSocket.OPEN
   conn.send({ type: 'ack', frames: 3 })
@@ -67,7 +67,7 @@ test('화면 연결은 기기 id와 토큰으로 열고 상태, 프레임, 닫�
   expect(h.frame).toHaveBeenCalledWith(bytes)
   sock.onclose?.({ code: 4403 })
   expect(h.closed).toHaveBeenCalledWith(4403)
-  // 스스로 닫은 것은 알리지 않는다.
+  // Closing it oneself is not reported.
   conn.close()
   expect(sock.onclose).toBeNull()
 })
@@ -99,7 +99,7 @@ test('delivers the initial session snapshot even when React subscribes late', ()
   expect(receive).toHaveBeenCalledWith(message)
 })
 
-test('시뮬레이터와 브라우저 화면은 할 줄 아는 것을 주소로 알린다', () => {
+test('the simulator and browser screens state what they can do in the address', () => {
   vi.stubGlobal('WebSocket', FakeSocket)
   const client = createHttpClient('https://mac.ts.net:47843', '')
   client.devices.connect('s1', { status: vi.fn(), frame: vi.fn(), closed: vi.fn() })

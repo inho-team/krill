@@ -1,4 +1,4 @@
-/** 비교의 한 줄. old·new는 양쪽 파일의 줄 번호(1부터)다. */
+/** One line of a diff. old and new are line numbers (from 1) in each file. */
 export type DiffLine = { kind: ' ' | '+' | '-'; text: string; old?: number; new?: number }
 
 const split = (s: string) => {
@@ -7,10 +7,10 @@ const split = (s: string) => {
   return lines
 }
 
-/** 표로 비교할 칸 수. 넘으면 양쪽에 한 번씩만 나오는 줄을 기준으로 나눠 비교한다. */
+/** The number of cells for a table comparison. Beyond that, splits at lines that appear exactly once on each side. */
 const MAX_CELLS = 1_000_000
 
-/** 줄 단위 비교. */
+/** Line-by-line diff. */
 export function diffLines(before: string, after: string): DiffLine[] {
   const a = split(before)
   const b = split(after)
@@ -42,7 +42,7 @@ export function diffLines(before: string, after: string): DiffLine[] {
     for (let k = tail; k > 0; k--) same(aTo - k, bTo - k)
   }
 
-  /** 가장 긴 공통 줄(LCS). */
+  /** The longest common subsequence of lines (LCS). */
   const table = (aFrom: number, aTo: number, bFrom: number, bTo: number): void => {
     const n = aTo - aFrom
     const m = bTo - bFrom
@@ -65,7 +65,7 @@ export function diffLines(before: string, after: string): DiffLine[] {
   return out
 }
 
-/** 양쪽에 한 번씩만 나오는 줄의 짝. 순서가 엇갈리지 않는 가장 긴 것만 남긴다. */
+/** Pairs of lines that appear exactly once on each side. Keeps only the longest run whose order does not cross. */
 function uniquePairs(a: string[], b: string[], aFrom: number, aTo: number, bFrom: number, bTo: number) {
   const once = (lines: string[], from: number, to: number) => {
     const at = new Map<string, number>()
@@ -78,7 +78,7 @@ function uniquePairs(a: string[], b: string[], aFrom: number, aTo: number, bFrom
     const j = inB.get(line)
     if (i >= 0 && j !== undefined && j >= 0) pairs.push({ a: i, b: j })
   }
-  // Map은 넣은 순서라 다시 나온 줄 때문에 a 순서가 흐트러지지 않는다. 가장 긴 증가 수열을 찾는다.
+  // Map keeps insertion order, so repeated lines do not disturb the order of a. Finds the longest increasing subsequence.
   const ends: number[] = []
   pairs.forEach((p, k) => {
     let lo = 0
@@ -96,10 +96,10 @@ function uniquePairs(a: string[], b: string[], aFrom: number, aTo: number, bFrom
   return out.reverse()
 }
 
-/** 보일 줄 묶음. 접힌 묶음은 from부터 count줄이다. */
+/** A group of lines to show. A folded group is count lines starting at from. */
 export type DiffPart = { from: number; count: number; folded: boolean }
 
-/** 바뀐 곳과 keep이 고른 줄에서 context줄까지만 보이고 나머지는 접는다. */
+/** Shows only up to context lines around changes and the lines chosen by keep; folds the rest. */
 export function foldDiff(lines: DiffLine[], keep: (l: DiffLine) => boolean = () => false, context = 3): DiffPart[] {
   const show = new Uint8Array(lines.length)
   lines.forEach((l, i) => {
@@ -109,7 +109,7 @@ export function foldDiff(lines: DiffLine[], keep: (l: DiffLine) => boolean = () 
   for (let i = 0; i < lines.length;) {
     const from = i
     while (i < lines.length && show[i] === show[from]) i++
-    // 한 줄은 접어도 자리가 줄지 않는다.
+    // Folding a single line saves no space.
     const folded = !show[from] && i - from > 1
     const last = parts.at(-1)
     if (last && !folded && !last.folded) last.count += i - from
@@ -118,7 +118,7 @@ export function foldDiff(lines: DiffLine[], keep: (l: DiffLine) => boolean = () 
   return parts
 }
 
-/** 앞에서부터 limit줄까지만 남긴다. 접힌 묶음은 줄 수에 넣지 않는다. more는 남은 줄이 있다는 뜻이다. */
+/** Keeps only the first limit lines. Folded groups do not count. more means lines remain. */
 export function takeParts(parts: DiffPart[], limit: number): { parts: DiffPart[]; more: boolean } {
   const out: DiffPart[] = []
   let left = limit
@@ -133,7 +133,7 @@ export function takeParts(parts: DiffPart[], limit: number): { parts: DiffPart[]
   return { parts: out, more: left < 0 }
 }
 
-/** 바뀐 구간의 삭제와 추가를 차례대로 짝짓고, 공통 줄에서 양쪽 위치를 다시 맞춘다. */
+/** Pairs deletions and additions in a changed section in order, and realigns both sides at common lines. */
 export function splitRows(lines: DiffLine[]) {
   const rows: { old?: DiffLine; new?: DiffLine }[] = []
   let old: DiffLine[] = [],

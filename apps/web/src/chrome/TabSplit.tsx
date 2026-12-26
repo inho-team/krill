@@ -10,7 +10,7 @@ const EDGES = [
   ['top', ArrowUp],
 ] as const
 
-/** 탭 메뉴의 "분할로 옮기기" 줄. 고른 쪽에 새 탭 그룹을 만든다. */
+/** The "Move to split" row of the tab menu. Creates a new tab group on the chosen side. */
 export function TabSplit({ onPick }: { onPick(edge: DropEdge): void }) {
   const { t } = useI18n()
   return (

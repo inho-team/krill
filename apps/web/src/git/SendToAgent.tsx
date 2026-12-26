@@ -8,7 +8,7 @@ import { DialogFrame, fieldLabel, ghostBtn, input, primaryBtn } from '../team/Di
 
 const NONE: never[] = []
 
-/** 글을 그 워크트리의 채팅이나 새 에이전트에게 보낸다. 보낼 글을 그대로 보이고 고칠 수 있다. */
+/** Sends text to a chat in that worktree or to a new agent. Shows the exact text and lets it be edited. */
 export function SendToAgent({
   store,
   worktree,
@@ -22,17 +22,17 @@ export function SendToAgent({
   worktree: WorktreeRef
   title: string
   initial: string
-  /** 이 글에 담은 메모. 기기가 받으면 보낸 메모가 된다. */
+  /** The notes included in this text. They become sent notes once the device accepts it. */
   notes?: ReviewNote[]
   onClose(): void
-  /** 대화를 연 뒤(폰은 세션 화면으로 간다). */
+  /** After opening the conversation (phones go to the session screen). */
   onOpened?: (() => void) | undefined
 }) {
   const { t } = useI18n()
   const { hostId, worktreeId } = worktree
   const sessions = usePitter(store, (s) => s.agents[hostId] ?? NONE)
   const available = usePitter(store, (s) => s.agentsAvailable[hostId] ?? NONE)
-  // 터미널에서 도는 에이전트는 채팅이 아니다.
+  // An agent running in a terminal is not a chat.
   const chats = sessions
     .filter((s) => s.worktreeId === worktreeId && !s.terminalId)
     .toSorted((a, b) => b.updatedAt - a.updatedAt)
@@ -44,7 +44,7 @@ export function SendToAgent({
   const [text, setText] = useState(initial)
   const [state, setState] = useState<{ at: 'edit' | 'busy' } | { at: 'sent'; sessionId: string }>({ at: 'edit' })
   const [failed, setFailed] = useState<string>()
-  // 고른 채팅이 닫히면 다른 곳으로 몰래 바꾸지 않는다.
+  // If the chosen chat closes, does not silently switch to another.
   const to = options.find((o) => o.key === (picked ?? options[0]?.key))
   const ready = state.at === 'edit' && !!to && !!text.trim()
   const send = () => {

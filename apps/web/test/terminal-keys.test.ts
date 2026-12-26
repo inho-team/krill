@@ -13,7 +13,7 @@ const ctrl = {
   keyCode: 13,
 }
 
-test('한글 자판으로 누른 Ctrl 조합은 물리 키를 사용하되 조합 중인 글과 Ctrl+C는 가로채지 않는다', () => {
+test('Ctrl combinations on a Korean layout use the physical key, without intercepting composing text or Ctrl+C', () => {
   const key = { ...ctrl, key: 'ㅁ', code: 'KeyA' }
   expect(terminalKey(key, mac)).toBe('\x01')
   expect(terminalKey({ ...key, key: 'ㅊ', code: 'KeyC' }, mac)).toBeNull()
@@ -24,7 +24,7 @@ test('한글 자판으로 누른 Ctrl 조합은 물리 키를 사용하되 조�
   expect(terminalKey({ ...ctrl, ctrlKey: false, shiftKey: true, isComposing: true }, mac)).toBeNull()
 })
 
-test('윈도우 기기의 셸은 화면을 맥에서 열어도 Ctrl+Enter와 단어 이동을 구분한다', () => {
+test('a shell on a Windows device distinguishes Ctrl+Enter and word movement even when viewed on a Mac', () => {
   const win = { ...mac, host: 'windows' } as const
   expect(terminalKey(ctrl, win)).toBe('\r')
   expect(terminalKey(ctrl, { ...win, kitty: true })).toBe('\x1b[13;5u')
@@ -37,7 +37,7 @@ test('윈도우 기기의 셸은 화면을 맥에서 열어도 Ctrl+Enter와 단
   expect(terminalKey({ ...left, ctrlKey: false, altKey: true }, win)).toBeNull()
 })
 
-test('대체 화면과 숫자 키패드의 Option+Delete는 프로그램에 넘긴다', () => {
+test('the alternate screen and Option+Delete on the numeric keypad go to the program', () => {
   const del = { ...ctrl, key: 'Delete', code: 'Delete', ctrlKey: false, altKey: true }
   expect(terminalKey(del, mac)).toBe('\x1bd')
   expect(terminalKey(del, { ...mac, alternate: true })).toBeNull()
@@ -45,7 +45,7 @@ test('대체 화면과 숫자 키패드의 Option+Delete는 프로그램에 넘�
   expect(terminalKey(del, { ...mac, kitty: true })).toBeNull()
 })
 
-test('맥에서 Command와 방향키를 함께 누르면 줄 경계 또는 스크롤 경계로 이동한다', () => {
+test('Command with an arrow key on a Mac moves to the line or scroll boundary', () => {
   const cmd = { ...ctrl, ctrlKey: false, metaKey: true }
   expect(terminalKey({ ...cmd, key: 'ArrowLeft' }, { ...mac, kitty: true })).toBe('\x1b[H')
   expect(terminalKey({ ...cmd, key: 'ArrowRight' }, { ...mac, kitty: true })).toBe('\x1b[F')

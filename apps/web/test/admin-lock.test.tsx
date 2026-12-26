@@ -26,7 +26,7 @@ async function sheet(status?: Partial<ReturnType<typeof fakeClient>['lock']['unl
   return { fake, answer: () => answer }
 }
 
-test('맞는 PIN을 넣으면 풀리고 창이 닫힌다', async () => {
+test('the right PIN unlocks and closes the dialog', async () => {
   const s = await sheet()
   type('PIN', '482913')
   await press('잠금 풀기')
@@ -35,7 +35,7 @@ test('맞는 PIN을 넣으면 풀리고 창이 닫힌다', async () => {
   expect(s.fake.client.unlock.gate.token()).toBe('unlock-token')
 })
 
-test('PIN이 틀리면 남은 횟수를, 잠기면 맥북에서 풀라고 알린다', async () => {
+test('a wrong PIN shows the attempts left, and a lockout says to unlock on the local Mac', async () => {
   const s = await sheet({ triesLeft: 2 })
   type('PIN', '000000')
   await press('잠금 풀기')
@@ -49,13 +49,13 @@ test('PIN이 틀리면 남은 횟수를, 잠기면 맥북에서 풀라고 알린
   expect(s.answer()).toBe(false)
 })
 
-test('PIN이 없으면 맥북에서 정하라고 알린다', async () => {
+test('without a PIN, says to set one on the local Mac', async () => {
   await sheet({ pinSet: false })
   expect(screen.getByText('맥북 Pitter의 폰 접속에서 원격 관리 PIN을 먼저 정해 주세요.')).toBeTruthy()
   expect(screen.queryByLabelText('PIN')).toBeNull()
 })
 
-test('접속이 끊기는 동작은 이유를 보이고 묻는다', async () => {
+test('an action that drops the connection shows the reason and asks', async () => {
   const fake = fakeClient()
   show(<UnlockSheet unlock={fake.client.unlock} deviceName="iPhone" />)
   let answer: boolean | undefined
@@ -65,34 +65,34 @@ test('접속이 끊기는 동작은 이유를 보이고 묻는다', async () => 
   expect(answer).toBe(true)
 })
 
-test('폰에서는 잠금을 풀어야 관리 칸이 보이고, 맥 창에서는 바로 보인다', async () => {
+test('on a phone the admin section appears after unlocking, and in the Mac window right away', async () => {
   const { client } = fakeClient()
   const ui = show(
     <AdminGate unlock={client.unlock} local={false}>
-      <p>관리</p>
+      <p>Admin section</p>
     </AdminGate>,
   )
-  expect(screen.queryByText('관리')).toBeNull()
+  expect(screen.queryByText('Admin section')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '잠금 풀고 관리하기' }))
   act(() => {
     client.unlock.gate.save('t')
     client.unlock.gate.answer(true)
   })
   await flush()
-  expect(screen.getByText('관리')).toBeTruthy()
-  // 시간이 지나도 쓰던 칸은 치우지 않는다(다음 요청 때 다시 묻는다).
+  expect(screen.getByText('Admin section')).toBeTruthy()
+  // Does not remove the section in use when time runs out (asks again on the next request).
   act(() => client.unlock.gate.clear())
-  expect(screen.getByText('관리')).toBeTruthy()
+  expect(screen.getByText('Admin section')).toBeTruthy()
   ui.unmount()
   show(
     <AdminGate unlock={client.unlock} local>
-      <p>관리</p>
+      <p>Admin section</p>
     </AdminGate>,
   )
-  expect(screen.getByText('관리')).toBeTruthy()
+  expect(screen.getByText('Admin section')).toBeTruthy()
 })
 
-test('맥 창에서 PIN을 두 번 같게 넣어야 정해지고, 없앨 수 있다', async () => {
+test('in the Mac window the PIN must be entered twice the same to be set, and can be removed', async () => {
   const fake = fakeClient()
   fake.lock.admin.pinSet = false
   show(<AdminLockSection api={fake.client.adminLock} names={{}} />)
@@ -115,7 +115,7 @@ test('맥 창에서 PIN을 두 번 같게 넣어야 정해지고, 없앨 수 있
   expect(fake.lock.calls.at(-1)).toBe('clearPin')
 })
 
-test('맥 창에서 PIN이 잠긴 폰을 풀어 준다', async () => {
+test('the Mac window unlocks a phone whose PIN is locked out', async () => {
   const fake = fakeClient()
   fake.lock.admin.devices = [
     { id: 'd1', pinLocked: true, passkeys: 0 },
@@ -130,7 +130,7 @@ test('맥 창에서 PIN이 잠긴 폰을 풀어 준다', async () => {
   expect(screen.queryByText('iPhone의 PIN이 잠겼어요.')).toBeNull()
 })
 
-test('PIN을 바꿀 때, 등록한 Face ID·지문은 그대로 통한다고 알린다', async () => {
+test('changing the PIN says that registered Face ID and fingerprint keep working', async () => {
   const fake = fakeClient()
   const NOTE = /PIN을 바꿔도 등록한 Face ID·지문은 그대로 통해요/
   fake.lock.admin = { pinSet: true, devices: [{ id: 'd1', pinLocked: false, passkeys: 0 }] }

@@ -7,14 +7,14 @@ import './quick-move.css'
 
 export type { MoveItem } from './quick-move.js'
 
-/** 빠른 이동(⌘K). 화면이 이미 가진 것에서만 찾고 새로 묻지 않는다. */
+/** Quick move (⌘K). Searches only what the screen already has, without new requests. */
 export function QuickMove({ items, onClose }: { items: MoveItem[]; onClose(): void }) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   useEscape(onClose)
-  // 닫으면 열기 전의 자리(터미널, 작성창)로 초점을 돌린다. 고른 것이 초점을 옮겼으면 그대로 둔다.
+  // Closing returns focus to where it was (terminal, composer). If the choice moved the focus, leaves it.
   const [back] = useState(() => document.activeElement)
   useEffect(
     () => () => {

@@ -6,7 +6,7 @@ import { connectedHost, fakeClient, summary } from './fake-client.js'
 const flush = () => new Promise((r) => setTimeout(r, 0))
 const member = (over: Partial<Member> = {}): Member => ({
   id: 'm1',
-  name: '서하',
+  name: 'Seoha',
   color: '#D0694A',
   role: '',
   engine: 'claude',
@@ -86,7 +86,7 @@ test('startTicket sends into a live member session', async () => {
     sessionId: 's1',
     text: 'PIT-40 · Record release notes\n\nWrite them.',
   })
-  // 이미 In progress면 상태를 바꾸지 않는다.
+  // The status does not change if it is already In progress.
   expect(fake.ticketCalls).toEqual([])
 })
 
@@ -110,7 +110,7 @@ test('ticket mutations apply the returned snapshot', async () => {
 test('startTicket says busy when the member tab is still creating its session', async () => {
   const { fake, store } = await setup([member()], [ticket(), ticket({ id: 'k2', number: 41, status: 'todo' })])
   store.openMember('m1')
-  store.sendAgent(store.get().activeTabId!, '첫 메시지')
+  store.sendAgent(store.get().activeTabId!, 'First message')
   const sent = fake.sent.length
   expect(store.startTicket('k2')).toBe('busy')
   expect(fake.sent.length).toBe(sent)

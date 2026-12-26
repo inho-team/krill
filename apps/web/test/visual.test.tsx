@@ -6,7 +6,7 @@ import { I18nProvider } from '../src/i18n/index.js'
 
 const page = (over: Partial<AgentVisual & { ok: true }> = {}): AgentVisual => ({
   ok: true,
-  html: '<p>차트</p>',
+  html: '<p>chart</p>',
   isolated: false,
   links: [],
   ...over,
@@ -57,17 +57,17 @@ afterEach(() => {
   document.documentElement.className = ''
 })
 
-test('격리된 틀에 띄운다', async () => {
+test('renders in an isolated frame', async () => {
   const read = vi.fn(async () => page())
-  await show(read, { title: '지연 시간' })
+  await show(read, { title: 'Latency' })
   expect(read).toHaveBeenCalledWith('a.html', 'ko', expect.any(AbortSignal))
   expect(frame().getAttribute('sandbox')).toBe('allow-scripts')
   expect(frame().getAttribute('referrerpolicy')).toBe('no-referrer')
-  expect(frame().title).toBe('지연 시간')
-  expect(frame().getAttribute('srcdoc')).toContain('<p>차트</p>')
+  expect(frame().title).toBe('Latency')
+  expect(frame().getAttribute('srcdoc')).toContain('<p>chart</p>')
 })
 
-test('제목이 없으면 파일 이름', async () => {
+test('uses the file name when there is no title', async () => {
   await show(async () => page())
   expect(frame().title).toBe('a.html')
   expect(screen.getByText('a.html')).toBeTruthy()
@@ -83,7 +83,7 @@ test.each([
   expect(document.querySelector('iframe')).toBeNull()
 })
 
-test('읽지 못하면 다시 시도한다', async () => {
+test('retries when reading fails', async () => {
   const read = vi.fn(async () => page()).mockRejectedValueOnce(new Error('끊김'))
   await show(read)
   expect(screen.getByText('그림을 읽지 못했습니다.')).toBeTruthy()
@@ -92,7 +92,7 @@ test('읽지 못하면 다시 시도한다', async () => {
   expect(frame()).toBeTruthy()
 })
 
-test('너무 많으면 읽지 않고 이유와 파일 이름을 보인다', async () => {
+test('shows the reason and file name instead of reading when there are too many', async () => {
   const read = vi.fn(async () => page())
   await show(read, { over: true })
   expect(screen.getByText('그림이 너무 많아 표시하지 않았습니다.')).toBeTruthy()
@@ -100,7 +100,7 @@ test('너무 많으면 읽지 않고 이유와 파일 이름을 보인다', asyn
   expect(read).not.toHaveBeenCalled()
 })
 
-test('높이는 그 틀이 맞는 채널로 보낸 것만 듣는다', async () => {
+test('listens for the height only on the channel that belongs to the frame', async () => {
   await show(async () => page())
   const size = (height: number, channel = channelOf(frame())) => ({ type: 'orca-visual-size', channel, height })
   await post(size(300))
@@ -114,7 +114,7 @@ test('높이는 그 틀이 맞는 채널로 보낸 것만 듣는다', async () =
   expect(frame().style.height).toBe('80px')
 })
 
-test('링크는 사람이 그 그림을 누른 직후에만 연다', async () => {
+test('opens a link only right after a person presses that visual', async () => {
   await show(async () => page())
   const link = { type: 'orca-visual-open-link', channel: channelOf(frame()), url: 'https://a.test/' }
   activation(true)
@@ -132,7 +132,7 @@ test('링크는 사람이 그 그림을 누른 직후에만 연다', async () =>
   expect(open).toHaveBeenCalledExactlyOnceWith('https://a.test/', '_blank', 'noopener,noreferrer')
 })
 
-test('이미지가 든 그림은 원래 있던 링크만 연다', async () => {
+test('a visual with images opens only links that were there originally', async () => {
   await show(async () => page({ isolated: true, links: ['https://a.test/'] }))
   expect(frame().getAttribute('srcdoc')).not.toContain('https://cdn.jsdelivr.net')
   activation(true)
@@ -144,24 +144,24 @@ test('이미지가 든 그림은 원래 있던 링크만 연다', async () => {
   expect(open).toHaveBeenCalledOnce()
 })
 
-test('새로 고침이 겹치면 마지막에 시작한 것이 남는다', async () => {
+test('keeps the last one started when refreshes overlap', async () => {
   const waits: ((v: AgentVisual) => void)[] = []
   const signals: AbortSignal[] = []
   await show((_f, _l, signal) => {
     signals.push(signal)
     return new Promise((ok) => waits.push(ok))
   })
-  await act(async () => waits[0]!(page({ html: '처음' })))
+  await act(async () => waits[0]!(page({ html: 'first' })))
   const refresh = screen.getByRole('button', { name: '새로 고침' })
   fireEvent.click(refresh)
   fireEvent.click(refresh)
   expect(signals[1]!.aborted).toBe(true)
-  await act(async () => waits[2]!(page({ html: '셋째' })))
-  await act(async () => waits[1]!(page({ html: '둘째' })))
-  expect(frame().getAttribute('srcdoc')).toContain('셋째')
+  await act(async () => waits[2]!(page({ html: 'third' })))
+  await act(async () => waits[1]!(page({ html: 'second' })))
+  expect(frame().getAttribute('srcdoc')).toContain('third')
 })
 
-test('사라지면 읽기를 멈춘다', async () => {
+test('stops reading when it disappears', async () => {
   let seen: AbortSignal | undefined
   const r = await show((_f, _l, signal) => {
     seen = signal
@@ -171,7 +171,7 @@ test('사라지면 읽기를 멈춘다', async () => {
   expect(seen!.aborted).toBe(true)
 })
 
-test('테마를 바꾸면 틀을 다시 만들지 않고 알린다', async () => {
+test('a theme change notifies the frame without recreating it', async () => {
   await show(async () => page())
   const before = frame()
   const doc = before.getAttribute('srcdoc')
@@ -185,11 +185,11 @@ test('테마를 바꾸면 틀을 다시 만들지 않고 알린다', async () =>
   expect(frame().getAttribute('srcdoc')).toBe(doc)
 })
 
-test.each([false, true])('크게 보기(폰 %s)', async (mobile) => {
-  await show(async () => page(), { title: '지연 시간' }, mobile)
+test.each([false, true])('enlarged view (phone %s)', async (mobile) => {
+  await show(async () => page(), { title: 'Latency' }, mobile)
   const big = () => fireEvent.click(screen.getByRole('button', { name: '크게 보기' }))
   big()
-  const dialog = screen.getByRole('dialog', { name: '지연 시간' })
+  const dialog = screen.getByRole('dialog', { name: 'Latency' })
   expect(dialog.querySelector('iframe')!.style.height).toBe('100%')
   expect(dialog.style.borderRadius).toBe(mobile ? '0' : '14px')
   fireEvent.keyDown(window, { key: 'Escape' })
@@ -199,7 +199,7 @@ test.each([false, true])('크게 보기(폰 %s)', async (mobile) => {
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('화면에서 멀어지면 틀을 내리고 높이를 남기며, 돌아오면 다시 읽지 않는다', async () => {
+test('unloads the frame and keeps its height when far off screen, and does not read again on return', async () => {
   let tell: (near: boolean, size?: number) => void = () => undefined
   let options: IntersectionObserverInit | undefined
   vi.stubGlobal(

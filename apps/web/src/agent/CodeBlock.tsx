@@ -86,7 +86,7 @@ export function CodeBlock({ children, blockId }: { children?: ReactNode; blockId
   )
 }
 
-// 전송 중에는 원문부터 표시한다. 언어 파일을 읽지 못해도 복사와 줄바꿈은 그대로 동작한다.
+// Shows the source text first while streaming. Copy and line wrap still work even if the language file cannot be loaded.
 function ColoredCode({ language, text }: { language: string; text: string }) {
   const [result, setResult] = useState<{ language: string; text: string; nodes: ReactNode[] }>()
   useEffect(() => {
@@ -111,7 +111,7 @@ function ColoredCode({ language, text }: { language: string; text: string }) {
         nodes.push(text.slice(offset))
         setResult({ language, text, nodes })
       } catch {
-        // 오프라인에서는 원문을 유지한다.
+        // Keeps the source text when offline.
       }
     }, 100)
     return () => {
