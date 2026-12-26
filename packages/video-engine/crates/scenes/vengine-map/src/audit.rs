@@ -5,28 +5,28 @@ use crate::globe::Ortho;
 use crate::marks::caption_band;
 use crate::{Body, Projection, camera_keys, imagery};
 
-/// 표식이 나타난 뒤 이만큼(1080p 기준 px) 넘게 움직이면 미끄러진다고 본다.
+/// A marker that moves more than this (px at 1080p) after it appears counts as sliding.
 pub const SLIDE_PX: f32 = 60.0;
-/// 표식 등장 애니메이션(튀어나오기) 길이. 이 뒤부터 위치를 잰다.
+/// Length of the marker's appear animation (pop). Positions are measured after this.
 pub const SETTLE_SECS: f32 = 0.6;
-/// 음영기복 래스터(21600 px / 2π rad)의 라디안당 픽셀
+/// Pixels per radian of the shaded relief raster (21600 px / 2π rad)
 pub const SHADE_PX_PER_RAD: f64 = 21600.0 / (2.0 * std::f64::consts::PI);
-/// 줌(라디안당 화면 px)이 래스터의 이 배수를 넘으면 판이 눈에 띄게 흐리다.
+/// When the zoom (screen px per radian) exceeds this multiple of the raster, the plate is visibly blurry.
 pub const ZOOM_SOFT_FACTOR: f64 = 2.0;
-/// 메르카토르가 자르는 위도
+/// Latitude where Mercator cuts off
 pub const MERC_LAT_LIMIT: f64 = 85.0;
-/// 화면 가장자리 여유(px, 1080p 기준)
+/// Margin at the screen edges (px at 1080p)
 const EDGE_PX: f32 = 24.0;
-/// 잴 간격(초)
+/// Measuring interval (seconds)
 const STEP: f32 = 0.1;
 
-/// 검수 결과 한 건
+/// One audit finding
 #[derive(Debug, Clone, PartialEq)]
 pub struct MapFinding {
-    /// 짧은 분류(`camera_moving_at_start`, `mark_slides`, `mark_offscreen`, `mark_in_caption`,
+    /// Short category (`camera_moving_at_start`, `mark_slides`, `mark_offscreen`, `mark_in_caption`,
     /// `overview_missing`, `overview_timing`, `territory_missing`, `territory_ends_early`, `mark_far_side`, `lat_clipped`, `zoom_soft`, `imagery_missing`)
     pub code: &'static str,
-    /// 문제가 보이는 시각(초)
+    /// Time when the problem is visible (seconds)
     pub t: f32,
     pub message: String,
 }
@@ -37,12 +37,12 @@ struct Mark {
     lat: f64,
     at: f32,
     until: Option<f32>,
-    /// 자막 띠 검사 대상(핀·배지). 콜아웃·라벨은 렌더가 알아서 띠를 피한다.
+    /// Checked against the subtitle band (pins, badges). The renderer keeps callouts and labels away from the band by itself.
     band: bool,
 }
 
-/// 지도 장면 하나를 검사한다. `size`는 출력 크기(px), `span`은 장면이 화면에 나오는 구간(초).
-/// map이 아니거나 본문을 읽을 수 없으면 빈 목록(검증 단계가 따로 막는다).
+/// Audits one map scene. `size` is the output size (px), `span` the time the scene is on screen (seconds).
+/// An empty list when it is not a map or the body cannot be read (the validation step blocks that separately).
 pub fn audit_scene(
     scene: &Scene,
     tl: &Timeline,
@@ -75,7 +75,7 @@ pub fn audit_scene(
                 code: "camera_moving_at_start",
                 t: start,
                 message: format!(
-                    "장면이 시작될 때 카메라가 이미 {done}% 움직였다({:.1}초 키 → {:.1}초 키, 장면 시작 {:.1}초). 이동 첫 키를 장면 첫 문장 시작(`nXX.start`) 이후로 옮긴다",
+                    "the camera has already moved {done}% when the scene starts ({:.1}s key → {:.1}s key, scene start {:.1}s). Move the first movement key to the start of the scene's first sentence (`nXX.start`) or later",
                     a.t, z.t, start
                 ),
             });
@@ -98,7 +98,7 @@ pub fn audit_scene(
                 code: "lat_clipped",
                 t: start,
                 message: format!(
-                    "평면 지도는 위도 ±{MERC_LAT_LIMIT}°에서 잘린다({}). 극지방은 `projection: \"globe\"`로 보인다",
+                    "a flat map is cut off at latitude ±{MERC_LAT_LIMIT}° ({}). Show polar regions with `projection: \"globe\"`",
                     over.join(", ")
                 ),
             });
@@ -128,11 +128,11 @@ pub fn audit_scene(
             let (limit, src) = limit_at(key.zoom);
             let message = match src {
                 Some(src) => format!(
-                    "줌 {:.0}이 위성 사진 {}의 해상도 한계(z{}, 약 {:.0})를 넘어 사진이 흐리다. 더 가까이는 3D 장면(video-3d-map 건물 스크립트)으로 넘긴다",
+                    "zoom {:.0} is past the resolution limit of the satellite imagery {} (z{}, about {:.0}), so the photo is blurry. For anything closer, switch to a 3D scene (the building script of video-3d-map)",
                     key.zoom, src.id, src.max_z, limit
                 ),
                 None => format!(
-                    "줌 {:.0}이 지형 음영 해상도 한계(약 {:.0})를 넘어 지도 판이 흐리다. 도시·건물 수준은 `imagery`(위성 사진)나 3D 장면으로 넘긴다",
+                    "zoom {:.0} is past the resolution limit of the terrain shading (about {:.0}), so the map plate is blurry. For city or building level, switch to `imagery` (satellite imagery) or a 3D scene",
                     key.zoom, limit
                 ),
             };
@@ -156,7 +156,7 @@ pub fn audit_scene(
                 code: "imagery_missing",
                 t: start,
                 message: format!(
-                    "위성 사진 {} 타일 {missing}개(필요 {}개)가 캐시에 없다. `vengine data imagery <episode.json>`으로 받는다",
+                    "satellite imagery {}: {missing} tiles ({} needed) are not in the cache. Get them with `vengine data imagery <episode.json>`",
                     src.id,
                     ids.len()
                 ),
@@ -167,9 +167,9 @@ pub fn audit_scene(
     let mut marks: Vec<Mark> = Vec::new();
     for p in &b.pins {
         let what = if p.label.is_empty() {
-            "핀".to_string()
+            "pin".to_string()
         } else {
-            format!("핀 '{}'", p.label)
+            format!("pin '{}'", p.label)
         };
         marks.push(Mark {
             what,
@@ -182,9 +182,9 @@ pub fn audit_scene(
     }
     for m in &b.markers {
         let what = if m.label.is_empty() {
-            "배지".to_string()
+            "badge".to_string()
         } else {
-            format!("배지 '{}'", m.label)
+            format!("badge '{}'", m.label)
         };
         marks.push(Mark {
             what,
@@ -197,7 +197,7 @@ pub fn audit_scene(
     }
     for c in &b.callouts {
         marks.push(Mark {
-            what: format!("콜아웃 '{}'", c.title),
+            what: format!("callout '{}'", c.title),
             lon: c.lon,
             lat: c.lat,
             at: tl.resolve(&c.at),
@@ -208,7 +208,7 @@ pub fn audit_scene(
     for l in &b.labels {
         if let (Some(lon), Some(lat)) = (l.lon, l.lat) {
             marks.push(Mark {
-                what: format!("라벨 '{}'", l.text),
+                what: format!("label '{}'", l.text),
                 lon,
                 lat,
                 at: tl.resolve(&l.at),
@@ -282,7 +282,7 @@ pub fn audit_scene(
                     code: "movement_clipped",
                     t,
                     message: format!(
-                        "경로 {}의 이동 표식이 {:.1}초에 화면 밖이나 자막 영역에 놓입니다.",
+                        "the moving marker of route {} is off the screen or in the subtitle area at {:.1}s.",
                         i + 1,
                         t
                     ),
@@ -301,7 +301,7 @@ pub fn audit_scene(
             out.push(MapFinding {
                 code: "mark_far_side",
                 t: t0,
-                message: format!("{}이(가) {:.1}초에 지구본 뒷면에 있어 보이지 않는다. 카메라 중심을 표식 쪽으로 돌린다", m.what, t0),
+                message: format!("{} is on the back of the globe at {:.1}s and cannot be seen. Turn the camera center toward the marker", m.what, t0),
             });
             continue;
         };
@@ -343,7 +343,7 @@ pub fn audit_scene(
                 code: "mark_slides",
                 t: m.at,
                 message: format!(
-                    "{}이(가) 나타난 뒤 확대·축소를 제외한 화면 이동량이 {:.0}px이다({:.1}초 등장 → {:.1}초). 카메라가 멈춘 뒤 나타나게 `at`을 마지막 카메라 키 이후로 옮긴다",
+                    "{} moves {:.0}px on the screen after it appears, not counting zoom (appears at {:.1}s → {:.1}s). Move `at` to after the last camera key so that it appears once the camera has stopped",
                     m.what,
                     far / k,
                     m.at,
@@ -353,18 +353,18 @@ pub fn audit_scene(
         }
         if let Some(tt) = unsafe_at {
             let when = if tt == t0 {
-                "나타날 때"
+                "when it appears"
             } else if tt == t1 {
-                "끝날 때"
+                "when it ends"
             } else {
-                "이동 중"
+                "while moving"
             };
             let Some(p) = place(tt, m.lon, m.lat) else {
                 out.push(MapFinding {
                     code: "mark_far_side",
                     t: tt,
                     message: format!(
-                        "{}이(가) {when}({:.1}초) 지구본 뒷면으로 넘어간다",
+                        "{} goes to the back of the globe {when} ({:.1}s)",
                         m.what, tt
                     ),
                 });
@@ -375,7 +375,7 @@ pub fn audit_scene(
                     code: "mark_offscreen",
                     t: tt,
                     message: format!(
-                        "{}이(가) {when}({:.1}초) 화면 밖({:.0}, {:.0})에 있다. 카메라 중심·줌을 표식이 들어오게 고친다",
+                        "{} is off the screen {when} ({:.1}s) at ({:.0}, {:.0}). Change the camera center or zoom so that the marker is in view",
                         m.what, tt, p.0, p.1
                     ),
                 });
@@ -384,7 +384,7 @@ pub fn audit_scene(
                     code: "mark_in_caption",
                     t: tt,
                     message: format!(
-                        "{}이(가) {when}({:.1}초) 자막 띠(y {:.0})에 가린다. 카메라 중심 위도를 내려 표식을 위로 올린다",
+                        "{} is hidden by the subtitle band {when} ({:.1}s) (y {:.0}). Lower the latitude of the camera center to move the marker up",
                         m.what, tt, p.1
                     ),
                 });
@@ -394,7 +394,7 @@ pub fn audit_scene(
     out
 }
 
-/// 두 키 사이에 화면이 눈에 띄게 바뀌는가(중심 이동 또는 줌 변화)
+/// Whether the screen changes visibly between two keys (center movement or zoom change)
 fn moves(a: CamKey, z: CamKey) -> bool {
     let dz = (z.zoom / a.zoom).ln().abs();
     let (ax, ay) = crate::camera::merc(a.lon, a.lat);
@@ -403,8 +403,8 @@ fn moves(a: CamKey, z: CamKey) -> bool {
     dz > 0.05 || shift > 20.0
 }
 
-/// 시각 `t`에 경위도가 놓이는 화면 자리(엔진과 같은 카메라·9:16 보정, 흔들림 없음). 지구본 뒷면이면 None.
-/// 테스트와 검수 도구가 렌더 결과에서 표식 자리를 찾을 때 쓴다.
+/// Screen position of a longitude and latitude at time `t` (the same camera and 9:16 adjustment as the engine, without shake). None on the back of the globe.
+/// Used by tests and review tools to find markers in the rendered result.
 pub fn screen_point(
     scene: &Scene,
     tl: &Timeline,

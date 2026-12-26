@@ -11,57 +11,57 @@ use crate::{Body, Projection, cache_dir, camera_keys};
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// 타일 한 변(px)
+/// Side of a tile (px)
 pub const TILE_PX: f64 = 256.0;
-/// 흔들림·반올림 여유(화면 px)
+/// Margin for shake and rounding (screen px)
 const MARGIN_PX: f64 = 40.0;
-/// 기본 겹치기 시작 줌(라디안당 px). 지형 음영 판이 흐려지기 전에 넘긴다.
+/// Default zoom at which blending starts (px per radian). Hands over before the terrain shading plate gets blurry.
 pub const FROM_ZOOM_DEFAULT: f64 = 3000.0;
-/// 기본 완전히 덮는 줌
+/// Default zoom at which it covers completely
 pub const FULL_ZOOM_DEFAULT: f64 = 9000.0;
 
-/// 공급자별 타일 보관 방식.
+/// How tiles are kept, per provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Storage {
     Disk,
     Memory,
 }
 
-/// 위성 사진 출처
+/// Source of satellite imagery
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Source {
     pub storage: Storage,
-    /// episode.json의 `imagery.source` 값이자 캐시 폴더 이름
+    /// The `imagery.source` value in episode.json and the name of the cache folder
     pub id: &'static str,
-    /// 받을 주소. `{z}`, `{x}`, `{y}`를 바꾼다.
+    /// Address to download from. Replaces `{z}`, `{x}` and `{y}`.
     pub url: &'static str,
-    /// 쓸 수 있는 가장 큰 타일 줌
+    /// Largest tile zoom available
     pub max_z: u8,
-    /// 장면 `credit`에 들어 있어야 하는 글자(출처 표기)
+    /// Text that must be in the scene's `credit` (attribution)
     pub credit_needs: &'static str,
-    /// 권장 출처 표기 문구
+    /// Recommended attribution text
     pub credit: &'static str,
-    /// 범위 설명(검사 메시지용)
+    /// Description of the coverage (for check messages)
     pub coverage: &'static str,
-    /// 쓸 수 있는 가장 작은 타일 줌(그보다 작으면 서버가 타일을 주지 않는다)
+    /// Smallest tile zoom available (the server gives no tiles below it)
     pub min_z: u8,
-    /// API 키가 필요하면 그 자리. 주소의 `{key}`를 바꾼다.
+    /// Where to find the API key when one is needed. Replaces `{key}` in the address.
     pub key: Option<KeySpec>,
 }
 
-/// API 키를 찾는 곳: 환경 변수 → macOS 키체인(서비스 이름)
+/// Where to look for the API key: environment variable → macOS keychain (service name)
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KeySpec {
     pub env: &'static str,
     pub keychain: &'static str,
-    /// 키가 없을 때 안내
+    /// Guidance when there is no key
     pub how: &'static str,
 }
 
 const VWORLD_KEY: KeySpec = KeySpec {
     env: "VWORLD_API_KEY",
     keychain: "vworld-api",
-    how: "브이월드(https://www.vworld.kr) 오픈API 인증키를 발급받는다",
+    how: "get an open API key from VWorld (https://www.vworld.kr)",
 };
 const VWORLD_CREDIT: &str = "브이월드";
 
@@ -72,7 +72,7 @@ pub const SOURCES: &[Source] = &[
         max_z: 13,
         credit_needs: "EOX",
         credit: "위성 사진: Sentinel-2 cloudless 2016 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0",
-        coverage: "전 세계",
+        coverage: "worldwide",
         min_z: 0,
         storage: Storage::Disk,
         key: None,
@@ -83,7 +83,7 @@ pub const SOURCES: &[Source] = &[
         max_z: 16,
         credit_needs: "USGS",
         credit: "위성 사진: USGS The National Map: Orthoimagery",
-        coverage: "미국",
+        coverage: "United States",
         min_z: 0,
         storage: Storage::Disk,
         key: None,
@@ -94,7 +94,7 @@ pub const SOURCES: &[Source] = &[
         max_z: 19,
         credit_needs: VWORLD_CREDIT,
         credit: "위성 사진: 브이월드(국토교통부 공간정보 오픈플랫폼) 영상지도",
-        coverage: "대한민국",
+        coverage: "South Korea",
         min_z: 6,
         storage: Storage::Memory,
         key: Some(VWORLD_KEY),
@@ -105,19 +105,19 @@ pub const SOURCES: &[Source] = &[
         max_z: 19,
         credit_needs: VWORLD_CREDIT,
         credit: "지도: 브이월드(국토교통부 공간정보 오픈플랫폼) 배경지도",
-        coverage: "대한민국",
+        coverage: "South Korea",
         min_z: 6,
         storage: Storage::Memory,
         key: Some(VWORLD_KEY),
     },
 ];
 
-/// 출처 id 목록(`a|b|c`, 검사 메시지·schema용)
+/// List of source ids (`a|b|c`, for check messages and schema)
 pub fn source_ids() -> String {
     SOURCES.iter().map(|s| s.id).collect::<Vec<_>>().join("|")
 }
 
-/// 이 줌(라디안당 px)보다 커야 출처의 가장 작은 타일 줌(`min_z`) 이상을 쓴다. 겹치기 시작 줌(`from_zoom`)의 하한.
+/// The zoom (px per radian) must be larger than this to use the source's smallest tile zoom (`min_z`) or above. The lower limit of the zoom at which blending starts (`from_zoom`).
 pub fn min_from_zoom(src: &Source) -> f64 {
     if src.min_z == 0 {
         0.0
@@ -126,7 +126,7 @@ pub fn min_from_zoom(src: &Source) -> f64 {
     }
 }
 
-/// 식별자 id에 해당하는 지도 타일 공급자를 찾는다.
+/// Finds the map tile provider for the identifier id.
 pub fn source(id: &str) -> Option<&'static Source> {
     SOURCES.iter().find(|s| s.id == id)
 }
@@ -138,28 +138,28 @@ fn full_default() -> f64 {
     FULL_ZOOM_DEFAULT
 }
 
-/// map 장면의 `imagery` 필드
+/// The `imagery` field of a map scene
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct ImageryJson {
     pub source: String,
-    /// 이 줌(라디안당 px)부터 겹치기 시작한다
+    /// Starts blending at this zoom (px per radian)
     #[serde(default = "from_default")]
     pub from_zoom: f64,
-    /// 이 줌에서 완전히 덮는다
+    /// Covers completely at this zoom
     #[serde(default = "full_default")]
     pub full_zoom: f64,
 }
 
-/// 타일 하나: (z, x, y)
+/// One tile: (z, x, y)
 pub type TileId = (u8, u32, u32);
 
-/// 줌 z 타일의 라디안당 px
+/// Pixels per radian of zoom z tiles
 pub fn tile_px_per_rad(z: u8) -> f64 {
     TILE_PX * f64::from(1u32 << z) / (2.0 * PI)
 }
 
-/// 카메라 줌 `s`(라디안당 px)에 쓸 타일 줌: 타일을 줄여 붙이는(1–2배) 가장 작은 z. 출처 한계로 자른다.
+/// Tile zoom to use for the camera zoom `s` (px per radian): the smallest z at which tiles are shrunk (1–2 times) when placed. Capped by the limit of the source.
 pub fn zoom_for(s: f64, max_z: u8) -> u8 {
     let z = (s / tile_px_per_rad(0)).log2().ceil();
     if z.is_nan() || z < 0.0 {
@@ -169,7 +169,7 @@ pub fn zoom_for(s: f64, max_z: u8) -> u8 {
     }
 }
 
-/// 줌에 따른 위성 사진 불투명도(로그 줌에서 부드럽게 0→1)
+/// Opacity of the satellite imagery by zoom (smoothly 0→1 in log zoom)
 pub fn alpha(s: f64, from: f64, full: f64) -> f32 {
     if s <= from {
         return 0.0;
@@ -181,16 +181,16 @@ pub fn alpha(s: f64, from: f64, full: f64) -> f32 {
     (u * u * (3.0 - 2.0 * u)) as f32
 }
 
-/// 캐시 폴더 `~/.cache/video-engine/imagery`
+/// Cache folder `~/.cache/video-engine/imagery`
 pub fn imagery_dir() -> Result<PathBuf> {
     Ok(cache_dir()?.join("imagery"))
 }
 
-/// 공급자 src와 확대 단계 z, 타일 좌표 x와 y로 캐시 경로를 만든다.
+/// Makes the cache path from the provider src, the zoom level z and the tile coordinates x and y.
 pub fn tile_path(src: &Source, (z, x, y): TileId) -> Result<PathBuf> {
     if src.storage == Storage::Memory {
         return Err(Error::Scene(format!(
-            "{} 타일은 파일로 저장할 수 없습니다",
+            "{} tiles cannot be saved to files",
             src.id
         )));
     }
@@ -201,18 +201,18 @@ pub fn tile_path(src: &Source, (z, x, y): TileId) -> Result<PathBuf> {
         .join(format!("{y}.jpg")))
 }
 
-/// 타일 주소. 키가 필요한 출처는 `{key}`를 `key`로 바꾼다(None이면 `{key}`가 남는다: 로그용).
-/// 출처가 서비스 범위 밖이라고 답한 타일의 표시 파일(`<y>.none`). 있으면 그 자리는 비워 두고(지도 판이 보인다) 없는 타일로 치지 않는다.
+/// Tile address. For sources that need a key, replaces `{key}` with `key` (with None, `{key}` stays: for logs).
+/// Marker file (`<y>.none`) of a tile the source reported as outside its service area. When present, that place is left empty (the map plate shows) and it does not count as a missing tile.
 pub fn empty_marker(tile: &std::path::Path) -> PathBuf {
     tile.with_extension("none")
 }
 
-/// 캐시에 있거나 범위 밖으로 표시된 타일인가
+/// Whether the tile is in the cache or marked as outside the service area
 pub fn tile_known(src: &Source, id: TileId) -> bool {
     tile_path(src, id).is_ok_and(|p| p.exists() || empty_marker(&p).exists())
 }
 
-/// 공급자 src의 확대 단계 z와 좌표 x, y에 인증값 key를 적용해 요청 주소를 만든다.
+/// Makes the request address for the provider src's zoom level z and coordinates x, y with the authentication value key.
 pub fn tile_url(src: &Source, (z, x, y): TileId, key: Option<&str>) -> String {
     let u = src
         .url
@@ -225,7 +225,7 @@ pub fn tile_url(src: &Source, (z, x, y): TileId, key: Option<&str>) -> String {
     }
 }
 
-/// 화면(카메라)에 걸치는 z 타일 범위: (펼친 x 시작, 끝, y 시작, 끝). x는 경도 복제를 위해 감싸지 않은 값이다.
+/// Range of z tiles that touch the screen (camera): (unwrapped x start, end, y start, end). x is not wrapped, to allow copies across longitudes.
 fn tile_range(cam: &Cam, z: u8) -> (i64, i64, i64, i64) {
     let n = f64::from(1u32 << z);
     let m = MARGIN_PX / cam.s;
@@ -241,7 +241,7 @@ fn tile_range(cam: &Cam, z: u8) -> (i64, i64, i64, i64) {
     )
 }
 
-/// 카메라 한 장에 필요한 타일(감싼 x)
+/// Tiles needed for one camera frame (wrapped x)
 pub fn tiles_for_cam(cam: &Cam, z: u8) -> Vec<TileId> {
     let n = 1i64 << z;
     let (x0, x1, y0, y1) = tile_range(cam, z);
@@ -254,8 +254,8 @@ pub fn tiles_for_cam(cam: &Cam, z: u8) -> Vec<TileId> {
     out
 }
 
-/// 장면의 위성 사진 설정. map이 아니거나 `imagery`가 없거나 지구본이면 None.
-/// 출처 이름이 틀리면 오류(검증 단계가 먼저 막는다).
+/// Satellite imagery settings of the scene. None when it is not a map, has no `imagery` or is a globe.
+/// An error when the source name is wrong (the validation step blocks it first).
 pub fn scene_imagery(scene: &Scene) -> Result<Option<(&'static Source, ImageryJson)>> {
     if scene.kind != "map" {
         return Ok(None);
@@ -268,12 +268,12 @@ pub fn scene_imagery(scene: &Scene) -> Result<Option<(&'static Source, ImageryJs
         return Ok(None);
     }
     let src = source(&im.source)
-        .ok_or_else(|| Error::Scene(format!("imagery.source {}를 모른다", im.source)))?;
+        .ok_or_else(|| Error::Scene(format!("unknown imagery.source {}", im.source)))?;
     Ok(Some((src, im)))
 }
 
-/// 장면 구간을 1/30초 간격으로 훑어 위성 사진이 보이는(불투명도 > 0) 프레임에 필요한 타일을 모은다.
-/// 렌더가 쓰는 카메라와 같다(9:16 보정 포함, 흔들림은 여유 px로 덮는다).
+/// Goes through the scene span at intervals of 1/30 second and collects the tiles needed by frames where satellite imagery is visible (opacity > 0).
+/// Same camera as the renderer (including the 9:16 adjustment; shake is covered by the px margin).
 pub fn needed_tiles(
     scene: &Scene,
     tl: &Timeline,
@@ -283,7 +283,7 @@ pub fn needed_tiles(
         return Ok(None);
     };
     let b: Body = serde_json::from_value(scene.body.clone())
-        .map_err(|e| Error::Scene(format!("map 장면: {e}")))?;
+        .map_err(|e| Error::Scene(format!("map scene: {e}")))?;
     let keys = camera_keys(&b, tl, size, tl.scene_span(scene));
     let span = tl.scene_span(scene);
     let n = (((span.1 - span.0) * 30.0).ceil() as usize).max(1);
@@ -299,7 +299,7 @@ pub fn needed_tiles(
     Ok(Some((src, set.into_iter().collect())))
 }
 
-/// 렌더용으로 읽어 둔 타일
+/// Tiles read for rendering
 pub struct Tiles {
     pub src: &'static Source,
     pub from: f64,
@@ -307,17 +307,17 @@ pub struct Tiles {
     map: HashMap<TileId, Pixmap>,
 }
 
-/// 타일 원본 bytes에서 형식을 판별해 그리기용 픽스맵을 만든다.
+/// Determines the format from the tile's original bytes and makes a pixmap for drawing.
 fn decode(bytes: &[u8]) -> std::result::Result<Pixmap, String> {
     let img = image::load_from_memory(bytes)
         .map_err(|e| e.to_string())?
         .to_rgba8();
     let (w, h) = img.dimensions();
-    let size = tiny_skia::IntSize::from_wh(w, h).ok_or("빈 이미지")?;
-    Pixmap::from_vec(img.into_raw(), size).ok_or_else(|| "픽스맵을 만들 수 없다".to_string())
+    let size = tiny_skia::IntSize::from_wh(w, h).ok_or("empty image")?;
+    Pixmap::from_vec(img.into_raw(), size).ok_or_else(|| "cannot make a pixmap".to_string())
 }
 
-/// scene의 시간표 tl과 화면 크기 size에 필요한 타일을 공급자별 보관 방식으로 준비한다.
+/// Prepares the tiles needed for the timeline tl of scene and the screen size size in the provider's way of keeping them.
 pub fn load(scene: &Scene, tl: &Timeline, size: (u32, u32)) -> Result<Option<Tiles>> {
     let Some((src, ids)) = needed_tiles(scene, tl, size)? else {
         return Ok(None);
@@ -337,7 +337,7 @@ pub fn load(scene: &Scene, tl: &Timeline, size: (u32, u32)) -> Result<Option<Til
     }))
 }
 
-/// src에서 ids에 해당하는 타일을 제한된 동시 요청으로 받아 장면 수명 동안만 보관한다.
+/// Downloads the tiles ids from src with a limited number of parallel requests and keeps them only while the scene lives.
 fn memory_tiles(src: &Source, ids: &[TileId]) -> Result<HashMap<TileId, Pixmap>> {
     let mut map = HashMap::new();
     if ids.is_empty() {
@@ -357,12 +357,16 @@ fn memory_tiles(src: &Source, ids: &[TileId]) -> Result<HashMap<TileId, Pixmap>>
                 })
                 .collect();
             for (id, request) in requests {
-                let response = request
-                    .join()
-                    .map_err(|_| Error::Scene(format!("{} 타일 {id:?} 요청 중단", src.id)))??;
+                let response = request.join().map_err(|_| {
+                    Error::Scene(format!(
+                        "request for {} tile {id:?} was interrupted",
+                        src.id
+                    ))
+                })??;
                 if let Some(bytes) = response {
-                    let tile = decode(&bytes)
-                        .map_err(|_| Error::Scene(format!("{} 타일 {id:?} 디코딩 실패", src.id)))?;
+                    let tile = decode(&bytes).map_err(|_| {
+                        Error::Scene(format!("could not decode {} tile {id:?}", src.id))
+                    })?;
                     map.insert(id, tile);
                 }
             }
@@ -372,7 +376,7 @@ fn memory_tiles(src: &Source, ids: &[TileId]) -> Result<HashMap<TileId, Pixmap>>
     Ok(map)
 }
 
-/// src의 디스크 캐시에서 ids를 읽고 누락된 타일 수를 알린다.
+/// Reads ids from the disk cache of src and reports the number of missing tiles.
 fn cached_tiles(src: &Source, ids: Vec<TileId>) -> Result<HashMap<TileId, Pixmap>> {
     let mut missing = 0usize;
     let mut first_missing = None;
@@ -389,7 +393,7 @@ fn cached_tiles(src: &Source, ids: Vec<TileId>) -> Result<HashMap<TileId, Pixmap
         }
         let pm = decode(&std::fs::read(&p)?).map_err(|e| {
             Error::Scene(format!(
-                "위성 사진 타일을 읽을 수 없다 {}: {e}",
+                "cannot read satellite imagery tile {}: {e}",
                 p.display()
             ))
         })?;
@@ -397,7 +401,7 @@ fn cached_tiles(src: &Source, ids: Vec<TileId>) -> Result<HashMap<TileId, Pixmap
     }
     if let Some(p) = first_missing {
         return Err(Error::Scene(format!(
-            "위성 사진 타일 {missing}개가 없다(예: {}). 먼저 `vengine data imagery <episode.json>`을 실행하라",
+            "{missing} satellite imagery tiles are missing (e.g. {}). Run `vengine data imagery <episode.json>` first",
             p.display()
         )));
     }
@@ -405,12 +409,12 @@ fn cached_tiles(src: &Source, ids: Vec<TileId>) -> Result<HashMap<TileId, Pixmap
 }
 
 impl Tiles {
-    /// 카메라 cam의 확대 수준에 맞춰 타일 불투명도를 구한다.
+    /// Finds the tile opacity for the zoom level of the camera cam.
     pub fn alpha(&self, cam: &Cam) -> f32 {
         alpha(cam.s, self.from, self.full)
     }
 
-    /// 카메라 화면에 타일을 붙인다(불투명도 `a`). 이음매가 비치지 않게 타일을 0.6px 키워 겹친다.
+    /// Places the tiles on the camera screen (opacity `a`). Tiles are enlarged by 0.6px to overlap so that seams do not show.
     pub fn draw(&self, pm: &mut Pixmap, cam: &Cam, a: f32) {
         if a <= 0.0 {
             return;

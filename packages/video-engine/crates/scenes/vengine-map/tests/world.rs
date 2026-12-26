@@ -19,7 +19,7 @@ fn write_wav(path: &Path, secs: f32) {
     w.finalize().unwrap();
 }
 
-/// 겨눈 자리 주변(핀 머리는 자리 위쪽 약 20–45px)에 accent 색 픽셀이 있는가
+/// Whether there are accent-colored pixels around the aimed place (the pin head is about 20–45px above it)
 fn pin_drawn(pm: &Pixmap, x: f32, y: f32, accent: [u8; 4]) -> bool {
     let (x, y) = (x.round() as i32, y.round() as i32);
     for dy in -60..=4 {
@@ -40,7 +40,7 @@ fn pin_drawn(pm: &Pixmap, x: f32, y: f32, accent: [u8; 4]) -> bool {
     false
 }
 
-/// 화면 픽셀 값의 가짓수가 충분한가(판이 한 색으로 비지 않았는가)
+/// Whether there are enough distinct pixel values on the screen (the plate is not blank with one color)
 fn varied(pm: &Pixmap) -> bool {
     let mut seen = std::collections::HashSet::new();
     for y in (0..pm.height()).step_by(37) {
@@ -53,29 +53,29 @@ fn varied(pm: &Pixmap) -> bool {
 }
 
 #[test]
-#[ignore = "실제 지도 자료가 필요하다: vengine data fetch 뒤 --ignored로 실행"]
+#[ignore = "needs real map data: run with --ignored after vengine data fetch"]
 fn renders_pins_anywhere_with_real_data() {
     let data = cache_dir().unwrap();
     if !data.join(COUNTRIES_FILE).exists() || !data.join(SHADE_FILE).exists() {
         panic!(
-            "지도 자료가 없다. `vengine data fetch`를 먼저 실행한다({})",
+            "no map data. Run `vengine data fetch` first ({})",
             data.display()
         );
     }
     let places: &[(&str, f64, f64)] = &[
-        ("서울", 126.98, 37.57),
-        ("수바", 178.44, -18.14),
-        ("아피아", -171.76, -13.83),
-        ("키토", -78.47, -0.18),
-        ("그리니치", 0.0, 51.48),
-        ("롱위에아르뷔엔", 15.63, 78.22),
-        ("우수아이아", -68.30, -54.80),
-        ("맥머도 기지", 166.67, -77.85),
-        ("호놀룰루", -157.86, 21.31),
-        ("케이프타운", 18.42, -33.92),
-        ("레이캬비크", -21.94, 64.15),
-        ("시드니", 151.21, -33.87),
-        ("웨스트버지니아", -81.9, 38.9),
+        ("Seoul", 126.98, 37.57),
+        ("Suva", 178.44, -18.14),
+        ("Apia", -171.76, -13.83),
+        ("Quito", -78.47, -0.18),
+        ("Greenwich", 0.0, 51.48),
+        ("Longyearbyen", 15.63, 78.22),
+        ("Ushuaia", -68.30, -54.80),
+        ("McMurdo Station", 166.67, -77.85),
+        ("Honolulu", -157.86, 21.31),
+        ("Cape Town", 18.42, -33.92),
+        ("Reykjavik", -21.94, 64.15),
+        ("Sydney", 151.21, -33.87),
+        ("West Virginia", -81.9, 38.9),
     ];
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("audio")).unwrap();
@@ -96,10 +96,10 @@ fn renders_pins_anywhere_with_real_data() {
                 let ep: Episode = serde_json::from_str(&ep).unwrap();
                 let tl = Timeline::build(&ep, &dir.path().join("audio")).unwrap();
                 let span = tl.scene_span(&ep.scenes[0]);
-                let tag = format!("{name} {proj} 줌 {zoom} {w}x{h}");
+                let tag = format!("{name} {proj} zoom {zoom} {w}x{h}");
                 let found = audit_scene(&ep.scenes[0], &tl, (w, h), span);
                 if !found.is_empty() {
-                    failures.push(format!("{tag}: 검수 {found:?}"));
+                    failures.push(format!("{tag}: audit {found:?}"));
                 }
                 let mut sc = MapScene::from_scene(&ep.scenes[0]).unwrap();
                 if let Err(e) = sc.prepare(&PrepareCtx {
@@ -108,7 +108,7 @@ fn renders_pins_anywhere_with_real_data() {
                     timeline: &tl,
                     episode_dir: dir.path(),
                 }) {
-                    failures.push(format!("{tag}: 준비 실패 {e}"));
+                    failures.push(format!("{tag}: prepare failed {e}"));
                     continue;
                 }
                 let t = 2.0;
@@ -125,15 +125,17 @@ fn renders_pins_anywhere_with_real_data() {
                     },
                 );
                 if !varied(&pm) {
-                    failures.push(format!("{tag}: 지도 판이 비었다"));
+                    failures.push(format!("{tag}: the map plate is empty"));
                 }
                 let at = vengine_map::audit::screen_point(&ep.scenes[0], &tl, (w, h), t, lon, lat);
                 match at {
                     Some((x, y)) if pin_drawn(&pm, x, y, theme.color.accent) => {}
                     Some((x, y)) => {
-                        failures.push(format!("{tag}: ({x:.0}, {y:.0})에 핀이 보이지 않는다"))
+                        failures.push(format!("{tag}: the pin is not visible at ({x:.0}, {y:.0})"))
                     }
-                    None => failures.push(format!("{tag}: 핀 자리를 구하지 못했다(지구본 뒷면)")),
+                    None => failures.push(format!(
+                        "{tag}: could not find the pin's place (back of the globe)"
+                    )),
                 }
                 if std::env::var_os("VENGINE_WORLD_PNG").is_some() {
                     let out = std::env::temp_dir()
@@ -145,7 +147,7 @@ fn renders_pins_anywhere_with_real_data() {
     }
     assert!(
         failures.is_empty(),
-        "{}건 실패:\n{}",
+        "{} failed:\n{}",
         failures.len(),
         failures.join("\n")
     );

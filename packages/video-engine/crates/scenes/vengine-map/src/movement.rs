@@ -259,7 +259,7 @@ const ACTIONS: &[(Action, &[&str])] = &[
     ),
 ];
 
-/// 문장 text에서 이동의 성격을 분류한다.
+/// Classifies the kind of movement in the sentence text.
 pub fn classify(text: &str) -> Option<(Icon, Action)> {
     let s = text.replace(' ', "");
     let has = |keys: &[&str]| keys.iter().any(|k| s.contains(&k.replace(' ', "")));
@@ -375,7 +375,7 @@ pub fn classify(text: &str) -> Option<(Icon, Action)> {
 }
 
 impl Action {
-    /// 이동 유형에 맞는 경로 선 모양을 반환한다.
+    /// Returns the route line style for the movement type.
     pub fn style(self) -> LineStyle {
         match self {
             Self::Escape | Self::Retreat => LineStyle::Dashed,
@@ -385,7 +385,7 @@ impl Action {
     }
 }
 impl Icon {
-    /// 이동 유형을 나타내는 색상을 반환한다.
+    /// Returns the color that stands for the movement type.
     pub fn color(self) -> [u8; 4] {
         match self {
             Self::King => [255, 207, 100, 255],
@@ -408,7 +408,7 @@ pub struct Hint<'a> {
     pub icon: Icon,
     pub action: Action,
 }
-/// 회차 ep의 발화와 장면에서 지도 이동 후보를 수집한다.
+/// Collects candidates for map movement from the sentences and scenes of the episode ep.
 pub fn hints(ep: &Episode) -> Vec<Hint<'_>> {
     let mut out = Vec::new();
     for (i, scene) in ep.scenes.iter().enumerate() {

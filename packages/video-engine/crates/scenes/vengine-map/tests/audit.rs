@@ -20,7 +20,7 @@ fn write_wav(path: &Path, secs: f32) {
     w.finalize().unwrap();
 }
 
-/// 앞 장면(n01, 3초) 뒤에 지도 장면(n02, 6초)을 둔 회차를 만들고 지도 장면을 검사한다.
+/// Makes an episode with a map scene (n02, 6 seconds) after a first scene (n01, 3 seconds) and audits the map scene.
 fn audit(map_body: &str, size: (u32, u32)) -> Vec<MapFinding> {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("audio")).unwrap();
@@ -145,23 +145,23 @@ fn zoom_beyond_shade_resolution() {
     assert_eq!(codes(&f), ["zoom_soft"], "{f:?}");
 }
 
-/// 전 세계 어디에 핀을 꽂아도(날짜변경선, 적도, 본초자오선, 남북 고위도) 카메라를 그 자리에 두면
-/// 핀이 화면 가운데 근처에 있고 검수가 깨끗하다. 9:16도 같다.
+/// Wherever in the world the pin is placed (the date line, the equator, the prime meridian, high north and south latitudes), when the camera is on that place
+/// the pin is near the middle of the screen and the audit is clean. The same at 9:16.
 #[test]
 fn pins_anywhere_in_the_world() {
     let places: &[(&str, f64, f64)] = &[
-        ("서울", 126.98, 37.57),
-        ("수바(날짜변경선 서쪽)", 178.44, -18.14),
-        ("아피아(날짜변경선 동쪽)", -171.76, -13.83),
-        ("키토(적도)", -78.47, -0.18),
-        ("그리니치", 0.0, 51.48),
-        ("롱위에아르뷔엔", 15.63, 78.22),
-        ("우수아이아", -68.30, -54.80),
-        ("맥머도 기지", 166.67, -77.85),
-        ("호놀룰루", -157.86, 21.31),
-        ("케이프타운", 18.42, -33.92),
-        ("레이캬비크", -21.94, 64.15),
-        ("시드니", 151.21, -33.87),
+        ("Seoul", 126.98, 37.57),
+        ("Suva (west of the date line)", 178.44, -18.14),
+        ("Apia (east of the date line)", -171.76, -13.83),
+        ("Quito (equator)", -78.47, -0.18),
+        ("Greenwich", 0.0, 51.48),
+        ("Longyearbyen", 15.63, 78.22),
+        ("Ushuaia", -68.30, -54.80),
+        ("McMurdo Station", 166.67, -77.85),
+        ("Honolulu", -157.86, 21.31),
+        ("Cape Town", 18.42, -33.92),
+        ("Reykjavik", -21.94, 64.15),
+        ("Sydney", 151.21, -33.87),
     ];
     for &(name, lon, lat) in places {
         for size in [(W, H), (1080, 1920)] {
@@ -177,8 +177,8 @@ fn pins_anywhere_in_the_world() {
     }
 }
 
-/// 위성 사진: 덮은 줌에서는 음영 한계 대신 사진 출처 한계로 재고, 캐시에 없는 타일을 알린다.
-/// 캐시 위치(HOME)를 빈 임시 폴더로 바꾸므로 HOME을 쓰는 검사는 이 테스트 하나에 모은다.
+/// Satellite imagery: at the zoom where it covers, measures by the limit of the photo source instead of the shading limit, and reports tiles missing from the cache.
+/// The cache location (HOME) is changed to an empty temporary folder, so all checks that use HOME are gathered in this one test.
 #[test]
 fn imagery_zoom_limit_and_missing_tiles() {
     let home = tempfile::tempdir().unwrap();

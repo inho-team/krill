@@ -79,7 +79,7 @@ pub(crate) fn audit(
         let scale = |t| interpolate(keys, t).s;
         let initial = scale(start);
         if initial > target * 0.6 || initial > f64::from(size.0.min(size.1)) * 1.8 {
-            out.push(MapFinding{code:"overview_missing", t:start,message:"근접 지도 전에 주변 지형을 넓게 보여 주세요. 고정 키 하나라면 overview를 켜세요.".into()});
+            out.push(MapFinding{code:"overview_missing", t:start,message:"Show the surrounding terrain widely before a close map. With a single fixed key, turn on overview.".into()});
         } else if scale(start + 0.8) > initial * 1.05
             || scale(end - 1.2) < target * 0.95
             || keys.windows(2).any(|p| {
@@ -92,7 +92,7 @@ pub(crate) fn audit(
             out.push(MapFinding {
                 code: "overview_timing",
                 t: start,
-                message: "광역 지도와 확대 후의 위치를 읽을 시간을 확보하고 확대 속도를 낮추세요."
+                message: "Leave time to read the wide map and the position after the zoom, and slow the zoom down."
                     .into(),
             });
         }
@@ -113,7 +113,7 @@ pub(crate) fn audit(
                 out.push(MapFinding {
                     code: "territory_ends_early",
                     t: exit,
-                    message: format!("{} 영토가 확대 장면 도중 사라집니다. 장면 끝까지 유지하려면 highlight.until을 제거하세요.", h.iso),
+                    message: format!("The territory of {} disappears in the middle of the zoomed scene. Remove highlight.until to keep it until the scene ends.", h.iso),
                 });
             }
         }
@@ -137,7 +137,7 @@ pub(crate) fn audit(
                 code: "territory_missing",
                 t: from,
                 message: format!(
-                    "{}({iso})의 라벨과 영토가 함께 보이는 시간이 0.8초 미만입니다.",
+                    "The label and territory of {}({iso}) are shown together for less than 0.8 seconds.",
                     l.text
                 ),
             });
