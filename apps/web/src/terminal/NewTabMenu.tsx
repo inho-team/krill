@@ -4,7 +4,8 @@ import { useBindings, displayKeys, agentKey } from '../settings/bindings.js'
 import type { AgentSummary } from '@pitter/protocol'
 import { useState, type ReactNode } from 'react'
 import { engineOf, EngineMark } from '../agent/EngineMark.js'
-import type { WorktreeRef } from '../api/store.js'
+import type { ViewName, WorktreeRef } from '../api/store.js'
+import { VIEW_NAMES, VIEWS } from '../views/view-look.js'
 import { useI18n } from '../i18n/index.js'
 import { CubeIcon, GearIcon, GlobeIcon, LogIcon, MonitorIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
 
@@ -39,6 +40,8 @@ type Props = {
   onLogs?: (() => void) | undefined
   /** 3D 장면 목록. 장면 키트가 있는 앱에서만 준다. */
   onScenes?: (() => void) | undefined
+  /** 탭으로 여는 작업 화면. */
+  onView?(view: ViewName): void
   /** 에이전트를 시작할 수 있는 워크트리와 지금 고른 것. */
   spaces?: (WorktreeRef & { label: string })[]
   space?: WorktreeRef | undefined
@@ -61,6 +64,7 @@ export function NewTabMenu({
   onScreen,
   onLogs,
   onScenes,
+  onView,
   spaces = [],
   space,
   onSpace,
@@ -163,6 +167,26 @@ export function NewTabMenu({
               logs: onLogs && <Item icon={<LogIcon size={16} />} label={t('menu.logs')} onClick={onLogs} />,
             }}
           />
+          {onView && (
+            <>
+              <Sep />
+              <div className="lbl" style={{ padding: '10px 10px 6px' }}>
+                {t('menu.views')}
+              </div>
+              {VIEW_NAMES.map((view) => {
+                const { title, Icon } = VIEWS[view]
+                return (
+                  <Item
+                    key={view}
+                    icon={<Icon size={16} />}
+                    label={t(title)}
+                    hint={view === 'board' ? displayKeys(keys.taskBoard) : ''}
+                    onClick={() => onView(view)}
+                  />
+                )
+              })}
+            </>
+          )}
           <Sep />
           <div className="lbl" style={{ padding: '10px 10px 6px' }}>
             {t('menu.startAgent')}

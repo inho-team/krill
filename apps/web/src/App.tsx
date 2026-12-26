@@ -21,10 +21,6 @@ import {
   agentId,
 } from './settings/bindings.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Schedule } from './schedule/Schedule.js'
-import { Videos } from './video/Videos.js'
-import { WorkPane } from './work/WorkPane.js'
-import { openKnowledge } from './knowledge/open.js'
 import { ASSISTANT_ID, canPreview, exceptAssistant, memberOf, ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
@@ -35,6 +31,7 @@ import {
   worktreeOptions,
   type PitterStore,
   type Tab,
+  type ViewName,
   type WorktreeRef,
   type DiffSource,
 } from './api/store.js'
@@ -75,6 +72,8 @@ import { TabArea } from './chrome/TabArea.js'
 import { tabsIn } from './chrome/tab-groups.js'
 import { tabRowMenu } from './chrome/tab-row-menu.js'
 import { TabKeys } from './chrome/TabKeys.js'
+import { ViewPane } from './views/ViewPane.js'
+import { VIEW_NAMES, VIEWS } from './views/view-look.js'
 import { TabRow, tabTitle } from './chrome/TabRow.js'
 import { ExtensionPrompts } from './browser/extensions/ExtensionPromptDialog.js'
 import { ConflictBar } from './git/ConflictBar.js'
@@ -93,7 +92,6 @@ import { usePitterSettings } from './settings/SettingsProvider.js'
 import { QuickMove, type MoveItem } from './chrome/QuickMove.js'
 import { NewTabMenu } from './terminal/NewTabMenu.js'
 import { DevicePicker } from './device/DevicePicker.js'
-import { KanbanDialog } from './ticket/KanbanDialog.js'
 import { TicketDialog } from './ticket/TicketDialog.js'
 import { WorkflowEditor } from './workflow/WorkflowEditor.js'
 import { TicketsPanel } from './ticket/TicketsPanel.js'
@@ -137,7 +135,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     [rooms.data.sessions],
   )
   /** 탭 대신 보일 화면: 대화방(채널·DM), 작업 현장, 워크트리의 스레드 목록. */
-  const [view, setView] = useState<'room' | 'work' | 'threads'>('room')
+  const [view, setView] = useState<'room' | 'threads'>('room')
   /** 탭 대신 위의 화면을 보인다. 보던 탭이 있으면(폰 폭에 다녀온 때 등) 그 탭부터 보인다. */
   const [overview, setOverview] = useState(() => !store.get().activeTabId)
   const [filter, setFilter] = useState('')
@@ -404,7 +402,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       })),
     [hosts, trees],
   )
-  const [board, setBoard] = useState(false)
+  /** 작업 화면을 탭으로 연다. 같은 화면이 열려 있으면 그 탭으로 간다. */
+  const openView = opening((view: ViewName) => {
+    setMenuOpen(false)
+    store.openView(view, t(VIEWS[view].title))
+  })
   const bindings = useBindings()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -470,7 +472,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         case 'quickMove':
           return openMove()
         case 'taskBoard':
-          return setBoard(true)
+          return openView('board')
         case 'pluginSettings':
           return openSettings('plugins')
         case 'browserTab':
@@ -612,19 +614,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const flow = editor ? workflows.find((w) => w.id === editor.workflowId) : undefined
   /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
-  const [calendar, setCalendar] = useState(false)
-  /** 영상 창. 작업 id면 그 작업을 고른 채 연다. */
-  const [videos, setVideos] = useState<boolean | string>(false)
   const scenesReady = usePitter(store, (s) => s.scenesReady)
   const startTicket = (id: string) => {
     const r = store.startTicket(id)
     if (r === 'no-assignee') store.notify(new Error(t('ticket.noAssignee')))
     else if (r === 'busy') store.notify(new Error(t('ticket.busy')))
     else if (r === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
-    else {
-      setBoard(false)
-      closeDrawer()
-    }
+    else closeDrawer()
   }
   const floating = useFloatingWorkspace(
     store,
@@ -688,9 +684,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       />
     )
   const talking = overview && view === 'room'
-  const working = overview && view === 'work'
   const feed = overview || !active
-  /** 탭 줄이 없는 화면(대화방, 작업 현장)의 제목 줄 양 끝. */
+  /** 탭 줄이 없는 대화방의 제목 줄 양 끝. */
   const headEnds = {
     start: panelOpener('left', true),
     end: (
@@ -704,11 +699,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         {panelOpener('right', true)}
       </>
     ),
-  }
-  const showWork = () => {
-    setView('work')
-    setOverview(true)
-    closeDrawer()
   }
   // 같은 탭을 채널에서 다시 열어도 복귀 대상이 남지 않도록 이번 열기에만 묶는다.
   const [fromWork, setFromWork] = useState<number>()
@@ -825,16 +815,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       }
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <AppRail
-          showTasksButton={usage.settings.showTasksButton}
-          onPlugins={
-            who?.kind !== 'device' && usage.settings.showPluginsButton ? () => openSettings('plugins') : undefined
-          }
-          onAutomations={
-            who?.kind !== 'device' && usage.settings.showAutomationsButton
-              ? () => openSettings('automations')
-              : undefined
-          }
-          showMobileButton={usage.settings.showMobileButton}
           autoHide={usage.settings.appRailAutoHide}
           panel={docked('left') || drawer === 'left' ? leftTab : undefined}
           needsYou={needsYou}
@@ -846,13 +826,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             setOverview(false)
             openNeedsYou()
           })}
-          onBoard={() => setBoard(true)}
-          onCalendar={() => setCalendar(true)}
-          onVideos={() => setVideos(true)}
-          work={working}
-          onWork={showWork}
-          onKnowledge={openKnowledge}
-          onPhone={() => setRemoteOpen(true)}
           onSettings={() => openSettings()}
           onMove={() => setMoving(true)}
         />
@@ -1025,13 +998,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 }
               />
             )}
-            {working && (
-              <WorkPane store={store} owners={roomOwners} onChat={openWorkChat} onVideo={setVideos} {...headEnds} />
-            )}
-            {!talking && !working && (
+            {!talking && (
               <div className="ch-head">
-                {fromWork === shows && view === 'work' ? (
-                  <button onClick={showWork}>← {t('work.title')}</button>
+                {fromWork === shows ? (
+                  <button onClick={() => openView('work')}>← {t('work.title')}</button>
                 ) : (
                   rooms.roomId && (
                     <button
@@ -1093,7 +1063,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               covered={feed}
               float={overlay && { ...overlay, header: floating.header }}
               strip={
-                talking || working
+                talking
                   ? undefined
                   : (group, edge) => {
                       const row = group ? tabsIn(groups, tabs, group) : tabs
@@ -1172,6 +1142,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                                       }
                                     : undefined
                                 }
+                                onView={openView}
                                 available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                                 onStartAgent={startAgent}
                                 spaces={spaces}
@@ -1216,12 +1187,24 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                           }
                     }
                   >
-                    {renderTab?.(tab, visible, focused)}
+                    {tab.kind === 'view' ? (
+                      <ViewPane
+                        store={store}
+                        tab={tab}
+                        active={visible}
+                        owners={roomOwners}
+                        onTicket={setTicketAt}
+                        onChat={openWorkChat}
+                        onAutomations={who?.kind !== 'device' ? () => openSettings('automations') : undefined}
+                      />
+                    ) : (
+                      renderTab?.(tab, visible, focused)
+                    )}
                   </ReviewContext.Provider>
                 </Sender.Provider>
               )}
             >
-              {feed && !talking && !working && (
+              {feed && !talking && (
                 <ThreadFeed
                   chats={chats}
                   members={members}
@@ -1488,6 +1471,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         onUsage={() => openSettings('ai')}
         onRefresh={usage.refreshUsage}
         onDaemons={() => openSettings('daemons')}
+        onPhone={() => setRemoteOpen(true)}
       />
       {rooms.dialog && <RoomDialog {...roomProps} />}
       {editing === ASSISTANT_ID && (
@@ -1519,25 +1503,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onWorkflow={() => void store.openWorkflow('member', editing).catch(() => {})}
         />
       )}
-      {calendar && <Schedule store={store} close={() => setCalendar(false)} openTicket={(id) => setTicketAt({ id })} />}
-      {videos && (
-        <Videos
-          store={store}
-          {...(typeof videos === 'string' ? { first: videos } : {})}
-          close={() => setVideos(false)}
-        />
-      )}
-      {board && (
-        <KanbanDialog
-          tickets={tickets}
-          members={members}
-          agents={agents}
-          onMove={(id, status, order) => void store.patchTicket(id, { status, order }).catch(() => {})}
-          onOpen={(id) => setTicketAt({ id })}
-          onNew={(status) => setTicketAt({ status })}
-          onClose={() => setBoard(false)}
-        />
-      )}
       {ticketAt && (
         <TicketDialog
           key={ticketAt.id ?? 'new'}
@@ -1549,7 +1514,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           members={members}
           spaces={browserSpaces}
           onSpace={(id) => {
-            setBoard(false)
             closeDrawer()
             store.openSpace(id)
           }}
@@ -1732,11 +1696,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 ['find.name', '⌘P', () => setFinding('name')],
                 ['find.text', '⌘⇧F', () => setFinding('text')],
                 ['ticket.new', '', () => setTicketAt({})],
-                ['ticket.board', '', () => setBoard(true)],
-                ['cal.title', '', () => setCalendar(true)],
-                ['work.title', '', showWork],
+                ...VIEW_NAMES.map((view) => [VIEWS[view].title, '', () => openView(view)] as const),
+                ['remote.title', '', () => setRemoteOpen(true)],
                 ...(who?.kind !== 'device'
-                  ? ([['menu.logs', '', () => store.openLog({ kind: 'app' }, t('logs.app'))]] as const)
+                  ? ([
+                      ['menu.logs', '', () => store.openLog({ kind: 'app' }, t('logs.app'))],
+                      ['settings.openAutomations', '', () => openSettings('automations')],
+                      ['settings.openPlugins', '', () => openSettings('plugins')],
+                    ] as const)
                   : []),
                 ...(scenesReady
                   ? ([['menu.scenes', '', () => store.openScene(undefined, t('scene.list'))]] as const)
