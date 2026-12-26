@@ -8,8 +8,8 @@ const reloadWindow = (w: BaseWindow | undefined) => {
   if (w instanceof BrowserWindow) w.reload()
 }
 
-/** 앱 메뉴. ⌃` 는 화면이 직접 받는다(메뉴 단축키로 잡으면 화면 keydown까지 안 간다). */
-export function buildMenu(
+/** 앱 메뉴의 항목. ⌃` 는 화면이 직접 받는다(메뉴 단축키로 잡으면 화면 keydown까지 안 간다). */
+export function menuTemplate(
   send: (cmd: DesktopCommand) => void,
   ko: boolean,
   opts: {
@@ -19,10 +19,10 @@ export function buildMenu(
     /** 브라우저 탭이 있는 앱(맥)인지. */
     browser?: boolean
   } = {},
-): Menu {
+): MenuItemConstructorOptions[] {
   const { changeServer, browser } = opts
   const L = (k: string, e: string) => (ko ? k : e)
-  const template: MenuItemConstructorOptions[] = [
+  return [
     {
       label: APP_TITLE,
       submenu: [
@@ -105,5 +105,6 @@ export function buildMenu(
     },
     { role: 'windowMenu' },
   ]
-  return Menu.buildFromTemplate(template)
 }
+
+export const buildMenu = (...of: Parameters<typeof menuTemplate>): Menu => Menu.buildFromTemplate(menuTemplate(...of))

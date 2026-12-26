@@ -111,6 +111,7 @@ beforeEach(async () => {
       video: {} as never,
       scenes: {} as never,
       design: {} as never,
+      capture: {} as never,
     },
     (token) => (token === undefined ? undefined : callers[token]),
   )
@@ -249,4 +250,17 @@ test('UI 검사 명령은 앱이 있는 컴퓨터에서만 받는다', async () 
       status: 403,
       message: 'UI 검사 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
     })
+})
+
+test('화면 캡처 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+  for (const by of ['kept', 'free'] as const)
+    for (const [m, p] of [
+      ['GET', '/capture/screens'],
+      ['POST', '/capture/shot'],
+      ['GET', '/capture/menu/app'],
+    ] as const)
+      expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
+        status: 403,
+        message: '화면 캡처 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+      })
 })

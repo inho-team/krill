@@ -11,7 +11,14 @@ export type InstallFiles = {
 }
 
 /** 앱이 있는 컴퓨터에서만 되는 명령의 스킬. 다른 기기에 놓으면 에이전트가 안 되는 명령을 고른다. */
-const LOCAL_ONLY = new Set(['pitter-3d', 'pitter-browser', 'pitter-design', 'pitter-tools', 'pitter-video'])
+const LOCAL_ONLY = new Set([
+  'pitter-3d',
+  'pitter-browser',
+  'pitter-capture',
+  'pitter-design',
+  'pitter-tools',
+  'pitter-video',
+])
 
 /** 앱에 든 명령 폴더에서 다른 기기에 줄 파일을 읽는다. */
 export function readInstallFiles(dir: string): InstallFiles {

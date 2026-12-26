@@ -67,10 +67,20 @@ export function AppRail(p: Props) {
         <RailButton label={t('channel.channels')} on={p.panel === 'spaces'} onClick={() => p.onPanel('spaces')}>
           <LayersIcon size={20} stroke={1.75} />
         </RailButton>
-        <RailButton label={t('left.agents')} on={p.panel === 'agents'} onClick={() => p.onPanel('agents')}>
+        <RailButton
+          screen="bots"
+          label={t('left.agents')}
+          on={p.panel === 'agents'}
+          onClick={() => p.onPanel('agents')}
+        >
           <AgentIcon size={20} stroke={1.75} />
         </RailButton>
-        <RailButton label={t('ssh.title')} on={p.panel === 'connections'} onClick={() => p.onPanel('connections')}>
+        <RailButton
+          screen="connections"
+          label={t('ssh.title')}
+          on={p.panel === 'connections'}
+          onClick={() => p.onPanel('connections')}
+        >
           <ServerIcon size={20} stroke={1.75} />
         </RailButton>
         <RailButton
@@ -82,24 +92,24 @@ export function AppRail(p: Props) {
           {p.needsYou > 0 && <span className="rail-badge">{p.needsYou > 99 ? '99+' : p.needsYou}</span>}
         </RailButton>
         {p.showTasksButton !== false && (
-          <RailButton label={t('ticket.board')} onClick={p.onBoard}>
+          <RailButton screen="board" label={t('ticket.board')} onClick={p.onBoard}>
             <KanbanIcon size={20} stroke={1.75} />
           </RailButton>
         )}
-        <RailButton label={t('cal.title')} onClick={p.onCalendar}>
+        <RailButton screen="calendar" label={t('cal.title')} onClick={p.onCalendar}>
           <CalendarIcon size={20} stroke={1.75} />
         </RailButton>
-        <RailButton label={t('work.title')} on={p.work} onClick={p.onWork}>
+        <RailButton screen="work" label={t('work.title')} on={p.work} onClick={p.onWork}>
           <WorkIcon size={20} stroke={1.75} />
         </RailButton>
-        <RailButton label={t('video.title')} onClick={p.onVideos}>
+        <RailButton screen="videos" label={t('video.title')} onClick={p.onVideos}>
           <FilmIcon size={20} stroke={1.75} />
         </RailButton>
-        <RailButton label={t('knowledge.title')} onClick={p.onKnowledge}>
+        <RailButton screen="knowledge" label={t('knowledge.title')} onClick={p.onKnowledge}>
           <BookIcon size={20} stroke={1.75} />
         </RailButton>
         {p.onAutomations && (
-          <RailButton label={t('settings.openAutomations')} onClick={p.onAutomations}>
+          <RailButton screen="automations" label={t('settings.openAutomations')} onClick={p.onAutomations}>
             <WorkflowIcon size={20} stroke={1.75} />
           </RailButton>
         )}
@@ -109,15 +119,15 @@ export function AppRail(p: Props) {
           </RailButton>
         )}
         {p.showMobileButton !== false && (
-          <RailButton label={t('remote.title')} onClick={p.onPhone}>
+          <RailButton screen="phone" label={t('remote.title')} onClick={p.onPhone}>
             <PhoneIcon size={20} stroke={1.75} />
           </RailButton>
         )}
         <span style={{ flex: 1 }} />
-        <RailButton label={t('move.title')} onClick={p.onMove}>
+        <RailButton screen="search" label={t('move.title')} onClick={p.onMove}>
           <SearchIcon size={20} stroke={1.75} />
         </RailButton>
-        <RailButton label={t('header.settings')} onClick={p.onSettings}>
+        <RailButton screen="settings" label={t('header.settings')} onClick={p.onSettings}>
           <GearIcon size={20} stroke={1.75} />
         </RailButton>
       </div>
@@ -159,10 +169,19 @@ export function AppRail(p: Props) {
   )
 }
 
-function RailButton(p: { label: string; on?: boolean; disabled?: boolean; onClick(): void; children: ReactNode }) {
+function RailButton(p: {
+  /** 화면 캡처가 언어와 상관없이 누르는 이름(public/demo-screens.json). */
+  screen?: string
+  label: string
+  on?: boolean
+  disabled?: boolean
+  onClick(): void
+  children: ReactNode
+}) {
   return (
     <button
       className="rail-button"
+      data-screen={p.screen}
       aria-label={p.label}
       title={p.label}
       disabled={p.disabled}

@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+
 /** 절전 방지. 기본 켜짐. Electron powerSaveBlocker를 주입받아 시험한다. */
 export type AwakeMode = 'on' | 'agents' | 'off'
 /** screen: 막는 동안 화면도 켜 둔다. */
@@ -21,6 +23,18 @@ export function readAwake(raw: unknown): AwakeSetting | undefined {
   if (v.mode === 'on' || v.mode === 'agents' || v.mode === 'off') return { mode: v.mode, screen: v.screen === true }
   return typeof v.on === 'boolean' ? { mode: v.on ? 'on' : 'off', screen: false } : undefined
 }
+
+/** 설정을 두는 파일. 없거나 깨졌으면 기본값을 쓰게 한다. */
+export const awakeFile = (file: string) => ({
+  load: (): unknown => {
+    try {
+      return JSON.parse(readFileSync(file, 'utf8'))
+    } catch {
+      return undefined
+    }
+  },
+  save: (s: AwakeSetting) => writeFileSync(file, JSON.stringify(s)),
+})
 
 export function createCaffeinate(opts: { blocker: Blocker; load(): unknown; save(s: AwakeSetting): void }): {
   get(): AwakeState

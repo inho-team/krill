@@ -13,7 +13,7 @@ for (const width of [820, 1440])
 
     await view.click()
     const dialog = page.getByRole('dialog', { name: '병합된 작업 정리' })
-    const dirty = dialog.getByRole('checkbox', { name: /feat\/krill-desktop-workspace/ })
+    const dirty = dialog.getByRole('checkbox', { name: /feat\/pitter-desktop-workspace/ })
     await expect(dirty).toBeDisabled()
     await dialog.getByRole('button', { name: /^\d+개 정리$/ }).click()
     await expect(dialog.getByRole('status').first()).toHaveText('정리했어요')

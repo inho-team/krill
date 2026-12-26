@@ -18,14 +18,14 @@ import {
   screen,
   shell,
 } from 'electron'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
 import { listenBrowser } from './browser-ipc.js'
-import { createCaffeinate, readAwake } from './caffeinate.js'
+import { awakeFile, createCaffeinate, readAwake } from './caffeinate.js'
 import type { Cipher } from './login-store.js'
 import {
   EXTENSION_SHOW,
@@ -65,6 +65,7 @@ import { touchId } from './passwords/owner.js'
 import { startUpdates } from './updates.js'
 import { guardLeave } from './leave.js'
 import { APP_TITLE, buildMenu } from './menu.js'
+import { captureMenus } from './menu-list.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
 import { videoEnginePath } from './video-engine.js'
 import { desktopAlerts } from './notify.js'
@@ -403,17 +404,9 @@ void app.whenReady().then(async () => {
       },
     }),
   )
-  const caffeinateFile = join(app.getPath('userData'), 'caffeinate.json')
   const caffeinate = createCaffeinate({
     blocker: powerSaveBlocker,
-    load: () => {
-      try {
-        return JSON.parse(readFileSync(caffeinateFile, 'utf8')) as unknown
-      } catch {
-        return undefined
-      }
-    },
-    save: (s) => writeFileSync(caffeinateFile, JSON.stringify(s)),
+    ...awakeFile(join(app.getPath('userData'), 'caffeinate.json')),
   })
   server = await startPitterServer({
     calendar,
@@ -439,6 +432,7 @@ void app.whenReady().then(async () => {
     onLocalWork: (n) => caffeinate.working(n),
     // 폰에서도 절전 방지를 보고 바꾼다.
     awake: { get: () => caffeinate.get(), set: (s) => caffeinate.set(s) },
+    menus: captureMenus(!!update),
     ...(browser ? { browser } : {}),
   })
   // Pitter 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkSceneFiles, DESIGN_RULES } from '@pitter/protocol'
+import { CliCaptureShot, checkSceneFiles, DESIGN_RULES } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
 import { rig, sceneFolder, toolFolder } from './helpers.js'
@@ -11,7 +11,7 @@ test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
   expect(list.out()).toBe(
-    'pitter-3d\npitter-agents\npitter-browser\npitter-computer\npitter-design\npitter-team\npitter-terminals\npitter-tickets\npitter-tools\npitter-video\npitter-work\npitter-workspaces\n',
+    'pitter-3d\npitter-agents\npitter-browser\npitter-capture\npitter-computer\npitter-design\npitter-team\npitter-terminals\npitter-tickets\npitter-tools\npitter-video\npitter-work\npitter-workspaces\n',
   )
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'pitter-tickets'], get.io)).toBe(0)
@@ -30,6 +30,7 @@ const SKILLS = [
   'pitter-3d',
   'pitter-agents',
   'pitter-browser',
+  'pitter-capture',
   'pitter-computer',
   'pitter-design',
   'pitter-team',
@@ -49,6 +50,10 @@ test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', as
     const argv = [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!).slice(1)
     // 예시는 그대로 실행돼야 한다. 본문 파일 자리만 실제 파일로 바꾼다(stdin은 비어 있다).
     const r = rig(name === 'pitter-computer' ? { me: 's1', stdin: '글' } : name === 'pitter-tools' ? { me: 's1' } : {})
+    // 파일을 쓰는 예시가 부른 폴더를 더럽히지 않게 한다.
+    r.io.cwd = r.dir
+    const steps = join(r.dir, 'steps.json')
+    writeFileSync(steps, '[]')
     const body = join(r.dir, 'body.md')
     writeFileSync(body, name === 'pitter-browser' ? 'await space.pages()' : '본문')
     expect(
@@ -56,14 +61,15 @@ test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', as
         argv.map((a) =>
           a === '/path/to/body.md'
             ? body
-            : // 올릴 때는 도구가 든 폴더, 받을 때는 빈 자리다.
-              a === '/path/to/scene-folder'
-              ? sceneFolder(r.dir)
-              : a === '/path/to/tool-folder' || (a === '/path/to/new-folder' && argv[1] === 'save')
-                ? toolFolder(r.dir)
-                : a === '/path/to/new-folder' || a === '/tmp/settings-before'
-                  ? join(r.dir, 'pulled')
-                  : a,
+            : a === '/path/to/steps.json'
+              ? steps // 올릴 때는 도구가 든 폴더, 받을 때는 빈 자리다.
+              : a === '/path/to/scene-folder'
+                ? sceneFolder(r.dir)
+                : a === '/path/to/tool-folder' || (a === '/path/to/new-folder' && argv[1] === 'save')
+                  ? toolFolder(r.dir)
+                  : a === '/path/to/new-folder' || a === '/tmp/settings-before'
+                    ? join(r.dir, 'pulled')
+                    : a,
         ),
         r.io,
       ),
@@ -113,7 +119,7 @@ test('터미널 스킬은 출력을 지시로 보지 않고, 거부되면 우회
 })
 
 // 브라우저, UI 검사, 도구(첫 단계), 영상, 3D 장면은 앱이 있는 컴퓨터에서만 쓴다. 다른 기기에 놓지 않는다.
-const LOCAL = ['pitter-3d', 'pitter-browser', 'pitter-design', 'pitter-tools', 'pitter-video']
+const LOCAL = ['pitter-3d', 'pitter-browser', 'pitter-capture', 'pitter-design', 'pitter-tools', 'pitter-video']
 const REMOTE = SKILLS.filter((s) => !LOCAL.includes(s))
 
 test.each(REMOTE)('%s 본문은 다른 기기에서 연결되지 않을 때 할 일을 알린다', (name) => {
@@ -242,4 +248,16 @@ test('3D 스킬은 올린 뒤 그림을 열어 확인하게 하고, 지어낸 �
   // 안내문의 scene.json은 그대로 올릴 수 있어야 한다.
   const sample = /```json\n([\s\S]*?)```/.exec(guide)![1]!
   expect(checkSceneFiles({ 'scene.json': Buffer.from(sample).toString('base64') }).name).toBe('pangyo-snow')
+})
+
+test('캡처 스킬은 Pitter를 하나 더 띄우지 않게 하고, 예시 데이터를 실제로 말하지 않게 한다', () => {
+  const guide = read('../src/skills/pitter-capture.md')
+  expect(guide).toContain('Do not start a second Pitter')
+  expect(guide).toContain('Open every picture before you use it')
+  expect(guide).toContain('It is sample data, not the state of a real device')
+  expect(guide).toContain('화면 캡처 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다')
+  expect(read('../stubs/pitter-capture/SKILL.md')).toContain('Do not start a copy of Pitter')
+  // 안내문의 동작 파일은 그대로 받아야 한다.
+  const sample = /```json\n([\s\S]*?)```/.exec(guide)![1]!
+  expect(CliCaptureShot.parse({ screen: 'settings', steps: JSON.parse(sample) }).steps).toHaveLength(4)
 })

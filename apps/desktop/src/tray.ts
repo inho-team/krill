@@ -1,9 +1,8 @@
-import { Menu, nativeImage, Tray } from 'electron'
+import { Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron'
 
 export type TrayHost = { name: string; state: string }
 
-/** 메뉴 막대 아이콘. 창을 닫아도 앱은 여기 남는다(설계 5.2). 기기 상태는 5초마다 새로 읽는다. */
-export function createTray(opts: {
+type TrayOptions = {
   iconPath: string
   ko: boolean
   open(): void
@@ -12,9 +11,10 @@ export function createTray(opts: {
   hosts?: () => Promise<TrayHost[]>
   update?: (() => void) | undefined
   changeServer?: () => void
-}): { destroy(): void } {
-  const tray = new Tray(nativeImage.createFromPath(opts.iconPath))
-  tray.setToolTip('Pitter')
+}
+
+/** 메뉴 막대 아이콘의 메뉴 항목. */
+export function trayTemplate(opts: Omit<TrayOptions, 'iconPath'>, hosts: TrayHost[]): MenuItemConstructorOptions[] {
   const L = (k: string, e: string) => (opts.ko ? k : e)
   const stateLabel = (s: string) =>
     s === 'connected'
@@ -22,28 +22,32 @@ export function createTray(opts: {
       : s === 'connecting'
         ? L('연결 중', 'Connecting')
         : L('연결 끊김', 'Disconnected')
+  return [
+    { label: L('Pitter 열기', 'Open Pitter'), click: opts.open },
+    ...(opts.update ? [{ label: L('업데이트 확인…', 'Check for Updates…'), click: opts.update }] : []),
+    ...(opts.changeServer
+      ? [{ label: L('Pitter 서버 바꾸기…', 'Change Pitter Server…'), click: opts.changeServer }]
+      : []),
+    { type: 'separator' },
+    ...(!opts.hosts
+      ? []
+      : hosts.length === 0
+        ? [{ label: L('연결한 기기 없음', 'No devices'), enabled: false }]
+        : hosts.map((h) => ({
+            label: `${h.state === 'connected' ? '●' : '○'} ${h.name} — ${stateLabel(h.state)}`,
+            enabled: false,
+          }))),
+    ...(opts.hosts ? [{ type: 'separator' as const }] : []),
+    { label: L('종료', 'Quit'), click: opts.quit },
+  ]
+}
+
+/** 메뉴 막대 아이콘. 창을 닫아도 앱은 여기 남는다(설계 5.2). 기기 상태는 5초마다 새로 읽는다. */
+export function createTray(opts: TrayOptions): { destroy(): void } {
+  const tray = new Tray(nativeImage.createFromPath(opts.iconPath))
+  tray.setToolTip('Pitter')
   const render = (hosts: TrayHost[]) =>
-    !tray.isDestroyed() &&
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: L('Pitter 열기', 'Open Pitter'), click: opts.open },
-        ...(opts.update ? [{ label: L('업데이트 확인…', 'Check for Updates…'), click: opts.update }] : []),
-        ...(opts.changeServer
-          ? [{ label: L('Pitter 서버 바꾸기…', 'Change Pitter Server…'), click: opts.changeServer }]
-          : []),
-        { type: 'separator' },
-        ...(!opts.hosts
-          ? []
-          : hosts.length === 0
-            ? [{ label: L('연결한 기기 없음', 'No devices'), enabled: false }]
-            : hosts.map((h) => ({
-                label: `${h.state === 'connected' ? '●' : '○'} ${h.name} — ${stateLabel(h.state)}`,
-                enabled: false,
-              }))),
-        ...(opts.hosts ? [{ type: 'separator' as const }] : []),
-        { label: L('종료', 'Quit'), click: opts.quit },
-      ]),
-    )
+    !tray.isDestroyed() && tray.setContextMenu(Menu.buildFromTemplate(trayTemplate(opts, hosts)))
   const list = opts.hosts
   const refresh = () =>
     list

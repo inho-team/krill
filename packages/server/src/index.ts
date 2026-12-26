@@ -75,6 +75,7 @@ import { WorkflowsService } from './workflows/workflows.js'
 import { UsageGate } from './workflows/usage-gate.js'
 import { WorkflowEngine, type TicketEvent } from './workflows/workflow-engine.js'
 import { DesignChecks } from './design/design-check.js'
+import { Captures, type CaptureMenus } from './capture/captures.js'
 import { SceneShots } from './scenes/scene-shot.js'
 import { SceneService } from './scenes/scenes.js'
 import {
@@ -183,6 +184,8 @@ export type PitterServerOptions = {
   knowledge?: KnowledgeFiles
   /** 영상 엔진 실행기(시험용). */
   videoSpawn?: EngineSpawn
+  /** 데스크톱 메뉴를 글로 읽는다. 데스크톱 앱만 준다. */
+  menus?: CaptureMenus
   /** 조립한 경로를 알린다(시험용). 명령 대응표와 견준다. */
   onRoutes?: OnRoutes
 }
@@ -744,6 +747,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     video,
     scenes: { service: scenes, shots: new SceneShots(scenes, browserAgents) },
     design: new DesignChecks(browserAgents),
+    capture: new Captures(browserAgents, { webRoot: opts.webRoot, menus: opts.menus }),
     tools: { service: botTools, botOf },
   }
   app.route(
