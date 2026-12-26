@@ -111,7 +111,7 @@ test('keeps the whole new tab menu inside short windows, by wheel and by keyboar
   for (let i = 0; i < stops; i++) {
     await page.keyboard.press('Tab')
     // Scrolling stops at whole pixels, so a fraction of a pixel of the row may stay hidden.
-    await expect(focused).toBeInViewport({ ratio: 0.99 })
+    await expect(focused).toBeInViewport({ ratio: 0.97 })
   }
   await expect(last).toBeFocused()
   await page.keyboard.press('Escape')

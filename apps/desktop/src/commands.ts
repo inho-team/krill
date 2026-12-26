@@ -18,6 +18,8 @@ export const CAFFEINATE_GET = 'pitter:caffeinate:get'
 export const CAFFEINATE_SET = 'pitter:caffeinate:set'
 export const REMOTE_CONNECT = 'pitter:remote:connect'
 export const REMOTE_GET = 'pitter:remote:get'
+/** main → screen: the address of a link pressed in a message. */
+export const MAIL_LINK = 'pitter:mail:link'
 export const NOTIFY_CHANNEL = 'pitter:notify'
 /** screen → main: bounds for my browser page (null detaches it) and a still image of it. */
 export const BROWSER_PLACE = 'pitter:browser:place'

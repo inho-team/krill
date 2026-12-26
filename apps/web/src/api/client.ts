@@ -201,6 +201,7 @@ import type {
 import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
 import { createConnectionsClient, type ConnectionsClient } from './connections.js'
 import { createRemoteFilesClient, type RemoteFilesClient } from './remote-files.js'
+import { createMailClient, type MailClient } from './mail.js'
 import { createKnowledgeClient, type KnowledgeClient } from './knowledge.js'
 
 /** What the device WS gives the screen: state (JSON), frames (binary, ArrayBuffer), close (close code). */
@@ -614,6 +615,7 @@ export interface PitterClient {
   connections: ConnectionsClient
   /** Files and transfers on saved servers. */
   remoteFiles: RemoteFilesClient
+  mail: MailClient
 }
 
 export class ApiFailure extends Error {
@@ -687,6 +689,8 @@ declare global {
       /** Absent in old apps and remote windows. */
       passwords?: PasswordBridge
       extensions?: ExtensionBridge
+      /** A link pressed in a message (Mac app only). Absent in old apps. */
+      mail?: { onLink(cb: (url: string) => void): () => void }
       /** Keep awake (desktop app only). */
       network?: { get(): Promise<NetworkState>; save(value: NetworkState['settings']): Promise<NetworkState | null> }
       desktopOptions?: {
@@ -1403,6 +1407,12 @@ export function createHttpClient(
     knowledge: createKnowledgeClient(call, admin, base),
     connections: createConnectionsClient(admin),
     remoteFiles: createRemoteFilesClient(admin),
+    mail: createMailClient(call, async (path) => {
+      const headers = token ? { authorization: `Bearer ${token}` } : undefined
+      const r = await fetch(`${base}${path}`, { credentials: 'same-origin', ...(headers ? { headers } : {}) })
+      if (!r.ok) throw new ApiFailure((await r.json()) as ApiError)
+      return r
+    }),
   }
 }
 

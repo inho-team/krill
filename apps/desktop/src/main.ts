@@ -40,6 +40,7 @@ import {
   UPDATE_NOW,
   BROWSER_FOCUS,
   COMMAND_CHANNEL,
+  MAIL_LINK,
   NOTIFY_CHANNEL,
   REMOTE_CONNECT,
   REMOTE_GET,
@@ -59,6 +60,7 @@ import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
 import { knowledgeParts } from './knowledge-reader.js'
 import { isHidden } from './hidden.js'
+import { mailLink } from './mail-link.js'
 import { createKeychain } from './keychain.js'
 import { keyName } from './old-key.js'
 import { touchId } from './passwords/owner.js'
@@ -293,6 +295,8 @@ function showWindow(): void {
       void w.loadURL(connectPage({ error: 'unreachable', url: remoteUrl }))
     })
   w.webContents.setWindowOpenHandler(({ url }) => {
+    const mail = remote ? undefined : mailLink(url)
+    if (mail) w.webContents.send(MAIL_LINK, mail)
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })

@@ -59,6 +59,12 @@ export const ChevronDown = (p: P) => (
     <path d="m6 9 6 6 6-6" />
   </Svg>
 )
+export const MailIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="3" />
+    <path d="m4 8 8 5.5L20 8" />
+  </Svg>
+)
 export const TerminalIcon = (p: P) => (
   <Svg {...p}>
     <rect x="3" y="4" width="18" height="16" rx="2.5" />

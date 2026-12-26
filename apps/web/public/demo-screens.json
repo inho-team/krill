@@ -114,6 +114,24 @@
     "ready": "loc=css:.work-floor:has(.work-card)"
   },
   {
+    "id": "mail",
+    "name": {
+      "ko": "메일",
+      "en": "Mail"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=mail]"
+      }
+    ],
+    "ready": "loc=css:.mail-rows"
+  },
+  {
     "id": "videos",
     "name": {
       "ko": "영상",

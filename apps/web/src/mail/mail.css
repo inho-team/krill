@@ -1,0 +1,440 @@
+/* The mail tab. .kr keeps these ahead of the global reset (.kr button). */
+.kr .mail-pane {
+  container: mail / inline-size;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+}
+.kr .mail-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.kr .mail-accounts {
+  flex: none;
+  width: 208px;
+  box-sizing: border-box;
+  padding: 12px 8px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kr .mail-account-line {
+  display: flex;
+  align-items: center;
+}
+.kr .mail-account {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.kr .mail-accounts > .mail-account {
+  flex: none;
+}
+.kr .mail-account:hover,
+.kr .mail-gear:hover {
+  background: var(--hover);
+}
+.kr .mail-account[aria-current] {
+  background: var(--active);
+  font-weight: 600;
+}
+.kr .mail-account-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.kr .mail-account small {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.kr .mail-account small[data-bad] {
+  color: var(--redtext);
+}
+.kr .mail-gear {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.kr .mail-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.kr .mail-list {
+  flex: none;
+  width: clamp(280px, 34cqw, 420px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+}
+.kr .mail-search {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.kr .mail-search input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.kr .mail-search button,
+.kr .mail-problem button,
+.kr .mail-note button,
+.kr .mail-add {
+  flex: none;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+.kr .mail-search button:disabled {
+  opacity: 0.45;
+}
+.kr .mail-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.kr .mail-problem,
+.kr .mail-note {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border-bottom: 1px solid var(--line);
+}
+.kr .mail-problem {
+  background: var(--redrow);
+  color: var(--redtext);
+}
+.kr .mail-note {
+  background: var(--amberrow);
+}
+.kr .mail-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  outline-offset: -2px;
+}
+.kr .mail-rows:focus-visible {
+  outline: 2px solid var(--accent);
+}
+/* The height is ROW_HEIGHT in MailList.tsx. */
+.kr .mail-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 66px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.kr .mail-row:hover {
+  background: var(--hover);
+}
+.kr .mail-row[aria-selected='true'] {
+  background: var(--active);
+}
+.kr .mail-rows:focus-visible .mail-row[data-current] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.kr .mail-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.kr .mail-unread {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.kr .mail-from,
+.kr .mail-subject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kr .mail-subject {
+  color: var(--text3);
+}
+.kr .mail-row[data-unread] :is(.mail-from, .mail-subject) {
+  font-weight: 700;
+  color: var(--text);
+}
+.kr .mail-row time {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.kr .mail-tag {
+  flex: none;
+  max-width: 96px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.kr .mail-tag-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kr .mail-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.kr .mail-message {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.kr .mail-back {
+  flex: none;
+  align-self: flex-start;
+  min-height: 32px;
+  margin: 8px 12px 0;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.kr .mail-back:hover {
+  background: var(--hover);
+}
+.kr .mail-head {
+  flex: none;
+  padding: 8px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.kr .mail-head h2 {
+  margin: 0 0 6px;
+  max-height: 4.2em;
+  overflow-y: auto;
+  font-size: 17px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.kr .mail-head p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.kr .mail-address,
+.kr .mail-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.kr .mail-files ul {
+  max-height: 104px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 10px 20px;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.kr .mail-files li {
+  min-width: 0;
+  max-width: 100%;
+}
+.kr .mail-files li button {
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.kr .mail-files li button:hover {
+  background: var(--hover);
+}
+.kr .mail-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kr .mail-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+.kr .mail-empty {
+  margin: auto;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+.kr .mail-blank {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  background: var(--panel);
+  color: var(--text);
+}
+.kr .mail-blank strong {
+  font-size: 16px;
+}
+.kr .mail-blank p {
+  max-width: 44ch;
+  margin: 0 0 8px;
+  color: var(--muted);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.mail-prepare {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+}
+.mail-prepare a,
+.cn-form a {
+  color: var(--accent);
+}
+.kr .mail-color {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border-radius: 50%;
+  outline-offset: 2px;
+  cursor: pointer;
+}
+.kr .mail-color:checked {
+  outline: 2px solid var(--text);
+}
+.kr .mail-color:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.mail-link {
+  padding: 16px 20px;
+  font-size: 13.5px;
+}
+.mail-link p {
+  margin: 0 0 10px;
+}
+.mail-link code {
+  display: block;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  font-size: 12.5px;
+  word-break: break-all;
+  user-select: text;
+}
+/* With both side panels open: accounts on top, the list next to the message. */
+@container mail (max-width: 860px) {
+  .kr .mail-body {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / clamp(270px, 40cqw, 340px) minmax(0, 1fr);
+  }
+  .kr .mail-accounts {
+    grid-column: 1 / -1;
+    width: auto;
+    flex-direction: row;
+    overflow: auto hidden;
+    padding: 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .kr .mail-account,
+  .kr .mail-account-line {
+    flex: none;
+    max-width: 260px;
+  }
+  .kr .mail-account-line .mail-account {
+    flex: 1 1 auto;
+  }
+  .kr .mail-account small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .kr .mail-list {
+    width: auto;
+  }
+}
+/* Narrow: either the list or the message. */
+@container mail (max-width: 640px) {
+  .kr .mail-body {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .kr .mail-pane[data-reading] .mail-body {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .kr .mail-list {
+    border-right: 0;
+  }
+  .kr .mail-pane:not([data-reading]) .mail-main,
+  .kr .mail-pane[data-reading] :is(.mail-list, .mail-accounts) {
+    display: none;
+  }
+}

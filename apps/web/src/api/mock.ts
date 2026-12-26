@@ -42,6 +42,7 @@ import { createMockReview } from './mock-review.js'
 import { createMockWorktrees } from './mock-worktrees.js'
 import { createMockSpeech } from './mock-speech.js'
 import { mockScenes } from './mock-scenes.js'
+import { createMockMail } from './mock-mail.js'
 import { createMockVideo } from './mock-video.js'
 import { createMockWork } from './mock-work.js'
 import { demoSettings } from './demo-settings.js'
@@ -1660,6 +1661,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     knowledge: createMockKnowledge(emit, (id) => heldNames.get(id), admin),
     connections: connections.client,
     remoteFiles: connections.files,
+    mail: createMockMail(emit),
     logs: mockLogs(),
     machine: mockMachine(),
     workflows: {

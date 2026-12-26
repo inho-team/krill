@@ -2,6 +2,7 @@ import type { TicketStatus } from '@pitter/protocol'
 import { usePitter, type PitterStore, type ViewTab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { KnowledgePane } from '../knowledge/KnowledgePane.js'
+import { MailPane } from '../mail/MailPane.js'
 import { Schedule } from '../schedule/Schedule.js'
 import { KanbanPane } from '../ticket/KanbanPane.js'
 import { Videos } from '../video/Videos.js'
@@ -39,6 +40,8 @@ export function ViewPane({ store, tab, active, owners, onTicket, onChat, onAutom
           onVideo={(id) => store.openView('videos', t('video.title'), id)}
         />
       ) : null
+    case 'mail':
+      return <MailPane store={store} active={active} />
     case 'videos':
       return <Videos store={store} active={active} pick={tab.pick} />
     case 'knowledge':

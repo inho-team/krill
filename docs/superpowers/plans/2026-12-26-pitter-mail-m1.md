@@ -4,7 +4,7 @@
 
 **Spec:** [mail design](../specs/2026-12-26-pitter-mail-design.md)
 
-**Branches:** tasks 2–5 on `feat/mail-server`, tasks 6–7 on `feat/mail-ui`.
+**Branches:** everything on `feat/mail-server`. The user chose one pull request that includes the screen (2026-12-26).
 
 **Not in M1:** Outlook, the phone app and alerts (M2), AI, tickets and events (M3), and anything that changes a mailbox.
 
@@ -12,7 +12,7 @@
 
 ## Before starting the screen
 
-- [x] The change to the icon rail (#263) is merged. Task 6 adds to that rail.
+- [x] The change to the icon rail (#263) is merged. It moved work views into tabs, so mail became one of them.
 - [ ] When merging tasks 2–5, give the `pitter.db` step the next free number. It is 9 on this branch.
 
 ## Task 1: Check the library and the real services
@@ -86,20 +86,22 @@ The fake server ran in the same process, so the memory figure is an upper bound.
 
 ## Task 6: Screen
 
-- [ ] A **Mail** button below the calendar in `AppRail.tsx`, a `mail` value for `view` in `App.tsx`, and the shared title bar ends (`headEnds`). Everything else goes into `apps/web/src/mail/`.
-- [ ] `MailPane.tsx`: accounts, joined list, message. Side by side at 1440, stacked at 820. Only visible rows are drawn.
-- [ ] `AccountDialog.tsx`: choose a service, prepare, enter, check. It says that an app password is not limited to reading and that Pitter enforces it. After a failure only the password field is emptied.
-- [ ] `MailFrame.tsx`: `sandbox="allow-popups"` and the CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:`. Its height cannot be measured, so it fills the space and scrolls inside.
-- [ ] "Show images" adds `https:` to `img-src` for that message only.
-- [ ] `main.ts` passes `pitter-mail:` links to the screen, which shows the real address and asks before opening it.
-- [ ] All states of section 7, and the one-time note about unread marks.
-- [ ] Keyboard: arrows, Enter and Esc with a visible focus. Quick move, both languages and a mock API that uses `example.com` only.
+- [x] `mail` is a work view (`ViewName`), opened as a tab from the + menu and quick move. Everything else is in `apps/web/src/mail/`.
+- [x] `MailPane.tsx`: accounts, joined list, message, with three layouts by the width of the tab. Only visible rows are drawn. A list that is read again keeps its length.
+- [x] `AccountDialog.tsx`: choose a service, prepare, enter, check. It says that an app password is not limited to reading and that Pitter enforces it. After a failure only the password field is emptied. Label, color and app password can be changed, and an account can be removed.
+- [x] `MailFrame.tsx` and `document.ts`: `sandbox="allow-popups"` and the CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:`. The height cannot be measured, so the frame fills the space and scrolls inside.
+- [x] "Show images" adds `https:` to `img-src` for that message only.
+- [x] `main.ts` passes `pitter-mail:` links to the screen, which shows the real address and asks before opening it. Mail addresses can only be copied.
+- [x] The states of section 7, and the one-time note about unread marks. "No mail" is only said when every shown account has been read.
+- [x] Keyboard: arrows, Home, End, Enter and Esc with a visible focus. Esc does not work while the focus is inside the message frame, because no script runs there. The back button does.
+- [x] Both languages, and a mock API that uses `example.com` and `example.org` only.
 
 ## Task 7: Screen tests
 
-- [ ] `apps/web/test/mail.test.tsx`: adding an account, a failing account, and a late text that must not replace a newer choice.
-- [ ] `apps/web/e2e/mail-mock.spec.ts`: 820 and 1440, light and dark skins, long subjects and wide tables.
-- [ ] `apps/web/e2e/mail-attack.spec.ts`: hostile mail runs nothing, reaches nothing and sends no request. After "Show images" only image requests go out.
+- [x] `apps/web/test/mail.test.tsx`: adding an account, a failing account, and a late text that must not replace a newer choice.
+- [x] `apps/web/e2e/mail-mock.spec.ts`: windows of 1440 and 820 and a tab of 600, light and dark skins, long subjects and wide tables.
+- [x] `apps/web/e2e/mail-attack.spec.ts`: the frame gets hostile HTML that was not cleaned. It runs nothing and sends no request. After "Show images" only image requests over https go out.
+- [x] `apps/desktop/test/mail-ui.test.ts`: in the real app, a link is shown first and opened only after a confirmation.
 
 ## Task 8: Verification and documents
 

@@ -147,11 +147,10 @@ The list carries the state of every account, and a search names the accounts tha
 
 ## 7. Screen
 
-- A **Mail** button in the left icon rail, below the calendar. The screen follows the Slack structure and uses skin tokens only.
-- It is on the same level as a channel and has a title bar. It is not a tab of "Shared worktrees".
+- **Mail** is a work view that opens as a tab, from the + menu and quick move, like the calendar. The icon rail was cut down to six items (#263), so it gets no button there. The screen uses skin tokens only.
 - The side column lists "All inboxes", the accounts with their state, and "Add account". The main area shows the list and the message.
 - Each row shows the label of its account next to the color. Color is never the only sign.
-- Wide windows place list and message side by side, narrow ones stack them. The phone app goes from the list to the message.
+- The layout follows the width of the tab, not of the window. Up to 860 px the accounts move above the list, and up to 640 px the message takes the place of the list. The phone app goes from the list to the message.
 - States: no account, first read, no mail, some accounts failed, reconnect needed, offline with the time of the last read.
 - Adding an account: choose a service, read how to prepare, enter address and app password, check. It is saved only after the check succeeds.
 - On a phone, adding or removing an account requires the admin lock. Outlook sign-in returns to a local address of the Mac, so it works on the Mac only.
@@ -173,7 +172,7 @@ Attachments never open by themselves. Paths, control characters and direction ma
 ### 8.2 AI
 
 - "Send to AI" is off by default and set per account. Turning it on says that mail goes to an external AI service. For work accounts it asks the user to check company rules first.
-- Until M3 neither the `pitter` command nor bot tools can reach mail.
+- Until M3 neither the `pitter` command nor bot tools can reach mail. `scripts/cli-parity.json` lists the mail requests as the user's own.
 - Mail is passed as material, not as instructions. That mark alone does not stop hidden instructions, so **a run that summarizes mail gets no file, terminal, browser or messaging tools.**
 - Tickets and events made from a summary are drafts that the user saves.
 

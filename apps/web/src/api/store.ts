@@ -249,7 +249,7 @@ export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string
 /** 3D 장면을 보는 탭. name이 없으면 장면 목록이다. fresh: 새 장면이나 새 판을 아직 보지 않았다. */
 export type SceneTab = { id: string; kind: 'scene'; name?: string; title: string; fresh?: boolean }
 /** 탭으로 여는 작업 화면. */
-export type ViewName = 'work' | 'board' | 'calendar' | 'videos' | 'knowledge'
+export type ViewName = 'work' | 'board' | 'calendar' | 'videos' | 'knowledge' | 'mail'
 /** 작업 화면 탭. 화면마다 하나다. pick은 영상에서 고를 작업이고, 같은 것을 다시 골라도 가게 고를 때마다 새로 만든다. */
 export type ViewTab = { id: string; kind: 'view'; view: ViewName; title: string; pick?: { id: string } }
 /** 저장한 서버의 파일을 다루는 탭. 연결마다 하나다. */
@@ -396,6 +396,8 @@ export type PitterState = {
   /** 영상 작업과 준비물(video.changed). 준비물은 처음 읽기 전에는 없다. */
   videoJobs: VideoJob[]
   videoStatus: VideoStatus | null
+  /** Goes up when mail changed (mail.changed) or may have while disconnected. The mail screen then reads again. */
+  mailNews: number
   /** 고치는 중인 파일(탭 id → 글). */
   drafts: Record<string, Draft>
   /** 저장하지 않은 글이 있는 탭을 닫거나 편집을 끝내려 해 묻는 중이다. */
@@ -486,6 +488,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     scenesReady: false,
     videoJobs: [],
     videoStatus: null,
+    mailNews: 0,
     ssh: NO_SSH,
     transfers: [],
     editor: null,
@@ -658,6 +661,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     })
   })
   client.onReconnect(() => {
+    set({ mailNews: state.mailNews + 1 })
     failRequests()
     set({ disconnected: false })
     void ssh.loadConnections()
@@ -775,6 +779,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'video.changed':
         videoPushed = true
         set({ videoJobs: m.jobs, videoStatus: m.status })
+        break
+      case 'mail.changed':
+        set({ mailNews: state.mailNews + 1 })
         break
       case 'scenes.changed':
         syncScenes(m)
