@@ -191,7 +191,7 @@ fn dropped_and_broken_fields_are_explained() {
         (json!({"parts":[{"file":"a.glb"}]}), "rights"),
         (json!({"parts":[part(json!({"node":" "}))]}), "node"),
         (json!({"parts":[part(json!({"color":"#12한3"}))]}), "color"),
-        (json!({"parts":[]}), "1~128"),
+        (json!({"parts":[]}), "1 to 128"),
     ] {
         let e = Config::parse(&body).err().unwrap();
         assert!(e.contains(want), "{e}");
@@ -516,7 +516,7 @@ fn invalid_stages_and_opacity() {
             json!({"stages":[stage(json!(0),json!("a")),stage(json!(0),json!("b"))]}),
             "stages[1]",
         ),
-        (json!({"stages":[stage(json!(1.5),json!("a"))]}), "0~1"),
+        (json!({"stages":[stage(json!(1.5),json!("a"))]}), "between 0 and 1"),
         (
             json!({"stages":[stage(json!(0),json!(null))]}),
             "at least one",
