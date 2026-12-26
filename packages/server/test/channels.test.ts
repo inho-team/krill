@@ -94,7 +94,7 @@ test('인증과 채널 경계를 검증하고 첫 요청, 멘션, 답글과 개�
   await t.channels(t.post('후속 요청', first.id))
   expect(t.opened).toHaveLength(1)
   expect([...t.sent.values()][0]).toContain('후속 요청')
-  await t.channels(t.post('@팀 모두 검토', first.id))
+  await t.channels(t.post('@all 모두 검토', first.id))
   expect(t.opened).toHaveLength(2)
   await t.channels(t.post('@서하 @태오 새 작업'))
   expect(t.opened).toHaveLength(4)
@@ -125,7 +125,7 @@ test('한 워크트리에서는 차례로 실행하고 다른 워크트리는 �
     release = r
   })
   const t = await setup(() => '완료', gate)
-  await t.channels(t.post('@팀 전체 확인'))
+  await t.channels(t.post('@all 전체 확인'))
   expect(t.opened).toHaveLength(1)
   const room = {
     ...t.room,
@@ -368,4 +368,50 @@ test('완료된 작업에 재검수를 요청하면 원래 워크트리에서 �
   expect(data.sessions.map((s) => s.memberId)).toEqual([t.lead.id, t.other.id, t.other.id, t.lead.id, t.other.id])
   expect(data.messages.at(-1)?.text).toContain('재검수 통과')
   expect(t.sent.get(t.opened[3]!)).toContain('소수 처리 오류')
+})
+
+test('선택한 팀에게만 협업을 넘기고 같은 요청에서 서로 다시 깨우지 않는다', async () => {
+  const t = await setup((text) =>
+    text.includes('lead instruction') ? '참고로 @all 은 예시입니다.\n@검토팀 확인해 주세요.' : '@서하 완료',
+  )
+  const team = (
+    await t.json<TeamsSnapshot>('teams', { name: '검토팀', color: 'blue', memberIds: [t.other.id], leadId: t.other.id })
+  ).teams[0]!
+  await t.channels({ kind: 'room', id: t.roomId, room: { ...t.room, teamIds: [team.id], botIds: [t.lead.id] } })
+  await t.channels(t.post('검토해 주세요'))
+  await vi.waitFor(async () => expect((await t.channels()).messages).toHaveLength(3))
+  const state = await t.channels()
+  expect(state.runs.map((x) => x.memberId)).toEqual([t.lead.id, t.other.id])
+  expect(state.messages[1]?.targets).toEqual([t.other.id])
+  expect(state.messages[2]?.targets).toEqual([])
+  expect([...t.sent.values()][1]).toContain('검토해 주세요')
+})
+test('전체 호출은 @all만 허용하고 일반 답글은 수신자 전체를 다시 깨우지 않는다', async () => {
+  const t = await setup(() => '확인')
+  for (const tag of ['@팀', '@전체', '@team'])
+    expect((await t.request('channels', t.post(tag + ' 확인'))).status).toBe(400)
+  const all = t.post('@all 검토')
+  await t.channels(all)
+  const follow = t.post('결과 정리', all.id)
+  await t.channels(follow)
+  const direct = t.post('@태오 확인')
+  await t.channels(direct)
+  const next = t.post('계속', direct.id)
+  await t.channels(next)
+  const state = await t.channels()
+  const targets = (id: string) => state.messages.find((m) => m.id === id)?.targets
+  expect(targets(all.id)).toEqual([t.lead.id, t.other.id])
+  expect(targets(follow.id)).toEqual([t.lead.id])
+  expect(targets(next.id)).toEqual([t.other.id])
+})
+
+test('Codex에서 지원하지 않는 편집 권한은 승인을 묻고 Claude의 설정은 유지한다', async () => {
+  const t = await setup(() => '확인')
+  for (const member of [t.lead, t.other]) {
+    await t.channels({ kind: 'profile', memberId: member.id, limit: 1, effort: 'medium', access: 'accept-edits' })
+    await t.channels(t.post('@' + member.name + ' 점검'))
+  }
+  await vi.waitFor(() => expect(t.options).toHaveLength(2))
+  expect(t.options[0]).toMatchObject({ agent: 'claude', permissionMode: 'accept-edits' })
+  expect(t.options[1]).toMatchObject({ agent: 'codex', permissionMode: 'ask' })
 })

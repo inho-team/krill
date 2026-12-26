@@ -1,7 +1,13 @@
-import { emptyChannels, type ChannelSnapshot } from '@pitter/protocol'
+import {
+  applyChannelAction,
+  ChannelAction,
+  DEFAULT_ASSISTANT,
+  emptyChannels,
+  type ChannelSnapshot,
+} from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { newId, roomLines, roomRows, Rooms } from '../src/state/rooms'
-import { members } from './fixture'
+import { newId, originalRecipient, roomInput, roomLines, roomRows, roomTargets, Rooms } from '../src/state/rooms'
+import { members, teams } from './fixture'
 
 const [lead, other] = members
 const snapshot = (): ChannelSnapshot => ({
@@ -136,4 +142,60 @@ test('닿지 않는 동안에는 마지막으로 받은 것을 둔다', async ()
   expect(rooms.state.data.rooms).toHaveLength(2)
   rooms.stop()
   await expect(rooms.act({ kind: 'post', id: newId(), roomId: 'r1', text: '안녕' })).rejects.toThrow()
+})
+
+test('팀 선택 기록이 있으면 해당 팀만 부르고 참여하지 않은 Bot은 후보와 팀 설명에서 뺀다', () => {
+  const room = snapshot().rooms[0]!
+  const overlapping = [...teams, { ...teams[0]!, id: 'other', name: 'Other' }]
+  const targets = roomTargets({ ...room, teamIds: ['release'] }, overlapping, members)
+  expect(targets.map((x) => x.name)).toEqual(['Release', '서하', '태오'])
+  expect(targets[0]?.detail).toBe('서하, 태오')
+  expect(roomTargets({ ...room, teamIds: [] }, overlapping, members).map((x) => x.name)).toEqual(['서하', '태오'])
+  expect(roomTargets(room, overlapping, members).map((x) => x.name)).toEqual(['Release', 'Other', '서하', '태오'])
+})
+
+test('팀과 Bot을 함께 선택하면 중복 없이 기본 작업 공간을 담아 저장하고 새 채널을 받는다', async () => {
+  const defaultSpace = { hostId: 'pc', worktreeId: 'upload' }
+  const groups = [
+    { ...teams[0]!, defaultSpace },
+    { ...teams[0]!, id: 'other', name: 'Other', memberIds: ['taeo'] },
+  ]
+  const room = roomInput('  검토  ', ['release', 'other', 'gone'], ['taeo', 'minjae', 'gone'], groups, members)
+  expect(room).toMatchObject({
+    name: '검토',
+    teamIds: ['release', 'other'],
+    botIds: ['taeo', 'minjae'],
+    leadId: 'seoha',
+  })
+  expect(room.participants.map((p) => p.memberId)).toEqual(['seoha', 'taeo', 'harin', 'minjae'])
+  expect(room.participants[0]?.ref).toEqual(defaultSpace)
+  const rooms = new Rooms()
+  rooms.start({
+    list: async () => snapshot(),
+    skills: async () => [],
+    act: async (action) => {
+      const next = snapshot()
+      applyChannelAction(next, ChannelAction.parse(action), members, groups)
+      return next
+    },
+  })
+  await rooms.act({ kind: 'room', room })
+  expect(rooms.state.data.rooms.find((r) => r.name === room.name)).toMatchObject({ ...room, id: expect.any(String) })
+  rooms.stop()
+})
+
+test('기본 Pitter만 있어도 작업 공간 없이 대화할 채널을 만든다', () => {
+  const room = roomInput('대화', [], [DEFAULT_ASSISTANT.id], [], [DEFAULT_ASSISTANT])
+  expect(room.leadId).toBe(DEFAULT_ASSISTANT.id)
+  expect(room.participants).toEqual([{ memberId: DEFAULT_ASSISTANT.id, ref: null }])
+  expect(ChannelAction.safeParse({ kind: 'room', room }).success).toBe(true)
+})
+
+test('첫 메시지를 한 명이 받았고 아직 채널에 있을 때만 답글 안내에 그 이름을 쓴다', () => {
+  const room = snapshot().rooms[0]!
+  const first = snapshot().messages[0]!
+  expect(originalRecipient(room, undefined, members)).toBeUndefined()
+  expect(originalRecipient(room, { ...first, targets: ['taeo'] }, members)).toBe('태오')
+  expect(originalRecipient(room, { ...first, targets: ['taeo', 'seoha'] }, members)).toBeUndefined()
+  expect(originalRecipient(room, { ...first, targets: ['harin'] }, members)).toBeUndefined()
 })

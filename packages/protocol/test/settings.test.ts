@@ -171,3 +171,13 @@ test('강조색을 고르면 스킨을 바꿔도 남고 스킨의 색으로 되�
   expect(SettingsPatch.safeParse({ skin: 'neon' }).success).toBe(false)
   expect(mergeSettings(DEFAULT_SETTINGS, { skin: 'neon' }).skin).toBe('pitter')
 })
+
+test('이전 스킨을 읽을 때 테마와 다른 설정을 유지한다', () => {
+  for (const [old, skin] of Object.entries({ graphite: 'black', plum: 'purple', sea: 'blue', forest: 'pitter' })) {
+    expect(readStoredSettings({ skin: old, theme: 'light', accent: '#8FB4FF' })).toMatchObject({
+      skin,
+      theme: 'light',
+      accent: '#8FB4FF',
+    })
+  }
+})

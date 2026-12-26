@@ -1,4 +1,8 @@
 import {
+  callTargets,
+  channelTeams,
+  channelRoster,
+  defaultRecipient,
   emptyChannels,
   isPending,
   type AgentCommands,
@@ -7,6 +11,9 @@ import {
   type ChannelRun,
   type ChannelSnapshot,
   type Member,
+  type Room,
+  type RoomInput,
+  type Team,
 } from '@pitter/protocol'
 import type { SessionRef, Status } from './views'
 
@@ -212,4 +219,36 @@ export function newId(): string {
     const r = Math.floor(Math.random() * 16)
     return (c === 'x' ? r : (r & 3) | 8).toString(16)
   })
+}
+
+/** 팀을 따로 저장하지 않던 채널은 참여자가 속한 팀을 보여 준다. */
+export function roomTargets(room: Room, teams: Team[], members: Member[]) {
+  const joined = new Set(room.participants.map((p) => p.memberId))
+  return callTargets({
+    teams: channelTeams(room, teams),
+    members: members.filter((m) => joined.has(m.id)),
+  }).filter((target) => target.name !== 'all')
+}
+
+/** 저장하기 전에 사라진 팀과 Bot은 선택에서 뺀다. */
+export function roomInput(
+  name: string,
+  selectedTeams: string[],
+  selectedBots: string[],
+  teams: Team[],
+  members: Member[],
+): RoomInput {
+  const teamIds = selectedTeams.filter((id) => teams.some((team) => team.id === id && team.memberIds.length))
+  const botIds = selectedBots.filter((id) => members.some((member) => member.id === id))
+  return { name: name.trim(), teamIds, botIds, ...channelRoster(teamIds, botIds, teams, members) }
+}
+
+export function originalRecipient(room: Room, root: ChannelMessage | undefined, members: Member[]): string | undefined {
+  if (root?.targets.length !== 1) return undefined
+  const recipient = defaultRecipient(
+    room.leadId,
+    root,
+    room.participants.map((p) => p.memberId),
+  )
+  return recipient === root.targets[0] ? members.find((m) => m.id === recipient)?.name : undefined
 }

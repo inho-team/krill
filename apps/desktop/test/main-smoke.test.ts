@@ -51,6 +51,24 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
   expect(sqlite).toEqual({ n: 2 })
 })
 
+test('새 프로필에서 폰 접속과 설정을 닫으면 키보드로 작업을 이어갈 수 있다', async () => {
+  const win = await app.firstWindow()
+  const phone = win.locator('.room-start').getByRole('button', { name: /^(폰 접속|Phone access)$/ })
+  const settings = win.locator('.rail').getByRole('button', { name: /^(설정|Settings)$/ })
+  for (const opener of [phone, settings]) {
+    await opener.click()
+    const dialog = win.getByRole('dialog')
+    await dialog.waitFor()
+    await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+    if (opener === phone) {
+      expect(await dialog.getByRole('button', { name: /^(폰 추가|Add phone)$/ }).isDisabled()).toBe(true)
+    }
+    await win.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await expect.poll(() => opener.evaluate((el) => el === document.activeElement)).toBe(true)
+  }
+})
+
 test('화면에 보이는 이름과 키체인을 정하는 이름이 모두 Pitter다', async () => {
   const names = await app.evaluate(({ app: a, Menu }) => [a.getName(), Menu.getApplicationMenu()!.items[0]!.label])
   expect(names).toEqual(['Pitter', 'Pitter'])

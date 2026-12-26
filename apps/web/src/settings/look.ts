@@ -1,4 +1,11 @@
-import { DEFAULT_SETTINGS, mergeSettings, SKIN_COLORS, type PitterSettings, type SettingsPatch } from '@pitter/protocol'
+import {
+  DEFAULT_SETTINGS,
+  mergeSettings,
+  storedSkin,
+  SKIN_COLORS,
+  type PitterSettings,
+  type SettingsPatch,
+} from '@pitter/protocol'
 
 /** index.html의 첫 스크립트도 이 이름으로 읽는다. */
 const KEY = 'pitter.look'
@@ -17,7 +24,7 @@ export function rememberLook({ skin, theme, accent }: PitterSettings): void {
 export function firstSettings(): PitterSettings {
   try {
     const { skin, theme, accent } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as SettingsPatch
-    return mergeSettings(DEFAULT_SETTINGS, { skin, theme, accent })
+    return mergeSettings(DEFAULT_SETTINGS, { skin: storedSkin(skin), theme, accent })
   } catch {
     return DEFAULT_SETTINGS
   }

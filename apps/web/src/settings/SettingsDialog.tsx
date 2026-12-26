@@ -24,6 +24,7 @@ import { PreferencePanel } from './PreferencePanel.js'
 import { ClosePrompts } from './ClosePrompts.js'
 import type { PitterStore } from '../api/store.js'
 import { QuickSettings } from './QuickSettings.js'
+import { useReturnFocus } from '../knowledge/use-focus.js'
 import { useEscape } from '../theme/useEscape.js'
 import { useEffect, useState, useRef } from 'react'
 import { useI18n } from '../i18n/index.js'
@@ -46,6 +47,8 @@ export function SettingsDialog(props: Props & { store?: PitterStore; pluginRevie
     () => props.pluginReview?.host ?? hosts.find((h) => h.state === 'connected')?.id,
   )
   const connected = hosts.some((h) => h.state === 'connected')
+  const root = useRef<HTMLDivElement>(null)
+  useReturnFocus(root)
   const content = useRef<HTMLDivElement>(null)
   const [destination, setDestination] = useState<{ name: string; agent?: string }>()
   useEffect(() => {
@@ -243,6 +246,7 @@ export function SettingsDialog(props: Props & { store?: PitterStore; pluginRevie
   }
   return (
     <div
+      ref={root}
       role="presentation"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       style={{

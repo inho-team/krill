@@ -93,7 +93,7 @@ test('theme-color meta follows the light theme', () => {
   meta.content = '#000000'
   document.head.append(meta)
   applyAppearance(document.documentElement, { ...DEFAULT_SETTINGS, theme: 'light' }, false)
-  expect(meta.content).toBe('#fffaf3')
+  expect(meta.content).toBe('#ffffff')
   applyAppearance(document.documentElement, { ...DEFAULT_SETTINGS, theme: 'dark' }, false)
   expect(meta.content).toBe('#111827')
   meta.remove()

@@ -7,7 +7,7 @@ import { Card, SectionTitle } from './parts'
 import { Text, useColors, useSkin } from './theme'
 import { SIZES, SKIN_PALETTES, type Palette } from './tokens'
 
-/** 설정의 스킨. 줄마다 그 스킨의 색을 작은 화면으로 보이고, 누르면 앱 전체가 바로 바뀐다. */
+/** 설정의 스킨. 줄마다 그 스킨의 색을 작은 화면으로 보이고, 누르면 탐색 영역이 바로 바뀐다. */
 export function SkinCard() {
   const colors = useColors()
   const picked = useSkin()

@@ -2,6 +2,8 @@ import { expect, test } from 'vitest'
 import {
   appendCalls,
   calledTargets,
+  channelRoster,
+  channelTeams,
   callTargets,
   DEFAULT_PERSONALITY,
   matchingTargets,
@@ -73,4 +75,26 @@ test('채널에서 팀을 부르면 참여 중인 팀원만 부른다', () => {
   const teams = [team('t', '백엔드', ['a', 'b', 'x'])]
   expect(mentions('@백엔드 확인', [members[0]!, members[2]!], true, teams)).toEqual(['a'])
   expect(() => mentions('@백엔드 확인', [members[2]!], true, teams)).toThrow()
+})
+test('채널은 팀 리더와 기본 작업 공간을 쓰며 두 번 선택한 봇을 중복 등록하지 않는다', () => {
+  const ref = { hostId: 'home', worktreeId: 'test' }
+  const t = { ...team('t', '개발', ['a', 'b'], 'b'), defaultSpace: ref }
+  const roster = channelRoster(['t'], ['b', 'c'], [t], members)
+  expect(roster).toEqual({
+    leadId: 'b',
+    participants: [
+      { memberId: 'a', ref },
+      { memberId: 'b', ref },
+      { memberId: 'c', ref: null },
+    ],
+  })
+  expect(channelTeams({ ...roster, name: 'test', teamIds: ['t'] }, [t, team('x', '운영', ['a'])])).toEqual([t])
+})
+test('봇은 답변 맨 앞의 태그 묶음만 호출하며 인용, 코드와 본문의 예시는 실행하지 않는다', () => {
+  const hand = (text: string) => mentions(text, members, false, people.teams, true)
+  expect(hand('@민수 @web 검토 부탁해요. 참고 @all')).toEqual(['a', 'c'])
+  expect(hand('> @all 검토\n```\n@all 작업\n```\n참고 @민수\n@백엔드 확인')).toEqual(['a', 'b'])
+  expect(hand('@all 확인')).toEqual(['a', 'b', 'c'])
+  expect(mentions('예: `@all`\n> @all 예시', members)).toEqual([])
+  expect(mentions('@민수, @백엔드 정리', members, true, people.teams)).toEqual(['a', 'b'])
 })

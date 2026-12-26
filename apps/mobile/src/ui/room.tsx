@@ -1,4 +1,4 @@
-import { callTargets, type ChannelRun } from '@pitter/protocol'
+import type { ChannelRun } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { memo, useRef, useState } from 'react'
 import { FlatList, Pressable, TextInput, View } from 'react-native'
@@ -9,7 +9,7 @@ import { t } from '../i18n'
 import { places } from '../state/delegate'
 import { useDraft } from '../state/device-drafts'
 import { gate } from '../state/press'
-import { newId, type RoomLine, type RunLine } from '../state/rooms'
+import { newId, originalRecipient, roomTargets, type RoomLine, type RunLine } from '../state/rooms'
 import type { SpaceRef } from '../state/views'
 import { useDmPlace } from './dm'
 import { Markdown } from './markdown'
@@ -237,8 +237,9 @@ export function RoomComposer({
   const insets = useSafeAreaInsets()
   const { rooms, lists, phase } = useConnection()
   const { data } = useRooms()
-  const joined = data.rooms.find((r) => r.id === roomId)?.participants.map((p) => p.memberId)
   const { at, all, place, pick } = useDmPlace(dm, thread)
+  const room = data.rooms.find((r) => r.id === roomId)
+  const root = thread ? data.messages.find((m) => m.roomId === roomId && m.id === thread) : undefined
   const [text, setText] = useDraft(`room/${roomId}/${thread ?? ''}`)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
@@ -255,18 +256,15 @@ export function RoomComposer({
     setText(next)
   }
   const { teams = [], members = [] } = lists.teams ?? {}
+  const receiver = room && originalRecipient(room, root, members)
   const suggest = useSuggest({
     text,
     onText: write,
-    // DM은 듣는 Bot이 하나라 부를 사람이 없다.
     people: dm
       ? []
       : [
+          ...(room ? roomTargets(room, teams, members) : []),
           { kind: 'team', id: 'all', name: t('suggest.everyone'), detail: t('suggest.everyoneHelp') },
-          ...callTargets({
-            teams: teams.filter((x) => x.memberIds.some((m) => joined?.includes(m))),
-            members: members.filter((m) => joined?.includes(m.id)),
-          }),
         ],
     disabled: !ready,
     load: { from: 'channel', read: () => rooms.skills() },
@@ -319,6 +317,11 @@ export function RoomComposer({
         {!ready && (
           <Text kind="support" color="muted">
             {t('room.offline')}
+          </Text>
+        )}
+        {ready && !text && (
+          <Text kind="caption" color="muted">
+            {receiver ? t('room.replyOriginal', { name: receiver }) : t(thread ? 'room.replyLead' : 'room.routingHelp')}
           </Text>
         )}
         {suggest.list}

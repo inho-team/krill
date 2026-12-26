@@ -1,8 +1,9 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { useColorScheme, useWindowDimensions, View } from 'react-native'
+import { Image, useColorScheme, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectionProvider, useConnection } from '../src/connection/provider'
+import { t } from '../src/i18n'
 import { columnsOf, TABS, type Tab } from '../src/state/layout'
 import { AppLockGate } from '../src/ui/app-lock'
 import { ColumnsProvider, SidePane, usePlace, WindowInsetsProvider, WorkPane } from '../src/ui/columns'
@@ -50,7 +51,18 @@ function Pages() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
-  if (session.kind === 'loading') return <View style={{ flex: 1, backgroundColor: colors.canvas }} />
+  if (session.kind === 'loading') {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' }}>
+        <Image
+          source={require('../assets/icon-foreground.png')}
+          style={{ width: 168, height: 168 }}
+          fadeDuration={0}
+          accessibilityLabel={`Pitter. ${t('common.loading')}`}
+        />
+      </View>
+    )
+  }
   const paired = session.kind === 'paired'
   const columns = paired ? columnsOf(width) : 'one'
   const wide = columns !== 'one'
@@ -100,13 +112,13 @@ function ListPane() {
 
 function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
   const colors = useColors()
+  const statusBarStyle = colors.brandOn === '#ffffff' ? 'light' : 'dark'
   return (
     <Stack
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.canvas },
-        // 시계와 배터리가 늘 어두운 띠(brand.bar) 위에 있다.
-        ...(wide ? { statusBarStyle: 'light' as const } : {}),
+        ...(wide ? { statusBarStyle } : {}),
       }}
       screenLayout={({ route, options, children }) => (
         <WorkPane id={route.key} modal={options.presentation === 'modal'}>
@@ -115,8 +127,7 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
       )}
     >
       <Stack.Protected guard={paired}>
-        {/* 탭 화면의 머리는 모든 스킨에서 어두워 시계와 배터리를 흰색으로 둔다. iOS는 화면별 설정만 따른다. */}
-        <Stack.Screen name="(tabs)" options={{ statusBarStyle: 'light' }} />
+        <Stack.Screen name="(tabs)" options={{ statusBarStyle }} />
         <Stack.Screen name="settings" />
         <Stack.Screen name="admin" />
         <Stack.Screen name="logs" />
@@ -159,6 +170,7 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
         <Stack.Screen name="branches/[host]/[id]" />
         <Stack.Screen name="ticket/[id]" />
         <Stack.Screen name="answer" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="new-room" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="jump" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new-worktree" options={{ presentation: 'modal' }} />

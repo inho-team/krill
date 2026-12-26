@@ -23,7 +23,7 @@
 
 ### Design direction
 
-- 로고의 남색 바탕에 코랄 단추와 크림색 글자(기본 스킨). 데스크톱 채널 화면과 같은 색을 쓴다
+- 로고의 주황색 탐색 바와 남색 글자(기본 스킨). 데스크톱 채널 화면과 같은 색을 쓴다
 
 - 밝기 차이로 나눈 층
 
@@ -73,12 +73,12 @@
 - **color.dark.bg.control**: `#29354b` — 어두운 테마. 단추, 고른 줄, 누른 상태
 - **color.dark.bg.deep**: `#0d1320` — 어두운 테마. 넓은 화면의 대화와 메뉴. 폰은 bg.canvas를 쓴다
 - **color.dark.bg.raised**: `#172033` — 어두운 테마. 머리, 하단 탭, 입력 줄
-- **color.dark.brand.bar**: `#1f2b45` — 어두운 테마. 탭 화면의 머리
-- **color.dark.brand.ink**: `#fdf0e0` — 어두운 테마. 첫 화면 목록의 글자
-- **color.dark.brand.muted**: `#b9bfcc` — 어두운 테마. 첫 화면 목록의 묶음 이름과 보조 글자
-- **color.dark.brand.on**: `#fff4e6` — 어두운 테마. 머리와 고른 줄 위의 글자
-- **color.dark.brand.selected**: `#3a4a6b` — 어두운 테마. 첫 화면 목록에서 누르거나 고른 줄
-- **color.dark.brand.side**: `#151e30` — 어두운 테마. 첫 화면 목록의 바탕
+- **color.dark.brand.bar**: `#f07454` — 어두운 테마. 탭 화면의 머리
+- **color.dark.brand.ink**: `#20191a` — 어두운 테마. 첫 화면 목록의 글자
+- **color.dark.brand.muted**: `#512718` — 어두운 테마. 첫 화면 목록의 묶음 이름과 보조 글자
+- **color.dark.brand.on**: `#111827` — 어두운 테마. 머리와 고른 줄 위의 글자
+- **color.dark.brand.selected**: `#ffceb9` — 어두운 테마. 첫 화면 목록에서 누르거나 고른 줄
+- **color.dark.brand.side**: `#ff9979` — 어두운 테마. 첫 화면 목록의 바탕
 - **color.dark.code.call**: `#8fb4ff` — 어두운 테마. 함수
 - **color.dark.code.comment**: `#8d939d` — 어두운 테마. 주석
 - **color.dark.code.keyword**: `#c9a2f2` — 어두운 테마. 예약어
@@ -101,17 +101,17 @@
 - **color.light.accent.fill**: `#f07454` — 밝은 테마. 화면에서 가장 중요한 단추 하나의 바탕
 - **color.light.accent.on**: `#111827` — 밝은 테마. 강조 단추 위의 글자
 - **color.light.accent.text**: `#9c4a16` — 밝은 테마. 고른 탭, 링크, 커서, 포커스 테두리
-- **color.light.bg.canvas**: `#fffaf3` — 밝은 테마. 화면 바탕
+- **color.light.bg.canvas**: `#ffffff` — 밝은 테마. 화면 바탕
 - **color.light.bg.card**: `#ffffff` — 밝은 테마. 카드와 시트
-- **color.light.bg.control**: `#f5ecdf` — 밝은 테마. 단추, 고른 줄, 누른 상태
+- **color.light.bg.control**: `#eef0f3` — 밝은 테마. 단추, 고른 줄, 누른 상태
 - **color.light.bg.deep**: `#ffffff` — 밝은 테마. 넓은 화면의 대화와 메뉴. 폰은 bg.canvas를 쓴다
 - **color.light.bg.raised**: `#ffffff` — 밝은 테마. 머리, 하단 탭, 입력 줄
-- **color.light.brand.bar**: `#111827` — 밝은 테마. 탭 화면의 머리
-- **color.light.brand.ink**: `#1c2436` — 밝은 테마. 첫 화면 목록의 글자
-- **color.light.brand.muted**: `#5f5f68` — 밝은 테마. 첫 화면 목록의 묶음 이름과 보조 글자
-- **color.light.brand.on**: `#fff4e6` — 밝은 테마. 머리와 고른 줄 위의 글자
-- **color.light.brand.selected**: `#1f2b45` — 밝은 테마. 첫 화면 목록에서 누르거나 고른 줄
-- **color.light.brand.side**: `#fff1e0` — 밝은 테마. 첫 화면 목록의 바탕
+- **color.light.brand.bar**: `#f07454` — 밝은 테마. 탭 화면의 머리
+- **color.light.brand.ink**: `#20191a` — 밝은 테마. 첫 화면 목록의 글자
+- **color.light.brand.muted**: `#512718` — 밝은 테마. 첫 화면 목록의 묶음 이름과 보조 글자
+- **color.light.brand.on**: `#111827` — 밝은 테마. 머리와 고른 줄 위의 글자
+- **color.light.brand.selected**: `#ffceb9` — 밝은 테마. 첫 화면 목록에서 누르거나 고른 줄
+- **color.light.brand.side**: `#ff9979` — 밝은 테마. 첫 화면 목록의 바탕
 - **color.light.code.call**: `#2d5bc9` — 밝은 테마. 함수
 - **color.light.code.comment**: `#5c626b` — 밝은 테마. 주석
 - **color.light.code.keyword**: `#7442b8` — 밝은 테마. 예약어
@@ -121,8 +121,8 @@
 - **color.light.danger.on**: `#ffffff` — 밝은 테마. 위험 단추 위의 글자
 - **color.light.diff.add.bg**: `#e3f5ea` — 밝은 테마. 더한 줄
 - **color.light.diff.del.bg**: `#fdeae8` — 밝은 테마. 지운 줄
-- **color.light.line.control**: `#8a8175` — 밝은 테마. 입력칸과 외곽선 단추의 테두리
-- **color.light.line.subtle**: `#ece2d4` — 밝은 테마. 장식용 구분선
+- **color.light.line.control**: `#808691` — 밝은 테마. 입력칸과 외곽선 단추의 테두리
+- **color.light.line.subtle**: `#e2e5e9` — 밝은 테마. 장식용 구분선
 - **color.light.status.done**: `#1e7446` — 밝은 테마. 끝남, 연결됨, 성공
 - **color.light.status.idle**: `#5c6372` — 밝은 테마. 대기, 확인 중
 - **color.light.status.need**: `#b3261e` — 밝은 테마. 답 필요, 오류
@@ -164,59 +164,34 @@
 
 ### Skins
 
-스킨은 다섯 개이고 색만 바꾼다. 위의 `color.*` 값은 기본 스킨 pitter의 것이다. 어두운 테마와 밝은 테마는 스킨과 따로 고른다. 아래 표에 없는 색(답 필요·진행 중·끝남·위험, 코드, 비교)은 모든 스킨에서 같고, status.idle은 그 스킨의 text.muted와 같다. 값은 `packages/protocol/src/skins.ts`에 한 번만 적는다.
+스킨은 상단 바와 왼쪽 탐색 영역에만 적용한다. 본문·설정·대화는 흰색 또는 다크 테마를 따른다. 탐색 영역의 상태 기호는 대비가 부족하면 해당 스킨의 글자색으로 표시한다.
 
-| Skin | 이름 | 바탕이 된 것 |
-|---|---|---|
-| pitter | Pitter | 로고의 남색 `#111827`, 코랄 `#f07454`, 크림 `#fff4e6`. 기본값 |
-| graphite | 그래파이트 | 스킨이 생기기 전 데스크톱의 중립 회색과 금색 |
-| plum | 자두 | 스킨이 생기기 전 폰 앱의 보라색 |
-| sea | 바다 | 파랑과 청록 |
-| forest | 숲 | 초록. 강조는 끝남의 초록과 구분되게 연둣빛으로 둔다 |
+| ID | 이름 | English |
+| --- | --- | --- |
+| pitter | 주황 | Orange |
+| navy | 남색 | Navy |
+| purple | 보라색 | Purple |
+| white | 흰색 | White |
+| black | 검정색 | Black |
+| blue | 파랑색 | Blue |
 
-| Token | pitter | graphite | plum | sea | forest |
-|---|---|---|---|---|---|
-| color.dark.bg.deep | `#0d1320` | `#151515` | `#08090a` | `#061016` | `#0a100b` |
-| color.dark.bg.canvas | `#111827` | `#272727` | `#08090a` | `#0a171f` | `#101811` |
-| color.dark.bg.raised | `#172033` | `#2d2d2d` | `#101214` | `#0f1f29` | `#162018` |
-| color.dark.bg.card | `#1c2639` | `#313131` | `#16181b` | `#142732` | `#1b271d` |
-| color.dark.bg.control | `#29354b` | `#404040` | `#212429` | `#1f3644` | `#29382b` |
-| color.dark.line.subtle | `#2a3549` | `#3a3a3a` | `#24272b` | `#203440` | `#29362b` |
-| color.dark.line.control | `#77839a` | `#8c8c8c` | `#6b7078` | `#6d8794` | `#7a8b7c` |
-| color.dark.text.strong | `#fff8ef` | `#eeeeee` | `#f7f8f8` | `#f0f8fb` | `#f3f8f0` |
-| color.dark.text.body | `#d8dbe2` | `#d4d4d4` | `#d0d6e0` | `#cbdbe2` | `#d0dace` |
-| color.dark.text.muted | `#a3abba` | `#b4b4b4` | `#9197a1` | `#9bb0ba` | `#a2b0a2` |
-| color.dark.accent.fill | `#f07454` | `#e8b86b` | `#72407f` | `#1c7488` | `#4f6b26` |
-| color.dark.accent.on | `#111827` | `#1a1408` | `#ffffff` | `#ffffff` | `#ffffff` |
-| color.dark.accent.text | `#ffcfae` | `#e8b86b` | `#d9a9e4` | `#7fd3e0` | `#c3d67a` |
-| color.dark.brand.bar | `#1f2b45` | `#3d3d3d` | `#47204f` | `#0f4556` | `#24472c` |
-| color.dark.brand.side | `#151e30` | `#2d2d2d` | `#342438` | `#0f2a36` | `#1a2e1e` |
-| color.dark.brand.selected | `#3a4a6b` | `#5a5a5a` | `#72407f` | `#1f6b7f` | `#3d6b3f` |
-| color.dark.brand.on | `#fff4e6` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
-| color.dark.brand.ink | `#fdf0e0` | `#eeeeee` | `#f7eefa` | `#e8f5f9` | `#eef7ea` |
-| color.dark.brand.muted | `#b9bfcc` | `#b4b4b4` | `#d4bed9` | `#a9c6d0` | `#b3c7b1` |
+| Token | pitter | navy | purple | white | black | blue |
+| --- | --- | --- | --- | --- | --- | --- |
+| color.dark.brand.bar | `#f07454` | `#111827` | `#39164b` | `#ffffff` | `#000000` | `#1047ac` |
+| color.dark.brand.side | `#ff9979` | `#1b2840` | `#4a205e` | `#ffffff` | `#101010` | `#1756ba` |
+| color.dark.brand.selected | `#ffceb9` | `#394f73` | `#744192` | `#e1e5ec` | `#3a3a3a` | `#326dd0` |
+| color.dark.brand.on | `#111827` | `#ffffff` | `#ffffff` | `#111827` | `#ffffff` | `#ffffff` |
+| color.dark.brand.ink | `#20191a` | `#f5f8ff` | `#fcf5ff` | `#171b24` | `#f5f5f5` | `#ffffff` |
+| color.dark.brand.muted | `#512718` | `#c0cbdf` | `#e4c8ee` | `#515968` | `#c2c2c2` | `#e0edff` |
 
-| Token | pitter | graphite | plum | sea | forest |
-|---|---|---|---|---|---|
-| color.light.bg.deep | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
-| color.light.bg.canvas | `#fffaf3` | `#fafaf8` | `#f7f8f8` | `#f4f9fb` | `#f6f9f4` |
-| color.light.bg.raised | `#ffffff` | `#f3f3f0` | `#ffffff` | `#ffffff` | `#ffffff` |
-| color.light.bg.card | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
-| color.light.bg.control | `#f5ecdf` | `#e4e8f3` | `#eceef1` | `#e3edf1` | `#e6ede1` |
-| color.light.line.subtle | `#ece2d4` | `#e2e2de` | `#e0e3e7` | `#d8e4e9` | `#dbe4d6` |
-| color.light.line.control | `#8a8175` | `#85857e` | `#7d838c` | `#748991` | `#7a8877` |
-| color.light.text.strong | `#111827` | `#17181b` | `#08090a` | `#0a171f` | `#101811` |
-| color.light.text.body | `#333b4a` | `#2a2c31` | `#33373e` | `#2b3c45` | `#303b31` |
-| color.light.text.muted | `#5c6372` | `#5f646d` | `#5c626b` | `#51646e` | `#556257` |
-| color.light.accent.fill | `#f07454` | `#e8b86b` | `#702979` | `#0b6577` | `#4d6619` |
-| color.light.accent.on | `#111827` | `#1a1408` | `#ffffff` | `#ffffff` | `#ffffff` |
-| color.light.accent.text | `#9c4a16` | `#7d5700` | `#702979` | `#0b6577` | `#55660f` |
-| color.light.brand.bar | `#111827` | `#3f4249` | `#682971` | `#0d4f60` | `#25502f` |
-| color.light.brand.side | `#fff1e0` | `#ecece8` | `#f0e6f1` | `#e2f0f4` | `#e6f0e2` |
-| color.light.brand.selected | `#1f2b45` | `#4b4f57` | `#702979` | `#0b6577` | `#2f6a3b` |
-| color.light.brand.on | `#fff4e6` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
-| color.light.brand.ink | `#1c2436` | `#24262b` | `#332238` | `#12303b` | `#1c3321` |
-| color.light.brand.muted | `#5f5f68` | `#5c6068` | `#684f6d` | `#466069` | `#4c6150` |
+| Token | pitter | navy | purple | white | black | blue |
+| --- | --- | --- | --- | --- | --- | --- |
+| color.light.brand.bar | `#f07454` | `#111827` | `#39164b` | `#ffffff` | `#000000` | `#1047ac` |
+| color.light.brand.side | `#ff9979` | `#1b2840` | `#4a205e` | `#ffffff` | `#101010` | `#1756ba` |
+| color.light.brand.selected | `#ffceb9` | `#394f73` | `#744192` | `#e1e5ec` | `#3a3a3a` | `#326dd0` |
+| color.light.brand.on | `#111827` | `#ffffff` | `#ffffff` | `#111827` | `#ffffff` | `#ffffff` |
+| color.light.brand.ink | `#20191a` | `#f5f8ff` | `#fcf5ff` | `#171b24` | `#f5f5f5` | `#ffffff` |
+| color.light.brand.muted | `#512718` | `#c0cbdf` | `#e4c8ee` | `#515968` | `#c2c2c2` | `#e0edff` |
 
 ### Contrast pairs
 
@@ -261,10 +236,6 @@
 - color.dark.brand.on on color.dark.brand.selected: minimum 4.5:1
 - color.dark.brand.ink on color.dark.brand.side: minimum 4.5:1
 - color.dark.brand.muted on color.dark.brand.side: minimum 4.5:1
-- color.dark.status.need on color.dark.brand.side: minimum 4.5:1
-- color.dark.status.work on color.dark.brand.side: minimum 4.5:1
-- color.dark.status.done on color.dark.brand.side: minimum 4.5:1
-- color.dark.status.idle on color.dark.brand.side: minimum 4.5:1
 - color.dark.code.keyword on color.dark.bg.canvas: minimum 4.5:1
 - color.dark.code.keyword on color.dark.diff.add.bg: minimum 4.5:1
 - color.dark.code.keyword on color.dark.diff.del.bg: minimum 4.5:1
@@ -328,10 +299,6 @@
 - color.light.brand.on on color.light.brand.selected: minimum 4.5:1
 - color.light.brand.ink on color.light.brand.side: minimum 4.5:1
 - color.light.brand.muted on color.light.brand.side: minimum 4.5:1
-- color.light.status.need on color.light.brand.side: minimum 4.5:1
-- color.light.status.work on color.light.brand.side: minimum 4.5:1
-- color.light.status.done on color.light.brand.side: minimum 4.5:1
-- color.light.status.idle on color.light.brand.side: minimum 4.5:1
 - color.light.code.keyword on color.light.bg.canvas: minimum 4.5:1
 - color.light.code.keyword on color.light.diff.add.bg: minimum 4.5:1
 - color.light.code.keyword on color.light.diff.del.bg: minimum 4.5:1

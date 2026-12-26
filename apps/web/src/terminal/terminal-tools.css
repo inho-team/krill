@@ -1,3 +1,36 @@
+[data-phone-fit] {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--amberrow);
+  color: var(--text3);
+  font-size: 12px;
+}
+[data-phone-fit] span {
+  overflow-wrap: anywhere;
+}
+/* 포인터가 들어오기 전부터 음성 입력과 빠른 명령 자리를 비워 둔다. */
+.quick-trigger ~ [data-phone-fit] {
+  padding-right: 96px;
+}
+@container terminal-pane (max-width: 320px) {
+  .quick-trigger ~ [data-phone-fit] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0 12px 4px;
+  }
+  .quick-trigger ~ [data-phone-fit] span {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    margin-right: 84px;
+  }
+}
 .exit-card {
   position: absolute;
   z-index: 3;

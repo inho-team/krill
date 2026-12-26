@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef } from 'react'
+import { trapTab, useReturnFocus } from '../knowledge/use-focus.js'
+import { useEscape } from '../theme/useEscape.js'
 import { AdminGate } from '../admin/AdminGate.js'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
@@ -11,8 +14,17 @@ type Props = RemotePanelProps & { client: Pick<PitterClient, 'unlock'>; onClose(
 export function RemoteDialog({ onClose, ...panel }: Props) {
   const { t } = useI18n()
   const touch = useCoarsePointer()
+  const root = useRef<HTMLDivElement>(null)
+  const close = useRef<HTMLButtonElement>(null)
+  useEscape(onClose)
+  useReturnFocus(root)
+  useLayoutEffect(() => {
+    close.current?.focus()
+  }, [])
   return (
     <div
+      ref={root}
+      onKeyDown={trapTab}
       role="presentation"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       style={{
@@ -46,6 +58,7 @@ export function RemoteDialog({ onClose, ...panel }: Props) {
         >
           <span style={{ fontSize: 16, fontWeight: 600 }}>{t('remote.title')}</span>
           <button
+            ref={close}
             aria-label={t('add.close')}
             onClick={onClose}
             style={{
