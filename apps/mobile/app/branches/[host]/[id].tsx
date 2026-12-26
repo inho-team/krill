@@ -46,7 +46,7 @@ export default function Branches() {
     setName('')
     setNote(t('branches.switched', { name: to.name }))
     setTurn((n) => n + 1)
-    // 목록과 머리의 브랜치 이름도 새로 읽는다.
+    // The branch names in the list and the header are read again too.
     reload(host)
   }
 
@@ -127,7 +127,7 @@ export default function Branches() {
                 onChangeText={setName}
                 autoCapitalize="none"
                 returnKeyType="done"
-                // 단추가 자판에 가려도 자판의 완료로 넘어간다.
+                // Even if the keyboard covers the button, the keyboard's done key moves on.
                 onSubmitEditing={() => !off && asked !== '' && setAsking({ name: asked, kind: 'new' })}
               />
               <Button

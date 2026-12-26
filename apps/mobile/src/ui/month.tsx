@@ -5,15 +5,15 @@ import { IconButton } from './parts'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
-/** 날짜 글은 UTC로 읽고 적어야 하루가 밀리지 않는다. */
+/** Date text must be read and written in UTC, or it shifts by a day. */
 export const dateText = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Date(day).toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-US', { ...options, timeZone: 'UTC' })
 export const fullDate = (day: string) => dateText(day, { month: 'long', day: 'numeric', weekday: 'short' })
 
-/** 서버가 받는 가장 이른 달. */
+/** The earliest month the server accepts. */
 const FIRST = '1000-01-01'
 
-/** 한 달 달력. dots를 주면 날마다 점을 찍는다. */
+/** A one-month calendar. With dots, marks a dot on each day. */
 export function Month({
   day,
   today,

@@ -9,7 +9,7 @@ import { SIZES } from './tokens'
 
 type Place = ReturnType<typeof places>[number]
 
-/** 일할 워크트리를 고르는 줄. 누르면 아래로 목록을 편다. none이 있으면 워크트리 없이도 고를 수 있다. */
+/** A row for choosing the worktree to work in. Tapping it opens the list below. With none, it is possible to go without a worktree. */
 export function PlacePicker({
   label,
   all,
@@ -21,7 +21,7 @@ export function PlacePicker({
   label: string
   all: Place[]
   place: Place | undefined
-  /** 고르지 않은 것의 이름. */
+  /** The name for no choice. */
   none?: string
   disabled?: boolean
   onPick(ref: SpaceRef | undefined): void
@@ -77,7 +77,7 @@ export function PlacePicker({
         accessibilityLabel={`${label}, ${now}`}
         disabled={disabled}
         onPress={() => {
-          // 자판이 떠 있으면 작은 폰에서 목록이 화면을 넘친다.
+          // On a small phone, the list overflows the screen when the keyboard is up.
           Keyboard.dismiss()
           setPicking(!picking)
         }}

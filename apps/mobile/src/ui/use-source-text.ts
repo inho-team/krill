@@ -15,7 +15,7 @@ import { useKnowledgeApi } from './use-knowledge'
 type Loaded = { pieces: KnowledgePiece[]; end: number; total: number }
 const EMPTY: KnowledgePiece[] = []
 
-/** 찾는 자리의 앞뒤를 읽고, 누르면 더 읽는다. */
+/** Reads around the target spot, and reads more on tap. */
 export function useSourceText({ id, topicId }: KnowledgeSource, spot: KnowledgeRange | undefined) {
   const api = useKnowledgeApi()
   const connected = useConnection().phase.kind === 'connected'
@@ -44,7 +44,7 @@ export function useSourceText({ id, topicId }: KnowledgeSource, spot: KnowledgeR
     const piece = trimKnowledgePiece(read, spot ?? { start, end: start }, { head: true, tail: true })
     set({ pieces: [piece], end: piece.start + piece.text.length, total: read.total })
   }
-  // 화면을 연 때와 다시 연결된 때에, 아직 읽지 못했으면 읽는다.
+  // On opening the screen and on reconnecting, read if it has not been read yet.
   const start = useRef(() => {})
   useEffect(() => {
     start.current = () => {
@@ -60,7 +60,7 @@ export function useSourceText({ id, topicId }: KnowledgeSource, spot: KnowledgeR
     if (!api || !state) return
     const read = await api.text(topicId, id, Math.max(0, top - KNOWLEDGE_WINDOW), top)
     const piece = trimKnowledgePiece(read, { start: top, end: top }, { head: true, tail: false })
-    // 문단이 창보다 길면 앞을 다듬을 곳이 끝에 있을 수 있다. 그때는 읽은 것을 모두 보인다.
+    // If a paragraph is longer than the window, the place to trim the beginning may be at its end. In that case, show everything that was read.
     set({ ...state, pieces: [piece.text ? piece : { start: read.start, text: read.text }, ...state.pieces] })
   }
   const after = async () => {

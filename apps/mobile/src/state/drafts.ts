@@ -1,10 +1,10 @@
 export type DraftStore = { read(): string | undefined; write(text: string): void; remove(): void }
 
 const SAVE_MS = 400
-/** 오래된 것부터 버린다. */
+/** The oldest are dropped first. */
 const KEEP = 50
 
-/** 쓰던 글. 화면을 나가거나 앱이 꺼져도 남는다. 보내면 지운다. */
+/** Unsent text. It stays after leaving the screen or quitting the app. Deleted when sent. */
 export class Drafts {
   private readonly all: Map<string, string>
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -25,13 +25,13 @@ export class Drafts {
     this.timer = setTimeout(() => this.save(), SAVE_MS)
   }
 
-  /** 기다리지 않고 저장한다. 앱이 뒤로 갈 때 부른다. */
+  /** Saves without waiting. Called when the app goes to the background. */
   save(): void {
     clearTimeout(this.timer)
     try {
       this.store.write(JSON.stringify([...this.all]))
     } catch {
-      // 저장하지 못해도 화면의 글은 남아 있다.
+      // Even if it cannot be saved, the text on screen remains.
     }
   }
 

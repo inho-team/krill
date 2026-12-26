@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
-// 앱 안의 WebView에서 도는 컴퓨터 화면. scripts/build-screen.mts가 한 파일로 묶어 page.generated.ts에 넣는다.
-// 연결은 앱이 쥐고 프레임만 넘겨준다. 여기서는 H.264를 풀어 그리고 손짓을 입력으로 바꾼다.
+// The computer screen that runs in the in-app WebView. scripts/build-screen.mts bundles it into one file in page.generated.ts.
+// The app holds the connection and only passes frames. Here H.264 is decoded and drawn, and gestures become input.
 import type { ScreenInput } from '@pitter/protocol'
 import type { ScreenHandlers } from '../../../web/src/api/client'
 import { browserDeps, canDecodeH264 } from '../../../web/src/device/device-stream'
@@ -15,7 +15,7 @@ declare global {
   }
 }
 
-/** 끌기를 끝낼 때 마지막 이동을 그 컴퓨터가 처리할 시간. */
+/** Time for that computer to process the last move when a drag ends. */
 const LIFT_MS = 40
 
 const post = (m: FromPage) => window.ReactNativeWebView?.postMessage(JSON.stringify(m))
@@ -28,7 +28,7 @@ let handlers: ScreenHandlers | undefined
 let size = { width: 16, height: 9 }
 let allowed = false
 
-/** 화면을 자리에 비율대로 맞춘다. 확대는 그 위에 얹는다. */
+/** Fits the screen into its area, keeping the ratio. Zoom goes on top of that. */
 function layout() {
   const box = { width: stage.clientWidth, height: stage.clientHeight }
   const scale = Math.min(box.width / size.width, box.height / size.height) || 1
@@ -72,9 +72,9 @@ function open() {
   })
 }
 
-// ── 손짓 ──
+// ── Gestures ──
 const gestures = new Gestures({ width: stage.clientWidth, height: stage.clientHeight })
-/** 화면 밖(여백)에서 시작한 누르기다. 가장자리를 잘못 누르지 않게 뗄 때까지 보내지 않는다. */
+/** A press that started outside the screen (the margin). Nothing is sent until it is lifted, so the edge is not pressed by mistake. */
 let outside = false
 let held = 0
 let dragged = false
@@ -105,7 +105,7 @@ function apply(act: Act) {
   const ry = (act.y - box.top) / box.height
   const was = held
   held = act.buttons
-  // 누르고 있지 않을 때 화면 밖에서 시작한 것은 보내지 않는다. 끌다가 밖으로 나가면 가장자리에 붙인다.
+  // With nothing pressed, do not send what starts outside the screen. A drag that leaves the screen sticks to the edge.
   if (!was) outside = rx < 0 || rx > 1 || ry < 0 || ry > 1
   if (outside) return
   const clamp = (n: number) => Math.max(0, Math.min(1, n))
@@ -113,7 +113,7 @@ function apply(act: Act) {
   finishLift()
   const lifted = dragged && !act.buttons
   dragged = !!was && !!act.buttons
-  // 끌다가 뗄 때만 잠깐 늦춘다. 누르기는 바로 뗀다.
+  // Delay briefly only when releasing a drag. A tap is released right away.
   if (lifted) lift = { input, timer: setTimeout(finishLift, LIFT_MS) }
   else send(input)
 }

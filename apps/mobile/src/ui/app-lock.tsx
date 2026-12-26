@@ -20,33 +20,33 @@ import { SIZES } from './tokens'
 
 export const appLock = new AppLock(appLockOn())
 
-/** Android의 앱 전환 화면을 가린다(modules/recents-cover). iOS는 아래 덮개로 충분해 없다. */
+/** Hides the Android app switcher preview (modules/recents-cover). Absent on iOS, where the cover below is enough. */
 const recents = requireOptionalNativeModule<{ setCovered(on: boolean): Promise<void> }>('RecentsCover')
 void recents?.setCovered(appLock.enabled())
 
 const Covered = createContext(false)
 
 /**
- * 앱 잠금의 덮개에 함께 가려지는 창. `Modal`은 앱 화면보다 위에 따로 떠서 덮개로 가려지지 않으므로,
- * 앱에서는 `Modal`을 바로 쓰지 않고 이것을 쓴다. 풀었을 때 다시 보일지는 연 화면이 정한다.
+ * A dialog that is hidden along with everything else by the app lock cover. A `Modal` floats separately above the app's screens and the cover does not hide it,
+ * so the app uses this instead of `Modal` directly. Whether it shows again after unlocking is up to the screen that opened it.
  */
 export function CoveredModal({ visible = true, animationType, ...rest }: ModalProps) {
   const covered = useContext(Covered)
   return <Modal {...rest} visible={visible && !covered} animationType={covered ? 'none' : animationType} />
 }
 
-/** 폰의 얼굴·지문·암호로 본인을 확인한다. 그만두거나 틀리면 false다. */
+/** Verifies the person with the phone's face, fingerprint or passcode. false if cancelled or wrong. */
 async function confirm(prompt: TextKey): Promise<boolean> {
   const r = await LocalAuthentication.authenticateAsync({ promptMessage: t(prompt), cancelLabel: t('lock.cancel') })
   return r.success
 }
-/** 화면 잠금이 없는 폰은 누구나 통과하므로 앱 잠금을 켤 수 없다. */
+/** A phone without a screen lock lets anyone through, so the app lock cannot be turned on. */
 const hasScreenLock = async () =>
   (await LocalAuthentication.getEnrolledLevelAsync()) !== LocalAuthentication.SecurityLevel.NONE
 
 const useLocked = () => useSyncExternalStore(appLock.subscribe, appLock.locked)
 
-/** 앱이 앞에 있는지. 뒤로 가고 돌아오는 것을 앱 잠금에 알린다. */
+/** Whether the app is in front. Tells the app lock about going to the background and coming back. */
 function useFront(): boolean {
   const [front, setFront] = useState(AppState.currentState === 'active')
   useEffect(() => {
@@ -60,7 +60,7 @@ function useFront(): boolean {
   return front
 }
 
-/** 잠긴 동안 앱 전체를 덮는다. 아래 화면은 그대로 두어 풀면 보던 곳으로 돌아간다. */
+/** Covers the whole app while locked. The screens below stay as they are, so unlocking returns to where the user was. */
 export function AppLockGate({ children }: { children: ReactNode }) {
   const colors = useColors()
   const locked = useLocked()
@@ -74,11 +74,11 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       setBusy(false)
     }
   }, [])
-  // 잠기면 한 번 묻는다. 그만두면 단추로 다시 묻는다.
+  // Ask once when it locks. If cancelled, the button asks again.
   useEffect(() => {
     if (locked && AppState.currentState === 'active') void confirm('lock.prompt').then((ok) => ok && appLock.open())
   }, [locked])
-  // 앱 전환 화면에 내용이 찍히지 않게, 켜 둔 동안에는 앞에 없을 때도 덮는다.
+  // While the lock is on, also cover whenever the app is not in front, so the app switcher does not capture the content.
   const cover = locked || (appLock.enabled() && !front)
   return (
     <View style={{ flex: 1 }}>
@@ -119,7 +119,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   )
 }
 
-/** 설정의 앱 잠금. 켜고 끌 때 모두 본인을 확인한다. */
+/** App lock in settings. Both turning it on and off verify the person. */
 export function AppLockCard() {
   const [on, setOn] = useState(appLock.enabled)
   const [busy, setBusy] = useState(false)
@@ -156,7 +156,7 @@ export function AppLockCard() {
   )
 }
 
-/** 앱 잠금을 켠 폰에서는 들어올 때마다 본인을 확인한 뒤에 안을 보인다. */
+/** On a phone with app lock on, verifies the person on every entry before showing what is inside. */
 export function LockedDoor({ title, children }: { title: string; children: ReactNode }) {
   const [passed, setPassed] = useState(() => !appLock.enabled())
   const [busy, setBusy] = useState(false)
@@ -168,7 +168,7 @@ export function LockedDoor({ title, children }: { title: string; children: React
       setBusy(false)
     }
   }, [])
-  // 들어올 때 한 번 묻는다. 그만두면 단추로 다시 묻는다.
+  // Ask once on entry. If cancelled, the button asks again.
   useEffect(() => {
     if (appLock.enabled()) void confirm('lock.promptAdmin').then((ok) => ok && setPassed(true))
   }, [])

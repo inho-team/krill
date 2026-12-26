@@ -58,28 +58,28 @@ import type { PairTarget } from './pair-link'
 export type Credentials = { origin: string; token: string; deviceName: string }
 
 /**
- * 요청이 실패한 이유. revoked일 때만 저장한 토큰을 지운다.
- * outdated_*는 앱과 서버의 API 버전이 맞지 않는 것이다.
+ * Why a request failed. The saved token is deleted only for revoked.
+ * outdated_* means the API versions of the app and server do not match.
  */
 export type Failure = 'unreachable' | 'revoked' | 'cloudflare' | 'outdated_server' | 'outdated_app' | 'refused'
 
 export class RequestFailed extends Error {
   constructor(
     readonly reason: Failure,
-    /** 서버가 준 설명. 토큰과 코드는 들어 있지 않다. */
+    /** The server's description. It contains no token or code. */
     readonly detail?: string,
-    /** 서버가 준 오류 이름. outcome_unknown이면 처리됐는지 모른다. */
+    /** The error name from the server. With outcome_unknown, it is not known whether the request was handled. */
     readonly code?: string,
-    /** 서버가 답한 HTTP 상태. 닿지 않았으면 없다. */
+    /** The HTTP status the server replied with. Absent if it was not reached. */
     readonly status?: number,
-    /** 저장한 서버의 파일 일이 안 된 까닭. */
+    /** Why a file operation on a saved server failed. */
     readonly failure?: FileFailure,
   ) {
     super(detail ?? reason)
   }
 }
 
-/** 답에 적힌 파일 일의 까닭. 모르는 까닭은 failed로 본다. */
+/** The file operation reason written in the reply. An unknown reason is treated as failed. */
 export function failureIn(body: unknown): FileFailure | undefined {
   const e = body as { code?: unknown; failure?: unknown } | null | undefined
   return e?.code === 'file_failed' ? (FileFailure.safeParse(e.failure).data ?? 'failed') : undefined
@@ -97,22 +97,22 @@ export async function call(
     method?: string
     token?: string
     body?: unknown
-    /** JSON 대신 그대로 보낼 글. */
+    /** Text to send as is instead of JSON. */
     text?: string
     signal?: AbortSignal | undefined
     timeoutMs?: number
-    /** 관리 잠금을 푼 표처럼 요청마다 다른 머리말. */
+    /** Headers that vary per request, such as the token from opening the admin lock. */
     headers?: Record<string, string>
   } = {},
 ): Promise<unknown> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), init.timeoutMs ?? TIMEOUT_MS)
-  // 화면이 그만두면 요청도 끊는다.
+  // If the screen gives up, cut the request too.
   init.signal?.addEventListener('abort', () => abort.abort())
   try {
     const r = await doFetch(`${origin}${path}`, {
       method: init.method ?? 'GET',
-      // 앱은 쿠키를 보내지도 저장하지도 않는다.
+      // The app neither sends nor stores cookies.
       credentials: 'omit',
       signal: abort.signal,
       headers: {
@@ -123,12 +123,12 @@ export async function call(
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
       ...(init.text === undefined ? {} : { body: init.text }),
     })
-    // Access 로그인 화면으로 넘어갔다. 앱은 아직 이 로그인을 하지 않는다.
+    // It went to the Access sign-in screen. The app does not support this sign-in yet.
     if (/^https:\/\/[^/]+\.cloudflareaccess\.com\//.test(r.url)) throw new RequestFailed('cloudflare')
     const body: unknown = await r.json().catch(() => undefined)
     if (r.ok && body !== undefined) return body
     const error = body as Partial<ApiError> | undefined
-    // 다른 서버나 중간 장비가 준 401에는 토큰을 지우지 않는다.
+    // Do not delete the token for a 401 from another server or something in between.
     if (r.status === 401 && error?.code === 'unauthorized') throw new RequestFailed('revoked')
     if (r.status === 403 && error?.code === 'forbidden') throw new RequestFailed('cloudflare', error.message)
     if (typeof error?.code === 'string')
@@ -147,19 +147,19 @@ function checkVersion(who: WhoAmI): void {
   if (who.appApi! > API_VERSION) throw new RequestFailed('outdated_app')
 }
 
-/** 일회용 코드로 이 폰을 등록한다. */
+/** Registers this phone with a one-time code. */
 export async function claim(doFetch: Fetch, target: PairTarget, name: string): Promise<Credentials> {
   const paired = (await call(doFetch, target.origin, '/api/v1/pair', {
     method: 'POST',
     body: { code: target.code, name, client: 'app' },
   })) as AppPaired
-  // 옛 서버는 client를 모르고 쿠키만 준다. 토큰이 없으면 앱에서 쓸 수 없다.
+  // Old servers do not know client and give only a cookie. Without a token the app cannot use it.
   if (typeof paired.token !== 'string') throw new RequestFailed('outdated_server')
   checkVersion(paired)
   return { origin: target.origin, token: paired.token, deviceName: paired.deviceName ?? name }
 }
 
-/** 등록이 살아 있고 버전이 맞는지 본다. */
+/** Checks that the registration is alive and the version matches. */
 export async function check(doFetch: Fetch, c: Credentials): Promise<void> {
   checkVersion((await call(doFetch, c.origin, '/api/v1/whoami', { token: c.token })) as WhoAmI)
 }
@@ -171,22 +171,22 @@ export async function tree(doFetch: Fetch, c: Credentials, hostId: string): Prom
   return list as TreeRepo[]
 }
 
-/** 이 폰의 등록만 해제한다. */
+/** Removes only this phone's registration. */
 export async function unpair(doFetch: Fetch, c: Credentials): Promise<void> {
   await call(doFetch, c.origin, '/api/v1/pair', { method: 'DELETE', token: c.token })
 }
 
-/** 파일이 있는 워크트리. */
+/** The worktree the file is in. */
 export type FilePlace = { hostId: string; worktreeId: string }
 
 const filesUrl = (at: FilePlace, name: string, query: Record<string, string | number> = {}) =>
   `/api/v1/hosts/${encodeURIComponent(at.hostId)}/files/${name}?${Object.entries({ worktree: at.worktreeId, ...query })
     .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
     .join('&')}`
-/** 찾기는 큰 저장소에서 오래 걸린다. */
+/** Searching takes long in a large repository. */
 const FIND_MS = 30_000
 
-/** 워크트리의 파일을 읽는다. 답이 약속한 모양이 아니면 거절로 본다. */
+/** Reads files in a worktree. A reply that is not in the agreed shape counts as a refusal. */
 export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
   const get = async <T>(url: string, ok: (v: unknown) => boolean, signal?: AbortSignal, timeoutMs?: number) => {
     const v = await call(doFetch, c.origin, url, { token: c.token, signal, ...(timeoutMs ? { timeoutMs } : {}) })
@@ -212,10 +212,10 @@ export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
     },
     text: (path: string, offset: number, signal?: AbortSignal) =>
       get<TextPage>(filesUrl(at, 'text', { path, offset }), has('size'), signal, FIND_MS),
-    /** 고치려고 통째로 읽는다. version이 있어야 저장할 수 있다. */
+    /** Reads the whole file for editing. Saving needs version. */
     read: (path: string, signal?: AbortSignal) =>
       get<FileContent>(filesUrl(at, 'read', { path }), has('content'), signal, FIND_MS),
-    /** version이 디스크와 같을 때만 쓴다. 다시 보내도 같은 글이면 안전하다. */
+    /** Writes only if version matches the disk. Sending the same text again is safe. */
     write: async (a: { path: string; content: string; version: string; recreate?: true }) => {
       const url = `/api/v1/hosts/${encodeURIComponent(at.hostId)}/files/write`
       const body = { worktree: at.worktreeId, ...a }
@@ -223,9 +223,9 @@ export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
       if (!has('state')(v)) throw new RequestFailed('refused')
       return v as WriteFileResult
     },
-    /** 이미지, PDF, 영상을 그리는 부품에 넘길 주소. 토큰은 주소가 아니라 머리말에 싣는다. */
+    /** The address to give to components that draw images, PDFs and video. The token goes in a header, not the address. */
     raw,
-    /** 내려받기 전에 크기를 안다. */
+    /** Gets the size before downloading. */
     size: async (path: string): Promise<number> => {
       const { uri, headers } = raw(path)
       const r = await doFetch(uri, { credentials: 'omit', headers: { ...headers, range: 'bytes=0-0' } }).catch(() => {
@@ -240,7 +240,7 @@ export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
 }
 export type Files = ReturnType<typeof files>
 
-/** 워크트리를 만들고 지운다. 만들기는 저장소의 준비 스크립트까지 기다려 오래 걸릴 수 있다. */
+/** Creates and deletes worktrees. Creating also waits for the repository's setup script, so it can take long. */
 export function worktrees(doFetch: Fetch, c: Credentials, hostId: string) {
   const base = `/api/v1/hosts/${encodeURIComponent(hostId)}/worktrees`
   const send = async <T>(path: string, key: string, init: Parameters<typeof call>[3] = {}): Promise<T> => {
@@ -249,15 +249,15 @@ export function worktrees(doFetch: Fetch, c: Credentials, hostId: string) {
     return v as T
   }
   return {
-    /** 새 워크트리가 갈라질 수 있는 브랜치. query가 비면 흔히 쓰는 것을 준다. */
+    /** Branches a new worktree can start from. With an empty query, returns the common ones. */
     refs: (repoId: string, query: string, signal?: AbortSignal) =>
       send<BaseRefs>(`/refs?repo=${encodeURIComponent(repoId)}&query=${encodeURIComponent(query)}`, 'refs', {
         signal,
         timeoutMs: FIND_MS,
       }),
-    /** replay면 같은 requestId가 이미 만들었는지만 확인한다. */
+    /** With replay, only checks whether the same requestId already created it. */
     create: (body: CreateWorktree) => send<CreatedWorktree>('', 'worktreeId', { method: 'POST', body }),
-    /** 지우면 사라질 것. token을 지우기에 함께 보낸다. */
+    /** What deleting would lose. Send token along with the delete. */
     removal: (worktreeId: string, signal?: AbortSignal) =>
       send<RemovalCheck>(`/removal?worktree=${encodeURIComponent(worktreeId)}`, 'token', { signal }),
     remove: (body: RemoveWorktree) => send<RemovedWorktree>('/remove', 'state', { method: 'POST', body }),
@@ -265,7 +265,7 @@ export function worktrees(doFetch: Fetch, c: Credentials, hostId: string) {
 }
 export type Worktrees = ReturnType<typeof worktrees>
 
-/** Bot과 팀을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
+/** Creates, edits and deletes Bots and teams. The changed list also arrives over the connection. */
 export function teams(doFetch: Fetch, c: Credentials) {
   const send = async (method: string, path: string, body?: unknown): Promise<TeamsSnapshot> => {
     const v = await call(doFetch, c.origin, `/api/v1${path}`, {
@@ -292,8 +292,8 @@ export function teams(doFetch: Fetch, c: Credentials) {
 }
 
 /**
- * 관리 잠금과 그 뒤의 관리 화면. 잠금은 PIN으로 풀고, 푼 표(token)를 관리 요청마다 보낸다.
- * 잠겨 있으면 code가 locked인 RequestFailed를 던진다.
+ * The admin lock and the admin screen behind it. The lock opens with a PIN, and the resulting token is sent with every admin request.
+ * If locked, throws RequestFailed with code locked.
  */
 export function admin(doFetch: Fetch, c: Credentials) {
   const send = async <T>(path: string, ok: (v: unknown) => boolean, init: Parameters<typeof call>[3] = {}) => {
@@ -305,20 +305,20 @@ export function admin(doFetch: Fetch, c: Credentials) {
   const unlocked = (token: string) => ({ headers: { [UNLOCK_HEADER]: token } })
   return {
     status: () => send<UnlockStatus>('/unlock', has('pinSet')),
-    /** 틀리면 pin_wrong, 다섯 번 틀렸으면 pin_locked다. */
+    /** A wrong PIN gives pin_wrong; after five wrong tries, pin_locked. */
     unlock: (pin: string) => send<Unlocked>('/unlock/pin', has('token'), { method: 'POST', body: { pin } }),
     lock: () => send<{ ok: boolean }>('/unlock', has('ok'), { method: 'DELETE' }),
     devices: (token: string) => send<DeviceSummary[]>('/devices', Array.isArray, unlocked(token)),
-    /** 이 폰 자신이면 would_disconnect로 거절한다. 이 폰은 설정의 연결 끊기로 해제한다. */
+    /** Refuses with would_disconnect if it is this phone itself. This phone is removed with disconnect in settings. */
     revoke: (token: string, id: string) =>
       send<{ ok: boolean }>(`/devices/${encodeURIComponent(id)}`, has('ok'), { method: 'DELETE', ...unlocked(token) }),
     remote: (token: string) => send<RemoteStatus>('/remote', has('enabled'), unlocked(token)),
-    /** 다른 기기를 등록할 일회용 코드. */
+    /** A one-time code for registering another device. */
     code: (token: string) => send<PairCode>('/remote/code', has('code'), { method: 'POST', ...unlocked(token) }),
   }
 }
 
-/** 서버가 도는 컴퓨터의 잠자기 막기. 못 하는 서버면 get이 undefined를 준다. */
+/** Keeps the computer running the server awake. If the server cannot do this, get returns undefined. */
 export function awake(doFetch: Fetch, c: Credentials) {
   const send = async (init: Parameters<typeof call>[3]): Promise<AwakeState | undefined> => {
     const v = (await call(doFetch, c.origin, '/api/v1/awake', { token: c.token, ...init })) as Partial<AwakeAnswer>
@@ -333,7 +333,7 @@ export function awake(doFetch: Fetch, c: Credentials) {
   }
 }
 
-/** 이 폰 앱의 알림 등록. 옛 서버에는 없는 주소라 거절된다. */
+/** Registers this phone's app for notifications. Old servers do not have this address and refuse. */
 export function appPush(doFetch: Fetch, c: Credentials) {
   const send = async (init: Parameters<typeof call>[3]): Promise<AppPushStatus> => {
     const v = (await call(doFetch, c.origin, '/api/v1/push/app', { token: c.token, ...init })) as Partial<AppPushStatus>
@@ -345,13 +345,13 @@ export function appPush(doFetch: Fetch, c: Credentials) {
     status: () => send({}),
     enable: (body: AppPushInput) => send({ method: 'POST', body }),
     disable: () => send({ method: 'DELETE' }),
-    /** Apple이나 Google이 받지 않으면 push_failed로 실패한다. */
+    /** Fails with push_failed if Apple or Google does not accept it. */
     test: () =>
       call(doFetch, c.origin, '/api/v1/push/app/test', { method: 'POST', token: c.token, body: {}, timeoutMs: 25_000 }),
   }
 }
 
-/** 서버가 도는 컴퓨터의 Pitter와 시뮬레이터가 남긴 최근 로그. */
+/** Recent logs left by Pitter and the simulators on the computer running the server. */
 export function logs(doFetch: Fetch, c: Credentials) {
   return {
     async read(req: LogRequest, signal?: AbortSignal): Promise<LogChunk> {
@@ -367,7 +367,7 @@ export function logs(doFetch: Fetch, c: Credentials) {
   }
 }
 
-/** 그 컴퓨터의 시뮬레이터와 에뮬레이터. */
+/** The simulators and emulators on that computer. */
 export function devices(doFetch: Fetch, c: Credentials, hostId: string) {
   const base = `/api/v1/hosts/${encodeURIComponent(hostId)}/devices`
   return {
@@ -376,7 +376,7 @@ export function devices(doFetch: Fetch, c: Credentials, hostId: string) {
       if (!Array.isArray(v?.devices)) throw new RequestFailed('refused')
       return v as DeviceListResponse
     },
-    /** 화면 세션을 연다. 꺼진 기기는 켜느라 오래 걸린다. */
+    /** Opens a screen session. A device that is off takes long because it has to boot. */
     async open(deviceId: string): Promise<string> {
       const v = (await call(doFetch, c.origin, `${base}/${encodeURIComponent(deviceId)}/open`, {
         token: c.token,
@@ -390,9 +390,9 @@ export function devices(doFetch: Fetch, c: Credentials, hostId: string) {
   }
 }
 
-/** 에이전트 브라우저 공간을 가져오고, 돌려주고, 부탁에 답한다. 바뀐 공간은 연결로 온다. */
+/** Takes over an agent's browser space, hands it back, and answers its requests. Changed spaces arrive over the connection. */
 export function browser(doFetch: Fetch, c: Credentials) {
-  // 돌려줄 때는 로그인을 저장하고 페이지를 떼느라 걸린다.
+  // Handing back takes time to save the sign-in and detach the page.
   const send = async (path: string, body?: unknown, method = 'POST') =>
     void (await call(doFetch, c.origin, `/api/v1/browser/${path}`, {
       method,
@@ -415,15 +415,15 @@ export function browser(doFetch: Fetch, c: Credentials) {
 }
 export type BrowserApi = ReturnType<typeof browser>
 
-/** 대화에 붙일 파일을 맡기고, 보낸 그림을 다시 읽는다. */
+/** Hands over files to attach to a chat, and reads sent images back. */
 export function chat(doFetch: Fetch, c: Credentials) {
   return {
-    /** 파일을 올릴 주소. 본문에 파일을 그대로 싣고, 답의 id를 보내는 말에 싣는다. */
+    /** The address for uploading a file. The body is the file as is, and the id in the reply goes with the message sent. */
     hold: (name: string) => ({
       uri: `${c.origin}/api/v1/files?name=${encodeURIComponent(name)}`,
       headers: { authorization: `Bearer ${c.token}` },
     }),
-    /** 말에 붙인 index번째 그림. 지워졌거나 그림이 아니면 ok가 false다. */
+    /** The index-th image attached to a message. ok is false if it was deleted or is not an image. */
     image: async (
       at: { hostId: string; sessionId: string },
       itemId: string,
@@ -436,7 +436,7 @@ export function chat(doFetch: Fetch, c: Credentials) {
       if (typeof v !== 'object' || v === null || !('ok' in v)) throw new RequestFailed('refused')
       return v as AgentImage
     },
-    /** 답 안의 그림 하나를 띄울 문서. 색은 지금 화면의 것을 입힌다. */
+    /** The document that shows one visual in an answer. It takes the colors of the current screen. */
     visual: async (
       at: { hostId: string; sessionId: string },
       file: string,
@@ -453,10 +453,10 @@ export function chat(doFetch: Fetch, c: Credentials) {
 }
 export type Chat = ReturnType<typeof chat>
 
-/** 커밋, pull, push는 원격을 기다린다. */
+/** Commit, pull and push wait for the remote. */
 const GIT_MS = 120_000
 
-/** 워크트리의 변경을 보고 커밋한다. */
+/** Shows a worktree's changes and commits them. */
 export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
   const base = `/api/v1/hosts/${encodeURIComponent(at.hostId)}/git`
   const query = (q: Record<string, string>) =>
@@ -483,7 +483,7 @@ export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
       if (!Array.isArray(v)) throw new RequestFailed('refused')
       return v as GitBranch[]
     },
-    /** 충돌 하나를 푼다. force가 아니면 충돌 표시가 남은 파일은 풀지 않는다. */
+    /** Resolves one conflict. Without force, a file that still has conflict markers is not resolved. */
     resolve: async (path: string, fix: ConflictFix, force: boolean): Promise<ResolveConflictResult> => {
       const body = { worktree: at.worktreeId, path, fix, force }
       const v = await call(doFetch, c.origin, `${base}/resolve`, {
@@ -494,7 +494,7 @@ export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
       })
       return v as ResolveConflictResult
     },
-    /** 버릴 수 있는 변경과 지금 상태. 버릴 때 token을 돌려주면 그 사이 바뀐 파일은 버리지 않는다. */
+    /** The change that can be discarded, and its current state. Return token when discarding, and a file changed in the meantime is not discarded. */
     discardable: async (signal?: AbortSignal) =>
       (await get<{ files: DiscardableChange[] }>(`${base}/discard?${query({})}`, 'files', signal)).files,
     discard: async (files: Pick<DiscardableChange, 'path' | 'area' | 'token'>[]): Promise<DiscardResult> => {
@@ -507,7 +507,7 @@ export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
       })
       return v as DiscardResult
     },
-    /** 바꾸는 요청은 다시 보내지 않는다. */
+    /** Requests that change things are not sent again. */
     act: async (action: GitAction): Promise<GitActionResult> => {
       const body = { worktree: at.worktreeId, action }
       const v = await call(doFetch, c.origin, `${base}/action`, {
@@ -531,7 +531,7 @@ const isSnapshot = (v: unknown): v is ChannelSnapshot => {
   )
 }
 
-/** 채널의 지금 상태. 바뀐 것이 없으면 null이고, 컴퓨터의 pitter가 채널을 모르면 unsupported다. */
+/** The channel's current state. null if nothing changed, unsupported if the computer's pitter does not know channels. */
 export async function channels(
   doFetch: Fetch,
   c: Credentials,
@@ -548,14 +548,14 @@ export async function channels(
   }
 }
 
-/** 채널에 말을 올리거나 업무 절차를 고른다. 거절한 까닭은 detail에 있다. */
+/** Posts to a channel or picks a workflow. The reason for a refusal is in detail. */
 export async function channelAct(doFetch: Fetch, c: Credentials, action: ChannelAction): Promise<ChannelSnapshot> {
   const got = await call(doFetch, c.origin, '/api/v1/channels', { method: 'POST', token: c.token, body: action })
   if (!isSnapshot(got)) throw new RequestFailed('refused')
   return got
 }
 
-/** 채널에서 /로 고를 수 있는 스킬. */
+/** Skills that can be picked with / in a channel. */
 export async function channelSkills(doFetch: Fetch, c: Credentials): Promise<{ name: string; description: string }[]> {
   const got = await call(doFetch, c.origin, '/api/v1/channels/skills', { token: c.token })
   if (!Array.isArray(got)) throw new RequestFailed('refused')

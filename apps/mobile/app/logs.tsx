@@ -13,10 +13,10 @@ import { mono, Text, useColors } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 
 const EVERY_MS = 1000
-/** 꺼진 시뮬레이터처럼 읽지 못하면 천천히 다시 묻는다. */
+/** When it cannot be read, as with a simulator that is off, ask again slowly. */
 const RETRY_MS = 5000
 
-/** 서버가 도는 컴퓨터의 Pitter와 켜진 시뮬레이터의 최근 로그. 보는 동안만 읽는다. */
+/** Recent logs of Pitter on the computer running the server and of running simulators. Read only while viewing. */
 export default function Logs() {
   const { session, phase, lists } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
@@ -37,7 +37,7 @@ export default function Logs() {
         .then(
           (r) => live && setDevices(r.devices.filter((d) => d.state === 'booted')),
           (e: unknown) => {
-            // 시뮬레이터 목록을 못 읽어도 Pitter의 로그는 본다.
+            // Even if the simulator list cannot be read, Pitter's log can be viewed.
             if (!(e instanceof RequestFailed)) throw e
           },
         )
@@ -98,7 +98,7 @@ function Tail({
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState('')
   const [paused, setPaused] = useState(false)
-  /** 다음에 물을 자리. 비워도 받은 자리는 남는다. */
+  /** The position to ask from next. It stays even when the view is cleared. */
   const cursor = useRef<LogTail>(EMPTY_TAIL)
   const list = useRef<FlatList<LogLine>>(null)
 
@@ -123,7 +123,7 @@ function Tail({
           if (stop.signal.aborted) return
           if (!(e instanceof RequestFailed)) throw e
           setLoaded(true)
-          // 옛 서버에는 이 길이 없다.
+          // Old servers do not have this route.
           setProblem(e.reason === 'unreachable' ? t('logs.unsupported') : (e.detail ?? t('logs.failed')))
           next(RETRY_MS)
         }
@@ -147,7 +147,7 @@ function Tail({
         ref={list}
         data={shown}
         keyExtractor={(l) => String(l.seq)}
-        // 멈추지 않은 동안에는 새 줄을 따라 내려간다.
+        // Unless paused, scroll down along with new lines.
         onContentSizeChange={() => paused || list.current?.scrollToEnd({ animated: false })}
         contentContainerStyle={{ padding: EDGE, paddingBottom: insets.bottom + SIZES['space.8'] }}
         renderItem={({ item }) => <Line line={item} />}

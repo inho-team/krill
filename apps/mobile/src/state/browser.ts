@@ -8,13 +8,13 @@ import type {
 import type { FromPage, ToPage } from '../device/bridge'
 import type { ScreenSocket } from './screen'
 
-/** live만 정상이다: 지금 연결의 그림을 그렸다. lost는 사람이 다시 이어야 한다. */
+/** Only live is normal: an image from the current connection was drawn. With lost, the person must reconnect. */
 export type BrowserState = 'opening' | 'live' | 'retrying' | 'lost'
 export type BrowserView = {
   state: BrowserState
-  /** 페이지가 묻는 것. 답할 때까지 보인다. */
+  /** What the page asks. Shown until answered. */
   prompt: BrowserPrompt | null
-  /** 페이지가 파일을 달라고 한 횟수. 바뀔 때마다 잠깐 알린다. */
+  /** How many times the page has asked for a file. A brief notice shows on each change. */
   files: number
 }
 export type PromptAnswer = Extract<BrowserScreenInput, { type: 'answer' }>['value']
@@ -26,17 +26,17 @@ export type BrowserDeps = {
   encode(b: ArrayBuffer): string
 }
 
-/** 페이지가 없거나(4404) 해제된 기기다(4401): 다시 붙어도 소용없다. */
+/** The page is gone (4404) or the device was removed (4401): reconnecting will not help. */
 const FINAL = new Set([4404, 4401])
 const RETRY_DELAYS = [1000, 2000, 3000, 5000, 5000, 7000, 7000]
-/** 자판이 올라오는 동안처럼 크기가 이어서 바뀌면 멈춘 뒤에 알린다. */
+/** When the size keeps changing, as while the keyboard rises, report it after it settles. */
 const SIZE_MS = 150
-/** 서버가 받는 한 변의 크기. */
+/** The side length the server accepts. */
 const side = (n: number) => Math.round(Math.min(2000, Math.max(200, n)))
 
 /**
- * 에이전트 공간의 페이지 하나를 보는 연결. 연결은 앱이 쥐고, 그리는 일은 기기 화면 페이지가 한다.
- * 조작하는 동안에만 칸의 크기와 입력을 보낸다. 보기만 하는 폰이 조작하는 쪽의 크기를 바꾸지 않게 한다.
+ * The connection for viewing one page of an agent space. The app holds the connection; the device screen page does the drawing.
+ * The area's size and input are sent only while in control, so a phone that is only watching does not change the controlling side's size.
  */
 export class BrowserSession {
   view: BrowserView = { state: 'opening', prompt: null, files: 0 }
@@ -49,12 +49,12 @@ export class BrowserSession {
   private control = false
   private point: Point | undefined
   private size: { width: number; height: number } | undefined
-  /** 이 연결에 마지막으로 알린 크기. */
+  /** The size last reported on this connection. */
   private told = ''
   private sizing: ReturnType<typeof setTimeout> | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
   private retries = 0
-  /** 요소를 고르는 중이면 누른 자리를 받는 곳. */
+  /** Where the pressed spot goes while picking an element. */
   private choose: ((at: Point) => void) | undefined
 
   use(deps: BrowserDeps): void {
@@ -78,7 +78,7 @@ export class BrowserSession {
     this.set({ state: 'opening', prompt: this.kept() })
   }
 
-  /** 파일을 고르는 창이 뜨면 앱이 잠깐 뒤로 가 끊긴다. 고른 것을 잃지 않게 물음을 두고, 다시 이으면 서버가 알려 준 것을 따른다. */
+  /** When the file picker opens, the app goes to the background briefly and disconnects. Keep the question so the choice is not lost, and after reconnecting follow what the server reports. */
   private kept(): BrowserPrompt | null {
     return this.view.prompt?.kind === 'file' ? this.view.prompt : null
   }
@@ -88,17 +88,17 @@ export class BrowserSession {
     if (this.running && this.pageReady) this.connect()
   }
 
-  /** 이 폰이 조작하는지, 에이전트가 마지막으로 누른 자리(0..1)가 어디인지. */
+  /** Whether this phone is in control, and where the agent last pressed (0..1). */
   mark(control: boolean, point: Point | undefined): void {
     this.control = control
     this.point = point
-    // 다시 가져오면 크기를 새로 알린다. 그 사이 다른 화면이 바꿨을 수 있다.
+    // After taking over again, report the size anew. Another screen may have changed it meanwhile.
     if (!control) this.told = ''
     this.tellPage()
     this.tellSize()
   }
 
-  /** 페이지를 보여 줄 칸의 크기(px). */
+  /** The size of the area that shows the page (px). */
   resize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return
     this.size = { width: side(width), height: side(height) }
@@ -110,7 +110,7 @@ export class BrowserSession {
     for (const m of inputs) if (m.type === 'touch' || m.type === 'text' || m.type === 'key') this.post(m)
   }
 
-  /** 요소 고르기를 켜거나 끈다. 켠 동안 손가락은 페이지에 가지 않는다. */
+  /** Turns element picking on or off. While on, fingers do not reach the page. */
   pick = (choose: ((at: Point) => void) | undefined): void => {
     this.choose = choose
   }
@@ -222,7 +222,7 @@ export class BrowserSession {
   }
 }
 
-/** 공간에서 지금 보는 페이지. picked는 사람이 고른 것이다. */
+/** The page being viewed in a space. picked is the one the person chose. */
 export type Track = {
   seen: { id: string; openerId?: string | undefined }[]
   picked?: string | undefined
@@ -230,8 +230,8 @@ export type Track = {
 }
 
 /**
- * 페이지 목록이 바뀐 뒤 무엇을 볼지 정한다. 내가 조작하는 동안 열린 새 창(로그인 팝업 등)은 앞으로 오고,
- * 닫히면 그 창을 연 페이지로 돌아간다. 바뀐 것이 없으면 받은 것을 그대로 준다.
+ * Decides what to view after the page list changes. A new window opened while I am in control (such as a sign-in popup) comes to the front,
+ * and closing it returns to the page that opened it. If nothing changed, returns what it was given.
  */
 export function follow(t: Track, pages: BrowserPage[], mine: boolean, last: string | undefined): Track {
   const has = (id: string | undefined) => id !== undefined && pages.some((p) => p.id === id)
@@ -252,7 +252,7 @@ export function follow(t: Track, pages: BrowserPage[], mine: boolean, last: stri
   return { seen: pages.map((p) => ({ id: p.id, openerId: p.openerId })), picked, shown }
 }
 
-/** 탭 이름: 제목, 없으면 주소의 호스트. */
+/** The tab name: the title, or the address's host if there is none. */
 export const pageLabel = (p: Pick<BrowserPage, 'title' | 'url'>) => p.title || hostOf(p.url)
-/** 주소의 호스트. 읽지 못하면 주소 그대로다. */
+/** The host of an address. The address as is if it cannot be read. */
 export const hostOf = (url: string) => /^https?:\/\/(?:[^/?#]*@)?([^/?#]+)/i.exec(url)?.[1] ?? url

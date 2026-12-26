@@ -14,7 +14,7 @@ import { Text } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
 
 const NEW = 'new'
-/** 새로 맡기기 화면의 쓰던 글. */
+/** The unsent text on the new-task screen. */
 const NEW_DRAFT = 'new'
 
 function problemOf(e: unknown): string {
@@ -23,7 +23,7 @@ function problemOf(e: unknown): string {
   return t('ticket.failed', { detail: e.detail ?? '' }).trim()
 }
 
-/** 티켓 하나. 상태와 맡은 Bot을 바꾸고, 고치고, 지우고, Bot에게 맡긴다. id가 new면 새로 만든다. */
+/** One ticket. Change its status and assigned Bot, edit it, delete it, or hand it to a Bot. If id is new, it creates one. */
 export default function TicketScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { lists, session, phase } = useConnection()
@@ -123,9 +123,9 @@ export default function TicketScreen() {
   const members = lists.teams?.members ?? []
   const hand = () => {
     if (!ticket.assigneeId) return
-    // 새로 맡기기에 쓰던 글이 있으면 지우지 않고 뒤에 붙인다.
+    // If the new-task screen has unsent text, keep it and append.
     const now = drafts.get(NEW_DRAFT).trim()
-    // 같은 티켓을 두 번 눌러도 한 번만 넣는다.
+    // Pressing twice for the same ticket adds it only once.
     if (!now.includes(view.prompt)) drafts.set(NEW_DRAFT, [now, view.prompt].filter(Boolean).join('\n\n'))
     router.push({ pathname: '/new', params: { member: ticket.assigneeId } })
   }

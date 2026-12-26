@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// 앱 안의 WebView에서 도는 터미널. scripts/build-terminal.mts가 한 파일로 묶어 page.generated.ts에 넣는다.
+// The terminal that runs in the in-app WebView. scripts/build-terminal.mts bundles it into one file in page.generated.ts.
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { createInputBatcher } from '../../../web/src/terminal/input'
@@ -12,7 +12,7 @@ import { terminalTheme } from './theme'
 declare global {
   interface Window {
     ReactNativeWebView?: { postMessage(data: string): void }
-    /** 앱이 처음 모양을 넣어 둔다. */
+    /** The app puts the initial look here. */
     pitterLook: Look
     pitter(m: ToPage): void
   }
@@ -26,10 +26,10 @@ const root = document.getElementById('terminal')!
 const styleOf = ({ light, fontSize }: Look) => {
   const theme = terminalTheme(light)
   document.body.style.background = theme.background!
-  // 한글을 조합하는 동안 보이는 글이 이 색을 쓴다.
+  // The text shown while Hangul is being composed uses this color.
   document.documentElement.style.setProperty('--bg', theme.background!)
   document.documentElement.style.setProperty('--text', theme.foreground!)
-  // 터미널 프로그램은 어두운 화면에 맞춘 색을 쓴다. 바탕에 묻히는 글자만 짙거나 옅게 바꾼다.
+  // Terminal programs use colors made for a dark screen. Only text that would blend into the background is made darker or lighter.
   return { theme, fontSize, minimumContrastRatio: light ? 4.5 : 3 }
 }
 
@@ -38,10 +38,10 @@ function start() {
     ...styleOf(window.pitterLook),
     fontFamily: FONT,
     fontWeightBold: 500,
-    // JetBrains Mono의 줄은 글자 크기의 1.32배라 DESIGN.md의 1.38에 맞추려고 조금 늘린다.
+    // A JetBrains Mono line is 1.32 times the font size, so stretch it a little to match the 1.38 in DESIGN.md.
     lineHeight: 1.05,
     scrollback: 5000,
-    // 손가락으로 끌어 넘기므로 막대는 자리만 알린다.
+    // Scrolling is done by dragging a finger, so the bar only shows the position.
     overviewRuler: { width: 4 },
   })
   let answered = false
@@ -64,7 +64,7 @@ function start() {
     batch.push(r.data)
   })
   const jamo = /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? composeJamo(term) : undefined
-  /** 조합하던 한글을 먼저 보낸 뒤 보낸다. */
+  /** Sends any Hangul being composed first, then this. */
   const send = (data: string) => {
     jamo?.finish()
     batch.push(data)
@@ -90,9 +90,9 @@ function start() {
         return refit()
       case 'snapshot':
         answered = m.answered
-        // Pitter 데몬의 스냅샷은 그때 크기로 그려야 글자가 겹치지 않는다.
+        // A Pitter daemon snapshot must be drawn at its original size, or characters overlap.
         if (answered && (m.cols !== term.cols || m.rows !== term.rows)) term.resize(m.cols, m.rows)
-        // reset()은 바로 실행되고 write()는 줄을 서므로, 지우기도 함께 줄을 세운다.
+        // reset() runs at once while write() is queued, so queue the clear as well.
         return term.write(`\x1bc${m.data}`)
       case 'write':
         return term.write(m.data)
@@ -116,7 +116,7 @@ function start() {
   post({ type: 'ready', cols: term.cols, rows: term.rows })
 }
 
-/** 폭 때문에 나뉜 줄을 이어 마지막 글을 돌려준다. */
+/** Joins lines split by the width and returns the latest text. */
 function textOf(term: Terminal): string {
   const b = term.buffer.active
   const lines: string[] = []
@@ -129,7 +129,7 @@ function textOf(term: Terminal): string {
   return lines.join('\n').trimEnd()
 }
 
-/** 손가락으로 끌면 지난 글을 본다. 화면을 통째로 쓰는 프로그램에는 휠로 전한다. */
+/** Dragging a finger shows earlier text. For full-screen programs it is passed on as the wheel. */
 function touchScroll(term: Terminal) {
   let last: { x: number; y: number; at: number } | undefined
   let moved = false
@@ -179,11 +179,11 @@ function touchScroll(term: Terminal) {
     (e) => {
       if (!last) return
       if (!moved) return term.focus()
-      // 끈 뒤의 누름으로 자판이 열리지 않게 한다.
+      // Keep the tap after a drag from opening the keyboard.
       e.preventDefault()
       e.stopPropagation()
       const { x, y, at } = last
-      // 멈췄다가 뗀 손은 흘려보내지 않는다.
+      // A finger that paused before lifting does not keep scrolling.
       if (e.timeStamp - at > 80) return
       let t = performance.now()
       const glide = (now: number) => {
@@ -198,5 +198,5 @@ function touchScroll(term: Terminal) {
   )
 }
 
-// 글꼴을 읽기 전에 재면 칸 폭이 틀린다. 못 읽어도 시스템 글꼴로 연다.
+// Measuring before the font loads gives the wrong cell width. If it cannot load, open with the system font.
 void Promise.allSettled([400, 500].map((w) => document.fonts.load(`${w} 13px "JetBrains Mono"`))).then(start)

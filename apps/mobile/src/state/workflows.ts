@@ -24,26 +24,26 @@ export const RUN_SHAPE: Record<RunStatus | RunStep, Status> = {
 
 export const isLive = (r: Pick<WorkflowRun, 'status'>): boolean => r.status === 'running' || r.status === 'waiting'
 
-/** 내가 골라야 이어지는 실행. 에이전트가 묻는 것은 그 대화가 따로 알린다. */
+/** Runs that continue only after I choose. What an agent asks is reported separately by its chat. */
 export const runAsks = (l: Lists): WorkflowRun[] =>
   (l.workflows?.runs ?? []).filter((r) => r.need && isLive(r)).sort((a, b) => a.startedAt - b.startedAt)
 
-/** 최근 것이 앞이다. */
+/** Most recent first. */
 export const runsOf = (l: Lists, workflowId: string): WorkflowRun[] =>
   (l.workflows?.runs ?? []).filter((r) => r.workflowId === workflowId).sort((a, b) => b.number - a.number)
 
-/** 워크플로를 가진 팀이나 Bot의 이름. 지워졌으면 없다. */
+/** The name of the team or Bot that owns the workflow. Absent if deleted. */
 export const ownerName = (l: Lists, w: Pick<Workflow, 'scope' | 'ownerId'>): string | undefined =>
   (w.scope === 'team' ? l.teams?.teams : l.teams?.members)?.find((x) => x.id === w.ownerId)?.name
 
 export type WorkflowRow = {
   workflow: Workflow
   owner?: string
-  /** 도는 것이 있으면 그것, 없으면 마지막 실행. */
+  /** The one running if any, otherwise the last run. */
   run?: WorkflowRun
 }
 
-/** 답을 기다리는 것, 도는 것, 켜 둔 것, 꺼 둔 것 순서로 보인다. */
+/** Shown in this order: waiting for an answer, running, turned on, turned off. */
 export function workflowRows(l: Lists): WorkflowRow[] {
   const rank = (r: WorkflowRow) => (r.run?.need ? 0 : r.run && isLive(r.run) ? 1 : r.workflow.on ? 2 : 3)
   return (l.workflows?.workflows ?? [])
@@ -56,10 +56,10 @@ export function workflowRows(l: Lists): WorkflowRow[] {
     .sort((a, b) => rank(a) - rank(b) || a.workflow.name.localeCompare(b.workflow.name))
 }
 
-/** 아직 돌릴 수 없는 단계의 제목. 있으면 켜거나 실행할 수 없다. */
+/** The title of a step that cannot run yet. If there is one, the workflow cannot be turned on or run. */
 export const blockedSteps = (w: Workflow): string[] => unrunnable(w).map((n) => n.title)
 
-/** 이 단계를 맡은 Bot이나 팀. 티켓 담당처럼 실행할 때 정해지는 것은 그 말을 그대로 준다. */
+/** The Bot or team responsible for this step. If it is decided at run time, such as the ticket's assignee, returns those words as is. */
 export function whoOf(l: Lists, n: WorkflowNode): { name: string } | { role: 'assignee' | 'lead' | 'previous' } | null {
   const who = n.config.who
   if (typeof who !== 'string') return null
@@ -75,9 +75,9 @@ export type StepLine = {
   kind: NodeKind
   sub: string
   node: WorkflowNode
-  /** 이 실행에서의 상태. 아직 오지 않은 단계에는 없다. */
+  /** The state in this run. Absent for steps not reached yet. */
   step?: RunStep
-  /** 이 단계가 연 대화. */
+  /** The chat this step opened. */
   session?: SessionRef
 }
 
@@ -99,9 +99,9 @@ export function stepLines(w: Pick<Workflow, 'nodes' | 'edges'>, run?: WorkflowRu
 
 export type RunView = {
   run: WorkflowRun
-  /** 예약한 Bot 작업처럼 저장한 워크플로가 없는 실행에는 없다. */
+  /** Absent for runs without a saved workflow, such as a scheduled Bot job. */
   workflow?: Workflow
-  /** 연결한 티켓. */
+  /** The linked ticket. */
   ticket?: { id: string; key: string; title: string }
 }
 
@@ -117,7 +117,7 @@ export function runView(l: Lists, id: string): RunView | undefined {
   }
 }
 
-/** 서버가 영어로 적는 시작 이유를 나눈다. 모르는 것은 온 그대로 보인다. */
+/** Breaks down the start reason the server writes in English. An unknown one shows as it came. */
 export type Trigger =
   | { why: 'manual' | 'calendar' | 'chat' }
   | { why: 'daily'; time: string }
@@ -134,10 +134,10 @@ export function triggerOf(text: string): Trigger {
   return { why: 'other', text }
 }
 
-/** 사람 확인 단계의 정해진 두 답. 워크플로를 만든 사람이 적은 답은 undefined다. */
+/** The two fixed answers of a human check step. undefined for answers written by the workflow's author. */
 export const knownOption = (option: string): 'approve' | 'reject' | undefined =>
   option === CHECK_OPTIONS[0] ? 'approve' : option === CHECK_OPTIONS[1] ? 'reject' : undefined
 
-/** 실행을 누른 뒤 새로 생긴 실행. */
+/** The run created after pressing run. */
 export const startedRun = (runs: WorkflowRun[], workflowId: string, before: ReadonlySet<string>) =>
   runs.filter((r) => r.workflowId === workflowId && !before.has(r.id)).sort((a, b) => b.number - a.number)[0]
