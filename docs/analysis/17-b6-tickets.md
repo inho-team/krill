@@ -32,7 +32,7 @@
 
 ## Fixed after measuring
 
-- With `Mac mini` and `Needs you` in a ticket title, existing e2e selectors matched two elements. They now match exactly.
+- With a device name and `Needs you` in a ticket title, existing e2e selectors matched two elements. They now match exactly.
 - After the first phone screen became Teams, the settings mock e2e also matched the `Member settings` button. It now matches exactly.
 
 ## Final review changes

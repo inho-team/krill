@@ -221,7 +221,7 @@ The analysis is based on `stablyai/orca` commit `2bff2a6317e7cfbd7edc011fe96d464
 **Identity**
 - "monochrome and quiet": the chrome is neutral gray, and color is used only for status (selection ring, destructive, git marks). The reasoning is that orca is a frame that holds Monaco and xterm, so its own UI has to step back (`docs/STYLEGUIDE.md:5`).
 
-**스택**
+**Stack**
 - shadcn `new-york-v4`, baseColor neutral, CSS variables (`components.json`).
 - Tailwind 4, `radix-ui`, `lucide-react`, `cmdk`, `sonner`, `@dnd-kit`, `zustand`, `monaco-editor`, `@xterm/*` 6.1 beta (webgl, ligatures, image), and `@pierre/diffs` for chat diffs (`package.json:259-398`).
 - Primitive components are in `R/components/ui/` (button, command, dialog, security-surface, ShortcutKeyCombo, DelayedLoadingStatus and others).
@@ -262,7 +262,7 @@ The analysis is based on `stablyai/orca` commit `2bff2a6317e7cfbd7edc011fe96d464
 
 ## 4. Mobile app UI (results of sub-investigations; the desktop banner was checked directly)
 
-**스택**
+**Stack**
 - Expo Router, react-native-reanimated, gesture-handler.
 - It uses its own components without a third-party UI kit (`mobile/src/ui/components/`). Icons are `lucide-react-native` and hugeicons.
 - The tokens were carried over from the desktop `main.css` as they are (`mobile/src/theme/mobile-theme.ts:3-80`). The type scale is chatBody 17/24, rowTitle 16/21, code 15/21 (`:259-334`).

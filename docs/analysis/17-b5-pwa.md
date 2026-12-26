@@ -33,7 +33,7 @@ The PWA e2e found one real defect, which was fixed. When the server sends `Vary:
 
 ## Check over real Tailscale (emulation)
 
-The e2e server was started with `KRILL_E2E_HOST=macbook KRILL_E2E_TAILSCALE=real` and checked at the real `https://<mac>.ts.net:47843`. It was also confirmed that the test worktree and the serve 47843 entry were removed afterwards.
+The e2e server was started with `KRILL_E2E_HOST=<device> KRILL_E2E_TAILSCALE=real` and checked at the real `https://<mac>.ts.net:47843`. It was also confirmed that the test worktree and the serve 47843 entry were removed afterwards.
 
 - **Android Chrome (Playwright Chromium, Pixel 7):** CDP `Page.getInstallabilityErrors` returned an empty list (installable), no manifest errors, the service worker controls the page, no install notice → register in the app → Teams screen → reload offline → offline screen → retry online → back in the app.
 - **iPhone Safari (Playwright WebKit, iPhone 15):** the install notice appeared on the registration screen.
