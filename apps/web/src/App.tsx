@@ -707,12 +707,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     setOverview(true)
     closeDrawer()
   }
-  /** 답은 채팅에서 하므로 채팅을 열고, 제목 줄의 ←는 그 일을 시킨 대화방으로 가게 한다. */
-  const openWorkChat = (at: { hostId: string; sessionId: string }, memberId?: string) => {
-    const room = rooms.data.sessions.find((s) => s.hostId === at.hostId && s.sessionId === at.sessionId)?.roomId
-    if (room ?? memberId) rooms.open(room ?? 'dm:' + memberId)
-    selectTarget(allSessions.find((s) => s.hostId === at.hostId && s.sessionId === at.sessionId))
+  // 같은 탭을 채널에서 다시 열어도 복귀 대상이 남지 않도록 이번 열기에만 묶는다.
+  const [fromWork, setFromWork] = useState<number>()
+  const openWorkChat = (at: { hostId: string; sessionId: string }) => {
+    const session = allSessions.find((s) => s.hostId === at.hostId && s.sessionId === at.sessionId)
+    selectTarget(session)
     store.attachAgent(at.hostId, at.sessionId)
+    setFromWork(store.get().shows)
   }
   const openRoom = (id: string) => {
     rooms.open(id)
@@ -999,16 +1000,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             )}
             {!talking && !working && (
               <div className="ch-head">
-                {rooms.roomId && (
-                  <button
-                    title={t('room.back')}
-                    onClick={() => {
-                      setView('room')
-                      setOverview(true)
-                    }}
-                  >
-                    ← {rooms.room?.name ?? members.find((m) => m.id === rooms.dmId)?.name}
-                  </button>
+                {fromWork === shows && view === 'work' ? (
+                  <button onClick={showWork}>← {t('work.title')}</button>
+                ) : (
+                  rooms.roomId && (
+                    <button
+                      title={t('room.back')}
+                      onClick={() => {
+                        setView('room')
+                        setOverview(true)
+                      }}
+                    >
+                      ← {rooms.room?.name ?? members.find((m) => m.id === rooms.dmId)?.name}
+                    </button>
+                  )
                 )}
                 <button
                   className="ch-title"

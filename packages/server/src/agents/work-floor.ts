@@ -35,7 +35,9 @@ function line(text: string): string {
 
 function askOf(items: AgentItem[]): string | undefined {
   const item = items.find(isPendingAsk)
-  const text = item?.approval ? item.approval.detail || item.approval.title : item?.ask?.questions[0]?.text
+  const text = item?.approval
+    ? item.approval.detail?.replace(/\r?\n\s*/g, ' ') || item.approval.title
+    : item?.ask?.questions[0]?.text
   return text ? line(text) : undefined
 }
 

@@ -15,7 +15,7 @@ type Props = {
   store: PitterStore
   /** 채널·DM에서 시킨 세션의 Bot. */
   owners: Map<string, string>
-  onChat(at: { hostId: string; sessionId: string }, memberId?: string): void
+  onChat(at: { hostId: string; sessionId: string }): void
   onVideo(jobId: string): void
   /** 제목 줄의 양 끝에 두는 단추. */
   start?: ReactNode
@@ -39,10 +39,10 @@ export function WorkPane({ store, owners, onChat, onVideo, start, end }: Props) 
     [cards, agents, members, trees, browserSpaces, videoJobs, disconnected, owners, now],
   )
   const pick = (f: Filter) => (f === 'all' ? views : views?.filter((v) => v.state === f)) ?? []
-  const open = ({ target: to, member }: WorkView) => {
+  const open = ({ target: to }: WorkView) => {
     if (to.kind === 'video') onVideo(to.jobId)
     else if (to.kind === 'space') store.openSpace(to.spaceId)
-    else onChat(to, member?.id)
+    else onChat(to)
   }
   return (
     <section className="work-floor" aria-label={t('work.title')}>
