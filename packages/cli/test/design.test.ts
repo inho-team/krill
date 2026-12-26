@@ -222,6 +222,6 @@ test('1 when it could not check, 3 when the user is in control. It cannot be use
   const away = rig()
   away.io.env.PITTER_CONNECTION = join(away.dir, 'x.json')
   expect(await run(['design', 'check', PAGE], away.io)).toBe(1)
-  expect(away.err()).toContain('The UI check command only works on the computer that has the Pitter app')
+  expect(away.err()).toContain('UI check commands work only on the computer that has the Pitter app')
   expect(await run(['design', 'fix'], rig().io)).toBe(2)
 })

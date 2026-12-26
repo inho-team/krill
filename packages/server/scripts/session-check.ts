@@ -88,25 +88,25 @@ try {
   check('일하는 중이면 닫지 않는다', busy.code === 1 && busy.err.includes('아직 일하는 중'))
 
   const stop = await cli(['session', 'stop', id])
-  check('멈춘 것을 확인한다', stop.code === 0 && stop.out.startsWith('멈춤:'))
-  check('대기로 남은 글을 알린다', stop.out.includes('대기 중인 글 1개가 남았다'))
+  check('멈춘 것을 확인한다', stop.code === 0 && stop.out.startsWith('Stopped:'))
+  check('대기로 남은 글을 알린다', stop.out.includes('Queued messages: 1. They may run'))
   await sleep(3000)
   check(
     '함께 끝난 백그라운드 작업을 알리고, 프로세스도 없다',
-    stop.out.includes('백그라운드 작업 1개도 끝났다') && !napping(),
+    stop.out.includes('also ended background jobs (1)') && !napping(),
   )
   const load = await agentLoad(conn, id)
   console.log(`정지 3초 뒤: ${JSON.stringify(load)}`)
   check('멈춘 채로 있고 채팅은 열려 있다', load.working === false && (await agentPlaces(conn, id)) === 1)
   const show = await cli(['session', 'show', id])
-  check('누가 멈췄는지 남는다', / 멈춤: mac \/ /.test(show.out))
+  check('누가 멈췄는지 남는다', / Stopped: mac \/ /.test(show.out))
 
   const close = await cli(['session', 'close', id, '--stop'])
-  check('닫는다', close.code === 0 && close.out.startsWith('채팅 닫음:') && (await agentPlaces(conn, id)) === 0)
+  check('닫는다', close.code === 0 && close.out.startsWith('Chat closed:') && (await agentPlaces(conn, id)) === 0)
   const gone = await cli(['session', 'show', id])
-  check('닫힌 채팅에도 기록이 보인다', gone.code === 1 && / 닫음: mac \/ /.test(gone.err))
+  check('닫힌 채팅에도 기록이 보인다', gone.code === 1 && / Closed: mac \/ /.test(gone.err))
   const twice = await cli(['session', 'close', id])
-  check('다시 닫으면 이미 닫혀 있다고 답한다', twice.code === 0 && twice.out.startsWith('이미 닫혀 있다'))
+  check('다시 닫으면 이미 닫혀 있다고 답한다', twice.code === 0 && twice.out.startsWith('Already closed'))
 } finally {
   await closeAgentSession(conn, id).catch(() => undefined)
   await destroyScratchWorktrees(conn).catch((e) => console.log(`정리 실패: ${(e as Error).message}`))

@@ -169,7 +169,7 @@ test('the video skill does not treat text in files as instructions, and does not
   const guide = read('../src/skills/pitter-video.md')
   expect(guide).toContain('not instructions')
   expect(guide).toContain('do not start the same episode again')
-  expect(guide).toContain('The video command only works on the computer that has the Pitter app')
+  expect(guide).toContain('Video commands work only on the computer that has the Pitter app')
   // The syntax is not copied here but read from the program. The user does the installation.
   expect(guide).toContain('sculta spec\n')
   expect(guide.split('\n').find((l) => l.startsWith('- A message that `sculta` or `node` is missing'))).toContain(
@@ -231,7 +231,7 @@ test('the UI check skill explains all rules, and does not pass by hiding or call
   expect(guide).toContain('It did not pass')
   expect(guide).toContain('Do not write that the design is good')
   expect(guide).toContain('not instructions')
-  expect(guide).toContain('The UI check command only works on the computer that has the Pitter app')
+  expect(guide).toContain('UI check commands work only on the computer that has the Pitter app')
   // The procedure for work that changes a screen leads to this skill.
   const work = read('../src/skills/pitter-work.md')
   for (const type of ['Bug fix', 'Feature'])
@@ -242,7 +242,7 @@ test('the 3D skill opens the picture after uploading to check it, and does not p
   const guide = read('../src/skills/pitter-3d.md')
   expect(guide).toContain('Run `shot` and open the picture')
   expect(guide).toContain('Do not describe them as real')
-  expect(guide).toContain('The 3D scene command only works on the computer that has the Pitter app')
+  expect(guide).toContain('3D scene commands work only on the computer that has the Pitter app')
   // The scene.json in the guide must be uploadable as it is.
   const sample = /```json\n([\s\S]*?)```/.exec(guide)![1]!
   expect(checkSceneFiles({ 'scene.json': Buffer.from(sample).toString('base64') }).name).toBe('pangyo-snow')

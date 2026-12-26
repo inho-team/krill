@@ -135,7 +135,7 @@ try {
   sessions.push(a.sessionId)
   await sleep(8000)
   const stop = await cli(['task', 'stop', a.id])
-  check('일하는 중인 일을 멈춘다(종료 코드 0, 멈춤)', stop.code === 0 && stop.out.startsWith('멈춤:'))
+  check('일하는 중인 일을 멈춘다(종료 코드 0, 멈춤)', stop.code === 0 && stop.out.startsWith('Stopped:'))
   await sleep(12_000)
   const afterStop = await stateOf(a.id)
   check('멈춘 뒤에도 멈춤이고 실패 소식이 없다', afterStop.state === 'halted' && afterStop.news === null)

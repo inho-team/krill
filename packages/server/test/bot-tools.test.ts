@@ -122,20 +122,20 @@ test('다른 봇의 도구는 보이지 않고, 같은 이름을 따로 가진�
 test('받을 수 없는 폴더는 이유와 함께 거절한다', () => {
   const { tools } = rig()
   const bad: [ToolFiles, RegExp][] = [
-    [{ 'main.mjs': '' }, /tool\.json이 없다/],
-    [{ ...folder(), '../x.sh': '' }, /받을 수 없는 경로/],
-    [{ ...folder(), '/etc/x': '' }, /받을 수 없는 경로/],
-    [{ ...folder(), '.env': 'A=1' }, /받을 수 없는 경로/],
-    [{ ...folder(), 'Main.mjs': '' }, /대소문자만 다른/],
-    [{ ...folder(), 'a.bin': 'a\0b' }, /글 파일이 아니다/],
-    [{ ...folder(), 'key.txt': 'ghp_' + 'a'.repeat(36) }, /토큰이나 키/],
+    [{ 'main.mjs': '' }, /tool\.json is missing/],
+    [{ ...folder(), '../x.sh': '' }, /Path not allowed/],
+    [{ ...folder(), '/etc/x': '' }, /Path not allowed/],
+    [{ ...folder(), '.env': 'A=1' }, /Path not allowed/],
+    [{ ...folder(), 'Main.mjs': '' }, /differ only in case/],
+    [{ ...folder(), 'a.bin': 'a\0b' }, /Not a text file/],
+    [{ ...folder(), 'key.txt': 'ghp_' + 'a'.repeat(36) }, /token or key/],
     [{ ...folder(), 'big.txt': 'x'.repeat(257 * 1024) }, /256KB/],
     [folder('', { run: ['/bin/sh', '-c', 'x'] }), /run/],
     [folder('', { run: [] }), /run/],
     [folder('', { name: 'Bad Name' }), /name/],
     [folder('', { extra: 1 }), /tool\.json/],
-    [{ ...folder(), 'tool.json': '{' }, /JSON이 아니다/],
-    [Object.fromEntries([...Array(33).keys()].map((i) => [`f${i}.txt`, ''])), /32개/],
+    [{ ...folder(), 'tool.json': '{' }, /is not JSON/],
+    [Object.fromEntries([...Array(33).keys()].map((i) => [`f${i}.txt`, ''])), /More than 32 files/],
   ]
   for (const [files, why] of bad) expect(() => tools.save('m1', files), String(why)).toThrow(why)
   for (const [files] of bad) expect(() => tools.save('m1', files)).toThrow(ToolRefused)

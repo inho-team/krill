@@ -353,7 +353,7 @@ console.log(basename(await page.screenshot({ path: '${who}.png' })), await page.
       `console.log(await space.page('p1').evaluate('document.forms[0].name.value'))`,
     )
     expect(again.out.split('\n')[0]).toBe(who)
-    expect(await krill(['browser', 'finish', id])).toMatchObject({ code: 0, out: `끝냄: ${id}\n` })
+    expect(await krill(['browser', 'finish', id])).toMatchObject({ code: 0, out: `Finished: ${id}\n` })
   }
   await Promise.all([job('하나'), job('둘')])
 })

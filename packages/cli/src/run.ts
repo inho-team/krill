@@ -135,8 +135,8 @@ const MESSAGES = new Map(Object.entries({ start, send, wait, read, stop, close }
 /** Commands that only work on the computer that has the app. */
 const LOCAL = new Map(
   Object.entries({
-    browser: { name: 'browser', run: browser },
-    video: { name: 'video', run: video },
+    browser: { name: 'Browser', run: browser },
+    video: { name: 'Video', run: video },
     scene: { name: '3D scene', run: scene },
     design: { name: 'UI check', run: design },
   }),
@@ -244,7 +244,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
     const local = LOCAL.get(group ?? '')
     if (local) {
       if (connectionFile(io))
-        throw new CliError(`The ${local.name} command only works on the computer that has the Pitter app.`)
+        throw new CliError(`${local.name} commands work only on the computer that has the Pitter app.`)
       return await local.run(command, rest, io)
     }
     if (group === 'ticket') await ticket(command, rest, io)

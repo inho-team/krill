@@ -189,6 +189,6 @@ test('cannot be used from a command installed on another device', async () => {
   writeFileSync(file, '{}')
   r.io.env.PITTER_CONNECTION = file
   expect(await run(['video', 'status'], r.io)).toBe(1)
-  expect(r.err()).toBe('The video command only works on the computer that has the Pitter app.\n')
+  expect(r.err()).toBe('Video commands work only on the computer that has the Pitter app.\n')
   expect(r.calls).toEqual([])
 })

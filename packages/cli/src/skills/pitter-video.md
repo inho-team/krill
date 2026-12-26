@@ -122,7 +122,7 @@ Automatic review of a finished video, shorts, thumbnails and channel themes are 
 
 Exit code 1 means that the command or the job failed, and 2 means it was used incorrectly.
 
-- `The video command only works on the computer that has the Pitter app`: you are on another device. These commands work only on the Mac that runs Pitter. Tell the user.
+- `Video commands work only on the computer that has the Pitter app`: you are on another device. These commands work only on the Mac that runs Pitter. Tell the user.
 - `The Pitter app is not running` or `The Pitter app does not seem to be running`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
 - `The sandbox blocked the connection to Pitter`: your sandbox blocked the connection. Run the same command again with escalated permissions.
 - A message that the job did not finish because the app closed: Pitter closed during the job. Start it again.

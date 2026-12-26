@@ -80,5 +80,5 @@ test('list, unknown commands and other devices', async () => {
   const far = rig()
   far.io.env.PITTER_CONNECTION = '/x'
   expect(await run(['scene', 'list'], far.io)).toBe(1)
-  expect(far.err()).toContain('only works on the computer that has the Pitter app')
+  expect(far.err()).toContain('commands work only on the computer that has the Pitter app')
 })

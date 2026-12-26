@@ -358,5 +358,5 @@ test('경로: 명령으로 멈추고 닫으며, 닫힌 채팅을 조회하면 �
   expect(await call('/close', { from, stop: false })).toMatchObject({ body: { halt: { outcome: 'closed' } } })
   const gone = await call('')
   expect(gone.status).toBe(404)
-  expect(gone.body.message).toMatch(/^세션이 없다: you\. 마지막 기록: \d{4}-\d\d-\d\d \d\d:\d\d 닫음: /)
+  expect(gone.body.message).toMatch(/^세션이 없다: you\. 마지막 기록: \d{4}-\d\d-\d\d \d\d:\d\d Closed: /)
 })

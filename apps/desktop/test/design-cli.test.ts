@@ -56,7 +56,7 @@ test('주소를 두 크기로 검사하고, 고친 뒤 견준다', async () => {
   const [before, after] = [join(userData, 'before'), join(userData, 'after')]
   const first = await pitter(`${site.url}/design-bad`, '--out', before).done
   expect(first).toMatchObject({ code: 1, err: '' })
-  expect(first.out).toMatch(/^오류 \d+ · 경고 \d+ · 참고 \d+ · 판정 못 함 0\n조건: 1440×900, 390×844/)
+  expect(first.out).toMatch(/^errors \d+ · warnings \d+ · notes \d+ · could not judge 0\nConditions: 1440×900, 390×844/)
   const r = report(before)
   expect(new Set(r.groups.map((g) => g.rule)).size).toBe(7)
   expect(r.groups.find((g) => g.rule === 'contrast')).toMatchObject({ sizes: ['1440x900', '390x844'], count: 1 })
@@ -67,13 +67,16 @@ test('주소를 두 크기로 검사하고, 고친 뒤 견준다', async () => {
   expect(await spaces()).toEqual([])
 
   const again = await pitter(`${site.url}/design-bad`, '--out', after, '--against', join(before, 'check.json')).done
-  expect(again.out).toMatch(new RegExp(`^해결 0 · 남음 ${r.groups.length} · 새로 생김 0\n`))
+  expect(again.out).toMatch(new RegExp(`^fixed 0 · left ${r.groups.length} · new 0\n`))
   expect(report(after)).toEqual(r)
 }, 60_000)
 
 test('정상 페이지는 0이고, 열지 못하면 이유를 알린다', async () => {
   const good = await pitter(`${site.url}/design-good`, '--rule', 'contrast,overflow,clip,target,focus,ko-break').done
-  expect(good).toMatchObject({ code: 0, out: expect.stringContaining('오류 0 · 경고 0 · 참고 0 · 판정 못 함 0') })
+  expect(good).toMatchObject({
+    code: 0,
+    out: expect.stringContaining('errors 0 · warnings 0 · notes 0 · could not judge 0'),
+  })
   const off = await pitter('http://127.0.0.1:9/', '--json').done
   expect(off.code).toBe(1)
   expect(JSON.parse(off.out)).toMatchObject({ done: false, code: 'navigation_failed' })

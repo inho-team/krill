@@ -518,7 +518,7 @@ test('browser commands are refused on another device without asking', async () =
   await d.installed()
   const r = await d.go('browser', 'list')
   expect(r.code).toBe(1)
-  expect(r.err).toContain('only works on the computer that has the Pitter app')
+  expect(r.err).toContain('commands work only on the computer that has the Pitter app')
   expect(d.calls).toEqual([])
   expect((await d.go('browser', '--help')).code).toBe(0)
 })
