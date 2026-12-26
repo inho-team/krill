@@ -1,6 +1,6 @@
 import type { ScheduleItem } from './schedule.js'
 
-/** 날짜(YYYY-MM-DD)를 며칠 옮긴다. */
+/** Moves a date (YYYY-MM-DD) by a number of days. */
 export function shiftDate(date: string, days: number) {
   const d = new Date(date)
   d.setUTCDate(d.getUTCDate() + days)
@@ -9,7 +9,7 @@ export function shiftDate(date: string, days: number) {
 const pad = (n: number) => String(n).padStart(2, '0')
 const valid = (date: string) => Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date
 
-/** 입력 앞의 날짜와 시간만 읽어 본문 속 숫자나 링크를 보존한다. */
+/** Reads only the date and time at the start of the input, so that numbers and links in the body are preserved. */
 export function quickEvent(input: string, today: string, selected: string) {
   let date = selected
   let repeat: ScheduleItem['repeat'] = 'once'

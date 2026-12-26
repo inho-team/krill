@@ -11,7 +11,7 @@ pitter tool list
 pitter tool show pr-summary
 ```
 
-States are `승인` (approved, runs), `승인 대기` (waiting for the user), `거절` (rejected, with the user's reason in `show`) and `꺼짐` (the user turned it off).
+States are `approved` (runs), `waiting for approval` (waiting for the user), `refused` (with the user's reason in `show`) and `off` (the user turned it off).
 
 ## Run
 
@@ -88,15 +88,15 @@ There is no command to delete or rename a tool. Ask the user to do that in Pitte
 
 ## Errors
 
-`pitter tool run` exits with the tool's own exit code. For the other commands, 1 means the command failed and 2 means it was used incorrectly. Messages are in Korean.
+`pitter tool run` exits with the tool's own exit code. For the other commands, 1 means the command failed and 2 means it was used incorrectly.
 
-- `도구 명령은 ... 봇의 세션에서만 쓸 수 있다` or `이 셸에서는 세션을 알 수 없다`: this chat is not a Pitter bot session in a worktree. Tools are not available here. Tell the user.
-- `아직 승인된 판이 없다`: the user has not approved it. Ask them to review it in Pitter.
-- `사용자가 거절했다`: read the reason, fix the tool and upload it again.
-- `사용자가 꺼 둔 도구다`: only the user can turn it back on.
-- `쓸 수 있는 도구에 없다`: you do not have a tool by that name, or the user took the assignment back. Check `pitter tool list`.
-- `받은 파일이 승인된 해시와 다르다`: nothing ran. Report it to the user and do not retry.
-- `이 기기에 ... 프로그램이 없다`: the program in `run` is not installed here. Tell the user, or change the tool to use one that is.
-- `Pitter 앱이 꺼져 있다` or `Pitter 앱이 꺼져 있는 것 같다`: ask the user to open the Pitter app. Do not start it yourself.
-- `샌드박스가 Pitter 접속을 막았다` or `도구 파일을 놓을 수 없다`: your sandbox blocked it. Run the same command again with escalated permissions.
+- `Tool commands work only in a bot session` or `The session is unknown in this shell`: this chat is not a Pitter bot session in a worktree. Tools are not available here. Tell the user.
+- `no approved version yet`: the user has not approved it. Ask them to review it in Pitter.
+- `the user refused it`: read the reason, fix the tool and upload it again.
+- `the user turned this tool off`: only the user can turn it back on.
+- `not among the tools you can use`: you do not have a tool by that name, or the user took the assignment back. Check `pitter tool list`.
+- `The received files do not match the approved hash`: nothing ran. Report it to the user and do not retry.
+- `this device does not have the program ...`: the program in `run` is not installed here. Tell the user, or change the tool to use one that is.
+- `The Pitter app is not running` or `The Pitter app does not seem to be running`: ask the user to open the Pitter app. Do not start it yourself.
+- `The sandbox blocked the connection to Pitter` or `Cannot place the tool files`: your sandbox blocked it. Run the same command again with escalated permissions.
 - Any other error: report it as it is.

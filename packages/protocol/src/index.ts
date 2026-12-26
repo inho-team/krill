@@ -3,7 +3,7 @@ export * from './plugin-settings.js'
 export * from './automation-settings.js'
 export * from './ssh-settings.js'
 export * from './link-preview.js'
-/** Pitter API(서버 ↔ 화면) 버전. 메시지 형식이 호환되지 않게 바뀌면 올린다. */
+/** Version of the Pitter API (server ↔ screen). Raised when the message format changes incompatibly. */
 export const API_VERSION = 1
 
 export * from './admin-lock.js'

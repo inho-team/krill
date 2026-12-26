@@ -88,25 +88,25 @@ try {
   check('does not close while working', busy.code === 1 && busy.err.includes('still working'))
 
   const stop = await cli(['session', 'stop', id])
-  check('confirms the stop', stop.code === 0 && stop.out.startsWith('멈춤:'))
-  check('reports text left in the queue', stop.out.includes('대기 중인 글 1개가 남았다'))
+  check('confirms the stop', stop.code === 0 && stop.out.startsWith('Stopped:'))
+  check('reports text left in the queue', stop.out.includes('Queued messages: 1. They may run'))
   await sleep(3000)
   check(
     'reports the background work that ended with it, and the process is gone',
-    stop.out.includes('백그라운드 작업 1개도 끝났다') && !napping(),
+    stop.out.includes('also ended background jobs (1)') && !napping(),
   )
   const load = await agentLoad(conn, id)
   console.log(`3 seconds after the stop: ${JSON.stringify(load)}`)
   check('stays stopped and the chat stays open', load.working === false && (await agentPlaces(conn, id)) === 1)
   const show = await cli(['session', 'show', id])
-  check('records who stopped it', / 멈춤: mac \/ /.test(show.out))
+  check('records who stopped it', / Stopped: mac \/ /.test(show.out))
 
   const close = await cli(['session', 'close', id, '--stop'])
-  check('closes', close.code === 0 && close.out.startsWith('채팅 닫음:') && (await agentPlaces(conn, id)) === 0)
+  check('closes', close.code === 0 && close.out.startsWith('Chat closed:') && (await agentPlaces(conn, id)) === 0)
   const gone = await cli(['session', 'show', id])
-  check('a closed chat still shows the record', gone.code === 1 && / 닫음: mac \/ /.test(gone.err))
+  check('a closed chat still shows the record', gone.code === 1 && / Closed: mac \/ /.test(gone.err))
   const twice = await cli(['session', 'close', id])
-  check('closing again says it is already closed', twice.code === 0 && twice.out.startsWith('이미 닫혀 있다'))
+  check('closing again says it is already closed', twice.code === 0 && twice.out.startsWith('Already closed'))
 } finally {
   await closeAgentSession(conn, id).catch(() => undefined)
   await destroyScratchWorktrees(conn).catch((e) => console.log(`cleanup failed: ${(e as Error).message}`))

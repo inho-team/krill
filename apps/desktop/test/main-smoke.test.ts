@@ -104,7 +104,7 @@ test('the bundled pitter command creates and reads tickets of the running app', 
   }
   expect(JSON.parse(await pitter('ticket', 'list', '--json'))).toEqual({ tickets: [] })
   await pitter('ticket', 'create', '--title', '앱 시험')
-  expect(await pitter('ticket', 'update', 'PIT-1', '--status', 'review')).toBe('PIT-1  review  앱 시험  미배정\n')
+  expect(await pitter('ticket', 'update', 'PIT-1', '--status', 'review')).toBe('PIT-1  review  앱 시험  unassigned\n')
 })
 
 test('the local window saves advanced settings and restores the original values before a restart', async () => {

@@ -14,11 +14,11 @@ import type { WorkflowServerMessage } from './workflow.js'
 import type { Alert } from './push.js'
 import { terminalClientMessages, type TerminalServerMessage } from './terminal.js'
 
-/** 화면 → 서버 */
+/** Screen → server */
 export const ClientMessage = z.discriminatedUnion('type', [...terminalClientMessages, ...agentClientMessages])
 export type ClientMessage = z.infer<typeof ClientMessage>
 
-/** 서버 → 화면 */
+/** Server → screen */
 export type ServerMessage =
   | { v: 1; type: 'alert'; alert: Alert }
   | TerminalServerMessage

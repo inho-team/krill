@@ -25,16 +25,16 @@ const One = z.object({ tool: CliTool })
 const Many = z.object({ tools: z.array(CliTool) })
 
 const STATE: Record<CliTool['state'], string> = {
-  approved: '승인',
-  pending: '승인 대기',
-  rejected: '거절',
-  off: '꺼짐',
+  approved: 'approved',
+  pending: 'waiting for approval',
+  rejected: 'refused',
+  off: 'off',
 }
 const TIMEOUT_DEFAULT_S = 600
 const TIMEOUT_MAX_S = 86_400
 const SAVE_MS = 30_000
 
-/** 도구 프로그램을 띄운다. 시험에서는 가짜로 바꾼다. */
+/** Starts a tool program. Tests replace it with a fake. */
 export type Exec = (
   program: string,
   argv: string[],
@@ -43,7 +43,7 @@ export type Exec = (
 
 const realExec: Exec = (program, argv, o) =>
   new Promise((done) => {
-    // 셸을 거치지 않는다. 입출력은 부른 쪽에 그대로 잇는다.
+    // Does not go through a shell. Input and output are connected directly to the caller.
     const child = spawn(program, argv, { cwd: o.cwd, env: o.env, stdio: 'inherit', shell: false })
     let timedOut = false
     const timer = setTimeout(() => {
@@ -60,27 +60,30 @@ const realExec: Exec = (program, argv, o) =>
     })
   })
 
-/** 부른 세션. 서버가 이 세션으로 봇을 찾는다. */
+/** The calling session. The server finds the bot by this session. */
 function me(io: Io): string {
   const id = io.env.ORCA_AGENT_SESSION_ID
-  if (!id) throw new CliError('도구 명령은 Pitter가 연 봇의 세션 안에서만 쓴다. 이 셸에서는 세션을 알 수 없다.')
+  if (!id)
+    throw new CliError(
+      'Tool commands work only inside a bot session that Pitter opened. The session is unknown in this shell.',
+    )
   return id
 }
 
 function toolName(s: string): string {
-  if (!ToolName.safeParse(s).success) throw new UsageError(`도구 이름이 아니다: ${s}`)
+  if (!ToolName.safeParse(s).success) throw new UsageError(`Not a tool name: ${s}`)
   return s
 }
 
-/** 배정받은 도구는 `이름@ID`로도 가리킨다. */
+/** An assigned tool can also be named as `name@ID`. */
 function toolRef(s: string): string {
-  if (!ToolRef.safeParse(s).success) throw new UsageError(`도구 이름이 아니다: ${s}`)
+  if (!ToolRef.safeParse(s).success) throw new UsageError(`Not a tool name: ${s}`)
   return encodeURIComponent(s)
 }
 
 const hashOf = (files: ToolFiles) => createHash('sha256').update(toolCanonical(files)).digest('hex')
 
-/** 폴더의 글 파일을 읽는다. 링크와 글이 아닌 파일은 올리지 않는다. */
+/** Reads the text files in the folder. Links and files that are not text are not uploaded. */
 function readFolder(root: string): ToolFiles {
   const files: ToolFiles = {}
   let total = 0
@@ -89,26 +92,26 @@ function readFolder(root: string): ToolFiles {
     try {
       names = readdirSync(dir).sort()
     } catch (e) {
-      throw new CliError(`도구 폴더를 읽을 수 없다: ${dir}(${(e as NodeJS.ErrnoException).code})`)
+      throw new CliError(`Cannot read the tool folder: ${dir} (${(e as NodeJS.ErrnoException).code})`)
     }
     for (const name of names) {
       const path = join(dir, name)
       const rel = prefix + name
       const stat = lstatSync(path)
-      if (stat.isSymbolicLink()) throw new CliError(`링크는 올릴 수 없다: ${rel}`)
+      if (stat.isSymbolicLink()) throw new CliError(`Links cannot be uploaded: ${rel}`)
       if (stat.isDirectory()) {
         walk(path, `${rel}/`)
         continue
       }
-      if (!stat.isFile()) throw new CliError(`파일이 아니다: ${rel}`)
+      if (!stat.isFile()) throw new CliError(`Not a file: ${rel}`)
       total += stat.size
       if (Object.keys(files).length >= TOOL_MAX_FILES)
-        throw new CliError(`파일이 ${TOOL_MAX_FILES}개를 넘는다. 도구에 필요한 파일만 폴더에 둔다.`)
-      if (total > TOOL_MAX_BYTES) throw new CliError(`파일을 합쳐 ${TOOL_MAX_BYTES / 1024}KB를 넘는다.`)
+        throw new CliError(`More than ${TOOL_MAX_FILES} files. Keep only the files the tool needs in the folder.`)
+      if (total > TOOL_MAX_BYTES) throw new CliError(`The files add up to more than ${TOOL_MAX_BYTES / 1024}KB.`)
       try {
         files[rel] = new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(path))
       } catch {
-        throw new CliError(`UTF-8 글 파일이 아니다: ${rel}`)
+        throw new CliError(`Not a UTF-8 text file: ${rel}`)
       }
     }
   }
@@ -116,7 +119,7 @@ function readFolder(root: string): ToolFiles {
   return files
 }
 
-/** 폴더 안의 모든 파일(상대 경로). 없으면 빈 목록. */
+/** All files in the folder (relative paths). An empty list if it does not exist. */
 function listed(root: string): string[] {
   const out: string[] = []
   const walk = (dir: string, prefix: string) => {
@@ -141,7 +144,7 @@ function writeFiles(root: string, files: ToolFiles): void {
   }
 }
 
-/** 승인된 판을 기기에 놓는다. 놓여 있는 것이 한 글자라도 다르면 지우고 다시 쓴다. */
+/** Places the approved version on the device. If what is there differs by even one character, deletes it and writes it again. */
 function place(io: Io, source: CliToolSource): string {
   const root = io.env.PITTER_TOOL_CACHE || join(io.home, '.pitter', 'tools')
   const dir = join(root, source.hash)
@@ -161,7 +164,7 @@ function place(io: Io, source: CliToolSource): string {
     writeFiles(dir, source.files)
   } catch (e) {
     throw new CliError(
-      `도구 파일을 놓을 수 없다(${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}): ${dir}. 샌드박스 안이면 권한을 올려 다시 실행한다.`,
+      `Cannot place the tool files (${(e as NodeJS.ErrnoException).code ?? 'unknown error'}): ${dir}. Inside a sandbox, run it again with escalated permissions.`,
     )
   }
   return dir
@@ -171,21 +174,21 @@ const line = (t: CliTool) =>
   row([
     t.ref,
     STATE[t.state],
-    t.approved === null ? null : `${t.approved}판`,
-    t.owner === null ? '내 도구' : `${t.owner || '주인 없음'}의 도구`,
+    t.approved === null ? null : `version ${t.approved}`,
+    t.owner === null ? 'my tool' : `tool of ${t.owner || '(no owner)'}`,
     t.description,
   ])
 
 const detail = (t: CliTool) =>
   fields([
-    ['이름', t.ref],
-    ['만든 봇', t.owner === null ? '나' : t.owner || '주인 없음'],
-    ['상태', STATE[t.state]],
-    ['실행되는 판', t.approved === null ? null : `${t.approved}판`],
-    ['대기 중인 판', t.pending === null ? null : `${t.pending}판`],
-    ['설명', t.description],
-    ['사용법', t.usage],
-    ...(t.reason === null ? [] : [['거절 이유', t.reason || '(적지 않음)'] as [string, string]]),
+    ['Name', t.ref],
+    ['Made by', t.owner === null ? 'me' : t.owner || '(no owner)'],
+    ['State', STATE[t.state]],
+    ['Version that runs', t.approved === null ? null : String(t.approved)],
+    ['Version waiting', t.pending === null ? null : String(t.pending)],
+    ['Description', t.description],
+    ['Usage', t.usage],
+    ...(t.reason === null ? [] : [['Reason for refusal', t.reason || '(not given)'] as [string, string]]),
   ])
 
 export async function tool(
@@ -198,7 +201,7 @@ export async function tool(
     case 'list': {
       const { values } = args(argv, { json }, 0)
       const r = await call(io, 'GET', `/tools${query({ me: me(io) })}`, Many)
-      print(io, values.json, r, () => r.tools.map(line).join('') || '쓸 수 있는 도구가 없다.\n')
+      print(io, values.json, r, () => r.tools.map(line).join('') || 'No tools to use.\n')
       return 0
     }
     case 'show': {
@@ -220,10 +223,10 @@ export async function tool(
       const r = await call(io, 'POST', '/tools', CliToolSaved, { me: session, files }, SAVE_MS)
       print(io, values.json, r, () =>
         r.same
-          ? `바뀐 것이 없다: ${r.tool.name} ${r.n}판(${STATE[r.tool.state]}).\n`
+          ? `Nothing changed: ${r.tool.name} version ${r.n} (${STATE[r.tool.state]}).\n`
           : r.tool.approved === null
-            ? `올림: ${r.tool.name} ${r.n}판. 사용자가 Pitter에서 승인하면 쓸 수 있다.\n`
-            : `올림: ${r.tool.name} ${r.n}판(승인 대기). 승인 전까지는 ${r.tool.approved}판이 실행된다.\n`,
+            ? `Uploaded: ${r.tool.name} version ${r.n}. It can be used once the user approves it in Pitter.\n`
+            : `Uploaded: ${r.tool.name} version ${r.n} (waiting for approval). Version ${r.tool.approved} runs until it is approved.\n`,
       )
       return 0
     }
@@ -232,22 +235,23 @@ export async function tool(
       const name = toolName(positionals[0]!)
       const target = resolve(io.cwd, values.to ?? name)
       if (!values.force && listed(target).length)
-        throw new CliError(`폴더가 비어 있지 않다: ${target}. 덮어쓰려면 --force를 붙인다.`)
+        throw new CliError(`The folder is not empty: ${target}. Add --force to overwrite.`)
       const r = await call(io, 'GET', `/tools/${name}/source${query({ me: me(io) })}`, CliToolSource)
-      if (hashOf(r.files) !== r.hash) throw new CliError('받은 파일이 서버의 해시와 다르다. 쓰지 않았다.')
+      if (hashOf(r.files) !== r.hash)
+        throw new CliError('The received files do not match the hash from the server. Nothing was written.')
       try {
-        // 다른 경로의 글은 protocol의 경로 규칙으로 걸렀다. 폴더 밖을 가리키지 못한다.
+        // Text with other paths was filtered out by the path rules in protocol. It cannot point outside the folder.
         checkToolFiles(r.files)
         writeFiles(target, r.files)
       } catch (e) {
         throw new CliError(
-          e instanceof ToolRefused ? e.message : `쓸 수 없다(${(e as NodeJS.ErrnoException).code}): ${target}`,
+          e instanceof ToolRefused ? e.message : `Cannot write (${(e as NodeJS.ErrnoException).code}): ${target}`,
         )
       }
       print(io, values.json, { name: r.name, n: r.n, to: target, files: Object.keys(r.files).sort() }, () =>
         fields([
-          ['받음', `${r.name} ${r.n}판`],
-          ['폴더', target],
+          ['Received', `${r.name} version ${r.n}`],
+          ['Folder', target],
         ]),
       )
       return 0
@@ -260,8 +264,9 @@ export async function tool(
       const ref = toolRef(name)
       const timeoutS = integer('timeout', values.timeout, TIMEOUT_DEFAULT_S, TIMEOUT_MAX_S)
       const r = await call(io, 'GET', `/tools/${ref}/run${query({ me: me(io) })}`, CliToolSource)
-      // 사용자가 승인한 내용과 같은지 확인한 뒤에만 실행한다.
-      if (hashOf(r.files) !== r.hash) throw new CliError('받은 파일이 승인된 해시와 다르다. 실행하지 않았다.')
+      // Runs only after checking that it matches what the user approved.
+      if (hashOf(r.files) !== r.hash)
+        throw new CliError('The received files do not match the approved hash. The tool was not run.')
       try {
         checkToolFiles(r.files)
       } catch (e) {
@@ -269,20 +274,22 @@ export async function tool(
       }
       const dir = place(io, r)
       const [program, ...fixed] = r.run
-      if (!program || isAbsolute(program)) throw new CliError('도구의 run이 잘못됐다.')
-      // 폴더 안의 파일을 가리키는 인자는 놓인 위치의 절대 경로로 바꾼다.
+      if (!program || isAbsolute(program)) throw new CliError("The tool's run is not valid.")
+      // Arguments that point to files in the folder become absolute paths of where they were placed.
       const own = fixed.map((a) => (Object.hasOwn(r.files, a) ? join(dir, ...a.split('/')) : a))
       const done = await exec(program, [...own, ...rest], {
         cwd: io.cwd,
         env: { ...io.env, PITTER_TOOL_DIR: dir, PITTER_TOOL_NAME: r.name },
         timeoutMs: timeoutS * 1000,
       })
-      if (done.missing) throw new CliError(`${name}: 이 기기에 ${program} 프로그램이 없다.`)
+      if (done.missing) throw new CliError(`${name}: this device does not have the program ${program}.`)
       if (done.timedOut)
-        throw new CliError(`${name}: ${timeoutS}초 안에 끝나지 않아 멈췄다. --timeout으로 늘릴 수 있다.`)
+        throw new CliError(
+          `${name}: stopped because it did not finish within ${timeoutS} seconds. Use --timeout to allow more time.`,
+        )
       return done.code
     }
     default:
-      throw new UsageError(`모르는 도구 명령: ${command ?? '(없음)'}`)
+      throw new UsageError(`Unknown tool command: ${command ?? '(none)'}`)
   }
 }

@@ -1,11 +1,11 @@
 import * as z from 'zod'
 
-/** 외부 접속(폰) 상태. 로컬 화면의 설정 대화상자가 읽는다. */
+/** State of outside access (phone). Read by the settings dialog on the local screen. */
 export type RemoteStatus = {
   enabled: boolean
-  /** 폰이 여는 https 주소(Tailscale). */
+  /** The https address that the phone opens (Tailscale). */
   url?: string
-  /** 외부 전용 로컬 포트. */
+  /** Local port only for outside access. */
   port?: number
   tailscale: 'ok' | 'missing' | 'error'
   error?: string
@@ -13,19 +13,19 @@ export type RemoteStatus = {
   restoreMinutes: number
 }
 
-/** 일회용 기기 등록 코드. */
+/** One-time device registration code. */
 export type PairCode = { code: string; expiresAt: number; url?: string }
 
 export type DeviceSummary = { id: string; name: string; createdAt: number; lastSeenAt?: number }
 
-/** 이 화면이 누구인가: 로컬(맥북 창) 또는 등록한 기기. */
+/** Who this screen is: local (the window on the local Mac) or a registered device. */
 export type WhoAmI = {
   kind: 'local' | 'device'
   deviceName?: string
-  /** 기기에만: 폰 크기 터미널을 떠난 뒤 복원까지(분)와 유지 설정. 화면의 안내 문구에 쓴다. */
+  /** Only for devices: minutes until restoring after leaving a phone-size terminal, and the setting to keep it. Used in the screen's guidance text. */
   keepPhoneSize?: boolean
   restoreMinutes?: number
-  /** 기기에만: 서버가 지원하는 API 버전(API_VERSION). 앱은 따로 설치하므로 맞는지 확인한다. */
+  /** Only for devices: the API version the server supports (API_VERSION). The app is installed separately, so it checks whether they match. */
   appApi?: number
 }
 
@@ -39,17 +39,17 @@ export const RemoteSettingsPatch = z
   .strict()
 export type RemoteSettingsPatch = z.infer<typeof RemoteSettingsPatch>
 
-/** 코드는 혼동 글자(0·1·O·I) 없는 대문자·숫자 8자. */
+/** The code is 8 uppercase letters and digits without easily confused characters (0, 1, O, I). */
 export const ClaimRequest = z.object({
   code: z.string().regex(/^[A-HJ-NP-Z2-9]{8}$/),
   name: z.string().trim().min(1).max(60),
-  /** 네이티브 앱. 쿠키 대신 본문으로 기기 토큰을 받는다. */
+  /** A native app. It receives the device token in the body instead of a cookie. */
   client: z.literal('app').optional(),
 })
 export type ClaimRequest = z.infer<typeof ClaimRequest>
 
-/** 앱 등록의 답. 토큰은 폰의 안전한 저장소에만 둔다. */
+/** Answer to an app registration. The token is kept only in the phone's secure storage. */
 export type AppPaired = WhoAmI & { token: string }
 
-/** 서버 → 로컬 화면 */
+/** Server → local screen */
 export type RemoteServerMessage = { v: 1; type: 'devices.changed'; devices: DeviceSummary[] }

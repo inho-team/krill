@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { here } from '../src/here.js'
 
-test('부른 폴더의 진짜 경로와 연결 워크트리를 알아낸다', async () => {
+test('finds the real path of the calling folder and its linked worktree', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'krill 여기-')))
   const dir = (p: string, git?: string) => {
     mkdirSync(join(root, p, 'src'), { recursive: true })
@@ -18,7 +18,7 @@ test('부른 폴더의 진짜 경로와 연결 워크트리를 알아낸다', as
   const scratch = dir('repo/.claude/worktrees/t', join(main, '.git/worktrees/t'))
   expect(await here(join(scratch, 'src'))).toMatchObject({ linked: scratch })
   expect(await here(scratch)).toMatchObject({ linked: scratch })
-  // Windows의 git이 쓰는 모양.
+  // The form git uses on Windows.
   const win = dir('win', 'C:/repo/.git/worktrees/w')
   expect(await here(win)).toMatchObject({ linked: win })
 
@@ -32,6 +32,6 @@ test('부른 폴더의 진짜 경로와 연결 워크트리를 알아낸다', as
   })
 })
 
-test('없는 폴더면 받은 경로를 그대로 쓴다', async () => {
+test('uses the received path as is when the folder does not exist', async () => {
   expect(await here('/nonexistent/x')).toEqual({ cwd: '/nonexistent/x', real: '/nonexistent/x' })
 })

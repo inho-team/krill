@@ -8,20 +8,20 @@ const step = z.number().min(-5000).max(5000)
 const [, , key] = DeviceInput.options
 
 /**
- * 화면 → 서버(/api/v1/browser-ws). 자리는 화면의 비율(0..1)로 보낸다.
- * arrived 말고는 사용자가 원격 화면에서 조작하는 공간에서만 듣는다.
+ * Screen → server (/api/v1/browser-ws). Positions are sent as a ratio of the screen (0..1).
+ * Except for arrived, these are only heard in a space the user is controlling from a remote screen.
  */
 export const BrowserScreenInput = z.discriminatedUnion('type', [
-  /** 페이지를 보여 줄 칸의 크기. */
+  /** Size of the pane that will show the page. */
   z.object({ type: z.literal('size'), width: side, height: side }).strict(),
-  /** cancel: 누르던 것을 없던 일로 한다(폰의 시스템 동작이 가로챘을 때). */
+  /** cancel: undoes an ongoing press (when a system gesture on the phone took over). */
   z.object({ type: z.literal('touch'), phase: z.enum(['begin', 'move', 'end', 'cancel']), ...at }).strict(),
   z.object({ type: z.literal('wheel'), ...at, dx: step, dy: step }).strict(),
   z.object({ type: z.literal('text'), text: z.string().max(5000) }).strict(),
   key,
-  /** 보내 온 자리(cursor)에 커서가 닿았다. 보기만 하는 화면도 보낸다. */
+  /** The cursor reached the position that was sent (cursor). View-only screens send this too. */
   z.object({ type: z.literal('arrived'), n: z.number().int().min(1) }).strict(),
-  /** 페이지가 물은 것(BrowserPrompt)에 답한다. false는 취소. */
+  /** Answers what the page asked (BrowserPrompt). false is cancel. */
   z
     .object({
       type: z.literal('answer'),
@@ -32,24 +32,24 @@ export const BrowserScreenInput = z.discriminatedUnion('type', [
 ])
 export type BrowserScreenInput = z.infer<typeof BrowserScreenInput>
 
-/** 누르면 운영체제 창이 뜨는 입력. 원격 화면에서 대신 고르게 한다. */
+/** An input that opens an operating system dialog when clicked. The remote screen lets the user choose instead. */
 export type BrowserPick =
   | { kind: 'select'; multiple: boolean; options: { label: string; disabled?: true; selected?: true }[] }
-  /** input은 `date`처럼 HTML의 type이다. */
+  /** input is an HTML type, like `date`. */
   | { kind: 'input'; input: string; value: string; min?: string; max?: string }
 
-/** 페이지가 사용자에게 묻는 것. 답할 때까지 화면에 보인다. */
+/** Something the page asks the user. Stays on screen until answered. */
 export type BrowserPrompt = { id: string } & (
   | { kind: 'dialog'; dialog: string; message: string }
   | BrowserPick
-  /** 파일을 달라고 한다. 답은 맡긴 파일(HeldFile)의 id들이다. 받을 수 있다고 한 화면(files=1)에만 묻는다. */
+  /** Asks for files. The answer is the ids of the held files (HeldFile). Only asked on screens that said they can accept it (files=1). */
   | { kind: 'file'; multiple: boolean }
 )
 
-/** 서버 → 화면. 그림은 따로 기기 프레임(kind 1, 크기 0×0)으로 간다. */
+/** Server → screen. Images go separately as device frames (kind 1, size 0×0). */
 export type BrowserScreenMessage =
   | { type: 'prompt'; prompt: BrowserPrompt | null }
-  /** 에이전트가 곧 조작할 자리(0..1). 커서가 닿으면 arrived로 답하고, press면 이어서 누른다. */
+  /** The position the agent will act on soon (0..1). Answer with arrived when the cursor gets there; with press, it clicks right after. */
   | { type: 'cursor'; n: number; x: number; y: number; press?: true }
-  /** file: 페이지가 파일을 달라고 했지만 이 화면에서는 올릴 수 없다. */
+  /** file: the page asked for a file, but it cannot be uploaded on this screen. */
   | { type: 'notice'; code: 'file' }

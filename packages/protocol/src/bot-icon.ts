@@ -1,4 +1,4 @@
-// 각 팔레트의 밝은 면, 중간색, 그늘을 차례로 배치한다.
+// Each palette lists the light side, the middle tone and the shade, in this order.
 const hair = [
   '62647a 2c3047 151628',
   '97644a 603a2a 311b1d',
@@ -200,7 +200,7 @@ function clothes(style: number) {
   )
 }
 
-// 전신과 프로필은 같은 캐릭터를 쓰고 화면에 보이는 영역만 바꾼다.
+// The full body and the profile use the same character. Only the visible area changes.
 export function botIcon(id: number, view: 'face' | 'full' = 'face') {
   const style = id % 10
   const row = Math.floor(id / 10) % 10

@@ -4,7 +4,7 @@ import { CliDesignCheck } from '../src/index.js'
 const base = { sizes: [{ width: 1440, height: 900 }], rules: ['contrast'], palette: null }
 const ok = (v: object) => CliDesignCheck.safeParse({ ...base, ...v }).success
 
-test('주소나 열린 페이지 가운데 하나만 받는다', () => {
+test('accepts only one of an address or an open page', () => {
   expect(ok({ url: 'localhost:5173' })).toBe(true)
   expect(ok({ space: 'sp_a-1', page: 'p1' })).toBe(true)
   expect(ok({ url: 'localhost:5173', space: 'sp_a-1', page: 'p1' })).toBe(false)
@@ -12,7 +12,7 @@ test('주소나 열린 페이지 가운데 하나만 받는다', () => {
   expect(ok({})).toBe(false)
 })
 
-test('크기, 규칙, 색의 한도를 지킨다', () => {
+test('respects the limits on sizes, rules and colors', () => {
   const at = (v: object) => ok({ url: 'a.example', ...v })
   const size = { width: 390, height: 844 }
   expect(at({ sizes: [size, size, size, size] })).toBe(true)
@@ -24,5 +24,5 @@ test('크기, 규칙, 색의 한도를 지킨다', () => {
   expect(at({ rules: [] })).toBe(false)
   expect(at({ palette: ['#a1b2c3'] })).toBe(true)
   expect(at({ palette: ['red'] })).toBe(false)
-  expect(at({ waitFor: 'text=저장' })).toBe(true)
+  expect(at({ waitFor: 'text=Save' })).toBe(true)
 })

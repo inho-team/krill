@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { ScreenInput, ScreenStatus, SCREEN_CLOSE } from '../src/index.js'
 
-test('화면 입력의 범위를 지킨다', () => {
+test('respects the ranges of screen input', () => {
   const ok = (v: unknown) => ScreenInput.safeParse(v).success
   expect(ok({ type: 'pointer', x: 0.5, y: 1, buttons: 1, clicks: 2 })).toBe(true)
   expect(ok({ type: 'pointer', x: 1.01, y: 0, buttons: 0, clicks: 1 })).toBe(false)
@@ -20,7 +20,7 @@ test('화면 입력의 범위를 지킨다', () => {
   expect(ok({ type: 'ack', frames: 1.5 })).toBe(false)
 })
 
-test('화면 상태와 닫기 코드', () => {
+test('screen status and close codes', () => {
   const ok = (v: unknown) => ScreenStatus.safeParse(v).success
   expect(ok({ type: 'status', state: 'starting' })).toBe(true)
   expect(ok({ type: 'status', state: 'live', width: 1920, height: 1080, canControl: false })).toBe(true)
