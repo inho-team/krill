@@ -26,7 +26,7 @@ const LINE_HEIGHT: f32 = 1.3;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("글꼴 파일을 읽을 수 없음 {0}: {1}")]
+    #[error("cannot read font file {0}: {1}")]
     Font(PathBuf, std::io::Error),
 }
 
@@ -64,25 +64,25 @@ pub struct Run {
     pub color: [u8; 4],
 }
 
-/// 글자 그림자: 글자 모양을 흐리게 번진 검정 층으로 (dx, dy)만큼 밀어 글자 아래에 깐다.
+/// Text shadow: a blurred black layer of the glyph shapes, shifted by (dx, dy) and placed under the text.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shadow {
     pub dx: f32,
     pub dy: f32,
-    /// 번짐 반경(px). 상자 흐림 3회로 가우스 흐림에 가깝게 만든다.
+    /// Blur radius (px). Three box blurs approximate a Gaussian blur.
     pub blur: f32,
-    /// 그림자 진하기(0–1)
+    /// Shadow strength (0–1)
     pub opacity: f32,
 }
 
-/// 한 색 구간(run)이 한 줄에서 차지하는 가로 구간. 좌표는 레이아웃 상자 왼쪽 위 기준이다.
+/// Horizontal span that one color run takes up on one line. Coordinates start at the top left of the layout box.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RunSpan {
-    /// `layout`에 준 `runs`의 순번
+    /// Index of the run in the `runs` passed to `layout`
     pub run: usize,
     pub x0: f32,
     pub x1: f32,
-    /// 그 줄의 baseline y
+    /// Baseline y of that line
     pub baseline: f32,
 }
 
@@ -110,30 +110,30 @@ struct TextLayers {
 }
 
 impl TextLayers {
-    /// 글자와 효과의 RGBA 버퍼가 차지하는 바이트 수를 반환한다.
+    /// Returns how many bytes the RGBA buffers of the text and effects take.
     fn bytes(&self) -> usize {
         self.glyphs.data().len() + self.effect.as_ref().map_or(0, |p| p.data().len())
     }
 }
 
-/// 셰이핑·줄바꿈이 끝난 글자 덩어리. `draw`가 그대로 그린다.
+/// A block of text after shaping and line breaking. `draw` draws it as is.
 pub struct Layout {
     pub lines: usize,
     pub width: f32,
     pub height: f32,
-    /// .notdef(글리프 없음)로 해석된 글리프 수
+    /// Number of glyphs resolved to .notdef (no glyph)
     pub missing_glyphs: usize,
     px: f32,
     text: Box<str>,
-    /// (글리프, 줄 baseline y, 줄 너비). 글꼴 시스템에 묶이지 않은 값이다.
+    /// (glyph, line baseline y, line width). These values are not tied to the font system.
     glyphs: Box<[(LayoutGlyph, f32, f32)]>,
-    /// glyphs와 같은 순서. 공백 글리프인지
+    /// Same order as glyphs. Whether each glyph is a space
     spaces: Box<[bool]>,
     layers: Mutex<Option<Box<LayerEntry>>>,
 }
 
 impl Layout {
-    /// 같은 key가 반복될 때만 build 결과를 보관하고 전체 픽셀 예산을 넘으면 오래된 층을 내보낸다.
+    /// Keeps the build result only when the same key repeats, and evicts old layers when the total pixel budget is exceeded.
     fn layers(
         &self,
         key: LayerKey,
@@ -166,17 +166,17 @@ impl Layout {
         Some(layers)
     }
 
-    /// 줄바꿈이 반영된 텍스트(줄 구분은 `\n`)
+    /// The text with line breaks applied (lines are separated by `\n`)
     pub fn text(&self) -> &str {
         &self.text
     }
 
-    /// 글자 크기(px)
+    /// Font size (px)
     pub fn px(&self) -> f32 {
         self.px
     }
 
-    /// 첫 글리프의 색(색 구간이 하나인 글자에서 다시 레이아웃할 때 쓴다)
+    /// Color of the first glyph (used to lay out single-run text again)
     pub fn first_color(&self) -> Option<[u8; 4]> {
         self.glyphs
             .first()
@@ -184,8 +184,8 @@ impl Layout {
             .map(|c| [c.r(), c.g(), c.b(), c.a()])
     }
 
-    /// 색 구간마다 줄별 가로 구간(앞뒤 공백 제외). `align`은 `draw`에 줄 정렬과 같아야 한다.
-    /// 밑줄처럼 특정 구간에 붙는 장식을 그릴 때 쓴다.
+    /// Horizontal spans per line for each color run (without leading or trailing spaces). `align` must match the line alignment passed to `draw`.
+    /// Used to draw decorations attached to a run, such as underlines.
     pub fn run_spans(&self, align: Align) -> Vec<RunSpan> {
         let mut out: Vec<RunSpan> = Vec::new();
         for ((g, line_y, line_w), &space) in self.glyphs.iter().zip(&self.spaces) {
@@ -222,8 +222,8 @@ pub struct TextEngine {
 }
 
 impl TextEngine {
-    /// 지정한 글꼴 파일을 등록한다. Pretendard가 없으면 AppleSDGothicNeo로 대체하고 경고한다.
-    /// 시스템 글꼴은 혼합 문자 대체용으로 그대로 둔다.
+    /// Registers the given font files. Without Pretendard it falls back to AppleSDGothicNeo and warns.
+    /// System fonts stay loaded as a fallback for mixed scripts.
     pub fn new(font_paths: &[PathBuf]) -> Result<Self> {
         let mut db = Database::new();
         db.load_system_fonts();
@@ -246,7 +246,7 @@ impl TextEngine {
             match std::fs::read(p) {
                 Ok(data) => db.load_font_data(data),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    eprintln!("경고: 글꼴 파일이 없어 건너뜀: {}", p.display());
+                    eprintln!("warning: skipping missing font file: {}", p.display());
                 }
                 Err(e) => return Err(Error::Font(p.clone(), e)),
             }
@@ -257,7 +257,7 @@ impl TextEngine {
         {
             PRIMARY_FAMILY
         } else {
-            eprintln!("경고: Pretendard를 찾지 못해 AppleSDGothicNeo로 대체함");
+            eprintln!("warning: Pretendard not found, using AppleSDGothicNeo instead");
             if let Ok(data) = std::fs::read(FALLBACK_FONT) {
                 db.load_font_data(data);
             }
@@ -270,7 +270,7 @@ impl TextEngine {
         })
     }
 
-    /// 현재 스레드 전용 FontSystem·SwashCache로 실행한다. 같은 db를 복제하므로 글꼴 id가 스레드 간에 같다.
+    /// Runs with a FontSystem and SwashCache owned by the current thread. They clone the same db, so font ids match across threads.
     fn with_fs<R>(&self, f: impl FnOnce(&mut FontSystem, &mut SwashCache) -> R) -> R {
         POOL.with(|pool| {
             let mut pool = pool.borrow_mut();
@@ -316,7 +316,7 @@ impl TextEngine {
         buf
     }
 
-    /// 셰이핑과 줄바꿈. 어절(공백) 단위로 나누고, 한 어절이 max_width를 넘을 때만 글자 단위로 끊는다.
+    /// Shaping and line breaking. Breaks between words (at spaces) and splits by character only when one word exceeds max_width.
     pub fn layout(&self, runs: &[Run], px: f32, weight: Weight, max_width: f32) -> Layout {
         self.with_fs(|fs, _| self.layout_in(fs, runs, px, weight, max_width))
     }
@@ -426,10 +426,10 @@ impl TextEngine {
         }
     }
 
-    /// `x`를 기준으로 정렬하고 `y`는 상자 위쪽이다. `outline`(px)이 0보다 크면 검정 70% 외곽선을 먼저 그린다.
+    /// Aligns relative to `x`; `y` is the top of the box. When `outline` (px) is above 0, a 70% black outline is drawn first.
     #[expect(
         clippy::too_many_arguments,
-        reason = "기존 장면 크레이트가 사용하는 공개 그리기 함수의 호출 규약을 유지한다"
+        reason = "keeps the calling convention of the public draw function that existing scene crates use"
     )]
     pub fn draw(
         &self,
@@ -444,8 +444,8 @@ impl TextEngine {
         self.draw_inner(pm, layout, x, y, align, alpha, outline, None, false)
     }
 
-    /// `draw`와 같지만 글자 상자를 정수 픽셀로 반올림하지 않고 소수 픽셀 자리에 그린다(쌍선형 보간).
-    /// 지도 라벨처럼 매 프레임 조금씩 움직이는 점에 붙은 글자에 쓴다. 반올림하면 글자만 1px씩 튄다.
+    /// Same as `draw`, but draws at subpixel positions (bilinear) instead of rounding the text box to whole pixels.
+    /// Used for text attached to a point that moves slightly every frame, such as map labels. With rounding, only the text jumps by 1px.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_subpixel(
         &self,
@@ -460,10 +460,10 @@ impl TextEngine {
         self.draw_inner(pm, layout, x, y, align, alpha, outline, None, true)
     }
 
-    /// `draw`와 같지만 외곽선 대신 흐린 그림자(`shadow`)를 글자 아래에 깐다.
+    /// Same as `draw`, but puts a blurred shadow (`shadow`) under the text instead of an outline.
     #[expect(
         clippy::too_many_arguments,
-        reason = "기존 장면 크레이트가 사용하는 공개 그리기 함수의 호출 규약을 유지한다"
+        reason = "keeps the calling convention of the public draw function that existing scene crates use"
     )]
     pub fn draw_shadowed(
         &self,
@@ -597,8 +597,8 @@ impl TextEngine {
 }
 
 impl TextEngine {
-    /// 출처(credit·차트 source) 글자. 배경 밝기와 무관하게 읽히도록 글자 뒤에 반투명 띠(밝은 글자면 어두운 띠,
-    /// 어두운 글자면 밝은 띠)를 깔고 얇은 외곽선을 둘러 그린다. 모든 장면 종류가 이 함수로 출처를 그린다.
+    /// Source text (credit, chart source). To stay readable on any background, it is drawn with a translucent band behind it (a dark band for light text,
+    /// a light band for dark text) and a thin outline. Every scene kind draws its source with this function.
     pub fn draw_credit(
         &self,
         pm: &mut Pixmap,
@@ -642,12 +642,12 @@ impl TextEngine {
     }
 }
 
-/// 출처 띠 여백(글자 크기 배수)과 외곽선 두께(px)
+/// Credit band padding (multiple of the font size) and outline width (px)
 const CREDIT_BAND_PAD_X: f32 = 0.45;
 const CREDIT_BAND_PAD_Y: f32 = 0.12;
 const CREDIT_OUTLINE: f32 = 1.5;
 
-/// 글자 색의 밝기로 띠 색을 고른다: 밝은 글자 → 검정 60%, 어두운 글자 → 흰색 72%.
+/// Picks the band color from the text brightness: light text → 60% black, dark text → 72% white.
 fn credit_band_color(text: Option<[u8; 4]>) -> [u8; 4] {
     let [r, g, b, _] = text.unwrap_or([255, 255, 255, 255]);
     let luma = 0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32;
@@ -687,14 +687,14 @@ fn fill_round_rect(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: f32, c: [
     );
 }
 
-/// 그림 src와 크기가 같은 투명한 층
+/// A transparent layer the same size as src
 fn blank_like(src: &Pixmap) -> Pixmap {
     let mut layer = src.clone();
     layer.data_mut().fill(0);
     layer
 }
 
-/// 글자 알파를 8방향으로 radius만큼 밀어 합친 뒤 검정 70%로 칠한 외곽선 층
+/// Outline layer: the text alpha shifted by radius in 8 directions, merged, and painted 70% black
 fn outline_mask(src: &Pixmap, radius: f32) -> Pixmap {
     let (w, h) = (src.width() as i32, src.height() as i32);
     let mut dst = blank_like(src);
@@ -727,7 +727,7 @@ fn outline_mask(src: &Pixmap, radius: f32) -> Pixmap {
     dst
 }
 
-/// 글자 알파를 상자 흐림 3회(가로·세로)로 번지게 한 뒤 검정 `opacity`로 칠한 그림자 층
+/// Shadow layer: the text alpha spread with three box blurs (horizontal and vertical) and painted black at `opacity`
 fn shadow_mask(src: &Pixmap, blur: f32, opacity: f32) -> Pixmap {
     let (w, h) = (src.width() as usize, src.height() as usize);
     let mut a: Vec<f32> = src.data().chunks(4).map(|p| p[3] as f32).collect();
@@ -745,7 +745,7 @@ fn shadow_mask(src: &Pixmap, blur: f32, opacity: f32) -> Pixmap {
     dst
 }
 
-/// 반경 r 이동 평균(가장자리 밖은 0). `horiz`면 가로, 아니면 세로 방향
+/// Moving average with radius r (0 beyond the edges). Horizontal if `horiz`, otherwise vertical
 fn box_blur(src: &[f32], dst: &mut [f32], w: usize, h: usize, r: usize, horiz: bool) {
     let (n, m) = if horiz { (h, w) } else { (w, h) };
     let at = |o: usize, i: usize| if horiz { o * w + i } else { i * w + o };
@@ -767,7 +767,7 @@ fn box_blur(src: &[f32], dst: &mut [f32], w: usize, h: usize, r: usize, horiz: b
     }
 }
 
-/// 테마의 글꼴 세 가지로 글자 엔진을 만든다(제목·카드·자막·쪽 번호가 함께 쓴다).
+/// Builds a text engine from the theme's three fonts (shared by titles, cards, subtitles and page numbers).
 pub fn engine_for(theme: &Theme) -> std::result::Result<Arc<TextEngine>, vengine_core::Error> {
     TextEngine::new(&[
         theme.font.medium.clone(),
@@ -778,7 +778,7 @@ pub fn engine_for(theme: &Theme) -> std::result::Result<Arc<TextEngine>, vengine
     .map_err(|e| vengine_core::Error::Scene(e.to_string()))
 }
 
-/// 색상 성분 c를 그리기 엔진의 RGBA 색상으로 변환한다.
+/// Converts the color components c to the drawing engine's RGBA color.
 pub fn color(c: [u8; 4]) -> tiny_skia::Color {
     tiny_skia::Color::from_rgba8(c[0], c[1], c[2], c[3])
 }
@@ -787,7 +787,7 @@ pub fn color(c: [u8; 4]) -> tiny_skia::Color {
 mod layer_tests {
     use super::*;
 
-    /// 반복 호출과 정렬·효과 변경, 소수점 이동에서 매번 새로 그린 결과와 비교한다.
+    /// Checks repeated calls, alignment and effect changes, and subpixel moves against a fresh drawing each time.
     #[test]
     fn cached_layers_match_fresh_layout() {
         let engine = TextEngine::new(&[]).unwrap();
