@@ -58,7 +58,7 @@ import { CliRemote, mountCliDeviceRoutes } from './cli/cli-remote.js'
 import { CliTerminals } from './cli/cli-terminals.js'
 import type { Hono } from 'hono'
 import { HostsService } from './hosts/hosts-service.js'
-import { ExternalAccess, mountRemoteRoutes } from './app/external.js'
+import { ExternalAccess, mountRemoteRoutes, type OnRoutes } from './app/external.js'
 import { createApi, mountHostAdminRoutes, sessionTokenApiAuth } from './app/http.js'
 import { sameToken } from './shared/http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca/orca-deps.js'
@@ -183,6 +183,8 @@ export type PitterServerOptions = {
   knowledge?: KnowledgeFiles
   /** 영상 엔진 실행기(시험용). */
   videoSpawn?: EngineSpawn
+  /** 조립한 경로를 알린다(시험용). 명령 대응표와 견준다. */
+  onRoutes?: OnRoutes
 }
 
 export type PitterServer = {
@@ -673,6 +675,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
+    ...(opts.onRoutes ? { onRoutes: opts.onRoutes } : {}),
     ...(opts.webRoot ? { webRoot: opts.webRoot } : {}),
     log,
   })
@@ -778,6 +781,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     mountCloudflareRoutes(a, cloudflare)
   }
   mountAdmin(app)
+  opts.onRoutes?.('local', app.routes)
   external.setAdmin(mountAdmin, cloudflare)
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))

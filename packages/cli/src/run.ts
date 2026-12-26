@@ -46,7 +46,7 @@ export type Io = {
 
 const isHelp = (s: string | undefined) => s === '--help' || s === '-h'
 
-const USAGE = `사용법:
+export const USAGE = `사용법:
   pitter ticket list [--status ${TICKET_STATUSES.join('|')}] [--json]
   pitter ticket show PIT-12 [--json]
   pitter ticket create --title "제목" [--body-file 파일|-] [--json]

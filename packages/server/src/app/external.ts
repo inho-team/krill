@@ -95,6 +95,9 @@ type WsHandler = {
   close(): void
 }
 
+/** 로컬 창(local)이나 폰(phone)이 쓰는 앱의 경로. 폰 앱은 외부 접속을 열 때마다 만든다. */
+export type OnRoutes = (at: 'local' | 'phone', routes: readonly { method: string; path: string }[]) => void
+
 export type ExternalOptions = {
   calendar?: CalendarService
   store: Store
@@ -145,6 +148,7 @@ export type ExternalOptions = {
   /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
   port: number
   webRoot?: string
+  onRoutes?: OnRoutes
   log(line: string): void
 }
 
@@ -378,6 +382,7 @@ export class ExternalAccess {
       app.use('/*', serveStatic({ root: this.opts.webRoot }))
       app.get('*', serveStatic({ root: this.opts.webRoot, path: 'index.html' }))
     }
+    this.opts.onRoutes?.('phone', app.routes)
     const ws = this.opts.createWs(
       (req) => {
         const d = this.opts.remote.verify(deviceToken(req.headers.authorization, req.headers.cookie))

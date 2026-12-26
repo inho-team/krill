@@ -83,7 +83,7 @@ const socketRequests = () => ClientMessage.options.map((o) => `WS ${o.shape.type
 ```json
 {
   "todo": 0,
-  "routes": {
+  "calls": {
     "GET /api/v1/tickets": { "command": "ticket list" },
     "DELETE /api/v1/tickets/:id": { "todo": "P2" },
     "POST /api/v1/computer/asks/:id/answer": { "user": "앱 조작 승인이다" },
@@ -98,10 +98,10 @@ const socketRequests = () => ClientMessage.options.map((o) => `WS ${o.shape.type
 ```
 
 - [ ] 시험이 다음을 확인한다. 실패하면 빠진 줄을 모두 보인다.
-  - 모은 경로가 `routes`에 모두 있고, 표에만 남은 경로가 없다.
-  - 항목마다 `command`, `user`, `screen`, `todo` 가운데 정확히 하나만 있다. `user`와 `screen`은 빈 글이 아니다. `todo`는 `P2`부터 `P5`다.
+  - 모은 호출이 `calls`에 모두 있고, 표에만 남은 경로가 없다.
+  - 항목마다 `command`, `user`, `screen`, `todo` 가운데 정확히 하나만 있다. `user`와 `screen`은 빈 글이 아니다. `todo`는 `P2`부터 `P5`다. `todo`에는 등급 `grade`(`confirm`은 확인, `ask`는 요청)를 함께 적을 수 있다.
   - `todo` 항목의 수가 맨 위의 `todo`와 같다.
-- [ ] 판정은 `compare(routes, table)`로 빼고, 지어낸 경로 하나를 더하면 실패하는 시험과 표에 없어진 경로를 남기면 실패하는 시험을 쓴다.
+- [ ] 판정은 `compare(calls, table)`로 빼고, 지어낸 경로 하나를 더하면 실패하는 시험과 표에 없어진 경로를 남기면 실패하는 시험을 쓴다.
 - [ ] `run.ts`의 `USAGE`를 내보내고 `packages/cli/test/parity.test.ts`에서 표의 `command`가 `  pitter <command>`로 시작하는 줄과 맞는지 본다. `ticket lis`가 통과하지 않게 뒤에 빈칸이나 줄 끝이 오는지까지 본다.
 - [ ] 작업 1이 모은 목록으로 표를 채운다. 하나씩 화면 코드를 읽고 나눈다. 등급이 애매하면 설계의 "권한"을 따르고, 거기에 없으면 `todo`로 두고 이유를 PR에 적는다.
 - [ ] 데스크톱 메뉴, 창 동작과 별도 소켓을 `manual`에 적는다. 메뉴는 `menu.ts`, `tray.ts`, `browser-menu.ts`를 읽는다.

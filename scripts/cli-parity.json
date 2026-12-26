@@ -1,0 +1,1066 @@
+{
+  "todo": 210,
+  "calls": {
+    "DELETE /api/v1/admin-lock/pin": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "DELETE /api/v1/browser/data": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/browser/history": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/browser/mine/:id": {
+      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+    },
+    "DELETE /api/v1/browser/pages/:id": {
+      "todo": "P5"
+    },
+    "DELETE /api/v1/browser/profiles/:id": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/browser/spaces/:id": {
+      "command": "browser finish"
+    },
+    "DELETE /api/v1/connections/:id": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/devices/:id": {
+      "user": "폰을 등록하고 해제하는 일이다"
+    },
+    "DELETE /api/v1/hosts/:id": {
+      "user": "Pitter와 기기를 잇고 끊는 일이다"
+    },
+    "DELETE /api/v1/hosts/:id/cli": {
+      "user": "다른 기기에 명령을 설치하고 실행 권한을 정하는 일이다"
+    },
+    "DELETE /api/v1/hosts/:id/computer": {
+      "user": "에이전트의 앱 조작을 켜고 끄는 일이다"
+    },
+    "DELETE /api/v1/hosts/:id/daemon": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "DELETE /api/v1/knowledge/topics/:topic": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/knowledge/topics/:topic/sources/:source": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/members/:id": {
+      "todo": "P3",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/notes/:id": {
+      "todo": "P4"
+    },
+    "DELETE /api/v1/pair": {
+      "user": "폰을 등록하고 해제하는 일이다"
+    },
+    "DELETE /api/v1/push/app": {
+      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+    },
+    "DELETE /api/v1/push/subscribe": {
+      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+    },
+    "DELETE /api/v1/scenes/:name": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/teams/:id": {
+      "todo": "P3",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/tickets/:id": {
+      "todo": "P2",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/transfers/:id": {
+      "todo": "P5"
+    },
+    "DELETE /api/v1/unlock": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "DELETE /api/v1/workflows/:id": {
+      "todo": "P3",
+      "grade": "confirm"
+    },
+    "GET /api/v1/admin-lock": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "GET /api/v1/awake": {
+      "todo": "P5"
+    },
+    "GET /api/v1/bot-tools": {
+      "command": "tool list"
+    },
+    "GET /api/v1/bot-tools/:id/versions/:n/files": {
+      "command": "tool pull"
+    },
+    "GET /api/v1/browser/history": {
+      "todo": "P5"
+    },
+    "GET /api/v1/browser/icon": {
+      "screen": "화면에 그림과 글을 그릴 자료다"
+    },
+    "GET /api/v1/browser/import/sites": {
+      "user": "다른 브라우저의 로그인과 비밀번호를 옮기는 일이다"
+    },
+    "GET /api/v1/browser/import/sources": {
+      "user": "다른 브라우저의 로그인과 비밀번호를 옮기는 일이다"
+    },
+    "GET /api/v1/browser/mine": {
+      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+    },
+    "GET /api/v1/browser/permissions": {
+      "todo": "P5"
+    },
+    "GET /api/v1/browser/top": {
+      "todo": "P5"
+    },
+    "GET /api/v1/calendar/events": {
+      "todo": "P5"
+    },
+    "GET /api/v1/calendar/status": {
+      "todo": "P5"
+    },
+    "GET /api/v1/channels": {
+      "todo": "P3"
+    },
+    "GET /api/v1/channels/skills": {
+      "todo": "P3"
+    },
+    "GET /api/v1/cli-devices": {
+      "todo": "P5"
+    },
+    "GET /api/v1/connections": {
+      "todo": "P5"
+    },
+    "GET /api/v1/connections/:id/files": {
+      "todo": "P5"
+    },
+    "GET /api/v1/connections/:id/files/content": {
+      "todo": "P5"
+    },
+    "GET /api/v1/connections/:id/files/text": {
+      "todo": "P5"
+    },
+    "GET /api/v1/devices": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts": {
+      "command": "host list"
+    },
+    "GET /api/v1/hosts/:id/chat-image": {
+      "screen": "화면에 그림과 글을 그릴 자료다"
+    },
+    "GET /api/v1/hosts/:id/cleanup-rules": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/cleanup-rules/report": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/cli-updates": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/computer": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/device-tools/:page": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/devices": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/files/find": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/files/list": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/files/raw": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/files/read": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/files/text": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/blame": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/branches": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/compare": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/compare/diff": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/diff": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/discard": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/history": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/status": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/launch-preferences": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/launch-preferences/chat-permissions": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/launch-preferences/details/:agent": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/ports": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/preferences": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/project-preferences": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/project-preferences/action": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/project-preferences/git-defaults": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/quick-commands": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/resources": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/review": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/review/draft": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/speech": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/terminal-image": {
+      "screen": "화면에 그림과 글을 그릴 자료다"
+    },
+    "GET /api/v1/hosts/:id/terminal-running": {
+      "screen": "탭을 닫기 전에 화면이 묻기 위한 확인이다"
+    },
+    "GET /api/v1/hosts/:id/terminal-shell": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/tree": {
+      "command": "worktree list"
+    },
+    "GET /api/v1/hosts/:id/usage": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/visual": {
+      "screen": "화면에 그림과 글을 그릴 자료다"
+    },
+    "GET /api/v1/hosts/:id/worktrees/merged": {
+      "todo": "P2"
+    },
+    "GET /api/v1/hosts/:id/worktrees/refs": {
+      "todo": "P2"
+    },
+    "GET /api/v1/hosts/:id/worktrees/removal": {
+      "todo": "P2"
+    },
+    "GET /api/v1/knowledge": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/answers/:id": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/topics/:topic/answers": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/topics/:topic/sources": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/topics/:topic/sources/:source": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/topics/:topic/sources/:source/text": {
+      "todo": "P5"
+    },
+    "GET /api/v1/local-files": {
+      "todo": "P5"
+    },
+    "GET /api/v1/push": {
+      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+    },
+    "GET /api/v1/push/app": {
+      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+    },
+    "GET /api/v1/remote": {
+      "todo": "P5"
+    },
+    "GET /api/v1/remote/cloudflare": {
+      "todo": "P5"
+    },
+    "GET /api/v1/scenes": {
+      "command": "scene list"
+    },
+    "GET /api/v1/scenes/:name/source": {
+      "command": "scene pull"
+    },
+    "GET /api/v1/scenes/kit": {
+      "screen": "화면에 그림과 글을 그릴 자료다"
+    },
+    "GET /api/v1/schedule": {
+      "todo": "P3"
+    },
+    "GET /api/v1/settings": {
+      "todo": "P5"
+    },
+    "GET /api/v1/teams": {
+      "todo": "P3"
+    },
+    "GET /api/v1/tickets": {
+      "command": "ticket list"
+    },
+    "GET /api/v1/transfers": {
+      "todo": "P5"
+    },
+    "GET /api/v1/unlock": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "GET /api/v1/video/jobs": {
+      "command": "video jobs"
+    },
+    "GET /api/v1/video/jobs/:id": {
+      "command": "video show"
+    },
+    "GET /api/v1/video/schema": {
+      "command": "video schema"
+    },
+    "GET /api/v1/video/status": {
+      "command": "video status"
+    },
+    "GET /api/v1/whoami": {
+      "screen": "지금 화면이 어느 기기로 들어왔는지 묻는다"
+    },
+    "GET /api/v1/workflows": {
+      "todo": "P3"
+    },
+    "PATCH /api/v1/assistant": {
+      "todo": "P3"
+    },
+    "PATCH /api/v1/connections/:id": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/cli": {
+      "user": "다른 기기에 명령을 설치하고 실행 권한을 정하는 일이다"
+    },
+    "PATCH /api/v1/hosts/:id/device-tools": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/launch-preferences": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/launch-preferences/chat-permissions": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/launch-preferences/details": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/preferences": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences/action": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences/hooks": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences/integrations": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences/visibility": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/quick-commands": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/speech/settings": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/terminal-shell": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/knowledge/topics/:topic": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/knowledge/topics/:topic/sources/:source": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/members/:id": {
+      "todo": "P3"
+    },
+    "PATCH /api/v1/notes/:id": {
+      "todo": "P4"
+    },
+    "PATCH /api/v1/remote": {
+      "user": "밖에서 접속하는 길을 열고 닫는 일이다"
+    },
+    "PATCH /api/v1/remote/cloudflare": {
+      "user": "밖에서 접속하는 길을 열고 닫는 일이다"
+    },
+    "PATCH /api/v1/settings": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/teams/:id": {
+      "todo": "P3"
+    },
+    "PATCH /api/v1/tickets/:id": {
+      "todo": "P2"
+    },
+    "POST /api/v1/admin-lock/devices/:id/reset": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "POST /api/v1/assistant/new": {
+      "todo": "P3"
+    },
+    "POST /api/v1/bot-tools": {
+      "user": "봇이 만든 도구를 승인하고 관리하는 일이다"
+    },
+    "POST /api/v1/browser/docs": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/downloads/:id": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/import": {
+      "user": "다른 브라우저의 로그인과 비밀번호를 옮기는 일이다"
+    },
+    "POST /api/v1/browser/import/file": {
+      "user": "다른 브라우저의 로그인과 비밀번호를 옮기는 일이다"
+    },
+    "POST /api/v1/browser/login/reset": {
+      "user": "저장된 로그인을 지우는 일이다"
+    },
+    "POST /api/v1/browser/mine": {
+      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+    },
+    "POST /api/v1/browser/mine/:id/return": {
+      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+    },
+    "POST /api/v1/browser/mine/:id/take": {
+      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+    },
+    "POST /api/v1/browser/mine/reopen": {
+      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+    },
+    "POST /api/v1/browser/pages": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/pages/:id/act": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/pages/:id/back": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/pages/:id/navigate": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/pages/:id/pick": {
+      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+    },
+    "POST /api/v1/browser/pages/:id/pick/at": {
+      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+    },
+    "POST /api/v1/browser/pages/:id/pick/step": {
+      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+    },
+    "POST /api/v1/browser/pages/:id/reclaim": {
+      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+    },
+    "POST /api/v1/browser/pages/:id/reload": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/profiles": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/reopen": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/send": {
+      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+    },
+    "POST /api/v1/browser/servers": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/spaces/:id/answer": {
+      "user": "에이전트의 부탁에 답하고 공간을 가져오거나 돌려주는 일이다"
+    },
+    "POST /api/v1/browser/spaces/:id/return": {
+      "user": "에이전트의 부탁에 답하고 공간을 가져오거나 돌려주는 일이다"
+    },
+    "POST /api/v1/browser/spaces/:id/take": {
+      "user": "에이전트의 부탁에 답하고 공간을 가져오거나 돌려주는 일이다"
+    },
+    "POST /api/v1/calendar/connect": {
+      "user": "Google 계정에 로그인하고 끊는 일이다"
+    },
+    "POST /api/v1/calendar/disconnect": {
+      "user": "Google 계정에 로그인하고 끊는 일이다"
+    },
+    "POST /api/v1/calendar/events": {
+      "todo": "P5"
+    },
+    "POST /api/v1/channels": {
+      "todo": "P3"
+    },
+    "POST /api/v1/channels/draft": {
+      "todo": "P3"
+    },
+    "POST /api/v1/computer/asks/:id/answer": {
+      "user": "에이전트의 앱 조작을 허용하고 멈추는 일이다"
+    },
+    "POST /api/v1/computer/stop": {
+      "user": "에이전트의 앱 조작을 허용하고 멈추는 일이다"
+    },
+    "POST /api/v1/computer/uses/:id/permit": {
+      "user": "에이전트의 앱 조작을 허용하고 멈추는 일이다"
+    },
+    "POST /api/v1/connections": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/files/folder": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/files/mode": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/files/open": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/connections/:id/files/remove": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "POST /api/v1/connections/:id/files/remove/check": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/files/rename": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/host-key": {
+      "user": "서버의 비밀번호와 신원 확인에 답하는 일이다"
+    },
+    "POST /api/v1/connections/:id/open": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/connections/answer": {
+      "user": "서버의 비밀번호와 신원 확인에 답하는 일이다"
+    },
+    "POST /api/v1/files": {
+      "screen": "끌어다 놓은 파일을 화면이 잠시 맡긴다"
+    },
+    "POST /api/v1/hosts": {
+      "user": "Pitter와 기기를 잇고 끊는 일이다"
+    },
+    "POST /api/v1/hosts/:id/agent-message": {
+      "command": "session send"
+    },
+    "POST /api/v1/hosts/:id/cleanup-rules/preview": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/cleanup-rules/save": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/hosts/:id/cli": {
+      "user": "다른 기기에 명령을 설치하고 실행 권한을 정하는 일이다"
+    },
+    "POST /api/v1/hosts/:id/cli-updates": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/hosts/:id/computer": {
+      "user": "에이전트의 앱 조작을 켜고 끄는 일이다"
+    },
+    "POST /api/v1/hosts/:id/daemon/update": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/hosts/:id/devices/:deviceId/open": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/devices/:deviceId/shutdown": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/:id/files/create": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/files/delete": {
+      "todo": "P4",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/:id/files/format": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/files/rename": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/files/search": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/files/write": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/git/action": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/git/commit-draft": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/git/discard": {
+      "todo": "P4",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/:id/git/ignored": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/git/resolve": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/link-preview": {
+      "screen": "화면에 그림과 글을 그릴 자료다"
+    },
+    "POST /api/v1/hosts/:id/ports/stop": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/action/models": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/fork-sync": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/hooks": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/integrations": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/setup-preview": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/visibility": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/review": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/review/check": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/review/checks": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/review/rerun": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/speech/cancel": {
+      "screen": "마이크로 받아쓴다"
+    },
+    "POST /api/v1/hosts/:id/speech/chunk": {
+      "screen": "마이크로 받아쓴다"
+    },
+    "POST /api/v1/hosts/:id/speech/download": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/speech/finish": {
+      "screen": "마이크로 받아쓴다"
+    },
+    "POST /api/v1/hosts/:id/speech/start": {
+      "screen": "마이크로 받아쓴다"
+    },
+    "POST /api/v1/hosts/:id/speech/use": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/terminal-files": {
+      "screen": "끌어다 놓은 파일을 화면이 잠시 맡긴다"
+    },
+    "POST /api/v1/hosts/:id/terminal-title": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/usage/history": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/visual-page": {
+      "screen": "화면에 그림과 글을 그릴 자료다"
+    },
+    "POST /api/v1/hosts/:id/worktrees": {
+      "todo": "P2"
+    },
+    "POST /api/v1/hosts/:id/worktrees/pin": {
+      "todo": "P2"
+    },
+    "POST /api/v1/hosts/:id/worktrees/remove": {
+      "todo": "P2",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/local": {
+      "user": "Pitter와 기기를 잇고 끊는 일이다"
+    },
+    "POST /api/v1/knowledge/answers/:id/cancel": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/ask": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/reindex": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/search": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/topics": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/topics/:topic/sources": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/topics/:topic/sources/:source/link": {
+      "todo": "P5"
+    },
+    "POST /api/v1/logs/read": {
+      "todo": "P4"
+    },
+    "POST /api/v1/members": {
+      "todo": "P3"
+    },
+    "POST /api/v1/notes": {
+      "todo": "P4"
+    },
+    "POST /api/v1/pair": {
+      "user": "폰을 등록하고 해제하는 일이다"
+    },
+    "POST /api/v1/push/app": {
+      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+    },
+    "POST /api/v1/push/app/test": {
+      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+    },
+    "POST /api/v1/push/subscribe": {
+      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+    },
+    "POST /api/v1/push/test": {
+      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+    },
+    "POST /api/v1/remote/code": {
+      "user": "폰을 등록하고 해제하는 일이다"
+    },
+    "POST /api/v1/runs/:id/cancel": {
+      "todo": "P3"
+    },
+    "POST /api/v1/runs/:id/decide": {
+      "user": "워크플로가 사용자에게 묻는 단계의 답이다"
+    },
+    "POST /api/v1/schedule": {
+      "todo": "P3"
+    },
+    "POST /api/v1/teams": {
+      "todo": "P3"
+    },
+    "POST /api/v1/tickets": {
+      "command": "ticket create"
+    },
+    "POST /api/v1/transfers": {
+      "todo": "P5"
+    },
+    "POST /api/v1/transfers/:id": {
+      "todo": "P5"
+    },
+    "POST /api/v1/transfers/check": {
+      "todo": "P5"
+    },
+    "POST /api/v1/unlock/passkey": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "POST /api/v1/unlock/passkey/options": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "POST /api/v1/unlock/passkey/register": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "POST /api/v1/unlock/passkey/register/options": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "POST /api/v1/unlock/pin": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "POST /api/v1/video/check": {
+      "command": "video check"
+    },
+    "POST /api/v1/video/draft": {
+      "command": "video draft"
+    },
+    "POST /api/v1/video/frame": {
+      "command": "video frame"
+    },
+    "POST /api/v1/video/jobs": {
+      "command": "video render"
+    },
+    "POST /api/v1/video/jobs/:id/cancel": {
+      "command": "video cancel"
+    },
+    "POST /api/v1/video/jobs/:id/link": {
+      "command": "video show"
+    },
+    "POST /api/v1/video/jobs/:id/wait": {
+      "command": "video wait"
+    },
+    "POST /api/v1/video/model": {
+      "command": "video model"
+    },
+    "POST /api/v1/workflows/:id/on": {
+      "todo": "P3"
+    },
+    "POST /api/v1/workflows/:id/run": {
+      "todo": "P3"
+    },
+    "POST /api/v1/workflows/ensure": {
+      "todo": "P3"
+    },
+    "PUT /api/v1/admin-lock/pin": {
+      "user": "관리 잠금을 걸고 푸는 일이다"
+    },
+    "PUT /api/v1/awake": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/browser/pages/:id/marks": {
+      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+    },
+    "PUT /api/v1/browser/pages/:id/profile": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/browser/permissions": {
+      "user": "사이트에 카메라·마이크 같은 권한을 주는 일이다"
+    },
+    "PUT /api/v1/browser/prefs": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/browser/profiles/:id": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/browser/search": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/connections/:id/files/content": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/connections/:id/files/text": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/hosts/:id/daemon": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PUT /api/v1/hosts/:id/daemon/screen": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PUT /api/v1/knowledge/folder": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PUT /api/v1/workflows/:id": {
+      "todo": "P3"
+    },
+    "WS agent.answer": {
+      "todo": "P2"
+    },
+    "WS agent.approve": {
+      "user": "에이전트가 사용자에게 묻는 실행 허용이다"
+    },
+    "WS agent.assistant": {
+      "todo": "P2"
+    },
+    "WS agent.attach": {
+      "screen": "화면이 새 소식을 받으려고 구독한다"
+    },
+    "WS agent.close": {
+      "command": "session close"
+    },
+    "WS agent.commands": {
+      "todo": "P2"
+    },
+    "WS agent.create": {
+      "todo": "P2"
+    },
+    "WS agent.detach": {
+      "screen": "화면이 새 소식을 받으려고 구독한다"
+    },
+    "WS agent.forkTerminal": {
+      "todo": "P2"
+    },
+    "WS agent.launchTerminal": {
+      "todo": "P2"
+    },
+    "WS agent.older": {
+      "command": "session read"
+    },
+    "WS agent.options": {
+      "todo": "P2"
+    },
+    "WS agent.queue": {
+      "todo": "P2"
+    },
+    "WS agent.send": {
+      "command": "session send"
+    },
+    "WS agent.setOption": {
+      "todo": "P2"
+    },
+    "WS agent.skills": {
+      "todo": "P2"
+    },
+    "WS agent.startTerminal": {
+      "todo": "P2"
+    },
+    "WS agent.stop": {
+      "command": "session stop"
+    },
+    "WS agent.terminal": {
+      "todo": "P2"
+    },
+    "WS agent.toolOutput": {
+      "command": "session read"
+    },
+    "WS asks.watch": {
+      "screen": "화면이 새 소식을 받으려고 구독한다"
+    },
+    "WS terminal.attach": {
+      "screen": "화면이 새 소식을 받으려고 구독한다"
+    },
+    "WS terminal.bell": {
+      "screen": "화면이 새 소식을 받으려고 구독한다"
+    },
+    "WS terminal.buffer": {
+      "command": "terminal read"
+    },
+    "WS terminal.chat": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "WS terminal.close": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "WS terminal.detach": {
+      "screen": "화면이 새 소식을 받으려고 구독한다"
+    },
+    "WS terminal.input": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "WS terminal.open": {
+      "command": "terminal create"
+    },
+    "WS terminal.quick": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "WS terminal.resize": {
+      "screen": "보고 있는 화면의 크기에 맞춘다"
+    },
+    "WS terminal.restore": {
+      "screen": "폰에 맞춘 크기를 되돌린다"
+    },
+    "WS terminal.setPaneTitle": {
+      "todo": "P5"
+    },
+    "WS terminal.unwatchChat": {
+      "screen": "화면이 새 소식을 받으려고 구독한다"
+    },
+    "WS terminal.watchChat": {
+      "screen": "화면이 새 소식을 받으려고 구독한다"
+    },
+    "WS work.watch": {
+      "screen": "화면이 새 소식을 받으려고 구독한다"
+    }
+  },
+  "manual": {
+    "소켓 › 기기(시뮬레이터·에뮬레이터) 화면과 조작": {
+      "todo": "P5"
+    },
+    "소켓 › 원격 컴퓨터 화면과 조작": {
+      "screen": "사용자가 다른 컴퓨터를 직접 보고 만지는 화면이다. 에이전트는 pitter computer를 쓴다"
+    },
+    "소켓 › 에이전트 공간 화면과 조작": {
+      "screen": "사용자가 공간을 이어받아 직접 만지는 화면이다"
+    },
+    "앱 메뉴 › Pitter에 관하여": {
+      "todo": "P5"
+    },
+    "앱 메뉴 › 업데이트 확인": {
+      "user": "켜 둔 앱을 바꾸고 다시 켜는 일이다"
+    },
+    "앱 메뉴 › 설정": {
+      "screen": "설정 화면을 연다"
+    },
+    "앱 메뉴 › Pitter 서버 바꾸기": {
+      "user": "이 창이 붙을 컴퓨터를 고르는 일이다"
+    },
+    "앱 메뉴 › 창을 닫으면 트레이에 유지": {
+      "todo": "P5"
+    },
+    "앱 메뉴 › 가리기와 종료": {
+      "screen": "사용자의 창을 다룬다"
+    },
+    "앱 메뉴 › 탭 열기와 닫기, 빠른 이동": {
+      "screen": "사용자가 보는 탭을 바꾼다"
+    },
+    "앱 메뉴 › 편집, 보기, 창": {
+      "screen": "사용자의 창과 글 선택을 다룬다"
+    },
+    "트레이 메뉴 › 기기 상태": {
+      "command": "host list"
+    },
+    "트레이 메뉴 › 열기, 업데이트, 서버 바꾸기, 종료": {
+      "screen": "앱 메뉴와 같은 일이다"
+    },
+    "브라우저 우클릭 메뉴": {
+      "screen": "사용자가 자기 탭에서 쓴다. 에이전트는 자기 공간에서 pitter browser run을 쓴다"
+    },
+    "데스크톱 설정 › 메뉴 막대 아이콘, 네트워크, 절전 방지": {
+      "todo": "P5"
+    }
+  }
+}
