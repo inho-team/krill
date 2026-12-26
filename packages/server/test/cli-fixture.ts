@@ -12,7 +12,7 @@ import type { OrcaDeps } from '../src/orca/orca-deps.js'
 import { openStore } from '../src/storage/store.js'
 import { fakeOrca } from './fake-orca.js'
 
-// 명령 조회·메시지 시험이 같이 쓰는 가짜 기기.
+// A fake device shared by the command lookup and message tests.
 
 export const cleanup: (() => unknown)[] = []
 afterEach(async () => {
@@ -27,8 +27,8 @@ export const agent = (over: Partial<OpenAgent> = {}): OpenAgent => ({
   worktreeId: 'r1::/p/krill',
   workspace: 'krill',
   repo: 'krill',
-  title: '제목',
-  lastMessage: '비밀 답변',
+  title: 'Title',
+  lastMessage: 'secret answer',
   updatedAt: 1,
   ...over,
 })
@@ -65,11 +65,11 @@ export type Fake = {
   worktrees?: OrcaWorktree[]
   terminals?: OrcaTerminal[]
   truncated?: boolean
-  /** agent.show의 답(대화의 첫 ID). */
+  /** The answer of agent.show (the first ID of the conversation). */
   root?: (id: string) => Promise<string>
 }
 
-/** 기기마다 다른 응답을 하는 가짜 orca. 주소(endpoint)로 기기를 가른다. */
+/** A fake orca that answers differently per device. The address (endpoint) tells the devices apart. */
 export function fakeDeps(hosts: Fake[]): OrcaDeps {
   const of = (conn: unknown) => hosts[Number((conn as { endpoint: string }).endpoint.split('/').at(-1))]!
   const { deps } = fakeOrca()
@@ -119,12 +119,12 @@ export async function rig(list: Fake[], timeoutMs?: number, over: Partial<OrcaDe
   return { lookup: new CliLookup(hosts, (l) => logs.push(l), timeoutMs), hosts, deps, ids, logs, store, dir }
 }
 
-/** 부른 폴더. 링크가 없고 연결 워크트리도 아니다. */
+/** The folder of the caller. It has no links and is not a linked worktree. */
 export const at = (cwd: string, over: Partial<CliHere> = {}): CliHere => ({ cwd, real: cwd, ...over })
-/** 다른 기기에서 부른 이. */
+/** A caller from another device. */
 export const from = (hostId: string, everywhere = false): CliCaller => ({ hostId, local: false, everywhere })
 
-/** 실패한 조회의 상태와 문구. */
+/** The status and text of a failed lookup. */
 export async function failure(p: Promise<unknown>) {
   const e = await p.then(
     () => undefined,

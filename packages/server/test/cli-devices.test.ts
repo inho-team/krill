@@ -10,24 +10,24 @@ const make = async () => {
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }))
 afterEach(() => vi.useRealTimers())
 
-test('코드는 한 번, 5분, 다섯 번까지다', async () => {
+test('a code works once, for 5 minutes, and for up to five tries', async () => {
   const { devices, mini } = await make()
   const { code, expiresAt } = devices.createCode(mini)
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/)
   expect(expiresAt).toBe(Date.now() + 5 * 60_000)
   expect(devices.needed).toBe(true)
   expect(devices.claim(code)).toEqual({ token: expect.stringMatching(/^[\w-]{43}$/), hostId: mini })
-  expect(() => devices.claim(code)).toThrow(/코드/)
+  expect(() => devices.claim(code)).toThrow(/code/i)
 
   const late = devices.createCode(mini).code
   vi.advanceTimersByTime(5 * 60_000 + 1)
-  expect(() => devices.claim(late)).toThrow(/코드/)
+  expect(() => devices.claim(late)).toThrow(/code/i)
   const guessed = devices.createCode(mini).code
-  for (let i = 0; i < 5; i++) expect(() => devices.claim('ZZZZZZZZ')).toThrow(/코드/)
-  expect(() => devices.claim(guessed)).toThrow(/코드/)
+  for (let i = 0; i < 5; i++) expect(() => devices.claim('ZZZZZZZZ')).toThrow(/code/i)
+  expect(() => devices.claim(guessed)).toThrow(/code/i)
 })
 
-test('토큰은 기기에 묶이고, 해시만 저장하고, 앱을 다시 켜도 통한다', async () => {
+test('a token is tied to the device, only its hash is saved, and it still works after an app restart', async () => {
   const { devices, open, store, mini } = await make()
   expect(devices.needed).toBe(false)
   const { token } = devices.claim(devices.createCode(mini).code)
@@ -39,7 +39,7 @@ test('토큰은 기기에 묶이고, 해시만 저장하고, 앱을 다시 켜�
   expect(JSON.stringify(devices.list())).not.toMatch(/hash|token/i)
 })
 
-test('다시 등록하면 앞 토큰이 끊기고 허용은 꺼진다', async () => {
+test('registering again cuts the previous token and turns the permission off', async () => {
   const { devices, mini } = await make()
   const first = devices.claim(devices.createCode(mini).code).token
   devices.setEverywhere(mini, true)
@@ -55,22 +55,22 @@ test('다시 등록하면 앞 토큰이 끊기고 허용은 꺼진다', async ()
   expect(gone).toEqual([mini, mini])
   expect(devices.verify(second)).toBeUndefined()
   expect(devices.needed).toBe(false)
-  // 등록하지 않은 기기의 스위치는 아무것도 만들지 않는다.
+  // The switch of an unregistered device creates nothing.
   devices.setEverywhere(mini, true)
   expect(devices.list()).toEqual([])
 })
 
-test('기기를 지우면 등록과 코드도 없어진다', async () => {
+test('deleting a device also removes its registration and code', async () => {
   const { devices, hosts, open, mini } = await make()
   const { token } = devices.claim(devices.createCode(mini).code)
   const { code } = devices.createCode(mini)
   hosts.remove(mini)
   expect(devices.verify(token)).toBeUndefined()
-  expect(() => devices.claim(code)).toThrow(/코드/)
+  expect(() => devices.claim(code)).toThrow(/code/i)
   expect(open().list()).toEqual([])
 })
 
-test('마지막 사용은 1분에 한 번만 적는다', async () => {
+test('the last use is written only once a minute', async () => {
   const { devices, store, mini } = await make()
   const { token } = devices.claim(devices.createCode(mini).code)
   expect(devices.list()[0]!.lastUsedAt).toBeNull()

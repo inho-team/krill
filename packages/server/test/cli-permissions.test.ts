@@ -12,7 +12,7 @@ import { TeamsService } from '../src/teams/teams.js'
 import { TicketsService } from '../src/teams/tickets.js'
 import { agent, from, rig, term, wt } from './cli-fixture.js'
 
-// 설계의 권한 표. 누가(로컬, 막힌 기기, 푼 기기) 어느 기기에 무엇을 할 수 있는가.
+// The permission table of the design. Who (local, a blocked device, an allowed device) can do what on which device.
 const ID = '7d0e1c2a-0000-4000-8000-000000000001'
 const on = (name: string) => ({
   name,
@@ -23,7 +23,7 @@ const on = (name: string) => ({
 
 const taskViewOf = (t: SavedTask) => taskView(t, 'x', 'ok')
 
-/** 무엇을 바꾸거나 터미널을 읽는 orca 호출. */
+/** orca calls that change something or read a terminal. */
 let touched: string[]
 let call: (
   by: 'local' | 'kept' | 'free',
@@ -52,7 +52,7 @@ beforeEach(async () => {
     readAgent: async () => ({ kind: 'chat', entries: [], limited: false }),
   })
   ids = t.ids
-  // 두 기기의 터미널을 모두 Pitter가 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
+  // The terminals of both devices count as made by Pitter, so that the reason for blocking is not "Pitter did not make it".
   for (const [i, n] of ['mac', 'mini'].entries())
     t.store.cliTerminals.save(n, { requestId: n, hostId: ids[i]!, handle: `t-${n}`, digest: 'x' }, 1)
   const teams = new TeamsService(t.store)
@@ -71,7 +71,7 @@ beforeEach(async () => {
   }
   const halts = new ChatHalt({
     hosts: t.hosts,
-    // 정지를 보낸 뒤에는 쉬는 것으로 보인다.
+    // After a stop is sent it shows as idle.
     watcher: {
       find: (hostId, sessionId) => ({
         hostId,
@@ -126,10 +126,10 @@ beforeEach(async () => {
 })
 
 const here = { cwd: '/p/mini', real: '/p/mini' }
-const msg = { requestId: ID, body: '안녕', from: { here } }
+const msg = { requestId: ID, body: 'hello', from: { here } }
 const start = (n: string) => ['POST', '/sessions', { ...msg, agent: 'claude', worktreeId: `r1::/p/${n}` }] as const
 const task = (n: string) =>
-  ['POST', '/tasks', { ...msg, title: '일', agent: 'claude', worktreeId: `r1::/p/${n}` }] as const
+  ['POST', '/tasks', { ...msg, title: 'Task', agent: 'claude', worktreeId: `r1::/p/${n}` }] as const
 const create = (n: string) =>
   ['POST', '/terminals', { requestId: ID, retry: false, worktreeId: `r1::/p/${n}` }] as const
 const keys = { text: 'ls', enter: true, interrupt: false }
@@ -144,28 +144,28 @@ const ANYWHERE: [string, string, object?][] = [
   ['GET', '/terminals'],
   ['GET', '/tasks?all=1'],
   ['POST', '/sessions/s-mac/messages', msg],
-  ['POST', '/tickets', { title: '새 티켓' }],
+  ['POST', '/tickets', { title: 'New ticket' }],
   ['GET', '/tickets'],
   ['PATCH', '/tickets/PIT-1', { status: 'done' }],
 ]
-test.each(ANYWHERE)('막힌 기기도 된다: %s %s', async (method, path, body) => {
-  await call('local', 'POST', '/tickets', { title: '있던 티켓' })
+test.each(ANYWHERE)('a blocked device can do this too: %s %s', async (method, path, body) => {
+  await call('local', 'POST', '/tickets', { title: 'Existing ticket' })
   for (const by of ['local', 'kept', 'free'] as const)
     expect(await call(by, method, path, body), by).toEqual({ status: 200 })
 })
 
 const OWN = (n: string): [string, readonly [string, string, object?], string][] => [
-  ['채팅 시작', start(n), 'agent'],
-  ['일 맡기기', task(n), 'agent'],
-  ['채팅 멈추기', ['POST', `/sessions/s-${n}/stop`, { from: { here } }], 'stop'],
-  ['채팅 닫기', ['POST', `/sessions/s-${n}/close`, { from: { here }, stop: true }], 'end'],
-  ['터미널 만들기', create(n), 'terminal'],
-  ['터미널 읽기', ['GET', `/terminals/t-${n}/output?limit=5`], 'read'],
-  ['터미널 입력', ['POST', `/terminals/t-${n}/input`, keys], 'input'],
-  ['터미널 닫기', ['POST', `/terminals/t-${n}/close`, {}], 'close'],
+  ['start a chat', start(n), 'agent'],
+  ['hand out work', task(n), 'agent'],
+  ['stop a chat', ['POST', `/sessions/s-${n}/stop`, { from: { here } }], 'stop'],
+  ['close a chat', ['POST', `/sessions/s-${n}/close`, { from: { here }, stop: true }], 'end'],
+  ['create a terminal', create(n), 'terminal'],
+  ['read a terminal', ['GET', `/terminals/t-${n}/output?limit=5`], 'read'],
+  ['type into a terminal', ['POST', `/terminals/t-${n}/input`, keys], 'input'],
+  ['close a terminal', ['POST', `/terminals/t-${n}/close`, {}], 'close'],
 ]
 test.each(OWN('mini').map((own, i) => [own[0], own, OWN('mac')[i]!] as const))(
-  '자기 기기에서만 된다: %s',
+  'only on its own device: %s',
   async (_name, [, own, effect], [, mac]) => {
     for (const host of [undefined, 'mac', ids[0]!]) {
       touched.length = 0
@@ -174,14 +174,14 @@ test.each(OWN('mini').map((own, i) => [own[0], own, OWN('mac')[i]!] as const))(
       const url = host && !body ? `${path}&host=${host}` : path
       const r = await call('kept', method, url, at)
       expect(r.status).toBe(403)
-      expect(r.message).toContain('자기 기기')
+      expect(r.message).toContain('only on the device itself')
       expect(touched).toEqual([])
     }
     expect((await call('kept', ...own)).status).toBe(200)
     if (effect !== 'agent' && effect !== 'terminal') expect(touched).toContain(effect)
     for (const by of ['local', 'free'] as const) {
       touched.length = 0
-      // 같은 요청 ID로 앞에서 만든 것과 겹치지 않게 새 ID를 쓴다.
+      // Uses a new ID so that it does not collide with one made earlier under the same request ID.
       const requestId = crypto.randomUUID()
       const [method, path, body] = mac
       const b = body && 'requestId' in body ? { ...body, requestId } : body
@@ -191,14 +191,14 @@ test.each(OWN('mini').map((own, i) => [own[0], own, OWN('mac')[i]!] as const))(
   },
 )
 
-test('맥북에서 만든 터미널의 요청 ID로 그 터미널을 알아내지 못한다', async () => {
+test('the request ID of a terminal made on the local Mac does not reveal that terminal', async () => {
   const requestId = crypto.randomUUID()
   const body = { requestId, retry: false, worktreeId: 'r1::/p/mac' }
   expect((await call('local', 'POST', '/terminals', body)).status).toBe(200)
   expect((await call('kept', 'POST', '/terminals', { ...body, retry: true })).status).toBe(403)
 })
 
-test('없는 기기를 넣어도 실행되지 않고, 브라우저는 풀어도 안 된다', async () => {
+test('does not run with a missing device either, and the browser stays blocked even when allowed', async () => {
   touched.length = 0
   for (const [method, path, body] of [start('mac'), create('mac')])
     expect((await call('kept', method, path, { ...body, host: 'none' })).status).toBe(404)
@@ -211,11 +211,11 @@ test('없는 기기를 넣어도 실행되지 않고, 브라우저는 풀어도 
     ] as const)
       expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
         status: 403,
-        message: '브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+        message: 'Browser commands work only on the computer that has the Pitter app.',
       })
 })
 
-test('영상 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+test('video commands are accepted only on the computer that has the app', async () => {
   for (const by of ['kept', 'free'] as const)
     for (const [m, p] of [
       ['GET', '/video/status'],
@@ -225,11 +225,11 @@ test('영상 명령은 앱이 있는 컴퓨터에서만 받는다', async () => 
     ] as const)
       expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
         status: 403,
-        message: '영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+        message: 'Video commands work only on the computer that has the Pitter app.',
       })
 })
 
-test('3D 장면 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+test('3D scene commands are accepted only on the computer that has the app', async () => {
   for (const by of ['kept', 'free'] as const)
     for (const [m, p] of [
       ['GET', '/scenes'],
@@ -239,14 +239,14 @@ test('3D 장면 명령은 앱이 있는 컴퓨터에서만 받는다', async () 
     ] as const)
       expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
         status: 403,
-        message: '3D 장면 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+        message: '3D scene commands work only on the computer that has the Pitter app.',
       })
 })
 
-test('UI 검사 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+test('UI check commands are accepted only on the computer that has the app', async () => {
   for (const by of ['kept', 'free'] as const)
     expect(await call(by, 'POST', '/design/check', {})).toEqual({
       status: 403,
-      message: 'UI 검사 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+      message: 'UI check commands work only on the computer that has the Pitter app.',
     })
 })
