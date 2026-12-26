@@ -3,6 +3,7 @@ import { useLayoutEffect } from 'react'
 import { View } from 'react-native'
 import { useAsks, useConnection, useRooms } from '../../src/connection/provider'
 import { t } from '../../src/i18n'
+import { dmChoices, dmRoom, dmSections } from '../../src/state/dms'
 import { gate } from '../../src/state/press'
 import { roomRows } from '../../src/state/rooms'
 import { spaceAsks } from '../../src/state/spaces'
@@ -33,7 +34,7 @@ export default function Activity() {
   const seen = new Set<string>()
   const waiting = [
     ...(view.assistant ? [{ ...view.assistant, name: assistantName(lists) }] : []),
-    ...view.sections.flatMap((s) => s.rows),
+    ...dmSections(view.sections, rooms.data).flatMap((s) => s.rows),
   ].filter((r) => {
     if (r.status !== 'need' || !r.session) return false
     const id = `${r.session.hostId}/${r.session.sessionId}`
@@ -44,7 +45,12 @@ export default function Activity() {
   const spaces = spaceAsks(lists)
   const runs = runAsks(lists)
   const flowName = (id: string) => lists.workflows?.workflows.find((w) => w.id === id)?.name ?? t('flow.scheduled')
-  const channels = roomRows(rooms.data).filter((r) => r.waiting)
+  const channels = [
+    ...roomRows(rooms.data)
+      .filter((r) => r.waiting)
+      .map((r) => ({ id: r.id, name: `# ${r.name}` })),
+    ...dmChoices(rooms.data, lists.teams?.members ?? []).map((m) => ({ id: dmRoom(m.id), name: m.name })),
+  ]
   // 앞 답이 사라지면 아래 줄의 단추가 그 자리로 올라온다. 그 직후의 누름은 받지 않는다.
   const layout = [waiting.length, ...asks.map((a) => `${askKey(a)}/${a.item.revision}`)].join(' ')
   useLayoutEffect(() => gate.changed(), [layout])
@@ -95,7 +101,7 @@ export default function Activity() {
                     onPress={() => go({ pathname: '/room/[id]', params: { id: r.id } })}
                   >
                     <Text kind="row-title" color="strong" style={{ flex: 1 }} numberOfLines={1}>
-                      {`# ${r.name}`}
+                      {r.name}
                     </Text>
                     <StatusLabel status="need" text={t('home.waiting')} />
                   </Row>

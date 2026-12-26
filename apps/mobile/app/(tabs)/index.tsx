@@ -4,12 +4,14 @@ import { Pressable, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAsks, useConnection, useRooms } from '../../src/connection/provider'
 import { t } from '../../src/i18n'
+import { withDm } from '../../src/state/dms'
 import { roomRows } from '../../src/state/rooms'
 import { needsOf } from '../../src/state/spaces'
 import { botsView, spacesView, type BotRow, type Status } from '../../src/state/views'
 import { isOpen } from '../../src/state/layout'
 import { assistantName } from '../../src/ui/names'
 import { useColumns, useGo, useOpened, useShowTab } from '../../src/ui/columns'
+import { useDmHref, useDmOpen } from '../../src/ui/dm'
 import { Icon, StatusShape } from '../../src/ui/icons'
 import { Face, JumpButton, Screen, sessionHref, SettingsButton, useSessionOpen, Waiting } from '../../src/ui/parts'
 import { Text, useColors } from '../../src/ui/theme'
@@ -36,7 +38,7 @@ export default function Home() {
   const seen = new Set<string>()
   const people = [
     ...(view.assistant ? [{ ...view.assistant, name: assistantName(lists) }] : []),
-    ...view.sections.filter((s) => s.kind !== 'loose').flatMap((s) => s.rows),
+    ...view.sections.filter((s) => s.kind !== 'loose').flatMap((s) => s.rows.map((r) => withDm(r, rooms.data))),
   ].filter((r) => {
     const id = r.memberId ?? r.key
     if (seen.has(id) || !match(r.name, r.role)) return false
@@ -271,21 +273,27 @@ const LABEL: Record<Status, 'status.need' | 'status.work' | 'status.done' | 'sta
   unknown: 'status.unknown',
 }
 
-/** Bot 한 명. 열린 대화가 있으면 그 대화로, 없으면 맡길 일을 쓰러 간다. */
+/** Bot 한 명. 누르면 DM을 연다. DM이 없는 비서와 옛 컴퓨터에서는 열린 대화로, 없으면 맡길 일을 쓰러 간다. */
 function Person({ row }: { row: BotRow }) {
   const need = row.status === 'need'
   const session = row.session
   const go = useGo()
-  const on = useSessionOpen(session)
+  const dm = useDmHref()(row.memberId)
+  const sessionOn = useSessionOpen(session)
+  const dmOn = useDmOpen(row.memberId)
   return (
     <Line
       label={row.name}
       lead={<Face name={row.name} color={row.color} size={24} />}
       strong={need}
-      on={on}
+      on={dm ? dmOn : sessionOn}
       say={[row.name, t(LABEL[row.status])].join(', ')}
       onPress={() =>
-        session ? go(sessionHref(session)) : router.push({ pathname: '/new', params: { member: row.memberId ?? '' } })
+        dm
+          ? go(dm)
+          : session
+            ? go(sessionHref(session))
+            : router.push({ pathname: '/new', params: { member: row.memberId ?? '' } })
       }
       tail={
         need ? (

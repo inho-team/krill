@@ -1,11 +1,12 @@
-import { router } from 'expo-router'
+import { router, type Href } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { TextInput, View } from 'react-native'
-import { useConnection } from '../src/connection/provider'
+import { useConnection, useRooms } from '../src/connection/provider'
 import { t } from '../src/i18n'
 import { findJumps, jumpItems, type JumpItem, type JumpTo } from '../src/state/jump'
 import { connectionJumps } from '../src/state/connections'
 import { openServer } from '../src/ui/connection-parts'
+import { useDmHref } from '../src/ui/dm'
 import { assistantName } from '../src/ui/names'
 import { Card, Note, openSession, openTerminal, openTicket, Row, Screen, SectionTitle } from '../src/ui/parts'
 import { Text, useColors } from '../src/ui/theme'
@@ -16,10 +17,10 @@ const ACTIONS = ['new', 'ticket', 'bots', 'settings', 'admin'] as const
 type Action = (typeof ACTIONS)[number]
 
 /** 고른 곳을 연다. 이 화면은 닫고 그 자리에 연다. */
-function open(to: JumpTo) {
+function open(to: JumpTo, dm: (memberId: string) => Href | undefined) {
   router.back()
   if (to.kind === 'session') return openSession(to)
-  if (to.kind === 'bot') return router.push({ pathname: '/new', params: { member: to.memberId } })
+  if (to.kind === 'bot') return router.push(dm(to.memberId) ?? { pathname: '/new', params: { member: to.memberId } })
   if (to.kind === 'worktree')
     return router.push({ pathname: '/worktree/[host]/[id]', params: { host: to.hostId, id: to.worktreeId } })
   if (to.kind === 'terminal') return openTerminal(to.hostId, to.terminalId)
@@ -34,11 +35,13 @@ function open(to: JumpTo) {
 export default function Jump() {
   const colors = useColors()
   const { lists } = useConnection()
+  const dm = useDmHref()
+  const dms = useRooms().phase === 'ready'
   const servers = useConnections().data?.connections
   const [query, setQuery] = useState('')
   const items = useMemo<JumpItem[]>(
     () => [
-      ...jumpItems(lists, assistantName(lists)),
+      ...jumpItems(lists, assistantName(lists), dms),
       ...connectionJumps(servers ?? []),
       ...ACTIONS.map((id) => ({
         id: `action/${id}`,
@@ -48,7 +51,7 @@ export default function Jump() {
         to: { kind: 'action' as const, id },
       })),
     ],
-    [lists, servers],
+    [lists, servers, dms],
   )
   const found = findJumps(items, query)
   const searching = query.trim() !== ''
@@ -75,7 +78,7 @@ export default function Jump() {
         returnKeyType="search"
         clearButtonMode="while-editing"
         onChangeText={setQuery}
-        onSubmitEditing={() => found[0] && open(found[0].to)}
+        onSubmitEditing={() => found[0] && open(found[0].to, dm)}
         style={{
           minHeight: SIZES['size.touch'],
           paddingHorizontal: SIZES['space.3'],
@@ -102,7 +105,7 @@ export default function Jump() {
                 key={x.id}
                 first={i === 0}
                 label={[x.title, x.detail, searching ? t(`jump.${x.group}`) : ''].filter(Boolean).join(', ')}
-                onPress={() => open(x.to)}
+                onPress={() => open(x.to, dm)}
               >
                 <View style={{ flex: 1 }}>
                   <Text color="strong" numberOfLines={1}>

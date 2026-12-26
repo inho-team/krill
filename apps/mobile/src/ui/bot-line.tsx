@@ -7,6 +7,7 @@ import { answersInline, askKey } from '../state/talk'
 import type { BotRow } from '../state/views'
 import { AskCard } from './ask'
 import { useGo } from './columns'
+import { useDmHref, useDmOpen } from './dm'
 import { Button, Face, sessionHref, StatusLabel, useSessionOpen } from './parts'
 import { Text, useColors, useLargeText } from './theme'
 import { SIZES } from './tokens'
@@ -14,7 +15,18 @@ import { SIZES } from './tokens'
 const EDGE = SIZES['space.4']
 
 /** Bot이나 세션 한 줄(DESIGN.md bot-row). */
-export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: PendingAsk[] | undefined }) {
+export function BotLine({
+  row,
+  now,
+  asks,
+  dm = false,
+}: {
+  row: BotRow
+  now: number
+  asks?: PendingAsk[] | undefined
+  /** 누르면 그 Bot과의 DM을 연다. 아니면 줄의 대화를 연다. */
+  dm?: boolean
+}) {
   const colors = useColors()
   const large = useLargeText()
   const need = row.status === 'need'
@@ -23,7 +35,10 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
   const text = row.text ?? row.role ?? t('bots.waiting')
   const session = row.session
   const go = useGo()
-  const on = useSessionOpen(session)
+  const dmHref = useDmHref()(dm ? row.memberId : undefined)
+  const sessionOn = useSessionOpen(session)
+  const dmOn = useDmOpen(row.memberId)
+  const on = dmHref ? dmOn : sessionOn
   const label = [row.name, row.lead && t('bots.lead'), t(`status.${row.status}`), when, text]
     .concat(row.terminal && need ? t('bots.answerInTerminal') : '', where)
     .filter(Boolean)
@@ -38,9 +53,10 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
       )}
     </View>
   )
-  // 세션이 없는 Bot을 누르면 그 Bot에게 맡길 일을 쓴다.
-  const open = session
-    ? () => go(sessionHref(session))
+  // DM을 모르는 컴퓨터에서 세션이 없는 Bot을 누르면 그 Bot에게 맡길 일을 쓴다.
+  const href = dmHref ?? (session && sessionHref(session))
+  const open = href
+    ? () => go(href)
     : row.memberId
       ? () => router.push({ pathname: '/new', params: { member: row.memberId } })
       : undefined

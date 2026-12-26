@@ -15,7 +15,7 @@ import {
   pickEngine,
   type BotForm,
 } from '../../src/state/bots'
-import { assistantBot, workRows } from '../../src/state/views'
+import { assistantBot, findSession, sessionRow, workRows } from '../../src/state/views'
 import { BotLine } from '../../src/ui/bot-line'
 import { BOT_SWATCHES, Group, RemoveCard, saveProblem } from '../../src/ui/bot-forms'
 import { Check, Choice, Field, Swatches } from '../../src/ui/field'
@@ -66,6 +66,8 @@ export default function Bot() {
   const set = <K extends keyof BotForm>(k: K, v: BotForm[K]) => setEdited({ ...form, [k]: v })
   const bad = botProblem(form)
   const change = member && !assistant ? botPatch(member, all.teams, form) : undefined
+  const chat = all.members.find((m) => m.id === id)?.session
+  const main = chat && findSession(lists, chat)
   const works = member ? workRows(lists, member.id) : []
   const off = phase.kind !== 'connected' || busy || !api
 
@@ -236,6 +238,11 @@ export default function Bot() {
                 />
               ))}
             </Card>
+          </Group>
+        )}
+        {main && !assistant && (
+          <Group label={t('dm.main')}>
+            <BotLine row={sessionRow(lists, main)} now={now} />
           </Group>
         )}
         {!!works.length && (

@@ -11,8 +11,9 @@ import { useDraft } from '../state/device-drafts'
 import { gate } from '../state/press'
 import { newId, type RoomLine, type RunLine } from '../state/rooms'
 import type { SpaceRef } from '../state/views'
-import { Mark } from './field'
+import { useDmPlace } from './dm'
 import { Markdown } from './markdown'
+import { PlacePicker } from './place-picker'
 import { Button, clock, Face, Note, openSession, StatusLabel } from './parts'
 import { useSuggest } from './suggest'
 import { Text, useColors } from './theme'
@@ -28,12 +29,22 @@ const why = (e: unknown): string =>
     : t('room.sendUnknown')
 
 /** 채널의 말. 마지막 말이 아래에 붙는다(DESIGN.md message-row). */
-export function RoomList({ roomId, thread, lines }: { roomId: string; thread: string | undefined; lines: RoomLine[] }) {
+export function RoomList({
+  roomId,
+  thread,
+  lines,
+  empty,
+}: {
+  roomId: string
+  thread: string | undefined
+  lines: RoomLine[]
+  empty: string
+}) {
   const insets = useSafeAreaInsets()
   if (!lines.length)
     return (
       <View style={{ paddingHorizontal: EDGE }}>
-        <Note>{t(thread ? 'room.threadEmpty' : 'room.empty')}</Note>
+        <Note>{thread ? t('room.threadEmpty') : empty}</Note>
       </View>
     )
   return (
@@ -41,7 +52,7 @@ export function RoomList({ roomId, thread, lines }: { roomId: string; thread: st
       inverted
       data={[...lines].reverse()}
       keyExtractor={(l) => l.message.id}
-      renderItem={({ item }) => <Line line={item} roomId={roomId} inThread={!!thread} />}
+      renderItem={({ item }) => <Line line={item} roomId={roomId} />}
       maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
@@ -58,7 +69,7 @@ export function RoomList({ roomId, thread, lines }: { roomId: string; thread: st
   )
 }
 
-const Line = memo(function Line({ line, roomId, inThread }: { line: RoomLine; roomId: string; inThread: boolean }) {
+const Line = memo(function Line({ line, roomId }: { line: RoomLine; roomId: string }) {
   const { lists } = useConnection()
   const { message, author } = line
   const name = line.mine ? t('room.me') : (author?.name ?? message.name)
@@ -94,10 +105,10 @@ const Line = memo(function Line({ line, roomId, inThread }: { line: RoomLine; ro
           <Run key={r.run.id} line={r} />
         ))}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SIZES['space.4'] }}>
-          {!inThread && (
+          {line.replies !== undefined && (
             <Link
               label={line.replies > 0 ? t('room.replies', { n: line.replies }) : t('room.reply')}
-              onPress={() => router.push({ pathname: '/room/[id]', params: { id: roomId, thread: message.id } })}
+              onPress={() => router.push({ pathname: '/room/[id]', params: { id: roomId, thread: message.threadId } })}
             />
           )}
           {line.session && <Link label={t('room.session')} onPress={() => openSession(line.session!)} />}
@@ -158,10 +169,8 @@ function Run({ line }: { line: RunLine }) {
 }
 
 function Choices({ run }: { run: ChannelRun }) {
-  const colors = useColors()
   const { lists, rooms } = useConnection()
   const [where, setWhere] = useState<SpaceRef>()
-  const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
   const all = places(lists)
@@ -183,73 +192,7 @@ function Choices({ run }: { run: ChannelRun }) {
   }
   return (
     <View style={{ gap: SIZES['space.2'] }}>
-      {needsPlace && (
-        <View
-          style={{
-            borderWidth: 1,
-            borderColor: colors.lineSubtle,
-            borderRadius: SIZES['radius.card'],
-            overflow: 'hidden',
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: picking }}
-            accessibilityLabel={`${t('room.where')}, ${place?.name ?? t('room.pickWhere')}`}
-            onPress={() => setPicking(!picking)}
-            style={({ pressed }) => ({
-              minHeight: SIZES['size.touch'],
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: SIZES['space.3'],
-              paddingHorizontal: SIZES['space.3'],
-              backgroundColor: pressed ? colors.control : colors.card,
-            })}
-          >
-            <Text color={place ? 'strong' : 'muted'} style={{ flex: 1 }} numberOfLines={1}>
-              {place ? [place.host, place.repo, place.name].join(' · ') : t('room.pickWhere')}
-            </Text>
-            <Text color="muted" allowFontScaling={false}>
-              {picking ? '▴' : '▾'}
-            </Text>
-          </Pressable>
-          {picking &&
-            (all.length ? (
-              all.map((p) => (
-                <Pressable
-                  key={`${p.hostId}/${p.worktreeId}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: p === place }}
-                  onPress={() => {
-                    setWhere({ hostId: p.hostId, worktreeId: p.worktreeId })
-                    setPicking(false)
-                  }}
-                  style={({ pressed }) => ({
-                    minHeight: SIZES['size.touch'],
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: SIZES['space.3'],
-                    paddingHorizontal: SIZES['space.3'],
-                    paddingVertical: SIZES['space.2'],
-                    borderTopWidth: 1,
-                    borderTopColor: colors.lineSubtle,
-                    backgroundColor: pressed ? colors.control : undefined,
-                  })}
-                >
-                  <Mark on={p === place} />
-                  <View style={{ flex: 1 }}>
-                    <Text color="strong">{p.name}</Text>
-                    <Text kind="support" color="muted">{`${p.host} · ${p.repo}`}</Text>
-                  </View>
-                </Pressable>
-              ))
-            ) : (
-              <Text color="muted" style={{ padding: SIZES['space.3'] }}>
-                {t('new.noPlace')}
-              </Text>
-            ))}
-        </View>
-      )}
+      {needsPlace && <PlacePicker label={t('room.where')} all={all} place={place} onPick={setWhere} />}
       {(run.choices ?? []).map((c) => (
         <Button
           key={c.id}
@@ -277,14 +220,25 @@ function Choices({ run }: { run: ChannelRun }) {
   )
 }
 
-/** 채널에 올릴 말을 쓰는 칸(DESIGN.md composer). 쓰던 글은 채널과 스레드마다 남는다. */
-export function RoomComposer({ roomId, name, thread }: { roomId: string; name: string; thread: string | undefined }) {
+/** 채널이나 DM에 올릴 말을 쓰는 칸(DESIGN.md composer). 쓰던 글은 채널과 스레드마다 남는다. */
+export function RoomComposer({
+  roomId,
+  name,
+  thread,
+  dm,
+}: {
+  roomId: string
+  name: string
+  thread: string | undefined
+  /** DM이면 그 Bot의 id. 일할 곳을 여기서 고른다. */
+  dm?: string | undefined
+}) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { rooms, lists, phase } = useConnection()
-  const joined = useRooms()
-    .data.rooms.find((r) => r.id === roomId)
-    ?.participants.map((p) => p.memberId)
+  const { data } = useRooms()
+  const joined = data.rooms.find((r) => r.id === roomId)?.participants.map((p) => p.memberId)
+  const { at, all, place, pick } = useDmPlace(dm, thread)
   const [text, setText] = useDraft(`room/${roomId}/${thread ?? ''}`)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
@@ -304,24 +258,34 @@ export function RoomComposer({ roomId, name, thread }: { roomId: string; name: s
   const suggest = useSuggest({
     text,
     onText: write,
-    people: [
-      { kind: 'team', id: 'all', name: t('suggest.everyone'), detail: t('suggest.everyoneHelp') },
-      ...callTargets({
-        teams: teams.filter((x) => x.memberIds.some((m) => joined?.includes(m))),
-        members: members.filter((m) => joined?.includes(m.id)),
-      }),
-    ],
+    // DM은 듣는 Bot이 하나라 부를 사람이 없다.
+    people: dm
+      ? []
+      : [
+          { kind: 'team', id: 'all', name: t('suggest.everyone'), detail: t('suggest.everyoneHelp') },
+          ...callTargets({
+            teams: teams.filter((x) => x.memberIds.some((m) => joined?.includes(m))),
+            members: members.filter((m) => joined?.includes(m.id)),
+          }),
+        ],
     disabled: !ready,
     load: { from: 'channel', read: () => rooms.skills() },
   })
-  const hint = thread ? t('room.reply') : t('room.placeholder', { name })
+  const hint = thread ? t('room.reply') : t(dm ? 'dm.placeholder' : 'room.placeholder', { name })
   const send = () => {
     const said = text.trim()
     if (!said || !ready || sending || !gate.tap()) return
     setSending(true)
     setProblem(undefined)
     rooms
-      .act({ kind: 'post', id, roomId, text: said, ...(thread ? { threadId: thread } : {}) })
+      .act({
+        kind: 'post',
+        id,
+        roomId,
+        text: said,
+        ...(thread ? { threadId: thread } : {}),
+        ...(at ? { dmRef: { hostId: at.hostId, worktreeId: at.worktreeId } } : {}),
+      })
       .then(
         () => {
           // 보내는 사이에 더 쓴 글은 남긴다.
@@ -358,6 +322,20 @@ export function RoomComposer({ roomId, name, thread }: { roomId: string; name: s
           </Text>
         )}
         {suggest.list}
+        {dm && !thread && (
+          <PlacePicker
+            label={t('room.where')}
+            all={all}
+            place={place}
+            none={t('dm.noPlace')}
+            disabled={sending}
+            onPick={(ref) => {
+              // 곳을 바꾸면 다른 말이다. 닿았는지 모르는 앞 요청과 섞이지 않게 한다.
+              if (problem) setId(newId())
+              pick(ref)
+            }}
+          />
+        )}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: SIZES['space.2'] }}>
           <TextInput
             accessibilityLabel={hint}

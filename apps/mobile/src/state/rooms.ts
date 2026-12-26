@@ -135,8 +135,8 @@ export type RoomLine = {
   /** 내가 쓴 말. */
   mine: boolean
   author?: Member
-  /** 스레드의 첫 말일 때 달린 답글 수. */
-  replies: number
+  /** 스레드에 달린 답글 수. 스레드로 가는 단추를 둘 줄에만 있다. */
+  replies?: number
   runs: RunLine[]
   /** Bot의 답이 나온 세션. */
   session?: SessionRef
@@ -151,24 +151,37 @@ const RUN_STATUS: Record<ChannelRun['state'], Status> = {
   unknown: 'unknown',
 }
 
-/** 채널이나 스레드 하나의 말. 채널에서는 스레드의 첫 말만, 스레드에서는 그 안의 말을 모두 보인다. */
+/**
+ * 채널이나 스레드 하나의 말. 채널에서는 스레드의 첫 말만, 스레드에서는 그 안의 말을 모두 보인다.
+ * answers면 첫 말에 바로 온 답도 이어 보인다(DM. 컴퓨터의 화면과 같다).
+ */
 export function roomLines(
   s: ChannelSnapshot,
   roomId: string,
   thread: string | undefined,
   members: Member[],
+  answers = false,
 ): RoomLine[] {
   const here = s.messages.filter((m) => m.roomId === roomId)
-  const shown = here.filter((m) => (thread ? m.threadId === thread : m.id === m.threadId))
+  const runOf = new Map(s.runs.map((r) => [r.id, r]))
+  const isAnswer = (m: ChannelMessage) => !!m.runId && runOf.get(m.runId)?.origin === m.threadId
+  const shown = thread
+    ? here.filter((m) => m.threadId === thread)
+    : here
+        .filter((m) => m.id === m.threadId)
+        .flatMap((root) => [
+          root,
+          ...(answers ? here.filter((m) => m.threadId === root.id && m !== root && isAnswer(m)) : []),
+        ])
   const sessionOf = (run: ChannelRun | undefined): SessionRef | undefined => {
     if (!run?.sessionId) return undefined
     const bound = s.sessions.find((x) => x.roomId === roomId && x.sessionId === run.sessionId)
     const hostId = bound?.hostId ?? run.ref?.hostId
     return hostId ? { hostId, sessionId: run.sessionId } : undefined
   }
-  return shown.map((message) => {
+  return shown.map((message, i) => {
     const author = members.find((m) => m.id === message.author)
-    const session = sessionOf(s.runs.find((r) => r.id === message.runId))
+    const session = sessionOf(message.runId ? runOf.get(message.runId) : undefined)
     const runs = s.runs
       // 끝난 일은 답글로 보인다. 업무 절차는 끝난 뒤에도 남긴다.
       .filter((r) => r.messageId === message.id && (r.state !== 'done' || r.flow))
@@ -181,7 +194,10 @@ export function roomLines(
       message,
       mine: message.author === null,
       ...(author ? { author } : {}),
-      replies: thread ? 0 : here.filter((m) => m.threadId === message.id && m.id !== message.id).length,
+      // 한 스레드에서 이어 보인 말 가운데 마지막 줄에만 단추를 둔다.
+      ...(thread || shown[i + 1]?.threadId === message.threadId
+        ? {}
+        : { replies: here.filter((m) => m.threadId === message.threadId && m.id !== m.threadId).length }),
       runs,
       ...(session ? { session } : {}),
     }

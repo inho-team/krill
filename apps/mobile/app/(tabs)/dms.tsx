@@ -2,8 +2,9 @@ import { router } from 'expo-router'
 import { useLayoutEffect } from 'react'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useAsks, useConnection } from '../../src/connection/provider'
+import { useAsks, useConnection, useRooms } from '../../src/connection/provider'
 import { t } from '../../src/i18n'
+import { dmSections } from '../../src/state/dms'
 import { gate } from '../../src/state/press'
 import { askKey } from '../../src/state/talk'
 import { botsView, type BotRow, type BotSection } from '../../src/state/views'
@@ -23,6 +24,7 @@ export default function Dms() {
   const asks = useAsks() ?? []
   const now = useNow()
   const view = botsView(lists)
+  const sections = dmSections(view.sections, useRooms().data)
   // 한 Bot이 여러 팀에 있으면 처음 나온 줄만 펼친다.
   const shown = new Set<string>()
   const asksOf = (r: BotRow) => {
@@ -56,10 +58,10 @@ export default function Dms() {
           {view.assistant && (
             <BotLine row={{ ...view.assistant, name: assistantName(lists) }} now={now} asks={asksOf(view.assistant)} />
           )}
-          {view.sections.length === 0 && <Note title={t('bots.emptyTitle')}>{t('bots.emptyHelp')}</Note>}
-          {view.sections.map((s) => [
+          {sections.length === 0 && <Note title={t('bots.emptyTitle')}>{t('bots.emptyHelp')}</Note>}
+          {sections.map((s) => [
             <SectionTitle key={`${s.key}-title`}>{titleOf(s)}</SectionTitle>,
-            ...s.rows.map((r) => <BotLine key={r.key} row={r} now={now} asks={asksOf(r)} />),
+            ...s.rows.map((r) => <BotLine key={r.key} row={r} now={now} asks={asksOf(r)} dm />),
           ])}
         </>
       )}
