@@ -1,6 +1,6 @@
-// 서버를 임시 폴더와 임시 DB로 띄우고, 빌드한 화면에서 자료를 넣고 실제 Claude에 한 번 묻는다.
-// 실행: pnpm --filter @pitter/web build 뒤에 npx tsx spikes/knowledge-k1/screen.mts <캡처 폴더>
-// 뒤에 파일 경로를 더 주면 Claude를 부르지 않고 그 파일들을 넣어 원문 화면만 본다.
+// Starts the server with a temporary folder and a temporary DB, adds sources on the built screen and asks real Claude once.
+// Run: after pnpm --filter @pitter/web build, npx tsx spikes/knowledge-k1/screen.mts <capture folder>
+// If more file paths follow, it does not call Claude, adds those files and looks only at the original screen.
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -25,7 +25,7 @@ const server = await startPitterServer({
   webRoot: at('apps/web/dist'),
   log: (line) => line.includes('knowledge') && console.log(line),
   knowledge: {
-    dir: join(base, '지식'),
+    dir: join(base, 'Knowledge'),
     reader: at('packages/server/src/knowledge/reader/main.ts'),
     indexWorker: at('packages/server/src/knowledge/index-worker.ts'),
     execArgv: ['--import', 'tsx'],
@@ -34,7 +34,7 @@ const server = await startPitterServer({
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'ko-KR' })
-  page.on('pageerror', (e) => console.log('화면 오류:', e.message))
+  page.on('pageerror', (e) => console.log('page error:', e.message))
   await page.addInitScript(() => {
     Object.assign(window, { pitter: { sessionToken: 'spike', appVersion: '0.0.0-spike', platform: 'darwin' } })
   })
@@ -74,7 +74,7 @@ try {
   await main.getByRole('searchbox').fill('토요일')
   await page.keyboard.press('Enter')
   await main.locator('[data-hit]').first().waitFor()
-  console.log('찾기:', await main.locator('[data-hit]').allInnerTexts())
+  console.log('search:', await main.locator('[data-hit]').allInnerTexts())
   await main.getByRole('button', { name: '목록으로' }).click()
 
   if (process.argv.length > 3) await look(process.argv.slice(3))
@@ -91,7 +91,7 @@ try {
       console.log(await row.innerText())
       await row.click()
       await page.waitForTimeout(1_000)
-      console.log('원문:', (await main.locator('.kn-source').innerText()).slice(0, 400))
+      console.log('original:', (await main.locator('.kn-source').innerText()).slice(0, 400))
       await page.screenshot({ path: join(shots, `real-file-${i + 1}.png`) })
     }
   }
@@ -102,20 +102,20 @@ try {
   await page.getByRole('button', { name: '확인하고 묻기' }).click()
   await main.locator('[data-answer][data-status="running"]').waitFor()
   await main.locator('[data-answer]:not([data-status="running"])').waitFor({ timeout: 180_000 })
-  console.log('답:', await main.locator('[data-answer]').innerText())
+  console.log('answer:', await main.locator('[data-answer]').innerText())
   const cites = main.locator('.kn-cite')
   for (let i = 0; i < (await cites.count()); i++) {
     await cites.nth(i).click()
     await main.locator('.kn-source mark').first().waitFor()
     const marked = (await main.locator('.kn-source mark').allInnerTexts()).join('')
-    console.log(`${await cites.nth(i).getAttribute('aria-label')} → 칠한 글: ${marked}`)
+    console.log(`${await cites.nth(i).getAttribute('aria-label')} → highlighted text: ${marked}`)
   }
   await page.screenshot({ path: join(shots, 'real-answer.png') })
-  // 다시 열어도 기록이 남는다.
+  // The record remains after opening again.
   await page.reload()
   await page.getByRole('button', { name: '지식', exact: true }).click()
   await main.locator('[data-answer][data-status="done"]').waitFor()
-  console.log('다시 연 뒤에도 답이 남아 있다')
+  console.log('the answer is still there after opening again')
   }
 } finally {
   await browser.close()

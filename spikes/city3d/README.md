@@ -1,43 +1,43 @@
-# 실시간 3D 동네 시험
+# Real-time 3D neighborhood test
 
-지도 자료로 실제 동네를 세우고 브라우저에서 자전거로 돌아다니는 시제품이다. Pitter에 3D 화면을 넣을 수 있는지, 엔진을 따로 만들어야 하는지 보려고 만들었다. 제품 코드가 아니다.
+A prototype that builds a real neighborhood from map data and lets you ride around it on a bicycle in the browser. It was made to see whether a 3D screen can go into Pitter and whether an engine has to be built separately. It is not product code.
 
-## 실행
+## Running
 
 ```sh
 pnpm install --ignore-workspace
 node server.mjs        # http://localhost:4630
 ```
 
-| 조작 | 동작 |
+| Control | Action |
 | --- | --- |
-| W A S D, 방향키 | 달리기, 멈추기, 돌기 |
-| 화면 끌기 | 둘러보기 |
-| T | 자동 주행 |
-| F, Q, E | 드론, 내려가기, 올라가기 |
+| W A S D, arrow keys | Ride, stop, turn |
+| Drag the screen | Look around |
+| T | Autopilot |
+| F, Q, E | Drone, down, up |
 
-`?q=low`는 가벼운 화면, `?auto`는 자동 주행으로 시작, `?place=이름`은 다른 동네다.
+`?q=low` is a light screen, `?auto` starts with autopilot, and `?place=name` is another neighborhood.
 
-다른 동네는 `node fetch.mjs 위도 경도 반경 이름`으로 받는다. 이름은 영문 소문자와 숫자로 쓴다.
+Fetch another neighborhood with `node fetch.mjs latitude longitude radius name`. Write the name in lowercase English letters and digits.
 
-## 실제와 연출
+## Real and staged
 
-- 지도에서 온 것: 건물 윤곽과 이름, 도로와 차로 수, 보행로, 횡단보도, 신호등과 정류장 위치, 이름이 있는 가게의 간판.
-- 건물 높이는 지도에 높이나 층수가 있으면 그 값을 쓰고, 없으면 지어낸다. 받을 때 건수를 출력한다.
-- 지어낸 것: 창과 외벽, 나머지 간판의 업종 이름, 차, 사람, 나무, 가로등, 눈, 해의 방향.
-- 땅은 평평하다. 고가와 지하 차도, 언덕은 없다. 차는 신호를 지키지 않는다.
+- From the map: building outlines and names, roads and lane counts, footpaths, crosswalks, positions of traffic lights and bus stops, and signs of shops that have a name.
+- Building heights use the height or number of floors if the map has them, and are made up otherwise. The counts are printed when fetching.
+- Made up: windows and outer walls, business names on the other signs, cars, people, trees, street lamps, snow, the direction of the sun.
+- The ground is flat. There are no overpasses, underpasses or hills. Cars do not obey traffic lights.
 
-## 구조
+## Structure
 
-| 파일 | 내용 |
+| File | Content |
 | --- | --- |
-| `fetch.mjs` | 지도 자료를 받아 `data/*.json`으로 줄인다 |
-| `src/world.js` | 도로·건물 충돌 판정 |
-| `src/sky.js`, `src/ground.js` | 노을과 안개, 젖은 길의 반사, 차선 |
-| `src/buildings.js` | 건물, 창 셰이더, 간판 |
-| `src/props.js`, `src/traffic.js` | 소품과 사람, 도로망을 따라가는 차 |
-| `src/main.js` | 조작, 화면 처리, 성능 측정(`city.bench()`) |
+| `fetch.mjs` | Fetches map data and reduces it to `data/*.json` |
+| `src/world.js` | Collision checks for roads and buildings |
+| `src/sky.js`, `src/ground.js` | Sunset and fog, wet road reflections, lane lines |
+| `src/buildings.js` | Buildings, window shader, signs |
+| `src/props.js`, `src/traffic.js` | Props and people, cars following the road network |
+| `src/main.js` | Controls, screen processing, performance measurement (`city.bench()`) |
 
-## 출처
+## Sources
 
-지도 자료 © OpenStreetMap 기여자, [ODbL](https://www.openstreetmap.org/copyright). `data/`의 JSON에도 같은 조건이 적용된다. 3D는 [three.js](https://threejs.org)(MIT)를 쓴다. 3D 모형은 모두 코드로 만들었다.
+Map data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). The same terms apply to the JSON in `data/`. 3D uses [three.js](https://threejs.org) (MIT). All 3D models were made in code.

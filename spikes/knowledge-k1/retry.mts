@@ -1,7 +1,7 @@
-// 관계없는 글이 많을 때, 놓친 질문을 Claude가 다시 만든 찾을 말로 얼마나 더 찾는지 잰다.
-// 먼저 `questions.mts <corpus.json>`을 돌려 /tmp/pitter-k1-eval/big을 만들어 둔다.
-// 실행: npx tsx spikes/knowledge-k1/retry.mts [--claude]  (--claude가 없으면 놓친 질문만 보인다. Claude는 10번까지)
-// 받은 말은 /tmp/pitter-k1-eval/words.json에 남긴다. 있으면 다시 부르지 않는다.
+// Measures how many more missed questions are found with search terms Claude makes anew, when there are many unrelated articles.
+// Run `questions.mts <corpus.json>` first to make /tmp/pitter-k1-eval/big.
+// Run: npx tsx spikes/knowledge-k1/retry.mts [--claude]  (without --claude it only shows the missed questions. Up to 10 Claude runs)
+// The terms received are kept in /tmp/pitter-k1-eval/words.json. If it exists, Claude is not called again.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chat } from '../../packages/server/src/channels/channel-chat.js'
@@ -30,23 +30,23 @@ const flat = (text: string) => text.normalize('NFC').replace(/\s/g, '')
 const place = async (words: string, answer: string[], limit = LIMIT) =>
   (await index.forAi(words, topicId, limit)).findIndex((h) => answer.some((a) => flat(h.text).includes(flat(a)))) + 1
 
-// ask.ts와 같은 제목 50개.
+// The same 50 titles as ask.ts.
 const titles = folder
   .current(topicId)
   .filter((s) => s.status === 'ready' && folder.sendable(s))
   .map((s) => s.title)
-console.log(`자료 ${titles.length}개. 보내는 제목의 앞 20개:`, titles.slice(0, 20))
+console.log(`${titles.length} sources. First 20 of the titles sent:`, titles.slice(0, 20))
 
 const missed: typeof questions = []
 for (const q of questions) if (!(await place(q.ask, q.answer))) missed.push(q)
-console.log(`처음에 찾음 ${questions.length - missed.length}/${questions.length}`)
+console.log(`found at first ${questions.length - missed.length}/${questions.length}`)
 
 const file = `${root}/words.json`
 const saved = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string[]>) : {}
 let runs = 0
 let found = 0
 for (const q of missed) {
-  // 처음 찾은 순위. 1,000번째까지 본다.
+  // Rank in the first search. Looks up to the 1,000th.
   const before = await place(q.ask, q.answer, 1000)
   if (!saved[q.ask] && process.argv.includes('--claude') && runs < RUNS) {
     runs++
@@ -58,8 +58,8 @@ for (const q of missed) {
   const after = words && (await place(words.join(' '), q.answer))
   if (after) found++
   const deep = words && !after ? await place(words.join(' '), q.answer, 1000) : undefined
-  console.log(`\n[${q.in}] ${q.ask}\n  질문으로 ${before || '1000위 밖'}, ${words ? "찾을 말로" : "찾을 말 없음"} ${after || `못 찾음(${deep || '1000위 밖'})`}`)
+  console.log(`\n[${q.in}] ${q.ask}\n  with the question ${before || 'beyond 1000'}, ${words ? "with search terms" : "no search terms"} ${after || `not found (${deep || 'beyond 1000'})`}`)
   if (words) console.log('  ', words.join(' · '))
 }
-console.log(`\nClaude ${runs}번. 더 찾음 ${found}/${missed.length}, 합쳐서 ${questions.length - missed.length + found}/${questions.length}`)
+console.log(`\nClaude runs: ${runs}. Also found ${found}/${missed.length}, in total ${questions.length - missed.length + found}/${questions.length}`)
 await index.close()

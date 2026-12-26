@@ -1,5 +1,5 @@
-// 버리는 시험: krill 화면의 frame-src 'none' 아래에서 격리된 srcdoc 틀이 뜨는지, 틀이 스스로 이동하지 못하는지 본다.
-// 실행: node server.mjs [포트]. 이동 대상은 이 서버의 다른 포트라 실제로 밖에 나가지 않고, 닿으면 센다.
+// Throwaway test: whether an isolated srcdoc frame comes up under krill screen's frame-src 'none', and whether the frame cannot navigate by itself.
+// Run: node server.mjs [port]. The navigation target is another port of this server, so nothing really goes outside, and hits are counted.
 import { createServer } from 'node:http'
 
 const port = Number(process.argv[2] ?? 47990)
@@ -37,7 +37,7 @@ createServer((q, r) => {
     let b = ''
     q.on('data', (d) => (b += d)).on('end', () => {
       reports.push(b)
-      console.log(`${b}\n밖으로 나간 요청: ${JSON.stringify(hits.splice(0))}\n`)
+      console.log(`${b}\nrequests that went outside: ${JSON.stringify(hits.splice(0))}\n`)
       r.end('ok')
     })
     return

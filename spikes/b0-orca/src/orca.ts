@@ -1,4 +1,4 @@
-// orca(MIT) 고정 커밋 클론에서 가져오는 클라이언트 코드의 단일 입구. NOTICE.md 참고.
+// The single entry point for client code taken from the pinned clone of orca (MIT). See NOTICE.md.
 export { sendRemoteRuntimeRequestOnSocket } from '../../../docs/references/orca/src/shared/remote-runtime/requests/remote-runtime-request-socket'
 export { subscribeRemoteRuntimeTransport } from '../../../docs/references/orca/src/shared/remote-runtime/requests/remote-runtime-subscription-transport'
 export { parsePairingCode } from '../../../docs/references/orca/src/shared/remote-runtime/pairing/pairing'

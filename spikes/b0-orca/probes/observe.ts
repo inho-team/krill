@@ -10,13 +10,13 @@ function personalStrings(): string[] {
   try {
     names.push(execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf8' }).trim())
   } catch {
-    // macOS가 아니면 건너뛴다.
+    // Skip if not macOS.
   }
   return [...new Set(names.filter((n) => n.length >= 3))].sort((a, b) => b.length - a.length)
 }
 const PERSONAL = personalStrings()
 
-/** 관찰값에서 토큰·키·주소·기기 이름·홈 경로를 가린다. */
+/** Masks tokens, keys, addresses, device names and home paths in observed values. */
 export function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact)
   if (value && typeof value === 'object') {
@@ -40,6 +40,6 @@ export function observe(host: string, name: string, value: unknown): void {
 
 export function probeHost(): string {
   const host = process.env.B0_HOST
-  if (!host) throw new Error('B0_HOST 환경 변수로 대상 호스트(예: macbook)를 지정한다.')
+  if (!host) throw new Error('Set the target host (for example macbook) with the B0_HOST environment variable.')
   return host
 }

@@ -1,4 +1,4 @@
-// 로그인 복사를 가짜 사이트로 확인한다(외부 접속 없음).
+// Checks login copying with a fake site (no external connections).
 import { session, WebContentsView } from 'electron'
 import { startFixtures } from './fixtures.mjs'
 import { check, runProbe } from './harness.mjs'
@@ -26,9 +26,9 @@ runProbe(async () => {
   const r = await copyLogin(from, to, 'good.test')
   const pick = async (s) =>
     JSON.stringify((await s.cookies.get({})).filter((c) => /good\.test$/.test(c.domain) && c.name !== 'lookalike').sort((x, y) => x.name.localeCompare(y.name)))
-  check('쿠키 속성이 같음', (await pick(from)) === (await pick(to)))
-  check('쿠키 수', r.cookies === 3 && r.failed === 0, JSON.stringify(r))
-  check('다른 사이트는 0개', (await to.cookies.get({})).length === 3)
+  check('cookie attributes are the same', (await pick(from)) === (await pick(to)))
+  check('cookie count', r.cookies === 3 && r.failed === 0, JSON.stringify(r))
+  check('0 from other sites', (await to.cookies.get({})).length === 3)
   const ls = await copyLogin(from, to, '127.0.0.1', [f.a, f.b])
   const read = async (origin) => {
     const view = new WebContentsView({ webPreferences: { session: to } })
@@ -37,7 +37,7 @@ runProbe(async () => {
     view.webContents.close()
     return v
   }
-  check('localStorage 복사', ls.localStorage === 1 && (await read(f.a)) === 'ls')
-  check('다른 출처 localStorage 없음', (await read(f.b)) === null)
+  check('localStorage copied', ls.localStorage === 1 && (await read(f.a)) === 'ls')
+  check('no localStorage of other origins', (await read(f.b)) === null)
   await f.close()
 })

@@ -1,4 +1,4 @@
-// 지도 데이터에서 '여기가 길인가, 건물 안인가'를 빨리 답하는 격자와 공용 도구.
+// Grid and shared tools that quickly answer 'is this a road or inside a building?' from map data.
 export function rng(seed) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0
@@ -56,7 +56,7 @@ export class World {
     this.crossings = data.nodes.filter((n) => n.kind === 'crossing')
   }
 
-  // 가장 가까운 도로 가장자리까지의 거리. 도로 안이면 음수다. skip은 셈에서 뺄 도로 판정이다.
+  // Distance to the nearest road edge. Negative inside a road. skip is a road test to leave out of the count.
   road(x, z, skip) {
     let best = { d: 99, seg: null }
     for (const seg of this.roadGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
@@ -73,7 +73,7 @@ export class World {
     return null
   }
 
-  // 반지름 r인 물체가 건물에 닿는가.
+  // Whether an object of radius r touches a building.
   blocked(x, z, r = 0.6) {
     return !!(this.house(x, z) || this.house(x + r, z) || this.house(x - r, z) || this.house(x, z + r) || this.house(x, z - r))
   }
@@ -83,7 +83,7 @@ export class World {
   }
 }
 
-// 꺾은선을 step 간격으로 걷는다. 콜백은 위치, 진행 방향, 지나온 거리를 받는다.
+// Walks a polyline at intervals of step. The callback receives the position, the direction and the distance covered.
 export function walk(pts, step, fn, start = 0) {
   let next = start
   let done = 0
