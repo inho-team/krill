@@ -43,7 +43,7 @@ pub(crate) fn draw_sector(
     }
 }
 
-/// 하위 조각 k(전체 m개)의 색조: 부모 색을 잉크 쪽으로 섞는 정도
+/// Tint of sub-slice k (of m): how far the parent color is mixed toward the ink
 pub(crate) fn kid_tint(k: usize, m: usize) -> f32 {
     if m <= 1 {
         0.35
@@ -52,7 +52,7 @@ pub(crate) fn kid_tint(k: usize, m: usize) -> f32 {
     }
 }
 
-/// 같은 쪽 바깥 글자들의 세로 겹침을 푼다. `ys`: (가운데 y, 높이), 가운데 y 순으로 정렬돼 있어야 한다.
+/// Resolves vertical overlap of the outer text on the same side. `ys`: (center y, height), must be sorted by center y.
 pub(crate) fn spread(ys: &mut [(f32, f32)], gap: f32, top: f32, bottom: f32) {
     for k in 1..ys.len() {
         let min = ys[k - 1].0 + ys[k - 1].1 / 2.0 + gap + ys[k].1 / 2.0;
@@ -79,16 +79,16 @@ pub(crate) fn spread(ys: &mut [(f32, f32)], gap: f32, top: f32, bottom: f32) {
     }
 }
 
-/// 도넛 바깥 글자 하나
+/// One text outside the donut
 pub(crate) struct DonutLabel<'a> {
     pub(crate) text: &'a Layout,
-    /// 조각 가운데 각도
+    /// Angle of the middle of the slice
     pub(crate) ang: f32,
-    /// 쪼개는 조각과 그 하위 조각이면 true(빠져나오는 만큼 함께 움직인다)
+    /// true for the split slice and its sub-slices (they move along with the pulled-out distance)
     pub(crate) pulled: bool,
     pub(crate) alpha: f32,
     pub(crate) right: bool,
-    /// 겹침을 푼 가운데 y(빠져나오기 전 기준)
+    /// Center y after resolving overlap (before pulling out)
     pub(crate) y: f32,
 }
 

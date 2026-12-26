@@ -1,8 +1,8 @@
-//! 좌우 비교와 구성비의 변화
+//! Changes of left/right comparisons and shares
 
 use super::*;
 
-/// 단계의 diverge 치수: (이름 폭, 음수 값 글자 여백, 양수 값 글자 여백, 최솟값(≤0), 최댓값(≥0))
+/// diverge dimensions of a step: (name width, margin for negative value text, margin for positive value text, smallest value (≤0), largest value (≥0))
 fn div_dims(s: &State, gap: f32) -> (f32, f32, f32, f64, f64) {
     let name_w = s.entries.iter().map(|e| e.name.width).fold(0.0, f32::max);
     let pad = |neg: bool| {

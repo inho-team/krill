@@ -324,7 +324,7 @@ pub(crate) fn draw_line(
     annot::draw(pm, r, ctx, g, &v, 0.0, log);
 }
 
-/// 가로 점선(길이 dash, 간격 gap)
+/// Horizontal dashed line (dash length dash, gap gap)
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn dashed_hline(
     pm: &mut Pixmap,

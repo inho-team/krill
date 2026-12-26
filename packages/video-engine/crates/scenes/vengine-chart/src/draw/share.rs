@@ -80,8 +80,8 @@ pub(crate) fn draw_share(
     }
 }
 
-/// 빡빡한 캔버스의 share: 몫 글자(%)는 띠 위 한 줄에서 겹치면 강조·큰 몫부터 남기고, 이름은 띠 아래 여러 줄에
-/// 겹치지 않게 나눠 놓는다(자리가 없으면 뺀다). 띠는 글자 자리를 뺀 높이를 쓴다.
+/// share on a tight canvas: when the share text (%) overlaps in the single row above the band, keeps the highlighted and larger shares first; names go into several rows
+/// below the band so that they do not overlap (left out when there is no room). The band uses the height left after the text.
 pub(crate) fn draw_share_tight(
     pm: &mut Pixmap,
     r: &Ready,
@@ -197,7 +197,7 @@ pub(crate) fn draw_share_tight(
     }
 }
 
-/// share 몫 색: 강조, 빈 몫(차분한 색), 그 밖에는 잉크·차분한 색을 번갈아
+/// share color: the accent, the empty share (muted), and ink and muted colors in turn for the rest
 pub(crate) fn share_color(theme: &Theme, it: &Item, i: usize) -> [u8; 4] {
     if it.highlight {
         theme.color.highlight
@@ -424,7 +424,7 @@ pub(crate) fn draw_timeline(
     }
 }
 
-/// 등락 막대의 세로 범위. 세로 화면은 구성 상자 위쪽 공간까지 쓴다. 아래 한계는 다른 차트처럼 자막 띠 위.
+/// Vertical range of the up/down bars. Portrait screens also use the space above the composition box. The lower limit is above the subtitle band, like the other charts.
 pub(crate) fn diverge_band(g: &Geo, size: (u32, u32)) -> (f32, f32) {
     let top = if g.tall {
         (size.1 as f32 * 0.16).max(g.top)
@@ -437,7 +437,7 @@ pub(crate) fn diverge_band(g: &Geo, size: (u32, u32)) -> (f32, f32) {
     (top, g.oy + g.h * 0.78)
 }
 
-/// diverge 행 높이: 평소에는 72px 축척(행이 적으면 키운 배율), 빡빡하면 글자 높이 이상(띠에 다 들어가는 한).
+/// diverge row height: normally on a 72px scale (with the enlarging factor when there are few rows), and at least the text height when tight (as long as all rows fit in the band).
 pub(crate) fn diverge_row_h(g: &Geo, r: &Ready, n: f32, band: f32, text_h: f32) -> f32 {
     if g.tight {
         (band / n).min((text_h + 2.0 * g.s) * 1.5)
@@ -446,13 +446,13 @@ pub(crate) fn diverge_row_h(g: &Geo, r: &Ready, n: f32, band: f32, text_h: f32) 
     }
 }
 
-/// 행이 적을 때 행 높이·글자 배율(1–DIVERGE_GROW_MAX). 행이 많아 기본 높이도 안 들어가면 1.
+/// Factor for row height and text when there are few rows (1–DIVERGE_GROW_MAX). 1 when there are so many rows that even the default height does not fit.
 pub(crate) fn diverge_grow(g: &Geo, size: (u32, u32), n: usize) -> f32 {
     let (top, bottom) = diverge_band(g, size);
     ((bottom - top) / n.max(1) as f32 / (DIVERGE_ROW_PX * g.s)).clamp(1.0, DIVERGE_GROW_MAX)
 }
 
-/// 등락 막대: 위에서부터 주어진 순서대로 가로 막대. 이름은 왼쪽 칸에 오른쪽 정렬, 영점 세로선을 기준으로 양수는 오른쪽(up 색), 음수는 왼쪽(down 색)으로 같은 축척으로 자란다. 값 글자는 막대 끝 바깥에 붙고, 그 자리(그림 영역 좌우 여백)를 미리 비워 두어 이름 칸과 겹치지 않는다.
+/// Up/down bars: horizontal bars in the given order from the top. Names are right-aligned in the left column, and from a vertical zero line positive values grow to the right (up color) and negative ones to the left (down color) on the same scale. The value text sits outside the end of the bar, and that space (the left and right margins of the plot area) is kept free in advance so that it does not overlap the name column.
 pub(crate) fn draw_diverge(
     pm: &mut Pixmap,
     r: &Ready,
@@ -542,7 +542,7 @@ pub(crate) fn draw_diverge(
     }
 }
 
-/// 스코어보드: 타일마다 이름(차분한 색)·큰 값·등락(up/down 색)을 가운데 정렬로 쌓는다. 강조 타일은 강조색 테두리.
+/// Scoreboard: each tile stacks its name (muted), a large value and the change (up/down color), centered. A highlighted tile has an accent-colored border.
 pub(crate) fn draw_tiles(
     pm: &mut Pixmap,
     r: &Ready,

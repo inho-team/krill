@@ -32,13 +32,13 @@ fn sankey_rejects_cycle_and_unbalanced_intermediate_node() {
     };
     assert_eq!(parsed.levels, vec![0, 1, 2]);
     body["links"][1]["value"] = json!(3);
-    assert!(validate(&body)[0].contains("유입량"));
+    assert!(validate(&body)[0].contains("inflow"));
     body["links"][1]["target"] = json!("a");
     body["links"]
         .as_array_mut()
         .unwrap()
         .push(json!({"source":"a","target":"c","value":2}));
-    assert!(validate(&body)[0].contains("순환"));
+    assert!(validate(&body)[0].contains("cycle"));
 }
 
 #[test]

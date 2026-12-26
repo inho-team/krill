@@ -1,4 +1,4 @@
-//! 모양을 따라 칸을 채우는 격자
+//! A grid that fills cells along a shape
 
 use super::*;
 

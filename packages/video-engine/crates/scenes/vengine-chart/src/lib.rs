@@ -27,59 +27,59 @@ use ready::Ready;
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// 막대가 자라는 시간(초)
+/// Time for a bar to grow (seconds)
 const GROW: f32 = 0.6;
-/// 글자 크기(1080 기준 px)
+/// Font size (px at 1080p)
 const LABEL_PX: f32 = 32.0;
-/// 가로 화면 격자(waffle) 범례
+/// Legend of the grid (waffle) on landscape screens
 const WAFFLE_LEGEND_PX: f32 = 44.0;
 const VALUE_PX: f32 = 40.0;
-/// 차트 제목·부제 글자 크기(1080 기준 px)와 제목 위 여백(16:9는 px, 9:16은 화면 높이 비율)
+/// Chart title and subtitle font sizes (px at 1080p) and the margin above the title (px at 16:9, a ratio of the screen height at 9:16)
 const TITLE_PX: f32 = 64.0;
 const SUBTITLE_PX: f32 = 36.0;
 const TITLE_Y: f32 = 40.0;
 const TALL_TITLE_Y: f32 = 0.1;
-/// 제목 아래와 그림 사이 간격(1080 기준 px)
+/// Gap between the title and the plot (px at 1080p)
 const TITLE_GAP: f32 = 28.0;
-/// 세로 화면(9:16)에서 차트 구성의 세로 중심(화면 높이 비율). 자막(62% 지점)과 겹치지 않게 화면 중앙보다 조금 위
+/// Vertical center of the chart composition on portrait screens (9:16) (ratio of the screen height). Slightly above the middle so that it does not overlap the subtitles (at 62%)
 const TALL_CENTER_Y: f32 = 0.44;
-/// 시간축의 좌우 위치(프레임 폭 비율). 첫 사건 0.1, 마지막 사건 0.9.
+/// Left and right positions of the time axis (ratio of the frame width). 0.1 for the first event, 0.9 for the last.
 const TIMELINE_X0: f32 = 0.1;
 const TIMELINE_X1: f32 = 0.9;
-/// 좌석도: 한 무리의 좌석이 왼쪽에서 오른쪽으로 다 나타나는 시간(초)
+/// Seat chart: time for all seats of one group to appear from left to right (seconds)
 const SWEEP: f32 = 0.6;
-/// 좌석 하나·칸 하나가 튀어나오는 시간(초)
+/// Time for one seat or cell to pop out (seconds)
 const POP: f32 = 0.18;
-/// 좌석도 안쪽 반지름(바깥 1 기준)
+/// Inner radius of the seat chart (relative to 1 at the outside)
 const HEMI_INNER: f32 = 0.4;
-/// 좌석·칸 개수 상한
+/// Upper limit of the number of seats or cells
 const MAX_SEATS: f64 = 1000.0;
 const MAX_CELLS: f64 = 2000.0;
-/// 격자: 칸 사이 간격(1080 기준 px), 기본 열 수, 강조가 아닌 무리의 불투명도
+/// Grid: gap between cells (px at 1080p), default number of columns, opacity of groups that are not highlighted
 const CELL_GAP: f32 = 4.0;
 const WAFFLE_COLS: usize = 20;
 const DIMMED: f32 = 0.35;
-/// 가운데 글자(hemicycle `center`) 크기
+/// Size of the center text (hemicycle `center`)
 const CENTER_PX: f32 = 72.0;
-/// 도넛: 바깥 반지름(구성 상자 높이 비율), 안쪽/바깥 반지름 비, 중심 높이(구성 상자 높이 비율)
+/// Donut: outer radius (ratio of the composition box height), inner/outer radius ratio, height of the center (ratio of the composition box height)
 const DONUT_R: f32 = 0.28;
 const DONUT_HOLE: f32 = 0.65;
 const DONUT_CY: f32 = 0.42;
-/// 도넛 드릴다운: 하위 조각이 자라는 시간(초), 쪼개는 조각이 빠져나오는 거리(바깥 반지름 비율)
+/// Donut drill-down: time for a sub-slice to grow (seconds), distance the split slice is pulled out (ratio of the outer radius)
 const DRILL_GROW: f32 = 0.5;
 const PULL: f32 = 0.03;
-/// 등락 막대(diverge): 최대 행 수, 행 높이 상한(1080 기준 px), 기본 상승·하락 색(한국 시장 관례: 상승 빨강, 하락 파랑)
+/// Up/down bars (diverge): maximum number of rows, upper limit of the row height (px at 1080p), default up and down colors (Korean market convention: red for up, blue for down)
 const DIVERGE_MAX_ROWS: usize = 14;
 const DIVERGE_ROW_PX: f32 = 72.0;
-/// 행이 적어 세로 공간이 남을 때 행 높이·글자를 키우는 상한(배)
+/// Largest factor for growing the row height and text when there are few rows and vertical space is left
 const DIVERGE_GROW_MAX: f32 = 1.6;
 const UP_COLOR: [u8; 4] = [0xD9, 0x48, 0x3B, 255];
 const DOWN_COLOR: [u8; 4] = [0x3D, 0x7B, 0xD9, 255];
 
-/// 빡빡한 캔버스의 diverge 이름 칸 폭(그림 폭 비율). 값 글자는 오른쪽 한 열에 모은다.
+/// Width of the diverge name column on a tight canvas (ratio of the plot width). Value text is gathered in one column on the right.
 const DIVERGE_NAME_TIGHT: f32 = 0.3;
 
-/// 스코어보드(tiles): 최대 개수, 글자 크기(1080 기준 px), 타일 사이 간격, 안쪽 여백, 타일 높이 상한
+/// Scoreboard (tiles): maximum number, font sizes (px at 1080p), gap between tiles, inner margin, upper limit of the tile height
 const TILES_MAX: usize = 6;
 const TILE_LABEL_PX: f32 = 36.0;
 const TILE_VALUE_PX: f32 = 96.0;
@@ -90,10 +90,10 @@ const TILE_PAD: f32 = 20.0;
 const TILE_LINE_GAP: f32 = 6.0;
 const TILE_MAX_H: f32 = 300.0;
 
-/// 최소 글자 크기를 지키는 글꼴: 모든 글자 배치가 `layout`을 거쳐 `floor` 밑으로 줄지 않는다.
+/// Fonts that keep the minimum font size: all text layout goes through `layout` and never shrinks below `floor`.
 pub(crate) struct Fonts {
     te: TextEngine,
-    /// 최소 글자 크기(px, 0이면 제한 없음)
+    /// Minimum font size (px, 0 for no limit)
     pub floor: f32,
 }
 
@@ -108,12 +108,12 @@ pub struct ChartScene {
     ready: Option<Ready>,
     extra: Option<(extra::Extra, Fonts)>,
     media: media::Media,
-    /// 최소 글자 크기(px, 이 캔버스 좌표). 0이면 제한 없음
+    /// Minimum font size (px, in this canvas's coordinates). No limit when 0
     min_px: f32,
 }
 
 impl ChartScene {
-    /// 장면 정의 s를 읽어 렌더링에 사용할 객체를 만든다.
+    /// Builds the object used for rendering from the scene definition s.
     pub fn from_scene(s: &Scene) -> Result<Self> {
         Ok(ChartScene {
             scene: s.clone(),
@@ -124,132 +124,157 @@ impl ChartScene {
         })
     }
 }
-/// 구성 상자 안에서 그림이 쓰는 세로 범위(상자 높이 비율). 제목이 있으면 위쪽 끝을 제목 아래로 맞추고 아래 끝은 그대로 둔다.
+/// Vertical range the plot uses inside the composition box (ratio of the box height). With a title, the top end moves to below the title and the bottom end stays the same.
 const PLOT_TOP: f32 = 0.08;
 const PLOT_BOTTOM: f32 = 0.80;
-/// 이보다 밝은 배경에서는 타일 바탕을 어둡게 깐다(WCAG 상대 휘도).
+/// On backgrounds brighter than this, the tile base is darkened (WCAG relative luminance).
 const PANEL_DARKEN_LUMA: f32 = 0.03;
-/// 장면 종류 정의. 레지스트리와 `vengine schema`가 이것을 읽는다.
+/// Scene kind definition. The registry and `vengine schema` read it.
 pub const KIND: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     name: "chart",
-    desc: "차트(bar line share table timeline hemicycle waffle donut diverge tiles gantt scatter waterfall sankey area race multiples scale fill bubble slope dumbbell)",
+    desc: "Charts (bar line share table timeline hemicycle waffle donut diverge tiles gantt scatter waterfall sankey area race multiples scale fill bubble slope dumbbell)",
     fields: &[
-        vengine_core::kind::field("type", "문자열", true, "차트 종류"),
-        vengine_core::kind::field("source", "문자열", true, "출처(비면 검증 오류)"),
+        vengine_core::kind::field("type", "string", true, "Chart type"),
+        vengine_core::kind::field(
+            "source",
+            "string",
+            true,
+            "Source (validation error when empty)",
+        ),
         vengine_core::kind::field(
             "image_mode",
             "top | silhouette",
             false,
-            "막대 위 사진 또는 그림 자체의 높이로 비교",
+            "Compares by a photo above the bar or by the height of the image itself",
         ),
-        vengine_core::kind::field("transfer", "객체", false, "원판 사이의 칸 이동"),
+        vengine_core::kind::field("transfer", "object", false, "Moves cells between discs"),
         vengine_core::kind::field(
             "backdrop",
-            "{file 또는 clip, rights, blur?, dim?}",
+            "{file or clip, rights, blur?, dim?}",
             false,
-            "차트 뒤 사진 또는 무음 영상",
+            "Photo or silent video behind the chart",
         ),
-        vengine_core::kind::field("layout", "grid | disc | rings", false, "격자 배치"),
-        vengine_core::kind::field("mask", "ship | stadium", false, "격자 윤곽"),
-        vengine_core::kind::field("nodes", "배열", false, "생키 차트의 지점"),
-        vengine_core::kind::field("links", "배열", false, "생키 차트의 흐름"),
+        vengine_core::kind::field("layout", "grid | disc | rings", false, "Grid layout"),
+        vengine_core::kind::field("mask", "ship | stadium", false, "Grid outline"),
+        vengine_core::kind::field("nodes", "array", false, "Nodes of a Sankey chart"),
+        vengine_core::kind::field("links", "array", false, "Flows of a Sankey chart"),
         vengine_core::kind::field(
             "data",
             "[{label, value, ...}]",
             false,
-            "값. data_file·series와 셋 중 하나(timeline 제외)",
+            "Values. One of data, data_file and series (except timeline)",
         ),
-        vengine_core::kind::field("data_file", "경로", false, "CSV(머리글 label,value)"),
+        vengine_core::kind::field("data_file", "path", false, "CSV (header label,value)"),
         vengine_core::kind::field(
             "series",
             "[{name, data | data_file, color?, at?}]",
             false,
-            "line 여러 계열",
+            "Several series for line",
         ),
-        vengine_core::kind::field("unit", "문자열", false, "값 단위"),
-        vengine_core::kind::field("title", "문자열", false, "왼쪽 위 제목"),
-        vengine_core::kind::field("subtitle", "문자열", false, "제목 아래 작은 글자"),
-        vengine_core::kind::field("highlight", "문자열", false, "강조할 label 하나"),
+        vengine_core::kind::field("unit", "string", false, "Unit of the values"),
+        vengine_core::kind::field("title", "string", false, "Heading at the top left"),
+        vengine_core::kind::field("subtitle", "string", false, "Small text below the title"),
+        vengine_core::kind::field("highlight", "string", false, "One label to highlight"),
         vengine_core::kind::field(
             "reveal",
             "[{at, upto}]",
             false,
-            "앞에서 upto개까지 차례로 공개",
+            "Reveals the first upto items in order",
         ),
         vengine_core::kind::field(
             "events",
             "[{date, label, at}]",
             false,
-            "timeline 사건(timeline 필수)",
+            "timeline events (required for timeline)",
         ),
         vengine_core::kind::field(
             "steps",
             "[{at, data, ...}]",
             false,
-            "변형 단계(bar·diverge·line·share)",
+            "Morph steps (bar, diverge, line, share)",
         ),
-        vengine_core::kind::field("annotations", "배열", false, "주석(line·bar)"),
+        vengine_core::kind::field("annotations", "array", false, "Annotations (line, bar)"),
         vengine_core::kind::field(
             "labels",
-            "\"last\"|\"all\"|정수 배열",
+            "\"last\"|\"all\"|integer array",
             false,
-            "값 글자 붙일 점(line)",
+            "Points that get value text (line)",
         ),
-        vengine_core::kind::field("y_min", "숫자", false, "기준선 값(line·bar)"),
-        vengine_core::kind::field("x_every", "정수", false, "이름 글자 간격(line·bar)"),
-        vengine_core::kind::field("zoom", "{at, from, to, dur?}", false, "구간 확대(line·bar)"),
-        vengine_core::kind::field("baseline", "{value, label?}", false, "기준선(line)"),
+        vengine_core::kind::field("y_min", "number", false, "Baseline value (line, bar)"),
+        vengine_core::kind::field(
+            "x_every",
+            "integer",
+            false,
+            "Spacing of the names (line, bar)",
+        ),
+        vengine_core::kind::field(
+            "zoom",
+            "{at, from, to, dur?}",
+            false,
+            "Zoom into a range (line, bar)",
+        ),
+        vengine_core::kind::field(
+            "baseline",
+            "{value, label?}",
+            false,
+            "Reference line (line)",
+        ),
         vengine_core::kind::field(
             "color_by_baseline",
-            "불리언",
+            "boolean",
             false,
-            "기준선 위아래 색(line)",
+            "Colors above and below the reference line (line)",
         ),
-        vengine_core::kind::field("drill", "{slice, steps}", false, "조각 쪼개기(donut)"),
-        vengine_core::kind::field("center", "문자열", false, "가운데 큰 글자(hemicycle·donut)"),
-        vengine_core::kind::field("cols", "정수", false, "격자 열 수(waffle)"),
-        vengine_core::kind::field("icon", "문자열", false, "칸 모양(waffle)"),
+        vengine_core::kind::field("drill", "{slice, steps}", false, "Splits a slice (donut)"),
+        vengine_core::kind::field(
+            "center",
+            "string",
+            false,
+            "Large text in the center (hemicycle, donut)",
+        ),
+        vengine_core::kind::field("cols", "integer", false, "Number of grid columns (waffle)"),
+        vengine_core::kind::field("icon", "string", false, "Cell shape (waffle)"),
         vengine_core::kind::field(
             "moves",
             "[{from, n?, to, at, dur?}]",
             false,
-            "점 이동(waffle): 무리 일부가 빈 무리·상자로 옮겨 가거나 흩어진다",
+            "Moves dots (waffle): part of a group moves to an empty group or a box, or scatters",
         ),
-        vengine_core::kind::field("milestones", "배열", false, "이정표(gantt)"),
+        vengine_core::kind::field("milestones", "array", false, "Milestones (gantt)"),
         vengine_core::kind::field(
             "today",
-            "값 | {at_value, label?, at?}",
+            "value | {at_value, label?, at?}",
             false,
-            "오늘 표시(gantt)",
+            "Today marker (gantt)",
         ),
-        vengine_core::kind::field("up_color", "\"#RRGGBB\"", false, "상승 색"),
-        vengine_core::kind::field("down_color", "\"#RRGGBB\"", false, "하락 색"),
-        vengine_core::kind::field("decimals", "0–4", false, "값 소수 자릿수"),
-        vengine_core::kind::field("change_unit", "문자열", false, "등락 단위(table·tiles)"),
+        vengine_core::kind::field("up_color", "\"#RRGGBB\"", false, "Up color"),
+        vengine_core::kind::field("down_color", "\"#RRGGBB\"", false, "Down color"),
+        vengine_core::kind::field("decimals", "0–4", false, "Decimals of the values"),
+        vengine_core::kind::field("change_unit", "string", false, "Change unit (table, tiles)"),
         vengine_core::kind::field(
             "change_decimals",
             "0–4",
             false,
-            "등락 소수 자릿수(table·tiles)",
+            "Decimals of the change (table, tiles)",
         ),
-        vengine_core::kind::field("arrows", "불리언", false, "등락 ▲/▼(table·tiles)"),
+        vengine_core::kind::field("arrows", "boolean", false, "▲/▼ for changes (table, tiles)"),
         vengine_core::kind::field(
             "shape",
             "line | arc | clock",
             false,
-            "눈금 모양(scale). 기본 line",
+            "Scale shape (scale). Default line",
         ),
         vengine_core::kind::field(
             "orient",
             "horizontal | vertical",
             false,
-            "눈금 방향(scale의 shape: line)",
+            "Scale direction (scale with shape: line)",
         ),
         vengine_core::kind::field(
             "markers",
             "[{label, value, from?, at?, dur?}]",
             false,
-            "표지 1~4개(scale의 shape: line)",
+            "1 to 4 markers (scale with shape: line)",
         ),
     ],
     example: r#"{"kind":"chart","lines":["n01"],"type":"bar","source":"통계청","data":[{"label":"가","value":1}]}"#,
@@ -257,12 +282,12 @@ pub const KIND: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     validate: kind_validate,
 };
 
-/// 장면 정의 s에 해당하는 렌더러를 생성한다.
+/// Creates the renderer for the scene definition s.
 fn kind_build(s: &Scene, _: &vengine_core::kind::SceneBuilder) -> Result<Box<dyn SceneRenderer>> {
     Ok(Box::new(ChartScene::from_scene(s)?))
 }
 
-/// 장면 본문 body의 형식을 검사해 잘못된 필드와 이유를 반환한다.
+/// Checks the format of the scene body and returns the invalid fields and reasons.
 fn kind_validate(body: &serde_json::Value, _: vengine_core::BodyCheck<'_>) -> Vec<ValidationError> {
     validate_body("chart", body)
 }

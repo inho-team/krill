@@ -81,7 +81,7 @@ impl Fx {
         let sc = self
             .scene
             .as_ref()
-            .unwrap_or_else(|e| panic!("prepare 실패: {e}"));
+            .unwrap_or_else(|e| panic!("prepare failed: {e}"));
         let span = self.tl.scene_span(&self.ep.scenes[0]);
         let mut pm = Pixmap::new(self.size.0, self.size.1).unwrap();
         sc.draw(
@@ -116,7 +116,7 @@ fn dist(a: [u8; 3], b: [u8; 3]) -> i32 {
 
 const INK: [u8; 3] = [255, 255, 255];
 
-/// 세로로 100px 넘게 이어진 잉크색 열 묶음 = 막대. (x 시작, x 끝, 가장 긴 세로 길이)
+/// Group of ink-colored columns more than 100px tall = a bar. (x start, x end, longest vertical length)
 fn bars(pm: &Pixmap) -> Vec<(u32, u32, u32)> {
     let mut out: Vec<(u32, u32, u32)> = Vec::new();
     for x in 0..W {
@@ -153,14 +153,14 @@ fn missing_source_rejected() {
         let ep = episode(body);
         let errs = validate_with(&ep, &validate_body).unwrap_err();
         let m = errs.iter().map(|e| e.to_string()).collect::<String>();
-        assert!(m.contains("장면 1") && m.contains("source"), "{m}");
+        assert!(m.contains("scene 1") && m.contains("source"), "{m}");
     }
     let ep = episode(r#""type":"bar","rights":"자체","data":[]"#);
     assert!(validate_with(&ep, &validate_body).is_err());
     assert!(validate_with(&episode(BAR), &validate_body).is_ok());
 }
 
-/// highlight가 data(또는 timeline events)에 없는 label을 가리키면 렌더 전 본문 검사에서 걸린다(prepare와 같은 규칙).
+/// A highlight that points to a label not in data (or the timeline events) is caught by the body check before rendering (same rule as prepare).
 #[test]
 fn highlight_must_name_a_label_in_validation() {
     let msg = |body: &str| {
@@ -173,7 +173,7 @@ fn highlight_must_name_a_label_in_validation() {
         r#""type":"donut","unit":"%","source":"예시","highlight":"없음","data":[{"label":"가","value":1},{"label":"나","value":2}]"#,
     );
     assert!(
-        m.contains("highlight \"없음\"에 해당하는 label이 없다"),
+        m.contains("no item has the label of highlight \"없음\""),
         "{m}"
     );
     let m = msg(
@@ -184,7 +184,7 @@ fn highlight_must_name_a_label_in_validation() {
         r#""type":"timeline","source":"예시","highlight":"없음","events":[{"date":"2020","label":"가","at":"n01.start"}]"#,
     );
     assert!(
-        m.contains("highlight \"없음\"에 해당하는 사건 label이 없다"),
+        m.contains("no event has the label of highlight \"없음\""),
         "{m}"
     );
     assert!(msg(r#""type":"donut","unit":"%","source":"예시","highlight":"가","data":[{"label":"가","value":1},{"label":"나","value":2}]"#).is_empty());
@@ -205,7 +205,7 @@ fn reveal_order() {
         r#"{BAR},"reveal":[{{"at":"n01.start","upto":1}},{{"at":"n02.start","upto":2}}]"#
     ));
     let t2 = f.start("n02");
-    assert_eq!(bars(&f.at(t2 - 0.1)).len(), 1, "둘째는 아직");
+    assert_eq!(bars(&f.at(t2 - 0.1)).len(), 1, "not the second one yet");
     assert!(bars(&f.at(t2 - 0.1))[0].2 > 100);
     assert_eq!(bars(&f.at(t2 + 1.0)).len(), 2);
 }
@@ -224,8 +224,8 @@ fn csv_input() {
         r#""type":"bar","source":"자체","data_file":"data.csv""#,
         &[("data.csv", "label,value\n서울,3\n부산,abc\n")],
     );
-    let e = bad.scene.err().expect("오류여야 한다").to_string();
-    assert!(e.contains("3번째 줄") && e.contains("data.csv"), "{e}");
+    let e = bad.scene.err().expect("an error is expected").to_string();
+    assert!(e.contains("line 3") && e.contains("data.csv"), "{e}");
     let nohdr = fx_with(
         r#""type":"bar","source":"자체","data_file":"data.csv""#,
         &[("data.csv", "서울,3\n")],
@@ -253,12 +253,12 @@ fn timeline_events_in_order() {
     let muted = f.theme.color.muted;
     assert!(
         dist(px(&pm, x(0), y), [muted[0], muted[1], muted[2]]) < 6,
-        "첫째는 muted: {:?}",
+        "the first one is muted: {:?}",
         px(&pm, x(0), y)
     );
     assert!(
         dist(px(&pm, x(1), y), INK) < 6,
-        "둘째는 최신: {:?}",
+        "the second one is the latest: {:?}",
         px(&pm, x(1), y)
     );
     let bg = [
@@ -270,7 +270,7 @@ fn timeline_events_in_order() {
         for xx in (x(2) - 60)..(x(2) + 60) {
             assert!(
                 dist(px(&pm, xx, yy), bg) < 6,
-                "셋째 사건이 보인다 {xx},{yy}"
+                "the third event is visible {xx},{yy}"
             );
         }
     }
@@ -304,19 +304,19 @@ fn partial_reveal_keeps_rest_hidden() {
         ));
         let end = f.start("n02") + 2.0;
         let n = count(&f.at(end));
-        assert!(n > 0, "{ty}: 첫 항목은 보여야 한다");
+        assert!(n > 0, "{ty}: the first item must be visible");
         assert_eq!(n, count(&one.at(end)));
         let all = fx(&format!(
             r#""type":"{ty}","source":"s","unit":"","data":[{{"label":"a","value":1}},{{"label":"b","value":2}},{{"label":"c","value":3}}],"reveal":[{{"at":"n01.start","upto":3}}]"#
         ));
         assert!(
             count(&all.at(end)) > n + 2000,
-            "{ty}: 가려져야 할 항목이 그려졌다"
+            "{ty}: an item that should be hidden was drawn"
         );
     }
 }
 
-/// 9:16(1080x1920)에서 모든 차트 종류의 그려진 내용이 좌우 여백 80px 안에 머문다.
+/// At 9:16 (1080x1920), what is drawn by every chart type stays inside the 80px left and right margins.
 #[test]
 fn tall_frame_keeps_every_chart_kind_inside_side_margins() {
     let data = r#""source":"출처 표기","unit":"%","data":[{"label":"가나다라마바","value":1},{"label":"나","value":2},{"label":"다라마바사아자차","value":3},{"label":"라","value":4}]"#;
@@ -379,8 +379,8 @@ fn tall_frame_keeps_every_chart_kind_inside_side_margins() {
                 }
             }
         }
-        assert!(inside > 2000, "그려진 게 없다: {body}");
-        assert_eq!(outside, 0, "여백 밖에 그려졌다: {body}");
+        assert!(inside > 2000, "nothing was drawn: {body}");
+        assert_eq!(outside, 0, "drawn outside the margins: {body}");
     }
 }
 
@@ -389,7 +389,7 @@ impl Fx {
         let sc = self
             .scene
             .as_ref()
-            .unwrap_or_else(|e| panic!("prepare 실패: {e}"));
+            .unwrap_or_else(|e| panic!("prepare failed: {e}"));
         let span = self.tl.scene_span(&self.ep.scenes[0]);
         let mut pm = Pixmap::new(W, H).unwrap();
         let mut log = Vec::new();
@@ -413,7 +413,7 @@ fn rgb(c: [u8; 4]) -> [u8; 3] {
     [c[0], c[1], c[2]]
 }
 
-/// 영역 안에서 색 c에 가까운 픽셀 수
+/// Number of pixels in the area close to color c
 fn count(pm: &Pixmap, c: [u8; 3], x0: u32, y0: u32, x1: u32, y1: u32) -> usize {
     (y0..y1)
         .flat_map(|y| (x0..x1).map(move |x| (x, y)))
@@ -433,22 +433,33 @@ fn hemicycle_fills_wedges_left_to_right_with_reveal() {
     let early = f.at(f.start("n02") - 0.1);
     assert!(
         count(&early, hl, 0, 0, 960, 700) > 3000,
-        "찬성이 왼쪽에 없다"
+        "no 'for' seats on the left"
     );
-    assert_eq!(count(&early, blue, 0, 0, W, H), 0, "반대가 먼저 보였다");
+    assert_eq!(
+        count(&early, blue, 0, 0, W, H),
+        0,
+        "the 'against' seats were visible first"
+    );
     let (late, log) = f.logged(f.start("n02") + 2.0);
     assert!(
         count(&late, blue, 1000, 0, W, 700) > 2000,
-        "반대가 오른쪽에 없다"
+        "no 'against' seats on the right"
     );
-    assert_eq!(count(&late, blue, 0, 0, 900, 700), 0, "반대가 왼쪽에 있다");
+    assert_eq!(
+        count(&late, blue, 0, 0, 900, 700),
+        0,
+        "there are 'against' seats on the left"
+    );
     let texts: Vec<_> = log.iter().map(|b| b.w).collect();
     assert_eq!(log.len(), 5, "{log:?} {texts:?}");
     for b in &log {
         assert!(b.px >= 28.0, "{b:?}");
     }
     for b in &log[..log.len() - 1] {
-        assert!(b.y + b.h <= (H - 220) as f32, "자막 띠와 겹친다: {b:?}");
+        assert!(
+            b.y + b.h <= (H - 220) as f32,
+            "overlaps the subtitle band: {b:?}"
+        );
     }
 }
 
@@ -459,19 +470,19 @@ fn hemicycle_and_waffle_reject_bad_data() {
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("정수"), "{e}");
+    assert!(e.contains("integer"), "{e}");
     let e = fx(r#""type":"waffle","source":"x","data":[{"label":"a","value":3000}]"#)
         .scene
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("합계"), "{e}");
+    assert!(e.contains("total"), "{e}");
     let e = fx(r#""type":"waffle","source":"x","data":[{"label":"a","value":3,"color":"red"}]"#)
         .scene
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("항목 0") && e.contains("color"), "{e}");
+    assert!(e.contains("item 0") && e.contains("color"), "{e}");
 }
 
 const WAFFLE: &str = r##""type":"waffle","source":"통계청","unit":"명","highlight":"청년",
@@ -484,18 +495,22 @@ fn waffle_fills_row_major_and_dims_non_highlight() {
     let hl = rgb(f.theme.color.highlight);
     assert!(
         count(&pm, hl, 0, 0, W, 400) > 5000,
-        "강조 무리가 위쪽에 없다"
+        "the highlighted group is not at the top"
     );
-    assert_eq!(count(&pm, hl, 0, 500, W, H), 0, "강조색이 아래에 있다");
+    assert_eq!(
+        count(&pm, hl, 0, 500, W, H),
+        0,
+        "there is accent color at the bottom"
+    );
     assert_eq!(
         count(&pm, [0x33, 0x66, 0xCC], 0, 0, W, H),
         0,
-        "강조가 아닌 무리가 흐려지지 않았다"
+        "the groups that are not highlighted were not faded"
     );
     let bg = f.theme.color.bg;
     let dim = [0, 1, 2].map(|i| (bg[i] as f32 + (0x33 as f32 - bg[i] as f32) * 0.35) as u8);
     let dim = [dim[0], dim[1], dim[2]];
-    assert!(count(&pm, dim, 0, 300, W, 900) > 5000, "흐린 파랑이 없다");
+    assert!(count(&pm, dim, 0, 300, W, 900) > 5000, "no faded blue");
     assert_eq!(log.len(), 4, "{log:?}");
     for b in &log[..3] {
         assert!(b.px >= 28.0 && b.y + b.h <= (H - 220) as f32, "{b:?}");
@@ -518,7 +533,7 @@ fn waffle_reveal_fills_groups_in_order() {
 const LINE4: &str = r#""type":"line","unit":"%","source":"s","highlight":"d",
     "data":[{"label":"a","value":29.6},{"label":"b","value":31},{"label":"c","value":33},{"label":"d","value":35.2}]"#;
 
-/// 로그에서 값 글자(40px) 상자 수
+/// Number of value text (40px) boxes in the log
 fn value_boxes(log: &[vengine_core::TextBox]) -> usize {
     log.iter().filter(|b| (b.px - 40.0).abs() < 0.5).count()
 }
@@ -527,7 +542,11 @@ fn value_boxes(log: &[vengine_core::TextBox]) -> usize {
 fn line_labels_last_all_and_indices() {
     let t = |f: &Fx| f.start("n02") + 2.0;
     let last = fx(LINE4);
-    assert_eq!(value_boxes(&last.logged(t(&last)).1), 1, "기본은 강조 점만");
+    assert_eq!(
+        value_boxes(&last.logged(t(&last)).1),
+        1,
+        "only the highlighted point by default"
+    );
     let last2 = fx(&format!(r#"{LINE4},"labels":"last""#));
     assert_eq!(value_boxes(&last2.logged(t(&last2)).1), 1);
     let all = fx(&format!(r#"{LINE4},"labels":"all""#));
@@ -554,7 +573,11 @@ fn labels_and_x_every_rejected_when_invalid() {
         let errs = validate_with(&episode(&body), &validate_body).unwrap_err();
         let m = errs.iter().map(|e| e.to_string()).collect::<String>();
         assert!(m.contains(key), "{extra}: {m}");
-        let e = fx(&body).scene.err().expect("prepare도 거부").to_string();
+        let e = fx(&body)
+            .scene
+            .err()
+            .expect("prepare rejects it too")
+            .to_string();
         assert!(e.contains(key), "{extra}: {e}");
     }
     let m = validate_with(
@@ -607,7 +630,11 @@ fn y_min_must_be_below_max_value() {
         let body = format!(
             r#""type":"{ty}","source":"s","data":[{{"label":"a","value":31}},{{"label":"b","value":35}}],"y_min":{ymin}"#
         );
-        let e = fx(&body).scene.err().expect("거부되어야 한다").to_string();
+        let e = fx(&body)
+            .scene
+            .err()
+            .expect("it must be rejected")
+            .to_string();
         assert!(e.contains("y_min"), "{e}");
     }
     let errs = validate_with(
@@ -637,7 +664,7 @@ const DONUT: &str = r##""type":"donut","unit":"%","source":"한국갤럽","cente
     "reveal":[{"at":"n01.start","upto":1},{"at":"n01.start+1.0","upto":3}],
     "drill":{"slice":"부정","steps":["n02.start","n02.start+0.8"]}"##;
 
-/// 1920x1080 도넛 중심·고리 가운데 반지름(바깥 0.28H, 안쪽 0.65배). 12시에서 시계 방향 각도(도)의 점
+/// A point at an angle (degrees) clockwise from 12 o'clock, on the middle radius of the ring of the 1920x1080 donut (outer 0.28H, inner 0.65 times)
 fn donut_pt(deg: f32) -> (u32, u32) {
     let (cx, cy) = (W as f32 / 2.0, H as f32 * 0.42);
     let r = H as f32 * 0.28 * (1.0 + 0.65) / 2.0;
@@ -660,25 +687,25 @@ fn donut_sweeps_in_reveal_order_and_drill_tints_child() {
     let first = f.at(s1 + 0.8);
     assert!(
         dist(px(&first, gx, gy), blue) < 12,
-        "긍정이 보여야 한다: {:?}",
+        "the positive slice must be visible: {:?}",
         px(&first, gx, gy)
     );
     assert!(
         dist(px(&first, nx, ny), bg) < 12,
-        "부정은 아직: {:?}",
+        "not the negative slice yet: {:?}",
         px(&first, nx, ny)
     );
     let before = f.at(f.start("n02") - 0.1);
     assert!(
         dist(px(&before, nx, ny), hl) < 12,
-        "부정은 강조색: {:?}",
+        "the negative slice has the accent color: {:?}",
         px(&before, nx, ny)
     );
     let (late, log) = f.logged(f.start("n02") + 2.0);
     let tint = px(&late, nx, ny);
     assert!(
         dist(tint, hl) > 40 && dist(tint, bg) > 100,
-        "매우 부정은 다른 색조여야 한다: {tint:?}"
+        "the very negative slice must have a different tint: {tint:?}"
     );
     let (dx, dy) = donut_pt(270.0);
     let tint2 = px(&late, dx, dy);
@@ -689,14 +716,14 @@ fn donut_sweeps_in_reveal_order_and_drill_tints_child() {
     let (rx, ry) = donut_pt(313.0);
     assert!(
         dist(px(&late, rx, ry), hl) < 16,
-        "남은 몫은 부모 색: {:?}",
+        "the remaining share has the parent color: {:?}",
         px(&late, rx, ry)
     );
     let dim =
         [0, 1, 2].map(|i| (bg[i] as f32 + (blue[i] as f32 - bg[i] as f32) * 0.35).round() as u8);
     assert!(
         dist(px(&late, gx, gy), dim) < 12,
-        "긍정이 흐려져야 한다: {:?} {dim:?}",
+        "the positive slice must be faded: {:?} {dim:?}",
         px(&late, gx, gy)
     );
     assert_eq!(log.len(), 7, "{log:?}");
@@ -721,12 +748,12 @@ fn share_empty_item_is_outline_only() {
     let ink = rgb(f.theme.color.ink);
     let mid_y = (0..H)
         .find(|&y| px(&pm, (W as f32 * 0.25) as u32, y) == ink)
-        .expect("A 띠가 없다")
+        .expect("no band A")
         + 20;
     let cx = (W as f32 * 0.82) as u32;
     assert!(
         dist(px(&pm, cx, mid_y), bg) < 12,
-        "C는 속이 비어야 한다: {:?}",
+        "C must be hollow: {:?}",
         px(&pm, cx, mid_y)
     );
 }
@@ -758,7 +785,11 @@ fn donut_rejects_bad_drill() {
         let errs = validate_with(&episode(&body), &validate_body).unwrap_err();
         let m = errs.iter().map(|e| e.to_string()).collect::<String>();
         assert!(m.contains(want), "{drill}: {m}");
-        let e = fx(&body).scene.err().expect("prepare도 거부").to_string();
+        let e = fx(&body)
+            .scene
+            .err()
+            .expect("prepare rejects it too")
+            .to_string();
         assert!(e.contains(want), "{drill}: {e}");
     }
     let big = r#""type":"donut","source":"s","data":[{"label":"부정","value":54,"children":[{"label":"매우","value":40},{"label":"다소","value":20}]}],"drill":{"slice":"부정","steps":["n02.start","n02.start+0.5"]}"#;
@@ -767,7 +798,7 @@ fn donut_rejects_bad_drill() {
         .iter()
         .map(|e| e.to_string())
         .collect::<String>();
-    assert!(m.contains("children") && m.contains("합계"), "{m}");
+    assert!(m.contains("children") && m.contains("total"), "{m}");
     let m = validate_with(
         &episode(&format!(r#"{BAR},"drill":{{"slice":"가","steps":[]}}"#)),
         &validate_body,
@@ -779,7 +810,7 @@ fn donut_rejects_bad_drill() {
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("합계"), "{e}");
+    assert!(e.contains("total"), "{e}");
     let ok = format!(r#"{base},"drill":{{"slice":"부정","steps":["n02.start","n02.start+0.5"]}}"#);
     assert!(validate_with(&episode(&ok), &validate_body).is_ok());
 }
@@ -792,9 +823,12 @@ fn donut_empty_slice_is_outline_only() {
     let pm = f.at(3.0);
     let bg = rgb(f.theme.color.bg);
     let (x, y) = donut_pt(270.0);
-    assert!(dist(px(&pm, x, y), bg) < 12, "빈 조각 안쪽은 비어 있다");
+    assert!(
+        dist(px(&pm, x, y), bg) < 12,
+        "the inside of an empty slice is empty"
+    );
     let (x, y) = donut_pt(90.0);
-    assert!(dist(px(&pm, x, y), bg) > 30, "채운 조각");
+    assert!(dist(px(&pm, x, y), bg) > 30, "filled slice");
 }
 
 #[test]
@@ -829,7 +863,7 @@ fn zoom_validation() {
             fx(&body)
                 .scene
                 .err()
-                .expect("prepare도 거부")
+                .expect("prepare rejects it too")
                 .to_string()
                 .contains("zoom"),
             "{z}"
@@ -863,7 +897,7 @@ fn zoomed_line_and_bar_render_inside_plot() {
             data.join(",")
         ));
         if ty == "bar" {
-            assert!(f.scene.is_err(), "labels는 line 전용");
+            assert!(f.scene.is_err(), "labels is only for line");
             let f = fx(&format!(
                 r#""type":"bar","unit":"%","source":"s","y_min":28,"data":[{}],"zoom":{{"at":"n02.start","from":6,"to":9,"dur":1.0}}"#,
                 data.join(",")
@@ -890,7 +924,7 @@ fn check_zoom_frame(f: &Fx) {
     for b in &after[..after.len() - 1] {
         assert!(
             b.x >= x0 - 1.0 && b.x + b.w <= x1 + 1.0,
-            "확대 영역 밖 글자: {b:?}"
+            "text outside the zoomed area: {b:?}"
         );
     }
     let bg = rgb(f.theme.color.bg);
@@ -898,7 +932,7 @@ fn check_zoom_frame(f: &Fx) {
         for x in (0..(x0 as u32 - 2)).chain((x1 as u32 + 2)..W) {
             assert!(
                 dist(px(&pm, x, y), bg) < 12,
-                "축 영역 밖에 그려졌다 {x},{y}"
+                "drawn outside the axis area {x},{y}"
             );
         }
     }
@@ -911,7 +945,7 @@ const DIVERGE: &str = r##""type":"diverge","unit":"%","source":"S&P","highlight"
 const UP: [u8; 3] = [0xD9, 0x48, 0x3B];
 const DOWN: [u8; 3] = [0x3D, 0x7B, 0xD9];
 
-/// 가로줄 y에서 색 c가 이어진 가장 긴 구간 (x 시작, x 끝)
+/// Longest run of color c in the horizontal line y (x start, x end)
 fn run_x(pm: &Pixmap, y: u32, c: [u8; 3]) -> Option<(u32, u32)> {
     let mut best: Option<(u32, u32)> = None;
     let mut cur: Option<(u32, u32)> = None;
@@ -928,7 +962,7 @@ fn run_x(pm: &Pixmap, y: u32, c: [u8; 3]) -> Option<(u32, u32)> {
     best
 }
 
-/// 색 c가 있는 가로줄들의 가운데 y
+/// Middle y of the horizontal lines with color c
 fn rows_of(pm: &Pixmap, c: [u8; 3]) -> Vec<u32> {
     let ys: Vec<u32> = (0..pm.height())
         .filter(|&y| run_x(pm, y, c).is_some_and(|(a, b)| b - a > 20))
@@ -958,9 +992,9 @@ fn diverge_validation() {
     let e = fx(r#""type":"bar","source":"s","data":[{"label":"a","value":-1}]"#)
         .scene
         .err()
-        .expect("bar 음수 거부")
+        .expect("bar rejects negative values")
         .to_string();
-    assert!(e.contains("0 이상"), "{e}");
+    assert!(e.contains("at least 0"), "{e}");
     let rows: Vec<String> = (0..15)
         .map(|i| format!(r#"{{"label":"r{i}","value":{}}}"#, i as f32 - 7.0))
         .collect();
@@ -978,7 +1012,7 @@ fn diverge_validation() {
         fx(&body)
             .scene
             .err()
-            .expect("prepare도 거부")
+            .expect("prepare rejects it too")
             .to_string()
             .contains("14")
     );
@@ -1005,7 +1039,7 @@ fn diverge_validation() {
             fx(&body)
                 .scene
                 .err()
-                .expect("prepare도 거부")
+                .expect("prepare rejects it too")
                 .to_string()
                 .contains("#RRGGBB")
         );
@@ -1057,12 +1091,15 @@ fn diverge_positive_red_right_negative_blue_left() {
     let (pm, log) = f.logged(f.start("n02") + 2.0);
     let ups = rows_of(&pm, UP);
     let downs = rows_of(&pm, DOWN);
-    assert_eq!(ups.len(), 2, "양수 막대 2개: {ups:?}");
-    assert_eq!(downs.len(), 2, "음수 막대 2개: {downs:?}");
+    assert_eq!(ups.len(), 2, "2 positive bars: {ups:?}");
+    assert_eq!(downs.len(), 2, "2 negative bars: {downs:?}");
     assert!(ups[1] < downs[0], "{ups:?} {downs:?}");
     let (u0, u1) = run_x(&pm, ups[0], UP).unwrap();
     let (d0, d1) = run_x(&pm, downs[1], DOWN).unwrap();
-    assert!((u0 as i32 - d1 as i32).abs() <= 3, "영점 불일치 {u0} {d1}");
+    assert!(
+        (u0 as i32 - d1 as i32).abs() <= 3,
+        "the zero points do not match {u0} {d1}"
+    );
     assert!(u1 > u0 + 100 && d0 + 100 < d1, "{u0}..{u1} {d0}..{d1}");
     let r = (u1 - u0) as f32 / (d1 - d0) as f32;
     assert!((r - 1.8 / 2.1).abs() < 0.03, "{r}");
@@ -1076,11 +1113,14 @@ fn diverge_positive_red_right_negative_blue_left() {
     for b in &log[..log.len() - 1] {
         assert!(
             b.y >= 0.0 && b.y + b.h <= (H - 220) as f32,
-            "자막 띠와 겹친다: {b:?}"
+            "overlaps the subtitle band: {b:?}"
         );
     }
     let hl = rgb(f.theme.color.highlight);
-    assert!(count(&pm, hl, 0, 0, u0, H - 220) > 50, "강조 이름이 없다");
+    assert!(
+        count(&pm, hl, 0, 0, u0, H - 220) > 50,
+        "no highlighted name"
+    );
 }
 
 #[test]
@@ -1132,7 +1172,7 @@ fn diverge_reveal_grows_rows_in_order() {
     let early = f.logged(f.start("n02") - 0.1);
     assert_eq!(rows_of(&early.0, UP).len(), 2);
     assert_eq!(rows_of(&early.0, DOWN).len(), 0);
-    assert_eq!(early.1.len(), 5, "두 줄 × 2 + 출처");
+    assert_eq!(early.1.len(), 5, "two rows × 2 + source");
     let mid = f.at(f.start("n02") + 0.15);
     let full = f.at(f.start("n02") + 2.0);
     let ys = rows_of(&full, DOWN);
@@ -1176,7 +1216,7 @@ fn diverge_fourteen_rows_fit_both_frames() {
     }
 }
 
-/// 세로 화면(1080×1920)에서 그린 글자 상자
+/// Text boxes drawn on a portrait screen (1080×1920)
 fn logged_tall(body: &str) -> Vec<vengine_core::TextBox> {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("audio")).unwrap();
@@ -1220,12 +1260,9 @@ fn source_sits_top_right_on_wide_and_bottom_left_on_tall() {
     let (_, log) = f.logged(f.start("n02") + 2.0);
     let src = log.last().unwrap();
     assert!(src.px >= 28.0, "{src:?}");
-    assert!(src.y + src.h <= 100.0, "위쪽이 아니다: {src:?}");
+    assert!(src.y + src.h <= 100.0, "not at the top: {src:?}");
     let inset = W as f32 - 96.0 - (src.x + src.w);
-    assert!(
-        (-2.0..24.0).contains(&inset),
-        "오른쪽 정렬이 아니다: {src:?}"
-    );
+    assert!((-2.0..24.0).contains(&inset), "not right-aligned: {src:?}");
     let log = logged_tall(body);
     let src = log.last().unwrap();
     assert!(
@@ -1237,7 +1274,7 @@ fn source_sits_top_right_on_wide_and_bottom_left_on_tall() {
     );
 }
 
-/// 크기 size로 그린 (그림, 글자 상자)
+/// (image, text boxes) drawn at size
 fn logged_at_size(body: &str, size: (u32, u32)) -> (Pixmap, Vec<vengine_core::TextBox>, Theme) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("audio")).unwrap();
@@ -1291,7 +1328,7 @@ fn chart_bodies() -> Vec<String> {
     ]
 }
 
-/// 제목은 왼쪽 위 64px 굵게, 부제는 그 아래 작은 글자. 그림 영역은 제목 아래로 줄어 어떤 글자·그림도 겹치지 않는다.
+/// The title is 64px bold at the top left, with the subtitle in small text below it. The plot area shrinks to below the title so that no text or graphics overlap.
 #[test]
 fn title_and_subtitle_sit_top_left_and_plot_shrinks_below() {
     for size in [(1920u32, 1080u32), (1080, 1920)] {
@@ -1302,11 +1339,11 @@ fn title_and_subtitle_sit_top_left_and_plot_shrinks_below() {
             let title = log
                 .iter()
                 .find(|b| (b.px - 64.0).abs() < 0.5)
-                .unwrap_or_else(|| panic!("제목 없음 {size:?} {body}"));
+                .unwrap_or_else(|| panic!("no title {size:?} {body}"));
             let sub = log
                 .iter()
                 .find(|b| (b.px - 36.0).abs() < 0.5)
-                .unwrap_or_else(|| panic!("부제 없음 {size:?} {body}"));
+                .unwrap_or_else(|| panic!("no subtitle {size:?} {body}"));
             assert!(
                 title.x >= 79.0 && title.x < w * 0.1 && title.y < h * 0.12,
                 "{size:?} {title:?}"
@@ -1328,7 +1365,7 @@ fn title_and_subtitle_sit_top_left_and_plot_shrinks_below() {
                 }
                 assert!(
                     b.y >= head_bottom,
-                    "{size:?} {body}: 제목 아래가 아니다 {b:?} (제목 끝 {head_bottom})"
+                    "{size:?} {body}: not below the title {b:?} (title ends at {head_bottom})"
                 );
             }
             let bg = rgb(theme.color.bg);
@@ -1336,7 +1373,7 @@ fn title_and_subtitle_sit_top_left_and_plot_shrinks_below() {
                 for x in (size.0 * 2 / 5)..(size.0 * 4 / 5) {
                     assert!(
                         dist(px(&pm, x, y), bg) < 12,
-                        "{size:?} {body}: 제목 띠에 그림 {x},{y}"
+                        "{size:?} {body}: graphics in the title band {x},{y}"
                     );
                 }
             }
@@ -1418,7 +1455,7 @@ fn tiles_body(n: usize) -> String {
 fn no_overlap(log: &[vengine_core::TextBox]) {
     for (i, a) in log.iter().enumerate() {
         for b in &log[i + 1..] {
-            assert!(!vengine_core::boxes_overlap(a, b), "겹침 {a:?} {b:?}");
+            assert!(!vengine_core::boxes_overlap(a, b), "overlap {a:?} {b:?}");
         }
     }
 }
@@ -1453,7 +1490,7 @@ fn tiles_validation() {
             .map(|e| e.to_string())
             .collect::<String>();
         assert!(m.contains(key), "{body}: {m}");
-        assert!(fx(&body).scene.is_err(), "prepare도 거부: {body}");
+        assert!(fx(&body).scene.is_err(), "prepare rejects it too: {body}");
     }
     assert!(validate_with(&episode(&tiles_body(6)), &validate_body).is_ok());
     assert!(
@@ -1479,7 +1516,11 @@ fn tiles_validation() {
 fn tiles_four_make_a_two_by_two_grid_with_colored_changes() {
     let f = fx(TILES);
     let (pm, log) = f.logged(f.start("n02") + 2.0);
-    assert_eq!(log.len(), 13, "타일 4 × (이름·값·등락) + 출처: {log:?}");
+    assert_eq!(
+        log.len(),
+        13,
+        "4 tiles × (name, value, change) + source: {log:?}"
+    );
     let tiles = &log[..12];
     for b in tiles {
         assert!(
@@ -1494,7 +1535,7 @@ fn tiles_four_make_a_two_by_two_grid_with_colored_changes() {
         .filter(|b| (b.px - maxpx).abs() < 0.5)
         .collect();
     assert_eq!(values.len(), 4);
-    assert!(maxpx >= 64.0, "값 글자가 크다: {maxpx}");
+    assert!(maxpx >= 64.0, "the value text is large: {maxpx}");
     let cx = |b: &vengine_core::TextBox| b.x + b.w / 2.0;
     let cy = |b: &vengine_core::TextBox| b.y + b.h / 2.0;
     assert!(
@@ -1527,7 +1568,7 @@ fn tiles_four_make_a_two_by_two_grid_with_colored_changes() {
             (v.x + v.w + 80.0) as u32,
             (v.y + v.h + 200.0) as u32
         ) > 200,
-        "강조 테두리"
+        "highlight border"
     );
 }
 
@@ -1538,7 +1579,7 @@ fn tiles_reveal_per_tile() {
     );
     let f = fx(&body);
     let (_, early) = f.logged(f.start("n02") - 0.1);
-    assert_eq!(early.len(), 7, "타일 2 × 3 + 출처");
+    assert_eq!(early.len(), 7, "2 tiles × 3 + source");
     let (_, late) = f.logged(f.start("n02") + 2.0);
     assert_eq!(late.len(), 13);
 }
@@ -1575,7 +1616,11 @@ fn table_change_column_is_signed_and_colored() {
     assert!(validate_with(&episode(body), &validate_body).is_ok());
     let f = fx(body);
     let (pm, log) = f.logged(f.start("n02") + 2.0);
-    assert_eq!(log.len(), 13, "4줄 × (이름·값·등락) + 출처: {log:?}");
+    assert_eq!(
+        log.len(),
+        13,
+        "4 rows × (name, value, change) + source: {log:?}"
+    );
     no_overlap(&log);
     let rows: Vec<&[vengine_core::TextBox]> = log[..12].chunks(3).collect();
     let right = rows[0][2].x + rows[0][2].w;
@@ -1601,15 +1646,15 @@ fn table_change_column_is_signed_and_colored() {
     };
     assert!(
         in_box(&rows[0][2], DOWN) > 30 && in_box(&rows[0][2], UP) == 0,
-        "하락은 파랑"
+        "falling is blue"
     );
     assert!(
         in_box(&rows[1][2], UP) > 30 && in_box(&rows[1][2], DOWN) == 0,
-        "상승은 빨강"
+        "rising is red"
     );
     assert!(
         in_box(&rows[3][2], UP) == 0 && in_box(&rows[3][2], DOWN) == 0,
-        "0은 차분한 색"
+        "0 has the muted color"
     );
     let plain = fx(
         r#""type":"table","source":"s","data":[{"label":"a","value":1},{"label":"b","value":2}]"#,
@@ -1684,7 +1729,7 @@ fn diverge_few_rows_grow_up_to_cap_and_many_rows_stay() {
     assert!((log[0].px - 32.0).abs() < 0.01);
 }
 
-/// 10개 점: 기준선 5를 사이에 두고 오르내린다.
+/// 10 points: they go up and down around the reference line 5.
 const LINE_BASE: &str = r#""type":"line","unit":"","source":"s","y_min":0,"baseline":{"value":5,"label":"전일 종가"},
     "data":[{"label":"09:30","value":5},{"label":"a","value":6},{"label":"b","value":7},{"label":"c","value":6},{"label":"d","value":4},
             {"label":"e","value":3},{"label":"f","value":2},{"label":"g","value":4},{"label":"h","value":6},{"label":"16:00","value":8}]"#;
@@ -1724,7 +1769,7 @@ fn baseline_validation() {
             .map(|e| e.to_string())
             .collect::<String>();
         assert!(m.contains(key), "{body}: {m}");
-        assert!(fx(&body).scene.is_err(), "prepare도 거부: {body}");
+        assert!(fx(&body).scene.is_err(), "prepare rejects it too: {body}");
     }
 }
 
@@ -1741,7 +1786,7 @@ fn baseline_draws_dashed_reference_with_label_and_optional_side_colors() {
         let frac = n as f32 / (x1 - x0) as f32;
         (0.3..0.85).contains(&frac)
     });
-    let y = dashed_row.expect("점선 기준선이 없다");
+    let y = dashed_row.expect("no dashed reference line");
     let mut runs = 0;
     let mut prev = false;
     for x in x0..x1 {
@@ -1751,11 +1796,11 @@ fn baseline_draws_dashed_reference_with_label_and_optional_side_colors() {
         }
         prev = on;
     }
-    assert!(runs >= 20, "점선 조각 {runs}개");
+    assert!(runs >= 20, "{runs} dash segments");
     let label = log.iter().find(|b| {
         (b.x + b.w - x1 as f32).abs() < 2.0 && (b.y - y as f32).abs() < 80.0 && b.px >= 28.0
     });
-    assert!(label.is_some(), "기준선 이름 없음: y={y} {log:?}");
+    assert!(label.is_some(), "no reference line name: y={y} {log:?}");
     no_overlap(&log);
     assert_eq!(count(&pm, UP, 0, 0, W, H - 220), 0);
     let f = fx(&LINE_BASE.replace(r#""y_min":0,"#, r#""y_min":0,"color_by_baseline":true,"#));
@@ -1838,7 +1883,7 @@ fn change_decimals_override_per_chart_and_datum() {
     assert!((log[5].w - w(&signed_value(0.28, "%", Some(2)))).abs() < 0.5);
 }
 
-/// 타일 바탕: 아주 어두운 배경에서는 조금 밝게, 중간 밝기 배경(채널 라 #6E2F24)에서는 어둡게 깔아 등락 글자 대비를 높인다.
+/// Tile base: slightly brighter on a very dark background and darker on a medium-bright one (channel 라 #6E2F24), to raise the contrast of the change text.
 #[test]
 fn tile_panel_darkens_on_mid_tone_background() {
     for (bg, darker) in [
@@ -1908,7 +1953,7 @@ fn series_validation() {
         ),
         (
             r#""type":"bar","source":"s","series":[{"name":"a","data":[{"label":"x","value":1}]}]"#,
-            "line에서만",
+            "only for line",
         ),
         (
             r#""type":"line","source":"s","data":[{"label":"x","value":1}],"series":[{"name":"a","data":[{"label":"x","value":1}]}]"#,
@@ -1935,7 +1980,7 @@ fn series_validation() {
             .map(|e| e.to_string())
             .collect::<String>();
         assert!(m.contains(key), "{body}: {m}");
-        assert!(fx(body).scene.is_err(), "prepare도 거부: {body}");
+        assert!(fx(body).scene.is_err(), "prepare rejects it too: {body}");
     }
     assert!(validate_with(&episode(&series_body("")), &validate_body).is_ok());
 }
@@ -1944,8 +1989,8 @@ fn series_validation() {
 fn series_draw_in_their_colors_with_legend_and_shared_scale() {
     let f = fx(&series_body(r#""labels":"all","#));
     let (pm, log) = f.logged(f.start("n02") + 2.0);
-    assert!(count(&pm, RED_S, 0, 0, W, H) > 800, "빨간 계열");
-    assert!(count(&pm, BLUE_S, 0, 0, W, H) > 800, "파란 계열");
+    assert!(count(&pm, RED_S, 0, 0, W, H) > 800, "red series");
+    assert!(count(&pm, BLUE_S, 0, 0, W, H) > 800, "blue series");
     let legend: Vec<_> = log
         .iter()
         .filter(|b| b.px >= 28.0 && b.y < H as f32 * 0.3 && b.x < W as f32 * 0.6)
@@ -1977,7 +2022,7 @@ fn series_at_reveals_a_series_later() {
     assert!(count(&early, RED_S, 0, 0, W, H) > 800);
     assert!(
         count(&early, BLUE_S, 0, 200, W, H) < 50,
-        "n02 전에는 두 번째 계열이 없다"
+        "no second series before n02"
     );
     let late = f.at(f.start("n02") + 2.0);
     assert!(count(&late, BLUE_S, 0, 200, W, H) > 800);
@@ -2027,18 +2072,18 @@ fn annotations_validation() {
             .map(|e| e.to_string())
             .collect::<String>();
         assert!(m.contains(key), "{body}: {m}");
-        assert!(fx(body).scene.is_err(), "prepare도 거부: {body}");
+        assert!(fx(body).scene.is_err(), "prepare rejects it too: {body}");
     }
 }
 
-/// 주석 글자 상자: 28px 이상, 그림 영역(좌우 x0..x1, 화면 위·자막 띠 위) 안, 서로·다른 글자와 겹치지 않는다. at 전에는 없다.
+/// Annotation text boxes: 28px or more, inside the plot area (x0..x1 horizontally, above the top of the screen and the subtitle band), and no overlap with each other or other text. None before at.
 fn check_annotations(body: &str, size: (u32, u32)) {
     let (_, before, _) = logged_at_size_t(body, size, false);
     let (_, after, _) = logged_at_size_t(body, size, true);
     assert_eq!(
         after.len(),
         before.len() + 3,
-        "주석 글자 3개가 at에 나타난다: {after:?}"
+        "the 3 annotation texts appear at at: {after:?}"
     );
     let (w, h) = (size.0 as f32, size.1 as f32);
     let (x0, x1) = if w < h {
@@ -2059,17 +2104,17 @@ fn check_annotations(body: &str, size: (u32, u32)) {
         assert!(b.px >= 28.0, "{b:?}");
         assert!(
             b.x >= x0 - 1.0 && b.x + b.w <= x1 + 1.0,
-            "좌우 그림 영역 밖: {b:?}"
+            "outside the plot area to the left or right: {b:?}"
         );
         assert!(
             b.y >= 0.0 && b.y + b.h <= if w < h { h * 0.6 } else { h - 250.0 },
-            "위아래 영역 밖: {b:?}"
+            "outside the area above or below: {b:?}"
         );
     }
     no_overlap(&after);
 }
 
-/// at이 지나기 전(n01 끝 무렵) 또는 지난 뒤(n02 + 2초)의 그림과 글자 상자
+/// Image and text boxes before at (around the end of n01) or after it (n02 + 2 seconds)
 fn logged_at_size_t(
     body: &str,
     size: (u32, u32),
@@ -2128,7 +2173,7 @@ fn line_annotations_event_delta_badge_inside_plot() {
                 > 150
         })
         .collect();
-    assert!(!xs.is_empty(), "세로 점선이 없다");
+    assert!(!xs.is_empty(), "no vertical dashed line");
 }
 
 #[test]
@@ -2164,7 +2209,7 @@ fn scale_line_default_unchanged() {
     let hashes = [f.at(f.start("n01") + 0.2), f.at(f.start("n01") + 2.5)].map(|pm| frame_hash(&pm));
     assert_eq!(
         hashes, SCALE_LINE_HASHES,
-        "shape 없는 scale 프레임이 바뀌었다"
+        "the frame of a scale without shape changed"
     );
 }
 const SCALE_LINE_HASHES: [u64; 2] = [16252259352881555964, 4831603064165728570];
@@ -2179,12 +2224,18 @@ fn arc_needle_moves_toward_value() {
     let end = f.at(f.start("n01") + 2.5);
     let right = has_color(&end, 1200..1700, 300..1000, hi);
     let left = has_color(&end, 220..720, 300..1000, hi);
-    assert!(right, "끝 프레임의 오른쪽에 바늘이 보여야 한다");
-    assert!(!left, "끝 프레임의 왼쪽에는 강조색이 없어야 한다");
+    assert!(
+        right,
+        "the needle must be visible on the right in the last frame"
+    );
+    assert!(
+        !left,
+        "there must be no accent color on the left in the last frame"
+    );
     let begin = f.at(f.tl.scene_span(&f.ep.scenes[0]).0);
     assert!(
         has_color(&begin, 220..720, 300..1000, hi) || has_color(&begin, 720..1200, 300..1000, hi),
-        "시작에는 min 쪽(왼쪽)을 가리킨다"
+        "points to the min side (left) at the start"
     );
     assert!(!has_color(&begin, 1200..1700, 300..1000, hi));
 }
@@ -2244,15 +2295,18 @@ fn vertical_scale_fits_tall() {
         let pm = f.at(f.start("n01") + t);
         assert!(
             !has_color(&pm, 0..1080, 1700..1920, hi),
-            "아래 220px 안에 표지가 들어갔다 (t={t})"
+            "a marker is inside the bottom 220px (t={t})"
         );
         assert!(
             !has_color(&pm, 0..1080, 1056..1344, hi),
-            "자막 띠(세로 55~70%)에 표지가 들어갔다 (t={t})"
+            "a marker is inside the subtitle band (55–70% of the height) (t={t})"
         );
     }
     let pm = f.at(f.start("n01") + 5.0);
-    assert!(has_color(&pm, 0..1080, 300..1700, hi), "표지가 보여야 한다");
+    assert!(
+        has_color(&pm, 0..1080, 300..1700, hi),
+        "the marker must be visible"
+    );
 }
 
 #[test]
@@ -2302,13 +2356,16 @@ fn arc_and_clock_stay_above_caption_band() {
         let pm = f.at(f.tl.scene_span(&f.ep.scenes[0]).0 + 2.5);
         let bg = px(&pm, 5, 1200);
         let busy = (1056..1344u32).any(|y| (0..1080u32).any(|x| dist(px(&pm, x, y), bg) > 30));
-        assert!(!busy, "9:16 자막 띠(세로 55~70%)에 그림이 들어갔다: {body}");
+        assert!(
+            !busy,
+            "graphics inside the 9:16 subtitle band (55–70% of the height): {body}"
+        );
     }
 }
 
 const RED: [u8; 3] = [0xCC, 0x33, 0x33];
 
-/// 색 c에 가까운 픽셀의 둘러싼 상자(x0, y0, x1, y1, 끝 포함). 영역 안에서만 찾는다.
+/// Bounding box of the pixels close to color c (x0, y0, x1, y1, ends included). Searches only inside the area.
 fn bbox(pm: &Pixmap, c: [u8; 3], area: (u32, u32, u32, u32)) -> Option<(u32, u32, u32, u32)> {
     let mut out: Option<(u32, u32, u32, u32)> = None;
     for y in area.1..area.3 {
@@ -2335,10 +2392,10 @@ fn moves_body(extra: &str) -> String {
     )
 }
 
-/// 5열 4행 격자의 칸 크기와 왼쪽 위(A 무리 상자에서 거꾸로 구한다: 위 두 행 = A)
+/// Cell size and top left of the 5-column, 4-row grid (worked out from the box of group A: the top two rows = A)
 fn grid_of(f: &Fx) -> (f32, f32, f32) {
     let before = f.at(0.5 + f.start("n01"));
-    let (x0, y0, x1, _) = bbox(&before, RED, (0, 0, 1300, H)).expect("A 무리가 없다");
+    let (x0, y0, x1, _) = bbox(&before, RED, (0, 0, 1300, H)).expect("no group A");
     let cell = ((x1 - x0) as f32 + 4.0) / 5.0;
     (x0 as f32, y0 as f32, cell)
 }
@@ -2363,13 +2420,19 @@ fn moves_fill_empty_group() {
         dist(px(&end, x, y), RED) < 24
     };
     for col in 0..4 {
-        assert!(is_red(col, 2), "B 첫 4칸 {col}이 A 색이 아니다");
+        assert!(
+            is_red(col, 2),
+            "cell {col} of the first 4 of B does not have the color of A"
+        );
     }
     assert!(!is_red(4, 2));
     assert!(!is_red(0, 3));
     assert!(is_red(0, 1));
     for col in 1..5 {
-        assert!(!is_red(col, 1), "A 마지막 4칸 {col} 자리가 비지 않았다");
+        assert!(
+            !is_red(col, 1),
+            "the place of cell {col} of the last 4 of A is not empty"
+        );
     }
 }
 
@@ -2380,11 +2443,11 @@ fn moves_start_after_at_with_stagger() {
     ));
     let g = grid_of(&f);
     let (x, y) = center_of(g, 4, 1);
-    assert!(dist(px(&f.at(0.9), x, y), RED) < 24, "at 전에는 제자리");
+    assert!(dist(px(&f.at(0.9), x, y), RED) < 24, "in place before at");
     let (bx, by) = center_of(g, 3, 2);
     assert!(
         dist(px(&f.at(1.15), bx, by), RED) >= 24,
-        "마지막 칸이 너무 일찍 도착했다"
+        "the last cell arrived too early"
     );
 }
 
@@ -2393,9 +2456,9 @@ fn moves_too_many_rejected() {
     let f = fx(&moves_body(
         r#""moves":[{"from":"A","n":11,"to":"B","at":1}]"#,
     ));
-    let e = f.scene.err().expect("오류여야 한다").to_string();
+    let e = f.scene.err().expect("an error is expected").to_string();
     assert!(
-        e.contains("moves[0]: 옮길 칸 11개가 목표 빈 칸 10개보다 많다"),
+        e.contains("moves[0]: 11 cells to move is more than the 10 empty cells of the target"),
         "{e}"
     );
     let e = fx(&moves_body(r#""moves":[{"from":"B","to":"A","at":1}]"#))
@@ -2412,7 +2475,10 @@ fn moves_too_many_rejected() {
         .iter()
         .map(|e| e.to_string())
         .collect::<String>();
-    assert!(m.contains("목표 빈 칸 10개보다 많다"), "{m}");
+    assert!(
+        m.contains("more than the 10 empty cells of the target"),
+        "{m}"
+    );
 }
 
 #[test]
@@ -2424,16 +2490,16 @@ fn moves_reject_unknown_and_misplaced() {
             .map(|e| e.to_string())
             .unwrap_or_default()
     };
-    assert!(m(r#""moves":[{"from":"Z","to":"B","at":1}]"#).contains("해당하는 무리 label이 없다"));
-    assert!(m(r#""moves":[]"#).contains("1~8개"));
+    assert!(m(r#""moves":[{"from":"Z","to":"B","at":1}]"#).contains("no group has this label"));
+    assert!(m(r#""moves":[]"#).contains("1 to 8 entries"));
     assert!(
         m(r#""moves":[{"from":"A","to":{"x":0.8,"y":0.5,"w":0.5,"h":0.2},"at":1}]"#)
-            .contains("화면 안")
+            .contains("inside the screen")
     );
     assert!(m(r#""moves":[{"from":"A","to":"scatter","at":1,"dur":0}]"#).contains("dur"));
     assert!(
         m(r#""layout":"disc","moves":[{"from":"A","to":"scatter","at":1}]"#)
-            .contains("격자 waffle에서만")
+            .contains("only for a grid waffle")
     );
     let bar = fx(
         r#""type":"bar","source":"x","data":[{"label":"a","value":1}],"moves":[{"from":"a","to":"scatter","at":1}]"#,
@@ -2443,7 +2509,7 @@ fn moves_reject_unknown_and_misplaced() {
             .err()
             .unwrap()
             .to_string()
-            .contains("waffle에서만")
+            .contains("only for waffle")
     );
 }
 
@@ -2451,8 +2517,15 @@ fn moves_reject_unknown_and_misplaced() {
 fn moves_reveal_requires_group_shown() {
     let body = r##""type":"waffle","source":"예시","cols":5,"data":[{"label":"A","value":10,"color":"#CC3333"},{"label":"B","value":10,"empty":true}],
         "reveal":[{"at":"n01.start","upto":1},{"at":"n02.start","upto":2}],"moves":[{"from":"A","n":4,"to":"B","at":0.1}]"##;
-    let e = fx(body).scene.err().expect("오류여야 한다").to_string();
-    assert!(e.contains("moves[0]") && e.contains("다 나타나는"), "{e}");
+    let e = fx(body)
+        .scene
+        .err()
+        .expect("an error is expected")
+        .to_string();
+    assert!(
+        e.contains("moves[0]") && e.contains("has fully appeared"),
+        "{e}"
+    );
     let ok = body.replace(r#""at":0.1"#, r#""at":"n02.start""#);
     assert!(fx(&ok).scene.is_ok());
 }
@@ -2468,13 +2541,13 @@ fn moves_to_box_stacks() {
     let area = (1344u32, 670u32, 1824u32, 972u32);
     assert!(
         bbox(&before, RED, area).is_none(),
-        "이동 전 상자 안에 칸이 있다"
+        "there are cells in the box before the move"
     );
     let end = f.at(4.0);
-    let (x0, y0, x1, y1) = bbox(&end, RED, (1344, 600, 1900, 1000)).expect("상자에 칸이 없다");
+    let (x0, y0, x1, y1) = bbox(&end, RED, (1344, 600, 1900, 1000)).expect("no cells in the box");
     assert!(
         ((y1 - y0) as f32) < cell,
-        "한 줄이 아니다 {y0}..{y1} cell {cell}"
+        "not in one row {y0}..{y1} cell {cell}"
     );
     assert!(((x1 - x0) as f32) > cell * 3.0, "{x0}..{x1}");
     let bottom = 0.62 * H as f32 + 0.28 * H as f32;
@@ -2484,19 +2557,19 @@ fn moves_to_box_stacks() {
     );
 }
 
-/// 같은 상자로 가는 이동 둘은 겹치지 않고 이어서 쌓인다.
+/// Two moves to the same box stack one after the other without overlapping.
 #[test]
 fn moves_to_same_box_do_not_overlap() {
     let body = r##""type":"waffle","source":"예시","cols":10,"data":[{"label":"A","value":40,"color":"#CC3333"},{"label":"B","value":40,"color":"#3366CC"}],
         "moves":[{"from":"A","n":2,"to":{"x":0.7,"y":0.62,"w":0.25,"h":0.28},"at":1},{"from":"B","n":2,"to":{"x":0.7,"y":0.62,"w":0.25,"h":0.28},"at":2}]"##;
     let end = fx(body).at(4.5);
     let area = (1344, 600, 1900, 1000);
-    let a = bbox(&end, RED, area).expect("앞 이동의 칸이 가려졌다");
-    let b = bbox(&end, [0x33, 0x66, 0xCC], area).expect("뒤 이동의 칸이 없다");
-    assert!(b.0 > a.2, "칸이 겹친다: {a:?} {b:?}");
+    let a = bbox(&end, RED, area).expect("the cells of the first move are hidden");
+    let b = bbox(&end, [0x33, 0x66, 0xCC], area).expect("no cells from the second move");
+    assert!(b.0 > a.2, "cells overlap: {a:?} {b:?}");
 }
 
-/// data_file로 읽은 무리에도 moves가 적용되고, 틀린 무리 이름은 오류다.
+/// moves also applies to groups read from data_file, and a wrong group name is an error.
 #[test]
 fn moves_work_with_data_file() {
     let csv: &[(&str, &str)] = &[("data.csv", "label,value\nA,10\nB,10\n")];
@@ -2516,14 +2589,14 @@ fn moves_work_with_data_file() {
     assert_ne!(
         frame_hash(&moved.at(4.0)),
         frame_hash(&still.at(4.0)),
-        "moves가 무시됐다"
+        "moves was ignored"
     );
     let e = fx_with(&body("Z", true), csv)
         .scene
         .err()
-        .expect("오류여야 한다")
+        .expect("an error is expected")
         .to_string();
-    assert!(e.contains("해당하는 무리 label이 없다"), "{e}");
+    assert!(e.contains("no group has this label"), "{e}");
 }
 
 #[test]
@@ -2534,12 +2607,12 @@ fn moves_scatter_is_deterministic() {
     assert_eq!(
         frame_hash(&a.at(t)),
         frame_hash(&b.at(t)),
-        "같은 입력인데 프레임이 다르다"
+        "the frames differ for the same input"
     );
     assert_ne!(
         frame_hash(&a.at(t)),
         frame_hash(&a.at(0.5)),
-        "흩어지는 중인데 프레임이 그대로다"
+        "the frame did not change while scattering"
     );
     let g = grid_of(&a);
     let end = a.at(4.0);
@@ -2609,12 +2682,12 @@ fn waffle_without_moves_unchanged() {
     let hashes = [f.at(0.25), f.at(f.start("n02") + 1.0)].map(|pm| frame_hash(&pm));
     assert_eq!(
         hashes, WAFFLE_PLAIN_HASHES,
-        "moves 없는 waffle 프레임이 바뀌었다"
+        "the frame of a waffle without moves changed"
     );
 }
 const WAFFLE_PLAIN_HASHES: [u64; 2] = [2345510544197755779, 6141950991909779432];
 
-/// 출처를 따로 그리는 차트(눈금·물방울·여러 칸)도 글자 하한(28px)을 지킨다.
+/// Charts that draw their source separately (scales, bubbles, small multiples) also keep the minimum font size (28px).
 #[test]
 fn source_text_is_at_least_28px_in_extra_charts() {
     for body in [
@@ -2625,12 +2698,12 @@ fn source_text_is_at_least_28px_in_extra_charts() {
     ] {
         let f = fx(&body);
         let (_, log) = f.logged(f.start("n02") + 2.0);
-        let src = log.iter().find(|b| b.y < 80.0 && b.x > W as f32 * 0.5).unwrap_or_else(|| panic!("출처 글자가 없다: {body} {log:?}"));
+        let src = log.iter().find(|b| b.y < 80.0 && b.x > W as f32 * 0.5).unwrap_or_else(|| panic!("no source text: {body} {log:?}"));
         assert!(src.px >= 28.0, "{body}: {src:?}");
     }
 }
 
-/// 세로 사다리의 글자: 눈금 36px, 이름표 48px. 움직이는 동안에도 값의 소수 자릿수는 처음·끝 값을 따른다.
+/// Text of the vertical ladder: ticks 36px, names 48px. Even while moving, the decimals of the value follow the start and end values.
 #[test]
 fn vertical_scale_text_is_large_and_keeps_decimals() {
     let body = |v: &str| {
@@ -2645,7 +2718,7 @@ fn vertical_scale_text_is_large_and_keeps_decimals() {
         log.iter()
             .find(|b| (b.px - 48.0).abs() < 0.1)
             .map(|b| b.w)
-            .expect("48px 이름표")
+            .expect("48px name")
     };
     assert!(
         done.iter().filter(|b| (b.px - 36.0).abs() < 0.1).count() == 5,
@@ -2660,7 +2733,7 @@ fn vertical_scale_text_is_large_and_keeps_decimals() {
     );
 }
 
-/// 가로 화면 격자의 범례는 44px. 이름이 길어 격자를 밀어낼 때와 세로 화면은 32px 그대로다.
+/// The legend of a landscape grid is 44px. When a long name would push the grid away, and on portrait screens, it stays 32px.
 #[test]
 fn wide_waffle_legend_is_large_unless_it_squeezes_the_grid() {
     let body = |name: &str| {

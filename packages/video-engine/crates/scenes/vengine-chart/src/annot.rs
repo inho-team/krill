@@ -9,11 +9,11 @@ use crate::geo::{Geo, View, pr};
 use crate::paint::{fill_round_rect, rel_luminance, stroke_line, stroke_poly};
 use crate::ready::{Kind, Ready};
 
-/// 주석 글자 크기(1080 기준 px)
+/// Annotation font size (px at 1080p)
 pub(crate) const ANNOT_PX: f32 = LABEL_PX;
-/// 주석이 나타나는 시간(초)
+/// Time for an annotation to appear (seconds)
 const ANNOT_FADE: f32 = 0.4;
-/// 판 불투명도
+/// Panel opacity
 const PANEL_ALPHA: f32 = 0.85;
 
 #[derive(Deserialize)]
@@ -45,7 +45,7 @@ struct BadgeSpec {
     series: Option<usize>,
 }
 
-/// 해석한 주석(항목 번호로)
+/// Resolved annotation (by item number)
 pub(crate) enum Spec {
     Event {
         i: usize,
@@ -61,15 +61,15 @@ pub(crate) enum Spec {
     },
 }
 
-/// 주석 하나: 종류, 글자, 시각 표기
+/// One annotation: kind, text, time reference
 pub(crate) struct Parsed {
     pub spec: Spec,
     pub text: String,
     pub at: TimeRef,
 }
 
-/// 주석 목록을 푼다. `labels`가 비어 있으면(data_file이라 아직 모름) 이름 확인은 건너뛰고 번호 0을 넣는다.
-/// `n_series`는 계열 수(series가 없으면 1). 오류 문장은 `annotations[i]: …`.
+/// Resolves the annotation list. When `labels` is empty (not known yet because of data_file), skips the name check and uses number 0.
+/// `n_series` is the number of series (1 without series). Error messages are `annotations[i]: …`.
 pub(crate) fn parse(
     list: &[Value],
     labels: &[String],
@@ -91,7 +91,7 @@ pub(crate) fn parse(
             match labels.iter().position(|l| l == name) {
                 Some(i) => i,
                 None => {
-                    errs.push(p(format!("\"{name}\"에 해당하는 항목 label이 없습니다")));
+                    errs.push(p(format!("no item has the label \"{name}\"")));
                     0
                 }
             }
@@ -100,7 +100,7 @@ pub(crate) fn parse(
             let s = s.unwrap_or(0);
             if s >= n_series {
                 errs.push(p(format!(
-                    "series {s}는 0..={} 범위(계열 번호, 0부터)여야 합니다",
+                    "series {s} must be in 0..={} (series number, from 0)",
                     n_series - 1
                 )));
             }
@@ -108,7 +108,7 @@ pub(crate) fn parse(
         };
         let blank = |t: &str, errs: &mut Vec<String>| {
             if t.trim().is_empty() {
-                errs.push(p("text가 비어 있습니다".into()));
+                errs.push(p("text is empty".into()));
             }
         };
         let parsed = match ty {
@@ -125,7 +125,7 @@ pub(crate) fn parse(
                 blank(&d.text, &mut errs);
                 let (from, to) = (find(&d.from, &mut errs), find(&d.to, &mut errs));
                 if d.from == d.to {
-                    errs.push(p(format!("from과 to가 같습니다(\"{}\")", d.from)));
+                    errs.push(p(format!("from and to are the same (\"{}\")", d.from)));
                 }
                 let series = series_ok(d.series, &mut errs);
                 Parsed {
@@ -146,7 +146,7 @@ pub(crate) fn parse(
             }),
             other => {
                 errs.push(p(format!(
-                    "type \"{other}\"는 event, delta, badge 중 하나여야 합니다"
+                    "type \"{other}\" must be one of event, delta, badge"
                 )));
                 continue;
             }
@@ -159,14 +159,14 @@ pub(crate) fn parse(
     if errs.is_empty() { Ok(out) } else { Err(errs) }
 }
 
-/// 준비된 주석
+/// Prepared annotation
 pub(crate) struct Annot {
     pub spec: Spec,
     pub at: f32,
     pub text: Layout,
 }
 
-/// 계열 k의 항목 i 값
+/// Value of item i in series k
 fn value(r: &Ready, k: usize, i: usize) -> f64 {
     if k == 0 {
         r.items[i].value
@@ -175,7 +175,7 @@ fn value(r: &Ready, k: usize, i: usize) -> f64 {
     }
 }
 
-/// 글자 상자(왼쪽 위 x, y, 폭, 높이)를 그림 영역 안으로 밀어 넣는다.
+/// Pushes a text box (top left x, y, width, height) inside the plot area.
 fn clamp_box(g: &Geo, x: f32, y: f32, w: f32, h: f32) -> (f32, f32) {
     let top = g.top.max(g.oy);
     let bottom = g.base - 8.0 * g.s;
@@ -185,7 +185,7 @@ fn clamp_box(g: &Geo, x: f32, y: f32, w: f32, h: f32) -> (f32, f32) {
     )
 }
 
-/// 판 위 글자(왼쪽 위 x, y는 판 바깥 기준)
+/// Text on a panel (top left x, y measured at the outside of the panel)
 #[allow(clippy::too_many_arguments)]
 fn panel_text(
     pm: &mut Pixmap,
@@ -203,12 +203,12 @@ fn panel_text(
     r.te.draw(pm, l, x + pad, y + pad * 0.6, Align::Left, a, 0.0)
 }
 
-/// 판까지 더한 크기
+/// Size including the panel
 fn panel_size(l: &Layout, pad: f32) -> (f32, f32) {
     (l.width + 2.0 * pad, l.height + 2.0 * pad * 0.6)
 }
 
-/// 세로 점선(길이 dash, 간격 gap)
+/// Vertical dashed line (dash length dash, gap gap)
 #[allow(clippy::too_many_arguments)]
 fn dashed_vline(
     pm: &mut Pixmap,
@@ -248,15 +248,15 @@ fn dashed_hline(
     }
 }
 
-/// 상자 (x, y, 폭, 높이)
+/// Box (x, y, width, height)
 type Rect4 = (f32, f32, f32, f32);
 
 fn hits(a: Rect4, b: Rect4) -> bool {
     a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
 }
 
-/// 값 글자의 최종 자리(draw_bar·draw_line과 같은 규칙). 주석 자리를 고를 때 피한다.
-/// 공개 시각과 무관하게 최종 자리만 쓴다(주석이 값 글자 등장에 따라 움직이지 않게).
+/// Final places of the value text (same rules as draw_bar and draw_line). Avoided when choosing places for annotations.
+/// Uses only the final places regardless of reveal times (so annotations do not move as value text appears).
 fn value_label_rects(r: &Ready, g: &Geo, v: &View) -> Vec<Rect4> {
     let s = g.s;
     let mut out = Vec::new();
@@ -306,8 +306,8 @@ fn value_label_rects(r: &Ready, g: &Geo, v: &View) -> Vec<Rect4> {
     out
 }
 
-/// 후보 자리 중 먼저 장애물과 겹치지 않는 것(모두 겹치면 첫 후보). 후보는 그림 영역 안으로 밀어 넣은 뒤 본다.
-/// 빡빡한 캔버스(최소 글자 크기)에서는 빈 자리가 없으면 None(그 주석은 그리지 않는다).
+/// The first candidate place that does not overlap an obstacle (the first candidate when all overlap). Candidates are pushed inside the plot area before checking.
+/// On a tight canvas (minimum font size), None when there is no free place (that annotation is not drawn).
 fn pick(g: &Geo, cands: &[(f32, f32)], w: f32, h: f32, taken: &[Rect4]) -> Option<(f32, f32)> {
     let boxes: Vec<(f32, f32)> = cands
         .iter()
@@ -324,8 +324,8 @@ fn pick(g: &Geo, cands: &[(f32, f32)], w: f32, h: f32, taken: &[Rect4]) -> Optio
     }
 }
 
-/// line·bar 주석을 그린다(그림·글자를 다 그린 뒤 맨 위에). `bar_w`는 막대 폭(line이면 0).
-/// 글자 자리는 후보(오른쪽·왼쪽·위·아래) 가운데 앞서 놓은 주석·값 글자와 겹치지 않는 첫 자리다.
+/// Draws line and bar annotations (on top, after all graphics and text). `bar_w` is the bar width (0 for line).
+/// The text goes to the first of the candidate places (right, left, above, below) that does not overlap earlier annotations or value text.
 pub(crate) fn draw(
     pm: &mut Pixmap,
     r: &Ready,
@@ -526,19 +526,19 @@ fn stroke_line_a(
     }
 }
 
-/// 범례 한 칸: 견본(짧은 굵은 선) 폭과 글자 사이 간격
+/// One legend entry: width of the swatch (a short thick line) and gap to the text
 const SWATCH_W: f32 = 40.0;
 const SWATCH_GAP: f32 = 12.0;
 const ENTRY_GAP: f32 = 40.0;
 
-/// 범례 줄 높이(글자 높이)와 줄 수
+/// Legend row height (text height) and number of rows
 pub(crate) fn legend_height(r: &Ready, g: &Geo) -> f32 {
     let rows = legend_rows(r, g);
     let h = r.legend.iter().map(|e| e.0.height).fold(0.0, f32::max);
     rows.len() as f32 * h + (rows.len().saturating_sub(1)) as f32 * 8.0 * g.s
 }
 
-/// 그림 폭에 맞춰 범례 칸을 줄로 나눈다(칸 번호 목록)
+/// Splits the legend entries into rows that fit the plot width (lists of entry numbers)
 fn legend_rows(r: &Ready, g: &Geo) -> Vec<Vec<usize>> {
     let mut rows: Vec<Vec<usize>> = Vec::new();
     let mut x = g.x0;
@@ -556,7 +556,7 @@ fn legend_rows(r: &Ready, g: &Geo) -> Vec<Vec<usize>> {
     rows
 }
 
-/// 범례를 왼쪽 위 `y`부터 그린다. 계열이 나타나기 시작할 때 함께 나타난다.
+/// Draws the legend from `y` at the top left. Each entry appears when its series starts to appear.
 pub(crate) fn draw_legend(
     pm: &mut Pixmap,
     r: &Ready,
@@ -598,7 +598,7 @@ pub(crate) fn draw_legend(
     }
 }
 
-/// 배지 글자색: 강조색이 밝으면 배경색, 어두우면 잉크색
+/// Badge text color: the background color when the accent color is bright, the ink color when it is dark
 pub(crate) fn badge_ink(c: &vengine_core::theme::ThemeColors) -> [u8; 4] {
     if rel_luminance(c.highlight) > 0.4 {
         c.bg
