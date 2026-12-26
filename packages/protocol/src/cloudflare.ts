@@ -21,13 +21,16 @@ export type CloudflareStatus = {
 
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
+/** Without https:// and the slashes at the end. Checks the end only, so a long run of slashes costs nothing extra. */
+function bare(v: string): string {
+  let end = v.length
+  while (v[end - 1] === '/') end--
+  return v.slice(0, end).replace(/^https?:\/\//, '')
+}
+
 /** Even if https:// or a trailing / is pasted, only the host name is kept. */
 export function normalizeHostname(v: string): string {
-  return v
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, '')
-    .replace(/\/+$/, '')
+  return bare(v.trim().toLowerCase())
 }
 
 export const CloudflarePatch = z
@@ -38,12 +41,7 @@ export const CloudflarePatch = z
       .string()
       .trim()
       .toLowerCase()
-      .transform((v) =>
-        v
-          .replace(/^https?:\/\//, '')
-          .replace(/\/+$/, '')
-          .replace(/\.cloudflareaccess\.com$/, ''),
-      )
+      .transform((v) => bare(v).replace(/\.cloudflareaccess\.com$/, ''))
       .pipe(z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/)),
     aud: z
       .string()
