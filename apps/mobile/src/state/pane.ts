@@ -1,3 +1,4 @@
+import { serverText } from '../i18n/server-text'
 import type { ClientMessage, HostSummary, ServerMessage } from '@pitter/protocol'
 import { isSshHost } from '../../../web/src/api/terminal-id'
 import { createInputBatcher } from '../../../web/src/terminal/input'
@@ -117,9 +118,9 @@ export class Pane {
     }
     if (m.type === 'error') {
       if (m.reqId !== undefined && m.reqId === this.attaching)
-        return this.ssh ? this.finish('gone') : this.failed(m.message)
+        return this.ssh ? this.finish('gone') : this.failed(serverText(m.message))
       // Input and resizes have no number.
-      if (m.reqId === undefined && this.view.phase === 'live') this.show({ problem: m.message })
+      if (m.reqId === undefined && this.view.phase === 'live') this.show({ problem: serverText(m.message) })
       return
     }
     if (!('terminalId' in m) || m.hostId !== this.ref.hostId || m.terminalId !== this.ref.terminalId) return

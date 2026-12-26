@@ -1,6 +1,6 @@
 import { useDeviceOpening, eligible } from '../device/opening.js'
 import type { PitterStore } from '../api/store.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { PhoneIcon } from '../theme/icons.js'
 import { Group, Sheet, SheetItem } from './NewTabSheet.js'
 
@@ -35,7 +35,7 @@ export function DeviceSheet({
     return (
       <div role="group" aria-label={label}>
         <Group label={label} />
-        {!availability.available && availability.message && <Note>{availability.message}</Note>}
+        {!availability.available && availability.message && <Note>{serverText(availability.message)}</Note>}
         {availability.available && devices.length === 0 && <Note>{t('device.pick.empty')}</Note>}
         {devices.map((d) => (
           <SheetItem

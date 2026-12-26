@@ -5,7 +5,7 @@ import { FlatList, Pressable, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RequestFailed } from '../connection/api'
 import { useConnection, useRooms } from '../connection/provider'
-import { t } from '../i18n'
+import { t, serverText, reviewReply } from '../i18n'
 import { places } from '../state/delegate'
 import { useDraft } from '../state/device-drafts'
 import { gate } from '../state/press'
@@ -97,7 +97,7 @@ const Line = memo(function Line({ line, roomId }: { line: RoomLine; roomId: stri
         ) : (
           (message.parts ?? [{ kind: 'text' as const, text: message.text }]).map((p, i) =>
             p.kind === 'text' ? (
-              <Markdown key={i} text={p.text} />
+              <Markdown key={i} text={i ? p.text : reviewReply(p.text)} />
             ) : line.session ? (
               <Visual key={`${i}/${p.file}`} session={line.session} file={p.file} title={p.title} over={p.over} />
             ) : (
@@ -157,7 +157,7 @@ const stateOf = (r: ChannelRun) =>
 function Run({ line }: { line: RunLine }) {
   const { run } = line
   const text = run.flow
-    ? `${run.flow.name} #${run.flow.number} · ${stateOf(run)} ${run.flow.step}`.trim()
+    ? `${run.flow.name} #${run.flow.number} · ${stateOf(run)} ${serverText(run.flow.step)}`.trim()
     : run.routing
       ? t('room.routing')
       : run.choices
@@ -174,7 +174,7 @@ function Run({ line }: { line: RunLine }) {
       </View>
       {!!run.reason && (
         <Text kind="support" color="muted" selectable>
-          {run.reason}
+          {serverText(run.reason)}
         </Text>
       )}
       {run.choices && <Choices run={run} />}
@@ -210,7 +210,7 @@ function Choices({ run }: { run: ChannelRun }) {
       {(run.choices ?? []).map((c) => (
         <Button
           key={c.id}
-          label={c.approval ? `${c.name} · ${t('room.approval')}` : c.name}
+          label={c.approval ? `${serverText(c.name)} · ${t('room.approval')}` : c.name}
           disabled={busy || (!!c.work && !run.recheck && !place)}
           onPress={() => choose(c.id, !!c.work)}
         />

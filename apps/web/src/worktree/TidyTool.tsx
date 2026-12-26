@@ -8,7 +8,7 @@ import { sizeText } from '../chrome/MachineTools.js'
 import '../chrome/machine-tools.css'
 import { useMachine } from '../chrome/useMachine.js'
 import { forgetWorkspace } from '../git/kept.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { BroomIcon } from '../theme/icons.js'
 import { Button, Frame } from './Frame.js'
 
@@ -163,7 +163,7 @@ function TidyDialog(p: { store: PitterStore; items: Item[]; errors: string[]; on
             : t('tidy.branchKept'),
         ...(r.portsLeft?.length ? [t('tidy.portsLeft', { ports: r.portsLeft.join(', ') })] : []),
         ...(r.scriptSkipped ? [t('wt.archiveSkipped')] : []),
-        ...(r.warning ? [r.warning] : []),
+        ...(r.warning ? [serverText(r.warning)] : []),
       ]
       put(w, { done: true, result: notes.join(' · ') })
     } catch (e) {

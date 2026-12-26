@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useConnection } from '../../src/connection/provider'
-import { ago, t } from '../../src/i18n'
+import { ago, t, serverText } from '../../src/i18n'
 import { isLive, RUN_SHAPE, runView, stepLines } from '../../src/state/workflows'
 import { Markdown } from '../../src/ui/markdown'
 import {
@@ -49,7 +49,7 @@ export default function RunScreen() {
         <StatusLabel status={RUN_SHAPE[run.status]} text={runStatus(run)} />
         {!!run.error && (
           <Text color="need" selectable>
-            {run.error}
+            {serverText(run.error)}
           </Text>
         )}
         {run.need && live && (

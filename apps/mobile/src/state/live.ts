@@ -1,3 +1,4 @@
+import { serverText } from '../i18n/server-text'
 import type {
   AgentAnswer,
   AgentCommands,
@@ -40,7 +41,7 @@ export class LiveError extends Error {
     readonly code: string,
     message: string = code,
   ) {
-    super(message)
+    super(serverText(message))
   }
 }
 

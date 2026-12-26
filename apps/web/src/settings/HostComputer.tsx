@@ -2,7 +2,7 @@ import type { HostComputer as Status, HostSummary } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure, type PitterClient } from '../api/client.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 
 const REASONS = {
   computer_bad_code: 'hostComputer.badCode',
@@ -160,7 +160,9 @@ export function HostComputer({
           })}
         </span>
       )}
-      {status?.on && status.error && <span style={{ ...note, color: 'var(--redtext)' }}>{status.error}</span>}
+      {status?.on && status.error && (
+        <span style={{ ...note, color: 'var(--redtext)' }}>{serverText(status.error)}</span>
+      )}
       {revoke && (
         <>
           <span style={note}>{t('hostComputer.revoke')}</span>
