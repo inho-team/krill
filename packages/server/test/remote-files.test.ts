@@ -21,7 +21,9 @@ import { fitWindows } from '../src/connections/transfer-sides.js'
 import { pair, start } from './external-fixture.js'
 
 const windows = process.platform === 'win32'
-const until = (f: () => void | Promise<void>) => vi.waitFor(f, { timeout: 8000, interval: 20 })
+const until = (f: () => void | Promise<void>, timeout = 8000) => vi.waitFor(f, { timeout, interval: 20 })
+/** macOS가 드물게 끊긴 것을 알리지 않는다. 그때는 15초마다 보내는 keepalive가 알아챈다. */
+const LOST_MS = 20_000
 const box = { seal: async (t: string) => Buffer.from(t), open: async (b: Buffer) => b.toString() }
 const PIN = '482913'
 const running: FakeSshd[] = []
@@ -73,12 +75,12 @@ async function setup(over: { plain?: boolean; connection?: Record<string, unknow
   const at = (name: string) => (opened.home === '/' ? `/${name}` : `${opened.home}/${name}`)
   const files = `/connections/${c.id}/files`
   const q = (path: string) => `path=${encodeURIComponent(path)}`
-  const wait = async (id: string, state: Transfer['state']) => {
+  const wait = async (id: string, state: Transfer['state'], timeout?: number) => {
     let found!: Transfer
     await until(async () => {
       found = (await call<Transfer[]>('/transfers')).body.find((x) => x.id === id)!
       expect(found.state).toBe(state)
-    })
+    }, timeout)
     return found
   }
   const send = (direction: 'up' | 'down', from: string[], to: string, more: object = {}) =>
@@ -230,7 +232,7 @@ describe('글 파일', () => {
   })
 })
 
-describe('전송', () => {
+describe('전송', { timeout: 3 * LOST_MS }, () => {
   test('폴더를 올리고 내려받으면 내용과 시각이 같다', async () => {
     const s = await setup()
     const data = randomBytes(2_500_000)
@@ -303,7 +305,7 @@ describe('전송', () => {
 
   /** 큰 파일을 옮기기 시작해 앞부분이 옮겨질 때까지 기다린다. */
   async function begin(s: Awaited<ReturnType<typeof setup>>, direction: 'up' | 'down') {
-    const size = 200 * 1024 * 1024
+    const size = 64 * 1024 * 1024
     const [src, dst] = direction === 'up' ? [s.local, s.remote] : [s.remote, s.local]
     const fd = fs.openSync(join(src, 'big'), 'w')
     const block = randomBytes(1024 * 1024)
@@ -324,7 +326,7 @@ describe('전송', () => {
   async function cut(s: Awaited<ReturnType<typeof setup>>, direction: 'up' | 'down') {
     const x = await begin(s, direction)
     s.sshd.drop()
-    expect((await s.wait(x.id, 'failed')).failure).toBe('lost')
+    expect((await s.wait(x.id, 'failed', LOST_MS)).failure).toBe('lost')
     expect(fs.existsSync(x.dst)).toBe(false)
     return x
   }
