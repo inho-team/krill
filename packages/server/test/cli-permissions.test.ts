@@ -111,6 +111,7 @@ beforeEach(async () => {
       video: {} as never,
       scenes: {} as never,
       design: {} as never,
+      capture: {} as never,
     },
     (token) => (token === undefined ? undefined : callers[token]),
   )
@@ -249,4 +250,17 @@ test('UI check commands are accepted only on the computer that has the app', asy
       status: 403,
       message: 'UI check commands work only on the computer that has the Pitter app.',
     })
+})
+
+test('accepts capture commands only on the computer with the app', async () => {
+  for (const by of ['kept', 'free'] as const)
+    for (const [m, p] of [
+      ['GET', '/capture/screens'],
+      ['POST', '/capture/shot'],
+      ['GET', '/capture/menu/app'],
+    ] as const)
+      expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
+        status: 403,
+        message: 'Capture commands work only on the computer that runs the Pitter app.',
+      })
 })

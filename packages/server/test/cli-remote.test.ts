@@ -16,7 +16,7 @@ const OFF = ['serve', '--https=47844', 'off']
 function bundle() {
   const dir = mkdtempSync(join(tmpdir(), 'krill bundle-'))
   mkdirSync(join(dir, 'skills'))
-  for (const s of ['pitter-tickets', 'pitter-browser', 'pitter-design'])
+  for (const s of ['pitter-tickets', 'pitter-browser', 'pitter-capture', 'pitter-design'])
     mkdirSync(join(dir, 'stubs', s), { recursive: true })
   for (const [f, s] of Object.entries({
     'pitter.mjs': '// command',
@@ -24,9 +24,11 @@ function bundle() {
     krill: '#!/bin/sh',
     'skills/pitter-tickets.md': '# Body',
     'skills/pitter-browser.md': '# Browser',
+    'skills/pitter-capture.md': '# Capture',
     'skills/pitter-design.md': '# UI check',
     'stubs/pitter-tickets/SKILL.md': 'Guide',
     'stubs/pitter-browser/SKILL.md': 'Guide',
+    'stubs/pitter-capture/SKILL.md': 'stub',
     'stubs/pitter-design/SKILL.md': 'Guide',
     'install.sh': "url='__PITTER_URL__'",
     'install.ps1': "$url = '__PITTER_URL__'",

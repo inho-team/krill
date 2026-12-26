@@ -1,0 +1,1066 @@
+{
+  "todo": 210,
+  "calls": {
+    "DELETE /api/v1/admin-lock/pin": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "DELETE /api/v1/browser/data": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/browser/history": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/browser/mine/:id": {
+      "screen": "A phone borrows and returns the user's tab"
+    },
+    "DELETE /api/v1/browser/pages/:id": {
+      "todo": "P5"
+    },
+    "DELETE /api/v1/browser/profiles/:id": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/browser/spaces/:id": {
+      "command": "browser finish"
+    },
+    "DELETE /api/v1/connections/:id": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/devices/:id": {
+      "user": "Registering and removing phones"
+    },
+    "DELETE /api/v1/hosts/:id": {
+      "user": "Connecting and disconnecting devices"
+    },
+    "DELETE /api/v1/hosts/:id/cli": {
+      "user": "Installing the command on another device and setting its permissions"
+    },
+    "DELETE /api/v1/hosts/:id/computer": {
+      "user": "Turning app control by agents on and off"
+    },
+    "DELETE /api/v1/hosts/:id/daemon": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "DELETE /api/v1/knowledge/topics/:topic": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/knowledge/topics/:topic/sources/:source": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/members/:id": {
+      "todo": "P3",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/notes/:id": {
+      "todo": "P4"
+    },
+    "DELETE /api/v1/pair": {
+      "user": "Registering and removing phones"
+    },
+    "DELETE /api/v1/push/app": {
+      "user": "A phone turns its own notifications on and off"
+    },
+    "DELETE /api/v1/push/subscribe": {
+      "user": "A phone turns its own notifications on and off"
+    },
+    "DELETE /api/v1/scenes/:name": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/teams/:id": {
+      "todo": "P3",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/tickets/:id": {
+      "todo": "P2",
+      "grade": "confirm"
+    },
+    "DELETE /api/v1/transfers/:id": {
+      "todo": "P5"
+    },
+    "DELETE /api/v1/unlock": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "DELETE /api/v1/workflows/:id": {
+      "todo": "P3",
+      "grade": "confirm"
+    },
+    "GET /api/v1/admin-lock": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "GET /api/v1/awake": {
+      "todo": "P5"
+    },
+    "GET /api/v1/bot-tools": {
+      "command": "tool list"
+    },
+    "GET /api/v1/bot-tools/:id/versions/:n/files": {
+      "command": "tool pull"
+    },
+    "GET /api/v1/browser/history": {
+      "todo": "P5"
+    },
+    "GET /api/v1/browser/icon": {
+      "screen": "Data for drawing images and text on the screen"
+    },
+    "GET /api/v1/browser/import/sites": {
+      "user": "Importing logins and passwords from another browser"
+    },
+    "GET /api/v1/browser/import/sources": {
+      "user": "Importing logins and passwords from another browser"
+    },
+    "GET /api/v1/browser/mine": {
+      "screen": "A phone borrows and returns the user's tab"
+    },
+    "GET /api/v1/browser/permissions": {
+      "todo": "P5"
+    },
+    "GET /api/v1/browser/top": {
+      "todo": "P5"
+    },
+    "GET /api/v1/calendar/events": {
+      "todo": "P5"
+    },
+    "GET /api/v1/calendar/status": {
+      "todo": "P5"
+    },
+    "GET /api/v1/channels": {
+      "todo": "P3"
+    },
+    "GET /api/v1/channels/skills": {
+      "todo": "P3"
+    },
+    "GET /api/v1/cli-devices": {
+      "todo": "P5"
+    },
+    "GET /api/v1/connections": {
+      "todo": "P5"
+    },
+    "GET /api/v1/connections/:id/files": {
+      "todo": "P5"
+    },
+    "GET /api/v1/connections/:id/files/content": {
+      "todo": "P5"
+    },
+    "GET /api/v1/connections/:id/files/text": {
+      "todo": "P5"
+    },
+    "GET /api/v1/devices": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts": {
+      "command": "host list"
+    },
+    "GET /api/v1/hosts/:id/chat-image": {
+      "screen": "Data for drawing images and text on the screen"
+    },
+    "GET /api/v1/hosts/:id/cleanup-rules": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/cleanup-rules/report": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/cli-updates": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/computer": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/device-tools/:page": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/devices": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/files/find": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/files/list": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/files/raw": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/files/read": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/files/text": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/blame": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/branches": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/compare": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/compare/diff": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/diff": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/discard": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/history": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/git/status": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/launch-preferences": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/launch-preferences/chat-permissions": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/launch-preferences/details/:agent": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/ports": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/preferences": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/project-preferences": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/project-preferences/action": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/project-preferences/git-defaults": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/quick-commands": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/resources": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/review": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/review/draft": {
+      "todo": "P4"
+    },
+    "GET /api/v1/hosts/:id/speech": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/terminal-image": {
+      "screen": "Data for drawing images and text on the screen"
+    },
+    "GET /api/v1/hosts/:id/terminal-running": {
+      "screen": "A check the screen makes before closing a tab"
+    },
+    "GET /api/v1/hosts/:id/terminal-shell": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/tree": {
+      "command": "worktree list"
+    },
+    "GET /api/v1/hosts/:id/usage": {
+      "todo": "P5"
+    },
+    "GET /api/v1/hosts/:id/visual": {
+      "screen": "Data for drawing images and text on the screen"
+    },
+    "GET /api/v1/hosts/:id/worktrees/merged": {
+      "todo": "P2"
+    },
+    "GET /api/v1/hosts/:id/worktrees/refs": {
+      "todo": "P2"
+    },
+    "GET /api/v1/hosts/:id/worktrees/removal": {
+      "todo": "P2"
+    },
+    "GET /api/v1/knowledge": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/answers/:id": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/topics/:topic/answers": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/topics/:topic/sources": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/topics/:topic/sources/:source": {
+      "todo": "P5"
+    },
+    "GET /api/v1/knowledge/topics/:topic/sources/:source/text": {
+      "todo": "P5"
+    },
+    "GET /api/v1/local-files": {
+      "todo": "P5"
+    },
+    "GET /api/v1/push": {
+      "user": "A phone turns its own notifications on and off"
+    },
+    "GET /api/v1/push/app": {
+      "user": "A phone turns its own notifications on and off"
+    },
+    "GET /api/v1/remote": {
+      "todo": "P5"
+    },
+    "GET /api/v1/remote/cloudflare": {
+      "todo": "P5"
+    },
+    "GET /api/v1/scenes": {
+      "command": "scene list"
+    },
+    "GET /api/v1/scenes/:name/source": {
+      "command": "scene pull"
+    },
+    "GET /api/v1/scenes/kit": {
+      "screen": "Data for drawing images and text on the screen"
+    },
+    "GET /api/v1/schedule": {
+      "todo": "P3"
+    },
+    "GET /api/v1/settings": {
+      "todo": "P5"
+    },
+    "GET /api/v1/teams": {
+      "todo": "P3"
+    },
+    "GET /api/v1/tickets": {
+      "command": "ticket list"
+    },
+    "GET /api/v1/transfers": {
+      "todo": "P5"
+    },
+    "GET /api/v1/unlock": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "GET /api/v1/video/jobs": {
+      "command": "video jobs"
+    },
+    "GET /api/v1/video/jobs/:id": {
+      "command": "video show"
+    },
+    "GET /api/v1/video/schema": {
+      "command": "video schema"
+    },
+    "GET /api/v1/video/status": {
+      "command": "video status"
+    },
+    "GET /api/v1/whoami": {
+      "screen": "Asks which device this screen came in from"
+    },
+    "GET /api/v1/workflows": {
+      "todo": "P3"
+    },
+    "PATCH /api/v1/assistant": {
+      "todo": "P3"
+    },
+    "PATCH /api/v1/connections/:id": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/cli": {
+      "user": "Installing the command on another device and setting its permissions"
+    },
+    "PATCH /api/v1/hosts/:id/device-tools": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/launch-preferences": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/launch-preferences/chat-permissions": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/launch-preferences/details": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/preferences": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences/action": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences/hooks": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences/integrations": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/project-preferences/visibility": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/quick-commands": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/hosts/:id/speech/settings": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/hosts/:id/terminal-shell": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PATCH /api/v1/knowledge/topics/:topic": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/knowledge/topics/:topic/sources/:source": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/members/:id": {
+      "todo": "P3"
+    },
+    "PATCH /api/v1/notes/:id": {
+      "todo": "P4"
+    },
+    "PATCH /api/v1/remote": {
+      "user": "Opening and closing external access"
+    },
+    "PATCH /api/v1/remote/cloudflare": {
+      "user": "Opening and closing external access"
+    },
+    "PATCH /api/v1/settings": {
+      "todo": "P5"
+    },
+    "PATCH /api/v1/teams/:id": {
+      "todo": "P3"
+    },
+    "PATCH /api/v1/tickets/:id": {
+      "todo": "P2"
+    },
+    "POST /api/v1/admin-lock/devices/:id/reset": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "POST /api/v1/assistant/new": {
+      "todo": "P3"
+    },
+    "POST /api/v1/bot-tools": {
+      "user": "Approving and managing tools made by bots"
+    },
+    "POST /api/v1/browser/docs": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/downloads/:id": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/import": {
+      "user": "Importing logins and passwords from another browser"
+    },
+    "POST /api/v1/browser/import/file": {
+      "user": "Importing logins and passwords from another browser"
+    },
+    "POST /api/v1/browser/login/reset": {
+      "user": "Deleting saved logins"
+    },
+    "POST /api/v1/browser/mine": {
+      "screen": "A phone borrows and returns the user's tab"
+    },
+    "POST /api/v1/browser/mine/:id/return": {
+      "screen": "A phone borrows and returns the user's tab"
+    },
+    "POST /api/v1/browser/mine/:id/take": {
+      "screen": "A phone borrows and returns the user's tab"
+    },
+    "POST /api/v1/browser/mine/reopen": {
+      "screen": "A phone borrows and returns the user's tab"
+    },
+    "POST /api/v1/browser/pages": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/pages/:id/act": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/pages/:id/back": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/pages/:id/navigate": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/pages/:id/pick": {
+      "screen": "The user picks an element on a page"
+    },
+    "POST /api/v1/browser/pages/:id/pick/at": {
+      "screen": "The user picks an element on a page"
+    },
+    "POST /api/v1/browser/pages/:id/pick/step": {
+      "screen": "The user picks an element on a page"
+    },
+    "POST /api/v1/browser/pages/:id/reclaim": {
+      "screen": "A phone borrows and returns the user's tab"
+    },
+    "POST /api/v1/browser/pages/:id/reload": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/profiles": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/reopen": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/send": {
+      "screen": "The user picks an element on a page"
+    },
+    "POST /api/v1/browser/servers": {
+      "todo": "P5"
+    },
+    "POST /api/v1/browser/spaces/:id/answer": {
+      "user": "Answering an agent's request and taking or returning its space"
+    },
+    "POST /api/v1/browser/spaces/:id/return": {
+      "user": "Answering an agent's request and taking or returning its space"
+    },
+    "POST /api/v1/browser/spaces/:id/take": {
+      "user": "Answering an agent's request and taking or returning its space"
+    },
+    "POST /api/v1/calendar/connect": {
+      "user": "Signing in to and out of a Google account"
+    },
+    "POST /api/v1/calendar/disconnect": {
+      "user": "Signing in to and out of a Google account"
+    },
+    "POST /api/v1/calendar/events": {
+      "todo": "P5"
+    },
+    "POST /api/v1/channels": {
+      "todo": "P3"
+    },
+    "POST /api/v1/channels/draft": {
+      "todo": "P3"
+    },
+    "POST /api/v1/computer/asks/:id/answer": {
+      "user": "Allowing and stopping app control by agents"
+    },
+    "POST /api/v1/computer/stop": {
+      "user": "Allowing and stopping app control by agents"
+    },
+    "POST /api/v1/computer/uses/:id/permit": {
+      "user": "Allowing and stopping app control by agents"
+    },
+    "POST /api/v1/connections": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/files/folder": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/files/mode": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/files/open": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/connections/:id/files/remove": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "POST /api/v1/connections/:id/files/remove/check": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/files/rename": {
+      "todo": "P5"
+    },
+    "POST /api/v1/connections/:id/host-key": {
+      "user": "Answering a server's password and identity prompts"
+    },
+    "POST /api/v1/connections/:id/open": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/connections/answer": {
+      "user": "Answering a server's password and identity prompts"
+    },
+    "POST /api/v1/files": {
+      "screen": "Temporary storage for files dropped on the screen"
+    },
+    "POST /api/v1/hosts": {
+      "user": "Connecting and disconnecting devices"
+    },
+    "POST /api/v1/hosts/:id/agent-message": {
+      "command": "session send"
+    },
+    "POST /api/v1/hosts/:id/cleanup-rules/preview": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/cleanup-rules/save": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/hosts/:id/cli": {
+      "user": "Installing the command on another device and setting its permissions"
+    },
+    "POST /api/v1/hosts/:id/cli-updates": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/hosts/:id/computer": {
+      "user": "Turning app control by agents on and off"
+    },
+    "POST /api/v1/hosts/:id/daemon/update": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "POST /api/v1/hosts/:id/devices/:deviceId/open": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/devices/:deviceId/shutdown": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/:id/files/create": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/files/delete": {
+      "todo": "P4",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/:id/files/format": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/files/rename": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/files/search": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/files/write": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/git/action": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/git/commit-draft": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/git/discard": {
+      "todo": "P4",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/:id/git/ignored": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/git/resolve": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/link-preview": {
+      "screen": "Data for drawing images and text on the screen"
+    },
+    "POST /api/v1/hosts/:id/ports/stop": {
+      "todo": "P5",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/action/models": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/fork-sync": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/hooks": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/integrations": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/setup-preview": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/project-preferences/visibility": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/review": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/review/check": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/review/checks": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/review/rerun": {
+      "todo": "P4"
+    },
+    "POST /api/v1/hosts/:id/speech/cancel": {
+      "screen": "Dictation through the microphone"
+    },
+    "POST /api/v1/hosts/:id/speech/chunk": {
+      "screen": "Dictation through the microphone"
+    },
+    "POST /api/v1/hosts/:id/speech/download": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/speech/finish": {
+      "screen": "Dictation through the microphone"
+    },
+    "POST /api/v1/hosts/:id/speech/start": {
+      "screen": "Dictation through the microphone"
+    },
+    "POST /api/v1/hosts/:id/speech/use": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/terminal-files": {
+      "screen": "Temporary storage for files dropped on the screen"
+    },
+    "POST /api/v1/hosts/:id/terminal-title": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/usage/history": {
+      "todo": "P5"
+    },
+    "POST /api/v1/hosts/:id/visual-page": {
+      "screen": "Data for drawing images and text on the screen"
+    },
+    "POST /api/v1/hosts/:id/worktrees": {
+      "todo": "P2"
+    },
+    "POST /api/v1/hosts/:id/worktrees/pin": {
+      "todo": "P2"
+    },
+    "POST /api/v1/hosts/:id/worktrees/remove": {
+      "todo": "P2",
+      "grade": "confirm"
+    },
+    "POST /api/v1/hosts/local": {
+      "user": "Connecting and disconnecting devices"
+    },
+    "POST /api/v1/knowledge/answers/:id/cancel": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/ask": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/reindex": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/search": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/topics": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/topics/:topic/sources": {
+      "todo": "P5"
+    },
+    "POST /api/v1/knowledge/topics/:topic/sources/:source/link": {
+      "todo": "P5"
+    },
+    "POST /api/v1/logs/read": {
+      "todo": "P4"
+    },
+    "POST /api/v1/members": {
+      "todo": "P3"
+    },
+    "POST /api/v1/notes": {
+      "todo": "P4"
+    },
+    "POST /api/v1/pair": {
+      "user": "Registering and removing phones"
+    },
+    "POST /api/v1/push/app": {
+      "user": "A phone turns its own notifications on and off"
+    },
+    "POST /api/v1/push/app/test": {
+      "user": "A phone turns its own notifications on and off"
+    },
+    "POST /api/v1/push/subscribe": {
+      "user": "A phone turns its own notifications on and off"
+    },
+    "POST /api/v1/push/test": {
+      "user": "A phone turns its own notifications on and off"
+    },
+    "POST /api/v1/remote/code": {
+      "user": "Registering and removing phones"
+    },
+    "POST /api/v1/runs/:id/cancel": {
+      "todo": "P3"
+    },
+    "POST /api/v1/runs/:id/decide": {
+      "user": "The answer to a workflow step that asks the user"
+    },
+    "POST /api/v1/schedule": {
+      "todo": "P3"
+    },
+    "POST /api/v1/teams": {
+      "todo": "P3"
+    },
+    "POST /api/v1/tickets": {
+      "command": "ticket create"
+    },
+    "POST /api/v1/transfers": {
+      "todo": "P5"
+    },
+    "POST /api/v1/transfers/:id": {
+      "todo": "P5"
+    },
+    "POST /api/v1/transfers/check": {
+      "todo": "P5"
+    },
+    "POST /api/v1/unlock/passkey": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "POST /api/v1/unlock/passkey/options": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "POST /api/v1/unlock/passkey/register": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "POST /api/v1/unlock/passkey/register/options": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "POST /api/v1/unlock/pin": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "POST /api/v1/video/check": {
+      "command": "video check"
+    },
+    "POST /api/v1/video/draft": {
+      "command": "video draft"
+    },
+    "POST /api/v1/video/frame": {
+      "command": "video frame"
+    },
+    "POST /api/v1/video/jobs": {
+      "command": "video render"
+    },
+    "POST /api/v1/video/jobs/:id/cancel": {
+      "command": "video cancel"
+    },
+    "POST /api/v1/video/jobs/:id/link": {
+      "command": "video show"
+    },
+    "POST /api/v1/video/jobs/:id/wait": {
+      "command": "video wait"
+    },
+    "POST /api/v1/video/model": {
+      "command": "video model"
+    },
+    "POST /api/v1/workflows/:id/on": {
+      "todo": "P3"
+    },
+    "POST /api/v1/workflows/:id/run": {
+      "todo": "P3"
+    },
+    "POST /api/v1/workflows/ensure": {
+      "todo": "P3"
+    },
+    "PUT /api/v1/admin-lock/pin": {
+      "user": "Setting and releasing the admin lock"
+    },
+    "PUT /api/v1/awake": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/browser/pages/:id/marks": {
+      "screen": "The user picks an element on a page"
+    },
+    "PUT /api/v1/browser/pages/:id/profile": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/browser/permissions": {
+      "user": "Granting a site permissions such as camera and microphone"
+    },
+    "PUT /api/v1/browser/prefs": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/browser/profiles/:id": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/browser/search": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/connections/:id/files/content": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/connections/:id/files/text": {
+      "todo": "P5"
+    },
+    "PUT /api/v1/hosts/:id/daemon": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PUT /api/v1/hosts/:id/daemon/screen": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PUT /api/v1/knowledge/folder": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "PUT /api/v1/workflows/:id": {
+      "todo": "P3"
+    },
+    "WS agent.answer": {
+      "todo": "P2"
+    },
+    "WS agent.approve": {
+      "user": "An agent asks the user for permission to run"
+    },
+    "WS agent.assistant": {
+      "todo": "P2"
+    },
+    "WS agent.attach": {
+      "screen": "The screen subscribes to updates"
+    },
+    "WS agent.close": {
+      "command": "session close"
+    },
+    "WS agent.commands": {
+      "todo": "P2"
+    },
+    "WS agent.create": {
+      "todo": "P2"
+    },
+    "WS agent.detach": {
+      "screen": "The screen subscribes to updates"
+    },
+    "WS agent.forkTerminal": {
+      "todo": "P2"
+    },
+    "WS agent.launchTerminal": {
+      "todo": "P2"
+    },
+    "WS agent.older": {
+      "command": "session read"
+    },
+    "WS agent.options": {
+      "todo": "P2"
+    },
+    "WS agent.queue": {
+      "todo": "P2"
+    },
+    "WS agent.send": {
+      "command": "session send"
+    },
+    "WS agent.setOption": {
+      "todo": "P2"
+    },
+    "WS agent.skills": {
+      "todo": "P2"
+    },
+    "WS agent.startTerminal": {
+      "todo": "P2"
+    },
+    "WS agent.stop": {
+      "command": "session stop"
+    },
+    "WS agent.terminal": {
+      "todo": "P2"
+    },
+    "WS agent.toolOutput": {
+      "command": "session read"
+    },
+    "WS asks.watch": {
+      "screen": "The screen subscribes to updates"
+    },
+    "WS terminal.attach": {
+      "screen": "The screen subscribes to updates"
+    },
+    "WS terminal.bell": {
+      "screen": "The screen subscribes to updates"
+    },
+    "WS terminal.buffer": {
+      "command": "terminal read"
+    },
+    "WS terminal.chat": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "WS terminal.close": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "WS terminal.detach": {
+      "screen": "The screen subscribes to updates"
+    },
+    "WS terminal.input": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "WS terminal.open": {
+      "command": "terminal create"
+    },
+    "WS terminal.quick": {
+      "todo": "P5",
+      "grade": "ask"
+    },
+    "WS terminal.resize": {
+      "screen": "Fits the size of the visible screen"
+    },
+    "WS terminal.restore": {
+      "screen": "Restores the size changed for a phone"
+    },
+    "WS terminal.setPaneTitle": {
+      "todo": "P5"
+    },
+    "WS terminal.unwatchChat": {
+      "screen": "The screen subscribes to updates"
+    },
+    "WS terminal.watchChat": {
+      "screen": "The screen subscribes to updates"
+    },
+    "WS work.watch": {
+      "screen": "The screen subscribes to updates"
+    }
+  },
+  "manual": {
+    "Socket › Device (simulator, emulator) screen and input": {
+      "todo": "P5"
+    },
+    "Socket › Remote computer screen and input": {
+      "screen": "The screen where the user controls another computer. Agents use pitter computer"
+    },
+    "Socket › Agent space screen and input": {
+      "screen": "The screen where the user takes over an agent space"
+    },
+    "App menu › About Pitter": {
+      "todo": "P5"
+    },
+    "App menu › Check for updates": {
+      "user": "Replacing and restarting the running app"
+    },
+    "App menu › Settings": {
+      "screen": "Opens the settings screen"
+    },
+    "App menu › Change Pitter server": {
+      "user": "Choosing the computer that this window connects to"
+    },
+    "App menu › Keep running in tray on close": {
+      "todo": "P5"
+    },
+    "App menu › Hide and quit": {
+      "screen": "Handles the user's window"
+    },
+    "App menu › Open and close tabs, quick open": {
+      "screen": "Changes the tab that the user is viewing"
+    },
+    "App menu › Edit, view, window": {
+      "screen": "Handles the user's window and text selection"
+    },
+    "Tray menu › Device state": {
+      "command": "host list"
+    },
+    "Tray menu › Open, update, change server, quit": {
+      "screen": "Same as the app menu"
+    },
+    "Browser context menu": {
+      "screen": "Used in the user's own tab. Agents use pitter browser run in their own space"
+    },
+    "Desktop settings › Menu bar icon, network, keep awake": {
+      "todo": "P5"
+    }
+  }
+}

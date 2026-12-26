@@ -95,6 +95,9 @@ type WsHandler = {
   close(): void
 }
 
+/** Routes of the app that the local window or a phone uses. The phone app is rebuilt each time external access opens. */
+export type OnRoutes = (at: 'local' | 'phone', routes: readonly { method: string; path: string }[]) => void
+
 export type ExternalOptions = {
   calendar?: CalendarService
   store: Store
@@ -145,6 +148,7 @@ export type ExternalOptions = {
   /** External local port. Default 47801; 0 for a free port. */
   port: number
   webRoot?: string
+  onRoutes?: OnRoutes
   log(line: string): void
 }
 
@@ -387,6 +391,7 @@ export class ExternalAccess {
       app.use('/*', serveStatic({ root: this.opts.webRoot }))
       app.get('*', serveStatic({ root: this.opts.webRoot, path: 'index.html' }))
     }
+    this.opts.onRoutes?.('phone', app.routes)
     const ws = this.opts.createWs(
       (req) => {
         const d = this.opts.remote.verify(deviceToken(req.headers.authorization, req.headers.cookie))

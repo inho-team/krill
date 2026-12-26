@@ -424,6 +424,7 @@ export function TabRow(props: Props) {
       {overflow && arrow(false)}
       <div ref={add} className="tab-add" onMouseDown={(e) => e.stopPropagation()}>
         <button
+          data-new-tab
           className="tab-action"
           aria-label={t('tabs.newLabel')}
           title={t('tabs.new')}

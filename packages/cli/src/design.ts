@@ -8,14 +8,15 @@ import {
   DESIGN_SIZES_MAX,
   DesignReport,
   DesignRule,
-  DesignSize,
   type CliDesignCheck,
   type DesignConditions,
   type DesignGroup,
+  type DesignSize,
 } from '@pitter/protocol'
 import { args, filled, flat, json, required, text, UsageError } from './args.js'
 import { call, CliError, isWaiting } from './client.js'
 import type { Io } from './run.js'
+import { sizeOf } from './size.js'
 
 const SIZES = '1440x900,390x844'
 const GROUPS_MAX = 20
@@ -31,13 +32,7 @@ class Differs extends Error {}
 const list = (s: string) => s.split(',').map((v) => v.trim())
 
 function sizesOf(s: string): DesignSize[] {
-  const all = list(s).map((v) => {
-    const m = /^(\d+)x(\d+)$/.exec(v)
-    const size = DesignSize.safeParse({ width: Number(m?.[1]), height: Number(m?.[2]) })
-    if (!size.success)
-      throw new UsageError(`--size는 1440x900처럼 적는다. 폭 280–3840, 높이 400–2400이다: ${v || '(빈 값)'}`)
-    return size.data
-  })
+  const all = list(s).map(sizeOf)
   if (all.length > DESIGN_SIZES_MAX) throw new UsageError(`--size는 ${DESIGN_SIZES_MAX}개까지다.`)
   if (new Set(all.map(sizeName)).size < all.length) throw new UsageError('--size에 같은 크기가 있다.')
   return all

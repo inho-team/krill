@@ -30,7 +30,7 @@ for (const [width, height] of [
     await bar.getByRole('button', { name: '워크트리에서 연 포트 3개' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(1)
     const ports = page.getByRole('dialog', { name: '포트' })
-    await expect(ports).toContainText('krill / docs/release-0.3.1-result')
+    await expect(ports).toContainText('pitter / docs/release-0.3.1-result')
     await fits(page, width, height)
     await ports.getByRole('button', { name: '5173 끝내기' }).click()
     await shot(page, `status-ports-${width}`)

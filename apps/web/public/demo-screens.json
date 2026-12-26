@@ -1,0 +1,231 @@
+[
+  {
+    "id": "home",
+    "name": {
+      "ko": "홈",
+      "en": "Home"
+    },
+    "ready": "loc=css:.rail"
+  },
+  {
+    "id": "chat",
+    "name": {
+      "ko": "채팅",
+      "en": "Chat"
+    },
+    "query": {
+      "chat": "markdown"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=bots]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-member=m1] > button:first-child"
+      }
+    ],
+    "ready": "loc=css:.chat .md strong"
+  },
+  {
+    "id": "bots",
+    "name": {
+      "ko": "Bots",
+      "en": "Bots"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=bots]"
+      }
+    ],
+    "ready": "loc=css:[data-screen=bots][aria-pressed=true]"
+  },
+  {
+    "id": "connections",
+    "name": {
+      "ko": "연결",
+      "en": "Connections"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=connections]"
+      }
+    ],
+    "ready": "loc=css:[data-screen=connections][aria-pressed=true]"
+  },
+  {
+    "id": "board",
+    "name": {
+      "ko": "칸반 보드",
+      "en": "Kanban board"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=board]"
+      }
+    ],
+    "ready": "loc=css:[data-column=todo]"
+  },
+  {
+    "id": "calendar",
+    "name": {
+      "ko": "일정",
+      "en": "Calendar"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=calendar]"
+      }
+    ],
+    "ready": "loc=css:.sc-pane"
+  },
+  {
+    "id": "work",
+    "name": {
+      "ko": "작업 현장",
+      "en": "Work floor"
+    },
+    "query": {
+      "workSample": "1"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=work]"
+      }
+    ],
+    "ready": "loc=css:.work-floor:has(.work-card)"
+  },
+  {
+    "id": "videos",
+    "name": {
+      "ko": "영상",
+      "en": "Videos"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=videos]"
+      }
+    ],
+    "ready": "loc=css:.video-pane"
+  },
+  {
+    "id": "knowledge",
+    "name": {
+      "ko": "지식",
+      "en": "Knowledge"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=knowledge]"
+      }
+    ],
+    "ready": "loc=css:.kn-tab"
+  },
+  {
+    "id": "automations",
+    "name": {
+      "ko": "자동화",
+      "en": "Automations"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=calendar]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=automations]"
+      }
+    ],
+    "ready": "loc=css:[role=dialog]"
+  },
+  {
+    "id": "phone",
+    "name": {
+      "ko": "폰 접속",
+      "en": "Phone access"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=phone]"
+      }
+    ],
+    "ready": "loc=css:[role=dialog]"
+  },
+  {
+    "id": "search",
+    "name": {
+      "ko": "빠른 이동",
+      "en": "Go to"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=search]"
+      }
+    ],
+    "ready": "loc=css:[role=dialog]"
+  },
+  {
+    "id": "settings",
+    "name": {
+      "ko": "설정",
+      "en": "Settings"
+    },
+    "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=settings]"
+      }
+    ],
+    "ready": "loc=css:[role=dialog]"
+  },
+  {
+    "id": "phone-home",
+    "name": {
+      "ko": "폰 홈",
+      "en": "Phone home"
+    },
+    "query": {
+      "device": "1"
+    },
+    "size": {
+      "width": 390,
+      "height": 844
+    },
+    "ready": "loc=css:[data-layout=mobile] [data-bottom-tabs]"
+  }
+]

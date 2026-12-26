@@ -350,7 +350,7 @@ export function Schedule({ store, close, active = true, openTicket, onAutomation
         <strong>{draft ? (draft.id ? t('cal.title') : t('cal.new')) : t('cal.title')}</strong>
         {!draft && google.button}
         {!draft && onAutomations && (
-          <button className="sc-google" onClick={onAutomations}>
+          <button className="sc-google" data-screen="automations" onClick={onAutomations}>
             {t('settings.openAutomations')}
           </button>
         )}

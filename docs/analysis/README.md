@@ -76,6 +76,7 @@ These documents analyze the user's design mockup and the reference repositories,
 | [53-connections-ssh.md](53-connections-ssh.md) | Connections C1: saved servers and SSH terminals. What works on the computer and the phone, simulator and emulator checks, things to know, checks not done |
 | [54-connections-sftp.md](54-connections-sftp.md) | Connections C2: files on saved servers (SFTP). What works on the computer and the phone, simulator and emulator checks, memory, checks not done |
 | [55-design-check.md](55-design-check.md) | UI check U1: `pitter design check` and its skill. Table comparing errors on real screens, what the comparison led us to fix, known limits |
+| [56-cli-parity-capture.md](56-cli-parity-capture.md) | CLI parity table (P0) and screen capture (P1): how many features have a command, the screens and menus that `pitter capture` reads, what the manual can use, and the limits |
 
 ## Pinned commits
 
