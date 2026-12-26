@@ -135,3 +135,15 @@ test('휴대폰에서 공유 설정과 알림을 바꾸고 그룹을 복원하�
     await panel.locator(':scope > summary').click()
   }
 })
+
+test('팀에 넣은 기본 비서는 맨 위에 한 번만 보이고 팀 인원에 포함된다', async ({ page }) => {
+  await page.goto('/?mock=1&device=1&lang=ko')
+  await page.getByRole('button', { name: '+ 새 팀', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: '새 팀' })
+  await sheet.getByLabel('팀 이름').fill('콘텐츠팀')
+  await sheet.getByRole('button', { name: 'Pitter', exact: true }).click()
+  await sheet.getByRole('button', { name: '팀 만들기' }).click()
+  const group = page.getByRole('group', { name: '콘텐츠팀' })
+  await expect(group.getByText('1', { exact: true })).toBeVisible()
+  await expect(group.locator('[data-member="assistant"]')).toHaveCount(0)
+})

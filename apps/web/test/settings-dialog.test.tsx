@@ -254,3 +254,16 @@ test('검색은 두 언어를 지원하고 Esc로 먼저 검색을 지운다', a
   fireEvent.keyDown(search, { key: 'Escape' })
   expect(calls.close).toBe(1)
 })
+
+test('the footer reports the daemon independently of the Orca connection', async () => {
+  const { ui } = rig({ section: 'daemons' })
+  await flush()
+  expect(screen.getByText(/no daemon connected/)).toBeTruthy()
+  ui.unmount()
+  rig({
+    section: 'daemons',
+    hosts: [connectedHost({ state: 'disconnected', daemon: { state: 'connected', terminals: false } })],
+  })
+  await flush()
+  expect(screen.getByText(/Pitter v0\.1\.0\s+daemon connected/)).toBeTruthy()
+})

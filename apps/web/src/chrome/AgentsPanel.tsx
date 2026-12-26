@@ -144,7 +144,7 @@ export function AgentsPanel({
                 folded={isFolded}
                 onClick={() => fold(team.id, isFolded)}
                 label={team.name}
-                count={list.length}
+                count={team.memberIds.length}
               />
               <button
                 disabled={!onTeamWorkflow}

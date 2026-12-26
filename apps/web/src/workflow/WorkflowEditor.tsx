@@ -17,6 +17,8 @@ import {
 } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
 import type { MessageKey } from '../i18n/en.js'
+import { displayWorkflow, originalLabels } from '../workflow/template-labels.js'
+import { branchLabel } from '../workflow/labels.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { Canvas, type Selection } from './Canvas.js'
@@ -59,8 +61,8 @@ function firstRun(runs: WorkflowRun[]): string | undefined {
  * 고치기 전에는 서버 값을 그대로 보이고, 고치면 사본(draft)을 든다. 저장하면 사본을 버린다.
  */
 export function WorkflowEditor(p: Props) {
-  const { t } = useI18n()
-  const wf = p.workflow
+  const { t, lang } = useI18n()
+  const wf = displayWorkflow(lang, p.workflow, p.members)
   const [query, setQuery] = useState(p.request ?? '')
   const [notice, setNotice] = useState('')
   const revision = useRef(0)
@@ -101,6 +103,7 @@ export function WorkflowEditor(p: Props) {
   const addNode = (kind: NodeKind, at?: { x: number; y: number }) => {
     if (!RUNNABLE.has(kind)) return
     const n = newNode(kind, t(`wf.kind.${kind}` as MessageKey), cur.nodes, at)
+    if (kind === 'human.check') n.config = { ...n.config, prompt: t('wf.checkPrompt') }
     edit((d) => ({ ...d, nodes: [...d.nodes, n] }))
     setSelection({ node: n.id })
   }
@@ -122,8 +125,7 @@ export function WorkflowEditor(p: Props) {
   const save = () => {
     setBusy(true)
     p.onSave({
-      name: cur.name.trim() || wf.name,
-      nodes: cur.nodes,
+      ...originalLabels(p.workflow, wf, { name: cur.name.trim() || wf.name, nodes: cur.nodes }),
       edges: cur.edges,
       ...(cur.chatRule === undefined ? {} : { chatRule: cur.chatRule }),
       ...(cur.followUps === undefined ? {} : { followUps: cur.followUps }),
@@ -334,7 +336,7 @@ export function WorkflowEditor(p: Props) {
             {processes.map((w) => (
               <option key={w.id} value={w.id}>
                 {!w.process ? t('wf.defaultProcess') + ' · ' : ''}
-                {w.name}
+                {displayWorkflow(lang, w, p.members).name}
                 {w.on ? ' ●' : ''}
               </option>
             ))}
@@ -552,7 +554,15 @@ export function WorkflowEditor(p: Props) {
                 to: cur.nodes.find((n) => n.id === edge.to)?.title ?? edge.to,
               })}
             </span>
-            {edge.label && <span style={{ color: 'var(--muted)' }}>{edge.label}</span>}
+            {edge.label && (
+              <span style={{ color: 'var(--muted)' }}>
+                {branchLabel(
+                  t,
+                  cur.nodes.find((n) => n.id === edge.from),
+                  edge.label,
+                )}
+              </span>
+            )}
             <button onClick={() => removeEdge(edge.id)} style={{ ...btn, color: 'var(--redtext)' }}>
               {t('wf.removeEdge')}
             </button>
@@ -560,6 +570,7 @@ export function WorkflowEditor(p: Props) {
         )}
       </div>
       <RunsBar
+        nodes={wf.nodes}
         runs={runs}
         {...(shownRun ? { selected: shownRun.id } : {})}
         onSelect={setRunId}

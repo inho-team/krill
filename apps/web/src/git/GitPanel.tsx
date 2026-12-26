@@ -18,6 +18,7 @@ export type GitPanelProps = {
   client: PitterClient
   worktree: WorktreeRef | undefined
   notify(e: unknown): void
+  onCheckout?(worktree: WorktreeRef): void
   /** 변경 파일을 누르면 가운데에 diff 탭을 연다. */
   onOpenDiff(path: string, source: DiffSource): void
   /** App이 배지용으로 이미 읽고 있으면 그것을 쓴다. */
@@ -80,7 +81,17 @@ export function GitPanel(props: GitPanelProps) {
 }
 
 /** 시안 4.4절 ①–⑥. 본문 padding 16, 세로 간격 14. */
-function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conflict, touch }: GitPanelProps) {
+function GitPanelBody({
+  client,
+  worktree,
+  notify,
+  onOpenDiff,
+  onCheckout,
+  view,
+  review,
+  conflict,
+  touch,
+}: GitPanelProps) {
   const { t } = useI18n()
   const own = useGit(client, view ? undefined : worktree, { full: true, onError: notify })
   const git = view ?? own
@@ -100,6 +111,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
   const run = async (action: GitAction) => {
     setBusy(true)
     const r = await git.act(action)
+    if (r && (action.op === 'switch' || action.op === 'checkout')) onCheckout?.(worktree)
     setBusy(false)
     setResult(r ? resultLine(t, action, r) : undefined)
     return r

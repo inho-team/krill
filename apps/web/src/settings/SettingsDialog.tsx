@@ -46,7 +46,7 @@ export function SettingsDialog(props: Props & { store?: PitterStore; pluginRevie
   const [deviceId, selectDevice] = useState(
     () => props.pluginReview?.host ?? hosts.find((h) => h.state === 'connected')?.id,
   )
-  const connected = hosts.some((h) => h.state === 'connected')
+  const connected = hosts.some((h) => h.daemon?.state === 'connected')
   const root = useRef<HTMLDivElement>(null)
   useReturnFocus(root)
   const content = useRef<HTMLDivElement>(null)

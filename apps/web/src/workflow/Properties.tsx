@@ -12,6 +12,7 @@ import {
 } from '@pitter/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { MessageKey } from '../i18n/en.js'
+import { branchLabel } from './labels.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 
@@ -411,7 +412,7 @@ export function Properties(p: Props) {
       {fields()}
       {branches.length > 0 && (
         <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-          {t('wf.branchesHint', { names: branches.join(' · ') })}
+          {t('wf.branchesHint', { names: branches.map((b) => branchLabel(t, n, b)).join(' · ') })}
         </span>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -431,7 +432,7 @@ export function Properties(p: Props) {
                 <option value="" />
                 {branches.map((b) => (
                   <option key={b} value={b}>
-                    {b}
+                    {branchLabel(t, n, b)}
                   </option>
                 ))}
               </select>

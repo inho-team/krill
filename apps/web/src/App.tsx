@@ -1407,6 +1407,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 ) : rightTab === 'git' ? (
                   <GitPanel
                     client={store.client}
+                    onCheckout={store.refreshCheckedOutFiles}
                     worktree={selected}
                     view={git}
                     review={
