@@ -24,6 +24,7 @@ import {
 } from './in-page.js'
 import { parseKeys } from './keys.js'
 import { measurePage, type Probe } from './measure.js'
+import { pickAt, stepAt, type PickedAt } from './pick-at.js'
 import { markElements, pickElement, stepElement, type Mouse, type Picked } from './pick.js'
 import {
   parsePick,
@@ -52,8 +53,11 @@ export type AttachOptions = {
   onPick?: (p: BrowserPick) => Promise<string | number[] | undefined>
   /** 에이전트가 곧 조작할 자리. 보는 화면의 커서가 닿을 때까지 기다린 뒤에 조작한다. */
   onAim?: (p: { x: number; y: number; press: boolean }) => Promise<void> | undefined
-  /** 원격 화면이 조작하는 동안 페이지가 파일을 달라고 했다. */
-  onFile?: () => void
+  /**
+   * 원격 화면이 조작하는 동안 페이지가 파일을 달라고 했다. 넣을 파일의 경로를 준다. 취소하면 undefined.
+   * 파일 칸이 아닌 것(파일 시스템 API)에는 넣을 수 없어 multiple이 없다.
+   */
+  onFile?: (p: { multiple?: boolean }) => Promise<string[] | undefined>
 }
 type Problem = { error?: string; by?: string; use?: string; options?: string[] }
 
@@ -211,6 +215,17 @@ export class PageDriver {
     return stepElement(this.cdp, this.frames, step)
   }
 
+  /** 원격 화면에서 누른 자리(0..1)의 요소. */
+  async pickAt(at: { x: number; y: number }): Promise<PickedAt | undefined> {
+    await this.begin()
+    return pickAt(this.cdp, this.frames, at)
+  }
+
+  async stepAt(step: BrowserPickStep): Promise<PickedAt | undefined> {
+    await this.begin()
+    return stepAt(this.cdp, this.frames, step)
+  }
+
   async mark(marks: BrowserMark[]): Promise<void> {
     await this.begin()
     await markElements(this.cdp, this.frames, marks)
@@ -291,6 +306,16 @@ export class PageDriver {
       .catch(() => {})
   }
 
+  /** 원격 화면에서 고른 파일을 누른 파일 칸에 넣는다. */
+  private give(node: number | undefined, multiple: boolean, sessionId: string | undefined): void {
+    void (this.opts.onFile?.(node === undefined ? {} : { multiple }) ?? Promise.resolve(undefined))
+      .then(async (files) => {
+        if (!files?.length || node === undefined || this.who !== 'remote') return
+        await this.cdp.send('DOM.setFileInputFiles', { files, backendNodeId: node }, sessionId)
+      })
+      .catch(() => {})
+  }
+
   // oxlint-disable-next-line typescript/no-explicit-any
   private onEvent(method: string, p: any, sessionId: string | undefined): void {
     const top = sessionId === undefined
@@ -304,7 +329,7 @@ export class PageDriver {
         return
       case 'Page.fileChooserOpened':
         this.chooser = true
-        if (this.who === 'remote') this.opts.onFile?.()
+        if (this.who === 'remote') this.give(p.backendNodeId, p.mode === 'selectMultiple', sessionId)
         return
       case 'Runtime.bindingCalled':
         if (this.who === 'remote' && p.name === PICK_CALL) this.pick(String(p.payload), p.executionContextId, sessionId)

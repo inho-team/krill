@@ -29,6 +29,8 @@ async function rig() {
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},
+    pickAt: async () => undefined,
+    stepAt: async () => undefined,
     dispose: () => {},
   }
   fake.host.cdp = async () => cdp

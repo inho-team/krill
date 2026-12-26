@@ -47,6 +47,8 @@ function rig() {
     control: async () => {},
     pickOne: async () => undefined,
     stepOne: async () => undefined,
+    pickAt: async () => undefined,
+    stepAt: async () => undefined,
     mark: async () => {},
     input: () => {},
     dispose: () => {},

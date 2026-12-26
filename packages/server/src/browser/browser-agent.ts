@@ -9,6 +9,7 @@ import {
   type PageInput,
   type Mouse,
   type Picked,
+  type PickedAt,
 } from '@pitter/browser'
 import {
   parseTicketKey,
@@ -17,9 +18,11 @@ import {
   type BrowserMark,
   type BrowserPage,
   type BrowserPageAction,
+  type BrowserPickAt,
   type BrowserPickStep,
   type BrowserPrompt,
   type BrowserReceipt,
+  type BrowserScreenInput,
   type BrowserSpaceView,
   type CliBrowserAct,
   type CliBrowserCreate,
@@ -45,6 +48,9 @@ export type Driver = {
   pickOne(signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined>
   stepOne(step: BrowserPickStep): Promise<Picked | undefined>
   mark(marks: BrowserMark[]): Promise<void>
+  /** 원격 화면에서 누른 자리의 요소와, 그 바깥이나 안의 요소. */
+  pickAt(at: BrowserPickAt): Promise<PickedAt | undefined>
+  stepAt(step: BrowserPickStep): Promise<PickedAt | undefined>
   dispose(): void
   /** 답을 기다리는 경고 창. */
   readonly waitingDialog?: { type: string; message: string } | undefined
@@ -83,6 +89,14 @@ type Space = Meta & {
 type Ask = BrowserAsk & { answer?: (allow: boolean | undefined) => void }
 type Request<T = BrowserAsk> = T extends BrowserAsk ? Omit<T, 'id'> : never
 
+/** 원격 화면에 파일을 묻고, 고른 파일을 이 컴퓨터에 둔 경로를 준다. */
+export type AskFile = (pageId: string, f: { multiple?: boolean }) => Promise<string[] | undefined>
+export type Answer = Extract<BrowserScreenInput, { type: 'answer' }>['value']
+/** 드롭다운과 날짜에 온 답만 고른다. */
+export const pickedOf = (v: Answer | undefined) =>
+  typeof v === 'boolean' || (Array.isArray(v) && typeof v[0] === 'string')
+    ? undefined
+    : (v as string | number[] | undefined)
 export type Prompt<T = BrowserPrompt> = T extends BrowserPrompt ? Omit<T, 'id'> : never
 
 const SPACES_KEY = 'browser.spaces'
@@ -109,9 +123,9 @@ export class BrowserAgents {
   private readonly attach: (cdp: Cdp, opts: AttachOptions) => Promise<Driver>
   private readonly now: () => number
   /** 원격 화면에 묻는다. 답 없이 끝나면 undefined. BrowserScreens가 넣는다. */
-  prompt: (pageId: string, p: Prompt) => Promise<boolean | string | number[] | undefined> = async () => undefined
+  prompt: (pageId: string, p: Prompt) => Promise<Answer | undefined> = async () => undefined
   /** 원격 화면에 잠깐 알린다. */
-  notice: (pageId: string, code: 'file') => void = () => {}
+  file: AskFile = async () => undefined
   /** 곧 조작할 자리를 보는 화면에 알린다. 보는 화면이 없으면 undefined. BrowserScreens가 넣는다. */
   aim: (pageId: string, p: { x: number; y: number; press: boolean }) => Promise<void> | undefined = () => undefined
 
@@ -375,7 +389,10 @@ export class BrowserAgents {
 
   /** 맥의 Pitter 창에서 요소를 고를 수 있는 페이지: 내 탭과, 맥에서 조작하려고 가져온 공간의 페이지. */
   pickable(pageId: string): BrowserPage | undefined {
-    if (this.opts.browser.isMine(pageId)) return this.opts.browser.myPage(pageId)
+    if (this.opts.browser.isMine(pageId)) {
+      const page = this.opts.browser.myPage(pageId)
+      return page?.remote ? undefined : page
+    }
     const s = this.spaceOf(pageId)
     return s?.state === 'user' && s.operator === 'user' ? this.find(s, pageId) : undefined
   }
@@ -393,6 +410,18 @@ export class BrowserAgents {
   async mark(pageId: string, marks: BrowserMark[]): Promise<void> {
     const d = await this.driver(pageId)
     if (this.pickable(pageId)) await d.mark(marks)
+  }
+
+  remotePage(pageId: string): BrowserPage | undefined {
+    const s = this.spaceOf(pageId)
+    return s && this.remote(s.id) ? this.find(s, pageId) : undefined
+  }
+
+  /** 원격으로 조작하는 공간의 페이지를 다루는 손. */
+  async remoteHand(pageId: string): Promise<Pick<Driver, 'pickAt' | 'stepAt'>> {
+    const s = this.spaceOf(pageId)
+    if (!s || !this.remote(s.id)) throw new BrowserError('page_closed', `조작 중인 페이지가 아니다: ${pageId}`)
+    return this.driver(pageId)
   }
 
   /** 페이지를 원격 화면의 크기로 바꾼다. */
@@ -657,9 +686,9 @@ export class BrowserAgents {
           },
           onPick: async (pick) => {
             const v = await this.prompt(pageId, pick)
-            return typeof v === 'boolean' ? undefined : v
+            return pickedOf(v)
           },
-          onFile: () => this.notice(pageId, 'file'),
+          onFile: (f) => this.file(pageId, f),
           onAim: (p) => this.aim(pageId, p),
         }),
       )

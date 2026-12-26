@@ -27,7 +27,7 @@ import type { DocRead } from './browser-docs.js'
 import type { SiteDisplay, ImportedCookie, BrowserHost } from './browser-host.js'
 import { siteOf } from './browser-page.js'
 import type { BrowserRoutes } from './browser-route.js'
-import { BrowserError, isAllowedRequest, parseAddress } from './browser-url.js'
+import { BrowserError, isAllowedRequest, parseAddress, parseTyped } from './browser-url.js'
 
 const SEARCH_KEY = 'browser.search'
 const ZOOM_KEY = 'browser.zoom'
@@ -117,7 +117,8 @@ export abstract class BrowserSettings extends EventEmitter {
 
   createProfile(name: string, owner?: string): BrowserProfile {
     const all = this.profiles
-    if (all.length >= MAX_PROFILES)
+    // 자리마다 저절로 생기는 것은 세지 않는다. 막으면 새 자리에서 탭을 열 수 없다.
+    if (!owner && all.filter((p) => !p.owner).length >= MAX_PROFILES)
       throw new BrowserError('limit_reached', `프로필은 ${MAX_PROFILES}개까지 만들 수 있다.`)
     const made = { id: randomBytes(6).toString('hex'), name, ...(owner ? { owner } : {}) }
     this.profiles = [...all, made]
@@ -272,8 +273,13 @@ export abstract class BrowserSettings extends EventEmitter {
     return { ...page, ...look, ...(zoom === 100 ? {} : { zoom }) }
   }
 
-  resize(spaceId: string, size: { width: number; height: number } | null): void {
-    this.host().resize(spaceId, size)
+  /** 주소 줄에 적은 글이면 주소가 아닌 것은 검색한다. */
+  typed(text: string, typed = true): string {
+    return typed ? parseTyped(text, this.search) : text
+  }
+
+  resize(id: string, size: { width: number; height: number } | null): void {
+    this.host().resize(id, size)
   }
 
   copyLogin(from: string, to: string, site: string): Promise<number> {

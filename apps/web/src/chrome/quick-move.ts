@@ -1,4 +1,4 @@
-export type MoveGroup = 'chats' | 'tabs' | 'spaces' | 'tickets' | 'actions'
+export type MoveGroup = 'chats' | 'tabs' | 'spaces' | 'servers' | 'tickets' | 'actions'
 export type MoveItem = {
   id: string
   group: MoveGroup

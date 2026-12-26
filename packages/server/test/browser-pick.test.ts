@@ -35,6 +35,8 @@ async function rig() {
       }),
     stepOne: async () => PICKED,
     mark: async (m) => void marks.push(m.map((x) => x.label)),
+    pickAt: async () => undefined,
+    stepAt: async () => undefined,
     dispose: () => {},
   }
   const browser = new BrowserService({ store, host: fake.host, pitterPorts: () => [] })

@@ -3,7 +3,7 @@ import type { ApiError } from '@pitter/protocol'
 import type { Context } from 'hono'
 import type * as z from 'zod'
 import { ko } from 'zod/locales'
-import { BROWSER_STATUS } from './browser-routes.js'
+import { BROWSER_STATUS } from './browser-status.js'
 import { BrowserError } from './browser-url.js'
 import { toApiError } from '../shared/http.js'
 

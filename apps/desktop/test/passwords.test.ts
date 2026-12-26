@@ -6,7 +6,7 @@ import { parseCsv } from '../src/passwords/csv.js'
 import { parseForm, type Field } from '../src/passwords/fields.js'
 import { readSays, type Typed } from '../src/passwords/messages.js'
 import { LoginTracker, type Worked } from '../src/passwords/tracker.js'
-import { decideSave, Vault } from '../src/passwords/vault.js'
+import { decideSave, isElsewhere, Vault } from '../src/passwords/vault.js'
 
 let dir: string
 beforeEach(() => void (dir = mkdtempSync(join(tmpdir(), 'pitter-passwords-'))))
@@ -303,4 +303,12 @@ test('보냈다고 알리지 못해도 페이지가 옮기면 보고, 주소 줄
   t.ready()
   vi.advanceTimersByTime(5000)
   expect(got).toMatchObject([{ username: 'first' }])
+})
+
+test('다른 기기의 localhost에는 이 컴퓨터의 localhost 비밀번호를 쓰지 않는다', () => {
+  expect(isElsewhere(true, 'http://localhost:3000')).toBe(true)
+  expect(isElsewhere(true, 'http://127.0.0.1:3000')).toBe(true)
+  expect(isElsewhere(false, 'http://localhost:3000')).toBe(false)
+  // 로그인하러 옮겨 간 바깥 사이트는 같은 사이트다.
+  expect(isElsewhere(true, 'https://accounts.example.com')).toBe(false)
 })

@@ -198,6 +198,7 @@ import type {
   WriteFileResult,
 } from '@pitter/protocol'
 import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
+import { createConnectionsClient, type ConnectionsClient } from './connections.js'
 import { createKnowledgeClient, type KnowledgeClient } from './knowledge.js'
 
 /** 기기 WS가 화면에 주는 것: 상태(JSON), 프레임(바이너리, ArrayBuffer), 닫힘(닫기 코드). */
@@ -512,6 +513,8 @@ export interface PitterClient {
     /** 새로고침. 잠든 탭이면 연다. */
     reload(id: string): Promise<void>
     close(id: string): Promise<void>
+    /** 폰에 빌려준 탭을 이 컴퓨터의 창으로 돌려받는다. */
+    reclaim(id: string): Promise<void>
     /** 에이전트 공간을 끝낸다. 페이지와 쿠키가 사라진다. */
     finishSpace(id: string): Promise<void>
     /** 에이전트 공간을 가져와 직접 조작한다. remote면 화면 전송으로 조작한다. */
@@ -606,6 +609,7 @@ export interface PitterClient {
     link(id: string, name: string): Promise<VideoLink>
   }
   knowledge: KnowledgeClient
+  connections: ConnectionsClient
 }
 
 export class ApiFailure extends Error {
@@ -1226,6 +1230,7 @@ export function createHttpClient(
       back: (id) => call(page(id, '/back'), { method: 'POST' }),
       reload: (id) => call(page(id, '/reload'), { method: 'POST' }),
       close: (id) => call(page(id), { method: 'DELETE' }),
+      reclaim: (id) => call(page(id, '/reclaim'), { method: 'POST' }),
       finishSpace: (id) => call(space(id), { method: 'DELETE' }),
       takeSpace: (id, remote) =>
         call(space(id, '/take'), { method: 'POST', body: JSON.stringify(remote ? { remote: true } : {}) }),
@@ -1384,6 +1389,7 @@ export function createHttpClient(
       },
     },
     knowledge: createKnowledgeClient(call, admin, base),
+    connections: createConnectionsClient(admin),
   }
 }
 

@@ -46,7 +46,8 @@ import { appHeight, useKeyboardInset } from './theme/keyboard-inset.js'
 import { PersonPlusIcon, PlusIcon, SearchIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
-import { AppRail } from './chrome/AppRail.js'
+import { AppRail, type LeftPanel } from './chrome/AppRail.js'
+import { ConnectionsPanel } from './connections/ConnectionsPanel.js'
 import { BrandRow, PanelButton } from './chrome/Header.js'
 import { Notices } from './chrome/Notices.js'
 import './chrome/panels.css'
@@ -123,7 +124,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const agents = usePitter(store, (s) => s.agents)
   const agentsAvailable = usePitter(store, (s) => s.agentsAvailable)
   const [treeMemory] = useState(() => new TreeMemory())
-  const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
+  const servers = usePitter(store, (s) => s.ssh.connections)
+  const [leftTab, setLeftTab] = useState<LeftPanel>('spaces')
   const {
     rightTab: requested,
     pick: setRightTab,
@@ -863,107 +865,120 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     label={t('panel.closeLeft')}
                     onClose={() => hidePanel('left')}
                   />
-                  <div className="workspace-heading">
-                    <h2>
-                      {leftTab === 'agents' ? t('left.agents') : t('left.spaces')}{' '}
-                      <span>{leftTab === 'agents' ? bots.length + 1 : hosts.length}</span>
-                    </h2>
-                    {leftTab === 'agents' ? (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                        <button
-                          aria-label={t('left.newTeam')}
-                          title={t('left.newTeam')}
-                          onClick={() => setTeamAt('new')}
-                          style={{
-                            width: 24,
-                            height: 24,
-                            borderRadius: 6,
-                            color: 'var(--muted)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <PersonPlusIcon size={15} />
-                        </button>
-                        <button
-                          aria-label={t('left.addMember')}
-                          title={t('left.addMember')}
-                          onClick={() => setEditing('new')}
-                          style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
-                        >
-                          +
-                        </button>
-                      </span>
-                    ) : leftTab === 'spaces' ? (
-                      <span style={{ display: 'flex', alignItems: 'center' }}>
-                        <button
-                          aria-label={t('left.addSpace')}
-                          title={t('left.addSpace')}
-                          onClick={() => setAdding(true)}
-                          style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
-                        >
-                          +
-                        </button>
-                      </span>
-                    ) : null}
-                  </div>
-                  {leftTab === 'agents' ? (
-                    <AgentsPanel
-                      defaultBot={<DefaultBotRow store={store} onEdit={() => setEditing(ASSISTANT_ID)} />}
-                      agents={workAgents}
-                      teams={teams}
-                      members={bots}
-                      spaces={browserSpaces}
-                      onSpace={opening(store.openSpace)}
-                      onMember={opening(openMember)}
-                      onEditMember={setEditing}
-                      onEditTeam={setTeamAt}
-                      onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
-                      onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
-                      onNewTeam={() => setTeamAt('new')}
-                      onNewMember={() => setEditing('new')}
+                  {leftTab === 'connections' ? (
+                    <ConnectionsPanel
+                      store={store}
+                      onOpened={opening(() => setOverview(false))}
+                      onMenu={(items, x, y, keyboard) => setCtx({ items, x, y, keyboard })}
                     />
                   ) : (
-                    <SpacesTree
-                      memory={treeMemory}
-                      empty={<NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />}
-                      hosts={hosts}
-                      trees={trees}
-                      agents={workAgents}
-                      spaces={browserSpaces}
-                      onSpace={opening(store.openSpace)}
-                      onOpenAgent={opening((host: string, id: string) => {
-                        const a = agents[host]?.find((a) => a.sessionId === id)
-                        if (a) selectTarget({ hostId: host, worktreeId: a.worktreeId })
-                        store.attachAgent(host, id)
-                      })}
-                      selected={selected}
-                      onSelectWorktree={store.selectWorktree}
-                      onNewWorktree={setNewIn}
-                      onWorktreeMenu={(at, x, y, keyboard) => {
-                        const wt = trees[at.hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === at.worktreeId)
-                        if (!wt) return
-                        const items: MenuItem[] = [
-                          {
-                            label: t(wt.pinned ? 'settings.unpinWorkspace' : 'settings.pinWorkspace'),
-                            run: () => {
-                              void store.client.worktrees.pin(at.hostId, at.worktreeId, !wt.pinned).catch(store.notify)
-                            },
-                          },
-                        ]
-                        if (!wt.isMain) items.push({ label: t('wt.remove'), danger: true, run: () => setRemoving(at) })
-                        setCtx({ items, x, y, keyboard: !!keyboard })
-                      }}
-                      onOpenTerminal={opening((hostId: string, terminalId: string, title: string) => {
-                        selectTarget(worktreeOf(store.get(), hostId, terminalId))
-                        store.attachTerminal(hostId, terminalId, title)
-                      })}
-                      onNewTerminal={opening((ref: WorktreeRef) => {
-                        store.selectWorktree(ref)
-                        void store.openTerminal(ref, worktreeTitle(store, ref))
-                      })}
-                    />
+                    <>
+                      <div className="workspace-heading">
+                        <h2>
+                          {leftTab === 'agents' ? t('left.agents') : t('left.spaces')}{' '}
+                          <span>{leftTab === 'agents' ? bots.length + 1 : hosts.length}</span>
+                        </h2>
+                        {leftTab === 'agents' ? (
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                            <button
+                              aria-label={t('left.newTeam')}
+                              title={t('left.newTeam')}
+                              onClick={() => setTeamAt('new')}
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: 6,
+                                color: 'var(--muted)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <PersonPlusIcon size={15} />
+                            </button>
+                            <button
+                              aria-label={t('left.addMember')}
+                              title={t('left.addMember')}
+                              onClick={() => setEditing('new')}
+                              style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
+                            >
+                              +
+                            </button>
+                          </span>
+                        ) : leftTab === 'spaces' ? (
+                          <span style={{ display: 'flex', alignItems: 'center' }}>
+                            <button
+                              aria-label={t('left.addSpace')}
+                              title={t('left.addSpace')}
+                              onClick={() => setAdding(true)}
+                              style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
+                            >
+                              +
+                            </button>
+                          </span>
+                        ) : null}
+                      </div>
+                      {leftTab === 'agents' ? (
+                        <AgentsPanel
+                          defaultBot={<DefaultBotRow store={store} onEdit={() => setEditing(ASSISTANT_ID)} />}
+                          agents={workAgents}
+                          teams={teams}
+                          members={bots}
+                          spaces={browserSpaces}
+                          onSpace={opening(store.openSpace)}
+                          onMember={opening(openMember)}
+                          onEditMember={setEditing}
+                          onEditTeam={setTeamAt}
+                          onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
+                          onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
+                          onNewTeam={() => setTeamAt('new')}
+                          onNewMember={() => setEditing('new')}
+                        />
+                      ) : (
+                        <SpacesTree
+                          memory={treeMemory}
+                          empty={<NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />}
+                          hosts={hosts}
+                          trees={trees}
+                          agents={workAgents}
+                          spaces={browserSpaces}
+                          onSpace={opening(store.openSpace)}
+                          onOpenAgent={opening((host: string, id: string) => {
+                            const a = agents[host]?.find((a) => a.sessionId === id)
+                            if (a) selectTarget({ hostId: host, worktreeId: a.worktreeId })
+                            store.attachAgent(host, id)
+                          })}
+                          selected={selected}
+                          onSelectWorktree={store.selectWorktree}
+                          onNewWorktree={setNewIn}
+                          onWorktreeMenu={(at, x, y, keyboard) => {
+                            const wt = trees[at.hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === at.worktreeId)
+                            if (!wt) return
+                            const items: MenuItem[] = [
+                              {
+                                label: t(wt.pinned ? 'settings.unpinWorkspace' : 'settings.pinWorkspace'),
+                                run: () => {
+                                  void store.client.worktrees
+                                    .pin(at.hostId, at.worktreeId, !wt.pinned)
+                                    .catch(store.notify)
+                                },
+                              },
+                            ]
+                            if (!wt.isMain)
+                              items.push({ label: t('wt.remove'), danger: true, run: () => setRemoving(at) })
+                            setCtx({ items, x, y, keyboard: !!keyboard })
+                          }}
+                          onOpenTerminal={opening((hostId: string, terminalId: string, title: string) => {
+                            selectTarget(worktreeOf(store.get(), hostId, terminalId))
+                            store.attachTerminal(hostId, terminalId, title)
+                          })}
+                          onNewTerminal={opening((ref: WorktreeRef) => {
+                            store.selectWorktree(ref)
+                            void store.openTerminal(ref, worktreeTitle(store, ref))
+                          })}
+                        />
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -1076,6 +1091,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                           onClose={store.requestClose}
                           onNewTab={() => setMenuOpen((o) => !o)}
                           hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
+                          servers={servers}
                           agentStatus={agentStatus}
                           unsaved={unsavedTabs}
                           site={{ api: store.client.browser, pages: browserPages }}
@@ -1693,6 +1709,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               title: k.title,
               detail: `${ticketKey(k)} · ${t(`ticket.status.${k.status}`)}`,
               run: () => setTicketAt({ id: k.id }),
+            })),
+            ...servers.map((c): MoveItem => ({
+              id: `server:${c.id}`,
+              group: 'servers',
+              title: c.name,
+              detail: `${c.user}@${c.host}`,
+              run: opening(() => {
+                setOverview(false)
+                void store.openConnection(c.id)
+              }),
             })),
             ...(
               [

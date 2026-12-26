@@ -9,6 +9,9 @@ type Deps = {
   newId(): string
 }
 
+/** 다시 켜도 저장해 둔 그룹과 겹치지 않는 이름. */
+export const newGroupId = () => `group-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+
 /** 가운데 화면을 나누고 탭을 그룹 사이로 옮긴다. */
 export function createGroups(d: Deps) {
   const ids = () => d.get().tabs.map((t) => t.id)

@@ -82,8 +82,10 @@ export interface BrowserHost {
   shot(pageId: string, rect: Rect): Promise<string>
   /** 공간을 조작하는 쪽을 바꾼다. 사용자면 Pitter 창에 놓을 수 있고, 에이전트나 원격이면 바로 창에서 뗀다. */
   control(spaceId: string, who: Operator): void
-  /** 원격 화면이나 UI 검사에 맞춘 페이지 크기. null이거나 조작하는 쪽이 바뀌면 원래대로 돌아간다. */
-  resize(spaceId: string, size: { width: number; height: number } | null): void
+  /** 내 페이지를 폰에 빌려준다. Pitter 창에서 떼어 보이지 않는 곳에 그리고, 돌려받으면 다시 창에 놓을 수 있다. */
+  lend(pageId: string, on: boolean): void
+  /** 원격 화면이나 UI 검사에 맞춘 페이지 크기. 공간이나, 빌려준 내 페이지의 id를 받는다. null이거나 조작하는 쪽이 바뀌면 원래대로 돌아간다. */
+  resize(id: string, size: { width: number; height: number } | null): void
   /** 사용자가 조작하는 페이지의 경고 창을 사용자에게 묻는다. */
   message(pageId: string, d: { type: string; message: string }): Promise<boolean>
   /** 한 사이트의 쿠키와 localStorage만 다른 공간으로 복사하고 옮긴 수를 준다. */
@@ -136,7 +138,7 @@ export interface BrowserHostEvents {
   readDoc(req: { url: string; range?: string | undefined; signal: AbortSignal }): Promise<Response>
   /** 미리보기 탭이 문서를 새로 읽기 시작했다. 앞서 읽지 못한 것은 지운다. */
   docStarted(pageId: string): void
-  /** 새 창의 페이지가 만들어져 CDP로 붙을 수 있다. */
+  /** 새 창의 페이지가 만들어져 CDP로 붙을 수 있다. 내 페이지와 에이전트 페이지 모두 알린다. */
   opened(pageId: string): void
   /** 오래 보지 않은 내 페이지를 메모리에서 내렸다. 다시 볼 때 open을 받으면 앞뒤 기록까지 되살린다. */
   napped(pageId: string): void

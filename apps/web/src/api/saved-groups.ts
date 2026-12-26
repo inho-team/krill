@@ -1,4 +1,4 @@
-import { groupIds, type SavedGroups, type TabGroups } from '../chrome/tab-groups.js'
+import { groupIds, layoutIds, type SavedGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { restoreLayout, type Layout } from '../terminal/pane-layout.js'
 import type { PitterState } from './store.js'
 import { keysOf } from './tab-marks.js'
@@ -26,6 +26,24 @@ function read(storage: Storage | undefined): Stored | undefined {
   }
 }
 
+/** 꺼져 있는 기기의 탭인지. 켜지면 돌아오므로 자리를 남긴다. 기기 목록을 받기 전에는 모두 남긴다. */
+function isAway({ hosts }: PitterState, key: string): boolean {
+  const [kind, id] = key.split('|')
+  if (kind === 'b') return false
+  if (!hosts.length) return true
+  const host = hosts.find((h) => h.id === id)
+  return !!host && host.state !== 'connected' && host.daemon?.state !== 'connected'
+}
+
+/** 돌아오지 않은 그룹까지 자리가 있는 배치. 지난 배치에 모두 있으면 그것을, 아니면 오른쪽에 더한 것을 쓴다. */
+function withGroups(now: Layout, old: Layout | undefined, groups: string[]): Layout {
+  const missing = groups.filter((id) => !layoutIds(now).includes(id))
+  if (!missing.length) return now
+  const all = [...layoutIds(now), ...missing]
+  if (old && all.every((id) => layoutIds(old).includes(id))) return restoreLayout(old, all) ?? old
+  return missing.reduce<Layout>((first, second) => ({ direction: 'right', ratio: 0.5, first, second }), now)
+}
+
 /** 나눈 그룹을 저장하고, 다시 켰을 때 돌아온 탭을 있던 그룹에 넣는다. */
 export function savedGroups(storage: Storage | undefined) {
   const stored = read(storage)
@@ -50,13 +68,19 @@ export function savedGroups(storage: Storage | undefined) {
     },
     save(state: PitterState) {
       const g: TabGroups = state.groups
-      const of = state.tabs.flatMap((t) => keysOf(t, state.browserPages).map((k) => [k, g.of[t.id]!]))
+      const mine = state.tabs.flatMap((t) => keysOf(t, state.browserPages).map((k) => [k, g.of[t.id]!]))
+      const away = Object.entries(stored?.of ?? {}).filter(([k]) => isAway(state, k))
+      const of: Stored['of'] = { ...Object.fromEntries(away), ...Object.fromEntries(mine) }
+      const layout = withGroups(g.layout, stored?.layout, [...new Set(Object.values(of))])
       const next =
-        groupIds(g).length > 1
+        groupIds(g).length > 1 || away.some(([, group]) => !groupIds(g).includes(group))
           ? {
-              layout: g.layout,
-              of: Object.fromEntries(of),
-              shown: Object.values(g.shown).flatMap((id) => keys(state, id)),
+              layout,
+              of,
+              shown: [
+                ...Object.values(g.shown).flatMap((id) => keys(state, id)),
+                ...(stored?.shown ?? []).filter((k) => away.some(([a]) => a === k)),
+              ],
             }
           : undefined
       // 아직 탭이 돌아오는 중이면 지난 배치를 지우지 않는다.

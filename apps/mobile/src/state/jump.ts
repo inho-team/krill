@@ -2,13 +2,14 @@ import { exceptAssistant } from '@pitter/protocol'
 import type { Lists } from './lists'
 import { spacesView, ticketsView, whoIs } from './views'
 
-export type JumpGroup = 'chats' | 'bots' | 'spaces' | 'terminals' | 'tickets' | 'actions'
+export type JumpGroup = 'chats' | 'bots' | 'spaces' | 'terminals' | 'servers' | 'tickets' | 'actions'
 /** 골랐을 때 열 곳. 화면을 여는 일은 화면 쪽이 한다. */
 export type JumpTo =
   | { kind: 'session'; hostId: string; sessionId: string }
   | { kind: 'bot'; memberId: string }
   | { kind: 'worktree'; hostId: string; worktreeId: string }
   | { kind: 'terminal'; hostId: string; terminalId: string }
+  | { kind: 'server'; id: string }
   | { kind: 'ticket'; id: string }
   | { kind: 'action'; id: string }
 export type JumpItem = {

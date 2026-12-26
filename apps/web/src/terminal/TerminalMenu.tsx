@@ -1,3 +1,4 @@
+import { isOrcaTerminal } from '../api/terminal-id.js'
 import {
   buildAgentSessionForkPrompt,
   buildBoundedSessionTranscript,
@@ -254,7 +255,7 @@ export function TerminalMenu({
         aria-haspopup="menu"
         aria-expanded={quick}
         tabIndex={-1}
-        disabled={chat.offline || pane.terminalId.startsWith('krill:')}
+        disabled={chat.offline || !isOrcaTerminal(pane.terminalId)}
         onPointerMove={(e) => {
           keepOpen()
           e.currentTarget.focus({ preventScroll: true })
