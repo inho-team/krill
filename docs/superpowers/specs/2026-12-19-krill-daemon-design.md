@@ -1,169 +1,169 @@
-# krill Windows 터미널 데몬 설계
+# krill Windows terminal daemon design
 
-- 날짜: 2026-12-19
-- 상태: 사용자 승인(2026-12-19)
-- 근거: orca `2bff2a6317e7cfbd7edc011fe96d4649975b696e`, herdr-core `8789776`, t3code `c567c1a`, wmux(openwong2kim) `29dd0de`, swe-mux `d6747b7` 소스 분석. Windows 실행 결과는 [D0 시험 결과](../../analysis/24-d0-windows-daemon.md)에 있다
+- Date: 2026-12-19
+- Status: approved by the user (2026-12-19)
+- Sources: source analysis of orca `2bff2a6317e7cfbd7edc011fe96d4649975b696e`, herdr-core `8789776`, t3code `c567c1a`, wmux(openwong2kim) `29dd0de`, swe-mux `d6747b7`. Results of running on Windows are in the [D0 test results](../../analysis/24-d0-windows-daemon.md)
 
-## 1. 의도
+## 1. Intent
 
-Windows 기기의 터미널을 orca 앱이 아니라 krill 데몬이 맡는다. krill을 끄거나 데몬을 업데이트해도 그 안의 프로그램이 계속 돌고, 데스크톱과 폰에서 같은 터미널을 함께 본다.
+Terminals on Windows devices are handled by the krill daemon instead of the orca app. Programs inside keep running even when krill quits or the daemon is updated, and the desktop and phone view the same terminal together.
 
-이 설계는 [krill 설계](2026-12-18-krill-design.md)의 두 결정을 바꾼다.
+This design changes two decisions in the [krill design](2026-12-18-krill-design.md).
 
-- 2절 비목표 "터미널·PTY 엔진을 직접 만드는 것": Windows 터미널에 한해 krill이 맡는다. 에이전트 채팅, 워크트리, Git, 파일은 계속 orca가 맡는다.
-- "Rust를 쓰지 않는다": orca의 Rust 호스트를 실행 파일로 쓴다. krill 코드는 계속 TypeScript다.
+- Section 2 non-goal "building our own terminal and PTY engine": krill handles this for Windows terminals only. Agent chats, worktrees, Git and files stay with orca.
+- "Do not use Rust": orca's Rust host is used as an executable. krill code stays TypeScript.
 
-"krill 전용 `orca serve`를 띄우지 않는다"는 그대로다. 호스트는 `orca serve`가 아니라 터미널만 쥐는 별도 실행 파일이다.
+"Do not run an `orca serve` just for krill" still holds. The host is not `orca serve` but a separate executable that only holds terminals.
 
-## 2. 목표, 비목표, 반목표
+## 2. Goals, non-goals, anti-goals
 
-**목표**
-- Windows에서 krill이 만든 터미널은 krill 앱 종료, 데몬 비정상 종료, 데몬 업데이트 뒤에도 살아 있다.
-- 다시 붙으면 화면과 스크롤백이 이어진다. 놓친 출력이 한도를 넘었으면 빠진 구간이 있다고 알린다.
-- 화면 여럿(데스크톱, 폰)이 터미널 하나를 동시에 본다.
-- 재부팅 뒤에는 마지막 화면 기록을 보여 준다.
+**Goals**
+- On Windows, terminals created by krill survive quitting the krill app, a daemon crash and a daemon update.
+- On reattaching, the screen and scrollback continue. If missed output went over the limit, krill says that a part is missing.
+- Several screens (desktop, phone) view one terminal at the same time.
+- After a reboot, the last screen record is shown.
 
-**비목표**
-- orca 대체, 기존 orca 터미널을 데몬으로 옮기기
-- Linux용 데몬 배포, macOS에서 터미널 맡기(macOS 데몬은 화면 모듈만 맡는다. 사용자 승인 2026-12-19, [화면 모듈 설계](2026-12-19-krill-screen-design.md))
-- 재부팅·로그아웃 뒤 프로세스 유지, 명령 자동 재실행
-- 첫 버전의 WSL, Git Bash, ARM64(에이전트 상태는 [상태 표시 설계](2026-12-20-krill-agent-status-design.md)에서 더한다)
-- 호스트 자체를 세션을 유지한 채 교체하기
+**Non-goals**
+- Replacing orca, moving existing orca terminals into the daemon
+- Shipping a daemon for Linux, handling terminals on macOS (the macOS daemon handles only the screen module. User approval 2026-12-19, [screen module design](2026-12-19-krill-screen-design.md))
+- Keeping processes after a reboot or sign-out, rerunning commands automatically
+- WSL, Git Bash and ARM64 in the first version (agent status is added in the [status display design](2026-12-20-krill-agent-status-design.md))
+- Replacing the host itself while keeping sessions
 
-**반목표**
-- 인증 없이, 또는 같은 PC의 다른 Windows 사용자가 터미널에 들어갈 수 있다.
-- 출력이 말없이 사라진다.
-- 정리 과정에서 krill이 띄우지 않은 프로세스를 끈다.
+**Anti-goals**
+- Someone without authentication, or another Windows user on the same PC, can get into a terminal.
+- Output disappears silently.
+- Cleanup kills a process krill did not start.
 
-## 3. 검토한 방식
+## 3. Options considered
 
-| 안 | 장점 | 단점 |
+| Option | Pros | Cons |
 | --- | --- | --- |
-| **A. TypeScript 데몬 + orca Rust 호스트(선택)** | 데몬을 바꿔도 터미널이 살 수 있다. ConPTY 예외 처리가 많이 들어 있다. MIT | Rust 빌드가 필요하고, 다시 붙는 부분은 krill이 만든다 |
-| B. `herdr-core` 실행 | 세션 유지가 구현돼 있다 | 0.x preview, x64만 배포, Apache-2.0 고지, 상태 감지가 OSC 7501뿐 |
-| C. TypeScript + node-pty | 가장 단순하다 | 데몬이 죽으면 터미널도 끝난다. 셸 종료 누수(node-pty #965)가 미해결 |
+| **A. TypeScript daemon + orca Rust host (chosen)** | Terminals can survive replacing the daemon. Handles many ConPTY special cases. MIT | Needs a Rust build, and krill builds the reattach part |
+| B. Run `herdr-core` | Session persistence is implemented | 0.x preview, ships x64 only, Apache-2.0 notice, detects status only through OSC 7501 |
+| C. TypeScript + node-pty | The simplest | Terminals end when the daemon dies. The shell exit leak (node-pty #965) is unresolved |
 
-사용자가 A를 골랐고, D0 관문을 모두 통과해 A로 확정했다.
+The user chose A, and A was confirmed after all D0 gates passed.
 
-## 4. 구성
+## 4. Structure
 
 ```
-맥북 krill 서버 ── WebSocket(테일넷) ──► krill 데몬(Windows, TypeScript)
-   │                                        │ named pipe + 토큰
-   └── orca 앱(그대로)                       ▼
+local Mac krill server ── WebSocket(tailnet) ──► krill daemon (Windows, TypeScript)
+   │                                        │ named pipe + token
+   └── orca app (unchanged)                 ▼
                                    orca-terminal-host.exe(Rust)
                                             └ ConPTY ► PowerShell …
 ```
 
-**호스트**: 셸 프로세스와 입출력만 쥔다. 거의 바꾸지 않는다. 연결할 수 있는 상대는 한 번에 하나(데몬)다.
+**Host**: holds only the shell process and its input and output. It rarely changes. Only one peer (the daemon) can connect at a time.
 
-**데몬**: 세션 목록, 화면 상태, 기록, 여러 화면으로 나눠 보내기, 인증을 맡는다. 자주 바뀌어도 된다.
+**Daemon**: handles the session list, screen state, records, sending to several screens, and authentication. It may change often.
 
-**krill 서버**: 데몬을 또 하나의 터미널 공급원으로 다룬다. 웹 UI는 orca 터미널과 krill 터미널의 형식 차이를 모른다.
+**krill server**: treats the daemon as one more source of terminals. The web UI does not know the format differences between orca and krill terminals.
 
-### 호스트에서 확인한 사실
+### Facts confirmed in the host
 
-- 연결이 갑자기 끊겨도 셸을 유지하고 출력을 터미널당 최신 4 MiB까지 모은다. 별도로 최근 512 KiB를 재생용으로 갖는다(`native/orca-terminal-host/src/server.rs:11-12`).
-- 다음 연결의 `hello` 응답에 살아 있는 터미널, 연결이 없을 때 끝난 터미널, 터미널마다 저장한 `meta`(최대 16 KiB)가 온다. 끝난 기록은 5분 뒤 지워진다(`server.rs:13`).
-- orca의 앱 쪽 코드는 이 목록을 업데이트 인계에만 쓴다. 데몬이 죽은 뒤 다시 붙는 흐름은 찾지 못했다.
-- 끊긴 뒤 재접속을 확인하는 호스트 시험은 Unix 전용이다(`tests/pty_bridge_integration.rs:864`). Windows에서는 D0에서 직접 확인했고 통과했다.
-- 파이프는 현재 사용자 SID만 허용하고 원격 접속을 거부한다.
-- `getReplayBuffer`를 부르면 쌓아 둔 출력이 최근 512 KiB로 줄고, 버린 바이트 수도 함께 줄어든다(`server.rs:735-752`). 호스트가 알려 주는 유실 값만 믿으면 안 된다.
-- 옛 호스트에는 `meta`, `getReplayBuffer`, Ctrl+C 수정이 없는데도 버전은 같은 0.2.0이다. krill은 확인한 호스트를 파일 해시로 고정한다. 확인한 것은 orca 1.4.314에 든 호스트이며 해시는 D0 시험 결과에 있다.
+- It keeps the shell when the connection drops suddenly and collects up to the latest 4 MiB of output per terminal. Separately, it holds the latest 512 KiB for replay (`native/orca-terminal-host/src/server.rs:11-12`).
+- The `hello` response to the next connection has the live terminals, the terminals that ended while there was no connection, and the `meta` stored for each terminal (up to 16 KiB). Ended records are deleted after 5 minutes (`server.rs:13`).
+- orca's app code uses this list only for handover during updates. No flow was found that reattaches after the daemon dies.
+- The host test that checks reconnecting after a drop is Unix only (`tests/pty_bridge_integration.rs:864`). On Windows it was checked directly in D0 and passed.
+- The pipe allows only the current user's SID and refuses remote connections.
+- Calling `getReplayBuffer` cuts the collected output to the latest 512 KiB and also reduces the count of dropped bytes (`server.rs:735-752`). The loss value reported by the host cannot be trusted alone.
+- Older hosts lack `meta`, `getReplayBuffer` and the Ctrl+C fix, yet have the same version, 0.2.0. krill pins the verified host by file hash. The verified one is the host in orca 1.4.314, and its hash is in the D0 test results.
 
-## 5. 동작 규칙
+## 5. Behavior rules
 
-### 다시 붙기
-1. 데몬이 시작하면 호스트에 `hello {startBuffered: true}`로 붙는다. 호스트가 없으면 띄운다.
-2. 데몬이 디스크에 저장한 세션 정보(세션 id, orca 워크트리 id, 시작 폴더, 셸, 만든 시각)가 원본이다. 호스트 PID, 터미널 id, 셸 PID가 모두 맞는 터미널에만 붙인다. `meta`는 있을 때 추가로 대조한다.
-3. 터미널마다 디스크 기록을 읽고 `resumeStream`으로 쌓인 출력을 받은 뒤 `getReplayBuffer`로 대조한다. 반대 순서로 부르면 쌓인 출력이 최근 512 KiB만 남는다. 끊긴 동안 끝난 셸은 예외로, 재개하면 재생 버퍼가 지워지므로 `getReplayBuffer`를 먼저 부른다.
-4. 디스크 기록과 재생 버퍼를 맞춰 이어 붙인다. 겹친 부분 전체가 같고 자리가 하나뿐일 때만 이어졌다고 본다. 이어지지 않거나, 기록을 쓰거나 읽지 못했거나, 출력이 많아 대조할 수 없거나, 호스트에 그 터미널의 기록이 없으면 빠진 구간이 있다고 본다. 빠진 구간이 있으면 화면에 "일부 출력이 빠졌을 수 있습니다"를 보인다. 이 표시는 저장하며 데몬이 다시 시작해도 지우지 않는다.
-5. 호스트에는 살아 있는데 저장 정보가 없는 터미널도 목록에 보이고 쓸 수 있게 한다.
+### Reattaching
+1. When the daemon starts, it connects to the host with `hello {startBuffered: true}`. If there is no host, it starts one.
+2. The session information the daemon saved on disk (session id, orca worktree id, start folder, shell, creation time) is the original. It attaches only to terminals whose host PID, terminal id and shell PID all match. `meta` is compared as an extra check when present.
+3. For each terminal, it reads the disk record, receives the collected output with `resumeStream`, then compares with `getReplayBuffer`. In the opposite order, only the latest 512 KiB of collected output remains. Shells that ended while disconnected are an exception: resuming clears the replay buffer, so `getReplayBuffer` is called first.
+4. The disk record and replay buffer are lined up and joined. They count as continuous only when the whole overlap matches and there is exactly one possible position. If they do not join, or the record could not be written or read, or there is too much output to compare, or the host has no record of that terminal, a part is treated as missing. If a part is missing, the screen shows "Some output may be missing". This mark is saved and is not cleared when the daemon restarts.
+5. Terminals that are alive in the host but have no saved information also appear in the list and can be used.
 
-### 화면과 기록
-- 데몬이 `@xterm/headless`로 화면을 유지하고, 새로 붙는 화면에 직렬화한 스냅샷을 보낸다. krill 화면이 이미 쓰는 형식이다.
-- 스크롤백은 터미널당 5,000줄이다(빌더 판단).
-- 기록은 데몬이 직접 쓴다. 체크포인트와 그 뒤 출력 로그로 나누고, 꼬리가 잘린 로그는 온전한 부분까지만 읽는다(빌더 판단).
+### Screen and records
+- The daemon keeps the screen with `@xterm/headless` and sends a serialized snapshot to newly attached screens. This is the format krill screens already use.
+- Scrollback is 5,000 lines per terminal (builder's call).
+- The daemon writes the records itself. They are split into a checkpoint and a log of the output after it, and a log with a cut-off tail is read only up to the intact part (builder's call).
 
-### 크기와 여러 화면
-- 마지막으로 조작한 화면이 크기를 정한다. 폰 크기와 복원은 지금의 krill 규칙(krill 설계 6.4절)을 따른다.
-- 느린 화면 하나가 다른 화면이나 셸을 막지 않는다. 데몬은 2 MiB 넘게 밀린 연결에서 그 터미널의 출력을 건너뛰고, 512 KiB 아래로 내려오면 새 스냅샷을 보낸다. 연결은 끊지 않는다. krill 서버와 화면 사이는 지금처럼 밀린 화면만 끊고 다시 붙게 한다.
-- 크기가 바뀌면 함께 보던 화면은 새 스냅샷을 받고 실제 크기로 그린다. 폰이 폰 크기로 쓰는 동안 데스크톱도 그 크기로 보인다.
+### Size and several screens
+- The screen that acted last decides the size. Phone size and restoring follow the current krill rules (krill design, section 6.4).
+- One slow screen does not block other screens or the shell. For a connection more than 2 MiB behind, the daemon skips that terminal's output and sends a new snapshot when it drops below 512 KiB. The connection is not closed. Between the krill server and the screens, only the lagging screen is cut off and reattached, as now.
+- When the size changes, the other screens watching get a new snapshot and draw at the real size. While a phone uses phone size, the desktop also shows that size.
 
-### 화면에 보이는 곳
-- 데몬이 연결된 Windows 기기에서 새 터미널을 열면 krill 데몬이 만든다. 이미 열린 orca 터미널은 그대로 보이고 쓸 수 있다(빌더 판단).
-- 터미널은 orca가 알려 준 워크트리 폴더에서 시작하고 그 워크트리 아래에 보인다. orca 앱이 꺼져 있거나 그 워크트리가 목록에 없으면 같은 기기 아래 "krill 터미널"로 모아 보여 준다(빌더 판단). 워크트리 폴더는 orca가 알려 주므로 orca 앱이 꺼져 있으면 새 터미널은 열 수 없다.
-- 데몬이 꺼져 있을 때 새 터미널을 열면 이유를 알리고, orca 터미널로 바꿔 열지 않는다. WSL 안의 워크트리는 orca가 연다.
+### Where they appear
+- Opening a new terminal on a Windows device with a connected daemon creates it in the krill daemon. orca terminals already open still show and can be used (builder's call).
+- A terminal starts in the worktree folder reported by orca and appears under that worktree. If the orca app is off or the worktree is not in the list, they are grouped as "krill terminals" under the same device (builder's call). Since orca reports the worktree folder, a new terminal cannot be opened while the orca app is off.
+- Opening a new terminal while the daemon is off shows the reason and does not fall back to an orca terminal. Worktrees inside WSL are opened by orca.
 
-### 셸
-- `pwsh` → Windows PowerShell 5.1 → `cmd` 순으로 실제로 실행되는 것을 고른다. 입출력은 UTF-8이며, 사용자 프로필을 읽은 뒤 시작 명령으로 설정한다.
-- `conpty.dll`과 `OpenConsole.exe`를 한 쌍으로 함께 배포하고, 안 되면 Windows 내장 ConPTY를 쓴다.
-- PATH 끝에 `%USERPROFILE%\.local\bin` 같은 도구 폴더를 있을 때만 더한다. 설치 프로그램이 사용자 PATH에 등록하지 않아 `claude`를 찾지 못하는 일을 막는다. orca도 터미널에 더해 준다.
-- 새 ConPTY가 시작할 때 묻는 DA1 질의에는 데몬이 바로 답한다. 질의가 첫 출력 조각에 오지 않을 수 있으므로 조각을 이어서 찾는다. 놓치면 첫 프롬프트가 5초를 넘는다.
-- 커서 위치 같은 단말 질의에는 늘 데몬의 화면이 답한다. 보는 화면이 없어도 답해야 하고, 화면이 여럿이어도 한 번만 답해야 하기 때문이다. krill 화면은 krill 터미널에서 자기 응답을 보내지 않는다. 되살린 옛 출력의 질의에는 답하지 않는다.
+### Shell
+- Picks the first one that actually runs, in the order `pwsh` → Windows PowerShell 5.1 → `cmd`. Input and output are UTF-8, set with a startup command after the user profile is loaded.
+- `conpty.dll` and `OpenConsole.exe` ship together as a pair. If they do not work, the ConPTY built into Windows is used.
+- Tool folders such as `%USERPROFILE%\.local\bin` are appended to PATH only when they exist. This prevents `claude` from not being found when its installer does not register it in the user PATH. orca also adds it for its terminals.
+- The daemon answers right away to the DA1 query a new ConPTY sends at startup. The query may not come in the first output chunk, so chunks are joined when looking for it. If it is missed, the first prompt takes more than 5 seconds.
+- The daemon's screen always answers terminal queries such as cursor position. They must be answered even with no screen watching, and only once even with several. krill screens do not send their own responses in krill terminals. Queries in restored old output are not answered.
 
-### 종료
-- 사용자가 터미널을 닫으면 그 터미널의 프로세스 트리를 끝낸다.
-- 터미널이 하나도 없고 데몬도 붙어 있지 않으면 호스트는 스스로 끝난다.
-- PID만 보고 프로세스를 끄지 않는다. 실행 파일 경로와 시작 시각을 함께 확인한다.
+### Ending
+- When the user closes a terminal, its process tree is ended.
+- When there are no terminals and no daemon attached, the host ends by itself.
+- Processes are never killed by PID alone. The executable path and start time are checked together.
 
-## 6. 설치와 업데이트
+## 6. Install and update
 
-- 설치 위치는 `%LOCALAPPDATA%\krill\daemon\`이고 둘로 나눈다(D3에서 정함). Electron은 넣지 않는다(빌더 판단).
-  - `runtime\<id>\`: `node.exe`, `launcher.mjs`, 호스트, ConPTY 한 쌍, 고지 파일. 설치 명령을 다시 실행할 때만 바뀐다.
-  - `app\<id>\daemon.mjs`: 데몬 파일 하나(약 0.7MB). 연결한 krill이 새 버전을 보낸다.
-  - `current.json`: 지금 쓰는 runtime과 app, 되돌릴 앞 버전.
-- launcher가 데몬을 자식으로 띄운다. 데몬이 죽으면 다시 켜고, `current.json`이 바뀌면 새 버전으로 바꾸고, 새 버전이 켜지지 않으면 앞 버전으로 되돌린다.
-- 새 서명은 받지 않는다(D3에서 정함). `node.exe`는 OpenJS, ConPTY는 Microsoft, 호스트는 orca의 SignPath 서명이 있고, 스마트 앱 컨트롤이 켜진 PC에서 모두 실행된다. krill이 만드는 것은 서명이 필요 없는 `.mjs`뿐이다. 호스트를 직접 빌드해 배포하게 되면 다시 정한다.
-- 한글 경로에서 프로세스가 죽는 문제 때문에 Node의 `rmSync`와 `cpSync`를 쓰지 않는다.
-- 새 버전은 새 폴더에 풀고 해시를 확인한 뒤 전환한다. 실행 중인 파일은 덮어쓰지 않는다.
-- 데몬은 언제든 교체할 수 있다. 호스트는 터미널이 하나도 없을 때만 교체한다.
-- 로그인할 때 작업 스케줄러가 launcher를 시작한다. 1분마다 다시 확인해 launcher가 죽었으면 되살리고, 켜져 있으면 아무것도 하지 않는다. 관리자 권한은 쓰지 않는다. 데몬을 orca 터미널 안에서 시작하면 터미널을 닫을 때 데몬과 셸이 함께 끝나므로, 설치 직후의 첫 시작도 터미널 밖에서 한다.
-- 로그아웃하거나 재부팅하면 프로그램은 끝나고, 다음 로그인 뒤 기록만 보인다.
+- It installs in `%LOCALAPPDATA%\krill\daemon\`, split in two (decided in D3). Electron is not included (builder's call).
+  - `runtime\<id>\`: `node.exe`, `launcher.mjs`, the host, the ConPTY pair, notice files. Changes only when the install command is run again.
+  - `app\<id>\daemon.mjs`: a single daemon file (about 0.7MB). The connected krill sends new versions.
+  - `current.json`: the runtime and app in use, and the previous version to go back to.
+- The launcher starts the daemon as a child. If the daemon dies it is started again, if `current.json` changes it switches to the new version, and if the new version does not start it goes back to the previous one.
+- No new signature is obtained (decided in D3). `node.exe` is signed by OpenJS, ConPTY by Microsoft and the host by orca's SignPath, and all of them run on a PC with Smart App Control on. krill produces only `.mjs` files, which need no signature. If we ever build and ship the host ourselves, decide again.
+- Node's `rmSync` and `cpSync` are not used, because the process dies on paths with Korean characters.
+- A new version is unpacked into a new folder and switched to after its hash is checked. Running files are not overwritten.
+- The daemon can be replaced at any time. The host is replaced only when there are no terminals.
+- Task Scheduler starts the launcher at sign-in. It checks again every 1 minute, revives the launcher if it died, and does nothing if it is running. Administrator rights are not used. If the daemon were started inside an orca terminal, closing that terminal would end the daemon and shells with it, so the first start right after installing also happens outside a terminal.
+- Signing out or rebooting ends the programs, and after the next sign-in only the records are shown.
 
-### 안정화(D4에서 정함)
+### Hardening (decided in D4)
 
-- **버전의 앞뒤:** 데몬 파일에 번호를 넣는다. 번호는 그 파일에 묶인 krill 소스를 마지막으로 바꾼 커밋의 시각(초)이다. 데몬은 자기보다 번호가 작거나 번호가 없는 파일을 원격으로 받지 않는다. krill 앱은 자기 파일이 더 오래됐으면 업데이트 단추 대신 앱을 업데이트하라고 알린다. 번호가 없는 데몬에는 지금처럼 보낸다. 일부러 낮추려면 그 PC에서 설치 명령을 쓴다.
-- **다시 설치:** runtime이 바뀌면 launcher도 새것으로 바꾼다. 켜진 launcher를 `stopped`로 끝내고 작업을 다시 등록해 바로 켠다. 셸은 호스트가 쥐고 있어 이어진다. 실패하면 앞 버전을 다시 켠다.
-- **`current.json`:** 읽고 고쳐 쓰는 동안 잠금 파일을 쥔다. 파일이 깨졌어도 켜진 launcher가 알려 준 값으로 멈추고 제거할 수 있다.
-- **launcher 파이프 이름:** 설치 폴더의 난수 파일(`launcher.id`)을 섞어 같은 PC의 다른 사용자가 폴더 경로만으로 이름을 짐작해 먼저 차지하지 못하게 한다. 난수 파일이 없으면 옛 이름으로 묻는다.
-- **기록:** `daemon.log`에 사용자 폴더 경로를 `~`로 바꿔 적는다.
+- **Which version is newer:** the daemon file contains a number. It is the time (in seconds) of the last commit that changed the krill source bundled in that file. The daemon does not accept a remote file with a smaller number than its own or without a number. If the krill app's own file is older, it asks you to update the app instead of showing the update button. Daemons without a number are sent files as now. To downgrade on purpose, use the install command on that PC.
+- **Reinstalling:** when the runtime changes, the launcher is replaced too. The running launcher is ended with `stopped`, the task is registered again and started right away. The host holds the shells, so they continue. On failure, the previous version is started again.
+- **`current.json`:** a lock file is held while it is read, changed and written. Even if the file is corrupted, stopping and removing work with the values reported by the running launcher.
+- **Launcher pipe name:** a random file in the install folder (`launcher.id`) is mixed in, so that another user on the same PC cannot guess the name from the folder path alone and take it first. If there is no random file, the old name is used.
+- **Records:** `daemon.log` writes the user folder path as `~`.
 
-## 7. 보안
+## 7. Security
 
-- 데몬은 `127.0.0.1:47810`에만 열고 `tailscale serve --tcp`로 테일넷에만 내보낸다. `0.0.0.0`에는 열지 않고 Funnel도 쓰지 않는다. 전송 암호화는 Tailscale이 맡는다. 테일넷 주소에 직접 열면 Windows 방화벽이 막고, 허용하려면 관리자 권한이 필요하다. serve는 관리자 권한 없이 되는 것을 파일서버에서 확인했다(사용자 승인 2026-12-19).
-- 맥북의 krill을 일회용 코드로 한 번 등록하고 기기별 토큰을 발급한다. 데몬에는 토큰의 해시만 저장한다. 기기는 해제할 수 있다.
-- 호스트 토큰은 32바이트 난수이며 현재 사용자만 읽을 수 있는 폴더에 둔다.
-- 토큰, 등록 코드, 기기 이름, 터미널 내용을 데몬 로그에 남기지 않는다.
+- The daemon listens only on `127.0.0.1:47810` and is exposed only to the tailnet with `tailscale serve --tcp`. It does not listen on `0.0.0.0`, and Funnel is not used. Tailscale encrypts the transport. Listening directly on the tailnet address is blocked by Windows Firewall, and allowing it needs administrator rights. It was confirmed on the Windows host that serve works without administrator rights (user approval 2026-12-19).
+- krill on the local Mac registers once with a one-time code and gets a token per device. The daemon stores only token hashes. Devices can be removed.
+- The host token is a 32-byte random value kept in a folder only the current user can read.
+- Tokens, registration codes, device names and terminal content are not left in the daemon log.
 
-## 8. 묶음
+## 8. Bundles
 
-| 묶음 | 내용 | 끝나는 조건 |
+| Bundle | Content | Done when |
 | --- | --- | --- |
-| **D0** | 버리는 시험. 호스트를 Windows용으로 빌드해 파일서버에서 생존·한글·누수를 확인 | 아래 관문을 모두 통과(2026-12-19 통과) |
-| D1 | `packages/daemon`: 세션, 다시 붙기, 화면 상태, 기록 | 데몬을 강제 종료한 뒤 화면과 입력이 이어진다. 한도를 넘긴 출력의 표시와 끝난 셸의 종료 코드도 Windows에서 확인한다([결과](../../analysis/25-d1-daemon.md)) |
-| D2 | 원격 연결, 기기 등록, krill 서버 연결 | 맥북과 폰에서 같은 Windows 터미널을 함께 쓴다([결과](../../analysis/30-d2-daemon-link.md)) |
-| D3 | 설치, 자동 시작, 업데이트 | 터미널을 켠 채 데몬을 올려도 프로그램이 계속 돈다([결과](../../analysis/34-d3-daemon-install.md)) |
-| D4 | 설치와 업데이트 안정화 | 오래된 앱이 데몬을 낮추지 못하고, 터미널을 켠 채 다시 설치하면 launcher까지 새것으로 바뀐다 |
+| **D0** | Throwaway test. Build the host for Windows and check survival, Korean text and leaks on the Windows host | All gates below pass (passed 2026-12-19) |
+| D1 | `packages/daemon`: sessions, reattaching, screen state, records | After force-killing the daemon, the screen and input continue. The mark for output over the limit and the exit code of ended shells are also checked on Windows ([results](../../analysis/25-d1-daemon.md)) |
+| D2 | Remote connection, device registration, krill server connection | The local Mac and the phone use the same Windows terminal together ([results](../../analysis/30-d2-daemon-link.md)) |
+| D3 | Install, automatic start, update | Programs keep running when the daemon is updated with terminals open ([results](../../analysis/34-d3-daemon-install.md)) |
+| D4 | Hardening install and update | An old app cannot downgrade the daemon, and reinstalling with terminals open replaces everything including the launcher |
 
-D1~D3 계획은 D0 결과를 보고 쓴다. D2 뒤부터 실제로 써 보고 피드백을 받는다.
+The D1–D3 plans are written after seeing the D0 results. From after D2, it is used for real and feedback is collected.
 
-**D0 관문**
-1. 데몬을 강제 종료하고 다시 띄우면 같은 PID의 셸에 붙고, 끊긴 동안의 출력이 온다.
-2. 데몬을 시작한 프로그램이 끝나도 호스트와 셸이 산다.
-3. 실행 파일 폴더를 새 버전으로 바꿔 데몬을 띄워도 기존 셸에 붙는다.
-4. 첫 프롬프트가 2초 안에 나온다.
-5. 한글 입출력이 깨지지 않고 Ctrl+C가 동작한다.
-6. 셸을 200번 여닫은 뒤 `OpenConsole`·`conhost`·셸 프로세스가 남지 않는다.
+**D0 gates**
+1. After force-killing and restarting the daemon, it attaches to the shell with the same PID and receives the output from the disconnected time.
+2. The host and shell survive when the program that started the daemon ends.
+3. Swapping the executable folder for a new version and starting the daemon still attaches to the existing shells.
+4. The first prompt appears within 2 seconds.
+5. Korean input and output are not corrupted, and Ctrl+C works.
+6. After opening and closing a shell 200 times, no `OpenConsole`, `conhost` or shell processes remain.
 
-1~3번 가운데 하나라도 실패하고 작은 수정으로 풀리지 않으면 B안으로 바꿀지 사용자에게 묻는다.
+If any of 1–3 fails and a small fix does not solve it, ask the user whether to switch to option B.
 
-## 9. 라이선스
+## 9. Licenses
 
-orca 호스트 소스의 고정 커밋과 MIT 고지를 `packages/daemon/NOTICE.md`에 둔다. 서명된 호스트를 orca 릴리스에서 가져오면 릴리스 버전과 파일 해시도 적는다. 함께 배포하는 ConPTY와 Node.js의 고지도 넣는다. t3code나 wmux 코드를 가져오면 같은 파일에 출처를 적는다.
+The pinned commit of the orca host source and the MIT notice go in `packages/daemon/NOTICE.md`. If the signed host is taken from an orca release, the release version and file hash are written there too. Notices for the ConPTY and Node.js shipped with it are included. If t3code or wmux code is taken, its source is recorded in the same file.
 
-krill 저장소에는 아직 라이선스가 없다. 공개 소스용 무료 코드 서명을 신청하려면 OSI 라이선스가 필요하므로 D3 전에 사용자가 정한다.
+The krill repository has no license yet. Applying for free code signing for open source needs an OSI license, so the user decides before D3.
 
-## 10. 빌더에게 맡기는 것
+## 10. Left to the builder
 
-데몬과 krill 서버 사이 메시지의 세부 형식, 체크포인트 간격, 로그 크기, 재시도 간격.
+The detailed message format between the daemon and the krill server, the checkpoint interval, log size, retry interval.
