@@ -1,6 +1,6 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
 // 실행: pnpm --filter @pitter/mobile fake-server
-// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow|approve|browse|handoff|login|keep>
+// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow|approve|browse|handoff|login|keep|mytab|mypopup|myblock>
 // 다른 시험용 서버와 함께 띄우려면 FAKE_APP_PORT, FAKE_CONTROL_PORT로 포트를 바꾼다.
 // 채널은 앱 포트 앞에서 대신 답한다. 가짜 orca에는 Bot이 답할 대화가 없어, 진행 상태와 답을 정해 둔 대로 보인다(규칙은 protocol의 것을 쓴다).
 // 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
@@ -866,6 +866,11 @@ const space = () => {
   if (!lastSpace) throw new Error('먼저 browse를 부른다')
   return lastSpace
 }
+const lentTab = () => {
+  const page = server.browser.snapshot().pages.find((p) => p.remote)
+  if (!page) throw new Error('먼저 폰에서 내 탭을 가져온다')
+  return page.id
+}
 const browse = async () => {
   if (!chrome) throw new Error('chrome-headless-shell이 없다. npx playwright install chromium-headless-shell')
   const agents = server.browserAgents
@@ -918,6 +923,11 @@ const actions = new Map<string, () => unknown>(
     login: () => server.browserAgents.login(space(), 'example.com'),
     /** 에이전트가 페이지를 남기고 끝낸다. */
     keep: () => server.browserAgents.keep(space()),
+    /** 컴퓨터의 내 탭을 하나 연다. 폰에서는 관리 잠금(pin)을 풀어야 보인다. */
+    mytab: () => ({ id: server.browser.openMine(site).id }),
+    /** 폰이 쓰는 탭이 새 창을 열거나, 막은 새 창이 생긴다. */
+    mypopup: () => chrome?.popup(lentTab(), `${site}next`),
+    myblock: () => chrome?.block(lentTab(), 'https://ads.example/pop'),
     /** 시험용 SSH 서버가 연결을 끊거나 다른 호스트 키를 내민다. */
     ...ssh,
     /** 앱이 붙는 포트를 닫고 다시 연다. */

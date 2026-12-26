@@ -774,7 +774,7 @@ export const ko: Record<MessageKey, string> = {
   'browser.importSiteFind': '사이트 찾기',
   'browser.importSiteCookies': '쿠키 {n}개',
   'browser.importKeychain':
-    'macOS가 {name}의 암호화 키를 쓸지 물으면 허용해 주세요. 같은 자리에 있던 쿠키는 새 것으로 바뀝니다.',
+    'macOS가 {name}의 암호화 키를 쓸지 물으면 ‘허용’을 눌러 주세요. ‘항상 허용’을 누르면 이 Mac의 다른 프로그램도 묻지 않고 그 키를 읽을 수 있어요. 같은 자리에 있던 쿠키는 새 것으로 바뀌어요.',
   'browser.importDo': '가져오기',
   'browser.importing': '가져오는 중…',
   'browser.importFile': '쿠키 파일(JSON)…',
@@ -959,6 +959,9 @@ export const ko: Record<MessageKey, string> = {
   'browser.passkey.cancel': '패스키 취소',
   'browser.passkey.open': '기본 브라우저에서 열기',
   'browser.popupBlocked': '{host}의 새 창을 막았어요.',
+  'browser.lent': '폰에서 이 탭을 조작하고 있어요',
+  'browser.lentHint': '여기서 보면 폰의 화면은 닫혀요.',
+  'browser.reclaim': '여기서 보기',
   'browser.popupOpen': '열기',
   'browser.popupDismiss': '닫기',
   'browser.retrying': '개발 서버가 켜지면 자동으로 다시 열어요.',

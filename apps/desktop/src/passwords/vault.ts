@@ -1,11 +1,15 @@
 // 저장한 로그인을 프로필마다 암호화한 파일 하나에 둔다. 값은 로그와 오류에 담지 않는다.
 // 판단은 orca의 browser-password-{store,origin,save-decision,import-merge}.ts에서 옮겼다.
 import type { PasswordFail, PasswordMerge, PasswordRow, PasswordState, SavedLogin } from '@pitter/protocol'
+import { isLoopbackHost } from '@pitter/protocol'
 import { siteOf } from '@pitter/server'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type { Cipher } from '../login-store.js'
 import type { FormKind } from './messages.js'
+
+/** 다른 기기의 localhost인지. 주소는 이 컴퓨터의 것과 같아 보이지만 다른 서버다. 저장하지도 채우지도 않는다. */
+export const isElsewhere = (away: boolean, origin: string) => away && isLoopbackHost(URL.parse(origin)?.hostname ?? '')
 
 type Entry = SavedLogin & { password: string; note?: string }
 type Data = { logins: Entry[]; never: string[] }

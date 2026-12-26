@@ -34,6 +34,8 @@ export class AdminLock {
   private readonly unlocked = new Map<string, { deviceId: string; expiresAt: number }>()
   /** 기기마다 마지막으로 낸 패스키 질문값 하나. */
   private readonly asked = new Map<string, Asked>()
+  /** PIN을 바꾸거나 없애 풀린 잠금이 모두 다시 걸렸다. */
+  onReset: () => void = () => {}
 
   constructor(
     private readonly store: Store,
@@ -57,12 +59,14 @@ export class AdminLock {
       for (const d of this.docs()) this.save({ ...d, fails: 0 })
     })
     this.unlocked.clear()
+    this.onReset()
   }
 
   /** PIN을 없앤다. 원격 관리가 꺼진다. */
   clearPin(): void {
     this.store.setSetting(PIN_KEY, null)
     this.unlocked.clear()
+    this.onReset()
   }
 
   /** 맥 창에서 잠긴 PIN을 푼다. */

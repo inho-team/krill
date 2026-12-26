@@ -24,7 +24,7 @@ export function fakeBrowser() {
     identify: () => void calls.push('identify'),
     display: (id, d) => void calls.push(`display ${id} ${JSON.stringify(d)}`),
     icon: async (url, at) => {
-      calls.push(`icon ${url}${at?.via ? ` via ${at.via}` : ''}`)
+      calls.push(`icon ${url}${at?.profile ? ` in ${at.profile}` : ''}${at?.via ? ` via ${at.via}` : ''}`)
       return { type: 'image/png', data: new Uint8Array([1, 2, 3]) }
     },
     clearData: async (profile) => void calls.push(`clear data${profile ? ` ${profile}` : ''}`),
@@ -59,6 +59,7 @@ export function fakeBrowser() {
       return 'aW1n'
     },
     control: (id, who) => void calls.push(`control ${id} ${who}`),
+    lend: (id, on) => void calls.push(`${on ? 'lend' : 'reclaim'} ${id}`),
     resize: (id, { width, height }) => void calls.push(`resize ${id} ${width}x${height}`),
     resetLogin: () => void calls.push('reset login'),
     message: async () => true,

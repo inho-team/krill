@@ -2,7 +2,7 @@
 
 - 날짜: 2026-12-25
 - 상태: 승인(사용자, 2026-12-25). "내 판단"은 써 보며 다시 본다
-- 구현 계획: [C1](../plans/2026-12-25-pitter-connections-c1.md)
+- 구현 계획: [C1](../plans/2026-12-25-pitter-connections-c1.md), [C2 초안](../plans/2026-12-25-pitter-connections-c2.md)
 - 상위 설계: [krill 설계](2026-12-18-krill-design.md), [장기 로드맵](2026-12-23-krill-roadmap.md)
 - 관련: [화면 모듈 설계](2026-12-19-krill-screen-design.md), [원격 동등화 설계](2026-12-20-krill-remote-parity-design.md)
 
@@ -147,8 +147,8 @@ Pitter 코드와 문서에서 읽었다.
 
 | 영역 | 후보 | 확인할 것 |
 | --- | --- | --- |
-| SSH·SFTP | `ssh2`(확정, 4절) | 점프 호스트, SFTP, `~/.ssh/config` 읽기 |
-| FTP·FTPS | `basic-ftp` | 수동 모드, 한글 파일 이름, 이어받기 |
+| SSH·SFTP | `ssh2`(확정, 4절) | `~/.ssh/config` 읽기. SFTP는 됨([C2 초안](../plans/2026-12-25-pitter-connections-c2.md) 1절) |
+| FTP·FTPS | `basic-ftp` | UTF-8이 아닌 서버. 수동 모드, 한글 이름, 이어받기는 됨(C2 초안 1절) |
 | PostgreSQL | `pg` | 취소, 큰 결과 나눠 읽기 |
 | MySQL·MariaDB | `mysql2` | 같은 항목 |
 | SQLite | Node 내장 `node:sqlite` 또는 `pitter.db`가 쓰는 것 | Electron의 Node 버전에서 쓸 수 있는지 |

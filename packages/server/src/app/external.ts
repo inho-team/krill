@@ -16,6 +16,7 @@ import {
   type PairCode,
   type RemoteStatus,
   type WhoAmI,
+  BrowserSend,
 } from '@pitter/protocol'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { createApi } from './http.js'
@@ -27,6 +28,9 @@ import type { TicketsService } from '../teams/tickets.js'
 import type { WorkflowsService } from '../workflows/workflows.js'
 import type { WorkflowRunner } from '../workflows/workflow-routes.js'
 import type { BrowserAgents } from '../browser/browser-agent.js'
+import type { LentTabs } from '../browser/browser-lent.js'
+import { mountMineRoutes } from '../browser/browser-mine-routes.js'
+import type { RemotePicker } from '../browser/browser-pick-at.js'
 import { mountBrowserRoutes } from '../browser/browser-routes.js'
 import type { ComputerControl } from '../computer/computer-control.js'
 import { mountComputerRoutes } from '../computer/computer-routes.js'
@@ -116,7 +120,14 @@ export type ExternalOptions = {
   devices?: DeviceService
   push?: PushService
   /** 에이전트 공간. 폰에서 이어받고 돌려준다. */
-  browser?: { service: BrowserService; agents: BrowserAgents }
+  browser?: {
+    service: BrowserService
+    agents: BrowserAgents
+    lent: LentTabs
+    picker: RemotePicker
+    /** 고른 요소를 채팅에 보낸다. */
+    send(m: BrowserSend): Promise<void>
+  }
   suggestions?: (enabled: boolean) => void
   /** 채팅 메시지에 붙인 그림. */
   chatImage: ReadImage
@@ -340,7 +351,14 @@ export class ExternalAccess {
     if (this.opts.logs) mountLogRoutes(app, this.opts.logs, { phone: true })
     mountMachineRoutes(app, this.opts.hosts, (c) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)))
     const { browser, computer, connections } = this.opts
-    if (browser) mountBrowserRoutes(app, browser.service, browser.agents, { phone: true })
+    if (browser) {
+      const { service, agents, lent, picker, send } = browser
+      mountBrowserRoutes(app, service, agents, { phone: { lent, deviceOf, picker }, send })
+      mountMineRoutes(app, service, lent, {
+        unlocked: (c) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
+        deviceOf,
+      })
+    }
     if (computer) mountComputerRoutes(app, computer)
     if (connections)
       mountConnectionRoutes(app, connections.store, connections.terminals, {

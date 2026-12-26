@@ -81,7 +81,7 @@ import {
 import { assistantLook, syncAssistantTabs } from './assistant-tab.js'
 import { sessionLayout } from './session-layout.js'
 import { savedGroups } from './saved-groups.js'
-import { createGroups } from './group-tools.js'
+import { createGroups, newGroupId } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
@@ -1495,7 +1495,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     },
     ...tabTools,
     ...ssh,
-    ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: () => newId('group') }),
+    ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: newGroupId }),
     keepFile,
     ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. split이면 옆 그룹에 연다. 실패 이유는 화면이 알맞은 언어로 알린다. */

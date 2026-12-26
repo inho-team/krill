@@ -248,7 +248,7 @@ async function innerSize(cdp: Cdp, frames: Frames): Promise<unknown[]> {
   return Array.isArray(result?.value) ? result.value : []
 }
 
-async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {
+export async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {
   const { frame, info } = await collect(cdp, frames, at)
   const rect = await rectOf(cdp, frames, at).catch(() => undefined)
   const view = rect && (await viewSize(cdp, frames))

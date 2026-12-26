@@ -135,7 +135,7 @@ export class BrowserPicker {
   }
 }
 
-function shaped({ rect: _rect, secret, url, ...rest }: Picked, now: BrowserPage, image = ''): PickedElement {
+export function shaped({ rect: _rect, secret, url, ...rest }: Picked, now: BrowserPage, image = ''): PickedElement {
   return {
     ...rest,
     url: addressOf(now),
