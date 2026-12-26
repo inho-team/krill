@@ -10,7 +10,7 @@ import { SIZES } from '../src/ui/tokens'
 import { useNow } from '../src/ui/use-now'
 import { RunCard, runStatus, workflowHref } from '../src/ui/workflow'
 
-/** 팀과 Bot의 워크플로를 모은다. 답을 기다리는 실행이 맨 위다. */
+/** Collects the workflows of teams and Bots. Runs waiting for an answer come first. */
 export default function Workflows() {
   const { lists } = useConnection()
   const now = useNow()

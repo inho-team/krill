@@ -13,7 +13,7 @@ import {
 } from '@pitter/protocol'
 import type { Lists } from './lists'
 
-/** 그 시간대의 날짜(YYYY-MM-DD). */
+/** The date in that time zone (YYYY-MM-DD). */
 export function dayIn(at: number, timeZone?: string): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     year: 'numeric',
@@ -25,32 +25,32 @@ export function dayIn(at: number, timeZone?: string): string {
   return `${of('year').padStart(4, '0')}-${of('month')}-${of('day')}`
 }
 
-/** 그 달을 담은 6주. 일요일부터다. */
+/** The 6 weeks containing that month, starting on Sunday. */
 export function monthDays(day: string): string[] {
   const first = `${day.slice(0, 8)}01`
   const start = shiftDate(first, -new Date(first).getUTCDay())
   return Array.from({ length: 42 }, (_, i) => shiftDate(start, i))
 }
 
-/** 몇 달 뒤의 첫날. */
+/** The first day of the month that many months later. */
 export const jumpMonth = (day: string, n: number): string => {
   const d = new Date(day)
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 10)
 }
 
-/** 목록에 함께 놓는 일정 하나. Google 일정은 여러 날에 걸칠 수 있다. */
+/** One event placed in the list. A Google event can span several days. */
 export type Entry = { from: 'pitter'; item: ScheduleItem } | { from: 'google'; event: CalendarEvent }
 export type Filter = 'all' | 'personal' | 'tickets' | 'agent'
 export const FILTERS: readonly Filter[] = ['all', 'personal', 'tickets', 'agent']
 
-/** 점의 색을 정하는 종류. */
+/** The kind that decides the dot's color. */
 export function entryKind(e: Entry): 'personal' | 'tickets' | 'agent' | 'google' {
   if (e.from === 'google') return 'google'
   if (e.item.workflowId || e.item.memberId) return 'agent'
   return e.item.ticketId ? 'tickets' : 'personal'
 }
 
-/** 목록 이름과 태그. */
+/** The list name and tags. */
 export const groupsOf = (x: ScheduleItem): string[] => [
   ...(x.list ? [x.list] : []),
   ...(x.tags ?? []).map((tag) => `#${tag}`),
@@ -63,7 +63,7 @@ export function filterEntries(all: Entry[], filter: Filter, query: string): Entr
   const term = query.trim().toLocaleLowerCase()
   return all.filter((e) => {
     const kind = entryKind(e)
-    // Google 일정은 개인 일정으로 본다.
+    // Google events are treated as personal events.
     const fits = filter === 'all' || kind === filter || (filter === 'personal' && kind === 'google')
     return fits && entryText(e).toLocaleLowerCase().includes(term)
   })
@@ -72,21 +72,21 @@ export function filterEntries(all: Entry[], filter: Filter, query: string): Entr
 export const onDay = (e: Entry, day: string): boolean =>
   e.from === 'google' ? e.event.date <= day && day <= e.event.lastDate : occurs(e.item, day)
 
-/** 그날의 시작 시각. 여러 날짜 일정의 둘째 날부터는 종일로 본다. */
+/** The start time on that day. From the second day of a multi-day event, it counts as all-day. */
 export const startOn = (e: Entry, day: string): string =>
   e.from === 'pitter' ? e.item.time : day === e.event.date ? e.event.time : ''
 
 export const dayEntries = (all: Entry[], day: string): Entry[] =>
   all.filter((e) => onDay(e, day)).sort((a, b) => startOn(a, day).localeCompare(startOn(b, day)))
 
-/** 한 번뿐인 일정 가운데 날이 지났는데 끝내지 않은 것. */
+/** One-time events whose day has passed without being done. */
 export const overdue = (all: Entry[], today: string): ScheduleItem[] =>
   all
     .flatMap((e) => (e.from === 'pitter' ? [e.item] : []))
     .filter((x) => x.repeat === 'once' && x.date < today && !x.done.includes(x.date))
     .sort((a, b) => a.date.localeCompare(b.date))
 
-/** 찾은 일정과 그 날짜. 되풀이하는 일정은 다음 차례를 잡는다. 다가오는 것부터 놓고 지난 것은 최근 것부터 놓는다. */
+/** Events found and their dates. A repeating event uses its next occurrence. Upcoming ones come first, then past ones from the most recent. */
 export function foundDays(all: Entry[], today: string): { entry: Entry; day: string }[] {
   const next = (e: Entry): string => {
     if (e.from === 'google') return e.event.date < today && today <= e.event.lastDate ? today : e.event.date
@@ -104,7 +104,7 @@ export function foundDays(all: Entry[], today: string): { entry: Entry; day: str
 }
 
 export type DailyJob = { id: string; workflow: Workflow; time: string }
-/** 켜 둔 워크플로가 날마다 스스로 시작하는 시각. */
+/** The times enabled workflows start by themselves each day. */
 export const dailyJobs = (l: Lists): DailyJob[] =>
   (l.workflows?.workflows ?? [])
     .filter((w) => w.on)
@@ -117,15 +117,15 @@ export const dailyJobs = (l: Lists): DailyJob[] =>
     )
     .sort((a, b) => a.time.localeCompare(b.time))
 
-/** 이 일정이 시킨 실행. 최근 것이 앞이다. */
+/** The runs this event started. Most recent first. */
 export const runsFor = (l: Lists, id: string): WorkflowRun[] =>
   (l.workflows?.runs ?? []).filter((r) => r.trigger === `Calendar ${id}`).sort((a, b) => b.startedAt - a.startedAt)
 
-/** 그날 돈 실행. */
+/** The runs on that day. */
 export const ranOn = (runs: WorkflowRun[], day: string, zone: string): WorkflowRun | undefined =>
   runs.find((r) => dayIn(r.startedAt, zone) === day)
 
-/** 숫자만 쳐도 시각으로 읽는다. 930은 09:30, 15는 15:00이다. 읽지 못하면 undefined다. */
+/** Reads bare digits as a time too. 930 is 09:30 and 15 is 15:00. undefined if it cannot be read. */
 export function readTime(text: string): string | undefined {
   const s = text.trim()
   if (!s) return ''
@@ -136,7 +136,7 @@ export function readTime(text: string): string | undefined {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
 }
 
-/** 고치는 화면의 칸. target은 시작 시각에 시킬 일이다(없으면 빈 글, `member:<id>`나 `flow:<id>`). */
+/** The fields of the edit screen. target is the job to start at the start time (empty if none, `member:<id>` or `flow:<id>`). */
 export type EventForm = {
   title: string
   date: string
@@ -197,7 +197,7 @@ export const readTags = (text: string): string[] => [
 
 export type FormProblem = 'title' | 'time' | 'order' | 'noTime' | 'target' | 'tags' | 'googleEnd' | 'long'
 
-/** 저장할 수 없는 까닭. 서버가 거절할 것을 먼저 알린다. */
+/** Why it cannot be saved. Reports in advance what the server would refuse. */
 export function eventProblem(f: EventForm, google: boolean, workflows: Workflow[]): FormProblem | undefined {
   if (!f.title.trim()) return 'title'
   if (f.title.trim().length > 200 || f.note.length > 4000 || f.list.trim().length > 40) return 'long'
@@ -220,10 +220,10 @@ function tagProblem(f: EventForm): FormProblem | undefined {
   return tags.length > 12 || tags.some((x) => x.length > 32) ? 'tags' : undefined
 }
 
-/** 저장할 일정. base는 고치기 전의 것이고, 칸에 없는 값(끝낸 날)을 지킨다. */
+/** The event to save. base is the one before editing, and values without a field (days marked done) are kept. */
 export function itemOf(f: EventForm, base?: ScheduleItem): ScheduleItem {
   const time = readTime(f.time) ?? ''
-  // 한 번뿐인 일정을 끝낸 채로 옮기면 옮긴 날에 끝낸 것으로 본다.
+  // If a one-time event is moved while marked done, it counts as done on the new day.
   const done = base?.done ?? []
   const moved = f.repeat === 'once' && done.length > 0 ? [f.date] : done
   return {
@@ -253,13 +253,13 @@ export const calendarFieldsOf = (f: EventForm): CalendarFields => ({
   repeat: f.repeat,
 })
 
-/** 그날을 끝냈다고 적거나 되돌린다. */
+/** Marks that day done, or undoes it. */
 export const toggled = (x: ScheduleItem, day: string): ScheduleItem => ({
   ...x,
   done: x.done.includes(day) ? x.done.filter((d) => d !== day) : [...x.done, day],
 })
 
-/** 시킬 일의 이름. 지워졌거나 꺼졌으면 없다. */
+/** The name of the job to start. Absent if deleted or turned off. */
 export function targetName(l: Lists, x: Pick<ScheduleItem, 'memberId' | 'workflowId'>): string | undefined {
   if (x.memberId)
     return (
@@ -271,7 +271,7 @@ export function targetName(l: Lists, x: Pick<ScheduleItem, 'memberId' | 'workflo
 
 export type Option = { id: string; label: string; help?: string; disabled?: boolean }
 
-/** 시작 시각에 시킬 수 있는 것: Bot, 팀장이 있는 팀, 켜 둔 워크플로. */
+/** What can be started at the start time: Bots, teams with a lead, and enabled workflows. */
 export function targetOptions(l: Lists): Option[] {
   const members = l.teams?.members ?? []
   return [
@@ -287,7 +287,7 @@ export function targetOptions(l: Lists): Option[] {
 export const ticketOptions = (l: Lists): Option[] =>
   (l.tickets ?? []).map((x) => ({ id: x.id, label: x.title, help: ticketKey(x) }))
 
-/** 일정과 Google 캘린더에 닿는 길. */
+/** The route to the schedule and Google Calendar. */
 export type AgendaIo = {
   list(): Promise<ScheduleSnapshot>
   save(change: ScheduleChange): Promise<ScheduleSnapshot | 'conflict'>
@@ -295,7 +295,7 @@ export type AgendaIo = {
 
 const POLL_MS = 30_000
 
-/** 서버의 일정을 받아 둔다. 바뀜을 알려 주지 않으므로 보는 동안 가끔 다시 묻는다. */
+/** Holds the server's schedule. Changes are not announced, so it asks again now and then while being viewed. */
 export class Agenda {
   state: ScheduleSnapshot | undefined
   private readonly listeners = new Set<() => void>()
@@ -311,7 +311,7 @@ export class Agenda {
 
   get = (): ScheduleSnapshot | undefined => this.state
 
-  /** 화면이 보는 동안 부른다. 첫 읽기의 성패를 돌려준다. */
+  /** Called while a screen is viewing. Returns whether the first read succeeded. */
   watch(failed: (e: unknown) => void, ok: () => void): () => void {
     const read = () => void this.reload().then(ok, failed)
     this.watchers++
@@ -329,8 +329,8 @@ export class Agenda {
   }
 
   /**
-   * 지금 일정에 맞춰 만든 변경을 보낸다. 그사이 다른 기기가 바꿨으면 새로 받아 한 번 더 만든다.
-   * make가 undefined를 주면 그만둔다(고치던 일정이 바뀌었거나 지워졌다).
+   * Sends a change made against the current event. If another device changed it meanwhile, fetches it and makes the change once more.
+   * Stops if make returns undefined (the event being edited was changed or deleted).
    */
   async change(make: (s: ScheduleSnapshot) => ScheduleItem | { remove: string } | undefined) {
     let now = this.state ?? (await this.reload())
@@ -349,7 +349,7 @@ export class Agenda {
   }
 
   private accept(next: ScheduleSnapshot): ScheduleSnapshot {
-    // 늦게 온 옛 답이 새 상태를 덮지 않게 한다.
+    // Keep an old reply that arrives late from overwriting the new state.
     if (this.state && next.revision < this.state.revision) return this.state
     this.state = next
     for (const fn of this.listeners) fn()
@@ -357,6 +357,6 @@ export class Agenda {
   }
 }
 
-/** 고치던 일정이 그대로인가. 다른 기기가 바꿨으면 덮어쓰지 않는다. */
+/** Whether the event being edited is still the same. If another device changed it, it is not overwritten. */
 export const sameItem = (a: ScheduleItem | undefined, b: ScheduleItem): boolean =>
   !!a && JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())

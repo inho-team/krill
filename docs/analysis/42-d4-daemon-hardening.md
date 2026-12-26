@@ -1,58 +1,58 @@
-# D4 krill 데몬 설치와 업데이트 안정화 결과
+# D4 more reliable krill daemon install and update results
 
-2026-12-20에 쓰고 있는 Windows 파일서버에서 확인했다. 계획은 [D4 계획](../superpowers/plans/2026-12-20-krill-daemon-d4.md), 앞 단계는 [34-d3-daemon-install.md](34-d3-daemon-install.md)에 있다.
+Checked on 2026-12-20 on the Windows host in real use. The plan is the [D4 plan](../superpowers/plans/2026-12-20-krill-daemon-d4.md), and the previous stage is [34-d3-daemon-install.md](34-d3-daemon-install.md).
 
-## 바뀐 것
+## What changed
 
-| 전 | 지금 |
+| Before | Now |
 | --- | --- |
-| 오래된 krill 앱이 데몬을 옛 버전으로 바꿀 수 있었다 | 데몬 파일 첫 줄의 번호(묶인 소스를 마지막으로 바꾼 커밋 시각)로 앞뒤를 가린다. 번호가 더 작거나 없는 파일은 데몬이 412로 거절하고, 앱은 오래된 쪽이 앱이라고 알린다 |
-| 업데이트가 실패해도 이유를 알 수 없었다 | 서버가 이유를 나눠 알리고 화면이 문구로 보여 준다 |
-| 다시 설치해도 launcher는 다음 로그인까지 옛 코드로 돌았다 | launcher까지 바로 바꾼다. 실패하면 앞 launcher, 앞 데몬, 앞 예약 작업으로 되돌린다 |
-| `current.json`을 여럿이 동시에 고칠 수 있었고, 깨지면 설치도 제거도 안 됐다 | 잠금 안에서만 고친다. 깨졌으면 켜진 launcher가 알려 준 값으로 이어 간다 |
-| 파이프 이름을 폴더 경로로 짐작할 수 있었다 | 이 사용자의 설치 폴더에 둔 난수(`launcher.id`)를 섞는다(Windows) |
-| 예약 작업 조회가 실패하면 없는 것으로 봤다 | 전체 목록에도 없을 때만 없다고 본다. 확인하지 못하면 아무것도 바꾸지 않고 멈춘다 |
-| launcher가 사라진 뒤 닫히지 않는 데몬이 남을 수 있었다 | 9초 안에 닫히지 않으면 스스로 끝난다 |
-| `daemon.log`에 사용자 폴더 경로가 남았다 | `~`로 적는다 |
+| An old krill app could change the daemon to an older version | The number in the first line of the daemon file (time of the last commit that changed the bundled sources) tells which is newer. The daemon rejects a file with a smaller number or none with 412, and the app says that the app is the older side |
+| When an update failed, there was no way to know why | The server reports distinct reasons and the screen shows them as text |
+| Even after reinstalling, the launcher ran old code until the next login | The launcher is replaced right away too. If that fails, it goes back to the previous launcher, daemon and scheduled task |
+| Several processes could edit `current.json` at once, and if it was corrupted neither install nor uninstall worked | It is edited only under a lock. If corrupted, it continues with the values reported by the running launcher |
+| The pipe name could be guessed from the folder path | A random value kept in this user's install folder (`launcher.id`) is mixed in (Windows) |
+| If the scheduled task lookup failed, it was treated as missing | It is treated as missing only if it is not in the full list either. If this cannot be confirmed, it stops without changing anything |
+| After the launcher disappeared, a daemon that would not close could remain | If it does not close within 9 seconds, it ends itself |
+| `daemon.log` contained the path of the user folder | It is written as `~` |
 
-## 파일서버에서 확인한 것
+## Confirmed on the Windows host
 
-데몬 터미널 하나에서 50ms마다 번호를 찍게 하고, 그대로 둔 채 실제 데몬에 설치 명령을 일곱 번 실행했다. 끝까지 같은 셸이 이어졌고, 번호 4,952개 가운데 빠진 것은 없다.
+One daemon terminal printed a number every 50ms, and with it left running, the install command was run seven times against the real daemon. The same shell carried on to the end, and none of the 4,952 numbers was missing.
 
-| 확인 | 결과 | 출력이 멈춘 시간 |
+| Check | Result | Time output paused |
 | --- | --- | --- |
-| D3가 켜진 채 켜지지 않는 묶음을 설치 | 오류로 끝나고(11초) D3 데몬, runtime, 예약 작업으로 돌아왔다. `launcher.id`도 남지 않았다 | 3.5초 |
-| D3 → D4 | 8초. launcher PID가 바뀌었고 launcher와 데몬이 새 runtime으로 하나씩 돈다 | 3.1초 |
-| 같은 묶음을 다시 설치 | 3초. launcher와 데몬 PID가 그대로다 | 없음 |
-| launcher만 바뀐 묶음으로 D4 → D4 | 9초. launcher가 바뀌었고 하나씩 돈다 | 2.9초 |
-| 번호가 없는 D3 파일을 원격으로 보냄 | 412. 데몬과 `current.json`이 그대로다 | 없음 |
-| D4가 켜진 채 켜지지 않는 묶음을 설치 | 오류로 끝나고(9초) 앞 데몬, runtime, 예약 작업으로 돌아왔다 | 3.3초 |
-| 켜지면서 오류 스택을 남기고 죽는 묶음 | 앞 버전으로 돌아왔다. 기록의 `C:\…`, JSON, `file:///` 경로가 모두 `~`로 바뀌었고 사용자 이름이 없다 | 재지 않음 |
-| 진짜 D4로 마무리 | 6초 | 1.4초 |
+| Installing a bundle that does not start while D3 is running | Ended with an error (11 seconds) and returned to the D3 daemon, runtime and scheduled task. No `launcher.id` was left either | 3.5 s |
+| D3 → D4 | 8 seconds. The launcher PID changed, and one launcher and one daemon run from the new runtime | 3.1 s |
+| Installing the same bundle again | 3 seconds. The launcher and daemon PIDs are unchanged | None |
+| D4 → D4 with a bundle where only the launcher changed | 9 seconds. The launcher changed and one of each runs | 2.9 s |
+| Sending a D3 file without a number remotely | 412. The daemon and `current.json` are unchanged | None |
+| Installing a bundle that does not start while D4 is running | Ended with an error (9 seconds) and returned to the previous daemon, runtime and scheduled task | 3.3 s |
+| A bundle that leaves an error stack and dies while starting | Returned to the previous version. `C:\…`, JSON and `file:///` paths in the log all became `~`, and there is no user name | Not measured |
+| Finishing with the real D4 | 6 seconds | 1.4 s |
 
-검토에서, 다시 설치하는 도중 설치 명령이 강제로 끝나면 데몬이 재부팅 뒤에도 꺼져 있는 문제를 찾아 고쳤다. 바꾸는 동안에는 `current.json`에 `replacing` 시각을 함께 적고, 새 launcher는 2분이 지난 것을 중단된 것으로 보고 다시 켠다. Ctrl+C를 눌러도 바꾸기를 끝까지 한다. 고친 묶음으로 다시 확인했다.
+The review found, and we fixed, that if the install command was killed during a reinstall, the daemon stayed off even after a reboot. During the replacement, a `replacing` time is now also written to `current.json`, and a new launcher treats one older than 2 minutes as interrupted and starts the daemon again. Pressing Ctrl+C no longer stops the replacement before it is complete. It was checked again with the fixed bundle.
 
-| 확인 | 결과 | 출력이 멈춘 시간 |
+| Check | Result | Time output paused |
 | --- | --- | --- |
-| 데몬을 멈춘 직후 설치 명령을 강제로 끝냄 | 손대지 않아도 예약 작업이 새 launcher로 앞 데몬을 다시 켰다. 같은 셸이고 빠진 번호가 없다 | 139초 |
-| 이어서 고친 D4를 설치 | 6초 | 0.9초 |
+| Killing the install command right after the daemon was stopped | Without any action, the scheduled task started the previous daemon again with the new launcher. Same shell, no number missing | 139 s |
+| Then installing the fixed D4 | 6 seconds | 0.9 s |
 
-등록 수, `tailscale serve` 설정, 예약 작업 수는 시작 전과 같다. krill 서버도 저절로 다시 붙었다.
+The number of registrations, the `tailscale serve` configuration and the number of scheduled tasks are the same as before. The krill server also reattached by itself.
 
-호스트는 터미널을 쥐고 있어 설치해도 바뀌지 않는다. 확인하는 동안 앞 runtime의 호스트가 계속 돌았고, 그 폴더는 이름만 `.old`로 바뀌었다. 호스트가 끝난 뒤 다음 설치 때 지운다.
+The host holds the terminals, so installing does not replace it. During the check the host from the previous runtime kept running, and its folder was only renamed to `.old`. It is deleted at the next install after the host ends.
 
-## 자동 시험으로만 확인한 것
+## Confirmed only with automated tests
 
-실제 `uninstall`은 파일서버에서 하지 않았다. 다음도 자동 시험으로만 확인했다.
+A real `uninstall` was not done on the Windows host. The following were also confirmed only with automated tests.
 
-- 예약 작업을 조회하지 못할 때의 설치와 제거
-- `current.json`이 깨졌을 때의 설치와 제거
-- launcher가 강제로 끝난 뒤 닫히지 않는 데몬
+- Installing and uninstalling when the scheduled task cannot be queried
+- Installing and uninstalling when `current.json` is corrupted
+- A daemon that does not close after the launcher is killed
 
-## 남은 것
+## Remaining
 
-- D3에서 올릴 때 멈춤을 적고 예약 작업을 새 launcher로 바꾸기까지의 짧은 순간에 강제로 끝나면, 남은 D3 launcher는 `replacing`을 몰라 다시 켜지 않는다. 설치 명령을 다시 실행하면 풀린다.
-- 파이프 이름을 폴더만으로 짐작할 수는 없지만, 같은 PC의 다른 사용자가 파이프 목록에서 이름을 보고 재부팅 뒤 먼저 차지하는 것까지 막지는 못한다.
-- 프로세스가 완전히 멈춰 타이머도 돌지 않는 데몬은 스스로 끝나지 못한다. launcher가 PID만 보고 다른 프로세스를 끄는 일을 막으려고 대신 끄지 않는다. 작업 관리자에서 직접 끝내야 한다.
-- D4가 켜진 PC에 D3 묶음을 설치하면 새 파이프 이름을 몰라 실패한다. D3로 내리려면 D4 묶음으로 먼저 제거한다.
-- 업데이트 단추는 여전히 데몬 파일만 바꾼다. Node, 호스트, launcher가 바뀐 버전은 설치 명령을 다시 실행한다.
+- When upgrading from D3, if it is killed in the short moment between recording the stop and pointing the scheduled task at the new launcher, the remaining D3 launcher does not know `replacing` and does not start the daemon again. Running the install command again fixes it.
+- The pipe name can no longer be guessed from the folder alone, but this does not stop another user on the same PC from seeing the name in the pipe list and taking it first after a reboot.
+- A daemon whose process is completely frozen, with timers not running, cannot end itself. The launcher does not end it instead, to avoid killing another process based only on a PID. It has to be ended in Task Manager.
+- Installing a D3 bundle on a PC running D4 fails because it does not know the new pipe name. To go back to D3, uninstall with the D4 bundle first.
+- The update button still replaces only the daemon files. For a version where Node, the host or the launcher changed, run the install command again.

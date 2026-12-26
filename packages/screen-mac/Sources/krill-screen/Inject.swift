@@ -1,7 +1,7 @@
 import CoreGraphics
 import KrillScreenCore
 
-/// 정해진 동작을 macOS 입력으로 넣는다. 손쉬운 사용 권한이 없으면 macOS가 버린다.
+/// Posts the decided actions as macOS input. Without the Accessibility permission, macOS discards them.
 struct Injector {
   let bounds: CGRect
   private let source = CGEventSource(stateID: .hidSystemState)
@@ -24,7 +24,7 @@ struct Injector {
             mouseEventSource: source, mouseType: eventType(.up, button), mouseCursorPosition: location,
             mouseButton: button == .left ? .left : .right), [])
       case .wheel(let dx, let dy, let flags):
-        // 브라우저는 아래·오른쪽이 양수이고 CGEvent는 위·왼쪽이 양수다.
+        // In the browser down and right are positive; in CGEvent up and left are positive.
         send(
           CGEvent(
             scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: -dy, wheel2: -dx, wheel3: 0), flags)
@@ -35,7 +35,7 @@ struct Injector {
         for down in [true, false] {
           let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
           event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-          // 눌러 둔 Cmd 같은 키가 글자에 섞이지 않게 비운다.
+          // Clear the flags so held keys such as Cmd do not mix into the text.
           send(event, [])
         }
       }
@@ -48,7 +48,7 @@ struct Injector {
   }
 }
 
-/// macOS가 지금 눌렸다고 하는 것. 넣은 입력과 실제 입력이 따로 기록될 수 있어 둘 다 본다.
+/// What macOS says is down now. Injected and real input may be recorded separately, so check both.
 enum Pressed {
   private static let states: [CGEventSourceStateID] = [.hidSystemState, .combinedSessionState]
 

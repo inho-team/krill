@@ -21,7 +21,7 @@ import { SIZES } from '../../src/ui/tokens'
 
 const NEW = 'new'
 
-/** 팀 하나를 고치거나(id) 새로 만든다(new). */
+/** Edits one team (id) or creates one (new). */
 export default function Team() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { lists, session, phase } = useConnection()
@@ -73,7 +73,7 @@ export default function Team() {
     void run(() => api.patchTeam(team.id, change))
   }
 
-  // 지우기 확인은 긴 양식 아래에 두면 화면 밖으로 밀려서, 양식 대신 이 카드만 보인다.
+  // Below the long form, the delete confirmation would be pushed off screen, so show only this card instead of the form.
   if (team && removing)
     return (
       <Screen {...head} subtitle={team.name}>

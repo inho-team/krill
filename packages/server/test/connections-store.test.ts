@@ -239,3 +239,35 @@ describe('호스트 키', () => {
     expect(store.connectionHostKeys.list()).toEqual([])
   })
 })
+
+describe('resealing secrets', () => {
+  test('saves only the changed secrets and keeps them after reopening', async () => {
+    const { connections, dir } = open()
+    const a = await connections.create(input({ auth: 'password', secrets: { password: 'one' } }))
+    const b = await connections.create(input({ name: 'b', auth: 'password', secrets: { password: 'two' } }))
+    const seen: string[] = []
+    await connections.reseal(async (data) => {
+      const text = await box.open(data)
+      seen.push(text)
+      return text === 'one' ? box.seal('changed') : undefined
+    })
+    expect(seen.toSorted()).toEqual(['one', 'two'])
+    const again = open(dir).connections
+    expect(await again.secrets(a.id)).toEqual({ password: 'changed' })
+    expect(await again.secrets(b.id)).toEqual({ password: 'two' })
+  })
+
+  test('does not bring back secrets edited or removed meanwhile', async () => {
+    const { connections, dir } = open()
+    const a = await connections.create(input({ auth: 'password', secrets: { password: 'old' } }))
+    const b = await connections.create(input({ name: 'b', auth: 'password', secrets: { password: 'old' } }))
+    await connections.reseal(async () => {
+      await connections.update(a.id, { secrets: { password: 'new' } })
+      if (connections.list().some((c) => c.id === b.id)) connections.remove(b.id)
+      return box.seal('overwritten')
+    })
+    const again = open(dir)
+    expect(await again.connections.secrets(a.id)).toEqual({ password: 'new' })
+    expect(again.store.connectionSecrets.list().map((s) => s.id)).toEqual([a.id])
+  })
+})

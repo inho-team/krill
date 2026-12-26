@@ -25,10 +25,10 @@ import { mono, Text, useColors } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
 import { useChanges, useGit, type Changes as Source } from '../../../src/ui/use-git'
 
-/** 커밋하기 전 확인에 다 적는 파일 수. */
+/** How many files the confirmation before a commit lists in full. */
 const LISTED = 5
 
-/** 동작이 성공했지만 알려야 하는 것. */
+/** Something to tell even though the action succeeded. */
 const NOTES = ['conflicted', 'empty', 'autostash-conflict', 'rebase-empty', 'stopped', 'stale'] as const
 
 type Done = { hash: string; files: string[]; push: 'pushed' | 'skipped' | { failed: string } }
@@ -76,16 +76,16 @@ function Body({
   source: Git | undefined
 }) {
   const [message, setMessage] = useState('')
-  /** 확인을 기다리는 커밋. push도 할지 담는다. */
+  /** A commit waiting for confirmation. Holds whether to push too. */
   const [asking, setAsking] = useState<{ push: boolean }>()
   const [done, setDone] = useState<Done>()
   const [note, setNote] = useState('')
-  /** 결과를 알릴 자리. 누른 단추 가까이에 둔다. */
+  /** Where to show the result. Kept close to the button that was pressed. */
   const [at, setAt] = useState<'top' | 'commit'>('top')
   const groups = groupChanges(status)
   const paused = pausedOf(status)
   const block = commitBlock(status, message)
-  // 끊긴 동안에는 바꾸는 동작을 보내지 않는다. 답을 못 받으면 됐는지 알 수 없다.
+  // While disconnected, send no action that changes things. Without a reply we cannot know whether it worked.
   const linked = useConnection().phase.kind === 'connected'
   const busy = git.busy !== undefined || !linked
   const branch = status.branch ?? t('changes.detached')
@@ -116,7 +116,7 @@ function Body({
     setMessage('')
     const hash = made.status?.head?.slice(0, 7) ?? ''
     if (!push) return setDone({ hash, files, push: 'skipped' })
-    // push는 따로 보낸다. 실패해도 커밋은 남는다.
+    // The push is sent separately. If it fails, the commit stays.
     const sent = await git.run({ op: 'push' })
     setDone({ hash, files, push: sent ? 'pushed' : { failed: '' } })
   }
@@ -169,7 +169,7 @@ function Body({
             label={t('changes.reload')}
             disabled={git.busy !== undefined}
             onPress={() => {
-              // 앞선 동작의 결과 줄은 새로 읽은 상태와 맞지 않을 수 있다.
+              // The result line of an earlier action may not match the newly read state.
               setNote('')
               setDone(undefined)
               git.reload()
@@ -336,7 +336,7 @@ function Body({
   )
 }
 
-/** 커밋 뒤에 남기는 것: 해시, 파일, push 여부. */
+/** What stays after a commit: hash, files, and whether it was pushed. */
 function DoneCard({ done }: { done: Done }) {
   return (
     <Card style={{ padding: EDGE, gap: SIZES['space.2'] }}>
@@ -366,7 +366,7 @@ function DoneCard({ done }: { done: Done }) {
   )
 }
 
-/** 변경 한 줄. 줄을 누르면 비교를 열고, 오른쪽 단추로 담거나 뺀다. */
+/** One change row. Tapping the row opens the diff; the button on the right stages or unstages it. */
 function ChangeLine({
   change,
   first,

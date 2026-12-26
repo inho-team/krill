@@ -8,7 +8,7 @@ import { Field } from './field'
 import { Button } from './parts'
 import { Text } from './theme'
 
-/** 물은 말. 페이지가 쓴 글은 그대로 보이고, Pitter가 묻는 것은 우리말로 적는다. */
+/** What was asked. Text from the page is shown as is; what Pitter asks is written in the UI language. */
 const bodyOf = (ask: PageAsk) =>
   ask.kind === 'auth'
     ? t(ask.retry ? 'mine.ask.authRetry' : 'mine.ask.authHelp')
@@ -18,10 +18,10 @@ const bodyOf = (ask: PageAsk) =>
         ? ask.text
         : t('mine.ask.computer')
 
-/** 답할 수 있는 물음인지. 권한처럼 컴퓨터의 것을 쓰는 물음은 컴퓨터에서만 답한다. */
+/** Whether the question can be answered here. Questions that use the computer's own resources, such as permissions, are answered only on the computer. */
 const answerable = (ask: PageAsk) => ['alert', 'confirm', 'prompt', 'auth', 'link'].includes(ask.kind)
 
-/** 내 탭의 페이지가 띄운 창과 사이트 로그인. 컴퓨터에서는 페이지 위의 띠로 보인다. */
+/** Dialogs and site sign-ins raised by pages in my tabs. On the computer they appear as a bar above the page. */
 export function PageAskSheet({ ask, onAnswer }: { ask: PageAsk; onAnswer(a: BrowserAct): void }) {
   const [text, setText] = useState(ask.kind === 'prompt' ? ask.value : '')
   const [user, setUser] = useState('')

@@ -35,7 +35,7 @@ import {
 
 const item = (over: Partial<ScheduleItem> = {}): ScheduleItem => ({
   id: 'a',
-  title: '회의',
+  title: 'Meeting',
   date: '2026-12-25',
   time: '15:00',
   end: '',
@@ -51,7 +51,7 @@ const google: CalendarEvent = {
   version: '1',
   locked: false,
   recurring: false,
-  title: '출장',
+  title: 'Business trip',
   date: '2026-12-24',
   lastDate: '2026-12-26',
   time: '09:00',
@@ -70,40 +70,40 @@ const flow = (over: Partial<Workflow> = {}): Workflow => ({
   ...over,
 })
 
-test('컴퓨터의 시간대로 오늘을 정한다', () => {
+test('decides today by the time zone of the computer', () => {
   const at = Date.UTC(2026, 11, 31, 20)
   expect(dayIn(at, 'Asia/Seoul')).toBe('2027-01-01')
   expect(dayIn(at, 'America/New_York')).toBe('2026-12-31')
 })
 
-test('달력은 일요일부터 여섯 주를 담고 달을 넘긴다', () => {
+test('the calendar holds six weeks from Sunday and moves between months', () => {
   const days = monthDays('2026-12-25')
   expect([days[0], days[2], days.length]).toEqual(['2026-11-29', '2026-12-01', 42])
-  // 31일에서 넘겨도 짧은 달을 건너뛰지 않는다.
+  // Moving on from the 31st does not skip a short month.
   expect([jumpMonth('2027-01-31', 1), jumpMonth('2027-01-31', -1)]).toEqual(['2027-02-01', '2026-12-01'])
 })
 
-test('그날의 일정을 시각 순서로 놓고 여러 날에 걸친 것을 담는다', () => {
+test('orders the events of a day by time and includes multi-day ones', () => {
   const all: Entry[] = [mine(item()), { from: 'google', event: google }, mine(item({ id: 'b', time: '08:00' }))]
-  // 둘째 날부터는 종일이라 맨 앞이다.
+  // From the second day it is all-day, so it comes first.
   expect(dayEntries(all, '2026-12-25').map((e) => (e.from === 'google' ? 'g' : e.item.id))).toEqual(['g', 'b', 'a'])
   expect(dayEntries(all, '2026-12-27')).toEqual([])
 })
 
-test('종류와 찾는 말로 거른다', () => {
+test('filters by kind and search text', () => {
   const all: Entry[] = [
     mine(item()),
     mine(item({ id: 'b', ticketId: 't1' })),
-    mine(item({ id: 'c', memberId: 'm', tags: ['기획'] })),
+    mine(item({ id: 'c', memberId: 'm', tags: ['planning'] })),
     { from: 'google', event: google },
   ]
   expect(all.map(entryKind)).toEqual(['personal', 'tickets', 'agent', 'google'])
   expect(filterEntries(all, 'personal', '')).toHaveLength(2)
-  expect(filterEntries(all, 'agent', '#기획')).toHaveLength(1)
-  expect(filterEntries(all, 'tickets', '없는 말')).toEqual([])
+  expect(filterEntries(all, 'agent', '#planning')).toHaveLength(1)
+  expect(filterEntries(all, 'tickets', 'no match')).toEqual([])
 })
 
-test('찾은 일정은 다음 차례의 날짜로 놓고 지난 것은 뒤에 둔다', () => {
+test('places found events on their next occurrence and past ones last', () => {
   const all = [
     mine(item({ id: 'old', date: '2026-12-01' })),
     mine(item({ id: 'last', date: '2026-12-20' })),
@@ -120,7 +120,7 @@ test('찾은 일정은 다음 차례의 날짜로 놓고 지난 것은 뒤에 �
   ])
 })
 
-test('한 번뿐인데 끝내지 않은 것만 지났다고 본다', () => {
+test('only one-time events that are not done count as overdue', () => {
   const old = { date: '2026-12-20' }
   const all = [
     mine(item(old)),
@@ -131,7 +131,7 @@ test('한 번뿐인데 끝내지 않은 것만 지났다고 본다', () => {
   expect(overdue(all, '2026-12-25').map((x) => x.id)).toEqual(['a'])
 })
 
-test('숫자만 친 시각을 읽는다', () => {
+test('reads a time typed as digits only', () => {
   expect(['', '930', '0930', '15', '9:05', '23:59'].map(readTime)).toEqual([
     '',
     '09:30',
@@ -143,8 +143,8 @@ test('숫자만 친 시각을 읽는다', () => {
   expect(['24', '1260', '9시', '9:5'].map(readTime)).toEqual([undefined, undefined, undefined, undefined])
 })
 
-test('저장하지 못할 까닭을 먼저 알린다', () => {
-  const form = { ...blankForm('2026-12-25'), title: '회의' }
+test('reports first why it cannot be saved', () => {
+  const form = { ...blankForm('2026-12-25'), title: 'Meeting' }
   const why = (over: object, onGoogle = false) => eventProblem({ ...form, ...over }, onGoogle, [flow()])
   expect(why({})).toBeUndefined()
   expect(why({ title: ' ' })).toBe('title')
@@ -155,15 +155,15 @@ test('저장하지 못할 까닭을 먼저 알린다', () => {
   expect(why({ time: '15', target: 'flow:w' })).toBeUndefined()
   expect(why({ time: '15', target: 'flow:gone' })).toBe('target')
   expect(why({ tags: Array.from({ length: 13 }, (_, i) => i).join(',') })).toBe('tags')
-  // Google 일정은 시작 시각이 있으면 끝도 있어야 한다.
+  // A Google event with a start time also needs an end.
   expect(why({ time: '15' }, true)).toBe('googleEnd')
   expect(why({ time: '15', end: '16' }, true)).toBeUndefined()
 })
 
-test('고친 칸을 일정으로 되돌리며 칸에 없는 값을 지킨다', () => {
+test('turns edited fields back into an event and keeps values without a field', () => {
   const base = item({
-    list: '일',
-    tags: ['기획', '회의'],
+    list: 'Work',
+    tags: ['planning', 'meeting'],
     alert: true,
     memberId: 'team:t',
     repeat: 'weekly',
@@ -172,41 +172,41 @@ test('고친 칸을 일정으로 되돌리며 칸에 없는 값을 지킨다', (
   const form = formOfEntry(mine(base))
   expect(form.target).toBe('member:team:t')
   expect(itemOf(form, base)).toEqual({ ...base, workflowId: '' })
-  // 시각을 지우면 알림도 끈다.
+  // Clearing the time also turns off the reminder.
   expect(itemOf({ ...form, time: '', target: '' }, base)).toMatchObject({ alert: false, memberId: '', time: '' })
-  expect(readTags(' #기획, 회의,, 기획')).toEqual(['기획', '회의'])
+  expect(readTags(' #planning, meeting,, planning')).toEqual(['planning', 'meeting'])
 })
 
-test('끝낸 채로 날을 옮기면 옮긴 날에 끝낸 것이 된다', () => {
+test('moving a done event to another day makes it done on the new day', () => {
   const base = item({ done: ['2026-12-25'] })
   expect(itemOf({ ...formOfEntry(mine(base)), date: '2026-12-28' }, base).done).toEqual(['2026-12-28'])
   expect(toggled(base, '2026-12-25').done).toEqual([])
   expect(toggled(base, '2026-12-26').done).toEqual(['2026-12-25', '2026-12-26'])
 })
 
-test('시킬 수 있는 것과 그 이름을 준다', () => {
+test('returns what can be started and its name', () => {
   const l: Lists = {
     ...EMPTY,
     teams: {
-      members: [{ id: 'm', name: '서하', role: '' }],
+      members: [{ id: 'm', name: 'Seoha', role: '' }],
       teams: [
-        { id: 't', name: '릴리스', leadId: 'm' },
-        { id: 'u', name: '빈 팀', leadId: null },
+        { id: 't', name: 'Release', leadId: 'm' },
+        { id: 'u', name: 'Empty team', leadId: null },
       ],
     } as never,
-    workflows: { workflows: [flow({ name: '점검' }), flow({ id: 'off', on: false })], runs: [] },
+    workflows: { workflows: [flow({ name: 'Check' }), flow({ id: 'off', on: false })], runs: [] },
   }
   expect(targetOptions(l)).toEqual([
-    { id: 'member:m', label: '서하' },
-    { id: 'member:team:t', label: '릴리스', help: '서하' },
-    { id: 'member:team:u', label: '빈 팀', disabled: true },
-    { id: 'flow:w', label: '점검' },
+    { id: 'member:m', label: 'Seoha' },
+    { id: 'member:team:t', label: 'Release', help: 'Seoha' },
+    { id: 'member:team:u', label: 'Empty team', disabled: true },
+    { id: 'flow:w', label: 'Check' },
   ])
-  expect(targetName(l, { memberId: 'team:t' })).toBe('릴리스')
+  expect(targetName(l, { memberId: 'team:t' })).toBe('Release')
   expect(targetName(l, { workflowId: 'off' })).toBeUndefined()
 })
 
-test('켜 둔 워크플로의 날마다 시작을 시각 순서로 준다', () => {
+test('returns the daily starts of enabled workflows in time order', () => {
   const daily = (id: string, time: string, on = true) =>
     flow({
       id,
@@ -223,7 +223,7 @@ test('켜 둔 워크플로의 날마다 시작을 시각 순서로 준다', () =
   ])
 })
 
-/** 서버의 규칙 그대로 답하는 일정. */
+/** A schedule that answers by the server's own rules. */
 const fakeServer = (first: ScheduleItem[]) => {
   let state: ScheduleSnapshot = { revision: 1, items: first, zone: 'Asia/Seoul' }
   let n = 0
@@ -239,34 +239,34 @@ const fakeServer = (first: ScheduleItem[]) => {
   }
 }
 
-test('다른 기기가 다른 일정을 바꿨으면 새로 받아 이어서 저장한다', async () => {
+test('if another device changed a different event, fetches it and goes on to save', async () => {
   const s = fakeServer([item(), item({ id: 'b' })])
   const agenda = new Agenda(s.io)
   await agenda.reload()
-  s.save({ revision: 1, item: item({ id: 'b', title: '바뀐 회의' }) })
+  s.save({ revision: 1, item: item({ id: 'b', title: 'Changed meeting' }) })
   const base = item()
   const done = await agenda.change((x) =>
     sameItem(
       x.items.find((i) => i.id === 'a'),
       base,
     )
-      ? { ...base, title: '내가 고침' }
+      ? { ...base, title: 'Edited by me' }
       : undefined,
   )
   expect(done).toBe('saved')
-  expect(s.now().items.map((x) => x.title)).toEqual(['내가 고침', '바뀐 회의'])
+  expect(s.now().items.map((x) => x.title)).toEqual(['Edited by me', 'Changed meeting'])
   expect(agenda.state).toEqual(s.now())
 })
 
-test('고치던 일정이 바뀌었으면 덮어쓰지 않는다', async () => {
+test('does not overwrite if the event being edited was changed', async () => {
   const s = fakeServer([item()])
   const agenda = new Agenda(s.io)
   await agenda.reload()
-  s.save({ revision: 1, item: item({ title: '다른 기기가 고침' }) })
+  s.save({ revision: 1, item: item({ title: 'Edited by another device' }) })
   const base = item()
-  const done = await agenda.change((x) => (sameItem(x.items[0], base) ? { ...base, title: '내가 고침' } : undefined))
+  const done = await agenda.change((x) => (sameItem(x.items[0], base) ? { ...base, title: 'Edited by me' } : undefined))
   expect(done).toBe('stale')
-  expect(s.now().items[0]?.title).toBe('다른 기기가 고침')
-  // 새로 받은 것을 보여 준다.
-  expect(agenda.state?.items[0]?.title).toBe('다른 기기가 고침')
+  expect(s.now().items[0]?.title).toBe('Edited by another device')
+  // Shows the newly fetched one.
+  expect(agenda.state?.items[0]?.title).toBe('Edited by another device')
 })

@@ -1,7 +1,7 @@
 import { BrowserWindow, Menu, type BaseWindow, type MenuItemConstructorOptions } from 'electron'
 import type { DesktopCommand } from './commands.js'
 
-/** 화면에 보이는 앱 이름. app.name(내부 이름)은 Pitter다. */
+/** The app name shown on screen. app.name picks the keychain item and is never shown (old-key.ts). */
 export const APP_TITLE = 'Pitter'
 
 const reloadWindow = (w: BaseWindow | undefined) => {

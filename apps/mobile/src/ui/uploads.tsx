@@ -11,7 +11,7 @@ import { Button, Card } from './parts'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
-/** 파일을 그대로 흘려보낸다. 메모리에 올리지 않는다. */
+/** Streams the file as is. It is not loaded into memory. */
 export const sendWith =
   (files: RemoteFiles): Send =>
   async (u, sent, signal) => {
@@ -47,7 +47,7 @@ export function Progress({ label, ratio }: { label: string; ratio: number }) {
   )
 }
 
-/** 이 폰에서 이 서버로 올리는 파일. 끝난 것은 목록을 가리지 않게 한 줄로 모은다. again은 연결을 확인한 뒤 다시 올린다. */
+/** Files being uploaded from this phone to this server. Finished ones are gathered on one line so they do not cover the list. again uploads again after checking the connection. */
 export function PhoneUploads({ id, again }: { id: string; again(u: Upload): void }) {
   const all = useSyncExternalStore(uploads.subscribe, () => uploads.list)
   const mine = all.filter((u) => u.connectionId === id)

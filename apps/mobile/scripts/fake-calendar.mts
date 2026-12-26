@@ -1,4 +1,4 @@
-// 시험용 서버의 Google 캘린더. 진짜 계정 없이 읽기, 만들기, 고치기, 지우기와 판이 어긋난 때를 흉내 낸다.
+// The test server's Google Calendar. Without a real account, it imitates reading, creating, editing, deleting, and version mismatches.
 import { shiftDate, type CalendarChange, type CalendarEvent } from '@pitter/protocol'
 import { CalendarConflict, type CalendarService } from '../../../packages/server/src/schedule/calendar.js'
 
@@ -19,8 +19,8 @@ export function fakeCalendar(): CalendarService {
     ...over,
   })
   let events = [
-    event('trip', { title: '출장', lastDate: shiftDate(today, 2) }),
-    event('locked', { title: '회사 전체 회의', time: '16:00', end: '17:00', locked: true }),
+    event('trip', { title: 'Business trip', lastDate: shiftDate(today, 2) }),
+    event('locked', { title: 'Company all-hands', time: '16:00', end: '17:00', locked: true }),
   ]
   let made = 0
   const write = (c: CalendarChange) => {

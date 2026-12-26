@@ -1,44 +1,44 @@
-# 연결 C1: 저장한 서버와 SSH 터미널
+# Connections C1: saved servers and SSH terminals
 
-2026-12-25에 확인했다. 설계는 [pitter-connections](../superpowers/specs/2026-12-25-pitter-connections-design.md), 계획은 [C1](../superpowers/plans/2026-12-25-pitter-connections-c1.md)이다.
+Checked on 2026-12-25. The design is [pitter-connections](../superpowers/specs/2026-12-25-pitter-connections-design.md) and the plan is [C1](../superpowers/plans/2026-12-25-pitter-connections-c1.md).
 
-## 쓸 수 있게 된 것
+## What can be used now
 
-| 곳 | 내용 |
+| Where | Contents |
 | --- | --- |
-| 컴퓨터 | 왼쪽 아이콘 줄의 "연결"에 저장한 서버가 그룹별로 보인다. 누르면 터미널 탭이 열린다. 운영 서버의 탭에는 붉은 표시가 붙는다 |
-| 폰 앱 | 더보기 > "연결"에서 같은 목록을 보고 연다. 만들기, 고치기, 지우기, 터미널 여러 개, 빠른 이동에서 찾기도 된다 |
-| 함께 | 처음 보는 서버의 지문 확인, 바뀐 키 경고, 비밀번호·개인 키의 암호·서버가 묻는 말에 답하기, 실패한 까닭, 끊긴 뒤 다시 연결 |
+| Computer | "Connections" in the left icon rail shows saved servers by group. Pressing one opens a terminal tab. Tabs of production servers have a red mark |
+| Phone app | More > "Connections" shows and opens the same list. Creating, editing, deleting, several terminals, and finding from quick open work too |
+| Both | Confirming the fingerprint of a server seen for the first time, a warning for a changed key, answering password, private key passphrase and server prompts, the reason for a failure, reconnecting after a drop |
 
-두 화면은 입력 규칙(`packages/protocol/src/connection-form.ts`)을 함께 쓴다. 웹의 390 폭 화면은 만들지 않았다. 폰은 네이티브 앱이 맡기 때문이다.
+The two screens share the input rules (`packages/protocol/src/connection-form.ts`). No 390-wide web screen was made, because phones are covered by the native app.
 
-## 폰에서 확인한 것
+## Confirmed on phones
 
-시험용 서버(`pnpm --filter @pitter/mobile fake-server`)가 진짜 SSH 서버 두 개를 띄운다. 접속과 인증은 진짜이고 셸은 이 컴퓨터의 임시 셸이다.
+The test server (`pnpm --filter @pitter/mobile fake-server`) starts two real SSH servers. Connection and authentication are real, and the shell is a temporary shell on this computer.
 
-| 확인 | iOS 시뮬레이터 | Android 에뮬레이터 |
+| Check | iOS simulator | Android emulator |
 | --- | --- | --- |
-| 처음 보는 지문을 받고 비밀번호로 붙어 명령 실행 | 됨 | 하지 않음 |
-| 폰 크기로 맞추기(`stty size`) | 됨(47칸) | 하지 않음 |
-| 서버가 끊기면 까닭과 "다시 연결"이 보이고, 새 터미널이 그 자리에 열림 | 됨 | 됨 |
-| 바뀐 키: 두 지문을 보이고, 관리 PIN을 받은 뒤 바꿈 | 됨 | 하지 않음 |
-| 운영 서버: PIN 전에는 열린 터미널을 감추고, PIN 뒤에 열린 셸로 이어짐 | PIN을 이미 푼 뒤라 바로 열림 | 됨 |
-| 서버가 묻는 코드에 답하기, 거절한 서버의 안내 | 됨 | 하지 않음 |
-| 앱을 내렸다 8초 뒤 돌아와 이어 쓰기, `exit`로 끝내기 | 됨 | 하지 않음 |
-| 연결 만들기와 지우기, 어두운 화면 | 됨 | 하지 않음 |
-| 빠른 이동에서 주소로 찾기 | 하지 않음 | 됨 |
+| Accept a first-seen fingerprint, connect with a password and run a command | Yes | Not done |
+| Fit to phone size (`stty size`) | Yes (47 columns) | Not done |
+| When the server drops, the reason and "Reconnect" appear, and a new terminal opens in place | Yes | Yes |
+| Changed key: shows both fingerprints and replaces it after the management PIN | Yes | Not done |
+| Production server: open terminals are hidden before the PIN, and it continues with the open shell after the PIN | Opened at once because the PIN was already unlocked | Yes |
+| Answering a code asked by the server, message for a server that refused | Yes | Not done |
+| Leaving the app and returning after 8 seconds to continue, ending with `exit` | Yes | Not done |
+| Creating and deleting a connection, dark screen | Yes | Not done |
+| Finding by address in quick open | Not done | Yes |
 
-바뀐 키를 받는 서버에는 비밀번호를 보내지 않는다. 비밀번호를 먼저 묻기는 하지만, 키가 다르면 인증 전에 멈추고 새 키를 받은 뒤 다시 묻는다.
+The password is not sent to a server with a changed key. It is asked for first, but if the key differs it stops before authentication and asks again after the new key is accepted.
 
-## 알아 둘 것
+## Things to know
 
-- 셸은 Pitter 서버가 쥐고 있다. 보는 화면이 없으면 5분 뒤 닫히고, Pitter를 끄면 닫힌다.
-- 호스트 키는 연결이 아니라 주소와 포트마다 받아 둔다. 같은 서버로 연결을 둘 만들면 지문은 한 번만 묻는다.
-- 폰에서 잠금을 푼 적이 없는 기기에는 운영 서버의 터미널이 열려 있다는 것도 보이지 않는다.
-- SSH 터미널에는 파일을 끌어다 놓을 수 없다. 파일 옮기기는 C2(SFTP)에서 다룬다.
+- The Pitter server holds the shell. With no screen viewing, it closes after 5 minutes, and it closes when Pitter quits.
+- Host keys are stored per address and port, not per connection. With two connections to the same server, the fingerprint is asked only once.
+- A device that has never been unlocked from the phone does not even show that a terminal of a production server is open.
+- Files cannot be dropped on an SSH terminal. Moving files is covered in C2 (SFTP).
 
-## 확인하지 못한 것
+## Not confirmed
 
-- 실제 서버와 실제 폰
-- `ssh-agent`로 터미널 열기, Windows의 Pitter에서 SSH
-- 설치본의 메모리(묶은 파일에서는 터미널 하나에 RSS가 73MB에서 79MB로 늘었다)
+- A real server and a real phone
+- Opening a terminal with `ssh-agent`, SSH in Pitter on Windows
+- Memory of the installed build (with the bundled files, one terminal raised RSS from 73MB to 79MB)

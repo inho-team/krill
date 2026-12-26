@@ -1,42 +1,42 @@
-# krill 브라우저 1단계(탭과 공간) 결과
+# krill browser stage 1 (tabs and spaces) results
 
-- 날짜: 2026-12-19
-- 설계: [krill 브라우저 설계](../superpowers/specs/2026-12-19-krill-browser-design.md), 계획: [1단계 계획](../superpowers/plans/2026-12-19-krill-browser-1-tabs.md)
-- 환경: macOS(Apple Silicon), Electron 45.8.2, 임시 데이터 폴더
+- Date: 2026-12-19
+- Design: [krill browser design](../superpowers/specs/2026-12-19-krill-browser-design.md), plan: [stage 1 plan](../superpowers/plans/2026-12-19-krill-browser-1-tabs.md)
+- Environment: macOS (Apple Silicon), Electron 45.8.2, temporary data folder
 
-## 완료 기준
+## Completion criteria
 
-| 기준 | 결과 | 확인한 방법 |
+| Criterion | Result | How it was checked |
 | --- | --- | --- |
-| 내 탭에서 웹을 쓴다 | 됨 | 빌드한 앱에서 `⌘⇧B` 메뉴 명령 → 주소 입력 → 페이지가 화면의 자리와 같은 위치에 놓임. `example.com`을 열어 화면으로도 확인 |
-| 창을 닫아도 시험용 공간이 유지된다 | 됨 | 창을 닫은 뒤에도 같은 프로세스에서 페이지의 값이 그대로 |
-| 공간을 닫으면 페이지 프로세스가 사라진다 | 됨 | 프로세스 번호로 확인. 투명 창은 감췄다가 다시 씀(37번 문서) |
+| I can use the web in my tabs | Yes | In the built app, `⌘⇧B` menu command → enter an address → the page is placed exactly at its spot on the screen. `example.com` was opened and also checked by eye |
+| A test space survives closing the window | Yes | After the window was closed, the values in the page were unchanged in the same process |
+| Closing a space ends its page process | Yes | Checked by process number. The transparent window is hidden and reused (document 37) |
 
-## 그 밖에 확인한 것
+## Also confirmed
 
-- 공간끼리 쿠키와 `localStorage`가 섞이지 않는다. 페이지에는 krill·Node 기능이 없다.
-- krill 포트는 이동, 리다이렉트, `fetch`, 새 창에서 모두 막힌다.
-- 새 창은 원래 창과의 연결(`opener`)을 유지한 탭이 되고, 스스로 닫으면 탭도 사라진다.
-- 등록한 폰에는 내 탭 목록도 경로도 없다.
-- 내 탭에서 새 창은 누른 뒤 5초 안에, 한 번 누르면 하나만 열린다. 막힌 새 창을 알리는 표시는 아직 없다.
-- 권한은 사이트와 종류(카메라, 마이크 등)마다 묻고 krill을 끌 때까지 기억한다. 다른 앱 열기는 매번 묻는다.
-- 받은 파일에는 macOS가 검사하도록 인터넷에서 받은 표시를 남긴다.
-- `⌘R`은 보던 브라우저 탭만 다시 읽는다. krill 화면 전체는 `⌘⇧R`로 다시 읽는다.
-- 메뉴가 열리면 정지 화면으로 바뀌고, 닫히면 되돌아온다.
+- Cookies and `localStorage` do not mix between spaces. Pages have no krill or Node features.
+- The krill port is blocked for navigation, redirects, `fetch` and new windows.
+- A new window becomes a tab that keeps its link to the original window (`opener`); if it closes itself, the tab disappears too.
+- Registered phones have neither the list of my tabs nor a route to them.
+- In my tabs a new window opens only within 5 seconds of a press, one per press. There is no indicator yet that a new window was blocked.
+- Permissions are asked per site and kind (camera, microphone and so on) and remembered until krill quits. Opening other apps is asked every time.
+- Downloaded files keep the downloaded-from-the-internet mark so that macOS checks them.
+- `⌘R` reloads only the browser tab being viewed. `⌘⇧R` reloads the whole krill screen.
+- When a menu opens the page changes to a still image, and it returns when the menu closes.
 
-## 메모리
+## Memory
 
-위키백과 문서 하나씩을 에이전트 공간에 열고 앱 전체 프로세스의 작업 집합을 더했다(한 번 측정). 공간 0개 669MB, 4개 1,128MB로 공간 하나에 약 115MB다. 공간 1개의 값(672MB)은 앞뒤와 맞지 않아 쓰지 않는다. 공유 메모리가 겹쳐 세어졌을 수 있다. 상한 4개를 유지한다.
+One Wikipedia article was opened in each agent space, and the working sets of all app processes were added up (measured once). 669MB with 0 spaces and 1,128MB with 4, or about 115MB per space. The value for 1 space (672MB) does not fit the others and is not used. Shared memory may be counted more than once. The limit of 4 stays.
 
-## 함께 고친 것
+## Fixed along the way
 
-창이 열린 채 앱을 끝내면 멈추는 문제가 있었다. 브라우저를 넣기 전 코드에서도 같았다. 서버가 아주 빨리 닫히면 두 번째 종료 요청이 무시되는 것이 원인이었다.
+Quitting the app with a window open could hang. The code before the browser was added did the same. The cause was that the second quit request was ignored when the server closed very quickly.
 
-## 지금의 한계
+## Current limits
 
-- 내 로그인은 krill을 끄면 사라진다. 저장 방식은 3단계 전에 정한다.
-- 실제 Google 로그인은 확인하지 않았다.
-- 주소 줄에서 검색, 페이지 전체 화면, 우클릭 메뉴는 없다.
-- 클라이언트 인증서로 로그인하는 사이트는 쓸 수 없다. Electron이 첫 인증서를 자동으로 내는 것을 막아 두었다.
-- 실제로 보이는 창에서만 확인할 수 있는 것(페이지를 보다가 `⌘⇧B`를 눌렀을 때의 초점, 경고 창 반복 막기)은 시험하지 못했다.
-- 에이전트 공간은 시험으로만 열 수 있다. 명령과 화면, 30분 유휴 내리기, "중단됨" 목록은 2단계에서 만든다.
+- My sign-ins disappear when krill quits. How to save them is decided before stage 3.
+- Real Google sign-in was not checked.
+- There is no search from the address bar, full screen for pages, or context menu.
+- Sites that sign in with a client certificate cannot be used. Electron is prevented from automatically offering the first certificate.
+- Things that can be checked only in a visible window (focus when pressing `⌘⇧B` while viewing a page, stopping repeated alert windows) could not be tested.
+- Agent spaces can be opened only from tests. The command and screen, unloading after 30 minutes idle, and the "Interrupted" list are built in stage 2.

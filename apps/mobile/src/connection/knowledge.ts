@@ -16,12 +16,12 @@ import type {
 import { UNLOCK_HEADER } from '@pitter/protocol'
 import { call, RequestFailed, type Credentials, type Fetch } from './api'
 
-/** 긴 글을 올리거나 큰 색인에서 찾을 때. */
+/** For uploading long text or searching a large index. */
 const SLOW_MS = 60_000
 
 /**
- * 지식. 바뀌었다는 알림(knowledge.changed)에는 내용이 없어 화면이 다시 읽는다.
- * token을 받는 요청은 관리 잠금을 푼 표가 있어야 한다. 잠겨 있으면 code가 locked인 RequestFailed를 던진다.
+ * Knowledge. The change notice (knowledge.changed) has no content, so screens read again.
+ * Requests that take a token need the token from opening the admin lock. If locked, they throw RequestFailed with code locked.
  */
 export function knowledge(doFetch: Fetch, c: Credentials) {
   const send = async <T>(path: string, key: string, init: Parameters<typeof call>[3] = {}): Promise<T> => {
@@ -41,7 +41,7 @@ export function knowledge(doFetch: Fetch, c: Credentials) {
         .topic,
     removeTopic: async (token: string, topic: string) =>
       void (await send(topicAt(topic), 'ok', { method: 'DELETE', ...unlocked(token) })),
-    /** 새 판만 준다. 답이 가리키는 앞 판은 source로 읽는다. */
+    /** Returns only the newest version. Earlier versions an answer points to are read with source. */
     sources: async (topic: string) =>
       (await send<{ sources: KnowledgeSource[] }>(`${topicAt(topic)}/sources`, 'sources')).sources,
     source: async (topic: string, id: string) =>
@@ -54,7 +54,7 @@ export function knowledge(doFetch: Fetch, c: Credentials) {
       void (await send(sourceAt(topic, id), 'ok', { method: 'DELETE', ...unlocked(token) })),
     text: (topic: string, id: string, start: number, end: number) =>
       send<KnowledgeText>(`${sourceAt(topic, id)}/text?start=${start}&end=${end}`, 'text', { timeoutMs: SLOW_MS }),
-    /** 원본 파일을 받을 주소. 잠시 뒤 만료된다. */
+    /** An address for downloading the original file. It expires after a short while. */
     link: async (topic: string, id: string) =>
       `${c.origin}${(await send<KnowledgeLink>(`${sourceAt(topic, id)}/link`, 'url', { method: 'POST' })).url}`,
     search: async (body: KnowledgeSearch) =>

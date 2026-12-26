@@ -31,7 +31,7 @@ import { Problem, RunCard } from '../../src/ui/workflow'
 
 type Params = {
   id: string
-  /** google이면 Google 일정이다. */
+  /** If google, it is a Google event. */
   from?: string
   month?: string
   day?: string
@@ -42,7 +42,7 @@ type Params = {
 }
 const REPEATS = ['once', 'daily', 'weekly', 'monthly'] as const
 
-/** 일정 하나를 만들거나 고친다. id가 new면 새 일정이다. */
+/** Creates or edits one event. If id is new, it is a new event. */
 export default function EventScreen() {
   const p = useLocalSearchParams<Params>()
   const { source, data, failed } = useSchedule()
@@ -90,12 +90,12 @@ function Editor({
 }: {
   entry: Entry | undefined
   zone: string
-  /** Google 계정이 연결돼 있다. */
+  /** A Google account is connected. */
   connected: boolean
   start: EventForm | undefined
 }) {
   const { lists } = useConnection()
-  // 고치는 사이 목록이 바뀌어도 칸을 바꾸지 않는다. 저장할 때 견준다.
+  // Do not change the fields if the list changes while editing. Compare when saving.
   const [entry] = useState(latest)
   const [form, setForm] = useState<EventForm>(() => start ?? formOfEntry(entry!))
   const [toGoogle, setToGoogle] = useState(entry?.from === 'google')
@@ -130,7 +130,7 @@ function Editor({
   )
 }
 
-/** 새 일정을 Pitter와 Google 가운데 어디에 둘지 고른다. */
+/** Chooses whether a new event goes to Pitter or Google. */
 function Where({ google, onPick }: { google: boolean; onPick(google: boolean): void }) {
   return (
     <Picker
@@ -147,7 +147,7 @@ function Where({ google, onPick }: { google: boolean; onPick(google: boolean): v
 
 const Bad = ({ bad }: { bad: FormProblem | undefined }) => bad && <Problem>{t(`cal.bad.${bad}`)}</Problem>
 
-/** 이 일정이 시킨 실행. */
+/** The runs this event started. */
 function History({ entry }: { entry: Entry | undefined }) {
   const { lists } = useConnection()
   const now = useNow()
@@ -161,7 +161,7 @@ function History({ entry }: { entry: Entry | undefined }) {
   )
 }
 
-/** 저장하고 지운다. 되면 앞 화면으로 돌아간다. */
+/** Saves and deletes. On success, goes back to the previous screen. */
 function useSaver(entry: Entry | undefined) {
   const { phase } = useConnection()
   const { source } = useSchedule()
@@ -205,7 +205,7 @@ function useSaver(entry: Entry | undefined) {
   return { busy, off, problem, save, remove }
 }
 
-/** 저장과 지우기. 지우기는 한 번 더 묻는다. */
+/** Save and delete. Delete asks once more. */
 function Buttons({
   label,
   entry,
@@ -234,7 +234,7 @@ function Buttons({
   )
 }
 
-/** 고치던 일정이 그대로일 때만 바꾼다. 새 일정은 견줄 것이 없다. */
+/** Change it only if the event being edited is still the same. A new event has nothing to compare with. */
 const changeOf =
   <T,>(base: ScheduleItem | undefined, make: () => T) =>
   (s: { items: ScheduleItem[] }): T | undefined =>
@@ -267,7 +267,7 @@ function Hints({ entry }: { entry: Entry | undefined }) {
 
 type Part = { form: EventForm; locked: boolean; set(x: Partial<EventForm>): void }
 
-/** Pitter 일정과 Google 일정에 모두 있는 칸. */
+/** The fields that both Pitter and Google events have. */
 function Common({ form, locked, repeats, zone, set }: Part & { repeats: boolean; zone: string }) {
   return (
     <>
@@ -329,14 +329,14 @@ function Common({ form, locked, repeats, zone, set }: Part & { repeats: boolean;
   )
 }
 
-/** 고른 것이 목록에 없으면(지워졌거나 꺼짐) 그 사실을 적은 줄을 넣는다. */
+/** If the choice is not in the list (deleted or turned off), add a row that says so. */
 const withNow = (none: string, gone: string, value: string, options: Option[]): Option[] => [
   { id: '', label: none },
   ...(value && !options.some((o) => o.id === value) ? [{ id: value, label: gone }] : []),
   ...options,
 ]
 
-/** Pitter 일정에만 있는 칸: 알림, 티켓, 맡길 일, 목록과 태그. */
+/** The fields only Pitter events have: reminder, ticket, task to hand off, list and tags. */
 function Links({ form, locked, set }: Part) {
   const { lists } = useConnection()
   return (
@@ -388,7 +388,7 @@ function Links({ form, locked, set }: Part) {
   )
 }
 
-/** 누르면 달력이 펼쳐지는 날짜 칸. */
+/** A date field that expands into a calendar when tapped. */
 function DateField({
   day,
   zone,

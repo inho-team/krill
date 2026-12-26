@@ -19,7 +19,7 @@ import { useReading } from '../../src/ui/use-reading'
 import { fileFailure, openForFiles, useRemoteFiles } from '../../src/ui/use-server-files'
 import { useWork } from '../../src/ui/use-work'
 
-/** 이 서버와 컴퓨터가 주고받는 파일. 컴퓨터의 파일 이름이 보이므로 관리 잠금을 푼 뒤에 연다. */
+/** Files being transferred between this server and the computer. File names on the computer are visible, so it opens only with the admin lock open. */
 export default function Transfers() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const [open, setOpen] = useState(() => unlock.token() !== undefined)
@@ -68,7 +68,7 @@ function List({ id, onLocked }: { id: string; onLocked(): void }) {
     })
   const move = (x: Transfer, how: NonNullable<ReturnType<typeof nextAct>>) =>
     act.run(async () => {
-      // 파일용 연결이 닫혔으면 먼저 연다. 물음에 답해야 할 수 있다.
+      // If the file connection is closed, open it first. It may need prompts answered.
       if (how !== 'pause' && (await openForFiles(id)) === undefined) return
       await files.actTransfer(x.id, how)
       reload()
@@ -130,7 +130,7 @@ function Line(p: {
       <Text kind="support" color={x.failure ? 'need' : 'body'}>
         {transferText(t, x)}
       </Text>
-      {/* Android는 두 줄 글의 가운데를 줄이지 못하고 끝을 자른다. */}
+      {/* Android cannot shorten two-line text in the middle and cuts the end instead. */}
       <Text kind="location" color="muted" numberOfLines={1} ellipsizeMode="middle">
         {t('rf.to', { path: x.to })}
       </Text>

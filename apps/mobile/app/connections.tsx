@@ -26,11 +26,11 @@ import { openServerFiles } from '../src/ui/use-server-files'
 
 const edit = (id?: string) => router.push({ pathname: '/connection', params: id ? { id } : {} })
 
-/** 저장한 서버의 목록. 누르면 열린 터미널로 가고, 없으면 붙는다. */
+/** The list of saved servers. Tapping one opens its open terminal, or connects if there is none. */
 export default function ConnectionList() {
   const connected = useConnection().phase.kind === 'connected'
   const { data, problem, reload } = useConnections()
-  // 관리 잠금을 풀고 돌아오면 감췄던 운영 터미널이 보인다.
+  // After the admin lock is opened and we come back, the hidden production terminals show.
   useFocusEffect(useCallback(() => reload(), [reload]))
   const add = <Button kind="primary" label={t('ssh.new')} disabled={!connected} onPress={() => edit()} />
   const head = { back: true, linked: true, title: t('ssh.title') }
@@ -59,7 +59,7 @@ export default function ConnectionList() {
           <>
             {groups.map(({ group, rows }) => (
               <View key={group}>
-                {/* 그룹을 쓰지 않으면 제목도 두지 않는다. */}
+                {/* Without groups, show no headings either. */}
                 {(group !== '' || groups.length > 1) && <SectionTitle>{group || t('ssh.noGroup')}</SectionTitle>}
                 <Card>
                   {rows.map((row, i) => (

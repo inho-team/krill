@@ -22,7 +22,7 @@ import { SIZES } from './tokens'
 import { useAct, useFound, useKnowledgeApi } from './use-knowledge'
 import { useKeyboardOpen } from './use-keyboard'
 
-/** 아직 묻지 않은 주제의 첫 문구. */
+/** The first text for a topic with no questions yet. */
 const START: Partial<Record<TextKey, TextKey>> = {
   'knowledge.ask.noSources': 'knowledge.start.noSources',
   'knowledge.ask.aiOff': 'knowledge.start.aiOff',
@@ -30,7 +30,7 @@ const START: Partial<Record<TextKey, TextKey>> = {
 
 type Question = { text: string; retry: boolean }
 
-/** 묻고 답하기. 물은 것은 컴퓨터에 남아, 앱을 내렸다 돌아와도 답이 보인다. */
+/** Asking and answering. Questions stay on the computer, so the answer is there after leaving the app and coming back. */
 export function AskTab({
   available,
   topic,
@@ -43,7 +43,7 @@ export function AskTab({
   topic: KnowledgeTopicView
   sources: KnowledgeSource[] | undefined
   answers: { data: KnowledgeAnswer[] | undefined; problem: string | undefined; reload(): void }
-  /** 고른 대화. 'new'면 새로 묻고, 없으면 마지막 대화다. */
+  /** The chosen conversation. 'new' asks a new one; if absent, it is the last conversation. */
   thread: string | undefined
   onThread(id: string): void
 }) {
@@ -51,9 +51,9 @@ export function AskTab({
   const insets = useSafeAreaInsets()
   const connected = useConnection().phase.kind === 'connected'
   const [draft, setDraft] = useDraft(`knowledge/${topic.id}`)
-  /** 방금 물은 것. 목록을 다시 읽기 전에도 보인다. */
+  /** What was just asked. Shown even before the list is read again. */
   const [fresh, setFresh] = useState<KnowledgeAnswer>()
-  /** 보내는 내용을 알리고 답을 기다리는 질문. */
+  /** A question waiting for an answer to the notice about what is sent. */
   const [telling, setTelling] = useState<Question>()
   const [unknown, setUnknown] = useState(false)
   const act = useAct('knowledge.ask.busy')
@@ -85,7 +85,7 @@ export function AskTab({
         onThread(answer.threadId)
         if (!retry) setDraft('')
       } catch (e) {
-        // 닿았는지 모르면 글을 남기고, 물은 것이 있는지 다시 읽는다.
+        // If we do not know whether it arrived, keep the text and read again whether the question is there.
         if (!(e instanceof RequestFailed) || e.reason !== 'unreachable') throw e
         setUnknown(true)
         reload()
@@ -133,7 +133,7 @@ export function AskTab({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           contentContainerStyle={{ ...pad, gap: SIZES['space.8'], paddingVertical: EDGE }}
-          // 뒤집은 목록이라 끝이 맨 위다.
+          // The list is inverted, so the end is at the top.
           ListFooterComponent={
             <View style={{ gap: SIZES['space.3'] }}>
               {problem && <Problem>{problem}</Problem>}
@@ -175,9 +175,9 @@ export function AskTab({
   )
 }
 
-/** 처음 묻기 전에 무엇이 Claude로 가는지 알린다. 확인해야 묻는다. */
+/** Tells what goes to Claude before the first question. It must be confirmed to ask. */
 function Tell({ onGo, onCancel }: { onGo(): void; onCancel(): void }) {
-  // Android의 뒤로는 주제를 닫지 않고 안내만 닫는다.
+  // Android's back closes only the notice, not the topic.
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => (onCancel(), true))
@@ -272,7 +272,7 @@ function Composer(p: {
             onPress={p.onSend}
           />
         </View>
-        {/* 이어서 물을 때는 이미 읽은 안내를 빼서 답이 보일 자리를 남긴다. 물을 수 없는 까닭은 늘 적는다. */}
+        {/* For follow-up questions, leave out the notice already read to make room for the answer. The reason a question cannot be asked is always shown. */}
         {(long || !p.follow || p.note !== 'knowledge.ask.hint') && (
           <Text kind="support" color={long ? 'need' : 'muted'}>
             {long ? t('knowledge.ask.long', { n: KNOWLEDGE_QUESTION_MAX }) : t(p.note)}

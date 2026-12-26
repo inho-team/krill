@@ -9,7 +9,7 @@ import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 import { useAct, useKnowledge, useKnowledgeApi } from '../src/ui/use-knowledge'
 
-/** 지식의 주제 목록. */
+/** The list of knowledge topics. */
 export default function KnowledgeTopics() {
   const api = useKnowledgeApi()
   const connected = useConnection().phase.kind === 'connected'

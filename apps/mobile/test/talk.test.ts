@@ -12,7 +12,7 @@ import { approvalItem, greeting, trees } from './fixture'
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
-test('화면이 바뀐 직후와 방금 누른 직후의 누름은 받지 않는다', () => {
+test('ignores presses right after the screen changes and right after another press', () => {
   let now = 1000
   const gate = new PressGate(() => now)
   expect(gate.tap()).toBe(true)
@@ -24,13 +24,13 @@ test('화면이 바뀐 직후와 방금 누른 직후의 누름은 받지 않는
   expect(gate.tap()).toBe(false)
   now += SETTLE_MS
   expect(gate.tap()).toBe(true)
-  // 시계가 뒤로 가도 단추가 잠긴 채로 남지 않는다.
+  // Even if the clock goes back, the button does not stay locked.
   now -= 60_000
   expect(gate.tap()).toBe(true)
 })
 
 const ask = (id: string): PendingAsk => ({ hostId: 'h', sessionId: 's', item: approvalItem(id, id, '') })
-test('차례로 답할 때 보던 질문을 지키고, 미룬 것은 뒤로 보낸다', () => {
+test('when answering in order, keeps the question being viewed and moves postponed ones to the back', () => {
   const [a, b, c] = [ask('a'), ask('b'), ask('c')]
   const next = (all: PendingAsk[], later: string[], first?: string) => nextAsk(all, later, first)?.item.id
   expect(next([a, b, c], [])).toBe('a')
@@ -41,7 +41,7 @@ test('차례로 답할 때 보던 질문을 지키고, 미룬 것은 뒤로 보�
   expect(next([], [])).toBeUndefined()
 })
 
-test('다 보이지 않는 승인과 고를 것이 많은 질문은 줄 안에서 답하지 않는다', () => {
+test('an approval not fully visible and a question with many choices are not answered inside the row', () => {
   expect(answersInline(approvalItem('p', 'push', 'git push'))).toBe(true)
   expect(answersInline(approvalItem('p', 'push', 'x'.repeat(300)))).toBe(false)
   expect(answersInline(approvalItem('p', 'push', '1\n2\n3\n4\n5\n6'))).toBe(false)
@@ -69,7 +69,7 @@ test('다 보이지 않는 승인과 고를 것이 많은 질문은 줄 안에�
   expect(answersInline(question(2, { free: { multiline: false, allowEmpty: false } }))).toBe(false)
 })
 
-test('이어진 도구와 생각은 한 줄로 묶고, 사람이 알아야 할 턴의 끝만 남긴다', () => {
+test('joins a run of tools and thinking into one line and keeps only the turn endings a person should know', () => {
   const tool = (id: string): AgentItem => ({
     id,
     revision: 1,
@@ -77,18 +77,18 @@ test('이어진 도구와 생각은 한 줄로 묶고, 사람이 알아야 할 �
     tool: { name: 'Bash', input: 'ls', state: 'completed' },
   })
   const rows = talkRows([
-    { id: 'u', revision: 1, kind: 'user', text: '해 줘' },
+    { id: 'u', revision: 1, kind: 'user', text: 'Do it' },
     tool('1'),
     { id: 't', revision: 1, kind: 'turn', label: 'completed' },
     { id: 'r', revision: 1, kind: 'reasoning' },
     tool('2'),
-    { id: 'a', revision: 1, kind: 'assistant', text: '됐어요' },
+    { id: 'a', revision: 1, kind: 'assistant', text: 'Done' },
     { id: 'f', revision: 1, kind: 'turn', label: 'failed' },
   ])
   expect(rows.map((r) => ('run' in r ? r.run.map((i) => i.id).join('') : r.key))).toEqual(['u', '1r2', 'a', 'f'])
 })
 
-test('쓰던 글은 앱이 꺼져도 남고, 깨진 파일은 버린다', () => {
+test('unsent text survives quitting the app, and a broken file is dropped', () => {
   let file: string | undefined
   const store = {
     read: () => file,
@@ -96,14 +96,14 @@ test('쓰던 글은 앱이 꺼져도 남고, 깨진 파일은 버린다', () => 
     remove: () => void (file = undefined),
   }
   const d = new Drafts(store)
-  d.set('a', '쓰던 글')
+  d.set('a', 'unsent text')
   expect(file).toBeUndefined()
   vi.advanceTimersByTime(400)
-  expect(new Drafts(store).get('a')).toBe('쓰던 글')
+  expect(new Drafts(store).get('a')).toBe('unsent text')
   d.set('a', '')
   d.save()
   expect(new Drafts(store).get('a')).toBe('')
-  file = '{깨짐'
+  file = '{broken'
   expect(new Drafts(store).get('a')).toBe('')
   d.clear()
   expect(file).toBeUndefined()
@@ -115,10 +115,10 @@ const lists = (): Lists => {
   for (const [id, repos] of Object.entries(trees)) l = applyTree(l, id, repos)
   return l
 }
-test('맡기기: 빠진 것을 알리고, 열린 대화가 있는 Bot은 이어 말한다', () => {
+test('handing off: reports what is missing, and continues with a Bot that has an open chat', () => {
   const l = lists()
   const where = { hostId: 'laptop', worktreeId: 'tabs' }
-  const text = '해 줘'
+  const text = 'Do it'
   const seoha = { kind: 'member', id: 'seoha' } as const
   const harin = { kind: 'member', id: 'harin' } as const
   expect(planOf(l, { text: ' ', fresh: false })).toEqual({ kind: 'missing', what: 'text' })
@@ -139,7 +139,7 @@ test('맡기기: 빠진 것을 알리고, 열린 대화가 있는 Bot은 이어 
   expect(agentsAt(l, 'server')).toEqual([])
 })
 
-test('비서가 이미 있으면 새로 열지 않고, 터미널 에이전트에는 이어 말하지 않는다', () => {
+test('does not open a new assistant if there is one, and does not continue with a terminal agent', () => {
   const l = lists()
   expect(assistantHost(l)).toBeUndefined()
   const { assistant: _gone, ...teams } = l.teams!
@@ -151,14 +151,14 @@ test('비서가 이미 있으면 새로 열지 않고, 터미널 에이전트에
   expect(openChat({ ...l, sessions }, seoha)).toBeUndefined()
 })
 
-test('한글이 바로 붙은 굵은 글과 표를 읽고, 웹 주소만 연다', () => {
+test('reads bold text directly followed by Hangul and tables, and opens only web addresses', () => {
   const [p, table] = parseMarkdown('**설치(맥)**은 됐어요\n\n| a | b |\n| --- | --- |\n| 1 | 2 |').children
   expect(p).toMatchObject({ children: [{ type: 'strong' }, { type: 'text', value: '은 됐어요' }] })
   expect(table?.type).toBe('table')
   expect([canOpen('https://a.b'), canOpen('file:///etc'), canOpen('/src/a.ts')]).toEqual([true, false, false])
 })
 
-test('기다리는 말은 옆의 말을 기준으로 옮기고, 끝에서는 옮기지 않는다', () => {
+test('moves a waiting message relative to its neighbor, and not past either end', () => {
   const q = ['a', 'b', 'c'].map((id): QueuedMessage => ({
     id,
     text: id,
@@ -174,7 +174,7 @@ test('기다리는 말은 옆의 말을 기준으로 옮기고, 끝에서는 옮
   expect(moveAction(q, 'x', 1)).toBeUndefined()
 })
 
-test('고른 모델이 없으면 기본 모델을 지금 모델로 보고, 목록에 없는 모델은 지어내지 않는다', () => {
+test('with no model chosen, treats the default model as the current one and does not invent a model missing from the list', () => {
   const models: AgentModel[] = [
     { id: 'a', label: 'A', isDefault: false, efforts: [] },
     { id: 'b', label: 'B', isDefault: true, efforts: [{ value: 'high', label: 'High' }] },
@@ -203,19 +203,19 @@ test('고른 모델이 없으면 기본 모델을 지금 모델로 보고, 목�
   }
   const options = { ...o, permissionModes: [...o.permissionModes] }
 
-  test('고르지 않으면 아무것도 보내지 않아 컴퓨터의 기본값을 쓴다', () => {
+  test("with nothing chosen, sends nothing so the computer's defaults apply", () => {
     expect(startSettings(options, {})).toEqual({})
   })
-  test('고르지 않았으면 Bot에 정해 둔 모델을 쓰고, 고르면 고른 것을 쓴다', () => {
+  test('uses the model set on the Bot when none is chosen, and the chosen one otherwise', () => {
     expect(startSettings(options, {}, 'sonnet')).toEqual({ model: 'sonnet' })
     expect(startSettings(options, { model: 'opus' }, 'sonnet')).toEqual({ model: 'opus' })
   })
-  test('목록을 읽지 못했으면 Bot의 모델만 보낸다', () => {
+  test("if the list could not be read, sends only the Bot's model", () => {
     expect(startSettings(undefined, { model: 'opus', effort: 'high', permissionMode: 'ask' }, 'sonnet')).toEqual({
       model: 'sonnet',
     })
   })
-  test('그 모델에 없는 추론 강도와 목록에 없는 권한은 보내지 않는다', () => {
+  test('does not send a reasoning effort the model lacks or a permission missing from the list', () => {
     expect(startSettings(options, { model: 'sonnet', effort: 'high', permissionMode: 'auto' })).toEqual({
       model: 'sonnet',
     })

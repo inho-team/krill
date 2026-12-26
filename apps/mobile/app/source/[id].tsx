@@ -16,7 +16,7 @@ import { useSourceText } from '../../src/ui/use-source-text'
 
 type Params = SpotParams & { id: string; topic: string }
 
-/** 자료의 원문. 답의 번호나 찾기에서 왔으면 그 자리의 문단부터 보인다. */
+/** The original text of a source. When opened from an answer's number or a search, it starts at that paragraph. */
 export default function SourceScreen() {
   const p = useLocalSearchParams<Params>()
   const { id, topic } = p
@@ -78,12 +78,12 @@ export default function SourceScreen() {
 
 function SourceText({ source, old, params }: { source: KnowledgeSource; old: boolean; params: Params }) {
   const insets = useSafeAreaInsets()
-  // 주소의 값은 화면이 떠 있는 동안 바뀌지 않는다.
+  // The values in the address do not change while the screen is up.
   const [spot] = useState(() => readSpot(params))
   const text = useSourceText(source, spot)
   const marks = knowledgeMarkedBy(source)
   const all = useMemo(() => paragraphsOf(text.pieces, !!marks, spot), [text.pieces, marks, spot])
-  /** 앞부분을 펼쳤는가. 그 전에는 찾는 자리의 문단부터 보인다. */
+  /** Whether the beginning is expanded. Until then, it shows from the target paragraph. */
   const [opened, setOpened] = useState(false)
   const from = opened ? 0 : firstShown(all, spot)
   const shown = useMemo(() => all.slice(from), [all, from])
@@ -106,7 +106,7 @@ function SourceText({ source, old, params }: { source: KnowledgeSource; old: boo
       data={shown}
       keyExtractor={(x) => String(x.start)}
       renderItem={({ item }) => <Line paragraph={item} marks={marks} label={label} />}
-      // 앞부분을 더 불러와도 읽던 문단이 제자리에 있다.
+      // Loading more of the beginning keeps the paragraph being read in place.
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
       contentContainerStyle={{
         gap: SIZES['space.3'],
@@ -145,7 +145,7 @@ function SourceText({ source, old, params }: { source: KnowledgeSource; old: boo
   )
 }
 
-/** 문단 하나. 칠한 문단에는 무엇인지 글로도 적는다. */
+/** One paragraph. A highlighted paragraph also says in words what it is. */
 const Line = memo(function Line({
   paragraph: { n, marked, body },
   marks,

@@ -1,57 +1,57 @@
-# S2 화면 탭(원격 데스크톱) 확인 결과
+# S2 screen tab (remote desktop) check results
 
-- 날짜: 2026-12-20
-- 설계: [화면 모듈 설계](../superpowers/specs/2026-12-19-krill-screen-design.md), 계획: [S2 계획](../superpowers/plans/2026-12-20-krill-screen-s2.md), 앞 단계: [S1 결과](38-s1-screen.md)
-- 환경: Mac mini(Apple Silicon, 4K 모니터, Wi-Fi)를 맥북에서 따로 띄운 시험용 krill 앱으로 보고 조작했다. 설치한 앱과 그 자료는 쓰지 않았다.
+- Date: 2026-12-20
+- Design: [screen module design](../superpowers/specs/2026-12-19-krill-screen-design.md), plan: [S2 plan](../superpowers/plans/2026-12-20-krill-screen-s2.md), previous stage: [S1 results](38-s1-screen.md)
+- Environment: the remote Mac (Apple Silicon, 4K monitor, Wi-Fi) was viewed and controlled from a test krill app started separately on the local Mac. The installed app and its data were not used.
 
-## 만든 것
+## What was built
 
-- **화면 탭:** 새 탭 메뉴의 "화면 · 기기 이름"으로 연다. 폰에서는 워크트리의 +로 연다.
-- **설정의 화면 보기:** 설정 > 데몬 · 원격에서 켜고 끈다. 켤 때 무엇이 열리는지 한 번 확인받고, 권한이 없으면 무엇을 허용해야 하는지 알린다.
-- **화면 전용 데몬:** 맥의 데몬을 등록해도 새 터미널은 orca가 연다. S1에서 남긴 문제가 풀려 이제 맥을 등록해도 된다.
+- **Screen tab:** opened with "Screen · device name" in the new tab menu. On a phone, with + on the worktree.
+- **Screen viewing in settings:** turned on and off in Settings > Daemons · remote. When turning it on, it confirms once what becomes accessible, and if a permission is missing it says what to allow.
+- **Screen-only daemon:** even with a Mac daemon registered, new terminals open in orca. The problem left from S1 is solved, so a Mac can now be registered.
 
-## 확인한 것
+## Confirmed
 
-| 확인 | 기준 | 결과 |
+| Check | Criterion | Result |
 | --- | --- | --- |
-| 움직이는 화면(60fps 시험 창, 10초씩 세 번) | 초당 30장 이상 | 통과. 57.2, 57.9, 57.8장. 프레임 사이 최대 119ms |
-| 키 → 화면(16회) | 중앙값 0.15초 이하 | 통과. 중앙값 85ms, 최대 203ms. 한 번은 값을 얻지 못했다. 따로 60번 눌러 세니 60번 모두 닿았다 |
-| S1 데몬을 "데몬 업데이트"로 바꿈 | 두 권한 유지 | 통과. 5.3초, 둘 다 허용된 채로 남았다 |
-| 설정에서 켜고 탭 열기 | 열림 | 통과. 첫 화면까지 1.4초 |
-| 보는 중에 끔 | 바로 끊기고 이유가 보임 | 통과. 0.1초. 다시 켜면 탭이 저절로 이어진다 |
-| 새 터미널 | orca로 열림 | 통과. 에이전트는 새로 띄워 보지 않았다 |
-| 데스크톱 앱에서 Cmd+W·T·R·쉼표, Cmd+Shift+B·R | 맥미니로 감 | 통과. krill 메뉴는 반응하지 않아 메뉴를 막는 코드를 더하지 않았다 |
-| 영문·한글 입력, Cmd+A·C·V·S, 드래그, 두 번 누르기, 오른쪽 클릭, 휠 | 동작 | 통과. Cmd를 누른 채 V를 세 번 누르면 세 번 붙는다 |
-| 데몬이 18초 동안 답하지 않음 | 12초 안에 알리고 저절로 이어짐 | 통과. 12초쯤에 "다시 연결하는 중"이 나오고, 데몬이 돌아온 뒤 1초쯤에 이어졌다 |
-| 보는 중에 화면 앱을 SIGKILL | 이어짐 | 통과. 명령을 보낸 터미널이 답한 뒤부터 재서 0.8초. 실제로 멈춘 시간은 이보다 길 수 있다 |
-| Shift를 누른 채 창이 초점을 잃음 | 남지 않음 | 통과 |
-| 폰 크기 브라우저와 함께 봄 | 둘 다 보임 | 통과. 맥북은 초당 57장을 유지하고, 폰을 닫아도 이어진다 |
+| Moving screen (60fps test window, three times for 10 seconds) | At least 30 frames per second | Passed. 57.2, 57.9 and 57.8 frames. 119ms at most between frames |
+| Key → screen (16 times) | Median 0.15 seconds or less | Passed. Median 85ms, maximum 203ms. One gave no value. In a separate count of 60 presses, all 60 arrived |
+| Replacing the S1 daemon with "Update daemon" | Both permissions kept | Passed. 5.3 seconds, and both stayed allowed |
+| Turning on in settings and opening the tab | Opens | Passed. 1.4 seconds to the first screen |
+| Turning off while viewing | Cut at once with the reason shown | Passed. 0.1 seconds. When turned on again, the tab resumes by itself |
+| New terminal | Opens in orca | Passed. No new agent was started |
+| Cmd+W, T, R, comma and Cmd+Shift+B, R in the desktop app | Go to the remote Mac | Passed. The krill menu did not react, so no code to block the menu was added |
+| English and Korean input, Cmd+A, C, V, S, dragging, double click, right click, wheel | Work | Passed. Pressing V three times while holding Cmd pastes three times |
+| Daemon does not answer for 18 seconds | Says so within 12 seconds and resumes by itself | Passed. "Reconnecting" appeared at about 12 seconds, and it resumed about 1 second after the daemon returned |
+| SIGKILL of the screen app while viewing | Resumes | Passed. 0.8 seconds, measured from when the terminal that sent the command answered. The real freeze may be longer |
+| Window loses focus while holding Shift | Shift does not stay down | Passed |
+| Viewing together with a phone-size browser | Both can see | Passed. The local Mac keeps 57 frames per second, and it continues when the phone is closed |
 
-Wi-Fi를 끄는 대신 데몬을 멈춰 조용한 끊김을 만들었다. 맥북의 다른 작업까지 끊기기 때문이다. 폰은 실제 기기가 아니라 폰 크기의 Chrome으로 확인했다.
+Instead of turning off Wi-Fi, the daemon was paused to create a silent disconnect, because turning off Wi-Fi would also cut other work on the local Mac. The phone was a phone-size Chrome, not a real device.
 
-## 한/영 전환
+## Switching between Korean and English
 
-| 방법 | 들은 횟수 |
+| Method | Times it worked |
 | --- | --- |
-| 도구 막대의 한/영 단추 | 37/40. 한 번은 늦게 바뀌어 첫 글자만 영문이 됐다 |
-| CapsLock(키 이벤트를 흉내 냄) | 10/10 |
-| Ctrl+Space, 120ms 누름 | 8/10 |
-| Ctrl+Space, 90ms 누름 | 19/20 |
-| Ctrl+Space, 40ms 누름 | 29/40 |
-| Ctrl+Space, 누르자마자 뗌 | 11/30 |
+| Korean/English button in the toolbar | 37/40. Once it switched late and only the first character came out in English |
+| CapsLock (simulated key event) | 10/10 |
+| Ctrl+Space, held 120ms | 8/10 |
+| Ctrl+Space, held 90ms | 19/20 |
+| Ctrl+Space, held 40ms | 29/40 |
+| Ctrl+Space, released immediately | 11/30 |
 
-맥북에서는 Ctrl+Space와 Cmd+Tab을 맥북의 macOS가 먼저 가져가 krill에 오지 않는다. 그래서 맥북에서는 한/영 단추나 CapsLock을 쓴다. 앱 전환도 단추로 한다. Ctrl+Space는 다른 운영체제에서 볼 때 쓰이고, 빨리 뗄수록 자주 놓친다. 왜 놓치는지는 모른다. 실제 CapsLock 키는 사람이 눌러 봐야 한다.
+On the local Mac, its own macOS takes Ctrl+Space and Cmd+Tab first, so they do not reach krill. On the local Mac, use the Korean/English button or CapsLock, and switch apps with the button. Ctrl+Space is for viewing from other operating systems, and it is missed more often the faster it is released. Why is unknown. A person has to try the real CapsLock key.
 
-## 한계와 아직 확인하지 않은 것
+## Limits and not checked yet
 
-- 키 이벤트 없이 Cmd 표시만 붙여 보내는 매크로 앱으로 Cmd 조합을 치면, 글자 키를 뗐다는 신호가 없다. 칸이 초점을 잃을 때까지 맥미니에는 눌린 채로 남는다.
-- 세로로 든 폰에서는 화면이 가로 폭에 맞춰 작게 보인다. 확대는 없다.
-- 실제 폰, 잠긴 화면, 맥미니에 다시 로그인한 뒤, 유선 속도
+- If a macro app types Cmd combinations by only adding the Cmd flag without key events, there is no signal that the letter key was released. It stays pressed on the remote Mac until the pane loses focus.
+- On a phone held upright, the screen fits the width and looks small. There is no zoom.
+- A real phone, the lock screen, after logging in to the remote Mac again, wired speed
 
-## 2026-12-22에 Mac mini에서 다시 확인한 결과
+## Checked again on the remote Mac on 2026-12-22
 
-설치한 Krill을 전면에 놓고 Mac mini의 임시 AppKit 문서에 입력했다. 한/영 단추를 누른 뒤 R 키를 보냈다. 입력 소스가 한 번 바뀌고 첫 글자가 해당 언어로 들어왔을 때만 성공으로 셌다. 단추를 누른 뒤 15ms에 입력한 20회, 240ms에 입력한 29회, 320ms에 입력한 20회가 모두 성공했다. 창이 가려지면 입력을 중단하고 다시 전면에 놓은 뒤 이어서 측정했다.
+The installed Krill was placed in front and text was typed into a temporary AppKit document on the remote Mac. After pressing the Korean/English button, the R key was sent. It counted as a success only when the input source changed once and the first character came in the right language. 20 tries typing 15ms after the button, 29 at 240ms and 20 at 320ms all succeeded. When the window was covered, typing stopped and the measurement continued after bringing it back to the front.
 
-Ctrl을 별도로 누르고 떼는 방식에서는 한 번 누른 뒤 입력 소스가 두 번 바뀌는 경우가 있었다. 한/영 단추는 Space를 누를 때 Ctrl 표시를 싣고 바로 뗀다. 전환 직후 210ms 동안 들어온 키를 순서대로 보관한다. 창이 초점을 잃으면 대기 중인 입력을 취소한다. 원격 입력기에서 완료 신호를 받는 방식은 아니므로 다른 환경에서는 전환 시간이 다를 수 있다.
+When Ctrl was pressed and released separately, one press sometimes changed the input source twice. The Korean/English button puts the Ctrl flag on the Space press and releases right away. Keys that arrive within 210ms after switching are held in order. If the window loses focus, waiting input is cancelled. This does not receive a completion signal from the remote input method, so the switching time may differ in other environments.
 
-드래그 중 마지막 이동보다 캡처 해제가 먼저 오는 경우가 있었다. 캡처를 잃으면 최대 100ms 동안 버튼을 놓는 이벤트를 기다린다. 드래그 끝 좌표를 먼저 보내고 버튼 해제는 40ms 뒤에 보낸다. 다음 클릭이 오면 그 전에 해제한다. 한 줄에서 610px을 10단계로 끌었을 때 단계당 3.5ms와 40ms 각각 10회 모두 95자가 선택됐다. 별도의 백그라운드 자동화 도구로 탭을 정리할 때는 89자가 선택된 경우도 있었다. 이 값은 전면 시험에 포함하지 않았다.
+During a drag, the release of the capture sometimes came before the last movement. When the capture is lost, it waits up to 100ms for the button release event. It sends the end coordinates of the drag first and the button release 40ms later. If the next click comes, it releases before it. Dragging 610px along one line in 10 steps selected all 95 characters in 10 of 10 tries at both 3.5ms and 40ms per step. When a separate background automation tool was tidying tabs, 89 characters were selected in some cases. That value is not included in the foreground test.

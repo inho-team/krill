@@ -1,47 +1,47 @@
-# UI 검사 U1: `pitter design check`
+# UI check U1: `pitter design check`
 
-2026-12-26에 확인했다. 설계는 [pitter-design-check](../superpowers/specs/2026-12-26-pitter-design-check-design.md), 계획은 [U1](../superpowers/plans/2026-12-26-pitter-design-check.md)이다. 설치본에서는 아직 확인하지 않았다.
+Checked on 2026-12-26. The design is [pitter-design-check](../superpowers/specs/2026-12-26-pitter-design-check-design.md) and the plan is [U1](../superpowers/plans/2026-12-26-pitter-design-check.md). It has not been checked in the installed build yet.
 
-## 쓸 수 있게 된 것
+## What can be used now
 
-| 곳 | 내용 |
+| Where | Contents |
 | --- | --- |
-| 명령 | `pitter design check <주소>`가 1440×900과 390×844로 화면을 열어 재고, 문제와 사진을 결과 폴더에 남긴다. `--against`로 고치기 전과 비교한다 |
-| 연 페이지 | `--space`와 `--page`로 로그인한 화면이나 열린 창을 그 상태로 잰다 |
-| 스킬 | `pitter-design`이 검사하고, 고치고, 다시 재는 순서를 안내한다. `pitter-work`의 기능과 버그 수정 절차에서 이어진다 |
+| Command | `pitter design check <address>` opens the screen at 1440×900 and 390×844, measures it and leaves the problems and pictures in a result folder. `--against` compares with the state before a fix |
+| Open pages | `--space` and `--page` measure a signed-in screen or an open window in its current state |
+| Skill | `pitter-design` explains the order of checking, fixing and measuring again. It follows on from the feature and bug fix procedures in `pitter-work` |
 
-규칙은 일곱이다. `contrast`, `overflow`, `target`은 오류, `clip`과 `focus`는 경고, `ko-break`는 경고나 참고, `token`은 참고다. 점수는 없다. 재지 못한 것은 통과로 세지 않고 "판정 못 함"에 적는다.
+There are seven rules. `contrast`, `overflow` and `target` are errors, `clip` and `focus` are warnings, `ko-break` is a warning or a note, and `token` is a note. There is no score. Anything that could not be measured does not count as passed and is listed under "not determined".
 
-## 실제 화면과 대조
+## Compared with real screens
 
-Pitter 웹의 가짜 API 화면에서 대화, 설정, 티켓을 두 테마와 두 폭으로 열어 12가지 상태를 쟀다. 한 상태에 1–2초 걸렸다. 나온 오류는 여섯 종류이고, 사진의 픽셀로 대비를 따로 계산해 모두 맞음을 확인했다.
+On the fake API screens of Pitter web, conversation, settings and tickets were opened in two themes and two widths, measuring 12 states. Each took 1–2 seconds. Six kinds of errors came out, and computing the contrast separately from the pixels of the pictures confirmed that all were correct.
 
-| 오류(`contrast`, 기준 4.5:1) | 잰 값 | 판정 | Slack 구조로 바뀐 뒤(#237) |
+| Error (`contrast`, threshold 4.5:1) | Measured | Verdict | After the change to the Slack structure (#237) |
 | --- | --- | --- | --- |
-| 왼쪽 아이콘 줄의 숫자 뱃지 | 4.24:1 | 맞음 | 남음 |
-| 이름 아이콘 "서" | 3.61:1 | 맞음 | 남음 |
-| 이름 아이콘 "하" | 3.99:1 | 맞음 | 남음 |
-| 이름 아이콘 "태" | 4.36:1 | 맞음 | 남음 |
-| 설정 검색 칸의 안내 글(어두운 테마) | 3.85:1 | 맞음 | 없어짐 |
-| 설정 검색 칸의 안내 글(밝은 테마) | 4.43:1 | 맞음 | 다시 재지 않음 |
+| Number badge in the left icon rail | 4.24:1 | Correct | Remains |
+| Name icon "서" | 3.61:1 | Correct | Remains |
+| Name icon "하" | 3.99:1 | Correct | Remains |
+| Name icon "태" | 4.36:1 | Correct | Remains |
+| Placeholder of the settings search field (dark theme) | 3.85:1 | Correct | Gone |
+| Placeholder of the settings search field (light theme) | 4.43:1 | Correct | Not measured again |
 
-#237 뒤에는 첫 화면의 두 폭과 설정(어두운 테마, 1440×900)만 다시 쟀다. 남은 네 가지는 이 작업에서 고치지 않았다.
+After #237, only the first screen at both widths and settings (dark theme, 1440×900) were measured again. The remaining four were not fixed in this work.
 
-같은 화면에 대비, 넘침, 잘림, 작은 단추, 사라진 포커스를 하나씩 심었다. 다섯 모두 심은 것만 새로 나왔다.
+Contrast, overflow, clipping, a small button and a missing focus indicator were planted one at a time on the same screen. In all five cases only the planted problem was new.
 
-## 대조하며 고친 것
+## Fixed during the comparison
 
-- 연 페이지를 검사하면 공간의 다른 페이지까지 크기가 바뀌어 열어 둔 창이 닫혔다. 고른 페이지만 바꾼다.
-- 화면을 덮은 막 뒤의 글을 "판정 못 함"으로 세어 티켓 보드에서 41곳이 나왔다. 지금 쓰는 화면이 아니므로 뺀다.
-- 포커스가 나가면 사라지는 단추를 "변화 없음"으로 잘못 경고했다. 비교할 모습이 없으므로 "판정 못 함"으로 센다.
+- Checking an open page also resized other pages of the space, which closed open windows. Only the chosen page is resized now.
+- Text behind an overlay covering the screen was counted as "not determined", giving 41 places on the ticket board. It is not the screen in use, so it is left out.
+- A button that disappears when focus leaves was wrongly warned about as "no change". There is no appearance to compare with, so it counts as "not determined".
 
-## 스킬 시험
+## Skill test
 
-스킬만 받은 에이전트 하나에게 대비와 넘침을 심은 작은 사이트를 맡겼다. 검사 한 번, 수정, 재검사 한 번으로 끝냈다. 색은 `DESIGN.md`의 값을 썼고, 까닭이 있을 수 있는 색은 두고 물었다. 헷갈렸다고 한 세 곳은 안내문에서 고쳤다.
+One agent, given only the skill, was handed a small site with planted contrast and overflow problems. It finished with one check, the fixes and one recheck. It used colors from `DESIGN.md`, and it left a color that might have a reason and asked about it. Three places it said were confusing were fixed in the instructions.
 
-## 알려진 한계
+## Known limits
 
-- 공간의 페이지는 1280×800으로 열린다. 폭에 따라 다른 화면을 그리는 앱은 크기가 바뀌면 열어 둔 창이 닫히므로, 휴대폰 폭에서만 열 수 있는 상태는 명령만으로 잴 수 없다. 위의 휴대폰 상태는 시험용 실행기로 크기를 먼저 맞추고 쟀다.
-- 그림이나 그라데이션 위의 글자, `canvas`, 다른 출처의 틀은 재지 못한다.
-- 포커스는 40번까지만 본다. 누를 것이 많은 화면은 "포커스를 다 보지 못함"이 나온다.
-- 앱이 있는 컴퓨터에서만 된다. 다른 기기에는 스킬을 보내지 않는다.
+- Pages in a space open at 1280×800. An app that draws different screens by width closes open windows when the size changes, so a state that can be opened only at phone width cannot be measured with the command alone. The phone states above were measured by setting the size first with a test runner.
+- Text over pictures or gradients, `canvas` and frames from other origins cannot be measured.
+- Focus is followed only up to 40 times. Screens with many things to press give "not all focus was checked".
+- It works only on the computer with the app. The skill is not sent to other devices.

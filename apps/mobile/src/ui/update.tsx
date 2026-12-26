@@ -7,7 +7,7 @@ import { Button, Fact, UpdateNotice } from './parts'
 import { Text } from './theme'
 import { SIZES } from './tokens'
 
-/** 설치한 뒤에 받은 버전으로 돌고 있으면 그 버전이 나온 때를 보여 준다. */
+/** If running a version received after installation, show when that version was released. */
 export function UpdateFact() {
   if (Updates.isEmbeddedLaunch || !Updates.createdAt) return null
   const when = Updates.createdAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -24,7 +24,7 @@ export function UpdateCheck() {
     try {
       setState((await fetchUpdate()) === 'none' ? 'latest' : 'idle')
     } catch (e) {
-      console.warn('업데이트 확인 실패', e)
+      console.warn('Update check failed', e)
       setState('failed')
     }
   }

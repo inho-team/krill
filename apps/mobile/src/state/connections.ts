@@ -19,11 +19,11 @@ const BY_CODE: Partial<Record<string, TextKey>> = {
   internal: 'knowledge.error.internal',
 }
 
-/** 연결의 요청이 실패한 까닭. 틀린 칸은 서버가 알려 준 글을 그대로 보인다. */
+/** Why a connection request failed. For an invalid field, the server's text is shown as is. */
 export function connectionProblem(t: Translate, e: unknown): string {
   if (!(e instanceof RequestFailed)) throw e
   if (e.reason !== 'refused')
-    // 연결을 모르는 옛 서버는 이 주소에 다른 답을 준다.
+    // Old servers that do not know connections give a different reply at this address.
     return t(e.status === 404 || e.status === 200 ? 'ssh.unsupported' : 'knowledge.error.offline')
   const key = BY_CODE[e.code ?? 'internal']
   return key ? t(key) : (e.detail ?? t('knowledge.error.internal'))
@@ -33,7 +33,7 @@ export const addressOf = (c: Connection) => `${c.user}@${c.host}${c.port === 22 
 
 export type ConnectionRow = { connection: Connection; terminals: ConnectionTerminal[] }
 
-/** 그룹별 목록. 이름 순서이고, 그룹이 없는 것은 마지막에 둔다. */
+/** Lists by group. Sorted by name, with ungrouped ones last. */
 export function connectionGroups(s: ConnectionsSnapshot): { group: string; rows: ConnectionRow[] }[] {
   const groups = new Map<string, ConnectionRow[]>()
   for (const connection of [...s.connections].sort((a, b) => a.name.localeCompare(b.name))) {
@@ -46,7 +46,7 @@ export function connectionGroups(s: ConnectionsSnapshot): { group: string; rows:
     .sort((a, b) => (a.group === '' ? 1 : b.group === '' ? -1 : a.group.localeCompare(b.group)))
 }
 
-/** 빠른 이동에서 찾을 서버. */
+/** Servers to find in quick jump. */
 export const connectionJumps = (list: Connection[]): JumpItem[] =>
   list.map((c) => ({
     id: `server/${c.id}`,
@@ -57,42 +57,42 @@ export const connectionJumps = (list: Connection[]): JumpItem[] =>
     to: { kind: 'server', id: c.id },
   }))
 
-/** 붙는 중에 화면이 보일 것. */
+/** What the screen shows while connecting. */
 export type OpenStep =
   | { kind: 'working' }
-  /** 관리 잠금을 풀어야 이어진다. */
+  /** Continues only after the admin lock is opened. */
   | { kind: 'locked' }
   | { kind: 'host_key'; question: HostKeyQuestion }
   | { kind: 'prompt'; prompt: ConnectionPrompt }
   | { kind: 'failed'; connectionId: string; failure: ConnectionFailure }
-  /** 컴퓨터에 닿지 못했거나 컴퓨터가 요청을 거절했다. */
+  /** The computer was out of reach, or it refused the request. */
   | { kind: 'problem'; error: RequestFailed; expired: boolean }
   | { kind: 'opened'; terminal: ConnectionTerminal }
-  /** 파일을 볼 수 있다. home은 처음 보일 폴더다. */
+  /** Files can be viewed. home is the first folder to show. */
   | { kind: 'files'; home: string }
   | { kind: 'canceled' }
 
-/** 처음 그릴 크기. 터미널 화면이 붙으면 그 화면의 크기로 바뀐다. */
+/** The size for the first draw. When a terminal screen attaches, it changes to that screen's size. */
 const SIZE = { cols: 80, rows: 24 }
 
-/** 서버 하나에 붙어 셸이나 파일을 여는 일. 묻는 말이 끝날 때까지 컴퓨터와 여러 번 주고받는다. */
+/** Connects to one server to open a shell or files. It goes back and forth with the computer until all prompts are answered. */
 export class ServerOpening {
   step: OpenStep = { kind: 'working' }
   private readonly listeners = new Set<() => void>()
-  /** 잠금을 푼 뒤에 다시 할 일. */
+  /** What to do again after unlocking. */
   private pending: () => Promise<ConnectionResult> = () => this.open()
-  /** 화면이 닫혔다. */
+  /** The screen was closed. */
   private left = false
-  /** 잠금 때문에 목록에 없던 터미널이 이미 열려 있을 수 있다. */
+  /** A terminal missing from the list because of the lock may already be open. */
   private hidden = false
 
   constructor(
     private readonly api: Connections,
     private readonly id: string,
     private readonly unlock: Unlock,
-    /** 열린 터미널이 있어도 새로 연다. */
+    /** Opens a new one even if a terminal is open. */
     private readonly fresh = false,
-    /** 셸 대신 파일을 연다. */
+    /** Opens files instead of a shell. */
     private readonly openFiles?: (id: string) => Promise<ConnectionResult>,
   ) {}
 
@@ -109,14 +109,14 @@ export class ServerOpening {
     return this.run(this.pending)
   }
 
-  /** 떠 있는 물음에 답한다. null이면 그만둔다. */
+  /** Answers the prompt on screen. null cancels. */
   answer(answers: string[] | null): Promise<void> {
     if (this.step.kind !== 'prompt') return Promise.resolve()
     const { attempt } = this.step.prompt
     return this.run(() => this.api.answer({ attempt, answers }, this.unlock.token()), true)
   }
 
-  /** 보인 호스트 키를 받아들이고 다시 연다. */
+  /** Accepts the host key shown and opens again. */
   trust(): Promise<void> {
     if (this.step.kind !== 'host_key') return Promise.resolve()
     const { connectionId, seen } = this.step.question
@@ -126,14 +126,14 @@ export class ServerOpening {
     })
   }
 
-  /** 화면을 닫는다. 컴퓨터가 답을 기다리고 있으면 그만둔다고 알린다. */
+  /** Closes the screen. If the computer is waiting for an answer, tells it we gave up. */
   leave(): void {
     this.left = true
     if (this.step.kind === 'prompt') this.giveUp(this.step.prompt.attempt)
   }
 
   private giveUp(attempt: string): void {
-    // 알리지 못해도 컴퓨터가 시간이 지나면 그만둔다.
+    // Even if it cannot be told, the computer gives up after a while.
     this.api.answer({ attempt, answers: null }).catch(() => undefined)
   }
 
@@ -165,7 +165,7 @@ export class ServerOpening {
   }
 
   private take(r: ConnectionResult): void {
-    // 닫은 뒤에 온 물음에는 답할 화면이 없다. 그 뒤에 열린 셸은 목록에 보인다.
+    // No screen can answer a prompt that arrives after closing. A shell opened after that shows in the list.
     if (this.left) return r.state === 'prompt' ? this.giveUp(r.prompt.attempt) : undefined
     if (r.state === 'opened') this.show({ kind: 'opened', terminal: r.terminal })
     else if (r.state === 'files') this.show({ kind: 'files', home: r.home })

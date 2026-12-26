@@ -1,29 +1,29 @@
-서버 ID	서비스	분류	선택지	지역	기본값	연결 주소	인증 방식	원본 위치
-github	GitHub	coding	—	—	기본	https://api.githubcopilot.com/mcp/	토큰	src/shared/mcp-servers/mcp-server-catalog.ts:21
-linear	Linear	docs	—	—	기본	https://mcp.linear.app/mcp	브라우저	src/shared/mcp-servers/mcp-server-catalog.ts:31
-vercel	Vercel	coding	—	—	기본	https://mcp.vercel.com	브라우저	src/shared/bots/bot-mcp-apps.ts:119
-sentry	Sentry	monitoring	—	—	기본	https://mcp.sentry.dev/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:127
-datadog	Datadog	monitoring	US1	US East	기본	https://mcp.datadoghq.com/v1/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:136
-datadog	Datadog	monitoring	US3	US West	—	https://mcp.us3.datadoghq.com/v1/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:136
-datadog	Datadog	monitoring	US5	US Central	—	https://mcp.us5.datadoghq.com/v1/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:136
-datadog	Datadog	monitoring	EU	Europe	—	https://mcp.datadoghq.eu/v1/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:136
-datadog	Datadog	monitoring	AP1	Japan	—	https://mcp.ap1.datadoghq.com/v1/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:136
-datadog	Datadog	monitoring	AP2	Australia	—	https://mcp.ap2.datadoghq.com/v1/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:136
-datadog	Datadog	monitoring	UK1	United Kingdom	—	https://mcp.uk1.datadoghq.com/v1/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:136
-posthog	PostHog	monitoring	—	—	기본	https://mcp.posthog.com/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:159
-cloudflare	Cloudflare	coding	—	—	기본	https://mcp.cloudflare.com/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:167
-supabase	Supabase	coding	—	—	기본	https://mcp.supabase.com/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:175
-neon	Neon	coding	—	—	기본	https://mcp.neon.tech/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:183
-netlify	Netlify	coding	—	—	기본	https://mcp.netlify.com/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:191
-gitlab	GitLab	coding	자체 호스트 입력 가능	—	기본	https://gitlab.com/api/v4/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:199
-context7	Context7	coding	—	—	기본	https://mcp.context7.com/mcp	없음	src/shared/bots/bot-mcp-apps.ts:215
-atlassian	Atlassian	docs	—	—	기본	https://mcp.atlassian.com/v2/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:223
-notion	Notion	docs	—	—	기본	https://mcp.notion.com/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:232
-stripe	Stripe	more	—	—	기본	https://mcp.stripe.com	브라우저	src/shared/bots/bot-mcp-apps.ts:241
-clickup	ClickUp	docs	—	—	기본	https://mcp.clickup.com/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:250
-airtable	Airtable	docs	—	—	기본	https://mcp.airtable.com/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:259
-todoist	Todoist	docs	—	—	기본	https://ai.todoist.net/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:268
-zapier	Zapier	docs	—	—	기본	https://mcp.zapier.com/api/v1/connect	브라우저	src/shared/bots/bot-mcp-apps.ts:277
-granola	Granola	more	—	—	기본	https://mcp.granola.ai/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:285
-intercom	Intercom	more	US	United States	기본	https://mcp.intercom.com/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:293
-intercom	Intercom	more	EU	Europe	—	https://mcp.eu.intercom.com/mcp	브라우저	src/shared/bots/bot-mcp-apps.ts:293
+Server ID	Service	Category	Choice	Region	Default	Address	Authentication	Source location
+github	GitHub	coding	—	—	Default	https://api.githubcopilot.com/mcp/	Token	src/shared/mcp-servers/mcp-server-catalog.ts:21
+linear	Linear	docs	—	—	Default	https://mcp.linear.app/mcp	Browser	src/shared/mcp-servers/mcp-server-catalog.ts:31
+vercel	Vercel	coding	—	—	Default	https://mcp.vercel.com	Browser	src/shared/bots/bot-mcp-apps.ts:119
+sentry	Sentry	monitoring	—	—	Default	https://mcp.sentry.dev/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:127
+datadog	Datadog	monitoring	US1	US East	Default	https://mcp.datadoghq.com/v1/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:136
+datadog	Datadog	monitoring	US3	US West	—	https://mcp.us3.datadoghq.com/v1/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:136
+datadog	Datadog	monitoring	US5	US Central	—	https://mcp.us5.datadoghq.com/v1/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:136
+datadog	Datadog	monitoring	EU	Europe	—	https://mcp.datadoghq.eu/v1/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:136
+datadog	Datadog	monitoring	AP1	Japan	—	https://mcp.ap1.datadoghq.com/v1/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:136
+datadog	Datadog	monitoring	AP2	Australia	—	https://mcp.ap2.datadoghq.com/v1/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:136
+datadog	Datadog	monitoring	UK1	United Kingdom	—	https://mcp.uk1.datadoghq.com/v1/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:136
+posthog	PostHog	monitoring	—	—	Default	https://mcp.posthog.com/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:159
+cloudflare	Cloudflare	coding	—	—	Default	https://mcp.cloudflare.com/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:167
+supabase	Supabase	coding	—	—	Default	https://mcp.supabase.com/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:175
+neon	Neon	coding	—	—	Default	https://mcp.neon.tech/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:183
+netlify	Netlify	coding	—	—	Default	https://mcp.netlify.com/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:191
+gitlab	GitLab	coding	Self-hosted address allowed	—	Default	https://gitlab.com/api/v4/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:199
+context7	Context7	coding	—	—	Default	https://mcp.context7.com/mcp	None	src/shared/bots/bot-mcp-apps.ts:215
+atlassian	Atlassian	docs	—	—	Default	https://mcp.atlassian.com/v2/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:223
+notion	Notion	docs	—	—	Default	https://mcp.notion.com/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:232
+stripe	Stripe	more	—	—	Default	https://mcp.stripe.com	Browser	src/shared/bots/bot-mcp-apps.ts:241
+clickup	ClickUp	docs	—	—	Default	https://mcp.clickup.com/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:250
+airtable	Airtable	docs	—	—	Default	https://mcp.airtable.com/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:259
+todoist	Todoist	docs	—	—	Default	https://ai.todoist.net/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:268
+zapier	Zapier	docs	—	—	Default	https://mcp.zapier.com/api/v1/connect	Browser	src/shared/bots/bot-mcp-apps.ts:277
+granola	Granola	more	—	—	Default	https://mcp.granola.ai/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:285
+intercom	Intercom	more	US	United States	Default	https://mcp.intercom.com/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:293
+intercom	Intercom	more	EU	Europe	—	https://mcp.eu.intercom.com/mcp	Browser	src/shared/bots/bot-mcp-apps.ts:293

@@ -24,7 +24,7 @@ export default function History() {
   const now = useNow()
   const [limit, setLimit] = useState(PAGE)
   const [history, setHistory] = useState<GitHistory>()
-  /** 읽은 요청. 지금 요청과 다르면 아직 읽는 중이다. */
+  /** The request that was read. If it differs from the current one, reading is still in progress. */
   const [settled, setSettled] = useState('')
   const [problem, setProblem] = useState('')
   const [open, setOpen] = useState('')

@@ -195,6 +195,8 @@ export type PitterServer = {
   port: number
   browser: BrowserService
   browserAgents: BrowserAgents
+  /** Reseals the connection secrets one by one. A secret stays as it is when the callback returns nothing. */
+  resealSecrets(reseal: (data: Buffer) => Promise<Buffer | undefined>): Promise<void>
   close(): Promise<void>
 }
 
@@ -822,6 +824,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     port,
     browser,
     browserAgents,
+    resealSecrets: (reseal) => connections.reseal(reseal),
     close: async () => {
       channels.close()
       await transfers.close()
