@@ -43,6 +43,8 @@ type Options = {
   toolGuide?: (memberId: string) => string
 }
 const key = 'pitter.channels.v1'
+/** The instructions around the user's text are in English, so say which language to answer in. */
+const ANSWER_LANGUAGE = "Write your answer in the language of the user's request."
 /** Images (HTML) inside an answer are read from the private folder of the session that wrote it. */
 const VISUAL_GUIDE =
   'When an image such as a chart, table or mockup would help the answer be understood, save an HTML file in the ORCA_CHAT_SCRATCH_DIR folder and, in your final answer, write ::orca-visual{file="file-name.html" title="Title"} on its own line where it should appear. You may use this folder even though it is outside the worktree. If this environment variable is not set, answer in text only.'
@@ -190,6 +192,7 @@ export class ChannelService {
             guidance(profile?.skills ?? []),
             VISUAL_GUIDE,
             'Work only inside the selected worktree. Preserve existing changes, and do not send anything outside or deploy. Tell the next assignee the relative paths of the actual outputs and the verification results.',
+            ANSWER_LANGUAGE,
             text,
           ].join('\n'),
         ),
@@ -233,6 +236,7 @@ export class ChannelService {
           ' (' +
           m.role +
           '). As one step of an automation, answer with text only. Do not use tools or work on files. Write only the result to pass to the next assignee.',
+        ANSWER_LANGUAGE,
         text,
       ].join('\n'),
     )
@@ -512,6 +516,7 @@ export class ChannelService {
             ? [this.o.toolGuide?.(m.id), VISUAL_GUIDE].filter(Boolean).join('\n')
             : 'This conversation has no space. Answer with text only, and do not run files, tools or external work or say that you did.',
           'You are ' + m.name + ' (' + m.role + '). Only your final answer is shown in the conversation.',
+          ANSWER_LANGUAGE,
           room
             ? 'Channel #' +
               room.name +

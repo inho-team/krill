@@ -127,6 +127,18 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
     return out
   }
 
+  /** Reseals the stored secrets one by one. Secrets edited or removed meanwhile are left alone. */
+  async reseal(change: (data: Buffer) => Promise<Buffer | undefined>): Promise<void> {
+    for (const id of this.sealed.keys())
+      for (const name of SECRET_NAMES) {
+        const before = this.sealed.get(id)?.[name]
+        if (before === undefined) continue
+        const next = await change(Buffer.from(before, 'base64'))
+        const now = this.sealed.get(id)
+        if (next && now?.[name] === before) this.saveSecrets(id, { ...now, [name]: next.toString('base64') })
+      }
+  }
+
   /** Host key the user accepted. */
   hostKey(id: string): HostKey | undefined {
     return this.hostKeys.get(endpoint(this.saved(id)))?.key

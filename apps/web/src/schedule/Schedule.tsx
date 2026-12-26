@@ -31,8 +31,16 @@ const blank = (date: string): ScheduleItem => ({
   ticketId: '',
   done: [],
 })
-type Props = { store: PitterStore; close(): void; openTicket(id: string): void }
-export function Schedule({ store, close, openTicket }: Props) {
+type Props = {
+  store: PitterStore
+  /** 주면 덮는 창으로 띄운다(폰 화면). 없으면 탭의 내용으로 그린다. */
+  close?(): void
+  /** 보고 있는 탭인지. */
+  active?: boolean
+  openTicket(id: string): void
+  onAutomations?: (() => void) | undefined
+}
+export function Schedule({ store, close, active = true, openTicket, onAutomations }: Props) {
   const { lang, t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const tickets = usePitter(store, (s) => s.tickets)
@@ -51,57 +59,63 @@ export function Schedule({ store, close, openTicket }: Props) {
   const [quick, setQuick] = useState('')
   const [group, setGroup] = useState('')
   const [search, setSearch] = useState('')
+  /** 다른 탭에서 돌아오면 바로 다시 읽는다. */
+  const shown = useRef(active)
   const dragged = useRef<ScheduleItem | null>(null)
   const api = store.client.schedule
   const [external, setExternal] = useState<CalendarEvent | 'new'>()
-  const google = useGoogle(store.client.calendar, day.slice(0, 7), !!draft || busy)
+  const google = useGoogle(store.client.calendar, day.slice(0, 7), !!draft || busy || !active)
   const existing = external && external !== 'new' ? external : undefined
   const allItems = [...(data?.items ?? []), ...google.items]
   useEffect(() => {
-    const el = dialog.current!
+    const el = dialog.current
+    if (!el) return
     if (el.showModal) el.showModal()
     else el.open = true
     return () => el.close?.()
   }, [])
   useEffect(() => {
-    let active = true
+    let live = true
     api
       .list()
       .then((s) => {
-        if (active) {
+        if (live) {
           setData(s)
           setDay(todayIn(s.zone))
         }
       })
       .catch(() => {
-        if (active) setError(t('cal.error'))
+        if (live) setError(t('cal.error'))
       })
     return () => {
-      active = false
+      live = false
     }
   }, [api, retry, t])
   const today = todayIn(data?.zone)
   const date = new Date(day)
   useEffect(() => {
-    if (draft || busy || !data) return
-    let active = true
+    const back = active && !shown.current
+    shown.current = active
+    if (draft || busy || !data || !active) return
+    let live = true
     const reload = () => {
       if (document.hidden) return
       void api
         .list()
         .then((next) => {
-          if (active) setData((old) => (old && next.revision > old.revision ? next : old))
+          if (live) setData((old) => (old && next.revision > old.revision ? next : old))
         })
         .catch(() => {})
     }
+    if (back) reload()
     const interval = setInterval(reload, 30000)
     window.addEventListener('focus', reload)
     return () => {
-      active = false
+      live = false
       clearInterval(interval)
       window.removeEventListener('focus', reload)
     }
-  }, [api, draft, busy, data])
+  }, [api, draft, busy, data, active])
   const groups = (x: ScheduleItem) => [...(x.list ? [x.list] : []), ...(x.tags ?? []).map((tag) => '#' + tag)]
   const options = [...new Set(allItems.flatMap(groups))].sort()
   const term = search.trim().toLocaleLowerCase()
@@ -209,7 +223,7 @@ export function Schedule({ store, close, openTicket }: Props) {
         setExternal(undefined)
         setDraft(undefined)
         setError('')
-      } else close()
+      } else close?.()
     }
   }
   const preview = () => {
@@ -318,7 +332,7 @@ export function Schedule({ store, close, openTicket }: Props) {
           <button
             title={ticket.title}
             onClick={() => {
-              close()
+              close?.()
               openTicket(ticket.id)
             }}
           >
@@ -330,23 +344,22 @@ export function Schedule({ store, close, openTicket }: Props) {
       </div>
     )
   }
-  return (
-    <dialog
-      ref={dialog}
-      className="sc"
-      aria-label={t('cal.title')}
-      onCancel={(e) => {
-        e.preventDefault()
-        cancel()
-      }}
-    >
+  const body = (
+    <>
       <header>
         <strong>{draft ? (draft.id ? t('cal.title') : t('cal.new')) : t('cal.title')}</strong>
         {!draft && google.button}
+        {!draft && onAutomations && (
+          <button className="sc-google" onClick={onAutomations}>
+            {t('settings.openAutomations')}
+          </button>
+        )}
         <small>{data?.zone}</small>
-        <button aria-label={t('mobile.close')} onClick={cancel}>
-          <CloseIcon />
-        </button>
+        {(close || draft) && (
+          <button aria-label={t('mobile.close')} onClick={cancel}>
+            <CloseIcon />
+          </button>
+        )}
       </header>
       {error && (
         <p role="alert">
@@ -709,6 +722,25 @@ export function Schedule({ store, close, openTicket }: Props) {
             </div>
           </>
         ))}
+    </>
+  )
+  if (!close)
+    return (
+      <section className="sc sc-pane" aria-label={t('cal.title')}>
+        {body}
+      </section>
+    )
+  return (
+    <dialog
+      ref={dialog}
+      className="sc"
+      aria-label={t('cal.title')}
+      onCancel={(e) => {
+        e.preventDefault()
+        cancel()
+      }}
+    >
+      {body}
     </dialog>
   )
 }

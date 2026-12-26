@@ -325,9 +325,9 @@ test('a phone has no device settings route and cannot change settings meant only
   }
   const saved = await t.local('/api/v1/settings', {
     method: 'PATCH',
-    body: JSON.stringify({ showMobileButton: false }),
+    body: JSON.stringify({ skipDeleteAutomationConfirm: true }),
   })
-  expect(await saved.json()).toMatchObject({ showMobileButton: false })
+  expect(await saved.json()).toMatchObject({ skipDeleteAutomationConfirm: true })
 })
 
 test('phone can create teams, members and tickets and move tickets', async () => {

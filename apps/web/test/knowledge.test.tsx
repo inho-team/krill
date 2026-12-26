@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Markdown } from '../src/agent/Markdown.js'
 import { ApiFailure } from '../src/api/client.js'
 import { I18nProvider } from '../src/i18n/index.js'
-import { KnowledgeWindow } from '../src/knowledge/KnowledgeWindow.js'
+import { KnowledgePane } from '../src/knowledge/KnowledgePane.js'
 import { markRange } from '../src/knowledge/mark-range.js'
 import { fakeClient } from './fake-client.js'
 
@@ -95,10 +95,9 @@ async function open(
     state.answers = [...state.answers, a]
     return a
   })
-  const close = vi.fn()
   render(
     <I18nProvider lang="ko">
-      <KnowledgeWindow client={fake.client} close={close} />
+      <KnowledgePane client={fake.client} />
     </I18nProvider>,
   )
   await flush()
@@ -112,7 +111,6 @@ async function open(
     k,
     state,
     ask,
-    close,
     changed,
     field: () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '묻기' }),
   }
@@ -156,9 +154,9 @@ test('확인된 문장과 확인 안 된 문장을 글로 구분하고, 지어�
   expect(screen.getByText('Claude로 보낸 자료 1개')).toBeTruthy()
 })
 
-test('번호를 누르면 원문의 그 자리를 칠하고, Esc는 원문만 닫는다', async () => {
+test('번호를 누르면 원문의 그 자리를 칠하고, 이 탭에서 누른 Esc로 원문만 닫는다', async () => {
   const spot = { sourceId: id(1), start: 5, end: 19 }
-  const { close } = await open({
+  await open({
     text: '앞 글. 금요일에는 **배포**하지 않는다. 뒤 글.',
     answers: [answer({ sentences: [{ text: '쉬어요.', quotes: [{ text: '금요일에는', spot }], checked: true }] })],
   })
@@ -167,12 +165,13 @@ test('번호를 누르면 원문의 그 자리를 칠하고, Esc는 원문만 �
   const pane = screen.getByRole('region', { name: '원문' })
   expect([...pane.querySelectorAll('mark')].map((m) => m.textContent).join('')).toBe('금요일에는 배포하지')
   expect(pane.contains(document.activeElement)).toBe(true)
-  fireEvent.keyDown(window, { key: 'Escape' })
+  // 다른 탭이나 창에서 누른 Esc는 받지 않는다.
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(screen.getByRole('region', { name: '원문' })).toBeTruthy()
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   await flush()
   expect(screen.queryByRole('region', { name: '원문' })).toBeNull()
-  expect(close).not.toHaveBeenCalled()
-  fireEvent.keyDown(window, { key: 'Escape' })
-  expect(close).toHaveBeenCalledOnce()
+  expect(screen.getByRole('region', { name: '지식' })).toBeTruthy()
 })
 
 test('처음 물을 때만 보내는 내용을 알리고, 취소하면 보내지 않으며 쓴 글이 남는다', async () => {
@@ -285,7 +284,7 @@ test('끌어 놓은 파일을 하나씩 넣고, 넣지 못한 파일은 이유�
     .mockResolvedValueOnce({ source: source(5), duplicate: false })
     .mockResolvedValueOnce({ source: source(1), duplicate: true })
   const files = [new File(['a'], 'a.pdf'), new File(['b'], 'b.md'), new File(['c'], 'c.exe')]
-  fireEvent.drop(screen.getByRole('dialog', { name: '지식' }), { dataTransfer: { types: ['Files'], files } })
+  fireEvent.drop(screen.getByRole('region', { name: '지식' }), { dataTransfer: { types: ['Files'], files } })
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('c.exe PDF, CSV'))
   expect(screen.getByRole('alert').textContent).toContain('b.md 같은 내용의 자료가 이미 있어요')
   expect(fake.held.map((f) => f.name)).toEqual(['a.pdf', 'b.md'])

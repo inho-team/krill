@@ -6,7 +6,6 @@ export const preferenceGroups = {
   launch: { promptCache: ['promptCacheTimerEnabled', 'promptCacheTtlMs'] },
   general: {
     workspaceSidebar: ['pinnedWorktreePlacement', 'rightSidebarOpenByDefault'],
-    railDestinations: ['showTasksButton', 'showAutomationsButton', 'showPluginsButton', 'showMobileButton'],
     confirmations: ['skipDeleteAutomationConfirm'],
     selectionPaste: ['primarySelectionMiddleClickPaste'],
   },
