@@ -273,10 +273,13 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       const daemon = daemons.get(id)
       return daemon?.state === 'connected' ? terminalAgents(id, daemon.sessions) : []
     },
+    // 비서의 전용 저장소는 늘 숨겨져 있지만 비서는 보여야 한다.
+    hidden: (s) => hosts.isHidden(s.hostId, s.worktreeId) && !teams.assistant.matches(s.hostId, s.sessionId),
   })
   daemons.on('state', (id) => watcher.refresh(id))
   daemons.on('sessions', (id) => watcher.refresh(id))
   hosts.on('hosts', (list) => watcher.sync(list))
+  hosts.on('hidden', (id: string) => watcher.rehide(id))
   const agents = new AgentRelay({
     deps,
     connection: (id) => hosts.connection(id),

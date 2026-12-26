@@ -65,10 +65,14 @@
     "steps": [
       {
         "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
         "target": "loc=css:[data-screen=board]"
       }
     ],
-    "ready": "loc=css:[role=dialog]"
+    "ready": "loc=css:[data-column=todo]"
   },
   {
     "id": "calendar",
@@ -79,10 +83,14 @@
     "steps": [
       {
         "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
         "target": "loc=css:[data-screen=calendar]"
       }
     ],
-    "ready": "loc=css:.sc[open]"
+    "ready": "loc=css:.sc-pane"
   },
   {
     "id": "work",
@@ -90,13 +98,20 @@
       "ko": "작업 현장",
       "en": "Work floor"
     },
+    "query": {
+      "workSample": "1"
+    },
     "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
       {
         "do": "click",
         "target": "loc=css:[data-screen=work]"
       }
     ],
-    "ready": "loc=css:.work-floor"
+    "ready": "loc=css:.work-floor:has(.work-card)"
   },
   {
     "id": "videos",
@@ -107,10 +122,14 @@
     "steps": [
       {
         "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
         "target": "loc=css:[data-screen=videos]"
       }
     ],
-    "ready": "loc=css:[role=dialog]"
+    "ready": "loc=css:.video-pane"
   },
   {
     "id": "knowledge",
@@ -121,10 +140,14 @@
     "steps": [
       {
         "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
         "target": "loc=css:[data-screen=knowledge]"
       }
     ],
-    "ready": "loc=css:[role=dialog]"
+    "ready": "loc=css:.kn-tab"
   },
   {
     "id": "automations",
@@ -133,6 +156,14 @@
       "en": "Automations"
     },
     "steps": [
+      {
+        "do": "click",
+        "target": "loc=css:[data-new-tab]"
+      },
+      {
+        "do": "click",
+        "target": "loc=css:[data-screen=calendar]"
+      },
       {
         "do": "click",
         "target": "loc=css:[data-screen=automations]"

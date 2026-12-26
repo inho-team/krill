@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openView } from './open-view.js'
 
 test('새 채팅 권한은 에이전트별 적용값과 구버전 공통 권한을 구분한다', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 920 })
@@ -149,20 +150,14 @@ test('SSH 호스트를 진단하고 추가, 수정, 제거한다', async ({ page
   await expect(b('호스트 제거')).toBeDisabled()
 })
 
-test('자동화 바로가기에서 반복 일정을 등록하고 기록 조회, 편집, 삭제를 확인한다', async ({ page }) => {
+test('일정 탭의 자동화 단추에서 반복 일정을 등록하고 기록 조회, 편집, 삭제를 확인한다', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 920 })
   await page.goto('/?mock=1&lang=ko')
-  const rail = page.getByRole('button', { name: '자동화 열기', exact: true })
-  await rail.click()
+  await openView(page, '일정')
+  await page.getByRole('button', { name: '자동화 열기', exact: true }).click()
   const d = page.getByRole('dialog', { name: '설정' })
   const b = (name: string) => d.getByRole('button', { name, exact: true })
   const field = (name: string) => d.getByLabel(name, { exact: true })
-  await field('사이드바에 자동화 버튼 표시').uncheck()
-  await page.keyboard.press('Escape')
-  await expect(rail).toHaveCount(0)
-  await page.getByRole('button', { name: '설정', exact: true }).click()
-  await d.locator('nav').getByRole('button', { name: '자동화', exact: true }).click()
-  await field('사이드바에 자동화 버튼 표시').check()
   await b('실행 기록').click()
   await expect(d.getByText('완료', { exact: true })).toBeVisible()
   await d.screenshot({ path: 'test-results/settings-ko-autoHistory.png' })
@@ -224,8 +219,6 @@ test('자동화 바로가기에서 반복 일정을 등록하고 기록 조회, 
   await nav('일반').click()
   await skip.locator('xpath=ancestor::section[1]').getByRole('button', { name: '이 그룹 초기화' }).click()
   await expect(skip).not.toBeChecked()
-  await page.keyboard.press('Escape')
-  await expect(rail).toBeVisible()
 })
 
 test('플러그인 설치 전에 출처와 권한을 검토하고 취소한 요청은 적용하지 않는다', async ({ page }) => {

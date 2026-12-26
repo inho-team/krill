@@ -225,6 +225,9 @@ export async function listRepos(conn: OrcaConnection): Promise<OrcaRepo[]> {
   return parseRepos(await callOrca(conn, 'repo.list', {}, Any, visibilityOptions))
 }
 
+/** 워크트리 id가 그 저장소의 것인가. id는 `저장소 id::경로`다. */
+export const inRepo = (worktreeId: string, repoId: string): boolean => worktreeId.startsWith(`${repoId}::`)
+
 export async function listProjectGroups(conn: OrcaConnection): Promise<OrcaProjectGroup[]> {
   return parseProjectGroups(await callOrca(conn, 'projectGroup.list', undefined, Any))
 }

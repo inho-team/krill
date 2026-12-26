@@ -320,7 +320,7 @@ export function SpacesTree({
           const inTerminal = (term: TreeTerminal) => terminalAgents.get(term.id)
           // 목록에 없는 워크트리의 세션도 열 수 있어야 한다. 트리를 받기 전에는 판단하지 않는다.
           const strays = trees[host.id]
-            ? here.filter((s) => (s.terminalId ? !terminals.has(s.terminalId) : !known.has(s.worktreeId)))
+            ? here.filter((s) => !s.hidden && (s.terminalId ? !terminals.has(s.terminalId) : !known.has(s.worktreeId)))
             : []
           const agentRow = (s: AgentSummary, level: number, guide: Guide) => (
             <AgentRow

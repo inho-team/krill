@@ -11,15 +11,17 @@ const css = (target: string) => {
   return target.slice('loc=css:'.length)
 }
 
-test('screen names are unique and every rail button is listed', async ({ page }) => {
+test('screen names are unique and every marked button is listed', async ({ page }) => {
   const ids = screens.map((s) => s.id)
   expect(new Set(ids).size).toBe(ids.length)
   await page.goto('/?mock=1')
-  await expect(page.locator('[data-screen=settings]')).toBeVisible()
-  const rail = await page
+  await page.locator('[data-new-tab]').click()
+  await expect(page.locator('[data-screen=board]')).toBeVisible()
+  const marked = await page
     .locator('[data-screen]')
     .evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.screen))
-  expect(ids).toEqual(expect.arrayContaining(rail))
+  expect(marked).toEqual(expect.arrayContaining(['bots', 'phone', 'settings']))
+  expect(ids).toEqual(expect.arrayContaining(marked))
 })
 
 for (const s of screens)

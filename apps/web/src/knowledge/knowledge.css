@@ -1,4 +1,4 @@
-/* 지식 창. 넓으면 세 칸, 중간이면 두 칸, 좁으면 한 칸이다. 전역 초기화(.kr button)보다 앞서도록 .kn을 붙인다. */
+/* 지식 탭. 탭의 폭이 넓으면 세 칸, 중간이면 두 칸, 좁으면 한 칸이다. 전역 초기화(.kr button)보다 앞서도록 .kn을 붙인다. */
 .kn {
   color: var(--text);
   font-size: 13px;
@@ -21,27 +21,23 @@
 .light .kn {
   --kn-mark: #ffe08f;
 }
-.kn-veil {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
+.kn-tab {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: flex;
-  justify-content: center;
-  padding: 24px;
-  background: rgb(0 0 0 / 50%);
 }
-.kn-dialog {
+.kn-pane {
+  container: kn / inline-size;
   position: relative;
-  width: min(1480px, 100%);
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--line3);
-  border-radius: 14px;
   background: var(--panel);
-  box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
 }
-.kr .kn-dialog:focus {
+.kr .kn-pane:focus {
   outline: none;
 }
 :where(.kn) :where(h1, h2, h3, p) {
@@ -644,7 +640,7 @@ div.kn-mark {
   pointer-events: none;
 }
 
-@media (max-width: 1100px) {
+@container kn (max-width: 1000px) {
   .kn-body,
   .kn-body[data-pane='source'] {
     grid-template-columns: 260px minmax(0, 1fr);
@@ -653,15 +649,7 @@ div.kn-mark {
     display: none;
   }
 }
-@media (max-width: 640px) {
-  /* 창 단추가 놓이는 줄은 비운다. */
-  .kn-veil {
-    padding: calc(env(titlebar-area-height, 0px) + env(safe-area-inset-top)) 0 env(safe-area-inset-bottom);
-  }
-  .kn-dialog {
-    border: 0;
-    border-radius: 0;
-  }
+@container kn (max-width: 640px) {
   .kn-body,
   .kn-body[data-pane='source'] {
     grid-template-columns: minmax(0, 1fr);

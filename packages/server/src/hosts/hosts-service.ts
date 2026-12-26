@@ -1,6 +1,6 @@
 import { groupOf } from '@pitter/protocol'
 import { ShellChoice, WindowsShell, type TerminalShellInfo } from '@pitter/protocol'
-import { terminalLaunchSupport } from '@pitter/orca-client'
+import { inRepo, terminalLaunchSupport } from '@pitter/orca-client'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@pitter/orca-client'
@@ -11,10 +11,10 @@ import type { HostConnectionLike, OrcaDeps } from '../orca/orca-deps.js'
 import type { Store, StoredHost } from '../storage/store.js'
 import { HostNotFound } from '../shared/errors.js'
 
-type Live = { stored: StoredHost; conn: HostConnectionLike; treeSig?: string }
+type Live = { stored: StoredHost; conn: HostConnectionLike; treeSig?: string; hidden?: string[] }
 
 /**
- * 등록한 기기들의 연결을 유지한다. 상태가 바뀌면 'hosts', 트리가 바뀌면 'tree'(hostId)를 낸다.
+ * 등록한 기기들의 연결을 유지한다. 상태가 바뀌면 'hosts', 트리가 바뀌면 'tree'(hostId), 숨긴 저장소가 바뀌면 'hidden'(hostId)을 낸다.
  * 트리 변경은 treePollMs마다 목록을 다시 읽어 비교한다(Task 3 Ruling: layout.subscribe 대신 폴링).
  */
 export class HostsService extends EventEmitter {
@@ -231,6 +231,7 @@ export class HostsService extends EventEmitter {
       this.deps.listWorktrees(conn),
       this.deps.listTerminals(conn),
     ])
+    this.keepHidden(id, repos)
     const shown = repos.filter((r) => !r.hidden)
     // 그룹에 든 저장소가 있을 때만 묻는다. 그룹을 모르는 옛 orca에는 부르지 않게 된다.
     const groups = shown.some((r) => r.groupId) ? await this.deps.listProjectGroups(conn) : []
@@ -266,6 +267,20 @@ export class HostsService extends EventEmitter {
         })),
     }))
     return [...tree, ...looseTerminals(sessions.filter((s) => !s.worktreeId || !here.has(s.worktreeId)))]
+  }
+
+  /** 그 워크트리의 저장소를 orca에서 숨겼는가. 트리를 읽을 때마다 새로 안다. */
+  isHidden(id: string, worktreeId: string): boolean {
+    return this.live.get(id)?.hidden?.some((repoId) => inRepo(worktreeId, repoId)) ?? false
+  }
+
+  private keepHidden(id: string, repos: OrcaRepo[]): void {
+    const l = this.live.get(id)
+    if (!l) return
+    const hidden = repos.filter((r) => r.hidden).map((r) => r.id)
+    if (hidden.join() === (l.hidden ?? []).join()) return
+    l.hidden = hidden
+    this.emit('hidden', id)
   }
 
   /** 명령 조회용: 경로와 숨긴 저장소까지 담은 orca 목록. */

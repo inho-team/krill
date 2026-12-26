@@ -1,4 +1,4 @@
-import { contrastOf, mixColor, SKIN_COLORS, SKINS, type PitterSettings, type Skin } from '@pitter/protocol'
+import { contrastOf, mixColor, SKIN_COLORS, SKINS, type Skin } from '@pitter/protocol'
 
 type Theme = 'dark' | 'light'
 
@@ -60,33 +60,25 @@ export function skinTokens(skin: Skin, theme: Theme): Record<`--${string}`, stri
 
 /** skins.css의 내용. 고치면 `pnpm --filter @pitter/web build:skins`로 다시 만든다. */
 export function skinsCss(): string {
-  const block = (selector: string, skin: Skin, theme: Theme, navigation: boolean) =>
+  const block = (selector: string, skin: Skin, theme: Theme, keep: (name: string) => boolean) =>
     `${selector} {\n${Object.entries(skinTokens(skin, theme))
-      .filter(([key]) => key.startsWith('--brand-') === navigation)
+      .filter(([name]) => keep(name))
       .map(([name, value]) => `  ${name}: ${value};\n`)
       .join('')}}\n`
+  const navigation = (name: string) => name.startsWith('--brand-')
+  const accent = (name: string) => name.startsWith('--skin-accent')
+  // .kr에도 거는 색은 뿌리와 같은 자리마다 건다. 뒤에 오는 스킨이 기본 스킨을 덮는다.
+  const both = (root: string, skin: Skin, keep: (name: string) => boolean) =>
+    block(`${root},\n${root} .kr`, skin, 'dark', keep) +
+    block(`${root}.light,\n${root}.light .kr,\n${root} .kr.light`, skin, 'light', keep)
   const root = ':where(:root)'
   return (
     '/* scripts/build-skins.ts가 만든다. 직접 고치지 않는다. 값은 packages/protocol/src/skins.ts에 있다. */\n' +
-    block(`${root},\n${root} .kr`, SKINS[0], 'dark', false) +
-    block(`${root}.light,\n${root}.light .kr,\n${root} .kr.light`, SKINS[0], 'light', false) +
+    both(root, SKINS[0], (name) => !navigation(name)) +
     SKINS.map((skin, i) => {
-      const at = i === 0 ? root : `:where(:root[data-skin='${skin}'])`
-      return block(at, skin, 'dark', true)
+      if (i === 0) return block(root, skin, 'dark', navigation)
+      const at = `:where(:root[data-skin='${skin}'])`
+      return block(at, skin, 'dark', navigation) + both(at, skin, accent)
     }).join('')
   )
-}
-
-/** 밝은 바탕에서는 고른 강조색이 글자로 읽히지 않아 같은 계열의 짙은 색을 쓴다. */
-const ACCENT_INK: Record<Exclude<PitterSettings['accent'], 'skin'>, string> = {
-  '#E8B86B': '#7d5700',
-  '#F07454': '#9c4a16',
-  '#8FB4FF': '#2d5bc9',
-  '#7FD1A0': '#1e7446',
-}
-
-/** 사용자가 고른 강조색. 고르지 않았으면 없다(스킨의 색을 따른다). */
-export function pickedAccent(accent: PitterSettings['accent'], light: boolean) {
-  if (accent === 'skin') return undefined
-  return { text: light ? ACCENT_INK[accent] : accent, fill: accent, on: '#1a1408' }
 }

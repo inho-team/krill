@@ -74,6 +74,19 @@
   --brand-ink: #f5f8ff;
   --brand-muted: #c0cbdf;
 }
+:where(:root[data-skin='navy']),
+:where(:root[data-skin='navy']) .kr {
+  --skin-accent: #ffcfae;
+  --skin-accent-fill: #f07454;
+  --skin-accent-on: #111827;
+}
+:where(:root[data-skin='navy']).light,
+:where(:root[data-skin='navy']).light .kr,
+:where(:root[data-skin='navy']) .kr.light {
+  --skin-accent: #9c4a16;
+  --skin-accent-fill: #f07454;
+  --skin-accent-on: #111827;
+}
 :where(:root[data-skin='purple']) {
   --brand-bar: #39164b;
   --brand-side: #4a205e;
@@ -81,6 +94,19 @@
   --brand-on: #ffffff;
   --brand-ink: #fcf5ff;
   --brand-muted: #e4c8ee;
+}
+:where(:root[data-skin='purple']),
+:where(:root[data-skin='purple']) .kr {
+  --skin-accent: #e4c8ee;
+  --skin-accent-fill: #b98ad6;
+  --skin-accent-on: #111827;
+}
+:where(:root[data-skin='purple']).light,
+:where(:root[data-skin='purple']).light .kr,
+:where(:root[data-skin='purple']) .kr.light {
+  --skin-accent: #744192;
+  --skin-accent-fill: #744192;
+  --skin-accent-on: #ffffff;
 }
 :where(:root[data-skin='white']) {
   --brand-bar: #ffffff;
@@ -90,6 +116,19 @@
   --brand-ink: #171b24;
   --brand-muted: #515968;
 }
+:where(:root[data-skin='white']),
+:where(:root[data-skin='white']) .kr {
+  --skin-accent: #ffcfae;
+  --skin-accent-fill: #f07454;
+  --skin-accent-on: #111827;
+}
+:where(:root[data-skin='white']).light,
+:where(:root[data-skin='white']).light .kr,
+:where(:root[data-skin='white']) .kr.light {
+  --skin-accent: #9c4a16;
+  --skin-accent-fill: #f07454;
+  --skin-accent-on: #111827;
+}
 :where(:root[data-skin='black']) {
   --brand-bar: #000000;
   --brand-side: #101010;
@@ -98,6 +137,19 @@
   --brand-ink: #f5f5f5;
   --brand-muted: #c2c2c2;
 }
+:where(:root[data-skin='black']),
+:where(:root[data-skin='black']) .kr {
+  --skin-accent: #ffcfae;
+  --skin-accent-fill: #f07454;
+  --skin-accent-on: #111827;
+}
+:where(:root[data-skin='black']).light,
+:where(:root[data-skin='black']).light .kr,
+:where(:root[data-skin='black']) .kr.light {
+  --skin-accent: #9c4a16;
+  --skin-accent-fill: #f07454;
+  --skin-accent-on: #111827;
+}
 :where(:root[data-skin='blue']) {
   --brand-bar: #1047ac;
   --brand-side: #1756ba;
@@ -105,4 +157,17 @@
   --brand-on: #ffffff;
   --brand-ink: #ffffff;
   --brand-muted: #e0edff;
+}
+:where(:root[data-skin='blue']),
+:where(:root[data-skin='blue']) .kr {
+  --skin-accent: #b9d3ff;
+  --skin-accent-fill: #6fa0f2;
+  --skin-accent-on: #111827;
+}
+:where(:root[data-skin='blue']).light,
+:where(:root[data-skin='blue']).light .kr,
+:where(:root[data-skin='blue']) .kr.light {
+  --skin-accent: #1756ba;
+  --skin-accent-fill: #1756ba;
+  --skin-accent-on: #ffffff;
 }

@@ -26,12 +26,13 @@ test('settings dialog sizes, light theme reaches open terminals', async ({ page 
   await expect(page.locator('.kr').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(rows).toHaveCSS('color', 'rgb(46, 52, 52)')
 
-  await dialog.getByRole('button', { name: 'Accent #8FB4FF' }).click()
+  // 스킨을 고르면 버튼과 강조 표시의 색도 함께 바뀐다.
+  await dialog.getByRole('button', { name: 'Blue', exact: true }).click()
   await expect
     .poll(() =>
       page.evaluate(() => getComputedStyle(document.querySelector('.kr')!).getPropertyValue('--accent-fill').trim()),
     )
-    .toBe('#8FB4FF')
+    .toBe('#1756ba')
   await dialog.getByRole('button', { name: 'Close' }).click()
 })
 

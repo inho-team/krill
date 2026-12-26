@@ -38,7 +38,7 @@ Checked in the built app:
 
 - It is sample data. Do not use a picture as proof that a feature works.
 - Parts that only the desktop app has, such as the window frame, the titlebar buttons and real browser tabs, look different or are missing.
-- Screens on the left bar do not open in a narrow window. Use `phone-home` for the phone layout.
+- Screens that open from the left bar or the new tab menu do not open in a narrow window. Use `phone-home` for the phone layout.
 - There is no video. The skill explains how to join pictures with `ffmpeg`.
 - The old name `krill` in the sample data is now `pitter`.
 

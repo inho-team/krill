@@ -373,24 +373,17 @@ test('기기별 셸 경로와 인수 및 WSL 배포판을 보존하고 따로 �
   await expect(save).toBeDisabled()
 })
 
-test('모바일 연결에서 폰 버튼과 복원 지연을 바꾸고 등록 코드와 기기를 관리한다', async ({ page }) => {
+test('모바일 연결에서 복원 지연을 바꾸고 등록 코드와 기기를 관리한다', async ({ page }) => {
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: async (value: string) => sessionStorage.setItem('mock-copy', value) },
     }),
   )
   await page.goto('/?mock=1&lang=ko')
-  const phone = page.locator('.rail').getByRole('button', { name: '폰 접속', exact: true })
-  await expect(phone).toHaveCount(1)
   await page.getByRole('button', { name: '설정', exact: true }).click()
   const d = page.getByRole('dialog', { name: '설정' })
   const open = () => d.locator('nav').getByRole('button', { name: '모바일 연결', exact: true }).click()
   await open()
-  const show = d.getByLabel('앱 레일에 폰 접속 버튼 표시')
-  await show.uncheck()
-  await expect(phone).toHaveCount(0)
-  await show.check()
-  await expect(phone).toHaveCount(1)
   const delay = d.getByLabel('폰 크기 세션 복원', { exact: true })
   for (const value of ['keep', '0', '1', '5', '30']) {
     await delay.selectOption(value)

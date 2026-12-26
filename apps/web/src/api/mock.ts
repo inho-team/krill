@@ -66,6 +66,7 @@ import {
   type ReviewNote,
   type WorkflowRun,
   type WorkflowsSnapshot,
+  type ChannelMessage,
 } from '@pitter/protocol'
 
 /** 시안 4.9절 값. 리셋 시각은 지금 기준으로 만든다. */
@@ -1807,6 +1808,9 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             threadId: msg.threadId,
             roomId: msg.roomId,
             text: '[Mock] ' + m.name + ' · ' + msg.text,
+            ...(r.sessionId ? { sessionId: r.sessionId } : {}),
+            // 화면 시험이 넣어 둔 답(e2e/channels-mock.spec.ts).
+            ...(window as { pitterMockAnswer?: Pick<ChannelMessage, 'text' | 'parts'> }).pitterMockAnswer,
             at: Date.now(),
             targets: [],
             runId: r.id,
