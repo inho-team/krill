@@ -9,7 +9,7 @@
 - **Screen streaming:** the page of a space is sent as JPEG to phones and other browsers. It runs only while a screen is viewing, and slow screens keep only the latest picture. The space view on the Mac also uses this instead of the picture taken every 0.5 seconds.
 - **Phone control:** taking over changes the page to the size of the phone pane, with touch, scrolling, typing, paste, back and reload. Handing back returns it to 1280×800.
 - **Answering on the phone:** alert windows, dropdowns, and date, time and color pickers are asked on the phone instead of appearing on the Mac.
-- **One screen at a time:** if another screen is in control, you can only watch, and take over with `여기서 조작` ("Control here").
+- **One screen at a time:** if another screen is in control, you can only watch, and take over with `Control here`.
 - **Needs you:** spaces that need an answer were added to the header count, the mobile Teams and Spaces screens, and phone notifications. Tapping the notification opens that space.
 - **Not on the phone:** addresses, titles, screens and control of my tabs are all rejected on the remote access port.
 
