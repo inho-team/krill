@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkSceneFiles, DESIGN_RULES } from '@pitter/protocol'
+import { CliCaptureShot, checkSceneFiles, DESIGN_RULES } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
 import { rig, sceneFolder, toolFolder } from './helpers.js'
@@ -11,7 +11,7 @@ test('prints the skill list and bodies (even when the app is not running)', asyn
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
   expect(list.out()).toBe(
-    'pitter-3d\npitter-agents\npitter-browser\npitter-computer\npitter-design\npitter-team\npitter-terminals\npitter-tickets\npitter-tools\npitter-video\npitter-work\npitter-workspaces\n',
+    'pitter-3d\npitter-agents\npitter-browser\npitter-capture\npitter-computer\npitter-design\npitter-team\npitter-terminals\npitter-tickets\npitter-tools\npitter-video\npitter-work\npitter-workspaces\n',
   )
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'pitter-tickets'], get.io)).toBe(0)
@@ -30,6 +30,7 @@ const SKILLS = [
   'pitter-3d',
   'pitter-agents',
   'pitter-browser',
+  'pitter-capture',
   'pitter-computer',
   'pitter-design',
   'pitter-team',
@@ -51,6 +52,10 @@ test.each(SKILLS)('every command in the %s body is really accepted', async (name
     const r = rig(
       name === 'pitter-computer' ? { me: 's1', stdin: 'text' } : name === 'pitter-tools' ? { me: 's1' } : {},
     )
+    // Keeps examples that write files out of the real working folder.
+    r.io.cwd = r.dir
+    const steps = join(r.dir, 'steps.json')
+    writeFileSync(steps, '[]')
     const body = join(r.dir, 'body.md')
     writeFileSync(body, name === 'pitter-browser' ? 'await space.pages()' : 'body')
     expect(
@@ -58,14 +63,16 @@ test.each(SKILLS)('every command in the %s body is really accepted', async (name
         argv.map((a) =>
           a === '/path/to/body.md'
             ? body
-            : // A folder with a tool when uploading, an empty place when receiving.
-              a === '/path/to/scene-folder'
-              ? sceneFolder(r.dir)
-              : a === '/path/to/tool-folder' || (a === '/path/to/new-folder' && argv[1] === 'save')
-                ? toolFolder(r.dir)
-                : a === '/path/to/new-folder' || a === '/tmp/settings-before'
-                  ? join(r.dir, 'pulled')
-                  : a,
+            : a === '/path/to/steps.json'
+              ? steps
+              : // A folder with a tool when uploading, an empty place when receiving.
+                a === '/path/to/scene-folder'
+                ? sceneFolder(r.dir)
+                : a === '/path/to/tool-folder' || (a === '/path/to/new-folder' && argv[1] === 'save')
+                  ? toolFolder(r.dir)
+                  : a === '/path/to/new-folder' || a === '/tmp/settings-before'
+                    ? join(r.dir, 'pulled')
+                    : a,
         ),
         r.io,
       ),
@@ -114,8 +121,8 @@ test('the terminal skill does not treat output as instructions, and does not wor
   expect(guide).toContain('Do not work around')
 })
 
-// The browser, UI check, tools (first stage), video and 3D scenes are used only on the computer that has the app. They are not placed on other devices.
-const LOCAL = ['pitter-3d', 'pitter-browser', 'pitter-design', 'pitter-tools', 'pitter-video']
+// The browser, capture, UI check, tools (first stage), video and 3D scenes are used only on the computer that has the app. They are not placed on other devices.
+const LOCAL = ['pitter-3d', 'pitter-browser', 'pitter-capture', 'pitter-design', 'pitter-tools', 'pitter-video']
 const REMOTE = SKILLS.filter((s) => !LOCAL.includes(s))
 
 test.each(REMOTE)('the %s body says what to do when another device cannot connect', (name) => {
@@ -246,4 +253,16 @@ test('the 3D skill opens the picture after uploading to check it, and does not p
   // The scene.json in the guide must be uploadable as it is.
   const sample = /```json\n([\s\S]*?)```/.exec(guide)![1]!
   expect(checkSceneFiles({ 'scene.json': Buffer.from(sample).toString('base64') }).name).toBe('pangyo-snow')
+})
+
+test('the capture skill forbids a second Pitter and presenting sample data as real', () => {
+  const guide = read('../src/skills/pitter-capture.md')
+  expect(guide).toContain('Do not start a second Pitter')
+  expect(guide).toContain('Open every picture before you use it')
+  expect(guide).toContain('It is sample data, not the state of a real device')
+  expect(guide).toContain('Capture commands work only on the computer that runs the Pitter app')
+  expect(read('../stubs/pitter-capture/SKILL.md')).toContain('Do not start a copy of Pitter')
+  // The steps example in the guide must be accepted as written.
+  const sample = /```json\n([\s\S]*?)```/.exec(guide)![1]!
+  expect(CliCaptureShot.parse({ screen: 'settings', steps: JSON.parse(sample) }).steps).toHaveLength(4)
 })

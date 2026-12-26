@@ -12,6 +12,7 @@ import * as z from 'zod'
 import { args, bodyText, flat, HelpAsked, json, text, UsageError } from './args.js'
 import { browser } from './browser.js'
 import { call, CliError, connectionFile, isWaiting } from './client.js'
+import { capture } from './capture.js'
 import { computer } from './computer.js'
 import { design } from './design.js'
 import { install, update } from './install.js'
@@ -46,7 +47,7 @@ export type Io = {
 
 const isHelp = (s: string | undefined) => s === '--help' || s === '-h'
 
-const USAGE = `Usage:
+export const USAGE = `Usage:
   pitter ticket list [--status ${TICKET_STATUSES.join('|')}] [--json]
   pitter ticket show PIT-12 [--json]
   pitter ticket create --title "title" [--body-file file|-] [--json]
@@ -119,6 +120,10 @@ const USAGE = `Usage:
   pitter design check <address> [--size 1440x900,390x844] [--wait-for target] [--design file] [--rule rule,…]
                       [--against result.json] [--out folder] [--json]
   pitter design check --space <space> --page p1 [same options]
+  pitter capture screens [--json]
+  pitter capture shot <screen> [--size 1440x900] [--lang ko|en] [--skin name] [--theme dark|light]
+    [--steps file.json] [--out file.png|folder] [--json]
+  pitter capture menu app|tray|page [--lang ko|en] [--json]
   pitter tool list [--json]
   pitter tool show <name> [--json]
   pitter tool save <folder> [--json]
@@ -139,6 +144,7 @@ const LOCAL = new Map(
     video: { name: 'Video', run: video },
     scene: { name: '3D scene', run: scene },
     design: { name: 'UI check', run: design },
+    capture: { name: 'capture', run: capture },
   }),
 )
 

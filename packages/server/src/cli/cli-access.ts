@@ -48,6 +48,8 @@ import { mountVideoCliRoutes } from '../video/video-routes.js'
 import type { VideoService } from '../video/video.js'
 import type { DesignChecks } from '../design/design-check.js'
 import { mountDesignCliRoutes } from '../design/design-routes.js'
+import type { Captures } from '../capture/captures.js'
+import { mountCaptureCliRoutes } from '../capture/capture-routes.js'
 import { mountSceneCliRoutes, type SceneCli } from '../scenes/scene-routes.js'
 
 export const CLI_FILE = 'cli.json'
@@ -84,6 +86,7 @@ export type CliServices = {
   video: VideoService
   scenes: SceneCli
   design: DesignChecks
+  capture: Captures
   /** Tools made by bots. The bot is found from the calling session. */
   tools?: { service: BotTools; botOf: BotOf }
 }
@@ -108,6 +111,7 @@ export function createCliRoutes(
     video,
     scenes,
     design,
+    capture,
   }: CliServices,
   auth: (token: string | undefined) => CliCaller | undefined,
 ): Hono {
@@ -152,6 +156,11 @@ export function createCliRoutes(
   cli.use('/design/*', async (c, next) => {
     if (!c.get('caller').local)
       return fail(c, 403, 'forbidden', 'UI check commands work only on the computer that has the Pitter app.')
+    await next()
+  })
+  cli.use('/capture/*', async (c, next) => {
+    if (!c.get('caller').local)
+      return fail(c, 403, 'forbidden', 'Capture commands work only on the computer that runs the Pitter app.')
     await next()
   })
   // Scenes from other devices will be opened in the next stage.
@@ -331,6 +340,7 @@ export function createCliRoutes(
   mountVideoCliRoutes(cli as unknown as Hono, video)
   mountSceneCliRoutes(cli as unknown as Hono, scenes)
   mountDesignCliRoutes(cli as unknown as Hono, design)
+  mountCaptureCliRoutes(cli as unknown as Hono, capture)
   cli.all('*', (c) => fail(c, 404, 'not_found', 'Unknown command route.'))
   cli.onError((e, c) => {
     if (e instanceof LookupError) {

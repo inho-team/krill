@@ -8,8 +8,8 @@ const reloadWindow = (w: BaseWindow | undefined) => {
   if (w instanceof BrowserWindow) w.reload()
 }
 
-/** App menu. The screen takes ⌃` itself (as a menu shortcut it would never reach the screen's keydown). */
-export function buildMenu(
+/** App menu entries. The page handles ⌃` itself, because a menu shortcut would swallow the keydown. */
+export function menuTemplate(
   send: (cmd: DesktopCommand) => void,
   ko: boolean,
   opts: {
@@ -19,10 +19,10 @@ export function buildMenu(
     /** Whether this app has browser tabs (Mac). */
     browser?: boolean
   } = {},
-): Menu {
+): MenuItemConstructorOptions[] {
   const { changeServer, browser } = opts
   const L = (k: string, e: string) => (ko ? k : e)
-  const template: MenuItemConstructorOptions[] = [
+  return [
     {
       label: APP_TITLE,
       submenu: [
@@ -105,5 +105,6 @@ export function buildMenu(
     },
     { role: 'windowMenu' },
   ]
-  return Menu.buildFromTemplate(template)
 }
+
+export const buildMenu = (...of: Parameters<typeof menuTemplate>): Menu => Menu.buildFromTemplate(menuTemplate(...of))

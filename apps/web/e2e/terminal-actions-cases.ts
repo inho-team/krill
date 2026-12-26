@@ -111,7 +111,7 @@ export function registerTerminalActionsTests() {
     await open()
     const menu = page.getByRole('menu', { name: 'Quick Commands', exact: true })
     await expect(menu).toHaveCSS('width', '240px')
-    await expect(menu.locator('h4')).toHaveText(['krill', 'Global'])
+    await expect(menu.locator('h4')).toHaveText(['pitter', 'Global'])
     const first = menu.getByRole('menuitem', { name: /첫 명령/ })
     await expect(first).toBeFocused()
     await expect(first).toContainText('Insert')

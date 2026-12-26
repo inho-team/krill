@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+
 /** Sleep prevention. On by default. Electron's powerSaveBlocker is injected for testing. */
 export type AwakeMode = 'on' | 'agents' | 'off'
 /** screen: also keep the screen on while blocking. */
@@ -21,6 +23,18 @@ export function readAwake(raw: unknown): AwakeSetting | undefined {
   if (v.mode === 'on' || v.mode === 'agents' || v.mode === 'off') return { mode: v.mode, screen: v.screen === true }
   return typeof v.on === 'boolean' ? { mode: v.on ? 'on' : 'off', screen: false } : undefined
 }
+
+/** The settings file. A missing or broken file falls back to the default. */
+export const awakeFile = (file: string) => ({
+  load: (): unknown => {
+    try {
+      return JSON.parse(readFileSync(file, 'utf8'))
+    } catch {
+      return undefined
+    }
+  },
+  save: (s: AwakeSetting) => writeFileSync(file, JSON.stringify(s)),
+})
 
 export function createCaffeinate(opts: { blocker: Blocker; load(): unknown; save(s: AwakeSetting): void }): {
   get(): AwakeState

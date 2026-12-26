@@ -52,6 +52,7 @@ This repository is public. Treat every pushed commit as permanently published.
 - `pnpm check` (type check, lint, format, tests) must pass before you commit.
 - The web UI does not know orca formats. Keep code that handles orca responses in `packages/orca-client` only.
 - Do not silently ignore an unknown orca response. Raise an error that names the method and describes the received value, with any secrets removed.
+- When you add a screen feature, add its command and skill too, and record it in `scripts/cli-parity.json`. Without a command, give the reason under `user` (only the user may do it) or `screen` (it has no meaning outside the screen), or list it under `todo` if it is not built yet.
 
 ## Commits
 

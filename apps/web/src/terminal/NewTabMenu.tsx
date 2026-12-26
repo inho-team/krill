@@ -178,6 +178,7 @@ export function NewTabMenu({
                 return (
                   <Item
                     key={view}
+                    screen={view}
                     icon={<Icon size={16} />}
                     label={t(title)}
                     hint={view === 'board' ? displayKeys(keys.taskBoard) : ''}
@@ -290,11 +291,20 @@ function Sep() {
   return <div role="separator" style={{ height: 1, background: 'var(--line2)', margin: '6px 4px' }} />
 }
 
-function Item(p: { icon: ReactNode; label: string; hint?: string; title?: string | undefined; onClick?: () => void }) {
+function Item(p: {
+  /** Name that screen capture clicks (public/demo-screens.json). */
+  screen?: string
+  icon: ReactNode
+  label: string
+  hint?: string
+  title?: string | undefined
+  onClick?: () => void
+}) {
   const off = !p.onClick
   return (
     <button
       role="menuitem"
+      data-screen={p.screen}
       className="row"
       disabled={off}
       title={p.title}

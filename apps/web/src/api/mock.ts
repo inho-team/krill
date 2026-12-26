@@ -44,12 +44,12 @@ import { createMockSpeech } from './mock-speech.js'
 import { mockScenes } from './mock-scenes.js'
 import { createMockVideo } from './mock-video.js'
 import { createMockWork } from './mock-work.js'
+import { demoSettings } from './demo-settings.js'
 import { createMockConnections } from './mock-connections.js'
 import { createMockKnowledge } from './mock-knowledge.js'
 import { isDaemonTerminal, isOrcaTerminal } from './terminal-id.js'
 import {
   DEFAULT_PERSONALITY,
-  DEFAULT_SETTINGS,
   mergeSettings,
   unrunnable,
   workflowTemplate,
@@ -147,7 +147,7 @@ const trees: Record<string, TreeRepo[]> = {
   mac: [
     {
       id: 'krill',
-      name: 'krill',
+      name: 'pitter',
       worktrees: [
         {
           id: 'k-main',
@@ -166,9 +166,9 @@ const trees: Record<string, TreeRepo[]> = {
         },
         {
           id: 'k-2',
-          branch: 'feat/krill-desktop-workspace',
+          branch: 'feat/pitter-desktop-workspace',
           isMain: false,
-          displayName: 'feat/krill-desktop-workspace',
+          displayName: 'feat/pitter-desktop-workspace',
           terminals: [{ id: 't2', title: 'cargo build' }],
         },
         {
@@ -209,7 +209,7 @@ const trees: Record<string, TreeRepo[]> = {
     },
     {
       id: 'krill',
-      name: 'krill',
+      name: 'pitter',
       kind: 'krill',
       worktrees: [
         {
@@ -893,7 +893,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     hostPrefs.set(id, state)
     return state
   }
-  let settings: PitterSettings = DEFAULT_SETTINGS
+  let settings: PitterSettings = demoSettings(typeof location === 'undefined' ? '' : location.search)
   let teams = mockTeams()
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('soloChat'))
     teams.members = teams.members.map((m) => {
@@ -938,7 +938,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   }
   let remote: RemoteStatus = {
     enabled: true,
-    url: 'https://krill-mac.example.ts.net:47843',
+    url: 'https://pitter-mac.example.ts.net:47843',
     tailscale: 'ok',
     keepPhoneSize: false,
     restoreMinutes: 5,

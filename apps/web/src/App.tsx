@@ -701,7 +701,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         {tabs.length > 0 && (
           <button onClick={() => setOverview(false)}>{t('room.tabs', { count: tabs.length })}</button>
         )}
-        <button title={t('tabs.new')} aria-label={t('tabs.newLabel')} onClick={showMenu}>
+        <button data-new-tab title={t('tabs.new')} aria-label={t('tabs.newLabel')} onClick={showMenu}>
           <PlusIcon size={17} />
         </button>
         {panelOpener('right', true)}

@@ -11,7 +11,14 @@ export type InstallFiles = {
 }
 
 /** Skills for commands that work only on the computer with the app. Placed on other devices, they would make agents choose commands that do not work. */
-const LOCAL_ONLY = new Set(['pitter-3d', 'pitter-browser', 'pitter-design', 'pitter-tools', 'pitter-video'])
+const LOCAL_ONLY = new Set([
+  'pitter-3d',
+  'pitter-browser',
+  'pitter-capture',
+  'pitter-design',
+  'pitter-tools',
+  'pitter-video',
+])
 
 /** Reads the files to give to other devices from the command folder inside the app. */
 export function readInstallFiles(dir: string): InstallFiles {
