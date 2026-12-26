@@ -15,26 +15,26 @@ struct SwsContext;
 
 namespace vengine {
 
-// 한 스레드에서 클립 하나를 열고 요청한 시각의 프레임을 불투명 RGBA로 변환한다.
+// Opens one clip on one thread and converts the frame at the requested time to opaque RGBA.
 class Decoder {
 public:
-  // 열기 실패, 영상 스트림 없음, 코덱 없음은 경로를 담은 std::runtime_error로 알린다.
+  // Failure to open, no video stream and no codec are reported as a std::runtime_error with the path.
   Decoder(const std::string &path, uint32_t out_w, uint32_t out_h);
   ~Decoder();
   Decoder(const Decoder &) = delete;
   Decoder &operator=(const Decoder &) = delete;
 
-  // 영상 스트림 길이(초)
+  // Length of the video stream (seconds)
   double duration() const;
-  // 원본 영상 크기(px). fit "contain" 계산에 쓴다.
+  // Size of the original video (px). Used to compute fit "contain".
   uint32_t video_width() const;
   uint32_t video_height() const;
-  // 지금 들고 있는 프레임의 시각(초). 아직 없으면 -1.
+  // Time of the frame currently held (seconds). -1 when there is none yet.
   double position() const;
-  // seconds 시각에 보이는 프레임(그 시각 이하의 마지막 프레임). 끝을 넘으면 마지막 프레임.
-  // 디코드할 수 없으면 검정 프레임. 예외를 내지 않는다.
+  // The frame visible at seconds (the last frame at or before that time). The last frame when past the end.
+  // A black frame when it cannot decode. Never throws.
   rust::Vec<uint8_t> frame_at(double seconds) noexcept;
-  // frame_at과 같지만 out(길이 out_w*out_h*4)에 바로 쓴다. 크기가 다르거나 프레임이 없으면 false.
+  // Same as frame_at but writes directly to out (length out_w*out_h*4). false when the size differs or there is no frame.
   bool frame_into(double seconds, rust::Slice<uint8_t> out) noexcept;
 
 private:
