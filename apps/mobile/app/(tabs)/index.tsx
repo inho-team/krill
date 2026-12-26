@@ -94,6 +94,9 @@ export default function Home() {
             {!channels.length && q === '' && rooms.phase !== 'loading' && (
               <Hint>{t(rooms.phase === 'unsupported' ? 'home.unsupported' : 'home.noChannels')}</Hint>
             )}
+            {rooms.phase === 'ready' && (
+              <Line label={t('room.create')} lead={<Mark>＋</Mark>} onPress={() => go('/new-room')} />
+            )}
           </Section>
           <Section title={t('home.dms')}>
             {people.map((r) => (
@@ -105,7 +108,7 @@ export default function Home() {
             <Section title={t('home.worktrees')}>
               {worktrees.map((w) => {
                 const needs = w.sessions.filter((s) => s.status === 'attention').length
-                const place = hosts.length > 1 ? w.host : undefined
+                const place = w.host
                 return (
                   <Line
                     key={`${w.hostId}/${w.id}`}
@@ -115,7 +118,10 @@ export default function Home() {
                     on={isOpen(opened, 'worktree/[host]/[id]', { host: w.hostId, id: w.id })}
                     onPress={() => go({ pathname: '/worktree/[host]/[id]', params: { host: w.hostId, id: w.id } })}
                     tail={
-                      needs > 0 ? <Pill>{t('home.needN', { n: needs })}</Pill> : place ? <Quiet>{place}</Quiet> : null
+                      <>
+                        <Quiet>{place}</Quiet>
+                        {needs > 0 && <Pill>{t('home.needN', { n: needs })}</Pill>}
+                      </>
                     }
                     say={[w.name, place, needs > 0 && t('home.needN', { n: needs })].filter(Boolean).join(', ')}
                   />

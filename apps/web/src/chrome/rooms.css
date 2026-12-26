@@ -336,3 +336,57 @@
 .kr .room-choices button:hover {
   background: var(--hover);
 }
+
+.channel-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.channel-roster legend,
+.channel-work summary {
+  font-weight: 600;
+  padding: 0 0 8px;
+}
+.room-form .channel-roster label {
+  background: var(--surface);
+  padding: 9px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  gap: 7px;
+  cursor: pointer;
+}
+.channel-roster label:has(:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.channel-roster label:has(:disabled) {
+  cursor: default;
+}
+.channel-roster label span:last-child,
+.channel-work label span {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-width: 0;
+}
+.channel-roster small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.channel-work {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.channel-work summary {
+  cursor: pointer;
+}
+.channel-work label {
+  margin-top: 8px;
+}
+.channel-work label span {
+  width: 25%;
+}

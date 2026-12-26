@@ -1,7 +1,10 @@
+import { Configure } from './ChannelSetup.js'
 import { useCommandPicker } from '../agent/CommandPicker.js'
 import { BotTools, type BotToolsClient } from './BotTools.js'
 import {
   callTargets,
+  channelTeams,
+  defaultRecipient,
   isPending,
   mentions,
   type Member,
@@ -11,7 +14,6 @@ import {
   type ChannelMessage,
   type ChannelRef,
   type ChannelSession,
-  type Room,
 } from '@pitter/protocol'
 import { useEffect, useState, useRef, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { DialogFrame } from '../team/DialogFrame.js'
@@ -68,15 +70,15 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
     }),
     [skills],
   )
-  const joined = participants.map((m) => m.id)
+  const invited = room ? channelTeams(room, p.teams) : []
   const people = dm
     ? []
     : [
-        { kind: 'team' as const, id: 'all', name: t('mention.everyone'), detail: t('mention.everyoneHelp') },
         ...callTargets({
-          teams: p.teams.filter((x) => x.memberIds.some((id) => joined.includes(id))),
+          teams: invited,
           members: participants,
-        }),
+        }).filter((target) => target.name !== 'all'),
+        { kind: 'team' as const, id: 'all', name: t('mention.everyone'), detail: t('mention.everyoneHelp') },
       ]
   const menu = useCommandPicker(
     { agent: 'channel', hostId: 'channel', sessionId: 'channel', commands, people },
@@ -337,8 +339,18 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
     )
   const title = dm ? dm.name : '# ' + room?.name
   const root = messages.find((m) => m.id === thread)
-  const explicit = dm ? [] : mentions(r.draft, participants, false, p.teams)
-  const recipients = explicit.length ? explicit : (root?.targets ?? (lead ? [lead.id] : []))
+  const explicit = dm ? [] : mentions(r.draft, participants, false, invited)
+  const recipients = explicit.length
+    ? explicit
+    : lead
+      ? [
+          defaultRecipient(
+            lead.id,
+            root,
+            participants.map((m) => m.id),
+          ),
+        ]
+      : []
   const missing = recipients.filter((id) => (dm ? !at : !room?.participants.find((x) => x.memberId === id)?.ref))
   return (
     <>
@@ -371,16 +383,14 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
             {t('room.lead')} · {lead.name}
           </span>
         )}
-        {p.teams
-          .filter((team) => lead && team.memberIds.includes(lead.id))
-          .map((team) => (
-            <span key={team.id} style={{ display: 'inline-flex', gap: 16 }}>
-              <button onClick={() => p.editTeam(team.id)}>
-                <GearIcon size={14} /> {team.name} · {t('room.teamSettings')}
-              </button>
-              <button onClick={() => p.openTeamFlow(team.id)}>{t('wf.center')}</button>
-            </span>
-          ))}
+        {(room?.teamIds ? invited : p.teams.filter((team) => lead && team.memberIds.includes(lead.id))).map((team) => (
+          <span key={team.id} style={{ display: 'inline-flex', gap: 16 }}>
+            <button onClick={() => p.editTeam(team.id)}>
+              <GearIcon size={14} /> {team.name} · {t('room.teamSettings')}
+            </button>
+            <button onClick={() => p.openTeamFlow(team.id)}>{t('wf.center')}</button>
+          </span>
+        ))}
         {dm && spaces.length ? (
           <select
             aria-label={t('room.space')}
@@ -560,130 +570,6 @@ export function RoomDialog(p: Props) {
   return <Configure {...p} room={p.rooms.data.rooms.find((r) => r.id === d.room)} />
 }
 
-function Configure(p: Props & { room: Room | undefined }) {
-  const { room, rooms: r, members, spaces } = p
-  const { t } = useI18n()
-  const [name, setName] = useState(room?.name ?? '')
-  const sole = !room && members.length === 1 ? members[0] : undefined
-  const [lead, setLead] = useState(room?.leadId ?? sole?.id ?? '')
-  const [refs, setRefs] = useState(() => {
-    const initial = new Map(room?.participants.map((x) => [x.memberId, x.ref]))
-    if (sole) initial.set(sole.id, null)
-    return initial
-  })
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const close = () => r.edit(undefined)
-  const save = async () => {
-    setBusy(true)
-    try {
-      const participants = members.flatMap((m) => {
-        const ref = refs.get(m.id)
-        return refs.has(m.id)
-          ? [{ memberId: m.id, ref: ref ? { hostId: ref.hostId, worktreeId: ref.worktreeId } : null }]
-          : []
-      })
-      const result = await r.act({ kind: 'room', id: room?.id, room: { name, leadId: lead, participants } })
-      p.openRoom(room?.id ?? result.rooms.at(-1)!.id)
-      close()
-    } catch (e) {
-      setError(errorText(e))
-      setBusy(false)
-    }
-  }
-  return (
-    <DialogFrame
-      title={t(room ? 'room.configure' : 'room.new')}
-      maxWidth={590}
-      zIndex={60}
-      onClose={close}
-      footer={
-        <button className="room-save" disabled={busy || !name.trim() || !refs.has(lead)} onClick={() => void save()}>
-          {t('room.save')}
-        </button>
-      }
-    >
-      <div className="room-form">
-        <label>
-          {t('room.name')} {t('teamDlg.required')}
-          <input required value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <p>
-          {t('room.selectLead')} {t('room.assign')}
-        </p>
-        {members.map((m) => {
-          const at = refs.get(m.id)
-          return (
-            <div className="room-person" key={m.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={refs.has(m.id)}
-                  onChange={(e) => {
-                    const next = new Map(refs)
-                    if (e.target.checked) {
-                      next.set(m.id, p.selected ?? spaces[0] ?? null)
-                      if (!refs.has(lead)) setLead(m.id)
-                    } else {
-                      next.delete(m.id)
-                      if (lead === m.id) setLead([...next.keys()][0] ?? '')
-                    }
-                    setRefs(next)
-                  }}
-                />
-                <Avatar m={m} size={22} font={11} />
-                {m.name}
-              </label>
-              {refs.has(m.id) && (
-                <select
-                  value={at ? workspaceKey(at) : ''}
-                  aria-label={m.name + ' ' + t('room.space')}
-                  onChange={(e) =>
-                    setRefs(new Map(refs).set(m.id, spaces.find((s) => workspaceKey(s) === e.target.value) ?? null))
-                  }
-                >
-                  <option value="">{t('room.unassigned')}</option>
-                  {at && !spaces.some((s) => workspaceKey(s) === workspaceKey(at)) && (
-                    <option value={at ? workspaceKey(at) : ''}>{at.worktreeId}</option>
-                  )}
-                  {spaces.map((s) => (
-                    <option key={workspaceKey(s)} value={workspaceKey(s)}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )
-        })}
-        {!members.length && (
-          <button
-            onClick={() => {
-              close()
-              p.editMember('new')
-            }}
-          >
-            {t('left.addMember')}
-          </button>
-        )}
-        {!spaces.length && <p>{t('room.noSpace')}</p>}
-        <label>
-          {t('room.lead')} {t('teamDlg.required')}
-          <select required value={lead} onChange={(e) => setLead(e.target.value)}>
-            {members
-              .filter((m) => refs.has(m.id))
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        {error && <div role="alert">{error}</div>}
-      </div>
-    </DialogFrame>
-  )
-}
 function Profile(p: Props & { member: Member }) {
   const { rooms: r, member: m } = p
   const { t } = useI18n()

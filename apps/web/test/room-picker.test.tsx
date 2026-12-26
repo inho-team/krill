@@ -55,10 +55,10 @@ test('채널에서 /로 스킬을, @로 팀과 팀원을 찾아 넣는다', asyn
   expect(field.value).toBe('/my-test ')
   await type('@')
   expect(screen.getAllByRole('option').map((o) => o.querySelector('strong')!.textContent)).toEqual([
-    '@전체',
     '@백엔드',
     '@민수',
     '@서하',
+    '@all',
   ])
   await type('@백')
   fireEvent.click(screen.getByRole('option'))

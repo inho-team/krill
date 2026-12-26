@@ -15,6 +15,8 @@ const room = z
       .max(64)
       .regex(/^[^#@\r\n]+$/),
     leadId: id,
+    teamIds: z.array(id).max(32).optional(),
+    botIds: z.array(id).max(32).optional(),
     participants: z
       .array(z.object({ memberId: id, ref: ref.nullable() }).strict())
       .min(1)
@@ -128,32 +130,76 @@ export function channelRoom(
   }
 }
 export class ChannelError extends Error {}
-/** members는 채널 참여자다. 팀을 부르면 그 팀에서 참여 중인 팀원을 모두 부른다. */
-export function mentions(text: string, members: Member[], strict = true, teams: Team[] = []) {
-  const names = [...members].sort((a, b) => b.name.length - a.name.length)
+/** 팀과 직접 고른 봇을 합친다. 첫 팀의 리더를 우선하고 같은 봇은 한 번만 등록한다. */
+export function channelRoster(teamIds: string[], botIds: string[], teams: Team[], members: Member[]) {
+  const refs = new Map<string, ChannelRef | null>()
+  let leadId = ''
+  const add = (id: string, space?: ChannelRef | null) => {
+    const m = members.find((x) => x.id === id)
+    if (!m || refs.has(id)) return
+    const at = space ?? m.session
+    refs.set(id, at ? { hostId: at.hostId, worktreeId: at.worktreeId } : null)
+  }
+  for (const id of teamIds) {
+    const team = teams.find((t) => t.id === id)
+    if (!team) continue
+    for (const memberId of team.memberIds) add(memberId, team.defaultSpace)
+    if (!leadId && team.leadId && team.memberIds.includes(team.leadId) && refs.has(team.leadId)) leadId = team.leadId
+  }
+  for (const id of botIds) add(id)
+  const participants = [...refs].map(([memberId, ref]) => ({ memberId, ref }))
+  return { leadId: leadId || participants[0]?.memberId || '', participants }
+}
+
+/** 기존 채널에는 팀 선택 기록이 없다. 어느 경우에도 참여하지 않은 봇은 호출하지 않는다. */
+export function channelTeams(room: RoomInput, teams: Team[]) {
+  return teams.filter(
+    (t) =>
+      (!room.teamIds || room.teamIds.includes(t.id)) &&
+      t.memberIds.some((id) => room.participants.some((p) => p.memberId === id)),
+  )
+}
+
+export function defaultRecipient(leadId: string, root: ChannelMessage | undefined, ids: string[]) {
+  const prior = root?.targets.length === 1 ? root.targets[0] : undefined
+  return prior && ids.includes(prior) ? prior : leadId
+}
+
+/** 인용이나 코드 안에서 언급한 예시는 호출하지 않는다. 봇은 줄 맨 앞에 수신자를 명시한다. */
+export function mentions(text: string, members: Member[], strict = true, teams: Team[] = [], handoff = false) {
+  const names = [
+    ...members.map((m) => ({ name: m.name, ids: [m.id] })),
+    ...teams.map((t) => ({ name: t.name, ids: t.memberIds.filter((id) => members.some((m) => m.id === id)) })),
+  ].sort((a, b) => b.name.length - a.name.length)
   const result = new Set<string>()
-  const boundary = /^[\s,.!?;:，。！？]|^$/
-  for (const match of text.matchAll(/(?:^|\s)@/gu)) {
-    const word = text.slice(match.index + match[0].length)
-    const has = (n: string) => word.startsWith(n) && boundary.test(word.slice(n.length))
-    if (['팀', '전체', 'all', 'team'].some(has)) {
-      for (const m of names) result.add(m.id)
+  let fence = ''
+  for (const raw of text.split('\n')) {
+    const marker = raw.trimStart().match(/^`{3,}|^~{3,}/)?.[0]
+    if (marker) {
+      if (!fence) fence = marker
+      else if (marker.startsWith(fence) && raw.trim() === marker) fence = ''
       continue
     }
-    const m = names.find((n) => has(n.name))
-    const team = teams.filter((x) => has(x.name)).sort((a, b) => b.name.length - a.name.length)[0]
-    if (team && team.name.length > (m?.name.length ?? 0)) {
-      const inside = names.filter((n) => team.memberIds.includes(n.id))
-      if (inside.length && !teams.some((x) => x.id !== team.id && x.name === team.name)) {
-        for (const n of inside) result.add(n.id)
-        continue
+    if (fence || /^\s*>/.test(raw) || (handoff && !raw.startsWith('@'))) continue
+    const line = raw.replace(/(`+).*?\1/g, ' ')
+    let end = 0
+    for (const match of line.matchAll(/(?:^|[\s,，])@/gu)) {
+      const start = match.index + match[0].length
+      if (handoff && !/^[\s,，]*$/.test(line.slice(end, start - 1))) break
+      const word = line.slice(start)
+      const has = (n: string) => word.startsWith(n) && /^(?:[\s,!?;:，。！？]|\.(?:\s|$)|$)/.test(word.slice(n.length))
+      const target = names.find((n) => has(n.name))
+      if (has('all') && (!target || target.name.length <= 3)) {
+        for (const m of members) result.add(m.id)
+        end = start + 3
+      } else if (!target?.ids.length || names.some((n) => n !== target && n.name === target.name)) {
+        if (strict) throw new ChannelError('태그한 팀이나 봇의 이름과 채널 참여 여부를 확인해 주세요.')
+        if (handoff) break
+      } else {
+        for (const id of target.ids) result.add(id)
+        end = start + target.name.length
       }
     }
-    if (!m || names.some((n) => n.id !== m.id && n.name === m.name)) {
-      if (strict) throw new ChannelError('멘션할 팀원의 이름과 채널 참여 여부를 확인해 주세요.')
-      continue
-    }
-    result.add(m.id)
   }
   return [...result]
 }
@@ -189,11 +235,24 @@ export function applyChannelAction(s: ChannelSnapshot, a: ChannelAction, members
     const ids = a.room.participants.map((p) => p.memberId)
     if (!ids.includes(a.room.leadId) || !ids.every(has) || new Set(ids).size !== ids.length)
       throw new ChannelError('채널 참여자와 담당자를 확인해 주세요.')
+    const { teamIds, botIds } = a.room
+    if (teamIds || botIds) {
+      if (
+        !teamIds ||
+        !botIds ||
+        teamIds.some((id) => !teams.some((t) => t.id === id && t.memberIds.length)) ||
+        !botIds.every(has)
+      )
+        throw new ChannelError('선택한 팀과 봇을 확인해 주세요.')
+      const roster = channelRoster(teamIds, botIds, teams, members)
+      if (ids.length !== roster.participants.length || roster.participants.some((p) => !ids.includes(p.memberId)))
+        throw new ChannelError('팀 구성이 바뀌었어요. 참여자를 다시 확인해 주세요.')
+    }
     if (s.rooms.some((r) => r.id !== a.id && r.name === a.room.name))
       throw new ChannelError('같은 이름의 채널이 있어요.')
     const existing = s.rooms.find((r) => r.id === a.id)
     if (a.id && !existing) throw new ChannelError('채널을 찾을 수 없어요.')
-    if (existing) Object.assign(existing, a.room)
+    if (existing) s.rooms[s.rooms.indexOf(existing)] = { ...a.room, id: existing.id }
     else s.rooms.push({ ...a.room, id: crypto.randomUUID() })
   } else {
     if (s.messages.some((m) => m.id === a.id)) return
@@ -202,8 +261,16 @@ export function applyChannelAction(s: ChannelSnapshot, a: ChannelAction, members
     const root = s.messages.find((m) => m.roomId === a.roomId && m.id === a.threadId && m.id === m.threadId)
     if (a.threadId && !root) throw new ChannelError('스레드를 찾을 수 없어요.')
     const people = members.filter((m) => room.participants.some((p) => p.memberId === m.id))
-    const explicit = a.roomId.startsWith('dm:') ? [] : mentions(a.text, people, true, teams)
-    const targets = explicit.length ? explicit : root ? root.targets : [room.leadId]
+    const explicit = a.roomId.startsWith('dm:') ? [] : mentions(a.text, people, true, channelTeams(room, teams))
+    const targets = explicit.length
+      ? explicit
+      : [
+          defaultRecipient(
+            room.leadId,
+            root,
+            people.map((m) => m.id),
+          ),
+        ]
     if (!targets.every(has)) throw new ChannelError('담당 팀원을 다시 지정해 주세요.')
     enqueue(
       s,

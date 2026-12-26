@@ -170,6 +170,7 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
         <Stack.Screen name="branches/[host]/[id]" />
         <Stack.Screen name="ticket/[id]" />
         <Stack.Screen name="answer" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="new-room" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="jump" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new-worktree" options={{ presentation: 'modal' }} />
