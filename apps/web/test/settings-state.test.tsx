@@ -15,8 +15,8 @@ test('applyAppearance toggles light and sets the skin and a picked accent', () =
   expect(root.style.getPropertyValue('--pitter-accent-fill')).toBe('#8FB4FF')
   // 밝은 바탕의 글자는 같은 계열의 짙은 색이다.
   expect(root.style.getPropertyValue('--pitter-accent')).toBe('#2d5bc9')
-  applyAppearance(root, { ...DEFAULT_SETTINGS, skin: 'sea' }, false)
-  expect(root.dataset.skin).toBe('sea')
+  applyAppearance(root, { ...DEFAULT_SETTINGS, skin: 'blue' }, false)
+  expect(root.dataset.skin).toBe('blue')
   expect(root.style.getPropertyValue('--pitter-accent')).toBe('')
   applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'system' }, true)
   expect(root.classList.contains('light')).toBe(true)

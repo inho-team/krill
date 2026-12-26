@@ -290,7 +290,7 @@ export function fakeClient(
       skills: async () => [{ name: 'video-qa', description: '영상 품질 검수' }],
       list: async (rev) => (rev === channels.revision ? null : structuredClone(channels)),
       act: async (a) => {
-        applyChannelAction(channels, a, teams.members)
+        applyChannelAction(channels, a, teams.members, teams.teams)
         return structuredClone(channels)
       },
     },

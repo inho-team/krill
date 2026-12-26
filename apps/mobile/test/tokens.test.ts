@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { contrastOf, DEFAULT_SKIN, SKIN_NAMES, SKINS } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { ago, translator } from '../src/i18n/text'
-import { COLOR_NAMES, SIZES, SKIN_PALETTES, TYPE, type Palette } from '../src/ui/tokens'
+import { COLOR_NAMES, sidebarStatus, SIZES, SKIN_PALETTES, TYPE, type Palette } from '../src/ui/tokens'
 
 const doc = readFileSync(fileURLToPath(import.meta.resolve('../../../DESIGN.md')), 'utf8')
 const token = (name: string) =>
@@ -40,7 +40,7 @@ test('스킨마다 다른 색은 DESIGN.md의 표와 같고 상태 색은 모든
     }
 })
 
-test('DESIGN.md의 대비 기준을 스킨 5개의 두 테마가 모두 넘는다', () => {
+test('DESIGN.md의 대비 기준을 스킨 6개의 두 테마가 모두 넘는다', () => {
   const pairs = [...doc.matchAll(/^- color\.(dark|light)\.(\S+) on color\.\1\.(\S+): minimum ([\d.]+):1$/gm)]
   expect(pairs.length).toBeGreaterThan(100)
   const key = (name: string) => KEYS.find((k) => COLOR_NAMES[k] === name)!
@@ -76,4 +76,13 @@ test('두 언어로 적고 지난 시간을 줄여 쓴다', () => {
   expect(translator('en')('status.need')).toBe('Needs you')
   const min = 60_000
   expect([0, 5 * min, 120 * min, 50 * 60 * min].map((d) => ago(ko, 0, d))).toEqual(['지금', '5분', '2시간', '2일'])
+})
+
+test('모든 탐색 배경에서 상태 기호를 구별할 수 있다', () => {
+  for (const id of SKINS)
+    for (const theme of THEMES) {
+      const c = SKIN_PALETTES[id][theme]
+      for (const status of ['need', 'work', 'done', 'idle'] as const)
+        expect(contrastOf(sidebarStatus(c, status), c.brandSide)).toBeGreaterThanOrEqual(4.5)
+    }
 })

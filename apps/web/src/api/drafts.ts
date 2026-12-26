@@ -2,7 +2,7 @@ import { lineBreakOf, withFinalNewline } from '../git/text-format.js'
 import type { FileContent, FileFailure, PitterSettings, RemoteText } from '@pitter/protocol'
 import { ApiFailure, type PitterClient } from './client.js'
 import { fileFailureOf, type createRemoteFileTools } from './remote-files.js'
-import type { FileTab, PitterState, RemoteFileTab, Tab } from './store.js'
+import type { FileTab, PitterState, RemoteFileTab, Tab, WorktreeRef } from './store.js'
 
 /** 고치는 중인 파일(탭 id마다). 창 폭을 바꿔 편집기가 새로 만들어져도 남도록 화면 저장소에 둔다. */
 export type Draft = {
@@ -81,6 +81,38 @@ export function createDrafts({ client, withFiles, get, set, closeTab, keepFile }
   const drop = (tabId: string) => {
     const { [tabId]: gone, ...drafts } = get().drafts
     if (gone) set({ drafts })
+  }
+
+  const refreshCheckedOutFiles = async ({ hostId, worktreeId }: WorktreeRef) => {
+    const tabs = get().tabs.map((tab) =>
+      tab.kind === 'file' &&
+      tab.hostId === hostId &&
+      tab.worktreeId === worktreeId &&
+      (!tab.diff || 'staged' in tab.diff)
+        ? { ...tab, checkoutRevision: (tab.checkoutRevision ?? 0) + 1 }
+        : tab,
+    )
+    set({ tabs })
+    // 읽기 탭은 FileView가 갱신한다. 화면에 없는 편집 탭도 저장된 글만 교체한다.
+    await Promise.all(
+      tabs.map(async (tab) => {
+        if (tab.kind !== 'file' || tab.hostId !== hostId || tab.worktreeId !== worktreeId || tab.diff) return
+        const draft = at(tab.id)
+        if (!draft || unsaved(draft) || draft.saving || draft.conflict || draft.error) return
+        const fresh = await client.files.read(hostId, worktreeId, tab.path).catch(() => undefined)
+        const current = tabOf(tab.id)
+        // 읽는 동안 입력·저장하거나 파일 이름 또는 브랜치를 다시 바꿨으면 적용하지 않는다.
+        if (
+          at(tab.id) !== draft ||
+          current?.kind !== 'file' ||
+          current.path !== tab.path ||
+          current.checkoutRevision !== tab.checkoutRevision
+        )
+          return
+        if (fresh?.version === undefined) drop(tab.id)
+        else if (fresh.version !== draft.version || fresh.content !== draft.saved) edit(tab.id, fresh)
+      }),
+    )
   }
 
   /** over는 사용자가 보고 받아들인 물음이다. */
@@ -188,6 +220,7 @@ export function createDrafts({ client, withFiles, get, set, closeTab, keepFile }
       options = next
     },
     editFile: edit,
+    refreshCheckedOutFiles,
     /** 저장하지 않은 글을 버리고 읽기 화면으로 돌아간다. */
     dropDraft: drop,
     typeDraft: (tabId: string, text: string) => {

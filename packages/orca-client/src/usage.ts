@@ -26,11 +26,11 @@ const LimitShape = z
   })
   .passthrough()
 // 계정 목록(이메일 포함)은 읽지 않는다. rateLimits만 본다.
+const OptionalLimit = LimitShape.nullish()
 const AccountsShape = z
   .object({
     rateLimits: z
-      .object({ claude: LimitShape, codex: LimitShape, antigravity: LimitShape, gemini: LimitShape })
-      .partial()
+      .object({ claude: OptionalLimit, codex: OptionalLimit, antigravity: OptionalLimit, gemini: OptionalLimit })
       .passthrough(),
   })
   .passthrough()

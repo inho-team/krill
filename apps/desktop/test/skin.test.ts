@@ -27,8 +27,9 @@ test('고른 스킨은 앱을 다시 켜도 남고 창은 처음부터 그 색�
     await first.win.waitForSelector('.titlebar-left', { timeout: 30_000 })
     expect(await first.ground()).toBe(SKIN_COLORS.pitter.dark.canvas)
     await first.win.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-    await first.win.locator('[data-skin-option="forest"]').click()
-    await expect.poll(first.ground).toBe(SKIN_COLORS.forest.dark.canvas)
+    await first.win.locator('[data-skin-option="purple"]').click()
+    await expect.poll(() => first.win.evaluate(() => document.documentElement.dataset.skin)).toBe('purple')
+    await expect.poll(first.ground).toBe(SKIN_COLORS.purple.dark.canvas)
   } finally {
     await first.app.close()
   }
@@ -36,10 +37,10 @@ test('고른 스킨은 앱을 다시 켜도 남고 창은 처음부터 그 색�
   const second = await open()
   try {
     // 화면 코드가 돌기 전에도 창 바탕은 지난번 색이다.
-    expect(await second.ground()).toBe(SKIN_COLORS.forest.dark.canvas)
+    expect(await second.ground()).toBe(SKIN_COLORS.purple.dark.canvas)
     await second.win.waitForSelector('.titlebar-left', { timeout: 30_000 })
-    expect(await second.win.evaluate(() => document.documentElement.dataset.skin)).toBe('forest')
-    expect(await second.ground()).toBe(SKIN_COLORS.forest.dark.canvas)
+    expect(await second.win.evaluate(() => document.documentElement.dataset.skin)).toBe('purple')
+    expect(await second.ground()).toBe(SKIN_COLORS.purple.dark.canvas)
   } finally {
     await second.app.close()
   }

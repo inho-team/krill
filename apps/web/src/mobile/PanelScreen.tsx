@@ -53,6 +53,7 @@ export function PanelScreen({ store, kind, onBack, onOpened, readOnly }: Props) 
             ) : (
               <GitPanel
                 client={store.client}
+                onCheckout={store.refreshCheckedOutFiles}
                 worktree={ref}
                 notify={store.notify}
                 touch

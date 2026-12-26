@@ -1,3 +1,4 @@
+import { displayWorkflow } from '../workflow/template-labels.js'
 import {
   calendarTrigger,
   occurs,
@@ -37,7 +38,7 @@ export function Schedule({ store, close, openTicket }: Props) {
   const tickets = usePitter(store, (s) => s.tickets)
   const teams = usePitter(store, (s) => s.teams)
   const members = usePitter(store, (s) => s.members)
-  const workflows = usePitter(store, (s) => s.workflows)
+  const workflows = usePitter(store, (s) => s.workflows).map((w) => displayWorkflow(lang, w, members))
   const runs = usePitter(store, (s) => s.runs)
   const [data, setData] = useState<ScheduleSnapshot>()
   const [day, setDay] = useState(todayIn())

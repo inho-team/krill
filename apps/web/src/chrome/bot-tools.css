@@ -48,7 +48,7 @@
 }
 .bot-tool-state.pending {
   background: var(--pick);
-  color: var(--brand-ink);
+  color: var(--text);
 }
 .bot-tool-body {
   display: grid;

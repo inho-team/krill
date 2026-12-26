@@ -25,10 +25,10 @@ const PAD = 12
 export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: FileTab; readOnly?: boolean }) {
   const { client, notify } = store
   const { t } = useI18n()
-  const [file, setFile] = useState<FileContent | undefined>()
+  const [opened, setOpened] = useState<{ key: string; file: FileContent }>()
   const [response, setResponse] = useState<{ key: string; diff: GitDiff }>()
   const root = useRef<HTMLDivElement>(null)
-  const { hostId, worktreeId, path, diff: source, at } = tab
+  const { hostId, worktreeId, path, diff: source, at, checkoutRevision } = tab
   const text = useRef<HTMLPreElement>(null)
   const draft = usePitter(store, (s) => s.drafts[tab.id])
   const editing = !!draft
@@ -48,7 +48,9 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
     () => (source ? diffEncodingOptions(diffFileEncoding, diffGuessFileEncoding) : undefined),
     [source, diffFileEncoding, diffGuessFileEncoding],
   )
-  const diffKey = source ? JSON.stringify([hostId, worktreeId, path, source, encoding]) : ''
+  const fileKey = JSON.stringify([hostId, worktreeId, path, checkoutRevision])
+  const file = opened?.key === fileKey ? opened.file : undefined
+  const diffKey = source ? JSON.stringify([fileKey, source, encoding]) : ''
   const diff = response?.key === diffKey ? response.diff : undefined
   // 한 번 열린 탭은 기본값이 바뀌어도 보던 화면을 유지한다. 검색 결과는 원문의 줄로 이동한다.
   const [selection, select] = useState(() => ({
@@ -78,7 +80,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       try {
         if (!source) {
           const f = await client.files.read(hostId, worktreeId, path)
-          if (live) setFile(f)
+          if (live) setOpened({ key: fileKey, file: f })
           return
         }
         const d =
@@ -110,7 +112,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       clearInterval(timer)
     }
     // 찾은 줄로 올 때(at)는 찾은 뒤 바뀌었을 수 있어 다시 읽는다.
-  }, [client, hostId, worktreeId, path, source, notify, editing, at, encoding, diffKey])
+  }, [client, hostId, worktreeId, path, source, notify, editing, at, encoding, diffKey, fileKey])
   useLayoutEffect(() => {
     const el = text.current
     if (el && at) {
@@ -129,8 +131,16 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
     setOpening(true)
     try {
       const fresh = await client.files.read(hostId, worktreeId, path)
+      const current = store.get().tabs.find((item) => item.id === tab.id)
+      if (
+        current?.kind !== 'file' ||
+        current.path !== path ||
+        current.checkoutRevision !== checkoutRevision ||
+        store.get().drafts[tab.id]
+      )
+        return
       if (fresh.version === undefined) notify(new Error(t('file.cannotEdit')))
-      setFile(fresh)
+      setOpened({ key: fileKey, file: fresh })
       store.editFile(tab.id, fresh)
     } catch (e) {
       notify(e)

@@ -13,7 +13,6 @@ function faded(muted: string, canvas: string, grounds: string[], start: number):
 
 /**
  * 스킨 하나의 CSS 변수. 표에 없는 중간 색은 바탕에 글자색을 섞어 만든다.
- * 비율은 스킨이 생기기 전의 회색 토큰에서 잰 값이라 그래파이트는 그때와 거의 같다.
  */
 export function skinTokens(skin: Skin, theme: Theme): Record<`--${string}`, string> {
   const c = SKIN_COLORS[skin][theme]
@@ -27,7 +26,7 @@ export function skinTokens(skin: Skin, theme: Theme): Record<`--${string}`, stri
     '--deep-raised': over(dark ? 0.055 : 0.04),
     '--deep-line': over(dark ? 0.08 : 0.105),
     '--deep-active': over(dark ? 0.15 : 0.05),
-    // 밝은 테마에서 raised가 흰색이면 흰 대화와 이어져 보이므로 옆 패널에 스킨의 색을 옅게 넣는다.
+    // 밝은 테마에서 raised가 흰색이면 흰 대화와 이어져 보이므로 옆 패널에 회색을 옅게 넣는다.
     '--panel': c.raised === c.deep && !dark ? mixColor(c.canvas, c.control, 0.5) : c.raised,
     '--surface': c.card,
     '--hover': ink(0.075),
@@ -55,26 +54,25 @@ export function skinTokens(skin: Skin, theme: Theme): Record<`--${string}`, stri
     '--brand-ink': c.brandInk,
     '--brand-muted': c.brandMuted,
     // 채널 화면의 고른 탭과 얼굴.
-    '--pick': mixColor(c.canvas, c.brandSelected, dark ? 0.6 : 0.14),
+    '--pick': ink(dark ? 0.14 : 0.08),
   }
 }
 
 /** skins.css의 내용. 고치면 `pnpm --filter @pitter/web build:skins`로 다시 만든다. */
 export function skinsCss(): string {
-  const block = (selector: string, skin: Skin, theme: Theme) =>
+  const block = (selector: string, skin: Skin, theme: Theme, navigation: boolean) =>
     `${selector} {\n${Object.entries(skinTokens(skin, theme))
+      .filter(([key]) => key.startsWith('--brand-') === navigation)
       .map(([name, value]) => `  ${name}: ${value};\n`)
       .join('')}}\n`
-  // 스킨 이름은 :where로 감싸 우선순위를 높이지 않는다. 채널·사이드바처럼 자리마다 덮어쓰는 규칙이 그대로 이긴다.
-  // html에도 두어 첫 화면을 그리기 전의 바탕과 .kr 밖의 창이 같은 색을 쓴다.
+  const root = ':where(:root)'
   return (
     '/* scripts/build-skins.ts가 만든다. 직접 고치지 않는다. 값은 packages/protocol/src/skins.ts에 있다. */\n' +
+    block(`${root},\n${root} .kr`, SKINS[0], 'dark', false) +
+    block(`${root}.light,\n${root}.light .kr,\n${root} .kr.light`, SKINS[0], 'light', false) +
     SKINS.map((skin, i) => {
-      const at = i === 0 ? ':where(:root)' : `:where(:root[data-skin='${skin}'])`
-      return (
-        block(`${at},\n${at} .kr`, skin, 'dark') +
-        block(`${at}.light,\n${at}.light .kr,\n${at} .kr.light`, skin, 'light')
-      )
+      const at = i === 0 ? root : `:where(:root[data-skin='${skin}'])`
+      return block(at, skin, 'dark', true)
     }).join('')
   )
 }

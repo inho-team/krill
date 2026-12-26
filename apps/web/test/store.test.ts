@@ -52,3 +52,17 @@ test('이미 열린 터미널을 다시 붙이면 그 탭으로 간다', () => {
   expect(store.get().tabs).toHaveLength(2)
   expect(store.get().activeTabId).toBe(store.get().tabs[0]!.id)
 })
+
+test('화면 전용 데몬만 연결되면 Orca가 연결될 때까지 트리를 요청하지 않는다', async () => {
+  const host = connectedHost({ state: 'disconnected', daemon: { state: 'connected', terminals: false } })
+  const fake = fakeClient({ hosts: [host] })
+  const store = createPitterStore(fake.client)
+  store.start()
+  await flush()
+  fake.emit({ v: 1, type: 'tree.changed', hostId: host.id })
+  await flush()
+  expect(fake.treeCalls).toEqual([])
+  fake.emit({ v: 1, type: 'hosts.changed', hosts: [{ ...host, state: 'connected' }] })
+  await flush()
+  expect(fake.treeCalls).toEqual([host.id])
+})

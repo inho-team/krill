@@ -138,3 +138,31 @@ test('Teams 화면의 Workflow 버튼이 팀 워크플로우를 연다', async (
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))
   expect(screen.queryByRole('dialog', { name: 'Release pipeline' })).toBeNull()
 })
+
+test.each([
+  ['review', '티켓 검토', '진행 중으로 이동할 때', '서하에게 전달'],
+  ['release', '릴리스 진행', '릴리스 노트 초안 작성', '릴리스 승인 필요'],
+  ['blank', '새 워크플로우', '직접 실행', '직접 실행합니다.'],
+] as const)('한국어 모바일 기본 템플릿 %s의 이름과 설명을 번역한다', (kind, name, one, two) => {
+  const workflow = { ...wf, ...workflowTemplate('team', kind, members) }
+  const call = vi.fn()
+  render(
+    <I18nProvider lang="ko">
+      <WorkflowScreen
+        workflow={workflow}
+        runs={[]}
+        teams={[team]}
+        members={members}
+        onSave={call}
+        onOn={call}
+        onTest={call}
+        onDecide={call}
+        onOwner={call}
+        onClose={call}
+      />
+    </I18nProvider>,
+  )
+  const dlg = screen.getByRole('dialog', { name })
+  expect(dlg.textContent).toContain(one)
+  expect(dlg.textContent).toContain(two)
+})
