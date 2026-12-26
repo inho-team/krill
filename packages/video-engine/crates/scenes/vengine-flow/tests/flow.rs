@@ -66,7 +66,7 @@ impl Fx {
     fn sc(&self) -> &FlowScene {
         self.scene
             .as_ref()
-            .unwrap_or_else(|e| panic!("prepare 실패: {e}"))
+            .unwrap_or_else(|e| panic!("prepare failed: {e}"))
     }
     fn draw(&self, t: f32) -> (Pixmap, Vec<TextBox>) {
         let span = self.tl.scene_span(&self.ep.scenes[0]);
@@ -129,13 +129,13 @@ fn auto_layout_runs_left_to_right_in_wide() {
         a.0 < b.0 && b.0 < c.0 && c.0 < d.0,
         "{a:?} {b:?} {c:?} {d:?}"
     );
-    assert!((a.1 - d.1).abs() < 1.0, "한 줄로 놓인다");
+    assert!((a.1 - d.1).abs() < 1.0, "placed in one row");
     let (_, log) = f.draw(f.t(5.0));
-    assert_eq!(log.len(), 5, "노드 라벨 4 + 간선 라벨 1: {log:?}");
+    assert_eq!(log.len(), 5, "4 node labels + 1 edge label: {log:?}");
     for b in &log {
         assert!(b.px >= 28.0, "{b:?}");
         assert!(b.x >= 0.0 && b.x + b.w <= 1920.0, "{b:?}");
-        assert!(b.y + b.h < 1080.0 * 0.78, "자막 띠 위 {b:?}");
+        assert!(b.y + b.h < 1080.0 * 0.78, "above the subtitle band {b:?}");
     }
 }
 
@@ -147,11 +147,11 @@ fn auto_layout_runs_top_to_bottom_in_tall_and_skips_caption_band() {
         a.1 < b.1 && b.1 < c.1 && c.1 < d.1,
         "{a:?} {b:?} {c:?} {d:?}"
     );
-    assert!((a.0 - d.0).abs() < 1.0, "한 열로 놓인다");
+    assert!((a.0 - d.0).abs() < 1.0, "placed in one column");
     let (_, log) = f.draw(f.t(5.0));
     assert_eq!(log.len(), 5);
     for b in &log {
-        assert!(!in_tall_band(b), "자막 띠에 걸린다 {b:?}");
+        assert!(!in_tall_band(b), "touches the subtitle band {b:?}");
         assert!(
             b.x >= 0.0 && b.x + b.w <= 1080.0 && b.y + b.h <= 1920.0,
             "{b:?}"
@@ -167,13 +167,16 @@ fn branching_ranks_stack_nodes_in_a_rank() {
     let f = fx_in("16:9", body);
     let (s, x, y, z) = (f.center("src"), f.center("x"), f.center("y"), f.center("z"));
     assert!(x.0 > s.0 && (x.0 - y.0).abs() < 1.0 && (y.0 - z.0).abs() < 1.0);
-    assert!(x.1 < y.1 && y.1 < z.1, "같은 단계는 위에서 아래로");
+    assert!(
+        x.1 < y.1 && y.1 < z.1,
+        "the same stage goes from top to bottom"
+    );
     let (_, log) = f.draw(f.t(5.0));
     for (i, a) in log.iter().enumerate() {
         for b in &log[i + 1..] {
             assert!(
                 !vengine_core::boxes_overlap(a, b),
-                "라벨끼리 겹친다 {a:?} {b:?}"
+                "labels overlap {a:?} {b:?}"
             );
         }
     }
@@ -188,13 +191,13 @@ fn nodes_pop_in_at_their_time_and_labels_follow() {
     let bg = Theme::default().color.bg;
     assert!(
         same(px(&before, c.0, c.1), [bg[0], bg[1], bg[2]]),
-        "등장 전에는 비어 있다"
+        "empty before appearing"
     );
     assert!(
         !same(px(&after, c.0, c.1), [bg[0], bg[1], bg[2]]),
-        "등장 뒤 노드"
+        "node after appearing"
     );
-    assert_eq!(log0.len(), 2, "a·b 라벨만 {log0:?}");
+    assert_eq!(log0.len(), 2, "only the labels of a and b {log0:?}");
     assert_eq!(log1.len(), 4);
 }
 
@@ -210,11 +213,11 @@ fn edges_draw_progressively() {
     let bg = Theme::default().color.bg;
     assert!(
         same(px(&early, q.0, q.1), [bg[0], bg[1], bg[2]]),
-        "아직 그리지 않은 자리"
+        "not drawn here yet"
     );
     assert!(
         !same(px(&done, q.0, q.1), [bg[0], bg[1], bg[2]]),
-        "다 그린 간선"
+        "fully drawn edge"
     );
 }
 
@@ -236,8 +239,11 @@ fn highlight_rings_only_listed_nodes() {
                     .all(|(x, y)| (*x as i32 - *y as i32).abs() <= 30)
         })
     };
-    assert!(ring_hit(f.center("b")), "강조 노드는 accent 고리");
-    assert!(!ring_hit(f.center("a")), "강조하지 않은 노드");
+    assert!(
+        ring_hit(f.center("b")),
+        "a highlighted node has an accent ring"
+    );
+    assert!(!ring_hit(f.center("a")), "a node that is not highlighted");
 }
 
 #[test]
@@ -260,7 +266,7 @@ fn every_builtin_icon_draws_and_image_node_needs_rights() {
                 p.iter().map(|v| *v as i32).sum::<i32>() > 600
             })
             .count();
-        assert!(ink > 10, "{icon}: 아이콘 획이 보여야 한다({ink})");
+        assert!(ink > 10, "{icon}: the icon strokes must be visible ({ink})");
         let _ = bg;
     }
     let ok = fx_in(
@@ -270,7 +276,7 @@ fn every_builtin_icon_draws_and_image_node_needs_rights() {
     let (pm, _) = ok.draw(ok.t(2.0));
     let c = ok.center("a");
     let p = px(&pm, c.0, c.1);
-    assert!(p[0] > 200 && p[1] < 60, "그림 노드 {p:?}");
+    assert!(p[0] > 200 && p[1] < 60, "image node {p:?}");
     let e = validate_body(
         "flow",
         &serde_json::json!({"nodes":[{"id":"a","label":"사진","image":"red.png"}]}),
@@ -308,7 +314,7 @@ fn heading_is_drawn_and_logged() {
             if !std::ptr::eq(b, head) {
                 assert!(
                     !vengine_core::boxes_overlap(b, head),
-                    "{aspect}: 제목과 겹친다 {b:?}"
+                    "{aspect}: overlaps the heading {b:?}"
                 );
             }
         }
@@ -445,12 +451,12 @@ fn flow_backdrop_draws_dimmed_photo() {
     let p = px(&a, x, y);
     assert!(
         same(px(&b, x, y), [bg[0], bg[1], bg[2]]),
-        "배경 없는 장면은 바탕색"
+        "a scene without a background shows the base color"
     );
-    assert_ne!(p, [255, 0, 0], "흐림·섞기가 적용된다");
+    assert_ne!(p, [255, 0, 0], "blur and blending are applied");
     assert!(
         p[0] as i32 > bg[0] as i32 + 20,
-        "빨강 성분이 바탕색보다 크다: {p:?} vs {bg:?}"
+        "the red component is larger than in the base color: {p:?} vs {bg:?}"
     );
 }
 
