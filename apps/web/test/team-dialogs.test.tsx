@@ -1,10 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { DEFAULT_PERSONALITY, type Member, type Team } from '@pitter/protocol'
+import { DEFAULT_PERSONALITY, emptyChannels, type Member, type Team } from '@pitter/protocol'
+import { createMockBotTools } from '../src/api/mock-bot-tools.js'
+import type { ProfileSource } from '../src/team/BotProfile.js'
 import { expect, test, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/index.js'
 import { autoWrite } from '../src/team/autowrite.js'
 import { MemberDialog } from '../src/team/MemberDialog.js'
 import { TeamDialog } from '../src/team/TeamDialog.js'
+import { pick } from './fields.js'
 
 const team = (id: string, name: string, over: Partial<Team> = {}): Team => ({
   id,
@@ -128,7 +131,7 @@ test('new team: name, colour, members with a lead, space and workflow', async ()
   fireEvent.click(screen.getByRole('button', { name: '도윤 - Release manager' }))
   fireEvent.click(screen.getByRole('button', { name: 'Make 도윤 team lead' }))
   fireEvent.click(screen.getByRole('button', { name: 'More settings' }))
-  fireEvent.change(screen.getByLabelText('Default space'), { target: { value: 'h\u0000w' } })
+  pick('Default space', 'krill · main')
   fireEvent.click(screen.getByRole('button', { name: /Release pipeline/ }))
   expect((screen.getByRole('button', { name: 'Create and edit workflow' }) as HTMLButtonElement).disabled).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Create team' }))
@@ -182,7 +185,7 @@ test('새 팀은 이름만 있으면 만든다. 까닭을 이름 칸에서 알�
     </I18nProvider>,
   )
   const name = screen.getByLabelText<HTMLInputElement>('Team name')
-  expect(document.activeElement).toBe(name)
+  await vi.waitFor(() => expect(document.activeElement).toBe(name))
   const why = document.getElementById(name.getAttribute('aria-describedby')!)!
   expect(why.textContent).toMatch(/A name is all you need/)
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create team' }).disabled).toBe(true)
@@ -191,8 +194,98 @@ test('새 팀은 이름만 있으면 만든다. 까닭을 이름 칸에서 알�
   fireEvent.click(screen.getByRole('button', { name: 'Create a bot' }))
   expect(onNewMember).toHaveBeenCalled()
   fireEvent.change(name, { target: { value: 'QA' } })
-  expect(name.getAttribute('aria-describedby')).toBeNull()
+  expect(screen.queryByText(/A name is all you need/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Create team' }))
   await Promise.resolve()
   expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'QA', pickUp: 'label', workflow: 'review' }))
+})
+
+function source(over: Partial<ProfileSource['rooms']> = {}) {
+  const data = {
+    ...emptyChannels(),
+    profiles: [{ memberId: 'm1', skills: ['hangul'], effort: 'high', limit: 2, access: 'auto' as const }],
+  }
+  const act = vi.fn(async () => data)
+  const openRoom = vi.fn()
+  const profile: ProfileSource = {
+    rooms: { data, loaded: true, act, ...over } as unknown as ProfileSource['rooms'],
+    skills: async () => [{ name: 'hangul', description: '' }],
+    tools: createMockBotTools('m1'),
+    members: [seoha],
+    spaces: [],
+    openRoom,
+    openSession: () => undefined,
+  }
+  return { profile, act, openRoom }
+}
+
+test('changing only channel settings does not send the bot and keeps untouched values', async () => {
+  const { profile, act } = source()
+  const { onSave, onClose } = member({ member: seoha, profile })
+  fireEvent.click(screen.getByRole('tab', { name: 'Run settings' }))
+  const limit = screen.getByRole<HTMLInputElement>('textbox', { name: 'Concurrent sessions' })
+  fireEvent.input(limit, { target: { value: '' } })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true)
+  fireEvent.input(limit, { target: { value: '4' } })
+  // Edits survive switching tabs.
+  fireEvent.click(screen.getByRole('tab', { name: 'About' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(onSave).not.toHaveBeenCalled()
+  expect(act).toHaveBeenCalledWith({
+    kind: 'profile',
+    memberId: 'm1',
+    skills: ['hangul'],
+    effort: 'high',
+    limit: 4,
+    access: 'auto',
+  })
+})
+
+test('changing only the bot does not send channel settings', async () => {
+  const { profile, act } = source()
+  const { onSave, onClose } = member({ member: seoha, profile })
+  fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'QA' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ role: 'QA' }))
+  expect(act).not.toHaveBeenCalled()
+})
+
+test('a failed channel settings save keeps the dialog open and shows why', async () => {
+  const { profile } = source({ act: vi.fn(async () => Promise.reject(new Error('offline'))) })
+  const { onClose } = member({ member: seoha, profile })
+  fireEvent.click(screen.getByRole('tab', { name: 'Run settings' }))
+  fireEvent.input(screen.getByRole('textbox', { name: 'Concurrent sessions' }), { target: { value: '5' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('offline')
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+test('channel settings are locked until loaded, and arrow keys move between tabs', () => {
+  const { profile, openRoom } = source({ loaded: false })
+  member({ member: seoha, profile })
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'About' }), { key: 'ArrowLeft' })
+  expect(screen.getByRole('tab', { name: /Sessions/ }).getAttribute('aria-selected')).toBe('true')
+  fireEvent.click(screen.getByRole('tab', { name: 'Run settings' }))
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Concurrent sessions' }).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Message' }))
+  expect(openRoom).toHaveBeenCalledWith('dm:m1')
+})
+
+test('a session in the bot folder shows that name instead of an internal id', () => {
+  const at = { memberId: 'm1', roomId: 'dm:m1', agent: 'claude' as const, hostId: 'h' }
+  const data = {
+    ...emptyChannels(),
+    sessions: [
+      { ...at, home: true, worktreeId: 'folder:abc', sessionId: 's1', threadId: 't1' },
+      { ...at, worktreeId: 'w', sessionId: 's2', threadId: 't2' },
+    ],
+  }
+  const { profile } = source({ data })
+  member({ member: seoha, profile: { ...profile, spaces: [{ hostId: 'h', worktreeId: 'w', label: 'pitter · main' }] } })
+  fireEvent.click(screen.getByRole('tab', { name: /Sessions/ }))
+  expect(screen.getByText(/· Bot folder$/)).toBeTruthy()
+  expect(screen.getByText(/· pitter · main$/)).toBeTruthy()
+  expect(screen.queryByText(/folder:abc/)).toBeNull()
 })

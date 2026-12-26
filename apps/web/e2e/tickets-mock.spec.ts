@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pick } from './pick.js'
 import { openView } from './open-view.js'
 
 const box = async (loc: import('@playwright/test').Locator) => (await loc.boundingBox())!
@@ -36,8 +37,9 @@ test('create a ticket from the panel', async ({ page }) => {
   await page.getByRole('button', { name: 'New ticket' }).click()
   const dlg = page.getByRole('dialog', { name: 'New ticket' })
   await dlg.getByLabel('Title').fill('Write B6 docs')
-  await dlg.getByLabel('Tag').fill('Wiki')
-  await dlg.getByLabel('Assignee').selectOption({ label: '지안' })
+  await dlg.getByRole('combobox', { name: 'Tag' }).fill('Wiki')
+  await page.keyboard.press('Escape')
+  await pick(dlg.getByRole('button', { name: /Assignee$/ }), /^지안/)
   await dlg.getByRole('button', { name: 'Create ticket' }).click()
   await expect(dlg).toBeHidden()
   await expect(page.locator('[data-ticket="k47"]')).toContainText('PIT-47')

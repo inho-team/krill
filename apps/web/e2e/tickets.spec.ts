@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_URL } from './real-env.js'
+import { pick } from './pick.js'
 
 // 실제 서버 + 적합성 시험 기기의 orca. 티켓·팀원은 시험 서버의 임시 저장소에만 쓰고,
 // 팀원 세션은 시험 워크트리에서만 만들고 끝에 닫는다(PITTER_E2E_AGENT=1).
@@ -58,7 +59,7 @@ test('create a member and a ticket assigned to it', async () => {
   await page.getByRole('button', { name: 'New ticket' }).click()
   const dlg = page.getByRole('dialog', { name: 'New ticket' })
   await dlg.getByLabel('Title').fill(TITLE)
-  await dlg.getByLabel('Assignee').selectOption({ label: NAME })
+  await pick(dlg.getByRole('button', { name: /Assignee$/ }), NAME)
   await dlg.getByRole('button', { name: 'Create ticket' }).click()
   await expect(ticketRow()).toContainText(NAME)
 })

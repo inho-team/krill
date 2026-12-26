@@ -43,6 +43,7 @@ import { shouldPhoneFit, shouldShowKeys, useCoarsePointer, useMobileLayout } fro
 import { SplitView } from './terminal/SplitView.js'
 import { TerminalPane } from './terminal/TerminalPane.js'
 import './theme/tokens.css'
+import './theme/controls.css'
 
 const params = new URLSearchParams(location.search)
 const mock = params.get('mock') === '1'

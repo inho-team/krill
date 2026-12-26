@@ -51,8 +51,8 @@ export function KanbanPane({ tickets, members, agents, onMove, onOpen, onNew }: 
   }
   const pill = (on: boolean) =>
     ({
-      height: 28,
-      padding: '0 10px',
+      height: 32,
+      padding: '0 12px',
       borderRadius: 999,
       fontSize: 12,
       background: on ? 'var(--active)' : 'transparent',

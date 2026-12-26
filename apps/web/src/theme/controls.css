@@ -1,0 +1,129 @@
+/* Native inputs, selects and checkboxes, drawn the same way on every screen. */
+
+/* Lists and pickers that the browser draws follow the app theme. */
+.kr :is(input, select, textarea) {
+  color-scheme: dark;
+}
+.light .kr :is(input, select, textarea) {
+  color-scheme: light;
+}
+.kr :where(select, textarea) {
+  font-family: inherit;
+}
+/* The look of a select that its screen does not style. */
+.kr :where(select) {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line3);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: inherit;
+}
+
+/*
+ * Browsers match :focus-visible on a text field even after a click, so its ring is part of normal use.
+ * Draw it over the field's own border instead of inside it. Bare inputs that hide it keep winning.
+ */
+.kr
+  :where(
+    textarea,
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'])
+  ):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+/* A box that holds an icon and a bare input shows focus on the box, never on the input inside it. */
+.kr .field-box :is(input, textarea):focus-visible {
+  outline: none;
+}
+.kr .field-box:has(:is(input, textarea):focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+/* Search boxes on the colored bars have no border. They fill in instead of gaining a line. */
+.kr .field-box[data-fill] {
+  transition: background 0.12s;
+}
+.kr .field-box[data-fill]:hover {
+  background: color-mix(in srgb, var(--ch-on) 17%, transparent);
+}
+.kr .field-box[data-fill]:has(input:focus-visible) {
+  outline: none;
+  background: color-mix(in srgb, var(--ch-on) 24%, transparent);
+}
+/* The accent disappears on the colored bars. */
+.ch-mode :is(.ch-top, .rail, [data-region='left']) :focus-visible {
+  outline-color: currentColor;
+}
+
+/* Screens set the fill with the background shorthand, often inline, which would drop the arrow. */
+.kr select:not([multiple], [size]) {
+  appearance: none;
+  padding-right: 28px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%238b93a1' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E") !important;
+  background-position: right 9px center !important;
+  background-repeat: no-repeat !important;
+  background-size: 12px !important;
+  text-overflow: ellipsis;
+}
+
+.kr :where(input[type='checkbox'], input[type='radio']) {
+  width: 16px;
+  height: 16px;
+}
+.kr input:is([type='checkbox'], [type='radio']):not([role='switch']) {
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  border: 1.5px solid var(--muted2);
+  border-radius: 4px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.kr input[type='radio']:not([role='switch']) {
+  border-radius: 50%;
+}
+.kr input:is([type='checkbox'], [type='radio']):not([role='switch'], :disabled):hover {
+  border-color: var(--text4);
+}
+.kr input:is([type='checkbox'], [type='radio']):not([role='switch']):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.kr input:is([type='checkbox'], [type='radio']):not([role='switch']):checked {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+}
+.kr input:is([type='checkbox'], [type='radio']):not([role='switch']):checked::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--accent-on);
+  clip-path: polygon(14% 47%, 3% 59%, 38% 91%, 98% 24%, 86% 13%, 37% 67%);
+}
+.kr input[type='radio']:not([role='switch']):checked::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  clip-path: none;
+}
+.kr input:is([type='checkbox'], [type='radio']):not([role='switch']):focus-visible {
+  outline-offset: 2px;
+}
+
+.kr input[type='search']::-webkit-search-cancel-button {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='m3.5 3.5 7 7m0-7-7 7'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.kr input[type='search']::-webkit-search-cancel-button:hover {
+  opacity: 1;
+}

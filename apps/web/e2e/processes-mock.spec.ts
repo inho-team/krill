@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pick } from './pick.js'
 test('create, switch and remove an independent multi-team process', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('button', { name: 'Bots', exact: true }).click()
@@ -6,11 +7,11 @@ test('create, switch and remove an independent multi-team process', async ({ pag
   await page.getByRole('button', { name: /Add process/ }).click()
   const d = page.getByRole('dialog', { name: 'Add process', exact: true })
   await d.getByRole('textbox').first().fill('Design handoff')
-  await d.getByRole('combobox').first().selectOption('trigger.schedule')
+  await pick(d.getByRole('button', { name: /Start/ }), 'Daily')
   await d.getByLabel('Chat matching').fill('Check user experience')
   await d.getByLabel('Instructions 1').fill('Check design')
   await d.getByRole('button', { name: /Add step/ }).click()
-  await d.getByRole('combobox').last().selectOption('team:t2')
+  await pick(d.getByRole('button', { name: /Bot 2$/ }), /^Platform/)
   await d.locator('textarea').last().fill('Review implementation')
   await d.getByRole('button', { name: 'Create and edit' }).click()
   const graph = page.getByRole('dialog', { name: 'Design handoff' })

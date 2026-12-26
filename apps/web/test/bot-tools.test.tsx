@@ -38,7 +38,7 @@ const press = async (name: string | RegExp) => {
 
 test('대기 판의 파일과 바뀐 곳을 읽은 뒤 본 해시로 승인한다', async () => {
   const acts = await show()
-  expect(screen.getByText('만든 도구 · 1')).toBeTruthy()
+  expect(screen.getByText('만든 도구', { selector: 'b' }).textContent).toBe('만든 도구 1')
   expect(screen.getByText('승인 대기')).toBeTruthy()
   // 펼치기 전에는 파일을 보여 주지 않는다.
   expect(screen.queryByText(/execFileSync/)).toBeNull()
@@ -81,13 +81,13 @@ test('거절은 이유를 함께 보내고, 끄기와 지우기는 한 번 더 �
   expect(acts).toHaveLength(2)
   await press('모든 판 지우기')
   expect(acts[2]).toEqual({ kind: 'delete', id: 'mock-tool' })
-  expect(screen.getByText('만든 도구 · 0')).toBeTruthy()
+  expect(screen.getByText('만든 도구', { selector: 'b' }).textContent).toBe('만든 도구 0')
   expect(screen.getByText(/아직 만든 도구가 없어요/)).toBeTruthy()
 })
 
 test('다른 봇의 도구는 보이지 않는다', async () => {
   await show('m2')
-  expect(screen.getByText('만든 도구 · 0')).toBeTruthy()
+  expect(screen.getByText('만든 도구', { selector: 'b' }).textContent).toBe('만든 도구 0')
   expect(screen.queryByText('pr-summary')).toBeNull()
 })
 
@@ -107,14 +107,14 @@ test('그 사이 판이 바뀌어 승인이 거절되면 이유를 보여 준다
 
 test('다른 봇의 도구를 배정하고 거둔다', async () => {
   const acts = await show('m2')
-  expect(screen.getByText('만든 도구 · 0')).toBeTruthy()
-  expect(screen.getByText('배정받은 도구 · 0 / 16')).toBeTruthy()
+  expect(screen.getByText('만든 도구', { selector: 'b' }).textContent).toBe('만든 도구 0')
+  expect(screen.getByText('배정받은 도구', { selector: 'b' }).textContent).toBe('배정받은 도구 0 / 16')
   const box = screen.getByRole('checkbox', { name: /pr-summary · 하루/ }) as HTMLInputElement
   expect(box.checked).toBe(false)
   fireEvent.click(box)
   await flush()
   await flush()
-  expect(screen.getByText('배정받은 도구 · 1 / 16')).toBeTruthy()
+  expect(screen.getByText('배정받은 도구', { selector: 'b' }).textContent).toBe('배정받은 도구 1 / 16')
   fireEvent.click(screen.getByRole('checkbox', { name: /pr-summary · 하루/ }))
   await flush()
   await flush()
@@ -122,7 +122,7 @@ test('다른 봇의 도구를 배정하고 거둔다', async () => {
     { kind: 'share', id: 'mock-tool', memberId: 'm2', on: true },
     { kind: 'share', id: 'mock-tool', memberId: 'm2', on: false },
   ])
-  expect(screen.getByText('배정받은 도구 · 0 / 16')).toBeTruthy()
+  expect(screen.getByText('배정받은 도구', { selector: 'b' }).textContent).toBe('배정받은 도구 0 / 16')
 })
 
 test('전에 승인한 판으로 되돌린다', async () => {
@@ -141,10 +141,10 @@ test('주인 없는 도구를 이 봇에게 넘긴다', async () => {
   const inner = createMockBotTools('m1')
   await inner.act({ kind: 'transfer', id: 'mock-tool', ownerId: null as unknown as string })
   const acts = await show('m2', inner)
-  expect(screen.getByText('주인 없는 도구 · 1')).toBeTruthy()
+  expect(screen.getByText('주인 없는 도구', { selector: 'b' }).textContent).toBe('주인 없는 도구 1')
   await press(/pr-summary/)
   await press('이 봇에게 넘기기')
   expect(acts).toEqual([{ kind: 'transfer', id: 'mock-tool', ownerId: 'm2' }])
-  expect(screen.getByText('만든 도구 · 1')).toBeTruthy()
+  expect(screen.getByText('만든 도구', { selector: 'b' }).textContent).toBe('만든 도구 1')
   expect(screen.queryByText(/주인 없는 도구/)).toBeNull()
 })

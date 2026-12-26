@@ -11,6 +11,7 @@ import {
 import { useI18n } from '../i18n/index.js'
 import type { MessageKey } from '../i18n/en.js'
 import { diffLines, foldDiff } from '../git/diff.js'
+import '../theme/form.css'
 import './bot-tools.css'
 
 /** 화면이 쓰는 도구 API. */
@@ -124,23 +125,26 @@ export function BotTools(p: { memberId: string; client: BotToolsClient; members?
     )
   }
   return (
-    <div className="bot-tools">
+    <div className="bot-tools ui-section">
       <b>
-        {t('tool.title')} · {tools.length}
+        {t('tool.title')} <small>{tools.length}</small>
       </b>
-      {snap && !tools.length && <small>{t('tool.empty')}</small>}
+      {snap && !tools.length && <p className="ui-empty">{t('tool.empty')}</p>}
       {tools.map(row)}
       {!!others.length && (
         <>
           <b>
-            {t('tool.given')} · {given.length} / {TOOL_MAX_ASSIGNED}
+            {t('tool.given')}{' '}
+            <small>
+              {given.length} / {TOOL_MAX_ASSIGNED}
+            </small>
           </b>
-          <div className="bot-catalog">
+          <div className="ui-list">
             {others.map((tool) => {
               const on = given.includes(tool)
               const state = stateOf(tool)
               return (
-                <label key={tool.id}>
+                <label key={tool.id} className="ui-row">
                   <input
                     type="checkbox"
                     checked={on}
@@ -162,7 +166,7 @@ export function BotTools(p: { memberId: string; client: BotToolsClient; members?
       {!!orphans.length && (
         <>
           <b>
-            {t('tool.orphans')} · {orphans.length}
+            {t('tool.orphans')} <small>{orphans.length}</small>
           </b>
           {orphans.map(row)}
         </>

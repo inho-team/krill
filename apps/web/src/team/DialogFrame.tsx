@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { useEscape } from '../theme/useEscape.js'
+import '../theme/form.css'
 
 /** 공통 대화상자 틀(시안 4.0.7절: 가림막 .5 패딩 24, r14, 바탕 menu, 머리 16px 20px, 바닥 14px 20px). */
 export function DialogFrame(p: {
@@ -9,8 +10,17 @@ export function DialogFrame(p: {
   maxWidth: number
   zIndex: number
   onClose(): void
-  footer: ReactNode
+  /** Without it there is no footer row. */
+  footer?: ReactNode
   children: ReactNode
+  /** Header content instead of the title text. `title` stays the accessible name. */
+  head?: ReactNode
+  /** Tab row pinned between the header and the body. */
+  tabs?: ReactNode
+  /** Error pinned right above the footer. */
+  alert?: string
+  /** Fixed height so the dialog does not jump when tabs change. */
+  height?: number
 }) {
   const { t } = useI18n()
   const { onClose } = p
@@ -38,8 +48,10 @@ export function DialogFrame(p: {
           width: '100%',
           maxWidth: p.maxWidth,
           maxHeight: '100%',
+          ...(p.height ? { height: p.height } : {}),
           display: 'flex',
           flexDirection: 'column',
+          overflow: 'hidden',
           borderRadius: 14,
           background: 'var(--menu)',
           border: '1px solid var(--line3)',
@@ -47,13 +59,19 @@ export function DialogFrame(p: {
         }}
       >
         <div
-          style={{ display: 'flex', alignItems: 'center', padding: '16px 20px', borderBottom: '1px solid var(--line)' }}
+          style={{
+            display: 'flex',
+            alignItems: p.tabs ? 'flex-start' : 'center',
+            padding: p.tabs ? '20px 20px 12px 24px' : '16px 20px 16px 24px',
+            ...(p.tabs ? {} : { borderBottom: '1px solid var(--line)' }),
+          }}
         >
-          <span style={{ fontSize: 16, fontWeight: 600 }}>{p.title}</span>
+          {p.head ?? <span style={{ fontSize: 17, fontWeight: 700 }}>{p.title}</span>}
           <button
             aria-label={t('add.close')}
             onClick={onClose}
             style={{
+              flex: 'none',
               marginLeft: 'auto',
               width: 32,
               height: 32,
@@ -67,19 +85,28 @@ export function DialogFrame(p: {
             <CloseIcon size={14} stroke={2.4} />
           </button>
         </div>
+        {p.tabs}
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>{p.children}</div>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'flex-end',
-            gap: 8,
-            padding: '14px 20px',
-            borderTop: '1px solid var(--line)',
-          }}
-        >
-          {p.footer}
-        </div>
+        {p.alert && (
+          <div role="alert" className="ui-alert">
+            {p.alert}
+          </div>
+        )}
+        {p.footer && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              gap: 8,
+              padding: '14px 24px',
+              borderTop: '1px solid var(--line)',
+            }}
+          >
+            {p.footer}
+          </div>
+        )}
       </div>
     </div>
   )

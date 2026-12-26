@@ -92,10 +92,6 @@
   min-width: 0;
   overflow-x: hidden;
 }
-.kr aside :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
 .kr aside .row:focus-within .hover-plus {
   opacity: 1;
 }
@@ -157,7 +153,7 @@
 .sort-workspaces button[aria-checked='true'] {
   color: var(--accent);
 }
-.sort-workspaces:focus-within,
+.sort-workspaces:has(:focus-visible),
 .sort-workspaces:hover {
   background: var(--active);
   border-radius: 6px;

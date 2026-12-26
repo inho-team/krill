@@ -1777,7 +1777,14 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     },
     botTools: createMockBotTools(teams.members[0]?.id),
     channels: {
-      skills: async () => [{ name: 'video-qa', description: '영상 품질 검수' }],
+      skills: async () => [
+        { name: 'agent-browser', description: 'Opens and reads web pages, fills in forms and takes screenshots.' },
+        { name: 'code-review', description: 'Finds bugs and missing tests in changed code.' },
+        { name: 'hangul', description: 'Fixes Korean spelling, spacing and translated phrasing.' },
+        { name: 'release-notes', description: 'Reads commits and PRs and writes release notes for users.' },
+        { name: 'video-pipeline', description: 'Guides a video from planning to final review.' },
+        { name: 'video-qa', description: 'Checks video quality.' },
+      ],
       list: async (revision) => (revision === channels.revision ? null : structuredClone(channels)),
       act: async (action) => {
         const next = structuredClone(channels)

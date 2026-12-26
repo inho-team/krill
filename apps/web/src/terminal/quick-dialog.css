@@ -195,7 +195,3 @@
 .quick-enter input[role='switch']:checked::before {
   transform: translateX(14px);
 }
-.quick-dialog :is(input, textarea, button, select):focus-visible {
-  outline: 2px solid var(--muted);
-  outline-offset: -2px;
-}
