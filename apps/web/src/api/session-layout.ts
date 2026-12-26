@@ -6,6 +6,8 @@ import type { ChatIdentity, PitterState, Tab, WorktreeRef } from './store.js'
 
 const key = 'pitter.spaces.layout.v1'
 type Saved =
+  /** A channel tab. It belongs to no device, so hostId is empty. */
+  | { hostId: ''; roomId: string; title: string }
   | { hostId: string; sessionId: string }
   | {
       hostId: string
@@ -27,14 +29,16 @@ function read(storage: Storage): Layout {
       data.tabs.every(
         (t) =>
           typeof t?.hostId === 'string' &&
-          ('sessionId' in t
-            ? typeof t.sessionId === 'string'
-            : Array.isArray(t.terminals) &&
-              t.terminals.length > 0 &&
-              t.terminals.every((id) => typeof id === 'string') &&
-              Array.isArray(t.sizes) &&
-              t.sizes.length === t.terminals.length &&
-              t.sizes.every((n) => Number.isFinite(n) && n > 0)),
+          ('roomId' in t
+            ? typeof t.roomId === 'string' && typeof t.title === 'string'
+            : 'sessionId' in t
+              ? typeof t.sessionId === 'string'
+              : Array.isArray(t.terminals) &&
+                t.terminals.length > 0 &&
+                t.terminals.every((id) => typeof id === 'string') &&
+                Array.isArray(t.sizes) &&
+                t.sizes.length === t.terminals.length &&
+                t.sizes.every((n) => Number.isFinite(n) && n > 0)),
       )
     )
       return data
@@ -67,6 +71,7 @@ export function sessionLayout(storage: Storage, newId: () => string) {
     selectionChanged() {
       selected = undefined
     },
+    restoring: () => pending.size > 0,
     restore(state: PitterState) {
       const tabs = [...state.tabs]
       let activeTabId = state.activeTabId
@@ -78,7 +83,19 @@ export function sessionLayout(storage: Storage, newId: () => string) {
         selectedWorktree ??= { hostId: selected.hostId, worktreeId: selected.worktreeId }
         selected = undefined
       }
+      const put = (i: number, tab: Tab) => {
+        order.set(tab.id, i)
+        const at = tabs.findIndex((x) => (order.get(x.id) ?? Infinity) > i)
+        tabs.splice(at < 0 ? tabs.length : at, 0, tab)
+        if (active === i || !activeTabId) activeTabId = tab.id
+      }
       for (const [i, t] of pending) {
+        if ('roomId' in t) {
+          pending.delete(i)
+          if (!tabs.some((x) => x.kind === 'room' && x.roomId === t.roomId))
+            put(i, { id: newId(), kind: 'room', roomId: t.roomId, title: t.title })
+          continue
+        }
         const { hostId } = t
         const host = state.hosts.find((h) => h.id === hostId)
         const remote = isSshHost(hostId)
@@ -157,10 +174,7 @@ export function sessionLayout(storage: Storage, newId: () => string) {
             sizes: panes.length === t.sizes.length ? t.sizes : panes.map(() => 1 / panes.length),
           }
         }
-        order.set(tab.id, i)
-        const at = tabs.findIndex((x) => (order.get(x.id) ?? Infinity) > i)
-        tabs.splice(at < 0 ? tabs.length : at, 0, tab)
-        if (active === i || !activeTabId) activeTabId = tab.id
+        put(i, tab)
       }
       return { tabs: tabs.length === state.tabs.length ? state.tabs : tabs, activeTabId, selectedWorktree }
     },
@@ -168,7 +182,8 @@ export function sessionLayout(storage: Storage, newId: () => string) {
       const entries = [...pending].map(([i, tab]) => ({ i, tab, focus: i === active }))
       for (const t of state.tabs) {
         let tab: Saved
-        if (t.kind === 'agent' && t.sessionId) tab = { hostId: t.hostId, sessionId: t.sessionId }
+        if (t.kind === 'room') tab = { hostId: '', roomId: t.roomId, title: t.title }
+        else if (t.kind === 'agent' && t.sessionId) tab = { hostId: t.hostId, sessionId: t.sessionId }
         else if (t.kind === 'terminal' && t.panes[0]) {
           const chats = t.panes.flatMap((p) =>
             p.chat

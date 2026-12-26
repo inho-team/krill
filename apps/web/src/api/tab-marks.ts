@@ -12,6 +12,7 @@ const MAX_WAITING = 100
 export function keysOf(tab: Tab, pages: PitterState['browserPages']): string[] {
   if (tab.kind === 'terminal') return tab.panes.map((p) => `t|${p.hostId}|${p.terminalId}`)
   if (tab.kind === 'agent') return tab.sessionId ? [`a|${tab.hostId}|${tab.sessionId}`] : []
+  if (tab.kind === 'room') return [`r|${tab.roomId}`]
   // 페이지 번호는 다시 켜면 처음부터 매겨져 다른 페이지를 가리킬 수 있다.
   const url = tab.kind === 'browser' ? pages[tab.pageId]?.url : undefined
   return url && url !== 'about:blank' ? [`b|${url}`] : []

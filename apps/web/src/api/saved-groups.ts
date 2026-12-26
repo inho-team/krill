@@ -29,7 +29,7 @@ function read(storage: Storage | undefined): Stored | undefined {
 /** 꺼져 있는 기기의 탭인지. 켜지면 돌아오므로 자리를 남긴다. 기기 목록을 받기 전에는 모두 남긴다. */
 function isAway({ hosts }: PitterState, key: string): boolean {
   const [kind, id] = key.split('|')
-  if (kind === 'b') return false
+  if (kind === 'b' || kind === 'r') return false
   if (!hosts.length) return true
   const host = hosts.find((h) => h.id === id)
   return !!host && host.state !== 'connected' && host.daemon?.state !== 'connected'

@@ -41,13 +41,20 @@ const tabHost = (tab: Tab) =>
     ? (tab.panes[0]?.hostId ?? '')
     : tab.kind === 'files' || tab.kind === 'remote-file'
       ? sshHostOf(tab.connectionId)
-      : tab.kind === 'browser' ||
+      : tab.kind === 'room' ||
+          tab.kind === 'browser' ||
           tab.kind === 'space' ||
           tab.kind === 'log' ||
           tab.kind === 'scene' ||
           tab.kind === 'view'
         ? ''
         : tab.hostId
+
+/** The bot a chat or direct message tab talks to. */
+function botOf(tab: Tab, members: Member[]): Member | undefined {
+  if (tab.kind === 'room') return members.find((m) => tab.roomId === `dm:${m.id}`)
+  return tab.kind === 'agent' && tab.memberId ? members.find((m) => m.id === tab.memberId) : undefined
+}
 
 /** Bot과 하는 대화는 모델 대신 그 Bot의 아바타를 보인다. */
 export const TabIcon = ({
@@ -67,7 +74,7 @@ export const TabIcon = ({
     const { Icon } = VIEWS[tab.view]
     return <Icon size={size} />
   }
-  const bot = tab.kind === 'agent' && tab.memberId ? members.find((m) => m.id === tab.memberId) : undefined
+  const bot = botOf(tab, members)
   if (bot) return <Avatar m={bot} size={size + 2} font={Math.round(size * 0.6)} />
   return tab.kind === 'agent' ? (
     tab.assistant ? (
@@ -75,6 +82,8 @@ export const TabIcon = ({
     ) : (
       <EngineMark agent={tab.agent} size={size} />
     )
+  ) : tab.kind === 'room' ? (
+    <b aria-hidden>#</b>
   ) : tab.kind === 'files' ? (
     <FolderIcon size={size} />
   ) : tab.kind === 'file' || tab.kind === 'remote-file' ? (

@@ -36,6 +36,14 @@ function viewAgain(tab: Extract<Tab, { kind: 'scene' | 'log' }>, s: PitterState)
   return s.tabs.some((t) => t.kind === 'log') ? undefined : tab
 }
 
+/** Does not revive a chat that is open again or whose session is gone. */
+function agentAgain(tab: Extract<Tab, { kind: 'agent' }>, s: PitterState): Tab | undefined {
+  const { hostId, sessionId } = tab
+  if (!sessionId || s.tabs.some((t) => t.kind === 'agent' && t.hostId === hostId && t.sessionId === sessionId))
+    return undefined
+  return tab.assistant || s.agents[hostId]?.some((a) => a.sessionId === sessionId) ? tab : undefined
+}
+
 type Deps = {
   client: PitterClient
   get(): PitterState
@@ -49,6 +57,7 @@ type Deps = {
   openFile(tab: Extract<Tab, { kind: 'file' }>): void
   openBrowser(url: string): Promise<void>
   leaveTab(id: string): void
+  hasRoom(roomId: string): boolean
 }
 
 /** 닫은 탭 되살리기, 최근에 본 순서, 셸의 현재 폴더, 터미널 이름과 끝내기 확인. */
@@ -101,6 +110,10 @@ export function createTabTools(d: Deps) {
     return { ...rest, panes, sizes: whole ? kept : panes.map(() => 1 / panes.length), ...(whole ? { layout } : {}) }
   }
 
+  /** Does not revive deleted channels or ones already open again. */
+  const roomAgain = (tab: Extract<Tab, { kind: 'room' }>) =>
+    d.hasRoom(tab.roomId) && !d.get().tabs.some((t) => t.kind === 'room' && t.roomId === tab.roomId) ? tab : undefined
+
   const reopen = async ({ tab, url }: Closed): Promise<Tab | 'opened' | undefined> => {
     const s = d.get()
     if (s.tabs.some((t) => t.id === tab.id)) return undefined
@@ -115,15 +128,11 @@ export function createTabTools(d: Deps) {
       d.openFile(tab)
       return 'opened'
     }
-    if (tab.kind === 'agent') {
-      const { hostId, sessionId } = tab
-      if (!sessionId || s.tabs.some((t) => t.kind === 'agent' && t.hostId === hostId && t.sessionId === sessionId))
-        return undefined
-      return tab.assistant || s.agents[hostId]?.some((a) => a.sessionId === sessionId) ? tab : undefined
-    }
+    if (tab.kind === 'agent') return agentAgain(tab, s)
     if (tab.kind === 'space') return s.browserSpaces.some((x) => x.id === tab.spaceId) ? tab : undefined
     // 화면마다 하나라 id가 같으면 위에서 걸러졌다.
     if (tab.kind === 'view') return tab
+    if (tab.kind === 'room') return roomAgain(tab)
     if ('connectionId' in tab) return filesAgain(tab, s)
     if (tab.kind === 'log' || tab.kind === 'scene') return viewAgain(tab, s)
     return s.hosts.some((h) => h.id === tab.hostId) ? tab : undefined
