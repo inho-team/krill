@@ -21,9 +21,11 @@ import {
   BrowserSend,
   BrowserTake,
   type ApiError,
+  type BrowserActionError,
 } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { ActionError } from '@pitter/browser'
 import { BROWSER_STATUS } from './browser-status.js'
 import { BrowserError } from './browser-url.js'
 import type { LentTabs } from './browser-lent.js'
@@ -78,6 +80,8 @@ export function mountBrowserRoutes(
       if (e instanceof BrowserError)
         return c.json({ code: e.code, message: e.message } satisfies ApiError, BROWSER_STATUS[e.code])
       const { status, body } = toApiError(e)
+      if (e instanceof ActionError)
+        return c.json({ ...body, browserFailure: e.code } satisfies BrowserActionError, status)
       return c.json(body, status)
     }
   }

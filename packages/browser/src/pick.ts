@@ -1,6 +1,7 @@
 import type { BrowserMark, BrowserPickStep, PickedElement, PickKey } from '@pitter/protocol'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Cdp } from './cdp.js'
+import { ActionError } from './errors.js'
 import { Frames } from './frames.js'
 
 export type Rect = { x: number; y: number; width: number; height: number }
@@ -490,7 +491,7 @@ async function collect(
     )
     if (r.result?.value && !r.exceptionDetails) return { frame: f.id, info: r.result.value }
   }
-  throw new Error('Could not read the picked element')
+  throw new ActionError('stale_ref', 'Could not read the picked element')
 }
 
 /** Converts the element's box to coordinates of the top page. Fails for an element without a box. */
