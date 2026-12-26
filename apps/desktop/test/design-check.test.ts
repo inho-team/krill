@@ -19,7 +19,8 @@ beforeAll(async () => {
   site = await startSite()
   userData = mkdtempSync(join(tmpdir(), 'pitter-design-test-'))
   app = await electron.launch({
-    args: [main],
+    // 흉내를 풀었는지 보려면 시스템의 '움직임 줄이기'를 따르지 않아야 한다. GitHub의 맥은 이 설정이 켜져 있다.
+    args: [main, '--force-prefers-no-reduced-motion'],
     env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
   app.context().on('dialog', () => {})
