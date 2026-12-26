@@ -1,6 +1,6 @@
 import { diffLines, type DiffLine } from '../../../web/src/git/diff'
 
-/** 바탕의 [from, to) 줄을 lines로 바꾼 한 곳. */
+/** One place where lines [from, to) of the base are replaced with lines. */
 type Hunk = { from: number; to: number; lines: string[] }
 
 function hunksOf(lines: DiffLine[]): Hunk[] {
@@ -28,16 +28,16 @@ const split = (s: string) => {
 const same = (a: Hunk, b: Hunk) =>
   a.from === b.from && a.to === b.to && a.lines.length === b.lines.length && a.lines.every((l, i) => l === b.lines[i])
 
-/** 합친 글의 한 줄. by는 그 줄을 더한 쪽이고, 없으면 바탕에 있던 줄이다. */
+/** One line of the merged text. by is the side that added it; if absent, the line was in the base. */
 export type MergedLine = { text: string; by?: 'mine' | 'theirs' }
 export type Merged =
   | { ok: true; text: string; lines: MergedLine[]; removed: { mine: number; theirs: number } }
-  /** 같은 곳을 다르게 고쳐 저절로 합칠 수 없다. */
+  /** The same place was edited differently, so it cannot be merged automatically. */
   | { ok: false }
 
 /**
- * 같은 바탕에서 갈라진 두 글을 줄 단위로 합친다.
- * 두 쪽이 고친 곳이 겹치거나 맞닿으면 합치지 않는다(git과 같다).
+ * Merges two texts that split from the same base, line by line.
+ * If the places edited by the two sides overlap or touch, it does not merge (same as git).
  */
 export function merge3(base: string, mine: string, theirs: string): Merged {
   const a = hunksOf(diffLines(base, mine))
@@ -62,14 +62,14 @@ export function merge3(base: string, mine: string, theirs: string): Merged {
     else j++
   }
   for (; at < baseLines.length; at++) lines.push({ text: baseLines[at]! })
-  // 끝의 줄 바꿈은 바꾼 쪽을 따른다.
+  // The newline at the end follows the side that changed it.
   const ends = (s: string) => s.endsWith('\n')
   const newline = ends(mine) !== ends(base) ? ends(mine) : ends(theirs)
   const text = lines.map((l) => l.text).join('\n') + (newline && lines.length > 0 ? '\n' : '')
   return { ok: true, text, lines, removed }
 }
 
-/** 덮어쓰면 사라지는 줄: 바탕에서 저쪽이 더했거나 고친 줄. */
+/** Lines that overwriting would lose: those the other side added or edited relative to the base. */
 export function lostLines(base: string, theirs: string): string[] {
   return diffLines(base, theirs)
     .filter((l) => l.kind === '+')

@@ -2,30 +2,30 @@ import { alignKnowledgeText, knowledgeSections, type KnowledgePiece, type Knowle
 import type { List, Node, Parent, RootContent, Table, Text } from 'mdast'
 import { parseMarkdown } from './markdown'
 
-/** 원문의 문단 하나. 자리는 원문 전체에서의 것이다. 목록이 이 단위로 그린다. */
+/** One paragraph of the original. Positions are within the whole original. The list draws in this unit. */
 export type Paragraph = {
   start: number
   end: number
-  /** 쪽이나 행이 바뀌는 첫 문단에만 있다. */
+  /** Present only on the first paragraph where the page or row changes. */
   n?: number
-  /** 찾는 자리가 이 문단에 있다. */
+  /** The target spot is in this paragraph. */
   marked: boolean
-  /** plain은 적힌 그대로 보일 글이고 mark는 그 안의 자리다. */
+  /** plain is text to show exactly as written, and mark is a position within it. */
   body: { kind: 'plain'; text: string; mark?: KnowledgeRange } | { kind: 'rich'; node: RootContent }
 }
 
-/** 글에서 칠할 부분. 마크다운을 그리는 부품이 본다. */
+/** The part of the text to highlight. Read by the component that draws Markdown. */
 export const isMarked = (n: Node): boolean => (n.data as { marked?: boolean } | undefined)?.marked === true
 const MARKED = { marked: true } as object
 
-/** 이보다 긴 글은 문단이 끝나지 않아도 나눈다. */
+/** Text longer than this is split even before the paragraph ends. */
 const LONG = 1500
-/** 긴 표는 이만큼씩 나누고 머리글을 되풀이한다. */
+/** Long tables are split at this many rows, repeating the header. */
 const TABLE_ROWS = 12
 
 /**
- * 읽은 토막을 문단으로 나눈다. marks가 있으면 PDF나 CSV에서 꺼낸 글이라 적힌 대로 보이고,
- * 없으면 마크다운으로 읽는다. spot은 칠할 자리다.
+ * Splits the pieces read into paragraphs. With marks, the text was extracted from a PDF or CSV and shows as written;
+ * without them, it is read as Markdown. spot is the position to highlight.
  */
 export function paragraphsOf(pieces: KnowledgePiece[], marks: boolean, spot?: KnowledgeRange): Paragraph[] {
   if (!marks) return pieces.flatMap((p) => rich(p, spot))
@@ -46,7 +46,7 @@ function plain(start: number, text: string, spot: KnowledgeRange | undefined): P
     if (end - at > LONG) {
       const line = text.lastIndexOf('\n', at + LONG)
       end = line > at ? line + 1 : at + LONG
-      // 이모지 같은 글자의 가운데를 가르지 않는다.
+      // Do not split in the middle of characters such as emoji.
       if (/[\uD800-\uDBFF]/.test(text[end - 1]!)) end++
     }
     const shown = text.slice(at, end).trimEnd()
@@ -80,7 +80,7 @@ function rich(piece: KnowledgePiece, spot: KnowledgeRange | undefined): Paragrap
   }))
 }
 
-/** 길어질 수 있는 목록과 표를 나누어, 찾는 자리가 화면 밖에 묻히지 않게 한다. */
+/** Splits lists and tables that can grow long, so the target spot is not buried off screen. */
 function split(node: RootContent): RootContent[] {
   if (node.type === 'list')
     return node.children.map((item, i): List => ({
@@ -96,7 +96,7 @@ function split(node: RootContent): RootContent[] {
     const part = rows.slice(i * TABLE_ROWS, (i + 1) * TABLE_ROWS)
     const from = (i ? part[0] : head)?.position?.start
     const to = part.at(-1)?.position?.end
-    // 되풀이한 머리글에는 칠하지 않는다.
+    // Do not highlight a repeated header.
     const top = i && hasMark(head) ? (unmarked(head) as typeof head) : head
     return { ...node, children: [top, ...part], position: from && to ? { start: from, end: to } : undefined }
   })
@@ -109,7 +109,7 @@ function unmarked(n: Node): Node {
   return 'children' in n ? ({ ...rest, children: childrenOf(n).map(unmarked) } as Node) : rest
 }
 
-/** range의 글자를 칠하도록 글 마디를 나눈다. 코드와 HTML은 나누지 않고 통째로 칠한다. */
+/** Splits text nodes so the characters in range are highlighted. Code and HTML are not split but highlighted whole. */
 function markNodes(root: Parent, src: string, range: KnowledgeRange): void {
   let cursor = 0
   const text = (node: Text, inherited: KnowledgeRange): Text[] => {
@@ -149,7 +149,7 @@ function markNodes(root: Parent, src: string, range: KnowledgeRange): void {
   walk(root, { start: 0, end: src.length })
 }
 
-/** 처음 보일 문단. 칠한 문단이 없으면 그 자리에 가장 가까운 문단이다. */
+/** The paragraph to show first. If none is highlighted, the one closest to the spot. */
 export function firstShown(paragraphs: Paragraph[], spot: KnowledgeRange | undefined): number {
   if (!spot) return 0
   const marked = paragraphs.findIndex((p) => p.marked)

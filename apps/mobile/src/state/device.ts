@@ -2,35 +2,35 @@ import { DeviceStatus, type DeviceInput } from '@pitter/protocol'
 import type { FromPage, ToPage } from '../device/bridge'
 import type { ScreenSocket } from './screen'
 
-/** live만 정상이다: 서버가 live라고 했고 지금 연결의 그림을 그렸다. */
+/** Only live is normal: the server said live and an image from the current connection was drawn. */
 export type DeviceState = 'starting' | 'live' | 'reconnecting' | 'disconnected' | 'error' | 'unsupported'
 
 export type DeviceView = {
   state: DeviceState
-  /** error일 때 서버가 준 코드와 설명. */
+  /** The code and description from the server when error. */
   code?: string | undefined
   message?: string | undefined
-  /** 잠깐 보일 알림(bad_input, input_failed). */
+  /** A notice to show briefly (bad_input, input_failed). */
   notice?: string | undefined
 }
 
 export type DeviceDeps = {
-  /** 기기 화면 세션을 연다(REST). 세션 id를 준다. */
+  /** Opens a device screen session (REST). Returns the session id. */
   open(): Promise<string>
   socket(session: string): ScreenSocket
   toPage(m: ToPage): void
   encode(b: ArrayBuffer): string
-  /** Android 화면은 H.264를 풀 수 있어야 본다. */
+  /** Android screens can be viewed only if H.264 can be decoded. */
   needsH264: boolean
 }
 
 const RETRY_DELAYS = [500, 1000, 2000, 5000]
-/** 이 폰의 등록이 풀렸다. */
+/** This phone's registration was removed. */
 const REVOKED = 4401
 
 /**
- * 시뮬레이터·에뮬레이터 화면 하나의 연결. 연결은 앱이 쥐고, 그림을 풀어 그리는 일은 화면 페이지가 한다.
- * 화면이 보일 때 start, 가려지면 stop을 부른다. 끊기면 세션을 다시 열어 붙는다.
+ * The connection to one simulator or emulator screen. The app holds the connection; the screen page decodes and draws the images.
+ * Call start when the screen is visible and stop when it is covered. After a disconnect, it opens the session again and reattaches.
  */
 export class DeviceSession {
   view: DeviceView = { state: 'starting' }
@@ -43,7 +43,7 @@ export class DeviceSession {
   private drawn = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private retries = 0
-  /** 늦게 끝난 열기를 버리는 표. */
+  /** A marker for dropping an open that finishes late. */
   private turn = 0
 
   constructor(private deps: DeviceDeps) {}
@@ -69,13 +69,13 @@ export class DeviceSession {
     this.drop()
   }
 
-  /** 사람이 다시 열기를 눌렀다. */
+  /** The person pressed reopen. */
   reopen(): void {
     this.retries = 0
     if (this.running && this.pageReady) this.connect()
   }
 
-  /** 단추와 자판의 입력. 화면이 살아 있을 때만 나간다. */
+  /** Input from buttons and the keyboard. Sent only while the screen is live. */
   send(inputs: DeviceInput[]): void {
     if (this.view.state !== 'live') return
     for (const input of inputs) this.socket?.send(JSON.stringify(input))
@@ -84,13 +84,13 @@ export class DeviceSession {
   fromPage(m: FromPage): void {
     switch (m.type) {
       case 'ready':
-        // 페이지가 다시 떴으면 디코더가 비었다. 처음부터 다시 받는다.
+        // If the page reloaded, the decoder is empty. Receive again from the start.
         this.pageReady = true
         this.canDecode = m.h264
         if (this.running) this.connect()
         return
       case 'send':
-        // 영상 부탁은 그림이 나오기 전에도 보낸다. 그것이 있어야 그림이 온다.
+        // A video request is sent even before an image appears. The image comes only because of it.
         if (m.input.type === 'video') return this.socket?.send(JSON.stringify(m.input))
         return this.send([m.input])
       case 'drawn':
@@ -129,7 +129,7 @@ export class DeviceSession {
       },
       (e: unknown) => {
         if (mine !== this.turn || !this.running) return
-        // 꺼진 기기를 켜지 못했거나 그 컴퓨터에 닿지 않는다. 사람이 다시 열게 한다.
+        // The device could not be booted, or that computer is out of reach. Let the person reopen it.
         this.set({ state: 'error', code: 'open_failed', message: e instanceof Error ? e.message : undefined })
       },
     )
@@ -143,7 +143,7 @@ export class DeviceSession {
       return
     }
     const next = DeviceStatus.safeParse(raw)
-    // 상태는 페이지를 거쳐 돌아온다. 페이지가 그림을 풀지 못한 것까지 함께 정한다.
+    // The state comes back through the page, so that it also covers the page failing to decode the image.
     if (next.success) this.deps.toPage({ type: 'status', status: next.data })
   }
 
@@ -196,8 +196,8 @@ export class DeviceSession {
 const TEXT_MAX = 300
 
 /**
- * 글 칸의 앞 글과 지금 글을 견줘 기기에 보낼 입력을 만든다.
- * 한글은 조합하는 동안 앞 글자가 바뀌므로, 달라진 곳부터 지우고 다시 쓴다. 줄바꿈은 enter다.
+ * Compares the text field's previous and current text to build the input for the device.
+ * While Hangul is being composed the previous character changes, so delete from the first difference and write again. A newline is enter.
  */
 export function deviceTyped(before: string, after: string): DeviceInput[] {
   const a = Array.from(before)
