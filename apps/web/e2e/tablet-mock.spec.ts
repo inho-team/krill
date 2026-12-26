@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 // 태블릿과 폰 배치(원격 동등화 설계 5·6절). 가짜 API에 등록한 기기처럼 붙고, 손가락으로만 누른다.
 test.use({ hasTouch: true })
@@ -72,6 +73,7 @@ test('1180: 패널 경계를 손가락으로 끌어 폭을 바꾸고, 다시 열
 test('탭을 길게 누르면 메뉴가 열려 남아 있다', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CDP 터치는 Chromium에만 있다')
   await open(page, 1180, 820)
+  await closeChannelTab(page)
   await page
     .getByRole('button', { name: /zsh · st/ })
     .first()
@@ -91,6 +93,7 @@ test('탭을 길게 누르면 메뉴가 열려 남아 있다', async ({ page, br
 test('분할 선을 손가락으로 끈다', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CDP 터치는 Chromium에만 있다')
   await open(page, 1180, 820)
+  await closeChannelTab(page)
   await page
     .getByRole('button', { name: /zsh · st/ })
     .first()

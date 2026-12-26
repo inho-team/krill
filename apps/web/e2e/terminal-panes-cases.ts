@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 export function registerTerminalPanesTests() {
   test('아래로 분할한 터미널의 긴 초안은 자기 칸 안에서 스크롤한다', async ({ page }) => {
@@ -42,6 +43,7 @@ export function registerTerminalPanesTests() {
     // 앱은 열어 본 chat 매개변수를 지우므로 새 문서에도 같은 시험 대화를 지정한다.
     const url = '/?mock=1&lang=en&chat=markdown&restore=1'
     await page.goto(url)
+    await closeChannelTab(page)
     await page.locator('[data-kind="terminal"]').first().click()
     const tab = page.locator('[data-tab][data-active="true"]')
     const chat = page.getByRole('button', { name: 'Switch to chat' })
@@ -387,6 +389,7 @@ export function registerTerminalPanesTests() {
   test('터미널 인용 메뉴에서 새 채팅을 열고 같은 대화의 기존 초안에 한 번씩만 추가한다', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await page.goto('/?mock=1&lang=en&chat=markdown&restore=1')
+    await closeChannelTab(page)
     await page.locator('[data-kind=terminal]').first().click()
     const term = page.locator('[data-terminal]').first()
     const open = () => term.click({ button: 'right' })
