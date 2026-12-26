@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { expectNoTitleBar } from './title-bar.js'
 
-// 원격 모드(Windows 앱)를 맥에서 PITTER_REMOTE=1로 띄워, 시험 안에서 켠 Pitter 서버(가짜 orca)에 붙인다.
+// Launches remote mode (the Windows app) on a Mac with PITTER_REMOTE=1 and connects it to a Pitter server (fake orca) started in the test.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 const TOKEN = 'remote-smoke-token-0000000000000000000000000000000000'
 let server: PitterServer
@@ -56,16 +56,16 @@ afterAll(async () => {
 
 const launch = () =>
   electron.launch({
-    // 화면 언어를 영어로 고정한다(OS 언어와 무관하게).
+    // Fix the screen language to English (regardless of the OS language).
     args: [main, '--lang=en-US'],
     env: { ...process.env, PITTER_REMOTE: '1', PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
 
-test('원격 모드: 주소를 받고 컴퓨터를 등록해 맥북 Pitter 화면을 연다', async () => {
+test('remote mode: takes an address, registers the computer, and opens Pitter on the local Mac', async () => {
   app = await launch()
   const win = await app.firstWindow()
   await win.getByRole('heading', { name: 'Connect to Pitter on your Mac' }).waitFor({ timeout: 20_000 })
-  // 헤더가 없는 화면도 맨 위를 끌어 창을 옮긴다.
+  // Screens without a header can also be dragged by the top to move the window.
   await expectNoTitleBar(win, ['#url', '#go'])
   await win.getByLabel('Pitter address').fill('http://example.com')
   await win.getByRole('button', { name: 'Connect' }).click()
@@ -87,7 +87,7 @@ test('원격 모드: 주소를 받고 컴퓨터를 등록해 맥북 Pitter 화�
   expect(k).toEqual({ remote: true, token: '', caffeinate: false })
 })
 
-test('원격 모드: 서버 알림을 OS 알림으로 띄운다', async () => {
+test('remote mode: shows server notifications as OS notifications', async () => {
   await app!.evaluate(({ Notification }) => {
     const g = globalThis as unknown as { shown: string[] }
     g.shown = []
@@ -113,8 +113,8 @@ test('원격 모드: 서버 알림을 OS 알림으로 띄운다', async () => {
     .toEqual(['Fix login needs you|Open Pitter to answer.'])
 })
 
-test('원격 모드: 창을 닫으면 숨기고, 다시 켜면 저장한 주소로 바로 붙는다', async () => {
-  // 사용자가 창을 닫는 것과 같게 BrowserWindow.close()를 부른다.
+test('remote mode: closing the window hides it, and relaunching connects to the saved address', async () => {
+  // Call BrowserWindow.close(), the same as the user closing the window.
   await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
   await expect
     .poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible())))
@@ -123,7 +123,7 @@ test('원격 모드: 창을 닫으면 숨기고, 다시 켜면 저장한 주소�
   const exited = proc.exitCode !== null ? Promise.resolve() : new Promise((r) => proc.once('exit', r))
   await app!.close()
   await exited
-  // Windows는 보조 프로세스가 단일 인스턴스 잠금을 조금 늦게 푼다.
+  // On Windows the helper processes release the single instance lock a little late.
   if (process.platform === 'win32') await new Promise((r) => setTimeout(r, 5000))
   app = await launch()
   const again = await app.firstWindow()
@@ -131,7 +131,7 @@ test('원격 모드: 창을 닫으면 숨기고, 다시 켜면 저장한 주소�
   expect(new URL(again.url()).origin).toBe(ext)
 })
 
-test('원격 모드: Windows 종료·로그오프(session-end) 뒤 닫기는 숨기지 않고 창을 닫는다', async () => {
+test('remote mode: after a Windows shutdown or logoff (session-end), close closes the window, not hides it', async () => {
   await app!.firstWindow()
   await app!.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0]!

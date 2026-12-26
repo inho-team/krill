@@ -7,7 +7,7 @@ import { isOldName, macOldKeys, NOT_THIS_KEY } from './old-key.js'
 
 export async function openOld(name: string): Promise<void> {
   if (!isOldName(name, process.execPath)) return app.exit(1)
-  // 쓰고 있는 앱의 데이터 폴더를 함께 열지 않는다.
+  // Do not open the data folder of the running app as well.
   const dir = mkdtempSync(join(tmpdir(), 'pitter-old-key-'))
   app.setName(name)
   app.setPath('userData', dir)
@@ -27,7 +27,7 @@ export async function openOld(name: string): Promise<void> {
         code = 0
       }
     } catch {
-      // 부른 쪽이 종료 코드로 안다. 내용은 남기지 않는다.
+      // The caller learns it from the exit code. The content is not logged.
     }
     rmSync(dir, { recursive: true, force: true })
     app.exit(code)

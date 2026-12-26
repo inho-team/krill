@@ -9,13 +9,13 @@ import { promisify } from 'node:util'
 import { expect, onTestFinished, test } from 'vitest'
 import { knowledgeFiles } from '../src/knowledge.js'
 
-// main(out/main.mjs)이 보는 자기 폴더와 같게 잡는다.
+// Set to the same own folder that main (out/main.mjs) sees.
 const here = fileURLToPath(new URL('../out/', import.meta.url))
 const desktopDir = fileURLToPath(new URL('..', import.meta.url))
 const server = resolve(desktopDir, '../../packages/server')
 const built = knowledgeFiles(here)
 
-/** 묶은 파일을 의존성이 없는 폴더로 옮기고, 앱과 같이 Electron의 메인 프로세스가 부른다. 코드는 결과를 result에 둔다. */
+/** Moves the bundled files to a folder without dependencies and calls them from Electron's main process, as the app does. The code puts its outcome in result. */
 async function run(code: string, bytes: Uint8Array = Buffer.alloc(0)): Promise<unknown> {
   const dir = mkdtempSync(join(tmpdir(), 'pitter-knowledge-'))
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
@@ -40,7 +40,7 @@ async function run(code: string, bytes: Uint8Array = Buffer.alloc(0)): Promise<u
         app.setPath('userData', dir + '/data')
         app.dock?.hide()
         app.whenReady().then(main).then(
-          (result) => process.stdout.write('결과=' + JSON.stringify(result) + '\\n', () => app.exit()),
+          (result) => process.stdout.write('result=' + JSON.stringify(result) + '\\n', () => app.exit()),
           (e) => process.stderr.write(String(e?.stack), () => app.exit(1)),
         )`,
       resolveDir: server,
@@ -51,14 +51,14 @@ async function run(code: string, bytes: Uint8Array = Buffer.alloc(0)): Promise<u
     external: ['electron'],
     outfile: join(dir, 'parent.mjs'),
   })
-  const env = { ...process.env, PITTER_TEST_SECRET: '비밀' }
+  const env = { ...process.env, PITTER_TEST_SECRET: 'secret' }
   const { stdout } = await promisify(execFile)(electron as unknown as string, [join(dir, 'parent.mjs')], { env })
-  return JSON.parse(/^결과=(.*)$/m.exec(stdout)![1]!)
+  return JSON.parse(/^result=(.*)$/m.exec(stdout)![1]!)
 }
 const read = ({ bytes, ...job }: { kind: string; bytes: Uint8Array; url?: string }) =>
   run(`result = await reader().read({ ...${JSON.stringify(job)}, bytes })`, bytes)
 
-test('묶은 읽기 파일이 의존성 없는 폴더의 Electron에서 글꼴을 넣지 않은 한국어 PDF를 읽는다', async () => {
+test('the bundled reader reads a Korean PDF without embedded fonts in Electron, with no dependencies', async () => {
   const bytes = readFileSync(join(server, 'test/knowledge-pdf/korean.pdf'))
   expect(await read({ kind: 'pdf', bytes })).toMatchObject({
     ok: true,
@@ -66,7 +66,7 @@ test('묶은 읽기 파일이 의존성 없는 폴더의 Electron에서 글꼴�
   })
 })
 
-test('묶은 읽기 파일이 웹 글과 EUC-KR 글을 읽는다', async () => {
+test('the bundled reader reads web text and EUC-KR text', async () => {
   const html = '<html><head><title>안내</title></head><body><p>환불은 사흘 걸린다.</p></body></html>'
   expect(await read({ kind: 'web', bytes: Buffer.from(html), url: 'https://example.test/' })).toEqual({
     ok: true,
@@ -76,7 +76,7 @@ test('묶은 읽기 파일이 웹 글과 EUC-KR 글을 읽는다', async () => {
   expect(await read({ kind: 'text', bytes: Buffer.from([0xc8, 0xaf, 0xba, 0xd2]) })).toEqual({ ok: true, text: '환불' })
 })
 
-test('읽기 프로세스에 앱의 환경 변수를 넘기지 않고 메모리를 제한한다. 멈추거나 죽으면 그 자료만 실패한다', async () => {
+test('gives the reader no app environment and limits memory; a hang or crash fails only that source', async () => {
   const seen = await run(`
     const { writeFileSync } = await import('node:fs')
     writeFileSync(dir + '/fake.mjs', \`
@@ -100,7 +100,7 @@ test('읽기 프로세스에 앱의 환경 변수를 넘기지 않고 메모리�
   expect(names.filter((n) => /PITTER|ELECTRON|^PATH$|^HOME$/.test(n))).toEqual(['PITTER_READER'])
 })
 
-test('묶은 색인 스레드가 Electron에서 두 글자 낱말을 찾는다', async () => {
+test('the bundled index thread finds two-syllable words in Electron', async () => {
   const found = await run(`
     const folder = new KnowledgeFolder(dir + '/지식')
     const topic = await folder.createTopic({ name: '업무', kind: 'dev' })
@@ -114,9 +114,9 @@ test('묶은 색인 스레드가 Electron에서 두 글자 낱말을 찾는다',
   expect(found).toEqual(['환불은 사흘 걸린다.', '환불은 사흘 걸린다.'])
 })
 
-test('앱 본체의 묶음에는 PDFium과 HTML 읽기가 들어가지 않는다', async () => {
+test('the app bundle does not include PDFium or the HTML reader', async () => {
   expect(readFileSync(join(here, 'main.mjs'), 'utf8')).not.toMatch(/FPDF_LoadMemDocument|charThreshold/)
-  // 서버가 쓰는 쪽(intake)을 묶어도 그렇다.
+  // Also when bundling the part the server uses (intake).
   const { metafile } = await build({
     entryPoints: ['intake', 'index-client'].map((f) => join(server, `src/knowledge/${f}.ts`)),
     outdir: 'out',
@@ -131,7 +131,7 @@ test('앱 본체의 묶음에는 PDFium과 HTML 읽기가 들어가지 않는다
   expect(inputs.filter((f) => /pdfium|linkedom|readability|turndown/i.test(f))).toEqual([])
 })
 
-test('설치본은 읽기와 색인을 무결성을 검사하는 asar 안에, 라이선스는 밖에 싣는다', () => {
+test('the installed build has the reader and index in the verified asar, and licenses outside it', () => {
   const yml = readFileSync(join(desktopDir, 'electron-builder.yml'), 'utf8')
   expect(yml).toContain('  files:\n    - out/knowledge/**\n')
   expect(yml).toContain('from: out/knowledge/NOTICE.md')

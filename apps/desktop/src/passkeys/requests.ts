@@ -1,11 +1,11 @@
-// 페이지마다, 패스키를 기다리는 프레임을 안다.
-// orca의 main/browser/webauthn/browser-passkey-{requests,guest-index,notice-throttle}.ts에서 옮겨 줄여 썼다.
+// Knows, for each page, which frames are waiting for a passkey.
+// Ported and shortened from orca's main/browser/webauthn/browser-passkey-{requests,guest-index,notice-throttle}.ts.
 import { webFrameMain, type WebContents, type WebFrameMain } from 'electron'
 import type { BrowserPage } from '@pitter/protocol'
 import { PASSKEY_CANCEL, PASSKEY_PENDING } from './channels.js'
 
 type Waiting = NonNullable<BrowserPage['passkey']>
-/** 요청과 취소를 되풀이하는 페이지가 화면을 쉬지 않고 바꾸지 못하게 한다. */
+/** Keeps a page that repeats requests and cancels from changing the screen nonstop. */
 const TELL_MS = 100
 
 let last = 0
@@ -38,12 +38,12 @@ export function trackPasskeys(wc: WebContents, tell: (w: Waiting | null) => void
 
   wc.ipc.on(PASSKEY_PENDING, (e, pending: unknown) => {
     const f = e.senderFrame
-    // 사라지는 프레임이 알리면 senderFrame이 없다. 알리기 전에 함께 정리된다.
+    // senderFrame is missing when a disappearing frame reports. It is cleaned up together before reporting.
     if (f && pending === true) frames.set(f.frameTreeNodeId, f)
     else if (f) frames.delete(f.frameTreeNodeId)
     changed()
   })
-  // 새 문서는 앞 문서의 요청을 잇지 않는다.
+  // A new document does not carry on the previous document's requests.
   wc.on('did-frame-navigate', (_e, _url, _code, _status, main, processId, routingId) => {
     if (!frames.size) return
     const f = main ? undefined : webFrameMain.fromId(processId, routingId)
@@ -58,7 +58,7 @@ export function trackPasskeys(wc: WebContents, tell: (w: Waiting | null) => void
   wc.once('destroyed', () => clearTimeout(timer))
 
   return {
-    /** 화면에 알린 요청. */
+    /** Requests reported to the screen. */
     get waiting(): Waiting | undefined {
       return told
     },
@@ -74,7 +74,7 @@ export function trackPasskeys(wc: WebContents, tell: (w: Waiting | null) => void
 }
 export type Passkeys = ReturnType<typeof trackPasskeys>
 
-/** 물은 곳이 페이지와 다르면(로그인 창을 넣은 사이트) 물은 곳을 연다. */
+/** If the asker differs from the page (a site that embeds a login frame), opens the asker. */
 export function passkeyUrl(pageUrl: string, from: string): string {
   const asked = URL.parse(from)
   if (!asked || !/^https?:$/.test(asked.protocol)) return pageUrl
@@ -86,7 +86,7 @@ const isSafe = (origin: string | undefined) => {
   const at = URL.parse(origin ?? '')
   return !!at && (at.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(at.hostname))
 }
-/** USB 보안 키. 다른 HID 장치는 내주지 않는다. */
+/** USB security keys. Other HID devices are not given out. */
 export const isSecurityKey = (device: unknown): device is Electron.HIDDevice => {
   const all = (device as { collections?: unknown } | null)?.collections
   return Array.isArray(all) && all.some((c: { usagePage?: unknown } | null) => c?.usagePage === FIDO_USAGE_PAGE)

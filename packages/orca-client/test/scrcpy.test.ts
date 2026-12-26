@@ -8,7 +8,7 @@ import { SCRCPY_JAR_SHA256, defaultScrcpyJarPath, startScrcpy, type ScrcpyAdb } 
 
 const DEVICE_JAR = '/data/local/tmp/krill-scrcpy-server-v2.4.jar'
 
-/** 시험용 스트림: feed로 읽기 쪽에 바이트를 넣고, 쓰기는 written에 모은다. */
+/** Stream for tests: feed puts bytes on the read side, and writes collect in written. */
 function fakeStream() {
   const written: Buffer[] = []
   const stream = new Duplex({
@@ -65,11 +65,11 @@ function fakeAdb(opts: { deviceHash?: string; failFirstOpens?: number; stream?: 
       if (service.startsWith('shell:')) return server.stream
       if (failures > 0) {
         failures--
-        throw new Error('아직 서버가 듣지 않는다')
+        throw new Error('the server is not listening yet')
       }
       abstractOpens++
       if (abstractOpens === 1) {
-        // 첫 소켓에만 더미 바이트 + 이름 + codec meta가 온다.
+        // Only the first socket gets the dummy byte + name + codec meta.
         setImmediate(() => {
           if (opts.stream) return opts.stream.forEach((c) => video.feed(c))
           video.feed(metaBytes(576, 1280))
@@ -98,7 +98,7 @@ describe('startScrcpy', () => {
   })
 
   it('reads jar from given path and checks its hash', async () => {
-    // 묶은 앱(데스크톱)은 vendor 폴더가 없어 jar 경로를 따로 넘긴다.
+    // A bundled app (desktop) has no vendor folder, so the jar path is passed separately.
     const dir = mkdtempSync(join(tmpdir(), 'krill-scrcpy-jar-'))
     try {
       const good = join(dir, 'good.jar')
@@ -195,7 +195,7 @@ describe('startScrcpy', () => {
     const all = Buffer.concat(f.control.written)
     expect(all.readInt32BE(10)).toBe(575)
     expect(all.readInt32BE(14)).toBe(0)
-    // 터치 32 + keycode down/up 14*2 + text(5+2)
+    // touch 32 + keycode down/up 14*2 + text(5+2)
     expect(all.length).toBe(32 + 28 + 7)
     expect(all[32]).toBe(0)
     expect(all.readInt32BE(34)).toBe(4)
@@ -203,7 +203,7 @@ describe('startScrcpy', () => {
     s.close()
   })
 
-  it('영문이 아닌 글과 붙여 넣은 줄바꿈은 기기 클립보드로 가고, 뒤에 누른 키가 앞서지 않는다', async () => {
+  it('non-English text and pasted line breaks go through the device clipboard, and keys pressed later do not overtake them', async () => {
     const f = fakeAdb()
     const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
     await s.text('안녕')
@@ -211,7 +211,7 @@ describe('startScrcpy', () => {
     s.key(67)
     await second
     await new Promise((r) => setTimeout(r, 20))
-    // SET_CLIPBOARD(9): 순번 8바이트, 붙여 넣기 1바이트, 길이 4바이트, 글.
+    // SET_CLIPBOARD(9): sequence 8 bytes, paste 1 byte, length 4 bytes, text.
     expect(
       f.control.written.map((m) => [m[0], m[0] === 9 ? [m[9], m.toString('utf8', 14)] : m.readInt32BE(2)]),
     ).toEqual([
@@ -224,7 +224,7 @@ describe('startScrcpy', () => {
     s.close()
   })
 
-  it('Shift를 누른 채 키를 보낸다', async () => {
+  it('sends a key with Shift held down', async () => {
     const f = fakeAdb()
     const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
     s.key(123, true)
@@ -237,7 +237,7 @@ describe('startScrcpy', () => {
     s.close()
   })
 
-  it('기기에서 복사한 글만 알린다', async () => {
+  it('reports only text copied on the device', async () => {
     const f = fakeAdb()
     const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
     const got: string[] = []
@@ -249,17 +249,17 @@ describe('startScrcpy', () => {
       return Buffer.concat([head, b])
     }
     await s.text('안녕')
-    // 우리가 붙여 넣은 글도 기기는 복사한 것으로 알려 온다.
+    // The device also reports text that we pasted as copied.
     f.control.feed(report('안녕'))
-    const real = report('기기에서 복사')
+    const real = report('copied on the device')
     f.control.feed(real.subarray(0, 7))
     f.control.feed(real.subarray(7))
     await new Promise((r) => setTimeout(r, 20))
-    expect(got).toEqual(['기기에서 복사'])
+    expect(got).toEqual(['copied on the device'])
     s.close()
   })
 
-  it('자판이 있는 기기에는 자판을 하나 붙여 누르고, 없으면 예전처럼 글자로 넣는다', async () => {
+  it('on a device with a keyboard, attaches one keyboard and presses it; without one, inserts characters as before', async () => {
     const types = (f: ReturnType<typeof fakeAdb>) => f.control.written.map((b) => b[0])
     const old = fakeAdb({ config: 'config: ko-rKR-nokeys-keyshidden' })
     const a = await startScrcpy(old.adb, 'emulator-5554', OPTS)
@@ -271,11 +271,11 @@ describe('startScrcpy', () => {
     const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
     await s.typed('a', 'KeyA', false)
     await s.typed('A', 'KeyA', true)
-    // 자판 만들기(12)는 한 번, 누름·뗌(13)은 글자마다 두 번.
+    // Keyboard creation (12) once, press and release (13) twice per character.
     expect(types(f)).toEqual([12, 13, 13, 13, 13])
     expect([...f.control.written[1]!.subarray(5)]).toEqual([0, 0, 4, 0, 0, 0, 0, 0])
     expect([...f.control.written[3]!.subarray(5)]).toEqual([2, 0, 4, 0, 0, 0, 0, 0])
-    // 영문 자판의 같은 자리와 다른 글자는 자판으로 누르면 틀린다.
+    // Characters that differ from the same position on a US keyboard would be wrong if pressed on the keyboard.
     await s.typed('q', 'KeyA', false)
     s.key(66, false, { code: 'Enter', key: 'Enter' })
     s.key(4)
@@ -302,10 +302,10 @@ describe('startScrcpy', () => {
     const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
     const ends: (Error | undefined)[] = []
     s.onEnd((e) => ends.push(e))
-    f.control.stream.destroy(new Error('터널이 끊겼다'))
+    f.control.stream.destroy(new Error('the tunnel dropped'))
     await new Promise((r) => setTimeout(r, 10))
     expect(ends).toHaveLength(1)
-    expect(ends[0]?.message).toContain('터널이 끊겼다')
+    expect(ends[0]?.message).toContain('the tunnel dropped')
     expect(f.video.stream.destroyed).toBe(true)
   })
 
@@ -330,11 +330,11 @@ describe('startScrcpy', () => {
     const orig = f.adb.openService
     f.adb.openService = async (serial, service) => {
       const r = await orig(serial, service)
-      if (service.startsWith('shell:')) setTimeout(() => r.destroy(new Error('서버 종료됨')), 150)
+      if (service.startsWith('shell:')) setTimeout(() => r.destroy(new Error('server exited')), 150)
       return r
     }
     const t0 = Date.now()
-    await expect(startScrcpy(f.adb, 'emulator-5554', OPTS)).rejects.toThrow('서버 종료됨')
+    await expect(startScrcpy(f.adb, 'emulator-5554', OPTS)).rejects.toThrow('server exited')
     expect(Date.now() - t0).toBeLessThan(2000)
   })
 
@@ -347,12 +347,12 @@ describe('startScrcpy', () => {
       return r
     }
     const t0 = Date.now()
-    await expect(startScrcpy(f.adb, 'emulator-5554', OPTS)).rejects.toThrow('scrcpy 서버가 끝났다')
+    await expect(startScrcpy(f.adb, 'emulator-5554', OPTS)).rejects.toThrow('The scrcpy server ended')
     expect(Date.now() - t0).toBeLessThan(2000)
   })
 
   describe('stream framing', () => {
-    // 페이로드가 큰 패킷을 섞어 머리·본문 중간에서 잘리게 한다.
+    // Mixes in packets with large payloads so that they are cut in the middle of headers and bodies.
     const payload = (n: number, seed: number) => Array.from({ length: n }, (_, i) => (i * 31 + seed) & 0xff)
     const whole = Buffer.concat([
       metaBytes(576, 1280),
@@ -387,14 +387,14 @@ describe('startScrcpy', () => {
       expect(expected.map((p) => p.kind)).toEqual(['config', 'key', 'delta', 'delta', 'key'])
       expect(expected.map((p) => p.ptsMs)).toEqual([0, 1, 34, 67, 2000])
       expect(expected[1]!.data).toEqual(payload(3000, 1))
-      // 1바이트씩, 더미 바이트·이름·meta·패킷 머리 중간, 머리 12바이트 경계, 본문 중간
+      // One byte at a time; in the middle of the dummy byte, name, meta and packet header; at the 12-byte header boundary; mid-body
       for (const sizes of [[1], [7], [13, 64, 1], [65, 11, 12, 1, 4000], [78, 5, 1000, 3]])
         expect(await collect(split(sizes))).toEqual(expected)
     })
   })
 
   describe('size update from SPS', () => {
-    /** 베이스라인 SPS 하나(Annex-B). 크기는 16 배수라 crop 없이 쓴다. */
+    /** One baseline SPS (Annex-B). The size is a multiple of 16, so no crop is needed. */
     function sps(width: number, height: number): Buffer {
       const bits: number[] = []
       const put = (v: number, n: number) => {
@@ -432,7 +432,7 @@ describe('startScrcpy', () => {
       const chunks = [metaBytes(576, 1280), packet('config', 0, [...sps(1280, 576)])]
       const f = fakeAdb({ stream: chunks })
       const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
-      // meta 크기로 시작한다.
+      // Starts with the meta size.
       await new Promise((r) => setTimeout(r, 30))
       expect([s.width, s.height]).toEqual([1280, 576])
       s.touch('down', 0.5, 0.5)

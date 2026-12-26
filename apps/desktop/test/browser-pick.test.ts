@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { startSite } from './site.js'
 
-// 빌드한 앱에서 요소를 고른다. 창은 숨기고 데이터는 임시 폴더에 둔다.
+// Picks elements in the built app. The window is hidden and data goes to a temporary folder.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 const AREA = { x: 300, y: 200, width: 700, height: 500 }
 declare global {
@@ -38,7 +38,7 @@ afterAll(async () => {
 
 const place = (id: string) =>
   win.evaluate(`window.pitter.browser.place(${JSON.stringify(id)}, ${JSON.stringify(AREA)})`)
-/** 시험 페이지의 webContents에서 일한다. */
+/** Works in the webContents of the test page. */
 const at = <T>(what: 'js' | 'attached' | 'cdp', code = '', params: object = {}) =>
   app.evaluate(
     async ({ webContents }, a) => {
@@ -49,7 +49,7 @@ const at = <T>(what: 'js' | 'attached' | 'cdp', code = '', params: object = {}) 
     },
     { what, code, params },
   )
-/** 창이 쓰는 경로로 고르기를 시작한다. */
+/** Starts picking through the route the window uses. */
 const pick = (id = page, copy = false) =>
   win.evaluate(
     ({ id, copy }) =>
@@ -65,7 +65,7 @@ const pick = (id = page, copy = false) =>
   )
 const attached = () => expect.poll(() => at<boolean>('attached')).toBe(true)
 const click = async (x: number, y: number) => {
-  // 검사 모드가 켜질 시간을 준다.
+  // Give inspect mode time to turn on.
   await new Promise((r) => setTimeout(r, 500))
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
     await at('cdp', 'Input.dispatchMouseEvent', {
@@ -74,11 +74,11 @@ const click = async (x: number, y: number) => {
       y,
       ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }),
     }).catch((e: Error) => {
-      // 누르는 순간 고르기가 끝나 디버거가 떨어질 수 있다.
+      // Picking may end at the press and detach the debugger.
       if (!/not attached|no target|target closed|detached/i.test(e.message)) throw e
     })
 }
-/** 그림의 비율과 가운데 색. */
+/** The ratio and center color of the image. */
 const look = (image: string) =>
   app.evaluate(({ nativeImage }, b64) => {
     const im = nativeImage.createFromBuffer(Buffer.from(b64, 'base64'))
@@ -86,13 +86,13 @@ const look = (image: string) =>
     const i = (Math.floor(height * 0.2) * width + Math.floor(width / 2)) * 4
     const [b, g, r] = im.toBitmap().subarray(i, i + 3)
     return {
-      ratio: Math.round((width / height) * 10) / 10, // 강조 색이 섞이면 꺼진 색도 60을 넘는다. 화면 색 프로필에 따라 순색도 조금 다르다.
+      ratio: Math.round((width / height) * 10) / 10, // With the highlight mixed in, even an off color exceeds 60. Pure colors also differ slightly by display profile.
       color: [r, g, b].map((c) => (c! > 120 ? 'on' : c! < 60 ? 'off' : c!)),
     }
   }, image)
 
 const open = async () => {
-  // 앞 시험의 페이지가 다 닫힌 다음에 연다. 늦게 닫히면 주소가 같은 새 페이지와 헷갈린다.
+  // Open it after all pages of the previous test have closed. A late close could be confused with a new page at the same address.
   await app.evaluate(() => {
     const browser = globalThis.pitterBrowser
     for (const p of browser.snapshot().pages) browser.closePage(p.id)
@@ -110,21 +110,21 @@ const open = async () => {
 }
 beforeEach(open)
 
-test('내 탭에서 누른 요소를 받고, 페이지는 눌리지 않고, 디버거는 떨어진다', async () => {
+test('returns the element clicked in my tab, the page gets no click, and the debugger detaches', async () => {
   const got = pick()
   await attached()
   await click(100, 70)
   const { element } = await got
   expect(element).toMatchObject({ url: `${site.url}/pick`, selector: '#buy' })
-  expect(element!.html).toContain('>사기</button>')
+  expect(element!.html).toContain('>Buy</button>')
   expect(element!.styles['background-color']).toBe('rgb(200, 0, 0)')
-  // 둘레를 더한 216×76에, 강조 색이 섞이지 않은 빨강.
+  // 216×76 with the margin, and red without the highlight mixed in.
   expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: ['on', 'off', 'off'] })
   expect(await at('attached')).toBe(false)
-  expect(await at('js', 'document.title')).toBe('고르기')
+  expect(await at('js', 'document.title')).toBe('Pick')
 })
 
-test('고른 요소에서 옆, 안쪽, 바깥 요소로 옮긴다', async () => {
+test('moves from the picked element to sibling, inner and outer elements', async () => {
   const got = pick()
   await attached()
   await click(100, 70)
@@ -142,17 +142,17 @@ test('고른 요소에서 옆, 안쪽, 바깥 요소로 옮긴다', async () => 
         }).then((r) => r.json() as Promise<{ element: PickedElement | null }>),
       { page, from, to },
     )
-  // 첫 요소의 앞에는 고를 것이 없다.
+  // There is nothing to pick before the first element.
   expect((await step(element!.ref!, 'previous')).element).toBeNull()
   const form = (await step(element!.ref!, 'next')).element!
   expect(form.selector).toBe('#f')
   expect((await step(form.ref!, 'child')).element!.selector).toBe('#pw')
   expect((await step(form.ref!, 'previous')).element!.selector).toBe('#buy')
-  // body는 고르지 않는다.
+  // body cannot be picked.
   expect((await step(form.ref!, 'parent')).element).toBeNull()
 })
 
-test('거듭 골라도 고르는 동안의 강조 색이 그림에 남지 않는다', async () => {
+test('the picking highlight does not stay in the image even when picking repeatedly', async () => {
   for (let i = 0; i < 8; i++) {
     const got = pick()
     await attached()
@@ -161,8 +161,8 @@ test('거듭 골라도 고르는 동안의 강조 색이 그림에 남지 않는
   }
 }, 20_000)
 
-test('강조를 끈 화면이 제때 그려지지 않으면 옛 그림을 보내지 않는다', async () => {
-  // 화면이 새로 그려졌다는 답이 오지 않는다.
+test('does not send an old image when the screen without the highlight is not painted in time', async () => {
+  // The answer that the screen was repainted never comes.
   await app.evaluate(({ webContents }) => {
     const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
     wc.executeJavaScriptInIsolatedWorld = () => new Promise(() => {})
@@ -175,7 +175,7 @@ test('강조를 끈 화면이 제때 그려지지 않으면 옛 그림을 보내
   expect(element!.image).toBeUndefined()
 }, 20_000)
 
-test('스크롤한 페이지에서도 그 자리를 찍는다', async () => {
+test('captures the right place on a scrolled page too', async () => {
   await at('js', 'scrollTo(0, 1900)')
   const got = pick()
   await attached()
@@ -185,7 +185,7 @@ test('스크롤한 페이지에서도 그 자리를 찍는다', async () => {
   expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: ['off', 'off', 'on'] })
 })
 
-test('다른 출처의 iframe 안도 고른다', async () => {
+test('picks inside a cross-origin iframe too', async () => {
   const got = pick()
   await attached()
   await click(100, 280)
@@ -195,7 +195,7 @@ test('다른 출처의 iframe 안도 고른다', async () => {
   expect(await look(element!.image!)).toEqual({ ratio: 2.4, color: ['off', 'on', 'off'] })
 })
 
-test('글자로 보이는 비밀번호가 있으면 값도 그림도 주지 않는다', async () => {
+test('gives neither value nor image when a password is shown as text', async () => {
   const got = pick()
   await attached()
   await click(320, 190)
@@ -206,7 +206,7 @@ test('글자로 보이는 비밀번호가 있으면 값도 그림도 주지 않�
   expect(JSON.stringify(element)).not.toContain('hunter2')
 })
 
-test('비밀번호 칸이라는 표시가 이름이나 라벨뿐이어도 알아본다', async () => {
+test('recognizes a password field even when only its name or label says so', async () => {
   for (const [y, id, value] of [
     [90, '#f2', 'hunter3'],
     [190, '#f3', 'hunter4'],
@@ -218,7 +218,7 @@ test('비밀번호 칸이라는 표시가 이름이나 라벨뿐이어도 알아
     expect(element).toMatchObject({ selector: id, noImage: 'secret' })
     expect(JSON.stringify(element)).not.toContain(value)
   }
-  // 보통 칸은 그대로 보낸다.
+  // Ordinary fields are sent as is.
   const got = pick()
   await attached()
   await click(590, 290)
@@ -228,8 +228,8 @@ test('비밀번호 칸이라는 표시가 이름이나 라벨뿐이어도 알아
   expect(element!.image).toBeTruthy()
 })
 
-test('입력을 받던 페이지를 떼면 Pitter 창이 입력을 받는다', async () => {
-  // 숨긴 창에는 초점이 없으므로, 페이지가 초점을 가진 것으로 치고 창에 초점을 주는지 본다.
+test('the Pitter window takes the input when the page receiving it is detached', async () => {
+  // A hidden window has no focus, so assume the page has it and check whether the window is focused.
   const moved = (focused: boolean) =>
     app.evaluate(
       ({ webContents }, a) => {
@@ -255,13 +255,13 @@ test('입력을 받던 페이지를 떼면 Pitter 창이 입력을 받는다', a
   expect(await drop()).toBe(1)
 })
 
-/** 고르는 동안 페이지가 받은 마우스 신호를 적는다. */
+/** Records mouse events the page received while picking. */
 const listen = () =>
   at(
     'js',
     "if (!window.got) for (const t of ['mousedown', 'mouseup', 'click', 'contextmenu']) addEventListener(t, () => got.push(t), true); window.got = []",
   )
-/** 움직임 없이 누른다. 떼었다 놓은 페이지에는 macOS가 움직임을 보내지 않는 때가 있다. */
+/** Presses without moving. macOS sometimes sends no movement to a page that was detached and placed again. */
 const press = async (x: number, y: number, button = 'left') => {
   await new Promise((r) => setTimeout(r, 500))
   for (const type of ['mousePressed', 'mouseReleased'])
@@ -270,7 +270,7 @@ const press = async (x: number, y: number, button = 'left') => {
     })
 }
 
-test('마우스가 움직인 적이 없어도 고르고, 누름은 페이지에 가지 않는다', async () => {
+test('picks even if the mouse never moved, and the press does not reach the page', async () => {
   for (const [zoom, y, selector] of [
     [1, 70, '#buy'],
     [1, 280, '#in'],
@@ -290,7 +290,7 @@ test('마우스가 움직인 적이 없어도 고르고, 누름은 페이지에 
     await new Promise((r) => setTimeout(r, 100))
     expect(await at('js', 'got')).toEqual([])
   }
-  // 고른 뒤의 누름은 처음부터 페이지에 간다.
+  // A press after picking reaches the page from the start.
   await app.evaluate(({ webContents }) => {
     const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
     for (const type of ['mouseDown', 'mouseUp'] as const)
@@ -299,7 +299,7 @@ test('마우스가 움직인 적이 없어도 고르고, 누름은 페이지에 
   await expect.poll(() => at('js', 'got')).toEqual(['mousedown', 'mouseup', 'click'])
 }, 20_000)
 
-test('고르는 동안 오른쪽 누름은 페이지에 가지도, 고르지도 않는다', async () => {
+test('a right click while picking neither reaches the page nor picks', async () => {
   await listen()
   const got = pick()
   await attached()
@@ -311,7 +311,7 @@ test('고르는 동안 오른쪽 누름은 페이지에 가지도, 고르지도 
   expect((await got).element?.selector).toBe('#buy')
 })
 
-test('고르는 동안 빠르게 두 번 눌러도 페이지에 가지 않는다', async () => {
+test('a fast double click while picking does not reach the page', async () => {
   await listen()
   const got = pick()
   await attached()
@@ -321,9 +321,9 @@ test('고르는 동안 빠르게 두 번 눌러도 페이지에 가지 않는다
     const from = BrowserWindow.getAllWindows()
       .find((w) => w.webContents.getURL().startsWith('http://127.0.0.1:') && w.contentView.children.length > 0)!
       .getContentBounds()
-    // 실제 마우스의 신호처럼 화면 좌표도 준다.
+    // Give screen coordinates too, like real mouse events.
     const on = { x: 100, y: 70, globalX: from.x + area.x + 100, globalY: from.y + area.y + 70 }
-    // 페이지에 닿기 전에 앱이 막았는지 본다. 통과한 누름을 검사 도구가 삼키면 페이지만 봐서는 모른다.
+    // Check that the app blocked it before it reached the page. If the inspector swallows a press that got through, the page alone does not show it.
     const held: boolean[] = []
     const watch = (e: Electron.Event) => void held.push(e.defaultPrevented)
     wc.on('before-mouse-event', watch)
@@ -339,7 +339,7 @@ test('고르는 동안 빠르게 두 번 눌러도 페이지에 가지 않는다
   expect(await at('js', 'got')).toEqual([])
 })
 
-test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', async () => {
+test('picking ends when the screen drops the request or the tab closes', async () => {
   const cut = win.evaluate((i) => {
     const c = new AbortController()
     Object.assign(globalThis, { cut: () => c.abort() })
@@ -348,13 +348,13 @@ test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', as
       signal: c.signal,
       headers: { authorization: `Bearer ${(window as unknown as Bridge).pitter.sessionToken}` },
     }).then(
-      () => '끝',
-      () => '끊음',
+      () => 'done',
+      () => 'cut',
     )
   }, page)
   await attached()
   await win.evaluate('cut()')
-  expect(await cut).toBe('끊음')
+  expect(await cut).toBe('cut')
   await expect.poll(() => at('attached')).toBe(false)
   const got = pick()
   await attached()
@@ -362,11 +362,11 @@ test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', as
   expect(await got).toEqual({ element: null })
 })
 
-test('고르는 중에 탭을 거듭 닫아도 앱이 죽지 않는다', async () => {
+test('closing the tab repeatedly while picking does not crash the app', async () => {
   for (let i = 0; i < 25; i++) {
     const got = pick()
     await attached()
-    // 정리하는 명령과 닫히는 때가 여러 모양으로 겹치게 한다.
+    // Make cleanup commands and closing overlap in different ways.
     await new Promise((r) => setTimeout(r, (i * 7) % 60))
     await app.evaluate((_e, p) => globalThis.pitterBrowser.closePage(p), page)
     expect(await got).toEqual({ element: null })
@@ -374,7 +374,7 @@ test('고르는 중에 탭을 거듭 닫아도 앱이 죽지 않는다', async (
   }
 }, 60_000)
 
-test('멈춘 페이지에서 취소해도 디버거가 떨어진다', async () => {
+test('cancelling on a frozen page still detaches the debugger', async () => {
   const cut = win.evaluate((i) => {
     const c = new AbortController()
     Object.assign(globalThis, { cut: () => c.abort() })
@@ -382,30 +382,30 @@ test('멈춘 페이지에서 취소해도 디버거가 떨어진다', async () =
       method: 'POST',
       signal: c.signal,
       headers: { authorization: `Bearer ${(window as unknown as Bridge).pitter.sessionToken}` },
-    }).catch(() => '끊음')
+    }).catch(() => 'cut')
   }, page)
   await attached()
   await new Promise((r) => setTimeout(r, 300))
-  // 6초 동안 아무 명령에도 답하지 않는다.
-  const frozen = at('js', 'const t = Date.now(); while (Date.now() - t < 6000); "풀림"')
+  // Answers no command for 6 seconds.
+  const frozen = at('js', 'const t = Date.now(); while (Date.now() - t < 6000); "thawed"')
   await new Promise((r) => setTimeout(r, 200))
   await win.evaluate('cut()')
-  expect(await cut).toBe('끊음')
+  expect(await cut).toBe('cut')
   await expect.poll(() => at('attached'), { timeout: 3000 }).toBe(false)
-  expect(await Promise.race([frozen, Promise.resolve('멈춤')])).toBe('멈춤')
-  expect(await frozen).toBe('풀림')
-  // 풀린 뒤에는 다시 고를 수 있다.
+  expect(await Promise.race([frozen, Promise.resolve('frozen')])).toBe('frozen')
+  expect(await frozen).toBe('thawed')
+  // It can be picked again after it thaws.
   const got = pick()
   await attached()
   await click(100, 70)
   expect((await got).element!.selector).toBe('#buy')
 }, 20_000)
 
-test('가져온 공간에서는 고르고, 에이전트가 조작하는 공간에서는 거절한다', async () => {
+test('picks in a taken-over space and refuses in a space an agent controls', async () => {
   const id = await app.evaluate(async (_e, url) => {
     const { pitterAgents: agents, pitterBrowser: browser } = globalThis
     for (const p of browser.snapshot().pages) browser.closePage(p.id)
-    const { id } = agents.create({ name: '시험' })
+    const { id } = agents.create({ name: 'Test' })
     await agents.act(agents.start(id).id, { open: url })
     return id
   }, `${site.url}/pick`)
@@ -418,14 +418,14 @@ test('가져온 공간에서는 고르고, 에이전트가 조작하는 공간�
   const { element } = await got
   expect(element).toMatchObject({ selector: '#buy' })
   expect(element!.image).toBeTruthy()
-  expect(await at('js', 'document.title')).toBe('고르기')
-  // 고른 뒤에는 누름이 다시 페이지에 간다.
+  expect(await at('js', 'document.title')).toBe('Pick')
+  // After picking, presses reach the page again.
   await click(100, 70)
-  await expect.poll(() => at('js', 'document.title')).toBe('눌림')
+  await expect.poll(() => at('js', 'document.title')).toBe('Pressed')
   await app.evaluate((_e, i) => globalThis.pitterAgents.finish(i), id)
 })
 
-test('검사 준비 중 누른 첫 위치만 준비가 끝난 뒤 전달한다', async () => {
+test('while inspection is getting ready, only the first pressed position is passed on once it is ready', async () => {
   await listen()
   const points = await app.evaluate(
     ({ BrowserWindow, webContents }, { id, area }) => {
@@ -462,7 +462,7 @@ test('검사 준비 중 누른 첫 위치만 준비가 끝난 뒤 전달한다',
   expect(await at('js', 'got')).toEqual([])
 })
 
-/** 페이지의 한 곳을 가리킨 채 키를 누른다. */
+/** Presses a key while pointing at one place on the page. */
 const pointAndPress = (x: number, y: number, key: string) =>
   app.evaluate(
     ({ BrowserWindow, webContents }, { x, y, key, area }) => {
@@ -477,7 +477,7 @@ const pointAndPress = (x: number, y: number, key: string) =>
   )
 const settle = () => new Promise((r) => setTimeout(r, 500))
 
-test('복사하려고 고를 때는 가리킨 채 C나 S를 눌러 고르고, 페이지는 키와 누름을 받지 않는다', async () => {
+test('when picking to copy, C or S picks what is pointed at and the page gets no keys or presses', async () => {
   await at('js', "window.keys = []; addEventListener('keydown', (e) => keys.push(e.code)); undefined")
   for (const key of ['c', 's']) {
     const got = pick(page, true)
@@ -489,8 +489,8 @@ test('복사하려고 고를 때는 가리킨 채 C나 S를 눌러 고르고, �
     expect((await look(element!.image!)).color).toEqual(['on', 'off', 'off'])
   }
   expect(await at('js', 'keys')).toEqual([])
-  expect(await at('js', 'document.title')).toBe('고르기')
-  // 메모하려고 고를 때는 키를 막지 않고, 키로 고르지도 않는다.
+  expect(await at('js', 'document.title')).toBe('Pick')
+  // When picking to add a note, keys are not blocked and do not pick.
   const got = pick()
   await attached()
   await settle()
@@ -500,8 +500,8 @@ test('복사하려고 고를 때는 가리킨 채 C나 S를 눌러 고르고, �
   expect((await got).element).not.toHaveProperty('key')
 }, 20_000)
 
-test('고른 글과 그림을 앱의 클립보드에 넣고, 그림이 아니면 넣지 않는다', async () => {
-  // 쓰는 사람의 클립보드는 건드리지 않는다.
+test('puts picked text and images on the clipboard of the app, and refuses what is not an image', async () => {
+  // Leave the user's clipboard alone.
   await app.evaluate(({ clipboard }) => {
     const wrote: unknown[] = ((globalThis as unknown as { wrote: unknown[] }).wrote = [])
     clipboard.writeText = async (t) => void wrote.push(t)
@@ -514,12 +514,12 @@ test('고른 글과 그림을 앱의 클립보드에 넣고, 그림이 아니면
   const png = await app.evaluate(({ nativeImage }) =>
     nativeImage.createFromBitmap(Buffer.alloc(16, 255), { width: 2, height: 2 }).toPNG().toString('base64'),
   )
-  expect(await copy({ text: '글' })).toBe(true)
+  expect(await copy({ text: 'text' })).toBe(true)
   expect(await copy({ png })).toBe(true)
   expect(await copy({ png: 'AAAA' })).toBe(false)
   expect(await copy({})).toBe(false)
   expect(await app.evaluate(() => (globalThis as unknown as { wrote: unknown[] }).wrote)).toEqual([
-    '글',
+    'text',
     [['image/png'], png],
   ])
 })

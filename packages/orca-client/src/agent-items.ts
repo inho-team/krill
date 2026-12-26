@@ -13,17 +13,17 @@ import { answerParts } from './answer-parts.js'
 import { withImages } from './chat-image.js'
 import { UnexpectedOrcaResponse } from './expect-shape.js'
 
-// orca structured agent session의 journal 항목을 Pitter 항목으로 바꾼다.
-// 화면은 orca 형식을 모른다. 모르는 body 종류는 버리지 않고 kind 'unknown'으로 보이게 한다.
+// Converts journal items of an orca structured agent session into Pitter items.
+// The screen does not know the orca format. Unknown body kinds are not dropped but shown as kind 'unknown'.
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
-/** 모양이 다를 때 메서드 이름과 받은 값을 담은 오류. */
+/** Error for a mismatched shape, carrying the method name and the received value. */
 export const badShape = (method: string, raw: unknown, message: string) =>
   new UnexpectedOrcaResponse(method, raw, [{ code: 'custom', path: [], message } as unknown as z.core.$ZodIssue])
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 
-/** 도구 입력을 한 줄로 줄인다. 흔한 명령·경로 필드는 그 값만 쓴다. */
+/** Shortens tool input to one line. For common command and path fields only the value is used. */
 function inputText(input: unknown): string {
   if (typeof input === 'string') return input
   if (isObj(input)) {
@@ -118,7 +118,7 @@ const ITEM_METHOD = 'agentSession.subscribe'
 
 function mapQuestion(raw: unknown, id: string | undefined): AgentQuestion {
   if (!isObj(raw) || !id || typeof raw.question !== 'string' || !Array.isArray(raw.options))
-    throw badShape(ITEM_METHOD, raw, '질문에 id·question·options가 없다')
+    throw badShape(ITEM_METHOD, raw, 'A question has no id, question or options')
   const header = str(raw.header)
   const input = isObj(raw.freeTextInput) ? raw.freeTextInput : {}
   const initial = str(input.initialValue)
@@ -129,7 +129,7 @@ function mapQuestion(raw: unknown, id: string | undefined): AgentQuestion {
     text: raw.question,
     options: raw.options.map((o) => {
       if (!isObj(o) || typeof o.id !== 'string' || typeof o.label !== 'string')
-        throw badShape(ITEM_METHOD, raw, '선택지에 id·label이 없다')
+        throw badShape(ITEM_METHOD, raw, 'An option has no id or label')
       const description = str(o.description)
       const preview = str(o.preview)
       return { id: o.id, label: o.label, ...(description ? { description } : {}), ...(preview ? { preview } : {}) }
@@ -149,17 +149,17 @@ function mapQuestion(raw: unknown, id: string | undefined): AgentQuestion {
   }
 }
 
-/** 묶음 질문과 단일 질문을 한 모양으로 맞춘다. 단일 질문의 id는 orca와 같은 규칙(q1)으로 정한다. */
+/** Brings grouped questions and a single question into one shape. The id of a single question follows the same rule as orca (q1). */
 function mapAsk(body: Obj): NonNullable<AgentItem['ask']> {
   if (body.questions !== undefined && !Array.isArray(body.questions))
-    throw badShape(ITEM_METHOD, body, 'questions가 배열이 아니다')
+    throw badShape(ITEM_METHOD, body, 'questions is not an array')
   const questions = body.questions
     ? body.questions.map((q) => mapQuestion(q, isObj(q) ? str(q.id) : undefined))
     : [mapQuestion(body, str(body.freeTextQuestionId) ?? 'q1')]
   const res = isObj(body.resolution) ? body.resolution : {}
   const state = res.state
   if (state !== 'pending' && state !== 'resolved' && state !== 'cancelled')
-    throw badShape(ITEM_METHOD, body, `모르는 질문 상태: ${JSON.stringify(state)}`)
+    throw badShape(ITEM_METHOD, body, `Unknown question state: ${JSON.stringify(state)}`)
   const answers = mapAnswers(res, questions)
   return { questions, state, ...(answers ? { answers } : {}) }
 }
@@ -174,7 +174,7 @@ function mapAnswers(res: Obj, questions: AgentQuestion[]): AgentAnswer[] | undef
         ...(other !== undefined ? { other } : {}),
       }
     })
-  // 옛 orca는 고른 선택지 하나만 남긴다.
+  // Older orca versions keep only one chosen option.
   const [only] = questions
   const picked = str(res.selectedOptionId)
   return picked && questions.length === 1 && only!.options.some((o) => o.id === picked)
@@ -205,15 +205,15 @@ function activityOf(raw: Obj, body: Obj) {
         : raw,
     )
   } catch {
-    // 알 수 없는 도구 형식도 대화 본문은 그대로 표시한다.
+    // Even for an unknown tool format, the conversation text is shown as is.
     return undefined
   }
 }
 
-/** journal 항목 하나를 번역한다. itemId·body가 없으면 메서드 이름을 담은 오류. */
+/** Translates one journal item. Without itemId or body, throws an error with the method name. */
 export function mapAgentItem(raw: unknown): AgentItem {
   if (!isObj(raw) || typeof raw.itemId !== 'string' || !isObj(raw.body) || typeof raw.body.kind !== 'string')
-    throw badShape('agentSession.subscribe', raw, 'item에 itemId·body.kind가 없다')
+    throw badShape('agentSession.subscribe', raw, 'The item has no itemId or body.kind')
   const body = raw.body
   const turnId = isObj(raw.turnScope) && raw.turnScope.kind === 'turn' ? str(raw.turnScope.turnItemId) : undefined
   const activity = activityOf(raw, body)
@@ -294,10 +294,10 @@ export function mapAgentItem(raw: unknown): AgentItem {
 
 const STATUSES: readonly string[] = ['working', 'attention', 'idle']
 
-/** agentSession.subscribeStatus의 세션 요약을 번역한다. */
+/** Translates the session summary of agentSession.subscribeStatus. */
 export function mapAgentSummary(hostId: string, raw: unknown): AgentSummary {
   if (!isObj(raw) || typeof raw.sessionId !== 'string' || typeof raw.agent !== 'string')
-    throw badShape('agentSession.subscribeStatus', raw, 'session에 sessionId·agent가 없다')
+    throw badShape('agentSession.subscribeStatus', raw, 'The session has no sessionId or agent')
   const title = str(raw.conversationName) ?? str(raw.latestPrompt) ?? raw.agent
   const lastMessage = str(raw.lastAssistantMessage)
   const model = str(raw.model)

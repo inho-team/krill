@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { existsSync, readFileSync, rmSync, renameSync, writeFileSync } from 'node:fs'
+import { koreanText } from '@pitter/protocol'
 import { CalendarAuthError, type GoogleAuth } from '@pitter/server'
 import type { Cipher } from './login-store.js'
 
@@ -11,10 +12,12 @@ type Options = {
   cipher?: Cipher
   credentials(): Promise<Client>
   open(url: string): Promise<void>
+  /** Whether the app is in Korean. */
+  ko?: () => boolean
   request?: (url: string, options: RequestInit) => Promise<Response>
 }
 const scope = 'https://www.googleapis.com/auth/calendar.events.owned'
-async function authorize(client: Client, open: Options['open']) {
+async function authorize(client: Client, { open, ko }: Pick<Options, 'open' | 'ko'>) {
   const state = randomBytes(32).toString('base64url')
   const verifier = randomBytes(48).toString('base64url')
   const result = Promise.withResolvers<string>()
@@ -27,7 +30,8 @@ async function authorize(client: Client, open: Options['open']) {
       return
     }
     const code = url.searchParams.get('code')
-    res.end('Pitter 앱에서 연결 결과를 확인해 주세요. 이 창은 닫아도 됩니다.')
+    const done = 'Check the connection result in the Pitter app. You can close this window.'
+    res.end(ko?.() ? koreanText(done) : done)
     if (code) result.resolve(code)
     else result.reject(new CalendarAuthError())
   })
@@ -60,8 +64,8 @@ async function authorize(client: Client, open: Options['open']) {
     server.closeAllConnections()
   }
 }
-// 시스템 승인 창이 응답하지 않아도 다시 시도할 수 있도록 한다.
-// 파일 쓰기는 이 함수가 성공한 뒤에만 실행해 늦은 응답이 새 연결을 덮어쓰지 않게 한다.
+// Allow another attempt even if the system approval window does not respond.
+// Write the file only after this function succeeds, so a late response does not overwrite a newer connection.
 async function waitForStorage<T>(operation: Promise<T>): Promise<T> {
   const timeout = Promise.withResolvers<never>()
   const timer = setTimeout(() => timeout.reject(new Error('Credential storage timed out')), 60_000)
@@ -121,7 +125,7 @@ export function googleAuth(o: Options): GoogleAuth {
     if (current !== generation) throw new CalendarAuthError()
     saved = info
     cached = token
-    // 앱 이름이 krill일 때의 키로 잠겼을 수 있다. 지금 키로 다시 잠근다. 못 해도 다음에 다시 열 수 있다.
+    // It may be locked with the key from when the app was named krill. Lock it again with the current key. If that fails, it can still be opened next time.
     if (fromFile) void seal(info, () => current === generation).catch(() => undefined)
     return token.access
   }
@@ -135,7 +139,7 @@ export function googleAuth(o: Options): GoogleAuth {
         const client = { client_id: credentials.client_id, client_secret: credentials.client_secret }
         if (!client.client_id?.endsWith('.apps.googleusercontent.com') || !client.client_secret)
           throw new CalendarAuthError()
-        const { token, refresh } = await exchange({ ...client, ...(await authorize(client, o.open)) })
+        const { token, refresh } = await exchange({ ...client, ...(await authorize(client, o)) })
         if (!refresh) throw new CalendarAuthError()
         const record = { ...client, refresh_token: refresh }
         await seal(record, () => true)

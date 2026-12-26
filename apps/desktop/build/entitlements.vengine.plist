@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
   <dict>
-    <!-- 영상 엔진은 이 맥의 Homebrew FFmpeg 라이브러리를 읽는다. 앱 본체에는 주지 않는다. -->
+    <!-- The video engine reads the Homebrew FFmpeg libraries of this Mac. Not given to the app itself. -->
     <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
   </dict>

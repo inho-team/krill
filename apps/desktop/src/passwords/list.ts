@@ -1,4 +1,4 @@
-// 저장한 로그인을 고르는 목록. 페이지 위에 따로 얹으므로 페이지가 보거나 누를 수 없다.
+// The list for choosing a saved login. It is placed separately over the page, so the page cannot see or click it.
 import { WebContentsView, type BrowserWindow } from 'electron'
 
 export type ListRow = { id: string; name: string; host?: string }
@@ -12,7 +12,7 @@ const EDGE = 5
 const WIDTH = 288
 const MAX_HEIGHT = 280
 const GAP = 4
-/** 페이지가 누르게 한 자리에 목록을 띄워 바로 고르게 하지 못하게 한다. */
+/** Keeps a page from showing the list right where it made the user click, so that one gets chosen at once. */
 const GUARD_MS = 500
 
 const PAGE = `<!doctype html><meta charset=utf-8>
@@ -62,7 +62,7 @@ export function createList() {
   let view: WebContentsView | undefined
   let loaded: Promise<void> | undefined
   let on: BrowserWindow | undefined
-  /** 띄울 때마다 오른다. 앞서 띄운 목록의 늦은 답을 거른다. */
+  /** Goes up each time it is shown. Filters out late answers from an earlier list. */
   let turn = 0
   let entered = false
   const make = () => {
@@ -94,14 +94,14 @@ export function createList() {
     get focused() {
       return entered || (!!on && !!view && !view.webContents.isDestroyed() && view.webContents.isFocused())
     },
-    /** 화살표로 목록에 들어간다. */
+    /** Enters the list with the arrow keys. */
     enter: () => {
       if (!on || !view) return
       entered = true
       view.webContents.focus()
       void view.webContents.executeJavaScript('enter()').catch(() => {})
     },
-    /** field 아래에, 자리가 없으면 위에 띄운다. 고르지 않고 닫으면 undefined다. */
+    /** Shown below field, or above it if there is no room. undefined if closed without choosing. */
     pick: async (w: BrowserWindow, page: Box, field: Box, groups: ListGroup[]): Promise<string | undefined> => {
       hide()
       const v = make()
@@ -117,7 +117,7 @@ export function createList() {
       const under = below >= Math.min(wants, MAX_HEIGHT) || below >= above
       const height = Math.round(Math.min(wants, MAX_HEIGHT, under ? below : above))
       const width = Math.round(Math.min(WIDTH, page.width))
-      // 칸이 보이지 않는 곳에 있으면 띄우지 않는다.
+      // Not shown if the field is out of view.
       if (height < TITLE + ROW || field.y + field.height <= page.y || field.y >= page.y + page.height) return undefined
       v.setBounds({
         x: Math.round(Math.min(Math.max(field.x, page.x), page.x + page.width - width)),

@@ -3,7 +3,7 @@ import { Duplex } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AdbClient, AdbError } from '../src/adb.js'
 
-// 가짜 adb 서버: 연결마다 핸들러가 스마트 소켓 프로토콜로 답한다.
+// Fake adb server: on each connection a handler answers with the smart socket protocol.
 class Reader {
   buf = Buffer.alloc(0)
   private waiters: (() => void)[] = []
@@ -24,7 +24,7 @@ class Reader {
     this.buf = this.buf.subarray(n)
     return out
   }
-  /** 스마트 소켓 요청 하나(4자리 16진 길이 + 본문). */
+  /** One smart socket request (4-digit hex length + body). */
   async request(): Promise<string> {
     const len = parseInt((await this.read(4)).toString(), 16)
     return (await this.read(len)).toString()
@@ -177,7 +177,7 @@ describe('AdbClient', () => {
     let opened = 0
     const c = new AdbClient(async () => {
       opened++
-      throw new Error('열면 안 된다')
+      throw new Error('must not be opened')
     })
     for (const bad of ['', 'a b', 'x\ny', 'a;b', '../x', 'a/b', "x'y"]) {
       await expect(c.shell(bad, 'ls')).rejects.toBeInstanceOf(AdbError)

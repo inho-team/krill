@@ -5,18 +5,18 @@ import { callOrca, type OrcaConnection } from './rpc.js'
 
 const Any = z.unknown()
 const UploadShape = z.object({ uploadId: z.string().min(1) }).passthrough()
-/** 한 번에 올리는 크기. base64 네 글자 묶음에 맞게 3의 배수다. */
+/** Size of one upload chunk. A multiple of 3 so that it fits base64 groups of four characters. */
 const CHUNK = 384 * 1024
-/** orca가 받는 그림 하나의 상한(base64 24MiB). */
+/** Maximum size of one image orca accepts (24MiB of base64). */
 export const TERMINAL_IMAGE_MAX_BYTES = 18 * 1024 * 1024
-/** orca가 다른 기기에 끌어 놓은 파일을 두는 폴더. */
+/** Folder where orca puts files dropped onto another device. */
 const DROPS = '.orca/drops'
 
 function* chunks(bytes: Buffer) {
   for (let at = 0; at === 0 || at < bytes.length; at += CHUNK) yield bytes.subarray(at, at + CHUNK).toString('base64')
 }
 
-/** 터미널에 붙인 그림을 그 기기의 임시 폴더에 올리고 경로를 준다. */
+/** Uploads an image pasted into the terminal to that device's temporary folder and gives its path. */
 async function image(conn: OrcaConnection, name: string, bytes: Buffer): Promise<string> {
   const { uploadId } = await callOrca(
     conn,
@@ -37,7 +37,7 @@ async function image(conn: OrcaConnection, name: string, bytes: Buffer): Promise
   }
 }
 
-/** 워크트리의 `.orca/drops`에 올리고 상대 경로를 준다. 이름이 겹치지 않게 파일마다 폴더를 따로 둔다. */
+/** Uploads to `.orca/drops` in the worktree and gives a relative path. Each file gets its own folder so that names do not clash. */
 async function drop(conn: OrcaConnection, worktreeId: string, name: string, bytes: Buffer): Promise<string> {
   const at = (relativePath: string) => ({
     worktree: `id:${worktreeId}`,
@@ -46,7 +46,7 @@ async function drop(conn: OrcaConnection, worktreeId: string, name: string, byte
   })
   const folder = `${DROPS}/${randomUUID()}`
   await callOrca(conn, 'files.createDir', at(folder), Any)
-  // git status에 올린 파일이 보이지 않게 한다. 사용자가 고친 파일은 덮어쓰지 않는다.
+  // Keeps uploaded files out of git status. A file the user edited is not overwritten.
   try {
     await callOrca(conn, 'files.createFile', at(`${DROPS}/.gitignore`), Any)
     await callOrca(conn, 'files.write', { ...at(`${DROPS}/.gitignore`), content: '*\n' }, Any)
@@ -62,7 +62,7 @@ async function drop(conn: OrcaConnection, worktreeId: string, name: string, byte
   return path
 }
 
-/** orca의 닫기 확인과 같은 값. 셸 아래에 도는 프로그램이 있는지 본다. */
+/** Same value as orca's close confirmation. Checks whether a program is running under the shell. */
 const RunningShape = z.object({
   process: z.object({
     foregroundProcess: z.string().nullish(),
@@ -86,7 +86,7 @@ async function running(
 
 export const orcaTerminalFiles = {
   running,
-  /** 탭 이름을 정한다. 빈 글이면 orca가 정한 이름으로 돌아간다. */
+  /** Sets the tab name. An empty string returns to the name orca chose. */
   rename: async (conn: OrcaConnection, handle: string, title: string): Promise<void> => {
     await callOrca(conn, 'terminal.rename', { terminal: handle, title: title.trim() || null }, Any)
   },

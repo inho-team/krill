@@ -4,9 +4,9 @@ import { closeTerminalChecked, createTerminalOnce, terminalChatTarget, listTermi
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { prepareScratchWorktree, destroyScratchWorktrees } from './scratch.js'
 
-test('시험용 빈 셸에서 채팅을 조회해도 터미널이 추가되지 않는다', async () => {
+test('reading a chat in an empty test shell does not add a terminal', async () => {
   const host = process.env.PITTER_CONFORMANCE_HOST
-  if (!host) throw new Error('시험 기기를 지정하세요.')
+  if (!host) throw new Error('Specify the test device.')
   prepareDevHome()
   const conn = loadDevHost(host)
   const worktreeId = (await prepareScratchWorktree(conn)).id

@@ -1,4 +1,4 @@
-// orca 소스 일부가 CommonJS 전역(__dirname, __filename, require)을 모듈 최상단에서 쓴다.
+// Some orca sources use CommonJS globals (__dirname, __filename, require) at the top level of a module.
 export const ESM_CJS_BANNER = [
   "import { createRequire as __pitterCreateRequire } from 'node:module';",
   "import { fileURLToPath as __pitterFileURLToPath } from 'node:url';",

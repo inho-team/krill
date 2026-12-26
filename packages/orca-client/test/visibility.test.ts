@@ -21,7 +21,7 @@ function setup() {
     return { settings: { worktreeVisibilityDefaults: device, token: 'private' } }
   })
 }
-test('기기 기본값과 프로젝트 예외를 분리하고 기기 응답에서 필요한 값만 반환한다', async () => {
+test('separates the device default from project exceptions and returns only the needed values from the device response', async () => {
   setup()
   const device = await api.visibility(conn)
   const state = await api.visibility(conn, 'a')
@@ -36,7 +36,7 @@ test('기기 기본값과 프로젝트 예외를 분리하고 기기 응답에�
   await expect(api.changeVisibility(conn, edit)).rejects.toThrow()
   expect(rpc.mock.calls.filter((c) => c[0] === 'repo.update')).toHaveLength(1)
 })
-test('기기 규칙 저장 시 외부 워크트리 기본값을 보존하고 중복 폴더와 알 수 없는 ID를 거부한다', async () => {
+test('saving device rules preserves the external worktree default, and rejects duplicate folders and unknown IDs', async () => {
   setup()
   const { revision, fields } = await api.visibility(conn)
   await expect(
@@ -53,12 +53,12 @@ test('기기 규칙 저장 시 외부 워크트리 기본값을 보존하고 중
   expect(saved.fields.custom).toEqual({ dev: 'show' })
   expect(rpc.mock.calls.find((c) => c[0] === 'settings.update')?.[1].worktreeVisibilityDefaults.external).toBe('show')
 })
-test('기기가 저장한 값을 읽어 변경이 반영되지 않으면 실패한다', async () => {
+test('fails if the value the device saved, read back, does not show the change', async () => {
   setup()
   const { revision, fields } = await api.visibility(conn, 'a')
   const original = rpc.getMockImplementation()!
   rpc.mockImplementation((m, p) => (m === 'repo.update' ? { repo: {} } : original(m, p)))
   await expect(
     api.changeVisibility(conn, { id: 'a', revision, fields: { ...fields, custom: { dev: 'hide' } } }),
-  ).rejects.toThrow('저장 결과')
+  ).rejects.toThrow('that it was saved')
 })

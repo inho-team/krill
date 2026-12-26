@@ -1,5 +1,5 @@
-// orca의 확장 프로그램 코드(MIT, 출처는 packages/orca-client/NOTICE.md)를 클론에서 바로 묶는다.
-// 확장을 켠 때만 읽으므로 앱의 묶음과 나눈다. orca의 다른 부분은 src/extensions/orca-shims.ts가 대신한다.
+// Bundles orca's extension code (MIT, source in packages/orca-client/NOTICE.md) straight from the clone.
+// Kept apart from the app bundle because it is read only when extensions are on. src/extensions/orca-shims.ts stands in for the rest of orca.
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
@@ -11,7 +11,7 @@ const pinned = /PINNED_ORCA_COMMIT = '([0-9a-f]{40})'/.exec(
   readFileSync(join(here, '../../packages/orca-client/scripts/bundle.mjs'), 'utf8'),
 )?.[1]
 const EXT = 'main/browser/extensions/'
-/** 원본을 그대로 쓰는 확장 밖의 모듈. 여기에도 아래에도 없는 것을 부르면 묶지 않는다. */
+/** Modules outside extensions that are used as is. Importing anything not listed here or below stops the bundling. */
 const KEPT = [
   'main/browser/backends/offscreen-page-viewport-capture-gate',
   'main/browser/browser-error',
@@ -35,7 +35,7 @@ const KEPT = [
   'main/network/readable-web-body',
   'main/runtime/events/event-listener-fanout',
 ]
-/** Pitter의 것으로 바꾸는 모듈. */
+/** Modules replaced with Pitter's own. */
 const SHIMMED = [
   'main/browser/bundled-main-file-path',
   'main/browser/cdp/input/agent-input-injection',
@@ -80,7 +80,7 @@ const SHIMMED = [
 ]
 const PROCESS_HOST = { '@orca/process-host': 'run-process' }
 
-/** 원본에서 고치는 곳과 그 수. orca를 올려 수가 달라지면 실패해 다시 보게 한다. */
+/** Places changed in the original, and how many. If the count differs after upgrading orca, this fails so they are reviewed again. */
 const KIND = [/\b(\w+)\.getType\(\)/g, 'kindOf($1)']
 const HOST = [/\b(\w+)\.hostWebContents\b/g, 'hostOf($1)']
 const PATCHES = {
@@ -109,12 +109,13 @@ const posix = (p) => p.split(sep).join('/')
 export async function bundleExtensions(out) {
   const clone = realpathSync(join(here, '../../docs/references/orca'))
   const commit = execFileSync('git', ['-C', clone, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
-  if (commit !== pinned) throw new Error(`orca 클론 커밋이 ${commit}다. 고정 커밋 ${pinned}이어야 한다.`)
+  if (commit !== pinned)
+    throw new Error(`The orca clone is at commit ${commit}. It must be the pinned commit ${pinned}.`)
   const src = join(clone, 'src')
   const shims = join(here, 'src/extensions/orca-shims.ts')
   const patched = new Set()
   const unknown = new Set()
-  /** orca의 src 아래에서의 이름. 확장자는 뺀다. */
+  /** Name under orca's src, without the extension. */
   const nameOf = (path) => posix(relative(src, path)).replace(/\.ts$/, '')
   const orca = {
     name: 'orca',
@@ -124,9 +125,9 @@ export async function bundleExtensions(out) {
         const file = PROCESS_HOST[a.path] ?? /^@orca\/process-host\/([\w-]+)$/.exec(a.path)?.[1]
         return file
           ? { path: join(src, 'packages/process-host/src', `${file}.ts`) }
-          : { errors: [{ text: `모르는 꾸러미다: ${a.path}` }] }
+          : { errors: [{ text: `Unknown package: ${a.path}` }] }
       })
-      // 클론에는 꾸러미를 깔지 않는다. Pitter에 있는 것을 쓴다.
+      // Packages are not installed in the clone. Pitter's are used.
       b.onResolve({ filter: /^(zod|tldts|fflate)$/ }, (a) =>
         a.importer.startsWith(src) ? b.resolve(a.path, { kind: a.kind, resolveDir: here }) : undefined,
       )
@@ -148,7 +149,7 @@ export async function bundleExtensions(out) {
         for (const [from, to, count] of edits) {
           const found = contents.match(from)?.length ?? 0
           if (found !== count)
-            return { errors: [{ text: `${name}: ${from}가 ${found}번 나왔다. ${count}번이어야 한다.` }] }
+            return { errors: [{ text: `${name}: ${from} appeared ${found} times. Expected ${count}.` }] }
           contents = contents.replace(from, to)
         }
         patched.add(name.slice(EXT.length))
@@ -171,9 +172,10 @@ export async function bundleExtensions(out) {
       js: "import { createRequire as __pitterRequire } from 'node:module'; const require = __pitterRequire(import.meta.url);",
     },
   })
-  if (unknown.size) throw new Error(`확장 묶음이 모르는 orca 모듈을 부른다:\n${[...unknown].sort().join('\n')}`)
+  if (unknown.size)
+    throw new Error(`The extension bundle imports unknown orca modules:\n${[...unknown].sort().join('\n')}`)
   const missed = Object.keys(PATCHES).filter((k) => !patched.has(k))
-  if (missed.length) throw new Error(`고칠 orca 파일이 묶음에 없다: ${missed.join(', ')}`)
+  if (missed.length) throw new Error(`orca files to change are not in the bundle: ${missed.join(', ')}`)
   const script = (entry, name, format) =>
     build({
       ...common,
@@ -184,7 +186,7 @@ export async function bundleExtensions(out) {
       target: 'es2022',
       charset: 'ascii',
     })
-  // 이름은 orca의 코드가 찾는 그대로다.
+  // The names are exactly what orca's code looks for.
   await script('browser-extension-preload', 'browser-extension-preload.js', 'cjs')
   await script('browser-extension-worker-shim', 'orca-extension-api.js', 'iife')
   await script('browser-extension-content-script-api', 'orca-content-script-api.js', 'iife')

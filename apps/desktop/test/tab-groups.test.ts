@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { startSite } from './site.js'
 
-// 나눈 탭 그룹에 진짜 페이지 두 개가 함께 놓이는지 빌드한 앱에서 본다. 창은 숨긴다.
+// Checks in the built app that two real pages are placed together in split tab groups. The window is hidden.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 let app: ElectronApplication
 let win: Page
@@ -26,7 +26,7 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
 }, 20_000)
 
-/** 창에 놓인 페이지(제목 → 자리). */
+/** Pages placed in the window (title → bounds). */
 const placed = () =>
   app.evaluate(({ BrowserWindow }) => {
     const out: Record<string, { x: number; y: number; width: number; height: number }> = {}
@@ -38,7 +38,7 @@ const placed = () =>
   })
 const active = () => win.locator('.tab-area-strip[data-focused=true] [data-active=true]').innerText()
 
-test('페이지 두 개를 나란히 놓고, 누른 페이지의 그룹으로 초점이 가며, 옮긴 자리를 따라간다', async () => {
+test('places two pages side by side, focuses the group of the pressed page, and follows moves', async () => {
   const [left, right] = await app.evaluate(
     (_e, url) => ['left', 'right'].map((t) => globalThis.pitterBrowser.openMine(`${url}/?t=${t}`).id),
     site.url,
@@ -54,7 +54,7 @@ test('페이지 두 개를 나란히 놓고, 누른 페이지의 그룹으로 �
   expect(at.left!.x + at.left!.width).toBeLessThan(at.right!.x)
   expect(await active()).toBe('left')
 
-  // 페이지를 누른 것은 화면에 오지 않고 앱이 알린다.
+  // A press on the page does not reach the screen; the app reports it.
   await app.evaluate(({ webContents }) => {
     webContents
       .getAllWebContents()
@@ -63,7 +63,7 @@ test('페이지 두 개를 나란히 놓고, 누른 페이지의 그룹으로 �
   })
   await expect.poll(active).toBe('right')
 
-  // 그룹의 자리가 서로 바뀌어도 크기는 같다. 자리만 바뀐 것도 따라간다.
+  // The groups keep their size when they swap places. It follows a change of position alone too.
   await win.locator(`[data-tab="browser-${left}"]`).click({ button: 'right' })
   expect(await win.locator('.tab-split').count()).toBe(0)
   await win.keyboard.press('Escape')
@@ -73,7 +73,7 @@ test('페이지 두 개를 나란히 놓고, 누른 페이지의 그룹으로 �
   await expect
     .poll(async () => {
       const now = await placed()
-      return now.left && now.right ? now.right.x < now.left.x : '떼어짐'
+      return now.left && now.right ? now.right.x < now.left.x : 'detached'
     })
     .toBe(true)
 })

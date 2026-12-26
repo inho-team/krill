@@ -8,7 +8,7 @@ import type { BrowserAgents, BrowserService } from '@pitter/server'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { startSite } from './site.js'
 
-// 빌드한 앱에서 WebContentsView 페이지 호스트를 확인한다. 데이터는 임시 폴더, 창은 숨긴다.
+// Checks the WebContentsView page host in the built app. Data goes to a temporary folder and the window is hidden.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 declare global {
   var pitterBrowser: BrowserService
@@ -26,13 +26,13 @@ beforeAll(async () => {
   site = await startSite()
   userData = mkdtempSync(join(tmpdir(), 'krill-browser-test-'))
   app = await electron.launch({
-    // CI 맥에는 카메라가 없어, 없으면 권한을 묻기 전에 실패한다.
+    // CI Macs have no camera, and without one it fails before asking for permission.
     args: [main, '--use-fake-device-for-media-stream'],
     env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
   win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
-  // 화면은 보던 탭을 놓는다. 빈 탭을 보게 해 두어 시험이 직접 놓는 것과 섞이지 않게 한다.
+  // The screen places the tab being viewed. Keep it on an empty tab so it does not mix with what the test places itself.
   keeper = await openMine('about:blank')
   await win.waitForSelector(`[data-tab="browser-${keeper}"]`)
 })
@@ -48,17 +48,17 @@ const page = async (id: string) => (await pages()).find((p) => p.id === id)
 const openMine = (url: string) => app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, url)
 const closeMine = (id: string) => app.evaluate((_e, i) => globalThis.pitterBrowser.closePage(i), id)
 const loaded = (id: string) => expect.poll(async () => (await page(id))?.loading, { timeout: 10_000 }).toBe(false)
-/** 제목으로 페이지를 찾아 그 안에서 실행한다. */
+/** Finds the page by title and runs in it. */
 const run = <T>(title: string, code: string): Promise<T> =>
   app.evaluate(
     async ({ webContents }, a) => {
       const wc = webContents.getAllWebContents().find((w) => w.getTitle() === a.title)
-      if (!wc) throw new Error(`페이지가 없다: ${a.title}`)
+      if (!wc) throw new Error(`Page not found: ${a.title}`)
       return (await wc.executeJavaScript(a.code, true)) as T
     },
     { title, code },
   )
-/** 사용자가 페이지를 누른 것처럼 입력을 보낸다. */
+/** Sends input as if the user pressed the page. */
 const gesture = (title: string) =>
   app.evaluate(({ webContents }, t) => {
     const wc = webContents.getAllWebContents().find((w) => w.getTitle() === t)!
@@ -83,11 +83,11 @@ const alive = (pid: number) => {
     return false
   }
 }
-/** 에이전트 공간에 페이지를 열고 다 읽을 때까지 기다린다. */
+/** Opens a page in an agent space and waits until it has loaded. */
 async function agentPage(title: string): Promise<string> {
   return app.evaluate(async (_e, url) => {
     const { pitterAgents: agents } = globalThis
-    const { id } = agents.create({ name: '시험' })
+    const { id } = agents.create({ name: 'Test' })
     const run = agents.start(id)
     await agents.act(run.id, { open: url })
     run.end()
@@ -97,7 +97,7 @@ async function agentPage(title: string): Promise<string> {
 const closeSpace = (id: string) => app.evaluate((_e, i) => globalThis.pitterAgents.finish(i), id)
 const bridge = <T>(fn: string) => win.evaluate<T>(`(${fn})(window.pitter.browser)`)
 
-test('내 탭: 제목·주소·뒤로 가기 상태가 목록에 온다', async () => {
+test('my tab: title, address and back state appear in the list', async () => {
   const id = await openMine(`${site.url}/a?t=first`)
   await loaded(id)
   expect(await page(id)).toMatchObject({ title: 'first', url: `${site.url}/a?t=first`, canGoBack: false })
@@ -108,7 +108,7 @@ test('내 탭: 제목·주소·뒤로 가기 상태가 목록에 온다', async 
   await closeMine(id)
 })
 
-test('페이지가 콘솔에 남긴 줄을 로그로 읽고, 탭을 닫으면 버린다', async () => {
+test('reads the console lines of a page as a log and drops them when the tab closes', async () => {
   const id = await openMine(`${site.url}/a?t=console`)
   await loaded(id)
   const log = () =>
@@ -121,19 +121,19 @@ test('페이지가 콘솔에 남긴 줄을 로그로 읽고, 탭을 닫으면 �
       })
       return (await r.json()) as { lines: { level: string; text: string }[] }
     }, id)
-  await run('console', `console.warn('조심', 3); console.error('실패'); 0`)
-  // 묶지 않은 Electron은 개발용 경고를 먼저 남긴다.
+  await run('console', `console.warn('careful', 3); console.error('failed'); 0`)
+  // Unbundled Electron leaves its development warning first.
   await expect
     .poll(async () => (await log()).lines.slice(-2))
     .toMatchObject([
-      { level: 'warn', text: '조심 3' },
-      { level: 'error', text: '실패' },
+      { level: 'warn', text: 'careful 3' },
+      { level: 'error', text: 'failed' },
     ])
   await closeMine(id)
   expect((await log()).lines).toEqual([])
 })
 
-test('페이지에는 Pitter·Node 기능이 없고 앱 이름도 보이지 않는다', async () => {
+test('pages have no Pitter or Node features and do not see the app name', async () => {
   const id = await openMine(`${site.url}/?t=bare`)
   await loaded(id)
   expect(await run('bare', '[typeof window.pitter, typeof require, typeof process]')).toEqual(
@@ -145,7 +145,7 @@ test('페이지에는 Pitter·Node 기능이 없고 앱 이름도 보이지 않�
   await closeMine(id)
 })
 
-test('공간끼리 로그인 저장소가 섞이지 않는다', async () => {
+test('login stores of different spaces do not mix', async () => {
   const id = await openMine(`${site.url}/?t=mine`)
   await loaded(id)
   const read = '[document.cookie, localStorage.getItem("k")]'
@@ -160,7 +160,7 @@ test('공간끼리 로그인 저장소가 섞이지 않는다', async () => {
   await closeMine(id)
 })
 
-test('새 창은 opener를 유지한 탭이 되고 스스로 닫으면 사라진다', async () => {
+test('a new window becomes a tab that keeps its opener, and goes away when it closes itself', async () => {
   const id = await openMine(`${site.url}/?t=opener`)
   await loaded(id)
   await gesture('opener')
@@ -172,7 +172,7 @@ test('새 창은 opener를 유지한 탭이 되고 스스로 닫으면 사라진
   await closeMine(id)
 })
 
-test('krill 포트는 이동·리다이렉트·하위 요청·새 창 모두 막힌다', async () => {
+test('the krill port is blocked for navigation, redirects, subrequests and new windows', async () => {
   const krill = new URL(win.url()).origin
   const id = await openMine(`${site.url}/redirect?to=${encodeURIComponent(`${krill}/`)}`)
   await expect.poll(async () => (await page(id))?.error?.code).toBe(-20)
@@ -190,7 +190,7 @@ test('krill 포트는 이동·리다이렉트·하위 요청·새 창 모두 막
   await closeMine(id)
 })
 
-test('열지 못한 주소는 이유를 남기고 다시 열면 지운다', async () => {
+test('an address that fails to open leaves a reason, and opening it again clears it', async () => {
   const id = await openMine('http://127.0.0.1:9/')
   await expect
     .poll(async () => (await page(id))?.error)
@@ -199,7 +199,7 @@ test('열지 못한 주소는 이유를 남기고 다시 열면 지운다', asyn
   await closeMine(id)
 })
 
-test('krill 화면이 알린 자리에 놓고, 떼면 정지 화면만 남는다', async () => {
+test('places it where the krill screen says, and leaves only a still image when detached', async () => {
   const id = await openMine(`${site.url}/?t=placed`)
   await loaded(id)
   const boundsOf = () =>
@@ -215,7 +215,7 @@ test('krill 화면이 알린 자리에 놓고, 떼면 정지 화면만 남는다
   expect(shot).toMatch(/^data:image\/jpeg;base64,.{100}/)
   await bridge(`(b) => b.place('${id}', null)`)
   await expect.poll(async () => (await boundsOf()).length).toBe(before)
-  // 이상한 값은 무시한다.
+  // Ignore odd values.
   await bridge(
     `(b) => { b.place('${id}', { x: NaN, y: 0, width: 1, height: 1 }); b.place('nope', null); b.place('${id}', 'x') }`,
   )
@@ -224,9 +224,9 @@ test('krill 화면이 알린 자리에 놓고, 떼면 정지 화면만 남는다
   await closeMine(id)
 })
 
-test('에이전트 페이지는 Pitter 화면이 놓을 수 없고, 권한 요청은 묻지 않고 거절된다', async () => {
+test('the Pitter screen cannot place agent pages, and permission requests are denied without asking', async () => {
   const space = await agentPage('agentC')
-  // 놓을 수는 없고 보기만 한다.
+  // It cannot be placed, only viewed.
   const views = () =>
     app.evaluate(
       ({ BrowserWindow }) =>
@@ -248,20 +248,20 @@ test('에이전트 페이지는 Pitter 화면이 놓을 수 없고, 권한 요�
   await closeSpace(space)
 })
 
-test('에이전트의 다운로드는 공간 폴더로 가고 닫으면 지워진다', async () => {
+test('agent downloads go to the folder of the space and are deleted when it closes', async () => {
   const space = await agentPage('agentD')
   await run('agentD', `location.href = '/file'`)
   const root = join(userData, 'browser-downloads')
   const list = () => (existsSync(join(root, space)) ? readdirSync(join(root, space)) : [])
   await expect.poll(list, { timeout: 10_000 }).toEqual(['note.txt'])
-  // 받은 앱을 열 때 macOS가 검사하도록 인터넷에서 받은 표시를 남긴다.
+  // Leaves the mark of an internet download so macOS checks a downloaded app when it is opened.
   const mark = () => execFileSync('/usr/bin/xattr', [join(root, space, 'note.txt')]).toString()
   await expect.poll(mark).toContain('com.apple.quarantine')
   await closeSpace(space)
   expect(existsSync(join(root, space))).toBe(false)
 })
 
-test('사용자가 누르지 않으면 새 창을 열지 못하고, 한 번 누르면 하나만 연다', async () => {
+test('cannot open a new window without a user press, and one press opens only one', async () => {
   const id = await openMine(`${site.url}/?t=ads`)
   await loaded(id)
   const burst = `for (let i = 0; i < 5; i++) window.open('/popup?t=ad' + i); 0`
@@ -270,14 +270,16 @@ test('사용자가 누르지 않으면 새 창을 열지 못하고, 한 번 누�
   await gesture('ads')
   await run('ads', burst)
   await expect.poll(async () => (await pages()).map((p) => p.title)).toEqual(['ads', 'ad0'])
-  // 연 탭을 닫아도 새 창은 남는다.
+  // The new window stays when the tab that opened it closes.
   await closeMine(id)
   await new Promise((r) => setTimeout(r, 300))
   expect((await pages()).map((p) => p.title)).toEqual(['ad0'])
   await closeMine((await pages())[0]!.id)
 })
 
-test('권한은 종류마다 페이지 위에서 따로 묻고, 다른 앱 열기는 고를 때만 기억한다', async ({ onTestFinished }) => {
+test('asks for each kind of permission over the page, and remembers opening other apps only when chosen', async ({
+  onTestFinished,
+}) => {
   const id = await openMine(`${site.url}/?t=perm`)
   onTestFinished(() => closeMine(id))
   await loaded(id)
@@ -296,11 +298,11 @@ test('권한은 종류마다 페이지 위에서 따로 묻고, 다른 앱 열�
     run<string>('perm', `navigator.mediaDevices.getUserMedia(${c}).then(() => 'ok', (e) => e.name)`)
   const geo = `new Promise((r) => navigator.geolocation.getCurrentPosition(() => r(0), (e) => r(e.code)))`
   const from = site.url
-  // 누르지 않았는데 다른 앱을 열려고 하면 묻지도 않는다.
+  // Trying to open another app without a press does not even ask.
   await run('perm', `location.href = 'krill-test-a:hello'`)
   await new Promise((r) => setTimeout(r, 200))
   expect(await asked()).toBeUndefined()
-  // 닫기만 하면 기억하지 않고, 차단하면 다시 묻지 않는다.
+  // Just closing it is not remembered, and blocking means it is not asked again.
   const first = media('{ audio: true }')
   await answer({ kind: 'permission', from, what: ['microphone'] }, { ok: false })
   expect(await first).toBe('NotAllowedError')
@@ -309,7 +311,7 @@ test('권한은 종류마다 페이지 위에서 따로 묻고, 다른 앱 열�
   await answer({ what: ['microphone'] }, { ok: false, always: true })
   expect(await second).toBe('NotAllowedError')
   expect(await media('{ audio: true }')).toBe('NotAllowedError')
-  // 묻는 중에 온 다른 물음은 차례를 기다리고, 같은 물음은 하나로 묻는다.
+  // Another question arriving while one is open waits its turn, and the same question is asked once.
   const video = media('{ video: true }')
   await expect.poll(asked).toMatchObject({ what: ['camera'] })
   const spots = run<number[]>('perm', `Promise.all([${geo}, ${geo}, ${geo}])`)
@@ -319,7 +321,7 @@ test('권한은 종류마다 페이지 위에서 따로 묻고, 다른 앱 열�
   await answer({ what: ['geolocation'] }, { ok: false, always: true })
   expect(await spots).toEqual([1, 1, 1])
   expect(await asked()).toBeUndefined()
-  // 묻는 중에 문서가 바뀌면 거두고, 앞 문서의 물음을 이어 묻지 않는다.
+  // If the document changes while asking, it is dropped, and the questions of the previous document are not continued.
   await run('perm', `void Notification.requestPermission(); void navigator.permissions.query({ name: 'midi' })`)
   await expect.poll(asked).toMatchObject({ what: ['notifications'] })
   await run('perm', `void navigator.requestMIDIAccess(); 0`)
@@ -336,18 +338,18 @@ test('권한은 종류마다 페이지 위에서 따로 묻고, 다른 앱 열�
   }
 })
 
-test('공간을 닫으면 받던 파일도 멈춘다', async () => {
+test('closing a space also stops files being downloaded', async () => {
   const space = await agentPage('agentE')
   await run('agentE', `location.href = '/slow-file'`)
   await expect.poll(() => site.open(), { timeout: 10_000 }).toBe(1)
-  // 다운로드로 넘어가 파일을 쓰기 시작할 때까지 기다린다.
+  // Wait until it turns into a download and starts writing the file.
   const dir = join(userData, 'browser-downloads', space)
   await expect.poll(() => (existsSync(dir) ? readdirSync(dir).length : 0), { timeout: 10_000 }).toBe(1)
   await closeSpace(space)
   await expect.poll(() => site.open()).toBe(0)
 })
 
-test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () => {
+test('detaches placed pages when the krill screen reloads', async () => {
   const id = await openMine(`${site.url}/?t=stuck`)
   await loaded(id)
   const count = () =>
@@ -358,7 +360,7 @@ test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () 
   const before = await count()
   await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)
   await expect.poll(count).toBe(before + 1)
-  // Pitter 화면 없이 글만 있는 주소로 옮겨 본다.
+  // Move to an address with only text, without the Pitter screen.
   await win.goto(`${new URL(win.url()).origin}/sw.js`)
   await expect.poll(count).toBe(before)
   await win.goto(new URL(win.url()).origin)
@@ -366,8 +368,8 @@ test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () 
   await closeMine(id)
 })
 
-// 창을 닫으므로 마지막에 둔다.
-test('창을 닫아도 페이지가 살아 있고, 공간을 닫으면 프로세스가 사라지고 투명 창은 감춰진다', async () => {
+// This closes the window, so keep it last.
+test('pages survive closing the window; closing the space ends the process and hides the transparent window', async () => {
   const id = await openMine(`${site.url}/?t=mineLive`)
   await loaded(id)
   await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)

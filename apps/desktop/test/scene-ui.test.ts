@@ -6,14 +6,14 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
-// 명령으로 올린 장면이 3D 탭에 뜨고, 고친 판으로 바뀌고, 앱 밖으로 나가지 못하는지 본다.
+// Checks that a scene uploaded by command appears in a 3D tab, changes to a fixed version, and cannot leave the app.
 const out = (p: string) => fileURLToPath(new URL(`../out/${p}`, import.meta.url))
 let app: ElectronApplication
 let win: Page
 let userData: string
 let folder: string
 
-// 다시 돌리는 시험도 처음과 같은 상태에서 시작하도록 시험마다 앱과 폴더를 새로 만든다.
+// Each test makes a new app and folder, so a retried test starts from the same state.
 beforeEach(async () => {
   userData = mkdtempSync(join(tmpdir(), 'pitter-scene-ui-'))
   folder = join(userData, 'box')
@@ -35,7 +35,7 @@ afterEach(async () => {
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
 }, 20_000)
 
-/** 이 시험이 띄운 앱에만 붙는 pitter 명령. */
+/** A pitter command that connects only to the app launched by this test. */
 const pitter = (...argv: string[]) =>
   new Promise<{ code: number; text: string }>((done) => {
     const { PITTER_CONNECTION: _, KRILL_CONNECTION: __, ...env } = process.env
@@ -55,9 +55,9 @@ const save = async (title: string, main: string, more: object = {}) => {
 const BOX = (color: string, more = '') => `import { box } from 'scene/lib/box.js'
 export default ({ scene, rider }) => { scene.add(box('${color}')); ${more} }`
 const sceneTab = () => win.locator('[data-tab="scene-box"] [role=tab]')
-/** 처음에는 대화방이라 탭 줄이 없다. 뒤에서 열린 탭은 제목 줄의 단추로 알린다. */
+/** At first it is a chat, so there is no tab bar. A tab opened in the background is shown by a button in the title bar. */
 const showTabs = () => win.getByRole('button', { name: 'Open tabs 1' }).click()
-/** 장면 하나를 올리고 탭을 열어 화면에 나올 때까지 기다린다. */
+/** Uploads one scene, opens its tab, and waits until it appears on screen. */
 const openBox = async () => {
   await save('Blue box', BOX('blue'))
   await showTabs()
@@ -65,9 +65,9 @@ const openBox = async () => {
   await front().waitFor({ timeout: 30_000 })
 }
 type Seat = { x: number; z: number; drone: boolean }
-/** 처음 자리(x 0, z 12)에서 떨어진 거리. */
+/** Distance from the starting position (x 0, z 12). */
 const fromStart = (at: Seat | undefined) => (at ? Math.hypot(at.x, at.z - 12) : 0)
-/** 장면이 Pitter에 마지막으로 알린 자리를 읽는 함수를 준다. 새 판은 이 자리에서 시작한다. */
+/** Returns a function that reads the position the scene last reported to Pitter. A new version starts from it. */
 const reportedSeat = async () => {
   await win.evaluate(() => {
     addEventListener('message', (e) => {
@@ -83,7 +83,7 @@ const shot = async (name: string) => {
   if (process.env.PITTER_SHOTS) await win.screenshot({ path: join(process.env.PITTER_SHOTS, `${name}.png`) })
 }
 
-test('올린 장면이 뒤에 탭으로 열리고, 고쳐 올리면 보던 자리에서 바뀐다', { timeout: 90_000 }, async () => {
+test('an uploaded scene opens in a background tab, and updates keep the position', { timeout: 90_000 }, async () => {
   await save('Red box', BOX('red'))
   await showTabs()
   const tab = sceneTab()
@@ -93,8 +93,8 @@ test('올린 장면이 뒤에 탭으로 열리고, 고쳐 올리면 보던 자�
   await tab.click()
   await front().waitFor({ timeout: 30_000 })
   await expect.poll(() => win.locator('.scene-fps').innerText(), { timeout: 20_000 }).toMatch(/^\d+fps$/)
-  // 길이 없는 장면은 드론으로 시작한다. 자전거로 바꿔 자리를 옮긴다.
-  // 화면이 느리면 같은 시간에 덜 움직이므로, 시간이 아니라 장면이 Pitter에 알린 자리를 보고 멈춘다.
+  // A scene without a path starts with the drone. Switch to the bicycle and move.
+  // On a slow screen it moves less in the same time, so stop by the position the scene reported to Pitter, not by time.
   const seat = await reportedSeat()
   await inside().locator('canvas').first().focus()
   await win.keyboard.press('f')
@@ -118,13 +118,13 @@ test('올린 장면이 뒤에 탭으로 열리고, 고쳐 올리면 보던 자�
   const at = await inside()
     .locator('html')
     .evaluate(() => (globalThis as unknown as { at(): Seat }).at())
-  // 처음 자리가 아니라 옮겨 간 자리다. 키를 뗀 뒤에도 앞으로 미끄러지므로 더 나아가 있을 수 있다.
+  // The moved position, not the starting one. It coasts forward after the key is released, so it may be further along.
   expect(fromStart(at)).toBeGreaterThanOrEqual(fromStart(moved))
   expect(at.drone).toBe(false)
   await shot('scene-2')
 })
 
-test('Esc를 누르면 포커스가 Pitter로 돌아온다', { timeout: 60_000 }, async () => {
+test('pressing Esc returns focus to Pitter', { timeout: 60_000 }, async () => {
   await openBox()
   await inside().locator('canvas').first().focus()
   expect(await win.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME')
@@ -132,7 +132,7 @@ test('Esc를 누르면 포커스가 Pitter로 돌아온다', { timeout: 60_000 }
   await expect.poll(() => win.evaluate(() => document.activeElement?.className)).toBe('scene-pane')
 })
 
-test('실행되지 않는 새 판은 보던 판을 바꾸지 않고, 명령으로 이유를 알린다', { timeout: 60_000 }, async () => {
+test('a version that fails to run keeps the current one, and the command says why', { timeout: 60_000 }, async () => {
   await openBox()
   await save('Broken', 'export default () => { nope.x = 1 }')
   await win.getByRole('alert').getByText('nope is not defined').waitFor({ timeout: 20_000 })
@@ -145,11 +145,11 @@ test('실행되지 않는 새 판은 보던 판을 바꾸지 않고, 명령으�
   expect(good.text).toMatch(/초당 화면: \d+/)
   expect(good.code).toBe(0)
   expect(readFileSync(png).subarray(1, 4).toString()).toBe('PNG')
-  // 찍느라 연 공간을 남기지 않는다.
+  // Do not leave behind the space opened for capturing.
   expect(await app.evaluate(() => globalThis.pitterBrowser.snapshot().spaces)).toEqual([])
 })
 
-test('끝나지 않는 장면이 Pitter 창을 멈추지 않는다', { timeout: 60_000 }, async () => {
+test('a scene that never ends does not freeze the Pitter window', { timeout: 60_000 }, async () => {
   await openBox()
   await save('Stuck', 'export default () => { for (;;); }')
   await expect.poll(() => win.locator('iframe.scene-frame').count(), { timeout: 10_000 }).toBe(2)

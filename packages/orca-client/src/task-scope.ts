@@ -21,7 +21,7 @@ const team = z.object({ id, name: z.string(), key: z.string(), workspaceName: z.
 type Item = TaskScope['items'][number]
 function unique<T extends { id: string }>(rows: T[]) {
   const ids = new Set(rows.map((r) => r.id))
-  if (ids.size !== rows.length) throw new Error('목록에 중복된 식별자가 있습니다.')
+  if (ids.size !== rows.length) throw new Error('The list contains duplicate identifiers.')
   return rows
 }
 function reposForTasks(rows: z.infer<typeof repo>[], saved: string[] | null) {
@@ -107,7 +107,7 @@ export async function saveTaskScope(conn: OrcaConnection, edit: Extract<ToolChan
   const { page, selection: next } = edit
   const current = await taskScope(conn, page)
   if (current.state !== 'ready' || !current.items.length || current.revision !== edit.revision)
-    throw new Error('목록이나 선택이 바뀌었습니다. 다시 불러오세요.')
+    throw new Error('The list or selection has changed. Reload it.')
   const owners = new Map<string, string>()
   for (const item of current.items) {
     owners.set(item.id, item.id)
@@ -117,10 +117,11 @@ export async function saveTaskScope(conn: OrcaConnection, edit: Extract<ToolChan
     next &&
     (next.some((key) => !owners.has(key)) || new Set(next.map((key) => owners.get(key))).size !== next.length)
   )
-    throw new Error('프로젝트마다 하나의 저장소만 선택하세요.')
+    throw new Error('Choose only one repository per project.')
   const key = fields[page]
   await callOrca(conn, 'settings.update', { [key]: next }, z.object({ settings: z.unknown() }))
   const stored = (await callOrca(conn, 'settings.get', undefined, settings)).settings[key]
-  if (JSON.stringify(stored) !== JSON.stringify(next)) throw new Error('작업 필터 저장 결과를 확인하지 못했습니다.')
+  if (JSON.stringify(stored) !== JSON.stringify(next))
+    throw new Error('Could not confirm that the task filter was saved.')
   return taskChoices(conn, page, stored)
 }

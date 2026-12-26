@@ -1,14 +1,14 @@
-// 원격 모드(Windows): 서버를 품지 않고 맥북 Pitter의 외부 주소에 붙는다.
+// Remote mode (Windows): connects to the external address of Pitter on the local Mac without its own server.
 import { readFileSync, writeFileSync } from 'node:fs'
 
-/** Windows 토스트는 시작 메뉴 바로가기의 AUMID와 같아야 뜬다(electron-builder appId). */
+/** Windows toasts appear only if this equals the AUMID of the Start menu shortcut (electron-builder appId). */
 export const WINDOWS_APP_ID = 'dev.pitter.desktop'
 
 export function isRemoteMode(platform: string, env: Record<string, string | undefined>): boolean {
   return platform === 'win32' || env.PITTER_REMOTE === '1'
 }
 
-/** 사용자가 적은 Pitter 주소를 출처(origin)로 바꾼다. https만, 시험용 localhost만 http. */
+/** Turns the Pitter address typed by the user into an origin. https only; http only for localhost in tests. */
 export function normalizeServerUrl(input: string): { url: string; pairCode?: string } | { error: string } {
   const raw = input.trim()
   if (!raw) return { error: 'empty' }
@@ -21,7 +21,7 @@ export function normalizeServerUrl(input: string): { url: string; pairCode?: str
   const local = u.hostname === '127.0.0.1' || u.hostname === 'localhost'
   if (u.protocol === 'https:' || (u.protocol === 'http:' && local)) {
     if (!u.hostname || /\s/.test(raw)) return { error: 'invalid' }
-    // 등록 링크(/pair?code=…)를 붙여 넣었으면 코드를 남겨 등록 화면에 채운다.
+    // If a registration link (/pair?code=…) was pasted, keep the code to fill in the registration screen.
     const code = u.pathname === '/pair' ? u.searchParams.get('code') : null
     return code && /^[A-HJ-NP-Z2-9]{8}$/.test(code) ? { url: u.origin, pairCode: code } : { url: u.origin }
   }
@@ -43,7 +43,7 @@ export function saveRemote(file: string, url: string | undefined): void {
   writeFileSync(file, JSON.stringify(url ? { url } : {}))
 }
 
-/** 주소의 출처가 정확히 같은가(앞부분 일치로 비교하면 mac.ts.net.evil.com도 통과한다). */
+/** Whether the address has exactly the same origin (a prefix comparison would also pass mac.ts.net.evil.com). */
 export function sameOrigin(url: string | undefined, origin: string): boolean {
   if (!url) return false
   try {
@@ -53,7 +53,7 @@ export function sameOrigin(url: string | undefined, origin: string): boolean {
   }
 }
 
-/** 주소가 앱에 든 그 파일(쿼리 무시)인가. */
+/** Whether the address is that file in the app (ignoring the query). */
 export function isFileOf(url: string | undefined, page: string): boolean {
   if (!url) return false
   try {

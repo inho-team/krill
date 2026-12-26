@@ -1,9 +1,9 @@
-// 넓은 페이지를 칸의 너비에 맞춰 줄인다. orca(MIT)의 browser-page-fit-width-script.ts를 옮겼다.
+// Shrinks a wide page to the pane width. Ported from browser-page-fit-width-script.ts in orca (MIT).
 
-/** 페이지의 코드와 섞이지 않는 실행 환경 번호. */
+/** Id of an execution world that does not mix with the page's code. */
 export const FIT_WORLD = 902
 
-/** 가로로 넘치지 않을 때까지 문서를 줄인다. false면 페이지가 정한 배율로 되돌린다. */
+/** Shrinks the document until it does not overflow horizontally. false returns to the zoom set by the page. */
 export const fitWidthScript = (on: boolean): string => `(() => {
   const KEY = '__pitterFitWidth'
   if (${on} && window[KEY]?.refit()) return
@@ -20,7 +20,7 @@ export const fitWidthScript = (on: boolean): string => `(() => {
   }
   let stopped = false
   let frame = 0
-  // 페이지 자신의 배율에서 재고 한 번에 바꿔, 줄이기 전 모습이 그려지지 않게 한다.
+  // Measure at the page's own zoom and change it in one step, so the unshrunk view is never painted.
   const fit = () => {
     if (stopped || !root.isConnected) return
     const applied = zoomOf()
@@ -28,7 +28,7 @@ export const fitWidthScript = (on: boolean): string => `(() => {
     restore()
     const base = zoomOf()
     const { clientWidth, scrollWidth } = document.scrollingElement || root
-    // 가려진 칸은 너비가 0이다. 다시 보일 때 맞춘다.
+    // A hidden pane has width 0. Fit it when it is shown again.
     const ratio = clientWidth > 0 && scrollWidth > 0 ? clientWidth / scrollWidth : 1
     const zoom = ratio < 0.99 ? base * ratio : base
     if (zoom !== base) root.style.setProperty('zoom', String(zoom), 'important')

@@ -10,16 +10,16 @@ import {
 
 const theme = { colorScheme: 'dark' as const, tokens: { '--background': '#0e0f12', '--foreground': '#e6e8ec' } }
 const doc = (isolated: boolean) =>
-  buildVisualDocument({ html: '<p>그림</p>', channel: 'c'.repeat(32), theme, isolated })
+  buildVisualDocument({ html: '<p>visual</p>', channel: 'c'.repeat(32), theme, isolated })
 const csp = (html: string) => /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)![1]!
 
-test('브라우저 묶음은 node 모듈과 외부 패키지를 쓰지 않는다', () => {
+test('the browser bundle uses no node modules or external packages', () => {
   const js = readFileSync(new URL('../out/visual-frame.mjs', import.meta.url), 'utf8')
   expect(js).not.toMatch(/\bimport\b[^;\n]*from\s*["']/)
   expect(js).not.toContain('node:')
 })
 
-test('보통 그림은 정한 주소 여섯 곳만, 통신은 모두 막는다', () => {
+test('an ordinary visual gets only the six allowed addresses, and all network requests are blocked', () => {
   const p = csp(doc(false))
   expect([...new Set(p.match(/https:\/\/[^\s;]+/g))].sort()).toEqual([
     'https://cdn.jsdelivr.net',
@@ -33,21 +33,21 @@ test('보통 그림은 정한 주소 여섯 곳만, 통신은 모두 막는다',
     expect(p).toContain(rule)
 })
 
-test('이미지가 든 그림은 외부 주소와 그림의 스크립트를 막는다', () => {
+test("a visual with images blocks external addresses and the visual's scripts", () => {
   const p = csp(doc(true))
   expect(p).not.toContain('https://')
   expect(p).toMatch(/script-src 'nonce-[a-f0-9]{32}';/)
 })
 
-test('막는 규칙이 그림의 HTML보다 앞에 있다', () => {
+test("the blocking rules come before the visual's HTML", () => {
   const html = doc(false)
-  expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<p>그림</p>'))
-  expect(html.indexOf('<p>그림</p>')).toBeGreaterThan(0)
+  expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<p>visual</p>'))
+  expect(html.indexOf('<p>visual</p>')).toBeGreaterThan(0)
 })
 
-test('높이와 링크만, 채널이 맞을 때만 받는다', () => {
+test('accepts only height and links, and only when the channel matches', () => {
   const channel = newVisualChannel()
-  // 메시지 이름은 묶은 문서가 실제로 보내는 것을 쓴다.
+  // Uses the message names that the bundled document actually sends.
   const send = (type: string, rest: object, c = channel) => readVisualMessage({ type, channel: c, ...rest }, channel)
   expect(send('orca-visual-size', { height: 320 })).toEqual({ kind: 'size', height: 320 })
   expect(send('orca-visual-open-link', { url: 'https://a.test/' })).toEqual({
@@ -60,7 +60,7 @@ test('높이와 링크만, 채널이 맞을 때만 받는다', () => {
   expect(readVisualMessage('x', channel)).toBeNull()
 })
 
-test('테마 메시지와 높이 한도', () => {
+test('theme message and height limit', () => {
   expect(visualThemeMessage(theme, 'c1')).toMatchObject({
     channel: 'c1',
     colorScheme: 'dark',

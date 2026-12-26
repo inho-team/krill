@@ -15,9 +15,9 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { raw } from './raw.js'
 import { destroyScratchWorktrees, ensureScratchRepo, WORKTREE_PREFIX } from './scratch.js'
 
-// 워크트리 만들기와 지우기(M2). 시험 저장소에 시험 접두사로 만든 것만 지운다.
+// Creating and deleting worktrees (M2). Deletes only those created in the test repository with the test prefix.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 let conn: OrcaConnection
 let repoId: string
 let base: string
@@ -36,7 +36,7 @@ const make = (n = name(), requestId: string = randomUUID(), replay = false) =>
 const ids = async () => (await listWorktrees(conn, repoId)).worktrees.map((w) => w.id)
 const poll = (read: () => unknown) => expect.poll(read, { timeout: 25_000, interval: 300 })
 
-/** 그 워크트리의 터미널에서 명령을 돌린다. 터미널은 열어 둔다. */
+/** Runs a command in that worktree's terminal. Leaves the terminal open. */
 async function run(worktreeId: string, posix: string, windows: string) {
   const { terminal } = (await raw(conn, 'terminal.create', { worktree: `id:${worktreeId}` })) as {
     terminal: { handle: string; hostPlatform?: string }
@@ -46,7 +46,7 @@ async function run(worktreeId: string, posix: string, windows: string) {
   await sendInput(conn, terminal.handle, `${line}\r`, { id: 'krill-conformance', type: 'desktop' })
 }
 
-test('기준을 찾고, 같은 요청을 다시 확인해도 하나만 만든다', { timeout: 60_000 }, async () => {
+test('finds the base, and rechecking the same request still creates only one', { timeout: 60_000 }, async () => {
   expect(await searchBaseRefs(conn, repoId, base)).toContain(base)
   const [n, id] = [name(), randomUUID()]
   const made = await make(n, id)
@@ -61,13 +61,13 @@ test('기준을 찾고, 같은 요청을 다시 확인해도 하나만 만든다
   expect(await ids()).not.toContain(made.id)
 })
 
-test('커밋하지 않은 파일이 있으면 force 없이는 지우지 않는다', { timeout: 90_000 }, async () => {
+test('does not delete without force when there are uncommitted files', { timeout: 90_000 }, async () => {
   const { id } = await make()
   await run(id, "printf 'x' > lost.txt", "Set-Content -Path lost.txt -Value 'x'")
   await poll(async () => (await orcaGit.status(conn, id)).changes.length).toBe(1)
   const refused = await removeWorktree(conn, { worktreeId: id, deleteBranch: false, force: false }).catch((e) => e)
   expect(refused).toMatchObject({ name: 'OrcaRpcError', method: 'worktree.rm' })
-  console.log(`[거절] ${refused.code}: ${String(refused.message).replaceAll(id, '<id>').slice(0, 400)}`)
+  console.log(`[refused] ${refused.code}: ${String(refused.message).replaceAll(id, '<id>').slice(0, 400)}`)
   expect(await ids()).toContain(id)
   expect((await orcaGit.status(conn, id)).changes).toHaveLength(1)
   expect(await removeWorktree(conn, { worktreeId: id, deleteBranch: true, force: true })).toMatchObject({
@@ -77,7 +77,7 @@ test('커밋하지 않은 파일이 있으면 force 없이는 지우지 않는�
   expect(await ids()).not.toContain(id)
 })
 
-test('git이 무시하는 파일은 따로 알려 준다', { timeout: 90_000 }, async () => {
+test('files ignored by git are reported separately', { timeout: 90_000 }, async () => {
   const { id } = await make()
   await run(
     id,
@@ -87,12 +87,12 @@ test('git이 무시하는 파일은 따로 알려 준다', { timeout: 90_000 }, 
   await poll(async () => (await atRiskFiles(conn, id)).paths).toEqual(expect.arrayContaining(['.env']))
   expect(await atRiskFiles(conn, id)).toMatchObject({ count: 2, complete: true })
   expect((await orcaGit.status(conn, id)).changes).toEqual([])
-  // orca는 이 파일을 이유로 거절하지 않는다. 그래서 Pitter가 먼저 확인한다.
+  // orca does not refuse because of these files, so Pitter checks first.
   const r = await removeWorktree(conn, { worktreeId: id, deleteBranch: true, force: false })
   expect(r.state).toBe('removed')
 })
 
-test('병합되지 않은 커밋이 있는 브랜치는 지우라고 해도 남긴다', { timeout: 90_000 }, async () => {
+test('a branch with unmerged commits is kept even when asked to delete it', { timeout: 90_000 }, async () => {
   const w = await make()
   await run(w.id, 'git commit --allow-empty -m tidy-probe', 'git commit --allow-empty -m tidy-probe')
   const head = async () => (await orcaGit.status(conn, w.id)).head
@@ -104,7 +104,7 @@ test('병합되지 않은 커밋이 있는 브랜치는 지우라고 해도 남�
     branch: 'kept',
   })
   expect(await searchBaseRefs(conn, repoId, w.branch)).toContain(w.branch)
-  // 남은 시험 브랜치를 치운다.
+  // Cleans up the leftover test branch.
   await raw(conn, 'worktree.forceDeleteBranch', {
     worktree: `id:${w.id}`,
     branchName: w.branch,

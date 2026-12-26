@@ -15,7 +15,7 @@ const terminal: QuickCommand = {
   enter: false,
 }
 beforeEach(() => rpc.mockReset())
-test('한 명령만 저장하고 다른 프로젝트의 프롬프트를 유지한다', async () => {
+test('saves only one command and keeps prompts of other projects', async () => {
   const prompt = {
     id: 'p',
     action: 'agent-prompt',
@@ -40,15 +40,15 @@ test('한 명령만 저장하고 다른 프로젝트의 프롬프트를 유지�
     'settings.updateTerminalQuickCommands',
   ])
 })
-test('다른 기기에서 바꾼 명령을 삭제하지 않고 삭제 결과도 검증한다', async () => {
+test('does not delete a command changed on another device, and verifies the deletion too', async () => {
   rpc.mockResolvedValueOnce({ terminalQuickCommands: [{ ...row, appendEnter: true }] })
-  await expect(orcaQuickCommands.change(conn, { before: terminal, next: null })).rejects.toThrow('변경')
+  await expect(orcaQuickCommands.change(conn, { before: terminal, next: null })).rejects.toThrow('was changed')
   expect(rpc).toHaveBeenCalledTimes(1)
   rpc.mockResolvedValueOnce({ terminalQuickCommands: [row] }).mockResolvedValueOnce({ terminalQuickCommands: [] })
   expect((await orcaQuickCommands.change(conn, { before: terminal, next: null })).items).toEqual([])
   expect(rpc.mock.calls[2]?.[2]).toEqual({ mutation: { type: 'delete', id: 's' } })
 })
-test('명령 ID 변경과 빈 내용, 길이 초과를 거부한다', () => {
+test('rejects a changed command ID, empty content and excessive length', () => {
   for (const patch of [
     { id: 'other' },
     { text: ' ' },

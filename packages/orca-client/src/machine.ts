@@ -94,12 +94,12 @@ const RunShape = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), output: z.string() }).passthrough(),
 ])
 
-/** orca가 업데이트를 확인하고 실행할 수 있다고 밝히는 capability. */
+/** The capability by which orca says it can check for and run updates. */
 export const CLI_UPDATE_CAPABILITY = 'agent-cli-update.v1'
-/** 업데이트를 물어볼 에이전트. 이름을 주지 않으면 orca는 claude와 codex만 답한다. 모르는 이름은 orca가 뺀다. */
+/** Agents to ask about updates. Without names, orca answers only for claude and codex. orca drops names it does not know. */
 const UPDATE_AGENTS = ['claude', 'codex', 'antigravity', 'opencode', 'grok', 'cursor', 'copilot', 'kimi', 'qwen-code']
 
-/** 터미널에 찍힌 주소가 있으면 그것을 쓴다. IPv6 주소는 대괄호로 감싼다. */
+/** Uses the address printed in the terminal if there is one. IPv6 addresses are wrapped in brackets. */
 function urlOf(p: Scanned): string {
   if (p.kind === 'workspace' && p.advertisedUrl) return p.advertisedUrl
   const host = p.connectHost.includes(':') && !p.connectHost.startsWith('[') ? `[${p.connectHost}]` : p.connectHost
@@ -117,7 +117,7 @@ const toPort = (p: Scanned): MachinePort => ({
 })
 
 type RawUpdate = z.infer<typeof UpdatesShape>['updates'][number]
-/** 직접 해야 하는 업데이트는 명령, 안내 페이지, 까닭 가운데 하나로 온다. */
+/** Updates that must be done by hand come as one of a command, a help page or a reason. */
 function howOf(u: RawUpdate): CliUpdate['how'] {
   if (u.runnable) return { kind: 'run', text: u.command }
   if (u.message) return { kind: 'note', text: u.message }
@@ -129,7 +129,7 @@ export const orcaMachine = {
     const r = await callOrca(conn, 'workspacePorts.scan', { background: true }, ScanShape, { timeoutMs: 30_000 })
     return { ports: r.ports.map(toPort), ...(r.unavailableReason ? { unavailable: r.unavailableReason } : {}) }
   },
-  /** 워크트리의 프로세스만 끝낸다. orca가 끝내기 직전에 포트와 주인을 다시 확인한다. */
+  /** Ends only processes of the worktree. orca checks the port and its owner again right before ending them. */
   stopPort: async (conn: OrcaConnection, a: StopPortRequest): Promise<StopPortResult> => {
     const r = await callOrca(conn, 'workspacePorts.kill', { pid: a.pid, port: a.port }, KillShape, {
       timeoutMs: 30_000,

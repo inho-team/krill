@@ -11,15 +11,15 @@ const item = (body: unknown, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
-describe('orca 항목 → Pitter 항목', () => {
+describe('orca items → Pitter items', () => {
   test('maps user and assistant text', () => {
-    expect(mapAgentItem(item({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: '안녕' }] }))).toEqual({
+    expect(mapAgentItem(item({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }))).toEqual({
       id: 'i1',
       sequence: 1,
       revision: 2,
       kind: 'user',
       observedAt: 1,
-      text: '안녕',
+      text: 'hello',
     })
     const a = mapAgentItem(
       item({
@@ -34,8 +34,8 @@ describe('orca 항목 → Pitter 항목', () => {
     expect(a).toMatchObject({ kind: 'assistant', text: 'one\n\ntwo' })
   })
 
-  test('답의 그림 줄만 parts로 나누고 원래 글은 남긴다', () => {
-    const text = '앞\n::orca-visual{file="a.html"}'
+  test('splits only the visual lines of an answer into parts and keeps the original text', () => {
+    const text = 'before\n::orca-visual{file="a.html"}'
     const of = (role: string) => mapAgentItem(item({ kind: 'message', role, blocks: [{ type: 'text', text }] }))
     expect(of('assistant')).toMatchObject({ text, parts: [{ kind: 'text' }, { kind: 'visual', file: 'a.html' }] })
     expect(of('user')).not.toHaveProperty('parts')
@@ -194,37 +194,37 @@ describe('orca 항목 → Pitter 항목', () => {
         status: null,
         latestPrompt: null,
         updatedAt: 1,
-        conversationName: '정리',
+        conversationName: 'Cleanup',
       }),
     ).toMatchObject({
       status: 'unknown',
-      title: '정리',
+      title: 'Cleanup',
     })
   })
 })
 
-describe('질문', () => {
+describe('questions', () => {
   const question = (extra: Record<string, unknown>) =>
-    mapAgentItem(item({ kind: 'question', question: '무엇?', options: [], resolution: { state: 'pending' }, ...extra }))
+    mapAgentItem(item({ kind: 'question', question: 'What?', options: [], resolution: { state: 'pending' }, ...extra }))
 
-  test('묶음 질문을 옮긴다', () => {
+  test('converts grouped questions', () => {
     const ask = question({
       questions: [
         {
           id: 'a',
-          question: '색?',
-          header: '색',
+          question: 'Color?',
+          header: 'Color',
           multiSelect: true,
-          options: [{ id: 'r', label: '빨강', description: '따뜻함', preview: '##' }],
+          options: [{ id: 'r', label: 'Red', description: 'warm', preview: '##' }],
           skippable: true,
         },
         {
           id: 'b',
-          question: '이름?',
+          question: 'Name?',
           multiSelect: false,
           options: [],
           freeTextQuestionId: 'b',
-          freeTextInput: { multiline: true, initialValue: '초안', placeholder: '예' },
+          freeTextInput: { multiline: true, initialValue: 'Draft', placeholder: 'Example' },
         },
       ],
     }).ask
@@ -233,33 +233,33 @@ describe('질문', () => {
       questions: [
         {
           id: 'a',
-          header: '색',
-          text: '색?',
-          options: [{ id: 'r', label: '빨강', description: '따뜻함', preview: '##' }],
+          header: 'Color',
+          text: 'Color?',
+          options: [{ id: 'r', label: 'Red', description: 'warm', preview: '##' }],
           multi: true,
           skippable: true,
         },
         {
           id: 'b',
-          text: '이름?',
+          text: 'Name?',
           options: [],
           multi: false,
-          free: { multiline: true, allowEmpty: false, initial: '초안', placeholder: '예' },
+          free: { multiline: true, allowEmpty: false, initial: 'Draft', placeholder: 'Example' },
           skippable: false,
         },
       ],
     })
   })
 
-  test('단일 질문의 id는 freeTextQuestionId이고, 없으면 q1이다. 직접 쓰기는 그때만 받는다', () => {
-    expect(question({}).ask!.questions[0]).toMatchObject({ id: 'q1', text: '무엇?' })
+  test('the id of a single question is freeTextQuestionId, or q1 without it. Free text is accepted only with it', () => {
+    expect(question({}).ask!.questions[0]).toMatchObject({ id: 'q1', text: 'What?' })
     expect(question({}).ask!.questions[0]!.free).toBeUndefined()
     expect(question({ freeTextQuestionId: 'f' }).ask!.questions[0]).toMatchObject({ id: 'f', free: {} })
-    expect(question({}).text).toBe('무엇?')
+    expect(question({}).text).toBe('What?')
   })
 
-  test('답한 질문은 답을, 옛 기록은 고른 선택지를 답으로 준다', () => {
-    const answers = [{ questionId: 'q1', optionIds: ['x'], other: '글' }]
+  test('an answered question gives its answer, and an old record gives the chosen option as the answer', () => {
+    const answers = [{ questionId: 'q1', optionIds: ['x'], other: 'text' }]
     expect(question({ resolution: { state: 'resolved', selectedOptionId: 'x', answers } }).ask).toMatchObject({
       state: 'resolved',
       answers,
@@ -273,14 +273,14 @@ describe('질문', () => {
     })
   })
 
-  test('모르는 상태와 모르는 모양은 메서드 이름을 담은 오류다', () => {
+  test('an unknown state or shape is an error that carries the method name', () => {
     expect(() => question({ resolution: { state: 'later' } })).toThrow(/agentSession\.subscribe/)
     expect(() => question({ questions: 'x' })).toThrow(/agentSession\.subscribe/)
-    expect(() => question({ questions: [{ question: 'id 없음' }] })).toThrow(/agentSession\.subscribe/)
+    expect(() => question({ questions: [{ question: 'no id' }] })).toThrow(/agentSession\.subscribe/)
   })
 })
 
-test('Orca가 보낸 패치 객체를 읽고 턴과 줄 수를 보존한다', () => {
+test('reads the patch object sent by Orca and preserves the turn and line counts', () => {
   const body = {
     kind: 'diff',
     path: 'a.ts',
@@ -292,7 +292,7 @@ test('Orca가 보낸 패치 객체를 읽고 턴과 줄 수를 보존한다', ()
     activity: { edits: [{ path: 'a.ts', added: 2, removed: 1, partial: true }] },
   })
 })
-test('도구가 만든 PR과 MR만 판별하고 명령을 인용한 출력은 무시한다', () => {
+test('detects only PRs and MRs created by a tool and ignores output that quotes a command', () => {
   const call = (command: string, url: string) =>
     mapAgentItem(
       item({
@@ -311,7 +311,7 @@ test('도구가 만든 PR과 MR만 판별하고 명령을 인용한 출력은 �
   ])
 })
 
-test('중단된 호출은 실패와 구별하고 잘린 출력의 원래 길이를 표시한다', () => {
+test('distinguishes an interrupted call from a failure and shows the original length of truncated output', () => {
   expect(
     mapAgentItem(
       item({
@@ -326,26 +326,26 @@ test('중단된 호출은 실패와 구별하고 잘린 출력의 원래 길이�
   ).toMatchObject({ tool: { input: 'a.txt', state: 'interrupted', output: 'part…', outputBytes: 8000 } })
 })
 
-test('보낸 그림의 번호만 숨기고 코드와 범위 밖의 번호는 원문대로 둔다', () => {
-  const text = '[Image #1] 설명 `[Image #1]` [Image #2]\n\n~~~\n[Image #1]\n~~~'
+test('hides only the numbers of sent images and keeps numbers in code and out of range as written', () => {
+  const text = '[Image #1] description `[Image #1]` [Image #2]\n\n~~~\n[Image #1]\n~~~'
   const blocks = [
     { type: 'text', text },
     { type: 'image-ref', path: '/a.png' },
   ]
   const user = mapAgentItem(item({ kind: 'message', role: 'user', blocks }))
-  expect(user).toMatchObject({ images: 1, text: '설명 `[Image #1]` [Image #2]\n\n~~~\n[Image #1]\n~~~' })
+  expect(user).toMatchObject({ images: 1, text: 'description `[Image #1]` [Image #2]\n\n~~~\n[Image #1]\n~~~' })
   expect(mapAgentItem(item({ kind: 'message', role: 'assistant', blocks })).text).toBe(text)
   expect(mapAgentItem(item({ kind: 'message', role: 'user', blocks: blocks.slice(0, 1) })).text).toBe(text)
 })
 
-test('다른 발신자가 보낸 글과 잘린 글은 작성창에서 제외한다', () => {
-  const message = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: '질문' }] }
+test('excludes text from other senders and truncated text from the composer', () => {
+  const message = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'question' }] }
   for (const raw of [
     item(message, { agentId: 'bot' }),
     item(message, { shortened: true }),
     ...['from', 'asker', 'automationRun'].map((k) => item({ ...message, [k]: { id: 'foreign' } })),
   ]) {
-    expect(mapAgentItem(raw)).toMatchObject({ kind: 'user', text: '질문', excludeFromRecall: true })
+    expect(mapAgentItem(raw)).toMatchObject({ kind: 'user', text: 'question', excludeFromRecall: true })
     expect(JSON.stringify(mapAgentItem(raw))).not.toContain('foreign')
   }
 })

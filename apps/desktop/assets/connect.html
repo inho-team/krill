@@ -21,7 +21,7 @@
           'Segoe UI',
           sans-serif;
       }
-      /* 제목 줄이 없어 맨 위를 끌어 창을 옮긴다. */
+      /* There is no title bar, so the window is moved by dragging the top. */
       body::before {
         content: '';
         position: fixed;
@@ -100,7 +100,7 @@
       <div id="err" role="alert"></div>
     </main>
     <script>
-      // 원격 데스크톱 연결 화면. 맥북 Pitter의 외부 주소(Settings → Daemons · remote)를 받는다.
+      // Remote desktop connection screen. Takes the external address of Pitter on the local Mac (Settings → Daemons · remote).
       const ko = navigator.language.startsWith('ko')
       const T = ko
         ? {

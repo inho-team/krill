@@ -1,4 +1,4 @@
-// @ts-ignore 고정된 Orca 소스를 묶은 산출물에는 타입 선언이 없다.
+// @ts-ignore The bundle built from the pinned Orca source has no type declarations.
 import * as bundle from '../out/mcp-catalog.mjs'
 
 export type McpCategory = 'coding' | 'chat' | 'monitoring' | 'docs' | 'more'
@@ -28,7 +28,7 @@ export function mcpCatalogUrl(entry: CatalogEntry, value = ''): string | null {
   }
   return bundle.botMcpAppUrl(entry, value)
 }
-// 목록에는 서버의 실제 주소, 실행 명령, 인증 정보 대신 일치한 항목의 ID만 보낸다.
+// The list carries only the ID of the matching entry, not the server's real address, command or credentials.
 export function mcpCatalogId(server: { name: string; transport: string; detail?: string }) {
   const url = server.transport === 'http' ? server.detail : undefined
   return mcpCatalog.find(

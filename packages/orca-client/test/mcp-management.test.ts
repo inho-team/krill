@@ -39,7 +39,7 @@ beforeEach(() => {
   responses.length = 0
   rpc.mockReset().mockImplementation(async (_c, _m, _p, schema) => schema.parse(responses.shift()))
 })
-test('붙여넣기 결과가 바뀌거나 작업 공간이 숨겨졌으면 등록하지 않는다', async () => {
+test('does not register if the pasted result changed or the workspace was hidden', async () => {
   const servers = [{ name: 'demo', transport: 'http' as const, detail: 'secret' }]
   const e = { op: 'add' as const, source: 'https://example.org', preview: servers, workspace: 'repo' }
   responses.push({ servers: [{ ...servers[0], name: 'demo-2' }] })
@@ -53,7 +53,7 @@ test('붙여넣기 결과가 바뀌거나 작업 공간이 숨겨졌으면 등�
     { source: e.source, workspaces: { later: false, on: ['repo'], off: [] } },
   ])
 })
-test('저장된 명령과 주소, 키 값을 노출하지 않고 변경된 대상에는 키를 전달하지 않는다', async () => {
+test('does not expose saved commands, addresses and key values, and does not pass keys to a changed target', async () => {
   responses.push(list, detail, list)
   const view = await invoke({ ...target, op: 'details' })
   expect(JSON.stringify(view)).not.toContain('secret')
@@ -77,7 +77,7 @@ test('저장된 명령과 주소, 키 값을 노출하지 않고 변경된 대�
     },
   ])
 })
-test('로그인은 반환 주소와 상태를 확인하고 요청한 기기에서 한 번만 완료한다', async () => {
+test('login checks the return address and state, and completes only once on the requesting device', async () => {
   responses.push(list, list, attempt, { ...attempt, state: 'done' }, list)
   const result = await invoke({ ...target, op: 'login' })
   expect(JSON.stringify(result)).not.toContain('private-flow')
@@ -98,14 +98,14 @@ test('로그인은 반환 주소와 상태를 확인하고 요청한 기기에�
   await expect(invoke(finish)).rejects.toThrow()
   expect(rpc.mock.calls[3]?.slice(1, 3)).toEqual(['mcpServers.signIn.finish', { flowId: attempt.flowId, query }])
 })
-test('취소된 로그인과 안전하지 않은 로그인 주소를 거부한다', async () => {
+test('rejects a cancelled login and an unsafe login address', async () => {
   responses.push(list, list, attempt, {}, list, list, list, { ...attempt, authorizationUrl: 'javascript:void(0)' })
   const login = (await invoke({ ...target, op: 'login' })).login!
   await invoke({ op: 'cancel', token: login.token })
   await expect(invoke({ op: 'finish', token: login.token, query: 'state=demo' })).rejects.toThrow()
   await expect(invoke({ ...target, op: 'login' })).rejects.toThrow()
 })
-test('이동 직전 원본의 삭제 범위를 확인하고 설정 파일 경로를 노출하지 않는다', async () => {
+test('checks the scope of deleting the source right before moving, and does not expose the config file path', async () => {
   const entry = {
     name: 'demo',
     transport: 'command' as const,
@@ -125,7 +125,7 @@ test('이동 직전 원본의 삭제 범위를 확인하고 설정 파일 경로
     { key: 'opaque', agents: ['claude'] },
   ])
 })
-test('플러그인 서버는 변경하지 않고 검사할 서버와 에이전트를 한정한다', async () => {
+test('does not change plugin servers, and limits the servers and agents to check', async () => {
   responses.push({ ...list, servers: [{ ...item, plugin: { key: 'test' } }] }, list, {
     problems: { server01: { kind: 'failed', detail: 'secret' } },
   })
@@ -141,14 +141,14 @@ test('플러그인 서버는 변경하지 않고 검사할 서버와 에이전�
   expect(JSON.stringify(result)).not.toContain('secret')
   expect(rpc.mock.calls[2]?.[2]).toMatchObject({ scope: 'remote', ids: [target.id], agent: 'claude' })
 })
-test('다시 시작할 세션 수가 바뀌면 변경을 중지한다', async () => {
+test('aborts the change if the number of sessions to restart changed', async () => {
   const previous = { count: 4, restartable: 2, busy: 1 }
   responses.push({ ...previous, restartable: 1 }, previous, { restarted: 2, skipped: 2 }, list)
   await expect(invoke({ op: 'restart', previous })).rejects.toThrow()
   expect((await invoke({ op: 'restart', previous })).restarted).toEqual({ restarted: 2, skipped: 2 })
   expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.sessions.restart')).toHaveLength(1)
 })
-test('연결 검사는 요청한 기기의 검사만 취소하고 늦은 응답을 버린다', async () => {
+test("cancels only the requesting device's connection check and drops late responses", async () => {
   const token = crypto.randomUUID()
   const deferred = Promise.withResolvers<unknown>()
   rpc.mockResolvedValueOnce(list).mockReturnValueOnce(deferred.promise)
@@ -164,7 +164,7 @@ test('연결 검사는 요청한 기기의 검사만 취소하고 늦은 응답�
   ])
 })
 
-test('추천 서버의 기본 주소와 지역별 주소를 모두 식별한다', () => {
+test('recognizes both the default and regional addresses of recommended servers', () => {
   expect(mcpCatalog).toHaveLength(21)
   const seen = new Set<string>()
   for (const entry of mcpCatalog) {
@@ -181,7 +181,7 @@ test('추천 서버의 기본 주소와 지역별 주소를 모두 식별한다'
   }
   expect(seen.size).toBe(28)
 })
-test('지역 선택을 제한하고 GitLab 자체 주소에서 사용자 정보와 잘못된 포트를 거부한다', () => {
+test('limits the region choice, and rejects user info and invalid ports in self-hosted GitLab addresses', () => {
   const git = mcpCatalog.find((i) => i.id === 'gitlab')!
   expect(mcpCatalogUrl(git, 'https://lab.example.org:9443/team')).toBe('https://lab.example.org:9443/api/v4/mcp')
   for (const v of ['ftp://example.org', 'git.example.org:0', 'https://user:pass@example.org'])
@@ -189,7 +189,7 @@ test('지역 선택을 제한하고 GitLab 자체 주소에서 사용자 정보�
   for (const entry of mcpCatalog.filter((i) => i.id !== 'gitlab'))
     expect(mcpCatalogUrl(entry, 'example.org')).toBeNull()
 })
-test('GitHub의 고정 주소에서만 토큰을 사용하고 응답에는 인증 정보를 남기지 않는다', async () => {
+test("uses the token only at GitHub's fixed address and leaves no credentials in the response", async () => {
   const add = { op: 'catalogAdd' as const, entry: 'github', name: 'git', credential: 'Bearer fake-test-value' }
   await expect(invoke({ ...add, entry: 'gitlab' })).rejects.toThrow()
   await expect(invoke({ ...add, site: 'example.org' })).rejects.toThrow()
@@ -215,7 +215,7 @@ test('GitHub의 고정 주소에서만 토큰을 사용하고 응답에는 인�
     },
   ])
 })
-test('추천 서버는 기존 등록을 재확인하고 선택한 폴더에만 등록한다', async () => {
+test('for a recommended server, rechecks existing registrations and registers only in the chosen folders', async () => {
   const add = {
     op: 'catalogAdd' as const,
     entry: 'datadog',
@@ -237,7 +237,7 @@ test('추천 서버는 기존 등록을 재확인하고 선택한 폴더에만 �
     },
   ])
 })
-test('자동 로그인은 같은 기기의 최신 변경 번호로 기다리고 완료하면 요청을 폐기한다', async () => {
+test('automatic login waits with the latest change number of the same device and discards the request when done', async () => {
   const waiting = { ...attempt, revision: 1 }
   responses.push(
     list,
@@ -263,7 +263,7 @@ test('자동 로그인은 같은 기기의 최신 변경 번호로 기다리고 
   )
   expect(rpc.mock.calls[2]?.slice(1, 3)).toEqual(['mcpServers.signIn.start', { id: target.id, mode: 'routed' }])
 })
-test('자동 로그인 취소 후 늦게 도착한 완료 응답을 무시한다', async () => {
+test('ignores a completion response that arrives after automatic login was cancelled', async () => {
   responses.push(list, list, { ...attempt, revision: 1 }, {}, list)
   const login = (await invoke({ ...target, op: 'login', routed: true })).login!
   const result = Promise.withResolvers<unknown>()

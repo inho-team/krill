@@ -5,25 +5,25 @@ import { expectShape } from './expect-shape.js'
 import type { RuntimeRpcError } from './orca-runtime.js'
 import { callOrcaRaw, resultOf, type OrcaConnection } from './rpc.js'
 
-// 다른 에이전트와 주고받기(orca agent.send·wait·read). 채팅형에만 보낼 수 있고 읽기는 둘 다 된다.
+// Exchanging messages with other agents (orca agent.send, wait, read). Sending works only for chat agents; reading works for both kinds.
 
-/** orca가 접수했다는 뜻이다. 상대가 읽거나 답했다는 뜻은 아니다. */
+/** Means that orca accepted it, not that the other side read or answered it. */
 export type SendReceipt = { sessionId: string; delivery: 'queued' | 'submitted' }
 
 export type WaitResult =
-  /** shared: 다른 메시지와 같은 차례에 처리됐다. */
+  /** shared: handled in the same turn as another message. */
   | { status: 'done'; outcome: 'success' | 'failure' | 'cancellation'; shared: boolean }
   | {
       status: 'timed_out'
       stage: 'queued' | 'submitted' | 'turn_running'
-      /** 이 글을 받은 차례가 멈춘 이유. queued에는 없다(앞 차례가 멈춰도 orca가 알리지 않는다). */
+      /** Why the turn that received this text stopped. Absent for queued (orca does not tell when the earlier turn stops). */
       blockedOn?: 'question' | 'permission'
-      /** 글을 받은 세션. agent.list의 ID와 같다. */
+      /** The session that received the text. Same as the ID in agent.list. */
       sessionId?: string
     }
   | { status: 'unproven' | 'fenced' | 'refused'; reason: string }
 
-/** shortened: orca가 글을 줄였다. */
+/** shortened: orca shortened the text. */
 export type ReadEntry =
   | { kind: 'message'; role: string; text: string; shortened: boolean }
   | { kind: 'tool'; name: string; state: string | null; shortened: boolean }
@@ -81,7 +81,7 @@ const ReadShape = z.object({
 
 const capabilities = AGENT_CLIENT_CAPABILITIES
 
-/** 보내기 전에 거부했다는 것이 확실한가. 나머지는 닿았을 수 있다고 본다. */
+/** Whether it was certainly refused before sending. Everything else is treated as possibly delivered. */
 function notSent({ code, data }: RuntimeRpcError): boolean {
   const refusal = (data as { refusal?: { code?: unknown } } | undefined)?.refusal?.code
   return (
@@ -91,7 +91,7 @@ function notSent({ code, data }: RuntimeRpcError): boolean {
   )
 }
 
-/** 메시지 하나를 보낸다. 같은 requestId와 같은 글로 다시 부르면 두 번 보내지 않는다. */
+/** Sends one message. Calling again with the same requestId and text does not send it twice. */
 export async function sendToAgent(
   conn: OrcaConnection,
   a: { id: string; text: string; requestId: string },
@@ -108,7 +108,7 @@ export async function sendToAgent(
   return { sessionId: r.receipt.orcaSessionId, delivery: DELIVERY[r.receipt.delivery] }
 }
 
-/** 그 요청을 받은 차례가 끝나기를 기다린다. 보낼 때와 같은 페어링으로 불러야 한다. */
+/** Waits for the turn that received the request to end. Must be called with the same pairing used for sending. */
 export async function waitForAgent(
   conn: OrcaConnection,
   a: { requestId: string; timeoutMs: number },
@@ -134,7 +134,7 @@ export async function waitForAgent(
   }
 }
 
-/** 최근 대화를 오래된 것부터 읽는다. */
+/** Reads the recent conversation, oldest first. */
 export async function readAgent(
   conn: OrcaConnection,
   a: { id: string; limit: number; terminalOnly?: boolean },
@@ -162,7 +162,7 @@ export async function readAgent(
             state: t.state ?? null,
             shortened: false,
           }))
-          // 도구만 부른 글은 빈 글 대신 도구만 낸다.
+          // A message that only called tools yields just the tools instead of an empty text.
           if (!e.text && tools.length) return tools
           return [{ kind: e.kind, role: e.role, text: e.text, shortened: cut }, ...tools]
         }

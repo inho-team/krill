@@ -1,11 +1,11 @@
-// 입력 칸들의 모양만 보고 로그인 양식을 가려낸다. orca의 browser-password-{field-rules,form-parser}.ts에서 옮겼다
-// (Chromium form_data_parser.cc의 동작을 따른다).
+// Identifies login forms from the shape of the input fields alone. Ported from orca's browser-password-{field-rules,form-parser}.ts
+// (follows the behavior of Chromium's form_data_parser.cc).
 import type { FormKind } from './messages.js'
 
 export type Field = {
-  /** 소문자. 모르는 종류는 'text'다. */
+  /** Lowercase. Unknown types are 'text'. */
   type: string
-  /** 한 번이라도 비밀번호 칸이었다. 비밀번호 보기를 눌러도 비밀번호로 본다. */
+  /** Was a password field at least once. Still counts as a password after pressing show password. */
   secret: boolean
   name: string
   id: string
@@ -13,7 +13,7 @@ export type Field = {
   placeholder: string
   aria: string
   label: string
-  /** 사용자가 적었거나 우리가 채운 값. */
+  /** A value the user typed or we filled. */
   value: string
   visible: boolean
 }
@@ -26,7 +26,7 @@ export type Parsed<F extends Field> = {
 }
 
 const TEXTUAL = new Set(['text', 'email', 'number', 'search', 'tel', 'url'])
-/** 인증 번호, 주민번호류, 카드 번호 칸. */
+/** Fields for verification codes, national id numbers, and card numbers. */
 const NOT_LOGIN = [
   /one.?time|\b(otp|otc|totp|sms|2fa|mfa)\b|verif(y|ication)?.?code|two.?factor|2.?factor|security.?code/i,
   /ssn|social.?security/i,
@@ -37,7 +37,7 @@ const SEARCH_WORDS = new Set(['search', 'query', 'find'])
 const NEWSLETTER = /newsletter|subscri(be|ption)|mailing.?list|뉴스레터|구독/i
 const NEXT_STEP = /sign.?in|log.?in|continue|next|로그인|계속|다음/i
 
-/** autocomplete의 마지막 낱말. webauthn은 뺀다. */
+/** The last word of autocomplete. webauthn is skipped. */
 export function roleOf(autocomplete: string): string {
   const all = autocomplete.trim().toLowerCase().split(/\s+/)
   if (all.at(-1) === 'webauthn') all.pop()
@@ -45,7 +45,7 @@ export function roleOf(autocomplete: string): string {
 }
 export const isCredentialType = (type: string, secret: boolean) => type === 'password' || secret || TEXTUAL.has(type)
 const isSecret = (f: Field) => f.type === 'password' || f.secret
-/** `searchInput`, `site-search`, `q_find`를 모두 낱말로 나눈다. */
+/** Splits `searchInput`, `site-search`, and `q_find` all into words. */
 const words = (text: string) =>
   text
     .split(/[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])/)
@@ -59,7 +59,7 @@ const isCandidate = (f: Field) => {
   return role !== 'one-time-code' && !role.startsWith('cc-') && !NOT_LOGIN.some((r) => r.test(name))
 }
 const saysUser = (f: Field) => [f.name, f.id, f.label, f.placeholder, f.aria].some((t) => USER_WORDS.test(t))
-/** 채우기가 덮어도 되는 아이디 칸의 값. */
+/** Username field values that filling may overwrite. */
 export const isFiller = (value: string) => {
   const v = value.trim().toLowerCase()
   return ['', 'email', 'username', 'username or email'].includes(v) || v.startsWith('@')
@@ -67,7 +67,7 @@ export const isFiller = (value: string) => {
 
 type Roles<F> = { password: F | null; newPassword: F | null; confirm: F | null }
 function rolesOf<F extends Field>(secrets: readonly F[]): Roles<F> {
-  // 페이지가 스스로 밝힌 것이 있으면 그것만 믿는다.
+  // If the page states something itself, trust only that.
   const now = secrets.find((f) => roleOf(f.autocomplete) === 'current-password') ?? null
   const fresh = secrets.filter((f) => roleOf(f.autocomplete) === 'new-password')
   if (now || fresh.length) return { password: now, newPassword: fresh[0] ?? null, confirm: fresh[1] ?? null }
@@ -78,7 +78,7 @@ function rolesOf<F extends Field>(secrets: readonly F[]): Roles<F> {
   const makes = { password: null, newPassword: a, confirm: b }
   if (!c) return a.value && a.value === b.value ? makes : { password: a, newPassword: b, confirm: null }
   if (a.value && a.value === b.value && a.value === c.value) return only
-  // 셋 다 비어 있으면 '지금·새것·확인'이다.
+  // If all three are empty, they are current, new, and confirm.
   if (b.value === c.value) return { password: a, newPassword: b, confirm: c }
   return a.value === b.value ? makes : only
 }
@@ -90,7 +90,7 @@ function userBefore<F extends Field>(all: readonly F[], first: F): F | null {
   return pool.filter(saysUser).at(-1) ?? pool.at(-1) ?? null
 }
 
-/** 아이디만 먼저 묻는 단계. 문의나 구독 양식의 이메일 칸과 가려야 한다. */
+/** A step that asks only for the username first. Must be told apart from the email field of a contact or subscription form. */
 function userAlone<F extends Field>(texts: readonly F[], text: string): F | null {
   if (NEWSLETTER.test(text) || texts.some((f) => NEWSLETTER.test(`${f.name} ${f.id}`))) return null
   const visible = texts.filter((f) => f.visible)
@@ -102,7 +102,7 @@ function userAlone<F extends Field>(texts: readonly F[], text: string): F | null
   return marked ?? (only && NEXT_STEP.test(text) ? only : null)
 }
 
-/** fields는 문서 순서. text는 양식의 글이고, 양식이 없으면 단추의 글이다. */
+/** fields are in document order. text is the form's text, or the button's text when there is no form. */
 export function parseForm<F extends Field>(fields: readonly F[], text: string): Parsed<F> | undefined {
   const all = fields.filter(isCandidate)
   const secrets = all.filter(isSecret)

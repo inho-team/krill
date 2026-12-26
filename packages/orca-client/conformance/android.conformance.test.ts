@@ -9,15 +9,15 @@ import { AdbClient, openTunnel, startScrcpy, type OrcaConnection, type OrcaTunne
 import type { ScrcpyPacket } from '../src/scrcpy.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 
-// 이 프로세스가 에뮬레이터를 직접 띄울 수 있는 기기(macbook)에서만 시험한다. 터널은 그 기기의 adb(5037)로 낸다.
+// Tested only on the device where this process can start an emulator itself (macbook). The tunnel goes to that device's adb (5037).
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 const local = hostName === 'macbook'
 const PREFIX = 'krill-conf-avd-'
 
 type Sdk = { root: string; adb: string; emulator: string; avdmanager: string; image: string }
 
-/** ANDROID_HOME, /opt/homebrew/share/android-commandlinetools, ~/Library/Android/sdk 순서로 쓸 수 있는 SDK를 찾는다. */
+/** Looks for a usable SDK in ANDROID_HOME, /opt/homebrew/share/android-commandlinetools and ~/Library/Android/sdk, in that order. */
 function findSdk(): Sdk | string {
   const roots = [
     process.env.ANDROID_HOME,
@@ -37,7 +37,7 @@ function findSdk(): Sdk | string {
       return { root, adb, emulator, avdmanager, image }
     missing.push(root)
   }
-  return `쓸 수 있는 Android SDK(adb·emulator·avdmanager·arm64 시스템 이미지)가 없다: ${missing.join(', ')}`
+  return `No usable Android SDK (adb, emulator, avdmanager, arm64 system image): ${missing.join(', ')}`
 }
 
 function findImage(root: string): string | undefined {
@@ -75,7 +75,7 @@ const run = (bin: string, args: string[], input?: string) =>
 
 beforeAll(async () => {
   if (!local) {
-    skipReason = `${hostName}: 이 기기가 아니라 에뮬레이터를 만들 수 없다(macbook에서만 실행)`
+    skipReason = `${hostName}: not this device, so an emulator cannot be created (runs only on macbook)`
     return
   }
   const found = findSdk()
@@ -87,7 +87,7 @@ beforeAll(async () => {
   adbEnv = { ...process.env, ANDROID_HOME: sdk.root, ANDROID_SDK_ROOT: sdk.root }
   prepareDevHome()
   conn = loadDevHost(hostName)
-  // 이미 떠 있는 adb 서버는 그대로 둔다. 없을 때만 우리가 띄우고, 끝에 그때만 끈다.
+  // An adb server that is already running is left alone. Only if there is none do we start one, and only then stop it at the end.
   if (!(await portOpen(5037))) {
     run(sdk.adb, ['start-server'])
     startedAdbServer = true
@@ -96,32 +96,32 @@ beforeAll(async () => {
 }, 120_000)
 
 afterAll(async () => {
-  // 1) 에뮬레이터: emu kill 우선, 남았으면 기록한 PID에만 SIGTERM.
+  // 1) Emulator: emu kill first; if it is still there, SIGTERM only to the recorded PID.
   if (serial && sdk) {
     try {
       run(sdk.adb, ['-s', serial, 'emu', 'kill'])
     } catch {
-      // 이미 꺼졌다.
+      // Already off.
     }
   }
   if (emu && emu.exitCode === null && emu.signalCode === null) {
     const exited = new Promise<void>((r) => emu!.once('exit', () => r()))
     await Promise.race([exited, sleep(30_000)])
     if (emu.exitCode === null && emu.signalCode === null) {
-      console.log(`에뮬레이터 PID ${emu.pid}에 SIGTERM`)
+      console.log(`SIGTERM to emulator PID ${emu.pid}`)
       emu.kill('SIGTERM')
       await Promise.race([exited, sleep(15_000)])
     }
   }
-  // 2) AVD 삭제: 대상을 먼저 출력하고 접두어가 맞을 때만.
+  // 2) Delete the AVD: print the target first, and only if the prefix matches.
   if (avdCreated && avdName && sdk) {
-    console.log(`정리 대상: ${PREFIX}* 시험 AVD`)
+    console.log(`To clean up: ${PREFIX}* test AVDs`)
     if (avdName.startsWith(PREFIX)) {
       try {
         run(sdk.avdmanager, ['delete', 'avd', '-n', avdName])
       } catch (e) {
-        // 명령 원문에는 SDK 경로(사용자 폴더)가 섞일 수 있어 종료 코드만 남긴다.
-        console.log(`AVD 삭제 실패: exit ${(e as { status?: unknown }).status ?? '?'}`)
+        // The original command may contain the SDK path (user folder), so only the exit code is logged.
+        console.log(`Failed to delete the AVD: exit ${(e as { status?: unknown }).status ?? '?'}`)
       }
     }
   }
@@ -129,13 +129,13 @@ afterAll(async () => {
   if (startedAdbServer && sdk) run(sdk.adb, ['kill-server'])
 }, 120_000)
 
-/** 새로 나타난 serial 중 AVD 이름이 우리 것인 기기를 찾아 부팅을 기다린다(다른 기기는 읽기만). */
+/** Among newly appeared serials, finds the device whose AVD name is ours and waits for it to boot (other devices are only read). */
 async function booted(adb: AdbClient, before: Set<string>, name: string, child: ChildProcess): Promise<string> {
   const checked = new Set<string>()
   const deadline = Date.now() + 8 * 60_000
   while (!serial) {
-    if (Date.now() > deadline) throw new Error('에뮬레이터가 adb에 나타나지 않았다')
-    if (child.exitCode !== null) throw new Error(`에뮬레이터가 먼저 끝났다(코드 ${child.exitCode})`)
+    if (Date.now() > deadline) throw new Error('The emulator did not appear in adb')
+    if (child.exitCode !== null) throw new Error(`The emulator ended first (code ${child.exitCode})`)
     for (const d of await adb.devices()) {
       if (before.has(d.serial) || d.state !== 'device' || checked.has(d.serial)) continue
       if ((await adb.avdName(d.serial)) === name) serial = d.serial
@@ -144,13 +144,13 @@ async function booted(adb: AdbClient, before: Set<string>, name: string, child: 
     if (!serial) await sleep(3000)
   }
   while ((await adb.shell(serial, 'getprop sys.boot_completed')).trim() !== '1') {
-    if (Date.now() > deadline) throw new Error('에뮬레이터 부팅이 끝나지 않았다')
+    if (Date.now() > deadline) throw new Error('The emulator did not finish booting')
     await sleep(3000)
   }
   return serial
 }
 
-/** 설정 앱의 검색 칸에 한글을 적고, 화면에 적힌 글을 읽는다. */
+/** Types Korean into the search field of the Settings app and reads the text shown on screen. */
 async function checkTyping(adb: AdbClient, serial: string, session: Awaited<ReturnType<typeof startScrcpy>>) {
   let screen = ''
   const field = async () => {
@@ -161,7 +161,7 @@ async function checkTyping(adb: AdbClient, serial: string, session: Awaited<Retu
   }
   const opened = Date.now() + 120_000
   while (!(await field()).includes('focused="true"')) {
-    if (Date.now() > opened) throw new Error(`검색 칸이 없다: ${screen.match(/text="[^"]+"/g)?.join(' ')}`)
+    if (Date.now() > opened) throw new Error(`No search field: ${screen.match(/text="[^"]+"/g)?.join(' ')}`)
     await adb.shell(serial, 'am start -a android.settings.APP_SEARCH_SETTINGS')
     await sleep(5000)
   }
@@ -173,7 +173,7 @@ async function checkTyping(adb: AdbClient, serial: string, session: Awaited<Retu
   const typed = Date.now() + 20_000
   while (!(await field()).includes('text="안녕하세요 o"') && Date.now() < typed) await sleep(500)
   expect(await field()).toContain('text="안녕하세요 o"')
-  // 처음부터 고르고 잘라 낸다. 기기에서 복사한 글만 알려 온다.
+  // Selects from the start and cuts. Only text copied on the device is reported.
   session.key(122, true)
   await sleep(500)
   await adb.shell(serial, 'input keyevent 277')
@@ -183,10 +183,10 @@ async function checkTyping(adb: AdbClient, serial: string, session: Awaited<Retu
 }
 
 test(
-  '에뮬레이터를 띄워 scrcpy 영상 key 패킷을 받고 터치를 보낸다',
+  'starts an emulator, receives scrcpy video key packets and sends touches',
   async (ctx) => {
     if (skipReason || !sdk) {
-      console.log(`건너뜀: ${skipReason}`)
+      console.log(`Skipped: ${skipReason}`)
       return ctx.skip()
     }
     const adb = new AdbClient(() => tunnel!.open(5037))
@@ -199,10 +199,10 @@ test(
       stdio: 'ignore',
       env: adbEnv,
     })
-    console.log(`에뮬레이터 시작(${PREFIX}*), PID ${emu.pid}`)
+    console.log(`Emulator started (${PREFIX}*), PID ${emu.pid}`)
 
     serial = await booted(adb, before, avdName, emu)
-    console.log('부팅 완료')
+    console.log('Boot finished')
 
     const session = await startScrcpy(adb, serial, { maxSize: 1024, bitRate: 4_000_000 })
     const packets: (ScrcpyPacket & { at: number })[] = []
@@ -221,10 +221,12 @@ test(
       session.touch('down', 0.5, 0.5)
       session.touch('up', 0.5, 0.5)
       session.key(3)
-      // 키프레임 간격 관찰(2초 설정이 먹었는지): 7초 더 받아 key 패킷 시각을 출력한다.
+      // Observes the keyframe interval (whether the 2-second setting took effect): receives for 7 more seconds and prints the key packet times.
       await sleep(7000)
       const keys = packets.filter((p) => p.kind === 'key').map((p) => p.at)
-      console.log(`영상 ${session.width}x${session.height}, 패킷 ${packets.length}개, key 시각(ms): ${keys.join(', ')}`)
+      console.log(
+        `Video ${session.width}x${session.height}, ${packets.length} packets, key times (ms): ${keys.join(', ')}`,
+      )
       expect(ended).toBe(false)
 
       await checkTyping(adb, serial, session)

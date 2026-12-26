@@ -2,13 +2,13 @@ import { Menu, nativeImage, Tray } from 'electron'
 
 export type TrayHost = { name: string; state: string }
 
-/** 메뉴 막대 아이콘. 창을 닫아도 앱은 여기 남는다(설계 5.2). 기기 상태는 5초마다 새로 읽는다. */
+/** Menu bar icon. The app stays here after the window closes (design 5.2). Device status is read again every 5 seconds. */
 export function createTray(opts: {
   iconPath: string
   ko: boolean
   open(): void
   quit(): void
-  /** 없으면 기기 목록을 보이지 않는다(원격 데스크톱). */
+  /** If absent, the device list is not shown (remote desktop). */
   hosts?: () => Promise<TrayHost[]>
   update?: (() => void) | undefined
   changeServer?: () => void

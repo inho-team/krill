@@ -36,7 +36,7 @@ beforeEach(() => {
   }
   rpc.mockReset().mockImplementation((_c, m) => replies[m])
 })
-test('프로젝트에 맞는 계정과 사이트를 읽고 계정 진단과 개인 정보는 제외한다', async () => {
+test('reads the accounts and sites that fit the project, without account diagnostics and personal info', async () => {
   const data = await api.integrations(conn, { id, refresh: true })
   expect(JSON.stringify(data)).not.toContain('private')
   expect(data.accounts?.items[0]).toMatchObject(gh)
@@ -48,7 +48,7 @@ test('프로젝트에 맞는 계정과 사이트를 읽고 계정 진단과 개�
   expect(partial.jira).toBeUndefined()
   expect(partial.accounts?.items).toHaveLength(1)
 })
-test('저장 전 GitHub CLI 계정을 다시 검증하고 단일 필드만 변경한다', async () => {
+test('revalidates the GitHub CLI account before saving and changes only a single field', async () => {
   expect((await api.changeBinding(conn, binding)).ghAccount).toEqual(gh)
   expect(rpc).toHaveBeenCalledWith(conn, 'github.validateAccountBinding', { repo: 'id:one', ...gh })
   expect(rpc).toHaveBeenLastCalledWith(conn, 'repo.update', { repo: 'id:one', updates: { ghAccount: gh } })
@@ -57,7 +57,7 @@ test('저장 전 GitHub CLI 계정을 다시 검증하고 단일 필드만 변�
   await api.changeBinding(conn, { ...binding, previous: gh, value: null })
   expect(rpc).toHaveBeenLastCalledWith(conn, 'repo.update', { repo: 'id:one', updates: { ghAccount: null } })
 })
-test('환경 변수 로그인, 모호한 계정, 미지원 CLI, 검증 실패, 기존 연결 변경을 거절한다', async () => {
+test('refuses environment variable logins, ambiguous accounts, unsupported CLIs, failed validation and changed connections', async () => {
   const a = { ...gh, active: true, source: 'keyring' }
   for (const bad of [
     { capability: 'unknown', accounts: [a] },
@@ -74,7 +74,7 @@ test('환경 변수 로그인, 모호한 계정, 미지원 CLI, 검증 실패, �
   await expect(api.changeBinding(conn, binding)).rejects.toThrow()
   expect(rpc.mock.calls.some((c) => c[1] === 'repo.update')).toBe(false)
 })
-test('Jira는 사이트와 프로젝트 ID를 함께 확인하며 다른 사이트와 오래된 응답을 거절한다', async () => {
+test('for Jira, checks the site and project ID together, and refuses other sites and stale responses', async () => {
   expect((await api.changeBinding(conn, jira)).defaultJiraProject).toEqual(project)
   expect(rpc).toHaveBeenCalledWith(conn, 'jira.listProjects', { siteId: 'a', strict: true })
   expect(rpc).toHaveBeenLastCalledWith(conn, 'repo.update', {
@@ -87,7 +87,7 @@ test('Jira는 사이트와 프로젝트 ID를 함께 확인하며 다른 사이�
   await expect(api.changeBinding(conn, jira)).rejects.toThrow()
   expect(rpc.mock.calls.at(-1)?.[1]).toBe('jira.listProjects')
 })
-test('기본 워크트리와 업스트림 호스트까지 일치할 때만 포크 동기화를 요청한다', async () => {
+test('requests a fork sync only when both the main worktree and the upstream host match', async () => {
   const sync = { id, upstream, confirmed: true } as const
   await expect(api.syncFork(conn, { ...sync, upstream: { ...upstream, host: 'github.com' } })).rejects.toThrow()
   for (const list of [

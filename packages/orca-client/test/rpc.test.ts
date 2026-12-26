@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { orca } from '../src/orca-runtime.js'
 import { callOrcaRaw, setOrcaClientHome } from '../src/rpc.js'
 
-test('요청 ID가 있을 때만 봉투에 넣는다', async () => {
+test('puts the request ID in the envelope only when there is one', async () => {
   setOrcaClientHome('/tmp/krill-rpc-test')
   vi.spyOn(orca, 'configureRemoteRuntimeE2EEV2HostLatch').mockReturnValue(undefined)
   const send = vi.spyOn(orca, 'sendRemoteRuntimeRequestOnSocket').mockResolvedValue({ id: 'x', ok: true, result: 1 })
@@ -12,7 +12,7 @@ test('요청 ID가 있을 때만 봉투에 넣는다', async () => {
   expect(send.mock.calls.map((c) => c[4])).toEqual([{ orchestrationRequestId: 'req-1' }, undefined])
 })
 
-test('터미널 실행 요청은 기존 워크트리와 실행 위치를 지정하고 채팅 응답을 거절한다', async () => {
+test('a terminal launch request specifies an existing worktree and execution location, and refuses a chat response', async () => {
   setOrcaClientHome('/tmp/krill-rpc-test')
   vi.spyOn(orca, 'configureRemoteRuntimeE2EEV2HostLatch').mockReturnValue(undefined)
   const send = vi.spyOn(orca, 'sendRemoteRuntimeRequestOnSocket').mockClear()

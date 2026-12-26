@@ -3,9 +3,9 @@ import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-/** 기기에 열려 있는 에이전트 하나. 채팅형과 터미널형을 함께 담는다. */
+/** One agent open on the device. Covers both chat and terminal agents. */
 export type OpenAgent = {
-  /** orca가 아직 이름을 주지 않은 터미널형은 null. */
+  /** null for terminal agents that orca has not named yet. */
   sessionId: string | null
   kind: 'chat' | 'terminal'
   agent: string | null
@@ -15,7 +15,7 @@ export type OpenAgent = {
   workspace: string
   repo: string | null
   title: string | null
-  /** orca가 잘라서 준 마지막 답변. */
+  /** The last answer, as truncated by orca. */
   lastMessage: string | null
   updatedAt: number
 }
@@ -43,7 +43,7 @@ const AgentListShape = z
   })
   .passthrough()
 
-// blocked와 waiting은 둘 다 사람이 필요하다. done은 차례를 마치고 열려 있는 것이지 작업 성공이 아니다.
+// blocked and waiting both need a person. done means the turn ended and it is still open, not that the work succeeded.
 const STATUS = { working: 'working', blocked: 'attention', waiting: 'attention', done: 'idle' } as const
 
 export function parseOpenAgents(result: unknown): { agents: OpenAgent[]; truncated: boolean } {
@@ -73,11 +73,11 @@ export async function listOpenAgents(conn: OrcaConnection) {
 export const parseAgentRoot = (result: unknown): string =>
   expectShape('agent.show', result, z.object({ orcaSessionId: z.string() }).passthrough()).orcaSessionId
 
-/** 그 대화가 열려 있는 곳의 수. */
+/** Number of places where the conversation is open. */
 export const parseAgentPlaces = (result: unknown): number =>
   expectShape('agent.show', result, z.object({ places: z.array(z.unknown()) }).passthrough()).places.length
 
-/** 목록을 거치지 않고 대화 하나를 직접 물어 열려 있는 곳의 수를 센다. 모르는 대화는 0. */
+/** Asks about one conversation directly, without the list, and counts where it is open. 0 for an unknown conversation. */
 export async function agentPlaces(conn: OrcaConnection, id: string): Promise<number> {
   try {
     return parseAgentPlaces(await callOrca(conn, 'agent.show', { id }, z.unknown()))
@@ -87,7 +87,7 @@ export async function agentPlaces(conn: OrcaConnection, id: string): Promise<num
   }
 }
 
-/** agent.list에 나오는 대화 ID. /clear한 채팅은 지금 세션 ID와 달리 첫 ID로 나온다. */
+/** Conversation ID shown in agent.list. A chat that was cleared with /clear appears under its first ID, not its current session ID. */
 export async function agentRoot(conn: OrcaConnection, id: string): Promise<string> {
   return parseAgentRoot(await callOrca(conn, 'agent.show', { id }, z.unknown()))
 }
