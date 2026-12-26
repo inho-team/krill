@@ -6,24 +6,24 @@ import { refuse } from './file-errors.js'
 import { partName } from './remote-text.js'
 
 /**
- * 받는 대로 서버에 올린다(폰의 파일). 메모리에 모으지 않는다.
- * 다 받으면 제 이름으로 바꾸고, 도중에 끊기면 덜 올라간 파일을 지운다.
+ * Uploads to the server as it arrives (files from a phone). Not gathered in memory.
+ * Renames to the real name once complete; if cut off, deletes the partial file.
  */
 export async function receive(
   files: RemoteFiles,
   q: { path: string; overwrite: boolean; size: number | undefined; signal: AbortSignal },
   body: AsyncIterable<Uint8Array>,
 ): Promise<void> {
-  if (!safeName(nameOf(q.path))) throw refuse('name', '파일 이름이 맞지 않다')
+  if (!safeName(nameOf(q.path))) throw refuse('name', 'The file name is not valid')
   const there = await files.stat(q.path)
-  if (there && (!q.overwrite || there.kind !== 'file')) throw refuse('exists', '같은 이름이 이미 있다')
-  // 링크면 가리키는 파일을 바꾼다.
+  if (there && (!q.overwrite || there.kind !== 'file')) throw refuse('exists', 'The same name already exists')
+  // For a link, replace the file it points to.
   const to = there ? await files.realpath(q.path) : q.path
   const temp = joinPath(parentOf(to), partName(randomUUID()))
   let got = 0
   try {
     await files.write(temp, body, { signal: q.signal, acked: (n) => (got = n) })
-    if (q.size !== undefined && got !== q.size) throw refuse('lost', '파일을 다 받지 못했다')
+    if (q.size !== undefined && got !== q.size) throw refuse('lost', 'The file did not arrive completely')
     if (there) {
       await files.chmod(temp, there.mode).catch(() => {})
       await files.replace(temp, to)
@@ -34,11 +34,11 @@ export async function receive(
   }
 }
 
-/** 서버의 파일을 읽는 대로 흘려보낸다. 받는 쪽이 그만두면 읽기도 멈춘다. */
+/** Streams a server file as it is read. If the receiver gives up, reading stops too. */
 export async function sendFile(files: RemoteFiles, path: string): Promise<{ size: number; body: ReadableStream }> {
   const stat = await files.stat(path)
-  if (!stat) throw refuse('not_found', '서버에 그 파일이 없다')
-  if (stat.kind !== 'file') throw refuse('failed', '파일이 아니다')
+  if (!stat) throw refuse('not_found', 'That file does not exist on the server')
+  if (stat.kind !== 'file') throw refuse('failed', 'It is not a file')
   const out = new PassThrough({ highWaterMark: 256 * 1024 })
   const stop = new AbortController()
   out.on('close', () => stop.abort())

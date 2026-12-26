@@ -17,22 +17,22 @@ import { download, dropLocalPart, remotePart, upload } from './transfer-copy.js'
 import { planTransfer, type Planned, type PlannedFile } from './transfer-plan.js'
 import { localSide, remoteSide } from './transfer-sides.js'
 
-/** 연결마다 함께 도는 전송 수. */
+/** Number of transfers running together per connection. */
 const TOGETHER = 2
-/** 끝난 전송은 이만큼만 목록에 남긴다. */
+/** Only this many finished transfers are kept in the list. */
 const KEEP_DONE = 50
-/** 진행을 알리는 간격과 디스크에 적는 간격. */
+/** Intervals for announcing progress and for writing it to disk. */
 const TELL_MS = 400
 const SAVE_MS = 2000
-/** 이보다 크지 않은 파일은 여러 개를 함께 옮긴다. 파일마다 서버와 여덟 번쯤 오가므로 하나씩 하면 먼 서버에서 느리다. */
+/** Files no larger than this are moved several at a time. Each file takes about eight round trips to the server, so one at a time is slow with a distant server. */
 const SMALL = 256 * 1024
 const SMALL_TOGETHER = 8
 
 const COPY = { up: upload, down: download }
-/** 임시 파일의 표시. 전송과 순서로 정해진다. */
+/** Mark for the temporary file. Fixed by the transfer and the order. */
 const partOf = (saved: SavedTransfer, at: number) => `${saved.id}-${at}`
 
-/** at부터 이어진 작은 파일의 수. 1이면 하나만 옮긴다. */
+/** Number of consecutive small files from at. 1 means move just one. */
 function batchAt(files: PlannedFile[], at: number): number {
   const next = files.slice(at, at + SMALL_TOGETHER)
   const big = next.findIndex((f) => f.size > SMALL)
@@ -41,16 +41,16 @@ function batchAt(files: PlannedFile[], at: number): number {
 
 type Live = {
   saved: SavedTransfer
-  /** 지금 파일에서 옮긴 바이트. */
+  /** Bytes moved of the current file. */
   now: number
   savedAt: number
-  /** 멈추면 돌던 일이 끝날 때까지 기다린다. */
+  /** When pausing, waits until the running work ends. */
   run?: { stop: AbortController; over: Promise<void> }
 }
 
 /**
- * 전송 대기열. 서버가 옮기므로 화면을 닫아도 이어진다. Pitter를 끄면 멈추고, 다시 켜면 사람이 잇는다.
- * 'changed'는 목록이나 진행이 바뀔 때다.
+ * Transfer queue. The server does the moving, so it continues when the screen closes. Quitting Pitter pauses it, and a person resumes it after a restart.
+ * 'changed' is when the list or progress changes.
  */
 export class Transfers extends EventEmitter<{ changed: [] }> {
   private readonly live = new Map<string, Live>()
@@ -80,10 +80,10 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
     return (await this.plan(q)).count
   }
 
-  /** 시작한다. 고르지 않은 겹침이 있으면 exists로 거절한다. */
+  /** Starts. With undecided conflicts, refuses with exists. */
   async create(q: TransferCreate): Promise<Transfer> {
     const { plan, count, undecided } = await this.plan(q)
-    if (undecided > 0) throw refuse('exists', '같은 이름이 있다. 먼저 고른다')
+    if (undecided > 0) throw refuse('exists', 'The same name exists. Decide what to do first')
     const id = randomUUID()
     const first = q.from[0]!
     const saved: SavedTransfer = {
@@ -117,8 +117,8 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
       if (saved.state === 'waiting' || saved.state === 'running') this.set(live, 'paused')
       await this.stop(live)
     } else if (saved.state === 'paused' || saved.state === 'failed') {
-      // 열린 연결이 없으면 화면이 먼저 연다.
-      if (!this.sessions.find(saved.connectionId)) throw refuse('closed', '파일용 연결이 열려 있지 않다')
+      // If no connection is open, the screen opens one first.
+      if (!this.sessions.find(saved.connectionId)) throw refuse('closed', 'The connection for files is not open')
       await this.stop(live)
       if (action === 'restart') this.fromStart(saved)
       delete saved.failure
@@ -128,7 +128,7 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
     return this.view(live)
   }
 
-  /** 돌던 것이면 멈추고 임시 파일을 지운다. 끝난 것이면 목록에서만 뺀다. 이미 옮긴 파일은 그대로 둔다. */
+  /** If running, stops it and deletes the temporary file. If finished, only takes it off the list. Files already moved are left alone. */
   async cancel(id: string): Promise<TransferCanceled> {
     const live = this.get(id)
     if (live.saved.state !== 'done') this.set(live, 'paused')
@@ -140,12 +140,12 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
     return { ok: true, ...(leftover === undefined ? {} : { leftover }) }
   }
 
-  /** 연결을 지웠다. 그 전송도 지운다. */
+  /** The connection was deleted. Deletes its transfers too. */
   async removed(connectionId: string): Promise<void> {
     for (const x of this.live.values()) if (x.saved.connectionId === connectionId) await this.cancel(x.saved.id)
   }
 
-  /** 돌던 것을 멈추고 어디까지 했는지 적는다. */
+  /** Pauses what is running and records how far it got. */
   async close(): Promise<void> {
     this.closing = true
     clearTimeout(this.telling)
@@ -160,7 +160,7 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
 
   private async plan(q: TransferCreate): Promise<Planned> {
     const files = this.sessions.find(q.connectionId)?.files
-    if (!files) throw refuse('closed', '파일용 연결이 열려 있지 않다')
+    if (!files) throw refuse('closed', 'The connection for files is not open')
     const remote = remoteSide(files)
     const [src, dst] = q.direction === 'up' ? [localSide, remote] : [remote, localSide]
     return planTransfer({ side: src, paths: q.from }, { side: dst, dir: q.to }, q)
@@ -185,13 +185,13 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
     let lease: Lease | undefined
     try {
       lease = await this.sessions.lease(saved.connectionId)
-      if (!lease) throw refuse('closed', '파일용 연결이 열려 있지 않다')
+      if (!lease) throw refuse('closed', 'The connection for files is not open')
       await this.copyAll(live, lease.files, signal)
       this.set(live, 'done')
       this.dropPlan(saved.id)
       this.trim()
     } catch (e) {
-      // 사용자가 멈췄으면 상태는 이미 바뀌어 있다.
+      // If the user paused it, the state has already changed.
       if (!signal.aborted) {
         saved.failure = fileError(e).code
         this.set(live, 'failed')
@@ -233,7 +233,7 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
       resume: saved.part,
       signal,
       started: (source) => {
-        // 계획을 세운 뒤로 크기가 바뀌었으면 전체 크기도 맞춘다.
+        // If the size changed after planning, adjust the total size too.
         saved.bytes += source.size - (saved.part?.size ?? size)
         size = source.size
         saved.part = source
@@ -250,8 +250,8 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
   }
 
   /**
-   * 작은 파일 여러 개를 함께 옮긴다. 하나가 실패해도 나머지는 마치고, 마친 것을 적어 이을 때 건너뛴다.
-   * 작은 파일은 이어 옮기지 않고 처음부터 다시 옮긴다.
+   * Moves several small files together. If one fails, the rest are still finished, and the finished ones are recorded so they are skipped on resume.
+   * Small files are not resumed; they are moved again from the start.
    */
   private async copySmall(
     live: Live,
@@ -305,14 +305,14 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
     await run.over
   }
 
-  /** 옮기다 만 파일을 처음부터 옮긴다. 다른 파일은 그대로 둔다. */
+  /** Moves a partly moved file from the start. Other files are left alone. */
   private fromStart(saved: SavedTransfer): void {
     const file = this.plans.get(saved.id)?.files[saved.next]
     if (file && saved.part) saved.bytes += file.size - saved.part.size
     delete saved.part
   }
 
-  /** 옮기다 만 임시 파일을 지운다. 지우지 못한 서버의 파일은 그 자리를 돌려준다. */
+  /** Deletes partly moved temporary files. For a server file that could not be deleted, returns its place. */
   private async dropPart({ saved }: Live): Promise<string | undefined> {
     const count = saved.part ? 1 : (saved.batch ?? 0)
     let leftover: string | undefined
@@ -341,7 +341,7 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
 
   private get(id: string): Live {
     const live = this.live.get(id)
-    if (!live) throw refuse('not_found', '전송이 없다')
+    if (!live) throw refuse('not_found', 'The transfer does not exist')
     return live
   }
 
@@ -392,7 +392,7 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
     for (const x of done.slice(0, Math.max(0, done.length - KEEP_DONE))) this.forget(x.saved.id)
   }
 
-  /** 진행은 잦으므로 모아서 알린다. */
+  /** Progress is frequent, so gather it before announcing. */
   private tell(): void {
     if (this.telling || this.closing) return
     this.telling = setTimeout(() => {
