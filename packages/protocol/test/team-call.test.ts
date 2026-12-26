@@ -98,3 +98,13 @@ test('봇은 답변 맨 앞의 태그 묶음만 호출하며 인용, 코드와 �
   expect(mentions('예: `@all`\n> @all 예시', members)).toEqual([])
   expect(mentions('@민수, @백엔드 정리', members, true, people.teams)).toEqual(['a', 'b'])
 })
+
+test('백틱이 짝이 맞는 구간만 코드로 보고, 아주 많아도 느려지지 않는다', () => {
+  const call = (text: string) => mentions(text, members, false)
+  expect(call('``@민수 ` @민수`` @web')).toEqual(['c'])
+  expect(call('`닫지 않은 코드 @민수')).toEqual(['a'])
+  const started = performance.now()
+  expect(call('x' + '`'.repeat(200_000) + ' @민수')).toEqual(['a'])
+  expect(call('` `` '.repeat(50_000) + ' @민수')).toEqual(['a'])
+  expect(performance.now() - started).toBeLessThan(1000)
+})

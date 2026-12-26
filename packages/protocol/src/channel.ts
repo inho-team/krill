@@ -178,6 +178,28 @@ export function defaultRecipient(leadId: string, root: ChannelMessage | undefine
   return prior && ids.includes(prior) ? prior : leadId
 }
 
+/** 한 줄에서 같은 길이의 백틱으로 감싼 코드를 뺀다. 백틱이 아주 많은 글에도 느려지지 않게 한 번만 훑는다. */
+function withoutCode(line: string) {
+  const runs = [...line.matchAll(/`+/g)].map((m) => ({ start: m.index, end: m.index + m[0].length }))
+  const later = new Map<number, number>()
+  const close: (number | undefined)[] = []
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const size = runs[i]!.end - runs[i]!.start
+    close[i] = later.get(size)
+    later.set(size, i)
+  }
+  let out = ''
+  let from = 0
+  for (let i = 0; i < runs.length; i++) {
+    const end = close[i]
+    if (end === undefined) continue
+    out += line.slice(from, runs[i]!.start) + ' '
+    from = runs[end]!.end
+    i = end
+  }
+  return out + line.slice(from)
+}
+
 /** 실제로 부르는 줄만 남긴다. 인용과 코드 안의 예시는 뺀다. */
 function callLines(text: string) {
   const lines: string[] = []
@@ -186,7 +208,7 @@ function callLines(text: string) {
     const marker = raw.trimStart().match(/^`{3,}|^~{3,}/)?.[0]
     if (marker && !fence) fence = marker
     else if (marker?.startsWith(fence) && raw.trim() === marker) fence = ''
-    else if (!marker && !fence && !/^\s*>/.test(raw)) lines.push(raw.replace(/(`+).*?\1/g, ' '))
+    else if (!marker && !fence && !/^\s*>/.test(raw)) lines.push(withoutCode(raw))
   }
   return lines
 }
