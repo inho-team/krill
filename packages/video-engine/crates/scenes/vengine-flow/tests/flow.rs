@@ -349,7 +349,7 @@ fn validation_reports_bad_bodies() {
     let m = msgs(
         serde_json::json!({"nodes":[{"id":"a","label":"가","x":0.2,"y":0.3},{"id":"b","label":"나"}]}),
     );
-    assert!(m.contains("x·y"), "{m}");
+    assert!(m.contains("x and y"), "{m}");
     let m = msgs(
         serde_json::json!({"nodes":[{"id":"a","label":"가"}],"edges":[{"from":"a","to":"a","style":"wavy"}]}),
     );

@@ -2038,7 +2038,7 @@ fn annotations_validation() {
     let bad = [
         (
             r#""type":"donut","source":"s","data":[{"label":"x","value":1}],"annotations":[{"type":"badge","target":"x","text":"t","at":0}]"#,
-            "line·bar",
+            "line and bar",
         ),
         (
             r#""type":"bar","source":"s","data":[{"label":"x","value":1}],"annotations":[{"type":"arrow","target":"x","text":"t","at":0}]"#,
