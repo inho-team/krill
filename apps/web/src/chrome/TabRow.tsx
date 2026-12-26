@@ -226,14 +226,21 @@ export function TabRow(props: Props) {
     const align = () => {
       const room = row.getBoundingClientRect().right - anchor.getBoundingClientRect().left
       anchor.style.setProperty('--menu-left', Math.min(0, room - popup.offsetWidth - 6) + 'px')
+      // The bars above the tab row vary, so measure where the menu starts and end it 8px above the window bottom.
+      const height = Math.max(0, window.innerHeight - popup.getBoundingClientRect().top - 8)
+      anchor.style.setProperty('--menu-height', height + 'px')
     }
     align()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(align)
-    observer.observe(row)
-    observer.observe(popup)
-    if (strip.current) observer.observe(strip.current)
-    return () => observer.disconnect()
+    // A height-only window resize does not change the size of the row.
+    window.addEventListener('resize', align)
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(align)
+    observer?.observe(row)
+    observer?.observe(popup)
+    if (strip.current) observer?.observe(strip.current)
+    return () => {
+      window.removeEventListener('resize', align)
+      observer?.disconnect()
+    }
   }, [menuOpen, strip, overflow])
   const arrow = (left: boolean) => {
     const label = t(left ? 'tabs.scrollLeft' : 'tabs.scrollRight')

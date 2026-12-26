@@ -77,6 +77,59 @@ test('넘친 탭을 가로로 스크롤하고 선택한 탭과 새 탭 메뉴를
   await expect(page.locator('[data-pane]:visible')).toHaveCount(2)
 })
 
+test('keeps the whole new tab menu inside short windows, by wheel and by keyboard', async ({ page }) => {
+  const add = page.getByRole('button', { name: 'New tab', exact: true })
+  const menu = page.getByRole('menu')
+  const last = menu.getByRole('menuitem').last()
+  const gap = (height: number) => menu.evaluate((el, h) => h - el.getBoundingClientRect().bottom, height)
+  await add.click()
+  // Resize while the menu stays open, both shorter and taller. The width stays the same.
+  for (const height of [820, 600, 420, 700]) {
+    await page.setViewportSize({ width: 1440, height })
+    await expect.poll(() => gap(height)).toBe(8)
+    await expect(menu).toBeInViewport({ ratio: 1 })
+  }
+  await page.setViewportSize({ width: 1440, height: 1200 })
+  await expect.poll(() => menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+  await page.setViewportSize({ width: 1440, height: 420 })
+  await expect.poll(() => gap(420)).toBe(8)
+  await expect(last).not.toBeInViewport()
+  await menu.hover()
+  await page.mouse.wheel(0, 2000)
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // Tab reaches every row, and each focused row scrolls fully into view.
+  await add.focus()
+  await page.keyboard.press('Enter')
+  await expect(last).not.toBeInViewport()
+  const stops = await menu.locator('button:enabled, select, input').count()
+  const focused = menu.locator(':focus')
+  for (let i = 0; i < stops; i++) {
+    await page.keyboard.press('Tab')
+    // Scrolling stops at whole pixels, so a fraction of a pixel of the row may stay hidden.
+    await expect(focused).toBeInViewport({ ratio: 0.99 })
+  }
+  await expect(last).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+})
+
+test('keeps the new tab menu of a lower tab group inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1160, height: 700 })
+  await page
+    .locator('[data-tab]')
+    .last()
+    .dragTo(page.locator('.tab-area-panel:visible').first(), { targetPosition: { x: 300, y: 480 } })
+  await expect(page.locator('.tab-area-strip')).toHaveCount(2)
+  await page.getByRole('button', { name: 'New tab', exact: true }).last().click()
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  await menu.getByRole('menuitem').last().scrollIntoViewIfNeeded()
+  await expect(menu.getByRole('menuitem').last()).toBeInViewport({ ratio: 1 })
+})
+
 test('Ctrl+Tab은 선택을 보류하고 최근 방문 순서와 표시 순서를 구분한다', async ({ page }) => {
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
   await page
