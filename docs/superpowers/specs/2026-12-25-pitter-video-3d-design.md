@@ -1,88 +1,88 @@
-# Pitter 3D 장면 설계
+# Pitter 3D scene design
 
-- 날짜: 2026-12-25
-- 상태: D1, D2, D3 구현함
-- 앞 설계: [영상 엔진 설계](2026-12-25-pitter-video-engine-design.md). 거기서 "이번에 하지 않는 것"으로 둔 3D를 잇는다.
-- 원본: 비공개 저장소 `inho-team/videos`의 `engine/crates/vengine-3d`(커밋 `1157b625`)
+- Date: 2026-12-25
+- Status: D1, D2 and D3 implemented
+- Previous design: [video engine design](2026-12-25-pitter-video-engine-design.md). This continues the 3D left there under "Not done this time".
+- Original: `engine/crates/vengine-3d` in the private repository `inho-team/videos` (commit `1157b625`)
 
-## 의도
+## Intent
 
-Pitter의 영상 엔진에서 `model3d` 장면을 그린다. 모델은 Sculta로 만든 GLB로 받는다. 그 위에 소재가 단계별로 깎여 완성품이 되는 절삭 연출을 더한다.
+Draw `model3d` scenes in Pitter's video engine. Models are taken as GLB made with Sculta. On top of that, a milling effect is added in which stock is cut stage by stage into the finished part.
 
-`videos`는 이식할 원본으로 읽기만 한다. 새 기능은 Pitter에만 만든다.
+`videos` is only read as the original to port from. New features are made only in Pitter.
 
-## 사용자가 정한 것
+## What the user decided
 
-| 항목 | 결정 |
+| Item | Decision |
 | --- | --- |
-| 만드는 곳 | Pitter. `videos`에는 새로 만들지 않는다 |
-| 모델 형식 | Sculta가 만든 GLB. OpenCASCADE와 openNURBS는 가져오지 않는다 |
-| 먼저 할 것 | `model3d` 이식과 절삭 연출 |
+| Where it is built | Pitter. Nothing new is made in `videos` |
+| Model format | GLB made by Sculta. OpenCASCADE and openNURBS are not brought in |
+| What comes first | Porting `model3d` and the milling effect |
 
-## 확인한 사실
+## Confirmed facts
 
-원본 엔진(코드를 읽어 확인했다).
+The original engine (confirmed by reading the code).
 
-- `vengine-3d`는 wgpu로 그린다. GLB의 메시, 기본 색, 금속성, 거칠기, 텍스처, 골격과 동작을 읽는다.
-- OpenCASCADE와 openNURBS를 쓰는 곳은 `solid`·`operations`·`fillet` 부품과 `.3dm` 읽기·쓰기뿐이다. GLB는 이 라이브러리를 거치지 않는다.
-- `physics`와 `earthwork`는 `solid` 부품이 있어야 동작한다.
-- 부품은 128개, 삼각형은 모두 합쳐 100만 개까지다.
-- 부품 하나가 GLB 파일 전체를 읽는다. 파일 안의 노드 하나만 고를 수 없다.
-- 시각에 따라 부품을 바꾸거나 숨기는 필드가 없다. 투명도도 없다. 셰이더의 알파는 항상 1이고, GLB 색의 알파는 버린다.
-- 프레임을 그리다 실패하면 오류를 stderr에 적고 검은 화면으로 이어 간다.
-- `overlays`의 `text`에는 `at`과 `until`이 있어 단계 이름을 시각에 맞춰 보일 수 있다.
-- 장면 캐시는 `model3d`를 쓰지 않는다.
+- `vengine-3d` draws with wgpu. It reads meshes, base color, metalness, roughness, textures, skeletons and animations from GLB.
+- OpenCASCADE and openNURBS are used only by `solid`, `operations` and `fillet` parts and by reading and writing `.3dm`. GLB does not go through these libraries.
+- `physics` and `earthwork` need `solid` parts to work.
+- Up to 128 parts, and up to 1,000,000 triangles in total.
+- One part reads a whole GLB file. A single node inside a file cannot be picked.
+- There is no field to change or hide a part by time. There is no transparency either. The shader's alpha is always 1, and the alpha of GLB colors is dropped.
+- If drawing a frame fails, it writes the error to stderr and continues with a black screen.
+- `text` in `overlays` has `at` and `until`, so a stage name can be shown at the right time.
+- The scene cache does not use `model3d`.
 
-Sculta 0.4.7(이 맥에 설치된 것을 실행해 확인했다).
+Sculta 0.4.7 (confirmed by running the one installed on this Mac).
 
-- 라이선스는 GPL-3.0-or-later다.
-- npm 패키지이고 실행 파일은 Node 스크립트다. PATH에 `node`가 없으면 종료 코드 127로 실패한다.
-- 문법 오류는 종료 코드 1이고, `--json`이면 줄 번호와 이유를 준다.
-- `--scene`은 이름 붙은 부품을 각각 GLB 노드로 내보낸다. 노드 이름은 부품 이름이다. 좌표는 미터, Y축 위쪽으로 바뀌고 원본 엔진은 이것을 mm, Z축 위쪽으로 되돌린다.
-- 깎는 도형에 재질을 주면 **깎인 면에 그 재질이 남는다**. 소재와 두 단계의 결과를 한 파일로 냈을 때 깎인 면이 별도 재질의 삼각형으로 나뉘었다.
-- 앞 단계의 도형에 소재와 같은 재질을 주면 결과의 재질은 소재와 새로 깎인 면 둘뿐이다.
-- 단계별 형상을 한 파일에 두면 `--critique`가 서로 겹친다고 경고한다(`PART_INTERSECTION`). 같은 자리의 전후 모습이므로 정상이다.
+- The license is GPL-3.0-or-later.
+- It is an npm package and the executable is a Node script. If `node` is not on PATH, it fails with exit code 127.
+- A syntax error gives exit code 1, and with `--json` it gives the line number and reason.
+- `--scene` exports each named part as a GLB node. The node name is the part name. Coordinates change to meters with the Y axis up, and the original engine turns this back to mm with the Z axis up.
+- If a cutting shape is given a material, **that material stays on the cut face**. When the stock and the results of two stages were exported in one file, the cut faces were separated as triangles of a different material.
+- If the shapes of earlier stages are given the same material as the stock, the result has only two materials: the stock and the newly cut faces.
+- With the shapes of each stage in one file, `--critique` warns that they intersect (`PART_INTERSECTION`). This is normal because they are before and after views in the same place.
 
-참고한 사례는 [Opus 5.6의 CNC 공구 경로 시연](https://x.com/danielmitchell/status/2135796368203554822)이다. 가져오는 것은 화면 연출뿐이다. 공구 경로는 계산하지 않는다.
+The reference example is the [CNC toolpath demo by Opus 5.6](https://x.com/danielmitchell/status/2135796368203554822). Only the visual effect is taken from it. Toolpaths are not computed.
 
-## 접근 방식
+## Approach
 
 ```
-모델.sculta ─▶ pitter video model ─▶ sculta(자식 프로세스) ─▶ 모델.glb
+model.sculta ─▶ pitter video model ─▶ sculta (child process) ─▶ model.glb
                                                                │
-episode.json(model3d 장면) ─▶ vengine ◀────────────────────────┘ ─▶ MP4
+episode.json (model3d scene) ─▶ vengine ◀──────────────────────┘ ─▶ MP4
 ```
 
-모델 만들기와 렌더를 나눈다. 엔진은 GLB만 알고 Sculta를 부르지 않는다. 그래서 다른 도구로 만든 GLB도 쓸 수 있고, GLB가 이미 있으면 Sculta 없이 렌더된다.
+Making models and rendering are separate. The engine knows only GLB and does not call Sculta. So GLB made with other tools can be used too, and if a GLB already exists, it renders without Sculta.
 
-### 라이선스
+### License
 
-Sculta는 저장소, 앱, `package.json` 의존성에 넣지 않는다. FFmpeg처럼 사용자가 설치한 것을 별도 프로세스로 부른다. 설명서와 문법도 복사하지 않고 `sculta spec`으로 읽게 한다.
+Sculta is not put in the repository, the app or the `package.json` dependencies. Like FFmpeg, the one installed by the user is called as a separate process. Its manual and grammar are not copied either; they are read with `sculta spec`.
 
-## 엔진 (`packages/video-engine/crates/vengine-3d`)
+## Engine (`packages/video-engine/crates/vengine-3d`)
 
-### 가져오는 것과 빼는 것
+### What is brought in and what is left out
 
-| 구분 | 내용 |
+| Kind | Content |
 | --- | --- |
-| 가져옴 | GLB 읽기, 골격과 동작, 텍스처, 부품 부모 관계와 키프레임, 분해·조립, 카메라와 카메라 경로, `cinema`, `blueprint`, GPU 렌더 |
-| 뺌 | C++ 코드와 `cxx`, `solid`·`operations`·`fillet`, `.3dm`, `earthwork`, `physics`(rapier3d), `cycles`와 Blender용 묶음, `vengine-shards` |
+| Brought in | GLB reading, skeletons and animations, textures, part parenting and keyframes, exploding and assembling, camera and camera paths, `cinema`, `blueprint`, GPU rendering |
+| Left out | C++ code and `cxx`, `solid`, `operations` and `fillet`, `.3dm`, `earthwork`, `physics` (rapier3d), `cycles` and the Blender bundle, `vengine-shards` |
 
-- 뺀 필드를 쓰면 `parts[0].solid는 지원하지 않습니다. Sculta로 GLB를 만들어 file에 지정하세요`처럼 대신 할 일을 알리는 검증 오류를 낸다.
-- 장면 등록부에서 `model3d`를 거절하는 코드를 지우고 정의를 더한다. 거절을 확인하던 시험은 렌더 시험으로 바꾼다.
-- 기능 플래그를 두지 않는다. 추가로 설치할 라이브러리가 없으므로 늘 함께 빌드한다.
-- 원본 시험은 `solid`로 모양을 만든다. 시험 코드가 만드는 작은 GLB로 바꾼다.
-- `NOTICE.md`에 가져온 것과 고친 것을 적는다.
+- Using a field that was left out gives a validation error saying what to do instead, such as `parts[0].solid is not supported. Make a GLB with Sculta and set it in file`.
+- The code in the scene registry that refuses `model3d` is removed and the definition is added. The test that checked the refusal becomes a render test.
+- There is no feature flag. There are no extra libraries to install, so it is always built together.
+- The original tests make shapes with `solid`. They are changed to a small GLB made by test code.
+- `NOTICE.md` records what was brought in and what was changed.
 
-### 새로 더하는 필드
+### New fields
 
-부품(`parts[]`)에 셋을 더한다.
+Three are added to parts (`parts[]`).
 
-| 필드 | 뜻 |
+| Field | Meaning |
 | --- | --- |
-| `node` | GLB에서 이 이름의 노드와 그 아래만 쓴다. 없으면 파일 전체를 쓴다 |
-| `stages` | `[{time, node}]`. 시각이 되면 보이는 노드를 바꾼다. `node`가 `null`이면 숨긴다 |
-| `opacity` | 0.05~1. 기본은 1이다 |
+| `node` | Uses only the node with this name in the GLB and what is below it. Without it, the whole file is used |
+| `stages` | `[{time, node}]`. Changes the visible node when the time comes. If `node` is `null`, it is hidden |
+| `opacity` | 0.05 to 1. The default is 1 |
 
 ```json
 {
@@ -91,7 +91,7 @@ Sculta는 저장소, 앱, `package.json` 의존성에 넣지 않는다. FFmpeg�
   "parts": [
     {
       "file": "bracket.glb",
-      "rights": "직접 제작",
+      "rights": "Made in-house",
       "stages": [
         { "time": 0, "node": "s0" },
         { "time": "n01@깎아", "node": "s1" },
@@ -100,7 +100,7 @@ Sculta는 저장소, 앱, `package.json` 의존성에 넣지 않는다. FFmpeg�
     },
     {
       "file": "bracket.glb",
-      "rights": "직접 제작",
+      "rights": "Made in-house",
       "node": "tool",
       "opacity": 0.35,
       "animation": [
@@ -112,134 +112,134 @@ Sculta는 저장소, 앱, `package.json` 의존성에 넣지 않는다. FFmpeg�
 }
 ```
 
-- `stages`는 부품 하나로 센다. 단계가 많아도 128개 제한을 쓰지 않는다. 단계는 64개까지다. 삼각형 100만 개 제한은 모든 단계를 합쳐 센다.
-- `time`은 기존 키프레임과 같다. 0~1의 진행률이나 `n01@단어` 같은 발화 시각을 받는다. 첫 단계는 장면 시작부터 보인다.
-- `node`와 `stages`는 함께 쓰지 않는다. `stages`와 `rig`도 함께 쓰지 않는다.
-- 없는 노드 이름은 오류다. 파일에 있는 이름을 함께 보인다.
-- 카메라 구도는 모든 단계를 합친 크기로 잡는다. 단계가 바뀔 때 화면이 튀지 않는다.
-- 모션 블러를 켜도 단계는 프레임의 가운데 시각으로 하나만 고른다. 두 단계가 겹쳐 보이지 않는다.
-- 투명한 부품은 불투명한 부품 뒤에 그린다. 그림자를 만들지 않는다. 부품의 맨 앞면만 비쳐 보이고, 뒷면이나 안에 든 면은 보이지 않는다.
-- 투명한 부품끼리 겹친 순서는 부품 중심의 거리로만 정한다. 공구 하나를 비쳐 보이는 용도다.
+- `stages` counts as one part. Many stages do not use up the limit of 128. Up to 64 stages are allowed. The limit of 1,000,000 triangles counts all stages together.
+- `time` is the same as in existing keyframes. It takes progress from 0 to 1 or a speech time such as `n01@word` (in the sample above, `깎아` is a word in the Korean narration). The first stage is visible from the start of the scene.
+- `node` and `stages` are not used together. `stages` and `rig` are not used together either.
+- A node name that does not exist is an error. The names in the file are shown with it.
+- The camera framing uses the combined size of all stages. The view does not jump when the stage changes.
+- Even with motion blur on, only one stage is picked, at the middle time of the frame. Two stages do not appear overlapped.
+- Transparent parts are drawn after opaque ones. They cast no shadow. Only the frontmost surface of a part is seen through; back faces and faces inside are not visible.
+- The order of overlapping transparent parts is decided only by the distance to the part centers. It is meant for seeing through one tool.
 
-### 그리기 실패
+### Drawing failures
 
-프레임을 하나라도 그리지 못하면 렌더가 실패로 끝난다. 원본처럼 검은 화면을 넣고 성공으로 끝내지 않는다. 첫 오류를 기록해 두고 렌더가 그것을 돌려준다.
+If even one frame cannot be drawn, the render ends as a failure. Unlike the original, it does not insert a black screen and finish as a success. The first error is recorded and the render returns it.
 
-## 절삭 연출
+## Milling effect
 
-새 장면 종류를 만들지 않는다. 위 필드와 이미 있는 기능을 묶어서 쓴다.
+No new scene type is made. The fields above and existing features are used together.
 
-| 보이는 것 | 만드는 법 |
+| What is seen | How it is made |
 | --- | --- |
-| 소재가 단계별로 깎인다 | Sculta에서 `s0`, `s1`, `s2`로 단계마다 부품을 만들고 `stages`로 바꾼다 |
-| 방금 깎인 면만 주황색 | 그 단계에서 새로 깎는 도형에만 주황색 재질을 준다. 앞 단계의 도형은 소재와 같은 재질로 둔다 |
-| 공구가 비쳐 보인다 | 공구를 `tool` 노드로 두고 `opacity`와 `animation`을 준다 |
-| 접사로 들어간다 | `camera_path`의 키로 옮긴다 |
-| 단계 이름 | `overlays`의 `text`에 단계와 같은 시각을 준다 |
-| 마지막 단면 | 반을 자른 모습을 마지막 단계로 만든다 |
+| Stock is cut stage by stage | In Sculta, make a part for each stage as `s0`, `s1`, `s2` and switch with `stages` |
+| Only the newly cut face is orange | Give an orange material only to the shape newly cut in that stage. Shapes of earlier stages keep the same material as the stock |
+| The tool is see-through | Keep the tool as a `tool` node and give it `opacity` and `animation` |
+| Moving in for a close-up | Move with the keys of `camera_path` |
+| Stage names | Give `text` in `overlays` the same times as the stages |
+| Final cross-section | Make the half-cut view as the last stage |
 
-- 단계 사이는 이어지지 않고 바뀐다. 부드럽게 보이려면 단계를 잘게 나눈다.
-- 가공 시간, 공구 이름 같은 값은 실제 근거가 있을 때만 화면에 적는다. 스킬에 이 규칙을 넣는다.
+- Stages switch rather than blend. To look smooth, split the stages finely.
+- Values such as machining time and tool names go on screen only when there is a real source for them. The skill includes this rule.
 
-## 서버와 명령
+## Server and commands
 
 ```
-pitter video model <모델.sculta> [--out <glb>] [--json]
+pitter video model <model.sculta> [--out <glb>] [--json]
 ```
 
-- `sculta eval --unit mm --scene --strict --critique --json`으로 돌린다. 셸을 거치지 않고 인자 배열로 띄운다.
-- 결과는 `.sculta` 옆에 같은 이름의 `.glb`로 둔다. 임시 파일에 만든 뒤 성공했을 때만 바꾼다. 실패하면 앞서 만든 GLB가 그대로 남는다.
-- 성공하면 GLB 경로, 부품 이름, 크기(mm), 삼각형 수를 보인다.
-- 형상이 닫히지 않았거나 Sculta가 `warnings`를 내면 실패다. `--critique`의 지적은 종류별로 묶어 알리기만 하고 실패로 보지 않는다.
-- 제한 시간은 다른 짧은 명령과 같은 60초다.
-- 기존 영상 명령처럼 앱이 있는 맥에서만 된다. 라우트는 `/cli/v1/video/model`에 둔다.
-- `status`에 `sculta`가 있는지를 더한다. 없어도 다른 영상 명령은 그대로 된다.
+- It runs `sculta eval --unit mm --scene --strict --critique --json`. It is started with an argument array, without a shell.
+- The result goes next to the `.sculta` as a `.glb` of the same name. It is made in a temporary file and replaced only on success. On failure, the GLB made before stays as is.
+- On success it shows the GLB path, part names, size (mm) and triangle count.
+- If the shape is not closed or Sculta gives `warnings`, it is a failure. Findings from `--critique` are only grouped by kind and reported, not treated as failures.
+- The time limit is 60 seconds, like other short commands.
+- Like the existing video commands, it works only on the Mac with the app. The route is `/cli/v1/video/model`.
+- `status` also reports whether `sculta` is present. Without it, the other video commands still work.
 
-웹 화면과 워크플로 노드는 바꾸지 않는다. `model3d`가 든 회차도 지금의 렌더 작업으로 돈다.
+The web screens and workflow nodes do not change. Episodes with `model3d` also run with the current render job.
 
-스킬 `pitter-video`에는 3D 절차를 더한다. `sculta spec` 읽기, 모델 쓰기, `pitter video model`, `frame`으로 처음·중간·끝 확인, 고치기, 렌더 순서다. 밖에서 받은 GLB의 `rights`는 지어내지 않고 사용자에게 묻는다.
+The `pitter-video` skill gets the 3D procedure: read `sculta spec`, write the model, `pitter video model`, check the beginning, middle and end with `frame`, fix, render. The `rights` of a GLB obtained elsewhere are not made up; the user is asked.
 
-## 실패했을 때
+## When it fails
 
-| 경우 | 보이는 것 |
+| Case | What is shown |
 | --- | --- |
-| Sculta가 없다 | `npm install -g sculta-3d@0.4.7` 안내. 에이전트가 스스로 설치하지 않는다 |
-| Sculta는 있는데 `node`를 못 찾는다 | Node가 필요하다는 것과 찾은 위치 |
-| 모델 문법이나 형상 오류 | Sculta가 준 줄 번호와 이유 |
-| 60초를 넘겼다 | 모델을 나누거나 분할 수를 줄이라는 안내 |
-| GLB나 노드가 없다 | `check`의 `parts[i]` 오류. 노드는 `check --deep`에서 확인한다 |
-| GPU를 쓸 수 없다 | 렌더 실패와 엔진 문구 |
+| Sculta is missing | Guidance to run `npm install -g sculta-3d@0.4.7`. The agent does not install it by itself |
+| Sculta is present but `node` is not found | That Node is needed, and where Sculta was found |
+| Model syntax or shape error | The line number and reason given by Sculta |
+| Over 60 seconds | Guidance to split the model or reduce the number of segments |
+| GLB or node is missing | A `parts[i]` error from `check`. Nodes are checked with `check --deep` |
+| GPU cannot be used | Render failure and the engine's message |
 
-## 내 판단
+## My calls
 
-- **`stages`를 부품 안에 둔다.** 단계마다 부품을 따로 두고 숨기는 방식은 128개 제한에 걸리고 JSON이 길어진다.
-- **깎인 면의 색을 엔진이 계산하지 않는다.** Sculta가 이미 재질로 남긴다.
-- **물리와 실사 렌더를 뺀다.** 물리는 `solid`에, 실사는 Blender와 파이썬 도구에 묶여 있다. 필요해지면 따로 설계한다.
-- **골격과 텍스처는 남긴다.** GLB 읽기와 같은 코드이고 추가 설치가 필요 없다.
+- **`stages` goes inside a part.** Having a separate part per stage and hiding them hits the limit of 128 and makes the JSON long.
+- **The engine does not compute the color of cut faces.** Sculta already leaves it as a material.
+- **Physics and photorealistic rendering are left out.** Physics is tied to `solid`, and photorealistic rendering to Blender and Python tools. They are designed separately if needed.
+- **Skeletons and textures stay.** They are the same code as GLB reading and need no extra install.
 
-## 이번에 하지 않는 것
+## Not done this time
 
-- Blender Cycles 실사 렌더, 물리, 유체
-- 도시, 건물, 지도, 인물 생성기
-- `.3dm`과 기존 `videos` 회차의 `solid` 부품을 자동으로 바꾸기
-- 공구 경로 계산, G코드, 가공 시간 추정
-- 앱 안의 3D 편집기와 미리보기, 폰 화면
-- v3d MCP 서버
+- Blender Cycles photorealistic rendering, physics, fluids
+- City, building, map and person generators
+- Automatically converting `.3dm` and the `solid` parts of existing `videos` episodes
+- Toolpath computation, G-code, machining time estimates
+- A 3D editor and preview in the app, phone screens
+- The v3d MCP server
 
-## 순서
+## Order
 
-| 묶음 | 내용 | 써 볼 지점 |
+| Bundle | Content | What to try |
 | --- | --- | --- |
-| D1 | `vengine-3d` 이식, `node`, 그리기 실패 처리 | 예제 GLB가 도는 장면을 `pitter video render`로 MP4까지 만든다 |
-| D2 | `pitter video model`, `status`, 스킬 | 에이전트에게 부품을 말로 부탁해 영상까지 받는다 |
-| D3 | `stages`, `opacity`, 절삭 예제 | 브래킷이 깎여 나오는 5~8초 영상을 본다 |
+| D1 | Port `vengine-3d`, `node`, handling drawing failures | Make a scene with a rotating example GLB all the way to MP4 with `pitter video render` |
+| D2 | `pitter video model`, `status`, skill | Ask an agent for a part in words and receive a video |
+| D3 | `stages`, `opacity`, milling example | Watch a 5 to 8 second video of a bracket being cut out |
 
-앞 묶음을 써 본 뒤 다음 묶음으로 간다. 영상 엔진 브랜치가 아직 main에 없으므로 그 위에 쌓고, 병합은 영상 엔진 다음에 한다.
+Move to the next bundle after using the one before. The video engine branch is not in main yet, so this is stacked on it and merged after the video engine.
 
-## 구현의 첫 작업에서 확인할 것
+## To check in the first implementation task
 
-- GitHub의 맥 실행기에서 wgpu가 GPU를 잡는지. 잡지 못하면 그리기 시험은 로컬에서만 돌리고 CI는 읽기와 검증 시험을 돌린다. 건너뛴 것은 로그에 남긴다.
-- 엔진 실행 파일의 크기와 빌드 시간이 얼마나 느는지
-- 더해지는 Rust 크레이트의 라이선스
-- Finder에서 켠 앱이 Homebrew 밖(nvm 등)에 설치한 Node와 Sculta를 찾는지
+- Whether wgpu gets a GPU on GitHub's Mac runners. If not, drawing tests run only locally and CI runs the reading and validation tests. What was skipped is left in the log.
+- How much the engine executable's size and build time grow
+- Licenses of the added Rust crates
+- Whether an app opened from Finder finds Node and Sculta installed outside Homebrew (nvm and so on)
 
-### D1에서 확인한 것
+### Confirmed in D1
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 격리한 데이터 폴더로 띄운 앱에서 `check --deep`·`draft`·`frame`·`render --wait` | 예제가 1920×1080, 5.7초 MP4로 나온다 |
-| 없는 노드를 적은 회차 | `check --deep`이 있는 이름을 알리고, 렌더 작업은 실패로 끝난다 |
-| 엔진 실행 파일 크기 | 13.3MB에서 19.0MB |
-| 새 크레이트의 라이선스 | 모두 MIT, Apache-2.0, BSD, Zlib, ISC, CC0 같은 허용적 라이선스 |
-| GitHub 맥 실행기의 GPU | 잡힌다. PR #168의 CI에서 그리기 시험과 예제 렌더가 건너뜀 없이 통과했다 |
-| 설치본(dmg)에서 렌더 | 확인하지 않았다 |
+| `check --deep`, `draft`, `frame` and `render --wait` in an app started with an isolated data folder | The example comes out as a 1920×1080, 5.7 second MP4 |
+| An episode with a node that does not exist | `check --deep` reports the names that exist, and the render job ends as a failure |
+| Engine executable size | From 13.3MB to 19.0MB |
+| Licenses of new crates | All permissive licenses such as MIT, Apache-2.0, BSD, Zlib, ISC and CC0 |
+| GPU on GitHub's Mac runner | Available. In the CI of PR #168 the drawing tests and the example render passed without being skipped |
+| Rendering in the installed app (dmg) | Not checked |
 
-### D2에서 확인한 것
+### Confirmed in D2
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| PATH를 `/usr/bin:/bin:/usr/sbin:/sbin`으로 줄여 띄운 격리 앱에서 새 `.sculta`를 `model`·`draft`·`check --deep`·`frame`·`render --wait` | 부품 세 개가 조립되는 4.9초 MP4가 나온다 |
-| 문법이 틀린 모델 | Sculta의 줄 번호와 이유를 알리고, 앞서 만든 GLB는 그대로다 |
-| 부품 200개 | 응답 JSON을 끝까지 읽는다 |
-| Homebrew 밖의 Node와 Sculta | 찾지 않는다. 앱의 PATH에 없으면 찾은 폴더를 알리는 오류를 낸다 |
-| 에이전트에게 말로 부탁하기 | 스킬의 순서대로 한 세션에서 해 보았다. 스킬만 받은 새 세션으로는 해 보지 않았다 |
+| `model`, `draft`, `check --deep`, `frame` and `render --wait` on a new `.sculta` in an isolated app started with PATH reduced to `/usr/bin:/bin:/usr/sbin:/sbin` | A 4.9 second MP4 of three parts being assembled comes out |
+| A model with wrong syntax | It reports Sculta's line number and reason, and the GLB made before stays as is |
+| 200 parts | The response JSON is read to the end |
+| Node and Sculta outside Homebrew | Not found. If they are not on the app's PATH, it gives an error naming the folders searched |
+| Asking an agent in words | Done in one session following the skill's order. Not tried with a new session that received only the skill |
 
-### D3에서 확인한 것
+### Confirmed in D3
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 단계 바꾸기 | 시각이 되면 노드가 바뀌고, `null`이면 숨는다. 모션 블러를 켜도 두 단계가 섞이지 않는다 |
-| 비치는 부품 | 뒤의 부품이 비치고, 적은 순서가 결과를 바꾸지 않으며, 그림자가 없다 |
-| 절삭 예제(`examples/milling`) | 격리한 앱에서 `.sculta`부터 만든다. 단계 32개와 공구 두 개가 나오는 7.5초 MP4다 |
-| 화면 | 새로 깎인 면만 주황색이고, 공구 너머로 그 면이 보인다. 프레임 여섯 장을 눈으로 보았다 |
+| Switching stages | The node changes when the time comes and is hidden with `null`. Two stages do not mix even with motion blur on |
+| See-through parts | Parts behind show through, the order they are written in does not change the result, and there is no shadow |
+| Milling example (`examples/milling`) | Made from the `.sculta` in an isolated app. It is a 7.5 second MP4 with 32 stages and two tools |
+| Picture | Only the newly cut face is orange, and that face is visible through the tool. Six frames were looked at by eye |
 
-## 완료 기준
+## Done when
 
-- OpenCASCADE, openNURBS, Blender가 없는 맥에서 엔진이 빌드되고 `model3d` 장면이 렌더된다.
-- Sculta를 지운 상태에서도 이미 만든 GLB로 렌더된다.
-- 저장소와 설치본에 Sculta 파일이 없다.
-- 뺀 필드, 없는 노드, 잘못된 단계 순서가 각각 검증 오류로 나온다.
-- 그리기에 실패한 렌더 작업이 `failed`로 끝난다.
-- 절삭 예제에서 각 단계의 프레임이 서로 다르고, 새로 깎인 면만 강조색이며, 공구 너머로 가공 면이 보인다.
-- 설치한 앱에서 `.sculta`부터 MP4까지 `pitter video` 명령만으로 만든다.
-- 기존 영상 엔진 시험과 `pnpm check`가 통과한다.
+- The engine builds and `model3d` scenes render on a Mac without OpenCASCADE, openNURBS and Blender.
+- With Sculta removed, an already made GLB still renders.
+- There are no Sculta files in the repository or the installed app.
+- Left-out fields, missing nodes and wrong stage order each give a validation error.
+- A render job that failed to draw ends as `failed`.
+- In the milling example, the frames of each stage differ, only newly cut faces have the accent color, and the machined face is visible through the tool.
+- In the installed app, everything from `.sculta` to MP4 is made with `pitter video` commands only.
+- The existing video engine tests and `pnpm check` pass.

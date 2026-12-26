@@ -1,96 +1,96 @@
-# Pitter 업무 처리 방식 설계
+# Pitter work methods design
 
-- 날짜: 2026-12-25
-- 상태: 구현함(W1). 사용자가 2026-12-25에 "oh my teams와 pstack을 분석해 Pitter의 업무 처리 방식으로 도입하자"고 정했다. 아래 "내 판단"은 실사용 뒤 확인받는다
-- 근거: [oh my teams와 pstack 분석](../../analysis/50-omt-pstack-work-methods.md)
-- 앞 단계: [일 맡기기 설계](2026-12-20-krill-cli-tasks-design.md)
+- Date: 2026-12-25
+- Status: implemented (W1). On 2026-12-25 the user decided "let's analyze oh my teams and pstack and adopt them as Pitter's way of working". "My calls" below are confirmed after real use
+- Basis: [analysis of oh my teams and pstack](../../analysis/50-omt-pstack-work-methods.md)
+- Previous step: [handing out work design](2026-12-20-krill-cli-tasks-design.md)
 
-## 의도
+## Intent
 
-에이전트가 Pitter로 일을 하거나 맡길 때 같은 순서로 일하고 같은 근거를 남긴다. 지금 `pitter-team`은 일을 건네는 명령만 알려 주고, 일을 어떻게 하고 무엇으로 끝났다고 할지는 에이전트마다 다르다. 맡긴 쪽은 `pitter: 끝냄` 한 줄을 받고 무엇을 확인해야 하는지 모른다.
+When agents do or hand out work through Pitter, they work in the same order and leave the same evidence. Today `pitter-team` only explains the commands for handing over work, and how to do it and what counts as finished differ by agent. The side that handed it out receives one line, `pitter: 끝냄` ("done"), and does not know what to check.
 
-## 접근 방식
+## Approach
 
-| 방법 | 판단 |
+| Method | Verdict |
 | --- | --- |
-| **A. 플레이북과 원칙을 줄여 Pitter 안내문으로 넣는다** | 선택. `pitter skills get`으로 모든 기기와 모든 에이전트에 같은 글이 간다. oh my teams 4.0.0이 같은 방식으로 pstack을 넣었다 |
-| B. pstack을 의존성으로 둔다 | pstack은 Cursor·Claude Code 플러그인이고 npm 패키지가 아니다. 다른 기기에 보내는 묶음에 실을 수 없고, Codex에는 설치되지 않는다. 묻지 않는 외부 작업과 강제 삭제 규칙이 Pitter와 어긋난다 |
-| C. 서버가 작업 머리말에 플레이북을 붙인다(`task start --type`) | 맡은 쪽이 명령 없이도 받는다. 그러나 프로토콜과 다른 기기의 옛 명령이 걸리고, 일 맡기기를 고치는 O1 묶음과 같은 파일을 건드린다. W2로 미룬다 |
+| **A. Shorten the playbooks and principles and put them in as Pitter instructions** | Chosen. With `pitter skills get`, the same text goes to every device and every agent. oh my teams 4.0.0 brought in pstack the same way |
+| B. Keep pstack as a dependency | pstack is a Cursor and Claude Code plugin, not an npm package. It cannot go in the bundle sent to other devices and cannot be installed in Codex. Its rules on external actions without asking and forced deletion conflict with Pitter |
+| C. The server attaches a playbook to the task header (`task start --type`) | The side taking the work receives it without a command. But the protocol and old commands on other devices get in the way, and it touches the same files as the O1 bundle that changes handing out work. Postponed to W2 |
 
-## 바뀌는 것
+## What changes
 
-### 새 안내문 `pitter-work`
+### New instructions `pitter-work`
 
-명령이 없는 안내문이다. 자기 일을 할 때와 맡은 일을 할 때 모두 쓴다.
+Instructions without commands. Used both for one's own work and for work taken on.
 
-| 절 | 내용 | 출처 |
+| Section | Content | Source |
 | --- | --- | --- |
-| 시작 전 | 목표 한 문장, 유형 하나 고르기, 바로 확인할 수 있는 일은 건너뛰기 | oh my teams `omt-mode` |
-| 유형 고르기 | 조사·버그 수정·기능·리팩터링·성능의 기준과 필수 근거 | oh my teams `work-methods/README.md` |
-| 유형별 절차 | 5개 | pstack 플레이북 |
-| 목표와 대조 | 다섯 시점 | oh my teams `task-workflow.md` |
-| 끝났다고 하기 | 마지막 수정 뒤의 상태를 검사, 못 돌린 검사를 보고 | 두 쪽 모두 |
-| 맡은 일일 때 | 범위, 질문은 맡긴 쪽으로, 선택 창 금지, 답은 8000자, 근거가 있을 때만 끝냄 | pstack `worker.md`, Pitter 머리말 |
-| 원칙 | 24개를 한두 문장씩 | pstack `principle-*` |
+| Before starting | The goal in one sentence, pick one type, skip for things that can be checked right away | oh my teams `omt-mode` |
+| Picking a type | Criteria and required evidence for investigation, bug fix, feature, refactoring and performance | oh my teams `work-methods/README.md` |
+| Procedure per type | 5 of them | pstack playbooks |
+| Comparing with the goal | Five points in time | oh my teams `task-workflow.md` |
+| Saying it is done | Check the state after the last edit, report checks that could not be run | Both |
+| When the work was handed to you | Scope, questions go to the side that handed it out, no choice windows, answers up to 8000 characters, "done" only with evidence | pstack `worker.md`, Pitter header |
+| Principles | 24, in one or two sentences each | pstack `principle-*` |
 
-안내문 하나에 모두 넣는다. 다른 기기에 보내는 묶음은 설치용 안내문(stub)이 있는 스킬만 싣기 때문에(`packages/server/src/cli-bundle.ts`), 유형마다 파일을 나누면 stub도 여섯 개가 늘고 에이전트의 스킬 목록이 그만큼 길어진다. 전체가 150줄 남짓이라 한 번에 읽어도 된다.
+Everything goes in one set of instructions. The bundle sent to other devices carries only skills that have installed instructions (a stub) (`packages/server/src/cli-bundle.ts`), so splitting files by type would add six stubs and lengthen the agents' skill list by that much. The whole is only a little over 150 lines, so it can be read at once.
 
-### `pitter-team`에 더하는 것
+### Additions to `pitter-team`
 
-| 절 | 내용 |
+| Section | Content |
 | --- | --- |
-| Where the work goes(새로) | 작은 일은 직접, 작지 않은 코드 변경은 `--new`, 읽기 전용은 그 워크트리에서, 자기 워크트리의 브랜치를 바꾸지 않기, 맡은 쪽은 다시 맡기지 못함, 질문은 맡긴 쪽이 먼저 |
-| Hand out a task | 작업 파일에 적을 다섯 가지: 목표, 범위, 업무 유형과 필수 근거(맡은 쪽에게 `pitter skills get pitter-work`를 읽게 함), 검사 명령, 사용자가 이미 정한 것(원문 그대로) |
-| Answer or continue | 사용자의 결정을 전할 때 원문과 대상, 자기 해석을 구분 |
-| Check the result(새로) | `끝냄`은 주장이다. diff를 목표와 대조, 필수 근거를 직접 한 번 만들기, 마지막 커밋에서 검사. 독립 검토의 조건과 방법 |
-| Deliver and clean up | 맡은 쪽은 푸시·병합하지 않음, PR 허가는 병합 허가가 아님, 전달과 정리를 따로 보고, 자기 워크트리는 지우지 않음 |
+| Where the work goes (new) | Small work is done directly, code changes that are not small use `--new`, read-only work goes in that worktree, do not switch the branch of your own worktree, the side taking the work cannot hand it out again, questions go first to the side that handed it out |
+| Hand out a task | Five things to write in the task file: goal, scope, work type and required evidence (have the other side read `pitter skills get pitter-work`), check commands, what the user already decided (verbatim) |
+| Answer or continue | When passing on the user's decision, separate the original words, the target and your own interpretation |
+| Check the result (new) | `done` is a claim. Compare the diff with the goal, produce the required evidence once yourself, check at the last commit. When and how to get an independent review |
+| Deliver and clean up | The side that took the work does not push or merge, permission for a PR is not permission to merge, report delivery and cleanup separately, do not delete your own worktree |
 
-### 시험
+### Tests
 
-- 스킬 목록에 `pitter-work`가 나온다.
-- 본문과 stub의 짝이 맞는다. 짝이 없으면 앱이 묶음을 만들다 죽는다.
-- `pitter-work`에 다섯 유형의 절과 필수 근거가 있고, 권한을 주지 않으며, 줄 머리의 명령이 없다.
-- `pitter-team`이 `pitter-work`를 읽게 하고, 결과 확인·브랜치·병합 허가·승인 문장을 갖고 있다.
-- `pitter-team`에 더한 검토 명령 예시는 기존 시험이 실제로 실행한다.
+- `pitter-work` appears in the skill list.
+- Bodies and stubs are paired. Without a pair, the app dies while making the bundle.
+- `pitter-work` has sections and required evidence for the five types, grants no rights, and has no commands at the start of a line.
+- `pitter-team` has the agent read `pitter-work` and contains the sentences on checking results, branches, merge permission and approval.
+- The existing tests actually run the review command example added to `pitter-team`.
 
-## 내 판단
+## My calls
 
-사용자에게 묻지 않고 정했다. 써 본 뒤 바꿀 수 있다.
+Decided without asking the user. They can change after use.
 
-| 정한 것 | 이유 |
+| Decision | Reason |
 | --- | --- |
-| 맡기는 조건은 그대로 둔다 | oh my teams는 작지 않은 일을 기본으로 1차 브랜치에 배정한다. Pitter는 사용자가 시킬 때에만 맡긴다고 정했고(일 맡기기 설계), 에이전트는 사용자의 한도를 쓴다 |
-| 업무 유형은 다섯 개 | pstack의 나머지 17개는 Cursor 기능이나 PR 운영에 묶여 있거나, 다섯 유형의 한 단계로 들어간다 |
-| YAML 요청·보고 문서를 들이지 않는다 | Pitter는 마지막 답을 그대로 전달한다. 양식을 검증할 곳이 없고, 답은 8000자에서 잘린다 |
-| 모델 선택표를 들이지 않는다 | `--model`은 사용자와 기기 기본값의 몫이다 |
-| 후보 경쟁(`arena`)과 병렬 반복(`swarm`)을 들이지 않는다 | 한 채팅의 열린 일이 넷까지이고, 같은 일을 여러 에이전트에게 시키면 한도를 그만큼 쓴다 |
-| "사람을 기다리지 않는다"는 범위 안의 되돌릴 수 있는 일에만 | pstack 원문은 외부 행동도 포함한다 |
-| 독립 검토는 같은 워크트리에 읽기 전용으로 맡긴다 | 맡은 쪽의 커밋이 그 워크트리에 있다. Pitter는 읽기 전용을 막지 못하므로 작업 파일에 적고 맡긴 쪽이 diff로 확인한다 |
-| 안내문은 영어로 쓴다 | 기존 Pitter 안내문이 모두 영어다 |
+| The conditions for handing out work stay as they are | oh my teams assigns work that is not small to a first-level branch by default. Pitter decided to hand out only when the user asks (handing out work design), and agents use the user's limits |
+| Five work types | The other 17 in pstack are tied to Cursor features or PR operations, or fit as a step of the five types |
+| YAML request and report documents are not brought in | Pitter delivers the last answer as is. There is nowhere to validate a form, and answers are cut at 8000 characters |
+| The model choice table is not brought in | `--model` belongs to the user and the device defaults |
+| Competing candidates (`arena`) and parallel repetition (`swarm`) are not brought in | One chat can have up to four open tasks, and giving the same work to several agents uses that much more of the limit |
+| "Do not wait for people" applies only to reversible work within scope | The pstack original includes external actions |
+| Independent review is handed out read-only in the same worktree | The commits of the side that took the work are in that worktree. Pitter cannot enforce read-only, so it is written in the task file and the side handing it out checks with a diff |
+| Instructions are written in English | All existing Pitter instructions are in English |
 
-## 이번에 하지 않는 것
+## Not done this time
 
-| 항목 | 필요한 것 | 어디서 |
+| Item | What it needs | Where |
 | --- | --- | --- |
-| 2차 브랜치(맡은 쪽이 다시 맡기기) | 한 단계 중첩 | 일 맡기기 동등화 계획의 O5 |
-| 워크트리 회수, 멈춤 | `task close`, `task stop` | O1 |
-| 순서 있는 일(구현, 검수, 수정) | `task start --after` | O2 |
-| 머리말에 유형과 절차를 싣기(접근 C) | `task start --type`, 프로토콜 | W2. W1을 써 보고 맡은 쪽이 안내문을 읽지 않는 일이 잦으면 한다 |
-| 작업 화면에 유형과 근거 보이기 | 화면 | O6 |
+| Second-level branches (the side taking work hands it out again) | One level of nesting | O5 of the plan to match orchestration |
+| Reclaiming worktrees, stopping | `task close`, `task stop` | O1 |
+| Ordered work (implement, review, fix) | `task start --after` | O2 |
+| Putting the type and procedure in the header (approach C) | `task start --type`, protocol | W2. Done if, after using W1, the side taking the work often does not read the instructions |
+| Showing the type and evidence on the task screen | Screen | O6 |
 
-## 위험
+## Risks
 
-| 위험 | 대응 |
+| Risk | Response |
 | --- | --- |
-| 맡은 쪽이 `pitter skills get pitter-work`를 실행하지 않는다 | 맡긴 쪽이 유형과 필수 근거를 작업 파일에 직접 적으므로 근거 요구는 전달된다. 절차만 빠진다. 잦으면 W2 |
-| 맡은 쪽의 기기에 옛 명령이 설치돼 있어 `pitter-work`를 모른다 | 명령이 `pitter update`를 안내한다. stub은 안내문 없이도 실제 실행 근거를 요구한다 |
-| 안내문이 길어져 읽는 비용이 는다 | `pitter-work`는 유형 하나의 절만 따르면 된다. 써 보고 길면 원칙 절을 따로 뗀다 |
-| pstack이나 oh my teams가 바뀐다 | 읽은 커밋을 `packages/cli/NOTICE.md`와 분석 문서에 고정했다. 따라가는 것은 의무가 아니다 |
+| The side taking the work does not run `pitter skills get pitter-work` | The side handing it out writes the type and required evidence in the task file, so the evidence requirement gets through. Only the procedure is missing. If frequent, W2 |
+| The device of the side taking the work has an old command and does not know `pitter-work` | The command points to `pitter update`. The stub requires evidence from actually running things even without the instructions |
+| The instructions grow and cost more to read | Only the section for one type of `pitter-work` has to be followed. If it proves long in use, the principles section is split off |
+| pstack or oh my teams changes | The commits read are pinned in `packages/cli/NOTICE.md` and the analysis document. Keeping up is not an obligation |
 
-## 완료 기준
+## Done when
 
-- `pnpm check`가 통과한다.
-- 설치본에서 `pitter skills get pitter-work`가 본문을 내고, 다른 기기의 `pitter update` 뒤에도 같다.
-- 실사용에서 맡긴 일 하나의 답에 그 유형의 필수 근거가 들어 있고, 맡긴 쪽이 그 근거를 다시 만들어 확인한다.
+- `pnpm check` passes.
+- In the installed app, `pitter skills get pitter-work` prints the body, and it is the same after `pitter update` on another device.
+- In real use, the answer to one piece of handed-out work contains the required evidence for its type, and the side that handed it out reproduces that evidence to confirm it.
 
-첫 줄은 이 브랜치에서 확인했다. 나머지 둘은 설치본을 바꾼 뒤 확인한다.
+The first line was confirmed on this branch. The other two are confirmed after the installed app is replaced.
