@@ -1,10 +1,10 @@
-# 블록에서 L자 브래킷을 깎는 과정. 단계마다 이름을 하나씩 두고 episode.json의 stages가 차례로 보인다.
-# 방금 깎은 면만 주황색(fresh)이다. 앞에서 깎은 자리는 소재와 같은 재질로 다시 깎는다.
+# Milling an L-shaped bracket out of a block. Each step has its own name, and stages in episode.json shows them in order.
+# Only the face just cut is orange (fresh). Areas cut earlier are cut again in the same material as the stock.
 def steel(m) = m | mat("steel",color=(0.55,0.6,0.68),metallic=0.5,roughness=0.4)
 def fresh(m) = m | mat("fresh",color=(1,0.42,0.05),metallic=0.1,roughness=0.5)
-# 지름 8 엔드밀이 지나간 자리: y줄을 따라 오른쪽 밖에서 x까지
+# Path of the end mill with diameter 8: along the y row from outside the right side to x
 def row(x,y) = box(70-x,8,14,at=((70+x)/2,y,0)) | add(cyl(4,14,48,at=(x,y,0)))
-# 왼쪽 벽을 따라 내려오며 다듬은 자리
+# Area finished while moving down along the left wall
 def wall(y) = box(8,50-y,14,at=(24,(50+y)/2,0)) | add(cyl(4,14,48,at=(24,y,0)))
 def hole(x,y,z) = cyl(5.2,20,64,at=(x,y,z+10))
 _block = steel(box(60,44,10,at=(30,22,0)))
@@ -46,7 +46,7 @@ s28 = _one | cut(fresh(hole(50,7.5,-1)))
 s29 = _one | cut(fresh(hole(50,7.5,-6)))
 _done = _one | cut(steel(hole(50,7.5,-6)))
 done = _done
-# 첫 구멍의 가운데를 지나는 단면
+# Section through the center of the first hole
 half = _done | cut(fresh(box(20,60,20,at=(0,22,0))))
 mill = cyl(4,30,48,at=(0,0,9)) | add(cyl(9,16,48,at=(0,0,32))) | mat("tool",color=(0.16,0.36,0.72),metallic=0.3,roughness=0.3)
 drill = cone(0.2,5.2,3,48,at=(0,0,-1.5)) | add(cyl(5.2,34,48,at=(0,0,17))) | mat("tool",color=(0.16,0.36,0.72),metallic=0.3,roughness=0.3)
