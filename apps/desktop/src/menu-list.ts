@@ -1,4 +1,4 @@
-// `pitter capture menu`의 답. 켜 둔 메뉴를 읽지 않고 같은 항목을 예시 값으로 만들어, 기기 이름과 보던 페이지가 나오지 않는다.
+// Answers `pitter capture menu`. Builds the same entries with sample values instead of reading the live menu, so device names and pages never appear.
 import type { CaptureMenu, MenuLine } from '@pitter/protocol'
 import { Menu, type MenuItem, type MenuItemConstructorOptions } from 'electron'
 import { pageMenu, type PageMenuActions } from './browser-menu.js'
@@ -23,7 +23,7 @@ const NO_ACTIONS: PageMenuActions = {
 }
 
 const line = (i: MenuItem): MenuLine => {
-  // 역할만 준 항목의 단축키는 Electron이 따로 정한다.
+  // Electron sets the shortcut of role-only items separately.
   const keys =
     i.accelerator ?? (i as { getDefaultRoleAccelerator?(): string | undefined }).getDefaultRoleAccelerator?.()
   return {
@@ -35,7 +35,7 @@ const line = (i: MenuItem): MenuLine => {
   }
 }
 const lines = (items: MenuItem[]) => items.filter((i) => i.visible && i.type !== 'separator').map(line)
-/** 만들기만 하고 띄우지 않는다. 역할만 준 항목의 이름은 Electron이 채운다. */
+/** Builds the menu without showing it. Electron fills in the labels of role-only items. */
 const list = (template: MenuItemConstructorOptions[]) => lines(Menu.buildFromTemplate(template).items)
 
 function pageCases(ko: boolean): MenuLine[] {
@@ -78,7 +78,7 @@ function pageCases(ko: boolean): MenuLine[] {
   }))
 }
 
-/** update는 이 앱이 새 판을 확인할 수 있는지다. 확인할 수 없으면 실제 메뉴에도 항목이 없다. */
+/** update tells whether this app can check for updates. If not, the real menu has no such entry either. */
 export const captureMenus =
   (update: boolean) =>
   (which: CaptureMenu, lang: 'ko' | 'en'): MenuLine[] => {

@@ -10,7 +10,7 @@ import { nodeReader } from './node-reader.js'
 
 const src = (path: string) => fileURLToPath(new URL(`../src/knowledge/${path}`, import.meta.url))
 
-/** 화면이 부르는 HTTP 경로와 WebSocket 요청. 조립한 서버에서 읽는다. 고를 수 있는 기능도 모두 켠다. */
+/** HTTP routes and WebSocket requests that the screen uses, read from an assembled server with every optional feature on. */
 export async function screenCalls(): Promise<string[]> {
   const found = new Set<string>()
   const dir = mkdtempSync(join(tmpdir(), 'pitter-parity-'))
@@ -19,7 +19,7 @@ export async function screenCalls(): Promise<string[]> {
     browser: fakeBrowser().host,
     browsersHome: dir,
     knowledge: {
-      dir: join(dir, '지식'),
+      dir: join(dir, 'knowledge'),
       reader: src('reader/main.ts'),
       indexWorker: src('index-worker.ts'),
       spawnReader: nodeReader,
@@ -28,7 +28,7 @@ export async function screenCalls(): Promise<string[]> {
     },
     onRoutes: (at, routes) => {
       for (const { method, path } of routes)
-        // ALL은 앞에서 거르는 처리이고 *는 정적 파일이다.
+        // ALL marks middleware and * marks static files.
         if (method !== 'ALL' && path.startsWith('/api/v1/') && !path.includes('*')) found.add(`${method} ${path}`)
     },
   })

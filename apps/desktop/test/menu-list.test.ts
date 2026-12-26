@@ -2,10 +2,10 @@ import type { MenuLine } from '@pitter/protocol'
 import type { MenuItemConstructorOptions } from 'electron'
 import { expect, test, vi } from 'vitest'
 
-// 만들기만 하고 띄우지 않는지 본다. 역할만 준 항목의 이름은 빌드한 앱에서 확인한다(capture-cli.test.ts).
+// Checks that menus are built but never shown. capture-cli.test.ts checks role-only labels in the built app.
 const build = vi.hoisted(() => (template: MenuItemConstructorOptions[]): object => ({
   items: template.map((i) => ({
-    label: i.label ?? `역할:${i.role ?? i.type}`,
+    label: i.label ?? `role:${i.role ?? i.type}`,
     type: i.type ?? 'normal',
     enabled: i.enabled ?? true,
     visible: true,
@@ -13,7 +13,7 @@ const build = vi.hoisted(() => (template: MenuItemConstructorOptions[]): object 
     accelerator: i.accelerator,
     submenu: Array.isArray(i.submenu) ? build(i.submenu) : undefined,
     click: () => {
-      throw new Error('메뉴 항목을 눌렀다')
+      throw new Error('a menu item was clicked')
     },
   })),
 }))
@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
   BrowserWindow: class {},
   Tray: class {
     constructor() {
-      throw new Error('트레이를 만들었다')
+      throw new Error('a tray was created')
     }
   },
   nativeImage: {},
@@ -30,55 +30,53 @@ vi.mock('electron', () => ({
 const { captureMenus } = await import('../src/menu-list.js')
 
 const names = (all: MenuLine[]): unknown[] => all.map((m) => (m.items ? [m.label, names(m.items)] : m.label))
-/** 메뉴가 바뀌면 여기서 멈춘다. */
-const TABLE = '메뉴가 바뀌었다. scripts/cli-parity.json의 manual에도 맞는 줄이 있는지 보고 고친다.'
+const TABLE = 'The menu changed. Update this list, and check the manual entries in scripts/cli-parity.json.'
 
-test('앱 메뉴', () => {
-  const ko = captureMenus(true)('app', 'ko')
-  expect(names(ko), TABLE).toEqual([
+test('app menu', () => {
+  const app = captureMenus(true)('app', 'en')
+  expect(names(app), TABLE).toEqual([
     [
       'Pitter',
-      ['Pitter에 관하여', '업데이트 확인…', '설정…', 'Pitter 가리기', '역할:hideOthers', '역할:unhide', 'Pitter 종료'],
+      [
+        'About Pitter',
+        'Check for Updates…',
+        'Settings…',
+        'Hide Pitter',
+        'role:hideOthers',
+        'role:unhide',
+        'Quit Pitter',
+      ],
     ],
-    ['파일', ['새 터미널', '새 브라우저 탭', '닫은 브라우저 탭 다시 열기', '빠른 이동…', '탭 닫기']],
-    '역할:editMenu',
-    ['보기', ['새로고침', 'Pitter 화면 다시 읽기', '역할:toggleDevTools', '역할:togglefullscreen']],
-    '역할:windowMenu',
+    ['File', ['New Terminal', 'New Browser Tab', 'Reopen Closed Browser Tab', 'Go to…', 'Close Tab']],
+    'role:editMenu',
+    ['View', ['Reload', 'Reload Pitter Window', 'role:toggleDevTools', 'role:togglefullscreen']],
+    'role:windowMenu',
   ])
-  expect(ko[0]!.items![2]).toEqual({ label: '설정…', keys: 'CmdOrCtrl+,', enabled: true })
-  // 새 판을 확인할 수 없는 앱에는 실제 메뉴에도 항목이 없다.
-  const en = captureMenus(false)('app', 'en')
-  expect(en[0]!.items!.map((i) => i.label)).not.toContain('Check for Updates…')
-  expect(en[1]!.items![0]!.label).toBe('New Terminal')
+  expect(app[0]!.items![2]).toEqual({ label: 'Settings…', keys: 'CmdOrCtrl+,', enabled: true })
+  // An app that cannot check for updates has no such entry in the real menu either.
+  expect(captureMenus(false)('app', 'en')[0]!.items!.map((i) => i.label)).not.toContain('Check for Updates…')
+  expect(captureMenus(true)('app', 'ko')[0]!.items![2]!.label).toBe('설정…')
 })
 
-test('트레이 메뉴는 예시 기기를 보인다', () => {
-  expect(names(captureMenus(true)('tray', 'ko')), TABLE).toEqual([
-    'Pitter 열기',
-    '업데이트 확인…',
-    '● 예시 맥 — 연결됨',
-    '○ 예시 PC — 연결 끊김',
-    '종료',
+test('tray menu shows sample devices', () => {
+  expect(names(captureMenus(true)('tray', 'en')), TABLE).toEqual([
+    'Open Pitter',
+    'Check for Updates…',
+    '● Example Mac — Connected',
+    '○ Example PC — Disconnected',
+    'Quit',
   ])
-  expect(names(captureMenus(false)('tray', 'en'))).toContain('● Example Mac — Connected')
 })
 
-test('우클릭 메뉴는 자리마다 다르다', () => {
+test('context menu depends on the clicked place', () => {
   const page = Object.fromEntries(
-    captureMenus(true)('page', 'ko').map((m) => [m.label, m.items!.map((i) => i.label)] as const),
+    captureMenus(true)('page', 'en').map((m) => [m.label, m.items!.map((i) => i.label)] as const),
   )
-  expect(Object.keys(page)).toEqual(['빈 곳', '링크', '그림', '입력칸', '선택한 글'])
-  expect(page['빈 곳'], TABLE).toEqual([
-    '뒤로',
-    '앞으로',
-    '새로고침',
-    '인쇄…',
-    '기본 브라우저에서 페이지 열기',
-    '페이지 주소 복사',
-    '검사',
-  ])
-  expect(page['링크']![0]).toBe('새 탭에서 링크 열기')
-  expect(page['그림']).toContain('이미지 저장')
-  expect(page['입력칸']).toContain('서식 없이 붙여넣기')
-  expect(page['선택한 글']![1]).toBe('Google에서 “선택한 글” 검색')
+  expect(page, TABLE).toEqual({
+    'Empty area': ['Back', 'Forward', 'Reload', 'Print…', 'Open Page in Default Browser', 'Copy Page URL', 'Inspect'],
+    Link: ['Open Link in New Tab', 'Open Link in Default Browser', 'Copy Link Address', 'Inspect'],
+    Image: ['Open Image in New Tab', 'Save Image', 'Copy Image', 'Copy Image Address', 'Inspect'],
+    'Text field': ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Paste and Match Style', 'Select All', 'Inspect'],
+    'Selected text': ['Copy', 'Search Google for “selected text”', 'Inspect'],
+  })
 })

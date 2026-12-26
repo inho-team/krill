@@ -3,7 +3,7 @@ import { BrowserPageAction } from './browser-agent.js'
 import { DesignSize } from './design.js'
 import { SKINS } from './skins.js'
 
-// 화면 캡처(설계: pitter-cli-parity). 켜 둔 화면이 아니라 예시 데이터로 따로 연 화면을 찍는다.
+// Screen capture (design: pitter-cli-parity). Pictures show a separate screen with sample data, not the running one.
 
 const STEPS = [
   'click',
@@ -18,22 +18,22 @@ const STEPS = [
   'screenshot',
 ] as const satisfies readonly BrowserPageAction['do'][]
 
-/** 화면을 연 뒤에 시킬 수 있는 동작. 주소 이동, 파일 올리기, 코드 실행은 받지 않는다. */
+/** Actions allowed after the screen opens. Navigation, file upload and code execution are refused. */
 export const CaptureStep = BrowserPageAction.refine((a) => (STEPS as readonly string[]).includes(a.do), {
-  error: `쓸 수 있는 동작: ${STEPS.join(', ')}`,
+  error: `Allowed actions: ${STEPS.join(', ')}`,
 })
 export type CaptureStep = z.infer<typeof CaptureStep>
 
-/** 웹의 `demo-screens.json`에 적은 화면 하나. */
+/** One screen in the web app's `demo-screens.json`. */
 export const DemoScreen = z
   .object({
     id: z.string().regex(/^[a-z][a-z0-9-]*$/),
     name: z.object({ ko: z.string().min(1), en: z.string().min(1) }).strict(),
-    /** mock과 lang 말고 더 붙일 주소 값. 예: chat=markdown */
+    /** Extra query values besides mock and lang, such as chat=markdown. */
     query: z.record(z.string(), z.string()).default({}),
     size: DesignSize.optional(),
     steps: z.array(CaptureStep).default([]),
-    /** 이 요소가 보이면 준비된 것이다. */
+    /** The screen is ready once this element is visible. */
     ready: z.string().min(1),
   })
   .strict()
@@ -44,7 +44,7 @@ export const CAPTURE_SHOTS_MAX = 12
 export const CAPTURE_SIZE: DesignSize = { width: 1440, height: 900 }
 
 const shots = (steps: readonly CaptureStep[]) =>
-  // 끝에 찍기가 없으면 마지막 화면을 한 장 더 찍는다.
+  // Without a final screenshot step, one more picture is taken at the end.
   steps.filter((s) => s.do === 'screenshot').length + (steps.at(-1)?.do === 'screenshot' ? 0 : 1)
 
 export const CliCaptureShot = z
@@ -57,7 +57,7 @@ export const CliCaptureShot = z
     steps: z
       .array(CaptureStep)
       .max(60)
-      .refine((s) => shots(s) <= CAPTURE_SHOTS_MAX, { error: `한 번에 ${CAPTURE_SHOTS_MAX}장까지 찍는다.` })
+      .refine((s) => shots(s) <= CAPTURE_SHOTS_MAX, { error: `At most ${CAPTURE_SHOTS_MAX} pictures per capture.` })
       .default([]),
   })
   .strict()
@@ -73,7 +73,7 @@ export const CliCaptured = z.object({
   screen: z.string(),
   name: z.string(),
   size: DesignSize,
-  /** at은 화면을 연 때부터의 시각(ms). png는 base64다. */
+  /** at is the time in ms since the screen opened. png is base64. */
   shots: z.array(z.object({ png: z.string(), at: z.number() })).min(1),
 })
 export type CliCaptured = z.infer<typeof CliCaptured>

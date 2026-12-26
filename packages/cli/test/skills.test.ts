@@ -50,7 +50,7 @@ test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', as
     const argv = [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!).slice(1)
     // 예시는 그대로 실행돼야 한다. 본문 파일 자리만 실제 파일로 바꾼다(stdin은 비어 있다).
     const r = rig(name === 'pitter-computer' ? { me: 's1', stdin: '글' } : name === 'pitter-tools' ? { me: 's1' } : {})
-    // 파일을 쓰는 예시가 부른 폴더를 더럽히지 않게 한다.
+    // Keeps examples that write files out of the real working folder.
     r.io.cwd = r.dir
     const steps = join(r.dir, 'steps.json')
     writeFileSync(steps, '[]')
@@ -250,14 +250,14 @@ test('3D 스킬은 올린 뒤 그림을 열어 확인하게 하고, 지어낸 �
   expect(checkSceneFiles({ 'scene.json': Buffer.from(sample).toString('base64') }).name).toBe('pangyo-snow')
 })
 
-test('캡처 스킬은 Pitter를 하나 더 띄우지 않게 하고, 예시 데이터를 실제로 말하지 않게 한다', () => {
+test('the capture skill forbids a second Pitter and presenting sample data as real', () => {
   const guide = read('../src/skills/pitter-capture.md')
   expect(guide).toContain('Do not start a second Pitter')
   expect(guide).toContain('Open every picture before you use it')
   expect(guide).toContain('It is sample data, not the state of a real device')
-  expect(guide).toContain('화면 캡처 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다')
+  expect(guide).toContain('Capture commands work only on the computer that runs the Pitter app')
   expect(read('../stubs/pitter-capture/SKILL.md')).toContain('Do not start a copy of Pitter')
-  // 안내문의 동작 파일은 그대로 받아야 한다.
+  // The steps example in the guide must be accepted as written.
   const sample = /```json\n([\s\S]*?)```/.exec(guide)![1]!
   expect(CliCaptureShot.parse({ screen: 'settings', steps: JSON.parse(sample) }).steps).toHaveLength(4)
 })

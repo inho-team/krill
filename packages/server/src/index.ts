@@ -184,9 +184,9 @@ export type PitterServerOptions = {
   knowledge?: KnowledgeFiles
   /** 영상 엔진 실행기(시험용). */
   videoSpawn?: EngineSpawn
-  /** 데스크톱 메뉴를 글로 읽는다. 데스크톱 앱만 준다. */
+  /** Reads the desktop menus as text. Only the desktop app provides it. */
   menus?: CaptureMenus
-  /** 조립한 경로를 알린다(시험용). 명령 대응표와 견준다. */
+  /** Reports the assembled routes (for tests) to compare with the command table. */
   onRoutes?: OnRoutes
 }
 

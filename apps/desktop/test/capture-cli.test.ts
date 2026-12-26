@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { CliCaptureMenu, CliCaptureScreens, type MenuLine } from '@pitter/protocol'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 
-// 빌드한 pitter 명령으로 빌드한 앱에서 Pitter 화면을 찍는다.
+// Captures Pitter screens in the built app with the built pitter command.
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 let app: ElectronApplication
 let userData: string
@@ -20,7 +20,7 @@ beforeAll(async () => {
   })
   const win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
-  // 사용자가 쓰는 화면을 건드리는 일을 센다.
+  // Record anything that would touch the user's screen.
   await app.evaluate(({ app: a, BrowserWindow, Menu }) => {
     const touched: string[] = []
     Object.assign(globalThis, { touched })
@@ -60,7 +60,7 @@ function pitter(...argv: string[]) {
 }
 const spaces = () => app.evaluate(() => globalThis.pitterBrowser.snapshot().spaces.map((s) => s.name))
 const touched = () => app.evaluate(() => (globalThis as unknown as { touched: string[] }).touched)
-/** 사진의 크기와 서로 다른 색의 수. 앱의 해독기로 읽는다. */
+/** Aspect ratio and number of colors, read with the app's decoder. */
 const look = (file: string) =>
   app.evaluate(({ nativeImage }, png) => {
     const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
@@ -70,7 +70,7 @@ const look = (file: string) =>
     return { ratio: image.getSize().width / image.getSize().height, colors: colors.size }
   }, readFileSync(file).toString('base64'))
 
-test('목록의 화면을 모두 찍고, 사용자의 창은 건드리지 않는다', async () => {
+test('captures every listed screen and leaves the window of the user alone', async () => {
   const { screens } = CliCaptureScreens.parse(JSON.parse((await pitter('screens', '--json').done).out))
   expect(screens.length).toBeGreaterThan(10)
   const keep = process.env.PITTER_SHOTS ?? userData
@@ -86,7 +86,7 @@ test('목록의 화면을 모두 찍고, 사용자의 창은 건드리지 않는
   expect(await spaces()).toEqual([])
 }, 180_000)
 
-test('동작을 거쳐 여러 장을 찍고, 틀린 동작은 번호로 알린다', async () => {
+test('takes several pictures through steps and names a failed step by number', async () => {
   const steps = (list: object[]) => {
     const file = join(userData, 'steps.json')
     writeFileSync(file, JSON.stringify(list))
@@ -101,18 +101,18 @@ test('동작을 거쳐 여러 장을 찍고, 틀린 동작은 번호로 알린�
   expect(shots[1]!.at).toBeGreaterThan(shots[0]!.at)
   expect(readFileSync(shots[0]!.file).equals(readFileSync(shots[1]!.file))).toBe(false)
 
-  steps([{ do: 'screenshot' }, { do: 'click', target: 'text=없는 글자', timeout: 500 }])
+  steps([{ do: 'screenshot' }, { do: 'click', target: 'text=no such text', timeout: 500 }])
   const bad = await pitter('shot', 'home', '--steps', file, '--out', 'bad.png').done
-  expect(bad).toMatchObject({ code: 2, err: expect.stringContaining('폴더를 준다') })
-  steps([{ do: 'click', target: 'text=없는 글자', timeout: 500 }])
+  expect(bad).toMatchObject({ code: 2, err: expect.stringContaining('must be a folder') })
+  steps([{ do: 'click', target: 'text=no such text', timeout: 500 }])
   expect(await pitter('shot', 'home', '--steps', file, '--out', 'bad.png').done).toMatchObject({
     code: 1,
-    err: expect.stringContaining('1번째 동작(click)에서 멈췄다'),
+    err: expect.stringContaining('Stopped at step 1 (click)'),
   })
   expect(await spaces()).toEqual([])
 }, 90_000)
 
-test('메뉴를 글로 읽고 띄우지 않는다. 역할만 준 항목에도 이름이 있다', async () => {
+test('reads menus as text without showing them, and role-only items have labels', async () => {
   const all = (items: MenuLine[]): MenuLine[] => items.flatMap((i) => [i, ...all(i.items ?? [])])
   for (const which of ['app', 'tray', 'page']) {
     const r = await pitter('menu', which, '--json').done
@@ -120,7 +120,7 @@ test('메뉴를 글로 읽고 띄우지 않는다. 역할만 준 항목에도 �
     const lines = all(CliCaptureMenu.parse(JSON.parse(r.out)).menu)
     expect(lines.filter((l) => !l.label)).toEqual([])
     if (which === 'app') {
-      // 켜 둔 앱의 실제 메뉴와 같다.
+      // Matches the real menu of the running app.
       const real = await app.evaluate(({ Menu }) => {
         const walk = (m: Electron.Menu): string[] =>
           m.items.flatMap((i) => (i.type === 'separator' ? [] : [i.label, ...(i.submenu ? walk(i.submenu) : [])]))
@@ -134,11 +134,11 @@ test('메뉴를 글로 읽고 띄우지 않는다. 역할만 준 항목에도 �
   expect(await touched()).toEqual([])
 }, 60_000)
 
-test('명령이 꺼지면 찍기를 멈추고 공간을 지운다', async () => {
+test('stops the capture and removes the space when the command is killed', async () => {
   const file = join(userData, 'wait.json')
-  writeFileSync(file, JSON.stringify([{ do: 'waitForText', text: '오지 않는 글', timeout: 30_000 }]))
+  writeFileSync(file, JSON.stringify([{ do: 'waitForText', text: 'text that never comes', timeout: 30_000 }]))
   const { child, done } = pitter('shot', 'home', '--steps', file)
-  await vi.waitFor(async () => expect(await spaces()).toEqual(['화면 캡처: 홈']), 10_000)
+  await vi.waitFor(async () => expect(await spaces()).toEqual(['Capture: Home']), 10_000)
   child.kill('SIGTERM')
   await done
   await vi.waitFor(async () => expect(await spaces()).toEqual([]), 5000)

@@ -121,8 +121,8 @@ export const USAGE = `사용법:
                       [--against 결과.json] [--out 폴더] [--json]
   pitter design check --space <공간> --page p1 [같은 옵션]
   pitter capture screens [--json]
-  pitter capture shot <화면> [--size 1440x900] [--lang ko|en] [--skin 스킨] [--theme dark|light]
-    [--steps 동작.json] [--out 파일.png|폴더] [--json]
+  pitter capture shot <screen> [--size 1440x900] [--lang ko|en] [--skin name] [--theme dark|light]
+    [--steps file.json] [--out file.png|folder] [--json]
   pitter capture menu app|tray|page [--lang ko|en] [--json]
   pitter tool list [--json]
   pitter tool show <이름> [--json]
@@ -144,7 +144,7 @@ const LOCAL = new Map(
     video: { name: '영상', run: video },
     scene: { name: '3D 장면', run: scene },
     design: { name: 'UI 검사', run: design },
-    capture: { name: '화면 캡처', run: capture },
+    capture: { name: 'capture', run: capture },
   }),
 )
 

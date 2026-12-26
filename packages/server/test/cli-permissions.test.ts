@@ -252,7 +252,7 @@ test('UI 검사 명령은 앱이 있는 컴퓨터에서만 받는다', async () 
     })
 })
 
-test('화면 캡처 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+test('accepts capture commands only on the computer with the app', async () => {
   for (const by of ['kept', 'free'] as const)
     for (const [m, p] of [
       ['GET', '/capture/screens'],
@@ -261,6 +261,6 @@ test('화면 캡처 명령은 앱이 있는 컴퓨터에서만 받는다', async
     ] as const)
       expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
         status: 403,
-        message: '화면 캡처 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+        message: 'Capture commands work only on the computer that runs the Pitter app.',
       })
 })

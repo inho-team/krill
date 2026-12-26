@@ -76,6 +76,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [53-connections-ssh.md](53-connections-ssh.md) | 연결 C1: 저장한 서버와 SSH 터미널. 컴퓨터와 폰에서 되는 것, 시뮬레이터·에뮬레이터 확인, 알아 둘 것, 못 한 확인 |
 | [54-connections-sftp.md](54-connections-sftp.md) | 연결 C2: 저장한 서버의 파일(SFTP). 컴퓨터와 폰에서 되는 것, 시뮬레이터·에뮬레이터 확인, 메모리, 못 한 확인 |
 | [55-design-check.md](55-design-check.md) | UI 검사 U1: `pitter design check`와 스킬. 실제 화면의 오류를 대조한 표, 대조하며 고친 것, 알려진 한계 |
+| [56-cli-parity-capture.md](56-cli-parity-capture.md) | CLI parity table (P0) and screen capture (P1): how many features have a command, the screens and menus that `pitter capture` reads, what the manual can use, and the limits |
 
 ## 고정 커밋
 

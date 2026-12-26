@@ -42,7 +42,7 @@ pitter capture shot settings --steps /path/to/steps.json --out settings-steps
 - Each `screenshot` is one picture, up to 12. If the last action is not `screenshot`, one more picture is taken at the end.
 - With more than one picture, `--out` is a folder. The files are `01.png`, `02.png` and so on.
 - Wait for the new content with `waitForText` before each `screenshot`. Otherwise you can catch the screen half changed.
-- `N번째 동작(click)에서 멈췄다` names the action that failed. No picture is written then. Fix that action and run it again.
+- `Stopped at step N (click)` names the action that failed. No picture is written then. Fix that action and run it again.
 
 ## Read a menu
 
@@ -75,8 +75,8 @@ $ ffmpeg -f concat -safe 0 -i list.txt -vf "scale=1920:1080:force_original_aspec
 
 ## When it fails
 
-- `모르는 화면` lists the names that work. If the screen that you need is not there, reach it with `--steps`, or tell the user that the list lacks it.
+- `Unknown screen` lists the names that work. If the screen that you need is not there, reach it with `--steps`, or tell the user that the list lacks it.
 - `timeout`: the screen or the text did not appear. Check the language, the window size and the target.
-- `화면 캡처 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다`: you are on another device. Ask the user to run it on the computer with the app.
-- `모르는 명령: capture`: the installed Pitter is older than this feature. Tell the user. Do not start a copy of Pitter instead.
+- `Capture commands work only on the computer that runs the Pitter app`: you are on another device. Ask the user to run it on the computer with the app.
+- `모르는 명령: capture` (unknown command): the installed Pitter is older than this feature. Tell the user. Do not start a copy of Pitter instead.
 - Captures run one at a time. If another agent is taking pictures, yours waits.

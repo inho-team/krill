@@ -161,6 +161,17 @@ U1(`pitter design check`와 `pitter-design` 스킬)을 `feat/design-check`에서
 | 휴대폰 폭에서만 열리는 상태를 재는 방법 | 에이전트가 공간의 페이지 크기를 정할 수 없다 |
 | U2(Pitter 안의 결과 화면) 설계 | 병합하고 설치본에서 명령을 한 번 돌린 뒤, 사용자가 써 보고 시작한다 |
 
+### Every feature as a command
+
+The parity table (P0) and `pitter capture` (P1) are on `feat/cli-parity`, not merged yet. See the [results](../../analysis/56-cli-parity-capture.md) for what was checked and the limits.
+
+| Remaining | Known |
+| --- | --- |
+| Check that the front app stays in front while the installed app takes several captures | The built app made no call that raises a window |
+| P2 tickets, worktrees, sessions | 20 calls without a command. Splitting the help text and the confirm value for deletes belong here |
+| P3 teams, bots, workflows, channels; P4 Git, files, review, logs; P5 the rest | 22, 34 and 134 calls. Split P5 again before starting it |
+| "Idle" and "Default" labels in the Bots panel | Nearly unreadable in the default skin. Found while reviewing captures, not fixed |
+
 ### 키체인 보호
 
 같은 사용자의 다른 프로그램이 Pitter의 이름으로 코드를 돌려 Pitter의 키체인 항목을 읽을 수 있었다. 다음과 같이 막았다.

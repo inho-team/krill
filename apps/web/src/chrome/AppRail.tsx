@@ -170,7 +170,7 @@ export function AppRail(p: Props) {
 }
 
 function RailButton(p: {
-  /** 화면 캡처가 언어와 상관없이 누르는 이름(public/demo-screens.json). */
+  /** Name that screen capture clicks in any language (public/demo-screens.json). */
   screen?: string
   label: string
   on?: boolean

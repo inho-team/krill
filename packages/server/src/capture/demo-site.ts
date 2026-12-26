@@ -16,7 +16,7 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm',
 }
-/** 예시 화면은 바깥에서 아무것도 읽지 않는다. 실수로 실제 주소를 불러도 막힌다. */
+/** Sample screens load nothing from outside. An accidental request to a real address is blocked. */
 const CSP = [
   "default-src 'self' data: blob:",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:",
@@ -28,19 +28,19 @@ const CSP = [
 
 export type DemoSite = { url: string; close(): void }
 
-/** 폴더 안에 있는 파일만 찾는다. 폴더 밖을 가리키는 링크도 거른다. */
+/** Finds only files inside the folder. Links that point outside are refused too. */
 function fileIn(root: string, url: string): string | undefined {
   try {
     const path = decodeURIComponent(url.split(/[?#]/, 1)[0]!)
     const file = realpathSync(resolve(join(root, path === '/' ? 'index.html' : path)))
     return file.startsWith(root + sep) && statSync(file).isFile() ? file : undefined
   } catch {
-    // 없는 파일이거나 읽을 수 없는 주소다.
+    // The file is missing or the address is malformed.
     return undefined
   }
 }
 
-/** 웹 파일만 이 컴퓨터의 임시 포트로 내준다. API가 없으므로 이 화면에서는 실제 기기에 닿지 못한다. */
+/** Serves only the web files on a temporary local port. With no API, the screen cannot reach real devices. */
 export async function openDemoSite(webRoot: string): Promise<DemoSite> {
   const root = realpathSync(webRoot)
   let host = ''

@@ -280,9 +280,11 @@ const designReply: CliDesignChecked = {
 
 const size = { width: 1440, height: 900 }
 const captureReply = {
-  screens: { screens: [{ id: 'settings', name: { ko: '설정', en: 'Settings' }, size }] },
-  shot: { screen: 'settings', name: '설정', size, shots: [{ png: b64('PNG'), at: 900 }] },
-  menu: { menu: [{ label: 'Pitter', enabled: true, items: [{ label: '설정…', keys: 'CmdOrCtrl+,', enabled: true }] }] },
+  screens: { screens: [{ id: 'settings', name: { ko: 'Settings', en: 'Settings' }, size }] },
+  shot: { screen: 'settings', name: 'Settings', size, shots: [{ png: b64('PNG'), at: 900 }] },
+  menu: {
+    menu: [{ label: 'Pitter', enabled: true, items: [{ label: 'Settings…', keys: 'CmdOrCtrl+,', enabled: true }] }],
+  },
 }
 
 /** 서버가 경로마다 주는 응답. */

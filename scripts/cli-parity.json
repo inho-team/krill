@@ -2,7 +2,7 @@
   "todo": 210,
   "calls": {
     "DELETE /api/v1/admin-lock/pin": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "DELETE /api/v1/browser/data": {
       "todo": "P5",
@@ -13,7 +13,7 @@
       "grade": "confirm"
     },
     "DELETE /api/v1/browser/mine/:id": {
-      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+      "screen": "A phone borrows and returns the user's tab"
     },
     "DELETE /api/v1/browser/pages/:id": {
       "todo": "P5"
@@ -30,16 +30,16 @@
       "grade": "confirm"
     },
     "DELETE /api/v1/devices/:id": {
-      "user": "폰을 등록하고 해제하는 일이다"
+      "user": "Registering and removing phones"
     },
     "DELETE /api/v1/hosts/:id": {
-      "user": "Pitter와 기기를 잇고 끊는 일이다"
+      "user": "Connecting and disconnecting devices"
     },
     "DELETE /api/v1/hosts/:id/cli": {
-      "user": "다른 기기에 명령을 설치하고 실행 권한을 정하는 일이다"
+      "user": "Installing the command on another device and setting its permissions"
     },
     "DELETE /api/v1/hosts/:id/computer": {
-      "user": "에이전트의 앱 조작을 켜고 끄는 일이다"
+      "user": "Turning app control by agents on and off"
     },
     "DELETE /api/v1/hosts/:id/daemon": {
       "todo": "P5",
@@ -61,13 +61,13 @@
       "todo": "P4"
     },
     "DELETE /api/v1/pair": {
-      "user": "폰을 등록하고 해제하는 일이다"
+      "user": "Registering and removing phones"
     },
     "DELETE /api/v1/push/app": {
-      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+      "user": "A phone turns its own notifications on and off"
     },
     "DELETE /api/v1/push/subscribe": {
-      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+      "user": "A phone turns its own notifications on and off"
     },
     "DELETE /api/v1/scenes/:name": {
       "todo": "P5",
@@ -85,14 +85,14 @@
       "todo": "P5"
     },
     "DELETE /api/v1/unlock": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "DELETE /api/v1/workflows/:id": {
       "todo": "P3",
       "grade": "confirm"
     },
     "GET /api/v1/admin-lock": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "GET /api/v1/awake": {
       "todo": "P5"
@@ -107,16 +107,16 @@
       "todo": "P5"
     },
     "GET /api/v1/browser/icon": {
-      "screen": "화면에 그림과 글을 그릴 자료다"
+      "screen": "Data for drawing images and text on the screen"
     },
     "GET /api/v1/browser/import/sites": {
-      "user": "다른 브라우저의 로그인과 비밀번호를 옮기는 일이다"
+      "user": "Importing logins and passwords from another browser"
     },
     "GET /api/v1/browser/import/sources": {
-      "user": "다른 브라우저의 로그인과 비밀번호를 옮기는 일이다"
+      "user": "Importing logins and passwords from another browser"
     },
     "GET /api/v1/browser/mine": {
-      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+      "screen": "A phone borrows and returns the user's tab"
     },
     "GET /api/v1/browser/permissions": {
       "todo": "P5"
@@ -158,7 +158,7 @@
       "command": "host list"
     },
     "GET /api/v1/hosts/:id/chat-image": {
-      "screen": "화면에 그림과 글을 그릴 자료다"
+      "screen": "Data for drawing images and text on the screen"
     },
     "GET /api/v1/hosts/:id/cleanup-rules": {
       "todo": "P5"
@@ -257,10 +257,10 @@
       "todo": "P5"
     },
     "GET /api/v1/hosts/:id/terminal-image": {
-      "screen": "화면에 그림과 글을 그릴 자료다"
+      "screen": "Data for drawing images and text on the screen"
     },
     "GET /api/v1/hosts/:id/terminal-running": {
-      "screen": "탭을 닫기 전에 화면이 묻기 위한 확인이다"
+      "screen": "A check the screen makes before closing a tab"
     },
     "GET /api/v1/hosts/:id/terminal-shell": {
       "todo": "P5"
@@ -272,7 +272,7 @@
       "todo": "P5"
     },
     "GET /api/v1/hosts/:id/visual": {
-      "screen": "화면에 그림과 글을 그릴 자료다"
+      "screen": "Data for drawing images and text on the screen"
     },
     "GET /api/v1/hosts/:id/worktrees/merged": {
       "todo": "P2"
@@ -305,10 +305,10 @@
       "todo": "P5"
     },
     "GET /api/v1/push": {
-      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+      "user": "A phone turns its own notifications on and off"
     },
     "GET /api/v1/push/app": {
-      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+      "user": "A phone turns its own notifications on and off"
     },
     "GET /api/v1/remote": {
       "todo": "P5"
@@ -323,7 +323,7 @@
       "command": "scene pull"
     },
     "GET /api/v1/scenes/kit": {
-      "screen": "화면에 그림과 글을 그릴 자료다"
+      "screen": "Data for drawing images and text on the screen"
     },
     "GET /api/v1/schedule": {
       "todo": "P3"
@@ -341,7 +341,7 @@
       "todo": "P5"
     },
     "GET /api/v1/unlock": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "GET /api/v1/video/jobs": {
       "command": "video jobs"
@@ -356,7 +356,7 @@
       "command": "video status"
     },
     "GET /api/v1/whoami": {
-      "screen": "지금 화면이 어느 기기로 들어왔는지 묻는다"
+      "screen": "Asks which device this screen came in from"
     },
     "GET /api/v1/workflows": {
       "todo": "P3"
@@ -368,7 +368,7 @@
       "todo": "P5"
     },
     "PATCH /api/v1/hosts/:id/cli": {
-      "user": "다른 기기에 명령을 설치하고 실행 권한을 정하는 일이다"
+      "user": "Installing the command on another device and setting its permissions"
     },
     "PATCH /api/v1/hosts/:id/device-tools": {
       "todo": "P5",
@@ -431,10 +431,10 @@
       "todo": "P4"
     },
     "PATCH /api/v1/remote": {
-      "user": "밖에서 접속하는 길을 열고 닫는 일이다"
+      "user": "Opening and closing external access"
     },
     "PATCH /api/v1/remote/cloudflare": {
-      "user": "밖에서 접속하는 길을 열고 닫는 일이다"
+      "user": "Opening and closing external access"
     },
     "PATCH /api/v1/settings": {
       "todo": "P5"
@@ -446,13 +446,13 @@
       "todo": "P2"
     },
     "POST /api/v1/admin-lock/devices/:id/reset": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "POST /api/v1/assistant/new": {
       "todo": "P3"
     },
     "POST /api/v1/bot-tools": {
-      "user": "봇이 만든 도구를 승인하고 관리하는 일이다"
+      "user": "Approving and managing tools made by bots"
     },
     "POST /api/v1/browser/docs": {
       "todo": "P5"
@@ -461,25 +461,25 @@
       "todo": "P5"
     },
     "POST /api/v1/browser/import": {
-      "user": "다른 브라우저의 로그인과 비밀번호를 옮기는 일이다"
+      "user": "Importing logins and passwords from another browser"
     },
     "POST /api/v1/browser/import/file": {
-      "user": "다른 브라우저의 로그인과 비밀번호를 옮기는 일이다"
+      "user": "Importing logins and passwords from another browser"
     },
     "POST /api/v1/browser/login/reset": {
-      "user": "저장된 로그인을 지우는 일이다"
+      "user": "Deleting saved logins"
     },
     "POST /api/v1/browser/mine": {
-      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+      "screen": "A phone borrows and returns the user's tab"
     },
     "POST /api/v1/browser/mine/:id/return": {
-      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+      "screen": "A phone borrows and returns the user's tab"
     },
     "POST /api/v1/browser/mine/:id/take": {
-      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+      "screen": "A phone borrows and returns the user's tab"
     },
     "POST /api/v1/browser/mine/reopen": {
-      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+      "screen": "A phone borrows and returns the user's tab"
     },
     "POST /api/v1/browser/pages": {
       "todo": "P5"
@@ -494,16 +494,16 @@
       "todo": "P5"
     },
     "POST /api/v1/browser/pages/:id/pick": {
-      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+      "screen": "The user picks an element on a page"
     },
     "POST /api/v1/browser/pages/:id/pick/at": {
-      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+      "screen": "The user picks an element on a page"
     },
     "POST /api/v1/browser/pages/:id/pick/step": {
-      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+      "screen": "The user picks an element on a page"
     },
     "POST /api/v1/browser/pages/:id/reclaim": {
-      "screen": "폰이 사용자의 탭을 빌려 보고 돌려준다"
+      "screen": "A phone borrows and returns the user's tab"
     },
     "POST /api/v1/browser/pages/:id/reload": {
       "todo": "P5"
@@ -515,25 +515,25 @@
       "todo": "P5"
     },
     "POST /api/v1/browser/send": {
-      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+      "screen": "The user picks an element on a page"
     },
     "POST /api/v1/browser/servers": {
       "todo": "P5"
     },
     "POST /api/v1/browser/spaces/:id/answer": {
-      "user": "에이전트의 부탁에 답하고 공간을 가져오거나 돌려주는 일이다"
+      "user": "Answering an agent's request and taking or returning its space"
     },
     "POST /api/v1/browser/spaces/:id/return": {
-      "user": "에이전트의 부탁에 답하고 공간을 가져오거나 돌려주는 일이다"
+      "user": "Answering an agent's request and taking or returning its space"
     },
     "POST /api/v1/browser/spaces/:id/take": {
-      "user": "에이전트의 부탁에 답하고 공간을 가져오거나 돌려주는 일이다"
+      "user": "Answering an agent's request and taking or returning its space"
     },
     "POST /api/v1/calendar/connect": {
-      "user": "Google 계정에 로그인하고 끊는 일이다"
+      "user": "Signing in to and out of a Google account"
     },
     "POST /api/v1/calendar/disconnect": {
-      "user": "Google 계정에 로그인하고 끊는 일이다"
+      "user": "Signing in to and out of a Google account"
     },
     "POST /api/v1/calendar/events": {
       "todo": "P5"
@@ -545,13 +545,13 @@
       "todo": "P3"
     },
     "POST /api/v1/computer/asks/:id/answer": {
-      "user": "에이전트의 앱 조작을 허용하고 멈추는 일이다"
+      "user": "Allowing and stopping app control by agents"
     },
     "POST /api/v1/computer/stop": {
-      "user": "에이전트의 앱 조작을 허용하고 멈추는 일이다"
+      "user": "Allowing and stopping app control by agents"
     },
     "POST /api/v1/computer/uses/:id/permit": {
-      "user": "에이전트의 앱 조작을 허용하고 멈추는 일이다"
+      "user": "Allowing and stopping app control by agents"
     },
     "POST /api/v1/connections": {
       "todo": "P5"
@@ -577,20 +577,20 @@
       "todo": "P5"
     },
     "POST /api/v1/connections/:id/host-key": {
-      "user": "서버의 비밀번호와 신원 확인에 답하는 일이다"
+      "user": "Answering a server's password and identity prompts"
     },
     "POST /api/v1/connections/:id/open": {
       "todo": "P5",
       "grade": "ask"
     },
     "POST /api/v1/connections/answer": {
-      "user": "서버의 비밀번호와 신원 확인에 답하는 일이다"
+      "user": "Answering a server's password and identity prompts"
     },
     "POST /api/v1/files": {
-      "screen": "끌어다 놓은 파일을 화면이 잠시 맡긴다"
+      "screen": "Temporary storage for files dropped on the screen"
     },
     "POST /api/v1/hosts": {
-      "user": "Pitter와 기기를 잇고 끊는 일이다"
+      "user": "Connecting and disconnecting devices"
     },
     "POST /api/v1/hosts/:id/agent-message": {
       "command": "session send"
@@ -603,14 +603,14 @@
       "grade": "ask"
     },
     "POST /api/v1/hosts/:id/cli": {
-      "user": "다른 기기에 명령을 설치하고 실행 권한을 정하는 일이다"
+      "user": "Installing the command on another device and setting its permissions"
     },
     "POST /api/v1/hosts/:id/cli-updates": {
       "todo": "P5",
       "grade": "ask"
     },
     "POST /api/v1/hosts/:id/computer": {
-      "user": "에이전트의 앱 조작을 켜고 끄는 일이다"
+      "user": "Turning app control by agents on and off"
     },
     "POST /api/v1/hosts/:id/daemon/update": {
       "todo": "P5",
@@ -659,7 +659,7 @@
       "todo": "P4"
     },
     "POST /api/v1/hosts/:id/link-preview": {
-      "screen": "화면에 그림과 글을 그릴 자료다"
+      "screen": "Data for drawing images and text on the screen"
     },
     "POST /api/v1/hosts/:id/ports/stop": {
       "todo": "P5",
@@ -696,25 +696,25 @@
       "todo": "P4"
     },
     "POST /api/v1/hosts/:id/speech/cancel": {
-      "screen": "마이크로 받아쓴다"
+      "screen": "Dictation through the microphone"
     },
     "POST /api/v1/hosts/:id/speech/chunk": {
-      "screen": "마이크로 받아쓴다"
+      "screen": "Dictation through the microphone"
     },
     "POST /api/v1/hosts/:id/speech/download": {
       "todo": "P5"
     },
     "POST /api/v1/hosts/:id/speech/finish": {
-      "screen": "마이크로 받아쓴다"
+      "screen": "Dictation through the microphone"
     },
     "POST /api/v1/hosts/:id/speech/start": {
-      "screen": "마이크로 받아쓴다"
+      "screen": "Dictation through the microphone"
     },
     "POST /api/v1/hosts/:id/speech/use": {
       "todo": "P5"
     },
     "POST /api/v1/hosts/:id/terminal-files": {
-      "screen": "끌어다 놓은 파일을 화면이 잠시 맡긴다"
+      "screen": "Temporary storage for files dropped on the screen"
     },
     "POST /api/v1/hosts/:id/terminal-title": {
       "todo": "P5"
@@ -723,7 +723,7 @@
       "todo": "P5"
     },
     "POST /api/v1/hosts/:id/visual-page": {
-      "screen": "화면에 그림과 글을 그릴 자료다"
+      "screen": "Data for drawing images and text on the screen"
     },
     "POST /api/v1/hosts/:id/worktrees": {
       "todo": "P2"
@@ -736,7 +736,7 @@
       "grade": "confirm"
     },
     "POST /api/v1/hosts/local": {
-      "user": "Pitter와 기기를 잇고 끊는 일이다"
+      "user": "Connecting and disconnecting devices"
     },
     "POST /api/v1/knowledge/answers/:id/cancel": {
       "todo": "P5"
@@ -769,28 +769,28 @@
       "todo": "P4"
     },
     "POST /api/v1/pair": {
-      "user": "폰을 등록하고 해제하는 일이다"
+      "user": "Registering and removing phones"
     },
     "POST /api/v1/push/app": {
-      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+      "user": "A phone turns its own notifications on and off"
     },
     "POST /api/v1/push/app/test": {
-      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+      "user": "A phone turns its own notifications on and off"
     },
     "POST /api/v1/push/subscribe": {
-      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+      "user": "A phone turns its own notifications on and off"
     },
     "POST /api/v1/push/test": {
-      "user": "폰이 자기 알림을 켜고 끄는 일이다"
+      "user": "A phone turns its own notifications on and off"
     },
     "POST /api/v1/remote/code": {
-      "user": "폰을 등록하고 해제하는 일이다"
+      "user": "Registering and removing phones"
     },
     "POST /api/v1/runs/:id/cancel": {
       "todo": "P3"
     },
     "POST /api/v1/runs/:id/decide": {
-      "user": "워크플로가 사용자에게 묻는 단계의 답이다"
+      "user": "The answer to a workflow step that asks the user"
     },
     "POST /api/v1/schedule": {
       "todo": "P3"
@@ -811,19 +811,19 @@
       "todo": "P5"
     },
     "POST /api/v1/unlock/passkey": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "POST /api/v1/unlock/passkey/options": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "POST /api/v1/unlock/passkey/register": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "POST /api/v1/unlock/passkey/register/options": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "POST /api/v1/unlock/pin": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "POST /api/v1/video/check": {
       "command": "video check"
@@ -859,19 +859,19 @@
       "todo": "P3"
     },
     "PUT /api/v1/admin-lock/pin": {
-      "user": "관리 잠금을 걸고 푸는 일이다"
+      "user": "Setting and releasing the admin lock"
     },
     "PUT /api/v1/awake": {
       "todo": "P5"
     },
     "PUT /api/v1/browser/pages/:id/marks": {
-      "screen": "사용자가 페이지에서 요소를 고르는 화면이다"
+      "screen": "The user picks an element on a page"
     },
     "PUT /api/v1/browser/pages/:id/profile": {
       "todo": "P5"
     },
     "PUT /api/v1/browser/permissions": {
-      "user": "사이트에 카메라·마이크 같은 권한을 주는 일이다"
+      "user": "Granting a site permissions such as camera and microphone"
     },
     "PUT /api/v1/browser/prefs": {
       "todo": "P5"
@@ -907,13 +907,13 @@
       "todo": "P2"
     },
     "WS agent.approve": {
-      "user": "에이전트가 사용자에게 묻는 실행 허용이다"
+      "user": "An agent asks the user for permission to run"
     },
     "WS agent.assistant": {
       "todo": "P2"
     },
     "WS agent.attach": {
-      "screen": "화면이 새 소식을 받으려고 구독한다"
+      "screen": "The screen subscribes to updates"
     },
     "WS agent.close": {
       "command": "session close"
@@ -925,7 +925,7 @@
       "todo": "P2"
     },
     "WS agent.detach": {
-      "screen": "화면이 새 소식을 받으려고 구독한다"
+      "screen": "The screen subscribes to updates"
     },
     "WS agent.forkTerminal": {
       "todo": "P2"
@@ -964,13 +964,13 @@
       "command": "session read"
     },
     "WS asks.watch": {
-      "screen": "화면이 새 소식을 받으려고 구독한다"
+      "screen": "The screen subscribes to updates"
     },
     "WS terminal.attach": {
-      "screen": "화면이 새 소식을 받으려고 구독한다"
+      "screen": "The screen subscribes to updates"
     },
     "WS terminal.bell": {
-      "screen": "화면이 새 소식을 받으려고 구독한다"
+      "screen": "The screen subscribes to updates"
     },
     "WS terminal.buffer": {
       "command": "terminal read"
@@ -984,7 +984,7 @@
       "grade": "ask"
     },
     "WS terminal.detach": {
-      "screen": "화면이 새 소식을 받으려고 구독한다"
+      "screen": "The screen subscribes to updates"
     },
     "WS terminal.input": {
       "todo": "P5",
@@ -998,68 +998,68 @@
       "grade": "ask"
     },
     "WS terminal.resize": {
-      "screen": "보고 있는 화면의 크기에 맞춘다"
+      "screen": "Fits the size of the visible screen"
     },
     "WS terminal.restore": {
-      "screen": "폰에 맞춘 크기를 되돌린다"
+      "screen": "Restores the size changed for a phone"
     },
     "WS terminal.setPaneTitle": {
       "todo": "P5"
     },
     "WS terminal.unwatchChat": {
-      "screen": "화면이 새 소식을 받으려고 구독한다"
+      "screen": "The screen subscribes to updates"
     },
     "WS terminal.watchChat": {
-      "screen": "화면이 새 소식을 받으려고 구독한다"
+      "screen": "The screen subscribes to updates"
     },
     "WS work.watch": {
-      "screen": "화면이 새 소식을 받으려고 구독한다"
+      "screen": "The screen subscribes to updates"
     }
   },
   "manual": {
-    "소켓 › 기기(시뮬레이터·에뮬레이터) 화면과 조작": {
+    "Socket › Device (simulator, emulator) screen and input": {
       "todo": "P5"
     },
-    "소켓 › 원격 컴퓨터 화면과 조작": {
-      "screen": "사용자가 다른 컴퓨터를 직접 보고 만지는 화면이다. 에이전트는 pitter computer를 쓴다"
+    "Socket › Remote computer screen and input": {
+      "screen": "The screen where the user controls another computer. Agents use pitter computer"
     },
-    "소켓 › 에이전트 공간 화면과 조작": {
-      "screen": "사용자가 공간을 이어받아 직접 만지는 화면이다"
+    "Socket › Agent space screen and input": {
+      "screen": "The screen where the user takes over an agent space"
     },
-    "앱 메뉴 › Pitter에 관하여": {
+    "App menu › About Pitter": {
       "todo": "P5"
     },
-    "앱 메뉴 › 업데이트 확인": {
-      "user": "켜 둔 앱을 바꾸고 다시 켜는 일이다"
+    "App menu › Check for updates": {
+      "user": "Replacing and restarting the running app"
     },
-    "앱 메뉴 › 설정": {
-      "screen": "설정 화면을 연다"
+    "App menu › Settings": {
+      "screen": "Opens the settings screen"
     },
-    "앱 메뉴 › Pitter 서버 바꾸기": {
-      "user": "이 창이 붙을 컴퓨터를 고르는 일이다"
+    "App menu › Change Pitter server": {
+      "user": "Choosing the computer that this window connects to"
     },
-    "앱 메뉴 › 창을 닫으면 트레이에 유지": {
+    "App menu › Keep running in tray on close": {
       "todo": "P5"
     },
-    "앱 메뉴 › 가리기와 종료": {
-      "screen": "사용자의 창을 다룬다"
+    "App menu › Hide and quit": {
+      "screen": "Handles the user's window"
     },
-    "앱 메뉴 › 탭 열기와 닫기, 빠른 이동": {
-      "screen": "사용자가 보는 탭을 바꾼다"
+    "App menu › Open and close tabs, quick open": {
+      "screen": "Changes the tab that the user is viewing"
     },
-    "앱 메뉴 › 편집, 보기, 창": {
-      "screen": "사용자의 창과 글 선택을 다룬다"
+    "App menu › Edit, view, window": {
+      "screen": "Handles the user's window and text selection"
     },
-    "트레이 메뉴 › 기기 상태": {
+    "Tray menu › Device state": {
       "command": "host list"
     },
-    "트레이 메뉴 › 열기, 업데이트, 서버 바꾸기, 종료": {
-      "screen": "앱 메뉴와 같은 일이다"
+    "Tray menu › Open, update, change server, quit": {
+      "screen": "Same as the app menu"
     },
-    "브라우저 우클릭 메뉴": {
-      "screen": "사용자가 자기 탭에서 쓴다. 에이전트는 자기 공간에서 pitter browser run을 쓴다"
+    "Browser context menu": {
+      "screen": "Used in the user's own tab. Agents use pitter browser run in their own space"
     },
-    "데스크톱 설정 › 메뉴 막대 아이콘, 네트워크, 절전 방지": {
+    "Desktop settings › Menu bar icon, network, keep awake": {
       "todo": "P5"
     }
   }

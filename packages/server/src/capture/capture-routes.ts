@@ -3,7 +3,7 @@ import type { Hono } from 'hono'
 import { read, reply } from '../browser/browser-cli-reply.js'
 import type { Captures } from './captures.js'
 
-/** `pitter capture`가 부르는 경로. 명령이 꺼지면 연결이 끊기고 찍기도 멈춘다. */
+/** Routes for `pitter capture`. Killing the command closes the connection and stops the capture. */
 export function mountCaptureCliRoutes(cli: Hono, captures: Captures): void {
   cli.get('/capture/screens', (c) =>
     reply(c, () => ({
@@ -15,7 +15,7 @@ export function mountCaptureCliRoutes(cli: Hono, captures: Captures): void {
     const which = CAPTURE_MENUS.find((m) => m === c.req.param('which'))
     if (!which)
       return c.json(
-        { code: 'bad_request', message: `메뉴는 ${CAPTURE_MENUS.join(', ')} 가운데 고른다.` } satisfies ApiError,
+        { code: 'bad_request', message: `Choose a menu: ${CAPTURE_MENUS.join(', ')}.` } satisfies ApiError,
         400,
       )
     return reply(c, () => ({ menu: captures.menu(which, c.req.query('lang') === 'en' ? 'en' : 'ko') }))

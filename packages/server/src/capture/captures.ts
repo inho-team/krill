@@ -1,4 +1,4 @@
-// Pitter 화면을 찍는다. 켜 둔 창이 아니라 예시 데이터로 연 화면을 브라우저 공간에서 찍어 사용자의 창을 건드리지 않는다.
+// Takes pictures of Pitter screens. It opens sample data in a browser space, so the user's window is never touched.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ActionError } from '@pitter/browser'
@@ -27,9 +27,9 @@ function demoUrl(site: string, screen: DemoScreen, q: CliCaptureShot): string {
   return url.href
 }
 
-/** 몇 번째 동작에서 멈췄는지 알린다. 입력한 글은 옮기지 않는다. */
+/** Names the step that failed, without repeating the typed text. */
 function stepFailed(n: number, step: CaptureStep, e: unknown): unknown {
-  return e instanceof ActionError ? new ActionError(e.code, `${n}번째 동작(${step.do})에서 멈췄다: ${e.message}`) : e
+  return e instanceof ActionError ? new ActionError(e.code, `Stopped at step ${n} (${step.do}): ${e.message}`) : e
 }
 
 export class Captures {
@@ -40,24 +40,24 @@ export class Captures {
     private readonly opts: { webRoot?: string | undefined; menus?: CaptureMenus | undefined; now?: () => number },
   ) {}
 
-  /** 찍을 수 있는 화면. 웹 파일과 함께 배포되어 화면과 목록이 어긋나지 않는다. */
+  /** The available screens. The list ships with the web files, so the two always match. */
   screens(): DemoScreen[] {
     let text: string
     try {
       text = readFileSync(join(this.root(), 'demo-screens.json'), 'utf8')
     } catch (e) {
       if (e instanceof ActionError) throw e
-      throw new ActionError('not_found', '이 Pitter에는 화면 목록이 없다. 앱을 새 판으로 바꾼다.')
+      throw new ActionError('not_found', 'This Pitter has no screen list. Update the app.')
     }
     return DemoScreens.parse(JSON.parse(text))
   }
 
   menu(which: CaptureMenu, lang: 'ko' | 'en'): MenuLine[] {
-    if (!this.opts.menus) throw new ActionError('not_found', '이 Pitter에는 메뉴가 없다. 데스크톱 앱에서만 읽는다.')
+    if (!this.opts.menus) throw new ActionError('not_found', 'This Pitter has no menus. Only the desktop app does.')
     return this.opts.menus(which, lang)
   }
 
-  /** 한 번에 하나씩 한다. 차례를 기다리다 끊긴 요청은 시작하지 않는다. */
+  /** Runs one at a time. A request that disconnects while waiting never starts. */
   shot(q: CliCaptureShot, signal: AbortSignal): Promise<CliCaptured> {
     const work = this.queue.then(() => this.run(q, signal))
     this.queue = work.catch(() => undefined)
@@ -66,7 +66,7 @@ export class Captures {
 
   private root(): string {
     if (this.opts.webRoot) return this.opts.webRoot
-    throw new ActionError('not_found', '이 Pitter에는 웹 화면 파일이 없다.')
+    throw new ActionError('not_found', 'This Pitter has no web files.')
   }
 
   private async run(q: CliCaptureShot, signal: AbortSignal): Promise<CliCaptured> {
@@ -76,13 +76,13 @@ export class Captures {
     if (!screen)
       throw new ActionError(
         'not_found',
-        `모르는 화면: ${q.screen}. 쓸 수 있는 화면: ${screens.map((s) => s.id).join(', ')}`,
+        `Unknown screen: ${q.screen}. Available screens: ${screens.map((s) => s.id).join(', ')}`,
       )
     const size = q.size ?? screen.size ?? CAPTURE_SIZE
     const site = await openDemoSite(this.root())
     let space: string | undefined
     try {
-      space = this.browser.create({ name: `화면 캡처: ${screen.name.ko}` }).id
+      space = this.browser.create({ name: `Capture: ${screen.name.en}` }).id
       const run = this.browser.start(space)
       signal.addEventListener('abort', run.end)
       try {

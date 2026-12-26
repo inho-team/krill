@@ -95,7 +95,7 @@ type WsHandler = {
   close(): void
 }
 
-/** 로컬 창(local)이나 폰(phone)이 쓰는 앱의 경로. 폰 앱은 외부 접속을 열 때마다 만든다. */
+/** Routes of the app that the local window or a phone uses. The phone app is rebuilt each time external access opens. */
 export type OnRoutes = (at: 'local' | 'phone', routes: readonly { method: string; path: string }[]) => void
 
 export type ExternalOptions = {

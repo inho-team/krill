@@ -160,7 +160,7 @@ export function createCliRoutes(
   })
   cli.use('/capture/*', async (c, next) => {
     if (!c.get('caller').local)
-      return fail(c, 403, 'forbidden', '화면 캡처 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+      return fail(c, 403, 'forbidden', 'Capture commands work only on the computer that runs the Pitter app.')
     await next()
   })
   // 다른 기기의 장면은 다음 단계에서 연다.

@@ -13,7 +13,7 @@ type TrayOptions = {
   changeServer?: () => void
 }
 
-/** 메뉴 막대 아이콘의 메뉴 항목. */
+/** Entries of the menu bar icon. */
 export function trayTemplate(opts: Omit<TrayOptions, 'iconPath'>, hosts: TrayHost[]): MenuItemConstructorOptions[] {
   const L = (k: string, e: string) => (opts.ko ? k : e)
   const stateLabel = (s: string) =>
@@ -42,7 +42,7 @@ export function trayTemplate(opts: Omit<TrayOptions, 'iconPath'>, hosts: TrayHos
   ]
 }
 
-/** 메뉴 막대 아이콘. 창을 닫아도 앱은 여기 남는다(설계 5.2). 기기 상태는 5초마다 새로 읽는다. */
+/** Menu bar icon. The app stays here after its window closes (design 5.2). Device state is read every 5 seconds. */
 export function createTray(opts: TrayOptions): { destroy(): void } {
   const tray = new Tray(nativeImage.createFromPath(opts.iconPath))
   tray.setToolTip('Pitter')

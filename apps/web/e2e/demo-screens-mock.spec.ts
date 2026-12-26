@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { DemoScreens } from '@pitter/protocol'
 import { readFileSync } from 'node:fs'
 
-// `pitter capture`가 찍는 화면. 목록과 실제 화면이 어긋나면 여기서 멈춘다.
+// The screens that `pitter capture` takes. Fails when the list and the real UI differ.
 const screens = DemoScreens.parse(
   JSON.parse(readFileSync(new URL('../public/demo-screens.json', import.meta.url), 'utf8')),
 )
@@ -11,7 +11,7 @@ const css = (target: string) => {
   return target.slice('loc=css:'.length)
 }
 
-test('화면의 이름은 겹치지 않고, 왼쪽 단추는 모두 목록에 있다', async ({ page }) => {
+test('screen names are unique and every rail button is listed', async ({ page }) => {
   const ids = screens.map((s) => s.id)
   expect(new Set(ids).size).toBe(ids.length)
   await page.goto('/?mock=1')
@@ -24,13 +24,13 @@ test('화면의 이름은 겹치지 않고, 왼쪽 단추는 모두 목록에 �
 
 for (const s of screens)
   for (const lang of ['ko', 'en'])
-    test(`${s.id} 화면이 열린다 (${lang})`, async ({ page }) => {
+    test(`opens ${s.id} (${lang})`, async ({ page }) => {
       const errors: string[] = []
       page.on('pageerror', (e) => errors.push(e.message))
       await page.setViewportSize(s.size ?? { width: 1440, height: 900 })
       await page.goto(`/?${new URLSearchParams({ ...s.query, mock: '1', lang })}`)
       for (const step of s.steps) {
-        if (step.do !== 'click') throw new Error(`이 시험이 모르는 동작: ${step.do}`)
+        if (step.do !== 'click') throw new Error(`This test does not know the step: ${step.do}`)
         await page.locator(css(step.target)).click()
       }
       await expect(page.locator(css(s.ready))).toBeVisible()
@@ -39,7 +39,7 @@ for (const s of screens)
       expect(errors).toEqual([])
     })
 
-test('주소로 고른 스킨과 테마가 걸린다', async ({ page }) => {
+test('applies the skin and theme from the address', async ({ page }) => {
   await page.goto('/?mock=1&skin=navy&theme=light')
   await expect(page.locator('html')).toHaveAttribute('data-skin', 'navy')
   await expect(page.locator('html')).toHaveClass(/light/)

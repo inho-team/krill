@@ -10,8 +10,8 @@ async function rig() {
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
   const root = join(dir, 'web')
   mkdirSync(join(root, 'assets'), { recursive: true })
-  writeFileSync(join(dir, 'secret.txt'), '비밀')
-  writeFileSync(join(root, 'index.html'), '<p>화면</p>')
+  writeFileSync(join(dir, 'secret.txt'), 'secret')
+  writeFileSync(join(root, 'index.html'), '<p>screen</p>')
   writeFileSync(join(root, 'assets/a.js'), '1')
   symlinkSync(join(dir, 'secret.txt'), join(root, 'link.txt'))
   const site = await openDemoSite(root)
@@ -19,7 +19,7 @@ async function rig() {
   return site
 }
 
-/** fetch는 '..'을 미리 정리하므로 적은 경로를 그대로 보낸다. */
+/** fetch normalizes '..', so send the path exactly as written. */
 const raw = (url: string, path: string, headers: Record<string, string> = {}, method = 'GET') =>
   new Promise<number>((ok, bad) => {
     const { hostname, port } = new URL(url)
@@ -31,10 +31,10 @@ const raw = (url: string, path: string, headers: Record<string, string> = {}, me
       .end()
   })
 
-test('웹 파일만 준다', async () => {
+test('serves only web files', async () => {
   const site = await rig()
   const page = await fetch(`${site.url}/?mock=1`)
-  expect([page.status, await page.text()]).toEqual([200, '<p>화면</p>'])
+  expect([page.status, await page.text()]).toEqual([200, '<p>screen</p>'])
   expect(page.headers.get('cache-control')).toBe('no-store')
   expect(page.headers.get('content-security-policy')).toContain("connect-src 'self' data: blob:")
   expect((await fetch(`${site.url}/assets/a.js`)).headers.get('content-type')).toContain('text/javascript')
@@ -42,7 +42,7 @@ test('웹 파일만 준다', async () => {
     expect(await raw(site.url, path), path).toBe(404)
 })
 
-test('폴더 밖, 다른 이름으로 부른 것, 쓰기는 거절한다', async () => {
+test('refuses paths outside the folder, another Host and writes', async () => {
   const site = await rig()
   for (const path of ['/../secret.txt', '/%2e%2e/secret.txt', '/assets/..%2f..%2fsecret.txt', '/link.txt'])
     expect(await raw(site.url, path), path).toBe(404)
@@ -50,7 +50,7 @@ test('폴더 밖, 다른 이름으로 부른 것, 쓰기는 거절한다', async
   expect(await raw(site.url, '/', {}, 'POST')).toBe(404)
 })
 
-test('닫으면 더 받지 않는다', async () => {
+test('accepts nothing after closing', async () => {
   const site = await rig()
   site.close()
   await expect(raw(site.url, '/')).rejects.toThrow()

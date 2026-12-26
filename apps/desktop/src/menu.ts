@@ -8,7 +8,7 @@ const reloadWindow = (w: BaseWindow | undefined) => {
   if (w instanceof BrowserWindow) w.reload()
 }
 
-/** 앱 메뉴의 항목. ⌃` 는 화면이 직접 받는다(메뉴 단축키로 잡으면 화면 keydown까지 안 간다). */
+/** App menu entries. The page handles ⌃` itself, because a menu shortcut would swallow the keydown. */
 export function menuTemplate(
   send: (cmd: DesktopCommand) => void,
   ko: boolean,

@@ -24,7 +24,7 @@ export function readAwake(raw: unknown): AwakeSetting | undefined {
   return typeof v.on === 'boolean' ? { mode: v.on ? 'on' : 'off', screen: false } : undefined
 }
 
-/** 설정을 두는 파일. 없거나 깨졌으면 기본값을 쓰게 한다. */
+/** The settings file. A missing or broken file falls back to the default. */
 export const awakeFile = (file: string) => ({
   load: (): unknown => {
     try {
