@@ -7,19 +7,10 @@ import { scheduleTime } from './automation-time.js'
 
 type Change = Extract<ToolChange, { kind: `schedule${string}` }>
 type Submit = (edit: Change) => Promise<AutomationPage>
-export function AutomationShortcut() {
+export function AutomationIntro() {
   const { t } = useI18n()
-  const { settings, patch } = usePitterSettings()
   return (
-    <section className="quick-editor" data-setting="showAutomationsButton">
-      <label className="quick-check">
-        <input
-          type="checkbox"
-          checked={settings.showAutomationsButton}
-          onChange={(e) => void patch({ showAutomationsButton: e.target.checked })}
-        />
-        {t('settings.showAutomationsButton')}
-      </label>
+    <section className="quick-editor" data-setting="openAutomations">
       <p>{t('settings.autoInfo')}</p>
     </section>
   )

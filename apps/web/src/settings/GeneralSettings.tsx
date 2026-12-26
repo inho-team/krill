@@ -151,23 +151,7 @@ export function Shortcuts({ local }: { local: boolean }) {
 }
 
 export function MobileAccess({ client }: Pick<Props, 'client'>) {
-  const { settings, patch } = usePitterSettings()
-  const { t } = useI18n()
-  return (
-    <>
-      <div className="prefs-list" data-setting="showMobileButton">
-        <label>
-          <span>{t('settings.showMobileButton')}</span>
-          <input
-            type="checkbox"
-            checked={settings.showMobileButton}
-            onChange={(e) => void patch({ showMobileButton: e.target.checked })}
-          />
-        </label>
-      </div>
-      <RemotePanel client={client} local settingsPage />
-    </>
-  )
+  return <RemotePanel client={client} local settingsPage />
 }
 
 /** 폰 크기 세션 복원(원격 설정 restoreMinutes·keepPhoneSize를 그대로 쓴다). */

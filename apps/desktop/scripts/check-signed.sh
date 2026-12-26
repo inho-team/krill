@@ -26,6 +26,14 @@ while IFS= read -r file; do
       ;;
   esac
 done < <(find "$app/Contents" -path '*/Resources/web' -prune -o -type f \( -perm +111 -o -name '*.dylib' -o -name '*.node' \) -print)
+# Without this requirement, older releases could open the keychain items of this app. The number must match keyName in the app.
+want=$(sed -n "s/.*: 'Pitter \([0-9]*\)').*/\1/p" "$here/src/old-key.ts")
+[[ "$want" =~ ^[0-9]+$ ]] || fail 'could not read the number in keyName'
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :PitterKeyGeneration' "$app/Contents/Info.plist")" == "$want" ]] ||
+  fail 'PitterKeyGeneration differs from the number in keyName'
+[[ "$(codesign -d -r- "$app" 2>/dev/null)" == *"info[PitterKeyGeneration] >= \"$want\""* ]] ||
+  fail 'the signing requirement does not check PitterKeyGeneration'
+codesign --verify --strict "$app" || fail 'the app does not satisfy its own signing requirement'
 fuses=$(pnpm --dir "$here" exec electron-fuses read --app "$app")
 for want in 'RunAsNode is Disabled' 'EnableNodeOptionsEnvironmentVariable is Disabled' \
   'EnableNodeCliInspectArguments is Disabled' 'EnableEmbeddedAsarIntegrityValidation is Enabled' \

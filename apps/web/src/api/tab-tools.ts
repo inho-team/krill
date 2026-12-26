@@ -122,6 +122,8 @@ export function createTabTools(d: Deps) {
       return tab.assistant || s.agents[hostId]?.some((a) => a.sessionId === sessionId) ? tab : undefined
     }
     if (tab.kind === 'space') return s.browserSpaces.some((x) => x.id === tab.spaceId) ? tab : undefined
+    // 화면마다 하나라 id가 같으면 위에서 걸러졌다.
+    if (tab.kind === 'view') return tab
     if ('connectionId' in tab) return filesAgain(tab, s)
     if (tab.kind === 'log' || tab.kind === 'scene') return viewAgain(tab, s)
     return s.hosts.some((h) => h.id === tab.hostId) ? tab : undefined

@@ -1,5 +1,5 @@
 import type { VideoJob, WorkFile } from '@pitter/protocol'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { EngineMark } from '../agent/EngineMark.js'
 import { Avatar } from '../chrome/AgentsPanel.js'
@@ -17,13 +17,10 @@ type Props = {
   owners: Map<string, string>
   onChat(at: { hostId: string; sessionId: string }): void
   onVideo(jobId: string): void
-  /** 제목 줄의 양 끝에 두는 단추. */
-  start?: ReactNode
-  end?: ReactNode
 }
 
-/** 작업 현장: 지금 일하는 에이전트를 카드로 모아 본다. 채널과 같은 층의 화면이라 보는 동안만 그린다. */
-export function WorkPane({ store, owners, onChat, onVideo, start, end }: Props) {
+/** 작업 현장: 지금 일하는 에이전트를 카드로 모아 본다. 보는 동안만 그린다. */
+export function WorkPane({ store, owners, onChat, onVideo }: Props) {
   const { t } = useI18n()
   const [filter, setFilter] = useState<Filter>('all')
   const disconnected = usePitter(store, (s) => s.disconnected)
@@ -47,7 +44,6 @@ export function WorkPane({ store, owners, onChat, onVideo, start, end }: Props) 
   return (
     <section className="work-floor" aria-label={t('work.title')}>
       <header className="ch-head">
-        {start}
         <h2 className="ch-title">{t('work.title')}</h2>
         {!!views?.length &&
           FILTERS.map((f) => (
@@ -55,7 +51,6 @@ export function WorkPane({ store, owners, onChat, onVideo, start, end }: Props) 
               {t(`work.filter.${f}`, { count: pick(f).length })}
             </button>
           ))}
-        {end}
       </header>
       {!views ? (
         <Empty text={t(disconnected ? 'work.offline' : 'work.loading')} />

@@ -4,7 +4,6 @@ import { Link, Markdown } from '../agent/Markdown.js'
 import type { KnowledgeClient } from '../api/knowledge.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
-import { useEscape } from '../theme/useEscape.js'
 import { titleOf } from './Answer.js'
 import { statusText } from './Library.js'
 import { MARK, markRange } from './mark-range.js'
@@ -29,7 +28,6 @@ type Props = {
 export function SourcePane(p: Props) {
   const { t } = useI18n()
   const { found, open } = p
-  useEscape(p.onClose)
   const { source } = found
   const place = open.spot && placeText(t, open.spot)
   return (

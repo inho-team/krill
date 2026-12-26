@@ -1,55 +1,69 @@
-# Pitter 프로젝트 규칙
+# Pitter project rules
 
-Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으로 묶고 폰 브라우저까지 열어 주는 ADE다. 설계는 `docs/superpowers/specs/2026-12-18-krill-design.md`, 분석은 `docs/analysis/`, 계획은 `docs/superpowers/plans/`에 있다.
+Pitter (formerly krill) is an ADE that brings the orca apps running on each of your devices into one screen and opens them in a phone browser too. The design is in `docs/superpowers/specs/2026-12-18-krill-design.md`, analysis is in `docs/analysis/`, and plans are in `docs/superpowers/plans/`.
 
-## 이름
+## Language
 
-- 화면 문구, 앱 이름, 아이콘에는 `Pitter`를 쓴다.
-- 코드 안의 이름(`@pitter/*` 패키지, 타입, 함수)도 `pitter`다. 이 변경 전에 갈라진 브랜치는 `node scripts/rename-internal.mjs`를 실행해 커밋한 뒤 main을 합친다.
-- 명령은 `pitter`, 스킬은 `pitter-*`, 환경 변수는 `PITTER_*`, 메시지 표지는 `[pitter]`다. 이미 설치된 것이 동작하도록 `krill` 명령, `KRILL_*`, `krill: 끝냄`, 옛 쿠키도 계속 받는다. 다른 기기에 보내는 묶음 안의 파일 이름 `krill.mjs`는 바꾸지 않는다.
-- 앱 식별자는 `dev.pitter.desktop`, 데이터 폴더와 키체인 이름은 `Pitter`, DB는 `pitter.db`다. 첫 실행 때 `krill` 폴더를 복사하고, 옛 키로 잠긴 파일은 옛 이름으로 띄운 프로세스가 연다. 옛 폴더는 지우지 않는다.
-- 데몬(`dev.krill.daemon`), `krill Screen`, 두 데몬의 폴더와 다른 기기의 명령 폴더(`krill-cli`, `krill\cli`)는 아직 `krill`이다. 설치본과 권한이 이 이름에 묶여 있으므로 [이름 이전 설계](docs/superpowers/specs/2026-12-24-pitter-internal-rename-design.md)의 단계를 따라서만 바꾼다.
+- Write everything in the repository in English: code, comments, tests, error messages, docs, commit messages, and pull requests.
+- Korean is allowed only in the Korean locale tables (such as `apps/web/src/i18n/ko.ts`) and in code, data, or tests that must handle Korean input. Keep those strings as small as the case needs.
+- Older files still contain Korean and are being translated package by package. Do not add more. When you change a Korean comment or message, translate it.
 
-## 저장소 구성
+## Secrets and personal data
 
-| 경로 | 역할 |
+This repository is public. Treat every pushed commit as permanently published.
+
+- Never commit API keys, tokens, passwords, pairing codes, private keys, signing files, `.env` files, or user databases.
+- Never put real names, emails, usernames, home directory paths, device names, private hosts, or private IP addresses in code, tests, docs, logs, screenshots, commit messages, or pull requests. Do not commit original screenshots.
+- Use obvious placeholders: `me@example.com`, `/Users/me`, `192.0.2.1`, `example.ts.net`.
+- Read secrets from environment variables, the OS keychain, or the user data folder. Never log them or include them in error messages.
+- Before you commit, review the staged diff and run `gitleaks git --staged --redact`. CI scans the whole history. Add an exception to `.gitleaks.toml` only for a value you have confirmed is not a secret.
+- If a secret is exposed, tell the maintainer at once so it can be revoked. Deleting it in a later commit is not enough. Do not repeat the value in an issue, a pull request, or a chat.
+
+## Names
+
+- Use `Pitter` in UI text, the app name, and icons.
+- Names in code (`@pitter/*` packages, types, functions) are `pitter` too. On a branch that split off before this change, run `node scripts/rename-internal.mjs`, commit, and then merge main.
+- The command is `pitter`, skills are `pitter-*`, environment variables are `PITTER_*`, and the message marker is `[pitter]`. Keep accepting the `krill` command, `KRILL_*`, `krill: 끝냄`, and the old cookies so that existing installations keep working. Do not rename `krill.mjs` inside the bundle sent to other devices.
+- The app identifier is `dev.pitter.desktop`, the data folder is `Pitter`, the keychain name is `Pitter 2` (never shown on screen), and the database is `pitter.db`. The first launch copies the `krill` folder. Files locked with the keys of the old names (`Pitter`, `krill`) are resealed with the new key, and then the old keychain items are deleted. Do not delete the old folder.
+- The daemon (`dev.krill.daemon`), `krill Screen`, the folders of both daemons, and the command folders on other devices (`krill-cli`, `krill\cli`) are still `krill`. Installations and permissions depend on these names, so change them only by following the stages in the [internal rename design](docs/superpowers/specs/2026-12-24-pitter-internal-rename-design.md).
+
+## Repository layout
+
+| Path | Role |
 | --- | --- |
-| `packages/protocol` | krill API 타입(서버·화면 공용, zod) |
-| `packages/orca-client` | orca 연결기(orca MIT 코드 + 적합성 시험, 출처 고지 `NOTICE.md`) |
-| `packages/cli` | `pitter` 명령과 에이전트 스킬 본문·설치용 안내문 |
-| `packages/daemon` | Windows 터미널 데몬과 macOS 화면 모듈(orca Rust 호스트 + 세션·기록, 출처 고지 `NOTICE.md`) |
-| `packages/screen-mac` | `krill Screen` 맥 앱(Swift, 화면 캡처·입력. 데몬이 띄운다) |
-| `packages/video-engine` | 영상 엔진 `vengine`(Rust, 장면 JSON과 문장 WAV로 MP4를 만든다. 출처 고지 `NOTICE.md`) |
-| `packages/scene` | 3D 장면 키트(Three.js, 격리된 틀의 문서와 메시지, 내장 장소) |
-| `packages/server` | krill 서버(웹 서버, 번역, SQLite) |
-| `apps/desktop` | Electron 앱(main에서 서버 실행, 트레이) |
-| `apps/web` | React 웹 UI(Vite) |
-| `engine/` | 매매 엔진 `pitter-trade`(Rust 워크스페이스, 구조는 `engine/ARCHITECTURE.md`) |
-| `spikes/` | 버리는 시험 기록(검사 대상 아님) |
-| `docs/references/` | 참고 소스 클론(커밋하지 않음) |
+| `packages/protocol` | krill API types (shared by server and UI, zod) |
+| `packages/orca-client` | orca connector (orca MIT code plus conformance tests, attribution in `NOTICE.md`) |
+| `packages/cli` | `pitter` command, agent skill bodies, and installable stubs |
+| `packages/daemon` | Windows terminal daemon and macOS screen module (orca Rust host plus sessions and history, attribution in `NOTICE.md`) |
+| `packages/screen-mac` | `krill Screen` Mac app (Swift, screen capture and input, started by the daemon) |
+| `packages/video-engine` | `vengine` video engine (Rust, makes an MP4 from scene JSON and sentence WAVs, attribution in `NOTICE.md`) |
+| `packages/scene` | 3D scene kit (Three.js, documents and messages for the isolated frame, built-in places) |
+| `packages/server` | krill server (web server, translation, SQLite) |
+| `apps/desktop` | Electron app (runs the server in main, tray) |
+| `apps/web` | React web UI (Vite) |
+| `engine/` | `pitter-trade` trading engine (Rust workspace, structure in `engine/ARCHITECTURE.md`) |
+| `spikes/` | Throwaway experiment records (not checked) |
+| `docs/references/` | Reference source clones (not committed) |
 
-## 코드 규칙
+## Code
 
-- TypeScript `strict`. lint는 oxlint, 형식은 prettier, 시험은 vitest.
-- 커밋 전에 `pnpm check`(타입 검사·lint·형식·시험)가 통과해야 한다.
-- 코드 주석은 한국어로 쓴다.
-- 웹 UI는 orca 형식을 모른다. orca 응답을 다루는 코드는 `packages/orca-client`에만 둔다.
-- 모르는 orca 응답은 조용히 넘기지 않는다. 메서드 이름과 받은 값을 담은 오류로 올린다.
+- TypeScript `strict`. Lint with oxlint, format with prettier, test with vitest.
+- `pnpm check` (type check, lint, format, tests) must pass before you commit.
+- The web UI does not know orca formats. Keep code that handles orca responses in `packages/orca-client` only.
+- Do not silently ignore an unknown orca response. Raise an error that names the method and describes the received value, with any secrets removed.
 
-## 문서·커밋
+## Commits
 
-- 문서와 커밋 메시지는 한국어. 커밋 형식은 `영역(범위): 한국어 요약`.
-- 문서에 `/Users/` 같은 개인 절대 경로를 쓰지 않는다.
-- 토큰, 페어링 코드, 기기 이름, 사용자 이름을 커밋·로그·화면 캡처에 남기지 않는다. 화면 캡처 원본은 커밋하지 않는다.
+- Commit format: `type(scope): summary`, in English.
 
 ## orca
 
-- orca 코드는 MIT다. 가져온 코드의 고정 커밋과 라이선스 고지를 `packages/orca-client/NOTICE.md`에 유지한다.
-- krill 전용 `orca serve`를 띄우지 않는다. 켜 둔 orca 앱에 페어링으로 붙는다.
-- 실사용 orca 세션을 시험이 건드리지 않는다. 적합성 시험은 시험용 저장소·워크트리·터미널만 만들고 끝나면 지운다.
-- 정리 스크립트는 지우기 전에 대상을 출력한다. id가 시험 경로로 끝나고 본 워크트리가 아닐 때만 지운다.
+- orca code is MIT. Keep the pinned commit and license notice for imported code in `packages/orca-client/NOTICE.md`.
+- Do not start an `orca serve` just for krill. Attach to the running orca app by pairing.
+- Tests must not touch orca sessions in real use. Conformance tests create only test repositories, worktrees, and terminals, and delete them when they finish.
+- Cleanup scripts print their targets before deleting. Delete only when the id ends with the test path and it is not the main worktree.
 
-## 프로세스
+## Processes
 
-- 로컬 서버나 프로세스를 끌 때는 리스닝 포트·PID·명령을 확인하고 그 PID에만 SIGTERM을 보낸다. `pkill -f`, `killall`, `lsof -ti:<포트> | xargs kill`은 쓰지 않는다.
-- 이 맥에 설치하는 앱은 `pnpm --filter @pitter/desktop dist`로 만든다. Developer ID로 서명해야 다시 설치해도 키체인 확인 창이 뜨지 않는다. adhoc으로 다시 서명하지 않는다.
+- To stop a local server or process, check the listening port, PID, and command, then send SIGTERM to that PID only. Do not use `pkill -f`, `killall`, or `lsof -ti:<port> | xargs kill`.
+- Build the app you install on a Mac with `pnpm --filter @pitter/desktop dist`. It must be signed with a Developer ID so that reinstalling does not bring back the keychain prompt. Do not re-sign it ad hoc.

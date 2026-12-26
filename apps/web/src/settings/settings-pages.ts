@@ -123,7 +123,6 @@ export const pages = {
   automations: {
     icon: LayersIcon,
     items: [
-      'showAutomationsButton',
       'openAutomations',
       'autoCreate',
       'autoHistory',
@@ -284,7 +283,7 @@ export const pages = {
     ],
   },
   hostOptions: { icon: MonitorIcon, items: [] },
-  mobileAccess: { icon: PhoneIcon, items: ['showMobileButton', 'phonePairing', 'phoneDevices', 'restore'] },
+  mobileAccess: { icon: PhoneIcon, items: ['phonePairing', 'phoneDevices', 'restore'] },
   daemons: { icon: PlugIcon, items: ['pairingQr', 'connectRemote', 'thisComputer'] },
 } as const
 export type SettingsSection = keyof typeof pages
