@@ -19,12 +19,12 @@ import type { Store } from '../storage/store.js'
 
 export class TeamNotFound extends Error {
   constructor(kind: string, id: string) {
-    super(`${kind}를 찾지 못했다: ${id}`)
+    super(`${kind} not found: ${id}`)
   }
 }
 export class TeamBadInput extends Error {}
 
-/** 팀원마다 기억하는 맡은 일의 세션 수. */
+/** Number of task sessions remembered per member. */
 const WORK_LIMIT = 20
 const recent = (all: SessionBinding[], but: SessionBinding) =>
   all.filter((x) => x.hostId !== but.hostId || x.sessionId !== but.sessionId).slice(0, WORK_LIMIT)
@@ -35,7 +35,7 @@ type DocStore = Pick<
 >
 
 /**
- * 팀·팀원(Pitter 고유 상태). 소속은 팀의 memberIds가 원본이다. 바뀔 때마다 'teams'로 스냅샷을 알린다.
+ * Teams and members (Pitter's own state). Membership is defined by the team's memberIds. Every change announces a snapshot via 'teams'.
  */
 export class TeamsService extends EventEmitter {
   readonly assistant: Assistant
@@ -58,7 +58,7 @@ export class TeamsService extends EventEmitter {
       assistantBot: this.assistant.bot,
       ...(this.assistant.past.length ? { assistantPast: this.assistant.past } : {}),
       teams: this.teams.map((t) => ({ ...t })),
-      // 비서는 메인 대화의 묶음 없이 싣는다. 맡은 일은 늘 따로 연 세션에서 한다.
+      // The assistant is listed without its main conversation link. Its tasks always run in separately opened sessions.
       members: [...this.members, this.assistant.bot].map((m) => ({ ...m })),
     }
   }
@@ -76,7 +76,7 @@ export class TeamsService extends EventEmitter {
   member(id: string): Member {
     if (id === ASSISTANT_ID) return this.assistant.bot
     const m = this.members.find((x) => x.id === id)
-    if (!m) throw new TeamNotFound('팀원', id)
+    if (!m) throw new TeamNotFound('Member', id)
     return m
   }
 
@@ -168,7 +168,7 @@ export class TeamsService extends EventEmitter {
   }
 
   deleteMember(id: string): TeamsSnapshot {
-    if (id === ASSISTANT_ID) throw new TeamBadInput('비서는 지울 수 없습니다.')
+    if (id === ASSISTANT_ID) throw new TeamBadInput('The assistant cannot be deleted.')
     this.member(id)
     this.changeTogether(() => {
       this.members = this.members.filter((m) => m.id !== id)
@@ -185,7 +185,7 @@ export class TeamsService extends EventEmitter {
     return this.changed()
   }
 
-  /** 메인 대화를 정한다. 앞 대화는 맡은 일 쪽에 남긴다. 비서의 메인 대화는 여기서 바뀌지 않는다. */
+  /** Sets the main conversation. The previous one stays with the tasks. The assistant's main conversation is not changed here. */
   bindSession(id: string, session: SessionBinding): TeamsSnapshot {
     if (id === ASSISTANT_ID) return this.snapshot()
     const { session: before, works, ...m } = this.member(id)
@@ -194,7 +194,7 @@ export class TeamsService extends EventEmitter {
     return this.changed()
   }
 
-  /** 맡은 일을 하려고 연 세션을 적는다. 메인 대화는 그대로다. */
+  /** Records a session opened to do a task. The main conversation stays as it is. */
   addWork(id: string, session: SessionBinding): TeamsSnapshot {
     if (id === ASSISTANT_ID) return this.snapshot()
     const m = this.member(id)
@@ -202,8 +202,8 @@ export class TeamsService extends EventEmitter {
     return this.changed()
   }
 
-  // 소속과 담당, 워크플로우를 바꾸는 동기 리스너도 같은 트랜잭션에서 실행한다.
-  // 새 팀 구성으로 틀을 계산하므로, 실패하면 교체 전 배열을 복원한다.
+  // Synchronous listeners that change membership, assignees and workflows also run in the same transaction.
+  // The template is computed from the new team lineup, so on failure the array from before the swap is restored.
   private changeTogether(write: () => undefined): void {
     const { teams, members } = this
     this.store.transaction(write, () => {
@@ -229,13 +229,13 @@ export class TeamsService extends EventEmitter {
   private checkMembers(ids: string[], leadId: string | null): void {
     const known = new Set([ASSISTANT_ID, ...this.members.map((m) => m.id)])
     const missing = ids.filter((id) => !known.has(id))
-    if (missing.length) throw new TeamBadInput(`모르는 팀원: ${missing.join(', ')}`)
-    if (leadId !== null && !ids.includes(leadId)) throw new TeamBadInput('팀장은 팀원 중에서 고른다.')
+    if (missing.length) throw new TeamBadInput(`Unknown members: ${missing.join(', ')}`)
+    if (leadId !== null && !ids.includes(leadId)) throw new TeamBadInput('The team lead must be one of the members.')
   }
 
   team(id: string): Team {
     const t = this.teams.find((x) => x.id === id)
-    if (!t) throw new TeamNotFound('팀', id)
+    if (!t) throw new TeamNotFound('Team', id)
     return t
   }
 

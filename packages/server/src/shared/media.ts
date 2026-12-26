@@ -1,4 +1,4 @@
-/** Range 머리말의 구간 하나. last는 끝에서 센 바이트 수다. 없으면 파일 전체다. */
+/** One range from a Range header. last is a byte count from the end. Without it, the whole file. */
 export function byteRange(
   header: string | undefined,
 ): { start?: number; end?: number; last?: number } | 'bad' | undefined {
@@ -32,6 +32,6 @@ const MEDIA: Record<string, string> = {
   wav: 'audio/wav',
   ogg: 'audio/ogg',
 }
-/** 화면이 그대로 보일 수 있는 형식만 이름을 준다. 나머지는 내려받는 바이트다. */
+/** Only formats the screen can show as they are get a name. The rest are bytes to download. */
 export const mediaType = (path: string): string =>
   MEDIA[/\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? ''] ?? 'application/octet-stream'

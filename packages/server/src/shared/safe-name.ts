@@ -1,4 +1,4 @@
-/** 기기에 올릴 이름. 폴더와 제어 문자, 참조 표기를 깨는 큰따옴표를 빼고, 긴 이름은 확장자를 남기고 줄인다. */
+/** Name to upload to a device. Removes folders, control characters and double quotes that break reference notation, and shortens long names while keeping the extension. */
 export function safeName(raw: string): string {
   // eslint-disable-next-line no-control-regex
   const name = (raw.split(/[\\/]/).at(-1) ?? '').replace(/[\u0000-\u001f\u007f"]/g, '').trim()

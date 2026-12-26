@@ -1,6 +1,6 @@
-// Cloudflare Access 애플리케이션 토큰(Cf-Access-Jwt-Assertion) 검증.
-// Cloudflare 문서: RS256 서명, 공개키는 https://<팀>.cloudflareaccess.com/cdn-cgi/access/certs,
-// iss는 팀 주소와 정확히 같고 aud에 애플리케이션 AUD 태그가 있어야 하며 exp·nbf를 확인한다.
+// Verifies Cloudflare Access application tokens (Cf-Access-Jwt-Assertion).
+// Cloudflare docs: RS256 signature, public keys at https://<team>.cloudflareaccess.com/cdn-cgi/access/certs,
+// iss must equal the team address exactly, aud must contain the application AUD tag, and exp and nbf are checked.
 import { createPublicKey, verify as verifySig, type JsonWebKey, type KeyObject } from 'node:crypto'
 
 const SKEW = 60
@@ -18,7 +18,7 @@ export function createAccessVerifier(opts: {
   team: string
   aud: string
   fetch?: typeof fetch
-  /** 초 단위 현재 시각(시험용). */
+  /** Current time in seconds (for tests). */
   now?: () => number
 }): AccessVerifier {
   const iss = accessIssuer(opts.team)
@@ -42,12 +42,12 @@ export function createAccessVerifier(opts: {
           try {
             next.set(k.kid, createPublicKey({ key: k, format: 'jwk' }))
           } catch {
-            // 읽지 못하는 키는 건너뛴다.
+            // Skip keys that cannot be read.
           }
         }
         keys = next
       } catch {
-        // 받지 못하면 기존 키를 유지한다(검증은 그 키로만).
+        // If they cannot be fetched, keep the existing keys (and verify only with those).
       }
     })().finally(() => (pending = undefined)))
 
@@ -63,7 +63,7 @@ export function createAccessVerifier(opts: {
       try {
         return await check(jwt)
       } catch {
-        // 어떤 입력도 예외가 되지 않게 한다(업그레이드 처리기가 죽지 않도록).
+        // No input may turn into an exception (so the upgrade handler does not die).
         return false
       }
     },

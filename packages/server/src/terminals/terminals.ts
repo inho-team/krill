@@ -9,15 +9,15 @@ import { PHONE_CLIENT_ID } from './phone-fit.js'
 type Size = { cols: number; rows: number }
 type FitResult = { mode: 'mobile-fit' | 'desktop-fit' } & Size
 
-/** 데몬 터미널에 바라는 크기. 폰이 보는 동안은 폰 크기가 앞선다. */
+/** The size wanted for a daemon terminal. While a phone is watching, the phone size comes first. */
 type Wanted = { desktop?: Size; phone?: Size; before?: Size; applied?: Size }
 
-/** Pitter가 직접 맡는 터미널의 주인. 데몬 연결과 SSH 연결이 이 모양이다. */
+/** Owner of terminals Pitter runs directly. Daemon connections and SSH connections have this shape. */
 type Owner = Pick<DaemonConnection, 'state' | 'open' | 'resize' | 'closeSession'> & {
   readonly sessions: readonly (Size & { id: string; alive: boolean })[]
   input(id: string, data: string): void
 }
-/** SSH 터미널. hostId는 `ssh:<연결 id>`다. */
+/** SSH terminals. hostId is `ssh:<connection id>`. */
 export type SshOwners = {
   host(hostId: string): Owner
   on(event: 'sessions', fn: (hostId: string) => void): unknown
@@ -33,13 +33,13 @@ export type TerminalsOptions = {
 
 const key = (hostId: string, terminalId: string) => `${hostId}\u0000${terminalId}`
 const same = (a: Size | undefined, b: Size) => a?.cols === b.cols && a.rows === b.rows
-/** 데몬은 2칸 2줄보다 작은 크기를 받지 않는다. */
+/** The daemon does not accept sizes below 2 columns by 2 rows. */
 const atLeast2 = ({ cols, rows }: Size): Size => ({ cols: Math.max(2, cols), rows: Math.max(2, rows) })
 const sizeOf = ({ cols, rows }: Size): Size => ({ cols, rows })
 
 /**
- * 터미널 요청을 맡은 곳으로 보낸다. id가 `krill:`로 시작하면 Pitter 데몬, `ssh:`면 서버의 SSH 연결, 나머지는 orca 앱이다.
- * 데몬과 SSH는 크기를 하나만 알기 때문에 데스크톱 크기와 폰 크기를 여기서 기억한다.
+ * Sends terminal requests to whoever handles them. An id starting with `krill:` is the Pitter daemon, `ssh:` is the server's SSH connection, and the rest are the orca app.
+ * The daemon and SSH know only one size, so the desktop and phone sizes are remembered here.
  */
 export class Terminals {
   private readonly wanted = new Map<string, Wanted>()
@@ -50,17 +50,17 @@ export class Terminals {
     opts.ssh?.on('sessions', (hostId) => this.refresh(hostId, false))
   }
 
-  /** 터미널을 맡는 데몬이 붙은 기기에서는 데몬이 만든다. 데몬이 꺼져 있다고 orca로 바꿔 열지 않는다. */
+  /** On a device with a daemon that handles terminals, the daemon creates them. If the daemon is off, it does not fall back to orca. */
   async open(hostId: string, worktreeId: string, title?: string, wanted?: string): Promise<string> {
     const { deps, hosts, daemons } = this.opts
     const conn = hosts.connection(hostId)
     const daemon = daemons.get(hostId)
-    // 화면 전용 데몬은 터미널을 맡지 않는다. 끊겨 있어도 orca가 만든다.
+    // A screen-only daemon does not handle terminals. Even when it is disconnected, orca creates them.
     if (daemon?.terminals) {
       const { worktrees } = await hosts.worktrees(hostId)
       const cwd = worktrees.find((w) => w.id === worktreeId)?.path
-      if (cwd === undefined) throw new Error('워크트리를 찾을 수 없다')
-      // Windows 데몬은 WSL 안의 폴더에서 셸을 열지 못한다.
+      if (cwd === undefined) throw new Error('The worktree could not be found')
+      // The Windows daemon cannot open a shell in a folder inside WSL.
       if (daemon.platform !== 'win32' || /^[A-Za-z]:[\\/]/.test(cwd)) {
         const { shell, posix, wslDistro } = hosts.terminalShell(hostId)
         const create = (at: string) =>
@@ -73,7 +73,7 @@ export class Terminals {
             ...(wslDistro ? { wslDistro } : {}),
             ...(shell ? { windowsShell: shell } : {}),
           })
-        // 바라는 폴더가 그 사이 지워졌거나 셸이 접속해 있던 다른 컴퓨터의 폴더일 수 있다.
+        // The wanted folder may have been deleted meanwhile, or belong to another computer the shell was connected to.
         const session = await (wanted ? create(wanted).catch(() => create(cwd)) : create(cwd))
         return TERMINAL_PREFIX + session.id
       }
@@ -86,7 +86,7 @@ export class Terminals {
       try {
         return (await deps.createTerminalAt(conn, worktreeId, wanted)).handle
       } catch (e) {
-        // orca가 거절한 것이 분명할 때만 다시 연다. 닿았는지 모르면 터미널이 둘 생길 수 있다.
+        // Open again only when orca clearly refused. If it is unknown whether it got through, there could be two terminals.
         if (!(e instanceof OrcaRpcError)) throw e
       }
     }
@@ -109,7 +109,7 @@ export class Terminals {
     await this.orcaInput(hostId, terminalId, data)
   }
 
-  /** 데스크톱 화면의 크기. */
+  /** The size of the desktop screen. */
   async viewport(hostId: string, terminalId: string, cols: number, rows: number): Promise<void> {
     const { deps, hosts, clientId } = this.opts
     if (!isPitterTerminal(terminalId)) {
@@ -132,14 +132,14 @@ export class Terminals {
       try {
         await this.apply(hostId, terminalId)
       } catch (e) {
-        // 남겨 두면 데스크톱이 붙을 때마다 이 크기를 다시 보낸다.
+        // If kept, this size would be sent again every time a desktop attaches.
         if (w.phone === wanted) Object.assign(w, { phone, before })
         throw e
       }
       return { mode: 'mobile-fit', ...wanted }
     }
     const back = w.desktop ?? w.before
-    if (!back) throw new Error('되돌릴 크기를 모른다')
+    if (!back) throw new Error('The size to restore is unknown')
     w.phone = undefined
     await this.apply(hostId, terminalId)
     w.before = undefined
@@ -158,7 +158,7 @@ export class Terminals {
 
   private owner(hostId: string): Owner {
     const daemon = this.find(hostId)
-    if (!daemon) throw new Error('이 기기에 연결한 Pitter 데몬이 없다')
+    if (!daemon) throw new Error('No Pitter daemon is connected on this device')
     return daemon
   }
 
@@ -174,7 +174,7 @@ export class Terminals {
     return s && sizeOf(s)
   }
 
-  /** 바라는 크기를 데몬에 보낸다. 끊겨 있거나 아직 목록에 없으면 refresh가 나중에 맞춘다. */
+  /** Sends the wanted size to the daemon. If it is disconnected or not in the list yet, refresh fits it later. */
   private async apply(hostId: string, terminalId: string): Promise<void> {
     const w = this.want(hostId, terminalId)
     const size = w.phone ?? w.desktop ?? w.before
@@ -200,16 +200,16 @@ export class Terminals {
         this.wanted.delete(k)
         continue
       }
-      // 끊긴 사이 다른 Pitter가 크기를 바꿨을 수 있다. 다시 붙을 때 받은 목록이 지금 크기다.
+      // Another Pitter may have changed the size while disconnected. The list received on reattaching has the current size.
       if (reconnected) w.applied = this.sessionSize(hostId, terminalId)
-      // 실패하면 다음 크기 변경이나 재연결 때 다시 맞춘다.
+      // If it fails, it is fitted again on the next size change or reconnect.
       void this.apply(hostId, terminalId).catch(() => undefined)
     }
   }
 
   /**
-   * 입력은 desktop client로 보낸다(세 기기 모두 폰 크기 중에도 desktop을 받고 mobile은 거절, B1c 적합성).
-   * 거절되면 orca 버전마다 다를 수 있어 mobile로 한 번 더 보낸다. 둘 다 거절되면 처음 오류를 올린다.
+   * Input is sent as the desktop client (both devices accept desktop and refuse mobile even at phone size, B1c conformance).
+   * If refused, it is sent once more as mobile, since orca versions may differ. If both are refused, the first error is raised.
    */
   private async orcaInput(hostId: string, terminalId: string, data: string): Promise<void> {
     const { deps, hosts, clientId } = this.opts

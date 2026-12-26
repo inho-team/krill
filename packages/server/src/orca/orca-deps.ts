@@ -11,7 +11,7 @@ export type HostConnectionLike = EventEmitter & {
   reportFailure(reason: string): void
 }
 
-/** 서버가 쓰는 orca 기능. 시험에서는 가짜로 바꾼다. */
+/** The orca features the server uses. Tests replace them with fakes. */
 export type OrcaDeps = {
   setOrcaClientHome: typeof orca.setOrcaClientHome
   pairFromCode: typeof orca.pairFromCode
@@ -90,19 +90,19 @@ export type OrcaDeps = {
   hostPreferences: typeof orca.orcaHostPreferences
   terminalFiles: orca.OrcaTerminalFiles
   usage: orca.OrcaUsage
-  /** 상태 줄: 포트, 리소스, 에이전트 CLI 업데이트. */
+  /** Status bar: ports, resources, agent CLI updates. */
   machine: orca.OrcaMachine
   speech: orca.OrcaSpeech
-  /** 조작 전용 연결로만 부른다. */
+  /** Called only over the control-only connection. */
   computer: orca.OrcaComputer
-  /** 기기 칸: orca 터널, 에뮬레이터 RPC, 터널 위 adb, scrcpy. */
+  /** Device pane: orca tunnels, emulator RPC, adb over a tunnel, scrcpy. */
   openTunnel: typeof orca.openTunnel
   emulator: orca.OrcaEmulator
   adb: (open: () => Promise<Duplex>) => DeviceAdb
   startScrcpy: (adb: orca.ScrcpyAdb, serial: string, opts: orca.StartScrcpyOptions) => Promise<orca.ScrcpySession>
 }
 
-/** 기기 서비스가 쓰는 adb 부분. */
+/** The part of adb the device service uses. */
 export type DeviceAdb = Pick<orca.AdbClient, 'devices' | 'avdName' | 'shell'> & orca.ScrcpyAdb
 
 export function realOrcaDeps(): OrcaDeps {

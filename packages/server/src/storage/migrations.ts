@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 
-// 버전 0은 docs를 쓰던 DB와 새 빈 DB다. 배포한 단계는 유지하고 다음 단계만 추가한다.
+// Version 0 is a DB that used docs, or a new empty DB. Keep released steps and only add the next one.
 function version1(db: DatabaseSync) {
   function move(kind: string, table: string, columns = '') {
     db.exec(`CREATE TABLE ${table} (
@@ -57,11 +57,11 @@ function version1(db: DatabaseSync) {
   move('pushSub', 'push_subscriptions')
   move('device-lock', 'device_locks')
 
-  // 알 수 없는 문서는 원본에 둔다.
+  // Leave unknown documents in the original.
   if (!db.prepare('SELECT 1 FROM docs LIMIT 1').get()) db.exec('DROP TABLE docs')
 }
 
-// 봇이 만든 도구와 판. 판의 파일 내용은 판의 행에 둔다.
+// Tools made by bots, and their versions. A version's file contents live in the version's row.
 function version2(db: DatabaseSync) {
   for (const table of ['bot_tools', 'bot_tool_versions'])
     db.exec(`CREATE TABLE ${table} (
@@ -69,14 +69,14 @@ function version2(db: DatabaseSync) {
     )`)
 }
 
-// 영상 작업 목록.
+// List of video jobs.
 function version3(db: DatabaseSync) {
   db.exec(`CREATE TABLE video_jobs (
     id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)), created_at INTEGER NOT NULL
   )`)
 }
 
-// 연결 목록과 잠근 비밀값, 확인한 호스트 키.
+// Connection list, locked secrets, and confirmed host keys.
 function version4(db: DatabaseSync) {
   for (const table of ['connections', 'connection_secrets', 'connection_host_keys'])
     db.exec(`CREATE TABLE ${table} (
@@ -84,28 +84,28 @@ function version4(db: DatabaseSync) {
     )`)
 }
 
-// 3D 장면과 판의 목록. 파일은 데이터 폴더의 scenes에 둔다.
+// List of 3D scenes and versions. The files live in scenes in the data folder.
 function version5(db: DatabaseSync) {
   db.exec(`CREATE TABLE scenes (
     id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)), created_at INTEGER NOT NULL
   )`)
 }
 
-// 지식에 물은 질문과 답.
+// Questions asked of the knowledge base, and the answers.
 function version6(db: DatabaseSync) {
   db.exec(`CREATE TABLE knowledge_answers (
     id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)), created_at INTEGER NOT NULL
   )`)
 }
 
-// 명령으로 채팅을 멈추거나 닫은 기록.
+// Records of chats stopped or closed by a command.
 function version7(db: DatabaseSync) {
   db.exec(`CREATE TABLE session_marks (
     id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)), created_at INTEGER NOT NULL
   )`)
 }
 
-// 저장한 서버와 주고받는 전송과, 옮길 파일의 목록.
+// Transfers to and from saved servers, and the list of files to move.
 function version8(db: DatabaseSync) {
   for (const table of ['transfers', 'transfer_plans'])
     db.exec(`CREATE TABLE ${table} (
@@ -116,12 +116,12 @@ function version8(db: DatabaseSync) {
 const migrations = [version1, version2, version3, version4, version5, version6, version7, version8]
 export function migrate(db: DatabaseSync) {
   const version = Number(db.prepare('PRAGMA user_version').get()!.user_version)
-  if (version > migrations.length || version < 0) throw new Error(`지원하지 않는 Pitter DB 버전입니다. (${version})`)
+  if (version > migrations.length || version < 0) throw new Error(`Unsupported Pitter DB version. (${version})`)
   for (let i = version; i < migrations.length; i++) {
     migrations[i]!(db)
     db.exec(`PRAGMA user_version = ${i + 1}`)
   }
-  // 이름이 krill일 때의 열쇠를 옮긴다. 새 열쇠가 이미 있으면 그것을 쓴다.
+  // Move keys from when the name was krill. If a new key already exists, use that.
   db.exec(`INSERT OR IGNORE INTO settings (key, value)
     SELECT 'pitter.' || substr(key, 7), value FROM settings WHERE key LIKE 'krill.%'`)
   db.exec("DELETE FROM settings WHERE key LIKE 'krill.%'")

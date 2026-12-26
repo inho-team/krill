@@ -1,6 +1,6 @@
-// 실제 맥북 orca로 서버를 확인한다(Task 4 Step 5). 사용법: tsx scripts/smoke.ts
-// 시험 dataDir은 /tmp/krill-b1a-dev. 끝나면 시험 워크트리를 지우고 서버를 닫는다.
-// 이 컴퓨터 페어링으로 생긴 orca 기기는 출력된 id로 `orca pair revoke`한다.
+// Checks the server against the real orca on the local Mac (Task 4 Step 5). Usage: tsx scripts/smoke.ts
+// The test dataDir is /tmp/krill-b1a-dev. At the end it deletes the test worktree and closes the server.
+// Revoke the orca device created by pairing this computer with `orca pair revoke`, using the printed id.
 import { randomBytes } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import WebSocket from 'ws'
@@ -22,14 +22,14 @@ try {
     id: string
     state: string
   }
-  console.log('이 컴퓨터:', local.state)
+  console.log('this computer:', local.state)
   const tree = (await (await fetch(`${server.url}/api/v1/hosts/${local.id}/tree`, { headers: auth })).json()) as {
     worktrees: { id: string }[]
   }[]
   console.log(
-    '트리 저장소 수:',
+    'repositories in the tree:',
     tree.length,
-    '시험 워크트리 보임:',
+    'test worktree visible:',
     tree.some((r) => r.worktrees.some((w) => w.id === wt.id)),
   )
 
@@ -39,7 +39,7 @@ try {
   const seen = new Set<string>()
   let terminalId = ''
   const done = new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`시간 초과, 출력 끝: ${output.slice(-200)}`)), 20_000)
+    const timer = setTimeout(() => reject(new Error(`timed out, end of output: ${output.slice(-200)}`)), 20_000)
     ws.on('message', (raw) => {
       const m = JSON.parse(String(raw)) as { type: string; terminalId?: string; data?: string; message?: string }
       seen.add(m.type)
@@ -71,11 +71,11 @@ try {
   })
   ws.send(JSON.stringify({ v: 1, type: 'terminal.open', reqId: 'o', hostId: local.id, worktreeId: wt.id }))
   await done
-  console.log('받은 메시지 종류:', [...seen].sort().join(', '))
+  console.log('message types received:', [...seen].sort().join(', '))
   ws.send(JSON.stringify({ v: 1, type: 'terminal.close', hostId: local.id, terminalId }))
   await new Promise((r) => setTimeout(r, 500))
   ws.close()
-  console.log('통과: 키마다 보낸 입력이 순서대로 실행됨')
+  console.log('pass: input sent key by key ran in order')
 } finally {
   await server.close()
   await destroyScratchWorktrees(devConn)

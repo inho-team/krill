@@ -9,27 +9,27 @@ import type {
   Transfer,
 } from '@pitter/protocol'
 
-/** 저장하는 맡긴 일. */
+/** Handed-out work as stored. */
 export type SavedTask = {
   id: string
   title: string
   agent: string
   model?: string
   effort?: string
-  /** 처음 맡긴 본문. 다시 맡길 때 쓴다. 이 칸이 생기기 전의 작업에는 없다. */
+  /** The body as first handed out. Used when handing it out again. Missing on tasks from before this field existed. */
   body?: string
-  /** task close로 맡은 채팅을 닫았다. */
+  /** The chat that took the work was closed with task close. */
   chatClosed?: boolean
-  /** 다시 맡긴 앞뒤 작업. */
+  /** The tasks before and after a retry. */
   retryOf?: string
   retriedBy?: string
   state: CliTaskState
-  /** 맡긴 쪽. sessionId는 목록에 나오는 첫 ID. chat이면 소식을 채팅으로 보낼 수 있다. */
+  /** Who handed it out. sessionId is the first ID, the one shown in lists. With chat, news can be sent to a chat. */
   owner: { hostId: string | undefined; sessionId: string | null; chat: boolean }
   hostId: string
   worktreeId: string | null
   sessionId: string
-  /** 새 워크트리. 다시 부를 때 같은 값으로 묻는다. */
+  /** New worktree. Repeated calls ask with the same values. */
   fresh?: {
     repoId: string
     name: string
@@ -38,13 +38,13 @@ export type SavedTask = {
     setupSkipped: boolean
     baseChanged: boolean
   }
-  /** 마지막으로 맡긴 글. sendId: orca에 쓴 요청 ID(거부되어 새로 정했을 때만 requestId와 다르다). 다시 보낼 때 같은 글이 되게 저장한다. judged: 이 글의 차례를 이미 정했다. digest: 이어서 맡긴 본문의 해시. */
+  /** The last text handed out. sendId: the request ID used with orca (differs from requestId only when it was refused and a new one was chosen). Stored so a resend is the same text. judged: the turn for this text has already been decided. digest: hash of the follow-up body. */
   round: { requestId: string; sendId?: string; text: string; sent: boolean; judged?: boolean; digest?: string }
-  /** 같은 요청인지 가리는 입력의 해시. */
+  /** Hash of the input, to tell whether it is the same request. */
   input: string
-  /** 이미 알린 차례. */
+  /** The turn already announced. */
   told: string | null
-  /** 마지막 소식. held: 아직 전하지 못했다, sent: 채팅으로 보냈다, taken: 기다리던 명령이 받았다. */
+  /** Latest news. held: not delivered yet, sent: sent to the chat, taken: received by a waiting command. */
   news: {
     requestId: string
     state: CliTaskState
@@ -57,33 +57,33 @@ export type SavedTask = {
   updatedAt: number
 }
 
-/** 명령으로 채팅을 멈추거나 닫은 기록. */
+/** Record of a chat stopped or closed by a command. */
 export type SavedSessionMark = CliSessionMark & { id: string; hostId: string; sessionId: string }
 
 export type SavedTool = BotTool
-/** 판 하나의 파일. id는 `도구:번호`다. */
+/** The files of one version. id is `tool:number`. */
 export type SavedToolFiles = { toolId: string; n: number; files: ToolFiles }
 
 export type SavedConnection = Omit<Connection, 'saved'>
 export type SecretName = 'password' | 'privateKey' | 'passphrase'
-/** 잠근 값(base64). 평문은 저장하지 않는다. */
+/** Locked value (base64). Plain text is never stored. */
 export type SavedSecrets = { id: string } & Partial<Record<SecretName, string>>
 export type SavedHostKey = { id: string; key: HostKey; trustedAt: number }
 
-/** 전송 하나와 어디까지 했는지. 옮길 파일의 목록은 커서 따로 둔다. */
+/** One transfer and how far it got. The list of files to move is large, so it is kept separately. */
 export type SavedTransfer = Pick<
   Transfer,
   'id' | 'connectionId' | 'direction' | 'name' | 'items' | 'to' | 'state' | 'skipped' | 'failure' | 'createdAt'
 > & {
-  /** 옮길 파일 수와 크기. */
+  /** Number and size of the files to move. */
   total: number
   bytes: number
-  /** 다음에 옮길 파일의 순서와, 그 앞까지 옮긴 크기. */
+  /** Position of the next file to move, and the size moved before it. */
   next: number
   done: number
-  /** 옮기다 만 파일의 원본. 이을 때 그대로인지 본다. */
+  /** The original of a partly moved file. Checked for being unchanged when resuming. */
   part?: { size: number; modifiedAt: number }
-  /** 함께 옮기던 작은 파일의 수(next부터)와, 그 가운데 다 옮긴 것의 순서. */
+  /** Number of small files moved together (from next on), and the positions of those already done. */
   batch?: number
   ahead?: number[]
 }

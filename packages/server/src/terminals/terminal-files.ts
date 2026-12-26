@@ -15,12 +15,13 @@ import { toApiError } from '../shared/http.js'
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|heic|heif|tiff?)$/i
 
-/** 터미널에 끌어 놓거나 붙인 파일을 그 기기에 올리고 경로를 준다. 화면이 그 경로를 입력한다. */
+/** Uploads files dropped or pasted into a terminal to that device and returns the paths. The screen types those paths. */
 export function mountTerminalFileRoutes(app: Hono, hosts: HostsService): void {
-  // 끝내기 전에 묻기 위해 도는 프로그램이 있는지 본다. 데몬은 아직 알려 주지 않는다.
+  // Checks for a running program so it can ask before closing. The daemon does not report this yet.
   app.get('/api/v1/hosts/:id/terminal-running', async (c) => {
     const terminalId = c.req.query('id')
-    if (!terminalId) return c.json({ code: 'bad_request', message: '터미널 id가 필요하다.' } satisfies ApiError, 400)
+    if (!terminalId)
+      return c.json({ code: 'bad_request', message: 'A terminal id is required.' } satisfies ApiError, 400)
     if (isPitterTerminal(terminalId)) return c.json({ state: 'unknown' } satisfies TerminalRunning)
     try {
       const { conn, files } = hosts.terminalFilesFor(c.req.param('id'))
@@ -33,7 +34,7 @@ export function mountTerminalFileRoutes(app: Hono, hosts: HostsService): void {
   app.post('/api/v1/hosts/:id/terminal-title', async (c) => {
     const body = RenameTerminal.safeParse(await c.req.json().catch(() => null))
     if (!body.success || isPitterTerminal(body.data.terminalId))
-      return c.json({ code: 'bad_request', message: '이 터미널의 이름은 바꿀 수 없다.' } satisfies ApiError, 400)
+      return c.json({ code: 'bad_request', message: 'This terminal cannot be renamed.' } satisfies ApiError, 400)
     try {
       const { conn, files } = hosts.terminalFilesFor(c.req.param('id'))
       await files.rename(conn, body.data.terminalId, body.data.title)
@@ -47,11 +48,12 @@ export function mountTerminalFileRoutes(app: Hono, hosts: HostsService): void {
     '/api/v1/hosts/:id/terminal-files',
     bodyLimit({
       maxSize: ATTACH_MAX_BYTES,
-      onError: (c) => c.json({ code: 'bad_request', message: '파일 하나는 50MB까지다.' } satisfies ApiError, 413),
+      onError: (c) =>
+        c.json({ code: 'bad_request', message: 'A single file can be up to 50 MB.' } satisfies ApiError, 413),
     }),
     async (c) => {
       const [id, raw, worktree] = [c.req.param('id'), c.req.query('name'), c.req.query('worktree')]
-      if (!raw) return c.json({ code: 'bad_request', message: '파일 이름이 필요하다.' } satisfies ApiError, 400)
+      if (!raw) return c.json({ code: 'bad_request', message: 'A file name is required.' } satisfies ApiError, 400)
       const name = safeName(raw)
       const bytes = Buffer.from(await c.req.arrayBuffer())
       try {
@@ -63,7 +65,7 @@ export function mountTerminalFileRoutes(app: Hono, hosts: HostsService): void {
           return c.json(
             {
               code: 'bad_request',
-              message: '이 터미널의 워크트리를 찾지 못해 파일을 올릴 수 없다.',
+              message: "The file cannot be uploaded because this terminal's worktree was not found.",
             } satisfies ApiError,
             400,
           )
