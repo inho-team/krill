@@ -25,7 +25,7 @@ async function setup() {
   return { daemon, store, logs, links }
 }
 
-test('코드로 등록하고, 서버를 다시 켜도 붙는다', async () => {
+test('registers with a code and attaches again after a server restart', async () => {
   const { daemon, logs, links } = await setup()
   const first = links()
   await first.link('h1', daemon.codeText())
@@ -38,7 +38,7 @@ test('코드로 등록하고, 서버를 다시 켜도 붙는다', async () => {
   for (const secret of [daemon.state.code, daemon.state.token]) expect(logs.join()).not.toContain(secret)
 })
 
-test('테일넷이 아닌 주소에는 코드도 토큰도 보내지 않는다', async () => {
+test('sends neither the code nor the token to an address outside the tailnet', async () => {
   const { daemon, links } = await setup()
   const l = links()
   for (const address of ['192.168.0.2', '8.8.8.8', '100.63.0.1', '100.128.0.1', '10.0.0.1'])
@@ -46,7 +46,7 @@ test('테일넷이 아닌 주소에는 코드도 토큰도 보내지 않는다',
   await expect(l.link('h1', 'orca://pair?x')).rejects.toMatchObject({ code: 'bad_code' })
 })
 
-test('코드가 틀렸거나 데몬이 꺼져 있으면 이유를 알리고, 전 연결은 그대로 둔다', async () => {
+test('gives the reason when the code is wrong or the daemon is off, and leaves the previous connection alone', async () => {
   const { daemon, links } = await setup()
   const l = links()
   await l.link('h1', daemon.codeText())
@@ -57,12 +57,12 @@ test('코드가 틀렸거나 데몬이 꺼져 있으면 이유를 알리고, 전
   await expect(l.link('h1', daemon.codeText())).rejects.toMatchObject({ code: 'unreachable' })
 })
 
-test('연결을 해제하면 데몬의 토큰도 해제한다. 데몬이 꺼져 있어도 된다', async () => {
+test("removing the connection also revokes the daemon's token, even when the daemon is off", async () => {
   const { daemon, store, links } = await setup()
   const l = links()
   await l.link('h1', daemon.codeText())
   await l.unlink('h1')
-  expect(daemon.state.token).toBe('해제됨')
+  expect(daemon.state.token).toBe('revoked')
   expect(l.get('h1')).toBeUndefined()
   expect(store.daemons.list()).toEqual([])
   daemon.state.token = 'again'
@@ -72,7 +72,7 @@ test('연결을 해제하면 데몬의 토큰도 해제한다. 데몬이 꺼져 
   expect(store.daemons.list()).toEqual([])
 })
 
-test('로컬 창 API로 연결하면 기기 상태에 보이고, 기기를 지우면 함께 지운다', async () => {
+test('connecting through the local window API shows in the device state, and deleting the device deletes it too', async () => {
   const daemon = await fakeDaemon()
   const { server, auth, logs } = await startTestServer()
   onTestFinished(async () => {
@@ -85,7 +85,7 @@ test('로컬 창 API로 연결하면 기기 상태에 보이고, 기기를 지�
   ).json()) as { id: string }
   const put = (id: string, code: string) =>
     api(`/hosts/${id}/daemon`, { method: 'PUT', body: JSON.stringify({ code }) })
-  expect((await put('없음', daemon.codeText())).status).toBe(404)
+  expect((await put('missing', daemon.codeText())).status).toBe(404)
   const bad = await put(host.id, 'krill-daemon://1.1.1.1:1/secret-code')
   expect(bad.status).toBe(400)
   const body = await bad.text()
@@ -97,13 +97,13 @@ test('로컬 창 API로 연결하면 기기 상태에 보이고, 기기를 지�
     expect(h).toMatchObject({ daemon: { state: 'connected' } })
   })
   expect((await api(`/hosts/${host.id}`, { method: 'DELETE' })).status).toBe(200)
-  await until(() => expect(daemon.state.token).toBe('해제됨'))
+  await until(() => expect(daemon.state.token).toBe('revoked'))
   expect(logs.join()).not.toContain('good-token')
 })
 
 const SCREEN = { platform: 'darwin', screen: { enabled: false } }
 
-test('로컬 창에서 화면을 켜면 기기 상태의 daemon.screen이 바뀐다', async () => {
+test('turning on the screen in the local window changes daemon.screen in the device state', async () => {
   const daemon = await fakeDaemon(SCREEN)
   const { server, auth, logs } = await startTestServer()
   onTestFinished(async () => {
@@ -120,17 +120,17 @@ test('로컬 창에서 화면을 켜면 기기 상태의 daemon.screen이 바뀐
     expect(await daemonOf()).toMatchObject({ state: 'connected', screen: { enabled: false } }),
   )
   const put = (body: string) => api(`/hosts/${host.id}/daemon/screen`, { method: 'PUT', body })
-  expect((await put('{"enabled":"켜"}')).status).toBe(400)
+  expect((await put('{"enabled":"on"}')).status).toBe(400)
   expect(daemon.screenPuts).toEqual([])
   expect(await (await put('{"enabled":true}')).json()).toEqual({ ok: true })
   expect(daemon.screenPuts).toEqual([{ enabled: true }])
   await vi.waitFor(async () => expect(await daemonOf()).toMatchObject({ screen: { enabled: true } }))
   expect((await daemonOf()) as object).not.toHaveProperty('terminals')
-  expect((await api('/hosts/없음/daemon/screen', { method: 'PUT', body: '{"enabled":true}' })).status).toBe(404)
+  expect((await api('/hosts/missing/daemon/screen', { method: 'PUT', body: '{"enabled":true}' })).status).toBe(404)
   expect(logs.join()).not.toContain('good-token')
 })
 
-test('데몬에 닿지 않으면 화면 상태를 바꾸지 않고 daemon_screen_failed를 준다', async () => {
+test('when the daemon cannot be reached, keeps the screen state and gives daemon_screen_failed', async () => {
   const daemon = await fakeDaemon(SCREEN)
   const { server, auth } = await startTestServer()
   onTestFinished(async () => {
@@ -145,7 +145,7 @@ test('데몬에 닿지 않으면 화면 상태를 바꾸지 않고 daemon_screen
   const daemonOf = async () => ((await (await api('/hosts')).json()) as { daemon?: object }[])[0]!.daemon
   await vi.waitFor(async () => expect(await daemonOf()).toMatchObject({ screen: { enabled: false } }))
   const put = () => api(`/hosts/${host.id}/daemon/screen`, { method: 'PUT', body: '{"enabled":true}' })
-  // 데몬이 거절해도, 아예 닿지 않아도 같다.
+  // The same whether the daemon refuses or cannot be reached at all.
   daemon.state.screenStatus = 503
   let res = await put()
   expect(res.status).toBe(400)

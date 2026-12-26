@@ -33,7 +33,7 @@ function sink() {
   }
 }
 
-test('붙으면 목록을 받고 터미널을 만들고 본다', async () => {
+test('once attached, gets the list and creates and watches a terminal', async () => {
   const { daemon, conn } = await open()
   let states = 0
   conn.on('state', () => states++)
@@ -50,17 +50,17 @@ test('붙으면 목록을 받고 터미널을 만들고 본다', async () => {
   daemon.send({ type: 'data', id: s.id, data: 'x' })
   daemon.send({ type: 'resized', id: s.id, cols: 60, rows: 20 })
   await until(() => expect(v.got.slice(1)).toEqual(['x', { resize: expect.objectContaining({ cols: 60, rows: 20 }) }]))
-  conn.input(s.id, '가')
+  conn.input(s.id, 'a')
   await conn.resize(s.id, 50, 10)
   stream.close()
   await until(() => expect(daemon.got.map((m) => m.type)).toEqual(['create', 'attach', 'input', 'resize', 'detach']))
-  daemon.send({ type: 'data', id: s.id, data: '늦은 출력' })
+  daemon.send({ type: 'data', id: s.id, data: 'late output' })
   await conn.closeSession(s.id)
-  expect(v.got).not.toContain('늦은 출력')
-  await expect(conn.create({ cwd: 'C:\\없는', cols: 80, rows: 24 })).rejects.toThrow('폴더가 없다')
+  expect(v.got).not.toContain('late output')
+  await expect(conn.create({ cwd: 'C:\\missing', cols: 80, rows: 24 })).rejects.toThrow('no such folder')
 })
 
-test('끊기면 간격을 두고 다시 붙고, 보던 터미널은 새 스냅샷을 받는다', async () => {
+test('when disconnected, attaches again after a delay, and watched terminals get a new snapshot', async () => {
   const { daemon, conn } = await open()
   daemon.state.sessions = [session('s1')]
   conn.start()
@@ -76,7 +76,7 @@ test('끊기면 간격을 두고 다시 붙고, 보던 터미널은 새 스냅�
   expect(conn).toMatchObject({ state: 'connected', reason: undefined })
 })
 
-test('끊긴 동안의 입력과 만들기는 실패하고, 뒤늦게 전달되지 않는다', async () => {
+test('input and creation fail while disconnected and are not delivered late', async () => {
   const { daemon, conn } = await open()
   daemon.state.sessions = [session('s1')]
   conn.start()
@@ -85,15 +85,17 @@ test('끊긴 동안의 입력과 만들기는 실패하고, 뒤늦게 전달되�
   const waiting = conn.create({ cwd: 'C:\\p', cols: 80, rows: 24 }).catch((e: Error) => e.message)
   await until(() => expect(daemon.got).toHaveLength(1))
   await daemon.stop()
-  expect(await waiting).toContain('Pitter 데몬에 연결할 수 없다')
-  expect(() => conn.input('s1', 'rm -rf x')).toThrow('Pitter 데몬에 연결할 수 없다')
-  await expect(conn.create({ cwd: 'C:\\p', cols: 80, rows: 24 })).rejects.toThrow('Pitter 데몬에 연결할 수 없다')
+  expect(await waiting).toContain('Could not connect to the Pitter daemon')
+  expect(() => conn.input('s1', 'rm -rf x')).toThrow('Could not connect to the Pitter daemon')
+  await expect(conn.create({ cwd: 'C:\\p', cols: 80, rows: 24 })).rejects.toThrow(
+    'Could not connect to the Pitter daemon',
+  )
   await daemon.restart()
   await until(() => expect(conn.state).toBe('connected'))
   expect(daemon.got).toHaveLength(1)
 })
 
-test('소식이 끊긴 연결은 버리고 다시 붙는다', async () => {
+test('drops a connection that has gone silent and attaches again', async () => {
   const { daemon, conn } = await open({ silenceMs: 150 })
   conn.start()
   await until(() => expect(conn.state).toBe('connected'))
@@ -105,7 +107,7 @@ test('소식이 끊긴 연결은 버리고 다시 붙는다', async () => {
   await until(() => expect(daemon.tries()).toBeGreaterThan(1))
 })
 
-test('해제되면 다시 시도하지 않는다', async () => {
+test('does not try again once revoked', async () => {
   const { daemon, conn } = await open({ token: 'old-token' })
   conn.start()
   await until(() => expect(conn).toMatchObject({ state: 'disconnected', reason: 'unauthorized' }))
@@ -118,35 +120,35 @@ test('해제되면 다시 시도하지 않는다', async () => {
   await until(() => expect(other.conn.reason).toBe('unauthorized'))
 })
 
-test('끝났거나 없는 터미널은 끝으로 알린다', async () => {
+test('reports a finished or missing terminal as ended', async () => {
   const { daemon, conn } = await open()
   daemon.state.sessions = [session('s1', { alive: false, exitCode: 0, gap: true })]
   conn.start()
   const [dead, none] = [sink(), sink()]
   conn.open('s1', dead)
-  conn.open('없음', none)
+  conn.open('missing', none)
   await until(() => expect(none.got).toEqual([{ end: { reason: 'end' } }]))
   expect(dead.got).toEqual([{ snapshot: expect.objectContaining({ gap: true }) }, { end: { reason: 'end' } }])
 })
 
-test('모르는 메시지는 조용히 넘기지 않는다', async () => {
+test('does not pass over an unknown message silently', async () => {
   const { daemon, conn, logs } = await open()
   conn.start()
   await until(() => expect(conn.state).toBe('connected'))
-  daemon.raw(JSON.stringify({ type: '새 기능', secret: '비밀' }))
-  await until(() => expect(logs.join()).toContain('새 기능'))
-  expect(logs.join()).not.toContain('비밀')
+  daemon.raw(JSON.stringify({ type: 'new feature', secret: 'secret' }))
+  await until(() => expect(logs.join()).toContain('new feature'))
+  expect(logs.join()).not.toContain('secret')
   await until(() => expect(daemon.tries()).toBeGreaterThan(1))
 })
 
-test('다시 붙은 화면은 첫 스냅샷보다 먼저 온 옛 출력을 받지 않는다', async () => {
+test('a screen that attached again does not get old output that came before the first snapshot', async () => {
   const { daemon, conn } = await open()
   daemon.state.sessions = [session('s1')]
   conn.start()
   const old = sink()
   const stream = conn.open('s1', old)
   await until(() => expect(old.got).toHaveLength(1))
-  // 데몬이 새 요청을 처리하기 전에 보낸 출력이 새 화면 앞에 닿는다.
+  // Output the daemon sent before handling the new request arrives ahead of the new screen.
   daemon.state.silent = true
   stream.close()
   const v = sink()
@@ -154,8 +156,8 @@ test('다시 붙은 화면은 첫 스냅샷보다 먼저 온 옛 출력을 받�
   await until(() => expect(daemon.got.filter((m) => m.type === 'attach')).toHaveLength(2))
   daemon.send({ type: 'data', id: 's1', data: '\x1b[6n' })
   daemon.send({ type: 'resized', id: 's1', cols: 40, rows: 20 })
-  daemon.send({ type: 'snapshot', id: 's1', serialized: '새 화면', cols: 40, rows: 20, gap: false })
-  daemon.send({ type: 'data', id: 's1', data: '다음' })
-  await until(() => expect(v.got).toContain('다음'))
-  expect(v.got).toEqual([{ snapshot: expect.objectContaining({ serialized: '새 화면' }) }, '다음'])
+  daemon.send({ type: 'snapshot', id: 's1', serialized: 'new screen', cols: 40, rows: 20, gap: false })
+  daemon.send({ type: 'data', id: 's1', data: 'next' })
+  await until(() => expect(v.got).toContain('next'))
+  expect(v.got).toEqual([{ snapshot: expect.objectContaining({ serialized: 'new screen' }) }, 'next'])
 })
