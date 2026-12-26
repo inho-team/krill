@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import type { Socket } from 'node:net'
+import { DaemonError } from '../errors.js'
 import { encodeJson, encodeWrite, FrameDecoder, type HostFrame } from './frame.js'
 import { connectHost } from './process.js'
 
@@ -77,12 +78,12 @@ export class HostClient extends EventEmitter<Events> {
 
   /** onReply is called before any output that follows the response. The Promise resolves after all output in the same chunk is handled. */
   call<T = unknown>(command: { op: string; [key: string]: unknown }, onReply?: () => void): Promise<T> {
-    if (this.closed) return Promise.reject(new Error(this.closed))
+    if (this.closed) return Promise.reject(new DaemonError('host_lost', this.closed))
     const id = this.nextId++
     return new Promise<T>((ok, fail) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id)
-        fail(new Error(`No response from the host: ${command.op}`))
+        fail(new DaemonError('host_timeout', `No response from the host: ${command.op}`))
       }, CALL_TIMEOUT_MS)
       const done = () => {
         clearTimeout(timer)
@@ -125,7 +126,7 @@ export class HostClient extends EventEmitter<Events> {
     if (this.closed) return
     this.closed = reason
     this.socket.destroy()
-    for (const w of this.waiting.values()) w.fail(new Error(reason))
+    for (const w of this.waiting.values()) w.fail(new DaemonError('host_lost', reason))
     this.emit('close', reason)
   }
 }

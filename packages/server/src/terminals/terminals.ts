@@ -1,6 +1,6 @@
 import { OrcaRpcError, type TerminalStreamHandle, type TerminalStreamSink } from '@pitter/orca-client'
 import type { DaemonLinks } from '../hosts/daemon-links.js'
-import type { DaemonConnection, DaemonStreamSink } from '../hosts/daemon-connection.js'
+import { DaemonRequestFailed, type DaemonConnection, type DaemonStreamSink } from '../hosts/daemon-connection.js'
 import type { HostsService } from '../hosts/hosts-service.js'
 import type { OrcaDeps } from '../orca/orca-deps.js'
 import { bareTerminalId, isPitterTerminal, isSshHost, TERMINAL_PREFIX } from '../shared/terminal-id.js'
@@ -158,7 +158,7 @@ export class Terminals {
 
   private owner(hostId: string): Owner {
     const daemon = this.find(hostId)
-    if (!daemon) throw new Error('이 기기에 연결한 Pitter 데몬이 없다')
+    if (!daemon) throw new DaemonRequestFailed('not_linked', '이 기기에 연결한 Pitter 데몬이 없다')
     return daemon
   }
 

@@ -3,6 +3,7 @@ import { mkdirSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentState } from '@pitter/protocol'
+import { DaemonError } from './errors.js'
 import { HostClient, HostRefused, type HostSession } from './host/client.js'
 import { startHost } from './host/process.js'
 import { StartupDa1 } from './host/startup-da1.js'
@@ -220,7 +221,8 @@ export class SessionManager {
       saved.pid = pid
     } catch (e) {
       await this.remove(entry)
-      throw e
+      if (e instanceof DaemonError) throw e
+      throw new DaemonError('start_failed', (e as Error).message, { cause: e })
     }
     this.update(entry)
     return info(entry)
@@ -228,7 +230,7 @@ export class SessionManager {
 
   write(id: string, data: string): void {
     const { saved } = this.get(id)
-    if (!saved.alive) throw new Error(`The terminal has ended: ${id}`)
+    if (!saved.alive) throw new DaemonError('terminal_ended', `The terminal has ended: ${id}`)
     this.host.write(saved.ptyId, Buffer.from(data))
   }
 
@@ -545,7 +547,7 @@ export class SessionManager {
 
   private get(id: string): Entry {
     const entry = this.entries.get(id)
-    if (!entry) throw new Error(`No such session: ${id}`)
+    if (!entry) throw new DaemonError('terminal_gone', `No such session: ${id}`)
     return entry
   }
 
@@ -572,6 +574,7 @@ function info({ saved, title, agent }: Entry): SessionInfo {
 
 function checkSize(cols: number, rows: number): void {
   for (const n of [cols, rows]) {
-    if (!Number.isInteger(n) || n < 2 || n > MAX_SIZE) throw new Error(`Invalid terminal size: ${cols}x${rows}`)
+    if (!Number.isInteger(n) || n < 2 || n > MAX_SIZE)
+      throw new DaemonError('bad_size', `Invalid terminal size: ${cols}x${rows}`)
   }
 }

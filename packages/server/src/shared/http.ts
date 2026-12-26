@@ -11,6 +11,7 @@ import {
   UnexpectedOrcaResponse,
 } from '@pitter/orca-client'
 import type { ApiError } from '@pitter/protocol'
+import { DaemonRequestFailed } from '../hosts/daemon-connection.js'
 import { HostNotFound } from './errors.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
@@ -46,5 +47,7 @@ export function toApiError(e: unknown): { status: 400 | 404 | 502 | 500; body: A
   if (e instanceof AnswerUnsupported) return { status: 400, body: { code: 'answer_unsupported', message: e.message } }
   if (e instanceof SpeechRefused || e instanceof AutoPermissionUnavailable)
     return { status: 400, body: { code: 'bad_request', message: e.message } }
+  if (e instanceof DaemonRequestFailed)
+    return { status: 500, body: { code: 'internal', message: e.message, daemonFailure: e.failure } }
   return { status: 500, body: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }
 }

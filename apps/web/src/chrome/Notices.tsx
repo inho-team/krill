@@ -45,7 +45,7 @@ export function Notices({
     <div data-rect="notices" className="notices" style={{ bottom }}>
       {notices.slice(-3).map((n) => {
         const tone = n.tone ?? 'error'
-        const text = noticeText(n.message, t)
+        const text = n.daemonFailure ? t(`daemon.fail.${n.daemonFailure}`) : noticeText(n.message, t)
         const Icon = tone === 'info' || tone === 'success' ? BellIcon : AlertIcon
         return (
           <div key={n.id} role={tone === 'error' ? 'alert' : 'status'} className="notice" data-tone={tone}>

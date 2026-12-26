@@ -1,16 +1,18 @@
-import type {
-  AgentAnswer,
-  AgentCommands,
-  AgentItem,
-  AgentModel,
-  AgentQueue,
-  AnswerOutcome,
-  ClientMessage,
-  HostSummary,
-  PendingAsk,
-  PermissionMode,
-  QueueAction,
-  ServerMessage,
+import {
+  daemonFailureIn,
+  type AgentAnswer,
+  type AgentCommands,
+  type AgentItem,
+  type AgentModel,
+  type AgentQueue,
+  type AnswerOutcome,
+  type ClientMessage,
+  type DaemonFailure,
+  type HostSummary,
+  type PendingAsk,
+  type PermissionMode,
+  type QueueAction,
+  type ServerMessage,
 } from '@pitter/protocol'
 import type { StartOptions } from './delegate'
 import type { SessionRef } from './views'
@@ -39,6 +41,8 @@ export class LiveError extends Error {
     /** The server's error code. With offline, it was not sent. */
     readonly code: string,
     message: string = code,
+    /** Set when the Pitter daemon could not do the request. */
+    readonly daemon?: DaemonFailure,
   ) {
     super(message)
   }
@@ -195,7 +199,7 @@ export class Live {
         if (!m.reqId) return
         const e = [...this.entries.values()].find((x) => x.attaching === m.reqId)
         if (e) return this.ended(e, m.message)
-        return this.settle(m.reqId, (w) => w.fail(new LiveError(m.code, m.message)))
+        return this.settle(m.reqId, (w) => w.fail(new LiveError(m.code, m.message, daemonFailureIn(m))))
       }
       case 'agent.snapshot':
       case 'agent.items':

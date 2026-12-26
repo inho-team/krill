@@ -2,6 +2,7 @@ import { ShellPath, type WindowsShell, type PosixProfile } from '@pitter/protoco
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync, accessSync, constants, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { DaemonError } from './errors.js'
 
 export type Shell = { file: string; args: string[] }
 
@@ -109,7 +110,7 @@ export function launchProfile(
   fixed: Shell | undefined,
 ): Shell | undefined {
   const { windowsShell, wslDistro, posix: profile } = choice
-  const invalid = new Error('This shell is not available on this device.')
+  const invalid = new DaemonError('shell_unavailable', 'This shell is not available on this device.')
   if (wslDistro && windowsShell !== 'wsl.exe') throw invalid
   if (profile) {
     if (fixed || windowsShell || !posix.includes(profile.file)) throw invalid

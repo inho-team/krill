@@ -1,4 +1,4 @@
-import type { WindowsShell, PosixProfile } from '@pitter/protocol'
+import { DaemonFailure, type WindowsShell, type PosixProfile } from '@pitter/protocol'
 import { EventEmitter } from 'node:events'
 import { CLOSE, FromDaemon, type ScreenInfo, type Session, type ToDaemon } from '@pitter/daemon/protocol'
 import type { TerminalEnd, TerminalSnapshot } from '@pitter/orca-client'
@@ -23,6 +23,16 @@ export type DaemonConnectionOptions = {
   /** 저장해 둔 값. 서버를 막 켜서 hello를 받기 전에도 맞게 보내려는 것이다. */
   terminals?: boolean
   log(line: string): void
+}
+
+/** A daemon request that failed. toApiError passes the reason on to the screens. */
+export class DaemonRequestFailed extends Error {
+  constructor(
+    readonly failure: DaemonFailure,
+    message: string,
+  ) {
+    super(message)
+  }
 }
 
 type Request = { ok(s: Session | undefined): void; fail(e: Error): void }
@@ -99,7 +109,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
     rows: number
   }): Promise<Session> {
     const session = await this.request({ type: 'create', ...opts })
-    if (!session) throw new Error('Pitter 데몬이 만든 터미널을 알려 주지 않았다')
+    if (!session) throw new DaemonRequestFailed('failed', 'Pitter 데몬이 만든 터미널을 알려 주지 않았다')
     return session
   }
 
@@ -118,7 +128,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   }
 
   input(id: string, data: string): void {
-    if (this.state !== 'connected') throw new Error(UNREACHABLE)
+    if (this.state !== 'connected') throw new DaemonRequestFailed('unreachable', UNREACHABLE)
     this.send({ type: 'input', id, data })
   }
 
@@ -136,12 +146,12 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   }
 
   private request(m: Ask): Promise<Session | undefined> {
-    if (this.state !== 'connected') return Promise.reject(new Error(UNREACHABLE))
+    if (this.state !== 'connected') return Promise.reject(new DaemonRequestFailed('unreachable', UNREACHABLE))
     const reqId = String(this.nextId++)
     return new Promise((ok, fail) => {
       const timer = setTimeout(() => {
         this.requests.delete(reqId)
-        fail(new Error('Pitter 데몬이 답하지 않는다'))
+        fail(new DaemonRequestFailed('no_reply', 'Pitter 데몬이 답하지 않는다'))
       }, REQUEST_MS)
       const done = () => {
         clearTimeout(timer)
@@ -202,7 +212,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   }
 
   private failRequests(): void {
-    for (const r of this.requests.values()) r.fail(new Error(UNREACHABLE))
+    for (const r of this.requests.values()) r.fail(new DaemonRequestFailed('unreachable', UNREACHABLE))
   }
 
   private setState(state: DaemonConnection['state'], reason?: DaemonConnection['reason']): void {
@@ -251,7 +261,11 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
           this.emit('sessions')
         }
         if (m.ok) r?.ok(m.session)
-        else r?.fail(new Error(m.message ?? '알 수 없는 오류'))
+        else {
+          // Daemons from before the reason was added send only a message.
+          const failure = DaemonFailure.safeParse(m.failure).data ?? 'failed'
+          r?.fail(new DaemonRequestFailed(failure, m.message ?? '알 수 없는 오류'))
+        }
         return
       }
       case 'snapshot': {

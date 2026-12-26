@@ -59,7 +59,8 @@ export default function RemoveWorktree() {
       if (!(e instanceof RequestFailed)) throw e
       if (e.code === 'conflict') setProblem(t('wt.changed'))
       else if (e.code === 'outcome_unknown' || e.reason === 'unreachable') setProblem(t('wt.removeUnknown'))
-      else setProblem(t('wt.removeFailed', { detail: e.detail ?? '' }).trim())
+      else
+        setProblem(t('wt.removeFailed', { detail: e.daemon ? t(`daemon.fail.${e.daemon}`) : (e.detail ?? '') }).trim())
       // Read again and show what changed.
       await read()
     } finally {

@@ -1,4 +1,5 @@
 import type { WebSocket } from 'ws'
+import { DaemonError } from './errors.js'
 import { ToDaemon, type FromDaemon, type ScreenInfo } from './protocol.js'
 import type { TerminalPort } from './no-terminals.js'
 import { posixShells, launchProfile, windowsShells, type Shell } from './shells.js'
@@ -65,12 +66,14 @@ export class Connection {
       const raw = JSON.parse(text) as { reqId?: unknown; type?: unknown } | null
       if (typeof raw?.reqId === 'string') reqId = raw.reqId
       const parsed = ToDaemon.safeParse(raw)
-      if (!parsed.success) throw new Error(`Unknown message: ${String(raw?.type).slice(0, 40)}`)
+      if (!parsed.success) throw new DaemonError('unsupported', `Unknown message: ${String(raw?.type).slice(0, 40)}`)
       const session = await this.handle(parsed.data)
       if (reqId) this.send({ type: 'reply', reqId, ok: true, ...(session ? { session } : {}) })
     } catch (e) {
       // Failures of requests that expect no reply (input and so on) show up through exit or the list.
-      if (reqId) this.send({ type: 'reply', reqId, ok: false, message: (e as Error).message })
+      if (!reqId) return
+      const failure = e instanceof DaemonError ? e.failure : 'failed'
+      this.send({ type: 'reply', reqId, ok: false, message: (e as Error).message, failure })
     }
   }
 

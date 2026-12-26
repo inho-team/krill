@@ -22,7 +22,7 @@ export const talkDraft = (s: SessionRef) => `talk/${s.hostId}/${s.sessionId}`
 export function whyFailed(e: unknown, unknown: string, failed: (detail: string) => string): string {
   if (!(e instanceof LiveError)) throw e
   if (e.code === 'outcome_unknown') return unknown
-  return failed(e.code === 'offline' ? '' : e.message).trim()
+  return failed(e.code === 'offline' ? '' : e.daemon ? t(`daemon.fail.${e.daemon}`) : e.message).trim()
 }
 
 /** The field for writing a message (composer in DESIGN.md). While the agent works and the field is empty, send turns into stop. */

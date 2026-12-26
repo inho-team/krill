@@ -2,6 +2,7 @@ import { needsForce, type HostSummary, type RemovalCheck, type TidyCandidate } f
 import { useEffect, useRef, useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure } from '../api/client.js'
+import { refusedText } from '../api/daemon-failure.js'
 import { unsaved } from '../api/drafts.js'
 import type { PitterStore } from '../api/store.js'
 import { sizeText } from '../chrome/MachineTools.js'
@@ -170,7 +171,7 @@ function TidyDialog(p: { store: PitterStore; items: Item[]; errors: string[]; on
       reselect()
       if (isDeclined(e)) return false
       const unknown = !(e instanceof ApiFailure) || e.error.code === 'outcome_unknown'
-      put(w, { picked: false, error: unknown ? t('tidy.unknown') : e.error.message })
+      put(w, { picked: false, error: unknown ? t('tidy.unknown') : refusedText(e.error, t) })
     }
     return true
   }

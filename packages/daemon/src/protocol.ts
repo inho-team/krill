@@ -89,6 +89,8 @@ export const FromDaemon = z.discriminatedUnion('type', [
     ok: z.boolean(),
     session: Session.optional(),
     message: z.string().optional(),
+    /** The reason for a failure (DaemonFailure). A string, so a server accepts reasons added later. Older daemons do not send it. */
+    failure: z.string().optional(),
   }),
   z.object({ type: z.literal('snapshot'), id: z.string(), serialized: z.string(), ...size, gap: z.boolean() }),
   z.object({ type: z.literal('data'), id: z.string(), data: z.string() }),

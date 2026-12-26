@@ -1,5 +1,6 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { DaemonConnection } from '../src/hosts/daemon-connection.js'
+import { toApiError } from '../src/shared/http.js'
 import { fakeDaemon, session } from './fake-daemon.js'
 
 const until = (f: () => void) => vi.waitFor(f, { timeout: 5000, interval: 10 })
@@ -158,4 +159,30 @@ test('다시 붙은 화면은 첫 스냅샷보다 먼저 온 옛 출력을 받�
   daemon.send({ type: 'data', id: 's1', data: '다음' })
   await until(() => expect(v.got).toContain('다음'))
   expect(v.got).toEqual([{ snapshot: expect.objectContaining({ serialized: '새 화면' }) }, '다음'])
+})
+
+test('screens get the reason of a failed request next to the original code and message', async () => {
+  const { daemon, conn } = await open()
+  const failed = (work: Promise<unknown>) =>
+    work.then(
+      () => undefined,
+      (e: unknown) => toApiError(e).body,
+    )
+  const create = { cwd: 'C:\\p', cols: 80, rows: 24 }
+  expect(await failed(conn.create(create))).toMatchObject({ code: 'internal', daemonFailure: 'unreachable' })
+  conn.start()
+  await until(() => expect(conn.state).toBe('connected'))
+  daemon.state.refuseSize = true
+  expect(await failed(conn.resize('s1', 1, 1))).toEqual({
+    code: 'internal',
+    message: '크기가 잘못됐다',
+    daemonFailure: 'bad_size',
+  })
+  // A daemon from before the reason was added.
+  expect(await failed(conn.create({ ...create, cwd: 'C:\\없는' }))).toEqual({
+    code: 'internal',
+    message: '폴더가 없다',
+    daemonFailure: 'failed',
+  })
+  expect(toApiError(new Error('x')).body).toEqual({ code: 'internal', message: 'x' })
 })
