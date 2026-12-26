@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import type { WorkCard } from './work.js'
 import { FileIds, PermissionMode } from './composer.js'
 
 /** Pitter가 다루는 에이전트 id(orca structured agent id 가운데 화면에 내는 것). */
@@ -344,6 +345,8 @@ export const agentClientMessages = [
   z.object({ v: z.literal(1), type: z.literal('agent.close'), ...S }),
   /** 답을 기다리는 질문과 승인을 채팅에 붙지 않고 받는다. 바뀔 때마다 asks.changed가 온다. */
   z.object({ v: z.literal(1), type: z.literal('asks.watch'), on: z.boolean() }).strict(),
+  /** 작업 현장을 보는 동안만 켠다. 지금 목록과 바뀐 목록이 work.changed로 온다. */
+  z.object({ v: z.literal(1), type: z.literal('work.watch'), on: z.boolean() }).strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.forkTerminal'), reqId: z.string(), ...S }).strict(),
   z
     .object({
@@ -396,6 +399,7 @@ export type AgentServerMessage =
   | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[]; available: string[] }
   /** 터미널 에이전트의 질문은 들어 있지 않다. */
   | { v: 1; type: 'asks.changed'; asks: PendingAsk[] }
+  | { v: 1; type: 'work.changed'; cards: WorkCard[] }
   | { v: 1; type: 'agent.created'; reqId: string; hostId: string; sessionId: string }
   | {
       v: 1

@@ -1,4 +1,4 @@
-import type { AgentItem } from '@pitter/protocol'
+import type { AgentItem } from './agent.js'
 
 type Activity = NonNullable<AgentItem['activity']>
 type Opened = NonNullable<Activity['opened']>[number]
@@ -54,7 +54,7 @@ function summarize(items: AgentItem[]): TurnSummary {
 }
 
 /** 새 기기는 원래 턴의 ID를 준다. 이전 기록은 사용자 메시지로 나눈다. */
-export function turnActivity(items: AgentItem[]) {
+function turnsOf(items: AgentItem[]) {
   const groups = new Map<string, { last: string; items: AgentItem[] }>()
   let current = 'initial'
   for (const item of items) {
@@ -63,10 +63,28 @@ export function turnActivity(items: AgentItem[]) {
     if (item.kind === 'turn' || item.kind === 'status') continue
     const group = groups.get(key) ?? { last: item.id, items: [] as AgentItem[] }
     group.last = item.id
-    if (item.activity) group.items.push(item)
+    if (item.activity || item.tool) group.items.push(item)
     groups.set(key, group)
   }
+  return [...groups.values()]
+}
+
+export function turnActivity(items: AgentItem[]) {
   const after = new Map<string, TurnSummary>()
-  for (const { last, items: rows } of groups.values()) if (rows.length) after.set(last, summarize(rows))
+  for (const { last, items: all } of turnsOf(items)) {
+    const rows = all.filter((i) => i.activity)
+    if (rows.length) after.set(last, summarize(rows))
+  }
   return after
+}
+
+/** 마지막 턴에서 고친 파일(최근에 고친 것부터)과 지금 쓰는 도구. */
+export function latestTurn(items: AgentItem[]) {
+  const rows = turnsOf(items).at(-1)?.items ?? []
+  const { files } = summarize(rows)
+  const paths = rows.flatMap((i) => i.activity?.edits?.map((e) => e.path) ?? [])
+  return {
+    files: [...new Set(paths.reverse())].flatMap((p) => files.get(p) ?? []),
+    tool: rows.findLast((i) => i.tool?.state === 'running')?.tool,
+  }
 }

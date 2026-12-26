@@ -184,6 +184,11 @@
 .ch-head button:hover {
   background: var(--hover);
 }
+.kr.ch-mode .ch-head button[aria-pressed='true'] {
+  background: var(--pick);
+  color: var(--brand-ink);
+  font-weight: 600;
+}
 .kr.ch-mode .ch-head .ch-title {
   display: block;
   text-align: left;

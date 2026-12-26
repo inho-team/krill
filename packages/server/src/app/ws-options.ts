@@ -5,6 +5,7 @@ import { type HeldFiles } from '../agents/agent-files.js'
 import type { AgentRelay } from '../agents/agent-relay.js'
 import type { AgentStatusWatcher } from '../agents/agent-status.js'
 import type { AskWatcher } from '../agents/asks.js'
+import type { WorkFloor } from '../agents/work-floor.js'
 import type { DeviceService } from '../devices/devices.js'
 import type { BrowserScreens } from '../browser/browser-screen.js'
 import type { BrowserService } from '../browser/browser.js'
@@ -35,6 +36,7 @@ export type WsOptions = {
   agents: AgentRelay
   watcher: AgentStatusWatcher
   asks: AskWatcher
+  work: WorkFloor
   phoneFit: PhoneFit
   teams: TeamsService
   tickets: TicketsService

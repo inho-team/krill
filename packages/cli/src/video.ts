@@ -230,7 +230,8 @@ async function begin(io: Io, input: VideoJobCreate, v: { wait?: boolean; timeout
   if (v.timeout !== undefined && !v.wait) throw new UsageError('--timeout은 --wait와 함께 쓴다.')
   // 사용법 오류는 작업을 만들기 전에 알린다.
   integer('timeout', v.timeout, WAIT_DEFAULT_S, WAIT_MAX_S)
-  const r = await call(io, 'POST', '/video/jobs', One, input, READ_MS)
+  const me = io.env.ORCA_AGENT_SESSION_ID
+  const r = await call(io, 'POST', '/video/jobs', One, { ...input, ...(me ? { me } : {}) }, READ_MS)
   if (v.wait) return until(io, r.job.id, v.timeout, v.json)
   print(
     io,
