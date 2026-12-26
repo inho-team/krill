@@ -8,9 +8,9 @@ import { useI18n } from '../i18n/index.js'
 import { MoreIcon } from '../theme/icons.js'
 import { ChevronDown, GripVertical, ListEnd, Pencil, Send, Trash2 } from 'lucide-react'
 
-/** 접었을 때 보이는 메시지 수. */
+/** The number of messages shown when collapsed. */
 const FOLDED = 3
-/** 이 목록에서 끈 것만 받는다. 작성창에 놓아도 글로 들어가지 않는다. */
+/** Accepts only what was dragged from this list. Dropping on the composer does not insert it as text. */
 const DRAG = 'application/x-pitter-queue'
 const orderOf = (list: QueuedMessage[]) => JSON.stringify(list.map((m) => m.id))
 const stateOf = (m: QueuedMessage) => `${m.version}/${m.state}/${m.held}`
@@ -20,7 +20,7 @@ function dropSide(row: HTMLElement, y: number): Side {
   const box = row.getBoundingClientRect()
   return y < box.top + box.height / 2 ? 'before' : 'after'
 }
-/** 목록에서 id를 anchor 옆으로 옮긴 순서. 자리가 그대로면 undefined다. */
+/** The order with id moved next to anchor in the list. undefined if the position is unchanged. */
 function movedOrder(ids: string[], id: string, side: Side, anchor: string): string[] | undefined {
   if (id === anchor || !ids.includes(id) || !ids.includes(anchor)) return
   const next = ids.filter((x) => x !== id)
@@ -28,7 +28,7 @@ function movedOrder(ids: string[], id: string, side: Side, anchor: string): stri
   return next.every((x, i) => x === ids[i]) ? undefined : next
 }
 
-/** 에이전트가 일하는 동안 기기가 맡아 둔 메시지. 보낸 순서대로 입력창 위에 쌓는다. */
+/** Messages the device holds while the agent works. Stacked above the input in the order sent. */
 export function QueueList({
   ref,
   queue,
@@ -47,12 +47,12 @@ export function QueueList({
   working: boolean
   tight?: boolean
   mobile: boolean
-  /** 기기나 서버와 끊겨 다룰 수 없다. */
+  /** Disconnected from the device or server, so they cannot be handled. */
   disabled: boolean
-  /** 글 앞에 붙은, 사람이 쓰지 않은 부분을 뺀다. */
+  /** Strips the leading part that a person did not write. */
   visible?(text: string): string
   onAction(action: QueueAction): Promise<QueueOutcome>
-  /** 입력창에 알린다. text가 있으면 고치던 글을 입력창으로 옮긴다. */
+  /** Tells the composer. When text is given, moves the text being edited into the input. */
   onNote(note: string, text?: string): void
 }) {
   const { t } = useI18n()
@@ -62,17 +62,17 @@ export function QueueList({
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState<string>()
   const [edit, setEdit] = useState<Edit>()
-  /** 누른 메시지와 그때의 상태. 기기가 받아도 목록에서 바뀔 때까지 기다린다. */
+  /** The pressed message and its state then. Waits until the list changes, even after the device accepts it. */
   const [pressed, setPressed] = useState<Record<string, string>>({})
   const [unknown, setUnknown] = useState<string>()
   const [resuming, setResuming] = useState(false)
-  /** 옮긴 뒤 기기가 새 목록을 줄 때까지 보일 순서. base가 지금 목록과 다르면 버린다. */
+  /** The order to show after a move until the device sends a new list. Discarded if base differs from the current list. */
   const [moved, setMoved] = useState<{ base: string; ids: string[] }>()
   const [moving, setMoving] = useState(false)
   const [said, setSaid] = useState('')
   const [drag, setDrag] = useState<string>()
   const [drop, setDrop] = useState<{ id: string; side: Side }>()
-  /** 키보드로 옮긴 손잡이. DOM에서 자리가 바뀌면 포커스를 잃으므로 다시 준다. */
+  /** The handle moved with the keyboard. It loses focus when its DOM position changes, so focus is given back. */
   const refocus = useRef<string>(undefined)
   const root = useRef<HTMLElement>(null)
   const { paused } = queue
@@ -93,10 +93,10 @@ export function QueueList({
   }, [order, open])
 
   if (!paused && resuming) setResuming(false)
-  // 고치는 사이 메시지가 전달되면 쓰던 글을 버리지 않는다. 저장 중이면 그 결과를 보고 정한다.
+  // If the message is delivered while being edited, the text is not discarded. While saving, the result decides.
   useEffect(() => {
     if (!edit || edit.saving || messages.some((m) => m.id === edit.id)) return
-    // 입력창에 넘기는 일과 함께 끝내야 같은 글을 두 번 넘기지 않는다.
+    // Must finish together with handing it to the input, so the same text is not handed over twice.
     // oxlint-disable-next-line react/set-state-in-effect
     setEdit(undefined)
     if (edit.text !== edit.was) onNote(t('queue.orphan'), edit.text)
@@ -136,7 +136,7 @@ export function QueueList({
     const next = movedOrder(ids, id, side, anchorId)
     if (!next || moving || disabled) return
     const at = next.indexOf(id)
-    // 접힌 곳으로 옮기면 펼쳐서 옮긴 메시지를 계속 보인다.
+    // Moving into the collapsed part expands it so the moved message stays visible.
     if (at >= FOLDED) setOpen(true)
     setUnknown(undefined)
     setMoving(true)
@@ -154,7 +154,7 @@ export function QueueList({
   const save = async (m: QueuedMessage, e: Edit) => {
     const shown = visible(m.text)
     const text = e.text.trim()
-    // 결과를 모르던 저장이 실제로는 된 경우도 여기서 끝난다.
+    // A save with an unknown outcome that actually succeeded also ends here.
     if (text === shown) return setEdit(undefined)
     setUnknown(undefined)
     setEdit({ ...e, saving: true })
@@ -303,7 +303,7 @@ export function QueueList({
               if (drop?.id !== m.id || drop.side !== side) setDrop({ id: m.id, side })
             }}
             onDrop={(ev) => {
-              // 빠르게 놓으면 마지막 dragover가 그려지기 전에 drop이 도착할 수 있다.
+              // A quick drop can arrive before the last dragover is drawn.
               if (!drag || !ev.dataTransfer.types.includes(DRAG)) return
               ev.preventDefault()
               setDrag(undefined)
@@ -349,7 +349,7 @@ export function QueueList({
                     className="queue-grip"
                     aria-label={t('queue.move')}
                     title={t('queue.moveTip')}
-                    // disabled로 막으면 옮기는 동안 포커스를 잃는다. 막는 일은 move가 한다.
+                    // Blocking with disabled would lose focus during the move. move does the blocking.
                     aria-disabled={locked || moving || undefined}
                     draggable={!locked && !moving}
                     onDragStart={(ev) => {

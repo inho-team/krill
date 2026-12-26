@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { layoutGraph, MAX_LANES } from './graph.js'
 
-/** 시안 4.4절 ④: SVG 선은 하드코딩 hex, 칩은 토큰 색. 레인 x는 8·21·34·47. */
+/** Mockup section 4.4 ④: SVG lines use hard-coded hex, chips use token colors. Lane x is 8, 21, 34, 47. */
 const LANE_HEX = ['#8FB4FF', '#7FD1A0', '#C9A2F2', '#E8B86B']
 const LANE_VAR = ['var(--blue)', 'var(--green)', 'var(--purple)', '#E8B86B']
 const laneX = (lane: number) => 8 + Math.min(lane, MAX_LANES - 1) * 13
@@ -20,23 +20,23 @@ export function relativeTime(t: Translate, time: number, now = Date.now()): stri
 
 type Props = {
   commits: GitCommit[]
-  /** 아직 push하지 않은 맨 위 커밋 수(upstream 대비 ahead). */
+  /** The number of topmost commits not pushed yet (ahead of upstream). */
   unpushed: number
   selected?: string | undefined
   onSelect?(id: string | undefined): void
-  /** 두 줄이 붙어 보이지 않게 50. */
+  /** 50, so the two lines do not look joined. */
   rowHeight?: number
   mobile?: boolean
 }
 
-/** 커밋 그래프: 왼쪽 SVG 56 + 오른쪽 커밋 행. 다시 누르면 선택이 풀린다. */
+/** The commit graph: a 56 SVG on the left + commit rows on the right. Pressing again clears the selection. */
 export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight = 50, mobile }: Props) {
   const { t } = useI18n()
   const rows = useMemo(() => layoutGraph(commits), [commits])
   const half = rowHeight / 2
   const y = (i: number) => half + i * rowHeight
   const height = commits.length * rowHeight
-  // 모바일은 고르지 않으므로 버튼이 아니다(비활성 버튼의 흐린 표시를 피한다).
+  // Mobile does not select, so this is not a button (avoids the faded look of a disabled button).
   const Row = onSelect ? 'button' : 'div'
   return (
     <div style={{ display: 'flex', gap: 4 }}>
@@ -139,7 +139,7 @@ export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight =
   )
 }
 
-/** ref 칩(4.4절 표): head·local은 레인 색, remote는 ☁, tag는 ⌂, unpushed는 빨강 테두리. */
+/** Ref chips (table in section 4.4): lane color for head and local, ☁ for remote, ⌂ for tag, red border for unpushed. */
 function RefChip({ r, lane, unpushed }: { r: GitRef; lane: number; unpushed?: boolean }) {
   const laneColor = r.kind === 'head' ? 'var(--green)' : LANE_VAR[lane]!
   const style = unpushed

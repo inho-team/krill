@@ -3,7 +3,7 @@ import { DICTATION_RATE } from '@pitter/protocol'
 import type { PitterClient } from '../api/client.js'
 import type { Record } from './recorder.js'
 
-/** 요청마다 기기까지 새로 붙으므로 0.5초씩 모아 보낸다. 밀리면 한 번에 5초(orca 한도)까지 보낸다. */
+/** Every request connects to the device anew, so sound is sent in 0.5-second batches. When behind, up to 5 seconds (orca's limit) goes at once. */
 const MIN = DICTATION_RATE / 2
 const MAX = DICTATION_RATE * 5
 
@@ -17,15 +17,15 @@ export function toBase64Pcm(samples: Float32Array): string {
 }
 
 export type Dictation = {
-  /** 남은 소리를 보내고 받아쓴 글을 준다. */
+  /** Sends the remaining sound and returns the dictated text. */
   finish(): Promise<string>
-  /** 들은 것을 버린다. */
+  /** Discards what was heard. */
   cancel(): void
 }
 
 /**
- * 받아쓰기 한 번. 말의 첫머리를 놓치지 않게 마이크부터 켜고, 기기가 준비될 때까지의 소리는 모아 둔다.
- * heard: 지금까지 들은 글. stopped: 기기가 더 받지 못하거나(오류 없음) 실패했다.
+ * One dictation. Turns on the microphone first so the start of speech is not missed, and buffers sound until the device is ready.
+ * heard: the text heard so far. stopped: the device can take no more (no error) or it failed.
  */
 export async function dictate(o: {
   speech: PitterClient['speech']

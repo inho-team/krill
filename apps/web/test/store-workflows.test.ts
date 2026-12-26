@@ -16,7 +16,7 @@ const wf = (over: Partial<Workflow> = {}): Workflow => ({
   ...over,
 })
 
-test('workflows.changed 스냅샷을 걸고 workflow.notice는 알림이 된다', async () => {
+test('applies the workflows.changed snapshot and turns workflow.notice into a notice', async () => {
   const f = fakeClient()
   const store = createPitterStore(f.client)
   store.start()
@@ -26,7 +26,7 @@ test('workflows.changed 스냅샷을 걸고 workflow.notice는 알림이 된다'
   expect(store.get().notices.map((n) => n.message)).toEqual(['v0.3.2 is out'])
 })
 
-test('openWorkflow는 주인의 워크플로우를 만든 뒤 편집기를 연다', async () => {
+test("openWorkflow creates the owner's workflow and then opens the editor", async () => {
   const f = fakeClient()
   const store = createPitterStore(f.client)
   store.start()
@@ -38,7 +38,7 @@ test('openWorkflow는 주인의 워크플로우를 만든 뒤 편집기를 연�
   expect(store.get().editor).toBeNull()
 })
 
-test('저장·켜기·실행·결정·취소는 서버를 부르고 돌아온 스냅샷을 건다', async () => {
+test('save, turn on, run, decide and cancel call the server and apply the returned snapshot', async () => {
   const f = fakeClient()
   const store = createPitterStore(f.client)
   store.start()
@@ -60,15 +60,15 @@ test('저장·켜기·실행·결정·취소는 서버를 부르고 돌아온 �
   ])
 })
 
-test('실패하면 알리고 다시 던진다', async () => {
+test('reports a failure and rethrows it', async () => {
   const f = fakeClient()
-  f.workflowFail.error = new Error('아직 실행할 수 없는 노드가 있다: p1(trigger.pr)')
+  f.workflowFail.error = new Error('A node cannot run yet: p1(trigger.pr)')
   const store = createPitterStore(f.client)
   await expect(store.setWorkflowOn('w1', true)).rejects.toThrow(/p1/)
   expect(store.get().notices.at(-1)?.message).toContain('p1')
 })
 
-test('alert는 onAlert 구독자에게 간다', () => {
+test('alert reaches onAlert subscribers', () => {
   const f = fakeClient()
   const store = createPitterStore(f.client)
   store.start()

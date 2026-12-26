@@ -14,35 +14,35 @@ const btn = {
 } as const
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 
-/** 상태가 바뀌었다는 알림을 기다리는 최대 시간. */
+/** The longest wait for the notice that the state changed. */
 export const SCREEN_SWITCH_WAIT_MS = 10_000
 
 /**
- * 설정의 화면 보기 줄. 켜짐은 기기 요약이 알려 준 값만 보인다.
- * `api`가 없으면(잠금을 풀지 않은 폰) 상태만 보이고 단추와 경고는 없다.
+ * The screen viewing row in settings. On is shown only from the value the device summary reports.
+ * Without `api` (a phone that is not unlocked), shows only the state, with no button or warning.
  */
 export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<PitterClient['daemon'], 'setScreen'> }) {
   const { t } = useI18n()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
-  // 요청이 데몬에 닿은 뒤 요약이 이 값이 되기를 기다리는 중이면 요청한 켜짐 값이다.
+  // The requested on value, while waiting for the summary to reach it after the request got to the daemon.
   const [waitingFor, setWaitingFor] = useState<boolean>()
-  // 실패했을 때 요약의 켜짐 값. 요약이 나중에 바뀌면 실패 문구를 지운다.
+  // The summary's on value at the time of failure. The failure text is cleared if the summary changes later.
   const [failedAt, setFailedAt] = useState<boolean>()
   const screenState = host.daemon?.screen
   const enabled = screenState?.enabled
 
-  // 요약이 요청한 값이 되면(답보다 먼저 와도) 기다림을 끝내고, 바뀌면 실패 문구를 지운다.
-  // 렌더 중에 맞춰 효과 없이 처리한다.
+  // Stops waiting once the summary reaches the requested value (even before the answer), and clears the failure text on a change.
+  // Matched during render, without an effect.
   if (waitingFor !== undefined && enabled === waitingFor) setWaitingFor(undefined)
   if (failedAt !== undefined && enabled !== failedAt) setFailedAt(undefined)
-  // 확인 패널을 연 채 켜졌으면 접는다. 나중에 꺼져도 저절로 나타나지 않게 한다.
+  // If it was turned on with the confirmation panel open, collapses it, so it does not reappear by itself when turned off later.
   if (confirming && enabled) setConfirming(false)
   useEffect(() => {
     if (waitingFor === undefined) return
     const timer = setTimeout(() => {
       setWaitingFor(undefined)
-      // 기다리는 동안 요약은 요청한 값의 반대다.
+      // While waiting, the summary is the opposite of the requested value.
       setFailedAt(!waitingFor)
     }, SCREEN_SWITCH_WAIT_MS)
     return () => clearTimeout(timer)
@@ -69,12 +69,12 @@ export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<Pitt
       setBusy(false)
     }
   }
-  // 다른 곳에서 먼저 켜졌으면 확인 단계는 접는다.
+  // If it was turned on elsewhere first, collapses the confirmation step.
   const showConfirm = confirming && !screenState.enabled
   const idle = !busy && !waiting
   const usable = idle && host.daemon.state === 'connected'
 
-  // 폰은 데몬이 끊기면 마지막 값 대신 끊겼다고 보인다.
+  // When the daemon is disconnected, phones show that instead of the last value.
   if (!api && host.daemon.state !== 'connected') {
     return (
       <span style={{ ...note, color: 'var(--text)' }}>{`${t('screenSwitch.name')} · ${t('daemonLink.offline')}`}</span>

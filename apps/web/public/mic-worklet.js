@@ -1,4 +1,4 @@
-// 마이크 소리를 0.1초씩 모아 화면으로 넘긴다. 'end'를 받으면 남은 소리까지 넘기고 끝낸다.
+// Collects microphone audio in 0.1 second pieces and passes it to the page. On 'end' it passes the remaining audio and stops.
 const SIZE = 1600
 class Mic extends AudioWorkletProcessor {
   constructor() {

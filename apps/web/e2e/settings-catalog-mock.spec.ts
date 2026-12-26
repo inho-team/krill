@@ -15,7 +15,7 @@ const entry = (id: string, category: string) => ({
   source: { kind: 'git', url: 'https://github.com/demo/example.git', ref: 'main' },
 })
 const base = { name: 'Demo', owner: 'demo' }
-test('카탈로그를 요청한 뒤에만 읽고 필터와 출처를 유지해 권한을 검토한다', async ({ page }) => {
+test('reads the catalog only on request, keeps filters and source, and reviews permissions', async ({ page }) => {
   const requests: string[] = []
   await page.route('https://raw.githubusercontent.com/**', (route) => {
     const url = route.request().url()
@@ -63,7 +63,9 @@ test('카탈로그를 요청한 뒤에만 읽고 필터와 출처를 유지해 �
   await d.getByRole('button', { name: '취소', exact: true }).click()
   await expect(d.getByText('demo.preview · 실행 중')).toHaveCount(0)
 })
-test('카탈로그 JSON의 출시 정보와 손상된 항목을 구분하고 로컬 파일에서 외부로 요청하지 않는다', async ({ page }) => {
+test('tells release information in catalog JSON from corrupted entries, and makes no outside request from a local file', async ({
+  page,
+}) => {
   let calls = 0
   await page.route('https://raw.githubusercontent.com/**', (r) => {
     calls++
@@ -98,7 +100,7 @@ test('카탈로그 JSON의 출시 정보와 손상된 항목을 구분하고 로
   await expect(panel.locator('.plugin-entry')).toContainText('1.2.3 · Orca ≥ 1.0.0')
   expect(calls).toBe(0)
 })
-test('플러그인 카탈로그를 추가할 때 브랜치와 태그를 검토한다', async ({ page }) => {
+test('reviews the branch and tag when adding a plugin catalog', async ({ page }) => {
   const d = await open(page)
   const click = (name: string) => d.getByRole('button', { name, exact: true }).click()
   await click('카탈로그 추가')
@@ -115,7 +117,9 @@ test('플러그인 카탈로그를 추가할 때 브랜치와 태그를 검토�
   await expect(d.getByText('demo/repo · release/stable')).toBeVisible()
 })
 
-test('공식 추천을 불러온 기기에서만 파일 확장자를 비교하고 숨기기와 설치 검토를 지원한다', async ({ page }) => {
+test('compares file extensions only on a device that loaded official recommendations, with hiding and install review', async ({
+  page,
+}) => {
   const calls: string[] = []
   const release = (id: string, editor: boolean) => ({
     ...entry(id, 'editor'),

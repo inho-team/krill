@@ -1,7 +1,7 @@
 import { nearestEdge } from './pane-layout.js'
 import type { TabDrop } from './pane-transfer.js'
 
-// 원래 탭의 포커스와 셸을 그대로 두고 이미 열린 대상 탭만 그 위에 잠시 표시한다.
+// Leaves the original tab's focus and shell alone and briefly shows only an already open target tab on top.
 export function paneTabPreview(root: HTMLElement, origin: HTMLElement) {
   let timer: number | undefined
   let panel: HTMLElement | undefined

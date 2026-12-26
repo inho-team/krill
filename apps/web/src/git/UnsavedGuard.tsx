@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/index.js'
 import { UI_FONT } from '../theme/fonts.js'
 import { Button, Frame } from '../worktree/Frame.js'
 
-/** 저장하지 않은 글을 지킨다. 탭을 닫을 때는 여기서 묻고, 새로고침과 앱 종료는 브라우저(앱은 main)가 묻는다. */
+/** Protects unsaved text. Asks here when a tab closes; for reload and app quit, the browser (main in the app) asks. */
 export function UnsavedGuard({ store }: { store: PitterStore }) {
   const { t } = useI18n()
   const leaving = usePitter(store, (s) => s.leaving)

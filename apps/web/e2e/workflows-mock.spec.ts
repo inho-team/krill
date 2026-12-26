@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 const box = async (loc: import('@playwright/test').Locator) => (await loc.boundingBox())!
 
-// 가짜 API로 워크플로우 편집기(시안 4.11절)와 모바일 단계 목록(5.15절)을 확인한다.
+// Checks the workflow editor (mockup section 4.11) and the mobile step list (section 5.15) with the mock API.
 test('team workflow editor: sizes, drag a node in, connect it and save', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('button', { name: 'Bots', exact: true }).click()

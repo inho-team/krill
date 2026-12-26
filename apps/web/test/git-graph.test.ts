@@ -11,20 +11,20 @@ test('linear history stays on lane 0', () => {
 })
 
 test('branch and merge use a second lane and join at the merge', () => {
-  // m는 병합(부모 a, f), f는 옆 가지, a·f의 공통 부모 base.
+  // m is a merge (parents a, f), f a side branch, and base the common parent of a and f.
   const rows = layoutGraph([c('m', ['a', 'f']), c('f', ['base']), c('a', ['base']), c('base')])
   expect(rows.map((r) => r.lane)).toEqual([0, 1, 0, 0])
-  // 병합 행에서 아래로 두 갈래.
+  // Two lines go down from the merge row.
   expect(rows[0]!.down).toEqual([
     { from: 0, to: 0 },
     { from: 0, to: 1 },
   ])
-  // f 행: 두 레인이 나란히 내려간다.
+  // Row f: two lanes go down side by side.
   expect(rows[1]!.down).toEqual([
     { from: 0, to: 0 },
     { from: 1, to: 1 },
   ])
-  // a 행: 옆 가지(레인 1)가 base로 가는 레인 0에 합쳐진다.
+  // Row a: the side branch (lane 1) merges into lane 0, which goes to base.
   expect(rows[2]!.down).toEqual([
     { from: 0, to: 0 },
     { from: 1, to: 0 },

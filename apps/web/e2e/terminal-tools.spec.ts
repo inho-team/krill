@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
-// 실제 서버 + 적합성 시험 기기의 orca. 시험 워크트리에서만 터미널을 만든다.
+// A real server and the orca on a conformance test device. Creates terminals only in the test worktree.
 test.skip(
   !process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_WINDOWS === '1',
-  'POSIX 셸이 있는 시험 기기가 필요하다',
+  'Needs a test device with a POSIX shell',
 )
 
 const mac = process.platform === 'darwin'
@@ -28,7 +28,7 @@ async function run(page: Page, cmd: string) {
   await page.keyboard.type(cmd)
   await page.keyboard.press('Enter')
 }
-test('끌어 놓은 파일을 기기에 올리고 그 경로를 넣는다', async ({ page }) => {
+test('uploads a dropped file to the device and inserts its path', async ({ page }) => {
   await open(page)
   await page.keyboard.type('cat ')
   await page.locator('[data-terminal]').evaluate((el) => {
@@ -44,7 +44,7 @@ test('끌어 놓은 파일을 기기에 올리고 그 경로를 넣는다', asyn
   await expect(rows(page)).toContainText('changed-0', { timeout: 15_000 })
 })
 
-test('프로그램이 보낸 클립보드 쓰기를 받고, 다시 붙을 때는 되풀이하지 않는다', async ({ page }) => {
+test('accepts a clipboard write from a program and does not repeat it on reattach', async ({ page }) => {
   await open(page)
   await run(page, `printf '\\033]52;c;%s\\a' "$(printf 'osc-한글' | base64)"`)
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), { timeout: 15_000 }).toBe('osc-한글')
@@ -55,7 +55,7 @@ test('프로그램이 보낸 클립보드 쓰기를 받고, 다시 붙을 때는
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('mine')
 })
 
-test('단축키로 나누고 옮기고 확대하고, 끝난 칸을 다시 시작한다', async ({ page }) => {
+test('splits, moves and zooms with shortcuts, and restarts an ended pane', async ({ page }) => {
   await open(page)
   const panes = page.locator('[data-pane]')
   const selected = page.locator('[data-pane][data-selected=true] [data-terminal]')
@@ -80,7 +80,7 @@ test('단축키로 나누고 옮기고 확대하고, 끝난 칸을 다시 시작
   await expect(page.locator('[data-pane][data-selected=true] .xterm-rows')).toContainText('new-42', { timeout: 20_000 })
 })
 
-test('글꼴 단축키는 이 칸만 키우고 칸 수를 다시 알린다', async ({ page }) => {
+test('the font shortcut enlarges only this pane and reports the new cell count', async ({ page }) => {
   await open(page)
   const size = () => rows(page).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
   const before = await size()
@@ -91,7 +91,7 @@ test('글꼴 단축키는 이 칸만 키우고 칸 수를 다시 알린다', asy
   await expect.poll(size).toBe(before)
 })
 
-test('칸 머리를 끌어 자리를 바꾸고, 탭 줄에 놓으면 새 탭이 된다', async ({ page }) => {
+test('dragging a pane header changes its place, and dropping on the tab bar makes a new tab', async ({ page }) => {
   await open(page)
   const panes = page.locator('[data-pane]').filter({ visible: true })
   await page.keyboard.press(mac ? 'Meta+d' : 'Control+Shift+d')
@@ -108,7 +108,7 @@ test('칸 머리를 끌어 자리를 바꾸고, 탭 줄에 놓으면 새 탭이 
     await page.mouse.move(b.x + 60, b.y + 10)
     await page.mouse.down()
   }
-  // Esc를 누르면 아무것도 바뀌지 않는다.
+  // Pressing Esc changes nothing.
   const target = await box(other)
   await grab()
   await page.mouse.move(target.x + 20, target.y + target.height / 2, { steps: 5 })
@@ -117,7 +117,7 @@ test('칸 머리를 끌어 자리를 바꾸고, 탭 줄에 놓으면 새 탭이 
   await expect(page.locator('.pane-drop')).toHaveCount(0)
   await page.mouse.up()
   expect((await box(mine)).x).toBeGreaterThan((await box(other)).x)
-  // 위쪽에 놓으면 위아래로 나뉜다. 제목 고치기는 열리지 않는다.
+  // Dropping at the top splits vertically. Title editing does not open.
   await page.keyboard.press('Escape')
   await grab()
   await page.mouse.move(target.x + target.width / 2, target.y + 40, { steps: 5 })
@@ -125,7 +125,7 @@ test('칸 머리를 끌어 자리를 바꾸고, 탭 줄에 놓으면 새 탭이 
   await expect.poll(async () => (await box(mine)).y < (await box(other)).y).toBe(true)
   await expect(page.locator('.pane-header input')).toHaveCount(0)
   await expect(mine).toContainText('mine-42')
-  // 탭 줄에 놓으면 떨어져 나와 새 탭이 되고, 하던 셸이 이어진다.
+  // Dropping on the tab bar detaches it into a new tab, and the shell carries on.
   const tabs = page.locator('.tab-strip [data-tab]')
   await expect(tabs).toHaveCount(1)
   const tab = (await tabs.first().boundingBox())!
@@ -141,7 +141,7 @@ test('칸 머리를 끌어 자리를 바꾸고, 탭 줄에 놓으면 새 탭이 
   await expect(panes).toContainText('still-42', { timeout: 20_000 })
 })
 
-test('붙인 그림은 칸 머리에 남아 다시 볼 수 있고, 이모지는 두 칸을 차지한다', async ({ page }) => {
+test('pasted images stay in the pane header for another look, and an emoji takes two cells', async ({ page }) => {
   await open(page)
   await page.locator('.xterm textarea').evaluate((el) => {
     const bytes = Uint8Array.from(
@@ -165,7 +165,7 @@ test('붙인 그림은 칸 머리에 남아 다시 볼 수 있고, 이모지는 
   await expect(page.locator('dialog')).toHaveCount(0)
   await page.locator('.xterm').click()
   await page.keyboard.press('Control+c')
-  // 이모지 뒤에서 커서 위치를 물어 폭을 확인한다.
+  // Asks for the cursor position after the emoji to check its width.
   await run(page, `printf '👩‍💻🧪\\033[6n'; IFS= read -rs -d R p; echo "pos=\${p#*;}"`)
   await expect(rows(page)).toContainText('pos=5', { timeout: 20_000 })
 })

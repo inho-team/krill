@@ -15,11 +15,11 @@ import { useI18n } from '../i18n/index.js'
 import { AgentCursorLayer, type AgentCursorHandle } from './agent-cursor/AgentCursorLayer.js'
 import { PromptSheet } from './PromptSheet.js'
 
-/** 페이지가 없거나(4404) 해제된 기기다(4401): 다시 붙어도 소용없다. */
+/** No page (4404) or an unregistered device (4401): reconnecting will not help. */
 const FINAL_CLOSE = new Set([4404, 4401])
 const RETRY_DELAYS = [1000, 2000, 3000, 5000, 5000, 7000, 7000]
 const NOTICE_MS = 4000
-/** 자판이 올라오는 동안처럼 크기가 이어서 바뀌면 멈춘 뒤에 알린다. */
+/** When the size keeps changing, as while the keyboard slides up, reports after it settles. */
 const SIZE_MS = 150
 const TEXT_MAX = 5000
 const SIDE = { min: 200, max: 2000 }
@@ -28,7 +28,7 @@ const ratio = (n: number, all: number) => (all > 0 ? Math.min(1, Math.max(0, n /
 const step = (n: number) => Math.min(5000, Math.max(-5000, n))
 
 export type ScreenHandle = {
-  /** 자판을 열거나 닫는다. 폰에서는 누른 순간에 불러야 뜬다. */
+  /** Opens or closes the keyboard. On phones it appears only if called at the moment of the press. */
   keys(on: boolean): void
   paste(text: string): void
 }
@@ -40,8 +40,8 @@ const watchVisible = (cb: () => void) => {
 const isVisible = () => document.visibilityState !== 'hidden'
 
 /**
- * 페이지 하나의 화면 전송. control이면 여기서 조작하므로 칸의 크기와 입력을 보내고, 페이지가 물은 것을 보인다.
- * 아니면 보기만 하고, 누르면 onBlocked를 부른다.
+ * Screen streaming of one page. With control it is operated here, so the pane size and input are sent and the page's prompts are shown.
+ * Otherwise it is view-only, and pressing calls onBlocked.
  */
 export function ScreenView({
   client,
@@ -57,10 +57,10 @@ export function ScreenView({
   client: PitterClient['browser']
   page: BrowserPage
   control: boolean
-  /** 에이전트가 조작하는 중이다. */
+  /** An agent is operating it. */
   driving?: boolean
   mobile?: boolean
-  /** 에이전트가 마지막으로 누른 자리(0..1). */
+  /** Where the agent last pressed (0..1). */
   point?: { x: number; y: number } | undefined
   onBlocked(): void
   onTyping?(on: boolean): void
@@ -101,7 +101,7 @@ export function ScreenView({
           closed: h.closed,
         })
         conn.current = c
-        // 입력은 conn으로 바로 보낸다.
+        // Input is sent directly through conn.
         return { send: () => {}, close: c.close }
       },
       deps: { createImageBitmap: (b) => createImageBitmap(b) },
@@ -134,7 +134,7 @@ export function ScreenView({
     }
   }, [client, pageId, visible, epoch])
 
-  // 조작하는 동안에만 칸의 크기를 알린다. 보기만 하는 화면이 조작하는 쪽의 크기를 바꾸지 않게 한다.
+  // Reports the pane size only while operating, so a view-only screen does not change the operator's size.
   useEffect(() => {
     const el = box.current
     if (!on || !el) return
@@ -175,7 +175,7 @@ export function ScreenView({
     },
   }))
 
-  // 한 손가락만 듣는다.
+  // Listens to one finger only.
   const pointer = useRef<number | undefined>(undefined)
   const at = (e: { clientX: number; clientY: number; currentTarget: Element }) => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -190,7 +190,7 @@ export function ScreenView({
       if (pointer.current !== undefined || e.button !== 0) return
       pointer.current = e.pointerId
       e.currentTarget.setPointerCapture?.(e.pointerId)
-      // 폰에서는 누를 때마다 자판이 뜨지 않게 단추로만 연다.
+      // On phones, opened only with the button so the keyboard does not appear on every press.
       if (!mobile) keys.current?.focus()
       keys.current?.clear()
     } else if (pointer.current !== e.pointerId) return
@@ -199,7 +199,7 @@ export function ScreenView({
     send({ type: 'touch', phase, ...at(e) })
   }
 
-  // 보기 시작한 때에는 마지막으로 누른 자리에 커서를 둔다. 그 뒤의 자리는 화면 전송으로 먼저 온다.
+  // When viewing starts, puts the cursor where the last press was. Later positions arrive first through the screen stream.
   const seen = image !== undefined
   const [px, py] = [point?.x, point?.y]
   useEffect(() => {
@@ -241,7 +241,7 @@ export function ScreenView({
       <div
         style={{
           position: 'relative',
-          // 칸에 맞춰 줄이되 페이지의 비율을 지킨다. 그래야 누른 자리가 맞는다.
+          // Shrinks to fit the pane while keeping the page's ratio, so press positions stay correct.
           width: `min(100cqw, calc(100cqh * ${width / height}))`,
           aspectRatio: `${width} / ${height}`,
           overflow: 'hidden',

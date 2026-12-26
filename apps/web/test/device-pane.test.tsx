@@ -26,7 +26,7 @@ const pixel: EmulatorDeviceSummary = {
   state: 'booted',
 }
 
-// jsdom에는 캔버스 그리기가 없어 2d 문맥을 가짜로 둔다.
+// jsdom has no canvas drawing, so the 2d context is faked.
 const drawImage = vi.fn()
 vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
   () => ({ drawImage, clearRect: vi.fn() }) as never,
@@ -127,7 +127,7 @@ test('error code boot_timeout shows its own message', async () => {
       type: 'status',
       state: 'error',
       code: 'boot_timeout',
-      message: '에뮬레이터가 켜지기를 기다리다 시간이 지났습니다',
+      message: 'Timed out waiting for the emulator to start',
     }),
   )
   expect(screen.getByText('Timed out waiting for the emulator to start')).toBeTruthy()
@@ -167,7 +167,7 @@ test('shutdown asks confirm twice', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Shut down' }))
   expect(fake.deviceCalls).not.toContain('shutdown:h1:ios:UDID-1')
   expect(screen.getByText(/orca panes and agents using it/)).toBeTruthy()
-  // 취소하면 다시 처음으로.
+  // Cancelling returns to the start.
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByText(/orca panes and agents using it/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Shut down' }))
@@ -179,22 +179,22 @@ test('shutdown asks confirm twice', async () => {
 
 test('shutdown failure from the server shows a notice', async () => {
   const { fake, store } = await setup(pixel)
-  // 서버는 켜진 에뮬레이터를 못 찾으면 404 not_found로 답한다(끈 척하지 않는다).
+  // If the server finds no running emulator, it answers 404 not_found (it does not pretend to have stopped it).
   fake.client.devices.shutdown = async () => {
-    throw new ApiFailure({ code: 'not_found', message: '켜진 에뮬레이터를 찾지 못했습니다' })
+    throw new ApiFailure({ code: 'not_found', message: 'No running emulator was found' })
   }
   fireEvent.click(screen.getByRole('button', { name: 'Shut down' }))
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Shut down now' }))
   })
   await flush()
-  expect(store.get().notices.map((n) => n.message)).toEqual(['켜진 에뮬레이터를 찾지 못했습니다'])
+  expect(store.get().notices.map((n) => n.message)).toEqual(['No running emulator was found'])
 })
 
 test('toolbar sends home, back only on android, and rotate', async () => {
   const { fake } = await setup()
   const conn = fake.deviceConns[0]!
-  // live 전에는 누를 수 없다.
+  // Cannot be pressed before live.
   expect((screen.getByRole('button', { name: 'Home' }) as HTMLButtonElement).disabled).toBe(true)
   act(() => conn.handlers.status({ type: 'status', state: 'live', width: 100, height: 200 }))
   expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
@@ -206,7 +206,7 @@ test('toolbar sends home, back only on android, and rotate', async () => {
 test('no VideoDecoder shows unsupported message for android', async () => {
   const { fake } = await setup(pixel, { createImageBitmap: vi.fn() })
   expect(screen.getByText("This browser doesn't support Android screens")).toBeTruthy()
-  // 그릴 수 없으면 화면 세션을 열지 않는다.
+  // Does not open a screen session if it cannot draw.
   expect(fake.deviceCalls).toEqual([])
   expect(fake.deviceConns).toHaveLength(0)
 })
@@ -286,7 +286,7 @@ test('pointer: one active pointer, drag state resets when not live', async () =>
   } as DOMRect)
   const at = (pointerId: number, x: number, y: number) => ({ pointerId, button: 0, clientX: x, clientY: y })
   fireEvent.pointerDown(canvas, at(1, 50, 100))
-  // 두 번째 손가락은 무시한다.
+  // The second finger is ignored.
   fireEvent.pointerDown(canvas, at(2, 10, 10))
   fireEvent.pointerMove(canvas, at(2, 20, 20))
   fireEvent.pointerMove(canvas, at(1, 75, 150))
@@ -297,14 +297,14 @@ test('pointer: one active pointer, drag state resets when not live', async () =>
     { type: 'touch', phase: 'end', x: 0.75, y: 0.75 },
   ])
   conn.sent.length = 0
-  // 끌다가 live가 아니게 되면 끌기를 잊는다. 다시 live가 돼도 뗌 없는 move를 보내지 않는다.
+  // Forgets the drag if it stops being live mid-drag. Once live again, it does not send a move without a release.
   fireEvent.pointerDown(canvas, at(1, 50, 100))
   act(() => conn.handlers.status({ type: 'status', state: 'reconnecting' }))
   fireEvent.pointerUp(canvas, at(1, 50, 100))
   act(() => conn.handlers.status(liveStatus))
   fireEvent.pointerMove(canvas, at(1, 60, 120))
   expect(conn.sent).toEqual([{ type: 'touch', phase: 'begin', x: 0.5, y: 0.5 }])
-  // 새 누름은 다시 된다.
+  // A new press works again.
   fireEvent.pointerDown(canvas, at(3, 50, 100))
   expect(conn.sent.at(-1)).toEqual({ type: 'touch', phase: 'begin', x: 0.5, y: 0.5 })
 })
@@ -332,13 +332,13 @@ const sized = () =>
     .spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect')
     .mockReturnValue({ left: 0, top: 0, width: 400, height: 200 } as DOMRect)
 
-test('가로로 눕힌 iOS는 그림을 돌려 세우고, 누른 자리와 홈 막대를 기기 기준으로 보낸다', async () => {
+test('landscape iOS rotates the image upright, and sends presses and the home bar relative to the device', async () => {
   const rect = sized()
   const { fake } = await setup()
   const conn = fake.deviceConns[0]!
   act(() => conn.handlers.status({ ...liveStatus, turn: 90 }))
   const canvas = document.querySelector('canvas')!
-  // 보이는 화면의 아래 가운데. 기기 그림에서는 오른쪽 가장자리다.
+  // The bottom center of the visible screen. On the device image it is the right edge.
   fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, clientX: 200, clientY: 196 })
   fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 200, clientY: 100 })
   fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 200, clientY: 100 })
@@ -350,27 +350,27 @@ test('가로로 눕힌 iOS는 그림을 돌려 세우고, 누른 자리와 홈 �
   rect.mockRestore()
 })
 
-test('기기에서 복사한 글은 이 창을 쓰는 중일 때만 클립보드에 넣는다', async () => {
+test('text copied on the device goes to the clipboard only while this window is in use', async () => {
   const writeText = vi.fn(async () => {})
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
   const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
   const { fake } = await setup(pixel, { VideoDecoder: vi.fn() as never, EncodedVideoChunk: vi.fn() as never })
   const { handlers } = fake.deviceConns[0]!
   act(() => handlers.status(liveStatus))
-  act(() => handlers.status({ type: 'copied', text: '다른 앱을 쓰는 중' }))
+  act(() => handlers.status({ type: 'copied', text: 'using another app' }))
   expect(writeText).not.toHaveBeenCalled()
   focus.mockReturnValue(true)
-  act(() => handlers.status({ type: 'copied', text: '복사한 글' }))
+  act(() => handlers.status({ type: 'copied', text: 'Copied text' }))
   await flush()
-  expect(writeText.mock.calls).toEqual([['복사한 글']])
+  expect(writeText.mock.calls).toEqual([['Copied text']])
   expect(screen.getByText('Copied from the device to this computer')).toBeTruthy()
-  // 복사 알림은 연결 상태를 바꾸지 않는다.
+  // A copy notice does not change the connection state.
   expect(document.querySelector('[data-device-state=live]')).toBeTruthy()
   focus.mockRestore()
   vi.unstubAllGlobals()
 })
 
-test('Android 단추를 보내고, 실제 휴대폰에는 끄기가 없다', async () => {
+test('sends Android buttons, and a real phone has no power off', async () => {
   const { fake } = await setup(pixel, { VideoDecoder: vi.fn() as never, EncodedVideoChunk: vi.fn() as never })
   const conn = fake.deviceConns[0]!
   act(() => conn.handlers.status(liveStatus))
@@ -382,7 +382,7 @@ test('Android 단추를 보내고, 실제 휴대폰에는 끄기가 없다', asy
   expect(screen.queryByRole('button', { name: 'Shut down' })).toBeNull()
 })
 
-test('Device Hub가 입력을 가로채면 풀릴 때까지 알린다', async () => {
+test('when Device Hub grabs the input, says so until it is released', async () => {
   const { fake } = await setup()
   const { handlers } = fake.deviceConns[0]!
   act(() => handlers.status({ ...liveStatus, blocked: true }))
@@ -391,7 +391,7 @@ test('Device Hub가 입력을 가로채면 풀릴 때까지 알린다', async ()
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('Android에는 누른 자리를 함께 보내고 iOS에는 글자만 보낸다', async () => {
+test('Android gets the pressed position too, while iOS gets only text', async () => {
   const deps = { VideoDecoder: vi.fn() as never, EncodedVideoChunk: vi.fn() as never }
   for (const device of [pixel, iphone]) {
     const { fake } = await setup(device, deps)
@@ -415,7 +415,7 @@ test('Android에는 누른 자리를 함께 보내고 iOS에는 글자만 보낸
   }
 })
 
-test('설정에서 끄면 기기에서 복사한 글을 이 컴퓨터에 넣지 않는다', async () => {
+test('when turned off in settings, text copied on the device does not reach this computer', async () => {
   const writeText = vi.fn(async () => {})
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
   const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
@@ -423,7 +423,7 @@ test('설정에서 끄면 기기에서 복사한 글을 이 컴퓨터에 넣지 
   const { fake } = await setup(pixel, deps, { ...DEFAULT_SETTINGS, mobileEmulatorAndroidClipboardSync: false })
   const { handlers } = fake.deviceConns[0]!
   act(() => handlers.status(liveStatus))
-  act(() => handlers.status({ type: 'copied', text: '복사한 글' }))
+  act(() => handlers.status({ type: 'copied', text: 'Copied text' }))
   await flush()
   expect(writeText).not.toHaveBeenCalled()
   focus.mockRestore()

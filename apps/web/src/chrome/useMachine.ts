@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 export type Reading<T> = { value?: T; error?: string }
 
 /**
- * 연결된 기기마다 같은 것을 읽는다. 창이 가려졌거나 앞선 읽기가 끝나지 않은 기기는 건너뛴다.
- * 읽지 못하면 마지막 값 대신 까닭을 둔다. everyMs가 0이면 읽지 않는다.
+ * Reads the same thing from every connected device. Skips when the window is hidden or a device's previous read has not finished.
+ * If reading fails, keeps the reason instead of the last value. Does not read when everyMs is 0.
  */
 export function useMachine<T>(hostIds: string[], load: (hostId: string) => Promise<T>, everyMs: number) {
   const [readings, setReadings] = useState<Record<string, Reading<T>>>({})

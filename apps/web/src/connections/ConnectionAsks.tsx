@@ -11,12 +11,12 @@ import { ConnectionDialog } from './ConnectionDialog.js'
 import './connections.css'
 import { useReturnFocus } from './use-return-focus.js'
 
-/** 연결의 창들. 화면의 폭이 바뀌어도 적던 것이 남게 화면 밖에 둔다. */
+/** The connection dialogs. Kept outside the screens so typed text survives a change of screen width. */
 export function ConnectionsRoot({ store }: { store: PitterStore }) {
   const ask = usePitter(store, (s) => s.ssh.ask)
   const form = usePitter(store, (s) => s.ssh.form)
   const [seen, setSeen] = useState<{ ask: SshAsk | undefined; n: number }>({ ask, n: 0 })
-  // 물음이 바뀌면 앞 물음에 적던 답을 남기지 않는다.
+  // When the prompt changes, the answer typed for the previous one is not kept.
   if (seen.ask !== ask) setSeen({ ask, n: seen.n + 1 })
   if (!form && !ask) return null
   return (
@@ -43,7 +43,7 @@ function Key({ label, of }: { label: string; of: HostKey }) {
   )
 }
 
-/** 처음 보는 서버이거나 서버의 키가 바뀌었다. 모르고 누르지 않게 취소가 기본이다. */
+/** A server seen for the first time, or one whose key changed. Cancel is the default so it is not accepted unknowingly. */
 function HostKeyDialog({ store, question }: { store: PitterStore; question: HostKeyQuestion }) {
   const { t } = useI18n()
   const c = useConnection(store, question.connectionId)
@@ -77,7 +77,7 @@ function HostKeyDialog({ store, question }: { store: PitterStore; question: Host
   )
 }
 
-/** 비밀번호, 개인 키의 암호, 서버가 묻는 말. 답은 저장하지 않는다. */
+/** Passwords, private key passphrases and questions from the server. Answers are not saved. */
 function PromptDialog({ store, prompt }: { store: PitterStore; prompt: ConnectionPrompt }) {
   const { t } = useI18n()
   const field = fieldOf(useCoarsePointer())

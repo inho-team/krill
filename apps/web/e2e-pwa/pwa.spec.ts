@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-/** 서비스 워커가 이 화면을 제어할 때까지 기다린다(첫 방문은 제어 전이라 한 번 다시 읽는다). */
+/** Waits until the service worker controls this page (the first visit is uncontrolled, so it reloads once). */
 async function controlled(page: Page) {
   await page.evaluate(() => navigator.serviceWorker.ready)
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) await page.reload()
@@ -29,7 +29,7 @@ test('offline reload serves cached shell and never caches api', async ({ page, c
   await page.route('**/api/**', (r) => r.fulfill({ status: 401, body: '{}' }))
   await page.goto('/?lang=en')
   await controlled(page)
-  // 오프라인에서는 화면 껍데기만 캐시에서 나온다. /api 응답이 캐시에 있었다면 등록 화면이 떴을 것이다.
+  // Offline, only the app shell comes from the cache. If /api responses had been cached, the pairing screen would have appeared.
   await page.unroute('**/api/**')
   await context.setOffline(true)
   await page.reload()

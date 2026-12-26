@@ -8,10 +8,10 @@ import { linesAt, type NoteSpot } from './notes.js'
 
 const COLOR = { ' ': 'var(--text3)', '+': 'var(--green)', '-': 'var(--redtext)' } as const
 const BG = { ' ': undefined, '+': 'rgba(127,209,160,.08)', '-': 'rgba(245,154,146,.08)' } as const
-/** 한 번에 그리는 줄 수. 새로 만든 큰 파일은 접을 곳이 없다. */
+/** The number of lines drawn at once. A large new file has nothing to fold. */
 const PAGE = 1500
 
-/** 이 파일에 단 메모와 그것을 바꾸는 일. 저장했으면 true다. */
+/** The notes on this file and how to change them. true if saved. */
 export type DiffNotes = {
   list: ReviewNote[]
   add(spot: NoteSpot, text: string): Promise<boolean>
@@ -19,13 +19,13 @@ export type DiffNotes = {
   remove(id: string): void
 }
 
-/** 글자 비교. 바뀐 곳 주변만 보이고 접힌 곳을 펼칠 수 있다. 줄 번호를 누르면 메모를 단다. */
+/** Text diff. Shows only the surroundings of changes, and folded parts can be expanded. Press a line number to add a note. */
 export function DiffView({ original, modified, notes }: { original: string; modified: string; notes?: DiffNotes }) {
   const { t } = useI18n()
   const { settings } = usePitterSettings()
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
   const [limit, setLimit] = useState(PAGE)
-  // 고른 줄. 코드는 누른 때의 것을 담아, 쓰는 사이 파일이 바뀌면 메모가 그것을 알린다.
+  // The selected line. Holds the code as it was when pressed, so the note can tell if the file changes while writing.
   const [pick, setPick] = useState<NoteSpot & { anchor: number }>()
   const [text, setText] = useState('')
   const lines = useMemo(() => diffLines(original, modified), [original, modified])
@@ -242,7 +242,7 @@ function Line({
             t('note.add', { line: l.new ?? l.old! })
           }
           aria-pressed={picked}
-          // 바뀌지 않은 줄까지 탭으로 지나면 수백 번을 눌러야 한다.
+          // Tabbing through unchanged lines too would take hundreds of presses.
           tabIndex={l.kind === ' ' ? -1 : 0}
           onClick={onPick}
           style={{ ...gutter, alignSelf: 'stretch' }}

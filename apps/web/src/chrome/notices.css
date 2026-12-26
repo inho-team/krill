@@ -34,7 +34,7 @@
 .notice-icon {
   display: flex;
   flex: none;
-  /* 글 첫 줄(20px)의 가운데에 맞춘다. */
+  /* Aligned to the center of the first text line (20px). */
   padding-top: 2px;
   color: var(--notice-mark);
 }

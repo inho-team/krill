@@ -40,7 +40,7 @@ export function appendQuote(draft: string, quote: string) {
   return current ? current + '\n\n' + quote : quote
 }
 
-/** 입력창 밖에서 알릴 말과, 밖에서 쓰던 글을 받는다. */
+/** Receives messages to announce from outside the input, and text that was being written elsewhere. */
 export type ComposerHandle = {
   focus(): void
   quote(text: string): boolean
@@ -57,11 +57,11 @@ export type ComposerProps = CommandSource & {
   recallItems?: readonly AgentItem[] | undefined
   suggestion?: PromptSuggestion | undefined
   onDraftInput?(): void
-  /** 화면에 쓰는 엔진 이름(Claude Code 등). */
+  /** The engine name shown on screen (Claude Code and so on). */
   agentName: string
   working: boolean
   escapeStops?: boolean
-  /** 세션을 만드는 중이라 보낼 수 없다. */
+  /** The session is being created, so nothing can be sent. */
   busy?: boolean
   contextPercent?: number
   terminalPermissions?: boolean
@@ -69,24 +69,24 @@ export type ComposerProps = CommandSource & {
   modelLabel?: string
   effortLabel?: string
   effortShort?: string
-  /** 모델 버튼 위에 뜨는 메뉴(열려 있지 않으면 null). */
+  /** The menu above the model button (null when closed). */
   modelMenu: ReactNode
   onModelClick(): void
-  /** 지금 권한. 아직 모르거나 기기 기본값이면 없다. */
+  /** The current permission. Absent while unknown or when it is the device default. */
   permission?: string
-  /** 권한 단추 위에 뜨는 메뉴(열려 있지 않으면 null). */
+  /** The menu above the permission button (null when closed). */
   permissionMenu: ReactNode
   onPermissionClick(): void
   voice: VoiceSource
-  /** 좁은 화면에서는 터치 영역을 넓힌다. */
+  /** Widens the touch area on narrow screens. */
   compact?: boolean
-  /** 보냈으면 true나 undefined. false면 쓰던 글과 파일을 그대로 둔다. */
+  /** true or undefined when sent. On false, the text and files stay as they are. */
   onSend(text: string, files: File[], queue: boolean): void | boolean | Promise<boolean>
   onStop(): void
   onSendHead?(): void
 }
 
-/** 터미널로 돌아가도 칸이 살아 있는 동안에는 글과 첨부를 보존한다. */
+/** Keeps the text and attachments while the pane is alive, even after returning to the terminal. */
 export function useComposerDraft() {
   const [reply, setReply] = useState<ReplyTarget>()
   const [prompt, setPrompt] = useState<Prompt & { recalled?: string | undefined }>({ text: '', marks: [] })
@@ -97,7 +97,7 @@ export function useComposerDraft() {
   return { reply, setReply, text: prompt.text, setText, prompt, setPrompt, files, setFiles }
 }
 
-/** 컴포저(01-design-mockup 4.2절). 한글 조합을 확정할 때는 전송 단축키를 적용하지 않는다. */
+/** The composer (01-design-mockup section 4.2). The send shortcut does not apply while committing Hangul composition. */
 export function Composer(p: ComposerProps) {
   const { t } = useI18n()
   const local = useComposerDraft()
@@ -176,7 +176,7 @@ export function Composer(p: ComposerProps) {
     pendingCaretRef.current = added.caret
     setPrompt(added.prompt)
   }
-  /** 받아쓴 글은 커서 자리에 넣는다. 앞뒤 낱말과 붙지 않게 한 칸 띄운다. */
+  /** Dictated text goes in at the cursor, with a space so it does not join the neighboring words. */
   const insert = (said: string) => {
     const at = box.current?.selectionStart ?? text.length
     const end = box.current?.selectionEnd ?? at
@@ -243,7 +243,7 @@ export function Composer(p: ComposerProps) {
       clear()
       return
     }
-    // 큰 파일은 오래 걸린다. 실패하면 다시 보낼 수 있게 다 보낸 뒤에 비운다.
+    // Large files take a while. Cleared only after everything is sent, so a failure can be sent again.
     setSending(true)
     void done.then((ok) => {
       if (!alive.current) return
@@ -430,7 +430,7 @@ export function Composer(p: ComposerProps) {
             onCut={copySelection}
             onPaste={(e) => {
               const pasted = filesOf(e.clipboardData)
-              // 표나 글을 복사하면 그림이 함께 올 때가 있다. 글이 있으면 글을 붙인다.
+              // Copying a table or text sometimes brings an image along. When there is text, the text is pasted.
               if (!pasted.length || e.clipboardData.getData('text/plain')) return
               e.preventDefault()
               attach(pasted)
@@ -440,7 +440,7 @@ export function Composer(p: ComposerProps) {
               commands.update(e.currentTarget)
             }}
             onKeyDown={(e) => {
-              // 한글 등 조합 중의 Enter는 글자 확정이다(keyCode 229는 Safari 조합 Enter).
+              // Enter during composition (Hangul and so on) commits the character (keyCode 229 is Safari's composing Enter).
               if (e.nativeEvent.isComposing || e.keyCode === 229) return
               if (removeReference(e)) return
               if (suggestion && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -457,7 +457,7 @@ export function Composer(p: ComposerProps) {
               width: '100%',
               boxSizing: 'border-box',
               resize: 'none',
-              // 이 속성을 모르는 브라우저에서는 rows대로 두 줄에 머문다.
+              // In browsers that do not know this property, the height stays at two lines as set by rows.
               fieldSizing: text || p.compact ? 'content' : 'fixed',
               overflowY: text || p.compact ? 'auto' : 'hidden',
               minHeight: p.compact ? 42 : 48,
@@ -501,7 +501,7 @@ export function Composer(p: ComposerProps) {
           data-attach-input
           onChange={(e) => {
             attach(Array.from(e.target.files ?? []))
-            // 같은 파일을 뺐다가 다시 고를 수 있게 한다.
+            // Lets a file be picked again after it was removed.
             e.target.value = ''
           }}
         />

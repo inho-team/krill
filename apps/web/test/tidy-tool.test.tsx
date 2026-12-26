@@ -28,7 +28,7 @@ async function rig(checks: Record<string, Partial<RemovalCheck>>) {
   return { fake, show, view, only: (ids: string[]) => (left = ids) }
 }
 
-test('묻기만 하고, 나중에를 누르면 같은 후보로 다시 묻지 않는다', async () => {
+test('only asks, and does not ask again about the same candidates after Later is pressed', async () => {
   const { fake, view, show, only } = await rig({ a: {} })
   expect(screen.getByRole('status').textContent).toContain('1 merged')
   click('Later')
@@ -44,7 +44,7 @@ test('묻기만 하고, 나중에를 누르면 같은 후보로 다시 묻지 �
   expect(fake.worktrees.removals).toEqual([])
 })
 
-test('잃을 것이 없는 것만 미리 고르고, 막힌 것은 고를 수 없다', async () => {
+test('preselects only items with nothing to lose, and blocked ones cannot be selected', async () => {
   const { fake } = await rig({
     safe: { unpushed: null, servers: 2 },
     env: { localOnly: { count: 1, samples: ['.env'], complete: true } },
@@ -64,7 +64,7 @@ test('잃을 것이 없는 것만 미리 고르고, 막힌 것은 고를 수 없
   ])
 })
 
-test('그 사이 바뀐 것은 지우지 않고 선택을 풀어 알린다', async () => {
+test('does not delete items that changed in the meantime, and deselects and reports them', async () => {
   const { fake } = await rig({ a: {} })
   fake.worktrees.remove = async () => ({ state: 'changed', check: { ...safeRemoval, changes: 1 } })
   click('Review')

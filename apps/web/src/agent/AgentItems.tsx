@@ -28,22 +28,22 @@ type Props = {
   startedAt?: number | undefined
   paged?: boolean
   items: AgentItem[]
-  /** 에이전트가 일하는 중인지. 마지막 답이 쓰이는 중일 수 있다. */
+  /** Whether the agent is working. The last answer may still be being written. */
   working: boolean
   onApprove(itemId: string, revision: number, optionId: string): void | Promise<boolean>
   onAnswer(itemId: string, revision: number, answers: AgentAnswer[]): Promise<AnswerOutcome>
-  /** 끊겼거나 끝난 세션이라 질문에 답할 수 없다. */
+  /** The session is disconnected or ended, so questions cannot be answered. */
   offline?: boolean
-  /** 답 안의 그림을 읽는 방법(바뀌지 않는 값이어야 한다). */
+  /** How to read images in answers (must be a stable value). */
   visuals?: VisualSource | undefined
-  /** 모바일 변형(5.3절): 말풍선 82%, 승인 버튼 h44. */
+  /** Mobile variant (section 5.3): bubble 82%, approval button h44. */
   mobile?: boolean
 }
 
 const Mobile = createContext(false)
 const Visuals = createContext<VisualSource | undefined>(undefined)
 
-/** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
+/** The list of conversation items (01-design-mockup section 4.2). Unknown items are shown as one line too. */
 export function AgentItems({
   pr,
   marker,
@@ -65,7 +65,7 @@ export function AgentItems({
     () => grouped.filter((row) => Array.isArray(row) || row.kind !== 'turn' || badTurn(row)),
     [grouped],
   )
-  // 가상 목록에서는 각 행이 부모의 마지막 자식이므로 DOM 순서로 최신 답변을 고를 수 없다.
+  // In the virtual list each row is its parent's last child, so DOM order cannot pick out the latest answer.
   const latestResponse = useMemo(
     () => rows.findLast((row) => !Array.isArray(row) && row.kind === 'assistant' && !!row.text),
     [rows],
@@ -117,7 +117,7 @@ export function AgentItems({
   )
 }
 
-/** 항목 하나. 답이 쓰이는 동안 바뀐 항목만 다시 그린다. */
+/** One item. While an answer is being written, only the changed item is redrawn. */
 const Item = memo(function Item({
   item,
   writing,
@@ -252,7 +252,7 @@ const Item = memo(function Item({
     case 'status':
       return <Muted>{item.text ?? item.label}</Muted>
     case 'turn':
-      // 턴 경계는 평소에는 보이지 않는다. 실패·취소처럼 사람이 알아야 할 끝만 한 줄로 낸다.
+      // Turn boundaries are normally invisible. Only endings a person should know about, such as failure or cancellation, get one line.
       return badTurn(item) ? <Muted>{t('agent.turn', { state: item.label ?? '' })}</Muted> : null
     default:
       return <Muted>{t('agent.unknown', { kind: item.label ?? item.kind })}</Muted>
@@ -333,14 +333,14 @@ function MessageActions({ item, text }: { item: DisplayItem; text: string }) {
   )
 }
 
-/** 답의 글과 그림을 순서대로 보인다. */
+/** Shows an answer's text and images in order. */
 function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {
   const mobile = useContext(Mobile)
   const source = useContext(Visuals)
   const { settings } = usePitterSettings()
   if (!item.parts) return <Markdown source={JSON.stringify([item.id, 0])} text={item.text ?? ''} />
   return item.parts.map((p, i) => {
-    // 쓰이는 중인 그림 줄의 기호는 깜박이지 않게 감춘다.
+    // Hides the marker of an image line that is still being written so it does not flicker.
     if (p.kind === 'text')
       return p.pending && writing ? null : <Markdown source={JSON.stringify([item.id, i])} key={i} text={p.text} />
     if (!settings.nativeChatInlineVisuals)
@@ -353,7 +353,7 @@ function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {
   })
 }
 
-/** 답: 아바타 없이 본문 폭을 다 쓴다. */
+/** Answer: no avatar, uses the full body width. */
 function Answer({
   children,
   id,

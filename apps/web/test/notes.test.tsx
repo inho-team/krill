@@ -12,7 +12,7 @@ const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 const REF = { hostId: 'h1', worktreeId: 'wt-main' }
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
 
-/** 'one\ntwo\nthree'의 가운데 줄을 TWO로 바꾸고 four를 더한 비교를 연다. */
+/** Opens a diff where the middle line of 'one\ntwo\nthree' becomes TWO and four is added. */
 async function open(fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })) {
   fake.client.git.diff = async () => ({ kind: 'text', ...diff })
   const store = createPitterStore(fake.client)
@@ -36,7 +36,7 @@ const write = async (text: string) => {
   await flush()
 }
 
-test('줄 번호를 눌러 범위를 고르고 메모를 단다', async () => {
+test('pressing line numbers selects a range and adds a note', async () => {
   const { fake } = await open()
   fireEvent.click(document.querySelector('[data-diff="+"] button')!)
   fireEvent.click(button('Add a note on line 4'))
@@ -49,7 +49,7 @@ test('줄 번호를 눌러 범위를 고르고 메모를 단다', async () => {
   expect(screen.queryByRole('textbox')).toBeNull()
 })
 
-test('지운 줄에는 바꾸기 전 파일의 줄로 단다', async () => {
+test('a note on a deleted line uses the line of the file before the change', async () => {
   const { fake } = await open()
   fireEvent.click(document.querySelector('[data-diff="-"] button')!)
   expect(screen.getByText('Note on old line 2')).toBeTruthy()
@@ -57,7 +57,7 @@ test('지운 줄에는 바꾸기 전 파일의 줄로 단다', async () => {
   expect(fake.review.notes).toMatchObject([{ side: 'old', startLine: 2, excerpt: 'two' }])
 })
 
-test('저장하지 못하면 쓰던 글을 남긴다', async () => {
+test('keeps the text when it cannot be saved', async () => {
   const { fake, store } = await open()
   fake.review.fail = new Error('down')
   fireEvent.click(button('Add a note on line 4'))
@@ -80,7 +80,7 @@ const note = (over: Partial<ReviewNote> = {}): ReviewNote => ({
   ...over,
 })
 
-test('메모를 단 코드와 지금 줄이 다르면 옮기지 않고 알린다', async () => {
+test('when the noted code differs from the current line, does not move the note and says so', async () => {
   const { fake } = await open()
   act(() => fake.emit({ v: 1, type: 'notes.changed', notes: [note(), note({ id: 'n2', excerpt: 'gone' })] }))
   const [fits, moved] = ['n1', 'n2'].map((id) => document.querySelector(`[data-note="${id}"]`)!)
@@ -89,7 +89,7 @@ test('메모를 단 코드와 지금 줄이 다르면 옮기지 않고 알린다
   expect(moved!.textContent).toContain('gone')
 })
 
-test('보낼 글을 고쳐 열린 채팅에 보내고, 받은 뒤 대화를 연다', async () => {
+test('edits the text, sends it to an open chat, and opens the conversation after it is accepted', async () => {
   const { fake, store } = await open()
   act(() => fake.emit({ v: 1, type: 'notes.changed', notes: [note(), note({ id: 'n2', path: 'b.md' })] }))
   expect(screen.getByText('Unsent notes: 2')).toBeTruthy()
@@ -116,7 +116,7 @@ test('보낼 글을 고쳐 열린 채팅에 보내고, 받은 뒤 대화를 연�
   expect(store.get().tabs.at(-1)).toMatchObject({ kind: 'agent', sessionId: 's1' })
 })
 
-test('보냈는지 모르면 그렇게 알리고 자동으로 다시 보내지 않는다', async () => {
+test('when it is unknown whether it was sent, says so and does not resend automatically', async () => {
   const { fake } = await open()
   act(() => fake.emit({ v: 1, type: 'notes.changed', notes: [note()] }))
   fireEvent.click(button('Send to agent'))
@@ -132,7 +132,7 @@ test('보냈는지 모르면 그렇게 알리고 자동으로 다시 보내지 �
   expect(screen.getByRole('alert').textContent).toBe('Could not send. busy')
 })
 
-test('고른 채팅이 닫히면 다른 채팅으로 바꾸지 않는다', async () => {
+test('when the chosen chat closes, does not switch to another chat', async () => {
   const { fake, agents } = await open()
   act(() => fake.emit({ v: 1, type: 'notes.changed', notes: [note()] }))
   fireEvent.click(button('Send to agent'))
@@ -143,7 +143,7 @@ test('고른 채팅이 닫히면 다른 채팅으로 바꾸지 않는다', async
   expect(button('Send').disabled).toBe(true)
 })
 
-test('코드에 든 울타리가 글을 끊지 못한다', () => {
+test('a fence inside the code cannot cut the text', () => {
   expect(fenced('a\n```\nb')).toBe('````\na\n```\nb\n````')
   const t = (k: string, v?: object) => `${k}${JSON.stringify(v ?? {})}`
   expect(noteMessage(t as never, [note({ side: 'old' })])).toContain('note.oldLines')

@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test'
 
 export function registerTerminalDragTests() {
-  test('입력 필요 표시는 다른 칸을 선택했을 때만 보이고 좁은 제목 줄에서는 접힌다', async ({ page }) => {
+  test('the input needed mark shows only when another pane is selected and collapses in a narrow title bar', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=ko&chat=pane-attention')
     await page.locator('[data-kind=terminal]').first().click()
     const panes = page.locator('[data-pane]')
@@ -19,7 +21,7 @@ export function registerTerminalDragTests() {
     await expect(badge).toHaveCount(0)
     await expect(header.locator('.pane-lead i')).toHaveCount(0)
     await header.locator('.pane-name').click()
-    await header.locator('input').fill('검토')
+    await header.locator('input').fill('Review')
     await header.locator('input').press('Enter')
     await panes.nth(1).locator('[data-terminal]').click()
     await page.evaluate(() => document.documentElement.classList.add('light'))
@@ -43,7 +45,7 @@ export function registerTerminalDragTests() {
     await expect(header.locator('.pane-remove')).toBeVisible()
   })
 
-  test('칸을 끌어 옮길 때 터미널과 채팅 초안, 입력 위치를 유지한다', async ({ page }) => {
+  test('dragging a pane keeps the terminal, chat draft and input position', async ({ page }) => {
     await page.goto('/?mock=1&lang=ko&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
     const panes = page.locator('[data-pane]')
@@ -56,7 +58,7 @@ export function registerTerminalDragTests() {
     const shell = await a.locator('.xterm-rows').elementHandle()
     await b.locator('.terminal-switch').click()
     const editor = b.locator('.terminal-chat textarea')
-    await editor.fill('이동 중인 초안')
+    await editor.fill('Draft on the move')
     const grip = a.locator('.pane-grip')
     const overlay = page.locator('.pane-drop')
     const start = (await grip.boundingBox())!
@@ -88,12 +90,12 @@ export function registerTerminalDragTests() {
     const moved = (await a.boundingBox())!
     expect(moved.y).toBeGreaterThan(box.y + box.height / 2)
     expect(moved.x).toBe((await b.boundingBox())!.x)
-    await expect(editor).toHaveValue('이동 중인 초안')
+    await expect(editor).toHaveValue('Draft on the move')
     await expect(editor).toBeFocused()
     expect(await shell!.evaluate((el) => el.isConnected)).toBe(true)
   })
 
-  test('세 칸에서 다른 분할로 칸을 끌어 옮기고 창이 포커스를 잃으면 취소한다', async ({ page }) => {
+  test('drags a pane between splits among three panes and cancels when the window loses focus', async ({ page }) => {
     await page.setViewportSize({ width: 1800, height: 800 })
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
@@ -130,7 +132,7 @@ export function registerTerminalDragTests() {
     await expect(grab).toHaveCount(0)
   })
 
-  test('채팅 칸을 새 탭으로 분리하고 원래 탭과 합쳐도 초안을 유지한다', async ({ page }) => {
+  test('detaching a chat pane to a new tab and merging it back keeps the draft', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
     const panes = page.locator('[data-pane]:visible')
@@ -141,7 +143,7 @@ export function registerTerminalDragTests() {
     await panes.first().locator('.terminal-split').click()
     await panes.nth(1).locator('.terminal-switch').click()
     const editor = page.locator('.terminal-chat:visible textarea')
-    await editor.fill('옮길 초안')
+    await editor.fill('Draft to move')
     const box = (await original.boundingBox())!
     await panes.nth(1).locator('.pane-grip').hover()
     await page.mouse.down()
@@ -150,7 +152,7 @@ export function registerTerminalDragTests() {
     await page.mouse.up()
     await expect(page.locator('[data-tab]')).toHaveCount(count + 1)
     await expect(panes).toHaveCount(1)
-    await expect(editor).toHaveValue('옮길 초안')
+    await expect(editor).toHaveValue('Draft to move')
     await expect(editor).toBeFocused()
     const back = (await original.boundingBox())!
     await panes.first().locator('.pane-grip').hover()
@@ -161,11 +163,11 @@ export function registerTerminalDragTests() {
     await expect(original).toHaveAttribute('data-active', 'true')
     await expect(page.locator('[data-tab]')).toHaveCount(count)
     await expect(panes).toHaveCount(2)
-    await expect(editor).toHaveValue('옮길 초안')
+    await expect(editor).toHaveValue('Draft to move')
     await expect(editor).toBeFocused()
   })
 
-  test('탭 추가 단추에 칸을 놓으면 마지막에 새 탭으로 분리한다', async ({ page }) => {
+  test('dropping a pane on the add tab button detaches it to a new last tab', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
     const panes = page.locator('[data-pane]:visible')
@@ -184,7 +186,7 @@ export function registerTerminalDragTests() {
     await expect(panes).toHaveCount(1)
   })
 
-  test('탭 미리보기에서 이동을 취소하거나 대상 칸 위쪽을 골라 놓는다', async ({ page }) => {
+  test('cancels a move from the tab preview, or drops above the target pane', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.locator('[data-kind=terminal]').first().click()
     const active = page.locator('.tab-strip [data-tab][data-active=true]')
@@ -199,7 +201,7 @@ export function registerTerminalDragTests() {
     await expect(original).toHaveAttribute('data-active', 'false')
     await current.locator('.terminal-switch').click()
     const input = current.locator('.terminal-chat textarea')
-    await input.fill('미리보기 초안')
+    await input.fill('Preview draft')
     const panel = page.locator('[data-pane-preview]')
     for (const cancel of [true, false]) {
       const tab = (await original.boundingBox())!
@@ -214,7 +216,7 @@ export function registerTerminalDragTests() {
       if (cancel) await page.keyboard.press('Escape')
       await page.mouse.up()
       await expect(panel).toHaveCount(0)
-      await expect(input).toHaveValue('미리보기 초안')
+      await expect(input).toHaveValue('Preview draft')
       await expect(input).toBeFocused()
       await expect(original).toHaveAttribute('data-active', cancel ? 'false' : 'true')
     }

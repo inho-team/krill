@@ -1,19 +1,19 @@
 import { movePane, replaceNode, restoreLayout, locate, type DropEdge, type Layout } from '../terminal/pane-layout.js'
 
 /**
- * 가운데 화면을 나눈 탭 그룹. 그룹마다 탭 줄이 하나씩 있고 탭 하나를 보인다.
- * 탭의 차례는 전체 목록을 따르고, 여기에는 어느 그룹에 있는지만 둔다.
+ * Tab groups that split the center area. Each group has one tab row and shows one tab.
+ * Tab order follows the full list; this holds only which group each tab is in.
  */
 export type TabGroups = {
-  /** 그룹의 자리. 잎이 그룹 id다. */
+  /** Positions of the groups. Leaves are group ids. */
   layout: Layout
-  /** 탭 id → 그룹 id. */
+  /** Tab id → group id. */
   of: Record<string, string>
-  /** 그룹 id → 그 그룹이 보이는 탭 id. */
+  /** Group id → the id of the tab that group shows. */
   shown: Record<string, string>
   focused: string
 }
-/** 앱을 다시 켰을 때 아직 돌아오지 않은 탭의 자리. */
+/** The place of tabs that have not returned yet after an app restart. */
 export type SavedGroups = {
   layout: Layout
   groupOf(tabId: string): string | undefined
@@ -27,13 +27,13 @@ export const layoutIds = (layout: Layout): string[] => [...locate(layout).panes.
 export const groupIds = (g: TabGroups): string[] => layoutIds(g.layout)
 export const tabsIn = <T extends { id: string }>(g: TabGroups, tabs: T[], group: string): T[] =>
   tabs.filter((t) => g.of[t.id] === group)
-/** 이 탭이 지금 어느 그룹에서든 보이는지. */
+/** Whether this tab is visible in any group right now. */
 export const isShown = (g: TabGroups, active: string | undefined, id: string): boolean =>
   id === active || (g.of[id] !== g.focused && g.shown[g.of[id] ?? ''] === id)
 
 type Before = { ids: string[]; active: string | undefined }
 
-/** 활성 탭이 닫혔으면 같은 그룹의 탭을 고른다. 일부러 고른 새 탭이나 같은 그룹의 탭은 그대로 둔다. */
+/** If the active tab was closed, picks a tab of the same group. A deliberately chosen new tab or one in the same group is left as is. */
 function pickActive(g: TabGroups, of: TabGroups['of'], ids: string[], before: Before, active: string | undefined) {
   const { active: old } = before
   const closed = old !== undefined && !ids.includes(old)
@@ -46,7 +46,7 @@ function pickActive(g: TabGroups, of: TabGroups['of'], ids: string[], before: Be
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const live = (of: TabGroups['of']) => [...new Set(Object.values(of))]
 
-/** 탭이 있는 그룹만 남긴 배치. 자리를 모르는 그룹의 탭은 of를 고쳐 초점이 있는 그룹으로 모은다. */
+/** A layout with only the groups that have tabs. Tabs whose group has no known place are gathered into the focused group by fixing of. */
 function placeGroups(g: TabGroups, of: TabGroups['of'], saved: SavedGroups | undefined): Layout {
   const layout = restoreLayout(g.layout, live(of)) ?? (saved && restoreLayout(saved.layout, live(of)))
   if (layout) return layout
@@ -56,7 +56,7 @@ function placeGroups(g: TabGroups, of: TabGroups['of'], saved: SavedGroups | und
   return restoreLayout(g.layout, live(of)) ?? home
 }
 
-/** 탭이 열리고 닫힌 뒤 그룹을 맞춘다. 새 탭은 초점이 있는 그룹에 들어가고, 빈 그룹은 접힌다. */
+/** Adjusts the groups after tabs open or close. New tabs join the focused group, and empty groups fold away. */
 export function settleGroups(
   g: TabGroups,
   ids: string[],
@@ -83,12 +83,12 @@ export function settleGroups(
           : (mine.find((id) => saved?.isShown(id)) ?? mine.at(-1)!)
   }
   const next = { layout, of, shown, focused }
-  // 달라진 것이 없으면 같은 값을 돌려줘 화면을 다시 그리지 않는다.
+  // Returns the same value when nothing changed, to avoid a redraw.
   if (same(next.layout, g.layout)) next.layout = g.layout
   return { groups: same(next, g) ? g : next, active }
 }
 
-/** 끌어 놓거나 메뉴로 고른 자리에 새 그룹을 만들어 탭을 옮긴다. 달라질 것이 없으면 그대로 돌려준다. */
+/** Creates a new group where the tab was dropped or where the menu chose, and moves the tab. Returned as is if nothing would change. */
 export function splitGroup(
   g: TabGroups,
   ids: string[],
@@ -99,7 +99,7 @@ export function splitGroup(
 ): TabGroups {
   const source = g.of[tab]
   if (!source || !groupIds(g).includes(target)) return g
-  // 하나뿐인 탭을 옮기면 그룹이 통째로 움직인다.
+  // Moving the only tab moves the whole group.
   if (ids.filter((id) => g.of[id] === source).length < 2) {
     const layout = movePane(g.layout, source, target, edge)
     return layout === g.layout ? g : { ...g, layout, focused: source }
@@ -114,7 +114,7 @@ export function splitGroup(
   return join({ ...g, layout }, ids, tab, newId)
 }
 
-/** 탭을 다른 그룹에 넣는다. 떠난 그룹은 옆 탭을 보인다. */
+/** Puts the tab into another group. The group it left shows the neighboring tab. */
 export function joinGroup(g: TabGroups, ids: string[], tab: string, group: string): TabGroups {
   return g.of[tab] === group || !groupIds(g).includes(group) ? g : join(g, ids, tab, group)
 }
@@ -129,7 +129,7 @@ function join(g: TabGroups, ids: string[], tab: string, group: string): TabGroup
   return { ...g, of: { ...g.of, [tab]: group }, shown, focused: group }
 }
 
-/** 그룹에 탭을 놓을 때의 자리. 가장자리 1/5이면 나누고 가운데면 그 그룹에 넣는다(Orca와 같다). */
+/** Where a tab lands when dropped on a group. The outer fifth splits; the middle joins that group (same as Orca). */
 export function dropZone(x: number, y: number): DropEdge | 'center' {
   if (x < 0.2) return 'left'
   if (x > 0.8) return 'right'

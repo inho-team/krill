@@ -20,7 +20,7 @@ export function useTurnReview(
         if (live) setReview({ host: hostId, tree: worktreeId, pr })
       })
       .catch(() => {
-        /* 제목을 읽지 못하면 생성 결과의 주소로 표시한다. */
+        /* If the title cannot be read, shows the address from the creation result. */
       })
     return () => {
       live = false

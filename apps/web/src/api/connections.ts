@@ -9,16 +9,16 @@ import type {
   HostKeyAnswer,
 } from '@pitter/protocol'
 
-/** 저장한 서버. 바뀌었다는 알림(connections.changed)에는 내용이 없어 화면이 다시 읽는다. */
+/** Saved servers. The change notice (connections.changed) has no content, so the screen reads again. */
 export type ConnectionsClient = {
   snapshot(): Promise<ConnectionsSnapshot>
   create(q: ConnectionCreate): Promise<Connection>
   update(id: string, q: ConnectionUpdate): Promise<Connection>
   remove(id: string): Promise<void>
-  /** 터미널을 연다. 물을 것이 있으면 그 물음이 돌아온다. */
+  /** Opens a terminal. If there is something to ask, that prompt is returned. */
   open(id: string, size: ConnectionOpen): Promise<ConnectionResult>
   answer(q: ConnectionAnswer): Promise<ConnectionResult>
-  /** 사용자가 확인한 호스트 키를 받아 둔다. */
+  /** Stores a host key the user has confirmed. */
   trust(id: string, q: HostKeyAnswer): Promise<void>
 }
 
@@ -32,7 +32,7 @@ export function createConnectionsClient(admin: Admin): ConnectionsClient {
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
   return {
-    // 잠금을 푼 폰에는 운영 터미널도 준다. 잠겨 있다고 여기서 묻지는 않는다.
+    // An unlocked phone also receives production terminals. Being locked does not trigger a prompt here.
     snapshot: () => admin(at, {}, { quiet: true }),
     create: (q) => admin(at, send('POST', q)),
     update: (id, q) => admin(one(id), send('PATCH', q)),

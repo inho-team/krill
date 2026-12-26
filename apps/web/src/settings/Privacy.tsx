@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { HostSummary } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 
-// 원본 응답에는 이름, 경로, 오류 메시지 등이 있다. 진단에는 정해진 개수만 포함한다.
+// Raw responses contain names, paths, error messages and so on. Diagnostics include only the defined counts.
 export function diagnosticSnapshot(hosts: HostSummary[], version: string) {
   const count = (state: HostSummary['state']) => hosts.filter((h) => h.state === state).length
   return JSON.stringify(

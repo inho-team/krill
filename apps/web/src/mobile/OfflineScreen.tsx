@@ -2,7 +2,7 @@ import { useI18n } from '../i18n/index.js'
 import { BrandMark } from '../theme/BrandMark.js'
 import { UI_FONT } from '../theme/fonts.js'
 
-/** 앱 껍데기는 떴지만 Pitter 서버에 닿지 못할 때(오프라인, 맥 잠듦, Pitter 꺼짐). */
+/** When the app shell is up but the Pitter server cannot be reached (offline, Mac asleep, Pitter off). */
 export function OfflineScreen({ retry }: { retry(): void }) {
   const { t } = useI18n()
   return (

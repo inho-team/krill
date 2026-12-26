@@ -1,11 +1,11 @@
 import type { PickedBox } from '@pitter/protocol'
 
 type Size = { width: number; height: number }
-/** 카드와 요소, 카드와 칸 가장자리 사이. */
+/** The gap between the card and the element, and between the card and the pane edges. */
 const GAP = 10
 const EDGE = 12
 
-/** 그림을 칸 가운데에 비율대로 놓은 자리. 흉내 낸 화면은 칸보다 좁다. */
+/** Where the image sits, centered in the pane at its ratio. An emulated screen is narrower than the pane. */
 export function contain(image: Size, area: Size): PickedBox {
   if (!image.width || !image.height) return { x: 0, y: 0, ...area }
   const k = Math.min(area.width / image.width, area.height / image.height)
@@ -13,7 +13,7 @@ export function contain(image: Size, area: Size): PickedBox {
   return { x: (area.width - width) / 2, y: (area.height - height) / 2, width, height }
 }
 
-/** 카드의 자리. 아래, 위, 오른쪽, 왼쪽 차례로 들어가는 곳을 쓰고, 없으면 위아래 중 넓은 쪽에 두고 칸 안으로 민다. */
+/** The card's position. Uses the first place that fits among below, above, right and left; otherwise the roomier of above and below, pushed inside the pane. */
 export function placeCard(target: PickedBox, card: Size, area: Size): { left: number; top: number } {
   const room = {
     bottom: area.height - target.y - target.height,

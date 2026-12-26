@@ -9,7 +9,7 @@ function Box({ onClose }: { onClose(): void }) {
   return null
 }
 
-test('Esc는 맨 위 창만 닫고, 이미 처리한 Esc는 무시한다', () => {
+test('Esc closes only the top window and ignores an Esc that was already handled', () => {
   const back = vi.fn()
   const front = vi.fn()
   const view = render(<Box onClose={back} />)
@@ -21,7 +21,7 @@ test('Esc는 맨 위 창만 닫고, 이미 처리한 Esc는 무시한다', () =>
   )
   fireEvent.keyDown(window, { key: 'Escape' })
   expect([back.mock.calls.length, front.mock.calls.length]).toEqual([0, 1])
-  // 뒤 창이 다시 그려져도 순서는 그대로다.
+  // The order holds even when a window behind is redrawn.
   const back2 = vi.fn()
   view.rerender(
     <>

@@ -19,13 +19,13 @@ export type Dialog =
   | { kind: 'mode'; entry: RemoteEntry; mode: number }
   | { kind: 'remove'; paths: string[]; count: RemoveCount }
 
-/** 파일 화면에서 한 번에 하나씩 뜨는 창. */
+/** The dialogs of the file screen, shown one at a time. */
 export function FileDialogs(p: {
   store: PitterStore
   tab: FilesTab
   server: Connection | undefined
   dialog: Dialog
-  /** 지금 보는 서버 폴더. */
+  /** The server folder being viewed. */
   at: string | undefined
   onClose(): void
   onTransfer(q: TransferCreate): Promise<void>

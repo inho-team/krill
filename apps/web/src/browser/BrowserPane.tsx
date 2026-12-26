@@ -27,7 +27,7 @@ import { usePageVoice } from './usePageVoice.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
 
-/** ⌘R: 보던 것이 브라우저 탭이면 그 페이지만 다시 읽는다. 에이전트 공간은 보기만 하므로 그대로 둔다. Pitter 화면을 다시 읽으면 열린 탭이 사라진다. */
+/** ⌘R: when a browser tab is being viewed, reloads only that page. Agent spaces are view-only and stay as they are. Reloading the Pitter screen would lose the open tabs. */
 export function reloadActive(store: PitterStore, reloadApp: () => void): void {
   const { tabs, activeTabId, browserPages } = store.get()
   const tab = tabs.find((t) => t.id === activeTabId)
@@ -39,13 +39,13 @@ export function reloadActive(store: PitterStore, reloadApp: () => void): void {
   void (page.error ? browser.navigate(page.id, page.url) : browser.reload(page.id)).catch(store.notify)
 }
 
-/** Chromium ERR_BLOCKED_BY_CLIENT: Pitter가 막은 주소. */
+/** Chromium ERR_BLOCKED_BY_CLIENT: an address blocked by Pitter. */
 const BLOCKED = -20
-/** 꺼진 개발 서버(ERR_CONNECTION_REFUSED). 켜지면 스스로 다시 연다. */
+/** A dev server that is off (ERR_CONNECTION_REFUSED). Reopens by itself when it comes up. */
 const REFUSED = -102
 const RETRY_MS = 3000
 
-/** 내 브라우저 탭(시안 4.3절). 페이지는 데스크톱 앱이 이 칸 위에 그리고, 여기서는 자리를 알린다. */
+/** My browser tab (mockup section 4.3). The desktop app draws the page over this pane; this only reports the position. */
 export function BrowserPane({
   store,
   tab,
@@ -54,9 +54,9 @@ export function BrowserPane({
 }: {
   store: PitterStore
   tab: BrowserTab
-  /** 화면에 보이는지. 탭 그룹을 나누면 여러 탭이 함께 보인다. */
+  /** Whether it is visible on screen. With split tab groups, several tabs are visible together. */
   active: boolean
-  /** 보이는 것 중 지금 쓰는 그룹인지. 단축키는 이 탭만 받는다. */
+  /** Whether, among the visible ones, this is the group in use. Only this tab receives shortcuts. */
   focused?: boolean
 }) {
   const { t } = useI18n()
@@ -74,7 +74,7 @@ export function BrowserPane({
   const voice = usePageVoice(store, pageId, show)
   const tell = (e: unknown) => store.notify(new Error(browserErrorText(e, t)))
 
-  // 앱을 다시 켰거나 오래 보지 않아 메모리에서 내린 뒤, 다시 볼 때 연다.
+  // Opens when viewed again after an app restart, or after being unloaded from memory for not being viewed.
   const woke = useRef(false)
   const sleeping = active && page?.sleeping === true
   useEffect(() => {
@@ -86,7 +86,7 @@ export function BrowserPane({
 
   const downloads = usePitter(store, (s) => s.browserDownloads)
   const search = usePitter(store, (s) => s.browserSearch)
-  /** 0이면 닫혔다. 올리면 다시 초점을 준다. */
+  /** Closed when 0. Raising it gives focus again. */
   const [finding, setFinding] = useState(0)
   const [addressing, setAddressing] = useState(0)
   const [history, setHistory] = useState(false)
@@ -104,7 +104,7 @@ export function BrowserPane({
   const panel = usePanel(extensions, pageId, active)
   const place = managing ? placeOf(store.get()) : undefined
   const pages = usePitter(store, (s) => s.browserPages)
-  /** 마우스를 올린 링크. */
+  /** The hovered link. */
   const [link, setLink] = useState('')
   useEffect(() => {
     if (!active) return
@@ -129,7 +129,7 @@ export function BrowserPane({
   useEffect(() => {
     latest.current = { act, open }
   })
-  // 페이지를 보며 누른 단축키는 앱이 넘겨주고, 이 칸에 초점이 있을 때 누른 것은 여기서 받는다.
+  // Shortcuts pressed while viewing the page are forwarded by the app; those pressed while this pane has focus are received here.
   useEffect(() => {
     if (!focused) return
     const off = window.pitter?.onCommand?.((cmd) => {
@@ -177,7 +177,7 @@ export function BrowserPane({
   if (!page) return null
   if (page.remote) return <LentTab page={page} reclaim={() => api.reclaim(pageId).catch(tell)} />
   const host = hosts.find((h) => h.id === selected?.hostId)
-  /** localhost를 여는 다른 기기. 등록을 지웠으면 이름을 모른다. */
+  /** The other device that opens localhost. Its name is unknown if it was unregistered. */
   const via = page.via && (hosts.find((h) => h.id === page.via)?.name ?? t('browser.viaGone'))
   const elsewhere = local && !page.via && host && !host.isLocal ? host : undefined
   return (

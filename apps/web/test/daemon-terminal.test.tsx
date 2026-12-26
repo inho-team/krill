@@ -23,10 +23,10 @@ const tree: TreeRepo[] = [
         id: 'krill:C:\\p',
         branch: '',
         isMain: false,
-        displayName: '폴더 이름',
+        displayName: 'Folder name',
         terminals: [
           { id: 'krill:s1', title: 'PowerShell' },
-          { id: 'krill:s2', title: '끝난 셸', ended: true },
+          { id: 'krill:s2', title: 'Ended shell', ended: true },
         ],
       },
     ],
@@ -43,7 +43,7 @@ async function setup(host: Partial<HostSummary> = {}) {
 const snapshot = (over: object = {}) =>
   ({ v: 1, type: 'terminal.snapshot', ...ref, serialized: '', cols: 80, rows: 24, ...over }) as const
 
-test('출력이 빠졌으면 알리고, 닫으면 다시 붙어도 그 탭에서는 뜨지 않는다', async () => {
+test('reports missed output, and once closed it does not appear again in that tab after reattaching', async () => {
   const { fake, store } = await setup()
   store.attachTerminal('h1', 'krill:s1', 'PowerShell')
   store.connectPane(ref, { cols: 80, rows: 24 }, sink)
@@ -59,14 +59,14 @@ test('출력이 빠졌으면 알리고, 닫으면 다시 붙어도 그 탭에서
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
   act(() => fake.emit(snapshot({ gap: true })))
   expect(screen.queryByText('Some output may be missing')).toBeNull()
-  // 탭을 새로 열면 다시 알린다.
+  // Opening the tab anew reports it again.
   act(() => store.closeTab(store.get().tabs[0]!.id))
   store.connectPane(ref, { cols: 80, rows: 24 }, sink)
   act(() => fake.emit(snapshot({ gap: true })))
   expect(screen.getByText('Some output may be missing')).toBeTruthy()
 })
 
-test('스냅샷의 크기와, 서버가 질의에 답하는지를 화면에 알려 준다', async () => {
+test('tells the screen the snapshot size and whether the server answers queries', async () => {
   const { fake, store } = await setup()
   const got: object[] = []
   store.connectPane(ref, { cols: 80, rows: 24 }, { ...sink, snapshot: (info) => got.push(info) })
@@ -78,7 +78,7 @@ test('스냅샷의 크기와, 서버가 질의에 답하는지를 화면에 알�
   ])
 })
 
-test('데몬과 끊긴 Pitter 터미널은 이유를 알리고, orca 터미널에는 뜨지 않는다', async () => {
+test('a Pitter terminal cut off from the daemon gives the reason, and orca terminals show nothing', async () => {
   const { fake, store } = await setup({ daemon: { state: 'disconnected', reason: 'unreachable' } })
   render(
     <I18nProvider lang="en">
@@ -95,7 +95,7 @@ test('데몬과 끊긴 Pitter 터미널은 이유를 알리고, orca 터미널�
   expect(screen.queryByText(/Pitter daemon/)).toBeNull()
 })
 
-test('데스크톱 목록: Pitter 묶음에는 워크트리 줄과 새 터미널 단추가 없고, 끝난 터미널도 연다', () => {
+test('desktop list: the Pitter group has no worktree row or new terminal button, and ended terminals open too', () => {
   const onOpen = vi.fn()
   render(
     <I18nProvider lang="en">
@@ -110,17 +110,17 @@ test('데스크톱 목록: Pitter 묶음에는 워크트리 줄과 새 터미널
     </I18nProvider>,
   )
   expect(screen.getByText('Pitter terminals')).toBeTruthy()
-  expect(screen.queryByText('폴더 이름')).toBeNull()
+  expect(screen.queryByText('Folder name')).toBeNull()
   expect(screen.getAllByRole('button', { name: 'New terminal' })).toHaveLength(2)
-  const ended = screen.getByText('끝난 셸').closest('button')!
+  const ended = screen.getByText('Ended shell').closest('button')!
   expect(ended.dataset.ended).toBe('true')
   expect(ended.title).toBe('This terminal has ended')
   expect(screen.getByText('PowerShell').closest('button')!.dataset.ended).toBeUndefined()
   fireEvent.click(ended)
-  expect(onOpen).toHaveBeenCalledWith('h1', 'krill:s2', '끝난 셸')
+  expect(onOpen).toHaveBeenCalledWith('h1', 'krill:s2', 'Ended shell')
 })
 
-test('폰 목록도 같고, Pitter 묶음의 터미널을 열어도 워크트리를 고르지 않는다', async () => {
+test('the phone list is the same, and opening a terminal in the Pitter group selects no worktree', async () => {
   const { store } = await setup()
   render(
     <I18nProvider lang="en">
@@ -128,16 +128,16 @@ test('폰 목록도 같고, Pitter 묶음의 터미널을 열어도 워크트리
     </I18nProvider>,
   )
   expect(screen.getByText('Pitter terminals')).toBeTruthy()
-  expect(screen.queryByText('폴더 이름')).toBeNull()
+  expect(screen.queryByText('Folder name')).toBeNull()
   expect(screen.getAllByRole('button', { name: 'New tab' })).toHaveLength(2)
-  const ended = screen.getByText('끝난 셸').closest('button')!
+  const ended = screen.getByText('Ended shell').closest('button')!
   expect(ended.dataset.ended).toBe('true')
   fireEvent.click(ended)
   expect(store.get().tabs[0]).toMatchObject({ panes: [{ terminalId: 'krill:s2' }] })
   expect(store.get().selectedWorktree).toBeUndefined()
 })
 
-test('orca가 끊긴 기기도 데몬이 붙어 있으면 목록을 읽는다', async () => {
+test('a device without orca still has its list read while the daemon is attached', async () => {
   const down = { state: 'disconnected' } as const
   const { fake } = await setup(down)
   expect(fake.treeCalls).toEqual([])
@@ -155,7 +155,7 @@ test('orca가 끊긴 기기도 데몬이 붙어 있으면 목록을 읽는다', 
   expect(again.fake.treeCalls).toEqual(['h1'])
 })
 
-test('폰의 Git 화면에서 고르는 워크트리에 Pitter 터미널 묶음은 나오지 않는다', async () => {
+test('the worktree choices in the phone Git screen do not include the Pitter terminal group', async () => {
   const { store } = await setup()
   render(
     <I18nProvider lang="en">
@@ -163,10 +163,10 @@ test('폰의 Git 화면에서 고르는 워크트리에 Pitter 터미널 묶음�
     </I18nProvider>,
   )
   expect(screen.getAllByRole('button', { name: / \/ / }).length).toBeGreaterThan(0)
-  expect(screen.queryByRole('button', { name: /폴더 이름/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Folder name/ })).toBeNull()
 })
 
-test('팀 기본 공간 같은 선택 목록에는 실제 워크트리만 나온다', () => {
+test('choice lists such as the default space of a team contain only real worktrees', () => {
   const trees = { h1: tree }
   expect(worktreeOptions([connectedHost()], trees).map((w) => w.worktreeId)).toEqual(
     sampleTree.flatMap((r) => r.worktrees.map((w) => w.id)),

@@ -10,10 +10,10 @@ import { ScreenSwitch } from './ScreenSwitch.js'
 
 type Props = {
   hosts: HostSummary[]
-  /** 맥 창. 폰과 태블릿에서는 잠금을 풀어야 관리 단추가 보인다. */
+  /** The Mac window. On phones and tablets, the management buttons appear only after unlocking. */
   local: boolean
   client: Pick<PitterClient, 'daemon' | 'cliDevices' | 'unlock' | 'computer'>
-  /** 폰 접속 화면으로 간다. 폰에서는 설정에 줄이 따로 있어 주지 않는다. */
+  /** Goes to the phone access screen. Not given on phones, where settings has a separate row. */
   onPairing?(): void
   onConnectRemote(): void
 }
@@ -24,7 +24,7 @@ const card = {
   background: 'var(--surface)',
 } as const
 
-/** 기기 목록과 관리. 연결 상태는 잠금과 상관없이 보인다. 설정 대화 상자와 폰 화면이 함께 쓴다. */
+/** The device list and its management. Connection state is shown regardless of the lock. Shared by the settings dialog and the phone screen. */
 export function DaemonsPanel({ hosts, local, client, onPairing, onConnectRemote }: Props) {
   const { t } = useI18n()
   const [open, setOpen] = useState(() => local || !!client.unlock.gate.token())
