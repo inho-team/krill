@@ -130,6 +130,60 @@ test('keeps the new tab menu of a lower tab group inside the window', async ({ p
   await expect(menu.getByRole('menuitem').last()).toBeInViewport({ ratio: 1 })
 })
 
+test('keeps the list of many tabs inside short windows and lower tab groups', async ({ page }) => {
+  await page.setViewportSize({ width: 1160, height: 820 })
+  const add = page.getByRole('button', { name: 'New tab', exact: true })
+  const tabs = page.locator('[data-tab]')
+  for (let i = 0; i < 26; i++) {
+    await add.click()
+    await page
+      .getByRole('menuitem', { name: /Terminal/ })
+      .first()
+      .click()
+    await expect(tabs).toHaveCount(i + 3)
+  }
+  const more = page.getByRole('button', { name: 'More tabs' })
+  const menu = page.getByRole('menu')
+  const rows = menu.getByRole('menuitem')
+  const gap = (height: number) => menu.evaluate((el, h) => h - el.getBoundingClientRect().bottom, height)
+  await more.click()
+  await expect(rows).toHaveCount(28)
+  // Resize while the list stays open. The width stays the same.
+  for (const height of [820, 600, 420, 700]) {
+    await page.setViewportSize({ width: 1160, height })
+    await expect.poll(() => gap(height)).toBe(8)
+    await expect(menu).toBeInViewport({ ratio: 1 })
+  }
+  await expect(rows.last()).not.toBeInViewport()
+  await menu.hover()
+  await page.mouse.wheel(0, 2000)
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // Tab reaches every row, and Enter on the last one selects its tab.
+  await more.focus()
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 28; i++) {
+    await page.keyboard.press('Tab')
+    await expect(rows.nth(i)).toBeFocused()
+    await expect(rows.nth(i)).toBeInViewport({ ratio: 0.99 })
+  }
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await expect(tabs.last().getByRole('tab')).toHaveAttribute('aria-selected', 'true')
+
+  // Move the last tab to a group above, so that the long list opens from the lower group.
+  await tabs.last().dragTo(page.locator('.tab-area-panel:visible').first(), { targetPosition: { x: 300, y: 20 } })
+  await expect(page.locator('.tab-area-strip')).toHaveCount(2)
+  await more.click()
+  await expect(rows).toHaveCount(27)
+  expect((await menu.boundingBox())!.y).toBeGreaterThan(350)
+  await expect.poll(() => gap(700)).toBe(8)
+  await rows.last().focus()
+  await expect(rows.last()).toBeInViewport({ ratio: 0.99 })
+})
+
 test('Ctrl+Tab은 선택을 보류하고 최근 방문 순서와 표시 순서를 구분한다', async ({ page }) => {
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
   await page
