@@ -177,7 +177,7 @@ U1(`pitter design check`와 `pitter-design` 스킬)을 `feat/design-check`에서
 
 | 할 일 | 고칠 곳 |
 | --- | --- |
-| **공개 전에 정한다.** 새 판도 이전 공개판과 같은 키체인 항목을 쓴다. 이전 판이 열 수 없는 항목으로 옮기고 이전 항목은 지운다. 옮기는 방법(접근 그룹 권한과 프로비저닝 프로파일)은 따로 설계한다 | 데스크톱 `main.ts`의 `keychain`, 서명 설정 |
+| **공개 전에 정한다.** 새 판도 이전 공개판과 같은 키체인 항목을 쓴다. 이전 판이 열 수 없는 항목으로 옮기고 이전 항목은 지운다. [설계](../specs/2026-12-26-pitter-keychain-item-design.md)를 썼고 사용자 검토를 기다린다 | 데스크톱 `main.ts`의 `keychain`, 서명 설정 |
 | 옛 이름의 키로 여는 길(`PITTER_OPEN_OLD`)을 없앤다. 0.4.1 이하에서 바로 올라오는 사람이 없을 때 지운다 | 데스크톱 `old-key.ts`, `open-old.ts` |
 | 앱을 켤 때 받는 Chromium의 디버그 인자를 설치본에서 거절할지 정한다 | 데스크톱 `entry.ts` |
 | 화면 파일(`Resources/web`)은 무결성을 검사하는 묶음 밖에 있다. 묶음 안으로 옮긴다 | `electron-builder.yml`, 서버의 화면 파일 제공 |
