@@ -28,7 +28,7 @@ export async function startTestServer(
 type Msg<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
 type Bare<M = ClientMessage> = M extends { v: 1 } ? Omit<M, 'v'> : never
 
-/** 로컬 창 화면 하나(WebSocket 연결 하나). */
+/** One local window screen (one WebSocket connection). */
 export async function screen(url: string) {
   const ws = new WebSocket(`${url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`, { origin: url })
   const got: ServerMessage[] = []

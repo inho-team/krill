@@ -10,14 +10,14 @@ export type TestShells = {
   windowsShells?: WindowsShell[]
 }
 
-/** 시험용 가짜 데몬. 형식은 실제와 같은 정의로 확인한다. */
+/** A fake daemon for tests. Formats are checked with the same definitions as the real one. */
 export async function fakeDaemon(
   over: {
     windowsShells?: WindowsShell[]
     platform?: string
     terminals?: boolean
     screen?: ScreenInfo
-    /** /v1/screen에 붙은 화면 연결을 받는다. 없으면 그 경로도 제어 연결로 다룬다. */
+    /** Takes the screen connection attached to /v1/screen. Without it, that path is handled as a control connection too. */
     onScreen?: (ws: WebSocket) => void
   } = {},
 ) {
@@ -30,16 +30,16 @@ export async function fakeDaemon(
     refuse: undefined as string | undefined,
     silent: false,
     refuseSize: false,
-    /** 만든 뒤 목록을 보내지 않는다. 실제 데몬도 답을 먼저 보낼 수 있다. */
+    /** Does not send the list after creating. The real daemon may also send the answer first. */
     holdList: false,
     app: undefined as string | undefined,
     build: undefined as number | undefined,
     updateStatus: 202,
-    /** hello에 실어 보내는 화면 상태. 없으면 화면 모듈이 없는 데몬이다. */
+    /** The screen state sent with hello. Without it, it is a daemon without the screen module. */
     screen: over.screen,
-    /** PUT /v1/screen에 주는 상태 코드 */
+    /** The status code given to PUT /v1/screen */
     screenStatus: 200,
-    /** false면 hello에 터미널을 맡지 않는다고 싣는다. */
+    /** If false, hello says that it does not take terminals. */
     terminals: over.terminals,
   }
   const screenPuts: { enabled: boolean }[] = []
@@ -71,7 +71,7 @@ export async function fakeDaemon(
       return void res.writeHead(200).end(JSON.stringify(state.screen))
     }
     if (req.method === 'DELETE' && req.headers.authorization === `Bearer ${state.token}`) {
-      state.token = '해제됨'
+      state.token = 'revoked'
       return void res.writeHead(200).end('{}')
     }
     res.writeHead(404).end()
@@ -90,7 +90,8 @@ export async function fakeDaemon(
         got.push(m)
         if (state.silent) return
         if (m.type === 'create') {
-          if (m.cwd.includes('없는')) return send({ type: 'reply', reqId: m.reqId, ok: false, message: '폴더가 없다' })
+          if (m.cwd.includes('missing'))
+            return send({ type: 'reply', reqId: m.reqId, ok: false, message: 'no such folder' })
           const s = session(`s${state.sessions.length + 1}`, m)
           state.sessions.push(s)
           send({ type: 'reply', reqId: m.reqId, ok: true, session: s }, [ws])
@@ -99,11 +100,10 @@ export async function fakeDaemon(
           const s = state.sessions.find((x) => x.id === m.id)
           if (!s) return send({ type: 'gone', id: m.id }, [ws])
           const { cols, rows, gap } = s
-          send({ type: 'snapshot', id: s.id, serialized: `화면 ${s.id}`, cols, rows, gap }, [ws])
+          send({ type: 'snapshot', id: s.id, serialized: `screen ${s.id}`, cols, rows, gap }, [ws])
           if (!s.alive) send({ type: 'exit', id: s.id, ...(s.exitCode === undefined ? {} : { exitCode: 0 }) }, [ws])
         } else if (m.type === 'resize') {
-          if (state.refuseSize)
-            return send({ type: 'reply', reqId: m.reqId, ok: false, message: '크기가 잘못됐다' }, [ws])
+          if (state.refuseSize) return send({ type: 'reply', reqId: m.reqId, ok: false, message: 'bad size' }, [ws])
           const s = state.sessions.find((x) => x.id === m.id)!
           Object.assign(s, { cols: m.cols, rows: m.rows })
           send({ type: 'resized', id: m.id, cols: m.cols, rows: m.rows })

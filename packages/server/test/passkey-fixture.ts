@@ -4,7 +4,7 @@ import type { PasskeyAssertion, PasskeyCreated } from '@pitter/protocol'
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url')
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest()
 
-/** 어긋난 응답을 만들 때 바꿀 값. */
+/** Values to change when making a response that does not match. */
 export type Twist = {
   type?: string
   challenge?: string
@@ -13,12 +13,12 @@ export type Twist = {
   rpId?: string
   flags?: number
   counter?: number
-  /** authData 속 자격 증명 id. */
+  /** The credential id inside authData. */
   innerId?: Buffer
 }
 type Want = { challenge: string; origin: string; rpId: string }
 
-/** 기기 자체 인증기(Face ID·지문)를 흉내 낸다. */
+/** Imitates the device's own authenticator (Face ID or fingerprint). */
 export function authenticator(alg: -7 | -257 = -7) {
   const { privateKey, publicKey } =
     alg === -7
@@ -50,7 +50,7 @@ export function authenticator(alg: -7 | -257 = -7) {
       return {
         id,
         clientData: b64(client('webauthn.create', w, t)),
-        // 뒤에 붙는 CBOR 공개키는 서버가 읽지 않는다.
+        // The server does not read the CBOR public key that follows.
         authData: b64(Buffer.concat([head(w, t, 0x45), Buffer.alloc(16), len, inner, Buffer.from([0xa0])])),
         publicKey: b64(publicKey.export({ type: 'spki', format: 'der' })),
         alg,

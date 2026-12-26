@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { AgentStatusSink, AgentStreamSink, HostState, TerminalStreamSink } from '@pitter/orca-client'
 import type { OrcaDeps } from '../src/orca/orca-deps.js'
 
-/** 시험용 가짜 orca. 실제 RPC 없이 서버 동작만 본다. */
+/** A fake orca for tests. Only the behavior of the server is looked at, without real RPC. */
 export function fakeOrca(over: Partial<OrcaDeps> = {}) {
   const streams: { handle: string; sink: TerminalStreamSink; closed: boolean; cols: number; rows: number }[] = []
   const sent: { handle: string; data: string; client?: string }[] = []
@@ -128,8 +128,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       use: rec('speech.use', { enabled: true, modelId: 'm1', models: [] }),
       download: rec('speech.download'),
       start: rec('speech.start'),
-      chunk: rec('speech.chunk', { text: '안녕' }),
-      finish: rec('speech.finish', { text: '안녕하세요' }),
+      chunk: rec('speech.chunk', { text: 'hello' }),
+      finish: rec('speech.finish', { text: 'hello there' }),
       cancel: rec('speech.cancel'),
     },
     stopAgent: rec('stop'),
@@ -153,7 +153,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     readAgentVisual: async (_c, session, file, o) => {
       agentCalls.push({ method: 'readAgentVisual', args: [session, file, o.lang] })
-      return { ok: true, html: '<p>그림</p>', isolated: false, links: [] }
+      return { ok: true, html: '<p>picture</p>', isolated: false, links: [] }
     },
     agentProviderSession: rec('provider', { key: 'claude', id: 'prov-1' }),
     resizeForClient: async (_c, handle, _client, size) => {
@@ -327,15 +327,15 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         return { state: 'done' as const }
       },
     },
-    // 기기 칸 기본값: 터널을 열지 못한다(기기 시험은 device-fakes로 바꾼다).
+    // Default for the device section: a tunnel cannot be opened (device tests replace it with device-fakes).
     openTunnel: async () => {
-      throw new Error('가짜 orca에는 터널이 없다')
+      throw new Error('the fake orca has no tunnel')
     },
     emulator: {
       availability: async () => ({ platform: 'darwin', iosReady: false, android: { sdkFound: false }, message: '' }),
       listDevices: async () => [],
       attach: async () => {
-        throw new Error('가짜 orca에는 에뮬레이터가 없다')
+        throw new Error('the fake orca has no emulator')
       },
       shutdown: async () => undefined,
       button: async () => undefined,
@@ -346,10 +346,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       logcat: async () => [],
     },
     adb: () => {
-      throw new Error('가짜 orca에는 adb가 없다')
+      throw new Error('the fake orca has no adb')
     },
     startScrcpy: async () => {
-      throw new Error('가짜 orca에는 scrcpy가 없다')
+      throw new Error('the fake orca has no scrcpy')
     },
     files: {
       format: async () => ({ kind: 'skipped' }),
@@ -401,7 +401,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     ...over,
   }
-  /** 모든 기기의 orca 앱이 꺼진 것처럼 한다. */
+  /** Makes it look as if the orca app is off on every device. */
   const disconnect = (reason: string) => {
     for (const c of conns) {
       c.state = { kind: 'disconnected', reason, retryAt: 0 }

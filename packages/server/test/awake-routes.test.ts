@@ -25,7 +25,7 @@ function rig(supported = true) {
   return { app, put }
 }
 
-test('지금 설정과 막고 있는지를 준다', async () => {
+test('gives the current setting and whether sleep is being prevented', async () => {
   const { app } = rig()
   expect(await (await app.request('/api/v1/awake')).json()).toEqual({
     supported: true,
@@ -35,7 +35,7 @@ test('지금 설정과 막고 있는지를 준다', async () => {
   })
 })
 
-test('바꾸면 바뀐 상태를 답하고 다음에도 그 값을 준다', async () => {
+test('answers a change with the new state and gives the same value next time', async () => {
   const { app, put } = rig()
   const r = await put({ mode: 'off', screen: true })
   expect(r.status).toBe(200)
@@ -43,7 +43,7 @@ test('바꾸면 바뀐 상태를 답하고 다음에도 그 값을 준다', asyn
   expect(await (await app.request('/api/v1/awake')).json()).toMatchObject({ mode: 'off', screen: true })
 })
 
-test('모르는 값은 받지 않고 설정을 그대로 둔다', async () => {
+test('rejects an unknown value and leaves the setting alone', async () => {
   const { app, put } = rig()
   for (const body of [{ mode: 'always', screen: false }, { mode: 'off' }, { mode: 'off', screen: false, more: 1 }, 1]) {
     const r = await put(body)
@@ -53,7 +53,7 @@ test('모르는 값은 받지 않고 설정을 그대로 둔다', async () => {
   expect(await (await app.request('/api/v1/awake')).json()).toMatchObject({ mode: 'on' })
 })
 
-test('데스크톱 앱 없이 띄운 서버는 못 한다고 답한다', async () => {
+test('a server started without the desktop app answers that it cannot do this', async () => {
   const { app, put } = rig(false)
   expect(await (await app.request('/api/v1/awake')).json()).toEqual({ supported: false })
   const r = await put({ mode: 'off', screen: false })
@@ -61,7 +61,7 @@ test('데스크톱 앱 없이 띄운 서버는 못 한다고 답한다', async (
   expect(await r.json()).toMatchObject({ code: 'not_found' })
 })
 
-test('등록한 폰만 외부 포트에서 보고 바꾼다', async () => {
+test('only a registered phone can see and change it from the external port', async () => {
   let setting: AwakeSetting = { mode: 'agents', screen: false }
   const t = await start('ok', undefined, {
     awake: { get: () => ({ ...setting, active: false }), set: (s) => ((setting = s), { ...s, active: true }) },

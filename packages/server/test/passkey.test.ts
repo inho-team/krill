@@ -13,7 +13,7 @@ import { authenticator, type Twist } from './passkey-fixture.js'
 const want = { challenge: 'abcd', origin: 'https://mac.tail1.ts.net:47843', rpId: 'mac.tail1.ts.net' }
 const failed = expect.objectContaining({ code: 'passkey_failed' })
 
-test.each([-7, -257] as const)('맞는 등록과 확인은 통과한다(%i)', (alg) => {
+test.each([-7, -257] as const)('a correct registration and check passes (%i)', (alg) => {
   const a = authenticator(alg)
   const key = verifyCreated(a.create(want), want)
   expect(key).toMatchObject({ id: a.id, rpId: want.rpId, counter: 0 })
@@ -22,22 +22,22 @@ test.each([-7, -257] as const)('맞는 등록과 확인은 통과한다(%i)', (a
 })
 
 const twists: [string, Twist][] = [
-  ['다른 종류', { type: 'payment.get' }],
-  ['다른 질문값', { challenge: 'other' }],
-  ['다른 출처', { origin: 'https://evil.example' }],
-  ['다른 사이트 틀 안', { crossOrigin: true }],
-  ['다른 주소', { rpId: 'evil.example' }],
-  ['사용자가 없음', { flags: 0x44 }],
-  ['Face ID·지문을 확인하지 않음', { flags: 0x41 }],
+  ['another type', { type: 'payment.get' }],
+  ['another challenge', { challenge: 'other' }],
+  ['another origin', { origin: 'https://evil.example' }],
+  ['inside a frame of another site', { crossOrigin: true }],
+  ['another address', { rpId: 'evil.example' }],
+  ['without the user present', { flags: 0x44 }],
+  ['without verifying Face ID or a fingerprint', { flags: 0x41 }],
 ]
-test.each(twists)('%s이면 등록도 확인도 거절한다', (_name, twist) => {
+test.each(twists)('registration and check are both refused: %s', (_name, twist) => {
   const a = authenticator()
   const key = verifyCreated(a.create(want), want)
   expect(() => verifyCreated(a.create(want, twist), want)).toThrow(failed)
   expect(() => verifyAssertion(a.get(want, twist), key, want)).toThrow(failed)
 })
 
-test('등록: authData의 id와 공개키가 맞아야 한다', () => {
+test('registration: the id in authData and the public key must match', () => {
   const a = authenticator()
   const good = a.create(want)
   for (const bad of [
@@ -51,19 +51,19 @@ test('등록: authData의 id와 공개키가 맞아야 한다', () => {
     expect(() => verifyCreated(bad, want)).toThrow(failed)
 })
 
-test('확인: 서명과 counter가 맞아야 한다', () => {
+test('check: the signature and the counter must match', () => {
   const a = authenticator()
   const key = verifyCreated(a.create(want), want)
   const good = a.get(want)
   expect(() => verifyAssertion({ ...good, signature: authenticator().get(want).signature }, key, want)).toThrow(failed)
   expect(() => verifyAssertion({ ...good, signature: '' }, key, want)).toThrow(failed)
   expect(() => verifyAssertion({ ...good, authData: 'AAAA' }, key, want)).toThrow(failed)
-  // 복제된 인증기: counter가 늘지 않았다.
+  // A cloned authenticator: the counter did not grow.
   for (const counter of [0, 4, 5])
     expect(() => verifyAssertion(a.get(want, { counter }), { ...key, counter: 5 }, want)).toThrow(failed)
 })
 
-test('질문값은 5분 안에 한 번만 쓴다', async () => {
+test('a challenge is used only once and within 5 minutes', async () => {
   let now = 1_000_000
   const store = openStore(mkdtempSync(join(tmpdir(), 'krill-passkey-')))
   store.saveDevice({ id: 'd1', name: 'd1', createdAt: 1, tokenHash: 'd1' })
@@ -76,7 +76,7 @@ test('질문값은 5분 안에 한 번만 쓴다', async () => {
   const late = ask('get')
   now += 5 * 60_000 + 1
   expect(() => lock.unlockWithPasskey('d1', want.origin, a.get(late))).toThrow(failed)
-  // 등록용 질문값으로는 풀지 못한다.
+  // A challenge made for registration does not unlock.
   expect(() => lock.unlockWithPasskey('d1', want.origin, a.get(ask('create')))).toThrow(failed)
   expect(lock.unlockWithPasskey('d1', want.origin, a.get(ask('get'))).expiresAt).toBe(now + 600_000)
 })
@@ -112,7 +112,7 @@ async function setup() {
   return { t, url: url!, port: port!, setPin, phone }
 }
 
-test('PIN으로 푼 기기만 패스키를 등록하고, 그 뒤로 패스키로 푼다', async () => {
+test('only a device unlocked by PIN registers a passkey, and after that the passkey unlocks it', async () => {
   const { phone } = await setup()
   const p = await phone()
   const a = authenticator()
@@ -126,12 +126,12 @@ test('PIN으로 푼 기기만 패스키를 등록하고, 그 뒤로 패스키로
   const ok = await p.call<Unlocked>('/passkey', answer)
   expect(ok.status).toBe(200)
   expect((await p.call('/passkey/register/options', {}, { [UNLOCK_HEADER]: ok.body.token })).status).toBe(200)
-  // 가로챈 응답을 다시 보내도 풀리지 않는다.
+  // Sending an intercepted response again does not unlock.
   expect(await p.call('/passkey', answer)).toMatchObject({ status: 403, body: { code: 'passkey_failed' } })
   expect((await p.call('/passkey', { id: 1 })).status).toBe(400)
 })
 
-test('다른 기기의 패스키로는 풀지 못한다', async () => {
+test('the passkey of another device does not unlock', async () => {
   const { phone } = await setup()
   const [p, other] = [await phone(), await phone()]
   const a = authenticator()
@@ -141,7 +141,7 @@ test('다른 기기의 패스키로는 풀지 못한다', async () => {
   expect((await other.call('/passkey', a.get(q))).body.code).toBe('passkey_failed')
 })
 
-test('PIN을 없애면 패스키로도 풀지 못한다', async () => {
+test('once the PIN is removed the passkey does not unlock either', async () => {
   const { t, phone } = await setup()
   const p = await phone()
   const a = authenticator()
@@ -153,7 +153,7 @@ test('PIN을 없애면 패스키로도 풀지 못한다', async () => {
   expect((await p.call<UnlockStatus>('')).body.passkey).toBe(false)
 })
 
-test('PIN이 잠긴 기기도 패스키로는 풀린다', async () => {
+test('a device with a locked PIN can still be unlocked with the passkey', async () => {
   const { phone } = await setup()
   const p = await phone()
   const a = authenticator()
@@ -161,11 +161,11 @@ test('PIN이 잠긴 기기도 패스키로는 풀린다', async () => {
   for (let i = 0; i < 5; i++) await p.call('/pin', { pin: '000000' })
   expect((await p.call<UnlockStatus>('')).body).toMatchObject({ pinLocked: true, passkey: true })
   expect((await p.call('/passkey', a.get(await p.ask('/passkey/options')))).status).toBe(200)
-  // 패스키로 풀어도 잠긴 PIN은 맥북에서만 푼다.
+  // Even after unlocking with a passkey, a locked PIN is released only on the local Mac.
   expect((await p.call<UnlockStatus>('')).body.pinLocked).toBe(true)
 })
 
-test('패스키는 등록한 주소에서만 쓰고, 허용하지 않은 출처는 거절한다', async () => {
+test('a passkey is used only at the address where it was registered, and origins that are not allowed are refused', async () => {
   const { phone, port } = await setup()
   const p = await phone()
   const a = authenticator()
@@ -175,12 +175,12 @@ test('패스키는 등록한 주소에서만 쓰고, 허용하지 않은 출처�
   expect((await p.call<UnlockStatus>('', undefined, { origin: local })).body.passkey).toBe(false)
   const evil = await p.call('/passkey/options', {}, { origin: 'https://evil.example' })
   expect(evil).toMatchObject({ status: 403 })
-  // 질문값을 받은 주소와 다른 주소에서 온 답은 받지 않는다.
+  // An answer from an address other than the one that got the challenge is not accepted.
   const q = await p.ask('/passkey/options')
   expect((await p.call('/passkey', a.get(q), { origin: local })).body.code).toBe('passkey_failed')
 })
 
-test('브라우저가 출처를 보내지 않는 상태 조회는 Host로 주소를 안다', async () => {
+test('a status request where the browser sends no origin gets the address from Host', async () => {
   const { t, port } = await setup()
   const ext = `http://localhost:${port}`
   const { cookie } = await pair(t, ext)

@@ -2,8 +2,8 @@ import { expect, test, vi } from 'vitest'
 import { GoogleCalendar } from '../src/schedule/google-calendar.js'
 import { CalendarConflict } from '../src/schedule/calendar.js'
 
-const event = { id: 'abc', etag: '"v1"', summary: '일정', start: { date: '2026-12-21' }, end: { date: '2026-12-22' } }
-const input = { date: '2026-12-21', time: '', end: '', title: '회의', note: '', repeat: 'once' } as const
+const event = { id: 'abc', etag: '"v1"', summary: 'Event', start: { date: '2026-12-21' }, end: { date: '2026-12-22' } }
+const input = { date: '2026-12-21', time: '', end: '', title: 'Meeting', note: '', repeat: 'once' } as const
 function fixture() {
   const request = vi.fn(async (_url: string, _opts: RequestInit) => Response.json({}))
   const service = new GoogleCalendar(
@@ -17,7 +17,7 @@ function fixture() {
   )
   return { service, request }
 }
-test('모든 페이지를 읽고 종일 일정과 반복 회차, 초대 일정을 구분한다', async () => {
+test('reads all pages and tells apart all-day events, repeat occurrences and invitations', async () => {
   const { service, request } = fixture()
   request.mockResolvedValueOnce(Response.json({ items: [event], nextPageToken: 'two' })).mockResolvedValueOnce(
     Response.json({
@@ -34,16 +34,16 @@ test('모든 페이지를 읽고 종일 일정과 반복 회차, 초대 일정�
   expect(request.mock.calls[1]![0]).toContain('pageToken=two')
   expect(request.mock.calls[0]![0]).toContain('singleEvents=true')
 })
-test('일정 등록은 기간의 끝을 제외하고 반복 규칙을 보낸다', async () => {
+test('registering an event excludes the end of the period and sends the repeat rule', async () => {
   const { service, request } = fixture()
   await service.write({ type: 'create', event: { ...input, repeat: 'weekly' } })
   expect(JSON.parse(String(request.mock.calls[0]![1].body))).toMatchObject({
-    summary: '회의',
+    summary: 'Meeting',
     end: { date: '2026-12-22' },
     recurrence: ['RRULE:FREQ=WEEKLY'],
   })
 })
-test('수정과 삭제는 원래 버전을 조건으로 전송하고 충돌을 알린다', async () => {
+test('edits and deletes are sent on the condition of the original version, and a conflict is reported', async () => {
   const { service, request } = fixture()
   request.mockResolvedValueOnce(Response.json(event)).mockResolvedValueOnce(new Response(null, { status: 412 }))
   await expect(service.write({ type: 'update', event: input, id: 'abc', version: event.etag })).rejects.toThrow(
@@ -57,7 +57,7 @@ test('수정과 삭제는 원래 버전을 조건으로 전송하고 충돌을 �
   expect(request.mock.calls[3]![1].method).toBe('DELETE')
 })
 
-test('반복 회차의 수정은 해당 회차만 바꾸고 초대 일정의 삭제는 거절한다', async () => {
+test('editing an occurrence changes only that occurrence, and deleting an invitation is refused', async () => {
   const { service, request } = fixture()
   const instance = { ...event, id: 'abc_20261221', recurringEventId: 'abc' }
   request.mockResolvedValueOnce(Response.json(instance)).mockResolvedValueOnce(Response.json({}))

@@ -23,7 +23,7 @@ test('external port rejects session token', async () => {
   const ext = `http://127.0.0.1:${port}`
   expect((await fetch(`${ext}/api/v1/hosts`, { headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(401)
   expect(await connect(`ws://127.0.0.1:${port}/api/v1/ws?token=${TOKEN}`, { origin: ext })).toEqual({ status: 401 })
-  // 웹 파일과 등록 화면은 인증 없이 준다(webRoot가 없는 시험에서는 404).
+  // Web files and the registration screen are given without authentication (404 in tests without webRoot).
   expect((await fetch(`${ext}/api/v1/whoami`)).status).toBe(401)
 })
 
@@ -35,7 +35,7 @@ test('external serves sw.js and manifest with no-cache', async () => {
   const t = await start('ok', root)
   const { port } = await t.enable()
   const ext = `http://127.0.0.1:${port}`
-  // 서비스 워커·매니페스트는 등록 전에도 받아야 하고, 새 빌드가 바로 보이도록 캐시하지 않는다.
+  // The service worker and the manifest must be available before registration, and are not cached so that a new build shows at once.
   const sw = await fetch(`${ext}/sw.js`)
   expect(sw.status).toBe(200)
   expect(sw.headers.get('cache-control')).toBe('no-cache')
@@ -64,7 +64,7 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
   const ext = `http://127.0.0.1:${port}`
   const { r, cookie } = await pair(t, ext)
   expect(r.status).toBe(200)
-  // 등록 응답도 whoami와 같다(폰 크기 안내 문구가 바로 맞게).
+  // The registration response is the same as whoami (so that the notice about the phone size is right at once).
   expect(await r.json()).toEqual({
     kind: 'device',
     deviceName: 'iPhone',
@@ -78,7 +78,7 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
   expect(set).toMatch(/Secure/)
   expect(set).toMatch(/SameSite=Strict/)
   expect((await fetch(`${ext}/api/v1/hosts`, { headers: { cookie } })).status).toBe(200)
-  // 이름을 바꾸기 전에 등록한 폰은 옛 쿠키를 보낸다.
+  // A phone registered before the rename sends the old cookie.
   const old = cookie.replace('pitter_device', 'krill_device')
   expect((await fetch(`${ext}/api/v1/hosts`, { headers: { cookie: old } })).status).toBe(200)
   expect(await (await fetch(`${ext}/api/v1/whoami`, { headers: { cookie } })).json()).toEqual({
@@ -89,10 +89,10 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
     appApi: 1,
   })
   expect(await (await t.local('/api/v1/whoami')).json()).toEqual({ kind: 'local' })
-  // 폰도 채팅 그림을 본다(모르는 기기라 404지만 경로는 있다).
+  // A phone sees chat pictures too (404 because the device is unknown, but the route exists).
   const visual = await fetch(`${ext}/api/v1/hosts/none/visual?session=s&file=a.html`, { headers: { cookie } })
   expect(await visual.json()).toMatchObject({ code: 'host_not_found' })
-  // 원격 설정·기기 관리는 추가 잠금을 풀어야 한다(remote-admin.test.ts).
+  // Remote settings and device management need the extra lock to be opened (remote-admin.test.ts).
   expect((await fetch(`${ext}/api/v1/devices`, { headers: { cookie } })).status).toBe(403)
 })
 
@@ -115,7 +115,7 @@ test('revoked device is rejected and its socket closes', async () => {
   const ext = `http://127.0.0.1:${port}`
   const { cookie } = await pair(t, ext)
   const ok = await connect(`ws://127.0.0.1:${port}/api/v1/ws`, { origin: ext, cookie })
-  if (ok.status !== 'open') throw new Error('열리지 않음')
+  if (ok.status !== 'open') throw new Error('did not open')
   const closed = new Promise((r) => ok.ws.once('close', r))
   const [d] = (await (await t.local('/api/v1/devices')).json()) as { id: string }[]
   expect((await t.local(`/api/v1/devices/${d!.id}`, { method: 'DELETE' })).status).toBe(200)
@@ -130,7 +130,7 @@ test('missing tailscale reports missing and keeps local working', async () => {
   expect((await t.local('/api/v1/hosts')).status).toBe(200)
 })
 
-/** 닫기 프레임에 답하지 않는 날 WebSocket 클라이언트(ws 라이브러리는 자동으로 답한다). */
+/** A raw WebSocket client that does not answer close frames (the ws library answers by itself). */
 async function rawWs(port: number, origin: string, cookie: string) {
   const sock: Socket = tcp(port, '127.0.0.1')
   await new Promise((r) => sock.once('connect', r))
@@ -152,7 +152,7 @@ async function rawWs(port: number, origin: string, cookie: string) {
     sock.once('data', (d) => (String(d).startsWith('HTTP/1.1 101') ? resolve() : null)),
   )
   const closed = new Promise((r) => sock.once('close', r))
-  /** 가린(masked) 텍스트 프레임 하나를 보낸다. */
+  /** Sends one masked text frame. */
   const send = (text: string) => {
     const body = Buffer.from(text)
     const mask = randomBytes(4)
@@ -179,11 +179,11 @@ test('revoked device socket stops input and is dropped even if client ignores cl
   const raw = await rawWs(port!, ext, cookie)
   const [d] = (await (await t.local('/api/v1/devices')).json()) as { id: string }[]
   expect((await t.local(`/api/v1/devices/${d!.id}`, { method: 'DELETE' })).status).toBe(200)
-  // 클라이언트가 닫기에 답하지 않고 입력을 보낸다.
+  // The client sends input without answering the close.
   raw.send(JSON.stringify({ v: 1, type: 'terminal.input', hostId: host.id, terminalId: 'term-1', data: 'rm -rf /\r' }))
   await new Promise((r) => setTimeout(r, 100))
   expect(t.fake.sent).toEqual([])
-  await Promise.race([raw.closed, new Promise((_, no) => setTimeout(() => no(new Error('끊기지 않음')), 3000))])
+  await Promise.race([raw.closed, new Promise((_, no) => setTimeout(() => no(new Error('not disconnected')), 3000))])
 })
 
 test('device cannot add or remove hosts while locked', async () => {
@@ -233,13 +233,13 @@ test('device session always attaches terminals at phone size', async () => {
   ).json()) as { id: string }
   const { cookie } = await pair(t, ext)
   const ok = await connect(`ws://127.0.0.1:${port}/api/v1/ws`, { origin: ext, cookie })
-  if (ok.status !== 'open') throw new Error('열리지 않음')
+  if (ok.status !== 'open') throw new Error('did not open')
   const viewports: unknown[] = []
   t.fake.deps.updateViewport = async (...a: unknown[]) => {
     viewports.push(a.slice(1))
     return {}
   }
-  // 넓은 화면(가로 폰·태블릿)이 phone 표시 없이 붙어도 폰 크기로 맞춘다.
+  // A wide screen (a phone in landscape or a tablet) is fitted to the phone size even without the phone mark.
   ok.ws.send(
     JSON.stringify({
       v: 1,
@@ -286,7 +286,7 @@ test('device can read and change shared settings and read usage', async () => {
   expect((await fetch(`${ext}/api/v1/hosts/${host.id}/usage`, { headers: { cookie } })).status).toBe(200)
 })
 
-test('폰에는 기기 설정 경로가 없고 맥 창 전용 설정은 바꾸지 못한다', async () => {
+test('a phone has no device settings route and cannot change settings meant only for the Mac window', async () => {
   const t = await start()
   const { port } = await t.enable()
   const ext = `http://127.0.0.1:${port}`
@@ -342,7 +342,7 @@ test('phone can create teams, members and tickets and move tickets', async () =>
       body: JSON.stringify(body),
     })
   expect((await post('/api/v1/teams', { name: 'QA', color: 'green' })).status).toBe(200)
-  const m = (await (await post('/api/v1/members', { name: '하린', engine: 'gemini' })).json()) as {
+  const m = (await (await post('/api/v1/members', { name: 'Harin', engine: 'gemini' })).json()) as {
     members: { id: string }[]
   }
   const r = await post('/api/v1/tickets', { title: 'Check GUI', assigneeId: m.members[0]!.id })
@@ -354,7 +354,7 @@ test('phone can create teams, members and tickets and move tickets', async () =>
   expect(((await wf.json()) as { workflows: { name: string }[] }).workflows[0]!.name).toBe('Personal routine')
 })
 
-test('폰은 푸시를 구독하고 시험 알림을 받으며, 기기를 해제하면 구독도 지운다', async () => {
+test('a phone subscribes to push and gets a test alert, and revoking the device deletes the subscription too', async () => {
   const { createECDH } = await import('node:crypto')
   const t = await start()
   const { port } = await t.enable()
@@ -382,7 +382,7 @@ test('폰은 푸시를 구독하고 시험 알림을 받으며, 기기를 해제
   pushed.length = 0
   expect((await fetch(`${ext}/api/v1/push/test`, { method: 'POST', headers: h })).status).toBe(200)
   expect(pushed).toEqual(['https://push.test/abc'])
-  // 맥 창(세션 토큰)에는 폰 푸시 경로가 없다.
+  // The Mac window (session token) has no route for phone push.
   expect((await t.local('/api/v1/push')).status).toBe(404)
   const [d] = (await (await t.local('/api/v1/devices')).json()) as { id: string }[]
   await t.local(`/api/v1/devices/${d!.id}`, { method: 'DELETE' })

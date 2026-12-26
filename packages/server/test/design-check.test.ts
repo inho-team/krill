@@ -39,7 +39,7 @@ function rig() {
         size,
         document: { width: size.width, client: size.width, wide: [] },
         nodes: [],
-        focus: focus ? [{ selector: '#a', shape: 'button', text: '저장', changed: false }] : [],
+        focus: focus ? [{ selector: '#a', shape: 'button', text: 'Save', changed: false }] : [],
         skipped: { frames: 0, canvas: 0, nodes: 0, focus: false },
         ...(await hooks.measure?.(focus, signal)),
       }
@@ -73,15 +73,15 @@ const until = async (ok: () => boolean) => {
   while (!ok()) await new Promise((r) => setTimeout(r, 1))
 }
 
-test('주소는 크기마다 새 공간에서 열어 재고, 사진 뒤에 Tab을 누르고, 공간을 지운다', async () => {
+test('an address is opened and measured in a new space per size, Tab is pressed after the picture, and the space is deleted', async () => {
   const t = rig()
-  const { status, body } = await t.post({ url: URL, ...base, waitFor: 'text=준비' })
+  const { status, body } = await t.post({ url: URL, ...base, waitFor: 'text=Ready' })
   expect(status).toBe(200)
   expect(body.report).toMatchObject({
     conditions: { url: URL, sizes: ['1440x900', '390x844'] },
     groups: [{ rule: 'focus', sizes: ['1440x900', '390x844'] }],
   })
-  // 로그인 화면으로 옮겨 간 것을 알 수 있다.
+  // It can be seen that the page moved to the login screen.
   expect(body.shots).toEqual([
     { size: '1440x900', url: `${URL}login`, png: 'cG5n' },
     { size: '390x844', url: `${URL}login`, png: 'cG5n' },
@@ -90,22 +90,22 @@ test('주소는 크기마다 새 공간에서 열어 재고, 사진 뒤에 Tab�
   expect(t.did).toEqual([...one(1440), ...one(390)])
   const opened = t.fake.calls.filter((c) => c.startsWith('open ')).map((c) => c.split(' ')[1])
   expect(new Set(opened).size).toBe(2)
-  // 크기를 먼저 바꾸고 연다.
+  // Changes the size first and then opens.
   expect(t.fake.calls.findIndex((c) => c.includes('1440x900'))).toBeLessThan(
     t.fake.calls.findIndex((c) => c.startsWith('open ')),
   )
   expect(t.spaces()).toEqual([])
 })
 
-test('focus를 보지 않으면 Tab을 누르지 않는다', async () => {
+test('does not press Tab when focus is not checked', async () => {
   const t = rig()
   await t.post({ url: URL, ...base, rules: ['contrast'] })
   expect(t.did.some((d) => d.includes('focus'))).toBe(false)
 })
 
-test('열기나 재기에 실패해도 공간이 남지 않고 다음 검사가 된다', async () => {
+test('no space is left when opening or measuring fails, and the next check works', async () => {
   const t = rig()
-  t.hooks.measure = () => Promise.reject(new Error('고장'))
+  t.hooks.measure = () => Promise.reject(new Error('broken'))
   expect((await t.post({ url: URL, ...base })).status).toBe(500)
   expect(t.spaces()).toEqual([])
   expect(await t.post({ url: 'http://127.0.0.1:47800/', ...base })).toMatchObject({
@@ -117,11 +117,11 @@ test('열기나 재기에 실패해도 공간이 남지 않고 다음 검사가 
   expect((await t.post({ url: URL, ...base })).status).toBe(200)
 })
 
-test('연결이 끊기면 멈추고 공간을 지우며, 기다리던 것은 시작하지 않는다', async () => {
+test('stops and deletes the space when the connection is cut, and does not start what was waiting', async () => {
   const t = rig()
   const [first, second] = [new AbortController(), new AbortController()]
   t.hooks.measure = (_f, signal) =>
-    new Promise((_r, bad) => signal.addEventListener('abort', () => bad(new Error('멈춤'))))
+    new Promise((_r, bad) => signal.addEventListener('abort', () => bad(new Error('stopped'))))
   const one = t.post({ url: URL, ...base }, first.signal)
   const two = t.post({ url: `${URL}two`, ...base }, second.signal)
   await until(() => t.did.includes('measure 1440'))
@@ -134,9 +134,9 @@ test('연결이 끊기면 멈추고 공간을 지우며, 기다리던 것은 시
   expect((await t.post({ url: URL, ...base })).status).toBe(200)
 })
 
-test('이미 연 공간은 남기고 크기만 되돌린다. 실행 중이면 busy다', async () => {
+test('an open space stays and only its size is restored; busy while it is running', async () => {
   const t = rig()
-  const { id } = t.agents.create({ name: '조사' })
+  const { id } = t.agents.create({ name: 'Research' })
   const run = t.agents.start(id)
   await t.agents.act(run.id, { open: URL })
   const q = { space: id, page: 'p1', ...base }
@@ -145,20 +145,20 @@ test('이미 연 공간은 남기고 크기만 되돌린다. 실행 중이면 bu
   expect(t.resizes()).toEqual([])
   const { body } = await t.post(q)
   expect(body.report.conditions.url).toBe(`${URL}login`)
-  expect(t.resizes()).toEqual(['1440x900', '390x844', '원래'])
-  // 공간에 열린 다른 페이지의 상태가 흐트러지지 않게 고른 페이지만 바꾼다.
+  expect(t.resizes()).toEqual(['1440x900', '390x844', 'original'])
+  // Changes only the chosen page so that the state of other pages in the space is not disturbed.
   expect(t.fake.calls.filter((c) => c.startsWith('resize')).every((c) => c.split(' ')[1] === `${id}-p1`)).toBe(true)
-  // 실패해도 되돌린다.
-  t.hooks.measure = () => Promise.reject(new Error('고장'))
+  // It is restored even on failure.
+  t.hooks.measure = () => Promise.reject(new Error('broken'))
   expect((await t.post(q)).status).toBe(500)
-  expect(t.resizes().at(-1)).toBe('원래')
+  expect(t.resizes().at(-1)).toBe('original')
   expect(t.spaces()).toEqual([id])
   expect(await t.post({ ...q, page: 'p9' })).toMatchObject({ status: 404, body: { code: 'page_closed' } })
 })
 
-test('크기를 바꾸는 사이 주소가 바뀌면 섞지 않고 알린다', async () => {
+test('when the address changes while resizing, says so instead of mixing results', async () => {
   const t = rig()
-  const { id } = t.agents.create({ name: '조사' })
+  const { id } = t.agents.create({ name: 'Research' })
   const run = t.agents.start(id)
   await t.agents.act(run.id, { open: URL })
   run.end()
@@ -170,9 +170,9 @@ test('크기를 바꾸는 사이 주소가 바뀌면 섞지 않고 알린다', a
   })
 })
 
-test('재는 사이 사용자가 가져가면 user_in_control이고 크기를 건드리지 않는다', async () => {
+test('user_in_control when the user takes over while measuring, and the size is left alone', async () => {
   const t = rig()
-  const { id } = t.agents.create({ name: '조사' })
+  const { id } = t.agents.create({ name: 'Research' })
   const run = t.agents.start(id)
   await t.agents.act(run.id, { open: URL })
   run.end()

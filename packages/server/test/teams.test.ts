@@ -32,14 +32,14 @@ test('teams and members CRUD keeps memberships consistent', async () => {
     members: [DEFAULT_ASSISTANT],
     assistantBot: DEFAULT_ASSISTANT,
   })
-  const named = await req('PATCH', '/api/v1/assistant', { name: '하루', effort: null })
-  expect(named.body).toMatchObject({ members: [{ name: '하루' }], assistantBot: { name: '하루', engine: 'codex' } })
+  const named = await req('PATCH', '/api/v1/assistant', { name: 'Haru', effort: null })
+  expect(named.body).toMatchObject({ members: [{ name: 'Haru' }], assistantBot: { name: 'Haru', engine: 'codex' } })
   expect((await req('PATCH', '/api/v1/assistant', { teamIds: [] })).status).toBe(400)
   expect((await req('POST', '/api/v1/assistant/new', {})).status).toBe(200)
   expect((await req('DELETE', '/api/v1/members/assistant')).status).toBe(400)
-  const a = (await req('POST', '/api/v1/members', { name: '서하', engine: 'claude', role: 'Release manager' })).body
+  const a = (await req('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude', role: 'Release manager' })).body
   const seoha = a.members[0]!
-  expect(seoha).toMatchObject({ name: '서하', engine: 'claude', color: '#D0694A', role: 'Release manager' })
+  expect(seoha).toMatchObject({ name: 'Seoha', engine: 'claude', color: '#D0694A', role: 'Release manager' })
   expect(seoha.personality.workStyle).toBe(35)
   const b = await req('POST', '/api/v1/teams', {
     name: 'Release',
@@ -49,19 +49,19 @@ test('teams and members CRUD keeps memberships consistent', async () => {
   })
   const team = b.body.teams[0]!
   expect(team).toMatchObject({ name: 'Release', memberIds: [seoha.id], leadId: seoha.id, workflow: 'review' })
-  // 두 번째 팀원은 만들면서 팀에 넣는다. 색은 다음 기본색.
-  const c = (await req('POST', '/api/v1/members', { name: '도윤', engine: 'codex', teamIds: [team.id] })).body
-  const doyun = c.members.find((m) => m.name === '도윤')!
+  // The second member is put into the team as it is created. The color is the next default.
+  const c = (await req('POST', '/api/v1/members', { name: 'Doyun', engine: 'codex', teamIds: [team.id] })).body
+  const doyun = c.members.find((m) => m.name === 'Doyun')!
   expect(doyun.color).toBe('#4B76D1')
   expect(c.teams[0]!.memberIds).toEqual([seoha.id, doyun.id])
-  // 팀원 삭제는 팀 멤버·팀장에서도 빠진다.
+  // Deleting a member also removes it from team members and leads.
   const d = (await req('DELETE', `/api/v1/members/${seoha.id}`)).body
   expect(d.teams[0]).toMatchObject({ memberIds: [doyun.id], leadId: null })
-  // 팀 수정·삭제. 팀원은 남는다.
+  // Edits and deletes a team. The members stay.
   expect((await req('PATCH', `/api/v1/teams/${team.id}`, { name: 'QA' })).body.teams[0]!.name).toBe('QA')
   const e = (await req('DELETE', `/api/v1/teams/${team.id}`)).body
-  expect(e).toMatchObject({ teams: [], members: [{ name: '도윤' }, { id: 'assistant' }] })
-  // 팀원 소속은 teamIds로 바꾼다.
+  expect(e).toMatchObject({ teams: [], members: [{ name: 'Doyun' }, { id: 'assistant' }] })
+  // The teams of a member are changed with teamIds.
   const f = (await req('POST', '/api/v1/teams', { name: 'Docs', color: 'green' })).body
   const docs = f.teams[0]!
   const g = (await req('PATCH', `/api/v1/members/${doyun.id}`, { teamIds: [docs.id], personality: { tone: 'casual' } }))
@@ -88,8 +88,9 @@ test('starting a member session prepends instructions, binds it and tells every 
       body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
     })
   ).json()) as { id: string }
-  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude', instructions: 'You are 서하.' }))
-    .body.members[0]!
+  const m = (
+    await t.req('POST', '/api/v1/members', { name: 'Seoha', engine: 'claude', instructions: 'You are Seoha.' })
+  ).body.members[0]!
   const ws = new WebSocket(`${t.server.url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`, {
     headers: { origin: t.server.url },
   })
@@ -104,15 +105,15 @@ test('starting a member session prepends instructions, binds it and tells every 
       hostId: host.id,
       worktreeId: 'wt-1',
       agent: 'claude',
-      text: '시작해',
+      text: 'go ahead',
       memberId: m.id,
     }),
   )
-  // 연결 때 오는 스냅샷이 아니라 세션을 묶은 뒤의 알림을 기다린다.
+  // Waits for the notice after the session was tied, not for the snapshot that comes on connecting.
   const bound = (x: ServerMessage) => x.type === 'teams.changed' && !!x.members[0]?.session
   for (let i = 0; i < 100 && !got.some(bound); i++) await new Promise((r) => setTimeout(r, 10))
   expect(t.fake.agentCalls.find((c) => c.method === 'create')?.args).toEqual([
-    { worktreeId: 'wt-1', agent: 'claude', text: composeFirstMessage(m, '시작해') },
+    { worktreeId: 'wt-1', agent: 'claude', text: composeFirstMessage(m, 'go ahead') },
   ])
   const changed = got.find(bound)
   expect(changed && 'members' in changed && changed.members[0]!.session).toEqual({
@@ -124,10 +125,10 @@ test('starting a member session prepends instructions, binds it and tells every 
   ws.close()
 })
 
-test('맡은 일은 메인 대화를 바꾸지 않고, 바뀐 메인 대화는 맡은 일 쪽에 남는다', () => {
+test('handed-out work does not change the main conversation, and a changed main conversation stays with the work', () => {
   const store = tempStore()
   const teams = new TeamsService(store)
-  const { id } = teams.createMember({ name: '서하', engine: 'claude' }).members[0]!
+  const { id } = teams.createMember({ name: 'Seoha', engine: 'claude' }).members[0]!
   const at = (sessionId: string) => ({ hostId: 'h', worktreeId: 'w', sessionId })
   teams.bindSession(id, at('main'))
   teams.addWork(id, at('w1'))
