@@ -1,10 +1,7 @@
 import { BrandMark } from '../theme/BrandMark.js'
 import { SidePanelIcon } from '../theme/icons.js'
 
-/**
- * 창 맨 위 줄(h40)은 따로 헤더를 두지 않고 레일·왼쪽 패널·탭 행·오른쪽 패널이 나눠 쓴다.
- * 이 줄은 왼쪽 패널의 몫이다: 맥 신호등의 나머지 자리, 로고, 앱 버전, 접기 단추.
- */
+/** 왼쪽 옆줄의 맨 위 줄: 로고, 앱 이름, 앱 버전, 접기 단추. */
 export function BrandRow(p: {
   showName?: boolean
   /** 브라우저로 접속하면 앱 버전을 모르므로 비운다. */
@@ -13,22 +10,10 @@ export function BrandRow(p: {
   onClose(): void
 }) {
   return (
-    <div
-      className="titlebar-left"
-      style={{
-        boxSizing: 'content-box',
-        height: 40,
-        flex: 'none',
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        paddingRight: 8,
-        borderBottom: '1px solid var(--line)',
-      }}
-    >
+    <div className="titlebar-left">
       <BrandMark height={20} />
       {p.showName && (
-        <span data-app-name style={{ minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', fontWeight: 600 }}>
+        <span data-app-name style={{ minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>
           Pitter
         </span>
       )}

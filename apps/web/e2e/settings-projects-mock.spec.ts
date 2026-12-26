@@ -76,7 +76,7 @@ test('기기 기본 규칙과 프로젝트 예외를 구분하고 실행 기록�
 
 test('실행 권한과 비공개 입력은 확인 후 기기와 에이전트별로 적용된다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const d = page.getByRole('dialog', { name: 'Settings' })
   await d.getByRole('button', { name: 'Agent launch' }).click()
   const picker = d.getByRole('combobox', { name: 'Agent', exact: true })
@@ -118,7 +118,7 @@ test('실행 권한과 비공개 입력은 확인 후 기기와 에이전트별�
 
 test('기기에서 모델을 조회하고 모델별 옵션과 사용자 지정 값을 분리한다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const d = page.getByRole('dialog', { name: 'Settings' })
   await d.getByRole('button', { name: 'Agent launch' }).click()
   const agent = d.getByRole('combobox', { name: 'Agent', exact: true })
@@ -151,7 +151,7 @@ test('기기에서 모델을 조회하고 모델별 옵션과 사용자 지정 �
 
 test('채팅의 셸 환경 변수는 이름만 추가하고 전체 상속과 기기별 목록을 구분한다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const d = page.getByRole('dialog', { name: 'Settings' })
   await d.getByRole('button', { name: 'Orca device settings' }).click()
   const all = d.getByLabel('Inherit the full login shell environment')

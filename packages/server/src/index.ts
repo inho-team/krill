@@ -100,6 +100,7 @@ import { mountAdminLockRoutes } from './remote/admin-lock-routes.js'
 import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './remote/tailscale.js'
 export type { TailscaleExec }
 import { AskWatcher } from './agents/asks.js'
+import { WorkFloor } from './agents/work-floor.js'
 import { createWsHandler, sessionTokenAuth } from './app/ws.js'
 import type { Post } from './remote/native-push.js'
 import { PushService } from './remote/push.js'
@@ -273,6 +274,13 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const suggestions = (enabled: boolean) => agents.setPromptSuggestions(enabled)
   suggestions(readSettings(store).nativeChatPromptSuggestions)
   const asks = new AskWatcher({ watcher, relay: agents, log })
+  const saved = new TaskStore(store)
+  const work = new WorkFloor({
+    watcher,
+    relay: agents,
+    task: (hostId, sessionId) => saved.all().findLast((x) => x.hostId === hostId && x.sessionId === sessionId)?.title,
+    log,
+  })
   const chatImage: ReadImage = async (hostId, sessionId, itemId, index) => {
     const path = agents.imagePath(hostId, sessionId, itemId, index)
     const worktreeId = watcher.find(hostId, sessionId)?.worktreeId
@@ -468,7 +476,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     isChat: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
     assignee: ticketSession,
     send: async (hostId, id, text, requestId) => deps.sendToAgent(hosts.connection(hostId), { id, text, requestId }),
-    changed: () => browser.refresh(),
+    changed: () => {
+      browser.refresh()
+      video.refresh()
+    },
     log,
   })
   const browserAgents = new BrowserAgents({
@@ -530,6 +541,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     store,
     engine: opts.videoEngine,
     themesDir: join(opts.dataDir, 'video', 'themes'),
+    session: (me) => browserSessions.of(me),
     ...(opts.videoSpawn ? { spawn: opts.videoSpawn } : {}),
     log,
   })
@@ -592,6 +604,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     agents,
     watcher,
     asks,
+    work,
     phoneFit,
     teams,
     tickets,
@@ -675,7 +688,6 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     open: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
   })
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
-  const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
   const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
   const halts = new ChatHalt({

@@ -47,6 +47,23 @@ function sessionsOf(dbg: Dbg): Sessions {
   return all
 }
 
+/** 끝나지 않는 로딩을 기다리는 시간. 이런 페이지도 iframe은 대개 다 열려 있다. */
+const LOAD_MS = 10_000
+
+/** 로딩 중이면 끝날 때까지의 기다림. */
+export function loadedOf(wc: Pick<WebContents, 'isLoading' | 'on' | 'off'>, ms = LOAD_MS): Promise<void> | undefined {
+  if (!wc.isLoading()) return undefined
+  return new Promise((ok) => {
+    const end = () => {
+      clearTimeout(timer)
+      wc.off('did-stop-loading', end)
+      ok()
+    }
+    const timer = setTimeout(end, ms)
+    wc.on('did-stop-loading', end)
+  })
+}
+
 export function cdpOf(view: PageView): Cdp {
   const wc = view.webContents
   const dbg = wc.debugger

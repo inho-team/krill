@@ -65,7 +65,7 @@ test('터미널을 열면 닫히고, 패널 안의 탭을 바꾸면 그대로다
   openLeft()
   fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
   expect(screen.getByRole('dialog')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Spaces' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Channels' }))
   fireEvent.click(screen.getByRole('button', { name: /zsh/ }))
   expect(store.get().tabs).toHaveLength(1)
   expect(screen.queryByRole('dialog')).toBeNull()

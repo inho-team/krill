@@ -52,6 +52,7 @@ function setup(over: { store?: ReturnType<typeof tempStore>; tools?: string[]; e
   writeFileSync(episode, '{}')
   const children: FakeChild[] = []
   const store = over.store ?? tempStore()
+  const known = new Map<string, { hostId: string; sessionId: string }>()
   let n = 0
   let clock = 1000
   const video = new VideoService({
@@ -68,12 +69,13 @@ function setup(over: { store?: ReturnType<typeof tempStore>; tools?: string[]; e
     now: () => clock++,
     newId: () => `v${++n}`,
     killMs: 20,
+    session: (me) => known.get(me),
     quickMs: 200,
     linkMs: 1000,
   })
   const snaps: VideoSnapshot[] = []
   video.on('video', (s: VideoSnapshot) => snaps.push(structuredClone(s)))
-  return { dir, episode, video, children, store, snaps, tick: (ms: number) => (clock += ms) }
+  return { dir, episode, known, video, children, store, snaps, tick: (ms: number) => (clock += ms) }
 }
 
 /** 렌더가 썼을 산출물을 만든다. */
@@ -479,4 +481,15 @@ test('화면 라우트: 만들고 취소하고, 주소로 받은 파일은 Range
   const failed = await post(`/jobs/${made.job.id}/link`, { name: 'secret.txt' })
   expect(failed.status).toBe(404)
   expect(existsSync(out)).toBe(true)
+})
+
+test('부른 세션을 알게 되면 목록에 붙이고, 저장한 기록에는 남기지 않는다', () => {
+  const t = setup()
+  t.video.create({ kind: 'render', episode: t.episode, me: 'root' })
+  expect(t.snaps.at(-1)!.jobs[0]!.session).toBeUndefined()
+  t.known.set('root', { hostId: 'h', sessionId: 's' })
+  t.video.refresh()
+  expect(t.snaps.at(-1)!.jobs[0]!.session).toEqual({ hostId: 'h', sessionId: 's' })
+  expect(t.store.videoJobs.list()[0]).toMatchObject({ me: 'root' })
+  expect(t.store.videoJobs.list()[0]!.session).toBeUndefined()
 })

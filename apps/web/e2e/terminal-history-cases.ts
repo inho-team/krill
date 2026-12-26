@@ -134,7 +134,7 @@ export function registerTerminalHistoryTests() {
   test('원격 터미널의 빠른 명령은 로컬과 실행 기기만 표시하고 현재 칸에 입력한다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=terminal-echo')
     await page.locator('[data-kind=worktree] [data-nav]').filter({ hasText: 'master' }).click()
-    await page.getByRole('button', { name: 'New tab', exact: true }).click()
+    await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
     await page.getByRole('menuitem', { name: /^Terminal/ }).click()
     const term = page.locator('[data-terminal]').first()
     const open = async () => {

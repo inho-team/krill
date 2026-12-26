@@ -21,7 +21,7 @@ export function registerTerminalPanesTests() {
       expect(await input.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
       await expect(input).toHaveValue(draft)
     }
-    await page.setViewportSize({ width: 1440, height: 720 })
+    await page.setViewportSize({ width: 1440, height: 820 })
     await first.locator('[data-attach-input]').setInputFiles(
       Array.from({ length: 16 }, (_, i) => ({
         name: 'file-' + i + '.pdf',

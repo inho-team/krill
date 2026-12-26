@@ -2,7 +2,7 @@ import { emptyChannels, type ChannelAction, type ChannelSnapshot } from '@pitter
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
 
-export function useRooms(client: PitterClient, enabled: boolean) {
+export function useRooms(client: PitterClient) {
   const [data, setData] = useState(emptyChannels)
   const revision = useRef(-1)
   const [error, setError] = useState(false)
@@ -16,7 +16,6 @@ export function useRooms(client: PitterClient, enabled: boolean) {
     setData(next)
   }, [])
   useEffect(() => {
-    if (!enabled) return
     let disposed = false
     let timer: ReturnType<typeof setTimeout>
     async function refresh() {
@@ -35,7 +34,7 @@ export function useRooms(client: PitterClient, enabled: boolean) {
       disposed = true
       clearTimeout(timer)
     }
-  }, [client, enabled, accept])
+  }, [client, accept])
   const act = async (action: ChannelAction) => {
     const snapshot = await client.channels.act(action)
     accept(snapshot)

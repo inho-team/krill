@@ -59,10 +59,15 @@ export class LentTabs {
 
   /** 다른 폰이 쓰던 것이면 그쪽에서 가져온다. */
   async take(pageId: string, device: string): Promise<void> {
-    await this.ending.get(pageId)
-    const old = this.all.get(pageId)
-    if (old?.device === device) return
-    if (old) await this.giveBack(pageId)
+    // 기다리는 사이 다른 폰이 가져가거나 돌려받기가 시작될 수 있다. 기다릴 때마다 처음부터 다시 본다.
+    for (;;) {
+      const ending = this.ending.get(pageId)
+      const holder = this.holder(pageId)
+      if (ending) await ending
+      else if (holder === device) return
+      else if (holder !== undefined) await this.giveBack(pageId)
+      else break
+    }
     this.lend(pageId, device)
   }
 

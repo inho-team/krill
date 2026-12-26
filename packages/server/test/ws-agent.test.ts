@@ -503,3 +503,19 @@ test('메인 대화가 열려 있으면 Bot으로 새로 연 세션은 맡은 �
   })
   t.ws.close()
 })
+
+test('work.watch를 켠 동안에만 work.changed를 보낸다', async () => {
+  const t = await open()
+  await t.until(() => t.fake.statusSubs.length > 0)
+  const s = { hostId: t.hostId, sessionId: 's1', worktreeId: 'wt-1', agent: 'claude', title: 'x', updatedAt: 1 }
+  t.fake.statusSubs[0]!.sink.onSnapshot([{ ...s, status: 'working' }])
+  await t.until((m) => m.type === 'agents.changed' && m.sessions.length === 1)
+  expect(t.got.some((m) => m.type === 'work.changed')).toBe(false)
+  t.send({ type: 'work.watch', on: true })
+  const m = await t.until((x) => x.type === 'work.changed')
+  expect(m).toMatchObject({ cards: [{ hostId: t.hostId, sessionId: 's1', state: 'working' }] })
+  await t.until(() => t.fake.agentStreams.length > 0)
+  t.send({ type: 'work.watch', on: false })
+  await t.until(() => t.fake.agentStreams.every((x) => x.closed))
+  t.ws.close()
+})

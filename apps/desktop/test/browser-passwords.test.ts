@@ -138,7 +138,8 @@ test('통한 로그인만 저장할지 묻고, 저장한 것을 목록에서 골
   await save.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => save.count()).toBe(0)
   const file = readFileSync(join(dir, 'browser-passwords'))
-  expect(file.includes('secret-1') || file.includes('kim')).toBe(false)
+  // 시험용 암호에서 'kim'은 '137'이 되어 시각이나 id와 우연히 겹친다. 따옴표까지 붙은 값으로 찾는다.
+  expect(file.includes('"secret-1"') || file.includes('"kim"')).toBe(false)
 
   await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url })
   await expect.poll(async () => (await page(id))?.title).toBe('들어가기')

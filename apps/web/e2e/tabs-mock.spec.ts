@@ -68,7 +68,7 @@ test('넘친 탭을 가로로 스크롤하고 선택한 탭과 새 탭 메뉴를
   const center = (await page.locator('main').boundingBox())!
   expect(menu.x + menu.width).toBeLessThanOrEqual(center.x + center.width)
   await page.keyboard.press('Escape')
-  await page.setViewportSize({ width: 1510, height: 820 })
+  await page.setViewportSize({ width: 1530, height: 820 })
   await expect(left).toHaveCount(0)
   // 모든 탭이 보이면 탭 목록 단추도 없다. 분할은 탭의 오른쪽 클릭 메뉴에 있다.
   await expect(page.getByRole('button', { name: 'More tabs' })).toHaveCount(0)
