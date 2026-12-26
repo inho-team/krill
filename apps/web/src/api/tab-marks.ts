@@ -12,6 +12,7 @@ const MAX_WAITING = 100
 export function keysOf(tab: Tab, pages: PitterState['browserPages']): string[] {
   if (tab.kind === 'terminal') return tab.panes.map((p) => `t|${p.hostId}|${p.terminalId}`)
   if (tab.kind === 'agent') return tab.sessionId ? [`a|${tab.hostId}|${tab.sessionId}`] : []
+  if (tab.kind === 'room') return [`r|${tab.roomId}`]
   // Page numbers start over after a restart and could point to a different page.
   const url = tab.kind === 'browser' ? pages[tab.pageId]?.url : undefined
   return url && url !== 'about:blank' ? [`b|${url}`] : []

@@ -116,6 +116,11 @@ test('대화방을 덮지 않고, 탭을 고르면 페이지가 그 자리에 �
     timeout: 10_000,
   })
   await shot('channels-browser')
+  // Opening a DM now leaves a tab. Close it before testing the browser-only tab order.
+  const dm = win.locator('[data-tab]').filter({ hasText: 'Mina' })
+  await dm.getByRole('tab').click()
+  await dm.locator('.tab-close').click()
+  await expect.poll(() => win.locator('[data-tab]').allInnerTexts()).toEqual(['hello'])
 })
 
 test('+ 메뉴를 열면 정지 화면으로 바뀌고 닫으면 돌아온다', async () => {

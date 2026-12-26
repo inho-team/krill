@@ -10,7 +10,8 @@ test('채널로 시작하고, 대화방에서 패널을 접고 펴고 새 탭을
   }
   await page.getByRole('button', { name: '새 탭', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: /터미널/ }).first()).toBeVisible()
-  await expect(page.locator('.room-compose')).toHaveCount(0)
+  // The channel is a tab too, so it stays visible behind the menu.
+  await expect(page.locator('.room-compose')).toBeVisible()
 })
 
 test('대화방에 다녀와도 채팅의 초안을 유지한다', async ({ page }) => {
@@ -23,7 +24,7 @@ test('대화방에 다녀와도 채팅의 초안을 유지한다', async ({ page
   await page.locator('.ch-row').filter({ hasText: '하린' }).click()
   await expect(page.locator('.room-compose')).toBeVisible()
   await expect(input).toBeHidden()
-  await page.getByRole('button', { name: '열린 탭 1' }).click()
+  await page.getByRole('tab').nth(1).click()
   await expect(input).toHaveValue('테스트 초안')
   await page.locator('.ch-row').filter({ hasText: '하린' }).click()
   // 이미 고른 탭이어도 다시 열면 대화방이 걷힌다.
@@ -40,7 +41,7 @@ test('채널에서 스레드를 열고 파일 패널을 확인한다', async ({ 
   await page.evaluate(() => document.documentElement.classList.add('light'))
   await page.locator('.ch-head button[title="파일"]').click()
   await expect(page.locator('[data-region=right]')).toBeVisible()
-  await page.locator('.ch-title').click()
+  await page.locator('.ch-title:visible').click()
   await expect(page.locator('.ch-feed')).toBeVisible()
   await page.locator('.ch-feed button').first().click()
   await expect(page.locator('[data-composer]')).toBeVisible()

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 const shot = async (page: Page, name: string) => {
   if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}.png` })
@@ -6,6 +7,7 @@ const shot = async (page: Page, name: string) => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
+  await closeChannelTab(page)
   for (const id of ['t1', 't2']) await page.locator(`[data-terminal-id="${id}"]`).click()
 })
 

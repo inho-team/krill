@@ -2,7 +2,7 @@ import { ReviewContext, type ReviewPlugin } from './settings/plugin-suggestions.
 import { usePrimarySelection } from './settings/primary-selection.js'
 import { preferred } from './device/opening.js'
 import { RecentTabs } from './chrome/RecentTabs.js'
-import { useRooms } from './chrome/rooms.js'
+import { roomAt, useRooms } from './chrome/rooms.js'
 import { RoomView, RoomDialog } from './chrome/RoomView.js'
 import type { RoomReader } from './chrome/RoomText.js'
 import { ChatFiles } from './agent/ChatFiles.js'
@@ -30,7 +30,7 @@ import {
   usePitter,
   worktreeOptions,
   type PitterStore,
-  type Tab,
+  type PaneTab,
   type ViewName,
   type WorktreeRef,
   type DiffSource,
@@ -69,7 +69,8 @@ import { StatusBar } from './chrome/StatusBar.js'
 import { ContextMenu } from './chrome/ContextMenu.js'
 import { renamable, type MenuItem } from './chrome/tab-menu.js'
 import { TabArea } from './chrome/TabArea.js'
-import { tabsIn } from './chrome/tab-groups.js'
+import { isShown, tabsIn } from './chrome/tab-groups.js'
+import { roomOfDrag } from './chrome/tab-drag.js'
 import { tabRowMenu } from './chrome/tab-row-menu.js'
 import { TabKeys } from './chrome/TabKeys.js'
 import { ViewPane } from './views/ViewPane.js'
@@ -104,7 +105,7 @@ export type AppProps = {
   version: string
   /** 탭 본문(터미널 분할 보기). 시험에서는 xterm 없이 바꿔 끼운다. */
   /** visible은 화면에 보이는지, focused는 그중 지금 쓰는 그룹인지다. */
-  renderTab?: (tab: Tab, visible: boolean, focused: boolean) => ReactNode
+  renderTab?: (tab: PaneTab, visible: boolean, focused: boolean) => ReactNode
   /** 등록한 기기(넓은 화면 태블릿 등)에서는 폰 접속 설정을 열지 않는다(로컬 창 API만 있다). */
   who?: WhoAmI
   /** 화면 언어(기기마다 따로 둔다). 설정 General에서 바꾼다. */
@@ -129,13 +130,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [leftTab, setLeftTab] = useState<LeftPanel>('spaces')
   const { rightTab: requested, pick: setRightTab, collapsed, fold } = usePanelState(store.client, selected)
   const toolWaiting = usePendingTools(store.client.botTools)
-  const rooms = useRooms(store.client)
+  const rooms = useRooms(store)
   const roomOwners = useMemo(
     () => new Map(rooms.data.sessions.map((s) => [JSON.stringify([s.hostId, s.sessionId]), s.memberId])),
     [rooms.data.sessions],
   )
-  /** 탭 대신 보일 화면: 대화방(채널·DM), 작업 현장, 워크트리의 스레드 목록. */
-  const [view, setView] = useState<'room' | 'threads'>('room')
+  /** What to show instead of tabs: the first screen when there are no channels, or a worktree's threads. */
+  const [view, setView] = useState<'room' | 'threads'>(() => (store.restoring() ? 'threads' : 'room'))
   /** 탭 대신 위의 화면을 보인다. 보던 탭이 있으면(폰 폭에 다녀온 때 등) 그 탭부터 보인다. */
   const [overview, setOverview] = useState(() => !store.get().activeTabId)
   const [filter, setFilter] = useState('')
@@ -245,14 +246,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 다른 창이 떠 있으면 그 위에 겹쳐 열지 않는다. */
   const openMove = () => !document.querySelector('[role=dialog]') && setMoving(true)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
-  /** 새 탭 메뉴는 탭 줄에 붙어 있다. 대화방에는 탭 줄이 없으므로 워크트리 화면으로 나간다. */
+  /** The new tab menu hangs off the tab row. Screens without one leave for the worktree screen. */
   const showMenu = () => {
     setView('threads')
     setMenuOpen(true)
   }
   /** 탭을 덮은 화면에서 한 단계 물러난다. 덮은 화면이 없으면 false. */
   const leaveOverview = () => {
-    if (overview && view === 'room' && rooms.thread) rooms.reply(undefined)
+    if (!overview && active?.kind === 'room' && active.thread) store.showThread(active.id, undefined)
     else if (overview && active) setOverview(false)
     else return false
     return true
@@ -685,7 +686,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     )
   const talking = overview && view === 'room'
   const feed = overview || !active
-  /** 탭 줄이 없는 대화방의 제목 줄 양 끝. */
+  /** The focused channel tab, marked in the left list. */
+  const activeRoom = !feed && active.kind === 'room' ? active : undefined
+  const shownTabs = feed ? [] : tabs.filter((tab) => isShown(groups, activeTabId, tab.id))
+  /** The last channel viewed, to go back to when no channel is on screen. */
+  const lastRoom = shownTabs.some((tab) => tab.kind === 'room')
+    ? undefined
+    : store.recentTabs().find((tab) => tab.kind === 'room')
+  /** Both ends of the title bar on the first screen, which has no tab row. */
   const headEnds = {
     start: panelOpener('left', true),
     end: (
@@ -708,13 +716,32 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     store.attachAgent(at.hostId, at.sessionId)
     setFromWork(store.get().shows)
   }
-  const openRoom = (id: string) => {
-    rooms.open(id)
-    setView('room')
-    setOverview(true)
+  const openRoom = (id: string, fresh = false) => {
+    store.openRoom(id, fresh)
     setFilter('')
     closeDrawer()
   }
+  const roomMenu = (id: string, x: number, y: number) => {
+    const place = (edge: 'right' | 'bottom') => () => {
+      setOverview(false)
+      store.placeRoom(id, store.get().groups.focused, edge)
+      closeDrawer()
+    }
+    setCtx({
+      x,
+      y,
+      items: [
+        { label: t('room.openTab'), run: () => openRoom(id, true) },
+        { label: t('room.openRight'), run: place('right') },
+        { label: t('room.openDown'), run: place('bottom') },
+      ],
+    })
+  }
+  // With channels available, open a tab for the first one instead of the first screen.
+  const firstRoom = talking ? rooms.data.rooms[0]?.id : undefined
+  useEffect(() => {
+    if (firstRoom) store.openRoom(firstRoom)
+  }, [firstRoom, store])
   const [editRequest, setEditRequest] = useState<{ id: string; text: string }>()
   const roomReader = useMemo<RoomReader>(
     () => ({
@@ -741,7 +768,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     skills: store.client.channels.skills,
     tools: store.client.botTools,
     updateInstructions: (id: string, instructions: string) => store.patchMember(id, { instructions }),
-    rooms,
+    rooms: roomAt(rooms, activeRoom?.roomId),
     members,
     spaces,
     selected,
@@ -860,10 +887,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   }
                   add={() => setEditing('new')}
                   onSelect={chooseChannel}
-                  rooms={rooms}
-                  talking={talking}
+                  rooms={roomProps.rooms}
+                  talking={!!activeRoom}
                   openRoom={openRoom}
-                  onMember={(id) => openRoom('dm:' + id)}
+                  onRoomMenu={roomMenu}
                   addHost={() => setAdding(true)}
                 >
                   <SpacesTree
@@ -984,7 +1011,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             />
             {talking && (
               <RoomView
-                key={rooms.roomId}
                 {...roomProps}
                 {...headEnds}
                 firstUse={
@@ -998,20 +1024,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 }
               />
             )}
-            {!talking && (
+            {!talking && (feed || shownTabs.some((tab) => tab.kind !== 'room')) && (
               <div className="ch-head">
                 {fromWork === shows ? (
                   <button onClick={() => openView('work')}>← {t('work.title')}</button>
                 ) : (
-                  rooms.roomId && (
-                    <button
-                      title={t('room.back')}
-                      onClick={() => {
-                        setView('room')
-                        setOverview(true)
-                      }}
-                    >
-                      ← {rooms.room?.name ?? members.find((m) => m.id === rooms.dmId)?.name}
+                  lastRoom && (
+                    <button title={t('room.back')} onClick={() => store.activate(lastRoom.id)}>
+                      ← {tabTitle(lastRoom)}
                     </button>
                   )
                 )}
@@ -1079,7 +1099,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                             if (title !== undefined && tab?.kind === 'terminal')
                               void store.renameTerminal(tab.panes[0]!, title).catch(store.notify)
                           }}
-                          onMove={store.moveTab}
+                          onMove={(id, target, after) => {
+                            const room = roomOfDrag(id)
+                            if (room === undefined) return store.moveTab(id, target, after)
+                            store.placeRoom(room, groups.of[target] ?? groups.focused, 'center')
+                            const opened = store.get().activeTabId
+                            if (opened) store.moveTab(opened, target, after)
+                          }}
                           tabs={row}
                           members={members}
                           activeTabId={feed ? undefined : group ? groups.shown[group] : activeTabId}
@@ -1197,6 +1223,15 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                         onChat={openWorkChat}
                         onAutomations={who?.kind !== 'device' ? () => openSettings('automations') : undefined}
                       />
+                    ) : tab.kind === 'room' ? (
+                      <div className="room-tab">
+                        <RoomView
+                          key={tab.roomId}
+                          {...roomProps}
+                          visible={visible}
+                          rooms={roomAt(rooms, tab.roomId, tab.thread, (thread) => store.showThread(tab.id, thread))}
+                        />
+                      </div>
                     ) : (
                       renderTab?.(tab, visible, focused)
                     )}
