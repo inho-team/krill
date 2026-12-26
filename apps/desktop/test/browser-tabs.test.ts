@@ -4,11 +4,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vitest'
 import { app, win, dir, site, page, open, act, run, press, mod, bounds, shut, ask } from './browser-tools-app.js'
 
-// 내 탭의 도구를 빌드한 앱에서 확인한다. 앱은 browser-tools-app이 띄운다.
-test('개발자 도구를 칸 안에 붙이고, 옮기고, 따로 창으로 떼고, 다시 붙인다', async () => {
+// Checks the tools of my tabs in the built app. browser-tools-app launches the app.
+test('docks developer tools in the pane, moves them, opens them in a window, and docks them again', async () => {
   const id = await open(`${site.url}/tools?dev`)
-  const whole = (await bounds('도구'))!
-  /** 창에 놓인 개발자 도구의 자리. */
+  const whole = (await bounds('Tools'))!
+  /** Bounds of the developer tools placed in the window. */
   const tools = () =>
     app.evaluate(({ BrowserWindow }) => {
       for (const w of BrowserWindow.getAllWindows())
@@ -18,13 +18,13 @@ test('개발자 도구를 칸 안에 붙이고, 옮기고, 따로 창으로 떼�
         }
       return null
     })
-  await press('도구', 'i', ['meta', 'alt'])
+  await press('Tools', 'i', ['meta', 'alt'])
   await expect.poll(async () => (await page(id))?.devtools).toBe(true)
   await expect.poll(async () => (await tools())?.height ?? 0).toBeGreaterThan(50)
   const below = (await tools())!
-  expect(below.y).toBeGreaterThan((await bounds('도구'))!.y)
-  expect((await bounds('도구'))!.height).toBeLessThan(whole.height)
-  // 화면이 비어 있지 않고 실제로 페이지에 붙었다.
+  expect(below.y).toBeGreaterThan((await bounds('Tools'))!.y)
+  expect((await bounds('Tools'))!.height).toBeLessThan(whole.height)
+  // The view is not blank and is really attached to the page.
   await expect
     .poll(
       () =>
@@ -39,9 +39,9 @@ test('개발자 도구를 칸 안에 붙이고, 옮기고, 따로 창으로 떼�
     .toBeGreaterThan(0)
   await win.getByRole('button', { name: 'Dock to right' }).click()
   await expect.poll(async () => (await tools())!.x).toBeGreaterThan(below.x)
-  // 진짜 창은 띄우지 않는다(위 시험과 같은 이유).
+  // Do not show a real window (for the same reason as the test above).
   await app.evaluate(({ webContents }) => {
-    const wc = webContents.getAllWebContents().find((w) => w.getTitle() === '도구')!
+    const wc = webContents.getAllWebContents().find((w) => w.getTitle() === 'Tools')!
     const real = wc.openDevTools.bind(wc)
     wc.openDevTools = (o) => (o?.mode === 'detach' ? undefined : real(o))
     wc.closeDevTools = () => void wc.emit('devtools-closed')
@@ -49,7 +49,7 @@ test('개발자 도구를 칸 안에 붙이고, 옮기고, 따로 창으로 떼�
   await win.getByRole('button', { name: 'Open in separate window' }).click()
   await expect.poll(async () => (await page(id))?.devtools).toBeUndefined()
   await expect.poll(tools).toBeNull()
-  await expect.poll(() => bounds('도구')).toEqual(whole)
+  await expect.poll(() => bounds('Tools')).toEqual(whole)
   await act(id, { do: 'devtools', to: 'dock' })
   await expect.poll(async () => (await tools())?.width ?? 0).toBeGreaterThan(50)
   await win.getByRole('button', { name: 'Close developer tools' }).click()
@@ -57,13 +57,13 @@ test('개발자 도구를 칸 안에 붙이고, 옮기고, 따로 창으로 떼�
   await shut(id)
 }, 40_000)
 
-test('화면에 그려 메모로 남기고, 고른 글이 없는 ⌘C는 요소 복사로 받는다', async () => {
+test('draws on the screen to leave a note, and ⌘C without selected text copies an element', async () => {
   const id = await open(`${site.url}/?t=draw`)
   const pane = win.locator('[data-active-pane]')
   await pane.getByRole('button', { name: 'Draw on the page' }).click()
   const canvas = pane.locator('.browser-draw canvas')
   await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(100)
-  // 그리는 동안에는 페이지를 떼야 화면이 누름을 받는다.
+  // While drawing, the page must be detached for the screen to receive presses.
   await expect.poll(() => bounds('draw')).toBeUndefined()
   const b = (await canvas.boundingBox())!
   await win.mouse.move(b.x + 40, b.y + 40)
@@ -72,7 +72,7 @@ test('화면에 그려 메모로 남기고, 고른 글이 없는 ⌘C는 요소 
   await win.mouse.up()
   await pane.getByRole('button', { name: 'Add note' }).click()
   const image = win.getByRole('dialog').locator('img')
-  // 빨간 펜이 그림에 남았다.
+  // The red pen is in the image.
   const red = await image.evaluate(async (el: HTMLImageElement) => {
     await el.decode()
     const c = document.createElement('canvas')
@@ -100,29 +100,29 @@ test('화면에 그려 메모로 남기고, 고른 글이 없는 ⌘C는 요소 
   await shut(id)
 }, 40_000)
 
-test('오래 보지 않은 탭은 내렸다가 앞뒤 기록까지 되살리고, 적던 탭은 두지 않는다', async () => {
+test('unloads tabs not viewed for long, restores their history, and keeps tabs with half-typed text', async () => {
   const tick = (m: number) => app.evaluate((_e, n) => globalThis.pitterBrowserHost.tick(n), m)
   const id = await open(`${site.url}/?t=rest1`)
   await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: `${site.url}/tools?rest` })
-  await expect.poll(async () => (await page(id))?.title).toBe('도구')
+  await expect.poll(async () => (await page(id))?.title).toBe('Tools')
   const typed = await open(`${site.url}/?t=typed`)
   await run(
     'typed',
-    "document.body.insertAdjacentHTML('beforeend', '<input id=q>'); document.querySelector('#q').value = '적던 글'",
+    "document.body.insertAdjacentHTML('beforeend', '<input id=q>'); document.querySelector('#q').value = 'half-typed text'",
   )
   const seen = await open(`${site.url}/?t=seen`)
-  // Playwright가 붙으면 모든 페이지가 녹화되는 것으로 보인다. 녹화 중인 탭은 내리지 않는다.
+  // With Playwright attached, every page looks like it is being captured. Captured tabs are not unloaded.
   await app.evaluate(({ webContents }) => {
     for (const w of webContents.getAllWebContents()) w.isBeingCaptured = () => false
   })
   await tick(239)
   expect((await page(id))?.sleeping).toBeUndefined()
   await tick(1)
-  expect(await page(id)).toMatchObject({ sleeping: true, title: '도구' })
+  expect(await page(id)).toMatchObject({ sleeping: true, title: 'Tools' })
   expect((await page(typed))?.sleeping).toBeUndefined()
   expect((await page(seen))?.sleeping).toBeUndefined()
   await win.locator(`[data-tab="browser-${id}"] [role=tab]`).click()
-  await expect.poll(() => page(id)).toMatchObject({ title: '도구', canGoBack: true, loading: false })
+  await expect.poll(() => page(id)).toMatchObject({ title: 'Tools', canGoBack: true, loading: false })
   expect((await page(id))?.sleeping).toBeUndefined()
   await app.evaluate((_e, i) => globalThis.pitterBrowser.back(i), id)
   await expect.poll(async () => (await page(id))?.title).toBe('rest1')
@@ -130,13 +130,13 @@ test('오래 보지 않은 탭은 내렸다가 앞뒤 기록까지 되살리고,
 }, 40_000)
 
 test.runIf(process.platform === 'darwin')(
-  '두 손가락으로 밀면 뒤로 가고, 조금 밀거나 옆으로 움직이는 것 위면 가지 않는다',
+  'a two-finger swipe goes back, but not a small one or one over something that scrolls sideways',
   async () => {
     const id = await open(`${site.url}/?t=swipe-a`)
     await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: `${site.url}/?t=swipe-b` })
     await expect.poll(async () => (await page(id))?.title).toBe('swipe-b')
-    // 손가락은 흉내 낼 수 없어 트랙패드 알림을 따로 보낸다. 넣은 휠은 하나마다 스크롤이 끝나므로,
-    // 그 알림은 거르고 실제처럼 처음과 끝에 한 번씩만 알린다.
+    // Fingers cannot be emulated, so trackpad events are sent separately. Each injected wheel ends its own scroll,
+    // so those events are filtered out and only one start and one end are reported, as in real use.
     const swipe = (steps: number[], lift = true) =>
       app.evaluate(
         async ({ webContents, systemPreferences }, a) => {
@@ -171,13 +171,13 @@ test.runIf(process.platform === 'darwin')(
         { steps, lift },
       )
     const arrow = () => run<boolean>('swipe-b', `!!document.querySelector('pitter-swipe')`)
-    // 끄덕이는 정도로는 가지 않고 화살표도 사라진다.
+    // A small nudge does not navigate, and the arrow disappears.
     await swipe([20, 20, 20], false)
     expect(await arrow()).toBe(true)
     await app.evaluate(() => globalThis.pitterTrackpad('lift'))
     await expect.poll(arrow).toBe(false)
     expect((await page(id))?.title).toBe('swipe-b')
-    // 옆으로 움직이는 것 위에서는 그것을 움직인다.
+    // Over something that scrolls sideways, that is what moves.
     await run(
       'swipe-b',
       `document.body.insertAdjacentHTML('afterbegin', '<div id=wide style="position:fixed;inset:0;overflow-x:auto"><p style="width:9000px;height:9px"></div>'); document.querySelector('#wide').scrollLeft = 4000`,
@@ -194,7 +194,7 @@ test.runIf(process.platform === 'darwin')(
   30_000,
 )
 
-test('방문한 주소의 나머지를 채워 Enter로 연다', async () => {
+test('completes the rest of a visited address and opens it with Enter', async () => {
   const id = await open(`${site.url}/?t=typed-a`)
   const address = win.locator('[data-active-pane] form input')
   await address.click()
@@ -207,19 +207,19 @@ test('방문한 주소의 나머지를 채워 Enter로 연다', async () => {
   await shut(id)
 })
 
-test('프로필마다 쿠키와 localStorage가 따로다', async () => {
+test('each profile has its own cookies and localStorage', async () => {
   const id = await open(`${site.url}/?t=jar`)
   await run('jar', `document.cookie = 'who=me; max-age=600'; localStorage.setItem('who', 'me')`)
   const read = () => run<string>('jar', `document.cookie + '|' + localStorage.getItem('who')`)
-  const other = await app.evaluate(() => globalThis.pitterBrowser.createProfile('다른 나').id)
+  const other = await app.evaluate(() => globalThis.pitterBrowser.createProfile('Other me').id)
   const move = async (to: string) => {
     await app.evaluate((_e, a) => globalThis.pitterBrowser.switchProfile(a.id, a.to), { id, to })
     await expect.poll(() => page(id), { timeout: 10_000 }).toMatchObject({ loading: false, title: 'jar' })
   }
   await move(other)
   expect(await read()).not.toContain('me')
-  await win.locator('[data-active-pane] .browser-chip', { hasText: '다른 나' }).waitFor()
-  // 관리 창까지 눌러서 연다.
+  await win.locator('[data-active-pane] .browser-chip', { hasText: 'Other me' }).waitFor()
+  // Click through to the management dialog and open it.
   await win.locator('[data-active-pane]').getByRole('button', { name: 'Browser menu' }).click()
   if (process.env.PITTER_SHOTS) await win.screenshot({ path: join(process.env.PITTER_SHOTS, 'profile-menu.png') })
   await win.getByRole('menuitem', { name: 'Manage profiles…' }).click()
@@ -238,7 +238,7 @@ test('프로필마다 쿠키와 localStorage가 따로다', async () => {
   expect(await page(id)).toBeUndefined()
 }, 30_000)
 
-test('쿠키 파일을 가져오면 고른 프로필의 페이지가 그 쿠키를 쓴다', async () => {
+test('imported cookie files are used by pages of the chosen profile', async () => {
   const id = await open(`${site.url}/?t=import`)
   const fox = join(dir, 'data', 'home/Library/Application Support/Firefox/Profiles/x.default-release')
   mkdirSync(fox, { recursive: true })
@@ -250,7 +250,7 @@ test('쿠키 파일을 가져오면 고른 프로필의 페이지가 그 쿠키�
   await win.locator('[data-active-pane]').getByRole('button', { name: 'Browser menu' }).click()
   await win.getByRole('menuitem', { name: 'Import from another browser…' }).click()
   const box = win.getByRole('dialog', { name: 'Import from another browser' })
-  // 시험 창은 실제 브라우저를 찾지 않고, 여기서 만든 가짜 Firefox만 본다.
+  // The test window does not look for real browsers and sees only the fake Firefox made here.
   await box.getByRole('combobox', { name: 'Browser', exact: true }).waitFor()
   expect(await box.getByRole('combobox', { name: 'Browser', exact: true }).locator('option').allTextContents()).toEqual(
     ['Firefox'],
@@ -261,7 +261,7 @@ test('쿠키 파일을 가져오면 고른 프로필의 페이지가 그 쿠키�
   await box.getByRole('button', { name: 'Import', exact: true }).click()
   await box.getByText('Imported 1 cookies.', { exact: true }).waitFor()
   const cookies = [
-    { domain: '127.0.0.1', name: 'got', value: '가져옴', path: '/', sameSite: 'lax' },
+    { domain: '127.0.0.1', name: 'got', value: 'imported', path: '/', sameSite: 'lax' },
     { domain: '127.0.0.1', name: 'bad;', value: 'x' },
   ]
   await box
@@ -272,18 +272,18 @@ test('쿠키 파일을 가져오면 고른 프로필의 페이지가 그 쿠키�
   await win.keyboard.press('Escape')
   await box.waitFor({ state: 'detached' })
   await app.evaluate((_e, p) => globalThis.pitterBrowser.reload(p), id)
-  await expect.poll(() => run<string>('import', 'document.cookie')).toContain('from=fox; got=가져옴')
+  await expect.poll(() => run<string>('import', 'document.cookie')).toContain('from=fox; got=imported')
 }, 30_000)
 
-// 마지막에 둔다. 앱을 끄는 afterAll이 제때 끝나는지로 확인한다.
-test('로그인을 묻는 중에도 앱이 꺼진다', async () => {
+// Keep this last. It passes if the afterAll that quits the app finishes in time.
+test('the app quits even while a login is being asked for', async () => {
   await app.evaluate(() => globalThis.pitterBrowser.clearData())
   const id = await app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, `${site.url}/secret?quit`)
   await win.locator(`[data-tab="browser-${id}"] [role=tab]`).click()
   await ask().waitFor()
 })
 
-test('받아쓴 글은 고른 칸의 커서 자리에 넣고, 비밀번호 칸이나 고른 칸이 없으면 넣지 않는다', async () => {
+test('puts dictated text at the cursor of the focused field, but not in a password field or without focus', async () => {
   const id = await open(`${site.url}/?t=받아쓰기`)
   await run(
     '받아쓰기',
@@ -301,7 +301,7 @@ test('받아쓴 글은 고른 칸의 커서 자리에 넣고, 비밀번호 칸�
   await run('받아쓰기', 'e.focus(); getSelection().collapse(e.lastChild.firstChild, 0); 0')
   expect(await say('말한 글')).toBe(true)
   expect(await run('받아쓰기', 'e.innerText.replace(/\\n+/g, "|")')).toBe('앞|말한 글 뒤')
-  // 안쪽 프레임이 여럿이면 고른 프레임에 넣는다.
+  // With several inner frames, it goes into the focused one.
   await run(
     '받아쓰기',
     `f1.contentDocument.getElementById('t').focus(); f2.contentDocument.getElementById('t').focus(); 0`,

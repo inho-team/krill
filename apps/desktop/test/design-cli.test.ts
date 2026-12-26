@@ -8,7 +8,7 @@ import { DesignReport } from '@pitter/protocol'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { startSite } from './site.js'
 
-// 빌드한 pitter 명령으로 빌드한 앱에서 화면을 검사한다.
+// Checks screens in the built app with the built pitter command.
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 let app: ElectronApplication
 let userData: string
@@ -46,13 +46,13 @@ function pitter(...argv: string[]) {
 }
 const spaces = () => app.evaluate(() => globalThis.pitterBrowser.snapshot().spaces.map((s) => s.name))
 const report = (dir: string) => DesignReport.parse(JSON.parse(readFileSync(join(dir, 'check.json'), 'utf8')))
-/** PNG 머리에 적힌 크기. */
+/** The size written in the PNG header. */
 const pixels = (file: string) => {
   const b = readFileSync(file)
   return [b.readUInt32BE(16), b.readUInt32BE(20)]
 }
 
-test('주소를 두 크기로 검사하고, 고친 뒤 견준다', async () => {
+test('checks an address at two sizes and compares after a fix', async () => {
   const [before, after] = [join(userData, 'before'), join(userData, 'after')]
   const first = await pitter(`${site.url}/design-bad`, '--out', before).done
   expect(first).toMatchObject({ code: 1, err: '' })
@@ -60,7 +60,7 @@ test('주소를 두 크기로 검사하고, 고친 뒤 견준다', async () => {
   const r = report(before)
   expect(new Set(r.groups.map((g) => g.rule)).size).toBe(7)
   expect(r.groups.find((g) => g.rule === 'contrast')).toMatchObject({ sizes: ['1440x900', '390x844'], count: 1 })
-  // 화면 배율만큼 큰 사진이다.
+  // The picture is larger by the display scale.
   const [w, h] = pixels(join(before, '390x844.png'))
   expect(w! / h!).toBeCloseTo(390 / 844, 2)
   expect(pixels(join(before, '1440x900.png'))[0]! / w!).toBeCloseTo(1440 / 390, 2)
@@ -71,7 +71,7 @@ test('주소를 두 크기로 검사하고, 고친 뒤 견준다', async () => {
   expect(report(after)).toEqual(r)
 }, 60_000)
 
-test('정상 페이지는 0이고, 열지 못하면 이유를 알린다', async () => {
+test('a correct page has 0 findings, and a page that cannot open says why', async () => {
   const good = await pitter(`${site.url}/design-good`, '--rule', 'contrast,overflow,clip,target,focus,ko-break').done
   expect(good).toMatchObject({ code: 0, out: expect.stringContaining('오류 0 · 경고 0 · 참고 0 · 판정 못 함 0') })
   const off = await pitter('http://127.0.0.1:9/', '--json').done
@@ -80,12 +80,12 @@ test('정상 페이지는 0이고, 열지 못하면 이유를 알린다', async 
   expect(await spaces()).toEqual([])
 }, 60_000)
 
-test('이미 연 페이지는 그 상태로 재고 크기를 되돌린다', async () => {
+test('measures an already open page as it is and restores its size', async () => {
   const id = await app.evaluate(async (_e, url) => {
-    const s = globalThis.pitterAgents.create({ name: '조사' })
+    const s = globalThis.pitterAgents.create({ name: 'Research' })
     const run = globalThis.pitterAgents.start(s.id)
     await globalThis.pitterAgents.act(run.id, { open: url })
-    // 검사하지 않는 페이지다.
+    // A page that is not checked.
     await globalThis.pitterAgents.act(run.id, { open: `${url}?other` })
     run.end()
     return s.id
@@ -113,12 +113,12 @@ test('이미 연 페이지는 그 상태로 재고 크기를 되돌린다', asyn
   expect(JSON.parse(r.out)).toMatchObject({ done: true, report: { conditions: { url: `${site.url}/design-stops` } } })
   await vi.waitFor(async () => expect(await size()).toBe('1280x800'))
   expect(await other('window.resized')).toBe(0)
-  expect(await spaces()).toEqual(['조사'])
+  expect(await spaces()).toEqual(['Research'])
   await app.evaluate((_e, i) => globalThis.pitterAgents.finish(i), id)
 }, 60_000)
 
-test('명령이 꺼지면 검사를 멈추고 공간을 지운다', async () => {
-  const { child, done } = pitter(`${site.url}/design-good`, '--wait-for', 'text=오지 않는 글')
+test('stops the check and deletes the space when the command dies', async () => {
+  const { child, done } = pitter(`${site.url}/design-good`, '--wait-for', 'text=text that never comes')
   await vi.waitFor(async () => expect(await spaces()).toEqual(['UI 검사']), 10_000)
   child.kill('SIGTERM')
   await done

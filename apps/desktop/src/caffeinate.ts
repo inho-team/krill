@@ -1,9 +1,9 @@
-/** 절전 방지. 기본 켜짐. Electron powerSaveBlocker를 주입받아 시험한다. */
+/** Sleep prevention. On by default. Electron's powerSaveBlocker is injected for testing. */
 export type AwakeMode = 'on' | 'agents' | 'off'
-/** screen: 막는 동안 화면도 켜 둔다. */
+/** screen: also keep the screen on while blocking. */
 export type AwakeSetting = { mode: AwakeMode; screen: boolean }
 export type AwakeState = AwakeSetting & {
-  /** 지금 잠자기를 막고 있는지. agents는 이 컴퓨터에서 일하는 에이전트가 있을 때만 막는다. */
+  /** Whether sleep is being blocked now. agents blocks only while an agent is working on this computer. */
   active: boolean
 }
 
@@ -14,7 +14,7 @@ export type Blocker = {
   isStarted(id: number): boolean
 }
 
-/** 저장한 값이나 화면이 보낸 값. 예전에는 켜짐 여부(on)만 저장했다. 모르는 값이면 undefined. */
+/** A stored value or one sent by the screen. Earlier versions stored only whether it was on (on). undefined for an unknown value. */
 export function readAwake(raw: unknown): AwakeSetting | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
   const v = raw as { on?: unknown; mode?: unknown; screen?: unknown }
@@ -25,7 +25,7 @@ export function readAwake(raw: unknown): AwakeSetting | undefined {
 export function createCaffeinate(opts: { blocker: Blocker; load(): unknown; save(s: AwakeSetting): void }): {
   get(): AwakeState
   set(s: AwakeSetting): AwakeState
-  /** 이 컴퓨터에서 일하는 에이전트 수가 바뀌었다. */
+  /** The number of agents working on this computer changed. */
   working(count: number): void
 } {
   let setting = readAwake(opts.load()) ?? { mode: 'on', screen: false }

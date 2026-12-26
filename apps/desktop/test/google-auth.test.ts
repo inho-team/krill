@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { googleAuth } from '../src/google-auth.js'
 
-test('승인 요청의 상태와 PKCE를 검사하고 토큰을 암호화해 재시작 후 갱신한다', async () => {
+test('checks the state and PKCE of the approval request, encrypts tokens, and refreshes after a restart', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'krill-google-'))
   try {
     const file = join(dir, 'auth')
@@ -40,11 +40,11 @@ test('승인 요청의 상태와 PKCE를 검사하고 토큰을 암호화해 재
     await a.connect()
     expect(await a.token()).toBe('first')
     expect(readFileSync(file).includes('refresh-secret')).toBe(false)
-    // 다시 켜면 읽은 정보를 지금 키로 다시 잠근다(이름이 krill일 때의 키로 잠긴 파일을 옮긴다).
-    const seal = vi.fn(async (text: string) => Buffer.from(`새 키 ${text}`).reverse())
+    // After a restart, what was read is locked again with the current key (moves files locked with the key from the krill days).
+    const seal = vi.fn(async (text: string) => Buffer.from(`new key ${text}`).reverse())
     const b = googleAuth({ ...options, cipher: { ...options.cipher, seal } })
     expect(await Promise.all([b.token(), b.token()])).toEqual(['renewed', 'renewed'])
-    await expect.poll(() => readFileSync(file).reverse().toString()).toMatch(/^새 키 .*refresh-secret/)
+    await expect.poll(() => readFileSync(file).reverse().toString()).toMatch(/^new key .*refresh-secret/)
     expect(seal).toHaveBeenCalledTimes(1)
     expect(request).toHaveBeenCalledTimes(2)
     await b.disconnect()
@@ -55,7 +55,7 @@ test('승인 요청의 상태와 PKCE를 검사하고 토큰을 암호화해 재
   }
 })
 
-test('키체인이 응답하지 않으면 저장을 중단하고 늦게 도착한 결과를 버린다', async () => {
+test('stops saving when the keychain does not respond and discards a late result', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'krill-google-'))
   const file = join(dir, 'auth')
   const pending = Promise.withResolvers<Buffer>()

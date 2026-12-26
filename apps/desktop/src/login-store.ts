@@ -1,4 +1,4 @@
-// 내 브라우저의 로그인을 암호화해 파일 하나에 둔다. 값은 로그와 오류에 담지 않는다.
+// Keeps my browser's logins encrypted in one file. Values are never included in logs or errors.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type { BrowserLoginState } from '@pitter/protocol'
 
@@ -11,24 +11,24 @@ export type SavedCookie = {
   secure?: boolean
   httpOnly?: boolean
   sameSite?: 'unspecified' | 'no_restriction' | 'lax' | 'strict'
-  /** 없으면 세션 쿠키. 탭도 되살리므로 함께 남긴다. */
+  /** A session cookie if absent. Tabs are restored too, so these are kept with them. */
   expirationDate?: number
 }
-/** storage: 출처 → localStorage의 항목. */
+/** storage: origin → localStorage entries. */
 export type Login = { cookies: SavedCookie[]; storage: Record<string, [string, string][]> }
 export type Cipher = { seal(text: string): Promise<Buffer>; open(data: Buffer): Promise<string> }
 export type LoginStore = {
-  /** 저장한 로그인을 되살린다. 키체인이 답하지 않으면 로그인 없이 먼저 끝난다. 처음 부를 때 시작한다. */
+  /** Restores saved logins. If the keychain does not answer, it finishes first without logins. Starts on the first call. */
   ready(): Promise<void>
-  /** 아직 되살리는 중인지. */
+  /** Whether it is still restoring. */
   readonly locked: boolean
-  /** 바뀌었음을 알린다. 잠깐 모았다가 저장한다. */
+  /** Reports a change. Saved after collecting changes briefly. */
   touch(): void
-  /** 바로 저장한다. 끌 때 쓴다. 사이트가 스스로 바꾼 localStorage는 알림이 없으므로 늘 다시 읽는다. */
+  /** Saves right away. Used when quitting. There is no event for localStorage changed by the site itself, so it is always read again. */
   flush(limitMs?: number): Promise<void>
-  /** 열지 못한 파일을 지우고 새로 저장하기 시작한다. */
+  /** Deletes the file that could not be opened and starts saving anew. */
   reset(): void
-  /** 더는 저장하지 않는다. 프로필을 지울 때 쓴다. */
+  /** Stops saving. Used when deleting a profile. */
   stop(): void
 }
 
@@ -38,7 +38,7 @@ const FLUSH_MS = 2000
 
 export function createLoginStore(opts: {
   file: string
-  /** 없으면 저장하지 않는다(개발 실행, 시험). */
+  /** If absent, nothing is saved (development runs, tests). */
   cipher: Cipher | undefined
   read(): Promise<Login>
   restore(login: Login): Promise<void>
@@ -68,7 +68,7 @@ export function createLoginStore(opts: {
         if (told) opts.state('ready')
         if (dirty) later()
       } catch {
-        off('저장한 로그인을 열지 못했다')
+        off('Could not open saved logins')
       }
     })()
     let limit: NodeJS.Timeout | undefined
@@ -95,7 +95,7 @@ export function createLoginStore(opts: {
       writeFileSync(next, data, { mode: 0o600 })
       renameSync(next, file)
     } catch {
-      off('로그인을 저장하지 못했다')
+      off('Could not save logins')
     }
   }
   const later = () => {
@@ -137,7 +137,7 @@ export function createLoginStore(opts: {
   }
 }
 
-/** 같은 출처는 항목마다 합친다. 겹치면 새 것을 쓴다. */
+/** For the same origin, merge entry by entry. On overlap, the new one wins. */
 export function mergeStorage(old: Login['storage'], fresh: Login['storage']): Login['storage'] {
   const all = { ...old }
   for (const [o, entries] of Object.entries(fresh)) all[o] = [...new Map([...(old[o] ?? []), ...entries])]
@@ -147,6 +147,6 @@ export function mergeStorage(old: Login['storage'], fresh: Login['storage']): Lo
 function parse(text: string): Login {
   const v = JSON.parse(text) as { v?: unknown } & Partial<Login>
   if (v.v !== 1 || !Array.isArray(v.cookies) || typeof v.storage !== 'object' || !v.storage)
-    throw new Error('모르는 형식이다')
+    throw new Error('Unknown format')
   return { cookies: v.cookies, storage: v.storage }
 }

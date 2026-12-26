@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
 import { startSite } from './site.js'
 
-// 빌드한 앱에서 가져오기와 돌려주기를 확인한다. 창은 숨기고 데이터는 임시 폴더에 둔다.
+// Checks taking over and giving back in the built app. The window is hidden and data goes to a temporary folder.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 let app: ElectronApplication
 let win: Page
@@ -47,7 +47,7 @@ afterEach(() =>
 async function space(path = '/control') {
   const { id, run } = await app.evaluate(async (_e, url) => {
     const { pitterAgents: agents } = globalThis
-    const { id } = agents.create({ name: '시험' })
+    const { id } = agents.create({ name: 'Test' })
     const run = agents.start(id).id
     await agents.act(run, { open: url })
     return { id, run }
@@ -59,7 +59,7 @@ const act = (run: string, input: CliBrowserAct) =>
     (_e, a) =>
       globalThis.pitterAgents.act(a.run, a.input).then(
         (r) => String(r.receipt.value ?? 'ok'),
-        (e: { code?: string }) => `오류 ${e.code}`,
+        (e: { code?: string }) => `error ${e.code}`,
       ),
     { run, input },
   )
@@ -88,7 +88,7 @@ const placed = () =>
         return wc ? [wc.getURL()] : []
       }),
   )
-/** 운영체제에서 온 것처럼 누른다. */
+/** Clicks as if it came from the operating system. */
 const press = (url: string, at: { x: number; y: number }) =>
   app.evaluate(
     ({ webContents }, a) => {
@@ -105,10 +105,10 @@ const center = (id: string) =>
     `(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } })()`,
   )
 
-test('쉬지 않고 누르는 중에 가져오면 이후 입력이 하나도 들어가지 않는다', async () => {
+test('taking over during nonstop clicking lets no later input through', async () => {
   for (let i = 0; i < 5; i++) {
     const { id, run } = await space()
-    // 앱 안에서 바로 이어 눌러 틈을 없앤다.
+    // Click back to back inside the app to leave no gap.
     const count = await app.evaluate(
       async ({ webContents }, a) => {
         const { pitterAgents } = globalThis
@@ -142,7 +142,7 @@ test('쉬지 않고 누르는 중에 가져오면 이후 입력이 하나도 들
   }
 }, 60_000)
 
-test('가져온 페이지만 창에 놓이고, 돌려주면 바로 떼어 에이전트가 이어서 쓴다', async () => {
+test('places only a taken-over page in the window, and detaches it on return so the agent goes on', async () => {
   const { id, run, page } = await space()
   await place(page)
   expect(await placed()).toEqual([])
@@ -155,44 +155,44 @@ test('가져온 페이지만 창에 놓이고, 돌려주면 바로 떼어 에이
   await agents('giveBack', id)
   expect(await placed()).toEqual([])
   await expect.poll(() => inPage('/control', '[innerWidth, innerHeight]')).toEqual([1280, 800])
-  // 제어권이 바뀐 실행은 끝난 것이다.
-  expect(await act(run, p1({ do: 'snapshot' }))).toBe('오류 user_in_control')
+  // A run whose control changed is over.
+  expect(await act(run, p1({ do: 'snapshot' }))).toBe('error user_in_control')
 })
 
-test('돌려받은 공간에서 새 실행을 시작할 수 있다', async () => {
+test('can start a new run in a space that was given back', async () => {
   const run = await app.evaluate(async (_e, url) => {
     const { pitterAgents: agents } = globalThis
-    const { id } = agents.create({ name: '시험' })
+    const { id } = agents.create({ name: 'Test' })
     const first = agents.start(id)
     await agents.act(first.id, { open: url })
     const text = String((await agents.act(first.id, { page: 'p1', action: { do: 'snapshot' } })).receipt.value)
     await agents.take(id)
     first.end()
     await agents.giveBack(id)
-    return { run: agents.start(id).id, ref: /누르기" \[ref=(\d+)\]/.exec(text)![1]! }
+    return { run: agents.start(id).id, ref: /Press" \[ref=(\d+)\]/.exec(text)![1]! }
   }, `${site.url}/control`)
-  expect(await act(run.run, p1({ do: 'click', target: `@${run.ref}` }))).toBe('오류 stale_ref')
+  expect(await act(run.run, p1({ do: 'click', target: `@${run.ref}` }))).toBe('error stale_ref')
   expect(await act(run.run, p1({ do: 'click', target: 'loc=css:#b' }))).toBe('ok')
   expect(await log()).toContain('click b')
 })
 
-test('사용자가 조작하는 동안 경고 창은 사용자에게 묻고, 누르면 팝업이 열린다', async () => {
+test('asks the user about dialogs while the user is in control, and a click opens a popup', async () => {
   const { id, page } = await space()
   await agents('take', id)
   await place(page)
   await expect.poll(placed).toHaveLength(1)
   await press('/control', await center('a'))
-  await expect.poll(() => inPage('/control', 'document.title')).toBe('답 true')
-  expect(await app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked)).toEqual(['계속할까요?'])
+  await expect.poll(() => inPage('/control', 'document.title')).toBe('answer true')
+  expect(await app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked)).toEqual(['Continue?'])
   await press('/control', await center('w'))
-  await expect.poll(async () => (await view(id)).pages.map((p) => p.title)).toEqual(['답 true', 'popup'])
-  // 새 창도 놓을 수 있다.
+  await expect.poll(async () => (await view(id)).pages.map((p) => p.title)).toEqual(['answer true', 'popup'])
+  // The new window can be placed too.
   await place(`${id}-p2`)
   await expect.poll(placed).toEqual([`${site.url}/?t=popup`])
   expect((await view(id)).pages[0]!.site).toBe('127.0.0.1')
 })
 
-test('보호는 사용자가 조작하는 동안에만 풀린다', async () => {
+test('protection is lifted only while the user is in control', async () => {
   const { id } = await space('/pickers')
   const blocked = () =>
     inPage<boolean>(
@@ -206,23 +206,23 @@ test('보호는 사용자가 조작하는 동안에만 풀린다', async () => {
   expect(await blocked()).toBe(true)
 })
 
-test('에이전트가 누른 페이지가 위치를 물으면 공간을 멈추고 승인을 기다린다', async () => {
+test('pauses the space and waits for approval when a page the agent clicked asks for location', async () => {
   const { id, run } = await space()
   await act(run, p1({ do: 'click', target: 'loc=css:#g' }))
   await expect.poll(async () => (await view(id)).ask).toMatchObject({ kind: 'permission', what: ['geolocation'] })
-  expect(await act(run, p1({ do: 'snapshot' }))).toBe('오류 waiting_approval')
+  expect(await act(run, p1({ do: 'snapshot' }))).toBe('error waiting_approval')
   await app.evaluate((_e, i) => {
     const s = globalThis.pitterBrowser.snapshot().spaces.find((x) => x.id === i)!
     return globalThis.pitterAgents.answer(i, s.ask!.id, false)
   }, id)
-  await expect.poll(() => inPage('/control', 'document.title')).toBe('위치 1')
-  // 거절한 것을 다시 묻지 않는다.
+  await expect.poll(() => inPage('/control', 'document.title')).toBe('location 1')
+  // Does not ask again about what was denied.
   await inPage('/control', `document.title = 'x'; document.getElementById('g').click()`)
-  await expect.poll(() => inPage('/control', 'document.title')).toBe('위치 1')
+  await expect.poll(() => inPage('/control', 'document.title')).toBe('location 1')
   expect((await view(id)).state).toBe('agent')
 })
 
-test('재운 페이지를 바로 다시 열어도, 늦게 닫힌 옛 페이지가 새 페이지를 지우지 않는다', async () => {
+test('an old page closing late does not delete the new page when a sleeping page is reopened at once', async () => {
   const { id, page } = await space()
   await app.evaluate(
     async (_e, a) => {
@@ -235,7 +235,7 @@ test('재운 페이지를 바로 다시 열어도, 늦게 닫힌 옛 페이지�
       agents.drop(a.page)
       globalThis.pitterBrowser.sleepSpace(a.id)
       await agents.take(a.id)
-      // 옛 페이지가 닫힌 알림이 다 올 때까지 둔다.
+      // Wait until every closing event of the old page has arrived.
       await new Promise((r) => setTimeout(r, 500))
     },
     { id, page },
@@ -243,7 +243,7 @@ test('재운 페이지를 바로 다시 열어도, 늦게 닫힌 옛 페이지�
   expect((await view(id)).pages.map((p) => p.id)).toEqual([page])
 })
 
-test('쉬던 페이지의 서버가 답하지 않아도 가져왔다가 돌려줄 수 있다', async () => {
+test('can take over and give back even if the server of a sleeping page does not answer', async () => {
   const { id, page } = await space()
   await app.evaluate(
     (_e, a) => {
@@ -261,12 +261,12 @@ test('쉬던 페이지의 서버가 답하지 않아도 가져왔다가 돌려�
   try {
     const at = Date.now()
     await agents('take', id)
-    // 주소는 여는 동안에도 남는다.
+    // The address stays while it is opening.
     expect((await view(id)).pages[0]).toMatchObject({ url: `${site.url}/control`, loading: true })
     await agents('giveBack', id)
     expect(Date.now() - at).toBeLessThan(5000)
     expect((await view(id)).state).toBe('agent')
-    // 돌려받은 에이전트가 그 페이지를 바로 쓴다.
+    // The agent can use the page right after getting it back.
     const next = await app.evaluate((_e, i) => globalThis.pitterAgents.start(i).id, id)
     expect(await act(next, p1({ do: 'goto', url: `${site.url}/?t=next` }))).toBe('ok')
     expect(await act(next, p1({ do: 'evaluate', code: 'document.title' }))).toBe('next')
@@ -275,14 +275,14 @@ test('쉬던 페이지의 서버가 답하지 않아도 가져왔다가 돌려�
   }
 })
 
-test('늦게 닫히는 옛 페이지의 알림이 새로 연 페이지의 상태를 덮지 않는다', async () => {
+test('late events of an old page do not overwrite the state of the new page', async () => {
   const { id, page } = await space()
   site.stalled.add('/control')
   try {
     await app.evaluate(
       async ({ webContents }, a) => {
         const old = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/control'))!
-        // 바쁜 컴퓨터에서는 닫히는 데 오래 걸린다.
+        // Closing takes long on a busy computer.
         const close = old.close.bind(old)
         old.close = () => void setTimeout(close, 200)
         const stopped = new Promise<void>((r) => old.once('did-stop-loading', () => r()))
@@ -308,7 +308,7 @@ test('늦게 닫히는 옛 페이지의 알림이 새로 연 페이지의 상태
   }
 })
 
-test('가져온 공간에서는 복사 버튼을 쓸 수 있다', async () => {
+test('copy buttons work in a taken-over space', async () => {
   const { id, page } = await space()
   const state = () =>
     inPage<string>('/control', "navigator.permissions.query({ name: 'clipboard-write' }).then((r) => r.state)")
@@ -320,7 +320,7 @@ test('가져온 공간에서는 복사 버튼을 쓸 수 있다', async () => {
   expect(await state()).not.toBe('granted')
 })
 
-test('가져온 공간의 로그인과 권한 물음은 페이지 위에 뜨고, 돌려주면 거둔다', async () => {
+test('shows login and permission questions over the page in a taken-over space, and drops them on return', async () => {
   const { id, page } = await space()
   await agents('take', id)
   await place(page)
@@ -339,5 +339,5 @@ test('가져온 공간의 로그인과 권한 물음은 페이지 위에 뜨고,
       globalThis.pitterBrowser.act(a.page, { do: 'answer', id: a.ask, ok: true, user: 'kim', password: '열쇠' }),
     { page, ask: ask.id },
   )
-  await expect.poll(async () => (await view(id)).pages.find((p) => p.id === page)?.title).toBe('비밀')
+  await expect.poll(async () => (await view(id)).pages.find((p) => p.id === page)?.title).toBe('Secret')
 })

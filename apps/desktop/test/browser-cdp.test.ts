@@ -14,7 +14,7 @@ function rig() {
   return { cdp, dbg, view, answer, target }
 }
 
-test('iframe이 사라지면 그 iframe과 안쪽 iframe에 보낸 명령만 실패한다', async () => {
+test('when an iframe goes away, only commands sent to it and its inner iframes fail', async () => {
   const t = rig()
   t.target('attachedToTarget', 'a')
   t.target('attachedToTarget', 'a1', 'a')
@@ -26,34 +26,34 @@ test('iframe이 사라지면 그 iframe과 안쪽 iframe에 보낸 명령만 실
     t.cdp.send('T'),
   ]
   t.target('detachedFromTarget', 'a')
-  await expect(a).rejects.toThrow('사라졌다')
-  await expect(a1).rejects.toThrow('사라졌다')
+  await expect(a).rejects.toThrow('is gone')
+  await expect(a1).rejects.toThrow('is gone')
   t.answer.get('B')!(1)
   t.answer.get('T')!(2)
   expect(await Promise.all([b, top])).toEqual([1, 2])
 })
 
-test('여러 번 붙어도 디버거를 듣는 것은 하나다', () => {
+test('only one listener is on the debugger however many times it attaches', () => {
   const t = rig()
   const before = t.dbg.listenerCount('message')
   for (let i = 0; i < 20; i++) cdpOf(t.view)
   expect(t.dbg.listenerCount('message')).toBe(before)
 })
 
-test('뷰에서 페이지가 사라지면 아직 살아 있다고 해도 디버거를 부르지 않는다', async () => {
+test('does not call the debugger once the page is gone from the view, even if it claims to be alive', async () => {
   const t = rig()
   Object.assign(t.view, { webContents: undefined })
-  await expect(t.cdp.send('Overlay.disable')).rejects.toThrow('닫혔다')
+  await expect(t.cdp.send('Overlay.disable')).rejects.toThrow('was closed')
   expect(t.answer.size).toBe(0)
 })
 
-test('iframe이 사라졌다는 소식을 전하는 도중에는 기다리던 명령을 실패시키지 않는다', async () => {
+test('does not fail waiting commands while the news that an iframe is gone is being delivered', async () => {
   const t = rig()
   t.target('attachedToTarget', 'a')
   let failed = false
   const sent = t.cdp.send('A', {}, 'a').catch(() => void (failed = true))
   t.target('detachedFromTarget', 'a')
-  // 이어지는 코드가 같은 자리의 microtask에서 돌면 안 된다.
+  // Code that follows must not run in a microtask of the same place.
   await Promise.resolve().then(() => {})
   await new Promise<void>((r) => process.nextTick(r))
   expect(failed).toBe(false)
@@ -61,7 +61,7 @@ test('iframe이 사라졌다는 소식을 전하는 도중에는 기다리던 �
   expect(failed).toBe(true)
 })
 
-test('로딩 중이면 끝날 때까지, 끝나지 않으면 정한 시간까지만 기다린다', async () => {
+test('waits until loading ends, or only up to the set time if it does not', async () => {
   let loading = false
   const wc = Object.assign(new EventEmitter(), { isLoading: () => loading }) as unknown as Parameters<
     typeof loadedOf

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { startSite } from './site.js'
 
-// 메뉴 명령부터 페이지가 놓이는 자리까지, 화면과 앱이 실제로 이어지는지 본다.
+// From menu commands to where the page is placed, checks that the screen and app are really connected.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 let app: ElectronApplication
 let win: Page
@@ -17,7 +17,7 @@ let site: Awaited<ReturnType<typeof startSite>>
 
 const launch = async () => {
   app = await electron.launch({
-    // 마우스를 쓰는 컴퓨터처럼 스크롤 막대가 늘 보이게 한다. 그 폭만큼 고른 상자가 어긋난 적이 있다.
+    // Always show scrollbars, as on computers with a mouse. The picked box was once off by their width.
     args: [main, '--lang=en', '-AppleShowScrollBars', 'Always'],
     env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
@@ -35,15 +35,15 @@ afterAll(async () => {
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
 }, 20_000)
 
-/** PITTER_SHOTS를 주면 화면을 그 폴더에 남긴다. 커밋하지 않는다. */
+/** With PITTER_SHOTS, saves screenshots in that folder. They are not committed. */
 const shot = async (name: string) => {
   if (process.env.PITTER_SHOTS) await win.screenshot({ path: join(process.env.PITTER_SHOTS, `${name}.png`) })
 }
 const address = () => win.locator('[data-active-pane] form input')
-/** 창에 놓인 페이지(제목과 자리). */
+/** Pages placed in the window (title and bounds). */
 const placed = () =>
   app.evaluate(({ BrowserWindow }) =>
-    // 에이전트 페이지를 두는 투명 창은 뺀다.
+    // Leave out the transparent window that holds agent pages.
     BrowserWindow.getAllWindows()
       .find((w) => w.getTitle() !== 'Pitter browser')!
       .contentView.children.flatMap((v) => {
@@ -62,12 +62,12 @@ const command = (id: RegExp) =>
     items.find((i) => new RegExp(source).test(i.label))!.click()
   }, id.source)
 
-test('⌘⇧B로 연 탭에 주소를 적으면 페이지가 그 자리에 놓인다', async () => {
+test('typing an address in a tab opened with ⌘⇧B places the page there', async () => {
   await command(/New Browser Tab|새 브라우저 탭/)
   await address().waitFor()
   expect(await placed()).toEqual([])
   await expect.poll(() => win.locator('[data-tab]').innerText()).toMatch(/^(New tab|새 탭)$/)
-  // 앱이 주소를 제목으로 알려 와도 그대로여야 한다.
+  // It must stay even if the app reports the address as the title.
   await new Promise((r) => setTimeout(r, 300))
   expect(await win.locator('[data-tab]').innerText()).toMatch(/^(New tab|새 탭)$/)
   await address().fill(`${site.url}/?t=hello`)
@@ -75,27 +75,27 @@ test('⌘⇧B로 연 탭에 주소를 적으면 페이지가 그 자리에 놓�
   await expect.poll(placed).toEqual([{ title: 'hello', ...(await area()) }])
   await expect.poll(() => win.locator('[data-tab] [role=tab][aria-selected=true]').innerText()).toBe('hello')
   expect((await area()).width).toBeGreaterThan(300)
-  // 빈 새 탭은 뒤로 가기에 남지 않는다.
+  // The empty new tab does not stay in the back history.
   expect(await win.locator('[data-active-pane] form button').first().isDisabled()).toBe(true)
 })
 
-test('창 크기를 바꾸면 페이지도 따라간다', async () => {
+test('the page follows when the window is resized', async () => {
   const before = await area()
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'Pitter browser')!
-    // 화면이 작은 CI에서는 창이 이미 최소 크기라 더 줄지 않는다.
+    // On CI with a small screen the window is already at its minimum size and does not shrink.
     w.setMinimumSize(400, 300)
     const [x, y] = w.getContentSize() as [number, number]
     w.setContentSize(x - 60, y - 50)
   })
   await expect.poll(area).not.toEqual(before)
-  // 폭이 경계를 지나면 오른쪽 패널이 서랍으로 바뀌며 자리가 한 번 더 바뀐다. 비교할 때마다 자리를 다시 잰다.
+  // When the width crosses a breakpoint, the right panel becomes a drawer and the place changes once more. Measure again for each comparison.
   await vi.waitFor(async () => expect(await placed()).toEqual([{ title: 'hello', ...(await area()) }]), {
     timeout: 10_000,
   })
 })
 
-test('대화방을 덮지 않고, 탭을 고르면 페이지가 그 자리에 놓인다', async () => {
+test('does not cover the chat, and choosing a tab places the page there', async () => {
   await win.evaluate(async () => {
     const { sessionToken } = (window as unknown as { pitter: { sessionToken: string } }).pitter
     await fetch('/api/v1/members', {
@@ -106,7 +106,7 @@ test('대화방을 덮지 않고, 탭을 고르면 페이지가 그 자리에 �
   })
   await win.locator('.ch-row').filter({ hasText: 'Mina' }).click()
   await win.locator('.room-compose').waitFor()
-  // 페이지는 창 위에 따로 그려지므로 치워야 한다.
+  // Pages are painted separately above the window, so they must be moved away.
   await expect.poll(placed).toEqual([])
   await command(/New Browser Tab|새 브라우저 탭/)
   await address().waitFor()
@@ -118,7 +118,7 @@ test('대화방을 덮지 않고, 탭을 고르면 페이지가 그 자리에 �
   await shot('channels-browser')
 })
 
-test('+ 메뉴를 열면 정지 화면으로 바뀌고 닫으면 돌아온다', async () => {
+test('opening the + menu switches to a still image, and closing it switches back', async () => {
   await win.getByRole('button', { name: 'New tab', exact: true }).click()
   await win.locator('[role=menu]').waitFor()
   await expect.poll(placed).toEqual([])
@@ -127,7 +127,7 @@ test('+ 메뉴를 열면 정지 화면으로 바뀌고 닫으면 돌아온다', 
   await expect.poll(() => win.locator('[data-still]').count()).toBe(0)
 })
 
-test('Ctrl+Tab을 놓을 때 브라우저 탭을 한 번만 전환한다', async () => {
+test('switches browser tabs only once, when Ctrl+Tab is released', async () => {
   await command(/New Browser Tab|새 브라우저 탭/)
   const selected = () => win.locator('[data-tab] [role=tab][aria-selected=true]').innerText()
   await expect.poll(selected).toMatch(/^(New tab|새 탭)$/)
@@ -147,7 +147,7 @@ test('Ctrl+Tab을 놓을 때 브라우저 탭을 한 번만 전환한다', async
   await command(/Close Tab|탭 닫기/)
   await expect.poll(async () => (await placed()).map((p) => p.title)).toEqual(['hello'])
 })
-test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 Pitter 화면을 건드리지 않는다', async () => {
+test('a slow page shows its address and loading at once, and ⌘R leaves the Pitter screen alone', async () => {
   await win.evaluate(() => ((window as unknown as { mark: number }).mark = 1))
   await command(/New Browser Tab|새 브라우저 탭/)
   await expect.poll(() => address().inputValue()).toBe('')
@@ -156,7 +156,7 @@ test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 Pitt
   await expect.poll(() => win.locator('[data-active-pane] [aria-busy=true]').count(), { timeout: 1000 }).toBe(1)
   expect(await win.locator('[data-active-pane] form input').inputValue()).toBe(`${site.url}/slow`)
   await expect.poll(async () => (await placed()).map((p) => p.title), { timeout: 5000 }).toEqual(['slow'])
-  // 초점이 Pitter 화면에 있어도 보던 페이지만 다시 읽는다.
+  // Even with focus on the Pitter screen, only the page being viewed reloads.
   await command(/^(Reload|새로고침)$/)
   await expect.poll(() => site.hits.filter((h) => h === '/slow').length).toBe(2)
   expect(await win.evaluate(() => (window as unknown as { mark?: number }).mark)).toBe(1)
@@ -164,7 +164,7 @@ test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 Pitt
   await expect.poll(async () => (await placed()).map((p) => p.title)).toEqual(['hello'])
 })
 
-test('에이전트 공간을 화면에서 가져와 조작하고 돌려준다', async () => {
+test('takes over an agent space on screen, controls it, and gives it back', async () => {
   const id = await app.evaluate(async (_e, url) => {
     const { pitterAgents: agents } = globalThis
     const { id } = agents.create({ name: 'Check sign-in', login: 'example.com' })
@@ -205,7 +205,7 @@ test('에이전트 공간을 화면에서 가져와 조작하고 돌려준다', 
   await expect.poll(async () => (await placed()).map((p) => p.title)).toEqual(['hello'])
 })
 
-test('krill을 한 번 더 실행해도 받던 파일을 지우지 않는다', async () => {
+test('launching krill once more does not delete files being downloaded', async () => {
   const dir = join(userData, 'browser-downloads', 'sp_test')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'keep.txt'), '1')
@@ -217,7 +217,7 @@ test('krill을 한 번 더 실행해도 받던 파일을 지우지 않는다', a
   expect(existsSync(join(dir, 'keep.txt'))).toBe(true)
 })
 
-test('앱을 다시 켜면 탭 주소를 복원하고, 닫으면 사라진다', async () => {
+test('restores tab addresses after a restart, and closed tabs are gone', async () => {
   await app.close()
   await launch()
   await expect.poll(async () => (await placed()).map((p) => p.title), { timeout: 10_000 }).toEqual(['hello'])
@@ -231,14 +231,14 @@ test('앱을 다시 켜면 탭 주소를 복원하고, 닫으면 사라진다', 
     .toBe(0)
 })
 
-test('요소를 고르면 그 옆에 카드가 뜨고, 메모를 남기면 번호가 붙고, 모아서 보낼 글과 그림을 보여 준다', async () => {
+test('a picked element gets a card, notes are numbered, and the text and images to send are shown together', async () => {
   await command(/New Browser Tab|새 브라우저 탭/)
   await address().fill(`${site.url}/pick`)
   await address().press('Enter')
   const pane = win.locator('[data-active-pane]')
   const button = pane.getByRole('button', { name: 'Pick an element to send' })
   await button.click()
-  /** 고를 준비가 되면 누른다. 앞의 고르기와 번호 붙이기가 끝난 다음에 디버거가 붙는다. */
+  /** Presses once ready to pick. The debugger attaches after the previous picking and numbering end. */
   const pick = async (x: number, y: number, shift = false) => {
     await expect.poll(async () => (await placed()).length).toBe(1)
     await expect.poll(() => button.getAttribute('aria-pressed')).toBe('true')
@@ -263,7 +263,7 @@ test('요소를 고르면 그 옆에 카드가 뜨고, 메모를 남기면 번�
       )
     if (shift) await key('keyUp')
   }
-  /** 페이지에 그려진 번호의 자리. 번호는 파란색이다. */
+  /** Positions of the numbers painted on the page. The numbers are blue. */
   const blue = (at: { x: number; y: number }, name?: string) =>
     app.evaluate(
       async ({ webContents }, o) => {
@@ -283,28 +283,28 @@ test('요소를 고르면 그 옆에 카드가 뜨고, 메모를 남기면 번�
   await pick(100, 70)
   const card = win.getByRole('group', { name: 'Write a note' })
   await card.waitFor()
-  // 카드가 페이지에 가리지 않는다.
+  // The card is not hidden by the page.
   await expect.poll(placed).toEqual([])
-  expect(await card.innerText()).toContain('button 사기')
+  expect(await card.innerText()).toContain('button Buy')
   const [box, red] = [(await card.boundingBox())!, (await win.locator('.browser-note-box').boundingBox())!]
   expect([Math.round(red.width), Math.round(red.height)]).toEqual([200, 60])
   expect(box.y).toBeGreaterThan(red.y + red.height)
-  // 멈춘 화면이 페이지가 있던 자리에 그대로 놓인다.
+  // The still image sits exactly where the page was.
   const over = (await win.locator('.browser-note-over').boundingBox())!
   expect([Math.round(red.x - over.x), Math.round(red.y - over.y)]).toEqual([40, 40])
   await shot('note-card')
-  // 바깥으로 더 갈 곳이 없으면 그대로고, 안에서 바깥으로는 간다.
+  // With nowhere further out it stays, and from inside it goes outward.
   await card.getByLabel('Message').fill('Make it blue')
   await card.getByRole('button', { name: /^Add ⌘/ }).click()
-  // 번호는 요소의 아래 가운데에 붙는다. 왼쪽 가장자리를 봐서 글자를 피한다.
+  // The number is attached at the bottom center of the element. Look at its left edge to avoid the digit.
   await expect.poll(() => blue({ x: 133, y: 100 })).toBe(true)
-  // 이어서 다른 출처의 iframe 안과 폼을 함께 고른다.
+  // Next, pick inside a cross-origin iframe and a form as well.
   await pick(100, 280, true)
   await win.getByText('1 selected').waitFor()
   await pick(560, 280)
   await card.waitFor()
   await shot('note-card-many')
-  // 카드 뒤의 멈춘 화면에는 페이지에 붙인 번호가 없다. 첫 메모의 번호가 있던 자리를 본다.
+  // The still image behind the card has no numbers attached to the page. Look where the first note's number was.
   const behind = await win.locator('.browser-note-over > img').evaluate(async (i: HTMLImageElement) => {
     await i.decode()
     const c = Object.assign(document.createElement('canvas'), { width: i.naturalWidth, height: i.naturalHeight })
@@ -320,7 +320,7 @@ test('요소를 고르면 그 옆에 카드가 뜨고, 메모를 남기면 번�
   await card.getByRole('radio', { name: 'Question' }).click()
   await card.getByRole('button', { name: /^Add ⌘/ }).click()
   await expect.poll(() => blue({ x: 113, y: 300 }, 'note-pins')).toBe(true)
-  // 스크롤하면 따라가고, 다시 읽어도 선택자로 찾아 붙인다.
+  // It follows scrolling, and after a reload it is found by selector and attached again.
   const js = (code: string) =>
     app.evaluate(
       ({ webContents }, c) =>
@@ -337,7 +337,7 @@ test('요소를 고르면 그 옆에 카드가 뜨고, 메모를 남기면 번�
   await expect.poll(() => button.getAttribute('aria-pressed')).toBe('false')
   await js('scrollTo(0, 0); location.reload()')
   await expect.poll(() => blue({ x: 133, y: 100 }), { timeout: 10_000 }).toBe(true)
-  // 번호를 붙이는 명령이 iframe에 가 있는 사이 새로 고쳐 그 iframe이 사라져도, 다음 번호는 붙는다.
+  // If a reload removes the iframe while the numbering command is in it, the next number still attaches.
   await button.click()
   await expect.poll(() => button.getAttribute('aria-pressed')).toBe('true')
   await js('window.before = true')
@@ -356,14 +356,14 @@ test('요소를 고르면 그 옆에 카드가 뜨고, 메모를 남기면 번�
   await win.keyboard.press('Escape')
   await expect.poll(() => js('window.before === undefined'), { timeout: 10_000 }).toBe(true)
   await expect.poll(() => blue({ x: 133, y: 100 }), { timeout: 10_000 }).toBe(true)
-  // 페이지의 코드는 번호의 내용을 볼 수 없다.
+  // The page's code cannot see the contents of the numbers.
   expect(await js('document.documentElement.lastElementChild.shadowRoot')).toBeNull()
 
   await pane.getByRole('button', { name: 'Notes 2' }).click()
   const dialog = win.getByRole('dialog', { name: 'Send element' })
   const text = await dialog.getByLabel('Text to send').innerText()
   expect(text).toMatch(/## 1\. Make it blue[^]*#buy[^]*## 2\. Line these up[^]*pick-inner[^]*#in/)
-  // 고르는 동안의 강조 색과 번호가 그림에 남지 않는다. 화면 색 프로필에 따라 순색도 조금 다르다.
+  // The picking highlight and numbers do not stay in the image. Pure colors also differ slightly by display profile.
   const [r, g, b] = await dialog
     .locator('img')
     .first()

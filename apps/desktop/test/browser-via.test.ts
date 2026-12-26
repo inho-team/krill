@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 
-// 다른 기기의 localhost를 여는 탭을 빌드한 앱에서 확인한다. 같은 포트 번호가 이 컴퓨터에도 있고, 터널은 앱 안에서 바꿔 끼운다.
+// Checks tabs that open another device's localhost in the built app. This computer has the same port number too, and the tunnel is swapped inside the app.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 let app: ElectronApplication
 let win: Page
@@ -115,7 +115,7 @@ const run = <T>(title: string, code: string): Promise<T> =>
     { title, code },
   )
 
-test('같은 주소라도 기기의 서버를 열고, 쿠키가 섞이지 않는다', async () => {
+test('opens the server of the device even at the same address, and cookies do not mix', async () => {
   const far = await open(`http://localhost:${port}/`, 'far')
   expect(await page(far)).toMatchObject({ title: 'there', via: 'far' })
   expect(hits.some((h) => h.startsWith('here'))).toBe(false)
@@ -125,7 +125,7 @@ test('같은 주소라도 기기의 서버를 열고, 쿠키가 섞이지 않는
   expect(await run('here', 'document.cookie')).toBe('where=here')
 })
 
-test('fetch, WebSocket, 서비스 워커도 기기로 간다', async () => {
+test('fetch, WebSocket and service workers go to the device too', async () => {
   hits.length = 0
   expect(await run('there', `fetch('/data').then(r => r.text())`)).toBe('there')
   expect(await run('there', `fetch('http://127.0.0.1:${port}/data', {mode:'no-cors'}).then(r => r.type)`)).toBe(
@@ -146,7 +146,7 @@ test('fetch, WebSocket, 서비스 워커도 기기로 간다', async () => {
   expect(hits.filter((h) => h.startsWith('here'))).toEqual([])
 })
 
-test('localhost가 아닌 주소는 이 컴퓨터에서 바로 나간다', async () => {
+test('addresses other than localhost leave directly from this computer', async () => {
   const ways = await app.evaluate(async ({ webContents }, p) => {
     const ses = webContents.getAllWebContents().find((w) => w.getTitle() === 'there')!.session
     return Promise.all(
@@ -162,7 +162,7 @@ test('localhost가 아닌 주소는 이 컴퓨터에서 바로 나간다', async
   expect(ways.map((w) => w.split(' ')[0])).toEqual(['DIRECT', 'DIRECT', 'PROXY', 'PROXY', 'PROXY'])
 })
 
-test('기기에 닿지 못하면 이유를 알리고, 답 대신 끊긴 요청으로 보인다', async () => {
+test('says why the device cannot be reached, and it looks like a dropped request, not a response', async () => {
   const set = (down: boolean) =>
     app.evaluate(async (_e, d) => {
       const { opts, routes } = (globalThis.pitterBrowser as unknown as { opts: { routes: Routes } }).opts.routes
@@ -180,7 +180,7 @@ test('기기에 닿지 못하면 이유를 알리고, 답 대신 끊긴 요청�
   await set(false)
 })
 
-test('모두 지우면 기기의 쿠키도 지워지고, 그 뒤에도 기기로 간다', async () => {
+test('clearing everything deletes the cookies of the device too, and later requests still go to it', async () => {
   await app.evaluate(() => globalThis.pitterBrowser.clearData())
   await expect
     .poll(() => run('there', `fetch('/data').then(r => r.text())`).catch(() => ''), { timeout: 10_000 })

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { tabSwitchCommand } from '../src/tab-switch.js'
-test('Ctrl+Tab은 방향만 바꾸고 Control 키를 놓을 때 전환한다', () => {
+test('Ctrl+Tab only changes direction and switches when Control is released', () => {
   const input = {
     type: 'keyDown',
     key: 'Tab',

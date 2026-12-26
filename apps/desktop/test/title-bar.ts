@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect } from 'vitest'
 
-/** 제목 줄이 없고, 맨 위를 끌 수 있고, selectors가 창 단추와 겹치지 않으며 눌리는지 본다. */
+/** Checks that there is no title bar, the top can be dragged, and selectors do not overlap the window buttons and can be clicked. */
 export async function expectNoTitleBar(win: Page, selectors: string[]): Promise<void> {
   const got = await win.evaluate((names) => {
     const region = (el: Element, pseudo?: string) => getComputedStyle(el, pseudo).getPropertyValue('-webkit-app-region')
@@ -27,7 +27,7 @@ export async function expectNoTitleBar(win: Page, selectors: string[]): Promise<
       }),
     }
   }, selectors)
-  // 맥의 제목 줄은 28px, Windows는 30px 남짓이다. Windows 창 테두리는 남는다.
+  // The title bar is 28px on a Mac and a little over 30px on Windows. The Windows window border remains.
   expect(got.frame).toBeLessThan(20)
   expect(got.free).toBe(true)
   expect(got.strip).toEqual(['drag', '40px'])

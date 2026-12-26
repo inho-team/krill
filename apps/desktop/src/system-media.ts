@@ -2,7 +2,7 @@ import { systemPreferences } from 'electron'
 
 const KINDS: Record<string, 'camera' | 'microphone'> = { camera: 'camera', microphone: 'microphone' }
 
-/** macOS는 앱마다 카메라와 마이크를 따로 허락받는다. 처음이면 시스템이 묻고, 거절한 뒤에는 묻지 않는다. */
+/** macOS grants the camera and microphone per app. The system asks the first time and does not ask again after a denial. */
 export const systemMedia = {
   has: (kind: string) =>
     process.platform !== 'darwin' || !KINDS[kind] || systemPreferences.getMediaAccessStatus(KINDS[kind]) === 'granted',

@@ -6,8 +6,8 @@ type Press = Parameters<Parameters<Hold['onPress']>[0]>[0]
 const KEYS: Record<string, Press['key']> = { KeyC: 'c', KeyS: 's' }
 
 /**
- * 요소를 고르는 동안 페이지에 누름이 가지 않게 막고, 누른 자리를 알린다.
- * keys면 페이지에서 누른 C와 S도 누름으로 친다. 자리는 마우스가 가리키던 곳이다.
+ * While picking an element, keeps presses from reaching the page and reports where they happened.
+ * With keys, C and S pressed on the page count as presses too. The position is where the mouse was pointing.
  */
 export function holdMouse(
   { wc, view, window }: { wc: WebContents; view: WebContentsView; window(): BrowserWindow | undefined },
@@ -16,13 +16,13 @@ export function holdMouse(
   let listener: ((at: Press) => void) | undefined
   let down = false
   let over = false
-  /** 고르는 쪽이 다시 보낼 누름을 기다리는가. 그 누름만 검사에 닿게 둔다. */
+  /** Whether the picker is waiting for a press to be sent again. Only that press is let through to inspection. */
   let replay = false
-  // 검사 도구가 준비되기 전에 누르면 첫 위치만 보관한다.
+  // A press before the inspector is ready only stores the first position.
   let pending: Press | undefined
-  // 마우스의 신호에는 Shift가 담겨 오지 않아 키의 신호로 안다. 초점은 페이지나 창에 있다.
+  // Mouse events arrive without Shift, so it is tracked from key events. Focus is on the page or the window.
   let shift = false
-  /** 마우스가 마지막으로 움직인 자리(화면 좌표). 강조된 요소가 이 자리의 것이다. */
+  /** Where the mouse last moved (screen coordinates). The highlighted element belongs to this position. */
   let last: Electron.Point | undefined
   const send = (at: Press) => {
     if (!listener) {
@@ -32,7 +32,7 @@ export function holdMouse(
     replay = true
     listener(at)
   }
-  // iframe 안에서는 x·y가 그 안의 좌표라, 화면 좌표에서 구한다.
+  // Inside an iframe x and y are relative to it, so derive them from screen coordinates.
   const inPage = (at: Electron.Point): Electron.Point | undefined => {
     const w = window()
     if (!w || w.isDestroyed()) return undefined
@@ -49,7 +49,7 @@ export function holdMouse(
     const at = inPage(last ?? screen.getCursorScreenPoint())
     const { width, height } = view.getBounds()
     const zoom = wc.getZoomFactor()
-    // 페이지 밖을 가리키면 고를 것이 없다.
+    // Pointing outside the page leaves nothing to pick.
     if (at && at.x >= 0 && at.y >= 0 && at.x * zoom < width && at.y * zoom < height) send({ ...at, key })
   }
   const heard = [wc, window()?.webContents].filter((c) => c !== undefined)
@@ -60,13 +60,13 @@ export function holdMouse(
     if (m.type === 'mouseMove' && m.globalX !== undefined && m.globalY !== undefined)
       last = { x: m.globalX, y: m.globalY }
     else if (m.type === 'mouseUp') {
-      // 고른 누름의 뗌은 고르기가 끝난 뒤에 온다. 그것까지 막는다.
+      // The release of the picking press comes after picking ends. Block that too.
       if (down || !over) e.preventDefault()
       down = false
       if (over) off()
     } else if (m.type === 'mouseDown') {
       if (over) return off()
-      // 다시 보낸 누름은 늘 한 번 누름이다. 그사이 온 더블클릭의 두 번째 누름은 막는다.
+      // The press sent again is always a single click. Block the second press of a double click that arrives meanwhile.
       if (replay && m.button === 'left' && m.clickCount === 1) {
         replay = false
         return

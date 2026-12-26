@@ -1,4 +1,4 @@
-// 누른 키가 앱 메뉴나 브라우저의 단축키인지. 확장의 단축키는 그 뒤에 받는다.
+// Whether the pressed key is a shortcut of the app menu or browser. Extension shortcuts come after those.
 import { pageKey } from '@pitter/protocol'
 import type { Input, Menu } from 'electron'
 
@@ -19,7 +19,7 @@ const codeOf = (key: string) =>
       ? `Digit${key}`
       : (NAMED[key.toLowerCase()] ?? key)
 
-/** Electron의 단축키 글(CmdOrCtrl+Shift+B)이 누른 키와 같은지. */
+/** Whether an Electron accelerator (CmdOrCtrl+Shift+B) matches the pressed key. */
 export function matches(accelerator: string, k: Input, mac: boolean): boolean {
   const parts = accelerator.split('+').map((p) => p.trim())
   const key = parts.pop() ?? ''
@@ -34,7 +34,7 @@ export function matches(accelerator: string, k: Input, mac: boolean): boolean {
   )
 }
 
-/** 역할로 넣은 항목은 단축키를 적지 않으므로 여기서 안다. */
+/** Items added by role do not state a shortcut, so they are listed here. */
 const ROLES: Record<string, string> = {
   quit: 'CmdOrCtrl+Q',
   hide: 'Cmd+H',

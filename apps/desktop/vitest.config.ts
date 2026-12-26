@@ -5,10 +5,10 @@ export default defineConfig({
     testTimeout: 60_000,
     hookTimeout: 60_000,
     fileParallelism: false,
-    // CI의 macOS 러너는 느려서 Electron 시험이 가끔 시간을 넘긴다(12-24 하루에 서로 다른 시험 넷).
-    // 같은 시험이 두 번 연달아 실패할 때만 실패로 본다. 로컬에서는 다시 돌리지 않는다.
+    // The macOS runners on CI are slow, so Electron tests sometimes time out (four different tests in one day on 12-24).
+    // Counts as a failure only when the same test fails twice in a row. Not retried locally.
     retry: process.env.CI ? 1 : 0,
-    // CI의 macOS는 페이지 이동이 기본 1초를 넘기도 한다.
+    // On CI macOS, page navigation can take longer than the default 1 second.
     expect: { poll: { timeout: 10_000 } },
   },
 })
