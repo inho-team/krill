@@ -237,7 +237,7 @@ Settings                     Manage devices
 ┌──────────────────────┐    ┌──────────────────────┐
 │ ‹ Settings           │    │ ‹ Manage devices      │
 │ Management           │    │ This computer ● on    │
-│ Manage devices     › │ →  │ Mac mini  ● connected │
+│ Manage devices     › │ →  │ Other Mac ● connected │
 │ Phone access       › │    │ [Update] [Disconnect] │
 │ General …            │    │ [Add device]          │
 └──────────────────────┘    └──────────────────────┘
