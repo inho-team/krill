@@ -1,5 +1,6 @@
 import type {
   BotTool,
+  ChannelAccess,
   CliSessionMark,
   CliTaskState,
   Connection,
@@ -16,6 +17,8 @@ export type SavedTask = {
   agent: string
   model?: string
   effort?: string
+  /** Permission passed to a task a bot started. Unset means the device default. */
+  permissionMode?: ChannelAccess
   /** 처음 맡긴 본문. 다시 맡길 때 쓴다. 이 칸이 생기기 전의 작업에는 없다. */
   body?: string
   /** task close로 맡은 채팅을 닫았다. */

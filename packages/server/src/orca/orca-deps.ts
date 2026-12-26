@@ -20,6 +20,7 @@ export type OrcaDeps = {
   revokeLocalPairing: typeof revokeLocalPairing
   hostConnection: (conn: OrcaConnection) => HostConnectionLike
   assistantWorktree: typeof orca.assistantWorktree
+  botFolder: typeof orca.botFolder
   listRepos: typeof orca.listRepos
   listProjectGroups: typeof orca.listProjectGroups
   listWorktrees: typeof orca.listWorktrees
@@ -114,6 +115,7 @@ export function realOrcaDeps(): OrcaDeps {
     revokeLocalPairing,
     hostConnection: (conn) => orca.HostConnection.forOrca(conn),
     assistantWorktree: orca.assistantWorktree,
+    botFolder: orca.botFolder,
     listRepos: orca.listRepos,
     listProjectGroups: orca.listProjectGroups,
     listWorktrees: orca.listWorktrees,

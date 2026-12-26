@@ -121,10 +121,7 @@ export class CliMessages {
   }
 
   /** 정한 ID로 빈 채팅을 만든다. 이미 있으면 그대로 쓴다. 새로 만들었으면 true. */
-  async openChat(
-    to: At,
-    a: { sessionId: string; worktreeId: string; agent: string; model?: string; effort?: string },
-  ): Promise<boolean> {
+  async openChat(to: At, a: Parameters<OrcaDeps['createEmptyAgentSession']>[1]): Promise<boolean> {
     try {
       const conn = this.hosts.connection(to.hostId)
       const exists = await this.deps.agentRoot(conn, a.sessionId).then(

@@ -1,4 +1,4 @@
-import type { AgentVisual, ChannelMessage, ChannelSession } from '@pitter/protocol'
+import type { AgentVisual, ChannelMessage, ChannelRef, ChannelSession } from '@pitter/protocol'
 import { useMemo, type ReactNode, type RefObject } from 'react'
 import { Markdown } from '../agent/Markdown.js'
 import { Visual, type VisualSource } from '../agent/Visual.js'
@@ -6,7 +6,7 @@ import { usePitterSettings } from '../settings/SettingsProvider.js'
 
 /** 답을 쓴 세션에서 파일과 그림을 여는 방법. */
 export type RoomReader = {
-  files(at: ChannelSession, children: ReactNode): ReactNode
+  files(at: ChannelRef, children: ReactNode): ReactNode
   visual(at: ChannelSession, file: string, lang: 'ko' | 'en', signal: AbortSignal): Promise<AgentVisual>
 }
 
@@ -14,11 +14,14 @@ export type RoomReader = {
 export function RoomText({
   message,
   session,
+  place,
   reader,
   scroller,
 }: {
   message: ChannelMessage
   session: ChannelSession | undefined
+  /** The worktree that holds the files named in the text. */
+  place: ChannelRef | undefined
   reader: RoomReader
   scroller: RefObject<HTMLElement | null>
 }) {
@@ -43,5 +46,5 @@ export function RoomText({
       </span>
     ),
   )
-  return <div className="room-text">{session ? reader.files(session, body) : body}</div>
+  return <div className="room-text">{place ? reader.files(place, body) : body}</div>
 }
