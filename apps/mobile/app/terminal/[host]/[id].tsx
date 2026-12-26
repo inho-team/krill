@@ -27,11 +27,11 @@ export default function Terminal() {
 }
 
 /** The status to show at the bottom of the screen. */
-function linesOf({ phase, end, problem, gap }: PaneView, connected: boolean, ssh: boolean) {
+function linesOf({ phase, end, problem, daemon, gap }: PaneView, connected: boolean, ssh: boolean) {
   return [
     phase === 'loading' && t(connected ? 'term.loading' : ssh ? 'ssh.offline' : 'term.offline'),
     phase === 'ended' && t(end ? `ssh.${end}` : ssh ? 'ssh.ended' : 'term.ended'),
-    problem !== undefined && t('term.problem', { detail: problem }),
+    problem !== undefined && t('term.problem', { detail: daemon ? t(`daemon.fail.${daemon}`) : problem }),
     gap && t('term.gap'),
   ]
 }

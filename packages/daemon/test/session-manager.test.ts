@@ -24,7 +24,7 @@ async function open(onFinished: OnFinished, options: Options = {}) {
   return { dir, manager, create }
 }
 
-/** 받은 것을 실제 화면처럼 그린다. */
+/** Draws what it receives, like a real screen. */
 function viewer() {
   let screen = new Screen(80, 24)
   const seen = { text: '', snapshots: 0, sizes: [] as number[], exits: [] as (number | undefined)[] }
@@ -49,7 +49,7 @@ function viewer() {
 const countTo = (n: number) =>
   (win ? `1..${n} | % { "n$_." }` : `i=0; while [ $i -lt ${n} ]; do i=$((i+1)); echo "n$i."; done`) + ENTER
 
-test('만든 터미널에 한글을 쓰고 읽는다', async ({ onTestFinished }) => {
+test('writes and reads Korean text in a new terminal', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
   expect(s).toMatchObject({ alive: true, gap: false, cols: 80, rows: 24 })
@@ -61,7 +61,7 @@ test('만든 터미널에 한글을 쓰고 읽는다', async ({ onTestFinished }
   expect(v.seen.snapshots).toBe(1)
 })
 
-test('셸을 정하지 않으면 기본 셸이 열린다', async ({ onTestFinished }) => {
+test('opens the default shell if none is given', async ({ onTestFinished }) => {
   const { dir, manager } = await open(onTestFinished)
   const s = await manager.create({ cwd: dir, worktreeId: 'w1', cols: 100, rows: 30 })
   expect(manager.list()).toEqual([expect.objectContaining({ id: s.id, worktreeId: 'w1', cwd: dir, alive: true })])
@@ -71,7 +71,7 @@ test('셸을 정하지 않으면 기본 셸이 열린다', async ({ onTestFinish
   await waitFor(() => expect(v.seen.text.split('krill').length).toBeGreaterThan(2))
 })
 
-test('출력 중에 붙은 화면도 첫 화면과 같다', async ({ onTestFinished }) => {
+test('a screen attached during output matches the first screen', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
   const first = viewer()
@@ -85,7 +85,7 @@ test('출력 중에 붙은 화면도 첫 화면과 같다', async ({ onTestFinis
     late.push(v)
   }
   await waitFor(() => expect(first.seen.text).toContain('n2000.'))
-  // 마지막 번호 뒤에 프롬프트가 더 온다. 읽는 사이에 오면 다르게 보이므로 같아질 때까지 본다.
+  // A prompt still follows the last number. If it arrives between the reads the screens look different, so watch until they match.
   await waitFor(async () => {
     const whole = await first.serialized()
     for (let i = 1; i <= 2000; i++) expect(whole.split(`n${i}.`).length).toBe(2)
@@ -93,7 +93,7 @@ test('출력 중에 붙은 화면도 첫 화면과 같다', async ({ onTestFinis
   }, 5000)
 })
 
-test.skipIf(win)('한글이 조각 사이에서 잘려도 깨지지 않는다', async ({ onTestFinished }) => {
+test.skipIf(win)('Korean text cut between chunks is not garbled', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
   const v = viewer()
@@ -103,7 +103,7 @@ test.skipIf(win)('한글이 조각 사이에서 잘려도 깨지지 않는다', 
   expect(v.seen.text).not.toContain('\uFFFD')
 })
 
-test('크기를 바꾸면 셸과 모든 화면이 안다', async ({ onTestFinished }) => {
+test('when resized, the shell and every screen know', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
   const [a, b] = [viewer(), viewer()]
@@ -114,10 +114,10 @@ test('크기를 바꾸면 셸과 모든 화면이 안다', async ({ onTestFinish
   expect([a.seen.sizes, b.seen.sizes]).toEqual([[57], [57]])
   manager.write(s.id, (win ? '"w$([Console]::WindowWidth)w"' : 'echo "w$(stty size | cut -d" " -f2)w"') + ENTER)
   await waitFor(() => expect(a.seen.text).toContain('w57w'))
-  await expect(manager.resize(s.id, 0, 20)).rejects.toThrow('크기')
+  await expect(manager.resize(s.id, 0, 20)).rejects.toThrow('Invalid terminal size')
 })
 
-test('닫으면 그 세션만 사라진다', async ({ onTestFinished }) => {
+test('closing removes only that session', async ({ onTestFinished }) => {
   const { dir, manager, create } = await open(onTestFinished)
   const [a, b] = [await create(), await create()]
   const v = viewer()
@@ -126,14 +126,14 @@ test('닫으면 그 세션만 사라진다', async ({ onTestFinished }) => {
   expect(manager.list().map((s) => s.id)).toEqual([b.id])
   expect(existsSync(join(dir, 'sessions', a.id))).toBe(false)
   expect(v.seen.exits).toHaveLength(1)
-  expect(() => manager.write(a.id, 'x')).toThrow('세션이 없다')
+  expect(() => manager.write(a.id, 'x')).toThrow('No such session')
   const other = viewer()
   await manager.attach(b.id, other.sink)
   manager.write(b.id, printLine('still', '-42'))
   await waitFor(() => expect(other.seen.text).toContain('still-42'))
 })
 
-test('끝난 셸은 종료 코드와 함께 남는다', async ({ onTestFinished }) => {
+test('an ended shell remains with its exit code', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
   const v = viewer()
@@ -144,10 +144,12 @@ test('끝난 셸은 종료 코드와 함께 남는다', async ({ onTestFinished 
   const late = viewer()
   await manager.attach(s.id, late.sink)
   expect(late.seen).toMatchObject({ snapshots: 1, exits: [9] })
-  expect(() => manager.write(s.id, 'x')).toThrow('끝난 터미널')
+  expect(() => manager.write(s.id, 'x')).toThrow('The terminal has ended')
 })
 
-test('기록을 못 써도 터미널은 계속되고 빠졌다고 표시한다', async ({ onTestFinished }) => {
+test('the terminal continues even if records cannot be written, and is marked as missing output', async ({
+  onTestFinished,
+}) => {
   let full = false
   const writeFile: Options['writeFile'] = (path, data, flag) => {
     if (full) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
@@ -161,13 +163,13 @@ test('기록을 못 써도 터미널은 계속되고 빠졌다고 표시한다',
   manager.write(s.id, printLine('full', '-42'))
   await waitFor(() => expect(v.seen.text).toContain('full-42'))
   expect(manager.list()[0]).toMatchObject({ alive: true, gap: true })
-  // 디스크가 다시 비면 출력이 없어도 표시를 저장한다.
+  // Once the disk has space again, the mark is saved even without output.
   full = false
   const path = join(dir, 'sessions', s.id, 'session.json')
   await waitFor(() => expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ gap: true }))
 })
 
-test('셸을 못 띄우면 오류를 내고 흔적을 남기지 않는다', async ({ onTestFinished }) => {
+test('if the shell cannot be started, throws and leaves no trace', async ({ onTestFinished }) => {
   const { dir, manager } = await open(onTestFinished)
   const shell = { file: join(dir, 'no-such-shell'), args: [] }
   await expect(manager.create({ cwd: dir, cols: 80, rows: 24, shell })).rejects.toThrow()
@@ -175,18 +177,18 @@ test('셸을 못 띄우면 오류를 내고 흔적을 남기지 않는다', asyn
   expect(readdirSync(join(dir, 'sessions'))).toEqual([])
 })
 
-test('붙는 중에 닫혀도 화면은 끝을 안다', async ({ onTestFinished }) => {
+test('a screen knows of the end even if closed while attaching', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
   const v = viewer()
   const attached = manager.attach(s.id, v.sink)
   await Promise.all([attached, manager.close(s.id)])
-  // 닫는 동안 셸이 먼저 끝나면 종료 코드가 함께 올 수 있다.
+  // If the shell ends first during the close, an exit code may come with it.
   expect(v.seen.snapshots).toBe(1)
   expect(v.seen.exits).toHaveLength(1)
 })
 
-test('붙는 도중 오류를 낸 화면은 떼고, 부른 쪽은 멈추지 않는다', async ({ onTestFinished }) => {
+test('detaches a screen that throws while attaching, and the caller does not stop', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
   for (const fail of ['snapshot', 'data'] as const) {
@@ -194,9 +196,9 @@ test('붙는 도중 오류를 낸 화면은 떼고, 부른 쪽은 멈추지 않�
     const broken = viewer()
     broken.sink[fail] = () => {
       calls++
-      throw new Error('화면 오류')
+      throw new Error('screen error')
     }
-    // 스냅샷을 기다리는 사이에 출력이 오게 한다.
+    // Make output arrive while waiting for the snapshot.
     const attached = manager.attach(s.id, broken.sink)
     manager.write(s.id, printLine('mid', '-1'))
     await attached
@@ -208,12 +210,12 @@ test('붙는 도중 오류를 낸 화면은 떼고, 부른 쪽은 멈추지 않�
   }
 })
 
-test('한 화면이 오류를 내도 다른 화면은 계속 받는다', async ({ onTestFinished }) => {
+test('if one screen throws, the others keep receiving', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
   const broken = viewer()
   broken.sink.data = () => {
-    throw new Error('화면 오류')
+    throw new Error('screen error')
   }
   const v = viewer()
   await manager.attach(s.id, broken.sink)
@@ -222,50 +224,56 @@ test('한 화면이 오류를 내도 다른 화면은 계속 받는다', async (
   await waitFor(() => expect(v.seen.text).toContain('ok-42'))
 })
 
-test.skipIf(win)('보는 화면이 없어도 커서 위치를 묻는 프로그램에 답한다', async ({ onTestFinished }) => {
-  const { manager, create } = await open(onTestFinished)
-  const s = await create()
-  manager.write(s.id, `printf '\\033[3;5H\\033[6n'; IFS= read -r -d R p; echo "got\${p#??}."\n`)
-  const v = viewer()
-  await waitFor(async () => {
-    await (
-      await manager.attach(s.id, v.sink)
-    )()
-    expect(await v.serialized()).toContain('got3;5.')
-  })
-})
+test.skipIf(win)(
+  'answers a program that asks for the cursor position even with no screen viewing',
+  async ({ onTestFinished }) => {
+    const { manager, create } = await open(onTestFinished)
+    const s = await create()
+    manager.write(s.id, `printf '\\033[3;5H\\033[6n'; IFS= read -r -d R p; echo "got\${p#??}."\n`)
+    const v = viewer()
+    await waitFor(async () => {
+      await (
+        await manager.attach(s.id, v.sink)
+      )()
+      expect(await v.serialized()).toContain('got3;5.')
+    })
+  },
+)
 
-test.skipIf(win)('제어 문자가 잘린 순간에 붙어도 화면이 깨지지 않는다', async ({ onTestFinished }) => {
-  const { manager, create } = await open(onTestFinished)
-  const s = await create()
-  const first = viewer()
-  await manager.attach(s.id, first.sink)
-  manager.write(s.id, "stty -echo; printf 'CUT\\055\\033[3'; sleep 0.6; printf '1mRED\\055'\n")
-  await waitFor(() => expect(first.seen.text).toContain('CUT-'))
-  const late = viewer()
-  await manager.attach(s.id, late.sink)
-  await waitFor(() => expect(first.seen.text).toContain('RED-'))
-  // 두 화면을 읽는 사이에 프롬프트가 올 수 있다.
-  await waitFor(async () => expect(await late.serialized()).toBe(await first.serialized()))
-  expect(await late.serialized()).not.toContain('CUT-1m')
-})
+test.skipIf(win)(
+  'attaching at the moment a control sequence is cut does not break the screen',
+  async ({ onTestFinished }) => {
+    const { manager, create } = await open(onTestFinished)
+    const s = await create()
+    const first = viewer()
+    await manager.attach(s.id, first.sink)
+    manager.write(s.id, "stty -echo; printf 'CUT\\055\\033[3'; sleep 0.6; printf '1mRED\\055'\n")
+    await waitFor(() => expect(first.seen.text).toContain('CUT-'))
+    const late = viewer()
+    await manager.attach(s.id, late.sink)
+    await waitFor(() => expect(first.seen.text).toContain('RED-'))
+    // A prompt may arrive between reading the two screens.
+    await waitFor(async () => expect(await late.serialized()).toBe(await first.serialized()))
+    expect(await late.serialized()).not.toContain('CUT-1m')
+  },
+)
 
-test('목록과 제목이 바뀌면 알린다', async ({ onTestFinished }) => {
+test('notifies when the list or a title changes', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   let changes = 0
   const off = manager.onChange(() => changes++)
   const s = await create()
   expect(s.title).not.toBe('')
   await waitFor(() => expect(changes).toBeGreaterThan(0))
-  manager.write(s.id, win ? `$host.UI.RawUI.WindowTitle='제목 42'${ENTER}` : `printf '\\033]0;제목 42\\007'${ENTER}`)
-  await waitFor(() => expect(manager.list()[0]!.title).toBe('제목 42'))
+  manager.write(s.id, win ? `$host.UI.RawUI.WindowTitle='Title 42'${ENTER}` : `printf '\\033]0;Title 42\\007'${ENTER}`)
+  await waitFor(() => expect(manager.list()[0]!.title).toBe('Title 42'))
   off()
   const before = changes
   await manager.close(s.id)
   expect(changes).toBe(before)
 })
 
-test('쏟아지는 출력은 묶어서 기록하고 보낸다', async ({ onTestFinished }) => {
+test('pouring output is recorded and sent in batches', async ({ onTestFinished }) => {
   let writes = 0
   const { manager, create } = await open(onTestFinished, {
     writeFile: (path, data, flag) => {

@@ -11,9 +11,9 @@ import { cleanup, testDir, waitFor, win } from './helpers.js'
 
 const CLICK: ScreenInput = { type: 'pointer', x: 0.5, y: 0.5, buttons: 1, clicks: 1 }
 const until = (check: () => boolean, ms?: number) =>
-  waitFor(() => check() || Promise.reject(new Error(`기다림: ${check}`)), ms)
+  waitFor(() => check() || Promise.reject(new Error(`waiting: ${check}`)), ms)
 
-/** 시험을 함께 돌리므로 정리는 끝에 모아서 한다. */
+/** Tests run concurrently, so cleanup is collected and done at the end. */
 const cleanups: (() => Promise<void> | void)[] = []
 afterAll(async () => {
   for (const clean of cleanups) await clean()
@@ -55,7 +55,7 @@ async function start({ on, pingMs, hello, run }: Extra = {}) {
       ws.on('unexpected-response', (_q, r) => ok(r.statusCode!))
         .on('open', () => {
           ws.terminate()
-          fail(new Error('열렸다'))
+          fail(new Error('opened'))
         })
         .on('error', () => undefined)
     })
@@ -65,7 +65,7 @@ async function start({ on, pingMs, hello, run }: Extra = {}) {
       headers: { 'content-type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     })
-  /** Pitter 서버처럼 터미널 연결에 붙어 받은 메시지를 모은다. */
+  /** Attaches to the terminal connection like a Pitter server and collects the messages received. */
   const link = async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${daemon.port}/v1/ws`, { headers: { authorization: `Bearer ${token}` } })
     cleanups.push(() => ws.terminate())
@@ -91,7 +91,7 @@ async function start({ on, pingMs, hello, run }: Extra = {}) {
   }
 }
 
-/** Pitter 서버처럼 화면 하나에 붙는다. */
+/** Attaches to one screen like a Pitter server. */
 async function watch(url: string, token: string, opts: { autoPong?: boolean } = {}) {
   const ws = new WebSocket(url, { headers: { authorization: `Bearer ${token}` }, ...opts })
   cleanups.push(() => ws.terminate())
@@ -110,14 +110,14 @@ async function watch(url: string, token: string, opts: { autoPong?: boolean } = 
   return { ws, statuses, kinds, closed, send, live }
 }
 
-test('기본은 꺼짐이고 403으로 거절한다', async () => {
+test('off by default and refused with 403', async () => {
   const { launcher, setting, refused } = await start()
   expect(setting.get()).toBe(false)
   expect(await refused()).toBe(403)
   expect(launcher.starts).toBe(0)
 })
 
-test('토큰이 없으면 401, Origin이 있으면 403', async () => {
+test('401 without a token, 403 with an Origin', async () => {
   const { launcher, token, refused } = await start({ on: true })
   expect(await refused({})).toBe(401)
   expect(await refused({ authorization: 'Bearer x' })).toBe(401)
@@ -125,7 +125,7 @@ test('토큰이 없으면 401, Origin이 있으면 403', async () => {
   expect(launcher.starts).toBe(0)
 })
 
-test('화면을 맡지 않는 데몬은 켜져 있어도 404다', async () => {
+test('a daemon that does not handle the screen gives 404 even if it is on', async () => {
   const dir = testDir()
   const daemon = await startDaemon({ dir, port: 0, log: () => undefined })
   cleanups.push(async () => {
@@ -139,7 +139,7 @@ test('화면을 맡지 않는 데몬은 켜져 있어도 404다', async () => {
   await expect(watch(url, token)).rejects.toThrow('404')
 })
 
-test('켜면 프레임이 오고 입력이 앱에 닿는다', async () => {
+test('when turned on, frames arrive and input reaches the app', async () => {
   const { launcher, setting, watch } = await start()
   setting.set(true)
   const a = await watch()
@@ -154,7 +154,7 @@ test('켜면 프레임이 오고 입력이 앱에 닿는다', async () => {
   expect(launcher.last.got.find((m) => m.type === 'pointer')).toEqual(CLICK)
 })
 
-test('보는 중에 끄면 2초 안에 4403으로 닫히고 앱 소켓도 닫힌다', async () => {
+test('turning it off while viewing closes it with 4403 within 2 seconds, and the app socket closes too', async () => {
   const { launcher, setting, watch, refused } = await start({ on: true })
   const [a, b] = [await watch(), await watch()]
   for (const w of [a, b]) await w.live()
@@ -166,38 +166,38 @@ test('보는 중에 끄면 2초 안에 4403으로 닫히고 앱 소켓도 닫힌
   expect(launcher.starts).toBe(1)
 })
 
-test('끈 뒤에 보낸 입력은 앱에 닿지 않는다', async () => {
+test('input sent after turning it off does not reach the app', async () => {
   const { launcher, setting, watch, refused } = await start({ on: true })
   const a = await watch()
   await a.live()
   const helper = launcher.last
-  a.ws.pause() // 닫기에 답하지 않는 화면
+  a.ws.pause() // a screen that does not answer the close
   setting.set(false)
-  expect(await refused()).toBe(403) // 이 순간 데몬이 끈 것을 알아챈다
+  expect(await refused()).toBe(403) // at this moment the daemon notices it was turned off
   a.send(CLICK)
-  // 답하지 않아도 데몬이 곧 연결을 없앤다.
+  // Even without an answer, the daemon soon removes the connection.
   await waitFor(() => {
     if (a.ws.readyState !== a.ws.OPEN) return
     a.send(CLICK)
-    throw new Error('아직 열려 있다')
+    throw new Error('still open')
   }, 5000)
   await until(() => helper.closed)
   expect(helper.count('pointer')).toBe(0)
   expect(launcher.starts).toBe(1)
 })
 
-test('모르는 입력은 무시하고 연결을 유지한다', async () => {
+test('ignores unknown input and keeps the connection', async () => {
   const { launcher, watch } = await start({ on: true })
   const a = await watch()
   await a.live()
-  for (const bad of ['{깨짐', 'null', '{"type":"모름"}', JSON.stringify({ ...CLICK, x: 2 })]) a.ws.send(bad)
+  for (const bad of ['{broken', 'null', '{"type":"unknown"}', JSON.stringify({ ...CLICK, x: 2 })]) a.ws.send(bad)
   a.send(CLICK)
   await until(() => launcher.last.count('pointer') === 1)
   expect(launcher.last.got).toEqual([{ type: 'start' }, CLICK])
   expect(a.closed).toEqual([])
 })
 
-test('너무 큰 입력은 그 연결을 끊고 눌린 키를 뗀다', async () => {
+test('input that is too large drops that connection and releases held keys', async () => {
   const { launcher, watch } = await start({ on: true })
   const a = await watch()
   await a.live()
@@ -206,7 +206,7 @@ test('너무 큰 입력은 그 연결을 끊고 눌린 키를 뗀다', async () 
   await until(() => a.closed.length === 1)
 })
 
-test('설정 파일이 깨지면 꺼짐으로 본다', async () => {
+test('a corrupt settings file counts as off', async () => {
   const { dir, launcher, logs, setting, watch, refused } = await start({ on: true })
   const a = await watch()
   await a.live()
@@ -216,7 +216,7 @@ test('설정 파일이 깨지면 꺼짐으로 본다', async () => {
   expect(await refused()).toBe(403)
   await until(() => a.closed.length === 1)
   expect(a.closed).toEqual([4403])
-  expect(logs.filter((l) => l.includes('screen.json'))).toHaveLength(1) // 확인할 때마다 되풀이하지 않는다
+  expect(logs.filter((l) => l.includes('screen.json'))).toHaveLength(1) // not repeated on every check
   expect(launcher.starts).toBe(1)
   writeFileSync(join(dir, 'screen.json'), '{"enabled":"true"}')
   expect(setting.get()).toBe(false)
@@ -224,7 +224,7 @@ test('설정 파일이 깨지면 꺼짐으로 본다', async () => {
   await (await watch()).live()
 })
 
-test('등록을 해제하면 화면도 4401로 끊긴다', async () => {
+test('revoking the registration also drops the screen with 4401', async () => {
   const { launcher, clients, id, watch } = await start({ on: true })
   const a = await watch()
   await a.live()
@@ -236,14 +236,14 @@ test('등록을 해제하면 화면도 4401로 끊긴다', async () => {
   await until(() => launcher.last.count('release') === 1)
 })
 
-test('말없이 끊긴 화면도 눌린 키를 뗀다', async () => {
+test('held keys are released even for a screen that dropped silently', async () => {
   const { launcher, watch } = await start({ on: true, pingMs: 100 })
   const a = await watch({ autoPong: false })
   await until(() => launcher.helpers.length === 1 && launcher.last.count('release') === 1)
   await until(() => a.closed.length === 1)
 })
 
-test('화면은 터미널보다 자주 살아 있는지 묻는다', async () => {
+test('screens are checked for liveness more often than terminals', async () => {
   const { daemon, token, watch } = await start({ on: true })
   const pings = { screen: 0, terminal: 0 }
   const terminal = new WebSocket(`ws://127.0.0.1:${daemon.port}/v1/ws`, {
@@ -254,25 +254,25 @@ test('화면은 터미널보다 자주 살아 있는지 묻는다', async () => 
   await new Promise((ok, fail) => terminal.once('open', ok).once('error', fail))
   const a = await watch()
   a.ws.on('ping', () => pings.screen++)
-  // 기본 간격으로 화면은 5초와 10초, 터미널은 15초에 처음 묻는다.
+  // With the default interval, screens are first asked at 5 and 10 seconds, terminals at 15 seconds.
   await until(() => pings.screen === 2)
   expect(pings.terminal).toBe(0)
 })
 
-test('꺼짐에서 켜질 때만 권한을 청하고, 앱이 알린 권한을 저장한다', async () => {
+test('requests permissions only when going from off to on, and saves the permissions the app reports', async () => {
   const { dir, launcher, setting, watch } = await start({ hello: { screen: false, input: false } })
   expect(setting.permission()).toBeUndefined()
   setting.set(true)
   await until(() => launcher.helpers.length === 1 && launcher.last.count('request') === 1)
   expect(setting.permission()).toEqual({ screen: false, input: false })
   if (!win) expect(statSync(join(dir, 'screen-status.json')).mode & 0o777).toBe(0o600)
-  // 허용한 뒤 화면을 열면 저장한 값도 바뀐다.
+  // Opening the screen after allowing also updates the saved value.
   launcher.hello = {}
   await (await watch()).live()
   expect(setting.permission()).toEqual({ screen: true, input: true })
 })
 
-test('켜진 채로 데몬이 뜨면 권한을 다시 청하지 않는다', async () => {
+test('a daemon that starts with the screen already on does not request permissions again', async () => {
   const { launcher, watch } = await start({ on: true, hello: { input: false } })
   const a = await watch()
   await a.live()
@@ -282,7 +282,7 @@ test('켜진 채로 데몬이 뜨면 권한을 다시 청하지 않는다', asyn
   expect(launcher.starts).toBe(1)
 })
 
-test('권한을 확인하는 중에 끄고 바로 켜도 앱이 겹치지 않고, 닫으면 남지 않는다', async () => {
+test('turning it off and right on again during a permission check does not overlap apps, and closing leaves none', async () => {
   const { launcher, logs, setting, daemon, refused, watch } = await start({ run: async () => undefined })
   setting.set(true)
   await until(() => launcher.starts === 1)
@@ -291,14 +291,14 @@ test('권한을 확인하는 중에 끄고 바로 켜도 앱이 겹치지 않고
   setting.set(true)
   const a = await watch()
   await until(() => launcher.starts === 2)
-  expect(launcher.stops).toBe(1) // 앞선 앱을 끝낸 뒤에 띄웠다
-  expect(logs.filter((l) => l.includes('권한을 확인하지 못했다'))).toHaveLength(1)
+  expect(launcher.stops).toBe(1) // started after the previous app had ended
+  expect(logs.filter((l) => l.includes('Could not check the screen permission'))).toHaveLength(1)
   await daemon.close()
   expect([launcher.starts, launcher.stops]).toEqual([2, 2])
   await until(() => a.closed.length === 1)
 })
 
-test('꺼진 채로 닫아도, 보는 중에 닫아도 앱이 남지 않는다', async () => {
+test('closing leaves no app, whether it was off or being viewed', async () => {
   const off = await start()
   await off.daemon.close()
   expect(off.launcher.starts).toBe(0)
@@ -309,7 +309,7 @@ test('꺼진 채로 닫아도, 보는 중에 닫아도 앱이 남지 않는다',
   await until(() => on.launcher.last.closed)
 })
 
-test('앱이 끝나기를 기다리며 닫는 동안 새 연결을 받지 않는다', async () => {
+test('does not accept new connections while closing and waiting for the app to end', async () => {
   const { launcher, daemon, watch } = await start({ on: true })
   await (await watch()).live()
   let go!: () => void
@@ -321,54 +321,54 @@ test('앱이 끝나기를 기다리며 닫는 동안 새 연결을 받지 않는
   await closing
 })
 
-test('앱을 띄우지 못하면 오류 코드만 남기고 계속 돈다', async () => {
-  const run = () => Promise.reject(Object.assign(new Error('/비밀/경로'), { code: 'ENOENT' }))
+test('if the app cannot be started, logs only the error code and keeps running', async () => {
+  const run = () => Promise.reject(Object.assign(new Error('/secret/path'), { code: 'ENOENT' }))
   const { logs, setting, watch } = await start({ run })
   setting.set(true)
-  await until(() => logs.some((l) => l.includes('권한을 확인하지 못했다')))
+  await until(() => logs.some((l) => l.includes('Could not check the screen permission')))
   expect(logs.join('\n')).toContain('ENOENT')
-  expect(logs.join('\n')).not.toContain('비밀')
+  expect(logs.join('\n')).not.toContain('secret')
   expect((await watch()).closed).toEqual([])
 })
 
-test.skipIf(win)('화면 소켓을 열지 못하면 포트를 놓고 실패한다', async () => {
+test.skipIf(win)('if the screen socket cannot be opened, releases the port and fails', async () => {
   const dir = testDir()
   const launcher = new FakeLauncher(dir)
   const first = await startDaemon({ dir, port: 0, log: () => undefined })
   const { port } = first
   await first.close()
   cleanups.push(() => cleanup(dir))
-  writeFileSync(join(dir, 'screen.sock'), '소켓이 아님')
+  writeFileSync(join(dir, 'screen.sock'), 'not a socket')
   await expect(startDaemon({ dir, port, screen: launcher, log: () => undefined })).rejects.toThrow()
   await (await startDaemon({ dir, port, log: () => undefined })).close()
 })
 
-test('hello가 화면 상태를 알리고, 원격으로 켜면 모든 연결에 알린다', async () => {
+test('hello reports the screen state, and turning it on remotely notifies every connection', async () => {
   const { put, link, setting, launcher } = await start({ hello: { screen: true, input: true } })
   const [a, b] = [await link(), await link()]
   const screens = (got: Record<string, unknown>[]) => got.filter((m) => m.type === 'screen')
   expect(a[0]).toMatchObject({ type: 'hello', screen: { enabled: false } })
-  expect(a[0]).toMatchObject({ terminals: false }) // 이 시험의 데몬은 화면 전용이다
+  expect(a[0]).toMatchObject({ terminals: false }) // the daemon in this test is screen only
   const res = await put({ enabled: true })
   expect(res.status).toBe(200)
   expect(await res.json()).toEqual({ enabled: true })
   expect(setting.get()).toBe(true)
-  // 켠 직후 알리고, 앱이 권한을 알리면 한 번 더 알린다.
+  // Notified right after turning on, and once more when the app reports its permissions.
   await until(() => screens(a).length === 2 && screens(b).length === 2)
   for (const got of [a, b]) {
     expect(screens(got)[0]).toEqual({ type: 'screen', screen: { enabled: true } })
     expect(screens(got)[1]).toMatchObject({ screen: { enabled: true, permission: { screen: true, input: true } } })
   }
-  // 같은 값을 다시 보내도 200이고 알림은 없다.
+  // Sending the same value again also gives 200, without a notice.
   expect((await put({ enabled: true })).status).toBe(200)
   await new Promise((r) => setTimeout(r, 200))
   expect(screens(a)).toHaveLength(2)
   expect(launcher.starts).toBe(1)
-  // 새 연결은 hello에서 바로 알게 된다.
+  // A new connection learns it right away from hello.
   expect((await link())[0]).toMatchObject({ screen: { enabled: true, permission: { screen: true, input: true } } })
 })
 
-test('screen 명령처럼 파일로 바꾼 상태도 연결에 알린다', async () => {
+test('a state changed through the file, as the screen command does, is also reported to connections', async () => {
   const { link, setting } = await start()
   const a = await link()
   setting.set(true)
@@ -376,7 +376,7 @@ test('screen 명령처럼 파일로 바꾼 상태도 연결에 알린다', async
   expect(a.find((m) => m.type === 'screen')).toMatchObject({ screen: { enabled: true } })
 })
 
-test('원격으로 끄면 답하기 전에 보던 화면이 4403으로 닫히기 시작하고 새 접속은 403이다', async () => {
+test('turning it off remotely starts closing open views with 4403 before replying, and new connections get 403', async () => {
   const { put, watch, refused, link, launcher } = await start({ on: true })
   const a = await watch()
   await a.live()
@@ -384,7 +384,7 @@ test('원격으로 끄면 답하기 전에 보던 화면이 4403으로 닫히기
   const res = await put({ enabled: false })
   expect(res.status).toBe(200)
   expect(await res.json()).toMatchObject({ enabled: false })
-  // 답을 받은 시점에는 이미 새 접속을 막고 있다.
+  // By the time the reply arrives, new connections are already blocked.
   expect(await refused()).toBe(403)
   await until(() => a.closed.length === 1, 2000)
   expect(a.closed).toEqual([4403])
@@ -392,7 +392,7 @@ test('원격으로 끄면 답하기 전에 보던 화면이 4403으로 닫히기
   expect(got.filter((m) => m.type === 'screen').at(-1)).toMatchObject({ screen: { enabled: false } })
 })
 
-test('켜기 요청은 토큰·본문·Origin·화면 모듈을 확인한다', async () => {
+test('a request to turn it on checks the token, body, Origin and screen module', async () => {
   const { put, dir, token, daemon } = await start({ on: true })
   const file = join(dir, 'screen.json')
   const before = readFileSync(file, 'utf8')
@@ -400,14 +400,14 @@ test('켜기 요청은 토큰·본문·Origin·화면 모듈을 확인한다', a
   expect((await put({ enabled: false }, {})).status).toBe(401)
   expect((await put({ enabled: false }, { authorization: 'Bearer x' })).status).toBe(401)
   expect((await put({ enabled: false }, { ...bearer, origin: 'http://127.0.0.1' })).status).toBe(403)
-  for (const bad of [{ enabled: 'false' }, {}, null, '{깨짐', '[]'])
+  for (const bad of [{ enabled: 'false' }, {}, null, '{broken', '[]'])
     expect((await put(bad, bearer)).status, JSON.stringify(bad)).toBe(400)
   expect((await put({ enabled: false, pad: 'x'.repeat(5000) }, bearer)).status).toBe(413)
   expect(readFileSync(file, 'utf8')).toBe(before)
   expect(daemon.port).toBeGreaterThan(0)
 })
 
-test('화면 모듈이 없는 데몬은 켜기 요청에 404로 답하고 파일을 만들지 않는다', async () => {
+test('a daemon without a screen module answers a request to turn it on with 404 and creates no file', async () => {
   const dir = testDir()
   const daemon = await startDaemon({ dir, port: 0, log: () => undefined })
   cleanups.push(async () => {

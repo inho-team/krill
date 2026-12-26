@@ -18,19 +18,19 @@ const ROTATE_BYTES = 4 * 1024 * 1024
 const HEADER = 5
 const OUTPUT = 1
 const RESIZE = 2
-/** 여기서 쓰기에 실패해 출력이 빠졌다. */
+/** A write failed here and output is missing. */
 const HOLE = 3
-/** 세대를 바꿀 때 화면에 아직 반영되지 않은 끝부분. 앞 세대에도 있으므로 원시 출력으로 세지 않는다. */
+/** The tail not yet applied to the screen when switching generations. It is also in the previous generation, so it does not count as raw output. */
 const CARRY = 4
 
 export const writeFile: WriteFile = (path, data, flag) => writeFileSync(path, data, { flag, mode: 0o600 })
 
 /**
- * 세션 하나의 기록. 화면을 담은 체크포인트와 그 뒤의 로그로 되살린다.
- * 로그 기록은 [u32 BE 길이][u8 종류][내용]이고, 세대(log-0, log-1 …)마다 파일이 다르다.
+ * Records of one session. Restored from a checkpoint holding the screen and the log after it.
+ * A log record is [u32 BE length][u8 kind][content], and each generation (log-0, log-1 …) has its own file.
  */
 export class SessionLog {
-  /** 체크포인트가 깨졌거나 쓰기에 실패한 적이 있다. 되살린 화면에 빠진 출력이 있다. */
+  /** The checkpoint is corrupt or a write has failed. The restored screen is missing output. */
   readonly damaged: boolean
   private hole = false
   private generation: number
@@ -43,7 +43,7 @@ export class SessionLog {
   ) {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     let damaged = this.setAsideBrokenCheckpoint()
-    // 쓰는 도중 죽어서 잘린 마지막 기록은 버린다.
+    // Discards the last record if it was cut off by a crash during the write.
     for (const n of this.generations()) {
       const bytes = readFileSync(this.path(n))
       const { records, end } = parse(bytes)
@@ -78,7 +78,7 @@ export class SessionLog {
     this.append(RESIZE, size)
   }
 
-  /** beginRotate 바로 뒤에, 스냅샷에 담기지 않을 끝부분을 넘긴다. */
+  /** Right after beginRotate, passes on the tail that will not be in the snapshot. */
   appendCarry(held: Buffer): void {
     if (held.length) this.append(CARRY, held)
   }
@@ -86,7 +86,7 @@ export class SessionLog {
   load(): { checkpoint?: Checkpoint; records: LogRecord[] } {
     const saved = this.checkpoint()
     const all = this.read(saved?.generation ?? 0)
-    // 넘겨받은 끝부분은 체크포인트에서 바로 이어질 때만 쓴다. 앞 세대도 읽었다면 이미 들어 있다.
+    // The carried tail is used only when it directly follows the checkpoint. If the previous generation was read too, it is already included.
     const records = all.flatMap((r, i): LogRecord[] =>
       r.type === 'carry' ? (saved && i === 0 ? [{ type: 'output', data: r.data }] : []) : r.type === 'hole' ? [] : [r],
     )
@@ -95,15 +95,15 @@ export class SessionLog {
     return { checkpoint: { serialized, cols, rows }, records }
   }
 
-  /** 원시 출력의 끝부분. 대조용으로 남겨 둔 직전 세대까지 읽는다. */
+  /** The end of the raw output. Reads back to the previous generation, which is kept for comparison. */
   tail(bytes: number): Buffer {
     const output = this.read(0).flatMap((r) => (r.type === 'output' ? [r.data] : []))
     return Buffer.concat(output).subarray(-bytes)
   }
 
   /**
-   * 새 세대에 쓰기 시작한다. 돌려준 함수에 바로 이 순간의 화면을 주면 확정된다.
-   * 확정 전에 죽으면 옛 체크포인트와 두 세대의 로그로 되살린다.
+   * Starts writing to a new generation. Give the returned function the screen as of this exact moment to commit it.
+   * If we die before the commit, it is restored from the old checkpoint and the logs of both generations.
    */
   beginRotate(): (checkpoint: Checkpoint) => void {
     const generation = ++this.generation
@@ -112,7 +112,7 @@ export class SessionLog {
     return (checkpoint) => {
       this.rotating = false
       const path = join(this.dir, 'checkpoint.json')
-      // 새 로그가 비어 있어도 파일이 있어야 다음에 열 때 세대를 안다.
+      // Even if the new log is empty, the file must exist so the next open knows the generation.
       this.write(this.path(generation), '', 'a')
       this.write(`${path}.tmp`, JSON.stringify({ generation, ...checkpoint }), 'w')
       renameSync(`${path}.tmp`, path)
@@ -127,7 +127,7 @@ export class SessionLog {
       this.write(path, bytes, 'a')
     } catch (e) {
       this.hole = true
-      // 일부만 쓰였으면 뒤의 기록까지 못 읽게 되므로 되돌린다.
+      // A partial write would make later records unreadable too, so roll it back.
       if (existsSync(path)) truncateSync(path, this.size)
       throw e
     }

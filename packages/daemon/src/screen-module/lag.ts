@@ -1,30 +1,30 @@
-/** 비울 때 남겨도 되는 장수. 더 남긴 채 이으면 한 장씩 켜고 끄게 되고, 앱이 남는 전송량을 한 장에 몰아 써서 더 밀린다. */
+/** How many frames may remain when draining. Resuming with more left would toggle on and off for every frame, and the app would put all spare bandwidth into one frame and fall further behind. */
 const DRAINED = 1
-/** 붙드는 장수를 다시 알아보는 간격. 알아볼 때마다 화면이 잠깐(0.2초쯤) 쉰다. */
+/** How often to find out again how many frames are held. Each time, the screen pauses briefly (about 0.2 s). */
 const KEPT_MS = 10_000
-/** 쉬는 동안 확인이 이만큼은 와야 속도를 잰다. */
+/** The speed is measured only if at least this many acks arrive during a pause. */
 const RATE_FRAMES = 3
 
-/** 보낸 간격이 이보다 길면 그 사이에 쉰 것으로 본다. */
+/** If the gap between sends is longer than this, there was a pause in between. */
 const PAUSE_MS = 50
-/** 확인 간격이 흔들리는 폭. */
+/** How much the interval between acks jitters. */
 const JITTER_MS = 20
 
 type Frame = { at: number; bytes: number }
 type Trip = { ms: number; bytes: number }
 
-/** 한 화면이 확인(ack)을 얼마나 늦게 보내는지 잰다. 시각은 모두 밀리초다. */
+/** Measures how late a screen sends its acks. All times are in milliseconds. */
 export class Lag {
   private readonly unacked: Frame[] = []
-  /** 보내고 확인받기까지 가장 빨랐던 것. 지금 구간과 앞 구간만 보므로, 보는 중에 망이 바뀌어도 따라간다. */
+  /** The fastest send-to-ack time. Looks only at the current and previous windows, so it follows network changes while viewing. */
   private trip: { since: number; now: Trip; before: Trip | undefined } | undefined
-  /** 이번에 쉬는 동안 받은 확인. 새 프레임이 나가지 않아 망의 속도가 드러난다. */
+  /** Acks received during this pause. No new frames go out, so the network speed shows. */
   private drain:
     | { ackedAt: number; sentAt: number; lastAt: number; frames: number; ms: number; sentMs: number; bytes: number }
     | undefined
-  /** 느린 망에서 1바이트를 보내는 시간. 느리지 않으면 0이다. */
+  /** Time to send 1 byte on a slow network. 0 if it is not slow. */
   private msPerByte = 0
-  /** 디코더가 붙들고 있는 것으로 보이는 장수. */
+  /** How many frames the decoder appears to be holding. */
   private kept = 0
   private keptAt = 0
 
@@ -55,7 +55,7 @@ export class Lag {
       this.drain = undefined
       return
     }
-    // 앞서 쉬기 전에 보낸 프레임과 그 뒤의 것을 함께 세면, 쉰 시간이 보낸 간격에 섞인다.
+    // Counting frames sent before the previous pause together with later ones would mix the pause into the send interval.
     if (!this.drain || newest.at - this.drain.lastAt > PAUSE_MS) {
       this.drain = { ackedAt: now, sentAt: newest.at, lastAt: newest.at, frames: 0, ms: 0, sentMs: 0, bytes: 0 }
       return
@@ -66,19 +66,19 @@ export class Lag {
     d.lastAt = newest.at
     d.frames += frames.length
     for (const f of frames) d.bytes += f.bytes
-    // 보낸 간격보다 확인 간격이 훨씬 길어야 느린 망이다. 왕복이 길기만 하면 둘이 비슷하다. 사이의 값이면 앞의 판단을 둔다.
+    // It is a slow network only if the ack interval is much longer than the send interval. With just a long round trip, the two are similar. For values in between, keep the previous verdict.
     if (d.frames < RATE_FRAMES) return
     if (d.ms > 1.5 * d.sentMs + JITTER_MS) this.msPerByte = d.ms / d.bytes
     else if (d.ms < d.sentMs + JITTER_MS) this.msPerByte = 0
   }
 
-  /** 확인받지 못한 가장 오래된 프레임이 왕복보다 overMs 넘게 늦다. */
+  /** The oldest unacked frame is later than the round trip by more than overMs. */
   late(overMs: number, now: number): boolean {
     const oldest = this.unacked[0]
     return oldest !== undefined && now - oldest.at > this.tripMs() + overMs
   }
 
-  /** 거의 비운 뒤의 확인에도 남아 있던 장과 자기 장을 보내는 시간이 들어 있어, 느린 망에서는 뺀다. */
+  /** Even an ack after almost draining includes the time to send the remaining frames and its own, so subtract it on slow networks. */
   private tripMs(): number {
     if (!this.trip) return 0
     const { now, before } = this.trip
@@ -90,13 +90,13 @@ export class Lag {
     return this.pending <= this.kept + DRAINED
   }
 
-  /** 쉬는 동안, 가장 오래된 프레임의 확인이 올 만한 시간의 두 배. */
+  /** During a pause, twice the time by which the ack of the oldest frame should have arrived. */
   get patienceMs(): number {
     const rate = this.drain && this.drain.bytes > 0 ? this.drain.ms / this.drain.bytes : this.msPerByte
     return 2 * (this.unacked[0]?.bytes ?? 0) * rate
   }
 
-  /** 기다려도 확인이 오지 않았다. 남은 것은 디코더가 붙들고 있는 것으로 본다. */
+  /** No ack came after waiting. Treat what remains as held by the decoder. */
   stuck(now: number): void {
     this.kept = this.pending
     this.keptAt = now

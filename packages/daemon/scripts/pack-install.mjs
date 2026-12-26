@@ -1,6 +1,6 @@
-// Windows 설치 묶음(out/krill-daemon-win-x64.zip)을 만든다.
-//   node scripts/pack-install.mjs <orca 1.4.314에서 꺼낸 orca-terminal-host.exe>
-// 푼 폴더에서 `.\\node.exe daemon.mjs install`로 설치한다.
+// Makes the Windows install bundle (out/krill-daemon-win-x64.zip).
+//   node scripts/pack-install.mjs <orca-terminal-host.exe taken from orca 1.4.314>
+// Install from the unpacked folder with `.\\node.exe daemon.mjs install`.
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'

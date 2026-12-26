@@ -7,7 +7,7 @@ import { expect, test } from 'vitest'
 import { changeCurrent, readCurrent, writeCurrent } from '../src/install/current.js'
 import { cleanup, root as packageRoot, testDir } from './helpers.js'
 
-test('여러 프로세스가 함께 고쳐도 하나도 잃지 않는다', async ({ onTestFinished }) => {
+test('nothing is lost when several processes edit at once', async ({ onTestFinished }) => {
   const root = testDir()
   onTestFinished(() => cleanup(root))
   writeCurrent(root, { runtime: 'r', app: '0' })
@@ -20,7 +20,7 @@ test('여러 프로세스가 함께 고쳐도 하나도 잃지 않는다', async
   expect(existsSync(join(root, 'current.lock'))).toBe(false)
 })
 
-test('강제로 끝난 프로세스가 남긴 잠금은 무시한다', async ({ onTestFinished }) => {
+test('ignores a lock left by a process that was killed', async ({ onTestFinished }) => {
   const root = testDir()
   onTestFinished(() => cleanup(root))
   writeCurrent(root, { runtime: 'r', app: 'a' })
@@ -33,16 +33,16 @@ test('강제로 끝난 프로세스가 남긴 잠금은 무시한다', async ({ 
   expect(readCurrent(root)?.app).toBe('b')
 })
 
-test('고칠 것이 없거나 오류가 나도 잠금을 남기지 않는다', async ({ onTestFinished }) => {
+test('leaves no lock when there is nothing to change or an error occurs', async ({ onTestFinished }) => {
   const root = testDir()
   onTestFinished(() => cleanup(root))
   writeCurrent(root, { runtime: 'r', app: 'a' })
   changeCurrent(root, () => undefined)
   expect(() =>
     changeCurrent(root, () => {
-      throw new Error('오류')
+      throw new Error('failure')
     }),
-  ).toThrow('오류')
+  ).toThrow('failure')
   expect(existsSync(join(root, 'current.lock'))).toBe(false)
   expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'a' })
 })

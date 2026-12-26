@@ -13,10 +13,12 @@ import { FakeLauncher } from './fake-helper.js'
 import { cleanup, conptyDllPath, hostBinary, root, testDir, waitFor } from './helpers.js'
 
 const run = promisify(execFile)
-/** global-setup이 묶어 둔다. */
+/** Bundled by global-setup. */
 const script = join(root, 'out/app/daemon.mjs')
 
-test('serve·pair·clients·revoke 명령이 같은 폴더로 이어진다', async ({ onTestFinished }) => {
+test('the serve, pair, clients and revoke commands work together through the same folder', async ({
+  onTestFinished,
+}) => {
   const dir = testDir()
   onTestFinished(() => cleanup(dir))
   const command = async (...args: string[]) =>
@@ -35,7 +37,7 @@ test('serve·pair·clients·revoke 명령이 같은 폴더로 이어진다', asy
   for (const s of [daemon.stdout, daemon.stderr]) s.on('data', (d) => (log += d))
   const port = await waitFor(() => {
     const m = /127\.0\.0\.1:(\d+)/.exec(log)
-    if (!m) throw new Error(`아직 켜지지 않았다: ${log}`)
+    if (!m) throw new Error(`Not running yet: ${log}`)
     return Number(m[1])
   })
 
@@ -53,15 +55,15 @@ test('serve·pair·clients·revoke 명령이 같은 폴더로 이어진다', asy
   ws.on('close', (code) => (closed = code))
   await new Promise((ok, fail) => ws.once('open', ok).once('error', fail))
   expect(await command('clients')).toContain(id)
-  expect(await command('revoke', id)).toContain('해제했다')
+  expect(await command('revoke', id)).toContain('Revoked')
   await waitFor(() => expect(closed).toBe(4401))
   expect(await command('clients')).not.toContain(id)
-  await expect(command('revoke', id)).rejects.toThrow('등록한 적이 없는')
-  await expect(command('모름')).rejects.toThrow('사용법')
+  await expect(command('revoke', id)).rejects.toThrow('not registered')
+  await expect(command('unknown')).rejects.toThrow('Usage')
   for (const s of [secret, token]) expect(log).not.toContain(s)
 })
 
-test('screen on·status·off 명령이 켜져 있는 데몬에 닿는다', async ({ onTestFinished }) => {
+test('the screen on, status and off commands reach the running daemon', async ({ onTestFinished }) => {
   const dir = testDir()
   onTestFinished(() => cleanup(dir))
   const launcher = new FakeLauncher(dir)
@@ -72,25 +74,25 @@ test('screen on·status·off 명령이 켜져 있는 데몬에 닿는다', async
     (await run(process.execPath, [script, 'screen', ...args, '--dir', dir], { windowsHide: true })).stdout
 
   const before = await screen('status')
-  expect(before).toContain('화면: 꺼짐')
-  expect(before).toContain('아직 확인한 적이 없다')
-  if (process.platform === 'darwin') expect(await screen('on')).toContain('켰다')
+  expect(before).toContain('Screen: off')
+  expect(before).toContain('not checked yet')
+  if (process.platform === 'darwin') expect(await screen('on')).toContain('turned on')
   else {
-    await expect(screen('on')).rejects.toThrow('지원하지 않는다')
+    await expect(screen('on')).rejects.toThrow('does not support')
     new ScreenSetting(dir).set(true)
   }
   await waitFor(() => expect(launcher.helpers[0]?.count('request')).toBe(1))
   const missing = await screen('status')
-  expect(missing).toContain('화면: 켜짐')
-  expect(missing).toContain('화면 및 시스템 오디오 녹음: 허용됨')
-  expect(missing).toMatch(/손쉬운 사용: 허용 안 됨.*시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용/)
+  expect(missing).toContain('Screen: on')
+  expect(missing).toContain('Screen & System Audio Recording: allowed')
+  expect(missing).toMatch(/Accessibility: not allowed.*System Settings > Privacy & Security > Accessibility/)
 
   new ScreenSetting(dir).setPermission({ screen: false, input: true })
   const denied = await screen('status')
   expect(denied).toMatch(
-    /화면 및 시스템 오디오 녹음: 허용 안 됨.*보안 > 화면 및 시스템 오디오 녹음\(옛 macOS는 화면 기록\)/,
+    /Screen & System Audio Recording: not allowed.*Security > Screen & System Audio Recording \(Screen Recording on older macOS\)/,
   )
-  expect(denied).toContain('손쉬운 사용: 허용됨')
+  expect(denied).toContain('Accessibility: allowed')
   for (const service of ['ScreenCapture', 'Accessibility'])
     expect(denied).toContain(`tccutil reset ${service} dev.krill.screen\n`)
   new ScreenSetting(dir).setPermission({ screen: true, input: true })
@@ -102,32 +104,32 @@ test('screen on·status·off 명령이 켜져 있는 데몬에 닿는다', async
   let closed = 0
   ws.on('close', (code) => (closed = code))
   await new Promise((ok, fail) => ws.once('open', ok).once('error', fail))
-  expect(await screen('off')).toContain('껐다')
+  expect(await screen('off')).toContain('turned off')
   await waitFor(() => expect(closed).toBe(4403))
-  expect(await screen('status')).toContain('화면: 꺼짐')
-  for (const bad of [[], ['모름']]) await expect(screen(...bad)).rejects.toThrow('사용법')
+  expect(await screen('status')).toContain('Screen: off')
+  for (const bad of [[], ['unknown']]) await expect(screen(...bad)).rejects.toThrow('Usage')
 })
 
-test('화면을 지원하지 않는 기기에서는 screen on이 설정을 바꾸지 않고 실패한다', ({ onTestFinished }) => {
+test('on a device without screen support, screen on fails without changing the setting', ({ onTestFinished }) => {
   const dir = testDir()
   mkdirSync(dir, { mode: 0o700 })
   onTestFinished(() => cleanup(dir))
   const setting = new ScreenSetting(dir)
   for (const platform of ['win32', 'linux'] as const)
-    expect(() => screenCommand(setting, 'on', platform)).toThrow('지원하지 않는다')
+    expect(() => screenCommand(setting, 'on', platform)).toThrow('does not support')
   expect(setting.get()).toBe(false)
-  expect(screenCommand(setting, 'on', 'darwin')).toContain('켰다')
+  expect(screenCommand(setting, 'on', 'darwin')).toContain('turned on')
   expect(setting.get()).toBe(true)
 })
 
-test('맥 설치 안내는 등록 코드를 만들고 Pitter 설정에서 켜라고 한다', () => {
+test('the Mac install message says to make a pairing code and turn the screen on in the Pitter settings', () => {
   expect(MAC_INSTALLED).toContain('daemon.mjs pair')
-  expect(MAC_INSTALLED).toContain('설정 > 데몬 · 원격')
-  expect(MAC_INSTALLED).not.toContain('등록하지 않는다')
+  expect(MAC_INSTALLED).toContain('Settings > Daemons · remote')
+  expect(MAC_INSTALLED).not.toContain('not registered')
   expect(MAC_INSTALLED).not.toContain('screen on')
 })
 
-test('이미 같은 serve 항목이 있으면 건드리지 않고, 다른 것이 쓰면 멈춘다', async () => {
+test('leaves an identical serve entry alone, and stops if something else is using it', async () => {
   const calls: string[][] = []
   const exec = (status: object) => (args: string[]) => {
     calls.push(args)
@@ -138,43 +140,43 @@ test('이미 같은 serve 항목이 있으면 건드리지 않고, 다른 것이
   calls.length = 0
   await tailscaleServe(47810, exec({ TCP: { 47810: { TCPForward: '127.0.0.1:47810' } } }))
   expect(calls).toHaveLength(1)
-  await expect(tailscaleServe(47810, exec({ TCP: { 47810: { HTTPS: true } } }))).rejects.toThrow('이미')
+  await expect(tailscaleServe(47810, exec({ TCP: { 47810: { HTTPS: true } } }))).rejects.toThrow('already')
   await tailscaleServe(47810, exec({}))
 })
 
-test('tailscale serve가 실패하면 간격을 두고 다시 시도한다', async () => {
+test('if tailscale serve fails, retries at intervals', async () => {
   const logs: string[] = []
   let calls = 0
   const late = (args: string[]) =>
-    args[1] === 'status' && ++calls <= 2 ? Promise.reject(new Error('아직 켜지지 않았다')) : Promise.resolve('')
+    args[1] === 'status' && ++calls <= 2 ? Promise.reject(new Error('not running yet')) : Promise.resolve('')
   await keepServing(47810, (line) => logs.push(line), late, [1, 5])
   expect(calls).toBe(3)
-  // 계속 실패해도 기록이 쌓이지 않게 처음 한 번과 성공만 적는다.
+  // Logs only the first failure and the success, so the log does not pile up if it keeps failing.
   expect(logs).toHaveLength(2)
-  expect(logs[0]).toContain('아직 켜지지 않았다')
+  expect(logs[0]).toContain('not running yet')
 
-  // 사람이 고쳐야 하는 일은 다시 시도하지 않는다.
+  // What a person has to fix is not retried.
   calls = 0
   const taken = () => (calls++, Promise.resolve(JSON.stringify({ TCP: { 47810: { HTTPS: true } } })))
   await keepServing(47810, (line) => logs.push(line), taken, [1])
   expect(calls).toBe(1)
-  expect(logs.at(-1)).toContain('이미')
+  expect(logs.at(-1)).toContain('already')
 })
 
-test('status는 설치 정보가 깨졌으면 다시 설치하라고 한다', async ({ onTestFinished }) => {
+test('status says to install again if the install information is corrupt', async ({ onTestFinished }) => {
   const base = testDir()
   onTestFinished(() => cleanup(base))
   mkdirSync(join(base, 'krill/daemon'), { recursive: true })
   writeFileSync(join(base, 'krill/daemon/current.json'), '{"runtime":')
   const env = { ...process.env, LOCALAPPDATA: base }
   const { stdout } = await run(process.execPath, [script, 'status'], { windowsHide: true, env })
-  expect(stdout).toContain('설치 정보가 깨졌다. 설치 명령을 다시 실행한다\n')
+  expect(stdout).toContain('The install information is corrupt. Run the install command again\n')
 })
 
-test('status는 설치하지 않았으면 그렇다고 알리고 폴더를 만들지 않는다', async () => {
+test('status says so if it is not installed, and creates no folder', async () => {
   const base = testDir()
   const env = { ...process.env, LOCALAPPDATA: base }
   const { stdout } = await run(process.execPath, [script, 'status'], { windowsHide: true, env })
-  expect(stdout).toBe('꺼져 있다\n설치하지 않았다\n열린 터미널 0개\n')
+  expect(stdout).toBe('Not running\nNot installed\nOpen terminals: 0\n')
   expect(existsSync(base)).toBe(false)
 })

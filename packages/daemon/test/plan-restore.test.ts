@@ -39,7 +39,7 @@ const plan = (s: SavedSession[], h: HostHello) => {
 }
 const none = { live: [], exited: [], lost: [], done: [], unknown: [] }
 
-test('호스트 PID, ptyId, 셸 PID가 모두 맞아야 같은 셸이다', () => {
+test('it is the same shell only if the host PID, ptyId and shell PID all match', () => {
   expect(plan([saved('a', 1, 100)], hello([shell(1, 100)]))).toEqual({ ...none, live: [['a', 100]] })
   expect(plan([saved('a', 1, 100)], hello([shell(1, 101)]))).toEqual({ ...none, lost: ['a'], unknown: [101] })
   expect(plan([saved('a', 1, 100, { hostPid: 8 })], hello([shell(1, 100)]))).toEqual({
@@ -49,17 +49,17 @@ test('호스트 PID, ptyId, 셸 PID가 모두 맞아야 같은 셸이다', () =>
   })
 })
 
-test('셸을 띄우는 중에 저장됐거나 정보가 깨졌으면 meta로 찾는다', () => {
+test('if saved while the shell was starting, or the information is corrupt, finds it by meta', () => {
   const unsure = saved('a', 0, 0, { hostPid: 0 })
   expect(plan([unsure], hello([shell(1, 100, 'a')]))).toEqual({ ...none, live: [['a', 100]] })
   expect(plan([unsure], hello([shell(1, 100, 'b')]))).toEqual({ ...none, lost: ['a'], unknown: [100] })
 })
 
-test('meta가 다른 세션을 가리키면 붙이지 않는다', () => {
+test('does not attach if meta points to another session', () => {
   expect(plan([saved('a', 1, 100)], hello([shell(1, 100, 'b')]))).toEqual({ ...none, lost: ['a'], unknown: [100] })
 })
 
-test('끝난 셸은 종료 코드를 얻고, 전부터 끝나 있던 세션은 그대로다', () => {
+test('a shell that ended gets its exit code, and a session that had already ended stays as it is', () => {
   const list = [saved('a', 1, 100), saved('b', 2, 200, { alive: false, exitCode: 3 })]
   expect(plan(list, hello([], [{ ptyId: 1, exitCode: 9 }]))).toEqual({ ...none, exited: [['a', 9]], done: ['b'] })
 })
