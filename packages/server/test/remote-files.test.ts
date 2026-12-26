@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   UNLOCK_HEADER,
   type Connection,
@@ -381,6 +381,63 @@ describe('전송', { timeout: 3 * LOST_MS }, () => {
     expect((await s.call(`/transfers/${second.id}`, 'DELETE')).body).toEqual({ ok: true })
     expect(parts(s.remote)).toEqual([])
     expect((await s.call<Transfer[]>('/transfers')).body).toEqual([])
+  })
+
+  test.skipIf(windows || process.getuid?.() === 0)(
+    '작은 파일 하나가 실패해도 함께 옮기던 것은 마치고, 이으면 남은 것만 옮긴다',
+    async () => {
+      const s = await setup()
+      fs.mkdirSync(join(s.local, 'd'))
+      for (let i = 0; i < 20; i++) fs.writeFileSync(join(s.local, 'd', `f${i}`), `내용 ${i}`)
+      const bytes = fs.readdirSync(join(s.local, 'd')).reduce((n, x) => n + fs.statSync(join(s.local, 'd', x)).size, 0)
+      const blocked = join(s.local, 'd', fs.readdirSync(join(s.local, 'd'))[2]!)
+      fs.chmodSync(blocked, 0)
+      const { id } = (await s.send('up', [join(s.local, 'd')], s.home)).body
+      const stopped = await s.wait(id, 'failed')
+      expect(stopped.failure).toBe('denied')
+      expect(stopped.files).toEqual({ done: 7, total: 20 })
+      const kept = fs.readdirSync(join(s.remote, 'd')).filter((x) => !x.includes('.pitter-'))
+      expect(kept).toHaveLength(7)
+      const inodes = kept.map((x) => fs.statSync(join(s.remote, 'd', x)).ino)
+      fs.chmodSync(blocked, 0o644)
+      await act(s, id, 'resume')
+      expect(await s.wait(id, 'done')).toMatchObject({
+        files: { done: 20, total: 20 },
+        bytes: { done: bytes, total: bytes },
+      })
+      // 권한은 계획을 세울 때의 것을 따른다.
+      fs.chmodSync(join(s.remote, 'd', basename(blocked)), 0o644)
+      for (let i = 0; i < 20; i++) expect(fs.readFileSync(join(s.remote, 'd', `f${i}`), 'utf8')).toBe(`내용 ${i}`)
+      // 이미 옮긴 것은 다시 만들지 않는다.
+      expect(kept.map((x) => fs.statSync(join(s.remote, 'd', x)).ino)).toEqual(inodes)
+      expect(parts(s.remote)).toEqual([])
+    },
+  )
+
+  test.skipIf(windows)('작은 파일을 옮기다 멈추고 취소하면 임시 파일이 남지 않고, 이으면 모두 옮긴다', async () => {
+    const s = await setup()
+    fs.mkdirSync(join(s.local, 'd'))
+    const data = randomBytes(200 * 1024)
+    for (let i = 0; i < 400; i++) fs.writeFileSync(join(s.local, 'd', `f${i}`), data)
+    const go = async (onConflict?: string) => {
+      const { id } = (await s.send('up', [join(s.local, 'd')], s.home, onConflict ? { onConflict } : {})).body
+      await until(async () => {
+        const t = (await s.call<Transfer[]>('/transfers')).body.find((x) => x.id === id)!
+        expect(t.files.done).toBeGreaterThan(8)
+      })
+      const paused = (await act(s, id, 'pause')).body
+      expect(paused.state).toBe('paused')
+      expect(paused.files.done).toBeLessThan(400)
+      return id
+    }
+    expect((await s.call(`/transfers/${await go()}`, 'DELETE')).body).toEqual({ ok: true })
+    expect(parts(s.remote)).toEqual([])
+    const id = await go('overwrite')
+    await act(s, id, 'resume')
+    const done = await s.wait(id, 'done', 30_000)
+    expect(done.bytes).toEqual({ done: 400 * data.length, total: 400 * data.length })
+    expect(fs.readdirSync(join(s.remote, 'd'))).toHaveLength(400)
+    for (let i = 0; i < 400; i++) expect(fs.readFileSync(join(s.remote, 'd', `f${i}`)).equals(data)).toBe(true)
   })
 
   test('Pitter를 다시 켜면 멈춤으로 보이고, 이으면 끝난다', async () => {

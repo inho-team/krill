@@ -14,7 +14,7 @@ import type { Store } from '../storage/store.js'
 import { fileError, refuse } from './file-errors.js'
 import type { Lease, RemoteSessions } from './remote-sessions.js'
 import { download, dropLocalPart, remotePart, upload } from './transfer-copy.js'
-import { planTransfer, type Planned } from './transfer-plan.js'
+import { planTransfer, type Planned, type PlannedFile } from './transfer-plan.js'
 import { localSide, remoteSide } from './transfer-sides.js'
 
 /** 연결마다 함께 도는 전송 수. */
@@ -24,6 +24,20 @@ const KEEP_DONE = 50
 /** 진행을 알리는 간격과 디스크에 적는 간격. */
 const TELL_MS = 400
 const SAVE_MS = 2000
+/** 이보다 크지 않은 파일은 여러 개를 함께 옮긴다. 파일마다 서버와 여덟 번쯤 오가므로 하나씩 하면 먼 서버에서 느리다. */
+const SMALL = 256 * 1024
+const SMALL_TOGETHER = 8
+
+const COPY = { up: upload, down: download }
+/** 임시 파일의 표시. 전송과 순서로 정해진다. */
+const partOf = (saved: SavedTransfer, at: number) => `${saved.id}-${at}`
+
+/** at부터 이어진 작은 파일의 수. 1이면 하나만 옮긴다. */
+function batchAt(files: PlannedFile[], at: number): number {
+  const next = files.slice(at, at + SMALL_TOGETHER)
+  const big = next.findIndex((f) => f.size > SMALL)
+  return Math.max(1, big < 0 ? next.length : big)
+}
 
 type Live = {
   saved: SavedTransfer
@@ -198,36 +212,90 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
         signal.throwIfAborted()
         if (!(await side.stat(dir))) await side.mkdir(dir)
       }
-    const copy = saved.direction === 'up' ? upload : download
     while (saved.next < plan.files.length) {
       signal.throwIfAborted()
-      const file = plan.files[saved.next]!
-      let size = file.size
-      await copy({
-        files,
-        file,
-        part: `${saved.id}-${saved.next}`,
-        resume: saved.part,
-        signal,
-        started: (source) => {
-          // 계획을 세운 뒤로 크기가 바뀌었으면 전체 크기도 맞춘다.
-          saved.bytes += source.size - (saved.part?.size ?? size)
-          size = source.size
-          saved.part = source
-          this.save(live)
-        },
-        progress: (bytes) => {
-          live.now = bytes
-          this.tell()
-        },
-      })
-      saved.next++
-      saved.done += size
+      const batch = saved.part ? 1 : batchAt(plan.files, saved.next)
+      if (batch > 1) await this.copySmall(live, files, plan.files, batch, signal)
+      else await this.copyOne(live, files, plan.files[saved.next]!, signal)
       live.now = 0
-      delete saved.part
       if (this.now() - live.savedAt > SAVE_MS) this.save(live)
       this.tell()
     }
+  }
+
+  private async copyOne(live: Live, files: RemoteFiles, file: PlannedFile, signal: AbortSignal): Promise<void> {
+    const { saved } = live
+    let size = file.size
+    await COPY[saved.direction]({
+      files,
+      file,
+      part: partOf(saved, saved.next),
+      resume: saved.part,
+      signal,
+      started: (source) => {
+        // 계획을 세운 뒤로 크기가 바뀌었으면 전체 크기도 맞춘다.
+        saved.bytes += source.size - (saved.part?.size ?? size)
+        size = source.size
+        saved.part = source
+        this.save(live)
+      },
+      progress: (bytes) => {
+        live.now = bytes
+        this.tell()
+      },
+    })
+    saved.next++
+    saved.done += size
+    delete saved.part
+  }
+
+  /**
+   * 작은 파일 여러 개를 함께 옮긴다. 하나가 실패해도 나머지는 마치고, 마친 것을 적어 이을 때 건너뛴다.
+   * 작은 파일은 이어 옮기지 않고 처음부터 다시 옮긴다.
+   */
+  private async copySmall(
+    live: Live,
+    files: RemoteFiles,
+    plan: PlannedFile[],
+    batch: number,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const { saved } = live
+    saved.batch = batch
+    const ahead = (saved.ahead ??= [])
+    this.save(live)
+    const moved = new Map<number, number>()
+    const one = async (at: number): Promise<void> => {
+      const file = plan[at]!
+      let size = file.size
+      await COPY[saved.direction]({
+        files,
+        file,
+        part: partOf(saved, at),
+        resume: undefined,
+        signal,
+        started: (source) => void (size = source.size),
+        progress: (bytes) => {
+          moved.set(at, bytes)
+          live.now = [...moved.values()].reduce((a, b) => a + b, 0)
+          this.tell()
+        },
+      })
+      moved.delete(at)
+      saved.bytes += size - file.size
+      saved.done += size
+      ahead.push(at)
+    }
+    const left = Array.from({ length: batch }, (_, i) => saved.next + i).filter((at) => !ahead.includes(at))
+    const results = await Promise.allSettled(left.map(one))
+    const bad = results.find((r) => r.status === 'rejected')
+    if (bad) {
+      live.now = 0
+      throw bad.reason
+    }
+    saved.next += batch
+    delete saved.batch
+    delete saved.ahead
   }
 
   private async stop(live: Live): Promise<void> {
@@ -246,9 +314,16 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
 
   /** 옮기다 만 임시 파일을 지운다. 지우지 못한 서버의 파일은 그 자리를 돌려준다. */
   private async dropPart({ saved }: Live): Promise<string | undefined> {
-    const file = saved.part && this.plans.get(saved.id)?.files[saved.next]
-    if (!file) return undefined
-    const part = `${saved.id}-${saved.next}`
+    const count = saved.part ? 1 : (saved.batch ?? 0)
+    let leftover: string | undefined
+    for (let at = saved.next; at < saved.next + count; at++) {
+      const file = this.plans.get(saved.id)?.files[at]
+      if (file && !saved.ahead?.includes(at)) leftover ??= await this.dropOne(saved, file, partOf(saved, at))
+    }
+    return leftover
+  }
+
+  private async dropOne(saved: SavedTransfer, file: PlannedFile, part: string): Promise<string | undefined> {
     if (saved.direction === 'down') {
       await dropLocalPart(file.to, part).catch(() => {})
       return undefined
@@ -280,7 +355,7 @@ export class Transfers extends EventEmitter<{ changed: [] }> {
       items: saved.items,
       to: saved.to,
       state: saved.state,
-      files: { done: saved.next, total: saved.total },
+      files: { done: saved.next + (saved.ahead?.length ?? 0), total: saved.total },
       bytes: { done: Math.min(saved.done + now, saved.bytes), total: saved.bytes },
       skipped: saved.skipped,
       ...(file ? { current: file.at } : {}),
