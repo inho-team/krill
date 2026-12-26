@@ -11,20 +11,20 @@ import {
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
 const host = process.env.PITTER_E2E_HOST
-test.skip(!host || !process.env.PITTER_E2E_PORT, '별도 포트로 실행한 실제 시험 서버가 필요하다.')
+test.skip(!host || !process.env.PITTER_E2E_PORT, 'Needs a real test server running on a separate port.')
 
-// 첫 요청을 보내지 않고 실제 Orca 구독, 빈 기록과 작성창을 확인한다.
-test('실제 빈 대화에 연결한 뒤 명령 목록을 열고 한글 초안을 유지한다', async ({ page }) => {
+// Checks the real Orca subscription, empty history and composer without sending a first request.
+test('opens the command list after connecting to a real empty chat and keeps a Hangul draft', async ({ page }) => {
   test.setTimeout(90000)
   prepareDevHome()
   const conn = loadDevHost(host!)
   const repo = (await listRepos(conn)).find((r) => r.path.replaceAll('\\', '/').endsWith('/' + SCRATCH_REPO))
-  if (!repo) throw new Error('시험 저장소가 없다.')
+  if (!repo) throw new Error('No test repository.')
   const { worktrees } = await listWorktrees(conn, repo.id)
   const matches = worktrees.filter(
     (w) => !w.isMain && w.repoId === repo.id && w.path.replaceAll('\\', '/').split('/').at(-1)?.startsWith(E2E_SCRATCH),
   )
-  if (matches.length !== 1) throw new Error('이 포트의 시험 워크트리 하나만 필요하다.')
+  if (matches.length !== 1) throw new Error('Exactly one test worktree is needed on this port.')
   const sessionId = 'krill-' + randomUUID()
   await createEmptyAgentSession(conn, { worktreeId: matches[0]!.id, agent: 'claude', sessionId })
   try {

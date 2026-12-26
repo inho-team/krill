@@ -130,7 +130,7 @@ function ReportsPanel({
         const r = await client.history(id, { op: 'read', provider: p, scope, range })
         if ('report' in r) report = r.report
       } catch {
-        /* 공급자별로 오류를 구분한다. */
+        /* Separates errors by provider. */
       }
       if (!live) return
       set((prev) => ({ ...prev, [p]: report }))

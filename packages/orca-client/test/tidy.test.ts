@@ -23,13 +23,13 @@ const row = (id: string, evaluation: object, over = {}) => ({
   ...over,
 })
 
-test('orca가 병합됐고 지워도 된다고 본 것만 고르고, 읽기만 하는 미리보기로 묻는다', async () => {
+test('picks only those orca saw as merged and safe to delete, and asks with a read-only preview', async () => {
   reply = {
     evaluatedAt: 1,
     rows: [
       row('done', { action: 'delete', reason: 'merged' }, { prNumber: 7, sizeBytes: 9 }),
       row('busy', { action: 'keep', cause: 'agent-running', reason: 'merged' }),
-      // 프로젝트별 규칙이 있는 저장소는 다른 까닭으로도 답한다.
+      // Repositories with per-project rules also answer with other reasons.
       row('old', { action: 'delete', reason: 'inactive' }),
     ],
   }

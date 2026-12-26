@@ -1,8 +1,8 @@
 /**
- * 화면 모듈을 맥북에서 확인하는 도구. 저장소 루트에서 Node 24로 돌린다.
- *   node --import tsx packages/daemon/scripts/screen-check.ts <등록 코드> [--mbps <n>]
- * 127.0.0.1에 확인 화면(screen-check.html)을 열고 데몬의 /v1/screen과 잇는다. 측정은 화면의 `window.check`로 한다.
- * 토큰은 이 프로세스의 메모리에만 둔다. 출력에는 주소, 코드, 입력한 글자를 남기지 않는다.
+ * A tool for checking the screen module from the local Mac. Run it with Node 24 from the repository root.
+ *   node --import tsx packages/daemon/scripts/screen-check.ts <pairing code> [--mbps <n>]
+ * Opens a check page (screen-check.html) on 127.0.0.1 and connects it to the daemon's /v1/screen. Measure with `window.check` on the page.
+ * The token stays only in this process's memory. The output contains no addresses, codes or typed characters.
  */
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -16,30 +16,30 @@ import * as z from 'zod'
 import { decodeCode, type DaemonCode } from '../src/protocol.js'
 
 const CALL_MS = 10_000
-/** 데몬은 화면 연결에 5초마다 ping을 보낸다. 이만큼 조용하면 끊긴 것으로 본다. */
+/** The daemon pings the screen connection every 5 seconds. If it is silent this long, treat it as dropped. */
 const SILENCE_MS = 20_000
 const CHUNK_BYTES = 4096
-const USAGE = '사용법: node --import tsx packages/daemon/scripts/screen-check.ts <등록 코드> [--mbps <n>]'
+const USAGE = 'Usage: node --import tsx packages/daemon/scripts/screen-check.ts <pairing code> [--mbps <n>]'
 
 const Mbps = z.number().min(0.1).max(1000)
-/** 확인 화면이 이 도구에 시키는 일. 나머지는 ScreenInput이며 데몬으로 간다. */
+/** What the check page asks this tool to do. Everything else is ScreenInput and goes to the daemon. */
 const Control = z.discriminatedUnion('check', [
-  /** null이면 제한을 푼다. */
+  /** null removes the limit. */
   z.object({ check: z.literal('throttle'), mbps: Mbps.nullable() }),
-  /** cut은 닫기 프레임 없이 TCP를 끊고, silent는 연결을 둔 채 읽기와 답을 멈춘다. */
+  /** cut drops TCP without a close frame; silent keeps the connection but stops reading and replying. */
   z.object({ check: z.literal('drop'), mode: z.enum(['cut', 'silent']) }),
   z.object({ check: z.literal('rtt') }),
   z.object({ check: z.literal('end') }),
 ])
 
 /**
- * 데몬까지의 TCP 연결. 받는 쪽은 정한 속도보다 빨리 소켓을 읽지 않는다.
- * 그래서 나머지는 커널 버퍼와 보내는 쪽에 쌓이고, 느린 망처럼 실제로 밀린다.
+ * TCP connection to the daemon. The receiving side does not read the socket faster than the set speed.
+ * The rest piles up in kernel buffers and at the sender, so it really falls behind as on a slow network.
  */
 class Line extends Duplex {
   private readonly socket: Socket
   frozen = false
-  /** 다음 읽기를 기다리는 중 */
+  /** Waiting for the next read */
   private waiting = false
   private readAt = 0
 
@@ -56,9 +56,9 @@ class Line extends Duplex {
         buffer: Buffer.alloc(CHUNK_BYTES),
         callback: (size, buffer) => {
           const now = performance.now()
-          // 타이머가 늦은 만큼만 몰아 읽는다.
+          // Read in a burst only as much as the timer was late.
           if (this.mbps) this.readAt = Math.max(this.readAt, now - 20) + (size * 8) / (this.mbps * 1000)
-          // 다음 읽기는 _read가 정한다.
+          // _read decides the next read.
           this.push(Buffer.from(buffer.subarray(0, size)))
           return false
         },
@@ -70,7 +70,7 @@ class Line extends Duplex {
     })
   }
 
-  /** 읽기와 답을 모두 멈춘다. 상대에게는 연결이 살아 있는 것처럼 보인다. */
+  /** Stops both reading and replying. To the other side the connection looks alive. */
   freeze(): void {
     this.frozen = true
     this.socket.pause()
@@ -83,7 +83,7 @@ class Line extends Duplex {
       this.waiting = false
       if (!this.frozen && !this.destroyed) this.socket.resume()
     }
-    // onread가 false로 멈춘 뒤에 다시 읽도록 늘 다음 차례로 미룬다. 제한이 없을 때는 타이머(1ms)도 느리다.
+    // Always defer to the next turn so reading resumes after onread has stopped it with false. Without a limit, even a timer (1 ms) is too slow.
     const wait = this.mbps ? this.readAt - performance.now() : 0
     if (wait < 1) setImmediate(read)
     else setTimeout(read, wait)
@@ -106,14 +106,16 @@ const say = (line: string) => console.log(line)
 const call = (code: DaemonCode, path: string, init: RequestInit) =>
   fetch(`http://${code.address}:${code.port}${path}`, { ...init, signal: AbortSignal.timeout(CALL_MS) })
 
-/** 일회용 코드를 토큰으로 바꾼다. 오류 글에는 주소가 들어 있어 쓰지 않는다. */
+/** Exchanges the one-time code for a token. The error text contains the address, so it is not used. */
 async function claim(code: DaemonCode): Promise<string | undefined> {
   try {
     const res = await call(code, '/v1/claim', { method: 'POST', body: JSON.stringify({ code: code.secret }) })
     if (res.ok) return z.object({ token: z.string() }).parse(await res.json()).token
-    say(`데몬이 등록을 거절했다(${res.status}). 코드를 새로 만든다`)
+    say(`The daemon refused the registration (${res.status}). Make a new code`)
   } catch {
-    say('데몬에 등록하지 못했다. 답을 받지 못한 것이라면 등록이 남았을 수 있으니 데몬의 clients 명령으로 확인한다')
+    say(
+      "Could not register with the daemon. If no reply was received, the registration may remain, so check with the daemon's clients command",
+    )
   }
   return undefined
 }
@@ -122,13 +124,17 @@ async function deregister(code: DaemonCode, token: string): Promise<boolean> {
   const res = await call(code, '/v1/self', { method: 'DELETE', headers: { authorization: `Bearer ${token}` } }).catch(
     () => undefined,
   )
-  // 401은 데몬에서 이미 해제한 것이다.
+  // 401 means the daemon has already revoked it.
   const gone = res?.ok === true || res?.status === 401
-  say(gone ? '등록을 해제했다' : '등록을 해제하지 못했다. 데몬의 clients와 revoke 명령으로 지운다')
+  say(
+    gone
+      ? 'Registration revoked'
+      : "Could not revoke the registration. Remove it with the daemon's clients and revoke commands",
+  )
   return gone
 }
 
-/** 확인 화면 하나를 데몬의 화면 연결 하나와 잇는다. */
+/** Connects one check page to one screen connection of the daemon. */
 function join(page: WebSocket, line: Line, code: DaemonCode, token: string, end: () => void): WebSocket {
   const tell = (event: object) => {
     if (page.readyState === page.OPEN) page.send(JSON.stringify({ type: 'check', ...event }))
@@ -143,7 +149,7 @@ function join(page: WebSocket, line: Line, code: DaemonCode, token: string, end:
     clearTimeout(silence)
     if (!line.frozen) silence = setTimeout(() => up.terminate(), SILENCE_MS)
   }
-  /** 앞서 보낸 입력이 데몬에 닿은 뒤에 답이 온다. */
+  /** The reply comes after the input sent earlier has reached the daemon. */
   const roundTrip = () =>
     new Promise<number | null>((done) => {
       if (up.readyState !== up.OPEN) return done(null)
@@ -164,7 +170,11 @@ function join(page: WebSocket, line: Line, code: DaemonCode, token: string, end:
     const ms = await roundTrip()
     if (m.check === 'rtt') return tell({ event: 'rtt', ms })
     if (ms === null) return tell({ event: 'drop_failed' })
-    say(m.mode === 'cut' ? '닫기 없이 연결을 끊었다' : '연결을 둔 채 읽기와 답을 멈췄다')
+    say(
+      m.mode === 'cut'
+        ? 'Dropped the connection without closing it'
+        : 'Kept the connection but stopped reading and replying',
+    )
     if (m.mode === 'cut') line.destroy()
     else line.freeze()
     clearTimeout(silence)
@@ -180,7 +190,7 @@ function join(page: WebSocket, line: Line, code: DaemonCode, token: string, end:
     if (page.readyState === page.OPEN) page.send(data, { binary })
   })
   up.on('unexpected-response', (_req, res) => {
-    say(`데몬이 화면 연결을 거절했다: ${res.statusCode}`)
+    say(`The daemon refused the screen connection: ${res.statusCode}`)
     tell({ event: 'refused', status: res.statusCode })
     up.terminate()
   })
@@ -188,7 +198,7 @@ function join(page: WebSocket, line: Line, code: DaemonCode, token: string, end:
   up.on('close', (closed) => {
     clearTimeout(silence)
     if (page.readyState !== page.OPEN) return
-    say(`데몬과의 화면 연결이 닫혔다: ${closed}`)
+    say(`The screen connection to the daemon closed: ${closed}`)
     tell({ event: 'closed', code: closed })
     page.close()
   })
@@ -209,7 +219,7 @@ function join(page: WebSocket, line: Line, code: DaemonCode, token: string, end:
     else tell({ event: 'bad_message' })
   })
   page.on('error', () => undefined)
-  // silent로 멈춘 연결은 데몬이 스스로 알아챌 때까지 둔다.
+  // A connection stopped with silent is left until the daemon notices by itself.
   page.on('close', () => {
     if (!line.frozen) up.terminate()
   })
@@ -219,7 +229,7 @@ function join(page: WebSocket, line: Line, code: DaemonCode, token: string, end:
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { mbps: { type: 'string' } } })
   const mbps = values.mbps === undefined ? null : Mbps.parse(Number(values.mbps))
-  if (positionals.length !== 1) throw new Error('등록 코드 하나가 필요하다')
+  if (positionals.length !== 1) throw new Error('Exactly one pairing code is required')
   const code = decodeCode(positionals[0]!)
 
   const secret = randomBytes(24).toString('base64url')
@@ -227,7 +237,7 @@ async function main(): Promise<void> {
   const pages = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 64 * 1024 })
   const lines = new Set<Line>()
 
-  // 등록하는 중에 끝내도 받은 토큰을 해제하도록 신호부터 받는다.
+  // Listen for signals first, so that the token is revoked even if stopped while registering.
   let ending = false
   const finish = async (failed = false) => {
     if (ending) return
@@ -242,8 +252,8 @@ async function main(): Promise<void> {
   }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void finish())
   const crashed = (e: unknown) => {
-    // 오류 글에는 주소나 경로가 섞일 수 있어 종류만 쓴다.
-    say(`예상하지 못한 오류로 끝낸다: ${(e as NodeJS.ErrnoException)?.code ?? (e as Error)?.name ?? 'unknown'}`)
+    // The error text may contain addresses or paths, so use only its type.
+    say(`Stopped by an unexpected error: ${(e as NodeJS.ErrnoException)?.code ?? (e as Error)?.name ?? 'unknown'}`)
     void finish(true)
   }
   process.on('uncaughtException', crashed)
@@ -254,7 +264,7 @@ async function main(): Promise<void> {
   const token = await claiming
   if (token === undefined) return finish(true)
   if (ending) return
-  say('데몬에 등록했다')
+  say('Registered with the daemon')
 
   await new Promise<void>((ok, fail) => http.once('error', fail).listen(0, '127.0.0.1', ok))
   const host = `127.0.0.1:${(http.address() as AddressInfo).port}`
@@ -265,7 +275,7 @@ async function main(): Promise<void> {
     'x-content-type-options': 'nosniff',
     'content-security-policy': `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src ws://${host}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
   }
-  // 다른 웹 페이지가 주소를 바꿔치기(DNS rebinding)하거나 추측해 붙지 못하게 Host와 비밀을 함께 본다.
+  // Checks both Host and the secret, so that other web pages cannot connect by swapping the address (DNS rebinding) or guessing.
   const allowed = (req: IncomingMessage, path: string) =>
     req.headers.host === host && req.url === `/${secret}/${path}` && req.method === 'GET'
   http.on('request', (req, res) => {
@@ -284,8 +294,8 @@ async function main(): Promise<void> {
       join(page, line, code, token, () => void finish())
     })
   })
-  say(`확인 화면: http://${host}/${secret}/`)
-  say('끝내려면 Ctrl+C를 누르거나 화면의 끝내기를 누른다')
+  say(`Check page: http://${host}/${secret}/`)
+  say('To stop, press Ctrl+C or the End button on the page')
 }
 
 main().catch(() => {

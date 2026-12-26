@@ -20,17 +20,17 @@ export const hostBinary = join(
   process.platform,
   win ? 'orca-terminal-host.exe' : 'orca-terminal-host',
 )
-/** 확인용 묶음(windows-check)에는 node_modules가 없어 경로를 환경 변수로 준다. */
+/** The check bundle (windows-check) has no node_modules, so the path is given in an environment variable. */
 export const conptyDllPath = win ? (process.env.KRILL_CONPTY_DLL ?? findConpty()) : undefined
 
-/** global-setup이 driver.ts를 묶어 둔다. */
+/** global-setup bundles driver.ts here. */
 export const driverFiles: { script: string; binary: string; conptyDllPath?: string } = {
   script: join(root, 'out/test/driver.mjs'),
   binary: hostBinary,
   ...(conptyDllPath ? { conptyDllPath } : {}),
 }
 
-/** npm node-pty에 든 Microsoft ConPTY. */
+/** Microsoft ConPTY from npm node-pty. */
 function findConpty(): string {
   const base = join(dirname(createRequire(import.meta.url).resolve('node-pty/package.json')), 'third_party/conpty')
   const [version] = readdirSync(base)
@@ -39,7 +39,7 @@ function findConpty(): string {
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
-/** Windows CI에서는 PowerShell 여럿이 함께 뜨느라 첫 명령의 결과가 20초를 넘겨 나오기도 한다. */
+/** On Windows CI many PowerShells start at once, so the first command's result can take more than 20 seconds. */
 const WAIT_MS = win ? 60_000 : 20_000
 
 export async function waitFor<T>(check: () => T | Promise<T>, ms = WAIT_MS): Promise<T> {
@@ -54,7 +54,7 @@ export async function waitFor<T>(check: () => T | Promise<T>, ms = WAIT_MS): Pro
   }
 }
 
-/** Unix 소켓 경로는 짧아야 해서 macOS의 긴 임시 폴더를 쓰지 않는다. */
+/** Unix socket paths must be short, so the long macOS temporary folder is not used. */
 export const testDir = () => join(win ? tmpdir() : '/tmp', `krill-d1-${randomBytes(4).toString('hex')}`)
 
 export function testShell(): { file: string; args: string[] } {
@@ -65,7 +65,7 @@ export function testShell(): { file: string; args: string[] } {
 }
 
 export const ENTER = win ? '\r' : '\n'
-/** 결과 문자열(a+b)이 명령 줄에는 그대로 없다. 입력 메아리를 출력으로 세지 않는다. */
+/** The result string (a+b) does not appear as is in the command line, so echoed input is not counted as output. */
 export const printLine = (a: string, b: string) =>
   (win ? `Write-Output ('${a}'+'${b}')` : `printf '%s%s\\n' '${a}' '${b}'`) + ENTER
 
@@ -78,10 +78,10 @@ export function isAlive(pid: number): boolean {
   }
 }
 
-/** 이 폴더의 호스트(시험이 띄운 것)에 끝내라고 알리고 폴더를 지운다. */
+/** Tells the host in this folder (started by the test) to end, and deletes the folder. */
 export async function cleanup(dir: string): Promise<void> {
   const { endpoint, tokenPath } = hostAddress(dir)
-  // 데몬을 방금 죽였으면 호스트가 끊김을 알아챌 때까지 잠깐 거절한다.
+  // If the daemon was just killed, connections are refused briefly until the host notices the drop.
   const host = await waitFor(
     () =>
       HostClient.connect({ endpoint, tokenPath, startBuffered: false, timeoutMs: 0 }).catch((e) => {
@@ -95,7 +95,7 @@ export async function cleanup(dir: string): Promise<void> {
     await host.call({ op: 'shutdown' }).catch(() => undefined)
     host.destroy()
     await waitFor(() => {
-      if (isAlive(pid)) throw new Error(`호스트가 남아 있다: ${pid}`)
+      if (isAlive(pid)) throw new Error(`The host is still running: ${pid}`)
     })
   }
   await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
@@ -103,7 +103,7 @@ export async function cleanup(dir: string): Promise<void> {
 
 export type Driver = Awaited<ReturnType<typeof spawnDriver>>
 
-/** SessionManager를 별도 프로세스(driver.ts)로 띄워 조작한다. 강제 종료를 시험하려고 쓴다. */
+/** Starts SessionManager as a separate process (driver.ts) and controls it. Used to test forced termination. */
 export async function spawnDriver(dir: string, files = driverFiles) {
   const args = [files.script, dir, files.binary, ...(files.conptyDllPath ? [files.conptyDllPath] : [])]
   const child = spawn(process.execPath, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
@@ -112,7 +112,7 @@ export async function spawnDriver(dir: string, files = driverFiles) {
   child.stderr.on('data', (d) => (stderr += d))
   child.stdin.on('error', () => undefined)
   const exited = new Promise<void>((r) => child.once('close', () => r()))
-  void exited.then(() => waiting.splice(0).forEach((w) => w.fail(new Error(stderr || '드라이버가 끝났다'))))
+  void exited.then(() => waiting.splice(0).forEach((w) => w.fail(new Error(stderr || 'The driver ended'))))
   createInterface({ input: child.stdout }).on('line', (line) => waiting.shift()?.ok(line))
   const next = () => new Promise<string>((ok, fail) => waiting.push({ ok, fail }))
   const call = async <T>(op: string, ...params: unknown[]): Promise<T> => {
@@ -131,7 +131,7 @@ export async function spawnDriver(dir: string, files = driverFiles) {
     list: () => call<SessionInfo[]>('list'),
     close: (id: string) => call<void>('close', id),
     text: async (id: string) => plainText(await call<Checkpoint>('snapshot', id)),
-    /** 비정상 종료. Windows에서는 TerminateProcess다. */
+    /** Abnormal termination. On Windows this is TerminateProcess. */
     kill: async () => {
       child.kill('SIGKILL')
       await exited
@@ -141,10 +141,10 @@ export async function spawnDriver(dir: string, files = driverFiles) {
   spawnDriver.running.add(driver)
   return driver
 }
-/** 아직 끝내지 않은 드라이버. 확인 스크립트가 정리할 때 쓴다. */
+/** Drivers not ended yet. The check script uses this when cleaning up. */
 spawnDriver.running = new Set<{ kill(): Promise<void> }>()
 
-/** 스크롤백까지 화면 글자. 폭 때문에 꺾인 줄은 하나로 잇는다. */
+/** The text on screen including scrollback. Lines wrapped because of the width are joined. */
 export async function plainText({ serialized, cols, rows }: Checkpoint): Promise<string> {
   const terminal = new xterm.Terminal({ cols, rows, scrollback: 5000, allowProposedApi: true })
   await new Promise<void>((r) => terminal.write(serialized, r))

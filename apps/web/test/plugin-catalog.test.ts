@@ -11,7 +11,7 @@ const source = {
 afterEach(() => {
   vi.unstubAllGlobals()
 })
-test('공개 GitHub 목록은 자격 증명 없이 읽고 다른 출처로 이동하지 않는다', async () => {
+test('reads the public GitHub list without credentials and does not follow to other origins', async () => {
   const get = vi.fn().mockResolvedValueOnce(Response.json({ name: 'Example', owner: 'demo', plugins: [] }))
   vi.stubGlobal('fetch', get)
   await expect(fetchListings(source, new AbortController().signal)).resolves.toEqual([])
@@ -30,7 +30,7 @@ test('공개 GitHub 목록은 자격 증명 없이 읽고 다른 출처로 이�
   for (const ref of ['..', 'a/../b', 'a//b', '%2e%2e', 'a?b', 'a#b'])
     expect(publicCatalogBase({ ...source, ref })).toBeUndefined()
 })
-test('잘못된 v2 목록을 예전 형식으로 대체하지 않고 파일과 응답의 크기를 제한한다', async () => {
+test('does not fall back to the old format for a bad v2 list, and limits file and response sizes', async () => {
   const get = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ catalogVersion: 3, name: 'Demo', owner: 'demo', plugins: [] }))

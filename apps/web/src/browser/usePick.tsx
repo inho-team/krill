@@ -23,15 +23,15 @@ import { copyImage, elementsOf, NotesDialog, type Note } from './NotesDialog.js'
 const TOLD_MS = 2500
 let seq = 0
 
-/** 같은 요소를 다시 고르면 뺀다. */
+/** Picking the same element again removes it. */
 const toggled = (all: PickedElement[], e: PickedElement) =>
   e.ref !== undefined && all.some((x) => x.ref === e.ref) ? all.filter((x) => x.ref !== e.ref) : [...all, e]
-/** 적던 글을 붙여 둘 요소의 이름. */
+/** A name for the element that holds the text being written. */
 const keyOf = (e: PickedElement | undefined) => e?.ref ?? e?.selector ?? ''
 const textOf = (all: PickedElement[]) =>
   notesMessage([{ element: all[0]!, others: all.slice(1), say: '' }], []).trimStart()
 
-/** 고른 것을 클립보드에 넣는다. 앱에서는 초점이 페이지에 있어 화면이 직접 쓰지 못한다. */
+/** Puts the pick on the clipboard. In the app, focus is on the page, so the screen cannot write it directly. */
 async function copy(what: { text: string } | { png: string }): Promise<boolean> {
   const app = window.pitter?.browser?.copy
   if (app) return app(what)
@@ -39,7 +39,7 @@ async function copy(what: { text: string } | { png: string }): Promise<boolean> 
   return true
 }
 
-/** 메모를 남긴 요소와 고르는 중인 요소에 번호를 붙인다. 고르면 앱이 번호를 지우므로, 마칠 때마다 다시 붙인다(remark). */
+/** Numbers the elements with notes and those being picked. Picking makes the app erase the numbers, so they are added again every time it ends (remark). */
 function useMarks(
   api: PitterStore['client']['browser'],
   pageId: string | undefined,
@@ -70,11 +70,11 @@ function useMarks(
       ...chosen.flatMap((e, i) => (here(e) ? mark(e, String(i + 1), true) : [])),
     ]
   }, [notes, chosen, url])
-  // 이어서 고르기가 이 일을 기다리도록 화면을 바꾸는 때에 바로 보낸다.
+  // Sent right when the screen changes, so the next pick waits for this.
   useLayoutEffect(() => {
     if (!can || pageId === undefined || covered || page?.loading || (!marks.length && !marked.current)) return
     marked.current = marks.length > 0
-    // 번호를 붙이지 못해도 메모는 남는다.
+    // The note stays even if the number could not be added.
     marking.current = api.mark(pageId, marks).catch(() => {})
   }, [api, can, pageId, covered, page?.loading, page?.loads, marks, turn])
   useEffect(
@@ -88,8 +88,8 @@ function useMarks(
 }
 
 /**
- * 이 칸에 놓인 페이지에서 요소를 고르거나 그 위에 그려 메모로 남기고, 모아서 채팅에 보낸다.
- * 페이지가 맥의 Pitter 창에 놓여 있을 때만 된다. session: 먼저 고를 채팅(공간을 만든 세션).
+ * Picks elements on the page in this pane, or draws on it, to leave notes, and sends them to a chat together.
+ * Works only when the page is placed in the Mac's Pitter window. session: the chat to preselect (the session that created the space).
  */
 export function usePick(
   store: PitterStore,
@@ -103,18 +103,18 @@ export function usePick(
   const [open, setOpen] = useState(false)
   const [drawing, setDrawing] = useState<{ url: string; image: string }>()
   const [told, setTold] = useState('')
-  /** 아직 메모를 적지 않은 요소들. */
+  /** Elements without a written note yet. */
   const [chosen, setChosen] = useState<PickedElement[]>([])
   const current = useRef(chosen)
   useLayoutEffect(() => {
     current.current = chosen
   })
-  /** 메모 카드가 열렸으면 그 뒤에 깔 화면. */
+  /** The screen to lay behind the note card while it is open. */
   const [shot, setShot] = useState<string>()
   const [stepping, setStepping] = useState(false)
-  /** 적다가 닫은 글. 고르기를 끝낼 때까지 그 요소에 남긴다. */
+  /** Text closed before finishing. Kept on its element until picking ends. */
   const [drafts, setDrafts] = useState<Record<string, NoteDraft>>({})
-  /** 바깥 요소로 올라온 길. 안으로 가면 되짚는다. */
+  /** The path taken up through outer elements. Going inward retraces it. */
   const trail = useRef<PickedElement[]>([])
   const going = useRef<AbortController>(undefined)
   const can = on && pageId !== undefined && !!window.pitter?.browser
@@ -132,7 +132,7 @@ export function usePick(
     trail.current = []
   }, [stop])
 
-  // 탭을 떠나거나 페이지가 바뀌면 끝낸다.
+  // Ends when leaving the tab or when the page changes.
   useEffect(
     () =>
       can
@@ -143,7 +143,7 @@ export function usePick(
         : undefined,
     [can, pageId, cancel],
   )
-  // 페이지에 초점이 있으면 페이지 쪽에서, Pitter에 있으면 여기서 Esc를 듣는다.
+  // Esc is heard on the page side when the page has focus, and here when Pitter has it.
   useEffect(() => {
     if (!picking) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && cancel()
@@ -174,13 +174,13 @@ export function usePick(
   const copied = (work: Promise<boolean | void>, say: 'pick.copied' | 'pick.copiedImage' = 'pick.copied') =>
     work.then((ok) => (ok === false ? store.notify(new Error(t('pick.copyFailed'))) : setTold(t(say))), store.notify)
   const copyText = (all: PickedElement[]) => copied(copy({ text: textOf(all) }))
-  /** 가리킨 채 C나 S로 고른 것을 복사한다. */
+  /** Copies what was picked with C or S while pointing. */
   const copyPicked = async (e: PickedElement) => {
     if (e.key !== 's') return copyText([e])
     if (e.image) return copied(copy({ png: e.image }), 'pick.copiedImage')
     store.notify(new Error(t(e.noImage === 'secret' ? 'pick.secretImage' : 'pick.imageFailed')))
   }
-  /** 이어서 고른다. 화면이 바뀌어 페이지가 돌아오고 번호를 붙이기 시작한 다음이어야 한다. */
+  /** Picks the next one. Must happen after the screen has changed, the page is back and numbering has started. */
   const [resume, setResume] = useState<{ to: 'note' | 'copy' }>()
   const again = (to: 'note' | 'copy' = 'note') => setResume({ to })
   const start = (to: 'note' | 'copy') => {
@@ -196,14 +196,14 @@ export function usePick(
       const element = await api.pick(pageId, mine.signal, to === 'copy')
       if (over()) return
       const card = element && to === 'note' && !element.more
-      // 카드를 열 때는 번호 없는 화면을 찍어야 하므로, 카드를 닫은 뒤에 다시 붙인다.
+      // Opening the card needs a screenshot without numbers, so they are added again after it closes.
       if (!card) remark()
       if (!element) return cancel()
       if (to === 'copy') {
         await copyPicked(element)
         if (over()) return
         stop()
-        // 키로 복사하면 이어서 고른다. Esc를 누르면 끝난다.
+        // Copying with a key continues picking. Esc ends it.
         return element.key ? again('copy') : undefined
       }
       const next = toggled(current.current, element).slice(-NOTE_ELEMENTS_MAX)
@@ -212,7 +212,7 @@ export function usePick(
       stop()
       trail.current = []
       setChosen(next)
-      // Shift를 눌렀거나 고른 것을 다시 눌러 뺐으면 이어서 고른다.
+      // Continues picking if Shift was held or a picked element was pressed again to remove it.
       if (element.more || !next.length) {
         remark()
         return again()
@@ -259,13 +259,13 @@ export function usePick(
     }
     if (!next) return
     if (to === 'parent') trail.current.push(from)
-    // 옆으로 가면 올라온 길이 더는 이 요소의 안쪽이 아니다.
+    // After moving sideways, the path taken up no longer leads inside this element.
     else if (to !== 'child') trail.current = []
     const moved = next
     const was = drafts[key]
     const all = [...chosen.slice(0, -1).filter((e) => e.ref !== moved.ref), moved]
     setChosen(all)
-    // 요소를 옮겨도 적던 글은 따라간다.
+    // The text being written follows when the element moves.
     if (was) setDrafts((d) => ({ ...d, [keyOf(all[0])]: was }))
   }
   const startDrawing = () => {
@@ -292,7 +292,7 @@ export function usePick(
     ),
     below: (
       <>
-        {/* 카드를 여는 동안에도 두어, 멈춘 화면이 페이지와 같은 자리에 놓이게 한다. */}
+        {/* Kept while the card opens, so the frozen screen sits in the same place as the page. */}
         <PickBar
           held={shot !== undefined}
           picking={picking}
@@ -325,7 +325,7 @@ export function usePick(
                 }
               : {})}
             onClose={() => {
-              // 아무 말도 적지 않은 것은 그만둔 것으로 본다.
+              // Those with nothing written count as abandoned.
               setNotes((all) => all.filter((n) => n.say.trim()))
               setOpen(false)
             }}
@@ -369,7 +369,7 @@ export function usePick(
               closeCard()
               setDrafts(({ [key]: _done, ...rest }) => rest)
               if (send) setOpen(true)
-              // 더 담을 수 있으면 이어서 고른다. Esc를 누르면 끝난다.
+              // Continues picking while more can be added. Esc ends it.
               else if (notes.length + 1 < PAGE_NOTES_MAX) again()
             }}
             onCancel={() => {
@@ -439,7 +439,7 @@ function PickButtons(p: {
 function PickBar(p: {
   picking: 'note' | 'copy' | undefined
   told: string
-  /** 카드를 열어 화면이 멈춰 있다. */
+  /** The card is open and the screen is frozen. */
   held: boolean
   chosen: number
   onWrite(): void

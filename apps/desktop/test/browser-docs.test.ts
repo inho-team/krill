@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 
-// 워크트리 파일 미리보기를 빌드한 앱에서 확인한다. 파일은 앱 안에서 만든 가짜 기기가 준다.
+// Checks worktree file previews in the built app. The files come from a fake device made inside the app.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 let app: ElectronApplication
 let win: Page
@@ -27,7 +27,7 @@ beforeAll(async () => {
     hits.push(req.url ?? '')
     res.setHeader('access-control-allow-origin', '*')
     res.setHeader('content-type', 'text/html; charset=utf-8')
-    res.end('<title>바깥</title>')
+    res.end('<title>Outside</title>')
   })
   outside.on('connection', () => hits.push('connection'))
   await new Promise<void>((r) => outside.listen(0, '127.0.0.1', r))
@@ -41,14 +41,14 @@ beforeAll(async () => {
   win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
   const files: Record<string, string> = {
-    'docs/a.html': `<!doctype html><title>문서</title><link rel=stylesheet href=s.css><link rel=preconnect href="${out}">
-      <body style="margin:0"><a id=out href="${out}/leak?x=1" style="position:absolute;left:0;top:0;width:200px;height:60px">밖</a>
-      <a id=in href="b.html" style="position:absolute;left:0;top:80px;width:200px;height:60px">안</a>
+    'docs/a.html': `<!doctype html><title>Document</title><link rel=stylesheet href=s.css><link rel=preconnect href="${out}">
+      <body style="margin:0"><a id=out href="${out}/leak?x=1" style="position:absolute;left:0;top:0;width:200px;height:60px">Out</a>
+      <a id=in href="b.html" style="position:absolute;left:0;top:80px;width:200px;height:60px">In</a>
       <img id=far src="../art/i.svg" style="position:absolute;top:160px"><img src="${out}/pixel">
       <iframe src="${out}/frame"></iframe><script src="local.js"></script><script src="${out}/remote.js"></script>`,
     'docs/s.css': 'body{background:rgb(1,2,3)}',
     'docs/local.js': 'window.ran=true',
-    'docs/b.html': '<title>둘째</title>',
+    'docs/b.html': '<title>Second</title>',
     'docs/p.pdf': PDF,
     'art/i.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>',
   }
@@ -104,15 +104,15 @@ const click = (title: string, y: number) =>
     { title, y },
   )
 
-test('문서와 옆의 파일은 읽고, 밖에는 이어 보지도 못한다', async () => {
+test('reads the document and files next to it, and cannot even connect to the outside', async () => {
   const id = await open('docs/a.html')
-  expect(await page(id)).toMatchObject({ title: '문서', doc: { path: 'docs/a.html' } })
-  expect(await run('문서', '[window.ran, getComputedStyle(document.body).backgroundColor]')).toEqual([
+  expect(await page(id)).toMatchObject({ title: 'Document', doc: { path: 'docs/a.html' } })
+  expect(await run('Document', '[window.ran, getComputedStyle(document.body).backgroundColor]')).toEqual([
     true,
     'rgb(1, 2, 3)',
   ])
   const tries = await run<string[]>(
-    '문서',
+    'Document',
     `(async () => {
       const no = (p) => p.then(() => 'sent', () => 'blocked')
       const out = ${JSON.stringify(out)}
@@ -137,11 +137,11 @@ test('문서와 옆의 파일은 읽고, 밖에는 이어 보지도 못한다', 
   expect(tries).toEqual(['blocked', 'blocked'])
   expect(
     await run(
-      '문서',
+      'Document',
       `Promise.all(['camera', 'geolocation'].map((name) => navigator.permissions.query({ name }).then((s) => s.state)))`,
     ),
   ).toEqual(['denied', 'denied'])
-  // 문서에 붙인 규칙이 없어도 세션이 막는다.
+  // The session blocks it even without the rules attached to the document.
   expect(
     await app.evaluate(
       ({ session }, u) =>
@@ -160,8 +160,8 @@ test('문서와 옆의 파일은 읽고, 밖에는 이어 보지도 못한다', 
   expect((await page(id))?.doc?.path).toBe('docs/a.html')
 })
 
-test('폴더 밖의 파일은 막고 알린 뒤, 허락하면 읽는다', async () => {
-  const width = () => run<number>('문서', 'far.naturalWidth')
+test('blocks and reports files outside the folder, and reads them once allowed', async () => {
+  const width = () => run<number>('Document', 'far.naturalWidth')
   expect(await width()).toBe(0)
   const strip = win.locator('.browser-strip', { hasText: 'art/i.svg' })
   await strip.getByRole('button').click()
@@ -169,38 +169,38 @@ test('폴더 밖의 파일은 막고 알린 뒤, 허락하면 읽는다', async 
   await expect.poll(() => strip.count()).toBe(0)
 })
 
-test('누른 웹 링크는 주소를 보이고 물은 뒤 보통 탭에서 연다', async () => {
+test('shows the address of a clicked web link, asks, and opens it in a normal tab', async () => {
   const count = (await pages()).length
-  await click('문서', 30)
+  await click('Document', 30)
   const ask = win.locator('.browser-ask')
   await expect.poll(() => ask.textContent()).toContain(`${out}/leak?x=1`)
   expect(hits).toEqual([])
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect.poll(() => ask.count()).toBe(0)
   expect((await pages()).length).toBe(count)
-  await click('문서', 30)
+  await click('Document', 30)
   await ask.getByRole('button', { name: 'Open' }).click()
   await expect
-    .poll(async () => (await pages()).find((p) => p.title === '바깥')?.url, { timeout: 5000 })
+    .poll(async () => (await pages()).find((p) => p.title === 'Outside')?.url, { timeout: 5000 })
     .toBe(`${out}/leak?x=1`)
-  expect((await pages()).find((p) => p.title === '바깥')).not.toHaveProperty('doc')
+  expect((await pages()).find((p) => p.title === 'Outside')).not.toHaveProperty('doc')
   const left = (await pages()).find((p) => p.doc)!
   await win.locator(`[data-tab="browser-${left.id}"] [role=tab]`).click()
-  await click('문서', 110)
+  await click('Document', 110)
   await expect.poll(async () => (await page(left.id))?.doc?.path).toBe('docs/b.html')
-  // 앞 문서에서 읽지 못한 것은 남지 않는다.
+  // What the previous document could not read does not remain.
   expect((await page(left.id))?.doc).not.toHaveProperty('problem')
   expect(await win.getByRole('combobox', { name: 'Address' }).inputValue()).toBe('docs/b.html')
 })
 
-test('PDF와 그림도 보인다', async () => {
+test('shows PDFs and images too', async () => {
   const seen = async (path: string) => {
     const id = await open(path)
     return [(await page(id))?.error, (await page(id))?.title]
   }
   expect(await seen('art/i.svg')).toEqual([undefined, 'i.svg'])
   expect(await seen('docs/p.pdf')).toEqual([undefined, 'p.pdf'])
-  // PDF 보기는 안쪽 프레임에서 문서를 그린다.
+  // The PDF viewer paints the document in an inner frame.
   await expect
     .poll(
       () =>

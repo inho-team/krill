@@ -18,12 +18,12 @@ const { UnexpectedOrcaResponse } = await import('../src/expect-shape.js')
 
 const ID = '7d0e1c2a-0000-4000-8000-000000000001'
 const ok = (result: unknown) => () => ({ id: 'x', ok: true, result })
-const failed = (code: string) => () => ({ id: 'x', ok: false, error: { code, message: '이유' } })
+const failed = (code: string) => () => ({ id: 'x', ok: false, error: { code, message: 'reason' } })
 const lost = () => {
   throw new Error('ws://secret')
 }
 const unsent = () => {
-  throw Object.assign(new Error('연결 거부'), { data: { requestSent: false } })
+  throw Object.assign(new Error('connection refused'), { data: { requestSent: false } })
 }
 
 beforeEach(() => {
@@ -31,13 +31,13 @@ beforeEach(() => {
   replies = {}
 })
 
-describe('만들기', () => {
+describe('creating', () => {
   const a = { worktreeId: 'r1::/p', requestId: ID, adopt: false }
 
-  test('요청 ID를 붙이고, 다시 부를 때만 이미 만든 것을 찾게 한다', async () => {
+  test('attaches a request ID, and looks for one already created only when called again', async () => {
     replies['terminal.create'] = ok({ terminal: { handle: 'term_1', title: null } })
     expect(await createTerminalOnce({}, a)).toEqual({ handle: 'term_1' })
-    await createTerminalOnce({}, { ...a, title: '서버', command: 'pnpm dev', adopt: true })
+    await createTerminalOnce({}, { ...a, title: 'Server', command: 'pnpm dev', adopt: true })
     expect(calls).toEqual([
       { method: 'terminal.create', params: { worktree: 'id:r1::/p', clientMutationId: ID }, timeoutMs: 30_000 },
       {
@@ -45,7 +45,7 @@ describe('만들기', () => {
         params: {
           worktree: 'id:r1::/p',
           clientMutationId: ID,
-          title: '서버',
+          title: 'Server',
           command: 'pnpm dev',
           reconcileExisting: true,
         },
@@ -54,19 +54,21 @@ describe('만들기', () => {
     ])
   })
 
-  test('응답을 잃으면 결과를 모른다. 보내기 전 실패는 그대로다', async () => {
+  test('if the response is lost the result is unknown. A failure before sending is passed on as is', async () => {
     replies['terminal.create'] = lost
     await expect(createTerminalOnce({}, a)).rejects.toBeInstanceOf(SendOutcomeUnknown)
     replies['terminal.create'] = unsent
-    await expect(createTerminalOnce({}, a)).rejects.toThrow('연결 거부')
+    await expect(createTerminalOnce({}, a)).rejects.toThrow('connection refused')
   })
 })
 
-describe('읽기', () => {
+describe('reading', () => {
   const read = { handle: 'term_1', status: 'running', tail: ['a', 'b'], truncated: false, nextCursor: null }
 
-  test('쌓인 출력', async () => {
-    replies['terminal.read'] = ok({ terminal: { ...read, limited: false, source: 'stream', draft: '쓰던 글' } })
+  test('accumulated output', async () => {
+    replies['terminal.read'] = ok({
+      terminal: { ...read, limited: false, source: 'stream', draft: 'text being typed' },
+    })
     expect(await readTerminal({}, { handle: 'term_1', limit: 5, screen: false })).toEqual({
       lines: ['a', 'b'],
       limited: false,
@@ -75,12 +77,12 @@ describe('읽기', () => {
     expect(calls[0]!.params).toEqual({ terminal: 'term_1', limit: 5 })
   })
 
-  test.each([{ truncated: true }, { limited: true }])('%o이면 빠진 줄이 있다', async (over) => {
+  test.each([{ truncated: true }, { limited: true }])('with %o some lines are missing', async (over) => {
     replies['terminal.read'] = ok({ terminal: { ...read, ...over } })
     expect(await readTerminal({}, { handle: 'term_1', limit: 5, screen: false })).toMatchObject({ limited: true })
   })
 
-  test('지금 화면. 읽지 못했으면 알린다', async () => {
+  test('the current screen. Reports if it could not be read', async () => {
     replies['terminal.read'] = ok({ terminal: { ...read, source: 'screen' } })
     const q = { handle: 'term_1', limit: 5, screen: true }
     expect(await readTerminal({}, q)).toMatchObject({ screenUnavailable: false })
@@ -90,7 +92,7 @@ describe('읽기', () => {
   })
 })
 
-describe('입력', () => {
+describe('input', () => {
   test.each([
     [
       { text: 'ls', enter: true },
@@ -108,21 +110,21 @@ describe('입력', () => {
     expect(calls).toEqual([{ method: 'terminal.send', params: { terminal: 'term_1', ...params }, timeoutMs: 30_000 }])
   })
 
-  test('받지 않으면 input_rejected이고 입력한 글을 담지 않는다', async () => {
+  test('gives input_rejected when not accepted, without the typed text', async () => {
     replies['terminal.send'] = ok({ send: { handle: 'term_1', accepted: false, bytesWritten: 0 } })
-    const e = await sendToTerminal({}, 'term_1', { text: '비밀', enter: true }).catch((x: unknown) => x)
+    const e = await sendToTerminal({}, 'term_1', { text: 'secret', enter: true }).catch((x: unknown) => x)
     expect(e).toBeInstanceOf(OrcaRpcError)
     expect(e).toMatchObject({ code: 'input_rejected' })
-    expect(String(e)).not.toContain('비밀')
+    expect(String(e)).not.toContain('secret')
   })
 
-  test('응답을 잃으면 결과를 모른다', async () => {
+  test('if the response is lost the result is unknown', async () => {
     replies['terminal.send'] = lost
     await expect(sendToTerminal({}, 'term_1', { enter: true })).rejects.toBeInstanceOf(SendOutcomeUnknown)
   })
 })
 
-describe('에이전트 확인', () => {
+describe('checking for an agent', () => {
   const status = (isRunningAgent: boolean) => ok({ agentStatus: { handle: 'term_1', isRunningAgent, status: null } })
   const inspected = (foregroundProcess: string | null, evidence?: Record<string, unknown>) =>
     ok({
@@ -136,32 +138,32 @@ describe('에이전트 확인', () => {
   const no = (reason: string) => ({ verdict: 'unverifiable', reason })
   const program = () => inspected(null, live(null))
 
-  // 맥북·맥미니(1.4.310)와 Windows에서 실제로 본 조합이다.
+  // Combinations actually seen on the local Mac and the remote Mac (1.4.310) and on Windows.
   test.each([
-    ['한가한 셸', false, inspected(null, live(null)), 'none'],
-    ['보통 프로그램', false, inspected('sleep', live(null)), 'none'],
-    ['에이전트', true, inspected('claude', live('claude')), 'agent'],
-    ['agentStatus가 아직 모르는 에이전트', false, inspected('claude', live('claude')), 'agent'],
-    ['프로세스를 못 봤지만 에이전트로 앎', true, inspected(null, no('process_table_unreadable')), 'agent'],
+    ['idle shell', false, inspected(null, live(null)), 'none'],
+    ['ordinary program', false, inspected('sleep', live(null)), 'none'],
+    ['agent', true, inspected('claude', live('claude')), 'agent'],
+    ['agent that agentStatus does not know yet', false, inspected('claude', live('claude')), 'agent'],
+    ['process not seen but known to be an agent', true, inspected(null, no('process_table_unreadable')), 'agent'],
     [
-      '프로세스 표를 못 읽음(이름이 옛값일 수 있다)',
+      'process table unreadable (the name may be stale)',
       false,
       inspected('zsh', no('process_table_unreadable')),
       'unknown',
     ],
     ['Windows', false, inspected('powershell.exe', no('windows_ssh_foreground_unavailable')), 'none'],
-    ['Windows에서 이름을 모름', false, inspected(null, no('windows_ssh_foreground_unavailable')), 'unknown'],
-    ['Windows에서 이름이 에이전트', false, inspected('claude.exe', no('windows_ssh_foreground_unavailable')), 'agent'],
-    ['근거를 주지 않으면 이름을 믿지 않는다', false, inspected('zsh'), 'unknown'],
-    ['근거도 이름도 없음', false, inspected(null), 'unknown'],
+    ['name unknown on Windows', false, inspected(null, no('windows_ssh_foreground_unavailable')), 'unknown'],
+    ['name is an agent on Windows', false, inspected('claude.exe', no('windows_ssh_foreground_unavailable')), 'agent'],
+    ['does not trust the name without evidence', false, inspected('zsh'), 'unknown'],
+    ['neither evidence nor name', false, inspected(null), 'unknown'],
   ])('%s', async (_name, running, process, expected) => {
     replies['terminal.agentStatus'] = status(running)
     replies['terminal.inspectProcess'] = process
     expect(await terminalOccupant({}, 'term_1', 0)).toBe(expected)
   })
 
-  // node가 돌면 orca가 agentStatus를 6.5초 끈다. 제목으로 아는 에이전트는 바로 답한다.
-  test('프로세스 표를 읽었으면 늦는 agentStatus를 오래 기다리지 않는다', async () => {
+  // While node runs, orca holds back agentStatus for 6.5 seconds. Agents known by title are answered right away.
+  test('does not wait long for a slow agentStatus if the process table was read', async () => {
     replies['terminal.agentStatus'] = () => new Promise(() => undefined)
     replies['terminal.inspectProcess'] = inspected('node', live(null))
     expect(await terminalOccupant({}, 'term_1', 0, 10)).toBe('none')
@@ -170,7 +172,7 @@ describe('에이전트 확인', () => {
     expect(await terminalOccupant({}, 'term_1', 0, 10)).toBe('agent')
   })
 
-  test('모르면 세 번까지 다시 본다', async () => {
+  test('rechecks up to three times when unknown', async () => {
     const seen = [inspected('zsh', no('process_table_unreadable')), inspected(null, live(null))]
     replies['terminal.agentStatus'] = status(false)
     replies['terminal.inspectProcess'] = () => seen.shift()!()
@@ -181,23 +183,23 @@ describe('에이전트 확인', () => {
     expect(calls).toHaveLength(6)
   })
 
-  test('끝난 터미널의 오류는 그대로다', async () => {
+  test('errors of a finished terminal are passed on as is', async () => {
     replies['terminal.inspectProcess'] = program()
     replies['terminal.agentStatus'] = failed('terminal_exited')
     await expect(terminalOccupant({}, 'term_1')).rejects.toMatchObject({ code: 'terminal_exited' })
   })
 
-  test('모르는 모양은 없음으로 보지 않는다', async () => {
+  test('an unknown shape is not treated as none', async () => {
     replies['terminal.inspectProcess'] = program()
     replies['terminal.agentStatus'] = ok({ agentStatus: {} })
     await expect(terminalOccupant({}, 'term_1')).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
   })
 })
 
-describe('닫기', () => {
+describe('closing', () => {
   const close = { handle: 'term_1', tabId: 't', ptyKilled: true }
 
-  test('안의 프로그램이 끝났는지 알린다', async () => {
+  test('reports whether the programs inside ended', async () => {
     replies['terminal.close'] = ok({ close })
     expect(await closeTerminalChecked({}, 'term_1')).toBe(true)
     replies['terminal.close'] = ok({ close: { ...close, ptyStopVerdict: 'unverifiable' } })
@@ -205,7 +207,7 @@ describe('닫기', () => {
     expect(calls[0]).toEqual({ method: 'terminal.close', params: { terminal: 'term_1' }, timeoutMs: 30_000 })
   })
 
-  test('응답을 잃으면 결과를 모른다', async () => {
+  test('if the response is lost the result is unknown', async () => {
     replies['terminal.close'] = lost
     await expect(closeTerminalChecked({}, 'term_1')).rejects.toBeInstanceOf(SendOutcomeUnknown)
   })

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { sshPayload } from '../src/settings/ssh-fields.js'
 const base = { label: '', host: '', port: 22, username: '', allowRemoteCliControl: false }
-test('SSH 접속 주소와 별칭으로 표시 이름을 만들고 직접 입력한 값을 우선한다', () => {
+test('builds a display name from the SSH address and alias, and prefers a value typed by hand', () => {
   expect(sshPayload({ ...base, host: 'user@dev:2222' })).toMatchObject({
     host: 'dev',
     port: 2222,

@@ -6,7 +6,7 @@ export type DaemonFiles = { script: string; binary: string; conptyDllPath?: stri
 export type Shell = { file: string; args: string[]; cwd: string }
 export type Daemon = Awaited<ReturnType<typeof spawnDaemon>>
 
-/** 데몬을 별도 프로세스로 띄우고 stdin·stdout으로 명령을 주고받는다. */
+/** Starts the daemon as a separate process and exchanges commands over stdin and stdout. */
 export async function spawnDaemon(dir: string, files: DaemonFiles, detached = false) {
   const child = spawn(
     process.execPath,
@@ -18,7 +18,7 @@ export async function spawnDaemon(dir: string, files: DaemonFiles, detached = fa
   child.stderr?.on('data', (d) => (stderr += d))
   child.stdin!.on('error', () => undefined)
   const exited = new Promise<void>((r) => child.once('close', () => r()))
-  void exited.then(() => waiting.splice(0).forEach((w) => w.fail(new Error(stderr || '데몬이 끝났다'))))
+  void exited.then(() => waiting.splice(0).forEach((w) => w.fail(new Error(stderr || 'the daemon ended'))))
   createInterface({ input: child.stdout! }).on('line', (line) => waiting.shift()?.ok(JSON.parse(line)))
   const next = () => new Promise<any>((ok, fail) => waiting.push({ ok, fail }))
   const call = async (command: object) => {
@@ -41,7 +41,7 @@ export async function spawnDaemon(dir: string, files: DaemonFiles, detached = fa
       await call({ op: 'shutdown' }).catch(() => undefined)
       await exited
     },
-    /** 비정상 종료. Windows에서는 TerminateProcess다. */
+    /** Abnormal exit. On Windows this is TerminateProcess. */
     kill: async () => {
       child.kill('SIGKILL')
       await exited

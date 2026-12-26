@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-test('기기별 도구의 변경은 확인한 뒤 선택한 기기에 반영된다', async ({ page }) => {
+test('tool changes per device apply to the selected device after confirmation', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const d = page.getByRole('dialog', { name: 'Settings' })

@@ -1,133 +1,187 @@
+import { memberLabel } from '@pitter/protocol'
 import { router } from 'expo-router'
-import { useLayoutEffect } from 'react'
-import { Pressable, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useState } from 'react'
+import { Pressable, ScrollView, View } from 'react-native'
 import { useAsks, useConnection, useRooms } from '../../src/connection/provider'
 import { t } from '../../src/i18n'
 import { dmSections } from '../../src/state/dms'
-import { gate } from '../../src/state/press'
-import { askKey } from '../../src/state/talk'
-import { botsView, type BotRow, type BotSection } from '../../src/state/views'
+import { askTitle } from '../../src/state/talk'
+import { botsView, type BotRow } from '../../src/state/views'
+import { useBotDoor } from '../../src/ui/dm'
+import { FilterButton, FilterNote } from '../../src/ui/filter'
+import { FloatButton, FloatSpace, HeadSearch, MeButton } from '../../src/ui/head'
+import { CountBadge, Divider, Group } from '../../src/ui/list-row'
 import { assistantName } from '../../src/ui/names'
-import { useColumns } from '../../src/ui/columns'
-import { BotLine } from '../../src/ui/bot-line'
-import { JumpButton, Note, Screen, SectionTitle, SettingsButton, Waiting } from '../../src/ui/parts'
-import { Text, useColors } from '../../src/ui/theme'
+import { EDGE, Face, Note, Screen, Waiting } from '../../src/ui/parts'
+import { Text, useColors, useLargeText } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
 import { useNow } from '../../src/ui/use-now'
+import { stamp } from '../../src/ui/when'
 
-const titleOf = (s: BotSection) =>
-  s.kind === 'team' ? (s.name ?? '') : t(s.kind === 'loose' ? 'bots.loose' : 'bots.teamless')
+const SHOWS = ['all', 'need', 'work'] as const
+type Show = (typeof SHOWS)[number]
+type Person = { row: BotRow; assistant: boolean }
 
+/** Conversations with Bots: faces on top, last messages below. */
 export default function Dms() {
   const { lists } = useConnection()
-  const asks = useAsks() ?? []
+  const rooms = useRooms()
   const now = useNow()
+  const [show, setShow] = useState<Show>('all')
   const view = botsView(lists)
-  const sections = dmSections(view.sections, useRooms().data)
-  // 한 Bot이 여러 팀에 있으면 처음 나온 줄만 펼친다.
-  const shown = new Set<string>()
-  const asksOf = (r: BotRow) => {
-    if (r.status !== 'need' || !r.session) return undefined
-    const { hostId, sessionId } = r.session
-    if (shown.has(`${hostId}/${sessionId}`)) return undefined
-    shown.add(`${hostId}/${sessionId}`)
-    return asks.filter((a) => a.hostId === hostId && a.sessionId === sessionId)
-  }
-  // 앞 답이 사라지면 아래 줄의 단추가 그 자리로 올라온다. 그 직후의 누름은 받지 않는다.
-  const layout = [view.needs, ...asks.map((a) => `${askKey(a)}/${a.item.revision}`)].join(' ')
-  useLayoutEffect(() => gate.changed(), [layout])
+  const sections = dmSections(view.sections, rooms.data)
+  // Show a Bot once even when it is on several teams.
+  const seen = new Set<string>()
+  const people: Person[] = [
+    ...(view.assistant ? [{ row: { ...view.assistant, name: assistantName(lists) }, assistant: true }] : []),
+    ...sections.filter((s) => s.kind !== 'loose').flatMap((s) => s.rows.map((row) => ({ row, assistant: false }))),
+  ].filter(({ row }) => {
+    const id = row.memberId ?? row.key
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
+  const fits = (r: BotRow) => show === 'all' || r.status === show
+  const shown = people.filter((p) => fits(p.row))
+  const loose = sections.filter((s) => s.kind === 'loose').flatMap((s) => s.rows.filter(fits))
+  const names: Record<Show, string> = { all: t('filter.all'), need: t('status.need'), work: t('status.work') }
   return (
     <Screen
       brand
       title={t('tab.dms')}
       linked={!!lists.teams}
-      action={
-        <>
-          {asks.length > 0 && <NeedButton count={view.needs} />}
-          <JumpButton on />
-          <SettingsButton on />
-        </>
+      action={<MeButton />}
+      below={
+        <HeadSearch>
+          <FilterButton ids={SHOWS} names={names} value={show} onChange={setShow} />
+        </HeadSearch>
       }
-      footer={lists.teams && <ComposeBar />}
+      floating={
+        lists.teams && <FloatButton icon="compose" label={t('bots.compose')} onPress={() => router.push('/new')} />
+      }
     >
       {!lists.teams ? (
         <Waiting />
       ) : (
         <>
-          {view.assistant && (
-            <BotLine row={{ ...view.assistant, name: assistantName(lists) }} now={now} asks={asksOf(view.assistant)} />
+          {show !== 'all' && <FilterNote name={names[show]} onClear={() => setShow('all')} />}
+          {show === 'all' && people.length > 0 && (
+            <>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginHorizontal: -EDGE, flexGrow: 0 }}
+                contentContainerStyle={{ gap: EDGE, paddingHorizontal: EDGE, paddingBottom: SIZES['space.1'] }}
+              >
+                {people.map((p) => (
+                  <Bust key={p.row.key} {...p} />
+                ))}
+              </ScrollView>
+              <Divider />
+            </>
           )}
-          {sections.length === 0 && <Note title={t('bots.emptyTitle')}>{t('bots.emptyHelp')}</Note>}
-          {sections.map((s) => [
-            <SectionTitle key={`${s.key}-title`}>{titleOf(s)}</SectionTitle>,
-            ...s.rows.map((r) => <BotLine key={r.key} row={r} now={now} asks={asksOf(r)} dm />),
-          ])}
+          {!people.length && !loose.length && <Note title={t('bots.emptyTitle')}>{t('bots.emptyHelp')}</Note>}
+          {shown.map((p) => (
+            <Chat key={p.row.key} {...p} now={now} />
+          ))}
+          {loose.length > 0 && (
+            <>
+              {shown.length > 0 && <Divider />}
+              <Group title={t('bots.loose')}>
+                {loose.map((row) => (
+                  <Chat key={row.key} row={row} assistant={false} now={now} />
+                ))}
+              </Group>
+            </>
+          )}
+          {show !== 'all' && !shown.length && !loose.length && (
+            <Text kind="support" color="muted">
+              {t('home.none')}
+            </Text>
+          )}
+          <FloatSpace />
         </>
       )}
     </Screen>
   )
 }
 
-/** 누르면 한 건씩 차례로 답한다. */
-function NeedButton({ count }: { count: number }) {
-  const colors = useColors()
+/** One face in the top row. */
+function Bust({ row, assistant }: Person) {
+  const { open } = useBotDoor(row)
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => router.push('/answer')}
-      style={({ pressed }) => ({
-        minHeight: SIZES['size.touch'],
-        justifyContent: 'center',
-        paddingHorizontal: SIZES['space.3'],
-        borderRadius: SIZES['radius.control'],
-        backgroundColor: pressed ? colors.control : colors.needBg,
-      })}
+      accessibilityLabel={`${row.name}, ${t(`status.${row.status}`)}`}
+      disabled={!open}
+      onPress={open}
+      style={({ pressed }) => ({ width: 64, alignItems: 'center', gap: SIZES['space.2'], opacity: pressed ? 0.7 : 1 })}
     >
-      <Text kind="section" color="need" maxFontSizeMultiplier={1.5}>
-        {t('bots.answerN', { n: count })}
+      <Face iconId={row.iconId} name={row.name} color={row.color} assistant={assistant} size={56} status={row.status} />
+      <Text kind="meta" numberOfLines={1} maxFontSizeMultiplier={1.5}>
+        {row.name}
       </Text>
     </Pressable>
   )
 }
 
-/** 첫 화면의 한 줄 입력칸. 누르면 누구에게 어디서 맡길지 함께 쓴다. */
-function ComposeBar() {
+/** One conversation. Shows up to two lines of the last message. */
+function Chat({ row, assistant, now }: Person & { now: number }) {
   const colors = useColors()
-  const insets = useSafeAreaInsets()
-  const edge = SIZES['space.4']
-  // 하단 탭이 없으면 홈 표시줄을 스스로 피한다.
-  const bottom = useColumns() === 'one' ? 0 : insets.bottom
+  const large = useLargeText()
+  const { open, on } = useBotDoor(row)
+  const asks = (useAsks() ?? []).filter(
+    (a) => a.hostId === row.session?.hostId && a.sessionId === row.session.sessionId,
+  )
+  const need = row.status === 'need'
+  const said = need && asks[0] ? askTitle(asks[0].item) : (row.text ?? t('bots.waiting'))
+  const text = need && row.terminal ? `${said} ${t('bots.answerInTerminal')}` : said
+  const when = row.at === undefined ? undefined : stamp(row.at, now)
+  const tag = assistant ? t('bots.assistant') : row.lead ? t('bots.lead') : undefined
   return (
-    <View
-      style={{
-        paddingTop: SIZES['space.2'],
-        paddingBottom: Math.max(bottom, SIZES['space.2']),
-        paddingLeft: edge + insets.left,
-        paddingRight: edge + insets.right,
-        borderTopWidth: 1,
-        borderTopColor: colors.lineSubtle,
-        backgroundColor: colors.raised,
-      }}
+    <Pressable
+      accessibilityRole={open ? 'button' : 'text'}
+      accessibilityLabel={[memberLabel(row), tag, t(`status.${row.status}`), when, text].filter(Boolean).join(', ')}
+      accessibilityState={{ selected: on }}
+      disabled={!open}
+      onPress={open}
+      style={({ pressed }) => ({
+        marginHorizontal: -EDGE,
+        paddingHorizontal: EDGE,
+        paddingVertical: SIZES['space.3'],
+        flexDirection: 'row',
+        gap: SIZES['radius.tile'],
+        backgroundColor: pressed || on ? colors.control : undefined,
+      })}
     >
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push('/new')}
-        style={({ pressed }) => ({
-          minHeight: SIZES['size.touch'],
-          justifyContent: 'center',
-          paddingHorizontal: SIZES['space.3'],
-          borderRadius: SIZES['radius.control'],
-          borderWidth: 1,
-          borderColor: colors.lineControl,
-          backgroundColor: pressed ? colors.control : colors.card,
-          width: '100%',
-          maxWidth: 760,
-          alignSelf: 'center',
-        })}
-      >
-        <Text color="muted">{t('bots.compose')}</Text>
-      </Pressable>
-    </View>
+      <Face iconId={row.iconId} name={row.name} color={row.color} assistant={assistant} size={42} status={row.status} />
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: large ? 'column' : 'row', gap: large ? 0 : SIZES['space.2'] }}>
+          <View style={{ flex: large ? undefined : 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text kind={need ? 'name' : 'row-title'} color="strong" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {memberLabel(row)}
+            </Text>
+            {tag && (
+              <View style={{ paddingHorizontal: 6, borderRadius: 5, backgroundColor: colors.control }}>
+                <Text kind="caption" color="muted">
+                  {tag}
+                </Text>
+              </View>
+            )}
+          </View>
+          {when && (
+            <Text kind="meta" color="muted">
+              {when}
+            </Text>
+          )}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: SIZES['space.3'] }}>
+          <Text kind="preview" color={need ? 'strong' : 'muted'} numberOfLines={2} style={{ flex: 1 }}>
+            {text.replace(/\s+/g, ' ')}
+          </Text>
+          {need && <CountBadge count={Math.max(1, asks.length)} />}
+        </View>
+      </View>
+    </Pressable>
   )
 }

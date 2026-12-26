@@ -11,19 +11,19 @@ export type OrcaEmuDevice = {
   id: string
   name: string
   state: 'booted' | 'booting' | 'shutdown' | string
-  /** OS 이름과 버전. */
+  /** OS name and version. */
   os?: string
-  /** 이름이 AVD 이름인 에뮬레이터. */
+  /** An emulator whose name is its AVD name. */
   avd?: true
-  /** adb로 연결한 실제 휴대폰. */
+  /** A real phone connected through adb. */
   physical?: true
   lastUsedAt?: string
-  /** 열 수 없는 까닭(빈 글이면 orca가 까닭을 주지 않았다). */
+  /** Why it cannot be opened (an empty string means orca gave no reason). */
   unavailable?: string
 }
 export type OrcaEmuAvailability = {
   platform: string
-  /** iOS 시뮬레이터를 쓸 수 있다(simctl·serve-sim 정상, 기기 있음). orca `available`과 같다. */
+  /** iOS simulators can be used (simctl and serve-sim work, and there is a device). Same as orca `available`. */
   iosReady: boolean
   android: { sdkFound: boolean; message?: string }
   message: string
@@ -31,9 +31,9 @@ export type OrcaEmuAvailability = {
 export type OrcaEmuAttach = {
   backend: OrcaEmuBackend
   deviceId: string
-  /** Android adb serial(`scrcpy://<serial>`에서). iOS는 null. */
+  /** Android adb serial (from `scrcpy://<serial>`). null for iOS. */
   serial: string | null
-  /** iOS는 serve-sim 포트. Android는 null(adb로 직접 받는다). */
+  /** serve-sim port for iOS. null for Android (received directly over adb). */
   streamPort: number | null
   streamPath: string | null
   inputPath: string | null
@@ -55,7 +55,7 @@ const DeviceShape = z
     id: z.string(),
     name: z.string(),
     state: z.string(),
-    /** iOS는 런타임 식별자, Android는 'emulator' | 'device' | 'avd'. */
+    /** Runtime identifier for iOS; 'emulator' | 'device' | 'avd' for Android. */
     detail: z.string().optional(),
     isAvailable: z.boolean().optional(),
     availabilityError: z.string().optional(),
@@ -65,7 +65,7 @@ const DeviceShape = z
   })
   .passthrough()
 
-// orca는 {attached, info:{...}}로 답한다. 평평한 모양도 받아 준다.
+// orca answers with {attached, info:{...}}. The flat shape is accepted too.
 const InfoShape = z
   .object({
     deviceUdid: z.string().optional(),
@@ -78,7 +78,7 @@ const InfoShape = z
 const AttachShape = z
   .object({ attached: z.boolean().optional(), info: InfoShape.optional() })
   .passthrough()
-  .refine((v) => v.info !== undefined || 'streamUrl' in v || 'deviceUdid' in v, { message: 'info 없음' })
+  .refine((v) => v.info !== undefined || 'streamUrl' in v || 'deviceUdid' in v, { message: 'no info' })
 
 const M = {
   availability: 'emulator.availability',
@@ -124,7 +124,7 @@ function osOf(d: z.infer<typeof DeviceShape>): { os?: string } {
   return os ? { os } : {}
 }
 
-/** 로그 한 줄. 형식을 알아보지 못한 줄은 orca가 message만 준다. */
+/** One log line. For lines whose format it does not recognize, orca gives only message. */
 const LogEntryShape = z.object({
   timestamp: z.string().optional(),
   level: z.string().optional(),
@@ -142,17 +142,17 @@ export function parseLogcat(raw: unknown): OrcaLogEntry[] {
   }))
 }
 
-/** serve-sim 주소는 루프백 http(s)/ws(s)만 받는다. 터널 목적지는 포트뿐이므로 호스트가 다르면 거절한다. */
+/** serve-sim addresses may only be loopback http(s)/ws(s). The tunnel destination is only a port, so a different host is refused. */
 function loopbackUrl(raw: unknown, value: string, field: string, protocols: string[]): URL {
   let url: URL | undefined
   try {
     url = new URL(value)
   } catch {
-    // 아래에서 같이 거절한다.
+    // Refused together below.
   }
   if (!url || !protocols.includes(url.protocol) || url.hostname !== '127.0.0.1' || !url.port) {
     throw new UnexpectedOrcaResponse(M.attach, raw, [
-      { code: 'custom', path: [field], message: '루프백(127.0.0.1:포트) 주소가 아니다', input: value },
+      { code: 'custom', path: [field], message: 'not a loopback address (127.0.0.1:port)', input: value },
     ])
   }
   return url
@@ -165,21 +165,21 @@ export function parseAttach(raw: unknown, requested: OrcaEmuBackend): OrcaEmuAtt
   const deviceId = info.deviceUdid
   if (!deviceId)
     throw new UnexpectedOrcaResponse(M.attach, raw, [
-      { code: 'custom', path: ['info', 'deviceUdid'], message: '기기 id 없음', input: undefined },
+      { code: 'custom', path: ['info', 'deviceUdid'], message: 'no device id', input: undefined },
     ])
   if (top.attached === false)
     throw new UnexpectedOrcaResponse(M.attach, raw, [
-      { code: 'custom', path: ['attached'], message: '붙지 못했다(attached=false)', input: false },
+      { code: 'custom', path: ['attached'], message: 'could not attach (attached=false)', input: false },
     ])
   if (backend === 'android') {
-    // orca는 Android에 streamUrl `scrcpy://<serial>`, wsUrl ''을 준다. 화면은 adb로 직접 받는다.
+    // For Android, orca gives streamUrl `scrcpy://<serial>` and wsUrl ''. The screen is received directly over adb.
     const m = /^scrcpy:\/\/([^/\s]+)$/.exec(info.streamUrl ?? '')
     if (!m || (info.wsUrl ?? '') !== '')
       throw new UnexpectedOrcaResponse(M.attach, raw, [
         {
           code: 'custom',
           path: ['info', 'streamUrl'],
-          message: 'scrcpy://<serial> 형식이 아니다',
+          message: 'not in the scrcpy://<serial> format',
           input: info.streamUrl,
         },
       ])
@@ -187,7 +187,7 @@ export function parseAttach(raw: unknown, requested: OrcaEmuBackend): OrcaEmuAtt
   }
   if (!info.streamUrl)
     throw new UnexpectedOrcaResponse(M.attach, raw, [
-      { code: 'custom', path: ['info', 'streamUrl'], message: '화면 주소 없음', input: undefined },
+      { code: 'custom', path: ['info', 'streamUrl'], message: 'no screen address', input: undefined },
     ])
   const stream = loopbackUrl(raw, info.streamUrl, 'streamUrl', ['http:', 'https:'])
   let inputPath: string | null = null
@@ -195,7 +195,7 @@ export function parseAttach(raw: unknown, requested: OrcaEmuBackend): OrcaEmuAtt
     const ws = loopbackUrl(raw, info.wsUrl, 'wsUrl', ['ws:', 'wss:'])
     if (ws.port !== stream.port)
       throw new UnexpectedOrcaResponse(M.attach, raw, [
-        { code: 'custom', path: ['wsUrl'], message: '화면과 입력 포트가 다르다', input: info.wsUrl },
+        { code: 'custom', path: ['wsUrl'], message: 'the screen and input ports differ', input: info.wsUrl },
       ])
     inputPath = ws.pathname
   }
@@ -211,27 +211,27 @@ export function parseAttach(raw: unknown, requested: OrcaEmuBackend): OrcaEmuAtt
 }
 
 /**
- * attach RPC 한도(ms). orca는 꺼진 AVD를 켜고 부팅 완료까지 attach 안에서 기다린다(ANDROID_AVD_BOOT_TIMEOUT_MS 180초).
- * orca의 EMULATOR_ATTACH_RPC_TIMEOUT_MS(shared/emulator/emulator-attach-timeouts.ts)와 같은 값으로, orca 자신의 오류가 먼저 오게 한다.
+ * Limit (ms) for the attach RPC. orca starts a stopped AVD and waits for the boot to finish inside attach (ANDROID_AVD_BOOT_TIMEOUT_MS, 180 seconds).
+ * Same value as orca's EMULATOR_ATTACH_RPC_TIMEOUT_MS (shared/emulator/emulator-attach-timeouts.ts), so that orca's own error arrives first.
  */
 export const EMULATOR_ATTACH_RPC_TIMEOUT_MS = 240_000
 
-/** 영문 자판으로 모두 칠 수 있는 글인지. */
+/** Whether the whole text can be typed on a US keyboard. */
 export const isUSKeyboardText = (text: string): boolean => orca.isUSKeyboardText(text)
 
-/** orca `parseServeSimCommandArgs`가 인자 하나로 읽게 감싼다. 이스케이프가 없어 따옴표마다 다른 따옴표로 감싸 잇는다. */
+/** Wraps the text so that orca `parseServeSimCommandArgs` reads it as one argument. There is no escape, so each quote is wrapped in the other kind of quote and joined. */
 export function quoteServeSimArg(text: string): string {
   return (text.match(/"+|[^"]+/g) ?? ['']).map((p) => (p.startsWith('"') ? `'${p}'` : `"${p}"`)).join('')
 }
 
-/** Device Hub가 입력을 가로채 닿지 않는다. */
+/** Device Hub intercepts the input, so it does not arrive. */
 export const EMULATOR_INPUT_BLOCKED = 'emulator_input_blocked'
 
 const target = (device: string) => ({ device })
 const call = (conn: OrcaConnection, method: string, params: unknown, opts?: CallOptions) =>
   opts ? callOrca(conn, method, params, z.unknown(), opts) : callOrca(conn, method, params, z.unknown())
 
-// attach에는 worktree를 넘기지 않고, kill은 아예 두지 않는다(사용자 결정).
+// attach does not pass a worktree, and there is no kill at all (user decision).
 export const orcaEmulator = {
   availability: async (conn: OrcaConnection): Promise<OrcaEmuAvailability> =>
     parseAvailability(await call(conn, M.availability, {})),
@@ -263,19 +263,19 @@ export const orcaEmulator = {
     await call(conn, 'emulator.type', { ...target(device), text })
   },
   /**
-   * iOS 글 칸에 붙여 넣는다. `emulator.type`은 영문 자판에 없는 글자를 붙여 넣을 때 워크트리에 붙은 세션을 요구한다.
-   * Pitter는 워크트리 없이 붙으므로 같은 일을 하는 serve-sim 명령을 부른다.
+   * Pastes into an iOS text field. To paste characters that are not on a US keyboard, `emulator.type` requires a session attached to a worktree.
+   * Pitter attaches without a worktree, so it calls the serve-sim command that does the same thing.
    */
   paste: async (conn: OrcaConnection, device: string, text: string): Promise<void> => {
-    // 줄표로 시작하는 글은 명령의 선택 항목으로 읽혀서 줄표만 먼저 자판으로 친다.
+    // Text starting with a hyphen would be read as a command option, so only the hyphens are typed on the keyboard first.
     const dashes = /^-*/.exec(text)![0]
     if (dashes) await call(conn, 'emulator.type', { ...target(device), text: dashes })
     const rest = text.slice(dashes.length)
     if (rest) await call(conn, 'emulator.exec', { ...target(device), command: `paste ${quoteServeSimArg(rest)}` })
   },
   /**
-   * Xcode의 Device Hub가 이 시뮬레이터의 입력을 가로챘는지. `emulator.checkInput`은 워크트리에 붙은 세션만 보므로,
-   * 같은 확인을 먼저 하는 `emulator.type`에 빈 글을 붙여 넣는다. 입력은 가지 않는다.
+   * Whether Xcode's Device Hub intercepted this simulator's input. `emulator.checkInput` only looks at sessions attached to a worktree,
+   * so this pastes empty text with `emulator.type`, which runs the same check first. No input is sent.
    */
   inputBlocked: async (conn: OrcaConnection, device: string): Promise<boolean> => {
     try {
@@ -283,11 +283,11 @@ export const orcaEmulator = {
       return false
     } catch (e) {
       if (!(e instanceof OrcaRpcError)) throw e
-      // 확인을 지나면 글을 보낼 세션이 없다고 거절한다(emulator_no_active).
+      // Past the check, it is refused because there is no session to send the text to (emulator_no_active).
       return e.code === EMULATOR_INPUT_BLOCKED
     }
   },
-  /** Android의 최근 로그. orca는 iOS에서 거절한다. */
+  /** Recent Android logs. orca refuses this for iOS. */
   logcat: async (conn: OrcaConnection, device: string, lines: number): Promise<OrcaLogEntry[]> =>
     parseLogcat(await call(conn, 'emulator.logcat', { ...target(device), lines })),
 }

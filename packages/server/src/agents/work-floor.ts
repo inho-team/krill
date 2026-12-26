@@ -3,9 +3,9 @@ import type { Viewer } from '../terminals/terminal-relay.js'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
 
-/** 자세히 읽는 채팅 수. 넘는 세션은 상태만 보인다. */
+/** Number of chats read in detail. Sessions beyond it show only their state. */
 export const WORK_FOLLOWED = 12
-/** 끝난 카드와 연결이 끊긴 카드를 남기는 시간. */
+/** How long finished cards and cards of disconnected devices stay. */
 export const WORK_KEPT_MS = 10 * 60_000
 const EVERY_MS = 500
 const RETRY_MS = 3000
@@ -20,7 +20,7 @@ type Seen = {
   state: WorkCard['state']
   updatedAt: number
   detail: Detail
-  /** done이나 unknown이 된 시각. */
+  /** When it became done or unknown. */
   since?: number
 }
 type Followed = { viewer: Viewer; seen: Seen; items: Map<string, AgentItem>; startedAt?: number; dirty: boolean }
@@ -60,8 +60,8 @@ function detailOf({ items: map, startedAt }: Followed): Detail {
 }
 
 /**
- * 지금 일하는 세션을 카드로 모은다. 상태는 늘 따라가지만, 도구와 고친 파일은 보는 화면이 있을 때만 채팅을 구독해 읽는다.
- * 카드는 처음 보인 순서를 지킨다.
+ * Collects the sessions working now as cards. The state is always followed, but tools and edited files are read by subscribing to the chat only while a screen is watching.
+ * Cards keep the order in which they first appeared.
  */
 export class WorkFloor {
   private readonly listeners = new Set<(cards: WorkCard[]) => void>()
@@ -77,7 +77,7 @@ export class WorkFloor {
     private readonly opts: {
       watcher: Pick<AgentStatusWatcher, 'on' | 'hosts' | 'list' | 'ready'>
       relay: Pick<AgentRelay, 'attach' | 'detach'>
-      /** Pitter로 맡긴 일의 제목. */
+      /** Title of the task handed out through Pitter. */
       task: (hostId: string, sessionId: string) => string | undefined
       log: (line: string) => void
     },
@@ -85,7 +85,7 @@ export class WorkFloor {
     opts.watcher.on('agents', () => this.sync())
   }
 
-  /** 지금 목록을 바로 주고, 바뀔 때마다 다시 준다. 돌려준 함수를 부르면 그만 본다. */
+  /** Gives the current list right away, and again on every change. Call the returned function to stop watching. */
   watch(listener: (cards: WorkCard[]) => void): () => void {
     this.listeners.add(listener)
     this.sync()
@@ -111,7 +111,7 @@ export class WorkFloor {
       }
     for (const [k, s] of this.seen) {
       if (live.has(k)) continue
-      // 아직 목록을 받지 못한 기기의 세션은 사라진 것이 아니라 모르는 것이다.
+      // Sessions of a device whose list has not arrived yet are unknown, not gone.
       if (this.opts.watcher.ready(s.hostId)) this.seen.delete(k)
       else this.settle(s, 'unknown')
     }
@@ -126,7 +126,7 @@ export class WorkFloor {
     const old = this.seen.get(k)
     if (s.status === 'working' || s.status === 'attention') {
       const { hostId, sessionId, updatedAt, status } = s
-      // 다시 일을 시작하면 앞 일의 파일을 남기지 않는다.
+      // When work starts again, do not keep the files of the previous work.
       const detail = old && old.state !== 'done' ? old.detail : { files: [], fileCount: 0 }
       const next = { hostId, sessionId, updatedAt, state: status, terminal: s.terminalId !== undefined, detail }
       if (old) {
@@ -142,7 +142,7 @@ export class WorkFloor {
     s.since = Date.now()
   }
 
-  /** 오래 남은 카드를 지우고, 다음에 지울 때를 맞춘다. */
+  /** Removes cards that have stayed too long and schedules the next removal. */
   private expire(): void {
     clearTimeout(this.expiry)
     let next = Infinity
@@ -160,7 +160,7 @@ export class WorkFloor {
     this.expiry.unref()
   }
 
-  /** 읽던 채팅은 일하는 동안 계속 읽는다. 순서가 바뀔 때마다 갈아타면 구독이 되풀이된다. */
+  /** A chat being read keeps being read while it works. Switching on every order change would resubscribe over and over. */
   private choose(): void {
     const can = (k: string) => {
       const s = this.seen.get(k)
@@ -206,7 +206,7 @@ export class WorkFloor {
     const f: Followed = { viewer, seen, items: new Map(), dirty: false }
     this.followed.set(k, f)
     this.opts.relay.attach(viewer, hostId, sessionId).catch((e: unknown) => {
-      this.opts.log(`작업 현장의 채팅을 읽지 못했다: ${e instanceof Error ? e.message : String(e)}`)
+      this.opts.log(`could not read a chat on the work floor: ${e instanceof Error ? e.message : String(e)}`)
       lost()
     })
   }
@@ -235,7 +235,7 @@ export class WorkFloor {
         sessionId,
         state,
         ...rest,
-        // 끝난 일에는 지난 도구와 질문을 남기지 않는다.
+        // Finished work does not keep its past tools and questions.
         ...(tool && state === 'working' ? { tool } : {}),
         ...(ask && state === 'attention' ? { ask } : {}),
         ...(state === 'done' && since !== undefined ? { endedAt: since } : {}),
@@ -244,7 +244,7 @@ export class WorkFloor {
     })
   }
 
-  /** 바뀐 내용을 모아 EVERY_MS에 한 번까지만 보낸다. */
+  /** Gathers changes and sends them at most once per EVERY_MS. */
   private schedule(): void {
     if (this.sending || !this.listeners.size) return
     this.sending = setTimeout(

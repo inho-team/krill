@@ -42,9 +42,9 @@ export function launchMutation(state: LaunchState, input: LaunchEdit, catalog?: 
   const target = state.agents.find((a) => a.id === agent)
   if (edit.kind === 'default' && (agent === null || agent === 'blank' || target?.enabled))
     return { type: 'default', agent }
-  if (!target || edit.kind === 'default') throw new Error('사용할 수 없는 에이전트입니다.')
+  if (!target || edit.kind === 'default') throw new Error('This agent cannot be used.')
   if (edit.kind === 'availability') return { type: 'availability', agent, enabled: edit.enabled }
-  if (!state.canChoose || !target.menu) throw new Error('이 에이전트에서 모델 선택을 지원하지 않습니다.')
+  if (!state.canChoose || !target.menu) throw new Error('This agent does not support choosing a model.')
   const patch =
     edit.kind === 'model'
       ? { model: edit.model }
@@ -71,7 +71,7 @@ const terminalLaunch = z.object({
   warning: z.string().optional(),
 })
 export async function startTerminalAgent(conn: OrcaConnection, worktreeId: string, agent: string) {
-  if (!Object.hasOwn(orca.TUI_AGENT_DISPLAY_NAMES, agent)) throw new Error('지원하지 않는 에이전트입니다.')
+  if (!Object.hasOwn(orca.TUI_AGENT_DISPLAY_NAMES, agent)) throw new Error('Unsupported agent.')
   const result = await callOrca(
     conn,
     'agent.launch',
@@ -107,7 +107,7 @@ export const orcaLaunchPreferences = {
               ? (saved.settings.agentChoices?.defaults[edit.agent]?.options?.[edit.key] ?? null) !== edit.value
               : row?.effort !== edit.effort
     )
-      throw new Error('기기에서 변경 결과를 확인하지 못했습니다.')
+      throw new Error('Could not confirm the change on the device.')
     return next
   },
 }

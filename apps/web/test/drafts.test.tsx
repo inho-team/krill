@@ -20,7 +20,7 @@ async function editing(path = 'a.md') {
   return { fake, store, id, draft: () => store.get().drafts[id] }
 }
 
-test('저장하면 새 판을 기준으로 이어 고친다', async () => {
+test('saving continues editing from the new version', async () => {
   const { fake, store, id, draft } = await editing()
   store.typeDraft(id, 'one\n')
   expect(await store.saveDraft(id)).toBe(true)
@@ -31,14 +31,14 @@ test('저장하면 새 판을 기준으로 이어 고친다', async () => {
   expect(draft()).toMatchObject({ saved: 'two\n', text: 'two\n' })
 })
 
-test('그 사이 바뀐 파일은 덮어쓰지 않고, 고른 뒤에만 내 글로 바꾼다', async () => {
+test('does not overwrite a file that changed meanwhile, and replaces it with my text only after a choice', async () => {
   const { fake, store, id, draft } = await editing()
   store.typeDraft(id, 'mine\n')
   fake.files.disk['a.md'] = 'agent\n'
   expect(await store.saveDraft(id)).toBe(false)
   expect(fake.files.disk['a.md']).toBe('agent\n')
   expect(draft()).toMatchObject({ text: 'mine\n', conflict: { reason: 'changed', disk: { content: 'agent\n' } } })
-  // 비교를 보는 사이 또 바뀌면 다시 묻는다.
+  // If it changes again while the diff is viewed, asks again.
   fake.files.disk['a.md'] = 'agent 2\n'
   expect(await store.saveDraft(id, true)).toBe(false)
   expect(draft()!.conflict).toMatchObject({ disk: { content: 'agent 2\n' } })
@@ -47,7 +47,7 @@ test('그 사이 바뀐 파일은 덮어쓰지 않고, 고른 뒤에만 내 글�
   expect(draft()!.conflict).toBeUndefined()
 })
 
-test('지워진 파일은 고른 뒤에만 다시 만든다', async () => {
+test('recreates a deleted file only after a choice', async () => {
   const { fake, store, id, draft } = await editing()
   store.typeDraft(id, 'mine\n')
   fake.files.missing = true
@@ -58,7 +58,7 @@ test('지워진 파일은 고른 뒤에만 다시 만든다', async () => {
   expect(fake.files.writes.at(-1)).toMatchObject({ recreate: true })
 })
 
-test('저장하는 동안 더 쓴 글은 저장하지 않은 글로 남는다', async () => {
+test('text written during the save stays as unsaved text', async () => {
   const { store, id, draft } = await editing()
   store.typeDraft(id, 'one\n')
   const saving = store.saveDraft(id)
@@ -69,10 +69,10 @@ test('저장하는 동안 더 쓴 글은 저장하지 않은 글로 남는다', 
   expect(draft()).toMatchObject({ saved: 'one\n', text: 'one\ntwo\n' })
 })
 
-test('저장 답을 잃으면 글을 지키고 다시 저장할 수 있다', async () => {
+test('when the save answer is lost, keeps the text and allows saving again', async () => {
   const { fake, store, id, draft } = await editing()
   store.typeDraft(id, 'mine\n')
-  fake.files.fail = new ApiFailure({ code: 'outcome_unknown', message: '모른다' })
+  fake.files.fail = new ApiFailure({ code: 'outcome_unknown', message: 'unknown' })
   expect(await store.saveDraft(id)).toBe(false)
   expect(draft()).toMatchObject({ text: 'mine\n', error: { unknown: true } })
   delete fake.files.fail
@@ -80,7 +80,7 @@ test('저장 답을 잃으면 글을 지키고 다시 저장할 수 있다', asy
   expect(draft()!.error).toBeUndefined()
 })
 
-test('저장하지 않은 탭을 닫으면 묻고, 저장하지 못하면 닫지 않는다', async () => {
+test('closing an unsaved tab asks, and does not close if it cannot be saved', async () => {
   const { fake, store, id } = await editing()
   store.typeDraft(id, 'mine\n')
   render(
@@ -105,7 +105,7 @@ test('저장하지 않은 탭을 닫으면 묻고, 저장하지 못하면 닫지
   expect(unload()).toBe(false)
 })
 
-test('고치기는 최신 글로 열고, 편집을 끝내면 읽기 화면으로 돌아간다', { timeout: 15_000 }, async () => {
+test('edit opens with the latest text, and finishing returns to the reading view', { timeout: 15_000 }, async () => {
   const fake = fakeClient()
   const store = createPitterStore(fake.client)
   store.openFile(REF, 'a.md')
@@ -116,18 +116,18 @@ test('고치기는 최신 글로 열고, 편집을 끝내면 읽기 화면으로
     </I18nProvider>,
   )
   const edit = await screen.findByRole('button', { name: '고치기' })
-  fake.files.disk['a.md'] = '새 글\r\n둘째 줄\r\n'
+  fake.files.disk['a.md'] = 'New text\r\nSecond line\r\n'
   await userEvent.click(edit)
-  // 편집기는 누를 때 불러온다. 바쁜 컴퓨터에서는 기본 1초를 넘긴다.
+  // The editor loads when pressed. On a busy computer that exceeds the default 1 second.
   const box = await screen.findByRole('textbox', { name: 'a.md 편집기' }, { timeout: 10_000 })
-  expect(box.textContent).toContain('새 글')
-  // CRLF 파일을 열기만 해서는 바뀐 것이 없다.
-  expect(store.get().drafts[tab.id]).toMatchObject({ text: '새 글\r\n둘째 줄\r\n' })
+  expect(box.textContent).toContain('New text')
+  // Merely opening a CRLF file changes nothing.
+  expect(store.get().drafts[tab.id]).toMatchObject({ text: 'New text\r\nSecond line\r\n' })
   await userEvent.click(screen.getByRole('button', { name: '편집 끝내기' }))
   expect(await screen.findByRole('button', { name: '고치기' })).toBeTruthy()
 })
 
-test('폰 화면과 고칠 수 없는 파일에는 고치기가 없다', async () => {
+test('phone screens and files that cannot be edited have no Edit', async () => {
   const fake = fakeClient()
   const store = createPitterStore(fake.client)
   const view = (path: string, readOnly: boolean) =>
@@ -146,7 +146,7 @@ test('폰 화면과 고칠 수 없는 파일에는 고치기가 없다', async (
   expect(screen.queryByRole('button', { name: '고치기' })).toBeNull()
 })
 
-test('줄바꿈과 들여쓰기는 파일을 따른다', () => {
+test('line endings and indentation follow the file', () => {
   expect(lineBreakOf('a\r\nb\r\n')).toBe('\r\n')
   expect(lineBreakOf('a\r\nb\n')).toBe('\n')
   expect(lineBreakOf('a')).toBe('\n')
@@ -155,7 +155,7 @@ test('줄바꿈과 들여쓰기는 파일을 따른다', () => {
   expect(indentOf('a')).toBe('  ')
 })
 
-test('줄바꿈이 없는 파일에만 기본 형식을 쓰고, 빈 파일이나 마지막 줄바꿈은 그대로 둔다', () => {
+test('the default format is used only for files without line breaks, and empty files and final newlines stay as they are', () => {
   expect(lineBreakOf('a', 'auto', true)).toBe('\r\n')
   expect(lineBreakOf('a', 'lf', true)).toBe('\n')
   expect(lineBreakOf('a\n', 'crlf')).toBe('\n')
@@ -163,7 +163,7 @@ test('줄바꿈이 없는 파일에만 기본 형식을 쓰고, 빈 파일이나
   for (const text of ['', '\uFEFF', 'a\n', 'b\r\n\r\n']) expect(withFinalNewline(text, '\n')).toBe(text)
   expect(withFinalNewline('a\nb\r\nc', '\n')).toBe('a\nb\r\nc\r\n')
 })
-test('설정한 마지막 줄바꿈을 디스크와 편집 중인 글에 한 번씩만 반영한다', async () => {
+test('applies the configured final newline exactly once to the disk and the text being edited', async () => {
   const { store, id, draft, fake } = await editing()
   fake.files.disk['a.md'] = 'single'
   store.configureEditorSave({ editorEndOfLine: 'crlf', editorInsertFinalNewline: true, editorFormatOnSave: false })
@@ -179,7 +179,7 @@ test('설정한 마지막 줄바꿈을 디스크와 편집 중인 글에 한 번
   expect(draft()).toMatchObject({ saved: 'later\r\n', text: 'latest' })
 })
 
-test('미리보기는 같은 작업 공간에서만 교체하고 편집한 파일과 고정한 탭을 보존한다', async () => {
+test('a preview is replaced only within the same workspace, preserving edited files and pinned tabs', async () => {
   const { client } = fakeClient()
   const store = createPitterStore(client)
   const old = store.previewFile(REF, 'a.md')
@@ -208,7 +208,7 @@ test('미리보기는 같은 작업 공간에서만 교체하고 편집한 파�
 })
 
 const formatOptions = { editorEndOfLine: 'auto', editorFormatOnSave: true, editorInsertFinalNewline: true } as const
-test('포맷한 뒤 원래 BOM과 CRLF를 유지하고 마지막 줄바꿈을 붙여 저장한다', async () => {
+test('after formatting, saves with the original BOM and CRLF kept and a final newline added', async () => {
   const { store, fake, id, draft } = await editing()
   fake.files.disk['a.md'] = '\uFEFFa\r\n'
   store.editFile(id, await fake.client.files.read(REF.hostId, REF.worktreeId, 'a.md'))
@@ -222,7 +222,7 @@ test('포맷한 뒤 원래 BOM과 CRLF를 유지하고 마지막 줄바꿈을 �
   expect(fake.files.disk['a.md']).toBe('\uFEFFx\r\ny\r\n')
   expect(draft()?.text).toBe(fake.files.disk['a.md'])
 })
-test('포맷 실패와 대상 제외는 원문을 저장하고 실패한 경우에만 알린다', async () => {
+test('saves the original text on a format failure or excluded file, and reports only failures', async () => {
   const { store, fake, id } = await editing()
   const warnings: string[] = []
   store.configureEditorSave({ ...formatOptions, onFormatFailed: (p) => warnings.push(p) })
@@ -238,7 +238,7 @@ test('포맷 실패와 대상 제외는 원문을 저장하고 실패한 경우�
   expect(fake.files.disk['a.md']).toBe('original\n')
   expect(warnings).toEqual(['a.md'])
 })
-test('포맷을 기다리는 동안 새로 입력한 글은 남고 닫거나 옮긴 파일은 쓰지 않는다', async () => {
+test('text typed while waiting for the formatter stays, and closed or moved files are not written', async () => {
   for (const action of ['type', 'close', 'move'] as const) {
     const { store, fake, id, draft } = await editing()
     store.configureEditorSave(formatOptions)
@@ -254,7 +254,7 @@ test('포맷을 기다리는 동안 새로 입력한 글은 남고 닫거나 옮
     expect(draft()?.saving).toBeUndefined()
   }
 })
-test('포맷 중 디스크가 변경되면 덮어쓰지 않는다', async () => {
+test('does not overwrite when the disk changes during formatting', async () => {
   const { store, fake, id, draft } = await editing()
   store.configureEditorSave(formatOptions)
   fake.client.files.format = async () => ({ kind: 'formatted', text: 'formatted' })

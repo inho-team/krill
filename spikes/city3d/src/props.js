@@ -1,4 +1,4 @@
-// 길가의 것들: 겨울 가로수와 전구, 가로등, 볼라드, 신호등, 버스 정류장, 우산 쓴 사람, 내리는 눈.
+// Roadside things: winter trees with light bulbs, street lamps, bollards, traffic lights, bus stops, people with umbrellas, falling snow.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { isLink } from './ground.js'
@@ -74,7 +74,7 @@ export function makeProps(world, glows) {
       walk(r.pts, 28, (x, z, dx, dz) => {
         const [px, pz] = at(x, z, dx, dz, off - 0.5)
         if (!clear(px, pz, 0.8)) return
-        // 팔이 길 쪽을 보게 돌린다.
+        // Turn it so that the arm faces the road.
         lampAt.push({ x: px, z: pz, r: Math.atan2(-dx * -s, dz * s) })
         glows.push({ x: px + dz * s * 2.4, z: pz - dx * s * 2.4, dx: 1, dz: 0, len: 21, wid: 21, color: '#ffb266', k: 0.15 })
       }, 9)
@@ -111,7 +111,7 @@ export function makeProps(world, glows) {
   const chunks = []
   kinds.forEach((k, i) => {
     const list = treeAt.filter((_, n) => n % 3 === i)
-    // 가로수는 구역별로 나눠 먼 구역과 화면 밖은 그리지 않는다.
+    // Trees are split by area so that far areas and those off screen are not drawn.
     const cells = Map.groupBy(list, (t) => `${Math.floor(t.x / 90)},${Math.floor(t.z / 90)}`)
     for (const part of cells.values()) {
       const m = instances(k.geo, solid, part)
@@ -134,7 +134,7 @@ export function makeProps(world, glows) {
     fragmentShader: `varying float vA; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vec3(3.2,1.75,.7)*smoothstep(1.,.1,d)*vA,1.); }`,
   })))
 
-  // 신호등: 길 오른쪽 기둥에서 차도 위로 팔을 뻗는 한국식 가로형
+  // Traffic lights: the Korean horizontal type, with an arm reaching over the roadway from a pole on the right side
   const [sigPole, sigR, sigG] = [[], [], []]
   for (const n of world.data.nodes.filter((v) => v.kind === 'traffic_signals')) {
     const { seg } = world.road(...n.p)
@@ -151,13 +151,13 @@ export function makeProps(world, glows) {
       ;(Math.abs(dx) > 0.7 ? sigG : sigR).push(p)
     }
   }
-  // 모형은 +x로 가는 차가 보는 방향. 팔은 왼쪽(-z), 등은 -x를 향한다.
+  // The model is as seen by a car going +x. The arm points left (-z) and the lamps face -x.
   group.add(instances(merge([tube(0.13, 0.1, 6.4, 0, 0, 0, 0x4a4a52), box(0.12, 0.12, 7, 0, 6.1, -3.5, 0x4a4a52), box(0.3, 0.46, 1.72, -0.1, 5.75, -5.6, 0x17171b), box(0.28, 0.9, 0.4, -0.1, 2.9, 0, 0x17171b)]), solid, sigPole))
   const eye = (z, r = 0.16) => new THREE.CircleGeometry(r, 16).rotateY(-Math.PI / 2).translate(-0.27, 5.75, z)
   group.add(instances(eye(-6.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.35, 0.2) }), sigR, false))
   group.add(instances(eye(-5.0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 5, 2.4) }), sigG, false))
 
-  // 버스 정류장
+  // Bus stop
   const stops = []
   for (const n of world.data.nodes.filter((v) => v.kind === 'bus_stop')) {
     const { seg } = world.road(...n.p)
@@ -189,7 +189,7 @@ export function makePeople(world, n) {
   for (const p of world.data.paths) if (/footway|pedestrian/.test(p.cls) && length(p.pts) > 25 && Math.hypot(...p.pts[0]) < 560) routes.push({ pts: p.pts, off: 0 })
   for (const r of world.data.roads) {
     if (isLink(r) || length(r.pts) < 40) continue
-    // 출발 거리에는 사람을 더 많이 둔다.
+    // Place more people on the starting street.
     const more = r.name === '대왕판교로606번길' ? 3 : 1
     for (let i = 0; i < more; i++) for (const s of [1, -1]) routes.push({ pts: r.pts, off: s * (r.w / 2 + 3.2) })
   }
@@ -230,7 +230,7 @@ export function makePeople(world, n) {
       p.at += p.speed * p.dir * dt
       if (p.at > p.total - 0.1 || p.at < 0.1) { p.dir *= -1; p.at = Math.max(0.1, Math.min(p.total - 0.1, p.at)) }
       walk(p.pts, 1e9, (x, z, dx, dz) => { spot[0] = x - dz * p.off; spot[1] = z + dx * p.off; spot[2] = dx * p.dir; spot[3] = dz * p.dir }, p.at)
-      // 도로 옆길을 걷다 건물이나 교차로 차도에 들어가면 그 구간은 숨긴다.
+      // If someone walking beside a road enters a building or an intersection roadway, hide them for that stretch.
       if ((p.tick = (p.tick ?? i) + 1) % 20 === 0 || p.hide === undefined) p.hide = !!world.house(spot[0], spot[1])
       const step = Math.sin(t * p.speed * 5.2 + p.phase)
       base.position.set(spot[0], Math.abs(step) * 0.025, spot[1])

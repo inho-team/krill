@@ -1,6 +1,6 @@
 import { stripHiddenPromptCharacters } from '../agent/prompt-hidden-characters.js'
 
-// 숨은 문자를 제거한 뒤에 울타리 길이를 정해야 붙어 버린 백틱도 본문에 남는다.
+// The fence length must be decided after removing hidden characters, so joined backticks also stay in the body.
 export function terminalQuote(title: string, selection: string) {
   const body = stripHiddenPromptCharacters(selection)
   const label = stripHiddenPromptCharacters(title)

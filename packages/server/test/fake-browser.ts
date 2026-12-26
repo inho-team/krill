@@ -1,7 +1,7 @@
 import type { Cdp } from '@pitter/browser'
 import type { BrowserHost, BrowserHostEvents } from '../src/browser/browser-host.js'
 
-/** 부른 일을 적어 두는 가짜 페이지 호스트. */
+/** A fake page host that writes down what it was asked to do. */
 export function fakeBrowser() {
   const calls: string[] = []
   let copied = 3
@@ -60,7 +60,7 @@ export function fakeBrowser() {
     },
     control: (id, who) => void calls.push(`control ${id} ${who}`),
     lend: (id, on) => void calls.push(`${on ? 'lend' : 'reclaim'} ${id}`),
-    resize: (id, size) => void calls.push(`resize ${id} ${size ? `${size.width}x${size.height}` : '원래'}`),
+    resize: (id, size) => void calls.push(`resize ${id} ${size ? `${size.width}x${size.height}` : 'original'}`),
     resetLogin: () => void calls.push('reset login'),
     message: async () => true,
     copyLogin: async (from, to, site) => {
@@ -72,11 +72,11 @@ export function fakeBrowser() {
   return {
     host,
     calls,
-    /** 내 탭에 붙을 때 주는 통로. */
+    /** The channel given when attaching to my tab. */
     set inspected(cdp: Cdp) {
       inspected = cdp
     },
-    /** 로그인 복사가 옮긴 항목 수. */
+    /** The number of items moved by copying a login. */
     set copied(n: number) {
       copied = n
     },

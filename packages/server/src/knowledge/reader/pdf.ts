@@ -19,27 +19,27 @@ export async function readPdf(bytes: Uint8Array): Promise<string> {
   return pdfText(pages)
 }
 
-/** 쪽마다의 글을 다듬어 쪽 표시와 함께 잇는다. 글자가 없으면 빈 글이다. */
+/** Cleans the text of each page and joins the pages with page marks. Empty if there are no characters. */
 export function pdfText(raw: string[]): string {
   const pages = raw.map((page) =>
     page
       .replace(/\r\n?/g, '\n')
-      // 줄 끝에서 나뉜 영어 낱말의 붙임표.
+      // The hyphen of an English word split at the end of a line.
       .replace(/\uFFFE\n?/g, '')
-      // 빈칸을 제어 문자로 내는 PDF가 있다.
+      // Some PDFs output spaces as control characters.
       // oxlint-disable-next-line no-control-regex
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' '),
   )
   const all = pages.join('\n')
   if (!/\S/.test(all)) return ''
-  // 줄 끝에 빈칸을 남기는 문서에서는, 빈칸이 없는 줄 끝은 낱말 가운데다.
+  // In a document that leaves a space at line ends, a line end without a space is the middle of a word.
   const keepsSpace = /[가-힣] +\n/.test(all)
   return pages
     .map((page, i) => mark('page', i + 1) + plainOfMarks(keepsSpace ? joinWords(page) : page).trim())
     .join('\n\n')
 }
 
-/** 한글 낱말 가운데서 바뀐 줄을 붙인다. 제목과 표처럼 짧은 줄은 다음 줄과 이어지지 않으므로 그대로 둔다. */
+/** Joins lines broken in the middle of a Korean word. Short lines such as titles and tables do not continue on the next line, so they are left as they are. */
 function joinWords(page: string): string {
   const lines = page.split('\n')
   const lengths = lines.map((line) => line.length).filter(Boolean)

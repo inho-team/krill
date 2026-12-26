@@ -1,8 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { E2E_EXT_URL, E2E_PORT, E2E_SCRATCH, E2E_TOKEN, E2E_URL } from './real-env.js'
 
-// 폰(390×844) e2e. 실제 서버의 외부 포트(가짜 tailscale)로 등록하고, 시험 워크트리 터미널만 쓴다.
-test.skip(!process.env.PITTER_E2E_HOST, 'PITTER_E2E_HOST가 없으면 건너뛴다')
+// Phone (390×844) e2e. Pairs through the real server's external port (fake tailscale) and uses only terminals in the test worktree.
+test.skip(!process.env.PITTER_E2E_HOST, 'Skipped without PITTER_E2E_HOST')
 test.describe.configure({ mode: 'serial' })
 
 const windows = process.env.PITTER_E2E_WINDOWS === '1'
@@ -21,7 +21,7 @@ async function run(p: Page, cmd: string) {
   await p.keyboard.type(cmd)
   await p.keyboard.press('Enter')
 }
-/** 화면에 찍힌 `stty size`(행 열)의 열 수. */
+/** The column count from `stty size` (rows columns) printed on the screen. */
 async function cols(p: Page): Promise<number> {
   await run(p, sizeCmd)
   await expect(screenText(p)).toContainText(/\d+ \d+/, { timeout: 15_000 })
@@ -50,7 +50,7 @@ test('phone pairs with code', async () => {
   await phone.getByLabel('Name of this phone').fill('E2E phone')
   await phone.getByRole('button', { name: 'Add this phone' }).click()
   await expect(phone.getByRole('heading', { name: 'Bots' })).toBeVisible({ timeout: 20_000 })
-  // 쿠키로 다시 열어도 등록 화면이 아니다.
+  // Reopening with the cookie does not show the pairing screen.
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
   await expect(phone.getByRole('heading', { name: 'Bots' })).toBeVisible({ timeout: 20_000 })
   await phone.getByRole('button', { name: 'Spaces' }).click()
@@ -80,21 +80,21 @@ test('desktop restore button restores', async () => {
 })
 
 test('leaving restores after delay', async () => {
-  // 폰이 다시 붙으면 폰 크기가 된다.
+  // When the phone reattaches, the terminal takes the phone size.
   await phone.reload()
   await phone.getByRole('button', { name: 'Spaces' }).click()
   const row = phone.locator(`[data-terminal-id="${terminalId}"]`)
   await expect(row).toBeVisible({ timeout: 20_000 })
   await row.click()
   await expect(banner()).toHaveCount(1, { timeout: 15_000 })
-  // 폰이 떠나면 1분(시험에서 2초) 뒤 데스크톱 크기로 돌아온다.
+  // After the phone leaves, the desktop size returns in 1 minute (2 seconds in tests).
   await phone.goto('about:blank')
   await expect(banner()).toHaveCount(0, { timeout: 20_000 })
   await expect.poll(() => cols(desktop), { timeout: 20_000 }).toBeGreaterThan(70)
 })
 
 test('phone agent tab answers', async () => {
-  test.skip(process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
+  test.skip(process.env.PITTER_E2E_AGENT !== '1', 'Skipped without PITTER_E2E_AGENT=1')
   test.setTimeout(300_000)
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
   await phone.getByRole('button', { name: 'Spaces' }).click()
@@ -108,7 +108,7 @@ test('phone agent tab answers', async () => {
   await expect(phone.locator('[data-item="answer"]').filter({ hasText: 'PONG' }).first()).toBeVisible({
     timeout: 240_000,
   })
-  // 세션은 데스크톱 문맥 메뉴로 닫는다(폰에는 세션 닫기가 없다).
+  // The session is closed from the desktop context menu (the phone has no close session).
   await desktop.goto(E2E_URL)
   await desktop.getByRole('button', { name: 'Channels', exact: true }).click()
   await desktop

@@ -1,11 +1,11 @@
 const QUERY = '\x1b[c'
 const REPLY = '\x1b[?61;4c'
-/** 시작 질의는 맨 앞에 온다. 이만큼 지나면 더 찾지 않는다. */
+/** The startup query comes at the very beginning. Past this much, stop looking. */
 const STARTUP_CHARS = 4096
 
 /**
- * 새 ConPTY는 시작할 때 단말 종류(DA1)를 묻고, 답이 없으면 약 3초 동안 셸 출력을 미룬다.
- * 질의는 첫 조각이 아니라 그다음 조각에 올 수 있고, 조각 경계에서 잘릴 수도 있다.
+ * New ConPTY asks for the terminal type (DA1) at startup and holds back shell output for about 3 seconds if there is no answer.
+ * The query may arrive in the second chunk rather than the first, and may be cut at a chunk boundary.
  */
 export class StartupDa1 {
   private held = ''

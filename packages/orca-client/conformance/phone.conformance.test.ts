@@ -13,9 +13,9 @@ import { collector } from './collector.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// 폰 크기(설계 6.4): Pitter 서버가 resizeForClient로 줄이고 되돌린다. 입력은 폰 크기 동안에도 가야 한다.
+// Phone size (design 6.4): the Pitter server shrinks and restores with resizeForClient. Input must also get through while at phone size.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 
 const DESKTOP: InputClient = { id: 'krill-conformance', type: 'desktop' }
 const PHONE: InputClient = { id: 'krill-conformance-phone', type: 'mobile' }
@@ -42,7 +42,7 @@ async function rig() {
   opened.push(handle)
   const c = collector()
   const stream = await openTerminalStream(conn, handle, { clientId: DESKTOP.id, cols: 100, rows: 30 }, c.sink)
-  await c.until(() => c.snapshot() !== undefined, '첫 화면')
+  await c.until(() => c.snapshot() !== undefined, 'first screen')
   return { handle, c, stream }
 }
 
@@ -73,11 +73,11 @@ test('input is accepted while phone-fit', async () => {
         result[client.type] = `rejected: ${e.code} ${e.message}`.slice(0, 160)
       }
     }
-    console.log(`[${hostName}] 폰 크기 중 입력:`, JSON.stringify(result))
+    console.log(`[${hostName}] Input while at phone size:`, JSON.stringify(result))
     const accepted = Object.entries(result).filter(([, v]) => v === 'accepted')
     expect(accepted.length).toBeGreaterThan(0)
     const [type] = accepted[0]!
-    await c.until(() => c.output().includes(`phone-${type}-42`), '받힌 입력의 출력')
+    await c.until(() => c.output().includes(`phone-${type}-42`), 'output of the accepted input')
   } finally {
     await resizeForClient(conn, handle, PHONE.id, 'restore').catch(() => undefined)
     stream.close()

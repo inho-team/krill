@@ -24,7 +24,7 @@ async function open(fake = fakeClient()) {
   return { fake, onOpenDiff }
 }
 
-test('브랜치 전체의 파일을 비교한 커밋 그대로 연다', async () => {
+test('opens a file of the whole branch at exactly the compared commits', async () => {
   const fake = fakeClient()
   fake.git.compare = {
     state: 'ready',
@@ -40,7 +40,7 @@ test('브랜치 전체의 파일을 비교한 커밋 그대로 연다', async ()
   expect(onOpenDiff).toHaveBeenCalledWith('new.md', { base: 'main', mergeBase: A, head: B, oldPath: 'old.md' })
 })
 
-test('비교할 수 없으면 빈 목록이 아니라 이유를 보이고, 다른 기준을 고르면 다시 읽는다', async () => {
+test('when it cannot compare, shows the reason instead of an empty list, and rereads when another base is chosen', async () => {
   const fake = fakeClient()
   fake.git.compare = { state: 'blocked', base: 'main', reason: 'no-merge-base' }
   await open(fake)
@@ -53,7 +53,7 @@ test('비교할 수 없으면 빈 목록이 아니라 이유를 보이고, 다�
   expect(screen.getByText('Nothing committed since origin/main.')).toBeTruthy()
 })
 
-test('폰의 변경 화면에서도 브랜치 전체를 본다', async () => {
+test('the phone changes screen also shows the whole branch', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   fake.git.compare = {
     state: 'ready',
@@ -80,7 +80,7 @@ test('폰의 변경 화면에서도 브랜치 전체를 본다', async () => {
   expect(onOpened).toHaveBeenCalled()
 })
 
-test('커밋이 늘어난 뒤 같은 파일을 열면 그 탭이 새 커밋을 보인다', () => {
+test('opening the same file after more commits makes its tab show the new commits', () => {
   const store = createPitterStore(fakeClient().client)
   store.openFile(REF, 'a.md', { base: 'main', mergeBase: A, head: A })
   store.openFile(REF, 'a.md', { base: 'main', mergeBase: A, head: B })
@@ -90,7 +90,7 @@ test('커밋이 늘어난 뒤 같은 파일을 열면 그 탭이 새 커밋을 �
   expect(store.get().tabs).toHaveLength(2)
 })
 
-test('같은 줄은 접고, 누르면 펼친다', () => {
+test('folds unchanged lines and expands them when pressed', () => {
   const lines = Array.from({ length: 30 }, (_, i) => `l${i}`)
   render(
     <I18nProvider lang="en">
@@ -102,7 +102,7 @@ test('같은 줄은 접고, 누르면 펼친다', () => {
   expect(screen.getByText('l2')).toBeTruthy()
 })
 
-test('파일 끝 줄바꿈만 다르면 그렇게 알린다', () => {
+test('says so when only the final newline differs', () => {
   render(
     <I18nProvider lang="en">
       <DiffView original={'a\n'} modified="a" />

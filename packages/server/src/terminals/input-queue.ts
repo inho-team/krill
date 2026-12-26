@@ -1,7 +1,7 @@
 /**
- * 터미널마다 입력을 순서대로 보낸다. 보내는 중에 들어온 입력은 모아 다음 한 번에 보낸다.
- * orca 단발 요청은 요청마다 소켓을 열어서, 키마다 따로 보내면 순서가 섞이고 느리다.
- * 다만 Enter(\r)로 끝난 입력 뒤의 입력은 합치지 않는다. 셸이 "명령1\r명령2\r"를 한 번에 받으면 뒤 명령을 실행하지 않는다.
+ * Sends input in order for each terminal. Input that arrives while sending is gathered and sent together next.
+ * A one-shot orca request opens a socket each time, so sending key by key mixes up the order and is slow.
+ * Input after one that ends with Enter (\r) is not merged, though. If a shell gets "command1\rcommand2\r" at once, it does not run the second command.
  */
 export class InputQueue {
   private pending: string[] = []

@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// 보는 쪽이 보낸 입력(packages/protocol/src/screen.ts의 ScreenInput). 좌표는 화면에 대한 비율이다.
+/// Input sent by the viewer (ScreenInput in packages/protocol/src/screen.ts). Coordinates are ratios of the screen.
 public enum Input: Equatable {
   case pointer(x: Double, y: Double, buttons: Int, clicks: Int)
   case wheel(dx: Double, dy: Double)
@@ -12,23 +12,23 @@ public enum Input: Equatable {
 public enum MouseKind: Equatable { case move, drag, down, up }
 public enum MouseButton: Int, CaseIterable { case left = 1, right = 2 }
 
-/// CGEvent로 바꾸기 직전의 값.
+/// The value just before it becomes a CGEvent.
 public enum Action: Equatable {
   case mouse(MouseKind, MouseButton, x: Double, y: Double, clicks: Int, flags: CGEventFlags)
-  /// 커서를 옮기지 않고 그 자리에서 뗀다.
+  /// Releases in place without moving the cursor.
   case buttonUp(MouseButton)
   case wheel(dx: Int32, dy: Int32, flags: CGEventFlags)
   case key(CGKeyCode, down: Bool, flags: CGEventFlags)
-  /// 이벤트 하나에 들어갈 만큼 나눈 글자.
+  /// Text split so each piece fits in one event.
   case text(String)
 }
 
-/// 눌린 키와 버튼을 기억해, 언제든 모두 뗄 수 있게 한다.
+/// Remembers pressed keys and buttons so they can all be released at any time.
 public struct InputState {
-  /// CGEvent 하나에 안전하게 넣을 수 있는 UTF-16 길이.
+  /// UTF-16 length that fits safely in one CGEvent.
   private static let textLimit = 20
 
-  /// 누른 순서대로.
+  /// In the order they were pressed.
   private var held: [CGKeyCode] = []
   private var buttons = 0
   private var pointer = (x: 0.0, y: 0.0, clicks: 1)
@@ -36,7 +36,8 @@ public struct InputState {
 
   public init() {}
 
-  /// pressed는 macOS가 눌렸다고 하는 버튼이다. 앞의 앱이 누른 채 죽었을 수 있어, 처음 받은 포인터에서만 본다.
+  /// pressed is the buttons macOS says are down. The previous app may have died while holding them, so only the first
+  /// pointer input checks it.
   public mutating func apply(_ input: Input, pressed: @autoclosure () -> Int = 0) -> [Action] {
     switch input {
     case .pointer(let x, let y, let buttons, let clicks):
@@ -57,7 +58,7 @@ public struct InputState {
       if down {
         if !held.contains(key) { held.append(key) }
       } else {
-        // 누른 적을 모르는 키도 뗀다. 앞의 앱이 누른 채 죽었을 수 있다.
+        // Also release keys we never saw pressed. The previous app may have died while holding them.
         held.removeAll { $0 == key }
       }
       return [.key(key, down: down, flags: modifiers(mods).union(Keys.ownFlags(key)))]
@@ -68,20 +69,20 @@ public struct InputState {
     }
   }
 
-  /// 눌린 키와 버튼을 모두 뗀다. 눌린 것이 없으면 비어 있다.
+  /// Releases all pressed keys and buttons. Empty if nothing is pressed.
   public mutating func releaseAll() -> [Action] {
     let keys = held.reversed().map { Action.key($0, down: false, flags: Keys.ownFlags($0)) }
     held = []
     return keys + press(0)
   }
 
-  /// macOS가 눌렸다고 하는 것 가운데 이 앱이 누르지 않은 것을 뗀다.
+  /// Of what macOS says is down, releases what this app did not press.
   public mutating func releaseLeftover(keys: [CGKeyCode], buttons: Int) -> [Action] {
     keys.filter { !held.contains($0) }.map { .key($0, down: false, flags: Keys.ownFlags($0)) }
       + MouseButton.allCases.filter { buttons & ~self.buttons & $0.rawValue != 0 }.map { .buttonUp($0) }
   }
 
-  /// 버튼 상태를 바꾸고 달라진 버튼의 동작만 돌려준다.
+  /// Updates the button state and returns actions only for the buttons that changed.
   private mutating func press(_ next: Int) -> [Action] {
     let changed = next ^ buttons
     buttons = next
@@ -93,7 +94,7 @@ public struct InputState {
     .mouse(kind, button, x: pointer.x, y: pointer.y, clicks: pointer.clicks, flags: heldModifiers)
   }
 
-  /// 마우스 입력에는 mods가 없어, 눌러 둔 키로 Cmd+클릭 같은 조합을 만든다.
+  /// Mouse input has no mods, so combinations such as Cmd+click come from the keys being held.
   private var heldModifiers: CGEventFlags {
     held.reduce(into: []) { $0.formUnion(Keys.modifier($1)) }
   }
@@ -109,7 +110,7 @@ private func modifiers(_ mods: Int) -> CGEventFlags {
   return flags
 }
 
-/// 글자 단위로 나눈다. 한 글자가 한도보다 길 때만 그 안의 유니코드 스칼라 사이에서 나눈다.
+/// Splits by character. Only a character longer than the limit is split, between its Unicode scalars.
 private func chunks(_ text: String, limit: Int) -> [String] {
   var out: [String] = []
   var current = ""

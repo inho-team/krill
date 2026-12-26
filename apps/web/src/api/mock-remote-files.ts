@@ -14,7 +14,7 @@ import type {
 import { ApiFailure } from './client.js'
 import type { RemoteFilesClient } from './remote-files.js'
 
-/** 폴더면 children이 있다. */
+/** A folder has children. */
 type Node = { mode: number; at: number; text?: string; size?: number; link?: string; children?: Map<string, Node> }
 
 const DAY = 86_400_000
@@ -39,7 +39,7 @@ const serverTree = () =>
           current: { mode: 0o777, at: 3 * DAY, link: '/home/dev/app/logs' },
         }),
         'backup.tar.gz': blob(734_003_200, 5 * DAY),
-        'notes.txt': file('배포 순서\n1. 확인\n2. 올리기\n', 20 * 60_000),
+        'notes.txt': file('Deployment order\n1. Check\n2. Upload\n', 20 * 60_000),
       }),
     }),
     etc: dir({ hosts: file('127.0.0.1 localhost\n', 200 * DAY) }, 200 * DAY),
@@ -49,9 +49,9 @@ const localTree = () =>
     Users: dir({
       me: dir({
         '.zshrc': file('', 90 * DAY),
-        Documents: dir({ '보고서.pdf': blob(2_300_000) }),
+        Documents: dir({ 'report.pdf': blob(2_300_000) }),
         site: dir({ 'index.html': file('<!doctype html>\n'), 'style.css': file('body{}\n') }),
-        'notes.txt': file('내 메모\n', 5 * 60_000),
+        'notes.txt': file('My notes\n', 5 * 60_000),
         'photo.jpg': blob(4_812_000),
         'dataset.zip': blob(1_610_612_736, 9 * DAY),
       }),
@@ -92,7 +92,7 @@ const count = (n: Node): { files: number; folders: number; bytes: number } =>
 
 class Tree {
   constructor(readonly root: Node) {}
-  /** 링크를 따라간 자리와 그 노드. */
+  /** The place reached by following the link, and its node. */
   find(path: string): { path: string; node: Node } {
     let node = this.root
     let at = '/'
@@ -120,10 +120,10 @@ class Tree {
   }
 }
 
-/** 700MB 안팎의 큰 파일은 멈춰 볼 수 있게 도중에 세워 둔다. */
+/** Large files around 700MB halt partway so pausing can be tried. */
 const BIG = 100_000_000
 
-/** 가짜 서버의 파일과 전송. start는 터미널과 같은 물음을 거쳐 연결을 연다. */
+/** Files and transfers of a fake server. start opens the connection through the same prompts as the terminal. */
 export function createMockRemoteFiles(
   emit: (m: ServerMessage) => void,
   start: (id: string, opened: () => ConnectionResult) => ConnectionResult,
@@ -145,7 +145,7 @@ export function createMockRemoteFiles(
     const target = to.children(q.to)
     const items = q.from.map((path) => ({ name: nameOf(path), node: from.find(path).node }))
     const names: TransferPlan['names'] = []
-    // 폴더끼리는 합치고, 그 안에서 겹치는 파일만 센다.
+    // Folders are merged, and only clashing files inside them are counted.
     const clash = (into: Map<string, Node> | undefined, name: string, node: Node, at: string): void => {
       const there = into?.get(name)
       if (!there) return
@@ -239,7 +239,7 @@ export function createMockRemoteFiles(
     transfers: async () => transfers.map(seen),
     checkTransfer: async (q) => {
       const { answer } = plan(q)
-      // 서버는 겹치지 않는 것만 센다.
+      // The server counts only those that do not clash.
       return answer.conflicts ? { ...answer, files: answer.files - answer.conflicts, bytes: 0 } : answer
     },
     createTransfer: async (q: TransferCreate) => {

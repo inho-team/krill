@@ -1,3 +1,4 @@
+import { BotHomes } from './channels/bot-home.js'
 import { ChannelService } from './channels/channels.js'
 import { BotTools } from './channels/bot-tools.js'
 import { chat } from './channels/channel-chat.js'
@@ -61,7 +62,7 @@ import { CliRemote, mountCliDeviceRoutes } from './cli/cli-remote.js'
 import { CliTerminals } from './cli/cli-terminals.js'
 import type { Hono } from 'hono'
 import { HostsService } from './hosts/hosts-service.js'
-import { ExternalAccess, mountRemoteRoutes } from './app/external.js'
+import { ExternalAccess, mountRemoteRoutes, type OnRoutes } from './app/external.js'
 import { createApi, mountHostAdminRoutes, sessionTokenApiAuth } from './app/http.js'
 import { sameToken } from './shared/http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca/orca-deps.js'
@@ -78,6 +79,7 @@ import { WorkflowsService } from './workflows/workflows.js'
 import { UsageGate } from './workflows/usage-gate.js'
 import { WorkflowEngine, type TicketEvent } from './workflows/workflow-engine.js'
 import { DesignChecks } from './design/design-check.js'
+import { Captures, type CaptureMenus } from './capture/captures.js'
 import { SceneShots } from './scenes/scene-shot.js'
 import { SceneService } from './scenes/scenes.js'
 import {
@@ -117,7 +119,7 @@ import { CloudflareAccess, mountCloudflareRoutes } from './remote/cloudflare.js'
 import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './remote/cloudflared.js'
 
 export type { OrcaDeps } from './orca/orca-deps.js'
-/** 데스크톱이 함께 싣는 scrcpy jar를 확인할 때 쓴다. */
+/** Used to check the scrcpy jar that the desktop app ships with. */
 export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@pitter/orca-client'
 export type { BrowserAgents } from './browser/browser-agent.js'
 export { ROUTE_HEADER, type RouteFailure, type RouteProxy } from './browser/browser-route.js'
@@ -128,66 +130,72 @@ export { siteOf } from './browser/browser-site.js'
 export type PitterServerOptions = {
   calendar?: CalendarService
   dataDir: string
+  /** Where each bot keeps its folder. Without it, channel bots work directly in the linked worktree. */
+  botsDir?: string
   sessionToken: string
-  /** 기본 47800. 사용 중이면 다음 빈 포트. 0이면 아무 빈 포트. */
+  /** Default 47800. If it is taken, the next free port. 0 means any free port. */
   port?: number
   webRoot?: string
-  /** 개발 중 Vite 같은 다른 출처를 허용할 때. */
+  /** To allow another origin during development, such as Vite. */
   extraOrigins?: string[]
   orca?: OrcaDeps
   log?: (line: string) => void
-  /** 외부 전용 로컬 포트(기본 47801, 0이면 빈 포트). */
+  /** Local port for external access only (default 47801, 0 for a free port). */
   externalPort?: number
-  /** 다른 기기의 pitter 명령이 들어오는 로컬 포트(기본 47803, 0이면 빈 포트). */
+  /** Local port where the pitter command on other devices comes in (default 47803, 0 for a free port). */
   cliPort?: number
-  /** 그 문을 열지 못했을 때 다시 해 보는 간격(기본 30초). */
+  /** How often to retry when that door could not be opened (default 30 seconds). */
   cliRetryMs?: number
-  /** 다른 기기에 설치할 명령 묶음 폴더. 없으면 설치할 수 없다. */
+  /** Folder of the command bundle to install on other devices. Without it, installing is not possible. */
   cliBundle?: string
-  /** tailscale CLI 실행기. 기본은 이 컴퓨터의 CLI, null이면 없음. */
+  /** Runs the tailscale CLI. Defaults to this computer's CLI; null means none. */
   tailscale?: TailscaleExec | null
-  /** Cloudflare 터널 서비스가 가리킬 로컬 포트(기본 47802, 0이면 빈 포트). */
+  /** Local port the Cloudflare tunnel service points to (default 47802, 0 for a free port). */
   cloudflarePort?: number
-  /** cloudflared 실행기(시험용). 기본은 이 컴퓨터의 cloudflared. */
+  /** Runs cloudflared (for tests). Defaults to this computer's cloudflared. */
   cloudflared?: Cloudflared
-  /** Access 공개키(certs)를 받는 fetch(시험용). */
+  /** fetch that gets the Access public keys (certs) (for tests). */
   accessFetch?: typeof fetch
-  /** 폰 크기 복원 지연의 1분 길이(ms). e2e에서 줄인다. */
+  /** Length of one minute (ms) in the phone-size restore delay. e2e shortens it. */
   phoneMinuteMs?: number
-  /** scrcpy-server jar 경로. 묶은 앱(데스크톱)은 vendor 폴더가 없어 자원 폴더 경로를 넘긴다. */
+  /** Path of the scrcpy-server jar. The bundled app (desktop) has no vendor folder, so it passes a path in its resources folder. */
   scrcpyJarPath?: string
-  /** 맥 OS 알림(Electron main이 띄운다). */
+  /** macOS notifications (shown by Electron main). */
   onAlert?: (a: DesktopAlert) => void
-  /** 이 컴퓨터에서 일하는 에이전트 수가 바뀔 때. 절전 방지가 쓴다. */
+  /** When the number of agents working on this computer changes. Used to prevent sleep. */
   onLocalWork?: (working: number) => void
-  /** 이 컴퓨터의 절전 방지. 넘기면 폰에서도 보고 바꾼다. */
+  /** Sleep prevention on this computer. When passed, phones can see and change it too. */
   awake?: Awake
-  /** 맥 알림 문구의 언어. 기본 en. */
+  /** Language of the macOS notification text. Default en. */
   alertLang?: () => 'en' | 'ko'
-  /** 푸시 서비스로 보내는 fetch(시험용). */
+  /** fetch that sends to push services (for tests). */
   pushFetch?: typeof fetch
-  /** APNs로 보내는 요청(시험에서 바꾼다). */
+  /** Request sent to APNs (replaced in tests). */
   pushApns?: Post
-  /** 사용량 80% 점검 간격(ms). 기본 5분. */
+  /** Interval of the 80% usage check (ms). Default 5 minutes. */
   usagePollMs?: number
-  /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
+  /** What opens browser pages (Electron main). Without it the browser is unavailable. */
   browser?: BrowserHost
-  /** 가져올 다른 브라우저를 찾는 홈 폴더. 시험은 실제 자료를 읽지 않도록 다른 곳을 준다. */
+  /** Home folder to look in for other browsers to import from. Tests pass another place so real data is not read. */
   browsersHome?: string
-  /** 이 앱에 든 Pitter 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
+  /** Pitter daemon file inside this app. If a connected daemon differs from it, an update is suggested. */
   daemonFile?: string
-  /** 연결의 비밀값을 잠그는 키체인. 없으면 비밀값을 저장하지 않는다. */
+  /** Keychain that locks connection secrets. Without it, secrets are not saved. */
   secrets?: SecretBox
   /** Mail. Without the bundled cleaning thread the feature is off. The rest is for tests. */
   mail?: Pick<MailOptions, 'cleaner' | 'endpoints' | 'times'>
-  /** 영상 엔진(vengine) 실행 파일. 없으면 영상 기능을 쓸 수 없다고 알린다. */
+  /** Video engine (vengine) executable. Without it, video features are reported as unavailable. */
   videoEngine?: string
-  /** 묶은 3D 장면 키트 폴더. 없으면 장면을 열 수 없다고 알린다. */
+  /** Bundled 3D scene kit folder. Without it, scenes are reported as unable to open. */
   sceneKit?: string
-  /** 지식 폴더와 묶은 파일. 없으면 지식 기능을 켜지 않는다. */
+  /** Knowledge folder and bundled files. Without them the knowledge feature stays off. */
   knowledge?: KnowledgeFiles
-  /** 영상 엔진 실행기(시험용). */
+  /** Runs the video engine (for tests). */
   videoSpawn?: EngineSpawn
+  /** Reads the desktop menus as text. Only the desktop app provides it. */
+  menus?: CaptureMenus
+  /** Reports the assembled routes (for tests) to compare with the command table. */
+  onRoutes?: OnRoutes
 }
 
 export type PitterServer = {
@@ -202,10 +210,10 @@ export type PitterServer = {
   close(): Promise<void>
 }
 
-/** orca가 Pitter 서버를 한 기기(데스크톱 클라이언트)로 본다. */
+/** orca sees the Pitter server as one device (a desktop client). */
 export const PITTER_CLIENT_ID = 'krill-desktop'
 
-/** 폰 크기 설정(설계 6.4). 기본은 폰이 떠나고 5분 뒤 복원. */
+/** Phone-size setting (design 6.4). By default it is restored 5 minutes after the phone leaves. */
 export function phoneSettings(store: { getSetting<T>(k: string, f: T): T }) {
   return {
     keepPhoneSize: store.getSetting('keepPhoneSize', false),
@@ -218,7 +226,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const logs = new LogService({
     logcat: (device, lines) => {
       const local = hosts.summaries().find((h) => h.isLocal)
-      if (!local) throw new LogError('이 컴퓨터의 orca에 연결되지 않았다.')
+      if (!local) throw new LogError('Not connected to orca on this computer.')
       return deps.emulator.logcat(hosts.connection(local.id), device, lines)
     },
   })
@@ -250,7 +258,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
   const connections = new ConnectionsStore(store, opts.secrets)
   const ssh = new SshTerminals({ store: connections, log })
-  // 화면은 목록과 열린 터미널을 한 알림으로 다시 읽는다.
+  // The screen rereads the list and the open terminals on a single notification.
   connections.on('changed', () => ssh.emit('changed'))
   const remoteFiles = new RemoteSessions(ssh.opener)
   const transfers = new Transfers(store, remoteFiles)
@@ -273,12 +281,12 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     deps,
     connection: (id) => hosts.connection(id),
     log,
-    // 끊긴 동안의 상태는 낡은 것이라 보이지 않는다.
+    // State from while it was disconnected is stale, so it is not shown.
     terminals: (id) => {
       const daemon = daemons.get(id)
       return daemon?.state === 'connected' ? terminalAgents(id, daemon.sessions) : []
     },
-    // 비서의 전용 저장소는 늘 숨겨져 있지만 비서는 보여야 한다.
+    // The assistant's own repository is always hidden, but the assistant must be visible.
     hidden: (s) => hosts.isHidden(s.hostId, s.worktreeId) && !teams.assistant.matches(s.hostId, s.sessionId),
   })
   daemons.on('state', (id) => watcher.refresh(id))
@@ -315,7 +323,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     tickets,
     teams,
-    // 영상 엔진은 아래에서 만든다. 노드가 돌 때는 이미 있다.
+    // The video engine is created below. By the time a node runs, it exists.
     video: {
       start: (q) => video.create({ kind: 'render', episode: q.episode, ...(q.final ? { final: true } : {}) }).id,
       wait: async (id, signal) => {
@@ -327,13 +335,13 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       cancel: (id) => void video.cancel(id),
     },
     agents: {
-      // 메인 대화에는 보내지 않는다. 이 실행이 연 세션을 이어 쓰거나 새 세션(첫 메시지에 지시문)을 만든다.
+      // Nothing is sent to the main conversation. Continue the session this run opened, or create a new one (with the instructions in the first message).
       dispatch: async (member, ref, text, open) => {
         if (open) {
           await agents.send(open.hostId, open.sessionId, text)
           return open
         }
-        if (!ref) throw new Error(`${member.name}에게 쓸 팀 기본 스페이스가 없다`)
+        if (!ref) throw new Error(`${member.name} has no default team space to use`)
         const { sessionId, fence } = await deps.createAgentSession(hosts.connection(ref.hostId), {
           worktreeId: ref.worktreeId,
           agent: member.engine,
@@ -372,7 +380,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     botName,
     log,
   })
-  // 기준선: 서버가 켜질 때 이미 기다리던 실행에는 알리지 않는다.
+  // Baseline: runs already waiting when the server starts are not announced.
   alerter.onWorkflows(workflows.snapshot())
   workflows.on('workflows', (snap: WorkflowsSnapshot) => alerter.onWorkflows(snap))
   workflows.on('notice', (text: string) => alerter.onNotice(text))
@@ -381,7 +389,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     let last = 0
     const count = () => {
       const local = hosts.summaries().find((h) => h.isLocal)
-      // 연결이 끊기면 상태를 알 수 없으므로 일하는 것으로 치지 않는다.
+      // When disconnected the state is unknown, so it does not count as working.
       const now = local?.state === 'connected' ? watcher.list(local.id).filter((s) => s.status === 'working').length : 0
       if (now === last) return
       last = now
@@ -390,7 +398,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     watcher.on('agents', count)
     hosts.on('hosts', count)
   }
-  // 사용량: 80% 알림을 받을 곳(폰 구독 또는 맥 알림)이 있거나, 한도를 보고 일을 맡길 워크플로우가 켜져 있을 때만 읽는다.
+  // Usage: read only when something can receive the 80% alert (a phone subscription or macOS notifications), or when a workflow that hands out work by limit is on.
   const readUsage = (onlyNew = false) => {
     const alert = readSettings(store).usage.alert80 && (push.has() || !!opts.onAlert)
     const gate = usage.wanted() && workflows.list().some((w) => w.on)
@@ -406,16 +414,16 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
             if (alert) alerter.onUsage(h.id, h.name, engines)
           })
           .catch((e: unknown) =>
-            log(`사용량 읽기 실패: ${h.id.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`),
+            log(`could not read usage: ${h.id.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`),
           )
       } catch {
-        // 그사이 끊긴 기기는 다음 차례에
+        // A device that dropped in the meantime waits for the next round
       }
     }
   }
   const usagePoll = setInterval(() => readUsage(), opts.usagePollMs ?? 5 * 60_000)
   usagePoll.unref()
-  // 기기가 붙거나 워크플로우를 켜면 다음 차례를 기다리지 않고 한 번 읽는다.
+  // When a device attaches or a workflow is turned on, read once without waiting for the next round.
   hosts.on('hosts', () => readUsage(true))
   workflows.on('workflows', () => readUsage(true))
   runner.recover()
@@ -452,7 +460,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     log,
     ...(opts.scrcpyJarPath ? { scrcpyJarPath: opts.scrcpyJarPath } : {}),
   })
-  // 폰 크기로 바뀌거나 돌아올 때, 같은 Pitter 터미널을 보던 화면을 새 크기로 다시 그린다.
+  // When switching to or from phone size, redraw screens watching the same Pitter terminal at the new size.
   phoneFit.on('fit', ({ hostId, terminalId }: FitEvent) => {
     if (isPitterTerminal(terminalId)) void relay.refresh(hostId, terminalId).catch(() => undefined)
   })
@@ -484,7 +492,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     const id = ticketOf(key)?.assigneeId
     return id ? teams.snapshot().members.find((m) => m.id === id) : undefined
   }
-  /** 담당이 그 티켓을 하는 세션. 워크플로가 연 세션이 먼저고, 없으면 담당의 메인 대화다. */
+  /** The session where the assignee works on that ticket. A session opened by a workflow comes first; otherwise the assignee's main conversation. */
   const ticketSession = (key: string) => {
     const member = assigneeOf(key)
     const runs = workflows.snapshot().runs.filter((r) => r.ticketId === ticketOf(key)?.id)
@@ -508,7 +516,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     store,
     session: (me) => browserSessions.of(me),
     resumed: (s) => void browserSessions.tell(s),
-    // 세션이 묶인 팀원, 없으면 티켓의 담당 팀원.
+    // The member the session is tied to, or else the ticket's assignee.
     who: ({ me, ticket }) => {
       const at = browserSessions.of(me)
       const bound = at && memberOf(teams.snapshot().members, at)
@@ -520,11 +528,12 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const uploads = new BrowserUploads(browser, join(opts.dataDir, 'browser-uploads'), (ids) => files.take(ids))
   const screens = new BrowserScreens(browser, browserAgents, lentTabs, uploads)
   const picker = new RemotePicker(browser, browserAgents, lentTabs)
-  /** 브라우저에서 고른 요소를 열린 채팅에 보낸다. */
+  /** Sends an element picked in the browser to an open chat. */
   const sendPicked = async ({ hostId, sessionId, text, images = [] }: BrowserSend) => {
-    if (!watcher.find(hostId, sessionId)) throw new BrowserError('session_gone', '닫혔거나 없는 채팅이다.')
+    if (!watcher.find(hostId, sessionId))
+      throw new BrowserError('session_gone', 'That chat is closed or does not exist.')
     if (images.length && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))
-      throw new BrowserError('no_images', '이 기기의 orca는 채팅 그림을 받지 못한다. 그림을 빼고 보낸다.')
+      throw new BrowserError('no_images', 'orca on this device cannot receive chat images. Send it without the image.')
     const paths: string[] = []
     for (const [i, base64] of images.entries()) {
       const name = `pitter-page-${i + 1}.png`
@@ -540,7 +549,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     computer: deps.computer,
     root: async (hostId, me) => deps.agentRoot(hosts.connection(hostId), me),
     chats: {
-      // 터미널 에이전트에는 카드를 띄울 채팅이 없다.
+      // A terminal agent has no chat to show the card in.
       has: (hostId, sessionId) => {
         const s = watcher.find(hostId, sessionId)
         return !!s && s.terminalId === undefined
@@ -570,7 +579,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const knowledge =
     opts.knowledge &&
     new KnowledgeService({
-      // 사용자가 정한 대로 Claude로, 물을 때마다 새 세션에서 묻는다.
+      // As the user decided, ask Claude, in a new session for every question.
       ai: (prompt, signal) => chat({ engine: 'claude' }, '', prompt, signal),
       ...opts.knowledge,
       store,
@@ -581,6 +590,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   void knowledge?.start()
   const channels = new ChannelService({
     toolGuide: (memberId) => botTools.guide(memberId),
+    ...(opts.botsDir ? { homes: new BotHomes({ dir: opts.botsDir, hosts, deps }) } : {}),
+    tasks: () => saved.all(),
+    asks: (t) => watcher.find(t.hostId, t.sessionId)?.status === 'attention',
     workflows,
     runner,
     teams: () => teams.snapshot().teams,
@@ -687,6 +699,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
+    ...(opts.onRoutes ? { onRoutes: opts.onRoutes } : {}),
     ...(opts.webRoot ? { webRoot: opts.webRoot } : {}),
     log,
   })
@@ -706,7 +719,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     ...(opts.browser ? { importer: new BrowserImporter({ browser, home: opts.browsersHome ?? homedir() }) } : {}),
     send: sendPicked,
   })
-  // pitter 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
+  // The pitter command uses a different token from the screen. Attach it before static file handling.
   const cliToken = randomBytes(32).toString('hex')
   const messages = new CliMessages(hosts, lookup, deps, log, {
     teams,
@@ -714,13 +727,15 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
-  const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
+  const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch, (owner, to, agent) =>
+    channels.worker(owner, to, agent),
+  )
   const halts = new ChatHalt({
     hosts,
     watcher,
     deps,
     note: (id, e) =>
-      log(`채팅 목록 확인 실패: ${id.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}`),
+      log(`could not check the chat list: ${id.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}`),
   })
   const sessions = new CliSessions({
     hosts,
@@ -732,7 +747,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     tasks: saved,
     assistant: () => teams.assistant.session,
   })
-  // 도구 명령을 부른 세션의 봇. 채널이 연 세션과 팀원에 묶인 세션에서 찾는다. /clear한 채팅은 첫 ID로 다시 찾는다.
+  // The bot of the session that called the tool command. Looked up in sessions opened by a channel and sessions tied to a member. A chat after /clear is looked up again by its first ID.
   const botOf = async (caller: { hostId: string | undefined }, me: string) => {
     const find = (sessionId: string) =>
       channels.snapshot().sessions.find((s) => s.hostId === caller.hostId && s.sessionId === sessionId)?.memberId ??
@@ -756,6 +771,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     video,
     scenes: { service: scenes, shots: new SceneShots(scenes, browserAgents) },
     design: new DesignChecks(browserAgents),
+    capture: new Captures(browserAgents, { webRoot: opts.webRoot, menus: opts.menus }),
     tools: { service: botTools, botOf },
   }
   app.route(
@@ -783,7 +799,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     ...(opts.accessFetch ? { fetch: opts.accessFetch } : {}),
     log,
   })
-  // 관리 API는 맥 창과 폰이 같은 것을 쓴다. 폰에서는 추가 잠금 뒤에 놓인다.
+  // The Mac window and phones use the same admin API. On phones it sits behind the extra lock.
   const mountAdmin = (a: Hono) => {
     mountHostAdminRoutes(a, hosts, log)
     mountComputerSettingRoutes(a, computerLinks)
@@ -793,6 +809,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     mountCloudflareRoutes(a, cloudflare)
   }
   mountAdmin(app)
+  opts.onRoutes?.('local', app.routes)
   external.setAdmin(mountAdmin, cloudflare)
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))
@@ -811,8 +828,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   try {
     writeCliConnection(opts.dataDir, { v: 1, url: `http://127.0.0.1:${port}`, token: cliToken })
   } catch (e) {
-    // 명령만 못 쓸 뿐 앱은 계속 켠다.
-    log(`pitter 명령 접속 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
+    // Only the command is unavailable; the app still starts.
+    log(
+      `could not write the pitter command connection details: ${(e as NodeJS.ErrnoException).code ?? 'unknown error'}`,
+    )
   }
   hosts.start()
   mail?.start()
@@ -821,7 +840,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   await external.resume()
   await cloudflare.resume()
   await cliRemote.sync()
-  log(`서버 시작: http://127.0.0.1:${port}`)
+  log(`server started: http://127.0.0.1:${port}`)
   return {
     url: `http://127.0.0.1:${port}`,
     port,
@@ -839,7 +858,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       video.close()
       await knowledge?.close()
       computer.close()
-      // 화면이 먼저 끝나야 남은 타이머가 지운 공간을 읽지 않는다.
+      // The screen must finish first so that leftover timers do not read a deleted space.
       screens.close()
       await browserAgents.close()
       await browser.close()

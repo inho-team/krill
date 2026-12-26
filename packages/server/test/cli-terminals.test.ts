@@ -22,7 +22,7 @@ const enter = (text: string) => ({ text, enter: true, interrupt: false })
 const q = { requestId: ID, retry: false, worktreeId: 'r1::/p/krill' }
 const lost = (method: string) => new SendOutcomeUnknown(method, new Error('ws://secret'))
 
-/** 만든 터미널이 그 기기의 목록에 생기는 가짜 orca. */
+/** A fake orca where a created terminal appears in the list of its device. */
 async function setup(list: Fake[], over: Partial<OrcaDeps> = {}, occupant: TerminalOccupant = 'none') {
   const inputs: { host: number; handle: string; keys: TerminalKeys }[] = []
   const closed: string[] = []
@@ -50,16 +50,16 @@ async function setup(list: Fake[], over: Partial<OrcaDeps> = {}, occupant: Termi
 }
 const mac = (over: Partial<Fake> = {}): Fake => ({ name: 'mac', local: true, ...over })
 
-test('만든 터미널에만 입력하고 닫는다. 앱을 다시 켜도 기억한다', async () => {
+test('types into and closes only terminals it created, and remembers them after an app restart', async () => {
   const t = await setup([mac({ terminals: [term('user')] })])
-  const notMade = 'pitter terminal create로 만든 터미널이 아니어서'
+  const notMade = 'This terminal was not created with pitter terminal create.'
   expect(await failure(t.terminals.send('user', enter('ls'), t.me))).toEqual({
     status: 400,
-    message: `${notMade} 입력하지 않았다.`,
+    message: `${notMade} Nothing was typed.`,
   })
   expect(await failure(t.terminals.close('user', undefined, t.me))).toEqual({
     status: 400,
-    message: `${notMade} 닫지 않았다.`,
+    message: `${notMade} It was not closed.`,
   })
   expect([t.inputs, t.closed]).toEqual([[], []])
 
@@ -82,20 +82,23 @@ test('만든 터미널에만 입력하고 닫는다. 앱을 다시 켜도 기억
 })
 
 test.each([
-  ['agent', '에이전트가 도는 터미널이어서'],
-  ['unknown', '에이전트가 도는지 확인할 수 없어'],
-] as const)('만든 터미널이라도 %s이면 입력하지도 닫지도 않는다', async (occupant, why) => {
+  ['agent', 'An agent is running in this terminal.'],
+  ['unknown', 'It cannot be confirmed whether an agent is running there.'],
+] as const)('even for a terminal it created, does not type or close when the occupant is %s', async (occupant, why) => {
   const t = await setup([mac()], {}, occupant)
   const { id } = await t.terminals.create(q, t.me)
   expect(await failure(t.terminals.send(id, enter('ls'), t.me))).toEqual({
     status: 400,
-    message: `${why} 입력하지 않았다.`,
+    message: `${why} Nothing was typed.`,
   })
-  expect(await failure(t.terminals.close(id, undefined, t.me))).toEqual({ status: 400, message: `${why} 닫지 않았다.` })
+  expect(await failure(t.terminals.close(id, undefined, t.me))).toEqual({
+    status: 400,
+    message: `${why} It was not closed.`,
+  })
   expect([t.inputs, t.closed]).toEqual([[], []])
 })
 
-test('에이전트 확인이 실패하면 입력하지도 닫지도 않는다', async () => {
+test('does not type or close when the check for an agent fails', async () => {
   const t = await setup([mac()], {
     terminalOccupant: async () => {
       throw new OrcaRpcError('terminal.agentStatus', 'terminal_gone', 'terminal_gone')
@@ -107,13 +110,13 @@ test('에이전트 확인이 실패하면 입력하지도 닫지도 않는다', 
   expect([t.inputs, t.closed]).toEqual([[], []])
 })
 
-test('에이전트 확인이 늦으면 포기하고, 뒤늦게 입력하거나 닫지 않는다', async () => {
+test('gives up when the check for an agent is slow, and does not type or close late', async () => {
   const answer: ((o: TerminalOccupant) => void)[] = []
   const t = await setup([mac()], { terminalOccupant: () => new Promise((r) => answer.push(r)) })
   const { id } = await t.terminals.create(q, t.me)
   expect(await failure(t.terminals.send(id, enter('ls'), t.me))).toEqual({
     status: 502,
-    message: 'mac: 에이전트가 도는지 제때 확인하지 못해 입력하지 않았다.',
+    message: 'mac: could not check in time whether an agent is running there. Nothing was typed.',
   })
   expect((await failure(t.terminals.close(id, undefined, t.me))).status).toBe(502)
   for (const a of answer) a('none')
@@ -121,17 +124,17 @@ test('에이전트 확인이 늦으면 포기하고, 뒤늦게 입력하거나 �
   expect([t.inputs, t.closed]).toEqual([[], []])
 })
 
-test('다른 기기의 같은 ID는 만든 터미널이 아니다', async () => {
+test('the same ID on another device is not a terminal it created', async () => {
   const t = await setup([mac(), { name: 'mini', terminals: [term('term_1')] }])
   await t.terminals.create({ ...q, host: 'mac' }, t.me)
   expect((await failure(t.terminals.send('term_1', { ...enter('ls'), host: 'mini' }, t.me))).status).toBe(400)
   const both = await failure(t.terminals.send('term_1', enter('ls'), t.me))
   expect(both.status).toBe(400)
-  expect(both.message).toContain(`--host로 지정한다: ${t.ids.join(', ')}`)
+  expect(both.message).toContain(`Choose one with --host: ${t.ids.join(', ')}`)
   expect(t.inputs).toEqual([])
 })
 
-test('목록: 살아 있는 것만, 만든 것과 에이전트를 표시한다', async () => {
+test('list: only live ones, marking the ones it created and the agents', async () => {
   const t = await setup(
     [
       mac({
@@ -140,7 +143,7 @@ test('목록: 살아 있는 것만, 만든 것과 에이전트를 표시한다',
           term('old', { live: false }),
           term('slow', { worktreeId: 'r9::/x', title: '' }),
         ],
-        worktrees: [wt('/p/krill', { displayName: '본체' })],
+        worktrees: [wt('/p/krill', { displayName: 'Main' })],
       }),
       { name: 'mini', state: down },
     ],
@@ -151,7 +154,7 @@ test('목록: 살아 있는 것만, 만든 것과 에이전트를 표시한다',
   )
   await t.terminals.create(q, t.me)
   const at = { hostId: t.ids[0], host: 'mac' }
-  const here = { ...at, worktreeId: 'r1::/p/krill', repo: 'krill', workspace: '본체' }
+  const here = { ...at, worktreeId: 'r1::/p/krill', repo: 'krill', workspace: 'Main' }
   const r = await t.terminals.list({})
   expect(r.terminals).toEqual([
     { ...here, id: 'user', title: 'Claude', made: false, agent: true },
@@ -160,50 +163,54 @@ test('목록: 살아 있는 것만, 만든 것과 에이전트를 표시한다',
   ])
   expect(r.hosts.map((h) => [h.name, h.error])).toEqual([
     ['mac', undefined],
-    ['mini', '연결이 끊겼다.'],
+    ['mini', 'Disconnected.'],
   ])
   expect((await t.terminals.list({ worktree: 'r9::/x' })).terminals.map((x) => x.id)).toEqual(['slow'])
 })
 
-test('만들기: 워크트리를 찾고, 다시 부르는지를 orca에 알린다', async () => {
+test('create: finds the worktree and tells orca whether it is a repeated call', async () => {
   const t = await setup([mac()])
   expect((await failure(t.terminals.create({ ...q, worktreeId: 'nope' }, t.me))).status).toBe(404)
-  await t.terminals.create({ ...q, title: '서버', command: 'pnpm dev' }, t.me)
+  await t.terminals.create({ ...q, title: 'Server', command: 'pnpm dev' }, t.me)
   await t.terminals.create({ ...q, requestId: ID.replace(/1$/, '2'), retry: true }, t.me)
   expect(t.creates).toEqual([
-    { worktreeId: 'r1::/p/krill', requestId: ID, title: '서버', command: 'pnpm dev', adopt: false },
+    { worktreeId: 'r1::/p/krill', requestId: ID, title: 'Server', command: 'pnpm dev', adopt: false },
     { worktreeId: 'r1::/p/krill', requestId: ID.replace(/1$/, '2'), adopt: true },
   ])
   const two = await setup([mac(), { name: 'mini' }])
   expect((await failure(two.terminals.create(q, two.me))).status).toBe(400)
 })
 
-test('다시 만들기: 기록이 있으면 그대로 답하고, 내용이 다르면 거부한다', async () => {
+test('create again: answers from the record if there is one, and refuses different content', async () => {
   const t = await setup([mac()])
   const first = await t.terminals.create({ ...q, command: 'a' }, t.me)
   expect(await t.open().create({ ...q, command: 'a', retry: true }, t.me)).toEqual(first)
   expect(t.creates).toHaveLength(1)
   expect(await failure(t.terminals.create({ ...q, command: 'b', retry: true }, t.me))).toEqual({
     status: 400,
-    message: '같은 요청 ID인데 워크트리, 제목, 명령이 처음과 다르다. 새로 만들지 않았다.',
+    message:
+      'Same request ID, but the worktree, title or command differs from the first time. No new terminal was created.',
   })
 })
 
-test('첫 응답을 잃어도 다시 불러 얻은 터미널에 입력할 수 있다', async () => {
+test('after the first response is lost, can type into the terminal obtained by calling again', async () => {
   const t = await setup([mac()])
   const create = t.deps.createTerminalOnce
   t.deps.createTerminalOnce = async (c, a) => {
     await create(c, a)
     throw lost('terminal.create')
   }
-  expect(await failure(t.terminals.create(q, t.me))).toEqual({ status: 504, message: 'mac: 처리됐는지 알 수 없다.' })
+  expect(await failure(t.terminals.create(q, t.me))).toEqual({
+    status: 504,
+    message: 'mac: it is unknown whether this was processed.',
+  })
   t.deps.createTerminalOnce = create
   const { id } = await t.terminals.create({ ...q, retry: true }, t.me)
   await t.terminals.send(id, enter('ls'), t.me)
   expect(t.inputs).toHaveLength(1)
 })
 
-test('끝난 터미널과 없는 터미널은 읽지 않는다. 읽으면 orca가 다시 시작할 수 있다', async () => {
+test('does not read a finished or missing terminal, because reading could make orca start it again', async () => {
   const t = await setup([
     mac({ terminals: [term('old', { live: false }), term('now')] }),
     { name: 'mini', state: down },
@@ -212,7 +219,7 @@ test('끝난 터미널과 없는 터미널은 읽지 않는다. 읽으면 orca�
   for (const id of ['old', 'nope'])
     expect(await failure(t.terminals.read(id, read, t.me))).toEqual({
       status: 404,
-      message: `살아 있는 터미널이 없다: ${id}. 다 읽지 못한 기기: mini`,
+      message: `No live terminal: ${id}. Devices not fully read: mini`,
     })
   expect(t.reads).toEqual([])
   expect(await t.terminals.read('now', read, t.me)).toEqual({
@@ -225,7 +232,7 @@ test('끝난 터미널과 없는 터미널은 읽지 않는다. 읽으면 orca�
   })
 })
 
-test('결과를 모르면 504, 터미널이 거절하면 502', async () => {
+test('504 when the result is unknown, 502 when the terminal refuses', async () => {
   const t = await setup([mac()])
   const { id } = await t.terminals.create(q, t.me)
   for (const e of [lost('x'), new UnexpectedOrcaResponse('x', {}, [])]) {
@@ -234,14 +241,15 @@ test('결과를 모르면 504, 터미널이 거절하면 502', async () => {
     expect((await failure(t.terminals.send(id, enter('ls'), t.me))).status).toBe(504)
     expect((await failure(t.terminals.close(id, undefined, t.me))).status).toBe(504)
   }
-  t.deps.sendToTerminal = async () => Promise.reject(new OrcaRpcError('terminal.send', 'input_rejected', '이유'))
+  t.deps.sendToTerminal = async () => Promise.reject(new OrcaRpcError('terminal.send', 'input_rejected', 'reason'))
   expect(await failure(t.terminals.send(id, enter('ls'), t.me))).toEqual({
     status: 502,
-    message: 'mac: 터미널이 입력을 다 받지 않았다. 일부만 들어갔을 수 있으니 읽어서 확인한다.',
+    message:
+      'mac: the terminal did not accept all of the input. Part of it may have gone in, so read the terminal to check.',
   })
 })
 
-test('명령과 입력한 글을 로그와 DB에 남기지 않는다', async () => {
+test('leaves neither the command nor the typed text in the logs or the DB', async () => {
   const t = await setup([mac()])
   const { id } = await t.terminals.create({ ...q, command: 'SECRET-COMMAND', title: 'SECRET-TITLE' }, t.me)
   await t.terminals.send(id, enter('SECRET-INPUT'), t.me)
@@ -252,7 +260,7 @@ test('명령과 입력한 글을 로그와 DB에 남기지 않는다', async () 
   expect(files.join('') + t.logs.join('\n')).not.toContain('SECRET')
 })
 
-test('기록은 1000개까지만 남긴다', async () => {
+test('keeps only up to 1000 records', async () => {
   const t = await setup([mac()])
   for (let i = 0; i < 1000; i++) t.store.cliTerminals.save(`old-${i}`, { requestId: `old-${i}` }, i)
   await t.terminals.create(q, t.me)
@@ -261,7 +269,7 @@ test('기록은 1000개까지만 남긴다', async () => {
   expect([left[0]!.requestId, left.at(-1)!.requestId]).toEqual(['old-1', ID])
 })
 
-test('경로: 응답 모양, 입력 검사, 토큰과 외부 포트', async () => {
+test('routes: response shapes, input checks, tokens and the external port', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'krill-terminals-'))
   const server = await startPitterServer({
     dataDir,

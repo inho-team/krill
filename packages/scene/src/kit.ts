@@ -1,4 +1,4 @@
-// 장면 키트의 입구. 틀이 이 파일 하나를 받아 실행한다. 장면의 코드는 `three`와 `@pitter/scene`을 이 파일에서 받는다.
+// Entry of the scene kit. The frame gets and runs this one file. The scene's code gets `three` and `@pitter/scene` from this file.
 import * as THREE from 'three'
 import { Bike } from './bike.js'
 import { makeBuildings } from './buildings.js'
@@ -20,14 +20,14 @@ import { World } from './world.js'
 export * from 'three'
 
 type Frame = (time: number, dt: number) => void
-/** 장면의 main.js가 받는 것. */
+/** What the scene's main.js receives. */
 export type SceneContext = {
   THREE: typeof THREE
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   renderer: THREE.WebGLRenderer
   sun: THREE.DirectionalLight
-  /** 지도로 만든 것. 동네가 없는 장면에서는 비어 있다. */
+  /** Things made from the map. Empty in a scene without a place. */
   city: {
     buildings: THREE.Object3D
     signs: THREE.Object3D
@@ -36,14 +36,14 @@ export type SceneContext = {
     people: THREE.Object3D
     traffic: THREE.Object3D
     data: World['data']
-    /** 그 자리가 건물 안인지. */
+    /** Whether the spot is inside a building. */
     inside(x: number, z: number): boolean
   }
-  /** 사용자가 있는 자리. */
+  /** Where the user is. */
   rider: Ride
-  /** 장면 폴더의 파일. */
+  /** Files of the scene folder. */
   files: SceneFiles
-  /** 매 장면마다 부른다. 초 단위다. */
+  /** Called on every frame. In seconds. */
   onFrame(fn: Frame): void
 }
 export type SceneMain = (ctx: SceneContext) => void | Promise<void>
@@ -109,7 +109,7 @@ export async function startScene(
   }
 
   if (main !== undefined) {
-    if (typeof main !== 'function') throw new Error('main.js는 함수를 export default로 내보내야 한다.')
+    if (typeof main !== 'function') throw new Error('main.js must export a function with export default.')
     await (main as SceneMain)({
       THREE,
       scene,
@@ -135,7 +135,7 @@ export async function startScene(
   stage.resize()
   addEventListener('resize', () => stage.resize())
   hud.bind(ride)
-  // 차와 사람이 자리를 잡은 뒤의 모습을 첫 화면으로 한다.
+  // Use the state after cars and people have taken their places as the first screen.
   for (let i = 0; i < 30; i++) step(1 / 60)
   const redraw = () => {
     stage.draw()
@@ -190,7 +190,7 @@ export async function startScene(
     }
   })
   requestAnimationFrame(loop)
-  // 한 장이 실제로 화면에 나간 뒤에 준비됐다고 알린다.
+  // Report ready after one frame has really reached the screen.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       document.documentElement.dataset.scene ??= 'ready'

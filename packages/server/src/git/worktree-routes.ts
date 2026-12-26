@@ -7,8 +7,8 @@ import { WorktreeChanged, WorktreeRefused, type WorktreeService } from './worktr
 const BASE = '/api/v1/hosts/:id/worktrees'
 
 /**
- * 워크트리 REST. 맥 창과 폰이 함께 쓴다.
- * unlocked: 원격 관리 잠금을 풀었는지. 외부 포트에서 잃을 것이 있는 워크트리를 지울 때 묻는다.
+ * REST for worktrees. Shared by the Mac window and phones.
+ * unlocked: whether the remote admin lock was opened. Asked on the external port when deleting a worktree that has something to lose.
  */
 export function mountWorktreeRoutes(
   app: Hono,
@@ -27,7 +27,7 @@ export function mountWorktreeRoutes(
 
   app.get(`${BASE}/refs`, async (c) => {
     const repo = c.req.query('repo')
-    if (!repo) return refuse(c, 400, 'bad_request', 'repo가 필요하다.')
+    if (!repo) return refuse(c, 400, 'bad_request', 'repo is required.')
     try {
       return c.json(await worktrees.refs(c.req.param('id'), repo, c.req.query('query') ?? ''))
     } catch (e) {
@@ -36,22 +36,22 @@ export function mountWorktreeRoutes(
   })
   app.post(BASE, async (c) => {
     const body = CreateWorktree.safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return refuse(c, 400, 'bad_request', '이름과 기준 브랜치가 필요하다.')
+    if (!body.success) return refuse(c, 400, 'bad_request', 'A name and a base branch are required.')
     if (body.data.setup && body.data.setup !== 'skip' && !unlocked(c))
-      return refuse(c, 403, 'locked', '관리 잠금을 해제하세요.')
+      return refuse(c, 403, 'locked', 'Open the admin lock.')
     try {
       return c.json(await worktrees.create(c.req.param('id'), body.data), 201)
     } catch (e) {
-      // 확인만 부탁했는데 orca에 기록이 없다. 만들지 않았거나 기록이 지워졌다.
+      // Only a check was asked for, but orca has no record. Either it was not created or the record was deleted.
       if (body.data.replay && e instanceof OrcaRpcError && e.code === 'retry_not_replayable')
         return refuse(c, 409, 'request_gone', e.message)
       return failed(c, e)
     }
   })
   app.post(`${BASE}/pin`, async (c) => {
-    if (!unlocked(c)) return refuse(c, 403, 'locked', '관리 잠금을 해제하세요.')
+    if (!unlocked(c)) return refuse(c, 403, 'locked', 'Open the admin lock.')
     const body = PinWorktree.safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return refuse(c, 400, 'bad_request', '워크트리와 고정 여부가 필요하다.')
+    if (!body.success) return refuse(c, 400, 'bad_request', 'The worktree and whether to pin it are required.')
     try {
       return c.json(await worktrees.pin(c.req.param('id'), body.data.worktree, body.data.pinned))
     } catch (e) {
@@ -67,7 +67,7 @@ export function mountWorktreeRoutes(
   })
   app.get(`${BASE}/removal`, async (c) => {
     const worktree = c.req.query('worktree')
-    if (!worktree) return refuse(c, 400, 'bad_request', 'worktree가 필요하다.')
+    if (!worktree) return refuse(c, 400, 'bad_request', 'worktree is required.')
     try {
       return c.json(await worktrees.checkRemoval(c.req.param('id'), worktree))
     } catch (e) {
@@ -76,8 +76,8 @@ export function mountWorktreeRoutes(
   })
   app.post(`${BASE}/remove`, async (c) => {
     const body = RemoveWorktree.safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return refuse(c, 400, 'bad_request', '지우기 요청 형식이 맞지 않다.')
-    if (body.data.force && !unlocked(c)) return refuse(c, 403, 'locked', '원격 관리 잠금을 풀어야 한다.')
+    if (!body.success) return refuse(c, 400, 'bad_request', 'The delete request is not in the right format.')
+    if (body.data.force && !unlocked(c)) return refuse(c, 403, 'locked', 'The remote admin lock must be opened.')
     try {
       return c.json(await worktrees.remove(c.req.param('id'), body.data))
     } catch (e) {

@@ -1,4 +1,4 @@
-//! 캔들 하나.
+//! A single candle.
 
 use pitter_trade_error::{Result, TradeError};
 
@@ -8,42 +8,42 @@ use crate::{Decimal, Instrument, Interval};
 pub struct Candle {
     pub instrument: Instrument,
     pub interval: Interval,
-    /// 시작 시각(UTC 밀리초). 간격의 경계에 맞는다.
+    /// Open time (UTC milliseconds). Falls on an interval boundary.
     pub open_time_ms: i64,
     pub open: Decimal,
     pub high: Decimal,
     pub low: Decimal,
     pub close: Decimal,
-    /// 기준 자산의 거래량.
+    /// Volume in the base asset.
     pub volume: Decimal,
-    /// 닫혔으면 값이 더 바뀌지 않는다. 열려 있으면 마지막 캔들이고 실시간으로 바뀐다.
+    /// Once closed, the values never change. While open, it is the last candle and changes in real time.
     pub closed: bool,
 }
 
 impl Candle {
-    /// 값의 앞뒤가 맞는지 확인한다. 맞지 않으면 무엇이 틀렸는지와 받은 값을 담아 거절한다.
+    /// Checks that the values are consistent. If not, rejects them with what is wrong and the value received.
     pub fn validate(&self) -> Result<()> {
         let bad = |what: &'static str| Err(TradeError::invalid(what, format!("{self:?}")));
         if self.open_time_ms != self.interval.floor(self.open_time_ms) {
-            return bad("캔들의 시작 시각(간격의 경계)");
+            return bad("candle open time (interval boundary)");
         }
         let prices = [&self.open, &self.high, &self.low, &self.close];
         if prices.iter().any(|p| p.is_negative() || p.is_zero()) {
-            return bad("캔들의 가격(0보다 커야 한다)");
+            return bad("candle price (must be greater than 0)");
         }
         if self.high < self.open || self.high < self.close || self.high < self.low {
-            return bad("캔들의 고가(가장 높아야 한다)");
+            return bad("candle high (must be the highest)");
         }
         if self.low > self.open || self.low > self.close {
-            return bad("캔들의 저가(가장 낮아야 한다)");
+            return bad("candle low (must be the lowest)");
         }
         if self.volume.is_negative() {
-            return bad("캔들의 거래량(0 이상이어야 한다)");
+            return bad("candle volume (must be 0 or more)");
         }
         Ok(())
     }
 
-    /// 다음 캔들의 시작 시각.
+    /// Open time of the next candle.
     pub fn close_time_ms(&self) -> i64 {
         self.open_time_ms + self.interval.millis()
     }
@@ -75,10 +75,10 @@ mod tests {
     }
 
     #[test]
-    fn 앞뒤가_맞는_캔들을_받는다() {
+    fn accepts_a_consistent_candle() {
         assert!(candle().validate().is_ok());
         assert_eq!(candle().close_time_ms(), 1_700_000_160_000);
-        // 거래가 없던 캔들: 네 가격이 같고 거래량이 0이다.
+        // A candle with no trades: all four prices are equal and the volume is 0.
         let flat = Candle {
             high: candle().open,
             low: candle().open,
@@ -90,31 +90,31 @@ mod tests {
     }
 
     #[test]
-    fn 틀린_곳을_가려_거절한다() {
+    fn rejects_and_names_what_is_wrong() {
         let c = Candle {
             open_time_ms: 1_700_000_100_001,
             ..candle()
         };
-        assert_eq!(what(&c), "캔들의 시작 시각(간격의 경계)");
+        assert_eq!(what(&c), "candle open time (interval boundary)");
         let c = Candle {
             low: Decimal::ZERO,
             ..candle()
         };
-        assert_eq!(what(&c), "캔들의 가격(0보다 커야 한다)");
+        assert_eq!(what(&c), "candle price (must be greater than 0)");
         let c = Candle {
             high: "66300000".parse().unwrap(),
             ..candle()
         };
-        assert_eq!(what(&c), "캔들의 고가(가장 높아야 한다)");
+        assert_eq!(what(&c), "candle high (must be the highest)");
         let c = Candle {
             low: "66310000".parse().unwrap(),
             ..candle()
         };
-        assert_eq!(what(&c), "캔들의 저가(가장 낮아야 한다)");
+        assert_eq!(what(&c), "candle low (must be the lowest)");
         let c = Candle {
             volume: "-1".parse().unwrap(),
             ..candle()
         };
-        assert_eq!(what(&c), "캔들의 거래량(0 이상이어야 한다)");
+        assert_eq!(what(&c), "candle volume (must be 0 or more)");
     }
 }

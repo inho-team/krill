@@ -1,12 +1,12 @@
-// 적합성 시험용 작업 공간. orca RPC만 쓰므로 원격 기기에도 그대로 쓴다.
-// 저장소 `krill-conformance`는 한 번 만들고 숨겨 둔 채 다시 쓴다(지울 때 orca가 파일까지 지우지 않으므로).
-// 실행마다 워크트리 하나를 만들고, 끝나면 그 워크트리만 지운다.
+// Workspace for conformance tests. Uses only orca RPCs, so it works the same on remote devices.
+// The repository `krill-conformance` is created once, kept hidden and reused (because orca does not delete the files when removing it).
+// Each run creates one worktree and deletes only that worktree at the end.
 import { randomBytes } from 'node:crypto'
 import type { OrcaConnection } from '../src/index.js'
 import { raw } from './raw.js'
 
 export const SCRATCH_REPO = 'krill-conformance'
-/** 같은 기기에서 다른 세션도 시험 중이면 PITTER_SCRATCH_PREFIX로 이름을 나눠 서로의 것을 지우지 않는다. */
+/** If another session is testing on the same device, use PITTER_SCRATCH_PREFIX to separate names so that they do not delete each other's. */
 export const WORKTREE_PREFIX = process.env.PITTER_SCRATCH_PREFIX ?? 'krill-conf-'
 
 type Repo = { id: string; path: string; displayName?: string; hidden?: boolean }
@@ -25,7 +25,7 @@ export async function ensureScratchRepo(conn: OrcaConnection): Promise<Repo> {
     repo?: Repo
   }
   const repo = created.repo ?? (await findScratchRepo(conn))
-  if (!repo) throw new Error('repo.create 뒤에도 시험 저장소를 찾지 못했다.')
+  if (!repo) throw new Error('The test repository was not found even after repo.create.')
   await raw(conn, 'repo.setHidden', { repo: `id:${repo.id}`, hidden: true })
   return repo
 }
@@ -39,15 +39,15 @@ export async function createScratchWorktree(conn: OrcaConnection): Promise<Workt
   return result.worktree
 }
 
-/** 시험 워크트리인지: 시험 저장소의 것이고, 이름이 시험 접두사로 시작하고, 본 워크트리가 아니다. */
+/** Whether it is a test worktree: belongs to the test repository, its name starts with the test prefix, and it is not the main worktree. */
 export function isScratchWorktree(w: Worktree, repoId: string): boolean {
   const base = w.path.replace(/\\/g, '/').split('/').at(-1) ?? ''
   return w.repoId === repoId && !w.isMainWorktree && base.startsWith(WORKTREE_PREFIX)
 }
 
 /**
- * 남은 시험 워크트리를 지운다. 지우기 전에 대상을 출력한다.
- * orca가 지우지 못한 워크트리(예: 터미널 데몬이 없어 PTY를 못 멈춤)는 남기고 stuck으로 돌려준다.
+ * Deletes leftover test worktrees. Prints the targets before deleting.
+ * Worktrees orca could not delete (for example when a PTY cannot be stopped because there is no terminal daemon) are kept and returned as stuck.
  */
 export async function cleanScratchWorktrees(conn: OrcaConnection): Promise<{ removed: string[]; stuck: Worktree[] }> {
   const repo = await findScratchRepo(conn)
@@ -57,13 +57,13 @@ export async function cleanScratchWorktrees(conn: OrcaConnection): Promise<{ rem
   const stuck: Worktree[] = []
   for (const w of worktrees.filter((x) => isScratchWorktree(x, repo.id))) {
     const name = w.path.replace(/\\/g, '/').split('/').at(-1)
-    console.log(`시험 워크트리 삭제: ${name}`)
+    console.log(`Deleting test worktree: ${name}`)
     try {
       await raw(conn, 'worktree.rm', { worktree: `id:${w.id}`, force: true, deleteBranch: true })
       removed.push(w.id)
     } catch (e) {
       console.log(
-        `시험 워크트리 삭제 실패(남김): ${name} — ${e instanceof Error ? e.message.split(':').slice(0, 2).join(':') : e}`,
+        `Failed to delete test worktree (kept): ${name} — ${e instanceof Error ? e.message.split(':').slice(0, 2).join(':') : e}`,
       )
       stuck.push(w)
     }
@@ -75,11 +75,11 @@ export async function destroyScratchWorktrees(conn: OrcaConnection): Promise<str
   return (await cleanScratchWorktrees(conn)).removed
 }
 
-/** 시험 워크트리를 준비한다. 지우지 못하고 남은 것이 있으면 새로 만들지 않고 그것을 다시 쓴다(쌓이지 않게). */
+/** Prepares a test worktree. If one is left that could not be deleted, reuses it instead of creating a new one (so they do not pile up). */
 export async function prepareScratchWorktree(conn: OrcaConnection): Promise<Worktree> {
   const { stuck } = await cleanScratchWorktrees(conn)
   if (stuck[0]) {
-    console.log('지우지 못한 시험 워크트리를 다시 쓴다.')
+    console.log('Reusing a test worktree that could not be deleted.')
     return stuck[0]
   }
   return await createScratchWorktree(conn)

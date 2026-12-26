@@ -1,6 +1,6 @@
 import type { FileFailure, FileKind } from '@pitter/protocol'
 
-/** 파일 일이 안 된 까닭. 글에 경로를 넣지 않는다(로그에 남을 수 있다). */
+/** Why a file operation failed. The message never contains a path, because it may end up in a log. */
 export class RemoteFileError extends Error {
   constructor(
     readonly code: FileFailure,
@@ -22,24 +22,24 @@ export type RemoteStat = {
 }
 export type RemoteItem = RemoteStat & { name: string }
 
-/** 서버의 파일. 프로토콜마다 하나씩 만들고 쓰는 쪽은 종류를 모른다. 경로는 모두 `/`로 시작한다. */
+/** Files on a server. There is one implementation per protocol, and callers do not know which. All paths start with `/`. */
 export type RemoteFiles = {
-  /** 있는 파일을 한 번에 바꿔치기할 수 있는가. 못 하면 replace는 지운 다음 이름을 바꾼다. */
+  /** Whether an existing file can be swapped in one step. If not, replace deletes it first and then renames. */
   readonly atomic: boolean
   readonly closed: boolean
   home(): Promise<string>
   realpath(path: string): Promise<string>
   list(path: string): Promise<RemoteItem[]>
-  /** 링크는 링크로 본다. 없으면 undefined. */
+  /** Sees a link as a link. undefined if missing. */
   lstat(path: string): Promise<RemoteStat | undefined>
-  /** 링크를 따라간다. 없으면 undefined. */
+  /** Follows links. undefined if missing. */
   stat(path: string): Promise<RemoteStat | undefined>
-  /** from부터 size까지 순서대로 준다. 그보다 짧으면 source_changed다. */
+  /** Yields the bytes in order from `from` up to size. If the file is shorter, it is source_changed. */
   read(path: string, range: { from: number; size: number }, sink: Sink, signal?: AbortSignal): Promise<void>
-  /** from이 0이면 새로 쓰고, 아니면 그 자리부터 잇는다. acked는 서버가 앞에서부터 빈틈없이 받은 길이다. */
+  /** Writes a new file when from is 0, otherwise continues from there. acked is the length the server has received from the start without gaps. */
   write(path: string, source: Source, opts?: WriteOptions): Promise<void>
   truncate(path: string, size: number): Promise<void>
-  /** 있는 이름이면 exists로 거절한다. */
+  /** Refuses with exists if the name is taken. */
   rename(from: string, to: string): Promise<void>
   replace(from: string, to: string): Promise<void>
   mkdir(path: string): Promise<void>
@@ -55,17 +55,17 @@ export type Sink = (chunk: Buffer) => void | Promise<void>
 export type Source = AsyncIterable<Uint8Array> | Iterable<Uint8Array>
 export type WriteOptions = {
   from?: number
-  /** 새로 만들 때의 권한. 서버의 umask가 더 깎는다. */
+  /** Permissions for a newly created file. The server's umask removes more. */
   mode?: number
   signal?: AbortSignal
   acked?(bytes: number): void
 }
 
-/** 끊긴 뒤 서버에 남은 크기에서 이만큼 되돌아가 잇는다. 동시에 보낸 조각 사이에 빈 곳이 있을 수 있다. */
+/** After a disconnect, resume this far back from the size left on the server. Chunks sent at the same time may leave gaps. */
 export const WRITE_WINDOW = 1024 * 1024
 
 export const joinPath = (dir: string, name: string): string => (dir.endsWith('/') ? dir + name : `${dir}/${name}`)
-/** 끝의 /를 뗀다. 정규식(`/\/+$/`)은 /가 길게 이어진 경로에서 길이의 제곱만큼 느려진다. */
+/** Removes trailing slashes. A regex (`/\/+$/`) takes time quadratic in the length on paths with long runs of slashes. */
 export const trimEnd = (path: string): string => {
   let end = path.length
   while (end > 0 && path[end - 1] === '/') end--
@@ -80,5 +80,5 @@ export const nameOf = (path: string): string => {
   const clean = trimEnd(path)
   return clean.slice(clean.lastIndexOf('/') + 1)
 }
-/** 서버가 준 이름을 그대로 믿지 않는다. 폴더 밖을 가리키는 이름을 거른다. */
+/** Does not trust names from the server as they are. Filters out names that point outside the folder. */
 export const safeName = (name: string): boolean => name !== '' && name !== '.' && name !== '..' && !/[/\0]/.test(name)

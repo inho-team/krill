@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { absolute, contains, depthBelow, samePath } from '../src/callers/cli-paths.js'
 
-test('품는 폴더인지 경로 모양에 맞춰 본다', () => {
+test('checks whether a folder contains another according to the shape of the path', () => {
   for (const [parent, child] of [
     ['/w/a', '/w/a'],
     ['/w/a', '/w/a/..x/y'],
@@ -21,7 +21,7 @@ test('품는 폴더인지 경로 모양에 맞춰 본다', () => {
     expect(contains(parent, child), `${parent} ⊅ ${child}`).toBe(false)
 })
 
-test('같은 폴더와 깊이', () => {
+test('same folder and depth', () => {
   expect(samePath('C:\\A\\b', 'c:/a/B/')).toBe(true)
   expect(samePath('/a/b', '/a/B')).toBe(false)
   expect(depthBelow('C:\\a', 'c:/A/b/c')).toBe(2)

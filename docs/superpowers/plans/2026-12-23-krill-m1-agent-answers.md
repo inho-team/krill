@@ -1,52 +1,52 @@
-# krill M1(에이전트에게 답하기) 구현 계획
+# krill M1 (answering agents) implementation plan
 
-**Goal:** 맥 창과 폰에서 에이전트의 질문에 답하고, 일하는 중에 보낸 말을 대기열에서 다룬다.
+**Goal:** Answer an agent's questions from the Mac window and the phone, and handle messages sent during work in a queue.
 
-**Architecture:** `orca-client`가 질문과 대기열을 krill 형식으로 번역한다. 서버는 기존 `agent.*` WebSocket에 메시지를 더한다. 화면은 질문 카드와 대기열 카드를 그린다.
+**Architecture:** `orca-client` translates questions and queues into krill formats. The server adds messages to the existing `agent.*` WebSocket. The screen draws question cards and queue cards.
 
 **Tech Stack:** TypeScript, zod, React 19, vitest, Testing Library, Playwright
 
-**Spec:** [일 끝내기 설계](../specs/2026-12-23-krill-finish-work-design.md) 1, 2, 7절
+**Spec:** [finish-work design](../specs/2026-12-23-krill-finish-work-design.md) sections 1, 2, 7
 
-## 시작 조건
+## Start conditions
 
-- [x] 로드맵 M0의 `feat/engine-icons`가 `main`에 병합됐다. 이 계획이 고치는 `Composer.tsx`, `AgentItems.tsx`, `AgentPane.tsx`, `store.ts`, `ws.ts`, `agent-session.ts`를 그 브랜치도 고친다.
-- [x] `origin/main`에서 새 브랜치와 별도 워크트리를 만들었다.
+- [x] `feat/engine-icons` of roadmap M0 has been merged into `main`. That branch also changes `Composer.tsx`, `AgentItems.tsx`, `AgentPane.tsx`, `store.ts`, `ws.ts` and `agent-session.ts`, which this plan changes.
+- [x] A new branch and a separate worktree were made from `origin/main`.
 
-## 지킬 것
+## Rules to keep
 
-- orca 형식은 `packages/orca-client` 밖으로 내보내지 않는다.
-- 문구는 `ko.ts`와 `en.ts`에 모두 둔다. 코드 주석은 한국어로 쓴다.
-- 커밋 전에 `pnpm check`를 통과한다. 커밋 형식은 `영역(범위): 한국어 요약`이다.
-- 실제 세션 시험은 시험용 워크트리에서만 한다.
+- orca formats do not leave `packages/orca-client`.
+- Texts go in both `ko.ts` and `en.ts`. Code comments are written in Korean.
+- `pnpm check` passes before committing. The commit format is `area(scope): Korean summary`.
+- Tests with real sessions are done only in test worktrees.
 
-## 먼저 볼 위험
+## Risks to look at first
 
-1. 폰과 맥에서 동시에 답함: 한쪽만 받아들여지고 다른 쪽은 그 답을 보여야 한다. → Task 2, 3
-2. 한글 조합 중 Enter: 답이 보내지지 않아야 한다. → Task 3
-3. 답을 보낸 직후 연결이 끊김: 답한 것으로 표시하거나 다시 보내지 않아야 한다. → Task 3
-4. 대기열 칸이 없는 프레임: 카드가 사라지지 않아야 한다. → Task 4
+1. Answering on the phone and the Mac at the same time: only one side must be accepted and the other must show that answer. → Tasks 2, 3
+2. Enter during Hangul composition: the answer must not be sent. → Task 3
+3. The connection drops right after sending an answer: it must not be marked as answered or sent again. → Task 3
+4. A frame without the queue field: cards must not disappear. → Task 4
 
-## 순서와 PR
+## Order and PRs
 
-| PR | Task | 의존 |
+| PR | Task | Depends on |
 | --- | --- | --- |
-| M1-1 질문에 답하기 | 1, 2, 3 | M0 |
-| M1-2 대기열 | 4, 5 | M1-1(같은 파일을 고친다) |
-| 확인과 기록 | 6 | M1-1, M1-2 |
+| M1-1 Answering questions | 1, 2, 3 | M0 |
+| M1-2 Queue | 4, 5 | M1-1 (changes the same files) |
+| Check and record | 6 | M1-1, M1-2 |
 
 ---
 
-> 구현하며 달라진 점과 확인하지 못한 것은 [결과 문서](../../analysis/43-m1-agent-answers.md)에 있다.
+> What changed while implementing and what could not be checked are in the [result document](../../analysis/43-m1-agent-answers.md).
 
-### Task 1: 질문 번역과 응답 호출
+### Task 1: Translating questions and the answer call
 
 **Files:** Modify `packages/protocol/src/agent.ts`, `packages/orca-client/src/{agent-items,agent-session,index}.ts`, `packages/orca-client/test/{agent-items,agent-session}.test.ts` · Create `packages/orca-client/conformance/question.conformance.test.ts`
 
 **Interfaces (Produces):**
 
 ```ts
-// protocol: AgentQuestion, AgentAnswer, AgentItem.ask는 설계 2.1절의 모양 그대로
+// protocol: AgentQuestion, AgentAnswer and AgentItem.ask have exactly the shape of design section 2.1
 export const AgentAnswer = z
   .object({
     questionId: z.string().min(1).max(1024),
@@ -61,67 +61,67 @@ export async function respondQuestion(
   sessionId: string,
   fence: number,
   a: { itemId: string; revision: number; answers: AgentAnswer[] },
-  how: { structured: boolean },   // 기기에 agent-session.question-answers.v1이 있는가
+  how: { structured: boolean },   // whether the device has agent-session.question-answers.v1
 ): Promise<void>
 export class AnswerUnsupported extends Error {}
 ```
 
-- [x] **Step 1: 실패하는 시험**
-  - `묶음 질문을 옮긴다`: 질문 두 개, `multiSelect`, `header`, 선택지의 `description`과 `preview`가 남는다
-  - `단일 질문의 id는 freeTextQuestionId이고, 없으면 q1이다`
-  - `freeTextQuestionId가 있을 때만 free가 있다`
-  - `resolution.state`의 `pending`, `resolved`, `cancelled`를 옮긴다
-  - `모르는 resolution.state는 메서드 이름을 담은 오류다`
-  - `questions가 배열이 아니면 오류다`
-  - `respondQuestion`은 method `agentSession.respondToQuestion`, 지문 method `agentSession.respondTo:question`, 칸 `itemId`, `expectedRevision`, `answers`로 보낸다
-  - `structured가 false이고 선택지 하나면 optionId로 보낸다`
-  - `structured가 false이고 여러 답이거나 직접 쓴 답이면 요청하지 않고 AnswerUnsupported다`
+- [x] **Step 1: Failing tests**
+  - `carries over grouped questions`: two questions, `multiSelect`, `header`, and `description` and `preview` of the options remain
+  - `the id of a single question is freeTextQuestionId, and q1 if there is none`
+  - `free exists only when there is freeTextQuestionId`
+  - carries over `pending`, `resolved` and `cancelled` of `resolution.state`
+  - `an unknown resolution.state is an error holding the method name`
+  - `it is an error if questions is not an array`
+  - `respondQuestion` sends with method `agentSession.respondToQuestion`, fingerprint method `agentSession.respondTo:question` and the fields `itemId`, `expectedRevision` and `answers`
+  - `with structured false and one option, sends it as optionId`
+  - `with structured false and several answers or a typed answer, makes no request and is AnswerUnsupported`
 
 ```ts
-test('단일 질문의 id는 freeTextQuestionId이고, 없으면 q1이다', () => {
+test('the id of a single question is freeTextQuestionId, and q1 if there is none', () => {
   const item = (extra: object) =>
     mapAgentItem({
       itemId: 'i', revision: 1,
-      body: { kind: 'question', question: '무엇?', options: [], resolution: { state: 'pending' }, ...extra },
+      body: { kind: 'question', question: 'What?', options: [], resolution: { state: 'pending' }, ...extra },
     })
   expect(item({}).ask!.questions[0]!.id).toBe('q1')
   expect(item({ freeTextQuestionId: 'f' }).ask!.questions[0]!.id).toBe('f')
 })
 ```
 
-- [x] **Step 2:** `pnpm --filter @krill/orca-client test agent-items agent-session` 실행. 새 시험만 실패하는지 본다
-- [x] **Step 3: 구현.** 기존 `mutate`를 쓴다. `text`는 지금처럼 남겨 CLI와 목록이 그대로 동작하게 한다
-- [x] **Step 4: 적합성 시험.** 시험 워크트리에서 Claude 세션에 "AskUserQuestion으로 A와 B 중 하나를 물어보라"고 보내고, 온 질문에 답해 다음 답변까지 확인한다. 질문이 오지 않으면 건너뛰지 말고 실패로 둔다. Codex 세션으로도 돌려 결과를 따로 적는다
-- [x] **Step 5:** `pnpm check`, 커밋 `feat(orca-client): 에이전트 질문의 선택지를 읽고 답을 보내기`
+- [x] **Step 2:** Run `pnpm --filter @krill/orca-client test agent-items agent-session`. See that only the new tests fail
+- [x] **Step 3: Implement.** Uses the existing `mutate`. `text` stays as now so that the CLI and lists work unchanged
+- [x] **Step 4: Conformance test.** In a test worktree, send a Claude session "use AskUserQuestion to ask for one of A and B", answer the question that comes and check up to the next reply. If no question comes, do not skip but leave it as a failure. Also run it with a Codex session and write the result separately
+- [x] **Step 5:** `pnpm check`, commit `feat(orca-client): read the options of agent questions and send answers`
 
-### Task 2: 서버 메시지
+### Task 2: Server messages
 
 **Files:** Modify `packages/protocol/src/agent.ts`, `packages/server/src/{ws,orca-deps}.ts`, `packages/server/test/{ws-agent.test.ts,fake-orca.ts}`
 
 **Interfaces (Produces):**
 
 ```ts
-// 화면 → 서버
+// screen → server
 z.object({
   v: z.literal(1), type: z.literal('agent.answer'), reqId: z.string(), ...S,
   itemId: z.string(), revision: z.number().int(),
   answers: z.array(AgentAnswer).min(1).max(4),
 }).strict()
-// 서버 → 화면. 실패는 기존 오류 메시지를 같은 reqId로 보낸다
+// server → screen. A failure sends the existing error message with the same reqId
 | { v: 1; type: 'agent.answered'; reqId: string }
 ```
 
-- [x] **Step 1: 실패하는 시험**
-  - `agent.answer는 relay의 fence로 respondQuestion을 부른다`
-  - `기기 capability에 따라 structured를 정한다`
-  - `orca가 거절하면 같은 reqId로 오류를 받는다`
-  - `연결이 끊긴 요청을 다시 보내지 않는다`: 가짜 orca의 호출 수가 1이다
-- [x] **Step 2:** `pnpm --filter @krill/server test ws-agent` 실행. 새 시험만 실패하는지 본다
-- [x] **Step 3: 구현.** `ws.ts`의 `agent.approve` 옆에 둔다. capability는 `opts.hosts.capabilities(a.hostId)`로 읽는다
-- [x] **Step 4:** 같은 시험 통과
-- [x] **Step 5:** `pnpm check`, 커밋 `feat(server): 화면의 답을 기기에 전하기`
+- [x] **Step 1: Failing tests**
+  - `agent.answer calls respondQuestion with the relay's fence`
+  - `decides structured by the device's capability`
+  - `gets an error with the same reqId if orca refuses`
+  - `does not send a request again after its connection dropped`: the fake orca is called 1 time
+- [x] **Step 2:** Run `pnpm --filter @krill/server test ws-agent`. See that only the new tests fail
+- [x] **Step 3: Implement.** Put it beside `agent.approve` in `ws.ts`. The capability is read with `opts.hosts.capabilities(a.hostId)`
+- [x] **Step 4:** The same tests pass
+- [x] **Step 5:** `pnpm check`, commit `feat(server): pass answers from the screen to the device`
 
-### Task 3: 질문 카드
+### Task 3: Question card
 
 **Files:** Create `apps/web/src/agent/QuestionCard.tsx`, `apps/web/test/question-card.test.tsx` · Modify `apps/web/src/agent/{AgentItems,AgentPane}.tsx`, `apps/web/src/api/{store,mock-chat}.ts`, `apps/web/src/i18n/{ko,en}.ts`, `apps/web/e2e/agent-mock.spec.ts`
 
@@ -139,88 +139,88 @@ export function QuestionCard(p: {
 answer(tabId: string, itemId: string, revision: number, answers: AgentAnswer[]): Promise<void>
 ```
 
-| 문구 | 한국어 | 영어 |
+| Text | Korean | English |
 | --- | --- | --- |
-| 보내기 | 답 보내기 | Send answer |
-| 직접 쓰기 | 직접 쓰기 | Type your own |
-| 여러 개 | 여러 개 고를 수 있어요 | Choose any that apply |
-| 취소됨 | 답하기 전에 끝난 질문이에요 | This question closed before it was answered |
-| 결과 모름 | 답이 전달됐는지 알 수 없어요. 대화를 확인해 주세요 | We can't tell if your answer arrived. Check the chat |
-| 오래된 기기 | 이 기기의 orca를 업데이트해야 답할 수 있어요 | Update orca on this device to answer |
+| Send | 답 보내기 | Send answer |
+| Type | 직접 쓰기 | Type your own |
+| Several | 여러 개 고를 수 있어요 | Choose any that apply |
+| Cancelled | 답하기 전에 끝난 질문이에요 | This question closed before it was answered |
+| Result unknown | 답이 전달됐는지 알 수 없어요. 대화를 확인해 주세요 | We can't tell if your answer arrived. Check the chat |
+| Old device | 이 기기의 orca를 업데이트해야 답할 수 있어요 | Update orca on this device to answer |
 
-- [x] **Step 1: 실패하는 시험**
-  - `하나만 고르는 단일 질문은 누르면 바로 한 번 보낸다`: 두 번 눌러도 호출은 1회다
-  - `묶음 질문은 모두 답해야 보내기가 켜진다`, `skippable은 비워도 된다`
-  - `여러 개를 고르고 직접 쓴 답을 함께 보낸다`
-  - `조합 중 Enter로 보내지 않는다`
-  - `보낸 뒤에도 resolved가 오기 전에는 답한 것으로 보이지 않는다`
-  - `실패하면 고른 답이 남고 다시 보낼 수 있다`
-  - `revision이 바뀌면 새 질문으로 그린다`
-  - `resolved면 고른 선택지의 이름을 보인다`, `cancelled면 단추가 없다`
-  - `연결이 끊기면 단추가 꺼진다`
-- [x] **Step 2:** `pnpm --filter @krill/web test question-card` 실행. 모듈이 없어 실패하는지 본다
-- [x] **Step 3: 구현.** 선택지는 실제 `radio`와 `checkbox`로 만든다. 모양은 `ApprovalCard`의 색과 여백을 쓴다. `preview`는 고정폭 글로만 보이고 HTML로 해석하지 않는다. 폰의 선택지는 44px 이상으로 세로로 놓는다
-- [x] **Step 4:** 모의 자료에 단일, 묶음, 직접 쓰기 질문을 넣고 390과 1440 폭의 화면 시험을 더한다. `pnpm --filter @krill/web e2e agent-mock.spec.ts` 통과
-- [x] **Step 5:** `pnpm check`, 커밋 `feat(web): 에이전트의 질문에 답하기`
+- [x] **Step 1: Failing tests**
+  - `a single question with one choice sends once right when pressed`: pressing twice still makes 1 call
+  - `grouped questions enable sending only when all are answered`, `skippable ones may stay empty`
+  - `sends several choices together with a typed answer`
+  - `does not send on Enter during composition`
+  - `after sending, does not look answered until resolved arrives`
+  - `on failure the chosen answer stays and can be sent again`
+  - `draws a new question when the revision changes`
+  - `shows the names of the chosen options when resolved`, `has no buttons when cancelled`
+  - `buttons are disabled when disconnected`
+- [x] **Step 2:** Run `pnpm --filter @krill/web test question-card`. See that it fails because the module is missing
+- [x] **Step 3: Implement.** Options are real `radio` and `checkbox` elements. The look uses the colors and spacing of `ApprovalCard`. `preview` shows only as fixed-width text and is not interpreted as HTML. On the phone, options are stacked vertically at 44px or more
+- [x] **Step 4:** Put single, grouped and free-text questions in the mock data and add screen tests at widths 390 and 1440. `pnpm --filter @krill/web e2e agent-mock.spec.ts` passes
+- [x] **Step 5:** `pnpm check`, commit `feat(web): answer an agent's questions`
 
-### Task 4: 대기열 번역과 서버
+### Task 4: Translating the queue and the server
 
 **Files:** Create `packages/orca-client/src/agent-queue.ts`, `packages/orca-client/test/agent-queue.test.ts`, `packages/orca-client/conformance/queue.conformance.test.ts` · Modify `packages/protocol/src/agent.ts`, `packages/orca-client/src/{agent-session,index}.ts`, `packages/server/src/{agent-relay,ws,orca-deps}.ts`, `packages/server/test/{agent-relay,ws-agent}.test.ts`
 
 **Interfaces (Produces):**
 
 ```ts
-export type AgentQueue = { messages: QueuedMessage[]; paused: boolean }   // QueuedMessage는 설계 2.2절
-/** 프레임에 칸이 없으면 undefined(바뀌지 않음). null과 []는 빈 대기열이다. */
+export type AgentQueue = { messages: QueuedMessage[]; paused: boolean }   // QueuedMessage is design section 2.2
+/** undefined (not changed) if the frame has no field. null and [] are an empty queue. */
 export function parseQueue(frame: Record<string, unknown>): AgentQueue | undefined
 
-// sendAgentMessage의 마지막 인자
-how?: { queue: boolean }   // true면 delivery: 'queue-if-active'
+// last argument of sendAgentMessage
+how?: { queue: boolean }   // delivery: 'queue-if-active' if true
 
-// 화면 → 서버: agent.queue
+// screen → server: agent.queue
 { op: 'send' | 'remove'; messageId: string } | { op: 'edit'; messageId: string; text: string } | { op: 'resume' }
-// 서버 → 화면: agent.snapshot과 agent.items에 queue?: AgentQueue
+// server → screen: queue?: AgentQueue in agent.snapshot and agent.items
 ```
 
-- [x] **Step 1: 실제 형식 확인.** 적합성 시험을 먼저 쓴다. 오래 도는 일을 시킨 뒤 `delivery: 'queue-if-active'`로 보내고, 카드가 온 것, 고친 것, 뺀 것, 일이 끝난 뒤 전달된 것을 확인한다. 결과를 이 계획에 적는다. 아래를 함께 확인한다
-  - krill이 밝히는 client capability만으로 `queuedMessages`가 오는가
-  - 정지했을 때 `queuePause`가 어떻게 오는가
-  - `delivery`가 있을 때 응답 `value`가 어떻게 다른가
-- [x] **Step 2: 실패하는 시험**
-  - `칸이 없으면 undefined, null이면 빈 대기열이다`
-  - `held는 카드의 paused나 pausedReason이 있을 때 참이다`
-  - `기기에 queued-messages.v2가 있을 때만 delivery를 붙인다`
-  - `relay는 칸이 없는 프레임에서 대기열을 유지하고, 새로 붙은 화면에 지금 대기열을 보낸다`
-  - `빼기 응답이 dispatched면 뺐다고 하지 않는다`
-- [x] **Step 3: 구현.** 고치기는 카드 본문의 지문을 `expectedBodyFingerprint`로 보낸다. 지문 함수는 orca 번들에서 내보내고 `NOTICE.md`에 적는다
-- [x] **Step 4:** `pnpm --filter @krill/orca-client test agent-queue`, `pnpm --filter @krill/server test agent-relay ws-agent` 통과
-- [x] **Step 5:** `pnpm check`, 커밋 `feat(agent): 일하는 중에 보낸 말을 대기열에 두기`
+- [x] **Step 1: Check the real format.** Write the conformance test first. After giving a long-running task, send with `delivery: 'queue-if-active'` and check that the card came, was edited, was removed, and was delivered after the work ended. Write the results in this plan. Check the following together
+  - Whether `queuedMessages` comes with only the client capabilities krill declares
+  - How `queuePause` comes when stopped
+  - How the response `value` differs when there is `delivery`
+- [x] **Step 2: Failing tests**
+  - `undefined without the field, an empty queue for null`
+  - `held is true when the card has paused or pausedReason`
+  - `adds delivery only when the device has queued-messages.v2`
+  - `the relay keeps the queue on frames without the field and sends the current queue to a newly attached screen`
+  - `does not say removed if the answer to a removal is dispatched`
+- [x] **Step 3: Implement.** Editing sends the fingerprint of the card body as `expectedBodyFingerprint`. The fingerprint function is exported from the orca bundle and written in `NOTICE.md`
+- [x] **Step 4:** `pnpm --filter @krill/orca-client test agent-queue` and `pnpm --filter @krill/server test agent-relay ws-agent` pass
+- [x] **Step 5:** `pnpm check`, commit `feat(agent): put messages sent during work in a queue`
 
-`/clear`와 `krill` 명령으로 보내는 메시지는 지금 동작을 유지한다. 대기열은 화면에서 보낸 말에만 쓴다.
+Messages sent with `/clear` and the `krill` command keep their current behavior. The queue is used only for messages sent from the screen.
 
-### Task 5: 대기열 카드
+### Task 5: Queue cards
 
 **Files:** Create `apps/web/src/agent/QueueList.tsx`, `apps/web/test/queue-list.test.tsx` · Modify `apps/web/src/agent/{AgentPane,Composer}.tsx`, `apps/web/src/api/{store,mock-chat}.ts`, `apps/web/src/i18n/{ko,en}.ts`, `apps/web/e2e/agent-mock.spec.ts`
 
-- [x] **Step 1: 실패하는 시험**
-  - `카드가 보낸 순서대로 입력창 위에 보인다`
-  - `빼기는 목록에서 사라질 때까지 기다린다`
-  - `고치기를 취소하면 원래 글이 남는다`
-  - `그 사이 전달된 카드를 고치면 쓴 글을 입력창으로 옮긴다`
-  - `멈춘 대기열에 이어 보내기가 보인다`
-  - `일하는 중에도 글이 있으면 보내기 단추가 정지 단추와 함께 보인다`
-- [x] **Step 2:** `pnpm --filter @krill/web test queue-list` 실행. 모듈이 없어 실패하는지 본다
-- [x] **Step 3: 구현.** 카드가 셋을 넘으면 접고 개수를 보인다. 폰의 카드 동작은 메뉴 하나로 모은다
-- [x] **Step 4:** `pnpm --filter @krill/web e2e agent-mock.spec.ts composer-mock.spec.ts` 통과. `composer-mock.spec.ts`는 M0에서 들어온다
-- [x] **Step 5:** `pnpm check`, 커밋 `feat(web): 대기 중인 메시지를 고치고 빼기`
+- [x] **Step 1: Failing tests**
+  - `cards show above the input in the order sent`
+  - `removing waits until it disappears from the list`
+  - `cancelling an edit leaves the original text`
+  - `editing a card that was delivered in the meantime moves the typed text to the input`
+  - `a stopped queue shows continue sending`
+  - `with text during work, the send button shows together with the stop button`
+- [x] **Step 2:** Run `pnpm --filter @krill/web test queue-list`. See that it fails because the module is missing
+- [x] **Step 3: Implement.** With more than three cards, fold them and show the count. On the phone, card actions are gathered into one menu
+- [x] **Step 4:** `pnpm --filter @krill/web e2e agent-mock.spec.ts composer-mock.spec.ts` passes. `composer-mock.spec.ts` comes in with M0
+- [x] **Step 5:** `pnpm check`, commit `feat(web): edit and remove waiting messages`
 
-### Task 6: 설치본 확인과 기록
+### Task 6: Check on the installed app and record
 
-**Files:** Create `docs/analysis/43-m1-agent-answers.md` · Modify `docs/analysis/README.md`, 로드맵 9절
+**Files:** Create `docs/analysis/43-m1-agent-answers.md` · Modify `docs/analysis/README.md`, roadmap section 9
 
-- [ ] macOS와 Windows 기기에서 질문과 대기열 적합성 시험을 돌린다. 파일서버에서 Claude나 Codex 로그인이 안 돼 있으면 미확인으로 적는다
-- [ ] 설치본에서 실제 Claude 세션의 질문에 맥 창으로 한 번, iOS 시뮬레이터로 한 번, Android 에뮬레이터로 한 번 답한다
-- [x] 같은 질문을 두 화면에 띄우고 한쪽에서 답한다. 다른 쪽이 그 답을 보이는지 확인한다
-- [x] 답을 보내는 순간 네트워크를 끊고, 다시 붙은 뒤 상태가 맞는지 확인한다
-- [x] 일하는 중에 두 개를 보내 하나를 고치고 하나를 뺀다. 고친 것만 전달되는지 확인한다
-- [ ] 결과와 한계를 기록하고 사용자에게 써 보기를 요청한다
+- [ ] Run the question and queue conformance tests on macOS and Windows devices. If Claude or Codex is not signed in on the Windows host, write it as not checked
+- [ ] In the installed app, answer a real Claude session's question once in the Mac window, once in the iOS simulator and once in the Android emulator
+- [x] Show the same question on two screens and answer on one. Check that the other shows that answer
+- [x] Cut the network at the moment of sending an answer, and check that the state is right after reattaching
+- [x] Send two during work, edit one and remove one. Check that only the edited one is delivered
+- [ ] Record the results and limits and ask the user to try it

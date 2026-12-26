@@ -2,15 +2,15 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { usePitter, type PitterState, type PitterStore } from '../api/store.js'
 
 type Chat = { hostId: string; sessionId: string }
-/** 알림이 가리키는 곳. seen은 그때의 목록으로, 다음 목록이 왔는지 아는 데 쓴다. */
+/** Where the notification points. seen is the list at that time, used to tell whether the next list has arrived. */
 type Want = { space: string; seen: unknown } | { chat: Chat; seen: unknown }
 
 const PARAMS = ['space', 'chatHost', 'chat'] as const
 
 /**
- * 알림을 누르면 그 공간이나 채팅을 연다. 앱이 꺼져 있었으면 주소(`/?space=<id>`, `/?chatHost=<기기>&chat=<세션>`)로,
- * 열려 있었으면 서비스 워커의 메시지로 온다.
- * 목록이 아직 오지 않았을 수 있어 다음 목록까지 기다리고, 거기에도 없으면(끝난 공간이나 채팅) 그만둔다.
+ * Pressing a notification opens its space or chat. If the app was closed it arrives in the address (`/?space=<id>`, `/?chatHost=<device>&chat=<session>`);
+ * if open, as a message from the service worker.
+ * The list may not have arrived yet, so waits for the next one, and gives up if it is not there either (a finished space or chat).
  */
 export function useOpenSpace(store: PitterStore, onOpened: () => void): void {
   const spaces = usePitter(store, (s) => s.browserSpaces)

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 const work = (page: Page, name: string) => page.locator('[data-kind=worktree] [data-nav]').filter({ hasText: name })
 const tab = (page: Page, name: RegExp) => page.locator('aside[data-region=right]').getByRole('tab', { name })
@@ -41,7 +42,7 @@ test('왼쪽 검색과 현재 위치 찾기는 관계와 접힘을 보존한다'
   const search = left.getByRole('searchbox')
   await search.fill('desktop-tabs')
   await expect(child).toBeVisible()
-  await expect(work(page, 'feat/krill-desktop-workspace')).toBeVisible()
+  await expect(work(page, 'feat/pitter-desktop-workspace')).toBeVisible()
   await expect(work(page, a)).toHaveCount(0)
   await search.press('Escape')
   await expect(child).toHaveCount(0)
@@ -53,6 +54,7 @@ test('왼쪽 검색과 현재 위치 찾기는 관계와 접힘을 보존한다'
 })
 test('접기와 서랍 전환이 터미널을 재생성하지 않는다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
+  await closeChannelTab(page)
   await page.locator('[data-terminal-id=t1]').click()
   const terminal = page.locator('.xterm').first()
   await expect(terminal).toBeVisible()
@@ -127,7 +129,7 @@ test('고정 워크트리와 자식의 위치, 검색, 현재 위치와 독립�
   const pinned = left.locator('[data-kind=pinned]')
   const natural = left.locator('[data-kind=repo]').first()
   const child = 'feat/desktop-tabs'
-  const parent = 'feat/krill-desktop-workspace'
+  const parent = 'feat/pitter-desktop-workspace'
   await open()
   await expect(placement).toHaveValue('original')
   await placement.selectOption('pinned')
@@ -140,7 +142,7 @@ test('고정 워크트리와 자식의 위치, 검색, 현재 위치와 독립�
   await expect(pinned.getByText(parent, { exact: true })).toBeVisible()
   await expect(work(page, child)).toHaveCount(1)
   await work(page, child).click()
-  const toggle = pinned.getByRole('button', { name: /feat\/krill-desktop-workspace 하위/ })
+  const toggle = pinned.getByRole('button', { name: /feat\/pitter-desktop-workspace 하위/ })
   await toggle.click()
   await expect(work(page, child)).toHaveCount(0)
   await left.getByRole('button', { name: '모두 접기', exact: true }).click()

@@ -31,9 +31,9 @@ async function read(conn: OrcaConnection, edit: Extract<Change, { generation: nu
     z.object({ targets: z.array(z.looseObject({ id: z.string() })) }),
   )
   const matches = targets.filter((t) => t.id === edit.id)
-  if (matches.length !== 1) throw new Error('SSH 대상을 다시 확인하세요.')
+  if (matches.length !== 1) throw new Error('Check the SSH target again.')
   const row = editable.parse(matches[0])
-  if (row.managedServer || row.generation !== edit.generation) throw new Error('수정할 수 없는 SSH 대상입니다.')
+  if (row.managedServer || row.generation !== edit.generation) throw new Error('This SSH target cannot be edited.')
   const {
     id,
     generation,
@@ -48,7 +48,7 @@ async function read(conn: OrcaConnection, edit: Extract<Change, { generation: nu
   const revision = createHash('sha256')
     .update(JSON.stringify([id, generation, source, target, proxyCommand]))
     .digest('hex')
-  if ('revision' in edit && edit.revision !== revision) throw new Error('SSH 대상이 변경되었습니다.')
+  if ('revision' in edit && edit.revision !== revision) throw new Error('The SSH target has changed.')
   return {
     detail: { id, generation, revision, target, hasProxy: !!proxyCommand, imported: source === 'ssh-config' },
     proxyCommand,
@@ -60,7 +60,7 @@ async function read(conn: OrcaConnection, edit: Extract<Change, { generation: nu
 export async function changeSsh(conn: OrcaConnection, edit: Change): Promise<SshPage> {
   if (edit.kind === 'sshState') {
     const page = await sshPage(conn)
-    if (!page.items.some((i) => i.id === edit.id)) throw new Error('등록되지 않은 SSH 대상입니다.')
+    if (!page.items.some((i) => i.id === edit.id)) throw new Error('This SSH target is not registered.')
     const { state } = await callOrca(
       conn,
       'ssh.getState',
@@ -99,11 +99,11 @@ export async function changeSsh(conn: OrcaConnection, edit: Change): Promise<Ssh
         connected ||
         (connectionStatus && ['connecting', 'connected', 'deploying-relay', 'reconnecting'].includes(connectionStatus))
       )
-        throw new Error('연결 중인 호스트는 제거할 수 없습니다.')
+        throw new Error('A connected host cannot be removed.')
       await callOrca(conn, 'ssh.removeTarget', { targetId }, z.object({ removed: z.literal(true) }))
     } else {
-      // Orca는 생략한 선택 필드를 삭제한다. 기존 명령은 기기에서 재조회한 값으로만 복원한다.
-      if (edit.clearProxy && edit.target.proxyCommand) throw new Error('프록시 설정을 확인하세요.')
+      // Orca deletes optional fields that are left out. An existing command is restored only from the value reread from the device.
+      if (edit.clearProxy && edit.target.proxyCommand) throw new Error('Check the proxy settings.')
       const target =
         proxyCommand && !edit.clearProxy && !edit.target.proxyCommand ? { ...edit.target, proxyCommand } : edit.target
       await callOrca(

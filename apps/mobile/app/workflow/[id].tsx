@@ -10,7 +10,7 @@ import { SIZES } from '../../src/ui/tokens'
 import { useNow } from '../../src/ui/use-now'
 import { editHref, Problem, RunCard, runHref, Steps, useWorkflows } from '../../src/ui/workflow'
 
-/** 워크플로 하나. 켜고 끄고, 손으로 돌리고, 단계와 지난 실행을 본다. */
+/** One workflow. Turn it on or off, run it by hand, and see its steps and past runs. */
 export default function WorkflowScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { lists } = useConnection()

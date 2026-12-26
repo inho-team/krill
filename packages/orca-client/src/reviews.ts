@@ -39,7 +39,7 @@ const EligibilityShape = z
     provider: z.string(),
     review: SummaryShape.nullable(),
     canCreate: z.boolean(),
-    // 새 orca가 이유를 늘려도 PR 줄 전체가 사라지지 않게, 모르는 값은 unknown으로 보인다.
+    // Unknown values are shown as unknown, so that the whole PR row does not disappear when a newer orca adds reasons.
     blockedReason: z.string().nullable(),
     reviewLookupOutcome: z.enum(['found', 'not_found', 'unavailable']),
     defaultBaseRef: z.string().nullish(),
@@ -58,7 +58,7 @@ const InfoShape = z
     githubRepository: RepoShape.optional(),
   })
   .passthrough()
-// 옛 orca는 readOutcome을 모르고 PR만 준다.
+// Older orca versions do not know readOutcome and give only the PR.
 const ForBranchShape = z.union([
   z.object({ review: InfoShape.nullable(), readOutcome: z.string() }).passthrough(),
   InfoShape.nullable(),
@@ -129,7 +129,7 @@ const RerunShape = z.discriminatedUnion('ok', [
 ])
 
 const sel = (id: string) => `id:${id}`
-/** orca와 GitHub를 거치므로 보통 호출보다 오래 걸린다. */
+/** Goes through orca and GitHub, so it takes longer than ordinary calls. */
 const SLOW = { timeoutMs: 60_000 }
 const FAILED = new Set(['failure', 'timed_out', 'cancelled'])
 
@@ -141,9 +141,9 @@ export type ReviewEligibility = {
   base: string | null
 }
 
-/** PR과 CI. orca가 그 기기의 gh로 GitHub에 묻는다. */
+/** PRs and CI. orca asks GitHub with that device's gh. */
 export const orcaReviews = {
-  /** 저장소의 GitHub 주소. GitHub 저장소가 아니면 null. */
+  /** GitHub address of the repository. null if it is not a GitHub repository. */
   repo: async (conn: OrcaConnection, repoId: string): Promise<GitHubRepo | null> => {
     const r = await callOrca(conn, 'github.repoSlug', { repo: sel(repoId) }, RepoShape.nullable())
     return r && repoOf(r)
@@ -182,7 +182,7 @@ export const orcaReviews = {
     }
   },
 
-  /** 브랜치의 PR. fresh면 orca가 기억한 답을 쓰지 않는다. */
+  /** The PR of a branch. With fresh, orca's cached answer is not used. */
   forBranch: async (
     conn: OrcaConnection,
     a: { repoId: string; branch: string; head: string | null; fresh?: boolean },
@@ -219,7 +219,7 @@ export const orcaReviews = {
     )
   },
 
-  /** PR을 만든다. 결과를 모르면 unknown이고, 부르는 쪽이 브랜치의 PR을 찾아 확인한다. */
+  /** Creates a PR. If the result is not known it is unknown, and the caller checks by looking up the branch's PR. */
   create: async (
     conn: OrcaConnection,
     a: {
@@ -294,7 +294,7 @@ export const orcaReviews = {
     }))
   },
 
-  /** 검사 하나의 출력. GitHub가 자세한 것을 주지 않으면 null. */
+  /** Output of one check. null if GitHub gives no details. */
   check: async (
     conn: OrcaConnection,
     a: {
@@ -336,7 +336,7 @@ export const orcaReviews = {
     )
   },
 
-  /** 실패한 검사만 다시 돌린다. 다시 돌린 수를 준다. */
+  /** Reruns only the failed checks. Gives the number rerun. */
   rerun: async (
     conn: OrcaConnection,
     a: { repoId: string; number: number; head?: string | undefined; repo?: GitHubRepo | undefined },

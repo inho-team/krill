@@ -15,7 +15,7 @@ const press = async (name: string | RegExp) => {
 }
 const hosts = [connectedHost({ id: 'mini', name: 'Mac mini', isLocal: false })]
 
-test('설정에서 기기 관리와 폰 접속을 열고, 뒤로 가면 설정으로 돌아온다', async () => {
+test('opens device management and phone access from settings, and back returns to settings', async () => {
   const fake = fakeClient({ hosts })
   const store = createPitterStore(fake.client)
   render(
@@ -35,7 +35,7 @@ test('설정에서 기기 관리와 폰 접속을 열고, 뒤로 가면 설정�
   }
 })
 
-test('잠금을 풀면 폰에서 기기를 더하고 접속을 관리한다', async () => {
+test('after unlocking, devices can be added and access managed on the phone', async () => {
   const fake = fakeClient({ hosts })
   fake.client.unlock.gate.save('t')
   const store = createPitterStore(fake.client)
@@ -53,7 +53,7 @@ test('잠금을 풀면 폰에서 기기를 더하고 접속을 관리한다', as
   const phones = show('remote')
   await flush()
   expect(screen.getByText('iPhone')).toBeTruthy()
-  // PIN을 정하는 칸은 맥 창에만 있다.
+  // The section for setting the PIN is only in the Mac window.
   expect(screen.queryByText('원격 관리 잠금')).toBeNull()
   phones.unmount()
   show('remote', true)

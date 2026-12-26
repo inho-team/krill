@@ -13,7 +13,7 @@ async function start(onFinished: (fn: () => Promise<void>) => void) {
   return { dir, ...host }
 }
 
-test('셸을 띄우고 입출력한다', async ({ onTestFinished }) => {
+test('starts a shell and does input and output', async ({ onTestFinished }) => {
   const { endpoint, tokenPath } = await start(onTestFinished)
   const client = await HostClient.connect({ endpoint, tokenPath, startBuffered: false })
   onTestFinished(() => client.destroy())
@@ -26,15 +26,15 @@ test('셸을 띄우고 입출력한다', async ({ onTestFinished }) => {
   await waitFor(() => expect(out.toString('utf8')).toContain('한글-42'))
 })
 
-test('틀린 토큰은 거절된다', async ({ onTestFinished }) => {
+test('a wrong token is refused', async ({ onTestFinished }) => {
   const { dir, endpoint } = await start(onTestFinished)
   const wrong = join(dir, 'wrong.token')
   writeFileSync(wrong, '0'.repeat(64))
   await expect(HostClient.connect({ endpoint, tokenPath: wrong, startBuffered: false })).rejects.toThrow('unauthorized')
 })
 
-test('호스트가 답 없이 끊으면 이유를 알 수 있는 오류를 낸다', async ({ onTestFinished }) => {
-  // Windows에서는 이미 데몬이 붙어 있을 때 거절 답이 오기 전에 파이프가 닫힌다.
+test('gives an error that shows the reason if the host drops without an answer', async ({ onTestFinished }) => {
+  // On Windows, when a daemon is already attached, the pipe closes before the refusal arrives.
   const dir = testDir()
   mkdirSync(dir)
   onTestFinished(() => cleanup(dir))

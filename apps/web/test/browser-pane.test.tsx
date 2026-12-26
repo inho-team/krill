@@ -79,7 +79,9 @@ async function rig(over: Partial<BrowserPage> = {}, opts: { remoteWorktree?: boo
         available: true,
         spaces: [],
         ...(opts.login ? { login: opts.login } : {}),
-        pages: [{ id: 'me-p1', url: 'https://example.com/a', title: '예시', loading: false, canGoBack: false, ...o }],
+        pages: [
+          { id: 'me-p1', url: 'https://example.com/a', title: 'Example', loading: false, canGoBack: false, ...o },
+        ],
       }),
     )
   push(over)
@@ -102,7 +104,7 @@ async function rig(over: Partial<BrowserPage> = {}, opts: { remoteWorktree?: boo
 }
 const address = () => screen.getByRole('combobox', { name: 'Address' }) as HTMLInputElement
 
-test('보이는 탭만 페이지를 놓고, 가리거나 없애면 뗀다', async () => {
+test('only the visible tab places its page, and hiding or removing it detaches the page', async () => {
   const t = await rig()
   expect(bridge.at(-1)).toBe(PLACED)
   t.show(false)
@@ -113,7 +115,7 @@ test('보이는 탭만 페이지를 놓고, 가리거나 없애면 뗀다', asyn
   expect(bridge.at(-1)).toBe('detach me-p1')
 })
 
-test('메뉴가 겹치면 정지 화면으로 바꾸고, 닫히면 페이지를 되돌린다', async () => {
+test('switches to a still image when a menu overlaps, and restores the page when it closes', async () => {
   const t = await rig()
   rects.set('menu', [276, 78, 280, 300])
   t.show(true, <div role="menu" data-rect="menu" />)
@@ -126,7 +128,7 @@ test('메뉴가 겹치면 정지 화면으로 바꾸고, 닫히면 페이지를 
   expect(document.querySelector('[data-still]')).toBeNull()
 })
 
-test('겹치지 않는 메뉴는 그대로 두고, 대화 상자는 늘 가린다', async () => {
+test('leaves the page for a menu that does not overlap, and always covers it for dialogs', async () => {
   const t = await rig()
   rects.set('menu', [900, 100, 200, 200])
   t.show(true, <div role="menu" data-rect="menu" />)
@@ -137,7 +139,7 @@ test('겹치지 않는 메뉴는 그대로 두고, 대화 상자는 늘 가린�
   expect(bridge.at(-1)).toBe('detach me-p1')
 })
 
-test('주소를 적고 Enter를 누르면 옮기고, 뒤로·새로고침을 보낸다', async () => {
+test('typing an address and Enter navigates, and back and reload are sent', async () => {
   const t = await rig()
   expect(address().value).toBe('https://example.com/a')
   expect((screen.getByRole('button', { name: 'Back' }) as HTMLButtonElement).disabled).toBe(true)
@@ -151,21 +153,21 @@ test('주소를 적고 Enter를 누르면 옮기고, 뒤로·새로고침을 보
   expect(t.fake.browserCalls).toEqual(['navigate me-p1 localhost:5173', 'back me-p1', 'reload me-p1'])
 })
 
-test('주소를 고치는 중에 페이지가 바뀌어도 적던 글을 지우지 않고, Esc로 되돌린다', async () => {
+test('typed text survives a page change while editing the address, and Esc reverts it', async () => {
   const t = await rig()
   fireEvent.change(address(), { target: { value: 'exam' } })
   t.push({ url: 'https://example.com/b' })
   expect(address().value).toBe('exam')
   fireEvent.keyDown(address(), { key: 'Escape' })
-  // 처음에는 목록만 닫힌다.
+  // At first only the list closes.
   expect(address().value).toBe('exam')
   fireEvent.keyDown(address(), { key: 'Escape' })
   expect(address().value).toBe('https://example.com/b')
 })
 
-test('막힌 주소는 이유를 주소 줄 아래에 보인다', async () => {
+test('shows the reason for a blocked address below the address bar', async () => {
   const t = await rig()
-  t.fake.browserFail.error = new ApiFailure({ code: 'blocked_url', message: '서버 문구' })
+  t.fake.browserFail.error = new ApiFailure({ code: 'blocked_url', message: 'server text' })
   fireEvent.change(address(), { target: { value: 'localhost:47800' } })
   fireEvent.submit(address())
   await settle()
@@ -174,7 +176,7 @@ test('막힌 주소는 이유를 주소 줄 아래에 보인다', async () => {
   expect(t.store.get().notices).toEqual([])
 })
 
-test('열지 못한 페이지는 떼고 이유와 다시 시도를 보인다', async () => {
+test('detaches a page that could not open and shows the reason and a retry', async () => {
   const t = await rig({ error: { code: -105, text: 'ERR_NAME_NOT_RESOLVED' } })
   expect(bridge.some((c) => c.startsWith('place'))).toBe(false)
   expect(screen.getByText(/ERR_NAME_NOT_RESOLVED/)).toBeTruthy()
@@ -182,7 +184,7 @@ test('열지 못한 페이지는 떼고 이유와 다시 시도를 보인다', a
   expect(t.fake.browserCalls).toEqual(['navigate me-p1 https://example.com/a'])
 })
 
-test('빈 새 탭은 안내만 보이고 주소 칸에 초점을 준다', async () => {
+test('an empty new tab shows only guidance and focuses the address field', async () => {
   await rig({ url: 'about:blank', title: '' })
   expect(bridge.some((c) => c.startsWith('place'))).toBe(false)
   expect(address().value).toBe('')
@@ -190,12 +192,12 @@ test('빈 새 탭은 안내만 보이고 주소 칸에 초점을 준다', async 
   expect(screen.getByText(/sign-ins/i)).toBeTruthy()
 })
 
-test('빈 주소로 연 새 창(로그인 팝업)은 페이지를 보인다', async () => {
+test('a new window opened with an empty address (login popup) shows its page', async () => {
   await rig({ url: 'about:blank', openerId: 'me-p9' })
   expect(bridge.at(-1)).toBe(PLACED)
 })
 
-test('잠든 탭은 볼 때 한 번 연다', async () => {
+test('opens a sleeping tab once when it is viewed', async () => {
   const t = await rig({ sleeping: true })
   expect(t.fake.browserCalls).toEqual(['reload me-p1'])
   expect(bridge.some((c) => c.startsWith('place'))).toBe(false)
@@ -207,7 +209,7 @@ test('잠든 탭은 볼 때 한 번 연다', async () => {
   expect(bridge.at(-1)).toBe(PLACED)
 })
 
-test('다른 기기의 워크트리를 보며 이 맥의 localhost를 열었으면 알리고, 그 기기에서 다시 열 수 있다', async () => {
+test('says so when localhost of this Mac was opened while viewing a worktree on another device, and can reopen it on that device', async () => {
   const t = await rig({ url: 'http://localhost:5173/' }, { remoteWorktree: true })
   fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Open on Studio' }))
   expect(t.fake.browserCalls).toEqual(['act me-p1 {"do":"via","host":"h2"}'])
@@ -215,7 +217,7 @@ test('다른 기기의 워크트리를 보며 이 맥의 localhost를 열었으�
   expect(screen.queryByRole('note')).toBeNull()
 })
 
-test('기기에서 연 탭은 기기 이름을 보이고, 이 맥으로 옮길 수 있다', async () => {
+test('a tab opened on a device shows the device name and can be moved to this Mac', async () => {
   const t = await rig({ url: 'http://localhost:5173/', via: 'h2' }, { remoteWorktree: true })
   expect(screen.queryByRole('note')).toBeNull()
   expect(screen.getByText('Studio', { selector: '.browser-chip' })).toBeTruthy()
@@ -228,7 +230,7 @@ test('기기에서 연 탭은 기기 이름을 보이고, 이 맥으로 옮길 �
   expect(screen.getByText('Removed device')).toBeTruthy()
 })
 
-test('주소 줄은 보고 있는 워크트리의 기기를 함께 보낸다', async () => {
+test('the address bar also sends the device of the worktree being viewed', async () => {
   const t = await rig({}, { remoteWorktree: true })
   fireEvent.change(address(), { target: { value: 'localhost:3000' } })
   fireEvent.submit(address().closest('form')!)
@@ -236,19 +238,19 @@ test('주소 줄은 보고 있는 워크트리의 기기를 함께 보낸다', a
   expect(t.fake.browserCalls).toEqual(['navigate me-p1 localhost:3000 on h2'])
 })
 
-test('적다 만 주소는 초점을 잃으면 지금 페이지의 주소로 돌아간다', async () => {
+test('a half-typed address returns to the current page address on losing focus', async () => {
   await rig()
   fireEvent.change(address(), { target: { value: 'bank.example' } })
   fireEvent.blur(address())
   expect(address().value).toBe('https://example.com/a')
 })
 
-test('⌘R은 보던 브라우저 탭만 다시 읽고, 다른 탭이면 Pitter 화면을 다시 읽는다', async () => {
+test('⌘R reloads only the browser tab being viewed, or the Pitter screen for other tabs', async () => {
   const t = await rig()
   const app = vi.fn()
   reloadActive(t.store, app)
   expect(t.fake.browserCalls).toEqual(['reload me-p1'])
-  // 열지 못한 페이지는 그 주소로 다시 간다.
+  // A page that could not open goes to its address again.
   t.push({ error: { code: -105, text: 'ERR' } })
   reloadActive(t.store, app)
   expect(t.fake.browserCalls.at(-1)).toBe('navigate me-p1 https://example.com/a')
@@ -261,7 +263,7 @@ test('⌘R은 보던 브라우저 탭만 다시 읽고, 다른 탭이면 Pitter 
   expect(app).toHaveBeenCalledOnce()
 })
 
-test('저장한 로그인을 아직 쓸 수 없으면 이유와 할 일을 알린다', async () => {
+test('when saved logins cannot be used yet, gives the reason and what to do', async () => {
   const opts: { login?: 'locked' | 'off' } = { login: 'locked' }
   const t = await rig({}, opts)
   expect(screen.getByRole('note').textContent).toMatch(/Keychain/i)
@@ -276,7 +278,7 @@ test('저장한 로그인을 아직 쓸 수 없으면 이유와 할 일을 알�
 })
 
 const DOC = { hostId: 'h1', worktreeId: 'w', path: 'docs/a.html' }
-test('미리보기 탭은 파일의 경로를 보이고, 폴더 밖의 파일은 허락하면 다시 읽는다', async () => {
+test('a preview tab shows the file path, and files outside the folder are read again once allowed', async () => {
   const t = await rig({ url: 'pitter-preview://0/docs/a.html', doc: DOC })
   expect(address().value).toBe('docs/a.html')
   fireEvent.submit(address().form!)
@@ -289,7 +291,7 @@ test('미리보기 탭은 파일의 경로를 보이고, 폴더 밖의 파일은
   expect(screen.queryByRole('button', { name: 'Allow this folder' })).toBeNull()
 })
 
-test('파일을 끄는 동안 받는 칸이 뜨고, 놓으면 미리 본다', async () => {
+test('a drop area appears while dragging a file, and dropping previews it', async () => {
   const t = await rig()
   const data = (path: string) => ({
     dataTransfer: { getData: (k: string) => (k === FILE_DRAG ? JSON.stringify({ ...DOC, path }) : '') },
@@ -311,7 +313,7 @@ test('파일을 끄는 동안 받는 칸이 뜨고, 놓으면 미리 본다', as
   expect(zone()).toBeNull()
 })
 
-test('폰에 빌려준 탭은 페이지를 놓지 않고, 여기서 보기로 가져온다', async () => {
+test('a tab lent to a phone does not place its page, and View here takes it back', async () => {
   const t = await rig()
   t.push({ remote: true })
   await settle()
@@ -325,7 +327,7 @@ test('폰에 빌려준 탭은 페이지를 놓지 않고, 여기서 보기로 �
   expect(bridge.at(-1)).toBe(PLACED)
 })
 
-test('말한 글을 페이지의 입력 칸에 넣고, 고른 칸이 없으면 다시 넣을 수 있게 남긴다', async () => {
+test('puts dictated text into the page input, and keeps it for another try when no field is selected', async () => {
   const typed: string[] = []
   let field = false
   window.pitter!.browser!.insertText = async (id, text) => (typed.push(`${id} ${text}`), field)

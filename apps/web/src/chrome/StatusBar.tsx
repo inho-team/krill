@@ -119,7 +119,13 @@ export function StatusBar({
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
         {floating}
         {tools}
-        <button title={t('remote.title')} aria-label={t('remote.title')} onClick={onPhone} style={btn}>
+        <button
+          data-screen="phone"
+          title={t('remote.title')}
+          aria-label={t('remote.title')}
+          onClick={onPhone}
+          style={btn}
+        >
           <PhoneIcon size={16} />
         </button>
         <button

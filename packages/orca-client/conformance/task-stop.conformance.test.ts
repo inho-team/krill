@@ -19,9 +19,9 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { raw } from './raw.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// pitter task stop·close·retry가 기대는 전제: 구독 없는 정지, 멈춘 뒤 이어 보내기, 닫은 채팅, 강도.
+// Assumptions pitter task stop, close and retry rely on: stopping without a subscription, sending after a stop, closed chats, effort.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 
 let conn: OrcaConnection
@@ -36,7 +36,7 @@ beforeAll(async () => {
   conn = loadDevHost(hostName)
   worktreeId = (await prepareScratchWorktree(conn)).id
   caps = (await callOrca(conn, 'status.get', undefined, OrcaStatusShape)).capabilities ?? []
-  note('대화 정지 지원', caps.includes('agent-session.conversation-stop.v1'))
+  note('supports conversation stop', caps.includes('agent-session.conversation-stop.v1'))
 })
 
 afterAll(async () => {
@@ -53,10 +53,10 @@ async function until(sessionId: string, want: string, ms: number): Promise<numbe
     if ((await statusOf(sessionId)) === want) return Date.now() - from
     await sleep(300)
   }
-  throw new Error(`${ms}ms 안에 ${want}가 되지 않았다. 지금: ${await statusOf(sessionId)}`)
+  throw new Error(`Did not become ${want} within ${ms}ms. Now: ${await statusOf(sessionId)}`)
 }
 
-/** 작업 경로와 같이 fence를 모르는 채로, 대상 차례 없이 멈춘다. */
+/** Stops without knowing the fence and without a target turn, like the task path. */
 const stop = (sessionId: string) =>
   stopAgent(conn, sessionId, 0, { conversationStop: caps.includes('agent-session.conversation-stop.v1') })
 
@@ -73,7 +73,7 @@ const lastAnswer = async (sessionId: string) => {
   return said?.kind === 'message' ? said.text : ''
 }
 
-test('구독 없이 보낸 정지가 차례를 멈추고, 이어 보낸 글이 실행된다', { timeout: 300_000 }, async () => {
+test('a stop without a subscription stops the turn, and text sent after it runs', { timeout: 300_000 }, async () => {
   const sessionId = await open()
   const first = randomUUID()
   await sendToAgent(conn, {
@@ -84,17 +84,17 @@ test('구독 없이 보낸 정지가 차례를 멈추고, 이어 보낸 글이 �
   await until(sessionId, 'working', 60_000)
   await sleep(3000)
   await stop(sessionId)
-  note('정지 뒤 쉬기까지(ms)', await until(sessionId, 'idle', 60_000))
+  note('time to idle after the stop (ms)', await until(sessionId, 'idle', 60_000))
   const turn = await waitForAgent(conn, { requestId: first, timeoutMs: 20_000 })
-  note('멈춘 차례의 agent.wait', turn)
+  note('agent.wait of the stopped turn', turn)
   expect(turn.status).toBe('done')
 
-  // 쉬는 채팅에 다시 보내도 오류가 없어야 한다.
+  // Sending it again to an idle chat must not raise an error.
   const again = await stop(sessionId).then(
     () => 'ok',
     (e: { code?: string; message?: string }) => e.code ?? e.message,
   )
-  note('쉬는 채팅에 정지', again)
+  note('stop on an idle chat', again)
 
   const next = randomUUID()
   const receipt = await sendToAgent(conn, {
@@ -102,16 +102,16 @@ test('구독 없이 보낸 정지가 차례를 멈추고, 이어 보낸 글이 �
     requestId: next,
     text: 'Do not use any tools. Reply with only the word: RESUMED',
   })
-  note('멈춘 뒤 보낸 글의 전달', receipt.delivery)
+  note('delivery of text sent after the stop', receipt.delivery)
   let after = await waitForAgent(conn, { requestId: next, timeoutMs: 50_000 })
   for (let i = 0; i < 3 && after.status === 'timed_out'; i++)
     after = await waitForAgent(conn, { requestId: next, timeoutMs: 50_000 })
-  note('멈춘 뒤 보낸 글의 agent.wait', after)
+  note('agent.wait of text sent after the stop', after)
   expect(after).toMatchObject({ status: 'done', outcome: 'success' })
   expect(await lastAnswer(sessionId)).toContain('RESUMED')
 })
 
-test('대기 중인 글이 있을 때 멈추면 그 글은 실행되지 않고, 새 글은 실행된다', { timeout: 300_000 }, async () => {
+test('when stopped with queued text, that text does not run and new text does', { timeout: 300_000 }, async () => {
   const sessionId = await open()
   await sendToAgent(conn, {
     id: sessionId,
@@ -125,24 +125,24 @@ test('대기 중인 글이 있을 때 멈추면 그 글은 실행되지 않고, 
     requestId: queued,
     text: 'Do not use any tools. Reply with only the word: QUEUED-ONE',
   })
-  note('일하는 중에 보낸 글의 전달', held.delivery)
+  note('delivery of text sent while working', held.delivery)
   await sleep(3000)
-  note('멈추기 전 상태', await statusOf(sessionId))
+  note('state before the stop', await statusOf(sessionId))
   await stop(sessionId)
-  // 멈춘 뒤의 상태를 20초 동안 적는다. 대기하던 글이 바로 실행되는지 본다.
+  // Records the state for 20 seconds after the stop, to see whether the queued text runs right away.
   const seen: string[] = []
   for (let i = 0; i < 40; i++) {
-    const now = (await statusOf(sessionId)) ?? '없음'
+    const now = (await statusOf(sessionId)) ?? 'none'
     if (seen.at(-1) !== now) seen.push(now)
     await sleep(500)
   }
-  note('멈춘 뒤 20초 동안의 상태', seen)
+  note('states during 20 seconds after the stop', seen)
   const shown = (await raw(conn, 'agent.show', { id: sessionId }).catch((e: Error) => e.message)) as {
     places?: unknown[]
   }
-  note('멈춘 뒤 agent.show', shown)
-  note('멈춘 뒤 대기하던 글의 agent.wait', await waitForAgent(conn, { requestId: queued, timeoutMs: 3000 }))
-  note('멈추고 8초 뒤 상태', await statusOf(sessionId))
+  note('agent.show after the stop', shown)
+  note('agent.wait of the queued text after the stop', await waitForAgent(conn, { requestId: queued, timeoutMs: 3000 }))
+  note('state 8 seconds after the stop', await statusOf(sessionId))
 
   const next = randomUUID()
   const receipt = await sendToAgent(conn, {
@@ -150,15 +150,18 @@ test('대기 중인 글이 있을 때 멈추면 그 글은 실행되지 않고, 
     requestId: next,
     text: 'Do not use any tools. Reply with only the word: FRESH-TWO',
   })
-  note('대기 글이 남은 채 보낸 새 글의 전달', receipt.delivery)
+  note('delivery of new text sent while queued text remained', receipt.delivery)
   let after = await waitForAgent(conn, { requestId: next, timeoutMs: 50_000 })
-  note('새 글의 agent.wait', after)
+  note('agent.wait of the new text', after)
   if (after.status === 'timed_out') after = await waitForAgent(conn, { requestId: next, timeoutMs: 50_000 })
-  note('대기하던 글의 agent.wait(새 글 뒤)', await waitForAgent(conn, { requestId: queued, timeoutMs: 3000 }))
-  note('마지막 답', (await lastAnswer(sessionId)).slice(0, 80))
+  note(
+    'agent.wait of the queued text (after the new text)',
+    await waitForAgent(conn, { requestId: queued, timeoutMs: 3000 }),
+  )
+  note('last answer', (await lastAnswer(sessionId)).slice(0, 80))
 })
 
-test('일을 시작하자마자 멈춘 채팅은 쉬거나 목록에서 빠진다', { timeout: 300_000 }, async () => {
+test('a chat stopped right after starting work becomes idle or leaves the list', { timeout: 300_000 }, async () => {
   const sessionId = await open()
   const requestId = randomUUID()
   await sendToAgent(conn, {
@@ -170,16 +173,16 @@ test('일을 시작하자마자 멈춘 채팅은 쉬거나 목록에서 빠진�
   await stop(sessionId)
   const seen: string[] = []
   for (let i = 0; i < 20; i++) {
-    const now = (await statusOf(sessionId)) ?? '없음'
+    const now = (await statusOf(sessionId)) ?? 'none'
     if (seen.at(-1) !== now) seen.push(now)
     await sleep(500)
   }
-  note('바로 멈춘 뒤 10초 동안의 상태', seen)
+  note('states during 10 seconds after the immediate stop', seen)
   const places = await agentPlaces(conn, sessionId)
-  note('바로 멈춘 뒤 열린 곳의 수', places)
-  // 쉬는 것으로 보이거나, 열린 곳이 없어야 한다. 그 밖의 모습이면 멈춤을 확인할 방법을 다시 정한다.
-  expect(seen.at(-1) === 'idle' || (seen.at(-1) === '없음' && places === 0)).toBe(true)
-  note('바로 멈춘 차례의 agent.wait', await waitForAgent(conn, { requestId, timeoutMs: 10_000 }))
+  note('number of open places after the immediate stop', places)
+  // It must appear idle or be open nowhere. If it looks like anything else, decide again how to confirm the stop.
+  expect(seen.at(-1) === 'idle' || (seen.at(-1) === 'none' && places === 0)).toBe(true)
+  note('agent.wait of the immediately stopped turn', await waitForAgent(conn, { requestId, timeoutMs: 10_000 }))
   const next = randomUUID()
   await sendToAgent(conn, { id: sessionId, requestId: next, text: 'Do not use any tools. Reply with only: BACK' })
   let after = await waitForAgent(conn, { requestId: next, timeoutMs: 50_000 })
@@ -188,7 +191,7 @@ test('일을 시작하자마자 멈춘 채팅은 쉬거나 목록에서 빠진�
   expect(await statusOf(sessionId)).toBe('idle')
 })
 
-test('사람을 기다리는 채팅을 멈춘다', { timeout: 300_000 }, async () => {
+test('stops a chat that is waiting for a person', { timeout: 300_000 }, async () => {
   const sessionId = await open({ permissionMode: 'ask' })
   const requestId = randomUUID()
   await sendToAgent(conn, {
@@ -200,20 +203,20 @@ test('사람을 기다리는 채팅을 멈춘다', { timeout: 300_000 }, async (
   })
   const waited = await until(sessionId, 'attention', 90_000).catch(() => undefined)
   if (waited === undefined) {
-    // 묻지 않고 답했다. 이 갈래는 확인하지 못했다고 남긴다.
-    console.warn(`[${hostName} ${AGENT}] 기다리는 상태가 되지 않았다. 지금: ${await statusOf(sessionId)}`)
+    // It answered without asking. Records that this branch was not checked.
+    console.warn(`[${hostName} ${AGENT}] Did not enter the waiting state. Now: ${await statusOf(sessionId)}`)
     return
   }
-  note('기다릴 때 agent.wait', await waitForAgent(conn, { requestId, timeoutMs: 3000 }))
+  note('agent.wait while waiting', await waitForAgent(conn, { requestId, timeoutMs: 3000 }))
   await stop(sessionId)
   const rested = await until(sessionId, 'idle', 30_000).catch(() => undefined)
-  note('기다리는 채팅에 정지 뒤 쉬기까지(ms)', rested ?? `쉬지 않음(${await statusOf(sessionId)})`)
-  note('기다리다 멈춘 차례의 agent.wait', await waitForAgent(conn, { requestId, timeoutMs: 5000 }))
-  // Codex는 기다리는 동안 정지를 받지 않는다(맥북, 2026-12-25). task stop은 쉬는 것을 확인하지 못했다고 답한다.
+  note('time to idle after stopping a waiting chat (ms)', rested ?? `not idle (${await statusOf(sessionId)})`)
+  note('agent.wait of the turn stopped while waiting', await waitForAgent(conn, { requestId, timeoutMs: 5000 }))
+  // Codex does not accept a stop while waiting (the local Mac, 2026-12-25). task stop answers that it could not confirm the chat became idle.
   if (AGENT === 'claude') expect(rested).toBeDefined()
 })
 
-test('닫은 채팅에 보낸 글의 결과', { timeout: 120_000 }, async () => {
+test('result of sending text to a closed chat', { timeout: 120_000 }, async () => {
   const sessionId = await open()
   await closeAgentSession(conn, sessionId)
   for (let i = 0; i < 20 && (await statusOf(sessionId)) !== undefined; i++) await sleep(500)
@@ -225,34 +228,34 @@ test('닫은 채팅에 보낸 글의 결과', { timeout: 120_000 }, async () => 
       code: e.code,
     }),
   )
-  note('닫은 채팅에 agent.send', sent)
+  note('agent.send to a closed chat', sent)
   await sleep(3000)
-  note('보낸 뒤 목록의 상태', (await statusOf(sessionId)) ?? '없음')
-  // 이미 닫힌 채팅을 또 닫아도 오류가 없어야 close 명령을 다시 부를 수 있다.
+  note('state in the list after sending', (await statusOf(sessionId)) ?? 'none')
+  // Closing an already closed chat must not raise an error, so that the close command can be called again.
   const twice = await closeAgentSession(conn, sessionId).then(
     () => 'ok',
     (e: { code?: string; message?: string }) => e.code ?? e.message,
   )
-  note('닫힌 채팅을 다시 닫기', twice)
+  note('closing a closed chat again', twice)
 })
 
-test('강도를 준 채팅이 그 값으로 시작하고, 모르는 값은 오류 없이 지나간다', { timeout: 120_000 }, async () => {
-  note('새 채팅 전의 모델 목록 수', (await agentModelCatalog(conn, AGENT, worktreeId)).length)
-  // 새 채팅 전의 목록은 비어 있을 수 있다. 열린 채팅의 선택지에는 모델과 강도가 있다.
+test('a chat starts with the given effort; an unknown value passes with no error', { timeout: 120_000 }, async () => {
+  note('number of models listed before a new chat', (await agentModelCatalog(conn, AGENT, worktreeId)).length)
+  // The list before a new chat may be empty. The choices of an open chat include models and efforts.
   const { models } = await agentOptions(conn, await open())
   const model = models.find((m) => m.efforts.length > 1)
   if (!model) {
-    console.warn(`[${hostName} ${AGENT}] 강도를 고를 수 있는 모델이 없다.`)
+    console.warn(`[${hostName} ${AGENT}] No model lets you choose the effort.`)
     return
   }
-  note('고른 모델과 강도', [model.id, model.efforts.map((e) => e.value)])
+  note('chosen model and efforts', [model.id, model.efforts.map((e) => e.value)])
   const effort = model.efforts.find((e) => e.value !== model.defaultEffort)!.value
   const sessionId = await open({ model: model.id, effort })
   expect((await agentOptions(conn, sessionId)).current).toMatchObject({ model: model.id, effort })
 
-  // orca는 모르는 값을 거절하지 않는다. 버리는 기기와 그대로 두는 기기가 있어 Pitter가 선택지와 견줘야 한다.
+  // orca does not refuse unknown values. Some devices drop them and some keep them, so Pitter must compare with the choices.
   const bad = await open({ model: model.id, effort: 'krill-no-such-effort' })
   const after = await agentOptions(conn, bad)
-  note('모르는 강도로 만든 채팅의 값', after.current)
+  note('values of a chat created with an unknown effort', after.current)
   expect(after.models.find((m) => m.id === model.id)?.efforts.map((e) => e.value)).not.toContain('krill-no-such-effort')
 })

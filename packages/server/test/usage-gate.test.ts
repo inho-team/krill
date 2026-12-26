@@ -13,7 +13,7 @@ const claude = (weekly: number, session = 0, resetsAt?: number): EngineUsage[] =
   },
 ]
 
-test('설정에 따라 넘기거나 멈추고, 모르거나 오래된 사용량으로는 막지 않는다', () => {
+test('passes or stops according to the setting, and does not block on unknown or old usage', () => {
   let now = 1_000
   const s = { alert80: true, handoff: true, stopAt50: false }
   const g = new UsageGate(
@@ -30,7 +30,7 @@ test('설정에 따라 넘기거나 멈추고, 모르거나 오래된 사용량�
   s.stopAt50 = true
   expect(g.allowance('h', 'claude')).toBe('paused')
   s.handoff = true
-  now = 5_001 // 5시간 창이 초기화됐다
+  now = 5_001 // the 5-hour window was reset
   expect(g.allowance('h', 'claude')).toBe('paused')
   now += 16 * 60_000
   expect(g.allowance('h', 'claude')).toBe('ok')

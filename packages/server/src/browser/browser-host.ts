@@ -13,15 +13,15 @@ import type {
 } from '@pitter/protocol'
 import type { RouteProxy } from './browser-route.js'
 
-// 페이지를 실제로 띄우는 쪽(Electron)과 서버가 주고받는 약속.
+// The contract between the side that actually shows pages (Electron) and the server.
 
-/** 사이트마다 기억하는 것과 막은 새 창은 서비스가 정한다. 나머지는 페이지를 띄운 쪽이 그대로 한다. */
+/** The service decides what is remembered per site and which new windows are blocked. The rest is done as is by whoever shows the page. */
 export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' | 'scheme' | 'fit' | 'docAllow' | 'via' }>
-/** 사이트마다 기억하는 보기. zoom은 확대 비율(%)이다. */
+/** View remembered per site. zoom is a percentage. */
 export type SiteDisplay = { zoom: number; scheme?: 'light' | 'dark'; fit?: true }
 
-/** 페이지를 실제로 띄우는 쪽(Electron). 공간과 한도는 모르고 시키는 일만 한다. */
-/** 다른 브라우저나 파일에서 읽은 쿠키. 값은 로그와 오류에 담지 않는다. */
+/** The side that actually shows pages (Electron). It knows nothing of spaces and limits and only does what it is told. */
+/** Cookies read from another browser or a file. Values are left out of logs and errors. */
 export type ImportedCookie = {
   name: string
   value: string
@@ -36,7 +36,7 @@ export type ImportedCookie = {
 
 export interface BrowserHost {
   bind(events: BrowserHostEvents): void
-  /** profile은 내 페이지에만 있다. 없으면 기본 프로필이다. doc이면 워크트리의 파일을 밖과 끊어 보인다. */
+  /** profile exists only on my pages. Without it, the default profile. With doc, shows a worktree file cut off from the outside. */
   open(p: {
     pageId: string
     spaceId: string
@@ -44,57 +44,57 @@ export interface BrowserHost {
     url: string
     profile?: string
     doc?: true
-    /** localhost를 이 기기에서 연다. */
+    /** Opens localhost on this device. */
     via?: string
   }): void
   navigate(pageId: string, url: string): void
   back(pageId: string): void
   reload(pageId: string): void
   act(pageId: string, a: HostAct): void | Promise<BrowserFound | void>
-  /** 사이트의 보기를 이 페이지에 적용한다. */
+  /** Applies the site's view to this page. */
   display(pageId: string, d: SiteDisplay): void
-  /** 사이트에 알리는 브라우저 정보가 바뀌었다. 열린 페이지는 다음에 읽을 때부터 쓴다. */
+  /** The browser information given to sites changed. Open pages use it from the next load. */
   identify(): void
-  /** 사이트 아이콘을 내 브라우저의 통신으로 받는다. 그림이 아니면 undefined. */
+  /** Fetches a site icon with my browser's connection. undefined if it is not an image. */
   icon(url: string, at?: { profile?: string; via?: string }): Promise<{ type: string; data: Uint8Array } | undefined>
-  /** 한 프로필의 쿠키와 사이트 데이터를 모두 지운다. */
+  /** Deletes all cookies and site data of one profile. */
   clearData(profile?: string): Promise<void>
-  /** 쿠키를 프로필에 넣고 넣은 수를 준다. 같은 자리의 것은 덮는다. */
+  /** Puts cookies into a profile and gives the number added. Overwrites ones in the same place. */
   addCookies(cookies: ImportedCookie[], profile?: string): Promise<number>
-  /** 비밀번호를 프로필에 넣는다. 이 앱이 비밀번호를 저장하지 않으면 undefined다. */
+  /** Puts passwords into a profile. undefined if this app does not store passwords. */
   addPasswords(rows: PasswordRow[], profile?: string): Promise<PasswordMerge | undefined>
-  /** 프로필과 저장한 로그인을 없앤다. 페이지를 모두 닫은 뒤 부른다. */
+  /** Removes a profile and its saved sign-ins. Called after all its pages are closed. */
   dropProfile(profile: string): Promise<void>
   download(id: string, a: Exclude<BrowserDownloadAct, 'clear'>): void
   close(pageId: string): void
-  /** 에이전트 페이지의 CDP 통로. 페이지가 명령을 받을 수 있을 때 끝난다. 내 페이지는 거절한다. */
+  /** CDP channel of an agent page. Completes when the page can take commands. My pages are refused. */
   cdp(pageId: string): Promise<Cdp>
-  /** 요소를 고르는 동안만 내 페이지에 CDP로 붙는다. 다 쓰면 done을 부른다. 에이전트 페이지는 거절한다. */
+  /** Attaches to my page over CDP only while picking an element. Call done when finished. Agent pages are refused. */
   inspect(pageId: string): Promise<{ cdp: Cdp; done(): void }>
   /**
-   * 요소를 고르는 동안 마우스의 누름과 뗌이 페이지에 가지 않게 막고, 왼쪽 누름의 자리를 알린다. 다 쓰면 done을 부른다.
-   * keys면 페이지에서 누른 C와 S도 막고, 마우스가 가리키던 자리를 알린다.
+   * While picking an element, keeps mouse presses and releases from reaching the page and reports where the left press was. Call done when finished.
+   * With keys, also blocks C and S pressed on the page and reports where the mouse was pointing.
    */
   holdMouse(pageId: string, keys?: boolean): Mouse & { done(): void }
-  /** 페이지에 입력 초점을 준다. */
+  /** Gives the page input focus. */
   focus(pageId: string): void
-  /** 화면에 보이는 자리의 그림(base64 PNG). 찍지 못하면 빈 글. 자리는 페이지의 CSS px다. */
+  /** Image (base64 PNG) of the visible area. An empty string if it cannot be captured. The area is in the page's CSS px. */
   shot(pageId: string, rect: Rect): Promise<string>
-  /** 공간을 조작하는 쪽을 바꾼다. 사용자면 Pitter 창에 놓을 수 있고, 에이전트나 원격이면 바로 창에서 뗀다. */
+  /** Changes who controls the space. For the user it can be placed in the Pitter window; for the agent or a remote screen it is detached from the window right away. */
   control(spaceId: string, who: Operator): void
-  /** 내 페이지를 폰에 빌려준다. Pitter 창에서 떼어 보이지 않는 곳에 그리고, 돌려받으면 다시 창에 놓을 수 있다. */
+  /** Lends my page to a phone. Detaches it from the Pitter window and draws it out of sight; once returned it can be placed in the window again. */
   lend(pageId: string, on: boolean): void
-  /** 원격 화면이나 UI 검사에 맞춘 페이지 크기. 공간이나 페이지의 id를 받는다. null이거나 조작하는 쪽이 바뀌면 원래대로 돌아간다. */
+  /** Page size fitted to a remote screen or the UI check. Takes the id of a space or page. It goes back when null or when control changes hands. */
   resize(id: string, size: { width: number; height: number } | null): void
-  /** 사용자가 조작하는 페이지의 경고 창을 사용자에게 묻는다. */
+  /** Asks the user about dialogs on a page the user controls. */
   message(pageId: string, d: { type: string; message: string }): Promise<boolean>
-  /** 한 사이트의 쿠키와 localStorage만 다른 공간으로 복사하고 옮긴 수를 준다. */
+  /** Copies the cookies and localStorage of just one site to another space and gives the number moved. */
   copyLogin(from: string, to: string, site: string): Promise<number>
-  /** 열지 못한 로그인 파일을 지우고 새로 저장하기 시작한다. */
+  /** Deletes a sign-in file that could not be opened and starts saving anew. */
   resetLogin(): void
-  /** 이 컴퓨터에서 여는 내 탭. 잠든 것도 들어 있다. 확장 프로그램이 탭의 목록으로 본다. */
+  /** My tabs opened on this computer, including sleeping ones. Extensions see them as the tab list. */
   listed?(tabs: { id: string; profile: string; url: string; title: string }[]): void
-  /** 공간의 로그인 저장소와 받은 파일을 지운다. 페이지를 모두 닫은 뒤 부른다. */
+  /** Deletes the space's sign-in storage and downloaded files. Called after all its pages are closed. */
   dropSpace(spaceId: string): Promise<void>
 }
 
@@ -102,10 +102,10 @@ export type BrowserOwner = 'user' | 'agent'
 export type PagePatch = Partial<
   Pick<BrowserPage, 'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward' | 'icon'>
 > & {
-  /** null이면 오류를 지운다. */
+  /** null clears the error. */
   error?: BrowserPage['error'] | null
   trustable?: true
-  /** 없앨 때는 null. */
+  /** null to remove it. */
   view?: BrowserPage['view'] | null
   prompt?: BrowserPage['prompt'] | null
   passkey?: BrowserPage['passkey'] | null
@@ -114,52 +114,52 @@ export type PagePatch = Partial<
   muted?: boolean
 }
 
-/** from은 줄을 남긴 파일과 줄 번호. */
+/** from is the file and line number that wrote the line. */
 export type PageConsole = { level: LogLevel; text: string; from?: string }
 
 export interface BrowserHostEvents {
   state(pageId: string, patch: PagePatch): void
-  /** 페이지가 새 창을 연다. 같은 공간의 새 페이지 id를 주거나, 거절하면 undefined. */
+  /** The page opens a new window. Gives the id of a new page in the same space, or undefined to refuse. */
   popup(openerId: string, url: string, background: boolean): string | undefined
-  /** 사용자가 누르지 않아 새 창을 막았다. */
+  /** A new window was blocked because the user did not press anything. */
   blocked(pageId: string, url: string): void
-  /** 우클릭 메뉴에서 고른 링크나 찾을 말을 새 탭으로 연다. */
+  /** Opens a link or search text chosen from the right-click menu in a new tab. */
   openFrom(pageId: string, target: { url: string } | { search: string }, background: boolean): void
-  /** 단축키로 확대를 바꾼다. */
+  /** Changes the zoom with a shortcut. */
   zoomBy(pageId: string, to: 'in' | 'out' | 'reset'): void
-  /** 이 주소의 사이트에서 쓸 보기. */
+  /** The view to use for the site of this address. */
   displayOf(url: string): SiteDisplay
   identity(): BrowserIdentity
-  /** 내 탭에서 사용자가 전에 한 답. 물은 적이 없으면 undefined. */
+  /** The answer the user gave before in my tab. undefined if never asked. */
   answered(origin: string, kind: string): boolean | undefined
   remember(origin: string, kinds: string[], allow: boolean): void
   downloads(list: BrowserDownload[]): void
-  /** 미리보기 주소의 파일을 준다. */
+  /** Gives the file at a preview address. */
   readDoc(req: { url: string; range?: string | undefined; signal: AbortSignal }): Promise<Response>
-  /** 미리보기 탭이 문서를 새로 읽기 시작했다. 앞서 읽지 못한 것은 지운다. */
+  /** A preview tab started loading its document anew. Clears what could not be read before. */
   docStarted(pageId: string): void
-  /** 새 창의 페이지가 만들어져 CDP로 붙을 수 있다. 내 페이지와 에이전트 페이지 모두 알린다. */
+  /** The page of a new window exists and can be attached over CDP. Reported for both my pages and agent pages. */
   opened(pageId: string): void
-  /** 오래 보지 않은 내 페이지를 메모리에서 내렸다. 다시 볼 때 open을 받으면 앞뒤 기록까지 되살린다. */
+  /** My page that had not been viewed for long was unloaded from memory. When it is opened again, its back and forward history is restored too. */
   napped(pageId: string): void
-  /** 보지 않은 탭을 내릴 때까지의 시간. 0이면 내리지 않는다. */
+  /** Time until a tab that is not viewed is unloaded. 0 means never. */
   restHours(): number
-  /** 이 탭을 연 탭이나 이 탭이 연 탭이 남아 있다. 내리면 둘 사이가 끊긴다. */
+  /** The tab that opened this one, or a tab this one opened, still exists. Unloading would cut the link between them. */
   linked(pageId: string): boolean
-  /** 페이지가 스스로 닫혔다. */
+  /** The page closed itself. */
   closed(pageId: string): void
-  /** routed: localhost를 다른 기기에서 여는 페이지의 요청이다. */
+  /** routed: a request from a page that opens localhost on another device. */
   allows(url: string, routed?: boolean): boolean
-  /** 이 기기로 가는 프록시. */
+  /** The proxy that leads to this device. */
   route(hostId: string): Promise<RouteProxy>
-  /** 에이전트 페이지가 권한을 요청한다. 사용자가 답하지 않으면 undefined. */
+  /** An agent page asks for permission. undefined if the user does not answer. */
   permission(pageId: string, site: string, what: string[]): Promise<boolean | undefined>
-  /** 내 페이지가 콘솔에 남긴 줄. */
+  /** A line my page wrote to the console. */
   console(pageId: string, m: PageConsole): void
-  /** 확장 프로그램이 여는 탭. 확장의 화면도 연다. 한도를 넘으면 던진다. */
+  /** A tab opened by an extension. Opens the extension's own screens too. Throws beyond the limit. */
   openTab(o: { profile: string; url: string; background: boolean }): string
   closeTab(pageId: string): void
   profileName(profile: string): string | undefined
-  /** 저장한 내 로그인을 쓸 수 있는지. */
+  /** Whether my saved sign-ins can be used. */
   login(state: BrowserLoginState | 'ready'): void
 }

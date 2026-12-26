@@ -46,7 +46,7 @@ function setup() {
   const floor = new WorkFloor({
     watcher: watcher as never,
     relay,
-    task: (_h, id) => (id === 'a' ? '소개 페이지' : undefined),
+    task: (_h, id) => (id === 'a' ? 'About page' : undefined),
     log: () => {},
   })
   const got: WorkCard[][] = []
@@ -62,7 +62,7 @@ function setup() {
   return { fake, floor, got, set, tick, open, page, watch: () => floor.watch((c) => got.push(c)) }
 }
 
-test('보는 화면이 있을 때만 구독하고, 둘이 봐도 세션마다 한 번만 구독한다', async () => {
+test('subscribes only while a screen is watching, and only once per session even when two watch', async () => {
   const t = setup()
   t.set([session('a')])
   await t.tick()
@@ -77,7 +77,7 @@ test('보는 화면이 있을 때만 구독하고, 둘이 봐도 세션마다 �
     {
       sessionId: 'a',
       state: 'working',
-      task: '소개 페이지',
+      task: 'About page',
       fileCount: 2,
       files: [
         { path: 'y.ts', added: 2, removed: 1 },
@@ -91,7 +91,7 @@ test('보는 화면이 있을 때만 구독하고, 둘이 봐도 세션마다 �
   expect(t.open()).toEqual([])
 })
 
-test('새 턴에서는 앞 턴의 파일을 비우고, 바뀐 내용은 0.5초에 한 번만 보낸다', async () => {
+test('a new turn clears the files of the previous turn, and changes are sent only once per 0.5 seconds', async () => {
   const t = setup()
   t.set([session('a')])
   t.watch()
@@ -107,14 +107,14 @@ test('새 턴에서는 앞 턴의 파일을 비우고, 바뀐 내용은 0.5초�
     turnId: 'next',
     tool: { name: 'Bash', input: `pnpm test\n${'x'.repeat(300)}`, state: 'running' },
   }
-  sink.onBatch({ items: [{ id: '2', revision: 1, kind: 'user', turnId: 'next', text: '다음' }], removed: [] })
+  sink.onBatch({ items: [{ id: '2', revision: 1, kind: 'user', turnId: 'next', text: 'next' }], removed: [] })
   sink.onBatch({ items: [tool], removed: [] })
   await t.tick()
   expect(t.got).toHaveLength(n + 1)
   expect(t.got.at(-1)).toMatchObject([{ files: [], fileCount: 0, tool: { name: 'Bash', target: 'pnpm test' } }])
 })
 
-test('정한 수까지만 자세히 읽고, 최근 순서가 바뀌어도 읽던 채팅을 갈아타지 않는다', async () => {
+test('reads in detail only up to a set number, and does not switch away from chats being read when the recent order changes', async () => {
   const t = setup()
   const all = Array.from({ length: WORK_FOLLOWED + 1 }, (_, i) => session(`s${i}`, { updatedAt: 100 - i }))
   t.set([...all, session('term', { terminalId: 'term', updatedAt: 999 })])
@@ -128,14 +128,14 @@ test('정한 수까지만 자세히 읽고, 최근 순서가 바뀌어도 읽던
   t.set(all.map((s) => (s.sessionId === last ? { ...s, updatedAt: 500 } : s)))
   await t.tick()
   expect(t.fake.agentStreams).toHaveLength(WORK_FOLLOWED)
-  // 자리가 나면 읽기 시작한다.
+  // Starts reading when a slot opens.
   t.set(all.map((s) => (s.sessionId === 's0' ? { ...s, status: 'idle' } : s)))
   await t.tick()
   expect(t.open()).toContain(last)
   expect(t.open()).not.toContain('s0')
 })
 
-test('끝난 카드는 고친 파일과 함께 10분 남고, 처음부터 쉬던 채팅은 나오지 않는다', async () => {
+test('a finished card stays for 10 minutes with the files it edited, and a chat idle from the start does not appear', async () => {
   const t = setup()
   t.set([session('a'), session('rest', { status: 'idle' })])
   t.watch()
@@ -149,7 +149,7 @@ test('끝난 카드는 고친 파일과 함께 10분 남고, 처음부터 쉬던
   expect(t.got.at(-1)).toEqual([])
 })
 
-test('보는 화면이 없는 동안 끝난 일도 열면 나온다', async () => {
+test('work that ended while no screen was watching also appears when opened', async () => {
   const t = setup()
   t.set([session('a')])
   t.set([session('a', { status: 'idle' })])
@@ -157,7 +157,7 @@ test('보는 화면이 없는 동안 끝난 일도 열면 나온다', async () =
   expect(t.got[0]).toMatchObject([{ sessionId: 'a', state: 'done' }])
 })
 
-test('기다리는 승인을 한 줄로 주고, 연결이 끊기면 작업 중으로 보이지 않는다', async () => {
+test('gives a waiting approval in one line, and does not look busy when the connection drops', async () => {
   const t = setup()
   t.set([session('a', { status: 'attention' })])
   t.watch()
@@ -176,13 +176,13 @@ test('기다리는 승인을 한 줄로 주고, 연결이 끊기면 작업 중�
   await t.tick()
   expect(t.got.at(-1)).toMatchObject([{ sessionId: 'a', state: 'unknown' }])
   expect(t.got.at(-1)![0]).not.toHaveProperty('ask')
-  // 다시 붙었는데 없는 세션은 닫힌 것이다.
+  // A session missing after attaching again has been closed.
   t.set([])
   await t.tick()
   expect(t.got.at(-1)).toEqual([])
 })
 
-test('읽지 못하면 표시하고 다시 붙는다', async () => {
+test('marks what could not be read and attaches again', async () => {
   const t = setup()
   t.set([session('a')])
   t.watch()
@@ -197,7 +197,7 @@ test('읽지 못하면 표시하고 다시 붙는다', async () => {
   expect(t.got.at(-1)![0]).not.toHaveProperty('failed')
 })
 
-test('대화 ID가 없는 같은 워크트리의 터미널을 나누고, 완료와 종료를 따로 반영한다', async () => {
+test('separates terminals of the same worktree without a conversation ID, and reflects done and ended separately', async () => {
   const fake = fakeOrca()
   const pane = (paneKey: string, status: 'idle' | 'attention' = 'attention') => ({
     kind: 'terminal' as const,
@@ -250,7 +250,7 @@ test('대화 ID가 없는 같은 워크트리의 터미널을 나누고, 완료�
   watcher.stopAll()
 })
 
-test('숨긴 저장소의 세션은 카드로 만들지 않고, 보이던 카드도 거둔다', async () => {
+test('makes no card for sessions of a hidden repository, and withdraws a card that was showing', async () => {
   const t = setup()
   t.set([session('a'), session('b', { hidden: true })])
   t.watch()

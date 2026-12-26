@@ -12,7 +12,7 @@ test.each([
   ['192.168.0.5:8080', 'http://192.168.0.5:8080/'],
   ['example.com:8443', 'https://example.com:8443/'],
   ['about:blank', 'about:blank'],
-])('주소 %s를 %s로 연다', (input, url) => {
+])('address %s opens as %s', (input, url) => {
   expect(parseAddress(input)).toBe(url)
 })
 
@@ -27,7 +27,7 @@ test.each([
   'about:config',
   '3',
   '1.5',
-])('%s는 열지 않는다', (input) => {
+])('%s does not open', (input) => {
   expect(() => parseAddress(input)).toThrow(expect.objectContaining({ code: 'bad_url' }))
 })
 
@@ -38,18 +38,18 @@ test.each([
   ['hello', 'https://duckduckgo.com/?q=hello'],
   ['1.5', 'https://duckduckgo.com/?q=1.5'],
   ['error: not found', 'https://duckduckgo.com/?q=error%3A%20not%20found'],
-])('주소 줄에 %s를 적으면 %s로 간다', (input, url) => {
+])('typing %s in the address bar goes to %s', (input, url) => {
   expect(parseTyped(input, 'duckduckgo')).toBe(url)
 })
 
 test.each(['', 'file:///etc/hosts', 'javascript:alert(1)', 'data:text/html,hi', 'ftp://example.com/a'])(
-  '주소 줄에 적은 %s는 검색 사이트로 보내지 않는다',
+  '%s typed in the address bar is not sent to a search site',
   (input) => {
     expect(() => parseTyped(input, 'google')).toThrow(expect.objectContaining({ code: 'bad_url' }))
   },
 )
 
-test('krill 포트는 이름·프로토콜과 상관없이 막고 다른 포트는 연다', () => {
+test('blocks krill ports whatever the name or protocol, and opens other ports', () => {
   const ports = [47800, 47801]
   for (const url of [
     'http://127.0.0.1:47800/api/v1/hosts',

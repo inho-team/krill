@@ -14,7 +14,7 @@ export type QuoteTarget = {
   add(quote: string): boolean
 }
 
-// 메뉴가 열린 뒤 대상이 닫히거나 다른 실행으로 교체돼도 새 대화로 인용을 넘기지 않는다.
+// If the target closes or is replaced by another run after the menu opened, the quote is not passed to the new conversation.
 export function quoteTargets(store: PitterStore, source: Pane) {
   const state = store.get()
   const { hostId } = source
@@ -143,7 +143,7 @@ export function quoteTargets(store: PitterStore, source: Pane) {
     if (tab.kind === 'agent') addAgent(tab)
     else if (tab.kind === 'terminal') addTerminal(tab)
   }
-  // 호스트에서 열려 있지만 이 창에 탭이 없는 일반 대화도 고를 수 있다.
+  // Ordinary conversations open on the host but without a tab in this window can be chosen too.
   for (const session of sessions) {
     const { sessionId, agent, title, status } = session
     if (

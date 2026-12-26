@@ -1,129 +1,129 @@
-# krill 원격 동등화 설계(폰·태블릿에서 전부 제어)
+# krill remote parity design (control everything from phones and tablets)
 
-- 날짜: 2026-12-20
-- 상태: 사용자 승인(2026-12-20). R2·R3의 세부는 각 묶음을 계획할 때 다시 확인한다
-- 상위 설계: [krill 설계](2026-12-18-krill-design.md)
+- Date: 2026-12-20
+- Status: approved by the user (2026-12-20). The details of R2 and R3 are checked again when each bundle is planned
+- Parent design: [krill design](2026-12-18-krill-design.md)
 
-## 1. 의도
+## 1. Intent
 
-사용자는 지금 orca 모바일 앱을 폰과 태블릿에서 쓰는데, 그것으로는 krill을 제대로 제어할 수 없다. 폰과 태블릿에 krill을 설치해 **맥북 krill에서 되는 일을 모두** 한다. 원격 기기는 작업이 도는 곳이 아니라 조작하는 곳이다.
+The user currently uses the orca mobile app on a phone and tablet, but it cannot control krill properly. Install krill on the phone and tablet and do **everything that works in krill on the local Mac**. A remote device is not where the work runs but where it is controlled from.
 
-## 2. 목표, 비목표, 반목표
+## 2. Goals, non-goals, anti-goals
 
-**목표**
-- 맥북 krill 창의 기능마다 폰과 태블릿에서 같은 일을 하는 길이 있다. 배치는 화면에 맞게 달라도 된다.
-- 태블릿을 세로로 들어도 가운데 칸을 편하게 쓴다.
-- 자판과 마우스 없이 손가락만으로 모두 된다.
+**Goals**
+- For every feature of the krill window on the local Mac, there is a way to do the same on the phone and tablet. The layout may differ to fit the screen.
+- The center pane is comfortable to use even on a tablet held in portrait.
+- Everything works with fingers alone, without a keyboard or mouse.
 
-**비목표**
-- 네이티브 앱과 스토어 배포. PWA로 부족한 점이 실사용에서 나오면 다시 정한다.
-- 맥북이 잠들었거나 꺼졌을 때의 접속.
-- 데스크톱에도 없는 기능(Amend, stash, PR 만들기 등). orca에 없어 데스크톱에서도 꺼져 있다.
-- 맥 앱 창 자체의 동작(트레이, 앱 메뉴, caffeinate).
+**Non-goals**
+- A native app and store distribution. If the PWA proves lacking in real use, decide again.
+- Access while the local Mac is asleep or off.
+- Features the desktop does not have either (Amend, stash, creating PRs and so on). orca lacks them, so they are off on the desktop too.
+- Behavior of the Mac app window itself (tray, app menu, caffeinate).
 
-**반목표**
-- 새 기능을 맥에만 넣고 원격은 나중으로 미루는 일이 되풀이된다.
-- 잃어버린 폰으로 로그인된 사이트나 새 기기 등록까지 바로 할 수 있다.
-- 원격에서 설정을 바꾸다가 모르는 사이에 자기 접속을 끊는다.
+**Anti-goals**
+- New features keep going only into the Mac, with remote put off for later.
+- A lost phone can get straight to signed-in sites or registering new devices.
+- Changing settings remotely cuts off your own connection without your knowing.
 
-## 3. 지금의 차이
+## 3. Current differences
 
-| 기능 | 폰(640px 이하) | 태블릿 | 묶음 |
+| Feature | Phone (640px or less) | Tablet | Bundle |
 | --- | --- | --- | --- |
-| 배치 | 전용 화면 있음 | 데스크톱 그대로. 양옆이 600px이라 820px에서 가운데가 약 220px | R1 |
-| 안전 영역, 자판이 가린 높이 | 안전 영역은 됨. 자판은 브라우저 공간만 처리 | 둘 다 처리 안 함 | R1 |
-| esc·ctrl·방향키 줄 | 있음 | 없음 | R1 |
-| 분할 크기 조절 | 해당 없음 | 마우스 이벤트만 받음 | R1 |
-| 탭 문맥 메뉴(CLI로 이어 보기, 세션 닫기, 터미널 끝내기) | 없음 | 오른쪽 클릭에만 있음 | R1 |
-| 파일 탐색 | 없음 | 있음 | R1 |
-| Git: 브랜치 전환, 파일별 스테이지, 커밋 동작, Commit & push | 없음 | 있음 | R1 |
-| 분할 터미널 | 마지막 칸만 | 있음 | R1 |
-| 기기 추가·삭제, 폰 접속, 등록 기기, Cloudflare, 데몬, 다른 기기의 명령 설치 | 없음 | 없음 | R2 |
-| 워크플로우 자유 편집 | 단계 목록에서 만들고 고치고 잇는다 | 있음 | R3 완료(앱 A8f) |
-| 내 브라우저 탭 | 열고 조작하고 돌려준다 | 있음 | R3(앱) |
-| 페이지에 파일 올리기(내 탭, 에이전트 공간) | 폰의 사진과 파일을 고른다 | 있음 | R3(앱) |
-| 화면 요소를 채팅에 보내기(내 탭, 에이전트 공간) | 누른 요소 하나를 보낸다 | 맥의 창에서만 됨 | R3(앱) |
+| Layout | Has its own screens | Same as desktop. The sides take 600px, so at 820px the center is about 220px | R1 |
+| Safe area, height covered by the keyboard | Safe area works. The keyboard is handled only in browser spaces | Neither is handled | R1 |
+| esc, ctrl and arrow key row | Yes | No | R1 |
+| Resizing splits | Not applicable | Accepts only mouse events | R1 |
+| Tab context menu (continue in CLI, close session, end terminal) | No | Only on right click | R1 |
+| File browsing | No | Yes | R1 |
+| Git: switching branches, staging per file, commit actions, Commit & push | No | Yes | R1 |
+| Split terminals | Last pane only | Yes | R1 |
+| Adding and removing devices, phone access, registered devices, Cloudflare, daemon, installing commands on other devices | No | No | R2 |
+| Free workflow editing | Create, edit and connect in a step list | Yes | R3 done (app A8f) |
+| My browser tabs | Open, control and give back | Yes | R3 (app) |
+| Uploading files to a page (my tabs, agent spaces) | Pick photos and files on the phone | Yes | R3 (app) |
+| Sending page elements to a chat (my tabs, agent spaces) | Sends the one element pressed | Works only in the Mac window | R3 (app) |
 
-이 표는 코드(`origin/main` `ff3e8c4`)에서 확인했다. 실제 iPhone·iPad 확인은 R1 실사용에서 한다.
+This table was confirmed in the code (`origin/main` `ff3e8c4`). Real iPhone and iPad checks happen in real use of R1.
 
-## 4. 접근 방식
+## 4. Approach
 
-| 안 | 장점 | 단점 |
+| Option | Pros | Cons |
 | --- | --- | --- |
-| **A. PWA 한 벌에서 폭별 배치를 고치고 빠진 기능을 채운다(선택)** | 화면 코드가 하나다. 맥북 krill을 바꾸면 원격도 따라온다 | iOS 웹앱의 제약을 받는다 |
-| B. 맥북 krill 창을 영상으로 보내 조작한다 | 기능이 저절로 같아진다 | 작은 화면에서 누르기 어렵고, 글자 입력이 늦고, 맥 화면을 차지한다 |
-| C. 네이티브 앱을 따로 만든다 | 알림과 자판을 더 잘 다룬다 | 화면을 두 벌 유지하고 서명·배포가 필요하다 |
+| **A. In the single PWA, fix the layout per width and fill in missing features (chosen)** | One set of screen code. Changing krill on the local Mac carries over to remote | Bound by the limits of iOS web apps |
+| B. Send the krill window on the local Mac as video and control it | Features match by themselves | Hard to press on a small screen, slow text input, and it takes over the Mac's screen |
+| C. Build a separate native app | Handles notifications and the keyboard better | Two sets of screens to maintain, plus signing and distribution |
 
-사용자가 PWA를 골랐다(2026-12-20).
+The user chose the PWA (2026-12-20).
 
-## 5. 배치
+## 5. Layout
 
-폭으로 고른다(내 판단). 맥 창을 좁혀도 같다.
+Chosen by width (my call). The same applies when the Mac window is narrowed.
 
-| 폭 | 배치 |
+| Width | Layout |
 | --- | --- |
-| 640 이하 | 지금의 폰 화면 |
-| 641–899 | 양옆 패널을 서랍으로 |
-| 900–1159 | 왼쪽은 고정, 오른쪽은 서랍으로 |
-| 1160 이상 | 지금의 데스크톱 화면 |
+| 640 or less | The current phone screens |
+| 641–899 | Both side panels become drawers |
+| 900–1159 | Left fixed, right as a drawer |
+| 1160 or more | The current desktop screen |
 
 ```text
-태블릿 세로(820)                     왼쪽 서랍을 연 모습
+Tablet portrait (820)                Left drawer open
 ┌──────────────────────────┐        ┌────────┬─────────────────┐
 │ ☰ krill      Needs 1 ⚙ ▤ │        │ Agents │░░░░░░░░░░░░░░░░░│
-├──────────────────────────┤        │ Spaces │░░ (어둡게) ░░░░░│
-│ 탭 | 탭 | +            ⋯ │        │  …     │░░░░░░░░░░░░░░░░░│
+├──────────────────────────┤        │ Spaces │░░ (dimmed) ░░░░░│
+│ tab | tab | +          ⋯ │        │  …     │░░░░░░░░░░░░░░░░░│
 │                          │        │        │░░░░░░░░░░░░░░░░░│
-│      터미널 · 채팅        │        │        │░░░░░░░░░░░░░░░░░│
+│      terminal · chat     │        │        │░░░░░░░░░░░░░░░░░│
 │ esc ctrl alt tab ↑ ↓ ⏎   │        └────────┴─────────────────┘
-└──────────────────────────┘        바깥을 누르면 닫힌다
+└──────────────────────────┘        press outside to close
 ```
 
-- 서랍에서 세션·터미널·파일을 열면 서랍이 닫힌다. 폴더를 펼치거나 브랜치를 바꿀 때는 닫히지 않는다.
-- 단축키 줄은 등록한 기기의 터치 화면에서 보인다.
-- 탭을 0.5초 누르면 문맥 메뉴가 열린다.
+- Opening a session, terminal or file from a drawer closes it. Expanding a folder or switching branches does not.
+- The shortcut row appears on the touch screens of registered devices.
+- Pressing a tab for 0.5 seconds opens the context menu.
 
-## 6. 폰 화면에 더하는 것(R1)
+## 6. Additions to the phone screens (R1)
 
-- **파일:** Spaces 머리에 파일 버튼을 두고, 고른 워크트리의 파일 트리를 전체 화면으로 연다. 데스크톱의 파일 패널을 그대로 쓴다.
-- **Git:** 지금의 Changes 화면은 시안대로 두고, `모든 Git 기능` 버튼으로 데스크톱 Git 패널을 전체 화면으로 연다. 기능을 두 벌 만들지 않는다.
-- **분할 터미널:** 칸이 둘 이상이면 탭 줄 아래에 칸 고르는 줄이 생긴다. 한 번에 한 칸을 보여 주고 폰 크기도 그 칸에만 적용한다. `⋮` 메뉴에 `오른쪽으로 분할`을 둔다.
-- **`⋮` 메뉴:** 데스크톱 탭 문맥 메뉴와 같은 항목을 둔다.
+- **Files:** a file button in the Spaces header opens the file tree of the chosen worktree full screen. It uses the desktop file panel as is.
+- **Git:** the current Changes screen stays as in the mockup, and an `All Git actions` button opens the desktop Git panel full screen. Features are not built twice.
+- **Split terminals:** with two or more panes, a pane picker row appears below the tab row. One pane is shown at a time, and phone size applies only to that pane. The `⋮` menu has `Split right`.
+- **`⋮` menu:** has the same items as the desktop tab context menu.
 
-## 7. 원격 관리와 추가 잠금(R2, R3)
+## 7. Remote admin and the extra lock (R2, R3)
 
-- 관리 기능은 맥 창의 화면과 API를 외부 포트에도 열되 **추가 잠금**을 건다. 잠금은 Face ID, 지문, PIN 중에서 골라 푼다(사용자 결정 2026-12-20). Face ID와 지문은 패스키로 확인한다. 풀면 그 기기에서 10분간 유지된다(내 판단).
-- PIN은 맥북 krill 창에서 정하고 6자리 이상으로 한다. 서버에는 해시만 두고, 5번 틀리면 그 기기의 PIN을 잠가 맥북에서 풀게 한다(내 판단).
-- 패스키는 PIN으로 잠금을 푼 기기만 등록할 수 있다. 쿠키만 훔쳐서는 등록하지 못한다. 맥북에서 기기마다 허용하는 절차는 PIN이 같은 일을 하므로 두지 않는다(2026-12-20 R2 계획에서 바꿈, 내 판단).
-- PIN을 정하지 않으면 원격 관리는 꺼진 상태다. PIN을 정하고 바꾸고 없애는 일과 잠긴 PIN을 푸는 일은 맥북에서만 한다(내 판단).
-- 패스키는 접속 주소마다 따로 등록한다. Tailscale과 Cloudflare 주소를 함께 쓰면 각각 한 번씩 등록한다.
-- 잠글 것: 기기 추가·삭제, 폰 접속과 Cloudflare 설정, 새 폰 등록과 해제, 데몬 연결·업데이트, 명령 권한, 내 브라우저 탭 전체. 판단은 서버가 한다.
-- 지금 쓰는 접속 경로를 끄거나 자기 기기를 해제할 때는 "맥북에서만 다시 켤 수 있음"을 알리고 한 번 더 묻는다.
-- **한계:** 등록한 폰은 지금도 잠금 없이 터미널을 쓸 수 있고, 터미널로는 그 컴퓨터에서 거의 모든 일을 할 수 있다. 따라서 추가 잠금은 로그인된 사이트와 관리 화면이 바로 열리는 것을 막을 뿐, 잃어버린 폰을 완전히 막지는 못한다. 폰을 잃어버리면 맥북에서 해제해야 한다.
-- 내 탭은 에이전트 공간의 화면 전송과 입력을 재사용한다. 이 결정은 브라우저 설계 5.1절의 "내 탭은 데스크톱 앱에서만 쓴다"를 R3에서 바꾼다.
-- 관리 잠금을 푼 폰이 탭 하나를 **빌려 간다**. 빌린 동안 컴퓨터의 창에는 "폰에서 조작 중"만 보인다. 한 탭은 한 폰만 쓴다.
-  - 돌아오는 때: 폰이 돌려줄 때, 10분 동안 폰이 보지 않을 때, 컴퓨터에서 `여기서 보기`를 누를 때, 등록을 해제할 때, PIN을 바꾸거나 지울 때.
-  - 빌린 탭은 잠금이 다시 걸려도 돌려줄 때까지 쓴다. 목록 보기, 빌리기, 열기에는 잠금을 푼 표가 필요하다. 다른 폰에는 그 탭이 있는지도 알리지 않는다.
-  - 빌린 탭이 앞에 연 새 창(로그인 팝업)은 함께 빌려준다.
-  - 경고 창과 사이트 로그인에는 폰에서 답한다. 카메라·위치 같은 권한, 패스키, 다른 앱 열기는 컴퓨터에서만 한다. 방문 기록과 저장한 비밀번호는 폰에 주지 않는다.
+- For admin features, the screens and API of the Mac window are opened on the external port too, but behind an **extra lock**. It is released with a choice of Face ID, fingerprint or PIN (user decision 2026-12-20). Face ID and fingerprint are verified with a passkey. Once released, it stays released on that device for 10 minutes (my call).
+- The PIN is set in the krill window on the local Mac and has at least 6 digits. The server keeps only a hash, and 5 wrong attempts lock that device's PIN until it is released on the local Mac (my call).
+- Only a device that released the lock with the PIN can register a passkey. Stealing the cookie alone is not enough. There is no per-device approval step on the local Mac, because the PIN does the same job (changed in the R2 plan on 2026-12-20, my call).
+- Without a PIN, remote admin is off. Setting, changing and removing the PIN and releasing a locked PIN are possible only on the local Mac (my call).
+- Passkeys are registered separately for each address. If both the Tailscale and Cloudflare addresses are used, register once for each.
+- To be locked: adding and removing devices, phone access and Cloudflare settings, registering and removing phones, connecting and updating the daemon, command rights, all of my browser tabs. The server decides.
+- Turning off the connection path in use or removing your own device warns "This can be turned back on only from the local Mac" and asks once more.
+- **Limit:** a registered phone can already use terminals without the lock, and a terminal can do almost anything on that computer. So the extra lock only keeps signed-in sites and admin screens from opening right away; it does not fully stop a lost phone. If a phone is lost, it must be removed on the local Mac.
+- My tabs reuse the screencast and input of agent spaces. In R3 this decision changes "my tabs are used only in the desktop app" in section 5.1 of the browser design.
+- A phone with the admin lock released **borrows** one tab. While it is borrowed, the window on the computer shows only "Controlled from the phone". One tab is used by one phone.
+  - When it comes back: when the phone gives it back, when the phone does not watch for 10 minutes, when `View here` is pressed on the computer, when the registration is removed, and when the PIN is changed or deleted.
+  - A borrowed tab can be used until it is given back even if the lock engages again. Listing, borrowing and opening need a ticket showing the lock was released. Other phones are not even told that the tab exists.
+  - New windows the borrowed tab opens in front (sign-in popups) are lent along with it.
+  - Alerts and site sign-ins are answered on the phone. Permissions such as camera and location, passkeys and opening other apps are handled only on the computer. Browsing history and saved passwords are not given to the phone.
 
-## 8. 묶음
+## 8. Bundles
 
-| 묶음 | 내용 | 끝나는 조건 |
+| Bundle | Content | Done when |
 | --- | --- | --- |
-| **R1** | 태블릿 배치와 터치, 폰의 파일·Git·분할. 서버는 바꾸지 않는다 | 사용자가 iPad와 폰에 설치해 하루 써 보고 피드백을 준다 |
-| **R2** | 추가 잠금과 원격 관리 | 폰에서 새 기기를 추가하고 데몬을 업데이트한다 |
-| **R3** | 내 브라우저 탭, 폰의 워크플로우 자유 편집(앱 A8f로 완료) | 폰에서 로그인된 내 탭을 열어 쓴다 |
+| **R1** | Tablet layout and touch; files, Git and splits on the phone. The server is not changed | The user installs it on an iPad and a phone, uses it for a day and gives feedback |
+| **R2** | Extra lock and remote admin | A new device is added and the daemon updated from the phone |
+| **R3** | My browser tabs, free workflow editing on the phone (done as app A8f) | My signed-in tab is opened and used from the phone |
 
-R2와 R3은 R1 피드백 뒤 따로 계획한다.
+R2 and R3 are planned separately after R1 feedback.
 
-앞으로 화면 기능을 더하는 설계에는 "폰과 태블릿에서는 어떻게 하는가"를 적는다. 원격에서 뺄 때는 사용자에게 묻는다.
+From now on, a design that adds a screen feature states "how it works on phones and tablets". Ask the user before leaving something out of remote.
 
-## 9. 검증
+## 9. Verification
 
-- 폭 390, 820, 1024, 1180, 1440에서 화면 시험을 한다. 390과 1440의 기존 시안 좌표 시험은 그대로 통과해야 한다.
-- iPad와 iPhone 시뮬레이터의 Safari에서 확인한다. 홈 화면 앱, 화면 자판, 실제 터치감은 사용자 실기에서 확인한다.
+- Run screen tests at widths 390, 820, 1024, 1180 and 1440. The existing mockup coordinate tests at 390 and 1440 must pass unchanged.
+- Check in Safari on iPad and iPhone simulators. The home screen app, on-screen keyboard and real touch feel are checked on the user's devices.
 
-## 10. 빌더에게 맡기는 것
+## 10. Left to the builder
 
-서랍 애니메이션, 아이콘 모양, 컴포넌트 분할, 패스키 검증 코드의 구조.
+Drawer animation, icon shapes, splitting components, the structure of the passkey verification code.

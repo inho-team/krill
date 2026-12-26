@@ -12,7 +12,7 @@ import { SourceReader } from '../src/knowledge/reader-process.js'
 import { nodeReader } from './node-reader.js'
 import { fetchPage, isPublic, PAGE_MAX, type FetchOptions } from '../src/knowledge/web-fetch.js'
 
-// '공개 서버' 역할은 ::1에서 한다. 시험에서만 ::1을 공개 주소로 친다.
+// ::1 plays the 'public server'. Only in the tests does ::1 count as a public address.
 let hits = 0
 let inner: http.Server
 let open: http.Server
@@ -25,11 +25,11 @@ const answers = new Map<string, (res: http.ServerResponse) => void>(
     '/ok': (res) => res.end('OK'),
     '/big': (res) => res.end(Buffer.alloc(PAGE_MAX + 1, 'a')),
     '/bomb': (res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync(Buffer.alloc(PAGE_MAX + 1))),
-    '/br': (res) => res.writeHead(200, { 'content-encoding': 'br' }).end(brotliCompressSync('압축한 글')),
-    '/bad-gzip': (res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end('압축이 아니다'),
+    '/br': (res) => res.writeHead(200, { 'content-encoding': 'br' }).end(brotliCompressSync('compressed text')),
+    '/bad-gzip': (res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end('not compressed'),
     '/slow': () => {},
     '/drip': (res) => void res.write('a'),
-    '/gone': (res) => res.writeHead(404).end('없다'),
+    '/gone': (res) => res.writeHead(404).end('gone'),
     '/image': (res) => res.writeHead(200, { 'content-type': 'image/png' }).end('x'),
     '/euckr': (res) =>
       res
@@ -41,7 +41,7 @@ const answers = new Map<string, (res: http.ServerResponse) => void>(
       res
         .writeHead(200, { 'content-type': 'text/html' })
         .end(
-          `<html><head><title>환불 안내</title></head><body><article><p>${long}</p><a href="next">다음</a></article>`,
+          `<html><head><title>환불 안내</title></head><body><article><p>${long}</p><a href="next">Next</a></article>`,
         ),
   }),
 )
@@ -87,7 +87,7 @@ const names: Record<string, () => { address: string; family: number }[]> = {
   'pub.test': () => [outside],
   'inner.test': () => [inside],
   'mixed.test': () => [outside, inside],
-  // 처음에는 공개 주소, 다음부터는 내부 주소로 풀린다.
+  // Resolves to a public address first and to an internal one after that.
   'rebind.test': () => (lookups++ === 0 ? [outside] : [inside]),
 }
 const open6: FetchOptions = {
@@ -103,24 +103,24 @@ const got = (url: string, options: FetchOptions = open6) =>
   )
 const pub = (path: string) => got(`http://pub.test:${Q}${path}`)
 
-test('공개 주소와 공개 주소로의 넘김은 받는다', async () => {
+test('accepts a public address and a redirect to a public address', async () => {
   expect(await pub('/ok')).toBe('OK')
   expect(await pub('/go-ok')).toBe('OK')
-  expect(await pub('/br')).toBe('압축한 글')
+  expect(await pub('/br')).toBe('compressed text')
 })
 
-test.each(['/go-local', '/go-name', '/go-file', '/go-meta'])('내부로 넘기면 막는다: %s', async (path) => {
+test.each(['/go-local', '/go-name', '/go-file', '/go-meta'])('blocks a redirect to the inside: %s', async (path) => {
   expect(await pub(path)).toBe('blocked')
   expect(hits).toBe(0)
 })
 
-test('내부로 풀리는 이름과 공개·내부가 섞인 이름을 막는다', async () => {
+test('blocks names that resolve to the inside and names that mix public and internal addresses', async () => {
   expect(await got(`http://inner.test:${P}/`)).toBe('blocked')
   expect(await got(`http://mixed.test:${P}/`)).toBe('blocked')
   expect(hits).toBe(0)
 })
 
-test('DNS가 내부로 바뀌어도 검사한 주소로만 붙는다', async () => {
+test('connects only to the checked address even when DNS changes to an internal one', async () => {
   expect(await got(`http://rebind.test:${Q}/ok`)).toBe('OK')
   expect(lookups).toBe(1)
   expect(await got(`http://rebind.test:${P}/`)).toBe('blocked')
@@ -142,17 +142,17 @@ test.each([
   'http://[64:ff9b::7f00:1]/',
   'http://user:pw@example.com/',
   'file:///etc/hosts',
-])('내부를 가리키는 표기를 막는다: %s', async (url) => {
+])('blocks notations that point to the inside: %s', async (url) => {
   expect(await got(url.replace('P', String(P)), { anyPort: true, ms: 1500 })).toBe('blocked')
   expect(hits).toBe(0)
 })
 
-test('80과 443이 아닌 포트를 막는다', async () => {
+test('blocks ports other than 80 and 443', async () => {
   expect(await got('http://example.com:8080/', { ms: 1500 })).toBe('blocked')
   expect(hits).toBe(0)
 })
 
-test('공개 주소의 경계를 옳게 가른다', () => {
+test('draws the boundary of public addresses correctly', () => {
   for (const a of ['8.8.8.8', '100.63.255.255', '100.128.0.1', '172.32.0.1', '2606:4700::1111', '2001:4860::8888'])
     expect(isPublic(a), a).toBe(true)
   for (const a of [
@@ -167,7 +167,7 @@ test('공개 주소의 경계를 옳게 가른다', () => {
     expect(isPublic(a), a).toBe(false)
 })
 
-test('끝없는 넘김, 큰 응답, 압축을 풀면 커지는 응답, 답 없는 서버를 끊는다', async () => {
+test('cuts off endless redirects, large responses, responses that grow when decompressed and servers that do not answer', async () => {
   expect(await pub('/loop')).toBe('network')
   expect(await pub('/big')).toBe('too_big')
   expect(await pub('/bomb')).toBe('too_big')
@@ -177,11 +177,11 @@ test('끝없는 넘김, 큰 응답, 압축을 풀면 커지는 응답, 답 없�
   expect(await pub('/image')).toBe('broken')
 })
 
-test('받은 글을 자료로 넣고, 막은 주소에는 이유를 남긴다', async () => {
+test('adds the received text as a source and leaves a reason for a blocked address', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pitter-web-'))
   onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   const folder = new KnowledgeFolder(root)
-  const topic = await folder.createTopic({ name: '웹', kind: 'dev' })
+  const topic = await folder.createTopic({ name: 'Web', kind: 'dev' })
   const file = fileURLToPath(new URL('../src/knowledge/reader/main.ts', import.meta.url))
   const intake = new KnowledgeIntake({
     folder,
@@ -198,8 +198,8 @@ test('받은 글을 자료로 넣고, 막은 주소에는 이유를 남긴다', 
   }
   const article = await add('/article')
   expect(folder.source(article)).toMatchObject({ status: 'ready', title: '환불 안내', original: 'original.html' })
-  expect(await folder.text(article)).toContain(`[다음](<http://pub.test:${Q}/next>)`)
-  // 같은 글을 다시 넣어도 늘지 않는다.
+  expect(await folder.text(article)).toContain(`[Next](<http://pub.test:${Q}/next>)`)
+  // Adding the same text again does not increase the count.
   await add('/article')
   expect(folder.sources()).toHaveLength(1)
   expect(await folder.text(await add('/euckr'))).toBe('환불')

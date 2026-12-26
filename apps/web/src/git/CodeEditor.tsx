@@ -68,9 +68,9 @@ const theme = EditorView.theme({
   '.cm-searchMatch-selected': { background: 'var(--amberline)' },
 })
 
-/** 코드 편집기. 글은 처음 한 번만 받는다(바깥에서 바꾸려면 key를 바꾼다). 줄바꿈은 파일의 것을 지킨다. */
+/** The code editor. Takes the text only once at the start (change key to replace it from outside). Keeps the file's line endings. */
 export default function CodeEditor(p: {
-  /** 줄마다 고친 사람을 읽을 곳. 저장한 서버의 파일에는 없다. */
+  /** Where to read who edited each line. Absent for files on saved servers. */
   blame?: { git: PitterClient['git']; hostId: string; worktreeId: string } | undefined
   rich: boolean
   path: string
@@ -78,7 +78,7 @@ export default function CodeEditor(p: {
   text: string
   lineBreak: '\n' | '\r\n'
   label: string
-  /** 이 줄로 옮긴다. */
+  /** Moves to this line. */
   at?: { line: number; column?: number } | undefined
   onChange(text: string): void
   onMarkdown: (() => void) | undefined
@@ -112,7 +112,7 @@ export default function CodeEditor(p: {
         doc: text,
         extensions: [
           EditorState.lineSeparator.of(lineBreak),
-          // 붙여넣은 글의 줄바꿈도 파일에 맞춘다.
+          // Line endings of pasted text are matched to the file too.
           EditorView.clipboardInputFilter.of((pasted) => pasted.replace(/\r\n?|\n/g, lineBreak)),
           blame.of([]),
           bindings.of([]),
@@ -202,7 +202,7 @@ export default function CodeEditor(p: {
     editor.current = view
     view.focus()
     let live = true
-    // 색은 없어도 고칠 수 있다. 읽지 못하면 색 없이 둔다.
+    // Editing works without colors. Left uncolored if the language cannot be loaded.
     void LanguageDescription.matchFilename(languages, path.split('/').at(-1)!)
       ?.load()
       .then(
@@ -231,7 +231,7 @@ export default function CodeEditor(p: {
     if (!view) return
     const enabled = settings.editorKeybindings === 'vim'
     view.dispatch({ effects: bindings.reconfigure(enabled ? vim({ status: true }) : []) })
-    // :w는 현재 탭의 저장과 충돌 검사만 실행한다.
+    // :w only runs the current tab's save and conflict check.
     const cm = getCM(view)
     if (cm) cm.save = () => latest.current.onSave()
   }, [bindings, settings.editorKeybindings])
@@ -256,7 +256,7 @@ export default function CodeEditor(p: {
     view.dispatch({ effects: wrap.reconfigure(p.rich || settings.editorWordWrap ? EditorView.lineWrapping : []) })
     view.requestMeasure()
   }, [settings, wrap, p.rich])
-  // 포맷 결과는 원문이 남아 있는 편집기에만 반영한다. 실행 취소 기록과 커서의 줄을 유지한다.
+  // The formatted result is applied only to an editor that still holds the original text. Keeps the undo history and the cursor's line.
   useLayoutEffect(() => {
     const view = editor.current
     if (!view) return

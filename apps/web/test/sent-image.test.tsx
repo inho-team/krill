@@ -8,7 +8,9 @@ const show = (image: (item: string, index: number) => Promise<AgentImage>) =>
   render(
     <I18nProvider lang="ko">
       <AgentItems
-        items={[{ id: 'u1', revision: 0, kind: 'user', text: '봐 줘', files: ['a.png', 'b.png', 'c.pdf'], images: 2 }]}
+        items={[
+          { id: 'u1', revision: 0, kind: 'user', text: 'Take a look', files: ['a.png', 'b.png', 'c.pdf'], images: 2 },
+        ]}
         working={false}
         visuals={{ read: async () => ({ ok: false, reason: 'missing' }), image }}
         onApprove={() => {}}
@@ -17,7 +19,7 @@ const show = (image: (item: string, index: number) => Promise<AgentImage>) =>
     </I18nProvider>,
   )
 
-test('붙인 그림을 보여 주고, 누르면 크게 연다. 읽지 못한 그림과 파일은 이름만 보인다', async () => {
+test('shows attached images and enlarges them on click; unreadable images and files show only their names', async () => {
   const image = vi.fn(async (_item: string, index: number): Promise<AgentImage> =>
     index === 0 ? { ok: true, mimeType: 'image/png', data: 'QUJD' } : { ok: false },
   )
@@ -35,7 +37,7 @@ test('붙인 그림을 보여 주고, 누르면 크게 연다. 읽지 못한 그
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('읽다가 끊겨도 이름은 남는다', async () => {
+test('keeps the name when reading is interrupted', async () => {
   show(async () => {
     throw new Error('끊김')
   })

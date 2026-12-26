@@ -1,4 +1,4 @@
-// @ts-ignore 고정된 Orca 소스를 묶은 산출물에는 타입 선언이 없다.
+// @ts-ignore The bundle built from the pinned Orca source has no type declarations.
 import * as bundle from '../out/agent-names.mjs'
 export const agentNames: Readonly<Record<string, string>> = bundle.TUI_AGENT_DISPLAY_NAMES
 export const parseKeybinding: (v: string) => {

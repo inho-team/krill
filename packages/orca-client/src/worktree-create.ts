@@ -8,13 +8,13 @@ export type NewWorktree = {
   id: string
   branch: string
   path: string
-  /** 준비 스크립트를 건너뛰었다. 실행했다는 사실은 orca가 알려 주지 않는다. */
+  /** The setup script was skipped. orca does not tell when it was run. */
   setupSkipped: boolean
-  /** 요청한 기준 대신 다른 기준에서 갈라졌다. */
+  /** Branched from a different base than the requested one. */
   baseChanged: boolean
 }
 
-/** 큰 저장소의 내려받기를 기다릴 만큼 길게 잡는다. */
+/** Long enough to wait for a large repository to download. */
 const CREATE_MS = 200_000
 
 const Shape = z.object({
@@ -25,8 +25,8 @@ const Shape = z.object({
 })
 
 /**
- * 새 워크트리와 브랜치를 만든다. orca는 만든 기록을 20분 동안 들고 있다.
- * replay면 그 기록만 확인하고 새로 만들지 않는다(없으면 retry_not_replayable).
+ * Creates a new worktree and branch. orca keeps the creation record for 20 minutes.
+ * With replay, only that record is checked and nothing new is created (retry_not_replayable if there is none).
  */
 export async function createWorktree(
   conn: OrcaConnection,
@@ -53,7 +53,7 @@ export async function createWorktree(
     id: r.worktree.id,
     branch: r.worktree.branch.replace(/^refs\/heads\//, ''),
     path: r.worktree.path,
-    // 승인한 내용과 다르면 setupTrustMismatch로, 설정 때문에 건너뛰면 경고 글로만 온다.
+    // If it differs from what was approved it comes as setupTrustMismatch; if skipped because of settings it comes only as warning text.
     setupSkipped: Boolean(r.setupTrustMismatch) || /setup (hook )?skipped|setup did not run/i.test(r.warning ?? ''),
     baseChanged: Boolean(r.baseFallback),
   }

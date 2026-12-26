@@ -1,3 +1,29 @@
+import * as z from 'zod'
+
+/** Why the Pitter daemon could not do a terminal request. Screens translate this; the message keeps the original text. */
+export const DaemonFailure = z.enum([
+  /** The server has no connection to the daemon. */
+  'unreachable',
+  /** The daemon did not answer in time. */
+  'no_reply',
+  /** No daemon is linked to the device. */
+  'not_linked',
+  /** This daemon only serves the screen. */
+  'terminals_off',
+  'shell_unavailable',
+  'start_failed',
+  'terminal_gone',
+  'terminal_ended',
+  'bad_size',
+  /** The program that holds the terminals disconnected from the daemon. */
+  'host_lost',
+  'host_timeout',
+  /** The daemon does not know the request (older version). */
+  'unsupported',
+  'failed',
+])
+export type DaemonFailure = z.infer<typeof DaemonFailure>
+
 /** 화면에 보여 줄 오류 코드. orcaMethod가 있으면 orca 응답이 원인이다(설계 6.3). */
 export type ApiErrorCode =
   | 'unauthorized'
@@ -77,4 +103,12 @@ export type ApiError = {
   orcaMethod?: string
   /** 검증 실패에서 틀린 칸(있을 때). */
   field?: string
+  /** Set when the Pitter daemon could not do the request. */
+  daemonFailure?: DaemonFailure
+}
+
+/** The daemon failure in an error reply, if any. A reason this version does not know counts as failed. */
+export function daemonFailureIn(e: unknown): DaemonFailure | undefined {
+  const failure = (e as { daemonFailure?: unknown } | null | undefined)?.daemonFailure
+  return failure === undefined ? undefined : (DaemonFailure.safeParse(failure).data ?? 'failed')
 }

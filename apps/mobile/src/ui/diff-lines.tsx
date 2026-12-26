@@ -7,15 +7,15 @@ import { EDGE } from './parts'
 import { mono, Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
-/** 고정폭 글자 하나의 너비(글자 크기의 배수). */
+/** The width of one monospace character (a multiple of the font size). */
 const CHAR = 0.61
 
-/** 비교의 한 줄. tone이 바탕색을 정하고 mark는 줄 번호 옆의 표시다. */
+/** One line of a diff. tone sets the background color and mark is the sign next to the line number. */
 export type ShownLine =
   | { kind: 'line'; n: number | undefined; mark: string; text: string; tone?: 'add' | 'del' | 'other'; label?: string }
   | { kind: 'fold'; count: number }
 
-/** 바뀐 줄 둘레만 남기고 나머지를 접는다. */
+/** Keeps only the lines around changes and collapses the rest. */
 export function foldLines(lines: Extract<ShownLine, { kind: 'line' }>[], context = 3): ShownLine[] {
   const show = new Uint8Array(lines.length)
   lines.forEach((l, i) => {
@@ -37,7 +37,7 @@ export function foldLines(lines: Extract<ShownLine, { kind: 'line' }>[], context
   return out
 }
 
-/** 줄 비교 목록. wrap이 아니면 긴 줄을 옆으로 민다. */
+/** The line diff list. Without wrap, long lines scroll sideways. */
 export function DiffLines({ rows, fontSize, wrap }: { rows: ShownLine[]; fontSize: number; wrap: boolean }) {
   const digits = String(rows.reduce((m, r) => (r.kind === 'line' ? Math.max(m, r.n ?? 0) : m), 1)).length
   const units = rows.reduce((m, r) => (r.kind === 'line' ? Math.max(m, r.text.length) : m), 0)
@@ -57,7 +57,7 @@ export function DiffLines({ rows, fontSize, wrap }: { rows: ShownLine[]; fontSiz
   if (wrap) return list
   return (
     <ScrollView horizontal bounces={false} contentContainerStyle={{ flexGrow: 1 }}>
-      {/* 한글은 고정폭 글자보다 넓어 넉넉히 잡는다. */}
+      {/* Hangul is wider than monospace characters, so allow plenty of room. */}
       <View style={{ flexGrow: 1, width: gutter + EDGE * 2 + Math.ceil(units * 1.7 * fontSize * CHAR) }}>{list}</View>
     </ScrollView>
   )
@@ -109,7 +109,7 @@ const Line = memo(function Line({
   )
 })
 
-/** 줄 비교 결과를 화면의 줄로 옮긴다. */
+/** Turns a line diff result into lines on screen. */
 export const shownDiff = (rows: DiffRow[]): ShownLine[] =>
   rows.map((r) =>
     r.kind === 'fold'

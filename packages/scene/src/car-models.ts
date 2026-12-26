@@ -1,4 +1,4 @@
-// 코드로 만든 차 모형. +x가 앞이다.
+// Car models made in code. +x is the front.
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { merge, paint } from './parts.js'

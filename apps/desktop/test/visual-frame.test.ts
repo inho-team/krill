@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 
-// 채팅 그림의 틀이 스스로 다른 주소로 가는 것을 앱이 막는지 본다.
-// 화면의 CSP(frame-src)를 일부러 빼서 앱 쪽 차단만 시험한다. CSP는 apps/web/e2e/visual-attack.spec.ts가 본다.
+// Checks that the app stops the frame of a chat visual from going to another address by itself.
+// The screen's CSP (frame-src) is removed on purpose to test only the app's block. The CSP is covered by apps/web/e2e/visual-attack.spec.ts.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 let app: ElectronApplication
 let userData: string
@@ -24,7 +24,7 @@ afterAll(async () => {
   rmSync(userData, { recursive: true, force: true })
 })
 
-test('그림의 틀은 다른 주소로 가지 못하고, 그림은 그대로 뜬다', { timeout: 60_000 }, async () => {
+test('a visual frame cannot go to another address, and the visual still shows', { timeout: 60_000 }, async () => {
   const win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
   const home = new URL(win.url()).origin
@@ -49,7 +49,7 @@ test('그림의 틀은 다른 주소로 가지 못하고, 그림은 그대로 �
     `<script>location.href = 'data:text/html,ESCAPED'</script>`,
     `<meta http-equiv="refresh" content="0;url=https://evil.test/refresh">`,
   ]) {
-    const visual = `<p>그림</p>${attack}`
+    const visual = `<p>Picture</p>${attack}`
     await win.addInitScript((html) => {
       Object.assign(window, { pitterMockVisual: { ok: true, html, isolated: false, links: [] } })
     }, visual)
@@ -59,7 +59,7 @@ test('그림의 틀은 다른 주소로 가지 못하고, 그림은 그대로 �
     await win.waitForSelector('iframe')
     await win.waitForTimeout(1200)
     const frame = win.frames().find((f) => f !== win.mainFrame())!
-    expect(await frame.locator('p').textContent(), attack).toBe('그림')
+    expect(await frame.locator('p').textContent(), attack).toBe('Picture')
   }
   expect(out).toEqual([])
   expect(new URL(win.url()).origin).toBe(home)

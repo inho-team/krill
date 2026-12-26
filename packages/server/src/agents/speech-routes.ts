@@ -4,7 +4,7 @@ import type * as z from 'zod'
 import type { HostsService } from '../hosts/hosts-service.js'
 import { toApiError } from '../shared/http.js'
 
-/** 음성 입력. 소리는 그 기기의 orca로 넘기기만 하고, 소리와 받아쓴 글을 저장하거나 로그에 남기지 않는다. */
+/** Voice input. Audio is only passed on to orca on that device; neither the audio nor the transcript is stored or logged. */
 export function mountSpeechRoutes(app: Hono, hosts: HostsService): void {
   const path = (p: string) => `/api/v1/hosts/:id/speech${p}`
   const lang = (c: Context) => (c.req.query('lang') === 'en' ? 'en' : 'ko')
@@ -22,7 +22,10 @@ export function mountSpeechRoutes(app: Hono, hosts: HostsService): void {
     app.post(path(p), async (c) => {
       const q = schema.safeParse(await c.req.json().catch(() => null))
       if (!q.success)
-        return c.json({ code: 'bad_request', message: '음성 요청의 모양이 다르다.' } satisfies ApiError, 400)
+        return c.json(
+          { code: 'bad_request', message: 'The voice request has the wrong shape.' } satisfies ApiError,
+          400,
+        )
       return reply(c, async () => fn(hosts.speechFor(c.req.param('id')!), q.data, c))
     })
 

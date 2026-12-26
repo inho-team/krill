@@ -1,6 +1,6 @@
 [package]
 name = "pitter-trade-cli"
-description = "실행 파일 pitter-trade. 명령을 받아 다른 crate로 넘긴다"
+description = "The pitter-trade executable. Takes commands and passes them to other crates"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

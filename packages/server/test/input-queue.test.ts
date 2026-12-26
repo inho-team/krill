@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { InputQueue } from '../src/terminals/input-queue.js'
 
-test('보내는 중 들어온 입력은 순서를 지켜 한 번에 보낸다', async () => {
+test('input that arrives while sending keeps its order and goes in one piece', async () => {
   const sent: string[] = []
   let release!: () => void
   const first = new Promise<void>((r) => (release = r))
@@ -21,8 +21,8 @@ test('보내는 중 들어온 입력은 순서를 지켜 한 번에 보낸다', 
   expect(sent).toEqual(['a', 'bc'])
 })
 
-// 셸은 "명령1\r명령2\r"를 한 번에 받으면 뒤 명령을 실행하지 않는다. Enter로 끝난 입력 뒤는 따로 보낸다.
-test('Enter로 끝난 입력과 그 뒤 입력은 합치지 않는다', async () => {
+// A shell that gets "command1\rcommand2\r" at once does not run the second command. What follows input ending in Enter is sent separately.
+test('input ending in Enter and the input after it are not joined', async () => {
   const sent: string[] = []
   let release!: () => void
   const first = new Promise<void>((r) => (release = r))

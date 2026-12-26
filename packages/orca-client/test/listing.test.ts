@@ -10,14 +10,14 @@ import {
 } from '../src/listing.js'
 import { repoListFixture, terminalListFixture, worktreeListFixture } from './fixtures/listing.js'
 
-test('저장소 목록: 이름은 displayName, 없으면 폴더 이름. 숨김을 읽는다', () => {
+test('repository list: the name is displayName, or the folder name without it. Reads hidden', () => {
   expect(parseRepos(repoListFixture)).toEqual([
     { id: 'repo-1', name: 'krill', badgeColor: '#737373', path: '/home/u/projects/krill', hidden: false },
     { id: 'repo-2', name: 'st', path: '/home/u/projects/st', hidden: true },
   ])
 })
 
-test('워크트리 목록: 브랜치에서 refs/heads/를 뗀다', () => {
+test('worktree list: strips refs/heads/ from the branch', () => {
   const { worktrees, truncated } = parseWorktrees(worktreeListFixture)
   expect(truncated).toBe(false)
   expect(worktrees[1]).toEqual({
@@ -30,21 +30,21 @@ test('워크트리 목록: 브랜치에서 refs/heads/를 뗀다', () => {
   })
 })
 
-test('터미널 목록: live 여부를 읽는다', () => {
+test('terminal list: reads whether it is live', () => {
   expect(parseTerminals(terminalListFixture)).toEqual([
     { handle: 'term_1', worktreeId: 'repo-1::/home/u/projects/krill', title: 'zsh', live: true },
     { handle: 'term_2', worktreeId: 'repo-1::/home/u/projects/krill', title: 'old', live: false },
   ])
 })
 
-test('워크트리에 id가 없으면 worktree.list를 밝혀 실패한다', () => {
+test('fails naming worktree.list if a worktree has no id', () => {
   const broken = { worktrees: [{ repoId: 'r', path: '/x', branch: 'main', isMainWorktree: true }] }
   expect(() => parseWorktrees(broken)).toThrow(UnexpectedOrcaResponse)
   expect(() => parseWorktrees(broken)).toThrow(/worktree\.list/)
 })
 
-// orca 1.4.295는 verdict를 주지 않는다(connected만). orca 자신도 verdict가 없으면 죽었다고 보지 않는다.
-test('터미널 목록: verdict가 없거나 unverifiable이면 연결 여부로 판단한다', () => {
+// orca 1.4.295 does not give a verdict (only connected). orca itself does not consider a terminal dead without a verdict.
+test('terminal list: judged by the connection if the verdict is missing or unverifiable', () => {
   const t = (over: Record<string, unknown>) => ({
     handle: 'h',
     worktreeId: 'w',
@@ -69,7 +69,7 @@ test('터미널 목록: verdict가 없거나 unverifiable이면 연결 여부로
   ])
 })
 
-test('터미널 목록이 잘렸는지 읽는다. 값이 없으면 잘리지 않았다', () => {
+test('reads whether the terminal list was truncated. Without a value it was not', () => {
   expect(parseTerminalsPage({ ...terminalListFixture, truncated: true })).toEqual({
     terminals: parseTerminals(terminalListFixture),
     truncated: true,
@@ -77,7 +77,7 @@ test('터미널 목록이 잘렸는지 읽는다. 값이 없으면 잘리지 않
   expect(parseTerminalsPage({ terminals: [] })).toEqual({ terminals: [], truncated: false })
 })
 
-test('워크트리 목록: 부모와 즐겨찾기를 읽고, 없거나 null이면 넣지 않는다', () => {
+test('worktree list: reads the parent and favorite, and leaves them out if missing or null', () => {
   const [main, child] = worktreeListFixture.worktrees
   const { worktrees } = parseWorktrees({
     worktrees: [
@@ -90,14 +90,14 @@ test('워크트리 목록: 부모와 즐겨찾기를 읽고, 없거나 null이�
   expect(worktrees[1]).toMatchObject({ parentId: main!.id, pinned: true })
 })
 
-test('워크트리 목록: 연결한 이슈와 PR 가운데 주소를 아는 것만 읽는다', () => {
+test('worktree list: reads only linked issues and PRs whose address is known', () => {
   const [main, child] = worktreeListFixture.worktrees
   const { worktrees } = parseWorktrees({
     worktrees: [
       {
         ...main,
         linkedItems: [
-          { provider: 'github', type: 'pr', number: 7, title: '고침', url: 'https://github.com/a/b/pull/7' },
+          { provider: 'github', type: 'pr', number: 7, title: 'Fix', url: 'https://github.com/a/b/pull/7' },
           {
             provider: 'linear',
             type: 'issue',
@@ -114,49 +114,49 @@ test('워크트리 목록: 연결한 이슈와 PR 가운데 주소를 아는 것
     ],
   })
   expect(worktrees[0]!.links).toEqual([
-    { kind: 'pr', key: '#7', url: 'https://github.com/a/b/pull/7', title: '고침' },
+    { kind: 'pr', key: '#7', url: 'https://github.com/a/b/pull/7', title: 'Fix' },
     { kind: 'issue', key: 'ENG-3', url: 'https://linear.app/a/issue/ENG-3' },
     { kind: 'pr', key: '!9', url: 'https://gitlab.com/a/b/-/merge_requests/9' },
   ])
   expect(worktrees[1]).not.toHaveProperty('links')
-  // 여러 개를 두지 못하던 옛 orca.
+  // Older orca versions that could not hold several.
   const old = {
     ...child,
     linkedWorkItem: {
       provider: 'github',
       type: 'issue',
       number: 4,
-      title: '옛것',
+      title: 'Old one',
       url: 'https://github.com/a/b/issues/4',
     },
   }
   expect(parseWorktrees({ worktrees: [old] }).worktrees[0]!.links).toMatchObject([{ kind: 'issue', key: '#4' }])
 })
 
-test('저장소 그룹: 저장소의 그룹 id와 그룹 목록을 읽는다', () => {
+test("repository groups: reads the repository's group id and the group list", () => {
   const [repo] = repoListFixture.repos
   expect(parseRepos({ repos: [{ ...repo, projectGroupId: 'g1' }] })[0]!.groupId).toBe('g1')
   expect(parseRepos({ repos: [{ ...repo, projectGroupId: null }] })[0]).not.toHaveProperty('groupId')
   expect(
     parseProjectGroups({
       groups: [
-        { id: 'g1', name: '업무', parentGroupId: null, tabOrder: 1 },
-        { id: 'g2', name: '웹', parentGroupId: 'g1', tabOrder: 2 },
+        { id: 'g1', name: 'Work', parentGroupId: null, tabOrder: 1 },
+        { id: 'g2', name: 'Web', parentGroupId: 'g1', tabOrder: 2 },
       ],
     }),
   ).toEqual([
-    { id: 'g1', name: '업무' },
-    { id: 'g2', name: '웹', parentId: 'g1' },
+    { id: 'g1', name: 'Work' },
+    { id: 'g2', name: 'Web', parentId: 'g1' },
   ])
   expect(() => parseProjectGroups({ groups: [{ id: 'g1' }] })).toThrow(/projectGroup\.list/)
 })
 
-test('일반 폴더만 Git 도구에서 제외한다', () => {
+test('leaves only plain folders out of the Git tools', () => {
   const repo = { id: 'f', path: '/test/f' }
   expect(parseRepos({ repos: [{ ...repo, kind: 'folder' }] })[0]?.folderOnly).toBe(true)
   expect(parseRepos({ repos: [{ ...repo, kind: 'git' }] })[0]?.folderOnly).toBeUndefined()
 })
-test('프로젝트 목록은 이미지의 로컬 파일 이름과 원격 주소를 노출하지 않는다', () => {
+test('the project list does not expose local image file names and remote addresses', () => {
   const base = { id: 'p', path: '/work' }
   const src =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
@@ -171,32 +171,32 @@ test('프로젝트 목록은 이미지의 로컬 파일 이름과 원격 주소�
   expect(JSON.stringify(rows)).not.toContain('private')
 })
 
-test('탭 제목과 사용자가 입력한 칸 제목을 구분한다', () => {
-  const terminal = { handle: 'h', worktreeId: 'w', title: '셸', connected: true }
-  expect(parseTerminals({ terminals: [{ ...terminal, paneTitle: '작업' }] })[0]).toMatchObject({
-    title: '셸',
-    paneTitle: '작업',
+test('distinguishes the tab title from the pane title the user entered', () => {
+  const terminal = { handle: 'h', worktreeId: 'w', title: 'Shell', connected: true }
+  expect(parseTerminals({ terminals: [{ ...terminal, paneTitle: 'Task' }] })[0]).toMatchObject({
+    title: 'Shell',
+    paneTitle: 'Task',
   })
   expect(parseTerminals({ terminals: [{ ...terminal, paneTitle: null }] })[0]).not.toHaveProperty('paneTitle')
 })
 
-test('빠른 명령의 저장소 범위와 입력 방식을 유지하고 불완전한 에이전트 요청은 거부한다', () => {
+test('keeps the repository scope and input mode of quick commands, and rejects incomplete agent requests', () => {
   const shell = {
     id: 'a',
-    label: '명령',
+    label: 'Command',
     command: 'echo one',
     appendEnter: false,
     scope: { type: 'repo', repoId: 'r' },
   }
-  const prompt = { id: 'b', label: '질문', action: 'agent-prompt', agent: 'codex', prompt: '확인' }
+  const prompt = { id: 'b', label: 'Question', action: 'agent-prompt', agent: 'codex', prompt: 'check' }
   expect(QuickList.parse({ terminalQuickCommands: [shell, prompt] })).toEqual([
-    { id: 'a', value: { kind: 'shell', label: '명령', text: 'echo one', repoId: 'r', enter: false } },
-    { id: 'b', value: { kind: 'agent', label: '질문', agent: 'codex', text: '확인' } },
+    { id: 'a', value: { kind: 'shell', label: 'Command', text: 'echo one', repoId: 'r', enter: false } },
+    { id: 'b', value: { kind: 'agent', label: 'Question', agent: 'codex', text: 'check' } },
   ])
   expect(QuickList.safeParse({ terminalQuickCommands: [{ ...shell, action: 'agent-prompt' }] }).success).toBe(false)
 })
 
-test('터미널의 탭과 분할 칸을 agent.list의 paneKey로 잇는다', () => {
+test('joins terminal tabs and split panes with the paneKey of agent.list', () => {
   const t = { handle: 'term_1', worktreeId: 'w', tabId: 'tab' }
   const list = parseTerminals({ terminals: [{ ...t, leafId: 'leaf' }, t] })
   expect(list[0]?.paneKey).toBe('tab:leaf')

@@ -76,14 +76,14 @@
   font-size: 11.5px;
   color: var(--muted);
 }
-/* 상태 점과 헷갈리지 않게 네모로 둔다. */
+/* Square, so it is not confused with the status dot. */
 .cn-swatch {
   width: 8px;
   height: 8px;
   flex: none;
   border-radius: 2px;
 }
-/* 운영 서버. 목록과 탭에서 같은 모양이다. */
+/* Production servers. Looks the same in the list and the tabs. */
 .cn-prod {
   flex: none;
   padding: 1px 6px;

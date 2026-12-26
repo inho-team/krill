@@ -6,15 +6,15 @@ import { unsaved } from '../api/drafts.js'
 import { useI18n } from '../i18n/index.js'
 import { Button, CloseButton, fieldOf, Frame } from '../worktree/Frame.js'
 
-/** 할 일. new의 path는 만들 폴더(맨 위면 ''), 나머지는 고른 항목이다. */
+/** The action. For new, path is the folder to create in ('' at the top); otherwise it is the selected item. */
 export type FileTask = { op: 'new' | 'rename' | 'delete'; path: string; folder: boolean }
 
-/** 파일을 만들거나 이름을 바꾸거나 지운다. 이미 있는 이름은 덮어쓰지 않는다. */
+/** Creates, renames or deletes a file. Never overwrites an existing name. */
 export function FileDialog(p: {
   store: PitterStore
   worktree: WorktreeRef
   task: FileTask
-  /** 바꾼 뒤(결과를 모를 때도) 파일 목록을 다시 읽는다. */
+  /** Rereads the file list after the change (also when the result is unknown). */
   onChanged(created?: string): void
   stillSelected?(): boolean
   onClose(): void
@@ -61,7 +61,7 @@ export function FileDialog(p: {
             : await files.rename(hostId, { ...at, from: path, to: to.data })
         if (r.state === 'exists') return setError(t('files.exists', { path: to.data }))
         if (op === 'rename') store.moveFiles(worktree, path, to.data)
-        // 빈 파일은 바로 쓸 수 있게 편집기로 연다.
+        // Opens an empty file in the editor so it can be written right away.
         else {
           if (p.stillSelected && !p.stillSelected()) return
           const id = store.openFile(worktree, to.data)
@@ -128,7 +128,7 @@ export function FileDialog(p: {
             autoComplete="off"
             spellCheck={false}
             onFocus={(e) => {
-              // 이름을 바꿀 때는 폴더와 확장자를 빼고 이름만 골라 둔다.
+              // When renaming, selects only the name, without the folder and extension.
               const end = e.target.value.length
               const dot = folder ? -1 : name.lastIndexOf('.')
               if (op === 'rename')

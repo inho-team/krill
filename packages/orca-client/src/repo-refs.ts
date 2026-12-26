@@ -4,10 +4,10 @@ import { callOrca, type OrcaConnection } from './rpc.js'
 const DefaultShape = z.object({ defaultBaseRef: z.string().nullable() })
 const SearchShape = z.object({ refs: z.array(z.string()) })
 
-/** 화면에 보이는 이름이자 만들 때 넘기는 기준. */
+/** The name shown on screen, and the base passed when creating. */
 const short = (ref: string) => ref.replace(/^refs\/(heads|remotes)\//, '')
 
-/** 새 워크트리가 갈라질 기준의 기본값. 저장소에서 정하지 못하면 null이다. */
+/** Default base for a new worktree to branch from. null if the repository cannot determine it. */
 export async function defaultBaseRef(conn: OrcaConnection, repoId: string): Promise<string | null> {
   const r = await callOrca(conn, 'repo.baseRefDefault', { repo: `id:${repoId}` }, DefaultShape)
   return r.defaultBaseRef && short(r.defaultBaseRef)

@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { mountCalendar, CalendarConflict } from '../src/schedule/calendar.js'
 import { ScheduleChange } from '@pitter/protocol'
 
-const event = { title: '회의', date: '2026-12-22', time: '09:00', end: '10:00', note: '메모', repeat: 'once' }
+const event = { title: 'Meeting', date: '2026-12-22', time: '09:00', end: '10:00', note: 'Note', repeat: 'once' }
 function fixture(remote = false) {
   const app = new Hono()
   const service = {
@@ -22,7 +22,7 @@ function fixture(remote = false) {
     })
   return { app, post, service }
 }
-test('외부 캘린더에는 자동 실행이나 티켓 정보를 보낼 수 없다', async () => {
+test('automatic runs and ticket information cannot be sent to an external calendar', async () => {
   const { post, service } = fixture()
   for (const item of [
     { ...event, memberId: 'm1' },
@@ -40,13 +40,13 @@ test('외부 캘린더에는 자동 실행이나 티켓 정보를 보낼 수 없
     }).success,
   ).toBe(false)
 })
-test('수정과 삭제에 버전이 필요하며 충돌은 덮어쓰지 않는다', async () => {
+test('an edit or delete needs the version, and a conflict does not overwrite', async () => {
   const { post, service } = fixture()
   expect((await post({ type: 'delete', id: 'x' })).status).toBe(400)
   service.write.mockRejectedValueOnce(new CalendarConflict())
   expect((await post({ type: 'update', id: 'x', version: 'v1', event })).status).toBe(409)
 })
-test('원격 기기는 계정 연결을 바꿀 수 없다', async () => {
+test('a remote device cannot change the account connection', async () => {
   const { post, service } = fixture(true)
   expect((await post({}, 'connect')).status).toBe(403)
   expect((await post({}, 'disconnect')).status).toBe(403)

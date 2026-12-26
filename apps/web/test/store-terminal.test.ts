@@ -128,13 +128,13 @@ test('reattaches with backoff when the stream closes but the host stays connecte
     expect(types(fake.sent)).toEqual([])
     vi.advanceTimersByTime(1000)
     expect(types(fake.sent)).toEqual(['terminal.attach'])
-    // 두 번째로 끊기면 더 오래 기다린다.
+    // Waits longer after the second disconnect.
     fake.emit({ v: 1, type: 'terminal.ended', hostId: 'h1', terminalId: 'term-1', reason: 'closed 1006' })
     vi.advanceTimersByTime(1000)
     expect(types(fake.sent)).toEqual(['terminal.attach'])
     vi.advanceTimersByTime(1000)
     expect(types(fake.sent)).toEqual(['terminal.attach', 'terminal.attach'])
-    // 닫은 칸은 다시 붙지 않는다.
+    // A closed pane does not reconnect.
     fake.emit({ v: 1, type: 'terminal.ended', hostId: 'h1', terminalId: 'term-1', reason: 'closed 1006' })
     session.dispose()
     vi.advanceTimersByTime(60_000)

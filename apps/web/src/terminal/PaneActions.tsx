@@ -144,7 +144,7 @@ export function PaneStatus({
           {t('term.reconnecting')}
         </div>
       )}
-      {/* 이 화면이 폰 크기로 쓰는 중이면 되돌리라고 알리지 않는다. */}
+      {/* Does not suggest restoring while this screen is the one using it at phone size. */}
       {!mobile && !phone && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
       <DaemonBanner store={store} hostId={hostId} terminalId={terminalId} />
       <GapBanner store={store} hostId={hostId} terminalId={terminalId} />

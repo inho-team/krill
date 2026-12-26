@@ -19,7 +19,7 @@ export default function KnowledgeTopicScreen() {
   return <Page key={topic} id={topic} />
 }
 
-/** 주제 하나. 묻기, 자료, 지난 질문을 한 칸씩 보인다. */
+/** One topic. Shows asking, sources and past questions one section at a time. */
 function Page({ id }: { id: string }) {
   const snapshot = useKnowledge('all', (k) => k.snapshot())
   const sources = useKnowledge(`sources/${id}`, (k) => k.sources(id))
@@ -97,7 +97,7 @@ function Page({ id }: { id: string }) {
   )
 }
 
-/** 지난 질문. 대화마다 첫 질문을 보이고, 누르면 그 대화를 이어서 묻는다. */
+/** Past questions. Shows the first question of each conversation; tapping one continues that conversation. */
 function Threads({ answers, onPick }: { answers: KnowledgeAnswer[] | undefined; onPick(id: string): void }) {
   const insets = useSafeAreaInsets()
   return (

@@ -5,7 +5,7 @@ export type Building = {
   ring: P2[]
   holes: P2[][]
   h: number
-  /** 지도에 높이가 없어 지어냈다. */
+  /** The map has no height, so it was made up. */
   guessed: boolean
   name?: string
 }
@@ -23,7 +23,7 @@ export type Path = { cls: string; w: number; cross: boolean; pts: P2[] }
 export type Area = { kind: 'water' | 'park'; ring: P2[] }
 export type Spot = { kind: string; p: P2; name?: string; sub?: string }
 
-/** 동네 하나의 지도. 좌표는 가운데에서 잰 m이고 x는 동쪽, z는 남쪽이다. */
+/** The map of one place. Coordinates are in m from the center, x is east and z is south. */
 export type PlaceData = {
   name: string
   lat: number
@@ -49,7 +49,7 @@ export const emptyPlace = (): PlaceData => ({
   nodes: [],
 })
 
-/** 바닥에 번진 불빛. */
+/** Light spread on the ground. */
 export type Glow = {
   x: number
   z: number
@@ -60,10 +60,10 @@ export type Glow = {
   color: string
   k: number
 }
-/** 카메라가 있는 자리. yaw 0은 북쪽을 본다. */
+/** Where the camera is. yaw 0 looks north. */
 export type View = { x: number; y: number; z: number; yaw: number; pitch: number; drone: boolean }
 
-/** scene.json에서 키트가 쓰는 값. 검사는 서버가 한다. */
+/** The values of scene.json that the kit uses. The server validates them. */
 export type SceneSettings = {
   title: string
   start?: { x: number; z: number; heading?: number }
@@ -72,7 +72,7 @@ export type SceneSettings = {
   snow?: number
   signs?: number
 }
-/** 부모가 틀에 넘기는 것. files의 값은 base64다. */
+/** What the parent hands to the frame. The values of files are base64. */
 export type ScenePayload = {
   kit: string
   settings: SceneSettings
@@ -81,7 +81,7 @@ export type ScenePayload = {
   credits: string[]
   view?: View
   low?: boolean
-  /** 찍기: 조작 화면을 숨긴다. */
+  /** Capture: hides the controls. */
   shot?: boolean
   lang?: 'ko' | 'en'
 }

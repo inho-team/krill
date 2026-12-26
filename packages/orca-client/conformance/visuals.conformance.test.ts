@@ -13,9 +13,9 @@ import {
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// 채팅 그림의 전제: Pitter로 만든 채팅도 그림 폴더를 받고, 그 그림과 이미지를 Pitter의 연결로 읽는다.
+// Assumptions of chat visuals: a chat created by Pitter also gets a visuals folder, and its visuals and images are read over Pitter's connection.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 
 let conn: OrcaConnection
@@ -30,7 +30,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const id of sessions) {
-    console.log(`시험 채팅 닫기: ${id}`)
+    console.log(`Closing test chat: ${id}`)
     await closeAgentSession(conn, id).catch(() => undefined)
   }
   if (conn) await destroyScratchWorktrees(conn)
@@ -55,7 +55,7 @@ const ask = (file: string) =>
   `printf '%s' '<h1>probe</h1><img src="probe.png">' > "$ORCA_CHAT_SCRATCH_DIR/${file}"\n` +
   `Then reply with only this line:\n::orca-visual{file="${file}" title="Probe"}`
 
-test('시험 채팅이 만든 그림과 이미지를 읽는다', { timeout: 900_000 }, async () => {
+test('reads the visual and images made by a test chat', { timeout: 900_000 }, async () => {
   const sessionId = `krill-${randomUUID()}`
   await createEmptyAgentSession(conn, { sessionId, worktreeId: base, agent: AGENT })
   sessions.push(sessionId)
@@ -66,7 +66,7 @@ test('시험 채팅이 만든 그림과 이미지를 읽는다', { timeout: 900_
   expect(visual.ok && visual.html).toContain(`data:image/png;base64,${PNG}`)
   expect(await readAgentVisual(conn, sessionId, 'none.html', { lang: 'ko' })).toEqual({ ok: false, reason: 'missing' })
 
-  // 대화를 비워도 앞 그림과 새 그림을 모두 읽는다.
+  // Even after clearing the conversation, both the earlier and the new visual are readable.
   await clearAgentSession(conn, sessionId, 0)
   await turn(sessionId, ask('after.html'))
   for (const file of ['probe.html', 'after.html'])

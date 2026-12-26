@@ -10,7 +10,7 @@ const layout = {
   first: { direction: 'down' as const, ratio: 0.4, first: 'a', second: 'b' },
   second: 'c',
 }
-test('가로와 세로 경계가 섞인 배치에서 사라진 칸만 접는다', () => {
+test('folds only missing panes in a layout with mixed horizontal and vertical borders', () => {
   const pos = locate(layout)
   expect(pos.panes.get('b')).toEqual({ x: 0, y: 0.4, w: 0.6, h: 0.6 })
   expect(restoreLayout(layout, ['a', 'c'])).toEqual({ ...layout, first: 'a' })
@@ -18,7 +18,7 @@ test('가로와 세로 경계가 섞인 배치에서 사라진 칸만 접는다'
   expect(restoreLayout({ ...layout, ratio: 2 }, ['a', 'c'])).toBeUndefined()
   expect(restoreLayout(layout, ['a', 'c', 'missing'])).toBeUndefined()
 })
-test('저장한 분할 비율과 선택을 복원하고 제목은 저장하지 않는다', () => {
+test('restores the saved split ratio and selection without saving titles', () => {
   localStorage.clear()
   const base = createPitterStore(fakeClient().client).get()
   const panes = ['a', 'b', 'c'].map((terminalId) => ({
@@ -39,7 +39,7 @@ test('저장한 분할 비율과 선택을 복원하고 제목은 저장하지 �
       worktrees: [
         {
           ...sampleTree[0]!.worktrees[0]!,
-          terminals: panes.map((p) => ({ id: p.terminalId, title: 'live', paneTitle: '호스트 제목' })),
+          terminals: panes.map((p) => ({ id: p.terminalId, title: 'live', paneTitle: 'Host title' })),
         },
       ],
     },
@@ -50,14 +50,14 @@ test('저장한 분할 비율과 선택을 복원하고 제목은 저장하지 �
     trees: { h1: tree },
   })
   const tab = state.tabs[0]
-  if (tab?.kind !== 'terminal') throw new Error('터미널을 복원하지 못했다.')
+  if (tab?.kind !== 'terminal') throw new Error('The terminal was not restored.')
   expect(layoutOf(tab)).toEqual(layout)
   expect(shownPane(tab)?.terminalId).toBe('a')
-  expect(shownPane(tab)?.paneTitle).toBe('호스트 제목')
+  expect(shownPane(tab)?.paneTitle).toBe('Host title')
   localStorage.clear()
 })
 
-test('같은 축의 세 칸을 삼등분하고 그 안의 세로 분할은 따로 맞춘다', () => {
+test('divides three panes on one axis evenly and fits the vertical split inside separately', () => {
   const tree = equalizeLayout({ direction: 'right', ratio: 0.75, first: layout, second: 'd' })
   const { panes } = locate(tree)
   for (const box of panes.values()) expect(box.w).toBeCloseTo(1 / 3)
@@ -68,7 +68,7 @@ test('같은 축의 세 칸을 삼등분하고 그 안의 세로 분할은 따�
   expect(equalizeLayout(tree)).toEqual(tree)
 })
 
-test('칸을 옮기면 비어 있는 상위 분할을 접고 대상만 절반으로 나눈다', () => {
+test('moving a pane folds the emptied parent split and halves only the target', () => {
   for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
     const tree = movePane(layout, 'a', 'c', edge)
     const before = edge === 'left' || edge === 'top'
@@ -91,14 +91,14 @@ test('칸을 옮기면 비어 있는 상위 분할을 접고 대상만 절반으
   expect(movePane(layout, 'a', 'gone', 'left')).toBe(layout)
 })
 
-test('칸 경계까지의 상대 거리가 같으면 위와 아래를 먼저 고른다', () => {
+test('when relative distances to the edges are equal, picks up and down first', () => {
   expect(nearestEdge(0.5, 0.5)).toBe('top')
   expect(nearestEdge(0.75, 0.75)).toBe('bottom')
   expect(nearestEdge(0.1, 0.2)).toBe('left')
   expect(nearestEdge(0.95, 0.6)).toBe('right')
 })
 
-test('탭 분리와 합치기는 셸을 열거나 입력을 보내지 않고 같은 칸의 메모리를 유지한다', () => {
+test('detaching and merging tabs keeps the same pane memory without opening a shell or sending input', () => {
   const fake = fakeClient()
   const store = createPitterStore(fake.client)
   store.attachTerminal('h', 'a', 'a', 'w')
@@ -124,7 +124,7 @@ test('탭 분리와 합치기는 셸을 열거나 입력을 보내지 않고 같
   expect(fake.sent).toEqual([])
 })
 
-test('다른 기기나 워크트리로 칸을 합치지 않는다', () => {
+test('does not merge panes into another device or worktree', () => {
   const store = createPitterStore(fakeClient().client)
   store.attachTerminal('h', 'a', 'a', 'w')
   store.attachTerminal('h', 'b', 'b', 'other')

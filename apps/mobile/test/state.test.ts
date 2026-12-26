@@ -8,10 +8,10 @@ import { greeting, hosts, sessions, trees } from './fixture'
 const full = (): Lists =>
   Object.entries(trees).reduce((l, [id, repos]) => applyTree(l, id, repos), greeting().reduce(applyMessage, EMPTY))
 
-test('답이 필요한 묶음을 앞에 두고 나머지 순서는 지킨다', () => {
+test('puts the group that needs an answer first and keeps the rest in order', () => {
   const v = botsView(full())
   expect(v.needs).toBe(1)
-  expect(v.assistant?.text).toBe('서하가 릴리스 노트를 쓰고 있어요.')
+  expect(v.assistant?.text).toBe('서하 is writing the release notes.')
   expect(v.sections.map((s) => [s.kind, s.rows.map((r) => `${r.name}:${r.status}`)])).toEqual([
     ['loose', ['Fix flaky upload test:need']],
     ['team', ['서하:work', '태오:done', '하린:idle']],
@@ -19,16 +19,16 @@ test('답이 필요한 묶음을 앞에 두고 나머지 순서는 지킨다', (
   ])
   const seoha = v.sections[1]!.rows[0]!
   expect(seoha).toMatchObject({ lead: true, host: '노트북', branch: 'docs/release-0.3.1-result' })
-  expect(v.sections[1]!.rows[2]).toMatchObject({ role: '배포 담당' })
+  expect(v.sections[1]!.rows[2]).toMatchObject({ role: 'Deployment' })
 })
 
-test('팀에 묶인 세션과 비서는 Bot 없는 세션에 다시 나오지 않는다', () => {
+test('sessions bound to a team and the assistant do not appear again under sessions without a Bot', () => {
   const names = botsView(full()).sections.flatMap((s) => s.rows.map((r) => r.name))
   expect(names).not.toContain('Pitter')
   expect(new Set(names).size).toBe(names.length)
 })
 
-test('컴퓨터가 끊기면 그 세션 상태를 지우고 저장소 목록은 남긴다', () => {
+test('when a computer disconnects, clears its session states and keeps its repository list', () => {
   const cut = hosts.map((h) => (h.id === 'pc' ? { ...h, state: 'disconnected' as const } : h))
   const l = applyMessage(full(), { v: 1, type: 'hosts.changed', hosts: cut })
   expect(l.sessions).not.toHaveProperty('pc')
@@ -36,45 +36,45 @@ test('컴퓨터가 끊기면 그 세션 상태를 지우고 저장소 목록은 
   expect(botsView(l).needs).toBe(0)
 })
 
-test('지운 컴퓨터는 모두 지운다', () => {
+test('clears everything of a deleted computer', () => {
   const l = applyMessage(full(), { v: 1, type: 'hosts.changed', hosts: [hosts[0]!] })
   expect(Object.keys(l.trees)).toEqual(['laptop'])
   expect(Object.keys(l.sessions)).toEqual(['laptop'])
 })
 
-test('다시 붙은 서버의 목록으로 바꾼다', () => {
+test('switches to the lists of a reconnected server', () => {
   const l = applyMessage(full(), { v: 1, type: 'agents.changed', hostId: 'pc', sessions: [], available: [] })
   expect(l.sessions['pc']).toEqual([])
   expect(l.sessions['laptop']).toEqual(sessions()['laptop'])
 })
 
-test('모르는 메시지는 넘기고, 아는 메시지의 모양이 다르면 종류만 담아 알린다', () => {
+test('passes over unknown messages, and for a known message with a different shape reports only its type', () => {
   const l = full()
   expect(applyMessage(l, { v: 1, type: 'future.thing' } as unknown as ServerMessage)).toBe(l)
-  const bad = { v: 1, type: 'tickets.changed', tickets: '비밀' } as unknown as ServerMessage
+  const bad = { v: 1, type: 'tickets.changed', tickets: 'secret' } as unknown as ServerMessage
   expect(() => applyMessage(l, bad)).toThrow(BadMessage)
-  expect(() => applyMessage(l, bad)).not.toThrow(/비밀/)
+  expect(() => applyMessage(l, bad)).not.toThrow(/secret/)
 })
 
-test('스페이스는 워크트리마다 세션 상태를 모은다', () => {
+test('a space gathers session states per worktree', () => {
   const [laptop, pc, server] = spacesView(full())
   expect(laptop!.repos[0]!.worktrees.map((w) => [w.branch, w.status, w.sessions.length])).toEqual([
     ['main', 'idle', 1],
     ['docs/release-0.3.1-result', 'work', 1],
     ['feat/desktop-tabs', undefined, 0],
   ])
-  // 태오가 맡은 세션이다. Bots 탭과 같은 '끝남'이어야 한다.
+  // A session assigned to the member taeo. It must be 'done', the same as on the Bots tab.
   expect(pc!.repos[0]!.worktrees.map((w) => w.status)).toEqual(['done', 'need'])
   expect(server).toMatchObject({ loading: false, error: false, repos: [] })
 })
 
-test('저장소 목록을 읽지 못하면 마지막 목록을 남기고 오류를 표시한다', () => {
+test('if the repository list cannot be read, keeps the last list and marks the error', () => {
   const l = applyTree(full(), 'laptop', undefined)
   expect(spacesView(l)[0]).toMatchObject({ error: true })
   expect(spacesView(l)[0]!.repos).toHaveLength(1)
 })
 
-test('티켓은 진행 중인 것부터 묶는다', () => {
+test('groups tickets starting with those in progress', () => {
   expect(ticketsView(full()).map((g) => [g.status, g.rows.map((r) => [r.key, r.assignee])])).toEqual([
     ['progress', [['PIT-40', '서하']]],
     ['todo', [['PIT-41', undefined]]],
@@ -83,15 +83,15 @@ test('티켓은 진행 중인 것부터 묶는다', () => {
   ])
 })
 
-test('비서 설정은 옛 서버면 없고, 짓지 않은 이름은 이름으로 치지 않는다', () => {
+test('the assistant settings are absent on an old server, and a name not chosen by the user does not count as one', () => {
   const of = (bot?: AssistantBot) =>
     applyMessage(EMPTY, { v: 1, type: 'teams.changed', teams: [], members: [], ...(bot ? { assistantBot: bot } : {}) })
   expect(assistantBot(of())).toEqual({})
   expect(assistantBot(of(DEFAULT_ASSISTANT))).toEqual({ bot: DEFAULT_ASSISTANT })
-  expect(assistantBot(of({ ...DEFAULT_ASSISTANT, name: '하루' })).name).toBe('하루')
+  expect(assistantBot(of({ ...DEFAULT_ASSISTANT, name: 'Haru' })).name).toBe('Haru')
 })
 
-test('Bot 목록에 든 비서는 맨 위에만 보이고, 고르는 곳에서는 이름으로 찾는다', () => {
+test('an assistant in the Bot list shows only at the top, and pickers find it by name', () => {
   const l = full()
   const teams = l.teams!
   const team = { ...teams.teams[0]!, memberIds: [...teams.teams[0]!.memberIds, 'assistant'] }
@@ -101,12 +101,12 @@ test('Bot 목록에 든 비서는 맨 위에만 보이고, 고르는 곳에서�
       .sections.flatMap((s) => s.rows)
       .some((r) => r.memberId === 'assistant'),
   ).toBe(false)
-  expect(jumpItems(next, '비서').some((x) => x.id === 'bot/assistant')).toBe(false)
+  expect(jumpItems(next, 'Assistant').some((x) => x.id === 'bot/assistant')).toBe(false)
   const ticket = { ...l.tickets![0]!, assigneeId: 'assistant' }
   expect(JSON.stringify(ticketsView({ ...next, tickets: [ticket] }))).toContain('Pitter')
 })
 
-test('맡은 일의 대화는 Bot의 것으로 보이고 메인 대화를 밀어내지 않는다', () => {
+test("chats for assigned work show as the Bot's and do not push out the main chat", () => {
   const l = full()
   const loose = botsView(l).sections.find((s) => s.kind === 'loose')!.rows[0]!.session!
   const teams = l.teams!
@@ -116,7 +116,7 @@ test('맡은 일의 대화는 Bot의 것으로 보이고 메인 대화를 밀어
   const v = botsView(next)
   expect(v.sections.some((s) => s.kind === 'loose')).toBe(false)
   const seoha = v.sections.flatMap((s) => s.rows).find((r) => r.name === '서하')!
-  // 맡은 일이 답을 기다리면 그 대화를 연다.
+  // If the assigned work waits for an answer, open that chat.
   expect(seoha).toMatchObject({ status: 'need', session: loose })
   expect(whoIs(next, loose).name).toBe('서하')
   expect(workRows(next, seoha.memberId!)).toMatchObject([{ status: 'need', session: loose }])

@@ -7,8 +7,8 @@ import { BROWSER_STATUS } from './browser-status.js'
 import { BrowserError } from './browser-url.js'
 
 /**
- * 폰에서 쓰는 내 브라우저 탭. 외부 포트에만 붙인다.
- * 목록을 보고 빌리고 여는 일은 관리 잠금을 푼 기기만 한다. 이미 빌린 탭은 잠금이 다시 걸려도 돌려줄 때까지 쓴다.
+ * My browser tabs used from a phone. Attached only to the external port.
+ * Only a device that opened the admin lock can list, borrow and open. A tab already borrowed can be used until it is given back, even if the lock closes again.
  */
 export function mountMineRoutes(
   app: Hono,
@@ -27,10 +27,11 @@ export function mountMineRoutes(
       return c.json(body, status)
     }
   }
-  const locked = (c: Context) => c.json({ code: 'locked', message: '관리 잠금을 풀어야 한다.' } satisfies ApiError, 403)
+  const locked = (c: Context) =>
+    c.json({ code: 'locked', message: 'The admin lock must be opened.' } satisfies ApiError, 403)
   const id = (c: Context) => c.req.param('id')!
   const mine = (c: Context) => {
-    if (!browser.isMine(id(c))) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${id(c)}`)
+    if (!browser.isMine(id(c))) throw new BrowserError('page_closed', `This page is closed or does not exist: ${id(c)}`)
     return id(c)
   }
 
@@ -46,11 +47,12 @@ export function mountMineRoutes(
       ...(open ? {} : { locked: true as const }),
     } satisfies BrowserMine)
   })
-  // 새 탭은 연 폰이 바로 쓴다.
+  // A new tab is used right away by the phone that opened it.
   app.post(base, async (c) => {
     if (!unlocked(c)) return locked(c)
     const body = BrowserAddress.omit({ host: true }).safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return c.json({ code: 'bad_request', message: '주소가 필요하다.' } satisfies ApiError, 400)
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: 'An address is required.' } satisfies ApiError, 400)
     return run(c, async () => {
       const page = browser.openMine(browser.typed(body.data.url, body.data.typed))
       await lent.take(page.id, deviceOf(c))

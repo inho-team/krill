@@ -1,6 +1,6 @@
-// vitest를 돌릴 수 없는 Windows PC에서 쓸 확인 묶음(out/krill-d1-win.zip)을 만든다.
-//   node scripts/pack-check.mjs <orca 1.4.314에서 꺼낸 orca-terminal-host.exe>
-//   node scripts/pack-check.mjs --local   이 기기에서 바로 돌릴 폴더(out/check)만 만든다
+// Makes the check bundle (out/krill-d1-win.zip) for Windows PCs that cannot run vitest.
+//   node scripts/pack-check.mjs <orca-terminal-host.exe taken from orca 1.4.314>
+//   node scripts/pack-check.mjs --local   Makes only the folder (out/check) to run directly on this device
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'

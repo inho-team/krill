@@ -1,6 +1,6 @@
 type Node = { type: string; value?: string; children?: Node[] }
 
-/** 글 안의 줄바꿈 하나를 <br>로 바꾸는 remark 플러그인. 코드는 text 노드가 아니라 바뀌지 않는다. */
+/** A remark plugin that turns a single line break in text into <br>. Code is not a text node, so it is unchanged. */
 export function remarkBreaks() {
   const visit = (node: Node) => {
     if (!node.children) return

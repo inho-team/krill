@@ -7,28 +7,28 @@ import { placeOf, type Columns, type Nav, type Place, type Tab } from '../state/
 const Layout = createContext<Columns>('one')
 export const ColumnsProvider = Layout.Provider
 
-/** 지금 배치. 연결하기 전에는 레일이 없어 폭과 관계없이 한 화면이다. */
+/** The current layout. Before connecting there is no rail, so it is one screen at any width. */
 export const useColumns = (): Columns => useContext(Layout)
 
 export const usePlace = (): Place => placeOf(useRootNavigationState() as Nav | undefined)
 
-/** 창 전체의 안전 여백. 칸 안의 여백은 레일과 위쪽 띠가 피한 만큼 뺀 값이다. */
+/** The safe area of the whole window. The margin inside a column is what is left after the rail and the top strip have avoided it. */
 const WindowInsets = createContext<EdgeInsets | undefined>(undefined)
 export const WindowInsetsProvider = WindowInsets.Provider
 
-/** 창을 가득 덮는 창(Modal)에서 쓴다. */
+/** Used in dialogs (Modal) that cover the whole window. */
 export function useWindowInsets(): EdgeInsets {
   const near = useSafeAreaInsets()
   return useContext(WindowInsets) ?? near
 }
 
-/** 왼쪽 목록 칸 안인가. */
+/** Whether this is inside the left list column. */
 const Side = createContext(false)
-/** 작업 화면의 첫 화면인가. 뒤에 빈 화면뿐이라 뒤로 단추를 감춘다. */
+/** Whether this is the first screen of the work area. Only an empty screen lies behind it, so the back button is hidden. */
 const First = createContext(false)
 export const useFirst = () => useContext(First)
 
-/** 목록 칸. 안의 줄은 작업 화면을 갈아 끼운다. */
+/** The list column. Its rows replace what is in the work area. */
 export function SidePane({ children }: { children: ReactNode }) {
   const insets = useWindowInsets()
   return (
@@ -38,12 +38,12 @@ export function SidePane({ children }: { children: ReactNode }) {
   )
 }
 
-/** 작업 화면 칸의 화면 하나. */
+/** One screen in the work area column. */
 export function WorkPane({ id, modal, children }: { id: string; modal: boolean; children: ReactNode }) {
   const insets = useWindowInsets()
   const columns = useColumns()
   const first = usePlace().open?.key === id
-  // iOS의 시트는 창 위에 따로 뜬다. 나머지는 레일과 위쪽 띠의 안쪽에 있다.
+  // An iOS sheet floats separately above the window. Everything else is inside the rail and the top strip.
   const inside = columns !== 'one' && !(modal && Platform.OS === 'ios')
   return (
     <SafeAreaInsetsContext.Provider value={inside ? { ...insets, top: 0, left: 0 } : insets}>
@@ -52,7 +52,7 @@ export function WorkPane({ id, modal, children }: { id: string; modal: boolean; 
   )
 }
 
-/** 목록에서 고른 화면을 연다. 목록 칸에서는 열려 있던 화면을 닫고 그 자리에 연다. */
+/** Opens the screen chosen in the list. From the list column, it closes the open screen and opens in its place. */
 export function useGo(): (href: Href) => void {
   const side = useContext(Side)
   return (href) => {
@@ -61,7 +61,7 @@ export function useGo(): (href: Href) => void {
   }
 }
 
-/** 목록 칸에서만 지금 열린 화면을 준다. 그 줄을 고른 색으로 보인다. */
+/** Returns the open screen, only in the list column, so that its row shows in the selected color. */
 export function useOpened(): Place['open'] {
   const side = useContext(Side)
   const { open } = usePlace()
@@ -70,7 +70,7 @@ export function useOpened(): Place['open'] {
 
 const PATHS = { index: '/', dms: '/dms', activity: '/activity', more: '/more' } as const
 
-/** 탭을 바꾼다. 세 칸이면 목록만 바뀌고, 아니면 열린 화면을 닫고 그 탭을 보인다. */
+/** Switches tabs. With three columns only the list changes; otherwise the open screen closes and the tab shows. */
 export function useShowTab(): (tab: Tab) => void {
   const { tabsKey } = usePlace()
   const navigation = useNavigationContainerRef()

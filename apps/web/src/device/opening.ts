@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import type { PitterStore } from '../api/store.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 
-// Android 에뮬레이터의 실행 번호는 재사용되므로 AVD 이름을 우선한다.
+// Android emulator run numbers are reused, so the AVD name takes priority.
 export function identity(d: EmulatorDeviceSummary): EmulatorTarget | null {
   const temporary = d.platform === 'android' && /^android:emulator-\d+$/.test(d.id)
   const avd = d.platform === 'android' && (!!d.avd || temporary)

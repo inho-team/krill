@@ -12,12 +12,12 @@ import {
 } from '@pitter/protocol'
 import { call, RequestFailed, type Credentials, type Fetch } from './api'
 
-/** 서버에 처음 붙을 때와 큰 폴더를 지울 때는 오래 걸린다. */
+/** The first connection to a server and deleting a large folder take long. */
 const OPEN_MS = 90_000
 const WORK_MS = 60_000
 const REMOVE_MS = 10 * 60_000
 
-/** 저장한 서버의 파일. 관리 잠금을 풀어 두었으면 그 표를 싣는다. 운영 서버와 전송은 표가 있어야 한다. */
+/** Files on a saved server. If the admin lock is open, its token is included. Production servers and transfers need the token. */
 export function remoteFiles(doFetch: Fetch, c: Credentials, unlocked: () => string | undefined) {
   const headers = (): Record<string, string> => {
     const token = unlocked()
@@ -43,7 +43,7 @@ export function remoteFiles(doFetch: Fetch, c: Credentials, unlocked: () => stri
   const post = (body: unknown = {}) => ({ method: 'POST', body })
   const done = async (path: string, init: Parameters<typeof call>[3]) => void (await send(path, has('ok'), init))
   const one = (id: string) => `/transfers/${encodeURIComponent(id)}`
-  /** 앱의 파일 부품에 넘길 주소. 토큰은 주소가 아니라 머리말에 싣는다. */
+  /** The address to give to the app's file component. The token goes in a header, not the address. */
   const content = (id: string, path: string, overwrite = false) => ({
     uri: `${c.origin}/api/v1${at(id, `/content${of(path)}`)}${overwrite ? '&overwrite=1' : ''}`,
     headers: { authorization: `Bearer ${c.token}`, ...headers() },
@@ -55,7 +55,7 @@ export function remoteFiles(doFetch: Fetch, c: Credentials, unlocked: () => stri
       send<RemoteText>(at(id, `/text${of(path)}`), has('hash'), { signal }),
     save: (id: string, body: RemoteTextSave) =>
       send<RemoteTextSaved>(at(id, '/text'), has('state'), { method: 'PUT', body }),
-    /** 지워진 글 파일을 다시 만든다. 그 사이 같은 이름이 생겼으면 거절한다. */
+    /** Creates a deleted text file again. Refused if the same name has appeared meanwhile. */
     create: (id: string, path: string, text: string) =>
       done(at(id, `/content${of(path)}`), {
         method: 'PUT',
@@ -76,7 +76,7 @@ export function remoteFiles(doFetch: Fetch, c: Credentials, unlocked: () => stri
     transfers: () => send<Transfer[]>('/transfers', Array.isArray),
     actTransfer: (id: string, action: TransferAction['action']) =>
       send<Transfer>(one(id), has('state'), post({ action })),
-    /** 멈추고 목록에서 뺀다. 끝난 것은 기록만 지운다. */
+    /** Stops it and removes it from the list. For a finished one, only the record is deleted. */
     cancelTransfer: (id: string) => send<TransferCanceled>(one(id), has('ok'), { method: 'DELETE' }),
   }
 }

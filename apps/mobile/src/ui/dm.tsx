@@ -1,5 +1,5 @@
 import type { Member } from '@pitter/protocol'
-import type { Href } from 'expo-router'
+import { router, type Href } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useConnection, useRooms } from '../connection/provider'
@@ -7,9 +7,9 @@ import { t } from '../i18n'
 import { places } from '../state/delegate'
 import { besideDm, dmPlace, dmRoom, threadPlace } from '../state/dms'
 import { isOpen } from '../state/layout'
-import type { SpaceRef } from '../state/views'
-import { useOpened } from './columns'
-import { openSession, StatusLabel } from './parts'
+import type { BotRow, SpaceRef } from '../state/views'
+import { useGo, useOpened } from './columns'
+import { openSession, sessionHref, StatusLabel, useSessionOpen } from './parts'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
@@ -26,6 +26,22 @@ export function useDmHref(): (memberId: string | undefined) => Href | undefined 
 export function useDmOpen(memberId: string | undefined): boolean {
   const opened = useOpened()
   return !!memberId && isOpen(opened, 'room/[id]', { id: dmRoom(memberId) })
+}
+
+/** What pressing a Bot row does. Opens the DM; without DMs (the assistant, older computers) opens the live conversation, or else the new task screen. */
+export function useBotDoor(row: BotRow): { open: (() => void) | undefined; on: boolean } {
+  const go = useGo()
+  const dm = useDmHref()(row.memberId)
+  const dmOn = useDmOpen(row.memberId)
+  const sessionOn = useSessionOpen(row.session)
+  const href = dm ?? (row.session && sessionHref(row.session))
+  const { memberId } = row
+  const open = href
+    ? () => go(href)
+    : memberId
+      ? () => router.push({ pathname: '/new', params: { member: memberId } })
+      : undefined
+  return { open, on: dm ? dmOn : sessionOn }
 }
 
 /** DM에 쓰는 말이 일할 곳. 스레드는 처음 정한 곳에서 하고, 새 말은 고를 수 있다. */

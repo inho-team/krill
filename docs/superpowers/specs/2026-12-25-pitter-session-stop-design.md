@@ -1,78 +1,78 @@
-# Pitter 다른 세션 멈추기·닫기 설계와 결과
+# Pitter: stopping and closing other sessions, design and result
 
-- 날짜: 2026-12-25
-- 상태: 구현함. 설계 승인을 따로 기다리지 않는 일로 맡았다
-- 앞 단계: [맡긴 일의 멈춤과 정리](2026-12-25-pitter-task-stop-design.md), [그 결과](../../analysis/51-o1-task-stop.md)
+- Date: 2026-12-25
+- Status: implemented. Assigned as work that does not wait for separate design approval
+- Previous step: [stopping and cleaning up handed-out work](2026-12-25-pitter-task-stop-design.md), [its result](../../analysis/51-o1-task-stop.md)
 
-## 의도
+## Intent
 
-에이전트가 사용자의 지시를 받아 다른 에이전트의 채팅을 멈추고 닫는다. `pitter task stop`은 자신이 맡긴 일에만 쓸 수 있어서, 사용자가 연 채팅은 화면에서만 멈출 수 있었다.
+An agent stops and closes another agent's chat on the user's instruction. `pitter task stop` works only on work the agent itself handed out, so chats opened by the user could be stopped only on screen.
 
-## 명령
+## Commands
 
 ```text
-pitter session stop <세션 ID> [--host 기기] [--json]
-pitter session close <세션 ID> [--stop] [--host 기기] [--json]
+pitter session stop <session ID> [--host device] [--json]
+pitter session close <session ID> [--stop] [--host device] [--json]
 ```
 
-| 답 | 뜻 | 종료 코드 |
+| Answer | Meaning | Exit code |
 | --- | --- | --- |
-| `stopped` | 멈춘 것을 확인했다. 채팅은 남는다 | 0 |
-| `idle` | 멈출 차례가 없었다 | 0 |
-| `unstopped` | 정지를 보냈지만 확인하지 못했다. `close --stop`이면 닫지도 않았다 | 1 |
-| `closed` | 닫혀서 열린 곳이 없는 것을 확인했다 | 0 |
-| `already` | orca가 아는 채팅이지만 이미 닫혀 있다 | 0 |
-| `unclosed` | 닫기를 보냈지만 확인하지 못했다 | 1 |
+| `stopped` | Confirmed that it stopped. The chat stays | 0 |
+| `idle` | There was no turn to stop | 0 |
+| `unstopped` | The stop was sent but could not be confirmed. With `close --stop`, it was not closed either | 1 |
+| `closed` | Confirmed that it closed and is not open anywhere | 0 |
+| `already` | orca knows the chat, but it is already closed | 0 |
+| `unclosed` | The close was sent but could not be confirmed | 1 |
 
-답에는 사람을 기다리던 채팅인지, 대기 중인 글의 수, 도는 백그라운드 작업의 수, 멈추면서 함께 끝난 백그라운드 작업의 수가 있다. 모르는 수는 `null`이고 "알 수 없다"고 적는다.
+The answer includes whether the chat was waiting for a person, the number of queued messages, the number of running background tasks, and the number of background tasks that ended with the stop. Unknown numbers are `null` and are written as "unknown".
 
-`close`는 일하는 중, 사람을 기다림, 백그라운드 작업이 도는 채팅을 거절한다. `--stop`이면 멈춘 것을 확인한 뒤 닫는다. 백그라운드 작업만 도는 채팅까지 거절하는 것은 처음 요구에 없던 것이다. 닫으면 그 작업을 잃을 수 있어 더했다.
+`close` refuses chats that are working, waiting for a person, or running background tasks. With `--stop`, it closes after confirming the stop. Refusing even chats that only have background tasks running was not in the original request. It was added because closing could lose those tasks.
 
-## 서버가 거절하는 것
+## What the server refuses
 
-| 대상 | 방법 |
+| Target | How |
 | --- | --- |
-| 자기 자신 | `session send`와 같은 확인을 쓴다. `/clear`한 채팅은 첫 ID로 견주고, 확인하지 못하면 하지 않는다 |
-| 비서의 메인 대화 | 저장한 비서 세션과 견준다. `/clear`한 뒤의 ID도 본다 |
-| 다른 기기의 채팅 | 지금의 허용 규칙(`allow`)을 그대로 쓴다. 이미 닫힌 채팅인지도 답하지 않는다 |
-| 터미널 에이전트 | 이유를 답한다. 프로세스를 끝내지 않는다 |
-| 자신이 맡긴, 끝나지 않은 일의 채팅 | `pitter task stop`·`close`를 안내한다. 그래야 실패 소식이 오지 않고 작업의 상태가 맞는다 |
-| 여러 세션 | 명령과 경로가 ID 하나만 받는다 |
+| Itself | Uses the same check as `session send`. A chat after `/clear` is compared by its first ID, and if this cannot be confirmed, nothing is done |
+| The assistant's main conversation | Compared with the stored assistant session. The ID after `/clear` is checked too |
+| Chats on another device | The current allow rule (`allow`) is used as is. It does not answer even whether the chat is already closed |
+| Terminal agents | Answers with the reason. It does not end the process |
+| Chats of unfinished work it handed out itself | Points to `pitter task stop` and `close`. That way no failure news arrives and the state of the task is right |
+| Several sessions | The command and the path accept only one ID |
 
-## 만든 방법
+## How it was built
 
-- **멈춤 확인은 한 벌이다.** `TaskWatch`에 있던 것을 `tasks/chat-halt.ts`로 꺼내 `task stop`과 함께 쓴다. 정지와 닫기를 보내는 코드도 같은 파일에 있다.
-- **걸려 있는 것은 구독 없이 읽는다.** orca의 `agentSession.history`가 대기 글, 백그라운드 작업, 답할 물음, 도는 차례를 준다. 백그라운드 작업을 멈출 줄 안다고 밝히지 않으면 orca가 일부를 빼고 주므로, 이 호출에서만 그 이름을 밝힌다.
-- **상태가 남은 채 멈춘 채팅:** Codex는 사람을 기다리다 멈추면 목록에 기다림이 남는다. 사용자의 채팅은 마지막 요청 ID를 몰라 `agent.wait`를 쓸 수 없다. 도는 차례가 없고 답할 물음도 없다고 orca가 답할 때만 멈춘 것으로 본다.
-- **맡긴 일의 채팅을 다른 세션이 멈추면** 맡긴 쪽에 `차례 실패` 소식이 간다. 닫으면 작업에도 닫음을 남겨 `task send`가 다시 열지 않는다.
+- **There is one stop confirmation.** What was in `TaskWatch` was taken out to `tasks/chat-halt.ts` and is shared with `task stop`. The code that sends stops and closes is in the same file.
+- **What is pending is read without subscribing.** orca's `agentSession.history` gives queued messages, background tasks, questions to answer and the running turn. If the caller does not declare that it can stop background tasks, orca leaves some out, so that name is declared only in this call.
+- **Chats that stopped while a state remains:** when Codex stops while waiting for a person, the waiting stays in the list. `agent.wait` cannot be used on the user's chats because the last request ID is unknown. A chat counts as stopped only when orca answers that there is no running turn and no question to answer.
+- **If another session stops the chat of handed-out work,** `turn failed` news goes to the side that handed it out. If it closes the chat, the close is also recorded on the task so that `task send` does not reopen it.
 
-## 기록
+## Records
 
-SQLite 표 `session_marks`(DB 버전 7)에 언제, 누가, 어느 세션을 멈추거나 닫았는지 최근 500개를 남긴다. 보내기 전에 쓰고 확인한 뒤 고치므로, 결과를 모르는 것도 "확인 못 함"으로 남는다. 보내지 못한 것이 확실하면 지운다.
+The SQLite table `session_marks` (DB version 7) keeps the latest 500 entries of when and by whom which session was stopped or closed. It is written before sending and corrected after confirming, so unknown results also remain as "not confirmed". If it is certain that nothing was sent, the entry is deleted.
 
-`pitter session show <세션 ID>`가 보여 준다. 닫힌 채팅은 "세션이 없다"는 답에 마지막 기록을 붙인다. 대상 채팅에 글로 알리지 않는다. 글을 보내면 멈춘 채팅이 다시 일하고, 닫은 채팅이 다시 열린다.
+`pitter session show <session ID>` shows them. For a closed chat, the last record is attached to the "no such session" answer. The target chat is not told by message. Sending a message would make a stopped chat work again and reopen a closed one.
 
-## 안내문을 둔 곳
+## Where the instructions are
 
-새 스킬을 만들지 않고 `pitter-agents`에 절을 뒀다. 대상을 찾는 `session list`·`show`·`read`가 이미 그 안내문에 있고, 멈추기 전에 반드시 쓰는 명령이다. 스킬 설명은 모든 세션이 늘 읽으므로 하나를 더하면 모두가 비용을 낸다. 찾기는 설치용 설명에 `stop, interrupt, cancel, kill, end or close another agent`를 넣어 해결했다.
+No new skill was made; a section was added to `pitter-agents`. `session list`, `show` and `read`, which find the target, are already in those instructions, and they are commands that must be used before stopping. Every session always reads skill descriptions, so adding one costs everyone. Discovery was solved by putting `stop, interrupt, cancel, kill, end or close another agent` in the installed description.
 
-## 확인
+## Checks
 
-`packages/server/scripts/session-check.ts`로 맥북의 시험용 저장소에 새로 연 Claude 채팅 하나에서 멈추기와 닫기를 한 번씩 했다. 끝나면 시험 워크트리를 지운다. 이미 있던 세션은 쓰지 않았다.
+With `packages/server/scripts/session-check.ts`, stop and close were each done once on one newly opened Claude chat in a test repository on the local Mac. The test worktree is deleted at the end. Existing sessions were not used.
 
-- 일하는 중인 채팅에서 자기 자신과 `--stop` 없는 닫기가 거절됐다.
-- 멈춘 것을 확인했고, 대기 중인 글 하나가 남았다고 알렸다. 채팅은 열린 채로 있었다.
-- **Claude는 차례를 멈추면 백그라운드 명령도 끝난다.** 프로세스가 없어진 것까지 봤다. orca의 목록은 조금 늦게 비므로 최대 3초 기다렸다가 답한다.
-- 닫은 뒤 열린 곳이 0이었고, 다시 닫으면 이미 닫혀 있다고 답했다. 기록은 닫힌 뒤에도 보였다.
+- In a working chat, targeting itself and closing without `--stop` were refused.
+- The stop was confirmed, and it reported that one queued message remained. The chat stayed open.
+- **When Claude's turn is stopped, its background commands end too.** This was checked down to the process being gone. orca's list empties a little late, so it waits up to 3 seconds before answering.
+- After closing, the number of open places was 0, and closing again answered that it was already closed. The record was visible after closing too.
 
-확인하지 못한 것:
+Not confirmed:
 
-- **Codex:** 주간 한도가 차서 실제로 돌리지 못했다. 위의 "상태가 남은 채 멈춘 채팅"은 자동 시험으로만 확인했다.
-- 사람을 기다리는 채팅을 실제로 멈추는 것, 다른 기기의 실제 채팅, 설치본.
+- **Codex:** could not actually be run because the weekly limit was used up. "Chats that stopped while a state remains" above was confirmed only by automated tests.
+- Actually stopping a chat waiting for a person, a real chat on another device, and the installed app.
 
-## 한계
+## Limits
 
-- 부른 쪽은 명령이 알려 준 세션 ID로 정한다. 실수를 막는 것이고 신원 증명이 아니다. 세션 ID를 모르는 터미널에서 부르면 자기 자신인지 가리지 못하고, 기록에는 기기와 브랜치만 남는다.
-- 화면에서 누른 정지와 닫기는 기록하지 않는다.
-- 사용자가 시킨 때에만 쓰라는 규칙은 안내문에만 있다. 서버는 사용자가 시켰는지 알 수 없다.
-- DB 버전이 올라가므로 이 버전을 연 뒤에는 옛 앱이 같은 DB를 열지 못한다.
+- The caller is identified by the session ID the command reports. This prevents mistakes and is not proof of identity. If called from a terminal that does not know its session ID, it cannot tell whether the target is itself, and the record has only the device and branch.
+- Stops and closes pressed on screen are not recorded.
+- The rule to use this only when the user asked is only in the instructions. The server cannot know whether the user asked.
+- The DB version goes up, so once this version has opened the DB, older apps cannot open it.

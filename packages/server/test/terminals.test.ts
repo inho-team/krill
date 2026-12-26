@@ -43,33 +43,33 @@ async function setup(
 const orcaCreated = (fake: ReturnType<typeof fakeOrca>) =>
   fake.agentCalls.filter((c) => c.method === 'createTerminal').length
 
-test('데몬이 붙은 기기의 새 터미널은 데몬이 그 워크트리 폴더에서 만든다', async () => {
+test('a new terminal on a device with a daemon is created by the daemon in that worktree folder', async () => {
   const { daemon, terminals, fake, id } = await setup()
   expect(await terminals.open(id, 'wt-1')).toBe('krill:s1')
   expect(daemon.got).toEqual([expect.objectContaining({ type: 'create', cwd: 'C:\\p\\krill', worktreeId: 'wt-1' })])
   expect(orcaCreated(fake)).toBe(0)
-  await expect(terminals.open(id, '없는 워크트리')).rejects.toThrow('워크트리')
+  await expect(terminals.open(id, 'missing worktree')).rejects.toThrow('worktree')
 })
 
-test('데몬에 연결할 수 없으면 알리고, orca 터미널을 대신 열지 않는다', async () => {
+test('says so when the daemon cannot be reached, and does not open an orca terminal instead', async () => {
   const { daemon, daemons, terminals, fake, id } = await setup()
   await daemon.stop()
   await until(() => expect(daemons.get(id)!.state).toBe('disconnected'))
-  await expect(terminals.open(id, 'wt-1')).rejects.toThrow('Pitter 데몬에 연결할 수 없다')
+  await expect(terminals.open(id, 'wt-1')).rejects.toThrow('Could not connect to the Pitter daemon')
   expect(orcaCreated(fake)).toBe(0)
 })
 
-test('데몬이 없는 기기와 WSL 워크트리는 orca가 만든다', async () => {
+test('orca creates it on a device without a daemon and for a WSL worktree', async () => {
   const plain = await setup({}, false)
-  expect(await plain.terminals.open(plain.id, 'wt-1', '제목')).toBe('term-new')
-  expect(plain.fake.agentCalls[0]!.args).toEqual(['wt-1', '제목'])
+  expect(await plain.terminals.open(plain.id, 'wt-1', 'Title')).toBe('term-new')
+  expect(plain.fake.agentCalls[0]!.args).toEqual(['wt-1', 'Title'])
   for (const path of ['/home/x/krill', '\\\\wsl.localhost\\Ubuntu\\home\\x']) {
     const wsl = await setup({ listWorktrees: async () => ({ truncated: false, worktrees: [{ ...WT, path }] }) })
     expect(await wsl.terminals.open(wsl.id, 'wt-1')).toBe('term-new')
   }
 })
 
-test('orca 터미널의 입력·크기·폰 크기·닫기는 orca로 간다', async () => {
+test('input, size, phone size and close of an orca terminal go to orca', async () => {
   const closed: string[] = []
   const { daemon, terminals, fake, id } = await setup({ closeTerminal: async (_c, h) => void closed.push(h) })
   await terminals.input(id, 'term-1', 'a')
@@ -81,7 +81,7 @@ test('orca 터미널의 입력·크기·폰 크기·닫기는 orca로 간다', a
   expect(daemon.got).toEqual([])
 })
 
-test('폰 크기 동안 데스크톱 크기는 기억만 하고, 폰이 떠나면 되돌린다', async () => {
+test('during the phone size the desktop size is only remembered, and it is restored when the phone leaves', async () => {
   const { daemon, terminals, id } = await setup()
   const t = await terminals.open(id, 'wt-1')
   const sizes = () => daemon.got.flatMap((m) => (m.type === 'resize' ? [`${m.cols}x${m.rows}`] : []))
@@ -94,7 +94,7 @@ test('폰 크기 동안 데스크톱 크기는 기억만 하고, 폰이 떠나�
   expect(sizes()).toEqual(['100x30', '40x20', '120x35'])
 })
 
-test('데스크톱이 본 적 없는 터미널은 폰이 붙기 전 크기로 되돌린다', async () => {
+test('a terminal the desktop never saw goes back to the size from before the phone attached', async () => {
   const { daemon, daemons, terminals, id } = await setup()
   daemon.state.sessions = [session('s9', { cols: 132, rows: 43 })]
   daemon.send({ type: 'sessions', sessions: daemon.state.sessions })
@@ -104,7 +104,7 @@ test('데스크톱이 본 적 없는 터미널은 폰이 붙기 전 크기로 �
   expect(await terminals.fit(id, 'krill:s9', 'restore')).toMatchObject({ cols: 132, rows: 43 })
 })
 
-test('한 줄짜리 칸도 데몬이 받는 가장 작은 크기로 맞춘다', async () => {
+test('even a one-row pane is fitted to the smallest size the daemon accepts', async () => {
   const { daemon, terminals, id } = await setup()
   const t = await terminals.open(id, 'wt-1')
   expect(await terminals.fit(id, t, { cols: 60, rows: 1 })).toEqual({ mode: 'mobile-fit', cols: 60, rows: 2 })
@@ -113,7 +113,7 @@ test('한 줄짜리 칸도 데몬이 받는 가장 작은 크기로 맞춘다', 
   expect(daemon.state.sessions[0]).toMatchObject({ cols: 80, rows: 2 })
 })
 
-test('만들고 나서 목록이 오기 전에도 폰 크기로 바꿨다가 되돌린다', async () => {
+test('can change to the phone size and back even before the list arrives after creating', async () => {
   const { daemon, terminals, id } = await setup()
   daemon.state.holdList = true
   const t = await terminals.open(id, 'wt-1')
@@ -123,18 +123,18 @@ test('만들고 나서 목록이 오기 전에도 폰 크기로 바꿨다가 되
   expect(daemon.state.sessions[0]).toMatchObject({ cols: 80, rows: 24 })
 })
 
-test('폰 크기로 바꾸지 못하면 데스크톱 크기가 그대로 쓰인다', async () => {
+test('when it cannot change to the phone size, the desktop size stays in use', async () => {
   const { daemon, terminals, id } = await setup()
   const t = await terminals.open(id, 'wt-1')
   await terminals.viewport(id, t, 100, 30)
   daemon.state.refuseSize = true
-  await expect(terminals.fit(id, t, { cols: 40, rows: 20 })).rejects.toThrow('크기')
+  await expect(terminals.fit(id, t, { cols: 40, rows: 20 })).rejects.toThrow('size')
   daemon.state.refuseSize = false
   await terminals.viewport(id, t, 120, 40)
   expect(daemon.state.sessions[0]).toMatchObject({ cols: 120, rows: 40 })
 })
 
-test('끊긴 동안 바뀐 크기는 다시 붙으면 맞춘다', async () => {
+test('a size changed while disconnected is applied when it attaches again', async () => {
   const { daemon, daemons, terminals, id } = await setup()
   const t = await terminals.open(id, 'wt-1')
   await daemon.stop()
@@ -144,10 +144,10 @@ test('끊긴 동안 바뀐 크기는 다시 붙으면 맞춘다', async () => {
   await until(() => expect(daemon.state.sessions[0]).toMatchObject({ cols: 99, rows: 33 }))
 })
 
-test('데몬 터미널이 같은 워크트리의 orca 터미널과 함께 보인다', async () => {
+test('daemon terminals show together with orca terminals of the same worktree', async () => {
   const { daemon, hosts, terminals, id, trees } = await setup()
   await terminals.open(id, 'wt-1')
-  daemon.state.sessions.push(session('s2', { worktreeId: 'wt-1', alive: false, title: '끝남' }), session('s3'))
+  daemon.state.sessions.push(session('s2', { worktreeId: 'wt-1', alive: false, title: 'finished' }), session('s3'))
   daemon.send({ type: 'sessions', sessions: daemon.state.sessions })
   await until(() => expect(trees).toContain(id))
   const tree = await vi.waitFor(async () => {
@@ -158,35 +158,35 @@ test('데몬 터미널이 같은 워크트리의 orca 터미널과 함께 보인
   expect(tree[0]!.worktrees[0]!.terminals).toEqual([
     { id: 'term-1', title: 'zsh' },
     { id: 'krill:s1', title: 'PowerShell' },
-    { id: 'krill:s2', title: '끝남', ended: true },
+    { id: 'krill:s2', title: 'finished', ended: true },
   ])
-  // 맞는 워크트리가 없는 것도 버려두지 않는다.
+  // Those without a matching worktree are not thrown away either.
   expect(tree[1]).toMatchObject({ kind: 'krill', worktrees: [{ terminals: [{ id: 'krill:s3' }] }] })
 })
 
-test('orca 앱이 꺼져 있고 데몬 터미널도 없으면 빈 목록이다', async () => {
-  const { hosts, fake, id } = await setup({ listRepos: async () => Promise.reject(new Error('불리면 안 된다')) })
-  fake.disconnect('꺼짐')
+test('an empty list when the orca app is off and there are no daemon terminals', async () => {
+  const { hosts, fake, id } = await setup({ listRepos: async () => Promise.reject(new Error('must not be called')) })
+  fake.disconnect('off')
   expect(await hosts.tree(id)).toEqual([])
 })
 
-test('제목만 바뀐 것은 목록을 다시 읽게 하지 않는다', async () => {
+test('a change of only the title does not make the list be read again', async () => {
   const { daemon, terminals, id, trees, daemons } = await setup()
   await terminals.open(id, 'wt-1')
   await until(() => expect(trees.length).toBeGreaterThan(0))
   const before = trees.length
-  daemon.state.sessions[0]!.title = '진행 50%'
+  daemon.state.sessions[0]!.title = 'Progress 50%'
   daemon.send({ type: 'sessions', sessions: daemon.state.sessions })
-  await until(() => expect(daemons.get(id)!.sessions[0]!.title).toBe('진행 50%'))
+  await until(() => expect(daemons.get(id)!.sessions[0]!.title).toBe('Progress 50%'))
   expect(trees).toHaveLength(before)
 })
 
-test('orca 앱이 꺼져 있어도 데몬 터미널은 보인다', async () => {
+test('daemon terminals show even when the orca app is off', async () => {
   const { terminals, hosts, fake, id, trees } = await setup()
   await terminals.open(id, 'wt-1')
   await until(() => expect(trees.length).toBeGreaterThan(0))
   const before = trees.length
-  fake.disconnect('꺼짐')
+  fake.disconnect('off')
   expect(trees.length).toBeGreaterThan(before)
   expect(await hosts.tree(id)).toEqual([
     expect.objectContaining({
@@ -197,7 +197,7 @@ test('orca 앱이 꺼져 있어도 데몬 터미널은 보인다', async () => {
   await terminals.input(id, 'krill:s1', 'x')
 })
 
-test('데몬 연결을 해제하면 보던 화면에 끝났다고 알린다', async () => {
+test('revoking the daemon connection tells the watching screens that it ended', async () => {
   const { daemons, terminals, id } = await setup()
   const t = await terminals.open(id, 'wt-1')
   const got: string[] = []
@@ -206,44 +206,44 @@ test('데몬 연결을 해제하면 보던 화면에 끝났다고 알린다', as
     t,
     { cols: 80, rows: 24 },
     {
-      onSnapshot: () => got.push('화면'),
+      onSnapshot: () => got.push('screen'),
       onData: () => undefined,
       onResize: () => undefined,
-      onEnd: (why) => got.push(`끝 ${why.reason}`),
+      onEnd: (why) => got.push(`end ${why.reason}`),
     },
   )
-  await until(() => expect(got).toEqual(['화면']))
+  await until(() => expect(got).toEqual(['screen']))
   await daemons.unlink(id)
-  expect(got).toEqual(['화면', '끝 end'])
-  await expect(terminals.input(id, t, 'x')).rejects.toThrow('Pitter 데몬이 없다')
+  expect(got).toEqual(['screen', 'end end'])
+  await expect(terminals.input(id, t, 'x')).rejects.toThrow('No Pitter daemon')
 })
 
 const SCREEN_ONLY = { platform: 'darwin', terminals: false, screen: { enabled: false } }
 
-test('화면 전용 데몬이 붙은 기기의 새 터미널은 orca가 만든다', async () => {
+test('orca creates a new terminal on a device with a screen-only daemon', async () => {
   const { daemon, terminals, id } = await setup({}, true, SCREEN_ONLY)
   expect(await terminals.open(id, 'wt-1')).toBe('term-new')
   expect(daemon.got).toEqual([])
 })
 
-test('화면 전용 데몬이 끊겨 있어도 새 터미널은 orca가 만든다', async () => {
+test('orca creates a new terminal even while the screen-only daemon is disconnected', async () => {
   const { daemon, daemons, terminals, id } = await setup({}, true, SCREEN_ONLY)
   await daemon.stop()
   await until(() => expect(daemons.get(id)!.state).toBe('disconnected'))
   expect(await terminals.open(id, 'wt-1')).toBe('term-new')
 })
 
-test('화면 전용 데몬만 있고 orca가 꺼져 있으면 데몬이 없을 때와 같은 오류를 낸다', async () => {
-  const over = { listRepos: async () => Promise.reject(new Error('orca 꺼짐')) }
+test('with only a screen-only daemon and orca off, gives the same error as without a daemon', async () => {
+  const over = { listRepos: async () => Promise.reject(new Error('orca is off')) }
   const plain = await setup(over, false)
   const only = await setup(over, true, SCREEN_ONLY)
-  plain.fake.disconnect('꺼짐')
-  only.fake.disconnect('꺼짐')
-  await expect(plain.hosts.tree(plain.id)).rejects.toThrow('orca 꺼짐')
-  await expect(only.hosts.tree(only.id)).rejects.toThrow('orca 꺼짐')
+  plain.fake.disconnect('off')
+  only.fake.disconnect('off')
+  await expect(plain.hosts.tree(plain.id)).rejects.toThrow('orca is off')
+  await expect(only.hosts.tree(only.id)).rejects.toThrow('orca is off')
 })
 
-test('서버를 다시 켠 직후 데몬에 닿지 않아도 화면 전용 기기의 새 터미널은 orca가 만든다', async () => {
+test('right after a server restart, orca creates a new terminal on a screen-only device even when the daemon cannot be reached', async () => {
   const { daemon, daemons, hosts, store, fake, id } = await setup({}, true, SCREEN_ONLY)
   expect(store.daemons.list()).toEqual([expect.objectContaining({ terminals: false })])
   await daemon.stop()
@@ -252,13 +252,13 @@ test('서버를 다시 켠 직후 데몬에 닿지 않아도 화면 전용 기�
   onTestFinished(() => again.stop())
   again.start()
   const restarted = new Terminals({ deps: fake.deps, hosts, daemons: again, clientId: 'krill-desktop' })
-  // 아직 hello를 받지 못했다.
+  // No hello has arrived yet.
   expect(again.get(id)!.state).not.toBe('connected')
   expect(again.get(id)!.terminals).toBe(false)
   expect(await restarted.open(id, 'wt-1')).toBe('term-new')
 })
 
-test('데몬이 터미널을 다시 맡겠다고 알리면 저장한 값을 지운다', async () => {
+test('deletes the saved value when the daemon says it takes terminals again', async () => {
   const { daemon, daemons, store, terminals, id } = await setup({}, true, SCREEN_ONLY)
   expect(store.daemons.list()[0]).toMatchObject({ terminals: false })
   daemon.state.terminals = undefined
@@ -268,7 +268,7 @@ test('데몬이 터미널을 다시 맡겠다고 알리면 저장한 값을 지�
   expect(await terminals.open(id, 'wt-1')).toBe('krill:s1')
 })
 
-test('Windows 데몬에서 제공한 셸만 지정하고 초기화하면 기본 옵션으로 만든다', async () => {
+test('only a shell offered by the Windows daemon can be set, and a reset creates with the default options', async () => {
   const { hosts, terminals, daemon, id } = await setup({}, true, { windowsShells: ['cmd.exe', 'pwsh.exe'] })
   expect(hosts.setTerminalShell(id, { shell: 'git-bash' })).toBeUndefined()
   expect(hosts.setTerminalShell(id, { shell: 'pwsh.exe' })?.shell).toBe('pwsh.exe')
@@ -278,7 +278,7 @@ test('Windows 데몬에서 제공한 셸만 지정하고 초기화하면 기본 
   await terminals.open(id, 'wt-1')
   expect(daemon.got.at(-1)).not.toHaveProperty('windowsShell')
 })
-test('Windows Orca에 셸을 명령과 분리해 전달하고 사용할 수 없는 Git Bash를 제외한다', async () => {
+test('passes the shell to Orca on Windows apart from the command, and leaves out a Git Bash that cannot be used', async () => {
   const { hosts, terminals, fake, id } = await setup({}, false)
   const conn = fake.conns[0]!
   if (conn.state.kind !== 'connected') throw new Error('not connected')
@@ -295,7 +295,7 @@ test('Windows Orca에 셸을 명령과 분리해 전달하고 사용할 수 없�
   ])
 })
 
-test('기기에 등록된 POSIX 셸과 인수를 새 터미널에만 전달하고 초기화한다', async () => {
+test('passes a POSIX shell registered on the device and its arguments only to new terminals, and resets it', async () => {
   const { hosts, terminals, daemon, id } = await setup({}, true, {
     platform: 'darwin',
     posixShells: ['/bin/bash', '/bin/zsh'],
@@ -309,7 +309,7 @@ test('기기에 등록된 POSIX 셸과 인수를 새 터미널에만 전달하�
   await terminals.open(id, 'wt-1')
   expect(daemon.got.at(-1)).not.toHaveProperty('posix')
 })
-test('WSL 배포판을 지원하는 기기에서 기존 문자열 설정을 읽고 새 배포판을 전달한다', async () => {
+test('on a device that supports WSL distributions, reads an existing string setting and passes on a new distribution', async () => {
   const { hosts, terminals, daemon, id, store } = await setup({}, true, {
     windowsShells: ['wsl.exe'],
     supportsWslDistro: true,
@@ -320,7 +320,7 @@ test('WSL 배포판을 지원하는 기기에서 기존 문자열 설정을 읽�
   await terminals.open(id, 'wt-1')
   expect(daemon.got.at(-1)).toMatchObject({ type: 'create', windowsShell: 'wsl.exe', wslDistro: 'Dev Linux' })
 })
-test('이전 데몬에는 지원하지 않는 프로필을 저장하지 않는다', async () => {
+test('does not save a profile that an older daemon does not support', async () => {
   const { hosts, id } = await setup({}, true, { windowsShells: ['wsl.exe'] })
   expect(hosts.setTerminalShell(id, { shell: 'wsl.exe', wslDistro: 'Ubuntu' })).toBeUndefined()
   expect(hosts.setTerminalShell(id, { shell: null, posix: { file: '/bin/zsh' } })).toBeUndefined()

@@ -77,7 +77,7 @@ function draw(canvas: HTMLCanvasElement, s: Scene): void {
   ctx.fillStyle = '#E8B86B'
   ctx.fillRect((s.n * 16) % W, H - 24, 160, 24)
   ctx.font = '600 56px system-ui'
-  ctx.fillText('krill mock', 80, 180)
+  ctx.fillText('pitter mock', 80, 180)
   ctx.font = '40px system-ui'
   ctx.fillText(`frame ${s.n}`, 80, 250)
   ctx.fillText(s.typed.join(' '), 80, 320)

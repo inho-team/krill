@@ -11,7 +11,7 @@ function write(term: Terminal, data: string) {
   return new Promise<void>((resolve) => term.write(data, resolve))
 }
 
-test('한글이 줄 끝에 걸려 생긴 빈칸만 버리고 실제 공백과 대체 화면을 유지한다', async () => {
+test('drops only the gap left when a Hangul character wraps at the line end, and keeps real spaces and the alternate screen', async () => {
   const term = new Terminal({ cols: 6, rows: 8, allowProposedApi: true })
   try {
     await write(term, '12345한글\r\n12345 가')
@@ -25,7 +25,7 @@ test('한글이 줄 끝에 걸려 생긴 빈칸만 버리고 실제 공백과 �
   }
 })
 
-test('보이는 행과 그 직전 800행만 읽는다', async () => {
+test('reads only the visible rows and the 800 rows before them', async () => {
   const term = new Terminal({ cols: 20, rows: 5, scrollback: 1000, allowProposedApi: true })
   try {
     await write(term, Array.from({ length: 910 }, (_, i) => 'row-' + i).join('\r\n'))
@@ -38,7 +38,7 @@ test('보이는 행과 그 직전 800행만 읽는다', async () => {
   }
 })
 
-test('문맥의 제어 문자열을 제거하고 본문보다 긴 코드 울타리로 초안을 감싼다', () => {
+test('strips control strings from the context and wraps the draft in a code fence longer than any in the body', () => {
   const ticks = String.fromCharCode(96).repeat(5)
   const capturedText = '\x1b]0;private\x07\x1b[31mhello\x1b[0m\r\n\n\n\n' + ticks
   const body = 'hello\n\n\n' + ticks
@@ -48,17 +48,17 @@ test('문맥의 제어 문자열을 제거하고 본문보다 긴 코드 울타�
   expect(buildAgentSessionForkPrompt({ capturedText: ' \x1b[32m\r\n ' })).toBeNull()
 })
 
-test('생략 표시와 서로게이트 쌍을 포함해 최근 36,000자 안으로 자른다', () => {
-  const input = '🪼'.repeat(23000) + '끝'
+test('keeps the latest 36,000 characters, counting the omission note and surrogate pairs', () => {
+  const input = '🪼'.repeat(23000) + 'end'
   const result = buildBoundedSessionTranscript(input)!
   expect(result.length).toBeLessThanOrEqual(36000)
   const body = result.split('\n\n').at(-1)!
   expect(body.startsWith('🪼')).toBe(true)
-  expect(body.endsWith('끝')).toBe(true)
+  expect(body.endsWith('end')).toBe(true)
   expect(result).toContain('omitted: ' + (input.length - body.length) + ' characters')
 })
 
-test('분기 이름에서 경로 구분자와 연속된 점을 정리하고 48자로 제한한다', () => {
+test('cleans path separators and repeated dots out of branch names and limits them to 48 characters', () => {
   expect(forkName('Feat/My Café..1')).toBe('feat-my-cafe.1-fork')
   expect(forkName('a'.repeat(60))).toHaveLength(48)
 })

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { closeChannelTab } from './channel-tab.js'
 
 const shot = async (page: Page, name: string) => {
   if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}.png` })
@@ -6,10 +7,11 @@ const shot = async (page: Page, name: string) => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
+  await closeChannelTab(page)
   for (const id of ['t1', 't2']) await page.locator(`[data-terminal-id="${id}"]`).click()
 })
 
-test('활성 탭, 가리킨 탭과 키보드로 고른 탭에 닫기 단추를 표시한다', async ({ page }) => {
+test('shows the close button on the active tab, the hovered tab and the tab selected by keyboard', async ({ page }) => {
   const tabs = page.locator('[data-tab]')
   const first = tabs.first()
   const close = first.locator('.tab-close')
@@ -31,7 +33,7 @@ test('활성 탭, 가리킨 탭과 키보드로 고른 탭에 닫기 단추를 �
   await expect(first).toHaveText('zsh · st')
 })
 
-test('탭 순서를 바꿔도 선택과 터미널을 유지한다', async ({ page }) => {
+test('reordering tabs keeps the selection and terminal', async ({ page }) => {
   const tabs = page.locator('[data-tab]')
   const terminal = await page.locator('.xterm:visible').elementHandle()
   await tabs.last().dragTo(tabs.first(), { targetPosition: { x: 8, y: 12 } })
@@ -42,7 +44,7 @@ test('탭 순서를 바꿔도 선택과 터미널을 유지한다', async ({ pag
   expect(await terminal?.evaluate((el) => el.isConnected)).toBe(true)
 })
 
-test('넘친 탭을 가로로 스크롤하고 선택한 탭과 새 탭 메뉴를 보여 준다', async ({ page }) => {
+test('overflowing tabs scroll sideways and keep the selected tab and new tab menu visible', async ({ page }) => {
   await page.setViewportSize({ width: 1160, height: 820 })
   const add = page.getByRole('button', { name: 'New tab', exact: true })
   const tabs = page.locator('[data-tab]')
@@ -70,14 +72,121 @@ test('넘친 탭을 가로로 스크롤하고 선택한 탭과 새 탭 메뉴를
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 1530, height: 820 })
   await expect(left).toHaveCount(0)
-  // 모든 탭이 보이면 탭 목록 단추도 없다. 분할은 탭의 오른쪽 클릭 메뉴에 있다.
+  // When every tab is visible, there is no tab list button either. Splitting is in the tab's right-click menu.
   await expect(page.getByRole('button', { name: 'More tabs' })).toHaveCount(0)
   await tabs.first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Split right' }).click()
   await expect(page.locator('[data-pane]:visible')).toHaveCount(2)
 })
 
-test('Ctrl+Tab은 선택을 보류하고 최근 방문 순서와 표시 순서를 구분한다', async ({ page }) => {
+test('keeps the whole new tab menu inside short windows, by wheel and by keyboard', async ({ page }) => {
+  const add = page.getByRole('button', { name: 'New tab', exact: true })
+  const menu = page.getByRole('menu')
+  const last = menu.getByRole('menuitem').last()
+  const gap = (height: number) => menu.evaluate((el, h) => h - el.getBoundingClientRect().bottom, height)
+  await add.click()
+  // Resize while the menu stays open, both shorter and taller. The width stays the same.
+  for (const height of [820, 600, 420, 700]) {
+    await page.setViewportSize({ width: 1440, height })
+    await expect.poll(() => gap(height)).toBe(8)
+    await expect(menu).toBeInViewport({ ratio: 1 })
+  }
+  await page.setViewportSize({ width: 1440, height: 1200 })
+  await expect.poll(() => menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+  await page.setViewportSize({ width: 1440, height: 420 })
+  await expect.poll(() => gap(420)).toBe(8)
+  await expect(last).not.toBeInViewport()
+  await menu.hover()
+  await page.mouse.wheel(0, 2000)
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // Tab reaches every row, and each focused row scrolls fully into view.
+  await add.focus()
+  await page.keyboard.press('Enter')
+  await expect(last).not.toBeInViewport()
+  const stops = await menu.locator('button:enabled, select, input').count()
+  const focused = menu.locator(':focus')
+  for (let i = 0; i < stops; i++) {
+    await page.keyboard.press('Tab')
+    // Scrolling stops at whole pixels, so a fraction of a pixel of the row may stay hidden.
+    await expect(focused).toBeInViewport({ ratio: 0.99 })
+  }
+  await expect(last).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+})
+
+test('keeps the new tab menu of a lower tab group inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1160, height: 700 })
+  await page
+    .locator('[data-tab]')
+    .last()
+    .dragTo(page.locator('.tab-area-panel:visible').first(), { targetPosition: { x: 300, y: 480 } })
+  await expect(page.locator('.tab-area-strip')).toHaveCount(2)
+  await page.getByRole('button', { name: 'New tab', exact: true }).last().click()
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  await menu.getByRole('menuitem').last().scrollIntoViewIfNeeded()
+  await expect(menu.getByRole('menuitem').last()).toBeInViewport({ ratio: 1 })
+})
+
+test('keeps the list of many tabs inside short windows and lower tab groups', async ({ page }) => {
+  await page.setViewportSize({ width: 1160, height: 820 })
+  const add = page.getByRole('button', { name: 'New tab', exact: true })
+  const tabs = page.locator('[data-tab]')
+  for (let i = 0; i < 26; i++) {
+    await add.click()
+    await page
+      .getByRole('menuitem', { name: /Terminal/ })
+      .first()
+      .click()
+    await expect(tabs).toHaveCount(i + 3)
+  }
+  const more = page.getByRole('button', { name: 'More tabs' })
+  const menu = page.getByRole('menu')
+  const rows = menu.getByRole('menuitem')
+  const gap = (height: number) => menu.evaluate((el, h) => h - el.getBoundingClientRect().bottom, height)
+  await more.click()
+  await expect(rows).toHaveCount(28)
+  // Resize while the list stays open. The width stays the same.
+  for (const height of [820, 600, 420, 700]) {
+    await page.setViewportSize({ width: 1160, height })
+    await expect.poll(() => gap(height)).toBe(8)
+    await expect(menu).toBeInViewport({ ratio: 1 })
+  }
+  await expect(rows.last()).not.toBeInViewport()
+  await menu.hover()
+  await page.mouse.wheel(0, 2000)
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // Tab reaches every row, and Enter on the last one selects its tab.
+  await more.focus()
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 28; i++) {
+    await page.keyboard.press('Tab')
+    await expect(rows.nth(i)).toBeFocused()
+    await expect(rows.nth(i)).toBeInViewport({ ratio: 0.99 })
+  }
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await expect(tabs.last().getByRole('tab')).toHaveAttribute('aria-selected', 'true')
+
+  // Move the last tab to a group above, so that the long list opens from the lower group.
+  await tabs.last().dragTo(page.locator('.tab-area-panel:visible').first(), { targetPosition: { x: 300, y: 20 } })
+  await expect(page.locator('.tab-area-strip')).toHaveCount(2)
+  await more.click()
+  await expect(rows).toHaveCount(27)
+  expect((await menu.boundingBox())!.y).toBeGreaterThan(350)
+  await expect.poll(() => gap(700)).toBe(8)
+  await rows.last().focus()
+  await expect(rows.last()).toBeInViewport({ ratio: 0.99 })
+})
+
+test('Ctrl+Tab holds the selection and tells recently visited order from display order', async ({ page }) => {
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
   await page
     .getByRole('menuitem', { name: /Terminal/ })
@@ -115,7 +224,7 @@ test('Ctrl+Tab은 선택을 보류하고 최근 방문 순서와 표시 순서�
 
 const boxOf = async (l: Locator) => (await l.boundingBox())!
 
-test('탭을 끌어 화면을 나누고, 선을 옮기고, 다시 합쳐도 터미널이 이어진다', async ({ page }) => {
+test('the terminal carries on through dragging a tab to split, moving the line and merging again', async ({ page }) => {
   const strips = page.locator('.tab-area-strip')
   const panels = page.locator('[data-tab-panel]:visible')
   const terminal = await page.locator('.xterm:visible').elementHandle()
@@ -133,7 +242,7 @@ test('탭을 끌어 화면을 나누고, 선을 옮기고, 다시 합쳐도 터�
   await expect(strips.last()).toHaveAttribute('data-focused', 'true')
   await shot(page, 'tab-groups')
 
-  // 다른 그룹을 누르면 초점이 옮겨 간다. 새 탭은 그 그룹에 열린다.
+  // Pressing another group moves focus. A new tab opens in that group.
   await page.locator('.xterm:visible').first().click()
   await expect(strips.first()).toHaveAttribute('data-focused', 'true')
 
@@ -153,7 +262,7 @@ test('탭을 끌어 화면을 나누고, 선을 옮기고, 다시 합쳐도 터�
   expect(await terminal?.evaluate((el) => el.isConnected)).toBe(true)
 })
 
-test('탭 메뉴로 아래에 나누고, 그 분할을 닫는다', async ({ page }) => {
+test('splits down from the tab menu and closes that split', async ({ page }) => {
   const tabs = page.locator('[data-tab]')
   await tabs.last().click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Move to a new split below' }).click()

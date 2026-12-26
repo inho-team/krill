@@ -1,211 +1,211 @@
-# 연결(SSH·SFTP·FTP·DB·윈도우 원격) 설계
+# Connections (SSH, SFTP, FTP, DB, Windows remote) design
 
-- 날짜: 2026-12-25
-- 상태: 승인(사용자, 2026-12-25). "내 판단"은 써 보며 다시 본다
-- 구현 계획: [C1](../plans/2026-12-25-pitter-connections-c1.md), [C2 초안](../plans/2026-12-25-pitter-connections-c2.md)
-- 상위 설계: [krill 설계](2026-12-18-krill-design.md), [장기 로드맵](2026-12-23-krill-roadmap.md)
-- 관련: [화면 모듈 설계](2026-12-19-krill-screen-design.md), [원격 동등화 설계](2026-12-20-krill-remote-parity-design.md)
+- Date: 2026-12-25
+- Status: approved (user, 2026-12-25). "My calls" are looked at again through use
+- Implementation plans: [C1](../plans/2026-12-25-pitter-connections-c1.md), [C2 draft](../plans/2026-12-25-pitter-connections-c2.md)
+- Parent design: [krill design](2026-12-18-krill-design.md), [long-term roadmap](2026-12-23-krill-roadmap.md)
+- Related: [screen module design](2026-12-19-krill-screen-design.md), [remote parity design](2026-12-20-krill-remote-parity-design.md)
 
-## 1. 의도
+## 1. Intent
 
-서버에 접속하고, 파일을 옮기고, DB를 들여다보고, Windows PC를 조작하는 일을 Pitter 안에서 한다. 지금은 이 일을 하려고 터미널 프로그램, WinSCP, DataGrip이나 DBeaver, 원격 데스크톱 앱을 따로 연다.
+Connecting to servers, moving files, looking into databases and operating a Windows PC are all done inside Pitter. Today this means opening a terminal program, WinSCP, DataGrip or DBeaver, and a remote desktop app separately.
 
-orca 앱이 없는 상대(일반 서버, DB, Windows PC)를 다룬다는 점이 기존 기능과 다르다. 기존 기능은 모두 orca 앱이나 Pitter 데몬이 깔린 기기를 상대한다.
+What differs from existing features is that this deals with counterparts that have no orca app (ordinary servers, databases, Windows PCs). All existing features talk to devices with the orca app or the Pitter daemon installed.
 
-## 2. 사용자가 정한 것(2026-12-25)
+## 2. What the user decided (2026-12-25)
 
-| 항목 | 결정 |
+| Item | Decision |
 | --- | --- |
-| SSH·SFTP·FTP의 성격 | WinSCP 같은 접속 도구다. 터미널과 파일만 다룬다. SSH 기기를 Spaces에 올려 에이전트와 워크트리를 돌리지 않는다 |
-| DB 종류 | PostgreSQL, MySQL·MariaDB, SQLite, SQL Server, Oracle, MongoDB, Redis 모두 |
-| DB 수준 | DataGrip 수준. 저장 프로시저 디버거, 구조·데이터 비교, 마이그레이션 스크립트도 넣는다 |
-| 윈도우 원격 | RDP 클라이언트를 새로 만들고, 이미 계획된 화면 모듈 S4(Windows)도 진행한다 |
-| 연결의 출발점 | 맥북의 Pitter 서버에서만 나간다. 내부망은 SSH 터널로 푼다 |
-| 묶음 순서 | 7절대로. 진행 중인 화면 병합이 끝난 뒤 C1을 시작한다 |
-| 폰의 잠금 | 운영 표시가 있는 연결과 RDP를 열 때만 관리 잠금을 요구한다 |
-| 진입점 | 왼쪽 아이콘 줄에 "연결" 단추를 더한다 |
-| 파일 칸의 왼쪽 | Pitter 기기의 폴더 |
+| Nature of SSH, SFTP and FTP | A connection tool like WinSCP. It handles only terminals and files. SSH devices are not put in Spaces to run agents and worktrees |
+| DB types | All of PostgreSQL, MySQL/MariaDB, SQLite, SQL Server, Oracle, MongoDB and Redis |
+| DB level | The level of DataGrip. Stored procedure debugger, schema and data comparison and migration scripts are included too |
+| Windows remote | Build a new RDP client, and also go ahead with the already planned screen module S4 (Windows) |
+| Where connections start | They go out only from the Pitter server on the local Mac. Internal networks are reached through SSH tunnels |
+| Order of bundles | As in section 7. C1 starts after the ongoing screen merges are finished |
+| Lock on the phone | The admin lock is required only for connections marked PROD and when opening RDP |
+| Entry point | A "Connections" button is added to the left icon rail |
+| Left side of the file panes | Folders on Pitter devices |
 
-## 3. 목표, 비목표, 반목표
+## 3. Goals, non-goals, anti-goals
 
-**목표**
+**Goals**
 
-- 연결을 저장해 두고 한 번에 연다. 맥 창, 폰, 태블릿에서 같은 기능을 쓴다.
-- SSH 터미널을 기존 터미널 탭과 같은 모양으로 쓴다.
-- 원격 파일을 탐색하고, 올리고, 내려받고, 열어서 고친다(SFTP, FTP, FTPS).
-- DB에 붙어 구조를 보고, SQL을 실행하고, 결과를 고치고 내보낸다.
-- Windows PC에 RDP로 붙어 화면을 보고 조작한다.
+- Save connections and open them in one step. The same features work in the Mac window, on the phone and on the tablet.
+- Use SSH terminals in the same form as existing terminal tabs.
+- Browse, upload, download, and open and edit remote files (SFTP, FTP, FTPS).
+- Connect to a DB, view its structure, run SQL, and edit and export results.
+- Connect to a Windows PC over RDP, and view and control its screen.
 
-**비목표**
+**Non-goals**
 
-- SSH 기기에서 에이전트와 워크트리를 구동하는 것(사용자 결정).
-- 맥미니나 파일서버를 출발점으로 삼는 연결(사용자 결정). 필요하면 SSH 터널을 쓴다.
-- 에이전트가 `pitter` 명령으로 SSH나 DB를 쓰는 것. 화면을 써 본 뒤 정한다(내 판단).
-- RDP의 소리, 프린터, 드라이브 연결(내 판단, 첫 묶음 기준).
+- Running agents and worktrees on SSH devices (user decision).
+- Connections that start from the remote Mac or the Windows host (user decision). Use an SSH tunnel when needed.
+- Agents using SSH or DBs through the `pitter` command. Decided after using the screens (my call).
+- RDP sound, printers and drive mapping (my call, for the first bundle).
 
-**반목표**
+**Anti-goals**
 
-- 비밀번호나 개인 키가 평문으로 DB, 로그, 화면 캡처, 폰 브라우저 저장소에 남는다.
-- 처음 보는 서버의 호스트 키를 묻지 않고 받아들이거나, 바뀐 키를 조용히 받아들인다.
-- 확인 없이 원격 파일을 덮어쓰거나 지운다. 확인 없이 `WHERE` 없는 `UPDATE`·`DELETE`나 `DROP`을 실행한다.
-- 연결을 쓰지 않는 동안에도 드라이버와 연결이 메모리에 남는다.
-- 큰 결과를 한꺼번에 읽어 서버나 폰 화면이 멈춘다.
+- Passwords or private keys remain in plain text in the DB, logs, screenshots or phone browser storage.
+- The host key of a server seen for the first time is accepted without asking, or a changed key is accepted silently.
+- Remote files are overwritten or deleted without confirmation. `UPDATE` or `DELETE` without `WHERE`, or `DROP`, is run without confirmation.
+- Drivers and connections stay in memory even while connections are not used.
+- A large result is read all at once and the server or phone screen freezes.
 
-## 4. 확인한 사실
+## 4. Confirmed facts
 
-Pitter 코드와 문서에서 읽었다.
+Read from the Pitter code and documents.
 
-- 서버 의존성은 `hono`, `ws`, `zod`, `tldts`와 워크스페이스 패키지뿐이다. SSH, FTP, DB 드라이버가 없다(`packages/server/package.json`).
-- 터미널 중계(`packages/server/src/terminal-relay.ts`)는 orca 연결(`OrcaConnection`)의 터미널 구독에 묶여 있다. SSH 터미널을 같은 화면에 태우려면 출처를 하나 더 받게 고쳐야 한다. Windows 데몬 터미널이 이미 orca가 아닌 출처로 들어와 있으므로 그 경로를 먼저 읽고 맞춘다.
-- 웹 화면은 터미널에 xterm.js, 편집에 CodeMirror 6을 쓴다(`apps/web/package.json`). SQL 편집기는 CodeMirror를 그대로 쓸 수 있다.
-- 비밀값은 Electron `safeStorage`로 잠가 파일로 둔다. 서버는 `seal`·`open` 함수로 받는다(`apps/desktop/src/main.ts`).
-- 저장은 `pitter.db` 하나다. `origin/main`에서는 `store.ts`의 문서(`docs`) 칸에 종류별로 둔다. 테이블을 나누는 `storage/migrations.ts`는 아직 병합되지 않은 다른 작업에 있다. 그 작업이 병합되면 연결 문서 세 종류(`connection`, `connection-secret`, `connection-host-key`)를 옮기는 단계를 더한다.
-- 폰에서 위험한 설정을 바꿀 때 쓰는 관리 잠금(PIN, 패스키)이 있다(`packages/server/src/admin-lock.ts`).
-- 왼쪽 아이콘 줄(`apps/web/src/chrome/AppRail.tsx`)은 유지한다(사용자 결정 2026-12-24).
-- 화면 모듈은 S1·S2(macOS)가 병합됐고 S4(Windows)는 계획만 있다. 화면 탭과 입력 처리(`apps/web/src/screen`)는 RDP 화면에서 다시 쓸 후보다.
-- 상위 설계의 비목표에 "터미널 엔진을 krill이 직접 만들지 않는다"가 있다. SSH 터미널은 서버가 세션을 직접 쥐므로 이 문장에 예외를 더한다. PTY는 여전히 만들지 않는다(상대 서버의 sshd가 연다).
+- The server's only dependencies are `hono`, `ws`, `zod`, `tldts` and workspace packages. There are no SSH, FTP or DB drivers (`packages/server/package.json`).
+- The terminal relay (`packages/server/src/terminal-relay.ts`) is tied to terminal subscriptions of an orca connection (`OrcaConnection`). To put SSH terminals on the same screen, it has to be changed to accept one more source. Windows daemon terminals already come in as a source that is not orca, so read that path first and match it.
+- The web screens use xterm.js for terminals and CodeMirror 6 for editing (`apps/web/package.json`). The SQL editor can use CodeMirror as is.
+- Secrets are locked with Electron `safeStorage` and kept in files. The server receives them through the `seal` and `open` functions (`apps/desktop/src/main.ts`).
+- Storage is one file, `pitter.db`. In `origin/main`, items are kept by kind in the document (`docs`) area of `store.ts`. `storage/migrations.ts`, which splits tables, is in other work that is not merged yet. When that work is merged, a step is added to move the three kinds of connection documents (`connection`, `connection-secret`, `connection-host-key`).
+- There is an admin lock (PIN, passkey) used when changing risky settings from the phone (`packages/server/src/admin-lock.ts`).
+- The left icon rail (`apps/web/src/chrome/AppRail.tsx`) stays (user decision 2026-12-24).
+- In the screen module, S1 and S2 (macOS) are merged and S4 (Windows) is only planned. The screen tab and input handling (`apps/web/src/screen`) are candidates for reuse in the RDP screen.
+- The parent design's non-goals include "krill does not build a terminal engine itself". For SSH terminals the server holds the session directly, so an exception is added to that sentence. It still does not create PTYs (the sshd of the other server opens them).
 
-**C1 작업 1에서 확인한 것(2026-12-25, `ssh2` 2.0.0, MIT).**
+**Confirmed in C1 task 1 (2026-12-25, `ssh2` 2.0.0, MIT).**
 
-- Node 26과 Electron 45.8.2의 Node에서 같은 결과가 나왔다. 선택 의존성인 네이티브 모듈(`cpu-features`, 자체 암호 모듈)은 설치 때 빌드되지 않았고, 없어도 붙는다.
-- 인증: 비밀번호, 개인 키(ed25519, RSA, 암호 있음), `ssh-agent`, 묻는 말에 답하기가 모두 된다. 개인 키의 암호가 틀리면 붙기 전에 오류가 난다.
-- 호스트 키: 서버가 내민 키를 받아 직접 비교할 수 있고, 거절하면 인증을 시작하지 않는다. 지문은 OpenSSH의 `SHA256:` 값과 같게 낼 수 있다.
-- 한 연결에서 셸 둘이 따로 돌고, 크기 변경이 서버에 전달된다. 답이 없는 상대는 살아 있음 확인으로 0.6초에 알아챘다(간격 0.2초, 2회).
-- 메모리(RSS): 불러오면 약 5–9MB, 연결 하나를 열면 약 12MB가 더 든다.
-- 데스크톱 빌드(esbuild 한 파일)는 `cpu-features`를 풀지 못해 실패한다. `cpu-features`와 `*.node`를 묶음에서 빼면 묶이고, 묶은 파일이 다른 폴더에서도 붙는다. C1 작업 5에서 `apps/desktop/scripts/build.mjs`에 넣는다.
-- 시험용 sshd는 `ssh2`의 서버 기능으로 시험 안에 띄운다. 컨테이너가 필요 없다.
-- Windows에서는 아직 돌리지 않았다. CI에서 확인한다.
+- Results were the same on Node 26 and on the Node of Electron 45.8.2. The optional native modules (`cpu-features`, its own crypto module) were not built at install time, and it connects without them.
+- Authentication: password, private key (ed25519, RSA, with a passphrase), `ssh-agent` and answering prompts all work. If the passphrase of a private key is wrong, there is an error before connecting.
+- Host key: the key offered by the server can be received and compared directly, and if it is refused, authentication does not start. The fingerprint can be produced in the same form as OpenSSH's `SHA256:` value.
+- Two shells run separately in one connection, and size changes reach the server. A counterpart that does not answer was noticed in 0.6 seconds with keepalive (interval 0.2 seconds, 2 times).
+- Memory (RSS): about 5–9MB when loaded, and about 12MB more when one connection is opened.
+- The desktop build (esbuild, one file) fails because it cannot resolve `cpu-features`. Leaving `cpu-features` and `*.node` out of the bundle makes it bundle, and the bundled file also connects from another folder. This goes into `apps/desktop/scripts/build.mjs` in C1 task 5.
+- The test sshd is started inside the tests with the server feature of `ssh2`. No container is needed.
+- It has not been run on Windows yet. CI will confirm it.
 
-**확인하지 않은 것.** 아래 6절의 나머지 라이브러리는 후보다. 라이선스, Electron main 프로세스에서의 동작, Windows 빌드, 메모리는 각 묶음의 첫 작업에서 확인한다. 안 되면 멈추고 다시 정한다.
+**Not confirmed.** The other libraries in section 6 below are candidates. Their license, behavior in the Electron main process, Windows build and memory are checked in the first task of each bundle. If something does not work, stop and decide again.
 
-## 5. 구성
+## 5. Structure
 
 ```text
-화면(맥 창·폰·태블릿) ─ Pitter API(WS·HTTP) ─► Pitter 서버(맥북)
+Screens (Mac window, phone, tablet) ─ Pitter API (WS, HTTP) ─► Pitter server (local Mac)
                                                  │
-                                                 ├─ SSH ──► 서버(터미널, SFTP, 터널)
-                                                 ├─ FTP·FTPS ──► 서버
-                                                 ├─ DB 드라이버 ──(직접 또는 SSH 터널)──► DB
+                                                 ├─ SSH ──► server (terminal, SFTP, tunnel)
+                                                 ├─ FTP, FTPS ──► server
+                                                 ├─ DB drivers ──(direct or SSH tunnel)──► DB
                                                  └─ RDP ──► Windows PC
 ```
 
-- 연결은 모두 서버가 맺는다. 화면은 Pitter 형식만 안다. 드라이버나 프로토콜의 형식은 화면으로 흘리지 않는다(orca 형식을 `packages/orca-client`에만 두는 규칙과 같다).
-- 새 패키지 `packages/connections`에 프로토콜별 코드를 둔다(내 판단). 서버는 이 패키지를 필요할 때만 불러온다.
-- 폰과 태블릿은 서버를 거쳐 같은 연결을 쓴다. 폰에서 올리는 파일과 내려받는 파일은 서버를 지나간다.
-- 맥북이 잠들면 연결이 끊긴다. 지금의 다른 기능과 같다.
+- The server makes all connections. Screens know only Pitter formats. Driver and protocol formats do not leak to the screens (the same as the rule that keeps orca formats only in `packages/orca-client`).
+- Code for each protocol goes in a new package, `packages/connections` (my call). The server loads this package only when needed.
+- Phones and tablets use the same connections through the server. Files uploaded from and downloaded to the phone pass through the server.
+- When the local Mac sleeps, connections drop. This is the same as other features today.
 
-### 5.1 연결 목록
+### 5.1 Connection list
 
-- 항목: 이름, 종류(SSH, FTP, DB 종류, RDP), 주소, 포트, 사용자, 인증 방식, 그룹, 색, 거쳐 갈 SSH 연결(터널).
-- 비밀값(비밀번호, 개인 키의 암호, DB 비밀번호)은 `safeStorage`로 잠가 둔다. `pitter.db`에는 잠근 값이나 그 위치만 둔다.
-- 개인 키는 파일 경로를 가리키거나 붙여 넣어 저장한다. `ssh-agent`와 `~/.ssh/config` 읽기는 C1에서 지원 여부를 확인한다.
-- 호스트 키는 처음 붙을 때 지문을 보여 주고 받는다. 바뀌면 연결을 멈추고 옛 지문과 새 지문을 함께 보여 준다.
-- 폰에서 연결을 만들거나 비밀값을 바꾸려면 관리 잠금을 푼다. 저장된 비밀값은 어느 화면에도 다시 보여 주지 않는다.
-- 진입점은 왼쪽 아이콘 줄의 새 단추 "연결"이다(내 판단). 누르면 왼쪽 패널에 그룹별 목록이 뜨고, 연결을 열면 가운데 탭이 생긴다.
+- Fields: name, type (SSH, FTP, DB type, RDP), address, port, user, authentication method, group, color, SSH connection to go through (tunnel).
+- Secrets (passwords, private key passphrases, DB passwords) are locked with `safeStorage`. Only the locked value or its location goes in `pitter.db`.
+- A private key is stored by pointing to a file path or by pasting it. Whether `ssh-agent` and reading `~/.ssh/config` are supported is checked in C1.
+- For the host key, the fingerprint is shown and accepted on the first connection. If it changes, the connection stops and the old and new fingerprints are shown together.
+- Creating a connection or changing a secret on the phone requires releasing the admin lock. Stored secrets are never shown again on any screen.
+- The entry point is a new "Connections" button in the left icon rail (my call). Pressing it shows the list by group in the left panel, and opening a connection creates a tab in the center.
 
-### 5.2 SSH 터미널
+### 5.2 SSH terminal
 
-- 연결을 열면 터미널 탭이 생긴다. 분할, 글꼴, 폰 크기 맞춤은 기존 터미널 탭과 같다.
-- 서버가 SSH 채널의 출력을 모아 늦게 붙은 화면에 준다. 화면을 닫아도 세션을 유지할지, 닫으면 끊을지는 설정으로 둔다(내 판단, 기본은 끊기).
-- 한 연결에서 터미널 여러 개와 SFTP를 함께 쓴다(SSH 연결 하나, 채널 여럿).
-- 포트 넘기기(로컬 → 원격)는 DB 터널에 먼저 쓰고, 화면에서 직접 만드는 기능은 나중에 정한다.
+- Opening a connection creates a terminal tab. Splitting, fonts and fitting to phone size are the same as existing terminal tabs.
+- The server collects the output of the SSH channel and gives it to screens that attach late. Whether to keep the session when the screen closes or to disconnect is a setting (my call, disconnect by default).
+- One connection can use several terminals and SFTP together (one SSH connection, several channels).
+- Port forwarding (local → remote) is used first for DB tunnels. A feature to create it directly on screen is decided later.
 
-### 5.3 파일(SFTP·FTP·FTPS)
+### 5.3 Files (SFTP, FTP, FTPS)
 
-- WinSCP처럼 두 칸이다. 왼쪽은 Pitter 기기의 폴더, 오른쪽은 원격 서버다(내 판단). 폰에서는 한 칸씩 보이고, 폰의 파일을 올리거나 폰으로 내려받을 수 있다.
-- 할 일: 목록, 올리기, 내려받기, 새 폴더, 이름 바꾸기, 지우기, 권한 바꾸기(SFTP), 열어서 고치고 저장하기.
-- 전송은 대기열로 보이고 멈추거나 다시 시작한다. 같은 이름이 있으면 덮어쓸지 묻는다. 지우기는 대상을 먼저 보여 준다.
-- 저장은 연 뒤로 원격 파일이 바뀌지 않았을 때만 한다(수정 시각과 크기 비교). 바뀌었으면 묻는다.
-- FTP는 암호화가 없다. 연결을 만들 때 그 사실을 적고 FTPS를 먼저 권한다.
+- Two panes, like WinSCP. The left is a folder on a Pitter device and the right is the remote server (my call). On the phone one pane is shown at a time, and files on the phone can be uploaded or files downloaded to the phone.
+- Operations: list, upload, download, new folder, rename, delete, change permissions (SFTP), open, edit and save.
+- Transfers are shown as a queue and can be stopped or restarted. If the same name exists, it asks whether to overwrite. Deleting shows the targets first.
+- Saving happens only if the remote file has not changed since it was opened (comparing modified time and size). If it has changed, it asks.
+- FTP has no encryption. When a connection is created, this is stated and FTPS is suggested first.
 
 ### 5.4 DB
 
-화면은 왼쪽의 구조 트리, 가운데의 SQL 편집기와 결과 표로 이룬다.
+The screen consists of a structure tree on the left, and a SQL editor and result table in the center.
 
-| 단계 | 기능 |
+| Stage | Features |
 | --- | --- |
-| 1단계 | 연결(직접, SSH 터널, TLS), 구조 트리(DB·스키마·표·뷰·인덱스·함수), SQL 편집기(문법 색, 선택 실행, 여러 탭, 기록), 결과 표(정렬, 거르기, 나눠 읽기), 실행 취소, CSV·JSON 내보내기 |
-| 2단계 | 결과 표에서 고치고 한 번에 반영, 구조를 아는 자동완성, 실행 계획 보기, DDL 보기, 표 만들기·고치기 화면, ER 그림, CSV 가져오기, 트랜잭션 수동 모드, 세션·잠금 보기 |
-| 3단계 | 두 DB의 구조 비교와 맞추는 스크립트 만들기, 데이터 비교, 저장 프로시저 디버거(DB가 디버그 기능을 주는 종류만) |
+| Stage 1 | Connecting (direct, SSH tunnel, TLS), structure tree (DB, schema, table, view, index, function), SQL editor (syntax colors, run selection, several tabs, history), result table (sort, filter, paged reading), canceling a run, CSV and JSON export |
+| Stage 2 | Editing in the result table and applying at once, structure-aware autocomplete, viewing execution plans, viewing DDL, screens to create and alter tables, ER diagram, CSV import, manual transaction mode, viewing sessions and locks |
+| Stage 3 | Comparing the structure of two DBs and making scripts to align them, data comparison, stored procedure debugger (only for types whose DB offers debugging) |
 
-- 드라이버마다 "구조 읽기, 실행, 취소, 형식 바꾸기"를 같은 인터페이스로 만든다. 화면은 종류를 몰라도 된다.
-- 결과는 기본 500행씩 읽는다(내 판단). 더 보려면 다음 묶음을 요청한다.
-- 연결마다 "읽기 전용"과 "운영" 표시를 둔다. 운영 연결은 탭에 색으로 드러내고, 데이터를 바꾸는 문장은 실행 전에 확인한다.
-- `WHERE` 없는 `UPDATE`·`DELETE`, `DROP`, `TRUNCATE`는 어느 연결에서나 대상을 보여 주고 확인한다.
-- MongoDB와 Redis는 표 구조가 아니다. MongoDB는 컬렉션과 문서(JSON) 보기, Redis는 키 트리와 형식별 보기를 따로 만든다.
-- SQLite는 파일이다. 맥북에 있는 파일과, SFTP로 받아 온 사본만 연다(내 판단). 다른 기기의 파일을 직접 여는 것은 정하지 않았다.
-- 쓰지 않는 연결은 일정 시간 뒤 닫고, 쓰지 않는 드라이버는 불러오지 않는다.
+- Each driver implements "read structure, run, cancel, convert types" with the same interface. Screens do not need to know the type.
+- Results are read 500 rows at a time by default (my call). To see more, the next batch is requested.
+- Each connection has "Read only" and "PROD" marks. PROD connections stand out with a color on the tab, and statements that change data are confirmed before running.
+- `UPDATE` and `DELETE` without `WHERE`, `DROP` and `TRUNCATE` show the target and ask for confirmation on any connection.
+- MongoDB and Redis are not table structures. MongoDB gets its own view of collections and documents (JSON), and Redis its own key tree and views by type.
+- SQLite is a file. Only files on the local Mac and copies fetched over SFTP are opened (my call). Opening files on other devices directly is not decided.
+- Unused connections are closed after a set time, and unused drivers are not loaded.
 
-### 5.5 윈도우 원격
+### 5.5 Windows remote
 
-- **RDP:** 서버가 RDP로 붙어 화면을 받고, 웹 화면에 그린다. 입력은 화면 모듈의 처리(키 눌림 해제, 한/영, 드래그)를 다시 쓴다.
-- **화면 모듈 S4:** [화면 모듈 설계](2026-12-19-krill-screen-design.md)를 그대로 따른다. 이 문서는 순서만 정한다.
-- 두 방식이 한 탭 종류로 보이게 한다. 차이는 연결 방법뿐이다(내 판단).
-- RDP는 이 문서에서 가장 불확실하다. 브라우저에 그리는 방법과 속도를 모르므로 버리는 시험을 먼저 한다(화면 모듈이 noVNC를 재 보고 버린 것과 같은 절차).
+- **RDP:** the server connects over RDP, receives the screen and draws it on the web screen. Input reuses the screen module's handling (releasing held keys, Korean/English toggle, dragging).
+- **Screen module S4:** follows the [screen module design](2026-12-19-krill-screen-design.md) as is. This document sets only the order.
+- Both methods appear as one kind of tab. The only difference is how they connect (my call).
+- RDP is the most uncertain part of this document. How to draw it in a browser and how fast it is are unknown, so a throwaway test comes first (the same procedure as when the screen module measured noVNC and dropped it).
 
-## 6. 라이브러리 후보
+## 6. Library candidates
 
-| 영역 | 후보 | 확인할 것 |
+| Area | Candidate | To check |
 | --- | --- | --- |
-| SSH·SFTP | `ssh2`(확정, 4절) | `~/.ssh/config` 읽기. SFTP는 됨([C2 초안](../plans/2026-12-25-pitter-connections-c2.md) 1절) |
-| FTP·FTPS | `basic-ftp` | UTF-8이 아닌 서버. 수동 모드, 한글 이름, 이어받기는 됨(C2 초안 1절) |
-| PostgreSQL | `pg` | 취소, 큰 결과 나눠 읽기 |
-| MySQL·MariaDB | `mysql2` | 같은 항목 |
-| SQLite | Node 내장 `node:sqlite` 또는 `pitter.db`가 쓰는 것 | Electron의 Node 버전에서 쓸 수 있는지 |
-| SQL Server | `tedious` | Windows 인증 |
-| Oracle | `oracledb`(thin 모드) | 클라이언트 설치 없이 붙는지, 라이선스 |
-| MongoDB | `mongodb` | 번들 크기 |
-| Redis | `redis` 또는 `ioredis` | 클러스터 |
-| RDP | Apache Guacamole(`guacd`), FreeRDP, IronRDP | 속도, 설치 형태, 라이선스, 한글 입력 |
+| SSH, SFTP | `ssh2` (settled, section 4) | Reading `~/.ssh/config`. SFTP works ([C2 draft](../plans/2026-12-25-pitter-connections-c2.md) section 1) |
+| FTP, FTPS | `basic-ftp` | Servers that are not UTF-8. Passive mode, Korean names and resuming work (C2 draft section 1) |
+| PostgreSQL | `pg` | Canceling, reading large results in parts |
+| MySQL, MariaDB | `mysql2` | Same items |
+| SQLite | Node's built-in `node:sqlite` or what `pitter.db` uses | Whether it can be used with Electron's Node version |
+| SQL Server | `tedious` | Windows authentication |
+| Oracle | `oracledb` (thin mode) | Whether it connects without a client install, license |
+| MongoDB | `mongodb` | Bundle size |
+| Redis | `redis` or `ioredis` | Clusters |
+| RDP | Apache Guacamole (`guacd`), FreeRDP, IronRDP | Speed, how it is installed, license, Korean input |
 
-새 의존성은 라이선스를 확인하고, 가져온 코드가 있으면 그 패키지의 `NOTICE.md`에 적는다.
+The license of every new dependency is checked, and if code is copied in, it is recorded in that package's `NOTICE.md`.
 
-## 7. 묶음
+## 7. Bundles
 
-| 묶음 | 내용 | 끝나는 조건(설치본에서) |
+| Bundle | Content | Done when (in the installed app) |
 | --- | --- | --- |
-| **C1** | 연결 목록, 비밀값 보관, 호스트 키 확인, SSH 터미널 | 맥 창과 폰에서 저장한 서버에 붙어 명령을 실행한다. 키가 바뀐 서버는 멈추고 알린다 |
-| **C2** | SFTP·FTP·FTPS 파일 칸, 전송 대기열, 열어서 고치기 | 폴더를 올리고 내려받고, 원격 설정 파일을 고쳐 저장한다 |
-| **C3** | DB 1단계: PostgreSQL, MySQL·MariaDB, SQLite | SSH 터널 뒤의 DB에 붙어 조회하고 결과를 내보낸다. 긴 조회를 취소한다 |
-| **C4** | DB 1단계: SQL Server, Oracle, MongoDB, Redis | 종류마다 같은 조건 |
-| **C5** | DB 2단계 | 결과 표에서 고친 값을 반영하고, 실행 계획과 ER 그림을 본다 |
-| **C6** | DB 3단계 | 두 DB의 구조 차이를 스크립트로 받고, 프로시저를 한 줄씩 실행한다 |
-| **C7** | RDP: 시험 → 구현 | Windows PC에 붙어 한글로 글을 쓰고 창을 옮긴다 |
-| **S4** | 화면 모듈 Windows | 화면 모듈 설계의 조건 |
+| **C1** | Connection list, keeping secrets, host key check, SSH terminal | Connect to a saved server from the Mac window and the phone and run a command. A server whose key changed stops and is reported |
+| **C2** | SFTP, FTP and FTPS file panes, transfer queue, open and edit | Upload and download a folder, and edit and save a remote config file |
+| **C3** | DB stage 1: PostgreSQL, MySQL/MariaDB, SQLite | Connect to a DB behind an SSH tunnel, query it and export the result. Cancel a long query |
+| **C4** | DB stage 1: SQL Server, Oracle, MongoDB, Redis | The same conditions for each type |
+| **C5** | DB stage 2 | Apply values edited in the result table, and view an execution plan and an ER diagram |
+| **C6** | DB stage 3 | Get the structure difference between two DBs as a script, and run a procedure line by line |
+| **C7** | RDP: test → implementation | Connect to a Windows PC, write in Korean and move windows |
+| **S4** | Screen module for Windows | The conditions in the screen module design |
 
-- 순서와 DB 종류를 C3·C4로 나눈 것은 사용자가 승인했다(2026-12-25). DB 3단계를 C6으로 둔 것은 내 판단이다.
-- 디버거는 DB마다 방식이 다르다(확장이나 전용 패키지가 필요한 종류가 있다). C6의 첫 작업에서 종류별로 되는지 확인하고, 안 되는 종류는 단추를 끄고 이유를 보인다.
-- 묶음마다 설치해 쓰고 피드백을 받은 뒤 다음 묶음의 계획을 확정한다.
-- 각 묶음은 폰과 태블릿 화면을 함께 만든다. 로드맵 4절의 끝나는 기준(검사, 390·820·1440 폭, 시뮬레이터·에뮬레이터, 결과 문서)을 그대로 쓴다.
+- The user approved the order and splitting the DB types into C3 and C4 (2026-12-25). Putting DB stage 3 in C6 is my call.
+- Debuggers work differently in each DB (some types need an extension or a dedicated package). The first task of C6 checks which types work, and for types that do not, the button is disabled and the reason shown.
+- Each bundle is installed and used, and the plan for the next one is settled after feedback.
+- Each bundle builds the phone and tablet screens together. The completion criteria in section 4 of the roadmap (checks, 390, 820 and 1440 widths, simulator and emulator, result document) are used as they are.
 
-## 8. 검증
+## 8. Verification
 
-- **시험 상대:** 실사용 서버와 DB를 시험에 쓰지 않는다. 시험용 sshd, FTP 서버, DB는 시험이 띄우고 끝나면 지운다. 띄우는 방법(컨테이너 등)은 C1에서 정한다.
-- **비밀값:** 저장 뒤 `pitter.db`, 로그, API 응답에 평문이 없는지 찾는다.
-- **호스트 키:** 처음, 같음, 바뀜 세 경우를 시험한다.
-- **파일:** 큰 파일(1GB), 한글 이름, 끊긴 전송의 재개, 동시에 바뀐 파일의 저장 거절.
-- **DB:** 100만 행 조회를 나눠 읽는 동안 서버 메모리가 한도 안에 머무는지, 취소가 DB 쪽 실행을 실제로 멈추는지, 위험한 문장의 확인 창.
-- **메모리:** 연결을 쓰지 않을 때와 쓸 때의 앱 전체 메모리를 묶음 전후로 잰다.
-- **RDP:** 화면 모듈과 같은 방법으로 초당 장수와 키 지연을 잰다.
+- **Test counterparts:** servers and DBs in real use are not used in tests. The test sshd, FTP server and DBs are started by the tests and deleted at the end. How they are started (containers and so on) is decided in C1.
+- **Secrets:** after saving, search `pitter.db`, logs and API responses for plain text.
+- **Host key:** test three cases: first time, same, changed.
+- **Files:** a large file (1GB), Korean names, resuming an interrupted transfer, refusing to save a file changed at the same time.
+- **DB:** whether server memory stays within the limit while a query of 1,000,000 rows is read in parts, whether canceling really stops execution on the DB side, and the confirmation window for dangerous statements.
+- **Memory:** measure the whole app's memory with and without connections in use, before and after each bundle.
+- **RDP:** measure frames per second and key latency with the same method as the screen module.
 
-## 9. 위험
+## 9. Risks
 
-| 위험 | 대응 |
+| Risk | Response |
 | --- | --- |
-| 범위가 크다(프로토콜 4종, DB 7종) | 묶음으로 끊고, 묶음마다 써 본 뒤 다음을 확정한다 |
-| 드라이버 때문에 상주 메모리와 번들이 는다 | 쓸 때만 불러오고, 묶음 전후로 잰다 |
-| 폰을 잃어버리면 서버와 DB까지 열린다 | 연결을 여는 것 자체에 관리 잠금을 걸지 정한다(아래 10절) |
-| RDP를 브라우저에 부드럽게 못 그린다 | 시험을 먼저 하고, 기준에 못 미치면 사용자와 다시 정한다 |
-| 운영 DB를 실수로 바꾼다 | 운영 표시, 읽기 전용, 실행 전 확인 |
-| 다른 세션이 같은 화면 파일을 고친다 | 시작 전에 [잔여 업무 장부](../plans/2026-12-24-pitter-remaining-work.md)의 "다른 세션이 맡은 범위"를 확인한다 |
+| The scope is large (4 protocols, 7 DBs) | Cut into bundles, and settle the next one after using each |
+| Drivers increase resident memory and the bundle | Load only when used, and measure before and after each bundle |
+| Losing the phone opens up servers and DBs too | Decide whether opening a connection itself needs the admin lock (section 10 below) |
+| RDP cannot be drawn smoothly in a browser | Test first, and if it misses the criteria, decide again with the user |
+| A production DB is changed by mistake | PROD mark, read only, confirmation before running |
+| Another session edits the same screen files | Before starting, check "Scope held by other sessions" in the [remaining work ledger](../plans/2026-12-24-pitter-remaining-work.md) |
 
-## 10. 사용자가 정할 것
+## 10. For the user to decide
 
-2절의 결정으로 C1을 시작할 수 있다. 남은 것은 아래다.
+C1 can start with the decisions in section 2. What remains is below.
 
-| 질문 | 권고 | 필요한 때 |
+| Question | Recommendation | Needed by |
 | --- | --- | --- |
-| 화면을 닫은 SSH 세션 | 끊는다(설정으로 유지 가능) | C1 확인 때 |
-| 결과를 한 번에 읽는 행 수 | 500행 | C3 시작 전 |
-| 다른 기기에 있는 SQLite 파일 | 사본만 연다 | C3 시작 전 |
-| RDP에서 뺄 것(소리, 프린터, 드라이브) | 뺀다 | C7 시작 전 |
+| SSH sessions whose screen was closed | Disconnect (can be kept with a setting) | When C1 is checked |
+| Rows of a result read at once | 500 rows | Before C3 starts |
+| SQLite files on other devices | Open only copies | Before C3 starts |
+| What to leave out of RDP (sound, printers, drives) | Leave out | Before C7 starts |

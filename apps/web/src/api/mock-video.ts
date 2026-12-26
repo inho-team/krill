@@ -3,7 +3,7 @@ import { ApiFailure, type PitterClient } from './client.js'
 
 const DIR = '/projects/videos/hello'
 
-/** 가짜 영상 엔진. 새 렌더는 조금씩 나아가다 끝난다. */
+/** A fake video engine. A new render advances little by little and finishes. */
 export function createMockVideo(emit: (m: ServerMessage) => void, now = Date.now()): PitterClient['video'] {
   const status = { engine: true, ffmpeg: true, whisper: false, uv: true, sculta: true }
   let jobs: VideoJob[] = [
@@ -113,7 +113,7 @@ export function createMockVideo(emit: (m: ServerMessage) => void, now = Date.now
     },
     link: async (id, name) => {
       find(id)
-      // 재생할 파일은 없다. 주소 모양만 서버와 같게 준다.
+      // There is no file to play. Only the address shape matches the server's.
       return { url: `/video-file/mock-${id}-${encodeURIComponent(name)}`, expiresAt: Date.now() + 600_000 }
     },
   }

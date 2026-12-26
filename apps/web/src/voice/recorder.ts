@@ -1,13 +1,13 @@
 import { inputPreferences } from './input-preferences.js'
 import { DICTATION_RATE } from '@pitter/protocol'
 
-/** stop은 남은 소리를 모두 넘긴 뒤 끝난다. 마이크도 놓는다. */
+/** stop finishes after handing over all remaining sound. It also releases the microphone. */
 export type Recorder = { stop(): Promise<void> }
 export type Record = (onAudio: (samples: Float32Array) => void) => Promise<Recorder>
 
-/** 마이크를 16kHz 모노로 듣는다. */
+/** Listens to the microphone at 16kHz mono. */
 export const recordMic: Record = async (onAudio) => {
-  // https가 아니면 브라우저가 마이크를 아예 주지 않는다.
+  // Without https, the browser does not give the microphone at all.
   if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotSupportedError')
   const { deviceId } = inputPreferences()
   const media = await navigator.mediaDevices.getUserMedia({
@@ -36,7 +36,7 @@ export const recordMic: Record = async (onAudio) => {
     return {
       stop: async () => {
         node.port.postMessage('end')
-        // 소리 장치가 멈춰 답이 없어도 마이크는 놓는다.
+        // Releases the microphone even if the audio device hangs without answering.
         await Promise.race([end, new Promise((r) => setTimeout(r, 500))])
         release()
       },

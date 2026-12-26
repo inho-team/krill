@@ -12,8 +12,8 @@ import * as z from 'zod'
 import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-// 기기 이름, 프로필, 명령 인수와 환경 변수의 값은 화면과 API로 보내지 않는다.
-// host는 hostSettingWrites에 있는 키, direct는 별도로 공개하는 settings.update 필드다.
+// Device names, profiles, command arguments and environment variable values are not sent to the screen or the API.
+// host is a key in hostSettingWrites; direct is a settings.update field exposed separately.
 const fields = {
   shareArtifacts: ['artifactSharingEnabled', 'desktop'],
   shareSkills: ['agentSkillSharingEnabled', 'desktop'],
@@ -83,7 +83,7 @@ export function readHostPreferences(raw: unknown): HostPreferenceState {
     settings.deleteOrcaChatsWithWorkspace !== undefined || settings.deleteAgentTranscriptsWithWorkspace !== undefined
   for (const key of hostPreferenceKeys) {
     const [name, scope] = fields[key]
-    // 분리된 설정이 있는 기기에서 이전 통합 스위치를 쓰면 두 값이 함께 바뀐다.
+    // On a device with split settings, using the old combined switch changes both values.
     if (key === 'deleteCombined' && hasSeparateDeletion) continue
     const value =
       key === 'externalTrees'
@@ -122,20 +122,20 @@ export function readHostPreferences(raw: unknown): HostPreferenceState {
 export function hostUpdate(state: HostPreferenceState, change: HostPreferenceChange) {
   const patch = HostPreferenceChange.parse(change)
   const key = Object.keys(patch)[0] as HostPreference
-  if (!state.writable.includes(key)) throw new Error('이 기기에서 바꿀 수 없는 설정입니다.')
-  if (key === 'reviewBots') throw new Error('봇 작성자는 개별 명령으로 변경하세요.')
+  if (!state.writable.includes(key)) throw new Error('This setting cannot be changed on this device.')
+  if (key === 'reviewBots') throw new Error('Change bot authors with the individual command.')
   const [name, scope] = fields[key]
   const value = patch[key]
   if (key === 'shellNames') {
-    if (state.values.inheritShell !== false) throw new Error('먼저 셸 환경 전체 상속을 끄세요.')
+    if (state.values.inheritShell !== false) throw new Error('Turn off inheriting the whole shell environment first.')
     const before = state.values.shellNames ?? []
     const after = patch.shellNames!
-    // 저장 직전에 다른 화면에서 목록을 수정한 경우 기존 항목을 한꺼번에 덮어쓰지 않는다.
+    // If another screen edited the list right before saving, existing entries are not overwritten all at once.
     const changed = before.filter((n) => !after.includes(n)).length + after.filter((n) => !before.includes(n)).length
-    if (changed !== 1) throw new Error('환경 변수 목록을 다시 불러오세요.')
+    if (changed !== 1) throw new Error('Reload the environment variable list.')
   }
   if ((key === 'darkPalette' || key === 'lightPalette') && !terminalPaletteNames.some((name) => name === value))
-    throw new Error('기본 제공 터미널 테마를 선택하세요.')
+    throw new Error('Choose a built-in terminal theme.')
   if (key === 'externalTrees') return { worktreeVisibilityDefaults: { external: value } }
   validateTextValue(state, patch, key)
   return scope === 'notification' ? { hostNotifications: { [name]: value } } : { [name]: value }
@@ -147,17 +147,17 @@ function validateTextValue(state: HostPreferenceState, patch: HostPreferenceChan
     typeof value === 'string' &&
     (value.length > (key === 'minimaxGroup' ? 128 : 4096) || /[\r\n]/.test(value))
   )
-    throw new Error('MiniMax 설정의 길이와 줄바꿈을 확인해 주세요.')
+    throw new Error('Check the length and line breaks of the MiniMax settings.')
   if (key === 'idleMinutes' && ![0, 15, 30, 60, 120, 240, 480, 1440].includes(Number(value)))
-    throw new Error('지원하지 않는 유휴 시간입니다.')
+    throw new Error('Unsupported idle time.')
   if (
     key === 'customPrefix' &&
     typeof value === 'string' &&
     (value.length > 128 || /[\s~^:?*[\\]|\.\.|@\{/.test(value))
   )
-    throw new Error('브랜치 접두사에 사용할 수 없는 값입니다.')
+    throw new Error('This value cannot be used as a branch prefix.')
   if (key === 'branchPrefix' && value === 'custom' && !state.writable.includes('customPrefix'))
-    throw new Error('기기에서 사용자 지정 접두사를 지원하지 않습니다.')
+    throw new Error('The device does not support custom prefixes.')
 }
 
 async function get(conn: OrcaConnection) {
@@ -172,22 +172,22 @@ export const orcaHostPreferences = {
       const { author, isBot } = reviewBots
       const names = current.values.reviewBots
       if (!names || !current.writable.includes('reviewBots'))
-        throw new Error('이 기기에서 봇 작성자를 변경할 수 없습니다.')
+        throw new Error('Bot authors cannot be changed on this device.')
       if (names.includes(author) === isBot) return current
-      if (isBot && names.length >= 500) throw new Error('봇 작성자는 500명까지 등록할 수 있습니다.')
+      if (isBot && names.length >= 500) throw new Error('You can add up to 500 bot authors.')
       await callOrca(conn, 'settings.updatePRBotAuthorOverride', reviewBots, response, visibilityOptions)
       const next = await get(conn)
       if (next.values.reviewBots?.includes(author) !== isBot)
-        throw new Error('봇 작성자 변경 결과를 확인하지 못했습니다.')
+        throw new Error('Could not confirm the bot author change.')
       return next
     }
     const params = hostUpdate(current, change)
     await callOrca(conn, 'settings.update', params, response, visibilityOptions)
-    // update 응답은 일부 필드를 생략한다. 저장 후 실제 적용값을 다시 읽는다.
+    // The update response leaves out some fields. The applied values are read again after saving.
     const next = await get(conn)
     const key = Object.keys(change)[0] as HostPreference
     if (JSON.stringify(next.values[key]) !== JSON.stringify(change[key]))
-      throw new Error('기기에서 변경 결과를 확인하지 못했습니다.')
+      throw new Error('Could not confirm the change on the device.')
     return next
   },
 }

@@ -1,4 +1,4 @@
-// 지도 데이터에서 '여기가 길인가, 건물 안인가'를 빨리 답하는 격자와 공용 도구.
+// A grid that quickly answers 'is this a road, or inside a building?' from the map data, and shared tools.
 import type { Building, P2, PlaceData, Road, Spot } from './types.js'
 
 export function rng(seed: number): () => number {
@@ -30,7 +30,7 @@ function segDist(x: number, z: number, a: P2, b: P2) {
   return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)
 }
 
-/** 도로의 곧은 한 토막. */
+/** One straight piece of a road. */
 export type Seg = { a: P2; b: P2; road: Road }
 export type Box = [number, number, number, number]
 
@@ -73,7 +73,7 @@ export class World {
     this.crossings = data.nodes.filter((n) => n.kind === 'crossing')
   }
 
-  // 가장 가까운 도로 가장자리까지의 거리. 도로 안이면 음수다. skip은 셈에서 뺄 도로 판정이다.
+  // Distance to the nearest road edge. Negative on a road. skip tells which roads to leave out.
   road(x: number, z: number, skip?: (s: Seg) => boolean) {
     let best: { d: number; seg: Seg | null } = { d: 99, seg: null }
     for (const seg of this.roadGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
@@ -90,7 +90,7 @@ export class World {
     return null
   }
 
-  // 반지름 r인 물체가 건물에 닿는가.
+  // Whether an object with radius r touches a building.
   blocked(x: number, z: number, r = 0.6): boolean {
     return [
       [0, 0],
@@ -106,7 +106,7 @@ export class World {
   }
 }
 
-// 꺾은선을 step 간격으로 걷는다. 콜백은 위치, 진행 방향, 지나온 거리를 받는다.
+// Walks a polyline at intervals of step. The callback gets the position, the direction and the distance covered.
 export function walk(
   pts: P2[],
   step: number,

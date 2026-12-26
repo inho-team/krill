@@ -16,14 +16,14 @@ const INPUT: Record<string, MessageKey> = {
   color: 'space.pick.color',
 }
 
-/** 페이지가 물은 경고 창·목록·날짜. 맥에 뜰 창을 조작하는 화면에서 대신 묻는다. */
+/** Alerts, lists and dates the page asks for. Asks here, on the controlling screen, instead of in a dialog on the Mac. */
 export function PromptSheet({
   prompt,
   host,
   onAnswer,
 }: {
   prompt: BrowserPrompt
-  /** 물은 페이지. Pitter가 묻는 것으로 보이지 않게 함께 보인다. */
+  /** The page that asked. Shown along with it so it does not look like Pitter is asking. */
   host: string
   onAnswer(value: Answer): void
 }) {
@@ -122,7 +122,7 @@ export function PromptSheet({
               border: '1px solid var(--line2)',
               background: 'var(--surface)',
               color: 'var(--text)',
-              // 16px보다 작으면 iOS가 화면을 확대한다.
+              // Below 16px, iOS zooms the page.
               fontSize: 16,
             }}
           />

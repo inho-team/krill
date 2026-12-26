@@ -13,14 +13,14 @@ import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-test('터미널에 붙인 파일을 올린다', { timeout: 120_000 }, async () => {
+test('uploads a file attached to the terminal', { timeout: 120_000 }, async () => {
   const host = process.env.PITTER_CONFORMANCE_HOST
-  if (!host) throw new Error('시험 기기를 지정하세요.')
+  if (!host) throw new Error('Specify the test device.')
   prepareDevHome()
   const conn = loadDevHost(host)
   const { id } = await prepareScratchWorktree(conn)
   try {
-    // 조각 두 개로 나뉘고, 한 번에 다 읽히는 크기(orca는 512KB까지 읽어 준다). 이어 붙인 순서가 틀리면 글이 달라진다.
+    // A size that splits into two chunks and can still be read at once (orca reads up to 512KB). If the chunks are joined in the wrong order, the text differs.
     const text = Array.from({ length: 36_000 }, (_, i) => `${i} 한글\n`).join('')
     const path = await orcaTerminalFiles.drop(conn, id, '메모 1.txt', Buffer.from(text))
     expect(path).toMatch(/^\.orca\/drops\/[\w-]{36}\/메모 1\.txt$/)
@@ -41,9 +41,9 @@ test('터미널에 붙인 파일을 올린다', { timeout: 120_000 }, async () =
   }
 })
 
-test('바라는 폴더에서 열고, 이름을 바꾸고, 도는 프로그램을 알아낸다', { timeout: 120_000 }, async () => {
+test('opens in the wanted folder, renames, and detects a running program', { timeout: 120_000 }, async () => {
   const host = process.env.PITTER_CONFORMANCE_HOST
-  if (!host) throw new Error('시험 기기를 지정하세요.')
+  if (!host) throw new Error('Specify the test device.')
   prepareDevHome()
   const conn = loadDevHost(host)
   const { id } = await prepareScratchWorktree(conn)
@@ -65,10 +65,10 @@ test('바라는 폴더에서 열고, 이름을 바꾸고, 도는 프로그램을
       .poll(async () => (await orcaTerminalFiles.running(conn, terminal!)).state, { timeout: 20_000 })
       .toBe('running')
     const title = async () => (await listTerminals(conn)).find((t) => t.handle === terminal)?.title
-    await orcaTerminalFiles.rename(conn, terminal, ' 빌드 서버 ')
-    await expect.poll(title, { timeout: 10_000 }).toBe('빌드 서버')
+    await orcaTerminalFiles.rename(conn, terminal, ' build server ')
+    await expect.poll(title, { timeout: 10_000 }).toBe('build server')
     await orcaTerminalFiles.rename(conn, terminal, '')
-    await expect.poll(title, { timeout: 10_000 }).not.toBe('빌드 서버')
+    await expect.poll(title, { timeout: 10_000 }).not.toBe('build server')
   } finally {
     if (terminal) await closeTerminalChecked(conn, terminal).catch(() => undefined)
     await destroyScratchWorktrees(conn)

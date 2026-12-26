@@ -15,7 +15,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-// ── 양식 ──
+// ── Forms ──
 
 const field = (name: string, o: Partial<Field> = {}): Field => ({
   type: 'text',
@@ -36,7 +36,7 @@ const shape = (fields: Field[], text = '') => {
   return p && [p.kind, p.username?.name, p.password?.name, p.newPassword?.name, p.confirm?.name]
 }
 
-test('칸의 모양으로 로그인, 가입, 비밀번호 바꾸기를 가린다', () => {
+test('tells login, sign-up and password change apart by the shape of the fields', () => {
   expect(shape([field('q', { type: 'search' }), field('email'), secret('pw')])).toEqual([
     'login',
     'email',
@@ -52,18 +52,18 @@ test('칸의 모양으로 로그인, 가입, 비밀번호 바꾸기를 가린다
     'b',
   ])
   expect(shape([secret('old'), secret('new'), secret('again')])).toEqual(['change', undefined, 'old', 'new', 'again'])
-  // 페이지가 밝힌 것이 순서보다 먼저다.
+  // What the page states comes before order.
   expect(
     shape([
       secret('n', { autocomplete: 'new-password' }),
       secret('o', { autocomplete: 'section-a current-password webauthn' }),
     ]),
   ).toEqual(['change', undefined, 'o', 'n', undefined])
-  // 비밀번호 보기를 눌러 글자 칸이 된 것.
+  // A field that became text after pressing show password.
   expect(shape([field('user'), field('pw', { secret: true })])?.[0]).toBe('login')
 })
 
-test('아이디만 묻는 단계는 받고, 구독·검색·인증 번호·카드 칸은 로그인으로 보지 않는다', () => {
+test('accepts a username-only step, but not subscription, search, code or card fields', () => {
   expect(shape([field('email')], '계속')).toEqual(['username', 'email', undefined, undefined, undefined])
   expect(shape([field('email')], '뉴스레터 구독 계속')).toBeUndefined()
   expect(shape([field('email')], '문의 보내기')).toBeUndefined()
@@ -72,7 +72,7 @@ test('아이디만 묻는 단계는 받고, 구독·검색·인증 번호·카�
   expect(shape([secret('x', { autocomplete: 'cc-csc' })])).toBeUndefined()
 })
 
-test('페이지가 보낸 이상한 말은 버린다', () => {
+test('discards odd messages from the page', () => {
   const typed = {
     form: 'f',
     kind: 'login',
@@ -92,12 +92,12 @@ test('페이지가 보낸 이상한 말은 버린다', () => {
     { say: 'typed', typed: { ...typed, password: 3 } },
     { say: 'focus', focus: { field: 'a', viewport: 1, box: { x: NaN, y: 0, width: 1, height: 1 } } },
     { say: 'forms', forms: [{}] },
-    { say: '모름' },
+    { say: 'unknown' },
   ])
     expect(readSays(bad)).toBeUndefined()
 })
 
-// ── 저장소 ──
+// ── Store ──
 
 const cipher = {
   seal: async (t: string) => Buffer.from(t).map((b) => b ^ 1) as Buffer,
@@ -110,10 +110,10 @@ const open = async (file = join(dir, 'v'), c: typeof cipher | undefined = cipher
 }
 const A = 'https://app.example.com'
 
-test('비밀번호를 암호화해 두고, 다시 열면 그대로다', async () => {
+test('keeps passwords encrypted, and they are the same when opened again', async () => {
   const v = await open()
   await Promise.all([
-    v.add({ origin: A, username: ' me ', password: 'p1', note: '메모' }),
+    v.add({ origin: A, username: ' me ', password: 'p1', note: 'memo' }),
     v.add({ origin: A, username: 'you', password: 'p2' }),
     v.never('https://never.example', true),
   ])
@@ -122,7 +122,7 @@ test('비밀번호를 암호화해 두고, 다시 열면 그대로다', async ()
   const again = await open()
   const { logins, never } = again.list()
   expect(logins.map((l) => l.username)).toEqual(['me', 'you'])
-  expect(JSON.stringify(logins)).not.toMatch(/p1|메모/)
+  expect(JSON.stringify(logins)).not.toMatch(/p1|memo/)
   expect(never).toEqual(['https://never.example'])
   await again.edit(logins[0]!.id, { username: 'me2', password: 'p3', note: '' })
   expect(again.find(logins[0]!.id)).toMatchObject({ username: 'me2', password: 'p3' })
@@ -132,7 +132,7 @@ test('비밀번호를 암호화해 두고, 다시 열면 그대로다', async ()
   expect((await open()).list()).toEqual({ logins: [], never: [] })
 })
 
-test('적지 못하면 바뀐 것으로 치지 않고, 열지 못한 파일은 덮지 않는다', async () => {
+test('does not count as changed if it cannot be written, and does not overwrite an unreadable file', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const v = await open()
   await v.add({ origin: A, username: 'me', password: 'p' })
@@ -140,25 +140,25 @@ test('적지 못하면 바뀐 것으로 치지 않고, 열지 못한 파일은 �
   await expect(v.removeAll()).rejects.toMatchObject({ why: 'unavailable', message: 'unavailable' })
   expect(v.list().logins).toHaveLength(1)
   seal.mockRestore()
-  writeFileSync(join(dir, 'v'), '깨짐')
+  writeFileSync(join(dir, 'v'), 'broken')
   const broken = await open()
   expect(broken.state).toBe('broken')
   await expect(broken.add({ origin: A, username: 'me', password: 'p' })).rejects.toMatchObject({ why: 'unavailable' })
-  expect(readFileSync(join(dir, 'v'), 'utf8')).toBe('깨짐')
+  expect(readFileSync(join(dir, 'v'), 'utf8')).toBe('broken')
   broken.startOver()
   await broken.add({ origin: A, username: 'me', password: 'p' })
   expect(readdirSync(dir).some((f) => f.startsWith('v.broken-'))).toBe(true)
   broken.drop()
   expect(existsSync(join(dir, 'v'))).toBe(false)
   const off = await open(join(dir, 'w'), undefined)
-  // 기본값이 들어가지 않게 따로 만든다.
+  // Made separately so the defaults are not used.
   expect(off.state).toBe('ready')
   const none = new Vault(join(dir, 'x'), undefined)
   await none.ready()
   expect(none.state).toBe('off')
 })
 
-test('같은 출처가 먼저고, 같은 사이트의 같은 방식과 포트만 함께 보인다', async () => {
+test('the same origin comes first, and only the same scheme and port of the same site show with it', async () => {
   const v = await open()
   for (const [origin, username] of [
     [A, 'a'],
@@ -179,7 +179,7 @@ test('같은 출처가 먼저고, 같은 사이트의 같은 방식과 포트만
   expect(names('null')).toEqual([[], []])
 })
 
-test('이미 있는 것은 묻지 않고, 바뀐 비밀번호는 바꿀지 묻는다', async () => {
+test('does not ask about existing logins, and offers to replace a changed password', async () => {
   const v = await open()
   await v.add({ origin: A, username: 'me', password: 'p' })
   const saved = v.match(A).exact
@@ -194,7 +194,7 @@ test('이미 있는 것은 묻지 않고, 바뀐 비밀번호는 바꿀지 묻�
   expect(ask('', 'q')).toEqual({ to: 'save', username: '' })
 })
 
-test('가져올 때 있던 비밀번호를 덮지 않는다', async () => {
+test('importing does not overwrite existing passwords', async () => {
   const v = await open()
   await v.add({ origin: A, username: 'me', password: 'p' })
   const row = { username: 'me', password: 'p' }
@@ -212,16 +212,16 @@ test('가져올 때 있던 비밀번호를 덮지 않는다', async () => {
   expect(v.match(A).exact[0]!.password).toBe('p')
 })
 
-test('여러 관리자의 CSV를 읽는다', () => {
+test('reads CSV from several managers', () => {
   expect(
     parseCsv('\uFEFFname,url,username,password,note\r\nA,https://a.example,me,"p,""q""\nr",\r\n\r\nB,b,c,"x"y,z\n'),
   ).toEqual({ rows: [{ url: 'https://a.example', username: 'me', password: 'p,"q"\nr', note: '' }], invalid: 1 })
-  // Proton Pass: 이메일만 있고 주소가 여러 개다.
+  // Proton Pass: only an email, and several addresses.
   expect(
     parseCsv('name,url,email,username,password\nx,"mailto:a@b.c,https://a.example/x,y, https://b.example",m@x.y,,p')
       .rows[0],
   ).toMatchObject({ url: 'https://a.example/x,y', username: 'm@x.y' })
-  // 어느 사이트인지 알 수 없으면 주소를 비운다.
+  // If it is unclear which site it is, the address is left empty.
   expect(parseCsv('url,username,password\n"https://a.example,evil@b.example",u,p').rows[0]!.url).toBe('')
   const fail = (text: string) => {
     try {
@@ -236,7 +236,7 @@ test('여러 관리자의 CSV를 읽는다', () => {
   expect(fail('x'.repeat(1024 * 1024 + 1))).toBe('csv_large')
 })
 
-// ── 통했는지 ──
+// ── Whether it worked ──
 
 const typed = (o: Partial<Typed> = {}): Typed => ({
   form: 'f1',
@@ -255,7 +255,7 @@ const track = () => {
   return { got, t: new LoginTracker((w) => got.push(w)) }
 }
 
-test('옮겨 간 곳에 같은 양식이 없으면 통한 것이고, 다시 보이거나 오류면 아니다', () => {
+test('it worked if the next page lacks the same form, but not if it reappears or there is an error', () => {
   const { got, t } = track()
   const go = (status = 200) => {
     t.submit(A, typed())
@@ -276,7 +276,7 @@ test('옮겨 간 곳에 같은 양식이 없으면 통한 것이고, 다시 보�
   expect(got).toMatchObject([{ origin: A, username: 'me' }])
 })
 
-test('옮기지 않는 페이지는 양식이 사라지면 통한 것이고, 남아 있으면 아니다', () => {
+test('on a page that does not navigate, it worked if the form disappears and not if it stays', () => {
   const { got, t } = track()
   t.submit(A, typed())
   vi.advanceTimersByTime(1000)
@@ -288,7 +288,7 @@ test('옮기지 않는 페이지는 양식이 사라지면 통한 것이고, 남
   expect(got).toHaveLength(1)
 })
 
-test('보냈다고 알리지 못해도 페이지가 옮기면 보고, 주소 줄로 떠나면 보지 않는다. 앞 단계의 아이디를 쓴다', () => {
+test('watches page navigation without a submit event but not the address bar, using the earlier username', () => {
   const { got, t } = track()
   t.type(A, typed())
   t.leave(false)
@@ -305,10 +305,10 @@ test('보냈다고 알리지 못해도 페이지가 옮기면 보고, 주소 줄
   expect(got).toMatchObject([{ username: 'first' }])
 })
 
-test('다른 기기의 localhost에는 이 컴퓨터의 localhost 비밀번호를 쓰지 않는다', () => {
+test('does not use passwords of the localhost here for the localhost of another device', () => {
   expect(isElsewhere(true, 'http://localhost:3000')).toBe(true)
   expect(isElsewhere(true, 'http://127.0.0.1:3000')).toBe(true)
   expect(isElsewhere(false, 'http://localhost:3000')).toBe(false)
-  // 로그인하러 옮겨 간 바깥 사이트는 같은 사이트다.
+  // An outside site it navigated to for login is the same site.
   expect(isElsewhere(true, 'https://accounts.example.com')).toBe(false)
 })

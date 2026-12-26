@@ -15,12 +15,12 @@ type Props = {
   tickets: Ticket[]
   members: Member[]
   agents: Record<string, AgentSummary[]>
-  /** 에이전트의 브라우저 공간. 있는 티켓에 표시를 붙인다. */
+  /** Agent browser spaces. Marks tickets that have one. */
   spaces?: BrowserSpaceView[]
   onOpen(id: string): void
 }
 
-/** 오른쪽 패널 Tickets 탭(시안 4.0.5절): 상태별 묶음 → 티켓 행(제목 두 줄, 키·태그·담당). */
+/** The Tickets tab in the right panel (mockup section 4.0.5): groups by status → ticket rows (two-line title, key, tags, assignee). */
 export function TicketsPanel({ tickets, members, agents, spaces = [], onOpen }: Props) {
   const { t } = useI18n()
   if (tickets.length === 0)

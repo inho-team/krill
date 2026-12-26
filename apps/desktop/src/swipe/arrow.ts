@@ -6,8 +6,8 @@ const HIDE_MS = 180
 const SVG = 'http://www.w3.org/2000/svg'
 
 /**
- * 미는 만큼 따라 나오는 화살표. 페이지는 Pitter 화면 위에 따로 그려지므로 페이지 안에 그린다.
- * 닫힌 shadow root라 페이지의 스타일과 섞이지 않는다. 움직임은 orca(MIT)의 HistorySwipeIndicator를 따른다.
+ * The arrow that follows the swipe. Pages are painted separately above the Pitter screen, so it is drawn inside the page.
+ * It is in a closed shadow root, so it does not mix with the page's styles. The motion follows HistorySwipeIndicator in orca (MIT).
  */
 export function drawSwipeArrow(ipc: Pick<IpcRenderer, 'on'>): void {
   let host: HTMLElement | undefined

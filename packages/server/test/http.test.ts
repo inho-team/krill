@@ -9,26 +9,26 @@ afterEach(async () => {
   close = undefined
 })
 
-test('세션 토큰 없는 요청은 401', async () => {
+test('401 for a request without the session token', async () => {
   const { server } = await startTestServer()
   close = server.close
   const r = await fetch(`${server.url}/api/v1/hosts`)
   expect(r.status).toBe(401)
 })
 
-test('기기를 추가하면 연결 상태와 함께 목록에 나온다', async () => {
+test('an added device appears in the list with its connection state', async () => {
   const { server, auth } = await startTestServer()
   close = server.close
   const add = await fetch(`${server.url}/api/v1/hosts`, {
     method: 'POST',
     headers: { ...auth, 'content-type': 'application/json' },
-    body: JSON.stringify({ name: '맥미니', pairingCode: 'orca://pair?secret-code-123' }),
+    body: JSON.stringify({ name: 'remote-mac', pairingCode: 'orca://pair?secret-code-123' }),
   })
   expect(add.status).toBe(200)
   const hosts = (await (await fetch(`${server.url}/api/v1/hosts`, { headers: auth })).json()) as unknown[]
   expect(hosts).toEqual([
     expect.objectContaining({
-      name: '맥미니',
+      name: 'remote-mac',
       isLocal: false,
       state: 'connected',
       appVersion: '1.4.310',
@@ -37,7 +37,7 @@ test('기기를 추가하면 연결 상태와 함께 목록에 나온다', async
   ])
 })
 
-test('페어링 코드를 로그에 쓰지 않는다', async () => {
+test('does not write the pairing code to the logs', async () => {
   const { server, auth, logs } = await startTestServer({
     pairFromCode: async () => {
       throw new Error('ticket rejected')
@@ -55,7 +55,7 @@ test('페어링 코드를 로그에 쓰지 않는다', async () => {
   expect(logs.join('\n')).not.toContain('secret-code-123')
 })
 
-test('기기 트리는 숨긴 저장소를 빼고 live 터미널만 담는다', async () => {
+test('the device tree leaves out hidden repositories and holds only live terminals', async () => {
   const { server, auth } = await startTestServer({
     listRepos: async () => [
       { id: 'repo-1', name: 'krill', path: '/p/krill', hidden: false },
@@ -93,21 +93,21 @@ test('기기 트리는 숨긴 저장소를 빼고 live 터미널만 담는다', 
   ])
 })
 
-test('기기 이름을 로그에 쓰지 않는다', async () => {
+test('does not write the device name to the logs', async () => {
   const { server, auth, logs } = await startTestServer()
   close = server.close
   const r = await fetch(`${server.url}/api/v1/hosts`, {
     method: 'POST',
     headers: { ...auth, 'content-type': 'application/json' },
-    body: JSON.stringify({ name: '비밀기기이름', pairingCode: 'orca://pair?c' }),
+    body: JSON.stringify({ name: 'secret-device-name', pairingCode: 'orca://pair?c' }),
   })
   const { id } = (await r.json()) as { id: string }
   await fetch(`${server.url}/api/v1/hosts/${id}`, { method: 'DELETE', headers: auth })
   expect(logs.some((l) => l.includes(id.slice(0, 8)))).toBe(true)
-  expect(logs.join('\n')).not.toContain('비밀기기이름')
+  expect(logs.join('\n')).not.toContain('secret-device-name')
 })
 
-test('Enter 확인 유실만 별도 코드로 알리고 오류 원문은 보내지 않는다', () => {
+test('only a lost confirmation of Enter gets its own code, and the raw error is not sent', () => {
   const cause = new Error('private details')
   const submit = toApiError(new SendOutcomeUnknown('terminal.send', cause, 'terminal-submit'))
   expect(submit.body.code).toBe('terminal_submit_unknown')

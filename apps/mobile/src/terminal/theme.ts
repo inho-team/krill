@@ -1,6 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
 
-/** 터미널의 색. 스킨을 따르지 않는다. */
+/** The terminal's colors. They do not follow the skin. */
 const COLORS = {
   dark: {
     canvas: '#08090a',

@@ -1,6 +1,6 @@
-// orca의 확장 프로그램 코드가 부르는 orca의 다른 부분을 Pitter의 것으로 잇는다.
-// 묶을 때(scripts/extensions.mjs) 그 모듈들이 모두 이 파일로 바뀌므로 이름은 orca의 것을 그대로 쓴다.
-// 기기로 이어지는 페이지와 에이전트 페이지에서는 확장을 돌리지 않으므로 그쪽 물음에는 늘 없다고 답한다.
+// Connects the other parts of orca that its extension code calls to Pitter's own.
+// When bundling (scripts/extensions.mjs), all those modules are replaced by this file, so the names are kept exactly as in orca.
+// Extensions do not run on pages connected to a device or on agent pages, so questions about those are always answered with none.
 import { net, webContents, type BrowserWindow, type DownloadItem, type Session, type WebContents } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,12 +9,12 @@ import type { ExtensionHost } from './types.js'
 let given: ExtensionHost | undefined
 export const setHost = (h: ExtensionHost): void => void (given = h)
 const host = (): ExtensionHost => {
-  if (!given) throw new Error('확장 프로그램이 아직 이어지지 않았다.')
+  if (!given) throw new Error('Extensions are not connected yet.')
   return given
 }
 const none = () => {}
 
-/** orca는 webview의 종류와 그것을 품은 화면으로 탭을 알아본다. Pitter의 탭은 WebContentsView라 여기서 답한다. */
+/** orca recognizes a tab by the webview type and the screen holding it. Pitter's tabs are WebContentsViews, so they are answered here. */
 export const kindOf = (c: WebContents) => (host().inside(c) ? 'webview' : c.getType())
 export const hostOf = (c: WebContents) => (host().inside(c) ? host().window()?.webContents : undefined)
 
@@ -26,7 +26,7 @@ const pageBy = (pageId: string) =>
   host()
     .pages()
     .find((p) => p.id === pageId)
-/** orca의 워크트리 자리. Pitter의 브라우저 탭은 워크트리에 묶이지 않는다. */
+/** orca's worktree slot. Pitter's browser tabs are not tied to a worktree. */
 const PLACE = 'pitter'
 
 type DownloadOwner = (webContentsId: number) => string | null
@@ -44,7 +44,7 @@ export const browserManager = {
         .map((p) => [p.id, p.contents.id]),
     ),
   getWorktreeIdForTab: (pageId: string) => (pageBy(pageId) ? PLACE : undefined),
-  // Pitter에서는 탭 하나가 페이지 하나다.
+  // In Pitter, one tab is one page.
   getWorkspaceIdForPage: (pageId: string) =>
     host()
       .tabs()
@@ -66,7 +66,7 @@ export const browserManager = {
   getFloatingWorkspaceShortcutsActive: () => true,
   isAgentLeadingGuest: () => false,
   findAgentPageInSession: () => null,
-  /** 가려진 페이지는 그리지 않으므로, 찍는 동안 늦추지 않게 한다. */
+  /** Hidden pages are not painted, so avoid throttling while capturing. */
   holdPaintForCapture: (id: number) => {
     const c = webContents.fromId(id)
     const before = c?.getBackgroundThrottling() ?? true
@@ -90,7 +90,7 @@ const byPartition = (partition: string) =>
 let attach: (profile: Profile, enabled: string[]) => Session | null = () => null
 let sessionFor: (profileId: string) => Session | null = () => null
 let trackIdle: (profileId: string, ses: Session, again: () => Promise<boolean>) => void = none
-/** orca의 세션 목록은 원본에서 확장 코드를 도로 부른다. 돌고 도는 의존을 여기서 끊는다. */
+/** In the original, orca's session list calls back into the extension code. The circular dependency is cut here. */
 export const setLoader = (l: { attach: typeof attach; sessionFor: typeof sessionFor; trackIdle: typeof trackIdle }) => {
   attach = l.attach
   sessionFor = l.sessionFor
@@ -131,7 +131,7 @@ export const browserSessionRegistry = {
   updatePinnedExtensionIds: (next: (all: Lists) => Lists) => host().change('pinned', next),
 }
 
-// ── 탭 ──
+// ── Tabs ──
 export const whenBrowserMainWindowReady = async (): Promise<BrowserWindow | null> => host().window() ?? null
 export const createBrowserTabInRenderer = async (
   _host: unknown,
@@ -143,17 +143,17 @@ export const createBrowserTabInRenderer = async (
 ) => ({
   browserPageId: host().openTab({
     profile: profile ?? '',
-    // orca의 빈 새 탭 주소다.
+    // This is orca's address for an empty new tab.
     url: url === 'data:text/html,' ? 'about:blank' : url,
     active: activate !== false,
   }),
 })
 export const closeBrowserTabInRenderer = async (_window: number, pageId: string) => host().closeTab(pageId)
 export const activateBrowserTabInRenderer = async (_window: number, pageId: string) => host().showTab(pageId)
-/** Pitter의 탭은 만들 때 바로 페이지가 생긴다. */
+/** Pitter's tabs get a page as soon as they are created. */
 export const waitForTabRegistration = async (_pageId: string) => {}
 
-// ── 창 ──
+// ── Windows ──
 export const MAIN_WINDOW_KEY = 'main'
 export const mainProcessState = { core: {} as { runtime?: undefined } }
 export const hasNonMainWorkspaceOwner = () => false
@@ -164,7 +164,7 @@ const mainWindows = () => {
   return window && !window.isDestroyed() ? [{ window, windowKey: MAIN_WINDOW_KEY }] : []
 }
 export const appWindowByKey = () => mainWindows()[0]
-/** 옆 칸의 목록만 이 길로 나간다. 화면에 알리는 것과 함께 없어진 칸을 치운다. */
+/** Only the side panel list goes out this way. Clears panels that are gone while informing the screen. */
 export const fullAppWindows = () =>
   mainWindows().map(({ window, windowKey }) => ({
     windowKey,
@@ -188,7 +188,7 @@ export const showWindowWithoutStealingFocus = (w: BrowserWindow) => {
 }
 export const showWhenAppActive = showWindowWithoutStealingFocus
 
-// ── 입력 ──
+// ── Input ──
 export const isAgentInjectingInput = () => false
 export const KEYBINDING_DEFINITIONS = [{ id: 'pitter' }]
 export const isFloatingWorkspaceKeybindingActionId = () => false
@@ -197,7 +197,7 @@ export const forwardGuestMousePress = () => false
 export const setupGuestShortcutForwarding = (o: { browserTabId: () => string | null; guest: WebContents }) =>
   host().panelKeys(o.guest, o.browserTabId)
 
-// ── 다른 기기로 이어지는 페이지: 확장을 돌리지 않는다 ──
+// ── Pages connected to other devices: extensions do not run ──
 export const isBrowserClientPageGuest = () => false
 export const enforceBrowserRouteWebRtcPolicy = none
 export const isLocalSshBrowserPartition = () => false
@@ -210,7 +210,7 @@ export const LOCAL_EXECUTION_HOST_ID = 'local'
 export const normalizeExecutionHostId = () => LOCAL_EXECUTION_HOST_ID
 export const getCurrentLocalPlatform = () => process.platform
 
-// ── 그 밖 ──
+// ── Others ──
 const KO: Record<string, string> = {
   importCanceled: '가져오기를 그만두었어요',
   installCanceled: '추가하지 않았어요',
@@ -219,7 +219,7 @@ const KO: Record<string, string> = {
   couldNotReadList: '{{browser}}의 확장 프로그램 목록을 읽지 못했어요.',
   importFailed: '{{browser}}의 확장 프로그램을 가져오지 못했어요.',
 }
-/** 묶음에서 화면에 보일 글을 만드는 곳은 가져오기뿐이다. */
+/** Import is the only place in the bundle that builds text shown on screen. */
 export const translateMain = (key: string, en: string, values: Record<string, string> = {}) =>
   ((host().ko() && KO[key.split('.').at(-1)!]) || en).replace(
     /\{\{(\w+)\}\}/g,
@@ -228,7 +228,7 @@ export const translateMain = (key: string, en: string, values: Record<string, st
 export class CookieClearInProgress extends Error {
   cleared = Promise.resolve()
 }
-/** Pitter의 요청 처리기는 처음부터 끝까지 듣는다. */
+/** Pitter's request handler listens from start to end. */
 export const holdBrowserSessionRequestGate = () => none
 export const mainSessionFetch = (input: string | URL, init?: RequestInit) =>
   net.fetch(String(input), { ...init, credentials: 'omit', cache: 'no-store' })
@@ -242,14 +242,14 @@ export const recordBrowserExtensionInstalled = none
 export const recordBrowserExtensionUsed = none
 export const enterSyncCall = none
 export const exitSyncCall = none
-/** Pitter는 프록시의 비밀번호를 받지 않는다. 물으면 요청을 접는다. */
+/** Pitter does not accept a proxy password. If asked, it drops the request. */
 export const answerProxyLoginOnce = (request: Electron.ClientRequest) =>
   void request.on('login', (_auth, answer) => answer())
 export const grantDirAcl = none
-/** 서버가 든 앱은 맥뿐이라 Windows 레지스트리는 읽지 않는다. */
+/** The app with the server is Mac only, so the Windows registry is not read. */
 export const loadWindowsNativeRegistry = () => null
 export const WINDOWS_REG_SZ = 1
 export const WINDOWS_REG_EXPAND_SZ = 2
 export const getForkedChildEntryPath = (name: string) => {
-  throw new Error(`Windows에서만 쓰는 파일이다: ${name}`)
+  throw new Error(`This file is used only on Windows: ${name}`)
 }

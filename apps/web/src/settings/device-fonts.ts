@@ -61,7 +61,7 @@ export function storeFonts(fonts: DeviceFonts | null) {
   else localStorage.removeItem(storageKey)
   window.dispatchEvent(new Event(changed))
 }
-// 1회 저장에 글꼴과 다른 설정이 섞인 경우에도 선택한 범위를 유지한다.
+// Keeps the chosen scope even when one save mixes fonts with other settings.
 export function routeFontPatch(p: SettingsPatch) {
   if (!fontKeys.some((k) => k in p)) return p
   const fonts = decodeFonts(localStorage.getItem(storageKey))

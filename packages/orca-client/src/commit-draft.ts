@@ -12,7 +12,7 @@ const response = z.discriminatedUnion('success', [
   z.object({ success: z.literal(false), canceled: z.boolean().optional() }),
 ])
 
-/** Orca의 생성 RPC는 사용 여부를 직접 검사하지 않으므로 프로젝트와 기기 설정을 먼저 확인한다. */
+/** Orca's generate RPC does not check whether the feature is enabled, so the project and device settings are checked first. */
 export async function commitDraft(conn: OrcaConnection, worktreeId: string): Promise<CommitDraft> {
   const worktree = 'id:' + worktreeId
   const shown = await callOrca(
@@ -51,7 +51,7 @@ export async function commitDraft(conn: OrcaConnection, worktreeId: string): Pro
       )
     ).settings.sourceControlAi?.enabled
   if (active === false) return { kind: 'disabled' }
-  // 프롬프트, 모델, 명령은 호스트의 설정만 사용한다.
+  // The prompt, model and command come only from the host's settings.
   const result = await callOrca(conn, 'git.generateCommitMessage', { worktree }, response, { timeoutMs: 75000 })
   if (!result.success) return { kind: result.canceled ? 'canceled' : 'failed' }
   const [title, ...body] = result.message.replace(/\r\n?/g, '\n').split('\n')

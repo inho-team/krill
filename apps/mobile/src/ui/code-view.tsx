@@ -14,15 +14,15 @@ const TONES: Record<Tone, keyof Palette> = {
   call: 'codeCall',
   comment: 'codeComment',
 }
-/** 고정폭 글자 하나의 너비(글자 크기의 배수). 모자라면 줄 끝이 잘리므로 넉넉히 잡는다. */
+/** The width of one monospace character (a multiple of the font size). Generous, because line ends are cut off if it is too small. */
 const CHAR = 0.61
 export const lineHeightOf = (fontSize: number) => Math.round(fontSize * 1.54)
 
 export type CodeList = FlatList<Span[]>
 
 /**
- * 코드와 글(DESIGN.md code-view). 줄을 누르면 고른다.
- * wrap이 아니면 긴 줄을 옆으로 밀고, 줄 높이가 같아 먼 줄로 바로 간다.
+ * Code and text (code-view in DESIGN.md). Tapping a line selects it.
+ * Without wrap, long lines scroll sideways, and since all lines have the same height it can jump straight to a distant one.
  */
 export function CodeView({
   shown,
@@ -62,7 +62,7 @@ export function CodeView({
         />
       )}
       {...(wrap ? {} : { getItemLayout: (_d, index) => ({ length: height, offset: height * index, index }) })}
-      // 줄 높이를 모를 때 먼 줄로 가면 어림한 곳으로 먼저 간 뒤 다시 찾는다.
+      // When going to a distant line without known line heights, go to the estimated place first and then find it again.
       onScrollToIndexFailed={() => undefined}
       onEndReached={onEnd}
       onEndReachedThreshold={2}

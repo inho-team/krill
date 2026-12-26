@@ -1,4 +1,4 @@
-// pitter session stop·close 실제 확인. 임시 dataDir의 서버와 pitter 명령으로, 시험용 저장소에 새로 연 Claude 채팅 하나에만 한다.
+// Real check of pitter session stop and close. Uses a server on a temporary dataDir and the pitter command, on just one Claude chat newly opened in the test repository.
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -12,7 +12,7 @@ import {
   sendToAgent,
 } from '../../orca-client/src/index.js'
 import { loadDevHost, prepareDevHome } from '../../orca-client/conformance/dev-hosts.js'
-// 같은 기기의 다른 시험이 만든 워크트리를 지우지 않게 이름을 나눈다.
+// Use a separate name so worktrees made by other tests on the same device are not deleted.
 process.env.PITTER_SCRATCH_PREFIX ??= 'krill-sess-'
 const { destroyScratchWorktrees, prepareScratchWorktree } = await import('../../orca-client/conformance/scratch.js')
 const { startPitterServer } = await import('../src/index.js')
@@ -30,18 +30,18 @@ const orca = {
   localPairingCode: async () => 'dev-host',
   pairFromCode: (async () => ({ connection: conn })) as never,
 }
-/** 채팅이 백그라운드로 띄우는 명령. 이 숫자로 프로세스를 찾는다. */
+/** The command the chat starts in the background. This number identifies the process. */
 const NAP = `sleep ${200 + (process.pid % 97)}.${process.pid}`
 const napping = () => execFileSync('ps', ['-axo', 'command'], { encoding: 'utf8' }).split('\n').includes(NAP)
 const server = await startPitterServer({ dataDir, sessionToken: token, port: 0, externalPort: 0, cliPort: 0, orca })
 const mask = (s: string) =>
   s
-    .replaceAll(wt.id, '<시험 워크트리>')
-    .replaceAll(id, '<시험 채팅>')
+    .replaceAll(wt.id, '<test worktree>')
+    .replaceAll(id, '<test chat>')
     .replace(/\/Users\/[^/\s"]+/g, '~')
 
 async function cli(args: string[], me = '') {
-  // 서버가 같은 프로세스에서 돌므로 기다리는 동안 막지 않는다.
+  // The server runs in the same process, so do not block while waiting.
   const r = await new Promise<{ code: number; out: string; err: string }>((resolve) => {
     const child = spawn('pnpm', ['exec', 'tsx', '../cli/src/main.ts', ...args], {
       env: { ...process.env, PITTER_USER_DATA: dataDir, ORCA_AGENT_SESSION_ID: me },
@@ -59,7 +59,7 @@ async function cli(args: string[], me = '') {
 const results: boolean[] = []
 const check = (what: string, ok: boolean) => {
   results.push(ok)
-  console.log(`${ok ? '통과' : '실패'}: ${what}`)
+  console.log(`${ok ? 'pass' : 'fail'}: ${what}`)
 }
 
 try {
@@ -74,44 +74,44 @@ try {
     requestId: randomUUID(),
     text: `Start the shell command \`${NAP}\` with your Bash tool in the background (run_in_background). Then, without any other tool, count slowly from 1 to 3000, one number per line.`,
   })
-  // 백그라운드 작업이 보일 때까지 기다린다. 보이지 않아도 나머지는 확인한다.
+  // Wait until the background work shows up. Check the rest even if it does not.
   for (let i = 0; i < 25 && !(await agentLoad(conn, id)).background; i++) await sleep(1000)
   await sleep(2000)
   await sendToAgent(conn, { id, requestId: randomUUID(), text: 'Reply with only: QUEUED' })
-  console.log(`정지 전: ${JSON.stringify(await agentLoad(conn, id))}`)
+  console.log(`before the stop: ${JSON.stringify(await agentLoad(conn, id))}`)
 
-  check('백그라운드 작업이 돈다', napping())
+  check('background work is running', napping())
 
   const self = await cli(['session', 'stop', id], id)
-  check('자기 자신은 거절한다', self.code === 1 && self.err.includes('자기 자신'))
+  check('refuses itself', self.code === 1 && self.err.includes('yourself'))
   const busy = await cli(['session', 'close', id])
-  check('일하는 중이면 닫지 않는다', busy.code === 1 && busy.err.includes('아직 일하는 중'))
+  check('does not close while working', busy.code === 1 && busy.err.includes('still working'))
 
   const stop = await cli(['session', 'stop', id])
-  check('멈춘 것을 확인한다', stop.code === 0 && stop.out.startsWith('멈춤:'))
-  check('대기로 남은 글을 알린다', stop.out.includes('대기 중인 글 1개가 남았다'))
+  check('confirms the stop', stop.code === 0 && stop.out.startsWith('멈춤:'))
+  check('reports text left in the queue', stop.out.includes('대기 중인 글 1개가 남았다'))
   await sleep(3000)
   check(
-    '함께 끝난 백그라운드 작업을 알리고, 프로세스도 없다',
+    'reports the background work that ended with it, and the process is gone',
     stop.out.includes('백그라운드 작업 1개도 끝났다') && !napping(),
   )
   const load = await agentLoad(conn, id)
-  console.log(`정지 3초 뒤: ${JSON.stringify(load)}`)
-  check('멈춘 채로 있고 채팅은 열려 있다', load.working === false && (await agentPlaces(conn, id)) === 1)
+  console.log(`3 seconds after the stop: ${JSON.stringify(load)}`)
+  check('stays stopped and the chat stays open', load.working === false && (await agentPlaces(conn, id)) === 1)
   const show = await cli(['session', 'show', id])
-  check('누가 멈췄는지 남는다', / 멈춤: mac \/ /.test(show.out))
+  check('records who stopped it', / 멈춤: mac \/ /.test(show.out))
 
   const close = await cli(['session', 'close', id, '--stop'])
-  check('닫는다', close.code === 0 && close.out.startsWith('채팅 닫음:') && (await agentPlaces(conn, id)) === 0)
+  check('closes', close.code === 0 && close.out.startsWith('채팅 닫음:') && (await agentPlaces(conn, id)) === 0)
   const gone = await cli(['session', 'show', id])
-  check('닫힌 채팅에도 기록이 보인다', gone.code === 1 && / 닫음: mac \/ /.test(gone.err))
+  check('a closed chat still shows the record', gone.code === 1 && / 닫음: mac \/ /.test(gone.err))
   const twice = await cli(['session', 'close', id])
-  check('다시 닫으면 이미 닫혀 있다고 답한다', twice.code === 0 && twice.out.startsWith('이미 닫혀 있다'))
+  check('closing again says it is already closed', twice.code === 0 && twice.out.startsWith('이미 닫혀 있다'))
 } finally {
   await closeAgentSession(conn, id).catch(() => undefined)
-  await destroyScratchWorktrees(conn).catch((e) => console.log(`정리 실패: ${(e as Error).message}`))
+  await destroyScratchWorktrees(conn).catch((e) => console.log(`cleanup failed: ${(e as Error).message}`))
   await server.close().catch(() => undefined)
   rmSync(dataDir, { recursive: true, force: true })
 }
-console.log(`\n결과: ${results.filter(Boolean).length}/11 통과`)
+console.log(`\nResult: ${results.filter(Boolean).length}/11 passed`)
 process.exit(results.length === 11 && results.every(Boolean) ? 0 : 1)

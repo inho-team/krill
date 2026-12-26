@@ -1,4 +1,4 @@
-// 버리는 시험 C1의 측정. 저장소에 이미 있는 Playwright로 page.html을 열어 잰다(서버를 띄우지 않는다).
+// Measurement for throwaway test C1. Opens page.html with the Playwright already in the repository and measures (starts no server).
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
 const require = createRequire(new URL('../../../apps/web/package.json', import.meta.url))
@@ -19,7 +19,7 @@ async function desktop(n) {
   const probe = await page.evaluate(() => window.probe)
   const scroll = await page.evaluate(() => window.scrollProbe())
 
-  // 마우스로 끌기
+  // Drag with the mouse
   await page.evaluate(() => (window.stopWatch = window.frameWatch()))
   await page.mouse.move(900, 300)
   await page.mouse.down()
@@ -27,18 +27,18 @@ async function desktop(n) {
   await page.mouse.up()
   const drag = await page.evaluate(() => window.stopWatch())
 
-  // 휠로 축소해 보이는 캔들 수를 늘린 뒤 다시 옮긴다(한 화면에 많이 그릴 때).
+  // Zoom out with the wheel to show more candles, then move again (when drawing many on one screen).
   await page.mouse.move(700, 300)
   for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 400)
   await page.waitForTimeout(300)
   const barsZoomedOut = await page.evaluate(() => window.visibleBars())
   const scrollZoomedOut = await page.evaluate(() => window.scrollProbe())
 
-  // 추세선: 두 번 눌러 긋고, 축소·이동 뒤에도 같은 (시간, 가격)에 붙어 있는지 본다.
+  // Trend line: press twice to draw, and see whether it stays at the same (time, price) after zooming out and moving.
   await page.evaluate(() => { chart.timeScale().scrollToPosition(0, false); chart.timeScale().setVisibleLogicalRange({ from: probe.n - 200, to: probe.n }) })
   await page.waitForTimeout(200)
   await page.mouse.click(400, 250)
-  // 0.5초 안의 두 번째 클릭은 라이브러리가 더블클릭으로 보고 click을 내지 않는다.
+  // The library takes a second click within 0.5 seconds as a double click and gives no click.
   await page.waitForTimeout(700)
   await page.mouse.click(900, 300)
   await page.waitForTimeout(200)
@@ -74,7 +74,7 @@ async function phone(engine, name, n) {
   const scroll = await page.evaluate(() => window.scrollProbe())
   const out = { where: `${name} iPhone 15`, ...probe, scroll, errors }
   if (name === 'chromium') {
-    // 손가락 하나로 끌기, 둘로 벌리기(CDP 터치). 보이는 캔들 수가 바뀌는지로 판단한다.
+    // Drag with one finger, spread with two (CDP touch). Judged by whether the number of visible candles changes.
     const cdp = await ctx.newCDPSession(page)
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) })
     const range = () => page.evaluate(() => { const r = chart.timeScale().getVisibleLogicalRange(); return [Math.round(r.from), Math.round(r.to)] })

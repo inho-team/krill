@@ -1,6 +1,6 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
 
-/** 시험용 Cloudflare Access 서명 키와 토큰. */
+/** Cloudflare Access signing key and tokens for tests. */
 export const b64 = (v: unknown) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url')
 
 export function accessKey(kid: string) {

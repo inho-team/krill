@@ -8,8 +8,8 @@ const RETRY_MS = 3000
 type Watched = { viewer: Viewer; hostId: string; sessionId: string; items: Map<string, AgentItem> }
 
 /**
- * 답이 필요한 세션의 질문과 승인만 모아 보낸다. 세션 요약에는 상태만 있어서 폰이 채팅마다 붙어야 알 수 있었다.
- * 보는 화면이 있는 동안에만 답이 필요한 세션을 구독한다.
+ * Collects and sends only the questions and approvals of sessions that need an answer. The session summary has only the state, so phones used to have to attach to every chat to find out.
+ * Subscribes to sessions that need an answer only while a screen is watching.
  */
 export class AskWatcher {
   private readonly listeners = new Set<(asks: PendingAsk[]) => void>()
@@ -25,7 +25,7 @@ export class AskWatcher {
     },
   ) {}
 
-  /** 지금 목록을 바로 주고, 바뀔 때마다 다시 준다. 돌려준 함수를 부르면 그만 본다. */
+  /** Gives the current list right away, and again on every change. Call the returned function to stop watching. */
   watch(listener: (asks: PendingAsk[]) => void): () => void {
     this.listeners.add(listener)
     listener(this.list())
@@ -52,7 +52,7 @@ export class AskWatcher {
     const need = new Map<string, AgentSummary>()
     for (const h of this.opts.watcher.hosts())
       for (const s of this.opts.watcher.list(h))
-        // 터미널 에이전트의 질문은 터미널 화면에만 있다.
+        // A terminal agent's question exists only on the terminal screen.
         if (s.status === 'attention' && s.terminalId === undefined) need.set(`${h}\u0000${s.sessionId}`, s)
     for (const k of this.sessions.keys()) if (!need.has(k)) this.drop(k)
     for (const [k, s] of need) if (!this.sessions.has(k)) this.follow(k, s)
@@ -93,7 +93,7 @@ export class AskWatcher {
     }
     this.sessions.set(k, { viewer, hostId, sessionId, items })
     this.opts.relay.attach(viewer, hostId, sessionId).catch((e: unknown) => {
-      this.opts.log(`답할 일을 읽지 못했다: ${e instanceof Error ? e.message : String(e)}`)
+      this.opts.log(`could not read what needs an answer: ${e instanceof Error ? e.message : String(e)}`)
       lost()
     })
   }

@@ -1,6 +1,6 @@
 import type * as z from 'zod'
 
-/** orca가 예상과 다른 응답을 보냈을 때 메서드와 받은 값을 그대로 담아 던진다(설계 6.3). */
+/** Thrown when orca sends an unexpected response, carrying the method and the received value as is (design 6.3). */
 export class UnexpectedOrcaResponse extends Error {
   constructor(
     readonly method: string,
@@ -8,7 +8,7 @@ export class UnexpectedOrcaResponse extends Error {
     readonly issues: readonly z.core.$ZodIssue[],
   ) {
     super(
-      `${method}: orca 응답 형식이 예상과 다르다: ${issues
+      `${method}: unexpected orca response format: ${issues
         .map((i) => `${i.path.join('.') || '(root)'} ${i.message}`)
         .join('; ')}`,
     )

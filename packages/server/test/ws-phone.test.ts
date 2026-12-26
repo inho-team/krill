@@ -33,7 +33,7 @@ async function open(over: Partial<OrcaDeps> = {}) {
         if (m) return m
         await new Promise((r) => setTimeout(r, 10))
       }
-      throw new Error(`메시지가 오지 않았다: ${JSON.stringify(got.map((m) => m.type))}`)
+      throw new Error(`no message came: ${JSON.stringify(got.map((m) => m.type))}`)
     }
     return { ws, got, until, send: (m: object) => ws.send(JSON.stringify({ v: 1, ...m })) }
   }
@@ -59,7 +59,7 @@ test('phone attach fits and desktop viewer gets terminal.fit', async () => {
   })
   expect(await desk.until((m) => m.type === 'terminal.fit')).toMatchObject({ mode: 'phone', cols: 40, rows: 20 })
   expect(resizes(t)).toEqual([['term-1', { cols: 40, rows: 20 }]])
-  // 폰 화면의 크기 변경은 폰 크기를 다시 맞춘다(데스크톱 viewport가 아니라).
+  // A size change on the phone screen adjusts the phone size (not the desktop viewport).
   phone.send({ type: 'terminal.resize', hostId: t.hostId, terminalId: 'term-1', cols: 44, rows: 22 })
   await desk.until((m) => m.type === 'terminal.fit' && m.cols === 44)
   desk.ws.close()
@@ -156,7 +156,7 @@ test('detach during slow attach leaves no phone viewer', async () => {
   await new Promise((r) => setTimeout(r, 30))
   release()
   await new Promise((r) => setTimeout(r, 50))
-  // 늦게 붙은 데스크톱 화면에 폰 크기가 남아 있지 않다.
+  // A desktop screen that attached late is not left with the phone size.
   const desk = await t.screen()
   desk.send({ ...attach, reqId: 'r2', cols: 120, rows: 40 })
   await new Promise((r) => setTimeout(r, 100))

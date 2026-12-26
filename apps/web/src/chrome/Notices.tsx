@@ -3,7 +3,7 @@ import { useI18n, type Translate } from '../i18n/index.js'
 import { AlertIcon, BellIcon, CloseIcon } from '../theme/icons.js'
 import './notices.css'
 
-// orca가 영어로만 주는 연결 오류. 그대로 보이면 무엇을 해야 하는지 알기 어렵다.
+// Connection errors orca gives only in English. Shown as is, they do not make clear what to do.
 const LINK_ERRORS = [
   [
     /could not connect to the remote orca runtime|timed out connecting to the remote orca runtime/i,
@@ -14,7 +14,7 @@ const LINK_ERRORS = [
   [/remote orca runtime closed the connection|remote runtime connection closed/i, 'error.link.closed'],
 ] as const
 
-/** 알림에 보일 글. 아는 연결 오류는 화면 언어로 바꾸고, 나머지는 받은 그대로 둔다. */
+/** The text for a notice. Known connection errors are put in the UI language; the rest stay as received. */
 export function noticeText(message: string, t: Translate): string {
   const known = LINK_ERRORS.find(([pattern]) => pattern.test(message))
   return known ? t(known[1]) : message
@@ -27,7 +27,7 @@ const LABEL = {
   error: 'notice.error',
 } as const
 
-/** 알림. orca 응답이 원인이면 메서드 이름을 보여 준다(설계 6.3). bottom은 폰에서 하단 탭을 피하는 높이. */
+/** Notices. If an orca response is the cause, shows the method name (design 6.3). bottom is the height that avoids the bottom tabs on phones. */
 export function Notices({
   notices,
   onDismiss,
@@ -45,7 +45,7 @@ export function Notices({
     <div data-rect="notices" className="notices" style={{ bottom }}>
       {notices.slice(-3).map((n) => {
         const tone = n.tone ?? 'error'
-        const text = noticeText(n.message, t)
+        const text = n.daemonFailure ? t(`daemon.fail.${n.daemonFailure}`) : noticeText(n.message, t)
         const Icon = tone === 'info' || tone === 'success' ? BellIcon : AlertIcon
         return (
           <div key={n.id} role={tone === 'error' ? 'alert' : 'status'} className="notice" data-tone={tone}>

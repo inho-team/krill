@@ -14,7 +14,7 @@ function rig(settings = new Map<string, unknown>()) {
 }
 const page = (s: BrowserService, id = 'me-p1') => s.snapshot().pages.find((p) => p.id === id)
 
-test('확대는 사이트마다 기억하고 같은 사이트의 다른 탭에도 보인다', async () => {
+test('zoom is remembered per site and shows in other tabs of the same site', async () => {
   const t = rig()
   t.service.openMine('https://a.example/1')
   t.service.openMine('https://a.example/2')
@@ -24,10 +24,10 @@ test('확대는 사이트마다 기억하고 같은 사이트의 다른 탭에�
   expect(t.fake.calls.slice(-2)).toEqual(['display me-p1 {"zoom":125}', 'display me-p2 {"zoom":125}'])
   expect([1, 2, 3].map((n) => page(t.service, `me-p${n}`)?.zoom)).toEqual([125, 125, undefined])
   expect(t.fake.events.displayOf('https://a.example/x').zoom).toBe(125)
-  // 다른 사이트로 옮기면 그 사이트의 비율이다.
+  // Moving to another site uses the ratio of that site.
   t.fake.events.state('me-p1', { url: 'https://b.example/' })
   expect(page(t.service)?.zoom).toBeUndefined()
-  // 다시 켜도 남는다.
+  // It stays after a restart.
   expect(rig(t.settings).fake.events.displayOf('https://a.example/').zoom).toBe(125)
   await t.service.act('me-p2', { do: 'zoom', to: 'reset' })
   expect(t.settings.get('browser.zoom')).toEqual({})
@@ -35,7 +35,7 @@ test('확대는 사이트마다 기억하고 같은 사이트의 다른 탭에�
   expect(page(t.service, 'me-p2')?.zoom).toBe(25)
 })
 
-test('막은 새 창은 알리고, 열기를 고르면 새 탭으로 연다', async () => {
+test('tells about a blocked new window, and opens it as a new tab when Open is chosen', async () => {
   const t = rig()
   t.service.openMine('https://a.example/')
   t.fake.events.blocked('me-p1', 'javascript:alert(1)')
@@ -50,19 +50,19 @@ test('막은 새 창은 알리고, 열기를 고르면 새 탭으로 연다', as
   expect(t.service.snapshot().pages).toHaveLength(2)
 })
 
-test('우클릭 메뉴의 링크와 검색은 새 탭이 되고, Pitter 포트는 열지 않는다', () => {
+test('a link or search from the context menu becomes a new tab, and Pitter ports are not opened', () => {
   const t = rig()
   t.service.openMine('https://a.example/')
   t.fake.events.openFrom('me-p1', { url: 'https://b.example/' }, true)
   expect(page(t.service, 'me-p2')).toMatchObject({ background: true, openerId: 'me-p1' })
   t.service.search = 'bing'
-  t.fake.events.openFrom('me-p1', { search: '하늘 & 땅' }, false)
-  expect(page(t.service, 'me-p3')?.url).toBe(`https://www.bing.com/search?q=${encodeURIComponent('하늘 & 땅')}`)
+  t.fake.events.openFrom('me-p1', { search: 'sky & land' }, false)
+  expect(page(t.service, 'me-p3')?.url).toBe(`https://www.bing.com/search?q=${encodeURIComponent('sky & land')}`)
   t.fake.events.openFrom('me-p1', { url: 'http://127.0.0.1:47800/' }, false)
   expect(t.service.snapshot().pages).toHaveLength(3)
 })
 
-test('닫은 탭을 마지막 것부터 다시 연다', () => {
+test('reopens closed tabs starting from the last one', () => {
   const t = rig()
   for (const u of ['https://a.example/', 'https://b.example/', 'about:blank']) t.service.openMine(u)
   for (const n of [1, 2, 3]) t.service.closePage(`me-p${n}`)
@@ -71,7 +71,7 @@ test('닫은 탭을 마지막 것부터 다시 연다', () => {
   expect(t.service.reopen()).toBeUndefined()
 })
 
-test('받은 파일은 목록에서만 지우고, 받는 중에는 지우지 않는다', () => {
+test('removes a download only from the list, and not while it is being received', () => {
   const t = rig()
   const file = { id: 'd1', name: 'a.zip', received: 1, total: 2, state: 'active' as const }
   t.fake.events.downloads([file])
@@ -86,38 +86,38 @@ test('받은 파일은 목록에서만 지우고, 받는 중에는 지우지 않
   expect(() => t.service.download('d9', 'reveal')).toThrow(expect.objectContaining({ code: 'request_gone' }))
 })
 
-test('방문 기록은 연 페이지만 남기고, 에이전트 공간과 열지 못한 주소는 남기지 않는다', () => {
+test('history keeps only pages that opened, not agent spaces or addresses that failed to open', () => {
   const t = rig()
   t.service.openMine('https://a.example/')
   t.fake.events.state('me-p1', { url: 'https://a.example/home' })
   expect(t.service.history.find('', 9)).toEqual([])
-  t.fake.events.state('me-p1', { title: '집', loading: false })
-  // 새로고침과 늦은 제목은 새 방문이 아니다.
+  t.fake.events.state('me-p1', { title: 'Home', loading: false })
+  // A reload or a late title is not a new visit.
   t.fake.events.state('me-p1', { loading: true })
   t.fake.events.state('me-p1', { loading: false })
-  t.fake.events.state('me-p1', { title: '우리 집' })
-  expect(t.service.history.find('', 9)).toMatchObject([{ url: 'https://a.example/home', title: '우리 집', count: 1 }])
+  t.fake.events.state('me-p1', { title: 'Our home' })
+  expect(t.service.history.find('', 9)).toMatchObject([{ url: 'https://a.example/home', title: 'Our home', count: 1 }])
   t.service.navigate('me-p1', 'https://dead.example/')
   t.fake.events.state('me-p1', { error: { code: -105, text: 'ERR' } })
   t.fake.events.state('me-p1', { loading: false })
-  const { id } = t.service.createSpace('조사')
+  const { id } = t.service.createSpace('Research')
   const p = t.service.openPage(id, 'https://agent.example/')
-  t.fake.events.state(p.id, { loading: false, title: '비밀' })
+  t.fake.events.state(p.id, { loading: false, title: 'secret' })
   expect(t.service.history.find('', 9)).toHaveLength(1)
 })
 
-test('기록 찾기는 주소가 맞는 것, 자주 간 것 순서이고 암호가 든 부분은 빼고 저장한다', () => {
+test('history search puts address matches and frequent visits first, and saves without the part holding a password', () => {
   vi.useFakeTimers()
   try {
     const { store, settings } = rig()
     let now = 0
     const h = new BrowserHistory(store, () => ++now)
-    h.visit('https://user:pw@docs.example/guide', '안내')
-    h.visit('https://news.example/docs', '소식')
+    h.visit('https://user:pw@docs.example/guide', 'Guide')
+    h.visit('https://news.example/docs', 'News')
     h.visit('https://news.example/docs', '')
-    h.visit('about:blank', '빈')
+    h.visit('about:blank', 'blank')
     expect(h.find('docs', 9).map((v) => v.url)).toEqual(['https://docs.example/guide', 'https://news.example/docs'])
-    expect(h.find('소식 news', 9)).toMatchObject([{ title: '소식', count: 2 }])
+    expect(h.find('News news', 9)).toMatchObject([{ title: 'News', count: 2 }])
     expect(settings.has('browser.history')).toBe(false)
     vi.advanceTimersByTime(1000)
     expect(JSON.stringify(settings.get('browser.history'))).not.toContain('pw')
@@ -131,7 +131,7 @@ test('기록 찾기는 주소가 맞는 것, 자주 간 것 순서이고 암호�
   }
 })
 
-test('색 구성과 너비 맞춤은 사이트마다 기억하고, 기본 확대는 정하지 않은 사이트에 쓴다', async () => {
+test('color scheme and fit to width are remembered per site, and the default zoom is used for sites without a setting', async () => {
   const t = rig()
   t.service.openMine('https://a.example/1')
   t.service.openMine('https://b.example/')
@@ -142,7 +142,7 @@ test('색 구성과 너비 맞춤은 사이트마다 기억하고, 기본 확대
   expect(rig(t.settings).fake.events.displayOf('https://a.example/2')).toEqual({ zoom: 100, scheme: 'dark', fit: true })
   await t.service.act('me-p2', { do: 'zoom', to: 'in' })
   t.service.setPrefs({ zoom: 110 })
-  // 기본값과 같아진 사이트는 이제 기본값을 따른다.
+  // Sites that became equal to the default now follow the default.
   expect(t.settings.get('browser.zoom')).toEqual({})
   expect(page(t.service)?.zoom).toBe(110)
   await t.service.act('me-p1', { do: 'zoom', to: 'out' })
@@ -154,7 +154,7 @@ test('색 구성과 너비 맞춤은 사이트마다 기억하고, 기본 확대
   expect(t.settings.get('browser.look')).toEqual({})
 })
 
-test('홈은 열 수 있는 주소만 받는다', () => {
+test('home accepts only an address that can be opened', () => {
   const t = rig()
   t.service.setPrefs({ home: ' a.example ' })
   expect(t.service.snapshot().prefs).toMatchObject({ home: 'https://a.example/', zoom: 100 })
@@ -165,7 +165,7 @@ test('홈은 열 수 있는 주소만 받는다', () => {
   expect(t.service.prefs.home).toBe('')
 })
 
-test('권한의 답은 사이트마다 남고, 잊으면 다시 묻는다', () => {
+test('a permission answer stays per site, and it asks again once forgotten', () => {
   const t = rig()
   const { events } = t.fake
   events.remember('https://a.example', ['camera', 'microphone'], true)
@@ -185,7 +185,7 @@ test('권한의 답은 사이트마다 남고, 잊으면 다시 묻는다', () =
     expect(() => t.service.permit({ ...bad, allow: true })).toThrow(expect.objectContaining({ code: 'bad_request' }))
 })
 
-test('아이콘은 열린 탭이나 기록에 있는 것만 받고, 다른 사이트로 옮기면 지운다', async () => {
+test('accepts only icons of open tabs or history, and clears them on moving to another site', async () => {
   const t = rig()
   t.service.openMine('https://a.example/')
   t.fake.events.state('me-p1', { loading: false })
@@ -199,11 +199,11 @@ test('아이콘은 열린 탭이나 기록에 있는 것만 받고, 다른 사�
   expect(page(t.service)?.icon).toBeDefined()
   t.fake.events.state('me-p1', { url: 'https://b.example/' })
   expect(page(t.service)?.icon).toBeUndefined()
-  // 닫은 뒤에도 기록의 것은 받는다.
+  // Those in the history are accepted even after closing.
   expect(await t.service.icon('https://a.example/i.png')).toBeDefined()
 })
 
-test('자주 가는 곳은 사이트마다 하나이고, 오래된 것은 뒤로 간다', () => {
+test('frequent places have one entry per site, and old ones move back', () => {
   const { store } = rig()
   let now = 0
   const h = new BrowserHistory(store, () => now)
@@ -215,7 +215,7 @@ test('자주 가는 곳은 사이트마다 하나이고, 오래된 것은 뒤로
   expect(h.top(9).map((v) => v.url)).toEqual(['https://new.example/b', 'https://old.example/'])
 })
 
-test('내린 탭은 다시 볼 때 열고, 고른 화면 크기와 소리를 되돌린다', async () => {
+test('opens an unloaded tab when viewed again and restores the chosen screen size and sound', async () => {
   const t = rig()
   t.service.openMine('https://a.example/')
   t.fake.events.state('me-p1', {
@@ -241,9 +241,9 @@ test('내린 탭은 다시 볼 때 열고, 고른 화면 크기와 소리를 되
   expect(page(t.service)).not.toHaveProperty('sleeping')
 })
 
-test('프로필마다 따로 열고, 탭과 함께 기억하고, 새 창은 연 탭을 따른다', async () => {
+test('opens separately per profile, remembers it with the tab, and a new window follows the tab that opened it', async () => {
   const t = rig()
-  const work = t.service.createProfile('일')
+  const work = t.service.createProfile('Work')
   t.service.openMine('https://a.example/')
   t.service.switchProfile('me-p1', work.id)
   expect(t.fake.calls.slice(-2)).toEqual(['close me-p1', `open me-p1 user https://a.example/ in ${work.id}`])
@@ -252,13 +252,13 @@ test('프로필마다 따로 열고, 탭과 함께 기억하고, 새 창은 연 
   t.fake.events.openFrom('me-p1', { url: 'https://c.example/' }, true)
   expect([2, 3].map((n) => page(t.service, `me-p${n}`)?.profile)).toEqual([work.id, work.id])
   t.service.openMine('https://d.example/')
-  // 다시 켜도 같은 프로필이다.
+  // The same profile after a restart.
   const again = rig(t.settings)
   expect(again.service.snapshot().pages.map((p) => p.profile)).toEqual([work.id, work.id, work.id, undefined])
-  // 닫은 탭도 그 프로필로 되살린다.
+  // A closed tab comes back in that profile too.
   t.service.closePage('me-p2')
   expect(t.service.reopen()?.profile).toBe(work.id)
-  // 지우면 그 프로필의 탭도 닫는다.
+  // Deleting a profile closes its tabs too.
   t.service.setPrefs({ profile: work.id, project: { id: 'h/r', profile: work.id } })
   await t.service.deleteProfile(work.id)
   expect(t.service.snapshot().pages.map((p) => p.url)).toEqual(['https://d.example/'])
@@ -268,26 +268,26 @@ test('프로필마다 따로 열고, 탭과 함께 기억하고, 새 창은 연 
   expect(() => t.service.switchProfile('me-p4', 'gone')).toThrow(expect.objectContaining({ code: 'bad_request' }))
 })
 
-test('새 탭의 프로필은 프로젝트에 고른 것, 나누는 단위, 기본 순서로 정한다', () => {
+test('the profile of a new tab is decided by the project choice, then the unit of separation, then the default', () => {
   const t = rig()
-  const at = (n: string) => ({ project: { id: 'h/r', name: '앱' }, worktree: { id: `h/${n}`, name: `앱 · ${n}` } })
+  const at = (n: string) => ({ project: { id: 'h/r', name: 'App' }, worktree: { id: `h/${n}`, name: `App · ${n}` } })
   const opened = (n: string) => {
     const { profile } = t.service.openMine('https://a.example/', at(n))
     return t.service.profiles.find((p) => p.id === profile)?.name
   }
-  const side = t.service.createProfile('부업')
+  const side = t.service.createProfile('Side job')
   expect(opened('x')).toBeUndefined()
   t.service.setPrefs({ profile: side.id })
-  expect(opened('x')).toBe('부업')
+  expect(opened('x')).toBe('Side job')
   t.service.setPrefs({ scope: 'project' })
-  expect([opened('x'), opened('y')]).toEqual(['앱', '앱'])
+  expect([opened('x'), opened('y')]).toEqual(['App', 'App'])
   t.service.setPrefs({ scope: 'worktree' })
-  expect([opened('x'), opened('y'), opened('x')]).toEqual(['앱 · x', '앱 · y', '앱 · x'])
+  expect([opened('x'), opened('y'), opened('x')]).toEqual(['App · x', 'App · y', 'App · x'])
   expect(t.service.profiles).toHaveLength(4)
   t.service.setPrefs({ project: { id: 'h/r', profile: side.id } })
-  expect(opened('x')).toBe('부업')
+  expect(opened('x')).toBe('Side job')
   t.service.setPrefs({ project: { id: 'h/r', profile: null } })
-  expect(opened('x')).toBe('앱 · x')
-  // 워크트리를 고르지 않았으면 새 탭에 고른 프로필이다.
+  expect(opened('x')).toBe('App · x')
+  // With no worktree chosen, it is the profile chosen for new tabs.
   expect(t.service.openMine('https://a.example/').profile).toBe(side.id)
 })

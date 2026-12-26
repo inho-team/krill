@@ -5,7 +5,7 @@ export type PointerLike = Pick<PointerEvent, 'clientX' | 'clientY' | 'buttons' |
 export type WheelLike = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode'>
 export type BoxLike = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
 
-/** 도구 막대의 단축키 단추. 차례로 누르고 거꾸로 뗀다. */
+/** The toolbar's shortcut buttons. Pressed in order and released in reverse. */
 export const SHORTCUTS: { id: 'hangul' | 'switchApp' | 'spotlight' | 'missionControl'; codes: string[] }[] = [
   { id: 'hangul', codes: ['ControlLeft', 'Space'] },
   { id: 'switchApp', codes: ['MetaLeft', 'Tab'] },
@@ -21,7 +21,7 @@ function modsOf(e: Pick<KeyLike, 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>)
   return (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0)
 }
 
-/** 단축키 목록의 코드만으로 수정 키 비트를 계산한다. */
+/** Computes the modifier bits from the shortcut's codes alone. */
 function modBit(code: string): number {
   if (code.startsWith('Shift')) return 1
   if (code.startsWith('Control')) return 2
@@ -30,7 +30,7 @@ function modBit(code: string): number {
   return 0
 }
 
-/** 키보드 이벤트를 키 위치(code) 기준 입력으로 바꾼다. 눌린 키를 기억해 언제든 모두 뗄 수 있다. */
+/** Turns keyboard events into input by key position (code). Remembers pressed keys so all can be released at any time. */
 export class ScreenKeys {
   private shortcut: { remaining: (() => void)[]; timer: ReturnType<typeof setTimeout> } | undefined
   private pressed = new Set<string>()
@@ -58,7 +58,7 @@ export class ScreenKeys {
     }
     if (e.code === 'CapsLock') return this.capsLock(false)
     if (!valid(e.code)) return
-    // 맥 브라우저는 Cmd를 누른 동안 뗀 글자 키를 알리지 않는다. Cmd를 뗄 때 함께 뗀다.
+    // Mac browsers do not report letter keys released while Cmd is held. They are released together with Cmd.
     if (this.mac && e.key === 'Meta') {
       for (const code of this.pressed) {
         if (MODIFIER_CODE.test(code)) continue
@@ -70,11 +70,11 @@ export class ScreenKeys {
     this.key(e.code, false, modsOf(e))
   }
 
-  /** 단추 하나로 조합키를 보낸다. 사용자가 실제로 누르고 있는 키와 상관없이 목록의 코드로만 계산한다. */
+  /** Sends a key combination with one button. Computed only from the listed codes, regardless of keys the user is holding. */
   press(codes: string[], inputSwitch = false): void {
     this.finishShortcut()
-    // 입력 전환은 Space 이벤트에 Ctrl 표시를 실어 보낸다. 별도 Ctrl 해제 신호를 보내면
-    // Mac mini에서 입력 소스가 두 번 바뀌기도 한다.
+    // Input switching sends the Space event with a Ctrl flag. Sending a separate Ctrl release
+    // sometimes makes the remote Mac switch its input source twice.
     if (inputSwitch) {
       this.key('Space', true, 2)
       this.key('Space', false, 0)
@@ -95,7 +95,7 @@ export class ScreenKeys {
     for (const send of remaining) send()
   }
 
-  /** 눌린 키와 버튼을 모두 뗀다. 눌린 것을 모르더라도 원격이 잡고 있을 수 있어 늘 보낸다. */
+  /** Releases every pressed key and button. Always sent, since the remote may be holding something unknown here. */
   release(): void {
     if (this.shortcut) clearTimeout(this.shortcut.timer)
     this.shortcut = undefined
@@ -103,7 +103,7 @@ export class ScreenKeys {
     this.send({ type: 'release' })
   }
 
-  /** CapsLock은 보내지 않고 Ctrl+Space(한/영 전환)로 바꾼다. 맥은 켤 때와 끌 때 모두 이벤트가 하나씩 온다. */
+  /** CapsLock is not sent but turned into Ctrl+Space (Korean/English switch). On Mac, one event arrives both when turning it on and off. */
   private capsLock(isDown: boolean): void {
     if (isDown || this.mac) this.press(['ControlLeft', 'Space'])
   }
@@ -127,7 +127,7 @@ const CLICK_MS = 500
 const CLICK_PX = 5
 const WHEEL_MAX = 2000
 
-/** 포인터와 휠 이벤트를 0..1 좌표 입력으로 바꾼다. */
+/** Turns pointer and wheel events into input with 0..1 coordinates. */
 export class ScreenPointer {
   private click = { count: 1, time: -Infinity, x: 0, y: 0, buttons: 0 }
   private rest = { x: 0, y: 0 }
@@ -144,7 +144,7 @@ export class ScreenPointer {
     })
   }
 
-  /** 누르기를 세고 보낸다. 500ms, 5px 안에서 같은 단추로 누르면 3까지 센다. */
+  /** Counts and sends presses. Presses of the same button within 500ms and 5px count up to 3. */
   down(e: PointerLike, box: BoxLike): void {
     const near =
       Math.hypot(e.clientX - this.click.x, e.clientY - this.click.y) < CLICK_PX &&
@@ -154,7 +154,7 @@ export class ScreenPointer {
     this.move(e, box)
   }
 
-  /** 줄 16px, 쪽 400px로 바꾸고 1px 미만은 축마다 모았다가 보낸다. */
+  /** Converts at 16px per line and 400px per page, and accumulates amounts under 1px per axis. */
   wheel(e: WheelLike): void {
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
     const dx = this.take('x', e.deltaX * unit)
@@ -163,11 +163,11 @@ export class ScreenPointer {
     this.send({ type: 'wheel', dx, dy })
   }
 
-  /** 나머지에 더해 정수 픽셀만 꺼낸다. 방향이 바뀌면 그 축의 나머지를 버린다. */
+  /** Adds to the remainder and takes out only whole pixels. A change of direction discards that axis's remainder. */
   private take(axis: 'x' | 'y', delta: number): number {
     const before = this.rest[axis]
     const total = (Math.sign(before) * Math.sign(delta) < 0 ? 0 : before) + delta
-    // 부동소수 오차로 0.9999…가 되어 한 픽셀을 놓치지 않게 한다.
+    // Keeps a floating-point error such as 0.9999… from losing a pixel.
     const whole = Math.trunc(total + Math.sign(total) * 1e-9)
     this.rest[axis] = total - whole
     return clamp(whole, -WHEEL_MAX, WHEEL_MAX) || 0

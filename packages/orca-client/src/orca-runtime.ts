@@ -1,10 +1,10 @@
-// 실행 시에는 클론 소스가 아니라 scripts/bundle.mjs가 만든 묶음(out/orca.mjs)을 쓴다.
-// 클론에는 node_modules가 없어 클론 소스를 타입 검사에 넣을 수 없다. 그래서 Pitter가 쓰는 표면만
-// 여기서 직접 선언한다. 선언과 실제가 어긋나면 bundle 시험(함수 존재)과 적합성 시험(동작)이 잡는다.
-// @ts-ignore 묶음은 빌드 산출물이라 타입 선언이 없다.
+// At run time this uses the bundle made by scripts/bundle.mjs (out/orca.mjs), not the clone source.
+// The clone has no node_modules, so its source cannot be type-checked. Only the surface Pitter uses is
+// declared here by hand. If the declarations drift from reality, the bundle test (functions exist) and conformance tests (behavior) catch it.
+// @ts-ignore The bundle is a build output without type declarations.
 import * as bundle from '../out/orca.mjs'
 
-/** orca 페어링 연결 정보. 내용은 orca가 정하고 Pitter는 JSON으로 저장만 한다. */
+/** orca pairing connection info. orca defines the content; Pitter only stores it as JSON. */
 export type PairedRuntimeConnection = { readonly [key: string]: unknown }
 
 export type RuntimeRpcError = { code: string; message: string; data?: unknown }
@@ -24,7 +24,7 @@ export type RemoteRuntimeTransportCallbacks = {
 
 export type RemoteRuntimeTransportSubscription = { close(): void; sendBinary?(bytes: Uint8Array): boolean }
 
-/** orca 터널 클라이언트(BrowserNetworkTunnelClient)에서 Pitter가 쓰는 부분. */
+/** The parts of the orca tunnel client (BrowserNetworkTunnelClient) that Pitter uses. */
 export type OrcaTunnelClient = {
   readonly generation: number
   open(target: {
@@ -35,15 +35,15 @@ export type OrcaTunnelClient = {
   close(error?: Error): void
 }
 
-/** scrcpy 제어 소켓. 보낼 수 없으면 거짓을 준다. */
+/** scrcpy control socket. Returns false when it cannot send. */
 export type OrcaScrcpyControl = {
   videoSize(): { width: number; height: number } | null
   sendControl(message: Buffer): boolean
-  /** 참이면 기기에 자판(UHID)을 붙여도 화면 구성이 바뀌지 않는다. */
+  /** If true, attaching a keyboard (UHID) to the device does not change its screen configuration. */
   readonly uhidKeyboard?: boolean
 }
 
-/** scrcpy 영상 파서가 쓰는 조각 버퍼(orca RelayFrameBuffer). */
+/** Chunk buffer used by the scrcpy video parser (orca RelayFrameBuffer). */
 export type OrcaFrameBuffer = {
   readonly length: number
   append(chunk: Buffer): void
@@ -53,7 +53,7 @@ export type OrcaFrameBuffer = {
 
 export type OrcaScrcpyFrame = { config: boolean; keyFrame: boolean; pts: bigint; data: Buffer }
 
-/** 그림 안 이미지 하나를 읽은 결과와 한 그림의 이미지 묶음. 내용은 orca가 정한다. */
+/** Result of reading one image inside a visual, and the set of images of one visual. orca defines the content. */
 export type OrcaVisualImageLabels = {
   not_found: string
   not_an_image: string

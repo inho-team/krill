@@ -9,36 +9,36 @@ import type {
   WorkflowsSnapshot,
 } from '@pitter/protocol'
 
-/** 컴퓨터 하나의 저장소와 워크트리. error면 읽지 못했다. */
+/** One computer's repositories and worktrees. With error, they could not be read. */
 export type HostTree = { repos: TreeRepo[]; error?: true }
 
-/** 서버가 알려 준 지금 상태. 아직 받지 못한 목록은 없다. */
+/** The current state as reported by the server. Lists not received yet are absent. */
 export type Lists = {
   hosts?: HostSummary[]
   teams?: TeamsSnapshot
   tickets?: Ticket[]
   workflows?: WorkflowsSnapshot
   sessions: Record<string, AgentSummary[]>
-  /** 컴퓨터마다 시작할 수 있는 에이전트. */
+  /** The agents each computer can start. */
   available: Record<string, string[]>
   trees: Record<string, HostTree>
-  /** 에이전트가 만든 브라우저 공간. available이 false면 이 컴퓨터의 Pitter가 브라우저를 띄울 수 없다. */
+  /** Browser spaces made by agents. If available is false, Pitter on this computer cannot run a browser. */
   browser?: { available: boolean; spaces: BrowserSpaceView[] }
 }
 
 export const EMPTY: Lists = { sessions: {}, available: {}, trees: {} }
 
-/** 아는 종류의 메시지인데 모양이 다르다. 받은 값은 담지 않는다. */
+/** A message of a known type but with a different shape. The received value is not included. */
 export class BadMessage extends Error {
   constructor(readonly type: string) {
-    super(`모양이 다른 메시지: ${type}`)
+    super(`message with an unexpected shape: ${type}`)
   }
 }
 
 const pick = <T>(all: Record<string, T>, keep: Set<string>): Record<string, T> =>
   Object.fromEntries(Object.entries(all).filter(([id]) => keep.has(id)))
 
-/** 서버 메시지 하나를 반영한다. 목록이 아닌 메시지는 그대로 넘긴다. */
+/** Applies one server message. Messages that are not lists are passed on as is. */
 export function applyMessage(l: Lists, m: ServerMessage): Lists {
   const need = (ok: boolean) => {
     if (!ok) throw new BadMessage(m.type)
@@ -46,7 +46,7 @@ export function applyMessage(l: Lists, m: ServerMessage): Lists {
   switch (m.type) {
     case 'hosts.changed': {
       need(Array.isArray(m.hosts))
-      // 끊긴 컴퓨터의 세션은 지금 상태를 모르므로 지운다. 저장소 목록은 컴퓨터가 남아 있으면 둔다.
+      // Sessions of a disconnected computer are removed because their current state is unknown. Its repository list stays while the computer is still there.
       const connected = new Set(m.hosts.filter((h) => h.state === 'connected').map((h) => h.id))
       const known = new Set(m.hosts.map((h) => h.id))
       return {
@@ -91,7 +91,7 @@ export function applyMessage(l: Lists, m: ServerMessage): Lists {
 }
 
 export function applyTree(l: Lists, hostId: string, repos: TreeRepo[] | undefined): Lists {
-  // 읽지 못하면 마지막 목록을 남기고 오류만 표시한다.
+  // If it cannot be read, keep the last list and only mark the error.
   const tree: HostTree = repos ? { repos } : { repos: l.trees[hostId]?.repos ?? [], error: true }
   return { ...l, trees: { ...l.trees, [hostId]: tree } }
 }

@@ -16,7 +16,7 @@ beforeEach(() => {
   sent = []
 })
 
-test('한글 입력 상태에서도 글자가 아니라 키 위치를 보낸다', () => {
+test('sends key positions, not characters, even in Korean input mode', () => {
   const keys = new ScreenKeys(send, false)
   keys.down(key('KeyA', { key: 'ㅁ' }))
   keys.up(key('KeyA', { key: 'ㅁ' }))
@@ -26,38 +26,38 @@ test('한글 입력 상태에서도 글자가 아니라 키 위치를 보낸다'
   ])
 })
 
-test('수정 키 비트를 합친다', () => {
+test('combines modifier key bits', () => {
   const keys = new ScreenKeys(send, true)
   keys.down(key('KeyC', { shiftKey: true, ctrlKey: true, altKey: true, metaKey: true }))
   expect(sent).toEqual([{ type: 'key', code: 'KeyC', down: true, mods: 15 }])
 })
 
-test('맥에서 Cmd를 떼면 그동안 뗀 줄 몰랐던 글자 키도 뗀다', () => {
+test('releasing Cmd on a Mac also releases letter keys whose release was not reported', () => {
   const keys = new ScreenKeys(send, true)
   keys.down(key('MetaLeft', { key: 'Meta', metaKey: true }))
   keys.down(key('KeyC', { metaKey: true }))
   keys.down(key('KeyV', { metaKey: true }))
-  // 브라우저는 KeyC, KeyV의 keyup을 주지 않는다.
+  // The browser does not give keyup for KeyC and KeyV.
   keys.up(key('MetaLeft', { key: 'Meta' }))
   expect(sent.slice(3)).toEqual([
     { type: 'key', code: 'KeyC', down: false, mods: 0 },
     { type: 'key', code: 'KeyV', down: false, mods: 0 },
     { type: 'key', code: 'MetaLeft', down: false, mods: 0 },
   ])
-  // 이미 뗐으니 release는 다시 떼지 않지만 release 메시지는 보낸다.
+  // Already released, so release does not release them again, but the release message is sent.
   sent = []
   keys.release()
   expect(sent).toEqual([{ type: 'release' }])
 })
 
-test('맥이 아니면 Meta를 떼도 다른 키를 건드리지 않는다', () => {
+test('off a Mac, releasing Meta does not touch other keys', () => {
   const keys = new ScreenKeys(send, false)
   keys.down(key('KeyC'))
   keys.up(key('MetaLeft', { key: 'Meta' }))
   expect(sent).toHaveLength(2)
 })
 
-test('단축키 단추는 차례로 누르고 거꾸로 뗀다', () => {
+test('a shortcut button presses in order and releases in reverse', () => {
   const keys = new ScreenKeys(send, true)
   keys.press(['MetaLeft', 'Tab'])
   expect(sent).toEqual([
@@ -68,7 +68,7 @@ test('단축키 단추는 차례로 누르고 거꾸로 뗀다', () => {
   ])
 })
 
-test('단축키 목록', () => {
+test('the shortcut list', () => {
   expect(SHORTCUTS).toEqual([
     { id: 'hangul', codes: ['ControlLeft', 'Space'] },
     { id: 'switchApp', codes: ['MetaLeft', 'Tab'] },
@@ -77,25 +77,25 @@ test('단축키 목록', () => {
   ])
 })
 
-test('수정 키를 누른 채 단축키를 눌러도 상태가 어긋나지 않는다', () => {
+test('pressing a shortcut while holding modifiers does not put the state out of step', () => {
   const keys = new ScreenKeys(send, false)
   keys.down(key('ControlLeft', { key: 'Control', ctrlKey: true }))
   sent = []
   keys.press(['ControlLeft', 'Space'])
-  // mods는 목록의 코드로만 계산한다.
+  // mods is computed only from the listed codes.
   expect(sent.map((s) => (s.type === 'key' ? s.mods : -1))).toEqual([2, 2, 2, 0])
-  // 원격에서 뗐으니 알고 있는 눌린 키도 없다. release는 그래도 보낸다.
+  // Released on the remote, so no pressed keys are known. release is sent anyway.
   sent = []
   keys.release()
   expect(sent).toEqual([{ type: 'release' }])
 })
 
-test('release는 눌린 것이 없어도 보낸다', () => {
+test('release is sent even with nothing pressed', () => {
   new ScreenKeys(send, false).release()
   expect(sent).toEqual([{ type: 'release' }])
 })
 
-test('CapsLock은 Ctrl+Space로 보낸다(맥: keydown과 keyup 각각 한 번)', () => {
+test('CapsLock is sent as Ctrl+Space (Mac: once each for keydown and keyup)', () => {
   const mac = new ScreenKeys(send, true)
   mac.down(key('CapsLock'))
   expect(sent).toHaveLength(4)
@@ -105,14 +105,14 @@ test('CapsLock은 Ctrl+Space로 보낸다(맥: keydown과 keyup 각각 한 번)'
   expect(sent.some((s) => s.type === 'key' && s.code === 'CapsLock')).toBe(false)
 })
 
-test('CapsLock은 맥이 아니면 keydown만 센다', () => {
+test('off a Mac, CapsLock counts only keydown', () => {
   const keys = new ScreenKeys(send, false)
   keys.down(key('CapsLock'))
   keys.up(key('CapsLock'))
   expect(sent).toHaveLength(4)
 })
 
-test('code가 없거나 32자를 넘는 키는 보내지 않는다', () => {
+test('keys without a code or longer than 32 characters are not sent', () => {
   const keys = new ScreenKeys(send, false)
   keys.down(key(''))
   keys.up(key(''))
@@ -122,11 +122,11 @@ test('code가 없거나 32자를 넘는 키는 보내지 않는다', () => {
   expect(sent).toHaveLength(1)
 })
 
-// 칸은 (100,50)에서 시작하는 200×100.
+// The pane is 200×100 starting at (100,50).
 const box = { left: 100, top: 50, width: 200, height: 100 }
 const pe = (clientX: number, clientY: number, buttons = 0, timeStamp = 0) => ({ clientX, clientY, buttons, timeStamp })
 
-test('칸 밖으로 끌면 0..1 가장자리에 붙인다', () => {
+test('dragging out of the pane sticks to the 0..1 edge', () => {
   const p = new ScreenPointer(send)
   p.move(pe(200, 100), box)
   p.move(pe(-50, 900, 1), box)
@@ -138,19 +138,19 @@ test('칸 밖으로 끌면 0..1 가장자리에 붙인다', () => {
   ])
 })
 
-test('buttons는 왼쪽·오른쪽 두 비트만 보낸다', () => {
+test('buttons sends only the left and right bits', () => {
   const p = new ScreenPointer(send)
   p.move(pe(100, 50, 0b10111), box)
   expect(sent[0]).toMatchObject({ buttons: 3 })
 })
 
-test('크기가 0인 칸은 0으로 보낸다', () => {
+test('a pane of size 0 sends 0', () => {
   const p = new ScreenPointer(send)
   p.move(pe(5, 5), { left: 0, top: 0, width: 0, height: 0 })
   expect(sent).toEqual([{ type: 'pointer', x: 0, y: 0, buttons: 0, clicks: 1 }])
 })
 
-test('가까이 빠르게 같은 단추로 누르면 3까지 세고 다시 1로 돈다', () => {
+test('quick nearby presses of the same button count to 3 and wrap to 1', () => {
   const p = new ScreenPointer(send)
   const counts = () => sent.map((s) => (s.type === 'pointer' ? s.clicks : 0))
   p.down(pe(150, 80, 1, 0), box)
@@ -160,7 +160,7 @@ test('가까이 빠르게 같은 단추로 누르면 3까지 세고 다시 1로 
   expect(counts()).toEqual([1, 2, 3, 1])
 })
 
-test('단추를 바꾸거나 멀리·늦게 누르면 다시 한 번 누르기로 센다', () => {
+test('changing the button, or pressing far away or late, counts as a single press again', () => {
   const counts = (events: ReturnType<typeof pe>[]) => {
     sent = []
     const p = new ScreenPointer(send)
@@ -173,7 +173,7 @@ test('단추를 바꾸거나 멀리·늦게 누르면 다시 한 번 누르기�
   expect(counts([pe(150, 80, 1, 0), pe(150, 80, 1, 499)])).toEqual([1, 2])
 })
 
-test('이동은 눌러 둔 동안에도 누르기 횟수를 유지한다', () => {
+test('moves keep the press count while held', () => {
   const p = new ScreenPointer(send)
   p.down(pe(150, 80, 1, 0), box)
   p.down(pe(150, 80, 1, 100), box)
@@ -183,19 +183,19 @@ test('이동은 눌러 둔 동안에도 누르기 횟수를 유지한다', () =>
 
 const wheel = (deltaX: number, deltaY: number, deltaMode = 0) => ({ deltaX, deltaY, deltaMode })
 
-test('작은 휠 움직임을 모아 1px이 되면 보내고 나머지를 남긴다', () => {
+test('gathers small wheel movements, sends at 1px and keeps the remainder', () => {
   const p = new ScreenPointer(send)
   p.wheel(wheel(0, 0.4))
   p.wheel(wheel(0, 0.4))
   expect(sent).toEqual([])
   p.wheel(wheel(0, 0.4))
   expect(sent).toEqual([{ type: 'wheel', dx: 0, dy: 1 }])
-  // 나머지 0.2에 0.8을 더하면 1.
+  // The remainder 0.2 plus 0.8 makes 1.
   p.wheel(wheel(0, 0.8))
   expect(sent[1]).toEqual({ type: 'wheel', dx: 0, dy: 1 })
 })
 
-test('방향이 바뀌면 그 축의 나머지를 버린다', () => {
+test('a change of direction discards the remainder of that axis', () => {
   const p = new ScreenPointer(send)
   p.wheel(wheel(0, 0.9))
   p.wheel(wheel(0, -0.9))
@@ -204,15 +204,15 @@ test('방향이 바뀌면 그 축의 나머지를 버린다', () => {
   expect(sent).toEqual([{ type: 'wheel', dx: 0, dy: -1 }])
 })
 
-test('가로·세로 나머지는 따로 센다', () => {
+test('horizontal and vertical remainders count separately', () => {
   const p = new ScreenPointer(send)
   p.wheel(wheel(0.6, 0.6))
   p.wheel(wheel(0.6, -0.6))
-  // x는 1.2로 1px, y는 방향이 바뀌어 -0.6만 남아 보내지 않는다.
+  // x is 1.2, so 1px; y changed direction and only -0.6 remains, so it is not sent.
   expect(sent).toEqual([{ type: 'wheel', dx: 1, dy: 0 }])
 })
 
-test('줄·쪽 단위는 16px, 400px로 바꾼다', () => {
+test('converts line and page units at 16px and 400px', () => {
   const p = new ScreenPointer(send)
   p.wheel(wheel(0, 3, 1))
   p.wheel(wheel(1, 0, 2))
@@ -222,7 +222,7 @@ test('줄·쪽 단위는 16px, 400px로 바꾼다', () => {
   ])
 })
 
-test('휠은 한 번에 ±2000을 넘지 않는다', () => {
+test('the wheel never exceeds ±2000 at once', () => {
   const p = new ScreenPointer(send)
   p.wheel(wheel(-9000, 5000))
   expect(sent).toEqual([{ type: 'wheel', dx: -2000, dy: 2000 }])

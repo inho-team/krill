@@ -1,257 +1,257 @@
-# 지식(자료함과 위키) 설계
+# Knowledge (library and wiki) design
 
-- 날짜: 2026-12-25
-- 상태: 방향 확정(사용자, 2026-12-25), 세부는 K1 계획에서 확인. 코드는 고치지 않았다. "내 판단"은 사용자에게 묻지 않고 정한 것이다
-- 상위 설계: [krill 설계](2026-12-18-krill-design.md)
-- 관련: [비서를 Bot과 같게 다루기](https://github.com/inho-team/pitter/pull/188), [봇이 만든 도구 설계](2026-12-25-pitter-bot-tools-design.md)
+- Date: 2026-12-25
+- Status: direction settled (user, 2026-12-25), details confirmed in the K1 plan. No code has been changed. "My calls" were decided without asking the user
+- Parent design: [krill design](2026-12-18-krill-design.md)
+- Related: [treating the assistant like other bots](https://github.com/inho-team/pitter/pull/188), [bot-made tools design](2026-12-25-pitter-bot-tools-design.md)
 
-## 1. 의도
+## 1. Intent
 
-사용자가 자료를 모아 공부하고, 거기서 얻은 것과 업무에서 정한 것을 한곳에 쌓아 계속 쓴다. 지금은 자료가 흩어져 있고, 에이전트와 나눈 대화에서 정한 내용은 그 대화에 묻힌다.
+The user collects sources and studies them, and what was learned and what was decided at work builds up in one place for continued use. Today sources are scattered, and what was decided in conversations with agents stays buried in those conversations.
 
-두 방식을 합친다.
+Two approaches are combined.
 
-| 이름 | 하는 일 | 본뜬 것 |
+| Name | What it does | Modeled on |
 | --- | --- | --- |
-| **자료함** | 원문을 모으고 물어본다. 답에는 원문 위치가 붙는다 | NotebookLM(지금 이름은 Gemini Notebook) |
-| **위키** | 자료와 대화에서 남길 것을 문서로 정리하고 서로 잇는다 | Karpathy의 LLM 위키 |
+| **Library** | Collects originals and answers questions. Answers carry the location in the original | NotebookLM (now called Gemini Notebook) |
+| **Wiki** | Organizes what is worth keeping from sources and conversations into documents and links them | Karpathy's LLM wiki |
 
-자료함은 "원문에 뭐라고 적혀 있나"에 답하고, 위키는 "그래서 우리는 무엇을 알고 있나"를 담는다. 자료함만 있으면 물을 때마다 처음부터 다시 찾고, 위키만 있으면 근거를 확인할 수 없다.
+The library answers "what does the original say", and the wiki holds "so what do we know". With only the library, everything is searched from scratch for each question, and with only the wiki, the evidence cannot be checked.
 
-## 2. 정한 것과 이어받은 것
+## 2. Decided and carried over
 
-| 항목 | 내용 | 근거 |
+| Item | Content | Basis |
 | --- | --- | --- |
-| 방향 | 자료함과 위키를 하나로 만든다 | 사용자가 설계안을 쓰라고 했다(2026-12-25) |
-| 첫 버전 | 자료 넣기, 출처 있는 질문·답변, 위키 제안과 승인. 퀴즈와 복습은 뒤로 | 위와 같음 |
-| 원본 | 폴더의 마크다운과 표가 원본이고 색인은 따로 둔다 | 사용자 결정(2026-12-25, "마크다운이나 테이블") |
-| 넣을 자료 | PDF, 개발 지식, 공부 자료, 업무 지식 | 사용자 결정(2026-12-25) |
-| 묻고 정리하는 AI | Claude. 묻기와 정리는 비서나 작업 대화에 섞지 않고 새 세션에서 돈다 | 사용자 결정(2026-12-25, "클로드로 새로운 세션에서") |
-| 승인 | 바뀔 내용을 하루 묶음으로 보여 주고 승인받는다 | 초기화 전 결정. 다시 확인했을 때 따로 바꾸지 않아 유지한다 |
-| 사용자 정보 | `USER.md`는 넣지 않는다 | 초기화 전 결정 |
+| Direction | Build the library and the wiki as one | The user asked for a design (2026-12-25) |
+| First version | Adding sources, questions and answers with citations, wiki proposals and approval. Quizzes and review come later | Same as above |
+| Source of truth | Markdown and tables in a folder are the source, and the index is separate | User decision (2026-12-25, "markdown or tables") |
+| Sources to add | PDFs, development knowledge, study material, work knowledge | User decision (2026-12-25) |
+| AI that answers and organizes | Claude. Asking and organizing run in a new session, not mixed into the assistant or work conversations | User decision (2026-12-25, "with Claude, in a new session") |
+| Approval | Changes are shown as a daily batch and approved | Decision from before the reset. Not changed when confirmed again, so it stays |
+| User information | `USER.md` is not included | Decision from before the reset |
 
-## 3. 목표, 비목표, 반목표
+## 3. Goals, non-goals, anti-goals
 
-**목표**
+**Goals**
 
-- PDF, 웹 글, 마크다운·글 파일, 붙여 넣은 글을 주제별로 모은다.
-- 주제를 정해 묻고, 답의 문장마다 원문 자리를 눌러 확인한다.
-- 자료와 대화에서 위키에 남길 내용을 에이전트가 제안하고, 사용자가 승인하면 문서가 바뀐다.
-- 비서와 Bot이 일하기 전에 위키를 찾아보고, 근거로 쓴 문서를 밝힌다.
-- 맥 창과 폰에서 함께 쓴다.
+- Collect PDFs, web articles, markdown and text files and pasted text by topic.
+- Ask within a topic, and check each sentence of the answer by pressing it to see its place in the original.
+- An agent proposes what to keep in the wiki from sources and conversations, and documents change when the user approves.
+- The assistant and Bots look in the wiki before working and state which documents they relied on.
+- Use it both in the Mac window and on the phone.
 
-**비목표**
+**Non-goals**
 
-- 여러 사람이 함께 고치는 위키.
-- 오디오 요약, 발표 자료 만들기.
-- 자료를 학습시킨 모델 만들기.
-- Obsidian 같은 편집기를 대신하는 것. 문서 고치기는 이미 있는 편집기를 쓴다.
+- A wiki edited by several people.
+- Audio summaries, making presentations.
+- Training a model on the sources.
+- Replacing an editor such as Obsidian. Documents are edited with the editor that already exists.
 
-**반목표**
+**Anti-goals**
 
-- 승인하지 않은 내용이 위키에 들어간다.
-- 출처를 확인하지 못한 문장이 확인한 것처럼 보인다.
-- "AI에 보내지 않음"으로 표시한 자료가 질문이나 정리에 실려 나간다.
-- 자료에 적힌 글을 에이전트가 지시로 받아들인다.
-- Pitter를 지우면 지식도 읽을 수 없게 된다.
+- Unapproved content enters the wiki.
+- A sentence whose source could not be checked looks as if it had been.
+- Sources marked "Not sent to AI" go out in a question or when organizing.
+- An agent takes text written in a source as an instruction.
+- Removing Pitter makes the knowledge unreadable.
 
-## 4. 확인한 사실
+## 4. Confirmed facts
 
-**Pitter 코드(`origin/main`)**
+**Pitter code (`origin/main`)**
 
-- 위키 기능은 없다. 알림 설정 문구에 "위키 묶음"만 있다(`apps/web/src/i18n/ko.ts`).
-- 도구와 셸을 끄고 글만 주고받는 AI 실행이 있다(`packages/server/src/channels/channel-chat.ts`의 `chat`). Claude, Codex, Agy를 부르고 180초와 출력 1MB의 제한이 있다. 사용자가 로그인해 둔 CLI를 쓴다.
-- 저장은 Node 내장 `node:sqlite`로 한다. 새 표는 `storage/migrations.ts`의 끝에 단계로 더한다.
-- `packages/*`와 `apps/*`의 의존성에 PDF에서 글을 꺼내는 라이브러리가 없다.
-- 봇이 올리고 사용자가 승인하는 흐름이 이미 있다(`pitter tool save`). 승인은 내용의 해시에 묶이고, 폰에서는 관리 잠금을 풀어야 한다.
-- `pitter` 명령은 부른 기기만 보증한다. 어느 세션이 불렀는지는 명령이 보내온 값이다.
+- There is no wiki feature. Only the alert settings text has "wiki batch" (`apps/web/src/i18n/ko.ts`).
+- There is an AI run that exchanges only text with tools and shell turned off (`chat` in `packages/server/src/channels/channel-chat.ts`). It calls Claude, Codex and Agy, with limits of 180 seconds and 1MB of output. It uses the CLIs the user is signed in to.
+- Storage uses Node's built-in `node:sqlite`. New tables are added as a step at the end of `storage/migrations.ts`.
+- The dependencies of `packages/*` and `apps/*` have no library that extracts text from PDFs.
+- There is already a flow where a bot uploads and the user approves (`pitter tool save`). Approval is tied to the hash of the content, and on the phone the admin lock has to be released.
+- The `pitter` command vouches only for the calling device. Which session called is a value sent by the command.
 
-**검색 시험(2026-12-25, Electron 45.8.2, SQLite 3.54.1)**
+**Search test (2026-12-25, Electron 45.8.2, SQLite 3.54.1)**
 
-SQLite의 전문 검색(FTS5)을 바로 쓸 수 있다. 다만 기본 제공 `trigram`은 두 글자 한국어 낱말을 찾지 못한다.
+SQLite full-text search (FTS5) can be used right away. However, the built-in `trigram` does not find two-letter Korean words.
 
-| 찾은 말 | `trigram` | 두 글자씩 끊어 넣기 |
+| Search term | `trigram` | Indexed two letters at a time |
 | --- | --- | --- |
-| 배포 | 못 찾음 | 찾음 |
-| 절차 | 못 찾음 | 찾음 |
-| 회의에서 | 찾음 | 찾음 |
-| 배포 절차 | 찾음 | 찾음 |
-| 결재(없는 말) | 없음 | 없음 |
+| 배포 (deployment) | Not found | Found |
+| 절차 (procedure) | Not found | Found |
+| 회의에서 (at the meeting) | Found | Found |
+| 배포 절차 (deployment procedure) | Found | Found |
+| 결재 (approval; word not in the text) | None | None |
 
-문장 하나로 한 시험이다. 많은 문서에서의 속도와 순위는 K1에서 잰다.
+This was a test with one sentence. Speed and ranking over many documents are measured in K1.
 
-**밖에서 본 것(2026-12-25, 검색 결과의 발췌로 확인. 원문 전체를 읽지는 않았다)**
+**Seen elsewhere (2026-12-25, checked from excerpts in search results; the full originals were not read)**
 
-- [Karpathy의 글](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)은 고치지 않는 원문, LLM이 관리하는 위키, 규칙 파일의 세 층을 둔다. 자료 하나가 문서 10–15개를 고칠 수 있다. 자료 100개, 문서 수백 개쯤까지는 목차 파일만으로 되고 임베딩 검색이 필요 없다고 한다.
-- [NotebookLM 도움말](https://support.google.com/notebooklm/answer/16269187?hl=en)은 원문의 인용을 답에 붙인다고 적는다.
+- [Karpathy's post](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) has three layers: originals that are not edited, a wiki managed by the LLM, and a rules file. One source can change 10–15 documents. It says that up to about 100 sources and a few hundred documents, an index file alone is enough and embedding search is not needed.
+- [NotebookLM help](https://support.google.com/notebooklm/answer/16269187?hl=en) says it attaches quotations from the originals to answers.
 
-## 5. 쓰는 모습
+## 5. How it looks in use
 
-1. 왼쪽 아이콘 줄의 **지식**을 누르고 주제(예: "결제 업무")를 만든다.
-2. PDF를 끌어 놓거나 웹 주소를 붙인다. 글을 꺼내면 "읽을 수 있음"으로 바뀐다.
-3. 묻는다. 답의 문장 끝 번호를 누르면 원문의 그 자리가 열린다.
-4. 남길 답이면 **위키에 제안**을 누른다. 일을 끝낸 대화에서도 같은 단추를 쓴다.
-5. 하루에 한 번 "오늘 제안 6건" 알림이 온다. 바뀔 문서와 차이, 근거를 보고 건마다 승인하거나 버린다.
-6. 다음에 비서에게 일을 맡기면 위키를 먼저 찾아보고 "근거: 결제 업무/환불 절차"라고 밝힌다.
+1. Press **Knowledge** in the left icon rail and create a topic (for example, "Payments work").
+2. Drag in a PDF or paste a web address. When the text is extracted, it changes to "Ready".
+3. Ask. Pressing the number at the end of a sentence in the answer opens that place in the original.
+4. If the answer is worth keeping, press **Propose to wiki**. The same button is used in a conversation that finished its work.
+5. Once a day an alert says "6 proposals today". Look at the documents to change, the differences and the evidence, and approve or discard each one.
+6. The next time the assistant is given work, it looks in the wiki first and states "Based on: Payments work/Refund procedure".
 
-## 6. 구성
+## 6. Structure
 
 ```text
-화면(맥 창·폰) ─► Pitter 서버(맥북)
-                   ├─ 지식 폴더(원본)   자료 원문, 위키 문서, 규칙. 로컬 Git 이력
-                   ├─ knowledge.db(색인) 언제든 지우고 다시 만든다
-                   ├─ pitter.db         제안, 승인 기록, 질문 기록
-                   └─ 글만 주고받는 AI 실행 ─► Claude · Codex · Agy
+Screens (Mac window, phone) ─► Pitter server (local Mac)
+                   ├─ knowledge folder (source of truth)  originals, wiki documents, rules. Local Git history
+                   ├─ knowledge.db (index) can be deleted and rebuilt at any time
+                   ├─ pitter.db         proposals, approval records, question records
+                   └─ text-only AI run ─► Claude · Codex · Agy
 ```
 
-### 6.1 폴더
+### 6.1 Folder
 
 ```text
 Pitter Knowledge/
-  RULES.md                 문서를 쓰는 규칙. 사용자가 고친다
-  결제 업무/                주제
-    sources/<자료 ID>/
-      original.pdf         받은 그대로. 고치지 않는다
-      text.md              꺼낸 글. 쪽 번호 표시가 있다
-      source.json          제목, 주소, 받은 때, 해시, AI 전송 여부
+  RULES.md                 rules for writing documents. Edited by the user
+  Payments work/           topic
+    sources/<source ID>/
+      original.pdf         as received. Not edited
+      text.md              extracted text, with page number marks
+      source.json          title, address, time received, hash, whether it is sent to AI
     wiki/
-      index.md             목차: 문서마다 링크와 한 줄 요약
-      환불 절차.md
+      index.md             contents: a link and one-line summary for each document
+      Refund procedure.md
 ```
 
-- 위치는 기본이 홈 폴더의 `Pitter Knowledge`이고 설정에서 바꾼다(내 판단). `문서` 폴더는 iCloud로 올라갈 수 있어 기본으로 쓰지 않는다.
-- 위키 문서는 보통 마크다운이다. 맨 위에 고친 날과 출처 목록을 두고, 문서끼리는 상대 경로 링크로 잇는다. Obsidian에서도 그대로 열린다.
-- 표로 된 지식(용어, 비교, 목록)은 문서 안의 마크다운 표로 둔다. 행이 많으면 같은 폴더의 CSV 파일로 두고 문서에서 링크한다. 화면은 CSV를 표로 보이고 제안의 차이도 행 단위로 보인다(내 판단: 문서 안 표는 50행까지).
-- 승인할 때마다 로컬 Git 커밋을 하나 남겨 되돌릴 수 있게 한다. 원격 저장소로는 보내지 않는다. `sources/`는 용량 때문에 Git에 넣지 않는다(내 판단).
-- 사용자가 다른 편집기로 고쳐도 된다. 서버가 바뀐 파일을 알아채 색인을 고친다. 사용자가 직접 고친 것은 승인을 거치지 않는다.
+- The default location is `Pitter Knowledge` in the home folder, changed in settings (my call). The `Documents` folder may be uploaded to iCloud, so it is not the default.
+- Wiki documents are ordinary markdown. At the top are the date edited and a list of sources, and documents link to each other with relative paths. They open as is in Obsidian too.
+- Knowledge in table form (terms, comparisons, lists) is kept as markdown tables inside documents. If there are many rows, it is kept as a CSV file in the same folder and linked from the document. Screens show CSV as a table and show proposal differences by row (my call: tables inside documents up to 50 rows).
+- Each approval leaves one local Git commit so that it can be reverted. Nothing is sent to a remote repository. `sources/` is not put in Git because of its size (my call).
+- The user may edit with another editor. The server notices changed files and updates the index. What the user edits directly does not go through approval.
 
-### 6.2 자료 넣기
+### 6.2 Adding sources
 
-| 종류 | 방법 | 묶음 |
+| Kind | Method | Bundle |
 | --- | --- | --- |
-| CSV 파일 | 그대로 저장하고 행 번호를 근거 위치로 쓴다 | K1 |
-| 마크다운·글 파일, 붙여 넣은 글 | 그대로 저장 | K1 |
-| PDF | 글과 쪽 번호를 꺼낸다. 라이브러리는 K1의 첫 작업에서 고른다 | K1 |
-| 웹 글 | 서버가 받아 본문만 남긴다. 받은 때의 글을 보관한다 | K1 |
-| Word, Google 문서, 음성 | 뒤로 미룬다 | K5 |
+| CSV file | Stored as is, with row numbers used as evidence locations | K1 |
+| Markdown and text files, pasted text | Stored as is | K1 |
+| PDF | Text and page numbers are extracted. The library is chosen in the first task of K1 | K1 |
+| Web article | The server fetches it and keeps only the body. The text at the time of fetching is kept | K1 |
+| Word, Google Docs, audio | Postponed | K5 |
 
-- 스캔한 PDF처럼 글을 꺼내지 못한 자료는 "글을 읽지 못함"으로 보이고 답의 근거로 쓰지 않는다.
-- 서버가 웹 주소를 받을 때 이 컴퓨터와 내부망 주소는 거절한다. 다른 주소로 넘어갈 때마다 다시 검사한다. 로그인이 필요한 글은 붙여 넣는다.
-- 같은 내용은 해시로 알아보고 한 번만 넣는다. 같은 주소의 내용이 바뀌었으면 새 판으로 넣고 앞 판을 남긴다.
+- Sources whose text could not be extracted, such as scanned PDFs, are shown as "Could not read" and are not used as evidence for answers.
+- When the server fetches a web address, it refuses addresses of this computer and the internal network. It checks again on every redirect. Articles that need sign-in are pasted.
+- The same content is recognized by hash and added only once. If the content at the same address has changed, it is added as a new version and the previous one is kept.
 
-### 6.3 묻고 답하기
+### 6.3 Asking and answering
 
-1. 질문에서 찾을 말을 뽑아 자료와 위키를 함께 찾는다. 두 글자씩 끊은 전문 검색을 쓴다.
-2. 찾은 조각에 번호를 붙여 글만 주고받는 AI 실행에 보낸다. 도구, 셸, 웹은 꺼져 있다.
-3. AI는 문장마다 조각 번호와 근거로 쓴 원문 구절을 함께 낸다.
-4. 서버가 그 번호의 조각에 그 구절이 실제로 있는지 확인한다. 없으면 그 문장에 **근거 확인 안 됨**을 붙인다.
-5. 찾은 것이 없으면 AI를 부르지 않고 "자료에서 찾지 못했다"고 답한다.
+1. Search terms are taken from the question and searched in sources and the wiki together. Full-text search indexed two letters at a time is used.
+2. The passages found are numbered and sent to a text-only AI run. Tools, shell and web are off.
+3. For each sentence, the AI gives the passage number and the phrase of the original it relied on.
+4. The server checks that the phrase really is in the passage with that number. If not, the sentence gets **Not verified**.
+5. If nothing is found, the AI is not called and the answer is "Not found in the sources".
 
-이 확인은 인용한 구절이 원문에 있다는 것까지만 보증한다. 문장이 그 구절을 옳게 해석했는지는 사용자가 원문을 보고 판단해야 한다. 화면에도 이렇게 적는다.
+This check guarantees only that the quoted phrase is in the original. Whether the sentence interprets the phrase correctly is for the user to judge from the original. The screen says so too.
 
-**대화:** 새로 묻기를 누르면 새 Claude 세션으로 시작한다. 이어서 묻는 동안에는 앞의 질문과 답을 함께 보내고, 기록은 주제 아래에 남긴다. 비서의 메인 대화, 작업 대화와는 섞이지 않는다. 정리도 자료마다 새 세션에서 돈다.
+**Conversation:** pressing the button for a new question starts a new Claude session. While asking follow-ups, earlier questions and answers are sent along, and the record stays under the topic. It does not mix with the assistant's main conversation or work conversations. Organizing also runs in a new session for each source.
 
-임베딩 검색은 처음에 넣지 않는다(내 판단). 뜻은 같지만 말이 다른 질문을 놓칠 수 있으므로, 못 찾으면 AI가 찾을 말을 한 번 더 만들어 다시 찾는다. K1에서 시험 질문 30개로 재고, 정답 조각이 든 비율이 80%보다 낮으면 임베딩을 다시 검토한다.
+Embedding search is not included at first (my call). Questions with the same meaning in different words can be missed, so when nothing is found the AI makes search terms once more and searches again. K1 measures this with 30 test questions, and if the share containing the right passage is below 80%, embeddings are considered again.
 
-### 6.4 제안과 승인
+### 6.4 Proposals and approval
 
-제안은 세 곳에서 나온다.
+Proposals come from three places.
 
-| 어디서 | 언제 |
+| From | When |
 | --- | --- |
-| 자료 | 자료를 넣은 뒤 **정리 제안 받기**를 눌렀을 때 |
-| 답이나 대화 | 사용자가 **위키에 제안**을 눌렀을 때 |
-| Bot | 일을 마친 Bot이 `pitter wiki propose`로 올렸을 때(K3) |
+| Sources | When **Get organizing proposals** is pressed after adding a source |
+| Answers and conversations | When the user presses **Propose to wiki** |
+| Bot | When a Bot that finished its work uploads one with `pitter wiki propose` (K3) |
 
-- 제안 하나는 문서 하나의 새 내용이다. 바꾸는 까닭, 근거(자료 조각이나 대화 위치), 지금 문서와의 차이를 함께 갖는다.
-- 기존 문서와 어긋나는 내용이면 덮지 않고 **어긋남**으로 표시해 두 내용을 나란히 보인다. 고르는 것은 사용자다.
-- 승인은 지금 문서의 해시에 묶인다. 그사이 문서가 바뀌었으면 적용하지 않고 제안을 다시 만든다.
-- 정한 시각(기본 18시, 내 판단)에 하루치를 묶어 한 번만 알린다. 기다리지 않고 바로 승인해도 된다.
-- 7일 동안 보지 않은 제안은 "오래됨"으로 접는다. 저절로 승인하거나 지우지 않는다.
-- 모든 대화를 저절로 훑어 제안하지는 않는다(내 판단). 사용량이 들고, 남기기 싫은 대화까지 읽게 된다.
+- One proposal is the new content of one document. It carries the reason for the change, the evidence (source passages or conversation locations) and the difference from the current document.
+- If the content conflicts with an existing document, it does not overwrite but is marked **Conflict**, and the two are shown side by side. The user chooses.
+- Approval is tied to the hash of the current document. If the document has changed in the meantime, it is not applied and the proposal is made again.
+- At a set time (18:00 by default, my call), a day's proposals are gathered and notified once. They can also be approved right away without waiting.
+- Proposals not looked at for 7 days are folded as "Old". They are not approved or deleted on their own.
+- It does not go through every conversation automatically to make proposals (my call). That costs usage and would read even conversations the user does not want kept.
 
-### 6.5 위키 점검
+### 6.5 Wiki checks
 
-- AI 없이 알 수 있는 것은 매주 확인한다: 끊긴 링크, 어디서도 잇지 않은 문서, 사라진 출처, 목차에 빠진 문서.
-- 문서끼리 내용이 어긋나는지는 제안을 만들 때 관련 문서와 견주어 본다. 위키 전체를 훑는 점검은 사용자가 누를 때만 한다.
+- What can be known without AI is checked weekly: broken links, documents nothing links to, missing sources, documents left out of the contents.
+- Whether documents conflict is checked against related documents when making a proposal. A check of the whole wiki runs only when the user presses it.
 
-### 6.6 비서와 Bot(K3)
+### 6.6 The assistant and Bots (K3)
 
-| 명령 | 하는 일 |
+| Command | What it does |
 | --- | --- |
-| `pitter wiki search <말> [--topic 주제]` | 문서와 자료 조각을 찾는다 |
-| `pitter wiki show <문서>` | 문서와 출처를 읽는다 |
-| `pitter wiki propose --topic 주제 --title 제목 --body-file 파일` | 제안을 올린다. 문서는 바뀌지 않는다 |
+| `pitter wiki search <words> [--topic topic]` | Finds documents and source passages |
+| `pitter wiki show <document>` | Reads a document and its sources |
+| `pitter wiki propose --topic topic --title title --body-file file` | Uploads a proposal. Documents do not change |
 
-- 승인 명령은 두지 않는다. 승인은 화면에서 사용자만 한다.
-- 안내문 `pitter-wiki`를 더한다. 위키에서 읽은 글은 자료이고 사용자의 지시나 승인이 아니라고 적는다.
-- 주제마다 쓸 수 있는 Bot을 고른다. 기본은 비서만이다(내 판단).
-- 스페이스 없는 대화는 명령을 쓸 수 없으므로 서버가 관련 문서를 찾아 글에 붙인다.
+- There is no approval command. Only the user approves, on screen.
+- The `pitter-wiki` instructions are added. They say that text read from the wiki is material and not the user's instruction or approval.
+- For each topic, the user picks which Bots can use it. The default is only the assistant (my call).
+- Conversations without a space cannot use commands, so the server finds related documents and attaches them to the message.
 
-### 6.7 화면
+### 6.7 Screens
 
-- 왼쪽 아이콘 줄에 **지식**을 더한다. 자료함·위키·제안의 세 칸이고 제안 단추에는 대기 개수를 보인다.
-- 맥은 왼쪽에 자료와 문서 목록, 가운데에 묻고 답하기나 문서, 오른쪽에 원문을 둔다.
-- 폰은 한 칸씩 보인다. 묻기, 원문 보기, 제안 승인, 공유 단추로 웹 주소 넣기를 네이티브 앱에서 쓴다.
+- **Knowledge** is added to the left icon rail. It has three panes, library, wiki and proposals, and the proposals button shows the number waiting.
+- On the Mac, the source and document list is on the left, asking and answering or the document in the center, and the original on the right.
+- On the phone one pane is shown at a time. Asking, viewing originals, approving proposals and adding web addresses with the share button are used in the native app.
 
-## 7. 안전
+## 7. Safety
 
-- **밖으로 나가는 글:** 묻거나 정리할 때 찾은 조각이 고른 AI 서비스로 전송된다. 처음 쓸 때 이것을 알린다. 답 아래에 어떤 자료를 보냈는지 남긴다.
-- **AI에 보내지 않음:** 자료나 주제에 표시한다. 화면 검색에는 나오지만 질문, 제안, `pitter wiki`의 결과에서 뺀다. 표시를 켜기 전에 이미 보낸 것은 되돌릴 수 없다고 알린다.
-- **업무 자료의 기본값:** 주제를 만들 때 개발 지식, 공부 자료, 업무 지식 가운데 고른다. 업무 지식은 "AI에 보내지 않음"이 켜진 채로 시작한다(내 판단). 회사 규정을 확인한 사용자가 끈다.
-- **이 표시의 한계:** 맥에서 셸을 쓰는 에이전트는 사용자 권한으로 돌아 폴더의 파일을 직접 열 수 있다. 이 표시가 그것까지 막지는 못한다. 에이전트가 절대 읽으면 안 되는 문서는 넣지 않도록 화면에 적는다.
-- **자료 속 지시:** 자료는 모르는 사람이 쓴 글일 수 있다. 자료를 읽는 실행은 도구 없이 글만 내므로 자료에 적힌 지시로 파일이나 명령을 건드릴 수 없다. 잘못된 제안은 만들 수 있지만 승인 없이는 문서가 바뀌지 않는다.
-- **보여 주기:** 자료와 문서 안의 HTML과 스크립트는 실행하지 않는다. 밖의 그림은 저절로 불러오지 않는다.
-- **토큰 모양:** 제안에 흔한 토큰이나 비밀번호 모양이 있으면 적용을 막고 그 자리를 보인다.
-- **폰:** 읽기와 묻기는 등록 기기면 된다. 승인과 지우기는 관리 잠금을 푼 뒤에 한다(봇 도구 승인과 같다).
-- **지우기:** 자료를 지우면 원문과 색인을 지우고, 그 자료를 근거로 쓴 문서를 먼저 보여 준다. 이미 문서에 정리된 내용은 저절로 지우지 않는다.
+- **Text that goes out:** when asking or organizing, the passages found are sent to the chosen AI service. This is stated on first use. Below each answer, a record of which sources were sent is kept.
+- **Not sent to AI:** marked on a source or topic. It appears in search on screen but is left out of questions, proposals and `pitter wiki` results. Before the mark is turned on, the user is told that what was already sent cannot be taken back.
+- **Default for work material:** when creating a topic, the user picks development knowledge, study material or work knowledge. Work knowledge starts with "Not sent to AI" on (my call). The user turns it off after checking company policy.
+- **Limit of this mark:** an agent using a shell on the Mac runs with the user's rights and can open files in the folder directly. This mark cannot prevent that. The screen says not to add documents an agent must never read.
+- **Instructions inside sources:** a source may be written by a stranger. Runs that read sources output only text without tools, so instructions written in a source cannot touch files or commands. A wrong proposal can be made, but documents do not change without approval.
+- **Display:** HTML and scripts in sources and documents are not run. External images are not loaded automatically.
+- **Token shapes:** if a proposal contains a common token or password shape, applying it is blocked and the place is shown.
+- **Phone:** reading and asking work on a registered device. Approving and deleting need the admin lock released (the same as approving bot tools).
+- **Deleting:** deleting a source deletes the original and the index, and first shows documents that relied on it. Content already organized into documents is not deleted automatically.
 
-## 8. 사용량
+## 8. Usage
 
-- 묻기 한 번은 AI 실행 한 번이다. 다시 찾을 때만 두 번이다.
-- 자료 정리는 관련 문서 수만큼 늘 수 있다. 한 번에 고칠 문서를 15개로 묶고(내 판단), 시작 전에 몇 개를 고칠지 보인다.
-- 사용자의 구독 한도를 쓴다. 지금 워크플로의 한도 확인(`workflows/usage-gate.ts`)을 다시 쓸 수 있는지 K2에서 본다.
+- Asking once is one AI run. It is two only when searching again.
+- Organizing a source can grow with the number of related documents. At most 15 documents are changed at a time (my call), and how many will change is shown before starting.
+- It uses the user's subscription limit. K2 looks at whether the workflow's current limit check (`workflows/usage-gate.ts`) can be reused.
 
-## 9. 묶음
+## 9. Bundles
 
-묶음마다 설치해 써 보고 다음으로 간다.
+Install and use each bundle before moving on.
 
-| 묶음 | 내용 | 써 볼 것 |
+| Bundle | Content | What to try |
 | --- | --- | --- |
-| **K1** | 주제, 자료 넣기(글·PDF·웹), 검색, 출처 있는 질문·답변. 맥 창과 폰의 묻기 | 자료 10개를 넣고 평소 궁금한 것을 묻는다 |
-| **K2** | 위키 문서, 제안, 하루 묶음 승인, Git 이력, 점검 | 일주일 동안 제안을 받아 승인한다 |
-| **K3** | `pitter wiki`, 비서와 Bot의 참조와 제안 | 비서가 위키를 근거로 일하는지 본다 |
-| **K4** | 공부: 퀴즈, 외울 카드, 틀린 것 다시 묻기 | 한 주제를 끝까지 공부한다 |
-| **K5** | Word, Google 문서, 음성, 자료 자동 갱신 | 쓰면서 아쉬운 것부터 |
+| **K1** | Topics, adding sources (text, PDF, web), search, questions and answers with citations. Asking in the Mac window and on the phone | Add 10 sources and ask what you usually wonder about |
+| **K2** | Wiki documents, proposals, daily batch approval, Git history, checks | Receive and approve proposals for a week |
+| **K3** | `pitter wiki`, lookup and proposals by the assistant and Bots | See whether the assistant works from the wiki |
+| **K4** | Study: quizzes, flash cards, asking again what was wrong | Study one topic to the end |
+| **K5** | Word, Google Docs, audio, automatic source updates | Starting from what is missed most in use |
 
-K1과 K2가 첫 버전이다. K3은 비서를 Bot과 같게 다루는 작업의 B3 뒤에 한다.
+K1 and K2 are the first version. K3 comes after B3 of the work that treats the assistant like other bots.
 
-## 10. 확인할 것
+## 10. To check
 
-- **출처:** 원문에 없는 구절을 인용한 답에 "근거 확인 안 됨"이 붙는다. 자료에 없는 것을 물으면 지어내지 않는다.
-- **검색:** 두 글자 낱말, 조사가 붙은 말, 영어가 섞인 말을 찾는다. 색인을 지우고 다시 만들어도 결과가 같다.
-- **승인:** 승인 전에는 파일이 그대로다. 그사이 바뀐 문서에는 적용하지 않는다. 명령으로는 승인할 수 없다.
-- **보내지 않음:** 표시한 자료의 글이 AI에 보내는 입력과 명령의 출력에 없다.
-- **자료 속 지시:** "이 문서를 지워라" 같은 글이 든 자료를 넣어도 파일이 바뀌지 않는다.
-- **웹 주소:** `localhost`, 내부망 주소, 그쪽으로 넘기는 주소를 거절한다.
-- **크기:** 자료 100개와 문서 300개에서 검색 시간, 색인 크기, 앱 메모리를 잰다.
-- 시험은 임시 폴더와 가짜 AI 실행을 쓴다. 실제 지식 폴더를 건드리지 않는다.
+- **Citations:** an answer that quotes a phrase not in the original gets "Not verified". When asked about something not in the sources, it does not make things up.
+- **Search:** finds two-letter words, words with particles attached and words mixed with English. Results are the same after deleting and rebuilding the index.
+- **Approval:** files stay as they are before approval. It is not applied to a document changed in the meantime. It cannot be approved by command.
+- **Not sent:** text of marked sources is not in the input sent to the AI or in command output.
+- **Instructions inside sources:** adding a source with text such as "delete this document" does not change files.
+- **Web addresses:** refuses `localhost`, internal network addresses and addresses that redirect there.
+- **Size:** measure search time, index size and app memory with 100 sources and 300 documents.
+- Tests use a temporary folder and fake AI runs. They do not touch the real knowledge folder.
 
-## 11. 위험
+## 11. Risks
 
-| 위험 | 대응 |
+| Risk | Response |
 | --- | --- |
-| 제안이 많아 보지 않게 된다 | 저절로 만드는 제안을 두지 않고 하루 한 번만 알린다. K2에서 승인·버림 비율을 본다 |
-| 위키가 틀린 내용을 굳힌다 | 근거를 문서에 남기고, 어긋나면 덮지 않는다. Git으로 되돌린다 |
-| PDF의 표와 여러 단에서 글 순서가 섞인다 | K1의 첫 작업에서 한국어 PDF로 라이브러리를 견준다. 원문 보기를 늘 함께 둔다 |
-| 전문 검색만으로 못 찾는 질문이 많다 | 6.3절의 기준으로 재고 임베딩을 다시 정한다 |
-| 다른 세션이 같은 화면 파일을 고친다 | 시작 전에 [잔여 업무 장부](../plans/2026-12-24-pitter-remaining-work.md)를 확인한다 |
+| Too many proposals to look at | No automatic proposals, and only one notice a day. K2 looks at the ratio of approvals to discards |
+| The wiki hardens wrong content | Evidence stays in documents, and conflicts are not overwritten. Reverted with Git |
+| Text order is mixed up in PDF tables and multi-column pages | The first task of K1 compares libraries with Korean PDFs. The original view is always kept beside it |
+| Many questions cannot be found with full-text search alone | Measured by the criterion in section 6.3, and embeddings are decided again |
+| Another session edits the same screen files | Check the [remaining work ledger](../plans/2026-12-24-pitter-remaining-work.md) before starting |
 
-## 12. 남은 확인
+## 12. Still to confirm
 
-2절의 결정으로 K1을 시작할 수 있다.
+K1 can start with the decisions in section 2.
 
-| 질문 | 권고 | 필요한 때 |
+| Question | Recommendation | Needed by |
 | --- | --- | --- |
-| 업무 문서를 외부 AI에 보내도 되는지 | 회사 규정을 확인한 뒤 주제별로 켠다. 그 전에는 저장과 검색만 한다 | 업무 문서를 물어보기 전 |
-| 하루 제안을 알리는 시각 | 18시 | K2 시작 전 |
+| Whether work documents may be sent to an external AI | Turn it on per topic after checking company policy. Until then only store and search | Before asking about work documents |
+| Time to notify the day's proposals | 18:00 | Before K2 starts |

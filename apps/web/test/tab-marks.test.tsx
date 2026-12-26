@@ -40,7 +40,7 @@ beforeEach(() => {
   setAsksBefore('running', true)
 })
 
-test('고정한 탭은 앞에 모이고, 끌어도 그 경계를 넘지 않는다', async () => {
+test('pinned tabs gather at the front and cannot be dragged across that boundary', async () => {
   const { store, open, names } = await setup()
   const [a, b, c] = [open('a'), open('b'), open('c')]
   store.pinTab(c, true)
@@ -55,7 +55,7 @@ test('고정한 탭은 앞에 모이고, 끌어도 그 경계를 넘지 않는�
   expect(names()).toEqual(['c*', 'b', 'a'])
 })
 
-test('여러 탭을 닫을 때 고정한 탭은 남고, 하나를 닫을 때는 묻는다', async () => {
+test('closing several tabs keeps the pinned ones, and closing a single pinned tab asks first', async () => {
   const { store, open, names } = await setup()
   const [a, b, c] = [open('a'), open('b'), open('c')]
   store.pinTab(a, true)
@@ -74,7 +74,7 @@ test('여러 탭을 닫을 때 고정한 탭은 남고, 하나를 닫을 때는 
   expect(names()).toEqual(['a*'])
 })
 
-test('고정한 탭의 터미널을 끝낼 때는 고정만 묻고, 묻지 않기로 하면 바로 끝낸다', async () => {
+test('ending the terminal of a pinned tab asks only about the pin, and ends at once if asking is turned off', async () => {
   const { fake, store, open } = await setup()
   const a = open('a')
   store.pinTab(a, true)
@@ -94,7 +94,7 @@ test('고정한 탭의 터미널을 끝낼 때는 고정만 묻고, 묻지 않�
   expect(closes()).toBe(2)
 })
 
-test('고정과 색은 다시 켜도 돌아오고, 닫은 탭의 것은 남지 않는다', async () => {
+test('pins and colors survive a restart, and those of closed tabs are not kept', async () => {
   const first = await setup(localStorage)
   const [, b, c] = [first.open('a'), first.open('b'), first.open('c')]
   first.store.pinTab(c, true)
@@ -111,7 +111,7 @@ test('고정과 색은 다시 켜도 돌아오고, 닫은 탭의 것은 남지 �
   expect(third.names()).toEqual(['b*', 'a', 'c'])
 })
 
-test('저장된 표시가 망가졌으면 버린다', async () => {
+test('drops saved marks that are corrupted', async () => {
   localStorage.setItem(
     'pitter.tabs.marks.v1',
     JSON.stringify([['t|h1|a', { color: 'url(x)' }], ['t|h1|b', { pinned: 1 }], 3, ['t|h1|c', { pinned: true }]]),
@@ -124,7 +124,7 @@ test('저장된 표시가 망가졌으면 버린다', async () => {
   expect(store.get().tabs[1]!.color).toBeUndefined()
 })
 
-test('고정한 탭은 가운데 단추로 닫히지 않고, 색은 점으로 보인다', async () => {
+test('the middle button does not close a pinned tab, and its color shows as a dot', async () => {
   const { store, open } = await setup()
   const [a, b] = [open('a'), open('b')]
   store.pinTab(a, true)
@@ -147,7 +147,7 @@ test('고정한 탭은 가운데 단추로 닫히지 않고, 색은 점으로 �
   expect(closed).toEqual([b])
 })
 
-test('색 줄에서 고르면 메뉴가 닫히고, 없음을 고르면 색을 뺀다', () => {
+test('picking from the color row closes the menu, and picking none removes the color', () => {
   const picks: (string | undefined)[] = []
   let done = 0
   render(

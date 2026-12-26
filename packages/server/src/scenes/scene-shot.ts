@@ -1,4 +1,4 @@
-// 장면을 찍는다. 브라우저 공간을 잠깐 열어 3D 탭과 같은 문서를 띄운다.
+// Captures a scene. Briefly opens a browser space and shows the same document as the 3D tab.
 import { randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -22,7 +22,7 @@ export const viewOf = (s: SceneSpot): View => ({
   drone: s.height !== undefined,
 })
 
-/** 문서 하나를 이 컴퓨터의 임시 포트로 한 번만 내준다. 응답도 sandbox로 가둬 3D 탭의 틀과 같게 한다. */
+/** Serves one document once on a temporary port of this computer. The response is also sandboxed so it matches the frame in the 3D tab. */
 async function serveOnce(html: string): Promise<{ url: string; server: Server }> {
   const path = `/${randomBytes(24).toString('base64url')}`
   let left = 1
@@ -50,7 +50,7 @@ export class SceneShots {
     private readonly readyMs = READY_MS,
   ) {}
 
-  /** GPU를 나눠 쓰지 않게 하나씩 찍는다. */
+  /** Captures one at a time so they do not share the GPU. */
   take(name: string, q: CliSceneShot): Promise<CliSceneShotResult> {
     const run = this.queue.then(() => this.shoot(name, q))
     this.queue = run.catch(() => undefined)
@@ -64,12 +64,12 @@ export class SceneShots {
     const { url, server } = await serveOnce(html)
     let space: string | undefined
     try {
-      space = this.browser.create({ name: `3D 확인: ${source.settings.title}`.slice(0, 80) }).id
+      space = this.browser.create({ name: `3D check: ${source.settings.title}`.slice(0, 80) }).id
       const run = this.browser.start(space)
       const { page = 'p1' } = await this.browser.act(run.id, { open: url })
       const act = async (action: BrowserPageAction) =>
         (await this.browser.act(run.id, { page, action })).receipt.value as unknown
-      // 첫 화면이 끝내 나오지 않아도 그때의 화면과 이유를 준다.
+      // Even if the first screen never appears, return the screen at that moment and the reason.
       await act({ do: 'waitForSelector', target: SEEN, timeout: this.readyMs }).catch((e: unknown) => {
         if ((e as { code?: string }).code !== 'timeout') throw e
       })
@@ -80,7 +80,7 @@ export class SceneShots {
         png,
         ready: s.scene === 'ready',
         fps: s.fps ? Number(s.fps) : null,
-        error: s.error || (s.scene ? null : `${this.readyMs / 1000}초 안에 첫 화면이 나오지 않았다.`),
+        error: s.error || (s.scene ? null : `The first screen did not appear within ${this.readyMs / 1000} seconds.`),
       }
     } finally {
       server.close()

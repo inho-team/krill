@@ -12,15 +12,15 @@ export const STATUS_COLOR: Record<GitChange['status'], string> = {
   C: 'var(--blue)',
 }
 
-/** 바뀐 파일 한 줄. 누르면 비교를 연다. */
+/** One changed file row. Pressing it opens the diff. */
 export function ChangeRow(p: {
   tree?: boolean
   change: GitChange | GitCompareFile
   touch?: boolean | undefined
-  /** 앞에 놓을 것(체크박스). */
+  /** What goes in front (a checkbox). */
   lead?: ReactNode
   onOpen(): void
-  /** 있으면 버리기 단추를 보인다. */
+  /** If present, shows the discard button. */
   onDiscard?: (() => void) | undefined
 }) {
   const { t } = useI18n()

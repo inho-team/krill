@@ -278,11 +278,21 @@ const designReply: CliDesignChecked = {
   shots: [{ size: '1440x900', url: 'http://localhost:5173/settings', png: b64('PNG') }],
 }
 
+const size = { width: 1440, height: 900 }
+const captureReply = {
+  screens: { screens: [{ id: 'settings', name: { ko: 'Settings', en: 'Settings' }, size }] },
+  shot: { screen: 'settings', name: 'Settings', size, shots: [{ png: b64('PNG'), at: 900 }] },
+  menu: {
+    menu: [{ label: 'Pitter', enabled: true, items: [{ label: 'Settings…', keys: 'CmdOrCtrl+,', enabled: true }] }],
+  },
+}
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
   if (pathname.includes('/scenes')) return sceneReply(pathname, hasBody)
   if (pathname.endsWith('/design/check')) return designReply
+  if (pathname.includes('/capture/')) return captureReply[pathname.split('/')[4] as keyof typeof captureReply]
   if (pathname.includes('/video/'))
     return pathname.endsWith('/jobs') && hasBody ? { job: videoJob } : videoReply(pathname)
   if (pathname.includes('/computer/')) return computerReply(pathname.split('/').at(-1)!)

@@ -12,17 +12,17 @@ import { setState, type DeviceServiceOptions, type DeviceStart, type IosVideo, t
 import { openVideo, resync, revive, syncVideo, withTimeout } from './device-video.js'
 
 /**
- * live iOS 세션에서 그림이 이만큼 오지 않으면 기기가 꺼졌는지 orca 목록으로 본다(ms).
- * 정지 화면도 serve-sim이 초당 ~4장을 보내므로 10초 공백은 이상하다. 켜져 있으면 영상만 다시 붙이고 기다린다.
+ * If a live iOS session gets no image for this long, check orca's list to see whether the device was turned off (ms).
+ * serve-sim sends about 4 images a second even for a still screen, so a 10-second gap is abnormal. If the device is on, only reattach the video and wait.
  */
 export const IOS_FRAME_WATCHDOG_MS = 10_000
-/** 누를 때 Device Hub가 입력을 가로챘는지 다시 보는 간격(ms). */
+/** Interval (ms) for rechecking on press whether Device Hub has captured the input. */
 export const INPUT_CHECK_MS = 5_000
 
-/** serve-sim 입력 WebSocket 메시지 태그(orca emulator-pane과 같다). */
+/** Tags of serve-sim input WebSocket messages (same as orca emulator-pane). */
 const SERVE_SIM_TOUCH_TAG = 0x03
 const SERVE_SIM_KEYBOARD_TAG = 0x06
-/** iOS 특수 키 → HID usage(orca shared/emulator/emulator-keyboard-frame.ts의 표). */
+/** iOS special keys → HID usage (the table in orca shared/emulator/emulator-keyboard-frame.ts). */
 const IOS_KEY_USAGE: Record<Extract<DeviceInput, { type: 'key' }>['key'], number> = {
   enter: 40,
   escape: 41,
@@ -40,16 +40,16 @@ const IOS_KEY_USAGE: Record<Extract<DeviceInput, { type: 'key' }>['key'], number
 }
 const IOS_SHIFT_USAGE = 225
 const SERVE_SIM_BUTTON_TAG = 0x04
-/** serve-sim이 화면의 방향을 알리는 메시지. */
+/** Message with which serve-sim reports the screen orientation. */
 const SERVE_SIM_CONFIG_TAG = 0x82
-/** 소리 단추(HID Consumer 쪽). */
+/** Volume buttons (HID Consumer page). */
 const IOS_VOLUME_USAGE = { volumeUp: 0xe9, volumeDown: 0xea }
-/** 회전 버튼을 누를 때마다 시계 방향으로 돈다. Android user_rotation은 이 순서의 번호(0..3)다. */
+/** Each press of the rotate button turns clockwise. Android user_rotation is the index in this order (0..3). */
 const IOS_ORIENTATIONS: OrcaEmuOrientation[] = ['portrait', 'landscape_right', 'portrait_upside_down', 'landscape_left']
 
 export async function startIos(start: DeviceStart): Promise<void> {
   const { s, gen, conn, tunnel, keep, opts, lost } = start
-  // worktree를 넘기지 않는다(사용자 결정): 그 기기의 orca 창·워크트리 활성 기기를 건드리지 않는다.
+  // Do not pass worktree (user's decision): the orca window and the worktree's active device on that device are left alone.
   const att = await opts.deps.emulator.attach(conn, { device: s.orcaId, backend: 'ios' })
   keep(att, () => undefined)
   if (att.streamPort === null || !att.streamPath || att.codec !== 'mjpeg') throw new DeviceError('stream_unsupported')
@@ -85,24 +85,26 @@ export async function startIos(start: DeviceStart): Promise<void> {
       }),
       (w) => w.terminate(),
     )
-    // 붙자마자 지금 방향을 알려 온다.
+    // Reports the current orientation as soon as it attaches.
     ws.on('message', (raw) => onServeSim(s, gen, raw as Buffer))
     await withTimeout(
       new Promise<void>((ok, fail) => {
         ws.once('open', () => ok())
         ws.once('error', fail)
-        ws.once('unexpected-response', (_q, r) => fail(new Error(`serve-sim 입력 연결 거절 HTTP ${r.statusCode}`)))
+        ws.once('unexpected-response', (_q, r) =>
+          fail(new Error(`serve-sim refused the input connection: HTTP ${r.statusCode}`)),
+        )
       }),
     )
-    // 열린 뒤의 오류는 입력만 못 보낸다(화면 끊김은 영상 연결이 알린다).
+    // After opening, an error only means input cannot be sent (the video connection reports a lost screen).
     ws.on('error', () => undefined)
     keep(ws, () => undefined)
     input = ws
   }
   s.ios = { udid: att.deviceId, input }
-  // 입력 연결 전에 첫 그림이 왔으면 그 크기를 함께 알린다.
+  // If the first image came before the input connection, report its size along with it.
   setState(s, { state: 'live', ...s.size })
-  // 시작하는 사이에 화면이 바뀌었을 수 있다.
+  // The screens may have changed while starting.
   syncVideo(s)
   void checkBlocked(s, att.deviceId, opts)
   watchIosFrames(start)
@@ -119,12 +121,12 @@ function onServeSim(s: Session, gen: number, raw: Buffer): void {
   }
   if (!next || next === s.orientation) return
   s.orientation = next
-  // 기기에서 돌린 뒤에도 회전 단추가 다음 방향으로 이어지게 한다.
+  // Keeps the rotate button moving to the next orientation even after rotating on the device.
   s.rotation = IOS_ORIENTATIONS.indexOf(next)
   if (s.state.state === 'live') setState(s, { state: 'live', ...s.size })
 }
 
-/** Device Hub가 입력을 가로챘는지 본다. 화면에서 누를 때마다 부르되 자주 묻지는 않는다. */
+/** Checks whether Device Hub has captured the input. Called on every press on the screen, but does not ask often. */
 export async function checkBlocked(s: Session, udid: string, opts: DeviceServiceOptions): Promise<void> {
   if (Date.now() - s.blockedAt < INPUT_CHECK_MS) return
   s.blockedAt = Date.now()
@@ -140,8 +142,8 @@ function setBlocked(s: Session, blocked: boolean): void {
 }
 
 /**
- * orca가 시뮬레이터를 끄면(simctl shutdown만) serve-sim이 남아 영상 응답이 끝나지 않을 수 있다.
- * 그림이 IOS_FRAME_WATCHDOG_MS 동안 없으면 orca 목록을 보고, 기기가 켜져 있지 않을 때만 disconnected로 바꾼다.
+ * When orca turns off a simulator (simctl shutdown only), serve-sim may remain and the video response may never end.
+ * If there is no image for IOS_FRAME_WATCHDOG_MS, check orca's list and switch to disconnected only when the device is not on.
  */
 function watchIosFrames({ s, gen, conn, opts, stop }: DeviceStart): void {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -158,13 +160,13 @@ function watchIosFrames({ s, gen, conn, opts, stop }: DeviceStart): void {
     const devices = await opts.deps.emulator.listDevices(conn).catch(() => undefined)
     if (stale()) return
     const d = devices?.find((x) => x.backend === 'ios' && x.id === s.orcaId)
-    // 목록을 못 읽었거나 켜져 있으면 끊지 않는다(정지 화면에서 깜박이지 않게). 다음 공백까지 다시 기다린다.
+    // If the list could not be read or the device is on, do not disconnect (so a still screen does not flicker). Wait again until the next gap.
     if (!devices || d?.state.toLowerCase() === 'booted') {
       s.lastFrameAt = Date.now()
       revive(s)
       return arm(IOS_FRAME_WATCHDOG_MS)
     }
-    opts.log('기기 화면 멈춤(기기 꺼짐): ios')
+    opts.log('device screen stopped (device off): ios')
     stop()
   }
   arm(IOS_FRAME_WATCHDOG_MS)
@@ -180,7 +182,7 @@ export async function iosInput(
   const conn = opts.connection(s.hostId)
   const send = (tag: number, body: object) => {
     if (ios.input?.readyState !== WebSocket.OPEN) {
-      // 입력 WS가 없거나 닫혔다. 조용히 버리지 않고 상태가 바뀔 때마다 한 번 알린다.
+      // The input WS is missing or closed. Do not drop input silently; report it once per state change.
       if (s.inputWarned === s.state) return
       s.inputWarned = s.state
       throw new DeviceError('input_failed')
@@ -201,7 +203,7 @@ export async function iosInput(
     case 'text':
       return await iosText(s, ios.udid, m, opts)
     case 'button':
-      // iOS에는 뒤로·최근 앱 버튼이 없다.
+      // iOS has no back or recent apps button.
       if (m.name === 'back' || m.name === 'recents') return
       if (m.name === 'volumeUp' || m.name === 'volumeDown')
         return send(SERVE_SIM_BUTTON_TAG, { button: m.name, page: 0x0c, usage: IOS_VOLUME_USAGE[m.name] })
@@ -225,7 +227,7 @@ async function iosText(
     return await opts.deps.emulator.type(conn, udid, text)
   } catch (e) {
     if (e instanceof OrcaRpcError && e.code === EMULATOR_INPUT_BLOCKED) setBlocked(s, true)
-    // 시뮬레이터의 자판이 영문 배열이 아니면 orca가 영문도 붙여 넣으려다 거절한다.
+    // If the simulator's keyboard is not an English layout, orca tries to paste even English text and refuses.
     if (!(e instanceof OrcaRpcError) || e.code !== 'emulator_no_active') throw e
     return await opts.deps.emulator.paste(conn, udid, text)
   }

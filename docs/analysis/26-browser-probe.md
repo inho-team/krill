@@ -1,37 +1,37 @@
-# krill 브라우저 0단계 시험 결과(중간)
+# krill browser stage 0 trial results (interim)
 
-- 날짜: 2026-12-19
-- 설계: [krill 브라우저 설계](../superpowers/specs/2026-12-19-krill-browser-design.md), 계획: [0단계 시험 계획](../superpowers/plans/2026-12-19-krill-browser-0-probe.md)
-- 환경: macOS(Apple Silicon), Electron 45.8.2. 시험 코드는 `spikes/browser-probe/`(제품에 쓰지 않음)
-- 상태: 실제 Google 로그인과 Codex 세션 구분이 남았다. 사용자 결정(2026-12-19)에 따라 Google 로그인은 3단계 전에 확인하고 1단계를 먼저 시작한다
+- Date: 2026-12-19
+- Design: [krill browser design](../superpowers/specs/2026-12-19-krill-browser-design.md), plan: [stage 0 trial plan](../superpowers/plans/2026-12-19-krill-browser-0-probe.md)
+- Environment: macOS (Apple Silicon), Electron 45.8.2. The trial code is `spikes/browser-probe/` (not used in the product)
+- Status: real Google sign-in and telling Codex sessions apart remain. By the user's decision (2026-12-19), Google sign-in is checked before stage 3 and stage 1 starts first
 
-## 결과
+## Results
 
-| 항목 | 판정 | 측정·관찰 | 설계에 미치는 영향 |
+| Item | Verdict | Measured or observed | Effect on the design |
 | --- | --- | --- | --- |
-| 1. 숨은 페이지 | 통과 | 창에 붙이지 않거나 표시하지 않은 창에서는 읽기·캡처만 되고 화면 전송은 0장. 투명하게 표시한 창에서는 클릭·읽기·캡처·전송 모두 됨. 원래 창을 닫고 숨은 창으로 옮겨도 입력값과 클릭 유지. 닫으면 렌더러 종료 | 보이지 않는 페이지는 투명 창에 붙인다 |
-| 2. 페이지 읽기 | 통과 | 같은 출처·다른 출처 iframe, shadow DOM, 같은 이름의 버튼, 화면 밖 버튼을 모두 한 번씩 정확히 누름. 다른 프레임의 노드 번호가 같아도 구분. 버튼 1,000개를 중앙값 71ms에 읽음. 바뀐 문서와 사라진 요소는 `stale_ref` | 표준 CDP로 만든다 |
-| 3. 로그인 | 일부 확인 | 아래 표 | Google 실제 로그인을 확인해야 한다 |
-| 4. 메모리 | 측정 | 공간 0·1·4개에서 두 번 잰 값이 304·387·642MB와 226·446·712MB. 공간이 늘 때마다 약 85~90MB. 간단한 페이지 기준이고 공유 메모리가 겹쳐 세어졌을 수 있다 | 상한 4개를 유지하고 1단계에서 실제 사이트로 다시 잰다 |
-| 5. 읽기 전용 `evaluate` | 통과 | 타이머, 입력 감시, `fetch`, 제목 변경, 저장, 클릭, 전역 변수 7가지를 거절하고 흔적도 없음. 평범한 읽기 6가지는 허용 | `evaluate`를 유지한다 |
-| 6. 세션 구분 | 일부 확인 | Claude 구조화 세션의 셸에 `ORCA_AGENT_SESSION_ID`가 있다. orca 소스에서 이 값은 orca 세션 id다. krill이 아는 id와 실제로 같은지는 비교하지 않았다. Codex는 사용량 한도로 실행하지 못했다 | 못 찾으면 티켓·이름으로 보여 주는 설계를 유지한다 |
-| 쿠키 암호화 | 재설치 때 막힘 | fuse를 끄면 쿠키 값이 디스크에 평문으로 남고, 켜면 남지 않음(가짜·실제 키체인 모두). 같은 앱을 다시 켜면 읽힘. **실제 키체인에서는 앱을 adhoc으로 다시 서명한 뒤 쿠키 읽기가 75초 넘게 끝나지 않음.** macOS 확인 창을 기다린 것으로 보이지만 창을 직접 보지는 못했다 | 내 로그인을 디스크에 저장하기 전에 방식을 사용자와 정한다. 1단계에서는 메모리에만 둔다 |
+| 1. Hidden pages | Passed | With no window attached, or in a window that is not shown, only reading and capture work and screen streaming gives 0 frames. In a window shown as transparent, clicking, reading, capture and streaming all work. Input values and clicks survive closing the original window and moving to a hidden one. Closing ends the renderer | Attach unseen pages to a transparent window |
+| 2. Reading pages | Passed | Clicked each of these exactly once: same-origin and cross-origin iframes, shadow DOM, buttons with the same name, off-screen buttons. Told apart identical node numbers in different frames. Read 1,000 buttons in a median of 71ms. Changed documents and vanished elements give `stale_ref` | Build it with standard CDP |
+| 3. Sign-in | Partly confirmed | Table below | Real Google sign-in must be checked |
+| 4. Memory | Measured | Two measurements with 0, 1 and 4 spaces gave 304, 387, 642MB and 226, 446, 712MB. About 85–90MB for each added space. This is for simple pages, and shared memory may be counted more than once | Keep the limit of 4 and measure again with real sites in stage 1 |
+| 5. Read-only `evaluate` | Passed | Rejected 7 kinds of code without leaving a trace: timers, input listeners, `fetch`, title changes, storage, clicks, global variables. Allowed 6 kinds of ordinary reads | Keep `evaluate` |
+| 6. Telling sessions apart | Partly confirmed | The shell of a structured Claude session has `ORCA_AGENT_SESSION_ID`. In the orca source this value is the orca session id. It was not compared with the id krill knows. Codex could not be run because of its usage limit | Keep the design of showing the ticket or name when it is not found |
+| Cookie encryption | Blocked after reinstall | With the fuse off, cookie values stay on disk in plain text; with it on, they do not (both the fake and the real keychain). Restarting the same app can read them. **With the real keychain, after the app was re-signed adhoc, reading cookies did not finish for more than 75 seconds.** It seems to have been waiting for a macOS confirmation window, but the window was not seen directly | Decide the method with the user before saving my sign-ins to disk. In stage 1 they stay in memory only |
 
-첫 화면을 그리기 전에 보낸 클릭은 오류 없이 사라진다. 페이지를 연 뒤 한 번 캡처해 그리게 한 다음 입력을 보내야 한다.
+A click sent before the first paint disappears without an error. After opening a page, capture it once to make it paint, and then send input.
 
-## 로그인에서 확인한 것
+## Confirmed about sign-in
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| Google 이메일 단계(없는 계정) | User-Agent 기본값, 앱 이름을 뺀 값, 디버거를 붙인 상태 모두 거절 화면 없이 "계정을 찾을 수 없습니다" |
-| "Google로 로그인" 팝업(Notion) | 팝업이 Google 로그인 화면으로 열리고 원래 창과 연결(`opener`)이 유지됨 |
-| GitHub·네이버·카카오 | 비밀번호 칸까지 열림 |
-| 로그인 복사(가짜 사이트) | 쿠키 3개의 속성과 `localStorage`가 같게 복사되고 다른 사이트 것은 복사되지 않음 |
+| Google email step (nonexistent account) | With the default User-Agent, one without the app name, and with a debugger attached, all showed "Couldn't find your account" without a rejection screen |
+| "Sign in with Google" popup (Notion) | The popup opens the Google sign-in screen and keeps its link to the original window (`opener`) |
+| GitHub, Naver, Kakao | Opened up to the password field |
+| Copying a sign-in (fake site) | The attributes of 3 cookies and `localStorage` were copied identically, and nothing from other sites was copied |
 
-없는 계정으로 본 것이라 실제 계정에서 Google이 거절하지 않는다는 증거는 아니다.
+This used a nonexistent account, so it is not evidence that Google does not reject a real one.
 
-## 남은 확인
+## Remaining checks
 
-1. 실제 Google 로그인(2단계 인증, "Google로 로그인" 포함)과 복사한 로그인의 유지. 사용자가 직접 한다.
-2. 실제 키체인에서 멈춘 원인이 확인 창인지, 허용하면 로그인이 이어지는지. 로그인 저장 방식을 정할 때 함께 본다.
-3. Codex 셸의 세션 변수(사용량 한도 때문에 2026-12-22 이후), krill 세션 id와 값 비교.
+1. Real Google sign-in (including two-step verification and "Sign in with Google") and whether a copied sign-in lasts. The user does this in person.
+2. Whether the hang with the real keychain was caused by the confirmation window, and whether the sign-in continues once allowed. To be looked at when deciding how to save sign-ins.
+3. The session variable in the Codex shell (after 2026-12-22 because of the usage limit), and comparing its value with the krill session id.

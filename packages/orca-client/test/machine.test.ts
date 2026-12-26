@@ -29,7 +29,7 @@ const port = (over: object) => ({
   ...over,
 })
 
-test('포트의 주인과 여는 주소를 옮긴다', async () => {
+test('converts the port owner and the address to open', async () => {
   const owner = { worktreeId: 'wt-1', repoId: 'r', displayName: 'main', path: '/x', confidence: 'cwd' }
   replies = [
     {
@@ -55,12 +55,12 @@ test('포트의 주인과 여는 주소를 옮긴다', async () => {
     { id: 'b', port: 8443, process: 'node', kind: 'external', url: 'https://[::1]:8443' },
     { id: 'c', port: 5432, pid: 42, process: 'node', kind: 'container', url: 'http://localhost:5432' },
   ])
-  // 모르는 종류는 조용히 넘기지 않는다.
+  // Unknown kinds are not passed over silently.
   replies = [{ ports: [port({ kind: 'tunnel' })] }]
   await expect(orcaMachine.ports({})).rejects.toThrow('workspacePorts.scan')
 })
 
-test('orca가 끝내지 않은 까닭을 그대로 준다', async () => {
+test('gives the reason orca did not end it as is', async () => {
   replies = [{ ok: false, reason: 'The port is no longer listening.' }, { ok: true }]
   expect(await orcaMachine.stopPort({}, { pid: 42, port: 5173 })).toEqual({
     state: 'refused',
@@ -70,7 +70,7 @@ test('orca가 끝내지 않은 까닭을 그대로 준다', async () => {
   expect(calls[0]).toEqual({ method: 'workspacePorts.kill', params: { pid: 42, port: 5173 } })
 })
 
-test('올릴 방법을 네 가지로 가른다', async () => {
+test('sorts the ways to update into four kinds', async () => {
   const update = (agent: string, over: object) => ({
     agent,
     installedVersion: '1.0.0',

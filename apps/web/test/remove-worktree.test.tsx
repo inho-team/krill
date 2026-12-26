@@ -17,7 +17,7 @@ const typed = () => screen.getByRole<HTMLInputElement>('textbox', { name: /Type 
 const type = (value: string) => fireEvent.change(typed(), { target: { value } })
 const notices = (store: { get(): { notices: { message: string }[] } }) => store.get().notices.map((n) => n.message)
 
-/** 지울 워크트리의 에이전트·파일·터미널 탭과 다른 워크트리의 탭이 열린 화면. */
+/** A screen with agent, file and terminal tabs of the worktree to remove, plus tabs of another worktree. */
 async function dialog(check: Partial<RemovalCheck> = {}) {
   const [repo] = sampleTree
   const trees = {
@@ -51,20 +51,20 @@ async function dialog(check: Partial<RemovalCheck> = {}) {
   return { fake, store, onClose, gone, ...view }
 }
 
-test('잃을 것이 없으면 한 번 확인하고 지운다. 초점은 취소에서 시작한다', async () => {
+test('with nothing to lose, removes after one confirmation; focus starts on Cancel', async () => {
   const { fake, store, onClose } = await dialog()
   expect(document.activeElement).toBe(button('Cancel'))
   expect(screen.queryByRole('textbox')).toBeNull()
   fireEvent.click(button('Delete'))
   await waitFor(() => expect(onClose).toHaveBeenCalled())
   expect(fake.worktrees.removals).toEqual([{ worktree: 'wt-tabs', token: 'seen', deleteBranch: false, force: false }])
-  // 그 워크트리의 탭만 닫힌다.
+  // Only that worktree's tabs close.
   expect(store.get().tabs.map((t) => t.kind === 'terminal' && t.panes[0]!.terminalId)).toEqual(['term-1'])
   expect(store.get().selectedWorktree).toBeUndefined()
   expect(notices(store)).toEqual([])
 })
 
-test('잃을 것을 보이고 이름을 정확히 입력해야 지울 수 있다', async () => {
+test('shows what will be lost and requires typing the exact name to remove', async () => {
   const { fake, onClose } = await dialog({
     changes: 3,
     localOnly: { count: 9, samples: ['.env'], complete: false },
@@ -85,7 +85,7 @@ test('잃을 것을 보이고 이름을 정확히 입력해야 지울 수 있다
   expect(fake.worktrees.removals).toMatchObject([{ force: true }])
 })
 
-test('브랜치도 지우기는 꺼진 채로 시작하고, 켜면 올리지 않은 커밋도 확인받는다', async () => {
+test('deleting the branch too starts off, and when on also asks to confirm unpushed commits', async () => {
   const { fake, store, onClose } = await dialog({ unpushed: null })
   const box = screen.getByRole<HTMLInputElement>('checkbox')
   expect(box.checked).toBe(false)
@@ -98,11 +98,11 @@ test('브랜치도 지우기는 꺼진 채로 시작하고, 켜면 올리지 않
   fireEvent.click(button('Delete'))
   await waitFor(() => expect(onClose).toHaveBeenCalled())
   expect(fake.worktrees.removals).toMatchObject([{ deleteBranch: true, force: true }])
-  // 가짜 서버는 브랜치를 남겼다고 답한다.
+  // The fake server answers that it kept the branch.
   expect(notices(store)).toEqual([`The worktree was deleted, but the branch ${NAME} is still there.`])
 })
 
-test('그 사이 바뀌었으면 새 상태를 보이고 입력한 이름을 비운다', async () => {
+test('if it changed meanwhile, shows the new state and clears the typed name', async () => {
   const { fake, store, onClose } = await dialog({ changes: 1 })
   fake.worktrees.remove = async () => ({ state: 'changed', check: { ...safeRemoval, changes: 2, token: 'new' } })
   type(NAME)
@@ -120,7 +120,7 @@ test('그 사이 바뀌었으면 새 상태를 보이고 입력한 이름을 비
   expect(fake.worktrees.removals.map((r) => r.token)).toEqual(['seen', 'new'])
 })
 
-test('기기가 아직 지우는 중이면 지웠다고 하지 않는다', async () => {
+test('does not say it was removed while the device is still removing it', async () => {
   const { fake, store, onClose } = await dialog()
   fake.worktrees.remove = async () => ({ state: 'removing', branch: 'unknown', scriptSkipped: true })
   fireEvent.click(button('Delete'))
@@ -128,12 +128,12 @@ test('기기가 아직 지우는 중이면 지웠다고 하지 않는다', async
   expect(notices(store)).toEqual([`orca is still deleting ${NAME}.`, "The repository's cleanup script didn't run."])
 })
 
-test('거절당하면 이유를 보이고 탭을 그대로 둔다', async () => {
+test('when refused, shows the reason and leaves the tabs', async () => {
   const { fake, store, onClose } = await dialog()
   let refuse: (e: Error) => void = noop
   fake.worktrees.remove = () => new Promise((_ok, no) => (refuse = no))
   fireEvent.click(button('Delete'))
-  // 지우는 동안에는 Git·파일 패널이 사라지는 폴더를 읽지 않는다.
+  // While removing, the Git and file panels do not read the disappearing folder.
   await waitFor(() => expect(store.get().selectedWorktree).toBeUndefined())
   refuse(new ApiFailure({ code: 'orca_error', message: 'busy terminal' }))
   await screen.findByText('busy terminal')
@@ -142,7 +142,7 @@ test('거절당하면 이유를 보이고 탭을 그대로 둔다', async () => 
   expect(store.get().selectedWorktree).toEqual(ref)
 })
 
-test('답을 잃었을 때 목록에서 사라졌으면 지운 것이고, 남아 있으면 다시 확인하게 한다', async () => {
+test('when the answer is lost, it was removed if gone from the list; otherwise asks to check again', async () => {
   const { fake, store, onClose, gone } = await dialog()
   fake.worktrees.remove = () => Promise.reject(new ApiFailure({ code: 'outcome_unknown', message: 'x' }))
   fireEvent.click(button('Delete'))
@@ -154,7 +154,7 @@ test('답을 잃었을 때 목록에서 사라졌으면 지운 것이고, 남아
   expect(store.get().tabs).toHaveLength(1)
 })
 
-test('상태를 읽지 못하면 지울 수 없고 다시 확인할 수 있다', async () => {
+test('if the state cannot be read, it cannot be removed and can be checked again', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   const store = createPitterStore(fake.client)
   const read = vi
@@ -173,10 +173,10 @@ test('상태를 읽지 못하면 지울 수 없고 다시 확인할 수 있다',
   expect(read).toHaveBeenCalledTimes(2)
 })
 
-test.each(['넓은 화면', '폰'])('%s: 본 워크트리에는 지우기가 없다', async (where) => {
+test.each(['wide screen', 'phone'])('%s: the main worktree has no remove', async (where) => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   const store = createPitterStore(fake.client)
-  const phone = where === '폰'
+  const phone = where === 'phone'
   render(
     <I18nProvider lang="en">
       {phone ? (

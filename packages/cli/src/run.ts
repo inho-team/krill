@@ -12,6 +12,7 @@ import * as z from 'zod'
 import { args, bodyText, flat, HelpAsked, json, text, UsageError } from './args.js'
 import { browser } from './browser.js'
 import { call, CliError, connectionFile, isWaiting } from './client.js'
+import { capture } from './capture.js'
 import { computer } from './computer.js'
 import { design } from './design.js'
 import { install, update } from './install.js'
@@ -46,7 +47,7 @@ export type Io = {
 
 const isHelp = (s: string | undefined) => s === '--help' || s === '-h'
 
-const USAGE = `사용법:
+export const USAGE = `사용법:
   pitter ticket list [--status ${TICKET_STATUSES.join('|')}] [--json]
   pitter ticket show PIT-12 [--json]
   pitter ticket create --title "제목" [--body-file 파일|-] [--json]
@@ -119,6 +120,10 @@ const USAGE = `사용법:
   pitter design check <주소> [--size 1440x900,390x844] [--wait-for 대상] [--design 파일] [--rule 규칙,…]
                       [--against 결과.json] [--out 폴더] [--json]
   pitter design check --space <공간> --page p1 [같은 옵션]
+  pitter capture screens [--json]
+  pitter capture shot <screen> [--size 1440x900] [--lang ko|en] [--skin name] [--theme dark|light]
+    [--steps file.json] [--out file.png|folder] [--json]
+  pitter capture menu app|tray|page [--lang ko|en] [--json]
   pitter tool list [--json]
   pitter tool show <이름> [--json]
   pitter tool save <폴더> [--json]
@@ -139,6 +144,7 @@ const LOCAL = new Map(
     video: { name: '영상', run: video },
     scene: { name: '3D 장면', run: scene },
     design: { name: 'UI 검사', run: design },
+    capture: { name: 'capture', run: capture },
   }),
 )
 

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 
-/** 탭을 바꾸거나 창 크기를 바꿀 때만 선택한 탭을 다시 보여 준다. */
+/** Scrolls the selected tab into view only when the tab or the window size changes. */
 export function useTabStrip(activeId: string | undefined, activeIndex: number, count: number) {
   const strip = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
@@ -10,7 +10,7 @@ export function useTabStrip(activeId: string | undefined, activeIndex: number, c
     if (!el) return
     function measure() {
       if (!el) return
-      // 양쪽 화살표(각 24px)와 더보기(30px)를 빼면 모든 탭이 들어갈 때 바로 원래 너비로 돌린다.
+      // Restores the full width as soon as every tab fits without the arrows (24px each) and More (30px).
       const fits = el.scrollWidth <= el.clientWidth + (overflow ? 48 + 30 : 0)
       const left = !fits && el.scrollLeft > 0.5
       const right = !fits && el.scrollWidth - el.clientWidth - el.scrollLeft > 0.5

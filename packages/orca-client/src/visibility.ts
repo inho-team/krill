@@ -40,7 +40,7 @@ export function visibilityMethods(readRepos: (c: OrcaConnection) => Promise<unkn
       const rows = (await readRepos(c)).filter((r) => z.object({ id: z.literal(id) }).safeParse(r).success)
       const [repo] = z.tuple([repoSchema]).parse(rows)
       if (repo.hiddenAt != null || repo.connectionId || (repo.executionHostId && repo.executionHostId !== 'local'))
-        throw new Error('로컬 Git 프로젝트를 선택하세요.')
+        throw new Error('Choose a local Git project.')
       current = fields(repo.customWorktreeVisibilitySources, repo.worktreeVisibilitySourcePreferences)
       agent = repo.agentWorktreeVisibility ?? undefined
     }
@@ -58,11 +58,11 @@ export function visibilityMethods(readRepos: (c: OrcaConnection) => Promise<unkn
     async changeVisibility(c: OrcaConnection, input: VisibilityEdit) {
       const { id, revision, fields: next } = VisibilityEdit.parse(input)
       const { external, state } = await read(c, id)
-      if (revision !== state.revision) throw new Error('표시 규칙을 다시 불러오세요.')
+      if (revision !== state.revision) throw new Error('Reload the visibility rules.')
       const { sources, builtIn, custom } = next
       const combined = [...sources, ...state.defaults.sources]
       if (!isDeepStrictEqual(combined, orca.normalizeCustomWorktreeVisibilitySources(combined)))
-        throw new Error('중복된 폴더나 잘못된 경로를 확인하세요.')
+        throw new Error('Check for duplicate folders or invalid paths.')
       const known = new Set(combined.map((s) => s.id))
       for (const key of Object.keys({ ...state.fields.custom, ...custom })) {
         if (
@@ -70,7 +70,7 @@ export function visibilityMethods(readRepos: (c: OrcaConnection) => Promise<unkn
           custom[key] !== state.fields.custom[key] &&
           !(state.fields.sources.some((s) => s.id === key) && !custom[key])
         )
-          throw new Error('등록된 폴더만 변경할 수 있습니다.')
+          throw new Error('Only registered folders can be changed.')
       }
       if (id)
         await callOrca(
@@ -95,7 +95,7 @@ export function visibilityMethods(readRepos: (c: OrcaConnection) => Promise<unkn
           visibilityOptions,
         )
       const saved = await visibility(c, id)
-      if (!isDeepStrictEqual(saved.fields, next)) throw new Error('기기에서 저장 결과를 확인하지 못했습니다.')
+      if (!isDeepStrictEqual(saved.fields, next)) throw new Error('Could not confirm that it was saved on the device.')
       return saved
     },
   }

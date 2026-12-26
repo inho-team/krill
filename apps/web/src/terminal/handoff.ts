@@ -18,7 +18,7 @@ function history(page: Page) {
     .join('\n')
 }
 
-// 기록 파일 경로와 원본 첨부는 전송하지 않는다. 전체 기록의 일부만 읽힌 경우에는 시작하지 않는다.
+// The history file path and original attachments are not sent. Does not start if only part of the history was read.
 export async function handoffPrompt(
   initial: Page,
   full: boolean,

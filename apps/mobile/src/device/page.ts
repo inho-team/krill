@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
-// 앱 안의 WebView에서 도는 시뮬레이터·에뮬레이터 화면과 에이전트 브라우저 화면. scripts/build-screen.mts가 한 파일로 묶는다.
-// 연결은 앱이 쥐고 프레임만 넘겨준다. 여기서는 그림을 풀어 그리고 손가락을 터치 입력으로 바꾼다.
+// The simulator/emulator screen and agent browser screen that run in the in-app WebView. scripts/build-screen.mts bundles them into one file.
+// The app holds the connection and only passes frames. Here images are decoded and drawn, and fingers become touch input.
 import type { DeviceHandlers } from '../../../web/src/api/client'
 import { pointInput, turnedSize, type TouchPhase, type Turn } from '../../../web/src/device/device-input'
 import {
@@ -26,17 +26,17 @@ const deps = { ...browserDeps(), softDecode: false }
 let stream: DeviceStream | undefined
 let handlers: DeviceHandlers | undefined
 let size = { width: 9, height: 16 }
-/** 가로로 눕힌 iOS는 그림이 세로로 온다. 이 각도로 돌려 세운다. */
+/** On an iOS device in landscape the image arrives in portrait. It is rotated upright by this angle. */
 let turn: Turn
 let allowed = false
 let drawn = false
-/** 에이전트가 마지막으로 누른 자리. */
+/** Where the agent last pressed. */
 let point: { x: number; y: number } | null = null
 const mark = document.createElement('div')
 mark.id = 'point'
 stage.append(mark)
 
-/** 화면을 자리에 비율대로 맞춘다. */
+/** Fits the screen into its area, keeping the ratio. */
 function layout() {
   const shown = turnedSize(size, turn)
   const scale = Math.min(stage.clientWidth / shown.width, stage.clientHeight / shown.height) || 1
@@ -87,7 +87,7 @@ function open(jpeg: boolean) {
   })
 }
 
-// ── 손가락: 처음 닿은 손가락 하나만 터치로 보낸다. ──
+// ── Fingers: only the first finger that touches is sent as a touch. ──
 let finger: number | undefined
 
 function touch(phase: TouchPhase, t: Touch, cancelled = false) {
@@ -112,7 +112,7 @@ stage.addEventListener(
     e.preventDefault()
     if (!allowed || finger !== undefined) return
     const t = e.changedTouches[0]!
-    // 화면 밖(여백)에서 시작한 것은 보내지 않는다.
+    // Do not send what starts outside the screen (the margin).
     if (touch('begin', t)) finger = t.identifier
   },
   { passive: false },

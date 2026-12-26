@@ -21,34 +21,34 @@ function world() {
   mkdirSync(join(from, 'Local Storage/leveldb'), { recursive: true })
   mkdirSync(join(from, 'daemon-data'))
   mkdirSync(join(from, 'Cache'))
-  writeFileSync(join(from, 'krill.db'), '자료', { mode: 0o600 })
-  writeFileSync(join(from, 'Local Storage/leveldb/LOG'), '화면 값')
-  writeFileSync(join(from, 'cli.json'), '접속')
+  writeFileSync(join(from, 'krill.db'), 'data', { mode: 0o600 })
+  writeFileSync(join(from, 'Local Storage/leveldb/LOG'), 'screen value')
+  writeFileSync(join(from, 'cli.json'), 'connection')
   symlinkSync('gone', join(from, 'SingletonSocket'))
   return { base, from, to }
 }
 
-test('데이터를 복사하고 원본을 둔다. 잠금·접속 정보·캐시·데몬은 빼고, 빈 새 폴더는 바꿔 놓는다', () => {
+test('copies data and keeps the original, without locks, connection info, caches and daemons', () => {
   const { base, from, to } = world()
   mkdirSync(to)
   expect(copyOldData(from, to)).toBe('copied')
   expect(readdirSync(to).sort()).toEqual(['Local Storage', 'krill.db'])
-  expect(readFileSync(join(to, 'Local Storage/leveldb/LOG'), 'utf8')).toBe('화면 값')
+  expect(readFileSync(join(to, 'Local Storage/leveldb/LOG'), 'utf8')).toBe('screen value')
   expect(statSync(to).mode & 0o777).toBe(0o700)
   expect(statSync(join(to, 'krill.db')).mode & 0o777).toBe(0o600)
   expect(existsSync(join(from, 'cli.json'))).toBe(true)
   expect(readdirSync(base).sort()).toEqual(['Pitter', 'krill'])
 })
 
-test('두 번째부터는 새 폴더를 건드리지 않는다', () => {
+test('leaves the new folder alone from the second time on', () => {
   const { from, to } = world()
   copyOldData(from, to)
-  writeFileSync(join(to, 'krill.db'), '새 자료')
+  writeFileSync(join(to, 'krill.db'), 'new data')
   expect(copyOldData(from, to)).toBe('none')
-  expect(readFileSync(join(to, 'krill.db'), 'utf8')).toBe('새 자료')
+  expect(readFileSync(join(to, 'krill.db'), 'utf8')).toBe('new data')
 })
 
-test('옛 폴더가 없거나 앱 데이터가 없으면 아무것도 하지 않는다', () => {
+test('does nothing without an old folder or app data', () => {
   const base = mkdtempSync(join(tmpdir(), 'pitter-old-data-'))
   mkdirSync(join(base, 'krill/daemon-data'), { recursive: true })
   expect(copyOldData(join(base, 'krill'), join(base, 'Pitter'))).toBe('none')
@@ -56,7 +56,7 @@ test('옛 폴더가 없거나 앱 데이터가 없으면 아무것도 하지 않
   expect(existsSync(join(base, 'Pitter'))).toBe(false)
 })
 
-test('도중에 꺼져 남은 폴더가 있으면 처음부터 다시 복사한다', () => {
+test('copies from the start again if an interrupted copy left a folder', () => {
   const { base, from, to } = world()
   mkdirSync(join(base, 'Pitter.next'))
   writeFileSync(join(base, 'Pitter.next/half'), '')
@@ -64,10 +64,10 @@ test('도중에 꺼져 남은 폴더가 있으면 처음부터 다시 복사한�
   expect(existsSync(join(to, 'half'))).toBe(false)
 })
 
-test.runIf(process.platform === 'darwin')('옛 앱이 켜져 있으면 복사하지 않고, 남은 잠금은 무시한다', async () => {
+test.runIf(process.platform === 'darwin')('does not copy while the old app runs, ignoring stale locks', async () => {
   const { from, to } = world()
   symlinkSync(`host-${process.pid}`, join(from, 'SingletonLock'))
-  // 이 시험의 프로세스(node)는 앱이 아니다: pid를 다시 쓴 다른 프로그램과 같다.
+  // This test's process (node) is not the app, the same as another program that reused the pid.
   expect(copyOldData(from, to)).toBe('copied')
 
   const w = world()

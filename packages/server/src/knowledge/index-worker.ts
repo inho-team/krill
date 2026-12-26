@@ -1,15 +1,15 @@
-// 색인을 맡는 작업 스레드의 시작점. node:sqlite는 답이 올 때까지 스레드를 멈추므로 앱 본체에서 열지 않는다.
-// 이 파일은 따로 묶는다(apps/desktop/scripts/build.mjs).
+// Entry point of the worker thread for the index. node:sqlite blocks its thread until it answers, so it is not opened in the main app.
+// This file is bundled separately (apps/desktop/scripts/build.mjs).
 import { stat } from 'node:fs/promises'
 import { parentPort, workerData } from 'node:worker_threads'
 import { readPlain } from './files.js'
 import { IndexDb, type Hit, type IndexSource, type IndexTopic } from './index-db.js'
 
-/** path는 꺼낸 글(text.md)이다. */
+/** path is the extracted text (text.md). */
 export type IndexEntry = IndexSource & { path: string }
 
 export type IndexCalls = {
-  /** 목록을 맞추고, 글을 새로 넣어야 할 자료의 ID를 돌려준다. */
+  /** Matches the list and returns the IDs of sources whose text must be added anew. */
   sync: { in: { topics: IndexTopic[]; sources: IndexEntry[] }; out: string[] }
   put: { in: IndexEntry; out: void }
   reset: { in: undefined; out: void }
@@ -23,7 +23,7 @@ export type IndexReply = { id: number; value?: unknown; error?: string }
 
 const db = new IndexDb((workerData as { file: string }).file)
 
-/** 글이 바뀌었는지 가리는 값. 사용자가 폴더에서 고친 것도 알아챈다. */
+/** A value that tells whether the text changed. It also notices edits the user made in the folder. */
 async function stamp(path: string): Promise<string> {
   const { size, mtimeMs } = await stat(path)
   return `${size}:${mtimeMs}`
@@ -35,7 +35,7 @@ async function answer(request: IndexRequest): Promise<unknown> {
       const { topics, sources } = request.input
       const found: (IndexSource & { stamp: string })[] = []
       for (const s of sources) {
-        // 글 파일이 없어진 자료는 색인에서도 뺀다.
+        // A source whose text file is gone is removed from the index too.
         const now = await stamp(s.path).catch(() => undefined)
         if (now !== undefined) found.push({ ...s, stamp: now })
       }
@@ -55,7 +55,7 @@ async function answer(request: IndexRequest): Promise<unknown> {
   }
 }
 
-// 온 차례대로 하나씩 처리한다.
+// Handle one at a time, in order of arrival.
 let tail = Promise.resolve()
 parentPort!.on('message', (request: IndexRequest) => {
   tail = tail.then(async () => {

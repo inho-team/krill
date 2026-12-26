@@ -11,7 +11,7 @@ declare global {
   var placedContents: (url: string) => Electron.WebContents | undefined
 }
 
-// 로그인을 저장하고 채운다. 만든 사이트의 가짜 비밀번호만 쓰고, 키체인과 지문은 부르지 않는다.
+// Saves and fills logins. Uses only fake passwords of a made-up site and never calls the keychain or fingerprint.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 let app: ElectronApplication
 let win: Page
@@ -19,16 +19,16 @@ let dir: string
 let server: Server
 let url: string
 
-const LOGIN = `<!doctype html><title>들어가기</title><body style="margin:0">
+const LOGIN = `<!doctype html><title>Sign in</title><body style="margin:0">
   <form method=post action=/in style="padding:40px"><input id=user name=user style="display:block;width:240px;height:30px">
-  <input id=pw name=pw type=password style="display:block;width:240px;height:30px;margin-top:20px"><button id=go>로그인</button></form>`
+  <input id=pw name=pw type=password style="display:block;width:240px;height:30px;margin-top:20px"><button id=go>Sign in</button></form>`
 beforeAll(async () => {
   server = createServer((q, r) => {
     let body = ''
     q.on('data', (d) => (body += String(d)))
     q.on('end', () => {
       r.setHeader('content-type', 'text/html; charset=utf-8')
-      if (q.url === '/in') r.end(body.includes('pw=bad') ? LOGIN : '<!doctype html><title>들어옴</title>')
+      if (q.url === '/in') r.end(body.includes('pw=bad') ? LOGIN : '<!doctype html><title>Signed in</title>')
       else r.end(LOGIN)
     })
   })
@@ -39,7 +39,7 @@ beforeAll(async () => {
     args: [main, '--lang=en'],
     env: { ...process.env, PITTER_USER_DATA: dir, PITTER_TEST_HIDDEN: '1', PITTER_TEST_CIPHER: '1' },
   })
-  // 창에 놓인 것만 찾는다. 모든 webContents를 훑으면, 앱이 목록을 만드는 도중에 끼어들어 앱이 죽는다.
+  // Look only at what is placed in the window. Going through all webContents can cut in while the app builds the list and crash it.
   await app.evaluate(({ BrowserWindow }) => {
     globalThis.placedContents = (url) =>
       BrowserWindow.getAllWindows()
@@ -68,7 +68,7 @@ const inPage = <T>(code: string): Promise<T> =>
     url,
     code,
   })
-/** 사용자가 누르고 적은 것과 같은 입력. */
+/** The same input as the user clicking and typing. */
 const send = (events: Electron.MouseInputEvent[] | Electron.KeyboardInputEvent[]) =>
   app.evaluate(
     async (_e, a) => {
@@ -89,7 +89,7 @@ const click = async (id: string) => {
   await expect.poll(() => inPage(`document.activeElement?.id`)).toBe(id === 'go' ? expect.anything() : id)
 }
 const type = (text: string) => send([...text].map((c) => ({ type: 'char' as const, keyCode: c })))
-/** 창에 놓인 목록. */
+/** The list placed in the window. */
 const list = () =>
   app.evaluate(async ({ BrowserWindow }) => {
     const wc = globalThis.placedContents('data:text/html')
@@ -109,7 +109,7 @@ const signIn = async (user: string, pw: string) => {
   await type(user)
   await click('pw')
   await type(pw)
-  // 입력이 전해진 뒤에 보낸다.
+  // Submit after the input has been delivered.
   await expect.poll(() => inPage(`document.querySelector('#pw').value`)).toBe(pw)
   const [x, y] = await inPage<[number, number]>(
     `(()=>{const r=document.querySelector('#go').getBoundingClientRect();return [Math.round(r.x+8),Math.round(r.y+8)]})()`,
@@ -121,7 +121,7 @@ const signIn = async (user: string, pw: string) => {
 }
 const values = () => inPage(`[document.querySelector('#user').value, document.querySelector('#pw').value]`)
 
-test('통한 로그인만 저장할지 묻고, 저장한 것을 목록에서 골라 채운다', async () => {
+test('offers to save only logins that worked, and fills one chosen from the list', async () => {
   const id = await open(url)
   await signIn('kim', 'bad')
   await new Promise((r) => setTimeout(r, 3500))
@@ -131,21 +131,21 @@ test('통한 로그인만 저장할지 묻고, 저장한 것을 목록에서 골
   await expect.poll(async () => (await page(id))?.url).toBe(`${url}/`)
   await expect.poll(async () => (await page(id))?.loading).toBe(false)
   await signIn('kim', 'secret-1')
-  await expect.poll(async () => (await page(id))?.title).toBe('들어옴')
+  await expect.poll(async () => (await page(id))?.title).toBe('Signed in')
   await save.waitFor({ timeout: 10_000 })
   expect(await save.getByRole('textbox', { name: 'Username' }).inputValue()).toBe('kim')
   if (process.env.PITTER_SHOTS) await win.screenshot({ path: `${process.env.PITTER_SHOTS}/save.png` })
   await save.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => save.count()).toBe(0)
   const file = readFileSync(join(dir, 'browser-passwords'))
-  // 시험용 암호에서 'kim'은 '137'이 되어 시각이나 id와 우연히 겹친다. 따옴표까지 붙은 값으로 찾는다.
+  // In the test cipher 'kim' becomes '137' and can match a time or id by chance. Search for the value with its quotes.
   expect(file.includes('"secret-1"') || file.includes('"kim"')).toBe(false)
 
   await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url })
-  await expect.poll(async () => (await page(id))?.title).toBe('들어가기')
+  await expect.poll(async () => (await page(id))?.title).toBe('Sign in')
   await click('user')
   await expect.poll(async () => (await list())?.text).toEqual(['Saved logins', 'kim'])
-  // 목록은 칸 바로 아래에 있고 페이지에는 보이지 않는다.
+  // The list is right below the field and is not visible to the page.
   const { bounds } = (await list())!
   if (process.env.PITTER_SHOTS) {
     const png = await app.evaluate(async () =>
@@ -155,7 +155,7 @@ test('통한 로그인만 저장할지 묻고, 저장한 것을 목록에서 골
   }
   expect(bounds.width).toBeGreaterThan(100)
   expect(await inPage(`document.body.textContent.includes('kim')`)).toBe(false)
-  // 막 뜬 목록은 눌러도 고르지 않는다.
+  // A list that just appeared does not take clicks.
   const at = { x: 40, y: 45, button: 'left', clickCount: 1 } as const
   await inList({ type: 'keyDown', keyCode: 'Escape' })
   await expect.poll(list).toBeNull()
@@ -169,7 +169,7 @@ test('통한 로그인만 저장할지 묻고, 저장한 것을 목록에서 골
   expect(await list()).toBeNull()
 }, 60_000)
 
-test('화살표로 들어가 Enter로 고르고, Esc와 다른 곳 누르기로 닫는다', async () => {
+test('enters with the arrows, chooses with Enter, and closes with Esc or a click elsewhere', async () => {
   const id = await open(`${url}/?keys`)
   await app.evaluate((_e, a) => {
     for (const p of globalThis.pitterBrowser.snapshot().pages) if (p.id !== a) globalThis.pitterBrowser.closePage(p.id)
@@ -192,13 +192,13 @@ test('화살표로 들어가 Enter로 고르고, Esc와 다른 곳 누르기로 
   await expect.poll(list).toBeNull()
 }, 60_000)
 
-test('저장한 비밀번호를 보고, 고치고, 파일에서 가져오고, 지운다', async () => {
+test('views, edits, imports from a file and deletes saved passwords', async () => {
   await win.locator('[data-active-pane]').getByRole('button', { name: 'Browser menu' }).click()
   await win.getByRole('menuitem', { name: 'Saved passwords…' }).click()
   const box = win.getByRole('dialog', { name: 'Saved passwords' })
   await box.getByRole('button', { name: /^Open 127\.0\.0\.1.* kim$/ }).click()
   expect(await box.getByLabel('Password', { exact: true }).inputValue()).toBe('secret-1')
-  await box.getByLabel('Note').fill('시험')
+  await box.getByLabel('Note').fill('test')
   await box.getByRole('button', { name: 'Save', exact: true }).click()
   await box.getByText('Saved.').waitFor()
   await box.getByLabel('Import CSV file…').setInputFiles({

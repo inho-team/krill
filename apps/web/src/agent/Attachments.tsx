@@ -5,7 +5,7 @@ import { useI18n, type Translate } from '../i18n/index.js'
 import './attachments.css'
 import { CloseIcon, FileIcon } from '../theme/icons.js'
 
-/** 새 파일을 더한다. 한도를 넘으면 넘는 파일만 빼고 이유를 준다. */
+/** Adds new files. Past the limit, only the excess files are dropped and the reason is returned. */
 export function addFiles(
   have: File[],
   more: File[],
@@ -27,7 +27,7 @@ export function addFiles(
   return { files, ...(error ? { error } : {}) }
 }
 
-/** 끌어 놓거나 붙여 넣은 것에서 파일만 고른다. 폴더는 읽을 수 없어 뺀다. */
+/** Picks only the files out of what was dropped or pasted. Folders cannot be read, so they are left out. */
 export function filesOf(data: DataTransfer): File[] {
   const items = Array.from(data.items ?? []).filter((i) => i.kind === 'file')
   if (!items.length) return Array.from(data.files ?? [])

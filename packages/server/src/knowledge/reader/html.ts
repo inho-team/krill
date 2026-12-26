@@ -2,10 +2,10 @@ import { Readability } from '@mozilla/readability'
 import { parseHTML } from 'linkedom'
 import TurndownService from 'turndown'
 
-/** 본문만 마크다운으로 바꾼다. 상대 주소는 url을 기준으로 푼다. 본문이 없으면 빈 글이다. */
+/** Turns only the main content into Markdown. Relative addresses are resolved against url. Empty if there is no main content. */
 export function readHtml(html: string, url: string): { text: string; title?: string } {
   const { document } = parseHTML(withBody(html))
-  // 지우지 않으면 화면 부품의 코드가 본문에 섞인다.
+  // Without removing them, the code of UI parts mixes into the content.
   for (const node of document.querySelectorAll('template,style')) node.remove()
   const base = absolute(document.querySelector('base')?.getAttribute('href') ?? '', url) ?? url
   const article = new Readability(document as unknown as Document, { charThreshold: 200 }).parse()
@@ -18,7 +18,7 @@ export function readHtml(html: string, url: string): { text: string; title?: str
   return { text, ...(title ? { title } : {}) }
 }
 
-/** HTML은 html, head, body 태그를 줄여 쓸 수 있는데 linkedom은 채워 주지 않는다. */
+/** HTML allows leaving out the html, head and body tags, but linkedom does not fill them in. */
 function withBody(html: string): string {
   if (/<body[\s>]/i.test(html)) return html
   const title = /<title[^>]*>[^<]*<\/title>/i.exec(html)?.[0] ?? ''
@@ -56,14 +56,14 @@ function markdown(base: string): TurndownService {
       return `\n\n${fence}\n${code}\n${fence}\n\n`
     },
   })
-  // 그림을 불러오지 않는다. 있던 자리에 링크만 남긴다.
+  // Images are not loaded. Leave only a link where they were.
   service.addRule('image', {
     filter: 'img',
     replacement: (_, node) => {
       const img = node as HTMLElement
       const src = absolute(img.getAttribute('src') ?? '', base)
       const alt = flat(img.getAttribute('alt')).replace(/[[\]\\]/g, '')
-      return src ? link(alt ? `그림: ${alt}` : '그림', src) : ''
+      return src ? link(alt ? `Image: ${alt}` : 'Image', src) : ''
     },
   })
   service.addRule('link', {
@@ -71,7 +71,7 @@ function markdown(base: string): TurndownService {
     replacement: (content, node) => {
       const text = content.trim()
       const href = absolute((node as HTMLElement).getAttribute('href') ?? '', base)
-      // 링크 안의 그림은 이미 링크가 되었다. 겹치지 않는다.
+      // An image inside a link has already become a link. Do not nest them.
       return href && text && !text.includes('](') ? link(text.replace(/\s*\n\s*/g, ' '), href) : content
     },
   })

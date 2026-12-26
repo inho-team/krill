@@ -123,7 +123,7 @@ test('compare asks for a base when the repository has no default', async () => {
   expect(fake.agentCalls.some((c) => c.method === 'git.compare')).toBe(false)
 })
 
-test('무시되는 경로만 돌려주고 빈 목록은 받지 않는다', async () => {
+test('returns only the ignored paths and refuses an empty list', async () => {
   const { post, fake } = await rig()
   const r = await post('/git/ignored', { worktree: 'wt-1', paths: ['src', 'dist'] })
   expect(await r.json()).toEqual({ paths: ['dist'] })
@@ -142,7 +142,7 @@ test('compare diff opens a file only at full commit ids', async () => {
   expect((await get('/git/compare/diff?worktree=wt-1&path=b.md&mergeBase=main&head=HEAD')).status).toBe(400)
 })
 
-test('확인한 그대로인 변경만 버리고, 이름을 바꾼 파일은 옛 경로도 넘긴다', async () => {
+test('discards only changes that are still as they were checked, and passes the old path of a renamed file too', async () => {
   const changes: GitChange[] = [
     { path: 'a.md', status: 'M', area: 'unstaged', added: 1 },
     { path: 'a.md', status: 'M', area: 'staged', added: 1 },
@@ -168,7 +168,7 @@ test('확인한 그대로인 변경만 버리고, 이름을 바꾼 파일은 옛
   const seen = await read()
   expect(seen.map((f) => f.path)).toEqual(['a.md', 'a.md', 'new.md'])
 
-  // 줄 수와 상태는 같고 내용만 바뀌어도 버리지 않는다.
+  // When only the content changed, with the same line count and status, it is not discarded.
   modified = 'two'
   const late = await post('/git/discard', { worktree: WT, files: pick(seen) })
   expect(await late.json()).toMatchObject({ state: 'changed', files: [{ path: 'a.md' }, {}, {}] })
@@ -183,7 +183,7 @@ test('확인한 그대로인 변경만 버리고, 이름을 바꾼 파일은 옛
   expect((await post('/git/discard', { worktree: WT, files: [] })).status).toBe(400)
 })
 
-test('충돌 표시가 남았거나 읽지 못한 파일은 확인 없이 해결함으로 두지 않는다', async () => {
+test('a file with conflict markers left, or one that could not be read, is not marked resolved without confirmation', async () => {
   const { post, fake } = await rig()
   const read = (content: string, over: object = {}) => {
     fake.deps.files.read = async (_c, _w, path) => ({ path, content, truncated: false, size: 1, ...over })
@@ -200,7 +200,7 @@ test('충돌 표시가 남았거나 읽지 못한 파일은 확인 없이 해결
   read('x', { truncated: true })
   expect(await resolve()).toEqual({ state: 'unchecked' })
   expect(sent()).toEqual([])
-  // 제목 밑줄은 충돌 표시가 아니다.
+  // A heading underline is not a conflict marker.
   read('Title\n=======\n<<<<<<<< x\n')
   expect(await resolve()).toEqual({ state: 'resolved' })
   read('<<<<<<< HEAD\n')
@@ -222,7 +222,7 @@ test('git blame validates paths and optional HEAD markers', async () => {
     expect((await get(path + bad)).status).toBe(400)
 })
 
-test('커밋 초안 요청은 확인을 요구하며 설정과 명령을 덮어쓸 수 없다', async () => {
+test('a request for a commit draft needs confirmation and cannot override the settings or the command', async () => {
   const { post } = await rig()
   const path = '/git/commit-draft'
   for (const extra of [{ confirmed: false }, { agentCmdOverrides: {} }, { sourceControlAi: {} }, { worktree: '' }])
@@ -232,7 +232,7 @@ test('커밋 초안 요청은 확인을 요구하며 설정과 명령을 덮어�
   expect(await r.json()).toEqual({ kind: 'disabled' })
 })
 
-test('선택한 기준, 워크트리, 프로젝트, 업스트림, 저장소 기본값 순으로 비교한다', async () => {
+test('compares in the order of chosen base, worktree, project, upstream and repository default', async () => {
   let project: string | undefined = 'project'
   let pinned: string | undefined = 'worktree'
   const { get } = await rig({

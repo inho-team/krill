@@ -3,28 +3,28 @@ import { refuse } from './file-errors.js'
 import type { Node, Side } from './transfer-sides.js'
 
 const MAX_FILES = 100_000
-/** 겹치는 이름은 이만큼만 화면에 준다. */
+/** Only this many conflicting names are given to the screen. */
 const NAMES = 200
 
 export type PlannedFile = {
   from: string
   to: string
-  /** 넣을 폴더에서의 자리. 화면에 보인다. */
+  /** Position inside the destination folder. Shown on the screen. */
   at: string
   size: number
   modifiedAt: number
   mode?: number
-  /** 있는 파일을 바꾼다. 없으면 같은 이름이 생겼을 때 멈춘다. */
+  /** Replaces an existing file. Without it, stops if the same name appears. */
   replaces?: true
 }
 export type Plan = { folders: string[]; files: PlannedFile[] }
-/** undecided는 겹치는데 아직 고르지 않은 수다. */
+/** undecided is the number of conflicts not decided yet. */
 export type Planned = { plan: Plan; count: TransferPlan; undecided: number }
 type Choice = { onConflict?: OnConflict | undefined; each?: Record<string, OnConflict> | undefined }
 
 /**
- * 옮길 것을 모두 세고 겹치는 이름을 찾는다. 원본 안의 링크는 건너뛰고 세기만 한다.
- * 고른 것이 없는 겹침은 계획에 넣지 않고 count.conflicts로만 알린다.
+ * Counts everything to move and finds conflicting names. Links inside the original are skipped and only counted.
+ * Conflicts without a choice are left out of the plan and reported only in count.conflicts.
  */
 export async function planTransfer(
   from: { side: Side; paths: string[] },
@@ -32,13 +32,14 @@ export async function planTransfer(
   choice: Choice = {},
 ): Promise<Planned> {
   if (!into.side.valid(into.dir) || !from.paths.every((p) => from.side.valid(p)))
-    throw refuse('not_found', '절대 경로가 필요하다')
-  if ((await into.side.stat(into.dir))?.kind !== 'dir') throw refuse('not_found', '넣을 폴더가 없다')
+    throw refuse('not_found', 'An absolute path is required')
+  if ((await into.side.stat(into.dir))?.kind !== 'dir')
+    throw refuse('not_found', 'The destination folder does not exist')
   const job = new Planner(from.side, into.side, choice)
   const top: { path: string; node: Node }[] = []
   for (const path of from.paths) {
     const node = await from.side.stat(path)
-    if (!node) throw refuse('not_found', '옮길 파일이나 폴더가 없다')
+    if (!node) throw refuse('not_found', 'The file or folder to move does not exist')
     top.push({ path, node })
   }
   await job.folder(top, into.dir, true, '')
@@ -69,7 +70,7 @@ class Planner {
     for (let next = this.queue.pop(); next; next = this.queue.pop()) await next()
   }
 
-  /** 폴더 하나에 넣을 것들. exists면 이미 있는 폴더라 겹치는지 본다. */
+  /** What goes into one folder. With exists, the folder is already there, so check for conflicts. */
   async folder(items: { path: string; node: Node }[], dir: string, exists: boolean, at: string): Promise<void> {
     const { src, dst } = this
     const there = new Map((exists ? await dst.list(dir) : []).map((x) => [dst.key(x.name), x]))
@@ -82,7 +83,7 @@ class Planner {
       const found = there.get(dst.key(wanted))
       const place = await this.place({ dir, at, wanted, node, found, there })
       if (!place) continue
-      // 대소문자만 다른 두 원본이 한 자리에 겹치지 않게 차지한 이름을 적어 둔다.
+      // Record the names taken, so two originals that differ only in case do not land in the same place.
       there.set(dst.key(place.name), { ...node, name: place.name, taken: true } as Node)
       if (node.kind === 'file') {
         this.addFile(path, node, place)
@@ -103,7 +104,7 @@ class Planner {
   }
 
   private addFile(from: string, node: Node, place: Place): void {
-    if (++this.count.files > MAX_FILES) throw refuse('too_large', `한 번에 파일 ${MAX_FILES}개까지 옮긴다`)
+    if (++this.count.files > MAX_FILES) throw refuse('too_large', `Up to ${MAX_FILES} files can be moved at a time`)
     this.count.bytes += node.size
     this.plan.files.push({
       from,
@@ -116,7 +117,7 @@ class Planner {
     })
   }
 
-  /** 넣을 자리를 정한다. 건너뛰거나 아직 고르지 않았으면 undefined. */
+  /** Decides the destination. undefined if skipped or not decided yet. */
   private async place(q: {
     dir: string
     at: string
@@ -134,7 +135,7 @@ class Planner {
     let to = dst.join(dir, found.name)
     let kind = found.kind
     if (kind === 'link') {
-      // 링크 자체를 파일로 바꾸지 않고 가리키는 곳에 쓴다.
+      // Do not replace the link itself with a file; write to where it points.
       kind = (await dst.stat(to))?.kind ?? 'other'
       if (kind === node.kind) to = await dst.realpath(to)
     }
@@ -146,14 +147,14 @@ class Planner {
     const how = this.choice.each?.[where] ?? this.choice.onConflict
     if (how === 'rename') return fresh(this.unused(wanted, there))
     if (how === 'overwrite') {
-      if (blocked) throw refuse('exists', '파일과 폴더의 이름이 겹쳐 덮어쓸 수 없다')
+      if (blocked) throw refuse('exists', 'A file and a folder have the same name, so it cannot be overwritten')
       return { name: found.name, to, at: where, exists: true }
     }
     if (!how) this.undecided++
     return undefined
   }
 
-  /** `이름 (2).확장자`처럼 쓰지 않는 이름. */
+  /** An unused name such as `name (2).ext`. */
   private unused(name: string, there: Map<string, Node>): string {
     const ext = /^.+?(\.(?:tar\.)?[^.]{1,16})$/.exec(name)?.[1] ?? ''
     const stem = name.slice(0, name.length - ext.length)

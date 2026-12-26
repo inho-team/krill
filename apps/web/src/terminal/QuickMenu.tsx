@@ -31,7 +31,7 @@ export function QuickMenu({
   const { t } = useI18n()
   const { hostId } = pane
   const [{ repo, worktreeId }] = useState(() => quickContext(store, pane))
-  // 저장 위치와 실행 위치는 다를 수 있다. 현재 터미널과 로컬 기기만 조회한다.
+  // Where it is saved and where it runs can differ. Looks up only the current terminal and the local device.
   const [owners] = useState(() => {
     const hosts = store.get().hosts
     const local = hosts.find((h) => h.isLocal && h.state === 'connected' && h.id !== hostId)

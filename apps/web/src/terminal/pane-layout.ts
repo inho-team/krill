@@ -10,7 +10,7 @@ export type Divider = { node: Branch; box: Box; key: string; minFirst: number; m
 export const MIN_PANE = 240
 const MIN_HEIGHT = 110
 
-/** 이전 가로 분할의 각 칸 비율을 보존한다. */
+/** Preserves each pane's ratio from the earlier horizontal split. */
 export function layoutOf(tab: TerminalTab): Layout {
   if (tab.layout) return tab.layout
   const last = tab.panes.length - 1
@@ -32,7 +32,7 @@ export function replaceNode(tree: Layout, node: Layout, replacement: Layout): La
   return first === tree.first && second === tree.second ? tree : { ...tree, first, second }
 }
 
-/** 사라진 칸을 접고, 잘못 저장된 구조나 겹친 식별자는 이전 가로 배치로 복구한다. */
+/** Folds away panes that are gone, and restores the earlier horizontal layout when the saved structure is wrong or identifiers overlap. */
 export function restoreLayout(value: unknown, ids: string[]): Layout | undefined {
   const remaining = new Set(ids)
   const visit = (node: unknown, depth: number): Layout | undefined => {
@@ -54,7 +54,7 @@ export function restoreLayout(value: unknown, ids: string[]): Layout | undefined
   return remaining.size ? undefined : result
 }
 
-/** 분할 구조를 평면 좌표로 바꿔 부모가 달라져도 기존 xterm 인스턴스를 유지한다. */
+/** Turns the split structure into flat coordinates so existing xterm instances stay even when their parent changes. */
 export function locate(tree: Layout) {
   const panes = new Map<string, Box>()
   const dividers: Divider[] = []
@@ -84,7 +84,7 @@ export function locate(tree: Layout) {
   return { panes, dividers }
 }
 
-// 같은 축의 칸을 한 줄로 센다. 축이 달라지는 묶음은 바깥쪽에서 한 칸을 차지한다.
+// Counts panes on the same axis as one line. A group on the other axis takes one cell on the outside.
 export function equalizeLayout(tree: Layout): Layout {
   function visit(node: Layout): { layout: Layout; weight: number } {
     if (typeof node === 'string') return { layout: node, weight: 1 }
@@ -104,14 +104,14 @@ export function equalizeLayout(tree: Layout): Layout {
 
 export type DropEdge = 'top' | 'bottom' | 'left' | 'right'
 
-// 길쭉한 칸에서도 네 방향을 고르게 고를 수 있도록 칸의 폭과 높이로 나눈 거리를 비교한다.
+// Compares distances divided by the pane's width and height so all four directions are equally easy to pick in long panes.
 export function nearestEdge(x: number, y: number): DropEdge {
   const vertical = Math.min(y, 1 - y)
   if (vertical <= Math.min(x, 1 - x)) return y <= 0.5 ? 'top' : 'bottom'
   return x <= 0.5 ? 'left' : 'right'
 }
 
-/** 원래 자리에 놓으면 사용자가 조정한 비율을 그대로 둔다. */
+/** Dropping in the original place keeps the ratio the user set. */
 export function movePane(tree: Layout, source: string, target: string, edge: DropEdge): Layout {
   if (source === target) return tree
   const direction = edge === 'left' || edge === 'right' ? 'right' : 'down'

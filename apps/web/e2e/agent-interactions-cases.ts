@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 import { openMember } from './open-member.js'
 
 export function registerAgentInteractionsTests() {
-  test('질문 검색은 열었던 위치에서 시작하며 일치한 낱말과 전체 대화의 순서를 표시한다', async ({ page }) => {
+  test('question search starts from where it was opened and shows matched words and the order in the whole chat', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=en&chat=rail')
     await openMember(page, 1440)
     await page.locator('[data-tick]').nth(10).hover()
@@ -36,7 +38,9 @@ export function registerAgentInteractionsTests() {
     await expect(panel).toHaveCount(0)
   })
 
-  test('여러 승인 요청에서 긴 명령만 펼치고 거절해도 다른 요청과 초안을 유지한다', async ({ page }) => {
+  test('among several approval requests, expands only the long command, and rejecting keeps the other requests and the draft', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.goto('/?mock=1&lang=en&chat=approval-stack')
     await openMember(page, 1600)
@@ -64,7 +68,9 @@ export function registerAgentInteractionsTests() {
     await expect(draft).toHaveValue('waiting')
   })
 
-  test('질문이 오면 대기열부터 접고 직접 연 대기열과 작성 중인 두 답을 보존한다', async ({ page }) => {
+  test('a question collapses the queue first, and a queue opened by hand and two answers in progress are kept', async ({
+    page,
+  }) => {
     await page.goto('/?mock=1&lang=en&chat=question-queue')
     await openMember(page, 1440)
     const pane = page.locator('[data-agent-pane]').first()
@@ -72,7 +78,7 @@ export function registerAgentInteractionsTests() {
     const card = dock.locator('.question-surface')
     const draft = dock.locator('[data-composer] textarea')
     const fold = dock.locator('.queue-fold')
-    const text = '계속 쓰는 글\n'.repeat(40)
+    const text = 'keep writing\n'.repeat(40)
     await expect(card).toContainText('무엇을 확인할까요?')
     await expect(fold).toHaveAttribute('aria-expanded', 'true')
     await draft.fill(text)
@@ -82,10 +88,10 @@ export function registerAgentInteractionsTests() {
     await expect(page.getByRole('log').locator('[data-item="question"]')).toHaveCount(0)
     await card.getByText('화면 시험', { exact: true }).click()
     await card.getByRole('button', { name: 'Next', exact: true }).click()
-    await card.getByLabel('Type your own').fill('서울2')
+    await card.getByLabel('Type your own').fill('Seoul2')
     await card.getByLabel('Type your own').press('Escape')
     await card.getByRole('button', { name: 'Expand question' }).click()
-    await expect(card.getByLabel('Type your own')).toHaveValue('서울2')
+    await expect(card.getByLabel('Type your own')).toHaveValue('Seoul2')
     await card.getByRole('button', { name: 'Previous question' }).click()
     await expect(card.getByRole('checkbox', { name: /화면 시험/ })).toBeChecked()
     await page.setViewportSize({ width: 1440, height: 1240 })
@@ -95,15 +101,15 @@ export function registerAgentInteractionsTests() {
     await fold.click()
     await expect(dock.locator('[data-queued]').first()).toBeVisible()
     await card.getByRole('button', { name: 'Next question' }).click()
-    await expect(card.getByLabel('Type your own')).toHaveValue('서울2')
+    await expect(card.getByLabel('Type your own')).toHaveValue('Seoul2')
     await expect(fold).toHaveAttribute('aria-expanded', 'true')
     await card.getByRole('button', { name: 'Send answer' }).click()
     await expect(card).toHaveCount(0)
-    await expect(page.getByRole('log')).toContainText('Answered: 서울2')
+    await expect(page.getByRole('log')).toContainText('Answered: Seoul2')
     await expect(draft).toHaveValue(text)
   })
 
-  test('숫자 키는 질문 안에서만 선택하며 글을 쓰는 중에는 입력으로 남는다', async ({ page }) => {
+  test('number keys select only inside the question and stay as input while typing', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=question-fit')
     await openMember(page, 1440)
     const card = page.locator('.question-surface')
@@ -120,66 +126,71 @@ export function registerAgentInteractionsTests() {
   })
 
   for (const width of [1440, 390]) {
-    test('여러 메시지의 그림을 순서대로 넘기고 선택한 그림에만 메모를 붙인다 ' + width, async ({ page }) => {
-      await page.setViewportSize({ width, height: 800 })
-      await page.goto('/?mock=1&lang=en&chat=gallery')
-      await openMember(page, width)
-      const open = page.getByRole('button', { name: 'Open design.png' })
-      const thumbnails = page.locator('[data-sent-image] img')
-      await expect(thumbnails).toHaveCount(2)
-      await thumbnails.evaluateAll((imgs) => Promise.all(imgs.map((img) => (img as HTMLImageElement).decode())))
-      await open.click()
-      const viewer = page.getByRole('dialog')
-      const previous = viewer.getByRole('button', { name: 'Previous image' })
-      const next = viewer.getByRole('button', { name: 'Next image' })
-      const count = viewer.locator('.media-count')
-      await expect(previous).toBeDisabled()
-      await expect(count).toHaveText('1 / 2')
-      await expect(viewer.locator('.media-tools')).toBeInViewport({ ratio: 0.99 })
-      await page.keyboard.press('ArrowLeft')
-      await expect(viewer).toHaveAccessibleName('design.png')
-      await page.keyboard.press('ArrowRight')
-      await expect(viewer).toHaveAccessibleName('second.png')
-      await expect(count).toHaveText('2 / 2')
-      await expect(next).toBeDisabled()
-      await previous.click()
-      const zoom = viewer.getByRole('button', { name: 'Change zoom' })
-      await zoom.click()
-      await page.keyboard.press('ArrowRight')
-      await expect(viewer).toHaveAccessibleName('design.png')
-      await next.click()
-      await expect(zoom).toHaveText('Fit')
-      await viewer.getByRole('button', { name: 'Annotate' }).click()
-      await viewer.locator('.media-stage').focus()
-      await page.keyboard.press('Enter')
-      const editor = viewer.locator('textarea')
-      await editor.fill('두 번째')
-      await editor.press('ArrowLeft')
-      await expect(previous).toBeDisabled()
-      await editor.press('Enter')
-      await expect(previous).toBeDisabled()
-      await page.keyboard.press('ArrowLeft')
-      await expect(viewer).toHaveAccessibleName('second.png')
-      const mark = viewer.locator('[data-mark]')
-      const before = (await mark.boundingBox())!.x
-      const imageWidth = (await viewer.locator('.media-image').boundingBox())!.width
-      await mark.press('Shift+ArrowRight')
-      expect(Math.abs((await mark.boundingBox())!.x - before - imageWidth / 10)).toBeLessThan(1)
-      await page.keyboard.press('Control+z')
-      expect((await mark.boundingBox())!.x).toBeCloseTo(before, 0)
-      await viewer.getByRole('button', { name: 'Done', exact: true }).click()
-      await expect(viewer).toHaveCount(0)
-      await expect(page.locator('[data-composer] textarea')).toHaveValue(/^Notes on second.png .*\n1\. 두 번째$/)
-      await expect(page.getByRole('button', { name: 'Open second-notes.png' })).toBeVisible()
-      await open.click()
-      await expect(count).toHaveText('1 / 2')
-      await page.keyboard.press('ArrowRight')
-      await page.keyboard.press('Escape')
-      await expect(open).toBeFocused()
-    })
+    test(
+      'steps through images from several messages in order and annotates only the selected one ' + width,
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto('/?mock=1&lang=en&chat=gallery')
+        await openMember(page, width)
+        const open = page.getByRole('button', { name: 'Open design.png' })
+        const thumbnails = page.locator('[data-sent-image] img')
+        await expect(thumbnails).toHaveCount(2)
+        await thumbnails.evaluateAll((imgs) => Promise.all(imgs.map((img) => (img as HTMLImageElement).decode())))
+        await open.click()
+        const viewer = page.getByRole('dialog')
+        const previous = viewer.getByRole('button', { name: 'Previous image' })
+        const next = viewer.getByRole('button', { name: 'Next image' })
+        const count = viewer.locator('.media-count')
+        await expect(previous).toBeDisabled()
+        await expect(count).toHaveText('1 / 2')
+        await expect(viewer.locator('.media-tools')).toBeInViewport({ ratio: 0.99 })
+        await page.keyboard.press('ArrowLeft')
+        await expect(viewer).toHaveAccessibleName('design.png')
+        await page.keyboard.press('ArrowRight')
+        await expect(viewer).toHaveAccessibleName('second.png')
+        await expect(count).toHaveText('2 / 2')
+        await expect(next).toBeDisabled()
+        await previous.click()
+        const zoom = viewer.getByRole('button', { name: 'Change zoom' })
+        await zoom.click()
+        await page.keyboard.press('ArrowRight')
+        await expect(viewer).toHaveAccessibleName('design.png')
+        await next.click()
+        await expect(zoom).toHaveText('Fit')
+        await viewer.getByRole('button', { name: 'Annotate' }).click()
+        await viewer.locator('.media-stage').focus()
+        await page.keyboard.press('Enter')
+        const editor = viewer.locator('textarea')
+        await editor.fill('second')
+        await editor.press('ArrowLeft')
+        await expect(previous).toBeDisabled()
+        await editor.press('Enter')
+        await expect(previous).toBeDisabled()
+        await page.keyboard.press('ArrowLeft')
+        await expect(viewer).toHaveAccessibleName('second.png')
+        const mark = viewer.locator('[data-mark]')
+        const before = (await mark.boundingBox())!.x
+        const imageWidth = (await viewer.locator('.media-image').boundingBox())!.width
+        await mark.press('Shift+ArrowRight')
+        expect(Math.abs((await mark.boundingBox())!.x - before - imageWidth / 10)).toBeLessThan(1)
+        await page.keyboard.press('Control+z')
+        expect((await mark.boundingBox())!.x).toBeCloseTo(before, 0)
+        await viewer.getByRole('button', { name: 'Done', exact: true }).click()
+        await expect(viewer).toHaveCount(0)
+        await expect(page.locator('[data-composer] textarea')).toHaveValue(/^Notes on second.png .*\n1\. second$/)
+        await expect(page.getByRole('button', { name: 'Open second-notes.png' })).toBeVisible()
+        await open.click()
+        await expect(count).toHaveText('1 / 2')
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.press('Escape')
+        await expect(open).toBeFocused()
+      },
+    )
   }
 
-  test('그림을 누르거나 휠로 확대해도 포인터 아래 지점이 유지되고 드래그는 화면만 옮긴다', async ({ page }) => {
+  test('zooming an image by click or wheel keeps the point under the pointer, and dragging only pans', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 800 })
     await page.goto('/?mock=1&lang=en&chat=images')
     await openMember(page, 390)
@@ -228,7 +239,7 @@ export function registerAgentInteractionsTests() {
   })
 
   for (const surface of ['agent', 'terminal']) {
-    test('채팅 파일 링크에서 경로를 복사하고 지정한 줄과 열로 이동한다 ' + surface, async ({ page }) => {
+    test('copies the path from a chat file link and goes to the given line and column ' + surface, async ({ page }) => {
       await page.addInitScript(() =>
         Object.defineProperty(navigator, 'clipboard', {
           value: {
@@ -264,7 +275,7 @@ export function registerAgentInteractionsTests() {
     })
   }
 
-  test('채팅 칸이 좁아지면 모델을 아이콘으로 바꾸고 덜 쓰는 단추를 더보기에 모은다', async ({ page }) => {
+  test('a narrow chat pane turns the model into an icon and moves less used buttons into More', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/?mock=1&lang=en&chat=compare')
     await openMember(page, 1440)
@@ -276,12 +287,12 @@ export function registerAgentInteractionsTests() {
     const resize = async (width: number) => box.evaluate((el, w) => (el.style.width = w + 'px'), width)
     await resize(180)
     await expect(box).toHaveCSS('height', '96px')
-    await input.fill('첫 줄\n둘째 줄\n셋째 줄')
+    await input.fill('one\ntwo\nthree')
     await expect(box).toHaveCSS('height', '116px')
-    await input.fill('그대로 둘 초안')
+    await input.fill('Keep draft')
     await page.evaluate(() => document.fonts.ready)
     for (const [width, modelX, moreX] of [
-      [290, 92, -1],
+      [290, 'label', -1],
       [270, 155, -1],
       [195, 80, -1],
       [180, 103, 71],
@@ -294,7 +305,29 @@ export function registerAgentInteractionsTests() {
         el.evaluate((n) =>
           Math.round(n.getBoundingClientRect().left - n.closest('[data-composer]')!.getBoundingClientRect().left),
         )
-      await expect.poll(() => offset(model)).toBe(modelX)
+      if (modelX === 'label') {
+        // The label uses the system font, so its width and the left edge of the button differ by device. The right
+        // edge does not: it always ends 6px before the microphone, which starts at 207px.
+        const right = () =>
+          model.evaluate(
+            (n) => n.getBoundingClientRect().right - n.closest('[data-composer]')!.getBoundingClientRect().left,
+          )
+        await expect.poll(right).toBe(201)
+        await expect(model.locator('[data-model-icon]')).toBeHidden()
+        // The button fits its label, with 6px on each side.
+        const sides = await model.evaluate((n) => {
+          const outer = n.getBoundingClientRect()
+          const inner = n.querySelector('[data-model-label]')!.getBoundingClientRect()
+          return [inner.left - outer.left, outer.right - inner.right]
+        })
+        expect(sides).toEqual([6, 6])
+        for (const text of ['Opus 5.5', 'Med']) {
+          const part = model.locator('[data-model-label]').getByText(text, { exact: true })
+          await expect(part).toBeVisible()
+          // Nothing is cut off with an ellipsis.
+          expect(await part.evaluate((n) => n.scrollWidth - n.clientWidth)).toBe(0)
+        }
+      } else await expect.poll(() => offset(model)).toBe(modelX)
       if (moreX === -1) await expect(more).toHaveCount(0)
       else await expect.poll(() => offset(more)).toBe(moreX)
       expect(await offset(box.getByRole('button', { name: 'Send', exact: true }))).toBe(width - 39)
@@ -315,10 +348,10 @@ export function registerAgentInteractionsTests() {
     await menu.getByRole('button', { name: /Permissions/ }).click()
     await expect(box.getByRole('menu', { name: 'Permissions' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(input).toHaveValue('그대로 둘 초안')
+    await expect(input).toHaveValue('Keep draft')
   })
 
-  test('채팅 웹 링크 메뉴에서 브라우저로 열기 전에는 외부로 이동하지 않는다', async ({ page }) => {
+  test('does not navigate away before Open in browser is chosen in the chat web link menu', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=markdown')
     await page.evaluate(() => {
       window.open = (url) => {
@@ -336,48 +369,54 @@ export function registerAgentInteractionsTests() {
   })
 
   for (const width of [1440, 390]) {
-    test('그림 순번을 커서에 넣고 앞쪽 그림이나 본문 참조만 따로 지운다 ' + width, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 })
-      await page.goto('/?mock=1&lang=en&chat=compare')
-      await openMember(page, width)
-      const composer = page.locator('[data-composer]')
-      const box = composer.locator('textarea')
-      const img = {
-        name: 'same.png',
-        mimeType: 'image/png',
-        buffer: Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==',
-          'base64',
-        ),
-      }
-      await box.fill('앞 교체 뒤')
-      await box.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(2, 4))
-      await composer
-        .locator('[data-attach-input]')
-        .setInputFiles([img, { name: 'note.pdf', mimeType: 'application/pdf', buffer: Buffer.from('doc') }, img])
-      const marks = composer.locator('[data-image-reference]')
-      await expect(marks).toHaveText(['Image #1', 'Image #2'])
-      await expect(composer.locator('.draft-number')).toHaveText(['#1', '#2'])
-      await expect(box).toBeFocused()
-      await page.keyboard.insertText('추가')
-      await expect(box).toHaveValue(/^앞 .*#2.*추가 뒤$/)
-      await composer.getByRole('button', { name: 'Remove same.png' }).first().click()
-      await expect(marks).toHaveText(['Image #1'])
-      await expect(box).toHaveValue(/^앞 .*#1.*추가 뒤$/)
-      await composer.getByRole('button', { name: 'Remove note.pdf' }).click()
-      await box.focus()
-      await box.evaluate((e: HTMLTextAreaElement) => {
-        const at = e.value.indexOf(']') + 1
-        e.setSelectionRange(at, at)
-      })
-      await box.press('Backspace')
-      await expect(marks).toHaveCount(0)
-      await expect(composer.locator('.draft-number')).toHaveText('#1')
-      await expect(box).toHaveValue('앞 추가 뒤')
-    })
+    test(
+      'inserts image numbers at the cursor and removes only the earlier image or only its reference in the text ' +
+        width,
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto('/?mock=1&lang=en&chat=compare')
+        await openMember(page, width)
+        const composer = page.locator('[data-composer]')
+        const box = composer.locator('textarea')
+        const img = {
+          name: 'same.png',
+          mimeType: 'image/png',
+          buffer: Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==',
+            'base64',
+          ),
+        }
+        await box.fill('a swap b')
+        await box.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(2, 6))
+        await composer
+          .locator('[data-attach-input]')
+          .setInputFiles([img, { name: 'note.pdf', mimeType: 'application/pdf', buffer: Buffer.from('doc') }, img])
+        const marks = composer.locator('[data-image-reference]')
+        await expect(marks).toHaveText(['Image #1', 'Image #2'])
+        await expect(composer.locator('.draft-number')).toHaveText(['#1', '#2'])
+        await expect(box).toBeFocused()
+        await page.keyboard.insertText('new')
+        await expect(box).toHaveValue(/^a .*#2.*new b$/)
+        await composer.getByRole('button', { name: 'Remove same.png' }).first().click()
+        await expect(marks).toHaveText(['Image #1'])
+        await expect(box).toHaveValue(/^a .*#1.*new b$/)
+        await composer.getByRole('button', { name: 'Remove note.pdf' }).click()
+        await box.focus()
+        await box.evaluate((e: HTMLTextAreaElement) => {
+          const at = e.value.indexOf(']') + 1
+          e.setSelectionRange(at, at)
+        })
+        await box.press('Backspace')
+        await expect(marks).toHaveCount(0)
+        await expect(composer.locator('.draft-number')).toHaveText('#1')
+        await expect(box).toHaveValue('a new b')
+      },
+    )
   }
 
-  test('보낸 글은 빈 작성창과 불러온 글의 첫 줄이나 끝 줄에서만 탐색한다', async ({ page }) => {
+  test('browses sent messages only from an empty composer or the first or last line of a recalled message', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/?mock=1&lang=en&chat=recall')
     await openMember(page, 1440)

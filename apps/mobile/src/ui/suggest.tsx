@@ -71,7 +71,12 @@ export function useSuggest(o: {
   codex?: boolean
   disabled?: boolean
   load?: Load | undefined
-}): { input: Pick<TextInputProps, 'selection' | 'onSelectionChange'>; list: React.ReactNode } {
+}): {
+  input: Pick<TextInputProps, 'selection' | 'onSelectionChange'>
+  list: React.ReactNode
+  /** Inserts @ or / from a button at the cursor and opens the list. */
+  insert(mark: '@' | '/'): void
+} {
   const [caret, setCaret] = useState(-1)
   /** 고른 직후에만 커서를 옮긴다. 늘 정해 주면 자판의 조합이 끊긴다. */
   const [move, setMove] = useState<number>()
@@ -86,7 +91,16 @@ export function useSuggest(o: {
       setCaret(start === end ? start : -1)
     },
   }
-  if (!what || (what === 'command' && !o.load) || (what === 'call' && !o.people.length)) return { input, list: null }
+  const insert = (mark: '@' | '/') => {
+    const at = caret < 0 ? o.text.length : caret
+    const before = o.text.slice(0, at)
+    const put = before && !/\s$/.test(before) ? ` ${mark}` : mark
+    o.onText(before + put + o.text.slice(at))
+    setCaret(at + put.length)
+    setMove(at + put.length)
+  }
+  if (!what || (what === 'command' && !o.load) || (what === 'call' && !o.people.length))
+    return { input, insert, list: null }
   const found = suggestions(o.text, caret, { people: o.people, commands: mine?.catalog?.commands ?? [], codex })
   const note = noteOf(what === 'command', settled, !!mine?.failed, !found.length)
   const pick = (s: Suggestion) => {
@@ -94,7 +108,7 @@ export function useSuggest(o: {
     setCaret(s.next.caret)
     setMove(s.next.caret)
   }
-  return { input, list: <List found={found} note={note} onPick={pick} /> }
+  return { input, insert, list: <List found={found} note={note} onPick={pick} /> }
 }
 
 function List({

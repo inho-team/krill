@@ -26,7 +26,7 @@ const target = z.object({
 function read(rows: unknown[], id: string) {
   const matches = rows.filter((r) => z.object({ id: z.literal(id) }).safeParse(r).success)
   const result = target.safeParse(matches[0])
-  if (matches.length !== 1 || !result.success) throw new Error('로컬 Git 프로젝트를 확인하세요.')
+  if (matches.length !== 1 || !result.success) throw new Error('Check the local Git project.')
   const row = result.data
   return {
     ghAccount: row.ghAccount ?? null,
@@ -55,7 +55,7 @@ async function jira(conn: OrcaConnection) {
     undefined,
     z.object({ connected: z.boolean(), credentialError: z.string().nullish() }),
   )
-  if (status.credentialError) throw new Error('Jira 연결을 확인하세요.')
+  if (status.credentialError) throw new Error('Check the Jira connection.')
   const items = status.connected ? await callOrca(conn, 'jira.listProjects', { siteId: 'all' }, jiraRows) : []
   return { connected: status.connected, items }
 }
@@ -85,7 +85,7 @@ export function projectIntegrationMethods(readRepos: (conn: OrcaConnection) => P
       const repo = 'id:' + id
       const verify = async () => {
         if (!isDeepStrictEqual(read(await readRepos(conn), id)[key], previous))
-          throw new Error('다른 곳에서 연결 설정을 바꿨습니다.')
+          throw new Error('The connection settings were changed elsewhere.')
       }
       await verify()
       if (edit.key === 'ghAccount' && edit.value) {
@@ -100,7 +100,7 @@ export function projectIntegrationMethods(readRepos: (conn: OrcaConnection) => P
           matches[0]?.source !== 'keyring' ||
           matches[0].user !== picked.user
         )
-          throw new Error('등록된 GitHub 계정을 선택하세요.')
+          throw new Error('Choose a registered GitHub account.')
         const checked = await callOrca(
           conn,
           'github.validateAccountBinding',
@@ -108,13 +108,13 @@ export function projectIntegrationMethods(readRepos: (conn: OrcaConnection) => P
           z.object({ ok: z.literal(true), binding: ProjectAccount.strip() }),
         )
         if (!checked.ok || !isDeepStrictEqual(checked.binding, picked))
-          throw new Error('GitHub 계정을 확인할 수 없습니다.')
+          throw new Error('Cannot verify the GitHub account.')
       } else if (edit.key === 'defaultJiraProject' && edit.value) {
         const picked = edit.value
         const items = await callOrca(conn, 'jira.listProjects', { siteId: picked.siteId, strict: true }, jiraRows)
         const matches = items.filter((p) => p.siteId === picked.siteId && p.id === picked.id)
         if (matches.length !== 1 || !isDeepStrictEqual(JiraReference.strip().parse(matches[0]), picked))
-          throw new Error('Jira 프로젝트를 다시 선택하세요.')
+          throw new Error('Choose the Jira project again.')
       }
       if (value) await verify()
       const saved = await callOrca(
@@ -124,16 +124,16 @@ export function projectIntegrationMethods(readRepos: (conn: OrcaConnection) => P
         z.object({ repo: z.unknown() }),
       )
       const result = read([saved.repo], id)
-      if (!isDeepStrictEqual(result[key], value)) throw new Error('기기의 저장 결과가 다릅니다.')
+      if (!isDeepStrictEqual(result[key], value)) throw new Error('The saved result on the device is different.')
       return result
     },
     async syncFork(conn: OrcaConnection, input: SyncProjectFork) {
       const { id, upstream } = SyncProjectFork.parse(input)
       const row = read(await readRepos(conn), id)
-      if (!isDeepStrictEqual(row.upstream, upstream)) throw new Error('업스트림 저장소가 바뀌었습니다.')
+      if (!isDeepStrictEqual(row.upstream, upstream)) throw new Error('The upstream repository has changed.')
       const listing = await listWorktrees(conn, id)
       const main = listing.worktrees.filter((w) => w.repoId === id && w.isMain)
-      if (listing.truncated || main.length !== 1) throw new Error('기본 워크트리를 확인할 수 없습니다.')
+      if (listing.truncated || main.length !== 1) throw new Error('Cannot find the main worktree.')
       return callOrca(
         conn,
         'git.forkSync',

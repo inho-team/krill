@@ -16,9 +16,9 @@ import {
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// 일하는 중에 보낸 말이 기기에 대기하고, 고친 것만 전달되는지 본다. 만든 세션은 끝나면 닫는다.
+// Checks that messages sent while working wait on the device and only the edited one is delivered. Sessions created are closed at the end.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
-if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+if (!hostName) throw new Error('Set the device name with PITTER_CONFORMANCE_HOST (for example macbook).')
 const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 let conn: OrcaConnection
 let worktreeId: string
@@ -40,7 +40,7 @@ async function busy(seconds: number) {
   const { sessionId, fence } = await createAgentSession(conn, {
     worktreeId,
     agent: AGENT,
-    // 시험용 워크트리에서 sleep만 돌린다. 승인을 기다리지 않게 한다.
+    // Runs only sleep in the test worktree. Avoids waiting for approval.
     permissionMode: 'full-access',
     text: `Run exactly this shell command in the foreground and wait for it: sleep ${seconds}. Then reply with only DONE.`,
   })
@@ -85,7 +85,7 @@ async function busy(seconds: number) {
   return { sessionId, s, stream, poll, send, act, texts }
 }
 
-test('일하는 중에 보낸 말을 고치고 빼면, 고친 것만 전달된다', { timeout: 150_000 }, async () => {
+test('of messages edited and removed while working, only the edited one arrives', { timeout: 150_000 }, async () => {
   expect(caps).toContain('agent-session.queued-messages.v2')
   const t = await busy(12)
   try {
@@ -97,7 +97,7 @@ test('일하는 중에 보낸 말을 고치고 빼면, 고친 것만 전달된�
 
     await t.act({ op: 'edit', messageId: one!.id, version: one!.version, text: 'Reply with only EDITED-9.' })
     await t.poll(t.texts).toEqual(['Reply with only EDITED-9.', 'Reply with only SECOND-2.'])
-    // 옛 판으로 고치면 덮어쓰지 않는다.
+    // Editing from an old version does not overwrite.
     const stale = t.act({ op: 'edit', messageId: one!.id, version: one!.version, text: 'STALE' })
     await expect(stale).rejects.toBeInstanceOf(QueuedChanged)
     await t.act({ op: 'remove', messageId: two!.id })
@@ -112,7 +112,7 @@ test('일하는 중에 보낸 말을 고치고 빼면, 고친 것만 전달된�
   }
 })
 
-test('대기 순서를 바꾸면 바꾼 순서대로 전달된다', { timeout: 150_000 }, async () => {
+test('reordering the queue delivers in the new order', { timeout: 150_000 }, async () => {
   expect(caps).toContain('agent-session.queued-message-reorder.v1')
   const t = await busy(15)
   try {
@@ -125,7 +125,7 @@ test('대기 순서를 바꾸면 바꾼 순서대로 전달된다', { timeout: 1
     await t.poll(t.texts).toEqual([c, a, b])
     await t.act({ op: 'move', messageId: idA, side: 'after', anchorId: idB })
     await t.poll(t.texts).toEqual([c, b, a])
-    // 이미 그 자리면 아무 일도 없다.
+    // If it is already in that place, nothing happens.
     await t.act({ op: 'move', messageId: idA, side: 'after', anchorId: idB })
     await t.act({ op: 'remove', messageId: idB })
     await t.poll(t.texts).toEqual([c, a])
@@ -141,7 +141,7 @@ test('대기 순서를 바꾸면 바꾼 순서대로 전달된다', { timeout: 1
   }
 })
 
-test('정지하면 대기열이 멈추고, 이어 보내면 전달된다', { timeout: 150_000 }, async () => {
+test('stopping pauses the queue, and resuming delivers it', { timeout: 150_000 }, async () => {
   const t = await busy(40)
   try {
     await t.send('Reply with only AFTER-STOP.')
@@ -160,7 +160,7 @@ test('정지하면 대기열이 멈추고, 이어 보내면 전달된다', { tim
   }
 })
 
-test('지금 보내기는 하던 일이 끝나기 전에 전달한다', { timeout: 150_000 }, async () => {
+test('send now delivers before the current work ends', { timeout: 150_000 }, async () => {
   const t = await busy(40)
   try {
     await t.send('Reply with only RIGHT-NOW.')
@@ -169,7 +169,7 @@ test('지금 보내기는 하던 일이 끝나기 전에 전달한다', { timeou
     await t.act({ op: 'send', messageId: t.s.queue!.cards[0]!.id })
     await t.poll(t.texts).toEqual([])
     await t.poll(() => t.s.heard).toMatch(/RIGHT-NOW/)
-    console.log(`[${hostName} ${AGENT}] 지금 보내기: ${Date.now() - before}ms, 정지됨 ${!t.s.working}`)
+    console.log(`[${hostName} ${AGENT}] send now: ${Date.now() - before}ms, stopped ${!t.s.working}`)
   } finally {
     t.stream.close()
   }

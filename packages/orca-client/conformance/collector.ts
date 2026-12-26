@@ -1,6 +1,6 @@
 import type { TerminalEnd, TerminalSnapshot } from '../src/index.js'
 
-/** 받은 출력을 모으고, 원하는 글이 나올 때까지 기다린다. */
+/** Collects the received output and waits until the wanted text appears. */
 export function collector() {
   let output = ''
   let snapshot: TerminalSnapshot | undefined
@@ -10,7 +10,7 @@ export function collector() {
   const until = (ok: () => boolean, what: string, ms = 20_000) =>
     new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
-        () => reject(new Error(`${what}: ${ms}ms 안에 오지 않았다. 출력 끝: ${output.slice(-200)}`)),
+        () => reject(new Error(`${what}: did not arrive within ${ms}ms. End of output: ${output.slice(-200)}`)),
         ms,
       )
       const check = () => {
@@ -19,7 +19,7 @@ export function collector() {
           resolve()
         } else if (ended && !ok()) {
           clearTimeout(timer)
-          reject(new Error(`${what}: 스트림이 끝났다 ${JSON.stringify(ended)}`))
+          reject(new Error(`${what}: the stream ended ${JSON.stringify(ended)}`))
         } else waiters.push(check)
       }
       check()

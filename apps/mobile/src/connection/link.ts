@@ -1,11 +1,11 @@
 import type { ClientMessage, ServerMessage } from '@pitter/protocol'
 import { RequestFailed, type Failure } from './api'
 
-/** 서버와의 연결 상태. 끊긴 이유는 다시 붙는 동안에도 남긴다. */
+/** The state of the connection to the server. The reason for a disconnect is kept while reconnecting. */
 export type Phase =
   { kind: 'connecting' } | { kind: 'connected' } | { kind: 'offline'; reason: Exclude<Failure, 'revoked'> }
 
-/** React Native의 WebSocket에서 쓰는 만큼. */
+/** The part of React Native's WebSocket we use. */
 export type Socket = {
   onopen: (() => void) | null
   onmessage: ((e: { data?: unknown }) => void) | null
@@ -16,14 +16,14 @@ export type Socket = {
 }
 
 export type LinkDeps = {
-  /** 등록과 버전을 확인한다. 실패하면 RequestFailed를 던진다. */
+  /** Checks the registration and version. Throws RequestFailed on failure. */
   check(): Promise<void>
   socket(): Socket
 }
 
 export type LinkEvents = {
   phase(p: Phase): void
-  /** 새 연결이 열렸다. 곧 목록이 처음부터 온다. */
+  /** A new connection opened. The lists will soon arrive from scratch. */
   opened(): void
   message(m: ServerMessage): void
   revoked(): void
@@ -33,19 +33,19 @@ const FIRST_RETRY_MS = 250
 const MAX_RETRY_MS = 5000
 const PROBE_MS = 30_000
 const OPEN_TIMEOUT_MS = 10_000
-/** 서버가 기기 등록을 해제하며 닫는 코드. */
+/** The code the server closes with when it removes the device's registration. */
 const REVOKED = 4401
 
 /**
- * 서버와의 연결 하나. 끊기면 간격을 늘려 가며 다시 붙는다.
- * 앱이 뒤로 가면 stop, 앞으로 오면 start를 부른다. 목록은 지우지 않는다.
+ * One connection to the server. After a disconnect it reconnects with growing intervals.
+ * Call stop when the app goes to the background and start when it returns. The lists are not cleared.
  */
 export class ServerLink {
   private socket: Socket | undefined
   private open = false
   private retry = 0
   private timer: ReturnType<typeof setTimeout> | undefined
-  /** 연결을 새로 시도할 때마다 오른다. 늦게 끝난 옛 시도를 버린다. */
+  /** Goes up on every new connection attempt, so an old attempt that finishes late is dropped. */
   private turn = 0
   private running = false
 
@@ -64,16 +64,16 @@ export class ServerLink {
     this.drop()
   }
 
-  /** 기다리지 않고 지금 다시 붙는다. */
+  /** Reconnects now without waiting. */
   retryNow(): void {
     this.running = true
     this.retry = 0
-    // 저절로 다시 붙을 때는 끊긴 상태를 그대로 보인다. 문구가 몇 초마다 바뀌지 않게 한다.
+    // When reconnecting by itself, keep showing the disconnected state, so the wording does not change every few seconds.
     this.on.phase({ kind: 'connecting' })
     void this.connect()
   }
 
-  /** 연결이 열려 있을 때만 보낸다. 끊긴 동안의 것을 모아 두었다가 보내지 않는다. */
+  /** Sends only while the connection is open. Nothing is queued while disconnected to be sent later. */
   send(m: ClientMessage): boolean {
     if (!this.open || !this.socket) return false
     this.socket.send(JSON.stringify(m))
@@ -119,7 +119,7 @@ export class ServerLink {
     s.onclose = (e) => (e.code === REVOKED ? this.revoke() : this.failed(undefined))
   }
 
-  /** 닫힘 이벤트 없이 끊긴 망(와이파이 전환)을 알아챈다. */
+  /** Notices a network that dropped without a close event (switching Wi-Fi). */
   private probe(turn: number): void {
     this.timer = setTimeout(() => {
       this.deps.check().then(

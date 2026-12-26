@@ -1,37 +1,37 @@
-# krill B5 PWA 설계(짧은 판)
+# krill B5 PWA design (short version)
 
-- 날짜: 2026-12-19
-- 상태: 사용자 승인(2026-12-19)
-- 상위 설계: [2026-12-18-krill-design.md](2026-12-18-krill-design.md) 7절
+- Date: 2026-12-19
+- Status: approved by the user (2026-12-19)
+- Parent design: [2026-12-18-krill-design.md](2026-12-18-krill-design.md), section 7
 
-## 의도
+## Intent
 
-폰에서 krill을 브라우저 탭이 아니라 홈 화면에 설치한 앱(PWA)으로 쓴다. 집 밖에서는 지금처럼 폰의 Tailscale을 켠 상태로 B1c 외부 주소(`https://<맥>.ts.net:47843`)에 접속한다(사용자 결정). PWA는 이후 웹 푸시 묶음의 바탕도 된다(iPhone 웹 푸시는 홈 화면 앱에서만 동작).
+On the phone, use krill as an app installed on the home screen (PWA) instead of a browser tab. Away from home, connect to the external address from B1c (`https://<mac>.ts.net:47843`) with Tailscale turned on on the phone, as now (user decision). The PWA is also the base for the later web push bundle (iPhone web push works only in home screen apps).
 
-## 목표, 비목표, 반목표
+## Goals, non-goals, anti-goals
 
-- **목표:** iOS Safari와 Android Chrome에서 홈 화면에 추가하고, 단독 창(주소창 없음)으로 열고, 기기를 등록해 지금 모바일 화면을 그대로 쓴다.
-- **비목표:** Tailscale 없이 들어오는 경로(Cloudflare 공개 묶음에서 한다), 웹 푸시(웹 푸시 묶음), 오프라인으로 작업하기.
-- **반목표:** 서비스 워커가 API·터미널 응답이나 오래된 화면을 캐시해 맥이 바뀐 상태를 숨긴다. 업데이트 뒤에도 옛 화면이 계속 뜬다.
+- **Goals:** add to the home screen in iOS Safari and Android Chrome, open in a standalone window (no address bar), register the device and use the current mobile screens as they are.
+- **Non-goals:** a path in without Tailscale (done in the Cloudflare access bundle), web push (web push bundle), working offline.
+- **Anti-goals:** the service worker caches API or terminal responses or old screens and hides the Mac's changed state. An old screen keeps showing after an update.
 
-## 접근 방식
+## Approach
 
-1. **손으로 쓴 매니페스트 + 작은 서비스 워커(선택).** 의존성을 늘리지 않고 캐시 범위를 정확히 통제한다.
-2. `vite-plugin-pwa`(Workbox). 편하지만 기본값이 넓게 캐시하므로 반목표를 막으려면 설정을 많이 덜어 내야 한다.
-3. 매니페스트만 두고 서비스 워커 없이. Android Chrome의 설치 조건과 오프라인 안내 화면을 충족하기 어렵다.
+1. **A hand-written manifest + a small service worker (chosen).** Adds no dependencies and controls exactly what is cached.
+2. `vite-plugin-pwa` (Workbox). Convenient, but its defaults cache broadly, so many settings must be removed to avoid the anti-goals.
+3. A manifest without a service worker. Hard to meet Android Chrome's install conditions and to show an offline notice.
 
-## 정한 것
+## Decided
 
-- **매니페스트:** 이름 `krill`, `display: standalone`, `start_url: /`, `scope: /`. `theme_color`·`background_color`는 시안 `--bg`(어두운 `#0E0F12`, 밝은 `#FAFAF8`). iOS용 `apple-touch-icon`과 `apple-mobile-web-app-*` 메타 태그, 상태 표시줄 영역(safe-area) 처리.
-- **아이콘:** `public/krill-mark.svg`로 192·512·maskable·180(apple) PNG를 만든다.
-- **서비스 워커:** 빌드한 앱 껍데기(HTML·JS·CSS·글꼴·아이콘)만 캐시한다. `/api/`와 WebSocket은 거치지 않는다. HTML은 네트워크를 먼저 쓰고, 실패하면 캐시한 껍데기를 보여 준다. 새 빌드가 오면 다음 실행 때 바로 바뀐다(옛 캐시 삭제).
-- **연결 안 됨 화면:** 껍데기는 떴지만 서버에 닿지 못하면 "맥에 연결할 수 없음"(Tailscale 켜짐·맥 깨어 있음 확인 안내)과 다시 시도를 보여 준다. 한국어·영어.
-- **등록 흐름:** iPhone 홈 화면 앱은 Safari와 쿠키를 나누지 않는다. 그래서 단독 창에서 등록 쿠키가 없으면 코드 입력 화면을 보여 주고, 맥 krill의 8자 코드를 앱 안에서 입력해 등록한다. QR로 연 Safari 등록 화면에는 "홈 화면에 추가하면 앱 안에서 한 번 더 등록" 안내를 둔다.
-- **서버:** 정적 파일은 외부 리스너에서 이미 인증 없이 나간다(`packages/server/src/external.ts`). `manifest.webmanifest`의 MIME 형식과 `sw.js`의 `Cache-Control: no-cache`만 확인하고 필요하면 고친다.
-- **맥 창(Electron):** 서비스 워커를 등록하지 않는다(외부 주소에서만 등록).
-- **확인:** iOS 시뮬레이터 Safari와 Android 에뮬레이터 Chrome에서 실제 Tailscale 주소로 설치 → 단독 창 → 앱 안에서 등록 → 터미널·에이전트 화면 → 서버를 끈 뒤 연결 안 됨 화면 → 새 빌드 반영까지 확인한다. mock e2e에는 매니페스트·서비스 워커 등록, `/api` 캐시 안 함을 넣는다.
-- **순서:** B4를 마친 뒤 시작한다.
+- **Manifest:** name `krill`, `display: standalone`, `start_url: /`, `scope: /`. `theme_color` and `background_color` are the mockup's `--bg` (dark `#0E0F12`, light `#FAFAF8`). `apple-touch-icon` and `apple-mobile-web-app-*` meta tags for iOS, and handling of the status bar area (safe-area).
+- **Icons:** make the 192, 512, maskable and 180 (apple) PNGs from `public/krill-mark.svg`.
+- **Service worker:** caches only the built app shell (HTML, JS, CSS, fonts, icons). `/api/` and WebSocket do not go through it. HTML uses the network first and falls back to the cached shell on failure. When a new build arrives, it takes over on the next launch (old caches are deleted).
+- **Not connected screen:** if the shell loads but cannot reach the server, show "Cannot connect to the Mac" (with advice to check that Tailscale is on and the Mac is awake) and a retry button. Korean and English.
+- **Registration flow:** an iPhone home screen app does not share cookies with Safari. So when the standalone window has no registration cookie, it shows a code entry screen, and you register by typing the 8-character code from krill on the Mac inside the app. The registration screen opened in Safari by QR says "If you add this to the home screen, you register once more inside the app".
+- **Server:** static files already go out from the external listener without authentication (`packages/server/src/external.ts`). Just check the MIME type of `manifest.webmanifest` and `Cache-Control: no-cache` for `sw.js`, and fix them if needed.
+- **Mac window (Electron):** does not register the service worker (only external addresses do).
+- **Checks:** in Safari on an iOS simulator and Chrome on an Android emulator, use the real Tailscale address to go through install → standalone window → registration inside the app → terminal and agent screens → the not connected screen after stopping the server → picking up a new build. The mock e2e covers the manifest, service worker registration, and not caching `/api`.
+- **Order:** start after B4 is finished.
 
-## 빌더에게 맡기는 것
+## Left to the builder
 
-아이콘 PNG를 만드는 방법, 서비스 워커 캐시 이름과 버전을 매기는 방식, 연결 안 됨 화면의 세부 배치(시안 토큰 사용), 시안에 없는 화면 문구.
+How the icon PNGs are made, how service worker caches are named and versioned, the detailed layout of the not connected screen (using mockup tokens), and copy for screens not in the mockup.

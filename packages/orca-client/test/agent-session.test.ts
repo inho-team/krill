@@ -13,7 +13,7 @@ vi.mock('../src/rpc.js', async (orig) => {
       calls.push({ method, params })
       if (drop) throw drop
       if (typeof reply === 'function') return { id: 'x', ok: true, result: reply(params) }
-      if (failOn === method) return { id: 'x', ok: false, error: { code: 'boom', message: '가득 참' } }
+      if (failOn === method) return { id: 'x', ok: false, error: { code: 'boom', message: 'full' } }
       return { id: 'x', ok: true, result: reply }
     },
   }
@@ -48,7 +48,7 @@ beforeEach(() => {
   reply = { ok: true, fence: 3, value: {} }
 })
 
-describe('에이전트 쓰기', () => {
+describe('agent writes', () => {
   test('fingerprints approval with respondTo:approval', async () => {
     await respondApproval({}, 'sess-0001', 2, { itemId: 'i', revision: 4, optionId: 'deny' })
     const c = calls[0]!
@@ -65,8 +65,8 @@ describe('에이전트 쓰기', () => {
     expect(c.params).toMatchObject({ itemId: 'i', expectedRevision: 4, optionId: 'deny' })
   })
 
-  test('질문의 답은 respondTo:question 지문으로 보낸다', async () => {
-    const answers = [{ questionId: 'q1', optionIds: ['a'], other: '글' }]
+  test('the answer to a question is sent with the respondTo:question fingerprint', async () => {
+    const answers = [{ questionId: 'q1', optionIds: ['a'], other: 'text' }]
     await respondQuestion({}, 'sess-0001', 2, { itemId: 'i', revision: 4, answers }, { structured: true })
     const c = calls[0]!
     const fields = { itemId: 'i', expectedRevision: 4, answers }
@@ -81,7 +81,7 @@ describe('에이전트 쓰기', () => {
     )
   })
 
-  test('묶음 답을 모르는 기기에는 선택지 하나만 보내고, 나머지는 요청하지 않는다', async () => {
+  test('sends only a single option to a device that does not know grouped answers, and does not request the rest', async () => {
     const say = (answers: { questionId: string; optionIds: string[]; other?: string }[]) =>
       respondQuestion({}, 'sess-0001', 2, { itemId: 'i', revision: 4, answers }, { structured: false })
     await say([{ questionId: 'q1', optionIds: ['a'] }])
@@ -90,7 +90,7 @@ describe('에이전트 쓰기', () => {
     const one = { questionId: 'q1', optionIds: ['a'] }
     for (const bad of [
       [{ ...one, optionIds: ['a', 'b'] }],
-      [{ ...one, other: '글' }],
+      [{ ...one, other: 'text' }],
       [one, one],
       [{ ...one, optionIds: [] }],
     ])
@@ -98,7 +98,7 @@ describe('에이전트 쓰기', () => {
     expect(calls).toHaveLength(1)
   })
 
-  test('답을 보낸 뒤 끊기면 결과를 모른다고 하고 다시 보내지 않는다', async () => {
+  test('if disconnected after sending an answer, says the result is unknown and does not send again', async () => {
     drop = new Error('closed')
     const a = { itemId: 'i', revision: 4, answers: [{ questionId: 'q1', optionIds: ['a'] }] }
     await expect(respondQuestion({}, 'sess-0001', 2, a, { structured: true })).rejects.toBeInstanceOf(
@@ -107,13 +107,13 @@ describe('에이전트 쓰기', () => {
     expect(calls).toHaveLength(1)
   })
 
-  test('이미 끝난 질문이면 QuestionGone이다', async () => {
+  test('a question that is already finished gives QuestionGone', async () => {
     reply = { ok: false, refusal: { code: 'agent_session_item_revision_stale', message: 'moved on' } }
     const a = { itemId: 'i', revision: 4, answers: [{ questionId: 'q1', optionIds: ['a'] }] }
     await expect(respondQuestion({}, 'sess-0001', 2, a, { structured: true })).rejects.toBeInstanceOf(QuestionGone)
   })
 
-  test('대기열에 둘 때만 delivery를 붙이고 지문에도 넣는다', async () => {
+  test('adds delivery only when queueing, and includes it in the fingerprint', async () => {
     await sendAgentMessage({}, 'sess-0001', 1, 'hi')
     await sendAgentMessage({}, 'sess-0001', 1, 'hi', [], { queue: true })
     const print = (i: number) => (calls[i]!.params.envelope as Record<string, unknown>).payloadFingerprint
@@ -122,12 +122,12 @@ describe('에이전트 쓰기', () => {
     expect(print(0)).not.toBe(print(1))
   })
 
-  test('대기 메시지를 다루고, 이미 전달됐거나 바뀐 것은 했다고 하지 않는다', async () => {
+  test('handles queued messages, and does not claim success for ones already delivered or changed', async () => {
     const act = (a: Parameters<typeof changeQueue>[3], value: object) => {
       reply = { ok: true, fence: 3, value }
       return changeQueue({}, 'sess-0001', 2, a)
     }
-    const edit = { op: 'edit', messageId: 'm', version: 'f'.repeat(64), text: '새 글' } as const
+    const edit = { op: 'edit', messageId: 'm', version: 'f'.repeat(64), text: 'new text' } as const
     await act({ op: 'send', messageId: 'm' }, {})
     await act({ op: 'resume' }, { resumed: true })
     await act({ op: 'remove', messageId: 'm' }, { deleted: true, messageId: 'm' })
@@ -138,7 +138,7 @@ describe('에이전트 쓰기', () => {
       'agentSession.queuedMessageDelete',
       'agentSession.queuedMessageUpdate',
     ])
-    expect(calls[3]!.params).toMatchObject({ messageId: 'm', expectedBodyFingerprint: edit.version, text: '새 글' })
+    expect(calls[3]!.params).toMatchObject({ messageId: 'm', expectedBodyFingerprint: edit.version, text: 'new text' })
     const gone = { deleted: false, disposition: 'dispatched' }
     await expect(act({ op: 'remove', messageId: 'm' }, gone)).rejects.toBeInstanceOf(QueuedGone)
     await expect(act(edit, { status: 'gone' })).rejects.toBeInstanceOf(QueuedGone)
@@ -146,7 +146,7 @@ describe('에이전트 쓰기', () => {
     await expect(act(edit, { status: '?' })).rejects.toThrow(/queuedMessageUpdate/)
   })
 
-  test('대기 메시지를 옆 메시지 앞뒤로 옮기고, 기준이 사라졌으면 바뀌었다고 한다', async () => {
+  test('moves a queued message before or after a neighbor, and says it changed if the anchor is gone', async () => {
     const move = (side: 'before' | 'after', status: string) => {
       reply = { ok: true, fence: 3, value: { messageId: 'm', status } }
       return changeQueue({}, 'sess-0001', 2, { op: 'move', messageId: 'm', side, anchorId: 'n' })
@@ -154,7 +154,7 @@ describe('에이전트 쓰기', () => {
     await move('before', 'moved')
     await move('after', 'unchanged')
     expect(calls.map((c) => c.method)).toEqual(Array(2).fill('agentSession.queuedMessageMove'))
-    // orca는 모르는 칸이 있으면 거절한다.
+    // orca refuses if there is an unknown field.
     expect(calls.map(({ params: { envelope: _envelope, ...rest } }) => rest)).toEqual([
       { messageId: 'm', beforeMessageId: 'n' },
       { messageId: 'm', afterMessageId: 'n' },
@@ -187,19 +187,19 @@ describe('에이전트 쓰기', () => {
     expect(calls[0]!.params).toMatchObject({ turnId: 't1' })
   })
 
-  test('글 뒤에 그림을 붙여 보낸다', async () => {
-    await sendAgentMessage({}, 'sess-0001', 2, '고쳐 줘', ['/store/a.png'])
+  test('sends images after the text', async () => {
+    await sendAgentMessage({}, 'sess-0001', 2, 'please fix', ['/store/a.png'])
     expect(calls[0]!.params.body).toEqual({
       kind: 'message',
       role: 'user',
       blocks: [
-        { type: 'text', text: '고쳐 줘' },
+        { type: 'text', text: 'please fix' },
         { type: 'image-ref', path: '/store/a.png' },
       ],
     })
   })
 
-  test('그림을 나눠 올리고 그 기기의 경로를 준다', async () => {
+  test('uploads an image in chunks and gives its path on that device', async () => {
     const bytes = Buffer.alloc(384 * 1024 + 10, 7)
     reply = { uploadId: 'up-1', path: '/store/up-1/el.png', name: 'el.png', byteLength: bytes.length }
     const path = await uploadAgentImage(
@@ -221,7 +221,7 @@ describe('에이전트 쓰기', () => {
     })
   })
 
-  test('올리다 실패하면 취소하고, 모르는 응답은 메서드 이름을 담아 알린다', async () => {
+  test('cancels if an upload fails, and reports an unknown response with the method name', async () => {
     reply = { uploadId: 'up-1' }
     failOn = 'agentSessionAttachment.uploadAppend'
     const image = { sessionId: 's', name: 'el.png', base64: 'AAAA' }
@@ -232,17 +232,21 @@ describe('에이전트 쓰기', () => {
   })
 
   test('send returns new fence and refusal becomes error', async () => {
-    expect(await sendAgentMessage({}, 'sess-0001', 2, '계속')).toEqual({ fence: 3 })
-    expect(calls[0]!.params.body).toEqual({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: '계속' }] })
+    expect(await sendAgentMessage({}, 'sess-0001', 2, 'continue')).toEqual({ fence: 3 })
+    expect(calls[0]!.params.body).toEqual({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'continue' }],
+    })
     reply = { ok: false, refusal: { code: 'agent_session_busy', message: 'busy' } }
     await expect(sendAgentMessage({}, 'sess-0001', 2, 'x')).rejects.toThrow(/agentSession\.send: agent_session_busy/)
   })
 })
 
-describe('대화 비우기', () => {
+describe('clearing the conversation', () => {
   const cleared = { ok: true, fence: 3, value: { command: 'clear', state: 'completed', runtimeFence: 3 } }
 
-  test('글이 아니라 대화 명령으로 보내고 새 fence를 준다', async () => {
+  test('sends it as a conversation command rather than text, and gives the new fence', async () => {
     reply = cleared
     expect(await clearAgentSession({}, 'sess-0001', 2)).toEqual({ fence: 3 })
     const { method, params } = calls[0]!
@@ -260,7 +264,7 @@ describe('대화 비우기', () => {
     })
   })
 
-  test('에이전트가 일하는 중이라 거절되면 ClearBlocked로 알린다', async () => {
+  test('reports ClearBlocked when refused because the agent is working', async () => {
     reply = {
       ok: false,
       refusal: { code: 'agent_session_operation_invalid', message: 'Wait', details: { reason: 'turnActive' } },
@@ -268,7 +272,7 @@ describe('대화 비우기', () => {
     await expect(clearAgentSession({}, 'sess-0001', 2)).rejects.toBeInstanceOf(ClearBlocked)
   })
 
-  test('다른 거절은 원래 오류로 올린다', async () => {
+  test('passes other refusals on as the original error', async () => {
     reply = {
       ok: false,
       refusal: { code: 'agent_session_operation_invalid', details: { reason: 'rewindUnconfirmed' } },
@@ -278,7 +282,7 @@ describe('대화 비우기', () => {
     expect(String(e)).toMatch(/agentSession\.conversationCommand: agent_session_operation_invalid/)
   })
 
-  test('끝났다는 답이 아니거나 세션이 바뀌면 받은 값을 담아 알린다', async () => {
+  test('reports with the received value if the answer does not say it finished or the session changed', async () => {
     reply = { ok: true, fence: 3, value: { command: 'clear', state: 'unknown' } }
     await expect(clearAgentSession({}, 'sess-0001', 2)).rejects.toThrow(/agentSession\.conversationCommand.*unknown/)
     reply = { ...cleared, value: { ...cleared.value, replacementSessionId: 'sess-0002' } }
@@ -286,7 +290,7 @@ describe('대화 비우기', () => {
   })
 })
 
-describe('에이전트 구독', () => {
+describe('agent subscription', () => {
   test('status stream maps snapshot/status/removed', () => {
     const got: unknown[] = []
     const cb = createAgentStatusCallbacks('h1', {
@@ -347,11 +351,11 @@ describe('에이전트 구독', () => {
       onEnd: (w) => got.push(w),
     })
     cb.onResponse({ id: '1', ok: true, result: { type: 'weird' } })
-    expect(String((got[0] as { error: string }).error)).toMatch(/agentSession\.subscribe:.*모르는 프레임/)
+    expect(String((got[0] as { error: string }).error)).toMatch(/agentSession\.subscribe:.*Unknown frame/)
   })
 })
 
-test('이전 기록에서는 다른 세션과 세대, 멈춘 커서를 거부하고 초기화 경계를 지킨다', async () => {
+test('in older history, rejects other sessions and generations and a stuck cursor, and respects the clear boundary', async () => {
   const cursor = { epoch: 'e', sequence: 20 }
   const row = (sequence: number) => ({
     sequence,
@@ -390,25 +394,25 @@ test('이전 기록에서는 다른 세션과 세대, 멈춘 커서를 거부하
   expect(result.items.map((i) => i.id)).toEqual(['2', '3'])
 })
 
-test('도구 출력은 같은 항목과 버전만 허용하고 원본 크기를 보존한다', async () => {
+test('allows tool output only for the same item and revision, and preserves the original size', async () => {
   const item = {
     itemId: 't',
     revision: 2,
-    body: { kind: 'tool-call', output: { head: '앞부분', truncated: true, byteLength: 50000 } },
+    body: { kind: 'tool-call', output: { head: 'beginning', truncated: true, byteLength: 50000 } },
   }
   reply = { item }
-  expect(await readToolOutput({}, 's', 't', 2)).toEqual({ text: '앞부분', totalBytes: 50000 })
+  expect(await readToolOutput({}, 's', 't', 2)).toEqual({ text: 'beginning', totalBytes: 50000 })
   expect(calls[0]).toMatchObject({ method: 'agentSession.item', params: { sessionId: 's', itemId: 't' } })
   await expect(readToolOutput({}, 's', 'other', 2)).rejects.toThrow()
   await expect(readToolOutput({}, 's', 't', 1)).rejects.toThrow()
 })
 
-test('명령과 스킬을 세션별로 조회하고 파일 경로나 여러 줄의 명령은 노출하지 않는다', async () => {
+test('queries commands and skills per session without exposing file paths or multi-line commands', async () => {
   reply = {
     commandsPending: true,
     commands: [
       { name: 'compact', kind: 'command', argumentHint: '[focus]' },
-      { name: '검토', kind: 'skill', path: '/secret/SKILL.md', displayName: 'UI 검토' },
+      { name: 'inspect', kind: 'skill', path: '/secret/SKILL.md', displayName: 'UI review' },
       { name: 'a\nb', kind: 'command' },
       { kind: 'skill', name: '/wrong' },
       { kind: 'unknown', name: 'x' },
@@ -418,13 +422,13 @@ test('명령과 스킬을 세션별로 조회하고 파일 경로나 여러 줄�
     pending: true,
     commands: [
       { name: 'compact', kind: 'command', argumentHint: '[focus]' },
-      { name: '검토', kind: 'skill', displayName: 'UI 검토' },
+      { name: 'inspect', kind: 'skill', displayName: 'UI review' },
     ],
   })
   expect(calls).toEqual([{ method: 'agentSession.commands', params: { sessionId: 's1' } }])
 })
 
-test('시작 시각은 호스트가 준 값을 쓰고 추천의 생략과 해제를 구분한다', () => {
+test('uses the start time given by the host, and distinguishes an omitted suggestion from a cleared one', () => {
   const pages: unknown[] = []
   const batches: unknown[] = []
   const stream = createAgentStreamCallbacks('s1', {
@@ -455,13 +459,13 @@ test('시작 시각은 호스트가 준 값을 쓰고 추천의 생략과 해제
   expect(batches[2]).toMatchObject({ promptSuggestion: null })
 })
 
-test('세션이 없는 스킬 검색은 워크트리와 에이전트로 범위를 정하고 플러그인 경로를 제거한다', async () => {
+test('scopes skill search without a session to the worktree and agent, and removes plugin paths', async () => {
   reply = {
     compact: true,
     roots: ['/private'],
     skills: [
-      { name: 'review', description: '설명\n두 번째 줄', skillFilePath: '/private/review/SKILL.md' },
-      { name: 'review', description: '중복' },
+      { name: 'review', description: 'description\nsecond line', skillFilePath: '/private/review/SKILL.md' },
+      { name: 'review', description: 'duplicate' },
       { name: 'plugin title', pluginName: 'studio', directoryPath: 'C:\\secret\\draw', skillFilePath: 'local' },
       { name: '/wrong' },
       { name: 'unsafe\nname' },
@@ -472,7 +476,7 @@ test('세션이 없는 스킬 검색은 워크트리와 에이전트로 범위�
   expect(await workspaceSkills({}, 'w', 'claude')).toEqual({
     pending: false,
     commands: [
-      { kind: 'skill', name: 'review', description: '설명 두 번째 줄' },
+      { kind: 'skill', name: 'review', description: 'description second line' },
       { kind: 'skill', name: 'studio:draw' },
     ],
   })
@@ -481,7 +485,7 @@ test('세션이 없는 스킬 검색은 워크트리와 에이전트로 범위�
   await expect(workspaceSkills({}, 'w', 'codex')).rejects.toThrow()
 })
 
-test('모델을 조회 중인 호스트에서만 같은 워크트리의 최종 목록을 기다린다', async () => {
+test('waits for the final list of the same worktree only on a host that is querying models', async () => {
   const catalog = { origin: 'probe', models: [{ id: 'opus' }] }
   reply = ({ waitForListing }: { waitForListing?: boolean }) =>
     waitForListing ? catalog : { origin: 'unknown', listingInProgress: true }
@@ -492,7 +496,7 @@ test('모델을 조회 중인 호스트에서만 같은 워크트리의 최종 �
   await agentModelCatalog({}, 'claude', 'work')
   expect(calls).toHaveLength(3)
 })
-test('기다리던 목록을 읽지 못해도 앞서 받은 모델을 유지한다', async () => {
+test('keeps the models received earlier even if the awaited list cannot be read', async () => {
   reply = ({ waitForListing }: { waitForListing?: boolean }) => {
     if (waitForListing) throw new Error('timeout')
     return { origin: 'probe', models: [{ id: 'opus' }], listingInProgress: true }
@@ -501,15 +505,15 @@ test('기다리던 목록을 읽지 못해도 앞서 받은 모델을 유지한�
   expect(calls).toHaveLength(2)
 })
 
-test('채팅에 걸린 것을 구독 없이 읽고, 기기가 알려 주지 않은 값은 모른다고 한다', async () => {
-  const card = { messageId: 'm', state: 'waiting', body: { blocks: [{ type: 'text', text: '다음' }] } }
+test('reads what is pending in a chat without subscribing, and says unknown for values the device did not report', async () => {
+  const card = { messageId: 'm', state: 'waiting', body: { blocks: [{ type: 'text', text: 'next' }] } }
   reply = {
     ok: true,
     page: { working: true, actionablePromptIds: ['a'], queuedMessages: [card], backgroundTasks: { tasks: [{}, {}] } },
   }
   expect(await agentLoad({}, 's')).toEqual({ working: true, asks: 1, queued: 1, background: 2 })
   expect(calls).toEqual([{ method: 'agentSession.history', params: { sessionId: 's', direction: 'tail', limit: 1 } }])
-  // 빈 값은 없다는 뜻이고, 빠진 칸은 모른다는 뜻이다. reset 응답도 page를 준다.
+  // An empty value means none; a missing field means unknown. A reset response also gives a page.
   reply = {
     ok: false,
     page: { working: false, actionablePromptIds: [], queuedMessages: null, backgroundTasks: null },

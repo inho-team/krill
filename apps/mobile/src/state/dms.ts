@@ -10,6 +10,7 @@ import {
   type Member,
 } from '@pitter/protocol'
 import type { Lists } from './lists'
+import { plainText } from './markdown'
 import { homeOf, mostUrgent, needsFirst, type BotRow, type BotSection, type SessionRef, type SpaceRef } from './views'
 
 // Bot과의 개인 대화(DM). 서버의 채널과 같은 곳에 `dm:<Bot id>` 방으로 쌓여 컴퓨터와 폰이 같은 기록을 본다.
@@ -48,16 +49,17 @@ export function dmState(s: ChannelSnapshot, memberId: string): DmState {
 export function withDm(row: BotRow, s: ChannelSnapshot): BotRow {
   if (!row.memberId || row.status === 'need') return row
   const dm = dmState(s, row.memberId)
-  const { key, memberId, name, color, lead, role } = row
+  const { key, memberId, name, iconId, color, lead, role } = row
   return {
     key,
     memberId,
     name,
     lead,
+    ...(iconId === undefined ? {} : { iconId }),
     ...(color ? { color } : {}),
     ...(role ? { role } : {}),
     status: dm.waiting ? 'need' : (mostUrgent([row.status, ...(dm.working ? (['work'] as const) : [])]) ?? row.status),
-    ...(dm.last ? { text: dm.last.text, at: dm.last.at } : {}),
+    ...(dm.last ? { text: plainText(dm.last.text), at: dm.last.at } : {}),
     ...(dm.session ? { session: dm.session } : {}),
   }
 }
