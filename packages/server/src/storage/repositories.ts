@@ -14,6 +14,8 @@ import type {
   SavedAnswer,
   SavedConnection,
   SavedHostKey,
+  SavedMailAccount,
+  SavedMailSecret,
   SavedSecrets,
   SavedSessionMark,
   SavedTask,
@@ -69,6 +71,8 @@ export function repositories(db: DatabaseSync) {
     connectionHostKeys: records<SavedHostKey>(db, 'connection_host_keys'),
     transfers: records<SavedTransfer>(db, 'transfers'),
     transferPlans: records<SavedTransferPlan>(db, 'transfer_plans'),
+    mailAccounts: records<SavedMailAccount>(db, 'mail_accounts'),
+    mailSecrets: records<SavedMailSecret>(db, 'mail_secrets'),
     knowledgeAnswers: records<SavedAnswer>(db, 'knowledge_answers'),
   }
 }

@@ -1,0 +1,5 @@
+export { MailCleaner, type CleanerOptions } from './cleaner.js'
+export type { CleanInput, CleanResult } from './clean-html.js'
+export { MailError } from './errors.js'
+export { ENDPOINTS, openReader } from './reader.js'
+export type { MailEndpoint, MailReader, MailText, MessageRow, OpenedMessage, SearchHits } from './reader.js'

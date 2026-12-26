@@ -1,4 +1,5 @@
 import type {
+  MailAccount,
   BotTool,
   CliSessionMark,
   CliTaskState,
@@ -68,6 +69,10 @@ export type SavedConnection = Omit<Connection, 'saved'>
 export type SecretName = 'password' | 'privateKey' | 'passphrase'
 /** 잠근 값(base64). 평문은 저장하지 않는다. */
 export type SavedSecrets = { id: string } & Partial<Record<SecretName, string>>
+/** A mail account. Its state and the app password are kept elsewhere. */
+export type SavedMailAccount = Pick<MailAccount, 'id' | 'provider' | 'address' | 'label' | 'color' | 'createdAt'>
+/** The locked app password (base64). Plain text is never stored. */
+export type SavedMailSecret = { id: string; password: string }
 export type SavedHostKey = { id: string; key: HostKey; trustedAt: number }
 
 /** 전송 하나와 어디까지 했는지. 옮길 파일의 목록은 커서 따로 둔다. */

@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { ConnectionCreate, Connection, type HostKey } from '@pitter/protocol'
-import { ConnectionRefused, ConnectionsStore, type SecretBox } from '../src/connections/connections-store.js'
+import { ConnectionRefused, ConnectionsStore } from '../src/connections/connections-store.js'
+import type { SecretBox } from '../src/shared/secret-box.js'
 import { openStore } from '../src/storage/store.js'
 
 /** 키체인 대신 쓴다. 평문이 그대로 남지 않게 뒤집어 16진수로 바꾼다. */

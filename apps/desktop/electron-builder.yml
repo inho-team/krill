@@ -13,6 +13,7 @@ files:
   - '!out/native/**'
   - '!out/node/**'
   - '!out/knowledge/**'
+  - '!out/mail/**'
   - package.json
 extraResources:
   - from: ../web/dist
@@ -29,6 +30,8 @@ mac:
   # 지식의 자료 읽기와 색인. Windows는 원격 창이라 쓰지 않는다. 무결성을 검사하도록 asar 안에 둔다.
   files:
     - out/knowledge/**
+    # Cleans untrusted mail. Kept inside the asar for the same integrity check.
+    - out/mail/clean-worker.mjs
   # pitter 명령과 데몬 파일은 서버를 품은 맥 앱에만 넣는다(Windows는 원격 창).
   extraResources:
     - from: out/cli
@@ -43,6 +46,8 @@ mac:
     # 지식 묶음(asar 안)에 든 패키지의 라이선스.
     - from: out/knowledge/NOTICE.md
       to: knowledge/NOTICE.md
+    - from: out/mail/NOTICE.md
+      to: mail/NOTICE.md
     # 영상 엔진(packages/video-engine). dist가 먼저 빌드한다. 이 맥의 Homebrew FFmpeg 라이브러리를 읽는다.
     - from: ../../packages/video-engine/out/bin/vengine
       to: video/vengine
