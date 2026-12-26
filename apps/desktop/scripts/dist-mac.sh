@@ -24,6 +24,7 @@ dmg="$out/pitter-mac-arm64.dmg"
 pnpm exec electron-builder --mac dir --arm64 --publish never \
   -c.directories.output="$out" -c.mac.identity="$identity" \
   -c.mac.hardenedRuntime=true -c.mac.notarize=false -c.forceCodeSigning=true
+bash scripts/sign-outer.sh "$app" "$identity" --timestamp
 codesign --verify --strict --deep "$app"
 bash scripts/check-signed.sh "$app"
 info=$(codesign -dv --verbose=4 "$app" 2>&1)

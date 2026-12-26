@@ -2,7 +2,7 @@ import { DEFAULT_PERSONALITY, type BrowserSpaceView, type Member, type Ticket } 
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/index.js'
-import { KanbanDialog } from '../src/ticket/KanbanDialog.js'
+import { KanbanPane } from '../src/ticket/KanbanPane.js'
 import { TicketDialog } from '../src/ticket/TicketDialog.js'
 import { TicketsPanel } from '../src/ticket/TicketsPanel.js'
 import { summary } from './fake-client.js'
@@ -69,14 +69,13 @@ test('kanban has four columns, a Needs you filter and moves cards by drag and dr
   const onOpen = vi.fn()
   render(
     <I18nProvider lang="en">
-      <KanbanDialog
+      <KanbanPane
         tickets={tickets}
         members={members}
         agents={agents}
         onMove={onMove}
         onOpen={onOpen}
         onNew={() => {}}
-        onClose={() => {}}
       />
     </I18nProvider>,
   )
@@ -159,14 +158,13 @@ test('dropping a card on itself does not move it', () => {
   const onMove = vi.fn()
   render(
     <I18nProvider lang="en">
-      <KanbanDialog
+      <KanbanPane
         tickets={tickets}
         members={members}
         agents={agents}
         onMove={onMove}
         onOpen={() => {}}
         onNew={() => {}}
-        onClose={() => {}}
       />
     </I18nProvider>,
   )

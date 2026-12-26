@@ -8,7 +8,7 @@ import {
 } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
-import { Card } from '../ticket/KanbanDialog.js'
+import { Card } from '../ticket/KanbanPane.js'
 import { STATUS_DOT, TagPill } from '../ticket/tags.js'
 
 /** 모바일 칸반 보드(시안 5.10절): 전체 화면, 폭 300 열을 가로로 넘긴다. 카드를 누르면 티켓 시트. */
