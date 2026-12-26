@@ -11,11 +11,11 @@ import { Button, Card, Screen } from '../src/ui/parts'
 import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 
-/** unknown: 만들었는지 답을 받지 못했다. 같은 요청으로 확인만 한다. */
+/** unknown: no reply on whether it was created. Only check, with the same request. */
 type Step = 'editing' | 'sending' | 'unknown'
 const SEARCH_MS = 250
 
-/** 저장소에 새 브랜치와 워크트리를 만든다. */
+/** Creates a new branch and worktree in a repository. */
 export default function NewWorktree() {
   const { host, repo } = useLocalSearchParams<{ host: string; repo: string }>()
   const { lists, session, phase, reload } = useConnection()
@@ -25,7 +25,7 @@ export default function NewWorktree() {
   const hostName = lists.hosts?.find((h) => h.id === host)?.name
   const [name, setName] = useState('')
   const [base, setBase] = useState('')
-  /** 기준을 찾는 중이면 그 글. */
+  /** The search text while looking for a base. */
   const [query, setQuery] = useState<string>()
   const [refs, setRefs] = useState<BaseRefs>()
   const [step, setStep] = useState<Step>('editing')
@@ -55,7 +55,7 @@ export default function NewWorktree() {
   }, [api, repo, query])
 
   const trimmed = name.trim()
-  // 기준을 찾는 글이 남아 있으면 보이는 글과 고른 기준이 다르다.
+  // If search text for the base remains, the visible text and the chosen base differ.
   const ready = isWorktreeName(trimmed) && isWorktreeName(base) && query === undefined
   const locked = step !== 'editing'
   const offline = phase.kind !== 'connected'
@@ -74,14 +74,14 @@ export default function NewWorktree() {
         baseBranch: base,
         ...(replay ? { replay } : {}),
       })
-      // 목록에 들어온 뒤에 열어야 화면이 찾는다.
+      // Open it only after it is in the list, so the screen can find it.
       await reload(host)
       if (!done.setupSkipped && !done.baseChanged)
         return router.replace({ pathname: '/worktree/[host]/[id]', params: { host, id: done.worktreeId } })
       setMade(done)
     } catch (e) {
       if (!(e instanceof RequestFailed)) throw e
-      // 답을 받지 못한 것은 만들지 못한 것이 아니다.
+      // Getting no reply does not mean it was not created.
       if (e.code === 'outcome_unknown' || e.reason === 'unreachable') {
         setProblem(t('wt.createUnknown'))
         setStep('unknown')
