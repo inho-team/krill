@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openView } from './open-view.js'
 import { pick } from './pick.js'
 
 const shots = process.env.PITTER_E2E_SHOTS
@@ -37,7 +38,7 @@ test('finds an assignee during Hangul composition; Esc and outside clicks close 
 
 test('types or picks an event date and picks its times from the list', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
-  await page.getByRole('button', { name: '일정', exact: true }).first().click()
+  await openView(page, '일정')
   if (shots) await page.screenshot({ path: shots + '/schedule.png' })
   await page.getByRole('button', { name: '새 일정' }).click()
   const d = page.getByRole('dialog', { name: '새 일정' })

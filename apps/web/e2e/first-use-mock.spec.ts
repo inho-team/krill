@@ -5,7 +5,7 @@ test('폰 접속의 선행 조건과 키보드 순환, 닫은 뒤 포커스 복�
   await page.goto('/?mock=1&lang=ko')
   await expect(page.locator('.room-compose')).toBeVisible()
   await expect(page.locator('.room-start')).toHaveCount(0)
-  const opener = page.locator('.rail').getByRole('button', { name: '폰 접속' })
+  const opener = page.locator('footer').getByRole('button', { name: '폰 접속' })
   await opener.click()
   const dialog = page.getByRole('dialog', { name: '폰 접속' })
   const close = dialog.getByRole('button', { name: '닫기', exact: true })

@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { openView } from './open-view.js'
 
-// 가짜 API로 영상 화면을 확인한다(레일 단추, 작업 목록, 새 렌더).
-test('videos dialog lists jobs and plays a finished render', async ({ page }) => {
+// 가짜 API로 영상 화면을 확인한다(+ 메뉴, 작업 목록, 새 렌더).
+test('videos tab lists jobs and plays a finished render', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Videos' }).click()
-  const dlg = page.getByRole('dialog', { name: 'Videos' })
+  await openView(page, 'Videos')
+  const dlg = page.getByRole('region', { name: 'Videos' })
   const rows = dlg.locator('[data-job]')
   // 새것이 위다.
   await expect(rows).toHaveCount(2)
@@ -14,14 +15,14 @@ test('videos dialog lists jobs and plays a finished render', async ({ page }) =>
   await rows.nth(1).click()
   await expect(dlg.locator('video')).toHaveAttribute('src', /\/video-file\/mock-v-done-out\.mp4$/)
   await expect(dlg.getByRole('list', { name: 'Files' }).getByRole('listitem')).toHaveCount(5)
-  await page.keyboard.press('Escape')
-  await expect(dlg).toBeHidden()
+  await page.getByRole('button', { name: 'Close Videos tab' }).click()
+  await expect(dlg).toHaveCount(0)
 })
 
 test('a new render needs a passing check and then shows progress', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Videos' }).click()
-  const dlg = page.getByRole('dialog', { name: 'Videos' })
+  await openView(page, 'Videos')
+  const dlg = page.getByRole('region', { name: 'Videos' })
   await dlg.getByRole('button', { name: 'New render' }).click()
   const start = dlg.getByRole('button', { name: 'Start render' })
   await expect(start).toBeDisabled()

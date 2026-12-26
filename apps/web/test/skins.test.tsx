@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { ACCENTS, contrastOf, DEFAULT_SETTINGS, SKINS } from '@pitter/protocol'
+import { contrastOf, DEFAULT_SETTINGS, SKINS } from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { I18nProvider } from '../src/i18n/index.js'
 import { firstSettings, rememberLook } from '../src/settings/look.js'
 import { SettingsProvider } from '../src/settings/SettingsProvider.js'
 import { SkinPicker } from '../src/settings/SkinPicker.js'
-import { pickedAccent, skinsCss, skinTokens } from '../src/theme/skin-tokens.js'
+import { skinsCss, skinTokens } from '../src/theme/skin-tokens.js'
 import { fakeClient } from './fake-client.js'
 
 const web = join(import.meta.dirname, '..')
@@ -57,21 +57,10 @@ test('스킨 6개의 두 테마에서 글자는 4.5:1, 상태 점은 3:1을 넘�
   expect(short).toEqual([])
 })
 
-test('직접 고른 강조색도 두 테마에서 글자로 읽힌다', () => {
-  for (const accent of ACCENTS)
-    for (const theme of THEMES) {
-      const picked = pickedAccent(accent, theme === 'light')!
-      expect(contrastOf(picked.on, picked.fill)).toBeGreaterThanOrEqual(4.5)
-      for (const skin of SKINS)
-        expect(contrastOf(picked.text, skinTokens(skin, theme)['--surface']!)).toBeGreaterThanOrEqual(4.5)
-    }
-  expect(pickedAccent('skin', false)).toBeUndefined()
-})
-
-test('마지막으로 본 스킨·테마·강조색으로 켜고 깨진 값이면 기본값으로 켠다', () => {
+test('마지막으로 본 스킨과 테마로 켜고 깨진 값이면 기본값으로 켠다', () => {
   expect(firstSettings()).toEqual(DEFAULT_SETTINGS)
-  rememberLook({ ...DEFAULT_SETTINGS, skin: 'blue', theme: 'light', accent: '#7FD1A0', terminalSize: 20 })
-  expect(firstSettings()).toEqual({ ...DEFAULT_SETTINGS, skin: 'blue', theme: 'light', accent: '#7FD1A0' })
+  rememberLook({ ...DEFAULT_SETTINGS, skin: 'blue', theme: 'light', terminalSize: 20 })
+  expect(firstSettings()).toEqual({ ...DEFAULT_SETTINGS, skin: 'blue', theme: 'light' })
   localStorage.setItem('pitter.look', '{')
   expect(firstSettings()).toEqual(DEFAULT_SETTINGS)
 })
@@ -117,11 +106,18 @@ test('설정에서 스킨 6개를 보고 고르면 화면과 저장된 값이 �
   expect(firstSettings().skin).toBe('blue')
 })
 
-test('스킨은 탐색 색만 바꾸고 테마는 본문 색만 바꾼다', () => {
-  const pick = (id: (typeof SKINS)[number], theme: (typeof THEMES)[number], nav: boolean) =>
-    Object.fromEntries(Object.entries(skinTokens(id, theme)).filter(([k]) => k.startsWith('--brand-') === nav))
+test('스킨은 탐색 색과 강조색만 바꾸고 테마는 본문 색과 강조색만 바꾼다', () => {
+  const pick = (id: (typeof SKINS)[number], theme: (typeof THEMES)[number], keep: RegExp) =>
+    Object.fromEntries(Object.entries(skinTokens(id, theme)).filter(([k]) => keep.test(k)))
   for (const id of SKINS) {
-    expect(pick(id, 'light', true)).toEqual(pick(id, 'dark', true))
-    for (const theme of THEMES) expect(pick(id, theme, false)).toEqual(pick('pitter', theme, false))
+    expect(pick(id, 'light', /^--brand-/)).toEqual(pick(id, 'dark', /^--brand-/))
+    for (const theme of THEMES) {
+      const content = /^--(?!brand-|skin-accent)/
+      expect(pick(id, theme, content)).toEqual(pick('pitter', theme, content))
+      const own = id === 'purple' || id === 'blue'
+      const same =
+        JSON.stringify(pick(id, theme, /^--skin-accent/)) === JSON.stringify(pick('pitter', theme, /^--skin-accent/))
+      expect([id, theme, same]).toEqual([id, theme, !own])
+    }
   }
 })

@@ -174,3 +174,63 @@ test('팀과 봇으로 채널을 만들고 새 대화와 전체 호출 답글을
   await expect(check('Release')).toBeChecked()
   await expect(check('민재')).toBeChecked()
 })
+
+test('봇의 답을 꾸며 보이고 중간의 그림을 그 자리에 띄운다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const text = '`video/plan.md`에 저장했습니다.\n\n- **검증:** 3초입니다.\n- `libx264`를 씁니다.\n\n'
+    const after = '| 항목 | 값 |\n| --- | --- |\n| 길이 | 3초 |\n\n```sh\nffmpeg -version\n```'
+    Object.assign(window, {
+      pitterMockAnswer: {
+        text: text + after,
+        parts: [
+          { kind: 'text', text },
+          { kind: 'visual', file: 'chart-1.html', title: '지연 시간' },
+          { kind: 'text', text: after },
+        ],
+      },
+    })
+  })
+  await page.goto('/?mock=1&lang=ko')
+  const input = page.locator('.room-compose textarea')
+  await input.fill('@태오 **그대로** 보여 주세요.')
+  await input.press('Enter')
+  const [asked, answer] = [page.locator('.room-line').first(), page.locator('.room-line').nth(1)]
+  // 내가 쓴 글은 쓴 그대로 둔다.
+  await expect(asked).toContainText('**그대로**')
+  await expect(answer.locator('strong')).toHaveText('검증:')
+  await expect(answer.locator('li')).toHaveCount(2)
+  await expect(answer.locator('table td')).toHaveText(['길이', '3초'])
+  await expect(answer).not.toContainText('**')
+  await expect(answer.locator('iframe').contentFrame().getByRole('heading')).toHaveText('지연 시간 1')
+  const order = await answer
+    .locator('.room-text > *')
+    .evaluateAll((all) => all.map((el) => (el.matches('.md') ? 'text' : 'visual')))
+  expect(order).toEqual(['text', 'visual', 'text'])
+  // 그림이 늦게 커져도 마지막 글까지 보인다.
+  await expect(page.locator('.room-thread')).toBeInViewport()
+  if (process.env.PITTER_E2E_SHOTS) {
+    await page.screenshot({ path: process.env.PITTER_E2E_SHOTS + '/answer-dark.png' })
+    await page.evaluate(() => document.documentElement.classList.add('light'))
+    await page.screenshot({ path: process.env.PITTER_E2E_SHOTS + '/answer-light.png' })
+  }
+})
+
+test('이미 펼친 답은 답글로 세지 않고, 스레드는 처음 요청부터 보인다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  const input = page.locator('.room-compose textarea')
+  await input.fill('@태오 @하린 @서하 검토해 주세요.\n' + '확인할 내용\n'.repeat(12))
+  await input.press('Enter')
+  const open = page.locator('.room-thread')
+  await expect(open).toHaveText('스레드에 답글 쓰기')
+  await open.click()
+  await expect(page.locator('.room-root')).toContainText('답글 3개')
+  await expect(page.locator('.room-line').first().locator('time')).toBeInViewport()
+  await expect(input).toBeFocused()
+  await input.fill('@태오 한 번 더 봐 주세요.')
+  await input.press('Enter')
+  await expect(page.locator('.room-line').last()).toBeInViewport()
+  await page.getByTitle('대화로 돌아가기').click()
+  await expect(open).toHaveText('답글 2개 보기')
+  await open.click()
+  await expect(page.locator('.room-line').last()).toBeInViewport()
+})

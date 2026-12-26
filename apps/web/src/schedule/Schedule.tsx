@@ -53,8 +53,16 @@ function Tags(p: { value: string[] | undefined; disabled: boolean; onChange(tags
   )
 }
 
-type Props = { store: PitterStore; close(): void; openTicket(id: string): void }
-export function Schedule({ store, close, openTicket }: Props) {
+type Props = {
+  store: PitterStore
+  /** When given, the calendar opens as a dialog (phone). Otherwise it fills its tab. */
+  close?(): void
+  /** Whether the tab is the one on screen. */
+  active?: boolean
+  openTicket(id: string): void
+  onAutomations?: (() => void) | undefined
+}
+export function Schedule({ store, close, active = true, openTicket, onAutomations }: Props) {
   const { lang, t } = useI18n()
   const tickets = usePitter(store, (s) => s.tickets)
   const teams = usePitter(store, (s) => s.teams)
@@ -72,51 +80,56 @@ export function Schedule({ store, close, openTicket }: Props) {
   const [quick, setQuick] = useState('')
   const [group, setGroup] = useState('')
   const [search, setSearch] = useState('')
+  /** Reload as soon as the user comes back from another tab. */
+  const shown = useRef(active)
   const dragged = useRef<ScheduleItem | null>(null)
   const api = store.client.schedule
   const [external, setExternal] = useState<CalendarEvent | 'new'>()
-  const google = useGoogle(store.client.calendar, day.slice(0, 7), !!draft || busy)
+  const google = useGoogle(store.client.calendar, day.slice(0, 7), !!draft || busy || !active)
   const existing = external && external !== 'new' ? external : undefined
   const allItems = [...(data?.items ?? []), ...google.items]
   useEffect(() => {
-    let active = true
+    let live = true
     api
       .list()
       .then((s) => {
-        if (active) {
+        if (live) {
           setData(s)
           setDay(todayIn(s.zone))
         }
       })
       .catch(() => {
-        if (active) setError(t('cal.error'))
+        if (live) setError(t('cal.error'))
       })
     return () => {
-      active = false
+      live = false
     }
   }, [api, retry, t])
   const today = todayIn(data?.zone)
   const date = new Date(day)
   useEffect(() => {
-    if (draft || busy || !data) return
-    let active = true
+    const back = active && !shown.current
+    shown.current = active
+    if (draft || busy || !data || !active) return
+    let live = true
     const reload = () => {
       if (document.hidden) return
       void api
         .list()
         .then((next) => {
-          if (active) setData((old) => (old && next.revision > old.revision ? next : old))
+          if (live) setData((old) => (old && next.revision > old.revision ? next : old))
         })
         .catch(() => {})
     }
+    if (back) reload()
     const interval = setInterval(reload, 30000)
     window.addEventListener('focus', reload)
     return () => {
-      active = false
+      live = false
       clearInterval(interval)
       window.removeEventListener('focus', reload)
     }
-  }, [api, draft, busy, data])
+  }, [api, draft, busy, data, active])
   const groups = (x: ScheduleItem) => [...(x.list ? [x.list] : []), ...(x.tags ?? []).map((tag) => '#' + tag)]
   const options = [...new Set(allItems.flatMap(groups))].sort()
   const term = search.trim().toLocaleLowerCase()
@@ -225,7 +238,7 @@ export function Schedule({ store, close, openTicket }: Props) {
         setExternal(undefined)
         setDraft(undefined)
         setError('')
-      } else close()
+      } else close?.()
     }
   }
   const preview = () => {
@@ -334,7 +347,7 @@ export function Schedule({ store, close, openTicket }: Props) {
           <button
             title={ticket.title}
             onClick={() => {
-              close()
+              close?.()
               openTicket(ticket.id)
             }}
           >
@@ -346,354 +359,373 @@ export function Schedule({ store, close, openTicket }: Props) {
       </div>
     )
   }
-  return (
+  const retryButton = error && !data && (
+    <button
+      className="ui-btn small"
+      onClick={() => {
+        setError('')
+        setRetry((n) => n + 1)
+      }}
+    >
+      {t('cal.retry')}
+    </button>
+  )
+  const head = (
+    <div className="sc-head">
+      <strong>{t('cal.title')}</strong>
+      {google.button}
+      {onAutomations && (
+        <button className="ui-btn small" onClick={onAutomations}>
+          {t('settings.openAutomations')}
+        </button>
+      )}
+      <small>{data?.zone}</small>
+    </div>
+  )
+  const list = data && (
+    <div className="sc">
+      {google.panel}
+      <div className="sc-tools">
+        <nav>
+          {(['month', 'week', 'dailyView'] as const).map((v) => (
+            <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+              {t(`cal.${v}`)}
+            </button>
+          ))}
+        </nav>
+        <input
+          className="ui-input"
+          aria-label={t('cal.quick')}
+          placeholder={t('cal.placeholder')}
+          value={quick}
+          maxLength={380}
+          onChange={(e) => setQuick(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && quick.trim()) preview()
+          }}
+        />
+        <button disabled={!quick.trim()} className="ui-btn primary" onClick={preview}>
+          {t('cal.preview')}
+        </button>
+      </div>
+      <div className={'sc-body sc-' + view + '-view'}>
+        <section>
+          <Planner day={day} today={today} view={view} setDay={setDay} visible={visible} jobs={jobs} move={move} />
+          <nav>
+            {(['all', 'personal', 'tickets', 'agent'] as const).map((f) => (
+              <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                {f !== 'all' && <i className={f} />}
+                {t(f === 'tickets' ? 'right.tickets' : `cal.${f}`)}
+              </button>
+            ))}
+          </nav>
+          <div className="sc-times">
+            <input
+              type="search"
+              className="ui-input"
+              aria-label={t('cal.search')}
+              placeholder={t('cal.search')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <Select
+              aria-label={t('cal.group')}
+              value={group}
+              onChange={setGroup}
+              options={[{ value: '', label: t('cal.group') }, ...options.map((x) => ({ value: x, label: x }))]}
+            />
+          </div>
+          {events.some((x) => !google.byId.has(x.id!) && x.repeat === 'once') && (
+            <small className="sc-hint">{t('cal.move')}</small>
+          )}
+        </section>
+        <section>
+          <nav>
+            <strong>{format(date, { month: 'short', day: 'numeric', weekday: 'short' })}</strong>
+            <button
+              className="ui-btn small primary"
+              aria-label={t('cal.new')}
+              onClick={() => {
+                setError('')
+                setDraft(blank(day))
+              }}
+            >
+              + {t('cal.new')}
+            </button>
+            {google.connected && (
+              <button
+                aria-label={t('cal.googleNew')}
+                onClick={() => {
+                  setError('')
+                  setExternal('new')
+                  setDraft(blank(day))
+                }}
+              >
+                + Google
+              </button>
+            )}
+          </nav>
+          {!events.length && !jobs.length && <p>{t('cal.empty')}</p>}
+          {events.map((x) => row(x, day))}
+          {jobs.length > 0 && <h4>{t('cal.agent')}</h4>}
+          {jobs.map(({ w, time, id }) => {
+            const run = runs.find(
+              (r) =>
+                r.workflowId === w.id &&
+                r.trigger === `Daily ${time}` &&
+                new Date(r.startedAt).toLocaleDateString('sv-SE', { timeZone: data.zone }) === day,
+            )
+            return (
+              <div key={id} className="sc-row">
+                <i className="agent" />
+                <div>
+                  <small>
+                    {time} · {t('cal.daily')}{' '}
+                    {run && t(run.status === 'canceled' ? 'wf.run.canceled' : `wf.step.${run.status}`)}
+                  </small>
+                  {w.name}
+                </div>
+              </div>
+            )
+          })}
+          {late.length > 0 && (
+            <>
+              <h4 className="danger">{t('cal.overdue')}</h4>
+              {late.map((x) => row(x, x.date))}
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+  const editor = data && draft && (
     <DialogFrame
-      title={draft && !draft.id ? t('cal.new') : t('cal.title')}
-      maxWidth={draft ? 560 : 880}
+      title={draft.id ? t('cal.title') : t('cal.new')}
+      maxWidth={560}
       zIndex={60}
       onClose={cancel}
       alert={error}
-      {...(draft ? {} : { height: 640 })}
-      head={
-        draft ? undefined : (
-          <div className="sc-head">
-            <strong>{t('cal.title')}</strong>
-            {google.button}
-            <small>{data?.zone}</small>
-          </div>
-        )
-      }
       footer={
-        draft ? (
-          <>
-            {draft.id && !existing?.locked && (
-              <button
-                type="button"
-                disabled={busy}
-                className="ui-btn danger"
-                style={{ marginRight: 'auto' }}
-                onClick={() => {
-                  if (existing) {
-                    if (window.confirm(t('cal.googleDelete'))) void saveGoogle(true)
-                    return
-                  }
-                  if (draft.id && window.confirm(t('cal.confirm')))
-                    void save({ revision: data!.revision, remove: draft.id })
-                }}
-              >
-                {t('cal.delete')}
-              </button>
-            )}
-            <button type="button" className="ui-btn" onClick={cancel}>
-              {t('add.cancel')}
-            </button>
-            {!existing?.locked && (
-              <button
-                form="sc-form"
-                className="ui-btn primary"
-                // Rejects both an empty date and one with a half-typed year (0202-12-26).
-                disabled={busy || !draft.title.trim() || draft.date < '1000'}
-              >
-                {external
-                  ? t('cal.googleSave')
-                  : t(draft.workflowId || draft.memberId ? 'cal.automationSave' : 'member.save')}
-              </button>
-            )}
-          </>
-        ) : (
-          error &&
-          !data && (
+        <>
+          {draft.id && !existing?.locked && (
             <button
-              className="ui-btn"
+              type="button"
+              disabled={busy}
+              className="ui-btn danger"
+              style={{ marginRight: 'auto' }}
               onClick={() => {
-                setError('')
-                setRetry((n) => n + 1)
+                if (existing) {
+                  if (window.confirm(t('cal.googleDelete'))) void saveGoogle(true)
+                  return
+                }
+                if (draft.id && window.confirm(t('cal.confirm')))
+                  void save({ revision: data!.revision, remove: draft.id })
               }}
             >
-              {t('cal.retry')}
+              {t('cal.delete')}
             </button>
-          )
-        )
+          )}
+          <button type="button" className="ui-btn" onClick={cancel}>
+            {t('add.cancel')}
+          </button>
+          {!existing?.locked && (
+            <button
+              form="sc-form"
+              className="ui-btn primary"
+              // Rejects both an empty date and one with a half-typed year (0202-12-26).
+              disabled={busy || !draft.title.trim() || draft.date < '1000'}
+            >
+              {external
+                ? t('cal.googleSave')
+                : t(draft.workflowId || draft.memberId ? 'cal.automationSave' : 'member.save')}
+            </button>
+          )}
+        </>
       }
     >
-      {data &&
-        (draft ? (
-          <form
-            id="sc-form"
-            className="ui-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (external) {
-                void saveGoogle()
-                return
-              }
-              if (draft.end && draft.end <= draft.time) {
-                setError(t('cal.invalid'))
-                return
-              }
-              if ((draft.workflowId || draft.memberId) && !draft.time) {
-                setError(t('cal.noTime'))
-                return
-              }
-              if (
-                draft.workflowId &&
-                !workflows.some((w) => w.id === draft.workflowId && calendarTrigger(w, draft.ticketId, draft.time))
-              ) {
-                setError(t('cal.unavailable'))
-                return
-              }
-              if (draft.tags && (draft.tags.length > 12 || draft.tags.some((tag) => tag.length > 32))) {
-                setError(t('cal.tagError'))
-                return
-              }
-              void save({ revision: data.revision, item: draft })
-            }}
-          >
-            {!draft.id && google.connected && (
-              <Select
-                label={t('cal.destination')}
-                value={external ? 'google' : 'krill'}
-                onChange={(v) => setExternal(v === 'google' ? 'new' : undefined)}
-                options={[
-                  { value: 'krill', label: 'Pitter' },
-                  { value: 'google', label: t('cal.primary') },
-                ]}
-              />
-            )}
-            {existing && <strong>{t('cal.primary')}</strong>}
-            {existing?.recurring && <p className="ui-hint">{t('cal.googleInstance')}</p>}
-            {existing?.locked && (
-              <p className="ui-hint">
-                {t('cal.googleRead')} · {existing.date} – {existing.lastDate}
-              </p>
-            )}
-            <TextInput
-              label={t('ticket.title')}
-              required
-              autoFocus
+      <form
+        id="sc-form"
+        className="ui-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (external) {
+            void saveGoogle()
+            return
+          }
+          if (draft.end && draft.end <= draft.time) {
+            setError(t('cal.invalid'))
+            return
+          }
+          if ((draft.workflowId || draft.memberId) && !draft.time) {
+            setError(t('cal.noTime'))
+            return
+          }
+          if (
+            draft.workflowId &&
+            !workflows.some((w) => w.id === draft.workflowId && calendarTrigger(w, draft.ticketId, draft.time))
+          ) {
+            setError(t('cal.unavailable'))
+            return
+          }
+          if (draft.tags && (draft.tags.length > 12 || draft.tags.some((tag) => tag.length > 32))) {
+            setError(t('cal.tagError'))
+            return
+          }
+          void save({ revision: data.revision, item: draft })
+        }}
+      >
+        {!draft.id && google.connected && (
+          <Select
+            label={t('cal.destination')}
+            value={external ? 'google' : 'krill'}
+            onChange={(v) => setExternal(v === 'google' ? 'new' : undefined)}
+            options={[
+              { value: 'krill', label: 'Pitter' },
+              { value: 'google', label: t('cal.primary') },
+            ]}
+          />
+        )}
+        {existing && <strong>{t('cal.primary')}</strong>}
+        {existing?.recurring && <p className="ui-hint">{t('cal.googleInstance')}</p>}
+        {existing?.locked && (
+          <p className="ui-hint">
+            {t('cal.googleRead')} · {existing.date} – {existing.lastDate}
+          </p>
+        )}
+        <TextInput
+          label={t('ticket.title')}
+          required
+          autoFocus
+          disabled={off}
+          maxLength={200}
+          value={draft.title}
+          onChange={(title) => patch({ title })}
+        />
+        <div className="ui-pair">
+          <DateField
+            label={t('cal.date')}
+            required
+            disabled={off}
+            value={draft.date}
+            onChange={(date) =>
+              patch({ date, ...(draft.repeat === 'once' && draft.done.length ? { done: [date] } : {}) })
+            }
+          />
+          {!existing && (
+            <Select
+              label={t('cal.repeat')}
               disabled={off}
-              maxLength={200}
-              value={draft.title}
-              onChange={(title) => patch({ title })}
+              value={draft.repeat}
+              onChange={(repeat) => patch({ repeat })}
+              options={(['once', 'daily', 'weekly', 'monthly'] as const).map((r) => ({
+                value: r,
+                label: t(`cal.${r}`),
+              }))}
             />
-            <div className="ui-pair">
-              <DateField
-                label={t('cal.date')}
-                required
-                disabled={off}
-                value={draft.date}
-                onChange={(date) =>
-                  patch({ date, ...(draft.repeat === 'once' && draft.done.length ? { done: [date] } : {}) })
-                }
-              />
-              {!existing && (
-                <Select
-                  label={t('cal.repeat')}
-                  disabled={off}
-                  value={draft.repeat}
-                  onChange={(repeat) => patch({ repeat })}
-                  options={(['once', 'daily', 'weekly', 'monthly'] as const).map((r) => ({
-                    value: r,
-                    label: t(`cal.${r}`),
-                  }))}
-                />
-              )}
-            </div>
-            <div className="ui-pair">
-              <TimeInput
-                label={t('cal.start')}
-                disabled={off}
-                value={draft.time}
-                onChange={(time) => patch(time ? { time } : { time: '', end: '', alert: false })}
-              />
-              <TimeInput
-                label={t('cal.end')}
-                disabled={off || !draft.time}
-                after={draft.time}
-                value={draft.end}
-                onChange={(end) => patch({ end })}
-              />
-            </div>
-            {!external && (
-              <>
-                <label className="ui-check">
-                  <input
-                    type="checkbox"
-                    disabled={off || !draft.time}
-                    checked={draft.alert}
-                    onChange={(e) => patch({ alert: e.target.checked })}
-                  />
-                  {t('cal.alarm')}
-                </label>
-                {draft.id && draft.repeat !== 'once' && <p className="ui-hint">{t('cal.series')}</p>}
-                <Select
-                  label={t('cal.link')}
-                  disabled={off}
-                  value={draft.ticketId}
-                  onChange={(ticketId) => patch({ ticketId })}
-                  options={[
-                    { value: '', label: t('cal.personal') },
-                    ...(draft.ticketId && !tickets.some((k) => k.id === draft.ticketId)
-                      ? [{ value: draft.ticketId, label: t('cal.missing') }]
-                      : []),
-                    ...tickets.map((k) => ({ value: k.id, label: `${ticketKey(k)} · ${k.title}` })),
-                  ]}
-                />
-                <Automation
-                  teams={teams}
-                  members={members}
-                  draft={draft}
-                  workflows={workflows}
-                  runs={runs}
-                  zone={data.zone}
-                  disabled={off}
-                  patch={patch}
-                />
-                <div className="ui-pair">
-                  <Suggest
-                    label={t('cal.list')}
-                    disabled={off}
-                    maxLength={40}
-                    value={draft.list ?? ''}
-                    options={options.filter((x) => !x.startsWith('#'))}
-                    onChange={(list) => patch({ list })}
-                  />
-                  <Tags disabled={off} value={draft.tags} onChange={(tags) => patch({ tags })} />
-                </div>
-              </>
-            )}
-            <TextArea
-              label={t('cal.note')}
-              disabled={off}
-              maxLength={4000}
-              value={draft.note}
-              onChange={(note) => patch({ note })}
-            />
-          </form>
-        ) : (
-          <div className="sc">
-            {google.panel}
-            <div className="sc-tools">
-              <nav>
-                {(['month', 'week', 'dailyView'] as const).map((v) => (
-                  <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
-                    {t(`cal.${v}`)}
-                  </button>
-                ))}
-              </nav>
+          )}
+        </div>
+        <div className="ui-pair">
+          <TimeInput
+            label={t('cal.start')}
+            disabled={off}
+            value={draft.time}
+            onChange={(time) => patch(time ? { time } : { time: '', end: '', alert: false })}
+          />
+          <TimeInput
+            label={t('cal.end')}
+            disabled={off || !draft.time}
+            after={draft.time}
+            value={draft.end}
+            onChange={(end) => patch({ end })}
+          />
+        </div>
+        {!external && (
+          <>
+            <label className="ui-check">
               <input
-                className="ui-input"
-                aria-label={t('cal.quick')}
-                placeholder={t('cal.placeholder')}
-                value={quick}
-                maxLength={380}
-                onChange={(e) => setQuick(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && quick.trim()) preview()
-                }}
+                type="checkbox"
+                disabled={off || !draft.time}
+                checked={draft.alert}
+                onChange={(e) => patch({ alert: e.target.checked })}
               />
-              <button disabled={!quick.trim()} className="ui-btn primary" onClick={preview}>
-                {t('cal.preview')}
-              </button>
+              {t('cal.alarm')}
+            </label>
+            {draft.id && draft.repeat !== 'once' && <p className="ui-hint">{t('cal.series')}</p>}
+            <Select
+              label={t('cal.link')}
+              disabled={off}
+              value={draft.ticketId}
+              onChange={(ticketId) => patch({ ticketId })}
+              options={[
+                { value: '', label: t('cal.personal') },
+                ...(draft.ticketId && !tickets.some((k) => k.id === draft.ticketId)
+                  ? [{ value: draft.ticketId, label: t('cal.missing') }]
+                  : []),
+                ...tickets.map((k) => ({ value: k.id, label: `${ticketKey(k)} · ${k.title}` })),
+              ]}
+            />
+            <Automation
+              teams={teams}
+              members={members}
+              draft={draft}
+              workflows={workflows}
+              runs={runs}
+              zone={data.zone}
+              disabled={off}
+              patch={patch}
+            />
+            <div className="ui-pair">
+              <Suggest
+                label={t('cal.list')}
+                disabled={off}
+                maxLength={40}
+                value={draft.list ?? ''}
+                options={options.filter((x) => !x.startsWith('#'))}
+                onChange={(list) => patch({ list })}
+              />
+              <Tags disabled={off} value={draft.tags} onChange={(tags) => patch({ tags })} />
             </div>
-            <div className={'sc-body sc-' + view + '-view'}>
-              <section>
-                <Planner
-                  day={day}
-                  today={today}
-                  view={view}
-                  setDay={setDay}
-                  visible={visible}
-                  jobs={jobs}
-                  move={move}
-                />
-                <nav>
-                  {(['all', 'personal', 'tickets', 'agent'] as const).map((f) => (
-                    <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                      {f !== 'all' && <i className={f} />}
-                      {t(f === 'tickets' ? 'right.tickets' : `cal.${f}`)}
-                    </button>
-                  ))}
-                </nav>
-                <div className="sc-times">
-                  <input
-                    type="search"
-                    className="ui-input"
-                    aria-label={t('cal.search')}
-                    placeholder={t('cal.search')}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                  <Select
-                    aria-label={t('cal.group')}
-                    value={group}
-                    onChange={setGroup}
-                    options={[{ value: '', label: t('cal.group') }, ...options.map((x) => ({ value: x, label: x }))]}
-                  />
-                </div>
-                {events.some((x) => !google.byId.has(x.id!) && x.repeat === 'once') && (
-                  <small className="sc-hint">{t('cal.move')}</small>
-                )}
-              </section>
-              <section>
-                <nav>
-                  <strong>{format(date, { month: 'short', day: 'numeric', weekday: 'short' })}</strong>
-                  <button
-                    className="ui-btn small primary"
-                    aria-label={t('cal.new')}
-                    onClick={() => {
-                      setError('')
-                      setDraft(blank(day))
-                    }}
-                  >
-                    + {t('cal.new')}
-                  </button>
-                  {google.connected && (
-                    <button
-                      aria-label={t('cal.googleNew')}
-                      onClick={() => {
-                        setError('')
-                        setExternal('new')
-                        setDraft(blank(day))
-                      }}
-                    >
-                      + Google
-                    </button>
-                  )}
-                </nav>
-                {!events.length && !jobs.length && <p>{t('cal.empty')}</p>}
-                {events.map((x) => row(x, day))}
-                {jobs.length > 0 && <h4>{t('cal.agent')}</h4>}
-                {jobs.map(({ w, time, id }) => {
-                  const run = runs.find(
-                    (r) =>
-                      r.workflowId === w.id &&
-                      r.trigger === `Daily ${time}` &&
-                      new Date(r.startedAt).toLocaleDateString('sv-SE', { timeZone: data.zone }) === day,
-                  )
-                  return (
-                    <div key={id} className="sc-row">
-                      <i className="agent" />
-                      <div>
-                        <small>
-                          {time} · {t('cal.daily')}{' '}
-                          {run && t(run.status === 'canceled' ? 'wf.run.canceled' : `wf.step.${run.status}`)}
-                        </small>
-                        {w.name}
-                      </div>
-                    </div>
-                  )
-                })}
-                {late.length > 0 && (
-                  <>
-                    <h4 className="danger">{t('cal.overdue')}</h4>
-                    {late.map((x) => row(x, x.date))}
-                  </>
-                )}
-              </section>
-            </div>
-          </div>
-        ))}
+          </>
+        )}
+        <TextArea
+          label={t('cal.note')}
+          disabled={off}
+          maxLength={4000}
+          value={draft.note}
+          onChange={(note) => patch({ note })}
+        />
+      </form>
     </DialogFrame>
+  )
+  if (close)
+    return (
+      editor || (
+        <DialogFrame
+          title={t('cal.title')}
+          maxWidth={880}
+          height={640}
+          zIndex={60}
+          onClose={cancel}
+          alert={error}
+          head={head}
+          footer={retryButton}
+        >
+          {list}
+        </DialogFrame>
+      )
+    )
+  return (
+    <>
+      <section className="sc-pane" aria-label={t('cal.title')}>
+        <header>{head}</header>
+        {error && !draft && (
+          <div role="alert" className="ui-alert">
+            {error} {retryButton}
+          </div>
+        )}
+        {list}
+      </section>
+      {active && editor}
+    </>
   )
 }

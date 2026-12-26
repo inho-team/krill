@@ -70,7 +70,7 @@ function usePrefersLight(): boolean {
   )
 }
 
-/** 설정과 엔진 사용량을 화면 전체에 준다. 테마·강조색은 html에 건다. */
+/** 설정과 엔진 사용량을 화면 전체에 준다. 테마·스킨은 html에 건다. */
 export function SettingsProvider({
   client,
   hosts,

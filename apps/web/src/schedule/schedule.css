@@ -303,3 +303,37 @@
     margin-left: 0;
   }
 }
+/* The schedule tab follows the width of the tab, not of the window. */
+.sc-pane {
+  container: sc / inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+.sc-pane > header {
+  flex: none;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.sc-pane .sc {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+@container sc (max-width: 640px) {
+  .sc-pane .sc-body {
+    display: block;
+    overflow-y: auto;
+  }
+  .sc-pane .sc-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sc-pane .sc-tools nav {
+    grid-column: 1/-1;
+  }
+}

@@ -1,22 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
-import {
-  AgentIcon,
-  BellIcon,
-  BookIcon,
-  WorkflowIcon,
-  WorkIcon,
-  CalendarIcon,
-  FilmIcon,
-  GearIcon,
-  KanbanIcon,
-  LayersIcon,
-  PlugIcon,
-  PhoneIcon,
-  SearchIcon,
-  ServerIcon,
-} from '../theme/icons.js'
+import { AgentIcon, BellIcon, GearIcon, LayersIcon, SearchIcon, ServerIcon } from '../theme/icons.js'
 
 /** 레일이 차지하는 폭(테두리 포함). tokens.css의 .rail과 같은 값이다. */
 export const RAIL_WIDTH = 48
@@ -26,28 +11,16 @@ export type LeftPanel = 'spaces' | 'agents' | 'connections'
 type Props = {
   /** 지금 왼쪽에 보이는 패널. 서랍이 닫혀 있으면 없다. */
   panel: LeftPanel | undefined
-  showTasksButton?: boolean
-  onPlugins?: (() => void) | undefined
-  showMobileButton?: boolean
   autoHide?: boolean
   needsYou: number
   onPanel(panel: LeftPanel): void
   onNeedsYou(): void
-  onBoard(): void
-  onAutomations?: (() => void) | undefined
-  onCalendar(): void
-  onVideos(): void
-  /** 작업 현장을 보고 있다. */
-  work: boolean
-  onWork(): void
-  onKnowledge(): void
-  onPhone(): void
   onSettings(): void
   /** 빠른 이동(⌘K). */
   onMove(): void
 }
 
-/** 맨 왼쪽 앱 레일. 어느 화면에서나 큰 기능으로 바로 간다. */
+/** 맨 왼쪽 앱 레일. 왼쪽 패널과 확인 필요, 빠른 이동, 설정만 둔다. 작업 화면은 탭으로 연다. */
 export function AppRail(p: Props) {
   const { t } = useI18n()
   const [shown, reveal] = useState(false)
@@ -81,38 +54,6 @@ export function AppRail(p: Props) {
           <BellIcon size={20} stroke={1.75} />
           {p.needsYou > 0 && <span className="rail-badge">{p.needsYou > 99 ? '99+' : p.needsYou}</span>}
         </RailButton>
-        {p.showTasksButton !== false && (
-          <RailButton label={t('ticket.board')} onClick={p.onBoard}>
-            <KanbanIcon size={20} stroke={1.75} />
-          </RailButton>
-        )}
-        <RailButton label={t('cal.title')} onClick={p.onCalendar}>
-          <CalendarIcon size={20} stroke={1.75} />
-        </RailButton>
-        <RailButton label={t('work.title')} on={p.work} onClick={p.onWork}>
-          <WorkIcon size={20} stroke={1.75} />
-        </RailButton>
-        <RailButton label={t('video.title')} onClick={p.onVideos}>
-          <FilmIcon size={20} stroke={1.75} />
-        </RailButton>
-        <RailButton label={t('knowledge.title')} onClick={p.onKnowledge}>
-          <BookIcon size={20} stroke={1.75} />
-        </RailButton>
-        {p.onAutomations && (
-          <RailButton label={t('settings.openAutomations')} onClick={p.onAutomations}>
-            <WorkflowIcon size={20} stroke={1.75} />
-          </RailButton>
-        )}
-        {p.onPlugins && (
-          <RailButton label={t('settings.openPlugins')} onClick={p.onPlugins}>
-            <PlugIcon size={20} stroke={1.75} />
-          </RailButton>
-        )}
-        {p.showMobileButton !== false && (
-          <RailButton label={t('remote.title')} onClick={p.onPhone}>
-            <PhoneIcon size={20} stroke={1.75} />
-          </RailButton>
-        )}
         <span style={{ flex: 1 }} />
         <RailButton label={t('move.title')} onClick={p.onMove}>
           <SearchIcon size={20} stroke={1.75} />

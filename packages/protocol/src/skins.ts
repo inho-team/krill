@@ -1,4 +1,4 @@
-/** 스킨은 탐색 영역에만 적용한다. 본문은 테마만 따른다. */
+/** 스킨은 탐색 영역의 색과 강조색을 정한다. 본문의 바탕과 글자는 테마만 따른다. */
 export const SKINS = ['pitter', 'navy', 'purple', 'white', 'black', 'blue'] as const
 export type Skin = (typeof SKINS)[number]
 export const DEFAULT_SKIN: Skin = 'pitter'
@@ -53,6 +53,7 @@ export type SkinColors = {
   brandMuted: string
 }
 
+type Accent = Pick<SkinColors, 'accentFill' | 'accentOn' | 'accentText'>
 type Navigation = Pick<SkinColors, 'brandBar' | 'brandSide' | 'brandSelected' | 'brandOn' | 'brandInk' | 'brandMuted'>
 const CONTENT = {
   dark: {
@@ -66,9 +67,6 @@ const CONTENT = {
     strong: '#fff8ef',
     body: '#d8dbe2',
     muted: '#a3abba',
-    accentFill: '#f07454',
-    accentOn: '#111827',
-    accentText: '#ffcfae',
   },
   light: {
     deep: '#ffffff',
@@ -81,11 +79,27 @@ const CONTENT = {
     strong: '#111827',
     body: '#333b4a',
     muted: '#5c6372',
-    accentFill: '#f07454',
-    accentOn: '#111827',
-    accentText: '#9c4a16',
   },
-} satisfies Record<'dark' | 'light', Omit<SkinColors, keyof Navigation>>
+} satisfies Record<'dark' | 'light', Omit<SkinColors, keyof Navigation | keyof Accent>>
+/** 로고의 주황. 탐색 색이 무채색이거나 로고의 남색인 스킨도 함께 쓴다. */
+const LOGO = {
+  dark: { accentFill: '#f07454', accentOn: '#111827', accentText: '#ffcfae' },
+  light: { accentFill: '#f07454', accentOn: '#111827', accentText: '#9c4a16' },
+}
+const ACCENT: Record<Skin, Record<'dark' | 'light', Accent>> = {
+  pitter: LOGO,
+  navy: LOGO,
+  purple: {
+    dark: { accentFill: '#b98ad6', accentOn: '#111827', accentText: '#e4c8ee' },
+    light: { accentFill: '#744192', accentOn: '#ffffff', accentText: '#744192' },
+  },
+  white: LOGO,
+  black: LOGO,
+  blue: {
+    dark: { accentFill: '#6fa0f2', accentOn: '#111827', accentText: '#b9d3ff' },
+    light: { accentFill: '#1756ba', accentOn: '#ffffff', accentText: '#1756ba' },
+  },
+}
 const NAVIGATION = {
   pitter: {
     brandBar: '#f07454',
@@ -140,8 +154,8 @@ export const SKIN_COLORS = Object.fromEntries(
   SKINS.map((id) => [
     id,
     {
-      dark: { ...CONTENT.dark, ...NAVIGATION[id] },
-      light: { ...CONTENT.light, ...NAVIGATION[id] },
+      dark: { ...CONTENT.dark, ...ACCENT[id].dark, ...NAVIGATION[id] },
+      light: { ...CONTENT.light, ...ACCENT[id].light, ...NAVIGATION[id] },
     },
   ]),
 ) as Record<Skin, { dark: SkinColors; light: SkinColors }>
