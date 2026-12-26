@@ -1,3 +1,4 @@
+import { pick } from './fields.js'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { sendAdmin } from '../src/admin/unlock.js'
@@ -227,7 +228,7 @@ test('두 연결 주소 중 선택한 경로를 요청하고 등록 기기가 �
     </I18nProvider>,
   )
   await flush()
-  fireEvent.change(screen.getByLabelText('QR code address'), { target: { value: 'cloudflare' } })
+  pick('QR code address', 'Cloudflare')
   fireEvent.click(screen.getByRole('button', { name: 'Add phone' }))
   await flush()
   expect(issue).toHaveBeenCalledWith('cloudflare')

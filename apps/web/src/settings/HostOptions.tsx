@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { terminalPaletteNames, ShellVariableName } from '@pitter/protocol'
 import type {
   HostPreference,
@@ -33,18 +34,18 @@ export function DevicePicker({
       <div className={scope ? 'prefs-list' : 'prefs-list host-picker'}>
         <label>
           <span>{t('hostPrefs.device')}</span>
-          <select value={id ?? ''} onChange={(e) => setSelected(e.target.value)}>
-            {!connected.some((h) => h.id === id) && (
-              <option value={id ?? ''} disabled>
-                {t('settings.hostOffline')}
-              </option>
-            )}
-            {connected.map((h) => (
-              <option value={h.id} key={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            compact
+            aria-label={t('hostPrefs.device')}
+            value={id ?? ''}
+            onChange={(v) => setSelected(v)}
+            options={[
+              ...(!connected.some((h) => h.id === id)
+                ? [{ value: id ?? '', label: t('settings.hostOffline'), disabled: true }]
+                : []),
+              ...connected.map((h) => ({ value: h.id, label: h.name })),
+            ]}
+          />
         </label>
       </div>
       <span style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6 }}>{scope ?? t('hostPrefs.scope')}</span>
@@ -136,47 +137,46 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
       )
     if (key === 'darkPalette' || key === 'lightPalette') {
       return (
-        <select
+        <Select
+          compact
           aria-label={label}
-          value={value}
           disabled={disabled || (key === 'lightPalette' && state?.values.separateLightTheme === false)}
-          onChange={(e) => void change({ [key]: e.target.value })}
-        >
-          {!terminalPaletteNames.some((name) => name === value) && (
-            <option disabled value={value}>
-              {value || t('settings.default')}
-            </option>
-          )}
-          {terminalPaletteNames.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
+          value={String(value)}
+          onChange={(v) => void change({ [key]: v })}
+          options={[
+            ...(!terminalPaletteNames.some((name) => name === value)
+              ? [{ value: String(value), label: String(value || t('settings.default')), disabled: true }]
+              : []),
+            ...terminalPaletteNames.map((name) => ({ value: name, label: name })),
+          ]}
+        />
       )
     }
     if (key === 'workerDepth') return <output>{value}</output>
     const opts = choices[key as keyof typeof choices]
     return (
-      <select
+      <Select
+        compact
         aria-label={label}
         disabled={disabled}
-        value={value}
-        onChange={(e) => void change({ [key]: opts[e.target.selectedIndex] })}
-      >
-        {opts.map((v) => (
-          <option key={v} value={v} disabled={v === 'custom' && !state?.writable.includes('customPrefix')}>
-            {typeof v === 'number'
-              ? v
-                ? t('hostPrefs.minutes', { n: v })
-                : t('hostPrefs.never')
-              : t(`hostPrefs.${v}`)}
-          </option>
-        ))}
-        {key === 'idleMinutes' && !choices.idleMinutes.some((n) => n === value) && (
-          <option disabled value={value}>
-            {t('hostPrefs.minutes', { n: value })}
-          </option>
-        )}
-      </select>
+        value={String(value)}
+        onChange={(to) => void change({ [key]: opts.find((v) => String(v) === to) })}
+        options={[
+          ...opts.map((v) => ({
+            value: String(v),
+            label:
+              typeof v === 'number'
+                ? v
+                  ? t('hostPrefs.minutes', { n: v })
+                  : t('hostPrefs.never')
+                : t(`hostPrefs.${v}`),
+            disabled: v === 'custom' && !state?.writable.includes('customPrefix'),
+          })),
+          ...(key === 'idleMinutes' && !choices.idleMinutes.some((n) => n === value)
+            ? [{ value: String(value), label: t('hostPrefs.minutes', { n: value }), disabled: true }]
+            : []),
+        ]}
+      />
     )
   }
   return (

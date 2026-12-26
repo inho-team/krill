@@ -36,15 +36,6 @@ export const card = {
   border: '1px solid var(--line)',
   background: 'var(--surface)',
 } as const
-export const select = {
-  height: 32,
-  borderRadius: 6,
-  border: '1px solid var(--line2)',
-  background: 'var(--bg)',
-  color: 'var(--text)',
-  padding: '0 8px',
-  fontSize: 12.5,
-} as const
 
 export function Row({
   title,

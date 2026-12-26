@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { ProjectAppearance } from './ProjectAppearance.js'
 import { VisibilityEditor } from './VisibilityEditor.js'
 import { ProjectIntegrations } from './ProjectIntegrations.js'
@@ -139,24 +140,20 @@ export function Projects({
               {t('settings.browserProfileId')}
               <small>{t(profiles && !loaded ? 'settings.profileUnavailable' : 'settings.profileScope')}</small>
             </span>
-            <select
+            <Select
+              compact
               aria-label={t('settings.browserProfileId')}
-              value={picked ?? ''}
               disabled={busy || !loaded}
-              onChange={(e) => void change({ browserProfileId: e.target.value || null })}
-            >
-              <option value="">{t('projectValue.default')}</option>
-              {picked && !choices?.some((p) => p.id === picked) && (
-                <option disabled value={picked}>
-                  {t('settings.profileUnavailable')}
-                </option>
-              )}
-              {choices?.map((p) => (
-                <option key={p.id} disabled={p.managed} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              value={picked ?? ''}
+              onChange={(v) => void change({ browserProfileId: v || null })}
+              options={[
+                { value: '', label: t('projectValue.default') },
+                ...(picked && !choices?.some((p) => p.id === picked)
+                  ? [{ value: picked, label: t('settings.profileUnavailable'), disabled: true }]
+                  : []),
+                ...(choices?.map((p) => ({ value: p.id, label: p.name, disabled: p.managed })) ?? []),
+              ]}
+            />
           </label>
           {project.git &&
             projectReviewKeys.map((k) => {
@@ -165,17 +162,18 @@ export function Projects({
               return (
                 <label key={k}>
                   <span>{t(`settings.${k}`)}</span>
-                  <select
+                  <Select
+                    compact
+                    aria-label={t(`settings.${k}`)}
                     disabled={busy}
                     value={value === null ? 'inherit' : value ? 'on' : 'off'}
-                    onChange={(e) =>
-                      void change({ [k]: e.target.value === 'inherit' ? null : e.target.value === 'on' })
-                    }
-                  >
-                    <option value="inherit">{t('projectValue.default')}</option>
-                    <option value="on">{t('settings.reviewOn')}</option>
-                    <option value="off">{t('settings.reviewOff')}</option>
-                  </select>
+                    onChange={(v) => void change({ [k]: v === 'inherit' ? null : v === 'on' })}
+                    options={[
+                      { value: 'inherit', label: t('projectValue.default') },
+                      { value: 'on', label: t('settings.reviewOn') },
+                      { value: 'off', label: t('settings.reviewOff') },
+                    ]}
+                  />
                 </label>
               )
             })}
@@ -184,17 +182,14 @@ export function Projects({
               (project.git || key === 'setupAgentStartupPolicy') && (
                 <label key={key}>
                   <span>{t(`settings.${key}`)}</span>
-                  <select
+                  <Select
+                    compact
+                    aria-label={t(`settings.${key}`)}
                     disabled={busy}
                     value={project.values[key] ?? 'default'}
-                    onChange={(e) => void change({ [key]: e.target.value === 'default' ? null : e.target.value })}
-                  >
-                    {options[key].map((v) => (
-                      <option key={v} value={v}>
-                        {t(`projectValue.${v}`)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => void change({ [key]: v === 'default' ? null : v })}
+                    options={options[key].map((v) => ({ value: v, label: t(`projectValue.${v}`) }))}
+                  />
                 </label>
               ),
           )}
@@ -283,30 +278,27 @@ export function Projects({
       <div className="prefs-list">
         <label>
           <span>{t('settings.projectPicker')}</span>
-          <select disabled={busy} value={selected} onChange={(e) => select(e.target.value)}>
-            <option disabled value="">
-              {t('settings.projectPrompt')}
-            </option>
-            {Array.from(groups, ([id, members]) => {
+          <Select
+            compact
+            aria-label={t('settings.projectPicker')}
+            disabled={busy}
+            value={selected}
+            onChange={select}
+            placeholder={t('settings.projectPrompt')}
+            options={Array.from(groups, ([id, members]) => {
               const options = members
                 .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.values.displayName}
-                    {rows.some((x) => x.id !== r.id && x.values.displayName === r.values.displayName)
+                .map((r) => ({
+                  value: r.id,
+                  label:
+                    r.values.displayName +
+                    (rows.some((x) => x.id !== r.id && x.values.displayName === r.values.displayName)
                       ? ' · ' + (rows.indexOf(r) + 1)
-                      : ''}
-                  </option>
-                ))
-              return id ? (
-                <optgroup key={id} label={members[0]!.groupName!}>
-                  {options}
-                </optgroup>
-              ) : (
-                options
-              )
-            })}
-          </select>
+                      : ''),
+                }))
+              return id ? [{ label: members[0]!.groupName!, options }] : options
+            }).flat()}
+          />
         </label>
       </div>
       {busy && <span role="status">{t('hostPrefs.saving')}</span>}

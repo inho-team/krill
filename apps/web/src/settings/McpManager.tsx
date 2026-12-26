@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { McpMaintenance } from './McpMaintenance.js'
 import { McpFileAgent, McpOperation, mcpReturnQuery, type ToolData } from '@pitter/protocol'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -203,14 +204,16 @@ export function McpManager({
               {preview.servers.length === 1 && nameField}
               <label>
                 {t('settings.mcpScope')}
-                <select aria-label={t('settings.mcpScope')} value={workspace} onChange={(e) => pick(e.target.value)}>
-                  <option value="">{t('settings.mcpAll')}</option>
-                  {preview.projects?.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  compact
+                  aria-label={t('settings.mcpScope')}
+                  value={workspace}
+                  onChange={(v) => pick(v)}
+                  options={[
+                    { value: '', label: t('settings.mcpAll') },
+                    ...(preview.projects?.map((p) => ({ value: p.id, label: p.name })) ?? []),
+                  ]}
+                />
               </label>
               {!preview.projects && <small>{t('settings.mcpMissing')}</small>}
               <div>{t('settings.mcpTrust')}</div>

@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { sendKeys } from '../agent/send-shortcut.js'
 import { MenuEditor } from './MenuEditor.js'
 import { RemotePanel, RestorePicker } from '../chrome/RemotePanel.js'
@@ -5,11 +6,11 @@ import { ShortcutEditor } from './ShortcutEditor.js'
 import { type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
-import { useI18n, type Lang } from '../i18n/index.js'
+import { useI18n } from '../i18n/index.js'
 import { SkinPicker } from './SkinPicker.js'
 import { UsageCard } from './UsageBars.js'
 import { usePitterSettings } from './SettingsProvider.js'
-import { card, select, Row, Segment, type Props } from './SettingsControls.js'
+import { card, Row, Segment, type Props } from './SettingsControls.js'
 export function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()
   const { settings, patch } = usePitterSettings()
@@ -27,15 +28,16 @@ export function General({ local, lang, onLang, client }: Props) {
         </Row>
         <SkinPicker />
         <Row title={t('settings.language')} last>
-          <select
+          <Select
+            compact
             aria-label={t('settings.language')}
             value={lang}
-            onChange={(e) => onLang(e.target.value as Lang)}
-            style={select}
-          >
-            <option value="en">English</option>
-            <option value="ko">한국어</option>
-          </select>
+            onChange={onLang}
+            options={[
+              { value: 'en', label: 'English' },
+              { value: 'ko', label: '한국어' },
+            ]}
+          />
         </Row>
       </div>
       <div style={{ ...card, marginTop: 12 }}>
@@ -49,15 +51,16 @@ export function General({ local, lang, onLang, client }: Props) {
           />
         </Row>
         <Row title={t('settings.ctrlTabOrderMode')} desc={t('settings.ctrlTabHint')} last>
-          <select
+          <Select
+            compact
             aria-label={t('settings.ctrlTabOrderMode')}
-            style={select}
             value={settings.ctrlTabOrderMode}
-            onChange={(e) => void patch({ ctrlTabOrderMode: e.target.value === 'sequential' ? 'sequential' : 'mru' })}
-          >
-            <option value="mru">{t('settings.mru')}</option>
-            <option value="sequential">{t('settings.sequential')}</option>
-          </select>
+            onChange={(v) => void patch({ ctrlTabOrderMode: v === 'sequential' ? 'sequential' : 'mru' })}
+            options={[
+              { value: 'mru', label: t('settings.mru') },
+              { value: 'sequential', label: t('settings.sequential') },
+            ]}
+          />
         </Row>
       </div>
       <MenuEditor layout={settings.newTabMenuLayout} save={(newTabMenuLayout) => void patch({ newTabMenuLayout })} />
@@ -123,19 +126,20 @@ export function Shortcuts({ local }: { local: boolean }) {
     <>
       <div style={card} data-setting="terminalShortcutPolicy">
         <Row last title={t('settings.terminalShortcutPolicy')} desc={t('settings.shortcutPolicyHint')}>
-          <select
-            style={select}
+          <Select
+            compact
             aria-label={t('settings.terminalShortcutPolicy')}
             value={settings.terminalShortcutPolicy}
-            onChange={(e) =>
+            onChange={(v) =>
               void patch({
-                terminalShortcutPolicy: e.target.value === 'terminal-first' ? 'terminal-first' : 'pitter-first',
+                terminalShortcutPolicy: v === 'terminal-first' ? 'terminal-first' : 'pitter-first',
               })
             }
-          >
-            <option value="pitter-first">{t('settings.pitterFirst')}</option>
-            <option value="terminal-first">{t('settings.terminalFirst')}</option>
-          </select>
+            options={[
+              { value: 'pitter-first', label: t('settings.pitterFirst') },
+              { value: 'terminal-first', label: t('settings.terminalFirst') },
+            ]}
+          />
         </Row>
       </div>
       <ShortcutEditor local={local} />

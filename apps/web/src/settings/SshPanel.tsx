@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { useState, type ReactNode } from 'react'
 import type { SshFields, SshPage, SshDetail, ToolChange } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
@@ -260,15 +261,17 @@ function Editor({
           <div className="ssh-grid">
             <label>
               {t('settings.sshRuntime')}
-              <select
+              <Select
+                compact
                 aria-label={t('settings.sshRuntime')}
                 value={fields.remoteRuntime ?? ''}
-                onChange={(e) => patch({ remoteRuntime: (e.target.value || undefined) as SshFields['remoteRuntime'] })}
-              >
-                <option value="">{t('settings.sshDefault')}</option>
-                <option value="pinned-node">Pinned Node.js</option>
-                <option value="legacy">Legacy Node.js</option>
-              </select>
+                onChange={(v) => patch({ remoteRuntime: (v || undefined) as SshFields['remoteRuntime'] })}
+                options={[
+                  { value: '', label: t('settings.sshDefault') },
+                  { value: 'pinned-node', label: 'Pinned Node.js' },
+                  { value: 'legacy', label: 'Legacy Node.js' },
+                ]}
+              />
             </label>
             <label>
               {t('settings.sshGrace')}

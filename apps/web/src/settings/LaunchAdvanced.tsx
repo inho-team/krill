@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { LaunchDetailEdit, LaunchPermission, type LaunchDetails } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -79,29 +80,23 @@ export function LaunchAdvanced({ client, id, agent, name, saving, busy, reload }
             return (
               <label key={kind} data-setting={kind}>
                 <span>{label}</span>
-                <select
+                <Select
+                  compact
                   aria-label={label}
                   disabled={saving}
                   value={global ? permissions.base : permissions.override}
-                  onChange={(e) => {
-                    const choice = e.target.value as LaunchPermission | 'default'
+                  onChange={(v) => {
+                    const choice = v as LaunchPermission | 'default'
                     void change(
                       { kind, choice },
                       [global ? label : name, mode(choice === 'default' ? permissions.base : choice)].join(' · '),
                     )
                   }}
-                >
-                  {!global && (
-                    <option value="default">
-                      {mode('default')} ({mode(permissions.base)})
-                    </option>
-                  )}
-                  {choices.map((v) => (
-                    <option key={v} value={v}>
-                      {mode(v)}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    ...(!global ? [{ value: 'default', label: `${mode('default')} (${mode(permissions.base)})` }] : []),
+                    ...choices.map((v) => ({ value: v, label: mode(v) })),
+                  ]}
+                />
               </label>
             )
           })}

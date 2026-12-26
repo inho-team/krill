@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { compareSpeechModel, comparisonLanguages, type SpeechRating } from '@pitter/orca-client/dictation'
 import type { SpeechModel, SpeechSetup } from '@pitter/protocol'
 import { useState } from 'react'
@@ -51,20 +52,26 @@ export function ModelBrowser({
       <div className="voice-filters">
         <label>
           {t('voice.location')}
-          <select value={source} onChange={(e) => choose(e.currentTarget.value === 'device' ? 'device' : 'cloud')}>
-            <option value="device">{t('voice.localModels')}</option>
-            <option value="cloud">{t('voice.cloudModels')}</option>
-          </select>
+          <Select
+            compact
+            aria-label={t('voice.location')}
+            value={source}
+            onChange={(v) => choose(v === 'device' ? 'device' : 'cloud')}
+            options={[
+              { value: 'device', label: t('voice.localModels') },
+              { value: 'cloud', label: t('voice.cloudModels') },
+            ]}
+          />
         </label>
         <label>
           {t('voice.compareLanguage')}
-          <select value={language} onChange={(e) => compare(e.currentTarget.value)}>
-            {languages.map(({ code, label }) => (
-              <option key={code} value={code}>
-                {label}
-              </option>
-            ))}
-          </select>
+          <Select
+            compact
+            aria-label={t('voice.compareLanguage')}
+            value={language}
+            onChange={(v) => compare(v)}
+            options={languages.map(({ code, label }) => ({ value: code, label: label }))}
+          />
         </label>
       </div>
       <small>{t('voice.comparisonHint')}</small>

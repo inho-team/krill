@@ -60,7 +60,7 @@ export function SettingsDialog(props: Props & { store?: PitterStore; pluginRevie
       const details = row.closest('details')
       if (details) details.open = true
       row.scrollIntoView?.({ block: 'center' })
-      const control = row.querySelector<HTMLElement>('input:enabled,select:enabled,button:enabled') ?? row
+      const control = row.querySelector<HTMLElement>('input:enabled,button:enabled') ?? row
       if (control === row) control.tabIndex = -1
       control.focus({ preventScroll: true })
       return true

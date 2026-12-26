@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import type { ReviewPlugin } from './plugin-suggestions.js'
 import { McpActions } from './McpActions.js'
 import { McpCatalogPanel } from './McpCatalogPanel.js'
@@ -344,12 +345,13 @@ export function DeviceTools({
             i,
             t(`settings.check.${i.state}`),
             i.choices.length > 0 && (
-              <select
+              <Select
+                compact
                 aria-label={i.name}
                 disabled={busy || !!pending || i.state !== 'configured'}
                 value={i.selected ?? ''}
-                onChange={(e) => {
-                  const choice = i.choices.find((c) => c.id === e.target.value)
+                onChange={(v) => {
+                  const choice = i.choices.find((c) => c.id === v)
                   if (choice && (i.id === 'linear' || i.id === 'jira'))
                     ask({
                       id: i.id,
@@ -357,18 +359,19 @@ export function DeviceTools({
                       edit: { kind: 'selectService', service: i.id, id: choice.id },
                     })
                 }}
-              >
-                {!i.choices.some((c) => c.id === i.selected) && (
-                  <option disabled value={i.selected ?? ''}>
-                    {i.selected === 'all' ? t('settings.quickAll') : t('settings.chooseService')}
-                  </option>
-                )}
-                {i.choices.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  ...(!i.choices.some((c) => c.id === i.selected)
+                    ? [
+                        {
+                          value: i.selected ?? '',
+                          label: i.selected === 'all' ? t('settings.quickAll') : t('settings.chooseService'),
+                          disabled: true,
+                        },
+                      ]
+                    : []),
+                  ...i.choices.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
             ),
           ),
         )}

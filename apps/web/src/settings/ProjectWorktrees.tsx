@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import {
   ProjectChange,
   WorkspacePath,
@@ -69,16 +70,18 @@ export function ProjectWorktrees({ host, project, worktrees, busy, change }: Pro
           </label>
           <label>
             <span>{t('settings.worktreeBaseRef')}</span>
-            <select value={ref} onChange={(e) => pick(e.target.value)}>
-              {!choices.includes(ref) && (
-                <option value={ref} disabled>
-                  {ref || t('settings.default')}
-                </option>
-              )}
-              {choices.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
+            <Select
+              compact
+              aria-label={t('settings.worktreeBaseRef')}
+              value={ref}
+              onChange={(v) => pick(v)}
+              options={[
+                ...(!choices.includes(ref)
+                  ? [{ value: ref, label: ref || t('settings.default'), disabled: true }]
+                  : []),
+                ...choices.map((c) => ({ value: c, label: c })),
+              ]}
+            />
             {result === null && <small role="alert">{t('settings.baseFailed')}</small>}
           </label>
           <div className="cleanup-actions">

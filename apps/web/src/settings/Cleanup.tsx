@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import {
   CleanupRules,
   type CleanupPreview,
@@ -126,36 +127,41 @@ export function Cleanup({ id, client }: { id: string; client: PitterClient['sett
       <div className="prefs-list">
         <label>
           <span>{t('settings.cleanupScope')}</span>
-          <select
-            value={selected}
+          <Select
+            compact
+            aria-label={t('settings.cleanupScope')}
             disabled={busy || !projects?.length}
-            onChange={(e) => {
-              if (!dirty || window.confirm(t('settings.cleanupSwitch')))
-                choose(projects?.find((p) => p.id === e.target.value))
+            value={selected}
+            onChange={(v) => {
+              if (!dirty || window.confirm(t('settings.cleanupSwitch'))) choose(projects?.find((p) => p.id === v))
             }}
-          >
-            <option value="">{t('settings.cleanupGlobal')}</option>
-            {projects?.map((p, i) => (
-              <option key={p.id} value={p.id}>
-                {p.values.displayName}
-                {projects.some((x) => x.id !== p.id && x.values.displayName === p.values.displayName)
-                  ? ' · ' + (i + 1)
-                  : ''}
-                {p.cleanup ? ' · ' + t(`settings.policy.${p.cleanup.mode}`) : ''}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: t('settings.cleanupGlobal') },
+              ...(projects?.map((p, i) => ({
+                value: p.id,
+                label: `${p.values.displayName}${
+                  projects.some((x) => x.id !== p.id && x.values.displayName === p.values.displayName)
+                    ? ' · ' + (i + 1)
+                    : ''
+                }${p.cleanup ? ' · ' + t(`settings.policy.${p.cleanup.mode}`) : ''}`,
+              })) ?? []),
+            ]}
+          />
         </label>
         {project && (
           <label>
             <span>{t('settings.cleanupPolicy')}</span>
-            <select value={mode} disabled={busy} onChange={(e) => choose(project, e.target.value as Mode)}>
-              {(['inherit', 'off', 'custom'] as const).map((v) => (
-                <option key={v} value={v}>
-                  {t(`settings.policy.${v}`)}
-                </option>
-              ))}
-            </select>
+            <Select
+              compact
+              aria-label={t('settings.cleanupPolicy')}
+              disabled={busy}
+              value={mode}
+              onChange={(v) => choose(project, v)}
+              options={(['inherit', 'off', 'custom'] as const).map((v) => ({
+                value: v,
+                label: t(`settings.policy.${v}`),
+              }))}
+            />
           </label>
         )}
       </div>

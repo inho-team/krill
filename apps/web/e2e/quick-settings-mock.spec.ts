@@ -1,3 +1,4 @@
+import { pickValue, select } from './pick.js'
 import { expect, test } from '@playwright/test'
 test('saves commands, reviews what will be sent in the current terminal, and verifies changes and deletion', async ({
   page,
@@ -16,9 +17,11 @@ test('saves commands, reviews what will be sent in the current terminal, and ver
   await d.getByRole('textbox', { name: 'Terminal command' }).fill('pwd\n git status')
   await d.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(d.getByText('Location')).toBeVisible()
-  await d.getByLabel('Target device').selectOption('mini')
+  await page.mouse.move(0, 0)
+  await expect(d.getByRole('button', { name: 'Edit', exact: true })).toHaveCSS('opacity', '1')
+  await pickValue(select(d, 'Target device'), 'mini')
   await expect(d.getByText('Location')).toHaveCount(0)
-  await d.getByLabel('Target device').selectOption('mac')
+  await pickValue(select(d, 'Target device'), 'mac')
   await expect(d.getByText('Location')).toBeVisible()
   await d.getByRole('button', { name: 'Close', exact: true }).click()
   await page.locator('.terminal-surface').first().hover()
@@ -30,14 +33,14 @@ test('saves commands, reviews what will be sent in the current terminal, and ver
   await expect(picker).toHaveCount(0)
   await open()
   await d.getByRole('button', { name: 'Edit', exact: true }).click()
-  await d.getByRole('combobox', { name: 'Command type' }).selectOption('agent')
-  await d.getByRole('combobox', { name: 'Scope' }).selectOption('demo')
+  await pickValue(select(d, 'Command type'), 'agent')
+  await pickValue(select(d, 'Scope'), 'demo')
   await d.getByRole('textbox', { name: 'Agent prompt' }).fill('Review the changes')
   await d.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(d.getByText('Demo · Codex')).toBeVisible()
-  await d.getByRole('combobox', { name: 'Scope' }).selectOption('')
+  await pickValue(select(d, 'Scope'), '')
   await expect(d.getByText('Location')).toHaveCount(0)
-  await d.getByRole('combobox', { name: 'Scope' }).selectOption('demo')
+  await pickValue(select(d, 'Scope'), 'demo')
   await d.getByLabel('Search names and content').fill('review')
   await d.getByRole('button', { name: 'Delete', exact: true }).click()
   await d.getByRole('alert').getByRole('button', { name: 'Delete' }).click()
@@ -84,7 +87,7 @@ test('reviews terminal dictation, edits or cancels it, and inserts automatically
   const check = settings.getByLabel('터미널에 받아쓴 글을 넣기 전에 확인')
   await expect(check).toBeChecked()
   await settings.getByRole('button', { name: 'Whisper Tiny 이 모델 쓰기' }).click()
-  await settings.getByLabel('녹음 방식').selectOption('toggle')
+  await pickValue(select(settings, '녹음 방식'), 'toggle')
   await page.keyboard.press('Escape')
   const dialog = page.getByRole('dialog', { name: '터미널 받아쓰기' })
   const start = async () => {

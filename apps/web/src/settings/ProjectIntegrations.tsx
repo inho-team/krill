@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { useState } from 'react'
 import type {
   BindingEdit,
@@ -35,19 +36,19 @@ function Picker({
     <div data-setting={setting}>
       <label>
         <span>{label}</span>
-        <select aria-label={label} value={picked} onChange={(e) => select(e.target.value)}>
-          <option value="">{empty}</option>
-          {value && !choices.some((c) => c.value === initial) && (
-            <option value={initial} disabled>
-              {value.label} · {t('binding.missing')}
-            </option>
-          )}
-          {choices.map((c, i) => (
-            <option key={i} disabled={c.disabled} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+        <Select
+          compact
+          aria-label={label}
+          value={picked}
+          onChange={select}
+          options={[
+            { value: '', label: empty },
+            ...(value && !choices.some((c) => c.value === initial)
+              ? [{ value: initial, label: `${value.label} · ${t('binding.missing')}`, disabled: true }]
+              : []),
+            ...choices,
+          ]}
+        />
         <small>{hint}</small>
       </label>
       <div className="cleanup-actions">

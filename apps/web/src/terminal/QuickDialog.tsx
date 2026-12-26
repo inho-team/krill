@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { quickPromptFits, type SavedQuickCommand, type TerminalQuickCommand } from '@pitter/protocol'
 import { X } from 'lucide-react'
@@ -181,14 +182,16 @@ export function QuickDialog({
           {ai && (
             <label>
               {t('quick.engine')}
-              <select value={agent} onChange={(e) => setAgent(e.target.value)}>
-                {agent && !agents.some((a) => a === agent) && <option value={agent}>{engineOf(agent).name}</option>}
-                {agents.map((a) => (
-                  <option key={a} value={a}>
-                    {engineOf(a).name}
-                  </option>
-                ))}
-              </select>
+              <Select
+                compact
+                aria-label={t('quick.engine')}
+                value={agent}
+                onChange={setAgent}
+                options={[...new Set([...(agent ? [agent] : []), ...agents])].map((a) => ({
+                  value: a,
+                  label: engineOf(a).name,
+                }))}
+              />
             </label>
           )}
           <CommandText {...draft} />
@@ -196,20 +199,19 @@ export function QuickDialog({
             <summary>{t('quick.advanced')}</summary>
             <label>
               {t('quick.scope')}
-              <select
+              <Select
+                compact
+                aria-label={t('quick.scope')}
                 value={scope ? 'repo:' + scope : 'global'}
-                onChange={(e) => setScope(e.target.value === 'global' ? '' : e.target.value.slice(5))}
-              >
-                {scope && !repos.some((r) => r.id === scope) && (
-                  <option value={'repo:' + scope}>{t('quick.missing')}</option>
-                )}
-                {repos.map((repo) => (
-                  <option key={repo.id} value={'repo:' + repo.id}>
-                    {repo.name}
-                  </option>
-                ))}
-                <option value="global">{t('quick.global')}</option>
-              </select>
+                onChange={(v) => setScope(v === 'global' ? '' : v.slice(5))}
+                options={[
+                  ...(scope && !repos.some((r) => r.id === scope)
+                    ? [{ value: 'repo:' + scope, label: t('quick.missing') }]
+                    : []),
+                  ...repos.map((repo) => ({ value: 'repo:' + repo.id, label: repo.name })),
+                  { value: 'global', label: t('quick.global') },
+                ]}
+              />
             </label>
           </details>
           {tooLong && <p role="alert">{t('quick.limit')}</p>}

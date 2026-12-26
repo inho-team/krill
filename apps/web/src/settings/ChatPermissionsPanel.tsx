@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { PermissionMode, type ChatPermissions } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -80,18 +81,14 @@ export function ChatPermissionsPanel({
             {t('settings.legacyChatPermission')}
             <small>{t(`perm.${before}.body`)}</small>
           </span>
-          <select
+          <Select
+            compact
             aria-label={t('settings.legacyChatPermission')}
             disabled={saving}
             value={before}
-            onChange={(e) => void change(PermissionMode.parse(e.target.value))}
-          >
-            {PermissionMode.options.map((mode) => (
-              <option key={mode} value={mode}>
-                {t(`settings.perm.${mode}`)}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => void change(PermissionMode.parse(v))}
+            options={PermissionMode.options.map((mode) => ({ value: mode, label: t(`settings.perm.${mode}`) }))}
+          />
         </label>
       </div>
     )

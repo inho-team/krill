@@ -1,3 +1,4 @@
+import { expectValue, pickValue, select } from './pick.js'
 import { test, expect, type Page } from '@playwright/test'
 
 async function open(page: Page) {
@@ -49,14 +50,14 @@ test('reads the catalog only on request, keeps filters and source, and reviews p
     ),
   )
   await expect(panel.getByText('설치됨', { exact: true })).toBeVisible()
-  await panel.getByLabel('플러그인 분류').selectOption('editor')
+  await pickValue(select(panel, '플러그인 분류'), 'editor')
   await panel.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await d.screenshot({ path: 'test-results/settings-ko-pluginBrowse.png' })
   await panel.getByRole('searchbox').fill('preview')
   await expect(panel.locator('.plugin-entry')).toHaveCount(1)
   await panel.getByRole('button', { name: 'demo.preview 설치 정보 확인' }).click()
   await expect(d.getByLabel('플러그인 ID', { exact: true })).toHaveValue('demo.preview')
-  await expect(d.getByRole('combobox', { name: '카탈로그', exact: true })).toHaveValue('official')
+  await expectValue(select(d, '카탈로그'), 'official')
   await d.getByRole('button', { name: '플러그인 설치', exact: true }).click()
   await d.getByRole('button', { name: '적용', exact: true }).click()
   await expect(d.getByText('commands · Preview')).toBeVisible()
@@ -176,7 +177,7 @@ test('compares file extensions only on a device that loaded official recommendat
   await expect(offer).toBeVisible()
   await page.getByRole('button', { name: '설치 정보 확인', exact: true }).click()
   await expect(d.getByLabel('플러그인 ID', { exact: true })).toHaveValue('demo.viewer')
-  await expect(d.getByRole('combobox', { name: '카탈로그', exact: true })).toHaveValue('official')
+  await expectValue(select(d, '카탈로그'), 'official')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: '.md 추천 숨기기' }).click()
   await expect(offer).toHaveCount(0)

@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { QuickChange, type QuickCommand, type QuickLibrary, type ProjectPreferences } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -79,16 +80,10 @@ export function QuickCommands({ id, client }: { id: string; client: Client }) {
     key === null
       ? t('settings.quickGlobal')
       : (projects.find((p) => p.id === key)?.values.displayName ?? t('settings.quickUnavailable'))
-  const options = (
-    <>
-      <option value="">{name(null)}</option>
-      {projects.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.values.displayName}
-        </option>
-      ))}
-    </>
-  )
+  const options = [
+    { value: '', label: name(null) },
+    ...projects.map((p) => ({ value: p.id, label: p.values.displayName })),
+  ]
   const visible = items.filter(
     (c) =>
       (filter === '*' || filter === (c.projectId ?? '')) &&
@@ -125,47 +120,49 @@ export function QuickCommands({ id, client }: { id: string; client: Client }) {
           </label>
           <label>
             {t('settings.quickScope')}
-            <select
+            <Select
+              compact
+              aria-label={t('settings.quickScope')}
               value={draft.projectId ?? ''}
-              onChange={(e) => update({ ...draft, projectId: e.target.value || null })}
-            >
-              {options}
-              {missing && (
-                <option disabled value={draft.projectId!}>
-                  {t('settings.quickUnavailable')}
-                </option>
-              )}
-            </select>
+              onChange={(v) => update({ ...draft, projectId: v || null })}
+              options={[
+                ...options,
+                ...(missing
+                  ? [{ value: draft.projectId!, label: t('settings.quickUnavailable'), disabled: true }]
+                  : []),
+              ]}
+            />
           </label>
           <label>
             {t('settings.quickMode')}
-            <select
+            <Select
+              compact
+              aria-label={t('settings.quickMode')}
               value={draft.kind}
-              onChange={(e) => {
+              onChange={(v) => {
                 const base = { id: draft.id, projectId: draft.projectId, label: draft.label, text: draft.text }
                 update(
-                  e.target.value === 'terminal'
+                  v === 'terminal'
                     ? { ...base, kind: 'terminal', enter: false }
                     : { ...base, kind: 'agent', agent: agents[0]!.id },
                 )
               }}
-            >
-              <option value="terminal">{t('settings.quickShell')}</option>
-              <option value="agent" disabled={!agents.length}>
-                {t('settings.quickPrompt')}
-              </option>
-            </select>
+              options={[
+                { value: 'terminal', label: t('settings.quickShell') },
+                { value: 'agent', label: t('settings.quickPrompt'), disabled: !agents.length },
+              ]}
+            />
           </label>
           {agent && (
             <label>
               {t('settings.agentPicker')}
-              <select value={draft.agent} onChange={(e) => update({ ...draft, agent: e.target.value })}>
-                {agents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
+              <Select
+                compact
+                aria-label={t('settings.agentPicker')}
+                value={draft.agent}
+                onChange={(v) => update({ ...draft, agent: v })}
+                options={agents.map((a) => ({ value: a.id, label: a.name }))}
+              />
             </label>
           )}
           <label>
@@ -220,10 +217,13 @@ export function QuickCommands({ id, client }: { id: string; client: Client }) {
           value={query}
           onChange={(e) => search(e.target.value)}
         />
-        <select aria-label={t('settings.quickScope')} value={filter} onChange={(e) => scope(e.target.value)}>
-          <option value="*">{t('settings.quickAll')}</option>
-          {options}
-        </select>
+        <Select
+          compact
+          aria-label={t('settings.quickScope')}
+          value={filter}
+          onChange={scope}
+          options={[{ value: '*', label: t('settings.quickAll') }, ...options]}
+        />
         <button
           disabled={busy}
           onClick={() => {

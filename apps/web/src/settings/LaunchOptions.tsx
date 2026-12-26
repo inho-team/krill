@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { usePitterSettings } from './SettingsProvider.js'
 import { LaunchAdvanced } from './LaunchAdvanced.js'
 import { LaunchEdit, type LaunchState } from '@pitter/protocol'
@@ -100,40 +101,39 @@ export function LaunchOptions({
             {t('settings.agentDefaultSurface')}
             <small>{t('settings.surfaceHint')}</small>
           </span>
-          <select
+          <Select
+            compact
             aria-label={t('settings.agentDefaultSurface')}
             disabled={!loaded}
             value={settings.agentDefaultSurface}
-            onChange={(e) => void patch({ agentDefaultSurface: e.target.value === 'chat' ? 'chat' : 'terminal' })}
-          >
-            <option value="chat">{t('hostPrefs.chat')}</option>
-            <option value="terminal">{t('hostPrefs.terminal')}</option>
-          </select>
+            onChange={(v) => void patch({ agentDefaultSurface: v === 'chat' ? 'chat' : 'terminal' })}
+            options={[
+              { value: 'chat', label: t('hostPrefs.chat') },
+              { value: 'terminal', label: t('hostPrefs.terminal') },
+            ]}
+          />
         </label>
         <label>
           <span>{t('settings.defaultAgent')}</span>
-          <select
-            value={state.defaultAgent ?? ''}
+          <Select
+            compact
+            aria-label={t('settings.defaultAgent')}
             disabled={saving}
-            onChange={(e) => void change({ kind: 'default', agent: e.target.value || null })}
-          >
-            <option value="">{t('settings.firstAgent')}</option>
-            <option value="blank">{t('settings.noAgent')}</option>
-            {state.agents
-              .filter((a) => a.enabled || a.id === state.defaultAgent)
-              .map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            {state.defaultAgent &&
+            value={state.defaultAgent ?? ''}
+            onChange={(v) => void change({ kind: 'default', agent: v || null })}
+            options={[
+              { value: '', label: t('settings.firstAgent') },
+              { value: 'blank', label: t('settings.noAgent') },
+              ...state.agents
+                .filter((a) => a.enabled || a.id === state.defaultAgent)
+                .map((a) => ({ value: a.id, label: a.name })),
+              ...(state.defaultAgent &&
               state.defaultAgent !== 'blank' &&
-              !state.agents.some((a) => a.id === state.defaultAgent) && (
-                <option disabled value={state.defaultAgent}>
-                  {state.defaultAgent}
-                </option>
-              )}
-          </select>
+              !state.agents.some((a) => a.id === state.defaultAgent)
+                ? [{ value: state.defaultAgent, label: state.defaultAgent, disabled: true }]
+                : []),
+            ]}
+          />
         </label>
       </div>
     </>
@@ -143,21 +143,18 @@ export function LaunchOptions({
       <div className="prefs-list">
         <label>
           <span>{t('settings.agentPicker')}</span>
-          <select
-            value={agent}
+          <Select
+            compact
+            aria-label={t('settings.agentPicker')}
             disabled={saving}
-            onChange={(e) => {
+            value={agent}
+            onChange={(v) => {
               loading(true)
               report(false)
-              pick(e.target.value)
+              pick(v)
             }}
-          >
-            {state.agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
+            options={state.agents.map((a) => ({ value: a.id, label: a.name }))}
+          />
         </label>
         {selected && (
           <>
@@ -178,7 +175,8 @@ export function LaunchOptions({
                 {t('settings.nativeChatProviders')}
                 <small>{selected.name}</small>
               </span>
-              <select
+              <Select
+                compact
                 aria-label={t('settings.nativeChatProviders')}
                 disabled={saving || !loaded}
                 value={
@@ -188,19 +186,21 @@ export function LaunchOptions({
                       ? 'chat'
                       : 'terminal'
                 }
-                onChange={(e) => {
+                onChange={(v) => {
                   const next = { ...settings.nativeChatProviders }
-                  if (e.target.value === 'default') delete next[agent]
-                  else next[agent] = e.target.value === 'chat'
+                  if (v === 'default') delete next[agent]
+                  else next[agent] = v === 'chat'
                   void patch({ nativeChatProviders: next })
                 }}
-              >
-                <option value="default">
-                  {t('settings.default')} ({t(`hostPrefs.${settings.agentDefaultSurface}`)})
-                </option>
-                <option value="chat">{t('hostPrefs.chat')}</option>
-                <option value="terminal">{t('hostPrefs.terminal')}</option>
-              </select>
+                options={[
+                  {
+                    value: 'default',
+                    label: `${t('settings.default')} (${t(`hostPrefs.${settings.agentDefaultSurface}`)})`,
+                  },
+                  { value: 'chat', label: t('hostPrefs.chat') },
+                  { value: 'terminal', label: t('hostPrefs.terminal') },
+                ]}
+              />
             </label>
             {state.canChoose && menu && (
               <>
@@ -218,22 +218,20 @@ export function LaunchOptions({
                         )}
                       </small>
                     </span>
-                    <select
+                    <Select
+                      compact
                       aria-label={t('settings.modelList')}
                       disabled={saving}
                       value={selected.model ?? ''}
-                      onChange={(e) => void change({ kind: 'model', agent, model: e.target.value || null })}
-                    >
-                      <option value="">{t('projectValue.default')}</option>
-                      {menu.models.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                      {selected.model && !menu.models.some((m) => m.id === selected.model) && (
-                        <option value={selected.model}>{selected.model}</option>
-                      )}
-                    </select>
+                      onChange={(v) => void change({ kind: 'model', agent, model: v || null })}
+                      options={[
+                        { value: '', label: t('projectValue.default') },
+                        ...menu.models.map((m) => ({ value: m.id, label: m.label })),
+                        ...(selected.model && !menu.models.some((m) => m.id === selected.model)
+                          ? [{ value: selected.model, label: selected.model }]
+                          : []),
+                      ]}
+                    />
                   </label>
                   <button disabled={saving} onClick={() => void listModels()}>
                     {t(reading ? 'hostPrefs.loading' : 'settings.refreshModels')}
@@ -279,35 +277,35 @@ export function LaunchOptions({
                         {label}
                         {route && <small>{t(`settings.model.${route}`)}</small>}
                       </span>
-                      <select
+                      <Select
+                        compact
                         aria-label={label}
                         disabled={saving}
                         value={current ?? ''}
-                        onChange={(e) => {
-                          const value = e.target.value || null
+                        onChange={(v) => {
+                          const value = v || null
                           void change(
                             key === 'effort'
                               ? { kind: 'effort', agent, effort: value }
                               : { kind: 'option', agent, key, value },
                           )
                         }}
-                      >
-                        <option value="">{t('projectValue.default')}</option>
-                        {choices.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.value === 'true'
-                              ? t('settings.model.true')
-                              : c.value === 'false'
-                                ? t('settings.model.false')
-                                : c.label}
-                          </option>
-                        ))}
-                        {current && !choices.some((c) => c.value === current) && (
-                          <option disabled value={current}>
-                            {current}
-                          </option>
-                        )}
-                      </select>
+                        options={[
+                          { value: '', label: t('projectValue.default') },
+                          ...choices.map((c) => ({
+                            value: c.value,
+                            label:
+                              c.value === 'true'
+                                ? t('settings.model.true')
+                                : c.value === 'false'
+                                  ? t('settings.model.false')
+                                  : c.label,
+                          })),
+                          ...(current && !choices.some((c) => c.value === current)
+                            ? [{ value: current, label: current, disabled: true }]
+                            : []),
+                        ]}
+                      />
                     </label>
                   )
                 })}

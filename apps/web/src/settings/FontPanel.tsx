@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { DEFAULT_SETTINGS, PREFERENCE_OPTIONS } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from './SettingsProvider.js'
@@ -132,26 +133,26 @@ export function FontPanel() {
                       onChange={(e) => void patch({ [k]: e.target.checked })}
                     />
                   ) : (
-                    <select
+                    <Select
+                      compact
                       aria-label={label}
                       disabled={disabled}
-                      value={v}
-                      onChange={(e) => void patch({ [k]: choices[e.target.selectedIndex] })}
-                    >
-                      {choices.map((value) => (
-                        <option key={String(value)} value={String(value)}>
-                          {value === 'auto' || value === 'on' || value === 'off'
+                      value={String(v)}
+                      onChange={(to) => void patch({ [k]: choices.find((value) => String(value) === to) })}
+                      options={choices.map((value) => ({
+                        value: String(value),
+                        label:
+                          value === 'auto' || value === 'on' || value === 'off'
                             ? t(`settings.render.${value}`)
                             : value === 'default' || value === 'terminal' || value === 'native' || value === 'grayscale'
                               ? t(`settings.${value}`)
                               : k === 'terminalFont'
-                                ? FONTS.find((f) => f.font === value)?.label
+                                ? (FONTS.find((f) => f.font === value)?.label ?? String(value))
                                 : k.endsWith('Size')
                                   ? value + ' px'
-                                  : String(value)}
-                        </option>
-                      ))}
-                    </select>
+                                  : String(value),
+                      }))}
+                    />
                   )}
                 </label>
               )

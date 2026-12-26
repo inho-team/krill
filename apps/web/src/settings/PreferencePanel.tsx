@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { encodingName } from './diff-encoding.js'
 import { TerminalColorsPanel } from './TerminalColorsPanel.js'
 import { terminalPalettes, DEFAULT_PREFERENCES, PREFERENCE_OPTIONS, type PreferenceKey } from '@pitter/protocol'
@@ -216,28 +217,21 @@ export function PreferencePanel({ page, local = true }: { page: PreferencePage; 
                       onChange={(e) => void patch({ [k]: e.target.checked })}
                     />
                   ) : (
-                    <select
+                    <Select
+                      compact
                       aria-label={label}
-                      value={custom?.id ?? value}
+                      value={custom?.id ?? String(value)}
                       disabled={disabled}
-                      onChange={(e) => {
-                        const index = e.target.selectedIndex
-                        if (slot && index >= choices.length) void patch({ [slot]: e.target.value })
-                        else void patch({ [k]: choices[index], ...(slot ? { [slot]: null } : {}) })
+                      onChange={(to) => {
+                        const own = choices.findIndex((v) => String(v) === to)
+                        if (slot && own < 0) void patch({ [slot]: to })
+                        else void patch({ [k]: choices[own], ...(slot ? { [slot]: null } : {}) })
                       }}
-                    >
-                      {choices.map((v) => (
-                        <option key={String(v)} value={String(v)}>
-                          {display(k, v)}
-                        </option>
-                      ))}
-                      {slot &&
-                        settings.terminalCustomThemes.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                    </select>
+                      options={[
+                        ...choices.map((v) => ({ value: String(v), label: display(k, v) })),
+                        ...(slot ? settings.terminalCustomThemes.map((c) => ({ value: c.id, label: c.name })) : []),
+                      ]}
+                    />
                   )}
                 </label>
               )

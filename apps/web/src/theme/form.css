@@ -85,6 +85,29 @@
 .kr .ui-input::placeholder {
   color: var(--muted);
 }
+/* A select in a settings row. Outranks the button styles of the panels around it. */
+.ui-compact {
+  max-width: 100%;
+}
+.kr .ui-compact > .ui-input.ui-pick {
+  min-width: 120px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line3);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--app-size, 13px);
+  font-weight: 400;
+}
+/* Beside a search box and buttons, take the height of the row. */
+:is(.cleanup-actions, .binding-tools) > .ui-compact {
+  align-self: stretch;
+}
+.kr :is(.cleanup-actions, .binding-tools) > .ui-compact > .ui-input.ui-pick {
+  height: 100%;
+  min-height: 32px;
+}
 .kr .ui-input:hover:not(:disabled) {
   border-color: var(--line4);
 }
@@ -215,7 +238,7 @@
   background: var(--accent-fill);
   color: var(--accent-on);
 }
-.kr .ui-input[data-disabled] {
+.kr .ui-input:is([data-disabled], :disabled) {
   opacity: 0.55;
 }
 /* Lists and calendars opened from a field, above any dialog. */
@@ -236,6 +259,12 @@
 .kr.ui-pop[data-trigger='Select'],
 .kr.ui-pop[data-trigger='ComboBox'] {
   width: var(--trigger-width);
+}
+/* A compact select is often narrower than its options. */
+.kr.ui-pop.ui-wide[data-trigger='Select'] {
+  width: auto;
+  min-width: max(var(--trigger-width), 200px);
+  font-size: var(--app-size, 13px);
 }
 .kr.ui-pop.ui-times {
   min-width: 112px;

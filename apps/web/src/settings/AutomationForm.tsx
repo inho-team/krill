@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import {
   AutomationTiming,
   AutomationDraft,
@@ -157,11 +158,12 @@ export function AutomationForm({
           <div className="auto-grid">
             <label>
               {t('settings.autoProject')}
-              <select
+              <Select
+                compact
                 aria-label={t('settings.autoProject')}
                 value={repoId}
-                onChange={(e) => {
-                  const p = options.projects.find((v) => v.id === e.target.value)!
+                onChange={(to) => {
+                  const p = options.projects.find((v) => v.id === to)!
                   repo(p.id)
                   workspace(p.workspaces[0]?.id ?? '')
                   changeMode(p.folder ? 'existing' : 'new_per_run')
@@ -169,53 +171,46 @@ export function AutomationForm({
                   reuse(false)
                   skipSetup(false)
                 }}
-              >
-                {options.projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                options={options.projects.map((p) => ({ value: p.id, label: p.name }))}
+              />
             </label>
             <label>
               {t('settings.autoAgent')}
-              <select aria-label={t('settings.autoAgent')} value={agentId} onChange={(e) => agent(e.target.value)}>
-                {options.agents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
+              <Select
+                compact
+                aria-label={t('settings.autoAgent')}
+                value={agentId}
+                onChange={(v) => agent(v)}
+                options={options.agents.map((a) => ({ value: a.id, label: a.name }))}
+              />
             </label>
             <label>
               {t('settings.autoWorkspace')}
-              <select
+              <Select
+                compact
                 aria-label={t('settings.autoWorkspace')}
                 value={mode}
-                onChange={(e) => changeMode(e.target.value)}
-              >
-                <option value="new_per_run" disabled={project.folder}>
-                  {t('settings.autoNewTree')}
-                </option>
-                <option value="existing" disabled={!project.workspaces.length}>
-                  {t('settings.autoExisting')}
-                </option>
-              </select>
+                onChange={(v) => changeMode(v)}
+                options={[
+                  { value: 'new_per_run', label: t('settings.autoNewTree'), disabled: project.folder },
+                  {
+                    value: 'existing',
+                    label: t('settings.autoExisting'),
+                    disabled: !project.workspaces.length,
+                  },
+                ]}
+              />
             </label>
             {mode === 'existing' ? (
               <label>
                 {t('settings.autoWorkspaceName')}
-                <select
+                <Select
+                  compact
                   aria-label={t('settings.autoWorkspaceName')}
                   value={workspaceId}
-                  onChange={(e) => workspace(e.target.value)}
-                >
-                  {project.workspaces.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => workspace(v)}
+                  options={project.workspaces.map((w) => ({ value: w.id, label: w.name }))}
+                />
               </label>
             ) : (
               <label>
@@ -233,14 +228,16 @@ export function AutomationForm({
           ) : (
             <label>
               {t('settings.autoSetup')}
-              <select
+              <Select
+                compact
                 aria-label={t('settings.autoSetup')}
                 value={skip ? 'skip' : 'inherit'}
-                onChange={(e) => skipSetup(e.target.value === 'skip')}
-              >
-                <option value="inherit">{t('settings.autoInherit')}</option>
-                <option value="skip">{t('settings.autoSkip')}</option>
-              </select>
+                onChange={(v) => skipSetup(v === 'skip')}
+                options={[
+                  { value: 'inherit', label: t('settings.autoInherit') },
+                  { value: 'skip', label: t('settings.autoSkip') },
+                ]}
+              />
             </label>
           )}
         </>
@@ -252,17 +249,13 @@ export function AutomationForm({
       <div className="auto-grid">
         <label>
           {t('settings.autoRepeat')}
-          <select
+          <Select
+            compact
             aria-label={t('settings.autoRepeat')}
             value={repeat.preset}
-            onChange={(e) => patch({ preset: e.target.value as Repeat['preset'], raw: rrule })}
-          >
-            {presets.map((p) => (
-              <option key={p} value={p}>
-                {t(`settings.${p}`)}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => patch({ preset: v as Repeat['preset'], raw: rrule })}
+            options={presets.map((p) => ({ value: p, label: t(`settings.${p}`) }))}
+          />
         </label>
         {repeat.preset === 'autoCustom' ? (
           <label>

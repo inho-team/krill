@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { SuggestionSettings } from './PluginSuggestions.js'
 import { syncSuggestions, validReview, type ReviewPlugin } from './plugin-suggestions.js'
 import { PluginCatalogBrowser } from './PluginCatalogBrowser.js'
@@ -97,32 +98,37 @@ export function PluginPanel({
     <>
       <label>
         {t('settings.pluginSource')}
-        <select
+        <Select
+          compact
+          aria-label={t('settings.pluginSource')}
           value={source}
-          onChange={(e) => {
-            choose(e.target.value)
+          onChange={(v) => {
+            choose(v)
             setRef('')
             write('')
             fail(false)
           }}
-        >
-          <option value="catalog">{t('settings.pluginCatalog')}</option>
-          <option value="git">{t('settings.pluginGit')}</option>
-          <option value="local-path">{t('settings.pluginFolder')}</option>
-          <option value="add">{t('settings.pluginAdd')}</option>
-        </select>
+          options={[
+            { value: 'catalog', label: t('settings.pluginCatalog') },
+            { value: 'git', label: t('settings.pluginGit') },
+            { value: 'local-path', label: t('settings.pluginFolder') },
+            { value: 'add', label: t('settings.pluginAdd') },
+          ]}
+        />
       </label>
       {source === 'catalog' && (
         <label>
           {t('settings.pluginCatalog')}
-          <select value={catalog} onChange={(e) => pick(e.target.value)}>
-            <option value="">{t('settings.pluginDefault')}</option>
-            {page.catalogs.map((c) => (
-              <option value={c.id} key={c.id}>
-                {c.name ?? c.url} · {c.ref}
-              </option>
-            ))}
-          </select>
+          <Select
+            compact
+            aria-label={t('settings.pluginCatalog')}
+            value={catalog}
+            onChange={(v) => pick(v)}
+            options={[
+              { value: '', label: t('settings.pluginDefault') },
+              ...page.catalogs.map((c) => ({ value: c.id, label: `${c.name ?? c.url} · ${c.ref}` })),
+            ]}
+          />
         </label>
       )}
       <label>

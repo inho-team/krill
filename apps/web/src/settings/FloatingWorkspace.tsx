@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import { NewTabMenuLayout } from '@pitter/protocol'
 import { MenuEditor, visibleMenu } from './MenuEditor.js'
 import { useState } from 'react'
@@ -251,39 +252,37 @@ export function useFloatingWorkspace(
       </label>
       <label>
         <span>{t('settings.floatPosition')}</span>
-        <select
+        <Select
+          compact
+          aria-label={t('settings.floatPosition')}
           value={position}
-          onChange={(e) =>
+          onChange={(v) =>
             update({
-              floatingTerminalTriggerLocation: e.target.value === 'status-bar' ? 'status-bar' : 'floating-button',
+              floatingTerminalTriggerLocation: v === 'status-bar' ? 'status-bar' : 'floating-button',
             })
           }
-        >
-          <option value="floating-button">{t('settings.floatCorner')}</option>
-          <option value="status-bar">{t('settings.floatStatus')}</option>
-        </select>
+          options={[
+            { value: 'floating-button', label: t('settings.floatCorner') },
+            { value: 'status-bar', label: t('settings.floatStatus') },
+          ]}
+        />
       </label>
       <label>
         <span>{t('settings.floatStart')}</span>
-        <select
-          value={folder ? spaces.findIndex((s) => sameRef(s, folder)) : 'current'}
-          onChange={(e) => {
-            const item = spaces[Number(e.target.value)]
+        <Select
+          compact
+          aria-label={t('settings.floatStart')}
+          value={String(folder ? spaces.findIndex((s) => sameRef(s, folder)) : 'current')}
+          onChange={(v) => {
+            const item = spaces[Number(v)]
             update({ floatingTerminalCwd: item ? { hostId: item.hostId, worktreeId: item.worktreeId } : null })
           }}
-        >
-          <option value="current">{t('settings.floatCurrent')}</option>
-          {folder && !space && (
-            <option disabled value="-1">
-              {t('settings.hostOffline')}
-            </option>
-          )}
-          {spaces.map((s, i) => (
-            <option key={i} value={i}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: 'current', label: t('settings.floatCurrent') },
+            ...(folder && !space ? [{ value: '-1', label: t('settings.hostOffline'), disabled: true }] : []),
+            ...spaces.map((s, i) => ({ value: String(i), label: s.label })),
+          ]}
+        />
       </label>
     </>
   )

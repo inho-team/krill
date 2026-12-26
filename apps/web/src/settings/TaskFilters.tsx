@@ -1,3 +1,4 @@
+import { Select } from '../theme/pick.js'
 import type { TaskPage, TaskScope } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -150,18 +151,17 @@ export function TaskFilters({ client, id }: Props) {
                     <span>{item.name}</span>
                   </label>
                   {item.sources.length > 1 && (
-                    <select
+                    <Select
+                      compact
                       aria-label={t('settings.taskCheckout', { name: item.name })}
-                      value={value ?? first(item)}
                       disabled={busy || all || !value}
-                      onChange={(e) => replace(item, e.target.value)}
-                    >
-                      {item.sources.map((s, i) => (
-                        <option key={s.id} value={s.id}>
-                          {i + 1}. {s.name} · {t(s.remote ? 'settings.taskRemote' : 'settings.taskLocal')}
-                        </option>
-                      ))}
-                    </select>
+                      value={value ?? first(item)}
+                      onChange={(v) => replace(item, v)}
+                      options={item.sources.map((s, i) => ({
+                        value: s.id,
+                        label: `${i + 1}. ${s.name} · ${t(s.remote ? 'settings.taskRemote' : 'settings.taskLocal')}`,
+                      }))}
+                    />
                   )}
                 </div>
               )
