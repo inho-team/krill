@@ -1,49 +1,49 @@
-# D3 krill 데몬 설치와 업데이트 점검 결과
+# D3 krill daemon install and update check results
 
-- 날짜: 2026-12-20
-- 설계: [Windows 터미널 데몬 설계](../superpowers/specs/2026-12-19-krill-daemon-design.md), 계획: [D3 계획](../superpowers/plans/2026-12-19-krill-daemon-d3.md), 앞 단계: [D2 결과](30-d2-daemon-link.md)
-- 환경: Windows 11 파일서버(스마트 앱 컨트롤 켜짐, 관리자가 아닌 계정), orca 1.4.314 서명 호스트, Node 24.24.0, 맥북의 시험용 krill 서버
+- Date: 2026-12-20
+- Design: [Windows terminal daemon design](../superpowers/specs/2026-12-19-krill-daemon-design.md), plan: [D3 plan](../superpowers/plans/2026-12-19-krill-daemon-d3.md), previous stage: [D2 results](30-d2-daemon-link.md)
+- Environment: the Windows 11 host (Smart App Control on, non-administrator account), signed host from orca 1.4.314, Node 24.24.0, a test krill server on the local Mac
 
-## 만든 것
+## What was built
 
-- **설치:** 묶음(`krill-daemon-win-x64.zip`, 35MB)을 풀고 `.\node.exe daemon.mjs install`을 실행한다. 로그인할 때 켜지는 예약 작업을 등록하고 바로 켠다. 관리자 권한은 필요 없다. `status`로 상태를 보고 `uninstall`로 지운다.
-- **launcher:** 데몬을 띄우고 지켜본다. 데몬이 죽으면 다시 켜고, 새 버전이 30초 안에 켜지지 않거나 켜진 뒤 30초 안에 죽으면 앞 버전으로 되돌린다. launcher가 죽으면 예약 작업이 1분 안에 다시 켠다.
-- **업데이트:** krill 앱에 데몬 파일(0.7MB)이 들어 있다. 연결한 데몬이 이것과 다르면 설정 → 데몬 · 원격에 "데몬 업데이트" 단추가 보인다. 로컬 창에서만 된다.
+- **Install:** unpack the bundle (`krill-daemon-win-x64.zip`, 35MB) and run `.\node.exe daemon.mjs install`. It registers a scheduled task that starts at login and starts it right away. Administrator rights are not needed. `status` shows the state and `uninstall` removes it.
+- **launcher:** starts and watches the daemon. If the daemon dies it starts it again; if a new version does not come up within 30 seconds or dies within 30 seconds of coming up, it goes back to the previous version. If the launcher dies, the scheduled task starts it again within 1 minute.
+- **Update:** the krill app contains the daemon files (0.7MB). If the connected daemon differs from them, an "Update daemon" button appears in Settings → Daemons · remote. It works only in the local window.
 
-## 파일서버에서 확인한 것
+## Confirmed on the Windows host
 
-시험 워크트리와 시험 터미널만 썼다.
+Only a test worktree and test terminals were used.
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 묶음에서 설치 | 통과. 8초. 전에 저장된 등록이 그대로 남는다 |
-| **터미널을 켠 채 업데이트(끝나는 조건)** | 통과. 단추를 누르고 3.5초 만에 끝났다. 새 버전이 바로 죽지 않는지 지켜보는 2초가 들어 있다. 출력이 멈춘 시간은 1.1초다. 10ms마다 찍던 번호가 하나도 빠지지 않았고 `claude`는 같은 프로세스로 계속 돌았다 |
-| 시작하자마자 끝나는 버전을 보냄 | 통과. 3.8초 만에 앞 버전으로 돌아오고 화면에 실패를 알린다 |
-| 연결된 뒤 1.2초 만에 죽는 버전을 보냄 | 통과. 3.2~4.9초 만에 앞 버전으로 돌아오고 실패를 알린다. 연결이 두 번 끊겨도 번호가 빠지지 않았다 |
-| 켜진 채 멈춘 버전을 보냄 | 통과. 49.5초 만에 돌아왔다. 그동안 화면은 끊기지만 셸은 계속 돈다 |
-| 데몬 강제 종료 | 통과. 2초 뒤 다시 연결을 받았다 |
-| launcher 강제 종료 | 통과. 34초 뒤 예약 작업이 다시 켰다 |
-| 켜진 채 다시 설치 | 통과. 4.3초. 터미널 둘이 그대로 이어졌다 |
-| 열린 터미널이 있는데 제거 | 거절하고 개수를 알린다 |
-| 제거 | 통과. 프로세스와 설치 폴더가 남지 않았다. 예약 작업은 `krill-daemon` 하나만, Tailscale serve는 47810 항목 하나만 없어졌다 |
-| 제거한 뒤 다시 설치 | 통과. 다시 등록하지 않아도 맥북이 붙는다 |
-| 한글·공백·`&`가 든 폴더에서 설치 | 통과. 설치 8.4초, 터미널 한글 입출력, 업데이트 되돌리기, launcher 강제 종료 뒤 복구(54초), 제거까지 됐다 |
-| 보이는 창 | 없음 |
-| 터미널이 없을 때 메모리 | launcher 38MB, 데몬 56MB, 호스트 7MB, conhost 8MB |
+| Install from the bundle | Passed. 8 seconds. Previously saved registrations are kept |
+| **Update with terminals open (completion criterion)** | Passed. Done 3.5 seconds after pressing the button, including 2 seconds of watching that the new version does not die right away. Output paused for 1.1 seconds. None of the numbers printed every 10ms was lost, and `claude` kept running as the same process |
+| Sending a version that exits as soon as it starts | Passed. Back on the previous version in 3.8 seconds, with the failure shown on screen |
+| Sending a version that dies 1.2 seconds after connecting | Passed. Back on the previous version in 3.2–4.9 seconds, with the failure reported. No number was lost even though the connection dropped twice |
+| Sending a version that starts and hangs | Passed. Back after 49.5 seconds. The screen is disconnected meanwhile but the shells keep running |
+| Killing the daemon | Passed. It accepted connections again after 2 seconds |
+| Killing the launcher | Passed. The scheduled task started it again after 34 seconds |
+| Reinstalling while running | Passed. 4.3 seconds. Two terminals carried on |
+| Removing with terminals open | Refused, reporting how many |
+| Removing | Passed. No process or install folder remained. Only the `krill-daemon` scheduled task and only the 47810 entry of Tailscale serve were removed |
+| Installing again after removal | Passed. The local Mac connects without registering again |
+| Installing in a folder with Korean, spaces and `&` | Passed. Install in 8.4 seconds, Korean input and output in a terminal, update rollback, recovery after killing the launcher (54 seconds) and removal all worked |
+| Visible windows | None |
+| Memory without terminals | launcher 38MB, daemon 56MB, host 7MB, conhost 8MB |
 
-새 버전이 붙은 지 2초가 지나 죽으면 화면은 이미 성공이라고 알린 뒤다. 그래도 30초 안이면 launcher가 앞 버전으로 되돌리고 화면에는 업데이트 단추가 다시 보인다.
+If a new version dies more than 2 seconds after attaching, the screen has already reported success. Within 30 seconds the launcher still goes back to the previous version, and the update button appears on screen again.
 
-## 사용자가 재부팅할 때 확인할 것
+## What to check when the user reboots
 
-재부팅과 로그아웃은 하지 않았다. 다음에 재부팅하고 로그인하면 본다.
+No reboot or logout was done. Check these after the next reboot and login.
 
-1. 1분쯤 안에 `.\node.exe daemon.mjs status`가 "켜져 있다"라고 하는지
-2. 맥북 krill이 스스로 다시 붙는지
-3. 재부팅 전의 터미널이 끝난 기록으로 보이는지
+1. Whether `.\node.exe daemon.mjs status` says "켜져 있다" ("running") within about a minute
+2. Whether krill on the local Mac reattaches by itself
+3. Whether terminals from before the reboot appear as ended records
 
-## 남은 것
+## Remaining
 
-- 업데이트 단추는 데몬 파일만 바꾼다. Node, 호스트, launcher가 바뀐 버전은 파일서버에서 설치 명령을 다시 실행한다.
-- 켜진 채 다시 설치하면 데몬과 호스트 파일은 바로 바뀌지만, 돌고 있는 launcher는 다음 로그인까지 옛 코드로 돈다. → D4에서 풀었다([42-d4-daemon-hardening.md](42-d4-daemon-hardening.md)).
-- 버전은 앞뒤를 가리지 않고 "다르다"로만 본다. krill 앱이 데몬보다 오래됐으면 단추가 데몬을 옛 버전으로 바꾼다. 그래서 안내 문구는 "새 버전"이 아니라 "이 앱에 든 버전"이라고 한다. → D4에서 앞뒤를 가린다([42-d4-daemon-hardening.md](42-d4-daemon-hardening.md)).
-- Node 24.24.0으로 바꾸면서 D1 확인 묶음 전체를 파일서버에서 다시 돌려 통과했다.
+- The update button replaces only the daemon files. For a version where Node, the host or the launcher changed, run the install command again on the Windows host.
+- Reinstalling while running replaces the daemon and host files right away, but the running launcher keeps its old code until the next login. → Solved in D4 ([42-d4-daemon-hardening.md](42-d4-daemon-hardening.md)).
+- Versions are only compared as "different", without telling which is newer. If the krill app is older than the daemon, the button changes the daemon to the older version. The text therefore says "the version in this app", not "a new version". → D4 tells which is newer ([42-d4-daemon-hardening.md](42-d4-daemon-hardening.md)).
+- After switching to Node 24.24.0, the whole D1 check bundle was run again on the Windows host and passed.

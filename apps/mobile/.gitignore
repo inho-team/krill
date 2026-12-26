@@ -1,9 +1,9 @@
-# Expo가 app.json으로 만든다. 손으로 고치지 않는다.
+# Expo generates this from app.json. Do not edit by hand.
 /ios/
 /android/
 .expo/
 expo-env.d.ts
 
-# Firebase가 준 Android 앱 설정. 저장소에 올리지 않는다.
+# The Android app settings from Firebase. Do not commit them.
 google-services.json
 /modules/*/android/build/

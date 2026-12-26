@@ -11,10 +11,10 @@ import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 import { gitProblem } from './use-git'
 
-/** 바로 풀지 않은 까닭. 충돌 표시가 남았거나, 확인하지 못했거나, 폰에 저장하지 않은 글이 있다. */
+/** Why it was not resolved right away: conflict markers remain, it could not be checked, or the phone has unsaved text. */
 type Held = { path: string; why: 'markers' | 'unchecked' | 'unsaved' }
 
-/** 충돌로 멈춘 작업을 푼다: 파일마다 고르고, 다 풀면 이어 하고, 아니면 그만둔다. */
+/** Resolves an operation stopped by conflicts: choose for each file, continue once all are resolved, or abort. */
 export function Conflicts({
   host,
   id,
@@ -28,9 +28,9 @@ export function Conflicts({
   id: string
   status: GitStatus
   source: Git | undefined
-  /** 끊겼거나 다른 동작을 보내는 중이다. */
+  /** Disconnected, or sending another action. */
   off: boolean
-  /** 변경 화면의 동작 보내기. 결과 줄도 그 화면이 보인다. */
+  /** The change screen's way of sending actions. That screen also shows the result line. */
   onAct(action: GitAction, done: string): void
   onChanged(): void
 }) {
@@ -48,7 +48,7 @@ export function Conflicts({
     if (!source) return
     setProblem('')
     setHeld(undefined)
-    // 폰에서 고치던 글을 저장하지 않았으면 디스크의 파일은 아직 옛 내용이다.
+    // If text edited on the phone was not saved, the file on disk still has the old content.
     if (how === 'resolved' && editDraft(editKey(host, id, path)).exists()) return setHeld({ path, why: 'unsaved' })
     setWorking(true)
     try {

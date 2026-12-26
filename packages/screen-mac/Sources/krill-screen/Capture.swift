@@ -3,11 +3,11 @@ import KrillScreenCore
 @preconcurrency import ScreenCaptureKit
 import VideoToolbox
 
-/// 주 모니터. 좌표는 점, 캡처 크기는 픽셀로 잰다(Retina에서는 둘이 다르다).
+/// The main display. Coordinates are in points and the capture size is in pixels (they differ on Retina).
 struct Display: Equatable {
   let id: CGDirectDisplayID
   let bounds: CGRect
-  /// 보낼 영상의 크기.
+  /// Size of the video to send.
   let width: Int
   let height: Int
 
@@ -23,13 +23,13 @@ struct Display: Equatable {
   }
 }
 
-/// 화면을 캡처하고 H.264로 압축해 넘긴다. 모든 상태는 queue에서만 만진다.
+/// Captures the screen, encodes it as H.264 and hands it over. All state is touched only on queue.
 final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
   private static let framesPerSecond: Int32 = 60
   private static let bitsPerSecond = 15_000_000
-  /// 압축 중이거나 소켓이 아직 받아 가지 않은 프레임의 한도.
+  /// Limit on frames being encoded or not yet taken by the socket.
   private static let pendingLimit = 4
-  /// 마지막 화면 하나와 압축 중인 화면을 붙들어도 캡처가 멈추지 않을 만큼.
+  /// Enough that capture does not stall while the latest picture and the ones being encoded are held.
   private static let capturePool = 8
 
   private let display: Display
@@ -41,10 +41,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
   private var encoder: VTCompressionSession?
   private var gate = FrameGate(limit: pendingLimit)
   private var picture: CVImageBuffer?
-  /// 마지막 화면을 캡처한 시각. 한 번 압축하면 비운다.
+  /// When the latest picture was captured. Cleared once it has been encoded.
   private var pictureAt: Double?
 
-  /// fail은 여러 번 부를 수 있다.
+  /// fail may be called more than once.
   init(
     display: Display, queue: DispatchQueue, send: @escaping (Data, @escaping () -> Void) -> Void,
     fail: @escaping (String) -> Void
@@ -63,7 +63,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
         let stream = try await openStream()
         queue.async { self.stream = stream }
       } catch {
-        queue.async { self.fail("화면 캡처를 시작하지 못했다(\((error as NSError).code))") }
+        queue.async { self.fail("could not start screen capture (\((error as NSError).code))") }
       }
     }
   }
@@ -78,7 +78,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
     pump()
   }
 
-  // ── 캡처 ──
+  // ── Capture ──
 
   private func openStream() async throws -> SCStream {
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -100,10 +100,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
   }
 
   func stream(_ stream: SCStream, didStopWithError error: Error) {
-    queue.async { self.fail("화면 캡처가 중단됐다(\((error as NSError).code))") }
+    queue.async { self.fail("screen capture stopped (\((error as NSError).code))") }
   }
 
-  /// 화면이 멈춰 있으면 complete가 오지 않는다. 그래서 마지막 화면을 들고 있는다.
+  /// No complete frame arrives while the screen is still, so keep the latest picture.
   func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
     guard let image = sample.imageBuffer,
       let info = (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
@@ -117,7 +117,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
     pump()
   }
 
-  // ── 압축 ──
+  // ── Encoding ──
 
   private func makeEncoder() -> VTCompressionSession? {
     var session: VTCompressionSession?
@@ -127,7 +127,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
       imageBufferAttributes: nil, compressedDataAllocator: nil, outputCallback: nil, refcon: nil,
       compressionSessionOut: &session)
     guard status == noErr, let session else {
-      fail("영상 압축기를 만들지 못했다(\(status))")
+      fail("could not create the video encoder (\(status))")
       return nil
     }
     let settings: [(CFString, CFTypeRef)] = [
@@ -136,12 +136,13 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
       (kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel),
       (kVTCompressionPropertyKey_AverageBitRate, Self.bitsPerSecond as CFNumber),
       (kVTCompressionPropertyKey_ExpectedFrameRate, Self.framesPerSecond as CFNumber),
-      // 한 장이 커서 느린 망을 오래 막는다. 잃는 프레임이 없으니 데몬이 청할 때만 보낸다.
+      // A keyframe is large and blocks a slow network for a long time. No frames are lost, so send one only when the
+      // daemon asks.
       (kVTCompressionPropertyKey_MaxKeyFrameInterval, Int32.max as CFNumber),
     ]
     for (key, value) in settings {
       let status = VTSessionSetProperty(session, key: key, value: value)
-      if status != noErr { log("압축 설정을 바꾸지 못했다: \(key) \(status)") }
+      if status != noErr { log("could not change an encoder setting: \(key) \(status)") }
     }
     return session
   }
@@ -150,7 +151,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
     guard let encoder, let picture, let key = gate.next() else { return }
     let ptsMs = pictureAt ?? now()
     pictureAt = nil
-    // 같은 화면을 다시 압축할 때도 시각이 늘어나도록 캡처 시각 대신 지금 시각을 쓴다.
+    // Use the current time instead of the capture time, so time still advances when the same picture is encoded again.
     let status = VTCompressionSessionEncodeFrame(
       encoder, imageBuffer: picture, presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
       duration: .invalid, frameProperties: key ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil,
@@ -158,11 +159,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
     ) { [weak self] status, _, sample in
       self?.queue.async { self?.encoded(status, sample, ptsMs: ptsMs, askedKey: key) }
     }
-    if status != noErr { fail("영상 압축에 실패했다(\(status))") }
+    if status != noErr { fail("video encoding failed (\(status))") }
   }
 
   private func encoded(_ status: OSStatus, _ sample: CMSampleBuffer?, ptsMs: Double, askedKey: Bool) {
-    guard status == noErr else { return fail("영상 압축에 실패했다(\(status))") }
+    guard status == noErr else { return fail("video encoding failed (\(status))") }
     guard let sample else {
       gate.skipped(key: askedKey)
       return pumpLater()
@@ -176,12 +177,12 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
     }
   }
 
-  /// 압축기가 거듭 버릴 때 쉬지 않고 돌지 않게 한 프레임 쉰다.
+  /// Waits one frame so that repeated drops by the encoder do not cause a busy loop.
   private func pumpLater() {
     queue.asyncAfter(deadline: .now() + 1 / Double(Self.framesPerSecond)) { [weak self] in self?.pump() }
   }
 
-  /// 키프레임은 설정(kind 2)과 프레임(kind 3)으로 나눈다. 보낼 수 없는 프레임이면 nil.
+  /// Splits a keyframe into config (kind 2) and frame (kind 3). nil if the frame cannot be sent.
   private func packets(_ sample: CMSampleBuffer, key: Bool, ptsMs: Double) -> Data? {
     guard let avcc = try? sample.dataBuffer?.dataBytes(), let picture = annexB(avcc: avcc) else { return nil }
     func packet(_ kind: UInt8, _ data: Data) -> Data? {
@@ -202,7 +203,7 @@ private func isKey(_ sample: CMSampleBuffer) -> Bool {
   return !(info?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false)
 }
 
-/// SPS와 PPS를 시작 코드 형식으로 잇는다.
+/// Joins the SPS and PPS in the start code format.
 private func parameterSets(_ format: CMFormatDescription) -> Data? {
   var out = Data()
   for index in 0..<2 {

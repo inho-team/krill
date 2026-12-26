@@ -34,7 +34,7 @@ const terminal = (connectionId: string, id = 't1'): ConnectionTerminal => ({
   openedAt: 0,
 })
 const seen = { algorithm: 'ssh-ed25519', fingerprint: `SHA256:${'a'.repeat(43)}` }
-const locked = () => new RequestFailed('refused', '잠김', 'locked', 403)
+const locked = () => new RequestFailed('refused', 'locked', 'locked', 403)
 const prompt = (attempt = 'a1'): ConnectionResult => ({
   state: 'prompt',
   prompt: { attempt, connectionId: 'dev', kind: 'password', prompts: [{ prompt: '', echo: false }] },
@@ -55,7 +55,7 @@ function setup(fresh = false) {
   return { api, unlock, o: new ServerOpening(api, 'dev', unlock, fresh) }
 }
 
-test('지문을 받아들이고 비밀번호에 답하면 열린다', async () => {
+test('opens after accepting the fingerprint and answering the password', async () => {
   const { api, o } = setup()
   api.open.mockResolvedValueOnce({ state: 'host_key', question: { kind: 'first', connectionId: 'dev', seen } })
   api.open.mockResolvedValueOnce(prompt())
@@ -69,7 +69,7 @@ test('지문을 받아들이고 비밀번호에 답하면 열린다', async () =
   expect(o.step).toEqual({ kind: 'opened', terminal: terminal('dev') })
 })
 
-test('잠겨 있으면 PIN을 받은 뒤 이어서 하고, 감춰져 있던 터미널이 있으면 새로 열지 않는다', async () => {
+test('when locked, continues after getting the PIN, and does not open a new terminal if a hidden one exists', async () => {
   const { api, unlock, o } = setup()
   api.open.mockRejectedValueOnce(locked())
   await o.start()
@@ -84,7 +84,7 @@ test('잠겨 있으면 PIN을 받은 뒤 이어서 하고, 감춰져 있던 터�
   expect(o.step).toEqual({ kind: 'opened', terminal: terminal('dev', 'new') })
   expect(api.open).toHaveBeenCalledTimes(1)
 
-  // 새로 열기로 했으면 열린 것이 있어도 연다.
+  // If asked to open a new one, opens it even when one is open.
   const other = setup(true)
   other.api.open.mockRejectedValueOnce(locked())
   await other.o.start()
@@ -94,7 +94,7 @@ test('잠겨 있으면 PIN을 받은 뒤 이어서 하고, 감춰져 있던 터�
   expect(other.api.open).toHaveBeenLastCalledWith('dev', expect.anything(), 'tk')
 })
 
-test('바뀐 키를 받다가 잠겨 있으면 PIN 뒤에 그 키를 받는다', async () => {
+test('if locked while accepting a changed key, accepts that key after the PIN', async () => {
   const { api, unlock, o } = setup()
   const previous = { ...seen, fingerprint: `SHA256:${'b'.repeat(43)}` }
   api.open.mockResolvedValueOnce({
@@ -111,14 +111,14 @@ test('바뀐 키를 받다가 잠겨 있으면 PIN 뒤에 그 키를 받는다',
   expect(o.step.kind).toBe('opened')
 })
 
-test('물음을 보이다가 닫으면 그만둔다고 알린다', async () => {
+test('closing while a prompt is shown tells the computer we gave up', async () => {
   const { api, o } = setup()
   api.open.mockResolvedValueOnce(prompt())
   await o.start()
   o.leave()
   expect(api.answer).toHaveBeenCalledWith({ attempt: 'a1', answers: null })
 
-  // 붙는 중에 닫았는데 뒤늦게 물음이 와도 같다.
+  // The same if it is closed while connecting and a prompt arrives late.
   const late = setup()
   let reply!: (r: ConnectionResult) => void
   late.api.open.mockReturnValueOnce(new Promise((r) => (reply = r)))
@@ -129,14 +129,14 @@ test('물음을 보이다가 닫으면 그만둔다고 알린다', async () => {
   expect(late.api.answer).toHaveBeenCalledWith({ attempt: 'a2', answers: null })
 })
 
-test('실패한 까닭을 보이고 다시 시작한다', async () => {
+test('shows why it failed and starts again', async () => {
   const { api, o } = setup()
   api.open.mockResolvedValueOnce({ state: 'failed', connectionId: 'dev', failure: 'refused', message: '' })
   await o.start()
   expect(o.step).toEqual({ kind: 'failed', connectionId: 'dev', failure: 'refused' })
   api.open.mockResolvedValueOnce(prompt())
   await o.start()
-  api.answer.mockRejectedValueOnce(new RequestFailed('refused', '끝난 물음', 'not_found', 404))
+  api.answer.mockRejectedValueOnce(new RequestFailed('refused', 'expired prompt', 'not_found', 404))
   await o.answer(['pw'])
   expect(o.step).toMatchObject({ kind: 'problem', expired: true })
   api.open.mockRejectedValueOnce(new RequestFailed('unreachable'))
@@ -144,41 +144,41 @@ test('실패한 까닭을 보이고 다시 시작한다', async () => {
   expect(o.step).toMatchObject({ kind: 'problem', expired: false })
 })
 
-test('그룹별로 이름 순서로 묶고, 그룹이 없는 것은 끝에 둔다', () => {
+test('groups by group in name order and puts ungrouped ones last', () => {
   const groups = connectionGroups({
     connections: [
-      conn('나'),
-      conn('다', { group: '회사' }),
-      conn('가', { group: '회사' }),
-      conn('집', { group: '개인' }),
+      conn('b'),
+      conn('c', { group: 'Work' }),
+      conn('a', { group: 'Work' }),
+      conn('home', { group: 'Personal' }),
     ],
-    terminals: [terminal('가')],
+    terminals: [terminal('a')],
   })
   expect(groups.map((g) => [g.group, g.rows.map((r) => r.connection.id)])).toEqual([
-    ['개인', ['집']],
-    ['회사', ['가', '다']],
-    ['', ['나']],
+    ['Personal', ['home']],
+    ['Work', ['a', 'c']],
+    ['', ['b']],
   ])
   expect(groups[1]!.rows[0]!.terminals).toHaveLength(1)
 })
 
-test('빠른 이동에서 이름, 주소, 그룹으로 찾는다', () => {
-  const items = connectionJumps([conn('dev', { name: '개발', group: 'work', port: 2222 }), conn('b')])
+test('finds by name, address and group in quick jump', () => {
+  const items = connectionJumps([conn('dev', { name: 'Development', group: 'work', port: 2222 }), conn('b')])
   expect(items[0]!.detail).toBe('me@example.com:2222')
   expect(findJumps(items, 'work').map((x) => x.to)).toEqual([{ kind: 'server', id: 'dev' }])
   expect(addressOf(conn('b'))).toBe('me@example.com')
 })
 
-test('실패한 까닭의 문구', () => {
+test('the wording for each failure', () => {
   const say = (...a: ConstructorParameters<typeof RequestFailed>) => connectionProblem(t, new RequestFailed(...a))
   expect(say('unreachable')).toBe(t('knowledge.error.offline'))
   expect(say('unreachable', undefined, undefined, 404)).toBe(t('ssh.unsupported'))
-  expect(say('refused', '포트가 틀렸다', 'bad_request', 400)).toBe('포트가 틀렸다')
-  expect(say('refused', '없다', 'not_found', 404)).toBe(t('ssh.notFound'))
-  expect(() => connectionProblem(t, new TypeError('버그'))).toThrow('버그')
+  expect(say('refused', 'The port is wrong', 'bad_request', 400)).toBe('The port is wrong')
+  expect(say('refused', 'missing', 'not_found', 404)).toBe(t('ssh.notFound'))
+  expect(() => connectionProblem(t, new TypeError('bug'))).toThrow('bug')
 })
 
-test('잠금을 푼 표는 머리말로만 보낸다', async () => {
+test('sends the unlock token only in a header', async () => {
   const doFetch = vi.fn<Fetch>(async () => Response.json({ ok: true }))
   const api = connections(doFetch, { origin: 'http://pc', token: 'device', deviceId: 'd' } as never)
   await api.remove('tk', 'a/b')

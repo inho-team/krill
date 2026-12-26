@@ -12,7 +12,7 @@ import { Button, Note, openSession, Screen } from '../src/ui/parts'
 import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 
-/** 답할 일을 한 건씩 차례로 보인다. 답이 풀리면 다음 것으로 넘어간다. */
+/** Shows the things to answer one at a time. Once one is resolved, it moves to the next. */
 export default function Answer() {
   const { first } = useLocalSearchParams<{ first?: string }>()
   const { lists } = useConnection()
@@ -21,9 +21,9 @@ export default function Answer() {
   const [pinned, setPinned] = useState(first)
   const ask = nextAsk(asks, later, pinned)
   const key = ask && askKey(ask)
-  // 보던 질문은 앞에 새 질문이 생겨도 그대로 둔다.
+  // Keep the question being viewed even if a new one appears before it.
   if (key !== undefined && key !== pinned) setPinned(key)
-  // 처음 열렸을 때와 다음 질문으로 바뀐 직후의 누름은 받지 않는다.
+  // Ignore presses right after opening and right after moving to the next question.
   useLayoutEffect(() => gate.changed(), [key, ask?.item.revision])
 
   if (!ask || !key)

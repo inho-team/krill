@@ -1,28 +1,28 @@
 import type { DeviceInput, DeviceStatus } from '@pitter/protocol'
 
-/** 앱 → 기기 화면 페이지 */
+/** App → device screen page */
 export type ToPage =
-  /** 새 연결이 열렸다. 앞 연결의 그림과 디코더를 버린다. jpeg: 서버가 JPEG로도 줄 수 있다(iOS). */
+  /** A new connection opened. Drop the previous connection's image and decoder. jpeg: the server can also send JPEG (iOS). */
   | { type: 'open'; jpeg?: true }
   | { type: 'status'; status: DeviceStatus }
-  /** 프레임 하나(base64). */
+  /** One frame (base64). */
   | { type: 'frame'; data: string }
-  /** 연결이 끝났다. 디코더를 닫는다. */
+  /** The connection ended. Close the decoder. */
   | { type: 'close' }
-  /** 손가락으로 조작해도 되는지. */
+  /** Whether finger control is allowed. */
   | { type: 'allow'; on: boolean }
-  /** 에이전트가 마지막으로 누른 자리(0..1). 브라우저 페이지에서만 쓴다. */
+  /** Where the agent last pressed (0..1). Used only on browser pages. */
   | { type: 'point'; at: { x: number; y: number } | null }
 
-/** 기기 화면 페이지 → 앱 */
+/** Device screen page → app */
 export type FromPage =
-  /** 페이지가 떴다. 다시 뜨면 또 온다. h264가 false면 이 폰은 Android 화면을 풀 수 없다. */
+  /** The page has loaded. It comes again on a reload. If h264 is false, this phone cannot decode Android screens. */
   | { type: 'ready'; h264: boolean }
-  /** 손가락 입력. cancelled: 시스템 동작이 가로채 끝났다. */
+  /** Finger input. cancelled: it ended because a system gesture took over. */
   | { type: 'send'; input: DeviceInput; cancelled?: true }
-  /** 이 연결의 그림을 그렸다. */
+  /** Drew an image from this connection. */
   | { type: 'drawn' }
-  /** 페이지가 정한 상태(그림을 풀지 못했다는 것까지 든다). */
+  /** The state the page settled on (including that it could not decode the image). */
   | { type: 'status'; status: DeviceStatus }
-  /** 상태를 바꾸지 않는 잠깐 알림(bad_input, input_failed). */
+  /** A brief notice that does not change the state (bad_input, input_failed). */
   | { type: 'notice'; code: string }

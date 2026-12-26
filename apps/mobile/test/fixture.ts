@@ -10,11 +10,11 @@ import {
   type TreeRepo,
 } from '@pitter/protocol'
 
-/** 가짜 목록. 단위 시험과 시험용 서버(scripts/fake-server.mts)가 함께 쓴다. */
+/** Fake lists. Shared by the unit tests and the test server (scripts/fake-server.mts). */
 export const hosts: HostSummary[] = [
   { id: 'laptop', name: '노트북', isLocal: true, state: 'connected', latencyMs: 32 },
-  { id: 'pc', name: '작업용 PC', isLocal: false, state: 'connected', latencyMs: 18 },
-  { id: 'server', name: '서버', isLocal: false, state: 'disconnected' },
+  { id: 'pc', name: 'Work PC', isLocal: false, state: 'connected', latencyMs: 18 },
+  { id: 'server', name: 'Server', isLocal: false, state: 'disconnected' },
 ]
 
 const session = (hostId: string, sessionId: string, more: Partial<AgentSummary>): AgentSummary => ({
@@ -32,13 +32,13 @@ export const sessions = (now = 0): Record<string, AgentSummary[]> => ({
   laptop: [
     session('laptop', 'assistant', {
       title: 'Pitter',
-      lastMessage: '서하가 릴리스 노트를 쓰고 있어요.',
+      lastMessage: '서하 is writing the release notes.',
       updatedAt: now - 720_000,
     }),
     session('laptop', 'release', {
       worktreeId: 'release',
       status: 'working',
-      title: '릴리스 노트',
+      title: 'Release notes',
       lastMessage: 'Reading git log v0.3.0..v0.3.1',
       model: 'claude-opus-5-6',
       updatedAt: now,
@@ -46,8 +46,8 @@ export const sessions = (now = 0): Record<string, AgentSummary[]> => ({
   ],
   pc: [
     session('pc', 'setup', {
-      title: '설치 확인',
-      lastMessage: 'Windows 설치 확인을 마쳤어요',
+      title: 'Check installation',
+      lastMessage: 'Finished checking the Windows installation',
       updatedAt: now - 480_000,
     }),
     session('pc', 'upload', {
@@ -55,7 +55,7 @@ export const sessions = (now = 0): Record<string, AgentSummary[]> => ({
       agent: 'codex',
       status: 'attention',
       title: 'Fix flaky upload test',
-      lastMessage: '어느 방식으로 고칠까요? 시간 고정은 원인을 없애고, 재시도는 빨리 끝나요.',
+      lastMessage: 'Which way should I fix it? Fixing the clock removes the cause; retrying is quicker.',
       updatedAt: now - 120_000,
     }),
   ],
@@ -95,10 +95,10 @@ const member = (id: string, name: string, color: string, role: string, bound?: M
   ...(bound ? { session: bound } : {}),
 })
 export const members: Member[] = [
-  member('seoha', '서하', '#B34A2D', '릴리스', { hostId: 'laptop', worktreeId: 'release', sessionId: 'release' }),
-  member('taeo', '태오', '#4B76D1', '확인', { hostId: 'pc', worktreeId: 'main', sessionId: 'setup' }),
-  member('harin', '하린', '#348F63', '배포 담당'),
-  member('minjae', '민재', '#8455C9', '구조 담당'),
+  member('seoha', '서하', '#B34A2D', 'Release', { hostId: 'laptop', worktreeId: 'release', sessionId: 'release' }),
+  member('taeo', '태오', '#4B76D1', 'Checks', { hostId: 'pc', worktreeId: 'main', sessionId: 'setup' }),
+  member('harin', '하린', '#348F63', 'Deployment'),
+  member('minjae', '민재', '#8455C9', 'Architecture'),
 ]
 const team = (id: string, name: string, memberIds: string[], leadId: string | null): Team => ({
   id,
@@ -129,10 +129,10 @@ const ticket = (number: number, title: string, status: Ticket['status'], assigne
   updatedAt: 0,
 })
 export const tickets: Ticket[] = [
-  ticket(41, '업데이트 화면 직접 확인', 'todo', null),
-  ticket(40, '릴리스 노트와 설치 결과 기록', 'progress', 'seoha'),
-  ticket(46, '위키 브랜치 정리', 'review', 'minjae'),
-  ticket(39, '서명한 설치 파일 확인', 'done', 'taeo'),
+  ticket(41, 'Check the update screen by hand', 'todo', null),
+  ticket(40, 'Record release notes and install results', 'progress', 'seoha'),
+  ticket(46, 'Clean up wiki branches', 'review', 'minjae'),
+  ticket(39, 'Check the signed installers', 'done', 'taeo'),
 ]
 
 export const approvalItem = (id: string, title: string, detail: string): AgentItem => ({
@@ -143,45 +143,45 @@ export const approvalItem = (id: string, title: string, detail: string): AgentIt
     title,
     detail,
     options: [
-      { id: 'allow', label: '허용', intent: 'allow' },
-      { id: 'deny', label: '거절', intent: 'deny' },
+      { id: 'allow', label: 'Allow', intent: 'allow' },
+      { id: 'deny', label: 'Deny', intent: 'deny' },
     ],
     state: 'pending',
   },
 })
 
-/** 세션마다 주고받은 말. */
+/** The messages exchanged in each session. */
 export const talks = (): Record<string, AgentItem[]> => ({
   assistant: [
-    { id: 'u1', revision: 1, kind: 'user', text: '오늘 뭐 하고 있어?' },
-    { id: 'a1', revision: 1, kind: 'assistant', text: '서하가 릴리스 노트를 쓰고 있어요.' },
+    { id: 'u1', revision: 1, kind: 'user', text: 'What are you up to today?' },
+    { id: 'a1', revision: 1, kind: 'assistant', text: '서하 is writing the release notes.' },
   ],
   release: [
-    { id: 'u1', revision: 1, kind: 'user', text: '0.3.1 릴리스 노트를 정리해 줘' },
-    { id: 'r1', revision: 1, kind: 'reasoning', text: '지난 태그부터 본다' },
+    { id: 'u1', revision: 1, kind: 'user', text: 'Put together the 0.3.1 release notes' },
+    { id: 'r1', revision: 1, kind: 'reasoning', text: 'Start from the last tag' },
     ...['git log --oneline v0.3.0..v0.3.1', 'cat CHANGELOG.md', 'pnpm test'].map((input, i): AgentItem => ({
       id: `x${i}`,
       revision: 1,
       kind: 'tool',
-      tool: { name: 'Bash', input, state: i === 2 ? 'failed' : 'completed', output: `${input}의 결과` },
+      tool: { name: 'Bash', input, state: i === 2 ? 'failed' : 'completed', output: `result of ${input}` },
     })),
     {
       id: 'a1',
       revision: 1,
       kind: 'assistant',
       text: [
-        '## 바뀐 것',
-        '**설치 파일**은 두 개예요. `Pitter.dmg`를 먼저 확인하세요.',
-        '1. 서명을 확인했어요\n2. 설치해 봤어요\n   - macOS\n   - Windows',
-        '| 파일 | 크기 | 결과 |\n| --- | ---: | --- |\n| Pitter.dmg | 120MB | 통과 |\n| Pitter.exe | 98MB | 통과 |',
+        '## Changes',
+        'There are two **installers**. Check `Pitter.dmg` first.',
+        '1. Checked the signature\n2. Tried installing it\n   - macOS\n   - Windows',
+        '| File | Size | Result |\n| --- | ---: | --- |\n| Pitter.dmg | 120MB | Pass |\n| Pitter.exe | 98MB | Pass |',
         '```sh\npnpm --filter @pitter/desktop exec electron-builder --mac --config.mac.identity=null --publish never\n```',
-        '자세한 내용은 [릴리스 문서](https://example.com/release)에 있어요.',
+        'See the [release document](https://example.com/release) for details.',
       ].join('\n\n'),
     },
   ],
-  setup: [{ id: 'a1', revision: 1, kind: 'assistant', text: 'Windows 설치 확인을 마쳤어요' }],
+  setup: [{ id: 'a1', revision: 1, kind: 'assistant', text: 'Finished checking the Windows installation' }],
   upload: [
-    { id: 'u1', revision: 1, kind: 'user', text: '업로드 시험이 가끔 실패해. 고쳐 줘' },
+    { id: 'u1', revision: 1, kind: 'user', text: 'The upload test fails sometimes. Fix it' },
     {
       id: 'q1',
       revision: 1,
@@ -191,10 +191,10 @@ export const talks = (): Record<string, AgentItem[]> => ({
         questions: [
           {
             id: 'how',
-            text: '어느 방식으로 고칠까요?',
+            text: 'Which way should I fix it?',
             options: [
-              { id: 'clock', label: '시간 고정', description: '원인을 없애요' },
-              { id: 'retry', label: '재시도', description: '빨리 끝나요' },
+              { id: 'clock', label: 'Fix the clock', description: 'Removes the cause' },
+              { id: 'retry', label: 'Retry', description: 'Quicker' },
             ],
             multi: false,
             skippable: false,
@@ -211,15 +211,15 @@ export const talks = (): Record<string, AgentItem[]> => ({
         questions: [
           {
             id: 'where',
-            header: '범위',
-            text: '어디까지 바꿀까요?',
+            header: 'Scope',
+            text: 'How much should I change?',
             options: [
-              { id: 'web', label: '웹' },
-              { id: 'server', label: '서버' },
-              { id: 'app', label: '앱' },
+              { id: 'web', label: 'Web' },
+              { id: 'server', label: 'Server' },
+              { id: 'app', label: 'App' },
             ],
             multi: true,
-            free: { multiline: true, allowEmpty: false, placeholder: '다른 곳이 있으면 쓰세요' },
+            free: { multiline: true, allowEmpty: false, placeholder: 'Name any other places' },
             skippable: false,
           },
         ],
@@ -228,7 +228,7 @@ export const talks = (): Record<string, AgentItem[]> => ({
   ],
 })
 
-/** 서버가 연결 직후 보내는 순서 그대로다(packages/server/src/app/ws.ts). */
+/** Exactly the order the server sends right after connecting (packages/server/src/app/ws.ts). */
 export function greeting(now = 0): ServerMessage[] {
   return [
     { v: 1, type: 'hosts.changed', hosts },

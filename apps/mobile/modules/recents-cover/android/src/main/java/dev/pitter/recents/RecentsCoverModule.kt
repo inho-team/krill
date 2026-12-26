@@ -7,7 +7,7 @@ import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
-/** 앱 전환 화면에 앱의 내용이 보이지 않게 한다. JS가 덮개를 그리는 것은 시스템이 화면을 찍은 뒤라 늦다. */
+/** Keeps the app's content out of the app switcher. A cover drawn by JS comes too late, after the system has captured the screen. */
 class RecentsCoverModule : Module() {
   private var covered = false
 
@@ -19,7 +19,7 @@ class RecentsCoverModule : Module() {
       appContext.currentActivity?.let(::apply)
     }.runOnQueue(Queues.MAIN)
 
-    // 액티비티가 새로 만들어지면 설정이 사라진다.
+    // The setting is lost when the activity is recreated.
     OnActivityEntersForeground { appContext.currentActivity?.let(::apply) }
   }
 
@@ -28,7 +28,7 @@ class RecentsCoverModule : Module() {
       activity.setRecentsScreenshotEnabled(!covered)
       return
     }
-    // Android 12까지는 앱 전환 화면만 가리는 방법이 없다. 화면 캡처도 함께 막힌다.
+    // Up to Android 12 there is no way to hide only the app switcher preview. Screenshots are blocked as well.
     val flag = WindowManager.LayoutParams.FLAG_SECURE
     if (covered) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
   }

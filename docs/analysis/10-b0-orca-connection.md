@@ -1,86 +1,86 @@
-# B0 orca 연결 검증 결과
+# B0 orca connection results
 
-- 날짜: 2026-12-19
-- 계획: [2026-12-18-krill-b0-orca-connection.md](../superpowers/plans/2026-12-18-krill-b0-orca-connection.md)
-- 탐침 코드: `spikes/b0-orca/` (버리는 시험, 관찰 표본은 `spikes/b0-orca/observed/`)
+- Date: 2026-12-19
+- Plan: [2026-12-18-krill-b0-orca-connection.md](../superpowers/plans/2026-12-18-krill-b0-orca-connection.md)
+- Probe code: `spikes/b0-orca/` (throwaway trial; observed samples are in `spikes/b0-orca/observed/`)
 
-## 대상
+## Targets
 
-| 기기 | orca 앱 | 런타임 프로토콜 | 연결 |
+| Device | orca app | Runtime protocol | Connection |
 | --- | --- | --- | --- |
-| 맥북(이 컴퓨터) | 1.4.310 | 3 | `ws://127.0.0.1:6768`, 접속 링크 페어링 |
-| 맥미니 | 1.4.295 | 3 | `ws://<테일넷 주소>:6768`, 접속 링크 페어링 |
+| Local Mac (this computer) | 1.4.310 | 3 | `ws://127.0.0.1:6768`, paired with an access link |
+| Remote Mac | 1.4.295 | 3 | `ws://<tailnet address>:6768`, paired with an access link |
 
-- orca 클라이언트 코드: 고정 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e` 클론을 직접 import해 esbuild로 묶었다. 끌려온 클론 파일 154개, 외부 패키지 `tweetnacl`, `ws`, `zod` 3개다. orca 소스 일부가 모듈 최상단에서 `__dirname`을 써서, ESM으로 묶을 때 CommonJS 전역 배너가 필요했다(`spikes/b0-orca/scripts/esm-banner.mjs`).
-- 두 기기의 앱 버전이 다르고 클론 커밋과도 다르다. 그래도 같은 탐침이 두 기기에서 모두 통과했다(맥북 15개, 맥미니 14개 — unix 소켓 시험은 맥북 전용). 리뷰 뒤 스트림 코드를 고치고 맥북에서 15개를 다시 통과시켰다.
+- orca client code: the clone at pinned commit `2bff2a6317e7cfbd7edc011fe96d4649975b696e` was imported directly and bundled with esbuild. It pulled in 154 files from the clone and 3 external packages: `tweetnacl`, `ws` and `zod`. Some orca sources use `__dirname` at the top level of a module, so bundling as ESM needed a banner with the CommonJS globals (`spikes/b0-orca/scripts/esm-banner.mjs`).
+- The two devices run different app versions, and both differ from the clone commit. The same probes still passed on both (15 on the local Mac, 14 on the remote Mac; the unix socket test applies only to the local Mac). After review the stream code was fixed and all 15 passed again on the local Mac.
 
-## 탐침 결과
+## Probe results
 
-| 탐침 | 맥북 | 맥미니 |
+| Probe | Local Mac | Remote Mac |
 | --- | --- | --- |
-| 페어링 후 `status.get` | 통과 | 통과 |
-| unix 소켓 `status.get` 응답, `terminal.subscribe` 거절 | 통과 | 해당 없음 |
-| 터미널 구독 첫 프레임 | 통과 | 통과 |
-| 입력 → 출력에 마커 | 통과 | 통과 |
-| 첫 프레임 스냅샷을 `@xterm/headless`에 재생 | 통과 | 통과 |
-| 구독 viewport로 PTY 크기 지정(`stty size` = `30 100`) | 통과 | 통과 |
-| 터미널 닫힘을 스트림이 알림 | 통과(`type: end`) | 통과 |
-| 폰 구독: 바이너리 능력 없으면 거절 | 통과 | 통과 |
-| 폰 구독: `subscribed` 응답 | 통과 | 통과 |
-| 폰 구독: 바이너리 출력 수신(관찰) | 받음(SnapshotStart·SnapshotChunk·SnapshotEnd·Output) | 받음(SnapshotStart·SnapshotEnd·Output·Metadata) |
-| `mobile-fit` 40×20 | 통과 | 통과 |
-| `restore`가 이전 크기로 | 통과 | 통과 |
-| 폰이 복원 없이 떠난 뒤 자동 복원(관찰, 75초) | 없음 | 없음 |
-| 폰 크기 중 입력 허용(관찰) | 실행에 따라 다름(아래) | 폰·client 없음 받음, 데스크톱 거절 |
-| native chat 생성 + 첫 메시지 → assistant 답 | 통과(이벤트 14개) | 통과(이벤트 16개) |
+| `status.get` after pairing | Passed | Passed |
+| unix socket answers `status.get`, rejects `terminal.subscribe` | Passed | Not applicable |
+| First frame of a terminal subscription | Passed | Passed |
+| Input → marker in the output | Passed | Passed |
+| Replaying the first-frame snapshot in `@xterm/headless` | Passed | Passed |
+| Setting the PTY size through the subscription viewport (`stty size` = `30 100`) | Passed | Passed |
+| Stream reports that the terminal closed | Passed (`type: end`) | Passed |
+| Phone subscription: rejected without the binary capability | Passed | Passed |
+| Phone subscription: `subscribed` response | Passed | Passed |
+| Phone subscription: binary output received (observation) | Received (SnapshotStart, SnapshotChunk, SnapshotEnd, Output) | Received (SnapshotStart, SnapshotEnd, Output, Metadata) |
+| `mobile-fit` 40×20 | Passed | Passed |
+| `restore` returns to the previous size | Passed | Passed |
+| Automatic restore after the phone leaves without restoring (observation, 75 s) | None | None |
+| Input accepted while at phone size (observation) | Varies by run (see below) | Accepted from the phone and with no client, rejected from the desktop |
+| Create a native chat + first message → assistant answer | Passed (14 events) | Passed (16 events) |
 
-## 확정 사항
+## What was settled
 
-### 1. 맥북도 페어링으로 붙는다(설계 5.1)
+### 1. The local Mac also connects by pairing (design 5.1)
 
-unix 소켓은 `status.get` 같은 단발 요청만 받고 스트리밍 메서드는 `method_not_supported: Method terminal.subscribe requires a streaming transport`로 거절한다. 터미널·에이전트 세션은 모두 스트림이라, 맥북 orca에도 원격과 같은 WebSocket + 페어링(`orca pair --address 127.0.0.1`)으로 붙는다. 설계 5.1절이 대비해 둔 "안 되면 원격과 같은 페어링" 쪽이다. 연결기는 기기 종류와 상관없이 한 가지 길만 가지면 된다.
+The unix socket accepts only one-shot requests such as `status.get` and rejects streaming methods with `method_not_supported: Method terminal.subscribe requires a streaming transport`. Terminals and agent sessions are all streams, so krill also connects to orca on the local Mac with WebSocket + pairing (`orca pair --address 127.0.0.1`), the same as for a remote device. This is the fallback that design section 5.1 prepared: "if that does not work, pair as with a remote device". The connector needs only one path regardless of the kind of device.
 
-### 2. 터미널 스냅샷은 xterm 직렬화다(설계 5.3)
+### 2. A terminal snapshot is an xterm serialization (design 5.3)
 
-데스크톱 구독(`client.type: 'desktop'`)은 JSON 응답 스트림이다.
+A desktop subscription (`client.type: 'desktop'`) is a stream of JSON responses.
 
-- 첫 프레임: `{ type: 'scrollback', serialized, lines, truncated, oscLinks, cwd, cols, rows, displayMode: 'auto' }`. 이미 출력이 있는 터미널에서는 `seq`도 왔다. `serialized`를 xterm에 그대로 쓰면 화면이 복원된다(`@xterm/headless`로 확인).
-- 이후: `{ type: 'data', chunk }`
-- 크기 변경 알림: `{ type: 'fit-override-changed', mode, cols, rows }` (`mobile-fit`, `remote-desktop-fit`)
-- 끝: `{ type: 'end' }`
-- 구독 때 넘긴 `viewport`가 PTY 크기를 정한다.
+- First frame: `{ type: 'scrollback', serialized, lines, truncated, oscLinks, cwd, cols, rows, displayMode: 'auto' }`. For a terminal that already had output, `seq` came too. Writing `serialized` to xterm as is restores the screen (confirmed with `@xterm/headless`).
+- After that: `{ type: 'data', chunk }`
+- Size change notice: `{ type: 'fit-override-changed', mode, cols, rows }` (`mobile-fit`, `remote-desktop-fit`)
+- End: `{ type: 'end' }`
+- The `viewport` passed when subscribing sets the PTY size.
 
-### 3. 폰 크기는 orca 기능을 쓸 수 있지만 krill이 "한 기기"로 보인다(설계 6.4)
+### 3. Phone size can use the orca feature, but krill looks like "one device" (design 6.4)
 
-- `terminal.resizeForClient`의 `mode: 'mobile-fit'`가 PTY를 폰 크기로 줄이고, 응답에 `previousCols/previousRows`를 준다. `mode: 'restore'`는 이전 크기로 되돌리고 `mode: 'desktop-fit'`을 돌려준다. 데스크톱 구독에는 `fit-override-changed`가 온다.
-- 폰이 복원 없이 떠나면 75초 동안 폰 크기가 그대로였다. 설계의 "N분 뒤 복원"은 krill 서버가 직접 `restore`를 불러야 할 가능성이 높다(orca의 자동 복원 조건은 찾지 못함).
-- orca는 폰 크기 상태와 입력권을 **페어링한 기기 단위**로 다룬다(`resizeForClient`가 `pairedDeviceId ?? clientId`를 키로 씀). krill 서버는 페어링 하나로 데스크톱 화면과 폰 화면을 모두 중계하므로, orca 입장에서는 한 기기가 데스크톱이자 폰이다.
-- 폰 크기 동안 `terminal.send` 결과(client 없음 / 데스크톱 client / 폰 client):
-  - 마지막 맥북 실행과 맥미니 실행: 받음 / `accepted: false` / 받음. 폰이 입력을 쥐는 orca 규칙과 맞는다.
-  - Task 4 중 맥북 실행 2번(하나는 시험 격리 뒤): `mobile_input_floor_unavailable` / 받음 / `mobile_input_floor_unavailable`. 반대 결과다. 원인은 확인하지 못했다(직전 폰 상태가 남은 것으로 추정). 이 실행의 표본은 덮어써져 커밋되지 않았고 기록은 작업 원장에만 있다.
-- 폰 구독(`client.type: 'mobile'`, `terminalBinaryStream: 1`)의 바이너리 출력은 시험 실행에서는 두 기기 모두 왔다. 데스크톱 구독 없이 새 터미널에 폰 구독만 연 첫 탐색 실행(맥북)에서는 15초 동안 `subscribed` 말고 아무것도 오지 않았다. 원인은 확인하지 못했다(orca가 폰 첫 화면을 렌더러·headless 상태에서 만드는데, 그 상태가 아직 없었던 것으로 추정).
+- `mode: 'mobile-fit'` of `terminal.resizeForClient` shrinks the PTY to phone size and returns `previousCols/previousRows` in the response. `mode: 'restore'` returns to the previous size and answers `mode: 'desktop-fit'`. Desktop subscriptions receive `fit-override-changed`.
+- When the phone left without restoring, the phone size stayed for 75 seconds. For "restore after N minutes" in the design, the krill server will most likely have to call `restore` itself (the condition for automatic restore in orca was not found).
+- orca tracks the phone size state and the input floor **per paired device** (`resizeForClient` uses `pairedDeviceId ?? clientId` as the key). The krill server relays both desktop and phone screens over a single pairing, so to orca one device is both the desktop and the phone.
+- `terminal.send` results while at phone size (no client / desktop client / phone client):
+  - Last run on the local Mac and the run on the remote Mac: accepted / `accepted: false` / accepted. This matches the orca rule that the phone holds the input.
+  - 2 runs on the local Mac during Task 4 (one after isolating the test): `mobile_input_floor_unavailable` / accepted / `mobile_input_floor_unavailable`. The opposite result. The cause was not confirmed (assumption: phone state left over from just before). The samples from these runs were overwritten and not committed; only the work ledger records them.
+- Binary output for a phone subscription (`client.type: 'mobile'`, `terminalBinaryStream: 1`) arrived on both devices in the test runs. In the first exploratory run (local Mac), which opened only a phone subscription on a new terminal with no desktop subscription, nothing except `subscribed` arrived for 15 seconds. The cause was not confirmed (assumption: orca builds the first phone screen from renderer or headless state, and that state did not exist yet).
 
-결론: 폰 바이너리 스트림은 조건에 따라 비어 있을 수 있다. krill은 폰 화면에도 데스크톱 구독(JSON)으로 받은 출력을 중계하고, 폰 크기만 `resizeForClient`로 orca에 요청하는 것이 지금 확인된 가장 안정적인 길이다.
+Conclusion: the phone binary stream can be empty depending on conditions. The most stable path confirmed so far is for krill to relay the output of the desktop subscription (JSON) to phone screens too, and to ask orca only for the phone size through `resizeForClient`.
 
 ### 4. native chat
 
-- `agentSession.create`에 `firstMessage`를 실어(호스트 capability `agentSession.create.message.v1`) 세션 생성과 첫 메시지를 한 번에 보냈다. 파라미터는 orca의 `structuredAgentSessionCreateParams`로 만든다(작업 지문 포함).
-- client capability로 `agent-session.structured.v1`, `agent-session.structured.claude.v1`, `agent-session.structured.registered-agents.v1`을 밝혀야 한다.
-- `agentSession.subscribe`: 첫 이벤트 `{ type: 'snapshot', page: { items, submissions, fence, liveCursor, latestTurn, ... }, working }`, 이후 `{ type: 'batch', batch: { cursor, items, removedItemIds, submissions }, latestTurn, working }`. 항목은 `body: { kind: 'message', role: 'user' | 'assistant', blocks }`와 `turnScope`를 가진다.
-- 접속 링크 페어링의 `status.get`에 `agentSessionsHidden: true`가 붙지만, 세션 생성·구독·답 수신은 됐다(탭 목록에서만 숨는 것으로 보임, 추정).
-- 이어 보내기(`agentSession.send`)는 세션의 런타임 fence와 지문 관리가 필요해 B0에서 하지 않았다.
+- `agentSession.create` carried `firstMessage` (host capability `agentSession.create.message.v1`), so creating the session and sending the first message took one call. The parameters are built with `structuredAgentSessionCreateParams` from orca (including the operation fingerprint).
+- The client capabilities `agent-session.structured.v1`, `agent-session.structured.claude.v1` and `agent-session.structured.registered-agents.v1` must be declared.
+- `agentSession.subscribe`: the first event is `{ type: 'snapshot', page: { items, submissions, fence, liveCursor, latestTurn, ... }, working }`, followed by `{ type: 'batch', batch: { cursor, items, removedItemIds, submissions }, latestTurn, working }`. An item has `body: { kind: 'message', role: 'user' | 'assistant', blocks }` and `turnScope`.
+- With access link pairing, `status.get` includes `agentSessionsHidden: true`, but creating a session, subscribing and receiving answers worked (it seems to be hidden only from the tab list; assumption).
+- Sending a follow-up (`agentSession.send`) needs the runtime fence of the session and fingerprint handling, so B0 did not do it.
 
-## B1이 넘겨받는 위험
+## Risks handed to B1
 
-1. **폰 입력권:** krill이 orca에 한 기기로 보이는 문제. 폰과 데스크톱이 동시에 볼 때 입력이 거절될 수 있다. 후보: 폰용 페어링을 따로 두기, `terminal.openInputSession`(입력 lease) 쓰기, 폰 크기를 쓰지 않고 데스크톱 크기 그대로 폰에서 축소 표시하기(`setDisplayMode: 'desktop'`).
-2. **폰 바이너리 스트림:** 데스크톱 구독이 없던 새 터미널에서는 오지 않았다. krill은 JSON 스트림만 쓰면 이 위험을 피한다.
-3. **흐름 제어 미검증:** `capabilities.outputAck`(credit)를 켜지 않았다. 출력이 많은 터미널에서 메모리·지연을 B1에서 잰다.
-4. **`agentSession.send`·승인 미검증:** 메시지 이어 보내기, 도구 호출 승인(`respondToApproval`), 정지(`cancel`)는 B1에서 처음 붙는다.
-5. **버전 차이:** 맥북 1.4.310, 맥미니 1.4.295, 클론은 그보다 새 커밋이다. 이번엔 모두 맞았지만, 설계 6.3절의 적합성 시험을 B1에서 상시 돌린다.
-6. **개인정보:** `status.get`의 `machineName`과 터미널 프롬프트에 사용자 이름·컴퓨터 이름이 들어 있다. 로그·표본·화면 캡처에 남기지 않는다.
+1. **Phone input floor:** krill looks like one device to orca. Input may be rejected when a phone and a desktop view the same terminal. Options: a separate pairing for phones, `terminal.openInputSession` (input lease), or not using phone size and showing the desktop size scaled down on the phone (`setDisplayMode: 'desktop'`).
+2. **Phone binary stream:** it did not arrive on a new terminal that had no desktop subscription. krill avoids this risk by using only the JSON stream.
+3. **Flow control not verified:** `capabilities.outputAck` (credit) was not turned on. B1 measures memory and latency on terminals with heavy output.
+4. **`agentSession.send` and approval not verified:** sending follow-ups, approving tool calls (`respondToApproval`) and stopping (`cancel`) are first connected in B1.
+5. **Version differences:** the local Mac runs 1.4.310, the remote Mac 1.4.295, and the clone is at a newer commit than both. Everything matched this time, but B1 will run the conformance tests from design section 6.3 regularly.
+6. **Personal data:** `machineName` in `status.get` and the terminal prompt contain the user name and computer name. Do not leave them in logs, samples or screenshots.
 
-## 정리 기록
+## Cleanup record
 
-- 두 기기의 시험 워크트리·터미널·에이전트 세션을 지우고, 페어링 기기 2개를 해제하고, `~/.krill-b0`를 지웠다.
-- 시험 저장소 `krill-b0-scratch`의 orca 등록은 CLI에 삭제 명령이 없어 숨김 상태로 남았다(두 기기).
-- 정리 스크립트의 대상 필터가 처음에 너무 넓어서 melody 본 워크트리에 `worktree rm`을 시도했다(두 번). 본 워크트리라 orca가 거부해 손실은 없었다. 필터를 "id가 `/krill-b0-scratch/krill-b0`로 끝나고 본 워크트리가 아님"으로 고쳤다.
+- Deleted the test worktrees, terminals and agent sessions on both devices, revoked 2 paired devices and deleted `~/.krill-b0`.
+- The orca registration of the test repository `krill-b0-scratch` stays hidden because the CLI has no command to delete it (both devices).
+- The target filter in the cleanup script was too broad at first, so it tried `worktree rm` on the main worktree of this repository (twice). orca refused because it was the main worktree, so nothing was lost. The filter was changed to "the id ends with `/krill-b0-scratch/krill-b0` and it is not the main worktree".

@@ -1,6 +1,6 @@
 [package]
 name = "pitter-trade-core"
-description = "종목, 캔들, 금액과 수량의 타입. 외부 형식을 모른다"
+description = "Types for instruments, candles, amounts and quantities. Knows no external formats"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,4 +1,4 @@
-//! 엔진의 핵심 타입. 거래소와 증권사의 형식을 모른다. `pitter-trade-error`만 쓴다.
+//! Core types of the engine. Knows no exchange or broker formats. Uses only `pitter-trade-error`.
 
 mod asset;
 mod candle;

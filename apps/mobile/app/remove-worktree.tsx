@@ -13,7 +13,7 @@ import { SIZES } from '../src/ui/tokens'
 
 const lossText = (l: Loss) => ('n' in l ? t(`wt.lost.${l.kind}`, { n: l.n }) : t(`wt.lost.${l.kind}`))
 
-/** 워크트리를 지운다. 잃을 것이 있으면 폰에서는 지우지 않고 무엇을 잃는지만 보인다. */
+/** Deletes a worktree. If anything would be lost, the phone does not delete it and only shows what would be lost. */
 export default function RemoveWorktree() {
   const { host, id } = useLocalSearchParams<{ host: string; id: string }>()
   const { session, phase, reload } = useConnection()
@@ -32,7 +32,7 @@ export default function RemoveWorktree() {
     const mine = ++turn.current
     try {
       const next = await api.removal(id)
-      // 늦게 온 옛 답은 버린다.
+      // Drop old replies that arrive late.
       if (mine === turn.current) setCheck(next)
     } catch (e) {
       if (!(e instanceof RequestFailed)) throw e
@@ -60,7 +60,7 @@ export default function RemoveWorktree() {
       if (e.code === 'conflict') setProblem(t('wt.changed'))
       else if (e.code === 'outcome_unknown' || e.reason === 'unreachable') setProblem(t('wt.removeUnknown'))
       else setProblem(t('wt.removeFailed', { detail: e.detail ?? '' }).trim())
-      // 무엇이 바뀌었는지 다시 읽어 보인다.
+      // Read again and show what changed.
       await read()
     } finally {
       setBusy(false)

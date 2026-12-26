@@ -11,7 +11,7 @@ import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 import { editHref, Problem, useWorkflows } from '../src/ui/workflow'
 
-/** 팀이나 Bot에 새 워크플로를 만들고 바로 단계를 고치러 간다. */
+/** Creates a workflow for a team or Bot and goes straight to editing its steps. */
 export default function NewWorkflow() {
   const { lists } = useConnection()
   const { act, busy, problem, off } = useWorkflows()

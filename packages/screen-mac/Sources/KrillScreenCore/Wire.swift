@@ -1,16 +1,17 @@
 import Foundation
 
-/// 데몬과 주고받는 묶음: [u32 BE 길이(종류 포함)][u8 종류][내용]. 종류 1은 JSON, 2는 기기 프레임.
-/// packages/daemon/src/screen-module/wire.ts와 같은 형식이다.
+/// Packets exchanged with the daemon: [u32 BE length (including kind)][u8 kind][body]. Kind 1 is JSON, 2 is a device
+/// frame.
+/// Same format as packages/daemon/src/screen-module/wire.ts.
 public enum Wire {
   static let lengthBytes = 4
   static let headerBytes = 5
-  /// 종류 1바이트를 포함한 한 묶음의 한도.
+  /// Limit for one packet, including the 1-byte kind.
   public static let maxBytes = 8 * 1024 * 1024
 
-  /// body는 `maxBytes`보다 작아야 한다.
+  /// body must be smaller than `maxBytes`.
   public static func encode(kind: UInt8, body: Data) -> Data {
-    precondition(body.count < maxBytes, "화면 묶음이 너무 크다")
+    precondition(body.count < maxBytes, "screen packet is too large")
     var out = Data(capacity: headerBytes + body.count)
     out.appendBigEndian(UInt32(body.count + 1))
     out.append(kind)
@@ -18,7 +19,7 @@ public enum Wire {
     return out
   }
 
-  /// Pitter 기기 프레임(packages/protocol/src/device.ts). 종류 2는 설정, 3은 키프레임, 4는 이어지는 프레임.
+  /// Pitter device frame (packages/protocol/src/device.ts). Kind 2 is the config, 3 a keyframe, 4 a delta frame.
   public static func deviceFrame(kind: UInt8, width: Int, height: Int, ptsMs: Double, data: Data) -> Data {
     var out = Data(capacity: 16 + data.count)
     out.append(contentsOf: [kind, 0])
@@ -41,7 +42,8 @@ public final class WireReader {
 
   public init() {}
 
-  /// 다 온 묶음을 돌려준다. 던진 뒤에는 경계를 알 수 없으므로 연결을 닫아야 한다.
+  /// Returns the packets that arrived in full. After a throw the boundaries are unknown, so the connection must be
+  /// closed.
   public func push(_ chunk: Data) throws -> [(kind: UInt8, body: Data)] {
     buffer.append(chunk)
     var packets: [(kind: UInt8, body: Data)] = []
@@ -62,7 +64,7 @@ public final class WireReader {
   }
 }
 
-/// 데몬이 앱에 보내는 JSON.
+/// JSON the daemon sends to the app.
 public enum Message: Equatable {
   case start, keyframe, request
   case hold(Bool)
@@ -90,7 +92,7 @@ extension Message: Decodable {
     case "key": self = .input(.key(code: try get(.code), down: try get(.down), mods: try get(.mods)))
     case "text": self = .input(.text(try get(.text)))
     case "release": self = .input(.release)
-    default: throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "모르는 메시지")
+    default: throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "unknown message")
     }
   }
 }

@@ -5,7 +5,7 @@ import { FileEditor } from '../../src/ui/file-editor'
 import { useServerSubtitle } from '../../src/ui/use-connections'
 import { useServerText } from '../../src/ui/use-server-files'
 
-/** 저장한 서버의 글 파일을 고친다. */
+/** Edits a text file on a saved server. */
 export default function ServerEdit() {
   const { id, path } = useLocalSearchParams<{ id: string; path: string }>()
   const source = useServerText(id)

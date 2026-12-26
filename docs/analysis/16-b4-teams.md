@@ -1,52 +1,52 @@
-# B4 팀·Needs you 점검 결과
+# B4 teams and Needs you check results
 
-- 날짜: 2026-12-19
-- 계획: [2026-12-19-krill-b4-teams.md](../superpowers/plans/2026-12-19-krill-b4-teams.md)
-- 브랜치: `b4-teams`
+- Date: 2026-12-19
+- Plan: [2026-12-19-krill-b4-teams.md](../superpowers/plans/2026-12-19-krill-b4-teams.md)
+- Branch: `b4-teams`
 
-## 만든 것
+## What was built
 
-- **팀·팀원 저장**: krill 서버 SQLite `docs` 표(kind·id·JSON). REST `GET/POST /api/v1/teams`, `PATCH/DELETE /api/v1/teams/:id`, `POST /api/v1/members`, `PATCH/DELETE /api/v1/members/:id`. 바뀌면 WS `teams.changed`로 모든 화면에 알린다(폰 포함).
-- **팀원 세션**: 팀원을 처음 시작하면 서버가 첫 메시지 앞에 지시문을 붙이고(`composeFirstMessage`) 만든 세션을 팀원에 묶는다. 팀원 상태는 묶인 세션에서 계산한다(attention → Needs you, working → In progress, idle → Done, 세션 없음 → Idle).
-- **Agents 탭**(시안 4.1절): 팀 → 팀원 행(아바타 30, ★ 팀장, 상태 배지, 엔진 표식, 한 줄 메시지, 설정 연필). 행을 누르면 살아 있는 세션을 열고, 없으면 고른 워크트리(없으면 팀 기본 스페이스)에 팀원 초안 탭을 연다. 팀원에 묶이지 않은 세션은 `Other sessions` 아래 기기별로, 팀이 없는 팀원은 `No team` 아래 보인다.
-- **헤더 Needs you 알약**: 누르면 처음 도움이 필요한 세션을 연다.
-- **팀원 설정 대화상자**(4.6절): 이름·역할·팀(여러 팀 칩)·성격·작업 방식·특성·엔진·모델·지시문(템플릿 자동 작성), 두 번 눌러 삭제.
-- **새 팀·팀 설정 대화상자**(4.10절): 이름·색 4개·맡은 일·팀원 칩과 ★ 팀장·기본 스페이스·가져갈 티켓·워크플로우 카드.
-- **모바일 Teams**(5.1·5.9·5.14절): 첫 화면. 사용량 카드(누르면 설정), 팀 머리, 팀원 행(아바타 40), 팀원 설정 시트(이름·엔진), 새 팀 시트, `+ Add member`. 하단 탭 Teams·Spaces가 오간다.
+- **Storing teams and members**: `docs` table in the krill server SQLite (kind, id, JSON). REST `GET/POST /api/v1/teams`, `PATCH/DELETE /api/v1/teams/:id`, `POST /api/v1/members`, `PATCH/DELETE /api/v1/members/:id`. Changes are announced to every screen with WS `teams.changed` (phones included).
+- **Member sessions**: the first time a member starts, the server puts the instructions before the first message (`composeFirstMessage`) and ties the new session to the member. A member's status is computed from the tied session (attention → Needs you, working → In progress, idle → Done, no session → Idle).
+- **Agents tab** (mockup section 4.1): team → member rows (avatar 30, ★ lead, status badge, engine mark, one-line message, settings pencil). Pressing a row opens the live session; if there is none, it opens a draft tab for the member in the selected worktree (or the team's default space). Sessions not tied to a member appear under `Other sessions` by device, and members without a team under `No team`.
+- **Needs you pill in the header**: pressing it opens the first session that needs help.
+- **Member settings dialog** (section 4.6): name, role, teams (several team chips), personality, working style, traits, engine, model, instructions (filled from a template), and delete by pressing twice.
+- **New team and team settings dialogs** (section 4.10): name, 4 colors, responsibility, member chips and ★ lead, default space, tickets to pick up, workflow card.
+- **Mobile Teams** (sections 5.1, 5.9 and 5.14): the first screen. Usage card (opens settings), team header, member rows (avatar 40), member settings sheet (name, engine), new team sheet, `+ Add member`. The Teams and Spaces bottom tabs switch between them.
 
-## 넣지 않은 것
+## Left out
 
-| 시안 요소 | 이유 |
+| Mockup element | Reason |
 | --- | --- |
-| 팀·팀원 워크플로우 버튼, `Edit workflow`, `Create and edit workflow` | 워크플로우 묶음에서. 버튼은 보이되 꺼 둔다(`Coming with workflows`) |
-| 맡은 티켓, `Tickets to pick up` 실제 동작 | 티켓 묶음에서. 값만 저장 |
-| 지시문 자동 작성의 LLM 호출 | 템플릿으로 채운다 |
-| 사용량 카드의 caffeinate 컵 | caffeinate는 데스크톱 앱 전용 |
+| Team and member workflow buttons, `Edit workflow`, `Create and edit workflow` | In the workflows bundle. The buttons are shown but disabled (`Coming with workflows`) |
+| Assigned tickets, actual behavior of `Tickets to pick up` | In the tickets bundle. Only the value is saved |
+| LLM call for writing instructions automatically | Filled from a template |
+| Caffeinate cup on the usage card | caffeinate is for the desktop app only |
 
-## 시험
+## Tests
 
-| 시험 | 결과 |
+| Test | Result |
 | --- | --- |
-| `pnpm check` | 통과(protocol 14, orca-client 67, server 82, web 140, desktop 7) |
-| mock e2e | 15 통과(팀 3 추가: 팀원 행 수치·배지가 옆 버튼을 덮지 않음, 대화상자로 팀원·팀 만들기, 모바일 Teams·시트) |
-| 실제 e2e `teams.spec`(맥북) | 2 통과: 팀원·팀 만들기 → 시험 워크트리에서 팀원 시작 → 답과 함께 Done, 탭 이름은 팀원 이름 → 팀원·팀 지우고 세션 닫기 |
-| 실제 e2e 전체(맥북) | 35 통과 |
+| `pnpm check` | Passed (protocol 14, orca-client 67, server 82, web 140, desktop 7) |
+| mock e2e | 15 passed (3 added for teams: member row measurements and badges not covering the next button, creating members and teams in dialogs, mobile Teams and sheets) |
+| Real e2e `teams.spec` (local Mac) | 2 passed: create a member and a team → start the member in the test worktree → Done with an answer, tab named after the member → delete the member and team and close the session |
+| Full real e2e (local Mac) | 35 passed |
 
-## 실측으로 고친 것
+## Fixed after measuring
 
-- 팀원 초안 탭이 세션이 되면 orca 세션 제목(첫 메시지)으로 이름이 바뀌었다. 팀원 탭은 팀원 이름을 지킨다.
-- 팀이 없는 팀원이 데스크톱 목록에서 사라졌다. `No team` 묶음으로 보인다.
-- 폰에서 화면 알림(사용량 80% 등)이 하단 탭을 덮어 탭을 누를 수 없었다. 폰에서는 하단 탭 위(96)에 띄운다.
-- 260 폭 팀원 행에서 `In progress` 배지와 엔진 표식이 워크플로우 버튼을 덮었다. 이름이 먼저 줄어든다.
+- When a member draft tab became a session, its name changed to the orca session title (the first message). Member tabs keep the member name.
+- Members without a team disappeared from the desktop list. They now appear in the `No team` group.
+- On the phone, on-screen alerts (80% usage and so on) covered the bottom tabs so they could not be tapped. On the phone they now appear above the bottom tabs (96).
+- In a member row 260 wide, the `In progress` badge and engine mark covered the workflow button. The name now shrinks first.
 
-## 시안 대조
+## Mockup comparison
 
-Agents 탭·팀원 설정·새 팀(1440×900)과 모바일 Teams·팀원 시트(390×844)를 캡처해 대조했다(캡처는 커밋하지 않음).
+The Agents tab, member settings and new team (1440×900) and mobile Teams and member sheet (390×844) were captured and compared (captures are not committed).
 
-## 최종 리뷰 반영
+## Final review changes
 
-| 지적 | 고친 내용 | 시험 |
+| Finding | Fix | Test |
 | --- | --- | --- |
-| WS가 다시 붙어도 팀 스냅샷이 오지 않아, 끊긴 동안 다른 화면에서 바꾼 팀·팀원이 낡은 채 남는다 | 서버가 연결 때 `teams.changed` 스냅샷을 보낸다 | `a (re)connecting screen gets the current teams snapshot` |
+| No team snapshot arrives when the WS reconnects, so teams and members changed on another screen while disconnected stay stale | The server sends a `teams.changed` snapshot on connection | `a (re)connecting screen gets the current teams snapshot` |
 
-다음 묶음으로 미룬 작은 지적: HTTP 응답 스냅샷이 더 새 WS 스냅샷을 덮을 수 있다, 열린 대화상자가 저장 때 낡은 소속 목록을 통째로 보낸다, 팀을 못 찾은 오류 문구 조사와 WS 경로 오류 코드(`internal`), 세션을 만든 뒤 묶기 전에 팀원이 지워지면 세션과 오류가 함께 온다, 시작 직후 빠르게 다시 누르면 세션이 하나 더 생길 수 있다, 모바일 입력 길이 제한이 없다, 폰 쿠키로 팀을 만드는 서버 시험이 없다, 저장소에서 읽은 팀 문서를 검증하지 않는다.
+Minor findings deferred to the next bundle: a snapshot in an HTTP response can overwrite a newer WS snapshot; an open dialog sends its whole stale membership list when saving; the Korean particle in the team-not-found error text and the error code on the WS path (`internal`); if a member is deleted after the session is created but before it is tied, the session and an error both arrive; pressing again quickly right after starting can create one more session; mobile inputs have no length limit; there is no server test for creating a team with a phone cookie; team documents read from storage are not validated.

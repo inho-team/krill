@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import { Vault } from './vault'
 
 const KEY = 'pitter.credentials'
-// 잠금을 푼 동안에만 읽고, 백업으로 새 폰에 옮기지 않는다.
+// Readable only while unlocked, and not carried to a new phone by a backup.
 const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
 const mark = new File(Paths.document, 'installed')
 

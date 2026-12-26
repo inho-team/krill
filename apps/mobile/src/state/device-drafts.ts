@@ -12,7 +12,7 @@ export const drafts = new Drafts({
   },
 })
 
-/** 화면의 글 칸 하나를 쓰던 글에 잇는다. key가 바뀌는 화면은 React key도 바꾼다. */
+/** Connects one text field on screen to a draft. On a screen where key changes, change the React key too. */
 export function useDraft(key: string): [string, (text: string) => void] {
   const [text, setText] = useState(() => drafts.get(key))
   return [
@@ -24,22 +24,22 @@ export function useDraft(key: string): [string, (text: string) => void] {
   ]
 }
 
-/** 저장하지 않은 편집. base와 version은 파일을 연 때의 것이라 저장할 때 그 사이 바뀌었는지 안다. */
+/** An unsaved edit. base and version are from when the file was opened, so saving can tell whether it changed meanwhile. */
 export type EditDraft = { base: string; version: string; text: string }
 
 const edits = new Directory(Paths.document, 'edits')
-/** 경로에 쓸 수 없는 글자가 있어 키를 짧은 이름으로 바꾼다. */
+/** Paths have characters that cannot be used, so the key becomes a short name. */
 const nameOf = (key: string) => {
   let h = 5381
   for (let i = 0; i < key.length; i++) h = ((h * 33) ^ key.charCodeAt(i)) >>> 0
   return `${h.toString(16)}-${key.length}.json`
 }
 
-/** 파일 하나의 편집을 폰에 남긴다. 저장하거나 버리면 지운다. */
+/** Keeps the edit of one file on the phone. Deleted when saved or discarded. */
 export function editDraft(key: string) {
   const file = new File(edits, nameOf(key))
   return {
-    /** 읽지 않고 남은 편집이 있는지만 본다. */
+    /** Only checks whether an edit remains, without reading it. */
     exists: () => file.exists,
     read: (): EditDraft | undefined => {
       try {
@@ -48,7 +48,7 @@ export function editDraft(key: string) {
         const ok = v.key === key && [v.base, v.version, v.text].every((x) => typeof x === 'string')
         return ok ? { base: v.base!, version: v.version!, text: v.text! } : undefined
       } catch {
-        // 깨진 파일은 없는 것으로 본다.
+        // Treat a broken file as absent.
         return undefined
       }
     },
@@ -57,14 +57,14 @@ export function editDraft(key: string) {
         if (!edits.exists) edits.create()
         file.writeSync(JSON.stringify({ key, ...draft }))
       } catch {
-        // 남기지 못해도 화면의 글은 그대로다.
+        // Even if it cannot be kept, the text on screen is unchanged.
       }
     },
     remove: () => {
       try {
         if (file.exists) file.delete()
       } catch {
-        // 다음에 덮어쓴다.
+        // It is overwritten next time.
       }
     },
   }

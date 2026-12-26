@@ -37,7 +37,7 @@ const AGENTS: Record<string, string> = {
 const agentName = (id: string) => AGENTS[id] ?? id
 const NEW_DRAFT = 'new'
 
-/** 새 일을 맡긴다. 무엇을, 누구에게, 어디에서를 한 화면에서 고른다. */
+/** Hands off a new task. What, to whom, and where are chosen on one screen. */
 export default function New() {
   const given = useLocalSearchParams<{ member?: string; host?: string; worktree?: string }>()
   const { lists, live, phase } = useConnection()
@@ -62,11 +62,11 @@ export default function New() {
   const all = places(lists)
   const place = all.find((p) => p.hostId === where?.hostId && p.worktreeId === where.worktreeId)
   const files = useAttachments()
-  // 글을 쓰기 전에도 누구에게 어디에서 시작할지는 정해진다.
+  // Who starts it and where is settled even before any text is written.
   const shape = planOf(lists, { text: '-', who, where, fresh })
   const target = shape.kind === 'create' ? shape : undefined
   const key = target ? `${target.hostId}/${target.worktreeId}/${target.agent}` : ''
-  // 목록과 고른 값은 그 컴퓨터·워크트리·에이전트의 것이다. 바꾸면 버린다.
+  // The lists and choices belong to that computer, worktree and agent. Drop them when it changes.
   const [loaded, setLoaded] = useState<{ key: string; options?: StartOptions }>()
   const [picked, setPicked] = useState<{ key: string } & StartPicks>()
   const [confirming, setConfirming] = useState(false)
@@ -82,7 +82,7 @@ export default function New() {
     const at = `${hostId}/${worktreeId}/${agent}`
     live.startOptions({ hostId, worktreeId, agent }).then(
       (o) => current && setLoaded({ key: at, options: o }),
-      // 읽지 못하면 고르지 않고 기본값으로 시작한다.
+      // If it cannot be read, choose nothing and start with the defaults.
       () => current && setLoaded({ key: at }),
     )
     return () => {
@@ -124,7 +124,7 @@ export default function New() {
   const start = () => {
     if (busy || offline || !gate.tap()) return
     if (plan.kind === 'continue') {
-      // 쓰던 글이 있으면 지우지 않고 뒤에 붙인다. 보내기는 대화를 보고 누른다.
+      // If there is unsent text, keep it and append. The user presses send after reading the chat.
       const key = talkDraft(plan.session)
       drafts.set(key, [drafts.get(key), text.trim()].filter(Boolean).join('\n\n'))
       setText('')
@@ -134,7 +134,7 @@ export default function New() {
     setBusy(true)
     setProblem(undefined)
     const said = text.trim()
-    // 파일을 먼저 맡긴다. 맡기지 못하면 대화를 시작하지 않는다.
+    // Hand over the files first. If that fails, do not start the chat.
     files
       .upload()
       .then((ids) =>
@@ -300,7 +300,7 @@ export default function New() {
                   {...(m.isDefault ? { help: t('options.default') } : {})}
                   on={m.id === model?.id}
                   onPress={() => {
-                    // 모델마다 고를 수 있는 추론 강도가 달라 함께 비운다.
+                    // Each model offers different reasoning efforts, so clear this too.
                     setPicked({
                       key,
                       model: m.id,
@@ -359,7 +359,7 @@ export default function New() {
                     help={t(`perm.${m}.body`)}
                     on={m === settings.permissionMode}
                     onPress={() => {
-                      // 묻지 않고 고치고 실행하게 되므로 한 번 더 묻는다.
+                      // It will edit and run without asking, so confirm once more.
                       if (m === 'full-access' && m !== settings.permissionMode) return setConfirming(true)
                       setConfirming(false)
                       pick({ permissionMode: m })
@@ -419,7 +419,7 @@ export default function New() {
   )
 }
 
-/** 고른 값을 보이는 줄. 누르면 아래로 목록이 펼쳐진다. */
+/** A row showing the chosen value. Tapping it expands the list below. */
 function Picker({
   label,
   value,
@@ -442,7 +442,7 @@ function Picker({
           accessibilityLabel={`${label}, ${value}`}
           accessibilityState={{ expanded: open }}
           onPress={() => {
-            // 고를 것이 자판에 가려지지 않게 한다.
+            // Keep the options from being covered by the keyboard.
             Keyboard.dismiss()
             setOpen(!open)
           }}

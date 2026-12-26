@@ -29,7 +29,7 @@ export function triggerText(text: string): string {
   return t(`flow.why.${x.why}`)
 }
 
-/** 서버에 시키는 일을 하나씩만 보낸다. 바뀐 목록은 연결로 온다. */
+/** Sends actions to the server one at a time. The changed list arrives over the connection. */
 export function useWorkflows() {
   const { session, phase } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
@@ -44,7 +44,7 @@ export function useWorkflows() {
       return await work(api)
     } catch (e) {
       if (!(e instanceof RequestFailed)) throw e
-      // 닿지 않았으면 서버가 이미 했을 수 있다. 다시 누르기 전에 목록을 보게 한다.
+      // If it did not get through, the server may have done it already. Have the user look at the list before pressing again.
       setProblem(e.reason === 'unreachable' ? t('flow.unknown') : t('flow.refused', { detail: e.detail ?? '' }).trim())
       return undefined
     } finally {
@@ -63,7 +63,7 @@ export function Problem({ children }: { children: string }) {
   )
 }
 
-/** 실행 여럿을 한 카드에 줄로 보인다. name을 주면 어느 워크플로의 것인지 함께 적는다. */
+/** Shows several runs as rows in one card. With name, also says which workflow each belongs to. */
 export function RunCard({ runs, now, name }: { runs: WorkflowRun[]; now: number; name?: (r: WorkflowRun) => string }) {
   const go = useGo()
   const opened = useOpened()
@@ -107,13 +107,13 @@ const FIXED: Record<string, TextKey> = {
   'flow.loop/again': 'step.again',
   'flow.loop/done': 'step.done',
 }
-/** 갈래 이름. 조건과 반복의 갈래는 정해진 영어 이름으로 저장된다. */
+/** A branch name. Branches of conditions and loops are stored under fixed English names. */
 export function branchText(kind: NodeKind, label: string): string {
   const key = FIXED[`${kind}/${label}`]
   return key ? t(key) : optionText(label)
 }
 
-/** 멈춰 서서 사람의 답을 기다리는 단계. */
+/** A step that has stopped and waits for a person's answer. */
 export function RunAsk({
   need,
   off,
@@ -157,13 +157,13 @@ export function About({ node }: { node: WorkflowNode }) {
   )
 }
 
-/** 단계를 도는 순서로 보인다. 누르면 그 단계에 적어 둔 지시와 다음 단계가 펼쳐진다. */
+/** Shows the steps in running order. Tapping one expands its instructions and the next steps. */
 export function Steps({
   steps,
   next,
 }: {
   steps: StepLine[]
-  /** 이 단계 다음으로 가는 길. 갈래 이름이 있으면 함께 준다. */
+  /** The paths that follow this step. Includes the branch name if there is one. */
   next(id: string): { label?: string | undefined; title: string }[]
 }) {
   const colors = useColors()

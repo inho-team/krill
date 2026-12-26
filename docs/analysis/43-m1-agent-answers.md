@@ -1,45 +1,45 @@
-# M1 에이전트의 질문에 답하기와 메시지 대기열 결과
+# M1 answering agent questions and the message queue results
 
-2026-12-23에 orca 1.4.318에서 확인했다. 설계는 [끝까지 하기 설계 2절](../superpowers/specs/2026-12-23-krill-finish-work-design.md), 계획은 [M1 계획](../superpowers/plans/2026-12-23-krill-m1-agent-answers.md)에 있다.
+Checked on 2026-12-23 with orca 1.4.318. The design is [section 2 of the finishing work design](../superpowers/specs/2026-12-23-krill-finish-work-design.md), and the plan is the [M1 plan](../superpowers/plans/2026-12-23-krill-m1-agent-answers.md).
 
-## 바뀐 것
+## What changed
 
-| 전 | 지금 |
+| Before | Now |
 | --- | --- |
-| 에이전트가 질문하면 글만 보였다 | 선택지를 고르거나 직접 써서 답한다. 여러 개 고르기와 질문 묶음도 된다 |
-| 답이 전달됐는지 알 방법이 없었다 | 구독으로 온 상태만 답한 것으로 보인다. 결과를 모르면 알리고 다시 보낼 수 있다 |
-| 일하는 중에 보낸 말이 보이지 않았다 | 입력창 위에 순서대로 보인다. 지금 보내기, 고치기, 빼기를 할 수 있다 |
-| 일하는 중에는 보내기 단추가 없었다 | 글을 쓰면 정지 단추 옆에 보인다 |
+| When an agent asked a question, only the text was shown | You choose an option or type your own answer. Multiple choice and groups of questions work too |
+| There was no way to know whether an answer was delivered | Only a state received through the subscription is shown as answered. If the result is unknown, it says so and you can send again |
+| What you sent while it was working was not visible | It appears in order above the input box. You can send now, edit or remove |
+| There was no send button while it was working | It appears next to the stop button once you type |
 
-## 확인한 것
+## Confirmed
 
-| 확인 | 방법 | 결과 |
+| Check | Method | Result |
 | --- | --- | --- |
-| 질문 하나, 묶음과 직접 쓰기, 늦은 답 거절 | 적합성 `question`(Claude) | 맥북, 맥 미니 통과 |
-| 고친 것만 전달, 뺀 것은 전달 안 됨, 옛 판으로 고치면 거절 | 적합성 `queue`(Claude) | 맥북, 맥 미니 통과 |
-| 정지 뒤 이어 보내기, 지금 보내기 | 적합성 `queue`(Claude) | 맥북, 맥 미니 통과 |
-| 한 화면에서 답하면 다른 화면에도 보임 | e2e `agent-questions`, 1440 폭 Chromium과 390 폭 WebKit | 통과 |
-| 답을 보낸 직후 화면 쪽 연결 끊기 | 같은 e2e. 답이 서버로 간 뒤 WebSocket을 닫음 | 다시 붙어 고른 답이 보이고 에이전트의 답은 하나다 |
-| 승인 카드(M0에 남았던 확인) | 같은 e2e. 권한을 `항상 묻기`로 두고 폰 폭에서 거절, 넓은 창에서 허용 | 거절한 명령은 실행되지 않고, 허용한 명령은 실행됐다 |
-| Android에서 답하기, 대기열에서 빼기 | API 36 에뮬레이터의 Chrome(320×640)에서 손가락 누름으로 | 고른 답이 전달됐고, 뺀 메시지는 전달되지 않았다 |
+| One question, a group with a typed answer, rejecting a late answer | Conformance `question` (Claude) | Passed on the local Mac and the remote Mac |
+| Only the edited text delivered, removed text not delivered, editing with an old version rejected | Conformance `queue` (Claude) | Passed on the local Mac and the remote Mac |
+| Sending a follow-up after a stop, sending now | Conformance `queue` (Claude) | Passed on the local Mac and the remote Mac |
+| Answering on one screen shows on another | e2e `agent-questions`, Chromium 1440 wide and WebKit 390 wide | Passed |
+| Cutting the screen's connection right after sending an answer | Same e2e. The WebSocket is closed after the answer went to the server | It reconnects, the chosen answer is shown, and there is one answer from the agent |
+| Approval card (check left from M0) | Same e2e. With permission set to `Always ask`, reject at phone width and allow in a wide window | The rejected command did not run and the allowed command ran |
+| Answering and removing from the queue on Android | With finger taps in Chrome on an API 36 emulator (320×640) | The chosen answer was delivered and the removed message was not |
 
-다시 돌리는 방법:
+How to run it again:
 
-- 적합성: `KRILL_CONFORMANCE_HOST=<기기> pnpm --filter @krill/orca-client conformance question queue`
-- 화면: `KRILL_E2E_PORT=47990 KRILL_E2E_HOST=<기기> KRILL_E2E_AGENT=1 pnpm --filter @krill/web e2e agent-questions`
+- Conformance: `KRILL_CONFORMANCE_HOST=<device> pnpm --filter @krill/orca-client conformance question queue`
+- Screen: `KRILL_E2E_PORT=47990 KRILL_E2E_HOST=<device> KRILL_E2E_AGENT=1 pnpm --filter @krill/web e2e agent-questions`
 
-에뮬레이터 확인에서 결함 하나를 찾아 고쳤다. 폰 폭에서 정지와 보내기 단추가 눌리거나 입력창 밖으로 밀렸다. 지금은 모델 이름이 대신 줄어들고, 320·360·390 폭을 화면 시험으로 막는다.
+The emulator check found one defect, which was fixed. At phone width, the stop and send buttons were squeezed or pushed outside the input box. The model name now shrinks instead, and screen tests at widths 320, 360 and 390 guard against it.
 
-## 계획과 달라진 것
+## Changes from the plan
 
-- `agent.answered`를 만들지 않았다. 답과 대기열 요청은 이미 있던 `agent.done`이나 같은 `reqId`의 오류로 끝난다. 결과를 모르면 오류 코드가 `outcome_unknown`이다.
-- `QueuedMessage`에 `images` 대신 `files`(이름)를 두고, 고치기 충돌을 막는 `version`과 고칠 수 있는지 알리는 `editable`을 더했다.
-- 첨부 참조는 서버만 안다. 글을 고치면 서버가 다시 붙인다.
+- `agent.answered` was not added. Answer and queue requests end with the existing `agent.done` or an error with the same `reqId`. If the result is unknown, the error code is `outcome_unknown`.
+- `QueuedMessage` has `files` (names) instead of `images`, plus `version`, which prevents edit conflicts, and `editable`, which says whether it can be edited.
+- Only the server knows the attachment references. When the text is edited, the server attaches them again.
 
-## 한계
+## Limits
 
-- **Codex의 질문에는 답할 수 없다.** 기본 모드의 Codex는 질문을 답할 수 있는 항목이 아니라 끝난 도구 호출로 남긴다.
-- **Windows는 확인하지 못했다.** 파일서버의 orca는 필요한 capability를 모두 알리지만 Claude와 Codex가 로그인돼 있지 않다.
-- **iOS 시뮬레이터는 확인하지 못했다.** 이 맥의 Xcode에 iOS 런타임이 없다. WebKit 390 폭으로 대신 확인했으므로 iOS 키보드는 보지 못했다.
-- 설치본이 아니라 같은 코드로 띄운 시험 서버에서 확인했다.
-- 대기열의 순서 바꾸기와 첨부 바꾸기는 없다.
+- **Questions from Codex cannot be answered.** In its default mode, Codex leaves a question as a finished tool call, not an item that can be answered.
+- **Windows could not be checked.** orca on the Windows host reports all the required capabilities, but Claude and Codex are not signed in.
+- **The iOS simulator could not be checked.** Xcode on this Mac has no iOS runtime. WebKit 390 wide was used instead, so the iOS keyboard was not seen.
+- This was checked on a test server started from the same code, not on the installed build.
+- Reordering the queue and changing attachments are not available.

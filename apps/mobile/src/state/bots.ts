@@ -15,13 +15,13 @@ import {
 
 type Engine = Member['engine']
 
-/** Bot을 고치는 화면의 칸. traits는 쉼표나 줄바꿈으로 나눈 글이다. 일하는 방식(workStyle)은 폰에서 고치지 않는다. */
+/** The fields of the Bot edit screen. traits is text separated by commas or newlines. The working style (workStyle) is not edited on the phone. */
 export type BotForm = {
   name: string
   role: string
   engine: Engine
   model: string
-  /** 추론 강도. 비서만 고른다. */
+  /** Reasoning effort. Chosen only for the assistant. */
   effort: string
   color: string
   tone: Personality['tone']
@@ -32,7 +32,7 @@ export type BotForm = {
   teamIds: string[]
 }
 
-/** 서버의 한도와 같다. */
+/** Same limits as the server. */
 export const BOT_LIMITS = {
   name: 64,
   role: 60,
@@ -58,7 +58,7 @@ export const EMPTY_BOT: BotForm = {
   teamIds: [],
 }
 
-/** 적은 특징을 하나씩 나눈다. 빈 것과 겹친 것은 뺀다. */
+/** Splits the typed traits one by one. Empty and duplicate ones are left out. */
 export const traitsOf = (text: string): string[] => [
   ...new Set(
     text
@@ -91,7 +91,7 @@ export type BotProblem = {
   why: 'empty' | 'long' | 'many'
 }
 
-/** 저장할 수 없는 까닭이 있는 칸. 없으면 undefined다. */
+/** The field that keeps it from being saved. undefined if there is none. */
 export function botProblem(f: BotForm): BotProblem | undefined {
   if (!f.name.trim()) return { field: 'name', why: 'empty' }
   if (f.name.trim().length > BOT_LIMITS.name) return { field: 'name', why: 'long' }
@@ -108,7 +108,7 @@ export function botProblem(f: BotForm): BotProblem | undefined {
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 const sorted = (a: string[]) => [...a].sort()
 
-/** 새 Bot으로 보낼 값. 일하는 방식은 기본값을 쓴다. */
+/** The values to send for a new Bot. The working style uses the default. */
 export function botInput(f: BotForm): MemberInput {
   return {
     name: f.name.trim(),
@@ -128,14 +128,14 @@ export function botInput(f: BotForm): MemberInput {
   }
 }
 
-/** 바뀐 칸만 담는다. 바뀐 것이 없으면 undefined다. */
+/** Holds only the changed fields. undefined if nothing changed. */
 export function botPatch(m: Member | AssistantBot, teams: Team[], f: BotForm): MemberPatch | undefined {
   const patch: MemberPatch = {}
   if (f.name.trim() !== m.name) patch.name = f.name.trim()
   if (f.role.trim() !== m.role) patch.role = f.role.trim()
   if (f.engine !== m.engine) patch.engine = f.engine
   if (f.color !== m.color) patch.color = f.color
-  // 모델을 비우면 에이전트의 기본 모델을 쓴다.
+  // With an empty model, the agent's default model is used.
   if (f.model.trim() !== (m.model ?? '')) patch.model = f.model.trim() || null
   if (f.instructions !== m.instructions) patch.instructions = f.instructions
   const p: NonNullable<MemberPatch['personality']> = {}
@@ -149,21 +149,21 @@ export function botPatch(m: Member | AssistantBot, teams: Team[], f: BotForm): M
   return Object.keys(patch).length ? patch : undefined
 }
 
-/** 비서에서 바뀐 칸만 담는다. 비서는 팀에 넣지 않는다. */
+/** Holds only the fields changed on the assistant. The assistant does not join teams. */
 export function assistantPatch(bot: AssistantBot, f: BotForm): AssistantPatch | undefined {
   const { teamIds: _teams, ...patch }: AssistantPatch & MemberPatch = botPatch(bot, [], f) ?? {}
   if (f.effort.trim() !== (bot.effort ?? '')) patch.effort = f.effort.trim() || null
   return Object.keys(patch).length ? patch : undefined
 }
 
-/** 에이전트를 고른다. 비서는 모델과 강도를 정해 두고 쓰므로, 앞 에이전트의 값을 비운다. */
+/** Chooses an agent. The assistant uses a fixed model and effort, so the previous agent's values are cleared. */
 export const pickEngine = (f: BotForm, engine: Engine, assistant: boolean): BotForm => ({
   ...f,
   engine,
   ...(assistant && engine !== f.engine ? { model: '', effort: '' } : {}),
 })
 
-/** 팀을 고치는 화면의 칸. 기본 작업 공간, 일 받는 방식, 워크플로는 폰에서 고치지 않는다. */
+/** The fields of the team edit screen. The default workspace, the way work is received, and workflows are not edited on the phone. */
 export type TeamForm = { name: string; color: Team['color']; owns: string; memberIds: string[]; leadId: string | null }
 
 export const TEAM_LIMITS = { name: 64, owns: 2000 } as const
@@ -177,7 +177,7 @@ export const teamFormOf = (t: Team): TeamForm => ({
   leadId: t.leadId,
 })
 
-/** 팀원을 넣거나 뺀다. 팀장을 빼면 팀장 자리도 비운다. */
+/** Adds or removes a team member. Removing the lead also clears the lead's place. */
 export function toggleMember(f: TeamForm, id: string): TeamForm {
   const has = f.memberIds.includes(id)
   return {
@@ -204,7 +204,7 @@ export function teamInput(f: TeamForm): TeamInput {
   }
 }
 
-/** 바뀐 칸만 담는다. 바뀐 것이 없으면 undefined다. */
+/** Holds only the changed fields. undefined if nothing changed. */
 export function teamPatch(t: Team, f: TeamForm): TeamPatch | undefined {
   const patch: TeamPatch = {}
   if (f.name.trim() !== t.name) patch.name = f.name.trim()

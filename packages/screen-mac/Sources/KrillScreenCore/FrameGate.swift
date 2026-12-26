@@ -1,14 +1,16 @@
-/// 언제 마지막 화면을 압축할지 정한다. 압축기와 소켓에 남은 프레임이 한도를 넘지 않게, 밀리면 압축 전에 버린다.
-/// 압축 전에 버린 화면은 참조가 끊기지 않는다. 압축한 뒤에 잃으면 다음 키프레임까지 보내지 않는다.
+/// Decides when to encode the latest picture. When behind, it drops pictures before encoding, so the frames left in the
+/// encoder and the socket stay within the limit.
+/// Dropping a picture before encoding does not break references. If one is lost after encoding, nothing is sent until
+/// the next keyframe.
 public struct FrameGate {
   private let limit: Int
   private var hasPicture = false
-  /// 마지막 화면을 아직 보내지 않았다.
+  /// The latest picture has not been sent yet.
   private var fresh = false
   private var needKey = true
   private var held = false
   private var inFlight = 0
-  /// 다음 이어지는 프레임을 받는 쪽이 풀 수 있다.
+  /// The receiver can decode the next delta frame.
   private var chained = false
 
   public init(limit: Int) { self.limit = limit }
@@ -20,13 +22,14 @@ public struct FrameGate {
 
   public mutating func keyframe() { needKey = true }
 
-  /// 풀리면 버린 사이의 마지막 화면을 한 번 보낸다.
+  /// On release, sends the latest of the dropped pictures once.
   public mutating func hold(_ on: Bool) {
     if held && !on { fresh = true }
     held = on
   }
 
-  /// 지금 마지막 화면을 압축해야 하면 키프레임으로 할지를, 아니면 nil을 준다. 값을 받으면 반드시 압축한다.
+  /// If the latest picture must be encoded now, returns whether to make it a keyframe, otherwise nil. A caller that
+  /// gets a value must encode.
   public mutating func next() -> Bool? {
     guard hasPicture, !held, inFlight < limit, fresh || needKey else { return nil }
     let key = needKey
@@ -36,9 +39,10 @@ public struct FrameGate {
     return key
   }
 
-  /// 압축이 끝났다. asked는 키프레임을 시켰는지다. 보내도 되면 true이고, 보낸 뒤 `sent()`를 부른다.
+  /// Encoding finished. asked is whether a keyframe was requested. true means it may be sent; call `sent()` after
+  /// sending.
   public mutating func encoded(key: Bool, usable: Bool, asked: Bool) -> Bool {
-    // 주기 키프레임이 없어, 시킨 것이 나오지 않았으면 다시 시켜야 한다.
+    // There are no periodic keyframes, so if the requested one did not come out, it must be requested again.
     if asked && !key { needKey = true }
     if usable && (key || chained) {
       chained = true
@@ -46,16 +50,16 @@ public struct FrameGate {
     }
     inFlight -= 1
     fresh = true
-    // 이미 끊긴 뒤라면 키프레임을 시켜 두었다.
+    // If the chain was already broken, a keyframe has been requested.
     if chained || key { needKey = true }
     chained = false
     return false
   }
 
-  /// 소켓이 프레임을 받아 갔다.
+  /// The socket took the frame.
   public mutating func sent() { inFlight -= 1 }
 
-  /// 압축기가 프레임을 내지 않고 건너뛰었다. 참조는 끊기지 않는다.
+  /// The encoder skipped the picture without producing a frame. References are not broken.
   public mutating func skipped(key: Bool) {
     inFlight -= 1
     fresh = true

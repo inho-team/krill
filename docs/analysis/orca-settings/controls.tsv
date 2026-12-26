@@ -1,4 +1,4 @@
-분류	컨트롤	표시명 또는 식	현재값 식	필드 후보	선택지 리터럴	비활성 조건	위치
+Category	Control	Label or expression	Current value expression	Possible fields	Choice literals	Disabled condition	Location
 accounts	CodexResetActionButton	—	—	—	—	—	accounts/account-card-usage.tsx:377
 accounts	AccountRowActionButton	refreshLabel	—	—	—	refreshDisabled	accounts/account-card-usage.tsx:387
 accounts	Button	`${t('accounts.directory.details', 'Details')} · ${identity}`	—	—	—	—	accounts/account-card.tsx:146
