@@ -11,7 +11,7 @@ import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 import { useAct, useKnowledge, useKnowledgeApi } from '../src/ui/use-knowledge'
 
-/** 주제 만들기와 설정. topic이 없으면 새로 만든다. */
+/** Creates a topic or changes its settings. Without topic, it creates a new one. */
 export default function KnowledgeTopicForm() {
   const { topic } = useLocalSearchParams<{ topic?: string }>()
   return topic ? <Settings id={topic} /> : <NewTopic />
@@ -95,7 +95,7 @@ function Settings({ id }: { id: string }) {
   )
 }
 
-/** 이름, AI 전송, 지우기. 모두 관리 잠금을 푼 뒤에 한다. */
+/** Name, sending to AI, and deleting. All need the admin lock open. */
 function Form({ topic }: { topic: KnowledgeTopicView }) {
   const api = useKnowledgeApi()
   const connected = useConnection().phase.kind === 'connected'

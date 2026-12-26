@@ -10,7 +10,7 @@ import { SIZES } from './tokens'
 
 const spaceHref = (id: string) => ({ pathname: '/browser/[id]' as const, params: { id } })
 
-/** 공간 여럿을 한 카드에 줄로 보인다. */
+/** Shows several spaces as rows in one card. */
 export function SpaceCard({ spaces }: { spaces: BrowserSpaceView[] }) {
   const go = useGo()
   const opened = useOpened()
@@ -45,7 +45,7 @@ export function SpaceCard({ spaces }: { spaces: BrowserSpaceView[] }) {
   )
 }
 
-/** 대화 아래의 공간 단추. 이 대화의 에이전트가 연 브라우저로 간다. */
+/** The space button below a chat. Goes to the browser this chat's agent opened. */
 export function SpaceStrip({ spaces }: { spaces: BrowserSpaceView[] }) {
   const go = useGo()
   return (
@@ -71,7 +71,7 @@ export function SpaceStrip({ spaces }: { spaces: BrowserSpaceView[] }) {
   )
 }
 
-/** 에이전트의 부탁에 답하는 카드. 항상 허용은 두지 않는다. */
+/** A card for answering an agent's request. There is no "always allow". */
 export function SpaceAsk({
   space,
   ask,

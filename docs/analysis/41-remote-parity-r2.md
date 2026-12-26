@@ -1,44 +1,44 @@
-# 원격 동등화 R2(추가 잠금과 원격 관리) 결과
+# Remote parity R2 (extra lock and remote management) results
 
-- 날짜: 2026-12-20
-- 설계: [원격 동등화 설계](../superpowers/specs/2026-12-20-krill-remote-parity-design.md) 7절, 계획: [R2 계획](../superpowers/plans/2026-12-20-krill-remote-parity-r2.md)
-- 확인한 곳: 맥북, iOS 27.2 시뮬레이터의 Safari(iPhone 16, iPad Air 11), Chromium 가상 인증기. 실사용 orca와 Tailscale은 쓰지 않았다.
+- Date: 2026-12-20
+- Design: [remote parity design](../superpowers/specs/2026-12-20-krill-remote-parity-design.md) section 7, plan: [R2 plan](../superpowers/plans/2026-12-20-krill-remote-parity-r2.md)
+- Checked on: the local Mac, Safari in the iOS 27.2 simulator (iPhone 16, iPad Air 11), the Chromium virtual authenticator. The orca in real use and Tailscale were not used.
 
-## 만든 것
+## What was built
 
-- **원격 관리:** 폰과 태블릿에서 기기 추가, 데몬 연결·업데이트, 명령 설치, 화면 보기 켜고 끄기, 폰 접속과 Cloudflare 설정, 새 폰 등록과 해제를 한다. 맥 창과 같은 화면 코드와 API를 쓴다.
-- **추가 잠금:** PIN(숫자 6~12자리)이나 패스키(Face ID·지문)로 푼다. 풀면 그 기기에서 10분 이어진다. PIN은 맥 창의 폰 접속에서만 정하고, 5번 틀리면 맥 창에서 풀 때까지 잠긴다. PIN을 정하지 않으면 원격 관리는 꺼져 있다.
-- **자동 잠금:** 관리 경로를 붙이는 함수 하나를 맥 창과 폰이 함께 쓰고, 폰 포트에서는 그 경로가 모두 잠금 뒤에 놓인다.
-- **접속 끊김 확인:** 지금 쓰는 접속을 끄거나 자기 기기를 해제하면 먼저 묻고, 답을 보낸 뒤 끊는다.
+- **Remote management:** phones and tablets can add devices, connect and update daemons, install the command, turn screen viewing on and off, set up phone access and Cloudflare, and register and remove phones. They use the same screen code and API as the Mac window.
+- **Extra lock:** unlocked with a PIN (6–12 digits) or a passkey (Face ID or fingerprint). Unlocking lasts 10 minutes on that device. The PIN is set only in phone access in the Mac window, and after 5 wrong tries it stays locked until unlocked in the Mac window. Without a PIN, remote management is off.
+- **Automatic locking:** the Mac window and phones share one function that attaches the management routes, and on the phone port all of those routes sit behind the lock.
+- **Confirming a disconnect:** turning off the access you are using or removing your own device asks first, and disconnects after the answer is sent.
 
-## 시뮬레이터에서 확인한 것
+## Confirmed on the simulator
 
-| 항목 | iPhone | iPad |
+| Item | iPhone | iPad |
 | --- | --- | --- |
-| PIN으로 풀고 관리 화면 열기 | 됨 | 됨 |
-| 패스키 등록(Face ID 흉내) | 됨. 서버 검증 통과 | 권유까지. 시뮬레이터에 Touch ID가 등록되지 않아 iOS가 거절 |
-| 새 창에서 패스키로 풀기 | 됨 | 보지 않음 |
-| 등록을 취소해도 풀린 상태가 이어짐 | 시험으로만 | 됨 |
-| 자기 기기 해제 확인 창, 취소 | 됨 | 보지 않음 |
-| 기기 추가 창 | 보임. 실제 추가는 하지 않음 | 보지 않음 |
+| Unlocking with a PIN and opening the management screen | Yes | Yes |
+| Registering a passkey (simulated Face ID) | Yes. Passed server verification | Up to the prompt. iOS refused because no Touch ID is enrolled in the simulator |
+| Unlocking with a passkey in a new window | Yes | Not looked at |
+| Staying unlocked after cancelling the registration | Tests only | Yes |
+| Confirmation window for removing your own device, cancelling | Yes | Not looked at |
+| Add device window | Shown. No device was actually added | Not looked at |
 
-화면 자판은 하드웨어 자판이 붙은 상태라 뜨지 않았다. 잠금 창의 아래쪽 끝이 자판 자리보다 위에 있는지는 화면 시험으로 본다.
+The on-screen keyboard did not appear because a hardware keyboard was attached. A screen test checks that the bottom edge of the lock window is above the keyboard area.
 
-## 확인과 검토에서 찾아 고친 것
+## Found and fixed in checks and review
 
-| 문제 | 고친 내용 |
+| Problem | Fix |
 | --- | --- |
-| iOS Safari에서 Face ID 권유가 뜨지 않음. 옛 확인 함수가 아니라고 답함 | `getClientCapabilities`도 함께 본다 |
-| 태블릿 설정의 동그란 강조색 단추가 세로로 늘어남 | 크기를 따로 정했다 |
-| 다른 출처의 페이지가 PIN을 일부러 틀려 잠글 수 있음 | 잠금 API는 허용한 출처만 받는다 |
-| 끊김 확인이나 잠금을 취소하면 오류가 남음 | 사용자가 취소한 것은 오류로 보이지 않는다 |
-| 명령 설치를 기다리는 사이 잠기면, 설치가 끝나도 시간이 지났다고 나옴. Cloudflare 연결 표시도 멈춤 | `잠금 풀고 다시 확인` 단추를 보인다 |
-| 기기 추가·삭제 경로는 자동 잠금 밖이라 나중에 빠뜨릴 수 있음 | 관리 묶음으로 옮겼다 |
-| PIN을 바꿔도 등록한 패스키가 통한다는 안내가 없음 | PIN을 바꾸는 칸에 적었다 |
+| The Face ID prompt did not appear in iOS Safari, because the old check function answered no | `getClientCapabilities` is checked too |
+| The round accent color buttons in tablet settings were stretched vertically | Their size is set separately |
+| A page on another origin could enter wrong PINs on purpose and lock it | The lock API accepts only allowed origins |
+| Cancelling a disconnect confirmation or the lock left an error | Something the user cancelled is not shown as an error |
+| If it locked while waiting for a command install, it said that the time had passed even after the install finished. The Cloudflare connection status stopped too | An `Unlock to check again` button is shown |
+| The routes for adding and deleting devices were outside automatic locking and could be missed later | They were moved into the management group |
+| Nothing said that a registered passkey still works after changing the PIN | It is written in the section for changing the PIN |
 
-## 알아 둘 한계
+## Limits to know
 
-- 실제 iPhone·iPad, 홈 화면에 추가한 앱, 실제 Tailscale·Cloudflare 주소에서는 확인하지 않았다. 패스키가 안 되더라도 PIN으로 모든 관리를 할 수 있다.
-- 패스키는 접속 주소마다 따로 등록한다.
-- 등록한 폰은 잠금 없이도 터미널을 쓸 수 있다. 폰을 잃어버리면 맥 창에서 그 기기를 해제한다.
-- orca 기기를 지우는 단추는 맥 창에도 없다. API만 있다.
+- A real iPhone or iPad, the app added to the home screen, and real Tailscale and Cloudflare addresses were not checked. Even if passkeys do not work, everything can be managed with the PIN.
+- Passkeys are registered separately for each access address.
+- A registered phone can use terminals without the lock. If you lose the phone, remove that device in the Mac window.
+- The Mac window has no button for deleting orca devices either. Only the API exists.

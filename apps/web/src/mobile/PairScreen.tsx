@@ -6,19 +6,19 @@ import { BrandMark } from '../theme/BrandMark.js'
 import { UI_FONT } from '../theme/fonts.js'
 
 type Props = {
-  /** 링크(/pair?code=)로 열었을 때 채워 둘 코드. */
+  /** The code to prefill when opened through a link (/pair?code=). */
   code?: string
   claim(code: string, name: string): Promise<WhoAmI>
   onDone(who: WhoAmI): void
-  /** iPhone Safari에서 열었을 때 홈 화면에 먼저 추가하라는 안내(홈 화면 앱은 쿠키를 따로 쓴다). */
+  /** Guidance to add to the home screen first when opened in iPhone Safari (home screen apps keep separate cookies). */
   installHint?: boolean
-  /** 원격 데스크톱(Windows)에서 열었을 때: 폰 대신 컴퓨터라고 부른다. */
+  /** When opened on a remote desktop (Windows): calls it a computer instead of a phone. */
   computer?: boolean
 }
 
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/
 
-/** 폰 등록 화면. 맥 Pitter가 낸 일회용 코드와 이 폰 이름을 보내면 서버가 기기 쿠키를 심는다. */
+/** The phone registration screen. Sends the one-time code from Pitter on the Mac and this phone's name, and the server sets the device cookie. */
 export function PairScreen({ code: initial = '', claim, onDone, installHint = false, computer = false }: Props) {
   const { t } = useI18n()
   const [code, setCode] = useState(initial.toUpperCase())

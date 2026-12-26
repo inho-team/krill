@@ -1,4 +1,4 @@
-import type { ChannelRun } from '@pitter/protocol'
+import { isPending, type ChannelRun } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { memo, useRef, useState } from 'react'
 import { FlatList, Pressable, TextInput, View } from 'react-native'
@@ -80,7 +80,7 @@ const Line = memo(function Line({ line, roomId }: { line: RoomLine; roomId: stri
     .join(', ')
   return (
     <View style={{ flexDirection: 'row', gap: SIZES['space.3'] }}>
-      <Face name={name} color={author?.color} size={36} />
+      <Face iconId={author?.iconId} name={name} color={author?.color} size={36} />
       <View style={{ flex: 1, gap: SIZES['space.1'] }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SIZES['space.2'] }}>
           <Text kind="row-title" color="strong" numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -148,7 +148,10 @@ function Link({ label, onPress }: { label: string; onPress(): void }) {
   )
 }
 
-const stateOf = (r: ChannelRun) => t(`room.${r.state}`)
+const stateOf = (r: ChannelRun) =>
+  r.phase && isPending(r)
+    ? t(r.state === 'waiting' ? 'room.workerAsks' : `room.phase.${r.phase}`)
+    : t(`room.${r.state}`)
 
 /** 말 하나로 시작된 일의 지금 상태. 업무 절차를 골라야 하면 여기서 고른다. */
 function Run({ line }: { line: RunLine }) {

@@ -15,7 +15,7 @@ const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, m
 const note = { flex: 1, minWidth: 200, fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.5 } as const
 const field = { ...pinInput, style: { ...pinInput.style, height: 36, fontSize: 14 } } as const
 
-/** 맥 창의 원격 관리 잠금: PIN을 정하고, PIN이 잠긴 폰을 푼다. names는 기기 이름이다. */
+/** The remote admin lock in the Mac window: sets the PIN and unlocks phones whose PIN is locked out. names holds device names. */
 export function AdminLockSection({ api, names }: { api: PitterClient['adminLock']; names: Record<string, string> }) {
   const { t } = useI18n()
   const [status, setStatus] = useState<AdminLockStatus>()

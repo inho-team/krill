@@ -1,5 +1,6 @@
 import type {
   BotTool,
+  ChannelAccess,
   CliSessionMark,
   CliTaskState,
   Connection,
@@ -16,6 +17,8 @@ export type SavedTask = {
   agent: string
   model?: string
   effort?: string
+  /** Permission passed to a task a bot started. Unset means the device default. */
+  permissionMode?: ChannelAccess
   /** The body as first handed out. Used when handing it out again. Missing on tasks from before this field existed. */
   body?: string
   /** The chat that took the work was closed with task close. */

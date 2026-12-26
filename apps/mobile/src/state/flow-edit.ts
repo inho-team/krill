@@ -13,7 +13,7 @@ import { places } from './delegate'
 import type { Lists } from './lists'
 import { readTime, type Option } from './schedule'
 
-/** 폰에서 고치는 부분. 켜고 끄는 것은 여기에 없다. */
+/** The part edited on the phone. Turning it on and off is not included. */
 export type Draft = Pick<Workflow, 'name' | 'nodes' | 'edges' | 'chatRule' | 'followUps'>
 
 export const draftOf = (w: Workflow): Draft => ({
@@ -24,7 +24,7 @@ export const draftOf = (w: Workflow): Draft => ({
   followUps: w.followUps,
 })
 
-/** 키 순서와 비어 있는 값은 따지지 않는다. */
+/** Ignores key order and empty values. */
 const plain = (v: unknown): string =>
   JSON.stringify(v, (_k, x: unknown) =>
     typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -33,26 +33,26 @@ const plain = (v: unknown): string =>
   )
 export const sameDraft = (a: Draft, b: Draft): boolean => plain(a) === plain(b)
 
-/** 고치기 시작할 때의 내용과 그때의 updatedAt. */
+/** The content when editing started, and its updatedAt. */
 export type Base = { draft: Draft; at: number }
 export const baseOf = (w: Workflow): Base => ({ draft: draftOf(w), at: w.updatedAt })
 
-/** 고치는 중인 것. 아직 고치지 않았으면 화면은 지금 목록의 것을 그대로 보인다. */
+/** The one being edited. If nothing was edited yet, the screen shows the one in the current list as is. */
 export type Edit = { base: Base; draft: Draft }
 
 /**
- * 지금 목록에 있는 것과 견준다. moved면 그사이 다른 기기가 내용을 바꿨다.
- * 켜고 끄기만 했으면 내용이 같으므로 그 뒤의 updatedAt으로 저장한다.
+ * Compares with the one in the current list. moved means another device changed the content meanwhile.
+ * If it was only turned on or off, the content is the same, so save with the later updatedAt.
  */
 export function standing({ base, draft }: Edit, live: Workflow): { dirty: boolean; moved: boolean; at: number } {
   const now = draftOf(live)
   const same = sameDraft(base.draft, now)
-  // 답을 받지 못한 저장이 실제로는 됐으면 목록이 내 것과 같아진다. 고칠 것이 남지 않은 것이다.
+  // If a save that got no reply actually worked, the list becomes the same as mine. Nothing is left to edit.
   const dirty = !sameDraft(draft, base.draft) && !sameDraft(draft, now)
   return { dirty, moved: dirty && !same, at: same ? live.updatedAt : base.at }
 }
 
-/** 단계 하나의 설정 칸. 화면은 이 목록대로 그린다. */
+/** The settings fields of one step. The screen draws them from this list. */
 export type StepField =
   | { type: 'text' | 'long'; key: string; label: FieldLabel; vars?: true }
   | { type: 'time'; key: string; label: FieldLabel }
@@ -134,7 +134,7 @@ const FIELDS: Record<NodeKind, StepField[]> = {
   ],
 }
 
-/** 담당은 팀의 워크플로에서만 고른다. */
+/** An assignee is chosen only in a team's workflow. */
 export const fieldsOf = (n: WorkflowNode, scope: WorkflowScope): StepField[] =>
   FIELDS[n.kind].filter((f) => scope === 'team' || !(f.type === 'pick' && f.from === 'person'))
 
@@ -147,7 +147,7 @@ export const readOptions = (text: string): string[] => [
   ),
 ]
 
-/** 저장할 수 없는 까닭. step이 없으면 워크플로 이름의 문제다. */
+/** Why it cannot be saved. Without step, the problem is the workflow's name. */
 export type DraftProblem = { what: 'name' | 'title' | 'time' | 'number' | 'option' | 'long'; step?: WorkflowNode }
 
 function stepProblem(n: WorkflowNode, scope: WorkflowScope): DraftProblem['what'] | undefined {
@@ -172,7 +172,7 @@ export function draftProblem(d: Draft, scope: WorkflowScope): DraftProblem | und
   return WorkflowInput.safeParse(inputOf(d)).success ? undefined : { what: 'long' }
 }
 
-/** 서버에 보낼 모양. 시각은 09:00처럼 맞추고 빈 칸은 뺀다. */
+/** The form sent to the server. Times are normalized like 09:00 and empty fields are left out. */
 export function inputOf(d: Draft): WorkflowInput {
   return {
     name: d.name.trim(),
@@ -191,18 +191,18 @@ export function inputOf(d: Draft): WorkflowInput {
   }
 }
 
-/** 새 단계를 어디 다음에 넣을지의 처음 값. 도는 순서에서 다음이 없는 마지막 단계다. */
+/** The initial choice of where to insert a new step: the last step in running order with nothing after it. */
 export const lastStep = (d: Draft): string | undefined => {
   const order = orderSteps(d)
   return (order.findLast((n) => !d.edges.some((e) => e.from === n.id)) ?? order.at(-1))?.id
 }
 
-/** 채팅에서 시작할 수 있는 절차인가. 직접 실행이나 일정으로 시작하고 Bot 단계가 있어야 한다. */
+/** Whether this workflow can start from a chat. It must start by manual run or schedule and have a Bot step. */
 export const chatReady = (d: Draft): boolean =>
   d.nodes.some((n) => n.kind === 'trigger.manual' || n.kind === 'trigger.schedule') &&
   d.nodes.some((n) => nodeGroup(n.kind) === 'agent')
 
-/** 팀은 `team:<id>`로 적는다. 리드가 없는 팀에는 맡길 수 없다. */
+/** A team is written as `team:<id>`. A team without a lead cannot be given work. */
 export function whoOptions(l: Lists): Option[] {
   const members = l.teams?.members ?? []
   return [
@@ -228,7 +228,7 @@ export const spaceOptions = (l: Lists): (Option & { space: Workspace })[] =>
     return { id: spaceKey(space), label: `${p.repo} · ${p.name}`, help: p.host, space }
   })
 
-/** 검수에서 떨어지면 다시 시킬 수 있는 단계. 이어진 길이 끊겨 이제 고를 수 없는 것도 풀 수 있게 남긴다. */
+/** Steps that can be redone when a review fails. One that can no longer be chosen because its path was cut is kept, so it can be unselected. */
 export function reviewChoices(d: Draft, n: WorkflowNode): { id: string; title?: string; on: boolean }[] {
   const picked = Array.isArray(n.config.reviewTargets)
     ? n.config.reviewTargets.filter((v): v is string => typeof v === 'string')
@@ -240,7 +240,7 @@ export function reviewChoices(d: Draft, n: WorkflowNode): { id: string; title?: 
   ]
 }
 
-/** 새 워크플로의 주인. 값은 `team:<id>`나 `member:<id>`다. */
+/** The owner of a new workflow. The value is `team:<id>` or `member:<id>`. */
 export function ownerOptions(l: Lists): Option[] {
   return [
     ...(l.teams?.teams ?? []).map((x) => ({ id: `team:${x.id}`, label: x.name })),

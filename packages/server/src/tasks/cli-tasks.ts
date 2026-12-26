@@ -1,6 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { OrcaRpcError, SendOutcomeUnknown, SendRefused } from '@pitter/orca-client'
-import type { CliTask, CliTaskRetry, CliTaskSend, CliTaskStart, CliTaskStarted, CliTaskStopped } from '@pitter/protocol'
+import type {
+  ChannelAccess,
+  ChannelRef,
+  CliTask,
+  CliTaskRetry,
+  CliTaskSend,
+  CliTaskStart,
+  CliTaskStarted,
+  CliTaskStopped,
+} from '@pitter/protocol'
 import { closeChat, HALT_MS, stopChat } from './chat-halt.js'
 import { allow, type CliCaller } from '../callers/cli-caller.js'
 import { type CliLookup } from '../callers/cli-lookup.js'
@@ -38,6 +47,14 @@ const noEffort = (at: At, model: string, effort: string, efforts: string[]) =>
   )
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
 
+/** Choices for handing a task out again. If the agent changes, the previous model, effort, and permission do not apply. */
+function picksAgain(old: SavedTask, q: CliTaskRetry, agent: string) {
+  const same = agent === old.agent
+  const model = q.model ?? (same ? old.model : undefined)
+  const effort = q.effort ?? (same && model === old.model ? old.effort : undefined)
+  return { model, effort, permissionMode: same ? old.permissionMode : undefined }
+}
+
 /** The pitter task command. A task is saved before orca is called, and repeated calls continue from the saved step. */
 export class CliTasks {
   /** Changes each task one at a time, so requests that were cut off while waiting and called again do not overlap. */
@@ -51,6 +68,8 @@ export class CliTasks {
     private readonly deps: OrcaDeps,
     private readonly tasks: TaskStore,
     private readonly watch: TaskWatchPort,
+    /** Checks a task a bot starts and decides the worker's permission. */
+    private readonly bots?: (owner: SavedTask['owner'], to: ChannelRef, agent: string) => ChannelAccess | undefined,
   ) {
     this.way = { hosts, deps, messages }
   }
@@ -178,10 +197,7 @@ export class CliTasks {
     if (body === undefined)
       throw new LookupError(400, 'The body first handed out is no longer stored. Give a body with --body-file.')
     const agent = q.agent ?? old.agent
-    // With a different agent, the earlier task's model and effort do not fit.
-    const same = agent === old.agent
-    const model = q.model ?? (same ? old.model : undefined)
-    const effort = q.effort ?? (same && model === old.model ? old.effort : undefined)
+    const { model, effort, permissionMode } = picksAgain(old, q, agent)
     if (effort && !model) throw new LookupError(400, 'Give the effort together with a model.')
     const from = await this.messages.sender(q.from, caller)
     await this.knows(to, agent)
@@ -196,6 +212,7 @@ export class CliTasks {
       agent,
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
+      ...(permissionMode ? { permissionMode } : {}),
       body,
       retryOf: oldId,
       state: 'starting',
@@ -327,6 +344,7 @@ export class CliTasks {
     if (q.effort) await this.offers(place, place.id, q.agent, q.model!, q.effort)
     const fresh = q.fresh && (await this.branchOff(place.hostId, place.id, q.fresh))
     const owner = { hostId: caller.hostId, sessionId: from.sessionId ?? null, chat: from.chat === true }
+    const permissionMode = this.bots?.(owner, { hostId: place.hostId, worktreeId: place.id }, q.agent)
     // Nothing waits from here to the save, so simultaneous requests cannot exceed the limit together.
     this.admit(owner, from.sessionId ?? q.from.me)
     const at = Date.now()
@@ -336,6 +354,7 @@ export class CliTasks {
       agent: q.agent,
       ...(q.model ? { model: q.model } : {}),
       ...(q.effort ? { effort: q.effort } : {}),
+      ...(permissionMode ? { permissionMode } : {}),
       body: q.body,
       state: 'starting',
       owner,
@@ -447,6 +466,7 @@ export class CliTasks {
         agent,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
+        ...(t.permissionMode ? { permissionMode: t.permissionMode } : {}),
       })
       // A chat that already existed was checked by the earlier request or has been sent text.
       if (made) await this.checkEffort(to, t)

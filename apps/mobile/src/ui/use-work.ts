@@ -4,7 +4,7 @@ import { unlock } from '../state/admin'
 
 type AdminWork = (token: string) => Promise<void>
 
-/** 누른 일의 진행과 오류. admin으로 부르면 관리 잠금을 먼저 확인하고, 잠겨 있으면 PIN을 받은 뒤에 한다. */
+/** The progress and error of an action. When called with admin, it checks the admin lock first and, if locked, runs after getting the PIN. */
 export function useWork(say: (e: unknown) => string) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -30,7 +30,7 @@ export function useWork(say: (e: unknown) => string) {
       try {
         await work(token)
       } catch (e) {
-        // 컴퓨터가 잠금을 다시 걸었다. PIN을 다시 묻는다.
+        // The computer locked again. Ask for the PIN again.
         if (!(e instanceof RequestFailed) || e.code !== 'locked') throw e
         unlock.clear()
         setWaiting({ work })
@@ -42,7 +42,7 @@ export function useWork(say: (e: unknown) => string) {
     problem,
     run: (work: () => Promise<void>) => void run(work),
     admin: (work: AdminWork) => void admin(work),
-    /** PIN을 기다리는 일이 있다. */
+    /** An action is waiting for the PIN. */
     locked: !!waiting,
     unlocked: () => waiting && void admin(waiting.work),
     giveUp: () => setWaiting(undefined),

@@ -3,7 +3,7 @@ import { openBrowserUrl, terminalClick } from '../src/terminal/terminal-links.js
 
 afterEach(() => vi.restoreAllMocks())
 
-test.each(['MacIntel', 'Win32', 'Linux x86_64'])('%s에서 보조키를 누르고 클릭할 때 웹 주소만 연다', (platform) => {
+test.each(['MacIntel', 'Win32', 'Linux x86_64'])('opens only web addresses on a modifier click on %s', (platform) => {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const modifier = platform === 'MacIntel' ? { metaKey: true } : { ctrlKey: true }
@@ -22,7 +22,7 @@ test.each(['MacIntel', 'Win32', 'Linux x86_64'])('%s에서 보조키를 누르�
   expect(open).toHaveBeenCalledExactlyOnceWith(url, '_blank', 'noopener,noreferrer')
 })
 
-test('일반 클릭 설정과 가운데 버튼, 선택 보조키를 구분한다', () => {
+test('distinguishes the plain click setting, the middle button and the selection modifier', () => {
   for (const action of ['actions', 'open', 'none'] as const)
     expect(terminalClick(new MouseEvent('mouseup'), action, false)).toBe(action)
   for (const init of [{ shiftKey: true }, { altKey: true }, { button: 2 }])

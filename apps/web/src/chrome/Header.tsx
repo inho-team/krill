@@ -1,10 +1,10 @@
 import { BrandMark } from '../theme/BrandMark.js'
 import { SidePanelIcon } from '../theme/icons.js'
 
-/** 왼쪽 옆줄의 맨 위 줄: 로고, 앱 이름, 앱 버전, 접기 단추. */
+/** The top row of the left sidebar: logo, app name, app version, collapse button. */
 export function BrandRow(p: {
   showName?: boolean
-  /** 브라우저로 접속하면 앱 버전을 모르므로 비운다. */
+  /** Left empty in a browser, where the app version is unknown. */
   version: string | undefined
   label: string
   onClose(): void
@@ -40,7 +40,7 @@ export function BrandRow(p: {
   )
 }
 
-/** 서랍을 여는 버튼(44×40). 탭 행의 양 끝에 둔다. */
+/** The button that opens the drawer (44×40). Placed at both ends of the tab row. */
 export function PanelButton({ side, label, onClick }: { side: 'left' | 'right'; label: string; onClick(): void }) {
   return (
     <button

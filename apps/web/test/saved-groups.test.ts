@@ -23,17 +23,17 @@ const hosts = [
 ]
 const one = { layout: 'main', of: { a: 'main' }, shown: { main: 'a' }, focused: 'main' }
 
-test('꺼진 기기의 탭이 있던 그룹은 저장할 때 남긴다', () => {
+test('saving keeps groups that held tabs of a device that is off', () => {
   const m = memory(saved)
   const places = savedGroups(m.storage)
   const now = state({ tabs: [term('a', 'h1')], hosts, groups: one })
   places.arrived(now)
   places.save(now)
-  // 켜진 기기에서 사라진 탭의 자리는 남기지 않는다.
+  // Does not keep places of tabs that disappeared from a device that is on.
   expect(m.read()).toEqual({ layout, of: { 't|h1|a': 'main', 't|off|b': 'g2' }, shown: ['t|h1|a', 't|off|b'] })
 })
 
-test('그사이 새로 나눴으면 돌아오지 않은 그룹을 오른쪽에 더해 남긴다', () => {
+test('if split anew meanwhile, keeps groups that have not returned by adding them on the right', () => {
   const m = memory(saved)
   const places = savedGroups(m.storage)
   const split = { direction: 'down', ratio: 0.5, first: 'main', second: 'g3' }
@@ -50,7 +50,7 @@ test('그사이 새로 나눴으면 돌아오지 않은 그룹을 오른쪽에 �
   })
 })
 
-test('새 그룹의 이름은 다시 켜도 겹치지 않는다', () => {
+test('names of new groups do not clash after a restart', () => {
   expect(new Set(Array.from({ length: 100 }, newGroupId)).size).toBe(100)
   expect(newGroupId()).not.toMatch(/^group-\d+$/)
 })

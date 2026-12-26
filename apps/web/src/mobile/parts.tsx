@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { dotColor } from '../chrome/TabMarks.js'
 
-/** 모바일 44×44 아이콘 버튼(5.0절 터치 대상). */
+/** The mobile 44×44 icon button (touch target in section 5.0). */
 export function IconButton(p: {
   label: string
   disabled?: boolean
@@ -46,7 +46,7 @@ export function StatusDot({ status }: { status: AgentStatus | undefined }) {
   ) : null
 }
 
-/** 에이전트 세션 한 줄(엔진 표식 + 제목 + 상태 점). */
+/** One agent session row (engine mark + title + status dot). */
 export function SessionRow({ s, onClick, indent = 0 }: { s: AgentSummary; onClick(): void; indent?: number }) {
   return (
     <button

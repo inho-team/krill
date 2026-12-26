@@ -1,15 +1,15 @@
 import type { Credentials } from './api'
 
-/** 폰의 안전한 저장소(Keychain, Keystore). */
+/** The phone's secure storage (Keychain, Keystore). */
 export type SecretStore = {
   get(): Promise<string | null>
   set(value: string): Promise<void>
   remove(): Promise<void>
 }
-/** 앱을 지우면 함께 사라지는 표시. */
+/** A marker that disappears along with the app when it is deleted. */
 export type InstallMark = { exists(): boolean; create(): void }
 
-/** 등록 정보 하나를 보관한다. 토큰은 여기 말고 다른 곳에 쓰지 않는다. */
+/** Keeps one registration. The token is not written anywhere else. */
 export class Vault {
   constructor(
     private readonly secrets: SecretStore,
@@ -18,7 +18,7 @@ export class Vault {
 
   async load(): Promise<Credentials | undefined> {
     if (!this.mark.exists()) {
-      // iOS는 앱을 지워도 Keychain 값을 남길 수 있다. 새로 설치한 앱은 옛 등록을 쓰지 않는다.
+      // iOS can keep Keychain values after the app is deleted. A newly installed app does not use an old registration.
       await this.secrets.remove()
       this.mark.create()
       return undefined
@@ -30,7 +30,7 @@ export class Vault {
       if (typeof c.origin === 'string' && typeof c.token === 'string' && typeof c.deviceName === 'string')
         return { origin: c.origin, token: c.token, deviceName: c.deviceName }
     } catch {
-      // 읽지 못하는 값은 아래에서 지운다.
+      // A value that cannot be read is deleted below.
     }
     await this.secrets.remove()
     return undefined

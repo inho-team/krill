@@ -1,63 +1,63 @@
-# M2 워크트리 만들기와 지우기 결과
+# M2 creating and deleting worktrees results
 
-2026-12-23에 orca 1.4.318에서 확인했다. 설계는 [끝까지 하기 설계 3절](../superpowers/specs/2026-12-23-krill-finish-work-design.md), 계획은 [M2 계획](../superpowers/plans/2026-12-23-krill-m2-worktrees.md)에 있다.
+Checked on 2026-12-23 with orca 1.4.318. The design is [section 3 of the finishing work design](../superpowers/specs/2026-12-23-krill-finish-work-design.md), and the plan is the [M2 plan](../superpowers/plans/2026-12-23-krill-m2-worktrees.md).
 
-## 바뀐 것
+## What changed
 
-| 전 | 지금 |
+| Before | Now |
 | --- | --- |
-| 워크트리를 만들려면 orca 앱이나 `krill` 명령을 써야 했다 | 맥 창과 폰의 저장소 줄 `+`에서 이름과 기준 브랜치를 정해 만든다 |
-| 화면에서 지울 수 없었다 | 맥은 워크트리 줄을 오른쪽 클릭하고, 폰은 길게 눌러 지운다 |
-| | 지우기 전에 커밋하지 않은 파일, 그 폴더에만 있는 파일, 푸시하지 않은 커밋, 함께 닫힐 세션과 터미널을 보인다 |
-| | 확인하는 사이 상태가 바뀌면 지우지 않고 새 상태를 보인다 |
+| Creating a worktree needed the orca app or the `krill` command | In the Mac window and on the phone, `+` in a repository row creates one with a name and base branch |
+| It could not be deleted on screen | On the Mac, right-click the worktree row; on the phone, hold it |
+| | Before deleting, it shows uncommitted files, files that exist only in that folder, unpushed commits, and the sessions and terminals that will close |
+| | If the state changes while you confirm, it does not delete and shows the new state |
 
-잃을 것이 있으면 이름을 입력해야 지운다. 폰에서는 여기에 원격 관리 잠금(PIN이나 패스키)도 풀어야 한다.
+If something would be lost, you must type the name to delete. On the phone you must also unlock remote management (PIN or passkey).
 
-## 확인한 것
+## Confirmed
 
-| 확인 | 방법 | 결과 |
+| Check | Method | Result |
 | --- | --- | --- |
-| 기준 브랜치 찾기, 같은 요청을 다시 보내도 하나만 만듦, 지우기 | 적합성 `worktree` | macOS 두 대와 Windows 한 대 통과 |
-| 만들기, 확인 중에 파일이 바뀌면 멈춤, 다시 확인하고 지우기 | e2e `worktree`, 맥 창 | 같은 세 대 통과 |
-| 폰에서 만들기, 잠금을 풀고 지우기 | 같은 e2e, 폰 폭 | 같은 세 대 통과 |
-| 에이전트가 만든 파일이 있는 워크트리 지우기 | 같은 e2e, `KRILL_E2E_AGENT=1`(Claude) | 맥북 통과 |
-| 열린 터미널이 있는 Windows 폴더 지우기 | 같은 e2e, `KRILL_E2E_WINDOWS=1` | 통과 |
-| 지운 뒤 사라짐 | orca 목록과 디스크 | 목록은 세 대, 디스크는 맥북에서만 확인 |
-| 화면 폭 390, 820, 1440 | e2e `worktree-mock` | 통과 |
-| Android에서 길게 누르기 | API 36 에뮬레이터의 Chrome(320×640), 가짜 API | 창이 열리고 손을 떼도 남는다 |
+| Finding base branches, sending the same request again makes only one, deleting | Conformance `worktree` | Passed on two macOS devices and one Windows device |
+| Creating, stopping when a file changes during confirmation, confirming again and deleting | e2e `worktree`, Mac window | Passed on the same three |
+| Creating on a phone, unlocking and deleting | Same e2e, phone width | Passed on the same three |
+| Deleting a worktree with a file made by an agent | Same e2e, `KRILL_E2E_AGENT=1` (Claude) | Passed on the local Mac |
+| Deleting a Windows folder with an open terminal | Same e2e, `KRILL_E2E_WINDOWS=1` | Passed |
+| Gone after deletion | orca list and disk | The list on all three; the disk only on the local Mac |
+| Screen widths 390, 820, 1440 | e2e `worktree-mock` | Passed |
+| Holding on Android | Chrome on an API 36 emulator (320×640), fake API | The window opens and stays when the finger is lifted |
 
-다시 돌리는 방법:
+How to run it again:
 
-- 적합성: `KRILL_CONFORMANCE_HOST=<기기> pnpm --filter @krill/orca-client conformance worktree`
-- 화면: `KRILL_E2E_PORT=47990 KRILL_E2E_HOST=<기기> pnpm --filter @krill/web e2e worktree.spec`
+- Conformance: `KRILL_CONFORMANCE_HOST=<device> pnpm --filter @krill/orca-client conformance worktree`
+- Screen: `KRILL_E2E_PORT=47990 KRILL_E2E_HOST=<device> pnpm --filter @krill/web e2e worktree.spec`
 
-확인하다가 결함 세 개를 찾아 고쳤다.
+Three defects were found and fixed during the check.
 
-- 기준 브랜치를 찾는 중에 만들기를 누르면 화면에 보이는 것과 다른 기준으로 만들었다.
-- 폰에서 길게 눌러 연 창에 손을 떼는 순간의 클릭이 떨어져, 창이 닫히거나 단추가 눌릴 수 있었다.
-- 지우는 동안 Git 패널이 사라진 폴더를 읽어 오류를 띄웠다.
+- Pressing create while base branches were being looked up created it from a different base than the one on screen.
+- In a window opened by holding on the phone, the click from lifting the finger could close the window or press a button.
+- During deletion the Git panel read the folder that had disappeared and showed an error.
 
-## 알아 둘 orca 동작
+## orca behavior to know
 
-- 커밋하지 않은 변경이 있으면 `force` 없이는 지우지 않는다.
-- git이 무시하는 파일만 있으면 `force` 없이도 지운다. `.env` 같은 파일은 Pitter가 알려야 한다.
-- `git.status`에 `didHitLimit`이나 `readError`가 있으면 변경이 0개여도 깨끗하다는 뜻이 아니다. 이때는 확인하지 못한 것으로 보고 이름 입력을 요구한다.
+- With uncommitted changes, it does not delete without `force`.
+- With only files ignored by git, it deletes even without `force`. Pitter has to tell you about files such as `.env`.
+- If `git.status` has `didHitLimit` or `readError`, 0 changes does not mean clean. It is then treated as not confirmed and typing the name is required.
 
-## 계획과 달라진 것
+## Changes from the plan
 
-- 저장소의 정리 스크립트를 실행하지 않는다. Pitter에는 스크립트를 믿을지 묻는 화면이 없다. 건너뛴 것은 화면에 알린다.
-- 푸시하지 않은 커밋은 브랜치도 함께 지우거나 HEAD가 분리됐을 때만 강제 삭제로 본다. 브랜치가 남으면 커밋도 남는다.
-- 그 폴더에만 있는 파일이 유일한 이유면 사용자 확인은 받되 orca에는 `force` 없이 보낸다. 그 사이 생긴 변경을 orca가 한 번 더 막는다.
-- krill 데몬의 터미널은 orca가 모르므로 서버가 먼저 닫는다.
-- 만든 뒤 에이전트 탭을 바로 열지 않고 새 탭 메뉴를 연다. 기기마다 쓸 수 있는 에이전트가 다르다.
-- 결과를 모르면 상태 코드는 504가 아니라 기존 관례인 502 `outcome_unknown`이다.
+- The repository's cleanup script is not run. Pitter has no screen that asks whether to trust a script. The screen says that it was skipped.
+- Unpushed commits count as a forced deletion only when the branch is deleted too or HEAD is detached. If the branch stays, the commits stay.
+- If files that exist only in that folder are the only reason, the user confirms but it is sent to orca without `force`. orca then blocks once more if changes appear in between.
+- orca does not know the krill daemon's terminals, so the server closes them first.
+- After creation it opens the new tab menu instead of an agent tab right away. The available agents differ by device.
+- If the result is unknown, the status code is 502 `outcome_unknown`, the existing convention, not 504.
 
-## 한계
+## Limits
 
-- 다시 확인한 뒤 orca가 지우기까지 짧은 틈이 있다. 그 사이 바뀐 내용은 막지 못할 수 있다.
-- 바이너리 파일이나 읽지 못한 파일은 이름과 상태만 비교한다. 확인 중에 내용만 바뀌면 알아채지 못한다.
-- 하위 모듈에 작업이 남아 있으면 미리 알리지 못한다. orca가 거절한 이유를 그대로 보인다.
-- git 상태를 읽을 수 없는 깨진 워크트리는 화면에서 지울 수 없다.
-- 다른 화면에서 지운 워크트리의 열린 탭은 저절로 닫히지 않는다.
-- iOS 시뮬레이터는 확인하지 못했다. 이 맥의 Xcode에 iOS 런타임이 없다.
-- 설치본이 아니라 같은 코드로 띄운 시험 서버에서 확인했다.
+- There is a short gap between the recheck and the deletion by orca. Changes made in that gap may not be blocked.
+- For binary files and files that could not be read, only the name and status are compared. If only the content changes during confirmation, it is not noticed.
+- If work remains in a submodule, it cannot warn beforehand. It shows the reason orca gave for refusing.
+- A broken worktree whose git status cannot be read cannot be deleted on screen.
+- Open tabs of a worktree deleted on another screen do not close by themselves.
+- The iOS simulator could not be checked. Xcode on this Mac has no iOS runtime.
+- This was checked on a test server started from the same code, not on the installed build.

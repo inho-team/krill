@@ -45,7 +45,9 @@ async function rig(over: Partial<BrowserPage> = {}) {
         spaces: [],
         downloads,
         search: 'bing',
-        pages: [{ id: 'me-p1', url: 'https://example.com/a', title: '예시', loading: false, canGoBack: false, ...o }],
+        pages: [
+          { id: 'me-p1', url: 'https://example.com/a', title: 'Example', loading: false, canGoBack: false, ...o },
+        ],
       }),
     )
   push(over)
@@ -60,7 +62,7 @@ async function rig(over: Partial<BrowserPage> = {}) {
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
 const address = () => screen.getByLabelText('Address') as HTMLInputElement
 
-test('앞으로 가고, 읽는 동안에는 새로고침 대신 멈춘다', async () => {
+test('goes forward, and stops instead of reloading while loading', async () => {
   const t = await rig()
   expect(button('Forward').disabled).toBe(true)
   t.push({ canGoForward: true, loading: true })
@@ -70,37 +72,37 @@ test('앞으로 가고, 읽는 동안에는 새로고침 대신 멈춘다', asyn
   expect(t.calls).toEqual(['act me-p1 {"do":"forward"}', 'act me-p1 {"do":"stop"}'])
 })
 
-test('찾기는 단축키로 열리고, Enter로 다음, Shift+Enter로 이전, Esc로 닫힌다', async () => {
+test('find opens with its shortcut, Enter goes next, Shift+Enter previous, and Esc closes it', async () => {
   const t = await rig()
   act(() => command('browser-find'))
   const input = screen.getByLabelText('Find on page')
   expect(document.activeElement).toBe(input)
-  fireEvent.change(input, { target: { value: '하늘' } })
+  fireEvent.change(input, { target: { value: 'sky' } })
   await settle(250)
   expect(screen.getByRole('status').textContent).toBe('1 / 3')
   fireEvent.keyDown(input, { key: 'Enter' })
   fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
   await settle()
   expect(t.calls.map((c) => c.slice('act me-p1 '.length))).toEqual([
-    '{"do":"find","text":"하늘"}',
-    '{"do":"find","text":"하늘","next":true,"back":false}',
-    '{"do":"find","text":"하늘","next":true,"back":true}',
+    '{"do":"find","text":"sky"}',
+    '{"do":"find","text":"sky","next":true,"back":false}',
+    '{"do":"find","text":"sky","next":true,"back":true}',
   ])
   fireEvent.keyDown(input, { key: 'Escape' })
   expect(screen.queryByRole('search')).toBeNull()
   expect(t.calls.at(-1)).toBe('act me-p1 {"do":"findEnd"}')
 })
 
-test('주소를 적으면 방문 기록에서 고를 수 있다', async () => {
+test('typing an address offers matches from history', async () => {
   const t = await rig()
   t.fake.visits.push(
-    { url: 'https://docs.example/a', title: '문서', at: 1, count: 1 },
-    { url: 'https://docs.example/b', title: '문서 둘', at: 1, count: 1 },
+    { url: 'https://docs.example/a', title: 'Docs', at: 1, count: 1 },
+    { url: 'https://docs.example/b', title: 'Docs two', at: 1, count: 1 },
   )
   const options = () => screen.getAllByRole('option').map((o) => o.textContent)
   fireEvent.change(address(), { target: { value: 'docs' } })
   await settle(120)
-  // 맨 위는 지금 Enter를 누르면 할 일이다.
+  // The top is what Enter does now.
   expect(options()[0]).toBe('docsSearch Bing')
   expect(options()).toHaveLength(3)
   fireEvent.keyDown(address(), { key: 'ArrowUp' })
@@ -108,7 +110,7 @@ test('주소를 적으면 방문 기록에서 고를 수 있다', async () => {
   expect(address().value).toBe('https://docs.example/b')
   fireEvent.keyDown(address(), { key: 'ArrowUp' })
   expect(address().value).toBe('https://docs.example/a')
-  // Esc는 고른 줄, 목록, 적던 글 순서로 되돌린다.
+  // Esc undoes the chosen row, the list, then the typed text.
   fireEvent.keyDown(address(), { key: 'Escape' })
   expect(address().value).toBe('docs')
   fireEvent.keyDown(address(), { key: 'Escape' })
@@ -123,16 +125,16 @@ test('주소를 적으면 방문 기록에서 고를 수 있다', async () => {
   await settle()
   expect(t.calls).toEqual(['navigate me-p1 https://docs.example/a'])
   expect(screen.queryByRole('listbox')).toBeNull()
-  // 고르지 않으면 적은 글 그대로 간다.
+  // Without a choice, goes with the text as typed.
   fireEvent.change(address(), { target: { value: 'docs' } })
   await settle(120)
   fireEvent.submit(address())
   expect(t.calls.at(-1)).toBe('navigate me-p1 docs')
 })
 
-test('이어서 적으면 방문한 주소의 나머지를 채우고, 지우면 다시 채우지 않는다', async () => {
+test('typing on fills in the rest of a visited address, and deleting does not fill it in again', async () => {
   const t = await rig()
-  t.fake.visits.push({ url: 'https://docs.example/a', title: '문서', at: 1, count: 1 })
+  t.fake.visits.push({ url: 'https://docs.example/a', title: 'Docs', at: 1, count: 1 })
   const type = (value: string, inputType = 'insertText') => {
     address().setSelectionRange(value.length, value.length)
     fireEvent.input(address(), { target: { value }, inputType })
@@ -142,7 +144,7 @@ test('이어서 적으면 방문한 주소의 나머지를 채우고, 지우면 
   await settle(120)
   expect(address().value).toBe('docs.example')
   expect(picked()).toBe('cs.example')
-  // 이미 받은 기록으로 바로 채운다.
+  // Fills in right away from history already received.
   type('doc')
   expect([address().value, picked()]).toEqual(['docs.example', 's.example'])
   type('doc', 'deleteContentBackward')
@@ -150,7 +152,7 @@ test('이어서 적으면 방문한 주소의 나머지를 채우고, 지우면 
   expect(address().value).toBe('doc')
   type('docs')
   await settle(120)
-  // 커서를 끝으로 옮기면 적은 글이 된다.
+  // Moving the cursor to the end makes it typed text.
   address().setSelectionRange(12, 12)
   fireEvent.select(address())
   expect(address().value).toBe('docs.example')
@@ -164,9 +166,9 @@ test('이어서 적으면 방문한 주소의 나머지를 채우고, 지우면 
   expect(t.calls).toEqual(['navigate me-p1 https://docs.example/a'])
 })
 
-test('목록에서 방문 기록을 바로 지운다', async () => {
+test('deletes history right from the list', async () => {
   const t = await rig()
-  t.fake.visits.push({ url: 'https://docs.example/a', title: '문서', at: 1, count: 1 })
+  t.fake.visits.push({ url: 'https://docs.example/a', title: 'Docs', at: 1, count: 1 })
   fireEvent.change(address(), { target: { value: 'docs' } })
   await settle(120)
   fireEvent.keyDown(address(), { key: 'ArrowDown' })
@@ -176,7 +178,7 @@ test('목록에서 방문 기록을 바로 지운다', async () => {
   expect(address().value).toBe('docs')
 })
 
-test('메뉴에서 확대, 화면 크기, 색 구성, 검색 사이트를 바꾼다', async () => {
+test('the menu changes zoom, screen size, color scheme and search site', async () => {
   const t = await rig({ zoom: 125 })
   fireEvent.click(button('Browser menu'))
   expect(button('125%')).toBeTruthy()
@@ -197,15 +199,15 @@ test('메뉴에서 확대, 화면 크기, 색 구성, 검색 사이트를 바꾼
   ])
 })
 
-test('방문 기록을 열어 찾고, 하나 또는 모두 지운다', async () => {
+test('opens history, searches it, and deletes one or all', async () => {
   const t = await rig()
   t.fake.visits.push(
-    { url: 'https://a.example/', title: '가', at: Date.now(), count: 1 },
+    { url: 'https://a.example/', title: 'Alpha', at: Date.now(), count: 1 },
     { url: 'https://b.example/', title: '나', at: 0, count: 1 },
   )
   act(() => command('browser-history'))
   await settle(10)
-  fireEvent.click(button('Remove 가 from history'))
+  fireEvent.click(button('Remove Alpha from history'))
   await settle()
   fireEvent.click(button('Clear all'))
   expect(t.calls).toEqual(['forget https://a.example/'])
@@ -217,7 +219,7 @@ test('방문 기록을 열어 찾고, 하나 또는 모두 지운다', async () 
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('받은 파일이 있을 때만 단추가 보이고, 받는 중에는 진행률과 취소를 보인다', async () => {
+test('the button appears only with downloaded files, and shows progress and cancel while downloading', async () => {
   const t = await rig()
   expect(screen.queryByRole('button', { name: /ownload/ })).toBeNull()
   t.push({}, [
@@ -232,14 +234,14 @@ test('받은 파일이 있을 때만 단추가 보이고, 받는 중에는 진�
   expect(t.calls).toEqual(['download d2 cancel', 'download d1 reveal', 'download d1 clear'])
 })
 
-test('막은 새 창을 알리고 연다', async () => {
+test('reports a blocked new window and opens it', async () => {
   const t = await rig({ blocked: 'https://pop.example/x' })
   expect(screen.getByRole('status').textContent).toContain('pop.example')
   fireEvent.click(button('Open'))
   expect(t.calls).toEqual(['act me-p1 {"do":"popup","open":true}'])
 })
 
-test('꺼진 개발 서버는 3초마다 다시 열고, 인증서는 이 컴퓨터의 것만 믿을 수 있다', async () => {
+test('reopens a dev server that is off every 3 seconds, and only certificates of this computer can be trusted', async () => {
   const t = await rig()
   vi.useFakeTimers()
   t.push({ url: 'http://localhost:5173/', error: { code: -102, text: 'ERR_CONNECTION_REFUSED' } })
@@ -254,26 +256,26 @@ test('꺼진 개발 서버는 3초마다 다시 열고, 인증서는 이 컴퓨�
   expect(t.calls.at(-1)).toBe('act me-p1 {"do":"trust"}')
 })
 
-test('페이지의 창에 답하고, 알림은 Esc로도 확인이 된다', async () => {
-  const t = await rig({ prompt: { id: 'q1', from: 'https://a.example', kind: 'prompt', text: '이름?', value: '김' } })
-  const input = screen.getByLabelText('이름?')
+test('answers page dialogs, and Esc also confirms an alert', async () => {
+  const t = await rig({ prompt: { id: 'q1', from: 'https://a.example', kind: 'prompt', text: 'Name?', value: 'Kim' } })
+  const input = screen.getByLabelText('Name?')
   expect(document.activeElement).toBe(input)
-  fireEvent.change(input, { target: { value: '박' } })
+  fireEvent.change(input, { target: { value: 'Park' } })
   fireEvent.click(button('OK'))
-  t.push({ prompt: { id: 'q2', from: 'null', kind: 'alert', text: '끝' } })
+  t.push({ prompt: { id: 'q2', from: 'null', kind: 'alert', text: 'Done' } })
   expect(screen.getByRole('group', { name: 'This page says' })).toBeTruthy()
   fireEvent.keyDown(window, { key: 'Escape' })
   t.push({ prompt: { id: 'q3', from: 'https://a.example', kind: 'auth', retry: true } })
   expect(screen.getByRole('alert')).toBeTruthy()
   fireEvent.click(button('Cancel'))
   expect(t.calls.map((c) => c.slice('act me-p1 '.length))).toEqual([
-    '{"do":"answer","id":"q1","ok":true,"text":"박"}',
+    '{"do":"answer","id":"q1","ok":true,"text":"Park"}',
     '{"do":"answer","id":"q2","ok":true}',
     '{"do":"answer","id":"q3","ok":false}',
   ])
 })
 
-test('권한은 종류를 밝혀 묻고, 뜨자마자 누른 것은 받지 않는다', async () => {
+test('asks for a permission by its kind, and ignores a press right as it appears', async () => {
   const from = 'https://meet.example'
   const t = await rig({ prompt: { id: 'q1', from, kind: 'permission', what: ['camera', 'microphone'] } })
   const bar = screen.getByRole('group', { name: 'meet.example wants to' })
@@ -288,7 +290,7 @@ test('권한은 종류를 밝혀 묻고, 뜨자마자 누른 것은 받지 않�
   t.push({ prompt: { id: 'q2', from, kind: 'permission', what: ['geolocation'] } })
   await settle(600)
   fireEvent.click(button('Block'))
-  // Esc는 이번만 거절한다.
+  // Esc refuses only this time.
   t.push({ prompt: { id: 'q3', from, kind: 'permission', what: ['midi'] } })
   fireEvent.keyDown(window, { key: 'Escape' })
   t.push({ prompt: { id: 'q4', from, kind: 'app', scheme: 'zoommtg', app: 'zoom.us' } })
@@ -304,14 +306,14 @@ test('권한은 종류를 밝혀 묻고, 뜨자마자 누른 것은 받지 않�
   ])
 })
 
-test('새 탭은 브랜치의 PR과 연결한 이슈를 보이고, 같은 PR은 한 번만 보인다', async () => {
+test('a new tab shows the PR of the branch and linked issues, and the same PR only once', async () => {
   const fake = fakeClient({ hosts: [connectedHost()] })
   const url = 'https://github.com/a/b/pull/7'
   const host = connectedHost()
   const wt = { id: 'w1', branch: 'feat/x', isMain: false, displayName: 'x', terminals: [] }
   const links = [
-    { kind: 'pr' as const, key: '#7', url, title: '옛 제목' },
-    { kind: 'issue' as const, key: 'ENG-3', url: 'https://linear.app/a/issue/ENG-3', title: '할 일' },
+    { kind: 'pr' as const, key: '#7', url, title: 'Old title' },
+    { kind: 'issue' as const, key: 'ENG-3', url: 'https://linear.app/a/issue/ENG-3', title: 'To do' },
   ]
   const store = createPitterStore({
     ...fake.client,
@@ -323,7 +325,7 @@ test('새 탭은 브랜치의 PR과 연결한 이슈를 보이고, 같은 PR은 
         base: null,
         block: null,
         lookup: 'found',
-        pr: { number: 7, title: '고침', url, state: 'open', checks: 'success' },
+        pr: { number: 7, title: 'Fix', url, state: 'open', checks: 'success' },
       }),
     },
   })
@@ -340,12 +342,12 @@ test('새 탭은 브랜치의 PR과 연결한 이슈를 보이고, 같은 PR은 
   )
   await settle()
   const rows = screen.getByRole('region', { name: 'Linked work' })
-  expect([...rows.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['고침#7 · Open', '할 일ENG-3'])
+  expect([...rows.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Fix#7 · Open', 'To doENG-3'])
   fireEvent.click(rows.querySelectorAll('button')[1]!)
   expect(opened).toEqual(['https://linear.app/a/issue/ENG-3'])
 })
 
-test('새 탭은 보고 있는 다른 기기의 서버를 먼저 보이고, 고른 줄의 기기에서 연다', async () => {
+test('a new tab shows servers of the other viewed device first, and opens on the device of the chosen row', async () => {
   const hosts = [connectedHost(), connectedHost({ id: 'h2', name: 'Studio', isLocal: false })]
   const fake = fakeClient({ hosts })
   const at = { port: 3000, url: 'http://localhost:3000', kind: 'workspace' as const }
@@ -359,7 +361,7 @@ test('새 탭은 보고 있는 다른 기기의 서버를 먼저 보이고, 고�
           ]
         : [{ ...at, id: 'd' }],
   })
-  fake.client.browser.servers = async () => [{ port: 3000, url: 'http://localhost:3000/', title: '내 앱' }]
+  fake.client.browser.servers = async () => [{ port: 3000, url: 'http://localhost:3000/', title: 'My app' }]
   const store = createPitterStore(fake.client)
   store.start()
   await settle()
@@ -372,14 +374,14 @@ test('새 탭은 보고 있는 다른 기기의 서버를 먼저 보이고, 고�
   )
   await settle()
   const rows = [...screen.getByRole('region', { name: 'Running servers' }).querySelectorAll('button')]
-  expect(rows.map((b) => b.textContent)).toEqual(['nodelocalhost:3000 · main · Studio', '내 앱localhost:3000'])
+  expect(rows.map((b) => b.textContent)).toEqual(['nodelocalhost:3000 · main · Studio', 'My applocalhost:3000'])
   for (const r of rows) fireEvent.click(r)
   expect(opened).toEqual(['http://localhost:3000/ h2', 'http://localhost:3000/ h1'])
 })
 
-test('찾은 주소가 이미 열려 있으면 Tab과 Enter로 그 탭에 간다', async () => {
+test('when a found address is already open, Tab and Enter go to that tab', async () => {
   const t = await rig()
-  t.fake.visits.push({ url: 'https://b.example/', title: '둘째', at: 1, count: 1 })
+  t.fake.visits.push({ url: 'https://b.example/', title: 'Second', at: 1, count: 1 })
   act(() =>
     t.fake.emit({
       v: 1,
@@ -387,13 +389,13 @@ test('찾은 주소가 이미 열려 있으면 Tab과 Enter로 그 탭에 간다
       available: true,
       spaces: [],
       pages: [
-        { id: 'me-p1', url: 'https://example.com/a', title: '예시', loading: false, canGoBack: false },
-        { id: 'me-p2', url: 'https://b.example/', title: '둘째', loading: false, canGoBack: false },
+        { id: 'me-p1', url: 'https://example.com/a', title: 'Example', loading: false, canGoBack: false },
+        { id: 'me-p2', url: 'https://b.example/', title: 'Second', loading: false, canGoBack: false },
       ],
     }),
   )
   fireEvent.focus(address())
-  fireEvent.change(address(), { target: { value: '둘째' } })
+  fireEvent.change(address(), { target: { value: 'Second' } })
   await settle(150)
   fireEvent.keyDown(address(), { key: 'ArrowDown' })
   fireEvent.keyDown(address(), { key: 'Tab' })
@@ -402,20 +404,20 @@ test('찾은 주소가 이미 열려 있으면 Tab과 Enter로 그 탭에 간다
   expect(t.calls).toEqual([])
 })
 
-test('빈 새 탭은 실행 중인 서버와 자주 가는 곳을 보인다', async () => {
+test('an empty new tab shows running servers and frequently visited places', async () => {
   const t = await rig()
-  t.fake.visits.push({ url: 'https://b.example/', title: '둘째', at: 1, count: 3 })
+  t.fake.visits.push({ url: 'https://b.example/', title: 'Second', at: 1, count: 3 })
   t.push({ url: 'about:blank', title: '' })
   await settle()
-  fireEvent.click(button('둘째'))
+  fireEvent.click(button('Second'))
   await settle()
   expect(t.calls).toEqual(['navigate me-p1 https://b.example/'])
-  fireEvent.click(button(/둘째.+/))
+  fireEvent.click(button(/Second.+/))
   await settle()
   expect(t.calls.at(-1)).toBe('forget https://b.example/')
 })
 
-test('붙인 개발자 도구의 자리를 바꾸고, 떼고, 닫는다', async () => {
+test('moves, undocks and closes the docked developer tools', async () => {
   const t = await rig({ devtools: true })
   const grip = screen.getByRole('separator', { name: 'Developer tools size' })
   expect(grip.getAttribute('aria-valuenow')).toBe('40')
@@ -430,7 +432,7 @@ test('붙인 개발자 도구의 자리를 바꾸고, 떼고, 닫는다', async 
   expect(screen.queryByRole('separator')).toBeNull()
 })
 
-test('메뉴에서 프로필을 바꾸면 한 번 더 묻고, 관리 창에서 만들고 지운다', async () => {
+test('changing the profile from the menu asks once more, and the manager creates and deletes profiles', async () => {
   const t = await rig()
   act(() =>
     t.fake.emit({
@@ -438,8 +440,8 @@ test('메뉴에서 프로필을 바꾸면 한 번 더 묻고, 관리 창에서 �
       type: 'browser.changed',
       available: true,
       spaces: [],
-      profiles: [{ id: 'w', name: '일' }],
-      pages: [{ id: 'me-p1', url: 'https://example.com/a', title: '예시', loading: false, canGoBack: false }],
+      profiles: [{ id: 'w', name: 'Work' }],
+      pages: [{ id: 'me-p1', url: 'https://example.com/a', title: 'Example', loading: false, canGoBack: false }],
     }),
   )
   fireEvent.click(button('Browser menu'))
@@ -449,24 +451,24 @@ test('메뉴에서 프로필을 바꾸면 한 번 더 묻고, 관리 창에서 �
   expect(t.calls).toEqual(['switch me-p1 w'])
   fireEvent.click(button('Browser menu'))
   fireEvent.click(screen.getByRole('menuitem', { name: 'Manage profiles…' }))
-  fireEvent.change(screen.getByLabelText('New profile name'), { target: { value: ' 새것 ' } })
+  fireEvent.change(screen.getByLabelText('New profile name'), { target: { value: ' Fresh ' } })
   fireEvent.click(button('Create'))
-  const name = screen.getByLabelText('Name of 일')
-  fireEvent.change(name, { target: { value: '업무' } })
+  const name = screen.getByLabelText('Name of Work')
+  fireEvent.change(name, { target: { value: 'Office' } })
   fireEvent.blur(name)
-  fireEvent.click(button('Delete 일'))
-  fireEvent.click(button('Really delete 일'))
+  fireEvent.click(button('Delete Work'))
+  fireEvent.click(button('Really delete Work'))
   fireEvent.change(screen.getByLabelText('Separate profiles'), { target: { value: 'project' } })
   await settle()
   expect(t.calls.slice(1)).toEqual([
-    'create profile 새것',
-    'rename profile w 업무',
+    'create profile Fresh',
+    'rename profile w Office',
     'delete profile w',
     'prefs {"scope":"project"}',
   ])
 })
 
-test('패스키를 기다리면 띠로 알리고, 닫은 띠는 다음 요청에 다시 뜬다', async () => {
+test('shows a bar while waiting for a passkey, and a closed bar appears again for the next request', async () => {
   const from = 'https://id.example'
   const t = await rig({ passkey: { id: 'k1', from } })
   expect(screen.getByText('id.example is waiting for a passkey')).toBeTruthy()
@@ -482,11 +484,11 @@ test('패스키를 기다리면 띠로 알리고, 닫은 띠는 다음 요청에
   ])
 })
 
-test('보안 키의 계정은 누른 것을 고르고, Esc는 취소한다', async () => {
-  const accounts = [{ name: '가나', detail: 'a@example.com' }, { name: '다라' }]
+test('the pressed security key account is chosen, and Esc cancels', async () => {
+  const accounts = [{ name: 'Ann', detail: 'a@example.com' }, { name: 'Bob' }]
   const ask = { from: 'https://id.example', kind: 'account' as const, site: 'example', accounts }
   const t = await rig({ prompt: { id: 'q1', ...ask } })
-  fireEvent.click(button('다라'))
+  fireEvent.click(button('Bob'))
   t.push({ prompt: { id: 'q2', ...ask } })
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(t.calls.map((c) => c.slice('act me-p1 '.length))).toEqual([

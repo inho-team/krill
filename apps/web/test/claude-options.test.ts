@@ -4,7 +4,7 @@ import { fakeClient } from './fake-client.js'
 import { expect, test, vi } from 'vitest'
 import { useModelConfirmation, terminalModels, needsModelConfirmation } from '../src/terminal/claude-options.js'
 
-test('모델과 추론 강도는 공백과 제어 문자가 없는 단일 인수만 허용한다', () => {
+test('model and effort accept only a single argument without spaces or control characters', () => {
   const row = {
     label: 'Opus',
     isDefault: true,
@@ -18,13 +18,13 @@ test('모델과 추론 강도는 공백과 제어 문자가 없는 단일 인수
   )
   expect(result).toEqual([{ ...row, id: 'opus[1m]', efforts: [row.efforts[0]] }])
 })
-test('터미널에서 모델 변경과 캐시 안내를 함께 확인한다', () => {
+test('detects the model change and cache notice together in the terminal', () => {
   expect(needsModelConfirmation('Switch model?')).toBe(false)
   expect(needsModelConfirmation('This conversation is cached for the current model')).toBe(false)
   expect(needsModelConfirmation('Switch\x1b[4Cmodel?\r\nThis conversation is cached for the current model')).toBe(true)
 })
 
-test('다른 터미널과 전송 실패, 시간 초과, 세션 전환 뒤의 경고는 무시한다', () => {
+test('ignores warnings from other terminals and after a failed send, timeout or session switch', () => {
   vi.useFakeTimers()
   try {
     const fake = fakeClient()

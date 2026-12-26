@@ -23,7 +23,7 @@ import { SIZES } from '../src/ui/tokens'
 import { useConnections, useConnectionsApi } from '../src/ui/use-connections'
 import { useWork } from '../src/ui/use-work'
 
-/** 연결 만들기와 고치기. id가 없으면 새로 만든다. */
+/** Creates and edits a connection. Without an id, it creates a new one. */
 export default function ConnectionPage() {
   const { id } = useLocalSearchParams<{ id?: string }>()
   const { data, problem, reload } = useConnections()
@@ -42,7 +42,7 @@ export default function ConnectionPage() {
   )
 }
 
-/** 주소나 키처럼 그대로 받아야 하는 글. */
+/** Text that must be taken exactly as typed, such as an address or a key. */
 const RAW = { autoCapitalize: 'none', autoComplete: 'off', spellCheck: false } satisfies TextInputProps
 
 type Part = { d: ConnectionDraft; put(patch: Partial<ConnectionDraft>): void; before: Connection | undefined }
@@ -50,7 +50,7 @@ type Part = { d: ConnectionDraft; put(patch: Partial<ConnectionDraft>): void; be
 function Form({ all, current }: { all: ConnectionsSnapshot; current: Connection | undefined }) {
   const api = useConnectionsApi()
   const connected = useConnection().phase.kind === 'connected'
-  // 연 때의 값에서 고친다. 그사이 목록이 바뀌어도 적던 것을 잃지 않는다.
+  // Edits start from the values at opening. A list change in the meantime does not lose what was typed.
   const [before] = useState(current)
   const [d, setDraft] = useState(() => connectionDraftOf(before))
   const [deleting, setDeleting] = useState(false)
@@ -136,7 +136,7 @@ function Place({ d, put }: Part) {
         label={t('ssh.user')}
         maxLength={64}
         value={d.user}
-        // 비밀번호 앱에 저장하자고 묻지 않게 한다.
+        // Keep password apps from offering to save it.
         textContentType="none"
         onChangeText={(user) => put({ user })}
       />
@@ -203,7 +203,7 @@ function Login({ d, put, before }: Part) {
   )
 }
 
-/** 비밀번호나 개인 키의 암호. 비워 두면 붙을 때마다 묻는다. */
+/** The password or the private key's passphrase. If left empty, it is asked on every connect. */
 function Secret({ d, put, before }: Part) {
   const name = d.auth === 'key' ? 'passphrase' : 'password'
   const saved = before?.saved[name] === true

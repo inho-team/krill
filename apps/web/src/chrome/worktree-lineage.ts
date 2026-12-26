@@ -4,14 +4,14 @@ export type WorktreeNode = { repo: TreeRepo; wt: TreeWorktree; children: Worktre
 export type RepoNode = {
   repo: TreeRepo
   roots: WorktreeNode[]
-  /** 다른 저장소의 부모 아래에 보이는 이 저장소의 워크트리. */
+  /** This repository's worktrees that appear under a parent in another repository. */
   moved: TreeWorktree[]
 }
 export type RepoGroup = { group?: TreeRepo['group']; repos: RepoNode[] }
 
 /**
- * 한 기기의 워크트리를 부모 아래로 모은다. 워크트리는 반드시 한 번만 나온다.
- * 부모가 목록에 없거나(지웠거나 숨긴 저장소) 관계가 돌고 돌면 원래 저장소에 그대로 둔다.
+ * Gathers one device's worktrees under their parents. Each worktree appears exactly once.
+ * If the parent is not in the list (removed, or its repository hidden) or the relation is circular, it stays in its original repository.
  */
 export function arrangeWorktrees(repos: TreeRepo[]): RepoNode[] {
   const nodes = new Map<string, WorktreeNode>()
@@ -50,7 +50,7 @@ export function arrangeWorktrees(repos: TreeRepo[]): RepoNode[] {
   })
 }
 
-/** 같은 그룹의 저장소를 그룹의 첫 저장소 자리에 모은다. 그룹이 없는 저장소는 제자리에 둔다. */
+/** Gathers repositories of the same group at the place of the group's first one. Repositories without a group stay put. */
 export function groupRepos(repos: RepoNode[]): RepoGroup[] {
   const out: RepoGroup[] = []
   for (const node of repos) {
@@ -64,7 +64,7 @@ export function groupRepos(repos: RepoNode[]): RepoGroup[] {
 
 const URGENCY: AgentStatus[] = ['attention', 'working', 'idle', 'unknown']
 
-/** 워크트리에서 가장 급한 세션 상태. 접었으면 가려진 자식의 확인 필요와 진행 중도 더한다. */
+/** The most urgent session state in the worktree. When collapsed, also counts needs-attention and in-progress of the hidden children. */
 export function worktreeStatus(node: WorktreeNode, agents: AgentSummary[], folded: boolean): AgentStatus | undefined {
   const found = new Set(agents.filter((s) => s.worktreeId === node.wt.id).map((s) => s.status))
   if (folded)

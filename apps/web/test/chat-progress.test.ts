@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest'
 import { firstMissed } from '../src/agent/ChatProgress.js'
 
-test('마지막 답변이 늘거나 이전 행이 사라지면 처음 놓친 답부터 표시한다', () => {
+test('when the last answer grows or earlier rows disappear, marks from the first missed answer', () => {
   const answer = { id: 'a', sequence: 10, kind: 'assistant', revision: 1, text: 'A longer answer' } as const
   const turn = { id: 't', sequence: 11, kind: 'turn', revision: 1 } as const
   const user = { id: 'b', sequence: 12, kind: 'user', revision: 1 } as const

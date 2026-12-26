@@ -1,4 +1,4 @@
-/** 홈 화면에 추가한 앱(단독 창)으로 열렸는지. iOS는 navigator.standalone을 쓴다. */
+/** Whether it was opened as an app added to the home screen (standalone window). iOS uses navigator.standalone. */
 export function isStandalone(): boolean {
   return (
     matchMedia('(display-mode: standalone)').matches ||
@@ -6,7 +6,7 @@ export function isStandalone(): boolean {
   )
 }
 
-/** iPhone·iPad인지. iPadOS Safari는 맥 UA를 보내므로 터치 지점 수로 가른다. */
+/** Whether it is an iPhone or iPad. iPadOS Safari sends a Mac UA, so it is told apart by the number of touch points. */
 export function isIOS(ua: string, maxTouchPoints: number): boolean {
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1)
 }

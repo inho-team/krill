@@ -7,16 +7,16 @@ type Row = {
   store: PitterStore
   t: Translate
   id: string
-  /** 이 탭이 있는 줄의 탭. 다른 탭 닫기는 이 줄에서만 닫는다. */
+  /** The tabs of the row this tab is in. Close other tabs only closes within this row. */
   row: Tab[]
-  /** 화면을 나눴을 때 이 줄의 그룹. */
+  /** This row's group when the screen is split. */
   group: string | undefined
   onRename(id: string): void
-  /** 미리보기 파일 탭을 고정한다. 미리보기 탭을 쓰지 않으면 없다. */
+  /** Pins a preview file tab. Absent when preview tabs are not used. */
   onKeepFile?: ((id: string) => void) | undefined
 }
 
-/** 탭을 오른쪽 단추로 눌렀을 때의 메뉴. */
+/** The menu for a right-click on a tab. */
 export function tabRowMenu({ store, t, id, row, group, onRename, onKeepFile }: Row): MenuItem[] {
   const tab = row.find((x) => x.id === id)
   if (!tab) return []

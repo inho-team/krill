@@ -15,22 +15,22 @@ export type Suggestion = {
   kind: 'team' | 'member' | 'skill' | 'command'
   label: string
   help: string
-  /** 고를 수 없는 까닭. ambiguous는 같은 이름이 또 있다는 뜻이다. */
+  /** Why it cannot be chosen. ambiguous means there is another one with the same name. */
   blocked?: 'ambiguous' | 'unavailable'
-  /** 골랐을 때의 글과 커서. */
+  /** The text and cursor after choosing. */
   next: { text: string; caret: number }
 }
-/** 많으면 폰에서 고르기 어렵다. 더 쓰면 좁혀진다. */
+/** Too many are hard to choose from on a phone. Typing more narrows them down. */
 const MAX = 30
 
-/** 커서 앞의 글로 무엇을 찾는지 정한다. */
+/** Decides what is being searched from the text before the cursor. */
 export function asking(text: string, caret: number, codex: boolean): 'command' | 'call' | undefined {
   if (caret < 0 || caret > text.length) return undefined
   if (commandTrigger(text, caret, codex)) return 'command'
   return mentionTrigger(text, caret) ? 'call' : undefined
 }
 
-/** 쓰던 /나 @에 맞는 후보. 찾는 중이 아니면 비었다. */
+/** Candidates that match the / or @ being typed. Empty when not searching. */
 export function suggestions(
   text: string,
   caret: number,

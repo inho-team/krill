@@ -11,7 +11,7 @@ function load(): Set<string> {
   }
 }
 
-/** 접은 줄. 이 기기에 기억한다. */
+/** Collapsed rows. Remembered on this device. */
 export function useClosedRows() {
   const [closed, setClosed] = useState(load)
   const change = useCallback((keys: string[], value?: boolean) => {
@@ -24,7 +24,7 @@ export function useClosedRows() {
       try {
         localStorage.setItem(KEY, JSON.stringify([...next]))
       } catch {
-        // 저장하지 못해도 이번 창에서는 접힌다.
+        // Still collapses in this window even if it cannot be saved.
       }
       return next
     })
@@ -32,14 +32,14 @@ export function useClosedRows() {
   return { closed, toggle: (k: string) => change([k]), change }
 }
 
-/** 줄 앞의 연결선. `rails`는 위 단계마다 선이 아래로 이어지는지, `last`는 형제 중 마지막인지. */
+/** The connector lines before a row. `rails` says for each ancestor level whether its line continues down; `last` says whether this is the last sibling. */
 export type Guide = { rails: boolean[]; last: boolean }
 
-/** 아래 단계에 넘길 선. */
+/** The lines to pass to the next level. */
 export const under = (g: Guide): boolean[] => [...g.rails, !g.last]
 
 const STEP = 18
-/** 더 깊은 자식은 이름이 보이도록 들여쓰기를 멈춘다. */
+/** Deeper children stop indenting so their names stay visible. */
 const MAX_STEPS = 4
 
 export function Guides({ rails, last }: Guide) {
@@ -55,7 +55,7 @@ export function Guides({ rails, last }: Guide) {
         return (
           <span key={i} style={{ position: 'relative', width: STEP }}>
             {(on || elbow) && (
-              // 줄 사이 2px 틈까지 이어 그린다.
+              // Extends across the 2px gap between rows.
               <span
                 style={{
                   position: 'absolute',
@@ -78,13 +78,13 @@ export function Guides({ rails, last }: Guide) {
   )
 }
 
-/** 줄의 으뜸 단추에 붙인다. 접을 수 있는 줄은 `open`과 접기 이름을 함께 준다. */
+/** Attached to a row's main button. Collapsible rows also pass `open` and a collapse name. */
 export const navRow = (level: number, fold?: { key: string; open: boolean }) => ({
   'data-nav': level,
   ...(fold && { 'data-tree-fold': fold.key, 'data-open': fold.open }),
 })
 
-/** 화살표 키: 위아래로 옮기고, 오른쪽은 펼치거나 안으로, 왼쪽은 접거나 부모로 간다. */
+/** Arrow keys: up and down move, right expands or goes in, left collapses or goes to the parent. */
 export function treeKeyDown(e: KeyboardEvent<HTMLElement>, toggle: (key: string) => void) {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !(e.target instanceof HTMLElement)) return
   const at =

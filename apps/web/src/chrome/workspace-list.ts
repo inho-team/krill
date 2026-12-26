@@ -5,7 +5,7 @@ export type SortOrder = 'original' | 'name' | 'recent'
 
 type Placement = PitterSettings['pinnedWorktreePlacement']
 
-// 고정된 조상을 따라가는 자식은 고정 목록에서 다시 루트로 만들지 않는다.
+// A child that follows a pinned ancestor is not made a root again in the pinned list.
 function sections(repos: TreeRepo[], placement: Placement) {
   const natural = arrangeWorktrees(repos)
   const pinned: WorktreeNode[] = []
@@ -29,7 +29,7 @@ function sections(repos: TreeRepo[], placement: Placement) {
   const placed = natural.map((n) => ({ ...n, roots: visit(n.roots) }))
   return { pinned, natural: placed.map((n) => ({ ...n, moved: n.moved.filter((w) => !moved.has(w.id)) })) }
 }
-/** 부모와 자식을 묶은 다음 필터링한다. 다른 저장소에서 온 자식도 원래 위치에 남는다. */
+/** Groups parents and children before filtering. Children from another repository also stay in place. */
 export function workspaceList(
   repos: TreeRepo[],
   agents: AgentSummary[],
@@ -83,7 +83,7 @@ export function workspaceList(
   return { list, activity, pinned: pinnedRows }
 }
 
-/** 현재 항목이 속한 기기, 그룹, 저장소와 직계 조상만 펼친다. */
+/** Expands only the device, group, repository and direct ancestors of the current item. */
 export function revealKeys(host: string, repos: TreeRepo[], id: string, placement: Placement = 'original'): string[] {
   const { natural, pinned } = sections(repos, placement)
   function path(nodes: WorktreeNode[]): string[] | undefined {

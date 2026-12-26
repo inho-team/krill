@@ -15,7 +15,7 @@ function Ask({ what }: { what: ClosePrompt }) {
   )
 }
 
-/** "다시 묻지 않기"를 고른 뒤 되돌리는 자리. */
+/** Where to undo "Don't ask again". */
 export const ClosePrompts = () => (
   <div style={{ display: 'grid', gap: 8 }}>
     <Ask what="running" />

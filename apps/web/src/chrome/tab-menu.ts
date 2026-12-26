@@ -4,7 +4,7 @@ import { paneHint } from '../terminal/pane-shortcuts.js'
 import type { PitterStore, Pane, Tab } from '../api/store.js'
 import type { Translate } from '../i18n/index.js'
 
-/** shortcut은 오른쪽에 옅게 보이는 단축키, line은 위에 긋는 구분선이다. */
+/** shortcut is the shortcut shown faintly on the right; line is a divider drawn above. */
 export type MenuItem = {
   label: string
   danger?: boolean
@@ -15,8 +15,8 @@ export type MenuItem = {
 }
 
 /**
- * 탭 종류마다 문맥 메뉴 항목. 에이전트 탭은 CLI로 이어 보기와 세션 닫기.
- * 터미널 끝내기는 pane을 끝낸다. 주지 않으면 마지막 칸이다(데스크톱은 모든 칸이 보인다).
+ * Context menu items per tab kind. Agent tabs get continue in CLI and close session.
+ * End terminal ends pane. If not given, it is the last pane (desktop shows every pane).
  */
 export function tabMenuItems(store: PitterStore, tab: Tab, t: Translate, pane?: Pane): MenuItem[] {
   if (tab.kind === 'agent' && tab.assistant) return []
@@ -45,7 +45,7 @@ export function tabMenuItems(store: PitterStore, tab: Tab, t: Translate, pane?: 
       },
       {
         label: t('browser.external'),
-        // 아직 열지 않은 탭은 페이지가 없어 시킬 수 없다.
+        // A tab not opened yet has no page to command.
         disabled: !web || page.sleeping === true,
         run: () => void browser.act(tab.pageId, { do: 'external' }).catch(store.notify),
       },
@@ -78,6 +78,6 @@ export function tabMenuItems(store: PitterStore, tab: Tab, t: Translate, pane?: 
   return items
 }
 
-/** 이름은 orca에 저장한다. 데몬 터미널은 아직 바꿀 수 없고, SSH 터미널은 연결의 이름을 쓴다. */
+/** The name is saved in orca. Daemon terminals cannot be renamed yet, and SSH terminals use the connection's name. */
 export const renamable = (tab: Tab | undefined): boolean =>
   tab?.kind === 'terminal' && !!tab.panes[0] && isOrcaTerminal(tab.panes[0].terminalId)

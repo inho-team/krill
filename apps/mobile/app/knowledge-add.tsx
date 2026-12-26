@@ -12,7 +12,7 @@ import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 import { useAct, useFileAdder, useKnowledgeApi } from '../src/ui/use-knowledge'
 
-/** 자료 넣기. 파일, 웹 주소, 붙여 넣은 글 가운데 하나를 넣는다. */
+/** Adds a source: a file, a web address, or pasted text. */
 export default function KnowledgeAdd() {
   const { topic } = useLocalSearchParams<{ topic: string }>()
   const api = useKnowledgeApi()
@@ -31,7 +31,7 @@ export default function KnowledgeAdd() {
     setPicking(true)
     setPickProblem('')
     try {
-      // 형식은 이름으로 확인한다. 마크다운과 CSV의 종류를 폰마다 다르게 알려 고르는 창에서 거를 수 없다.
+      // Check the format by name. Phones report different types for Markdown and CSV, so the picker cannot filter them.
       const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true })
       if (r.canceled) return
       files.add(r.assets.map((a) => ({ uri: a.uri, name: a.name, ...(a.size === undefined ? {} : { size: a.size }) })))
@@ -54,7 +54,7 @@ export default function KnowledgeAdd() {
   }
   const urlOk = KnowledgeUrl.safeParse(url).success
   const long = text.length > KNOWLEDGE_PASTE_MAX
-  /** 누른 단추 아래에 결과를 적는다. */
+  /** Write the result below the button that was pressed. */
   const result = (kind: KnowledgeSourceAdd['kind']) =>
     doing === kind && (
       <>

@@ -5,8 +5,8 @@ import { PhoneIcon } from '../theme/icons.js'
 import { Group, Sheet, SheetItem } from './NewTabSheet.js'
 
 /**
- * 폰 기기 고르기 시트. 지금 고른 워크트리가 있는 컴퓨터(host)의 시뮬레이터·에뮬레이터만 보인다.
- * 고르면 기기 탭을 열고 닫힌다(화면 세션은 칸이 연다).
+ * The phone's device picker sheet. Shows only the simulators and emulators of the computer (host) with the selected worktree.
+ * Choosing one opens a device tab and closes this (the pane opens the screen session).
  */
 export function DeviceSheet({
   store,

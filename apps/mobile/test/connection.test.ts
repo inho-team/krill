@@ -5,7 +5,7 @@ import { ServerLink, type Phase, type Socket } from '../src/connection/link'
 import { readPairLink, readTyped } from '../src/connection/pair-link'
 import { Vault } from '../src/connection/vault'
 
-test('데스크톱 QR에서 주소와 코드를 읽는다', () => {
+test('reads the address and code from the desktop QR code', () => {
   expect(readPairLink('https://mac.tail1.ts.net:47843/pair?code=ABCD2345')).toEqual({
     origin: 'https://mac.tail1.ts.net:47843',
     code: 'ABCD2345',
@@ -14,18 +14,18 @@ test('데스크톱 QR에서 주소와 코드를 읽는다', () => {
 
 test.each([
   ['https://mac.tail1.ts.net/other?code=ABCD2345', 'not_pair_link'],
-  ['그냥 글', 'not_pair_link'],
+  ['just text', 'not_pair_link'],
   ['javascript:alert(1)', 'not_pair_link'],
   ['https://user:pass@mac.tail1.ts.net/pair?code=ABCD2345', 'not_pair_link'],
   ['http://mac.tail1.ts.net/pair?code=ABCD2345', 'needs_https'],
   ['https://mac.tail1.ts.net/pair?code=ABC', 'bad_code'],
   ['https://mac.tail1.ts.net/pair?code=ABCD0OI1', 'bad_code'],
   ['https://mac.tail1.ts.net/pair', 'bad_code'],
-])('맞지 않는 QR %s는 %s', (text, problem) => {
+])('invalid QR code %s gives %s', (text, problem) => {
   expect(readPairLink(text)).toBe(problem)
 })
 
-test('손으로 적은 주소는 https를 빼도 되고 코드는 소문자와 빈칸을 고친다', () => {
+test('a typed address may leave out https, and the code fixes lowercase and spaces', () => {
   expect(readTyped(' mac.tail1.ts.net:47843 ', 'abcd 2345')).toEqual({
     origin: 'https://mac.tail1.ts.net:47843',
     code: 'ABCD2345',
@@ -38,8 +38,8 @@ test('손으로 적은 주소는 https를 빼도 되고 코드는 소문자와 �
   })
 })
 
-const who = { kind: 'device', deviceName: '폰', appApi: 1 }
-const cred = { origin: 'https://mac', token: 'secret', deviceName: '폰' }
+const who = { kind: 'device', deviceName: 'phone', appApi: 1 }
+const cred = { origin: 'https://mac', token: 'secret', deviceName: 'phone' }
 function answers(status: number, body: unknown, url = 'https://mac/') {
   const calls: { url: string; init: RequestInit }[] = []
   const f = (async (u: string, init: RequestInit) => {
@@ -56,28 +56,28 @@ const reason = (p: Promise<unknown>) =>
     (e: unknown) => (e as RequestFailed).reason,
   )
 
-test('등록은 토큰을 본문에서 받고 쿠키를 쓰지 않는다', async () => {
+test('registration takes the token from the body and does not use cookies', async () => {
   const { f, calls } = answers(200, { ...who, token: 'secret' })
-  expect(await claim(f, { origin: 'https://mac', code: 'ABCD2345' }, '폰')).toEqual(cred)
+  expect(await claim(f, { origin: 'https://mac', code: 'ABCD2345' }, 'phone')).toEqual(cred)
   expect(calls[0]!.init.credentials).toBe('omit')
-  expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ code: 'ABCD2345', name: '폰', client: 'app' })
+  expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ code: 'ABCD2345', name: 'phone', client: 'app' })
 })
 
-test('토큰은 헤더로만 보내고 주소에 넣지 않는다', async () => {
+test('sends the token only in a header and never in the address', async () => {
   const { f, calls } = answers(200, [])
   await tree(f, cred, 'a/b')
   expect(calls[0]!.url).toBe('https://mac/api/v1/hosts/a%2Fb/tree')
   expect(calls[0]!.init.headers).toMatchObject({ authorization: 'Bearer secret' })
 })
 
-test('실패한 이유를 나눈다. Pitter가 준 401만 등록 해제로 본다', async () => {
+test('sorts out failures, and treats only a 401 from Pitter as a removed registration', async () => {
   const at = (status: number, body: unknown, url?: string) => reason(check(answers(status, body, url).f, cred))
   expect(await at(200, who)).toBe('ok')
   expect(await at(401, { code: 'unauthorized', message: '' })).toBe('revoked')
   expect(await at(401, '<html>proxy</html>')).toBe('unreachable')
   expect(await at(401, { error: 'login' })).toBe('unreachable')
   expect(await at(502, 'bad gateway')).toBe('unreachable')
-  expect(await at(200, '<html>다른 서버</html>')).toBe('unreachable')
+  expect(await at(200, '<html>another server</html>')).toBe('unreachable')
   expect(await at(403, { code: 'forbidden', message: '' })).toBe('cloudflare')
   expect(await at(200, '<html/>', 'https://team.cloudflareaccess.com/cdn-cgi/access/login')).toBe('cloudflare')
   expect(await at(200, { ...who, appApi: undefined })).toBe('outdated_server')
@@ -88,9 +88,9 @@ test('실패한 이유를 나눈다. Pitter가 준 401만 등록 해제로 본�
   expect(await reason(unpair(down, cred))).toBe('unreachable')
 })
 
-test('토큰을 주지 않는 옛 서버는 업데이트하라고 알린다', async () => {
-  const { f } = answers(200, { kind: 'device', deviceName: '폰' })
-  expect(await reason(claim(f, { origin: 'https://mac', code: 'ABCD2345' }, '폰'))).toBe('outdated_server')
+test('tells the user to update an old server that gives no token', async () => {
+  const { f } = answers(200, { kind: 'device', deviceName: 'phone' })
+  expect(await reason(claim(f, { origin: 'https://mac', code: 'ABCD2345' }, 'phone'))).toBe('outdated_server')
 })
 
 class FakeSocket implements Socket {
@@ -135,7 +135,7 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 const settle = () => vi.advanceTimersByTimeAsync(0)
 
-test('연결하고 메시지를 받는다', async () => {
+test('connects and receives messages', async () => {
   const { link, sockets, log } = setup()
   link.start()
   await settle()
@@ -144,7 +144,7 @@ test('연결하고 메시지를 받는다', async () => {
   expect(log).toEqual(['connecting', 'opened', 'connected', 'hosts.changed'])
 })
 
-test('끊기면 간격을 늘려 다시 붙고 최대 5초를 넘지 않는다', async () => {
+test('reconnects with growing intervals after a disconnect, never over 5 seconds', async () => {
   const { link, sockets, state } = setup()
   let tries = 0
   state.check = async () => {
@@ -167,7 +167,7 @@ test('끊기면 간격을 늘려 다시 붙고 최대 5초를 넘지 않는다',
   expect(sockets).toHaveLength(0)
 })
 
-test('저절로 다시 붙는 동안에는 끊긴 상태를 그대로 보인다', async () => {
+test('keeps showing the disconnected state while reconnecting by itself', async () => {
   const { link, log, state } = setup()
   state.check = async () => {
     throw new RequestFailed('unreachable')
@@ -179,7 +179,7 @@ test('저절로 다시 붙는 동안에는 끊긴 상태를 그대로 보인다'
   expect(log.at(-1)).toBe('connecting')
 })
 
-test('4401과 401은 해제로 알리고 다시 붙지 않는다', async () => {
+test('4401 and 401 are reported as removed, with no reconnect', async () => {
   const a = setup()
   a.link.start()
   await settle()
@@ -198,7 +198,7 @@ test('4401과 401은 해제로 알리고 다시 붙지 않는다', async () => {
   expect(b.log).toEqual(['connecting', 'revoked'])
 })
 
-test('멈춘 뒤에 끝난 확인은 연결을 열지 않는다', async () => {
+test('a check that finishes after stopping does not open a connection', async () => {
   const { link, sockets, state } = setup()
   let done!: () => void
   state.check = () => new Promise<void>((r) => (done = r))
@@ -209,7 +209,7 @@ test('멈춘 뒤에 끝난 확인은 연결을 열지 않는다', async () => {
   expect(sockets).toHaveLength(0)
 })
 
-test('닫힘 없이 끊긴 망을 확인 요청으로 알아챈다', async () => {
+test('notices a network that dropped without a close, using a check request', async () => {
   const { link, sockets, log, state } = setup()
   link.start()
   await settle()
@@ -222,7 +222,7 @@ test('닫힘 없이 끊긴 망을 확인 요청으로 알아챈다', async () =>
   expect(sockets[0]!.closed).toBe(true)
 })
 
-test('뒤로 갔다 오면 옛 소켓을 닫고 새로 붙는다', async () => {
+test('closes the old socket and connects anew after going to the background and back', async () => {
   const { link, sockets } = setup()
   link.start()
   await settle()
@@ -247,7 +247,7 @@ function vault(value: string | null, installed: boolean) {
   return { v, box }
 }
 
-test('등록 정보를 저장하고 다시 읽는다', async () => {
+test('saves the registration and reads it again', async () => {
   const { v } = vault(null, true)
   await v.save(cred)
   expect(await v.load()).toEqual(cred)
@@ -255,19 +255,19 @@ test('등록 정보를 저장하고 다시 읽는다', async () => {
   expect(await v.load()).toBeUndefined()
 })
 
-test('앱을 다시 설치하면 Keychain에 남은 토큰을 지운다', async () => {
+test('deletes a token left in Keychain when the app is reinstalled', async () => {
   const { v, box } = vault(JSON.stringify(cred), false)
   expect(await v.load()).toBeUndefined()
   expect(box).toEqual({ value: null, installed: true })
 })
 
-test('읽을 수 없는 값은 지운다', async () => {
+test('deletes a value that cannot be read', async () => {
   const { v, box } = vault('{"origin":1}', true)
   expect(await v.load()).toBeUndefined()
   expect(box.value).toBeNull()
 })
 
-test('잠자기 막기는 서버가 준 상태만 믿고, 못 하는 서버는 없는 것으로 본다', async () => {
+test('keep awake trusts only the state from the server, and treats a server that cannot do it as not having it', async () => {
   const c = { origin: 'https://mac.tail1.ts.net', token: 'tok', deviceName: 'phone' }
   const asked: { method: string | undefined; body: unknown }[] = []
   const answering = (body: unknown, status = 200) =>

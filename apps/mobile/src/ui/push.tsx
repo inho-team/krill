@@ -15,18 +15,18 @@ import { SIZES } from './tokens'
 
 const platform = Platform.OS === 'ios' ? 'ios' : 'android'
 
-/** 지금 보는 화면. 그 화면의 알림은 앱이 앞에 있는 동안 띄우지 않는다. */
+/** The screen being viewed now. Its notifications are not shown while the app is in front. */
 let watching = ''
 Notifications.setNotificationHandler({
   handleNotification: async (n) => {
     const { data } = n.request.content
-    // 시험 알림은 설정 화면에서 보내므로 늘 띄운다.
+    // The test notification is sent from the settings screen, so always show it.
     const show = data?.kind === 'test' || placeOfPush(data) !== watching
     return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: false, shouldSetBadge: false }
   },
 })
 
-/** Apple이나 Google이 이 폰의 앱에 준 주소. 알림을 못 받게 빌드한 앱이면 실패한다. */
+/** The address Apple or Google gave this phone's app. Fails if the app was built without notifications. */
 async function pushToken() {
   if (platform === 'android')
     await Notifications.setNotificationChannelAsync('default', {
@@ -43,7 +43,7 @@ function usePushApi() {
   return useMemo(() => (c ? appPush(fetch, c) : undefined), [c])
 }
 
-/** 연결할 때마다 등록을 새로 보내고, 누른 알림의 화면을 연다. 연결한 폰에서만 그린다. */
+/** Renews the registration on every connection and opens the screen of a tapped notification. Rendered only on a connected phone. */
 export function PushListener() {
   const { phase } = useConnection()
   const api = usePushApi()
@@ -55,11 +55,11 @@ export function PushListener() {
   }, [path])
   useEffect(() => {
     if (!api || !connected || !pushOn()) return
-    // 주소는 앱을 새로 깔거나 폰을 옮기면 바뀐다. 실패하면 다음에 연결할 때 다시 보낸다.
+    // The address changes when the app is reinstalled or moved to another phone. On failure, it is sent again on the next connection.
     void (async () => {
       if (!(await Notifications.getPermissionsAsync()).granted) return
       await api.enable(await pushToken())
-    })().catch((e: unknown) => console.warn('알림 등록을 새로 보내지 못했다', e))
+    })().catch((e: unknown) => console.warn('Could not renew the notification registration', e))
   }, [api, connected])
   useEffect(() => {
     if (tapped?.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return
@@ -69,7 +69,7 @@ export function PushListener() {
   return null
 }
 
-/** 설정의 알림. 이 기능이 없는 서버면 아무것도 보이지 않는다. */
+/** Notifications in settings. If the server does not have this feature, nothing is shown. */
 export function PushCard() {
   const { phase } = useConnection()
   const api = usePushApi()
@@ -86,7 +86,7 @@ export function PushCard() {
       const mine = ++turn.current
       api.status().then(
         (s) => mine === turn.current && setStatus(s),
-        // 옛 서버이거나 잠깐 끊겼다. 다시 들어오면 다시 묻는다.
+        // An old server, or briefly disconnected. It asks again on the next visit.
         () => {},
       )
     }, [api, connected]),
@@ -110,7 +110,7 @@ export function PushCard() {
     const p = await Notifications.requestPermissionsAsync()
     if (!p.granted) return setNote({ key: 'push.denied', bad: true, settings: true })
     const input = await pushToken().catch((e: unknown) => {
-      console.warn('알림 주소를 받지 못했다', e)
+      console.warn('Could not get the notification address', e)
       return undefined
     })
     if (!input) return setNote({ key: 'push.noToken', bad: true })

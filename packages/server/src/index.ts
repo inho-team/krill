@@ -1,3 +1,4 @@
+import { BotHomes } from './channels/bot-home.js'
 import { ChannelService } from './channels/channels.js'
 import { BotTools } from './channels/bot-tools.js'
 import { chat } from './channels/channel-chat.js'
@@ -125,6 +126,8 @@ export { siteOf } from './browser/browser-site.js'
 export type PitterServerOptions = {
   calendar?: CalendarService
   dataDir: string
+  /** Where each bot keeps its folder. Without it, channel bots work directly in the linked worktree. */
+  botsDir?: string
   sessionToken: string
   /** Default 47800. If it is taken, the next free port. 0 means any free port. */
   port?: number
@@ -574,6 +577,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   void knowledge?.start()
   const channels = new ChannelService({
     toolGuide: (memberId) => botTools.guide(memberId),
+    ...(opts.botsDir ? { homes: new BotHomes({ dir: opts.botsDir, hosts, deps }) } : {}),
+    tasks: () => saved.all(),
+    asks: (t) => watcher.find(t.hostId, t.sessionId)?.status === 'attention',
     workflows,
     runner,
     teams: () => teams.snapshot().teams,
@@ -705,7 +711,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
-  const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
+  const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch, (owner, to, agent) =>
+    channels.worker(owner, to, agent),
+  )
   const halts = new ChatHalt({
     hosts,
     watcher,

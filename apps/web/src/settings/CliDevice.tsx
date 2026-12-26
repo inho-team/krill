@@ -10,7 +10,7 @@ const REASONS = {
   cli_port_busy: 'cliDevice.portBusy',
   cli_no_bundle: 'cliDevice.noBundle',
 } as const
-/** 설치 명령을 보이는 동안 등록됐는지 물어보는 간격. */
+/** How often to ask whether it was registered while the install command is shown. */
 const POLL_MS = 2000
 
 const btn = {
@@ -24,18 +24,18 @@ const btn = {
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const
 
-/** 설정의 기기 줄: 그 기기에 pitter 명령을 설치하고, 허용 범위를 바꾸고, 해제한다. */
+/** A device row in settings: installs the pitter command on that device, changes its allowed scope, and revokes it. */
 export function CliDevice({ host, api }: { host: HostSummary; api: PitterClient['cliDevices'] }) {
   const { t } = useI18n()
   const [device, setDevice] = useState<Device>()
-  /** 보이고 있는 설치 명령. since는 그때의 등록 시각으로, 달라지면 새로 등록된 것이다. */
+  /** The install command being shown. since is the registration time then; a different one means a new registration. */
   const [shown, setShown] = useState<CliInstall & { since: number | undefined }>()
   const [left, setLeft] = useState(0)
   const [ask, setAsk] = useState<'everywhere' | 'revoke'>()
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState<string>()
   const [error, setError] = useState<string>()
-  /** 기다리는 사이 잠겨 등록됐는지 볼 수 없다. */
+  /** It got locked while waiting, so the registration cannot be seen. */
   const [locked, setLocked] = useState(false)
 
   const find = useCallback(

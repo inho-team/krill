@@ -12,8 +12,8 @@ import { onThemeChange, readVisualTheme } from './visual-theme.js'
 export type VisualPage = AgentVisual & { ok: true }
 
 /**
- * 그림 하나를 띄우는 격리된 틀. 그림은 믿지 않는 코드라 allow-scripts만 준다.
- * allow-same-origin을 더하면 Pitter의 쿠키와 화면에 닿으므로 절대 넣지 않는다.
+ * The isolated frame that shows one image. The image is untrusted code, so only allow-scripts is granted.
+ * Never add allow-same-origin: it would give access to Pitter's cookies and screen.
  */
 export function VisualFrame({
   visual,
@@ -23,7 +23,7 @@ export function VisualFrame({
 }: {
   visual: VisualPage
   title: string
-  /** 숫자면 내용에 맞춘 높이, 'fill'이면 자리를 채운다. */
+  /** A number is the height that fits the content; 'fill' fills the space. */
   height: number | 'fill'
   onHeight?: (px: number) => void
 }) {
@@ -35,7 +35,7 @@ export function VisualFrame({
     report.current = onHeight
   })
 
-  // 테마는 자리를 잡은 뒤에야 읽을 수 있다. 그 뒤로 바뀌면 문서를 다시 만들지 않고 알린다.
+  // The theme can only be read after it is placed. Later changes are messaged instead of rebuilding the document.
   const { html, isolated, links } = visual
   useLayoutEffect(() => {
     setDoc(buildVisualDocument({ html, channel, theme: readVisualTheme(ref.current!), isolated }))
@@ -58,7 +58,7 @@ export function VisualFrame({
       if (!frame || e.source !== frame.contentWindow) return
       const m = readVisualMessage(e.data, channel)
       if (m?.kind === 'size') resize(m.height)
-      // 그림의 스크립트도 이 메시지를 꾸며 보낼 수 있다. 사람이 방금 이 그림을 눌렀을 때만 연다.
+      // The image's script can forge this message too. Opens only when a person has just pressed this image.
       else if (
         m?.kind === 'open-link' &&
         document.activeElement === frame &&

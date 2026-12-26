@@ -1,14 +1,14 @@
-// 시험용 서버의 git. 시험 파일 폴더를 진짜 저장소로 만들고 git 명령으로 답한다.
+// The test server's git. Turns the test file folder into a real repository and answers with git commands.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaGit } from '@pitter/orca-client'
 import type { GitChange, GitChangeStatus } from '@pitter/protocol'
-// 앱은 이 꾸러미에 기대지 않아 타입만 이름으로 가져오고 값은 경로로 가져온다.
+// The app does not depend on this package, so import types by name and values by path.
 import { OrcaRpcError } from '../../../packages/orca-client/src/errors.js'
 
-/** 커밋한 뒤 몇 파일을 고쳐 담은 것, 담지 않은 것, 새 파일이 다 있게 한다. */
+/** After a commit, edits a few files so that staged, unstaged and new files all exist. */
 export function sampleGit(root: string): Pick<
   OrcaGit,
   'status' | 'diff' | 'act' | 'history' | 'branches' | 'resolve' | 'discard'
@@ -17,7 +17,7 @@ export function sampleGit(root: string): Pick<
   makeConflict(): void
 } {
   const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=test@example.invalid', ...args], {
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], {
       cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -26,11 +26,11 @@ export function sampleGit(root: string): Pick<
   execFileSync('git', ['init', '--bare', '-q', '-b', 'main', origin])
   git('init', '-q', '-b', 'feat/desktop-tabs')
   git('add', '-A')
-  git('commit', '-q', '-m', '시험 저장소를 만든다')
+  git('commit', '-q', '-m', 'Create the test repository')
   git('remote', 'add', 'origin', origin)
-  // 기록과 브랜치 화면에 볼 것이 있게 한다.
+  // Give the history and branch screens something to show.
   for (let i = 1; i <= 60; i++)
-    git('commit', '-q', '--allow-empty', '-m', `chore: 시험 커밋 ${i}\n\n${i}번째 본문이다.`)
+    git('commit', '-q', '--allow-empty', '-m', `chore: test commit ${i}\n\nThis is body ${i}.`)
   git('branch', 'fix/typo')
   git('push', '-q', '-u', 'origin', 'feat/desktop-tabs')
   git('push', '-q', 'origin', 'feat/desktop-tabs:refs/heads/release')
@@ -39,8 +39,8 @@ export function sampleGit(root: string): Pick<
   const app = join(root, 'src/app.ts')
   writeFileSync(app, readFileSync(app, 'utf8').replace('port: 47843', 'port: 47999'))
   git('add', 'src/app.ts')
-  appendFileSync(app, '\n// 담지 않은 줄\nexport const later = true\n')
-  appendFileSync(join(root, 'README.md'), '\n## 변경\n\n폰에서 커밋해 본다.\n')
+  appendFileSync(app, '\n// Unstaged line\nexport const later = true\n')
+  appendFileSync(join(root, 'README.md'), '\n## Changes\n\nTry committing from the phone.\n')
   writeFileSync(join(root, 'src/new-file.ts'), 'export const fresh = 1\n')
   rmSync(join(root, 'many/file-0.txt'))
   writeFileSync(
@@ -61,7 +61,7 @@ export function sampleGit(root: string): Pick<
     try {
       return git('show', ref)
     } catch {
-      // 그쪽에는 파일이 없다.
+      // The file does not exist on that side.
       return ''
     }
   }
@@ -71,24 +71,24 @@ export function sampleGit(root: string): Pick<
     failPush: (on) => {
       pushFails = on
     },
-    /** 다른 브랜치와 같은 줄을 다르게 고쳐 merge가 충돌로 멈추게 한다. 커밋하지 않은 변경은 stash에 둔다. */
+    /** Edits the same line differently on another branch so the merge stops on a conflict. Uncommitted changes go into a stash. */
     makeConflict: () => {
       const other = `other-${++conflicts}`
       const edit = (who: string) => {
         writeFileSync(join(root, 'src/clash.ts'), `export const who = '${who}'\n`)
         git('add', 'src/clash.ts')
-        git('commit', '-q', '-m', `feat: ${who}가 고친다`)
+        git('commit', '-q', '-m', `feat: ${who} edits`)
       }
       git('stash', '-q', '-u')
-      edit('바탕')
+      edit('base')
       git('switch', '-q', '-c', other)
-      edit('저쪽')
+      edit('theirs')
       git('switch', '-q', '-')
-      edit('이쪽')
+      edit('ours')
       try {
         git('merge', other)
       } catch {
-        // 충돌로 멈추는 것이 목적이다.
+        // Stopping on a conflict is the goal.
       }
     },
     resolve: async (_c, _wt, path, fix) => {
@@ -103,7 +103,7 @@ export function sampleGit(root: string): Pick<
         else rmSync(join(root, path))
       }
       for (const path of a.stagedPaths) {
-        // 담지 않은 수정이 남은 파일은 스테이지에서만 내린다.
+        // For a file that still has unstaged edits, only unstage it.
         const dirty = git('diff', '--name-only', '--', path).trim() !== ''
         const added = git('ls-tree', 'HEAD', '--', path).trim() === ''
         git('restore', '--staged', '--', path)
@@ -122,7 +122,7 @@ export function sampleGit(root: string): Pick<
         const path = line.slice(3)
         if (x === '?') changes.push({ path, status: 'U', area: 'untracked' })
         else if (x === 'U' || y === 'U' || (x === y && (x === 'A' || x === 'D')))
-          // 한쪽이 지운 파일은 남길지 지울지 고르고, 나머지는 고친 뒤 해결함으로 둔다.
+          // For a file deleted on one side, choose to keep or delete it; for the rest, edit and then mark as resolved.
           changes.push({
             path,
             status: 'M',
@@ -134,7 +134,7 @@ export function sampleGit(root: string): Pick<
           if (y !== ' ') changes.push({ path, status: y as GitChangeStatus, area: 'unstaged', ...unstaged.get(path) })
         }
       }
-      // 새 브랜치는 원격 브랜치가 없다.
+      // A new branch has no remote branch.
       let upstream: number[] | undefined
       try {
         upstream = git('rev-list', '--left-right', '--count', '@{u}...HEAD').trim().split('\t').map(Number)
@@ -231,7 +231,7 @@ export function sampleGit(root: string): Pick<
           fail('git.continueConflictOperation', e)
         }
       } else if (a.op === 'abort') git('merge', '--abort')
-      else throw new OrcaRpcError(`git.${a.op}`, 'unsupported', '시험용 서버에는 없는 동작이다.')
+      else throw new OrcaRpcError(`git.${a.op}`, 'unsupported', 'The test server does not have this action.')
       return { ok: true }
     },
   }

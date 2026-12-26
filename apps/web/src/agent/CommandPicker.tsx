@@ -18,7 +18,7 @@ export type CommandSource = MentionSource & {
 const isCommand = (item: AgentCommand | Mention): item is AgentCommand =>
   item.kind === 'command' || item.kind === 'skill'
 
-/** 파일을 찾을 워크트리가 있는가. 없으면 @로 팀과 팀원만 부른다. */
+/** Whether there is a worktree to search for files. Without one, @ only reaches teams and members. */
 const inFiles = (source: CommandSource) => !!(source.files && source.worktreeId && source.hostId)
 
 type Result = { scope: string; catalog?: AgentCommands; failed?: boolean; expires: number }
@@ -84,7 +84,7 @@ function useCatalog(source: CommandSource, commandOpen: boolean) {
   return own
 }
 
-/** @ 뒤에 쓴 글에 맞는 팀과 팀원. */
+/** Teams and members that match the text after @. */
 function usePeople(people: CommandSource['people'], query: string | undefined): Mention[] {
   const { t } = useI18n()
   if (query === undefined) return []
@@ -125,7 +125,7 @@ function MentionStatus({
   found: ReturnType<typeof useMentions>
 }) {
   const { t } = useI18n()
-  // 팀과 팀원을 먼저 보이고, 파일은 읽는 중이거나 실패했을 때만 아래에 알린다.
+  // Shows teams and members first; files are mentioned below only while loading or after a failure.
   if (!empty && (!files || (found && !found.failed))) return null
   return (
     <div role="status">

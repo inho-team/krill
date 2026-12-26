@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from '
 
 type Point = { x: number; y: number }
 
-// 화면에 맞춘 크기를 1로 삼는다. 원본이 아주 크면 8배를 넘어도 실제 크기까지 확대할 수 있다.
+// 1 is the size that fits the screen. Very large originals can be zoomed to actual size even past 8x.
 export function useImageZoom(
   stage: RefObject<HTMLElement | null>,
   photo: RefObject<HTMLImageElement | null>,

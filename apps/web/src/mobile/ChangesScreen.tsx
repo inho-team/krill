@@ -16,19 +16,19 @@ import { IconButton } from './parts.js'
 import { WorktreePicker } from './WorktreePicker.js'
 
 /**
- * 모바일 Changes 화면(5.7절). 본문 padding 0 20px 12px, 간격 10.
- * 브랜치 전환·동작 칩·설명·Commit & push는 `모든 Git 기능` 화면(PanelScreen)에 있다. 체크박스가 없어 커밋하면 보이는 변경을 모두 올려 커밋한다.
+ * The mobile Changes screen (section 5.7). Body padding 0 20px 12px, gap 10.
+ * Branch switching, action chips, description and Commit & push are on the all Git features screen (PanelScreen). There are no checkboxes, so committing stages and commits every change shown.
  */
 export function ChangesScreen(props: {
   store: PitterStore
   onBack(): void
   onOpened?(): void
-  /** 데스크톱 Git 패널의 모든 기능(브랜치, 파일별 스테이지, 커밋 동작)을 여는 화면으로 간다. */
+  /** Goes to the screen with every feature of the desktop Git panel (branches, per-file staging, commit actions). */
   onAll?(): void
-  /** 등록한 폰은 충돌을 풀지 않는다(편집처럼 폰 앱에서 한다). */
+  /** A registered phone does not resolve conflicts (done in the phone app, like editing). */
   readOnly?: boolean
 }) {
-  // 워크트리가 바뀌면 커밋 메시지를 새로 시작한다.
+  // A worktree change starts a new commit message.
   const selected = usePitter(props.store, (s) => s.selectedWorktree)
   return <ChangesBody key={selected ? `${selected.hostId}\u0000${selected.worktreeId}` : 'none'} {...props} />
 }
@@ -42,7 +42,7 @@ function ChangesBody({
 }: {
   store: PitterStore
   onBack(): void
-  /** 변경 파일 diff 탭을 연 뒤(세션 화면으로 간다). */
+  /** After opening a changed file's diff tab (goes to the session screen). */
   onOpened?(): void
   onAll?(): void
   readOnly?: boolean
@@ -230,7 +230,7 @@ function ChangesBody({
                     borderRadius: 10,
                     border: '1px solid var(--line2)',
                     background: 'var(--surface)',
-                    // 16보다 작으면 iOS가 초점에 화면을 확대한다.
+                    // Below 16, iOS zooms the page on focus.
                     fontSize: 16,
                   }}
                 />

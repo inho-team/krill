@@ -1,4 +1,4 @@
-// Orca의 작성창 편집 규칙을 옮겼다. 출처와 라이선스는 apps/web/NOTICE.md에 있다.
+// Ported from Orca's composer editing rules. The source and license are in apps/web/NOTICE.md.
 import { describe, expect, it } from 'vitest'
 import {
   applyMarkdownTextEdit,
@@ -35,7 +35,7 @@ const arrowRight = key('ArrowRight', false)
 const shiftArrowDown = key('ArrowDown', true)
 
 describe('markdown line edits', () => {
-  it('휴대폰 줄바꿈을 커서 이동 전후에 모두 처리한다', () => {
+  it('handles phone line breaks both before and after the cursor moves', () => {
     expect(returnResult('- a', '- a\n', 3)).toEqual({ text: '- a\n- ', caret: 6 })
     expect(returnResult('- a', '- a\n', 4)).toEqual({ text: '- a\n- ', caret: 6 })
     expect(returnResult('```\nx\n\n', '```\nx\n\n\n', 8)).toEqual({
@@ -47,7 +47,7 @@ describe('markdown line edits', () => {
     expect(returnResult('- a\n\nz', '- a\nz', 4)).toBeNull()
   })
 
-  it('코드 블록 안에서 Enter로 들여쓰기를 유지한다', () => {
+  it('keeps indentation on Enter inside a code block', () => {
     expect(enter('\n```ts|')).toBe('\n```ts\n|')
     expect(enter('```\n  return 1|\n```')).toBe('```\n  return 1\n  |\n```')
     expect(enter('~~~~\na\n```|')).toBe('~~~~\na\n```\n|')
@@ -74,13 +74,13 @@ describe('markdown line edits', () => {
     expect(enter('    ```\n    foo\n    ```\n\nSend me|')).toBeNull()
   })
 
-  it('두 줄을 비우면 열린 코드 블록을 닫는다', () => {
+  it('two blank lines close an open code block', () => {
     expect(enter('```py\nx = 1\n\n|')).toBe('```py\nx = 1\n```\n|')
     expect(enter('  ````\nx\n\n  |')).toBe('  ````\nx\n  ````\n|')
     expect(enter('```\nx\n\n|\n```')).toBe('```\nx\n\n\n|\n```')
   })
 
-  it('목록을 이어 쓰고 하위 코드 블록의 들여쓰기와 번호를 맞춘다', () => {
+  it('continues lists and matches the indentation and numbers of nested code blocks', () => {
     expect(lineBreak('- [x] done|')).toBe('- [x] done\n- [ ] |')
     expect(lineBreak('09) a|')).toBe('09) a\n10) |')
     expect(lineBreak('1. a|\n2. b\n\n3. c')).toBe('1. a\n2. |\n3. b\n\n4. c')
@@ -99,7 +99,7 @@ describe('markdown line edits', () => {
     expect(lineBreak('|- one')).toBeNull()
   })
 
-  it('Tab과 Shift+Tab으로 항목의 단계를 바꾼다', () => {
+  it('Tab and Shift+Tab change the level of an item', () => {
     expect(tab('- a\n- b|\n  - c\n- d')).toBe('- a\n  - b|\n    - c\n- d')
     expect(tab('- a\n- b|\n  body\n\n  more\n- c')).toBe('- a\n  - b|\n    body\n\n    more\n- c')
     expect(tab('1. a\n2. b|\n3. c')).toBe('1. a\n   1. b|\n2. c')
@@ -119,13 +119,13 @@ describe('markdown line edits', () => {
     expect(shiftTab('- a\n\t- - -|\n\t  child')).toBe('- a\n- - -|\n  child')
   })
 
-  it('항목을 올릴 때 남은 형제 항목의 단계를 유지한다', () => {
+  it('keeps the level of remaining siblings when an item is raised', () => {
     expect(shiftTab('- p\n  1. a|\n  2. b')).toBe('- p\n1. a|\n   1. b')
     expect(shiftTab('1. p\n   1)  a|\n   2)  b')).toBe('1. p\n1)  a|\n    1)  b')
     expect(shiftTab('  1. a|\n  2. b')).toBe('1. a|\n   1. b')
   })
 
-  it('표지 뒤에 탭이 있어도 하위 항목의 단계를 유지한다', () => {
+  it('keeps the level of child items even with a tab after the marker', () => {
     expect(shiftTab('99. parent\n    9. promote|\n    10.\tsibling\n        - child\n100. end')).toBe(
       '99. parent\n100. promote|\n     01.\tsibling\n            - child\n101. end',
     )
@@ -135,7 +135,7 @@ describe('markdown line edits', () => {
     expect(tab('9. a\n10.\tb|\n    c')).toBe('9. a\n   1.\tb|\n        c')
   })
 
-  it('마지막 닫는 기호에서 아래쪽이나 오른쪽으로 이동한다', () => {
+  it('moves down or right from the last closing marker', () => {
     expect(arrowDown('```ts\nhello\n```|')).toBe('```ts\nhello\n```\n|')
     expect(arrowDown('```ts\nhello\n|```')).toBe('```ts\nhello\n```\n|')
     expect(arrowRight('```ts\nhello\n```|')).toBe('```ts\nhello\n```\n|')
@@ -150,7 +150,7 @@ describe('markdown line edits', () => {
     expect(arrowDown('```|')).toBeNull()
   })
 
-  it('선택한 코드 줄을 들여쓴다', () => {
+  it('indents the selected code lines', () => {
     expect(tab('```\na|\n```')).toBe('```\na  |\n```')
     expect(tab('```\n«a\nb»\n```')).toBe('```\n  «a\n  b»\n```')
     expect(shiftTab('```\n  «a\n\tb»\n```')).toBe('```\n«a\nb»\n```')

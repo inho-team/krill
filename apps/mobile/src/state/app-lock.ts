@@ -1,9 +1,9 @@
-/** 이만큼 넘게 다른 앱에 있다 돌아오면 다시 잠근다. */
+/** Locks again when coming back after being in another app longer than this. */
 export const AWAY_MS = 60_000
 
 /**
- * 앱 잠금. 켜 두면 앱을 열 때와 오래 떠났다 돌아올 때 잠기고, 폰의 얼굴·지문·암호로 푼다.
- * 폰을 든 사람을 막는 것이고, 서버의 관리 잠금(PIN)을 대신하지 않는다.
+ * The app lock. When on, it locks on opening the app and on returning after a long absence, and opens with the phone's face, fingerprint or passcode.
+ * It stops whoever holds the phone, and does not replace the server's admin lock (PIN).
  */
 export class AppLock {
   private on: boolean
@@ -26,20 +26,20 @@ export class AppLock {
   readonly enabled = () => this.on
   readonly locked = () => this.shut
 
-  /** 본인 확인을 마친 뒤에만 부른다. 켜고 끈 직후에는 열려 있다. */
+  /** Call only after the person has been verified. It is open right after turning it on or off. */
   enable(on: boolean): void {
     this.on = on
     this.set(false)
   }
-  /** 본인 확인을 통과했다. */
+  /** The person was verified. */
   open(): void {
     this.set(false)
   }
-  /** 앱이 뒤로 갔다. */
+  /** The app went to the background. */
   left(): void {
     this.leftAt ??= this.now()
   }
-  /** 앱이 다시 앞에 왔다. */
+  /** The app came to the front again. */
   back(): void {
     const away = this.leftAt === undefined ? 0 : this.now() - this.leftAt
     this.leftAt = undefined

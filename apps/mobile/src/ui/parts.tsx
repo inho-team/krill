@@ -1,3 +1,5 @@
+import { botIcon } from '@pitter/protocol'
+import { SvgXml } from 'react-native-svg'
 import { createContext, useContext, type ReactNode } from 'react'
 import {
   ActivityIndicator,
@@ -531,17 +533,20 @@ export function JumpButton({ on = false }: { on?: boolean }) {
 
 const letter = (name: string) => [...name.trim()][0]?.toUpperCase() ?? '?'
 
-/** 얼굴 그림. 모서리가 둥근 네모에 이름의 첫 글자를 적는다. */
+/** 아이콘이 없는 세션은 이름의 첫 글자를 쓴다. */
 export function Face({
+  iconId,
   name,
   color,
   size = SIZES['size.avatar'],
 }: {
   name: string
   color?: string | undefined
+  iconId?: number | undefined
   size?: number
 }) {
   const colors = useColors()
+  if (iconId !== undefined) return <SvgXml xml={botIcon(iconId)} width={size} height={size} />
   return (
     <View
       style={{

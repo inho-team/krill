@@ -122,10 +122,7 @@ export class CliMessages {
   }
 
   /** Creates an empty chat with the given ID. If it exists, uses it. Returns true if newly created. */
-  async openChat(
-    to: At,
-    a: { sessionId: string; worktreeId: string; agent: string; model?: string; effort?: string },
-  ): Promise<boolean> {
+  async openChat(to: At, a: Parameters<OrcaDeps['createEmptyAgentSession']>[1]): Promise<boolean> {
     try {
       const conn = this.hosts.connection(to.hostId)
       const exists = await this.deps.agentRoot(conn, a.sessionId).then(

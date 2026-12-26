@@ -26,7 +26,7 @@ export default function Terminal() {
   return <Page key={`${host}/${id}`} host={host} id={id} />
 }
 
-/** 화면 아래에 알릴 상태. */
+/** The status to show at the bottom of the screen. */
 function linesOf({ phase, end, problem, gap }: PaneView, connected: boolean, ssh: boolean) {
   return [
     phase === 'loading' && t(connected ? 'term.loading' : ssh ? 'ssh.offline' : 'term.offline'),
@@ -46,7 +46,7 @@ function Page({ host, id }: { host: string; id: string }) {
   const [tools, setTools] = useState(false)
   const [note, setNote] = useState('')
   const [typing, setTyping] = useState(keyboard)
-  // 도구와 자판은 같은 자리를 쓴다. 함께 펴면 터미널이 몇 줄 남지 않는다.
+  // The tools and the keyboard share the same place. With both open, only a few terminal lines would remain.
   if (typing !== keyboard) {
     setTyping(keyboard)
     if (keyboard) setTools(false)
@@ -111,7 +111,7 @@ function Page({ host, id }: { host: string; id: string }) {
         </View>
       }
     >
-      {/* 가로로 눕히면 카메라 자리에 글이 가려진다. */}
+      {/* In landscape, the camera area would cover the text. */}
       <View style={{ flex: 1, paddingLeft: insets.left, paddingRight: insets.right }}>
         <TerminalView page={term.page} />
       </View>
@@ -201,7 +201,7 @@ function Tools({
   )
 }
 
-/** 터미널 글은 손가락으로 고르기 어렵다. 보통 글로 펼쳐 필요한 곳을 고르게 한다. */
+/** Terminal text is hard to select with a finger. Lay it out as plain text so the needed part can be selected. */
 function CopySheet({ text, onClose }: { text: string; onClose(): void }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -214,7 +214,7 @@ function CopySheet({ text, onClose }: { text: string; onClose(): void }) {
           flex: 1,
           backgroundColor: colors.canvas,
           padding: SIZES['space.4'],
-          // iOS의 시트는 상태 표시줄 아래에서 시작하고, Android는 화면 전체를 덮는다.
+          // An iOS sheet starts below the status bar; on Android it covers the whole screen.
           paddingTop: (Platform.OS === 'android' ? insets.top : 0) + SIZES['space.4'],
           paddingBottom: insets.bottom + SIZES['space.4'],
           gap: SIZES['space.3'],
@@ -226,7 +226,7 @@ function CopySheet({ text, onClose }: { text: string; onClose(): void }) {
         <Text kind="support" color="muted">
           {t('term.copyHelp')}
         </Text>
-        {/* 방금 나온 글부터 보인다. */}
+        {/* Start from the latest text. */}
         <ScrollView
           ref={list}
           style={{ flex: 1 }}

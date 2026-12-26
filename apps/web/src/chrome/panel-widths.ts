@@ -8,9 +8,9 @@ export type PanelWidths = Record<Side, number>
 export const DEFAULT_WIDTHS: PanelWidths = { left: 280, right: 360 }
 export const MIN_WIDTHS: PanelWidths = { left: 220, right: 280 }
 export const MAX_WIDTHS: PanelWidths = { left: 480, right: 720 }
-/** 패널을 넓혀도 가운데에 남기는 폭. */
+/** The width left for the center even when panels are widened. */
 const CENTER_MIN = 560
-/** 패널마다 바깥에 붙는 테두리 1px. */
+/** The 1px border on the outside of each panel. */
 const BORDER = 1
 const KEY = 'pitter.panelWidths'
 
@@ -18,7 +18,7 @@ const clamp = (side: Side, w: number) => Math.round(Math.min(Math.max(w, MIN_WID
 
 const expanded = { left: false, right: false }
 
-/** 저장한 폭을 지금 창에 맞춘다. 가운데가 좁아지면 오른쪽을 먼저, 그다음 왼쪽을 줄인다. */
+/** Fits the saved widths to the current window. When the center gets narrow, shrinks the right side first, then the left. */
 export function fitWidths(want: PanelWidths, vw: number, collapsed = expanded): PanelWidths {
   const layout = panelLayoutFor(vw)
   const left = clamp('left', want.left)
@@ -34,7 +34,7 @@ export function fitWidths(want: PanelWidths, vw: number, collapsed = expanded): 
   return { left: clamp('left', Math.min(left, room - r)), right: r }
 }
 
-/** 한쪽을 끌 때 갈 수 있는 가장 넓은 폭. 다른 쪽 패널은 밀지 않는다. */
+/** The widest one side can be dragged. Does not push the other panel. */
 export function maxWidth(side: Side, now: PanelWidths, vw: number, collapsed = expanded): number {
   const both = panelLayoutFor(vw).right === 'docked' && !collapsed.left && !collapsed.right
   const other = both ? now[side === 'left' ? 'right' : 'left'] : 0
@@ -59,7 +59,7 @@ const subscribe = (cb: () => void) => {
   return () => window.removeEventListener('resize', cb)
 }
 
-/** 양옆 패널의 폭. 이 기기에 기억한다. */
+/** The widths of the side panels. Remembered on this device. */
 export function usePanelWidths(collapsed = expanded) {
   const vw = useSyncExternalStore(subscribe, () => window.innerWidth)
   const [want, setWant] = useState(load)
@@ -72,7 +72,7 @@ export function usePanelWidths(collapsed = expanded) {
         try {
           localStorage.setItem(KEY, JSON.stringify(next))
         } catch {
-          // 저장하지 못해도 이번 창에서는 바뀐 폭을 쓴다.
+          // Uses the changed width in this window even if it cannot be saved.
         }
         return next
       })

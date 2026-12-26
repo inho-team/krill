@@ -8,10 +8,10 @@ import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { Button, CloseButton, fieldOf, Frame } from './Frame.js'
 
-/** 지울 워크트리. */
+/** The worktree to remove. */
 export type WorktreeAt = WorktreeRef & { name: string }
 
-/** 사라지는 것을 한 줄씩. 파일은 몇 개를 이름으로 보인다. */
+/** What will be lost, one line each. A few files are shown by name. */
 function losses(c: RemovalCheck, deleteBranch: boolean, t: Translate): { text: string; files?: string[] }[] {
   const out: { text: string; files?: string[] }[] = []
   if (c.changes > 0) out.push({ text: t('wt.lost.changes', { n: c.changes }) })
@@ -27,7 +27,7 @@ function losses(c: RemovalCheck, deleteBranch: boolean, t: Translate): { text: s
   return out
 }
 
-/** 잃을 것을 보여 주고 워크트리를 지운다. 확인한 뒤 바뀌었으면 서버가 지우지 않고 새 상태를 준다. */
+/** Shows what will be lost and removes the worktree. If it changed after the check, the server does not remove it and returns the new state. */
 export function RemoveWorktreeDialog(p: { store: PitterStore; at: WorktreeAt; phone?: boolean; onClose(): void }) {
   const { t } = useI18n()
   const { store, phone = false, onClose } = p
@@ -72,7 +72,7 @@ export function RemoveWorktreeDialog(p: { store: PitterStore; at: WorktreeAt; ph
       tabs.forEach(store.closeTab)
     }
     const reselect = store.unselectWorktree(ref)
-    /** 창을 닫은 뒤 실패하면 알림으로 알린다. */
+    /** If it fails after the dialog closed, reports it with a notice. */
     const fail = (message: string) => (open.current ? setError(message) : store.notify(new Error(message)))
     const tell = (message: string) => store.notify(new Error(message))
     setBusy(true)
@@ -103,7 +103,7 @@ export function RemoveWorktreeDialog(p: { store: PitterStore; at: WorktreeAt; ph
         reselect()
         return fail(e.error.message)
       }
-      // 답을 잃었다. 목록에서 사라졌으면 지운 것이다.
+      // The answer was lost. If it is gone from the list, it was removed.
       await store.refreshTree(hostId)
       if (!store.hasWorktree(ref)) {
         closeTabs()

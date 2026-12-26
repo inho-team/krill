@@ -28,7 +28,7 @@ export default function FileScreen() {
   return <Page key={`${p.host}/${p.id}/${p.path}`} {...p} />
 }
 
-/** 새로 맡기기 화면이 쓰는 글 칸. 거기에 붙여 두면 누구에게 보낼지 고르고 보낸다. */
+/** The text field used by the new-task screen. Paste it there, then choose who gets it and send. */
 const NEW_DRAFT = 'new'
 
 function Page({ host, id, path, line }: Params) {
@@ -42,7 +42,7 @@ function Page({ host, id, path, line }: Params) {
     router.push({ pathname: '/new', params: { host, worktree: id } })
   }
   const shared = { source, path, toChat }
-  // 고치고 돌아오면 저장된 내용을 다시 읽는다.
+  // When coming back from editing, read the saved content again.
   const [turn, setTurn] = useState(0)
   const [unsaved, setUnsaved] = useState(false)
   const away = useRef(false)
@@ -84,7 +84,7 @@ function Page({ host, id, path, line }: Params) {
 type Head = { title: string; subtitle: string }
 type Shared = { source: Files | undefined; path: string; toChat(picked?: { picked: Lines; text: string[] }): void }
 
-/** 화면 아래의 도구 칸. 가장 중요한 동작을 엄지가 닿는 곳에 둔다. */
+/** The toolbar at the bottom of the screen. The most important action sits within reach of the thumb. */
 function Bar({ note, problem, children }: { note?: string; problem?: string; children: ReactNode }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -143,7 +143,7 @@ function TextFile({ source, path, toChat, edit, head, line }: Shared & { edit: E
   const count = doc.lines.length
   const insets = useSafeAreaInsets()
 
-  // 찾기에서 온 줄이 읽히면 그곳으로 간다.
+  // Once the line that came from a search is loaded, go to it.
   useEffect(() => {
     if (jumped.current || count < line) return
     jumped.current = true
@@ -321,7 +321,7 @@ function Option({ name, children }: { name: string; children: ReactNode }) {
   )
 }
 
-/** 글이 아닌 파일. 그리지 못하면 다른 앱으로 넘기게 한다. */
+/** A file that is not text. If it cannot be drawn, offer to pass it to another app. */
 function Media({
   source,
   path,
@@ -332,7 +332,7 @@ function Media({
   const { share, busy, problem } = useShare(source, path)
   const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading')
   const failed = state === 'failed'
-  // 다시 그려도 같은 함수여야 영상이 상태를 되풀이해 알리지 않는다.
+  // It must be the same function on every render, so the video does not report its status repeatedly.
   const [on] = useState(() => ({ fail: () => setState('failed'), shown: () => setState('shown') }))
   return (
     <Screen
@@ -363,7 +363,7 @@ function Media({
 
 type Shown = { source: Files; path: string; onFail(): void; onShown(): void }
 
-/** iOS는 두 손가락으로 키운다. */
+/** iOS zooms with two fingers. */
 function Picture({ source, path, onFail, onShown }: Shown) {
   return (
     <ScrollView
@@ -390,7 +390,7 @@ function Picture({ source, path, onFail, onShown }: Shown) {
 function Pdf({ source, path, onFail, onShown }: Shown) {
   const colors = useColors()
   const raw = source.raw(path)
-  // Android의 WebView는 PDF를 그리지 못한다. 여기서 불러올 것이 없으므로 기다린다고 알리지 않는다.
+  // Android's WebView cannot draw PDFs. Nothing will load here, so do not say it is loading.
   const inside = Platform.OS === 'ios'
   useEffect(() => {
     if (!inside) onShown()
@@ -404,7 +404,7 @@ function Pdf({ source, path, onFail, onShown }: Shown) {
   return (
     <WebView
       source={raw}
-      // 문서 안의 링크가 이 화면을 다른 곳으로 옮기지 못한다.
+      // Links inside the document cannot take this screen elsewhere.
       originWhitelist={[new URL(raw.uri).origin]}
       onShouldStartLoadWithRequest={(r) => r.url === raw.uri}
       onLoadEnd={onShown}

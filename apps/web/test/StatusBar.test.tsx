@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { StatusBar } from '../src/chrome/StatusBar.js'
 import { I18nProvider } from '../src/i18n/index.js'
 
-test('연결된 원격 기기 수를 보여 주고, 버전은 두지 않는다', () => {
+test('shows the number of connected remote devices and no version', () => {
   render(
     <I18nProvider lang="en">
       <StatusBar remoteConnected={2} />
@@ -14,7 +14,7 @@ test('연결된 원격 기기 수를 보여 주고, 버전은 두지 않는다',
   expect(screen.getByLabelText('2 remote devices connected')).toBeTruthy()
 })
 
-test('엔진마다 로고와 사용량을 내고, 쓰지 않는 Gemini CLI는 뺀다', () => {
+test('shows a logo and usage per engine and leaves out an unused Gemini CLI', () => {
   const engine = (name: EngineUsage['engine'], usedPercent: number): EngineUsage => ({
     engine: name,
     status: 'ok',

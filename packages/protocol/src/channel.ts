@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import type { AgentPart } from './agent.js'
+import type { CliTaskState } from './cli-task.js'
 import type { Member, Team } from './team.js'
 
 const id = z.string().min(1).max(256)
@@ -89,6 +90,10 @@ export type ChannelMessage = {
   parts?: AgentPart[]
 }
 export type ChannelSession = ChannelRef & {
+  /** A chat the bot opened in its own folder. Workers handle project files. */
+  home?: boolean
+  /** Request IDs of worker reports already read. */
+  heard?: string[]
   workflowRun?: string
   sessionId: string
   memberId: string
@@ -98,7 +103,22 @@ export type ChannelSession = ChannelRef & {
   model?: string
   effort?: string
 }
+/** One worker a bot opened in a worktree. */
+export type ChannelWorker = {
+  id: string
+  title: string
+  agent: string
+  state: CliTaskState
+  /** The worker is waiting for a person. */
+  asks?: boolean
+  hostId: string
+  worktreeId: string | null
+  sessionId: string
+}
 export type ChannelRun = {
+  /** worker: waiting for workers. review: the bot is checking a worker report. Unset: the bot is reading the request. */
+  phase?: 'worker' | 'review'
+  workers?: ChannelWorker[]
   recheck?: boolean
   routing?: boolean
   choices?: { id: string; name: string; updatedAt: number; approval: boolean; work?: boolean }[]
@@ -136,6 +156,16 @@ export function messageSession(s: ChannelSnapshot, m: ChannelMessage): ChannelSe
   if (m.sessionId) return here.find((x) => x.sessionId === m.sessionId)
   if (run?.flow) return here.findLast((x) => x.workflowRun === run.flow!.runId && x.memberId === m.author)
   return here.find((x) => x.sessionId === run?.sessionId)
+}
+/** The worktree that file paths in an answer refer to. For an answer written in a bot folder, use where the worker ran, or the linked worktree if there were several. */
+export function messagePlace(s: ChannelSnapshot, m: ChannelMessage): ChannelRef | undefined {
+  const session = messageSession(s, m)
+  if (!session?.home) return session
+  const run = s.runs.find((r) => r.id === m.runId)
+  const [first, ...rest] = (run?.workers ?? []).flatMap(({ hostId, worktreeId }) =>
+    worktreeId ? [{ hostId, worktreeId }] : [],
+  )
+  return first && rest.every((w) => sameResource(w, first)) ? first : (run?.ref ?? undefined)
 }
 export const sameResource = (a: ChannelRef, b: ChannelRef) => a.hostId === b.hostId && a.worktreeId === b.worktreeId
 export const isPending = (r: ChannelRun) => r.state === 'running' || r.state === 'waiting' || r.state === 'queued'
@@ -262,7 +292,8 @@ export function enqueue(s: ChannelSnapshot, room: Room, msg: ChannelMessage, ori
   for (const memberId of msg.targets) {
     const participant = room.participants.find((p) => p.memberId === memberId)
     if (!participant) throw new ChannelError('채널 참여자를 확인해 주세요.')
-    const bound = s.sessions.find((x) => x.threadId === msg.threadId && x.memberId === memberId)
+    // A chat in a bot folder is not a place to work.
+    const bound = s.sessions.find((x) => !x.home && x.threadId === msg.threadId && x.memberId === memberId)
     const previous = s.runs.find((r) => r.memberId === memberId && threadMessages.has(r.messageId))
     const target = participant.ref && (bound ?? (previous ? previous.ref : participant.ref))
     s.runs.push({

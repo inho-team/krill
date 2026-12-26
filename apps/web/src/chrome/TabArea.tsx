@@ -6,7 +6,7 @@ import { setDraggedTab, useDraggedTab } from './tab-drag.js'
 import { dropZone, isShown, splitGroup, joinGroup, type TabGroups } from './tab-groups.js'
 import './tab-area.css'
 
-/** 탭 줄이 창의 어느 모서리에 닿는지. 창 단추 자리와 서랍 단추를 그 줄에만 둔다. */
+/** Which corners of the window the tab row touches. Only that row gets the window button space and the drawer button. */
 export type StripEdge = { left: boolean; right: boolean }
 
 const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 }
@@ -20,18 +20,18 @@ const place = ({ x, y, w, h }: Box) =>
   }) as CSSProperties
 
 /**
- * 가운데의 탭 줄과 탭 내용. 그룹을 나눠도 탭의 부모는 그대로 두고 자리만 바꾼다.
- * 그래서 옮겨도 터미널과 웹 페이지가 다시 만들어지지 않는다.
+ * The center's tab rows and tab content. Splitting groups keeps the tabs' parent and changes only positions,
+ * so moving does not recreate terminals and web pages.
  */
 export function TabArea(p: {
   store: PitterStore
-  /** 탭 줄. group이 없으면 나누지 않고 모든 탭을 한 줄에 보인다. 주지 않으면 줄이 없다. */
+  /** A tab row. Without group, all tabs show in one row, unsplit. If not given, there is no row. */
   strip: ((group: string | undefined, edge: StripEdge) => ReactNode) | undefined
-  /** 다른 화면이 탭 내용을 대신하고 있다. */
+  /** Another screen is standing in for the tab content. */
   covered: boolean
-  /** 다른 탭 위에 띄워 보이는 탭과, 그 뒤에 보일 탭. */
+  /** A tab floating over other tabs, and the tab to show behind it. */
   float?: { id: string; behind: string | undefined; header: ReactNode } | undefined
-  /** 탭 내용 대신 보일 화면. */
+  /** The screen to show instead of the tab content. */
   children: ReactNode
   renderPanel(tab: Tab, visible: boolean, focused: boolean): ReactNode
 }) {
@@ -47,12 +47,12 @@ export function TabArea(p: {
   const split = panes.size > 1 && !covered
   const boxOf = (group: string | undefined) => (split && panes.get(group ?? '')) || WHOLE
 
-  // 크기가 같아도 자리가 바뀐다. 웹 페이지처럼 따로 그리는 것이 새 자리를 재게 한다.
+  // The position changes even if the size does not. Makes separately drawn things such as web pages measure their new place.
   useLayoutEffect(() => {
     window.dispatchEvent(new Event('resize'))
   }, [groups.layout, groups.of, split])
 
-  // 웹 페이지를 누른 것은 앱이 알려 준다. 그 페이지가 있는 그룹으로 초점을 옮긴다.
+  // The app reports presses on a web page. Moves focus to the group that holds that page.
   useEffect(
     () =>
       window.pitter?.browser?.onFocus?.((pageId, spaceId) => {
@@ -62,7 +62,7 @@ export function TabArea(p: {
       }),
     [store],
   )
-  // 탭이 바뀔 때마다 배치를 새로 만들므로 마디가 아니라 자리(key)로 지금의 선을 찾는다.
+  // The layout is rebuilt whenever tabs change, so the current divider is found by position (key), not by node.
   const resize = (key: string, ratio: number) => {
     const { layout } = store.get().groups
     const now = locate(layout).dividers.find((d) => d.key === key)
@@ -97,7 +97,7 @@ export function TabArea(p: {
             data-tab-panel={tab.id}
             inert={behind}
             className={float?.id === tab.id ? 'float-panel' : 'tab-area-panel'}
-            // 띄운 탭 아래의 웹 페이지를 뗀다.
+            // Detaches the web page under a floating tab.
             data-covers={float?.id === tab.id && visible ? '' : undefined}
             style={{ ...place(boxOf(group)), display: visible || behind ? 'flex' : 'none' }}
             onPointerDownCapture={focus}
@@ -146,7 +146,7 @@ function GroupDivider({ d, onStart, onReset }: { d: Divider; onStart(): void; on
       onDoubleClick={onReset}
       onPointerDown={(e) => {
         e.preventDefault()
-        // 웹 페이지 위로 지나가도 끌기가 끊기지 않게 잡아 둔다.
+        // Captures the pointer so the drag does not break when passing over a web page.
         e.currentTarget.setPointerCapture(e.pointerId)
         onStart()
       }}
@@ -154,13 +154,13 @@ function GroupDivider({ d, onStart, onReset }: { d: Divider; onStart(): void; on
   )
 }
 
-/** 끌고 있는 탭을 받는 그룹의 본문. 놓으면 될 일이 없는 자리는 표시하지 않는다. */
+/** The body of a group receiving a dragged tab. Places where dropping would do nothing are not marked. */
 function DropArea(p: { store: PitterStore; groups: TabGroups; tab: string; group: string; box: Box }) {
   const { store, groups, tab, group } = p
   const [zone, setZone] = useState<DropEdge | 'center'>()
   const zoneAt = (e: DragEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
-    // 탭을 조금 빗나가게 눌렀다 떼도 화면이 나뉘지 않게 한다(Orca와 같은 18px).
+    // Keeps a slightly missed press on a tab from splitting the screen (18px, same as Orca).
     if (groups.of[tab] === group && e.clientY - r.top < 18) return
     const next = dropZone((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
     const ids = store.get().tabs.map((t) => t.id)

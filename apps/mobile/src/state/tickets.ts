@@ -1,7 +1,7 @@
 import { ticketKey, ticketPrompt, type Ticket, type TicketInput, type TicketPatch } from '@pitter/protocol'
 import type { Lists } from './lists'
 
-/** 고치는 화면의 칸. 서버의 한도와 같다(제목 200, 설명 8000, 꼬리표 24, 링크 200). */
+/** The fields of the edit screen. Same limits as the server (title 200, description 8000, label 24, link 200). */
 export type TicketForm = { title: string; body: string; tag: string; link: string }
 
 export const LIMITS = { title: 200, body: 8000, tag: 24, link: 200 } as const
@@ -9,7 +9,7 @@ export const EMPTY_FORM: TicketForm = { title: '', body: '', tag: '', link: '' }
 
 export const formOf = (t: Ticket): TicketForm => ({ title: t.title, body: t.body, tag: t.tag, link: t.link })
 
-/** 저장할 수 없는 까닭이 있는 칸. 없으면 undefined다. */
+/** The field that keeps it from being saved. undefined if there is none. */
 export function formProblem(f: TicketForm): { field: keyof TicketForm; why: 'empty' | 'long' } | undefined {
   if (!f.title.trim()) return { field: 'title', why: 'empty' }
   for (const field of ['title', 'body', 'tag', 'link'] as const) {
@@ -19,7 +19,7 @@ export function formProblem(f: TicketForm): { field: keyof TicketForm; why: 'emp
   return undefined
 }
 
-/** 새 티켓으로 보낼 값. 빈 칸은 보내지 않아 서버의 기본값을 쓴다. */
+/** The values to send for a new ticket. Empty fields are not sent, so the server's defaults apply. */
 export function inputOf(f: TicketForm): TicketInput {
   return {
     title: f.title.trim(),
@@ -29,7 +29,7 @@ export function inputOf(f: TicketForm): TicketInput {
   }
 }
 
-/** 바뀐 칸만 담는다. 바뀐 것이 없으면 undefined다. */
+/** Holds only the changed fields. undefined if nothing changed. */
 export function patchOf(t: Ticket, f: TicketForm): TicketPatch | undefined {
   const next = { title: f.title.trim(), body: f.body, tag: f.tag.trim(), link: f.link.trim() }
   const patch: TicketPatch = {}
@@ -40,9 +40,9 @@ export function patchOf(t: Ticket, f: TicketForm): TicketPatch | undefined {
 export type TicketView = {
   ticket: Ticket
   key: string
-  /** 맡은 Bot의 이름. 지워진 Bot이면 없다. */
+  /** The name of the assigned Bot. Absent if the Bot was deleted. */
   assignee?: string
-  /** 맡길 때 Bot에게 보낼 말. */
+  /** The message to send to the Bot when handing it over. */
   prompt: string
 }
 

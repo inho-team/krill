@@ -6,7 +6,7 @@ import { voiceGesture } from '../voice/gesture.js'
 import { inputPreferences } from '../voice/input-preferences.js'
 import { useDictation } from '../voice/use-dictation.js'
 
-// 터미널에 줄바꿈이나 제어 키를 전달하지 않는다.
+// Does not pass line breaks or control keys to the terminal.
 export function transcriptLine(raw: string) {
   const text = raw.replace(/[\r\n\u2028\u2029]+/gu, ' ').trim()
   return Array.from(text).some((c) => {

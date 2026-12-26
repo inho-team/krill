@@ -1,13 +1,13 @@
 import type { IBuffer, IBufferLine, IBufferCell } from '@xterm/xterm'
 
-// 브라우저와 헤드리스 xterm에서 공통으로 읽는 셀 속성만 사용한다.
+// Uses only cell attributes that both the browser and headless xterm can read.
 type Line = Pick<IBufferLine, 'isWrapped' | 'translateToString'> & {
   getCell(col: number): Pick<IBufferCell, 'getChars' | 'getWidth'> | undefined
 }
 type Screen = Pick<IBuffer, 'baseY' | 'length'> & { getLine(row: number): Line | undefined }
 type Grid = { cols: number; buffer: { active: Pick<IBuffer, 'type'>; normal: Screen; alternate: Screen } }
 
-// Orca의 터미널 문맥 읽기와 분기 초안 처리에서 옮겼다. 출처와 MIT 고지는 NOTICE.md에 있다.
+// Ported from Orca's terminal context reading and fork draft handling. The source and MIT notice are in NOTICE.md.
 export function isWideGlyphWrapPadding(line: Line, next: Line, cols: number) {
   const last = line.getCell(cols - 1)
   return next.getCell(0)?.getWidth() === 2 && last?.getWidth() === 1 && last.getChars() === ''
@@ -20,7 +20,7 @@ function sliceTailAtCodeUnitLimit(value: string, limit: number) {
 
 const CONTEXT_SCROLLBACK_ROWS = 800
 
-// 재생용 제어 문자가 실제 공백을 대신할 수 있으므로 화면 셀을 직접 읽는다.
+// Control characters used for replay may stand in for real spaces, so screen cells are read directly.
 export function readTerminalContextText(terminal: Grid): string {
   const { active, alternate, normal } = terminal.buffer
   const { cols } = terminal
@@ -28,7 +28,7 @@ export function readTerminalContextText(terminal: Grid): string {
   return active.type === 'alternate' ? `${text}\n${readBufferText(alternate, 0, cols)}` : text
 }
 
-// 자동 줄바꿈을 먼저 합쳐 줄 끝에 출력한 공백을 보존한다.
+// Joins automatic line wraps first to preserve spaces printed at line ends.
 function readBufferText(buffer: Screen, firstRow: number, cols: number): string {
   const lines: string[] = []
   let logicalLine = ''
@@ -38,7 +38,7 @@ function readBufferText(buffer: Screen, firstRow: number, cols: number): string 
       continue
     }
     const next = buffer.getLine(row + 1)
-    // 대체 화면은 창을 줄인 뒤에도 이전 너비를 유지할 수 있다.
+    // The alternate screen may keep its earlier width even after the window shrinks.
     const end = next?.isWrapped && isWideGlyphWrapPadding(line, next, cols) ? cols - 1 : cols
     logicalLine += line.translateToString(false, 0, end)
     if (!next?.isWrapped) {
@@ -81,7 +81,7 @@ function tailBoundForkCapture(value: string): string {
   if (value.length <= MAX_FORK_CAPTURE_SANITIZE_CHARS) {
     return value
   }
-  // 제어 문자열을 정리하기 전에 먼저 입력량을 제한한다.
+  // Limits the amount of input before cleaning up control strings.
   return sliceTailAtCodeUnitLimit(value, MAX_FORK_CAPTURE_SANITIZE_CHARS)
 }
 
@@ -213,7 +213,7 @@ function trimAgentSessionContext(value: string, source = 'terminal output'): str
     return value
   }
   let omitted = value.length - MAX_CONTEXT_CHARS
-  // 생략한 글자 수의 자릿수까지 예산에 포함한다.
+  // Counts the digits of the omitted character count in the budget too.
   for (;;) {
     const marker = `\n\n[Earlier ${source} omitted: ${omitted} characters]\n\n`
     const tail = sliceTailAtCodeUnitLimit(value, MAX_CONTEXT_CHARS - marker.length)

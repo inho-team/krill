@@ -1,3 +1,4 @@
+import { memberLabel } from '@pitter/protocol'
 import type { PendingAsk } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
@@ -32,14 +33,14 @@ export function BotLine({
   const need = row.status === 'need'
   const where = [row.host, row.branch].filter(Boolean).join(' · ')
   const when = row.at === undefined ? undefined : ago(t, row.at, now)
-  const text = row.text ?? row.role ?? t('bots.waiting')
+  const text = row.text ?? t('bots.waiting')
   const session = row.session
   const go = useGo()
   const dmHref = useDmHref()(dm ? row.memberId : undefined)
   const sessionOn = useSessionOpen(session)
   const dmOn = useDmOpen(row.memberId)
   const on = dmHref ? dmOn : sessionOn
-  const label = [row.name, row.lead && t('bots.lead'), t(`status.${row.status}`), when, text]
+  const label = [memberLabel(row), row.lead && t('bots.lead'), t(`status.${row.status}`), when, text]
     .concat(row.terminal && need ? t('bots.answerInTerminal') : '', where)
     .filter(Boolean)
     .join(', ')
@@ -77,12 +78,12 @@ export function BotLine({
         backgroundColor: pressed || on ? colors.control : need ? colors.needBg : undefined,
       })}
     >
-      <Face name={row.name} color={row.color} />
+      <Face iconId={row.iconId} name={row.name} color={row.color} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: large ? 'column' : 'row', gap: large ? 2 : SIZES['space.2'] }}>
           <View style={{ flex: large ? undefined : 1, flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
             <Text kind="row-title" color="strong" numberOfLines={large ? 2 : 1} style={{ flexShrink: 1 }}>
-              {row.name}
+              {memberLabel(row)}
             </Text>
             {row.lead && (
               <Text kind="caption" color="muted">

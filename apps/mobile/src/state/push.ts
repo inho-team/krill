@@ -1,4 +1,4 @@
-/** 알림을 눌렀을 때 열 화면. 서버의 alertData와 짝이다. 모르는 모양이면 활동 탭을 연다. */
+/** The screen to open when a notification is tapped. Pairs with the server's alertData. For an unknown shape, opens the activity tab. */
 export function placeOfPush(data: unknown): string {
   const d = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>
   const id = (key: string) => {

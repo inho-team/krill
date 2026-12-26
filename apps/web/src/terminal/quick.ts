@@ -7,7 +7,7 @@ export function quickContext(store: PitterStore, pane: Pane) {
   return { repo, worktreeId }
 }
 
-// 여러 줄을 개별 입력하면 첫 프로그램이 다음 줄을 표준 입력으로 받을 수 있다.
+// If several lines are entered one by one, the first program may take the next line as standard input.
 export function quickInput(c: Extract<TerminalQuickCommand, { kind: 'shell' }>) {
   const text = c.text
     .split(/\r\n?|\n/)

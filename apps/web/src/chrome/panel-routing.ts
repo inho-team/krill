@@ -15,7 +15,7 @@ export function tabTarget(state: PitterState, id: string): WorktreeRef | undefin
 }
 
 export function visibleTools(width: number, tools: Tool[], active: Tool) {
-  // 접기 단추와 여백을 제외한다. 더보기를 열어도 현재 도구는 남긴다.
+  // Leaves out the collapse button and margins. The current tool stays even when More is opened.
   const room = width - 56
   if (room >= tools.length * 36) return tools
   const n = Math.max(1, Math.floor((room - 32) / 36))

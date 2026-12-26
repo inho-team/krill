@@ -19,7 +19,7 @@ const ARROWS: Record<string, BrowserPickStep['to']> = {
 }
 const NOWHERE = { left: 0, top: 0 }
 
-/** 글 칸에 붙인 그림을 받는다. 글이 함께 있으면 글을 붙인다. */
+/** Accepts images pasted into the text field. If text comes along, the text is pasted. */
 export function pastedImages(e: ClipboardEvent, add: (images: string[]) => void, fail: (e: unknown) => void): void {
   const files = filesOf(e.clipboardData).filter((f) => f.type.startsWith('image/'))
   if (!files.length || e.clipboardData.getData('text/plain')) return
@@ -27,7 +27,7 @@ export function pastedImages(e: ClipboardEvent, add: (images: string[]) => void,
   void Promise.all(files.map(pngOf)).then(add, fail)
 }
 
-/** 붙인 그림들. 누르면 뺀다. */
+/** Pasted images. Press one to remove it. */
 export function PastedImages({ images, onChange }: { images: string[]; onChange(images: string[]): void }) {
   const { t } = useI18n()
   if (!images.length) return null
@@ -50,10 +50,10 @@ export function PastedImages({ images, onChange }: { images: string[]; onChange(
 }
 
 /**
- * 고른 요소 옆에 뜨는 메모 카드. 페이지는 창 위에 따로 그려지므로, 멈춘 화면을 깔고(data-over-page) 그 위에 놓는다.
+ * The note card beside the picked element. The page is drawn separately over the window, so a frozen screen is laid down (data-over-page) and the card goes on top.
  */
 export function NoteCard(p: {
-  /** 화면 전체를 찍은 그림(data URL). */
+  /** An image of the whole screen (data URL). */
   shot: string
   elements: PickedElement[]
   draft: NoteDraft
@@ -62,7 +62,7 @@ export function NoteCard(p: {
   onAdd(d: NoteDraft, send: boolean): void
   onCancel(): void
   onRemove(index: number): void
-  /** 하나 더 고른다. 더 담을 수 없으면 없다. */
+  /** Picks one more. Absent when no more can be added. */
   onMore: (() => void) | undefined
   onStep(to: BrowserPickStep['to']): void
   onCopy(): void
@@ -106,7 +106,7 @@ export function NoteCard(p: {
   }, [])
   useLayoutEffect(() => latest.current(), [last])
   useEscape(p.onCancel)
-  // 여러 그림을 잇따라 붙여도 앞의 것을 잃지 않게 한다.
+  // Keeps earlier images when several are pasted in a row.
   const now = useRef(draft)
   useLayoutEffect(() => {
     now.current = draft
@@ -187,7 +187,7 @@ export function NoteCard(p: {
           onChange={(e) => patch({ say: e.target.value })}
           onPaste={(e) => pastedImages(e, (more) => patch({ images: [...now.current.images, ...more] }), p.onFail)}
           onKeyDown={(e) => {
-            // 적은 글이 없으면 방향키로 고른 요소를 옮긴다. 글이 있으면 커서를 옮긴다.
+            // With no text, the arrow keys move the picked element. With text, they move the cursor.
             const to = ARROWS[e.key]
             if (
               to &&

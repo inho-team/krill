@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-/** 패널 탭 행(h40): 아래 2px 밑줄 글자 탭(7.1절 1번: 가운데 세션 탭과 다르다). */
+/** Panel tab row (h40): text tabs with a 2px underline (section 7.1 item 1: different from the center session tabs). */
 export function PanelTabs<T extends string>({
   tabs,
   active,

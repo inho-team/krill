@@ -1,4 +1,4 @@
-# 맥북, CI(macOS·Windows)가 같은 버전으로 빌드한다.
+# The local Mac and CI (macOS and Windows) build with the same version.
 [toolchain]
 channel = "1.88.0"
 components = ["rustfmt", "clippy"]

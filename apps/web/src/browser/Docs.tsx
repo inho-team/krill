@@ -5,7 +5,7 @@ import { draggedFile } from '../git/file-drag.js'
 import { useI18n } from '../i18n/index.js'
 import { browserErrorText } from './AddressBar.js'
 
-/** 미리보는 문서가 읽지 못한 파일. 폴더 밖의 파일은 허락하면 다시 읽는다. */
+/** Files the previewed document could not read. Files outside the folder are read again once allowed. */
 export function DocStrip({ problem: { why, path }, act }: { problem: DocProblem; act(a: BrowserAct): void }) {
   const { t } = useI18n()
   return (
@@ -22,7 +22,7 @@ export function DocStrip({ problem: { why, path }, act }: { problem: DocProblem;
   )
 }
 
-/** 파일 목록에서 끄는 동안 페이지 자리에 받는 칸을 띄운다. 페이지는 창 위에 따로 그려져 스스로 받지 못한다. */
+/** Shows a drop area over the page while dragging from the file list. The page is drawn separately over the window and cannot receive drops itself. */
 export function DocDrop({ store, active }: { store: PitterStore; active: boolean }) {
   const { t } = useI18n()
   const [on, setOn] = useState(false)
@@ -32,7 +32,7 @@ export function DocDrop({ store, active }: { store: PitterStore; active: boolean
     let timer: ReturnType<typeof setTimeout> | undefined
     const start = (e: DragEvent) => {
       const file = draggedFile(e.dataTransfer)
-      // 끌기를 시작한 자리에서 화면을 바꾸면 크로미엄이 끌기를 그만둔다.
+      // Chromium cancels the drag if the screen changes where the drag started.
       if (file && canPreview(file.path)) timer = setTimeout(() => setOn(true))
     }
     const end = () => {

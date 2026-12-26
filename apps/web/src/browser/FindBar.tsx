@@ -7,7 +7,7 @@ import { BarButton } from './AddressBar.js'
 
 const TYPING_MS = 200
 
-/** 페이지에서 찾기. 페이지가 창 위에 그려져 겹칠 수 없으므로 주소 줄 아래에 한 줄로 둔다. focus가 바뀌면 다시 초점을 받는다. */
+/** Find in page. The page is drawn over the window and cannot be overlapped, so this is a row below the address bar. Takes focus again when focus changes. */
 export function FindBar({
   api,
   pageId,
@@ -17,7 +17,7 @@ export function FindBar({
 }: {
   api: PitterClient['browser']
   pageId: string
-  /** 페이지가 바뀌면 다시 찾는다. */
+  /** Searches again when the page changes. */
   url: string
   focus: number
   onClose(): void
@@ -26,7 +26,7 @@ export function FindBar({
   const [text, setText] = useState('')
   const [found, setFound] = useState<BrowserFound>()
   const input = useRef<HTMLInputElement>(null)
-  /** 마지막 요청의 답만 쓴다. */
+  /** Uses only the answer to the last request. */
   const turn = useRef(0)
 
   const find = (value: string, next?: { back: boolean }) => {

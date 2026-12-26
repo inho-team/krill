@@ -22,7 +22,7 @@ export function PreviewScope({ client, host, enabled, children }: Source & { ena
   return <SourceContext.Provider value={source}>{children}</SourceContext.Provider>
 }
 
-// 기기가 다르면 같은 주소도 다르게 보일 수 있다. 이미지도 포함해 보관량을 제한한다.
+// The same address may look different on another device. Limits how much is kept, images included.
 type PreviewCache = Map<string, { page: PagePreview; until: number; size: number }>
 const caches = new WeakMap<PitterClient, PreviewCache>()
 async function read({ client, host }: Source, url: string, signal: AbortSignal) {
@@ -122,7 +122,7 @@ function PreviewCard({
     const done = (page: PagePreview | null) => {
       if (!controller.signal.aborted) show(page)
     }
-    // 같은 렌더에서 바로 취소된 카드에는 요청을 보내지 않는다.
+    // Sends no request for a card cancelled within the same render.
     queueMicrotask(() => {
       if (!controller.signal.aborted) void read(source, url, controller.signal).then(done, () => done(null))
     })

@@ -12,20 +12,20 @@ import { FileTypeIcon } from './FileTypeIcon.js'
 import { FILE_DRAG } from './file-drag.js'
 import { useIgnored } from './useIgnored.js'
 
-/** 숨기는 항목: 워크트리의 .git(파일 또는 폴더). */
+/** Hidden items: the worktree's .git (file or folder). */
 const HIDDEN = new Set(['.git'])
 const sortEntries = (list: FileEntry[]) =>
   list.filter((e) => !HIDDEN.has(e.name)).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
 
 const NONE: ReadonlySet<string> = new Set()
 
-/** 보이는 범위 위아래로 더 그려 두는 줄 수. */
+/** The number of extra rows drawn above and below the visible range. */
 const OVERSCAN = 12
 const COARSE = '(pointer: coarse)'
 
 /**
- * 파일 트리. 폴더는 펼칠 때 읽고, 보이는 줄만 그린다.
- * 화살표로 옮기고 오른쪽·왼쪽으로 펼치고 접는다. 줄 하나만 Tab 순서에 든다.
+ * The file tree. Folders are read when expanded, and only visible rows are drawn.
+ * Up and down arrows move; right and left expand and collapse. Only one row is in the Tab order.
  */
 type FilesProps = {
   client: PitterClient
@@ -34,22 +34,22 @@ type FilesProps = {
   notify(e: unknown): void
   onOpen(path: string): void
   onPreview?(path: string): void
-  /** 바뀌면 다시 읽는다(여기서 만들거나 지운 뒤). */
+  /** Rereads when it changes (after creating or deleting here). */
   rev?: number
   folders?: [ReadonlySet<string>, (next: ReadonlySet<string>) => void]
   showHidden?: boolean
-  /** git 저장소라서 무시 항목을 물어볼 수 있다. */
+  /** It is a git repository, so ignored items can be queried. */
   git?: boolean
   showIgnored?: boolean
-  /** 지금 보는 파일. 트리에 표시만 하고 저절로 옮겨 가지 않는다. */
+  /** The file being viewed. Only marked in the tree; does not scroll to it by itself. */
   current?: string | undefined
   created?: string | undefined
   onRevealed?(): void
-  /** 줄의 문맥 메뉴. 없으면 메뉴를 두지 않는다. */
+  /** The row's context menu. Without it, there is no menu. */
   onMenu?: ((path: string, folder: boolean, x: number, y: number, keyboard?: boolean) => void) | undefined
 }
 
-/** 워크트리가 바뀌면 트리를 새로 만든다(이전 워크트리의 늦은 답은 사라진 트리로 가 버려진다). */
+/** Builds a new tree when the worktree changes (late answers for the previous worktree go to the removed tree and are dropped). */
 export function FilesPanel(p: FilesProps) {
   const { t } = useI18n()
   if (!p.worktree) return <div style={{ padding: 24, fontSize: 12, color: 'var(--muted)' }}>{t('git.noWorktree')}</div>
@@ -77,7 +77,7 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
     openRef.current = open
   })
   const { client, worktree, notify } = p
-  // 변경 목록이 바뀌면(새 파일 등) 루트와 펼친 폴더를 다시 읽는다. 사라진 폴더는 빠진다.
+  // When the change list changes (new files and so on), rereads the root and expanded folders. Folders that are gone drop out.
   const changesKey = `${p.rev ?? 0}\n${p.changes.map((c) => `${c.status}:${c.path}`).join('\n')}`
   const { onMenu } = p
   const menu = useLongPress((x, y, el) => onMenu?.(el.dataset.path!, 'folder' in el.dataset, x, y))
@@ -129,10 +129,10 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
     observer.observe(el)
     return () => observer.disconnect()
   }, [loaded, failed])
-  // 폰 화면은 폴더 상태를 넘기지 않는다. 터치 기기는 손가락으로 누를 높이를 지킨다.
+  // Phone screens do not pass folder state. Touch devices keep a height that a finger can press.
   const rowHeight = !p.folders ? 44 : typeof matchMedia === 'function' && matchMedia(COARSE).matches ? 36 : 26
 
-  /** 키보드가 놓인 줄. 화면 밖으로 밀려도 그려 두어 초점을 잃지 않는다. */
+  /** The row with the keyboard. Stays drawn even when scrolled off screen so focus is not lost. */
   const [cursor, setCursor] = useState<string>()
   const focusNext = useRef(false)
   useEffect(() => {
@@ -153,7 +153,7 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
     if (createdAt < 0) return
     show(createdAt)
     onRevealed?.()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 만든 파일이 트리에 나타난 때 한 번만 옮긴다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- moves only once, when the created file appears in the tree.
   }, [createdAt, created])
 
   if (failed)

@@ -157,3 +157,21 @@ test('a (re)connecting screen gets the current teams snapshot', async () => {
   expect(snap && 'teams' in snap && snap.teams.map((x) => x.name)).toEqual(['Release'])
   ws.close()
 })
+
+test('기존 봇과 새 봇의 아이콘이 겹치지 않고 재시작 후에도 유지된다', () => {
+  const store = tempStore()
+  const old = { ...DEFAULT_ASSISTANT, id: 'old', name: '홍길동', role: '영상 제작' }
+  store.members.save(old.id, old, 0)
+  const teams = new TeamsService(store)
+  const first = teams.member(old.id).iconId
+  expect(first).toBeTypeOf('number')
+  for (let i = 1; i <= 100; i++) teams.createMember({ name: String(i), engine: 'codex' })
+  const members = teams.snapshot().members.slice(0, -1)
+  expect(new Set(members.map((m) => m.iconId)).size).toBe(101)
+  expect(members[100]!.iconId).toBeGreaterThanOrEqual(100)
+  teams.deleteMember(old.id)
+  const added = teams.createMember({ name: '새봇', engine: 'codex' }).members[100]!
+  expect(added.iconId).toBe(first)
+  teams.patchMember(added.id, { name: '수정' })
+  expect(new TeamsService(store).member(added.id).iconId).toBe(first)
+})

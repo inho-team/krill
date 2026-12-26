@@ -5,7 +5,7 @@ import { terminalOptions } from '../src/terminal/pane-preferences.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
-test('터미널 기본값은 화면과 운영체제, 밝기에 맞추고 직접 고른 값은 그대로 쓴다', () => {
+test('terminal defaults follow the screen, OS and brightness, and values chosen by hand are used as is', () => {
   vi.stubGlobal('navigator', { platform: 'MacIntel' })
   expect(terminalOptions(DEFAULT_SETTINGS, false, false)).toMatchObject({
     lineHeight: 1,
@@ -36,7 +36,7 @@ test('터미널 기본값은 화면과 운영체제, 밝기에 맞추고 직접 
   })
 })
 
-test('채팅 줄 높이는 글자 크기에 맞춘 정수 px이고 폰 입력란만 14px부터 쓴다', () => {
+test('chat line height is an integer px fitted to the font size, and only phone inputs start at 14px', () => {
   expect(chatFontOf(DEFAULT_SETTINGS)).toMatchObject({ fontSize: 13, lineHeight: '20px' })
   expect(chatFontOf(DEFAULT_SETTINGS, true)).toMatchObject({ fontSize: 14, lineHeight: '22px' })
   const big = { ...DEFAULT_SETTINGS, nativeChatFontSize: 24, nativeChatLineHeight: 1.5 } as const
