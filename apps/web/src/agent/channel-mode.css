@@ -34,9 +34,6 @@
   margin: 0 0 0 -5px;
   color: var(--ch-secondary);
 }
-.ch-mode .chat :is([data-item='answer'], [data-item='user']):not(:has(> .ch-by)) {
-  padding-left: 0;
-}
 .ch-mode [data-agent-pane] :is([data-queue], .approval-dock) {
   max-width: 1100px !important;
 }

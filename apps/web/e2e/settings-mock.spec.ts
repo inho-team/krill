@@ -13,13 +13,13 @@ test('settings dialog sizes, light theme reaches open terminals', async ({ page 
   const frame = page.locator('[data-terminal]').first().locator('..')
   await expect(frame).toHaveCSS('padding', '4px')
   await expect(frame).toHaveCSS('background-color', 'rgb(40, 44, 52)')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   const box = (await dialog.boundingBox())!
   expect(box.width).toBeLessThanOrEqual(1040)
   expect(box.height).toBeLessThanOrEqual(760)
   expect((await dialog.locator('nav').boundingBox())!.width).toBe(220)
-  expect((await dialog.getByRole('button', { name: 'General' }).boundingBox())!.height).toBe(34)
+  expect((await dialog.getByRole('button', { name: 'General' }).boundingBox())!.height).toBe(35)
 
   await dialog.getByRole('button', { name: 'Light' }).click()
   await expect(page.locator('html')).toHaveClass(/light/)
@@ -130,7 +130,7 @@ test('system theme follows the OS into open terminals', async ({ page }) => {
   const frame = page.locator('[data-terminal]').first().locator('..')
   await expect(frame).toHaveCSS('padding', '4px')
   await expect(frame).toHaveCSS('background-color', 'rgb(40, 44, 52)')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'System' }).click()
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close' }).click()
   await page.emulateMedia({ colorScheme: 'light' })
@@ -307,7 +307,7 @@ test('직접 지정한 단축키가 새로고침해도 남고, 중복을 막고 
 
 test('dictation uses a downloaded model on the selected device', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('button', { name: 'Voice dictation' }).click()
   const model = page.locator('[data-speech-model=whisper-tiny]')
   await model.getByRole('button', { name: 'Whisper Tiny Use this model' }).click()
@@ -315,7 +315,7 @@ test('dictation uses a downloaded model on the selected device', async ({ page }
 })
 test('project changes require selection and survive reopening', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('button', { name: 'Projects', exact: true }).click()
   await expect(dialog.getByLabel('Fork sync')).toHaveCount(0)
@@ -335,7 +335,7 @@ test('project changes require selection and survive reopening', async ({ page })
 
 test('agent model and effort are isolated by agent', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const d = page.getByRole('dialog', { name: 'Settings' })
   await d.getByRole('button', { name: 'Agent launch' }).click()
   await d.getByLabel('Default model ID').fill('test-model')
@@ -350,7 +350,7 @@ test('agent model and effort are isolated by agent', async ({ page }) => {
 })
 test('custom branch prefix is editable only for the custom strategy', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const d = page.getByRole('dialog', { name: 'Settings' })
   await d.getByRole('button', { name: 'Orca device settings' }).click()
   const field = d.getByLabel('Custom branch prefix')
@@ -370,7 +370,7 @@ test('custom branch prefix is editable only for the custom strategy', async ({ p
 
 test('기기별 설정을 오갈 때 대상이 첫 번째 기기로 바뀌지 않는다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const d = page.getByRole('dialog', { name: 'Settings' })
   await d.getByRole('button', { name: 'Agent launch' }).click()
   const picker = d.getByLabel('Target device')
@@ -383,7 +383,7 @@ test('기기별 설정을 오갈 때 대상이 첫 번째 기기로 바뀌지 �
 
 test('정리 규칙을 편집하면 이전 미리보기와 저장 확인을 무효화한다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const d = page.getByRole('dialog', { name: 'Settings' })
   await d.getByRole('button', { name: 'Workspace cleanup' }).click()
   await d.getByLabel('Delete merged workspaces').check()

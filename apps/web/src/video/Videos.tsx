@@ -6,7 +6,12 @@ import { CloseIcon, PlusIcon } from '../theme/icons.js'
 import { useEscape } from '../theme/useEscape.js'
 import './video.css'
 
-type Props = { store: PitterStore; close(): void }
+type Props = {
+  store: PitterStore
+  /** 처음 고를 작업. */
+  first?: string
+  close(): void
+}
 
 /** 상태를 모양과 글자로 함께 보인다(색만으로 구분하지 않는다). */
 const MARK: Record<VideoJob['status'], string> = { queued: '○', running: '◐', done: '✓', failed: '✕', canceled: '–' }
@@ -32,13 +37,13 @@ function missing(t: Translate, s: VideoStatus | null): string | undefined {
 }
 
 /** 영상 대화상자. 왼쪽은 작업 목록, 오른쪽은 고른 작업이나 새 렌더다. */
-export function Videos({ store, close }: Props) {
+export function Videos({ store, first, close }: Props) {
   const { t } = useI18n()
   const jobs = usePitter(store, (s) => s.videoJobs)
   const status = usePitter(store, (s) => s.videoStatus)
   // 만든 시각 순서. 상태가 바뀌어도 자리를 옮기지 않는다.
   const list = [...jobs].sort((a, b) => b.createdAt - a.createdAt)
-  const [picked, setPicked] = useState<string | 'new' | undefined>()
+  const [picked, setPicked] = useState<string | 'new' | undefined>(first)
   const at = picked ?? list[0]?.id ?? 'new'
   const job = at === 'new' ? undefined : list.find((j) => j.id === at)
   useEscape(close)

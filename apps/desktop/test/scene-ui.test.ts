@@ -56,9 +56,12 @@ const save = async (title: string, main: string, more: object = {}) => {
 const BOX = (color: string, more = '') => `import { box } from 'scene/lib/box.js'
 export default ({ scene, rider }) => { scene.add(box('${color}')); ${more} }`
 const sceneTab = () => win.locator('[data-tab="scene-box"] [role=tab]')
+/** 처음에는 대화방이라 탭 줄이 없다. 뒤에서 열린 탭은 제목 줄의 단추로 알린다. */
+const showTabs = () => win.getByRole('button', { name: 'Open tabs 1' }).click()
 /** 장면 하나를 올리고 탭을 열어 화면에 나올 때까지 기다린다. */
 const openBox = async () => {
   await save('Blue box', BOX('blue'))
+  await showTabs()
   await sceneTab().click()
   await front().waitFor({ timeout: 30_000 })
 }
@@ -83,6 +86,7 @@ const shot = async (name: string) => {
 
 test('올린 장면이 뒤에 탭으로 열리고, 고쳐 올리면 보던 자리에서 바뀐다', { timeout: 90_000 }, async () => {
   await save('Red box', BOX('red'))
+  await showTabs()
   const tab = sceneTab()
   await tab.waitFor()
   expect(await tab.getAttribute('aria-selected')).toBe('false')

@@ -21,6 +21,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import { Videos } from './video/Videos.js'
+import { WorkPane } from './work/WorkPane.js'
 import { openKnowledge } from './knowledge/open.js'
 import { ASSISTANT_ID, canPreview, exceptAssistant, memberOf, ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
@@ -126,27 +127,18 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [treeMemory] = useState(() => new TreeMemory())
   const servers = usePitter(store, (s) => s.ssh.connections)
   const [leftTab, setLeftTab] = useState<LeftPanel>('spaces')
-  const {
-    rightTab: requested,
-    pick: setRightTab,
-    collapsed: classicPanels,
-    fold: classicFold,
-  } = usePanelState(store.client, selected)
-  const [channels, setChannels] = useState(false)
+  const { rightTab: requested, pick: setRightTab, collapsed, fold } = usePanelState(store.client, selected)
   const toolWaiting = usePendingTools(store.client.botTools)
-  const rooms = useRooms(store.client, channels)
+  const rooms = useRooms(store.client)
   const roomOwners = useMemo(
     () => new Map(rooms.data.sessions.map((s) => [JSON.stringify([s.hostId, s.sessionId]), s.memberId])),
     [rooms.data.sessions],
   )
-  const [conversation, setConversation] = useState(true)
-  const [overview, setOverview] = useState(false)
+  /** 탭 대신 보일 화면: 대화방(채널·DM), 작업 현장, 워크트리의 스레드 목록. */
+  const [view, setView] = useState<'room' | 'work' | 'threads'>('room')
+  /** 탭 대신 위의 화면을 보인다. 보던 탭이 있으면(폰 폭에 다녀온 때 등) 그 탭부터 보인다. */
+  const [overview, setOverview] = useState(() => !store.get().activeTabId)
   const [filter, setFilter] = useState('')
-  const [channelPanels, setChannelPanels] = useState({ left: false, right: true })
-  const collapsed = channels ? channelPanels : classicPanels
-  const fold = channels
-    ? (side: 'left' | 'right', value: boolean) => setChannelPanels((o) => ({ ...o, [side]: value }))
-    : classicFold
   const repo = selected && trees[selected.hostId]?.find((r) => r.worktrees.some((w) => w.id === selected.worktreeId))
   const target = repo?.worktrees.find((w) => w.id === selected?.worktreeId)
   const targetName = repo && target ? repo.name + ' / ' + target.displayName : ''
@@ -253,6 +245,18 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 다른 창이 떠 있으면 그 위에 겹쳐 열지 않는다. */
   const openMove = () => !document.querySelector('[role=dialog]') && setMoving(true)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
+  /** 새 탭 메뉴는 탭 줄에 붙어 있다. 대화방에는 탭 줄이 없으므로 워크트리 화면으로 나간다. */
+  const showMenu = () => {
+    setView('threads')
+    setMenuOpen(true)
+  }
+  /** 탭을 덮은 화면에서 한 단계 물러난다. 덮은 화면이 없으면 false. */
+  const leaveOverview = () => {
+    if (overview && view === 'room' && rooms.thread) rooms.reply(undefined)
+    else if (overview && active) setOverview(false)
+    else return false
+    return true
+  }
   const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number; keyboard?: boolean; tab?: string } | null>(
     null,
   )
@@ -321,6 +325,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     [store],
   )
 
+  /** 공유 워크트리를 골라 그 스레드 목록이나 채팅을 보인다. */
+  const chooseChannel = (at: WorktreeRef, a?: AgentSummary) => {
+    store.selectWorktree({ hostId: at.hostId, worktreeId: at.worktreeId })
+    setView('threads')
+    setOverview(!a)
+    if (a) store.attachAgent(a.hostId, a.sessionId)
+    setFilter('')
+    closeDrawer()
+  }
+
   /** 고른 워크트리(없으면 마지막으로 고른 워크트리)에 새 터미널 탭을 연다. */
   const newTerminal = () => {
     setMenuOpen(false)
@@ -345,11 +359,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       if (cmd === 'quick-move') return openMove()
       // 좁은 화면에서도 쓰므로 main.tsx가 맡는다.
       if (cmd !== 'close-tab') return
-      if (channels && overview) {
-        if (rooms.thread) rooms.reply(undefined)
-        else setOverview(false)
-        return
-      }
+      if (leaveOverview()) return
       const active = store.get().activeTabId
       const tab = store.get().tabs.find((x) => x.id === active)
       // 나눈 터미널은 지금 칸부터 닫는다.
@@ -374,7 +384,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     )
       return
     const agent = requested ?? choices.defaultAgent
-    if (!agent || agent === 'blank') return setMenuOpen(true)
+    if (!agent || agent === 'blank') return showMenu()
     const row = choices.agents.find((a) => a.id === agent)
     if (!row?.enabled || !state.agentsAvailable[ref.hostId]?.includes(agent))
       return store.notify(new Error(t('settings.agentKeyUnavailable', { name: row?.name ?? agent })))
@@ -495,7 +505,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 ? (i + 1) % list.length
                 : ((i < 0 ? 0 : i) + list.length - 1) % list.length
           const at = list[index]
-          if (at) store.selectWorktree({ hostId: at.hostId, worktreeId: at.worktreeId })
+          if (at) chooseChannel(at)
           return
         }
         case 'newTerm':
@@ -503,11 +513,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         case 'openSettings':
           return openSettings()
         case 'newMenu':
-          return setMenuOpen((v) => !v)
+          return menuOpen ? setMenuOpen(false) : showMenu()
         case 'newSimulator':
           return launchSimulator('auto')
         case 'closeTab':
-          if (current) store.leaveTab(current.id)
+          if (!leaveOverview() && current) store.leaveTab(current.id)
           return
         case 'splitRight':
           if (current?.kind === 'terminal') void store.splitRight(current.id)
@@ -601,7 +611,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
   const [calendar, setCalendar] = useState(false)
-  const [videos, setVideos] = useState(false)
+  /** 영상 창. 작업 id면 그 작업을 고른 채 연다. */
+  const [videos, setVideos] = useState<boolean | string>(false)
   const scenesReady = usePitter(store, (s) => s.scenesReady)
   const startTicket = (id: string) => {
     const r = store.startTicket(id)
@@ -656,9 +667,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     void store.launchAgent(ref, agent, usage.settings).catch(store.notify)
   }
   const channel = spaces.find((s) => workspaceKey(s) === workspaceKey(selected))
-  const [previousTab, setPreviousTab] = useState(activeTabId)
-  if (previousTab !== activeTabId) {
-    setPreviousTab(activeTabId)
+  // 탭을 열거나 고르면(이미 고른 탭이어도) 덮고 있던 화면을 걷는다.
+  const shows = usePitter(store, (s) => s.shows)
+  const [seen, setSeen] = useState(shows)
+  if (seen !== shows) {
+    setSeen(shows)
     setOverview(false)
   }
   /** 접힌 패널을 여는 단추. 그 쪽 끝에 닿는 탭 줄에만 둔다. */
@@ -671,11 +684,39 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         onClick={() => showPanel(side)}
       />
     )
-  const talking = channels && conversation && overview
-  const feed = channels && (overview || !active)
+  const talking = overview && view === 'room'
+  const working = overview && view === 'work'
+  const feed = overview || !active
+  /** 탭 줄이 없는 화면(대화방, 작업 현장)의 제목 줄 양 끝. */
+  const headEnds = {
+    start: panelOpener('left', true),
+    end: (
+      <>
+        {tabs.length > 0 && (
+          <button onClick={() => setOverview(false)}>{t('room.tabs', { count: tabs.length })}</button>
+        )}
+        <button title={t('tabs.new')} aria-label={t('tabs.newLabel')} onClick={showMenu}>
+          <PlusIcon size={17} />
+        </button>
+        {panelOpener('right', true)}
+      </>
+    ),
+  }
+  const showWork = () => {
+    setView('work')
+    setOverview(true)
+    closeDrawer()
+  }
+  /** 답은 채팅에서 하므로 채팅을 열고, 제목 줄의 ←는 그 일을 시킨 대화방으로 가게 한다. */
+  const openWorkChat = (at: { hostId: string; sessionId: string }, memberId?: string) => {
+    const room = rooms.data.sessions.find((s) => s.hostId === at.hostId && s.sessionId === at.sessionId)?.roomId
+    if (room ?? memberId) rooms.open(room ?? 'dm:' + memberId)
+    selectTarget(allSessions.find((s) => s.hostId === at.hostId && s.sessionId === at.sessionId))
+    store.attachAgent(at.hostId, at.sessionId)
+  }
   const openRoom = (id: string) => {
     rooms.open(id)
-    setConversation(true)
+    setView('room')
     setOverview(true)
     setFilter('')
     closeDrawer()
@@ -709,32 +750,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     },
   }
   useLayoutEffect(() => {
-    if (channels && activeTabId) selectTarget(tabTarget(store.get(), activeTabId))
-  }, [activeTabId, channels, store, selectTarget])
-  const chooseChannel = (at: WorktreeRef, a?: AgentSummary) => {
-    store.selectWorktree({ hostId: at.hostId, worktreeId: at.worktreeId })
-    setConversation(false)
-    setOverview(!a)
-    if (a) store.attachAgent(a.hostId, a.sessionId)
-    setFilter('')
-    closeDrawer()
-  }
+    if (activeTabId) selectTarget(tabTarget(store.get(), activeTabId))
+  }, [activeTabId, store, selectTarget])
   const openChannels = () => {
     setLeftTab('spaces')
     showPanel('left')
-  }
-  const toggleChannels = () => {
-    closeDrawer()
-    setFilter('')
-    rooms.edit(undefined)
-    if (!channels) {
-      setLeftTab('spaces')
-      if (layout.left === 'drawer') setDrawer('left')
-    }
-    if (channels && overview && active) selectTarget(tabTarget(store.get(), active.id))
-    setOverview(!channels)
-    setConversation(true)
-    setChannels(!channels)
   }
   const remoteConnected = hosts.filter((h) => !h.isLocal && h.state === 'connected').length
   const hasLocal = hosts.some((h) => h.isLocal)
@@ -743,7 +763,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
 
   return (
     <div
-      className={channels ? 'kr ch-mode' : 'kr'}
+      className="kr ch-mode"
       data-rail-auto={usage.settings.appRailAutoHide || undefined}
       style={{
         position: 'relative',
@@ -762,7 +782,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         fontSize: 'var(--app-size, 13px)',
       }}
     >
-      {channels && (
+      {
         <div className="ch-top titlebar">
           <label>
             <SearchIcon size={17} />
@@ -785,9 +805,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               }}
             />
           </label>
-          <button onClick={toggleChannels}>{t('channel.classic')}</button>
         </div>
-      )}
+      }
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <AppRail
           showTasksButton={usage.settings.showTasksButton}
@@ -801,8 +820,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           }
           showMobileButton={usage.settings.showMobileButton}
           autoHide={usage.settings.appRailAutoHide}
-          channels={channels}
-          toggleChannels={toggleChannels}
           panel={docked('left') || drawer === 'left' ? leftTab : undefined}
           needsYou={needsYou}
           onPanel={(panel) => {
@@ -816,6 +833,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onBoard={() => setBoard(true)}
           onCalendar={() => setCalendar(true)}
           onVideos={() => setVideos(true)}
+          work={working}
+          onWork={showWork}
           onKnowledge={openKnowledge}
           onPhone={() => setRemoteOpen(true)}
           onSettings={() => openSettings()}
@@ -832,154 +851,126 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               label={t('panel.left')}
               onClose={() => hidePanel('left')}
             >
-              {channels && leftTab === 'spaces' ? (
-                <>
-                  <Channels
-                    spaces={spaces}
-                    chats={chats}
+              <BrandRow
+                showName={usage.settings.showTitlebarAppName}
+                version={window.pitter?.appVersion && version}
+                label={t('panel.closeLeft')}
+                onClose={() => hidePanel('left')}
+              />
+              {leftTab === 'spaces' ? (
+                <Channels
+                  spaces={spaces}
+                  chats={chats}
+                  agents={workAgents}
+                  members={bots}
+                  toolWaiting={toolWaiting}
+                  query={filter}
+                  selected={selected}
+                  active={
+                    !feed && active?.kind === 'agent' ? JSON.stringify([active.hostId, active.sessionId]) : undefined
+                  }
+                  add={() => setEditing('new')}
+                  onSelect={chooseChannel}
+                  rooms={rooms}
+                  talking={talking}
+                  openRoom={openRoom}
+                  onMember={(id) => openRoom('dm:' + id)}
+                  addHost={() => setAdding(true)}
+                >
+                  <SpacesTree
+                    memory={treeMemory}
+                    empty={<NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />}
+                    hosts={hosts}
+                    trees={trees}
                     agents={workAgents}
-                    members={bots}
-                    toolWaiting={toolWaiting}
-                    query={filter}
+                    spaces={browserSpaces}
+                    onSpace={opening(store.openSpace)}
+                    onOpenAgent={opening((host: string, id: string) => {
+                      const a = agents[host]?.find((a) => a.sessionId === id)
+                      if (a) selectTarget({ hostId: host, worktreeId: a.worktreeId })
+                      store.attachAgent(host, id)
+                    })}
                     selected={selected}
-                    active={
-                      !feed && active?.kind === 'agent' ? JSON.stringify([active.hostId, active.sessionId]) : undefined
-                    }
-                    close={() => hidePanel('left')}
-                    add={() => setEditing('new')}
-                    onSelect={chooseChannel}
-                    rooms={rooms}
-                    talking={talking}
-                    openRoom={openRoom}
-                    onMember={(id) => openRoom('dm:' + id)}
+                    onSelectWorktree={chooseChannel}
+                    onNewWorktree={setNewIn}
+                    onWorktreeMenu={(at, x, y, keyboard) => {
+                      const wt = trees[at.hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === at.worktreeId)
+                      if (!wt) return
+                      const items: MenuItem[] = [
+                        {
+                          label: t(wt.pinned ? 'settings.unpinWorkspace' : 'settings.pinWorkspace'),
+                          run: () => {
+                            void store.client.worktrees.pin(at.hostId, at.worktreeId, !wt.pinned).catch(store.notify)
+                          },
+                        },
+                      ]
+                      if (!wt.isMain) items.push({ label: t('wt.remove'), danger: true, run: () => setRemoving(at) })
+                      setCtx({ items, x, y, keyboard: !!keyboard })
+                    }}
+                    onOpenTerminal={opening((hostId: string, terminalId: string, title: string) => {
+                      selectTarget(worktreeOf(store.get(), hostId, terminalId))
+                      store.attachTerminal(hostId, terminalId, title)
+                    })}
+                    onNewTerminal={opening((ref: WorktreeRef) => {
+                      store.selectWorktree(ref)
+                      void store.openTerminal(ref, worktreeTitle(store, ref))
+                    })}
                   />
-                  {!hosts.length && (
-                    <NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />
-                  )}
-                </>
+                </Channels>
+              ) : leftTab === 'connections' ? (
+                <ConnectionsPanel
+                  store={store}
+                  onOpened={opening(() => setOverview(false))}
+                  onMenu={(items, x, y, keyboard) => setCtx({ items, x, y, keyboard })}
+                />
               ) : (
                 <>
-                  <BrandRow
-                    showName={usage.settings.showTitlebarAppName}
-                    version={window.pitter?.appVersion && version}
-                    label={t('panel.closeLeft')}
-                    onClose={() => hidePanel('left')}
+                  <div className="workspace-heading">
+                    <h2>
+                      {t('left.agents')} <span>{bots.length + 1}</span>
+                    </h2>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                      <button
+                        aria-label={t('left.newTeam')}
+                        title={t('left.newTeam')}
+                        onClick={() => setTeamAt('new')}
+                        style={{
+                          width: 24,
+                          height: 24,
+                          borderRadius: 6,
+                          color: 'var(--muted)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <PersonPlusIcon size={15} />
+                      </button>
+                      <button
+                        aria-label={t('left.addMember')}
+                        title={t('left.addMember')}
+                        onClick={() => setEditing('new')}
+                        style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
+                      >
+                        +
+                      </button>
+                    </span>
+                  </div>
+                  <AgentsPanel
+                    defaultBot={<DefaultBotRow store={store} onEdit={() => setEditing(ASSISTANT_ID)} />}
+                    agents={workAgents}
+                    teams={teams}
+                    members={bots}
+                    spaces={browserSpaces}
+                    onSpace={opening(store.openSpace)}
+                    onMember={opening(openMember)}
+                    onEditMember={setEditing}
+                    onEditTeam={setTeamAt}
+                    onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
+                    onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
+                    onNewTeam={() => setTeamAt('new')}
+                    onNewMember={() => setEditing('new')}
                   />
-                  {leftTab === 'connections' ? (
-                    <ConnectionsPanel
-                      store={store}
-                      onOpened={opening(() => setOverview(false))}
-                      onMenu={(items, x, y, keyboard) => setCtx({ items, x, y, keyboard })}
-                    />
-                  ) : (
-                    <>
-                      <div className="workspace-heading">
-                        <h2>
-                          {leftTab === 'agents' ? t('left.agents') : t('left.spaces')}{' '}
-                          <span>{leftTab === 'agents' ? bots.length + 1 : hosts.length}</span>
-                        </h2>
-                        {leftTab === 'agents' ? (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                            <button
-                              aria-label={t('left.newTeam')}
-                              title={t('left.newTeam')}
-                              onClick={() => setTeamAt('new')}
-                              style={{
-                                width: 24,
-                                height: 24,
-                                borderRadius: 6,
-                                color: 'var(--muted)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
-                              <PersonPlusIcon size={15} />
-                            </button>
-                            <button
-                              aria-label={t('left.addMember')}
-                              title={t('left.addMember')}
-                              onClick={() => setEditing('new')}
-                              style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
-                            >
-                              +
-                            </button>
-                          </span>
-                        ) : leftTab === 'spaces' ? (
-                          <span style={{ display: 'flex', alignItems: 'center' }}>
-                            <button
-                              aria-label={t('left.addSpace')}
-                              title={t('left.addSpace')}
-                              onClick={() => setAdding(true)}
-                              style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
-                            >
-                              +
-                            </button>
-                          </span>
-                        ) : null}
-                      </div>
-                      {leftTab === 'agents' ? (
-                        <AgentsPanel
-                          defaultBot={<DefaultBotRow store={store} onEdit={() => setEditing(ASSISTANT_ID)} />}
-                          agents={workAgents}
-                          teams={teams}
-                          members={bots}
-                          spaces={browserSpaces}
-                          onSpace={opening(store.openSpace)}
-                          onMember={opening(openMember)}
-                          onEditMember={setEditing}
-                          onEditTeam={setTeamAt}
-                          onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
-                          onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
-                          onNewTeam={() => setTeamAt('new')}
-                          onNewMember={() => setEditing('new')}
-                        />
-                      ) : (
-                        <SpacesTree
-                          memory={treeMemory}
-                          empty={<NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />}
-                          hosts={hosts}
-                          trees={trees}
-                          agents={workAgents}
-                          spaces={browserSpaces}
-                          onSpace={opening(store.openSpace)}
-                          onOpenAgent={opening((host: string, id: string) => {
-                            const a = agents[host]?.find((a) => a.sessionId === id)
-                            if (a) selectTarget({ hostId: host, worktreeId: a.worktreeId })
-                            store.attachAgent(host, id)
-                          })}
-                          selected={selected}
-                          onSelectWorktree={store.selectWorktree}
-                          onNewWorktree={setNewIn}
-                          onWorktreeMenu={(at, x, y, keyboard) => {
-                            const wt = trees[at.hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === at.worktreeId)
-                            if (!wt) return
-                            const items: MenuItem[] = [
-                              {
-                                label: t(wt.pinned ? 'settings.unpinWorkspace' : 'settings.pinWorkspace'),
-                                run: () => {
-                                  void store.client.worktrees
-                                    .pin(at.hostId, at.worktreeId, !wt.pinned)
-                                    .catch(store.notify)
-                                },
-                              },
-                            ]
-                            if (!wt.isMain)
-                              items.push({ label: t('wt.remove'), danger: true, run: () => setRemoving(at) })
-                            setCtx({ items, x, y, keyboard: !!keyboard })
-                          }}
-                          onOpenTerminal={opening((hostId: string, terminalId: string, title: string) => {
-                            selectTarget(worktreeOf(store.get(), hostId, terminalId))
-                            store.attachTerminal(hostId, terminalId, title)
-                          })}
-                          onNewTerminal={opening((ref: WorktreeRef) => {
-                            store.selectWorktree(ref)
-                            void store.openTerminal(ref, worktreeTitle(store, ref))
-                          })}
-                        />
-                      )}
-                    </>
-                  )}
                 </>
               )}
             </SidePanel>
@@ -1002,14 +993,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 activateTab(id)
               }}
             />
-            {talking && <RoomView key={rooms.roomId} {...roomProps} />}
-            {channels && !talking && (
+            {talking && <RoomView key={rooms.roomId} {...roomProps} {...headEnds} />}
+            {working && (
+              <WorkPane store={store} owners={roomOwners} onChat={openWorkChat} onVideo={setVideos} {...headEnds} />
+            )}
+            {!talking && !working && (
               <div className="ch-head">
                 {rooms.roomId && (
                   <button
                     title={t('room.back')}
                     onClick={() => {
-                      setConversation(true)
+                      setView('room')
                       setOverview(true)
                     }}
                   >
@@ -1019,7 +1013,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 <button
                   className="ch-title"
                   onClick={() => {
-                    setConversation(false)
+                    setView('threads')
                     if (channel) setOverview(true)
                     else openChannels()
                   }}
@@ -1064,7 +1058,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               covered={feed}
               float={overlay && { ...overlay, header: floating.header }}
               strip={
-                talking
+                talking || working
                   ? undefined
                   : (group, edge) => {
                       const row = group ? tabsIn(groups, tabs, group) : tabs
@@ -1151,8 +1145,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                                 chats={chats}
                                 onAttach={(s) => {
                                   setMenuOpen(false)
-                                  if (channels) chooseChannel(s, s)
-                                  else store.attachAgent(s.hostId, s.sessionId)
+                                  chooseChannel(s, s)
                                 }}
                               />
                             ) : null
@@ -1160,8 +1153,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                           onMenuDismiss={closeMenu}
                           start={panelOpener('left', edge.left)}
                           end={panelOpener('right', edge.right)}
-                          atLeft={edge.left && !docked('left')}
-                          atRight={edge.right && !docked('right')}
                         />
                       )
                     }
@@ -1169,7 +1160,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               renderPanel={(tab, visible, focused) => (
                 <Sender.Provider
                   value={
-                    channels && tab.kind === 'agent'
+                    tab.kind === 'agent'
                       ? {
                           agent: tab.agent,
                           member: members.find(
@@ -1195,42 +1186,15 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 </Sender.Provider>
               )}
             >
-              {feed && !talking && (
+              {feed && !talking && !working && (
                 <ThreadFeed
                   chats={chats}
                   members={members}
                   spaces={spaces}
                   selected={selected}
                   onSelect={chooseChannel}
-                  create={() => setMenuOpen(true)}
+                  create={showMenu}
                 />
-              )}
-              {!channels && tabs.length === 0 && (
-                <div
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 10,
-                    color: 'var(--muted)',
-                  }}
-                >
-                  <span>{t('tabs.none')}</span>
-                  <button
-                    onClick={() => setMenuOpen(true)}
-                    style={{
-                      height: 34,
-                      padding: '0 14px',
-                      borderRadius: 8,
-                      border: '1px solid var(--line2)',
-                      color: 'var(--text)',
-                    }}
-                  >
-                    {t('tabs.open')}
-                  </button>
-                </div>
               )}
             </TabArea>
           </main>
@@ -1244,7 +1208,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               label={t('panel.right')}
               onClose={() => hidePanel('right')}
             >
-              <div className="titlebar-controls" />
               <RightToolBar
                 supportsGit={supportsGit}
                 active={rightTab}
@@ -1490,7 +1453,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         onRefresh={usage.refreshUsage}
         onDaemons={() => openSettings('daemons')}
       />
-      {channels && rooms.dialog && <RoomDialog {...roomProps} />}
+      {rooms.dialog && <RoomDialog {...roomProps} />}
       {editing === ASSISTANT_ID && (
         <AssistantDialog
           store={store}
@@ -1521,7 +1484,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         />
       )}
       {calendar && <Schedule store={store} close={() => setCalendar(false)} openTicket={(id) => setTicketAt({ id })} />}
-      {videos && <Videos store={store} close={() => setVideos(false)} />}
+      {videos && (
+        <Videos
+          store={store}
+          {...(typeof videos === 'string' ? { first: videos } : {})}
+          close={() => setVideos(false)}
+        />
+      )}
       {board && (
         <KanbanDialog
           tickets={tickets}
@@ -1659,7 +1628,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             setNewIn(undefined)
             store.selectWorktree(ref)
             // 어떤 에이전트로 시작할지는 사용자가 고른다.
-            setMenuOpen(true)
+            showMenu()
           })}
         />
       )}
@@ -1701,7 +1670,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 group: 'spaces',
                 title: s.label.split(' · ').slice(2).join(' · '),
                 detail: s.label.split(' · ').slice(0, 2).join(' · '),
-                run: () => (channels ? chooseChannel(s) : store.selectWorktree(s)),
+                run: () => chooseChannel(s),
               })),
             ...tickets.map((k): MoveItem => ({
               id: `ticket:${k.id}`,
@@ -1729,6 +1698,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 ['ticket.new', '', () => setTicketAt({})],
                 ['ticket.board', '', () => setBoard(true)],
                 ['cal.title', '', () => setCalendar(true)],
+                ['work.title', '', showWork],
                 ...(who?.kind !== 'device'
                   ? ([['menu.logs', '', () => store.openLog({ kind: 'app' }, t('logs.app'))]] as const)
                   : []),

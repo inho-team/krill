@@ -113,7 +113,7 @@ export class PageDriver {
   ) {
     this.who = opts.who ?? 'agent'
     this.remote = new RemoteInput(cdp)
-    this.frames = new Frames(cdp, (s) => this.prepare(s))
+    this.frames = new Frames(cdp, (s, open) => this.prepare(s, open))
     this.offs = [cdp.on((method, p, sessionId) => this.onEvent(method, p, sessionId)), () => this.frames.dispose()]
   }
 
@@ -236,9 +236,9 @@ export class PageDriver {
     if (this.who === 'remote') this.remote.send(m)
   }
 
-  private async prepare(sessionId: string | undefined): Promise<void> {
+  private async prepare(sessionId: string | undefined, open: boolean): Promise<void> {
     const send = (m: string) => this.cdp.send(m, {}, sessionId)
-    await Promise.all([send('Page.enable'), send('DOM.enable'), this.protect(sessionId, false)])
+    await Promise.all([send('Page.enable'), send('DOM.enable'), this.protect(sessionId, open && this.who === 'remote')])
   }
 
   /** 지금 조작하는 쪽에 맞춰 보호를 켜거나 끈다. open이면 이미 열린 문서에도 적용한다. */

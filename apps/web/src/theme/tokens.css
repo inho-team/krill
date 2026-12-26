@@ -162,22 +162,7 @@ a,
 [data-drawer-backdrop] {
   -webkit-app-region: no-drag;
 }
-/* 창 맨 위 줄에서 왼쪽 끝이나 오른쪽 끝에 닿는 영역이 창 단추 자리를 비운다. 왼쪽에서는 레일이 차지하는 폭을 뺀다. */
-.titlebar-left {
-  padding-left: calc(max(env(titlebar-area-x, 0px) - var(--rail-space, 48px), 0px) + 12px);
-}
-.titlebar-start {
-  padding-left: max(env(titlebar-area-x, 0px) - var(--rail-space, 48px), 0px);
-}
-.titlebar-end {
-  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
-}
-/* 오른쪽 패널은 좁아 탭과 Windows 창 단추를 한 줄에 못 둔다. 단추가 있을 때만 한 줄을 비운다(맥·브라우저는 0). */
-.titlebar-controls {
-  flex: none;
-  height: clamp(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)), 40px);
-}
-/* 화면 전체를 덮는 편집기의 헤더. 맥의 신호등 단추(왼쪽)나 Windows의 창 단추(오른쪽) 자리를 비운다. */
+/* 창 맨 위 줄과 화면 전체를 덮는 편집기의 헤더. 맥의 신호등 단추(왼쪽)나 Windows의 창 단추(오른쪽) 자리를 비운다. */
 .titlebar {
   padding-left: calc(env(titlebar-area-x, 0px) + 16px);
   padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 16px);
@@ -247,11 +232,6 @@ a,
   display: flex;
   flex-direction: column;
   background: var(--panel);
-}
-/* 신호등이 레일과 패널에 걸치므로 이 줄에는 세로 경계를 긋지 않는다. */
-.rail-lights {
-  flex: none;
-  height: clamp(0px, env(titlebar-area-x, 0px), 41px);
 }
 .rail-items {
   flex: 1;

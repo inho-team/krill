@@ -33,6 +33,7 @@ export function mountConnectionRoutes(
   phone?: ConnectionPhone,
 ): void {
   const error = ko().localeError
+  const { opener } = terminals
   const open = (c: Context) => !phone || phone.unlocked(c)
   const locked = (c: Context) =>
     c.json({ code: 'locked', message: '원격 관리 잠금을 풀어야 한다.' } satisfies ApiError, 403)
@@ -63,7 +64,7 @@ export function mountConnectionRoutes(
 
   app.get(AT, (c) =>
     reply(c, () => {
-      const list = terminals.list().filter((t) => open(c) || !terminals.production(t.connectionId))
+      const list = terminals.list().filter((t) => open(c) || !opener.production(t.connectionId))
       if (phone && open(c)) for (const t of list) terminals.grant(t.terminalId, phone.deviceOf(c))
       return { connections: store.list(), terminals: list } satisfies ConnectionsSnapshot
     }),
@@ -71,12 +72,12 @@ export function mountConnectionRoutes(
   app.post(AT, admin, (c) => body(c, ConnectionCreate, (q) => store.create(q)))
   // `/connections/answer`가 `/connections/:id`보다 먼저 걸리게 둔다.
   app.post(`${AT}/answer`, (c) =>
-    body(c, ConnectionAnswer, async (q) => opened(c, await terminals.answer(q.attempt, q.answers))),
+    body(c, ConnectionAnswer, async (q) => opened(c, await opener.answer(q.attempt, q.answers))),
   )
   app.patch(ONE, admin, (c) =>
     body(c, ConnectionUpdate, async (q) => {
       const next = await store.update(c.req.param('id'), q)
-      terminals.updated(next.id)
+      opener.drop(next.id)
       return next
     }),
   )
@@ -84,6 +85,7 @@ export function mountConnectionRoutes(
     reply(c, () => {
       const id = c.req.param('id')
       store.remove(id)
+      opener.drop(id)
       terminals.removed(id)
       return { ok: true }
     }),
@@ -91,7 +93,7 @@ export function mountConnectionRoutes(
   app.post(`${ONE}/open`, (c) =>
     body(c, ConnectionOpen, async (q) => {
       const id = c.req.param('id')
-      if (!open(c) && terminals.production(id)) throw new Locked()
+      if (!open(c) && opener.production(id)) throw new Locked()
       return opened(c, await terminals.open(id, q))
     }),
   )
@@ -99,8 +101,8 @@ export function mountConnectionRoutes(
     body(c, HostKeyAnswer, (q) => {
       const id = c.req.param('id')
       if (!q.accept) return { ok: true }
-      if (!open(c) && terminals.replacesKey(id)) throw new Locked()
-      terminals.trust(id, q.seen)
+      if (!open(c) && opener.replacesKey(id)) throw new Locked()
+      opener.trust(id, q.seen)
       return { ok: true }
     }),
   )

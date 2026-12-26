@@ -63,6 +63,7 @@ const TOGGLED = ['view', 'prompt', 'passkey', 'devtools', 'audible', 'muted'] as
 export function patched(page: BrowserPage, all: PagePatch): BrowserPage {
   const { error, trustable, view, prompt, passkey, devtools, audible, muted, icon, ...patch } = all
   const next: BrowserPage = { ...page, ...patch }
+  if (patch.loading && !page.loading) next.loads = (page.loads ?? 0) + 1
   if (page.doc) retitleDoc(next, page.doc, patch.url)
   if (error) next.error = error
   else if (error === null) {

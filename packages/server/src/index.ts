@@ -45,6 +45,9 @@ import { isPitterTerminal, isSshHost } from './shared/terminal-id.js'
 import { ConnectionsStore, type SecretBox } from './connections/connections-store.js'
 import { mountConnectionRoutes } from './connections/connection-routes.js'
 import { SshTerminals } from './connections/ssh-terminals.js'
+import { mountRemoteFileRoutes } from './connections/remote-file-routes.js'
+import { RemoteSessions } from './connections/remote-sessions.js'
+import { Transfers } from './connections/transfers.js'
 import { mountDaemonRoutes } from './hosts/daemon-routes.js'
 import { CliMessages } from './callers/cli-messages.js'
 import { ChatHalt } from './tasks/chat-halt.js'
@@ -100,6 +103,7 @@ import { mountAdminLockRoutes } from './remote/admin-lock-routes.js'
 import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './remote/tailscale.js'
 export type { TailscaleExec }
 import { AskWatcher } from './agents/asks.js'
+import { WorkFloor } from './agents/work-floor.js'
 import { createWsHandler, sessionTokenAuth } from './app/ws.js'
 import type { Post } from './remote/native-push.js'
 import { PushService } from './remote/push.js'
@@ -238,6 +242,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const ssh = new SshTerminals({ store: connections, log })
   // 화면은 목록과 열린 터미널을 한 알림으로 다시 읽는다.
   connections.on('changed', () => ssh.emit('changed'))
+  const remoteFiles = new RemoteSessions(ssh.opener)
+  const transfers = new Transfers(store, remoteFiles)
+  connections.on('removed', (id) => void transfers.removed(id))
+  const fileServices = { opener: ssh.opener, sessions: remoteFiles, transfers }
   const terminals = new Terminals({ deps, hosts, daemons, ssh, clientId: PITTER_CLIENT_ID })
   const worktrees = new WorktreeService(hosts, deps, terminals, notes, branchRecorder(opts.dataDir))
   const relay = new TerminalRelay({
@@ -273,6 +281,13 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const suggestions = (enabled: boolean) => agents.setPromptSuggestions(enabled)
   suggestions(readSettings(store).nativeChatPromptSuggestions)
   const asks = new AskWatcher({ watcher, relay: agents, log })
+  const saved = new TaskStore(store)
+  const work = new WorkFloor({
+    watcher,
+    relay: agents,
+    task: (hostId, sessionId) => saved.all().findLast((x) => x.hostId === hostId && x.sessionId === sessionId)?.title,
+    log,
+  })
   const chatImage: ReadImage = async (hostId, sessionId, itemId, index) => {
     const path = agents.imagePath(hostId, sessionId, itemId, index)
     const worktreeId = watcher.find(hostId, sessionId)?.worktreeId
@@ -468,7 +483,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     isChat: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
     assignee: ticketSession,
     send: async (hostId, id, text, requestId) => deps.sendToAgent(hosts.connection(hostId), { id, text, requestId }),
-    changed: () => browser.refresh(),
+    changed: () => {
+      browser.refresh()
+      video.refresh()
+    },
     log,
   })
   const browserAgents = new BrowserAgents({
@@ -530,6 +548,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     store,
     engine: opts.videoEngine,
     themesDir: join(opts.dataDir, 'video', 'themes'),
+    session: (me) => browserSessions.of(me),
     ...(opts.videoSpawn ? { spawn: opts.videoSpawn } : {}),
     log,
   })
@@ -589,9 +608,11 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     relay,
     terminals,
     connections: ssh,
+    transfers,
     agents,
     watcher,
     asks,
+    work,
     phoneFit,
     teams,
     tickets,
@@ -623,7 +644,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const tailscaleExec = opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale
   const review = { hosts, notes, agents, deps }
   const external = new ExternalAccess({
-    connections: { store: connections, terminals: ssh },
+    connections: { store: connections, terminals: ssh, files: fileServices },
     botTools,
     channels,
     review,
@@ -662,6 +683,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   mountReviewRoutes(app, review)
   mountComputerRoutes(app, computer)
   mountConnectionRoutes(app, connections, ssh)
+  mountRemoteFileRoutes(app, fileServices)
   mountBrowserRoutes(app, browser, browserAgents, {
     lent: lentTabs,
     picker: new BrowserPicker(browser, browserAgents),
@@ -675,7 +697,6 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     open: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
   })
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
-  const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
   const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
   const halts = new ChatHalt({
@@ -791,6 +812,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browserAgents,
     close: async () => {
       channels.close()
+      await transfers.close()
+      remoteFiles.close()
       ssh.close()
       taskWatch.stop()
       video.close()

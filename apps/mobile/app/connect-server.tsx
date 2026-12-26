@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import type { Connections } from '../src/connection/connections'
+import type { RemoteFiles } from '../src/connection/remote-files'
 import { t } from '../src/i18n'
 import { unlock } from '../src/state/admin'
 import { addressOf, connectionProblem, ServerOpening } from '../src/state/connections'
@@ -13,26 +14,44 @@ import { Button, Card, openTerminal, Screen, Waiting } from '../src/ui/parts'
 import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 import { useConnections, useConnectionsApi } from '../src/ui/use-connections'
+import { filesGate, useRemoteFiles } from '../src/ui/use-server-files'
 
-/** 서버에 붙는 동안의 화면. 지문, 비밀번호, 서버가 묻는 말, 실패를 여기에서 보이고 열리면 터미널로 바뀐다. */
+/** 서버에 붙는 동안의 화면. 지문, 비밀번호, 서버가 묻는 말, 실패를 여기에서 보이고 열리면 터미널로 바뀐다. files면 셸 대신 파일을 열고, 기다리던 화면으로 돌아간다. */
 export default function ConnectServer() {
-  const { id, fresh, again } = useLocalSearchParams<{ id: string; fresh?: string; again?: string }>()
+  const { id, fresh, again, files } = useLocalSearchParams<{
+    id: string
+    fresh?: string
+    again?: string
+    files?: string
+  }>()
   const api = useConnectionsApi()
-  return api ? <Opening api={api} id={id} fresh={!!fresh} again={!!again} /> : null
+  const remote = useRemoteFiles()
+  if (!api || !remote) return null
+  return <Opening api={api} id={id} fresh={!!fresh} again={!!again} {...(files ? { files: remote.open } : {})} />
 }
 
-type Props = { api: Connections; id: string; fresh: boolean; again: boolean }
+type Props = { api: Connections; id: string; fresh: boolean; again: boolean; files?: RemoteFiles['open'] }
 
-function Opening({ api, id, fresh, again }: Props) {
+function Opening({ api, id, fresh, again, files }: Props) {
   // 새 셸을 여는 일이라 두 번 시작하지 않게 화면 하나에 하나만 둔다.
-  const [opening] = useState(() => new ServerOpening(api, id, unlock, fresh || again))
+  const [opening] = useState(() => new ServerOpening(api, id, unlock, fresh || again, files))
   const step = useSyncExternalStore(opening.subscribe, () => opening.step)
   const { data } = useConnections()
   const find = (x: string) => data?.connections.find((c) => c.id === x)
   useEffect(() => {
     void opening.start()
-    return () => opening.leave()
-  }, [opening])
+    return () => {
+      opening.leave()
+      // 열지 못하고 닫았다. 열었으면 이미 알렸다.
+      filesGate.settle(id)
+    }
+  }, [opening, id])
+  const home = step.kind === 'files' ? step.home : undefined
+  useEffect(() => {
+    if (home === undefined) return
+    router.back()
+    filesGate.settle(id, home)
+  }, [home, id])
   const opened = step.kind === 'opened' ? step.terminal : undefined
   const canceled = step.kind === 'canceled'
   useEffect(() => {

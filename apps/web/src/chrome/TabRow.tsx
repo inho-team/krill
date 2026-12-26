@@ -13,6 +13,7 @@ import {
   CubeIcon,
   DotsIcon,
   FileIcon,
+  FolderIcon,
   GlobeIcon,
   LogIcon,
   MonitorIcon,
@@ -37,9 +38,11 @@ export function tabTitle(tab: Tab): string {
 const tabHost = (tab: Tab) =>
   tab.kind === 'terminal'
     ? (tab.panes[0]?.hostId ?? '')
-    : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log' || tab.kind === 'scene'
-      ? ''
-      : tab.hostId
+    : tab.kind === 'files' || tab.kind === 'remote-file'
+      ? sshHostOf(tab.connectionId)
+      : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log' || tab.kind === 'scene'
+        ? ''
+        : tab.hostId
 
 /** Bot과 하는 대화는 모델 대신 그 Bot의 아바타를 보인다. */
 export const TabIcon = ({
@@ -63,7 +66,9 @@ export const TabIcon = ({
     ) : (
       <EngineMark agent={tab.agent} size={size} />
     )
-  ) : tab.kind === 'file' ? (
+  ) : tab.kind === 'files' ? (
+    <FolderIcon size={size} />
+  ) : tab.kind === 'file' || tab.kind === 'remote-file' ? (
     <FileIcon size={size} />
   ) : tab.kind === 'browser' || tab.kind === 'space' ? (
     <GlobeIcon size={size} />
@@ -137,9 +142,6 @@ type Props = {
   /** 행의 양 끝에 두는 단추(서랍 열기, 설정 등). */
   start?: ReactNode
   end?: ReactNode
-  /** 행이 창의 왼쪽·오른쪽 끝에 닿으면 창 단추 자리를 비운다. */
-  atLeft?: boolean
-  atRight?: boolean
 }
 
 /** 탭 자리에서 이름을 고친다. Enter나 다른 곳을 누르면 저장하고 Esc면 그만둔다. */
@@ -255,11 +257,7 @@ export function TabRow(props: Props) {
     }
   }, [menuOpen, moreOpen, onMenuDismiss])
   return (
-    <div
-      className={['workspace-tabs', props.atLeft && 'titlebar-start', props.atRight && 'titlebar-end']
-        .filter(Boolean)
-        .join(' ')}
-    >
+    <div className="workspace-tabs">
       {props.start}
       {overflow && arrow(true)}
       <div

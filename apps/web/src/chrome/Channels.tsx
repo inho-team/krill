@@ -1,12 +1,12 @@
 import type { Rooms } from './rooms.js'
 import { isPending, memberOf, memberSession, type AgentSummary, type Member } from '@pitter/protocol'
-import { createContext, useContext } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import type { WorktreeRef } from '../api/store.js'
 import { EngineMark, engineOf } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
 import { Avatar } from './AgentsPanel.js'
 import { workspaceKey } from './panel-routing.js'
-import { PlusIcon, SidePanelIcon } from '../theme/icons.js'
+import { PlusIcon } from '../theme/icons.js'
 import './channels.css'
 
 export const Sender = createContext<{ agent: string; member: Member | undefined } | null>(null)
@@ -46,8 +46,11 @@ type Props = {
   onSelect: (ref: WorktreeRef, chat?: AgentSummary) => void
   onMember: (id: string) => void
   add: () => void
-  close: () => void
+  addHost: () => void
+  /** 찾는 중이 아닐 때 보일 기기·워크트리 트리. */
+  children: ReactNode
 }
+/** 왼쪽 목록: 채널, 다이렉트 메시지, 공유 워크트리. 위쪽 검색으로 찾는 동안은 맞는 것만 한 줄씩 보인다. */
 export function Channels(p: Props) {
   const { t } = useI18n()
   const q = p.query.trim().toLowerCase()
@@ -59,111 +62,116 @@ export function Channels(p: Props) {
     (r) => matches(r.name) || (!!q && p.rooms.data.messages.some((m) => m.roomId === r.id && matches(m.text))),
   )
   const spaces = p.spaces.filter((s) => matches(s.label))
-  const chats = p.chats.filter((s) =>
-    q ? matches([s.title, s.agent, s.lastMessage].join(' ')) : workspaceKey(s) === workspaceKey(p.selected),
-  )
+  const chats = p.chats.filter((s) => matches([s.title, s.agent, s.lastMessage].join(' ')))
   const members = p.members.filter((m) => matches(m.name + ' ' + m.role))
   const current = (s: AgentSummary) => JSON.stringify([s.hostId, s.sessionId]) === p.active
   return (
-    <div className="ch-list">
-      <div className="ch-brand">
-        Pitter
-        <button aria-label={t('panel.closeLeft')} onClick={p.close}>
-          <SidePanelIcon side="left" size={17} />
-        </button>
-      </div>
-      <h3>
-        {t('channel.channels')}
-        <button aria-label={t('room.new')} onClick={() => p.rooms.edit({})}>
-          <PlusIcon size={16} />
-        </button>
-      </h3>
-      {rooms.map((room) => (
-        <button
-          className="ch-row"
-          key={room.id}
-          aria-pressed={p.talking && room.id === p.rooms.roomId}
-          onClick={() => p.openRoom(room.id)}
-        >
-          <b>#</b>
-          <span>{room.name}</span>
-          <small>{needs.has(room.id) ? t('room.waiting') : room.participants.length}</small>
-        </button>
-      ))}
-      {q && !rooms.length && !spaces.length && !chats.length && !members.length && <p>{t('channel.none')}</p>}
-      <h3>
-        {t('channel.dm')}
-        <button aria-label={t('left.addMember')} onClick={p.add}>
-          <PlusIcon size={16} />
-        </button>
-      </h3>
-      {members.map((m) => {
-        const a = memberSession(m, p.agents)
-        const runs = pending.filter((r) => r.memberId === m.id)
-        const label = runs.some((r) => r.state === 'waiting')
-          ? t('room.waiting')
-          : runs.length
-            ? t('room.running') + ' ' + runs.length
-            : a
-              ? t(`agent.status.${a.status}`)
-              : null
-        return (
+    <>
+      <div className="ch-list" data-searching={!!q || undefined}>
+        <h3>
+          {t('channel.channels')}
+          <button aria-label={t('room.new')} onClick={() => p.rooms.edit({})}>
+            <PlusIcon size={16} />
+          </button>
+        </h3>
+        {rooms.map((room) => (
           <button
             className="ch-row"
-            key={m.id}
-            title={m.role}
-            aria-current={p.talking && m.id === p.rooms.dmId}
-            onClick={() => p.onMember(m.id)}
+            key={room.id}
+            aria-pressed={p.talking && room.id === p.rooms.roomId}
+            onClick={() => p.openRoom(room.id)}
           >
-            <Avatar m={m} size={22} font={11} />
-            <span>{m.name}</span>
-            {p.toolWaiting?.has(m.id) && <i className="tool-wait" role="img" aria-label={t('tool.waiting')} />}
-            {label && <small>{label}</small>}
+            <b>#</b>
+            <span>{room.name}</span>
+            <small>{needs.has(room.id) ? t('room.waiting') : room.participants.length}</small>
           </button>
-        )
-      })}
-      {!!spaces.length && (
-        <>
-          <h3>{t('room.resources')}</h3>
-          {spaces.map((s) => {
-            const rows = p.agents[s.hostId]?.filter((a) => a.worktreeId === s.worktreeId) ?? []
-            const count = rows.filter((a) => a.status === 'attention').length
-            return (
-              <button
-                className="ch-row"
-                key={workspaceKey(s)}
-                title={s.label}
-                aria-pressed={!p.talking && workspaceKey(s) === workspaceKey(p.selected)}
-                onClick={() => p.onSelect(s)}
-              >
-                <b>›</b>
-                <span>{s.name}</span>
-                {p.spaces.some((x) => x.name === s.name && x.hostId !== s.hostId) && <small>{s.host}</small>}
-                {!!count && <strong aria-label={t('header.needsYou', { count })}>{count}</strong>}
-              </button>
-            )
-          })}
-        </>
-      )}
-      {!!chats.length && (
-        <>
-          <h3>{t('room.sessions')}</h3>
-          {chats.map((a) => (
+        ))}
+        {q && !rooms.length && !spaces.length && !chats.length && !members.length && <p>{t('channel.none')}</p>}
+        <h3>
+          {t('channel.dm')}
+          <button aria-label={t('left.addMember')} onClick={p.add}>
+            <PlusIcon size={16} />
+          </button>
+        </h3>
+        {members.map((m) => {
+          const a = memberSession(m, p.agents)
+          const runs = pending.filter((r) => r.memberId === m.id)
+          const label = runs.some((r) => r.state === 'waiting')
+            ? t('room.waiting')
+            : runs.length
+              ? t('room.running') + ' ' + runs.length
+              : a
+                ? t(`agent.status.${a.status}`)
+                : null
+          return (
             <button
               className="ch-row"
-              key={JSON.stringify([a.hostId, a.sessionId])}
-              title={a.title + ' · ' + t(`agent.status.${a.status}`)}
-              aria-current={current(a)}
-              onClick={() => p.onSelect(a, a)}
+              key={m.id}
+              title={m.role}
+              aria-current={p.talking && m.id === p.rooms.dmId}
+              onClick={() => p.onMember(m.id)}
             >
-              <EngineMark agent={a.agent} size={17} />
-              <span>{a.title || a.agent}</span>
-              {a.status !== 'idle' && <small>{t(`agent.status.${a.status}`)}</small>}
+              <Avatar m={m} size={22} font={11} />
+              <span>{m.name}</span>
+              {p.toolWaiting?.has(m.id) && <i className="tool-wait" role="img" aria-label={t('tool.waiting')} />}
+              {label && <small>{label}</small>}
             </button>
-          ))}
+          )
+        })}
+        {!!q && !!spaces.length && (
+          <>
+            <h3>{t('room.resources')}</h3>
+            {spaces.map((s) => {
+              const rows = p.agents[s.hostId]?.filter((a) => a.worktreeId === s.worktreeId) ?? []
+              const count = rows.filter((a) => a.status === 'attention').length
+              return (
+                <button
+                  className="ch-row"
+                  key={workspaceKey(s)}
+                  title={s.label}
+                  aria-pressed={!p.talking && workspaceKey(s) === workspaceKey(p.selected)}
+                  onClick={() => p.onSelect(s)}
+                >
+                  <b>›</b>
+                  <span>{s.name}</span>
+                  {p.spaces.some((x) => x.name === s.name && x.hostId !== s.hostId) && <small>{s.host}</small>}
+                  {!!count && <strong aria-label={t('header.needsYou', { count })}>{count}</strong>}
+                </button>
+              )
+            })}
+          </>
+        )}
+        {!!q && !!chats.length && (
+          <>
+            <h3>{t('room.sessions')}</h3>
+            {chats.map((a) => (
+              <button
+                className="ch-row"
+                key={JSON.stringify([a.hostId, a.sessionId])}
+                title={a.title + ' · ' + t(`agent.status.${a.status}`)}
+                aria-current={current(a)}
+                onClick={() => p.onSelect(a, a)}
+              >
+                <EngineMark agent={a.agent} size={17} />
+                <span>{a.title || a.agent}</span>
+                {a.status !== 'idle' && <small>{t(`agent.status.${a.status}`)}</small>}
+              </button>
+            ))}
+          </>
+        )}
+      </div>
+      {!q && (
+        <>
+          <div className="workspace-heading">
+            <h2>{t('room.resources')}</h2>
+            <button className="ch-add" aria-label={t('left.addSpace')} title={t('left.addSpace')} onClick={p.addHost}>
+              <PlusIcon size={16} />
+            </button>
+          </div>
+          {p.children}
         </>
       )}
-    </div>
+    </>
   )
 }
 

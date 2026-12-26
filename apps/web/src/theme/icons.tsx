@@ -207,6 +207,11 @@ export const FileIcon = (p: P) => (
     <path d="M14 3v5h5" />
   </Svg>
 )
+export const FolderIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </Svg>
+)
 export const CupIcon = (p: P) => (
   <Svg {...p}>
     <path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3" />
@@ -387,6 +392,12 @@ export const ThoughtIcon = (p: P) => (
 export const LayersIcon = (p: P) => (
   <Svg {...p}>
     <path d="m12 3 9 4.500-9 4.500-9-4.500zM3 12l9 4.500 9-4.500M3 16.500 12 21l9-4.500" />
+  </Svg>
+)
+/** 나란히 놓인 카드(작업 현장). */
+export const WorkIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 4h7v9H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 17h7v3H4z" />
   </Svg>
 )
 export const BellIcon = (p: P) => (

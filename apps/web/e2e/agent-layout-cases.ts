@@ -10,15 +10,15 @@ export function registerAgentLayoutTests() {
     // 견본 세션 a1은 팀원 서하에 묶여 있다.
     await page.locator('[data-member="m1"] button').first().click()
     await expect(page.locator('[data-item="tool"]')).toBeVisible()
-    // 본문과 컴포저는 가운데 736(orca와 같다). 1600 창이면 양옆 패널을 두고도 다 들어간다.
+    // 본문과 컴포저는 1100까지 넓어진다. 1600 창에서는 양옆 패널을 뺀 가운데를 채운다.
     const c = (await page.locator('[data-composer]').boundingBox())!
-    expect(c.width).toBe(736)
+    expect(c.width).toBe(878)
     const status = (await page.locator('footer').boundingBox())!
     expect(status.y - (c.y + c.height)).toBe(16)
     // 글은 컴포저 안쪽으로 5px 들어와 나란히 선다.
     const answer = (await page.locator('[data-item="answer"]').first().boundingBox())!
     expect(answer.x - c.x).toBe(5)
-    expect(answer.width).toBe(726)
+    expect(answer.width).toBe(848)
     const style = (sel: string) =>
       page
         .locator(sel)
@@ -27,7 +27,7 @@ export function registerAgentLayoutTests() {
           const s = getComputedStyle(el)
           return { radius: s.borderRadius, padding: s.padding }
         })
-    expect(await style('[data-item="user"] > div')).toEqual({ radius: '14px', padding: '10px 14px' })
+    expect(await style('[data-item="user"] > .ch-by + div')).toEqual({ radius: '14px', padding: '0px' })
     expect(await style('[data-composer]')).toEqual({ radius: '14px', padding: '6px' })
     expect(c.height).toBe(96)
     const box = (await page.locator('[data-composer] textarea').boundingBox())!
@@ -45,11 +45,14 @@ export function registerAgentLayoutTests() {
       const cell = table.locator('td').first()
       await expect(cell).toHaveCSS('padding', '6px 8px')
       await expect(cell).toHaveCSS('line-height', '20px')
-      expect(await cell.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo((13 * 13) / 14, 3)
+      expect(await cell.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(
+        ((width === 390 ? 13 : 15) * 13) / 14,
+        3,
+      )
       const code = page.locator('.md li code').first()
       await expect(code).toHaveCSS('padding', '1px 4px')
       await expect(code).toHaveCSS('border-radius', '4px')
-      await expect(code).toHaveCSS('line-height', '11.7px')
+      await expect(code).toHaveCSS('line-height', width === 390 ? '11.7px' : '13.5px')
       await expect(code).toHaveCSS('border-top-width', '0px')
     })
   }
@@ -101,7 +104,8 @@ export function registerAgentLayoutTests() {
     await expect(run.getByText('Bash 결과')).toBeVisible()
 
     const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!
-    expect((await box('.md-table')).width).toBe((await box('[data-item="answer"]')).width)
+    // 왼쪽 46px은 발신자 얼굴의 자리다.
+    expect((await box('.md-table')).width).toBe((await box('[data-item="answer"]')).width - 46)
     expect(await page.locator('.md-table').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
     const font = await page
       .locator('.md pre code')
@@ -422,7 +426,7 @@ export function registerAgentLayoutTests() {
     const row = page.locator('[data-item=user]').last()
     await row.hover()
     expect((await row.boundingBox())!.height).toBe(70)
-    expect((await row.locator('div').first().boundingBox())!.height).toBe(42)
+    expect((await row.locator('.ch-by + div').boundingBox())!.height).toBe(20)
     await row.getByRole('button', { name: 'Copy message' }).click()
     await expect(page.locator('body')).toHaveAttribute('data-copied', 'Question 40')
     await expect(row.getByRole('button', { name: 'Copied' })).toBeVisible()

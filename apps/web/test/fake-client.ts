@@ -282,6 +282,7 @@ export function fakeClient(
     refs: { defaultRef: 'main', refs: ['main', 'origin/main', 'feat/x'] },
     create: async () => ({ worktreeId: 'wt-new', branch: 'fix', setupSkipped: false, baseChanged: false }),
   }
+  const connections = createMockConnections((m) => listeners.forEach((l) => l(m)), undefined, init.connections ?? [])
   const channels = emptyChannels()
   const client: PitterClient = {
     botTools: createMockBotTools(),
@@ -896,7 +897,8 @@ export function fakeClient(
       },
     },
     knowledge: createMockKnowledge((m) => listeners.forEach((l) => l(m))),
-    connections: createMockConnections((m) => listeners.forEach((l) => l(m)), undefined, init.connections ?? []).client,
+    connections: connections.client,
+    remoteFiles: connections.files,
     video: {
       snapshot: async () => {
         if (video.fail) throw video.fail

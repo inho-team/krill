@@ -35,34 +35,42 @@ export class Frames {
   /** 다른 프로세스 iframe의 세션 → 부모 세션. 부모가 늘 앞에 있다. */
   private readonly children = new Map<string, string | undefined>()
   private readonly off: () => void
+  private disposed = false
 
-  /** setup은 새 세션마다 문서가 실행되기 전에 부른다. */
+  /** setup은 새 세션마다 문서가 실행되기 전에 부른다. 이미 열려 있던 iframe에 붙었으면 open이 참이다. */
   constructor(
     private readonly cdp: Cdp,
-    private readonly setup: (sessionId: string | undefined) => Promise<void>,
+    private readonly setup: (sessionId: string | undefined, open: boolean) => Promise<void>,
   ) {
     this.off = cdp.on((method, p, sessionId) => {
       if (method === 'Target.detachedFromTarget') this.children.delete(p.sessionId)
       if (method !== 'Target.attachedToTarget') return
       const id: string = p.sessionId
       this.children.set(id, sessionId || undefined)
-      void this.start(id)
+      void this.start(id, p.waitingForDebugger === false)
         .catch(() => {})
         .then(() => cdp.send('Runtime.runIfWaitingForDebugger', {}, id))
         .catch(() => {})
     })
   }
 
-  async start(sessionId?: string): Promise<void> {
-    await this.setup(sessionId)
-    await this.cdp.send(
-      'Target.setAutoAttach',
-      { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'iframe' }] },
-      sessionId,
-    )
+  async start(sessionId?: string, open = false): Promise<void> {
+    await this.setup(sessionId, open)
+    const follow = () =>
+      this.cdp.send(
+        'Target.setAutoAttach',
+        { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'iframe' }] },
+        sessionId,
+      )
+    // iframe이 열리는 도중에 켜면 그 iframe이 멈춰 페이지의 로딩이 끝나지 않는 때가 있다(다시 읽어야 풀린다).
+    // 로딩 중이면 맨 위 페이지부터 다루고, iframe에는 다 열린 뒤에 붙는다.
+    const loaded = sessionId === undefined ? this.cdp.loaded?.() : undefined
+    if (!loaded) return void (await follow())
+    void loaded.then(() => (this.disposed ? undefined : follow())).catch(() => {})
   }
 
   dispose(): void {
+    this.disposed = true
     this.off()
   }
 

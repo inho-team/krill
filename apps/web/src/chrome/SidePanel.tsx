@@ -26,7 +26,9 @@ export function sidebarStyle(s: PitterSettings, light: boolean): CSSProperties &
   const mix = (percent: number) => `color-mix(in srgb, var(--text) ${percent}%, var(--panel))`
   return {
     '--panel': surface,
-    ...(palette?.foreground ? { '--text': palette.foreground, color: 'var(--text)' } : {}),
+    ...(palette?.foreground
+      ? { '--text': palette.foreground, '--ch-ink': palette.foreground, '--ch-secondary': mix(76) }
+      : {}),
     '--line': mix(7),
     '--line2': mix(14),
     '--hover': mix(9),

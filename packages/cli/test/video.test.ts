@@ -104,6 +104,12 @@ test('렌더: 시작만 하고 기다리는 명령을 알린다', async () => {
   )
 })
 
+test('에이전트가 시작한 작업에는 부른 세션을 함께 보낸다', async () => {
+  const r = rig({ reply: { job: running }, me: 'sess-1' })
+  expect(await run(['video', 'render', '/p/ep/episode.json'], r.io)).toBe(0)
+  expect(r.calls[0]!.body).toEqual({ kind: 'render', episode: '/p/ep/episode.json', me: 'sess-1' })
+})
+
 test('렌더 --wait: 끝날 때까지 나눠 묻고 산출물을 보인다', async () => {
   const r = rig({ replies: [() => ({ job: running }), () => ({ job: running }), () => ({ job: done })] })
   expect(await run(['video', 'render', '/p/ep/episode.json', '--wait'], r.io)).toBe(0)

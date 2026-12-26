@@ -380,7 +380,7 @@ app.on('quit', () => {
 })
 
 void app.whenReady().then(async () => {
-  const update = app.isPackaged && !hidden ? startUpdates(ko(), desktop.get) : undefined
+  const update = app.isPackaged && !hidden ? startUpdates(ko(), desktop.get, showWindow, () => win) : undefined
   if (remote) return startRemote(update)
   const calendar = new GoogleCalendar(
     googleAuth({

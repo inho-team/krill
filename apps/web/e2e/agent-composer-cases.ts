@@ -26,6 +26,7 @@ export function registerAgentComposerTests() {
   })
 
   test('짧은 페이지가 이어지면 창을 채울 때까지 이전 기록을 읽는다', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1100 })
     await page.goto('/?mock=1&lang=en&chat=shortPages')
     await openMember(page, 1440)
     await expect(page.locator('[data-prompt-id=u0]')).toBeInViewport()
@@ -44,7 +45,7 @@ export function registerAgentComposerTests() {
     await view.evaluate((el) => el.scrollTo(0, 500))
     await expect(page.locator('[data-tick="199"]')).toHaveCount(1)
     await expect(page.locator('[data-prompt-id=u903]')).toBeInViewport()
-    await expect.poll(() => view.evaluate((el) => el.scrollTop)).toBe(500 + 100 * (70 + 16 + 50 + 16))
+    await expect.poll(() => view.evaluate((el) => el.scrollTop)).toBe(500 + 100 * (70 + 16 + 74 + 16))
   })
 
   test('중단과 실패를 구분하고 요청할 때만 잘린 도구 출력을 다시 읽는다', async ({ page }) => {
@@ -395,7 +396,7 @@ export function registerAgentComposerTests() {
       ),
     )
     expect(positions).toHaveLength(6)
-    ;[40, 126, 154, 195.125, 314.125, 400.125].forEach((y, i) => expect(Math.abs(positions[i]! - y)).toBeLessThan(1))
+    ;[40, 126, 180, 221.125, 364.125, 450.125].forEach((y, i) => expect(Math.abs(positions[i]! - y)).toBeLessThan(1))
     await expect(rows.nth(1).locator('.message-actions')).toHaveCount(0)
     await expect(rows.last().locator('time')).toHaveAttribute('datetime', '2026-12-04T15:17:00.000Z')
     const card = pane.locator('[data-composer]')

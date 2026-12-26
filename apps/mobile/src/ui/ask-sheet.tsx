@@ -6,6 +6,12 @@ import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 import { useKeyboardOpen } from './use-keyboard'
 
+/**
+ * 떠 있던 창이나 시스템의 고르는 창이 다 내려가기를 기다린다. 그 전에 창을 바꾸면 iOS가 새 창을 띄우지 못하고,
+ * 그 뒤로도 이 화면의 창이 뜨지 않는다.
+ */
+export const windowClosed = () => new Promise<void>((done) => setTimeout(done, 600))
+
 /** 페이지가 물은 것에 답하는 시트. 아래에서 올라오고, 자판이 뜨면 그 위로 비킨다. */
 export function AskSheet({
   title,

@@ -372,15 +372,11 @@ test('원격 기기에서는 앱 레일의 로컬 관리 버튼을 바꿀 수 �
   await expect(d.locator('nav').getByRole('button')).toHaveCount(0)
 })
 
-test('채널 모드에서 설정 탐색은 채널 테마를 따르고 일반 모드로 돌아가면 복원된다', async ({ page }) => {
+test('설정 탐색은 왼쪽 옆줄과 같은 스킨 색을 쓴다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
   await page.getByRole('button', { name: '설정', exact: true }).click()
   const d = page.getByRole('dialog', { name: '설정' })
   const nav = d.locator('nav')
-  const original = await nav.evaluate((el) => getComputedStyle(el).backgroundColor)
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: '채널 보기', exact: true }).click()
-  await page.getByRole('button', { name: '설정', exact: true }).click()
   await expect(page.locator('.ch-mode .settings-sidebar')).toBeVisible()
   for (const theme of ['dark', 'light'] as const) {
     await d.getByRole('button', { name: theme === 'light' ? '라이트' : '다크', exact: true }).click()
@@ -404,11 +400,6 @@ test('채널 모드에서 설정 탐색은 채널 테마를 따르고 일반 모
     await expect(nav.locator('[aria-current]').first()).toHaveCSS('background-color', colors.selected)
     await d.screenshot({ path: 'test-results/settings-ko-channel' + theme + '.png' })
   }
-  await d.getByRole('button', { name: '다크', exact: true }).click()
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: '기본 보기', exact: true }).last().click()
-  await page.getByRole('button', { name: '설정', exact: true }).click()
-  await expect(nav).toHaveCSS('background-color', original)
 })
 
 test('모델별 언어 지원과 오류율을 비교하고 기기 다운로드와 클라우드 키를 구분한다', async ({ page }) => {

@@ -70,3 +70,4 @@ export function editDraft(key: string) {
   }
 }
 export const editKey = (host: string, worktree: string, path: string) => `${host}\n${worktree}\n${path}`
+export const serverEditKey = (connectionId: string, path: string) => editKey('server', connectionId, path)

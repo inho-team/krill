@@ -16,6 +16,7 @@ import { drafts } from '../state/device-drafts'
 import { applyMessage, applyTree, BadMessage, EMPTY, type Lists } from '../state/lists'
 import { Live, type Talk } from '../state/live'
 import { Rooms, type RoomsState } from '../state/rooms'
+import { uploads } from '../state/uploads'
 import type { SessionRef } from '../state/views'
 import { channelAct, channelSkills, channels, check, claim, tree, unpair, type Credentials } from './api'
 import { deviceVault } from './device-vault'
@@ -110,6 +111,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       live.clear()
       rooms.clear()
       drafts.clear()
+      uploads.clear()
       setLists(EMPTY)
       setSeenAt(undefined)
       setProblem(undefined)

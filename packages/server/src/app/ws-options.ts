@@ -5,6 +5,7 @@ import { type HeldFiles } from '../agents/agent-files.js'
 import type { AgentRelay } from '../agents/agent-relay.js'
 import type { AgentStatusWatcher } from '../agents/agent-status.js'
 import type { AskWatcher } from '../agents/asks.js'
+import type { WorkFloor } from '../agents/work-floor.js'
 import type { DeviceService } from '../devices/devices.js'
 import type { BrowserScreens } from '../browser/browser-screen.js'
 import type { BrowserService } from '../browser/browser.js'
@@ -18,6 +19,7 @@ import { type PhoneFit } from '../terminals/phone-fit.js'
 import type { OrcaDeps } from '../orca/orca-deps.js'
 import type { TerminalRelay } from '../terminals/terminal-relay.js'
 import { type DaemonLinks } from '../hosts/daemon-links.js'
+import type { Transfers } from '../connections/transfers.js'
 import type { SshTerminals } from '../connections/ssh-terminals.js'
 import type { Terminals } from '../terminals/terminals.js'
 import type { VideoService } from '../video/video.js'
@@ -32,9 +34,12 @@ export type WsOptions = {
   terminals: Terminals
   /** 저장한 서버의 SSH 터미널. */
   connections?: SshTerminals
+  /** 저장한 서버와 주고받는 전송. */
+  transfers?: Transfers
   agents: AgentRelay
   watcher: AgentStatusWatcher
   asks: AskWatcher
+  work: WorkFloor
   phoneFit: PhoneFit
   teams: TeamsService
   tickets: TicketsService

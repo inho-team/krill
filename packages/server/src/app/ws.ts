@@ -126,6 +126,7 @@ export function createWsHandler(opts: WsOptions) {
     const viewer: Viewer = { send, bufferedAmount: () => ws.bufferedAmount }
     const inputs = new Map<string, InputQueue>()
     let stopAsks: (() => void) | undefined
+    let stopWork: (() => void) | undefined
     const onFit = (e: FitEvent) => send({ v: 1, type: 'terminal.fit', ...e })
     opts.phoneFit.on('fit', onFit)
     const onHosts = (hosts: HostSummary[]) => send({ v: 1, type: 'hosts.changed', hosts })
@@ -171,6 +172,8 @@ export function createWsHandler(opts: WsOptions) {
     knowledge?.on('knowledge', onKnowledge)
     const onConnections = () => send({ v: 1, type: 'connections.changed' })
     opts.connections?.on('changed', onConnections)
+    const onTransfers = () => send({ v: 1, type: 'transfers.changed' })
+    opts.transfers?.on('changed', onTransfers)
     // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -362,6 +365,11 @@ export function createWsHandler(opts: WsOptions) {
           stopAsks?.()
           stopAsks = m.on && !closed ? opts.asks.watch((asks) => send({ v: 1, type: 'asks.changed', asks })) : undefined
           return
+        case 'work.watch':
+          stopWork?.()
+          stopWork =
+            m.on && !closed ? opts.work.watch((cards) => send({ v: 1, type: 'work.changed', cards })) : undefined
+          return
         default:
           await handleAgent(opts, viewer, m)
       }
@@ -382,6 +390,7 @@ export function createWsHandler(opts: WsOptions) {
       scenes?.off('scenes', onScenes)
       knowledge?.off('knowledge', onKnowledge)
       opts.connections?.off('changed', onConnections)
+      opts.transfers?.off('changed', onTransfers)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
@@ -389,6 +398,7 @@ export function createWsHandler(opts: WsOptions) {
       opts.relay.detachAll(viewer)
       opts.agents.detachAll(viewer)
       stopAsks?.()
+      stopWork?.()
       opts.phoneFit.off('fit', onFit)
       opts.phoneFit.detachAll(viewer)
     })

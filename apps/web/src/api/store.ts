@@ -47,6 +47,7 @@ import {
   type HostSummary,
   type LogSource,
   type Scene,
+  type Transfer,
   type SceneSnapshot,
   type Member,
   type MemberInput,
@@ -85,6 +86,7 @@ import { createGroups, newGroupId } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
+import { createRemoteFileTools } from './remote-files.js'
 import { createConnectionTools, NO_SSH, type SshState } from './connection-tools.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
 import { connectionIdOf, isOrcaTerminal, isSshHost, isSshTerminal } from './terminal-id.js'
@@ -243,8 +245,22 @@ export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: str
 export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string }
 /** 3D 장면을 보는 탭. name이 없으면 장면 목록이다. fresh: 새 장면이나 새 판을 아직 보지 않았다. */
 export type SceneTab = { id: string; kind: 'scene'; name?: string; title: string; fresh?: boolean }
+/** 저장한 서버의 파일을 다루는 탭. 연결마다 하나다. */
+export type FilesTab = { id: string; kind: 'files'; connectionId: string; title: string }
+/** 저장한 서버의 글 파일을 고치는 탭. */
+export type RemoteFileTab = { id: string; kind: 'remote-file'; connectionId: string; path: string; title: string }
 export type Tab = (
-  TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab | SceneTab
+  | TerminalTab
+  | AgentTab
+  | FileTab
+  | DeviceTab
+  | BrowserTab
+  | SpaceTab
+  | ScreenTab
+  | LogTab
+  | SceneTab
+  | FilesTab
+  | RemoteFileTab
 ) &
   TabMark
 const sceneTabId = (name: string) => `scene-${name}`
@@ -305,6 +321,8 @@ export type PitterState = {
   tabs: Tab[]
   /** 보고 있는 탭. 화면을 나눴으면 초점이 있는 그룹의 탭이다. */
   activeTabId?: string
+  /** 탭을 보이라고 한 횟수. 이미 고른 탭을 다시 열어도 늘어, 탭을 덮은 화면이 걷힌다. */
+  shows: number
   /** 가운데 화면을 나눈 탭 그룹. */
   groups: TabGroups
   selectedWorktree?: WorktreeRef | undefined
@@ -361,6 +379,8 @@ export type PitterState = {
   closingPinned?: { tabId: string; end?: Pane } | undefined
   /** 저장한 서버와 열린 SSH 터미널(connections.changed). */
   ssh: SshState
+  /** 서버와 주고받는 파일(transfers.changed). 파일 탭을 열기 전에는 읽지 않는다. */
+  transfers: Transfer[]
   /** 열린 워크플로우 편집기. */
   editor: { workflowId: string } | null
 }
@@ -423,6 +443,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     gaps: {},
     bells: {},
     groups: oneGroup(),
+    shows: 0,
     drafts: {},
     teams: [],
     members: [],
@@ -437,6 +458,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     videoJobs: [],
     videoStatus: null,
     ssh: NO_SSH,
+    transfers: [],
     editor: null,
   }
   // 초안은 탭 정보와 함께 저장하지 않는다. 작성창이 마운트되면 한 번만 가져간다.
@@ -489,12 +511,18 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const kept = new Set(state.tabs.flatMap((t) => (t.kind === 'terminal' ? t.panes.map(paneKey) : [])))
       for (const key of paneMemory.keys()) if (!kept.has(key)) paneMemory.delete(key)
     }
+    // 이미 고른 탭도 patch에 적으면 다시 보이라는 뜻이다. 그대로 두는 갱신은 적지 않는다.
+    if (patch.activeTabId !== undefined || before.activeTabId !== state.activeTabId)
+      state = { ...state, shows: state.shows + 1 }
     if (before.activeTabId !== state.activeTabId) {
       tabTools.visited(state.activeTabId)
       tabTools.hush(state.activeTabId)
     }
     for (const l of listeners) l()
   }
+  /** 고른 탭이 바뀔 때만 적는다. */
+  const moved = (activeTabId: string | undefined) =>
+    activeTabId === state.activeTabId ? {} : ({ activeTabId } as Pick<PitterState, 'activeTabId'>)
   const terminalListeners = new Set<(m: ServerMessage) => void>()
   const pendingOpens = new Map<string, { resolve(id: string): void; reject(e: Error): void }>()
   // 서버가 밀어 준 기기 목록이 처음 읽은 목록보다 새것이다.
@@ -670,7 +698,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         : opener && byId[opener]
           ? browserTabId(opener)
           : tabs.at(-1)?.id
-    set({ browserPages: byId, browserSpaces: spaces, tabs, activeTabId })
+    set({ browserPages: byId, browserSpaces: spaces, tabs, ...moved(activeTabId) })
   }
 
   /** 앱 조작 요청을 표시하기 전 상태와 Claude의 마지막 작업 완료 시각. */
@@ -724,6 +752,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         break
       case 'connections.changed':
         void ssh.loadConnections()
+        break
+      case 'transfers.changed':
+        remoteFiles.transfersChanged()
         break
       case 'alert':
         for (const cb of Array.from(alertSubs)) cb(m.alert)
@@ -930,10 +961,17 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   }
   const ssh = createConnectionTools({
     client: client.connections,
+    files: client.remoteFiles,
     get: () => state,
     set,
     notify,
     attach: (hostId, terminalId, title) => api.attachTerminal(hostId, terminalId, title),
+  })
+  const remoteFiles = createRemoteFileTools({
+    client: client.remoteFiles,
+    openFiles: ssh.openFiles,
+    setTransfers: (transfers) => set({ transfers }),
+    notify,
   })
   /** 이 칸과 같은 곳에 새 터미널을 만든다. 만들 곳이 없거나 사용자가 그만두면 undefined. */
   const createLike = async (pane: Pane): Promise<{ terminalId: string; worktreeId?: string } | undefined> => {
@@ -1482,13 +1520,36 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const tabs = state.tabs.filter((t) => t.id !== tabId)
       const activeTabId = state.activeTabId === tabId ? tabs.at(-1)?.id : state.activeTabId
       const { [tabId]: _, ...drafts } = state.drafts
-      set({ tabs, drafts, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
+      set({ tabs, drafts, ...moved(activeTabId) })
     },
     ...tabTools,
     ...ssh,
+    ...remoteFiles,
+    /** 저장한 서버의 파일 탭을 연다. 이미 있으면 그 탭으로 간다. */
+    openFilesTab: (connectionId: string): void => {
+      const same = state.tabs.find((t) => t.kind === 'files' && t.connectionId === connectionId)
+      if (same) return api.activate(same.id)
+      const title = state.ssh.connections.find((c) => c.id === connectionId)?.name ?? ''
+      openTab({ id: newId('files'), kind: 'files', connectionId, title })
+    },
+    /** 저장한 서버의 글 파일을 연다. 이미 열었으면 그 탭으로 간다. */
+    openRemoteFile: (connectionId: string, path: string): void => {
+      const same = state.tabs.find(
+        (t) => t.kind === 'remote-file' && t.connectionId === connectionId && t.path === path,
+      )
+      if (same) return api.activate(same.id)
+      openTab({ id: newId('rfile'), kind: 'remote-file', connectionId, path, title: path.split('/').at(-1)! })
+    },
     ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: newGroupId }),
     keepFile,
-    ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
+    ...createDrafts({
+      client,
+      withFiles: remoteFiles.withFiles,
+      keepFile,
+      get: () => state,
+      set,
+      closeTab: (id) => api.closeTab(id),
+    }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. split이면 옆 그룹에 연다. 실패 이유는 화면이 알맞은 언어로 알린다. */
     openBrowser: async (
       url = state.browserPrefs.home || 'about:blank',
@@ -1611,7 +1672,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         })
         .filter((t) => t.kind !== 'terminal' || t.panes.length > 0)
       const activeTabId = tabs.some((t) => t.id === state.activeTabId) ? state.activeTabId : tabs.at(-1)?.id
-      set({ tabs, activeTabId })
+      set({ tabs, ...moved(activeTabId) })
       void refreshTree(pane.hostId)
     },
     /** 비서는 선택한 프로젝트와 무관하게 서버에 연결된 메인 대화 하나만 연다. */
