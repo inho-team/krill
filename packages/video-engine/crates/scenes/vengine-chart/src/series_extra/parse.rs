@@ -62,7 +62,7 @@ fn flow(body: &Value) -> Check<Flow> {
         number(link.value)?;
         if link.value <= 0.0 || !pairs.insert((a, b)) {
             return Err(format!(
-                "links[{i}] needs two nodes not used by another link and a positive value"
+                "links[{i}] needs a pair of nodes not used by another link and a positive value"
             ));
         }
         outgoing[a] += link.value;
