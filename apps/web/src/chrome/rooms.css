@@ -76,7 +76,24 @@
   font-size: 12px;
 }
 .room-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.room-plain {
+  display: block;
   white-space: pre-wrap;
+}
+.room-root {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+  padding-bottom: 10px;
+}
+.room-root > small {
+  display: block;
+  padding: 0 24px 0 72px;
+  color: var(--muted);
+  font-size: 12px;
 }
 .room-run {
   margin-top: 6px;

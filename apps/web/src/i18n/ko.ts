@@ -88,6 +88,7 @@ export const ko: Record<MessageKey, string> = {
   'room.help': '@봇이름이나 @팀이름으로 불러 주세요. 태그가 없으면 {name}님이 답하고, @all은 채널 전체에 전달됩니다.',
   'room.mention': '팀원 멘션',
   'room.reply': '스레드에 답글 쓰기',
+  'room.replyCount': '답글 {count}개',
   'room.replies': '답글 {count}개 보기',
   'room.details': '실행 기록',
   'room.queued': '대기 중',
