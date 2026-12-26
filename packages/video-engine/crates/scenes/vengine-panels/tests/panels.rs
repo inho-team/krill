@@ -21,8 +21,8 @@ fn write_wav(path: &Path, secs: f32) {
     w.finalize().unwrap();
 }
 
-/// 시험용 하위 장면: 본문 `rgb` 색으로 채우고 왼쪽 위(10,10)에 40×30 글자 상자를 하나 기록한다.
-/// 준비 때 받은 크기를 기억해 그 크기로 그려졌는지 확인한다.
+/// Child scene for tests: fills with the body's `rgb` color and records one 40×30 text box at the top left (10,10).
+/// Remembers the size it was prepared with and checks that it is drawn at that size.
 struct Solid {
     rgb: [u8; 3],
     size: Option<(u32, u32)>,
@@ -37,8 +37,12 @@ impl SceneRenderer for Solid {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
-        assert_eq!(Some(ctx.size), self.size, "그리는 크기 = 준비한 크기");
-        assert_eq!((pm.width(), pm.height()), ctx.size, "패널 크기 픽스맵");
+        assert_eq!(Some(ctx.size), self.size, "drawn size = prepared size");
+        assert_eq!(
+            (pm.width(), pm.height()),
+            ctx.size,
+            "pixmap of the panel size"
+        );
         pm.fill(Color::from_rgba8(
             self.rgb[0],
             self.rgb[1],
@@ -142,18 +146,18 @@ fn wide_row_splits_side_by_side_and_tall_stacks_around_caption_band() {
     assert_eq!(r.len(), 2);
     assert!(
         r[0].0 < r[1].0 && (r[0].1 - r[1].1).abs() < 0.5,
-        "16:9는 나란히 {r:?}"
+        "side by side at 16:9 {r:?}"
     );
-    assert!(r[0].0 + r[0].2 <= r[1].0, "겹치지 않는다");
+    assert!(r[0].0 + r[0].2 <= r[1].0, "no overlap");
     let t = rects((1080, 1920), 2, "row");
     assert!(
         t[0].1 < t[1].1 && (t[0].0 - t[1].0).abs() < 0.5,
-        "9:16은 위아래 {t:?}"
+        "stacked at 9:16 {t:?}"
     );
     for p in &t {
         assert!(
             p.1 + p.3 <= 1920.0 * 0.55 || p.1 >= 1920.0 * 0.70,
-            "자막 띠(세로 55–70%)를 비운다 {p:?}"
+            "keeps the subtitle band (55–70% of the height) clear {p:?}"
         );
     }
     for n in 2..=4 {
@@ -173,16 +177,16 @@ fn wide_row_splits_side_by_side_and_tall_stacks_around_caption_band() {
                         && a.1 + a.3 <= size.1 as f32 + 0.5,
                     "{a:?}"
                 );
-                assert!(a.2 >= 200.0 && a.3 >= 200.0, "{n} {layout} 너무 작다 {a:?}");
+                assert!(a.2 >= 200.0 && a.3 >= 200.0, "{n} {layout} too small {a:?}");
                 for b in &rs[i + 1..] {
                     let ov =
                         a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3;
-                    assert!(!ov, "{n} {layout} 겹친다 {a:?} {b:?}");
+                    assert!(!ov, "{n} {layout} overlap {a:?} {b:?}");
                 }
                 if size.0 < size.1 {
                     assert!(
                         a.1 + a.3 <= 1920.0 * 0.55 || a.1 >= 1920.0 * 0.70,
-                        "{n} {layout} 자막 띠 {a:?}"
+                        "{n} {layout} subtitle band {a:?}"
                     );
                 }
             }
@@ -227,8 +231,12 @@ fn panel_appears_at_its_time() {
     let r = rects((1920, 1080), 2, "row");
     let c = (r[1].0 + r[1].2 / 2.0, r[1].1 + r[1].3 / 2.0);
     let (before, log0) = f.draw(1.5);
-    assert_ne!(px(&before, c.0, c.1), [0, 0, 255], "등장 전");
-    assert_eq!(log0.len(), 1, "등장 전 패널의 글자는 기록하지 않는다");
+    assert_ne!(px(&before, c.0, c.1), [0, 0, 255], "before appearing");
+    assert_eq!(
+        log0.len(),
+        1,
+        "text of a panel that has not appeared is not recorded"
+    );
     let (after, log1) = f.draw(3.0);
     assert_eq!(px(&after, c.0, c.1), [0, 0, 255]);
     assert_eq!(log1.len(), 2);
@@ -246,7 +254,7 @@ fn divider_line_is_drawn_between_panels_unless_off() {
         p.iter()
             .zip(&ink)
             .all(|(a, b)| (*a as i32 - *b as i32).abs() < 70),
-        "구분선 {p:?}"
+        "divider {p:?}"
     );
     let off = fx("16:9", &format!("{TWO},\"divider\":false"));
     let (pm, _) = off.draw(2.0);
@@ -279,7 +287,7 @@ fn validation_checks_count_kind_rights_and_children() {
             vec![ValidationError::InvalidBody {
                 scene: 0,
                 kind: kind.into(),
-                msg: "type이 없습니다".into(),
+                msg: "type is missing".into(),
             }]
         } else {
             Vec::new()
@@ -303,7 +311,7 @@ fn validation_checks_count_kind_rights_and_children() {
     assert!(m.contains("panels[0]") && m.contains("rights"), "{m}");
     let m = msgs(serde_json::json!({"panels":[{"kind":"chart"},{"kind":"chart","type":"bar"}]}));
     assert!(
-        m.contains("panels[0](chart)") && m.contains("type이 없습니다"),
+        m.contains("panels[0](chart)") && m.contains("type is missing"),
         "{m}"
     );
     let m = msgs(
@@ -317,7 +325,7 @@ fn validation_checks_count_kind_rights_and_children() {
     assert!(msgs(serde_json::json!({"layout":"grid","panels":[{"kind":"chart","type":"bar","label":"가"},{"kind":"image","file":"a.png","rights":"자체","at":"n01.start"}]})).is_empty());
 }
 
-/// 칸 안 chart의 highlight도 chart 단독 장면과 같은 본문 검사(vengine_chart::validate_body)로 걸린다.
+/// highlight of a chart inside a cell is caught by the same body check as a standalone chart scene (vengine_chart::validate_body).
 #[test]
 fn panel_chart_highlight_is_checked_before_render() {
     let child = |kind: &str, body: &serde_json::Value| vengine_chart::validate_body(kind, body);
@@ -337,7 +345,7 @@ fn panel_chart_highlight_is_checked_before_render() {
     assert!(!m.contains("panels[1]"), "{m}");
 }
 
-/// 16:9에서 글자 배치 종류(chart 등)는 세로 규칙을 쓰지 않도록 폭 이하 높이의 캔버스를 받고, 이름표 줄 아래에서 시작하며 글자 영역(캔버스 위 78%)이 자막 띠(화면 78%) 위에 든다. 사진·지도는 패널을 가득 채운다.
+/// At 16:9, text-layout kinds (chart and so on) get a canvas no taller than it is wide so that they do not use the portrait rules; it starts below the label row and its text area (the top 78% of the canvas) stays above the subtitle band (78% of the screen). Photos and maps fill the panel.
 #[test]
 fn layout_kinds_get_wide_canvas_above_caption_band_in_wide() {
     let body = r#""panels":[{"kind":"image","rgb":[255,0,0],"label":"사진"},{"kind":"chart","rgb":[0,255,0],"label":"차트"}]"#;
@@ -356,7 +364,7 @@ fn layout_kinds_get_wide_canvas_above_caption_band_in_wide() {
     let label = log.iter().find(|b| b.w != 40.0 && b.x > r[1].0).unwrap();
     assert!(
         kid.y > label.y + label.h,
-        "캔버스는 이름표 아래에서 시작 {kid:?} {label:?}"
+        "the canvas starts below the label {kid:?} {label:?}"
     );
     let green: Vec<u32> = (0..1080)
         .filter(|&y| px(&pm, x1, y as f32) == [0, 255, 0])
@@ -365,10 +373,10 @@ fn layout_kinds_get_wide_canvas_above_caption_band_in_wide() {
         *green.first().unwrap() as f32,
         *green.last().unwrap() as f32 + 1.0,
     );
-    assert!(bottom - top <= r[1].2 + 1.0, "캔버스 {top}..{bottom}");
+    assert!(bottom - top <= r[1].2 + 1.0, "canvas {top}..{bottom}");
     assert!(
         top + (bottom - top) * 0.78 <= 1080.0 * 0.78 + 1.0,
-        "글자 영역이 자막 띠 위 {top}..{bottom}"
+        "the text area is above the subtitle band {top}..{bottom}"
     );
 }
 
