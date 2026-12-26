@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, onTestFinished, test } from 'vitest'
 
 // 서버는 앱의 메인 프로세스에 있다. 업데이트 창이 떠 있는 동안에도 답하는지 실제 Electron에서 본다.
-type State = { asked: number; answers: number[]; told: string[]; visible: boolean }
+type State = { asked: number; answers: number[]; told: string[]; opened: number; raised: number; visible: boolean }
 let dir: string
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pitter-updates-'))
@@ -77,7 +77,7 @@ test('자동 확인은 창을 띄우지 않고 한 번만 알린다. 알림을 �
   await expect.poll(async () => (await get()).told).toEqual(['새 버전이 있습니다.'])
   await get('/auto')
   await new Promise((r) => setTimeout(r, 300))
-  expect(await get()).toEqual({ asked: 0, answers: [], told: ['새 버전이 있습니다.'], visible: false })
+  expect(await get()).toMatchObject({ asked: 0, raised: 0, told: ['새 버전이 있습니다.'], visible: false })
   await get('/click')
   await answersWhileAsking(get)
 })
@@ -88,4 +88,45 @@ test('업데이트 창이 떠 있어도 앱을 끝낼 수 있다', async () => {
   await answersWhileAsking(get)
   await get('/quit')
   await exited
+})
+
+test('묻는 중에 창이 사라져도 취소로 끝나 다시 확인할 수 있다', async () => {
+  const { get } = await start()
+  await get('/manual')
+  await answersWhileAsking(get)
+  await get('/destroy')
+  await expect.poll(async () => (await get()).visible).toBe(false)
+  await get('/manual')
+  // 앞의 확인이 끝나지 않았으면 진행 중이라는 창만 뜬다. 다운로드를 고르면 받기까지 가야 한다.
+  await expect.poll(async () => (await get()).asked).toBe(2)
+  await get('/destroy')
+  await get('/accept-hide')
+  await get('/manual')
+  await expect.poll(async () => (await get()).told).toEqual(['새 버전을 내려받았습니다.'])
+})
+
+test('다 받은 뒤 창이 숨어 있으면 앞으로 띄우지 않고 알린다. 누르면 창을 열어 묻는다', async () => {
+  const { get } = await start()
+  await get('/accept-hide')
+  await get('/manual')
+  await expect.poll(async () => (await get()).told).toEqual(['새 버전을 내려받았습니다.'])
+  expect(await get()).toMatchObject({ asked: 1, raised: 1, visible: false })
+  await get('/click')
+  await expect.poll(() => get()).toMatchObject({ asked: 2, raised: 2, visible: true })
+})
+
+test('다 받은 뒤 창이 보이면 앞으로 가져오지 않고 그 창에 붙여 묻는다', async () => {
+  const { get } = await start()
+  await get('/accept-stay')
+  await get('/manual')
+  await expect.poll(() => get()).toMatchObject({ asked: 2, raised: 1, told: [], visible: true })
+})
+
+test('자동으로 받은 때는 창이 보여도 알림만 띄운다', async () => {
+  const { get } = await start()
+  await get('/open')
+  await get('/mode-auto')
+  await get('/auto')
+  await expect.poll(async () => (await get()).told).toEqual(['새 버전을 내려받았습니다.'])
+  expect(await get()).toMatchObject({ asked: 0, raised: 1, opened: 0 })
 })

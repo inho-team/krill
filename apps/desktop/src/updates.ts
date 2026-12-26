@@ -49,12 +49,14 @@ export type UpdateDeps = {
   options: () => DesktopOptions
   /** 물어볼 창을 앞에 띄워 준다. 없으면 만든다. */
   window: () => BrowserWindow | undefined
+  /** 지금 있는 창. 띄우거나 앞으로 가져오지 않는다. */
+  current: () => BrowserWindow | undefined
   /** OS 알림을 띄운다. */
   tell: (title: string, body: string, onClick: () => void) => void
 }
 
 /** 업데이트를 확인하는 함수를 만든다. 사용자가 누른 확인은 창에서 묻고, 자동 확인은 OS 알림으로만 알린다. */
-export function createUpdates({ ko, options, window, tell }: UpdateDeps) {
+export function createUpdates({ ko, options, window, current, tell }: UpdateDeps) {
   const t = (a: string, b: string) => (ko ? a : b)
   const verified = verifiedRelease(join(app.getPath('userData'), 'verified-release.txt'))
   let busy = false
@@ -63,14 +65,32 @@ export function createUpdates({ ko, options, window, tell }: UpdateDeps) {
   let told = ''
   /**
    * 고른 단추의 번호를 준다. macOS에서는 부모 창이 없으면 비동기 함수라도 답할 때까지 메인 스레드를 막아,
-   * 같은 프로세스의 서버까지 멈춘다. 그래서 늘 창에 붙이고, 붙일 창이 없으면 취소로 본다.
+   * 같은 프로세스의 서버까지 멈춘다. 그래서 늘 창에 붙이고, 붙일 창이 없거나 묻는 중에 사라지면 취소로 본다.
    */
-  async function ask(o: Electron.MessageBoxOptions): Promise<number> {
-    const w = window()
-    return w ? (await dialog.showMessageBox(w, o)).response : (o.cancelId ?? 0)
+  async function ask(o: Electron.MessageBoxOptions, w = window()): Promise<number> {
+    const cancel = o.cancelId ?? 0
+    if (!w) return cancel
+    let closed = () => {}
+    // 창이 파괴되면 대화 창은 답을 주지 않는다. 기다리기만 하면 다음 확인이 모두 막힌다.
+    const gone = new Promise<number>((done) => (closed = () => done(cancel)))
+    w.once('closed', closed)
+    try {
+      return await Promise.race([dialog.showMessageBox(w, o).then((r) => r.response), gone])
+    } finally {
+      if (!w.isDestroyed()) w.off('closed', closed)
+    }
   }
-  async function offerInstaller(file: string) {
-    const open = await ask({
+  /**
+   * 다운로드가 끝난 뒤처럼 누른 지 한참 지난 물음. 보이는 창이 있으면 앞으로 가져오지 않고 거기에 붙이고,
+   * 없으면 창을 띄우지 않고 알림으로 알린다. 알림을 누르면 그때 창을 연다.
+   */
+  async function askLater(title: string, body: string, go: (w?: BrowserWindow) => Promise<void>) {
+    const w = current()
+    if (w?.isVisible() && !w.isMinimized()) await go(w)
+    else tell(title, body, () => void go())
+  }
+  async function offerInstaller(file: string, w?: BrowserWindow) {
+    const o = {
       message: t('다운로드 파일을 검증했습니다.', 'Download verified'),
       detail:
         process.platform === 'darwin'
@@ -84,7 +104,8 @@ export function createUpdates({ ko, options, window, tell }: UpdateDeps) {
             ),
       buttons: [t('설치 파일 열기', 'Open installer'), t('폴더에서 보기', 'Show in folder')],
       cancelId: 1,
-    })
+    }
+    const open = await ask(o, w)
     if (open !== 0 || (await shell.openPath(file))) shell.showItemInFolder(file)
   }
   /** 받을 새 버전. 자동 확인이 할 일이 없으면 off, 이미 최신이면 update가 없다. */
@@ -120,31 +141,43 @@ export function createUpdates({ ko, options, window, tell }: UpdateDeps) {
     }
     return file
   }
+  async function offerReleases(w?: BrowserWindow) {
+    const o = {
+      type: 'warning' as const,
+      message: failed,
+      buttons: [t('GitHub 릴리스 보기', 'View releases'), t('닫기', 'Close')],
+      cancelId: 1,
+    }
+    if ((await ask(o, w)) === 0) await shell.openExternal(releases).catch(() => {})
+  }
+  const received = [
+    t('새 버전을 내려받았습니다.', 'Update downloaded'),
+    t('눌러서 설치 파일을 엽니다.', 'Click to open the installer.'),
+  ] as const
   /** 사용자가 누른 확인. 창에서 묻는다. */
   async function byHand() {
+    let downloading = false
     try {
       const { update } = await find(true)
-      const current = 'Pitter ' + app.getVersion()
+      const now = 'Pitter ' + app.getVersion()
       if (!update) {
-        await ask({ message: t('최신 버전을 사용하고 있습니다.', 'You are up to date.'), detail: current })
+        await ask({ message: t('최신 버전을 사용하고 있습니다.', 'You are up to date.'), detail: now })
         return
       }
       const choice = await ask({
         message: t('새 버전이 있습니다.', 'Update available'),
-        detail: current + ' → ' + update.next + '\n' + update.name,
+        detail: now + ' → ' + update.next + '\n' + update.name,
         buttons: [t('다운로드', 'Download'), t('나중에', 'Later')],
         cancelId: 1,
       })
       told = update.next
-      if (choice === 0) await offerInstaller(await receive(update))
+      if (choice !== 0) return
+      downloading = true
+      const file = await receive(update)
+      await askLater(...received, (w) => offerInstaller(file, w))
     } catch {
-      const choice = await ask({
-        type: 'warning',
-        message: failed,
-        buttons: [t('GitHub 릴리스 보기', 'View releases'), t('닫기', 'Close')],
-        cancelId: 1,
-      })
-      if (choice === 0) await shell.openExternal(releases).catch(() => {})
+      if (downloading) await askLater(failed, t('눌러서 자세히 봅니다.', 'Click for details.'), offerReleases)
+      else await offerReleases()
     }
   }
   /** 자동 확인. 하던 일을 가로막지 않게 알림만 띄우고, 누르면 그때 창에서 묻는다. */
@@ -159,11 +192,7 @@ export function createUpdates({ ko, options, window, tell }: UpdateDeps) {
     }
     try {
       const file = await receive(update)
-      tell(
-        t('새 버전을 내려받았습니다.', 'Update downloaded'),
-        t('눌러서 설치 파일을 엽니다.', 'Click to open the installer.'),
-        () => void offerInstaller(file),
-      )
+      tell(...received, () => void offerInstaller(file))
     } catch {
       tell(failed, t('눌러서 다시 확인합니다.', 'Click to try again.'), () => void check(true))
     }
@@ -201,7 +230,7 @@ export function startUpdates(ko: boolean, options: UpdateDeps['options'], show: 
     held.note.on('click', onClick)
     held.note.show()
   }
-  const check = createUpdates({ ko, options, window, tell })
+  const check = createUpdates({ ko, options, window, current: get, tell })
   setTimeout(() => void check(false), 15000).unref()
   setInterval(() => void check(false), 6 * 60 * 60 * 1000).unref()
   return () => void check(true)
