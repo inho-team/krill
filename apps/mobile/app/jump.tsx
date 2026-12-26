@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { TextInput, View } from 'react-native'
 import { useConnection, useRooms } from '../src/connection/provider'
 import { t } from '../src/i18n'
-import { findJumps, jumpItems, type JumpItem, type JumpTo } from '../src/state/jump'
+import { findJumps, jumpItems, roomJumps, type JumpItem, type JumpTo } from '../src/state/jump'
 import { connectionJumps } from '../src/state/connections'
 import { openServer } from '../src/ui/connection-parts'
 import { useDmHref } from '../src/ui/dm'
@@ -19,6 +19,7 @@ type Action = (typeof ACTIONS)[number]
 /** 고른 곳을 연다. 이 화면은 닫고 그 자리에 연다. */
 function open(to: JumpTo, dm: (memberId: string) => Href | undefined) {
   router.back()
+  if (to.kind === 'room') return router.push({ pathname: '/room/[id]', params: { id: to.id } })
   if (to.kind === 'session') return openSession(to)
   if (to.kind === 'bot') return router.push(dm(to.memberId) ?? { pathname: '/new', params: { member: to.memberId } })
   if (to.kind === 'worktree')
@@ -36,11 +37,13 @@ export default function Jump() {
   const colors = useColors()
   const { lists } = useConnection()
   const dm = useDmHref()
-  const dms = useRooms().phase === 'ready'
+  const rooms = useRooms()
+  const dms = rooms.phase === 'ready'
   const servers = useConnections().data?.connections
   const [query, setQuery] = useState('')
   const items = useMemo<JumpItem[]>(
     () => [
+      ...roomJumps(rooms.data.rooms),
       ...jumpItems(lists, assistantName(lists), dms),
       ...connectionJumps(servers ?? []),
       ...ACTIONS.map((id) => ({
@@ -51,7 +54,7 @@ export default function Jump() {
         to: { kind: 'action' as const, id },
       })),
     ],
-    [lists, servers, dms],
+    [lists, servers, dms, rooms.data.rooms],
   )
   const found = findJumps(items, query)
   const searching = query.trim() !== ''

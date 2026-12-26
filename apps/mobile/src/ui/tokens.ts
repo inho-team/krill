@@ -1,4 +1,4 @@
-import { contrastOf, SKIN_COLORS, SKINS, type Skin, type SkinColors } from '@pitter/protocol'
+import { SKIN_COLORS, SKINS, type Skin, type SkinColors } from '@pitter/protocol'
 
 /** DESIGN.md의 값. test/tokens.test.ts가 문서와 같은지 확인한다. 스킨마다 다른 색은 데스크톱과 함께 쓰는 @pitter/protocol의 표에 있다. */
 const FIXED = {
@@ -16,6 +16,12 @@ const FIXED = {
     codeComment: '#8d939d',
     diffAdd: '#10271a',
     diffDel: '#331715',
+    needSoft: '#2a2029',
+    needLine: '#5b3a38',
+    badgeFill: '#c9382c',
+    badgeOn: '#ffffff',
+    badgeWork: '#2d5bc9',
+    badgeDone: '#1e7446',
   },
   light: {
     need: '#b3261e',
@@ -31,14 +37,58 @@ const FIXED = {
     codeComment: '#5c626b',
     diffAdd: '#e3f5ea',
     diffDel: '#fdeae8',
+    needSoft: '#fff3ee',
+    needLine: '#f6cdbf',
+    badgeFill: '#b3261e',
+    badgeOn: '#ffffff',
+    badgeWork: '#2d5bc9',
+    badgeDone: '#1e7446',
   },
 }
-export type Palette = Record<keyof (typeof FIXED)['dark'] | keyof SkinColors | 'idle', string>
+type Head = { headBar: string; headField: string; headOn: string; headMuted: string }
+const head = (headBar: string, headField: string, headOn: string, headMuted: string): Head => ({
+  headBar,
+  headField,
+  headOn,
+  headMuted,
+})
+/**
+ * Head of tab screens and the rail on wide screens. Phone only. The light theme uses the skin's top bar color (gray for the white skin, to separate it from the body).
+ * The dark theme lowers it to a dark color to avoid glare.
+ */
+const HEAD: Record<Skin, Record<Theme, Head>> = {
+  pitter: {
+    dark: head('#1f2a40', '#333d51', '#fff8ef', '#b9c1cf'),
+    light: head('#f07454', '#f59e87', '#111827', '#3a2220'),
+  },
+  navy: {
+    dark: head('#1b2840', '#303b51', '#ffffff', '#b9c1cf'),
+    light: head('#111827', '#303643', '#ffffff', '#c0cbdf'),
+  },
+  purple: {
+    dark: head('#321c40', '#443051', '#ffffff', '#d6c3e0'),
+    light: head('#39164b', '#533462', '#ffffff', '#e4c8ee'),
+  },
+  white: {
+    dark: head('#2a2f3a', '#3d424c', '#ffffff', '#c2c5cc'),
+    light: head('#eef0f3', '#ffffff', '#111827', '#515968'),
+  },
+  black: {
+    dark: head('#000000', '#212121', '#ffffff', '#c2c2c2'),
+    light: head('#000000', '#212121', '#ffffff', '#c2c2c2'),
+  },
+  blue: {
+    dark: head('#17305e', '#2c436c', '#ffffff', '#bccbe8'),
+    light: head('#1047ac', '#2f5fb7', '#ffffff', '#e0edff'),
+  },
+}
+
+export type Palette = Record<keyof (typeof FIXED)['dark'] | keyof SkinColors | keyof Head | 'idle', string>
 export type Theme = 'dark' | 'light'
 
 const palette = (skin: Skin, theme: Theme): Palette => {
   const colors = SKIN_COLORS[skin][theme]
-  return { ...FIXED[theme], ...colors, idle: colors.muted }
+  return { ...FIXED[theme], ...HEAD[skin][theme], ...colors, idle: colors.muted }
 }
 /** 스킨과 테마마다 하나. 같은 조합은 늘 같은 객체라 화면이 헛되이 다시 그려지지 않는다. */
 export const SKIN_PALETTES = Object.fromEntries(
@@ -66,8 +116,18 @@ export const COLOR_NAMES: Record<keyof Palette, string> = {
   brandOn: 'brand.on',
   brandInk: 'brand.ink',
   brandMuted: 'brand.muted',
+  headBar: 'head.bar',
+  headField: 'head.field',
+  headOn: 'head.on',
+  headMuted: 'head.muted',
   need: 'status.need',
   needBg: 'status.need-bg',
+  needSoft: 'status.need-soft',
+  needLine: 'status.need-line',
+  badgeFill: 'badge.fill',
+  badgeOn: 'badge.on',
+  badgeWork: 'badge.work',
+  badgeDone: 'badge.done',
   work: 'status.work',
   done: 'status.done',
   idle: 'status.idle',
@@ -85,7 +145,10 @@ export const COLOR_NAMES: Record<keyof Palette, string> = {
 export const SIZES = {
   'radius.control': 8,
   'radius.card': 12,
+  'radius.tile': 14,
+  'radius.panel': 18,
   'size.avatar': 40,
+  'size.fab': 56,
   'size.icon': 24,
   'size.list': 320,
   'size.rail': 76,
@@ -100,7 +163,7 @@ export const SIZES = {
   'space.8': 32,
 } as const
 
-/** 글자 역할(DESIGN.md 3절). 굵기는 400, 500, 600만 쓴다. */
+/** Text roles (DESIGN.md section 3). Weights 700 and 800 are only for tab titles, group names, speakers, and rows that need an answer. */
 export const TYPE = {
   'screen-title': { fontSize: 22, fontWeight: '600', lineHeight: 28 },
   section: { fontSize: 14, fontWeight: '600', lineHeight: 20 },
@@ -109,15 +172,12 @@ export const TYPE = {
   support: { fontSize: 14, fontWeight: '400', lineHeight: 20 },
   caption: { fontSize: 12, fontWeight: '500', lineHeight: 16 },
   location: { fontSize: 12, fontWeight: '400', lineHeight: 16 },
+  'head-title': { fontSize: 22, fontWeight: '800', lineHeight: 28 },
+  group: { fontSize: 15, fontWeight: '700', lineHeight: 20 },
+  list: { fontSize: 17, fontWeight: '400', lineHeight: 24 },
+  'list-strong': { fontSize: 17, fontWeight: '700', lineHeight: 24 },
+  name: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+  preview: { fontSize: 15, fontWeight: '400', lineHeight: 21 },
+  meta: { fontSize: 13, fontWeight: '400', lineHeight: 18 },
+  badge: { fontSize: 13, fontWeight: '700', lineHeight: 18 },
 } as const
-
-/** 상태 모양은 유지하고, 배경에 묻히는 경우 탐색 글자색을 쓴다. */
-export function sidebarStatus(colors: Palette, status: 'need' | 'work' | 'done' | 'idle') {
-  return contrastOf(colors[status], colors.brandSide) >= 4.5 ? colors[status] : colors.brandInk
-}
-
-/** 바탕에 맞는 글자색. 스킨 색 바탕에서는 테마의 글자색이 묻힐 수 있어 탐색 글자색을 쓴다. */
-export const groundInk = (side: boolean) =>
-  side
-    ? ({ strong: 'brandInk', body: 'brandInk', muted: 'brandMuted' } as const)
-    : ({ strong: 'strong', body: 'body', muted: 'muted' } as const)

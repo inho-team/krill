@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { contrastOf, DEFAULT_SKIN, SKIN_NAMES, SKINS } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { ago, translator } from '../src/i18n/text'
-import { COLOR_NAMES, groundInk, sidebarStatus, SIZES, SKIN_PALETTES, TYPE, type Palette } from '../src/ui/tokens'
+import { ago, asking, translator } from '../src/i18n/text'
+import { COLOR_NAMES, SIZES, SKIN_PALETTES, TYPE, type Palette } from '../src/ui/tokens'
 
 const doc = readFileSync(fileURLToPath(import.meta.resolve('../../../DESIGN.md')), 'utf8')
 const token = (name: string) =>
@@ -78,25 +78,18 @@ test('두 언어로 적고 지난 시간을 줄여 쓴다', () => {
   expect([0, 5 * min, 120 * min, 50 * 60 * min].map((d) => ago(ko, 0, d))).toEqual(['지금', '5분', '2시간', '2일'])
 })
 
-test('모든 탐색 배경에서 상태 기호를 구별할 수 있다', () => {
-  for (const id of SKINS)
-    for (const theme of THEMES) {
-      const c = SKIN_PALETTES[id][theme]
-      for (const status of ['need', 'work', 'done', 'idle'] as const)
-        expect(contrastOf(sidebarStatus(c, status), c.brandSide)).toBeGreaterThanOrEqual(4.5)
-    }
-})
-
-test('안내 글은 스킨 색 바탕과 본문 바탕에서 모두 읽힌다', () => {
-  const short = SKINS.flatMap((id) =>
-    THEMES.flatMap((theme) =>
-      [true, false].flatMap((side) => {
-        const c = SKIN_PALETTES[id][theme]
-        return Object.values(groundInk(side))
-          .filter((ink) => contrastOf(c[ink], side ? c.brandSide : c.canvas) < 4.5)
-          .map((ink) => `${id} ${theme} ${ink}`)
-      }),
-    ),
-  )
-  expect(short).toEqual([])
+test('names who is waiting in one sentence with the right Korean particle', () => {
+  const ko = translator('ko')
+  expect(
+    [['태오'], ['민준'], ['태오', '민준'], ['민준', '태오'], ['태오', '민재', '서하']].map((n) => asking(ko, n)),
+  ).toEqual([
+    '태오가 답을 기다려요',
+    '민준이 답을 기다려요',
+    '태오와 민준이 답을 기다려요',
+    '민준과 태오가 답을 기다려요',
+    '태오 외 2명이 답을 기다려요',
+  ])
+  // No particle after a name that does not end in Hangul.
+  expect(asking(ko, ['Claude', 'Fix upload'])).toBe('Claude, Fix upload 답을 기다려요')
+  expect(asking(translator('en'), ['Theo', 'Min'])).toBe('Theo and Min need your answer')
 })
