@@ -687,8 +687,7 @@ export class ChannelService {
       }
       // A report can be merged into one turn with other queued messages.
       if (result.status !== 'done' || (result.shared && !news)) throw new Error()
-      if (result.outcome !== 'success')
-        throw new ChannelError('The run was canceled or failed. Check the run history.')
+      if (result.outcome !== 'success') throw new ChannelError('The run was canceled or failed. Check the run history.')
       const { entries } = await deps.readAgent(conn, { id: at.sessionId, limit: 80 })
       if (this.stopped) return undefined
       const said = answerTo(entries, marker)
