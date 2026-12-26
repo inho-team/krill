@@ -2,9 +2,9 @@ import * as z from 'zod'
 import type { AgentSummary } from './agent.js'
 import type { AssistantBot } from './assistant.js'
 
-/** 팀 색(시안 4.10절 견본). 화면이 CSS 색으로 바꾼다. */
+/** Team colors (swatches in section 4.10 of the mockup). The screen maps them to CSS colors. */
 export const TEAM_COLORS = ['purple', 'blue', 'green', 'orange'] as const
-/** 팀원 기본 색(시안 2.3절 아바타색). */
+/** Default member colors (avatar colors in section 2.3 of the mockup). */
 export const MEMBER_COLORS = ['#D0694A', '#4B76D1', '#348F63', '#8455C9', '#5B6675', '#B8507A'] as const
 export const ENGINES = ['claude', 'codex', 'gemini'] as const
 export const TEAM_WORKFLOWS = ['release', 'review', 'blank'] as const
@@ -41,7 +41,7 @@ const TeamFields = {
   pickUp: z.enum(['label', 'assigned']),
   workflow: z.enum(TEAM_WORKFLOWS),
 }
-/** 새 팀. 이름·색만 필수. */
+/** A new team. Only the name and color are required. */
 export const TeamInput = z
   .object(TeamFields)
   .partial()
@@ -82,7 +82,7 @@ export const MemberInput = z
     model: MemberFields.model.optional(),
     personality: Personality.optional(),
     instructions: MemberFields.instructions.optional(),
-    /** 만들면서 넣을 팀. */
+    /** Teams to join on creation. */
     teamIds: z.array(z.string()).max(64).optional(),
   })
   .strict()
@@ -105,13 +105,13 @@ export type Member = {
   role: string
   engine: (typeof ENGINES)[number]
   model?: string
-  /** 추론 강도. 지금은 비서만 정한다. */
+  /** Reasoning effort. Only the assistant sets it for now. */
   effort?: string
   personality: Personality
   instructions: string
-  /** 메인 대화. 사람이 이 Bot과 이어 가는 세션이며, 맡은 일로는 바뀌지 않는다. */
+  /** The main conversation. This is the session a person keeps going with this Bot, and assigned work does not change it. */
   session?: SessionBinding
-  /** 맡은 일을 하려고 따로 연 세션. 최근 것이 앞이다. */
+  /** Sessions opened separately for assigned work. Most recent first. */
   works?: SessionBinding[]
   createdAt: number
 }
@@ -119,13 +119,13 @@ export type Member = {
 export type AssistantBinding = SessionBinding
 export type TeamsSnapshot = {
   teams: Team[]
-  /** 비서(ASSISTANT_ID)도 들어 있다. 비서에는 session을 싣지 않는다. */
+  /** Includes the assistant (ASSISTANT_ID). The assistant carries no session. */
   members: Member[]
-  /** 비서의 메인 대화. 아직 시작하지 않았으면 없다. */
+  /** The assistant's main conversation. Absent if it has not started yet. */
   assistant?: AssistantBinding
-  /** 비서의 설정. 이 값을 모르는 옛 서버는 보내지 않는다. */
+  /** The assistant's settings. Old servers that do not know this value do not send it. */
   assistantBot?: AssistantBot
-  /** 새 대화를 시작하기 전의 비서 대화들. 최근 것이 앞이다. */
+  /** The assistant's conversations from before a new one was started. Most recent first. */
   assistantPast?: AssistantBinding[]
 }
 export type TeamServerMessage = { v: 1; type: 'teams.changed' } & TeamsSnapshot
@@ -138,23 +138,23 @@ type Sessions = Record<string, AgentSummary[]>
 const listed = (b: SessionBinding | undefined, sessions: Sessions) =>
   b && sessions[b.hostId]?.find((s) => s.sessionId === b.sessionId)
 
-/** 급한 것이 앞이다. */
+/** Most urgent first. */
 const URGENCY: MemberStatus[] = ['need', 'work', 'done', 'unknown', 'idle']
-/** 열린 세션 하나의 상태. */
+/** Status of one open session. */
 export const statusOf = (s: AgentSummary): MemberStatus =>
   s.status === 'attention' ? 'need' : s.status === 'working' ? 'work' : s.status === 'unknown' ? 'unknown' : 'done'
-// 폰의 Hermes에는 toSorted가 없다.
+// Hermes on the phone has no toSorted.
 const mostUrgent = (all: AgentSummary[]): AgentSummary | undefined =>
   URGENCY.flatMap((u) => all.find((s) => statusOf(s) === u) ?? [])[0]
 
-/** 메인 대화(orca 목록에 아직 있을 때만). */
+/** The main conversation (only while it is still in orca's list). */
 export const mainSession = (m: Bound, sessions: Sessions): AgentSummary | undefined => listed(m.session, sessions)
 
-/** 맡은 일을 하는 세션 가운데 아직 열린 것. */
+/** Sessions doing assigned work that are still open. */
 export const workSessions = (m: Bound, sessions: Sessions): AgentSummary[] =>
   (m.works ?? []).flatMap((b) => listed(b, sessions) ?? [])
 
-/** 이 팀원을 대표해 보일 세션: 답을 기다리는 것, 메인 대화, 맡은 일 가운데 급한 것의 차례. */
+/** The session that represents this member: one waiting for an answer, then the main conversation, then the most urgent assigned work. */
 export function memberSession(m: Bound, sessions: Sessions): AgentSummary | undefined {
   const main = mainSession(m, sessions)
   const works = workSessions(m, sessions)
@@ -162,14 +162,14 @@ export function memberSession(m: Bound, sessions: Sessions): AgentSummary | unde
   return all.find((s) => statusOf(s) === 'need') ?? main ?? mostUrgent(works)
 }
 
-/** 메인 대화와 맡은 일 가운데 가장 급한 상태. 열린 세션이 없으면 Idle. */
+/** The most urgent status among the main conversation and assigned work. Idle if no session is open. */
 export function memberStatus(m: Bound, sessions: Sessions): MemberStatus {
   const main = mainSession(m, sessions)
   const first = mostUrgent([...(main ? [main] : []), ...workSessions(m, sessions)])
   return first ? statusOf(first) : 'idle'
 }
 
-/** 이 세션을 쓰는 팀원. 메인 대화와 맡은 일을 모두 본다. */
+/** The member using this session. Looks at both the main conversation and assigned work. */
 export const memberOf = <M extends Bound>(
   members: readonly M[],
   at: { hostId: string | undefined; sessionId?: string | undefined },
@@ -178,7 +178,7 @@ export const memberOf = <M extends Bound>(
   return members.find((m) => same(m.session) || m.works?.some(same))
 }
 
-/** 성격을 에이전트가 따를 문장으로 바꾼다. */
+/** Turns the personality into sentences for the agent to follow. */
 export function personalityLines(p: Personality): string[] {
   return [
     p.tone === 'polite' ? 'Use a polite tone.' : 'Use a casual, friendly tone.',
@@ -195,7 +195,7 @@ export function personalityLines(p: Personality): string[] {
   ]
 }
 
-/** 팀원 세션의 첫 메시지: 지시문, 성격, 사용자 글을 빈 줄로 나눈다. */
+/** First message of a member session: instructions, personality and the user's text, separated by blank lines. */
 export function composeFirstMessage(m: Pick<Member, 'instructions' | 'personality'>, text: string): string {
   const style = personalityLines(m.personality).map((x) => `- ${x}`)
   return [m.instructions.trim(), style.join('\n'), text].filter(Boolean).join('\n\n')

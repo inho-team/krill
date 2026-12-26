@@ -63,11 +63,11 @@ Do the work a ticket describes when the user gave you that ticket. Otherwise tre
 
 ## Errors
 
-Exit code 1 means the command failed, and 2 means it was used incorrectly. Messages are in Korean.
+Exit code 1 means the command failed, and 2 means it was used incorrectly.
 
-- `pitter 앱이 꺼져 있다` or `pitter 앱이 꺼져 있는 것 같다`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
-- `샌드박스가 pitter 접속을 막았다`: your sandbox blocked the connection. Run the same command again with escalated permissions.
-- `맥북의 Pitter에 연결되지 않는다`: you are on another device, and the user's Mac is asleep or offline, Pitter is not running there, or the user revoked this device. Tell the user. Do not retry in a loop.
-- `이 기기의 등록이 해제됐다` or `이 기기의 pitter 접속 정보가 없거나 깨졌다`: ask the user to install the command on this device again from the Pitter settings.
-- `맥북의 Pitter와 이 기기의 명령 버전이 다르다. pitter update 를 실행한다`: this is a notice, not a failure. Run `pitter update` once, and then load this guide again.
+- `The Pitter app is not running` or `The Pitter app does not seem to be running`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
+- `The sandbox blocked the connection to Pitter`: your sandbox blocked the connection. Run the same command again with escalated permissions.
+- `Cannot connect to Pitter on the user's Mac`: you are on another device, and the user's Mac is asleep or offline, Pitter is not running there, or the user revoked this device. Tell the user. Do not retry in a loop.
+- `This device was revoked` or `The Pitter connection info on this device is missing or damaged`: ask the user to install the command on this device again from the Pitter settings.
+- `The command on this device has a different version than Pitter on the user's Mac. Run pitter update.`: this is a notice, not a failure. Run `pitter update` once, and then load this guide again.
 - Any other error: report it as it is. After a failed `create`, run `pitter ticket list` before trying again so you do not create a duplicate.

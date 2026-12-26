@@ -1,16 +1,16 @@
 import * as z from 'zod'
 
-// 저장한 서버의 파일(SFTP). 화면은 프로토콜이 무엇인지 모른다(설계: pitter-connections 5.3절).
+// Files on saved servers (SFTP). The screen does not know what the protocol is (design: pitter-connections section 5.3).
 
-/** 서버의 절대 경로. */
+/** Absolute path on the server. */
 export const RemotePath = z
   .string()
   .min(1)
   .max(4096)
-  .regex(/^\/[^\0]*$/, '/로 시작하는 경로가 필요하다.')
+  .regex(/^\/[^\0]*$/, 'A path starting with / is required.')
 export type RemotePath = z.infer<typeof RemotePath>
 
-/** 이 컴퓨터의 절대 경로. 모양은 운영체제마다 달라 서버가 본다. */
+/** Absolute path on this computer. Its form differs per operating system, so the server checks it. */
 const LocalPath = z
   .string()
   .min(1)
@@ -25,55 +25,55 @@ export const RemoteEntry = z
     name: z.string().min(1),
     kind: FileKind,
     size: z.int().min(0),
-    /** 밀리초. SFTP는 초 단위다. */
+    /** Milliseconds. SFTP has a resolution of seconds. */
     modifiedAt: z.int().min(0),
-    /** 권한 비트(0o7777). 이 컴퓨터가 Windows면 없다. */
+    /** Permission bits (0o7777). Absent if this computer runs Windows. */
     mode: z.int().min(0).max(0o7777).optional(),
-    /** 링크가 가리키는 것. 없으면 끊긴 링크다. */
+    /** What the link points to. If absent, the link is broken. */
     target: z.enum(['file', 'dir', 'other']).optional(),
   })
   .strict()
 export type RemoteEntry = z.infer<typeof RemoteEntry>
 
-/** 폴더 하나. path는 링크를 푼 실제 자리다. */
+/** One folder. path is the real location with links resolved. */
 export const FolderListing = z
   .object({ path: z.string(), parent: z.string().optional(), entries: z.array(RemoteEntry) })
   .strict()
 export type FolderListing = z.infer<typeof FolderListing>
 
-/** 파일 일이 안 된 까닭. 화면이 문구를 고른다. */
+/** Why a file operation failed. The screen picks the wording. */
 export const FileFailure = z.enum([
-  /** 파일용 연결이 없다. 화면이 다시 연다. */
+  /** There is no connection for files. The screen opens one again. */
   'closed',
   'not_found',
   'denied',
-  /** 같은 이름이 이미 있다. */
+  /** The same name already exists. */
   'exists',
-  /** 글 파일이 아니거나 UTF-8이 아니다. */
+  /** Not a text file, or not UTF-8. */
   'not_text',
   'too_large',
-  /** 이름을 이 컴퓨터나 서버가 받지 않는다. */
+  /** The name is not accepted by this computer or the server. */
   'name',
-  /** 옮기는 동안 원본이 바뀌었다. */
+  /** The original changed during the transfer. */
   'source_changed',
-  /** 연결이 끊겼다. */
+  /** The connection was lost. */
   'lost',
-  /** 디스크가 가득 찼다. */
+  /** The disk is full. */
   'full',
   'failed',
 ])
 export type FileFailure = z.infer<typeof FileFailure>
 export type FileError = { code: 'file_failed'; failure: FileFailure; message: string }
 
-/** 여는 글 파일의 한도. */
+/** Limit for text files that are opened. */
 export const REMOTE_TEXT_BYTES = 2 * 1024 * 1024
 
 export const RemoteText = z
   .object({
-    /** 링크를 푼 실제 자리. 저장도 여기에 한다. */
+    /** The real location with links resolved. Saving goes here too. */
     path: RemotePath,
     text: z.string(),
-    /** 연 내용의 표시. 저장할 때 돌려주면 그 사이 바뀌었는지 본다. */
+    /** Mark of the opened contents. Returned when saving, to see whether the file changed in the meantime. */
     hash: z.string().regex(/^[0-9a-f]{64}$/),
     modifiedAt: z.int().min(0),
   })
@@ -85,7 +85,7 @@ export const RemoteTextSave = z
     path: RemotePath,
     text: z.string().max(REMOTE_TEXT_BYTES),
     base: RemoteText.shape.hash,
-    /** 바꿔치기를 못 하는 파일에 그대로 덮어쓰는 것을 사용자가 받아들였다. */
+    /** The user accepted overwriting in place a file that cannot be replaced by swapping. */
     inPlace: z.boolean().optional(),
   })
   .strict()
@@ -93,9 +93,9 @@ export type RemoteTextSave = z.infer<typeof RemoteTextSave>
 
 export const RemoteTextSaved = z.discriminatedUnion('state', [
   z.object({ state: z.literal('saved'), file: RemoteText }).strict(),
-  /** 연 뒤로 서버의 파일이 바뀌었다. 저장하지 않았다. */
+  /** The file on the server changed after it was opened. It was not saved. */
   z.object({ state: z.literal('changed'), current: RemoteText }).strict(),
-  /** 쓰다가 끊기면 파일이 잘릴 수 있다. 저장하지 않았고, 사용자가 받아들이면 inPlace로 다시 보낸다. */
+  /** An interruption while writing could truncate the file. It was not saved, and if the user accepts, it is sent again with inPlace. */
   z.object({ state: z.literal('confirm_in_place') }).strict(),
 ])
 export type RemoteTextSaved = z.infer<typeof RemoteTextSaved>
@@ -106,16 +106,16 @@ export const RemoteFolderCreate = z.object({ path: RemotePath }).strict()
 export const RemoteRename = z.object({ from: RemotePath, to: RemotePath }).strict()
 export const RemoteChmod = z.object({ path: RemotePath, mode: z.int().min(0).max(0o7777) }).strict()
 
-/** 지우기 전에 센 것. */
+/** Counted before deleting. */
 export const RemoveCount = z
   .object({
     files: z.int().min(0),
     folders: z.int().min(0),
     links: z.int().min(0),
     bytes: z.int().min(0),
-    /** 너무 많아 세다가 멈췄다. */
+    /** There were too many, so counting stopped. */
     more: z.boolean(),
-    /** 운영 연결의 폴더. 이 이름을 적어야 지운다. */
+    /** A folder on a production connection. This name has to be typed to delete it. */
     confirm: z.string().optional(),
   })
   .strict()
@@ -123,13 +123,13 @@ export type RemoveCount = z.infer<typeof RemoveCount>
 export const RemoteRemoveCheck = z.object({ paths: Paths }).strict()
 export const RemoteRemove = z.object({ paths: Paths, confirm: z.string().max(1024).optional() }).strict()
 
-// 전송
+// Transfers
 
-/** up은 이 컴퓨터에서 서버로, down은 서버에서 이 컴퓨터로. */
+/** up is from this computer to the server, and down is from the server to this computer. */
 export const TransferDirection = z.enum(['up', 'down'])
 export type TransferDirection = z.infer<typeof TransferDirection>
 
-/** 같은 이름이 있을 때. */
+/** When the same name exists. */
 export const OnConflict = z.enum(['overwrite', 'skip', 'rename'])
 export type OnConflict = z.infer<typeof OnConflict>
 
@@ -137,33 +137,33 @@ export const TransferCheck = z
   .object({
     connectionId: z.string().min(1).max(64),
     direction: TransferDirection,
-    /** 옮길 파일과 폴더의 절대 경로. */
+    /** Absolute paths of the files and folders to transfer. */
     from: z.array(LocalPath).min(1).max(1000),
-    /** 넣을 폴더. */
+    /** The destination folder. */
     to: LocalPath,
   })
   .strict()
 export type TransferCheck = z.infer<typeof TransferCheck>
 
-/** 시작하기 전에 센 것. 겹치는 이름이 있으면 화면이 한 번에 묻는다. */
+/** Counted before starting. If names collide, the screen asks about them all at once. */
 export const TransferPlan = z
   .object({
     files: z.int().min(0),
     folders: z.int().min(0),
     bytes: z.int().min(0),
-    /** 건너뛰는 링크와 특수 파일. */
+    /** Links and special files that are skipped. */
     skipped: z.int().min(0),
     conflicts: z.int().min(0),
-    /** 겹치는 것(넣을 폴더에서의 자리). 앞의 200개만 준다. blocked는 파일과 폴더가 서로 달라 덮어쓰지 못한다. */
+    /** Collisions (positions in the destination folder). Only the first 200 are given. blocked ones cannot be overwritten because one is a file and the other a folder. */
     names: z.array(z.object({ path: z.string(), blocked: z.boolean() }).strict()),
   })
   .strict()
 export type TransferPlan = z.infer<typeof TransferPlan>
 
 export const TransferCreate = TransferCheck.extend({
-  /** 없으면 겹치는 이름이 있을 때 시작하지 않는다. */
+  /** If absent, the transfer does not start when names collide. */
   onConflict: OnConflict.optional(),
-  /** 하나씩 고른 것(넣을 폴더에서의 자리 → 할 일). onConflict보다 먼저 본다. */
+  /** Individual choices (position in the destination folder → what to do). Checked before onConflict. */
   each: z.record(z.string(), OnConflict).optional(),
 }).strict()
 export type TransferCreate = z.infer<typeof TransferCreate>
@@ -176,7 +176,7 @@ export const Transfer = z
     id: z.string(),
     connectionId: z.string(),
     direction: TransferDirection,
-    /** 첫 항목의 이름. 여러 개면 items로 수를 알린다. */
+    /** Name of the first item. With several, items gives the count. */
     name: z.string(),
     items: z.int().min(1),
     to: z.string(),
@@ -184,7 +184,7 @@ export const Transfer = z
     files: z.object({ done: z.int().min(0), total: z.int().min(0) }).strict(),
     bytes: z.object({ done: z.int().min(0), total: z.int().min(0) }).strict(),
     skipped: z.int().min(0),
-    /** 지금 옮기는 파일(넣을 폴더에서의 자리). */
+    /** The file being transferred now (position in the destination folder). */
     current: z.string().optional(),
     failure: FileFailure.optional(),
     createdAt: z.int().min(0),
@@ -192,9 +192,9 @@ export const Transfer = z
   .strict()
 export type Transfer = z.infer<typeof Transfer>
 
-/** restart는 바뀐 원본을 처음부터 다시 옮긴다. */
+/** restart transfers a changed original again from the beginning. */
 export const TransferAction = z.object({ action: z.enum(['pause', 'resume', 'restart']) }).strict()
 export type TransferAction = z.infer<typeof TransferAction>
 
-/** 취소의 결과. leftover는 연결이 없어 지우지 못한, 덜 올라간 임시 파일이다. */
+/** Result of a cancel. leftover is a partly uploaded temporary file that could not be deleted because there was no connection. */
 export type TransferCanceled = { ok: true; leftover?: string }

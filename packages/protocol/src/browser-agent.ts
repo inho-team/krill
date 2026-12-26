@@ -5,7 +5,7 @@ const timeout = z.number().int().min(100).max(60_000).optional()
 const act = <const D extends string, S extends z.ZodRawShape>(name: D, shape: S) =>
   z.object({ do: z.literal(name), ...shape }).strict()
 
-/** 에이전트가 페이지에 시키는 동작 하나. 스크립트 한 줄이 이것 하나가 된다. */
+/** One action the agent tells the page to do. One line of a script becomes one of these. */
 export const BrowserPageAction = z.discriminatedUnion('do', [
   act('goto', { url: z.string().min(1).max(8192), timeout }),
   act('back', { timeout }),
@@ -38,7 +38,7 @@ export const BrowserPageAction = z.discriminatedUnion('do', [
 ])
 export type BrowserPageAction = z.infer<typeof BrowserPageAction>
 
-/** 동작 결과. popups는 이 동작으로 열린 새 페이지(p2)다. */
+/** Result of an action. popups are new pages (p2) opened by this action. */
 export const BrowserReceipt = z.object({
   value: z.unknown().optional(),
   notes: z.array(z.string()).optional(),
@@ -47,14 +47,14 @@ export const BrowserReceipt = z.object({
 })
 export type BrowserReceipt = z.infer<typeof BrowserReceipt>
 
-/** 로그인을 부탁할 사이트(주소나 호스트). 서버가 등록 도메인으로 줄인다. */
+/** The site to ask a login for (address or host). The server reduces it to the registrable domain. */
 const site = z.string().trim().min(1).max(300)
-/** 옛 명령이 보내는 KRL-12도 받아 PIT-12로 고친다. */
+/** Also accepts KRL-12 sent by old commands and corrects it to PIT-12. */
 const ticketKey = z
   .string()
   .regex(/^(?:PIT|KRL)-[1-9]\d*$/)
   .transform((s) => s.replace(/^KRL/, 'PIT'))
-/** 에이전트 공간 만들기. me는 부른 에이전트 세션이며 구분용일 뿐 신원 증명이 아니다. */
+/** Creates an agent space. me is the calling agent session, only for telling callers apart, not proof of identity. */
 export const CliBrowserCreate = z
   .object({
     name: z.string().trim().min(1).max(80),
@@ -68,11 +68,11 @@ export type CliBrowserCreate = z.infer<typeof CliBrowserCreate>
 export const CliBrowserLogin = z.object({ site }).strict()
 export const CliBrowserHandoff = z.object({ reason: z.string().trim().min(1).max(300) }).strict()
 export const CliBrowserFinish = z.object({ keep: z.boolean().optional() }).strict()
-/** 기다리는 시간(초)의 상한. */
+/** Upper limit of the waiting time (seconds). */
 export const BROWSER_WAIT_MAX = 280
 
 const pageName = z.string().regex(/^p[1-9]\d*$/)
-/** 실행 중인 스크립트가 시키는 일: 페이지를 열거나, 닫거나, 페이지에서 동작한다. */
+/** What a running script tells it to do: open a page, close one, or act on a page. */
 export const CliBrowserAct = z.union([
   z.object({ open: z.string().min(1).max(8192), timeout }).strict(),
   z.object({ close: pageName }).strict(),
@@ -96,7 +96,7 @@ export const CliBrowserSpace = z.object({
   pages: z.array(CliBrowserPage),
 })
 export type CliBrowserSpace = z.infer<typeof CliBrowserSpace>
-/** 기다린 결과. 시간이 지났으면 공간이 아직 waiting이나 user다. empty: 허용했지만 저장된 로그인이 없다. */
+/** Result of waiting. If time ran out, the space is still waiting or user. empty: allowed, but there is no saved login. */
 export const CliBrowserWait = z.object({
   space: CliBrowserSpace,
   answer: z
@@ -108,12 +108,12 @@ export const CliBrowserWait = z.object({
     .optional(),
 })
 export type CliBrowserWait = z.infer<typeof CliBrowserWait>
-/** 실행을 연 응답의 첫 줄. 연결이 살아 있는 동안이 실행이다. */
+/** First line of the response that opened the run. The run lasts as long as the connection is alive. */
 export const CliBrowserRun = z.object({ runId: z.string(), space: CliBrowserSpace })
 export type CliBrowserRun = z.infer<typeof CliBrowserRun>
 
 export const CliBrowserResult = z.object({
-  /** 연 페이지의 이름(open). */
+  /** Name of the opened page (open). */
   page: z.string().optional(),
   receipt: BrowserReceipt,
   space: CliBrowserSpace,

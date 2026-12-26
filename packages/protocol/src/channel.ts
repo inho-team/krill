@@ -8,14 +8,14 @@ export type ChannelRef = z.infer<typeof ref>
 const access = z.enum(['ask', 'accept-edits', 'auto'])
 export type ChannelAccess = z.infer<typeof access>
 
-/** Orca가 엔진별로 지원하는 권한 중 채널에서 허용한 범위만 노출한다. */
+/** Exposes only the permission range allowed in channels, out of what Orca supports for each engine. */
 export const channelAccessModes: Record<Member['engine'], readonly ChannelAccess[]> = {
   claude: access.options,
   codex: ['ask', 'auto'],
   gemini: ['ask'],
 }
 
-/** 이전 설정이나 엔진 교체로 지원하지 않는 값이 남아도 승인 범위를 넓히지 않는다. */
+/** Even if an unsupported value remains from earlier settings or an engine change, the approval range is not widened. */
 export function channelAccess(engine: Member['engine'], mode: ChannelAccess | undefined) {
   return mode && !channelAccessModes[engine].includes(mode) ? 'ask' : mode
 }
@@ -83,9 +83,9 @@ export type ChannelMessage = {
   targets: string[]
   unassigned?: string[]
   runId?: string
-  /** 이 답을 쓴 세션. 업무 절차는 한 실행에 세션이 여럿이다. */
+  /** The session that wrote this answer. A work procedure has several sessions in one run. */
   sessionId?: string
-  /** 답 중간에 그림이 있으면 글과 그림의 순서. */
+  /** The order of text and images, if there are images inside the answer. */
   parts?: AgentPart[]
 }
 export type ChannelSession = ChannelRef & {
@@ -129,7 +129,7 @@ export const emptyChannels = (): ChannelSnapshot => ({
   sessions: [],
   profiles: [],
 })
-/** 답을 쓴 세션. sessionId가 없는 옛 답은 같은 실행에서 그 팀원이 쓴 세션을 찾는다. */
+/** The session that wrote the answer. For old answers without a sessionId, looks for the session that member used in the same run. */
 export function messageSession(s: ChannelSnapshot, m: ChannelMessage): ChannelSession | undefined {
   const run = m.runId ? s.runs.find((r) => r.id === m.runId) : undefined
   const here = s.sessions.filter((x) => x.roomId === m.roomId && x.threadId === m.threadId)
@@ -156,7 +156,7 @@ export function channelRoom(
   }
 }
 export class ChannelError extends Error {}
-/** 팀과 직접 고른 봇을 합친다. 첫 팀의 리더를 우선하고 같은 봇은 한 번만 등록한다. */
+/** Combines teams and directly chosen bots. The leader of the first team takes priority, and the same bot is registered only once. */
 export function channelRoster(teamIds: string[], botIds: string[], teams: Team[], members: Member[]) {
   const refs = new Map<string, ChannelRef | null>()
   let leadId = ''
@@ -177,7 +177,7 @@ export function channelRoster(teamIds: string[], botIds: string[], teams: Team[]
   return { leadId: leadId || participants[0]?.memberId || '', participants }
 }
 
-/** 기존 채널에는 팀 선택 기록이 없다. 어느 경우에도 참여하지 않은 봇은 호출하지 않는다. */
+/** Existing channels have no record of team choices. In no case is a bot that is not participating called. */
 export function channelTeams(room: RoomInput, teams: Team[]) {
   return teams.filter(
     (t) =>
@@ -191,7 +191,7 @@ export function defaultRecipient(leadId: string, root: ChannelMessage | undefine
   return prior && ids.includes(prior) ? prior : leadId
 }
 
-/** 한 줄에서 같은 길이의 백틱으로 감싼 코드를 뺀다. 백틱이 아주 많은 글에도 느려지지 않게 한 번만 훑는다. */
+/** Removes code wrapped in backticks of the same length within a line. Scans only once so that text with very many backticks does not slow it down. */
 function withoutCode(line: string) {
   const runs = [...line.matchAll(/`+/g)].map((m) => ({ start: m.index, end: m.index + m[0].length }))
   const later = new Map<number, number>()
@@ -213,7 +213,7 @@ function withoutCode(line: string) {
   return out + line.slice(from)
 }
 
-/** 실제로 부르는 줄만 남긴다. 인용과 코드 안의 예시는 뺀다. */
+/** Keeps only the lines that really call someone. Examples in quotes and code are removed. */
 function callLines(text: string) {
   const lines: string[] = []
   let fence = ''
@@ -226,13 +226,13 @@ function callLines(text: string) {
   return lines
 }
 
-/** 인용이나 코드 안에서 언급한 예시는 호출하지 않는다. 봇(handoff)은 줄 맨 앞에 수신자를 명시한다. */
+/** Examples mentioned in quotes or code are not called. A bot (handoff) names the receiver at the very start of a line. */
 export function mentions(text: string, members: Member[], strict = true, teams: Team[] = [], handoff = false) {
   const names = [
     ...members.map((m) => ({ name: m.name, ids: [m.id] })),
     ...teams.map((t) => ({ name: t.name, ids: t.memberIds.filter((id) => members.some((m) => m.id === id)) })),
   ].sort((a, b) => b.name.length - a.name.length)
-  /** 부른 이름의 길이와 받을 봇. 모르는 이름이거나 둘 이상이 같은 이름이면 없다. */
+  /** The length of the called name and the bot to receive it. Absent if the name is unknown or shared by two or more. */
   const find = (word: string) => {
     const has = (n: string) => word.startsWith(n) && /^(?:[\s,!?;:，。！？]|\.(?:\s|$)|$)/.test(word.slice(n.length))
     const target = names.find((n) => has(n.name))
@@ -251,7 +251,8 @@ export function mentions(text: string, members: Member[], strict = true, teams: 
       if (found) {
         for (const id of found.ids) result.add(id)
         end = start + found.length
-      } else if (strict) throw new ChannelError('태그한 팀이나 봇의 이름과 채널 참여 여부를 확인해 주세요.')
+      } else if (strict)
+        throw new ChannelError('Check the name of the tagged team or bot and whether it is in the channel.')
       else if (handoff) break
     }
   }
@@ -261,7 +262,7 @@ export function enqueue(s: ChannelSnapshot, room: Room, msg: ChannelMessage, ori
   const threadMessages = new Set(s.messages.filter((m) => m.threadId === msg.threadId).map((m) => m.id))
   for (const memberId of msg.targets) {
     const participant = room.participants.find((p) => p.memberId === memberId)
-    if (!participant) throw new ChannelError('채널 참여자를 확인해 주세요.')
+    if (!participant) throw new ChannelError('Check the channel participants.')
     const bound = s.sessions.find((x) => x.threadId === msg.threadId && x.memberId === memberId)
     const previous = s.runs.find((r) => r.memberId === memberId && threadMessages.has(r.messageId))
     const target = participant.ref && (bound ?? (previous ? previous.ref : participant.ref))
@@ -276,19 +277,19 @@ export function enqueue(s: ChannelSnapshot, room: Room, msg: ChannelMessage, ori
   }
   s.messages.push(msg)
 }
-/** 서버와 화면 시험용 클라이언트가 같은 참여자·스레드 규칙을 쓴다. */
+/** The server and the test client for the screen use the same participant and thread rules. */
 export function applyChannelAction(s: ChannelSnapshot, a: ChannelAction, members: Member[], teams: Team[] = []) {
   const has = (id: string) => members.some((m) => m.id === id)
-  if (a.kind === 'choose') throw new ChannelError('서버에서 업무 절차를 선택해 주세요.')
+  if (a.kind === 'choose') throw new ChannelError('Choose the work procedure on the server.')
   if (a.kind === 'profile') {
-    if (!has(a.memberId)) throw new ChannelError('팀원을 찾을 수 없어요.')
+    if (!has(a.memberId)) throw new ChannelError('The member was not found.')
     const skills = a.skills ?? s.profiles.find((p) => p.memberId === a.memberId)?.skills ?? []
     s.profiles = s.profiles.filter((p) => p.memberId !== a.memberId)
     s.profiles.push({ skills, memberId: a.memberId, effort: a.effort, limit: a.limit, access: a.access })
   } else if (a.kind === 'room') {
     const ids = a.room.participants.map((p) => p.memberId)
     if (!ids.includes(a.room.leadId) || !ids.every(has) || new Set(ids).size !== ids.length)
-      throw new ChannelError('채널 참여자와 담당자를 확인해 주세요.')
+      throw new ChannelError('Check the channel participants and the assignee.')
     const { teamIds, botIds } = a.room
     if (teamIds || botIds) {
       if (
@@ -297,23 +298,23 @@ export function applyChannelAction(s: ChannelSnapshot, a: ChannelAction, members
         teamIds.some((id) => !teams.some((t) => t.id === id && t.memberIds.length)) ||
         !botIds.every(has)
       )
-        throw new ChannelError('선택한 팀과 봇을 확인해 주세요.')
+        throw new ChannelError('Check the selected teams and bots.')
       const roster = channelRoster(teamIds, botIds, teams, members)
       if (ids.length !== roster.participants.length || roster.participants.some((p) => !ids.includes(p.memberId)))
-        throw new ChannelError('팀 구성이 바뀌었어요. 참여자를 다시 확인해 주세요.')
+        throw new ChannelError('The team changed. Check the participants again.')
     }
     if (s.rooms.some((r) => r.id !== a.id && r.name === a.room.name))
-      throw new ChannelError('같은 이름의 채널이 있어요.')
+      throw new ChannelError('A channel with the same name exists.')
     const existing = s.rooms.find((r) => r.id === a.id)
-    if (a.id && !existing) throw new ChannelError('채널을 찾을 수 없어요.')
+    if (a.id && !existing) throw new ChannelError('The channel was not found.')
     if (existing) s.rooms[s.rooms.indexOf(existing)] = { ...a.room, id: existing.id }
     else s.rooms.push({ ...a.room, id: crypto.randomUUID() })
   } else {
     if (s.messages.some((m) => m.id === a.id)) return
     const room = channelRoom(s, a.roomId, members, a.dmRef)
-    if (!room) throw new ChannelError('채널과 작업할 워크트리를 확인해 주세요.')
+    if (!room) throw new ChannelError('Check the channel and the worktree to work in.')
     const root = s.messages.find((m) => m.roomId === a.roomId && m.id === a.threadId && m.id === m.threadId)
-    if (a.threadId && !root) throw new ChannelError('스레드를 찾을 수 없어요.')
+    if (a.threadId && !root) throw new ChannelError('The thread was not found.')
     const people = members.filter((m) => room.participants.some((p) => p.memberId === m.id))
     const explicit = a.roomId.startsWith('dm:') ? [] : mentions(a.text, people, true, channelTeams(room, teams))
     const targets = explicit.length
@@ -325,7 +326,7 @@ export function applyChannelAction(s: ChannelSnapshot, a: ChannelAction, members
             people.map((m) => m.id),
           ),
         ]
-    if (!targets.every(has)) throw new ChannelError('담당 팀원을 다시 지정해 주세요.')
+    if (!targets.every(has)) throw new ChannelError('Choose the assigned member again.')
     enqueue(
       s,
       room,

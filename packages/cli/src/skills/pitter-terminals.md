@@ -24,7 +24,7 @@ pitter terminal read term_4f9d922d5c9afdc8 --limit 200
 pitter terminal read term_4f9d922d5c9afdc8 --screen
 ```
 
-`만듦` means that the terminal opened. It does not mean that the command worked. Read the terminal to check. `read` prints the newest 50 lines, and `--limit` goes up to 2000. Use `--screen` for programs that redraw the whole screen. `앞부분이 빠졌다` means that older lines are missing, so do not treat the output as complete.
+`Created` means that the terminal opened. It does not mean that the command worked. Read the terminal to check. `read` prints the newest 50 lines, and `--limit` goes up to 2000. Use `--screen` for programs that redraw the whole screen. `The beginning is missing` means that older lines are missing, so do not treat the output as complete.
 
 No command waits for a terminal to finish. Read it again after a while, and do not read it in a tight loop.
 
@@ -47,7 +47,7 @@ pitter terminal list
 pitter terminal list --worktree "r1::/path/to/worktree"
 ```
 
-Each line is one running terminal: device, repository, workspace, title and terminal ID. `(pitter)` marks terminals that were opened with `pitter terminal create`. `(에이전트)` means that an agent is running in it. Lines that start with `!` name devices that are missing from the result, so do not say that there are no other terminals. Terminals that run in the Pitter daemon on a Windows device are not listed yet; the user can see them only in the Pitter app.
+Each line is one running terminal: device, repository, workspace, title and terminal ID. `(pitter)` marks terminals that were opened with `pitter terminal create`. `(agent)` means that an agent is running in it. Lines that start with `!` name devices that are missing from the result, so do not say that there are no other terminals. Terminals that run in the Pitter daemon on a Windows device are not listed yet; the user can see them only in the Pitter app.
 
 If a command says that an ID is on more than one device, add `--host` with one of the device IDs it printed.
 
@@ -57,10 +57,10 @@ These commands never type into or close a terminal that the user opened, or one 
 
 ## If you do not know whether it worked
 
-- `만들었는지 알 수 없다`: run `pitter terminal list` first. If the terminal is not there, run the same command again with the `--retry` option and the request ID it printed. Do not run it again without `--retry`.
-- `터미널이 생겼을 수도 있다`: do the same.
-- `입력됐는지 알 수 없다`, or `일부만 들어갔을 수 있으니`: do not send it again, because the command could run twice or be joined to text that is already there. Read the terminal to find out.
-- `닫혔는지 알 수 없다`: look at `pitter terminal list`.
+- `It is unknown whether it was created`: run `pitter terminal list` first. If the terminal is not there, run the same command again with the `--retry` option and the request ID it printed. Do not run it again without `--retry`.
+- `The terminal may have been created`: do the same.
+- `It is unknown whether it was typed`, or `part of it may have gone in`: do not send it again, because the command could run twice or be joined to text that is already there. Read the terminal to find out.
+- `It is unknown whether it was closed`: look at `pitter terminal list`.
 
 ```bash
 pitter terminal create --worktree "r1::/path/to/worktree" --title "dev server" --command "pnpm dev" --retry 7d0e1c2a-0000-4000-8000-000000000001
@@ -72,14 +72,14 @@ You cannot read terminals that have ended, send arrow keys or other special keys
 
 ## Errors
 
-Exit code 1 means that the command failed, and 2 means it was used incorrectly. Messages are in Korean.
+Exit code 1 means that the command failed, and 2 means it was used incorrectly.
 
-- `pitter 앱이 꺼져 있다` or `pitter 앱이 꺼져 있는 것 같다`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
-- `샌드박스가 pitter 접속을 막았다`: your sandbox blocked the connection. Run the same command again with escalated permissions.
-- `맥북의 Pitter에 연결되지 않는다`: you are on another device, and the user's Mac is asleep or offline, Pitter is not running there, or the user revoked this device. Tell the user. Do not retry in a loop.
-- `이 기기의 등록이 해제됐다` or `이 기기의 pitter 접속 정보가 없거나 깨졌다`: ask the user to install the command on this device again from the Pitter settings.
-- `맥북의 Pitter와 이 기기의 명령 버전이 다르다. pitter update 를 실행한다`: this is a notice, not a failure. Run `pitter update` once, and then load this guide again.
-- `자기 기기에서만`: from this device you may open, read, type into or close terminals only on this device itself. Do not work around it with Orca, SSH or another agent. Tell the user what you wanted to do, and that they can allow it in the Pitter settings.
-- `살아 있는 터미널이 없다`: the terminal ended or the ID is wrong. Check `pitter terminal list`.
-- `닫았지만 안의 프로그램이 끝났는지 확인하지 못했다`: the terminal is closed, but a program may still be running. Tell the user.
+- `The Pitter app is not running` or `The Pitter app does not seem to be running`: the Pitter app is not running. Ask the user to open it. Do not start it yourself.
+- `The sandbox blocked the connection to Pitter`: your sandbox blocked the connection. Run the same command again with escalated permissions.
+- `Cannot connect to Pitter on the user's Mac`: you are on another device, and the user's Mac is asleep or offline, Pitter is not running there, or the user revoked this device. Tell the user. Do not retry in a loop.
+- `This device was revoked` or `The Pitter connection info on this device is missing or damaged`: ask the user to install the command on this device again from the Pitter settings.
+- `The command on this device has a different version than Pitter on the user's Mac. Run pitter update.`: this is a notice, not a failure. Run `pitter update` once, and then load this guide again.
+- `only on the device itself`: from this device you may open, read, type into or close terminals only on this device itself. Do not work around it with Orca, SSH or another agent. Tell the user what you wanted to do, and that they can allow it in the Pitter settings.
+- `No live terminal`: the terminal ended or the ID is wrong. Check `pitter terminal list`.
+- `Closed, but could not confirm that the program inside ended`: the terminal is closed, but a program may still be running. Tell the user.
 - Any other error: report it as it is.

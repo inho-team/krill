@@ -8,10 +8,10 @@ import {
   type WorkflowNode,
 } from './workflow.js'
 
-/** 워크플로우 그래프를 고치는 규칙. 웹 편집기와 폰 앱이 함께 쓴다. */
+/** Rules for editing a workflow graph. Shared by the web editor and the phone app. */
 export type WorkflowGraph = Pick<Workflow, 'nodes' | 'edges'>
 
-/** 새 노드의 기본 설정. */
+/** Default settings of a new node. */
 const DEFAULT_CONFIG: Record<NodeKind, Record<string, unknown>> = {
   'trigger.ticket': { event: 'status', status: 'progress' },
   'trigger.pr': {},
@@ -50,7 +50,7 @@ const DEFAULT_CONFIG: Record<NodeKind, Record<string, unknown>> = {
 
 export const RUNNABLE = new Set<string>(NODE_KINDS.filter((k) => k.runnable).map((k) => k.kind))
 
-/** 갈래 노드가 낼 수 있는 결과(선 라벨). */
+/** Results a branching node can produce (edge labels). */
 export function outcomes(n: WorkflowNode): string[] {
   if (n.kind === 'human.check') return [...CHECK_OPTIONS]
   if (n.kind === 'human.ask') return Array.isArray(n.config.options) ? n.config.options.map(String) : []
@@ -59,11 +59,11 @@ export function outcomes(n: WorkflowNode): string[] {
   return []
 }
 
-/** 새 단계를 만든다. 자리를 주지 않으면 다른 단계와 겹치지 않는 곳에 놓는다. */
+/** Creates a new step. If no spot is given, it is placed where it does not overlap other steps. */
 export function newNode(kind: NodeKind, title: string, nodes: WorkflowNode[], at?: { x: number; y: number }) {
   let i = nodes.length + 1
   while (nodes.some((n) => n.id === `s${i}`)) i++
-  // 옆 칸, 다음 줄로 옮기며 다른 단계와 겹치지 않는 자리를 찾는다.
+  // Moves to the next column and then the next row to find a spot that does not overlap other steps.
   const free = (x: number, y: number) => !nodes.some((n) => Math.abs(n.x - x) < 260 && Math.abs(n.y - y) < 120)
   let spot = at
   for (let k = nodes.length; !spot; k++) {
@@ -81,7 +81,7 @@ export function newNode(kind: NodeKind, title: string, nodes: WorkflowNode[], at
   } satisfies WorkflowNode
 }
 
-/** 두 단계를 잇는다. 갈래가 있는 단계면 아직 안 쓴 갈래를 붙인다. 이미 이었거나 자기 자신이면 그대로 둔다. */
+/** Connects two steps. If the step has branches, an unused branch is attached. Nothing changes if they are already connected or it is the same step. */
 export function connectSteps<G extends WorkflowGraph>(g: G, from: string, to: string): G {
   if (from === to || g.edges.some((e) => e.from === from && e.to === to)) return g
   const src = g.nodes.find((n) => n.id === from)
@@ -93,14 +93,14 @@ export function connectSteps<G extends WorkflowGraph>(g: G, from: string, to: st
   return { ...g, edges: [...g.edges, edge] }
 }
 
-/** 단계와 그 단계에 이어진 선을 지운다. */
+/** Deletes a step and the edges connected to it. */
 export const removeStep = <G extends WorkflowGraph>(g: G, id: string): G => ({
   ...g,
   nodes: g.nodes.filter((n) => n.id !== id),
   edges: g.edges.filter((e) => e.from !== id && e.to !== id),
 })
 
-/** 선의 갈래 이름을 바꾼다. 빈 글이면 이름을 뗀다. */
+/** Changes the branch name of an edge. Empty text removes the name. */
 export const labelEdge = <G extends WorkflowGraph>(g: G, id: string, label: string): G => ({
   ...g,
   edges: g.edges.map((e) => {
@@ -111,8 +111,8 @@ export const labelEdge = <G extends WorkflowGraph>(g: G, id: string, label: stri
 })
 
 /**
- * 목록에서 고른 단계 바로 다음에 새 단계를 넣는다. 다음 단계가 하나면 그 사이에 끼운다.
- * 갈래나 병렬 단계 다음이면 끼우지 않고 새 길을 하나 더 낸다.
+ * Inserts a new step right after the step selected in the list. If there is one next step, it goes in between.
+ * After a branching or parallel step it is not inserted in between; one more path is added instead.
  */
 export function insertStep<G extends WorkflowGraph>(g: G, node: WorkflowNode, after?: string): G {
   const added = { ...g, nodes: [...g.nodes, node] }
@@ -126,7 +126,7 @@ export function insertStep<G extends WorkflowGraph>(g: G, node: WorkflowNode, af
   return connectSteps(moved, node.id, old.to)
 }
 
-/** 단계를 빼고, 앞뒤 단계가 하나씩이면 둘을 바로 잇는다. 앞 단계의 갈래 이름은 그대로 둔다. */
+/** Removes a step, and if there is one step before and one after, connects the two directly. The branch name of the previous step is kept. */
 export function cutStep<G extends WorkflowGraph>(g: G, id: string): G {
   const ins = g.edges.filter((e) => e.to === id)
   const outs = g.edges.filter((e) => e.from === id)

@@ -3,7 +3,7 @@ import * as z from 'zod'
 import { FileIds } from './composer.js'
 import { HostSummary } from './hosts.js'
 
-// Orca의 임시 파일 업로드는 Base64로 24MiB까지 받는다.
+// Orca's temporary file upload accepts up to 24MiB as Base64.
 export const TERMINAL_ATTACHMENT_BYTES = 18 * 1024 * 1024
 const Size = { cols: z.number().int().min(2).max(1000), rows: z.number().int().min(1).max(500) }
 const Ref = { hostId: z.string(), terminalId: z.string() }
@@ -77,19 +77,19 @@ export type SavedQuickCommand = TerminalQuickCommand & { id: string }
 const TerminalQuickChange = z.object({
   id: z.string().min(1).max(80),
   before: TerminalQuickCommand,
-  // 삭제 요청도 명시해야 한다. 값이 누락된 수정 요청은 거부한다.
+  // Deletion must be requested explicitly too. An edit request with a missing value is rejected.
   after: TerminalQuickCommand.nullable(),
 })
 export type TerminalQuickChange = z.infer<typeof TerminalQuickChange>
 
-/** 터미널에서 프로그램이 도는가. unknown은 기기가 알아내지 못했다는 뜻이다(없다는 뜻이 아니다). */
+/** Whether a program is running in the terminal. unknown means the device could not find out (not that there is none). */
 export type TerminalRunning = { state: 'running' | 'idle' | 'unknown'; program?: string }
 export const RenameTerminal = z.object({ terminalId: z.string().min(1), title: z.string().max(200) })
 
-/** 그 기기에 올린 파일의 경로. */
+/** Path of the file uploaded to that device. */
 export type TerminalFile = { path: string }
 
-/** 화면 → 서버(터미널) */
+/** Screen → server (terminal) */
 export const terminalClientMessages = [
   z.object({
     v: z.literal(1),
@@ -109,7 +109,7 @@ export const terminalClientMessages = [
     hostId: z.string(),
     worktreeId: z.string(),
     title: z.string().optional(),
-    /** 셸을 열 폴더. 없거나 열지 못하면 워크트리 폴더다. */
+    /** Folder to open the shell in. If absent or it cannot be opened, the worktree folder. */
     cwd: z.string().min(1).max(4096).optional(),
   }),
   z.object({
@@ -118,7 +118,7 @@ export const terminalClientMessages = [
     reqId: z.string(),
     ...Ref,
     ...Size,
-    /** 폰 화면이 붙는다. 서버가 터미널을 이 크기(폰 크기)로 맞춘다. */
+    /** A phone screen attaches. The server sets the terminal to this size (the phone size). */
     phone: z.literal(true).optional(),
   }),
   z.object({
@@ -141,15 +141,15 @@ export const terminalClientMessages = [
   z.object({ v: z.literal(1), type: z.literal('terminal.input'), ...Ref, data: z.string().max(1_000_000) }),
   z.object({ v: z.literal(1), type: z.literal('terminal.resize'), ...Ref, ...Size }),
   z.object({ v: z.literal(1), type: z.literal('terminal.detach'), ...Ref }),
-  /** 보지 않는 터미널의 벨이 울렸다. */
+  /** The bell rang in a terminal that is not being viewed. */
   z.object({ v: z.literal(1), type: z.literal('terminal.bell'), ...Ref }),
-  /** reqId가 있으면 끝낸 뒤 terminal.closed로 답한다. */
+  /** With reqId, answers with terminal.closed after ending it. */
   z.object({ v: z.literal(1), type: z.literal('terminal.close'), reqId: z.string().optional(), ...Ref }),
-  /** 데스크톱 Restore 버튼: 폰 크기를 바로 되돌린다. */
+  /** The Restore button on the desktop: undoes the phone size right away. */
   z.object({ v: z.literal(1), type: z.literal('terminal.restore'), ...Ref }),
 ] as const
 
-/** 서버 → 화면(터미널·기기) */
+/** Server → screen (terminals and devices) */
 export type TerminalServerMessage =
   | {
       v: 1
@@ -159,7 +159,7 @@ export type TerminalServerMessage =
       watchId: string
       conversation: TerminalConversation | null
       replace: boolean
-      /** 같은 구독의 직전 창에서 변경 없이 이어지는 앞부분. */
+      /** The leading part that continues unchanged from the previous window of the same subscription. */
       reuse?: { from: number; count: number; firstId: string }
     }
   | {
@@ -183,11 +183,11 @@ export type TerminalServerMessage =
       serialized: string
       cols: number
       rows: number
-      /** 데몬이 다시 시작하는 사이 출력이 빠졌다. */
+      /** Output went missing while the daemon restarted. */
       gap?: true
-      /** 셸의 현재 폴더. */
+      /** Current folder of the shell. */
       cwd?: string
-      /** 커서 위치 같은 단말 질의에 서버 쪽이 답한다. 화면은 답하지 않는다. */
+      /** The server side answers terminal queries such as the cursor position. The screen does not answer. */
       answered?: true
     }
   | { v: 1; type: 'terminal.data'; hostId: string; terminalId: string; data: string }
@@ -200,7 +200,7 @@ export type TerminalServerMessage =
       mode: 'phone' | 'desktop'
       cols?: number
       rows?: number
-      /** 폰이 떠난 뒤 복원 예정 시각(ms). 없으면 폰이 보고 있거나 폰 크기를 유지한다. */
+      /** When it will be restored after the phone left (ms). If absent, the phone is viewing it or the phone size is kept. */
       restoreAt?: number
     }
   | { v: 1; type: 'hosts.changed'; hosts: z.infer<typeof HostSummary>[] }

@@ -1,8 +1,8 @@
 import * as z from 'zod'
 
-// 저장한 로그인. 데스크톱 앱과 그 창 사이에서만 오가고 서버의 HTTP로는 나가지 않는다.
+// Saved logins. These only pass between the desktop app and its window, never over the server's HTTP.
 
-/** 비밀번호 없이 보이는 항목. origin은 `https://example.com`이다. */
+/** An entry as shown without its password. origin is `https://example.com`. */
 export type SavedLogin = {
   id: string
   origin: string
@@ -11,21 +11,21 @@ export type SavedLogin = {
   updatedAt: number
   usedAt?: number
 }
-/** locked: macOS의 확인 창에 답하기를 기다림. off: 이 앱에서는 저장하지 않음. broken: 파일을 열지 못함. */
+/** locked: waiting for an answer in the macOS dialog. off: this app does not save them. broken: the file could not be opened. */
 export type PasswordState = 'ready' | 'locked' | 'off' | 'broken'
-/** none: 지문이 없는 맥이라 묻지 않고 통과한다. */
+/** none: the Mac has no fingerprint sensor, so it passes without asking. */
 export type PasswordCheck = 'touch-id' | 'touch-id-unavailable' | 'none'
-/** offer: 로그인한 뒤 저장할지 묻는다. confirmFill: 채울 때도 지문을 묻는다. */
+/** offer: asks whether to save after a login. confirmFill: asks for the fingerprint when filling too. */
 export type PasswordPrefs = { offer: boolean; confirmFill: boolean }
 export type PasswordList = {
   state: PasswordState
   logins: SavedLogin[]
-  /** 저장할지 묻지 않는 출처. */
+  /** Origins for which saving is not offered. */
   never: string[]
   prefs: PasswordPrefs
   check: PasswordCheck
 }
-/** 통한 로그인을 저장할지 묻는다. 비밀번호는 main에만 있다. */
+/** Asks whether to save a login that worked. The password is only in main. */
 export type PasswordOffer = {
   id: string
   pageId: string
@@ -33,9 +33,9 @@ export type PasswordOffer = {
   username: string
   mode: 'save' | 'update'
 }
-/** 가져온 결과. conflicts는 다른 비밀번호가 이미 있어 그대로 둔 수다. */
+/** Result of an import. conflicts is the number left as they were because a different password already exists. */
 export type PasswordMerge = { imported: number; duplicates: number; conflicts: number; invalid: number }
-/** 가져올 항목 하나. url은 http(s)만 받아 출처로 줄인다. */
+/** One entry to import. url accepts only http(s) and is reduced to its origin. */
 export type PasswordRow = { url: string; username: string; password: string; note?: string; createdAt?: number }
 
 export type PasswordFail =
@@ -65,7 +65,7 @@ export const PasswordAct = z.discriminatedUnion('do', [
   z.object({ do: z.literal('copy'), profile, id }).strict(),
   z.object({ do: z.literal('askAgain'), profile, origin: z.string().max(2048) }).strict(),
   z.object({ do: z.literal('csv'), profile, text: z.string().max(PASSWORD_CSV_BYTES * 4) }).strict(),
-  /** 열지 못한 파일을 옆에 치워 두고 새로 시작한다. */
+  /** Moves a file that could not be opened aside and starts over. */
   z.object({ do: z.literal('startOver'), profile }).strict(),
   z.object({ do: z.literal('prefs'), offer: z.boolean().optional(), confirmFill: z.boolean().optional() }).strict(),
   z.object({ do: z.literal('offers') }).strict(),

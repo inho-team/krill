@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { quickEvent } from '../src/quick-event.js'
 const parse = (text: string) => quickEvent(text, '2026-12-31', '2027-01-10')
-test('빠른 입력에서 상대 날짜와 반복, 오전과 오후, 태그를 읽는다', () => {
+test('reads relative dates, repeats, morning and afternoon, and tags from quick input', () => {
   expect(parse('내일 오후 3시 30분에 회의 #제품')).toMatchObject({
     date: '2027-01-01',
     time: '15:30',

@@ -20,12 +20,12 @@ import type { Io } from './run.js'
 const SIZES = '1440x900,390x844'
 const GROUPS_MAX = 20
 const PALETTE_MAX = 500
-/** 크기 넷을 여는 시간과 앞의 검사를 기다리는 시간까지 본다. fetch가 기다려 주는 5분보다 짧다. */
+/** Includes the time to open four sizes and to wait for an earlier check. Shorter than the 5 minutes fetch waits. */
 const CHECK_MS = 280_000
-const LEVEL = { error: '오류', warn: '경고', note: '참고' } as const
-const CONDITION = { url: '주소', sizes: '크기', rules: '규칙', palette: 'DESIGN.md의 색' } as const
+const LEVEL = { error: 'error', warn: 'warning', note: 'note' } as const
+const CONDITION = { url: 'address', sizes: 'sizes', rules: 'rules', palette: 'DESIGN.md colors' } as const
 
-/** 앞의 검사와 조건이 달라 견줄 수 없다(종료 코드 2). */
+/** The conditions differ from the earlier check, so they cannot be compared (exit code 2). */
 class Differs extends Error {}
 
 const list = (s: string) => s.split(',').map((v) => v.trim())
@@ -35,11 +35,11 @@ function sizesOf(s: string): DesignSize[] {
     const m = /^(\d+)x(\d+)$/.exec(v)
     const size = DesignSize.safeParse({ width: Number(m?.[1]), height: Number(m?.[2]) })
     if (!size.success)
-      throw new UsageError(`--size는 1440x900처럼 적는다. 폭 280–3840, 높이 400–2400이다: ${v || '(빈 값)'}`)
+      throw new UsageError(`Write --size like 1440x900. Width 280–3840, height 400–2400: ${v || '(empty)'}`)
     return size.data
   })
-  if (all.length > DESIGN_SIZES_MAX) throw new UsageError(`--size는 ${DESIGN_SIZES_MAX}개까지다.`)
-  if (new Set(all.map(sizeName)).size < all.length) throw new UsageError('--size에 같은 크기가 있다.')
+  if (all.length > DESIGN_SIZES_MAX) throw new UsageError(`--size takes up to ${DESIGN_SIZES_MAX} sizes.`)
+  if (new Set(all.map(sizeName)).size < all.length) throw new UsageError('--size has the same size twice.')
   return all
 }
 
@@ -47,13 +47,13 @@ function rulesOf(s: string | undefined): DesignRule[] {
   if (s === undefined) return [...DESIGN_RULES]
   const all = list(s).map((v) => {
     const rule = DesignRule.safeParse(v)
-    if (!rule.success) throw new UsageError(`모르는 규칙: ${v || '(빈 값)'}. ${DESIGN_RULES.join(', ')} 가운데 적는다.`)
+    if (!rule.success) throw new UsageError(`Unknown rule: ${v || '(empty)'}. Use one of ${DESIGN_RULES.join(', ')}.`)
     return rule.data
   })
   return [...new Set(all)]
 }
 
-/** 부른 폴더에서 저장소 맨 위까지 찾는다. 저장소가 아니면 그 폴더만 본다. */
+/** Searches from the calling folder up to the top of the repository. Outside a repository, looks only in that folder. */
 function findDesign(cwd: string): string | undefined {
   const dirs = [resolve(cwd)]
   while (dirname(dirs.at(-1)!) !== dirs.at(-1)) dirs.push(dirname(dirs.at(-1)!))
@@ -69,25 +69,25 @@ function paletteOf(file: string): string[] {
   try {
     body = readFileSync(file, 'utf8')
   } catch (e) {
-    throw new UsageError(`DESIGN.md를 읽을 수 없다: ${file}(${(e as NodeJS.ErrnoException).code})`)
+    throw new UsageError(`Cannot read DESIGN.md: ${file} (${(e as NodeJS.ErrnoException).code})`)
   }
   let colors: string[]
   try {
     colors = readPalette(body)
   } catch (e) {
-    throw new CliError(`${file}: ${(e as Error).message} 색을 보지 않으려면 --rule에서 token을 뺀다.`)
+    throw new CliError(`${file}: ${(e as Error).message} To skip the color check, leave token out of --rule.`)
   }
-  if (colors.length > PALETTE_MAX) throw new CliError(`${file}: 색이 ${PALETTE_MAX}개를 넘는다.`)
+  if (colors.length > PALETTE_MAX) throw new CliError(`${file}: more than ${PALETTE_MAX} colors.`)
   return colors
 }
 
-/** 견줄 색을 정한다. 기준 파일이 없으면 token을 빼고 그 사실을 알린다. */
+/** Decides the colors to compare with. Without a reference file, drops token and says so. */
 function basis(rules: DesignRule[], given: string | undefined, chosen: boolean, io: Io) {
   if (!rules.includes('token')) return { rules, palette: null, file: undefined }
   const file = given === undefined ? findDesign(io.cwd) : resolve(io.cwd, given)
   if (file) return { rules, palette: paletteOf(file), file }
-  if (chosen) throw new UsageError('token 규칙에는 DESIGN.md가 필요하다. --design으로 파일을 준다.')
-  io.err('DESIGN.md가 없어 token 규칙을 뺐다.\n')
+  if (chosen) throw new UsageError('The token rule needs DESIGN.md. Give the file with --design.')
+  io.err('No DESIGN.md, so the token rule was left out.\n')
   return { rules: rules.filter((r) => r !== 'token'), palette: null, file: undefined }
 }
 
@@ -97,10 +97,10 @@ function previous(path: string): DesignReport {
     body = JSON.parse(readFileSync(path, 'utf8'))
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code
-    throw new UsageError(`--against 파일을 읽을 수 없다: ${path}(${code ?? 'JSON이 아니다'})`)
+    throw new UsageError(`Cannot read the --against file: ${path} (${code ?? 'not JSON'})`)
   }
   const r = DesignReport.safeParse(body)
-  if (!r.success) throw new UsageError(`--against에는 pitter design check가 쓴 check.json을 준다: ${path}`)
+  if (!r.success) throw new UsageError(`Give --against a check.json written by pitter design check: ${path}`)
   return r.data
 }
 
@@ -108,11 +108,11 @@ function same(before: DesignConditions, now: Partial<DesignConditions>): void {
   const names = differing(before, now)
   if (!names.length) return
   const show = (k: keyof DesignConditions, c: Partial<DesignConditions>) =>
-    k === 'palette' ? (c.palette ? `${c.palette.length}개` : '없음') : flat([c[k]].flat().join(','))
+    k === 'palette' ? (c.palette ? `${c.palette.length} colors` : 'none') : flat([c[k]].flat().join(','))
   throw new Differs(
-    `조건이 달라 견줄 수 없다. ${names
-      .map((k) => `${CONDITION[k]}: 앞 ${show(k, before)}, 지금 ${show(k, now)}`)
-      .join(' · ')}. 같은 조건으로 다시 하거나 --against 없이 새로 검사한다.`,
+    `The conditions differ, so the results cannot be compared. ${names
+      .map((k) => `${CONDITION[k]}: before ${show(k, before)}, now ${show(k, now)}`)
+      .join(' · ')}. Run it again with the same conditions, or start a new check without --against.`,
   )
 }
 
@@ -120,7 +120,7 @@ const cut = (s: string, max: number) => {
   const all = [...flat(s)]
   return all.length > max ? `${all.slice(0, max).join('')}…` : all.join('')
 }
-/** 선택자는 끝이 그 요소를 가리킨다. */
+/** The end of a selector identifies the element. */
 const tail = (s: string) => {
   const all = [...flat(s)]
   return all.length > 200 ? `…${all.slice(-200).join('')}` : all.join('')
@@ -129,7 +129,7 @@ const sizesText = (s: string[]) => s.join(', ').replaceAll('x', '×')
 
 function groupText(g: DesignGroup, mark = ''): string {
   const words = cut(g.text, 40)
-  const more = g.count > 1 ? `  외 ${g.count - 1}곳` : ''
+  const more = g.count > 1 ? `  and ${g.count - 1} more` : ''
   return (
     `${mark}${LEVEL[g.level]} ${g.rule}  ${cut(g.value, 100)}  ${flat(g.message)}\n` +
     `  ${tail(g.selectors[0]!)}${words ? `  "${words}"` : ''}${more}  [${sizesText(g.sizes)}]\n`
@@ -138,7 +138,10 @@ function groupText(g: DesignGroup, mark = ''): string {
 
 function groupsText(all: string[]): string {
   const rest = all.length - GROUPS_MAX
-  return all.slice(0, GROUPS_MAX).join('') + (rest > 0 ? `… 묶음 ${rest}개가 더 있다. 결과 파일에 모두 있다.\n` : '')
+  return (
+    all.slice(0, GROUPS_MAX).join('') +
+    (rest > 0 ? `… and ${rest} more groups. All of them are in the result file.\n` : '')
+  )
 }
 
 const unknownCount = ({ focus, ...n }: DesignReport['unknown']) =>
@@ -146,14 +149,16 @@ const unknownCount = ({ focus, ...n }: DesignReport['unknown']) =>
 
 function unknownText({ unknown: u, ignored }: DesignReport): string {
   const parts = [
-    u.contrast && `바탕을 알 수 없는 글자 ${u.contrast}곳`,
-    u.token && `읽지 못한 색 ${u.token}곳`,
-    u.frames && `다른 출처의 틀 ${u.frames}개`,
-    u.canvas && `canvas ${u.canvas}개`,
-    u.nodes && `너무 많아 재지 않은 요소 ${u.nodes}개`,
-    u.focus && '포커스를 다 보지 못함',
+    u.contrast && `${u.contrast} text with unknown background`,
+    u.token && `${u.token} unreadable colors`,
+    u.frames && `${u.frames} frames from other origins`,
+    u.canvas && `${u.canvas} canvas`,
+    u.nodes && `${u.nodes} elements skipped because there were too many`,
+    u.focus && 'focus not fully checked',
   ].filter(Boolean)
-  return (parts.length ? `판정 못 함: ${parts.join(' · ')}\n` : '') + (ignored ? `표시로 숨긴 것: ${ignored}곳\n` : '')
+  return (
+    (parts.length ? `Could not judge: ${parts.join(' · ')}\n` : '') + (ignored ? `Hidden by marks: ${ignored}\n` : '')
+  )
 }
 
 type Compared = Exclude<Comparison, { differs: unknown }>
@@ -166,16 +171,16 @@ type Done = {
   dir: string
 }
 
-/** 주소를 옮겨 갔으면 알린다. 로그인 화면을 재고 통과로 읽는 일을 막는다. */
+/** Tells when the address changed. Keeps a sign-in screen from being measured and read as a pass. */
 function movedText({ shots, asked }: Done): string {
   if (asked === undefined) return ''
   const landed = [...new Set(shots.map((s) => s.url))].filter((u) => !sameAddress(asked, u))
-  return landed.map((u) => `! 다른 주소가 열렸다: ${cut(u, 200)}\n`).join('')
+  return landed.map((u) => `! A different address opened: ${cut(u, 200)}\n`).join('')
 }
 function sameAddress(asked: string, landed: string): boolean {
   const at = URL.parse(asked)?.host ? URL.parse(asked) : URL.parse(`http://${asked}`)
   const to = URL.parse(landed)
-  // 주소에 http를 붙이지 않았으면 https로 열릴 수 있다.
+  // If the address was given without http, it may open as https.
   return !!at && !!to && at.host === to.host && at.pathname === to.pathname && at.search === to.search
 }
 
@@ -183,21 +188,19 @@ function human(d: Done): string {
   const { report: r, against } = d
   const count = (l: DesignGroup['level']) => r.groups.filter((g) => g.level === l).length
   const head =
-    `오류 ${count('error')} · 경고 ${count('warn')} · 참고 ${count('note')} · 판정 못 함 ${unknownCount(r.unknown)}\n` +
-    `조건: ${sizesText(r.conditions.sizes)} · 색 기준: ${d.basis}\n${movedText(d)}`
+    `errors ${count('error')} · warnings ${count('warn')} · notes ${count('note')} · could not judge ${unknownCount(r.unknown)}\n` +
+    `Conditions: ${sizesText(r.conditions.sizes)} · colors from: ${d.basis}\n${movedText(d)}`
   const body = against
     ? [
-        ...against.added.map((g) => groupText(g, '새로 ')),
-        ...against.left.map((g) => groupText(g, g.was === g.count ? '남음 ' : `남음(${g.was}→${g.count}곳) `)),
+        ...against.added.map((g) => groupText(g, 'new ')),
+        ...against.left.map((g) => groupText(g, g.was === g.count ? 'left ' : `left (${g.was}→${g.count}) `)),
       ]
     : r.groups.map((g) => groupText(g))
   return (
-    (against
-      ? `해결 ${against.fixed.length} · 남음 ${against.left.length} · 새로 생김 ${against.added.length}\n`
-      : '') +
+    (against ? `fixed ${against.fixed.length} · left ${against.left.length} · new ${against.added.length}\n` : '') +
     head +
     (body.length ? `\n${groupsText(body)}` : '') +
-    `\n${unknownText(r)}결과: ${join(d.dir, 'check.json')}\n`
+    `\n${unknownText(r)}Result: ${join(d.dir, 'check.json')}\n`
   )
 }
 
@@ -207,7 +210,7 @@ function folder(out: string | undefined, io: Io): string {
   try {
     mkdirSync(dir, { recursive: true })
   } catch (e) {
-    throw new CliError(`결과 폴더를 만들 수 없다(${(e as NodeJS.ErrnoException).code}): ${dir}`)
+    throw new CliError(`Cannot create the result folder (${(e as NodeJS.ErrnoException).code}): ${dir}`)
   }
   return dir
 }
@@ -216,13 +219,13 @@ function save(dir: string, r: CliDesignChecked): void {
   try {
     for (const s of r.shots) {
       const size = /^\d+x\d+$/.exec(s.size)?.[0]
-      if (!size) throw new CliError('Pitter 서버가 모르는 크기를 보냈다.')
+      if (!size) throw new CliError('The Pitter server sent an unknown size.')
       writeFileSync(join(dir, `${size}.png`), Buffer.from(s.png, 'base64'))
     }
     writeFileSync(join(dir, 'check.json'), `${JSON.stringify(r.report, null, 2)}\n`)
   } catch (e) {
     if (e instanceof CliError) throw e
-    throw new CliError(`결과를 쓸 수 없다(${(e as NodeJS.ErrnoException).code}): ${dir}`)
+    throw new CliError(`Cannot write the result (${(e as NodeJS.ErrnoException).code}): ${dir}`)
   }
 }
 
@@ -244,11 +247,11 @@ function readArgs(argv: string[]) {
   for (const k of ['size', 'wait-for', 'design', 'rule', 'against', 'out'] as const) filled(k, values[k])
   const [url] = positionals
   if ((url === undefined) === (values.space === undefined))
-    throw new UsageError('검사할 주소나 --space 가운데 하나를 준다.')
-  if (url !== undefined && values.page !== undefined) throw new UsageError('--page는 --space와 함께 쓴다.')
-  if (url !== undefined) return { values, url: filled('주소', url)!, at: { url } }
+    throw new UsageError('Give either an address to check or --space.')
+  if (url !== undefined && values.page !== undefined) throw new UsageError('Use --page together with --space.')
+  if (url !== undefined) return { values, url: filled('address', url)!, at: { url } }
   const page = required('page', values.page)
-  if (!/^p[1-9]\d*$/.test(page)) throw new UsageError(`페이지 이름이 아니다: ${page}. p1처럼 적는다.`)
+  if (!/^p[1-9]\d*$/.test(page)) throw new UsageError(`Not a page name: ${page}. Write it like p1.`)
   return { values, url: undefined, at: { space: required('space', values.space), page } }
 }
 
@@ -258,21 +261,21 @@ async function measure({ values, url, at }: Read, io: Io): Promise<Done> {
   const before = values.against === undefined ? undefined : previous(resolve(io.cwd, values.against))
   const { rules, palette, file } = basis(chosen, values.design, values.rule !== undefined, io)
   const now = { ...(url === undefined ? {} : { url }), sizes: sizes.map(sizeName), rules, palette }
-  // 견줄 수 없으면 재기 전에 알린다.
+  // If they cannot be compared, says so before measuring.
   if (before) same(before.conditions, now)
   const dir = folder(values.out, io)
   const wait = values['wait-for']
   const body: CliDesignCheck = { ...at, sizes, rules, palette, ...(wait === undefined ? {} : { waitFor: wait }) }
   const r = await call(io, 'POST', '/design/check', CliDesignChecked, body, CHECK_MS)
-  // 이미 연 페이지의 주소는 재고 나서야 안다. 앞의 결과를 덮어쓰기 전에 본다.
+  // The address of an already open page is known only after measuring. Checks before overwriting the earlier result.
   if (before) same(before.conditions, r.report.conditions)
   save(dir, r)
   const against = before && (compare(before, r.report) as Compared)
-  const using = file ?? (chosen.includes('token') ? '없음(DESIGN.md가 없다)' : '보지 않음')
+  const using = file ?? (chosen.includes('token') ? 'none (no DESIGN.md)' : 'not checked')
   return { ...r, against, asked: url, basis: using, dir }
 }
 
-/** 화면을 검사한다. 0 오류 없음, 1 오류가 있거나 검사하지 못함, 2 잘못된 사용법이나 견줄 수 없음, 3 사용자가 조작 중. */
+/** Checks a screen. 0 no errors, 1 errors found or could not check, 2 incorrect use or cannot be compared, 3 the user is in control. */
 async function check(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
   const read = readArgs(argv)
   const asJson = read.values.json
@@ -289,7 +292,7 @@ async function check(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
       return 2
     }
     if (!(e instanceof CliError)) throw e
-    // 안내문은 코드로 할 일을 찾는다.
+    // The instructions decide what to do by the code.
     failed(e.code ?? 'failed', e.code && !asJson ? `${e.message} (${e.code})` : e.message)
     return isWaiting(e.code) ? 3 : 1
   }
@@ -302,6 +305,6 @@ async function check(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
 }
 
 export async function design(command: string | undefined, argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
-  if (command !== 'check') throw new UsageError(`모르는 디자인 명령: ${command ?? '(없음)'}`)
+  if (command !== 'check') throw new UsageError(`Unknown design command: ${command ?? '(none)'}`)
   return check(argv, io)
 }

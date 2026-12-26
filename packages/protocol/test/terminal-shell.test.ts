@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest'
 import { ShellChoice } from '../src/terminal-shell.js'
 
-test('기본 셸의 경로와 인수, 배포판은 서로 다른 필드로 검증한다', () => {
+test('the path and arguments of the default shell and the distribution are validated as separate fields', () => {
   for (const bad of [
     { shell: 'cmd.exe', wslDistro: 'Ubuntu' },
     { shell: 'wsl.exe', wslDistro: '--help' },

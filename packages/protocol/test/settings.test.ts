@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import { DEFAULT_SETTINGS, mergeSettings, readStoredSettings, SettingsPatch, SKINS } from '../src/index.js'
 
-describe('설정', () => {
-  test('링크 설정이 없는 기기는 메뉴를 띄우고 다른 설정을 바꿔도 선택을 보존한다', () => {
+describe('settings', () => {
+  test('a device without a link setting shows the menu, and the choice survives changes to other settings', () => {
     expect(mergeSettings(DEFAULT_SETTINGS, {}).terminalLinkClickBehavior).toBe('actions')
     const value = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse({ terminalLinkClickBehavior: 'none' }))
     expect(mergeSettings(value, { theme: 'light' }).terminalLinkClickBehavior).toBe('none')
     expect(SettingsPatch.safeParse({ terminalLinkClickBehavior: 'invalid' }).success).toBe(false)
   })
 
-  test('이전 채팅 옵션을 읽고 새 키가 있으면 우선한다', () => {
+  test('reads earlier chat options and prefers the new key if present', () => {
     const old = { promptSuggestions: true, markNewMessages: false }
     expect(mergeSettings(DEFAULT_SETTINGS, old)).toMatchObject({
       nativeChatPromptSuggestions: true,
@@ -20,7 +20,7 @@ describe('설정', () => {
     ).toMatchObject({ nativeChatPromptSuggestions: false, nativeChatMarkNewMessages: true })
   })
 
-  test('기본값', () => {
+  test('defaults', () => {
     expect(DEFAULT_SETTINGS.theme).toBe('dark')
     expect(DEFAULT_SETTINGS.skin).toBe('pitter')
     expect(DEFAULT_SETTINGS.terminalSize).toBe(14)
@@ -35,7 +35,7 @@ describe('설정', () => {
     expect(DEFAULT_SETTINGS.usage).toEqual({ alert80: true, handoff: true, stopAt50: false })
   })
 
-  test('부분 PATCH를 받고 틀린 값은 거절한다', () => {
+  test('accepts a partial PATCH and rejects wrong values', () => {
     expect(SettingsPatch.safeParse({ theme: 'light' }).success).toBe(true)
     expect(SettingsPatch.safeParse({ notify: { dnd: true } }).success).toBe(true)
     expect(SettingsPatch.safeParse({ skin: 'blue', terminalSize: 14 }).success).toBe(true)
@@ -45,7 +45,7 @@ describe('설정', () => {
     expect(SettingsPatch.safeParse({ skin: '#000000' }).success).toBe(false)
   })
 
-  test('mergeSettings는 맞는 값만 덮고 나머지는 그대로 둔다', () => {
+  test('mergeSettings overwrites only valid values and leaves the rest', () => {
     const s = mergeSettings(DEFAULT_SETTINGS, { theme: 'light', notify: { dnd: true }, skin: '#000', junk: 1 })
     expect(s.theme).toBe('light')
     expect(s.notify).toEqual({ ...DEFAULT_SETTINGS.notify, dnd: true })
@@ -56,7 +56,7 @@ describe('설정', () => {
   })
 })
 
-test('이전 설정에 입력 기본값을 채우고 터미널 범위를 검증한다', () => {
+test('fills in input defaults for earlier settings and validates terminal ranges', () => {
   expect(mergeSettings(DEFAULT_SETTINGS, { theme: 'light' })).toMatchObject({
     cursorStyle: 'block',
     cursorBlink: true,
@@ -67,7 +67,7 @@ test('이전 설정에 입력 기본값을 채우고 터미널 범위를 검증�
   }
 })
 
-test('모든 표시·입력 옵션의 선택값을 보존하고 잘못된 개별 값은 무시한다', async () => {
+test('keeps chosen values of every display and input option and ignores individual invalid values', async () => {
   const { PREFERENCE_OPTIONS, preferenceKeys } = await import('../src/index.js')
   for (const key of preferenceKeys) {
     const options = PREFERENCE_OPTIONS[key]
@@ -84,7 +84,7 @@ test('모든 표시·입력 옵션의 선택값을 보존하고 잘못된 개별
   }
 })
 
-test('터미널 색상은 허용한 이름과 6자리 색상 코드만 저장하고 밝은 모드와 분리한다', () => {
+test('terminal colors store only allowed names and 6-digit color codes, kept apart from light mode', () => {
   const dark = { foreground: '#ffeedd', red: '#990000' }
   const light = { cursor: '#123456' }
   const saved = mergeSettings(DEFAULT_SETTINGS, { terminalColorOverrides: dark, terminalColorOverridesLight: light })
@@ -103,7 +103,7 @@ test('터미널 색상은 허용한 이름과 6자리 색상 코드만 저장하
   expect(SettingsPatch.safeParse({ terminalCursorOpacity: 101 }).success).toBe(false)
   expect(SettingsPatch.safeParse({ terminalDividerColorDark: 'var(--line)' }).success).toBe(false)
 })
-test('스크롤 기록 직접 입력 범위와 구분 문자를 검증한다', () => {
+test('validates the typed scrollback range and the separator characters', () => {
   for (const scrollback of [1000, 12345, 25000, 50000])
     expect(SettingsPatch.safeParse({ scrollback }).success).toBe(true)
   for (const scrollback of [999, 1000.1, 50001]) expect(SettingsPatch.safeParse({ scrollback }).success).toBe(false)
@@ -111,7 +111,7 @@ test('스크롤 기록 직접 입력 범위와 구분 문자를 검증한다', (
   for (const terminalWordSeparator of ['', '1\n2', 'x'.repeat(257)])
     expect(SettingsPatch.safeParse({ terminalWordSeparator }).success).toBe(false)
 })
-test('사이드바 색상, 강도, 탭 순서와 레일 표시를 독립적으로 복원한다', () => {
+test('restores sidebar color, strength, tab order and rail display independently', () => {
   expect(mergeSettings(DEFAULT_SETTINGS, {})).toMatchObject({
     leftSidebarAppearanceMode: 'default',
     leftSidebarTintOpacity: 0.08,
@@ -140,7 +140,7 @@ test('사이드바 색상, 강도, 탭 순서와 레일 표시를 독립적으�
   }
 })
 
-test('이전 설정에는 Enter와 대기열을 적용하며 잘못된 키를 거절한다', () => {
+test('applies Enter and the queue to earlier settings and rejects wrong keys', () => {
   expect(mergeSettings(DEFAULT_SETTINGS, {})).toMatchObject({
     chatSendShortcut: 'enter',
     chatQueueFollowUps: true,
@@ -152,7 +152,7 @@ test('이전 설정에는 Enter와 대기열을 적용하며 잘못된 키를 �
   expect(SettingsPatch.safeParse({ chatSendShortcut: 'alt-enter' }).success).toBe(false)
 })
 
-test('스킨이 없던 설정은 기본 스킨으로 읽고, 따로 고른 옛 강조색은 버린다', () => {
+test('settings from before skins are read with the default skin, and an old separately chosen accent color is dropped', () => {
   const old = { theme: 'light', terminalSize: 16 }
   const read = readStoredSettings({ ...old, accent: '#8FB4FF' })
   expect(read).toEqual({ ...DEFAULT_SETTINGS, ...old })
@@ -164,13 +164,13 @@ test('스킨이 없던 설정은 기본 스킨으로 읽고, 따로 고른 옛 �
   expect(readStoredSettings(null)).toEqual(DEFAULT_SETTINGS)
 })
 
-test('스킨은 표에 있는 것만 고른다', () => {
+test('only skins in the table can be chosen', () => {
   for (const skin of SKINS) expect(mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse({ skin })).skin).toBe(skin)
   expect(SettingsPatch.safeParse({ skin: 'neon' }).success).toBe(false)
   expect(mergeSettings(DEFAULT_SETTINGS, { skin: 'neon' }).skin).toBe('pitter')
 })
 
-test('이전 스킨을 읽을 때 테마와 다른 설정을 유지한다', () => {
+test('keeps the theme and other settings when reading an earlier skin', () => {
   for (const [old, skin] of Object.entries({ graphite: 'black', plum: 'purple', sea: 'blue', forest: 'pitter' })) {
     expect(readStoredSettings({ skin: old, theme: 'light', terminalSize: 16 })).toMatchObject({
       skin,

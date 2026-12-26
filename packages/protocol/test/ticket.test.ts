@@ -27,7 +27,7 @@ const ticket = (over: Partial<Ticket> = {}): Ticket => ({
 })
 const member = (over: Partial<Member> = {}): Member => ({
   id: 'm1',
-  name: '서하',
+  name: 'Seoha',
   color: '#D0694A',
   role: '',
   engine: 'claude',

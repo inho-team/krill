@@ -5,24 +5,24 @@ import type { PitterSettings } from './settings.js'
 
 const B64URL = /^[A-Za-z0-9_-]+={0,2}$/
 
-/** 폰이 보내는 푸시 구독(PushSubscription.toJSON()과 기기 언어). */
+/** Push subscription sent by the phone (PushSubscription.toJSON() and the device language). */
 export const PushSubscribeInput = z
   .object({
     endpoint: z
       .string()
       .max(2048)
       .url()
-      .refine((u) => u.startsWith('https://'), 'https 주소만 받는다'),
+      .refine((u) => u.startsWith('https://'), 'Only https addresses are accepted'),
     keys: z.object({ p256dh: z.string().max(200).regex(B64URL), auth: z.string().max(100).regex(B64URL) }).strict(),
     lang: z.enum(['en', 'ko']),
   })
   .strict()
 export type PushSubscribeInput = z.infer<typeof PushSubscribeInput>
 
-/** 이 기기의 푸시 상태. publicKey는 VAPID 공개키(base64url). */
+/** Push status of this device. publicKey is the VAPID public key (base64url). */
 export type PushStatus = { publicKey: string; subscribed: boolean }
 
-/** 폰 앱이 보내는 등록. token은 APNs나 FCM이 그 폰의 앱에 준 주소다. */
+/** Registration sent by the phone app. token is the address that APNs or FCM gave to the app on that phone. */
 export const AppPushInput = z.discriminatedUnion('platform', [
   z
     .object({
@@ -47,38 +47,38 @@ export const AppPushInput = z.discriminatedUnion('platform', [
 ])
 export type AppPushInput = z.infer<typeof AppPushInput>
 
-/** 이 폰 앱의 알림 상태. ready는 이 컴퓨터에 그 폰으로 보낼 키가 있는지다. */
+/** Notification status of this phone app. ready is whether this computer has the key for sending to that phone. */
 export type AppPushStatus = { subscribed: boolean; ready: { ios: boolean; android: boolean } }
 
 export type AlertKind = 'needsYou' | 'workDone' | 'inbox' | 'pushPr' | 'bell' | 'alert80' | 'phone' | 'test'
 
-/** 알림 하나. tag가 같은 알림은 폰에서 하나로 겹친다. */
+/** One notification. Notifications with the same tag collapse into one on the phone. */
 export type Alert = {
   kind: AlertKind
   name?: string
   detail?: string
   tag: string
-  /** 답이 필요한 브라우저 공간. 누르면 그 공간을 연다. */
+  /** The browser space that needs an answer. Tapping opens that space. */
   space?: string
-  /** 앱 조작을 부탁한 채팅. 누르면 그 채팅을 연다. */
+  /** The chat that asked to control an app. Tapping opens that chat. */
   chat?: { hostId: string; sessionId: string }
-  /** 이 일을 하는 Bot의 이름. name은 대화 제목일 수도 있다. */
+  /** Name of the Bot doing this work. name may also be a conversation title. */
   bot?: string
-  /** 기다리거나 마친 대화. */
+  /** The conversation that is waiting or finished. */
   session?: { hostId: string; sessionId: string }
-  /** 답을 기다리는 워크플로 실행. */
+  /** The workflow run waiting for an answer. */
   run?: string
-  /** 부탁한 일. detail은 handoff면 이유, login·permission이면 사이트, use·front면 앱과 기기다. */
+  /** The requested thing. detail is the reason for handoff, the site for login and permission, and the app and device for use and front. */
   ask?: BrowserAsk['kind'] | ComputerAsk['kind']
 }
 
-/** 방해 금지 시간(지역 시각 23:00–08:00). */
+/** Do not disturb hours (23:00–08:00 local time). */
 export function quietHour(date: Date): boolean {
   const h = date.getHours()
   return h >= 23 || h < 8
 }
 
-/** 설정으로 이 알림을 보내도 되는지. Phone alert 노드와 시험은 항목 설정과 무관하다. */
+/** Whether the settings allow this notification. Phone alert nodes and tests are independent of the item settings. */
 export function alertAllowed(s: PitterSettings, kind: AlertKind, date: Date): boolean {
   if (kind === 'test') return true
   if (s.notify.dnd && quietHour(date)) return false
@@ -183,15 +183,15 @@ const APP_TEXT: Record<'en' | 'ko', AppText> = {
   },
 }
 /**
- * 폰 앱에 보내는 제목과 본문. Apple과 Google의 서버가 읽을 수 있고 잠긴 화면에도 뜬다.
- * 그래서 종류와 Bot 이름만 적고 대화 제목, 질문, 명령, 사이트는 넣지 않는다.
+ * Title and body sent to the phone app. Apple's and Google's servers can read them, and they also appear on the lock screen.
+ * So they only carry the kind and the Bot name, never conversation titles, questions, commands or sites.
  */
 export function appAlertText(lang: 'en' | 'ko', a: Alert): Text {
   const { title, body } = APP_TEXT[lang][a.kind]
   return { title: title((a.bot ?? '').slice(0, 60)), body }
 }
 
-/** 알림 제목과 본문(기기 언어). */
+/** Title and body of a notification (in the device language). */
 export function alertText(lang: 'en' | 'ko', a: Alert): Text {
   return TEXT[lang][a.kind](a)
 }

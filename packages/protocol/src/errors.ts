@@ -1,4 +1,4 @@
-/** 화면에 보여 줄 오류 코드. orcaMethod가 있으면 orca 응답이 원인이다(설계 6.3). */
+/** Error codes to show on screen. With orcaMethod, the cause is an orca response (design 6.3). */
 export type ApiErrorCode =
   | 'unauthorized'
   | 'forbidden'
@@ -9,9 +9,9 @@ export type ApiErrorCode =
   | 'host_disconnected'
   | 'orca_error'
   | 'orca_unexpected_response'
-  /** 요청이 처리됐는지 알 수 없다. 같은 요청 ID로만 다시 부른다. */
+  /** It is unknown whether the request was handled. Call again only with the same request ID. */
   | 'outcome_unknown'
-  /** 터미널에 본문을 쓴 뒤 Enter가 처리됐는지 확인할 수 없다. */
+  /** After writing the body to the terminal, it cannot be confirmed that Enter was handled. */
   | 'terminal_submit_unknown'
   | 'pairing_failed'
   | 'browser_unavailable'
@@ -21,7 +21,7 @@ export type ApiErrorCode =
   | 'space_closed'
   | 'blocked_url'
   | 'bad_url'
-  /** 에이전트 브라우저(설계 6.4). */
+  /** Agent browser (design 6.4). */
   | 'busy'
   | 'stale_ref'
   | 'ambiguous'
@@ -31,48 +31,48 @@ export type ApiErrorCode =
   | 'navigation_failed'
   | 'script_error'
   | 'run_ended'
-  /** 제어권이 사용자에게 있거나, 사용자의 답을 기다린다. */
+  /** The user is in control, or it is waiting for the user's answer. */
   | 'user_in_control'
   | 'waiting_approval'
   | 'denied'
-  /** 화면에서 본 요청이 이미 끝났거나 바뀌었다. */
+  /** The request seen on screen already ended or changed. */
   | 'request_gone'
-  /** 그 기기의 orca가 이런 답(여러 개, 직접 쓴 글)을 받지 못한다. */
+  /** orca on that device does not accept this kind of answer (several choices, typed text). */
   | 'answer_unsupported'
-  /** 고른 요소를 보낼 채팅이 닫혔다 */
+  /** The chat to send the picked element to was closed */
   | 'session_gone'
-  /** 그 기기의 orca가 채팅 그림을 받지 못한다 */
+  /** orca on that device does not accept chat images */
   | 'no_images'
-  /** 그사이 다른 화면이 공간을 가져가 조작한다. */
+  /** Another screen took over the space in the meantime and is controlling it. */
   | 'elsewhere'
-  /** 저장한 서버의 파일 일. 까닭은 FileError의 failure에 있다. */
+  /** File operations on saved servers. The reason is in failure of FileError. */
   | 'file_failed'
-  /** 원격 관리 잠금. locked는 풀고 다시 부르면 된다. */
+  /** Remote admin lock. For locked, unlock it and call again. */
   | 'locked'
   | 'pin_not_set'
   | 'pin_wrong'
   | 'pin_locked'
   | 'passkey_failed'
-  /** 이 요청은 지금 쓰는 접속을 끊는다. 사용자에게 확인하고 다시 부른다. */
+  /** This request cuts off the connection in use. Confirm with the user and call again. */
   | 'would_disconnect'
   | 'internal'
-  /** Pitter 데몬 연결(daemon_bad_code 등). */
+  /** Connecting to the Pitter daemon (daemon_bad_code and so on). */
   | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed' | 'update_reverted' | 'update_timeout' | 'update_older' | 'screen_failed'}`
-  /** 다른 기기에 pitter 명령을 설치할 수 없다. */
+  /** The pitter command cannot be installed on another device. */
   | `cli_${'tailscale_missing' | 'tailscale_error' | 'port_busy' | 'no_bundle'}`
-  /** Apple이나 Google이 알림을 받지 않았다. */
+  /** Apple or Google did not accept the notification. */
   | 'push_failed'
-  /** 영상 엔진이나 준비물(ffmpeg 등)이 이 컴퓨터에 없다. */
+  /** This computer lacks the video engine or something it needs (ffmpeg and so on). */
   | 'video_unavailable'
-  /** 자료를 읽거나 찾는 부분이 이 앱에 없거나 멈췄다. */
+  /** The part that reads and searches sources is missing from this app or has stopped. */
   | 'knowledge_unavailable'
-  /** 기기의 앱 조작을 켤 수 없다. */
+  /** App control on the device cannot be turned on. */
   | `computer_${'bad_code' | 'wrong_host' | 'no_control' | 'pair_failed' | 'unreachable'}`
 
 export type ApiError = {
   code: ApiErrorCode
   message: string
   orcaMethod?: string
-  /** 검증 실패에서 틀린 칸(있을 때). */
+  /** The field that was wrong in a failed validation (if any). */
   field?: string
 }

@@ -1,12 +1,12 @@
 import * as z from 'zod'
 import { looksSecret, safeToolPath } from './bot-tool.js'
 
-// 3D 장면(설계: pitter-3d-tab). 명령과 서버가 같은 규칙으로 폴더를 검사한다.
+// 3D scenes (design: pitter-3d-tab). The CLI and the server check the folder with the same rules.
 
 export const SCENE_MANIFEST = 'scene.json'
 export const SCENE_MAX_FILES = 64
 export const SCENE_MAX_BYTES = 20 * 1024 * 1024
-/** 장면마다 남기는 판 수. */
+/** Number of versions kept per scene. */
 export const SCENE_KEEP_VERSIONS = 10
 const TYPES = /\.(json|js|png|jpg|webp|glb)$/
 
@@ -25,11 +25,11 @@ const amount = z.number().min(0).max(2)
 
 export const SceneManifest = z
   .object({
-    /** 키트의 큰 판 번호. */
+    /** Major version number of the kit. */
     kit: z.literal(1),
     name: SceneName,
     title: line(80),
-    /** 빼면 빈 장면에서 시작한다. start는 [동쪽 m, 남쪽 m, 보는 방향(북 0, 동 90)]이다. */
+    /** If omitted, it starts from an empty scene. start is [metres east, metres south, viewing direction (north 0, east 90)]. */
     place: z
       .object({
         id: SceneName,
@@ -37,25 +37,25 @@ export const SceneManifest = z
       })
       .strict()
       .optional(),
-    /** 1이 보통이고 0이면 없다. */
+    /** 1 is normal and 0 means none. */
     traffic: amount.optional(),
     people: amount.optional(),
     snow: amount.optional(),
     signs: amount.optional(),
-    /** 가져온 모형과 그림의 출처. 탭에 항상 보인다. */
+    /** Sources of imported models and images. Always shown on the tab. */
     credits: z.array(line(200)).max(20).optional(),
   })
   .strict()
 export type SceneManifest = z.infer<typeof SceneManifest>
 
-/** 경로 → base64 내용. */
+/** Path → base64 contents. */
 export const SceneFiles = z.record(z.string(), z.base64())
 export type SceneFiles = z.infer<typeof SceneFiles>
 
-/** 올린 장면을 받을 수 없다. 이유를 에이전트에게 그대로 보여 준다. */
+/** The uploaded scene cannot be accepted. The reason is shown to the agent as is. */
 export class SceneRefused extends Error {}
 
-/** base64 글이 담은 바이트 수. */
+/** Number of bytes held by base64 text. */
 const sizeOf = (b64: string) => (b64.length / 4) * 3 - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0)
 export const sceneBytes = (files: SceneFiles): number => Object.values(files).reduce((n, f) => n + sizeOf(f), 0)
 
@@ -63,33 +63,34 @@ function textOf(path: string, b64: string): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
   } catch {
-    throw new SceneRefused(`UTF-8 글 파일이 아니다: ${path}`)
+    throw new SceneRefused(`Not a UTF-8 text file: ${path}`)
   }
 }
 
-/** 장면 폴더의 규칙을 확인하고 설명 파일을 돌려준다. */
+/** Checks the rules for a scene folder and returns its manifest. */
 export function checkSceneFiles(files: SceneFiles): SceneManifest {
   const paths = Object.keys(files)
-  if (paths.length > SCENE_MAX_FILES) throw new SceneRefused(`파일이 ${SCENE_MAX_FILES}개를 넘는다.`)
+  if (paths.length > SCENE_MAX_FILES) throw new SceneRefused(`More than ${SCENE_MAX_FILES} files.`)
   if (sceneBytes(files) > SCENE_MAX_BYTES)
-    throw new SceneRefused(`파일을 합쳐 ${SCENE_MAX_BYTES / 1024 / 1024}MB를 넘는다.`)
+    throw new SceneRefused(`The files add up to more than ${SCENE_MAX_BYTES / 1024 / 1024}MB.`)
   const seen = new Set<string>()
   for (const p of paths) {
-    if (!safeToolPath(p)) throw new SceneRefused(`받을 수 없는 경로다: ${p.slice(0, 80)}`)
-    if (!TYPES.test(p)) throw new SceneRefused(`받지 않는 파일이다: ${p}. json, js, png, jpg, webp, glb만 된다.`)
-    if (seen.has(p.toLowerCase())) throw new SceneRefused(`대소문자만 다른 경로가 있다: ${p}`)
+    if (!safeToolPath(p)) throw new SceneRefused(`Path not allowed: ${p.slice(0, 80)}`)
+    if (!TYPES.test(p))
+      throw new SceneRefused(`File type not allowed: ${p}. Only json, js, png, jpg, webp and glb are accepted.`)
+    if (seen.has(p.toLowerCase())) throw new SceneRefused(`Paths differ only in case: ${p}`)
     seen.add(p.toLowerCase())
     if (/\.(json|js)$/.test(p) && looksSecret(textOf(p, files[p]!)))
-      throw new SceneRefused(`토큰이나 키로 보이는 값이 있다: ${p}. 빼고 다시 올린다.`)
+      throw new SceneRefused(`Contains a value that looks like a token or key: ${p}. Remove it and upload again.`)
   }
   const raw = files[SCENE_MANIFEST]
-  if (raw === undefined) throw new SceneRefused(`${SCENE_MANIFEST}이 없다.`)
+  if (raw === undefined) throw new SceneRefused(`${SCENE_MANIFEST} is missing.`)
   let data: unknown
   try {
     data = JSON.parse(textOf(SCENE_MANIFEST, raw))
   } catch (e) {
     if (e instanceof SceneRefused) throw e
-    throw new SceneRefused(`${SCENE_MANIFEST}이 JSON이 아니다.`)
+    throw new SceneRefused(`${SCENE_MANIFEST} is not JSON.`)
   }
   const parsed = SceneManifest.safeParse(data)
   if (parsed.success) return parsed.data
@@ -97,12 +98,12 @@ export function checkSceneFiles(files: SceneFiles): SceneManifest {
   const keys = issue?.code === 'unrecognized_keys' ? issue.keys.join(', ') : ''
   throw new SceneRefused(
     keys
-      ? `${SCENE_MANIFEST}에 모르는 칸이 있다: ${keys.slice(0, 200)}`
-      : `${SCENE_MANIFEST}의 ${issue?.path.join('.') || '내용'}을 확인한다.`,
+      ? `${SCENE_MANIFEST} has unknown fields: ${keys.slice(0, 200)}`
+      : `Check ${issue?.path.join('.') || 'the contents'} in ${SCENE_MANIFEST}.`,
   )
 }
 
-/** 해시를 낼 글. 경로 순서와 무관하게 같은 내용이면 같다. */
+/** The text to hash. The same contents give the same text regardless of path order. */
 export const sceneCanonical = (files: SceneFiles): string =>
   JSON.stringify(
     Object.keys(files)
@@ -119,15 +120,15 @@ export const SceneVersion = z.object({
   at: z.number(),
 })
 export type SceneVersion = z.infer<typeof SceneVersion>
-/** 장면 하나. 판은 오래된 것부터다. */
+/** One scene. Versions are listed from the oldest. */
 export const Scene = z.object({ name: SceneName, versions: z.array(SceneVersion).min(1), createdAt: z.number() })
 export type Scene = z.infer<typeof Scene>
 
-/** available이 false면 이 앱에 장면 키트가 없다. */
+/** With available false, this app has no scene kit. */
 export type SceneSnapshot = { available: boolean; scenes: Scene[] }
 export type SceneServerMessage = { v: 1; type: 'scenes.changed' } & SceneSnapshot
 
-// 명령 경로
+// CLI routes
 
 export const CliSceneSave = z.object({ files: SceneFiles }).strict()
 export const CliSceneSaved = z.object({ scene: Scene, n: z.number(), same: z.boolean() })
@@ -135,7 +136,7 @@ export type CliSceneSaved = z.infer<typeof CliSceneSaved>
 export const CliSceneSource = z.object({ name: SceneName, n: z.number(), files: SceneFiles })
 export type CliSceneSource = z.infer<typeof CliSceneSource>
 
-/** 찍을 자리. height를 주면 떠서 본다. */
+/** Where to take the picture from. With height, it looks from the air. */
 export const SceneSpot = z
   .object({
     x: meters,
@@ -150,11 +151,11 @@ export const CliSceneShot = z.object({ n: z.int().min(1).optional(), view: Scene
 export type CliSceneShot = z.infer<typeof CliSceneShot>
 export const CliSceneShotResult = z.object({
   n: z.number(),
-  /** 화면(base64 PNG). */
+  /** The screen (base64 PNG). */
   png: z.string(),
-  /** 장면이 낸 오류. */
+  /** Errors raised by the scene. */
   error: z.string().nullable(),
-  /** 첫 화면이 나왔는가. */
+  /** Whether the first screen appeared. */
   ready: z.boolean(),
   fps: z.number().nullable(),
 })

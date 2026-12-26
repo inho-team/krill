@@ -13,7 +13,7 @@ const s: ChannelSnapshot = {
       ref: null,
       sessionId: 's-b',
       state: 'done',
-      flow: { id: 'f', name: '영상', runId: 'fr', number: 1, posted: 2, step: '' },
+      flow: { id: 'f', name: 'Video', runId: 'fr', number: 1, posted: 2, step: '' },
     },
   ],
   sessions: [
@@ -34,10 +34,10 @@ const said = (author: string, more: Partial<ChannelMessage> = {}): ChannelMessag
   ...more,
 })
 
-test('업무 절차의 답은 마지막 세션이 아니라 그 답을 쓴 세션을 연다', () => {
+test('an answer in a work procedure opens the session that wrote it, not the last session', () => {
   expect(messageSession(s, said('a'))?.sessionId).toBe('s-a')
   expect(messageSession(s, said('b'))?.sessionId).toBe('s-b')
   expect(messageSession(s, said('a', { sessionId: 's-b' }))?.sessionId).toBe('s-b')
-  // 세션 없이 글로만 답한 단계에는 열 세션이 없다.
+  // A step that answered only in text, without a session, has no session to open.
   expect(messageSession(s, said('c'))).toBeUndefined()
 })
