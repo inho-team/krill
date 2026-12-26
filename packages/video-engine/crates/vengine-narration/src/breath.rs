@@ -11,7 +11,7 @@ const FADE: usize = 100;
 const PEAK: u16 = 1600;
 const SILENCE_DB: f64 = -44.0;
 
-/// 원본 samples를 10ms 단위로 측정해 200ms 이상 조용한 구간 안의 온전한 프레임을 찾는다.
+/// Measures the original samples in 10ms steps and finds the whole frames inside quiet stretches of at least 200ms.
 fn gaps(samples: &[i16]) -> Vec<Gap> {
     let mut start = None;
     let mut found = Vec::new();
@@ -37,7 +37,7 @@ fn gaps(samples: &[i16]) -> Vec<Gap> {
     found
 }
 
-/// samples에서 cuts의 무음만 덜어내고 양쪽에 짧은 페이드를 둔다.
+/// Removes only the silence in cuts from samples, with short fades on both sides.
 fn trim(samples: &[i16], cuts: &[Gap]) -> Result<Vec<i16>, &'static str> {
     let mut output = Vec::with_capacity(samples.len());
     let mut cursor = 0;
@@ -48,7 +48,7 @@ fn trim(samples: &[i16], cuts: &[Gap]) -> Result<Vec<i16>, &'static str> {
             .iter()
             .any(|x| x.unsigned_abs() >= PEAK)
         {
-            return Err("절단점에 큰 소리가 있습니다. 해당 프레임을 보호하세요");
+            return Err("there is loud sound at a cut point. Protect that frame");
         }
         output.extend_from_slice(&samples[cursor..a - FADE]);
         for i in 0..FADE {
@@ -65,7 +65,7 @@ fn trim(samples: &[i16], cuts: &[Gap]) -> Result<Vec<i16>, &'static str> {
     Ok(output)
 }
 
-/// full 옆의 문장·단어 기록과 protect의 추가 구간을 보호해 쉼을 계획하고 out이 있으면 새 파일에 쓴다.
+/// Plans pauses while protecting the sentence and word records next to full and the extra ranges in protect, and writes a new file when out is given.
 pub fn edit(
     full: &Path,
     protect: Option<&Path>,
@@ -78,11 +78,11 @@ pub fn edit(
         || spec.bits_per_sample != 16
         || spec.sample_format != hound::SampleFormat::Int
     {
-        return Err("24 kHz 모노 PCM16 WAV가 필요합니다".into());
+        return Err("a 24 kHz mono PCM16 WAV is required".into());
     }
     let samples = wav.samples::<i16>().collect::<Result<Vec<_>, _>>()?;
     let frames = samples.len().div_ceil(STEP) as u32;
-    let dir = full.parent().ok_or("녹음 폴더가 없습니다")?;
+    let dir = full.parent().ok_or("no recording folder")?;
     let lines: Vec<SplitEntry> = serde_json::from_slice(&std::fs::read(dir.join("split.json"))?)?;
     let mut protected: Vec<Gap> = match protect {
         Some(file) => serde_json::from_slice(&std::fs::read(file)?)?,
@@ -95,7 +95,7 @@ pub fn edit(
             || (line.start - last).abs() > 0.01
             || line.end <= line.start
         {
-            return Err("전체 녹음의 연속된 분할 기록이 필요합니다".into());
+            return Err("a continuous split record of the whole recording is required".into());
         }
         last = line.end;
         let at = (line.start * FPS as f32) as u32;
@@ -106,7 +106,7 @@ pub fn edit(
         let words: LineWords =
             serde_json::from_slice(&std::fs::read(dir.join(format!("{}.words.json", line.id)))?)?;
         if words.id != line.id || words.words.is_empty() {
-            return Err("단어 기록을 확인하세요".into());
+            return Err("check the word records".into());
         }
         for w in words.words {
             if w.text
@@ -120,7 +120,7 @@ pub fn edit(
         }
     }
     if last == 0.0 || (last - samples.len() as f32 / RATE as f32).abs() > 0.01 {
-        return Err("녹음과 분할 기록의 길이가 다릅니다".into());
+        return Err("the recording and the split record have different lengths".into());
     }
     let plan = Plan::new(&gaps(&samples), &protected, frames, 3, 4)?;
     let result = trim(&samples, plan.cuts())?;
@@ -128,7 +128,7 @@ pub fn edit(
         let mut tmp = tempfile::NamedTempFile::new_in(
             std::path::absolute(path)?
                 .parent()
-                .ok_or("출력 폴더가 없습니다")?,
+                .ok_or("no output folder")?,
         )?;
         let mut writer = hound::WavWriter::new(&mut tmp, spec)?;
         for sample in result {
@@ -144,7 +144,7 @@ pub fn edit(
 mod tests {
     use super::*;
 
-    /// 앞뒤 여백과 보호 구간을 그대로 두고 절단부의 큰 소리를 거부하는지 검사한다.
+    /// Checks that leading and trailing margins and protected ranges stay as they are and that loud sound at a cut is rejected.
     #[test]
     fn protected_and_loud() {
         let mut data = vec![0; 48 * STEP];
