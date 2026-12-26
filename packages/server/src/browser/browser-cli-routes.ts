@@ -13,7 +13,7 @@ import type { Context, Hono } from 'hono'
 import * as z from 'zod'
 import { ko } from 'zod/locales'
 import type { BrowserAgents } from './browser-agent.js'
-import { BROWSER_STATUS } from './browser-routes.js'
+import { BROWSER_STATUS } from './browser-status.js'
 import { BrowserError } from './browser-url.js'
 import { toApiError } from '../shared/http.js'
 

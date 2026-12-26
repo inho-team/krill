@@ -1632,6 +1632,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       back: async () => {},
       reload: async () => {},
       close: async () => {},
+      reclaim: async () => {},
       finishSpace: async () => {},
       takeSpace: async () => {},
       watch: () => ({ send: () => {}, close: () => {} }),

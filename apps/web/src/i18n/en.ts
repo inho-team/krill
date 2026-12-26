@@ -777,7 +777,7 @@ export const en = {
   'browser.importSiteFind': 'Find a site',
   'browser.importSiteCookies': '{n} cookies',
   'browser.importKeychain':
-    'If macOS asks to use the {name} encryption key, allow it. Existing cookies for the same sites are replaced.',
+    'If macOS asks to use the {name} encryption key, click Allow. Always Allow would let other programs on this Mac read that key without asking. Existing cookies for the same sites are replaced.',
   'browser.importDo': 'Import',
   'browser.importing': 'Importing…',
   'browser.importFile': 'Cookie file (JSON)…',
@@ -961,6 +961,9 @@ export const en = {
   'browser.passkey.cancel': 'Cancel passkey',
   'browser.passkey.open': 'Open in default browser',
   'browser.popupBlocked': 'Blocked a new window from {host}.',
+  'browser.lent': 'A phone is controlling this tab',
+  'browser.lentHint': 'Viewing it here closes it on the phone.',
+  'browser.reclaim': 'View here',
   'browser.popupOpen': 'Open',
   'browser.popupDismiss': 'Dismiss',
   'browser.retrying': 'This page reopens on its own once your dev server is up.',

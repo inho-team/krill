@@ -311,6 +311,20 @@ test('파일을 끄는 동안 받는 칸이 뜨고, 놓으면 미리 본다', as
   expect(zone()).toBeNull()
 })
 
+test('폰에 빌려준 탭은 페이지를 놓지 않고, 여기서 보기로 가져온다', async () => {
+  const t = await rig()
+  t.push({ remote: true })
+  await settle()
+  expect(bridge.at(-1)).toBe('detach me-p1')
+  expect(screen.queryByRole('combobox', { name: 'Address' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'View here' }))
+  await settle()
+  expect(t.fake.browserCalls).toContain('reclaim me-p1')
+  t.push()
+  await settle()
+  expect(bridge.at(-1)).toBe(PLACED)
+})
+
 test('말한 글을 페이지의 입력 칸에 넣고, 고른 칸이 없으면 다시 넣을 수 있게 남긴다', async () => {
   const typed: string[] = []
   let field = false

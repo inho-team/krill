@@ -1,4 +1,5 @@
 // 시험은 임시 폴더에 만든 자료만 읽는다. 실제 브라우저와 키체인은 건드리지 않는다.
+import { spawnSync } from 'node:child_process'
 import { createCipheriv, createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { BrowserImporter } from '../src/browser/browser-import/index.js'
 import { chromiumKey, firefoxPlace, parseCookieFile } from '../src/browser/browser-import/cookies.js'
 import { unpackMozLz4 } from '../src/browser/browser-import/lz4.js'
+import { sweepCopies } from '../src/browser/browser-import/snapshot.js'
 import { readProfilesIni } from '../src/browser/browser-import/sources.js'
 import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
@@ -320,4 +322,13 @@ test('크롬의 비밀번호를 풀어 넣고, 쿠키와 함께여도 키체인�
   expect(await t.importer.run({ ...run, profile: 'Default', cookies: false })).toEqual({
     passwords: { failed: 'empty' },
   })
+})
+
+test('강제로 끝난 앱이 남긴 복사본만 지운다', async () => {
+  const dir = home
+  const gone = spawnSync(process.execPath, ['-e', '']).pid
+  for (const name of [`pitter-import-${gone}-abc`, `pitter-import-${process.pid}-abc`, 'pitter-import-abc', 'other'])
+    mkdirSync(join(dir, name))
+  await sweepCopies(dir)
+  expect(readdirSync(dir).sort()).toEqual(['other', `pitter-import-${process.pid}-abc`, 'pitter-import-abc'].sort())
 })

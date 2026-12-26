@@ -23,7 +23,8 @@ export type SavedGroups = {
 export const MAIN_GROUP = 'main'
 export const oneGroup = (): TabGroups => ({ layout: MAIN_GROUP, of: {}, shown: {}, focused: MAIN_GROUP })
 
-export const groupIds = (g: TabGroups): string[] => [...locate(g.layout).panes.keys()]
+export const layoutIds = (layout: Layout): string[] => [...locate(layout).panes.keys()]
+export const groupIds = (g: TabGroups): string[] => layoutIds(g.layout)
 export const tabsIn = <T extends { id: string }>(g: TabGroups, tabs: T[], group: string): T[] =>
   tabs.filter((t) => g.of[t.id] === group)
 /** 이 탭이 지금 어느 그룹에서든 보이는지. */

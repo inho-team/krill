@@ -624,6 +624,7 @@ export function fakeClient(
       back: (id) => browser(`back ${id}`),
       reload: (id) => browser(`reload ${id}`),
       close: (id) => browser(`close ${id}`),
+      reclaim: (id) => browser(`reclaim ${id}`),
       finishSpace: (id) => browser(`finish ${id}`),
       takeSpace: (id, remote) => browser(`take ${id}${remote ? ' remote' : ''}`),
       watch: (pageId, handlers) => {
