@@ -1,4 +1,4 @@
-// 설치한 앱이 비밀을 잠그는 키체인. 이름은 old-key.ts가 정한다.
+// The keychain the installed app seals secrets with. old-key.ts decides its name.
 import { safeStorage } from 'electron'
 import type { Cipher } from './login-store.js'
 import { moveKeys, type Reseal } from './move-keys.js'
@@ -10,17 +10,17 @@ export function createKeychain(o: { mac: boolean; isolated: boolean }) {
     open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
   }
   if (!o.mac) return { cipher: stored }
-  // 격리한 빌드는 설치본의 이전 키도 열지 않는다.
+  // An isolated build does not open the old keys of the installed app either.
   const old = macOldKeys(oldNames(process.execPath, o.isolated), process.execPath)
   return {
     cipher: withOldKeys(stored, old),
-    /** 이전 판이 열 수 있는 키를 없앤다. 확인 창이 뜨면 답할 때까지 끝나지 않는다. */
+    /** Removes the keys that older releases can open. If macOS asks for confirmation, this waits for the answer. */
     move: async (dir: string, cipher: Cipher, secrets: (reseal: Reseal) => Promise<void>) => {
       try {
         const done = await moveKeys({ dir, cipher, old, secrets })
-        if (done !== 'none') console.log(`[pitter] 키체인 항목 옮기기: ${done}`)
+        if (done !== 'none') console.log(`[pitter] keychain items: ${done}`)
       } catch {
-        console.error('[pitter] 키체인 항목을 옮기지 못했다. 다음에 켤 때 다시 한다')
+        console.error('[pitter] could not move the keychain items, will retry on the next launch')
       }
     },
   }

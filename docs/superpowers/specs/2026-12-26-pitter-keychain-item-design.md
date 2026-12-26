@@ -1,144 +1,129 @@
-# 키체인 항목 옮기기 설계
+# Moving the keychain item
 
-- 날짜: 2026-12-26
-- 상태: 승인(사용자, 2026-12-26). A 방식으로 구현하고 이전 항목 두 개를 지운다. 공개판의 공증은 아직 확인하지 않았다
-- 관련: [잔여 업무 장부](../plans/2026-12-24-pitter-remaining-work.md)의 "키체인 보호", [내부 이름 변경](2026-12-24-pitter-internal-rename-design.md)
-- 근거: `origin/main`의 `ac794b66`, 시험용 이름의 프로그램과 항목으로 잰 값(macOS 27.2, 2026-12-26)
+- Date: 2026-12-26
+- Status: approved by the user (2026-12-26) and implemented with option A. Notarization of a public build is not checked yet
+- Related: "키체인 보호" in the [remaining work ledger](../plans/2026-12-24-pitter-remaining-work.md), [internal rename](2026-12-24-pitter-internal-rename-design.md)
+- Basis: `origin/main` at `ac794b66`, and measurements with test programs and test items (macOS 27.2, 2026-12-26)
 
-## 의도
+## Intent
 
-#242로 새 앱은 다른 프로그램의 코드를 Pitter로 돌리지 않는다. 하지만 이미 공개한 v0.5.0은 그대로 남아 있고, 새 앱과 같은 키체인 항목을 연다. v0.5.0의 사본을 가진 프로그램은 새 앱이 저장한 비밀번호의 키도 읽을 수 있다.
+Since #242, the new app does not run code from other programs as Pitter. The published v0.5.0 is still out there, though, and it opens the same keychain item. A program with a copy of v0.5.0 could read the key of passwords saved by the new app.
 
-키를 이전 판이 조용히 열 수 없는 항목으로 옮기고, 이전 항목을 지운다.
+Move the key to an item that older releases cannot open silently, and delete the old item.
 
-## 목표와 비목표
+## Goals and non-goals
 
-**목표**
+**Goals**
 
-- 이전 공개판의 서명을 가진 프로그램은 새 항목을 확인 창 없이 읽지 못한다.
-- 저장해 둔 로그인, 비밀번호, Google 일정, 연결의 비밀값이 업데이트 뒤에도 그대로 열린다.
-- 다음 업데이트에서는 확인 창이 뜨지 않는다.
-- 나중에 비슷한 문제가 생기면 같은 방법으로 다시 옮길 수 있다.
+- A program that carries the signature of an older release cannot read the new item without a confirmation prompt.
+- Saved logins, passwords, Google Calendar, and connection secrets still open after the update.
+- The next update does not cause a prompt.
+- The same steps work again if a similar problem appears later.
 
-**비목표**
+**Non-goals**
 
-- 관리자 권한을 가진 프로그램이나, 화면과 자판을 조작할 수 있는 프로그램을 막기
-- 새 앱을 켤 때 받는 Chromium의 디버그 인자(장부의 다른 줄)
-- Windows 앱. 원격 창이라 키체인 항목이 없다
+- Stopping programs with administrator rights, or programs that can control the screen and keyboard
+- The Chromium debugging arguments accepted at launch (a separate line in the ledger)
+- The Windows app. It is a remote window and has no keychain item
 
-## 확인한 사실
+## Facts
 
-지금 키로 잠그는 것은 네 가지다. 모두 `main.ts`의 `cipher` 하나를 쓴다.
+The app seals four things, all through the one `cipher` in `main.ts`.
 
-| 내용 | 있는 곳 |
+| Content | Where |
 | --- | --- |
-| 내 브라우저의 로그인 | 데이터 폴더의 `browser-login`(프로필마다 하나) |
-| 저장한 비밀번호 | 데이터 폴더의 `browser-passwords`(프로필마다 하나) |
-| Google 일정 | `google-calendar.enc` |
-| 연결의 비밀번호와 키 | `pitter.db`의 연결 비밀값 |
+| Logins of the user's browser | `browser-login` in the data folder, one per profile |
+| Saved passwords | `browser-passwords` in the data folder, one per profile |
+| Google Calendar | `google-calendar.enc` |
+| Connection passwords and keys | Connection secrets in `pitter.db` |
 
-- Electron 45의 `safeStorage`는 앱 이름으로 항목을 고른다(`main.ts`의 주석과 #242의 확인). 타입 정의에는 접근 그룹을 고르는 설정이 없다.
-- 이름이 `krill`일 때의 폴더와 키체인 항목도 남아 있다. 옛 폴더에는 같은 종류의 잠긴 파일이 있을 수 있다.
+- Electron 45 `safeStorage` picks the item by the app name. Its type definitions have no setting for an access group.
+- The folder and the keychain item from the time the app was called `krill` still exist. The folder may hold the same kinds of sealed files.
 
-macOS에는 키체인이 두 가지다. `safeStorage`가 쓰는 것은 파일 기반 키체인이고, 항목마다 허용한 앱의 서명 조건을 둔다. 다른 하나는 데이터 보호 키체인이고, 앱 서명에 든 접근 그룹 권한으로 나눈다. 이 권한은 프로비저닝 프로파일이 허락해야 한다([TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains), [TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)).
+macOS has two keychain implementations. `safeStorage` uses the file-based one, where each item remembers the signing requirement of the apps it allows. The data protection keychain separates apps by an access group entitlement, which a provisioning profile must authorize ([TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains), [TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)).
 
-확인 창을 끈 채로 잰 결과는 다음과 같다. "이전 판"은 v0.5.0처럼 기본 서명 조건으로, "새 판"은 `Info.plist`의 세대 값까지 요구하는 서명 조건으로 서명한 시험용 앱이다. 두 앱의 버전 번호는 같게 두었다.
+Measured with prompts turned off. "Old" is a test app signed with the default requirement, like v0.5.0. "New" is signed with a requirement that also checks a generation value in `Info.plist`. Both had the same version number.
 
-| 한 일 | 결과 |
+| Action | Result |
 | --- | --- |
-| 이전 판이 만든 항목을 새 판이 읽기 | 된다 |
-| 새 판이 만든 항목을 새 판과 그다음 판이 읽기 | 된다 |
-| 새 판이 만든 항목을 이전 판이 읽기 | 거절(-25293) |
-| 새 판이 만든 항목의 값을 이전 판이 덮어쓰기 | **된다** |
-| 이전 판이 만든 항목을 다른 경로의 새 판이 지우기 | 거절(-25244). 같은 자리에서 바꿔 끼운 앱은 된다 |
-| 같은 항목을 macOS의 `security` 명령으로 지우기 | 된다 |
-| 접근 그룹 권한이 없는 앱이 데이터 보호 키체인에 만들기 | 거절(-34018) |
-| 프로파일 없이 접근 그룹 권한만 넣은 앱 켜기 | 켜지자마자 macOS가 끝낸다 |
+| New reads an item created by old | Works |
+| New and the release after it read an item created by new | Works |
+| Old reads an item created by new | Refused (-25293) |
+| Old overwrites the value of an item created by new | **Works** |
+| New deletes an item created by old, from another path | Refused (-25244). Works for an app replaced in the same place |
+| The macOS `security` command deletes the same item | Works |
+| An app without an access group adds to the data protection keychain | Refused (-34018) |
+| An app claims an access group without a profile | macOS kills it at launch |
 
-## 접근 방식
+## Options
 
-| | A. 서명 조건 | B. 접근 그룹 |
+| | A. Signing requirement | B. Access group |
 | --- | --- | --- |
-| 방법 | 새 판의 서명 조건에 세대 값을 넣고, 새 이름의 항목을 만든다 | 데이터 보호 키체인에 키를 두고 직접 잠근다 |
-| 이전 판이 읽기 | 확인 창이 뜬다. 사용자가 허용하면 읽힌다 | 읽을 수 없다 |
-| 이전 판이 덮어쓰기·지우기 | 막지 못한다. 이미 저장한 비밀은 새지 않지만 못 열게 될 수 있다 | 막는다 |
-| Apple 계정 | 할 일이 없다 | 앱 ID 등록과 Developer ID 프로파일이 필요하다 |
-| 새 코드 | 서명 한 단계, 옮기기 | 네이티브 모듈, 암호화 코드, 옮기기 |
-| 잘못됐을 때 | 확인 창이 뜬다 | 앱이 켜지지 않는다 |
-| 인증서가 없는 빌드 | 지금과 같다 | 다른 저장 방법을 따로 둬야 한다 |
+| How | Put a generation value in the signing requirement and create an item with a new name | Keep the key in the data protection keychain and do the encryption ourselves |
+| Older release reads it | macOS asks. It is readable if the user allows it | Not possible |
+| Older release overwrites or deletes it | Not prevented. Saved secrets do not leak but may stop opening | Prevented |
+| Apple account | Nothing to do | Needs an App ID and a Developer ID profile |
+| New code | One signing step and the move | Native module, encryption code, and the move |
+| When it goes wrong | A prompt appears | The app does not start |
+| Builds without a certificate | Same as before | Need another way to store the key |
 
-**A를 권한다.** 막으려는 것은 다른 프로그램이 사용자 모르게 비밀번호를 읽는 일이고, A로 막힌다. 바뀌는 곳이 적어 다음 공개에 넣을 수 있다.
+**The user chose A.** The goal is to stop programs from reading passwords without the user knowing, and A does that with few changes.
 
-A로 모자란 것은 두 가지다. 이전 판이 확인 창을 띄울 수 있고, 항목을 덮어쓸 수 있다. 덮어쓴 뒤에 사용자가 비밀번호를 새로 저장하면 그 비밀번호는 바뀐 키로 잠긴다. 이것까지 막아야 하면 B로 간다. 옮기는 코드는 B에서도 쓴다.
+A leaves two gaps. An older release can still cause a prompt, and it can overwrite the item. A password saved after an overwrite is sealed with the replaced key. If that has to be stopped too, go to B. The code that moves the data works for B as well.
 
-## 동작
+## Behavior
 
-### 서명
+### Signing
 
-1. `Info.plist`에 `PitterKeyGeneration`을 넣는다. 처음 값은 `2`다.
-2. 앱 전체의 서명 조건을 "식별자 `dev.pitter.desktop`, 같은 팀, `PitterKeyGeneration`이 2 이상"으로 정한다. 안에 든 도우미 앱의 조건은 바꾸지 않는다.
-3. 조건은 앱을 모두 묶고 서명한 뒤 맨 바깥 앱에만 다시 서명해 넣는다. 공개판은 공증하기 전에 한다. `sign-local.sh`와 `dist-mac.sh`가 같은 조건 파일을 쓴다.
-4. `check-signed.sh`가 조건과 세대 값을 확인하고, 다르면 멈춘다. 이 조건 없이 공개하면 그 판이 만든 항목을 이전 판이 읽는다.
+1. `Info.plist` has `PitterKeyGeneration`, starting at `2`.
+2. The signing requirement of the outer app is the default one (identifier and team) plus `PitterKeyGeneration` of at least 2. The helper apps keep their own.
+3. `sign-outer.sh` applies it after everything inside is signed, and before notarizing. `sign-local.sh` and `dist-mac.sh` both call it.
+4. `check-signed.sh` stops the build if the requirement, the value, or the number in the app's key name do not match.
 
-버전 번호를 조건으로 쓰지 않는다. 이 맥에 설치하는 앱과 공개판의 번호가 같은 때가 있다.
+The version number is not used, because the app installed locally and a public release can have the same one.
 
-### 항목 옮기기
+### Moving
 
-새 항목의 이름은 `Pitter 2 Safe Storage`다. `app.setName`이 이름을 정하므로 `main.ts`의 앱 이름을 `Pitter 2`로 바꾸고, 메뉴와 알림에 보이는 이름은 따로 `Pitter`로 둔다. 데이터 폴더는 이미 이름과 따로 정하므로 그대로다.
+The new item is `Pitter 2 Safe Storage`. `app.setName` decides the name, so a packaged Mac app is called `Pitter 2` internally. Menus, notifications, and the data folder are set separately and keep the name `Pitter`.
 
-앱을 켜면 서버를 시작한 뒤 한 번만 다음 순서로 옮긴다.
+Data sealed with the new key starts with `pitter-key-2:`. Data with the mark is opened only with the new key, and data without it only with the old keys.
 
-1. 잠긴 파일과 DB의 비밀값을 모두 찾는다. 열린 적 없는 프로필의 파일도 찾는다.
-2. 이전 키로 연다. 지금 있는 `old-key.ts`의 방법(같은 앱을 이전 이름으로 한 번 더 띄우기)을 쓰고, 이름에 `Pitter`를 더한다.
-3. 새 키로 잠그고, 다시 열어 내용이 같은지 본 뒤 파일을 바꾼다.
-4. 모두 옮겼으면 이전 항목 `Pitter Safe Storage`와 `krill Safe Storage`를 `security` 명령으로 지운다.
-5. 끝났음을 따로 적지 않는다. 이전 항목이 없으면 할 일이 없는 것이고, 이전 이름으로 여는 길도 없는 항목은 열지 않는다.
+Before, the app decided whether a key was right by checking that the text was JSON. Connection passwords are not JSON, so saved SSH passwords could not be opened again (since v0.5.0). The mark fixes this too.
 
-새 키로 잠근 것에는 앞머리 `pitter-key-2:`를 붙인다. 표시가 있으면 새 키로만, 없으면 이전 키로만 연다.
+After the server starts, the app does the following in the background.
 
-전에는 푼 글이 JSON인지로 키가 맞는지 판단했다. 연결의 비밀번호는 JSON이 아니어서, 저장한 SSH 비밀번호를 다시 열지 못했다(v0.5.0부터). 표시로 구분하면서 함께 고쳤다.
+1. Stop if no old item exists. No separate record of completion is needed.
+2. Find every sealed file, including those of profiles that were not opened, and the secrets in the database.
+3. Open each with an old key by starting the same app once under the old name.
+4. Seal it with the new key, open it again to compare, and then replace the file.
+5. When everything is done, delete `Pitter Safe Storage` and `krill Safe Storage` with the `security` command.
 
-| 도중에 생긴 일 | 처리 |
+| What happens meanwhile | Result |
 | --- | --- |
-| 앱이 꺼졌다 | 옮긴 것은 새 키로, 남은 것은 이전 키로 열린다. 다음에 켤 때 이어서 한다 |
-| 키체인 확인 창에 답하지 않았다 | 이전 항목을 지우지 않는다. 다음에 켤 때 다시 한다 |
-| 파일이 원래 깨져 있었다 | 그 파일은 그대로 두고 넘어간다. 이전 이름으로 띄운 앱이 "키를 열지 못함"과 "키는 열었지만 풀리지 않음"을 종료 코드로 구분한다 |
-| 잠긴 것이 하나도 없다 | 이전 항목만 지운다. `krill` 폴더의 사본을 읽는 길을 남기지 않는다 |
-| 옮기는 동안 앱이 저장하거나 지웠다 | 바꾸기 직전에 파일이 읽었을 때와 같은지 본다. 다르면 새로 저장한 것을 둔다 |
+| The app quits | Moved data opens with the new key and the rest with the old one. The next launch continues |
+| The user does not allow a keychain prompt | No old item is deleted. The next launch tries again |
+| A file was already broken | It stays as it is. The exit code of the process with the old name tells "could not open the key" from "the data does not fit" |
+| Nothing is sealed | Only the old items are deleted, so copies in the `krill` folder cannot be read either |
+| The app saves or deletes a file | The file is compared with what was read right before replacing it. What the app saved is kept |
 
-## 되돌릴 수 없는 것
+## What cannot be undone
 
-이전 항목을 지우면 다음은 저장한 비밀을 열지 못한다. 앱의 다른 데이터는 그대로다.
+Once the old items are deleted, these cannot open saved secrets. Other data is unaffected.
 
-- v0.5.0이나 그 이전 판으로 되돌린 앱
-- 이전에 만들어 둔 데이터 백업과 `krill` 폴더의 사본
+- The app rolled back to v0.5.0 or earlier
+- Older backups of the data folder, and the copy in the `krill` folder
 
-되돌린 뒤에는 로그인과 비밀번호를 다시 넣어야 한다. 이전 항목을 남기면 되돌리기는 쉽지만, 예전 사본에 든 비밀번호를 이전 판으로 계속 읽을 수 있다. 그래서 지우는 쪽을 권한다.
+Logins and passwords have to be entered again after a rollback. The user accepted this, because keeping the old items would let older releases read the passwords in old copies.
 
-Time Machine처럼 앱 밖에서 만든 백업에 남은 이전 항목은 지우지 못한다.
+Old items inside backups made outside the app, such as Time Machine, cannot be deleted.
 
-## 확인
+## Checks
 
-- 단위 시험: 옮기는 순서, 위 표의 다섯 경우, 항목을 지우는 조건
-- 시험용 이름으로 서명한 실제 Electron 앱: 이전 판이 만든 네 가지 내용을 새 판이 옮기는지, 이전 판이 새 항목을 못 읽는지, 그다음 판이 확인 창 없이 여는지
-- 이 맥의 설치본: 데이터와 앱을 백업한 뒤 바꾸고, 로그인과 Google 일정이 그대로인지
-- 마이크, 카메라, 알림 권한이 다시 묻지 않고 이어지는지. 서명 조건이 바뀌므로 꼭 본다
-- 공증 뒤에도 서명 조건이 남는지. 공식 Node가 든 앱의 공증도 이때 함께 확인한다
+A packaged and signed app was started with an isolated data folder. The items were named `Pitter Test`, and test Electron apps signed with the same identifier played the older and the next release.
 
-### 확인한 결과
+- All four kinds of data sealed by the older release were moved, including the login of an unopened profile, and the old item was gone.
+- The next release (generation 3) opened all of them without a prompt, with the same content.
+- The signature of the older release could not read the new item (-25293 with prompts turned off).
+- The app took as long to quit as before the change.
 
-실제로 묶어 서명한 앱을 격리한 데이터 폴더로 켰다. 항목 이름은 `Pitter Test`이고, 이전 판과 다음 판의 역할은 같은 식별자로 서명한 시험용 Electron 앱이 했다.
-
-- 이전 판이 잠근 네 가지 내용과 열지 않은 프로필의 로그인을 모두 옮겼고, 이전 항목이 없어졌다.
-- 세대 값이 3인 다음 판이 다섯 가지를 확인 창 없이 열었고 내용이 같았다.
-- 이전 판의 서명으로는 새 항목을 읽지 못했다(확인 창을 끈 채 -25293).
-- 앱을 끄는 데 걸리는 시간은 고치기 전과 같았다.
-
-아직 확인하지 않은 것: 공증 뒤의 서명 조건, 공개판(v0.5.0 DMG)에서 바로 올린 앱.
-
-## 정한 것
-
-사용자가 2026-12-26에 정했다.
-
-1. 접근 방식은 A로 한다.
-2. 옮긴 뒤 이전 항목 두 개를 지운다. 이전 판으로 되돌리면 비밀번호를 다시 넣어야 한다.
+Not checked: the signing requirement after notarization, notarization of an app that contains the official Node, and an update straight from the public v0.5.0 DMG.

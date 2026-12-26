@@ -59,8 +59,8 @@ mac:
     - /Contents/Resources/(web|assets|scrcpy|node|video)/
   extendInfo:
     LSUIElement: false
-    # 서명 조건이 요구하는 값(scripts/sign-outer.sh). 이전 판에는 없어 이 판의 키체인 항목을 조용히 열지 못한다.
-    # 앱의 keyName(old-key.ts)과 함께 올린다. 내리면 저장한 비밀번호를 열 때 확인 창이 뜬다.
+    # Required by the signing requirement (scripts/sign-outer.sh). Older releases lack it, so they cannot silently open the items of this one.
+    # Raise it together with keyName (old-key.ts). Lowering it makes macOS ask before opening saved passwords.
     PitterKeyGeneration: '2'
     NSMicrophoneUsageDescription: 채팅에 음성으로 입력하거나, 브라우저에서 허용한 사이트가 마이크를 쓸 때 필요합니다.
     NSCameraUsageDescription: 브라우저에서 허용한 사이트가 카메라를 쓸 때 필요합니다.

@@ -1,4 +1,4 @@
-// 이전 이름의 키체인 항목으로 표준 입력의 파일 하나를 열어 표준 출력에 쓰고 끝난다(old-key.ts가 띄운다).
+// Opens one file from stdin with the keychain item of an old name, writes it to stdout, and exits (started by old-key.ts).
 import { app, safeStorage } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,9 +17,9 @@ export async function openOld(name: string): Promise<void> {
     try {
       const chunks: Buffer[] = []
       for await (const c of process.stdin) chunks.push(c as Buffer)
-      // 없는 항목을 열면 Electron이 새로 만든다. 지운 항목을 되살리지 않는다.
+      // Electron creates a missing item when it opens one. Do not bring a deleted item back.
       if ((await macOldKeys([name], process.execPath).left()).length) {
-        // 키를 열지 못한 것과 내용이 안 맞는 것을 구분한다.
+        // Tells "could not open the key" apart from "the data does not fit this key".
         await safeStorage.encryptStringAsync('x')
         code = NOT_THIS_KEY
         const { result } = await safeStorage.decryptStringAsync(Buffer.concat(chunks))

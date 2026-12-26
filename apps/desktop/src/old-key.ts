@@ -1,42 +1,42 @@
-// 이전 이름의 키체인 항목으로 잠근 것을 연다. 이전 공개판도 그 항목을 열 수 있어, 새 항목으로 옮긴 뒤 지운다.
-// 설계: docs/superpowers/specs/2026-12-26-pitter-keychain-item-design.md
+// Opens data sealed with the keychain item of an old name. Older releases can open that item too, so it is deleted after the move.
+// Design: docs/superpowers/specs/2026-12-26-pitter-keychain-item-design.md
 import { execFile, spawn } from 'node:child_process'
 import { basename } from 'node:path'
 import type { Cipher } from './login-store.js'
 
-/** 이 변수에 이전 이름을 담아 앱을 띄우면 창 없이 파일 하나만 열고 끝난다. */
+/** Starting the app with an old name in this variable opens one file without a window and exits. */
 export const OPEN_OLD = 'PITTER_OPEN_OLD'
-/** 키는 열었지만 내용을 풀지 못했을 때의 종료 코드. 다른 키로 잠갔거나 깨진 것이다. */
+/** Exit code when the key opened but the data did not: sealed with another key, or broken. */
 export const NOT_THIS_KEY = 2
 
 /**
- * 키체인 항목을 정하는 앱 이름. 화면에는 보이지 않는다.
- * 숫자는 Info.plist의 PitterKeyGeneration과 같다. 이전 판이 못 여는 항목으로 다시 옮길 때 함께 올린다.
- * 격리해 띄운 설치본은 자기 시험용 이름을 쓴다.
+ * The app name that picks the keychain item. It is never shown on screen.
+ * The number equals PitterKeyGeneration in Info.plist. Raise both to move to an item that older releases cannot open.
+ * An installed app started in isolation uses its own test name.
  */
 export const keyName = (exec: string, isolated: boolean) => (isolated ? `${basename(exec)} Test 2` : 'Pitter 2')
-/** 이전 이름. 최근 것이 앞이다. */
+/** Old names, latest first. */
 export const oldNames = (exec: string, isolated: boolean) =>
   isolated ? [`${basename(exec)} Test`, `${basename(exec)} Test-old`] : ['Pitter', 'krill']
 
-/** 누구나 이 변수로 앱을 띄울 수 있다. 지금 쓰는 키는 이 길로 열지 않는다. 거기에는 본인 확인이 없다. */
+/** Anyone can start the app with this variable, and this path has no user check, so it never opens the current key. */
 export const isOldName = (name: string, exec: string) =>
   oldNames(exec, false).includes(name) || oldNames(exec, true).includes(name)
 
-/** 이전 키로 풀지 못했다. sure면 키는 열었으므로 다시 해도 같다. */
+/** An old key did not open the data. If sure, the key itself opened, so trying again gives the same result. */
 export class OldKeyError extends Error {
   constructor(readonly sure: boolean) {
-    super('이전 키로 열지 못했다')
+    super('could not open with an old key')
   }
 }
 export type OldKeys = {
-  /** 남아 있는 이전 항목의 이름. */
+  /** Names of the old items that still exist. */
   left(): Promise<string[]>
   open(name: string, data: Buffer): Promise<string>
   remove(name: string): Promise<void>
 }
 
-/** 새 키로 잠근 것의 앞머리. 어느 키로 열지 추측하지 않는다. */
+/** Marks data sealed with the new key, so the key never has to be guessed. */
 const MARK = Buffer.from('pitter-key-2:')
 export const isNew = (data: Buffer) => data.subarray(0, MARK.length).equals(MARK)
 
@@ -49,7 +49,7 @@ const isJson = (text: string) => {
   }
 }
 
-/** 이전 키로 연다. 다른 키로도 드물게 엉뚱한 글이 나오므로 JSON이 나온 키를 먼저 믿는다. */
+/** Opens with the old keys. A wrong key rarely yields garbage text, so a key that yields JSON is trusted first. */
 export async function openOldest(old: OldKeys, data: Buffer): Promise<{ text: string; json: boolean }> {
   let plain: string | undefined
   let sure = true
@@ -62,12 +62,12 @@ export async function openOldest(old: OldKeys, data: Buffer): Promise<{ text: st
       if (!(e instanceof OldKeyError && e.sure)) sure = false
     }
   }
-  // 확인 창에 답하지 않은 키가 있으면 맞는 글인지 알 수 없다.
+  // If the user did not allow one of the keys, there is no telling whether this text is right.
   if (plain === undefined || !sure) throw new OldKeyError(sure)
   return { text: plain, json: false }
 }
 
-/** 새 키로 잠근다. 표시가 없는 것은 이전 키로 연다. */
+/** Seals with the new key. Data without the mark is opened with the old keys. */
 export function withOldKeys(cipher: Cipher, old: OldKeys): Cipher {
   return {
     seal: async (text) => Buffer.concat([MARK, await cipher.seal(text)]),
@@ -80,26 +80,26 @@ const security = (args: string[]) =>
   new Promise<number>((ok) => {
     execFile('/usr/bin/security', args, (e) => ok(e ? (typeof e.code === 'number' ? e.code : -1) : 0))
   })
-/** security가 항목을 찾지 못했을 때의 종료 코드. */
+/** Exit code of `security` when there is no such item. */
 const NO_ITEM = 44
 
-/** 이 맥의 키체인에 있는 이전 항목. 있는지만 볼 때는 값을 읽지 않아 확인 창이 뜨지 않는다. */
+/** Old items in the keychain of this Mac. Looking for an item does not read its value, so macOS does not ask. */
 export function macOldKeys(names: string[], exec: string): OldKeys {
   return {
     left: async () => {
       const found = await Promise.all(names.map((n) => security(['find-generic-password', ...item(n)])))
-      // 찾지 못한 것이 확실할 때만 없다고 본다. 키체인이 잠겨 있으면 있는 것으로 둔다.
+      // Only a definite "not found" counts as gone. A locked keychain counts as present.
       return names.filter((_, i) => found[i] !== NO_ITEM)
     },
     open: (name, data) => openWith(name, exec)(data),
     remove: async (name) => {
       const code = await security(['delete-generic-password', ...item(name)])
-      if (code !== 0 && code !== NO_ITEM) throw new Error('이전 항목을 지우지 못했다')
+      if (code !== 0 && code !== NO_ITEM) throw new Error('could not delete the old keychain item')
     },
   }
 }
 
-/** 같은 앱을 이전 이름으로 한 번 띄워 연다. macOS가 키체인 확인 창을 띄울 수 있어 시간을 제한하지 않는다. */
+/** Starts the same app once under an old name. No time limit, because macOS may ask the user for confirmation. */
 export function openWith(name: string, exec: string, args: string[] = []): (data: Buffer) => Promise<string> {
   return (data) =>
     new Promise((ok, fail) => {
@@ -110,7 +110,7 @@ export function openWith(name: string, exec: string, args: string[] = []): (data
       c.once('close', (code) =>
         code === 0 ? ok(Buffer.concat(out).toString()) : fail(new OldKeyError(code === NOT_THIS_KEY)),
       )
-      // 먼저 끝나면 쓰기가 실패한다. 결과는 종료 코드로 본다.
+      // Writing fails if the process ends first. The exit code tells the result.
       c.stdin.on('error', () => undefined)
       c.stdin.end(data)
     })

@@ -82,7 +82,7 @@ const ownData = process.env.PITTER_USER_DATA
 const ko = () => (app.getLocale() || app.getPreferredSystemLanguages()[0] || '').startsWith('ko')
 const hidden = isHidden(process.env, app.isPackaged)
 // macOS의 safeStorage는 앱 이름으로 키체인 항목을 고른다. 별도 시험 빌드는 설치본의 키를 열지 않는다.
-// 화면에 보이는 이름은 APP_TITLE과 Info.plist가 정한다.
+// The name on screen comes from APP_TITLE and Info.plist.
 const macBuild = process.platform === 'darwin' && app.isPackaged
 const isolatedMacBuild = macBuild && !!ownData
 app.setName(macBuild ? keyName(process.execPath, isolatedMacBuild) : APP_TITLE)
@@ -436,7 +436,7 @@ void app.whenReady().then(async () => {
     awake: { get: () => caffeinate.get(), set: (s) => caffeinate.set(s) },
     ...(browser ? { browser } : {}),
   })
-  // 확인 창이 뜨면 답할 때까지 걸리므로 기다리지 않는다.
+  // Not awaited, because it lasts until the user answers if macOS asks for confirmation.
   if (cipher && packed?.move) void ask(packed.move(app.getPath('userData'), cipher, server.resealSecrets))
   // Pitter 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
   const fromPitter = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {

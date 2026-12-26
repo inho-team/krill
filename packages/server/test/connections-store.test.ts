@@ -240,34 +240,34 @@ describe('호스트 키', () => {
   })
 })
 
-describe('비밀값 바꿔 잠그기', () => {
-  test('바꾼 것만 저장하고, 다시 열어도 바뀐 채다', async () => {
+describe('resealing secrets', () => {
+  test('saves only the changed secrets and keeps them after reopening', async () => {
     const { connections, dir } = open()
-    const a = await connections.create(input({ auth: 'password', secrets: { password: '하나' } }))
-    const b = await connections.create(input({ name: '둘', auth: 'password', secrets: { password: '둘' } }))
+    const a = await connections.create(input({ auth: 'password', secrets: { password: 'one' } }))
+    const b = await connections.create(input({ name: 'b', auth: 'password', secrets: { password: 'two' } }))
     const seen: string[] = []
     await connections.reseal(async (data) => {
       const text = await box.open(data)
       seen.push(text)
-      return text === '하나' ? box.seal('바뀜') : undefined
+      return text === 'one' ? box.seal('changed') : undefined
     })
-    expect(seen.toSorted()).toEqual(['둘', '하나'].toSorted())
+    expect(seen.toSorted()).toEqual(['one', 'two'])
     const again = open(dir).connections
-    expect(await again.secrets(a.id)).toEqual({ password: '바뀜' })
-    expect(await again.secrets(b.id)).toEqual({ password: '둘' })
+    expect(await again.secrets(a.id)).toEqual({ password: 'changed' })
+    expect(await again.secrets(b.id)).toEqual({ password: 'two' })
   })
 
-  test('바꾸는 사이에 고치거나 지운 것은 되돌리지 않는다', async () => {
+  test('does not bring back secrets edited or removed meanwhile', async () => {
     const { connections, dir } = open()
-    const a = await connections.create(input({ auth: 'password', secrets: { password: '이전' } }))
-    const b = await connections.create(input({ name: '둘', auth: 'password', secrets: { password: '이전' } }))
+    const a = await connections.create(input({ auth: 'password', secrets: { password: 'old' } }))
+    const b = await connections.create(input({ name: 'b', auth: 'password', secrets: { password: 'old' } }))
     await connections.reseal(async () => {
-      await connections.update(a.id, { secrets: { password: '새것' } })
+      await connections.update(a.id, { secrets: { password: 'new' } })
       if (connections.list().some((c) => c.id === b.id)) connections.remove(b.id)
-      return box.seal('덮어씀')
+      return box.seal('overwritten')
     })
     const again = open(dir)
-    expect(await again.connections.secrets(a.id)).toEqual({ password: '새것' })
+    expect(await again.connections.secrets(a.id)).toEqual({ password: 'new' })
     expect(again.store.connectionSecrets.list().map((s) => s.id)).toEqual([a.id])
   })
 })

@@ -190,7 +190,7 @@ export type PitterServer = {
   port: number
   browser: BrowserService
   browserAgents: BrowserAgents
-  /** 연결의 비밀값을 하나씩 바꿔 잠근다. 값을 주지 않은 것은 그대로 둔다. */
+  /** Reseals the connection secrets one by one. A secret stays as it is when the callback returns nothing. */
   resealSecrets(reseal: (data: Buffer) => Promise<Buffer | undefined>): Promise<void>
   close(): Promise<void>
 }

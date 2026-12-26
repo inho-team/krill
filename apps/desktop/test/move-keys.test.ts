@@ -10,7 +10,7 @@ let dir: string
 beforeEach(() => void (dir = mkdtempSync(join(tmpdir(), 'pitter-move-keys-'))))
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-/** `이름|글`로 잠근 흉내. denied에 든 키는 확인 창에 답하지 않은 것이다. */
+/** Fakes sealing as `name|text`. The user did not allow the keys in denied. */
 function setup(items: string[], denied: string[] = []) {
   const left = new Set(items)
   const old: OldKeys = {
@@ -23,7 +23,7 @@ function setup(items: string[], denied: string[] = []) {
     },
     remove: async (name) => void left.delete(name),
   }
-  const raw: Cipher = { seal: async (t) => Buffer.from(`새|${t}`), open: async (d) => d.toString().slice(2) }
+  const raw: Cipher = { seal: async (t) => Buffer.from(`new|${t}`), open: async (d) => d.toString().slice(4) }
   const db: Record<string, Buffer> = {}
   const run = (cipher: Cipher = withOldKeys(raw, old)) =>
     moveKeys({
@@ -39,7 +39,7 @@ function setup(items: string[], denied: string[] = []) {
 const put = (name: string, text: string) => writeFileSync(join(dir, name), text)
 const get = (name: string) => readFileSync(join(dir, name))
 
-test('열지 않은 프로필과 기기의 파일까지 모두 옮긴 뒤 이전 키를 지운다', async () => {
+test('moves every file, including unopened profiles and devices, and then deletes the old keys', async () => {
   const s = setup(['Pitter', 'krill'])
   const files = [
     'browser-login',
@@ -60,11 +60,11 @@ test('열지 않은 프로필과 기기의 파일까지 모두 옮긴 뒤 이전
   expect(await s.cipher.open(s.db.password)).toBe('hunter-secret')
   expect([...s.left]).toEqual([])
   expect(readdirSync(dir).filter((f) => f.endsWith('.moving'))).toEqual([])
-  // 다음에 켤 때는 할 일이 없다.
+  // Nothing is left to do on the next launch.
   expect(await s.run()).toBe('none')
 })
 
-test('잠긴 파일이 아닌 것은 건드리지 않는다', async () => {
+test('leaves files that are not sealed alone', async () => {
   const s = setup(['Pitter'])
   const others = [
     'browser-passwords.json',
@@ -79,7 +79,7 @@ test('잠긴 파일이 아닌 것은 건드리지 않는다', async () => {
   for (const f of others) expect(get(f).toString(), f).toBe('Pitter|{"v":1}')
 })
 
-test('확인 창에 답하지 않은 키가 있으면 이전 키를 하나도 지우지 않고, 다음에 이어서 한다', async () => {
+test('keeps every old key when the user did not allow one, and continues on the next launch', async () => {
   const s = setup(['Pitter', 'krill'], ['krill'])
   put('browser-login', 'Pitter|{"v":1}')
   put('browser-passwords', 'krill|{"v":2}')
@@ -93,22 +93,22 @@ test('확인 창에 답하지 않은 키가 있으면 이전 키를 하나도 �
   expect([...s.left]).toEqual([])
 })
 
-test('이미 깨져 있던 파일은 그대로 두고 넘어간다', async () => {
+test('skips files that were already broken', async () => {
   const s = setup(['Pitter'])
-  put('browser-login', '깨진 파일')
-  put('browser-passwords', 'Pitter|JSON이 아니다')
+  put('browser-login', 'broken file')
+  put('browser-passwords', 'Pitter|not json')
   put('google-calendar.enc', 'Pitter|{"v":1}')
   expect(await s.run()).toBe('moved')
-  expect(get('browser-login').toString()).toBe('깨진 파일')
-  expect(get('browser-passwords').toString()).toBe('Pitter|JSON이 아니다')
+  expect(get('browser-login').toString()).toBe('broken file')
+  expect(get('browser-passwords').toString()).toBe('Pitter|not json')
   expect(isNew(get('google-calendar.enc'))).toBe(true)
 })
 
-test('옮기는 사이에 저장하거나 지운 파일은 그쪽을 남긴다', async () => {
+test('keeps what the app saved or deleted during the move', async () => {
   const s = setup(['Pitter'])
-  put('browser-login', 'Pitter|{"v":"이전"}')
-  put('browser-passwords', 'Pitter|{"v":"이전"}')
-  const fresh = await s.cipher.seal('{"v":"새로 저장"}')
+  put('browser-login', 'Pitter|{"v":"old"}')
+  put('browser-passwords', 'Pitter|{"v":"old"}')
+  const fresh = await s.cipher.seal('{"v":"fresh"}')
   const slow: Cipher = {
     ...s.cipher,
     seal: async (t) => {
@@ -117,17 +117,17 @@ test('옮기는 사이에 저장하거나 지운 파일은 그쪽을 남긴다',
       return s.cipher.seal(t)
     },
   }
-  // 첫 파일을 잠그는 동안 둘 다 바뀐다. 두 번째 파일은 이미 없다.
+  // Both files change while the first one is being sealed. The second one is already gone.
   expect(await s.run(slow)).toBe('moved')
   expect(get('browser-login').equals(fresh)).toBe(true)
   expect(readdirSync(dir)).toEqual(['browser-login'])
 })
 
-test('새 키로 잠그지 못하거나 다르게 열리면 파일과 이전 키를 그대로 둔다', async () => {
+test('keeps the file and the old key when sealing fails or the result opens differently', async () => {
   const s = setup(['Pitter'])
   put('browser-login', 'Pitter|{"v":1}')
-  await expect(s.run({ ...s.cipher, seal: async () => Promise.reject(new Error('잠금')) })).rejects.toThrow('잠금')
-  await expect(s.run({ ...s.cipher, open: async () => '{"v":9}' })).rejects.toThrow('다르게')
+  await expect(s.run({ ...s.cipher, seal: async () => Promise.reject(new Error('locked')) })).rejects.toThrow('locked')
+  await expect(s.run({ ...s.cipher, open: async () => '{"v":9}' })).rejects.toThrow('differently')
   expect(get('browser-login').toString()).toBe('Pitter|{"v":1}')
   expect([...s.left]).toEqual(['Pitter'])
 })
