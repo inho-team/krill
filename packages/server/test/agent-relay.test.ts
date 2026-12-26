@@ -173,7 +173,7 @@ test('고친 글에는 첨부 참조를 다시 붙이고, 없어진 메시지는
   const calls = fake.agentCalls.length
   await expect(
     relay.changeQueue('h', 's1', { op: 'edit', messageId: 'gone', version: 'v', text: 'x' }),
-  ).rejects.toThrow('이미 전달됐거나')
+  ).rejects.toThrow('already delivered')
   expect(fake.agentCalls).toHaveLength(calls)
 })
 
