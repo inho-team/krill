@@ -5,4 +5,6 @@ export interface Cdp {
   send(method: string, params?: object, sessionId?: string): Promise<any>
   // oxlint-disable-next-line typescript/no-explicit-any
   on(listener: (method: string, params: any, sessionId?: string) => void): () => void
+  /** 이미 쓰던 페이지에 붙었고 아직 로딩 중이면, 끝날 때까지의 기다림. */
+  loaded?(): Promise<void> | undefined
 }

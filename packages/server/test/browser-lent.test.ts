@@ -98,6 +98,29 @@ test('다른 폰이 가져가면 앞의 폰은 끊긴다', async () => {
   expect(t.lent.holder(id)).toBeUndefined()
 })
 
+test('두 폰이 동시에 가져가면 한 폰만 쓰고, 앞의 연결은 모두 정리한다', async () => {
+  const t = rig()
+  const { id } = t.browser.openMine('example.com')
+  await t.lent.take(id, 'a')
+  await Promise.all([t.lent.take(id, 'b'), t.lent.take(id, 'c')])
+  expect(t.lent.holder(id)).toBe('c')
+  await t.lent.giveBack(id)
+  // 붙은 만큼 떼어야 한다.
+  expect(t.seen.filter((c) => c === 'dispose')).toHaveLength(t.opts.length)
+  expect(did(t, /^inspect done/)).toHaveLength(t.opts.length)
+  expect(t.page(id)?.remote).toBeUndefined()
+})
+
+test('돌려받기를 기다리는 사이 탭이 닫히면 빌려주지 않는다', async () => {
+  const t = rig()
+  const { id } = t.browser.openMine('example.com')
+  await t.lent.take(id, 'a')
+  const taking = t.lent.take(id, 'b')
+  t.browser.closePage(id)
+  await expect(taking).rejects.toMatchObject({ code: 'page_closed' })
+  expect(t.lent.holder(id)).toBeUndefined()
+})
+
 test('보는 화면이 없는 채로 오래 지나면 돌려받는다', async () => {
   const t = rig(1000)
   const { id } = t.browser.openMine('example.com')
