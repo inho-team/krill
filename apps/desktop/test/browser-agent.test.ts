@@ -98,7 +98,7 @@ test('fills in a form and saves it', async () => {
   await s.act({ do: 'upload', target: 'loc=css:[name=file]', paths: [file] })
   const text = await s.read()
   expect(text).toContain('textbox "Name" value="krill 새우"')
-  expect(text).toContain('value=(가림)')
+  expect(text).toContain('value=(masked)')
   expect(text).not.toContain('hunter2')
   expect(text).toMatch(/textbox "Memo" value="new memo"/)
   expect(text).toMatch(/checkbox "Agree" checked/)
@@ -164,7 +164,7 @@ test('reads and clicks things inside iframes, in shadow DOM and off screen', asy
 test('says why something cannot be clicked, and waits for things that appear late', async () => {
   const s = await space('/tricky')
   expect(await s.fails({ do: 'click', target: 'loc=role:button[name=Covered]' })).toMatch(/^not_actionable .*div#cover/)
-  expect(await s.fails({ do: 'click', target: 'loc=role:button[name=꺼짐]' })).toMatch(/^not_actionable .*꺼져/)
+  expect(await s.fails({ do: 'click', target: 'loc=role:button[name=꺼짐]' })).toMatch(/^not_actionable .*disabled/)
   expect(await s.fails({ do: 'click', target: 'loc=role:button[name=Missing]' })).toMatch(/^not_found/)
   expect(await s.fails({ do: 'click', target: 'loc=css:[[' })).toMatch(/^bad_request/)
   expect(await s.fails({ do: 'waitForText', text: 'never comes' })).toMatch(/^timeout/)
@@ -238,7 +238,7 @@ test('evaluate only reads, and the screen is given as an image', async () => {
     'document.querySelector("button").click()',
     'window.z = 1',
   ])
-    expect(await s.fails({ do: 'evaluate', code })).toMatch(/^script_error .*읽는 데만/)
+    expect(await s.fails({ do: 'evaluate', code })).toMatch(/^script_error .*only for reading/)
   expect(await s.fails({ do: 'evaluate', code: 'nope.x' })).toMatch(/^script_error .*nope is not defined/)
   const size = async (full: boolean) => {
     const png = Buffer.from((await s.act({ do: 'screenshot', full })).value as string, 'base64')
@@ -258,7 +258,7 @@ test('reads 1,000 elements within a second and notes when the text is truncated'
   const text = await s.read({ full: true, max: 100_000 })
   expect(Date.now() - at).toBeLessThan(1000)
   expect(text.match(/\[ref=/g)).toHaveLength(1000)
-  expect(await s.read({ full: true })).toMatch(/… 잘렸다/)
+  expect(await s.read({ full: true })).toMatch(/… truncated/)
   await s.close()
 })
 
@@ -444,7 +444,7 @@ test('keys sent to a target that cannot take focus do not go to another element'
   await s.act({ do: 'press', keys: 'Shift', target: 'loc=css:#del' }).catch(() => {})
   await s.act({ do: 'press', keys: 'Tab', target: 'loc=css:#del' }).catch(() => {})
   await s.act({ do: 'press', keys: 'ArrowDown', target: 'loc=css:#del' })
-  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#save' })).toMatch(/^not_actionable .*꺼져/)
+  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#save' })).toMatch(/^not_actionable .*disabled/)
   expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#plain' })).toMatch(/^not_actionable .*초점/)
   expect(await s.title()).toBe('Traps')
 })

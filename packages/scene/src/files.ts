@@ -1,4 +1,4 @@
-// 장면 폴더의 그림과 모형을 꺼낸다. 네트워크는 쓰지 않는다.
+// Gets images and models from the scene folder. Does not use the network.
 import type { Texture } from 'three'
 import { SRGBColorSpace, TextureLoader } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
@@ -17,11 +17,11 @@ export class SceneFiles {
 
   bytes(path: string): Uint8Array<ArrayBuffer> {
     const data = this.files[path]
-    if (data === undefined) throw new Error(`장면 폴더에 없는 파일이다: ${path}`)
+    if (data === undefined) throw new Error(`The file is not in the scene folder: ${path}`)
     return Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
   }
 
-  /** 파일을 가리키는 주소. `<img>`나 CSS에 쓴다. */
+  /** An address that points to the file. Use it in `<img>` or CSS. */
   url(path: string): string {
     const had = this.urls.get(path)
     if (had) return had

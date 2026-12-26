@@ -1,13 +1,13 @@
-// 건물: 지도의 윤곽을 높이만큼 세우고, 창·불빛·매장 유리는 셰이더로 그린다.
+// Buildings: raises map outlines to their height, and draws windows, lights and shop glass with a shader.
 import * as THREE from 'three'
 import { houseMaterial } from './house-material.js'
 import type { Building, P2 } from './types.js'
 import { rng, type World } from './world.js'
 
-// 0 유리 커튼월, 1 아파트, 2 석재·패널 상가, 9 지붕
+// 0 glass curtain wall, 1 apartment, 2 stone or panel shopping building, 9 roof
 const CELL_W = [1.5, 4.2, 3.2]
 
-/** 벽 한 면. 간판을 붙일 때 쓴다. */
+/** One wall face. Used for attaching signs. */
 export type Wall = { b: House; a: P2; len: number; n: [number, number, number]; dx: number; dz: number }
 export type House = Building & { look: number; shops: boolean }
 type Info = [seed: number, look: number, h: number, shops: number]
@@ -43,7 +43,7 @@ export function makeBuildings(world: World) {
       const [dx, dz] = [b[0] - a[0], b[1] - a[1]]
       const len = Math.hypot(dx, dz)
       if (len < 0.02) return
-      // 긴 벽은 창이 벽 끝에서 잘리지 않게 칸 수를 맞춘다.
+      // On long walls, fit the number of cells so that windows are not cut at the wall ends.
       const long = len > cell * 1.5
       const u0 = long ? Math.ceil(u) : u
       const u1 = u0 + (long ? Math.round(len / cell) : len / cell)
@@ -69,7 +69,7 @@ export function makeBuildings(world: World) {
   for (const raw of world.data.buildings) {
     const b = raw as House
     const box = world.boxes.get(raw)!
-    // 바깥은 반시계, 구멍은 시계 방향으로 통일해야 벽이 바깥을 본다.
+    // Outlines must all be counterclockwise and holes clockwise so that the walls face outward.
     if (area(b.ring) < 0) b.ring.reverse()
     for (const h of b.holes) if (area(h) > 0) h.reverse()
     const seed = random()
@@ -87,9 +87,9 @@ export function makeBuildings(world: World) {
     raise(b.ring, 0, b.h, info, cell, (w) => walls.push({ ...w, b }))
     for (const h of b.holes) raise(h, 0, b.h, info, cell)
     lid(b.ring, b.holes, b.h - 0.9, info)
-    // 난간 안쪽 벽
+    // Inner wall of the parapet
     raise([...b.ring].reverse(), b.h - 0.9, b.h, [seed, 8, b.h, 0], 3)
-    // 옥상 기계실
+    // Rooftop machine room
     const [cx, cz] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
     const n = b.look === 1 ? 1 : 2 + Math.floor(random() * 3)
     if (size > 200)

@@ -41,21 +41,21 @@ import { describe, findRole, findText, hasText, render, type AxNode, type FrameI
 
 type Ref = FrameRef & { node: number }
 type Point = { x: number; y: number }
-export type ActionResult = { receipt: BrowserReceipt; /** 마지막으로 누른 자리. */ point?: Point }
+export type ActionResult = { receipt: BrowserReceipt; /** Where it last clicked. */ point?: Point }
 type Run = { signal: AbortSignal; deadline: number; notes: string[]; point?: Point }
 type Dialog = { type: string; message: string }
 export type AttachOptions = {
-  /** 처음에 조작하는 쪽(가져온 공간의 새 창은 사용자다). */
+  /** Who is in control at first (the user, for a new window in a space the user took over). */
   who?: Operator
-  /** 사용자가 조작하는 동안 뜬 경고 창을 사용자에게 묻는다. 답 없이 끝나면 undefined이고 창은 그대로 둔다. */
+  /** Asks the user about a dialog that opens while the user is in control. If it ends without an answer, undefined, and the dialog stays. */
   onDialog?: (d: Dialog) => Promise<boolean | undefined>
-  /** 원격 화면에서 누른 드롭다운·날짜 등을 그 화면에서 고르게 한다. 취소하면 undefined. */
+  /** Lets a dropdown, date picker and so on that was tapped on a remote screen be answered on that screen. undefined if canceled. */
   onPick?: (p: BrowserPick) => Promise<string | number[] | undefined>
-  /** 에이전트가 곧 조작할 자리. 보는 화면의 커서가 닿을 때까지 기다린 뒤에 조작한다. */
+  /** Where the agent is about to act. The action waits until the cursor on the watching screen gets there. */
   onAim?: (p: { x: number; y: number; press: boolean }) => Promise<void> | undefined
   /**
-   * 원격 화면이 조작하는 동안 페이지가 파일을 달라고 했다. 넣을 파일의 경로를 준다. 취소하면 undefined.
-   * 파일 칸이 아닌 것(파일 시스템 API)에는 넣을 수 없어 multiple이 없다.
+   * The page asked for a file while a remote screen is in control. Returns the paths of the files to put in. undefined if canceled.
+   * Requests that are not from a file field (File System API) cannot be filled, so they have no multiple.
    */
   onFile?: (p: { multiple?: boolean }) => Promise<string[] | undefined>
 }
@@ -68,7 +68,7 @@ const MEASURE_MS = 30_000
 const SNAPSHOT_MAX = 12_000
 const RESULT_MAX = 200_000
 const FULL_HEIGHT_MAX = 10_000
-/** 멈춘 페이지가 제어권 전환을 붙잡지 못하게 한다. */
+/** Keeps a frozen page from blocking a change of control. */
 const CONTROL_MS = 3000
 const WORLD = 'krill'
 
@@ -76,15 +76,16 @@ const NO_SHOT = /Unable to capture/
 const SHOT_TRIES = 4
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-/** 이 요소나 문서가 이미 없다. 이름으로 찾은 것이면 다시 찾는다. */
+/** This element or document is gone. If it was found by name, look for it again. */
 class Gone extends Error {}
 class DialogOpened extends Error {}
 const GONE =
   /No node|not find node|does not belong|Cannot find context|not found|detached|No frame|Session with given id|navigated|context was destroyed/i
 
-const stale = () => new ActionError('stale_ref', '페이지가 바뀌어 이 번호를 쓸 수 없다. snapshot으로 다시 읽는다.')
+const stale = () =>
+  new ActionError('stale_ref', 'The page changed, so this ref cannot be used. Read it again with snapshot.')
 
-/** 페이지 하나를 읽고 조작한다. 누가 조작해도 되는지는 부르는 쪽이 정한다. */
+/** Reads and operates one page. The caller decides who may operate it. */
 export class PageDriver {
   private readonly frames: Frames
   private readonly refs = new Map<number, Ref>()
@@ -102,7 +103,7 @@ export class PageDriver {
   private lastRef = 0
   private who: Operator
   private picking: { stop: AbortController; done: Promise<unknown> } | undefined
-  /** 세션마다 넣어 둔 보호 코드와 고르개 감시. */
+  /** The guard code and picker watch injected into each session. */
   private readonly scripts = new Map<string | undefined, string>()
   private readonly picks = new Map<string | undefined, string>()
   private readonly remote: RemoteInput
@@ -123,14 +124,14 @@ export class PageDriver {
     return d
   }
 
-  /** 경고 창에 답하기 전에는 끝나지 않을 수 있어, 붙는 일을 기다리는 쪽은 첫 동작이다. 실패하면 다시 한다. */
+  /** It may not finish until a dialog is answered, so the first action is what waits for attaching. Tries again if it fails. */
   private begin(): Promise<void> {
     this.started ??= (async () => {
       await this.frames.start()
       const [top] = await this.frames.list(undefined)
       this.mainFrame = top!.id
       this.main.loader = top!.loaderId
-      // 새 창은 이미 열린 문서에 붙는다.
+      // A new window is attached to a document that is already open.
       await this.cdp.send('Runtime.evaluate', { expression: guard(this.who !== 'user') })
     })().catch((e: unknown) => {
       this.started = undefined
@@ -139,7 +140,7 @@ export class PageDriver {
     return this.started
   }
 
-  /** 답을 기다리는 경고 창. */
+  /** The dialog waiting for an answer. */
   get waitingDialog(): Dialog | undefined {
     return this.dialog
   }
@@ -147,17 +148,17 @@ export class PageDriver {
   dispose(): void {
     this.picking?.stop.abort()
     for (const off of this.offs) off()
-    this.interrupt(new ActionError('page_closed', '페이지가 닫혔다.'))
+    this.interrupt(new ActionError('page_closed', 'The page was closed.'))
   }
 
-  /** 한 페이지의 동작은 차례로 한다. */
+  /** Actions on one page run one after another. */
   run(action: BrowserPageAction, signal: AbortSignal): Promise<ActionResult> {
     const next = this.queue.then(() => this.perform(action, signal))
     this.queue = next.catch(() => {})
     return next
   }
 
-  /** 지금 화면의 글자·바탕·크기와, focus면 Tab으로 옮긴 겉모습까지 잰다. size는 이미 맞춰 둔 크기다. */
+  /** Measures text, backgrounds and sizes on the current screen and, with focus, the looks while moving with Tab. size is the size already set. */
   measure(size: DesignSize, focus: boolean, signal: AbortSignal): Promise<Measured> {
     const next = this.queue.then(() => this.gauge(size, focus, signal))
     this.queue = next.catch(() => {})
@@ -165,8 +166,8 @@ export class PageDriver {
   }
 
   /**
-   * 조작하는 쪽을 바꾼다. 맥에서 조작하는 동안에는 드롭다운, 파일 선택, 경고 창이 일반 브라우저처럼 뜬다.
-   * 원격이면 맥에 띄우지 않고 그 화면에 묻는다. 돌려받으면 그사이 페이지가 바뀌었으므로 예전 번호를 모두 버린다.
+   * Changes who is in control. While control is on the Mac, dropdowns, file pickers and dialogs open as in a normal browser.
+   * For a remote, they do not open on the Mac and that screen is asked. When control returns, the page has changed, so all old refs are dropped.
    */
   async control(who: Operator): Promise<void> {
     if (this.who === 'remote') this.remote.release()
@@ -180,7 +181,7 @@ export class PageDriver {
       await Promise.all(
         this.frames.sessions().map((s) =>
           this.protect(s, true).catch((e: unknown) => {
-            // 바꾸는 사이 사라진 iframe은 건너뛴다.
+            // Skip iframes that disappeared during the change.
             if (s === undefined) throw e
           }),
         ),
@@ -191,12 +192,12 @@ export class PageDriver {
     await Promise.race([work, sleep(CONTROL_MS)])
   }
 
-  /** 사용자가 요소 하나를 고르게 한다. 취소하거나 조작하는 쪽이 바뀌면 undefined. */
+  /** Lets the user pick one element. undefined if canceled or if control changes. */
   async pickOne(signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined> {
     const old = this.picking
     old?.stop.abort()
     const stop = new AbortController()
-    // 앞의 고르기가 검사를 다 끈 다음에 켠다.
+    // Turn inspection on only after the previous pick has fully turned it off.
     const work = (old?.done ?? Promise.resolve()).then(async () => {
       await this.begin()
       return pickElement(this.cdp, this.frames, AbortSignal.any([signal, stop.signal]), mouse)
@@ -215,7 +216,7 @@ export class PageDriver {
     return stepElement(this.cdp, this.frames, step)
   }
 
-  /** 원격 화면에서 누른 자리(0..1)의 요소. */
+  /** The element at the spot (0..1) tapped on a remote screen. */
   async pickAt(at: { x: number; y: number }): Promise<PickedAt | undefined> {
     await this.begin()
     return pickAt(this.cdp, this.frames, at)
@@ -231,7 +232,7 @@ export class PageDriver {
     await markElements(this.cdp, this.frames, marks)
   }
 
-  /** 원격 화면의 입력. 원격이 조작할 때만 듣는다. */
+  /** Input from a remote screen. Listens only while the remote is in control. */
   input(m: PageInput): void {
     if (this.who === 'remote') this.remote.send(m)
   }
@@ -241,7 +242,7 @@ export class PageDriver {
     await Promise.all([send('Page.enable'), send('DOM.enable'), this.protect(sessionId, open && this.who === 'remote')])
   }
 
-  /** 지금 조작하는 쪽에 맞춰 보호를 켜거나 끈다. open이면 이미 열린 문서에도 적용한다. */
+  /** Turns the guard on or off to match who is in control. With open, also applies to documents that are already open. */
   private async protect(sessionId: string | undefined, open: boolean): Promise<void> {
     const on = this.who !== 'user'
     const remote = this.who === 'remote'
@@ -249,7 +250,7 @@ export class PageDriver {
     const old = this.scripts.get(sessionId)
     const pick = this.picks.get(sessionId)
     this.picks.delete(sessionId)
-    // Runtime을 켜야 새로 생기는 실행 환경에도 이름이 들어간다.
+    // Runtime must be enabled for the name to reach worlds created later.
     if (remote) {
       await send('Runtime.enable')
       await send('Runtime.addBinding', { name: PICK_CALL, executionContextName: PICK_WORLD })
@@ -279,14 +280,14 @@ export class PageDriver {
     }
   }
 
-  /** 떠 있는 경고 창을 사용자에게 묻고 답한다. */
+  /** Asks the user about the open dialog and answers it. */
   private ask(): void {
     const d = this.dialog
     if (!d) return
     void (this.opts.onDialog?.({ type: d.type, message: d.message }) ?? Promise.resolve(false))
       .catch(() => false)
       .then(async (accept) => {
-        // 묻는 사이 닫힌 창이면 할 일이 없다.
+        // If the dialog was closed while asking, there is nothing to do.
         if (accept === undefined || this.dialog !== d) return
         this.dialog = undefined
         await this.cdp.send('Page.handleJavaScriptDialog', { accept }, d.sessionId)
@@ -294,7 +295,7 @@ export class PageDriver {
       .catch(() => {})
   }
 
-  /** 원격 화면에서 고르게 하고, 고른 값을 누른 문서에 넣는다. */
+  /** Lets the remote screen choose, and puts the chosen value into the document that was tapped. */
   private pick(payload: string, contextId: number, sessionId: string | undefined): void {
     const p = parsePick(payload)
     if (!p) return
@@ -306,7 +307,7 @@ export class PageDriver {
       .catch(() => {})
   }
 
-  /** 원격 화면에서 고른 파일을 누른 파일 칸에 넣는다. */
+  /** Puts the files chosen on the remote screen into the file field that was tapped. */
   private give(node: number | undefined, multiple: boolean, sessionId: string | undefined): void {
     void (this.opts.onFile?.(node === undefined ? {} : { multiple }) ?? Promise.resolve(undefined))
       .then(async (files) => {
@@ -355,7 +356,7 @@ export class PageDriver {
         if (top) this.main.dom = this.main.loaded = true
         return
       case 'Page.frameStoppedLoading':
-        // 받기로 바뀌었거나 실패한 이동도 여기서 끝난다.
+        // Navigations that turned into downloads or failed also end here.
         if (top && p.frameId === this.mainFrame) this.main = { ...this.main, dom: true, loaded: true, going: false }
         return
     }
@@ -365,14 +366,14 @@ export class PageDriver {
     for (const reject of this.waiting) reject(e)
   }
 
-  /** 경고 창이 뜨거나, 실행이 끝나거나, 시간이 지나면 기다리지 않는다. */
+  /** Stops waiting when a dialog opens, the run ends or time runs out. */
   private async race<T>(run: Run, work: Promise<T>): Promise<T> {
     work.catch(() => {})
     this.check(run)
     let reject!: (e: Error) => void
     const stop = new Promise<never>((_r, j) => (reject = j))
     const timer = setTimeout(
-      () => reject(new ActionError('timeout', '시간 안에 끝나지 않았다.')),
+      () => reject(new ActionError('timeout', 'It did not finish in time.')),
       run.deadline - Date.now(),
     )
     const ended = () => reject(this.ended(run))
@@ -389,17 +390,19 @@ export class PageDriver {
 
   private ended(run: Run): ActionError {
     const why: unknown = run.signal.reason
-    return why instanceof ActionError ? why : new ActionError('run_ended', '실행이 끝나 남은 동작을 하지 않았다.')
+    return why instanceof ActionError
+      ? why
+      : new ActionError('run_ended', 'The run ended, so the remaining actions were not done.')
   }
 
   private check(run: Run): void {
     if (run.signal.aborted) throw this.ended(run)
-    if (Date.now() >= run.deadline) throw new ActionError('timeout', '시간 안에 끝나지 않았다.')
+    if (Date.now() >= run.deadline) throw new ActionError('timeout', 'It did not finish in time.')
   }
 
   // oxlint-disable-next-line typescript/no-explicit-any
   private async call(run: Run, method: string, params: object = {}, sessionId?: string): Promise<any> {
-    // 멈춘 뒤에는 보내지도 않는다.
+    // After a stop, do not even send.
     this.check(run)
     try {
       return await this.race(run, this.cdp.send(method, params, sessionId))
@@ -430,9 +433,12 @@ export class PageDriver {
       if (!(e instanceof DialogOpened)) throw e
       const open = this.dialog as { type: string; message: string } | undefined
       if (/^(wait|eval|snap|screen)/.test(action.do))
-        throw new ActionError('dialog_open', `${open?.type} 창이 떴다: ${JSON.stringify(open?.message)}. 먼저 답한다.`)
+        throw new ActionError(
+          'dialog_open',
+          `${open?.type} dialog opened: ${JSON.stringify(open?.message)}. Answer it first.`,
+        )
     }
-    if (this.chooser) run.notes.push('페이지가 파일 선택 창을 열려고 했다. 파일은 upload로 넣는다.')
+    if (this.chooser) run.notes.push('The page tried to open a file picker. Use upload to add files.')
     const d = this.dialog as { type: string; message: string } | undefined
     return {
       receipt: {
@@ -444,9 +450,9 @@ export class PageDriver {
     }
   }
 
-  /** 페이지에 붙고, 답을 기다리는 창이 없는지 본다. */
+  /** Attaches to the page and checks that no dialog is waiting for an answer. */
   private async ready(run: Run): Promise<void> {
-    // 붙는 동안 뜬 창도 동작을 시작하기 전이므로 같은 오류로 알린다.
+    // A dialog that opened while attaching is also before the action starts, so report it with the same error.
     if (!this.dialog)
       await this.race(run, this.begin()).catch((e: unknown) => {
         if (!(e instanceof DialogOpened) && !this.dialog) throw e
@@ -454,7 +460,7 @@ export class PageDriver {
     if (this.dialog)
       throw new ActionError(
         'dialog_open',
-        `${this.dialog.type} 창이 떠 있다: ${JSON.stringify(this.dialog.message)}. acceptDialog()나 dismissDialog()로 먼저 답한다.`,
+        `${this.dialog.type} dialog is open: ${JSON.stringify(this.dialog.message)}. Answer it first with acceptDialog() or dismissDialog().`,
       )
   }
 
@@ -469,7 +475,7 @@ export class PageDriver {
       case 'back': {
         const h = await this.call(run, 'Page.getNavigationHistory')
         const to = h.entries[h.currentIndex - 1]
-        if (!to) throw new ActionError('not_actionable', '뒤로 갈 페이지가 없다.')
+        if (!to) throw new ActionError('not_actionable', 'There is no page to go back to.')
         await this.call(run, 'Page.navigateToHistoryEntry', { entryId: to.id })
         return this.settle(run)
       }
@@ -499,7 +505,8 @@ export class PageDriver {
         if (a.target) await this.onElement(run, a.target, FOCUS)
         if (/^( |ArrowUp|ArrowDown|F4)$/.test(key.key)) {
           const r = await this.call(run, 'Runtime.evaluate', { expression: ON_DROPDOWN, returnByValue: true })
-          if (r.result.value) throw new ActionError('not_actionable', '드롭다운의 항목은 키 대신 select로 고른다.')
+          if (r.result.value)
+            throw new ActionError('not_actionable', 'Choose dropdown items with select, not with keys.')
         }
         await this.call(run, 'Input.dispatchKeyEvent', {
           type: text ? 'keyDown' : 'rawKeyDown',
@@ -521,7 +528,7 @@ export class PageDriver {
       case 'waitForText':
         return this.until(
           run,
-          a.gone ? `글자가 사라지지 않았다: ${a.text}` : `글자가 나타나지 않았다: ${a.text}`,
+          a.gone ? `The text did not disappear: ${a.text}` : `The text did not appear: ${a.text}`,
           async () => {
             return hasText((await this.read(run)).root, a.text) !== (a.gone ?? false)
           },
@@ -530,7 +537,7 @@ export class PageDriver {
         const t = parseTarget(a.target)
         return this.until(
           run,
-          a.gone ? `요소가 사라지지 않았다: ${a.target}` : `요소가 나타나지 않았다: ${a.target}`,
+          a.gone ? `The element did not disappear: ${a.target}` : `The element did not appear: ${a.target}`,
           async () => {
             const shown = await this.shown(run, t)
             return shown !== (a.gone ?? false)
@@ -538,7 +545,7 @@ export class PageDriver {
         )
       }
       case 'waitForURL':
-        return this.until(run, `주소가 바뀌지 않았다: ${a.url}`, async () => {
+        return this.until(run, `The address did not change: ${a.url}`, async () => {
           const [top] = await this.race(run, this.frames.list(undefined))
           return top!.url.includes(a.url) && this.main.dom && !this.main.going
         })
@@ -560,7 +567,9 @@ export class PageDriver {
         const contextId = await world()
         const r = await send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true })
         if (r.exceptionDetails)
-          throw new Error(`화면을 재지 못했다: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`)
+          throw new Error(
+            `Could not measure the screen: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`,
+          )
         return r.result.value
       },
       media: async (features) => void (await send('Emulation.setEmulatedMedia', { features })),
@@ -584,7 +593,7 @@ export class PageDriver {
               (m, p) => this.cdp.send(m, p),
               async () => this.worlds.get(this.mainFrame) ?? 0,
             )
-            // 경고 창이 뜬 페이지는 답하지 않는다. 명령은 보내 두고 오래 붙잡히지 않는다.
+            // A page with an open dialog does not answer. Send the command and do not get stuck for long.
             await Promise.race([undo(raw).catch(() => {}), sleep(CONTROL_MS)])
           },
           gone: (e) => e instanceof Gone,
@@ -593,17 +602,21 @@ export class PageDriver {
         focus,
       )
     } catch (e) {
-      if (e instanceof Gone) throw new ActionError('navigation_failed', '재는 사이에 페이지가 바뀌었다. 다시 잰다.')
+      if (e instanceof Gone)
+        throw new ActionError('navigation_failed', 'The page changed while measuring. Measure it again.')
       const d = this.dialog as Dialog | undefined
       if (e instanceof DialogOpened)
-        throw new ActionError('dialog_open', `${d?.type} 창이 떴다: ${JSON.stringify(d?.message)}. 먼저 답한다.`)
+        throw new ActionError(
+          'dialog_open',
+          `${d?.type} dialog opened: ${JSON.stringify(d?.message)}. Answer it first.`,
+        )
       throw e
     }
   }
 
   private async answer(run: Run, a: { accept: boolean; text?: string | undefined }): Promise<BrowserReceipt> {
     const d = this.dialog
-    if (!d) throw new ActionError('not_found', '떠 있는 경고 창이 없다.')
+    if (!d) throw new ActionError('not_found', 'No dialog is open.')
     this.dialog = undefined
     await this.call(
       run,
@@ -625,14 +638,14 @@ export class PageDriver {
     const r = await this.call(run, 'Page.navigate', { url })
     if (r.errorText === 'net::ERR_ABORTED') {
       this.main = { ...this.main, loaded: true, dom: true, going: false }
-      run.notes.push('이동하지 않았다. 파일을 받는 주소이거나 이동이 취소됐다.')
+      run.notes.push('It did not navigate. The address downloads a file, or the navigation was canceled.')
       return
     }
     if (r.errorText) {
       this.main = { ...this.main, loaded: true, dom: true, going: false }
-      throw new ActionError('navigation_failed', `열지 못했다: ${r.errorText}`)
+      throw new ActionError('navigation_failed', `Could not open it: ${r.errorText}`)
     }
-    // 같은 문서 안의 이동(#)에는 읽기가 없다.
+    // A move within the same document (#) has no load.
     if (!r.loaderId) {
       this.main = { ...this.main, loaded: true, dom: true, going: false }
       return
@@ -640,12 +653,12 @@ export class PageDriver {
     await this.loaded(run)
   }
 
-  /** 다 읽을 때까지 기다린다. 화면이 준비됐으면 늦는 그림 때문에 실패하지 않는다. */
+  /** Waits until everything is loaded. If the screen is ready, slow images do not make it fail. */
   private async loaded(run: Run): Promise<void> {
     while (this.main.going || !this.main.loaded) {
       if (Date.now() > run.deadline - 100) {
-        if (!this.main.dom || this.main.going) throw new ActionError('timeout', '페이지가 시간 안에 열리지 않았다.')
-        run.notes.push('페이지를 아직 다 읽지 못했다.')
+        if (!this.main.dom || this.main.going) throw new ActionError('timeout', 'The page did not open in time.')
+        run.notes.push('The page has not fully loaded yet.')
         return
       }
       await this.pause(run, 50)
@@ -653,15 +666,15 @@ export class PageDriver {
     await this.paint(run)
   }
 
-  /** 첫 화면을 그리기 전의 입력은 사라지므로 한 번 그리게 한다. */
+  /** Input before the first paint is lost, so make it paint once. */
   private async paint(run: Run): Promise<void> {
     await this.capture(run, { format: 'jpeg', quality: 1 }).catch((e: Error) => {
-      // 끝내 찍지 못해도 페이지는 이미 열렸다.
+      // Even if the capture never succeeds, the page is already open.
       if (!NO_SHOT.test(e.message)) throw e
     })
   }
 
-  /** 여러 페이지가 한꺼번에 뜰 때는 잠깐 찍지 못하기도 한다. 조금 뒤 다시 찍는다. */
+  /** When several pages open at once, captures may fail for a moment. Try again a little later. */
   private async capture(run: Run, params: object): Promise<string> {
     for (let left = SHOT_TRIES - 1; ; left--) {
       try {
@@ -673,15 +686,15 @@ export class PageDriver {
     }
   }
 
-  /** 동작으로 시작된 이동이 있으면 새 문서를 읽을 수 있을 때까지 기다린다. */
+  /** If the action started a navigation, waits until the new document can be read. */
   private async settle(run: Run): Promise<void> {
     const loader = this.main.loader
-    // 동작이 시간을 거의 다 썼어도 이동은 따로 기다린다.
+    // Even if the action used up almost all of its time, the navigation gets its own wait.
     const wait: Run = { ...run, deadline: Math.max(run.deadline, Date.now() + 2000) }
     await this.pause(wait, 60)
     while (this.main.going || !this.main.dom) {
       if (Date.now() > wait.deadline - 100) {
-        run.notes.push('이동이 아직 끝나지 않았다.')
+        run.notes.push('The navigation has not finished yet.')
         return
       }
       await this.pause(wait, 50)
@@ -697,7 +710,7 @@ export class PageDriver {
         if (!(e instanceof Gone) && !(e instanceof ActionError && e.code === 'timeout')) throw e
       }
       if (Date.now() > run.deadline - 150)
-        throw new ActionError('timeout', `${message}. snapshot으로 지금 화면을 본다.`)
+        throw new ActionError('timeout', `${message}. Look at the current screen with snapshot.`)
       await this.pause(run, 150)
     }
   }
@@ -726,7 +739,7 @@ export class PageDriver {
   private async snapshot(run: Run, a: Extract<BrowserPageAction, { do: 'snapshot' }>): Promise<string> {
     const within = a.within ? await this.one(run, parseTarget(a.within)) : undefined
     let page: Page | undefined
-    // 읽는 사이 이동하면 새 문서를 다시 읽는다.
+    // If it navigates while reading, read the new document again.
     while (!page)
       try {
         page = await this.read(run)
@@ -746,7 +759,7 @@ export class PageDriver {
     }).text
   }
 
-  /** 대상에 맞는 요소를 모두 찾는다. */
+  /** Finds all elements that match the target. */
   private async find(run: Run, t: Exclude<Target, { by: 'ref' }>): Promise<{ ref: Ref; label: string }[]> {
     if (t.by === 'css') return this.query(run, t.css)
     const page = await this.read(run)
@@ -770,7 +783,7 @@ export class PageDriver {
             { expression, contextId: await this.world(run, at) },
             sessionId,
           )
-          if (r.exceptionDetails) throw new ActionError('bad_request', `잘못된 CSS 선택자다: ${css.slice(0, 200)}`)
+          if (r.exceptionDetails) throw new ActionError('bad_request', `Invalid CSS selector: ${css.slice(0, 200)}`)
           const { result } = await this.call(
             run,
             'Runtime.getProperties',
@@ -790,11 +803,11 @@ export class PageDriver {
     return out
   }
 
-  /** 하나만 찾는다. 없으면 나타날 때까지 기다리고, 여럿이면 고르지 않는다. */
+  /** Finds exactly one. If there is none, waits until it appears. If there are several, does not choose. */
   private async one(run: Run, t: Target): Promise<Ref> {
     if (t.by === 'ref') {
       const ref = this.refs.get(t.ref)
-      if (!ref) throw new ActionError('stale_ref', `@${t.ref} 번호가 없다. snapshot으로 다시 읽는다.`)
+      if (!ref) throw new ActionError('stale_ref', `There is no ref @${t.ref}. Read it again with snapshot.`)
       if (!this.frames.has(ref.sessionId)) throw stale()
       const frames = await this.race(run, this.frames.list(ref.sessionId)).catch((e: unknown) => {
         if (e instanceof ActionError || e instanceof DialogOpened) throw e
@@ -814,13 +827,16 @@ export class PageDriver {
       if (hits.length > 1)
         throw new ActionError(
           'ambiguous',
-          `맞는 요소가 ${hits.length}개다: ${hits
+          `${hits.length} elements match: ${hits
             .slice(0, 8)
             .map((h) => h.label)
-            .join(', ')}. 번호(@3)나 더 좁은 대상을 쓴다.`,
+            .join(', ')}. Use a ref (@3) or a narrower target.`,
         )
       if (Date.now() > run.deadline - 250)
-        throw new ActionError('not_found', `요소를 찾지 못했다: ${targetText(t)}. snapshot으로 지금 화면을 본다.`)
+        throw new ActionError(
+          'not_found',
+          `Element not found: ${targetText(t)}. Look at the current screen with snapshot.`,
+        )
       await this.pause(run, 200)
     }
   }
@@ -843,7 +859,7 @@ export class PageDriver {
     return false
   }
 
-  /** 페이지의 코드와 섞이지 않는 실행 환경. */
+  /** An isolated world that does not mix with the page's code. */
   private async world(run: Run, at: FrameRef): Promise<number> {
     const known = this.worlds.get(at.frameId)
     if (known !== undefined) return known
@@ -863,7 +879,7 @@ export class PageDriver {
         ref.sessionId,
       ))
     } catch (e) {
-      // 문서가 바뀌었으면 실행 환경도 새로 만들어야 한다.
+      // If the document changed, the isolated world must be created again too.
       if (e instanceof Gone) this.worlds.delete(ref.frameId)
       throw e
     }
@@ -879,11 +895,11 @@ export class PageDriver {
       ref.sessionId,
     )
     if (r.exceptionDetails)
-      throw new Error(`페이지 안 함수가 실패했다: ${r.exceptionDetails.exception?.description ?? ''}`)
+      throw new Error(`A function in the page failed: ${r.exceptionDetails.exception?.description ?? ''}`)
     return r.result.value
   }
 
-  /** 대상에서 함수를 돌린다. 꺼져 있으면 켜질 때까지 기다린다. */
+  /** Runs a function on the target. If it is disabled, waits until it is enabled. */
   private async onElement(
     run: Run,
     target: string,
@@ -905,31 +921,33 @@ export class PageDriver {
     }
   }
 
-  /** 기다리면 될 문제인지 본다. 아니면 이유를 알린다. */
+  /** Checks whether waiting can solve the problem. If not, reports the reason. */
   private async retry(run: Run, t: Target, p: Problem): Promise<void> {
     const fail = (m: string) => new ActionError('not_actionable', `${targetText(t)}: ${m}`)
     if (p.error === 'detached' && t.by === 'ref') throw stale()
-    if (p.error === 'use') throw fail(`이 요소에는 ${p.use}을 쓴다.`)
-    if (p.error === 'value') throw fail('이 칸이 받지 않는 값이다. 날짜는 2026-12-31, 시간은 13:30처럼 적는다.')
-    if (p.error === 'focus') throw fail('초점을 받지 않는 요소다. 안쪽의 입력 칸이나 버튼을 고른다.')
-    if (p.error === 'single') throw fail('하나만 고를 수 있다.')
+    if (p.error === 'use') throw fail(`Use ${p.use} for this element.`)
+    if (p.error === 'value')
+      throw fail('The field does not accept this value. Write dates like 2026-12-31 and times like 13:30.')
+    if (p.error === 'focus')
+      throw fail('This element does not take the focus. Choose the input field or button inside it.')
+    if (p.error === 'single') throw fail('Only one can be selected.')
     if (p.error === 'option')
-      throw new ActionError('not_found', `${targetText(t)}: 그런 항목이 없다. 있는 것: ${p.options!.join(', ')}`)
+      throw new ActionError('not_found', `${targetText(t)}: There is no such option. Options: ${p.options!.join(', ')}`)
     if (Date.now() > run.deadline - 150) {
       const why: Record<string, string> = {
-        disabled: '꺼져 있다.',
-        hidden: '화면에 보이지 않는다.',
-        outside: '화면 안으로 스크롤되지 않는다.',
-        covered: `다른 요소가 덮고 있다(${p.by ?? ''}).`,
-        moving: '계속 움직인다.',
-        detached: '자꾸 사라진다.',
+        disabled: 'It is disabled.',
+        hidden: 'It is not visible on the screen.',
+        outside: 'It cannot be scrolled into view.',
+        covered: `Another element covers it (${p.by ?? ''}).`,
+        moving: 'It keeps moving.',
+        detached: 'It keeps disappearing.',
       }
       throw fail(why[p.error!] ?? p.error!)
     }
     await this.pause(run, 100)
   }
 
-  /** 대상을 화면 안으로 옮기고, 멈춘 뒤 누를 자리를 맨 위 페이지 좌표로 준다. */
+  /** Scrolls the target into view and, once it stops, returns where to click in the coordinates of the top page. */
   private async point(run: Run, target: string, hit: boolean | 'click' = true): Promise<Point> {
     const t = parseTarget(target)
     let last: Point | undefined
@@ -940,7 +958,7 @@ export class PageDriver {
       try {
         await this.call(run, 'DOM.scrollIntoViewIfNeeded', { backendNodeId: ref.node }, ref.sessionId).catch(
           (e: unknown) => {
-            // 상자가 없는 요소는 아래에서 이유를 가린다.
+            // For an element without a box, the reason is determined below.
             if (e instanceof Gone || e instanceof ActionError || e instanceof DialogOpened) throw e
           },
         )
@@ -948,7 +966,7 @@ export class PageDriver {
         if (!p.error) {
           const top = await this.toTop(run, ref, { x: p.x!, y: p.y! }, !!hit)
           if (top) at = top
-          else p = { error: 'covered', by: 'iframe 밖의 요소' }
+          else p = { error: 'covered', by: 'an element outside the iframe' }
         }
       } catch (e) {
         if (!(e instanceof Gone)) throw e
@@ -965,20 +983,20 @@ export class PageDriver {
     }
   }
 
-  /** 세션의 그 자리에 무엇이 있는지. 같은 프로세스의 iframe 안까지 본다. */
+  /** What is at that spot of the session. Also looks inside iframes in the same process. */
   private async hit(run: Run, sessionId: string | undefined, p: Point): Promise<{ node?: number; frameId?: string }> {
     const m = await this.call(run, 'Page.getLayoutMetrics', {}, sessionId)
     const { pageX, pageY } = m.cssLayoutViewport
     const at = { x: Math.round(p.x + pageX), y: Math.round(p.y + pageY), includeUserAgentShadowDOM: false }
     const r = await this.call(run, 'DOM.getNodeForLocation', at, sessionId).catch((e: unknown) => {
-      // 그 자리에 아무것도 없다.
+      // There is nothing at that spot.
       if (e instanceof Gone) return {}
       throw e
     })
     return { node: r.backendNodeId, frameId: r.frameId }
   }
 
-  /** 요소 안의 자리(왼쪽 위 기준)를 맨 위 페이지 좌표로 바꾼다. iframe을 다른 것이 덮었으면 주지 않는다. */
+  /** Converts a spot in the element (from its top left) to coordinates of the top page. Returns nothing if something else covers the iframe. */
   private async toTop(run: Run, ref: Ref, inside: Point, hit: boolean): Promise<Point | undefined> {
     const { object } = await this.call(run, 'DOM.resolveNode', { backendNodeId: ref.node }, ref.sessionId)
     const el = await this.call(
@@ -994,7 +1012,7 @@ export class PageDriver {
     const b: number[] = model.border
     let x = Math.min(b[0]!, b[2]!, b[4]!, b[6]!) + inside.x
     let y = Math.min(b[1]!, b[3]!, b[5]!, b[7]!) + inside.y
-    // 자기 문서 안의 가림은 이미 봤다.
+    // Covering within its own document was already checked.
     if (hit && ref.frameId !== this.mainFrame && (await this.hit(run, ref.sessionId, { x, y })).frameId !== ref.frameId)
       return undefined
     for (let s = ref.sessionId; s !== undefined;) {
@@ -1010,14 +1028,14 @@ export class PageDriver {
     return { x, y }
   }
 
-  /** 조작할 자리를 찾아 보는 화면에 알리고, 커서가 닿기를 기다린 뒤의 자리를 준다. */
+  /** Finds where to act, tells the watching screen, waits for the cursor to get there, and returns the spot after that. */
   private async aimed(run: Run, target: string, hit?: boolean | 'click'): Promise<Point> {
     const at = await this.point(run, target, hit)
     const shown = this.opts.onAim?.({ ...at, press: hit === 'click' })
     if (!shown) return at
     const from = Date.now()
     await this.race(run, shown)
-    // 보여 주느라 쓴 시간은 동작의 제한에 넣지 않는다.
+    // The time spent on showing it does not count toward the action's limit.
     run.deadline += Date.now() - from
     return this.point(run, target, hit)
   }
@@ -1032,7 +1050,7 @@ export class PageDriver {
     await this.call(run, 'Input.dispatchMouseEvent', { type, ...at, ...o, buttons })
   }
 
-  /** 누른 채로 남기지 않는다. 화면 밖에서 놓으므로 클릭이나 놓기가 되지 않는다. */
+  /** Does not leave the button pressed. Releases it outside the screen, so it becomes neither a click nor a drop. */
   private letGo(button: string): void {
     const up = { type: 'mouseReleased', x: -1, y: -1, button, buttons: 0, clickCount: 1 }
     void this.cdp.send('Input.dispatchMouseEvent', up).catch(() => {})
@@ -1048,13 +1066,16 @@ export class PageDriver {
       await this.call(run, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
       await this.call(run, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key })
     }
-    // 적자마자 이동하는 칸이면 확인할 것이 없다.
+    // If the field navigates right after typing, there is nothing to check.
     const got = await this.apply(run, ref, CHECK_FILL, [text]).catch((e: unknown) => {
       if (e instanceof Gone) return 'ok'
       throw e
     })
-    if (got === 'empty') throw new ActionError('not_actionable', `${target}: 글이 들어가지 않았다.`)
-    if (got === 'differs') run.notes.push('칸의 값이 적은 글과 다르다. 페이지가 글을 고쳤거나 길이를 제한했다.')
+    if (got === 'empty') throw new ActionError('not_actionable', `${target}: The text did not go in.`)
+    if (got === 'differs')
+      run.notes.push(
+        'The value of the field differs from the typed text. The page changed the text or limited its length.',
+      )
   }
 
   private async scroll(
@@ -1072,7 +1093,7 @@ export class PageDriver {
   }
 
   private async dragTo(run: Run, from: string, to: string): Promise<void> {
-    // 끌기 전에 놓을 자리가 있는지 본다.
+    // Before dragging, check that there is a place to drop.
     await this.one(run, parseTarget(to))
     const a = await this.aimed(run, from, 'click')
     this.drag = undefined
@@ -1105,12 +1126,13 @@ export class PageDriver {
 
   private async upload(run: Run, target: string, files: string[]): Promise<void> {
     const { ref, value } = await this.onElement(run, target, IS_FILE)
-    if (files.length > 1 && !value.multiple) throw new ActionError('not_actionable', `${target}: 파일을 하나만 받는다.`)
+    if (files.length > 1 && !value.multiple)
+      throw new ActionError('not_actionable', `${target}: It accepts only one file.`)
     await this.call(run, 'DOM.setFileInputFiles', { files, backendNodeId: ref.node }, ref.sessionId)
     return this.settle(run)
   }
 
-  /** 값을 읽기만 한다. 페이지를 바꾸는 코드는 Chromium이 거절한다. */
+  /** Only reads a value. Chromium refuses code that changes the page. */
   private async evaluate(run: Run, code: string): Promise<unknown> {
     const r = await this.call(run, 'Runtime.evaluate', {
       expression: code,
@@ -1123,20 +1145,23 @@ export class PageDriver {
       if (/side-effect/i.test(why))
         throw new ActionError(
           'script_error',
-          'evaluate는 값을 읽는 데만 쓴다. 페이지를 바꾸거나 기다리는 코드는 실행하지 않는다. click, fill 같은 동작을 쓴다.',
+          'evaluate is only for reading values. Code that changes the page or waits does not run. Use actions such as click and fill.',
         )
-      throw new ActionError('script_error', `evaluate 실패: ${why.slice(0, 500)}`)
+      throw new ActionError('script_error', `evaluate failed: ${why.slice(0, 500)}`)
     }
     const value = r.result.value ?? null
     if ((JSON.stringify(value) ?? '').length > RESULT_MAX)
-      throw new ActionError('script_error', `결과가 너무 크다(${RESULT_MAX}자까지). 필요한 값만 고른다.`)
+      throw new ActionError(
+        'script_error',
+        `The result is too large (up to ${RESULT_MAX} characters). Select only the values you need.`,
+      )
     return value
   }
 
   private async screenshot(run: Run, full: boolean): Promise<string> {
     const m = full ? await this.call(run, 'Page.getLayoutMetrics') : undefined
     const height = m ? Math.min(m.cssContentSize.height, FULL_HEIGHT_MAX) : 0
-    if (m && m.cssContentSize.height > height) run.notes.push(`위에서 ${height}px까지만 담았다.`)
+    if (m && m.cssContentSize.height > height) run.notes.push(`Only the top ${height}px was captured.`)
     return this.capture(run, {
       format: 'png',
       ...(m

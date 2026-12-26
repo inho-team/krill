@@ -1,18 +1,18 @@
 import { TAB } from './measure-focus.js'
 
-// 화면을 재는 코드. 페이지와 떨어진 실행 환경에서 돌므로 글로 적는다(in-page와 같다).
-// 값만 읽고 옳고 그름은 가리지 않는다. 입력칸에 적힌 값은 돌려주지 않는다.
+// Code that measures the page. It runs in a world isolated from the page, so it is written as text (same as in-page).
+// It only reads values and does not judge them. Values typed into input fields are not returned.
 
-/** 요소의 이름, 글자, 표시처럼 재는 일과 포커스를 보는 일이 함께 쓰는 것. */
+/** What measuring and watching the focus share, such as the name, text and marks of an element. */
 const COMMON = String.raw`
   const css = (el, pseudo) => el.ownerDocument.defaultView.getComputedStyle(el, pseudo)
-  /** 같은 출처의 틀 안 문서 → 바깥 틀 요소. */
+  /** Document inside a same-origin frame → the outer frame element. */
   const frames = new Map()
   const inner = (el) => {
     if (el.localName !== 'iframe' && el.localName !== 'frame') return null
     try { return el.contentDocument && el.contentDocument.documentElement ? el.contentDocument : null } catch { return null }
   }
-  /** 화면에 놓인 순서의 부모. 틀은 넘지 않는다. */
+  /** The parent in the order laid out on screen. Does not cross frames. */
   const up = (el) => el.assignedSlot || el.parentElement || (el.getRootNode().host ?? null)
   const inside = (outer, el) => {
     for (let e = el; e; e = up(e)) if (e === outer) return true
@@ -49,7 +49,7 @@ const COMMON = String.raw`
     local.set(el, s)
     return s
   }
-  /** 문서에서 하나만 맞는 선택자. 틀과 shadow DOM의 안은 ' >> '로 잇는다. */
+  /** A selector that matches only one element in the document. Frames and shadow DOM are joined with ' >> '. */
   const selector = (el) => {
     const root = el.getRootNode()
     const outer = root.host || frames.get(root)
@@ -60,7 +60,7 @@ const COMMON = String.raw`
   const short = (s) => [...s.replace(/\s+/g, ' ').trim()].slice(0, 40).join('')
   const typed = (el) => el.localName === 'textarea' || el.isContentEditable ||
     (el.localName === 'input' && !/^(button|submit|reset|checkbox|radio|range|color|file|image|hidden)$/.test(el.type))
-  /** 보여 줄 글자. 사용자가 적은 것은 뺀다. */
+  /** Text to show. Leaves out what the user typed. */
   const words = (el) => {
     const label = el.getAttribute('aria-label') || el.getAttribute('placeholder')
     if (typed(el) || el.localName === 'select') return short(label || '')
@@ -93,13 +93,13 @@ const WALK = String.raw`
 
   const paint = new OffscreenCanvas(1, 1).getContext('2d')
   const known = new Map()
-  /** oklch처럼 판정하는 쪽이 읽지 못하는 색을 sRGB로 바꾼다. 그려서 읽으면 값이 1씩 어긋난다. */
+  /** Converts colors that the judging side cannot read, such as oklch, to sRGB. Drawing and reading them back is off by 1. */
   const rgb = (c) => {
     if (/^(rgba?\(|color\(srgb )/.test(c)) return c
     if (!known.has(c)) {
       paint.fillStyle = '#000'
       paint.fillStyle = 'color(from ' + c + ' srgb r g b / alpha)'
-      // 바꾸지 못했으면 그대로 둔다. 판정하는 쪽이 모른다고 센다.
+      // If it cannot be converted, leave it. The judging side counts it as unknown.
       known.set(c, paint.fillStyle === '#000000' ? c : paint.fillStyle)
     }
     return known.get(c)
@@ -110,24 +110,24 @@ const WALK = String.raw`
   }
 
   const REPLACED = /^(img|video|canvas|iframe|object|embed|picture)$/
-  /** 요소가 그 자리에 칠하는 것. 0 없음, 1 비치거나 그림, 2 불투명한 단색. */
+  /** What the element paints there. 0 nothing, 1 translucent or a picture, 2 an opaque solid color. */
   const painted = (el, x, y) => {
     const cs = css(el)
     if (cs.opacity === '0' || cs.visibility !== 'visible') return 0
     if (REPLACED.test(el.localName) || el.ownerSVGElement) return 1
     const a = alpha(rgb(cs.backgroundColor))
     const r = el.getBoundingClientRect()
-    // 대화상자의 뒤 배경은 대화상자를 준다.
+    // For the backdrop of a dialog, returns the dialog.
     if (x < r.left || x > r.right || y < r.top || y > r.bottom) return el.localName === 'dialog' ? 1 : 0
     if (cs.backgroundImage !== 'none' || cs.backdropFilter !== 'none') return 1
     return a === 0 ? 0 : a === 1 && cs.opacity === '1' ? 2 : 1
   }
-  /** 화면을 다 덮고 누름을 받는 막인지. 그 뒤의 글은 지금 쓰는 화면이 아니다. */
+  /** Whether it is an overlay that covers the whole screen and takes clicks. Text behind it is not part of the screen in use. */
   const veil = (el) => {
     const r = el.getBoundingClientRect(), w = el.ownerDocument.defaultView
     return el.localName === 'dialog' || (r.left <= 0 && r.top <= 0 && r.right >= w.innerWidth && r.bottom >= w.innerHeight)
   }
-  /** 그 자리의 글자가 무엇과 겹쳤는지 본다. */
+  /** Checks what the text there overlaps with. */
   const sight = (el, x, y) => {
     const root = el.getRootNode()
     const stack = (root.elementsFromPoint ? root : el.ownerDocument).elementsFromPoint(x, y)
@@ -135,7 +135,7 @@ const WALK = String.raw`
     if (at < 0) return 'plain'
     for (const e of stack.slice(0, at)) {
       const p = painted(e, x, y)
-      // 누름을 받지 않는 글자는 위아래를 알 수 없다.
+      // For text that takes no clicks, it is unknown which is on top.
       if (p) return (p === 2 || veil(e)) && inside(el, stack[at]) ? 'covered' : 'mixed'
     }
     for (const e of stack.slice(at)) {
@@ -147,7 +147,7 @@ const WALK = String.raw`
     return 'plain'
   }
 
-  /** 가로나 세로 한쪽의 자르는 상자. lo–hi는 바깥 상자까지 겹쳐 실제로 보이는 범위다. */
+  /** The clipping box on one axis, horizontal or vertical. lo–hi is the range really visible after intersecting the outer boxes. */
   const enter = (box, a, b, mode) => {
     const lo = Math.max(a, box ? box.lo : -Infinity)
     const hi = Math.min(b, box ? box.hi : Infinity)
@@ -157,7 +157,7 @@ const WALK = String.raw`
   const shown = (box, from, to) => !box || (!box.gone && (box.mode === 'scroll' || (to > box.a + 1 && from < box.b - 1)))
 
   const HANGUL = /[가-힣]/
-  /** 낱말 가운데에서 바뀐 줄. */
+  /** Lines that break in the middle of a word. */
   const breaks = (node, range) => {
     const text = node.data.slice(0, 5000)
     const out = []
@@ -181,13 +181,13 @@ const WALK = String.raw`
     if (cs.pointerEvents === 'none') return false
     if (el.localName === 'input') {
       if (el.type === 'hidden') return false
-      // 브라우저가 그린 그대로의 칸은 WCAG 2.5.8의 예외다.
+      // Controls drawn by the browser as is are exempt from WCAG 2.5.8.
       return !(/^(checkbox|radio|range|color)$/.test(el.type) && cs.appearance !== 'none')
     }
     return (el.localName === 'a' && el.hasAttribute('href')) || /^(button|select|textarea|summary)$/.test(el.localName) ||
       ROLES.test(el.getAttribute('role') || '')
   }
-  /** 막이나 대화상자에 가려 지금은 누를 수 없는지. 화면 밖에 있으면 모르므로 아니라고 본다. */
+  /** Whether an overlay or dialog covers it so that it cannot be clicked now. Off screen this is unknown, so the answer is no. */
   const blocked = (el, r, c) => {
     const view = el.ownerDocument.documentElement
     const x = r.left + r.width / 2, y = r.top + r.height / 2
@@ -197,7 +197,7 @@ const WALK = String.raw`
     const top = el.getRootNode().elementFromPoint(x, y)
     return !!top && !inside(el, top) && ![...(el.labels || [])].some((l) => inside(l, top))
   }
-  /** 문장 속 링크인지. */
+  /** Whether it is a link inside a sentence. */
   const inline = (el, cs) => {
     if (!cs.display.startsWith('inline')) return false
     for (let e = el; e.parentElement; e = e.parentElement) {
@@ -206,7 +206,7 @@ const WALK = String.raw`
     }
     return false
   }
-  /** 누르는 자리. 붙은 이름표와, 모양보다 넓게 받는 자리까지 센다. */
+  /** The target area. Includes attached labels and areas that take clicks beyond the shape. */
   const reach = (el, r) => {
     let [l, t, right, b] = [r.left, r.top, r.right, r.bottom]
     if (el.localName === 'input')
@@ -228,7 +228,7 @@ const WALK = String.raw`
   }
 
   const SIDES = ['Top', 'Right', 'Bottom', 'Left']
-  /** 요소가 스스로 정한 색. 물려받은 색은 정한 곳에서 한 번만 센다. */
+  /** Colors that the element sets itself. An inherited color counts only once, where it is set. */
   const paints = (el, cs, c) => {
     const out = {}
     const add = (name, v) => { if (alpha(v) > 0) out[name] = v }
@@ -249,7 +249,7 @@ const WALK = String.raw`
     return out
   }
 
-  /** 자기 글자의 색, 자리, 잘림. 보이는 글자가 없으면 undefined. */
+  /** Color, position and clipping of the element's own text. undefined if no text is visible. */
   const lettering = (el, cs, c) => {
     const field = typed(el) && !el.isContentEditable
     const range = el.ownerDocument.createRange()
@@ -278,7 +278,7 @@ const WALK = String.raw`
       if (!el.isContentEditable) found.text = short(nodes.map((n) => n.data).join(' '))
       if (el.ownerSVGElement) found.color = rgb(cs.fill)
     }
-    // 글자 상자는 글꼴의 여백까지 담아 줄 높이보다 크다. 글자 크기만큼만 본다.
+    // A text box includes the font's spacing and is taller than the line height. Look only at the size of the text.
     const lines = found.rects.map((r) => {
       const h = field ? r.height : Math.min(r.height, fontPx)
       const y = r.top + (r.height - h) / 2
@@ -296,7 +296,7 @@ const WALK = String.raw`
     const seen = points.map((p) => sight(el, p.x, p.y))
     if (seen.length && seen.every((s) => s === 'covered')) return undefined
     const free = points[seen.findIndex((s) => s !== 'covered')]
-    // 바탕을 칠한 조상의 밖으로 나온 글자는 무엇 위에 있는지 모른다.
+    // For text outside the ancestor that paints the background, it is unknown what is behind it.
     const off = free && c.g && c.g.some(({ r }) => r &&
       (free.x < r.left - 1 || free.x > r.right + 1 || free.y < r.top - 1 || free.y > r.bottom + 1))
     const unknown = !c.g || c.dim || off || found.faded || seen.includes('mixed') || el.ownerSVGElement || el.shadowRoot
@@ -324,7 +324,7 @@ const WALK = String.raw`
           (el.localName === 'input' && /^(button|submit|reset)$/.test(el.type)) ? 'control'
         : /^(label|legend|th|dt)$/.test(el.localName) || role === 'columnheader' ? 'label'
           : undefined
-  /** 화면을 읽는 프로그램에만 들리게 숨긴 것. */
+  /** Hidden so that only screen readers announce it. */
   const tucked = (cs, r) =>
     (cs.overflowX !== 'visible' && (r.width <= 1 || r.height <= 1)) ||
     /^rect\((\d)px,? \1px,? \1px,? \1px\)$/.test(cs.clip) || /^inset\((50|100)%/.test(cs.clipPath)
@@ -335,7 +335,7 @@ const WALK = String.raw`
     const skipped = { frames: 0, canvas: 0, nodes: 0 }
     const page = document.documentElement
 
-    /** 자식에게 넘길 상자와 바탕을 만든다. */
+    /** Makes the boxes and backgrounds to pass to the children. */
     const enterElement = (el, cs, r, c) => {
       const role = el.getAttribute('role') || ''
       const own = marks(el)
@@ -353,14 +353,14 @@ const WALK = String.raw`
       else if (cs.position === 'absolute') [next.x, next.y] = c.abs
       const bg = rgb(cs.backgroundColor)
       const a = alpha(bg)
-      // html과 body의 바탕은 화면 전체에 깔린다.
+      // The backgrounds of html and body cover the whole screen.
       const at = { c: bg, r: /^(html|body)$/.test(el.localName) ? null : r }
       if (cs.backgroundImage !== 'none' || cs.backdropFilter !== 'none') next.g = null
       else if (a === 1) next.g = [at]
       else if (a > 0) next.g = c.g && [...c.g, at]
       return next
     }
-    /** 넘친 것을 자르는 상자면 자식의 범위를 좁힌다. */
+    /** If the box clips overflow, narrows the range of the children. */
     const clipped = (el, cs, r, next) => {
       const root = el === el.ownerDocument.documentElement || el === el.ownerDocument.body
       if (!root && cs.display !== 'inline' && cs.display !== 'contents') {
@@ -403,7 +403,7 @@ const WALK = String.raw`
         ...(ignore.length ? { ignore } : {}),
       })
     }
-    /** 창 밖으로 나간 요소. 부모가 이미 나갔으면 부모가 원인이다. */
+    /** Elements that stick out of the window. If the parent already sticks out, the parent is the cause. */
     const stray = (el, r, c, part) => {
       if (c.out || c.fixed || c.x || el.ownerDocument !== document) return
       const right = Math.max(r.right, part ? part.right : 0) + scrollX
@@ -449,7 +449,7 @@ const WALK = String.raw`
       visit(doc.documentElement, start(doc, c.g && c.g.map(({ c }) => ({ c, r: null })), { dx, dy, dim: c.dim, ignore: c.ignore }))
     }
     const hides = (doc) => {
-      // body의 넘침 처리는 html에 없을 때 창으로 옮겨 간다.
+      // The overflow setting of body moves to the window when html has none.
       const all = [doc.documentElement, doc.body].filter(Boolean).map((e) => css(e))
       const from = all.find((cs) => cs.overflowX !== 'visible' || cs.overflowY !== 'visible')
       const cut = (v) => /^(hidden|clip)$/.test(v)
@@ -481,10 +481,10 @@ const WALK = String.raw`
   }
 `
 
-/** 재는 도구를 실행 환경에 둔다. 페이지의 코드에는 보이지 않는다. */
+/** Puts the measuring tools in the isolated world. The page's code cannot see them. */
 export const INSTALL = `(() => { ${COMMON} ${WALK} ${TAB} globalThis.pitterMeasure = { measure, tab } })()`
 
-/** 글꼴과 끝이 있는 움직임을 기다린다. 멈춘 글꼴이 붙잡지 않게 한도를 둔다. */
+/** Waits for fonts and for animations that end. Has a limit so that a stuck font does not block it. */
 export const READY = String.raw`(async () => {
   const most = (work) => Promise.race([work, new Promise((r) => setTimeout(r, 3000))])
   await most(document.fonts.ready)

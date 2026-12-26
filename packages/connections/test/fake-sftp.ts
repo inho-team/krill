@@ -1,4 +1,4 @@
-// 시험용 SFTP. macOS와 Linux는 시스템의 sftp-server를 쓴다. Windows와, 확장이 없는 서버를 시험할 때는 직접 답한다.
+// SFTP for tests. macOS and Linux use the system's sftp-server. On Windows, and when testing a server without extensions, it answers by itself.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import { join } from 'node:path'
@@ -13,14 +13,14 @@ const SYSTEM = ['/usr/libexec/sftp-server', '/usr/lib/openssh/sftp-server', '/us
 )
 
 export type FakeSftp = {
-  /** 처음 보일 폴더. */
+  /** The folder shown first. */
   dir: string
-  /** 시스템의 서버가 있어도 직접 답한다. 한 번에 바꿔치기하는 확장이 없는 서버다. */
+  /** Answers by itself even if the system has a server. This server lacks the extension for swapping in one step. */
   plain?: boolean
 }
 
 export function serveSftp(session: Session, opts: FakeSftp): void {
-  // 직접 답하는 쪽은 'sftp'를, 시스템의 서버를 붙이는 쪽은 'subsystem'을 듣는다.
+  // The self-answering side listens for 'sftp', and the side that attaches the system server listens for 'subsystem'.
   if (SYSTEM && !opts.plain) {
     session.on('subsystem', (accept, reject, info) => {
       if (info.name !== 'sftp') return void reject?.()
@@ -37,7 +37,7 @@ export function serveSftp(session: Session, opts: FakeSftp): void {
   session.on('sftp', (accept) => answer(accept() as unknown as SFTPWrapper, opts.dir))
 }
 
-/** `/`를 dir로 보이는 작은 SFTP 서버. */
+/** A small SFTP server that shows dir as `/`. */
 function answer(sftp: SFTPWrapper, dir: string): void {
   const handles = new Map<number, { fd: number } | { list: fs.Dirent[] | undefined; path: string }>()
   let last = 0
@@ -51,12 +51,12 @@ function answer(sftp: SFTPWrapper, dir: string): void {
   }
   const held = (handle: Buffer) => {
     const found = handles.get(handle.readUInt32BE())
-    if (!found) throw new Error('모르는 핸들')
+    if (!found) throw new Error('Unknown handle')
     return found
   }
   const file = (handle: Buffer) => {
     const found = held(handle)
-    if (!('fd' in found)) throw new Error('파일이 아니다')
+    if (!('fd' in found)) throw new Error('Not a file')
     return found.fd
   }
   const attrs = (s: fs.Stats): Attributes => ({
@@ -67,7 +67,7 @@ function answer(sftp: SFTPWrapper, dir: string): void {
     atime: Math.floor(s.atimeMs / 1000),
     mtime: Math.floor(s.mtimeMs / 1000),
   })
-  /** 답을 보내지 않은 일은 성공으로 답한다. 실패는 SFTP 코드로 바꾼다. */
+  /** Work that sent no reply is answered with success. Failures become SFTP codes. */
   const run = (id: number, f: () => boolean | void) => {
     try {
       if (f() !== true) sftp.status(id, STATUS_CODE.OK)
@@ -128,7 +128,7 @@ function answer(sftp: SFTPWrapper, dir: string): void {
   sftp.on('READDIR', (id, handle) =>
     run(id, () => {
       const found = held(handle)
-      if ('fd' in found) throw new Error('폴더가 아니다')
+      if ('fd' in found) throw new Error('Not a folder')
       const { list, path } = found
       found.list = undefined
       if (!list?.length) sftp.status(id, STATUS_CODE.EOF)
