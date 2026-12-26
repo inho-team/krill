@@ -99,7 +99,8 @@ test('데스크톱 설정의 절전 방지와 업데이트 정책을 변경하�
     }
     let power = { mode: 'on', screen: false, active: true }
     const desktopOptions = {
-      get: async () => ({ options, canCheck: true }),
+      get: async () => ({ options, canCheck: true, update: { version: '9.0.0', ready: false } }),
+      onUpdate: () => () => {},
       patch: async (p: Partial<typeof options>) => {
         options = { ...options, ...p }
         return { options, canCheck: true }
@@ -129,6 +130,16 @@ test('데스크톱 설정의 절전 방지와 업데이트 정책을 변경하�
     await page.getByRole('button', { name: '설정', exact: true }).click()
     await d.getByRole('button', { name: '데스크톱과 업데이트' }).click()
   }
+  // OS 알림을 꺼 두어도 새 버전을 상태 줄에서 안다.
+  const news = page.getByRole('button', { name: '새 버전이 있어요: Pitter 9.0.0' })
+  await news.click()
+  await expect(page.locator('body')).toHaveAttribute('data-update-check', 'yes')
+  await page.evaluate(() => delete document.body.dataset.updateCheck)
+  await page.locator('footer').screenshot({ path: 'test-results/app-update-1460.png' })
+  await page.setViewportSize({ width: 900, height: 950 })
+  await expect(news).toBeInViewport({ ratio: 1 })
+  await page.locator('footer').screenshot({ path: 'test-results/app-update-900.png' })
+  await page.setViewportSize({ width: 1460, height: 950 })
   await open()
   await d.getByLabel('제목 표시줄에 앱 이름 표시').uncheck()
   await expect(page.locator('[data-app-name]')).toHaveCount(0)

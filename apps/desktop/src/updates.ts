@@ -3,6 +3,7 @@ import { releaseAction, verifiedRelease } from './desktop-options.js'
 import { app, dialog, Notification, session, shell, type BrowserWindow, type DownloadItem } from 'electron'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { UPDATE_NEWS } from './commands.js'
 import { latest, releases, updateFor, verifyDownload } from './release.js'
 
 // 일반 브라우저 다운로드와 섞이지 않는 메모리 세션에서만 받는다.
@@ -44,6 +45,9 @@ function download(url: string, path: string) {
 
 type Update = NonNullable<ReturnType<typeof updateFor>>
 
+/** 아직 설치하지 않은 새 버전. ready는 설치 파일을 받아 두었다는 뜻이다. */
+export type UpdateNews = { version: string; ready: boolean }
+
 export type UpdateDeps = {
   ko: boolean
   options: () => DesktopOptions
@@ -53,10 +57,12 @@ export type UpdateDeps = {
   current: () => BrowserWindow | undefined
   /** OS 알림을 띄운다. */
   tell: (title: string, body: string, onClick: () => void) => void
+  /** 새 버전을 찾았거나 받았다. 최신이면 undefined. OS 알림을 꺼 두어도 앱의 상태 줄에 보인다. */
+  changed: (news: UpdateNews | undefined) => void
 }
 
 /** 업데이트를 확인하는 함수를 만든다. 사용자가 누른 확인은 창에서 묻고, 자동 확인은 OS 알림으로만 알린다. */
-export function createUpdates({ ko, options, window, current, tell }: UpdateDeps) {
+export function createUpdates({ ko, options, window, current, tell, changed }: UpdateDeps) {
   const t = (a: string, b: string) => (ko ? a : b)
   const verified = verifiedRelease(join(app.getPath('userData'), 'verified-release.txt'))
   let busy = false
@@ -120,6 +126,7 @@ export function createUpdates({ ko, options, window, current, tell }: UpdateDeps
     const action = releaseAction(options(), release.published_at, manual)
     if (action === 'off') return { action }
     const update = updateFor(release, app.getVersion(), process.platform, process.arch)
+    changed(update ? { version: update.next, ready: !!verified.saved(update.digest) } : undefined)
     const done = !manual && !!update && (told === update.next || (action === 'auto' && verified.matches(update.digest)))
     return done ? { action: 'off' as const } : { action, update }
   }
@@ -135,11 +142,21 @@ export function createUpdates({ ko, options, window, current, tell }: UpdateDeps
     }
     told = next
     try {
-      verified.remember(digest)
+      verified.remember(digest, file)
+      changed({ version: next, ready: true })
     } catch {
-      /* 설치 파일은 이미 검증했다. */
+      /* 설치 파일은 이미 검증했다. 적지 못했으면 다음 확인 때 다시 받는다. */
     }
     return file
+  }
+  /** 받아 둔 설치 파일. 그 사이 바뀌었으면 쓰지 않는다. */
+  async function kept({ digest }: Update) {
+    const file = verified.saved(digest)
+    if (!file) return undefined
+    return verifyDownload(file, digest).then(
+      () => file,
+      () => undefined,
+    )
   }
   async function offerReleases(w?: BrowserWindow) {
     const o = {
@@ -164,6 +181,12 @@ export function createUpdates({ ko, options, window, current, tell }: UpdateDeps
         await ask({ message: t('최신 버전을 사용하고 있습니다.', 'You are up to date.'), detail: now })
         return
       }
+      const file = await kept(update)
+      if (file) {
+        told = update.next
+        await offerInstaller(file)
+        return
+      }
       const choice = await ask({
         message: t('새 버전이 있습니다.', 'Update available'),
         detail: now + ' → ' + update.next + '\n' + update.name,
@@ -173,8 +196,8 @@ export function createUpdates({ ko, options, window, current, tell }: UpdateDeps
       told = update.next
       if (choice !== 0) return
       downloading = true
-      const file = await receive(update)
-      await askLater(...received, (w) => offerInstaller(file, w))
+      const fresh = await receive(update)
+      await askLater(...received, (w) => offerInstaller(fresh, w))
     } catch {
       if (downloading) await askLater(failed, t('눌러서 자세히 봅니다.', 'Click for details.'), offerReleases)
       else await offerReleases()
@@ -230,8 +253,13 @@ export function startUpdates(ko: boolean, options: UpdateDeps['options'], show: 
     held.note.on('click', onClick)
     held.note.show()
   }
-  const check = createUpdates({ ko, options, window, current: get, tell })
+  let news: UpdateNews | undefined
+  const changed: UpdateDeps['changed'] = (next) => {
+    news = next
+    get()?.webContents.send(UPDATE_NEWS, next)
+  }
+  const check = createUpdates({ ko, options, window, current: get, tell, changed })
   setTimeout(() => void check(false), 15000).unref()
   setInterval(() => void check(false), 6 * 60 * 60 * 1000).unref()
-  return () => void check(true)
+  return Object.assign(() => void check(true), { news: () => news })
 }

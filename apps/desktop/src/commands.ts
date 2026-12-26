@@ -46,3 +46,5 @@ export const EXTENSION_SHOW = 'pitter:browser:extensions:show'
 export const DESKTOP_GET = 'pitter:desktop:get'
 export const DESKTOP_PATCH = 'pitter:desktop:patch'
 export const UPDATE_NOW = 'pitter:desktop:update'
+/** 앱의 새 버전을 찾았거나 받았다고 화면에 알린다. */
+export const UPDATE_NEWS = 'pitter:desktop:update:news'

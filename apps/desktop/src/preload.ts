@@ -18,6 +18,7 @@ import {
   DESKTOP_GET,
   DESKTOP_PATCH,
   UPDATE_NOW,
+  UPDATE_NEWS,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -130,6 +131,7 @@ if (location.protocol === 'file:') {
       get: () => ipcRenderer.invoke(DESKTOP_GET),
       patch: (value: unknown) => ipcRenderer.invoke(DESKTOP_PATCH, value),
       check: () => ipcRenderer.invoke(UPDATE_NOW),
+      onUpdate: (cb: (news: unknown) => void) => listen(UPDATE_NEWS, cb),
     },
     caffeinate: {
       get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<unknown>,

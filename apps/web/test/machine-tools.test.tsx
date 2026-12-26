@@ -1,7 +1,7 @@
 import type { MachinePort } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { AwakeSetting } from '../src/api/client.js'
+import type { AppUpdate, AwakeSetting } from '../src/api/client.js'
 import { MachineTools, sizeText } from '../src/chrome/MachineTools.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient } from './fake-client.js'
@@ -152,4 +152,24 @@ test('절전 방지는 데스크톱 앱에만 있고 세 방식과 화면 켜 �
   await flush()
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /screen/ }).disabled).toBe(true)
   expect(screen.getByRole('button', { name: 'Keep awake · Off' }).getAttribute('data-on')).toBe('false')
+})
+
+test('Pitter의 새 버전을 보이고, 누르면 데스크톱의 확인을 부른다. 최신이 되면 사라진다', async () => {
+  let tell: (n: AppUpdate | undefined) => void = () => {}
+  const check = vi.fn(async () => true)
+  window.pitter = {
+    desktopOptions: {
+      get: async () => ({ options: {}, canCheck: true, update: { version: '9.0.0', ready: false } }),
+      check,
+      onUpdate: (cb: typeof tell) => ((tell = cb), () => {}),
+    },
+  } as unknown as typeof window.pitter
+  rig()
+  await flush()
+  fireEvent.click(screen.getByRole('button', { name: 'New version available: Pitter 9.0.0' }))
+  expect(check).toHaveBeenCalledOnce()
+  act(() => tell({ version: '9.0.0', ready: true }))
+  screen.getByRole('button', { name: 'New version downloaded. Click to install: Pitter 9.0.0' })
+  act(() => tell(undefined))
+  expect(screen.queryByRole('button', { name: /Pitter 9/ })).toBeNull()
 })

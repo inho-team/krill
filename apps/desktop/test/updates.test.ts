@@ -9,7 +9,16 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, onTestFinished, test } from 'vitest'
 
 // 서버는 앱의 메인 프로세스에 있다. 업데이트 창이 떠 있는 동안에도 답하는지 실제 Electron에서 본다.
-type State = { asked: number; answers: number[]; told: string[]; opened: number; raised: number; visible: boolean }
+type State = {
+  asked: number
+  answers: number[]
+  told: string[]
+  opened: number
+  received: number
+  news: unknown
+  raised: number
+  visible: boolean
+}
 let dir: string
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pitter-updates-'))
@@ -129,4 +138,30 @@ test('자동으로 받은 때는 창이 보여도 알림만 띄운다', async ()
   await get('/auto')
   await expect.poll(async () => (await get()).told).toEqual(['새 버전을 내려받았습니다.'])
   expect(await get()).toMatchObject({ asked: 0, raised: 1, opened: 0 })
+})
+
+test('찾은 버전을 화면에 알린다. 받아 둔 파일이 있으면 다시 받지 않고 설치를 묻는다', async () => {
+  const { get } = await start()
+  await get('/auto')
+  await expect.poll(async () => (await get()).news).toEqual({ version: '99.0.0', ready: false })
+  await get('/mode-auto')
+  await get('/accept-hide')
+  await get('/manual')
+  await expect.poll(() => get()).toMatchObject({ news: { version: '99.0.0', ready: true }, received: 1, asked: 1 })
+  await expect.poll(async () => (await get()).told.length).toBe(2)
+  // 설치 파일을 여는 것으로 답한다.
+  await get('/accept-stay')
+  await get('/manual')
+  await expect.poll(() => get()).toMatchObject({ asked: 2, opened: 1, received: 1 })
+})
+
+test('받아 둔 파일이 바뀌었으면 열지 않고 다시 받을지 묻는다', async () => {
+  const { get } = await start()
+  await get('/mode-auto')
+  await get('/auto')
+  await expect.poll(async () => (await get()).told).toEqual(['새 버전을 내려받았습니다.'])
+  await get('/spoil')
+  await get('/accept-hide')
+  await get('/manual')
+  await expect.poll(() => get()).toMatchObject({ asked: 1, opened: 0, received: 2 })
 })
