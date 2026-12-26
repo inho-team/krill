@@ -688,6 +688,8 @@ declare global {
         get(): Promise<DesktopState>
         patch(value: Partial<DesktopOptions>): Promise<DesktopState>
         check(): Promise<boolean>
+        /** 새 버전을 찾았거나 받았다. 옛 앱에는 없다. */
+        onUpdate?(cb: (news: AppUpdate | undefined) => void): () => void
       }
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
       /** 원격 데스크톱(Windows): 맥북 Pitter에 붙은 창. */
@@ -698,7 +700,9 @@ declare global {
   }
 }
 
-export type DesktopState = { options: DesktopOptions; canCheck: boolean }
+/** 아직 설치하지 않은 Pitter 새 버전. ready는 설치 파일을 받아 두었다는 뜻이다. */
+export type AppUpdate = { version: string; ready: boolean }
+export type DesktopState = { options: DesktopOptions; canCheck: boolean; update?: AppUpdate | undefined }
 export type AwakeSetting = { mode: 'on' | 'agents' | 'off'; screen: boolean }
 /** active: 지금 잠자기를 막고 있는지. */
 export type AwakeState = AwakeSetting & { active: boolean }

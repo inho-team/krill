@@ -44,10 +44,19 @@ test('자동 다운로드는 재시작 후에도 마지막으로 검증한 파�
   const dir = mkdtempSync(join(tmpdir(), 'pitter-receipt-'))
   try {
     const file = join(dir, 'verified')
+    const installer = join(dir, 'pitter.dmg')
     expect(verifiedRelease(file).matches('first')).toBe(false)
-    verifiedRelease(file).remember('first')
+    verifiedRelease(file).remember('first', installer)
     expect(verifiedRelease(file).matches('first')).toBe(true)
     expect(verifiedRelease(file).matches('second')).toBe(false)
+    expect(verifiedRelease(file).saved('first')).toBeUndefined()
+    writeFileSync(installer, 'abc')
+    expect(verifiedRelease(file).saved('first')).toBe(installer)
+    expect(verifiedRelease(file).saved('second')).toBeUndefined()
+    // 0.5.0까지 적은 파일에는 해시만 있다.
+    writeFileSync(file, 'first')
+    expect(verifiedRelease(file).matches('first')).toBe(true)
+    expect(verifiedRelease(file).saved('first')).toBeUndefined()
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

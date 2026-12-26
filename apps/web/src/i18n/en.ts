@@ -1164,6 +1164,8 @@ export const en = {
   'ports.stopYes': 'Stop',
   'ports.refused': 'Not stopped: {reason}',
   'ports.elsewhere': 'These addresses open only on that device.',
+  'appUpdate.found': 'New version available: Pitter {version}',
+  'appUpdate.ready': 'New version downloaded. Click to install: Pitter {version}',
   'updates.title': 'Agent updates',
   'updates.count': '{count} agent updates',
   'updates.run': 'Update {name}',

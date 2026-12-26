@@ -6,12 +6,21 @@ import { defaultDesktopOptions } from '@pitter/protocol'
 import { releases } from '../src/release.js'
 import { createUpdates } from '../src/updates.js'
 
-const state = { asked: 0, answers: [] as number[], told: [] as string[], opened: 0, visible: false }
+const state = {
+  asked: 0,
+  answers: [] as number[],
+  told: [] as string[],
+  opened: 0,
+  received: 0,
+  news: null as unknown,
+  visible: false,
+}
 let clicked = () => {}
 let win: BrowserWindow | undefined
 let accept: 'hide' | 'stay' | undefined
 let mode: 'notify' | 'auto' = 'notify'
 let raised = 0
+let saved = ''
 app.setPath('userData', process.env.PITTER_USER_DATA!)
 app.setPath('downloads', process.env.PITTER_USER_DATA!)
 app.on('window-all-closed', () => {})
@@ -62,7 +71,7 @@ void app.whenReady().then(() => {
   release.downloadURL = (url) => {
     const item = {
       getURLChain: () => [url],
-      setSavePath: (path: string) => writeFileSync(path, 'abc'),
+      setSavePath: (path: string) => (state.received++, (saved = path), writeFileSync(path, 'abc')),
       once: (_: 'done', cb: (e: unknown, state: string) => void) => void setTimeout(cb, 50, {}, 'completed'),
       cancel: () => {},
     }
@@ -77,6 +86,7 @@ void app.whenReady().then(() => {
       state.told.push(title)
       clicked = onClick
     },
+    changed: (news) => (state.news = news),
   })
   const actions = new Map<string, () => unknown>([
     ['/auto', () => void check(false)],
@@ -90,6 +100,7 @@ void app.whenReady().then(() => {
     ['/accept-hide', () => (accept = 'hide')],
     ['/accept-stay', () => (accept = 'stay')],
     ['/mode-auto', () => (mode = 'auto')],
+    ['/spoil', () => writeFileSync(saved, 'changed')],
     ['/quit', () => app.quit()],
   ])
   const server = createServer((req, res) => {

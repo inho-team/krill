@@ -5,6 +5,7 @@ import { engineOf } from '../agent/EngineMark.js'
 import type { AwakeSetting, PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { CupIcon, DownloadIcon, PlugIcon, PulseIcon } from '../theme/icons.js'
+import { AppUpdateTool } from './AppUpdateTool.js'
 import { StatusMenu } from './StatusMenu.js'
 import { useMachine, type Reading } from './useMachine.js'
 
@@ -25,7 +26,7 @@ type Props = {
   nameOf(hostId: string, worktreeId: string): string | undefined
 }
 
-/** 상태 줄 오른쪽: 절전 방지, 리소스, 포트, 에이전트 업데이트. */
+/** 상태 줄 오른쪽: 절전 방지, 리소스, 포트, 에이전트 업데이트, Pitter 새 버전. */
 export function MachineTools(p: Props) {
   const connected = p.hosts.filter((h) => h.state === 'connected')
   return (
@@ -34,6 +35,7 @@ export function MachineTools(p: Props) {
       <ResourcesTool {...p} hosts={connected} />
       <PortsTool {...p} hosts={connected} />
       {p.checkUpdates !== false && <UpdatesTool {...p} hosts={connected} />}
+      <AppUpdateTool notify={p.notify} />
     </>
   )
 }

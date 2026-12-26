@@ -1164,6 +1164,8 @@ export const ko: Record<MessageKey, string> = {
   'ports.stopYes': '끝내기',
   'ports.refused': '끝내지 않았어요: {reason}',
   'ports.elsewhere': '이 기기의 주소는 그 기기에서만 열려요.',
+  'appUpdate.found': '새 버전이 있어요: Pitter {version}',
+  'appUpdate.ready': '새 버전을 받아 두었어요. 눌러서 설치해요: Pitter {version}',
   'updates.title': '에이전트 업데이트',
   'updates.count': '에이전트 업데이트 {count}개',
   'updates.run': '{name} 업데이트',

@@ -491,7 +491,7 @@ void app.whenReady().then(async () => {
     })
   }
   syncTray()
-  const state = () => ({ options: desktop.get(), canCheck: !!update })
+  const state = () => ({ options: desktop.get(), canCheck: !!update, update: update?.news() })
   ipcMain.handle(DESKTOP_GET, (e) => (fromPitter(e) ? state() : null))
   ipcMain.handle(DESKTOP_PATCH, (e, patch: unknown) => {
     if (!fromPitter(e)) return null
