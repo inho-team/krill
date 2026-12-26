@@ -139,7 +139,7 @@ What was not fixed, and why:
 
 ### First run, channel participants, skins for the navigation area
 
-Took over `dev-inho/manual-live`, which another session made and did not open as a PR.
+Took over the `manual-live` branch, which another session made and did not open as a PR.
 
 | Changed | Content |
 | --- | --- |
