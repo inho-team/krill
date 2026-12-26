@@ -230,8 +230,15 @@ export class CookieClearInProgress extends Error {
 }
 /** Pitter's request handler listens from start to end. */
 export const holdBrowserSessionRequestGate = () => none
-export const mainSessionFetch = (input: string | URL, init?: RequestInit) =>
-  net.fetch(String(input), { ...init, credentials: 'omit', cache: 'no-store' })
+export const mainSessionFetch = (input: string | URL, init?: RequestInit) => {
+  const timeout = AbortSignal.timeout(5 * 60_000)
+  return net.fetch(String(input), {
+    ...init,
+    signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+    credentials: 'omit',
+    cache: 'no-store',
+  })
+}
 export const findBundledMainFile = (name: string) => {
   const path = join(host().files, name)
   return existsSync(path) ? path : undefined

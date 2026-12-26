@@ -80,6 +80,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method && req.method !== 'GET') return
   const kind = route(new URL(req.url), self.location.origin, req.mode === 'navigate')
+  // Both fetches forward the browser request and its cancellation. Shell and asset cache fallbacks have no API deadline.
   if (kind === 'shell') {
     // Network first. If unreachable or 5xx (such as a 502 when Pitter is off behind Tailscale), shows the cached shell
     // so the app can show its not-connected screen.

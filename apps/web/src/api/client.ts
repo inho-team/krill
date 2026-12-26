@@ -1,3 +1,4 @@
+import { REQUEST_MS, MAIL_MS, withDeadline } from './request-timeout.js'
 import type { BrowserDocOpen } from '@pitter/protocol'
 import { serverText } from '../i18n/index.js'
 import type {
@@ -233,6 +234,7 @@ export type BrowserScreenConnection = { send(m: BrowserScreenInput): void; close
 
 /** How the screen talks to the Pitter server. The screen does not know orca formats. */
 export interface PitterClient {
+  dispose?(): void
   listHosts(): Promise<HostSummary[]>
   tree(hostId: string): Promise<TreeRepo[]>
   addHost(name: string, pairingCode: string): Promise<HostSummary>
@@ -724,6 +726,7 @@ export function sessionToken(): string {
 /** The phone registers its device with a registration code. The server sets the device cookie. */
 export async function claimDevice(code: string, name: string, base = location.origin): Promise<WhoAmI> {
   const r = await fetch(`${base}/api/v1/pair`, {
+    signal: AbortSignal.timeout(REQUEST_MS),
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
@@ -741,7 +744,7 @@ export async function claimDevice(code: string, name: string, base = location.or
 export async function deviceWhoami(base = location.origin): Promise<WhoAmI | undefined> {
   let r: Response
   try {
-    r = await fetch(`${base}/api/v1/whoami`, { credentials: 'same-origin' })
+    r = await fetch(`${base}/api/v1/whoami`, { signal: AbortSignal.timeout(REQUEST_MS), credentials: 'same-origin' })
   } catch (e) {
     throw new ServerUnreachable((e as Error).message)
   }
@@ -761,7 +764,7 @@ export function createHttpClient(
   base = location.origin,
   token = sessionToken(),
   opts: { onRevoked?: () => void; gate?: UnlockGate } = {},
-): PitterClient {
+): PitterClient & { dispose(): void } {
   const gate = opts.gate ?? createUnlockGate(sessionStorage)
   const listeners = new Set<(m: ServerMessage) => void>()
   const disconnects = new Set<() => void>()
@@ -774,7 +777,40 @@ export function createHttpClient(
   let ws: WebSocket | undefined
   let retry = 0
 
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let disposed = false
+  let offline = false
+  const cancelRetry = () => {
+    clearTimeout(timer)
+    timer = undefined
+  }
+  const pause = () => {
+    offline = true
+    cancelRetry()
+  }
+  const resume = () => {
+    offline = false
+    connect()
+  }
+  const dispose = () => {
+    if (disposed) return
+    disposed = true
+    cancelRetry()
+    window.removeEventListener('offline', pause)
+    window.removeEventListener('online', resume)
+    if (ws) {
+      ws.onopen = ws.onmessage = ws.onclose = null
+      ws.close()
+      ws = undefined
+    }
+    initial.length = queue.length = 0
+    listeners.clear()
+    disconnects.clear()
+    reconnects.clear()
+  }
   const connect = () => {
+    cancelRetry()
+    if (disposed || offline || ws) return
     const query = token ? `?token=${encodeURIComponent(token)}` : ''
     ws = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/ws${query}`)
     ws.onopen = () => {
@@ -789,16 +825,24 @@ export function createHttpClient(
       for (const l of listeners) l(message)
     }
     ws.onclose = (e) => {
+      ws = undefined
       initial.length = 0
       queue.length = 0
       if (opened || retry === 0) for (const l of disconnects) l()
       opened = true
       // If the device was unregistered (4401), reloads to show the registration screen instead of reconnecting.
-      if (e.code === 4401) return (opts.onRevoked ?? (() => location.reload()))()
+      if (e.code === 4401) {
+        dispose()
+        return (opts.onRevoked ?? (() => location.reload()))()
+      }
       // Reconnects when the server (same app) comes back up.
-      setTimeout(connect, Math.min(5000, 250 * 2 ** retry++))
+      if (disposed || offline) return
+      const cap = Math.min(5000, 250 * 2 ** retry++)
+      timer = setTimeout(connect, cap * (0.5 + Math.random() / 2))
     }
   }
+  window.addEventListener('offline', pause)
+  window.addEventListener('online', resume)
   connect()
 
   /** One WS that receives state (JSON) and frames (binary) and sends input. */
@@ -827,22 +871,24 @@ export function createHttpClient(
     }
   }
 
-  const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-    const r = await fetch(`${base}${path}`, {
-      ...init,
-      credentials: 'same-origin',
-      headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        'content-type': 'application/json',
-        ...init.headers,
-      },
+  const call = <T>(path: string, init: RequestInit = {}): Promise<T> =>
+    withDeadline(path, init, async (signal) => {
+      const r = await fetch(`${base}${path}`, {
+        ...init,
+        signal,
+        credentials: 'same-origin',
+        headers: {
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          'content-type': 'application/json',
+          ...init.headers,
+        },
+      })
+      // Returns undefined for 204 (no body).
+      if (r.status === 204) return undefined as T
+      const body = (await r.json()) as unknown
+      if (!r.ok) throw new ApiFailure(body as ApiError)
+      return body as T
     })
-    // Returns undefined for 204 (no body).
-    if (r.status === 204) return undefined as T
-    const body = (await r.json()) as unknown
-    if (!r.ok) throw new ApiFailure(body as ApiError)
-    return body as T
-  }
 
   /** An admin request. If locked on a phone, unlocks and sends again. The Mac window is never blocked. */
   const admin = <T>(path: string, init: RequestInit = {}, o: { quiet?: boolean } = {}) =>
@@ -862,6 +908,7 @@ export function createHttpClient(
   const host = (id: string) => `/api/v1/hosts/${encodeURIComponent(id)}`
 
   return {
+    dispose,
     listHosts: () => call('/api/v1/hosts'),
     tree: (id) => call(`/api/v1/hosts/${encodeURIComponent(id)}/tree`),
     addHost: (name, pairingCode) =>
@@ -953,7 +1000,7 @@ export function createHttpClient(
     send: (m) => {
       const text = JSON.stringify(m)
       if (ws?.readyState === WebSocket.OPEN) ws.send(text)
-      else if (!opened) queue.push(text)
+      else if (!disposed && !opened) queue.push(text)
     },
     onMessage: (l) => {
       listeners.add(l)
@@ -1210,12 +1257,12 @@ export function createHttpClient(
         let icon = icons.get(url)
         if (!icon) {
           icon = fetch(`${base}/api/v1/browser/icon?${q({ url })}`, {
+            signal: AbortSignal.timeout(REQUEST_MS),
             credentials: 'same-origin',
             headers: token ? { authorization: `Bearer ${token}` } : {},
-          }).then(
-            async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : undefined),
-            () => undefined,
-          )
+          })
+            .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : undefined))
+            .catch(() => undefined)
           icons.set(url, icon)
           // Those not received yet are asked for again next time.
           void icon.then((x) => x ?? icons.delete(url))
@@ -1409,7 +1456,11 @@ export function createHttpClient(
     remoteFiles: createRemoteFilesClient(admin),
     mail: createMailClient(call, async (path) => {
       const headers = token ? { authorization: `Bearer ${token}` } : undefined
-      const r = await fetch(`${base}${path}`, { credentials: 'same-origin', ...(headers ? { headers } : {}) })
+      const r = await fetch(`${base}${path}`, {
+        signal: AbortSignal.timeout(MAIL_MS),
+        credentials: 'same-origin',
+        ...(headers ? { headers } : {}),
+      })
       if (!r.ok) throw new ApiFailure((await r.json()) as ApiError)
       return r
     }),

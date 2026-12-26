@@ -1,3 +1,7 @@
+import { renderHook, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { createPitterStore } from '../src/api/store.js'
+import { useBoot, type Boot } from '../src/api/use-boot.js'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createHttpClient } from '../src/api/client.js'
 
@@ -16,10 +20,11 @@ class FakeSocket {
   send(text: string) {
     this.sent.push(text)
   }
-  close() {}
+  close = vi.fn()
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
   FakeSocket.all = []
@@ -32,6 +37,7 @@ test('when closed because the device was unregistered (4401), calls onRevoked in
   createHttpClient('https://mac.ts.net:47843', '', { onRevoked: revoked })
   expect(FakeSocket.all).toHaveLength(1)
   FakeSocket.all[0]!.onclose?.({ code: 4401 })
+  window.dispatchEvent(new Event('online'))
   vi.advanceTimersByTime(10_000)
   expect(FakeSocket.all).toHaveLength(1)
   expect(revoked).toHaveBeenCalledOnce()
@@ -108,4 +114,127 @@ test('the simulator and browser screens state what they can do in the address', 
     'device-ws?session=s1&h264=1',
     'browser-ws?page=sp_a-p1&cursor=1',
   ])
+})
+
+test('bounds ordinary requests and keeps caller cancellation and longer interactive deadlines', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const signals: (AbortSignal | null | undefined)[] = []
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    signals.push(init.signal)
+    return { ok: true, json: async () => ({ element: null }) }
+  })
+  const timeout = vi.spyOn(AbortSignal, 'timeout')
+  const client = createHttpClient('https://example.test', '')
+  await client.listHosts()
+  expect(signals[0]).toBeInstanceOf(AbortSignal)
+  expect(timeout).toHaveBeenLastCalledWith(30_000)
+  const cancel = new AbortController()
+  await client.browser.pick('page', cancel.signal)
+  expect(timeout.mock.calls.at(-1)![0]).toBeGreaterThan(180_000)
+  expect(signals[1]).not.toBe(cancel.signal)
+  cancel.abort()
+  expect(signals[1]?.aborted).toBe(true)
+  client.dispose()
+})
+
+test('pauses retries offline, reconnects once online and cancels pending retries on disposal', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const client = createHttpClient('https://example.test', '')
+  FakeSocket.all[0]!.onclose?.({ code: 1006 })
+  window.dispatchEvent(new Event('offline'))
+  vi.advanceTimersByTime(10_000)
+  expect(FakeSocket.all).toHaveLength(1)
+  window.dispatchEvent(new Event('online'))
+  window.dispatchEvent(new Event('online'))
+  expect(FakeSocket.all).toHaveLength(2)
+  FakeSocket.all[1]!.onclose?.({ code: 1006 })
+  expect(vi.getTimerCount()).toBe(1)
+  client.dispose()
+  expect(vi.getTimerCount()).toBe(0)
+  window.dispatchEvent(new Event('online'))
+  vi.advanceTimersByTime(10_000)
+  expect(FakeSocket.all).toHaveLength(2)
+})
+
+test('jitter spreads retries within the backoff window and disposal closes the active socket', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('WebSocket', FakeSocket)
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const client = createHttpClient('https://example.test', '')
+  FakeSocket.all[0]!.onclose?.({ code: 1006 })
+  vi.advanceTimersByTime(124)
+  expect(FakeSocket.all).toHaveLength(1)
+  vi.advanceTimersByTime(1)
+  expect(FakeSocket.all).toHaveLength(2)
+  const active = FakeSocket.all[1]!
+  client.dispose()
+  client.dispose()
+  expect(active.close).toHaveBeenCalledOnce()
+  expect(active.onclose).toBeNull()
+})
+
+test('the caller can stop a body read without AbortSignal.any and the listener is removed', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  vi.stubGlobal('AbortSignal', { timeout: AbortSignal.timeout.bind(AbortSignal) })
+  const cancel = new AbortController()
+  const off = vi.spyOn(cancel.signal, 'removeEventListener')
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => ({
+    ok: true,
+    json: async () => {
+      cancel.abort()
+      init.signal!.throwIfAborted()
+    },
+  }))
+  const client = createHttpClient('https://example.test', '')
+  await expect(client.files.find('host', 'tree', 'query', cancel.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  expect(off).toHaveBeenCalledOnce()
+  client.dispose()
+})
+
+test('mail sign-in and multipart reads outlast the IMAP idle timeout, while the inbox uses the default', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  vi.stubGlobal('fetch', async () => Response.json({}))
+  const timeout = vi.spyOn(AbortSignal, 'timeout')
+  const client = createHttpClient('https://example.test', '')
+  await client.mail.update('account', {})
+  await client.mail.open('message', true)
+  await client.mail.page({})
+  expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([600_000, 600_000, 30_000])
+  client.dispose()
+})
+
+test('StrictMode disposes the discarded boot and unmount closes the surviving connection', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const load = async (): Promise<Boot> => ({
+    kind: 'ready',
+    store: createPitterStore(createHttpClient('https://example.test', '')),
+    who: { kind: 'local' },
+  })
+  const { result, unmount } = renderHook(() => useBoot(load), { wrapper: StrictMode })
+  await waitFor(() => expect(result.current.state.kind).toBe('ready'))
+  expect(FakeSocket.all).toHaveLength(2)
+  expect(FakeSocket.all[0]!.close).toHaveBeenCalledOnce()
+  expect(FakeSocket.all[1]!.close).not.toHaveBeenCalled()
+  unmount()
+  expect(FakeSocket.all[1]!.close).toHaveBeenCalledOnce()
+})
+
+test('a deadline stops a stalled request even with a live caller signal and does not retry it', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const deadline = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+  const fetch = vi.fn((_url: string, init: RequestInit) => {
+    const signal = init.signal!
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+  })
+  vi.stubGlobal('fetch', fetch)
+  const client = createHttpClient('https://example.test', '')
+  const caller = new AbortController()
+  const result = client.linkPreview('host', 'https://example.test', caller.signal)
+  deadline.abort(new DOMException('Timed out', 'TimeoutError'))
+  await expect(result).rejects.toMatchObject({ name: 'TimeoutError' })
+  expect(caller.signal.aborted).toBe(false)
+  expect(fetch).toHaveBeenCalledOnce()
+  client.dispose()
 })

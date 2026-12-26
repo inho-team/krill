@@ -349,7 +349,10 @@ function showWindow(): void {
 
 async function trayHosts(): Promise<TrayHost[]> {
   if (!server) return []
-  const res = await fetch(`${server.url}/api/v1/hosts`, { headers: { authorization: `Bearer ${sessionToken}` } })
+  const res = await fetch(`${server.url}/api/v1/hosts`, {
+    signal: AbortSignal.timeout(5000),
+    headers: { authorization: `Bearer ${sessionToken}` },
+  })
   return (await res.json()) as TrayHost[]
 }
 
