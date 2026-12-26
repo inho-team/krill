@@ -158,5 +158,7 @@ test('요소는 5,000개까지 재고 나머지를 센다', async () => {
 })
 
 test('크기가 다르면 재지 않는다', async () => {
-  await expect((await open('/design-inner')).measure({ width: 390, height: 844 })).rejects.toThrow(/did not become 390×844/)
+  await expect((await open('/design-inner')).measure({ width: 390, height: 844 })).rejects.toThrow(
+    /did not become 390×844/,
+  )
 })
