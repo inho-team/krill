@@ -1,12 +1,12 @@
 use super::*;
 
 impl Canvas<'_> {
-    /// 밑그림 source에 전경이 흰색인 matte를 적용한다. 마스크가 없으면 왼쪽 위에서 배경을 찾는다.
+    /// Applies matte, where the foreground is white, to the underdrawing source. Without a mask it finds the background from the top left.
     pub fn illustrate_masked(&mut self, source: &Pixmap, matte: Option<&Pixmap>) {
         self.illustrate_surfaces(source, matte, None);
     }
 
-    /// 밑그림 source를 전경 마스크 matte로 분리하고 영역 지도 regions에 따라 재질별 색과 선을 선택한다.
+    /// Separates the underdrawing source with the foreground mask matte and picks colors and lines per material from the region map regions.
     pub fn illustrate_surfaces(
         &mut self,
         source: &Pixmap,
@@ -16,7 +16,7 @@ impl Canvas<'_> {
         self.illustrate_lit(source, matte, regions, None);
     }
 
-    /// 밑그림 source에 전경 마스크 matte와 재질 지도 regions, 화면 공간 법선 normals를 적용해 화풍별 조명을 그린다.
+    /// Applies the foreground mask matte, material map regions and screen-space normals to the underdrawing source and draws the lighting for each style.
     pub fn illustrate_lit(
         &mut self,
         source: &Pixmap,
@@ -27,7 +27,7 @@ impl Canvas<'_> {
         self.illustrate_face(source, matte, regions, normals, None);
     }
 
-    /// 밑그림 source와 전경 matte, 재질 regions, 법선 normals에 얼굴 지도 features를 더해 화풍별로 이목구비를 채색한다.
+    /// Adds the face map features to the underdrawing source, foreground matte, material regions and normals, and colors the facial features for each style.
     pub fn illustrate_face(
         &mut self,
         source: &Pixmap,

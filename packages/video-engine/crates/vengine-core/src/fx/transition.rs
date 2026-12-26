@@ -1,11 +1,11 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-/// 기본 전환 길이(초)
+/// Default transition length (seconds)
 pub const DEFAULT_DUR: f32 = 0.5;
-/// 전환 길이 상한(초). book은 `BOOK_MAX_DUR`.
+/// Maximum transition length (seconds). For book it is `BOOK_MAX_DUR`.
 pub const MAX_DUR: f32 = 1.0;
-/// book 전환 길이 상한(초)
+/// Maximum length of a book transition (seconds)
 pub const BOOK_MAX_DUR: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -25,7 +25,7 @@ pub enum TransitionKind {
 pub struct Transition {
     pub kind: TransitionKind,
     pub dur: f32,
-    /// book: 새 책 표지의 부 번호
+    /// book: part number on the new book's cover
     pub part: Option<u32>,
 }
 
@@ -40,18 +40,18 @@ struct Raw {
     part: Option<u32>,
 }
 
-/// 장면 본문의 `transition`을 푼다. 없으면 None. 오류 문장은 `transition`으로 시작한다.
+/// Parses the scene body's `transition`. None when absent. Error messages start with `transition`.
 pub fn parse(body: &Value) -> Result<Option<Transition>, String> {
     let Some(v) = body.get("transition") else {
         return Ok(None);
     };
     if !v.is_object() {
         return Err(format!(
-            "transition은 {{\"type\": …, \"dur\": …}} 객체여야 합니다 (현재: {v})"
+            "transition must be a {{\"type\": …, \"dur\": …}} object (got: {v})"
         ));
     }
     let raw: Raw = serde_json::from_value(v.clone())
-        .map_err(|e| format!("transition: {e} (type은 dissolve, dip_black, dip_white, zoom, slide, glitch, page, book 중 하나, 필드는 type·dur·part)"))?;
+        .map_err(|e| format!("transition: {e} (type is one of dissolve, dip_black, dip_white, zoom, slide, glitch, page, book; fields are type, dur, part)"))?;
     let (def, max) = match raw.kind {
         TransitionKind::Book => (crate::book::BOOK_DUR, BOOK_MAX_DUR),
         TransitionKind::Page => (crate::book::PAGE_DUR, MAX_DUR),
@@ -60,11 +60,11 @@ pub fn parse(body: &Value) -> Result<Option<Transition>, String> {
     let dur = raw.dur.unwrap_or(def);
     if !(dur.is_finite() && dur > 0.0 && dur <= max) {
         return Err(format!(
-            "transition.dur {dur}는 0보다 크고 {max}초 이하여야 합니다"
+            "transition.dur {dur} must be greater than 0 and at most {max} seconds"
         ));
     }
     if raw.part.is_some() && raw.kind != TransitionKind::Book {
-        return Err("transition.part는 type이 book일 때만 쓸 수 있습니다".into());
+        return Err("transition.part can only be used when type is book".into());
     }
     Ok(Some(Transition {
         kind: raw.kind,
@@ -73,8 +73,8 @@ pub fn parse(body: &Value) -> Result<Option<Transition>, String> {
     }))
 }
 
-/// 장면마다 쓸 전환. 장면 `transition`이 없으면 테마 `[book].default_transition`(첫 장면 제외).
-/// book의 `part`가 없으면 회차 안 book 순서 + 1로 채운다.
+/// The transition for each scene. A scene without `transition` uses the theme's `[book].default_transition` (except the first scene).
+/// A book without `part` gets its order among the episode's book transitions + 1.
 pub fn resolve(ep: &crate::Episode, theme: &crate::Theme) -> Vec<Option<Transition>> {
     let def = theme.book.default_transition.as_deref().and_then(|k| {
         parse(&serde_json::json!({"transition": {"type": k}}))
@@ -100,7 +100,7 @@ pub fn resolve(ep: &crate::Episode, theme: &crate::Theme) -> Vec<Option<Transiti
         .collect()
 }
 
-/// 시각 t에 섞을 두 장면과 진행도(0–1, 경계에서 0.5)
+/// The two scenes to blend at time t and the progress (0–1, 0.5 at the boundary)
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Blend {
     pub from: usize,
@@ -109,7 +109,7 @@ pub struct Blend {
     pub kind: TransitionKind,
 }
 
-/// 경계 `i`(장면 i의 시작)의 창 반쪽 길이. 전환이 없으면 None.
+/// Half the window length at boundary `i` (the start of scene i). None without a transition.
 fn half(i: usize, spans: &[(f32, f32)], trans: &[Option<Transition>]) -> Option<f32> {
     if i == 0 || i >= spans.len() {
         return None;
@@ -120,7 +120,7 @@ fn half(i: usize, spans: &[(f32, f32)], trans: &[Option<Transition>]) -> Option<
     (h > 0.0).then_some(h)
 }
 
-/// 전환 창마다 (들어오는 장면 번호, 창 시작, 창 길이, 전환). 효과음을 놓을 때 쓴다.
+/// For each transition window: (incoming scene index, window start, window length, transition). Used to place sound effects.
 pub fn windows(
     spans: &[(f32, f32)],
     trans: &[Option<Transition>],
@@ -133,7 +133,7 @@ pub fn windows(
         .collect()
 }
 
-/// 시각 t가 어느 전환 창 안이면 섞을 장면과 진행도. 창 밖이면 None.
+/// If time t is inside a transition window, the scenes to blend and the progress. None outside.
 pub fn blend_at(t: f32, spans: &[(f32, f32)], trans: &[Option<Transition>]) -> Option<Blend> {
     for i in 1..spans.len() {
         let Some(h) = half(i, spans, trans) else {
@@ -153,7 +153,7 @@ pub fn blend_at(t: f32, spans: &[(f32, f32)], trans: &[Option<Transition>]) -> O
     None
 }
 
-/// `a`를 `b` 쪽으로 k(0–1)만큼 섞는다(RGBA 바이트, 둘 다 불투명 프리멀티플라이드).
+/// Mixes `a` toward `b` by k (0–1) (RGBA bytes, both opaque and premultiplied).
 pub fn mix_into(a: &mut [u8], b: &[u8], k: f32) {
     let k = (k.clamp(0.0, 1.0) * 256.0).round() as u32;
     let j = 256 - k;
@@ -162,7 +162,7 @@ pub fn mix_into(a: &mut [u8], b: &[u8], k: f32) {
     }
 }
 
-/// `a`를 단색 `c`(0 검정, 255 흰색) 쪽으로 k(0–1)만큼 섞는다. 알파는 그대로.
+/// Mixes `a` toward the solid color `c` (0 black, 255 white) by k (0–1). Alpha is unchanged.
 pub fn fade_toward(a: &mut [u8], c: u8, k: f32) {
     let k = (k.clamp(0.0, 1.0) * 256.0).round() as u32;
     let j = 256 - k;
@@ -174,7 +174,7 @@ pub fn fade_toward(a: &mut [u8], c: u8, k: f32) {
     }
 }
 
-/// 글리치: 세기 `k`(0–1)만큼 RGB를 가로로 나누고 몇몇 가로 띠를 어긋나게 민다. `seed`(프레임 번호)가 무늬를 바꾼다.
+/// Glitch: splits RGB horizontally by strength `k` (0–1) and shifts a few horizontal bands. `seed` (frame number) changes the pattern.
 pub fn glitch(pm: &mut tiny_skia::Pixmap, k: f32, seed: u32) {
     let (w, h) = (pm.width() as usize, pm.height() as usize);
     if w == 0 || h == 0 || k <= 0.0 {

@@ -1,8 +1,8 @@
 use super::*;
 
 impl Canvas<'_> {
-    /// 열별 안구 좌표 columns에서 중심 center와 양 끝의 상대 높이 ends를 기준으로 lid가 가리키는 눈꺼풀을 근사한다.
-    /// 눈 높이 height로 제어점의 이동 범위를 제한한다.
+    /// Approximates the eyelid that lid refers to from the per-column eyeball coordinates columns, relative to center and the relative heights ends of both corners.
+    /// Limits how far the control points move by the eye height.
     pub(super) fn lid_controls(
         columns: &[Vec<usize>],
         center: f32,
@@ -46,7 +46,7 @@ impl Canvas<'_> {
         .map(|v| sign * (sign * v).clamp(0.26 * height, 1.35 * height))
     }
 
-    /// 명도장 tones와 재질 지도 map에서 눈의 가로 범위 span과 위쪽 경계 top을 기준으로 눈썹의 어두운 결을 따라 그린다. direction은 바깥쪽 방향이다.
+    /// Draws along the dark grain of the eyebrow, based on the horizontal eye span and top edge in the tone field tones and material map. direction points outward.
     pub(super) fn brow_marks(
         &mut self,
         tones: &ToneField,
@@ -105,7 +105,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 영역 지도 regions에서 안구가 보이는 범위를 찾고 밑그림 layer와 명도장 tones에 맞춰 홍채, 눈꺼풀과 눈썹을 그린다.
+    /// Finds where the eyeballs are visible in the region map regions and draws the irises, eyelids and eyebrows to match the underdrawing layer and tone field tones.
     pub(super) fn ink_eyes(&mut self, layer: &Pixmap, regions: Option<&Pixmap>, tones: &ToneField) {
         let Some(map) = regions else { return };
         let w = layer.width() as usize;

@@ -1,7 +1,7 @@
 use super::*;
 
 impl Canvas<'_> {
-    /// 포스터의 한두 픽셀짜리 반점을 인접한 색 중 중간 명도에 가까운 색으로 채운다.
+    /// Fills one- or two-pixel specks in the poster with the neighboring color closest to mid brightness.
     pub(super) fn clean_bands(&mut self) {
         let w = self.target.width() as usize;
         let h = self.target.height() as usize;
@@ -45,7 +45,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 종이색과 잉크색으로 경계를 정리하고 크기 scale과 재질 지도 regions에 맞춰 작은 얼룩을 지운다.
+    /// Cleans edges with paper and ink colors and removes small blots according to scale and the material map regions.
     pub(super) fn stencil(&mut self, scale: f32, regions: Option<&Pixmap>) {
         let field = ToneField::new(self.target);
         let w = self.target.width() as usize;
@@ -108,7 +108,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map에서 머리카락의 면적 비율을 구해 색면 인쇄에 쓸 외곽선을 정리한다.
+    /// Measures the share of hair area in the material map and cleans up the outlines used for flat color printing.
     pub(super) fn print_hair(&mut self, map: &Pixmap) {
         let mut mask = self.target.clone();
         let w = mask.width() as usize;
@@ -141,7 +141,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 얼굴 비율 frame과 재질 지도 map에 맞춰 밑그림 tones에서 귀와 콧대의 명암 경계를 골라낸다.
+    /// Picks the light-dark edges of the ears and nose bridge from the underdrawing tones, fitted to the face proportions frame and the material map.
     pub(super) fn cel_accents(&mut self, frame: &CelFrame, map: &Pixmap, tones: &ToneField) {
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
         let radius = (frame.span * 0.052).max(2.) as usize;
@@ -186,7 +186,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map에서 목과 어깨의 경계를 찾고 neutral의 무채색 비율과 split의 양측광 여부에 맞춰 니트를 채색한다.
+    /// Finds the neck and shoulder boundary in the material map and colors the knit by the gray share neutral and whether both side lights (split) are on.
     pub(super) fn ink_knit(&mut self, map: &Pixmap, neutral: f32, split: bool) {
         let w = self.target.width() as usize;
         let h = self.target.height() as usize;
@@ -342,7 +342,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map에서 얼굴 지도 features의 콧방울 아래에 난 수염을 주변 피부색에 섞는다.
+    /// Blends the beard below the nostril wings of the face map features in the material map into the nearby skin color.
     pub(super) fn print_skin(&mut self, map: &Pixmap, features: &Pixmap) {
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
         let Some(top) = nostril_spans(features).iter().map(|span| span[1]).min() else {
@@ -390,7 +390,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map에서 머리와 목의 폭을 측정해 종이색 비율 neutral에 따라 턱 그림자와 머리 결을 그린다.
+    /// Measures the head and neck width in the material map and draws the chin shadow and hair grain by the paper color share neutral.
     pub(super) fn silhouette(&mut self, map: &Pixmap, neutral: f32) {
         let w = self.target.width() as usize;
         let h = self.target.height() as usize;

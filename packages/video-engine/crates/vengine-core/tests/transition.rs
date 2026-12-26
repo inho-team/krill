@@ -89,19 +89,19 @@ fn validation_rejects_first_scene_and_bad_fields() {
         .map(|e| e.to_string())
         .collect();
     assert!(
-        errs.iter().any(|e| e.contains("장면 1(card)")
+        errs.iter().any(|e| e.contains("scene 1(card)")
             && e.contains("transition")
-            && e.contains("첫 장면")),
+            && e.contains("first scene")),
         "{errs:?}"
     );
     assert!(
         errs.iter()
-            .any(|e| e.contains("장면 2(card)") && e.contains("transition") && e.contains("spin")),
+            .any(|e| e.contains("scene 2(card)") && e.contains("transition") && e.contains("spin")),
         "{errs:?}"
     );
 }
 
-/// 단색 장면(글자 상자 하나를 남긴다)
+/// Solid-color scene (leaves one text box)
 struct Fill([u8; 3]);
 impl SceneRenderer for Fill {
     fn prepare(&mut self, _: &PrepareCtx) -> Result<(), Error> {
@@ -125,7 +125,7 @@ impl SceneRenderer for Fill {
     }
 }
 
-/// 왼쪽 위 20×20을 흰색으로 덮는 맨 위 층(episode 오버레이 자리)
+/// Top layer that covers the top left 20×20 in white (in place of the episode overlay)
 struct Top;
 impl SceneRenderer for Top {
     fn prepare(&mut self, _: &PrepareCtx) -> Result<(), Error> {
@@ -182,7 +182,7 @@ fn dissolve_mixes_both_scenes_and_top_layer_is_drawn_once() {
         (90..=110).contains(&mid[0]) && (90..=110).contains(&mid[2]),
         "{mid:?}"
     );
-    assert_eq!(top, [255, 255, 255], "맨 위 층은 섞지 않는다");
+    assert_eq!(top, [255, 255, 255], "the top layer is not blended");
     let xs: Vec<f32> = log
         .iter()
         .filter(|b| b.kind == BoxKind::Scene)
@@ -205,10 +205,10 @@ fn dips_pass_through_black_or_white() {
     assert!(mid.iter().all(|c| *c >= 252), "{mid:?}");
     let (q, _, log) = frame_at("dip_black", -0.15);
     assert!(q[0] > 40 && q[0] < 190 && q[2] == 0, "{q:?}");
-    assert_eq!(log.len(), 1, "dip은 한 번에 한 장면만 그린다");
+    assert_eq!(log.len(), 1, "dip draws only one scene at a time");
 }
 
-/// 전환이 있어도 영상 길이(프레임 수)는 그대로다.
+/// Transitions do not change the video length (frame count).
 #[test]
 fn render_with_transition_keeps_frame_count() {
     let (dir, ep, tl) = two_scene("dissolve");
@@ -241,23 +241,27 @@ fn render_with_transition_keeps_frame_count() {
     assert_eq!(n, (tl.total * 30.0 - 1e-3).ceil() as u32);
 }
 
-/// slide: 들어오는 장면이 오른쪽에서 밀고 들어온다. 창 가운데면 화면 오른쪽 절반이 들어오는 장면이다.
+/// slide: the incoming scene pushes in from the right. In the middle of the window, the right half of the screen is the incoming scene.
 #[test]
 fn slide_pushes_incoming_from_right_and_drops_text_boxes() {
     let (early, _, _) = frame_at("slide", -0.15);
-    assert_eq!(early, [200, 0, 0], "초반에는 오른쪽도 아직 나가는 장면");
+    assert_eq!(
+        early,
+        [200, 0, 0],
+        "early on, the right side is still the outgoing scene"
+    );
     let (mid, top, log) = frame_at("slide", 0.0);
     assert_eq!(mid, [0, 0, 200]);
-    assert_eq!(top, [255, 255, 255], "맨 위 층은 밀리지 않는다");
+    assert_eq!(top, [255, 255, 255], "the top layer is not pushed");
     assert!(
         log.iter().all(|b| b.x != 200.0 && b.x != 0.0),
-        "밀린 장면의 글자 상자는 기록하지 않는다: {log:?}"
+        "text boxes of the pushed scene are not recorded: {log:?}"
     );
     let (after, _, _) = frame_at("slide", 0.31);
     assert_eq!(after, [0, 0, 200]);
 }
 
-/// zoom: 창 가운데에서 두 장면이 겹쳐 보인다.
+/// zoom: in the middle of the window, both scenes show through each other.
 #[test]
 fn zoom_blends_scaled_scenes() {
     let (mid, _, _) = frame_at("zoom", 0.0);
@@ -266,7 +270,7 @@ fn zoom_blends_scaled_scenes() {
     assert_eq!(before, [200, 0, 0]);
 }
 
-/// glitch: 경계 전에는 나가는 장면, 뒤에는 들어오는 장면(단색은 번져도 같은 색)
+/// glitch: the outgoing scene before the boundary and the incoming scene after it (a solid color stays the same even when smeared)
 #[test]
 fn glitch_cuts_at_boundary() {
     let (a, _, log) = frame_at("glitch", -0.1);

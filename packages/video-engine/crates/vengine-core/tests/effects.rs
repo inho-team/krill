@@ -3,7 +3,7 @@ use vengine_core::draw::{Strokes, rounded_rect};
 use vengine_core::effects::{EXIT_FADE, presence};
 use vengine_core::grade::Grade;
 
-/// 등장(at부터 fade_in)·퇴장(until부터 fade_out) 공통 알파
+/// Shared enter (fade_in from at) and exit (fade_out from until) alpha
 #[test]
 fn presence_fades_in_then_out_from_until() {
     assert_eq!(presence(0.9, 1.0, 0.5, None, EXIT_FADE), 0.0);
@@ -48,13 +48,13 @@ fn grade_sepia_tint_dim() {
     let c = rgb(&pm, 0, 0);
     assert!(
         c[0] > c[1] && c[1] > c[2],
-        "세피아는 빨강 > 초록 > 파랑: {c:?}"
+        "sepia is red > green > blue: {c:?}"
     );
 
     let mut pm = solid([200, 200, 200]);
     grade(r##"{"mode":"tint","strength":1.0,"color":"#2EE66B"}"##).apply(&mut pm);
     let c = rgb(&pm, 0, 0);
-    assert!(c[1] > c[0] && c[1] > c[2], "초록 색조: {c:?}");
+    assert!(c[1] > c[0] && c[1] > c[2], "green tint: {c:?}");
 
     let mut pm = solid([200, 200, 200]);
     grade(r#"{"mode":"dim","strength":0.5}"#).apply(&mut pm);
@@ -73,7 +73,7 @@ fn grade_blur_softens_an_edge() {
     }
     grade(r#"{"mode":"dim","strength":0.0,"blur":4}"#).apply(&mut pm);
     let c = rgb(&pm, 19, 5)[0];
-    assert!(c > 40 && c < 215, "경계가 번져야 한다: {c}");
+    assert!(c > 40 && c < 215, "the edge must spread: {c}");
     assert!(rgb(&pm, 2, 5)[0] < 10 && rgb(&pm, 37, 5)[0] > 245);
 }
 
@@ -95,9 +95,9 @@ fn grade_vignette_darkens_corners_only_and_grain_varies_by_frame() {
     let g = grade(r#"{"vignette":0.8}"#);
     assert!(g.errors().is_empty() && g.has_screen());
     g.apply_screen(&mut pm, 0);
-    assert_eq!(rgb(&pm, 80, 45), [200, 200, 200], "가운데는 그대로");
+    assert_eq!(rgb(&pm, 80, 45), [200, 200, 200], "the center is unchanged");
     let corner = rgb(&pm, 0, 0)[0];
-    assert!(corner < 80, "모서리는 어둡다: {corner}");
+    assert!(corner < 80, "the corner is dark: {corner}");
     let mut flat = Pixmap::new(16, 16).unwrap();
     flat.fill(Color::from_rgba8(120, 120, 120, 255));
     let g = grade(r#"{"grain":10}"#);
@@ -107,7 +107,7 @@ fn grade_vignette_darkens_corners_only_and_grain_varies_by_frame() {
     let mut b = flat.clone();
     g.apply_screen(&mut a, 1);
     g.apply_screen(&mut b, 2);
-    assert_ne!(a.data(), b.data(), "그레인은 프레임마다 바뀐다");
+    assert_ne!(a.data(), b.data(), "grain changes every frame");
     assert_ne!(a.data(), flat.data());
     let e = grade(r#"{"vignette":1.5,"grain":99}"#).errors();
     assert!(
@@ -116,7 +116,7 @@ fn grade_vignette_darkens_corners_only_and_grain_varies_by_frame() {
     );
 }
 
-/// 점진 획: 진행도 절반이면 앞 절반만, 알파를 곱해 그린다.
+/// Progressive strokes: at half progress only the first half is drawn, multiplied by alpha.
 #[test]
 fn strokes_draw_progressively_with_alpha() {
     let s = Strokes::new(
@@ -134,11 +134,11 @@ fn strokes_draw_progressively_with_alpha() {
     assert_eq!(
         red(&pm, 160),
         0,
-        "진행도 절반에서 오른쪽 끝은 아직 비어 있다"
+        "at half progress the right end is still empty"
     );
     let mut pm = Pixmap::new(200, 100).unwrap();
     s.draw(&mut pm, 9.0, 0.5);
     let a = pm.pixel(100, 50).unwrap().alpha();
-    assert!((120..=135).contains(&a), "알파 0.5: {a}");
+    assert!((120..=135).contains(&a), "alpha 0.5: {a}");
     assert!(rounded_rect(0.0, 0.0, 10.0, 10.0, 3.0).is_some());
 }

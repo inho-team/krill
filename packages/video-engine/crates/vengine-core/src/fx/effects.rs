@@ -1,7 +1,7 @@
 use noise::{NoiseFn, Perlin};
 use tiny_skia::Pixmap;
 
-/// 진행률 u에 가감속을 적용한다.
+/// Applies ease-in and ease-out to progress u.
 pub fn ease(u: f32) -> f32 {
     let u = u.clamp(0.0, 1.0);
     if u < 0.5 {
@@ -11,7 +11,7 @@ pub fn ease(u: f32) -> f32 {
     }
 }
 
-/// 진행률 u에 끝점을 살짝 넘었다 돌아오는 보간을 적용한다.
+/// Applies interpolation that slightly overshoots the end and comes back to progress u.
 pub fn ease_out_back(u: f32) -> f32 {
     let u = u.clamp(0.0, 1.0);
     let c1 = 1.70158;
@@ -19,17 +19,17 @@ pub fn ease_out_back(u: f32) -> f32 {
     1.0 + c3 * (u - 1.0).powi(3) + c1 * (u - 1.0).powi(2)
 }
 
-/// t가 [a,b] 구간에서 0→1로 가는 진행도
+/// Progress from 0 to 1 as t goes through [a,b]
 pub fn prog(t: f32, a: f32, b: f32) -> f32 {
     ((t - a) / (b - a)).clamp(0.0, 1.0)
 }
 
-/// 페이드 인/아웃 알파
+/// Fade in/out alpha
 pub fn window(t: f32, a: f32, b: f32, f: f32) -> f32 {
     prog(t, a, a + f).min(1.0 - prog(t, b - f, b))
 }
 
-/// 화면 pm의 2×2 픽셀마다 프레임 번호 frame으로 정한 노이즈를 진폭 amp로 더한다.
+/// Adds noise set by the frame number to every 2×2 pixels of pm, with amplitude amp.
 pub fn grain(pm: &mut Pixmap, frame: u32, amp: f32) {
     const CELL_PX: usize = 2;
     const RGBA_BYTES: usize = 4;
@@ -60,7 +60,7 @@ pub fn grain(pm: &mut Pixmap, frame: u32, amp: f32) {
     }
 }
 
-/// 카메라 흔들림. 저주파 Perlin 노이즈로 약 2px 움직인 (dx, dy)를 px로 돌려준다.
+/// Camera shake. Returns (dx, dy) in px, moved about 2px by low-frequency Perlin noise.
 pub fn shake(t: f32) -> (f32, f32) {
     let p = Perlin::new(7);
     let t = t as f64 * 0.7;
@@ -70,7 +70,7 @@ pub fn shake(t: f32) -> (f32, f32) {
     )
 }
 
-/// 화면 크기 size와 글자 높이 text_h로 출처의 기준 좌표와 오른쪽 정렬 여부를 구한다.
+/// Returns the anchor coordinates of the source text and whether it is right-aligned, from the screen size and text height text_h.
 pub fn source_anchor(size: (u32, u32), text_h: f32) -> (f32, f32, bool) {
     let (w, h) = (size.0 as f32, size.1 as f32);
     let s = w.min(h) / 1080.0;
@@ -81,11 +81,11 @@ pub fn source_anchor(size: (u32, u32), text_h: f32) -> (f32, f32, bool) {
     }
 }
 
-/// `until` 뒤 퇴장 페이드 기본 길이(초). 지도 라벨·board 항목·오버레이가 함께 쓴다.
+/// Default exit fade after `until` (seconds). Shared by map labels, board items and overlays.
 pub const EXIT_FADE: f32 = 0.4;
 
-/// 등장·퇴장 공통 알파: `at`부터 `fade_in`초 동안 0→1, `until`이 있으면 그 시각부터 `fade_out`초 동안 1→0.
-/// `fade_in`이 0이면 `at`에서 바로 1이다.
+/// Shared enter and exit alpha: 0→1 over `fade_in` seconds from `at`, and with `until`, 1→0 over `fade_out` seconds from that time.
+/// When `fade_in` is 0 it is 1 right at `at`.
 pub fn presence(t: f32, at: f32, fade_in: f32, until: Option<f32>, fade_out: f32) -> f32 {
     let up = if fade_in > 0.0 {
         prog(t, at, at + fade_in)
@@ -97,7 +97,7 @@ pub fn presence(t: f32, at: f32, fade_in: f32, until: Option<f32>, fade_out: f32
     up * exit_alpha(t, until, fade_out)
 }
 
-/// 퇴장 알파만: `until`이 없으면 1, 있으면 그 시각부터 `fade_out`초 동안 1→0.
+/// Exit alpha only: 1 without `until`; with it, 1→0 over `fade_out` seconds from that time.
 pub fn exit_alpha(t: f32, until: Option<f32>, fade_out: f32) -> f32 {
     match until {
         Some(u) if fade_out > 0.0 => 1.0 - prog(t, u, u + fade_out),
@@ -116,7 +116,7 @@ pub fn exit_alpha(t: f32, until: Option<f32>, fade_out: f32) -> f32 {
 mod tests {
     use super::*;
 
-    /// 기존 픽셀별 계산으로 화면 pm에 프레임 번호 frame과 진폭 amp에 따른 그레인을 더한다.
+    /// Adds grain for the frame number and amplitude amp to pm with the original per-pixel calculation.
     fn reference_grain(pm: &mut Pixmap, frame: u32, amp: f32) {
         let w = pm.width() as usize;
         for (i, px) in pm.data_mut().chunks_exact_mut(4).enumerate() {
@@ -134,7 +134,7 @@ mod tests {
         }
     }
 
-    /// 짝수·홀수 크기와 한 줄짜리 화면에서 알파를 포함한 모든 바이트를 비교한다.
+    /// Compares every byte, including alpha, for even and odd sizes and single-row screens.
     #[test]
     fn grain_matches_per_pixel_reference() {
         for (width, height) in [(1, 5), (5, 1), (4, 4), (5, 4), (4, 5), (7, 5)] {

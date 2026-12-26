@@ -11,14 +11,14 @@ const MAX_BYTES: usize = 32 * 1024 * 1024;
 const HEADER: usize = 72;
 type Key = [u8; 32];
 
-/// 원본과 변환 조건에 해당하는 래스터 한 장의 저장 위치다.
+/// Where one raster for a given source and conversion is stored.
 pub struct RasterSlot {
     path: PathBuf,
     key: Key,
     channels: usize,
 }
 
-/// 열린 원본 file을 읽고 다음 디코딩을 위해 처음으로 되돌린다.
+/// Reads the open source file and rewinds it for the decoding that follows.
 fn fingerprint(file: &mut File) -> io::Result<Key> {
     let mut hash = Sha256::new();
     const BLOCK: usize = 1024 * 1024;
@@ -44,7 +44,7 @@ fn fingerprint(file: &mut File) -> io::Result<Key> {
             left -= n as u64;
         }
         if file.read(&mut [0])? != 0 {
-            return Err(io::Error::other("원본 크기가 변경됐다"));
+            return Err(io::Error::other("the source size changed"));
         }
     }
     file.rewind()?;
@@ -52,7 +52,7 @@ fn fingerprint(file: &mut File) -> io::Result<Key> {
 }
 
 impl RasterSlot {
-    /// 원본 file과 변환 조건 variant, 픽셀당 바이트 channels로 저장 위치를 정한다.
+    /// Decides the storage location from the source file, conversion variant and bytes per pixel channels.
     pub fn open(file: &mut File, variant: &str, channels: usize) -> io::Result<Option<Self>> {
         let Some(root) = std::env::var_os("VENGINE_SCENE_CACHE").filter(|v| !v.is_empty()) else {
             return Ok(None);
@@ -72,7 +72,7 @@ impl RasterSlot {
         }))
     }
 
-    /// 폴더 dir에서 key가 일치하는 파일을 찾고 없으면 빈 자리나 가장 오래된 파일을 고른다.
+    /// Finds the file matching key in dir, or picks an empty slot or the oldest file.
     fn select(dir: &Path, key: &Key) -> PathBuf {
         let slot = |offset| {
             let index = (key[0] % SLOTS + offset) % SLOTS;
@@ -96,7 +96,7 @@ impl RasterSlot {
         victim.map_or_else(|| slot(0), |(_, path)| path)
     }
 
-    /// 실행 파일 exe, 원본 source, 변환 조건 variant와 채널 수 channels를 묶는다.
+    /// Combines the executable exe, the source, the conversion variant and the channel count channels.
     fn key(exe: &Key, source: Key, variant: &str, channels: usize) -> Key {
         Sha256::new()
             .chain_update(exe)
@@ -107,7 +107,7 @@ impl RasterSlot {
             .into()
     }
 
-    /// 픽셀 크기 w와 h가 유효하면 저장 가능한 바이트 수를 계산한다.
+    /// Computes the storable byte count when the pixel size w by h is valid.
     fn len(&self, w: u32, h: u32) -> Option<usize> {
         let bytes = (w as usize)
             .checked_mul(h as usize)?
@@ -115,7 +115,7 @@ impl RasterSlot {
         (1..=MAX_BYTES).contains(&bytes).then_some(bytes)
     }
 
-    /// 크기와 체크섬을 검증하고 너비, 높이, 픽셀을 복원한다.
+    /// Verifies the size and checksum and restores the width, height and pixels.
     pub fn load(&self) -> Option<(u32, u32, Vec<u8>)> {
         let mut file = File::open(&self.path).ok()?;
         let mut header = [0; HEADER];
@@ -138,7 +138,7 @@ impl RasterSlot {
         (digest[..] == header[40..]).then_some((w, h, pixels))
     }
 
-    /// w와 h 크기의 pixels를 같은 디렉터리에서 원자적으로 교체한다.
+    /// Atomically replaces pixels of size w by h within the same directory.
     pub fn save(&self, w: u32, h: u32, pixels: &[u8]) -> io::Result<()> {
         if self.len(w, h) != Some(pixels.len()) {
             return Ok(());
@@ -146,7 +146,7 @@ impl RasterSlot {
         let dir = self
             .path
             .parent()
-            .ok_or_else(|| io::Error::other("캐시 폴더가 없다"))?;
+            .ok_or_else(|| io::Error::other("no cache folder"))?;
         fs::create_dir_all(dir)?;
         let mut file = tempfile::NamedTempFile::new_in(dir)?;
         let mut hash = Sha256::new();
@@ -165,7 +165,7 @@ impl RasterSlot {
 mod tests {
     use super::*;
 
-    /// 마지막 불완전한 블록도 지문에 반영하고 디코딩 전에 위치를 복구한다.
+    /// Includes the last partial block in the fingerprint and restores the position before decoding.
     #[test]
     fn fingerprints_partial_tail() {
         let mut file = tempfile::tempfile().unwrap();
@@ -178,7 +178,7 @@ mod tests {
         assert_ne!(original, fingerprint(&mut file).unwrap());
     }
 
-    /// 첫 슬롯이 같은 네 결과가 서로를 덮어쓰지 않는지 확인한다.
+    /// Checks that four results sharing the same first slot do not overwrite each other.
     #[test]
     fn colliding_slots() {
         let dir = tempfile::tempdir().unwrap();
@@ -196,7 +196,7 @@ mod tests {
         }
     }
 
-    /// 원본과 크기 변경, 슬롯 충돌 및 잘린 파일과 픽셀 손상을 검사한다.
+    /// Checks source and size changes, slot collisions, truncated files and corrupted pixels.
     #[test]
     fn validates_raster() {
         let dir = tempfile::tempdir().unwrap();

@@ -4,14 +4,14 @@ use serde_json::Value;
 use crate::effects::{ease, prog};
 use crate::{TimeRef, Timeline};
 
-/// 확대율 범위
+/// Zoom range
 pub const ZOOM_MIN: f32 = 1.0;
 pub const ZOOM_MAX: f32 = 4.0;
-/// 키 하나의 기본 이동 시간(초)과 상한
+/// Default move time of one key (seconds) and its limit
 pub const DEFAULT_DUR: f32 = 1.0;
 pub const MAX_DUR: f32 = 10.0;
 
-/// 카메라 상태: 초점(그림 좌표 0–1)과 확대율
+/// Camera state: focus (image coordinates 0–1) and zoom
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct View {
     pub x: f32,
@@ -38,7 +38,7 @@ struct RawKey {
     zoom: f32,
     #[serde(default = "default_dur")]
     dur: f32,
-    /// "16:9" | "9:16": 그 화면 모양에서만 쓰는 키
+    /// "16:9" | "9:16": the key is used only for that screen shape
     #[serde(default)]
     aspect: Option<String>,
 }
@@ -62,7 +62,7 @@ struct Key {
     dur: f32,
 }
 
-/// 시각을 푼 카메라 키 목록
+/// List of camera keys with resolved times
 #[derive(Debug, Clone)]
 pub struct Camera {
     keys: Vec<Key>,
@@ -73,34 +73,34 @@ fn key_errors(i: usize, k: &RawKey) -> Vec<String> {
     for (name, v) in [("x", k.x), ("y", k.y)] {
         if let Some(v) = v {
             if !(0.0..=1.0).contains(&v) {
-                out.push(format!("camera[{i}].{name} {v}는 0–1 범위여야 합니다"));
+                out.push(format!("camera[{i}].{name} {v} must be between 0 and 1"));
             }
         }
     }
     if !(k.zoom.is_finite() && (ZOOM_MIN..=ZOOM_MAX).contains(&k.zoom)) {
         out.push(format!(
-            "camera[{i}].zoom {}는 {ZOOM_MIN}–{ZOOM_MAX} 범위여야 합니다",
+            "camera[{i}].zoom {} must be between {ZOOM_MIN} and {ZOOM_MAX}",
             k.zoom
         ));
     }
     if !(k.dur.is_finite() && k.dur > 0.0 && k.dur <= MAX_DUR) {
         out.push(format!(
-            "camera[{i}].dur {}는 0보다 크고 {MAX_DUR} 이하여야 합니다",
+            "camera[{i}].dur {} must be greater than 0 and at most {MAX_DUR}",
             k.dur
         ));
     }
     if let Some(a) = k.aspect.as_deref().filter(|a| *a != "16:9" && *a != "9:16") {
         out.push(format!(
-            "camera[{i}].aspect \"{a}\"는 \"16:9\" 또는 \"9:16\"이어야 합니다"
+            "camera[{i}].aspect \"{a}\" must be \"16:9\" or \"9:16\""
         ));
     }
     out
 }
 
-/// 본문 `camera` 값 검사(형식·범위·절대 시각끼리의 순서). 오류 문장은 `camera[i].필드`로 시작한다.
+/// Checks the body's `camera` value (format, ranges, order of absolute times). Error messages start with `camera[i].field`.
 pub fn validate(v: &Value) -> Vec<String> {
     let Some(arr) = v.as_array() else {
-        return vec!["camera는 배열이어야 합니다([{at, x, y, zoom, dur}])".into()];
+        return vec!["camera must be an array ([{at, x, y, zoom, dur}])".into()];
     };
     let mut out = Vec::new();
     let mut last_abs: [Option<f32>; 2] = [None, None];
@@ -119,7 +119,7 @@ pub fn validate(v: &Value) -> Vec<String> {
                     }
                     if early {
                         out.push(format!(
-                            "camera[{i}]: at {}이 앞 키보다 이릅니다(키는 시각 순서로)",
+                            "camera[{i}]: at {} is earlier than the previous key (list keys in time order)",
                             k.at.offset
                         ));
                     }
@@ -131,13 +131,13 @@ pub fn validate(v: &Value) -> Vec<String> {
 }
 
 impl Camera {
-    /// 가로 화면(16:9)용으로 푼다. `parse_for(v, tl, false)`와 같다.
+    /// Parses for landscape (16:9). Same as `parse_for(v, tl, false)`.
     pub fn parse(v: Option<&Value>, tl: &Timeline) -> Result<Option<Camera>, String> {
         Self::parse_for(v, tl, false)
     }
 
-    /// 본문 `camera`를 시각까지 풀어 만든다. `tall`(세로 화면)에 맞지 않는 `aspect` 키는 뺀다.
-    /// 쓸 키가 없으면 `Ok(None)`. 오류는 `camera[i]…` 문장.
+    /// Builds the camera from the body's `camera` with times resolved. Drops keys whose `aspect` does not match `tall` (portrait).
+    /// Returns `Ok(None)` when no key is usable. Errors are `camera[i]…` messages.
     pub fn parse_for(
         v: Option<&Value>,
         tl: &Timeline,
@@ -157,7 +157,7 @@ impl Camera {
             let at = tl.resolve(&k.at);
             if keys.last().is_some_and(|p| at < p.at) {
                 return Err(format!(
-                    "camera[{i}]: at({at:.2}초)이 앞 키({:.2}초)보다 이릅니다(키는 시각 순서로)",
+                    "camera[{i}]: at ({at:.2}s) is earlier than the previous key ({:.2}s) (list keys in time order)",
                     keys[keys.len() - 1].at
                 ));
             }
@@ -176,12 +176,12 @@ impl Camera {
         })
     }
 
-    /// 키 가운데 가장 큰 확대율(1 이상). 그림을 미리 이만큼 크게 준비하면 확대해도 흐려지지 않는다.
+    /// The largest zoom among the keys (at least 1). Preparing the image this much larger in advance keeps it sharp when zoomed.
     pub fn max_zoom(&self) -> f32 {
         self.keys.iter().map(|k| k.zoom).fold(1.0, f32::max)
     }
 
-    /// 시각 `t`의 카메라 상태. `rest`는 첫 키 전 자리이자 x·y를 생략한 키의 초점이다.
+    /// Camera state at time `t`. `rest` is the position before the first key and the focus of keys that omit x and y.
     pub fn state(&self, t: f32, rest: View) -> View {
         let mut cur: Option<(View, View, f32, f32)> = None;
         let eval = |seg: &Option<(View, View, f32, f32)>, t: f32| match seg {
@@ -211,8 +211,8 @@ impl Camera {
     }
 }
 
-/// 카메라 상태로 그림을 무대에 놓는다. `page`는 확대율 1에서의 그림 화면 크기(px),
-/// `stage`는 (x, y, 폭, 높이), `margin`은 확대한 그림이 무대 가장자리에서 띄울 여백.
+/// Places the image on the stage for a camera state. `page` is the on-screen image size (px) at zoom 1,
+/// `stage` is (x, y, width, height), and `margin` is the gap a zoomed image keeps from the stage edge.
 pub fn place(
     view: View,
     page: (f32, f32),

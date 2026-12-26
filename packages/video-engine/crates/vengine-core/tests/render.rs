@@ -101,7 +101,7 @@ fn failed_render_leaves_no_output() {
     assert!(!out.exists());
 }
 
-/// 10번 프레임부터 그리지 못했다고 알리는 장면
+/// A scene that reports it cannot draw from frame 10 on
 #[derive(Default)]
 struct Broken(std::sync::atomic::AtomicBool);
 impl SceneRenderer for Broken {
@@ -115,7 +115,7 @@ impl SceneRenderer for Broken {
     }
     fn failure(&self) -> Option<String> {
         let failed = self.0.load(std::sync::atomic::Ordering::Relaxed);
-        failed.then(|| "GPU를 잃었습니다".into())
+        failed.then(|| "lost the GPU".into())
     }
 }
 
@@ -124,7 +124,7 @@ fn reported_draw_failure_fails_the_render() {
     let d = tempfile::tempdir().unwrap();
     let out = d.path().join("out.mp4");
     let e = try_run(&out, 0.6, Box::<Broken>::default(), false).unwrap_err();
-    assert!(e.to_string().contains("GPU를 잃었습니다"), "{e}");
+    assert!(e.to_string().contains("lost the GPU"), "{e}");
     assert!(!out.exists());
 }
 
@@ -204,7 +204,7 @@ fn path_with_space_and_hangul() {
     assert!(out.exists());
 }
 
-/// (통합 음량 LUFS, 트루 피크 dBTP)
+/// (integrated loudness LUFS, true peak dBTP)
 fn loudness(out: &Path) -> (f32, f32) {
     let o = Command::new("ffmpeg")
         .args(["-nostats", "-i"])
@@ -239,8 +239,8 @@ fn loudness_near_target() {
     assert!((lufs + 14.0).abs() <= 1.0, "{lufs}");
 }
 
-/// 실제 TTS처럼 평균 음량은 낮고(-20 LUFS 안팎) 순간 피크는 0 dBFS 가까운 신호.
-/// 선형 loudnorm만으로는 피크 상한 때문에 목표까지 못 올린다(첫 회차에서 -15.6 LUFS).
+/// A signal like real TTS: low average loudness (around -20 LUFS) with momentary peaks near 0 dBFS.
+/// Linear loudnorm alone cannot reach the target because of the peak ceiling (-15.6 LUFS in the first episode).
 #[test]
 fn loudness_reaches_target_for_quiet_peaky_speech() {
     let d = tempfile::tempdir().unwrap();
@@ -256,11 +256,11 @@ fn loudness_reaches_target_for_quiet_peaky_speech() {
     })
     .unwrap();
     let (lufs, tp) = loudness(&out);
-    assert!((lufs + 14.0).abs() <= 1.0, "음량 {lufs} LUFS");
-    assert!(tp <= -1.0, "트루 피크 {tp} dBTP");
+    assert!((lufs + 14.0).abs() <= 1.0, "loudness {lufs} LUFS");
+    assert!(tp <= -1.0, "true peak {tp} dBTP");
 }
 
-/// 매 프레임 같은 자리에 장면 글자 상자 하나를 남기는 장면
+/// A scene that leaves one scene text box at the same place every frame
 struct StaticText;
 impl SceneRenderer for StaticText {
     fn prepare(&mut self, _: &PrepareCtx) -> Result<(), Error> {
@@ -284,7 +284,7 @@ impl SceneRenderer for StaticText {
     }
 }
 
-/// 10번 프레임부터 화면 아래에 자막 상자를 남기는 층
+/// A layer that leaves a subtitle box at the bottom of the screen from frame 10 on
 struct LateCaption;
 impl Overlay for LateCaption {
     fn draw(&self, _: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
@@ -303,7 +303,7 @@ impl Overlay for LateCaption {
     }
 }
 
-/// 장면 글자는 처음 나온 프레임만 남기지만, 나중 프레임에서 자막과 겹치면 그 프레임도 한 번 남긴다(QA 자막 겹침 검사용).
+/// Scene text is recorded only for the frame where it first appears, but a later frame where it overlaps subtitles is recorded once too (for the QA subtitle overlap check).
 #[test]
 fn scene_box_overlapping_a_later_caption_is_logged_with_that_frame() {
     let dir = tempfile::tempdir().unwrap();

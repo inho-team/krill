@@ -1,7 +1,7 @@
 use super::*;
 
 impl Canvas<'_> {
-    /// 밑동 좌표 x, y에서 높이 height와 색 color에 맞춰 침엽수의 줄기와 가지를 그린다.
+    /// Draws the trunk and branches of a conifer with its base at x, y, using height and color.
     pub(super) fn pine(&mut self, x: f32, y: f32, height: f32, color: Rgba) {
         self.curve(
             color,
@@ -31,7 +31,7 @@ impl Canvas<'_> {
             self.fill(path.finish(), c, color);
         }
     }
-    /// 밑동 좌표 x, y에서 높이 h와 색 color에 맞춰 처진 가지와 잎을 가진 전경 소나무를 그린다.
+    /// Draws a foreground pine with drooping branches and needles with its base at x, y, using height h and color.
     pub(super) fn spruce(&mut self, x: f32, y: f32, h: f32, color: Rgba) {
         let bend = (self.random() - 0.5) * h * 0.09;
         let mut trunk = PathBuilder::new();
@@ -79,7 +79,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 수면선 waterline에서 아래로 내려간 거리 depth를 반사할 풍경의 높이로 변환해 태양 부근의 세로 비율을 보존한다.
+    /// Converts the distance depth below the waterline to the height of the scenery to reflect, keeping the vertical proportions near the sun.
     pub(super) fn reflected_height(waterline: f32, depth: f32) -> f32 {
         const SUN_HEIGHT: f32 = 172.;
         const REFLECTED_SUN: f32 = 846.;
@@ -89,7 +89,7 @@ impl Canvas<'_> {
         depth + weight * (waterline - SUN_HEIGHT - span) / 1000.
     }
 
-    /// 수평 좌표 x와 깊이 z에서 시드 seed로 연속적인 지형 높이를 구한다.
+    /// Computes a continuous terrain height at horizontal position x and depth z from seed.
     pub(super) fn ridge_noise(seed: u32, x: f32, z: f32) -> f32 {
         let hash = |a: i32, b: i32| {
             let mut n =
@@ -106,7 +106,7 @@ impl Canvas<'_> {
         row(b) * (1. - v) + row(b + 1) * v
     }
 
-    /// 태양의 가로 위치 sun과 반사광 snow를 받아 능선의 높이와 기울기에 따라 설산을 그린다.
+    /// Draws snowy mountains by ridge height and slope, lit from the horizontal sun position with bounce light snow.
     pub(super) fn alpine(&mut self, sun: f32, snow: Rgba) {
         let width = self.target.width() as usize;
         let size = width.min(self.target.height() as usize);
@@ -201,7 +201,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 호숫가 좌표 x, y에서 반경 r과 반사색 light로 바위의 윗면과 그림자를 그린다.
+    /// Draws the top and shadow of a rock at lakeside coordinates x, y with radius r and reflected color light.
     pub(super) fn outcrop(&mut self, x: f32, y: f32, r: f32, light: Rgba) {
         let w = self.target.width() as usize;
         let h = self.target.height() as usize;
@@ -240,7 +240,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 태양 위치 sun에 맞춰 풍경 레이어를 그린다.
+    /// Draws the scenery layer for the sun position.
     pub fn landscape(&mut self, sun: f32) {
         let Palette {
             sky,
