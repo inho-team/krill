@@ -14,14 +14,13 @@ import {
   Notification,
   powerSaveBlocker,
   protocol,
-  safeStorage,
   screen,
   shell,
 } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
 import { listenBrowser } from './browser-ipc.js'
@@ -60,8 +59,8 @@ import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
 import { knowledgeParts } from './knowledge-reader.js'
 import { isHidden } from './hidden.js'
-import { moveKeys } from './move-keys.js'
-import { keyName, macOldKeys, oldNames, withOldKeys } from './old-key.js'
+import { createKeychain } from './keychain.js'
+import { keyName } from './old-key.js'
 import { touchId } from './passwords/owner.js'
 import { startUpdates } from './updates.js'
 import { guardLeave } from './leave.js'
@@ -163,16 +162,9 @@ const testCipher = Number(process.env.PITTER_TEST_CIPHER ?? 0)
  * 내 로그인을 암호화하는 키는 키체인에 Pitter 전용으로 둔다. 설치한 앱에서만 쓴다.
  * 개발 실행이 같은 이름의 키를 만들면 설치한 앱이 그 키를 열 때마다 확인 창이 뜬다.
  */
-const stored: Cipher = {
-  seal: (text) => safeStorage.encryptStringAsync(text),
-  open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
-}
-// 격리한 빌드는 설치본의 이전 키도 열지 않는다.
-const oldKeys = macBuild ? macOldKeys(oldNames(process.execPath, isolatedMacBuild), process.execPath) : undefined
-const keychain: Cipher | undefined = app.isPackaged
-  ? oldKeys
-    ? withOldKeys(stored, oldKeys)
-    : stored
+const packed = app.isPackaged ? createKeychain({ mac: macBuild, isolated: isolatedMacBuild }) : undefined
+const keychain: Cipher | undefined = packed
+  ? packed.cipher
   : testCipher && hidden
     ? // 시험은 키체인 대신 글자를 뒤집기만 한다. 값은 여는 데 걸리는 시간(ms)이다.
       {
@@ -444,11 +436,8 @@ void app.whenReady().then(async () => {
     awake: { get: () => caffeinate.get(), set: (s) => caffeinate.set(s) },
     ...(browser ? { browser } : {}),
   })
-  // 이전 판이 열 수 있는 키를 없앤다. 확인 창이 뜨면 답할 때까지 걸리므로 기다리지 않는다.
-  if (cipher && oldKeys)
-    void ask(moveKeys({ dir: app.getPath('userData'), cipher, old: oldKeys, secrets: server.resealSecrets }))
-      .then((r) => r !== 'none' && console.log(`[pitter] 키체인 항목 옮기기: ${r}`))
-      .catch(() => console.error('[pitter] 키체인 항목을 옮기지 못했다. 다음에 켤 때 다시 한다'))
+  // 확인 창이 뜨면 답할 때까지 걸리므로 기다리지 않는다.
+  if (cipher && packed?.move) void ask(packed.move(app.getPath('userData'), cipher, server.resealSecrets))
   // Pitter 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
   const fromPitter = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
     const frame = e.senderFrame
