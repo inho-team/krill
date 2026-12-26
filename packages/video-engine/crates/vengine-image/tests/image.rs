@@ -24,7 +24,7 @@ fn write_wav(path: &Path, secs: f32) {
     w.finalize().unwrap();
 }
 
-/// 왼쪽 반은 빨강, 오른쪽 반은 파랑인 그림
+/// An image with a red left half and a blue right half
 fn write_halves(path: &Path, w: u32, h: u32) {
     let img = image::RgbImage::from_fn(w, h, |x, _| image::Rgb(if x < w / 2 { RED } else { BLUE }));
     img.save(path).unwrap();
@@ -47,7 +47,7 @@ struct Fx {
     theme: Theme,
 }
 
-/// pic.png(1600×900 반반), wide.jpg(1600×400 반반)를 만든 폴더에서 장면을 준비한다.
+/// Prepares the scene in a folder with pic.png (1600×900, half and half) and wide.jpg (1600×400, half and half).
 fn fx(body: &str) -> Fx {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("audio")).unwrap();
@@ -83,7 +83,7 @@ impl Fx {
         let sc = self
             .scene
             .as_ref()
-            .unwrap_or_else(|e| panic!("prepare 실패: {e}"));
+            .unwrap_or_else(|e| panic!("prepare failed: {e}"));
         let mut pm = Pixmap::new(W, H).unwrap();
         let mut log = Vec::new();
         sc.draw_logged(
@@ -126,14 +126,14 @@ fn validate_requires_rights_and_checks_fields() {
         .iter()
         .map(|e| e.to_string())
         .collect::<String>();
-    assert!(m.contains("장면 1(image)") && m.contains("rights"), "{m}");
+    assert!(m.contains("scene 1(image)") && m.contains("rights"), "{m}");
     let ep = episode(r#""file":"pic.png","rights":"자체","fit":"stretch""#);
     let m = validate_with(&ep, &validate_body)
         .unwrap_err()
         .iter()
         .map(|e| e.to_string())
         .collect::<String>();
-    assert!(m.contains("장면 1(image)") && m.contains("fit"), "{m}");
+    assert!(m.contains("scene 1(image)") && m.contains("fit"), "{m}");
     let ep = episode(r#""file":"pic.png","rights":"자체","zoom":[0.8,1.0]"#);
     let m = validate_with(&ep, &validate_body)
         .unwrap_err()
@@ -157,7 +157,7 @@ fn prepare_errors_name_missing_file_and_rights() {
     let e = fx(r#""file":"없음.png","rights":"자체""#)
         .scene
         .err()
-        .expect("없는 파일")
+        .expect("missing file")
         .to_string();
     assert!(
         e.contains("n01") && e.contains("file") && e.contains("없음.png"),
@@ -166,7 +166,7 @@ fn prepare_errors_name_missing_file_and_rights() {
     let e = fx(r#""file":"pic.png""#)
         .scene
         .err()
-        .expect("rights 없음")
+        .expect("no rights")
         .to_string();
     assert!(e.contains("rights"), "{e}");
 }
@@ -228,7 +228,7 @@ fn heading_and_credit_are_logged_and_legible() {
     let inset = W as f32 - 96.0 - (credit.x + credit.w);
     assert!((-2.0..24.0).contains(&inset), "{credit:?}");
     let top = px(&pm, 20, 20);
-    assert!(top[0] < 130, "띠가 어둡지 않다: {top:?}");
+    assert!(top[0] < 130, "the band is not dark: {top:?}");
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn dim_darkens_picture() {
     assert!((p[0] as i32 - 110).abs() < 12, "{p:?}");
 }
 
-/// grade: 그림 층에만 적용한다(mono면 빨강·파랑이 회색). credit 글자는 처리하지 않는다(dim으로 확인).
+/// grade applies only to the image layer (mono turns red and blue gray). The credit text is not treated (checked with dim).
 #[test]
 fn grade_applies_to_picture_not_credit() {
     let f =
@@ -254,7 +254,7 @@ fn grade_applies_to_picture_not_credit() {
     let (pm, log) = f.at_logged(1.0);
     assert!(
         px(&pm, 400, 600)[0] < 60,
-        "그림은 어두워진다: {:?}",
+        "the image gets darker: {:?}",
         px(&pm, 400, 600)
     );
     let b = &log[0];
@@ -265,7 +265,7 @@ fn grade_applies_to_picture_not_credit() {
         .unwrap();
     assert!(
         brightest > 200,
-        "credit 글자는 grade 밖이어야 한다: {brightest}"
+        "the credit text must stay outside grade: {brightest}"
     );
 }
 
@@ -290,7 +290,7 @@ fn grade_is_validated() {
     assert!(m.contains("grade"), "{m}");
 }
 
-/// camera 키가 있으면 zoom 대신 키로 밀고 들어갔다 돌아온다(초점이 화면 가운데로 온다).
+/// With camera keys, pushes in and comes back along the keys instead of zoom (the focus moves to the screen center).
 #[test]
 fn camera_keys_push_into_focus_and_return() {
     let f = fx(r#""file":"pic.png","rights":"자체","zoom":[1.0,1.06],
