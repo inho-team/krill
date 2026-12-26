@@ -1,5 +1,6 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { DaemonConnection } from '../src/hosts/daemon-connection.js'
+import { toApiError } from '../src/shared/http.js'
 import { fakeDaemon, session } from './fake-daemon.js'
 
 const until = (f: () => void) => vi.waitFor(f, { timeout: 5000, interval: 10 })
@@ -160,4 +161,30 @@ test('a screen that attached again does not get old output that came before the 
   daemon.send({ type: 'data', id: 's1', data: 'next' })
   await until(() => expect(v.got).toContain('next'))
   expect(v.got).toEqual([{ snapshot: expect.objectContaining({ serialized: 'new screen' }) }, 'next'])
+})
+
+test('screens get the reason of a failed request next to the original code and message', async () => {
+  const { daemon, conn } = await open()
+  const failed = (work: Promise<unknown>) =>
+    work.then(
+      () => undefined,
+      (e: unknown) => toApiError(e).body,
+    )
+  const create = { cwd: 'C:\\p', cols: 80, rows: 24 }
+  expect(await failed(conn.create(create))).toMatchObject({ code: 'internal', daemonFailure: 'unreachable' })
+  conn.start()
+  await until(() => expect(conn.state).toBe('connected'))
+  daemon.state.refuseSize = true
+  expect(await failed(conn.resize('s1', 1, 1))).toEqual({
+    code: 'internal',
+    message: 'bad size',
+    daemonFailure: 'bad_size',
+  })
+  // A daemon from before the reason was added.
+  expect(await failed(conn.create({ ...create, cwd: 'C:\\missing' }))).toEqual({
+    code: 'internal',
+    message: 'no such folder',
+    daemonFailure: 'failed',
+  })
+  expect(toApiError(new Error('x')).body).toEqual({ code: 'internal', message: 'x' })
 })

@@ -1,6 +1,7 @@
 import type { AgentCommand, AgentItem } from './agent.js'
 import * as z from 'zod'
 import { FileIds } from './composer.js'
+import type { DaemonFailure } from './errors.js'
 import { HostSummary } from './hosts.js'
 
 // Orca's temporary file upload accepts up to 24MiB as Base64.
@@ -205,4 +206,12 @@ export type TerminalServerMessage =
     }
   | { v: 1; type: 'hosts.changed'; hosts: z.infer<typeof HostSummary>[] }
   | { v: 1; type: 'tree.changed'; hostId: string }
-  | { v: 1; type: 'error'; reqId?: string; code: string; message: string; orcaMethod?: string }
+  | {
+      v: 1
+      type: 'error'
+      reqId?: string
+      code: string
+      message: string
+      orcaMethod?: string
+      daemonFailure?: DaemonFailure
+    }

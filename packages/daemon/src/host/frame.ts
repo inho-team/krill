@@ -1,4 +1,4 @@
-/** orca-terminal-host의 pty-bridge-v1 프레임: [u32 BE 길이][u8 종류][내용] */
+/** orca-terminal-host pty-bridge-v1 frame: [u32 BE length][u8 kind][content] */
 const HEADER = 5
 const MAX_PAYLOAD = 16 * 1024 * 1024
 const CMD_JSON = 0x01
@@ -33,11 +33,11 @@ export class FrameDecoder {
     this.chunks.push(chunk)
     this.size += chunk.length
     const frames: HostFrame[] = []
-    // 큰 프레임이 잘게 와도 조각마다 다시 합치지 않도록, 프레임이 다 왔을 때만 합친다.
+    // Joins only once the whole frame has arrived, so a large frame in small pieces is not rejoined for every chunk.
     while (this.size >= HEADER) {
       const head = this.peek(HEADER)
       const length = head.readUInt32BE(0)
-      if (length > MAX_PAYLOAD) throw new Error(`호스트 프레임이 너무 크다: ${length}`)
+      if (length > MAX_PAYLOAD) throw new Error(`Host frame too large: ${length}`)
       if (this.size < HEADER + length) break
       const all = this.peek(this.size)
       const payload = all.subarray(HEADER, HEADER + length)
@@ -56,7 +56,7 @@ export class FrameDecoder {
 
 function decode(kind: number, payload: Buffer): HostFrame {
   if (kind === EVT_JSON) return { kind: 'json', value: JSON.parse(payload.toString('utf8')) }
-  // [u32 ptyId][i32 전경 프로세스 그룹][바이트]
+  // [u32 ptyId][i32 foreground process group][bytes]
   if (kind === EVT_DATA) return { kind: 'data', ptyId: payload.readUInt32BE(0), data: payload.subarray(8) }
-  throw new Error(`모르는 호스트 프레임 종류: 0x${kind.toString(16)}`)
+  throw new Error(`Unknown host frame kind: 0x${kind.toString(16)}`)
 }

@@ -4,12 +4,12 @@ import { createConnection, createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { readIfExists } from '../session-log.js'
 
-/** 켜져 있는 launcher가 지금 돌리는 것 */
+/** What the running launcher is running now */
 export type LauncherStatus = { runtime: string; app: string; ready: boolean }
 
 const ASK_MS = 2000
 
-/** 파이프 이름에 섞는 난수. 이 사용자만 읽는 설치 폴더에 두어 다른 사용자가 이름을 먼저 차지하지 못하게 한다. */
+/** Random value mixed into the pipe name. Kept in the install folder that only this user can read, so another user cannot take the name first. */
 export const LAUNCHER_ID = 'launcher.id'
 
 function readId(root: string): string | undefined {
@@ -17,7 +17,7 @@ function readId(root: string): string | undefined {
   return id && /^[0-9a-f]{32}$/.test(id) ? id : undefined
 }
 
-/** 난수를 읽고, 없으면 만든다. 묻는 쪽이 만들면 켜져 있는 launcher를 못 찾으므로 launcher만 부른다. */
+/** Reads the random value, creating it if missing. Only the launcher calls this, because if the asking side created it, it could not find a running launcher. */
 export function launcherId(root: string): string {
   const saved = readId(root)
   if (saved) return saved
@@ -27,13 +27,13 @@ export function launcherId(root: string): string {
     writeFileSync(path, id, { flag: 'wx', mode: 0o600 })
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
-    // 쓰다 만 파일이면 새로 쓴다.
+    // If the file was only partly written, write it anew.
     if (!readId(root)) writeFileSync(path, id)
   }
   return readId(root)!
 }
 
-/** launcher가 듣는 곳. launcher.id가 없으면 D3 launcher가 쓰던 이름이다. macOS 소켓은 0700 폴더 안에 있다. */
+/** Where the launcher listens. Without launcher.id, it is the name the D3 launcher used. The macOS socket is in a 0700 folder. */
 export function endpointOf(root: string, platform: string = process.platform): string {
   const full = resolve(root)
   if (platform !== 'win32') return join(full, 'l.sock')
@@ -50,26 +50,26 @@ function connect(root: string): Promise<string | undefined> {
     socket.setTimeout(ASK_MS, () => socket.destroy())
     socket.on('data', (d) => (text += String(d)))
     socket.on('error', (e: NodeJS.ErrnoException) =>
-      // 파이프가 잠깐 바쁜 것은 켜져 있는 것이다.
+      // A briefly busy pipe means it is running.
       ok(['ENOENT', 'ECONNREFUSED'].includes(e.code ?? '') ? undefined : text),
     )
     socket.on('close', () => ok(text))
   })
 }
 
-/** 켜진 launcher가 없으면 undefined */
+/** undefined if no launcher is running */
 export async function askLauncher(root: string): Promise<LauncherStatus | undefined> {
   const until = Date.now() + ASK_MS
   for (;;) {
     const text = await connect(root)
     if (text === undefined) return undefined
     if (text) return JSON.parse(text) as LauncherStatus
-    if (Date.now() > until) throw new Error('launcher가 답하지 않는다')
+    if (Date.now() > until) throw new Error('The launcher does not answer')
     await new Promise((r) => setTimeout(r, 50))
   }
 }
 
-/** 이 설치 폴더의 launcher가 하나만 돌게 하고 상태를 알려 준다. 이미 켜져 있으면 undefined. */
+/** Lets only one launcher run for this install folder and reports its state. undefined if one is already running. */
 export async function holdLauncher(
   root: string,
   status: () => LauncherStatus,
@@ -91,7 +91,7 @@ export async function holdLauncher(
     }
     if (failed.code !== 'EADDRINUSE' || tries > 0) throw failed
     if ((await connect(root)) !== undefined) return undefined
-    // 강제로 끝난 launcher가 남긴 소켓 파일(Windows 파이프는 저절로 사라진다).
+    // Socket file left by a launcher that was killed (Windows pipes disappear by themselves).
     if (process.platform !== 'win32') unlinkSync(endpoint)
   }
 }

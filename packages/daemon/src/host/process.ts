@@ -5,12 +5,12 @@ import { createConnection, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 
 const READY_TIMEOUT_MS = 30_000
-/** 호스트가 아직 안 떴거나 파이프 인스턴스를 바꾸는 사이에 나는 오류. 다시 시도하면 된다. */
+/** Errors seen while the host is not up yet or is switching pipe instances. Just retry. */
 const TRANSIENT = new Set(['ENOENT', 'EBUSY', 'ECONNREFUSED', 'ECONNRESET', 'EPIPE'])
-/** 다른 호스트가 먼저 같은 주소를 잡았을 때의 종료 코드. */
+/** Exit code when another host took the same address first. */
 const EXIT_OCCUPIED = 2
 
-/** macOS의 sockaddr_un 한도(104바이트, 끝의 NUL 포함). Linux는 조금 더 길다. */
+/** macOS sockaddr_un limit (104 bytes, including the trailing NUL). Linux allows a little more. */
 const MAX_SOCKET_PATH = 103
 
 export type HostAddress = { endpoint: string; tokenPath: string }
@@ -20,7 +20,7 @@ export function hostAddress(dir: string): HostAddress {
   const hash = createHash('sha256').update(full).digest('hex').slice(0, 12)
   const endpoint = process.platform === 'win32' ? `\\\\.\\pipe\\krill-host-${hash}` : join(full, 'h.sock')
   if (process.platform !== 'win32' && Buffer.byteLength(endpoint) > MAX_SOCKET_PATH)
-    throw new Error(`호스트 소켓 경로가 너무 길다(${Buffer.byteLength(endpoint)}바이트)`)
+    throw new Error(`Host socket path too long (${Buffer.byteLength(endpoint)} bytes)`)
   return { endpoint, tokenPath: join(full, 'host.token') }
 }
 
@@ -35,7 +35,7 @@ function connectOnce(endpoint: string): Promise<Socket> {
   })
 }
 
-/** 잠깐 나는 오류만 다시 시도한다. stop()이 값을 주면 그 오류로 바로 끝낸다. */
+/** Retries only transient errors. If stop() returns a value, ends right away with that error. */
 export async function connectHost(
   endpoint: string,
   timeoutMs: number,
@@ -62,7 +62,7 @@ function ensureToken(path: string): void {
   }
 }
 
-/** 호스트가 떠 있으면 그대로 쓰고, 없으면 떼어 놓은 프로세스로 띄운다. */
+/** Uses the host as is if it is running, otherwise starts it as a detached process. */
 export async function startHost(opts: { binary: string; dir: string; idleTimeoutMs: number }): Promise<HostAddress> {
   const { endpoint, tokenPath } = hostAddress(opts.dir)
   mkdirSync(opts.dir, { recursive: true, mode: 0o700 })
@@ -82,14 +82,14 @@ export async function startHost(opts: { binary: string; dir: string; idleTimeout
         tokenPath,
         '--idle-timeout-ms',
         String(opts.idleTimeoutMs),
-        // 호스트가 죽으면 셸도 함께 정리한다. 데몬의 생사와는 상관없다.
+        // If the host dies, the shells are cleaned up with it. This does not depend on whether the daemon is alive.
         ...(process.platform === 'win32' ? ['--kill-on-close-job'] : []),
       ],
       { cwd: opts.dir, detached: true, stdio: 'ignore', windowsHide: true },
     )
     child.once('error', (e) => (failed = e))
     child.once('exit', (code) => {
-      if (code !== EXIT_OCCUPIED) failed = new Error(`호스트가 시작하자마자 끝났다: ${code}`)
+      if (code !== EXIT_OCCUPIED) failed = new Error(`The host exited right after starting: ${code}`)
     })
     child.unref()
     ;(await connectHost(endpoint, READY_TIMEOUT_MS, () => failed)).destroy()

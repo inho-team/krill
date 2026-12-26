@@ -103,7 +103,8 @@ export async function fakeDaemon(
           send({ type: 'snapshot', id: s.id, serialized: `screen ${s.id}`, cols, rows, gap }, [ws])
           if (!s.alive) send({ type: 'exit', id: s.id, ...(s.exitCode === undefined ? {} : { exitCode: 0 }) }, [ws])
         } else if (m.type === 'resize') {
-          if (state.refuseSize) return send({ type: 'reply', reqId: m.reqId, ok: false, message: 'bad size' }, [ws])
+          if (state.refuseSize)
+            return send({ type: 'reply', reqId: m.reqId, ok: false, message: 'bad size', failure: 'bad_size' }, [ws])
           const s = state.sessions.find((x) => x.id === m.id)!
           Object.assign(s, { cols: m.cols, rows: m.rows })
           send({ type: 'resized', id: m.id, cols: m.cols, rows: m.rows })

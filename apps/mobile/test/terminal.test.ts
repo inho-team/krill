@@ -105,6 +105,8 @@ test('does not reattach to an ended terminal, but does after any other disconnec
   vi.advanceTimersByTime(2000)
   t.snapshot()
   expect(t.pane.view).toEqual({ phase: 'live', gap: false })
+  t.live.receive({ v: 1, type: 'error', code: 'internal', message: 'too small', daemonFailure: 'bad_size' })
+  expect(t.pane.view).toMatchObject({ phase: 'live', problem: 'too small', daemon: 'bad_size' })
   t.ended('end')
   vi.advanceTimersByTime(60_000)
   expect(t.pane.view.phase).toBe('ended')

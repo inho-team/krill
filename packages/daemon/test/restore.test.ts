@@ -37,7 +37,7 @@ async function setup(onFinished: OnFinished) {
 
 const expectConsecutive = (list: number[]) => expect(list).toEqual(list.map((_, i) => list[0]! + i))
 
-/** PowerShell이 제목을 언제 보낼지 몰라 만들 때와 다를 수 있다. */
+/** There is no telling when PowerShell sends the title, so it may differ from creation time. */
 const anyTitle = expect.any(String)
 
 async function works(d: Driver, id: string) {
@@ -45,7 +45,7 @@ async function works(d: Driver, id: string) {
   await waitFor(async () => expect(await d.text(id)).toContain('back-42'))
 }
 
-test('데몬을 강제 종료해도 같은 셸에 다시 붙는다', async ({ onTestFinished }) => {
+test('reattaches to the same shell even after the daemon is killed', async ({ onTestFinished }) => {
   const { dir, start, a, s } = await setup(onTestFinished)
   await a.write(s.id, whileAway(printLine('한글', '-42').trimEnd()))
   expect(await a.text(s.id)).not.toContain('한글-42')
@@ -57,7 +57,7 @@ test('데몬을 강제 종료해도 같은 셸에 다시 붙는다', async ({ on
   await works(b, s.id)
 })
 
-test('512KiB를 넘긴 출력도 4MiB 안이면 남기고, 빠졌을 수 있다고 알린다', async ({ onTestFinished }) => {
+test('output over 512 KiB is kept if within 4 MiB, and reported as possibly incomplete', async ({ onTestFinished }) => {
   const { dir, start, a, s } = await setup(onTestFinished)
   await a.write(s.id, whileAway(flood(200_000)))
   await a.kill()
@@ -71,7 +71,7 @@ test('512KiB를 넘긴 출력도 4MiB 안이면 남기고, 빠졌을 수 있다�
   await works(b, s.id)
 })
 
-test('4MiB를 넘기면 최근 출력을 남기고 빠졌다고 알린다', async ({ onTestFinished }) => {
+test('over 4 MiB, keeps the latest output and reports that some is missing', async ({ onTestFinished }) => {
   const { dir, start, a, s } = await setup(onTestFinished)
   await a.write(s.id, whileAway(flood(700_000)))
   await a.kill()
@@ -80,13 +80,13 @@ test('4MiB를 넘기면 최근 출력을 남기고 빠졌다고 알린다', asyn
   await waitFor(async () => expect(await b.text(s.id)).toContain('n700000.'))
   expect((await b.list())[0]).toMatchObject({ alive: true, gap: true })
   await works(b, s.id)
-  // 빠졌다는 표시는 데몬이 또 죽어도 남는다.
+  // The mark that output is missing remains even if the daemon dies again.
   await b.kill()
   const c = await start()
   expect((await c.list())[0]).toMatchObject({ alive: true, gap: true })
 })
 
-test('데몬이 없는 동안 끝난 셸은 마지막 출력과 종료 코드를 준다', async ({ onTestFinished }) => {
+test('a shell that ended while the daemon was gone gives its last output and exit code', async ({ onTestFinished }) => {
   const { dir, start, a, s } = await setup(onTestFinished)
   await a.write(s.id, `${whileAway(printLine('last', '-42').trimEnd()).trimEnd()}; exit 9${ENTER}`)
   await a.kill()
@@ -102,7 +102,7 @@ test('데몬이 없는 동안 끝난 셸은 마지막 출력과 종료 코드를
   expect(count(await c.text(s.id), 'last-42')).toBe(1)
 })
 
-test('다시 붙는 동안 나온 출력은 빠지거나 겹치지 않는다', async ({ onTestFinished }) => {
+test('output produced while reattaching is neither lost nor duplicated', async ({ onTestFinished }) => {
   const { start, a, s } = await setup(onTestFinished)
   await a.write(s.id, counter)
   let d = a
@@ -119,7 +119,7 @@ test('다시 붙는 동안 나온 출력은 빠지거나 겹치지 않는다', a
   expect((await d.list())[0]!.gap).toBe(false)
 })
 
-test('바꾼 크기로 되살아난다', async ({ onTestFinished }) => {
+test('comes back at the resized size', async ({ onTestFinished }) => {
   const { start, a, s } = await setup(onTestFinished)
   await a.resize(s.id, 57, 20)
   await a.kill()
@@ -128,7 +128,7 @@ test('바꾼 크기로 되살아난다', async ({ onTestFinished }) => {
   await works(b, s.id)
 })
 
-test('저장 정보가 깨져도 살아 있는 셸을 찾는다', async ({ onTestFinished }) => {
+test('finds a live shell even if the saved information is corrupt', async ({ onTestFinished }) => {
   const { start, a, s, sessionFile } = await setup(onTestFinished)
   await works(a, s.id)
   await a.kill()
@@ -139,7 +139,9 @@ test('저장 정보가 깨져도 살아 있는 셸을 찾는다', async ({ onTes
   await works(b, s.id)
 })
 
-test('세션 폴더가 없어져도 셸을 같은 세션으로 되찾고 유령을 남기지 않는다', async ({ onTestFinished }) => {
+test('even if the session folder is gone, recovers the shell as the same session and leaves no ghosts', async ({
+  onTestFinished,
+}) => {
   const { dir, start, a, s } = await setup(onTestFinished)
   await a.kill()
   await rm(join(dir, 'sessions', s.id), { recursive: true })
@@ -151,14 +153,14 @@ test('세션 폴더가 없어져도 셸을 같은 세션으로 되찾고 유령�
   await works(c, s.id)
 })
 
-test('호스트까지 죽으면 마지막 화면을 남기고 끝났다고 알린다', async ({ onTestFinished }) => {
+test('if the host dies too, keeps the last screen and reports the end', async ({ onTestFinished }) => {
   const { start, a, s, sessionFile } = await setup(onTestFinished)
   const done = await a.create({ cwd: s.cwd })
   await a.write(done.id, `exit 3${ENTER}`)
   await waitFor(async () => expect((await a.list())[1]).toMatchObject({ alive: false, exitCode: 3 }))
   await works(a, s.id)
   await a.kill()
-  // 이 시험이 띄운 호스트다.
+  // This is the host started by this test.
   const { hostPid } = JSON.parse(readFileSync(sessionFile, 'utf8')) as { hostPid: number }
   process.kill(hostPid, 'SIGTERM')
   await waitFor(() => expect(isAlive(hostPid)).toBe(false))
@@ -166,22 +168,22 @@ test('호스트까지 죽으면 마지막 화면을 남기고 끝났다고 알�
   const [lost, finished] = [s, done].map(async (x) => (await b.list()).find((y) => y.id === x.id))
   expect(await lost).toMatchObject({ alive: false, gap: true })
   expect(await lost).not.toHaveProperty('exitCode')
-  // 전부터 끝나 있던 세션은 잃은 것이 없다.
+  // A session that had already ended lost nothing.
   expect(await finished).toMatchObject({ alive: false, exitCode: 3, gap: false })
   expect(await b.text(s.id)).toContain('back-42')
   await b.close(s.id)
   expect(await b.list()).toHaveLength(1)
 })
 
-test('데몬이 살아 있으면 두 번째는 거절되고 첫 번째는 계속된다', async ({ onTestFinished }) => {
+test('while a daemon is alive, a second one is refused and the first continues', async ({ onTestFinished }) => {
   const { start, a, s } = await setup(onTestFinished)
-  await expect(start()).rejects.toThrow('호스트가 연결을 받지 않았다')
+  await expect(start()).rejects.toThrow('The host did not accept the connection')
   await works(a, s.id)
 })
 
-test.skipIf(win)('되살린 기록에 든 질의에는 다시 답하지 않는다', async ({ onTestFinished }) => {
+test.skipIf(win)('does not answer again the queries in the restored log', async ({ onTestFinished }) => {
   const { dir, start, a, s } = await setup(onTestFinished)
-  // 앞에서 도는 명령이 있으면 들어온 답이 ^[[행;열R로 화면에 보인다.
+  // With a foreground command running, an incoming reply shows on screen as ^[[row;colR.
   const replies = async (d: Driver) => (await d.text(s.id)).match(/\^\[\[\d+;\d+R/g)?.length ?? 0
   const ask = "printf '\\033[6n'"
   await a.write(s.id, `${ask}; sleep 1\n`)
@@ -195,9 +197,9 @@ test.skipIf(win)('되살린 기록에 든 질의에는 다시 답하지 않는�
   expect(await replies(b)).toBe(1)
 })
 
-test('크기를 바꾸기 전 출력도 원래 모양으로 되살아난다', async ({ onTestFinished }) => {
+test('output from before a resize also comes back in its original shape', async ({ onTestFinished }) => {
   const { start, a, s } = await setup(onTestFinished)
-  // 80칸에 맞춰 커서를 옮기며 그린 화면
+  // A screen drawn for 80 columns by moving the cursor
   await a.write(
     s.id,
     win
@@ -207,7 +209,7 @@ test('크기를 바꾸기 전 출력도 원래 모양으로 되살아난다', as
   await waitFor(async () => expect(await a.text(s.id)).toContain('RIGHT'))
   await a.resize(s.id, 50, 20)
   await works(a, s.id)
-  // 명령 뒤의 프롬프트까지 온 다음에 비교할 화면을 읽는다.
+  // Read the screen to compare only after the prompt following the command has arrived.
   const before = await waitFor(async () => {
     const text = await a.text(s.id)
     expect(text).toMatch(/[>$#]$/)
@@ -218,7 +220,9 @@ test('크기를 바꾸기 전 출력도 원래 모양으로 되살아난다', as
   expect(await b.text(s.id)).toBe(before)
 })
 
-test('디스크가 찼다가 데몬이 죽어도 빠졌다는 표시가 남고 출력이 겹치지 않는다', async ({ onTestFinished }) => {
+test('if the disk fills up and then the daemon dies, the missing mark remains and output is not duplicated', async ({
+  onTestFinished,
+}) => {
   const { dir, start, a, s } = await setup(onTestFinished)
   const say = async (word: string) => {
     await a.write(s.id, printLine(word, '-42'))
@@ -236,7 +240,7 @@ test('디스크가 찼다가 데몬이 죽어도 빠졌다는 표시가 남고 �
   await works(b, s.id)
 })
 
-test.skipIf(win)('기록을 읽을 수 없는 세션이 있어도 나머지는 되살아난다', async ({ onTestFinished }) => {
+test.skipIf(win)('even if one session has an unreadable log, the others are restored', async ({ onTestFinished }) => {
   const { dir, start, a, s } = await setup(onTestFinished)
   const other = await a.create({ cwd: dir })
   await works(a, other.id)
@@ -253,7 +257,7 @@ test.skipIf(win)('기록을 읽을 수 없는 세션이 있어도 나머지는 �
   expect(existsSync(log)).toBe(true)
 })
 
-test('끝난 세션의 체크포인트가 깨졌다는 표시는 다음 시작에도 남는다', async ({ onTestFinished }) => {
+test("the mark that an ended session's checkpoint is corrupt remains at the next start", async ({ onTestFinished }) => {
   const { dir, start, a, s } = await setup(onTestFinished)
   await a.write(s.id, `exit 3${ENTER}`)
   await waitFor(async () => expect((await a.list())[0]!.alive).toBe(false))

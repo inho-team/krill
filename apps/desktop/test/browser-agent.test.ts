@@ -164,7 +164,9 @@ test('reads and clicks things inside iframes, in shadow DOM and off screen', asy
 test('says why something cannot be clicked, and waits for things that appear late', async () => {
   const s = await space('/tricky')
   expect(await s.fails({ do: 'click', target: 'loc=role:button[name=Covered]' })).toMatch(/^not_actionable .*div#cover/)
-  expect(await s.fails({ do: 'click', target: 'loc=role:button[name=꺼짐]' })).toMatch(/^not_actionable .*disabled/)
+  expect(await s.fails({ do: 'click', target: 'loc=role:button[name=Turned off]' })).toMatch(
+    /^not_actionable .*disabled/,
+  )
   expect(await s.fails({ do: 'click', target: 'loc=role:button[name=Missing]' })).toMatch(/^not_found/)
   expect(await s.fails({ do: 'click', target: 'loc=css:[[' })).toMatch(/^bad_request/)
   expect(await s.fails({ do: 'waitForText', text: 'never comes' })).toMatch(/^timeout/)
@@ -435,7 +437,7 @@ test('does not click an element covering an iframe instead', async () => {
     .match(/button "Inside" \[ref=(\d+)\]/g)!
     .map((x) => `@${/\d+/.exec(x)![0]}`)
   expect(refs).toHaveLength(2)
-  for (const r of refs) expect(await s.fails({ do: 'click', target: r })).toMatch(/^not_actionable .*덮고/)
+  for (const r of refs) expect(await s.fails({ do: 'click', target: r })).toMatch(/^not_actionable .*covers it/)
   expect(await s.title()).toBe('Traps')
 })
 
@@ -445,7 +447,7 @@ test('keys sent to a target that cannot take focus do not go to another element'
   await s.act({ do: 'press', keys: 'Tab', target: 'loc=css:#del' }).catch(() => {})
   await s.act({ do: 'press', keys: 'ArrowDown', target: 'loc=css:#del' })
   expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#save' })).toMatch(/^not_actionable .*disabled/)
-  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#plain' })).toMatch(/^not_actionable .*초점/)
+  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#plain' })).toMatch(/^not_actionable .*focus/)
   expect(await s.title()).toBe('Traps')
 })
 
