@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 
-// 자동 스크롤은 맨 아래에서만 재개하고, 한두 줄만 올려 읽을 때는 버튼을 숨긴다.
+// Auto-scroll resumes only at the very bottom, and the button stays hidden when scrolled up by just a line or two.
 const FOLLOW_PX = 4
 const JUMP_PX = 48
 const distance = (el: HTMLElement) => Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight)
@@ -9,20 +9,20 @@ export type Stick = {
   showJump: boolean
   onScroll(): void
   restore(top: number): void
-  /** 바닥에 머무는 중이면 바닥으로 내린다. */
+  /** Scrolls to the bottom when sticking to it. */
   revealMarker(): void
   settle(): void
-  /** 이제부터 바닥에 머문다(글을 보냈을 때). */
+  /** Sticks to the bottom from now on (when a message was sent). */
   follow(): void
 }
 
 /**
- * 읽던 줄로 삼을 것: 윗변까지 화면 안에 있는 첫 문단이나 그림.
- * 위가 잘린 그림을 고르면 그 그림이 늦게 커질 때 아래 글이 밀리므로, 온전히 보이는 것이 없을 때만 쓴다.
+ * What counts as the line being read: the first paragraph or image whose top edge is inside the view.
+ * Picking an image with its top cut off would push the text below when it grows late, so that is used only when nothing is fully visible.
  */
 function firstVisible(list: Element, top: number, bottom: number): Element | undefined {
   let cut: Element | undefined
-  // 세로로 쌓인 행 중 위쪽 경계와 겹치는 첫 행부터 문단을 찾는다.
+  // Looks for a paragraph starting from the first of the stacked rows that overlaps the top edge.
   const rows = list.children
   let lo = 0,
     hi = rows.length
@@ -53,8 +53,8 @@ function firstVisible(list: Element, top: number, bottom: number): Element | und
 }
 
 /**
- * 바닥에 있으면 내용이 늘어도 바닥에 머물고, 위를 읽는 중이면 읽던 줄을 제자리에 둔다.
- * 브라우저의 자동 보정은 끄고 쓴다(scroller에 overflow-anchor: none). WebKit은 그림 여럿이 함께 커지면 보정을 빠뜨린다.
+ * At the bottom, stays at the bottom as content grows; while reading above, keeps the line being read in place.
+ * Used with the browser's own correction off (overflow-anchor: none on the scroller). WebKit skips its correction when several images grow together.
  */
 export function useStick(
   scrollerRef: RefObject<HTMLElement | null>,
@@ -75,11 +75,11 @@ export function useStick(
     lastTop.current = view.scrollTop
   }, [scrollerRef])
 
-  /** 읽던 줄이 스크롤한 것보다 더 움직였으면 그만큼 되돌리고, 지금 보이는 첫 줄을 새로 기억한다. */
+  /** If the line being read moved more than the scroll did, moves back by the difference and remembers the first line now visible. */
   const keep = useCallback(() => {
     const view = scrollerRef.current
     const list = contentRef.current
-    // 숨겨진 탭에서는 자리를 잴 수 없다.
+    // Positions cannot be measured in a hidden tab.
     if (!view || !list || view.clientHeight === 0) return
     const { top, bottom } = view.getBoundingClientRect()
     const old = anchor.current
@@ -99,8 +99,8 @@ export function useStick(
   const onScroll = useCallback(() => {
     const view = scrollerRef.current
     if (!view || !view.clientHeight) return
-    // 메뉴가 편집창으로 바뀌면 중간 레이아웃에서 브라우저가 scrollTop을 줄인다.
-    // ResizeObserver보다 먼저 도착한 이 이벤트로 바닥 추적을 풀지 않는다.
+    // When a menu turns into an editor, the browser reduces scrollTop in the intermediate layout.
+    // This event arrives before ResizeObserver and must not stop following the bottom.
     if (stuck.current && lastHeight.current && lastHeight.current !== view.clientHeight) {
       settle()
       return
@@ -108,7 +108,7 @@ export function useStick(
     lastHeight.current = view.clientHeight
     const was = stuck.current
     if (distance(view) <= FOLLOW_PX && view.scrollTop >= lastTop.current) stuck.current = true
-    // 내용이 먼저 늘고 이 이벤트가 늦게 오면 바닥에서 멀어 보인다. 위로 올렸을 때만 사용자가 푼 것으로 본다.
+    // If the content grows first and this event arrives late, it looks far from the bottom. Only an upward scroll counts as the user letting go.
     else if (distance(view) > FOLLOW_PX && view.scrollTop < lastTop.current) stuck.current = false
     if (stuck.current) {
       setShowJump(false)
@@ -119,13 +119,13 @@ export function useStick(
     }
   }, [scrollerRef, keep, settle])
 
-  // 새 스크롤 칸에는 이전 scrollTop이 없어 onScroll만으로는 읽기 모드를 구분할 수 없다.
+  // A new scroller has no previous scrollTop, so onScroll alone cannot detect reading mode.
   const restore = useCallback(
     (top: number) => {
       const view = scrollerRef.current
       if (!view) return
       anchor.current = undefined
-      // WebKit은 소수 부분을 버려 같은 위치를 반복해서 복원할 때마다 오차가 쌓인다.
+      // WebKit drops the fraction, so errors add up each time the same position is restored.
       view.scrollTop = Math.round(top)
       lastTop.current = view.scrollTop
       lastHeight.current = view.clientHeight
@@ -151,7 +151,7 @@ export function useStick(
     if (!mounted || !contentRef.current || typeof ResizeObserver !== 'function') return
     const observer = new ResizeObserver(() => (stuck.current ? settle() : keep()))
     observer.observe(contentRef.current)
-    // 입력창 위 카드가 늘거나 키보드가 뜨면 보이는 칸이 줄어든다.
+    // The visible area shrinks when the card above the input grows or the keyboard opens.
     if (scrollerRef.current) observer.observe(scrollerRef.current)
     return () => observer.disconnect()
   }, [scrollerRef, contentRef, settle, keep, mounted])

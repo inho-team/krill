@@ -67,14 +67,14 @@ test('drag clamps pane width to 240', () => {
   fireEvent.pointerMove(window, { clientX: 990 })
   const right = onResize.mock.calls.at(-1)![0] as number[]
   expect(right[1]).toBeCloseTo(0.24)
-  // 시스템 동작이 끼어들면 끌기를 끝낸다.
+  // Ends the drag when a system action interrupts.
   const calls = onResize.mock.calls.length
   fireEvent.pointerCancel(window)
   fireEvent.pointerMove(window, { clientX: 300 })
   expect(onResize.mock.calls).toHaveLength(calls)
 })
 
-test('분할 칸은 포커스를 기억하고 새 터미널이 열리면 그 칸을 선택한다', () => {
+test('split panes remember focus, and a newly opened terminal selects its pane', () => {
   const panes = ['a', 'b', 'c'].map((terminalId) => ({ hostId: 'h1', terminalId, title: terminalId }))
   const view = (count: number) => (
     <SplitView
@@ -93,7 +93,7 @@ test('분할 칸은 포커스를 기억하고 새 터미널이 열리면 그 칸
   expect(selected()).toBe('c')
 })
 
-test('새 터미널이 목록에 아직 없어도 만든 워크트리에서 바로 분할한다', async () => {
+test('splits right away in the created worktree even when the new terminal is not in the list yet', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   const store = createPitterStore(fake.client)
   store.start()

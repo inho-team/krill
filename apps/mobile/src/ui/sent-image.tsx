@@ -11,13 +11,13 @@ import { SIZES } from './tokens'
 
 const SIDE = 96
 
-/** 말에 붙인 그림. 한 번 읽어 작게 보이고, 누르면 화면 가득 보인다. 읽지 못하면 이름만 남긴다. */
+/** An image attached to a message. It is read once and shown small; tapping it fills the screen. If it cannot be read, only the name remains. */
 export function SentImage(p: { session: SessionRef; itemId: string; index: number; name: string }) {
   const colors = useColors()
   const insets = useWindowInsets()
   const source = useChat()
   const { hostId, sessionId } = p.session
-  // undefined는 아직, null은 볼 수 없음이다.
+  // undefined means not yet; null means it cannot be viewed.
   const [uri, setUri] = useState<string | null>()
   const [big, setBig] = useState(false)
   useEffect(() => {

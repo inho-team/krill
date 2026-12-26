@@ -1,49 +1,49 @@
-# Orca의 브라우저·에뮬레이터·터미널 탭을 옮긴 결과
+# Results of porting the Orca browser, emulator and terminal tabs
 
-2026-12-25 기준이다. 비교한 Orca 커밋은 `2bff2a6317e`다. 브라우저와 에뮬레이터는 `feat/orca-browser-device`에, 터미널과 탭은 `feat/orca-tabs`에, 탭 그룹은 `feat/orca-tab-groups`에 있다. 터미널의 본문과 채팅은 `feat/orca-ui`, 설정 화면은 `feat/pitter-settings`가 맡았다.
+As of 2026-12-25. The Orca commit compared is `2bff2a6317e`. The browser and emulator are in `feat/orca-browser-device`, terminals and tabs in `feat/orca-tabs`, and tab groups in `feat/orca-tab-groups`. Terminal contents and chat were handled by `feat/orca-ui`, and the settings screen by `feat/pitter-settings`.
 
-## 옮긴 것
+## What was ported
 
-| 영역 | 내용 |
+| Area | Contents |
 | --- | --- |
-| 브라우저 탭 | 주소 자동 완성, 방문 기록, 찾기, 다운로드, 확대, 인쇄, 개발자 도구를 칸 안에 붙이기, 두 손가락으로 뒤로 가기, 닫은 탭 다시 열기, 보지 않는 탭 내리기 |
-| 프로필과 로그인 | 프로필별 쿠키·로그인, 비밀번호 저장과 채우기, 패스키 안내와 보안 키 계정 고르기, 권한 묻기, 브라우저 정보 고르기 |
-| 가져오기 | 다른 브라우저의 쿠키·방문 기록·비밀번호·확장 프로그램, 쿠키 JSON, 비밀번호 CSV |
-| 확장 프로그램 | 웹 스토어와 폴더에서 더하기, 주소 줄 단추, 팝업, 옆 칸, 우클릭 항목, 옵션 화면 |
-| 페이지에서 채팅으로 | 요소 고르기, 가리킨 채 C·S로 글이나 그림 복사, 바깥·안쪽 요소로 옮기기, 번호와 메모, 그리기 |
-| 기기의 페이지 | 다른 기기 워크트리의 localhost 열기, 워크트리 파일 미리보기, 에이전트 커서 |
-| 에뮬레이터 | H.264 화면, 자판 입력, 회전, 기기 고르기, 새 탭에서 열 기기 정하기(기본·마지막·매번 고르기). 폰 앱의 기기 화면은 iOS를 JPEG로 받고 가로 화면을 돌려 세운다 |
-| 터미널과 탭 | 파일 끌어 놓기, 그림 붙이기, 클립보드 쓰기, 칸 나누기·옮기기·확대, 칸을 탭으로 떼거나 다른 탭에 합치기, 끝난 칸 다시 시작, 탭 이름·색·고정, 최근 탭 전환, 닫은 탭 다시 열기, 벨 알림, 탭을 끌거나 메뉴로 화면을 나누는 탭 그룹 |
+| Browser tabs | Address autocomplete, history, find, downloads, zoom, print, developer tools docked in the pane, two-finger back, reopening closed tabs, unloading tabs not in view |
+| Profiles and sign-in | Cookies and sign-ins per profile, saving and filling passwords, passkey guidance and choosing a security key account, permission prompts, choosing the browser identity |
+| Import | Cookies, history, passwords and extensions from other browsers, cookie JSON, password CSV |
+| Extensions | Adding from the web store or a folder, address bar buttons, popups, side pane, context menu items, options page |
+| From page to chat | Picking elements, copying text or a picture with C or S while pointing, moving to outer or inner elements, numbers and notes, drawing |
+| Pages on devices | Opening localhost of a worktree on another device, previewing worktree files, agent cursor |
+| Emulator | H.264 screen, keyboard input, rotation, device picker, choosing the device a new tab opens (default, last, ask every time). The device screen in the phone app receives iOS as JPEG and turns landscape screens upright |
+| Terminals and tabs | Dropping files, pasting pictures, writing the clipboard, splitting, moving and zooming panes, detaching a pane into a tab or merging it into another, restarting ended panes, tab name, color and pinning, switching recent tabs, reopening closed tabs, bell alerts, tab groups that split the screen by dragging tabs or from the menu |
 
-## Orca와 다른 점
+## Differences from Orca
 
-### 브라우저
+### Browser
 
-- 확장 프로그램은 기본으로 끄고 프로필마다 켠다. 켠 프로필의 쿠키와 사이트 자료는 암호화하지 않고 디스크에 둔다. Electron이 디스크 세션에서만 확장을 돌리기 때문이다. 끄면 로그인은 다시 메모리로 옮기고, 디스크에 남은 파일은 앱을 다음에 켤 때 지운다. 기기의 페이지, 에이전트 공간, 미리보기에서는 확장이 돌지 않는다.
-- 확장 가져오기는 웹 스토어에서 다시 받는다. 확장의 설정은 옮기지 않는다. 꺼 둔 것, 옛 형식(Manifest V2), 웹 스토어 밖의 것은 뺀다. 중간에 멈추는 단추는 없다.
-- 페이지 위 메모는 탭을 닫거나 앱을 다시 켜면 사라진다. 카드가 열린 동안 페이지는 멈춘 화면이다. 방향키로 요소를 옮기는 것은 고른 뒤 메모가 비어 있을 때 된다.
-- 비밀번호는 최상위 프레임에서만 채운다. HTTP 인증은 저장하지 않는다. 저장은 설치본에서만 된다.
-- 기기의 localhost만 그 기기로 가고 나머지 주소는 이 맥에서 바로 나간다. 기기의 LAN과 도커 주소는 열지 못한다.
-- 방문 기록과 권한은 프로필이 함께 쓴다. partitioned 쿠키는 가져오지 않는다. 내린 탭의 sessionStorage는 사라진다.
-- 미리보기 공유와 로그인 권유 띠는 옮기지 않았다.
+- Extensions are off by default and turned on per profile. Cookies and site data of a profile with them on are kept on disk unencrypted, because Electron runs extensions only in on-disk sessions. Turning them off moves sign-ins back to memory, and the files left on disk are deleted the next time the app starts. Extensions do not run in device pages, agent spaces or previews.
+- Extension import downloads them again from the web store. Extension settings are not carried over. Disabled ones, the old format (Manifest V2) and those outside the web store are left out. There is no button to stop halfway.
+- Notes on a page disappear when the tab is closed or the app is restarted. While the card is open, the page is a still picture. Moving between elements with the arrow keys works after picking, while the note is empty.
+- Passwords are filled only in the top-level frame. HTTP authentication is not saved. Saving works only in the installed build.
+- Only localhost of the device goes to the device; other addresses go out directly from this Mac. LAN and Docker addresses of the device cannot be opened.
+- History and permissions are shared by profiles. Partitioned cookies are not imported. sessionStorage of an unloaded tab is lost.
+- Preview sharing and the sign-in suggestion strip were not ported.
 
-### 에뮬레이터
+### Emulator
 
-- iOS에는 친 글자를 글로 보낸다. 자판 배열을 맞추는 호출은 페어링한 화면에서 쓸 수 없다.
-- 에이전트가 기기를 조작하는 명령은 [에뮬레이터 설계](../superpowers/specs/2026-12-19-krill-emulator-design.md)대로 `orca emulator`와 `adb`를 쓴다.
-- Orca CLI 스킬의 설치 권유와 소개 말풍선은 옮기지 않았다.
+- Typed characters are sent to iOS as text. The call that matches the keyboard layout cannot be used from paired screens.
+- For agents to control devices, `orca emulator` and `adb` are used, as in the [emulator design](../superpowers/specs/2026-12-19-krill-emulator-design.md).
+- The suggestion to install the Orca CLI skill and the introduction bubble were not ported.
 
-### 터미널과 탭
+### Terminals and tabs
 
-- 탭의 고정과 색은 이 화면에 저장한다. 화면을 나눈 탭 그룹의 배치도 이 화면에 저장한다. 웹 링크를 옆에 열면 옆 탭 그룹에 연다.
-- 최근 그림은 이 창에서 붙인 것만 보인다. 벨은 열어 둔 칸에서만 안다.
-- 칸을 옮기면 배치만 바뀐다. 다음·이전 칸 단축키는 화면에 보이는 차례를 따른다.
+- Tab pinning and colors are saved on this screen. The layout of tab groups that split the screen is saved on this screen too. Opening a web link to the side opens it in the neighboring tab group.
+- Recent pictures show only those pasted in this window. The bell is known only for panes that are open.
+- Moving a pane changes only the layout. The next and previous pane shortcuts follow the order seen on screen.
 
-## 확인하지 못한 것
+## Not confirmed
 
-- 설치본: 키체인 저장, 확장 프로그램, Touch ID, macOS의 카메라·마이크 권한 창
-- 실제 자료: 크롬·Safari에서 가져오기(시험은 만든 자료만 썼다), 실제 사이트의 로그인과 패스키, USB 보안 키, 여러 확장을 웹 스토어에서 한 번에 가져오기
-- 실제 손동작: 트랙패드 밀기, Finder에서 파일 끌어 놓기, 키보드의 Shift를 누른 요소 고르기, 마우스 옆 단추
-- 폰 앱: 기기 화면은 iOS 시뮬레이터의 앱에서 가짜 기기에 붙여 확인했다(JPEG 화면, 네 방향 회전, 가로로 돌린 뒤 누른 자리의 가로 좌표). 실제 폰, Android 폰, 진짜 시뮬레이터를 비추는 것과 보는 도중 H.264에서 JPEG로 바뀌는 것은 보지 않았다.
-- 원격 기기: 맥북이 아닌 기기의 H.264, 원격 기기의 개발 서버를 끝까지 여는 흐름
-- 확장의 단축키, 이 맥의 짝 앱과 주고받기, 자동 업데이트
+- Installed build: keychain storage, extensions, Touch ID, the macOS camera and microphone permission windows
+- Real data: importing from Chrome and Safari (the tests used only made-up data), sign-ins and passkeys on real sites, USB security keys, importing several extensions from the web store at once
+- Real gestures: trackpad swipes, dropping files from Finder, picking elements while holding Shift on the keyboard, mouse side buttons
+- Phone app: the device screen was checked in the app on the iOS simulator, attached to a fake device (JPEG screen, rotation in four directions, horizontal coordinate of presses after turning to landscape). A real phone, an Android phone, showing a real simulator, and changing from H.264 to JPEG while viewing were not looked at.
+- Remote devices: H.264 from devices other than the local Mac, the full flow of opening a development server on a remote device
+- Extension shortcuts, exchange with companion apps on this Mac, automatic updates

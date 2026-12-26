@@ -1,4 +1,4 @@
-// O1(멈춤과 정리) 실제 확인. 임시 dataDir의 서버와 pitter 명령으로 시험용 저장소에서만 한다.
+// Real check of O1 (stop and clean up). Uses only the test repository, with a server on a temporary dataDir and the pitter command.
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,7 +20,7 @@ const work = mkdtempSync(join(tmpdir(), 'pitter-o1-body-'))
 const token = randomBytes(16).toString('hex')
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 prepareDevHome()
-// 맥북은 새 페어링을 만들어 붙고 끝나면 해제한다. 다른 기기는 적합성 시험의 페어링을 그대로 쓴다.
+// The local Mac creates a new pairing to attach and revokes it at the end. Other devices reuse the conformance test pairing as is.
 const hostName = process.env.O1_HOST ?? 'macbook'
 const conn = loadDevHost(hostName)
 const orca =
@@ -34,7 +34,7 @@ const orca =
       }
 const serverOpts = { dataDir, sessionToken: token, port: 0, ...(orca ? { orca } : {}) }
 const repo = await ensureScratchRepo(conn)
-// Pitter는 숨긴 저장소를 보이지 않는다. 확인하는 동안만 보이게 한다.
+// Pitter does not show hidden repositories. Make it visible only while checking.
 await raw(conn, 'repo.setHidden', { repo: `id:${repo.id}`, hidden: false })
 const wt = await prepareScratchWorktree(conn)
 const sessions: string[] = []
@@ -48,8 +48,8 @@ const api = async (method: string, path: string, body?: unknown) =>
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).then((r) => r.json())) as Record<string, unknown>
 
-const mask = (s: string) => s.replaceAll(wt.id, '<시험 워크트리>').replace(/\/Users\/[^/\s"]+/g, '~')
-/** `pitter task … --json`이 내는 작업에서 이 확인이 보는 칸. */
+const mask = (s: string) => s.replaceAll(wt.id, '<test worktree>').replace(/\/Users\/[^/\s"]+/g, '~')
+/** The fields this check looks at in the task that `pitter task … --json` prints. */
 interface TaskJson {
   id: string
   sessionId: string
@@ -61,7 +61,7 @@ interface TaskJson {
   effort?: string
   chatClosed?: boolean
 }
-/** 명령마다 이 가운데 하나만 온다(show·start·list). */
+/** Each command returns only one of these (show, start, list). */
 interface CliJson {
   task: TaskJson
   started: { task: TaskJson }
@@ -71,7 +71,7 @@ async function cli(
   args: string[],
   stdin = '',
 ): Promise<{ code: number; out: string; err: string; json: () => CliJson }> {
-  // 서버가 같은 프로세스에서 돌므로 기다리는 동안 막지 않는다.
+  // The server runs in the same process, so do not block while waiting.
   const r = await new Promise<{ status: number; stdout: string; stderr: string }>((resolve) => {
     const child = spawn('pnpm', ['exec', 'tsx', '../cli/src/main.ts', ...args], {
       env: { ...process.env, PITTER_USER_DATA: dataDir, ORCA_AGENT_SESSION_ID: '' },
@@ -83,7 +83,7 @@ async function cli(
     child.on('close', (status) => resolve({ status: status ?? -1, stdout, stderr }))
     child.stdin.end(stdin)
   })
-  console.log(`\n$ pitter ${mask(args.join(' ')).replace(/--body-file \S+/, '--body-file <파일>')}  → ${r.status}`)
+  console.log(`\n$ pitter ${mask(args.join(' ')).replace(/--body-file \S+/, '--body-file <file>')}  → ${r.status}`)
   const shown = args.includes('--json') ? '' : mask(r.stdout)
   if (shown) console.log(shown.trimEnd())
   if (r.stderr.trim()) console.log(`[stderr] ${mask(r.stderr).trim().split('\n').slice(0, 3).join('\n')}`)
@@ -97,7 +97,7 @@ const body = (text: string) => {
 const results: [string, boolean][] = []
 const check = (what: string, ok: boolean) => {
   results.push([what, ok])
-  console.log(`${ok ? '통과' : '실패'}: ${what}`)
+  console.log(`${ok ? 'pass' : 'fail'}: ${what}`)
 }
 const COUNT = 'Do not use any tools. Count slowly from 1 to 3000, one number per line.'
 const stateOf = async (id: string) => (await cli(['task', 'show', id, '--json'])).json().task
@@ -116,7 +116,7 @@ try {
     await sleep(500)
   }
 
-  // 1. 맡기고, 일하는 도중에 멈춘다.
+  // 1. Hand out work and stop it midway.
   const a = (
     await cli([
       'task',
@@ -135,12 +135,12 @@ try {
   sessions.push(a.sessionId)
   await sleep(8000)
   const stop = await cli(['task', 'stop', a.id])
-  check('일하는 중인 일을 멈춘다(종료 코드 0, 멈춤)', stop.code === 0 && stop.out.startsWith('멈춤:'))
+  check('stops work in progress (exit code 0, halted)', stop.code === 0 && stop.out.startsWith('멈춤:'))
   await sleep(12_000)
   const afterStop = await stateOf(a.id)
-  check('멈춘 뒤에도 멈춤이고 실패 소식이 없다', afterStop.state === 'halted' && afterStop.news === null)
+  check('stays halted after the stop, with no failure news', afterStop.state === 'halted' && afterStop.news === null)
 
-  // 2. 멈춘 채팅에 이어 보낸다.
+  // 2. Send a follow-up to the halted chat.
   await cli([
     'task',
     'send',
@@ -149,19 +149,19 @@ try {
     body('Do not use any tools. Reply with the word RESUMED and then this exact last line:\npitter: 끝냄'),
   ])
   const waited = await cli(['task', 'wait', a.id, '--timeout', '180'])
-  check('멈춘 일에 이어 보내면 같은 채팅이 끝낸다', waited.code === 0 && waited.out.includes('RESUMED'))
+  check('a follow-up to halted work is finished by the same chat', waited.code === 0 && waited.out.includes('RESUMED'))
 
-  // 3. 닫는다. 닫은 뒤에는 보내지 못하고 다시 맡기기를 안내한다.
+  // 3. Close it. Once closed it refuses messages and points to handing the work out again.
   const close = await cli(['task', 'close', a.id])
-  check('끝난 일의 채팅을 닫는다', close.code === 0 && (await stateOf(a.id)).chatClosed === true)
+  check('closes the chat of finished work', close.code === 0 && (await stateOf(a.id)).chatClosed === true)
   await sleep(3000)
   const refused = await cli(['task', 'send', a.id, '--body-file', body('hi')])
   check(
-    '닫은 채팅에는 보내지 않고 retry를 안내한다',
+    'sends nothing to a closed chat and points to retry',
     refused.code === 1 && refused.err.includes(`pitter task retry ${a.id}`),
   )
 
-  // 4. 다른 에이전트에게 다시 맡긴다.
+  // 4. Hand the work to a different agent.
   const again = await cli([
     'task',
     'retry',
@@ -176,13 +176,13 @@ try {
   sessions.push(b.sessionId)
   const old = await stateOf(a.id)
   check(
-    '다시 맡기면 새 작업이 생기고 앞 작업은 다시 맡김이 된다',
+    'handing it out again creates a new task and marks the earlier one as retried',
     b.retryOf === a.id && old.state === 'retried' && old.retriedBy === b.id && b.worktreeId === wt.id,
   )
   const waitedB = await cli(['task', 'wait', b.id, '--timeout', '240'])
-  check('다시 맡은 Codex가 끝낸다', waitedB.code === 0 && waitedB.out.includes('HELLO'))
+  check('the Codex that took it over finishes it', waitedB.code === 0 && waitedB.out.includes('HELLO'))
 
-  // 5. 강도: 모르는 값은 거절하고, 아는 값은 받는다. 시작하자마자 멈춘다.
+  // 5. Effort: unknown values are refused, known ones accepted. Stop right after starting.
   const bad = await cli([
     'task',
     'start',
@@ -200,9 +200,9 @@ try {
     body(COUNT),
   ])
   check(
-    '모르는 강도는 거절하고 일을 남기지 않는다',
+    'refuses an unknown effort and leaves no task behind',
     bad.code === 1 &&
-      bad.err.includes('받지 않는다') &&
+      bad.err.includes('does not accept') &&
       (await cli(['task', 'list', '--json'])).json().tasks.length === 0,
   )
   const c = (
@@ -225,12 +225,15 @@ try {
     ])
   ).json().started.task
   sessions.push(c.sessionId)
-  check('아는 강도로 시작한다', c.state === 'working' && c.effort === 'low')
+  check('starts with a known effort', c.state === 'working' && c.effort === 'low')
   const early = await cli(['task', 'stop', c.id])
-  check('시작하자마자 멈춰도 멈춤으로 확인한다', early.code === 0 && (await stateOf(c.id)).state === 'halted')
+  check(
+    'confirms the halt even when stopped right after starting',
+    early.code === 0 && (await stateOf(c.id)).state === 'halted',
+  )
   await sleep(15_000)
   const quiet = await stateOf(c.id)
-  check('바로 멈춘 일이 세션 닫힘으로 바뀌지 않는다', quiet.state === 'halted' && quiet.news === null)
+  check('work stopped right away does not turn into a closed session', quiet.state === 'halted' && quiet.news === null)
   const back = await cli([
     'task',
     'send',
@@ -239,14 +242,14 @@ try {
     body('Do not use any tools. Reply with the word BACK and then this exact last line:\npitter: 끝냄'),
   ])
   const waitedC = await cli(['task', 'wait', c.id, '--timeout', '180'])
-  // 끝냄인지 못 끝냄인지는 에이전트의 판단이다. 글을 받아 답했는지만 본다.
+  // Whether it is done or not is the agent's call. Only check that it received the text and answered.
   const ended = (await stateOf(c.id)).state
   check(
-    '목록에서 빠진 멈춘 채팅도 글을 받아 답한다',
+    'a halted chat that left the list still receives text and answers',
     back.code === 0 && waitedC.out.includes('BACK') && ['done', 'not_done'].includes(ended),
   )
 
-  // 6. 서버를 껐다 켜도 상태가 남는다.
+  // 6. State survives a server restart.
   const before = JSON.stringify(
     (await cli(['task', 'list', '--all', '--json'])).json().tasks.map((t) => [t.id, t.state, t.chatClosed]),
   )
@@ -256,25 +259,25 @@ try {
   const after = JSON.stringify(
     (await cli(['task', 'list', '--all', '--json'])).json().tasks.map((t) => [t.id, t.state, t.chatClosed]),
   )
-  check('껐다 켠 뒤에도 상태가 같다', after === before && after.includes('retried') && after.includes('true'))
+  check('state is the same after a restart', after === before && after.includes('retried') && after.includes('true'))
   await cli(['task', 'list', '--all'])
 } finally {
   for (const id of sessions) await closeAgentSession(conn, id).catch(() => undefined)
-  await destroyScratchWorktrees(conn).catch((e) => console.log(`정리 실패: ${(e as Error).message}`))
+  await destroyScratchWorktrees(conn).catch((e) => console.log(`cleanup failed: ${(e as Error).message}`))
   await raw(conn, 'repo.setHidden', { repo: `id:${repo.id}`, hidden: true }).catch(() =>
-    console.log('저장소를 다시 숨기지 못했다'),
+    console.log('could not hide the repository again'),
   )
   await server.close().catch(() => undefined)
   if (deviceId) {
     try {
       execFileSync('orca', ['pair', 'revoke', deviceId], { encoding: 'utf8' })
-      console.log('시험 페어링 해제함')
+      console.log('test pairing revoked')
     } catch {
-      console.log('시험 페어링을 해제하지 못했다. orca pair devices 로 확인한다.')
+      console.log('could not revoke the test pairing. Check with orca pair devices.')
     }
   }
   rmSync(dataDir, { recursive: true, force: true })
   rmSync(work, { recursive: true, force: true })
 }
-console.log(`\n결과: ${results.filter(([, ok]) => ok).length}/${results.length} 통과`)
+console.log(`\nResult: ${results.filter(([, ok]) => ok).length}/${results.length} passed`)
 process.exit(results.every(([, ok]) => ok) && results.length === 13 ? 0 : 1)

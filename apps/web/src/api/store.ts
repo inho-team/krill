@@ -86,6 +86,7 @@ import { createGroups, newGroupId } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
+import { serverText } from '../i18n/index.js'
 import { createRemoteFileTools } from './remote-files.js'
 import { createConnectionTools, NO_SSH, type SshState } from './connection-tools.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
@@ -649,7 +650,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             message: e.error.message,
             ...(e.error.orcaMethod ? { orcaMethod: e.error.orcaMethod } : {}),
           }
-        : { id: newId('n'), message: e instanceof Error ? e.message : String(e) }
+        : { id: newId('n'), message: serverText(e instanceof Error ? e.message : String(e)) }
     set({ notices: [...state.notices, { ...n, tone }] })
   }
 
@@ -867,7 +868,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         break
       case 'error':
         if (m.reqId) {
-          pendingOpens.get(m.reqId)?.reject(new Error(m.message))
+          pendingOpens.get(m.reqId)?.reject(new Error(serverText(m.message)))
           pendingOpens.delete(m.reqId)
           const asked = pendingAgent.get(m.reqId)
           pendingAgent.delete(m.reqId)
@@ -880,7 +881,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         set({
           notices: [
             ...state.notices,
-            { id: newId('n'), message: m.message, ...(m.orcaMethod ? { orcaMethod: m.orcaMethod } : {}) },
+            { id: newId('n'), message: serverText(m.message), ...(m.orcaMethod ? { orcaMethod: m.orcaMethod } : {}) },
           ],
         })
         break

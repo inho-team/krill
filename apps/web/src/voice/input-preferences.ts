@@ -13,7 +13,7 @@ export function inputPreferences(): InputPreferences {
     if (p && typeof p.deviceId === 'string' && typeof p.label === 'string' && intervals.includes(p.silence))
       return { ...p, terminalConfirmBeforeInsert: p.terminalConfirmBeforeInsert !== false }
   } catch {
-    /* 저장소를 사용할 수 없으면 기본 마이크를 쓴다. */
+    /* Uses the default microphone if storage is unavailable. */
   }
   return defaults
 }

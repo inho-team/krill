@@ -1,86 +1,86 @@
-# 연결 C2: 저장한 서버의 파일(SFTP)
+# Connections C2: files on saved servers (SFTP)
 
-2026-12-25에 확인했다. 설계는 [pitter-connections](../superpowers/specs/2026-12-25-pitter-connections-design.md) 5.3절, 계획은 [C2](../superpowers/plans/2026-12-25-pitter-connections-c2.md)다. FTP와 FTPS는 아직 없다.
+Checked on 2026-12-25. The design is section 5.3 of [pitter-connections](../superpowers/specs/2026-12-25-pitter-connections-design.md) and the plan is [C2](../superpowers/plans/2026-12-25-pitter-connections-c2.md). FTP and FTPS are not available yet.
 
-## 쓸 수 있게 된 것
+## What can be used now
 
-| 곳 | 내용 |
+| Where | Contents |
 | --- | --- |
-| 컴퓨터 | 연결의 메뉴에서 "파일 열기"를 고르면 이 컴퓨터와 서버의 폴더가 나란히 보인다. 끌어다 놓기, 여러 개 고르기, 자판으로 옮기기, 새 폴더, 이름·권한 바꾸기, 지우기, 글 파일 고치기가 된다. 아래에 전송 목록이 있다 |
-| 폰 앱 | 더보기 > "연결"에서 서버마다 "파일 열기"가 있다. 사진·동영상·파일 올리기, 내려받아 다른 앱으로 열기, 새 폴더, 이름·권한 바꾸기, 지우기, 글 파일 고치기가 된다. 컴퓨터에서 시작한 전송을 보고 멈추고 잇고 취소한다 |
-| 함께 | 연결이 닫혀 있으면 지문이나 비밀번호를 묻고, 하던 일을 이어서 한다 |
+| Computer | Choosing "Open files" in a connection's menu shows folders on this computer and on the server side by side. Drag and drop, selecting several, moving with the keyboard, new folder, changing names and permissions, deleting and editing text files work. The transfer list is below |
+| Phone app | More > "Connections" has "Open files" for each server. Uploading photos, videos and files, downloading and opening in another app, new folder, changing names and permissions, deleting and editing text files work. Transfers started on the computer can be viewed, paused, resumed and cancelled |
+| Both | If the connection is closed, it asks for the fingerprint or password and continues what it was doing |
 
-## 폰에서 확인한 것
+## Confirmed on phones
 
-시험용 서버(`pnpm --filter @pitter/mobile fake-server`)의 SSH 서버에 붙어 확인했다. 파일은 이 컴퓨터의 임시 폴더다.
+Checked by connecting to the SSH server in the test server (`pnpm --filter @pitter/mobile fake-server`). The files are in a temporary folder on this computer.
 
-| 확인 | iOS 시뮬레이터 | Android 에뮬레이터 |
+| Check | iOS simulator | Android emulator |
 | --- | --- | --- |
-| 비밀번호로 붙어 목록 보기 | 됨 | 됨 |
-| 올리기 | 사진과 44MB 동영상. 내용이 같음 | 파일 하나. 내용이 같음 |
-| 같은 이름: 새 이름, 덮어쓰기 | 됨 | 하지 않음 |
-| 쓰지 못하는 폴더에 올리기: 까닭이 보이고, 권한을 고친 뒤 다시 올림 | 됨 | 하지 않음 |
-| 내려받아 다른 앱으로 열기 | 됨. 1GB를 받다가 그만두기와 끝까지 받기 | 30MB |
-| 새 폴더, 지우기 | 됨 | 됨 |
-| 권한 바꾸기 | 됨 | 창만 봄 |
-| 이름 바꾸다 연결이 끊김: 다시 붙어 이어짐 | 됨 | 하지 않음 |
-| 글 파일을 고쳐 저장하다 연결이 끊김: 다시 붙어 저장됨 | 됨 | 됨 |
-| 고치는 사이 다른 사람이 바꾼 파일: 두 내용을 합침 | 됨 | 하지 않음 |
-| 운영 서버: 관리 PIN을 풀어야 열림 | 됨 | 됨 |
-| 운영 서버의 폴더 지우기에서 이름 요구 | 됨 | 하지 않음 |
-| 1GB 전송 잇기 | 됨 | 됨 |
-| 전송 멈추기와 취소. 취소하면 덜 올라간 파일이 없어짐 | 됨 | 하지 않음 |
-| 권한이 없는 폴더, 글이 아닌 파일의 안내 | 됨 | 하지 않음 |
-| 접속 창에서 취소: 창이 되풀이해 뜨지 않고 "다시 시도"가 남음 | 됨 | 하지 않음 |
+| Connect with a password and view the list | Yes | Yes |
+| Upload | A photo and a 44MB video. Contents identical | One file. Contents identical |
+| Same name: new name, overwrite | Yes | Not done |
+| Upload to a folder without write permission: the reason appears, and it uploads again after the permission is fixed | Yes | Not done |
+| Download and open in another app | Yes. Stopping while receiving 1GB, and receiving all of it | 30MB |
+| New folder, delete | Yes | Yes |
+| Change permissions | Yes | Only viewed the window |
+| Connection drops while renaming: reconnects and continues | Yes | Not done |
+| Connection drops while saving an edited text file: reconnects and saves | Yes | Yes |
+| File changed by someone else while editing: merge both contents | Yes | Not done |
+| Production server: opens only after unlocking with the management PIN | Yes | Yes |
+| Deleting a folder on a production server requires its name | Yes | Not done |
+| Resuming a 1GB transfer | Yes | Yes |
+| Pausing and cancelling a transfer. Cancelling removes the partly uploaded file | Yes | Not done |
+| Messages for a folder without permission and a file that is not text | Yes | Not done |
+| Cancelling in the connect window: the window does not keep reappearing and "Try again" stays | Yes | Not done |
 
-## 실제 서버에서 확인한 것
+## Confirmed on a real server
 
-2026-12-26에 macOS 26의 OpenSSH 서버에 VPN으로 붙었다. 한 왕복은 7~157ms(평균 23ms)였다. 화면이 아니라 Pitter 서버의 API로 확인했고, 결과는 Pitter와 무관한 `ssh`와 `shasum`으로 대조했다. 시험용 폴더만 만들고 끝나면 지웠다.
+On 2026-12-26 it connected over VPN to the OpenSSH server of a macOS 26 machine. One round trip was 7–157ms (23ms on average). It was checked through the API of the Pitter server, not the screen, and the results were compared with `ssh` and `shasum`, which are independent of Pitter. Only a test folder was made, and it was deleted at the end.
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 개인 키 파일로 붙기, 처음 보는 호스트 키 묻기 | 됨. 물어본 지문이 이 컴퓨터의 `known_hosts`와 같음 |
-| 한글과 따옴표·`$`·공백이 든 이름, 파일 202개인 폴더 올리기 | 됨 |
-| 300MB 올리기. 도중에 멈추고 잇기 | 됨. 멈춘 동안 완성된 이름이 보이지 않고, 끝난 뒤 해시가 같음 |
-| 300MB와 폴더 내려받기 | 됨. 300MB 파일의 해시가 같음 |
-| 같은 이름 묻기, 새 이름으로 올리다 취소 | 됨. 임시 파일이 남지 않음 |
-| 글 파일 고치기, 그 사이 바뀐 파일의 저장 거절, 권한 지키기 | 됨 |
-| 있는 이름으로 바꾸기 거절, 권한 없는 폴더의 안내, 세고 지우기 | 됨 |
+| Connecting with a private key file, asking about a first-seen host key | Yes. The fingerprint asked about matches `known_hosts` on this computer |
+| Uploading names with Korean, quotes, `$` and spaces, and a folder of 202 files | Yes |
+| Uploading 300MB, pausing and resuming on the way | Yes. While paused the final name is not visible, and the hash matches at the end |
+| Downloading 300MB and a folder | Yes. The hash of the 300MB file matches |
+| Asking about the same name, cancelling while uploading under a new name | Yes. No temporary file remains |
+| Editing a text file, refusing to save a file changed in the meantime, keeping permissions | Yes |
+| Refusing to rename to an existing name, message for a folder without permission, counting and deleting | Yes |
 
-작은 파일이 많은 폴더가 느렸다. 파일마다 서버와 여덟 번쯤 오가는데 하나씩 옮긴 탓이다. 256KB까지의 파일은 여덟 개씩 함께 옮기게 고쳤다.
+Folders with many small files were slow. Each file takes about eight round trips to the server, and they were moved one at a time. Files up to 256KB are now moved eight at a time.
 
-| 파일 약 200개 올리기 | 걸린 시간 |
+| Uploading about 200 files | Time |
 | --- | --- |
-| 고치기 전(202개) | 32초 |
-| 고친 뒤(202개, 두 번) | 4.8초, 4.0초 |
-| 시스템의 `sftp`(200개, 두 번) | 7.1초, 6.9초 |
+| Before the fix (202 files) | 32 s |
+| After the fix (202 files, twice) | 4.8 s, 4.0 s |
+| The system `sftp` (200 files, twice) | 7.1 s, 6.9 s |
 
-## 메모리
+## Memory
 
-데스크톱 앱의 빌드(설치본 아님)를 띄워 앱에 딸린 모든 프로세스의 RSS를 더했다. 서버는 같은 맥의 시험용 SSH 서버다.
+A build of the desktop app (not the installed one) was started, and the RSS of all its processes was added up. The server was a test SSH server on the same Mac.
 
-| 때 | 전체 | 메인 | 화면 |
+| When | Total | Main | Screen |
 | --- | --- | --- | --- |
-| 파일 탭을 열기 전 | 567MB | 244MB | 180MB |
-| 연 뒤 | 586MB | 247MB | 192MB |
-| 파일이 2만 개인 폴더 | 600MB | 259MB | 194MB |
-| 1GB 올리는 중(가장 클 때) | 717MB | 369MB | 196MB |
-| 1GB를 네 번 올린 뒤 | 745MB | 385MB | 212MB |
-| 탭을 닫고 30초 뒤 | 722MB | 362MB | 212MB |
+| Before opening a files tab | 567MB | 244MB | 180MB |
+| After opening | 586MB | 247MB | 192MB |
+| Folder with 20,000 files | 600MB | 259MB | 194MB |
+| Uploading 1GB (at the peak) | 717MB | 369MB | 196MB |
+| After uploading 1GB four times | 745MB | 385MB | 212MB |
+| 30 seconds after closing the tab | 722MB | 362MB | 212MB |
 
-처음 쟀을 때는 2만 개짜리 폴더를 연 채 1GB를 올리면 화면이 842MB까지 늘었다. 모든 줄을 그리고, 전송 진행이 바뀔 때마다 다시 그린 탓이었다. 보이는 줄만 그리게 고쳤다. 메인 프로세스는 첫 전송에서 늘어난 만큼을 돌려주지 않지만, 거듭 보내도 더 늘지 않았다.
+In the first measurement, uploading 1GB with the 20,000-file folder open made the screen grow to 842MB. It drew every row and redrew them on every change of transfer progress. It now draws only the visible rows. The main process does not give back what it grew by in the first transfer, but it did not grow further with repeated transfers.
 
-## 알아 둘 것
+## Things to know
 
-- 전송은 컴퓨터의 Pitter가 한다. 화면을 닫아도 이어지고, Pitter를 껐다 켜면 멈춤으로 보이며 사람이 잇는다.
-- 폰에서 올리는 파일은 컴퓨터의 전송 목록에 들어가지 않는다. 앱을 끄면 멈추고, 처음부터 다시 올린다.
-- 폰에서는 컴퓨터의 폴더와 서버 사이의 전송을 새로 시작할 수 없다.
-- 글 편집은 2MB까지다. 폰에서는 넘는 파일에 "고치기"가 보이지 않는다.
-- 폴더 안의 링크는 옮기지 않고 몇 개인지 알린다. 지울 때는 링크만 지운다.
-- 폰에서는 등록만으로 전송과 컴퓨터의 폴더를 볼 수 없다. 관리 잠금을 풀어야 한다.
+- Transfers are done by Pitter on the computer. They continue when the screen is closed. After Pitter is restarted they show as paused, and a person resumes them.
+- Files uploaded from the phone do not enter the transfer list on the computer. Quitting the app stops them, and they are uploaded again from the start.
+- The phone cannot start a new transfer between a folder on the computer and the server.
+- Text editing is limited to 2MB. On the phone, larger files do not show "Edit".
+- Links inside a folder are not transferred, and it says how many there were. When deleting, only the link is deleted.
+- On the phone, registration alone does not show transfers or folders on the computer. The management lock has to be opened.
 
-## 확인하지 못한 것
+## Not confirmed
 
-- 화면에서 실제 서버에 붙어 쓰는 것, 실제 폰
-- 실제 서버와의 연결이 전송 도중에 끊기는 것(시험용 서버에서는 확인했다)
-- 설치본의 메모리
+- Connecting to a real server from the screen, a real phone
+- The connection to a real server dropping during a transfer (confirmed with the test server)
+- Memory of the installed build

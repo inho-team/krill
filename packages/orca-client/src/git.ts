@@ -309,7 +309,7 @@ async function discard(
   const r = await callOrca(conn, method, { worktree, filePaths: [], stagedPaths: a.stagedPaths }, DiscardShape)
   // Older orca versions do not know stagedPaths and skip it. That is not reported as discarded.
   if (!r.discardedStaged)
-    throw new OrcaRpcError(method, 'unsupported', "'orca on this device cannot discard staged changes. Update orca.'")
+    throw new OrcaRpcError(method, 'unsupported', 'orca on this device cannot discard staged changes. Update orca.')
   return { kept: r.keptWorktreePaths ?? [] }
 }
 

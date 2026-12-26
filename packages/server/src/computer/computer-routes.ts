@@ -11,7 +11,7 @@ import {
 } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import * as z from 'zod'
-import { ko } from 'zod/locales'
+import { en } from 'zod/locales'
 import type { CliCaller } from '../callers/cli-caller.js'
 import { LookupError } from '../shared/errors.js'
 import type { ComputerControl } from './computer-control.js'
@@ -20,9 +20,9 @@ import { toApiError } from '../shared/http.js'
 
 const bad = (c: Context, message: string) => c.json({ code: 'bad_request', message } satisfies ApiError, 400)
 
-/** `pitter computer`가 부르는 경로. 명령 토큰 확인과 LookupError 변환을 하는 앱에 붙인다. */
+/** Routes that `pitter computer` calls. Attached to the app that checks the command token and converts LookupError. */
 export function mountComputerCliRoutes(cli: Hono, computer: ComputerControl): void {
-  const error = ko().localeError
+  const error = en().localeError
   const on = <T>(
     path: string,
     schema: z.ZodType<T>,
@@ -57,28 +57,28 @@ const reply = async (c: Context, fn: () => object | void | Promise<object | void
   }
 }
 
-/** 화면 API: 카드에 답하기, 멈춤, 거절을 허용으로 바꾸기. 폰에도 있다. 바뀐 목록은 WebSocket으로 간다. */
+/** Screen API: answer a card, stop, turn a refusal into a permission. Phones have it too. The changed list goes over WebSocket. */
 export function mountComputerRoutes(app: Hono, computer: ComputerControl): void {
   app.post('/api/v1/computer/asks/:id/answer', async (c) => {
     const q = ComputerAnswer.safeParse(await c.req.json().catch(() => null))
-    if (!q.success) return bad(c, '답이 필요하다.')
+    if (!q.success) return bad(c, 'An answer is required.')
     return reply(c, () => computer.answer(c.req.param('id'), q.data.allow))
   })
   app.post('/api/v1/computer/uses/:id/permit', (c) => reply(c, () => computer.permit(c.req.param('id'))))
   app.post('/api/v1/computer/stop', async (c) => {
     const q = ComputerStop.safeParse(await c.req.json().catch(() => null))
-    if (!q.success) return bad(c, '멈출 채팅이 필요하다.')
+    if (!q.success) return bad(c, 'The chat to stop is required.')
     return reply(c, () => computer.stop(q.data))
   })
 }
 
-/** 기기의 앱 조작 설정은 관리 API에만 등록한다. */
+/** A device's app control settings are registered only in the admin API. */
 export function mountComputerSettingRoutes(app: Hono, links: ComputerLinks): void {
   const path = '/api/v1/hosts/:id/computer'
   app.get(path, (c) => reply(c, () => links.status(c.req.param('id'))))
   app.post(path, async (c) => {
     const q = HostComputerEnable.safeParse(await c.req.json().catch(() => null))
-    if (!q.success) return bad(c, '페어링 코드가 맞지 않다.')
+    if (!q.success) return bad(c, 'The pairing code is not valid.')
     return reply(c, () => links.enable(c.req.param('id'), q.data.code))
   })
   app.delete(path, (c) => reply(c, () => links.disable(c.req.param('id'))))

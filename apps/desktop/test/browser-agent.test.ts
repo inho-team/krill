@@ -369,7 +369,7 @@ test('frees the space right away when a running pitter command dies', async () =
   )
   child.stdin.end(`console.log('started'); await new Promise((r) => setTimeout(r, 60_000))`)
   await new Promise((ok) => child.stdout.once('data', ok))
-  expect((await krill(['browser', 'run', id], '1')).err).toContain('실행 중')
+  expect((await krill(['browser', 'run', id], '1')).err).toContain('is running in this space')
   child.kill('SIGKILL')
   await expect.poll(async () => (await krill(['browser', 'run', id], '1')).code, { timeout: 5000 }).toBe(0)
   await krill(['browser', 'finish', id])

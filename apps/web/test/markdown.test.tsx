@@ -17,24 +17,24 @@ afterEach(() => {
   else Reflect.deleteProperty(navigator, 'clipboard')
 })
 
-test('한국어 조사가 붙은 굵은 글씨', () =>
+test('bold text followed by a Korean particle', () =>
   expect(html('**서울(본사)**은 빠르다').querySelector('strong')?.textContent).toBe('서울(본사)'))
 
-test('표와 할 일', () => {
-  const c = html('| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] 끝')
+test('tables and tasks', () => {
+  const c = html('| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] done')
   expect(c.querySelector('[data-scroll-x] table')).not.toBeNull()
   expect(c.querySelector('input[type=checkbox]')).toHaveProperty('disabled', true)
 })
 
-test('제목, 중첩 목록, 인용, 취소선, 구분선', () => {
-  const c = html('# 큰 제목\n\n- 가\n  - 나\n\n> 인용\n\n~~지움~~\n\n---')
+test('headings, nested lists, quotes, strikethrough and rules', () => {
+  const c = html('# Big title\n\n- a\n  - b\n\n> quote\n\n~~deleted~~\n\n---')
   for (const sel of ['h1', 'ul ul li', 'blockquote', 'del', 'hr']) expect(c.querySelector(sel), sel).not.toBeNull()
 })
 
-test('범위를 나타내는 물결표는 취소선이 아니다', () => {
-  const c = html('지연은 3~5분, 많으면 10~15분이다.')
+test('a tilde for a range is not strikethrough', () => {
+  const c = html('The delay is 3~5 min, or 10~15 min at most.')
   expect(c.querySelector('del')).toBeNull()
-  expect(c.textContent).toContain('3~5분, 많으면 10~15분')
+  expect(c.textContent).toContain('3~5 min, or 10~15 min')
 })
 
 test.each([
@@ -42,42 +42,42 @@ test.each([
   ['https://a.test에서 본다', 'https://a.test/', '에서 본다'],
   ['https://a.test/wiki/서울 을 본다', 'https://a.test/wiki/%EC%84%9C%EC%9A%B8', ' 을 본다'],
   ['[원본](https://a.test/report에)', 'https://a.test/report%EC%97%90', ''],
-])('주소 뒤에 붙은 조사는 링크에 넣지 않는다: %s', (text, href, after) => {
+])('does not include a particle attached after an address in the link: %s', (text, href, after) => {
   const p = html(text).querySelector('p')!
   const a = p.querySelector('a')!
   expect(a.href).toBe(href)
   expect(p.textContent.split(a.textContent)[1]).toBe(after)
 })
 
-test('줄바꿈 하나를 지킨다', () => {
-  const c = html('가\n나')
+test('keeps a single line break', () => {
+  const c = html('a\nb')
   expect(c.querySelectorAll('br')).toHaveLength(1)
-  expect(html('`가\n나`').querySelectorAll('br')).toHaveLength(0)
+  expect(html('`a\nb`').querySelectorAll('br')).toHaveLength(0)
 })
 
-test('HTML은 글자로 보인다', () => {
-  const c = html('<img src=x onerror=alert(1)><b>굵게</b>\n\n<div>블록</div>')
+test('HTML shows as text', () => {
+  const c = html('<img src=x onerror=alert(1)><b>bold</b>\n\n<div>block</div>')
   expect(c.querySelector('img, b')).toBeNull()
-  expect(c.textContent).toContain('<b>굵게</b>')
-  expect(c.textContent).toContain('<div>블록</div>')
+  expect(c.textContent).toContain('<b>bold</b>')
+  expect(c.textContent).toContain('<div>block</div>')
 })
 
-test('이미지는 불러오지 않고 링크로 보인다', () => {
-  const c = html('![그림](https://a.test/x.png)')
+test('images are shown as links without loading', () => {
+  const c = html('![image](https://a.test/x.png)')
   expect(c.querySelector('img')).toBeNull()
-  expect(c.querySelector('a')).toMatchObject({ href: 'https://a.test/x.png', textContent: '그림' })
+  expect(c.querySelector('a')).toMatchObject({ href: 'https://a.test/x.png', textContent: 'image' })
 })
 
-test.each(['javascript:alert(1)', 'file:///etc/hosts', '/api/v1/hosts', 'mailto:a@b.c'])('%s는 글자', (u) => {
-  const c = html(`[여기](${u})`)
+test.each(['javascript:alert(1)', 'file:///etc/hosts', '/api/v1/hosts', 'mailto:a@b.c'])('%s stays text', (u) => {
+  const c = html(`[here](${u})`)
   expect(c.querySelector('a')).toBeNull()
-  expect(c.textContent).toBe('여기')
+  expect(c.textContent).toBe('here')
 })
 
-test('링크는 새 창으로 연다', () =>
+test('links open in a new window', () =>
   expect(html('https://a.test').querySelector('a')).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' }))
 
-test('코드 블록의 언어 이름과 복사', async () => {
+test('the language name and copy of a code block', async () => {
   const writeText = vi.fn(async () => undefined)
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
   const c = html('```ts\nconst a = 1\n\nconst b = 2\n```')
@@ -93,7 +93,7 @@ test('코드 블록의 언어 이름과 복사', async () => {
   expect(screen.getByRole('button', { name: '복사하지 못함' })).toBeTruthy()
 })
 
-test('가상 목록에서 다시 그려도 메시지와 코드 블록마다 줄바꿈 선택을 구분한다', () => {
+test('line wrap choices stay separate per message and code block even when the virtual list redraws them', () => {
   const viewport = {
     wrappedCode: new Set<string>(),
     scroller: { current: null },
@@ -120,7 +120,7 @@ test('가상 목록에서 다시 그려도 메시지와 코드 블록마다 줄�
   expect(viewport.wrappedCode.size).toBe(0)
 })
 
-test('강조된 코드도 공백과 한글을 보존해 복사한다', async () => {
+test('highlighted code is copied with spaces and Hangul preserved', async () => {
   const writeText = vi.fn(async () => undefined)
   const source = 'const name = "한글"  \nconsole.log(name)'
   html('~~~ts\n' + source + '\n~~~')

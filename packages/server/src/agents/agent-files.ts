@@ -16,16 +16,17 @@ import type { OrcaDeps } from '../orca/orca-deps.js'
 
 type File = { name: string; bytes: Buffer }
 const HOLD_MS = 10 * 60_000
-/** 맡은 파일 모두를 합친 크기. 넘으면 새로 받지 않는다. */
+/** Combined size of all held files. Beyond this, no new ones are accepted. */
 const HOLD_BYTES = 256 * 1024 * 1024
 
-/** 화면이 올린 파일을 보내기 메시지가 올 때까지 메모리에 둔다. 한 번 쓰면 버린다. */
+/** Keeps files uploaded by the screen in memory until the send message arrives. Discarded after one use. */
 export class HeldFiles {
   private readonly held = new Map<string, File & { timer: NodeJS.Timeout }>()
   private size = 0
 
   hold(name: string, bytes: Buffer): HeldFile {
-    if (this.size + bytes.length > HOLD_BYTES) throw new Error('올리는 파일이 너무 많다. 잠시 뒤 다시 한다.')
+    if (this.size + bytes.length > HOLD_BYTES)
+      throw new Error('Too many files are being uploaded. Try again in a moment.')
     const id = randomUUID()
     const timer = setTimeout(() => this.drop(id), HOLD_MS)
     timer.unref()
@@ -45,25 +46,26 @@ export class HeldFiles {
 
   take(ids: readonly string[] = []): File[] {
     const files = ids.map((id) => this.drop(id))
-    if (files.some((f) => !f)) throw new Error('올린 파일이 만료됐다. 다시 보낸다.')
-    if (files.length > ATTACH_MAX_FILES) throw new Error(`파일은 한 번에 ${ATTACH_MAX_FILES}개까지 보낸다.`)
+    if (files.some((f) => !f)) throw new Error('The uploaded files have expired. Send them again.')
+    if (files.length > ATTACH_MAX_FILES) throw new Error(`You can send up to ${ATTACH_MAX_FILES} files at a time.`)
     if (files.reduce((n, f) => n + f!.bytes.length, 0) > ATTACH_MAX_TOTAL_BYTES)
-      throw new Error('파일이 모두 합쳐 64MB를 넘는다.')
+      throw new Error('The files add up to more than 64 MB.')
     return files as File[]
   }
 }
 
-/** 파일 하나를 본문 그대로 받는다. 로그에 이름을 남기지 않는다. */
+/** Takes one file as the raw body. The name is not logged. */
 export function mountFileRoutes(app: Hono, files: HeldFiles): void {
   app.post(
     '/api/v1/files',
     bodyLimit({
       maxSize: ATTACH_MAX_BYTES,
-      onError: (c) => c.json({ code: 'bad_request', message: '파일 하나는 50MB까지다.' } satisfies ApiError, 413),
+      onError: (c) =>
+        c.json({ code: 'bad_request', message: 'A single file can be up to 50 MB.' } satisfies ApiError, 413),
     }),
     async (c) => {
       const name = c.req.query('name')
-      if (!name) return c.json({ code: 'bad_request', message: '파일 이름이 필요하다.' } satisfies ApiError, 400)
+      if (!name) return c.json({ code: 'bad_request', message: 'A file name is required.' } satisfies ApiError, 400)
       try {
         return c.json(files.hold(name, Buffer.from(await c.req.arrayBuffer())))
       } catch (e) {
@@ -81,10 +83,12 @@ type Deps = Pick<
 
 function requireAttachments(t: Target): void {
   if (!t.capabilities.includes('agent-session.attachments.v1'))
-    throw new Error('이 기기의 orca는 첨부 파일을 받지 못한다. 기기의 orca를 업데이트하거나 파일을 빼고 보낸다.')
+    throw new Error(
+      'orca on this device cannot receive attachments. Update orca on the device, or send without the files.',
+    )
 }
 
-/** 열린 채팅에 글과 파일을 보낸다. */
+/** Sends text and files to an open chat. */
 export async function sendWithFiles(
   deps: Deps,
   agents: AgentRelay,
@@ -101,8 +105,8 @@ export async function sendWithFiles(
 }
 
 /**
- * 새 채팅을 첫 메시지와 함께 연다. 파일은 있는 채팅에만 올릴 수 있어서, 파일이 있으면 빈 채팅을 먼저 만들고
- * 올린 뒤 보낸다. 중간에 실패하면 만든 빈 채팅을 닫는다.
+ * Opens a new chat with its first message. Files can only be uploaded to an existing chat, so with files it first creates an empty chat,
+ * uploads, then sends. If it fails partway, it closes the empty chat it created.
  */
 export async function startSession(
   deps: Deps,

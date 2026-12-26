@@ -7,7 +7,7 @@ import type { Held } from './ssh-links.js'
 import { SshOpener, type SshOpenerOptions } from './ssh-opener.js'
 import type { SshSession, SshSink } from './ssh-session.js'
 
-/** 앱이 뒤로 가거나 망이 바뀌어 화면이 끊겨도 이만큼은 셸을 남긴다. */
+/** The shell is kept for this long even if the screen disconnects because the app went to the background or the network changed. */
 const IDLE_MS = 5 * 60_000
 const MAX_TERMINALS = 20
 
@@ -16,7 +16,7 @@ type Opened = { session: SshSession; held: Held; connectionId: string; openedAt:
 
 export type SshTerminalsOptions = SshOpenerOptions & { idleMs?: number }
 
-/** 연결 하나의 터미널들. 데몬 연결과 같은 모양이라 터미널 요청이 같은 길로 온다. */
+/** The terminals of one connection. Same shape as a daemon connection, so terminal requests come the same way. */
 export type SshHost = {
   readonly state: 'connected'
   readonly sessions: readonly (Size & { id: string; alive: boolean })[]
@@ -27,14 +27,14 @@ export type SshHost = {
 }
 
 /**
- * 저장한 서버의 SSH 터미널. 셸은 서버가 쥐고, 화면은 다른 터미널과 같은 메시지로 붙는다.
- * 'changed'는 열린 터미널이 바뀔 때, 'sessions'는 그 hostId의 크기를 다시 맞춰야 할 때다.
+ * SSH terminals of saved servers. The server holds the shell, and screens attach with the same messages as other terminals.
+ * 'changed' is when the open terminals change, 'sessions' when the size for that hostId must be fitted again.
  */
 export class SshTerminals extends EventEmitter<{ changed: []; sessions: [hostId: string] }> {
-  /** 붙는 일. 파일도 같은 것을 써서 한 연결을 나눈다. */
+  /** Connecting. Files use the same one, so a connection is shared. */
   readonly opener: SshOpener
   private readonly opened = new Map<string, Opened>()
-  /** 운영 터미널을 쓰도록 잠금을 푼 기기. */
+  /** Devices that opened the lock to use production terminals. */
   private readonly granted = new Map<string, Set<string>>()
 
   constructor(private readonly opts: SshTerminalsOptions) {
@@ -57,26 +57,29 @@ export class SshTerminals extends EventEmitter<{ changed: []; sessions: [hostId:
     this.granted.set(id, (this.granted.get(id) ?? new Set()).add(deviceId))
   }
 
-  /** 등록한 기기가 이 터미널을 써도 되는가. id를 알아내도 잠금을 푼 적이 없으면 운영 터미널에 붙지 못한다. */
+  /** Whether a registered device may use this terminal. Even if it learns the id, it cannot attach to a production terminal without having opened the lock. */
   allows(terminalId: string, deviceId: string): boolean {
     const id = terminalId.slice(SSH_PREFIX.length)
     const o = this.opened.get(id)
     return !o || !this.opener.production(o.connectionId) || this.granted.get(id)?.has(deviceId) === true
   }
 
-  /** 연다. 묻는 말이 있으면 그 말로 답하고, 화면이 opener.answer로 잇는다. */
+  /** Opens it. If there is a prompt, answers with it, and the screen continues with opener.answer. */
   open(connectionId: string, size: Size): Promise<ConnectionResult> {
     if (this.opened.size >= MAX_TERMINALS)
-      throw new ConnectionRefused('bad_input', `SSH 터미널은 ${MAX_TERMINALS}개까지 연다. 쓰지 않는 것을 닫는다.`)
+      throw new ConnectionRefused(
+        'bad_input',
+        `Up to ${MAX_TERMINALS} SSH terminals can be open. Close ones you do not use.`,
+      )
     return this.opener.open(connectionId, async (held) => {
-      // 쓸 때만 불러온다.
+      // Load it only when used.
       const { SshSession } = await import('./ssh-session.js')
       const shell = await held.link.openShell(size)
       return { state: 'opened', terminal: this.add(SshSession, connectionId, held, shell, size) }
     })
   }
 
-  /** 연결을 지웠다. 그 터미널을 닫는다. */
+  /** The connection was deleted. Closes its terminals. */
   removed(connectionId: string): void {
     for (const o of this.opened.values()) if (o.connectionId === connectionId) o.session.close()
   }
@@ -85,7 +88,7 @@ export class SshTerminals extends EventEmitter<{ changed: []; sessions: [hostId:
     const connectionId = hostId.slice(SSH_PREFIX.length)
     const find = (id: string) => {
       const o = this.opened.get(id)
-      if (o?.connectionId !== connectionId) throw new Error('끝난 SSH 터미널이다')
+      if (o?.connectionId !== connectionId) throw new Error('This SSH terminal has ended')
       return o.session
     }
     return {

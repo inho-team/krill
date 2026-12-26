@@ -3,14 +3,14 @@ import type { WebSocket } from 'ws'
 import type { BrowserScreens } from './browser-screen.js'
 import { BrowserError } from './browser-url.js'
 
-/** 볼 수 없는 페이지일 때의 닫기 코드. 기기 해제는 ws.ts가 4401로 닫는다. */
+/** Close code when the page cannot be viewed. ws.ts closes with 4401 when the device is revoked. */
 export const BROWSER_WS_UNKNOWN_PAGE = 4404
 
 /**
- * /api/v1/browser-ws?page=<id>[&cursor=1][&files=1] 한 연결. cursor는 커서가 닿으면 arrived로 답하는 화면,
- * files는 페이지가 달라는 파일을 올릴 수 있는 화면이라는 표다.
- * 서버→화면: 그림(기기 프레임)과 BrowserScreenMessage,
- * 화면→서버: BrowserScreenInput. 인증·Origin 확인은 ws.ts가 먼저 한다.
+ * One /api/v1/browser-ws?page=<id>[&cursor=1][&files=1] connection. cursor marks a screen that answers arrived when the cursor gets there;
+ * files marks a screen that can upload files the page asks for.
+ * Server→screen: images (device frames) and BrowserScreenMessage;
+ * screen→server: BrowserScreenInput. ws.ts checks authentication and Origin first.
  */
 export function browserSocket(
   ws: WebSocket,
@@ -18,9 +18,9 @@ export function browserSocket(
   pageId: string | null,
   isRevoked: () => boolean,
   arrives: boolean,
-  /** 등록한 폰이면 그 ID. 빌린 내 탭을 볼 수 있다. */
+  /** For a registered phone, its ID. It can view my tabs it borrowed. */
   device?: string,
-  /** 페이지가 달라는 파일을 올릴 수 있는 화면이다. */
+  /** A screen that can upload files the page asks for. */
   files = false,
 ): void {
   const open = () => ws.readyState === ws.OPEN && !isRevoked()
@@ -48,7 +48,7 @@ export function browserSocket(
     } catch {
       return
     }
-    // 모양이 다른 입력은 버린다. 적은 글이 섞여 있을 수 있어 기록하지 않는다.
+    // Drop input of the wrong shape. It may contain typed text, so it is not logged.
     if (m.success) screen.input(m.data)
   })
   ws.once('close', () => screen.close())

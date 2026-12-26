@@ -4,8 +4,8 @@ const HOLD_MS = 500
 const SLOP_PX = 10
 
 /**
- * 손을 뗄 때 브라우저가 흉내 내는 클릭을 막는다. 그 클릭은 누른 요소가 아니라 그 자리에 새로 뜬 창에 떨어져,
- * 창이 닫히거나 손가락 아래의 단추가 눌린다.
+ * Blocks the click the browser synthesizes when the finger lifts. That click lands not on the pressed element but on whatever just opened there,
+ * closing it or pressing the button under the finger.
  */
 function swallowRelease() {
   const done = new AbortController()
@@ -19,13 +19,13 @@ function swallowRelease() {
 }
 
 /**
- * 터치로 500ms 누르면 onLong. iOS Safari는 길게 눌러도 contextmenu를 보내지 않아 직접 잰다.
- * 10px 넘게 움직이거나(스크롤) 취소되면 그만둔다. 오른쪽 클릭과 Android의 contextmenu도 같은 곳으로 모은다.
- * 돌려준 처리기는 여러 요소가 함께 써도 된다(el은 누른 요소).
+ * Calls onLong after a 500ms touch. iOS Safari sends no contextmenu on a long press, so it is timed here.
+ * Stops if it moves more than 10px (a scroll) or is cancelled. Right-click and Android's contextmenu lead to the same place.
+ * The returned handlers can be shared by several elements (el is the pressed one).
  */
 export function useLongPress(onLong: (x: number, y: number, el: HTMLElement) => void) {
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> }>(undefined)
-  /** 이번 누르기가 이미 메뉴를 열었는지. 뒤따르는 mousedown·click·contextmenu를 막는다. */
+  /** Whether this press already opened a menu. Blocks the mousedown, click and contextmenu that follow. */
   const fired = useRef(false)
   const cancel = () => {
     clearTimeout(press.current?.timer)
@@ -57,7 +57,7 @@ export function useLongPress(onLong: (x: number, y: number, el: HTMLElement) => 
     },
     onPointerUp: cancel,
     onPointerCancel: cancel,
-    // 손을 뗀 뒤 흉내 낸 mousedown이 창까지 가면 방금 연 메뉴가 닫힌다.
+    // If the synthesized mousedown after lifting reached the window, the menu just opened would close.
     onMouseDownCapture: swallow,
     onClickCapture: swallow,
     onContextMenu: (e: MouseEvent<HTMLElement>) => {

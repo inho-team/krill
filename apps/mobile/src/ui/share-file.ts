@@ -7,10 +7,10 @@ import { t } from '../i18n'
 import { formatSize, nameOf } from '../state/files'
 import { fileProblem } from './use-files'
 
-/** 이보다 크면 내려받기 전에 묻는다. */
+/** Above this size, ask before downloading. */
 const ASK_BYTES = 20 * 1024 * 1024
 
-/** 큰 파일이면 묻는다. 그만두면 false다. */
+/** Asks if the file is large. false if cancelled. */
 export const confirmBig = (size: number) =>
   new Promise<boolean>((done) => {
     if (size <= ASK_BYTES) return done(true)
@@ -20,7 +20,7 @@ export const confirmBig = (size: number) =>
     ])
   })
 
-/** 폰에 내려받아 다른 앱으로 넘긴다. 앞서 내려받은 파일은 지운다. 넘기지 못했으면 까닭을 준다. */
+/** Downloads to the phone and passes it to another app. Previously downloaded files are deleted. Returns the reason if it could not be passed on. */
 export async function shareDownload(
   uri: string,
   name: string,
@@ -41,7 +41,7 @@ export async function shareDownload(
   return ''
 }
 
-/** 워크트리의 파일을 다른 앱으로 넘긴다. */
+/** Passes a worktree file to another app. */
 export function useShare(source: Files | undefined, path: string) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')

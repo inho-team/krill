@@ -8,12 +8,12 @@ import { refuse } from './file-errors.js'
 export const kindOf = (s: Stats): FileKind =>
   s.isFile() ? 'file' : s.isDirectory() ? 'dir' : s.isSymbolicLink() ? 'link' : 'other'
 
-/** 이 컴퓨터의 폴더. 없으면 홈 폴더다. */
+/** A folder on this computer. The home folder if missing. */
 export async function listLocal(path = homedir()): Promise<FolderListing> {
-  if (!isAbsolute(path)) throw refuse('not_found', '이 컴퓨터의 절대 경로가 필요하다')
+  if (!isAbsolute(path)) throw refuse('not_found', 'An absolute path on this computer is required')
   const real = await realpath(path)
   const names = await readdir(real)
-  // 읽는 사이에 사라진 것은 뺀다.
+  // Leave out what disappeared while reading.
   const found = await Promise.all(names.map((name) => entry(join(real, name), name).catch(() => undefined)))
   const parent = dirname(real)
   return {

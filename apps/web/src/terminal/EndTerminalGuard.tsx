@@ -54,7 +54,7 @@ function Ask(p: {
   )
 }
 
-/** 프로그램이 도는 터미널을 끝내거나 고정한 탭을 닫기 전에 묻는다. */
+/** Asks before ending a terminal with a running program or closing a pinned tab. */
 export function EndTerminalGuard({ store }: { store: PitterStore }) {
   const { t } = useI18n()
   const ending = usePitter(store, (s) => s.ending)

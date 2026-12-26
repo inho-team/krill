@@ -1,7 +1,7 @@
 import { CliSceneSave, CliSceneShot, type ApiError } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
-import { ko } from 'zod/locales'
+import { en } from 'zod/locales'
 import { BrowserError } from '../browser/browser-url.js'
 import type { SceneShots } from './scene-shot.js'
 import { SceneError, type SceneService } from './scenes.js'
@@ -20,17 +20,17 @@ const reply = async (c: Context, fn: () => object | Promise<object>) => {
   }
 }
 
-/** 판 번호. 없으면 undefined, 번호가 아니면 null. */
+/** Version number. undefined if missing, null if it is not a number. */
 const numberOf = (s: string | undefined) => (s === undefined ? undefined : /^[1-9]\d{0,8}$/.test(s) ? Number(s) : null)
 
-/** 화면 API. 올리는 것은 명령만 하고, 지우는 것은 화면만 한다. */
+/** Screen API. Only the command uploads; only the screen deletes. */
 export function mountSceneRoutes(app: Hono, scenes: SceneService): void {
   const at = '/api/v1/scenes'
   app.get(at, (c) => reply(c, () => scenes.snapshot()))
   app.get(`${at}/kit`, (c) => reply(c, () => ({ kit: scenes.kit() })))
   app.get(`${at}/:name/source`, (c) => {
     const n = numberOf(c.req.query('n'))
-    return n === null ? bad(c, '판 번호가 아니다.') : reply(c, () => scenes.load(c.req.param('name'), n))
+    return n === null ? bad(c, 'That is not a version number.') : reply(c, () => scenes.load(c.req.param('name'), n))
   })
   app.delete(`${at}/:name`, (c) =>
     reply(c, () => {
@@ -42,9 +42,9 @@ export function mountSceneRoutes(app: Hono, scenes: SceneService): void {
 
 export type SceneCli = { service: SceneService; shots: SceneShots }
 
-/** `pitter scene`이 부르는 경로. */
+/** Routes that `pitter scene` calls. */
 export function mountSceneCliRoutes(cli: Hono, scenes: SceneCli): void {
-  const error = ko().localeError
+  const error = en().localeError
   const post = <T>(path: string, schema: z.ZodType<T>, fn: (q: T, c: Context) => object | Promise<object>) =>
     cli.post(path, async (c) => {
       const q = schema.safeParse(await c.req.json().catch(() => null), { error })
@@ -55,7 +55,9 @@ export function mountSceneCliRoutes(cli: Hono, scenes: SceneCli): void {
   post('/scenes', CliSceneSave, (q) => scenes.service.save(q.files))
   cli.get('/scenes/:name/files', (c) => {
     const n = numberOf(c.req.query('n'))
-    return n === null ? bad(c, '판 번호가 아니다.') : reply(c, () => scenes.service.source(c.req.param('name'), n))
+    return n === null
+      ? bad(c, 'That is not a version number.')
+      : reply(c, () => scenes.service.source(c.req.param('name'), n))
   })
   post('/scenes/:name/shot', CliSceneShot, (q, c) => scenes.shots.take(c.req.param('name')!, q))
 }

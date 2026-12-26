@@ -381,6 +381,7 @@ void app.whenReady().then(async () => {
       file: join(app.getPath('userData'), 'google-calendar.enc'),
       cipher: app.isPackaged ? cipher : undefined,
       open: (url) => shell.openExternal(url),
+      ko,
       credentials: async () => {
         const file =
           process.env.PITTER_GOOGLE_CLIENT_FILE ??
@@ -413,6 +414,8 @@ void app.whenReady().then(async () => {
   server = await startPitterServer({
     calendar,
     dataDir: app.getPath('userData'),
+    // A hidden test instance must not touch the real bot folders.
+    botsDir: join(browsersHome, '.pitter', 'bots'),
     sessionToken,
     webRoot: webRoot(),
     daemonFile: daemonFile(),

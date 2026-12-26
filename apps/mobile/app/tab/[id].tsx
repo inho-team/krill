@@ -21,7 +21,7 @@ import { useKeyboardOpen } from '../../src/ui/use-keyboard'
 import { useMyTabs, useMyTabsApi } from '../../src/ui/use-my-tabs'
 import { useWork, type Act } from '../../src/ui/use-work'
 
-/** 컴퓨터의 내 브라우저 탭 하나. 이 폰이 빌려 쓰는 동안 컴퓨터의 창에는 보이지 않는다. */
+/** One of my browser tabs on the computer. While this phone borrows it, it does not show in the computer's window. */
 export default function MyTab() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { data, problem, reload } = useMyTabs()
@@ -43,7 +43,7 @@ export default function MyTab() {
   )
 }
 
-/** 아직 컴퓨터의 창에 있는 탭. 관리 잠금을 풀고 가져온다. */
+/** A tab that is still in the computer's window. Open the admin lock and bring it over. */
 function Take({ id, data, api, act }: { id: string; data: BrowserMine; api: MyTabs; act: Act }) {
   const connected = useConnection().phase.kind === 'connected'
   const page = data.pages.find((p) => p.id === id)
@@ -81,10 +81,10 @@ function Tab({ id, pages, api, act }: { id: string; pages: BrowserPage[]; api: M
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardOpen()
   const offline = useConnection().phase.kind !== 'connected'
-  /** 페이지에 글을 치는 중. 화면이 좁으므로 주소를 접는다. */
+  /** Typing into the page. The screen is small, so the address collapses. */
   const [typing, setTyping] = useState(false)
   const [track, setTrack] = useState<Track>({ seen: [] })
-  // 로그인 팝업처럼 새로 열린 창은 앞으로 오고, 닫히면 연 탭으로 돌아간다.
+  // A newly opened window, such as a sign-in popup, comes to the front; closing it returns to the tab that opened it.
   const now = follow(track, pages, true, id)
   if (now !== track) setTrack(now)
   const page = pages.find((p) => p.id === now.shown) ?? pages[0]!
@@ -190,7 +190,7 @@ function Tab({ id, pages, api, act }: { id: string; pages: BrowserPage[]; api: M
   )
 }
 
-/** 볼 화면이 없는 탭: 빈 새 탭이거나 열지 못했다. */
+/** A tab with nothing to show: an empty new tab, or one that failed to open. */
 function Empty({
   page,
   off,
@@ -218,7 +218,7 @@ function Empty({
   )
 }
 
-/** 막은 새 창과, 컴퓨터에서만 할 수 있는 패스키 확인. */
+/** Blocked popups, and passkey checks that only the computer can do. */
 function Notices({ page, off, send }: { page: BrowserPage; off: boolean; send(a: BrowserAct): void }) {
   const { blocked, passkey } = page
   return (

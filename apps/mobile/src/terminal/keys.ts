@@ -1,12 +1,12 @@
-/** 폰 자판에 없는 키(DESIGN.md key-row). 터미널 페이지와 앱이 함께 쓴다. */
+/** Keys missing from the phone keyboard (key-row in DESIGN.md). Shared by the terminal page and the app. */
 export type Mod = 'ctrl' | 'alt'
-/** 눌러 둔 수식키. once는 다음 한 번만, lock은 풀 때까지 붙는다. */
+/** A held modifier key. once applies only to the next key; lock stays until released. */
 export type Latch = Record<Mod, 'off' | 'once' | 'lock'>
 export const NO_LATCH: Latch = { ctrl: 'off', alt: 'off' }
 
 const NEXT = { off: 'once', once: 'lock', lock: 'off' } as const
 export const turnLatch = (l: Latch, mod: Mod): Latch => ({ ...l, [mod]: NEXT[l[mod]] })
-/** 한 번 쓴 뒤의 상태. */
+/** The state after one use. */
 export const usedLatch = (l: Latch): Latch => ({
   ctrl: l.ctrl === 'once' ? 'off' : l.ctrl,
   alt: l.alt === 'once' ? 'off' : l.alt,
@@ -16,7 +16,7 @@ const CURSOR = { up: 'A', down: 'B', right: 'C', left: 'D', end: 'F', home: 'H' 
 const PAGE = { pageUp: 5, pageDown: 6 } as const
 export type SpecialKey = keyof typeof CURSOR | keyof typeof PAGE | 'esc' | 'tab'
 
-/** 특수 키를 터미널이 받는 글로 바꾼다. app은 vim처럼 화살표를 따로 받겠다고 한 프로그램이다(DECCKM). */
+/** Turns a special key into the text a terminal takes. app is a program such as vim that asked for separate arrow keys (DECCKM). */
 export function encodeKey(key: SpecialKey, l: Latch, app: boolean): string {
   const ctrl = l.ctrl !== 'off'
   const alt = l.alt !== 'off'
@@ -29,7 +29,7 @@ export function encodeKey(key: SpecialKey, l: Latch, app: boolean): string {
   return `\x1b${app ? 'O' : '['}${end}`
 }
 
-/** Ctrl+글자 → 제어 문자(a–z, @[\]^_ 와 ?, 공백). 해당하지 않으면 undefined다. */
+/** Ctrl+character → control character (a–z, @[\]^_ and ?, space). undefined if there is none. */
 export function ctrlChar(ch: string): string | undefined {
   const c = ch.toUpperCase().charCodeAt(0)
   if (c >= 64 && c <= 95) return String.fromCharCode(c - 64)
@@ -37,8 +37,8 @@ export function ctrlChar(ch: string): string | undefined {
 }
 
 /**
- * 친 글자에 눌러 둔 수식키를 붙인다. 글자 하나일 때만 붙이고 푼다.
- * 붙여 넣은 글과 한글 낱말은 그대로 보내고 눌러 둔 키도 남긴다.
+ * Applies held modifiers to typed text. They apply, and are released, only for a single character.
+ * Pasted text and Hangul words are sent as is, and held keys stay held.
  */
 export function applyLatch(l: Latch, data: string): { data: string; latch: Latch } {
   if ((l.ctrl === 'off' && l.alt === 'off') || data.length !== 1 || data > '\x7f') return { data, latch: l }

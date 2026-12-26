@@ -4,7 +4,7 @@ import { test, expect } from 'vitest'
 import { recallPrompt } from '../src/agent/prompt-recall.js'
 import type { AgentItem } from '@pitter/protocol'
 const row = (id: string, text: string): AgentItem => ({ id, text, revision: 1, kind: 'user' })
-test('연속해서 보낸 같은 글은 마지막 ID로 한 번만 불러온다', () => {
+test('the same text sent in a row is recalled once, by the last ID', () => {
   const items: AgentItem[] = [
     row('1', 'a'),
     row('2', 'b'),
@@ -19,7 +19,7 @@ test('연속해서 보낸 같은 글은 마지막 ID로 한 번만 불러온다'
   expect(recallPrompt(items, undefined, ' ', true)).toBeUndefined()
   expect(recallPrompt(items, undefined, '', false)).toBeUndefined()
 })
-test('새 메시지와 임시 ID 교체 뒤에도 다음 글을 찾는다', () => {
+test('finds the next text even after new messages and temporary ID replacement', () => {
   const items = [row('1', 'a'), row('2', 'b'), row('3', 'a'), row('4', 'c')]
   expect(recallPrompt(items, '1', 'a', false)?.text).toBe('b')
   expect(recallPrompt(items, 'echo', 'a', false)?.text).toBe('c')
@@ -27,7 +27,7 @@ test('새 메시지와 임시 ID 교체 뒤에도 다음 글을 찾는다', () =
   expect(recallPrompt(items, '4', 'c', false)?.text).toBe('')
 })
 
-test('터미널 명령을 시각 순서로 합치고 대화에 남은 같은 명령은 한 번만 불러온다', () => {
+test('merges terminal commands in time order and recalls one that also remains in the conversation only once', () => {
   const items = [
     { ...row('1', 'a'), observedAt: 1 },
     { ...row('2', '/status'), observedAt: 3 },

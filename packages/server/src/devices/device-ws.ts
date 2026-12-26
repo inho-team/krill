@@ -4,19 +4,19 @@ import { clientMessage, DeviceSessionNotFound } from './device-errors.js'
 import type { DeviceViewer } from './device-session.js'
 import type { DeviceService } from './devices.js'
 
-/** 세션이 없을 때의 닫기 코드. 기기 해제는 ws.ts가 4401로 닫는다. */
+/** Close code when there is no session. ws.ts closes with 4401 when the device is revoked. */
 export const DEVICE_WS_UNKNOWN_SESSION = 4404
 
 /**
- * /api/v1/device-ws?session=<id>[&h264=1] 한 연결. 서버→화면: 상태(텍스트 JSON)와 프레임(바이너리),
- * 화면→서버: DeviceInput(텍스트 JSON). 인증·Origin 확인은 ws.ts가 먼저 한다.
+ * One /api/v1/device-ws?session=<id>[&h264=1] connection. Server→screen: state (text JSON) and frames (binary);
+ * screen→server: DeviceInput (text JSON). ws.ts checks authentication and Origin first.
  */
 export function deviceSocket(
   ws: WebSocket,
   devices: DeviceService,
   sessionId: string | null,
   isRevoked: () => boolean,
-  /** 등록한 폰이면 기기에서 복사한 글을 보내지 않는다. */
+  /** For a registered phone, does not send text copied on the device. */
   phone: boolean,
   h264: boolean,
 ): void {
@@ -44,8 +44,8 @@ export function deviceSocket(
     return
   }
   const id = sessionId
-  // 입력 오류는 세션 상태는 그대로 두고 code만 붙여 알린다.
-  // 문구는 코드별 고정 문구다(orca·adb 원문에는 serial이 섞일 수 있다).
+  // For an input error, leave the session state as is and report it with just a code.
+  // The text is fixed per code (raw orca and adb text may contain a serial).
   const complain = (code: 'bad_input' | 'input_failed') => {
     const st = devices.status(id)
     if (st) viewer.status({ ...st, code, message: clientMessage(code) })

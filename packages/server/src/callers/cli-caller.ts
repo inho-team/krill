@@ -2,21 +2,21 @@ import { LookupError } from '../shared/errors.js'
 
 export type At = { hostId: string; host: string }
 
-/** 명령을 부른 기기. 서버가 토큰으로 정한다. 명령이 보낸 값으로 정하지 않는다. */
+/** The device that called the command. The server decides it from the token, not from values the command sent. */
 export type CliCaller = {
-  /** 부른 기기. 이 컴퓨터가 Pitter에 연결돼 있지 않으면 undefined. */
+  /** The calling device. undefined if this computer is not connected to Pitter. */
   hostId: string | undefined
-  /** Pitter가 도는 이 컴퓨터다. */
+  /** This is the computer Pitter runs on. */
   local: boolean
-  /** 다른 기기에서도 에이전트를 시작하고 멈추고 닫고, 터미널과 앱 조작을 쓸 수 있다. */
+  /** Can also start, stop and close agents and use terminals and app control on other devices. */
   everywhere: boolean
 }
 
-/** 실행하거나 터미널을 보는 명령은 풀어 주지 않은 기기에서는 자기 기기에만 된다. orca를 부르기 전에 확인한다. */
+/** Commands that run something or view terminals work only on the caller's own device unless it was allowed more. Checked before calling orca. */
 export function allow(caller: CliCaller, at: At): void {
   if (caller.local || caller.everywhere || at.hostId === caller.hostId) return
   throw new LookupError(
     403,
-    `${at.host}: 이 기기에서는 자기 기기에서만 에이전트를 시작하고 멈추고 닫을 수 있고, 터미널과 앱 조작을 쓸 수 있다. 사용자가 Pitter 설정에서 풀 수 있다.`,
+    `${at.host}: from this device you can start, stop and close agents and use terminals and app control only on the device itself. The user can allow more in Pitter settings.`,
   )
 }

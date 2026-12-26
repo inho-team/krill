@@ -1,5 +1,5 @@
-// 크로미엄 브라우저에 저장된 비밀번호를 읽는다. orca의 browser-password-chromium-import.ts에서 옮겨 줄여 썼다.
-// 값은 로그와 오류에 담지 않는다.
+// Reads passwords saved in Chromium browsers. Adapted and shortened from orca's browser-password-chromium-import.ts.
+// Values are left out of logs and errors.
 import { join } from 'node:path'
 import type { PasswordRow } from '@pitter/protocol'
 import { chromiumKey, columnsOf, openChromium } from './cookies.js'
@@ -7,14 +7,14 @@ import { ImportError } from './error.js'
 import { readCopy } from './snapshot.js'
 import { firstFile, type Source, type SourceProfile } from './sources.js'
 
-/** 두 번째는 구글 계정에 저장한 것이다. */
+/** The second holds the ones saved to a Google account. */
 const FILES = ['Login Data', 'Login Data For Account']
-/** 웹 양식의 로그인. 다른 것은 HTTP 인증이다. */
+/** Sign-ins from web forms. The others are HTTP authentication. */
 const HTML_FORM = 0
 
 type Sealed = Omit<PasswordRow, 'password'> & { sealed: Buffer }
 
-/** 형식 24부터 쿠키에 붙는 해시가 비밀번호에는 없다. */
+/** Passwords do not have the hash that cookies carry from format 24. */
 const NO_HASH = 0
 
 function read(path: string): Promise<Sealed[]> {
@@ -28,7 +28,7 @@ function read(path: string): Promise<Sealed[]> {
       )
       .all()
       .flatMap((r) => {
-        // 빈 값은 구글 로그인처럼 비밀번호가 없는 것이다.
+        // An empty value means there is no password, as with Google sign-in.
         if (!(r.password_value instanceof Uint8Array) || !r.password_value.length) return []
         const createdAt = Number(r.created) / 1000 - 11_644_473_600_000
         return [
@@ -43,7 +43,7 @@ function read(path: string): Promise<Sealed[]> {
   })
 }
 
-/** locked는 풀지 못한 수다. */
+/** locked is the number that could not be decrypted. */
 export async function readPasswords(
   s: Source,
   p: SourceProfile,
@@ -63,7 +63,7 @@ export async function readPasswords(
   for (const { sealed, ...row } of found) {
     const password = openChromium(sealed, key, '', NO_HASH)
     if (password === undefined) locked++
-    // 같은 로그인이 두 파일에 함께 있기도 하다.
+    // The same sign-in may be in both files.
     else rows.set(JSON.stringify([row.url, row.username, password]), { ...row, password })
   }
   return { rows: [...rows.values()], locked }

@@ -12,14 +12,14 @@ const wide = { flex: 1, height: 48, borderRadius: 10, color: 'var(--text)' } as 
 const plain = { ...wide, border: '1px solid var(--line2)' } as const
 const strong = { ...wide, background: 'var(--accent-fill)', color: 'var(--accent-on)', fontWeight: 600 } as const
 
-/** 세로로 놓는 단추. */
+/** Vertically stacked buttons. */
 const tall = { flex: 'none' } as const
-/** 이 기기에서 Face ID·지문 권유를 거절했다. */
+/** The offer to use Face ID or fingerprint was declined on this device. */
 const DECLINED = 'pitter.passkey-declined'
 
 type Props = { unlock: PitterClient['unlock']; deviceName: string }
 
-/** 원격 관리 잠금 창과 접속 끊김 확인. 관리 요청이 막히면 저절로 뜬다. */
+/** The remote admin unlock dialog and the disconnect confirmation. Appears by itself when an admin request is blocked. */
 export function UnlockSheet({ unlock, deviceName }: Props) {
   const { t } = useI18n()
   const question = useQuestion(unlock.gate)
@@ -44,11 +44,11 @@ export function UnlockSheet({ unlock, deviceName }: Props) {
 function Unlock({ unlock, deviceName, onDone }: Props & { onDone(ok: boolean): void }) {
   const { t } = useI18n()
   const [status, setStatus] = useState<UnlockStatus>()
-  /** 이 화면에서 Face ID·지문을 쓸 수 있는지. */
+  /** Whether this screen can use Face ID or fingerprint. */
   const [usable, setUsable] = useState(false)
-  /** 미리 받아 둔 질문값. 있으면 Face ID·지문 단추를 보인다. */
+  /** A challenge fetched ahead of time. When present, the Face ID or fingerprint button is shown. */
   const [keys, setKeys] = useState<PasskeyOptions>()
-  /** PIN으로 푼 뒤 등록을 권할 때의 질문값. */
+  /** The challenge used when offering registration after a PIN unlock. */
   const [offer, setOffer] = useState<PasskeyOptions>()
   const [enroll, setEnroll] = useState(() => localStorage.getItem(DECLINED) === null)
   const [pin, setPin] = useState('')
@@ -58,7 +58,7 @@ function Unlock({ unlock, deviceName, onDone }: Props & { onDone(ok: boolean): v
     let live = true
     const load = async () => {
       const [s, can] = await Promise.all([unlock.status(), canUsePasskey()])
-      // 질문값을 못 받으면 PIN으로 푼다.
+      // Falls back to the PIN when no challenge can be fetched.
       const o = can && s.passkey ? await unlock.passkeyOptions('get').catch(() => undefined) : undefined
       if (!live) return
       setUsable(can)
@@ -81,7 +81,7 @@ function Unlock({ unlock, deviceName, onDone }: Props & { onDone(ok: boolean): v
       const code = e instanceof ApiFailure ? e.error.code : undefined
       const s = await unlock.status().catch(() => undefined)
       if (s) setStatus(s)
-      // 잠겼거나 PIN이 없으면 상태에 맞는 안내가 대신 보인다.
+      // When locked out or without a PIN, guidance for that state is shown instead.
       if (code === 'pin_wrong' && !s?.pinLocked)
         setError(s ? t('lock.wrong', { count: s.triesLeft }) : t('lock.wrongShort'))
       else if (code !== 'pin_wrong' && code !== 'pin_locked' && code !== 'pin_not_set') setError((e as Error).message)
@@ -94,7 +94,7 @@ function Unlock({ unlock, deviceName, onDone }: Props & { onDone(ok: boolean): v
     setBusy(false)
   }
 
-  /** 단추를 누른 자리에서 바로 인증 창을 부른다. 못 했으면 새 질문값을 받아 다시 누를 수 있게 한다. */
+  /** Opens the authentication dialog directly from the button press. On failure, fetches a new challenge so the button can be pressed again. */
   const passkey = async (prompt: Promise<void>, kind: 'get' | 'create') => {
     setBusy(true)
     setError(undefined)
@@ -181,7 +181,7 @@ function Unlock({ unlock, deviceName, onDone }: Props & { onDone(ok: boolean): v
               disabled={busy}
               onChange={(e) => setPin(e.target.value)}
             />
-            {/* 앞서 거절했거나, 등록한 패스키를 이 기기에서 지운 경우에도 다시 등록할 수 있다. */}
+            {/* Registration is possible again after an earlier refusal, or after the registered passkey was deleted from this device. */}
             {usable && (status.passkey || localStorage.getItem(DECLINED) !== null) && (
               <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 13.5 }}>
                 <input
@@ -216,12 +216,12 @@ function Unlock({ unlock, deviceName, onDone }: Props & { onDone(ok: boolean): v
   )
 }
 
-/** 화면 자판에 가리지 않게 위쪽에 띄운다. */
+/** Placed near the top so the on-screen keyboard does not cover it. */
 function Frame({ title, onCancel, children }: { title: string; onCancel(): void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      // 아래에 열린 대화 상자까지 닫지 않는다.
+      // Does not also close the dialog open underneath.
       e.stopImmediatePropagation()
       onCancel()
     }

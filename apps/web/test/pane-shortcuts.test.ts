@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest'
 import { paneShortcut } from '../src/terminal/pane-shortcuts.js'
 
-test('분할 방향은 운영체제와 물리 키에 따르고 조합 중인 입력은 그대로 둔다', () => {
+test('the split direction follows the OS and physical key, and input during composition is left alone', () => {
   const key = (init: KeyboardEventInit) => new KeyboardEvent('keydown', { code: 'KeyD', key: 'ㅇ', ...init })
   expect(paneShortcut(key({ metaKey: true }), true)).toBe('right')
   expect(paneShortcut(key({ metaKey: true, shiftKey: true }), true)).toBe('down')

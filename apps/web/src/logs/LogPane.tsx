@@ -10,10 +10,10 @@ export const deviceSource = (deviceId: string): LogSource => ({ kind: 'device', 
 export const deviceLabel = (d: Pick<EmulatorDeviceSummary, 'platform' | 'name'>) =>
   `${d.platform === 'ios' ? 'iOS' : 'Android'} · ${d.name}`
 
-/** 시스템 로그를 켜도 고른 출처는 같다. */
+/** Turning on system logs keeps the same chosen source. */
 const sourceKey = (s: LogSource) => (s.kind === 'device' ? s.deviceId : s.kind === 'page' ? `page:${s.pageId}` : 'app')
 
-/** 로그 탭: 출처 하나의 최근 줄을 본다. */
+/** The log tab: views the recent lines of one source. */
 export function LogPane({ store, tab, active }: { store: PitterStore; tab: LogTab; active: boolean }) {
   const { t } = useI18n()
   const [level, setLevel] = useState<LogLevel>('debug')
@@ -82,7 +82,7 @@ function SourcePicker({ store, tab, active }: { store: PitterStore; tab: LogTab;
     store.client.devices
       .list(localId)
       .then(({ devices }) => setDevices(devices.filter((d) => d.state === 'booted')))
-      // 기기 목록을 못 읽어도 다른 출처는 고를 수 있다. 까닭은 기기 고르기 창이 보인다.
+      // If the device list cannot be read, other sources can still be chosen. The device picker shows the reason.
       .catch(() => setDevices([]))
       .finally(() => (loading.current = false))
   }
@@ -104,7 +104,7 @@ function SourcePicker({ store, tab, active }: { store: PitterStore; tab: LogTab;
     })),
   ]
   const key = sourceKey(tab.source)
-  // 꺼진 기기나 닫힌 탭이어도 지금 보는 출처의 이름은 남긴다.
+  // Keeps the name of the current source even if its device is off or its tab closed.
   if (!choices.some((c) => sourceKey(c.source) === key))
     choices.push({ group: tab.source.kind === 'page' ? 'pages' : 'devices', label: tab.title, source: tab.source })
   const terminals = tabs.filter((x) => x.kind === 'terminal')
@@ -113,7 +113,7 @@ function SourcePicker({ store, tab, active }: { store: PitterStore; tab: LogTab;
       className="log-source"
       aria-label={t('logs.source')}
       value={key}
-      // 그사이 켠 시뮬레이터가 보이게 한다.
+      // Makes simulators started in the meantime appear.
       onFocus={load}
       onChange={(e) => {
         const { value } = e.target
@@ -165,7 +165,7 @@ function LogLines({
   const { t } = useI18n()
   const { lines, error, loaded, clear } = useLog(store.client, source, on)
   const box = useRef<HTMLDivElement>(null)
-  /** 맨 아래를 보고 있으면 새 줄을 따라간다. 위로 올리면 그 자리에 둔다. */
+  /** Follows new lines when at the very bottom. Stays in place when scrolled up. */
   const [follow, setFollow] = useState(true)
   const min = LOG_LEVELS.indexOf(level)
   const wanted = query.trim().toLowerCase()

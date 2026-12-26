@@ -4,7 +4,7 @@ import { useNow } from '../settings/useNow.js'
 
 const Calendar = createContext<ReturnType<typeof makeCalendar> | null>(null)
 
-// 대화별로 날짜 변경을 확인한다. 자정을 넘기거나 시간대가 바뀔 때만 행을 갱신한다.
+// Checks for a date change per conversation. Rows update only past midnight or when the time zone changes.
 export function MessageCalendar({ children }: { children: ReactNode }) {
   const { lang } = useI18n()
   const tick = useNow(30_000)

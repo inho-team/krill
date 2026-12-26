@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { E2E_EXT_URL, E2E_PORT, E2E_SCRATCH, E2E_TOKEN, E2E_URL } from './real-env.js'
 
-// 실제 에이전트가 그린 차트가 채팅에 뜨는지 본다. 시험 워크트리에서만 세션을 만들고 끝에 닫는다.
-test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
+// Checks that a chart drawn by a real agent appears in the chat. Creates a session only in the test worktree and closes it at the end.
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'Skipped without PITTER_E2E_AGENT=1')
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(420_000)
 
@@ -36,14 +36,14 @@ test.afterAll(async () => {
   await page.close()
 })
 
-test('차트로 보여 달라고만 하면 그 자리에 뜬다', async () => {
+test('appears in place when simply asked for a chart', async () => {
   await page.goto(E2E_URL)
   await page.locator('[data-kind="worktree"]', { hasText: E2E_SCRATCH }).first().click({ timeout: 20_000 })
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
   await page.getByRole('menuitem', { name: /Claude Code/ }).click({ timeout: 20_000 })
-  await say('지역별 지연 시간이 서울 31ms, 도쿄 82ms, 싱가포르 64ms야. 차트로 보여 줘')
+  await say('The latency by region is Seoul 31ms, Tokyo 82ms and Singapore 64ms. Show it as a chart')
   await expect(figure(page).first()).toBeVisible()
-  await expect(chart(page)).toContainText('도쿄')
+  await expect(chart(page)).toContainText('Tokyo')
   expect(
     await figure(page)
       .first()
@@ -53,7 +53,7 @@ test('차트로 보여 달라고만 하면 그 자리에 뜬다', async () => {
   expect(await page.getByText('::orca-visual').count()).toBe(0)
 })
 
-test('테마, 크게 보기, 새로 고침', async () => {
+test('theme, enlarged view and refresh', async () => {
   const bg = () =>
     chart(page).evaluate((b) => getComputedStyle(b.ownerDocument.documentElement).getPropertyValue('--background'))
   const dark = await bg()
@@ -61,21 +61,21 @@ test('테마, 크게 보기, 새로 고침', async () => {
   await expect.poll(bg).not.toBe(dark)
   await page.evaluate(() => document.documentElement.classList.remove('light'))
   await figure(page).first().getByRole('button', { name: 'Expand' }).click()
-  await expect(page.getByRole('dialog').frameLocator('iframe').locator('body')).toContainText('도쿄')
+  await expect(page.getByRole('dialog').frameLocator('iframe').locator('body')).toContainText('Tokyo')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await say(
-    '방금 만든 그 HTML 파일을 직접 고쳐서 "도쿄"를 "오사카"로 바꿔 줘. 새 그림 줄은 쓰지 말고 "고침"이라고만 답해.',
+    'Edit the HTML file you just made directly and change "Tokyo" to "Osaka". Do not write a new visual line, and reply only with "Fixed".',
   )
   await figure(page).first().getByRole('button', { name: 'Reload' }).click()
-  await expect(chart(page)).toContainText('오사카')
+  await expect(chart(page)).toContainText('Osaka')
 })
 
-test('로컬 이미지가 든 그림과 마크다운', async () => {
+test('a visual with a local image, and Markdown', async () => {
   await say(
-    '작은 PNG 파일을 python3로 하나 만들어 그림 폴더에 두고, 그 이미지를 <img>로 넣은 HTML 그림을 새로 보여 줘. 그림 줄 다음에는 ' +
-      '마크다운 표(2행), 두 단계 목록, ```ts 코드 블록, 그리고 "**서울(본사)**은 빠르다" 문장을 그대로 써 줘.',
+    'Make a small PNG file with python3 in the visuals folder and show a new HTML visual that includes it with <img>. After the visual line, ' +
+      'write a Markdown table (2 rows), a two-level list, a ```ts code block, and the sentence "**서울(본사)**은 빠르다" exactly as is.',
   )
   const img = figure(page).last().frameLocator('iframe').locator('img').first()
   await expect.poll(() => img.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
@@ -87,7 +87,7 @@ test('로컬 이미지가 든 그림과 마크다운', async () => {
   await expect(last).toBeVisible()
 })
 
-test('폰에서도 같은 차트가 뜨고 옆으로 밀리지 않는다', async ({ browser }) => {
+test('the same chart appears on a phone and does not shift sideways', async ({ browser }) => {
   const auth = { authorization: `Bearer ${E2E_TOKEN}` }
   const made = await fetch(`http://127.0.0.1:${E2E_PORT}/api/v1/remote/code`, { method: 'POST', headers: auth })
   const { code } = (await made.json()) as { code: string }
@@ -99,12 +99,12 @@ test('폰에서도 같은 차트가 뜨고 옆으로 밀리지 않는다', async
   await expect(phone.getByRole('heading', { name: 'Bots' })).toBeVisible({ timeout: 20_000 })
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
   await phone.getByRole('button', { name: 'Spaces' }).click()
-  // 시험 워크트리의 세션은 하나뿐이고, 줄은 터미널 다음에 온다.
+  // The test worktree has only one session, and its row comes after the terminal.
   const wt = phone.locator('[data-kind="worktree"]', { hasText: E2E_SCRATCH }).first()
   await wt.getByRole('button').last().click({ timeout: 20_000 })
   await expect(figure(phone).first()).toBeVisible({ timeout: 30_000 })
   await figure(phone).first().scrollIntoViewIfNeeded()
-  await expect(chart(phone)).toContainText('오사카')
+  await expect(chart(phone)).toContainText('Osaka')
   const over = await phone
     .getByRole('log')
     .evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)

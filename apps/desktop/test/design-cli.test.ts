@@ -119,7 +119,7 @@ test('measures an already open page as it is and restores its size', async () =>
 
 test('stops the check and deletes the space when the command dies', async () => {
   const { child, done } = pitter(`${site.url}/design-good`, '--wait-for', 'text=text that never comes')
-  await vi.waitFor(async () => expect(await spaces()).toEqual(['UI 검사']), 10_000)
+  await vi.waitFor(async () => expect(await spaces()).toEqual(['UI check']), 10_000)
   child.kill('SIGTERM')
   await done
   await vi.waitFor(async () => expect(await spaces()).toEqual([]), 5000)

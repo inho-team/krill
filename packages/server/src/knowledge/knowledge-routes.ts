@@ -10,7 +10,7 @@ import {
 } from '@pitter/protocol'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import type * as z from 'zod'
-import { ko } from 'zod/locales'
+import { en } from 'zod/locales'
 import { KnowledgeError } from './errors.js'
 import type { KnowledgeService } from './knowledge.js'
 
@@ -23,30 +23,33 @@ const ok = async (work: Promise<unknown>) => {
   return { ok: true }
 }
 
-/** 0 이상의 정수. 없으면 undefined, 숫자가 아니면 null. */
+/** An integer of 0 or more. undefined if missing, null if it is not a number. */
 const position = (s: string | undefined) => (s === undefined ? undefined : /^\d{1,9}$/.test(s) ? Number(s) : null)
 
 /**
- * 화면 API. unlocked는 폰에서만 넘긴다(관리 잠금을 풀었는가). 폰은 읽고 넣고 묻는 것까지 하고,
- * 지우기와 AI 전송, 주제 이름은 잠금을 푼 뒤에 바꾼다. 폴더의 위치는 맥 창에서만 보고 바꾼다.
+ * Screen API. unlocked is passed only for phones (whether the admin lock was opened). Phones can read, add and ask;
+ * deleting, sending to AI and topic names change only after opening the lock. The folder's location is seen and changed only on the Mac window.
  */
 export function mountKnowledgeRoutes(app: Hono, knowledge: KnowledgeService, unlocked?: (c: Context) => boolean): void {
-  const error = ko().localeError
-  /** 파일 오류에는 사용자 이름이 든 경로가 있어 그대로 보내지 않는다. */
+  const error = en().localeError
+  /** File errors contain a path with the user name, so they are not sent as is. */
   const reply = async (c: Context, fn: () => Promise<object>) => {
     try {
       return c.json(await fn())
     } catch (e) {
       if (e instanceof KnowledgeError) return c.json({ code: e.code, message: e.message } satisfies ApiError, e.status)
       if ((e as NodeJS.ErrnoException).code === 'ENOENT')
-        return c.json({ code: 'not_found', message: '파일이 폴더에 없다. 다시 색인한다.' } satisfies ApiError, 404)
+        return c.json(
+          { code: 'not_found', message: 'The file is not in the folder. Index again.' } satisfies ApiError,
+          404,
+        )
       knowledge.failed(e)
-      return c.json({ code: 'internal', message: '지식 요청을 처리하지 못했다.' } satisfies ApiError, 500)
+      return c.json({ code: 'internal', message: 'Could not process the knowledge request.' } satisfies ApiError, 500)
     }
   }
   const admin: MiddlewareHandler = async (c, next) => {
     if (!unlocked || unlocked(c)) return next()
-    return c.json({ code: 'locked', message: '원격 관리 잠금을 풀어야 한다.' } satisfies ApiError, 403)
+    return c.json({ code: 'locked', message: 'The remote admin lock must be opened.' } satisfies ApiError, 403)
   }
   const body = async <T>(c: Context, schema: z.ZodType<T>, fn: (q: T) => Promise<object>) => {
     const q = schema.safeParse(await c.req.json().catch(() => null), { error })
@@ -88,7 +91,7 @@ export function mountKnowledgeRoutes(app: Hono, knowledge: KnowledgeService, unl
     const start = position(c.req.query('start'))
     const end = position(c.req.query('end'))
     if (start === null || end === null)
-      return c.json({ code: 'bad_request', message: '자리가 숫자가 아니다.' } satisfies ApiError, 400)
+      return c.json({ code: 'bad_request', message: 'The position is not a number.' } satisfies ApiError, 400)
     return reply(c, () => knowledge.text(c.req.param('topic'), c.req.param('source'), start ?? 0, end))
   })
   app.post(`${SOURCE}/link`, (c) => reply(c, () => knowledge.link(c.req.param('topic'), c.req.param('source'))))
@@ -102,8 +105,8 @@ export function mountKnowledgeRoutes(app: Hono, knowledge: KnowledgeService, unl
 }
 
 /**
- * 원본 파일 내려받기. 주소의 토큰으로만 확인한다(인증 미들웨어 밖). 받은 HTML이나 PDF를 앱의 출처에서
- * 열지 않도록 종류를 알리지 않고 내려받게만 한다.
+ * Downloads an original file. Checked only by the token in the address (outside the auth middleware). So that a received HTML or PDF
+ * does not open in the app's origin, its type is not given and it can only be downloaded.
  */
 export function mountKnowledgeFileRoute(app: Hono, knowledge: KnowledgeService): void {
   app.get('/knowledge-file/:token', async (c) => {
@@ -123,7 +126,10 @@ export function mountKnowledgeFileRoute(app: Hono, knowledge: KnowledgeService):
         },
       })
     } catch {
-      return c.json({ code: 'not_found', message: '주소가 만료됐거나 파일이 없다.' } satisfies ApiError, 404)
+      return c.json(
+        { code: 'not_found', message: 'The address expired or the file does not exist.' } satisfies ApiError,
+        404,
+      )
     }
   })
 }

@@ -13,7 +13,7 @@ export function sendKeys(mac = navigator.platform.startsWith('Mac')) {
   }
 }
 
-/** 조합 중인 키는 호출자가 먼저 거른다. 터미널 본체의 키 인코딩과는 별개다. */
+/** The caller filters out keys during composition first. Separate from the key encoding of the terminal itself. */
 export function chatEnter(e: Key, shortcut: Shortcut, mac = navigator.platform.startsWith('Mac')) {
   if (e.key !== 'Enter') return
   const mod = mac ? e.metaKey : e.ctrlKey

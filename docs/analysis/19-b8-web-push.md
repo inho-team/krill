@@ -1,57 +1,57 @@
-# B8 웹 푸시 점검 결과
+# B8 web push check results
 
-- 날짜: 2026-12-19
-- 계획: [2026-12-19-krill-b8-web-push.md](../superpowers/plans/2026-12-19-krill-b8-web-push.md)
-- 브랜치: `b8-web-push`
+- Date: 2026-12-19
+- Plan: [2026-12-19-krill-b8-web-push.md](../superpowers/plans/2026-12-19-krill-b8-web-push.md)
+- Branch: `b8-web-push`
 
-## 만든 것
+## What was built
 
-- **웹 푸시 직접 구현**: 새 의존성 없이 `node:crypto`로 RFC 8291(aes128gcm)과 RFC 8292(VAPID ES256)를 구현했다. RFC 8291 부록 A의 시험 값과 바이트까지 같다. VAPID 키는 첫 실행 때 만들어 SQLite 설정에 둔다.
-- **구독**: 폰(기기 쿠키)마다 하나. 폰 전용 경로 `GET /api/v1/push`, `POST·DELETE /api/v1/push/subscribe`, `POST /api/v1/push/test`. 기기를 해제하거나 푸시 서비스가 404·410을 주면 지운다. 로그에는 푸시 서비스 호스트만 남긴다.
-- **알림기**: 설정의 알림 항목을 실제로 적용한다.
-  - Needs you: 세션이 attention이 될 때
-  - Work done: 세션이 working에서 idle이 될 때
-  - Inbox: 워크플로우 실행이 사람 결정을 기다리기 시작할 때
-  - Push · PR: 워크플로우의 Git commit·push, Create PR 단계가 끝날 때
-  - 80%: 서버가 5분마다 사용량을 읽고 창이 80%를 넘을 때 한 번
-  - Phone alert 노드는 항상, 방해 금지(23–8시)는 시험 보내기만 빼고 모두 막는다
-  - 각 흐름의 첫 값과 처음 보는 세션은 기준선이라 켜자마자 알림을 쏟지 않는다. 같은 알림은 60초 안에 다시 보내지 않는다.
-- **맥 OS 알림**: krill 창이 앞에 있지 않을 때 Electron `Notification`으로 띄우고, 누르면 창을 연다. 문구는 OS 언어.
-- **폰**: 서비스 워커가 푸시마다 알림을 띄우고(iOS 조건), 누르면 열린 창을 앞으로 또는 새로 연다. 모바일 설정에 "Phone notifications" 줄(켜기·끄기·시험 보내기, iPhone 브라우저 탭이면 "홈 화면에 추가" 안내, 거절됨·지원 안 함 안내).
-- **데스크톱 설정**: Notifications의 "나중에 적용" 문구를 맥·폰에서 받는 방법 안내로 바꿨다.
+- **Own web push implementation**: RFC 8291 (aes128gcm) and RFC 8292 (VAPID ES256) are implemented with `node:crypto`, without new dependencies. The output matches the test values in RFC 8291 Appendix A byte for byte. The VAPID keys are created on first start and kept in the SQLite settings.
+- **Subscriptions**: one per phone (device cookie). Phone-only routes `GET /api/v1/push`, `POST·DELETE /api/v1/push/subscribe`, `POST /api/v1/push/test`. A subscription is deleted when the device is removed or the push service returns 404 or 410. Logs keep only the push service host.
+- **Notifier**: actually applies the notification items in settings.
+  - Needs you: when a session becomes attention
+  - Work done: when a session goes from working to idle
+  - Inbox: when a workflow run starts waiting for a human decision
+  - Push · PR: when a workflow's Git commit, push or Create PR step ends
+  - 80%: the server reads usage every 5 minutes and alerts once when a window passes 80%
+  - The Phone alert node always sends, and do not disturb (23–8) blocks everything except the test send
+  - The first value of each stream and any session seen for the first time are the baseline, so turning it on does not flood you with alerts. The same alert is not sent again within 60 seconds.
+- **Mac OS notifications**: shown with Electron `Notification` when the krill window is not in front; clicking one opens the window. The text uses the OS language.
+- **Phone**: the service worker shows a notification for every push (an iOS requirement), and tapping it brings the open window forward or opens a new one. Mobile settings have a "Phone notifications" row (turn on, turn off, send a test; an "Add to Home Screen" notice in an iPhone browser tab; notices for denied and unsupported).
+- **Desktop settings**: the "applied later" text in Notifications was replaced with how to receive them on the Mac and the phone.
 
-## 넣지 않은 것
+## Left out
 
-| 항목 | 이유 |
+| Item | Reason |
 | --- | --- |
-| 알림을 누르면 해당 세션으로 바로 이동 | 앱을 여는 데까지만. 다음 묶음 |
-| Inbox의 위키 묶음·봇 메모리·orch 결정 | 그 기능이 아직 없다. 워크플로우 결정만 |
-| GitHub의 push·PR 사건 | Webhook 통로가 없다(Cloudflare 묶음 뒤). 워크플로우 단계만 |
-| 맥 알림의 앱 언어 따르기 | 언어는 화면(기기)마다 따로라 OS 언어를 쓴다 |
+| Going straight to the session when a notification is pressed | It only opens the app. Next bundle |
+| Wiki bundles, bot memory and orch decisions in Inbox | Those features do not exist yet. Workflow decisions only |
+| GitHub push and PR events | There is no Webhook channel (after the Cloudflare bundle). Workflow steps only |
+| Mac notifications following the app language | The language is set per screen (device), so the OS language is used |
 
-## 시험
+## Tests
 
-| 시험 | 결과 |
+| Test | Result |
 | --- | --- |
-| `pnpm check` | 통과(protocol 30, orca-client 67, server 143, web 203, desktop 8) |
-| 실기기 확인(Android 에뮬레이터, API 36 google_apis, Chrome 133) | 격리한 krill 서버(가짜 orca)에 `adb reverse`로 붙여 페어링 → Phone notifications 켜기(Chrome 권한 창에서 Allow) → Send test → 알림창에 `krill / Notifications are working.` 도착. 가짜 세션을 working → attention으로 바꾸자 `Probe session needs you / Open krill to answer.` 도착(FCM 경유) |
+| `pnpm check` | Passed (protocol 30, orca-client 67, server 143, web 203, desktop 8) |
+| Real device check (Android emulator, API 36 google_apis, Chrome 133) | Connected to an isolated krill server (fake orca) with `adb reverse`: pair → turn on Phone notifications (Allow in the Chrome permission prompt) → Send test → `krill / Notifications are working.` arrived in the notification shade. Changing a fake session from working → attention delivered `Probe session needs you / Open krill to answer.` (through FCM) |
 
-## 실측으로 알게 된 것
+## Learned from measurements
 
-- CDP `Browser.grantPermissions`로 준 알림 권한은 연결이 끊기면 되돌아가고, Chrome은 그때 푸시 구독을 지운다. 그다음 보내기에 FCM이 만료(404/410)로 답했고, 서버는 계획대로 구독을 지웠다. 실제 권한 창에서 허용하면 유지된다. 제품 동작은 맞고, 시험 방법만 바꿨다.
-- watcher가 세션 스냅샷보다 빈 목록을 먼저 낼 수 있다. 이러면 첫 목록 기준선이 비어 이미 기다리던 세션마다 알림이 나간다. 처음 보는 세션은 알리지 않게 고쳤다(시험 추가).
+- Notification permission granted with CDP `Browser.grantPermissions` reverts when the connection drops, and Chrome then deletes the push subscription. FCM answered the next send as expired (404/410), and the server deleted the subscription as planned. Allowing it in the real permission prompt persists. The product behaves correctly; only the test method changed.
+- The watcher can emit an empty list before the session snapshot. The baseline from the first list was then empty, so an alert went out for every session already waiting. Sessions seen for the first time no longer alert (test added).
 
-## 최종 리뷰 반영
+## Final review changes
 
-| 지적 | 고친 내용 | 시험 |
+| Finding | Fix | Test |
 | --- | --- | --- |
-| 같은 tag(세션)의 새 알림이 소리 없이 바뀐다(Needs you 뒤 Work done) | 서비스 워커가 `renotify`를 켠다 | 리뷰 1 |
-| 결정 문구·알림 문구가 길면 암호화 한도를 넘어 알림이 통째로 빠진다 | 제목 120자, 본문 400자로 자른다 | 리뷰 2 |
-| 맥 데이터를 지워 VAPID 키가 바뀌면 폰이 옛 구독을 다시 보내 영영 403 | 키가 다르면 구독을 지우고 새로 만든다 | 리뷰 3 |
-| VAPID 비밀키가 1/256 확률로 31바이트로 저장된다 | 32바이트로 채운다 | 리뷰 10 |
-| 사용량 읽기 오류를 조용히 삼킨다 | 기기 id 앞 8자와 함께 로그 | — |
-| 시간 제한 타이머가 보낼 때마다 남는다, 리다이렉트를 따라간다 | 끝나면 지우고, 리다이렉트는 오류 | 기존 시험 |
+| A new notification with the same tag (session) replaces the old one silently (Work done after Needs you) | The service worker turns on `renotify` | Review 1 |
+| Long decision or alert text exceeds the encryption limit and the whole notification is lost | The title is cut to 120 characters and the body to 400 | Review 2 |
+| If the Mac data is deleted and the VAPID keys change, the phone keeps sending the old subscription and gets 403 forever | If the key differs, the subscription is deleted and recreated | Review 3 |
+| With 1/256 probability the VAPID private key is saved as 31 bytes | Padded to 32 bytes | Review 10 |
+| Errors when reading usage are silently swallowed | Logged with the first 8 characters of the device id | — |
+| A timeout timer is left behind on every send, and redirects are followed | The timer is cleared at the end, and a redirect is an error | Existing tests |
 
-다음 묶음으로 미룬 작은 지적: 같은 폰을 해제하지 않고 다시 페어링하면 같은 구독이 두 기기로 남아 두 번 보낸다, 방해 금지 중에 넘은 80%는 아침에 알리지 않는다, 알림기 예외가 같은 사건의 다른 처리기를 막을 수 있다, 구독 주소를 알려진 푸시 서비스로 제한하지 않는다, 맥 알림 객체를 붙잡아 두지 않아 클릭이 사라질 수 있다, 세션 상태 기억이 계속 커진다.
+Minor findings deferred to the next bundle: pairing the same phone again without removing it leaves the same subscription on two devices and sends twice; 80% passed during do not disturb is not reported in the morning; an exception in the notifier can block other handlers of the same event; subscription addresses are not limited to known push services; the Mac notification object is not retained, so a click may be lost; the record of session states keeps growing.
 
-판단으로 둔 것: 처음 보는 세션은 기준선, 끊긴 사이의 working→idle은 다시 붙을 때 알린다, Phone alert는 중복 거르기에서 빠진다, 맥에서는 폰 구독이 없어도 5분마다 사용량을 읽는다, 410으로 지워진 구독은 화면을 다시 열어야 꺼짐으로 보인다.
+Kept by decision: sessions seen for the first time are the baseline; a working→idle change during a disconnect is reported on reconnection; Phone alert is excluded from duplicate filtering; the Mac reads usage every 5 minutes even without phone subscriptions; a subscription deleted by 410 shows as off only after the screen is reopened.

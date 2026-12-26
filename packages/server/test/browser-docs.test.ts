@@ -8,7 +8,7 @@ const DOC = { hostId: 'h1', worktreeId: 'w1', path: '문서/a b.html' }
 const LIMIT = 384 * 1024
 const signal = new AbortController().signal
 
-/** 파일을 가진 기기. 문서의 폴더와 허락한 폴더 안만 준다. */
+/** A device that has files. Gives only what is in the document's folder and the allowed folders. */
 function device(files: Record<string, Buffer | DocRefusal>) {
   const reads: Parameters<DocRead>[1][] = []
   const read: DocRead = async (_doc, a): Promise<DocChunk | DocRefusal> => {
@@ -23,7 +23,7 @@ function device(files: Record<string, Buffer | DocRefusal>) {
 }
 const beside = (url: string, path: string) => new URL(path, url).href
 
-test('문서와 옆의 파일을 주고, 밖으로 보내지 못하게 하는 규칙을 붙인다', async () => {
+test('gives the document and the files next to it, with rules that keep it from sending anything out', async () => {
   const { read } = device({ '문서/a b.html': Buffer.from('<h1>가</h1>'), '문서/s.css': Buffer.from('p{}') })
   const docs = new BrowserDocs(read)
   const url = docs.open(DOC, () => {})
@@ -39,7 +39,7 @@ test('문서와 옆의 파일을 주고, 밖으로 보내지 못하게 하는 �
   expect([css.headers.get('content-type'), await css.text()]).toEqual(['text/css; charset=utf-8', 'p{}'])
 })
 
-test('모르는 이름, 닫은 문서, 워크트리 밖을 가리키는 경로는 기기에 묻지 않는다', async () => {
+test('does not ask the device for an unknown name, a closed document or a path outside the worktree', async () => {
   const { read, reads } = device({ '문서/a b.html': Buffer.from('x') })
   const docs = new BrowserDocs(read)
   const url = docs.open(DOC, () => {})
@@ -52,7 +52,7 @@ test('모르는 이름, 닫은 문서, 워크트리 밖을 가리키는 경로�
   expect(reads).toEqual([])
 })
 
-test('큰 파일은 나눠 읽고 구간만 줄 수 있다', async () => {
+test('reads a large file in parts and can give just a range', async () => {
   const big = Buffer.alloc(LIMIT * 2 + 10, 7)
   big[LIMIT + 1] = 9
   const { read, reads } = device({ '문서/v.mp4': big })
@@ -77,14 +77,14 @@ test('큰 파일은 나눠 읽고 구간만 줄 수 있다', async () => {
   expect((await part(`bytes=${big.length}-`))[0]).toBe(416)
 })
 
-test('빈 파일도 준다', async () => {
+test('gives an empty file too', async () => {
   const { read } = device({ '문서/a b.html': Buffer.alloc(0) })
   const docs = new BrowserDocs(read)
   const r = await docs.respond({ url: docs.open(DOC, () => {}), signal })
   expect([r.status, await r.text()]).toEqual([200, ''])
 })
 
-test('읽는 사이 파일이 바뀌면 이어 붙이지 않는다', async () => {
+test('does not join parts when the file changes while being read', async () => {
   const files = { '문서/v.mp4': Buffer.alloc(LIMIT + 5, 1) }
   const { read } = device(files)
   const told: unknown[] = []
@@ -95,7 +95,7 @@ test('읽는 사이 파일이 바뀌면 이어 붙이지 않는다', async () =>
   )
   const r = await docs.respond({ url, signal })
   files['문서/v.mp4'] = Buffer.alloc(LIMIT + 5, 2)
-  // 미리 읽은 조각이 있어도 뒤는 새 판이다.
+  // Even with a piece read ahead, the rest is the new version.
   await expect(r.arrayBuffer()).rejects.toThrow()
   expect(told).toEqual([{ why: 'changed', path: '문서/v.mp4' }])
 })
@@ -104,7 +104,7 @@ test.each([
   ['a.html', 'text/html; charset=utf-8'],
   ['a.PDF', 'application/pdf'],
   ['a.woff2', 'font/woff2'],
-])('%s의 종류는 %s', (path, type) => expect(docType(path)).toBe(type))
+])('the type of %s is %s', (path, type) => expect(docType(path)).toBe(type))
 
 function service(files: Record<string, Buffer | DocRefusal>, saved: unknown[] = []) {
   const fake = fakeBrowser()
@@ -121,26 +121,30 @@ function service(files: Record<string, Buffer | DocRefusal>, saved: unknown[] = 
   return { fake, browser, settings, reads, page, get }
 }
 
-test('폴더 밖의 파일은 화면에서 본 것만 허락하고 다시 읽는다', async () => {
-  const t = service({ '문서/a b.html': Buffer.from('x'), '그림/a.png': Buffer.from('y'), '비밀/b': Buffer.from('z') })
+test('allows a file outside the folder only if it was seen on the screen, and reads it again', async () => {
+  const t = service({
+    '문서/a b.html': Buffer.from('x'),
+    'images/a.png': Buffer.from('y'),
+    'secret/b': Buffer.from('z'),
+  })
   const { id } = t.browser.openDoc(DOC)
   expect(t.fake.calls[0]).toMatch(/^open me-p1 user pitter-preview:.* doc$/)
   t.fake.events.state(id, { loading: false, title: '' })
   expect(t.page()).toMatchObject({ title: 'a b.html', doc: DOC })
-  expect(await t.get('../그림/a.png')).toBe(403)
-  expect(await t.get('../비밀/b')).toBe(403)
-  // 먼저 것만 묻는다.
-  expect(t.page().doc?.problem).toEqual({ why: 'denied', path: '그림/a.png' })
-  await t.browser.act(id, { do: 'docAllow', path: '비밀/b' })
+  expect(await t.get('../images/a.png')).toBe(403)
+  expect(await t.get('../secret/b')).toBe(403)
+  // Only the first one is asked about.
+  expect(t.page().doc?.problem).toEqual({ why: 'denied', path: 'images/a.png' })
+  await t.browser.act(id, { do: 'docAllow', path: 'secret/b' })
   expect(t.fake.calls).not.toContain('reload me-p1')
-  await t.browser.act(id, { do: 'docAllow', path: '그림/a.png' })
+  await t.browser.act(id, { do: 'docAllow', path: 'images/a.png' })
   expect(t.fake.calls.at(-1)).toBe('reload me-p1')
   expect(t.page().doc).not.toHaveProperty('problem')
-  expect(await t.get('../그림/a.png')).toBe(200)
-  expect(await t.get('../비밀/b')).toBe(403)
+  expect(await t.get('../images/a.png')).toBe(200)
+  expect(await t.get('../secret/b')).toBe(403)
 })
 
-test('탭은 파일로 적어 두고 되살리며, 웹 주소로 가면 보통 탭이 된다', () => {
+test('a tab is saved and restored as a file, and becomes an ordinary tab when it goes to a web address', () => {
   const t = service({}, [{ url: '', doc: DOC }])
   expect(t.page()).toMatchObject({ sleeping: true, doc: DOC })
   const before = t.page().url
@@ -154,7 +158,7 @@ test('탭은 파일로 적어 두고 되살리며, 웹 주소로 가면 보통 �
   expect(before).toMatch(/^pitter-preview:/)
 })
 
-test('닫은 미리보기를 다시 열면 새 이름으로 연다', () => {
+test('reopening a closed preview opens it under a new name', () => {
   const t = service({})
   const { id, url } = t.browser.openDoc(DOC)
   t.browser.closePage(id)

@@ -2,7 +2,7 @@ import type { GitBranch } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 
-/** 브랜치 메뉴(4.4절 ①): 버튼 아래 top 32, 좌우 꽉 채움, z 25. 머리 `Check out branch`, 끝에 `+ New branch`. */
+/** Branch menu (section 4.4 ①): top 32 below the button, full width, z 25. `Check out branch` as the header, `+ New branch` at the end. */
 export function BranchMenu(p: {
   branches: GitBranch[]
   ahead: number
@@ -30,7 +30,7 @@ export function BranchMenu(p: {
       onMouseDown={(e) => e.stopPropagation()}
       style={{
         position: 'absolute',
-        // 버튼(28) 아래 4. 폰에서는 버튼이 더 크다.
+        // 4 below the button (28). The button is larger on phones.
         top: 'calc(100% + 4px)',
         left: 0,
         right: 0,

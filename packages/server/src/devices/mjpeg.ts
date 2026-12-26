@@ -1,7 +1,7 @@
-/** MJPEG 파서가 경계를 못 찾을 때 쌓아 두는 한도. */
+/** Limit on what is buffered when the MJPEG parser cannot find a boundary. */
 const MJPEG_BUFFER_LIMIT = 16 * 1024 * 1024
 
-/** JPEG SOF 마커에서 폭·높이를 읽는다. 못 찾으면 undefined. */
+/** Reads the width and height from the JPEG SOF marker. undefined if not found. */
 export function jpegSize(b: Buffer): { width: number; height: number } | undefined {
   if (b[0] !== 0xff || b[1] !== 0xd8) return undefined
   let i = 2
@@ -23,10 +23,10 @@ export function jpegSize(b: Buffer): { width: number; height: number } | undefin
   return undefined
 }
 
-/** multipart/x-mixed-replace 본문을 JPEG 단위로 자른다. Content-Length가 있으면 그 길이로, 없으면 다음 경계까지. */
+/** Cuts a multipart/x-mixed-replace body into JPEGs: by Content-Length if present, otherwise up to the next boundary. */
 export class MjpegParser {
   private buf: Buffer = Buffer.alloc(0)
-  /** 본문을 읽는 중이면 길이(-1이면 다음 경계까지). */
+  /** The length while reading a body (-1 means up to the next boundary). */
   private need: number | undefined
   private readonly delim: Buffer
   private readonly nextDelim: Buffer

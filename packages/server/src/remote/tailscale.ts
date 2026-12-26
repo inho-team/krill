@@ -1,13 +1,13 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
-/** Pitter 전용 https 포트. 다른 serve 항목(443 등)은 건드리지 않는다. */
+/** The https port only for Pitter. Other serve entries (such as 443) are left alone. */
 export const TAILSCALE_HTTPS_PORT = 47843
-/** 다른 기기의 pitter 명령이 쓰는 https 포트. 폰 접속과 따로 켜고 끈다. */
+/** The https port used by the pitter command on other devices. Turned on and off separately from phone access. */
 export const CLI_HTTPS_PORT = 47844
 
 export type TailscaleExec = (args: string[]) => Promise<string>
-/** stopped: 주소는 알지만 꺼졌거나 로그인이 풀려 지금은 닿지 않는다. serve를 걸어 두면 켜질 때 붙는다. */
+/** stopped: the address is known, but it is off or signed out and cannot be reached now. With serve set up, it attaches when turned on. */
 export type TailscaleStatus =
   { ok: true; url: string; stopped?: true } | { ok: false; reason: 'missing' | 'error'; error?: string }
 export type Tailscale = {
@@ -24,7 +24,7 @@ const CANDIDATES = [
   '/Applications/Tailscale.app/Contents/MacOS/Tailscale',
 ]
 
-/** 이 컴퓨터의 tailscale CLI 실행기. 없으면 null. */
+/** Runs this computer's tailscale CLI. null if missing. */
 export function systemTailscaleExec(): TailscaleExec | null {
   const bin = CANDIDATES.find((p) => existsSync(p))
   if (!bin) return null
@@ -38,7 +38,7 @@ export function systemTailscaleExec(): TailscaleExec | null {
 
 export function createTailscale(exec: TailscaleExec | null, httpsPort = TAILSCALE_HTTPS_PORT): Tailscale {
   const need = () => {
-    if (!exec) throw new Error('tailscale CLI를 찾지 못했다. Tailscale 앱을 설치하고 로그인하세요.')
+    if (!exec) throw new Error('Could not find the tailscale CLI. Install the Tailscale app and sign in.')
     return exec
   }
   return {
@@ -50,7 +50,8 @@ export function createTailscale(exec: TailscaleExec | null, httpsPort = TAILSCAL
           Self?: { DNSName?: string }
         }
         const dns = s.Self?.DNSName?.replace(/\.$/, '')
-        if (!dns) return { ok: false, reason: 'error', error: 'tailscale status에 DNSName이 없다(로그인 확인)' }
+        if (!dns)
+          return { ok: false, reason: 'error', error: 'tailscale status has no DNSName (check that you are signed in)' }
         const stopped = STOPPED.includes(s.BackendState ?? '')
         return { ok: true, url: `https://${dns}:${httpsPort}`, ...(stopped ? { stopped } : {}) }
       } catch (e) {

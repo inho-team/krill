@@ -12,7 +12,7 @@ vi.mock('../src/agent/Markdown.js', () => ({
 const { AgentItems } = await import('../src/agent/AgentItems.js')
 const { I18nProvider } = await import('../src/i18n/index.js')
 
-test('바뀐 답만 다시 그린다', () => {
+test('redraws only the changed answer', () => {
   const onApprove = () => undefined
   const onAnswer = async () => 'sent' as const
   const ui = (items: AgentItem[]) => (
@@ -20,14 +20,14 @@ test('바뀐 답만 다시 그린다', () => {
       <AgentItems items={items} working onApprove={onApprove} onAnswer={onAnswer} />
     </I18nProvider>
   )
-  const first: AgentItem = { id: 'a1', revision: 1, kind: 'assistant', text: '앞 답' }
-  const r = render(ui([first, { id: 'a2', revision: 1, kind: 'assistant', text: '쓰' }]))
+  const first: AgentItem = { id: 'a1', revision: 1, kind: 'assistant', text: 'Earlier answer' }
+  const r = render(ui([first, { id: 'a2', revision: 1, kind: 'assistant', text: 'Wri' }]))
   drawn.length = 0
-  r.rerender(ui([first, { id: 'a2', revision: 2, kind: 'assistant', text: '쓰는 중' }]))
-  expect(drawn).toEqual(['쓰는 중'])
+  r.rerender(ui([first, { id: 'a2', revision: 2, kind: 'assistant', text: 'Writing' }]))
+  expect(drawn).toEqual(['Writing'])
 })
 
-test('연결이 끊긴 동안에는 승인 단추를 누를 수 없다', () => {
+test('the approval buttons cannot be pressed while disconnected', () => {
   const onApprove = vi.fn()
   const item: AgentItem = {
     id: 'p1',

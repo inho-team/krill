@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/index.js'
 import { ghostBtn, primaryBtn } from '../team/DialogFrame.js'
 import { DiffView } from './DiffView.js'
 
-/** 저장하지 못한 이유와 고를 것. 고르기 전에는 디스크의 파일도 내 글도 바뀌지 않는다. */
+/** Why saving failed, and the choices. Until one is chosen, neither the file on disk nor my text changes. */
 export function SaveProblem({
   draft,
   remote = false,
@@ -13,7 +13,7 @@ export function SaveProblem({
   onMine,
 }: {
   draft: Draft
-  /** 저장한 서버의 파일이다. */
+  /** It is a file on a saved server. */
   remote?: boolean
   onDisk(disk: FileContent): void
   onMine(): void

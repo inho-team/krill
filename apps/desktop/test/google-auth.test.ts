@@ -10,6 +10,7 @@ test('checks the state and PKCE of the approval request, encrypts tokens, and re
   try {
     const file = join(dir, 'auth')
     let challenge = ''
+    const pages: string[] = []
     const request = vi.fn(async (_url: string, options: RequestInit) => {
       const form = new URLSearchParams(String(options.body))
       if (form.has('refresh_token')) {
@@ -33,12 +34,22 @@ test('checks the state and PKCE of the approval request, encrypts tokens, and re
         challenge = q.get('code_challenge')!
         const redirect = q.get('redirect_uri')
         expect((await fetch(redirect + '?code=bad&state=bad')).status).toBe(400)
-        expect((await fetch(redirect + '?code=example&state=' + q.get('state'))).status).toBe(200)
+        const done = await fetch(redirect + '?code=example&state=' + q.get('state'))
+        expect(done.status).toBe(200)
+        pages.push(await done.text())
       },
     }
+    await googleAuth({ ...options, file: join(dir, 'korean'), ko: () => true }).connect()
     const a = googleAuth(options)
     await a.connect()
+    await expect
+      .poll(() => pages)
+      .toEqual([
+        'Pitter 앱에서 연결 결과를 확인해 주세요. 이 창은 닫아도 됩니다.',
+        'Check the connection result in the Pitter app. You can close this window.',
+      ])
     expect(await a.token()).toBe('first')
+    request.mockClear()
     expect(readFileSync(file).includes('refresh-secret')).toBe(false)
     // After a restart, what was read is locked again with the current key (moves files locked with the key from the krill days).
     const seal = vi.fn(async (text: string) => Buffer.from(`new key ${text}`).reverse())
@@ -46,7 +57,7 @@ test('checks the state and PKCE of the approval request, encrypts tokens, and re
     expect(await Promise.all([b.token(), b.token()])).toEqual(['renewed', 'renewed'])
     await expect.poll(() => readFileSync(file).reverse().toString()).toMatch(/^new key .*refresh-secret/)
     expect(seal).toHaveBeenCalledTimes(1)
-    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenCalledTimes(1)
     await b.disconnect()
     expect(existsSync(file)).toBe(false)
     await expect(b.token()).rejects.toThrow()

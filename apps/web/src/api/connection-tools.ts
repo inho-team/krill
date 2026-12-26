@@ -12,23 +12,23 @@ import type { RemoteFilesClient } from './remote-files.js'
 import type { Tab } from './store.js'
 import { connectionIdOf, isSshHost } from './terminal-id.js'
 
-/** 붙는 중에 사용자에게 보이는 창. */
+/** The dialog shown to the user while connecting. */
 export type SshAsk =
   | { kind: 'host_key'; question: HostKeyQuestion }
   | { kind: 'prompt'; prompt: ConnectionPrompt }
   | { kind: 'failed'; connectionId: string; failure: ConnectionFailure }
 
 export type SshState = {
-  /** 처음 읽기 전에는 false. */
+  /** false before the first read. */
   loaded: boolean
   connections: Connection[]
   terminals: ConnectionTerminal[]
-  /** 붙는 중인 연결. */
+  /** The connections being established. */
   connecting: string[]
-  /** 마지막으로 열지 못한 이유. 다시 열면 지운다. */
+  /** Why the last open failed. Cleared when opened again. */
   failed: Record<string, ConnectionFailure>
   ask?: SshAsk | undefined
-  /** 만들기·고치기 창. id가 없으면 새 연결이다. */
+  /** The create/edit dialog. Without an id, it is a new connection. */
   form?: { id?: string } | undefined
 }
 
@@ -45,14 +45,14 @@ type Deps = {
   attach(hostId: string, terminalId: string, title: string): void
 }
 
-/** 처음 그릴 크기. 칸이 붙으면 그 칸의 크기로 바뀐다. */
+/** The size for the first draw. Changes to the pane's size once attached. */
 const SIZE = { cols: 80, rows: 24 }
 
-/** 저장한 서버의 목록과, 물음을 주고받으며 터미널을 여는 일. */
+/** The list of saved servers, and opening a terminal while exchanging prompts. */
 export function createConnectionTools(d: Deps) {
   const patch = (p: Partial<SshState>) => d.set({ ssh: { ...d.get().ssh, ...p } })
   const waiting: { ask: SshAsk; answer(r: Reply): void }[] = []
-  /** 여러 서버를 함께 열어도 창은 하나씩 보인다. */
+  /** Dialogs appear one at a time even when several servers are opened together. */
   const ask = (a: SshAsk) =>
     new Promise<Reply>((answer) => {
       waiting.push({ ask: a, answer })
@@ -74,7 +74,7 @@ export function createConnectionTools(d: Deps) {
     }
   }
 
-  /** 물음이 끝날 때까지 잇는다. 사용자가 그만두거나 열지 못하면 undefined. */
+  /** Continues until the prompts are done. undefined if the user stops or it cannot be opened. */
   const follow = async (id: string, start: () => Promise<ConnectionResult>): Promise<Opened | undefined> => {
     let result = await start()
     for (;;) {
@@ -97,7 +97,7 @@ export function createConnectionTools(d: Deps) {
     }
   }
 
-  /** 붙는 중인 표시와 실패한 까닭을 남기며 연다. */
+  /** Opens while recording the connecting indicator and any failure reason. */
   const begin = async (id: string, start: () => Promise<ConnectionResult>): Promise<Opened | undefined> => {
     const { [id]: _, ...failed } = d.get().ssh.failed
     patch({ connecting: [...d.get().ssh.connecting, id], failed })
@@ -121,13 +121,13 @@ export function createConnectionTools(d: Deps) {
     const opened = await begin(id, () => d.client.open(id, SIZE))
     if (opened?.state !== 'opened') return undefined
     const { terminal } = opened
-    // 목록이 바뀌었다는 알림보다 답이 먼저 와도 열린 터미널로 안다.
+    // Recognizes the open terminal even if the answer arrives before the list change notice.
     const { terminals } = d.get().ssh
     if (!terminals.some((x) => x.terminalId === terminal.terminalId)) patch({ terminals: [...terminals, terminal] })
     return terminal
   }
 
-  /** 여는 중인 파일용 연결. 여러 칸이 함께 열어도 물음은 한 번만 한다. */
+  /** The file connection being opened. Prompts appear only once even when several panes open it together. */
   const openingFiles = new Map<string, Promise<{ home: string } | undefined>>()
   const openFiles = (id: string): Promise<{ home: string } | undefined> => {
     const same = openingFiles.get(id)
@@ -143,7 +143,7 @@ export function createConnectionTools(d: Deps) {
     loadConnections: load,
     openShell,
     openFiles,
-    /** 새 터미널을 탭으로 연다. 붙는 중이면 다시 시작하지 않는다. */
+    /** Opens a new terminal in a tab. Does not start over while already connecting. */
     openConnection: async (id: string): Promise<void> => {
       if (d.get().ssh.connecting.includes(id)) return
       const terminal = await openShell(id)
@@ -151,7 +151,7 @@ export function createConnectionTools(d: Deps) {
       const name = d.get().ssh.connections.find((c) => c.id === id)?.name ?? ''
       d.attach(terminal.hostId, terminal.terminalId, name)
     },
-    /** 떠 있는 창에 답한다. null이면 그만둔다. */
+    /** Answers the open dialog. null stops. */
     answerSsh: (reply: Reply) => {
       const first = waiting.shift()
       patch({ ask: waiting[0]?.ask })
@@ -165,7 +165,7 @@ export function createConnectionTools(d: Deps) {
   }
 }
 
-/** 연결의 이름을 바꾸면 그 터미널과 파일 탭의 이름도 바꾼다. */
+/** Renaming a connection also renames its terminal and file tabs. */
 function retitle(tabs: Tab[], names: Map<string, string>): Tab[] {
   let changed = false
   const next = tabs.map((tab) => {

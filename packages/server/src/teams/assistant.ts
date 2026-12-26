@@ -12,10 +12,10 @@ import type { Store } from '../storage/store.js'
 type Storage = Pick<Store, 'assistant' | 'assistantHome' | 'getSetting' | 'setSetting'>
 const PROFILE = 'assistant.profile'
 const PAST = 'assistant.past'
-/** 다시 열 수 있게 기억하는 앞 대화의 수. */
+/** How many past conversations are remembered so they can be reopened. */
 const PAST_LIMIT = 20
 
-/** 로컬 창과 등록 기기가 공유하는 비서 한 명. 팀이나 작업 탭의 수명과 무관하다. */
+/** The single assistant shared by the local window and registered devices. Independent of the lifetime of teams and work tabs. */
 export class Assistant {
   private busy = false
   private readonly name: string
@@ -28,7 +28,7 @@ export class Assistant {
   ) {
     this.binding = store.assistant.list()[0] as AssistantBinding | undefined
     this.name = (store.assistantHome.list()[0] as string | undefined) ?? 'krill-assistant-' + randomUUID()
-    // 저장한 뒤에 생긴 칸은 기본값으로 채운다. 모델과 강도는 비운 것도 고른 값이라 저장한 대로 둔다.
+    // Fields added after saving are filled with defaults. For model and effort, empty is also a chosen value, so keep them as saved.
     const { model: _m, effort: _e, ...base } = DEFAULT_ASSISTANT
     const saved = store.getSetting<AssistantBot | null>(PROFILE, null)
     this.profile = saved ? { ...base, ...saved } : DEFAULT_ASSISTANT
@@ -43,11 +43,11 @@ export class Assistant {
   get past() {
     return this.before
   }
-  /** 설정을 고친다. 열려 있는 대화는 그대로 두고, 다음에 시작하는 대화부터 쓴다. */
+  /** Changes the settings. The open conversation is left alone; they apply from the next conversation started. */
   patch({ personality, model, effort, ...rest }: AssistantPatch) {
     const now = this.profile
     const next: AssistantBot = { ...now, ...rest, personality: { ...now.personality, ...personality } }
-    // 에이전트를 바꾸면 앞 에이전트의 모델과 강도는 쓸 수 없다.
+    // When the agent changes, the previous agent's model and effort cannot be used.
     if (next.engine !== now.engine) {
       delete next.model
       delete next.effort
@@ -64,9 +64,9 @@ export class Assistant {
     this.profile = next
     this.changed()
   }
-  /** 다음 말부터 새 대화로 시작한다. 앞 대화는 닫지 않고 목록에 남긴다. */
+  /** Starts a new conversation from the next message. The previous one is not closed and stays in the list. */
   renew() {
-    if (this.busy) throw new Error('비서 대화를 준비하고 있습니다. 준비가 끝난 뒤 다시 하세요.')
+    if (this.busy) throw new Error('The assistant conversation is being prepared. Try again once it is ready.')
     if (!this.binding) return
     const past = [this.binding, ...this.before].slice(0, PAST_LIMIT)
     this.store.setSetting(PAST, past)
@@ -75,10 +75,10 @@ export class Assistant {
     this.binding = undefined
     this.changed()
   }
-  /** 새 대화를 시작할 값. 화면은 [Pitter 사용자 요청] 뒤만 보인다. */
+  /** Values to start a new conversation with. The screen shows only what follows [Pitter 사용자 요청]. */
   first(text: string) {
     const { name, engine, model, effort } = this.profile
-    const named = name === DEFAULT_ASSISTANT.name ? '' : `\n사용자가 지은 당신의 이름은 ${JSON.stringify(name)}입니다.`
+    const named = name === DEFAULT_ASSISTANT.name ? '' : `\nThe name the user gave you is ${JSON.stringify(name)}.`
     return {
       agent: engine,
       ...(model ? { model } : {}),
@@ -91,7 +91,7 @@ export class Assistant {
   }
   async start(create: (name: string) => Promise<AssistantBinding>) {
     if (this.busy || this.binding)
-      throw new Error('비서 메인 세션이 이미 열려 있거나 준비 중입니다. 비서 탭에서 확인하세요.')
+      throw new Error('The assistant main session is already open or being prepared. Check the assistant tab.')
     this.busy = true
     try {
       this.store.assistantHome.save('main', this.name, Date.now())

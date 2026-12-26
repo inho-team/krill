@@ -7,7 +7,7 @@ import { mountVideoFileRoute, mountVideoRoutes } from '../src/video/video-routes
 import { VideoError } from '../src/video/video.js'
 import { outputs, setup } from './fake-video.js'
 
-test('렌더 작업을 엔진 인자로 띄우고 진행률과 산출물을 기록한다', async () => {
+test('starts a render job with engine arguments and records the progress and the files made', async () => {
   const t = setup()
   const job = t.video.create({ kind: 'render', episode: t.episode })
   expect(job.status).toBe('running')
@@ -21,7 +21,7 @@ test('렌더 작업을 엔진 인자로 띄우고 진행률과 산출물을 기�
     '--themes',
     join(t.dir, 'themes'),
   ])
-  // 앱의 PATH가 짧아도 엔진이 ffmpeg를 찾게 준비물 폴더를 넘긴다.
+  // Passes the folder of the required tools so that the engine finds ffmpeg even when the app's PATH is short.
   expect(t.children[0]!.env.PATH).toBe(join(t.dir, 'bin'))
 
   t.children[0]!.err('encoder=libx264\n{"type":"progress","frame":10,"to')
@@ -44,7 +44,7 @@ test('렌더 작업을 엔진 인자로 띄우고 진행률과 산출물을 기�
   expect(t.store.videoJobs.list()[0]!.status).toBe('done')
 })
 
-test('게시본은 장면 번호를 끄고 out.publish.mp4로 낸다', () => {
+test('a publish render turns scene numbers off and writes out.publish.mp4', () => {
   const t = setup()
   t.video.create({ kind: 'render', episode: t.episode, final: true, audio: '/a/audio' })
   const args = t.children[0]!.args
@@ -52,7 +52,7 @@ test('게시본은 장면 번호를 끄고 out.publish.mp4로 낸다', () => {
   expect(args.slice(-3)).toEqual(['--audio', '/a/audio', '--no-page-numbers'])
 })
 
-test('한 번에 하나만 돌리고 다음 작업은 줄을 선다', async () => {
+test('runs only one at a time, and the next job waits in line', async () => {
   const t = setup()
   const a = t.video.create({ kind: 'render', episode: t.episode })
   const b = t.video.create({ kind: 'render', episode: t.episode, out: join(t.dir, 'b.mp4') })
@@ -62,22 +62,22 @@ test('한 번에 하나만 돌리고 다음 작업은 줄을 선다', async () =
   expect(t.video.get(a.id).status).toBe('done')
   expect(t.children).toHaveLength(2)
   expect(t.video.get(b.id).status).toBe('running')
-  // 순서는 만든 순서 그대로다.
+  // The order is the order of creation.
   expect(t.video.list().map((j) => j.id)).toEqual([a.id, b.id])
 })
 
-test('실패하면 엔진 종료 코드와 문구를 남기고 진행 기록 줄은 뺀다', async () => {
+test("on failure, keeps the engine's exit code and text and leaves out the progress lines", async () => {
   const t = setup()
   const job = t.video.create({ kind: 'render', episode: t.episode })
-  t.children[0]!.err('encoder=libx264\n장면 2(chart): data가 비었다\n장면 3(map): 지도 데이터가 없다\n')
+  t.children[0]!.err('encoder=libx264\nscene 2 (chart): data is empty\nscene 3 (map): no map data\n')
   await t.children[0]!.exit(2)
   expect(t.video.get(job.id)).toMatchObject({
     status: 'failed',
-    error: { code: 2, message: '장면 2(chart): data가 비었다\n장면 3(map): 지도 데이터가 없다' },
+    error: { code: 2, message: 'scene 2 (chart): data is empty\nscene 3 (map): no map data' },
   })
 })
 
-test('엔진을 실행하지 못하면 실패로 닫고 다음 작업으로 간다', async () => {
+test('when the engine cannot run, closes the job as failed and goes on to the next', async () => {
   const t = setup()
   const a = t.video.create({ kind: 'render', episode: t.episode })
   const b = t.video.create({ kind: 'render', episode: t.episode })
@@ -86,13 +86,13 @@ test('엔진을 실행하지 못하면 실패로 닫고 다음 작업으로 간�
   expect(t.video.get(b.id).status).toBe('running')
 })
 
-test('도는 작업을 취소하면 그 엔진에 SIGTERM, 안 끝나면 SIGKILL을 보낸다', async () => {
+test('cancelling a running job sends SIGTERM to its engine, and SIGKILL when it does not end', async () => {
   const t = setup()
   const job = t.video.create({ kind: 'render', episode: t.episode })
   t.video.cancel(job.id)
   t.video.cancel(job.id)
   expect(t.children[0]!.signals).toEqual(['SIGTERM'])
-  // 끝나기 전에는 아직 도는 중이다.
+  // Until it ends, it is still running.
   expect(t.video.get(job.id).status).toBe('running')
   await new Promise((r) => setTimeout(r, 40))
   expect(t.children[0]!.signals).toEqual(['SIGTERM', 'SIGKILL'])
@@ -101,7 +101,7 @@ test('도는 작업을 취소하면 그 엔진에 SIGTERM, 안 끝나면 SIGKILL
   expect(t.video.get(job.id).error).toBeUndefined()
 })
 
-test('줄 서 있는 작업은 엔진을 띄우지 않고 취소한다', async () => {
+test('a job waiting in line is cancelled without starting the engine', async () => {
   const t = setup()
   t.video.create({ kind: 'render', episode: t.episode })
   const b = t.video.create({ kind: 'render', episode: t.episode })
@@ -110,40 +110,40 @@ test('줄 서 있는 작업은 엔진을 띄우지 않고 취소한다', async (
   expect(t.children).toHaveLength(1)
 })
 
-test('분할의 종료 코드 3은 끝난 것으로 보고 경고를 남긴다', async () => {
+test('exit code 3 of a split counts as done and leaves a warning', async () => {
   const t = setup()
   const take = join(t.dir, 'take.wav')
   writeFileSync(take, '')
   const job = t.video.create({ kind: 'split', episode: t.episode, take })
   expect(t.children[0]!.args).toEqual(['narration', 'split', take, t.episode])
-  t.children[0]!.err('일치도 0.8 미만 문장(파일은 썼다, 확인 필요):\n  n03 0.71\n')
+  t.children[0]!.err('sentences with a match below 0.8 (the files were written, please check):\n  n03 0.71\n')
   await t.children[0]!.exit(3)
   expect(t.video.get(job.id)).toMatchObject({ status: 'done', warning: expect.stringContaining('n03 0.71') })
 })
 
-test('준비물이 없으면 작업을 만들지 않고 이유를 알린다', () => {
+test('creates no job when a required tool is missing, and gives the reason', () => {
   const none = setup({ engine: false })
   expect(none.video.status().engine).toBe(false)
-  expect(() => none.video.create({ kind: 'render', episode: none.episode })).toThrow(/영상 엔진이/)
+  expect(() => none.video.create({ kind: 'render', episode: none.episode })).toThrow(/video engine/)
   const noFfmpeg = setup({ tools: [] })
-  expect(() => noFfmpeg.video.create({ kind: 'render', episode: noFfmpeg.episode })).toThrow(/ffmpeg가 없다/)
+  expect(() => noFfmpeg.video.create({ kind: 'render', episode: noFfmpeg.episode })).toThrow(/ffmpeg is missing/)
   const noWhisper = setup({ tools: ['ffmpeg', 'uv'] })
   expect(noWhisper.video.status()).toEqual({ engine: true, ffmpeg: true, whisper: false, uv: true, sculta: false })
   expect(() => noWhisper.video.create({ kind: 'split', episode: noWhisper.episode, take: '/t.wav' })).toThrow(
-    /whisper-cli가 없다/,
+    /whisper-cli is missing/,
   )
   expect(noWhisper.children).toHaveLength(0)
 })
 
-test('상대 경로와 없는 파일을 거절한다', () => {
+test('refuses relative paths and missing files', () => {
   const t = setup()
-  expect(() => t.video.create({ kind: 'render', episode: 'episode.json' })).toThrow(/절대 경로/)
-  expect(() => t.video.create({ kind: 'render', episode: join(t.dir, 'none.json') })).toThrow(/파일이 없다/)
+  expect(() => t.video.create({ kind: 'render', episode: 'episode.json' })).toThrow(/must be absolute/)
+  expect(() => t.video.create({ kind: 'render', episode: join(t.dir, 'none.json') })).toThrow(/file does not exist/)
   expect(() => t.video.create({ kind: 'render', episode: t.episode, out: join(t.dir, 'a.mov') })).toThrow(/\.mp4/)
   expect(t.children).toHaveLength(0)
 })
 
-test('앱을 다시 켜면 돌던 작업과 줄 서 있던 작업을 실패로 닫는다', async () => {
+test('after an app restart, the running job and the waiting jobs are closed as failed', async () => {
   const t = setup()
   const a = t.video.create({ kind: 'render', episode: t.episode })
   const b = t.video.create({ kind: 'render', episode: t.episode })
@@ -154,12 +154,12 @@ test('앱을 다시 켜면 돌던 작업과 줄 서 있던 작업을 실패로 �
   for (const id of [a.id, b.id])
     expect(again.video.get(id)).toMatchObject({
       status: 'failed',
-      error: { message: expect.stringContaining('앱이 꺼져') },
+      error: { message: expect.stringContaining('The app quit before it finished') },
     })
   expect(again.children).toHaveLength(0)
 })
 
-test('끝난 작업은 최근 것만 남긴다', async () => {
+test('keeps only the recent finished jobs', async () => {
   const t = setup()
   for (let i = 0; i < VIDEO_JOBS_KEPT + 3; i++) {
     t.video.create({ kind: 'render', episode: t.episode })
@@ -170,7 +170,7 @@ test('끝난 작업은 최근 것만 남긴다', async () => {
   expect(t.store.videoJobs.list()).toHaveLength(VIDEO_JOBS_KEPT)
 })
 
-test('wait는 작업이 끝나면 바로, 아니면 시간이 지나 돌아온다', async () => {
+test('wait returns at once when the job ends, and otherwise when time runs out', async () => {
   const t = setup()
   const job = t.video.create({ kind: 'render', episode: t.episode })
   expect((await t.video.wait(job.id, 0.03)).status).toBe('running')
@@ -179,7 +179,7 @@ test('wait는 작업이 끝나면 바로, 아니면 시간이 지나 돌아온�
   expect((await waiting).status).toBe('done')
 })
 
-test('until은 끝날 때까지 기다리고, 신호가 끊기면 작업 없이 돌아온다', async () => {
+test('until waits to the end, and returns without a job when the signal is cut', async () => {
   const t = setup()
   const job = t.video.create({ kind: 'render', episode: t.episode })
   const stop = new AbortController()
@@ -191,7 +191,7 @@ test('until은 끝날 때까지 기다리고, 신호가 끊기면 작업 없이 
   expect((await over)!.status).toBe('failed')
 })
 
-test('검사 결과를 엔진의 JSON에서 읽는다', async () => {
+test("reads the check result from the engine's JSON", async () => {
   const t = setup()
   const checking = t.video.check({ episode: t.episode, deep: true })
   const c = t.children[0]!
@@ -204,8 +204,8 @@ test('검사 결과를 엔진의 JSON에서 읽는다', async () => {
       scenes: 5,
       audio: 'none',
       total_secs: 17.2,
-      errors: [{ code: 'scene', scene: 2, message: '장면 3(flow): 본문 형식 오류' }],
-      warnings: [{ code: 'no_audio', message: '문장 WAV가 없다' }],
+      errors: [{ code: 'scene', scene: 2, message: 'scene 3 (flow): wrong body format' }],
+      warnings: [{ code: 'no_audio', message: 'a sentence WAV is missing' }],
     }) + '\n',
   )
   await c.exit(2)
@@ -215,31 +215,31 @@ test('검사 결과를 엔진의 JSON에서 읽는다', async () => {
     scenes: 5,
     audio: 'none',
     totalSecs: 17.2,
-    errors: [{ code: 'scene', scene: 2, message: '장면 3(flow): 본문 형식 오류' }],
-    warnings: [{ code: 'no_audio', message: '문장 WAV가 없다' }],
+    errors: [{ code: 'scene', scene: 2, message: 'scene 3 (flow): wrong body format' }],
+    warnings: [{ code: 'no_audio', message: 'a sentence WAV is missing' }],
   })
 })
 
-test('짧은 명령이 제한 시간을 넘기면 엔진을 끝내고 오류를 낸다', async () => {
+test('when a short command passes the time limit, ends the engine and raises an error', async () => {
   const t = setup()
   const failing = t.video.schema().catch((e: unknown) => e)
   const e = await failing
   expect(e).toBeInstanceOf(VideoError)
-  expect((e as Error).message).toMatch(/제한 시간/)
+  expect((e as Error).message).toMatch(/time limit/)
   expect(t.children[0]!.signals[0]).toBe('SIGTERM')
 })
 
-test('미리보기는 엔진이 거절한 이유를 그대로 전한다', async () => {
+test('a preview passes on the reason the engine refused unchanged', async () => {
   const t = setup()
   const framing = t.video.frame({ episode: t.episode, at: 'n99.start', out: join(t.dir, 'f.png') }).catch((e) => e)
   t.children[0]!.stdout.write(
-    '{"ok":false,"verdict":"invalid","errors":[{"code":"validation","message":"없는 문장 id: n99"}]}\n',
+    '{"ok":false,"verdict":"invalid","errors":[{"code":"validation","message":"unknown sentence id: n99"}]}\n',
   )
   await t.children[0]!.exit(2)
-  expect(((await framing) as Error).message).toBe('없는 문장 id: n99')
+  expect(((await framing) as Error).message).toBe('unknown sentence id: n99')
 })
 
-test('미리보기는 풀린 시각과 장면, 전체 길이를 준다', async () => {
+test('a preview gives the resolved time, the scene and the total length', async () => {
   const t = setup()
   const out = join(t.dir, 'f.png')
   const framing = t.video.frame({ episode: t.episode, at: '2.0', out })
@@ -248,14 +248,14 @@ test('미리보기는 풀린 시각과 장면, 전체 길이를 준다', async (
   expect(await framing).toEqual({ out, time: 2, frame: 60, scene: 0, kind: 'card', totalSecs: 17.2 })
 })
 
-/** sculta가 있는 기기와 모델 하나. */
+/** A device with sculta, and one model. */
 function modeling() {
   const t = setup({ tools: ['sculta', 'node'], engine: false })
   const model = join(t.dir, 'ep', 'part.sculta')
   writeFileSync(model, '')
   const glb = join(t.dir, 'ep', 'part.glb')
   writeFileSync(glb, 'OLD')
-  /** 가짜 sculta가 --out에 GLB를 쓰고 JSON을 낸 뒤 끝난다. */
+  /** The fake sculta writes a GLB to --out, prints JSON and ends. */
   const answer = async (report: object, code = 0, write = true) => {
     const c = t.children.at(-1)!
     if (write) writeFileSync(c.args.at(-1)!, 'NEW')
@@ -267,7 +267,7 @@ function modeling() {
 const part = { tris: 12, size: [10, 20, 30], watertight: true, verts: 8 }
 const FILES = ['episode.json', 'part.glb', 'part.sculta']
 
-test('모델: 임시 파일에 만든 뒤 GLB를 바꾸고, 지적은 종류별로 묶는다(엔진과 ffmpeg 없이)', async () => {
+test('model: builds into a temporary file and then replaces the GLB, and groups findings by kind (without the engine and ffmpeg)', async () => {
   const t = modeling()
   expect(t.video.status()).toMatchObject({ engine: false, sculta: true })
   const making = t.video.model({ model: t.model })
@@ -285,7 +285,7 @@ test('모델: 임시 파일에 만든 뒤 GLB를 바꾸고, 지적은 종류별�
   ])
   expect(args.at(-1)).not.toBe(t.glb)
   expect(dirname(args.at(-1)!)).toBe(dirname(t.glb))
-  const finding = (p: string) => ({ code: 'PART_INTERSECTION', message: '겹친다', part: p, severity: 'warn' })
+  const finding = (p: string) => ({ code: 'PART_INTERSECTION', message: 'overlap', part: p, severity: 'warn' })
   await t.answer({
     ok: true,
     parts: { s0: part, s1: part },
@@ -295,23 +295,23 @@ test('모델: 임시 파일에 만든 뒤 GLB를 바꾸고, 지적은 종류별�
   expect(await making).toEqual({
     out: t.glb,
     parts: ['s0', 's1'].map((name) => ({ name, size: [10, 20, 30], tris: 12 })),
-    notes: [{ code: 'PART_INTERSECTION', message: '겹친다', parts: ['s0<->s1', 's0<->s2'] }],
+    notes: [{ code: 'PART_INTERSECTION', message: 'overlap', parts: ['s0<->s1', 's0<->s2'] }],
   })
   expect(readFileSync(t.glb, 'utf8')).toBe('NEW')
   expect(t.files()).toEqual(FILES)
 })
 
 test.each([
-  ['문법 오류', { ok: false, error: "line 2: expected ')'" }, 1, /모델 오류: line 2: expected/],
+  ['syntax error', { ok: false, error: "line 2: expected ')'" }, 1, /Model error: line 2: expected/],
   [
-    '열린 부품',
+    'open part',
     { ok: true, parts: { a: { ...part, watertight: false } }, warnings: [], lint: { findings: [] } },
     0,
-    /닫히지 않은 부품: a/,
+    /parts not closed: a/,
   ],
-  ['경고', { ok: true, parts: { a: part }, warnings: ['근사했다'], lint: { findings: [] } }, 0, /근사했다/],
-  ['모르는 응답', { ok: true, pieces: 3 }, 0, /응답을 읽지 못했다.*"pieces":3/],
-])('모델 실패(%s): 이유를 알리고 앞서 만든 GLB를 남긴다', async (_name, report, code, why) => {
+  ['warning', { ok: true, parts: { a: part }, warnings: ['approximated'], lint: { findings: [] } }, 0, /approximated/],
+  ['unknown response', { ok: true, pieces: 3 }, 0, /Could not read the response.*"pieces":3/],
+])('model failure (%s): gives the reason and keeps the GLB made earlier', async (_name, report, code, why) => {
   const t = modeling()
   const making = t.video.model({ model: t.model }).catch((e: unknown) => e)
   await t.answer(report, code)
@@ -322,35 +322,37 @@ test.each([
   expect(t.files()).toEqual(FILES)
 })
 
-test('모델이 제한 시간을 넘기면 끝내고 줄이는 방법을 알린다', async () => {
+test('when a model passes the time limit, ends it and tells how to make it smaller', async () => {
   const t = modeling()
-  await expect(t.video.model({ model: t.model })).rejects.toThrow(/분할 수를 줄인다/)
+  await expect(t.video.model({ model: t.model })).rejects.toThrow(/reduce the segments/)
   expect(t.children[0]!.signals[0]).toBe('SIGTERM')
   expect(readFileSync(t.glb, 'utf8')).toBe('OLD')
 })
 
-test('모델: sculta나 node가 없거나 경로가 틀리면 띄우지 않는다', async () => {
+test('model: starts nothing when sculta or node is missing or a path is wrong', async () => {
   const none = setup({ tools: ['node'] })
   await expect(none.video.model({ model: '/a.sculta' })).rejects.toThrow(/npm install -g sculta-3d@/)
   const noNode = setup({ tools: ['sculta'] })
   expect(noNode.video.status().sculta).toBe(false)
-  await expect(noNode.video.model({ model: '/a.sculta' })).rejects.toThrow(/node가 없다/)
+  await expect(noNode.video.model({ model: '/a.sculta' })).rejects.toThrow(/There is no node/)
   const t = modeling()
-  await expect(t.video.model({ model: 'part.sculta' })).rejects.toThrow(/절대 경로/)
+  await expect(t.video.model({ model: 'part.sculta' })).rejects.toThrow(/must be absolute/)
   await expect(t.video.model({ model: t.episode })).rejects.toThrow(/\.sculta/)
   await expect(t.video.model({ model: t.model, out: join(t.dir, 'a.obj') })).rejects.toThrow(/\.glb/)
-  await expect(t.video.model({ model: t.model, out: join(t.dir, 'none/a.glb') })).rejects.toThrow(/출력 폴더가 없다/)
+  await expect(t.video.model({ model: t.model, out: join(t.dir, 'none/a.glb') })).rejects.toThrow(
+    /No such output folder/,
+  )
   expect([...none.children, ...noNode.children, ...t.children]).toHaveLength(0)
 })
 
-test('산출물 주소는 그 작업의 파일만 가리키고 만료된다', async () => {
+test('an output address points only to files of that job, and expires', async () => {
   const t = setup()
   const job = t.video.create({ kind: 'render', episode: t.episode })
   const out = join(dirname(t.episode), 'out.mp4')
   outputs(out)
   await t.children[0]!.exit(0)
-  expect(() => t.video.link(job.id, 'episode.json')).toThrow(/없는 파일/)
-  expect(() => t.video.link(job.id, '../ep/out.mp4')).toThrow(/없는 파일/)
+  expect(() => t.video.link(job.id, 'episode.json')).toThrow(/no such file/)
+  expect(() => t.video.link(job.id, '../ep/out.mp4')).toThrow(/no such file/)
   const { url } = t.video.link(job.id, 'out.mp4')
   const token = url.split('/').at(-1)!
   expect(t.video.linked(token)).toBe(out)
@@ -359,7 +361,7 @@ test('산출물 주소는 그 작업의 파일만 가리키고 만료된다', as
   expect(t.video.linked(token)).toBeUndefined()
 })
 
-test('화면 라우트: 만들고 취소하고, 주소로 받은 파일은 Range를 지킨다', async () => {
+test('screen routes: create and cancel, and a file fetched by address respects Range', async () => {
   const t = setup()
   const app = new Hono()
   mountVideoFileRoute(app, t.video)
@@ -405,7 +407,7 @@ test('화면 라우트: 만들고 취소하고, 주소로 받은 파일은 Range
   expect(existsSync(out)).toBe(true)
 })
 
-test('부른 세션을 알게 되면 목록에 붙이고, 저장한 기록에는 남기지 않는다', () => {
+test('once the calling session is known it is added to the list, and it is not left in the saved record', () => {
   const t = setup()
   t.video.create({ kind: 'render', episode: t.episode, me: 'root' })
   expect(t.snaps.at(-1)!.jobs[0]!.session).toBeUndefined()

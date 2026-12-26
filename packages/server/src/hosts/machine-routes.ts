@@ -5,8 +5,8 @@ import type { HostsService } from './hosts-service.js'
 import { toApiError } from '../shared/http.js'
 
 /**
- * 상태 줄이 쓰는 기기 정보: 포트, 리소스, 에이전트 CLI 업데이트.
- * 읽기는 누구나, 프로세스를 끝내거나 CLI를 올리는 일은 외부에서 잠금을 푼 뒤에만 한다.
+ * Device information used by the status bar: ports, resources, agent CLI updates.
+ * Anyone can read; ending a process or updating a CLI from outside requires opening the lock first.
  */
 export function mountMachineRoutes(
   app: Hono,
@@ -24,7 +24,7 @@ export function mountMachineRoutes(
     }
   }
   const locked = (c: Context) =>
-    c.json({ code: 'locked', message: '원격 관리 잠금을 풀어야 한다.' } satisfies ApiError, 403)
+    c.json({ code: 'locked', message: 'The remote admin lock must be opened.' } satisfies ApiError, 403)
   const bad = (c: Context, message: string) => c.json({ code: 'bad_request', message } satisfies ApiError, 400)
 
   app.get(
@@ -46,13 +46,13 @@ export function mountMachineRoutes(
   app.post(`${base}/ports/stop`, async (c) => {
     if (!unlocked(c)) return locked(c)
     const body = StopPortRequest.safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return bad(c, 'pid와 port가 필요하다.')
+    if (!body.success) return bad(c, 'pid and port are required.')
     return handle((m) => m.machine.stopPort(m.conn, body.data))(c)
   })
   app.post(`${base}/cli-updates`, async (c) => {
     if (!unlocked(c)) return locked(c)
     const body = RunCliUpdateRequest.safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return bad(c, 'agent가 필요하다.')
+    if (!body.success) return bad(c, 'agent is required.')
     return handle((m) => m.machine.runUpdate(m.conn, body.data.agent))(c)
   })
 }

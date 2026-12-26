@@ -16,13 +16,13 @@ import { TOKEN } from './helpers.js'
 
 const index = (conn: unknown) => Number((conn as { endpoint: string }).endpoint.split('/').at(-1))
 const mine = { me: 'me', here: folder('/p/krill/src') }
-const NAME = 'mac / krill / main / claude (세션 me)'
+const NAME = 'mac / krill / main / claude (session me)'
 const CLEAR: AgentLoad = { working: false, asks: 0, queued: 0, background: 0 }
-const unknown = () => Promise.reject(new OrcaRpcError('agent.show', 'agent_unknown', '없음'))
+const unknown = () => Promise.reject(new OrcaRpcError('agent.show', 'agent_unknown', 'none'))
 
-/** 맥의 me가 맥미니의 you를 멈추고 닫는 상황. 정지는 상태를 after로 바꾸고, 닫기는 목록에서 뺀다. */
+/** me on the Mac stops and closes you on the remote Mac. A stop changes the status to after, and a close removes it from the list. */
 async function setup(o: { you?: Parameters<typeof agent>[0]; over?: Partial<OrcaDeps>; mini?: Partial<Fake> } = {}) {
-  const you = agent({ sessionId: 'you', title: '한도가 찬 일', ...o.you })
+  const you = agent({ sessionId: 'you', title: 'Work that hit the limit', ...o.you })
   const macs = [agent({ sessionId: 'me', status: 'working' })]
   const minis = [you]
   const w = {
@@ -34,7 +34,7 @@ async function setup(o: { you?: Parameters<typeof agent>[0]; over?: Partial<Orca
     main: undefined as AssistantBinding | undefined,
     now: 0,
   }
-  /** orca에 보낸 것. */
+  /** What was sent to orca. */
   const did: string[] = []
   const t = await rig(
     [
@@ -85,13 +85,13 @@ async function setup(o: { you?: Parameters<typeof agent>[0]; over?: Partial<Orca
   }
 }
 
-test('멈추기: 확인한 뒤 답하고, 채팅은 남고, 누가 했는지 남긴다', async () => {
+test('stop: answers after checking, the chat stays, and who did it is recorded', async () => {
   const t = await setup()
   expect(await t.stop()).toEqual({
     hostId: t.ids[1],
     host: 'mini',
     sessionId: 'you',
-    title: '한도가 찬 일',
+    title: 'Work that hit the limit',
     worktreeId: 'r1::/p/krill',
     outcome: 'stopped',
     waited: false,
@@ -103,13 +103,13 @@ test('멈추기: 확인한 뒤 답하고, 채팅은 남고, 누가 했는지 남
   expect(t.sessions.marks('you')).toEqual([{ act: 'stop', done: true, by: NAME, at: expect.any(Number) }])
 })
 
-test('쉬는 채팅에는 정지를 보내지 않고 기록하지도 않는다', async () => {
+test('does not send a stop to an idle chat and records nothing', async () => {
   const t = await setup({ you: { status: 'idle' } })
   expect((await t.stop()).outcome).toBe('idle')
   expect([t.did, t.sessions.marks('you')]).toEqual([[], []])
 })
 
-test('멈춘 것을 확인하지 못하면 그렇게 답하고, close --stop도 닫지 않는다', async () => {
+test('says so when the stop cannot be confirmed, and close --stop does not close either', async () => {
   const t = await setup()
   t.w.after = () => undefined
   expect((await t.stop()).outcome).toBe('unstopped')
@@ -118,7 +118,7 @@ test('멈춘 것을 확인하지 못하면 그렇게 답하고, close --stop도 
   expect(t.sessions.marks('you').map((m) => m.done)).toEqual([false, false])
 })
 
-test('멈추면서 목록에서 빠진 채팅은 열린 곳이 없을 때만 멈춘 것이다', async () => {
+test('a chat that left the list while stopping counts as stopped only when it is open nowhere', async () => {
   const t = await setup()
   t.w.after = () => void (t.w.minis.length = 0)
   expect((await t.stop()).outcome).toBe('stopped')
@@ -127,11 +127,11 @@ test('멈추면서 목록에서 빠진 채팅은 열린 곳이 없을 때만 멈
   expect((await u.stop()).outcome).toBe('unstopped')
 })
 
-test('사람을 기다리던 채팅과 남은 글, 백그라운드 작업을 알리고, 모르면 모른다고 한다', async () => {
+test('tells about a chat that was waiting for a person, texts left over and background tasks, and says unknown when it does not know', async () => {
   const t = await setup({ you: { status: 'attention' } })
   t.w.load = { ...CLEAR, queued: 2, background: 1 }
   expect(await t.stop()).toMatchObject({ outcome: 'stopped', waited: true, queued: 2, background: 1 })
-  // 정지하면 함께 끝난 백그라운드 작업도 알린다.
+  // Also tells about background tasks that ended with the stop.
   const v = await setup()
   v.w.load = { ...CLEAR, background: 3 }
   v.w.after = () => {
@@ -140,19 +140,19 @@ test('사람을 기다리던 채팅과 남은 글, 백그라운드 작업을 알
   }
   expect(await v.close(true)).toMatchObject({ outcome: 'closed', background: 1, ended: 2 })
   const u = await setup()
-  u.w.load = new Error('읽지 못함')
+  u.w.load = new Error('could not read')
   expect(await u.stop()).toMatchObject({ outcome: 'stopped', queued: null, background: null, ended: null })
 })
 
-test('백그라운드 작업 목록이 정지보다 늦게 비어도 함께 끝났다고 답한다', async () => {
+test('answers that they ended together even when the background task list empties later than the stop', async () => {
   const t = await setup()
   let reads = 0
-  // 정지 전에 한 번, 정지 직후에 한 번은 아직 있다고 한다.
+  // Once before the stop and once right after it, it says they are still there.
   t.deps.agentLoad = async () => ({ ...CLEAR, background: ++reads <= 2 ? 1 : 0 })
   expect(await t.stop()).toMatchObject({ outcome: 'stopped', background: 0, ended: 1 })
 })
 
-test('기다리는 상태가 남은 채팅은 도는 차례와 물음이 모두 없다고 할 때만 멈춘 것이다', async () => {
+test('a chat still marked waiting counts as stopped only when there is neither a running turn nor a question', async () => {
   for (const [load, outcome] of [
     [CLEAR, 'stopped'],
     [{ ...CLEAR, asks: 1 }, 'unstopped'],
@@ -167,7 +167,7 @@ test('기다리는 상태가 남은 채팅은 도는 차례와 물음이 모두 
   }
 })
 
-test('쉬는 채팅을 닫는다', async () => {
+test('closes an idle chat', async () => {
   const t = await setup({ you: { status: 'idle' } })
   t.w.load = { ...CLEAR, queued: 1 }
   expect(await t.close()).toMatchObject({ outcome: 'closed', queued: 1, worktreeId: 'r1::/p/krill' })
@@ -175,11 +175,11 @@ test('쉬는 채팅을 닫는다', async () => {
   expect(t.sessions.marks('you')).toMatchObject([{ act: 'close', done: true, by: NAME }])
 })
 
-test('일하는 중이거나, 사람을 기다리거나, 백그라운드 작업이 돌면 닫지 않는다', async () => {
+test('does not close while working, while waiting for a person or while background tasks run', async () => {
   for (const [you, load, why] of [
-    [{ status: 'working' }, CLEAR, '아직 일하는 중이다'],
-    [{ status: 'attention' }, CLEAR, '사람의 답(승인이나 질문)을 기다리는 채팅이다'],
-    [{ status: 'idle' }, { ...CLEAR, background: 2 }, '백그라운드 작업 2개가 돈다'],
+    [{ status: 'working' }, CLEAR, 'It is still working'],
+    [{ status: 'attention' }, CLEAR, 'The chat is waiting for a person to answer (an approval or a question)'],
+    [{ status: 'idle' }, { ...CLEAR, background: 2 }, 'Background tasks are running: 2'],
   ] as const) {
     const t = await setup({ you })
     t.w.load = load
@@ -191,7 +191,7 @@ test('일하는 중이거나, 사람을 기다리거나, 백그라운드 작업�
   }
 })
 
-test('--stop이면 멈춘 것을 확인한 뒤 닫는다', async () => {
+test('with --stop, closes after confirming the stop', async () => {
   const t = await setup({ you: { status: 'attention' } })
   expect(await t.close(true)).toMatchObject({ outcome: 'closed', waited: true })
   expect(t.did).toEqual(['stop 1 you', 'close 1 you'])
@@ -201,14 +201,14 @@ test('--stop이면 멈춘 것을 확인한 뒤 닫는다', async () => {
   ])
 })
 
-test('닫힌 것을 확인하지 못하면 그렇게 답한다', async () => {
+test('says so when the close cannot be confirmed', async () => {
   const t = await setup({ you: { status: 'idle' } })
   t.w.closes = false
   expect((await t.close()).outcome).toBe('unclosed')
   expect(t.sessions.marks('you')).toMatchObject([{ act: 'close', done: false }])
 })
 
-test('이미 닫힌 채팅은 그렇게 답하고, 모르는 채팅과 멈추기는 없다고 답한다', async () => {
+test('says so for a chat already closed, and answers missing for an unknown chat and for a stop', async () => {
   const t = await setup({
     over: { agentRoot: async (c, id) => (index(c) === (id === 'you' ? 1 : 0) ? id : unknown()) },
   })
@@ -220,41 +220,41 @@ test('이미 닫힌 채팅은 그렇게 답하고, 모르는 채팅과 멈추기
   expect([t.did, u.did]).toEqual([[], []])
 })
 
-test('자기 자신은 멈추거나 닫지 못한다(/clear한 채팅도)', async () => {
+test('cannot stop or close itself (nor a chat after /clear)', async () => {
   const t = await setup()
-  expect((await failure(t.stop('me'))).message).toBe('자기 자신은 멈출 수 없다.')
-  expect((await failure(t.close(true, 'me'))).message).toBe('자기 자신은 닫을 수 없다.')
-  // 지금 ID는 me-2, 목록의 ID는 me.
+  expect((await failure(t.stop('me'))).message).toBe('You cannot stop yourself.')
+  expect((await failure(t.close(true, 'me'))).message).toBe('You cannot close yourself.')
+  // The current ID is me-2, the ID in the list is me.
   const u = await setup({ over: { agentRoot: async (_c, id) => (id === 'me-2' ? 'me' : id) } })
-  expect((await failure(u.stop('me', undefined, { ...mine, me: 'me-2' }))).message).toContain('자기 자신')
-  // 자신이 누구인지 확인하지 못하면 하지 않는다.
+  expect((await failure(u.stop('me', undefined, { ...mine, me: 'me-2' }))).message).toContain('yourself')
+  // It does nothing when it cannot confirm who it is.
   const v = await setup({ over: { agentRoot: () => Promise.reject(new Error('x')) } })
   v.w.macs[0]!.sessionId = 'other'
   expect((await failure(v.stop('other'))).status).toBe(502)
   expect([t.did, u.did, v.did]).toEqual([[], [], []])
 })
 
-test('비서의 메인 대화는 멈추거나 닫지 못한다(/clear한 뒤에도)', async () => {
+test('cannot stop or close the main conversation of the assistant (even after /clear)', async () => {
   const t = await setup({ over: { agentRoot: async (_c, id) => (id === 'main-2' ? 'you' : id) } })
   for (const sessionId of ['you', 'main-2']) {
     t.w.main = { hostId: t.ids[1]!, worktreeId: 'w', sessionId } as AssistantBinding
-    expect((await failure(t.stop())).message).toBe('비서의 메인 대화는 멈출 수 없다.')
-    expect((await failure(t.close(true))).message).toBe('비서의 메인 대화는 닫을 수 없다.')
+    expect((await failure(t.stop())).message).toBe("You cannot stop the assistant's main conversation.")
+    expect((await failure(t.close(true))).message).toBe("You cannot close the assistant's main conversation.")
   }
   expect(t.did).toEqual([])
 })
 
-test('터미널 에이전트는 이유를 답하고 건드리지 않는다', async () => {
+test('gives the reason for a terminal agent and does not touch it', async () => {
   const t = await setup({ you: { kind: 'terminal' } })
   for (const act of [() => t.stop(), () => t.close(true)]) {
     const e = await failure(act())
     expect(e.status).toBe(400)
-    expect(e.message).toContain('터미널에서 도는 에이전트')
+    expect(e.message).toContain('an agent running in a terminal')
   }
   expect(t.did).toEqual([])
 })
 
-test('허용하지 않은 기기는 자기 기기의 채팅에만 쓴다', async () => {
+test('a device without permission writes only to chats on its own device', async () => {
   const t = await setup()
   t.w.macs.push(agent({ sessionId: 'far' }))
   const by = remote(t.ids[1]!)
@@ -264,13 +264,13 @@ test('허용하지 않은 기기는 자기 기기의 채팅에만 쓴다', async
   expect((await t.stop('you', by)).outcome).toBe('stopped')
   t.w.after = () => void (t.w.macs[1]!.status = 'idle')
   expect((await t.stop('far', remote(t.ids[1]!, true))).outcome).toBe('stopped')
-  // 닫힌 채팅이라도 다른 기기의 것은 알려 주지 않는다.
+  // A closed chat is not told either when it belongs to another device.
   t.w.macs.length = 1
   const gone = await setup({ mini: { root: unknown } })
   expect((await failure(gone.close(false, 'closed', remote(gone.ids[1]!)))).status).toBe(403)
 })
 
-test('여러 기기에 있으면 고르지 않고, 연결이 끊긴 기기에는 보내지 않는다', async () => {
+test('does not pick one when it is on several devices, and does not send to a disconnected device', async () => {
   const t = await setup()
   t.w.macs.push(agent({ sessionId: 'you' }))
   expect((await failure(t.stop())).message).toContain('--host')
@@ -279,10 +279,10 @@ test('여러 기기에 있으면 고르지 않고, 연결이 끊긴 기기에는
   expect([t.did, u.did]).toEqual([[], []])
 })
 
-test('보내지 못한 것이 확실하면 기록을 지우고, 모르면 남긴다', async () => {
+test('deletes the record when it certainly was not sent, and keeps it when unknown', async () => {
   for (const [e, status, marks] of [
-    [new OrcaRpcError('agentSession.cancel', 'x', '안 된다'), 502, 0],
-    [new SendOutcomeUnknown('agentSession.cancel', new Error('끊김')), 504, 1],
+    [new OrcaRpcError('agentSession.cancel', 'x', 'not allowed'), 502, 0],
+    [new SendOutcomeUnknown('agentSession.cancel', new Error('disconnected')), 504, 1],
   ] as const) {
     const t = await setup({ over: { stopAgent: () => Promise.reject(e) } })
     expect((await failure(t.stop())).status).toBe(status)
@@ -292,7 +292,7 @@ test('보내지 못한 것이 확실하면 기록을 지우고, 모르면 남긴
 
 const task = (hostId: string, owner: SavedTask['owner'], state: SavedTask['state']): SavedTask => ({
   id: 'tk_1',
-  title: '일',
+  title: 'Task',
   agent: 'claude',
   state,
   owner,
@@ -307,7 +307,7 @@ const task = (hostId: string, owner: SavedTask['owner'], state: SavedTask['state
   updatedAt: 1,
 })
 
-test('자신이 맡긴 일의 채팅은 task 명령으로 하게 하고, 닫으면 작업에도 남긴다', async () => {
+test('the chat of work it handed out goes through the task command, and a close is recorded in the task too', async () => {
   const t = await setup()
   t.tasks.save(task(t.ids[1]!, { hostId: t.ids[0], sessionId: 'me', chat: true }, 'working'))
   expect((await failure(t.stop())).message).toContain('pitter task stop tk_1')
@@ -318,7 +318,7 @@ test('자신이 맡긴 일의 채팅은 task 명령으로 하게 하고, 닫으�
   expect(t.tasks.get('tk_1')!.chatClosed).toBe(true)
 })
 
-test('경로: 명령으로 멈추고 닫으며, 닫힌 채팅을 조회하면 누가 닫았는지 답한다', async () => {
+test('routes: stops and closes by command, and looking up a closed chat answers who closed it', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'krill-sessions-'))
   const agents = [agent({ sessionId: 'you', status: 'idle' })]
   const orca = {
@@ -332,7 +332,7 @@ test('경로: 명령으로 멈추고 닫으며, 닫힌 채팅을 조회하면 �
     externalPort: 0,
     cliPort: 0,
     tailscale: async () => {
-      throw new Error('없음')
+      throw new Error('none')
     },
     orca,
   } as Parameters<typeof startPitterServer>[0] & { x?: RemoteStatus })
@@ -358,5 +358,5 @@ test('경로: 명령으로 멈추고 닫으며, 닫힌 채팅을 조회하면 �
   expect(await call('/close', { from, stop: false })).toMatchObject({ body: { halt: { outcome: 'closed' } } })
   const gone = await call('')
   expect(gone.status).toBe(404)
-  expect(gone.body.message).toMatch(/^세션이 없다: you\. 마지막 기록: \d{4}-\d\d-\d\d \d\d:\d\d 닫음: /)
+  expect(gone.body.message).toMatch(/^No such session: you\. Last record: \d{4}-\d\d-\d\d \d\d:\d\d 닫음: /)
 })

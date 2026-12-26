@@ -282,7 +282,7 @@ export const orcaComputer = {
         throw new OrcaRpcError(
           'computer.typeText',
           'unsupported_capability',
-          "'orca on this device cannot type into a chosen element. Click the element, then type without --element.'",
+          'orca on this device cannot type into a chosen element. Click the element, then type without --element.',
         )
     }
     const [name, params] = callFor(a)

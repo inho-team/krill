@@ -35,7 +35,7 @@ const more = (item: string) => {
   openMore()
   fireEvent.click(screen.getByRole('menuitem', { name: item }))
 }
-/** ⋮에서 나누고 서버가 새 터미널을 열어 준다. */
+/** Splits from ⋮, and the server opens a new terminal. */
 async function split({ fake }: Rig, terminalId: string) {
   more('Split right')
   const open = fake.sent.filter((m) => m.type === 'terminal.open').at(-1) as { reqId: string; worktreeId: string }
@@ -45,7 +45,7 @@ async function split({ fake }: Rig, terminalId: string) {
 }
 const panes = () => screen.queryAllByRole('button', { name: /^Pane \d/ })
 
-test('칸이 하나면 칸 줄이 없고, 나누면 생기며 새 칸을 보인다', async () => {
+test('a single pane has no pane row; splitting adds one and shows the new pane', async () => {
   const r = await rig()
   expect(panes()).toHaveLength(0)
   await split(r, 'term-2')
@@ -53,7 +53,7 @@ test('칸이 하나면 칸 줄이 없고, 나누면 생기며 새 칸을 보인�
   expect(shown()).toEqual(['term-2'])
 })
 
-test('칸을 고르면 그 터미널만 그린다', async () => {
+test('choosing a pane draws only that terminal', async () => {
   const r = await rig()
   await split(r, 'term-2')
   fireEvent.click(panes()[0]!)
@@ -61,7 +61,7 @@ test('칸을 고르면 그 터미널만 그린다', async () => {
   expect(panes()[0]!.getAttribute('aria-pressed')).toBe('true')
 })
 
-test('터미널 끝내기는 보고 있는 칸을 끝내고, 남은 칸을 보인다', async () => {
+test('End terminal ends the pane being viewed and shows the one left', async () => {
   const r = await rig()
   await split(r, 'term-2')
   fireEvent.click(panes()[0]!)
@@ -73,7 +73,7 @@ test('터미널 끝내기는 보고 있는 칸을 끝내고, 남은 칸을 보�
   expect(panes()).toHaveLength(0)
 })
 
-test('목록에서 나뉜 칸의 터미널을 열면 그 칸을 보인다', async () => {
+test('opening the terminal of a split pane from the list shows that pane', async () => {
   const r = await rig()
   await split(r, 'term-2')
   act(() => r.store.attachTerminal('h1', 'term-1', 'zsh'))
@@ -81,7 +81,7 @@ test('목록에서 나뉜 칸의 터미널을 열면 그 칸을 보인다', asyn
   expect(shown()).toEqual(['term-1'])
 })
 
-test('에이전트 탭의 ⋮에도 데스크톱과 같은 항목이 있다', async () => {
+test('⋮ of an agent tab has the same items as on desktop', async () => {
   const { fake, store } = await rig()
   act(() => fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] }))
   act(() => store.attachAgent('h1', 's1'))
@@ -90,7 +90,7 @@ test('에이전트 탭의 ⋮에도 데스크톱과 같은 항목이 있다', as
   expect(items).toEqual(['Open in terminal', 'Close session', 'Close tab'])
 })
 
-test('데스크톱 메뉴는 칸을 주지 않으면 마지막 칸을 끝낸다', async () => {
+test('the desktop menu ends the last pane when no pane is given', async () => {
   const r = await rig()
   await split(r, 'term-2')
   fireEvent.click(panes()[0]!)

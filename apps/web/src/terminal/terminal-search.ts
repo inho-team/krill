@@ -1,4 +1,4 @@
-// Orca의 검색어 정규화와 검색 강조 색을 가져왔다. 출처는 NOTICE.md에 있다.
+// Query normalization and search highlight colors taken from Orca. The source is in NOTICE.md.
 import type { SearchAddon } from '@xterm/addon-search'
 export function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -24,7 +24,7 @@ export function safeFind(
   }
 }
 
-// 받침이 있는 음절을 그 앞부분만으로 잘못 찾지 않는다.
+// Does not wrongly match a syllable with a final consonant by its first part alone.
 const DECOMPOSED_LETTER_TAIL = '[\\u0300-\\u0344\\u0346-\\u036f\\u11a8-\\u11ff\\u3099\\u309a]'
 
 const CAPITAL_BY_LOWERCASE = new Map(
@@ -34,7 +34,7 @@ const CAPITAL_BY_LOWERCASE = new Map(
   ]),
 )
 
-// macOS의 파일명과 입력한 한글이 서로 다른 정규화 형식이어도 찾는다.
+// Matches even when macOS file names and typed Hangul use different normalization forms.
 function matchEitherNormalForm(term: string, options?: SearchOptions): [string, SearchOptions] {
   const composed = term.normalize('NFC')
   if (options?.regex || composed === term.normalize('NFD')) {
@@ -81,7 +81,7 @@ export function buildTerminalSearchOptions(state: {
   }
 }
 
-/** Orca는 정규화하거나 정규식을 만들기 전에 검색어를 UTF-8 기준 2KiB로 제한한다. */
+/** Orca limits the query to 2KiB of UTF-8 before normalizing it or building a regular expression. */
 export function terminalSearchError(query: string, regex: boolean) {
   if (query.length > 2048 || new TextEncoder().encode(query).length > 2048) return 'term.shortenSearch'
   if (regex) {

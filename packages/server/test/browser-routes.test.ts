@@ -56,7 +56,7 @@ async function rig(withHost = true, orca = fakeOrca().deps) {
   return { server, fake, call }
 }
 
-/** 받은 메시지를 모은다. until이 참이 되면 끝난다. */
+/** Collects received messages. Ends when until becomes true. */
 function listen(url: string, headers: Record<string, string> = {}) {
   const got: ServerMessage[] = []
   const ws = new WebSocket(url, { headers })
@@ -65,7 +65,7 @@ function listen(url: string, headers: Record<string, string> = {}) {
 }
 const P = '/api/v1/browser/pages'
 
-test('로컬 화면은 탭을 열고 옮기고 닫으며, 바뀐 목록을 WebSocket으로 받는다', async () => {
+test('a local screen opens, moves and closes tabs, and gets the changed list over WebSocket', async () => {
   const { server, fake, call } = await rig()
   const l = listen(`${server.url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`)
   await l.opened
@@ -103,21 +103,21 @@ test('로컬 화면은 탭을 열고 옮기고 닫으며, 바뀐 목록을 WebSo
   l.ws.close()
 })
 
-test('찾기, 검색, 방문 기록, 받은 파일을 경로로 다룬다', async () => {
+test('find, search, browsing history and downloads are handled by routes', async () => {
   const { server, fake, call } = await rig()
   server.browser.openMine('example.com')
-  fake.events.state('me-p1', { title: '예시', loading: false })
-  expect(await call('POST', `${P}/me-p1/act`, { do: 'find', text: '하늘' })).toMatchObject({
+  fake.events.state('me-p1', { title: 'Example', loading: false })
+  expect(await call('POST', `${P}/me-p1/act`, { do: 'find', text: 'sky' })).toMatchObject({
     status: 200,
     body: { active: 1, total: 3 },
   })
   expect((await call('POST', `${P}/me-p1/act`, { do: 'launch' })).status).toBe(400)
   expect((await call('PUT', '/api/v1/browser/search', { engine: 'bing' })).status).toBe(200)
-  expect((await call('POST', `${P}/me-p1/navigate`, { url: '하늘 색' })).status).toBe(400)
-  expect((await call('POST', `${P}/me-p1/navigate`, { url: '하늘 색', typed: true })).status).toBe(200)
+  expect((await call('POST', `${P}/me-p1/navigate`, { url: 'sky color' })).status).toBe(400)
+  expect((await call('POST', `${P}/me-p1/navigate`, { url: 'sky color', typed: true })).status).toBe(200)
   expect(fake.calls.at(-1)).toMatch(/^navigate me-p1 https:\/\/www\.bing\.com\/search/)
   const H = '/api/v1/browser/history'
-  expect(await call('GET', `${H}?q=${encodeURIComponent('예시')}`)).toMatchObject({
+  expect(await call('GET', `${H}?q=${encodeURIComponent('Example')}`)).toMatchObject({
     body: { visits: [{ url: 'https://example.com/' }] },
   })
   await call('DELETE', `${H}?url=${encodeURIComponent('https://example.com/')}`)
@@ -129,10 +129,10 @@ test('찾기, 검색, 방문 기록, 받은 파일을 경로로 다룬다', asyn
   expect((await call('POST', '/api/v1/browser/reopen')).body).toMatchObject({ page: { id: 'me-p2' } })
 })
 
-test('폰은 가져온 공간에서도 맥의 창과 파일을 건드리는 일을 시키지 못한다', async () => {
+test('a phone cannot do things that touch the Mac window or files, even in a space it took over', async () => {
   const { server, fake, call } = await rig()
   const { from } = await phone(call)
-  const { id } = server.browserAgents.create({ name: '조사' })
+  const { id } = server.browserAgents.create({ name: 'Research' })
   const p = server.browser.openPage(id, 'https://example.com/')
   await server.browserAgents.take(id, true)
   for (const body of [{ do: 'devtools' }, { do: 'external' }, { do: 'trust' }, { do: 'view', id: 'tablet' }])
@@ -141,12 +141,12 @@ test('폰은 가져온 공간에서도 맥의 창과 파일을 건드리는 일�
   expect(fake.calls.filter((c) => c.startsWith('act'))).toEqual([`act ${p.id} {"do":"forward"}`])
 })
 
-test('거절 이유를 코드로 답한다', async () => {
+test('answers the reason for a refusal as a code', async () => {
   const { server, call } = await rig()
   expect(await call('POST', P, { url: 'example.com' }, {})).toMatchObject({ status: 401 })
   expect(await call('POST', P, { url: 'file:///etc/hosts' })).toMatchObject({ status: 400, body: { code: 'bad_url' } })
   expect(await call('POST', P, { url: server.url })).toMatchObject({ status: 400, body: { code: 'blocked_url' } })
-  // 다른 기기의 명령이 들어오는 포트도 Pitter 것이다.
+  // The port where commands from other devices arrive is Pitter's too.
   expect(await call('POST', P, { url: 'http://127.0.0.1:47803/' })).toMatchObject({
     status: 400,
     body: { code: 'blocked_url' },
@@ -155,7 +155,7 @@ test('거절 이유를 코드로 답한다', async () => {
   expect(await call('DELETE', `${P}/me-p9`)).toMatchObject({ status: 404, body: { code: 'page_closed' } })
 })
 
-test('호스트가 없는 환경은 쓸 수 없다고 답한다', async () => {
+test('answers that it is unavailable where there is no host', async () => {
   const { call } = await rig(false)
   expect(await call('POST', P, { url: 'example.com' })).toMatchObject({
     status: 503,
@@ -163,7 +163,7 @@ test('호스트가 없는 환경은 쓸 수 없다고 답한다', async () => {
   })
 })
 
-/** 외부 포트를 열고 폰 하나를 등록한다. */
+/** Opens the external port and registers one phone. */
 async function phone(call: Awaited<ReturnType<typeof rig>>['call']) {
   const { body: st } = await call<RemoteStatus>('PATCH', '/api/v1/remote', { enabled: true })
   const ext = `http://127.0.0.1:${st.port}`
@@ -176,7 +176,7 @@ async function phone(call: Awaited<ReturnType<typeof rig>>['call']) {
 }
 const S = '/api/v1/browser/spaces'
 
-test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async () => {
+test('a phone cannot see, open or move my tabs', async () => {
   const { server, fake, call } = await rig()
   const { ext, cookie, from } = await phone(call)
   server.browser.openMine('example.com')
@@ -204,25 +204,25 @@ test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async ()
   const l = listen(`${ext.replace('http', 'ws')}/api/v1/ws`, { cookie, origin: ext })
   await l.opened
   fake.events.login('locked')
-  fake.events.state('me-p1', { title: '비밀 제목' })
-  server.browserAgents.create({ name: '조사' })
+  fake.events.state('me-p1', { title: 'secret title' })
+  server.browserAgents.create({ name: 'Research' })
   const last = () => l.got.filter((m) => m.type === 'browser.changed').at(-1)
   await expect.poll(() => last()?.spaces.length).toBe(1)
   expect(last()).toEqual({ v: 1, type: 'browser.changed', available: true, pages: [], spaces: [expect.anything()] })
-  expect(JSON.stringify(l.got)).not.toMatch(/비밀 제목|me-p1|locked/)
+  expect(JSON.stringify(l.got)).not.toMatch(/secret title|me-p1|locked/)
   l.ws.close()
 })
 
-test('폰은 공간을 원격으로 가져와 움직이고, 돌려주고, 답하고, 끝낸다', async () => {
+test('a phone takes a space over remotely, moves it, gives it back, answers and finishes', async () => {
   const { server, fake, call } = await rig()
   const { from } = await phone(call)
   const agents = server.browserAgents
-  const { id } = agents.create({ name: '조사' })
+  const { id } = agents.create({ name: 'Research' })
   server.browser.openPage(id, 'example.com')
   const page = `${id}-p1`
   fake.calls.length = 0
   expect((await from('POST', `${P}/${page}/reload`)).status).toBe(404)
-  // 폰이 무엇을 적어 보내도 원격으로 가져온다.
+  // Whatever the phone writes, it takes over as a remote.
   expect((await from('POST', `${S}/${id}/take`, { remote: false })).status).toBe(200)
   expect(server.browser.snapshot().spaces[0]).toMatchObject({ state: 'user', remote: true })
   expect((await from('POST', `${P}/${page}/navigate`, { url: 'example.org' })).status).toBe(200)
@@ -235,7 +235,7 @@ test('폰은 공간을 원격으로 가져와 움직이고, 돌려주고, 답하
     `reload ${page}`,
   ])
   expect((await from('POST', `${S}/${id}/return`, {})).status).toBe(200)
-  agents.handoff(id, '로그인')
+  agents.handoff(id, 'log in')
   const ask = server.browser.snapshot().spaces[0]!.ask!.id
   expect((await from('POST', `${S}/${id}/answer`, { ask, allow: true })).status).toBe(200)
   expect(server.browser.snapshot().spaces[0]).toMatchObject({ state: 'user', remote: true })
@@ -243,10 +243,10 @@ test('폰은 공간을 원격으로 가져와 움직이고, 돌려주고, 답하
   expect(server.browser.snapshot().spaces).toEqual([])
 })
 
-test('맥에서 가져간 뒤 늦게 온 폰의 요청은 페이지도 제어권도 바꾸지 못한다', async () => {
+test('a late request from the phone after the Mac took over changes neither the page nor who is in control', async () => {
   const { server, fake, call } = await rig()
   const { from } = await phone(call)
-  const { id } = server.browserAgents.create({ name: '조사' })
+  const { id } = server.browserAgents.create({ name: 'Research' })
   server.browser.openPage(id, 'example.com')
   await from('POST', `${S}/${id}/take`, {})
   await call('POST', `${S}/${id}/take`)
@@ -264,9 +264,9 @@ test('맥에서 가져간 뒤 늦게 온 폰의 요청은 페이지도 제어권
   expect((await call('POST', `${page}/reload`)).status).toBe(200)
 })
 
-test('로컬 화면은 맥 창인지 일반 브라우저인지 알려 가져온다', async () => {
+test('a local screen takes over saying whether it is the Mac window or an ordinary browser', async () => {
   const { server, call } = await rig()
-  const { id } = server.browserAgents.create({ name: '조사' })
+  const { id } = server.browserAgents.create({ name: 'Research' })
   const remote = () => server.browser.snapshot().spaces[0]!.remote
   await call('POST', `${S}/${id}/take`)
   expect(remote()).toBeUndefined()
@@ -278,7 +278,7 @@ test('로컬 화면은 맥 창인지 일반 브라우저인지 알려 가져온�
 const MINE = '/api/v1/browser/mine'
 const PIN = '482913'
 
-test('관리 잠금을 푼 폰만 내 탭을 보고 빌리며, 다른 폰은 그 탭을 모른다', async () => {
+test('only a phone with the admin lock open sees and borrows my tabs, and other phones do not know about that tab', async () => {
   const { server, fake, call } = await rig()
   const a = await phone(call)
   const b = await phone(call)
@@ -298,13 +298,13 @@ test('관리 잠금을 푼 폰만 내 탭을 보고 빌리며, 다른 폰은 그
   const { token } = (await a.from<Unlocked>('POST', '/api/v1/unlock/pin', { pin: PIN })).body
   const open = { [UNLOCK_HEADER]: token }
   expect((await list(a, open)).pages.map((p) => p.id)).toEqual(['me-p1'])
-  // 푼 표는 그 폰의 것이다.
+  // The unlock ticket belongs to that phone.
   expect(await list(b, open)).toMatchObject({ pages: [], locked: true })
-  // 잠금을 풀었어도 빌리기 전에는 움직이지 못한다.
+  // Even with the lock open, it cannot move a tab before borrowing it.
   expect((await a.from('POST', `${P}/me-p1/navigate`, { url: 'example.org' }, open)).status).toBe(404)
   expect((await a.from('POST', `${MINE}/me-p1/take`, undefined, open)).status).toBe(200)
 
-  // 빌린 뒤에는 표 없이도 쓴다.
+  // After borrowing, it works without the ticket.
   expect(await list(a)).toMatchObject({ here: ['me-p1'], pages: [{ id: 'me-p1', remote: true }] })
   expect((await a.from('POST', `${P}/me-p1/navigate`, { url: 'example.org' })).status).toBe(200)
   expect((await a.from('POST', `${P}/me-p1/act`, { do: 'forward' })).status).toBe(200)
@@ -325,7 +325,7 @@ test('관리 잠금을 푼 폰만 내 탭을 보고 빌리며, 다른 폰은 그
   expect(fake.calls.at(-1)).toBe('reclaim me-p1')
 })
 
-test('빌려준 탭은 컴퓨터에서 가져오거나, PIN을 바꾸거나, 등록을 해제하면 돌아온다', async () => {
+test('a lent tab returns when the computer takes it, the PIN changes or the registration is revoked', async () => {
   const { server, call } = await rig()
   const a = await phone(call)
   await call('PUT', '/api/v1/admin-lock/pin', { pin: PIN })
@@ -351,10 +351,10 @@ test('빌려준 탭은 컴퓨터에서 가져오거나, PIN을 바꾸거나, 등
   await expect.poll(lent).toBe(false)
 })
 
-test('화면 전송은 로컬 창과 등록한 폰만 받고, 해제하면 바로 끊는다', async () => {
+test('only the local window and registered phones get the screen stream, and revoking cuts it at once', async () => {
   const { server, call } = await rig()
   const { ext, cookie } = await phone(call)
-  const { id } = server.browserAgents.create({ name: '조사' })
+  const { id } = server.browserAgents.create({ name: 'Research' })
   server.browser.openPage(id, 'example.com')
   server.browser.openMine('example.com')
   const at = (base: string, page: string, query = '') =>
@@ -375,7 +375,7 @@ test('화면 전송은 로컬 창과 등록한 폰만 받고, 해제하면 바�
   expect((await open(at(ext, page), { cookie, origin: 'https://evil.example' })).status).toBe(403)
   expect((await open(at(server.url, page, `&token=${TOKEN}`))).status).toBe(101)
   expect(await (await open(at(ext, 'me-p1'), { cookie, origin: ext })).closed).toBe(4404)
-  // 커서에 답하는 화면, 파일을 올릴 수 있는 화면이라는 표는 주소로 받는다.
+  // The marks for a screen that answers the cursor and one that can upload files come in the address.
   const attach = vi.spyOn(BrowserScreens.prototype, 'attach')
   await open(at(ext, page, '&cursor=1'), { cookie, origin: ext })
   await open(at(ext, page, '&files=1'), { cookie, origin: ext })
@@ -392,21 +392,24 @@ test('화면 전송은 로컬 창과 등록한 폰만 받고, 해제하면 바�
   expect(await ok.closed).toBe(4401)
 })
 
-test('고른 요소를 화면에서 본 글 그대로, 그림과 함께 채팅에 보낸다', async () => {
+test('sends a picked element to the chat exactly as the text seen on screen, with the picture', async () => {
   const orca = fakeOrca()
   const { call } = await rig(true, orca.deps)
-  const added = await call<{ id: string }>('POST', '/api/v1/hosts', { name: '시험 기기', pairingCode: 'orca://pair?x' })
+  const added = await call<{ id: string }>('POST', '/api/v1/hosts', {
+    name: 'Test device',
+    pairingCode: 'orca://pair?x',
+  })
   const hostId = added.body.id
   await expect.poll(() => orca.statusSubs.length).toBe(1)
   orca.statusSubs[0]!.sink.onSnapshot([
-    { hostId, sessionId: 's1', agent: 'claude', title: '채팅', status: 'idle', updatedAt: 1 } as never,
+    { hostId, sessionId: 's1', agent: 'claude', title: 'Chat', status: 'idle', updatedAt: 1 } as never,
   ])
-  const body = { hostId, sessionId: 's1', text: '여백을 줄여 줘\n\n자료' }
+  const body = { hostId, sessionId: 's1', text: 'Please reduce the margin\n\nMaterial' }
   const send = (b: object) => call<{ code?: string }>('POST', '/api/v1/browser/send', b)
   const did = () => orca.agentCalls.filter((c) => ['send', 'upload'].includes(c.method)).map((c) => c.args)
   expect((await send(body)).status).toBe(200)
   expect(did()).toEqual([['s1', 0, body.text]])
-  // 그림을 받지 못하는 orca면 글도 보내지 않는다.
+  // If orca cannot take a picture, the text is not sent either.
   expect(await send({ ...body, images: ['AAAA'] })).toMatchObject({ status: 409, body: { code: 'no_images' } })
   expect(did()).toHaveLength(1)
   Object.assign(orca.conns[0]!.state, { capabilities: ['agent-session.attachments.v1'] })
@@ -415,27 +418,27 @@ test('고른 요소를 화면에서 본 글 그대로, 그림과 함께 채팅�
     [{ sessionId: 's1', name: 'pitter-page-1.png', base64: 'AAAA' }],
     ['s1', 5, body.text, ['/store/el.png']],
   ])
-  expect(await send({ ...body, sessionId: '없음' })).toMatchObject({ status: 404, body: { code: 'session_gone' } })
+  expect(await send({ ...body, sessionId: 'missing' })).toMatchObject({ status: 404, body: { code: 'session_gone' } })
   expect((await send({ ...body, extra: 1 })).status).toBe(400)
-  // 등록한 폰도 같은 길로 보낸다.
+  // A registered phone sends the same way.
   const { ext, from } = await phone(call)
   expect((await from('POST', '/api/v1/browser/send', body)).status).toBe(200)
   expect(did()).toHaveLength(4)
   expect((await call('POST', '/api/v1/browser/send', body, {}, ext)).status).toBe(401)
 })
 
-test('화면이 붙은 채 서버를 닫아도 남은 타이머가 지운 공간을 읽지 않는다', async () => {
+test('closing the server with a screen attached does not let a leftover timer read a deleted space', async () => {
   const { server, fake } = await rig()
-  const { id } = server.browserAgents.create({ name: '조사' })
+  const { id } = server.browserAgents.create({ name: 'Research' })
   server.browser.openPage(id, 'example.com')
   const ws = new WebSocket(
     `${server.url.replace('http', 'ws')}/api/v1/browser-ws?page=${encodeURIComponent(`${id}-p1`)}&token=${TOKEN}`,
   )
   await new Promise((r) => ws.once('open', r))
   ws.on('error', () => {})
-  // 공간이 바뀌면 화면이 다시 그리기 타이머를 건다.
+  // When the space changes, the screen sets a redraw timer.
   server.browser.openPage(id, 'example.org')
-  // 공간을 지운 뒤 정리를 기다리는 동안 다시 그리기 타이머가 돌게 한다(CI에서 느릴 때 난 순서).
+  // Lets the redraw timer run while waiting for cleanup after the space is deleted (the order seen when CI was slow).
   const drop = fake.host.dropSpace
   fake.host.dropSpace = async (sid) => {
     await new Promise((r) => setTimeout(r, 500))

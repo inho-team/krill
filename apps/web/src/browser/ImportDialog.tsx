@@ -9,7 +9,7 @@ import {
 } from '@pitter/protocol'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { useEscape } from '../theme/useEscape.js'
 import { BarButton, browserErrorText } from './AddressBar.js'
@@ -22,16 +22,16 @@ type Done = BrowserImportDone & { extensions?: ExtensionImported }
 type Want = Record<'cookies' | 'history' | 'passwords' | 'extensions', boolean>
 type Work = { source: string; from: string; into: string }
 
-/** 확장은 데스크톱 앱이 웹 스토어에서 받는다. 받은 뒤 권한을 한 번에 묻는다. */
+/** The desktop app downloads extensions from the web store, then asks for their permissions all at once. */
 const importExtensions = ({ source, from, into }: Work): Promise<ExtensionImported> =>
   window
     .pitter!.extensions!.act({ do: 'import', profile: into, source, from })
     .catch((e: unknown) => ({ ok: false, why: 'other', error: String(e) }))
 
-/** 고른 브라우저에서 할 수 있는 것과, 그 가운데 실제로 가져올 것. */
+/** What the chosen browser supports, and what will actually be imported. */
 function reach(source: BrowserImportSource | undefined, want: Want, uses: boolean) {
   const chromium = !!source && !['safari', 'firefox'].includes(source.id)
-  /** 비밀번호를 풀 수 있는 것은 크로미엄뿐이고, 저장할 곳은 맥 앱에만 있다. */
+  /** Only Chromium passwords can be decrypted, and only the Mac app has a place to store them. */
   const canPasswords = chromium && !!window.pitter?.passwords
   const canExtensions = chromium && uses
   const withPasswords = want.passwords && canPasswords
@@ -42,12 +42,12 @@ function reach(source: BrowserImportSource | undefined, want: Want, uses: boolea
     withPasswords,
     withExtensions,
     some: want.cookies || want.history || withPasswords || withExtensions,
-    /** 풀 열쇠가 키체인에 있어 맥이 물을 수 있다. */
+    /** The decryption key is in the keychain, so the Mac may ask. */
     keychain: chromium && (want.cookies || withPasswords),
   }
 }
 
-/** 이 맥에 깔린 다른 브라우저의 쿠키, 비밀번호, 방문 기록, 확장 프로그램을 내 프로필로 가져온다. */
+/** Imports cookies, passwords, history and extensions from other browsers on this Mac into my profile. */
 export function ImportDialog({
   api,
   profiles,
@@ -56,7 +56,7 @@ export function ImportDialog({
 }: {
   api: PitterClient['browser']
   profiles: BrowserProfile[]
-  /** 지금 탭의 프로필. */
+  /** The current tab's profile. */
   into?: string | undefined
   onClose(): void
 }) {
@@ -67,9 +67,9 @@ export function ImportDialog({
   const [into, setInto] = useState(first)
   const [want, setWant] = useState<Want>({ cookies: true, history: true, passwords: false, extensions: false })
   const { cookies, history } = want
-  /** 넣을 프로필에서 확장을 쓰는지. 이 앱이 확장을 돌리지 못하면 없다. */
+  /** Whether the target profile uses extensions. Absent if this app cannot run them. */
   const [uses, setUses] = useState<{ profile: string; on: boolean }>()
-  /** 없으면 모든 사이트. */
+  /** All sites when absent. */
   const [picked, setPicked] = useState<Set<string>>()
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Done>()
@@ -121,7 +121,7 @@ export function ImportDialog({
           })
         : {}
     if (!withExtensions) return got
-    // 확장을 켜면 프로필의 세션이 바뀌므로 쿠키를 다 넣은 뒤에 한다.
+    // Turning on extensions changes the profile's session, so it happens after all cookies are imported.
     return { ...got, extensions: await importExtensions({ source: sourceId, from: profileId, into }) }
   }
   return (
@@ -204,7 +204,7 @@ function ImportFooter({
   busy: boolean
   ready: boolean
   onFile(file: File): void
-  /** 가져올 브라우저가 없으면 없다. */
+  /** Absent when there is no browser to import from. */
   onImport: (() => void) | undefined
 }) {
   const { t } = useI18n()
@@ -235,7 +235,7 @@ function ImportFooter({
   )
 }
 
-/** 가져올 것을 고른다. 할 수 없는 것은 보이지 않는다. */
+/** Chooses what to import. Unavailable items are not shown. */
 function Wants({
   want,
   onWant,
@@ -250,9 +250,9 @@ function Wants({
   busy: boolean
   canPasswords: boolean
   canExtensions: boolean
-  /** 넣을 프로필이 아직 확장을 쓰지 않는다. */
+  /** The target profile does not use extensions yet. */
   extensionsOff: boolean
-  /** 쿠키 아래에 보일 것. */
+  /** What to show below cookies. */
   children: ReactNode
 }) {
   const { t } = useI18n()
@@ -334,7 +334,7 @@ function SourceFields({
   )
 }
 
-/** 쿠키를 모든 사이트에서 가져올지, 고른 사이트에서만 가져올지. picked가 없으면 모든 사이트다. */
+/** Whether to import cookies from all sites or only chosen ones. Without picked, all sites. */
 function CookieSites({
   load,
   picked,
@@ -468,7 +468,7 @@ function Result({ done: { cookies, passwords, history, extensions } }: { done: D
             </p>
             {extensions.skipped.map((x) => (
               <p key={x.id}>
-                {x.name}: {x.reason}
+                {x.name}: {serverText(x.reason)}
               </p>
             ))}
           </>

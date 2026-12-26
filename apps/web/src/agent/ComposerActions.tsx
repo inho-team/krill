@@ -193,7 +193,7 @@ export function ComposerActions({ p, sending, ready, hasDraft, attach, controls,
     />
   )
 }
-/** 컨텍스트 링: 사용량이 있을 때만 20px 링을 그린다. */
+/** Context ring: draws the 20px ring only when there is usage. */
 function ContextRing({ percent, size }: { percent: number; size: number }) {
   const { t } = useI18n()
   const r = 8

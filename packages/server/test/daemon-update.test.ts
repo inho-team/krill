@@ -9,12 +9,12 @@ import { openStore } from '../src/storage/store.js'
 import { fakeDaemon, session } from './fake-daemon.js'
 import { screen, startTestServer } from './helpers.js'
 
-const FILE = '// 새 데몬'
+const FILE = '// new daemon'
 const HASH = createHash('sha256').update(FILE).digest('hex')
 const OURS = HASH.slice(0, 12)
 const until = (f: () => void | Promise<void>) => vi.waitFor(f, { timeout: 8000, interval: 10 })
 
-/** 앱에 든 데몬 파일이 있는 Pitter 서버에 app 버전의 데몬을 붙인다. */
+/** Attaches a daemon of the app version to a Pitter server that has the daemon file from the app. */
 async function setup(
   app: string | undefined,
   over: { daemonFile?: string } = {},
@@ -43,24 +43,24 @@ async function setup(
   return { daemon, server, logs, hostId: id, api, summary, update: () => api(`/hosts/${id}/daemon/update`, 'POST') }
 }
 
-test('앱에 든 것과 다른 버전이면 업데이트가 있다고 알린다', async () => {
+test('tells that there is an update when the version differs from the one in the app', async () => {
   expect((await (await setup('000000000000')).summary())?.update).toBe('available')
   expect((await (await setup(OURS)).summary())?.update).toBeUndefined()
-  // 원격으로 바꿀 수 없는 데몬(launcher 없이 켬)
+  // A daemon that cannot be changed remotely (started without the launcher)
   expect((await (await setup(undefined)).summary())?.update).toBe('manual')
-  // 앱에 데몬 파일이 없으면 알리지 않는다.
-  const none = await setup('000000000000', { daemonFile: join(tmpdir(), '없는-데몬.mjs') })
+  // Says nothing when the app has no daemon file.
+  const none = await setup('000000000000', { daemonFile: join(tmpdir(), 'missing-daemon.mjs') })
   expect((await none.summary())?.update).toBeUndefined()
   expect((await none.update()).status).toBe(400)
 })
 
-test('업데이트하면 파일과 해시를 보내고, 새 버전으로 다시 붙으면 끝난다', async () => {
+test('an update sends the file and the hash, and is done when the new version attaches', async () => {
   const { daemon, update, summary, logs } = await setup('000000000000')
   let done = false
   const result = update().then((r) => ((done = true), r))
   await until(() => expect(daemon.updates).toEqual([{ body: FILE, sha256: HASH }]))
   await until(async () => expect((await summary())?.update).toBe('updating'))
-  // 두 번 눌러도 한 번만 보낸다.
+  // Pressing twice sends it only once.
   expect((await update()).status).toBe(400)
   expect(daemon.updates).toHaveLength(1)
   expect(done).toBe(false)
@@ -71,7 +71,7 @@ test('업데이트하면 파일과 해시를 보내고, 새 버전으로 다시 
   expect(logs.join()).not.toContain(daemon.state.token)
 })
 
-test('앞 버전으로 되돌아왔으면 실패로 알린다', async () => {
+test('reports a failure when it came back to the earlier version', async () => {
   const { daemon, update, summary } = await setup('000000000000')
   const result = update()
   await until(() => expect(daemon.updates).toHaveLength(1))
@@ -79,30 +79,30 @@ test('앞 버전으로 되돌아왔으면 실패로 알린다', async () => {
   const r = await result
   expect(r.status).toBe(400)
   expect(await r.json()).toMatchObject({ code: 'daemon_update_reverted' })
-  // 다시 시도할 수 있다.
+  // It can be tried again.
   expect((await summary())?.update).toBe('available')
 })
 
-test('앱에 든 데몬이 더 오래됐으면 업데이트 대신 앱이 오래됐다고 알린다', async () => {
+test('when the daemon in the app is older, says the app is old instead of offering an update', async () => {
   const old = await setup('000000000000', {}, { ours: 100, theirs: 200 })
   expect((await old.summary())?.update).toBe('app_older')
   const r = await old.update()
   expect(r.status).toBe(400)
   expect(await r.json()).toMatchObject({ code: 'daemon_update_older' })
   expect(old.daemon.updates).toEqual([])
-  // 번호가 없는 앱은 번호가 있는 데몬보다 오래됐다.
+  // An app without a number is older than a daemon with one.
   expect((await (await setup('000000000000', {}, { theirs: 200 })).summary())?.update).toBe('app_older')
   for (const builds of [{ ours: 200, theirs: 100 }, { ours: 200, theirs: 200 }, { ours: 200 }])
     expect((await (await setup('000000000000', {}, builds)).summary())?.update).toBe('available')
 })
 
-test('데몬이 더 오래된 파일이라고 거절하면 그렇게 알린다', async () => {
+test('says so when the daemon refuses the file as older', async () => {
   const { daemon, update } = await setup('000000000000')
   daemon.state.updateStatus = 412
   expect(await (await update()).json()).toMatchObject({ code: 'daemon_update_older' })
 })
 
-test('새 버전이 켜졌는지 끝내 모르면 되돌아갔다고 하지 않는다', async () => {
+test('does not say it went back when it never learns whether the new version started', async () => {
   const daemonFile = join(mkdtempSync(join(tmpdir(), 'krill-app-')), 'daemon.mjs')
   writeFileSync(daemonFile, FILE)
   const daemon = await fakeDaemon()
@@ -122,7 +122,7 @@ test('새 버전이 켜졌는지 끝내 모르면 되돌아갔다고 하지 않�
   await expect(links.update('h1')).rejects.toMatchObject({ code: 'update_timeout' })
 })
 
-test('데몬이 거절하면 이유와 함께 실패로 알린다', async () => {
+test('reports a failure with the reason when the daemon refuses', async () => {
   const { daemon, update, summary } = await setup('000000000000')
   daemon.state.updateStatus = 409
   const r = await update()
@@ -131,7 +131,7 @@ test('데몬이 거절하면 이유와 함께 실패로 알린다', async () => 
   expect((await summary())?.update).toBe('available')
 })
 
-test('업데이트 중에 연결을 해제하면 바로 실패로 끝난다', async () => {
+test('ends as a failure at once when the connection is removed during an update', async () => {
   const { daemon, update, api, hostId, summary } = await setup('000000000000')
   const result = update()
   await until(() => expect(daemon.updates).toHaveLength(1))
@@ -140,7 +140,7 @@ test('업데이트 중에 연결을 해제하면 바로 실패로 끝난다', as
   expect(await summary()).toBeUndefined()
 })
 
-test('업데이트 중에도 보던 터미널은 닫히지 않는다', async () => {
+test('a watched terminal does not close during an update', async () => {
   const { daemon, server, hostId, update } = await setup('000000000000')
   daemon.state.sessions = [session('s1')]
   daemon.send({ type: 'sessions', sessions: daemon.state.sessions })
@@ -156,7 +156,7 @@ test('업데이트 중에도 보던 터미널은 닫히지 않는다', async () 
   expect(view.ofType('terminal.ended')).toEqual([])
 })
 
-test('새 버전이 붙자마자 죽고 앞 버전으로 돌아오면 실패로 알린다', async () => {
+test('reports a failure when the new version dies right after attaching and the earlier one comes back', async () => {
   const { daemon, update } = await setup('000000000000')
   const result = update()
   await until(() => expect(daemon.updates).toHaveLength(1))

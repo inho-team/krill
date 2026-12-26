@@ -9,7 +9,7 @@ import { Button, Card, Row, Screen, SectionTitle, Waiting } from '../../src/ui/p
 import { Text } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
 
-/** 그 컴퓨터의 시뮬레이터와 에뮬레이터를 골라 연다. */
+/** Picks and opens a simulator or emulator on that computer. */
 export default function Devices() {
   const { host } = useLocalSearchParams<{ host: string }>()
   const { session, phase, lists } = useConnection()
@@ -25,7 +25,7 @@ export default function Devices() {
     const mine = ++turn.current
     try {
       const next = await api.list()
-      // 늦게 온 옛 답은 버린다.
+      // Drop old replies that arrive late.
       if (mine !== turn.current) return
       setList(next)
       setProblem('')

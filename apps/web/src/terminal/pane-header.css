@@ -322,7 +322,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 잠깐 스칠 때는 뜨지 않게 늦게 보인다. */
+/* Appears late so it does not show when brushed over briefly. */
 .pane-image-card {
   position: absolute;
   z-index: 20;

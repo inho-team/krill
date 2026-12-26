@@ -1,11 +1,11 @@
 import CoreGraphics
 
-/// 브라우저의 `KeyboardEvent.code`(누른 위치)를 macOS 가상 키로 바꾼다.
+/// Converts the browser's `KeyboardEvent.code` (the physical position) to a macOS virtual key.
 public enum Keys {
-  /// 표에 없는 키는 nil이다.
+  /// nil for keys not in the table.
   public static func virtualKey(_ code: String) -> CGKeyCode? { codes[code] }
 
-  /// 실제 자판이 이 키와 함께 붙이는 표시. 없으면 앱이 화살표나 기능 키로 알아보지 못할 수 있다.
+  /// Flags a real keyboard adds with this key. Without them, apps may not recognize an arrow or function key.
   static func ownFlags(_ key: CGKeyCode) -> CGEventFlags {
     switch key {
     case 123...126: [.maskNumericPad, .maskSecondaryFn]
@@ -15,7 +15,7 @@ public enum Keys {
     }
   }
 
-  /// 누르고 있는 동안만 듣는 수정 키. CapsLock은 켜고 끄는 키라 넣지 않는다.
+  /// Modifier keys that work only while held. CapsLock is a toggle, so it is not included.
   public static let modifiers: [CGKeyCode] = [56, 60, 59, 62, 58, 61, 55, 54]
 
   static func modifier(_ key: CGKeyCode) -> CGEventFlags {
@@ -43,7 +43,7 @@ public enum Keys {
     "F11": 103, "F12": 111,
     "MetaRight": 54, "MetaLeft": 55, "ShiftLeft": 56, "CapsLock": 57, "AltLeft": 58, "ControlLeft": 59,
     "ShiftRight": 60, "AltRight": 61, "ControlRight": 62,
-    "Lang1": 104, "Lang2": 102,  // 한영(가나 자리), 한자(영수 자리)
+    "Lang1": 104, "Lang2": 102,  // Hangul/English (Kana position), Hanja (Eisu position)
     "Numpad0": 82, "Numpad1": 83, "Numpad2": 84, "Numpad3": 85, "Numpad4": 86, "Numpad5": 87, "Numpad6": 88,
     "Numpad7": 89, "Numpad8": 91, "Numpad9": 92, "NumpadDecimal": 65, "NumpadMultiply": 67, "NumpadAdd": 69,
     "NumLock": 71, "NumpadDivide": 75, "NumpadEnter": 76, "NumpadSubtract": 78, "NumpadEqual": 81,

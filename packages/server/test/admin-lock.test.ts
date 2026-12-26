@@ -21,7 +21,7 @@ beforeEach(() => {
 })
 const wrong = (id: string) => lock.unlockWithPin(id, '000000').catch((e: { code: string }) => e.code)
 
-test('PIN이 맞으면 그 기기에서만 10분 동안 풀린다', async () => {
+test('the right PIN unlocks only that device for 10 minutes', async () => {
   await lock.setPin(PIN)
   const { token, expiresAt } = await lock.unlockWithPin('d1', PIN)
   expect(expiresAt).toBe(now + 600_000)
@@ -32,7 +32,7 @@ test('PIN이 맞으면 그 기기에서만 10분 동안 풀린다', async () => 
   expect(lock.isUnlocked('d1', token)).toBe(false)
 })
 
-test('동시에 보내도 5번 틀리면 잠기고, 다시 켜도 잠겨 있다', async () => {
+test('five wrong tries lock it even when sent at once, and it stays locked after a restart', async () => {
   await lock.setPin(PIN)
   const codes = await Promise.all(Array.from({ length: 20 }, () => wrong('d1')))
   expect(codes.filter((c) => c === 'pin_wrong')).toHaveLength(5)
@@ -44,7 +44,7 @@ test('동시에 보내도 5번 틀리면 잠기고, 다시 켜도 잠겨 있다'
   await expect(again.unlockWithPin('d1', PIN)).resolves.toBeDefined()
 })
 
-test('남은 횟수를 알려 주고, 맞으면 다시 다섯 번이 된다', async () => {
+test('tells how many tries are left, and a right PIN brings back all five', async () => {
   await lock.setPin(PIN)
   await wrong('d1')
   await wrong('d1')
@@ -53,24 +53,24 @@ test('남은 횟수를 알려 주고, 맞으면 다시 다섯 번이 된다', as
   expect(lock.unlockStatus('d1').triesLeft).toBe(5)
 })
 
-test('PIN이 없으면 풀 수 없다', async () => {
+test('cannot be unlocked without a PIN', async () => {
   await expect(lock.unlockWithPin('d1', PIN)).rejects.toMatchObject({ code: 'pin_not_set' })
   expect(lock.status()).toMatchObject({ pinSet: false })
 })
 
 test.each<[string, () => unknown]>([
-  ['PIN을 바꾸면', () => lock.setPin('999999')],
-  ['PIN을 없애면', () => lock.clearPin()],
-  ['기기를 해제하면', () => remote.revoke('d1')],
-  ['직접 잠그면', () => lock.lock('d1')],
-])('%s 풀린 것이 바로 끝난다', async (_name, act) => {
+  ['changing the PIN', () => lock.setPin('999999')],
+  ['clearing the PIN', () => lock.clearPin()],
+  ['revoking the device', () => remote.revoke('d1')],
+  ['locking it directly', () => lock.lock('d1')],
+])('%s ends the unlock at once', async (_name, act) => {
   await lock.setPin(PIN)
   const { token } = await lock.unlockWithPin('d1', PIN)
   await act()
   expect(lock.isUnlocked('d1', token)).toBe(false)
 })
 
-test('확인하는 사이 PIN이 바뀌거나 기기가 해제되면 풀리지 않는다', async () => {
+test('does not unlock if the PIN changes or the device is revoked during the check', async () => {
   await lock.setPin(PIN)
   const a = lock.unlockWithPin('d1', PIN)
   lock.clearPin()
@@ -82,7 +82,7 @@ test('확인하는 사이 PIN이 바뀌거나 기기가 해제되면 풀리지 �
   expect(store.deviceLocks.list()).toEqual([])
 })
 
-test('맥 창은 기기마다 잠겼는지 보고, PIN을 새로 정하면 모두 풀린다', async () => {
+test('the Mac window sees whether each device is locked, and setting a new PIN locks them all', async () => {
   await lock.setPin(PIN)
   for (let i = 0; i < 5; i++) await wrong('d1')
   expect(lock.status()).toEqual({
@@ -96,7 +96,7 @@ test('맥 창은 기기마다 잠겼는지 보고, PIN을 새로 정하면 모�
   expect(lock.status().devices[0]!.pinLocked).toBe(false)
 })
 
-test('PIN과 해제 토큰은 파일에 남지 않는다', async () => {
+test('the PIN and the unlock token are not left in files', async () => {
   await lock.setPin(PIN)
   const { token } = await lock.unlockWithPin('d1', PIN)
   const saved = readdirSync(dir)

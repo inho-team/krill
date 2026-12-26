@@ -1,6 +1,6 @@
 import { useI18n } from '../i18n/index.js'
 
-/** 기기 0대 빈 상태(시안에 없음, 시안 토큰으로). */
+/** Empty state with 0 devices (not in the mockup; uses the mockup's tokens). */
 export function NoHosts({ onConnectLocal, onAdd }: { onConnectLocal(): void; onAdd(): void }) {
   const { t } = useI18n()
   return (

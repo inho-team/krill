@@ -3,8 +3,8 @@ import type { DocChunk, DocRefusal } from '@pitter/orca-client'
 import { DOC_SCHEME, FilePath, type BrowserDocOpen, type DocProblem } from '@pitter/protocol'
 import { byteRange, mediaType } from '../shared/media.js'
 
-// 워크트리 파일 미리보기. 규칙은 orca(MIT)의 document-preview를 따른다(출처: packages/orca-client/NOTICE.md).
-// 문서의 스크립트도 돌지만 문서의 폴더만 읽고, 밖으로는 아무것도 보내지 못한다.
+// Preview of worktree files. The rules follow orca's (MIT) document-preview (source: packages/orca-client/NOTICE.md).
+// Scripts in the document run too, but they can read only the document's folder and send nothing outside.
 
 export type DocRead = (
   doc: BrowserDocOpen,
@@ -13,7 +13,7 @@ export type DocRead = (
 ) => Promise<DocChunk | DocRefusal>
 type Grant = { doc: BrowserDocOpen; roots: string[]; told: (p: DocProblem) => void }
 
-/** 한 번에 읽는 바이트. */
+/** Bytes read at a time. */
 const CHUNK = 384 * 1024
 const POLICY = [
   "default-src 'self'",
@@ -46,7 +46,7 @@ export function docType(path: string): string {
   return TEXT[ext] ? `${TEXT[ext]}; charset=utf-8` : (FONTS[ext] ?? mediaType(path))
 }
 
-/** 미리보기 주소를 이름과 경로로 나눈다. 미리보기 주소가 아니면 undefined. */
+/** Splits a preview address into name and path. undefined if it is not a preview address. */
 export function readDocUrl(raw: string): { grant: string; path: string } | undefined {
   const url = URL.parse(raw)
   if (url?.protocol !== `${DOC_SCHEME}:` || !/^[0-9a-f]{32}$/.test(url.hostname)) return undefined
@@ -65,7 +65,7 @@ export class BrowserDocs {
   private readonly grants = new Map<string, Grant>()
   constructor(private readonly read: DocRead) {}
 
-  /** 문서 하나를 볼 수 있는 이름을 만든다. told는 읽지 못한 파일을 받는다. */
+  /** Makes a name under which one document can be seen. told receives the files that could not be read. */
   open(doc: BrowserDocOpen, told: Grant['told']): string {
     const id = randomBytes(16).toString('hex')
     this.grants.set(id, { doc, roots: [], told })
@@ -77,7 +77,7 @@ export class BrowserDocs {
     if (at) this.grants.delete(at.grant)
   }
 
-  /** 이 파일의 폴더를 읽게 한다. */
+  /** Lets this file's folder be read. */
   allow(url: string, path: string): void {
     const grant = this.grants.get(readDocUrl(url)?.grant ?? '')
     if (grant && !grant.roots.includes(folderOf(path))) grant.roots.push(folderOf(path))
@@ -88,7 +88,7 @@ export class BrowserDocs {
     const grant = at && this.grants.get(at.grant)
     if (!grant) return refuse(404)
     const path = at.path || grant.doc.path
-    // 브라우저가 스스로 찾는 아이콘은 없는 것이 보통이다.
+    // The icon that browsers look for on their own is usually missing.
     const told = (why: DocProblem['why']) => {
       if (path !== 'favicon.ico' && !req.signal.aborted) grant.told({ why, path })
       return refuse(why === 'denied' ? 403 : why === 'too_large' ? 413 : 404)
@@ -121,7 +121,7 @@ export class BrowserDocs {
         },
       })
     } catch (e) {
-      if (!req.signal.aborted) console.error('[pitter] 미리보기 파일을 읽지 못했다', (e as Error).name)
+      if (!req.signal.aborted) console.error('[pitter] could not read a preview file', (e as Error).name)
       return told('unreachable')
     }
   }
@@ -135,12 +135,12 @@ const headersOf = (path: string) => ({
   'cache-control': 'no-store',
   'content-security-policy': POLICY,
   'x-content-type-options': 'nosniff',
-  // 이름 찾기 요청으로 글이 새어 나가지 않게 한다.
+  // Keep text from leaking out through name lookups.
   'x-dns-prefetch-control': 'off',
   'referrer-policy': 'no-referrer',
 })
 
-/** 첫 부분. 끝에서부터 달라고 하면 크기를 먼저 안다. */
+/** The first part. If a range from the end is asked for, learn the size first. */
 async function headOf(want: Exclude<ReturnType<typeof byteRange>, 'bad'>, read: Read) {
   if (want?.last === undefined) {
     const start = want?.start ?? 0
@@ -155,7 +155,7 @@ async function headOf(want: Exclude<ReturnType<typeof byteRange>, 'bad'>, read: 
   return typeof first === 'string' ? first : { first: { ...first, size, version }, start }
 }
 
-/** 나머지를 필요한 만큼씩 읽어 잇는다. */
+/** Reads the rest as needed and joins it. */
 function streamOf(
   { first, start, end, version }: { first: Uint8Array; start: number; end: number; version: string },
   read: Read,
@@ -165,7 +165,7 @@ function streamOf(
   let from = start
   const more = async () => {
     const got = await read(from, end - from + 1)
-    // 앞부분과 다른 판의 글을 이어 붙이지 않는다.
+    // Do not join text of a different version from the first part.
     if (typeof got !== 'string' && got.version === version) return got.bytes
     told(typeof got === 'string' ? got : 'changed')
     return undefined
@@ -175,7 +175,7 @@ function streamOf(
       try {
         const got = next ?? (await more())
         next = undefined
-        if (!got?.length) return out.error(new Error('읽는 사이 파일이 바뀌었다.'))
+        if (!got?.length) return out.error(new Error('The file changed while being read.'))
         const part = got.subarray(0, end - from + 1)
         out.enqueue(new Uint8Array(part))
         from += part.length

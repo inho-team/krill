@@ -6,7 +6,7 @@ import { Popover } from './Popover.js'
 type Props = {
   disabled?: boolean
   agent: string
-  /** undefined면 아직 읽는 중. */
+  /** undefined while still loading. */
   models: AgentModel[] | undefined
   current: { model?: string; effort?: string }
   onPick(key: 'model' | 'effort', value: string): void
@@ -14,7 +14,7 @@ type Props = {
   onDismiss(): void
 }
 
-/** 모델 버튼 메뉴: 모델 목록, 그 아래 고른 모델의 effort 목록. */
+/** The model button menu: the model list, then the effort list of the chosen model. */
 export function ModelMenu({ disabled = false, agent, models, current, onPick, onDismiss, terminal }: Props) {
   const { t } = useI18n()
   const selected =

@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/index.js'
 import { hostOf } from './PasswordsDialog.js'
 import './browser.css'
 
-/** 이 페이지에서 통한 로그인을 저장할지 묻는 것. 앱이 기억하므로 탭을 옮겨도 남는다. */
+/** Asks whether to save a login that worked on this page. The app remembers it, so it survives switching tabs. */
 export function useSaveOffer(api: PasswordBridge | undefined, pageId: string): PasswordOffer | undefined {
   const [offers, setOffers] = useState<PasswordOffer[]>([])
   useEffect(() => {
@@ -24,7 +24,7 @@ export function useSaveOffer(api: PasswordBridge | undefined, pageId: string): P
   return offers.find((o) => o.pageId === pageId)
 }
 
-/** 저장할지 묻는 줄. 페이지에 적던 것을 가로채지 않게 초점을 가져오지 않는다. */
+/** The row that asks whether to save. Does not take focus, so typing on the page is not interrupted. */
 export function SaveLoginBar({
   api,
   offer,

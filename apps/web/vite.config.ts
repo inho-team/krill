@@ -11,7 +11,7 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        // 편집기와 언어 묶음은 고칠 때만 받는다. 앱 껍데기를 미리 받는 목록(assets/)에 넣지 않는다.
+        // The editor and language chunks load only for editing. They are left out of the list the app shell fetches ahead (assets/).
         chunkFileNames: (c) =>
           c.moduleIds.some((id) => /CodeEditor|@codemirror|@lezer/.test(id))
             ? 'editor/[name]-[hash].js'

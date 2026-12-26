@@ -5,7 +5,7 @@ import { UI_FONT } from '../theme/fonts.js'
 import { ghostBtn, input, primaryBtn } from '../team/DialogFrame.js'
 import { lineLabel, type NoteSpot } from './notes.js'
 
-/** 옆으로 긴 비교를 밀어도 보이는 폭 안에 붙어 있다. */
+/** Stays within the visible width even when a wide diff is scrolled sideways. */
 const card = {
   position: 'sticky',
   left: 0,
@@ -28,7 +28,7 @@ const link = { minHeight: 32, padding: '0 8px', fontSize: 12.5, color: 'var(--te
 
 const reveal = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 
-/** 메모를 쓰는 칸. 저장하지 못하면 쓰던 글을 그대로 둔다. */
+/** The field for writing a note. If it cannot be saved, the text stays. */
 export function NoteEditor(p: {
   spot: Pick<NoteSpot, 'side' | 'startLine' | 'endLine'>
   text: string
@@ -87,7 +87,7 @@ export function NoteEditor(p: {
   )
 }
 
-/** 달아 둔 메모 하나. moved면 지금 비교의 그 줄과 코드가 다르다. */
+/** One existing note. moved means that line's code differs in the current diff. */
 export function NoteCard(p: {
   note: ReviewNote
   moved?: boolean

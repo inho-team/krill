@@ -1,5 +1,5 @@
-// 다른 브라우저의 쿠키를 읽는다. orca의 browser/cookies/{sources,chromium}에서 옮겨 줄여 썼다.
-// 값은 로그와 오류에 담지 않는다.
+// Reads cookies of other browsers. Adapted and shortened from orca's browser/cookies/{sources,chromium}.
+// Values are left out of logs and errors.
 import { createDecipheriv, createHash, pbkdf2Sync } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -11,9 +11,9 @@ import { unpackMozLz4 } from './lz4.js'
 import { readCopy } from './snapshot.js'
 import { chromiumCookies, firstFile, safariCookies, type Source, type SourceProfile } from './sources.js'
 
-/** 읽은 쿠키와 옮길 수 없어 뺀 수. locked는 풀지 못한 수다. */
+/** Cookies read, and the number left out because they cannot be moved. locked is the number that could not be decrypted. */
 export type CookieRead = { cookies: ImportedCookie[]; skipped: number; locked: number }
-/** 쿠키 하나의 값을 늦게 읽는다. 사이트 목록만 볼 때는 키체인을 열지 않는다. */
+/** Reads a cookie's value lazily. Just viewing the site list does not open the keychain. */
 type Row = Omit<ImportedCookie, 'value'> & { value: string | (() => string | undefined); movable: boolean }
 
 const SAME_SITE = ['no_restriction', 'lax', 'strict'] as const
@@ -26,11 +26,11 @@ export const columnsOf = (db: DatabaseSync, table: string) =>
       .map((c) => String(c.name)),
   )
 
-/** 구글이 기기에 묶어 두는 쿠키. 옮기면 로그인이 풀린다. */
+/** Cookies Google binds to a device. Moving them signs you out. */
 const GOOGLE_BOUND = new Set(['SIDCC', '__Secure-1PSIDCC', '__Secure-3PSIDCC', '__Secure-STRP', 'AEC'])
 const isBound = (c: { name: string; domain: string }) => GOOGLE_BOUND.has(c.name) && /(^|\.)google\.com$/.test(c.domain)
 
-/** 크롬이 거절할 이름과 값. */
+/** Names and values Chrome would refuse. */
 function isBadPair(name: string, value: string): boolean {
   // eslint-disable-next-line no-control-regex
   const bad = /[\x00-\x1f\x7f;]|^[ \t]|[ \t]$/
@@ -44,18 +44,18 @@ function isBadPair(name: string, value: string): boolean {
   )
 }
 
-/** 쿠키의 사이트. `co.kr`처럼 남과 함께 쓰는 이름이면 없다. */
+/** The site of a cookie. None if the name is shared with others, such as `co.kr`. */
 export function cookieSite(domain: string): string | undefined {
   const host = domain.replace(/^\./, '')
-  // 점이 없는 이름은 집이나 회사 안의 기기다.
+  // A name without a dot is a device at home or at work.
   return siteOf(`https://${host}`) ?? (/^[\w-]+$/.test(host) ? host.toLowerCase() : undefined)
 }
 
-// ── 크로미엄 ──
+// ── Chromium ──
 
 export const chromiumKey = (secret: string) => pbkdf2Sync(secret, 'saltysalt', 1003, 16, 'sha1')
 
-/** 저장 형식 24부터는 값 앞에 호스트의 SHA-256이 붙는다. 맞지 않으면 다른 키로 푼 것이다. */
+/** From storage format 24, the SHA-256 of the host precedes the value. If it does not match, it was decrypted with the wrong key. */
 export function openChromium(sealed: Buffer, key: Buffer, host: string, schema: number): string | undefined {
   if (sealed.subarray(0, 3).toString('latin1') !== 'v10' || sealed.length < 19 || (sealed.length - 3) % 16)
     return undefined
@@ -72,12 +72,12 @@ export function openChromium(sealed: Buffer, key: Buffer, host: string, schema: 
   try {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(plain)
   } catch {
-    // 해시로 확인한 키라면 글이 아닌 바이트도 진짜 값이다.
+    // If the key was confirmed by the hash, bytes that are not text are real values too.
     return proven ? plain.toString('latin1') : undefined
   }
 }
 
-/** 1601년부터 센 마이크로초. */
+/** Microseconds since 1601. */
 const chromiumTime = (t: unknown) => Math.max(0, Number(t) / 1e6 - 11_644_473_600)
 
 async function chromiumRows(dir: string, key: () => Buffer | undefined): Promise<Row[]> {
@@ -119,10 +119,10 @@ async function chromiumRows(dir: string, key: () => Buffer | undefined): Promise
 
 // ── Firefox ──
 
-/** Firefox 142부터 만료를 밀리초로 적는다. */
+/** From Firefox 142, expiry is written in milliseconds. */
 const firefoxTime = (t: unknown) => (Number(t) > 1e11 ? Number(t) / 1000 : Number(t) || 0)
 
-/** 컨테이너나 사생활 보호 창의 것이면 undefined. 같은 자리의 내 로그인을 덮기 때문이다. */
+/** undefined if it belongs to a container or private window, since it would overwrite my sign-in in the same place. */
 export function firefoxPlace(raw: unknown): { part: string } | undefined {
   const attrs =
     typeof raw === 'string'
@@ -157,7 +157,7 @@ async function firefoxRows(dir: string): Promise<Row[]> {
       .all()
       .map((r) => row(r, r.origin, r.isHttpOnly === 1, firefoxTime(r.expiry)))
   })
-  // 세션 쿠키는 되살리기 파일에만 있다. 켜져 있지 않으면 없다.
+  // Session cookies are only in the restore file. Missing if the browser is not running.
   const live = await readFile(join(dir, 'sessionstore-backups', 'recovery.jsonlz4')).then(
     (f) => (JSON.parse(unpackMozLz4(f).toString('utf8')) as { cookies?: unknown }).cookies,
     () => undefined,
@@ -202,7 +202,7 @@ function binaryCookie(all: Buffer): Row | undefined {
   const flags = b.readUInt32LE(8)
   const [domain, name, path, value] = [str(16), str(20), str(24), str(28)]
   if (!domain || !name || path === undefined || value === undefined) return undefined
-  // 2001년부터 센 초.
+  // Seconds since 2001.
   const expires = b.readDoubleLE(40)
   return {
     name,
@@ -223,13 +223,13 @@ async function safariRows(home: string): Promise<Row[]> {
     try {
       return readBinaryCookies(await readFile(path))
     } catch (e) {
-      // 권한이 없어서 못 읽은 것을 '없다'로 덮지 않는다.
+      // Do not report "missing" when it could not be read for lack of permission.
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') last ??= e
     }
   throw last ?? new ImportError('empty')
 }
 
-// ── 함께 쓰는 것 ──
+// ── Shared ──
 
 const rowsOf = (s: Source, p: SourceProfile, key: () => Buffer | undefined) =>
   s.kind === 'chromium' ? chromiumRows(p.dir, key) : s.kind === 'firefox' ? firefoxRows(p.dir) : safariRows(p.dir)
@@ -237,7 +237,7 @@ const rowsOf = (s: Source, p: SourceProfile, key: () => Buffer | undefined) =>
 const isLive = (c: { expirationDate?: number }) =>
   c.expirationDate === undefined || c.expirationDate > Date.now() / 1000
 
-/** 쿠키가 있는 사이트와 그 수. 많은 것이 앞이다. 키체인을 열지 않는다. */
+/** Sites with cookies and their counts, most first. Does not open the keychain. */
 export async function listSites(s: Source, p: SourceProfile): Promise<{ site: string; cookies: number }[]> {
   const counts = new Map<string, number>()
   for (const r of await rowsOf(s, p, () => undefined)) {
@@ -249,7 +249,7 @@ export async function listSites(s: Source, p: SourceProfile): Promise<{ site: st
     .sort((a, b) => b.cookies - a.cookies || a.site.localeCompare(b.site))
 }
 
-/** sites를 주면 그 사이트의 것만 읽는다. */
+/** With sites, reads only those sites. */
 export async function readCookies(
   s: Source,
   p: SourceProfile,
@@ -270,7 +270,7 @@ export async function readCookies(
 
 function sift(rows: Row[]): CookieRead {
   const out: CookieRead = { cookies: [], skipped: 0, locked: 0 }
-  // 같은 자리의 것은 뒤에 온 것만 남긴다.
+  // For the same place, keep only the later one.
   const kept = new Map<string, ImportedCookie>()
   for (const { movable, value: raw, ...c } of rows) {
     if (!isLive(c)) continue
@@ -288,7 +288,7 @@ function sift(rows: Row[]): CookieRead {
         value,
         ...(host ? { path: '/' } : {}),
         ...(host || !c.domain.startsWith('.') ? { hostOnly: true } : {}),
-        // 크롬은 Secure가 아닌 SameSite=None을 받지 않는다.
+        // Chrome does not accept SameSite=None that is not Secure.
         sameSite: c.sameSite === 'no_restriction' && !c.secure ? 'unspecified' : c.sameSite,
       }
       kept.set(JSON.stringify([made.domain, made.path, made.name]), made)
@@ -298,7 +298,7 @@ function sift(rows: Row[]): CookieRead {
   return out
 }
 
-/** 쿠키 파일(확장 프로그램, Puppeteer, Playwright가 내보낸 JSON). */
+/** Cookie files (JSON exported by extensions, Puppeteer or Playwright). */
 export function parseCookieFile(text: string): CookieRead {
   let raw: unknown
   try {
@@ -328,7 +328,7 @@ export function parseCookieFile(text: string): CookieRead {
       {
         name: c.name,
         value: c.value,
-        // 점을 떼고 내보낸 것도 hostOnly가 false면 하위 주소까지 쓰는 쿠키다.
+        // Even when exported without the dot, a cookie with hostOnly false is used for subdomains too.
         domain: c.hostOnly === false && !domain.startsWith('.') ? `.${domain}` : domain,
         path: typeof c.path === 'string' && c.path ? c.path : '/',
         secure: c.secure === true || c.secure === 1,

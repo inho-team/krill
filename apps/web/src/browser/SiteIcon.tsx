@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { GlobeIcon } from '../theme/icons.js'
 
-/** 사이트 아이콘. 없거나 받지 못하면 지구본이다. */
+/** Site icon. A globe if absent or not received. */
 export function SiteIcon({ api, url, size }: { api: PitterClient['browser']; url: string | undefined; size: number }) {
   const [got, setGot] = useState<{ url: string; src: string | undefined }>()
   const inline = url?.startsWith('data:')

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
-/** 관리 칸. 맥 창에서는 바로 보이고, 폰과 태블릿에서는 잠금을 풀어야 보인다. 막는 일은 서버가 한다. */
+/** An admin section. The Mac window shows it right away; phones and tablets must unlock first. The server does the blocking. */
 export function AdminGate({
   unlock,
   local,

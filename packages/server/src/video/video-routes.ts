@@ -13,7 +13,7 @@ import {
 } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
-import { ko } from 'zod/locales'
+import { en } from 'zod/locales'
 import { toApiError } from '../shared/http.js'
 import { VideoError, type VideoService } from './video.js'
 
@@ -27,9 +27,9 @@ const reply = async (c: Context, fn: () => object | Promise<object>) => {
   }
 }
 
-/** 화면과 명령이 같은 동작을 쓴다. prefix만 다르다. */
+/** The screen and the command use the same actions. Only the prefix differs. */
 function mount(app: Hono, prefix: string, video: VideoService): void {
-  const error = ko().localeError
+  const error = en().localeError
   const post = <T>(path: string, schema: z.ZodType<T>, fn: (q: T, c: Context) => object | Promise<object>) =>
     app.post(`${prefix}${path}`, async (c) => {
       const q = schema.safeParse(await c.req.json().catch(() => null), { error })
@@ -55,12 +55,12 @@ function mount(app: Hono, prefix: string, video: VideoService): void {
   post('/jobs/:id/link', VideoLinkRequest, (q, c) => video.link(c.req.param('id')!, q.name))
 }
 
-/** 화면 API. 작업 목록이 바뀌면 WebSocket의 `video.changed`로도 간다. */
+/** Screen API. When the job list changes, it also goes out as `video.changed` over WebSocket. */
 export function mountVideoRoutes(app: Hono, video: VideoService): void {
   mount(app, '/api/v1/video', video)
 }
 
-/** `pitter video`가 부르는 경로. 명령 토큰을 확인하는 앱에 붙인다. */
+/** Routes that `pitter video` calls. Attached to the app that checks the command token. */
 export function mountVideoCliRoutes(cli: Hono, video: VideoService): void {
   mount(cli, '/video', video)
 }
@@ -73,8 +73,8 @@ const TYPES: Record<string, string> = {
 }
 
 /**
- * 산출물 내려받기. `<video>`가 인증 헤더를 붙이지 못하므로 주소의 토큰으로만 확인한다(인증 미들웨어 밖).
- * 토큰은 `link`가 만든 것만 받고, 탐색(seek)을 위해 Range를 지원한다.
+ * Downloads outputs. `<video>` cannot attach an auth header, so only the token in the address is checked (outside the auth middleware).
+ * Accepts only tokens made by `link`, and supports Range for seeking.
  */
 export function mountVideoFileRoute(app: Hono, video: VideoService): void {
   app.get('/video-file/:token', (c) => {
@@ -84,7 +84,10 @@ export function mountVideoFileRoute(app: Hono, video: VideoService): void {
       if (!path) throw new Error('gone')
       size = statSync(path).size
     } catch {
-      return c.json({ code: 'not_found', message: '주소가 만료됐거나 파일이 없다.' } satisfies ApiError, 404)
+      return c.json(
+        { code: 'not_found', message: 'The address expired or the file does not exist.' } satisfies ApiError,
+        404,
+      )
     }
     const headers: Record<string, string> = {
       'content-type': TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream',
@@ -96,7 +99,7 @@ export function mountVideoFileRoute(app: Hono, video: VideoService): void {
       headers['content-length'] = String(size)
       return new Response(size ? (Readable.toWeb(createReadStream(path)) as ReadableStream) : null, { headers })
     }
-    // `bytes=-N`은 끝의 N바이트다.
+    // `bytes=-N` means the last N bytes.
     const start = range[1] === '' ? Math.max(0, size - Number(range[2])) : Number(range[1])
     const end = range[1] === '' || range[2] === '' ? size - 1 : Math.min(Number(range[2]), size - 1)
     if (start > end || start >= size)

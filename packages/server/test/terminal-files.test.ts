@@ -36,7 +36,7 @@ async function rig(root = '/p/krill') {
   }
 }
 
-test('그림은 임시 폴더로, 다른 파일은 워크트리의 끌어 놓기 폴더로 올린다', async () => {
+test('pictures go to the temporary folder, and other files to the drop folder of the worktree', async () => {
   const { up, calls } = await rig()
   expect(await up({ name: '../a.PNG' })).toEqual({ status: 200, body: { path: '/tmp/paste/a.png' } })
   expect(calls.at(-1)).toMatchObject({ method: 'terminal.image', args: ['a.PNG', Buffer.from('abc')] })
@@ -47,19 +47,19 @@ test('그림은 임시 폴더로, 다른 파일은 워크트리의 끌어 놓기
   expect(calls.at(-1)).toMatchObject({ method: 'terminal.drop', args: ['wt-1', 'a.txt', Buffer.from('abc')] })
 })
 
-test('Windows 워크트리의 경로는 역슬래시로 준다', async () => {
+test('paths of a Windows worktree are given with backslashes', async () => {
   const { up } = await rig('C:\\p\\krill')
   expect((await up({ name: 'a.txt', worktree: 'wt-1' })).body).toEqual({ path: 'C:\\p\\krill\\.orca\\drops\\1\\a.txt' })
 })
 
-test('워크트리를 모르면 그림이 아닌 파일은 올리지 않는다', async () => {
+test('when the worktree is unknown, files that are not pictures are not uploaded', async () => {
   const { up, calls } = await rig()
   expect((await up({ name: 'a.txt' })).status).toBe(400)
   expect((await up({ name: 'a.txt', worktree: 'gone' })).status).toBe(400)
   expect(calls.some((c) => c.method === 'terminal.drop')).toBe(false)
 })
 
-test('도는 프로그램과 이름 바꾸기는 orca에 묻고, 데몬 터미널에는 보내지 않는다', async () => {
+test('the running program and renaming are asked of orca, and not sent for a daemon terminal', async () => {
   const { url, id, headers, calls } = await rig()
   const at = `${url}/api/v1/hosts/${id}`
   const running = async (t: string) => (await fetch(`${at}/terminal-running?id=${t}`, { headers })).json()
@@ -68,8 +68,8 @@ test('도는 프로그램과 이름 바꾸기는 orca에 묻고, 데몬 터미�
   const rename = async (terminalId: string, title: string) =>
     (await fetch(`${at}/terminal-title`, { method: 'POST', headers, body: JSON.stringify({ terminalId, title }) }))
       .status
-  expect(await rename('term-1', '빌드')).toBe(200)
-  expect(calls.at(-1)).toMatchObject({ method: 'terminal.rename', args: ['term-1', '빌드'] })
-  expect(await rename('krill:1', '빌드')).toBe(400)
+  expect(await rename('term-1', 'build')).toBe(200)
+  expect(calls.at(-1)).toMatchObject({ method: 'terminal.rename', args: ['term-1', 'build'] })
+  expect(await rename('krill:1', 'build')).toBe(400)
   expect(calls.filter((c) => c.method === 'terminal.rename')).toHaveLength(1)
 })

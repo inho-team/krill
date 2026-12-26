@@ -25,7 +25,7 @@ function setup() {
   resolve.mockReset().mockResolvedValue({ target, readImage })
   return { hosts, conn, images, register, read, readImage }
 }
-test('기기와 실행을 대조하고 연결이 바뀌거나 읽는 중 화면이 닫히면 그림을 버린다', async () => {
+test('checks the device and the run, and drops the picture when the connection changes or the screen closes while reading', async () => {
   const { hosts, conn, images, register, read, readImage } = setup()
   const key = register('/first/same.png')
   expect(await read(key, 'other')).toEqual({ ok: false })
@@ -45,7 +45,7 @@ test('기기와 실행을 대조하고 연결이 바뀌거나 읽는 중 화면�
   expect(await read(key)).toEqual({ ok: false })
   expect(await read(other)).toMatchObject({ ok: true })
 })
-test('같은 파일명의 경로가 바뀌면 실시간 갱신에서 생략하지 않고 이전 키를 폐기한다', async () => {
+test('when the path of the same file name changes, a live update does not leave it out and the previous key is discarded', async () => {
   const { hosts, images, read, register } = setup()
   const watch = vi.fn((_source: string, _sink: { page(p: ReturnType<typeof page>, replace: boolean): void }) => ({
     close: vi.fn(),
@@ -75,7 +75,7 @@ test('같은 파일명의 경로가 바뀌면 실시간 갱신에서 생략하�
   watches.close()
 })
 
-test('웹소켓으로 받은 키를 같은 서버의 HTTP에서만 쓰고 터미널 분리 후에는 폐기한다', async () => {
+test('a key received over the WebSocket is used only for HTTP on the same server, and is discarded after the terminal is detached', async () => {
   const { startTestServer, screen } = await import('./helpers.js')
   const { server, auth, fake } = await startTestServer()
   try {
@@ -87,7 +87,7 @@ test('웹소켓으로 받은 키를 같은 서버의 HTTP에서만 쓰고 터미
     const { id: hostId } = (await response.json()) as { id: string }
     const conn = fake.conns[0]!
     expect(conn.state.kind).toBe('connected')
-    if (conn.state.kind !== 'connected') throw new Error('연결 실패')
+    if (conn.state.kind !== 'connected') throw new Error('connection failed')
     conn.state = { ...conn.state, capabilities: ['terminal.agent-id.v1', 'terminal.send-approval-guard.v1'] }
     const image = { ok: true, mimeType: 'image/png', data: 'QUJD' }
     resolve

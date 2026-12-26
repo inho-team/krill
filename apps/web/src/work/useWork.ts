@@ -2,7 +2,7 @@ import type { WorkCard } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
 
-/** 보는 동안만 카드를 받는다. 처음 받기 전에는 undefined다. 다시 연결되면 on이 바뀌어 새로 켠다. */
+/** Receives cards only while viewed. undefined before the first arrives. On reconnect, on changes and it starts anew. */
 export function useWork(client: PitterClient, on: boolean): WorkCard[] | undefined {
   const [cards, setCards] = useState<WorkCard[]>()
   useEffect(() => {
@@ -17,7 +17,7 @@ export function useWork(client: PitterClient, on: boolean): WorkCard[] | undefin
   return cards
 }
 
-/** 시간이 지나면 달라지는 글을 다시 그린다. */
+/** Redraws text that changes as time passes. */
 export function useNow(everyMs: number): number {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {

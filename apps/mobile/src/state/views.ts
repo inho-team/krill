@@ -18,6 +18,7 @@ import {
   type TreeWorktree,
 } from '@pitter/protocol'
 import type { Lists } from './lists'
+import { plainText } from './markdown'
 
 export type Status = MemberStatus
 
@@ -29,10 +30,11 @@ export type BotRow = {
   memberId?: string
   name: string
   /** 얼굴 그림의 바탕. 없으면 회색이다. */
+  iconId?: number
   color?: string
   lead: boolean
   status: Status
-  /** 마지막 말. 없으면 role을 보인다. */
+  /** 마지막 말. */
   text?: string
   role?: string
   at?: number
@@ -133,7 +135,7 @@ export function sessionRow(l: Lists, s: AgentSummary): BotRow {
     name: s.title || s.agent,
     lead: false,
     status: sessionStatus(l, s),
-    ...(s.lastMessage ? { text: s.lastMessage } : {}),
+    ...(s.lastMessage ? { text: plainText(s.lastMessage) } : {}),
     at: s.updatedAt,
     ...place(l, s),
     session: { hostId: s.hostId, sessionId: s.sessionId },
@@ -149,6 +151,7 @@ function memberRow(l: Lists, m: Member, lead: boolean, key: string): BotRow {
     memberId: m.id,
     name: m.name,
     color: m.color,
+    ...(m.iconId !== undefined ? { iconId: m.iconId } : {}),
     lead,
     status: memberStatus(m, l.sessions),
     ...(m.role ? { role: m.role } : {}),

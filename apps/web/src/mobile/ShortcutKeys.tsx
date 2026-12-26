@@ -1,15 +1,15 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 
-/** ctrl·alt 한 번 걸림. 다음에 친 글자 하나에만 붙는다. */
+/** One-shot latch for ctrl and alt. Applies only to the next typed character. */
 export type KeyLatch = {
   ctrl: boolean
   alt: boolean
   toggle(key: 'ctrl' | 'alt'): void
-  /** 친 글자에 걸린 수식키를 붙여 돌려주고 걸림을 푼다. */
+  /** Returns the typed character with the latched modifiers applied, and releases the latch. */
   apply(data: string): string
 }
 
-/** Ctrl+글자 → 제어 문자(a–z, @[\]^_ 와 ?). 그 밖의 글자는 그대로 둔다. */
+/** Ctrl+character → control character (a–z, @[\]^_ and ?). Other characters stay as they are. */
 export function ctrlChar(ch: string): string {
   if (ch.length !== 1) return ch
   const c = ch.toUpperCase().charCodeAt(0)
@@ -21,7 +21,7 @@ export function ctrlChar(ch: string): string {
 
 export function useKeyLatch(): KeyLatch {
   const [state, setState] = useState({ ctrl: false, alt: false })
-  // apply는 같은 렌더 안에서 여러 번 불릴 수 있어(빠른 입력) ref로 읽는다.
+  // apply can be called several times within one render (fast typing), so it reads through a ref.
   const live = useRef(state)
   const update = useCallback((next: { ctrl: boolean; alt: boolean }) => {
     live.current = next
@@ -31,7 +31,7 @@ export function useKeyLatch(): KeyLatch {
   const apply = useCallback(
     (data: string) => {
       const { ctrl, alt } = live.current
-      // 빈 글은 xterm이 조합을 끝낼 때 보낸다. 걸린 키를 풀지 않는다.
+      // xterm sends empty text when a composition ends. Does not release the latched keys.
       if (!data || (!ctrl && !alt)) return data
       update({ ctrl: false, alt: false })
       let out = data
@@ -54,7 +54,7 @@ const KEYS: { label: string; send?: string; latch?: 'ctrl' | 'alt' }[] = [
   { label: '⏎', send: '\r' },
 ]
 
-/** 모바일 터미널 아래 단축키 줄(5.2절): 최소 폭 44, h44, mono 13 blue. */
+/** The shortcut row under the mobile terminal (section 5.2): min width 44, h44, mono 13 blue. */
 export function ShortcutKeys({ latch, onSend }: { latch: KeyLatch; onSend(data: string): void }) {
   return (
     <div
@@ -63,7 +63,7 @@ export function ShortcutKeys({ latch, onSend }: { latch: KeyLatch; onSend(data: 
         flex: 'none',
         display: 'flex',
         justifyContent: 'space-between',
-        // 좁은 분할 칸에서도 모든 키에 닿게 한다.
+        // Keeps every key reachable in narrow split panes.
         overflowX: 'auto',
         scrollbarWidth: 'none',
         padding: '6px 8px 12px',
@@ -78,7 +78,7 @@ export function ShortcutKeys({ latch, onSend }: { latch: KeyLatch; onSend(data: 
             key={k.label}
             className="mono"
             aria-pressed={k.latch ? on : undefined}
-            // 누를 때 xterm 입력란의 포커스(폰 키보드)를 뺏지 않는다.
+            // A press does not take focus (the phone keyboard) away from the xterm input.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (k.latch ? latch.toggle(k.latch) : onSend(latch.apply(k.send!)))}
             style={{

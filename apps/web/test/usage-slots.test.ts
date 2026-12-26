@@ -5,7 +5,7 @@ import { usageSlots } from '../src/settings/UsageBars.js'
 const kinds = (...list: UsageWindow['kind'][]) =>
   usageSlots(list.map((kind) => ({ kind, usedPercent: 1 }))).map((w) => w?.kind)
 
-test('주간은 왼쪽, 5시간은 오른쪽에 두고 없으면 비운다', () => {
+test('puts weekly on the left and 5-hour on the right, leaving missing ones empty', () => {
   expect(kinds('session', 'weekly')).toEqual(['weekly', 'session'])
   expect(kinds('session')).toEqual([undefined, 'session'])
   expect(kinds('weekly')).toEqual(['weekly', undefined])

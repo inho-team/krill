@@ -32,7 +32,7 @@ const MORE = [
 const REPEAT_MS = 70
 const TOUCH = SIZES['size.touch']
 
-/** 터미널 아래의 키 줄(DESIGN.md key-row). */
+/** The key row below the terminal (key-row in DESIGN.md). */
 export function KeyRow({
   latch,
   open,
@@ -85,7 +85,7 @@ export function KeyRow({
   )
 }
 
-/** 도구 칸의 나머지 키. */
+/** The remaining keys in the tool area. */
 export function MoreKeys({ onSend }: { onSend: Send }) {
   return MORE.map((row, i) => (
     <View key={i} style={{ flexDirection: 'row' }}>
@@ -96,7 +96,7 @@ export function MoreKeys({ onSend }: { onSend: Send }) {
   ))
 }
 
-/** 누르고 있으면 되풀이한다. */
+/** Repeats while held. */
 function SendKey({ k, onSend }: { k: Key; onSend: Send }) {
   const timer = useRef<ReturnType<typeof setInterval>>(undefined)
   const stop = () => clearInterval(timer.current)
@@ -143,7 +143,7 @@ export function KeyButton({
       <Text kind="location" color={on ? 'accentText' : 'strong'} style={{ fontSize: 14, lineHeight: 20 }}>
         {children}
       </Text>
-      {/* 계속 눌러 둔 키는 밑줄로도 알린다. */}
+      {/* A locked key is also marked with an underline. */}
       <View style={{ height: 2, width: 20, backgroundColor: locked ? colors.accentText : 'transparent' }} />
     </Pressable>
   )

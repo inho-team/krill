@@ -38,7 +38,7 @@ function member(id: string, session?: Member['session']): Member {
 function team(over: Partial<Team> = {}): Team {
   return {
     id: 't1',
-    // 티켓의 기본 라벨과 같다(팀이 라벨로 티켓을 가져간다).
+    // The same as the default label of tickets (a team takes tickets by label).
     name: 'Bug',
     color: 'purple',
     owns: '',
@@ -146,7 +146,7 @@ function rig(
     return t
   }
   const fire = (ev: TicketEvent) => engine.onTicket(ev)
-  /** 세션이 일하다 쉬게 만든다. */
+  /** Makes a session work and then go idle. */
   const finish = async (sessionId: string) => {
     statuses.set(sessionId, 'working')
     engine.onAgents()
@@ -158,7 +158,7 @@ function rig(
   return { engine, workflows, add, ticket, fire, finish, runs, sent, patches, notices, statuses, tickets }
 }
 
-test('티켓이 In progress로 가면 맞는 워크플로우가 돌고, 에이전트는 일을 마쳐야 다음으로 간다', async () => {
+test('when a ticket moves to In progress the matching workflow runs, and an agent goes on only after finishing its work', async () => {
   const r = rig()
   r.add(
     [
@@ -173,7 +173,7 @@ test('티켓이 In progress로 가면 맞는 워크플로우가 돌고, 에이�
   await flush()
   expect(r.sent).toEqual([{ member: 'm1', ref: { hostId: 'h', worktreeId: 'wt' }, text: 'PIT-7 · Fix login' }])
   expect(r.runs()[0]).toMatchObject({ status: 'running', ticketId: 'k1', steps: { a: 'done', b: 'running' } })
-  // 일을 시작하기 전의 쉼은 끝이 아니다.
+  // Idle before the work starts is not the end.
   r.statuses.set('s-m1', 'idle')
   r.engine.onAgents()
   expect(r.runs()[0]!.steps.b).toBe('running')
@@ -182,7 +182,7 @@ test('티켓이 In progress로 가면 맞는 워크플로우가 돌고, 에이�
   expect(r.patches[0]?.[1]).toEqual({ status: 'review' })
 })
 
-test('조건이 맞지 않는 사건이나 꺼진 워크플로우는 돌지 않는다', async () => {
+test('events that do not match and workflows that are off do not run', async () => {
   const r = rig()
   const id = r.add([n('a', 'trigger.ticket', { event: 'status', status: 'progress', tag: 'release' })], [])
   r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress', tag: 'bug' }) })
@@ -193,7 +193,7 @@ test('조건이 맞지 않는 사건이나 꺼진 워크플로우는 돌지 않�
   expect(r.runs()).toEqual([])
 })
 
-test('실행이 바꾼 티켓 사건은 같은 워크플로우를 다시 부르지 않는다', async () => {
+test('a ticket event made by a run does not call the same workflow again', async () => {
   const r = rig()
   const id = r.add(
     [n('a', 'trigger.ticket', { event: 'status' }), n('b', 'action.status', { status: 'review' })],
@@ -207,7 +207,7 @@ test('실행이 바꾼 티켓 사건은 같은 워크플로우를 다시 부르�
   expect(r.runs().filter((x) => x.workflowId === id)).toHaveLength(1)
 })
 
-test('Human check는 결정을 기다리고 Reject면 reject 선으로 간다', async () => {
+test('Human check waits for a decision, and Reject follows the reject line', async () => {
   const r = rig()
   r.add(
     [
@@ -234,7 +234,7 @@ test('Human check는 결정을 기다리고 Reject면 reject 선으로 간다', 
   expect(r.runs()[0]!.need).toBeUndefined()
 })
 
-test('Parallel 뒤 합류 노드는 두 갈래가 다 끝나야 한 번 돈다', async () => {
+test('a node that joins after Parallel runs once, only after both branches end', async () => {
   const r = rig()
   r.add(
     [
@@ -256,17 +256,17 @@ test('Parallel 뒤 합류 노드는 두 갈래가 다 끝나야 한 번 돈다',
   expect(r.runs()[0]!.status).toBe('done')
 })
 
-test('기본 스페이스도 묶인 세션도 없으면 에이전트 단계가 이유를 남기고 실패한다', async () => {
+test('an agent step fails with the reason when there is neither a default space nor a bound session', async () => {
   const r = rig({ teams: [team({ defaultSpace: null })] })
   r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1', instructions: 'x' })], [e('a', 'b')])
   r.engine.start(r.workflows.list()[0]!.id)
   await flush()
   expect(r.runs()[0]).toMatchObject({ status: 'failed', steps: { b: 'failed' } })
-  expect(r.runs()[0]!.error).toContain('스페이스')
+  expect(r.runs()[0]!.error).toContain('space')
   expect(r.sent).toEqual([])
 })
 
-test('열려 있는 메인 대화에 끼어들지 않고, 같은 실행의 다음 단계는 앞 단계의 세션에 잇는다', async () => {
+test('does not break into an open main conversation, and the next step of the same run continues in the session of the earlier step', async () => {
   const main = { hostId: 'h', worktreeId: 'home', sessionId: 'main' }
   const r = rig({ members: [member('m1', main)] })
   r.statuses.set('main', 'working')
@@ -280,7 +280,7 @@ test('열려 있는 메인 대화에 끼어들지 않고, 같은 실행의 다�
   )
   r.engine.start(r.workflows.list()[0]!.id)
   await flush()
-  // 메인 대화가 쉬어도 맡긴 단계가 끝난 것이 아니다.
+  // The main conversation going idle does not mean that the handed-out step ended.
   r.statuses.set('main', 'idle')
   r.engine.onAgents()
   expect(r.runs()[0]!.steps.b).toBe('running')
@@ -299,13 +299,13 @@ test('열려 있는 메인 대화에 끼어들지 않고, 같은 실행의 다�
       { ...work, memberId: 'm1', nodeId: 'c' },
     ],
   })
-  // 다음 실행은 새 세션에서 한다.
+  // The next run uses a new session.
   r.engine.start(r.workflows.list()[0]!.id)
   await flush()
   expect(r.sent.at(-1)).toEqual({ member: 'm1', ref, text: 'x' })
 })
 
-test('티켓 없이 담당(assignee)을 찾으면 실패한다', async () => {
+test('looking for the assignee without a ticket fails', async () => {
   const r = rig()
   r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'assignee', instructions: 'x' })], [e('a', 'b')])
   r.engine.start(r.workflows.list()[0]!.id)
@@ -313,7 +313,7 @@ test('티켓 없이 담당(assignee)을 찾으면 실패한다', async () => {
   expect(r.runs()[0]!.status).toBe('failed')
 })
 
-test('Loop는 max번 again으로 돌고 그 뒤 done으로 간다', async () => {
+test('Loop goes around again max times and then to done', async () => {
   const r = rig()
   r.add(
     [
@@ -330,7 +330,7 @@ test('Loop는 max번 again으로 돌고 그 뒤 done으로 간다', async () => 
   expect(r.runs()[0]!.status).toBe('done')
 })
 
-test('끝없는 고리는 방문 100번을 넘으면 실패한다', async () => {
+test('an endless loop fails after more than 100 visits', async () => {
   const r = rig()
   r.add(
     [n('a', 'trigger.manual'), n('x', 'flow.parallel'), n('y', 'flow.parallel')],
@@ -342,7 +342,7 @@ test('끝없는 고리는 방문 100번을 넘으면 실패한다', async () => 
   expect(r.runs()[0]!.error).toContain('100')
 })
 
-test('Wait는 시간이 지나야 다음으로 간다', async () => {
+test('Wait goes on only after the time passes', async () => {
   const r = rig()
   r.add(
     [n('a', 'trigger.manual'), n('w', 'flow.wait', { seconds: 30 }), n('z', 'action.notify', { text: 'later' })],
@@ -355,7 +355,7 @@ test('Wait는 시간이 지나야 다음으로 간다', async () => {
   expect(r.notices).toEqual(['later'])
 })
 
-test('에이전트 단계가 제한 시간을 넘기면 실패한다', async () => {
+test('an agent step fails when it passes the time limit', async () => {
   const r = rig()
   r.add(
     [n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1', instructions: 'x', timeoutMin: 1 })],
@@ -367,7 +367,7 @@ test('에이전트 단계가 제한 시간을 넘기면 실패한다', async () 
   expect(r.runs()[0]).toMatchObject({ status: 'failed', steps: { b: 'failed' } })
 })
 
-test('Condition은 티켓 태그로 yes/no 가지를 고른다', async () => {
+test('Condition picks the yes or no branch by ticket tag', async () => {
   const r = rig()
   r.add(
     [
@@ -383,7 +383,7 @@ test('Condition은 티켓 태그로 yes/no 가지를 고른다', async () => {
   expect(r.notices).toEqual(['yes'])
 })
 
-test('Git·PR·셸 동작은 직전 에이전트 단계의 팀원에게 맡긴다', async () => {
+test('Git, PR and shell actions go to the member of the last agent step', async () => {
   const r = rig()
   r.add(
     [
@@ -400,7 +400,7 @@ test('Git·PR·셸 동작은 직전 에이전트 단계의 팀원에게 맡긴�
   expect(r.sent[1]!.text).toContain('pnpm check')
 })
 
-test('팀원 워크플로우는 그 팀원에게 배정될 때만 돈다', async () => {
+test('a member workflow runs only when work is assigned to that member', async () => {
   const r = rig()
   r.add(
     [n('a', 'trigger.ticket', { event: 'assigned' }), n('z', 'action.notify', { text: 'mine' })],
@@ -414,7 +414,7 @@ test('팀원 워크플로우는 그 팀원에게 배정될 때만 돈다', async
   expect(r.notices).toEqual(['mine'])
 })
 
-test('Schedule 매일 09:00은 그 분에 한 번만 돈다', async () => {
+test('Schedule every day at 09:00 runs only once in that minute', async () => {
   const r = rig()
   r.add([n('a', 'trigger.schedule', { daily: '09:00' }), n('z', 'action.notify', { text: 'morning' })], [e('a', 'z')])
   const at = new Date(2026, 11, 19, 9, 0, 5).getTime()
@@ -425,7 +425,7 @@ test('Schedule 매일 09:00은 그 분에 한 번만 돈다', async () => {
   expect(r.notices).toEqual(['morning'])
 })
 
-test('취소하면 실행이 canceled로 닫히고 이후 에이전트 상태를 무시한다', async () => {
+test('a cancel closes the run as canceled and ignores agent states after that', async () => {
   const r = rig()
   r.add(
     [
@@ -443,7 +443,7 @@ test('취소하면 실행이 canceled로 닫히고 이후 에이전트 상태를
   expect(r.notices).toEqual([])
 })
 
-test('워크플로우를 지우면 돌던 실행이 canceled로 닫힌다', async () => {
+test('deleting a workflow closes its running run as canceled', async () => {
   const r = rig()
   r.add([n('a', 'trigger.manual'), n('h', 'human.check')], [e('a', 'h')])
   const id = r.workflows.list()[0]!.id
@@ -453,7 +453,7 @@ test('워크플로우를 지우면 돌던 실행이 canceled로 닫힌다', asyn
   expect(r.runs()[0]!.status).toBe('canceled')
 })
 
-test('recover는 돌던 실행을 failed로 닫는다', async () => {
+test('recover closes running runs as failed', async () => {
   const r = rig()
   r.add([n('a', 'trigger.manual'), n('h', 'human.check')], [e('a', 'h')])
   r.engine.start(r.workflows.list()[0]!.id)
@@ -469,10 +469,10 @@ test('recover는 돌던 실행을 failed로 닫는다', async () => {
     log: () => {},
   })
   fresh.recover()
-  expect(r.runs()[0]).toMatchObject({ status: 'failed', error: '서버가 다시 시작돼 멈췄다' })
+  expect(r.runs()[0]).toMatchObject({ status: 'failed', error: 'Stopped because the server restarted' })
 })
 
-test('실행 못 하는 노드가 있으면 손 실행도 거절한다', () => {
+test('a manual run is refused too when there is a node that cannot run', () => {
   const r = rig()
   const snap = r.workflows.ensure('team', 't1')
   const id = snap.workflows[0]!.id
@@ -480,7 +480,7 @@ test('실행 못 하는 노드가 있으면 손 실행도 거절한다', () => {
   expect(() => r.engine.start(id)).toThrow(/p\(trigger\.pr\)/)
 })
 
-test('일하던 세션이 목록에서 잠깐 빠지거나 unknown이면 끝으로 보지 않는다(idle만 끝)', async () => {
+test('a working session that leaves the list for a moment or is unknown does not count as ended (only idle ends)', async () => {
   const r = rig()
   r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1', instructions: 'x' })], [e('a', 'b')])
   r.engine.start(r.workflows.list()[0]!.id)
@@ -497,7 +497,7 @@ test('일하던 세션이 목록에서 잠깐 빠지거나 unknown이면 끝으�
   expect(r.runs()[0]!.status).toBe('done')
 })
 
-test('리뷰 1: 갈래 하나가 바로 끝나도 나머지 갈래를 돌린 뒤에 닫는다', async () => {
+test('review 1: even when one branch ends at once, closes only after running the other branches', async () => {
   const r = rig()
   r.add(
     [
@@ -516,7 +516,7 @@ test('리뷰 1: 갈래 하나가 바로 끝나도 나머지 갈래를 돌린 뒤
   expect(r.runs()[0]!.status).toBe('done')
 })
 
-test('리뷰 2: 합류 노드는 앞 경로 어디든 아직 돌면 기다리고 한 번만 돈다', async () => {
+test('review 2: a join node waits while anything on a path before it still runs, and runs only once', async () => {
   const r = rig()
   r.add(
     [
@@ -540,7 +540,7 @@ test('리뷰 2: 합류 노드는 앞 경로 어디든 아직 돌면 기다리고
   expect(r.runs()[0]!.status).toBe('done')
 })
 
-test('리뷰 3: 워크플로우끼리 티켓 상태를 주고받아도 끝없이 부르지 않는다', async () => {
+test('review 3: workflows that pass ticket states back and forth do not call each other endlessly', async () => {
   const r = rig({ teams: [team(), team({ id: 't2' })] })
   r.add(
     [n('a', 'trigger.ticket', { event: 'status', status: 'progress' }), n('b', 'action.status', { status: 'review' })],
@@ -553,7 +553,7 @@ test('리뷰 3: 워크플로우끼리 티켓 상태를 주고받아도 끝없이
     't2',
   )
   const t = r.ticket({ status: 'progress' })
-  // 시험 rig의 patch는 사건을 내지 않으니, 실행이 낸 사건을 직접 이어 준다.
+  // The patch of the test rig emits no events, so events from the run are passed on directly.
   let guard = 0
   const relay = () => {
     while (r.patches.length > guard && guard < 50) {
@@ -567,7 +567,7 @@ test('리뷰 3: 워크플로우끼리 티켓 상태를 주고받아도 끝없이
   expect(r.patches.length).toBeLessThanOrEqual(4)
 })
 
-test('리뷰 4: 같은 팀원의 에이전트 단계는 차례로 보낸다', async () => {
+test('review 4: agent steps of the same member are sent one after another', async () => {
   const r = rig()
   r.add(
     [
@@ -588,7 +588,7 @@ test('리뷰 4: 같은 팀원의 에이전트 단계는 차례로 보낸다', as
   expect(r.runs()[0]!.status).toBe('done')
 })
 
-test('리뷰 4: Schedule은 같은 워크플로우 실행이 돌고 있으면 건너뛴다', async () => {
+test('review 4: Schedule skips when a run of the same workflow is going', async () => {
   const r = rig()
   r.add([n('a', 'trigger.schedule', { everyMinutes: 1 }), n('h', 'human.check')], [e('a', 'h')])
   const t0 = Date.now()
@@ -599,7 +599,7 @@ test('리뷰 4: Schedule은 같은 워크플로우 실행이 돌고 있으면 �
   expect(r.runs()).toHaveLength(1)
 })
 
-test('캘린더가 티켓을 전달하고 실행 중이거나 꺼진 워크플로의 중복 실행을 막는다', async () => {
+test('the calendar passes a ticket, and does not start a workflow that is running or off again', async () => {
   const r = rig()
   const id = r.add(
     [n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'assignee', instructions: '{{ticket.title}}' })],
@@ -617,19 +617,28 @@ test('캘린더가 티켓을 전달하고 실행 중이거나 꺼진 워크플�
   expect(r.runs()).toHaveLength(1)
 })
 
-test('캘린더에서 팀원에게 직접 예약하면 제목과 메모를 전달하고 실행 이력을 남긴다', async () => {
+test('scheduling a member directly from the calendar passes the title and note and leaves a run history', async () => {
   const r = rig()
-  const job = { memberId: 'm1', id: 'event-a', ticketId: '', title: '개발 내역 정리', note: '지난주 변경만 확인해 줘' }
+  const job = {
+    memberId: 'm1',
+    id: 'event-a',
+    ticketId: '',
+    title: 'Sum up the development work',
+    note: 'Check only the changes from last week',
+  }
   r.engine.startCalendarAgent(job)
   await flush()
-  expect(r.sent[0]).toMatchObject({ member: 'm1', text: '개발 내역 정리\n\n지난주 변경만 확인해 줘' })
+  expect(r.sent[0]).toMatchObject({
+    member: 'm1',
+    text: 'Sum up the development work\n\nCheck only the changes from last week',
+  })
   expect(() => r.engine.startCalendarAgent(job)).toThrow()
   await r.finish('s-m1')
   expect(r.runs()[0]).toMatchObject({ status: 'done', trigger: 'Calendar event-a' })
   expect(r.workflows.list()).toEqual([])
 })
 
-test('라벨로 가져가는 팀은 팀 이름과 같은 라벨의 티켓만 받는다', () => {
+test('a team that takes work by label gets only tickets with a label equal to the team name', () => {
   const r = rig()
   r.add([n('a', 'trigger.ticket', { event: 'status' })], [])
   r.fire({ kind: 'status', ticket: r.ticket({ tag: 'docs' }) })
@@ -639,17 +648,17 @@ test('라벨로 가져가는 팀은 팀 이름과 같은 라벨의 티켓만 받
   expect(r.workflows.snapshot().runs).toHaveLength(1)
 })
 
-test('한도에 닿은 엔진의 일은 같은 팀의 다른 엔진에 넘기고 알린다', async () => {
+test('work of an engine at its limit goes to another engine in the same team, with a notice', async () => {
   const other = { ...member('m2'), engine: 'codex' as const }
   const r = rig({ members: [member('m1'), other], allowance: (_h, engine) => (engine === 'claude' ? 'full' : 'ok') })
   const id = r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1' })], [e('a', 'b')])
   r.engine.start(id)
   await flush()
   expect(r.sent.map((s) => s.member)).toEqual(['m2'])
-  expect(r.notices).toEqual(['m1의 한도가 차서 m2에게 넘겼어요.'])
+  expect(r.notices).toEqual(['m1 reached its limit, so the work went to m2.'])
 })
 
-test('넘길 엔진이 없으면 맡은 팀원에게 그대로 보낸다', async () => {
+test('without an engine to pass to, it goes to the assigned member as is', async () => {
   const r = rig({ allowance: () => 'full' })
   const id = r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1' })], [e('a', 'b')])
   r.engine.start(id)
@@ -657,7 +666,7 @@ test('넘길 엔진이 없으면 맡은 팀원에게 그대로 보낸다', async
   expect(r.sent.map((s) => s.member)).toEqual(['m1'])
 })
 
-test('새 일을 멈춘 엔진에는 첫 단계를 맡기지 않는다', async () => {
+test('does not hand the first step to an engine that stopped taking new work', async () => {
   const r = rig({ allowance: () => 'paused' })
   const id = r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1' })], [e('a', 'b')])
   r.engine.start(id)
@@ -666,14 +675,14 @@ test('새 일을 멈춘 엔진에는 첫 단계를 맡기지 않는다', async (
   expect(r.workflows.snapshot().runs[0]).toMatchObject({ status: 'failed' })
 })
 
-/** 가짜 렌더. end로 끝낸다. */
+/** A fake render. end finishes it. */
 function fakeVideo() {
   const started: { episode: string; final: boolean }[] = []
   const canceled: string[] = []
   const ends = new Map<string, (r: Awaited<ReturnType<VideoPort['wait']>>) => void>()
   const port: VideoPort = {
     start: (q) => {
-      if (q.episode.includes('missing')) throw new Error(`episode.json 파일이 없다: ${q.episode}`)
+      if (q.episode.includes('missing')) throw new Error(`there is no episode.json file: ${q.episode}`)
       started.push(q)
       return `v${started.length}`
     },
@@ -696,7 +705,7 @@ const videoFlow = (config: Record<string, unknown>): [WorkflowNode[], WorkflowEd
   [e('a', 'v'), e('v', 'z')],
 ]
 
-test('action.video: 티켓 변수로 경로를 채워 렌더하고, 끝나야 다음 노드로 간다', async () => {
+test('action.video: fills the path with ticket variables and renders, and goes to the next node only when done', async () => {
   const video = fakeVideo()
   const r = rig({ video: video.port })
   r.add(...videoFlow({ episode: ' /v/{{ticket.key}}/episode.json ', final: true }))
@@ -711,10 +720,10 @@ test('action.video: 티켓 변수로 경로를 채워 렌더하고, 끝나야 �
   expect(video.canceled).toEqual([])
 })
 
-test('action.video: 렌더가 실패하거나 누가 취소하면 실행이 실패로 끝난다', async () => {
+test('action.video: when the render fails or someone cancels it, the run ends as failed', async () => {
   for (const [end, said] of [
-    [{ status: 'failed', error: '장면 3: 모르는 필드' }, '장면 3: 모르는 필드'],
-    [{ status: 'canceled' }, '렌더가 취소됐다'],
+    [{ status: 'failed', error: 'scene 3: unknown field' }, 'scene 3: unknown field'],
+    [{ status: 'canceled' }, 'The render was canceled'],
   ] as const) {
     const video = fakeVideo()
     const r = rig({ video: video.port })
@@ -728,7 +737,7 @@ test('action.video: 렌더가 실패하거나 누가 취소하면 실행이 실�
   }
 })
 
-test('action.video: 실행을 취소하면 렌더도 취소한다', async () => {
+test('action.video: cancelling the run cancels the render too', async () => {
   const video = fakeVideo()
   const r = rig({ video: video.port })
   r.add(...videoFlow({ episode: '/v/episode.json' }))
@@ -740,7 +749,7 @@ test('action.video: 실행을 취소하면 렌더도 취소한다', async () => 
   expect(r.runs()[0]!.steps.v).toBe('skipped')
 })
 
-test('action.video: 제한 시간이 지나면 렌더를 멈추고 실패로 끝난다', async () => {
+test('action.video: when the time limit passes, stops the render and ends as failed', async () => {
   const video = fakeVideo()
   const r = rig({ video: video.port })
   r.add(...videoFlow({ episode: '/v/episode.json', timeoutMin: 2 }))
@@ -750,15 +759,15 @@ test('action.video: 제한 시간이 지나면 렌더를 멈추고 실패로 끝
   await vi.advanceTimersByTimeAsync(2_000)
   expect(video.canceled).toEqual(['v1'])
   expect(r.runs()[0]!.status).toBe('failed')
-  expect(r.runs()[0]!.error).toBe('v(v): 2분 안에 끝나지 않아 렌더를 멈췄다')
+  expect(r.runs()[0]!.error).toBe('v(v): The render did not finish within 2 minutes and was stopped')
 })
 
-test('action.video: 경로가 없거나 틀리거나 엔진이 없으면 시작하지 못하고 실패한다', async () => {
+test('action.video: with no path, a wrong path or no engine, it cannot start and fails', async () => {
   const cases: [Record<string, unknown>, boolean, string][] = [
-    [{ episode: '' }, true, '회차 파일(episode.json) 경로가 없다'],
-    [{ episode: '/v/missing/episode.json' }, true, 'episode.json 파일이 없다: /v/missing/episode.json'],
-    [{ episode: '/v/episode.json', timeoutMin: 0 }, true, '기다릴 시간이 잘못됐다: 0'],
-    [{ episode: '/v/episode.json' }, false, '이 서버에는 영상 엔진이 없다'],
+    [{ episode: '' }, true, 'There is no path to the episode file (episode.json)'],
+    [{ episode: '/v/missing/episode.json' }, true, 'there is no episode.json file: /v/missing/episode.json'],
+    [{ episode: '/v/episode.json', timeoutMin: 0 }, true, 'The wait time is not valid: 0'],
+    [{ episode: '/v/episode.json' }, false, 'This server has no video engine'],
   ]
   for (const [config, has, said] of cases) {
     const video = fakeVideo()
@@ -778,7 +787,7 @@ function reviewRig(answers: string[]) {
     work: async (m, ref, prompt) => {
       order.push(m.name + '@' + ref.worktreeId)
       prompts.push(prompt)
-      return answers.shift() ?? '[수정 1]\n계속 실패'
+      return answers.shift() ?? '[수정 1]\nstill failing'
     },
   })
   const id = r.add(
@@ -792,34 +801,34 @@ function reviewRig(answers: string[]) {
   )
   return { ...r, id, order, prompts }
 }
-test('수정 담당자에게 검수 의견을 전달하고 회귀 검증과 재검수까지 완료한다', async () => {
+test('passes the review comments to the assignee for fixes and completes the regression check and the re-review', async () => {
   const r = reviewRig([
-    '초안',
-    '테스트',
-    '[수정 1]\n입력 오류',
-    '수정 완료',
-    '테스트 통과',
-    '[통과]\n재현되지 않습니다.',
+    'First draft',
+    'Test',
+    '[수정 1]\nInput error',
+    'Fixed',
+    'Tests pass',
+    '[통과]\nNot reproduced.',
   ])
   r.engine.start(r.id)
   await flush()
   await flush()
   expect(r.order).toEqual(['m1@wt', 'm2@wt', 'm2@wt', 'm1@wt', 'm2@wt', 'm2@wt'])
-  expect(r.prompts[3]).toContain('입력 오류')
+  expect(r.prompts[3]).toContain('Input error')
   expect(r.runs()[0]?.status).toBe('done')
-  expect(r.runs()[0]?.replies?.at(-1)?.text).toContain('재검수 통과')
+  expect(r.runs()[0]?.replies?.at(-1)?.text).toContain('Re-review passed')
 })
-test.each(['문제가 있습니다', '[수정 2]\n범위 밖', '[수정 1]'])(
-  '모호하거나 허용되지 않은 검수 결과를 거절한다 %s',
+test.each(['There is a problem', '[수정 2]\nOut of scope', '[수정 1]'])(
+  'refuses an ambiguous or disallowed review result: %s',
   async (answer) => {
-    const r = reviewRig(['초안', '검증', answer])
+    const r = reviewRig(['First draft', 'Verified', answer])
     r.engine.start(r.id)
     await flush()
     expect(r.runs()[0]?.status).toBe('failed')
     expect(r.order).toHaveLength(3)
   },
 )
-test('수정 세 번 이후에도 실패하면 완료하지 않는다', async () => {
+test('when it still fails after three fixes, it is not completed', async () => {
   const r = reviewRig([])
   r.engine.start(r.id)
   for (let i = 0; i < 6; i++) await flush()

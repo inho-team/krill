@@ -1,18 +1,18 @@
 import { TAB_COLORS } from '@pitter/protocol'
 import type { PitterState, Tab } from './store.js'
 
-/** 사용자가 탭에 단 표시. 고정한 탭은 언제나 앞에 모인다. */
+/** Marks the user put on tabs. Pinned tabs always gather at the front. */
 export type TabMark = { pinned?: true; color?: string }
 
 const KEY = 'pitter.tabs.marks.v1'
-/** 돌아오지 않은 탭의 표시를 남겨 두는 수. */
+/** How many marks to keep for tabs that have not returned. */
 const MAX_WAITING = 100
 
-/** 앱을 다시 켠 뒤 같은 탭을 알아보는 이름. 다시 켜면 사라지는 종류의 탭에는 없다. */
+/** A name that identifies the same tab after an app restart. Absent for kinds of tabs that disappear on restart. */
 export function keysOf(tab: Tab, pages: PitterState['browserPages']): string[] {
   if (tab.kind === 'terminal') return tab.panes.map((p) => `t|${p.hostId}|${p.terminalId}`)
   if (tab.kind === 'agent') return tab.sessionId ? [`a|${tab.hostId}|${tab.sessionId}`] : []
-  // 페이지 번호는 다시 켜면 처음부터 매겨져 다른 페이지를 가리킬 수 있다.
+  // Page numbers start over after a restart and could point to a different page.
   const url = tab.kind === 'browser' ? pages[tab.pageId]?.url : undefined
   return url && url !== 'about:blank' ? [`b|${url}`] : []
 }
@@ -33,24 +33,24 @@ function read(storage: Storage | undefined): Map<string, TabMark> {
     if (Array.isArray(data))
       return new Map(data.filter((e): e is [string, TabMark] => typeof e?.[0] === 'string' && isMark(e[1])))
   } catch {
-    /* 저장소가 막혀 있어도 화면을 연다. */
+    /* Opens the screen even when storage is blocked. */
   }
   return new Map()
 }
 
-/** 고정한 탭을 앞으로 모은다. 이미 그렇다면 같은 배열을 돌려준다. */
+/** Gathers pinned tabs at the front. Returns the same array if they already are. */
 export function pinnedFirst(tabs: Tab[]): Tab[] {
   const loose = tabs.findIndex((t) => !t.pinned)
   if (loose < 0 || !tabs.slice(loose).some((t) => t.pinned)) return tabs
   return [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)]
 }
 
-/** 고정과 색을 저장하고, 다시 켰을 때 돌아온 탭에 붙인다. */
+/** Saves pins and colors and, after a restart, applies them to returning tabs. */
 export function tabMarks(storage: Storage | undefined) {
   const waiting = read(storage)
   let last = ''
   return {
-    /** 새로 나타난 탭에 지난 표시를 붙이고 순서를 맞춘다. */
+    /** Applies earlier marks to newly appeared tabs and fixes the order. */
     settle(before: Tab[], state: PitterState): Tab[] {
       let { tabs } = state
       if (waiting.size) {
@@ -79,7 +79,7 @@ export function tabMarks(storage: Storage | undefined) {
       try {
         storage?.setItem(KEY, json)
       } catch {
-        /* 저장 실패가 작업을 막지 않는다. */
+        /* A failed save does not block the work. */
       }
     },
   }

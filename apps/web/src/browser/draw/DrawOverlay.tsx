@@ -26,7 +26,7 @@ import {
 
 let seq = 0
 
-/** 멈춘 화면 위에 그린다. 메뉴처럼 페이지를 떼게 하는 표시(data-over-page)를 달고 페이지 자리를 채운다. */
+/** Draws over a frozen screen. Carries the marker that detaches the page, like a menu (data-over-page), and fills the page's place. */
 export function DrawOverlay(p: {
   image: string
   onDone(png: string): void
@@ -40,7 +40,7 @@ export function DrawOverlay(p: {
   const [width, setWidth] = useState(4)
   const [text, setText] = useState(18)
   const [typing, setTyping] = useState<Point>()
-  /** 그림이 놓인 크기. 흉내 낸 화면은 칸보다 좁다. */
+  /** The size at which the image is laid out. An emulated screen is narrower than the pane. */
   const [size, setSize] = useState({ width: 0, height: 0 })
   const root = useRef<HTMLDivElement>(null)
   const image = useRef<HTMLImageElement>(null)
@@ -80,7 +80,7 @@ export function DrawOverlay(p: {
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // 조합 중인 글자를 끝내는 Esc와 Enter는 입력기의 것이다.
+      // Esc and Enter that end a composition belong to the input method.
       if (e.isComposing) return
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -108,7 +108,7 @@ export function DrawOverlay(p: {
     const point = at(e)
     const id = ++seq
     if (tool === 'text') {
-      // 적던 글이 있으면 이 누름은 그 글을 마치는 데 쓴다.
+      // If text was being typed, this press is used to finish it.
       if (!typing) {
         e.preventDefault()
         setTyping(point)

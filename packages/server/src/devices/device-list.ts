@@ -3,7 +3,7 @@ import type { DeviceListResponse, EmulatorDeviceSummary } from '@pitter/protocol
 import type { OrcaDeps } from '../orca/orca-deps.js'
 import type { DeviceTunnels } from './device-tunnels.js'
 
-/** 호스트의 iOS 시뮬레이터와 Android 에뮬레이터. orca 목록에 켜진 에뮬레이터(adb)를 합친다. */
+/** The host's iOS simulators and Android emulators. Merges running emulators (adb) into orca's list. */
 export async function listDevices(
   hostId: string,
   conn: OrcaConnection,
@@ -45,7 +45,7 @@ export async function listDevices(
       ...more(d),
     }))
   if (avail.android.sdkFound) {
-    // 켜진 에뮬레이터는 터널 adb로 찾아 AVD 이름으로 맞춘다. adb가 없으면 orca 상태만 쓴다.
+    // Running emulators are found with adb over the tunnel and matched by AVD name. Without adb, only orca's state is used.
     const booted = await tunnels
       .withAdb(hostId, async (adb) => {
         const out: { serial: string; avd: string }[] = []
@@ -74,7 +74,7 @@ export async function listDevices(
   devices.push(...androids)
   return {
     devices,
-    // iOS는 맥에서만 있다. 맥이 아니면 문구도 싣지 않는다(orca의 전체 문구는 Windows에서 Android SDK 안내다).
+    // iOS exists only on a Mac. On other systems, leave out the text too (on Windows orca's full text is Android SDK guidance).
     ios: { available: mac && avail.iosReady, ...(mac && avail.message ? { message: avail.message } : {}) },
     android: {
       available: avail.android.sdkFound,

@@ -16,7 +16,7 @@ import { SIZES } from '../src/ui/tokens'
 import { useConnections, useConnectionsApi } from '../src/ui/use-connections'
 import { filesGate, useRemoteFiles } from '../src/ui/use-server-files'
 
-/** 서버에 붙는 동안의 화면. 지문, 비밀번호, 서버가 묻는 말, 실패를 여기에서 보이고 열리면 터미널로 바뀐다. files면 셸 대신 파일을 열고, 기다리던 화면으로 돌아간다. */
+/** The screen shown while connecting to a server. The fingerprint, password, server prompts and failures appear here, and it turns into the terminal once open. With files it opens files instead of a shell and returns to the screen that was waiting. */
 export default function ConnectServer() {
   const { id, fresh, again, files } = useLocalSearchParams<{
     id: string
@@ -33,7 +33,7 @@ export default function ConnectServer() {
 type Props = { api: Connections; id: string; fresh: boolean; again: boolean; files?: RemoteFiles['open'] }
 
 function Opening({ api, id, fresh, again, files }: Props) {
-  // 새 셸을 여는 일이라 두 번 시작하지 않게 화면 하나에 하나만 둔다.
+  // This opens a new shell, so keep one per screen to avoid starting twice.
   const [opening] = useState(() => new ServerOpening(api, id, unlock, fresh || again, files))
   const step = useSyncExternalStore(opening.subscribe, () => opening.step)
   const { data } = useConnections()
@@ -42,7 +42,7 @@ function Opening({ api, id, fresh, again, files }: Props) {
     void opening.start()
     return () => {
       opening.leave()
-      // 열지 못하고 닫았다. 열었으면 이미 알렸다.
+      // Closed without opening. If it had opened, that was already reported.
       filesGate.settle(id)
     }
   }, [opening, id])
@@ -142,7 +142,7 @@ function Key({ label, of }: { label: string; of: HostKey }) {
   )
 }
 
-/** 처음 보는 서버이거나 서버의 키가 바뀌었다. */
+/** The server is seen for the first time, or its key has changed. */
 function HostKeyCard({
   question,
   c,
@@ -164,7 +164,7 @@ function HostKeyCard({
       <Text>{t(changed ? 'ssh.key.changedBody' : 'ssh.key.firstBody')}</Text>
       {changed && <Key label={t('ssh.key.previous')} of={question.previous} />}
       <Key label={t(changed ? 'ssh.key.now' : 'ssh.key.fingerprint')} of={question.seen} />
-      {/* 바뀐 키는 모르고 누르지 않게 취소를 먼저 둔다. */}
+      {/* For a changed key, put cancel first so it is not accepted by accident. */}
       {changed && <Button kind="primary" label={t('settings.cancel')} onPress={onCancel} />}
       <Button
         kind={changed ? 'danger' : 'primary'}
@@ -176,7 +176,7 @@ function HostKeyCard({
   )
 }
 
-/** 비밀번호, 개인 키의 암호, 서버가 묻는 말. 답은 저장하지 않는다. */
+/** The password, the private key's passphrase, or what the server asks. Answers are not saved. */
 function PromptCard({
   prompt,
   c,

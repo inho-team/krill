@@ -17,9 +17,9 @@ type Options = {
   follow?: () => ((event: MouseEvent, url: string, source: 'terminal') => void) | undefined
   show: (action: TerminalLinkAction | undefined) => void
   unavailable: () => void
-  /** 마우스가 웹 링크에 올라가고 떠난 것. */
+  /** The mouse entering and leaving a web link. */
   hover?: (uri: string | undefined) => void
-  /** Shift를 더해 누르면 앱 안 브라우저에서 연다. */
+  /** Pressing with Shift added opens it in the in-app browser. */
   inApp?: ((url: string) => void) | undefined
 }
 
@@ -28,8 +28,8 @@ export function registerTerminalLinks(term: Terminal, options: Options) {
   const ref = () => worktreeOf(store.get(), hostId, terminalId)?.worktreeId ?? options.worktreeId
   const el = term.element!
   const screen = el.querySelector('.xterm-screen')
-  // xterm은 포인터가 떠나면 밑줄을 지우지만 마지막 칸을 기억해 같은 칸으로 돌아오면 링크 검사를 건너뛴다.
-  // 공개 API가 없어 현재 버전의 캐시가 있을 때만 비운다.
+  // When the pointer leaves, xterm clears the underline but remembers the last cell, and skips the link check on return to the same cell.
+  // There is no public API, so the cache is cleared only when the current version has it.
   const resetCell = () => {
     type Core = { linkifier?: { _lastBufferCell?: unknown; _activeLine?: number; _clearCurrentLink?: () => void } }
     const links = (term as unknown as { _core?: Core })._core?.linkifier
@@ -41,12 +41,12 @@ export function registerTerminalLinks(term: Terminal, options: Options) {
   }
   let revision = 0
   let pending: TerminalLinkAction | undefined
-  // xterm은 mouseup에서 링크를 활성화한다. 그때 메뉴를 띄우면 뒤따르는 click이 바로 닫는다.
+  // xterm activates links on mouseup. A menu opened then would be closed at once by the click that follows.
   const click = () => {
     if (pending) show(pending)
     pending = undefined
   }
-  // xterm이 mousedown에서 기존 선택을 없애기 전에 저장한다. 이동했다가 같은 링크로 돌아와도 드래그다.
+  // Saved before xterm clears the existing selection on mousedown. Moving away and back to the same link is still a drag.
   let start: { x: number; y: number } | undefined
   const clear = () => {
     start = undefined

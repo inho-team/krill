@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { existsSync, readFileSync, rmSync, renameSync, writeFileSync } from 'node:fs'
+import { koreanText } from '@pitter/protocol'
 import { CalendarAuthError, type GoogleAuth } from '@pitter/server'
 import type { Cipher } from './login-store.js'
 
@@ -11,10 +12,12 @@ type Options = {
   cipher?: Cipher
   credentials(): Promise<Client>
   open(url: string): Promise<void>
+  /** Whether the app is in Korean. */
+  ko?: () => boolean
   request?: (url: string, options: RequestInit) => Promise<Response>
 }
 const scope = 'https://www.googleapis.com/auth/calendar.events.owned'
-async function authorize(client: Client, open: Options['open']) {
+async function authorize(client: Client, { open, ko }: Pick<Options, 'open' | 'ko'>) {
   const state = randomBytes(32).toString('base64url')
   const verifier = randomBytes(48).toString('base64url')
   const result = Promise.withResolvers<string>()
@@ -27,7 +30,8 @@ async function authorize(client: Client, open: Options['open']) {
       return
     }
     const code = url.searchParams.get('code')
-    res.end('Check the connection result in the Pitter app. You can close this window.')
+    const done = 'Check the connection result in the Pitter app. You can close this window.'
+    res.end(ko?.() ? koreanText(done) : done)
     if (code) result.resolve(code)
     else result.reject(new CalendarAuthError())
   })
@@ -135,7 +139,7 @@ export function googleAuth(o: Options): GoogleAuth {
         const client = { client_id: credentials.client_id, client_secret: credentials.client_secret }
         if (!client.client_id?.endsWith('.apps.googleusercontent.com') || !client.client_secret)
           throw new CalendarAuthError()
-        const { token, refresh } = await exchange({ ...client, ...(await authorize(client, o.open)) })
+        const { token, refresh } = await exchange({ ...client, ...(await authorize(client, o)) })
         if (!refresh) throw new CalendarAuthError()
         const record = { ...client, refresh_token: refresh }
         await seal(record, () => true)

@@ -5,12 +5,12 @@ import type { ConnectionPrompt, ConnectionResult, HostKey } from '@pitter/protoc
 import { ConnectionRefused, type ConnectionsStore } from './connections-store.js'
 import { HostKeyUnknown, OpenFailed, SshLinks, type Held } from './ssh-links.js'
 
-/** 묻는 말에 답을 기다리는 시간. SSH 쪽의 한도와 같다. */
+/** How long to wait for an answer to a prompt. Same as the limit on the SSH side. */
 const ANSWER_MS = 120_000
 
 class Canceled extends Error {}
 
-/** 열기 하나. 묻는 말이 있으면 화면과 여러 번 주고받는다. */
+/** One opening. If there are prompts, it goes back and forth with the screen several times. */
 class Attempt {
   readonly id = randomUUID()
   private settle!: (r: ConnectionResult) => void
@@ -21,7 +21,7 @@ class Attempt {
     this.renew()
   }
 
-  /** 다음에 화면에 알릴 일. */
+  /** What to tell the screen next. */
   next(): Promise<ConnectionResult> {
     return this.turn
   }
@@ -47,7 +47,7 @@ class Attempt {
     })
   }
 
-  /** 묻고 있지 않으면 false. */
+  /** false if it is not asking. */
   answer(answers: string[] | null): boolean {
     if (!this.asked) return false
     if (answers) this.asked.resolve(answers)
@@ -57,7 +57,7 @@ class Attempt {
     }
     return true
   }
-  /** 서버가 묻던 중에 그만두면 SSH 쪽은 인증 실패로 끝난다. 화면에는 그만둔 것으로 알린다. */
+  /** If abandoned while the server was asking, the SSH side ends as an authentication failure. The screen is told it was canceled. */
   canceled = false
 
   private renew(): void {
@@ -75,13 +75,13 @@ const agentSocket = () =>
   process.env.SSH_AUTH_SOCK || (process.platform === 'win32' ? '\\\\.\\pipe\\openssh-ssh-agent' : undefined)
 
 /**
- * 저장한 서버에 붙는 일. 터미널과 파일이 함께 쓴다. 묻는 말과 호스트 키 확인을 화면과 주고받는다.
- * 'dropped'는 연결을 고치거나 지워 쓰던 것을 놓아야 할 때다.
+ * Connecting to saved servers. Shared by terminals and files. Exchanges prompts and host key checks with the screen.
+ * 'dropped' is when a connection was changed or deleted and what was in use must be let go.
  */
 export class SshOpener extends EventEmitter<{ dropped: [connectionId: string] }> {
   readonly links: SshLinks
   private readonly attempts = new Map<string, Attempt>()
-  /** 마지막으로 본 호스트 키. 사용자가 받아들일 수 있는 것은 이것뿐이다. */
+  /** The host key last seen. This is the only one the user can accept. */
   private readonly seen = new Map<string, HostKey>()
 
   constructor(private readonly opts: SshOpenerOptions) {
@@ -90,8 +90,8 @@ export class SshOpener extends EventEmitter<{ dropped: [connectionId: string] }>
   }
 
   /**
-   * 붙은 다음 work를 한다. 묻는 말이 있으면 그 말로 답하고, 화면이 answer로 잇는다.
-   * work가 성공하면 빌린 연결은 work가 돌려준다.
+   * Does work after connecting. If there is a prompt, answers with it, and the screen continues with answer.
+   * If work succeeds, work returns the borrowed connection.
    */
   open(connectionId: string, work: (held: Held) => Promise<ConnectionResult>): Promise<ConnectionResult> {
     this.opts.store.get(connectionId)
@@ -106,25 +106,26 @@ export class SshOpener extends EventEmitter<{ dropped: [connectionId: string] }>
 
   answer(attemptId: string, answers: string[] | null): Promise<ConnectionResult> {
     const attempt = this.attempts.get(attemptId)
-    if (!attempt?.answer(answers)) throw new ConnectionRefused('not_found', '기다리던 물음이 끝났다. 다시 연다.')
+    if (!attempt?.answer(answers))
+      throw new ConnectionRefused('not_found', 'The prompt that was waiting has ended. Open it again.')
     return attempt.next()
   }
 
-  /** 사용자가 본 키를 받아 둔다. 그 뒤 다시 열면 서버가 내미는 키를 또 견준다. */
+  /** Keeps the key the user saw. When opened again, the key the server presents is compared once more. */
   trust(connectionId: string, key: HostKey): void {
     const seen = this.seen.get(connectionId)
     if (!seen || seen.algorithm !== key.algorithm || seen.fingerprint !== key.fingerprint)
-      throw new ConnectionRefused('bad_input', '방금 확인한 호스트 키가 아니다. 다시 연다.')
+      throw new ConnectionRefused('bad_input', 'This is not the host key you just checked. Open it again.')
     this.opts.store.trustHostKey(connectionId, key)
     this.seen.delete(connectionId)
   }
 
-  /** 받아 둔 키가 있어 바뀐 키를 받아들이는 일인가. */
+  /** Whether this accepts a changed key while one is already kept. */
   replacesKey(connectionId: string): boolean {
     return this.opts.store.hostKey(connectionId) !== undefined
   }
 
-  /** 운영 서버이거나 운영 서버를 거쳐 간다. */
+  /** A production server, or goes through one. */
   production(connectionId: string): boolean {
     for (let id: string | undefined = connectionId; id !== undefined;) {
       const c = this.opts.store.get(id)
@@ -134,7 +135,7 @@ export class SshOpener extends EventEmitter<{ dropped: [connectionId: string] }>
     return false
   }
 
-  /** 연결을 고쳤거나 지웠다. 새로 여는 것은 새 설정으로 붙는다. */
+  /** The connection was changed or deleted. New openings use the new settings. */
   drop(connectionId: string): void {
     this.links.forget(connectionId)
     this.seen.delete(connectionId)
@@ -175,8 +176,8 @@ export class SshOpener extends EventEmitter<{ dropped: [connectionId: string] }>
     if (e instanceof ConnectionRefused) return { state: 'failed', connectionId, failure: 'key', message: e.message }
     const { SshFailure } = await import('@pitter/connections')
     if (e instanceof SshFailure) return { state: 'failed', connectionId, failure: e.code, message: e.message }
-    // 주소와 사용자 이름이 로그에 남지 않게 종류만 적는다.
-    this.opts.log(`SSH 연결을 열지 못했다: ${e instanceof Error ? e.name : '알 수 없는 오류'}`)
-    return { state: 'failed', connectionId, failure: 'network', message: '연결을 열지 못했다' }
+    // Write only the kind, so addresses and user names do not stay in the log.
+    this.opts.log(`could not open the SSH connection: ${e instanceof Error ? e.name : 'unknown error'}`)
+    return { state: 'failed', connectionId, failure: 'network', message: 'Could not open the connection' }
   }
 }

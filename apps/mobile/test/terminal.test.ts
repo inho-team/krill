@@ -44,23 +44,23 @@ function setup(ref = PC) {
   return { live, sent, drawn, connect, pane, leave, of, snapshot, data, ended }
 }
 
-test('화면과 연결이 모두 준비돼야 붙고, 출력은 모아서 그린다', () => {
+test('attaches only once both the screen and the connection are ready, and draws output in batches', () => {
   const t = setup()
   t.connect()
   expect(t.of('terminal.attach')).toHaveLength(0)
   t.pane.ready(size)
   expect(t.of('terminal.attach')).toMatchObject([{ ...ref, ...size }])
-  t.snapshot('처음')
+  t.snapshot('first')
   t.data('a')
   t.data('b')
-  expect(t.drawn).toEqual(['[처음]'])
+  expect(t.drawn).toEqual(['[first]'])
   vi.advanceTimersByTime(20)
-  expect(t.drawn).toEqual(['[처음]', 'ab'])
+  expect(t.drawn).toEqual(['[first]', 'ab'])
   t.leave()
   expect(t.of('terminal.detach')).toHaveLength(1)
 })
 
-test('끊긴 동안 친 글은 보내지 않고, 이어지면 화면을 새로 받는다', () => {
+test('does not send text typed while disconnected, and receives the screen anew when back', () => {
   const t = setup()
   t.connect()
   t.pane.ready(size)
@@ -71,14 +71,14 @@ test('끊긴 동안 친 글은 보내지 않고, 이어지면 화면을 새로 �
   expect(t.pane.input('rm')).toBe(false)
   t.connect()
   expect(t.of('terminal.attach')).toHaveLength(2)
-  // 아직 화면을 못 봤으면 보내지 않는다.
+  // Do not send before the screen has been seen.
   expect(t.pane.input('b')).toBe(false)
   t.snapshot()
   expect(t.pane.input('c')).toBe(true)
   expect(t.of('terminal.input').map((m) => 'data' in m && m.data)).toEqual(['a', 'c'])
 })
 
-test('Pitter 데몬만 붙은 컴퓨터의 터미널도 쓴다', () => {
+test('also uses terminals of a computer with only the Pitter daemon attached', () => {
   const t = setup()
   t.connect(hosts('disconnected'))
   t.pane.ready(size)
@@ -87,7 +87,7 @@ test('Pitter 데몬만 붙은 컴퓨터의 터미널도 쓴다', () => {
   expect(t.of('terminal.attach')).toHaveLength(1)
 })
 
-test('끝난 터미널에는 다시 붙지 않고, 그 밖에 끊기면 다시 붙는다', () => {
+test('does not reattach to an ended terminal, but does after any other disconnect', () => {
   const t = setup()
   t.connect()
   t.pane.ready(size)
@@ -100,8 +100,8 @@ test('끝난 터미널에는 다시 붙지 않고, 그 밖에 끊기면 다시 �
   vi.advanceTimersByTime(1000)
   expect(t.of('terminal.attach')).toHaveLength(3)
   const reqId = t.sent.at(-1)!.reqId
-  t.live.receive({ v: 1, type: 'error', reqId, code: 'internal', message: '없는 터미널' })
-  expect(t.pane.view).toMatchObject({ phase: 'loading', problem: '없는 터미널' })
+  t.live.receive({ v: 1, type: 'error', reqId, code: 'internal', message: 'no such terminal' })
+  expect(t.pane.view).toMatchObject({ phase: 'loading', problem: 'no such terminal' })
   vi.advanceTimersByTime(2000)
   t.snapshot()
   expect(t.pane.view).toEqual({ phase: 'live', gap: false })
@@ -111,7 +111,7 @@ test('끝난 터미널에는 다시 붙지 않고, 그 밖에 끊기면 다시 �
   expect(t.of('terminal.attach')).toHaveLength(4)
 })
 
-test('SSH 터미널은 컴퓨터 목록에 없어도 붙고, 끊기면 까닭을 남기고 다시 붙지 않는다', () => {
+test("an SSH terminal attaches even when it is not in the computer's list, and after a disconnect keeps the reason and does not reattach", () => {
   const t = setup(SSH)
   t.pane.ready(size)
   expect(t.of('terminal.attach')).toHaveLength(0)
@@ -132,17 +132,17 @@ test('SSH 터미널은 컴퓨터 목록에 없어도 붙고, 끊기면 까닭을
   expect(t.of('terminal.attach')).toHaveLength(2)
 })
 
-test('보지 않는 사이 끝난 SSH 터미널은 끝난 것으로 알린다', () => {
+test('reports an SSH terminal that ended while not being viewed as ended', () => {
   const t = setup(SSH)
   t.connect()
   t.pane.ready(size)
-  t.live.receive({ v: 1, type: 'error', reqId: t.sent.at(-1)!.reqId, code: 'internal', message: '끝난 터미널' })
+  t.live.receive({ v: 1, type: 'error', reqId: t.sent.at(-1)!.reqId, code: 'internal', message: 'terminal ended' })
   expect(t.pane.view).toMatchObject({ phase: 'ended', end: 'gone' })
   vi.advanceTimersByTime(60_000)
   expect(t.of('terminal.attach')).toHaveLength(1)
 })
 
-test('붙는 동안 바뀐 크기는 붙은 뒤에 한 번 알린다', () => {
+test('a size changed while attaching is reported once after attaching', () => {
   const t = setup()
   t.connect()
   t.pane.ready(size)
@@ -153,7 +153,7 @@ test('붙는 동안 바뀐 크기는 붙은 뒤에 한 번 알린다', () => {
   expect(t.of('terminal.resize')).toMatchObject([{ cols: 48, rows: 15 }])
 })
 
-test('터미널을 열고 끝낸 결과를 기다린다', async () => {
+test('waits for the results of opening and ending a terminal', async () => {
   const t = setup()
   t.connect()
   const opening = t.live.openTerminal('pc', 'w')
@@ -164,10 +164,10 @@ test('터미널을 열고 끝낸 결과를 기다린다', async () => {
   await expect(closing).resolves.toBeUndefined()
 })
 
-test('눌러 둔 수식키는 다음 글자 하나에 붙고, 계속 눌러 두면 남는다', () => {
+test('a held modifier applies to the next single character, and stays when locked', () => {
   const once = turnLatch(NO_LATCH, 'ctrl')
   expect(applyLatch(once, 'c')).toEqual({ data: '\x03', latch: NO_LATCH })
-  // 붙여 넣은 글과 한글에는 붙이지 않고 남겨 둔다.
+  // It is not applied to pasted text or Hangul, and stays held.
   expect(applyLatch(once, 'cd')).toEqual({ data: 'cd', latch: once })
   expect(applyLatch(once, '한')).toEqual({ data: '한', latch: once })
   const lock = turnLatch(once, 'ctrl')
@@ -176,7 +176,7 @@ test('눌러 둔 수식키는 다음 글자 하나에 붙고, 계속 눌러 두�
   expect(applyLatch({ ctrl: 'off', alt: 'once' }, 'b')).toEqual({ data: '\x1bb', latch: NO_LATCH })
 })
 
-test('화살표는 프로그램이 바라는 꼴과 수식키를 따른다', () => {
+test('arrow keys follow the form the program wants and the modifiers', () => {
   const ctrl: Latch = { ctrl: 'once', alt: 'off' }
   expect(encodeKey('up', NO_LATCH, false)).toBe('\x1b[A')
   expect(encodeKey('up', NO_LATCH, true)).toBe('\x1bOA')
@@ -184,8 +184,8 @@ test('화살표는 프로그램이 바라는 꼴과 수식키를 따른다', () 
   expect(encodeKey('pageUp', { ctrl: 'off', alt: 'lock' }, false)).toBe('\x1b[5;3~')
 })
 
-test('넣어 둔 터미널 페이지가 지금 코드로 만든 것과 같다', async () => {
+test('the stored terminal page matches one built from the current code', async () => {
   vi.useRealTimers()
   const same = readFileSync(OUT, 'utf8').replaceAll('\r\n', '\n') === (await terminalPage())
-  expect(same, 'pnpm --filter @pitter/mobile build:terminal을 실행하고 결과를 커밋한다').toBe(true)
+  expect(same, 'run pnpm --filter @pitter/mobile build:terminal and commit the result').toBe(true)
 }, 30_000)

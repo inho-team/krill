@@ -1,22 +1,22 @@
 import { containRect, type Size } from './device-input.js'
 
-// 기기 테두리의 치수. orca emulator-device-frame-layout.ts의 값과 계산을 옮겼다.
+// Dimensions of the device frame. Values and calculations ported from orca's emulator-device-frame-layout.ts.
 
 export type DeviceFrameKind = 'phone' | 'tablet'
 export type DeviceFrame = {
   kind: DeviceFrameKind
-  /** 그림이 놓이는 자리. */
+  /** Where the image is placed. */
   screen: Size
   bezel: number
   outerRadius: number
   innerRadius: number
-  /** 폰 옆 단추의 두께. 태블릿에는 없다. */
+  /** The thickness of the phone's side buttons. Tablets have none. */
   button: number
 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
-/** 이름으로 알 수 없으면 화면 비율로 가른다. */
+/** If the name does not tell, decides by the screen ratio. */
 export function deviceFrameKind(name: string, screen: Size): DeviceFrameKind {
   if (/ipad|tablet/i.test(name)) return 'tablet'
   if (/iphone/i.test(name)) return 'phone'
@@ -34,7 +34,7 @@ const measure = (screen: Size, phone: boolean) => {
   }
 }
 
-/** 칸 안에 테두리까지 들어가게 맞춘다. 테두리 두께가 그림 크기를 따르므로 몇 번 다시 잰다. */
+/** Fits everything in the pane, frame included. The frame thickness follows the image size, so it is measured a few times. */
 export function fitDeviceFrame(box: Size, aspect: Size, kind: DeviceFrameKind): DeviceFrame {
   const phone = kind === 'phone'
   let screen: Size = containRect(box, aspect)

@@ -15,7 +15,7 @@ import { SIZES } from '../../../src/ui/tokens'
 
 type Key = 'model' | 'effort' | 'permissionMode'
 
-/** 이 대화의 모델, 추론 강도, 권한. 컴퓨터가 받아들인 값만 고른 것으로 보인다. */
+/** This chat's model, reasoning effort and permissions. Only values the computer accepted show as chosen. */
 export default function Options() {
   const { host, id } = useLocalSearchParams<{ host: string; id: string }>()
   const { lists, live, phase } = useConnection()
@@ -33,7 +33,7 @@ export default function Options() {
     const mine = ++turn.current
     try {
       const next = await live.options({ hostId: host, sessionId: id }, agent)
-      // 늦게 온 옛 답은 버린다.
+      // Drop old replies that arrive late.
       if (mine === turn.current) setOptions(next)
     } catch (e) {
       if (mine === turn.current)
@@ -42,7 +42,7 @@ export default function Options() {
         )
     }
   }, [live, host, id, agent, connected])
-  // 다시 연결되면 read가 바뀌어 다시 읽는다.
+  // On reconnect, read changes and it is read again.
   useFocusEffect(
     useCallback(() => {
       void read()
@@ -59,7 +59,7 @@ export default function Options() {
     } catch (e) {
       setProblem(whyFailed(e, t('options.unknown'), (detail) => t('options.failed', { detail })))
     }
-    // 모델을 바꾸면 고를 수 있는 추론 강도도 달라진다. 실패했어도 지금 값을 다시 읽는다.
+    // Changing the model also changes the reasoning efforts available. Read the current values again even on failure.
     await read()
     setBusy(undefined)
   }
@@ -160,7 +160,7 @@ export default function Options() {
                 disabled={off}
                 onPress={() => {
                   if (m === mode) return
-                  // 묻지 않고 고치고 실행하게 되므로 한 번 더 묻는다.
+                  // It will edit and run without asking, so confirm once more.
                   if (m === 'full-access') setConfirming(true)
                   else void pick('permissionMode', m)
                 }}

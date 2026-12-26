@@ -16,7 +16,7 @@ const pixel: EmulatorDeviceSummary = {
   platform: 'android',
 }
 const list = { ios: { available: true }, android: { available: true }, devices: [pixel] }
-test('Android 실행 번호가 바뀌면 AVD 이름으로 찾고 다른 컴퓨터, 같은 이름 여러 개와 임시 번호만 있는 기기는 자동으로 열지 않는다', () => {
+test('finds an Android by AVD name when its run number changes, and does not auto-open other computers, duplicate names or devices with only a temporary number', () => {
   const old = identity({ ...pixel, id: 'android:Pixel_8', avd: true })
   expect(findTarget(list, 'mac', old)).toEqual(pixel)
   expect(findTarget(list, 'mini', old)).toBeUndefined()
@@ -30,7 +30,7 @@ test('Android 실행 번호가 바뀌면 AVD 이름으로 찾고 다른 컴퓨�
   expect(preferred({ mode: 'specific', fixed: old })).toEqual(old)
   expect(preferred({ enabled: false, mode: 'specific', fixed: old })).toBeUndefined()
 })
-test('최근 기기를 중복 없이 20개까지 기억하며 컴퓨터별 설정 변경이 다른 선택을 덮어쓰지 않는다', () => {
+test('remembers up to 20 recent devices without duplicates, and a per-computer change does not overwrite other choices', () => {
   let p: EmulatorPreferences = {}
   for (let i = 0; i < 24; i++) p = { recent: remember(p, { ...pixel, name: 'Pixel_' + i })! }
   const recent = remember(p, pixel)!

@@ -1,4 +1,4 @@
-분류	검색명 또는 식	설명 또는 식	이동 대상	위치
+Category	Search title or expression	Description or expression	Target	Location
 accounts	Claude accounts	Switch Claude accounts and keep your chat history.	—	accounts/accounts-claude-search.ts:7
 accounts	Check Claude usage	Use your Claude Code login to check usage, credits and inactive accounts. Turn off for terminal readings only.	accounts-claude-polling	accounts/accounts-claude-search.ts:34
 accounts	GitHub Copilot usage	AI credits read from your Copilot CLI sign-in on this computer.	ACCOUNTS_COPILOT_SECTION_ID	accounts/accounts-copilot-search.ts:8
