@@ -18,6 +18,7 @@ export async function screenCalls(): Promise<string[]> {
   const t = await start('ok', undefined, {
     browser: fakeBrowser().host,
     browsersHome: dir,
+    mail: { cleaner: { worker: fileURLToPath(new URL('../../mail/src/clean-worker.ts', import.meta.url)) } },
     knowledge: {
       dir: join(dir, 'knowledge'),
       reader: src('reader/main.ts'),

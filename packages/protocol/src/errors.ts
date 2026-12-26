@@ -90,6 +90,8 @@ export type ApiErrorCode =
   | 'push_failed'
   /** This computer lacks the video engine or something it needs (ffmpeg and so on). */
   | 'video_unavailable'
+  /** A mail service could not be read. The reason is in the failure of MailApiError. */
+  | 'mail_failed'
   /** The part that reads and searches sources is missing from this app or has stopped. */
   | 'knowledge_unavailable'
   /** App control on the device cannot be turned on. */

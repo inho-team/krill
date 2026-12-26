@@ -63,7 +63,9 @@ type TextProps = FieldProps & {
 /** Turns off spell check and autofill for machine-read values such as addresses and paths. */
 const RAW = { autoCapitalize: 'off', autoCorrect: 'off', autoComplete: 'off', spellCheck: false } as const
 
-export function TextInput(p: TextProps & { raw?: boolean; type?: 'text' | 'password'; inputMode?: 'url' | 'numeric' }) {
+export function TextInput(
+  p: TextProps & { raw?: boolean; type?: 'text' | 'password'; inputMode?: 'url' | 'email' | 'numeric' },
+) {
   return (
     <TextField
       className="ui-field"

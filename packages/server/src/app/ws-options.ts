@@ -1,3 +1,4 @@
+import type { MailService } from '../mail/mail.js'
 import type { SceneService } from '../scenes/scenes.js'
 import type { IncomingMessage } from 'node:http'
 import type { EventEmitter } from 'node:events'
@@ -36,6 +37,8 @@ export type WsOptions = {
   connections?: SshTerminals
   /** Transfers to and from saved servers. */
   transfers?: Transfers
+  /** Mail. Its news goes to the desktop window only. */
+  mail?: MailService | undefined
   agents: AgentRelay
   watcher: AgentStatusWatcher
   asks: AskWatcher

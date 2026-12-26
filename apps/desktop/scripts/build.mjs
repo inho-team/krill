@@ -73,5 +73,13 @@ const knowledge = await build({
   banner,
 })
 writeFileSync('out/knowledge/NOTICE.md', notices(knowledge.metafile))
+// Mail. Each untrusted message is cleaned in a thread of its own, so that part is a separate file.
+rmSync('out/mail', { recursive: true, force: true })
+const mail = (entry, more) =>
+  build({ ...common, sourcemap: false, metafile: true, entryPoints: [`../../packages/mail/src/${entry}.ts`], ...more })
+const cleaning = await mail('clean-worker', { outfile: 'out/mail/clean-worker.mjs', format: 'esm', banner })
+// The reading part goes into main.mjs. It is resolved here only to collect the licenses of both parts.
+const reading = await mail('index', { outdir: 'out/mail', write: false, format: 'esm' })
+writeFileSync('out/mail/NOTICE.md', notices({ inputs: { ...cleaning.metafile.inputs, ...reading.metafile.inputs } }))
 // 3D scene kit and built-in places.
 await buildKit(resolve('out/scene'))

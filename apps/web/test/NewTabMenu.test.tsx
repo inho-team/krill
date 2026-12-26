@@ -24,16 +24,16 @@ test('only Terminal item is enabled', () => {
   expect(items.length).toBeGreaterThan(1)
 })
 
-test('작업 화면 다섯 개를 보이고 고른 화면을 알린다', () => {
+test('shows the work views and reports the chosen one', () => {
   const onView = vi.fn()
   render(
     <I18nProvider lang="ko">
       <NewTabMenu onTerminal={() => {}} onView={onView} />
     </I18nProvider>,
   )
-  for (const name of ['작업 현장', '칸반 보드', '일정', '영상', '지식'])
+  for (const name of ['작업 현장', '칸반 보드', '일정', '메일', '영상', '지식'])
     fireEvent.click(screen.getByRole('menuitem', { name }))
-  expect(onView.mock.calls.flat()).toEqual(['work', 'board', 'calendar', 'videos', 'knowledge'])
+  expect(onView.mock.calls.flat()).toEqual(['work', 'board', 'calendar', 'mail', 'videos', 'knowledge'])
 })
 
 test('menu closes and new tab becomes active', async () => {

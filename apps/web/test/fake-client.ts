@@ -2,6 +2,7 @@ import { emptyChannels, applyChannelAction } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from '../src/api/mock-schedule.js'
 import { createMockBotTools } from '../src/api/mock-bot-tools.js'
 import { createMockConnections } from '../src/api/mock-connections.js'
+import { createMockMail } from '../src/api/mock-mail.js'
 import { createMockKnowledge } from '../src/api/mock-knowledge.js'
 import type {
   AgentSummary,
@@ -899,6 +900,7 @@ export function fakeClient(
     knowledge: createMockKnowledge((m) => listeners.forEach((l) => l(m))),
     connections: connections.client,
     remoteFiles: connections.files,
+    mail: createMockMail((m) => listeners.forEach((l) => l(m))),
     video: {
       snapshot: async () => {
         if (video.fail) throw video.fail

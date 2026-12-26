@@ -44,12 +44,15 @@ import { CliDevices } from './cli/cli-devices.js'
 import { CliLookup } from './callers/cli-lookup.js'
 import { DaemonLinks } from './hosts/daemon-links.js'
 import { isPitterTerminal, isSshHost } from './shared/terminal-id.js'
-import { ConnectionsStore, type SecretBox } from './connections/connections-store.js'
+import { ConnectionsStore } from './connections/connections-store.js'
+import type { SecretBox } from './shared/secret-box.js'
 import { mountConnectionRoutes } from './connections/connection-routes.js'
 import { SshTerminals } from './connections/ssh-terminals.js'
 import { mountRemoteFileRoutes } from './connections/remote-file-routes.js'
 import { RemoteSessions } from './connections/remote-sessions.js'
 import { Transfers } from './connections/transfers.js'
+import { MailService, type MailOptions } from './mail/mail.js'
+import { mountMailRoutes } from './mail/mail-routes.js'
 import { mountDaemonRoutes } from './hosts/daemon-routes.js'
 import { CliMessages } from './callers/cli-messages.js'
 import { ChatHalt } from './tasks/chat-halt.js'
@@ -179,6 +182,8 @@ export type PitterServerOptions = {
   daemonFile?: string
   /** Keychain that locks connection secrets. Without it, secrets are not saved. */
   secrets?: SecretBox
+  /** Mail. Without the bundled cleaning thread the feature is off. The rest is for tests. */
+  mail?: Pick<MailOptions, 'cleaner' | 'endpoints' | 'times'>
   /** Video engine (vengine) executable. Without it, video features are reported as unavailable. */
   videoEngine?: string
   /** Bundled 3D scene kit folder. Without it, scenes are reported as unable to open. */
@@ -200,6 +205,8 @@ export type PitterServer = {
   browserAgents: BrowserAgents
   /** Reseals the connection secrets one by one. A secret stays as it is when the callback returns nothing. */
   resealSecrets(reseal: (data: Buffer) => Promise<Buffer | undefined>): Promise<void>
+  /** The computer woke up from sleep. */
+  wake(): void
   close(): Promise<void>
 }
 
@@ -257,6 +264,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const transfers = new Transfers(store, remoteFiles)
   connections.on('removed', (id) => void transfers.removed(id))
   const fileServices = { opener: ssh.opener, sessions: remoteFiles, transfers }
+  const mail = opts.mail && new MailService({ ...opts.mail, store, box: opts.secrets, dataDir: opts.dataDir, log })
   const terminals = new Terminals({ deps, hosts, daemons, ssh, clientId: PITTER_CLIENT_ID })
   const worktrees = new WorktreeService(hosts, deps, terminals, notes, branchRecorder(opts.dataDir))
   const relay = new TerminalRelay({
@@ -627,6 +635,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     terminals,
     connections: ssh,
     transfers,
+    mail,
     agents,
     watcher,
     asks,
@@ -703,6 +712,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   mountComputerRoutes(app, computer)
   mountConnectionRoutes(app, connections, ssh)
   mountRemoteFileRoutes(app, fileServices)
+  if (mail) mountMailRoutes(app, mail)
   mountBrowserRoutes(app, browser, browserAgents, {
     lent: lentTabs,
     picker: new BrowserPicker(browser, browserAgents),
@@ -824,6 +834,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     )
   }
   hosts.start()
+  mail?.start()
   taskWatch.start()
   daemons.start()
   await external.resume()
@@ -836,8 +847,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browser,
     browserAgents,
     resealSecrets: (reseal) => connections.reseal(reseal),
+    wake: () => mail?.wake(),
     close: async () => {
       channels.close()
+      mail?.close()
       await transfers.close()
       remoteFiles.close()
       ssh.close()

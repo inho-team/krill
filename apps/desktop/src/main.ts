@@ -12,6 +12,7 @@ import {
   ipcMain,
   Menu,
   Notification,
+  powerMonitor,
   powerSaveBlocker,
   protocol,
   screen,
@@ -24,7 +25,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
 import { listenBrowser } from './browser-ipc.js'
-import { awakeFile, createCaffeinate, readAwake } from './caffeinate.js'
+import { awakeFile, createCaffeinate } from './caffeinate.js'
+import { listenCaffeinate } from './caffeinate-ipc.js'
 import type { Cipher } from './login-store.js'
 import {
   EXTENSION_SHOW,
@@ -37,9 +39,8 @@ import {
   DESKTOP_PATCH,
   UPDATE_NOW,
   BROWSER_FOCUS,
-  CAFFEINATE_GET,
-  CAFFEINATE_SET,
   COMMAND_CHANNEL,
+  MAIL_LINK,
   NOTIFY_CHANNEL,
   REMOTE_CONNECT,
   REMOTE_GET,
@@ -59,6 +60,7 @@ import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
 import { knowledgeParts } from './knowledge-reader.js'
 import { isHidden } from './hidden.js'
+import { mailLink } from './mail-link.js'
 import { createKeychain } from './keychain.js'
 import { keyName } from './old-key.js'
 import { touchId } from './passwords/owner.js'
@@ -293,6 +295,8 @@ function showWindow(): void {
       void w.loadURL(connectPage({ error: 'unreachable', url: remoteUrl }))
     })
   w.webContents.setWindowOpenHandler(({ url }) => {
+    const mail = remote ? undefined : mailLink(url)
+    if (mail) w.webContents.send(MAIL_LINK, mail)
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
@@ -425,6 +429,8 @@ void app.whenReady().then(async () => {
       dir: hidden ? join(app.getPath('userData'), 'knowledge') : defaultKnowledgeDir(),
     },
     ...(cipher ? { secrets: cipher } : {}),
+    // build.mjs puts it next to main.mjs.
+    mail: { cleaner: { worker: join(here, 'mail/clean-worker.mjs') } },
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
     onLocalWork: (n) => caffeinate.working(n),
@@ -450,6 +456,7 @@ void app.whenReady().then(async () => {
     e.returnValue = fromPitter(e) ? sessionToken : ''
   })
   listenBrowser(browser, fromPitter)
+  powerMonitor.on('resume', () => server?.wake())
   // The command that opens agent spaces arrives in stage 2. Only test windows take out the service to check it.
   if (hidden)
     Object.assign(globalThis, {
@@ -460,12 +467,7 @@ void app.whenReady().then(async () => {
     })
   ipcMain.handle(NETWORK_GET, (e) => (fromPitter(e) ? network?.get() : undefined))
   ipcMain.handle(NETWORK_SET, (e, value: unknown) => (fromPitter(e) ? network?.save(value) : undefined))
-  ipcMain.handle(CAFFEINATE_GET, (e) => (fromPitter(e) ? caffeinate.get() : undefined))
-  ipcMain.handle(CAFFEINATE_SET, (e, raw: unknown) => {
-    if (!fromPitter(e)) return undefined
-    const s = readAwake(raw)
-    return s ? caffeinate.set(s) : caffeinate.get()
-  })
+  listenCaffeinate(ipcMain, fromPitter, caffeinate)
   Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true, update }))
   let tray: ReturnType<typeof createTray> | undefined
   function syncTray() {

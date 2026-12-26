@@ -20,6 +20,7 @@ const ALLOWED = {
   connections: [],
   video: [],
   knowledge: [],
+  mail: [],
   scenes: ['browser'],
   design: ['browser'],
   capture: ['browser'],

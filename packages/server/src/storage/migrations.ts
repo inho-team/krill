@@ -113,7 +113,15 @@ function version8(db: DatabaseSync) {
     )`)
 }
 
-const migrations = [version1, version2, version3, version4, version5, version6, version7, version8]
+// Mail accounts and their locked app passwords. The message list is a cache in mail.db.
+function version9(db: DatabaseSync) {
+  for (const table of ['mail_accounts', 'mail_secrets'])
+    db.exec(`CREATE TABLE ${table} (
+      id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)), created_at INTEGER NOT NULL
+    )`)
+}
+
+const migrations = [version1, version2, version3, version4, version5, version6, version7, version8, version9]
 export function migrate(db: DatabaseSync) {
   const version = Number(db.prepare('PRAGMA user_version').get()!.user_version)
   if (version > migrations.length || version < 0) throw new Error(`Unsupported Pitter DB version. (${version})`)

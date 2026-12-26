@@ -1,0 +1,21 @@
+{
+  "name": "@pitter/mail",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pitter/protocol": "workspace:*",
+    "imapflow": "2.15.2",
+    "sanitize-html": "2.19.0"
+  },
+  "devDependencies": {
+    "@types/sanitize-html": "^2.16.0",
+    "iconv-lite": "0.7.3"
+  }
+}

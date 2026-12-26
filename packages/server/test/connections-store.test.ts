@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { ConnectionCreate, Connection, type HostKey } from '@pitter/protocol'
-import { ConnectionRefused, ConnectionsStore, type SecretBox } from '../src/connections/connections-store.js'
+import { ConnectionRefused, ConnectionsStore } from '../src/connections/connections-store.js'
+import type { SecretBox } from '../src/shared/secret-box.js'
 import { openStore } from '../src/storage/store.js'
 
 /** Used in place of the keychain. Reverses and hex-encodes the text so that no plain text remains. */

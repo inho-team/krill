@@ -53,6 +53,9 @@
       "todo": "P5",
       "grade": "confirm"
     },
+    "DELETE /api/v1/mail/accounts/:id": {
+      "user": "Connecting and removing mail accounts"
+    },
     "DELETE /api/v1/members/:id": {
       "todo": "P3",
       "grade": "confirm"
@@ -304,6 +307,21 @@
     "GET /api/v1/local-files": {
       "todo": "P5"
     },
+    "GET /api/v1/mail/accounts": {
+      "user": "Reading mail. Closed to commands until each account can allow it (mail stage M3)"
+    },
+    "GET /api/v1/mail/messages": {
+      "user": "Reading mail. Closed to commands until each account can allow it (mail stage M3)"
+    },
+    "GET /api/v1/mail/messages/:id": {
+      "user": "Reading mail. Closed to commands until each account can allow it (mail stage M3)"
+    },
+    "GET /api/v1/mail/messages/:id/attachments/:part": {
+      "user": "Reading mail. Closed to commands until each account can allow it (mail stage M3)"
+    },
+    "GET /api/v1/mail/search": {
+      "user": "Reading mail. Closed to commands until each account can allow it (mail stage M3)"
+    },
     "GET /api/v1/push": {
       "user": "A phone turns its own notifications on and off"
     },
@@ -423,6 +441,9 @@
     },
     "PATCH /api/v1/knowledge/topics/:topic/sources/:source": {
       "todo": "P5"
+    },
+    "PATCH /api/v1/mail/accounts/:id": {
+      "user": "Connecting and removing mail accounts"
     },
     "PATCH /api/v1/members/:id": {
       "todo": "P3"
@@ -761,6 +782,9 @@
     },
     "POST /api/v1/logs/read": {
       "todo": "P4"
+    },
+    "POST /api/v1/mail/accounts": {
+      "user": "Connecting and removing mail accounts"
     },
     "POST /api/v1/members": {
       "todo": "P3"

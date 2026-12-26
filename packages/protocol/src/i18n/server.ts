@@ -1081,6 +1081,12 @@ export const serverKorean: [en: string, ko: string][] = [
   ['Only the chat that handed out this work can use it.', '이 일을 맡긴 채팅만 쓸 수 있다.'],
   ['Could not read the agent list', '에이전트 목록을 읽지 못했다'],
   ['{0} has no such agent: {1}. Available: {2}', '{0}에 없는 에이전트다: {1}. 쓸 수 있는 것: {2}'],
+  // mail/accounts.ts, mail/mail.ts
+  ['There is no such mail account.', '그런 메일 계정이 없어요.'],
+  ['This mail account is already connected.', '이미 연결한 메일 계정이에요.'],
+  ['There is no such message.', '그런 메일이 없어요.'],
+  ['This message is no longer in the inbox.', '이 메일은 이제 받은편지함에 없어요.'],
+  ['There is no such attachment.', '그런 첨부 파일이 없어요.'],
   // joined
   ['No such worktree: {0}', '워크트리가 없다: {0}'],
   // tasks/cli-tasks.ts

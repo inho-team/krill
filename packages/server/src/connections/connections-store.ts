@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Connection, ConnectionCreate, ConnectionSecrets, ConnectionUpdate, HostKey } from '@pitter/protocol'
+import type { SecretBox } from '../shared/secret-box.js'
 import type { SavedConnection, SavedHostKey, SavedSecrets, SecretName } from '../storage/records.js'
 import type { Store } from '../storage/store.js'
 
 type ConnectionTables = Pick<Store, 'connections' | 'connectionSecrets' | 'connectionHostKeys'>
-
-/** What locks and unlocks secrets (the keychain in the installed app). */
-export type SecretBox = { seal(text: string): Promise<Buffer>; open(data: Buffer): Promise<string> }
 
 export class ConnectionRefused extends Error {
   constructor(

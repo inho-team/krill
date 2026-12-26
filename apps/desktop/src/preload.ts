@@ -22,6 +22,7 @@ import {
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
+  MAIL_LINK,
   NOTIFY_CHANNEL,
   REMOTE_CONNECT,
   REMOTE_GET,
@@ -111,6 +112,8 @@ if (location.protocol === 'file:') {
         return () => ipcRenderer.removeListener(BROWSER_FOCUS, listener)
       },
     },
+    /** A link pressed in a message. The screen shows the address and asks before opening it. */
+    mail: { onLink: (cb: (url: unknown) => void) => listen(MAIL_LINK, cb) },
     passwords: {
       act: (a: unknown) => ipcRenderer.invoke(PASSWORDS, a) as Promise<unknown>,
       onOffers: (cb: (all: unknown) => void) => listen(PASSWORD_OFFERS, cb),

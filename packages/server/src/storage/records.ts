@@ -1,4 +1,5 @@
 import type {
+  MailAccount,
   BotTool,
   ChannelAccess,
   CliSessionMark,
@@ -71,6 +72,10 @@ export type SavedConnection = Omit<Connection, 'saved'>
 export type SecretName = 'password' | 'privateKey' | 'passphrase'
 /** Locked value (base64). Plain text is never stored. */
 export type SavedSecrets = { id: string } & Partial<Record<SecretName, string>>
+/** A mail account. Its state and the app password are kept elsewhere. */
+export type SavedMailAccount = Pick<MailAccount, 'id' | 'provider' | 'address' | 'label' | 'color' | 'createdAt'>
+/** The locked app password (base64). Plain text is never stored. */
+export type SavedMailSecret = { id: string; password: string }
 export type SavedHostKey = { id: string; key: HostKey; trustedAt: number }
 
 /** One transfer and how far it got. The list of files to move is large, so it is kept separately. */

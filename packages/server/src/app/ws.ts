@@ -174,6 +174,9 @@ export function createWsHandler(opts: WsOptions) {
     opts.connections?.on('changed', onConnections)
     const onTransfers = () => send({ v: 1, type: 'transfers.changed' })
     opts.transfers?.on('changed', onTransfers)
+    const mail = device ? undefined : opts.mail
+    const onMail = () => send({ v: 1, type: 'mail.changed' })
+    mail?.on('changed', onMail)
     // Send the device's connection state before the empty session list caused by unsubscribing.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -392,6 +395,7 @@ export function createWsHandler(opts: WsOptions) {
       knowledge?.off('knowledge', onKnowledge)
       opts.connections?.off('changed', onConnections)
       opts.transfers?.off('changed', onTransfers)
+      mail?.off('changed', onMail)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)

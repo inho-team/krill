@@ -31,6 +31,8 @@ export function openStore(dataDir: string): Store {
   const db = new DatabaseSync(file)
   const tx = transactions(db)
   try {
+    // Overwrites deleted rows. Otherwise a removed password or address stays readable in free pages.
+    db.exec('PRAGMA secure_delete = ON')
     tx.transaction(() => {
       migrate(db)
     })

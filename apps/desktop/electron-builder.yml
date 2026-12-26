@@ -13,6 +13,7 @@ files:
   - '!out/native/**'
   - '!out/node/**'
   - '!out/knowledge/**'
+  - '!out/mail/**'
   - package.json
 extraResources:
   - from: ../web/dist
@@ -29,6 +30,8 @@ mac:
   # Knowledge reader and index. Windows is a remote window and does not use them. Kept inside the asar so their integrity is checked.
   files:
     - out/knowledge/**
+    # Cleans untrusted mail. Kept inside the asar for the same integrity check.
+    - out/mail/clean-worker.mjs
   # The pitter command and daemon files go only into the Mac app, which has the server (Windows is a remote window).
   extraResources:
     - from: out/cli
@@ -43,6 +46,8 @@ mac:
     # Licenses of the packages in the knowledge bundles (inside the asar).
     - from: out/knowledge/NOTICE.md
       to: knowledge/NOTICE.md
+    - from: out/mail/NOTICE.md
+      to: mail/NOTICE.md
     # Video engine (packages/video-engine). dist builds it first. It reads the Homebrew FFmpeg libraries of this Mac.
     - from: ../../packages/video-engine/out/bin/vengine
       to: video/vengine
