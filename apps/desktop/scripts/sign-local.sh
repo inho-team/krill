@@ -33,6 +33,7 @@ else
     while IFS= read -r -d '' file; do sign "$file"; done
   sign --entitlements "$here/build/entitlements.vengine.plist" "$app/Contents/Resources/video/vengine"
   sign --deep --entitlements "$here/build/entitlements.mac.plist" "$app"
+  bash "$here/scripts/sign-outer.sh" "$app" "$found" --timestamp=none
   bash "$here/scripts/check-signed.sh" "$app"
 fi
 codesign --verify --strict --deep "$app"

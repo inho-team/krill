@@ -170,15 +170,15 @@ U1(`pitter design check`와 `pitter-design` 스킬)을 `feat/design-check`에서
 - Node를 넣지 않고 Electron 본체로 `pitter` 명령을 돌리는 방식은 고르지 않았다. 파일 읽기, `/private/tmp` 쓰기, 프로세스 실행과 opendirectory 조회만 허용한 `sandbox-exec`(`deny default`)에서 SIGABRT로 끝났다. 윈도 서버 접근과 `/Users` 쓰기만 막은 샌드박스에서는 돌았다. 공식 Node는 두 곳에서 모두 돌았다.
 - 바꿔 끼운 묶음과 다른 팀이 서명한 라이브러리는 불러오지 않는다. 앱 본체에서 `disable-library-validation`을 뺐고 영상 엔진에만 남겼다.
 - 이 맥에 설치하는 앱도 배포본과 같은 권한과 강화 런타임으로 서명한다. 두 방식 모두 `scripts/check-signed.sh`가 설정을 확인하고, 다르면 멈춘다.
-- 업데이트한 앱은 이전 판이 만든 항목을 확인 창 없이 연다. 시험용 이름의 앱과 항목으로, 이전 판과 새 판의 로컬 서명과 공개판 서명을 짝지은 네 경우를 모두 확인했다. adhoc으로 서명한 앱은 열지 못했다.
+- 업데이트한 앱은 이전 판이 만든 항목을 확인 창 없이 연다(옮길 때 쓴다). 시험용 이름의 앱과 항목으로, 이전 판과 새 판의 로컬 서명과 공개판 서명을 짝지은 네 경우를 모두 확인했다. adhoc으로 서명한 앱은 열지 못했다.
 - 다른 기기의 `pitter` 명령은 그 기기의 Orca 앱을 쓰므로 바뀌지 않는다.
+- The key moved to a new item (`Pitter 2`) and the old items are deleted. The signing requirement checks `PitterKeyGeneration`, so older releases cannot open the new item without a prompt ([design](../specs/2026-12-26-pitter-keychain-item-design.md)). After a rollback to v0.5.0 or earlier, logins and passwords have to be entered again. Older releases can still overwrite the item.
 
 남은 것:
 
 | 할 일 | 고칠 곳 |
 | --- | --- |
-| **공개 전에 정한다.** 새 판도 이전 공개판과 같은 키체인 항목을 쓴다. 이전 판이 열 수 없는 항목으로 옮기고 이전 항목은 지운다. 옮기는 방법(접근 그룹 권한과 프로비저닝 프로파일)은 따로 설계한다 | 데스크톱 `main.ts`의 `keychain`, 서명 설정 |
-| 옛 이름의 키로 여는 길(`PITTER_OPEN_OLD`)을 없앤다. 0.4.1 이하에서 바로 올라오는 사람이 없을 때 지운다 | 데스크톱 `old-key.ts`, `open-old.ts` |
+| Remove the path that opens old keys (`PITTER_OPEN_OLD`) once nobody updates straight from v0.5.0 or earlier | Desktop `old-key.ts`, `open-old.ts`, `move-keys.ts` |
 | 앱을 켤 때 받는 Chromium의 디버그 인자를 설치본에서 거절할지 정한다 | 데스크톱 `entry.ts` |
 | 화면 파일(`Resources/web`)은 무결성을 검사하는 묶음 밖에 있다. 묶음 안으로 옮긴다 | `electron-builder.yml`, 서버의 화면 파일 제공 |
 | Windows 설치본은 묶음의 무결성 검사를 켜지 않았다. 원격 창이라 키체인 항목이 없고, 실제 Windows에서 켠 앱을 확인하지 못했다 | 데스크톱 `package.json`의 `pack:win` |

@@ -80,7 +80,7 @@ const Line = memo(function Line({ line, roomId }: { line: RoomLine; roomId: stri
     .join(', ')
   return (
     <View style={{ flexDirection: 'row', gap: SIZES['space.3'] }}>
-      <Face name={name} color={author?.color} size={36} />
+      <Face iconId={author?.iconId} name={name} color={author?.color} size={36} />
       <View style={{ flex: 1, gap: SIZES['space.1'] }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SIZES['space.2'] }}>
           <Text kind="row-title" color="strong" numberOfLines={1} style={{ flexShrink: 1 }}>

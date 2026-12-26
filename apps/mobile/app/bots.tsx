@@ -1,4 +1,4 @@
-import { exceptAssistant } from '@pitter/protocol'
+import { exceptAssistant, memberLabel } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { View } from 'react-native'
 import { useConnection } from '../src/connection/provider'
@@ -6,7 +6,7 @@ import { t } from '../src/i18n'
 import { assistantBot } from '../src/state/views'
 import { TEAM_CSS } from '../src/ui/bot-forms'
 import { assistantName } from '../src/ui/names'
-import { Button, Card, Note, Row, Screen, SectionTitle, Waiting } from '../src/ui/parts'
+import { Button, Card, Face, Note, Row, Screen, SectionTitle, Waiting } from '../src/ui/parts'
 import { Text } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 
@@ -60,11 +60,11 @@ export default function Bots() {
               label={[m.name, m.role, AGENTS[m.engine] ?? m.engine].filter(Boolean).join(', ')}
               onPress={() => router.push({ pathname: '/bot/[id]', params: { id: m.id } })}
             >
-              <Dot color={m.color} />
+              <Face name={m.name} iconId={m.iconId} color={m.color} size={32} />
               <View style={{ flex: 1 }}>
-                <Text color="strong">{m.name}</Text>
+                <Text color="strong">{memberLabel(m)}</Text>
                 <Text kind="support" color="muted">
-                  {[m.role, AGENTS[m.engine] ?? m.engine].filter(Boolean).join(' · ')}
+                  {AGENTS[m.engine] ?? m.engine}
                 </Text>
               </View>
             </Row>

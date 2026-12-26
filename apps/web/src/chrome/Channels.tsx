@@ -1,3 +1,4 @@
+import { memberLabel } from '@pitter/protocol'
 import type { Rooms } from './rooms.js'
 import { isPending, memberOf, memberSession, type AgentSummary, type Member } from '@pitter/protocol'
 import { createContext, useContext, type DragEvent, type MouseEvent, type ReactNode } from 'react'
@@ -125,12 +126,12 @@ export function Channels(p: Props) {
             <button
               className="ch-row"
               key={m.id}
-              title={m.role}
+              title={memberLabel(m)}
               aria-current={p.talking && m.id === p.rooms.dmId}
               {...opens('dm:' + m.id)}
             >
               <Avatar m={m} size={22} font={11} />
-              <span>{m.name}</span>
+              <span>{memberLabel(m)}</span>
               {p.toolWaiting?.has(m.id) && <i className="tool-wait" role="img" aria-label={t('tool.waiting')} />}
               {label && <small>{label}</small>}
             </button>

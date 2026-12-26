@@ -29,10 +29,11 @@ export type BotRow = {
   memberId?: string
   name: string
   /** 얼굴 그림의 바탕. 없으면 회색이다. */
+  iconId?: number
   color?: string
   lead: boolean
   status: Status
-  /** 마지막 말. 없으면 role을 보인다. */
+  /** 마지막 말. */
   text?: string
   role?: string
   at?: number
@@ -149,6 +150,7 @@ function memberRow(l: Lists, m: Member, lead: boolean, key: string): BotRow {
     memberId: m.id,
     name: m.name,
     color: m.color,
+    ...(m.iconId !== undefined ? { iconId: m.iconId } : {}),
     lead,
     status: memberStatus(m, l.sessions),
     ...(m.role ? { role: m.role } : {}),
