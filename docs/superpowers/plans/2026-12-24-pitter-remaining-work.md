@@ -96,7 +96,7 @@
 | 폰의 Bot DM을 웹의 스레드 방식에 맞추기 | 구현(`feat/mobile-dm-threads`) | 서버와 프로토콜은 바꾸지 않았다. DM 열기, 말 보내기, 워크트리 고르기, 스레드를 iOS 시뮬레이터와 Android 에뮬레이터에서 시험용 서버로 확인했다. 워크트리 없이 대화만 하기, 스레드에 답글 쓰기, DM에서 온 질문이 목록에 나오는 것은 iOS에서만 보았다. iPad 시뮬레이터의 가로 화면에서는 DM, 스레드, 메인 대화를 열어도 왼쪽에 고른 Bot이 표시된다. 실제 서버와 실제 orca, 실제 폰은 확인하지 못했다 |
 | 기기의 페이지를 여는 중에 끝내면 앱이 꺼지지 않던 것 | 구현(`fix/browser-route-close`, #246) | 답이 없는 기기의 https 페이지를 여는 중이면 브라우저 프록시가 닫히지 않아 종료가 멈췄다. 빌드한 앱으로 고치기 전과 뒤를 확인했다. #244의 CI에서 `browser-via.test.ts`가 끝난 뒤 앱 닫기가 20초를 넘긴 일이 있어 살펴보다 찾았다. 그 실패가 이 결함 때문인지는 모른다. 고치기 전 코드로 12회 되풀이해도 다시 나지 않았다 |
 | Orca의 브라우저·에뮬레이터·탭 그룹 이식 | 병합(#227) | 맡았던 세션을 닫고 이 장부로 넘겨받았다. `feat/orca-browser-device`와 `feat/orca-tab-groups`의 내용이 이 브랜치에 모두 들어 있다. 병합한 뒤 설치본에서 키체인·Touch ID, 크롬·Safari 자료 가져오기, 실제 로그인·패스키, 고른 요소의 붙여넣기를 확인한다. 실제 폰과 원격 기기의 화면도 남았다 |
-| 연결: SSH·SFTP·FTP·DB·윈도우 원격([설계](../specs/2026-12-25-pitter-connections-design.md)) | C1(SSH) 병합(#226, #228), C2의 SFTP 병합(#234) | 컴퓨터와 폰에서 저장한 서버에 SSH로 붙고([C1 확인 결과](../../analysis/53-connections-ssh.md)) 파일을 옮기고 고친다([C2 확인 결과](../../analysis/54-connections-sftp.md)). 실제 서버에 붙어 보는 일과 설치본의 메모리 확인이 남았다. FTP는 SFTP를 써 본 뒤 [C2 계획](2026-12-25-pitter-connections-c2.md)의 작업 7로 한다 |
+| 연결: SSH·SFTP·FTP·DB·윈도우 원격([설계](../specs/2026-12-25-pitter-connections-design.md)) | C1(SSH) 병합(#226, #228), C2의 SFTP 병합(#234) | 컴퓨터와 폰에서 저장한 서버에 SSH로 붙고([C1 확인 결과](../../analysis/53-connections-ssh.md)) 파일을 옮기고 고친다([C2 확인 결과](../../analysis/54-connections-sftp.md)). 실제 macOS 서버에서 SFTP의 올리기·받기·고치기·지우기를 API로 확인했고, 느리던 작은 파일 전송을 고쳤다. 화면에서 실제 서버를 써 보는 일과 설치본의 메모리 확인이 남았다. FTP는 SFTP를 써 본 뒤 [C2 계획](2026-12-25-pitter-connections-c2.md)의 작업 7로 한다 |
 
 ### #227 검토에서 나온 후속
 

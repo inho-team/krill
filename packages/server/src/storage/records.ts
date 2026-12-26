@@ -83,6 +83,9 @@ export type SavedTransfer = Pick<
   done: number
   /** 옮기다 만 파일의 원본. 이을 때 그대로인지 본다. */
   part?: { size: number; modifiedAt: number }
+  /** 함께 옮기던 작은 파일의 수(next부터)와, 그 가운데 다 옮긴 것의 순서. */
+  batch?: number
+  ahead?: number[]
 }
 export type SavedTransferPlan = {
   id: string
