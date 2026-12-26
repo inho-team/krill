@@ -177,3 +177,31 @@ test('자신을 거치는지 확인하는 요청에는 스스로 답한다', asy
   expect((await ask('/x')).status).toBe(400)
   expect(opened).toBe(0)
 })
+
+test.for(['기기에 잇는 중인', '기기가 받지 않은', '비밀번호가 틀린'])(
+  '%s CONNECT가 남아 있어도 닫힌다',
+  async (when) => {
+    const asked = Promise.withResolvers<void>()
+    const slow = new BrowserRoutes({
+      remote: () => true,
+      open: () => {
+        asked.resolve()
+        return when === '기기에 잇는 중인' ? new Promise(() => {}) : Promise.reject(new Error('닿지 않는다'))
+      },
+    })
+    const p = await slow.at('h2')
+    const key = when === '비밀번호가 틀린' ? '틀림' : p.password
+    // 답을 받고도 제 쪽을 닫지 않는 클라이언트.
+    const c = connect({ host: '127.0.0.1', port: p.port, allowHalfOpen: true })
+    sockets.add(c)
+    c.on('error', () => {})
+    const answered = new Promise((r) => c.once('data', r))
+    c.write(
+      `CONNECT localhost:1 HTTP/1.1\r\nHost: localhost:1\r\nProxy-Authorization: Basic ${Buffer.from(`${p.user}:${key}`).toString('base64')}\r\n\r\n`,
+    )
+    await (when === '기기에 잇는 중인' ? asked.promise : answered)
+    expect(await Promise.race([slow.close().then(() => '닫힘'), new Promise((r) => setTimeout(r, 2000, '멈춤'))])).toBe(
+      '닫힘',
+    )
+  },
+)
