@@ -36,7 +36,7 @@ async function startDaemon(dir: string, port: number) {
 }
 
 test(
-  'two screens keep using the same terminal even after the real daemon is killed and started again',
+  'two screens keep the same terminal after the real daemon is killed and restarted',
   { timeout: 60_000 },
   async () => {
     for (const file of [script, hostBinary])
