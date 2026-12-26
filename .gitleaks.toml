@@ -1,0 +1,27 @@
+# Exceptions for values confirmed not to be secrets. Keep each one as narrow as possible.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Bundled third-party code (xterm.js identifiers)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/mobile/src/terminal/page\.generated\.ts$''']
+regexes = ['''FourKeyMap''', '''SequencerByKey''']
+regexTarget = "match"
+
+[[allowlists]]
+description = "Names of localStorage keys"
+targetRules = ["generic-api-key"]
+regexes = ['''^pitter(\.[a-z]+)+\.v\d+$''', '''^krill(\.[a-z]+)+\.v\d+$''']
+
+[[allowlists]]
+description = "Fake values used by tests"
+targetRules = ["generic-api-key"]
+regexes = [
+  '''^eyJhIjoiMTIzNDU2Nzg5MC''',
+  '''^998db9c3-6e89-43b5-a62b-b58491f64c11$''',
+  '''^510c965d-73ef-41e6-9fcc-5b9e7c85968a$''',
+  # Example from RFC 8291.
+  '''^BTBZMqHH6r4Tts7J_aSIgg$''',
+]

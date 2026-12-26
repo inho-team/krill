@@ -11,3 +11,23 @@ test-results/
 playwright-report/
 .build/
 engine/target/
+
+# Secrets, signing files, and user data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+push-keys/
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
