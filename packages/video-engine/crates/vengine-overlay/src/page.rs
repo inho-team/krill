@@ -15,19 +15,19 @@ const SHADOW: Shadow = Shadow {
     blur: 4.0,
     opacity: 0.85,
 };
-/// 화면 오른쪽·아래 가장자리에서 띄우는 거리(px)
+/// Distance from the right and bottom edges of the screen (px)
 const MARGIN_X: f32 = 48.0;
 const MARGIN_Y: f32 = 36.0;
 
-/// 장면 번호 층. 검토본(16:9·9:16, 롱폼·쇼츠)의 화면 우측 하단에 `episode.json`의 장면 순서(1부터)를 그린다.
-/// 사용자가 "3번 장면"처럼 수정 요청을 말하기 쉽게 하려는 표시다. 게시본(롱폼·쇼츠)에는 넣지 않는다:
+/// Scene number layer. Draws the scene's order in `episode.json` (from 1) at the bottom right of review copies (16:9 and 9:16, long videos and shorts).
+/// It lets the user ask for changes by saying "scene 3". It is not put in publish copies (long videos or shorts):
 pub struct PageNumber {
     te: Arc<TextEngine>,
     layouts: Vec<Layout>,
 }
 
 impl PageNumber {
-    /// 회차 ep와 테마 theme에 맞춰 페이지 번호 층을 만든다.
+    /// Builds the page number layer for episode ep and theme.
     pub fn new(ep: &Episode, theme: &Theme) -> Result<Self> {
         let te = engine_for(theme)?;
         let layouts = (1..=ep.scenes.len())
@@ -75,7 +75,7 @@ mod tests {
     use super::*;
     use vengine_core::Timeline;
 
-    /// 우측 하단 모서리 영역에서 바탕(0,0,0)과 다른 픽셀 수
+    /// Number of pixels in the bottom right corner that differ from the background (0,0,0)
     fn corner_ink(pm: &Pixmap) -> usize {
         let mut n = 0;
         for y in 1080 - 120..1080 {
@@ -138,9 +138,13 @@ mod tests {
         let (ep, tl, _d) = setup(false);
         let one = draw_at(&ep, &tl, tl.lines[0].start + 0.1);
         let two = draw_at(&ep, &tl, tl.lines[1].start + 0.1);
-        assert!(corner_ink(&one) > 0, "1번 장면 번호가 없다");
-        assert!(corner_ink(&two) > 0, "2번 장면 번호가 없다");
-        assert_ne!(one.data(), two.data(), "장면마다 번호가 달라야 한다");
+        assert!(corner_ink(&one) > 0, "no number on scene 1");
+        assert!(corner_ink(&two) > 0, "no number on scene 2");
+        assert_ne!(
+            one.data(),
+            two.data(),
+            "each scene must have a different number"
+        );
         let p = one.pixel(100, 100).unwrap();
         assert_eq!((p.red(), p.green(), p.blue()), (0, 0, 0));
     }
@@ -148,7 +152,7 @@ mod tests {
     #[test]
     fn page_number_is_hidden_during_signature() {
         let (ep, tl, _d) = setup(true);
-        let (s, _) = tl.signature_span().expect("시그니처 구간");
+        let (s, _) = tl.signature_span().expect("signature section");
         assert_eq!(corner_ink(&draw_at(&ep, &tl, s + 0.5)), 0);
         assert!(corner_ink(&draw_at(&ep, &tl, tl.lines[0].start + 0.1)) > 0);
     }

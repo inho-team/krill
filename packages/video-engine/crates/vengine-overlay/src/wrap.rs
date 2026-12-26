@@ -12,7 +12,7 @@ pub struct Overlaid {
 }
 
 impl Overlaid {
-    /// 기존 렌더러 inner에 오버레이 층 layer를 결합한다.
+    /// Combines the overlay layer with the existing renderer inner.
     pub fn new(inner: Box<dyn SceneRenderer>, mut layer: OverlayLayer) -> Self {
         layer.enable_camera();
         Overlaid { inner, layer }
@@ -20,7 +20,7 @@ impl Overlaid {
 }
 
 impl SceneRenderer for Overlaid {
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         self.inner.prepare(ctx)?;
         self.layer.prepare(ctx)
@@ -34,12 +34,12 @@ impl SceneRenderer for Overlaid {
         self.inner.set_min_text_px(px);
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         self.inner.draw_logged(pm, ctx, log);
         self.layer
@@ -47,19 +47,19 @@ impl SceneRenderer for Overlaid {
     }
 }
 
-/// episode 최상위 `overlays` 층: 장면 위·자막 아래에 한 번만 그린다(장면 전환 창에서도 섞지 않는다).
-/// 시그니처 동안(첫 장면 시작 전)에는 그리지 않는다.
+/// Layer for the episode's top-level `overlays`: drawn once above the scene and below the subtitles (not blended even in scene transition windows).
+/// Not drawn during the signature (before the first scene starts).
 pub struct EpisodeLayer {
     layer: OverlayLayer,
 }
 
 impl EpisodeLayer {
-    /// 항목이 없으면 None
+    /// None when there are no items
     pub fn new(items: &[Value]) -> Option<Self> {
         let items: Vec<(String, Value)> = items
             .iter()
             .enumerate()
-            .map(|(i, v)| (format!("최상위 overlays[{i}]"), v.clone()))
+            .map(|(i, v)| (format!("top-level overlays[{i}]"), v.clone()))
             .collect();
         (!items.is_empty()).then(|| EpisodeLayer {
             layer: OverlayLayer::new(items),
@@ -68,17 +68,17 @@ impl EpisodeLayer {
 }
 
 impl SceneRenderer for EpisodeLayer {
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         self.layer.prepare(ctx)
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         if ctx
             .timeline

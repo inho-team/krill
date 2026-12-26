@@ -1,18 +1,18 @@
 use crate::MIN_PX;
 
-/// 16:9에서 자막 띠 위로 비우는 높이(px, 1080 기준). 아래쪽 항목의 아래 끝이 이보다 위에 온다.
+/// Height kept clear above the subtitle band at 16:9 (px at 1080). The bottom of lower items stays above this.
 pub(crate) const CAPTION_CLEAR: f32 = 250.0;
 pub(crate) const TALL_BOTTOM_CLEAR: f32 = 200.0;
 
-/// 0–1 좌표를 화면 px로 바꾸는 규칙(16:9는 화면 그대로, 9:16은 가상 16:9 캔버스)
+/// Rules for converting 0–1 coordinates to screen px (16:9 uses the screen as is, 9:16 a virtual 16:9 canvas)
 #[derive(Clone, Copy)]
 pub(crate) struct Geo {
     pub(crate) w: f32,
     pub(crate) h: f32,
     pub(crate) tall: bool,
-    /// 화면 가장자리 항목의 배율(min(w, h) / 1080)
+    /// Scale of items at the screen edge (min(w, h) / 1080)
     pub(crate) s: f32,
-    /// 가상 캔버스 → 화면 배율과 왼쪽 위
+    /// Scale from the virtual canvas to the screen, and its top left
     pub(crate) k: f32,
     pub(crate) ox: f32,
     pub(crate) oy: f32,
@@ -57,7 +57,7 @@ impl Geo {
         (self.ox + x * self.vw, self.oy + y * self.vh)
     }
 
-    /// 가상 캔버스 위 글자 크기(1080p 기준 px) → 화면 px(9:16은 28px 하한)
+    /// Font size on the virtual canvas (px at 1080p) → screen px (at least 28px for 9:16)
     pub(crate) fn vpx(&self, px: f32) -> f32 {
         if self.tall {
             (px * self.k).max(MIN_PX * self.s)
@@ -66,12 +66,12 @@ impl Geo {
         }
     }
 
-    /// 가상 캔버스 위 길이(1080 기준 px) → 화면 px
+    /// Length on the virtual canvas (px at 1080) → screen px
     pub(crate) fn vlen(&self, v: f32) -> f32 {
         v * self.k
     }
 
-    /// 아래쪽 가장자리 항목의 아래 끝(16:9: 자막 띠 위, 9:16: 아래에서 200px)
+    /// Bottom of items at the lower edge (16:9: above the subtitle band; 9:16: 200px from the bottom)
     pub(crate) fn bottom_edge(&self) -> f32 {
         if self.tall {
             self.h - TALL_BOTTOM_CLEAR * self.s

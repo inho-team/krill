@@ -12,28 +12,28 @@ use crate::receipt::Receipt;
 use crate::search::Search;
 use crate::spec::{AlignJ, Corner, Ease, Fx, KEY_DUR, Position, Spec, TYPE_CPS, em_runs};
 
-/// 기본 등장 시간(초)
+/// Default enter time (seconds)
 pub(crate) const FADE_IN: f32 = 0.4;
-/// 선(상자·원·화살표)이 그어지는 기본 시간(초)
+/// Default time for a line (box, circle, arrow) to be drawn (seconds)
 const STROKE_DUR: f32 = 0.8;
-/// 숫자 세기 기본 시간(초)과 그동안의 등장 페이드
+/// Default counting time (seconds) and the enter fade meanwhile
 const COUNT_DUR: f32 = 1.0;
 const COUNT_FADE: f32 = 0.2;
-/// 판(글자 뒤 배경) 불투명도
+/// Opacity of the panel (background behind text)
 const PANEL_ALPHA: f32 = 0.88;
-/// 콜아웃 판 면: 바탕색에서 잉크색 쪽으로 옮기는 비율과 테두리(차분한 색) 불투명도
-/// 이름표·콜아웃·구석 표지의 반투명 어두운 판(모든 테마 공통)과 보조 글자 진하기
+/// Callout panel surface: how far the background color moves toward the ink color, and the opacity of the border (muted color)
+/// Translucent dark panel for name tags, callouts and corner labels (shared by all themes) and the strength of secondary text
 const GLASS: [u8; 4] = [14, 18, 30, 190];
 const SUB_ALPHA: f32 = 0.78;
-/// 판 테두리(기본 글자색) 진하기
+/// Strength of the panel border (default text color)
 const GLASS_EDGE_ALPHA: f32 = 0.22;
-/// 9:16 화면 가장자리 항목의 자리
+/// Positions of screen edge items at 9:16
 const TALL_LOWER_TOP: f32 = 0.70;
 const TALL_TAG_TOP: f32 = 0.08;
 const RED: [u8; 4] = [0xD6, 0x34, 0x3C, 255];
 
 pub(crate) enum Piece {
-    /// 둥근 사각 판(색 알파 포함)
+    /// Rounded panel (with color alpha)
     Fill {
         x: f32,
         y: f32,
@@ -42,7 +42,7 @@ pub(crate) enum Piece {
         r: f32,
         color: [u8; 4],
     },
-    /// 둥근 사각 테두리
+    /// Rounded border
     Edge {
         x: f32,
         y: f32,
@@ -59,7 +59,7 @@ pub(crate) enum Piece {
         align: Align,
         outline: f32,
     },
-    /// 등장 효과가 걸린 글자
+    /// Text with an enter effect
     FxText(Box<FxText>),
     Stroke(Strokes),
     Pic {
@@ -67,7 +67,7 @@ pub(crate) enum Piece {
         x: f32,
         y: f32,
     },
-    /// 움직임 키가 있는 그림
+    /// Image with movement keys
     Moving(Box<MovingPic>),
     Count(Box<Counter>),
     Receipt(Box<Receipt>),
@@ -84,17 +84,17 @@ pub(crate) struct FxText {
 }
 
 pub(crate) enum FxKind {
-    /// `prefixes[n]`은 앞 n글자(줄바꿈 유지). `at`부터 `cps`로 늘어난다.
+    /// `prefixes[n]` is the first n characters (keeping line breaks). Grows at `cps` from `at`.
     Type {
         at: f32,
         cps: f32,
         prefixes: Vec<Layout>,
     },
-    /// `at`부터 `GLITCH_DUR` 동안 빨강·청록 그림자가 흔들린다.
+    /// Red and cyan shadows shake for `GLITCH_DUR` from `at`.
     Glitch { at: f32, red: Layout, cyan: Layout },
 }
 
-/// 그림 상태(화면 px): 상자 가운데, 상자 크기, 회전(도), 불투명도
+/// Image state (screen px): box center, box size, rotation (degrees), opacity
 #[derive(Clone, Copy)]
 pub(crate) struct PicState {
     pub(crate) cx: f32,
@@ -112,9 +112,9 @@ pub(crate) struct PicKey {
     pub(crate) to: PicState,
 }
 
-/// 키 중 가장 큰 상자로 미리 준비한 그림과 시각을 푼 키
+/// Image prepared at the largest box among the keys, and the keys with resolved times
 pub(crate) struct MovingPic {
-    /// 처음 상자에 맞춘 그림을 `prep_scale`배 크게 준비한 것
+    /// The image fitted to the first box, prepared `prep_scale` times larger
     pub(crate) pm: Pixmap,
     pub(crate) prep_scale: f32,
     pub(crate) start: PicState,
@@ -149,7 +149,7 @@ fn eased(e: Ease, u: f32) -> f32 {
 }
 
 impl MovingPic {
-    /// 시각 `t`의 상태. 각 키는 그 시각의 현재 상태에서 출발한다(앞 이동이 덜 끝나도 튀지 않는다).
+    /// State at time `t`. Each key starts from the current state at its time (no jump even when the previous move is unfinished).
     pub(crate) fn state(&self, t: f32) -> PicState {
         let eval = |seg: &Option<(PicState, usize)>, t: f32| match seg {
             None => self.start,
@@ -218,7 +218,7 @@ pub(crate) fn ink_color(theme: &Theme, ink: Ink) -> [u8; 4] {
     }
 }
 
-/// 32비트 정수 섞기(글리치 흔들림 무늬)
+/// 32-bit integer mixing (glitch shake pattern)
 pub(crate) fn mix32(mut x: u32) -> u32 {
     x ^= x >> 16;
     x = x.wrapping_mul(0x7FEB_352D);
@@ -235,7 +235,7 @@ pub(crate) fn align_of(a: AlignJ) -> Align {
     }
 }
 
-/// 정렬 기준 x에서 글자 상자 왼쪽 끝
+/// Left edge of the text box from the alignment reference x
 pub(crate) fn left_of(x: f32, w: f32, a: Align) -> f32 {
     match a {
         Align::Left => x,
@@ -244,7 +244,7 @@ pub(crate) fn left_of(x: f32, w: f32, a: Align) -> f32 {
     }
 }
 
-/// 사진·영상 위 글자 외곽선 두께(px)
+/// Text outline width over photos and video (px)
 pub(crate) fn outline_for(px: f32) -> f32 {
     (px / 64.0 * 3.0).clamp(2.0, 4.0)
 }
@@ -255,7 +255,7 @@ pub(crate) struct Prep<'a> {
     pub(crate) g: Geo,
     pub(crate) dir: &'a std::path::Path,
     pub(crate) tl: &'a Timeline,
-    /// 장면 끝(초). 장면에 달린 층만 안다.
+    /// End of the scene (seconds). Known only to layers that belong to a scene.
     pub(crate) scene_end: Option<f32>,
 }
 
@@ -283,7 +283,7 @@ impl Prep<'_> {
         with_alpha(self.theme.color.bg, PANEL_ALPHA)
     }
 
-    /// 판 왼쪽 가장자리의 가는 강조색 막대(위아래 모서리 둥근 곳을 피해 안쪽으로 줄인다)
+    /// Thin accent-colored bar at the left edge of a panel (shortened to avoid the rounded top and bottom corners)
     pub(crate) fn side_bar(
         &self,
         x: f32,
@@ -303,12 +303,12 @@ impl Prep<'_> {
         });
     }
 
-    /// 보조 글자색(이름표 직함·콜아웃 설명): 기본 글자색을 조금 옅게
+    /// Secondary text color (job title on name tags, callout description): the default text color, slightly lighter
     pub(crate) fn sub_color(&self) -> [u8; 4] {
         with_alpha(self.theme.color.ink, SUB_ALPHA)
     }
 
-    /// 정렬 기준 x에서 쓸 수 있는 최대 폭(가상 캔버스 안, 가장자리 4% 여백)
+    /// Maximum width available from the alignment reference x (inside the virtual canvas, 4% edge margin)
     pub(crate) fn max_w(&self, x: f32, a: Align) -> f32 {
         let g = self.g;
         let (l, r) = (g.ox + 0.04 * g.vw, g.ox + 0.96 * g.vw);
@@ -319,7 +319,7 @@ impl Prep<'_> {
         }
     }
 
-    /// 여러 글자 덩어리를 세로로 쌓은 조각들. 판이 있으면 그 뒤에 판을 깐다.
+    /// Pieces with several text blocks stacked vertically. With a panel, it goes behind them.
     pub(crate) fn stack(
         &self,
         layouts: Vec<Layout>,
@@ -361,8 +361,8 @@ impl Prep<'_> {
         }
     }
 
-    /// `stack`이 만든 글자 조각을 효과 조각으로 바꾸고 항목의 등장 페이드 길이를 돌려준다.
-    /// 타자는 줄(조각)마다 이어서 찍는다. 첫 조각의 굵기는 `first`, 나머지는 `rest`(slate 첫 줄이 더 굵다).
+    /// Turns the text pieces made by `stack` into effect pieces and returns the item's enter fade length.
+    /// Typing continues line (piece) by line. The first piece uses the weight `first` and the others `rest` (the first line of a slate is bolder).
     pub(crate) fn apply_fx(
         &self,
         p: &mut [Piece],
@@ -751,7 +751,7 @@ impl Prep<'_> {
                 let (bw, bh) = (s.w * g.vw, s.h * g.vh);
                 let path = self.dir.join(&s.file);
                 if !path.is_file() {
-                    return Err(format!("file 그림이 없다: {}", path.display()));
+                    return Err(format!("file image not found: {}", path.display()));
                 }
                 let keys: Vec<_> = s
                     .keys
@@ -790,12 +790,12 @@ impl Prep<'_> {
                         let kat = self.tl.resolve(&k.at);
                         if let Some(end) = self.scene_end.filter(|e| kat > e + 1e-3) {
                             return Err(format!(
-                                "keys[{i}]: 장면 끝({end:.2}초) 뒤의 키({kat:.2}초)"
+                                "keys[{i}]: the scene ends at {end:.2}s, before this key ({kat:.2}s)"
                             ));
                         }
                         if let Some(prev) = rk.last().filter(|pk| kat < pk.at) {
                             return Err(format!(
-                                "keys[{i}]: at({kat:.2}초)이 앞 키({:.2}초)보다 이릅니다(키는 시각 순서로)",
+                                "keys[{i}]: at ({kat:.2}s) is earlier than the previous key ({:.2}s) (list keys in time order)",
                                 prev.at
                             ));
                         }
@@ -876,7 +876,7 @@ impl Prep<'_> {
     }
 }
 
-/// 구석 표지 글자 조각: 첫 어절이 원 숫자(①–⑳, ❶–❿ 등)이거나 숫자로 시작하면 그 어절만 강조색
+/// Text pieces of a corner label: when the first word is a circled number (①–⑳, ❶–❿ and so on) or starts with a digit, only that word gets the accent color
 pub(crate) fn tag_runs(text: &str, ink: [u8; 4], accent: [u8; 4]) -> Vec<Run> {
     let first = text.split(' ').next().unwrap_or("");
     let numbered = first.chars().next().is_some_and(|c| {
@@ -911,7 +911,7 @@ pub(crate) fn resolve(
     let a = tl.resolve(at);
     let u = until.map(|u| tl.resolve(u));
     match u {
-        Some(u) if u <= a => Err(format!("until({u:.2}초)은 at({a:.2}초)보다 늦어야 한다")),
+        Some(u) if u <= a => Err(format!("until ({u:.2}s) must be later than at ({a:.2}s)")),
         _ => Ok((a, u)),
     }
 }
