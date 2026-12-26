@@ -52,7 +52,7 @@ test('open another computer from the menu, see it move and control it', async ({
   expect(await page.getByRole('tab').count()).toBe(tabs)
 
   // 칸 밖을 누르면 풀린다.
-  await page.getByRole('heading', { name: /^Spaces/ }).click()
+  await page.getByRole('heading', { name: 'Shared worktrees' }).click()
   await expect(page.getByRole('tab', { name: 'Mac mini' })).toHaveAttribute('aria-selected', 'true')
   await expect(pane.getByText('Typing goes to this computer')).toBeHidden()
   expect((await inputs(page)).at(-1)).toEqual({ type: 'release' })

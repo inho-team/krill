@@ -6,7 +6,7 @@ const box = async (loc: import('@playwright/test').Locator) => (await loc.boundi
 test('tickets panel matches mockup and badge counts open tickets', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await expect(page.getByRole('tab', { name: 'Tickets 7' })).toBeVisible()
-  const heads = page.locator('aside h3')
+  const heads = page.locator('[data-region=right] h3')
   await expect(heads).toHaveText(['In progress 3', 'To do 3', 'Review 1', 'Done 2'])
   const row = page.locator('[data-ticket="k40"]')
   await expect(row).toContainText('PIT-40')
@@ -29,7 +29,7 @@ test('kanban drag and drop moves a card and the panel follows', async ({ page })
   // 가짜 데이터에서 Needs you인 담당은 도윤(PIT-44)뿐이다.
   await expect(board.locator('[data-ticket]')).toHaveCount(1)
   await board.getByRole('button', { name: 'Close' }).click()
-  await expect(page.locator('aside h3')).toHaveText(['In progress 3', 'To do 2', 'Review 2', 'Done 2'])
+  await expect(page.locator('[data-region=right] h3')).toHaveText(['In progress 3', 'To do 2', 'Review 2', 'Done 2'])
 })
 
 test('create a ticket from the panel', async ({ page }) => {
