@@ -1,4 +1,4 @@
-// 건물 외벽. 창, 불빛, 1층 매장을 셰이더로 그린다.
+// Building exterior walls. Draws windows, lights and ground-floor shops with a shader.
 import * as THREE from 'three'
 import { NOISE } from './sky.js'
 
@@ -21,7 +21,7 @@ export function houseMaterial(): THREE.MeshStandardMaterial {
         varying vec2 vCell; varying vec4 vInfo; varying float vTop; varying vec3 vW; varying vec3 vN;
         float gRough; float gMetal; vec3 gGlow;
         float band(float x,float a,float b,float w){ return smoothstep(a-w,a+w,x)*(1.-smoothstep(b-w,b+w,x)); }
-        // 창 뒤에 방 하나가 있는 것처럼 시선을 상자 안쪽 벽까지 잇는다.
+        // Extends the line of sight to the inner walls of a box, as if there were a room behind the window.
         vec3 room(vec2 f,vec2 size,float depth,float id,vec3 warm){
           vec3 t=vec3(-vN.z,0.,vN.x)*-1.; vec3 d=normalize(vW-cameraPosition);
           vec3 r=vec3(dot(d,t),d.y,max(-dot(d,vN),.02)); vec3 p=vec3(f*size,0.);
@@ -64,7 +64,7 @@ export function houseMaterial(): THREE.MeshStandardMaterial {
           float curtain=kind>.5&&kind<1.5?mix(1.,.45,step(.5,h21(vec2(cu,fl)+4.))*step(fx,.5)):1.;
           vec3 glow=warm*on*dim*edge*curtain; vec3 avg=warm*litP*.62; glow=mix(glow,avg,lod);
           if(yy>H-fh*.35-(vInfo.w>.5?shopH:0.)) win=0.;
-          if(vInfo.w>.5&&y<shopH){ // 1층 매장
+          if(vInfo.w>.5&&y<shopH){ // ground-floor shop
             float su=vCell.x*(kind<.5?1.5:3.2)/4.8; float sc=floor(su), sf=fract(su); float sw=fwidth(su)+.002; float yw=fwidth(y)+.002; float id=h21(vec2(sc,seed*77.));
             win=band(sf,.03,.97,sw)*band(y,.35,3.25,yw); win*=1.-.8*band(fract(sf*3.),.985,1.02,sw*3.)-.0; base=vec3(.11,.105,.11);
             float open=step(id,.74); vec3 w2=id<.25?vec3(1.,.70,.40):id<.5?vec3(1.,.90,.76):vec3(.92,.97,1.);
@@ -72,7 +72,7 @@ export function houseMaterial(): THREE.MeshStandardMaterial {
           }
           base=mix(base,glass,win); gRough=mix(gRough,.07,win); gMetal=win*.55; gGlow=glow*win*(vInfo.w>.5&&y<shopH?1.:.55);
           if(kind<.5&&vInfo.w>.5&&y>=shopH) gRough=mix(gRough,.35,(1.-win)*.8);
-          // 창턱과 난간에 앉은 눈
+          // Snow on window sills and railings
           base=mix(base,vec3(.62,.64,.74),smoothstep(H-.22,H-.1,y)*.9);
         }
         diffuseColor.rgb=base;`,

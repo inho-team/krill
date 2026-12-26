@@ -1,4 +1,4 @@
-// 길가의 것들: 겨울 가로수와 전구, 가로등, 볼라드.
+// Things along the road: winter street trees with string lights, street lamps, bollards.
 import * as THREE from 'three'
 import { isLink } from './ground.js'
 import { box, instances, merge, paint, tube, type Put } from './parts.js'
@@ -64,7 +64,7 @@ export function makeProps(world: World, glows: Glow[]) {
         (x, z, dx, dz) => {
           const [px, pz] = at(x, z, dx, dz, off - 0.5)
           if (!clear(px, pz, 0.8)) return
-          // 팔이 길 쪽을 보게 돌린다.
+          // Turn it so that the arm faces the road.
           lampAt.push({ x: px, z: pz, r: Math.atan2(-dx * -s, dz * s) })
           glows.push({
             x: px + dz * s * 2.4,
@@ -140,7 +140,7 @@ export function makeProps(world: World, glows: Glow[]) {
   const chunks: THREE.InstancedMesh[] = []
   kinds.forEach((k, i) => {
     const list = treeAt.filter((_, n) => n % 3 === i)
-    // 가로수는 구역별로 나눠 먼 구역과 화면 밖은 그리지 않는다.
+    // Split the street trees by area, and do not draw far areas or ones off screen.
     const cells = Map.groupBy(list, (t) => `${Math.floor(t.x / 90)},${Math.floor(t.z / 90)}`)
     for (const part of cells.values()) {
       const m = instances(k.geo, solid, part)

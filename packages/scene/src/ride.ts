@@ -1,4 +1,4 @@
-// 자전거와 드론의 움직임. 화면을 그리지 않는다.
+// Movement of the bicycle and the drone. Does not draw anything.
 import type { Edge, Network, Place } from './network.js'
 import type { Rider } from './traffic.js'
 import type { View } from './types.js'
@@ -6,7 +6,7 @@ import { rng, type World } from './world.js'
 
 const EYE = 1.62
 const BIKE_PITCH = -0.045
-/** 가장 바깥 차로. 길의 차로 수보다 크면 끝 차로가 된다. */
+/** The outermost lane. A number larger than the road's lane count means the last lane. */
 const OUTER = 9
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -22,7 +22,7 @@ export class Ride implements Rider {
   dx = 0
   dz = -1
   v = 0
-  /** 고개를 돌린 각도. 가는 방향은 바꾸지 않는다. */
+  /** Angle of the turned head. Does not change the direction of travel. */
   look = 0
   pitch = BIKE_PITCH
   lean = 0
@@ -34,7 +34,7 @@ export class Ride implements Rider {
   constructor(
     private readonly world: World,
     private readonly net: Network,
-    /** 자전거가 피할 차. */
+    /** Cars that the bicycle must avoid. */
     private readonly cars: () => Iterable<Place>,
   ) {
     this.limit = world.data.radius + 150
@@ -55,7 +55,7 @@ export class Ride implements Rider {
     this.head()
   }
 
-  /** 시작 자리. 정하지 않았으면 가운데에서 가장 가까운 큰길이다. 길이 없으면 떠서 가운데를 본다. */
+  /** The starting position. If not set, it is the main road closest to the center. Without roads, it floats and looks at the center. */
   home(start?: { x: number; z: number; heading?: number }): void {
     const base = { y: EYE, pitch: BIKE_PITCH, drone: false }
     if (start) return this.put({ ...base, x: start.x, z: start.z, yaw: (-(start.heading ?? 0) * Math.PI) / 180 })
@@ -89,7 +89,7 @@ export class Ride implements Rider {
     this.look = 0
     this.y = on ? Math.max(this.y, 38) : EYE
     this.pitch = on ? -0.28 : BIKE_PITCH
-    // 건물 위에서 내리면 가장 가까운 길로 옮긴다.
+    // When landing on top of a building, move to the nearest road.
     const road = !on && this.world.blocked(this.x, this.z) ? this.nearest(() => 0) : null
     if (road) {
       const s = this.net.spot(road.e, road.at, OUTER, {})
@@ -144,7 +144,7 @@ export class Ride implements Rider {
     return -s * 1.15 * Math.min(1, 0.25 + Math.abs(this.v) / 5)
   }
 
-  /** 자동 주행. 길 위의 앞선 점을 쫓아간다. 돌릴 각속도를 준다. */
+  /** Auto ride. Chases a point ahead on the road. Returns the angular velocity to turn with. */
   private follow(dt: number): number {
     const a = this.route!
     const was = this.net.spot(a.e, a.at, OUTER, {})
@@ -173,14 +173,14 @@ export class Ride implements Rider {
     return clamp(err * 2, -1.5, 1.5)
   }
 
-  /** 나아간다. 벽에 닿으면 막히지 않은 축으로만 미끄러진다. */
+  /** Moves forward. On touching a wall, slides only along the axis that is not blocked. */
   private roll(dt: number, turn: number): void {
     const { world } = this
     this.yaw += turn * dt
     this.lean += (turn * Math.min(1, Math.abs(this.v) / 6) * 0.1 - this.lean) * Math.min(1, dt * 5)
     const nx = this.x - Math.sin(this.yaw) * this.v * dt
     const nz = this.z - Math.cos(this.yaw) * this.v * dt
-    // 이미 건물 안이면 나갈 수 있게 막지 않는다.
+    // If already inside a building, do not block, so that it can get out.
     if (!world.blocked(nx, nz) || world.blocked(this.x, this.z)) {
       this.x = nx
       this.z = nz

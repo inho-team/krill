@@ -3,10 +3,10 @@ import type { BrowserPick, DeviceInput } from '@pitter/protocol'
 import type { Cdp } from './cdp.js'
 import { parseKeys } from './keys.js'
 
-/** 지금 페이지를 조작하는 쪽. remote: 폰이나 다른 브라우저 화면에서 조작하는 사용자. */
+/** Who controls the page now. remote: a user who controls it from a phone or another browser screen. */
 export type Operator = 'agent' | 'user' | 'remote'
 
-/** 원격 화면의 입력. 자리는 페이지 좌표(px)다. cancel은 누르던 것을 없던 일로 한다. */
+/** Input from a remote screen. Positions are page coordinates (px). cancel undoes the press in progress. */
 export type PageInput =
   | { type: 'touch'; phase: 'begin' | 'move' | 'end' | 'cancel'; x: number; y: number }
   | { type: 'wheel'; x: number; y: number; dx: number; dy: number }
@@ -28,7 +28,7 @@ const KEYS: Record<Extract<DeviceInput, { type: 'key' }>['key'], string> = {
   pageDown: 'PageDown',
 }
 
-/** 원격 입력을 CDP로 보낸다. CDP가 보낸 순서를 지키므로 답을 기다리지 않는다(경고 창이 뜨면 답이 늦다). */
+/** Sends remote input to CDP. CDP keeps the order in which it was sent, so it does not wait for replies (they are late when a dialog opens). */
 export class RemoteInput {
   private touching = false
 
@@ -63,14 +63,14 @@ export class RemoteInput {
   }
 }
 
-/** 고르개 감시가 도는, 페이지가 볼 수 없는 실행 환경과 그 안에서만 부를 수 있는 이름. */
+/** The world where the picker watch runs, which the page cannot see, and a name that can be called only inside it. */
 export const PICK_WORLD = 'krill-pick'
 export const PICK_CALL = `krill_${randomUUID().replaceAll('-', '')}`
 const OPTIONS_MAX = 500
 
 /**
- * 드롭다운과 날짜·색 고르개는 운영체제 창으로 떠서 원격 화면에 보이지 않는다(뜨는 것은 in-page의 보호가 막는다).
- * 누르면 무엇을 고를 수 있는지 알린다.
+ * Dropdowns and date or color pickers open as operating system windows and do not show on a remote screen (the guard of in-page keeps them from opening).
+ * When one is pressed, reports what can be chosen.
  */
 export const PICK_WATCH = `(() => {
   if (globalThis.pitterPicked !== undefined) return
@@ -105,7 +105,7 @@ export const PICK_WATCH = `(() => {
   }, true)
 })()`
 
-/** 고른 값을 감시가 기억한 요소에 넣는다. */
+/** Puts the chosen value into the element that the watch remembered. */
 export const pickAnswer = (value: string | number[]) => `((value) => {
   const el = globalThis.pitterPicked
   if (!el || !el.isConnected || el.matches(':disabled')) return
@@ -114,7 +114,7 @@ export const pickAnswer = (value: string | number[]) => `((value) => {
   for (const t of ['input', 'change']) el.dispatchEvent(new Event(t, { bubbles: true }))
 })(${JSON.stringify(value)})`
 
-/** 감시가 보낸 글을 읽는다. 모양이 다르면 버린다. */
+/** Reads the text sent by the watch. Discards it if the shape is different. */
 export function parsePick(payload: string): BrowserPick | undefined {
   try {
     const p = JSON.parse(payload) as BrowserPick

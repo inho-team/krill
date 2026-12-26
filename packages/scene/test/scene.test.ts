@@ -13,14 +13,14 @@ const ride = (data: PlaceData) => {
 }
 const NONE = new Set<string>()
 
-test('시작 자리를 정하지 않으면 건물 밖 길 위에서 시작한다', () => {
+test('without a set starting position, starts on a road outside buildings', () => {
   const { world, r } = ride(pangyo)
   r.home()
   expect(world.blocked(r.x, r.z)).toBe(false)
   expect(world.road(r.x, r.z).d).toBeLessThan(0)
 })
 
-test('길도 건물도 없는 장면은 떠서 가운데를 본다', () => {
+test('a scene without roads or buildings floats and looks at the center', () => {
   const { r } = ride(emptyPlace())
   r.home()
   expect(r.drone).toBe(true)
@@ -29,7 +29,7 @@ test('길도 건물도 없는 장면은 떠서 가운데를 본다', () => {
   expect(r.auto).toBe(false)
 })
 
-test('W를 누르면 앞으로 가고 건물에 닿으면 멈춘다', () => {
+test('W moves forward and stops at a building', () => {
   const data = {
     ...emptyPlace(),
     buildings: [
@@ -54,7 +54,7 @@ test('W를 누르면 앞으로 가고 건물에 닿으면 멈춘다', () => {
   expect(world.house(r.x, r.z)).toBeNull()
 })
 
-test('자동 주행은 길을 따라가며 건물에 들어가지 않는다', () => {
+test('auto ride follows the road and does not enter buildings', () => {
   const { world, r } = ride(pangyo)
   r.home()
   r.setAuto(true)
@@ -68,14 +68,14 @@ test('자동 주행은 길을 따라가며 건물에 들어가지 않는다', ()
   expect(far).toBeGreaterThan(200)
 })
 
-test('보던 자리를 옮겨 받으면 같은 곳을 본다', () => {
+test('looks at the same place after receiving a carried-over view', () => {
   const { r } = ride(pangyo)
   const view = { x: 12, y: 60, z: -30, yaw: 1.2, pitch: -0.4, drone: true }
   r.put(view)
   expect(r.view).toEqual(view)
 })
 
-test('틀의 메시지는 아는 모양만 읽는다', () => {
+test('reads only messages of known shapes from the frame', () => {
   const view = { x: 1, y: 2, z: 3, yaw: 0, pitch: 0, drone: false }
   expect(readFrameMessage({ pitterScene: { kind: 'stats', fps: 60, view } })).toEqual({ kind: 'stats', fps: 60, view })
   for (const bad of [
@@ -93,7 +93,7 @@ test('틀의 메시지는 아는 모양만 읽는다', () => {
   })
 })
 
-test('찍기 문서는 장면의 글로 script를 일찍 닫을 수 없다', () => {
+test('text in the scene cannot close the script early in a capture document', () => {
   const payload: ScenePayload = {
     kit: '</script><script>1',
     settings: { title: '</script>' },

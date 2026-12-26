@@ -155,6 +155,30 @@ test('거절 이유를 코드로 답한다', async () => {
   expect(await call('DELETE', `${P}/me-p9`)).toMatchObject({ status: 404, body: { code: 'page_closed' } })
 })
 
+test('a failed page action keeps its code and message and adds the reason', async () => {
+  const { fake, call } = await rig()
+  await call('POST', P, { url: 'https://a.example/' })
+  fake.events.state('me-p1', { url: 'https://a.example/', loading: false })
+  // The page changes while the next element is being read.
+  fake.inspected = {
+    on: () => () => {},
+    send: async (method, params) => {
+      if (method === 'Page.getFrameTree')
+        return { frameTree: { frame: { id: 'f', loaderId: 'l', url: 'https://a.example/' } } }
+      if (method === 'Page.createIsolatedWorld') return { executionContextId: 1 }
+      if (method === 'DOM.resolveNode')
+        return (params as { backendNodeId: number }).backendNodeId === 1 ? { object: { objectId: 'o' } } : {}
+      if (method === 'Runtime.callFunctionOn') return { result: { objectId: 'next' } }
+      if (method === 'DOM.describeNode') return { node: { backendNodeId: 2 } }
+      return {}
+    },
+  }
+  expect(await call('POST', `${P}/me-p1/pick/step`, { from: 'f:1', to: 'parent' })).toMatchObject({
+    status: 500,
+    body: { code: 'internal', message: 'Could not read the picked element', browserFailure: 'stale_ref' },
+  })
+})
+
 test('호스트가 없는 환경은 쓸 수 없다고 답한다', async () => {
   const { call } = await rig(false)
   expect(await call('POST', P, { url: 'example.com' })).toMatchObject({

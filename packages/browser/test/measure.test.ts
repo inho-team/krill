@@ -4,8 +4,8 @@ import { page } from './fake-page.js'
 
 const SIZE = { width: 390, height: 844 }
 const live = () => new AbortController().signal
-const NODE = { selector: '#a', shape: 'p', text: '글', rect: { x: 0, y: 0, w: 1, h: 1 }, kind: 'text' }
-/** 페이지 안 코드의 답을 흉내 낸다. steps는 Tab을 누를 때마다의 답이다. */
+const NODE = { selector: '#a', shape: 'p', text: 'text', rect: { x: 0, y: 0, w: 1, h: 1 }, kind: 'text' }
+/** Imitates the replies of the code in the page. steps are the replies for each press of Tab. */
 function rig(steps: (string | (() => unknown))[], more: Record<string, (p: never) => unknown> = {}) {
   const value = (v: unknown) => ({ result: { value: v } })
   const p = page({
@@ -16,8 +16,8 @@ function rig(steps: (string | (() => unknown))[], more: Record<string, (p: never
           url: 'https://a.example/',
           document: { width: 390, client: 390, wide: [] },
           nodes: [
-            { ...NODE, ignore: ['contrast', '모름'] },
-            { ...NODE, ignore: ['모름'] },
+            { ...NODE, ignore: ['contrast', 'unknown'] },
+            { ...NODE, ignore: ['unknown'] },
           ],
           skipped: { frames: 0, canvas: 0, nodes: 0 },
         })
@@ -27,7 +27,7 @@ function rig(steps: (string | (() => unknown))[], more: Record<string, (p: never
         return value(typeof s === 'function' ? await s() : s)
       }
       if (e.includes('tab.finish'))
-        return value({ focus: [{ selector: '#a', shape: 'p', text: '글', changed: false }], lost: false })
+        return value({ focus: [{ selector: '#a', shape: 'p', text: 'text', changed: false }], lost: false })
       return value(false)
     },
     ...more,
@@ -39,7 +39,7 @@ function rig(steps: (string | (() => unknown))[], more: Record<string, (p: never
 }
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }]
 
-test('Tab은 처음으로 돌아올 때까지 누르고, 모르는 표시는 뺀다', async () => {
+test('presses Tab until it returns to the start, and leaves out unknown marks', async () => {
   const p = rig(['next', 'next', 'done'])
   const d = await PageDriver.attach(p.cdp)
   const m = await d.measure(SIZE, true, live())
@@ -47,33 +47,33 @@ test('Tab은 처음으로 돌아올 때까지 누르고, 모르는 표시는 뺀
   expect(m).toMatchObject({ size: SIZE, focus: [{ changed: false }], skipped: { focus: false } })
   expect(m.nodes.map((n) => n.ignore)).toEqual([['contrast'], undefined])
   expect(p.media()).toEqual([REDUCE, []])
-  // focus를 보지 않으면 키를 누르지 않는다.
+  // Without focus, it does not press keys.
   await d.measure(SIZE, false, live())
   expect(p.tabs()).toBe(3)
 })
 
-test('40번을 누르면 다 보지 못했다고 적고 멈춘다', async () => {
+test('after 40 presses, notes that it did not see everything and stops', async () => {
   const p = rig(Array.from({ length: 60 }, () => 'next'))
   const m = await (await PageDriver.attach(p.cdp)).measure(SIZE, true, live())
   expect(p.tabs()).toBe(40)
   expect(m.skipped.focus).toBe(true)
 })
 
-test('중간에 멈춰도 포커스와 움직임 설정을 되돌린다', async () => {
+test('restores the focus and motion settings even when stopped midway', async () => {
   const stop = new AbortController()
   const p = rig(['next', () => (stop.abort(), new Promise(() => {}))])
   const d = await PageDriver.attach(p.cdp)
   await expect(d.measure(SIZE, true, stop.signal)).rejects.toMatchObject({ code: 'run_ended' })
   expect(p.media()).toEqual([REDUCE, []])
   expect(p.sent.some((s) => String(s.params.expression).includes('tab.finish'))).toBe(true)
-  // 뒤의 동작이 막히지 않는다.
+  // Later actions are not blocked.
   expect((await d.measure(SIZE, false, live())).nodes).toHaveLength(2)
 })
 
-test('재는 사이 경고 창이 뜨면 알리고, 떠 있으면 시작하지 않는다', async () => {
+test('reports a dialog that opens while measuring, and does not start if one is open', async () => {
   const p = rig([
     () =>
-      new Promise(() => setTimeout(() => p.emit('Page.javascriptDialogOpening', { type: 'alert', message: '잠깐' }))),
+      new Promise(() => setTimeout(() => p.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'wait' }))),
   ])
   const d = await PageDriver.attach(p.cdp)
   await expect(d.measure(SIZE, true, live())).rejects.toMatchObject({ code: 'dialog_open' })

@@ -62,9 +62,9 @@ test('심은 문제만 찾고, 다시 재도 같다', async () => {
   const s = await open('/design-bad')
   const first = await s.measure()
   expect(found(first).sort()).toEqual([
-    expect.stringMatching(/^clip div\.cut 가로 \d+px$/),
+    expect.stringMatching(/^clip div\.cut horizontal \d+px$/),
     'contrast p.dim 2.32:1',
-    'focus button.bare 변화 없음',
+    'focus button.bare no change',
     expect.stringMatching(/^ko-break h2\.narrow \S+\/\S+$/),
     expect.stringMatching(/^overflow div\.wide \d+\/\d+$/),
     'target div.dots > button:nth-of-type(1) 14×14',
@@ -158,5 +158,7 @@ test('요소는 5,000개까지 재고 나머지를 센다', async () => {
 })
 
 test('크기가 다르면 재지 않는다', async () => {
-  await expect((await open('/design-inner')).measure({ width: 390, height: 844 })).rejects.toThrow(/390×844이 되지/)
+  await expect((await open('/design-inner')).measure({ width: 390, height: 844 })).rejects.toThrow(
+    /did not become 390×844/,
+  )
 })

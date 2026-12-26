@@ -4,19 +4,19 @@ import { INSTALL, READY } from './measure-page.js'
 
 const NODES_MAX = 5000
 const TABS_MAX = 40
-/** 크기를 바꾼 것이 페이지에 닿기를 기다리는 시간. */
+/** How long to wait for a size change to reach the page. */
 const SIZE_MS = 5000
 const DARK = `matchMedia('(prefers-color-scheme: dark)').matches`
 
 export type Probe = {
-  /** 맨 위 문서에서 페이지와 떨어진 채 돌린다. */
+  /** Runs in the top document, isolated from the page. */
   evaluate(code: string): Promise<unknown>
   media(features: { name: string; value: string }[]): Promise<void>
   tab(back?: boolean): Promise<void>
   pause(ms: number): Promise<void>
-  /** 실행이 이미 멈췄어도 되돌리는 일을 한다. */
+  /** Does the restoring even if the run has already stopped. */
   cleanup(undo: (raw: Pick<Probe, 'evaluate' | 'media'>) => Promise<void>): Promise<void>
-  /** 페이지가 바뀌어 생긴 실패인지. */
+  /** Whether the failure came from the page changing. */
   gone(e: unknown): boolean
 }
 
@@ -28,13 +28,13 @@ async function sized(p: Probe, size: DesignSize): Promise<void> {
     if (Date.now() > until)
       throw new ActionError(
         'timeout',
-        `화면이 ${size.width}×${size.height}이 되지 않았다. 지금은 ${now.width}×${now.height}이다.`,
+        `The screen did not become ${size.width}×${size.height}. It is now ${now.width}×${now.height}.`,
       )
     await p.pause(50)
   }
 }
 
-/** 움직임을 줄인다. 다른 곳에서 흉내 내던 색 구성은 그대로 두고, 되돌릴 값을 준다. */
+/** Reduces motion. Keeps a color scheme emulated elsewhere, and returns the value to restore. */
 async function still(p: Probe) {
   const motion = { name: 'prefers-reduced-motion', value: 'reduce' }
   const before = await p.evaluate(DARK)
@@ -53,7 +53,7 @@ async function tabs(p: Probe): Promise<Tabbed> {
     let state = await call('start')
     let pressed = 0
     if (state === 'lead') {
-      // 코드로 옮긴 포커스에는 표시가 나오지 않는다. 한 칸 갔다가 키로 돌아온다.
+      // Focus moved by code shows no indicator. Go one step ahead and come back with the keyboard.
       await p.tab()
       await call('rest')
       await p.tab(true)
@@ -84,7 +84,7 @@ const clean = <T extends { ignore?: DesignRule[] }>(x: T): T => {
   return { ...rest, ...(rules?.length ? { ignore: rules } : {}) } as T
 }
 
-/** 페이지 하나를 지금 크기에서 잰다. focus면 Tab도 누른다. */
+/** Measures one page at its current size. With focus, presses Tab too. */
 export async function measurePage(p: Probe, size: DesignSize, focus: boolean): Promise<Measured> {
   await sized(p, size)
   let scheme: { name: string; value: string }[] = []
@@ -99,7 +99,7 @@ export async function measurePage(p: Probe, size: DesignSize, focus: boolean): P
       size,
       nodes: m.nodes.map(clean),
       focus: t.focus.map(clean),
-      // 재지 못한 틀 안의 포커스도 보지 못했다.
+      // Focus inside frames that could not be measured was not seen either.
       skipped: { ...m.skipped, focus: t.missed || (focus && m.skipped.frames > 0) },
     }
   } finally {

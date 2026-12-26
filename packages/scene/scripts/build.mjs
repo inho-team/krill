@@ -1,4 +1,4 @@
-// 장면 키트를 한 파일로 묶는다. 3D 탭은 네트워크가 막힌 틀에서 돌아 나눠 받을 수 없다.
+// Bundles the scene kit into one file. The 3D tab runs in a frame without network access, so it cannot load parts separately.
 import { cpSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -6,7 +6,7 @@ import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-/** out에 kit.js와 places/를 만든다. */
+/** Creates kit.js and places/ in out. */
 export async function buildKit(out = join(root, 'out')) {
   rmSync(out, { recursive: true, force: true })
   await build({

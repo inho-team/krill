@@ -1,4 +1,4 @@
-// 화면 위의 이름, 작은 지도, 조작 단추, 출처.
+// The name, small map, control buttons and credits on top of the screen.
 import type { Ride } from './ride.js'
 import type { P2, PlaceData } from './types.js'
 import type { World } from './world.js'
@@ -49,7 +49,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id = '', text = ''): 
 
 export class Hud {
   readonly canvas: HTMLCanvasElement
-  /** 누르고 있는 키. */
+  /** Keys being held down. */
   readonly held = new Set<string>()
   looking = false
   private readonly name = el('b')
@@ -102,7 +102,7 @@ export class Hud {
     document.body.append(this.canvas, place, this.map, keys, menu, el('div', 'credit', o.credits.join(' · ')))
   }
 
-  /** 키보드, 단추, 끌기를 잇는다. */
+  /** Connects the keyboard, buttons and dragging. */
   bind(ride: Ride): void {
     const arrows: Record<string, string> = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD' }
     const press = (k: string) => {

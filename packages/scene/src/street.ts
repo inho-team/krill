@@ -1,4 +1,4 @@
-// 신호등과 버스 정류장.
+// Traffic lights and bus stops.
 import * as THREE from 'three'
 import { isLink } from './ground.js'
 import { box, instances, merge, paint, tube, type Put } from './parts.js'
@@ -8,7 +8,7 @@ import type { World } from './world.js'
 export function makeStreet(world: World, glows: Glow[]) {
   const group = new THREE.Group()
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })
-  // 신호등: 길 오른쪽 기둥에서 차도 위로 팔을 뻗는 한국식 가로형
+  // Traffic light: the Korean horizontal type, with an arm reaching over the roadway from a pole on the right
   const sigPole: Put[] = []
   const sigR: Put[] = []
   const sigG: Put[] = []
@@ -30,7 +30,7 @@ export function makeStreet(world: World, glows: Glow[]) {
       ;(Math.abs(dx) > 0.7 ? sigG : sigR).push(p)
     }
   }
-  // 모형은 +x로 가는 차가 보는 방향. 팔은 왼쪽(-z), 등은 -x를 향한다.
+  // The model faces as seen by a car driving toward +x. The arm points left (-z) and the lights face -x.
   group.add(
     instances(
       merge([
@@ -47,7 +47,7 @@ export function makeStreet(world: World, glows: Glow[]) {
   group.add(instances(eye(-6.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.35, 0.2) }), sigR, false))
   group.add(instances(eye(-5.0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 5, 2.4) }), sigG, false))
 
-  // 버스 정류장
+  // Bus stop
   const stops: Put[] = []
   for (const n of world.data.nodes.filter((v) => v.kind === 'bus_stop')) {
     const { seg } = world.road(...n.p)
