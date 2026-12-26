@@ -11,8 +11,7 @@ import {
   UnexpectedOrcaResponse,
 } from '@pitter/orca-client'
 import type { ApiError } from '@pitter/protocol'
-import { DaemonRequestFailed } from '../hosts/daemon-connection.js'
-import { HostNotFound } from './errors.js'
+import { DaemonRequestFailed, HostNotFound } from './errors.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
   if (!given) return false

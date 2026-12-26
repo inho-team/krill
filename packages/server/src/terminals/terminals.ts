@@ -1,8 +1,9 @@
 import { OrcaRpcError, type TerminalStreamHandle, type TerminalStreamSink } from '@pitter/orca-client'
 import type { DaemonLinks } from '../hosts/daemon-links.js'
-import { DaemonRequestFailed, type DaemonConnection, type DaemonStreamSink } from '../hosts/daemon-connection.js'
+import type { DaemonConnection, DaemonStreamSink } from '../hosts/daemon-connection.js'
 import type { HostsService } from '../hosts/hosts-service.js'
 import type { OrcaDeps } from '../orca/orca-deps.js'
+import { DaemonRequestFailed } from '../shared/errors.js'
 import { bareTerminalId, isPitterTerminal, isSshHost, TERMINAL_PREFIX } from '../shared/terminal-id.js'
 import { PHONE_CLIENT_ID } from './phone-fit.js'
 

@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { CLOSE, FromDaemon, type ScreenInfo, type Session, type ToDaemon } from '@pitter/daemon/protocol'
 import type { TerminalEnd, TerminalSnapshot } from '@pitter/orca-client'
 import WebSocket from 'ws'
+import { DaemonRequestFailed } from '../shared/errors.js'
 
 export type RelaySnapshot = TerminalSnapshot & { gap?: boolean; answered?: boolean }
 
@@ -23,16 +24,6 @@ export type DaemonConnectionOptions = {
   /** 저장해 둔 값. 서버를 막 켜서 hello를 받기 전에도 맞게 보내려는 것이다. */
   terminals?: boolean
   log(line: string): void
-}
-
-/** A daemon request that failed. toApiError passes the reason on to the screens. */
-export class DaemonRequestFailed extends Error {
-  constructor(
-    readonly failure: DaemonFailure,
-    message: string,
-  ) {
-    super(message)
-  }
 }
 
 type Request = { ok(s: Session | undefined): void; fail(e: Error): void }
