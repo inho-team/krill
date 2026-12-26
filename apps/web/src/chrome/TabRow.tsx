@@ -219,22 +219,30 @@ export function TabRow(props: Props) {
   }
   useLayoutEffect(() => {
     const anchor = add.current
-    if (!anchor || !menuOpen) return
+    if (!anchor || (!menuOpen && !moreOpen)) return
     const row = anchor.parentElement!
-    const popup = anchor.querySelector<HTMLElement>('[role=menu]')
+    // The new tab menu comes first. The tab list starts at the same height, so one measurement fits both.
+    const popup = row.querySelector<HTMLElement>('[role=menu]')
     if (!popup) return
     const align = () => {
       const room = row.getBoundingClientRect().right - anchor.getBoundingClientRect().left
       anchor.style.setProperty('--menu-left', Math.min(0, room - popup.offsetWidth - 6) + 'px')
+      // The bars above the tab row vary, so measure where the menu starts and end it 8px above the window bottom.
+      const height = Math.max(0, window.innerHeight - popup.getBoundingClientRect().top - 8)
+      row.style.setProperty('--menu-height', height + 'px')
     }
     align()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(align)
-    observer.observe(row)
-    observer.observe(popup)
-    if (strip.current) observer.observe(strip.current)
-    return () => observer.disconnect()
-  }, [menuOpen, strip, overflow])
+    // A height-only window resize does not change the size of the row.
+    window.addEventListener('resize', align)
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(align)
+    observer?.observe(row)
+    observer?.observe(popup)
+    if (strip.current) observer?.observe(strip.current)
+    return () => {
+      window.removeEventListener('resize', align)
+      observer?.disconnect()
+    }
+  }, [menuOpen, moreOpen, strip, overflow])
   const arrow = (left: boolean) => {
     const label = t(left ? 'tabs.scrollLeft' : 'tabs.scrollRight')
     return (
@@ -443,7 +451,7 @@ export function TabRow(props: Props) {
                 right: 0,
                 zIndex: 20,
                 width: 260,
-                maxHeight: 'calc(100dvh - 90px)',
+                maxHeight: 'var(--menu-height, calc(100dvh - 90px))',
                 overflowY: 'auto',
                 padding: 6,
                 borderRadius: 10,

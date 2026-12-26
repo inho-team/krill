@@ -292,7 +292,7 @@ export function registerAgentInteractionsTests() {
     await input.fill('Keep draft')
     await page.evaluate(() => document.fonts.ready)
     for (const [width, modelX, moreX] of [
-      [290, 92, -1],
+      [290, 'label', -1],
       [270, 155, -1],
       [195, 80, -1],
       [180, 103, 71],
@@ -305,7 +305,29 @@ export function registerAgentInteractionsTests() {
         el.evaluate((n) =>
           Math.round(n.getBoundingClientRect().left - n.closest('[data-composer]')!.getBoundingClientRect().left),
         )
-      await expect.poll(() => offset(model)).toBe(modelX)
+      if (modelX === 'label') {
+        // The label uses the system font, so its width and the left edge of the button differ by device. The right
+        // edge does not: it always ends 6px before the microphone, which starts at 207px.
+        const right = () =>
+          model.evaluate(
+            (n) => n.getBoundingClientRect().right - n.closest('[data-composer]')!.getBoundingClientRect().left,
+          )
+        await expect.poll(right).toBe(201)
+        await expect(model.locator('[data-model-icon]')).toBeHidden()
+        // The button fits its label, with 6px on each side.
+        const sides = await model.evaluate((n) => {
+          const outer = n.getBoundingClientRect()
+          const inner = n.querySelector('[data-model-label]')!.getBoundingClientRect()
+          return [inner.left - outer.left, outer.right - inner.right]
+        })
+        expect(sides).toEqual([6, 6])
+        for (const text of ['Opus 5.5', 'Med']) {
+          const part = model.locator('[data-model-label]').getByText(text, { exact: true })
+          await expect(part).toBeVisible()
+          // Nothing is cut off with an ellipsis.
+          expect(await part.evaluate((n) => n.scrollWidth - n.clientWidth)).toBe(0)
+        }
+      } else await expect.poll(() => offset(model)).toBe(modelX)
       if (moreX === -1) await expect(more).toHaveCount(0)
       else await expect.poll(() => offset(more)).toBe(moreX)
       expect(await offset(box.getByRole('button', { name: 'Send', exact: true }))).toBe(width - 39)
