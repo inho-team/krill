@@ -12,7 +12,7 @@ pub struct Route {
     length: f64,
 }
 impl Route {
-    /// 경로 path를 따라 위치를 계산할 보간 자료를 준비한다.
+    /// Prepares the interpolation data for computing positions along the path path.
     pub fn new(path: &[[f64; 2]]) -> Result<Self, &'static str> {
         let mut points = path.to_vec();
         points.dedup();
@@ -37,7 +37,7 @@ impl Route {
             length: total,
         })
     }
-    /// 진행률 progress에서 경로 위의 위치를 구한다.
+    /// Finds the position on the path at the progress progress.
     pub fn sample(&self, progress: f64) -> Sample {
         let d = if progress.is_nan() {
             0.

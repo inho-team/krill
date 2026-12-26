@@ -31,7 +31,7 @@ pub(crate) struct Stop {
 }
 
 impl Scale {
-    /// 설정에 지정된 색상 목록을 해석한다.
+    /// Parses the list of colors given in the settings.
     pub fn colors(&self) -> Result<Vec<[u8; 4]>> {
         if self.title.trim().is_empty()
             || !(2..=9).contains(&self.stops.len())
@@ -44,20 +44,20 @@ impl Scale {
                 .any(|s| s[0].value >= s[1].value || !(s[1].value - s[0].value).is_finite())
         {
             return Err(Error::Scene(
-                "color_scale에는 제목과 값이 증가하는 색 기준점 2~9개가 필요합니다.".into(),
+                "color_scale needs a title and 2 to 9 color stops with increasing values.".into(),
             ));
         }
         self.stops
             .iter()
             .map(|s| {
                 parse_hex(&s.color).ok_or_else(|| {
-                    Error::Scene(format!("color_scale의 색 {}을 읽을 수 없습니다.", s.color))
+                    Error::Scene(format!("cannot read the color {} of color_scale.", s.color))
                 })
             })
             .collect()
     }
 
-    /// 색상 목록 colors에서 값 value에 대응하는 색을 구한다.
+    /// Finds the color for the value value in the color list colors.
     pub fn color(&self, colors: &[[u8; 4]], value: f64) -> [u8; 4] {
         let i = self.stops.partition_point(|s| s.value < value);
         match i {
@@ -70,7 +70,7 @@ impl Scale {
         }
     }
 
-    /// 색상 구간 colors와 카메라 cam에 맞춰 위도별 채색을 준비한다.
+    /// Prepares coloring by latitude for the color ranges colors and the camera cam.
     pub fn latitude_paint(&self, colors: &[[u8; 4]], cam: &Cam) -> Paint<'static> {
         use tiny_skia::{Color, GradientStop, LinearGradient, Point};
 
@@ -115,12 +115,12 @@ impl Scale {
         )
     }
 
-    /// 위도별 색상 기준점의 범위와 순서를 확인한다.
+    /// Checks the range and order of the latitude color stops.
     pub fn latitude_stops_valid(&self) -> bool {
         self.stops.iter().all(|s| (-90.0..=90.0).contains(&s.value))
     }
 
-    /// 색상 목록 colors, 글자 엔진 te, 글자색 ink와 가용 폭 width로 범례를 배치한다.
+    /// Lays out the legend with the color list colors, the text engine te, the text color ink and the available width width.
     pub fn legend(&self, colors: &[[u8; 4]], te: &TextEngine, ink: [u8; 4], width: u32) -> Legend {
         let w = (width as f32 * 0.65).min(480.0);
         let min = self.stops[0].value;
@@ -158,7 +158,7 @@ pub(crate) struct Legend {
 }
 
 impl Legend {
-    /// 글자 엔진 te와 배경색 bg로 범례를 pm에 그리고 글자 위치를 log에 남긴다.
+    /// Draws the legend onto pm with the text engine te and the background color bg, and records the text positions in log.
     pub fn draw(&self, pm: &mut Pixmap, te: &TextEngine, bg: [u8; 4], log: &mut Vec<TextBox>) {
         let w = self.w;
         let x = pm.width() as f32 - w - 56.0;
@@ -280,27 +280,27 @@ fn times(
     let until = until.map(|u| tl.resolve(u));
     if until.is_some_and(|u| u <= at) {
         return Err(Error::Scene(format!(
-            "{field}.until은 at보다 늦어야 합니다."
+            "{field}.until must be later than at."
         )));
     }
     Ok((at, until))
 }
 
 impl Circle {
-    /// 지도 부가 요소의 설정값을 검사한다.
+    /// Checks the settings of the extra map elements.
     pub fn validate(&self) -> Vec<String> {
         let mut out = Vec::new();
         let valid = geo_ok(self.lon, self.lat)
             && (0.0 < self.radius_km && self.radius_km < std::f64::consts::PI * 6371.0088)
             && (self.dur > 0.0 && self.dur.is_finite());
         if !valid {
-            out.push("경위도, 반구 둘레 미만의 양수 radius_km와 양수 dur이 필요합니다.".into());
+            out.push("needs a longitude and latitude, a positive radius_km less than half the circumference, and a positive dur.".into());
         }
         crate::body::check_line("circles", 0., self.width, self.color.as_deref(), &mut out);
         out
     }
 
-    /// 시간표 tl과 강조색 accent를 적용해 지도 요소를 준비한다.
+    /// Prepares the map element with the timeline tl and the accent color accent.
     pub fn prepare(&self, tl: &Timeline, accent: [u8; 4]) -> Result<CircleR> {
         let (at, until) = times(tl, &self.at, self.until.as_ref(), "circles")?;
         Ok(CircleR {
@@ -348,7 +348,7 @@ fn circle_points(lon: f64, lat: f64, km: f64) -> Vec<[f64; 2]> {
 }
 
 impl CircleR {
-    /// 시각 t에서 투영 방식 proj에 맞춰 지도 요소를 pm에 그린다.
+    /// Draws the map element onto pm for the projection proj at time t.
     pub fn draw(&self, pm: &mut Pixmap, proj: &Proj, t: f32) {
         let u = ease(prog(t, self.at, self.at + self.dur));
         let a = exit_alpha(t, self.until, EXIT_FADE) * (u * 4.).min(1.);
@@ -409,7 +409,7 @@ pub(crate) struct Inset {
 }
 
 impl Inset {
-    /// 선택한 투영 방식 projection에서 지도 설정이 유효한지 검사한다.
+    /// Checks that the map settings are valid for the chosen projection projection.
     pub fn validate(&self, projection: crate::Projection) -> Result<()> {
         let media = self.image.as_ref().or(self.clip.as_ref());
         let valid = geo_ok(self.lon, self.lat)
@@ -420,35 +420,33 @@ impl Inset {
                 .center
                 .is_some_and(|xy| xy.iter().any(|p| !(0.0..=1.0).contains(p)));
         if !valid {
-            return Err(Error::Scene("inset의 경위도, factor(1.01~20), size(0.12~0.7), dur(양수), center([x, y], 각각 0~1)를 확인하세요.".into()));
+            return Err(Error::Scene("check the longitude, latitude, factor (1.01–20), size (0.12–0.7), dur (positive) and center ([x, y], each 0–1) of inset.".into()));
         }
         if self.image.is_some() && self.clip.is_some() {
             return Err(Error::Scene(
-                "inset에는 image와 clip 중 하나만 쓸 수 있습니다.".into(),
+                "inset can use only one of image and clip.".into(),
             ));
         }
         if media
             .is_some_and(|p| p.as_os_str().is_empty() || crate::body::blank(self.rights.as_deref()))
         {
             return Err(Error::Scene(
-                "inset의 image 또는 clip에는 사용 근거 rights가 필요합니다.".into(),
+                "image or clip of inset needs rights, the basis for use.".into(),
             ));
         }
         if media.is_none() && projection == crate::Projection::Globe {
             return Err(Error::Scene(
-                "지도 확대 inset은 mercator 투영에서 사용하세요.".into(),
+                "use a map zoom inset with the mercator projection.".into(),
             ));
         }
         #[cfg(not(feature = "footage"))]
         if self.clip.is_some() {
-            return Err(Error::Scene(
-                "inset.clip에는 footage 기능이 필요합니다.".into(),
-            ));
+            return Err(Error::Scene("inset.clip needs the footage feature.".into()));
         }
         Ok(())
     }
 
-    /// 렌더링 정보 ctx와 장면 scene, 키 목록 keys로 지도 요소를 준비한다.
+    /// Prepares the map element with the rendering information ctx, the scene scene and the key list keys.
     pub fn prepare(
         &self,
         ctx: &PrepareCtx,
@@ -532,7 +530,7 @@ pub(crate) struct InsetR {
 }
 
 impl InsetR {
-    /// 영상 등 대체 배경 대신 지도를 그려야 하는지 판별한다.
+    /// Determines whether to draw a map rather than a replacement background such as video.
     pub fn map(&self) -> bool {
         #[cfg(feature = "footage")]
         if self.footage.is_some() {
@@ -541,7 +539,7 @@ impl InsetR {
         self.image.is_none()
     }
 
-    /// 장면 scene과 진행 상태 p, 투영 proj 및 프레임 정보 ctx로 캔버스 pm에 그린다.
+    /// Draws onto the canvas pm with the scene scene, the progress p, the projection proj and the frame information ctx.
     pub fn draw(
         &self,
         pm: &mut Pixmap,

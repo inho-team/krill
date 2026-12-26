@@ -1,7 +1,7 @@
 use super::*;
 
 impl Canvas<'_> {
-    /// 재질 지도 map의 안구 윤곽을 따라 양쪽 눈꺼풀에서 바깥으로 휘는 속눈썹을 그린다.
+    /// Draws eyelashes curving outward from both eyelids along the eyeball contours in the material map.
     pub(super) fn lash_strokes(&mut self, map: &Pixmap) {
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
         let mut edges = vec![[h, 0]; w];
@@ -101,7 +101,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map의 얼굴과 모발에 밑칠 명도 tones를 따라 작은 붓으로 결을 덧그린다.
+    /// Adds grain with a small brush to the face and hair of the material map, following the underpainting brightness tones.
     pub(super) fn pigment_edges(&mut self, map: &Pixmap, tones: &ToneField) {
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
         let radius = (w.min(h) / 340).max(1);
@@ -124,7 +124,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map의 바깥 윤곽에 법선 normals와 명도장 tones를 따라 측광을 그린다. split이면 양쪽 조명색을 따로 사용한다.
+    /// Draws side light on the outer contours of the material map, following normals and the tone field tones. With split, each side uses its own light color.
     pub(super) fn oil_backlight(
         &mut self,
         map: &Pixmap,
@@ -189,7 +189,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 얼굴 지도 face의 코 영역에 재질 map과 법선 normals, 명도 tones, 측광 여부 split에 따라 음영을 덧칠한다.
+    /// Shades the nose area of the face map by the material map, normals, brightness tones and whether side light split is on.
     pub(super) fn paint_nose(
         &mut self,
         face: &Pixmap,
@@ -236,7 +236,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map과 얼굴 가중치 features로 입술 경계의 안료를 위아래에 섞고 눈꺼풀 아래를 부드럽게 칠한다.
+    /// Mixes the pigment at the lip edges up and down with the material map and face weights features, and softly paints below the eyelids.
     pub(super) fn soften_features(&mut self, map: &Pixmap, features: &Pixmap) {
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
         let step = (w.min(h) / 320).max(1);
@@ -287,7 +287,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 밑칠 base의 안구 좌표 x, y에서 반경 radius를 기준으로 재질 지도 regions의 피부색을 모아 눈에 덧칠한다.
+    /// Gathers skin colors from the material map regions within radius of the eyeball at x, y in the underpainting base and paints them over the eye.
     pub(super) fn painted_eye(
         base: &Pixmap,
         regions: Option<&Pixmap>,
@@ -319,7 +319,7 @@ impl Canvas<'_> {
         eye
     }
 
-    /// 재질 지도 map의 옷깃과 어깨선에서 실의 방향을 추정하고 분리 조명 split에 맞춰 접힌 천과 골의 반사를 그린다.
+    /// Estimates the yarn direction from the collar and shoulder lines in the material map and draws reflections on folds and grooves for split lighting.
     pub(super) fn painted_knit(&mut self, map: &Pixmap, split: bool) {
         let (w, h) = (self.target.width() as usize, self.target.height() as usize);
         let mut hem = vec![h; w];
@@ -406,7 +406,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map의 피부에서 명암장 tones의 결을 따라 수염과 잔주름을 그리고 양측광 split에 맞게 안료를 고른다.
+    /// Draws beard and fine wrinkles on the skin of the material map along the grain of the tone field tones, choosing pigment for the two side lights split.
     pub(super) fn facial_grain(&mut self, map: &Pixmap, tones: &ToneField, split: bool) {
         let w = self.target.width() as usize;
         let h = self.target.height() as usize;
@@ -461,7 +461,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 전경을 제외한 background에 화면 배율 scale로 넓은 붓질을 겹친다. split이면 양쪽 광원의 안료를 교차한다.
+    /// Layers wide strokes at screen scale over the background, leaving out the foreground. With split, the pigments of the two lights alternate.
     pub(super) fn wash_ground(&mut self, background: &[bool], scale: f32, split: bool) {
         let w = self.target.width() as usize;
         let h = self.target.height() as usize;
@@ -519,7 +519,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 map과 얼굴 영역 features에 맞춰 안료를 섞고 명도장 tones와 측광 여부 split으로 얼굴의 입체감을 조절한다.
+    /// Blends pigment by the material map and facial areas features, and shapes the face with the tone field tones and side light split.
     pub(super) fn blend_skin(
         &mut self,
         map: &Pixmap,
@@ -571,7 +571,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 재질 지도 map과 표면 법선 normals를 따라 물감을 쌓고 얼굴 지도 features의 눈과 입을 보호한다. split이면 측광을 섞는다.
+    /// Builds up paint along the material map and surface normals, protecting the eyes and mouth in the face map features. With split, it mixes in side light.
     pub(super) fn oil_relief(
         &mut self,
         map: &Pixmap,

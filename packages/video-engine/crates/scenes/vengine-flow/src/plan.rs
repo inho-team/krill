@@ -1,8 +1,8 @@
-//! 노드의 차례와 자리 배치
+//! Order and placement of nodes
 
 use super::*;
 
-/// 간선 방향으로 단계(0부터)를 매긴다. `rank`가 있으면 그 값. 순환은 노드 수만큼만 돌고 멈춘다.
+/// Assigns stages (from 0) along the edges. Uses `rank` when given. Cycles run at most as many times as there are nodes and then stop.
 fn ranks(b: &Body) -> Vec<usize> {
     let n = b.nodes.len();
     let idx = |id: &str| b.nodes.iter().position(|x| x.id == id);
@@ -37,7 +37,7 @@ fn ranks(b: &Body) -> Vec<usize> {
         .collect()
 }
 
-/// 노드 라벨 자리
+/// Node label position
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum LabelAt {
     Below,
@@ -55,7 +55,7 @@ pub(super) fn label_lines_h(lines: usize) -> f32 {
     LABEL_PX * 1.3 * lines.max(1) as f32
 }
 
-/// 노드 상자 높이(원 + 라벨)
+/// Height of a node box (circle + label)
 fn box_h(r: f32, lh: f32, at: LabelAt) -> f32 {
     match at {
         LabelAt::Below => 2.0 * r + LABEL_GAP + lh,
@@ -63,7 +63,7 @@ fn box_h(r: f32, lh: f32, at: LabelAt) -> f32 {
     }
 }
 
-/// 원 가운데 y: 상자를 슬롯 가운데(`mid`)에 놓을 때
+/// y of the circle center when the box sits in the middle of its slot (`mid`)
 fn center_y(mid: f32, r: f32, lh: f32, at: LabelAt) -> f32 {
     match at {
         LabelAt::Below => mid - box_h(r, lh, at) / 2.0 + r,
@@ -71,7 +71,7 @@ fn center_y(mid: f32, r: f32, lh: f32, at: LabelAt) -> f32 {
     }
 }
 
-/// 9:16 자막 띠에 걸린 노드 상자를 위나 아래(가까운 쪽)로 민다.
+/// Pushes a node box that touches the 9:16 subtitle band up or down (whichever is closer).
 fn avoid_band(st: &Stage, cy: f32, r: f32, lh: f32, at: LabelAt) -> f32 {
     let top = cy
         - match at {
@@ -93,7 +93,7 @@ fn avoid_band(st: &Stage, cy: f32, r: f32, lh: f32, at: LabelAt) -> f32 {
     }
 }
 
-/// 노드 자리와 크기를 정한다. `lh(i, max_w)`는 i번 노드 라벨을 폭 max_w로 줄바꿈한 높이.
+/// Decides node positions and sizes. `lh(i, max_w)` is the height of the label of node i wrapped to width max_w.
 pub(super) fn plan(
     b: &Body,
     st: &Stage,

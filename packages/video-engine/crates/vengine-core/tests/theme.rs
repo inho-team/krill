@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use vengine_core::theme::load_theme;
 
-/// 테마의 signature.logo·sound 상대 경로는 테마 폴더 기준이다(작업 폴더·에피소드 폴더와 무관). 절대 경로와 ~는 그대로 푼다.
+/// Relative paths in the theme's signature.logo and sound start from the theme folder (not the working or episode folder). Absolute paths and ~ are resolved as they are.
 #[test]
 fn signature_assets_resolve_against_themes_dir() {
     let dir = tempfile::tempdir().unwrap();
@@ -34,7 +34,7 @@ fn signature_assets_resolve_against_themes_dir() {
     assert_eq!(t.signature.sound, Some(home.join("sig.wav")));
 }
 
-/// `[caption] question`은 선택 키. 없으면 None(자막은 강조색 y를 쓴다).
+/// `[caption] question` is an optional key. None when absent (subtitles use the accent color y).
 #[test]
 fn caption_question_color_is_optional() {
     let dir = tempfile::tempdir().unwrap();
@@ -60,7 +60,7 @@ fn caption_question_color_is_optional() {
     assert!(load_theme("c", Some(dir.path())).is_err());
 }
 
-/// 테마 폴더가 없거나 그 채널의 파일이 없으면 내장 중립 테마를 쓴다.
+/// Uses the built-in neutral theme when there is no theme folder or no file for the channel.
 #[test]
 fn missing_theme_falls_back_to_builtin() {
     let dir = tempfile::tempdir().unwrap();

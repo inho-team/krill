@@ -1,7 +1,7 @@
 use super::*;
 
 impl Canvas<'_> {
-    /// 얼굴 지도 features에 투영된 콧방울을 기준으로 콧구멍과 콧등의 선을 단순화한다.
+    /// Simplifies the nostril and nose bridge lines based on the nostril wings projected in the face map features.
     pub(super) fn ink_nose(&mut self, features: &Pixmap) {
         let spans = nostril_spans(features);
         let [left, right] = spans.as_slice() else {
@@ -107,7 +107,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 얼굴 지도 features의 두 콧방울을 기준으로 명암이 갈린 코끝에 아치형 먹선을 입힌다.
+    /// Adds an arched ink line to a nose tip split by light and shade, based on the two nostril wings in the face map features.
     pub(super) fn split_nose(&mut self, features: &Pixmap) {
         let spans = nostril_spans(features);
         let [left, right] = spans.as_slice() else {
@@ -146,7 +146,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 지도 크기 w, h와 시작 열 left, 입술 상하 경계 extents에서 주변 피부색을 보간해 밑칠의 입선을 지운다.
+    /// Erases the lip line from the underpainting by interpolating nearby skin color, given the map size w, h, the first column left and the upper and lower lip edges extents.
     pub(super) fn lip_ground(
         &mut self,
         extents: &[(usize, usize)],
@@ -177,7 +177,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 얼굴 지도 features의 입술 영역에서 양 끝과 중심을 구해 화풍과 종이색 비율 neutral에 맞는 입술을 그린다.
+    /// Finds the ends and center of the lip area in the face map features and draws lips that match the style and the paper color share neutral.
     pub(super) fn ink_lips(&mut self, features: Option<&Pixmap>, neutral: f32) {
         let Some(map) = features else { return };
         let w = map.width() as usize;
@@ -418,7 +418,7 @@ impl Canvas<'_> {
         self.curve(dark, dark, height * 0.059, [x, l], &[lipline]);
     }
 
-    /// 명도장 field에서 배경 background와 재질 지도 regions의 피부를 피하고 어두운 면의 밝은 능선을 따라 가는 선을 긋는다.
+    /// Draws thin lines along the bright ridges of dark planes in the tone field, avoiding the background and the skin in the material map regions.
     pub(super) fn accents(
         &mut self,
         field: &ToneField,
@@ -525,7 +525,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 명도장 field를 따라 재질 지도 map의 모발과 옷에 양끝이 가늘어지는 붓질을 더한다. split은 두 측광의 색을 구분한다.
+    /// Adds strokes with tapered ends to the hair and clothes in the material map, following the tone field. split separates the colors of the two side lights.
     pub(super) fn contour_paint(&mut self, field: &ToneField, map: &Pixmap, split: bool) {
         let w = self.target.width() as usize;
         let h = self.target.height() as usize;

@@ -1,51 +1,51 @@
-//! `vengine schema overlay`가 보여 주는 `overlays` 항목 표. 항목 모델(`spec`)과 같은지는 아래 시험이 지킨다.
+//! Table of `overlays` items shown by `vengine schema overlay`. The test below keeps it equal to the item model (`spec`).
 use serde::Serialize;
 use vengine_core::kind::{Field, field as f};
 
-/// 오버레이 종류 하나의 설명
+/// Description of one overlay kind
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct OverlayDef {
     pub name: &'static str,
     pub desc: &'static str,
-    /// 공통 필드(`COMMON`) 밖의 필드
+    /// Fields other than the shared ones (`COMMON`)
     pub fields: &'static [Field],
-    /// 검사를 통과하는 항목(JSON)
+    /// An item that passes the check (JSON)
     #[serde(skip)]
     pub example: &'static str,
 }
 
-/// 모든 종류에 쓰는 필드
+/// Fields used by every kind
 pub const COMMON: &[Field] = &[
-    f("type", "문자열", true, "오버레이 종류"),
+    f("type", "string", true, "Overlay kind"),
     f(
         "at",
-        "시각",
+        "time",
         true,
-        "나타나는 시각. 초(숫자), \"n01.start+0.4\", \"n01.end-0.3\", \"n01@단어\"",
+        "When it appears. Seconds (number), \"n01.start+0.4\", \"n01.end-0.3\", \"n01@word\"",
     ),
     f(
         "until",
-        "시각",
+        "time",
         false,
-        "사라지기 시작하는 시각(0.4초 동안 흐려진다). 없으면 장면 끝까지(episode의 overlays는 영상 끝까지). 같은 자리의 다음 글자는 이 시각보다 0.4초 뒤에 시작해야 겹치지 않는다",
+        "When it starts to disappear (fades over 0.4 seconds). Without it, it stays until the end of the scene (episode overlays until the end of the video). The next text at the same place must start 0.4 seconds after this time to avoid overlapping",
     ),
     f(
         "dur",
-        "초",
+        "seconds",
         false,
-        "나타나는 시간(기본 0.4, slate 0.6, tag 0.3). 선 종류는 긋는 시간(0.8), count는 세는 시간(1.0)",
+        "Time to appear (default 0.4, slate 0.6, tag 0.3). For line kinds, the drawing time (0.8); for count, the counting time (1.0)",
     ),
     f(
         "aspect",
         "\"16:9\"|\"9:16\"",
         false,
-        "그 화면 비율에서만 그린다",
+        "Drawn only at that aspect ratio",
     ),
     f(
         "follow_camera",
-        "불리언",
+        "boolean",
         false,
-        "사진의 카메라 움직임을 따라간다. image 장면의 overlays에서만 쓴다",
+        "Follows the camera movement of the photo. Only in overlays of image scenes",
     ),
 ];
 
@@ -53,53 +53,78 @@ const X: Field = f(
     "x",
     "0–1",
     true,
-    "가로 자리(화면 너비 비율). align의 기준점",
+    "Horizontal position (ratio of the screen width). The reference point of align",
 );
-const Y: Field = f("y", "0–1", true, "위 끝(화면 높이 비율)");
-const LEFT: Field = f("x", "0–1", true, "왼쪽 끝(화면 너비 비율)");
+const Y: Field = f("y", "0–1", true, "Top (ratio of the screen height)");
+const LEFT: Field = f("x", "0–1", true, "Left (ratio of the screen width)");
 const ALIGN: Field = f(
     "align",
     "\"left\"|\"center\"|\"right\"",
     false,
-    "x를 기준으로 한 정렬(기본 left)",
+    "Alignment relative to x (default left)",
 );
 const INK_W: Field = f(
     "ink",
     "\"w\"|\"y\"|\"r\"|\"g\"",
     false,
-    "글자색: w 기본 글자색, y 강조색, r 빨강, g 차분한 색(기본 w)",
+    "Text color: w default text color, y accent, r red, g muted (default w)",
 );
-const PANEL: Field = f("box", "불리언", false, "글자 뒤에 판을 깐다(기본 false)");
+const PANEL: Field = f(
+    "box",
+    "boolean",
+    false,
+    "Puts a panel behind the text (default false)",
+);
 const FX: Field = f(
     "fx",
     "\"type\"|\"glitch\"",
     false,
-    "등장 효과. type은 한 글자씩 찍고, glitch는 흔들리며 나타난다. 쓰면 dur은 무시한다",
+    "Enter effect. type prints one character at a time; glitch appears with a shake. dur is ignored when this is set",
 );
 const CPS: Field = f(
     "cps",
-    "0 초과 100 이하",
+    "over 0, up to 100",
     false,
-    "한 글자씩 찍는 속도(초당 글자 수, 기본 14)",
+    "Typing speed (characters per second, default 14)",
 );
 const RECT: &[Field] = &[
     LEFT,
     Y,
-    f("w", "숫자", true, "너비(화면 너비 비율, 0보다 크다)"),
-    f("h", "숫자", true, "높이(화면 높이 비율, 0보다 크다)"),
-    f("ink", "\"w\"|\"y\"|\"r\"|\"g\"", false, "선 색(기본 y)"),
+    f(
+        "w",
+        "number",
+        true,
+        "Width (ratio of the screen width, greater than 0)",
+    ),
+    f(
+        "h",
+        "number",
+        true,
+        "Height (ratio of the screen height, greater than 0)",
+    ),
+    f(
+        "ink",
+        "\"w\"|\"y\"|\"r\"|\"g\"",
+        false,
+        "Line color (default y)",
+    ),
 ];
 
-/// 오버레이 종류 목록(`TYPES`와 같은 순서)
+/// List of overlay kinds (same order as `TYPES`)
 pub const DEFS: &[OverlayDef] = &[
     OverlayDef {
         name: "text",
-        desc: "자유 위치 글자",
+        desc: "Text at any position",
         fields: &[
-            f("text", "문자열", true, "글자. \\n으로 줄을 바꾼다"),
+            f("text", "string", true, "Text. \\n starts a new line"),
             X,
             Y,
-            f("px", "28 이상", false, "글자 크기(1080p 기준, 기본 64)"),
+            f(
+                "px",
+                "28 or more",
+                false,
+                "Font size (at 1080p, default 64)",
+            ),
             INK_W,
             ALIGN,
             PANEL,
@@ -110,32 +135,42 @@ pub const DEFS: &[OverlayDef] = &[
     },
     OverlayDef {
         name: "lower_third",
-        desc: "화면 아래 이름표",
+        desc: "Name tag at the bottom of the screen",
         fields: &[
-            f("name", "문자열", true, "이름"),
-            f("role", "문자열", false, "직함이나 설명"),
+            f("name", "string", true, "Name"),
+            f("role", "string", false, "Job title or description"),
         ],
         example: r#"{"type":"lower_third","name":"홍길동","role":"연구원","at":"n01.start"}"#,
     },
     OverlayDef {
         name: "slate",
-        desc: "때와 장소처럼 여러 줄로 쓰는 큰 글자",
+        desc: "Large text on several lines, such as a time and place",
         fields: &[
             f(
                 "lines",
-                "문자열 배열",
+                "array of strings",
                 true,
-                "첫 줄은 크게, 나머지는 작게 쓴다",
+                "The first line is large and the rest are small",
             ),
-            f("x", "0–1", false, "가로 자리(기본 0.5). align의 기준점"),
-            f("y", "0–1", false, "위 끝(기본 0.4)"),
+            f(
+                "x",
+                "0–1",
+                false,
+                "Horizontal position (default 0.5). The reference point of align",
+            ),
+            f("y", "0–1", false, "Top (default 0.4)"),
             f(
                 "align",
                 "\"left\"|\"center\"|\"right\"",
                 false,
-                "x를 기준으로 한 정렬(기본 center)",
+                "Alignment relative to x (default center)",
             ),
-            f("px", "28 이상", false, "첫 줄 크기(1080p 기준, 기본 64)"),
+            f(
+                "px",
+                "28 or more",
+                false,
+                "First line size (at 1080p, default 64)",
+            ),
             INK_W,
             PANEL,
             FX,
@@ -145,125 +180,160 @@ pub const DEFS: &[OverlayDef] = &[
     },
     OverlayDef {
         name: "tag",
-        desc: "화면 구석의 작은 표지",
+        desc: "Small label in a corner of the screen",
         fields: &[
             f(
                 "text",
-                "문자열",
+                "string",
                 true,
-                "글자. 첫 어절이 숫자면 강조색으로 칠한다",
+                "Text. When the first word is a number, it gets the accent color",
             ),
             f(
                 "corner",
                 "\"tl\"|\"tr\"|\"bl\"|\"br\"",
                 false,
-                "구석(기본 tr, 오른쪽 위)",
+                "Corner (default tr, top right)",
             ),
         ],
         example: r#"{"type":"tag","text":"자료 화면","corner":"tl","at":"n01.start"}"#,
     },
     OverlayDef {
         name: "callout",
-        desc: "제목과 설명을 담은 판",
+        desc: "Panel with a title and description",
         fields: &[
-            f("title", "문자열", true, "제목"),
-            f("sub", "문자열", false, "설명"),
+            f("title", "string", true, "Title"),
+            f("sub", "string", false, "Description"),
             LEFT,
             Y,
             f(
                 "w",
-                "0 초과 1 이하",
+                "over 0, up to 1",
                 false,
-                "판 너비(화면 너비 비율, 기본 0.3)",
+                "Panel width (ratio of the screen width, default 0.3)",
             ),
-            f("px", "28 이상", false, "제목 크기(1080p 기준, 기본 72)"),
-            f("sub_px", "28 이상", false, "설명 크기(1080p 기준, 기본 36)"),
+            f(
+                "px",
+                "28 or more",
+                false,
+                "Title size (at 1080p, default 72)",
+            ),
+            f(
+                "sub_px",
+                "28 or more",
+                false,
+                "Description size (at 1080p, default 36)",
+            ),
             INK_W,
             f(
                 "em",
-                "문자열 또는 배열",
+                "string or array",
                 false,
-                "제목에서 강조색으로 칠할 구절. 제목에 있는 그대로 적는다",
+                "Phrases of the title to paint in the accent color. Write them exactly as they appear in the title",
             ),
         ],
         example: r#"{"type":"callout","title":"80%","sub":"설명","x":0.6,"y":0.1,"at":"n01.start"}"#,
     },
     OverlayDef {
         name: "box",
-        desc: "네모 테두리를 긋는다",
+        desc: "Draws a rectangular outline",
         fields: RECT,
         example: r#"{"type":"box","x":0.1,"y":0.1,"w":0.2,"h":0.2,"at":"n01.start"}"#,
     },
     OverlayDef {
         name: "circle",
-        desc: "타원 테두리를 긋는다",
+        desc: "Draws an elliptical outline",
         fields: RECT,
         example: r#"{"type":"circle","x":0.1,"y":0.1,"w":0.2,"h":0.2,"at":"n01.start"}"#,
     },
     OverlayDef {
         name: "strike",
-        desc: "취소선을 긋는다",
+        desc: "Draws a strikethrough",
         fields: RECT,
         example: r#"{"type":"strike","x":0.1,"y":0.1,"w":0.2,"h":0.1,"ink":"r","at":"n01.start"}"#,
     },
     OverlayDef {
         name: "cross",
-        desc: "가위표를 긋는다",
+        desc: "Draws a cross",
         fields: RECT,
         example: r#"{"type":"cross","x":0.1,"y":0.1,"w":0.2,"h":0.2,"ink":"r","at":"n01.start"}"#,
     },
     OverlayDef {
         name: "arrow",
-        desc: "화살표를 긋는다",
+        desc: "Draws an arrow",
         fields: &[
-            f("from", "[x, y]", true, "시작점(0–1)"),
-            f("to", "[x, y]", true, "화살촉이 있는 끝점(0–1)"),
-            f("ink", "\"w\"|\"y\"|\"r\"|\"g\"", false, "선 색(기본 y)"),
+            f("from", "[x, y]", true, "Start point (0–1)"),
+            f("to", "[x, y]", true, "End point with the arrowhead (0–1)"),
+            f(
+                "ink",
+                "\"w\"|\"y\"|\"r\"|\"g\"",
+                false,
+                "Line color (default y)",
+            ),
         ],
         example: r#"{"type":"arrow","from":[0.1,0.1],"to":[0.3,0.3],"at":"n01.start"}"#,
     },
     OverlayDef {
         name: "image",
-        desc: "그림을 얹고 움직인다",
+        desc: "Places and moves an image",
         fields: &[
-            f("file", "경로", true, "그림 파일(episode.json 폴더 기준)"),
-            f("rights", "문자열", true, "사용 근거"),
+            f(
+                "file",
+                "path",
+                true,
+                "Image file (relative to the episode.json folder)",
+            ),
+            f("rights", "string", true, "Basis for use"),
             LEFT,
             Y,
-            f("w", "숫자", true, "상자 너비(화면 너비 비율, 0보다 크다)"),
+            f(
+                "w",
+                "number",
+                true,
+                "Box width (ratio of the screen width, greater than 0)",
+            ),
             f(
                 "h",
-                "숫자",
+                "number",
                 true,
-                "상자 높이(화면 높이 비율, 0보다 크다). 그림은 비율을 지켜 상자 안에 맞춘다",
+                "Box height (ratio of the screen height, greater than 0). The image is fitted inside the box, keeping its aspect ratio",
             ),
             f(
                 "keys",
                 "[{at, x?, y?, w?, h?, rotate?, opacity?, dur?, ease?, aspect?}]",
                 false,
-                "시각 순서로 적는 움직임. rotate는 -720~720도, opacity는 0~1, dur은 10초까지(기본 1), ease는 inout|linear|in|out|bounce. 생략한 값은 그대로 둔다",
+                "Movements in time order. rotate is -720 to 720 degrees, opacity 0 to 1, dur up to 10 seconds (default 1), ease inout|linear|in|out|bounce. Omitted values stay as they are",
             ),
         ],
         example: r#"{"type":"image","file":"logo.png","rights":"직접 제작","x":0.1,"y":0.1,"w":0.2,"h":0.2,"at":"n01.start","keys":[{"at":"n01.start+1","x":0.6}]}"#,
     },
     OverlayDef {
         name: "count",
-        desc: "숫자를 센다",
+        desc: "Counts a number",
         fields: &[
-            f("to", "숫자", true, "끝 숫자"),
-            f("from", "숫자", false, "시작 숫자(기본 0)"),
+            f("to", "number", true, "End number"),
+            f("from", "number", false, "Start number (default 0)"),
             f(
                 "style",
                 "\"ease\"|\"roll\"",
                 false,
-                "ease는 값이 부드럽게 바뀌고, roll은 칸마다 넘어간다(기본 ease)",
+                "With ease the value changes smoothly; with roll each digit cell rolls over (default ease)",
             ),
-            f("decimals", "0–4", false, "소수 자릿수(기본 0)"),
-            f("prefix", "문자열", false, "앞에 붙이는 글자($ 등)"),
-            f("unit", "문자열", false, "뒤에 붙이는 단위"),
+            f("decimals", "0–4", false, "Decimal places (default 0)"),
+            f(
+                "prefix",
+                "string",
+                false,
+                "Text put before it ($ and so on)",
+            ),
+            f("unit", "string", false, "Unit put after it"),
             X,
             Y,
-            f("px", "28 이상", false, "글자 크기(1080p 기준, 기본 120)"),
+            f(
+                "px",
+                "28 or more",
+                false,
+                "Font size (at 1080p, default 120)",
+            ),
             INK_W,
             ALIGN,
             PANEL,
@@ -272,64 +342,79 @@ pub const DEFS: &[OverlayDef] = &[
     },
     OverlayDef {
         name: "band",
-        desc: "화면을 가로지르는 띠 글자",
+        desc: "Text band across the screen",
         fields: &[
-            f("text", "문자열", true, "글자"),
+            f("text", "string", true, "Text"),
             f(
                 "position",
                 "\"top\"|\"bottom\"",
                 false,
-                "띠의 자리(기본 top)",
+                "Band position (default top)",
             ),
-            f("px", "28 이상", false, "글자 크기(1080p 기준, 기본 60)"),
+            f(
+                "px",
+                "28 or more",
+                false,
+                "Font size (at 1080p, default 60)",
+            ),
             INK_W,
         ],
         example: r#"{"type":"band","text":"왜 바뀌었을까?","at":"n01.start","until":"n01.end"}"#,
     },
     OverlayDef {
         name: "receipt",
-        desc: "항목이 한 줄씩 찍히는 영수증",
+        desc: "Receipt whose items print line by line",
         fields: &[
-            f("title", "문자열", true, "제목"),
-            f("subtitle", "문자열", false, "작은 제목"),
+            f("title", "string", true, "Title"),
+            f("subtitle", "string", false, "Small title"),
             f(
                 "rows",
                 "[{label, value, at, strong?}]",
                 true,
-                "1–8줄. at 순서로 찍고, strong이 true면 합계 줄로 굵게 쓴다",
+                "1–8 lines. Printed in at order; with strong true, a line is written in bold as the total",
             ),
             LEFT,
             Y,
             f(
                 "w",
-                "0 초과 1 이하",
+                "over 0, up to 1",
                 false,
-                "종이 너비(화면 너비 비율, 기본 0.34)",
+                "Paper width (ratio of the screen width, default 0.34)",
             ),
-            f("px", "28 이상", false, "글자 크기(1080p 기준, 기본 40)"),
+            f(
+                "px",
+                "28 or more",
+                false,
+                "Font size (at 1080p, default 40)",
+            ),
         ],
         example: r#"{"type":"receipt","title":"견적","rows":[{"label":"재료비","value":"3만 원","at":"n01.start+0.5"}],"x":0.1,"y":0.1,"at":"n01.start"}"#,
     },
     OverlayDef {
         name: "search",
-        desc: "검색창에 글자를 치는 모습",
+        desc: "Typing into a search box",
         fields: &[
-            f("text", "문자열", true, "검색어"),
+            f("text", "string", true, "Search text"),
             f(
                 "next",
                 "{text, at}",
                 false,
-                "at부터 앞 검색어를 지우고 이어서 치는 검색어",
+                "Search text typed next, after erasing the previous one from at",
             ),
             LEFT,
             Y,
             f(
                 "w",
-                "0 초과 1 이하",
+                "over 0, up to 1",
                 false,
-                "검색창 너비(화면 너비 비율, 기본 0.5)",
+                "Search box width (ratio of the screen width, default 0.5)",
             ),
-            f("px", "28 이상", false, "글자 크기(1080p 기준, 기본 52)"),
+            f(
+                "px",
+                "28 or more",
+                false,
+                "Font size (at 1080p, default 52)",
+            ),
             CPS,
         ],
         example: r#"{"type":"search","text":"플랜지 규격","x":0.25,"y":0.3,"at":"n01.start"}"#,
@@ -360,7 +445,7 @@ mod tests {
         }
     }
 
-    /// 모르는 필드를 넣으면 serde가 받는 필드를 모두 적어 준다. 그 목록과 표가 같아야 한다.
+    /// Given an unknown field, serde lists every field it accepts. That list and the table must match.
     #[test]
     fn table_fields_match_the_parser() {
         for d in DEFS {
@@ -372,7 +457,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{}: {message}", d.name))
                 .1;
             let accepted: BTreeSet<&str> = expected.split('`').skip(1).step_by(2).collect();
-            // type·aspect·follow_camera는 항목 모델에 넘기기 전에 따로 읽는다.
+            // type, aspect and follow_camera are read separately before the item model gets the value.
             let table: BTreeSet<&str> = d
                 .fields
                 .iter()

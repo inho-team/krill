@@ -1,9 +1,9 @@
-//! 사진, 도장과 글자 덩어리를 그린다
+//! Draws photos, stamps and text blocks
 
 use super::*;
 
-/// 준비 캔버스(구성 × pre) → 화면 변환 (배율, x, y).
-/// 카메라가 없으면 가로 화면은 항등, 세로 화면은 `tall_fit`. 카메라가 있으면 구성 상자(화면에 놓인 16:9 판)를 그림으로 보고 `camera::place`로 놓는다. 무대는 화면 폭 전체이고 세로 가운데가 구성 상자 가운데와 같다 (확대율 1이면 카메라가 없을 때와 같은 자리).
+/// Transform from the preparation canvas (composition × pre) to the screen (scale, x, y).
+/// Without a camera it is the identity on landscape screens and `tall_fit` on portrait ones. With a camera, the composition box (the 16:9 board placed on the screen) is treated as an image and placed with `camera::place`. The stage is the full screen width, and its vertical center matches that of the composition box (at zoom 1, the same place as without a camera).
 pub(super) fn screen_fit(r: &Ready, frame: (u32, u32), t: f32) -> (f32, f32, f32) {
     let (k0, tx0, ty0) = r.virt.map_or((1.0, 0.0, 0.0), |v| tall_fit(frame, v));
     let base = r.virt.unwrap_or(frame);
@@ -26,7 +26,7 @@ pub(super) fn screen_fit(r: &Ready, frame: (u32, u32), t: f32) -> (f32, f32, f32
     (cw * z / r.lay.0 as f32, left, top)
 }
 
-/// 사진: `at`부터 `dur` 동안 나타난다. 가운데 기준으로 회전한다.
+/// Photo: appears over `dur` from `at`. Rotates around its center.
 pub(super) fn draw_photo(pm: &mut Pixmap, p: &Photo, to_screen: Transform, t: f32) {
     let a = ease(prog(t, p.at, p.at + p.dur)) * exit_alpha(t, p.until, EXIT_FADE);
     if a <= 0.0 {
@@ -45,7 +45,7 @@ pub(super) fn draw_photo(pm: &mut Pixmap, p: &Photo, to_screen: Transform, t: f3
     pm.draw_pixmap(0, 0, p.bitmap.as_ref(), &paint, tr, None);
 }
 
-/// 도장: `at`부터 STAMP_POP초 동안 STAMP_FROM배 → 1배로 줄며 나타난다.
+/// Stamp: appears over STAMP_POP seconds from `at`, shrinking from STAMP_FROM times to its normal size.
 pub(super) fn draw_stamp(layer: &mut Pixmap, st: &Stamp, t: f32) -> bool {
     let u = prog(t, st.at, st.at + STAMP_POP);
     let out = exit_alpha(t, st.until, EXIT_FADE);
@@ -68,7 +68,7 @@ pub(super) fn draw_stamp(layer: &mut Pixmap, st: &Stamp, t: f32) -> bool {
     true
 }
 
-/// 분필 질감: 위치 고정 노이즈로 알파를 깎는다.
+/// Chalk texture: reduces alpha with noise fixed to positions.
 pub(super) fn chalk_noise(layer: &mut Pixmap) {
     let w = layer.width();
     for (i, p) in layer.data_mut().chunks_exact_mut(4).enumerate() {
@@ -82,7 +82,7 @@ pub(super) fn chalk_noise(layer: &mut Pixmap) {
     }
 }
 
-/// 줄마다 이어서 왼쪽에서 오른쪽으로 드러낸다.
+/// Reveals lines one after another from left to right.
 pub(super) fn draw_block(layer: &mut Pixmap, b: &Block, t: f32) -> bool {
     let u = ease(prog(t, b.at, b.at + b.dur));
     let alpha = exit_alpha(t, b.until, EXIT_FADE);

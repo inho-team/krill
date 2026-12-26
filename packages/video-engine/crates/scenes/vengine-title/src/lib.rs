@@ -4,13 +4,13 @@ pub use title::*;
 
 use vengine_core::{Error, Scene, SceneRenderer, ValidationError};
 
-/// 장면 종류 정의. 레지스트리와 `vengine schema`가 이것을 읽는다.
+/// Scene kind definition. The registry and `vengine schema` read it.
 pub const TITLE: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     name: "title",
-    desc: "끝 인사(문장 없이 마지막 장면에만)",
+    desc: "Closing message (only as the last scene, without sentences)",
     fields: &[
-        vengine_core::kind::field("text", "문자열", true, "큰 글자"),
-        vengine_core::kind::field("subtitle", "문자열", false, "작은 글자"),
+        vengine_core::kind::field("text", "string", true, "Large text"),
+        vengine_core::kind::field("subtitle", "string", false, "Small text"),
     ],
     example: r#"{"kind":"title","text":"끝"}"#,
     build: title_build,
@@ -28,30 +28,30 @@ fn title_validate(_: &serde_json::Value, _: vengine_core::BodyCheck<'_>) -> Vec<
     Vec::new()
 }
 
-/// 장면 종류 정의. 레지스트리와 `vengine schema`가 이것을 읽는다.
+/// Scene kind definition. The registry and `vengine schema` read it.
 pub const CARD: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     name: "card",
-    desc: "글자 카드(제목 또는 인용)",
+    desc: "Text card (heading or quote)",
     fields: &[
-        vengine_core::kind::field("heading", "문자열", false, "왼쪽 위 제목"),
-        vengine_core::kind::field("quote", "{text, by?, source?}", false, "인용 카드"),
+        vengine_core::kind::field("heading", "string", false, "Heading at the top left"),
+        vengine_core::kind::field("quote", "{text, by?, source?}", false, "Quote card"),
         vengine_core::kind::field(
             "countdown",
             "{style, start}",
             false,
-            "달력 넘김(calendar), 날짜 지우기(calendar_grid) 또는 도장 찍는 시계(clock)",
+            "Turning calendar pages (calendar), crossing out dates (calendar_grid) or a stamping clock (clock)",
         ),
         vengine_core::kind::field(
             "balance",
             "{left: {label, weight}, right: {label, weight}}",
             false,
-            "두 항목의 무게에 따라 기우는 저울",
+            "A balance that tilts by the weight of two items",
         ),
         vengine_core::kind::field(
             "backdrop",
-            "{file 또는 clip, rights, blur?, dim?}",
+            "{file or clip, rights, blur?, dim?}",
             false,
-            "카드 뒤 흐린 사진 또는 무음 영상",
+            "Blurred photo or silent video behind the card",
         ),
     ],
     example: r#"{"kind":"card","lines":["n01"],"heading":"제목"}"#,

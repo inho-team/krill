@@ -92,7 +92,7 @@ fn episode(at: &str) -> Episode {
     .unwrap()
 }
 
-/// n01·n19 WAV(각 1초, 5초)를 쓰고 n19 words 파일을 쓴다(WAV보다 나중).
+/// Writes the WAVs of n01 and n19 (1 and 5 seconds) and the words file of n19 (after the WAV).
 fn setup(write_words: bool) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     sine(&dir.path().join("n01.wav"), 1.0);
@@ -115,8 +115,8 @@ fn setup(write_words: bool) -> tempfile::TempDir {
 fn validation_msgs(r: Result<Timeline, Error>) -> String {
     match r {
         Err(Error::Validation(v)) => v.join("\n"),
-        Err(e) => panic!("검증 오류가 아니다: {e}"),
-        Ok(_) => panic!("오류가 나야 한다"),
+        Err(e) => panic!("not a validation error: {e}"),
+        Ok(_) => panic!("an error is expected"),
     }
 }
 
@@ -169,7 +169,7 @@ fn stale_words_file_is_error() {
         .set_modified(newer)
         .unwrap();
     let m = validation_msgs(Timeline::build(&episode("n19@여든일곱"), dir.path()));
-    assert!(m.contains("오래"), "{m}");
+    assert!(m.contains("older"), "{m}");
     assert!(m.contains("narration words"), "{m}");
 }
 
@@ -179,7 +179,7 @@ fn unknown_word_lists_whisper_words() {
     let m = validation_msgs(Timeline::build(&episode("n19@백이십사"), dir.path()));
     assert!(m.contains("n19@백이십사"), "{m}");
     for w in ["참여", "여든일곱곳,", "아침."] {
-        assert!(m.contains(w), "{w} 없음: {m}");
+        assert!(m.contains(w), "{w} missing: {m}");
     }
     let m = validation_msgs(Timeline::build(&episode("n19@곳#3"), dir.path()));
     assert!(m.contains("n19@곳#3"), "{m}");

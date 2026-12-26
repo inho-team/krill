@@ -13,21 +13,21 @@ use crate::spec::{GLITCH_DUR, format_count, parse, spec_errors};
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// 출처(credit) 글자 크기(차트 source·사진 credit과 같다)
+/// Font size of the credit (same as the chart source and photo credit)
 const CREDIT_PX: f32 = 32.0;
 
 pub struct OverlayLayer {
-    /// (위치 이름, 항목 값). 위치 이름은 오류 메시지에 쓴다(`장면 3 overlays[1]`).
+    /// (place name, item value). The place name is used in error messages (`scene 3 overlays[1]`).
     items: Vec<(String, Value)>,
     credit: Option<String>,
     ready: Option<Ready>,
     camera_enabled: bool,
-    /// 이 층이 달린 장면(키 시각이 장면 끝을 넘는지 볼 때 쓴다). 최상위 층은 없다.
+    /// The scene this layer belongs to (used to check whether key times pass the end of the scene). None for the top-level layer.
     scene: Option<vengine_core::Scene>,
 }
 
 impl OverlayLayer {
-    /// 오버레이 항목 items를 한 층으로 묶는다.
+    /// Groups the overlay items into one layer.
     pub fn new(items: Vec<(String, Value)>) -> Self {
         OverlayLayer {
             items,
@@ -38,24 +38,24 @@ impl OverlayLayer {
         }
     }
 
-    /// 작은 출처 글자(차트 `source`·사진 `credit`과 같은 자리와 모양). 비어 있으면 없앤다.
+    /// Small credit text (same position and look as the chart `source` and photo `credit`). Removed when empty.
     pub fn with_credit(mut self, credit: Option<String>) -> Self {
         self.credit = credit.filter(|c| !c.trim().is_empty());
         self
     }
 
-    /// 이 층이 달린 장면을 알린다. 장면 끝 뒤의 그림 움직임 키를 오류로 막는 데 쓴다.
+    /// Tells which scene this layer belongs to. Used to reject image movement keys after the end of the scene.
     pub fn with_scene(mut self, scene: &vengine_core::Scene) -> Self {
         self.scene = Some(scene.clone());
         self
     }
 
-    /// 그릴 것이 없는지
+    /// Whether there is nothing to draw
     pub fn is_empty(&self) -> bool {
         self.items.is_empty() && self.credit.is_none()
     }
 
-    /// 준비 정보 ctx를 사용해 오버레이를 배치한다.
+    /// Places the overlays using the preparation context ctx.
     pub fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let theme = ctx.theme;
         let te = Arc::new(
@@ -83,7 +83,7 @@ impl OverlayLayer {
             let follow_camera = v["follow_camera"] == true;
             if follow_camera && !self.camera_enabled {
                 return Err(fail(
-                    "follow_camera는 사진 카메라와 함께 쓰는 장면 오버레이입니다".into(),
+                    "follow_camera is a scene overlay used together with a photo camera".into(),
                 ));
             }
             let (_, spec) = parse(v).map_err(fail)?;
@@ -126,7 +126,7 @@ impl OverlayLayer {
         self.camera_enabled = true;
     }
 
-    /// 시각 `ctx.t`의 오버레이를 그리고 그린 글자 상자를 장면 글자로 `log`에 남긴다.
+    /// Draws the overlays at time `ctx.t` and records the drawn text boxes in `log` as scene text.
     pub fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         self.draw_with_camera(pm, ctx, log, None);
     }
@@ -424,8 +424,8 @@ fn draw_item(
     }
 }
 
-/// 숫자 넘김 한 프레임: 최종 글자(`l`) 칸 모양대로 숫자 칸만 세로로 굴리고 나머지는 고정한다.
-/// 모든 칸이 같은 진행(`e`)으로 만든 값 하나를 읽으므로 오른쪽 칸일수록 더 많이 돈다.
+/// One frame of rolling numbers: following the cells of the final text (`l`), only the digit cells roll vertically and the rest stay fixed.
+/// All cells read one value made from the same progress (`e`), so cells further right turn more.
 fn draw_roll(
     r: &Ready,
     c: &crate::prep::Counter,

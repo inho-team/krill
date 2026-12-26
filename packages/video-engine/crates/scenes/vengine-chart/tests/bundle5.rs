@@ -74,7 +74,7 @@ impl Fx {
         let sc = self
             .scene
             .as_ref()
-            .unwrap_or_else(|e| panic!("prepare 실패: {e}"));
+            .unwrap_or_else(|e| panic!("prepare failed: {e}"));
         let span = self.tl.scene_span(&self.ep.scenes[0]);
         let mut pm = Pixmap::new(self.size.0, self.size.1).unwrap();
         let mut log = Vec::new();
@@ -153,23 +153,23 @@ fn errors(body: &str) -> String {
     }
 }
 
-/// 장면 글자 검사: 28px 이상, 서로 겹치지 않음, 좌우 여백 안, 자막 자리(16:9 아래 220px, 9:16 62% 지점 위 60px부터) 위.
-/// 출처(마지막 글자)는 자리 검사에서 뺀다.
+/// Checks the scene text: 28px or more, no overlap, inside the left and right margins, and above the subtitles (220px at the bottom for 16:9, from 60px above the 62% point for 9:16).
+/// The credit (the last text) is left out of the position check.
 fn check_texts(log: &[TextBox], size: (u32, u32), what: &str) {
     check_texts_with(log, size, what, true)
 }
 
-/// `overlap`가 false면 글자끼리 겹침은 보지 않는다(변형 중 자리를 맞바꾸는 행은 잠깐 서로 지나간다. QA도 장면 글자끼리는 보지 않는다).
+/// When `overlap` is false, does not check overlap between text (rows that swap places during a morph pass each other for a moment; QA does not check overlap between scene text either).
 fn check_texts_with(log: &[TextBox], size: (u32, u32), what: &str, overlap: bool) {
-    assert!(log.len() >= 2, "{what}: 글자가 없다 {log:?}");
+    assert!(log.len() >= 2, "{what}: no text {log:?}");
     let (w, h) = (size.0 as f32, size.1 as f32);
     let tall = w < h;
     for (i, a) in log.iter().enumerate() {
-        assert!(a.px >= 28.0 - 1e-3, "{what}: 글자가 작다 {a:?}");
+        assert!(a.px >= 28.0 - 1e-3, "{what}: text is too small {a:?}");
         for b in &log[i + 1..] {
             assert!(
                 !overlap || !vengine_core::boxes_overlap(a, b),
-                "{what}: 글자 겹침 {a:?} {b:?}"
+                "{what}: text overlaps {a:?} {b:?}"
             );
         }
     }
@@ -177,12 +177,12 @@ fn check_texts_with(log: &[TextBox], size: (u32, u32), what: &str, overlap: bool
         let limit = if tall { h * 0.62 - 60.0 } else { h - 220.0 };
         assert!(
             b.y + b.h <= limit,
-            "{what}: 자막 자리와 겹친다 {b:?} (한계 {limit})"
+            "{what}: overlaps the subtitles {b:?} (limit {limit})"
         );
         let margin = if tall { 79.0 } else { w * 0.08 - 1.0 };
         assert!(
             b.x >= margin && b.x + b.w <= w - margin,
-            "{what}: 좌우 여백 밖 {b:?}"
+            "{what}: outside the left and right margins {b:?}"
         );
     }
 }
@@ -192,7 +192,7 @@ const GANTT: &str = r#""type":"gantt","source":"국회 의안정보시스템","t
             {"label":"2차 특검","start":"2025-03-01","end":"2025-09-01"},
             {"label":"재판","start":"2025-07-01","end":"2026-01-01","at":"n02.start"}]"#;
 
-/// 줄마다 색 c 화소가 40px 넘게 이어진 구간을 모아 막대 (위 y, 아래 y, 왼쪽 x, 오른쪽 x)로 묶는다.
+/// Gathers runs of color c longer than 40px in each row and groups them into bars (top y, bottom y, left x, right x).
 fn hbars(pm: &Pixmap, c: [u8; 3]) -> Vec<(u32, u32, u32, u32)> {
     let mut out: Vec<(u32, u32, u32, u32)> = Vec::new();
     for y in 0..pm.height() {
@@ -231,7 +231,7 @@ fn gantt_validation() {
     let cases: Vec<(String, &str)> = vec![
         (r#""type":"gantt","source":"s","data":[{"label":"a","start":"2025-03-01","end":"2025-01-01"}]"#.into(), "end"),
         (r#""type":"gantt","source":"s","data":[{"label":"a","start":5,"end":2}]"#.into(), "end"),
-        (r#""type":"gantt","source":"s","data":[]"#.into(), "비어"),
+        (r#""type":"gantt","source":"s","data":[]"#.into(), "is empty"),
         (
             format!(
                 r#""type":"gantt","source":"s","data":[{}]"#,
@@ -240,16 +240,16 @@ fn gantt_validation() {
             "14",
         ),
         (r#""type":"gantt","source":"s","data":[{"label":"a","start":"2025-13-01","end":"2025-12-01"}]"#.into(), "YYYY-MM-DD"),
-        (r#""type":"gantt","source":"s","data":[{"label":"a","start":"2025-01-01","end":3}]"#.into(), "섞"),
+        (r#""type":"gantt","source":"s","data":[{"label":"a","start":"2025-01-01","end":3}]"#.into(), "mix"),
         (r#""type":"gantt","source":"s","data":[{"label":"a","start":1,"end":3,"color":"red"}]"#.into(), "color"),
-        (r#""type":"gantt","source":"s","data":[{"label":"a","start":1,"end":3}],"milestones":[{"at_value":"2025-01-01","label":"m"}]"#.into(), "섞"),
+        (r#""type":"gantt","source":"s","data":[{"label":"a","start":1,"end":3}],"milestones":[{"at_value":"2025-01-01","label":"m"}]"#.into(), "mix"),
         (r#""type":"gantt","source":"s","data":[{"label":"a","start":1,"end":3}],"highlight":"없음""#.into(), "highlight"),
         (r#""type":"bar","source":"s","data":[{"label":"a","value":1}],"milestones":[{"at_value":1,"label":"m"}]"#.into(), "milestones"),
         (r#""type":"bar","source":"s","data":[{"label":"a","value":1}],"today":3"#.into(), "today"),
     ];
     for (body, key) in cases {
         let m = errors(&body);
-        assert!(m.contains(key), "검증 {body}: {m}");
+        assert!(m.contains(key), "validation {body}: {m}");
         let e = fx(&body).err();
         assert!(e.contains(key), "prepare {body}: {e}");
     }
@@ -267,14 +267,17 @@ fn gantt_bars_span_dates_and_grow_at_their_time() {
     let (xa, xd) = (late[0].2 as f32, late[2].3 as f32);
     let x_of = |days: f32| xa + (xd - xa) * days / 365.0;
     let near = |a: u32, b: f32| (a as f32 - b).abs() <= 4.0;
-    assert!(near(late[0].3, x_of(90.0)), "1차 수사 끝 {late:?}");
+    assert!(
+        near(late[0].3, x_of(90.0)),
+        "end of the first investigation {late:?}"
+    );
     assert!(
         near(late[1].2, x_of(59.0)) && near(late[1].3, x_of(243.0)),
-        "2차 특검 {late:?} {} {}",
+        "second special counsel {late:?} {} {}",
         x_of(59.0),
         x_of(243.0)
     );
-    assert!(near(late[2].2, x_of(181.0)), "재판 시작 {late:?}");
+    assert!(near(late[2].2, x_of(181.0)), "start of the trial {late:?}");
     assert!(late[0].0 < late[1].0 && late[1].0 < late[2].0);
     let mid = hbars(&f.at(t2 + 0.2), ink);
     assert_eq!(mid.len(), 3, "{mid:?}");
@@ -295,7 +298,11 @@ fn gantt_highlight_today_and_milestones() {
     let ink = rgb(f.theme.color.ink);
     let (pm, _) = f.logged(f.start("n02") + 2.0);
     let ink_bars = hbars(&pm, ink);
-    assert_eq!(ink_bars.len(), 2, "강조 행은 강조색 {ink_bars:?}");
+    assert_eq!(
+        ink_bars.len(),
+        2,
+        "the highlighted row has the accent color {ink_bars:?}"
+    );
     let hl_bars = hbars(&pm, hl);
     assert_eq!(hl_bars.len(), 1, "{hl_bars:?}");
     let (xa, xd) = (ink_bars[0].2 as f32, ink_bars[1].3 as f32);
@@ -311,7 +318,7 @@ fn gantt_highlight_today_and_milestones() {
         .unwrap();
     assert!(
         col(best, hl) > (bottom - top) / 2,
-        "오늘 선이 없다 {best} {}",
+        "no today line {best} {}",
         col(best, hl)
     );
     let muted = rgb(f.theme.color.muted);
@@ -321,7 +328,7 @@ fn gantt_highlight_today_and_milestones() {
         .unwrap();
     assert!(
         col(mbest, muted) > (bottom - top) / 4,
-        "이정표 점선이 없다 {}",
+        "no milestone dashed line {}",
         col(mbest, muted)
     );
 }
@@ -381,10 +388,13 @@ fn waffle_icons_draw_vector_shapes() {
         if icon == "circle" {
             assert!(
                 (ratio - std::f32::consts::FRAC_PI_4).abs() < 0.08,
-                "원 넓이 비 {ratio}"
+                "circle area ratio {ratio}"
             );
         }
-        assert!(!seen.contains(&n), "{icon} 모양이 다른 아이콘과 같다");
+        assert!(
+            !seen.contains(&n),
+            "{icon} has the same shape as another icon"
+        );
         seen.push(n);
         check_texts(&log, WIDE, icon);
         let tall = fx_at(&format!(r#"{WAFFLE},"icon":"{icon}""#), TALL);
@@ -404,7 +414,7 @@ fn waffle_item_icon_overrides_chart_icon() {
     let (a, b) = (plain.at(t), one.at(t));
     assert!(
         count(&b, hl) < count(&a, hl) * 9 / 10,
-        "청년 칸이 사람 모양이 아니다"
+        "the cells of the young group are not person-shaped"
     );
     let bg = plain.theme.color.bg;
     let dim = [0, 1, 2]
@@ -443,7 +453,7 @@ const BAR3: &str = r#""type":"bar","unit":"%","source":"s","highlight":"c",
 const BAR3_STEP: &str =
     r#"[{"label":"c","value":4},{"label":"a","value":2},{"label":"d","value":8}]"#;
 
-/// 세로로 100px 넘게 이어진 색 c 열 묶음 = 막대 (x 시작, x 끝, 가장 긴 세로 길이)
+/// Group of columns of color c more than 100px tall = a bar (x start, x end, longest vertical length)
 fn vbars(pm: &Pixmap, c: [u8; 3]) -> Vec<(u32, u32, u32)> {
     let mut out: Vec<(u32, u32, u32)> = Vec::new();
     for x in 0..pm.width() {
@@ -482,7 +492,7 @@ fn bar_steps_morph_by_label_identity() {
     let end = f.at(t2 + 1.0);
     let want = target.at(t2 + 1.0);
     let d = diff_pixels(&end, &want);
-    assert!(d < 200, "전환 뒤 그림이 다르다: {d}");
+    assert!(d < 200, "the picture differs after the transition: {d}");
     let ink = rgb(f.theme.color.ink);
     let hl = rgb(f.theme.color.highlight);
     assert_eq!(vbars(&end, ink).len(), 2);
@@ -499,7 +509,7 @@ fn bar_steps_morph_by_label_identity() {
     let slot_x = |i: f32, n: f32| 153.6 + (i + 0.5) / n * (1766.4 - 153.6);
     assert!(
         (xh - slot_x(2.0, 4.0)).abs() < 3.0 && xv < x0 && xv > xh,
-        "값 단계 {x0} {xv} {xh}"
+        "value phase {x0} {xv} {xh}"
     );
     assert!(x0 > xm + 20.0 && xm > x1 + 20.0, "{x0} {xm} {x1}");
     assert!(
@@ -538,7 +548,7 @@ fn step_title_and_highlight_replace_previous() {
     }
 }
 
-/// 잉크색 화소의 평균 y(x 범위 안)
+/// Average y of the ink-colored pixels (within the x range)
 fn ink_mean_y(pm: &Pixmap, c: [u8; 3], x0: u32, x1: u32) -> f32 {
     let (mut s, mut n) = (0.0, 0.0);
     for y in 0..pm.height() {
@@ -567,7 +577,7 @@ fn line_steps_interpolate_points() {
     let (y0, ym, y1) = (y(&f.at(t2 - 0.1)), y(&f.at(t2 + 0.3)), y(&f.at(t2 + 1.0)));
     assert!(y0 > ym + 20.0 && ym > y1 + 20.0, "{y0} {ym} {y1}");
     let d = diff_pixels(&f.at(t2 + 1.0), &target.at(t2 + 1.0));
-    assert!(d < 200, "전환 뒤 그림이 다르다: {d}");
+    assert!(d < 200, "the picture differs after the transition: {d}");
 }
 
 #[test]
@@ -589,14 +599,17 @@ fn diverge_and_share_steps_end_at_new_data() {
         assert_eq!(
             diff_pixels(&f.at(t2 - 0.1), &plain.at(t2 - 0.1)),
             0,
-            "{ty}: 단계 전"
+            "{ty}: before the step"
         );
         let d = diff_pixels(&f.at(t2 + 1.0), &target.at(t2 + 1.0));
-        assert!(d < 300, "{ty}: 전환 뒤 그림이 다르다 {d}");
+        assert!(
+            d < 300,
+            "{ty}: the picture differs after the transition {d}"
+        );
         let mid = f.at(t2 + 0.3);
         assert!(
             diff_pixels(&mid, &f.at(t2 - 0.1)) > 1000 && diff_pixels(&mid, &f.at(t2 + 1.0)) > 1000,
-            "{ty}: 중간 프레임"
+            "{ty}: middle frame"
         );
         for size in [WIDE, TALL] {
             let g = fx_at(
@@ -631,7 +644,7 @@ fn steps_validation() {
         ),
         (format!(r#"{BAR3},"steps":[{{"at":"n02.start","type":"line","data":{BAR3_STEP}}}]"#), "type"),
         (format!(r#"{BAR3},"steps":[{{"at":"n02.start","data":[]}}]"#), "data"),
-        (format!(r#"{BAR3},"steps":[{{"at":"n02.start+1","data":{BAR3_STEP}}},{{"at":"n02.start","data":{BAR3_STEP}}}]"#), "순서"),
+        (format!(r#"{BAR3},"steps":[{{"at":"n02.start+1","data":{BAR3_STEP}}},{{"at":"n02.start","data":{BAR3_STEP}}}]"#), "time order"),
         (format!(r#"{BAR3},"steps":[{{"at":"n02.start","highlight":"b","data":{BAR3_STEP}}}]"#), "highlight"),
         (format!(r#"{BAR3},"steps":[{{"at":"n02.start","data":[{{"label":"a","value":1}},{{"label":"a","value":2}}]}}]"#), "label"),
         (format!(r#"{BAR3},"steps":[{{"at":"n02.start","data":[{{"label":"a","value":-1}}]}}]"#), "value"),
@@ -639,7 +652,7 @@ fn steps_validation() {
     ];
     for (body, key) in cases {
         let m = errors(&body);
-        assert!(m.contains(key), "검증 {body}: {m}");
+        assert!(m.contains(key), "validation {body}: {m}");
         assert!(
             fx(&body).err().contains(key),
             "prepare {body}: {}",
@@ -649,7 +662,7 @@ fn steps_validation() {
     let rev = format!(
         r#"{BAR3},"steps":[{{"at":"n02.start","data":{BAR3_STEP}}},{{"at":"n01.start+1","data":{BAR3_STEP}}}]"#
     );
-    assert!(fx(&rev).err().contains("순서"), "{}", fx(&rev).err());
+    assert!(fx(&rev).err().contains("time order"), "{}", fx(&rev).err());
     let close = format!(
         r#"{BAR3},"steps":[{{"at":"n02.start","data":{BAR3_STEP}}},{{"at":"n02.start+0.3","data":{BAR3_STEP}}}]"#
     );

@@ -32,7 +32,7 @@ fn expand(p: &Path) -> Result<PathBuf> {
             let home = std::env::var_os("HOME")
                 .filter(|h| !h.is_empty())
                 .ok_or_else(|| {
-                    Error::Audio("HOME이 설정돼 있지 않아 ~ 경로를 풀 수 없다".into())
+                    Error::Audio("HOME is not set, so ~ paths cannot be resolved".into())
                 })?;
             Ok(PathBuf::from(home).join(rest))
         }
@@ -40,7 +40,7 @@ fn expand(p: &Path) -> Result<PathBuf> {
     }
 }
 
-/// 명시한 model 경로, 환경 설정, 기본 모델 순으로 찾는다.
+/// Looks at the given model path, the environment setting and the default model, in that order.
 fn resolve_model(model: Option<&Path>) -> Result<PathBuf> {
     if let Some(m) = model {
         return expand(m);
@@ -51,7 +51,7 @@ fn resolve_model(model: Option<&Path>) -> Result<PathBuf> {
     if let Some(directory) = std::env::var_os("VENGINE_CACHE_DIR").filter(|path| !path.is_empty()) {
         let name = Path::new(DEFAULT_MODEL)
             .file_name()
-            .ok_or_else(|| Error::Audio("기본 모델 경로에 파일 이름이 없다".into()))?;
+            .ok_or_else(|| Error::Audio("the default model path has no file name".into()))?;
         return Ok(PathBuf::from(directory).join("whisper").join(name));
     }
     expand(Path::new(DEFAULT_MODEL))
@@ -64,10 +64,10 @@ fn load_episode(path: &Path) -> Result<Episode> {
 fn run(cmd: &mut Command, what: &str) -> Result<()> {
     let out = cmd
         .output()
-        .map_err(|e| Error::Audio(format!("{what} 실행 실패: {e}")))?;
+        .map_err(|e| Error::Audio(format!("{what} could not be started: {e}")))?;
     if !out.status.success() {
         return Err(Error::Audio(format!(
-            "{what} 실패: {}",
+            "{what} failed: {}",
             String::from_utf8_lossy(&out.stderr)
         )));
     }
@@ -89,7 +89,7 @@ fn write_wav(samples: &[f32], path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// whisper-cli로 단어 시각을 얻는다. whisper는 16kHz 모노만 받으므로 먼저 ffmpeg로 바꾼다.
+/// Gets word times with whisper-cli. whisper accepts only 16kHz mono, so ffmpeg converts it first.
 fn transcribe(wav: &Path, model: &Path) -> Result<Vec<Word>> {
     let tmp = tempfile::tempdir()?;
     let wav16 = tmp.path().join("in16k.wav");
@@ -115,7 +115,7 @@ fn transcribe(wav: &Path, model: &Path) -> Result<Vec<Word>> {
         .arg("-f")
         .arg(&wav16);
     if let Err(Error::Audio(m)) = run(&mut cmd, "whisper-cli") {
-        if executable.is_some() || !m.contains("실행 실패") {
+        if executable.is_some() || !m.contains("could not be started") {
             return Err(Error::Audio(m));
         }
         run(
@@ -132,32 +132,32 @@ fn transcribe(wav: &Path, model: &Path) -> Result<Vec<Word>> {
     align::parse_whisper_json(&std::fs::read_to_string(prefix.with_extension("json"))?)
 }
 
-/// 전체 WAV를 문장별로 잘라 `<audio_dir>/<id>.wav`와 `<audio_dir>/split.json`을 쓴다(render와 같은 `Episode::paths`).
-/// 반환: 점수가 0.8 미만인 문장의 `id (점수)` 목록.
+/// Cuts the full WAV by sentence and writes `<audio_dir>/<id>.wav` and `<audio_dir>/split.json` (the same `Episode::paths` as render).
+/// Returns the `id (score)` list of sentences that scored below 0.8.
 pub fn split(full: &Path, episode: &Path, model: Option<&Path>) -> Result<Vec<String>> {
     split_speaker(full, episode, model, None)
 }
 
-/// 대화형 회차에서 이 화자의 문장만 고른다. `speaker`가 None이면 전체 문장(한 사람 회차).
-/// 대화형 회차(`speakers`)인데 화자를 주지 않거나, 한 사람 회차에 화자를 주면 오류다.
+/// Picks only this speaker's sentences in a conversation episode. With `speaker` None, all sentences (single-reader episode).
+/// It is an error to leave out the speaker in a conversation episode (`speakers`) or to give one in a single-reader episode.
 pub fn speaker_lines<'a>(ep: &'a Episode, speaker: Option<&str>) -> Result<Vec<&'a Line>> {
     match (speaker, ep.speakers.is_empty()) {
         (None, true) => Ok(ep.lines.iter().collect()),
         (None, false) => {
             let ids: Vec<&str> = ep.speakers.keys().map(String::as_str).collect();
             Err(Error::Audio(format!(
-                "대화형 회차(speakers: {})는 화자마다 따로 합성하고 자른다. --speaker <id>를 준다",
+                "a conversation episode (speakers: {}) is synthesized and split per speaker. Pass --speaker <id>",
                 ids.join(", ")
             )))
         }
         (Some(s), true) => Err(Error::Audio(format!(
-            "--speaker {s}: 이 회차에는 speakers가 없다"
+            "--speaker {s}: this episode has no speakers"
         ))),
         (Some(s), false) => {
             if !ep.speakers.contains_key(s) {
                 let ids: Vec<&str> = ep.speakers.keys().map(String::as_str).collect();
                 return Err(Error::Audio(format!(
-                    "없는 화자: {s}(있는 화자: {})",
+                    "unknown speaker: {s} (available: {})",
                     ids.join(", ")
                 )));
             }
@@ -167,15 +167,15 @@ pub fn speaker_lines<'a>(ep: &'a Episode, speaker: Option<&str>) -> Result<Vec<&
                 .filter(|l| l.speaker.as_deref() == Some(s))
                 .collect();
             if picked.is_empty() {
-                return Err(Error::Audio(format!("화자 {s}의 문장이 없다")));
+                return Err(Error::Audio(format!("speaker {s} has no sentences")));
             }
             Ok(picked)
         }
     }
 }
 
-/// `split`의 화자 버전. 대화형 회차는 화자마다 따로 합성한 전체 WAV를 그 화자의 문장으로만 정렬해 자른다.
-/// 다른 화자의 `<id>.wav`와 split.json 항목은 그대로 두고, 이 화자의 항목만 바꿔 대본 순서로 다시 쓴다.
+/// Per-speaker version of `split`. A conversation episode aligns and cuts each speaker's separately synthesized full WAV to that speaker's sentences only.
+/// Leaves the other speakers' `<id>.wav` files and split.json entries alone, replaces only this speaker's entries and writes them back in script order.
 pub fn split_speaker(
     full: &Path,
     episode: &Path,
@@ -184,20 +184,20 @@ pub fn split_speaker(
 ) -> Result<Vec<String>> {
     let ep = load_episode(episode)?;
     if ep.lines.is_empty() {
-        return Err(Error::Audio("episode에 문장이 없다".into()));
+        return Err(Error::Audio("the episode has no sentences".into()));
     }
     let lines = speaker_lines(&ep, speaker)?;
     let model = resolve_model(model)?;
     if !model.exists() {
         return Err(Error::Audio(format!(
-            "whisper 모델이 없다: {}",
+            "whisper model not found: {}",
             model.display()
         )));
     }
     let samples = read_mono48(full)?;
     let words = transcribe(full, &model)?;
     if words.is_empty() {
-        return Err(Error::Audio("whisper가 단어를 찾지 못했다".into()));
+        return Err(Error::Audio("whisper found no words".into()));
     }
     let scripts: Vec<String> = lines.iter().map(|l| l.narration.clone()).collect();
     let aligns = align::assign_lines(&scripts, &words);
@@ -260,11 +260,11 @@ pub fn split_speaker(
     Ok(low)
 }
 
-/// 분할이 덮어쓸 녹음 파일의 이전 내용. 화자 검사에 실패하면 되돌린다.
+/// Previous contents of the recordings that the split will overwrite. Restored when the speaker check fails.
 pub struct Recordings(Vec<(PathBuf, Option<Vec<u8>>)>);
 
 impl Recordings {
-    /// 녹음 폴더 dir에서 문장 ids의 WAV·단어 시각과 split.json의 현재 내용을 기억한다.
+    /// Remembers the current contents of the WAVs and word times of the sentences ids and split.json in the recording folder dir.
     pub fn keep(dir: &Path, ids: &[String]) -> Result<Self> {
         let names = ids
             .iter()
@@ -285,7 +285,7 @@ impl Recordings {
             .map(Self)
     }
 
-    /// 기억한 내용으로 되돌리고, 분할로 새로 생긴 파일은 지운다.
+    /// Restores the remembered contents and removes files that the split newly created.
     pub fn restore(self) -> Result<()> {
         for (path, content) in self.0 {
             match content {
@@ -298,7 +298,7 @@ impl Recordings {
     }
 }
 
-/// 전체 WAV 기준 단어 가운데 시작이 문장 구간 [a, b)에 드는 것을 골라 문장 WAV 기준 시각(0..b−a)으로 바꾼다.
+/// From the words timed on the full WAV, picks those that start within the sentence range [a, b) and converts them to times in the sentence WAV (0..b−a).
 pub fn slice_words(id: &str, all: &[Word], a: f32, b: f32) -> LineWords {
     let len = (b - a).max(0.0);
     let words = all
@@ -316,8 +316,8 @@ pub fn slice_words(id: &str, all: &[Word], a: f32, b: f32) -> LineWords {
     }
 }
 
-/// 문장 WAV(`<audio_dir>/<id>.wav`)마다 whisper로 단어 시각을 재서 `<audio_dir>/<id>.words.json`을 쓴다.
-/// `ids`가 None이면 전체 문장. 쓴 파일 경로를 돌려준다.
+/// Measures word times with whisper for each sentence WAV (`<audio_dir>/<id>.wav`) and writes `<audio_dir>/<id>.words.json`.
+/// With `ids` None, all sentences. Returns the paths of the written files.
 pub fn write_words(
     episode: &Path,
     ids: Option<&[String]>,
@@ -328,7 +328,7 @@ pub fn write_words(
         Some(ids) if !ids.is_empty() => {
             for id in ids {
                 if !ep.lines.iter().any(|l| &l.id == id) {
-                    return Err(Error::Audio(format!("없는 문장 id: {id}")));
+                    return Err(Error::Audio(format!("unknown sentence id: {id}")));
                 }
             }
             ids.to_vec()
@@ -344,14 +344,14 @@ pub fn write_words(
         .collect();
     if !missing.is_empty() {
         return Err(Error::Audio(format!(
-            "문장 WAV가 없다: {}",
+            "sentence WAV not found: {}",
             missing.join(", ")
         )));
     }
     let model = resolve_model(model)?;
     if !model.exists() {
         return Err(Error::Audio(format!(
-            "whisper 모델이 없다: {}",
+            "whisper model not found: {}",
             model.display()
         )));
     }
@@ -374,7 +374,7 @@ pub fn write_words(
     Ok(out)
 }
 
-/// 앞뒤 무음(−45 dBFS 미만, 10ms 창 RMS)을 50ms만 남기고 자른다.
+/// Trims leading and trailing silence (below −45 dBFS, 10ms-window RMS), leaving 50ms.
 pub fn trim_silence(samples: &[f32]) -> Result<Vec<f32>> {
     let (start, end) = speech_bounds(samples)?;
     let keep = (KEEP_SILENCE * RATE as f32) as usize;
@@ -388,21 +388,22 @@ fn speech_bounds(samples: &[f32]) -> Result<(usize, usize)> {
     let first = samples.chunks(WIN).position(loud);
     let last = samples.chunks(WIN).rposition(loud);
     let (Some(f), Some(l)) = (first, last) else {
-        return Err(Error::Audio("받은 WAV가 전부 무음이다".into()));
+        return Err(Error::Audio("the received WAV is all silence".into()));
     };
     Ok((f * WIN, ((l + 1) * WIN).min(samples.len())))
 }
 
-/// 회차 episode의 문장 id를 녹음 take로 교체하고 원본과 교체 기록을 보존한다.
+/// Replaces the sentence id of episode with the recording take, keeping the original and a record of the replacement.
 pub fn patch(episode: &Path, id: &str, take: &Path) -> Result<()> {
     let ep = load_episode(episode)?;
     if ep.audio.profile.is_some() {
         return Err(Error::Audio(
-            "이 프로필은 문장별 교체 없이 전체를 다시 합성합니다".into(),
+            "this profile synthesizes everything again instead of replacing single sentences"
+                .into(),
         ));
     }
     if !ep.lines.iter().any(|l| l.id == id) {
-        return Err(Error::Audio(format!("없는 문장 id: {id}")));
+        return Err(Error::Audio(format!("unknown sentence id: {id}")));
     }
     let take = read_mono48(take)?;
     let dir = ep.paths(episode).audio_dir;
@@ -446,18 +447,18 @@ pub fn patch(episode: &Path, id: &str, take: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `narration draft` 기본 초당 글자 수(공백·문장부호 제외). 실제 문장 WAV(앞뒤 무음 포함)로 잰 평균에 맞췄다.
+/// Default characters per second for `narration draft` (without spaces and punctuation). Set to the average measured on real sentence WAVs (including leading and trailing silence).
 pub const DRAFT_CPS: f32 = 5.0;
-/// 임시 WAV 최소 길이(초)
+/// Minimum length of a placeholder WAV (seconds)
 pub const DRAFT_MIN_SECS: f32 = 1.0;
 
-/// 낭독 길이 어림: 글자·숫자 수 / cps, 최소 `DRAFT_MIN_SECS`.
+/// Estimated reading time: letters and digits / cps, at least `DRAFT_MIN_SECS`.
 pub fn draft_secs(narration: &str, cps: f32) -> f32 {
     let n = narration.chars().filter(|c| c.is_alphanumeric()).count();
     (n as f32 / cps).max(DRAFT_MIN_SECS)
 }
 
-/// 어림 단어 시각: 대본 어절을 글자 수 비례로 [0, 소리 끝]에 나눠 놓는다(`n19@단어` 참조가 임시 WAV에서도 풀리게).
+/// Estimated word times: spreads the script words over [0, end of sound] in proportion to their length (so that `n19@word` references resolve with placeholder WAVs too).
 pub fn draft_words(id: &str, narration: &str, secs: f32) -> LineWords {
     let toks: Vec<&str> = narration
         .split_whitespace()
@@ -492,16 +493,16 @@ pub fn draft_words(id: &str, narration: &str, secs: f32) -> LineWords {
 #[derive(Debug, Clone)]
 pub struct Draft {
     pub dir: PathBuf,
-    /// (문장 id, 초)
+    /// (sentence id, seconds)
     pub lines: Vec<(String, f32)>,
     pub total: f32,
 }
 
-/// 내레이션 전 확인용 임시 WAV를 쓴다. 문장마다 `draft_secs` 길이의 무음(48kHz 모노 16비트 — `Timeline::build`·`narration_track`이 읽는 형식)과 어림 `<id>.words.json`.
+/// Writes placeholder WAVs for checking before the narration exists. For each sentence, silence of `draft_secs` length (48kHz mono 16-bit, the format that `Timeline::build` and `narration_track` read) and an estimated `<id>.words.json`.
 pub fn draft(episode: &Path, out: Option<&Path>, cps: f32) -> Result<Draft> {
     let ep = load_episode(episode)?;
     if ep.lines.is_empty() {
-        return Err(Error::Audio("episode에 문장이 없다".into()));
+        return Err(Error::Audio("the episode has no sentences".into()));
     }
     let paths = ep.paths(episode);
     let dir = out
@@ -509,7 +510,7 @@ pub fn draft(episode: &Path, out: Option<&Path>, cps: f32) -> Result<Draft> {
         .unwrap_or_else(|| paths.json_dir.join("draft").join("audio"));
     if same_dir(&dir, &paths.audio_dir) {
         return Err(Error::Audio(format!(
-            "{}는 회차 WAV 폴더다. 임시 WAV는 다른 폴더(--out, 기본 draft/audio)에 쓴다",
+            "{} is the episode's WAV folder. Write placeholder WAVs to another folder (--out, default draft/audio)",
             dir.display()
         )));
     }
@@ -526,7 +527,7 @@ pub fn draft(episode: &Path, out: Option<&Path>, cps: f32) -> Result<Draft> {
     Ok(Draft { dir, lines, total })
 }
 
-/// 두 경로가 같은 폴더인가. 아직 없는 경로는 있는 조상까지 canonicalize하고 나머지를 붙여 비교한다.
+/// Whether two paths are the same folder. For a path that does not exist yet, canonicalizes up to the existing ancestor and appends the rest before comparing.
 fn same_dir(a: &Path, b: &Path) -> bool {
     fn norm(p: &Path) -> PathBuf {
         let abs = if p.is_absolute() {

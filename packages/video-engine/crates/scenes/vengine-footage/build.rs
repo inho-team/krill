@@ -24,7 +24,7 @@ fn main() {
     let include = prefix.join("include");
     if !include.join("libavformat/avformat.h").is_file() {
         panic!(
-            "FFmpeg 헤더를 찾을 수 없다: {} (brew install ffmpeg, 또는 FFMPEG_DIR로 지정)",
+            "FFmpeg headers not found: {} (brew install ffmpeg, or set FFMPEG_DIR)",
             include.display()
         );
     }

@@ -9,8 +9,8 @@ use crate::paint::{fill_circle, fill_rect, stroke_circle, stroke_rect};
 use crate::ready::{Item, Ready, Seat, text_bottom};
 use crate::{CELL_GAP, DIMMED, HEMI_INNER, POP, SWEEP};
 
-/// 국회 반원 좌석 배치. 안쪽 반지름 HEMI_INNER부터 바깥 1까지 동심 반원 줄을 두고,
-/// 줄 간격과 같은 간격으로 좌석을 놓을 수 있는 가장 적은 줄 수를 고른다. 줄마다 반지름에 비례해 좌석을 나누고, 모든 좌석을 각도(왼쪽→오른쪽) 순으로 세워 앞에서부터 무리에 배정한다(무리마다 부채꼴이 된다). 돌려주는 값: 좌석, 좌석 반지름(바깥 반지름 1 기준)
+/// Half-circle seat layout of the National Assembly. Places concentric half-circle rows from the inner radius HEMI_INNER to 1 at the outside,
+/// and picks the smallest number of rows that lets seats be placed at the same spacing as the rows. Seats are divided among the rows in proportion to their radius, and all seats are lined up by angle (left→right) and assigned to groups from the front (each group becomes a wedge). Returns the seats and the seat radius (relative to an outer radius of 1)
 pub(crate) fn hemicycle(counts: &[usize]) -> (Vec<Seat>, f32) {
     let n: usize = counts.iter().sum();
     let pi = std::f32::consts::PI;
@@ -82,7 +82,7 @@ pub(crate) fn hemicycle(counts: &[usize]) -> (Vec<Seat>, f32) {
     (seats, d * 0.42)
 }
 
-/// 좌석·칸 하나가 튀어나오는 정도(0–1+, ease_out_back). 무리의 공개 시각부터 SWEEP초에 걸쳐 차례로 시작한다.
+/// How far one seat or cell has popped out (0–1+, ease_out_back). They start one after another over SWEEP seconds from the group's reveal time.
 pub(crate) fn seat_pop(t: f32, at: f32, delay: f32) -> f32 {
     if !at.is_finite() {
         return 0.0;
@@ -91,7 +91,7 @@ pub(crate) fn seat_pop(t: f32, at: f32, delay: f32) -> f32 {
     if u <= 0.0 { 0.0 } else { ease_out_back(u) }
 }
 
-/// 범례 한 칸: 색 견본 + 글자. 견본 폭과 글자 사이 간격을 더한 전체 폭을 돌려준다.
+/// One legend entry: color swatch + text. Returns the full width including the swatch and the gap to the text.
 pub(crate) fn legend_width(it: &Item, s: f32) -> f32 {
     28.0 * s + 14.0 * s + it.legend.width
 }
@@ -124,7 +124,7 @@ pub(crate) fn draw_swatch(
     }
 }
 
-/// 범례 한 칸을 (x, 글자 줄 위쪽 y)에 그린다. `swatch_alpha`는 견본에만 곱한다(글자는 대비를 지키려고 흐리게 하지 않는다).
+/// Draws one legend entry at (x, top y of the text line). `swatch_alpha` applies only to the swatch (the text is not faded, to keep its contrast).
 pub(crate) fn draw_legend_entry(
     pm: &mut Pixmap,
     r: &Ready,
@@ -155,7 +155,7 @@ pub(crate) fn draw_legend_entry(
     ));
 }
 
-/// 범례 칸을 폭 `avail` 안에서 줄로 나눈다(칸 번호 목록)
+/// Splits the legend entries into rows within the width `avail` (lists of entry numbers)
 pub(crate) fn legend_rows_of(r: &Ready, s: f32, gap: f32, avail: f32) -> Vec<Vec<usize>> {
     let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
     let mut wsum = 0.0;
@@ -306,7 +306,7 @@ pub(crate) fn draw_waffle(
     draw_waffle_at(pm, r, ctx, g, log, (top, bottom), cell, legend_w, between);
 }
 
-/// 격자 칸들을 (x0, y0)부터 그린다(칸 크기 `cell`).
+/// Draws the grid cells from (x0, y0) (cell size `cell`).
 pub(crate) fn waffle_cells(
     pm: &mut Pixmap,
     r: &Ready,
@@ -371,7 +371,7 @@ pub(crate) fn waffle_cells(
     anim.draw_cells(pm, ctx, g, x0, y0, cell);
 }
 
-/// 빡빡한 캔버스의 waffle: 격자를 위에, 범례를 그 아래 가운데 정렬 줄로
+/// waffle on a tight canvas: the grid on top and the legend below it in centered rows
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_waffle_below(
     pm: &mut Pixmap,
@@ -421,7 +421,7 @@ pub(crate) fn draw_waffle_below(
     }
 }
 
-/// waffle 기본 배치: 격자 왼쪽, 범례 오른쪽 세로
+/// Default waffle layout: the grid on the left, the legend stacked on the right
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_waffle_at(
     pm: &mut Pixmap,

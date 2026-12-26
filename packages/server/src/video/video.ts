@@ -295,7 +295,7 @@ export class VideoService extends EventEmitter {
     const episode = this.file(episodePath, 'episode.json')
     const r = await this.quick(['narration', 'draft', episode])
     if (r.code !== 0) throw new VideoError('bad_request', r.err || 'Could not make the draft audio.', r.code)
-    const total = r.out.match(/임시 WAV (\d+)개\(합계 ([\d.]+)초\)/)
+    const total = r.out.match(/wrote (\d+) draft WAVs \(([\d.]+)s in total\)/)
     return {
       audio: join(dirname(episode), 'draft/audio'),
       lines: Number(total?.[1] ?? 0),

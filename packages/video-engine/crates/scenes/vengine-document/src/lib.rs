@@ -31,17 +31,17 @@ use vengine_text::{Align, Layout, Run, TextEngine, Weight};
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// 무대: 16:9는 화면 아래 이만큼(자막 자리)을 비운다.
+/// Stage: 16:9 leaves this much empty at the bottom of the screen (for subtitles).
 const WIDE_RESERVE: f32 = 250.0;
-/// 무대: 9:16은 위 이만큼, 자막 가운데(화면 62%) 위로 이만큼을 비운다.
+/// Stage: 9:16 leaves this much empty at the top and this much above the middle of the subtitles (62% of the screen).
 const TALL_TOP: f32 = 140.0;
 const TALL_CAPTION_Y: f32 = 0.62;
 const TALL_CAPTION_HALF: f32 = 150.0;
-/// 페이지와 무대 가장자리 사이 여백(px)
+/// Margin between the page and the stage edges (px)
 const MARGIN: f32 = 40.0;
-/// 무대 위·아래 끝에서 페이지가 책상으로 사라지는 띠(px). 글자 기록은 이 띠 안쪽만 한다.
+/// Bands at the top and bottom of the stage where the page fades into the desk (px). Text is recorded only inside them.
 const EDGE_FADE: f32 = 28.0;
-/// 종이: 폭(16:9), 안쪽 여백, 글자 크기
+/// Paper: width (16:9), inner margin, font size
 const PAPER_W_WIDE: f32 = 1100.0;
 const PAPER_PAD_X: f32 = 72.0;
 const PAPER_PAD_Y: f32 = 64.0;
@@ -49,13 +49,13 @@ const TITLE_PX: f32 = 50.0;
 const META_PX: f32 = 28.0;
 const BODY_PX: f32 = 34.0;
 const LINE_H: f32 = 1.3;
-/// 형광펜 기본 시간(초)과 불투명도(곱하기 섞기)
+/// Default highlighter time (seconds) and opacity (multiply blend)
 const HL_DUR: f32 = 0.6;
 const HL_ALPHA: f32 = 0.85;
-/// 초점 밖 어둡게
+/// Darkening outside the focus
 const DIM_ALPHA: f32 = 0.62;
 const FOCUS_FADE: f32 = 0.4;
-/// 인용 패널
+/// Quote panel
 const QUOTE_ORIG_PX: f32 = 32.0;
 const QUOTE_TRANS_PX: f32 = 42.0;
 const QUOTE_ONLY_PX: f32 = 40.0;
@@ -65,7 +65,7 @@ const QUOTE_BAR: f32 = 8.0;
 const QUOTE_FADE: f32 = 0.35;
 const CREDIT_PX: f32 = 32.0;
 
-/// 종이 한 줄(페이지 단위 = 확대율 1의 화면 px)
+/// One line of the paper (page units = screen px at zoom 1)
 struct PLine {
     x: f32,
     y: f32,
@@ -74,10 +74,10 @@ struct PLine {
     px: f32,
 }
 
-/// 종이 한 줄 준비값: (글자, 크기, 굵기, 색, 문단 번호, 문단 안 글자 범위)
+/// Preparation values of one paper line: (text, size, weight, color, paragraph number, character range in the paragraph)
 type LineSpec = (String, f32, Weight, [u8; 4], Option<usize>, (usize, usize));
 
-/// 형광펜 준비 결과: 페이지 단위 구역들(줄 순서), 시각, 색
+/// Prepared highlighter: areas in page units (in line order), times, color
 struct Mark {
     style: Option<Correction>,
     rects: Vec<[f32; 4]>,
@@ -98,7 +98,7 @@ struct Quote {
     translation: Option<Layout>,
     at: f32,
     until: Option<f32>,
-    /// 패널 상자(화면 px)
+    /// Panel box (screen px)
     panel: [f32; 4],
 }
 
@@ -107,7 +107,7 @@ struct PaperLook {
     rule: [u8; 4],
 }
 
-/// 페이지의 배율과 위치, 글자 아래에 그리는 형광펜별 진행률과 불투명도를 비교한다.
+/// Compares the page's scale and position, and the progress and opacity of each highlighter drawn under the text.
 #[derive(PartialEq)]
 struct PageKey {
     placement: (f32, f32, f32),
@@ -117,13 +117,13 @@ struct PageKey {
 struct Ready {
     background: Option<BackgroundCache<PageKey>>,
     te: Arc<TextEngine>,
-    /// 확대율 1의 페이지 크기(화면 px)
+    /// Page size at zoom 1 (screen px)
     page: (f32, f32),
-    /// 배율별로 준비한 문서 사진 또는 글자 층
+    /// Document photos or text layers prepared per scale
     levels: Vec<PageLevel>,
     paper: Option<PaperLook>,
     lines: Vec<PLine>,
-    /// 제목 아래 줄(페이지 단위 y)
+    /// Line under the title (y in page units)
     rule_y: Option<f32>,
     marks: Vec<Mark>,
     focus: Vec<Focus>,
@@ -143,7 +143,7 @@ pub struct DocumentScene {
 }
 
 impl DocumentScene {
-    /// 장면 정의 s를 읽어 렌더링에 사용할 객체를 만든다.
+    /// Builds the object used for rendering from the scene definition s.
     pub fn from_scene(s: &Scene) -> Result<Self> {
         Ok(DocumentScene {
             scene: s.clone(),
@@ -154,11 +154,11 @@ impl DocumentScene {
     }
 
     fn who(&self) -> String {
-        format!("document 장면 [{}]", self.scene.lines.join(", "))
+        format!("document scene [{}]", self.scene.lines.join(", "))
     }
 }
 
-/// 자막 자리를 비운 무대 (x, y, 폭, 높이)
+/// Stage without the space for subtitles (x, y, width, height)
 fn stage(size: (u32, u32)) -> (f32, f32, f32, f32) {
     let (w, h) = (size.0 as f32, size.1 as f32);
     if w < h {
@@ -173,8 +173,8 @@ fn luma(c: [u8; 4]) -> f32 {
     (0.2126 * c[0] as f32 + 0.7152 * c[1] as f32 + 0.0722 * c[2] as f32) / 255.0
 }
 
-/// 원문 문자열에서 줄바꿈된 줄마다 원문 글자 범위 [시작, 끝)를 구한다.
-/// 줄바꿈은 공백을 `\n`으로 바꾸거나 `\n`을 끼워 넣는다(`TextEngine::layout`).
+/// Finds the character range [start, end) in the original string for each wrapped line.
+/// Line breaking either replaces a space with `\n` or inserts a `\n` (`TextEngine::layout`).
 fn line_ranges(orig: &str, wrapped: &str) -> Vec<(usize, usize)> {
     let o: Vec<char> = orig.chars().collect();
     let mut out = Vec::new();
@@ -201,7 +201,7 @@ fn substr(s: &str, from: usize, to: usize) -> String {
 }
 
 impl SceneRenderer for DocumentScene {
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let who = self.who();
         if self.scene.body.get("pages").is_some() || self.scene.body.get("page_layout").is_some() {
@@ -245,7 +245,7 @@ impl SceneRenderer for DocumentScene {
                 let u = until.as_ref().map(|u| tl.resolve(u));
                 match u {
                     Some(u) if u <= a => Err(Error::Scene(format!(
-                        "{who}: {name}: until({u:.2}초)은 at({a:.2}초)보다 늦어야 한다"
+                        "{who}: {name}: until ({u:.2}s) must be later than at ({a:.2}s)"
                     ))),
                     _ => Ok((a, u)),
                 }
@@ -363,7 +363,7 @@ impl SceneRenderer for DocumentScene {
             for &s in &scales {
                 let (lw, lh) = ((pw * s).ceil() as u32, (ph * s).ceil() as u32);
                 let mut pm = Pixmap::new(lw.max(1), lh.max(1))
-                    .ok_or_else(|| Error::Scene(format!("{who}: 페이지 크기가 0이다")))?;
+                    .ok_or_else(|| Error::Scene(format!("{who}: page size is 0")))?;
                 for (k, (text, px, wt, col, _, _)) in specs.iter().enumerate() {
                     let lay = te.layout(
                         &[Run {
@@ -396,7 +396,7 @@ impl SceneRenderer for DocumentScene {
             let path = ctx.episode_dir.join(file);
             if !path.is_file() {
                 return Err(Error::Scene(format!(
-                    "{who}: file 그림이 없다: {}",
+                    "{who}: file image not found: {}",
                     path.display()
                 )));
             }
@@ -441,7 +441,7 @@ impl SceneRenderer for DocumentScene {
                 }
                 Target::Chars { para, from, to } => {
                     let paper = c.paper.as_ref().ok_or_else(|| {
-                        Error::Scene(format!("{who}: highlight[{i}]: paper가 없습니다"))
+                        Error::Scene(format!("{who}: highlight[{i}]: there is no paper"))
                     })?;
                     let text = &paper.paragraphs[*para];
                     let mut out = Vec::new();
@@ -597,12 +597,12 @@ impl SceneRenderer for DocumentScene {
         Ok(())
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         if let Some(pages) = &self.pages {
             pages.draw(pm, ctx, log);
@@ -616,64 +616,79 @@ impl SceneRenderer for DocumentScene {
     }
 }
 
-/// 장면 종류 정의. 레지스트리와 `vengine schema`가 이것을 읽는다.
+/// Scene kind definition. The registry and `vengine schema` read it.
 pub const KIND: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     name: "document",
-    desc: "문서 페이지(그림 또는 종이)에 초점·형광펜·인용",
+    desc: "Focus, highlighter and quotes on a document page (image or paper)",
     fields: &[
         vengine_core::kind::field(
             "pages",
             "[{file?, rights?, paper?, focus?, highlight?, at?, dur?}]",
             false,
-            "비교하거나 순서대로 넘길 여러 페이지",
+            "Several pages to compare or turn in order",
         ),
         vengine_core::kind::field(
             "page_layout",
             r#""compare"|"turn""#,
             false,
-            "compare는 두 장, turn은 두 장 이상과 전환 시각",
+            "compare takes two pages; turn takes two or more, with turn times",
         ),
-        vengine_core::kind::field("file", "경로", false, "그림 페이지. paper와 둘 중 하나"),
-        vengine_core::kind::field("rights", "문자열", false, "file이면 필수"),
+        vengine_core::kind::field(
+            "file",
+            "path",
+            false,
+            "Image page. Use either this or paper",
+        ),
+        vengine_core::kind::field("rights", "string", false, "Required with file"),
         vengine_core::kind::field(
             "paper",
             "{title?, meta?, paragraphs}",
             false,
-            "종이 페이지. file과 둘 중 하나",
+            "Paper page. Use either this or file",
         ),
-        vengine_core::kind::field("credit", "문자열", false, "출처 글자"),
-        vengine_core::kind::field("focus", "배열", false, "구역 밖을 어둡게"),
+        vengine_core::kind::field("credit", "string", false, "Credit text"),
+        vengine_core::kind::field(
+            "focus",
+            "array",
+            false,
+            "Darkens everything outside the area",
+        ),
         vengine_core::kind::field(
             "highlight",
-            "배열",
+            "array",
             false,
-            "형광펜 또는 style: strike, cross, underline",
+            "Highlighter, or style: strike, cross, underline",
         ),
         vengine_core::kind::field(
             "quote",
             "[{at, until?, original, translation?}]",
             false,
-            "원문 + 번역 패널",
+            "Panel with the original and its translation",
         ),
         vengine_core::kind::field(
             "scroll_blur",
             "bool",
             false,
-            "한 페이지에서 빠른 세로 카메라 이동만 흐리게 한다. 기본값은 false다.",
+            "Blurs only fast vertical camera movement on a single page. Default false.",
         ),
-        vengine_core::kind::field("camera", "배열", false, "페이지 좌표 키프레임 카메라"),
+        vengine_core::kind::field(
+            "camera",
+            "array",
+            false,
+            "Keyframe camera in page coordinates",
+        ),
     ],
     example: r#"{"kind":"document","lines":["n01"],"paper":{"paragraphs":["가나다"]}}"#,
     build: kind_build,
     validate: kind_validate,
 };
 
-/// 장면 정의 s에 해당하는 렌더러를 생성한다.
+/// Creates the renderer for the scene definition s.
 fn kind_build(s: &Scene, _: &vengine_core::kind::SceneBuilder) -> Result<Box<dyn SceneRenderer>> {
     Ok(Box::new(DocumentScene::from_scene(s)?))
 }
 
-/// 장면 본문 body의 형식을 검사해 잘못된 필드와 이유를 반환한다.
+/// Checks the format of the scene body and returns the invalid fields and reasons.
 fn kind_validate(body: &serde_json::Value, _: vengine_core::BodyCheck<'_>) -> Vec<ValidationError> {
     validate_body("document", body)
 }

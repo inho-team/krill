@@ -11,7 +11,7 @@ use cmd::misc::{data_fetch, data_imagery, schema_cmd};
 use cmd::narration::narration_cmd;
 use vengine_render::{Failure, check, render};
 
-/// 명령행 요청을 실행하고 결과에 해당하는 종료 코드를 반환한다.
+/// Runs the command-line request and returns the matching exit code.
 fn main() -> ExitCode {
     let cmd = Cli::parse().cmd;
     let json = matches!(
@@ -85,20 +85,20 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         Err(Failure::LowConfidence(lines)) => {
-            eprintln!("일치도 0.8 미만 문장(파일은 썼다, 확인 필요):");
+            eprintln!("sentences that match below 0.8 (the files were written; check them):");
             for l in lines {
                 eprintln!("  {l}");
             }
             ExitCode::from(3)
         }
         Err(Failure::Other(m)) => {
-            eprintln!("오류: {m}");
+            eprintln!("error: {m}");
             ExitCode::from(1)
         }
     }
 }
 
-/// `--json` 실패 객체. 이미 결과를 쓴 경우(`Reported`)는 None.
+/// Failure object for `--json`. None when the result was already written (`Reported`).
 fn failure_json(f: &Failure) -> Option<serde_json::Value> {
     let (verdict, errors): (&str, Vec<serde_json::Value>) = match f {
         Failure::Reported(_) => return None,

@@ -11,7 +11,7 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
             || v["data"][0].get("image").is_none()
         {
             errors.push(
-                "image_mode는 항목별 그림을 넣은 막대의 top 또는 silhouette이어야 합니다.".into(),
+                "image_mode must be top or silhouette, on bars with an image for each item.".into(),
             );
         }
     }
@@ -20,12 +20,12 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
         .filter(|rows| rows.iter().any(|d| d.get("image").is_some()))
     {
         if v["type"] != "bar" || v.get("steps").is_some() {
-            errors.push("항목 그림은 steps가 없는 막대 차트에서 사용합니다.".into());
+            errors.push("Item images are only for bar charts without steps.".into());
         }
         for (i, d) in rows.iter().enumerate() {
             for key in ["image", "rights"] {
                 if d[key].as_str().is_none_or(|s| s.trim().is_empty()) {
-                    errors.push(format!("data[{i}].{key}가 필요합니다."));
+                    errors.push(format!("data[{i}].{key} is required."));
                 }
             }
         }

@@ -1,4 +1,4 @@
-# 맥북과 CI가 같은 버전으로 빌드하고 검사한다. 올릴 때는 새 clippy 지적을 함께 고친다.
+# The local Mac and CI build and check with the same version. When raising it, fix new clippy findings too.
 [toolchain]
 channel = "1.88.0"
 components = ["rustfmt", "clippy"]

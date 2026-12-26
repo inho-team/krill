@@ -26,14 +26,14 @@ impl Icon {
     }
 }
 
-/// 둥근 사각형을 경로 묶음에 더한다.
+/// Adds a rounded rectangle to the path.
 fn push_round_rect(pb: &mut PathBuilder, x: f32, y: f32, w: f32, h: f32, r: f32) {
     if let Some(p) = round_rect_path(x, y, w, h, r) {
         pb.push_path(&p);
     }
 }
 
-/// 아이콘 경로와 채우기 규칙(집은 문을 구멍으로 뚫으려고 EvenOdd). 네모는 None(기존 사각형 그리기를 그대로 쓴다).
+/// Icon path and fill rule (EvenOdd so that the house can have its door as a hole). None for a square (uses the existing rectangle drawing).
 fn path(icon: Icon, cx: f32, cy: f32, sz: f32) -> Option<(Path, FillRule)> {
     let h = sz / 2.0;
     let mut pb = PathBuilder::new();
@@ -88,7 +88,7 @@ fn path(icon: Icon, cx: f32, cy: f32, sz: f32) -> Option<(Path, FillRule)> {
     pb.finish().map(|p| (p, rule))
 }
 
-/// 아이콘 하나를 그린다. `empty`면 테두리만(선 두께 `line`).
+/// Draws one icon. Only the outline when `empty` (line width `line`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw(
     pm: &mut Pixmap,

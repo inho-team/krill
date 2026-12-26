@@ -27,26 +27,26 @@ impl Spec {
                 .is_none_or(|s| s.trim().is_empty())
             || b.rights.trim().is_empty()
         {
-            return Err("backdrop에는 file 또는 clip 하나와 rights가 필요합니다.".into());
+            return Err("backdrop needs exactly one of file and clip, plus rights".into());
         }
         if b.blur.is_some_and(|n| n > 120) || b.dim.is_some_and(|d| !(0.0..=1.0).contains(&d)) {
-            return Err("backdrop.blur는 0~120, dim은 0~1이어야 합니다.".into());
+            return Err("backdrop.blur must be between 0 and 120, and dim between 0 and 1".into());
         }
         if b.clip.is_some() {
             #[cfg(not(feature = "footage"))]
-            return Err("영상 배경은 footage 기능이 필요합니다.".into());
+            return Err("a video background needs the footage feature".into());
             #[cfg(feature = "footage")]
             if b.start.unwrap_or(0.) < 0. || b.out.is_none_or(|out| out <= b.start.unwrap_or(0.)) {
-                return Err("영상 배경에는 0 ≤ in < out인 구간이 필요합니다.".into());
+                return Err("a video background needs a range with 0 ≤ in < out".into());
             }
         } else if b.start.is_some() || b.out.is_some() {
-            return Err("사진 배경에는 in, out을 쓰지 않습니다.".into());
+            return Err("a photo background does not use in or out".into());
         }
         Ok(b)
     }
 }
 
-/// 본문의 `backdrop` 검사. 없으면 오류도 없다.
+/// Checks `backdrop` in the body. No error when it is absent.
 pub fn validate(v: &Value) -> Vec<String> {
     let mut errors = Vec::new();
     if let Some(b) = v.get("backdrop") {
@@ -65,7 +65,7 @@ pub struct Backdrop {
     dim: f32,
 }
 
-/// 본문에 `backdrop`이 있으면 준비해서 돌려준다. 없으면 `None`.
+/// Prepares and returns `backdrop` when the body has it. Otherwise `None`.
 pub fn prepare(scene: &Scene, body: &Value, ctx: &PrepareCtx) -> Result<Option<Backdrop>, Error> {
     let Some(v) = body.get("backdrop") else {
         return Ok(None);
@@ -114,7 +114,7 @@ impl Backdrop {
         }
     }
 
-    /// 프레임 정보 ctx에 맞춰 대상 캔버스 pm에 배경을 그린다.
+    /// Draws the background onto the canvas pm for the frame information ctx.
     pub fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         if let Some(photo) = &self.photo {
             pm.draw_pixmap(

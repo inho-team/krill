@@ -5,33 +5,33 @@ pub use vengine_core::kind::Field;
 use vengine_core::kind::field as f;
 use vengine_overlay::schema as overlay;
 
-pub const DOC: &str = "vengine schema <종류> --json";
+pub const DOC: &str = "vengine schema <kind> --json";
 
 pub const EPISODE: &[Field] = &[
     f(
         "channel",
-        "문자열",
+        "string",
         true,
-        "채널 이름. 테마 폴더의 <channel>.toml을 읽고, 없으면 내장 테마를 쓴다",
+        "Channel name. Reads <channel>.toml in the theme folder, or uses the built-in theme when there is none",
     ),
     f(
         "format",
         "{aspect, fps}",
         true,
-        "aspect \"16:9\"(1920×1080) | \"9:16\"(1080×1920), fps 보통 30",
+        "aspect \"16:9\" (1920×1080) | \"9:16\" (1080×1920), fps usually 30",
     ),
     f(
         "timing",
         "{lead_in, gap, add_gap, outro}",
         false,
-        "새 회차는 lead_in을 0으로 지정하고 쇼츠는 outro도 0으로 둔다. 생략하면 기존 기본값 0.6초와 2.2초를 쓴다. add_gap이 true일 때만 gap(초)을 더한다",
+        "New episodes set lead_in to 0, and shorts set outro to 0 as well. When omitted, the old defaults of 0.6 and 2.2 seconds are used. gap (seconds) is added only when add_gap is true",
     ),
-    f("lines", "배열", true, "문장(`vengine schema line`)"),
+    f("lines", "array", true, "Sentences (`vengine schema line`)"),
     f(
         "scenes",
-        "배열",
+        "array",
         true,
-        "장면(`vengine schema scene`, 종류별 `vengine schema <kind>`)",
+        "Scenes (`vengine schema scene`; per kind, `vengine schema <kind>`)",
     ),
     f(
         "audio",
@@ -41,90 +41,95 @@ pub const EPISODE: &[Field] = &[
     ),
     f(
         "audio_dir",
-        "경로",
+        "path",
         false,
-        "문장별 WAV 폴더(JSON 폴더 기준, 기본 audio/). render --audio가 우선",
+        "Folder of the sentence WAVs (relative to the JSON folder, default audio/). render --audio takes precedence",
     ),
     f(
         "base_dir",
-        "경로",
+        "path",
         false,
-        "상대 에셋 경로의 기준 폴더(기본 JSON 폴더)",
+        "Base folder for relative asset paths (default: the JSON folder)",
     ),
     f(
         "overlays",
-        "배열",
+        "array",
         false,
-        "장면 경계를 넘는 오버레이(`vengine schema overlay`)",
+        "Overlays that cross scene boundaries (`vengine schema overlay`)",
     ),
 ];
 
 pub const LINE: &[Field] = &[
-    f("id", "문자열", true, "n01부터. 중복 불가"),
-    f("narration", "문자열", true, "읽는 대로 쓴 낭독문"),
+    f("id", "string", true, "From n01. Must be unique"),
+    f(
+        "narration",
+        "string",
+        true,
+        "Narration text, written as it is read aloud",
+    ),
     f(
         "caption",
-        "[[글, 색], ...]",
+        "[[text, color], ...]",
         false,
-        "자막 조각. 색 w|y|r|g. 비우면 narration이 자막",
+        "Subtitle pieces. Color w|y|r|g. When empty, narration is the subtitle",
     ),
     f(
         "question",
         "\"main\"|\"sub\"",
         false,
-        "질문-답 구조. main은 첫 3초 질문 하나, 7문장 이상 본편의 sub는 3개 이상, sub 다음 문장은 답",
+        "Question-answer structure. main is the one question in the first 3 seconds; a full video with 7 or more sentences has at least 3 subs; the sentence after a sub is its answer",
     ),
     f(
         "beat",
-        "문자열",
+        "string",
         false,
-        "전개 역할 hook|context|person|event|issue|evidence|counter|compare|outlook|close. 없으면 앞 문장에서 이어받는다",
+        "Role in the story: hook|context|person|event|issue|evidence|counter|compare|outlook|close. Inherited from the previous sentence when omitted",
     ),
 ];
 
 pub const SCENE: &[Field] = &[
-    f("kind", "문자열", true, "장면 종류(아래 목록)"),
+    f("kind", "string", true, "Scene kind (listed below)"),
     f(
         "lines",
-        "문장 id 배열",
+        "array of sentence ids",
         true,
-        "맡는 문장. 대본 순서상 연속·겹침 없음. title만 비운다",
+        "Sentences it covers. Consecutive in script order, without overlap. Only title leaves it empty",
     ),
     f(
         "credit_detail",
-        "문자열",
+        "string",
         false,
-        "엔딩 credit에 대응하는 공개용 원본 URL·라이선스·변경 사항",
+        "Original URL, license and changes to publish for the ending credit",
     ),
     f(
         "credit_inline",
-        "불리언",
+        "boolean",
         false,
-        "자료의 credit을 엔딩과 설명란 외에 해당 장면에도 표시한다(기본 false)",
+        "Shows the material's credit in the scene itself too, besides the ending and the description (default false)",
     ),
     f(
         "signature",
-        "불리언",
+        "boolean",
         false,
-        "기존 회차의 1.6초 시그니처다. 새 회차에서는 생략한다.",
+        "The 1.6-second signature of older episodes. Omit it in new episodes.",
     ),
     f(
         "screen",
-        "문자열",
+        "string",
         false,
-        "화면 목록 번호(S-0001). 이 엔진은 값을 받기만 하고 검사하지 않는다",
+        "Screen catalog number (S-0001). This engine accepts the value but does not check it",
     ),
     f(
         "overlays",
-        "배열",
+        "array",
         false,
-        "장면 위·자막 아래 글자·표지·강조(모든 종류). 항목은 `vengine schema overlay`",
+        "Text, labels and emphasis above the scene and below the subtitles (every kind). For items see `vengine schema overlay`",
     ),
     f(
         "transition",
         "{type, dur?, part?}",
         false,
-        "첫 장면에는 쓸 수 없습니다. dissolve|dip_black|dip_white|zoom|slide|glitch|page|book 중 하나를 씁니다. dur은 0초 초과 1.0초 이하이며 book은 4.0초까지 허용합니다. part는 book에서만 쓰는 부 번호입니다.",
+        "Not allowed on the first scene. Use one of dissolve|dip_black|dip_white|zoom|slide|glitch|page|book. dur is over 0 and up to 1.0 seconds; book allows up to 4.0 seconds. part is a part number used only by book.",
     ),
 ];
 
@@ -151,7 +156,7 @@ fn find(kind: &str) -> Result<Value, String> {
 
 fn unknown(kind: &str) -> String {
     format!(
-        "알 수 없는 종류: {kind} (episode, line, scene, overlay, {})",
+        "unknown kind: {kind} (episode, line, scene, overlay, {})",
         names()
     )
 }
@@ -164,7 +169,7 @@ fn overlay_json() -> Value {
                    "example": serde_json::from_str::<Value>(d.example).unwrap_or(Value::Null)})
         })
         .collect();
-    json!({"name": "overlay", "desc": "episode와 장면의 overlays 항목. 종류(type)마다 common과 fields를 함께 쓴다",
+    json!({"name": "overlay", "desc": "Items of overlays in the episode and scenes. For each type, use common together with fields",
            "common": fields_json(overlay::COMMON), "types": types})
 }
 
@@ -176,7 +181,7 @@ fn names() -> String {
         .join(", ")
 }
 
-/// `--json`: 종류를 주면 그 종류만, 없으면 전체.
+/// `--json`: only the given kind, or everything when none is given.
 pub fn to_json(kind: Option<&str>) -> Result<Value, String> {
     match kind {
         Some(k) => find(k),
@@ -199,7 +204,7 @@ fn table(title: &str, fs: &[Field]) -> String {
         s.push_str(&format!(
             "  {}{pad}  {}  {}  {}\n",
             x.name,
-            if x.required { "필수" } else { "선택" },
+            if x.required { "required" } else { "optional" },
             x.ty,
             x.desc
         ));
@@ -207,30 +212,33 @@ fn table(title: &str, fs: &[Field]) -> String {
     s
 }
 
-/// 장면 종류 kind의 스키마를 읽기 쉬운 텍스트로 변환한다.
+/// Converts the schema of a scene kind to readable text.
 pub fn to_text(kind: Option<&str>) -> Result<String, String> {
     let mut s = String::new();
     match kind {
         None => {
-            s.push_str(&table("episode(최상위)", EPISODE));
+            s.push_str(&table("episode (top level)", EPISODE));
             s.push('\n');
-            s.push_str(&table("line(lines 항목)", LINE));
+            s.push_str(&table("line (items of lines)", LINE));
             s.push('\n');
-            s.push_str(&table("scene(장면 공통)", SCENE));
-            s.push_str("\n장면 종류(`vengine schema <종류>`로 필드를 본다)\n");
+            s.push_str(&table("scene (shared by scenes)", SCENE));
+            s.push_str("\nScene kinds (see the fields with `vengine schema <kind>`)\n");
             for k in crate::registry::kinds() {
                 s.push_str(&format!("  {:<9} {}\n", k.name, k.desc));
             }
         }
-        Some("episode") => s.push_str(&table("episode(최상위)", EPISODE)),
-        Some("line" | "lines") => s.push_str(&table("line(lines 항목)", LINE)),
-        Some("scene" | "scenes") => s.push_str(&table("scene(장면 공통)", SCENE)),
+        Some("episode") => s.push_str(&table("episode (top level)", EPISODE)),
+        Some("line" | "lines") => s.push_str(&table("line (items of lines)", LINE)),
+        Some("scene" | "scenes") => s.push_str(&table("scene (shared by scenes)", SCENE)),
         Some("overlay" | "overlays") => {
-            s.push_str(&table("overlay(overlays 항목 공통)", overlay::COMMON));
+            s.push_str(&table(
+                "overlay (shared by items of overlays)",
+                overlay::COMMON,
+            ));
             for d in overlay::DEFS {
                 s.push('\n');
                 s.push_str(&table(&format!("{} — {}", d.name, d.desc), d.fields));
-                s.push_str(&format!("  예시  {}\n", d.example));
+                s.push_str(&format!("  example  {}\n", d.example));
             }
         }
         Some(k) => {
@@ -240,15 +248,15 @@ pub fn to_text(kind: Option<&str>) -> Result<String, String> {
                 .ok_or_else(|| unknown(k))?;
             s.push_str(&table(
                 &format!(
-                    "{} — {} (장면 공통 필드 kind·lines·signature·screen·overlays·transition 외)",
+                    "{} — {} (besides the shared scene fields kind, lines, signature, screen, overlays, transition)",
                     x.name, x.desc
                 ),
                 x.fields,
             ));
-            s.push_str(&format!("\n예시\n  {}\n", x.example));
+            s.push_str(&format!("\nexample\n  {}\n", x.example));
         }
     }
-    s.push_str(&format!("\n하위 항목 세부: {DOC}\n"));
+    s.push_str(&format!("\nDetails of nested items: {DOC}\n"));
     Ok(s)
 }
 
@@ -261,7 +269,7 @@ mod tests {
         fs.iter().map(|f| f.name).collect()
     }
 
-    /// 표의 최상위·문장 필드 = 모델을 직렬화한 키. 모델에 필드를 더하거나 빼면 여기서 걸린다.
+    /// Top-level and sentence fields in the table = keys of the serialized model. Adding or removing a model field is caught here.
     #[test]
     fn episode_and_line_tables_match_model() {
         let ep: vengine_core::Episode = serde_json::from_value(json!({
@@ -293,7 +301,7 @@ mod tests {
     fn kinds_are_unique_and_examples_parse() {
         let mut seen = BTreeSet::new();
         for k in crate::registry::kinds() {
-            assert!(seen.insert(k.name), "중복 종류 {}", k.name);
+            assert!(seen.insert(k.name), "duplicate kind {}", k.name);
             let v: Value =
                 serde_json::from_str(k.example).unwrap_or_else(|e| panic!("{}: {e}", k.name));
             assert_eq!(v["kind"], k.name);
@@ -301,7 +309,7 @@ mod tests {
             for f in k.fields.iter().filter(|f| f.required) {
                 assert!(
                     body.contains_key(f.name),
-                    "{} 예시에 필수 필드 {}가 없다",
+                    "the {} example lacks required field {}",
                     k.name,
                     f.name
                 );

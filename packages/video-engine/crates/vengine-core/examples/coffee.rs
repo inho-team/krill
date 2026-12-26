@@ -9,9 +9,9 @@ enum PaintMode {
     Stroke(f32),
 }
 
-/// 첫 번째 명령행 인자로 받은 PNG 경로에 커피 일러스트를 저장한다.
+/// Saves a coffee illustration to the PNG path given as the first command-line argument.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut canvas = Pixmap::new(1600, 2000).ok_or("캔버스를 만들지 못했다")?;
+    let mut canvas = Pixmap::new(1600, 2000).ok_or("failed to create the canvas")?;
     let transform = Transform::from_scale(3.2, 3.2);
     let mut draw = |color: &str,
                     commands: &str,
@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut tokens = commands.split_whitespace();
         while let Some(command) = tokens.next() {
             let mut coordinate = || -> Result<f32, Box<dyn std::error::Error>> {
-                Ok(tokens.next().ok_or("좌표가 모자라다")?.parse()?)
+                Ok(tokens.next().ok_or("not enough coordinates")?.parse()?)
             };
             match command {
                 "M" => builder.move_to(coordinate()?, coordinate()?),
@@ -37,14 +37,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "Q" => builder.quad_to(coordinate()?, coordinate()?, coordinate()?, coordinate()?),
                 "E" => builder.push_oval(
                     Rect::from_xywh(coordinate()?, coordinate()?, coordinate()?, coordinate()?)
-                        .ok_or("타원의 크기가 잘못됐다")?,
+                        .ok_or("invalid ellipse size")?,
                 ),
                 "Z" => builder.close(),
-                _ => return Err(format!("모르는 명령: {command}").into()),
+                _ => return Err(format!("unknown command: {command}").into()),
             }
         }
-        let path = builder.finish().ok_or("빈 경로다")?;
-        let paint = solid_paint(parse_hex(&format!("#{color}")).ok_or("색 표기가 잘못됐다")?);
+        let path = builder.finish().ok_or("empty path")?;
+        let paint = solid_paint(parse_hex(&format!("#{color}")).ok_or("invalid color")?);
         match mode {
             PaintMode::Fill => canvas.fill_path(&path, &paint, FillRule::Winding, transform, None),
             PaintMode::Stroke(width) => canvas.stroke_path(
@@ -280,7 +280,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     canvas.save_png(
         std::env::args()
             .nth(1)
-            .ok_or("저장할 PNG 경로가 필요하다")?,
+            .ok_or("a PNG path to save to is required")?,
     )?;
     Ok(())
 }

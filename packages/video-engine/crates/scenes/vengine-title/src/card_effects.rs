@@ -46,7 +46,7 @@ pub(crate) enum Effect {
 }
 
 impl Effect {
-    /// 글자 엔진 te와 카드 본문 body, 색상 ink 및 배율 scale로 카운트다운을 준비한다.
+    /// Prepares a countdown with the text engine te, the card body, color ink and scale.
     pub fn countdown(te: &TextEngine, body: &Countdown, ink: [u8; 4], scale: f32) -> Self {
         let (numbers, px) = match body.style {
             CountdownStyle::CalendarGrid => (1..=body.start + 1, 31.0),
@@ -65,7 +65,7 @@ impl Effect {
         Self::Countdown(body.style, pages)
     }
 
-    /// 글자 엔진 te와 카드 본문 body, 색상 ink 및 배율 scale로 비교 효과를 준비한다.
+    /// Prepares a balance effect with the text engine te, the card body, color ink and scale.
     pub fn balance(te: &TextEngine, body: &Balance, ink: [u8; 4], scale: f32) -> Self {
         let label = |item: &BalanceItem| {
             te.layout(
@@ -84,7 +84,7 @@ impl Effect {
         }
     }
 
-    /// 글자 엔진 te로 ctx의 프레임을 pm에 그린다. top과 bottom은 세로 범위, scale은 배율, log는 글자 기록이다.
+    /// Draws the frame of ctx onto pm with the text engine te. top and bottom are the vertical range, scale the scale, and log the text record.
     pub fn draw(
         &self,
         te: &TextEngine,

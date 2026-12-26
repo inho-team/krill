@@ -24,36 +24,36 @@ use vengine_text::{Align, Layout, Run, TextEngine, Weight};
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// 엔진이 그리는 아이콘 이름
+/// Names of the icons the engine draws
 pub const ICONS: [&str; 10] = [
     "person", "building", "factory", "money", "document", "globe", "ship", "oil", "chip", "bank",
 ];
 
-/// 글자 크기
+/// Font sizes
 const LABEL_PX: f32 = 34.0;
 const EDGE_PX: f32 = 30.0;
 const HEADING_PX: f32 = 56.0;
-/// 노드 원 반지름(기본, 최소)
+/// Node circle radius (default, minimum)
 const R_WIDE: f32 = 62.0;
 const R_TALL: f32 = 58.0;
 const R_MIN: f32 = 34.0;
-/// 원과 아래 라벨 사이
+/// Between the circle and the label below it
 const LABEL_GAP: f32 = 12.0;
-/// 원과 오른쪽 라벨 사이(9:16 한 줄 1–2개일 때)
+/// Between the circle and the label to its right (1–2 per row at 9:16)
 const SIDE_GAP: f32 = 18.0;
-/// 무대. 1920×1080·1080×1920 기준 값을 화면 크기 비율로 쓴다(패널 안처럼 작은 화면에서도 같은 비율).
-/// 16:9: 좌우 80/1840, 위 70(제목 없을 때), 아래 끝 820(자막 띠 위).
+/// Stage. Values for 1920×1080 and 1080×1920 are used as ratios of the screen size (the same ratios on small screens such as inside panels).
+/// 16:9: left and right 80/1840, top 70 (without a heading), bottom 820 (above the subtitle band).
 #[derive(Clone, Copy)]
 struct Stage {
     x0: f32,
     x1: f32,
-    /// 16:9 무대 아래 끝
+    /// Bottom of the 16:9 stage
     bottom: f32,
-    /// 9:16 위 영역 끝, 아래 영역, 자막 띠
+    /// 9:16: end of the upper area, the lower area, the subtitle band
     a_end: f32,
     b: (f32, f32),
     band: (f32, f32),
-    /// 기본 반지름(짧은 변 1080 기준 비율)
+    /// Default radius (ratio with the short side at 1080)
     r0: f32,
 }
 
@@ -84,7 +84,7 @@ impl Stage {
         }
     }
 
-    /// 제목이 없을 때 무대 위 끝
+    /// Top of the stage without a heading
     fn top((w, h): (u32, u32)) -> f32 {
         if w < h {
             h as f32 * 140.0 / 1920.0
@@ -101,7 +101,7 @@ struct NodeR {
     label: Option<(Layout, Layout)>,
     pieces: Vec<Piece>,
     badge: Option<Pixmap>,
-    /// 강조 구간 (at, until)
+    /// Highlighted periods (at, until)
     hi: Vec<(f32, Option<f32>)>,
 }
 
@@ -144,7 +144,7 @@ pub struct FlowScene {
 }
 
 impl FlowScene {
-    /// 장면 정의 s를 읽어 렌더링에 사용할 객체를 만든다.
+    /// Builds the object used for rendering from the scene definition s.
     pub fn from_scene(s: &Scene) -> Result<Self> {
         Ok(FlowScene {
             scene: s.clone(),
@@ -154,10 +154,10 @@ impl FlowScene {
     }
 
     fn who(&self) -> String {
-        format!("flow 장면 [{}]", self.scene.lines.join(", "))
+        format!("flow scene [{}]", self.scene.lines.join(", "))
     }
 
-    /// 준비된 노드 원 가운데(화면 px). 준비 전이면 빈 목록.
+    /// Centers of the prepared node circles (screen px). Empty before preparation.
     pub fn node_centers(&self) -> Vec<(String, (f32, f32))> {
         self.ready
             .as_ref()
@@ -165,19 +165,19 @@ impl FlowScene {
             .unwrap_or_default()
     }
 
-    /// 노드 원 반지름(px). 준비 전이면 0.
+    /// Radius of the node circles (px). 0 before preparation.
     pub fn node_radius(&self) -> f32 {
         self.ready.as_ref().map_or(0.0, |r| r.r)
     }
 }
 
-/// 원형으로 자른 그림(지름 d)
+/// Image cropped to a circle (diameter d)
 fn round_badge(path: &std::path::Path, d: u32) -> std::result::Result<Pixmap, String> {
     let img = vengine_image::load_fitted(path, d, d, vengine_image::Fit::Cover)?;
-    let mut out = Pixmap::new(d, d).ok_or("배지 크기가 0이다")?;
+    let mut out = Pixmap::new(d, d).ok_or("badge size is 0")?;
     let half = d as f32 / 2.0;
     let Some(circle) = PathBuilder::from_circle(half, half, half) else {
-        return Err("배지 원을 만들 수 없다".into());
+        return Err("cannot make the badge circle".into());
     };
     let ox = (d as f32 - img.width() as f32) / 2.0;
     let oy = (d as f32 - img.height() as f32) / 2.0;
@@ -204,7 +204,7 @@ fn round_badge(path: &std::path::Path, d: u32) -> std::result::Result<Pixmap, St
 }
 
 impl SceneRenderer for FlowScene {
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let who = self.who();
         let body = check(&self.scene.body)
@@ -314,9 +314,9 @@ impl SceneRenderer for FlowScene {
             nodes
                 .iter()
                 .position(|n| n.id == id)
-                .ok_or_else(|| Error::Scene(format!("{who}: edges: 노드 {id}를 찾지 못했습니다")))
+                .ok_or_else(|| Error::Scene(format!("{who}: edges: node {id} not found")))
         };
-        // 연결마다 시작 노드와 끝 노드의 번호
+        // Index of the start and end node of each connection
         let ends = body
             .edges
             .iter()
@@ -418,12 +418,12 @@ impl SceneRenderer for FlowScene {
         Ok(())
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         let Some(rd) = &self.ready else { return };
         let bg = rd.bg;
@@ -684,7 +684,7 @@ impl SceneRenderer for FlowScene {
     }
 }
 
-/// 양 끝에서 단계 축에 평행하게 출입하는 띠를 앞에서부터 그린다.
+/// Draws a band from its front, leaving and entering parallel to the stage axis at both ends.
 fn draw_band(
     pm: &mut Pixmap,
     a: (f32, f32),
@@ -737,7 +737,7 @@ fn draw_band(
     prefix(0.72).2
 }
 
-/// 자막 띠: 16:9는 아래 22%, 9:16은 세로 55–70%
+/// Subtitle band: the bottom 22% at 16:9, 55–70% of the height at 9:16
 fn in_caption_band(y: f32, bh: f32, (w, h): (f32, f32)) -> bool {
     let (b0, b1) = if w < h {
         (0.55 * h, 0.70 * h)
@@ -747,43 +747,43 @@ fn in_caption_band(y: f32, bh: f32, (w, h): (f32, f32)) -> bool {
     y < b1 && y + bh > b0
 }
 
-/// 장면 종류 정의. 레지스트리와 `vengine schema`가 이것을 읽는다.
+/// Scene kind definition. The registry and `vengine schema` read it.
 pub const KIND: vengine_core::kind::KindDef = vengine_core::kind::KindDef {
     name: "flow",
-    desc: "노드와 화살표 흐름도",
+    desc: "Flowchart of nodes and arrows",
     fields: &[
         vengine_core::kind::field(
             "nodes",
             "[{id, label?, icon?, image?, rights?, x?, y?, rank?, at?}]",
             true,
-            "노드 1–16개",
+            "1–16 nodes",
         ),
         vengine_core::kind::field(
             "edges",
             "[{from, to, label?, style?, value?, at?, dur?}]",
             false,
-            "화살표 또는 양수 value에 비례하는 띠",
+            "Arrows, or bands proportional to a positive value",
         ),
         vengine_core::kind::field(
             "bidirectional",
-            "불리언",
+            "boolean",
             false,
-            "두 노드 사이의 반대 방향 화살표를 평행하게 배치",
+            "Places opposite arrows between two nodes in parallel",
         ),
-        vengine_core::kind::field("highlight", "[{id, at?, ...}]", false, "노드 강조"),
-        vengine_core::kind::field("heading", "문자열", false, "왼쪽 위 제목"),
+        vengine_core::kind::field("highlight", "[{id, at?, ...}]", false, "Node highlights"),
+        vengine_core::kind::field("heading", "string", false, "Heading at the top left"),
     ],
     example: r#"{"kind":"flow","lines":["n01"],"nodes":[{"id":"a","label":"가"}]}"#,
     build: kind_build,
     validate: kind_validate,
 };
 
-/// 장면 정의 s에 해당하는 렌더러를 생성한다.
+/// Creates the renderer for the scene definition s.
 fn kind_build(s: &Scene, _: &vengine_core::kind::SceneBuilder) -> Result<Box<dyn SceneRenderer>> {
     Ok(Box::new(FlowScene::from_scene(s)?))
 }
 
-/// 장면 본문 body의 형식을 검사해 잘못된 필드와 이유를 반환한다.
+/// Checks the format of the scene body and returns the invalid fields and reasons.
 fn kind_validate(body: &serde_json::Value, _: vengine_core::BodyCheck<'_>) -> Vec<ValidationError> {
     validate_body("flow", body)
 }

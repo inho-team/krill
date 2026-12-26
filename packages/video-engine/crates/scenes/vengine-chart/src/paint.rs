@@ -21,7 +21,7 @@ pub(crate) fn fill_rect(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, c: [u8;
     }
 }
 
-/// 폭이 2px 미만이면서 양 끝이 서로 다른 픽셀 안에 걸친 사각형은 tiny-skia의 안티앨리어싱 사각형 채우기에서 안쪽 폭이 0이 되어 debug 빌드가 멈춘다(hairline_aa.rs `debug_assert!(false)`). 그런 얇은 가로 구간은 정수 픽셀 경계에 맞추고 최소 1px로 그린다.
+/// A rectangle narrower than 2px whose two ends fall in different pixels gets an inner width of 0 in tiny-skia's anti-aliased rectangle fill, which stops a debug build (`debug_assert!(false)` in hairline_aa.rs). Such thin horizontal spans are snapped to whole pixel boundaries and drawn at least 1px wide.
 pub(crate) fn snap_thin_span(x: f32, w: f32) -> (f32, f32) {
     if !(w > 0.0 && w < 2.0) {
         return (x, w);
@@ -128,7 +128,7 @@ pub(crate) fn stroke_round_rect(
     }
 }
 
-/// WCAG 상대 휘도
+/// WCAG relative luminance
 pub(crate) fn rel_luminance(c: [u8; 4]) -> f32 {
     let lin = |v: u8| {
         let v = v as f32 / 255.0;
@@ -141,7 +141,7 @@ pub(crate) fn rel_luminance(c: [u8; 4]) -> f32 {
     0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
 }
 
-/// a를 b 쪽으로 k만큼 섞은 색
+/// a mixed toward b by k
 pub(crate) fn mix(a: [u8; 4], b: [u8; 4], k: f32) -> [u8; 4] {
     let f = |i: usize| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * k).round() as u8;
     [f(0), f(1), f(2), 255]
@@ -175,7 +175,7 @@ pub(crate) fn stroke_circle(
     }
 }
 
-/// 화면 pm의 (x, y)에 너비 w와 높이 h인 사각형 외곽을 두께 width, 색 c와 불투명도 alpha로 그린다.
+/// Draws the outline of a rectangle of width w and height h at (x, y) on pm with thickness width, color c and opacity alpha.
 pub(crate) fn stroke_rect(
     pm: &mut Pixmap,
     (x, y, w, h): (f32, f32, f32, f32),
@@ -203,12 +203,12 @@ pub(crate) fn stroke_rect(
     }
 }
 
-/// 12시에서 시계 방향 각도 a(라디안)의 반지름 r 점
+/// Point at radius r and angle a (radians) clockwise from 12 o'clock
 pub(crate) fn polar(cx: f32, cy: f32, r: f32, a: f32) -> (f32, f32) {
     (cx + r * a.sin(), cy - r * a.cos())
 }
 
-/// 고리 조각(안쪽 r0, 바깥 r1, 각도 a0→a1). 1도 이하 간격의 꺾은선으로 근사한다.
+/// Ring segment (inner r0, outer r1, angles a0→a1). Approximated by line segments of at most 1 degree.
 pub(crate) fn sector_path(cx: f32, cy: f32, r0: f32, r1: f32, a0: f32, a1: f32) -> Option<Path> {
     if (a1 - a0).partial_cmp(&1e-4) != Some(std::cmp::Ordering::Greater) {
         return None;

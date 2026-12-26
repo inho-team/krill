@@ -214,13 +214,13 @@ fn scale(v: &Value, c: &mut Canvas, u: f32, top: f32) {
     }
 }
 
-/// 호·시계·세로 눈금이 쓰는 세로 범위의 아래 끝. 자막 띠(16:9는 아래 22%, 9:16은 세로 55~70%)의 위에 머문다.
+/// Lower end of the vertical range used by the arc, clock and vertical scale. Stays above the subtitle band (the bottom 22% at 16:9, 55–70% of the height at 9:16).
 fn area_bottom(c: &Canvas) -> f32 {
     let h = c.ctx.size.1 as f32;
     h * if c.g.tall { 0.53 } else { 0.74 }
 }
 
-/// 표지 하나: `from`에서 `to`로 `at`부터 `dur`초 동안 움직인다.
+/// One marker: moves from `from` to `to` over `dur` seconds from `at`.
 struct Mark {
     label: String,
     from: f64,

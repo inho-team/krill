@@ -1,21 +1,21 @@
 use serde::Deserialize;
 use tiny_skia::Pixmap;
 
-/// 흐림 반지름 상한(1080p 기준 px)
+/// Maximum blur radius (px at 1080p)
 pub const BLUR_MAX: f32 = 60.0;
-/// 필름 그레인 세기 상한(픽셀 값 진폭, 0–255 기준). map의 기본 그레인은 4.5다.
+/// Maximum film grain strength (pixel value amplitude, 0–255). The default grain of map is 4.5.
 pub const GRAIN_MAX: f32 = 30.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GradeMode {
-    /// 흑백
+    /// Black and white
     Mono,
-    /// 세피아(옛 사진)
+    /// Sepia (old photo)
     Sepia,
-    /// 밝기를 `color`로 물들인다
+    /// Tints the brightness with `color`
     Tint,
-    /// 검정으로 어둡게
+    /// Darkens toward black
     Dim,
 }
 
@@ -26,27 +26,27 @@ fn one() -> f32 {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grade {
-    /// 색 처리. 없으면 색은 그대로 두고 흐림·질감만 건다.
+    /// Color treatment. Without it, colors stay as they are and only blur and texture apply.
     #[serde(default)]
     pub mode: Option<GradeMode>,
-    /// 0–1. 원본과 처리 결과를 섞는 비율(dim은 어둡게 하는 정도)
+    /// 0–1. How much of the result is mixed with the original (for dim, how dark it gets)
     #[serde(default = "one")]
     pub strength: f32,
-    /// tint 색 `"#RRGGBB"`
+    /// tint color `"#RRGGBB"`
     #[serde(default)]
     pub color: Option<String>,
-    /// 흐림 반지름(1080p 기준 px, 0이면 흐리지 않는다)
+    /// Blur radius (px at 1080p; 0 means no blur)
     #[serde(default)]
     pub blur: f32,
-    /// 가장자리 어둡게(0–1). 0.5 안팎이면 "자료 화면" 느낌, 1이면 모서리가 거의 검다.
+    /// Darkens the edges (0–1). About 0.5 looks like archive footage; at 1 the corners are almost black.
     #[serde(default)]
     pub vignette: f32,
-    /// 필름 그레인 진폭(0–`GRAIN_MAX`, 픽셀 값 단위). 6–12가 옛 필름 정도다.
+    /// Film grain amplitude (0–`GRAIN_MAX`, in pixel values). 6–12 looks like old film.
     #[serde(default)]
     pub grain: f32,
 }
 
-/// `"#RRGGBB"`를 RGB로
+/// Converts `"#RRGGBB"` to RGB
 pub fn parse_hex(s: &str) -> Option<[u8; 3]> {
     let h = s.strip_prefix('#')?;
     if h.len() != 6 || !h.is_ascii() {
@@ -57,51 +57,51 @@ pub fn parse_hex(s: &str) -> Option<[u8; 3]> {
 }
 
 impl Grade {
-    /// 범위·형식 오류(사람이 읽는 문장). 없으면 빈 목록.
+    /// Range and format errors (human-readable messages). Empty when there are none.
     pub fn errors(&self) -> Vec<String> {
         let mut out = Vec::new();
         if !(0.0..=1.0).contains(&self.strength) {
             out.push(format!(
-                "grade.strength {}는 0–1 범위여야 합니다",
+                "grade.strength {} must be between 0 and 1",
                 self.strength
             ));
         }
         match (&self.color, self.mode) {
-            (Some(c), _) if parse_hex(c).is_none() => out.push(format!(
-                "grade.color \"{c}\"는 \"#RRGGBB\" 형식이어야 합니다"
-            )),
+            (Some(c), _) if parse_hex(c).is_none() => {
+                out.push(format!("grade.color \"{c}\" must be in \"#RRGGBB\" format"))
+            }
             (None, Some(GradeMode::Tint)) => {
-                out.push("grade.color: tint에는 색(\"#RRGGBB\")이 필요합니다".into())
+                out.push("grade.color: tint needs a color (\"#RRGGBB\")".into())
             }
             _ => {}
         }
         if !(0.0..=BLUR_MAX).contains(&self.blur) {
             out.push(format!(
-                "grade.blur {}는 0–{BLUR_MAX} 범위여야 합니다",
+                "grade.blur {} must be between 0 and {BLUR_MAX}",
                 self.blur
             ));
         }
         if !(0.0..=1.0).contains(&self.vignette) {
             out.push(format!(
-                "grade.vignette {}는 0–1 범위여야 합니다",
+                "grade.vignette {} must be between 0 and 1",
                 self.vignette
             ));
         }
         if !(0.0..=GRAIN_MAX).contains(&self.grain) {
             out.push(format!(
-                "grade.grain {}는 0–{GRAIN_MAX} 범위여야 합니다",
+                "grade.grain {} must be between 0 and {GRAIN_MAX}",
                 self.grain
             ));
         }
         out
     }
 
-    /// 화면 질감(비네트·그레인)이 있는지
+    /// Whether there is a screen texture (vignette, grain)
     pub fn has_screen(&self) -> bool {
         self.vignette > 0.0 || self.grain > 0.0
     }
 
-    /// 화면 크기 그림에 비네트와 그레인을 건다. 프레임마다 부른다(`frame`이 그레인 무늬를 바꾼다).
+    /// Applies vignette and grain to a screen-size image. Called every frame (`frame` changes the grain pattern).
     pub fn apply_screen(&self, pm: &mut Pixmap, frame: u32) {
         if self.vignette > 0.0 {
             vignette(pm, self.vignette.clamp(0.0, 1.0));
@@ -111,7 +111,7 @@ impl Grade {
         }
     }
 
-    /// 픽셀에 적용한다. `scale`은 화면 배율(min(w,h)/1080)로 blur 반지름에 곱한다.
+    /// Applies to pixels. `scale` is the screen scale (min(w,h)/1080), multiplied into the blur radius.
     pub fn apply_scaled(&self, pm: &mut Pixmap, scale: f32) {
         let s = self.strength.clamp(0.0, 1.0);
         let tint = self
@@ -150,14 +150,14 @@ impl Grade {
         }
     }
 
-    /// 1080p 기준으로 적용한다.
+    /// Applies at the 1080p scale.
     pub fn apply(&self, pm: &mut Pixmap) {
         self.apply_scaled(pm, 1.0);
     }
 }
 
-/// 가장자리 어둡게. 화면 가운데에서 모서리까지의 타원 거리 r(모서리 1)이 0.5를 넘으면서부터
-/// 부드럽게 어두워져 모서리에서 `k`만큼 검정에 가까워진다. 프리멀티플라이드 그대로 곱한다.
+/// Darkens the edges. Starting where the elliptical distance r from the screen center to the corner (corner is 1) passes 0.5,
+/// it darkens smoothly and gets closer to black by `k` at the corner. Multiplies premultiplied values directly.
 pub fn vignette(pm: &mut Pixmap, k: f32) {
     let (w, h) = (pm.width() as usize, pm.height() as usize);
     if w == 0 || h == 0 {
@@ -185,7 +185,7 @@ pub fn vignette(pm: &mut Pixmap, k: f32) {
     }
 }
 
-/// 가로·세로 상자 흐림을 세 번 겹쳐 가우스에 가깝게 흐린다(가장자리는 끝 픽셀을 늘린다).
+/// Blurs close to a Gaussian with three passes of horizontal and vertical box blur (edges repeat the last pixel).
 pub fn box_blur(pm: &mut Pixmap, radius: usize) {
     let (w, h) = (pm.width() as usize, pm.height() as usize);
     if w == 0 || h == 0 || radius == 0 {
@@ -204,7 +204,7 @@ pub fn box_blur(pm: &mut Pixmap, radius: usize) {
     }
 }
 
-/// `start`부터 `stride` 간격의 `n`개 픽셀 한 줄을 반지름 r 상자 평균으로 바꾼다.
+/// Replaces a line of `n` pixels, `stride` apart from `start`, with a box average of radius r.
 fn blur_line(data: &mut [u8], start: usize, stride: usize, n: usize, r: usize, buf: &mut [u8]) {
     for i in 0..n {
         buf[i * 4..i * 4 + 4].copy_from_slice(&data[start + i * stride..start + i * stride + 4]);
@@ -222,9 +222,9 @@ fn blur_line(data: &mut [u8], start: usize, stride: usize, n: usize, r: usize, b
 }
 
 impl Grade {
-    /// 본문의 `grade` 값을 풀고 범위를 검사한다. 오류 문장은 모두 `grade`로 시작한다.
+    /// Parses the body's `grade` value and checks the ranges. All error messages start with `grade`.
     pub fn parse(v: &serde_json::Value) -> Result<Grade, Vec<String>> {
-        let g: Grade = serde_json::from_value(v.clone()).map_err(|e| vec![format!("grade: {e} (mode는 mono·sepia·tint·dim 또는 생략, 필드는 mode·strength·color·blur·vignette·grain)")])?;
+        let g: Grade = serde_json::from_value(v.clone()).map_err(|e| vec![format!("grade: {e} (mode is mono, sepia, tint, dim or omitted; fields are mode, strength, color, blur, vignette, grain)")])?;
         let errs = g.errors();
         if errs.is_empty() { Ok(g) } else { Err(errs) }
     }

@@ -40,7 +40,7 @@ mod items;
 use data::{check_data, morph_states, ready_moves};
 use items::ItemCtx;
 
-/// 가로 격자에서 범례 하나라도 이 폭 비율을 넘으면 모두 기본 글자 크기를 쓴다.
+/// On a landscape grid, when any legend entry exceeds this width ratio, all of them use the default font size.
 const MAX_WAFFLE_LEGEND_WIDTH_RATIO: f32 = 0.35;
 
 impl SceneRenderer for ChartScene {
@@ -48,9 +48,9 @@ impl SceneRenderer for ChartScene {
         self.min_px = px;
     }
 
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
-        let who = format!("chart 장면 [{}]", self.scene.lines.join(", "));
+        let who = format!("chart scene [{}]", self.scene.lines.join(", "));
         let body = &self.scene.body;
         let extra = crate::extra::Extra::kind(body);
         if extra.is_some()
@@ -98,7 +98,7 @@ impl SceneRenderer for ChartScene {
             "gantt" => Kind::Gantt,
             other => {
                 return Err(Error::Scene(format!(
-                    "{who}: 알 수 없는 type \"{other}\" (bar, line, share, table, timeline, hemicycle, waffle, donut, diverge, tiles, gantt 중 하나)"
+                    "{who}: unknown type \"{other}\" (one of bar, line, share, table, timeline, hemicycle, waffle, donut, diverge, tiles, gantt)"
                 )));
             }
         };
@@ -374,14 +374,14 @@ impl SceneRenderer for ChartScene {
                 return Err(Error::Scene(format!("{who}: {m}")));
             }
             if body.events.is_empty() {
-                return Err(Error::Scene(format!("{who}: timeline은 events가 필요하다")));
+                return Err(Error::Scene(format!("{who}: timeline needs events")));
             }
             let mut prev = f32::NEG_INFINITY;
             for (i, e) in body.events.iter().enumerate() {
                 let at = ctx.timeline.resolve(&e.at);
                 if at < prev {
                     return Err(Error::Scene(format!(
-                        "{who}: 사건 {i}의 at이 앞 사건보다 빠르다"
+                        "{who}: at of event {i} is earlier than the previous event"
                     )));
                 }
                 prev = at;
@@ -421,7 +421,7 @@ impl SceneRenderer for ChartScene {
                 match (&body.data_file, body.data.is_empty()) {
                     (Some(_), false) => {
                         return Err(Error::Scene(format!(
-                            "{who}: data와 data_file 중 하나만 쓴다"
+                            "{who}: use only one of data and data_file"
                         )));
                     }
                     (Some(f), true) => read_csv(&ctx.episode_dir.join(f), &who)?,
@@ -834,12 +834,12 @@ impl SceneRenderer for ChartScene {
         Ok(())
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         let c = &ctx.theme.color;
         pm.fill(Color::from_rgba8(c.bg[0], c.bg[1], c.bg[2], 255));
@@ -912,7 +912,7 @@ impl SceneRenderer for ChartScene {
     }
 }
 
-/// 항목별 공개 시각. reveal이 없으면 전부 장면 시작(선 그래프는 앞에서부터 차례로).
+/// Reveal time of each item. Without reveal, all at the scene start (line charts one after another from the front).
 pub(crate) fn reveal_times(
     reveal: &[Reveal],
     n: usize,
@@ -933,7 +933,7 @@ pub(crate) fn reveal_times(
     for (k, r) in reveal.iter().enumerate() {
         if r.upto == 0 || r.upto > n {
             return Err(Error::Scene(format!(
-                "{who}: reveal[{k}].upto {}는 1..={n} 범위여야 한다",
+                "{who}: reveal[{k}].upto {} must be in 1..={n}",
                 r.upto
             )));
         }

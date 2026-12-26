@@ -4,15 +4,15 @@ use std::ops::Range;
 pub struct Batch {
     pub vertices: Range<u32>,
     pub instances: Range<u32>,
-    /// 첫 부품과 그 노드 순번. 단계가 있거나 비치는 부품은 다른 부품과 묶지 않는다.
+    /// The first part and its node index. A part with stages or transparency is not batched with other parts.
     pub part: u32,
     pub node: usize,
-    /// 부품 좌표에서 본 형상의 중심
+    /// Center of the shape in part coordinates
     pub center: Vec3,
 }
 
-// 같은 형상과 재질을 가진 부품은 그림자와 색상 패스에서 같은 정점 범위를 공유한다.
-// alone은 부품을 따로 그려야 하는지 알린다.
+// Parts with the same shape and material share one vertex range in the shadow and color passes.
+// alone tells whether the part must be drawn separately.
 pub fn pack(
     mesh: &crate::mesh::Mesh,
     alone: impl Fn(u32) -> bool,

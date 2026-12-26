@@ -1,12 +1,12 @@
-//! 항목 자료를 검사하고 단계 변화와 칸 이동의 시각을 푼다
+//! Checks the item data and resolves the times of step changes and cell moves
 
 use super::*;
 use crate::moves::{Group, MoveReady};
 
-/// 종류 kind가 받을 수 있는 자료 data인지 검사한다. 오류는 장면 이름 who로 시작한다.
+/// Checks that the kind kind can take the data data. Errors start with the scene name who.
 pub(super) fn check_data(who: &str, kind: Kind, body: &Body, data: &[Datum]) -> Result<()> {
     if data.is_empty() {
-        return Err(Error::Scene(format!("{who}: data가 비어 있다")));
+        return Err(Error::Scene(format!("{who}: data is empty")));
     }
     if let Some(m) = check_body(body, data).into_iter().next() {
         return Err(Error::Scene(format!("{who}: {m}")));
@@ -15,7 +15,7 @@ pub(super) fn check_data(who: &str, kind: Kind, body: &Body, data: &[Datum]) -> 
         let signed_ok = matches!(kind, Kind::Diverge | Kind::Tiles) && d.value.is_finite();
         if !signed_ok && (!d.value.is_finite() || d.value < 0.0) {
             return Err(Error::Scene(format!(
-                "{who}: 항목 {i}({}): value는 0 이상의 숫자여야 한다",
+                "{who}: item {i}({}): value must be a number of at least 0",
                 d.label
             )));
         }
@@ -33,7 +33,7 @@ pub(super) fn check_data(who: &str, kind: Kind, body: &Body, data: &[Datum]) -> 
         for (i, d) in data.iter().enumerate() {
             if d.value.fract() != 0.0 {
                 return Err(Error::Scene(format!(
-                    "{who}: 항목 {i}({}): {} value는 정수(좌석·칸 수)여야 한다",
+                    "{who}: item {i}({}): {} value must be an integer (number of seats or cells)",
                     d.label, body.ty
                 )));
             }
@@ -41,18 +41,18 @@ pub(super) fn check_data(who: &str, kind: Kind, body: &Body, data: &[Datum]) -> 
         let total: f64 = data.iter().map(|d| d.value).sum();
         if total < 1.0 || total > limit {
             return Err(Error::Scene(format!(
-                "{who}: {} value 합계 {total}는 1..={limit} 범위여야 한다",
+                "{who}: {} value total {total} must be in 1..={limit}",
                 body.ty
             )));
         }
         if body.cols == Some(0) {
-            return Err(Error::Scene(format!("{who}: cols는 1 이상이어야 한다")));
+            return Err(Error::Scene(format!("{who}: cols must be at least 1")));
         }
     }
     Ok(())
 }
 
-/// 단계 step_specs마다 자료와 제목 heads를 배치해 시간 순서의 변화로 묶는다.
+/// Lays out the data and titles heads of each step in step_specs and groups them as changes in time order.
 pub(super) fn morph_states(
     ecx: &morph::EntryCtx,
     step_specs: &[morph::StepSpec],
@@ -76,12 +76,12 @@ pub(super) fn morph_states(
         let at = ctx.timeline.resolve(&sp.at);
         if at <= prev {
             return Err(Error::Scene(format!(
-                "{who}: steps[{k}].at이 앞 단계보다 빠르거나 같다(시간 순서로 쓴다)"
+                "{who}: steps[{k}].at must be later than the previous step (write steps in time order)"
             )));
         }
         if at < prev + morph::MORPH {
             return Err(Error::Scene(format!(
-                "{who}: steps[{k}].at은 앞 단계와 {}초 이상 떨어져야 한다(전환 시간)",
+                "{who}: steps[{k}].at must be at least {} seconds after the previous step (the transition time)",
                 morph::MORPH
             )));
         }
@@ -100,7 +100,7 @@ pub(super) fn morph_states(
     Ok(morph::Morph::new(states, ecx))
 }
 
-/// 칸 이동 mv를 무리 groups의 자리로 풀고, 출발 무리가 다 나타난 뒤에 시작하는지 확인한다.
+/// Resolves the cell moves mv to places in the groups groups and checks that each starts after its departing group has fully appeared.
 pub(super) fn ready_moves(
     mv: &Value,
     groups: &[Group],
@@ -117,7 +117,7 @@ pub(super) fn ready_moves(
         let shown = items[p.from].at + crate::SWEEP + crate::POP;
         if !body.reveal.is_empty() && at + 1e-3 < shown {
             return Err(Error::Scene(format!(
-                "{who}: moves[{i}]: at {at:.2}초가 출발 무리 \"{}\"가 다 나타나는 {shown:.2}초보다 이르다",
+                "{who}: moves[{i}]: at {at:.2}s is before the departing group \"{}\" has fully appeared at {shown:.2}s",
                 groups[p.from].label
             )));
         }

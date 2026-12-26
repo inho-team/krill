@@ -120,7 +120,7 @@ fn build(json_scenes: &str, timing: &str) -> (tempfile::TempDir, Episode, Timeli
     (dir, ep, tl)
 }
 
-/// 마지막 title은 outro가 gap보다 짧아도 페이드(0.5초)를 끝내고 머물 시간이 있다.
+/// Even with an outro shorter than the gap, the last title has time to finish its fade (0.5 seconds) and hold.
 #[test]
 fn last_title_gets_full_fade_even_with_short_outro() {
     let (_d, ep, tl) = build(
@@ -130,10 +130,13 @@ fn last_title_gets_full_fade_even_with_short_outro() {
     let (s, e) = tl.scene_span(&ep.scenes[1]);
     assert!(
         (e - tl.total).abs() < 1e-4,
-        "title은 영상 끝까지: {s}..{e}, total {}",
+        "title runs to the end of the video: {s}..{e}, total {}",
         tl.total
     );
-    assert!(e - s >= 1.0 - 1e-4, "title 구간 {s}..{e}가 1초 미만");
+    assert!(
+        e - s >= 1.0 - 1e-4,
+        "title section {s}..{e} is under 1 second"
+    );
     assert!(
         tl.scene_spans()
             .windows(2)
@@ -143,7 +146,7 @@ fn last_title_gets_full_fade_even_with_short_outro() {
     );
 }
 
-/// 첫 장면 signature: 시그니처가 0–1.6초를 따로 차지하고 문장은 그 뒤 lead_in에서 시작한다.
+/// First scene with signature: the signature takes 0–1.6 seconds on its own and the sentences start after it at lead_in.
 #[test]
 fn signature_gets_own_slot_before_narration() {
     let (_d, ep, tl) = build(

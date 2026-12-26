@@ -3,7 +3,7 @@ use glam::{Mat4, Quat, Vec3};
 use gltf::animation::{Interpolation, util::ReadOutputs};
 use serde::Deserialize;
 
-/// GLB 자세를 합성한 뒤 IK, 모프, 스키닝 순으로 적용하는 설정이다.
+/// Settings that combine GLB poses and then apply IK, morphs and skinning in that order.
 #[derive(Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
@@ -56,24 +56,24 @@ impl Clip {
         let clip = file
             .animations()
             .find(|a| a.name() == Some(name) || format!("#{}", a.index()) == name)
-            .ok_or_else(|| format!("GLB에 동작 {name}이 없습니다"))?;
+            .ok_or_else(|| format!("the GLB has no animation {name}"))?;
         for ch in clip.channels() {
             let node = ch.target().node().index();
             let r = ch.reader(|_| file.blob.as_deref());
-            let times: Vec<_> = r.read_inputs().ok_or("동작 시간 오류")?.collect();
+            let times: Vec<_> = r.read_inputs().ok_or("animation time error")?.collect();
             let n = times.len();
             if n == 0
                 || times.iter().any(|t| !t.is_finite() || *t < 0.)
                 || times.windows(2).any(|a| a[1] <= a[0])
             {
-                return Err("GLB 동작 키 시각 오류".into());
+                return Err("GLB animation key time error".into());
             }
             let step = match ch.sampler().interpolation() {
                 Interpolation::Step => true,
                 Interpolation::Linear => false,
-                _ => return Err("GLB 동작은 STEP 또는 LINEAR로 저장하세요".into()),
+                _ => return Err("save the GLB animation as STEP or LINEAR".into()),
             };
-            let data = match r.read_outputs().ok_or("동작 출력 오류")? {
+            let data = match r.read_outputs().ok_or("animation output error")? {
                 ReadOutputs::Translations(v) if v.len() == n => {
                     Data::Translation(v.map(Vec3::from).collect())
                 }
@@ -84,18 +84,18 @@ impl Clip {
                         .map(|a| Quat::from_array(a).normalize())
                         .collect();
                     if q.len() != n || q.iter().any(|q| !q.is_finite()) {
-                        return Err("GLB 회전 키 오류".into());
+                        return Err("GLB rotation key error".into());
                     }
                     Data::Rotation(q)
                 }
                 ReadOutputs::MorphTargetWeights(v) => {
                     let w: Vec<_> = v.into_f32().collect();
                     if w.len() != n * base[node].weights.len() {
-                        return Err("GLB 표정 키 오류".into());
+                        return Err("GLB expression key error".into());
                     }
                     Data::Weights(w)
                 }
-                _ => return Err("GLB 키 개수 오류".into()),
+                _ => return Err("GLB key count error".into()),
             };
             result.duration = result.duration.max(times[n - 1]);
             result.channels.push(Channel {
@@ -158,7 +158,7 @@ pub struct Rig {
     goals: Vec<(usize, usize, Vec3)>,
     surfaces: Vec<Surface>,
 }
-/// 장면 scene에서 이름이 name인 노드의 번호를 찾는다. 없으면 있는 이름을 알린다.
+/// Finds the index of the node called name in scene. When there is none, lists the names that exist.
 fn find(scene: &gltf::Scene, name: &str) -> Result<usize, String> {
     let mut stack: Vec<_> = scene.nodes().collect();
     let (mut hits, mut names) = (vec![], vec![]);
@@ -177,23 +177,23 @@ fn find(scene: &gltf::Scene, name: &str) -> Result<usize, String> {
             let more = names.len().saturating_sub(SHOWN);
             names.truncate(SHOWN);
             let tail = if more > 0 {
-                format!(" 외 {more}개")
+                format!(" and {more} more")
             } else {
                 String::new()
             };
             Err(format!(
-                "노드 {name}이 없습니다(있는 이름: {}{tail})",
+                "node {name} not found (available: {}{tail})",
                 names.join(", ")
             ))
         }
-        _ => Err(format!("이름이 {name}인 노드가 {}개입니다", hits.len())),
+        _ => Err(format!("{} nodes are named {name}", hits.len())),
     }
 }
 fn convert() -> Mat4 {
     Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2) * Mat4::from_scale(Vec3::splat(1000.))
 }
 impl Rig {
-    /// source의 애니메이션을 옵션 opts로 읽고 메시 허용량 limit을 적용한다. node가 있으면 그 노드와 아래의 메시만 쓴다.
+    /// Reads the animation of source with the options opts, within the mesh allowance limit. With node, uses only the meshes of that node and below.
     pub fn load(
         source: &mut crate::glb::Source,
         opts: &Settings,
@@ -205,12 +205,12 @@ impl Rig {
         let scene = file
             .default_scene()
             .or_else(|| file.scenes().next())
-            .ok_or("GLB 장면이 없습니다")?;
+            .ok_or("the GLB has no scene")?;
         if file.nodes().len() > 4096
             || opts.ik.len() > 16
             || opts.blend.iter().any(|x| !(0.0..=1.).contains(x))
         {
-            return Err("GLB 노드 수, IK 개수 또는 혼합 범위 오류".into());
+            return Err("GLB node count, IK count or blend range error".into());
         }
         let mut base = vec![];
         for node in file.nodes() {
@@ -242,7 +242,7 @@ impl Rig {
             let i = node.index();
             let inside = inside || wanted == Some(i);
             if seen[i] {
-                return Err("GLB 중복 노드".into());
+                return Err("duplicate GLB node".into());
             }
             seen[i] = true;
             parent[i] = par;
@@ -259,19 +259,19 @@ impl Rig {
                     .map(|m| m.map(|a| Mat4::from_cols_array_2d(&a)).collect())
                     .unwrap_or_else(|| vec![Mat4::IDENTITY; skin.joints().len()]);
                 if inverse.len() != skin.joints().len() || inverse.is_empty() {
-                    return Err("GLB 바인드 행렬 오류".into());
+                    return Err("GLB bind matrix error".into());
                 }
                 bones.extend(skin.joints().map(|j| j.index()).zip(inverse));
             }
             for prim in mesh.primitives() {
                 if prim.mode() != gltf::mesh::Mode::Triangles {
-                    return Err("삼각형 메시만 지원합니다".into());
+                    return Err("only triangle meshes are supported".into());
                 }
                 let r = prim.reader(|_| file.blob.as_deref());
-                let positions = r.read_positions().ok_or("GLB 위치 누락")?;
+                let positions = r.read_positions().ok_or("missing GLB positions")?;
                 let n = positions.len();
                 if n > 3_000_000 || n * base[i].weights.len() > 8_000_000 {
-                    return Err("GLB 정점 또는 모프 수 초과".into());
+                    return Err("too many GLB vertices or morphs".into());
                 }
                 let indices: Vec<usize> = r.read_indices().map_or_else(
                     || (0..n).collect(),
@@ -281,16 +281,16 @@ impl Rig {
                     || indices.len() % 3 != 0
                     || indices.iter().any(|&x| x >= n)
                 {
-                    return Err("GLB 인덱스 오류".into());
+                    return Err("GLB index error".into());
                 }
                 limit -= indices.len();
                 let mut skin = vec![];
                 if !bones.is_empty() {
                     if r.read_joints(1).is_some() {
-                        return Err("정점마다 최대 4개의 관절만 지원합니다".into());
+                        return Err("at most 4 joints per vertex are supported".into());
                     }
-                    let joints = r.read_joints(0).ok_or("JOINTS_0 누락")?.into_u16();
-                    let weights = r.read_weights(0).ok_or("WEIGHTS_0 누락")?.into_f32();
+                    let joints = r.read_joints(0).ok_or("missing JOINTS_0")?.into_u16();
+                    let weights = r.read_weights(0).ok_or("missing WEIGHTS_0")?.into_f32();
                     for (ids, w) in joints.zip(weights) {
                         let total: f32 = w.iter().sum();
                         if ids.iter().any(|&x| x as usize >= bones.len())
@@ -298,12 +298,12 @@ impl Rig {
                             || total <= 0.
                             || w.iter().any(|x| *x < 0.)
                         {
-                            return Err("관절 또는 가중치 오류".into());
+                            return Err("joint or weight error".into());
                         }
                         skin.push((ids, w.map(|v| v / total)));
                     }
                     if skin.len() != n {
-                        return Err("스킨 정점 수 오류".into());
+                        return Err("skin vertex count error".into());
                     }
                 }
                 let morphs: Vec<Vec<Vec3>> = r
@@ -314,13 +314,13 @@ impl Rig {
                     })
                     .collect();
                 if morphs.len() != base[i].weights.len() || morphs.iter().any(|v| v.len() != n) {
-                    return Err("모프 크기 오류".into());
+                    return Err("morph size error".into());
                 }
                 let normals = r
                     .read_normals()
                     .map(|v| v.map(Vec3::from).collect::<Vec<_>>());
                 if normals.as_ref().is_some_and(|v| v.len() != n) {
-                    return Err("법선 수 오류".into());
+                    return Err("normal count error".into());
                 }
                 let mat = prim.material();
                 let (map, set) = if let Some(&pair) = materials.get(&mat.index()) {
@@ -328,7 +328,9 @@ impl Rig {
                 } else {
                     let pair = crate::texture::Maps::read(
                         mat.clone(),
-                        file.blob.as_deref().ok_or("GLB의 내장 버퍼가 없습니다")?,
+                        file.blob
+                            .as_deref()
+                            .ok_or("the GLB has no embedded buffer")?,
                         maps,
                     )?;
                     materials.insert(mat.index(), pair);
@@ -339,11 +341,11 @@ impl Rig {
                 } else {
                     let coords: Vec<_> = r
                         .read_tex_coords(set)
-                        .ok_or_else(|| format!("GLB에 TEXCOORD_{set}가 없습니다"))?
+                        .ok_or_else(|| format!("the GLB has no TEXCOORD_{set}"))?
                         .into_f32()
                         .collect();
                     if coords.len() != n || coords.iter().flatten().any(|x| !x.is_finite()) {
-                        return Err("GLB UV 좌표 오류".into());
+                        return Err("GLB UV coordinate error".into());
                     }
                     coords
                 };
@@ -353,7 +355,7 @@ impl Rig {
                     node: i,
                     uv,
                     map,
-                    // 재질이 없는 메시만 기본값을 쓴다. 원본은 텍스처가 없는 재질의 값도 버렸다.
+                    // Only meshes without a material use the default. The original engine also dropped the values of materials without textures.
                     factors: if mat.index().is_none() {
                         [0., 0.42]
                     } else {
@@ -373,7 +375,7 @@ impl Rig {
             .iter()
             .any(|s| s.bones.iter().any(|(id, _)| !seen[*id]))
         {
-            return Err("활성 장면에 없는 관절입니다".into());
+            return Err("joint is not in the active scene".into());
         }
         let clips = [
             Clip::read(file, opts.clip.as_deref(), &base)?,
@@ -384,14 +386,14 @@ impl Rig {
             let id = file
                 .nodes()
                 .find(|n| seen[n.index()] && n.name() == Some(&g.end))
-                .ok_or("IK 끝 관절을 찾을 수 없습니다")?
+                .ok_or("IK end joint not found")?
                 .index();
             if !(1..=16).contains(&g.chain) || g.target.iter().any(|x| x.abs() > 1e6) {
-                return Err("IK 관절 수 또는 목표점 오류".into());
+                return Err("IK joint count or target error".into());
             }
             let mut ancestor = id;
             for _ in 0..g.chain {
-                ancestor = parent[ancestor].ok_or("IK 체인이 너무 깁니다")?;
+                ancestor = parent[ancestor].ok_or("the IK chain is too long")?;
             }
             goals.push((
                 id,
@@ -422,7 +424,7 @@ impl Rig {
         }
         out
     }
-    /// 진행률 t에서 자세를 합성하고 CCD로 관절 좌표계의 끝점 방향을 목표에 맞춘다.
+    /// Combines the pose at progress t and uses CCD to align the end direction in joint space with the target.
     fn solve(&self, t: f32) -> (Vec<Joint>, Vec<Mat4>) {
         let mut pose = self.clips[0].sample(&self.base, t);
         let u = self.mix[0] + (self.mix[1] - self.mix[0]) * t;
@@ -462,7 +464,7 @@ impl Rig {
         }
         (pose, world)
     }
-    /// 시각 t의 자세를 부품 part에 적용하고 색상 color와 재질 material을 지정한 정점을 반환한다.
+    /// Applies the pose at time t to part and returns the vertices with color and material set.
     pub fn sample(
         &self,
         t: f32,
@@ -489,7 +491,7 @@ impl Rig {
                 };
                 let p = transform.transform_point3(p);
                 if !p.is_finite() || p.abs().max_element() > 1e8 {
-                    return Err("GLB 변형 좌표 오류".into());
+                    return Err("deformed GLB coordinate error".into());
                 }
                 let n = s.normals.as_ref().map_or(Vec3::ZERO, |ns| {
                     transform
@@ -534,7 +536,7 @@ pub struct Animated {
     pub material: [Option<f32>; 2],
 }
 impl Animated {
-    /// 시각 t에서 관절 변환을 적용한 메시 정점을 계산한다.
+    /// Computes the mesh vertices with the joint transforms at time t applied.
     pub fn sample(&self, t: f32) -> Result<Vec<Vertex>, String> {
         self.rig.sample(t, self.part, self.color, self.material)
     }

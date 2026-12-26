@@ -31,13 +31,13 @@ unsafe extern "C" {
     fn av_get_pix_fmt(name: *const std::ffi::c_char) -> c_int;
 }
 
-/// 고정 해상도 size의 rgba를 FFmpeg 기본 보간으로 변환한다. 두 버퍼 끝에는 SIMD 읽기 여유를 둔다.
+/// Converts rgba of the fixed resolution size with FFmpeg's default interpolation. Both buffers have spare room at the end for SIMD reads.
 pub(super) fn yuv420(mut rgba: Vec<u8>, size: (u32, u32)) -> Result<Vec<u8>> {
     if !matches!(size, (1920, 1080) | (1080, 1920))
         || rgba.len() != size.0 as usize * size.1 as usize * 4
     {
         return Err(Error::Ffmpeg(format!(
-            "RGBA 프레임 크기가 잘못됐다: {size:?}, {}바이트",
+            "invalid RGBA frame size: {size:?}, {} bytes",
             rgba.len()
         )));
     }
@@ -69,7 +69,7 @@ pub(super) fn yuv420(mut rgba: Vec<u8>, size: (u32, u32)) -> Result<Vec<u8>> {
             null(),
         );
         if ctx.is_null() {
-            return Err(Error::Ffmpeg("색상 변환기를 만들 수 없다".into()));
+            return Err(Error::Ffmpeg("cannot create the color converter".into()));
         }
         let rows = sws_scale(
             ctx,
@@ -85,7 +85,7 @@ pub(super) fn yuv420(mut rgba: Vec<u8>, size: (u32, u32)) -> Result<Vec<u8>> {
     };
     if rows != h {
         return Err(Error::Ffmpeg(format!(
-            "YUV 변환 행 수가 다르다: {rows}/{h}"
+            "unexpected number of rows from YUV conversion: {rows}/{h}"
         )));
     }
     output.truncate(bytes);
@@ -98,14 +98,14 @@ mod tests {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
-    /// 입력 길이가 틀리거나 지원하지 않는 크기이면 변환기 호출 전에 거부한다.
+    /// Rejects a wrong input length or unsupported size before calling the converter.
     #[test]
     fn rejects_invalid_buffers() {
         assert!(yuv420(vec![0; 4], (1920, 1080)).is_err());
         assert!(yuv420(vec![0; 4], (1, 1)).is_err());
     }
 
-    /// 가로와 세로 화면에서 RGB와 알파를 바꾸며 FFmpeg가 출력한 세 평면과 바이트 단위로 비교한다.
+    /// Varies RGB and alpha on landscape and portrait screens and compares byte by byte with the three planes FFmpeg outputs.
     #[test]
     fn matches_ffmpeg_planes() {
         for size in [(1920, 1080), (1080, 1920)] {

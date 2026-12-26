@@ -8,13 +8,13 @@ use crate::countries::Country;
 use crate::plates::{paint, stroke};
 use crate::shade::{SHADE_FLAT, Shade};
 
-/// 확대율 1에서 원반 반지름 = 짧은 변 × 이 값
+/// At zoom 1, disc radius = short side × this value
 pub const BASE_RADIUS: f64 = 0.38;
-/// 지구본 확대율 허용 범위
+/// Allowed zoom range of the globe
 pub const ZOOM_MIN: f64 = 0.5;
 pub const ZOOM_MAX: f64 = 8.0;
 
-/// 단위 벡터(지구 좌표: x는 경도 0, y는 동경 90, z는 북극)
+/// Unit vector (Earth coordinates: x is longitude 0, y is 90° east, z is the North Pole)
 pub fn unit(lon: f64, lat: f64) -> [f64; 3] {
     let (l, p) = (lon.to_radians(), lat.to_radians());
     [p.cos() * l.cos(), p.cos() * l.sin(), p.sin()]
@@ -49,13 +49,13 @@ fn lerp3(a: [f64; 3], b: [f64; 3], u: f64) -> [f64; 3] {
     ]
 }
 
-/// 화면 크기와 확대율로 정한 원반 (가운데 x, 가운데 y, 반지름).
-/// 16:9는 세로 44% 높이, 9:16은 자막 띠(세로 55–70%) 위인 28% 높이에 둔다.
+/// Disc for a screen size and zoom (center x, center y, radius).
+/// Placed at 44% of the height at 16:9, and at 28% at 9:16, above the subtitle band (55–70% of the height).
 pub fn disc(size: (u32, u32), zoom: f64) -> (f64, f64, f64) {
     disc_at(size, zoom, None)
 }
 
-/// `disc`와 같되 원반 가운데를 화면 비율 `[x, y]`(0–1)로 정할 수 있다(`globe_center`).
+/// Same as `disc`, but the center of the disc can be set as screen ratios `[x, y]` (0–1) (`globe_center`).
 pub fn disc_at(size: (u32, u32), zoom: f64, center: Option<[f64; 2]>) -> (f64, f64, f64) {
     let (w, h) = (size.0 as f64, size.1 as f64);
     let r = w.min(h) * BASE_RADIUS * zoom;
@@ -63,25 +63,25 @@ pub fn disc_at(size: (u32, u32), zoom: f64, center: Option<[f64; 2]>) -> (f64, f
     (w * fx, h * fy, r)
 }
 
-/// 정사영 카메라
+/// Orthographic camera
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Ortho {
     pub cx: f64,
     pub cy: f64,
     pub r: f64,
-    /// 시점 기준 동쪽·북쪽·정면 방향(지구 좌표)
+    /// East, north and front directions from the viewpoint (Earth coordinates)
     east: [f64; 3],
     north: [f64; 3],
     front: [f64; 3],
 }
 
 impl Ortho {
-    /// 가운데 경위도(도), 확대율, 화면 크기, 흔들림(px)
+    /// Center longitude and latitude (degrees), zoom, screen size, shake (px)
     pub fn new(lon0: f64, lat0: f64, zoom: f64, size: (f64, f64), shake: (f32, f32)) -> Ortho {
         Ortho::centered(lon0, lat0, zoom, size, shake, None)
     }
 
-    /// 원반 가운데(화면 비율)를 정한 카메라
+    /// Camera with a set disc center (screen ratios)
     pub fn centered(
         lon0: f64,
         lat0: f64,
@@ -102,7 +102,7 @@ impl Ortho {
         }
     }
 
-    /// 키프레임 카메라(메르카토르 지도와 같은 키)의 시각 t 상태. 경도는 짧은 쪽으로 돈다.
+    /// State at time t of the keyframe camera (same keys as the Mercator map). Longitude turns the short way.
     pub fn at(
         keys: &[CamKey],
         t: f32,
@@ -114,7 +114,7 @@ impl Ortho {
         Ortho::centered(c.cx.to_degrees(), inv_lat(c.cy), c.s, size, shake, center)
     }
 
-    /// 지구 좌표 단위 벡터 → 시점 좌표
+    /// Unit vector in Earth coordinates → viewpoint coordinates
     pub fn view(&self, v: [f64; 3]) -> [f64; 3] {
         [dot(v, self.east), dot(v, self.north), dot(v, self.front)]
     }
@@ -126,7 +126,7 @@ impl Ortho {
         )
     }
 
-    /// 원반 가장자리로 당긴 화면 점
+    /// Screen point pulled to the edge of the disc
     fn limb(&self, q: [f64; 3]) -> (f32, f32) {
         let n = (q[0] * q[0] + q[1] * q[1]).sqrt().max(1e-12);
         (
@@ -135,32 +135,32 @@ impl Ortho {
         )
     }
 
-    /// 경위도 → (화면 점, 정면 성분 z). z < 0이면 뒷면이다.
+    /// Longitude and latitude → (screen point, front component z). When z < 0 it is on the back.
     pub fn project(&self, lon: f64, lat: f64) -> ((f32, f32), f64) {
         let q = self.view(unit(lon, lat));
         (self.scr(q), q[2])
     }
 
-    /// 단위 벡터 → (화면 점, 정면 성분 z)
+    /// Unit vector → (screen point, front component z)
     pub fn project_unit(&self, v: [f64; 3]) -> ((f32, f32), f64) {
         let q = self.view(v);
         (self.scr(q), q[2])
     }
 
-    /// 표시물(라벨·핀·카드) 자리: 뒷면이면 None, 가장자리 근처에서는 알파를 줄인다.
+    /// Place of a marker (label, pin, card): None on the back, with lower alpha near the edge.
     pub fn place(&self, lon: f64, lat: f64) -> Option<((f32, f32), f32)> {
         let (p, z) = self.project(lon, lat);
         let a = edge_alpha(z);
         (a > 0.0).then_some((p, a))
     }
 
-    /// 닫힌 링을 채울 화면 점열: 지평선 교차점을 넣고 뒷면 점은 가장자리로 당긴다. 전부 뒷면이면 빈 목록.
+    /// Screen points for filling a closed ring: inserts the horizon crossings and pulls points on the back to the edge. An empty list when all are on the back.
     pub fn fill_ring(&self, ring: &[[f64; 3]]) -> Vec<(f32, f32)> {
         let q: Vec<[f64; 3]> = ring.iter().map(|&v| self.view(v)).collect();
         self.fill_projected(&q)
     }
 
-    /// 시점 좌표 q를 지평선에서 잘라 채움 점열을 만든다.
+    /// Cuts the viewpoint coordinates q at the horizon to make the points for filling.
     fn fill_projected(&self, q: &[[f64; 3]]) -> Vec<(f32, f32)> {
         if q.iter().all(|p| p[2] < 0.0) {
             return Vec::new();
@@ -193,12 +193,12 @@ impl Ortho {
         out
     }
 
-    /// 열린 점열(국경·경로)의 앞면 조각들. 지평선 교차점에서 끊는다.
+    /// Front pieces of an open line of points (border, route). Cut at the horizon crossings.
     pub fn front_runs(&self, pts: &[[f64; 3]]) -> Vec<Vec<(f32, f32)>> {
         self.projected_runs(pts.iter().map(|&v| self.view(v)))
     }
 
-    /// 시점 좌표 points에서 앞면에 남는 선분 묶음을 구한다.
+    /// Finds the groups of segments that remain on the front from the viewpoint coordinates points.
     fn projected_runs(&self, points: impl Iterator<Item = [f64; 3]>) -> Vec<Vec<(f32, f32)>> {
         let mut runs: Vec<Vec<(f32, f32)>> = Vec::new();
         let mut cur: Vec<(f32, f32)> = Vec::new();
@@ -233,22 +233,22 @@ impl Ortho {
     }
 }
 
-/// 가장자리 근처(정면 성분 0–0.12)에서 표시물을 서서히 감춘다
+/// Gradually hides markers near the edge (front component 0–0.12)
 pub fn edge_alpha(z: f64) -> f32 {
     ((z / 0.12).clamp(0.0, 1.0)) as f32
 }
 
-/// 지구본용 나라: 링마다 단위 벡터, 가리기 판정용 가운데 방향과 각반경
+/// Country for the globe: unit vectors per ring, and a center direction and angular radius for deciding visibility
 pub struct GlobeCountry {
     pub iso: String,
     pub rings: Vec<Vec<[f64; 3]>>,
     center: [f64; 3],
-    /// 가운데에서 가장 먼 점까지 각(라디안)의 사인 — 뒷면 판정 여유
+    /// Sine of the angle (radians) from the center to the farthest point — margin for the back-side check
     reach: f64,
 }
 
 impl GlobeCountry {
-    /// 국가 자료 c를 지구본에서 사용할 경계로 변환한다.
+    /// Converts the country data c to borders used on the globe.
     pub fn from_country(c: &Country) -> GlobeCountry {
         let rings: Vec<Vec<[f64; 3]>> = c
             .rings()
@@ -286,12 +286,12 @@ impl GlobeCountry {
         }
     }
 
-    /// 전부 뒷면이라 그릴 필요가 없는지
+    /// Whether it is entirely on the back and need not be drawn
     pub fn hidden(&self, o: &Ortho) -> bool {
         dot(self.center, o.front) < -self.reach - 0.02
     }
 
-    /// 채움 경로(짝홀 규칙)
+    /// Fill path (even-odd rule)
     pub fn fill_path(&self, o: &Ortho, pb: &mut PathBuilder) {
         for ring in &self.rings {
             let pts = o.fill_ring(ring);
@@ -306,7 +306,7 @@ impl GlobeCountry {
         }
     }
 
-    /// 국경 앞면 조각(닫힌 링이므로 첫 점을 끝에 붙인다)
+    /// Front pieces of the border (a closed ring, so the first point is added at the end)
     pub fn border_runs(&self, o: &Ortho) -> Vec<Vec<(f32, f32)>> {
         let mut out = Vec::new();
         for ring in &self.rings {
@@ -316,7 +316,7 @@ impl GlobeCountry {
     }
 }
 
-/// 두 단위 벡터 사이 대권 위 점들(양 끝 포함, 약 2°마다)
+/// Points on the great circle between two unit vectors (both ends included, about every 2°)
 pub fn great_circle(a: [f64; 3], b: [f64; 3]) -> Vec<[f64; 3]> {
     let ang = dot(a, b).clamp(-1.0, 1.0).acos();
     let n = ((ang.to_degrees() / 2.0).ceil() as usize).max(1);
@@ -337,7 +337,7 @@ pub fn great_circle(a: [f64; 3], b: [f64; 3]) -> Vec<[f64; 3]> {
         .collect()
 }
 
-/// 경위도 점열을 이은 대권 호
+/// Great-circle arc joining a line of longitudes and latitudes
 pub fn arc(points: &[[f64; 2]]) -> Vec<[f64; 3]> {
     let mut out: Vec<[f64; 3]> = Vec::new();
     for w in points.windows(2) {
@@ -357,7 +357,7 @@ fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
     dot(a, b).clamp(-1.0, 1.0).acos()
 }
 
-/// 위경도 목록 points를 호로 연결한다. curve는 구간마다 옆으로 휘는 정도이며 0이면 대권 경로를 따른다.
+/// Joins the latitude/longitude list points with arcs. curve is how far each segment bends sideways; at 0 it follows the great circle.
 pub fn arc_curved(points: &[[f64; 2]], curve: f64) -> Vec<[f64; 3]> {
     if curve == 0.0 {
         return arc(points);
@@ -398,7 +398,7 @@ pub fn arc_curved(points: &[[f64; 2]], curve: f64) -> Vec<[f64; 3]> {
     out
 }
 
-/// 호의 누적 각 길이 [a, b] 구간(0–1)
+/// The range [a, b] (0–1) of the arc's cumulative angular length
 pub fn arc_slice(pts: &[[f64; 3]], a: f32, b: f32) -> Vec<[f64; 3]> {
     if pts.len() < 2 {
         return pts.to_vec();
@@ -438,7 +438,7 @@ pub fn arc_slice(pts: &[[f64; 3]], a: f32, b: f32) -> Vec<[f64; 3]> {
     out
 }
 
-/// 경위선(30°마다): 앞면 조각들
+/// Graticule (every 30°): front pieces
 pub fn graticule(o: &Ortho) -> Vec<Vec<(f32, f32)>> {
     let mut out = Vec::new();
     for lon in (-180..180).step_by(30) {
@@ -458,7 +458,7 @@ pub fn graticule(o: &Ortho) -> Vec<Vec<(f32, f32)>> {
     out
 }
 
-/// 지구본 색
+/// Globe colors
 #[derive(Debug, Clone, Copy)]
 pub struct GlobeStyle {
     pub space: [u8; 4],
@@ -469,7 +469,7 @@ pub struct GlobeStyle {
     pub air: [u8; 4],
 }
 
-/// pm에 중심 c, 반지름 r과 색상 stops로 조명을 그리며 clip 내부에서 투명한 중심 비율 clear_fraction을 제외한다.
+/// Draws lighting onto pm with center c, radius r and the color stops stops, leaving out the transparent center ratio clear_fraction inside clip.
 fn radial(
     pm: &mut Pixmap,
     c: (f32, f32),
@@ -517,7 +517,7 @@ fn rgba(c: [u8; 4], a: f32) -> Color {
     Color::from_rgba8(c[0], c[1], c[2], (255.0 * a.clamp(0.0, 1.0)) as u8)
 }
 
-/// 우주 배경, 대기 띠, 바다 원반, 경위선, 나라 채움·국경, (있으면) 지형 음영, 원반 음영을 그린다.
+/// Draws the space background, atmosphere band, ocean disc, graticule, country fills and borders, terrain shading (when present) and disc shading.
 pub fn draw_base(
     pm: &mut Pixmap,
     o: &Ortho,
@@ -598,12 +598,12 @@ pub fn draw_base(
     shade_disc(pm, o, &disc_path);
 }
 
-/// 지형 음영 곱의 범위. 테마 색이 늘 앞서도록 평면 지도(0.3–1.35)보다 좁게 둔다.
+/// Range of the terrain shading multiplier. Narrower than on flat maps (0.3–1.35) so that the theme colors always come first.
 const RELIEF_MIN: f32 = 0.62;
 const RELIEF_MAX: f32 = 1.22;
 
-/// 원반 안 픽셀마다 역정사영으로 경위도를 구해 음영기복 값을 곱한다(값/206 < 1이면 그늘, > 1이면 볕드는 사면).
-/// 바다·평지(206)는 그대로이고, 가장자리(정면 성분 0–0.2)로 갈수록 약해진다(눌린 픽셀의 계단 무늬를 막는다).
+/// For each pixel in the disc, finds the longitude and latitude by the inverse orthographic projection and multiplies by the shaded relief value (value/206 < 1 is shade, > 1 is a sunlit slope).
+/// Sea and flat land (206) stay the same, and it gets weaker toward the edge (front component 0–0.2) (prevents stair patterns in compressed pixels).
 pub fn apply_relief(pm: &mut Pixmap, o: &Ortho, sh: &Shade, strength: f32) {
     let strength = strength.clamp(0.0, 1.0);
     if strength <= 0.0 || sh.w == 0 || sh.h == 0 {
@@ -664,7 +664,7 @@ pub fn apply_relief(pm: &mut Pixmap, o: &Ortho, sh: &Shade, strength: f32) {
     }
 }
 
-/// 원반 음영: 왼쪽 위는 살짝 밝게, 가장자리는 어둡게(구처럼 보이게)
+/// Disc shading: slightly brighter at the top left, darker at the edge (to look like a sphere)
 pub fn shade_disc(pm: &mut Pixmap, o: &Ortho, disc_path: &tiny_skia::Path) {
     let (cx, cy, r) = (o.cx as f32, o.cy as f32, o.r as f32);
     radial(
@@ -692,7 +692,7 @@ pub fn shade_disc(pm: &mut Pixmap, o: &Ortho, disc_path: &tiny_skia::Path) {
     );
 }
 
-/// 한 나라를 강조색으로 채운다(글로 3겹 + 채움). 국경 선은 호출자가 그린다.
+/// Fills one country with the highlight color (3 layers of glow + fill). The caller draws the border line.
 pub fn fill_country(pm: &mut Pixmap, o: &Ortho, c: &GlobeCountry, color: [u8; 4], alpha: f32) {
     if c.hidden(o) || alpha <= 0.0 {
         return;
@@ -713,7 +713,7 @@ pub fn fill_country(pm: &mut Pixmap, o: &Ortho, c: &GlobeCountry, color: [u8; 4]
 mod tests {
     use super::*;
 
-    /// 투명한 중심을 건너뛰어도 흔들림, 축소, 확대와 화면 밖 원에서 가장자리까지 같아야 한다.
+    /// Even when the transparent center is skipped, it must be the same up to the edge with shake, zooming out, zooming in and circles off the screen.
     #[test]
     fn transparent_center_preserves_pixels() {
         for (x, y, r) in [
@@ -744,7 +744,7 @@ mod tests {
         }
     }
 
-    /// 국경을 닫을 때 첫 점을 복사한 기존 경로와 투영 순서가 같은지 확인한다.
+    /// Checks that the projection order is the same as in the old path that copied the first point to close a border.
     #[test]
     fn projected_border_preserves_limb_crossings() {
         let o = Ortho::new(30.0, 15.0, 1.0, (960.0, 540.0), (0.2, -0.3));

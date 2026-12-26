@@ -5,7 +5,7 @@ edition.workspace = true
 
 [features]
 default = ["footage"]
-# 영상 클립 컷(C++ FFmpeg 디코더). 끄면 footage 컷은 오류를 낸다.
+# Video clip cuts (C++ FFmpeg decoder). When off, footage cuts return an error.
 footage = ["dep:vengine-footage"]
 
 [dependencies]

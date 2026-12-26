@@ -23,7 +23,7 @@ fn area(ring: &[(f64, f64)]) -> f64 {
         / 2.0
 }
 
-/// 가장 큰 다각형 안에서 경계와 가장 먼 점(polylabel, 허용 오차 0.1°)을 (경도, 위도)로 돌려준다.
+/// Returns the point inside the largest polygon that is farthest from its border (polylabel, tolerance 0.1°) as (longitude, latitude).
 pub fn anchor(country: &Country) -> (f64, f64) {
     let Some(poly) = country
         .polygons

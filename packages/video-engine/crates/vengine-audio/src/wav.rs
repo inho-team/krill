@@ -3,10 +3,10 @@ use std::process::Command;
 
 use crate::{Error, Result};
 
-/// 디코딩부터 최종 인코딩까지 사용하는 모노 오디오의 초당 샘플 수다.
+/// Samples per second of the mono audio used from decoding to final encoding.
 pub const SAMPLE_RATE_HZ: u32 = 48_000;
 
-/// WAV를 48kHz 모노 f32로 읽는다. 형식이 다르면 ffmpeg로 임시 변환한다.
+/// Reads a WAV as 48kHz mono f32. Other formats are converted temporarily with ffmpeg.
 pub fn read_mono48(path: &Path) -> Result<Vec<f32>> {
     let spec = hound::WavReader::open(path)?.spec();
     if spec.sample_rate == SAMPLE_RATE_HZ && spec.channels == 1 {
@@ -26,7 +26,7 @@ pub fn read_mono48(path: &Path) -> Result<Vec<f32>> {
         ])
         .arg(tmp.path())
         .output()
-        .map_err(|e| Error::Ffmpeg(format!("ffmpeg 실행 실패: {e}")))?;
+        .map_err(|e| Error::Ffmpeg(format!("failed to run ffmpeg: {e}")))?;
     if !out.status.success() {
         return Err(Error::Ffmpeg(format!(
             "{}: {}",
@@ -37,7 +37,7 @@ pub fn read_mono48(path: &Path) -> Result<Vec<f32>> {
     read_samples(tmp.path())
 }
 
-/// path의 모노 WAV 샘플을 부동소수점 진폭으로 변환한다.
+/// Converts the mono WAV samples in path to floating-point amplitudes.
 fn read_samples(path: &Path) -> Result<Vec<f32>> {
     let mut r = hound::WavReader::open(path)?;
     let spec = r.spec();

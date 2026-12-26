@@ -8,12 +8,12 @@ use vengine_text::{Align, Layout, TextEngine, Weight};
 use crate::prep::{Prep, resolve};
 use crate::spec::{px40, receipt_w};
 
-/// 한 장에 찍는 항목 수 상한
+/// Maximum number of items printed on one receipt
 pub(crate) const MAX_ROWS: usize = 8;
-/// 한 줄이 찍히는 시간과 새 줄 강조가 옅어지는 시간(초)
+/// Time to print one line and time for the highlight of a new line to fade (seconds)
 const PRINT: f32 = 0.45;
 const FLASH: f32 = 1.4;
-/// 종이·글자·보조 글자·점선·강조색. 종이는 테마와 관계없이 밝다.
+/// Colors of the paper, text, secondary text, dotted line and accent. The paper is bright regardless of the theme.
 const PAPER: [u8; 4] = [0xFF, 0xFD, 0xF4, 255];
 const INK: [u8; 4] = [0x22, 0x33, 0x3B, 255];
 const SUB: [u8; 4] = [0x49, 0x56, 0x5B, 255];
@@ -28,7 +28,7 @@ pub(crate) struct RowSpec {
     pub(crate) label: String,
     pub(crate) value: String,
     pub(crate) at: TimeRef,
-    /// 합계 줄: 굵은 글자와 굵은 윗줄
+    /// Total line: bold text and a thick line above
     #[serde(default)]
     pub(crate) strong: bool,
 }
@@ -56,21 +56,21 @@ pub(crate) struct ReceiptSpec {
 pub(crate) fn errors(s: &ReceiptSpec) -> Vec<String> {
     let mut out = Vec::new();
     if s.title.trim().is_empty() {
-        out.push("title이 비어 있습니다".into());
+        out.push("title is empty".into());
     }
     if s.rows.is_empty() || s.rows.len() > MAX_ROWS {
         out.push(format!(
-            "rows는 1–{MAX_ROWS}개여야 합니다({}개)",
+            "rows must have 1–{MAX_ROWS} entries (got {})",
             s.rows.len()
         ));
     }
     for (i, r) in s.rows.iter().enumerate() {
         if r.label.trim().is_empty() || r.value.trim().is_empty() {
-            out.push(format!("rows[{i}]의 label과 value를 모두 적어야 합니다"));
+            out.push(format!("rows[{i}] needs both label and value"));
         }
     }
     if !(s.w > 0.0 && s.w <= 1.0) {
-        out.push(format!("w {}는 0보다 크고 1 이하여야 합니다", s.w));
+        out.push(format!("w {} must be greater than 0 and at most 1", s.w));
     }
     out
 }
@@ -87,7 +87,7 @@ pub(crate) struct Receipt {
     y: f32,
     w: f32,
     pad: f32,
-    /// 첫 항목 위까지의 높이, 항목 한 줄의 높이, 마지막 항목 아래 여백
+    /// Height above the first item, height of one item line, margin below the last item
     head: f32,
     pitch: f32,
     foot: f32,
@@ -112,7 +112,7 @@ impl Receipt {
                 Ok(())
             } else {
                 Err(format!(
-                    "{what} 글자({width:.0}px)가 종이 안쪽 폭({inner:.0}px)을 넘는다. w를 키우거나 px·글자 수를 줄인다"
+                    "{what} text ({width:.0}px) is wider than the inner width of the paper ({inner:.0}px). Increase w or reduce px or the text length"
                 ))
             }
         };
@@ -139,7 +139,7 @@ impl Receipt {
             let (t, _) = resolve(p.tl, &r.at, None)?;
             if t < last {
                 return Err(format!(
-                    "rows[{i}].at({t:.2}초)은 앞 항목이나 영수증이 나오는 시각({last:.2}초)보다 빠를 수 없다"
+                    "rows[{i}].at ({t:.2}s) cannot be earlier than the previous item or the time the receipt appears ({last:.2}s)"
                 ));
             }
             last = t;
@@ -176,7 +176,7 @@ impl Receipt {
         })
     }
 
-    /// 시각 `t`에 줄마다 펴진 정도(0–1)
+    /// How far each line is unrolled at time `t` (0–1)
     fn printed(&self, t: f32) -> impl Iterator<Item = f32> + '_ {
         self.rows
             .iter()

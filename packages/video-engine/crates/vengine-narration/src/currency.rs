@@ -2,7 +2,7 @@ use regex::Regex;
 use std::{collections::HashSet, sync::LazyLock};
 use vengine_core::Line;
 
-// 고정된 정규식이라 입력에 따라 실패하지 않는다. 틀리면 통화 시험이 바로 멈춘다.
+// A fixed regular expression, so it cannot fail on input. If it is wrong, the currency tests stop right away.
 #[allow(clippy::unwrap_used)]
 static MONEY: LazyLock<Regex> = LazyLock::new(|| {
     let digit = "[0-9영공일이삼사오육칠팔구십백천만억조경]";
@@ -20,11 +20,11 @@ static MONEY: LazyLock<Regex> = LazyLock::new(|| {
 mod convert;
 pub use convert::apply;
 
-/// 대본 lines에서 통화 표기의 주의 사항을 찾는다.
+/// Finds cautions about currency expressions in the script lines.
 pub fn warnings(lines: &[Line]) -> Vec<(String, String)> {
     missing(lines).into_iter().map(|(idx,captions,amount)| {
-        let field = if captions { "자막" } else { "내레이션" };
-        (lines[idx].id.clone(), format!("{field}에서 {amount}의 원화 환산액을 같은 문장이나 다음 문장에 표시했는지 확인하세요."))
+        let field = if captions { "subtitles" } else { "narration" };
+        (lines[idx].id.clone(), format!("{field}: check that the KRW conversion of {amount} appears in the same or the next sentence"))
     }).collect()
 }
 
@@ -113,6 +113,6 @@ mod tests {
         let l:Line=serde_json::from_value(serde_json::json!({"id":"a","narration":"백 달러입니다.","caption":[["$100 (약 14만 원)","w"]]})).unwrap();
         let w = warnings(&[l]);
         assert_eq!(w.len(), 1);
-        assert!(w[0].1.contains("내레이션"));
+        assert!(w[0].1.contains("narration"));
     }
 }

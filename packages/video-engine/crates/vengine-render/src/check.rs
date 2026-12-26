@@ -40,21 +40,21 @@ struct Report {
     lines: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     scenes: Option<usize>,
-    /// 문장 WAV 상태: "ok"(모두 있음), "none"(하나도 없음, 시각 검사 건너뜀), "partial"(일부 없음, 오류)
+    /// State of the sentence WAVs: "ok" (all present), "none" (none present, time checks skipped), "partial" (some missing, an error)
     #[serde(skip_serializing_if = "Option::is_none")]
     audio: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     audio_dir: Option<String>,
-    /// 시간표를 만들었으면 영상 길이(초)
+    /// Video length when the timeline was built (seconds)
     #[serde(skip_serializing_if = "Option::is_none")]
     total_secs: Option<f32>,
-    /// 실제로 한 검사 단계
+    /// Check stages actually run
     checked: Vec<&'static str>,
     errors: Vec<Issue>,
     warnings: Vec<Issue>,
 }
 
-/// 회차 ep가 내레이션이 있는 가로 본편인데 배경음악이 없는지 반환한다.
+/// Returns whether episode ep is a full-length landscape video with narration but no background music.
 fn lacks_music(ep: &Episode) -> bool {
     ep.format.aspect == vengine_core::Aspect::Wide && !ep.lines.is_empty() && ep.audio.bgm.is_none()
 }
@@ -63,7 +63,7 @@ fn strings(code: &str, msgs: Vec<String>) -> Vec<Issue> {
     msgs.into_iter().map(|m| Issue::new(code, m)).collect()
 }
 
-/// 회차 episode에 음원 audio와 테마 themes를 적용해 검사한다. deep은 정밀 검사, json은 출력 형식이다.
+/// Checks episode with audio and themes applied. deep selects the thorough check and json the output format.
 pub fn run(
     episode: &Path,
     audio: Option<PathBuf>,
@@ -89,7 +89,7 @@ pub fn run(
     match serde_json::from_str::<Episode>(&text) {
         Err(e) => r
             .errors
-            .push(Issue::new("schema", format!("JSON 오류: {e}"))),
+            .push(Issue::new("schema", format!("JSON error: {e}"))),
         Ok(ep) => check_episode(&ep, episode, audio, deep, themes, &mut r),
     }
     r.ok = r.errors.is_empty();
@@ -112,7 +112,7 @@ pub fn run(
         };
     }
     for w in &r.warnings {
-        eprintln!("참고: {}", w.message);
+        eprintln!("note: {}", w.message);
     }
     if !r.ok {
         return Err(Failure::Validation(
@@ -121,10 +121,10 @@ pub fn run(
     }
     let len = r
         .total_secs
-        .map(|t| format!(", 길이 {t:.1}초"))
+        .map(|t| format!(", length {t:.1}s"))
         .unwrap_or_default();
     println!(
-        "검사 통과: 문장 {}개, 장면 {}개{len} (검사: {})",
+        "check passed: {} sentences, {} scenes{len} (checked: {})",
         r.lines.unwrap_or(0),
         r.scenes.unwrap_or(0),
         r.checked.join(", ")
@@ -166,7 +166,7 @@ fn check_episode(
     if deep && lacks_music(ep) {
         r.warnings.push(Issue::new(
             "no_bgm",
-            "배경음악(audio.bgm)이 없습니다. 의도한 구성이 아니면 추가하세요.",
+            "there is no background music (audio.bgm). Add it unless this is intended",
         ));
     }
 
@@ -177,7 +177,7 @@ fn check_episode(
         }
         if let Err(e) = registry::build(s, i) {
             r.errors
-                .push(Issue::new("scene", format!("장면 {}({}): {e}", i + 1, s.kind)).scene(i));
+                .push(Issue::new("scene", format!("scene {}({}): {e}", i + 1, s.kind)).scene(i));
         }
     }
 
@@ -194,7 +194,7 @@ fn check_episode(
         r.warnings.push(Issue::new(
             "no_audio",
             format!(
-                "{}에 문장 WAV가 없어 시각·단어 참조 검사를 건너뛰었다. 내레이션 전이면 `vengine narration draft`로 임시 WAV를 만들어 --audio로 준다",
+                "no sentence WAVs in {}, so the time and word reference checks were skipped. Before the narration exists, make placeholder WAVs with `vengine narration draft` and pass them with --audio",
                 audio_dir.display()
             ),
         ));
@@ -205,7 +205,7 @@ fn check_episode(
         r.errors.push(Issue::new(
             "missing_audio",
             format!(
-                "{}에 문장 WAV가 없다: {}",
+                "{} is missing sentence WAVs: {}",
                 audio_dir.display(),
                 missing.join(", ")
             ),
@@ -230,7 +230,7 @@ fn check_episode(
         if !r.errors.is_empty() {
             r.warnings.push(Issue::new(
                 "deep_skipped",
-                "앞 단계 오류가 있어 --deep 장면 준비는 건너뛰었다",
+                "skipped the --deep scene preparation because of errors in earlier stages",
             ));
             return;
         }
@@ -249,6 +249,6 @@ fn failure_text(f: Failure) -> String {
     match f {
         Failure::Validation(v) | Failure::LowConfidence(v) => v.join("; "),
         Failure::Other(m) => m,
-        Failure::Reported(c) => format!("종료 코드 {c}"),
+        Failure::Reported(c) => format!("exit code {c}"),
     }
 }

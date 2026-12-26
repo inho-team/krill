@@ -1,7 +1,7 @@
 use super::spec::find_phrase;
 use super::*;
 
-/// 화면 밖 글자, 반투명 가장자리와 소수점 이동에서도 전체 보간과 같은 픽셀을 만드는지 확인한다.
+/// Checks that text off the screen, translucent edges and subpixel moves give the same pixels as full interpolation.
 #[test]
 fn bands_match_full_page() {
     let mut image = Pixmap::new(131, 103).unwrap();
@@ -32,7 +32,7 @@ fn bands_match_full_page() {
     }
 }
 
-/// 정지·확대·장면 경계에서 흐림이 꺼지고 빠른 세로 이동은 반경 상한을 따르는지 확인한다.
+/// Checks that blur is off when still, zooming or at scene boundaries, and fast vertical movement follows the radius limit.
 #[test]
 fn scroll_blur_uses_local_motion() {
     let span = (1., 3.);
@@ -45,7 +45,7 @@ fn scroll_blur_uses_local_motion() {
     assert_eq!(scroll_radius(2., span, |t| (1., 0., -t * 300.)), 2);
 }
 
-/// 세로 평균에서 옆 열은 섞이지 않고 반투명 색과 경계 행을 보존하는지 검사한다.
+/// Checks that vertical averaging does not mix neighboring columns and keeps translucent colors and edge rows.
 #[test]
 fn scroll_blur_keeps_columns_separate() {
     let mut pm = Pixmap::new(2, 4).unwrap();
@@ -61,7 +61,7 @@ fn scroll_blur_keeps_columns_separate() {
     );
 }
 
-/// 여러 페이지나 카메라 없는 문서에는 스크롤 효과를 지정할 수 없다.
+/// Scroll effects cannot be set for several pages or a document without a camera.
 #[test]
 fn scroll_blur_requires_camera() {
     let mut body = serde_json::json!({"paper":{"paragraphs":["본문"]},"scroll_blur":true});

@@ -2,7 +2,7 @@ use crate::HEMI_INNER;
 use crate::draw::seats::hemicycle;
 use crate::ready::Seat;
 
-/// 300석: 좌석 수가 맞고, 반원 고리 안에 있고, 서로 겹치지 않고, 무리마다 각도가 겹치지 않는 부채꼴이다.
+/// 300 seats: the number of seats is right, they are inside the half ring, they do not overlap, and each group is a wedge whose angles do not overlap the others.
 #[test]
 fn hemicycle_places_every_seat_in_wedges() {
     for counts in [
@@ -27,7 +27,7 @@ fn hemicycle_places_every_seat_in_wedges() {
                 let dist = ((a.ux - b.ux).powi(2) + (a.uy - b.uy).powi(2)).sqrt();
                 assert!(
                     dist >= 2.0 * r * 0.98,
-                    "{counts:?}: 좌석이 겹친다 {dist} < {}",
+                    "{counts:?}: seats overlap {dist} < {}",
                     2.0 * r
                 );
             }
@@ -46,7 +46,7 @@ fn hemicycle_places_every_seat_in_wedges() {
                 .fold(f32::NEG_INFINITY, f32::max);
             assert!(
                 this_max <= prev_min + 1e-4,
-                "{counts:?}: 무리 {g}가 앞 무리 왼쪽으로 넘어갔다"
+                "{counts:?}: group {g} crossed to the left of the previous group"
             );
         }
     }

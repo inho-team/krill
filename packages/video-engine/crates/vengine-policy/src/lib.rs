@@ -1,15 +1,15 @@
-//! 엔진 공통 기준값.
+//! Reference values shared across the engine.
 
-/// 최종 음량 기준.
+/// Final loudness target.
 #[derive(Clone, Copy, Debug)]
 pub struct Audio {
-    /// 목표 통합 음량(LUFS)
+    /// Target integrated loudness (LUFS)
     pub target_lufs: f64,
-    /// 트루 피크 상한(dBTP)
+    /// True peak ceiling (dBTP)
     pub true_peak_db: f64,
 }
 
-/// 최종 음량 기준. 렌더의 음량 정규화가 이 값을 쓴다.
+/// Final loudness target. Loudness normalization in the render uses these values.
 pub fn audio() -> Audio {
     Audio {
         target_lufs: -14.0,

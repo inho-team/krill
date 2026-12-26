@@ -36,8 +36,8 @@ pub struct Title {
     prepared: Option<(Arc<TextEngine>, Layout, Option<Layout>)>,
 }
 
-/// 글자 좌우 여백: 세로 화면(9:16)은 80px, 가로 화면은 120px
-/// (분할 화면 패널처럼 폭 900px 미만인 작은 캔버스는 48px)
+/// Left and right text margins: 80px on portrait screens (9:16), 120px on landscape
+/// (48px on small canvases under 900px wide, such as split-screen panels)
 fn margin(size: (u32, u32)) -> f32 {
     if size.0 < 900 {
         48.0
@@ -49,10 +49,10 @@ fn margin(size: (u32, u32)) -> f32 {
 }
 
 impl Title {
-    /// 장면 정의 s를 읽어 렌더링에 사용할 객체를 만든다.
+    /// Builds the object used for rendering from the scene definition s.
     pub fn from_scene(s: &Scene) -> Result<Self> {
         let body = serde_json::from_value(s.body.clone())
-            .map_err(|e| Error::Scene(format!("title 장면: {e}")))?;
+            .map_err(|e| Error::Scene(format!("title scene: {e}")))?;
         Ok(Title {
             body,
             prepared: None,
@@ -61,7 +61,7 @@ impl Title {
 }
 
 impl SceneRenderer for Title {
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let te = engine_for(ctx.theme)?;
         let maxw = ctx.size.0 as f32 - 2.0 * margin(ctx.size);
@@ -80,12 +80,12 @@ impl SceneRenderer for Title {
         Ok(())
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         pm.fill(color(ctx.theme.color.bg));
         let Some((te, main, sub)) = &self.prepared else {
@@ -118,7 +118,7 @@ struct CardBody {
     balance: Option<Balance>,
 }
 
-/// 인용 카드(`card.quote`): 인용문, 말한 이, 출처
+/// Quote card (`card.quote`): the quote, who said it, the source
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct QuoteBody {
@@ -129,20 +129,20 @@ struct QuoteBody {
     source: Option<String>,
 }
 
-/// 인용 카드 글자 크기(px): 따옴표, 인용문(줄이 많으면 QUOTE_MIN_PX까지 줄인다), 말한 이, 출처
+/// Font sizes of the quote card (px): quotation mark, quote (shrinks down to QUOTE_MIN_PX when there are many lines), speaker, source
 const MARK_PX: f32 = 180.0;
 const QUOTE_PX: f32 = 60.0;
 const QUOTE_MIN_PX: f32 = 44.0;
 const QUOTE_MAX_LINES: usize = 5;
-/// 작은 캔버스(분할 화면 패널)에서 인용 블록이 자리를 넘칠 때 줄일 수 있는 최소 크기
+/// Smallest size allowed when the quote block does not fit on a small canvas (split-screen panels)
 const QUOTE_FIT_MIN_PX: f32 = 32.0;
 const BY_PX: f32 = 38.0;
 const SOURCE_PX: f32 = 30.0;
-/// 인용문 왼쪽 강조 막대 폭과 글자까지 간격
+/// Width of the accent bar left of the quote and the gap to the text
 const BAR_W: f32 = 8.0;
 const BAR_GAP: f32 = 36.0;
 
-/// card 본문 검사: `quote`가 있으면 `text`가 있어야 하고 모르는 필드는 오류.
+/// Checks a card body: `quote` needs `text`, and unknown fields are errors.
 pub fn validate_card_body(body: &serde_json::Value) -> Vec<String> {
     let mut errors = vengine_backdrop::validate(body);
     errors.extend(check_card_body(body).err());
@@ -171,7 +171,7 @@ fn check_card_body(body: &serde_json::Value) -> std::result::Result<CardBody, St
             .transpose()?,
     };
     if body.get("quote").is_some() && card.quote.as_ref().is_none_or(|q| q.text.trim().is_empty()) {
-        return Err("quote.text에 인용문이 필요합니다".into());
+        return Err("quote.text needs the quote".into());
     }
     if body.get("countdown").is_some()
         && card
@@ -179,32 +179,32 @@ fn check_card_body(body: &serde_json::Value) -> std::result::Result<CardBody, St
             .as_ref()
             .is_none_or(|c| !(1..=99).contains(&c.start))
     {
-        return Err("countdown.start는 1~99의 정수여야 합니다".into());
+        return Err("countdown.start must be an integer from 1 to 99".into());
     }
     if card
         .countdown
         .as_ref()
         .is_some_and(|c| matches!(c.style, CountdownStyle::CalendarGrid) && c.start > 30)
     {
-        return Err("calendar_grid에서는 countdown.start를 1~30으로 지정합니다".into());
+        return Err("with calendar_grid, countdown.start must be 1 to 30".into());
     }
     if body.get("balance").is_some() {
         let b = card
             .balance
             .as_ref()
-            .ok_or("balance에 left와 right 항목이 필요합니다")?;
+            .ok_or("balance needs left and right items")?;
         for (name, item) in [("left", &b.left), ("right", &b.right)] {
             if item.label.trim().is_empty() || item.label.chars().count() > 24 {
-                return Err(format!("balance.{name}.label은 1~24자여야 합니다"));
+                return Err(format!("balance.{name}.label must be 1 to 24 characters"));
             }
             if !item.weight.is_finite() || item.weight < 0.0 {
                 return Err(format!(
-                    "balance.{name}.weight는 유한한 0 이상의 수여야 합니다"
+                    "balance.{name}.weight must be a finite number of at least 0"
                 ));
             }
         }
         if b.left.weight == 0.0 && b.right.weight == 0.0 {
-            return Err("balance의 두 무게를 모두 0으로 지정할 수 없습니다".into());
+            return Err("both weights of balance cannot be 0".into());
         }
     }
     if [
@@ -217,14 +217,14 @@ fn check_card_body(body: &serde_json::Value) -> std::result::Result<CardBody, St
     .count()
         > 1
     {
-        return Err("quote, countdown, balance 중 하나만 지정할 수 있습니다".into());
+        return Err("only one of quote, countdown and balance can be set".into());
     }
     Ok(card)
 }
 
 struct QuoteReady {
     mark: Layout,
-    /// 따옴표 글자 크기(인용문을 줄이면 같은 비율로 줄인다)
+    /// Size of the quotation mark (shrinks at the same ratio as the quote)
     mark_px: f32,
     text: Layout,
     by: Option<Layout>,
@@ -232,7 +232,7 @@ struct QuoteReady {
     accent: [u8; 4],
 }
 
-/// 테마 배경색(또는 흐린 `backdrop`) 위에 선택적 제목만 두는 카드(도입·문구 카드용). `quote`가 있으면 인용 카드.
+/// A card with only an optional heading on the theme background color (or a blurred `backdrop`), for openings and text cards. A quote card when `quote` is given.
 pub struct Card {
     scene: Scene,
     backdrop: Option<vengine_backdrop::Backdrop>,
@@ -243,9 +243,10 @@ pub struct Card {
 }
 
 impl Card {
-    /// 장면 정의 s를 읽어 렌더링에 사용할 객체를 만든다.
+    /// Builds the object used for rendering from the scene definition s.
     pub fn from_scene(s: &Scene) -> Result<Self> {
-        let body = check_card_body(&s.body).map_err(|e| Error::Scene(format!("card 장면: {e}")))?;
+        let body =
+            check_card_body(&s.body).map_err(|e| Error::Scene(format!("card scene: {e}")))?;
         Ok(Card {
             scene: s.clone(),
             backdrop: None,
@@ -258,7 +259,7 @@ impl Card {
 }
 
 impl SceneRenderer for Card {
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let te = engine_for(ctx.theme)?;
         let maxw = ctx.size.0 as f32 - 2.0 * margin(ctx.size);
@@ -277,7 +278,7 @@ impl SceneRenderer for Card {
             .min(1.35);
         if scale <= 0.0 && (self.body.countdown.is_some() || self.body.balance.is_some()) {
             return Err(Error::Scene(
-                "card 장면: 제목 아래에 효과를 그릴 공간이 없습니다".into(),
+                "card scene: no room to draw the effect below the heading".into(),
             ));
         }
         if let Some(effect) = self
@@ -353,12 +354,12 @@ impl SceneRenderer for Card {
         Ok(())
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         pm.fill(color(ctx.theme.color.bg));
         if let Some(b) = &self.backdrop {
@@ -385,14 +386,14 @@ impl SceneRenderer for Card {
     }
 }
 
-/// 인용 블록을 놓을 수 있는 아래 끝(자막 자리 위)
+/// Lowest position for the quote block (above the subtitles)
 fn quote_bottom(size: (u32, u32)) -> f32 {
     let (w, h) = (size.0 as f32, size.1 as f32);
     if w < h { h * 0.62 - 150.0 } else { h - 260.0 }
 }
 
-/// 인용 카드 배치: 자막 자리(16:9 아래 260px, 9:16 화면 62% 지점 ±150px) 위 영역의 세로 가운데에
-/// 따옴표 → (강조 막대 + 인용문) → 말한 이 → 출처를 쌓는다. 장면 시작부터 0.5초 동안 떠오르고, 말한 이·출처는 0.3초 늦게.
+/// Quote card layout: in the vertical middle of the area above the subtitles (bottom 260px at 16:9, ±150px around 62% of the screen at 9:16),
+/// it stacks the quotation mark → (accent bar + quote) → speaker → source. It rises for 0.5 seconds from the scene start, with the speaker and source 0.3 seconds later.
 fn draw_quote(
     te: &TextEngine,
     q: &QuoteReady,

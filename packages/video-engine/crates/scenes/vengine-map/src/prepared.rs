@@ -18,12 +18,12 @@ pub(crate) struct HlR {
     pub(crate) plate: usize,
     pub(crate) at: f32,
     pub(crate) until: Option<f32>,
-    /// 테두리 그리기용 나라 링(메르카토르)과 bbox
+    /// Country rings (Mercator) for drawing borders, and the bbox
     pub(crate) rings: Vec<Vec<(f64, f64)>>,
     pub(crate) bbox: (f64, f64, f64, f64),
     pub(crate) color: [u8; 4],
     pub(crate) edge: [u8; 4],
-    /// 지구본 나라 목록에서의 번호
+    /// Number in the globe's country list
     pub(crate) country: usize,
 }
 
@@ -41,7 +41,7 @@ pub(crate) struct PinR {
     pub(crate) at: f32,
     pub(crate) pulse: bool,
     pub(crate) label: Option<Layout>,
-    /// 핀 자리를 덮는 강조(HlR 번호)
+    /// Highlight that covers the pin's place (HlR number)
     pub(crate) under: Vec<usize>,
 }
 
@@ -57,15 +57,15 @@ pub(crate) struct TravelR {
     pub(crate) movement: bool,
     pub(crate) at: f32,
     pub(crate) dur: f32,
-    /// 원형 그림 토큰(없으면 ink 점)
+    /// Round image token (an ink dot when absent)
     pub(crate) badge: Option<Pixmap>,
     pub(crate) r: f32,
 }
 
 pub(crate) struct RouteR {
-    /// 경도를 이어 붙인(곡선이면 휜) 메르카토르 좌표
+    /// Mercator coordinates with joined longitudes (bent when curved)
     pub(crate) pts: Vec<(f64, f64)>,
-    /// 지구본용 대권 호(단위 벡터)
+    /// Great-circle arc for the globe (unit vectors)
     pub(crate) arc: Vec<[f64; 3]>,
     pub(crate) from: f32,
     pub(crate) to: f32,
@@ -91,7 +91,7 @@ pub(crate) struct MarkerR {
     pub(crate) at: f32,
     pub(crate) until: Option<f32>,
     pub(crate) badge: Pixmap,
-    /// 배지 반지름(테두리 포함)
+    /// Badge radius (including the border)
     pub(crate) r: f32,
     pub(crate) label: Option<(Layout, LabelSide)>,
 }
@@ -110,9 +110,9 @@ pub(crate) struct CalloutR {
 
 pub(crate) struct LinkR {
     pub(crate) pts: Vec<(f64, f64)>,
-    /// 지구본용 대권 호(단위 벡터)
+    /// Great-circle arc for the globe (unit vectors)
     pub(crate) arc: Vec<[f64; 3]>,
-    /// 양 끝에서 잘라낼 화면 길이(마커 배지 반지름 + 여백)
+    /// Screen lengths to cut from both ends (marker badge radius + margin)
     pub(crate) trim: (f32, f32),
     pub(crate) style: LineStyle,
     pub(crate) arrow: bool,
@@ -124,7 +124,7 @@ pub(crate) struct LinkR {
     pub(crate) label: Option<Layout>,
 }
 
-/// 준비한 지도에서 배경 픽셀을 바꾸는 카메라와 평면 강조 강도다.
+/// The camera and flat highlight strengths that change the background pixels of a prepared map.
 #[derive(PartialEq)]
 pub(crate) enum BackgroundKey {
     Flat(camera::Cam, Vec<f32>),
@@ -150,22 +150,22 @@ pub(crate) struct Prepared {
     pub(crate) accent: [u8; 4],
     pub(crate) ink: [u8; 4],
     pub(crate) bg: [u8; 4],
-    /// 지구본 투영일 때 나라(단위 벡터)와 색
+    /// Countries (unit vectors) and colors for the globe projection
     pub(crate) globe: Option<(Vec<GlobeCountry>, GlobeStyle)>,
-    /// 지구본 지형 음영(줄인 음영기복 래스터, 세기). 끄거나 래스터가 없으면 None
+    /// Terrain shading of the globe (reduced shaded relief raster, strength). None when turned off or without a raster
     pub(crate) relief: Option<(Arc<Shade>, f32)>,
-    /// 위성 사진 타일(평면 지도에 `imagery`가 있을 때)
+    /// Satellite imagery tiles (when a flat map has `imagery`)
     pub(crate) imagery: Option<imagery::Tiles>,
 }
 
-/// 표시물 자리를 구하는 투영: 평면 지도 카메라 또는 지구본
+/// Projection for finding the places of markers: the flat map camera or the globe
 pub(crate) enum Proj {
     Flat(camera::Cam),
     Globe(Ortho),
 }
 
 impl Proj {
-    /// 경위도의 화면 자리와 보이는 정도(지구본 뒷면이면 None)
+    /// Screen place of a longitude and latitude and how visible it is (None on the back of the globe)
     pub(crate) fn place(&self, lon: f64, lat: f64) -> Option<((f32, f32), f32)> {
         match self {
             Proj::Flat(cam) => Some((cam.geo_near(lon, lat), 1.0)),
@@ -181,13 +181,13 @@ pub struct MapScene {
 }
 
 impl MapScene {
-    /// 장면 정의 s를 읽어 렌더링에 사용할 객체를 만든다.
+    /// Builds the object used for rendering from the scene definition s.
     pub fn from_scene(s: &Scene) -> Result<Self> {
         let body: Body = serde_json::from_value(s.body.clone())
-            .map_err(|e| Error::Scene(format!("map 장면: {e}")))?;
+            .map_err(|e| Error::Scene(format!("map scene: {e}")))?;
         if body.camera.is_empty() {
             return Err(Error::Scene(
-                "map 장면: camera 키가 하나 이상 있어야 한다".into(),
+                "map scene: at least one camera key is required".into(),
             ));
         }
         if let Some(k) = body
@@ -196,7 +196,7 @@ impl MapScene {
             .find(|k| (k.zoom).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater))
         {
             return Err(Error::Scene(format!(
-                "map 장면: camera {}의 zoom은 0보다 커야 한다",
+                "map scene: the zoom of camera {} must be greater than 0",
                 k.at
             )));
         }
@@ -224,8 +224,8 @@ pub(crate) fn data_path(over: Option<&Path>, dir: &Path, default: &str) -> Resul
     })
 }
 
-/// 지구본 지형 음영 래스터를 준비한다. 끄면 None. 래스터가 없거나 못 읽으면 알림만 찍고 None(장면은 음영 없이 그린다).
-/// 가장 큰 원반의 둘레(2πr px)보다 촘촘할 필요가 없어 원본을 정수배로 줄여 둔다(경로·배율마다 한 번).
+/// Prepares the terrain shading raster of the globe. None when turned off. When the raster is missing or cannot be read, only prints a notice and returns None (the scene is drawn without shading).
+/// It need not be finer than the circumference of the largest disc (2πr px), so the original is reduced by a whole factor (once per path and factor).
 pub(crate) fn globe_relief(
     b: &Body,
     path: &Path,
@@ -241,7 +241,7 @@ pub(crate) fn globe_relief(
     }
     if !path.exists() {
         eprintln!(
-            "알림: 지구본 지형 음영 래스터가 없어 음영 없이 그린다: {}. `vengine data fetch`로 받으면 지형이 보인다(끄려면 \"relief\": false)",
+            "Note: the globe's terrain shading raster is missing, so it is drawn without shading: {}. Get it with `vengine data fetch` to see the terrain (to turn it off, use \"relief\": false)",
             path.display()
         );
         return None;
@@ -256,7 +256,9 @@ pub(crate) fn globe_relief(
     match globe_shade(path, need) {
         Ok(sh) => Some((sh, strength)),
         Err(e) => {
-            eprintln!("알림: 지구본 지형 음영을 쓰지 못해 음영 없이 그린다: {e}");
+            eprintln!(
+                "Note: the globe's terrain shading could not be used, so it is drawn without shading: {e}"
+            );
             None
         }
     }
@@ -267,13 +269,13 @@ pub(crate) fn require(p: &Path) -> Result<()> {
         Ok(())
     } else {
         Err(Error::Scene(format!(
-            "지도 데이터가 없다: {}. 먼저 `vengine data fetch`를 실행하라",
+            "map data is missing: {}. Run `vengine data fetch` first",
             p.display()
         )))
     }
 }
 
-/// 점열을 누적 길이의 `frac`만큼만 남긴다(끝점은 선분 위에서 보간).
+/// Keeps only `frac` of the cumulative length of the points (the end point is interpolated on its segment).
 pub fn partial_polyline(pts: &[(f32, f32)], frac: f32) -> Vec<(f32, f32)> {
     let Some(&first) = pts.first() else {
         return Vec::new();
@@ -305,7 +307,7 @@ pub fn partial_polyline(pts: &[(f32, f32)], frac: f32) -> Vec<(f32, f32)> {
     out
 }
 
-/// 화면 좌표로 바꾼 나라 링(경도 오프셋 포함). 0.8px 미만 이동은 건너뛴다.
+/// Country ring converted to screen coordinates (with the longitude offset). Skips moves of less than 0.8px.
 pub(crate) fn ring_screen(ring: &[(f64, f64)], cam: &Cam, off: f64) -> Vec<(f32, f32)> {
     let mut out: Vec<(f32, f32)> = Vec::with_capacity(ring.len());
     for &(mx, my) in ring {
@@ -326,12 +328,12 @@ pub(crate) fn on_screen(bbox: (f64, f64, f64, f64), cam: &Cam, off: f64) -> bool
     !(x1 < -50.0 || x0 > cam.w as f32 + 50.0 || y1 < -50.0 || y0 > cam.h as f32 + 50.0)
 }
 
-/// 콜아웃 제목·부제, 관계선 라벨 글자 크기(px). QA 하한 28px 이상.
+/// Font sizes of the callout title and subtitle and the link labels (px). At or above the QA lower limit of 28px.
 pub(crate) const CALLOUT_TITLE_PX: f32 = 40.0;
 pub(crate) const CALLOUT_SUB_PX: f32 = 30.0;
 pub(crate) const LINK_LABEL_PX: f32 = 30.0;
 
-/// 핀 색과 아래 강조색의 RGB 거리가 이보다 작으면 핀을 ink로 그린다
+/// When the RGB distance between the pin color and the highlight color below it is less than this, the pin is drawn in ink
 pub(crate) const PIN_CONTRAST: f32 = 80.0;
 
 pub(crate) fn rgb_dist(a: [u8; 4], b: [u8; 4]) -> f32 {
@@ -341,7 +343,7 @@ pub(crate) fn rgb_dist(a: [u8; 4], b: [u8; 4]) -> f32 {
         .sqrt()
 }
 
-/// 짝홀 규칙으로 점이 링들(외곽·구멍) 안에 있는지
+/// Whether the point is inside the rings (outline and holes) by the even-odd rule
 pub(crate) fn contains(rings: &[Vec<(f64, f64)>], (x, y): (f64, f64)) -> bool {
     let mut inside = false;
     for ring in rings {

@@ -1,4 +1,4 @@
-//! 판의 바탕과 잉크 색
+//! Background and ink colors of the board
 
 use super::*;
 
@@ -6,7 +6,7 @@ fn luminance(c: [u8; 4]) -> f32 {
     (0.2126 * c[0] as f32 + 0.7152 * c[1] as f32 + 0.0722 * c[2] as f32) / 255.0
 }
 
-/// 흰 바탕에서 안 보이는 밝은 색은 40% 어둡게 한다.
+/// Darkens bright colors that cannot be seen on white by 40%.
 pub(super) fn for_white(c: [u8; 4]) -> [u8; 4] {
     if luminance(c) > 0.6 {
         [
@@ -47,7 +47,7 @@ pub(super) fn ink_color(style: Style, theme: &Theme, ink: Ink) -> [u8; 4] {
     }
 }
 
-/// 위치만으로 정해지는 0–1 값(프레임과 무관)
+/// A 0–1 value set only by position (independent of the frame)
 pub(super) fn hash01(x: u32, y: u32) -> f32 {
     let mut h = x.wrapping_mul(0x9E37_79B1) ^ y.wrapping_mul(0x85EB_CA77);
     h ^= h >> 15;
@@ -64,14 +64,13 @@ pub(super) fn make_bg(style: Style, (w, h): (u32, u32), theme: &Theme) -> Result
         if let Some(p) = theme.book.paper.as_deref() {
             return vengine_core::book::load_png_cover(p, (w, h)).ok_or_else(|| {
                 Error::Scene(format!(
-                    "board 장면: 종이 질감을 읽지 못했다: {}",
+                    "board scene: could not read the paper texture: {}",
                     p.display()
                 ))
             });
         }
     }
-    let mut bg =
-        Pixmap::new(w, h).ok_or_else(|| Error::Scene("board 장면: 크기가 0이다".into()))?;
+    let mut bg = Pixmap::new(w, h).ok_or_else(|| Error::Scene("board scene: size is 0".into()))?;
     match style {
         Style::White => bg.fill(Color::from_rgba8(
             WHITEBOARD_BG[0],

@@ -22,7 +22,7 @@ use crate::shade::load_shade_cached;
 use crate::{COUNTRIES_FILE, Result, SHADE_FILE, globe, imagery, labels, marks};
 use vengine_core::draw::{mix, parse_hex};
 
-// 경도를 앞 점 기준으로 이어 붙여 메르카토르로
+// Converts to Mercator, joining each longitude to the previous point
 pub(crate) fn route_points(points: &[[f64; 2]]) -> Vec<(f64, f64)> {
     let mut prev = points[0][0];
     points
@@ -36,7 +36,7 @@ pub(crate) fn route_points(points: &[[f64; 2]]) -> Vec<(f64, f64)> {
 }
 
 impl SceneRenderer for MapScene {
-    /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
+    /// Prepares the scene from the output format and timeline in ctx.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let b = &self.body;
         let tl: &Timeline = ctx.timeline;
@@ -52,7 +52,7 @@ impl SceneRenderer for MapScene {
                         == crate::cache_dir()?.join(COUNTRIES_FILE).canonicalize().ok())
             {
                 return Err(Error::Scene(
-                    "역사 영토에 현대 기본 국경을 사용할 수 없습니다".into(),
+                    "the default modern borders cannot be used for a historical territory".into(),
                 ));
             }
         }
@@ -67,14 +67,14 @@ impl SceneRenderer for MapScene {
         let keys = camera_keys(b, tl, ctx.size, tl.scene_span(&self.scene));
         if let Some(w) = keys.windows(2).find(|w| w[1].t < w[0].t) {
             return Err(Error::Scene(format!(
-                "map 장면: camera 키의 시각이 거꾸로다({}초 다음 {}초)",
+                "map scene: the times of the camera keys go backwards ({}s then {}s)",
                 w[0].t, w[1].t
             )));
         }
 
         let mut hl_plates: Vec<HighlightPlate> = Vec::new();
         let mut hls = Vec::new();
-        let scene_name = format!("map 장면({})", self.scene.lines.join(","));
+        let scene_name = format!("map scene({})", self.scene.lines.join(","));
         let scale_colors = b
             .color_scale
             .as_ref()
@@ -89,7 +89,7 @@ impl SceneRenderer for MapScene {
             if let Some(u) = &h.until {
                 if r(u) <= r(&h.at) {
                     return Err(Error::Scene(format!(
-                        "{scene_name}: highlight {}의 until({u})이 at({})보다 늦어야 한다",
+                        "{scene_name}: until({u}) of highlight {} must be later than at({})",
                         h.iso, h.at
                     )));
                 }
@@ -101,7 +101,9 @@ impl SceneRenderer for MapScene {
             } else {
                 match &h.color {
                     Some(s) => parse_hex(s).ok_or_else(|| {
-                        Error::Scene(format!("map 장면: 강조색이 #RRGGBB가 아니다: {s}"))
+                        Error::Scene(format!(
+                            "map scene: the highlight color is not #RRGGBB: {s}"
+                        ))
                     })?,
                     None => c.highlight,
                 }
@@ -111,7 +113,7 @@ impl SceneRenderer for MapScene {
                 .position(|k| k.iso == h.iso)
                 .ok_or_else(|| {
                     Error::Scene(format!(
-                        "map 장면: 나라 코드 {}(ADM0_A3)를 찾을 수 없다",
+                        "map scene: country code {} (ADM0_A3) not found",
                         h.iso
                     ))
                 })?;
@@ -258,18 +260,18 @@ impl SceneRenderer for MapScene {
                 (_, Some(lon), Some(lat)) => (lon, lat),
                 (Some(iso), _, _) => {
                     let k = countries.iter().find(|k| &k.iso == iso).ok_or_else(|| {
-                        Error::Scene(format!("map 장면: 라벨 나라 코드 {iso}를 찾을 수 없다"))
+                        Error::Scene(format!("map scene: label country code {iso} not found"))
                     })?;
                     labels::anchor(k)
                 }
                 _ => {
                     return Err(Error::Scene(format!(
-                        "map 장면: 라벨 '{}'에 iso 또는 lon·lat이 필요하다",
+                        "map scene: label '{}' needs iso or lon and lat",
                         l.text
                     )));
                 }
             };
-            let layout = lay(&l.text).ok_or_else(|| Error::Scene("글자 엔진이 없다".into()))?;
+            let layout = lay(&l.text).ok_or_else(|| Error::Scene("no text engine".into()))?;
             labels.push(LabelR {
                 lon,
                 lat,
@@ -281,7 +283,7 @@ impl SceneRenderer for MapScene {
         let color_of = |c: &Option<String>, what: &str, def: [u8; 4]| -> Result<[u8; 4]> {
             match c {
                 Some(x) => parse_hex(x).ok_or_else(|| {
-                    Error::Scene(format!("{scene_name}: {what}이 #RRGGBB가 아니다: {x}"))
+                    Error::Scene(format!("{scene_name}: {what} is not #RRGGBB: {x}"))
                 }),
                 None => Ok(def),
             }
@@ -289,7 +291,7 @@ impl SceneRenderer for MapScene {
         let order = |at: f32, until: Option<f32>, what: &str| -> Result<()> {
             match until {
                 Some(u) if u <= at => Err(Error::Scene(format!(
-                    "{scene_name}: {what}의 until이 at보다 늦어야 한다"
+                    "{scene_name}: until of {what} must be later than at"
                 ))),
                 _ => Ok(()),
             }
@@ -305,7 +307,7 @@ impl SceneRenderer for MapScene {
         for (i, rt) in b.routes.iter().enumerate() {
             if rt.points.len() < 2 {
                 return Err(Error::Scene(
-                    "map 장면: route points는 2개 이상이어야 한다".into(),
+                    "map scene: route points must have 2 or more points".into(),
                 ));
             }
             let what = format!("routes[{i}]");
@@ -335,7 +337,7 @@ impl SceneRenderer for MapScene {
                                 crate::movement::badge(m.0, tr.size.clamp(16., 200.) as u32, color)
                                     .ok_or_else(|| {
                                         Error::Scene(format!(
-                                            "{scene_name}: {what}.travel: 표식을 만들지 못했습니다"
+                                            "{scene_name}: {what}.travel: could not make the marker"
                                         ))
                                     })
                             })
@@ -355,7 +357,7 @@ impl SceneRenderer for MapScene {
                             || to - from < 0.5
                         {
                             return Err(Error::Scene(format!(
-                                "{scene_name}: {what} 이동은 장면 안에서 0.5초 이상 표시해야 합니다."
+                                "{scene_name}: the movement of {what} must be shown for at least 0.5 seconds within the scene."
                             )));
                         }
                         to - from
@@ -395,7 +397,7 @@ impl SceneRenderer for MapScene {
             let what = format!("markers[{i}]");
             if m.rights.trim().is_empty() {
                 return Err(Error::Scene(format!(
-                    "{scene_name}: {what}: image에는 rights(사용 근거)가 필요하다"
+                    "{scene_name}: {what}: image needs rights (the basis for use)"
                 )));
             }
             let ring = color_of(&m.ring, &format!("{what}.ring"), c.ink)?;
@@ -413,7 +415,7 @@ impl SceneRenderer for MapScene {
                 let dur = spec.dur.unwrap_or(0.8);
                 if start < at || dur <= 0.0 || until.is_some_and(|end| start + dur > end) {
                     return Err(Error::Scene(format!(
-                        "{scene_name}: {what}.cross는 배지가 표시되는 구간 안에서 그려야 한다"
+                        "{scene_name}: {what}.cross must be drawn while the badge is shown"
                     )));
                 }
                 let color = color_of(
@@ -510,7 +512,7 @@ impl SceneRenderer for MapScene {
                         .map(|m| ([m.lon, m.lat], m.r + 6.0))
                         .ok_or_else(|| {
                             Error::Scene(format!(
-                                "{scene_name}: {what}: 마커 id {id}가 markers에 없다"
+                                "{scene_name}: {what}: marker id {id} is not in markers"
                             ))
                         }),
                 }
@@ -600,12 +602,12 @@ impl SceneRenderer for MapScene {
         Ok(())
     }
 
-    /// ctx의 재생 시각과 출력 크기에 맞춰 pm에 장면을 그린다.
+    /// Draws the scene onto pm for the playback time and output size in ctx.
     fn draw(&self, pm: &mut Pixmap, ctx: &DrawCtx) {
         self.draw_logged(pm, ctx, &mut Vec::new());
     }
 
-    /// ctx의 현재 프레임을 pm에 그리고 검수할 글자 영역을 log에 추가한다.
+    /// Draws the current frame of ctx onto pm and adds the text areas to review to log.
     fn draw_logged(&self, pm: &mut Pixmap, ctx: &DrawCtx, log: &mut Vec<TextBox>) {
         let Some(p) = &self.prepared else { return };
         let t = ctx.t;
@@ -860,7 +862,7 @@ impl SceneRenderer for MapScene {
     }
 }
 
-/// 화면 size에 맞는 고정 음영을 pm에 입힌다. 표준 가로와 세로만 프로세스에서 공유한다.
+/// Applies fixed shading for the screen size to pm. Only the standard landscape and portrait sizes are shared within the process.
 fn vignette(pm: &mut Pixmap, size: (u32, u32)) {
     use std::sync::OnceLock;
     static WIDE: OnceLock<Vec<u8>> = OnceLock::new();
@@ -882,7 +884,7 @@ fn vignette(pm: &mut Pixmap, size: (u32, u32)) {
     vengine_core::draw::apply_black_mask(pm, mask);
 }
 
-/// 기준 화면 size의 가장자리 검정 그라데이션을 pm에 직접 그린다.
+/// Draws the black gradient at the edges of the reference screen size directly onto pm.
 fn paint_vignette(pm: &mut Pixmap, size: (u32, u32)) {
     let (w, h) = (size.0 as f32, size.1 as f32);
     let id = Transform::identity();
@@ -908,7 +910,7 @@ fn paint_vignette(pm: &mut Pixmap, size: (u32, u32)) {
     }
 }
 
-/// 표준 가로와 세로에서 가장자리 마스크가 원래 그라데이션과 같은지 검사한다.
+/// Checks that the edge mask is the same as the original gradient at the standard landscape and portrait sizes.
 #[test]
 fn vignette_matches_direct_gradient() {
     for size in [(1920, 1080), (1080, 1920)] {

@@ -10,7 +10,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use vengine_error::Error;
 type Result<T> = std::result::Result<T, Error>;
 
-/// 검토용 인코더 선택과 실제 FFmpeg 인코더를 구분한다.
+/// Separates the encoder choice for review from the actual FFmpeg encoder.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EncoderChoice {
     #[default]
@@ -20,18 +20,18 @@ pub enum EncoderChoice {
     Auto,
 }
 
-/// 명령행의 name을 지원하는 인코더로 변환한다.
+/// Converts the command-line name to a supported encoder.
 impl std::str::FromStr for EncoderChoice {
     type Err = String;
 
-    /// name은 사용자가 지정한 인코더 이름이다.
+    /// name is the encoder name given by the user.
     fn from_str(name: &str) -> std::result::Result<Self, String> {
         match name {
             "libx264" => Ok(Self::X264),
             "videotoolbox" => Ok(Self::VideoToolbox),
             "nvenc" => Ok(Self::Nvenc),
             "auto" => Ok(Self::Auto),
-            _ => Err(format!("지원하지 않는 인코더입니다. {name}")),
+            _ => Err(format!("unsupported encoder: {name}")),
         }
     }
 }
@@ -42,19 +42,19 @@ thread_local! {
 
 struct Restore(EncoderChoice);
 impl Drop for Restore {
-    /// 렌더가 중단되어도 이전 선택을 복원한다.
+    /// Restores the previous choice even when the render is interrupted.
     fn drop(&mut self) {
         CHOICE.set(self.0);
     }
 }
 
-/// 현재 스레드에서 render를 호출하는 동안에만 choice를 사용한다.
+/// Uses choice only while render is called on the current thread.
 pub fn with_encoder<T>(choice: EncoderChoice, render: impl FnOnce() -> T) -> T {
     let _restore = Restore(CHOICE.replace(choice));
     render()
 }
 
-/// FFmpeg에 전달하는 실제 영상 코덱이다.
+/// The actual video codec passed to FFmpeg.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Codec {
     X264,
@@ -63,7 +63,7 @@ enum Codec {
 }
 
 impl Codec {
-    /// 진단과 영상 출력에서 동일한 인코딩 설정을 사용한다.
+    /// Diagnostics and video output use the same encoding settings.
     fn args(self) -> &'static [&'static str] {
         match self {
             Self::X264 => &["-c:v", "libx264", "-preset", "medium", "-crf", "18"],
@@ -72,7 +72,7 @@ impl Codec {
         }
     }
 
-    /// size 해상도와 fps 프레임률로 합성 영상을 인코딩해 장치 오류를 확인한다.
+    /// Encodes a synthetic video at the size resolution and fps frame rate to detect device errors.
     fn probe(self, size: (u32, u32), fps: u32) -> Result<()> {
         let source = format!("color=black:s={}x{}:r={fps},format=rgba", size.0, size.1);
         let output = Command::new("ffmpeg")
@@ -96,7 +96,7 @@ impl Codec {
             Ok(())
         } else {
             Err(Error::Ffmpeg(format!(
-                "{} 검사 실패: {}",
+                "{} check failed: {}",
                 self.args()[1],
                 String::from_utf8_lossy(&output.stderr).trim()
             )))
@@ -104,7 +104,7 @@ impl Codec {
     }
 }
 
-/// choice에 맞는 가속기를 probe로 검사하고 자동 모드에서만 소프트웨어 인코더로 대체한다.
+/// Checks the accelerator for choice with probe and falls back to the software encoder only in auto mode.
 fn select_codec(choice: EncoderChoice, probe: impl Fn(Codec) -> Result<()>) -> Result<Codec> {
     let codec = match choice {
         EncoderChoice::X264 => return Ok(Codec::X264),
@@ -123,7 +123,7 @@ fn select_codec(choice: EncoderChoice, probe: impl Fn(Codec) -> Result<()>) -> R
     Ok(codec)
 }
 
-/// 1080p 30fps 시험 인코딩 결과와 실패 사유를 JSON으로 반환한다.
+/// Returns the results of a 1080p 30fps test encode and the failure reasons as JSON.
 pub fn inspect_encoders() -> serde_json::Value {
     let mut result = serde_json::json!({"width":1920,"height":1080,"fps":30,"encoders":{}});
     for codec in [Codec::X264, Codec::VideoToolbox, Codec::Nvenc] {
@@ -134,7 +134,7 @@ pub fn inspect_encoders() -> serde_json::Value {
     result
 }
 
-/// 프레임 송신 끝을 한 곳에서 소유해 닫을 때 FFmpeg에 EOF를 전달한다.
+/// Owns the sending end of the frames in one place so that closing it gives FFmpeg EOF.
 enum FrameInput {
     Pipe(ChildStdin),
     #[cfg(target_os = "macos")]
@@ -142,7 +142,7 @@ enum FrameInput {
 }
 
 impl FrameInput {
-    /// 한 프레임의 data 바이트를 순서대로 모두 보낸다.
+    /// Sends all data bytes of one frame in order.
     fn write_all(&mut self, data: &[u8]) -> std::io::Result<()> {
         match self {
             Self::Pipe(pipe) => pipe.write_all(data),
@@ -155,7 +155,7 @@ impl FrameInput {
 #[cfg(target_os = "macos")]
 const FRAME_BUFFER_BYTES: usize = 512 * 1024;
 
-/// writer에 data를 순서대로 쓰고 버퍼가 일시적으로 부족할 때만 남은 부분을 다시 보낸다.
+/// Writes data to writer in order and resends the rest only when the buffer is briefly full.
 #[cfg(target_os = "macos")]
 fn write_frame(writer: &mut impl Write, mut data: &[u8]) -> std::io::Result<()> {
     const MAX_RETRIES: u32 = 6;
@@ -178,7 +178,7 @@ fn write_frame(writer: &mut impl Write, mut data: &[u8]) -> std::io::Result<()> 
     Ok(())
 }
 
-/// 송신 소켓과 FFmpeg 표준 입력에 연결할 수신 소켓을 준비한다.
+/// Prepares the sending socket and the receiving socket to connect to FFmpeg's standard input.
 #[cfg(target_os = "macos")]
 fn frame_socket() -> std::io::Result<(FrameInput, Stdio)> {
     use rustix::net::sockopt::{set_socket_recv_buffer_size, set_socket_send_buffer_size};
@@ -190,7 +190,7 @@ fn frame_socket() -> std::io::Result<(FrameInput, Stdio)> {
     Ok((FrameInput::Socket(sender), OwnedFd::from(receiver).into()))
 }
 
-/// command의 표준 입력에 프레임 전송 경로를 연결하고 자식 프로세스와 송신 끝을 반환한다.
+/// Connects the frame transport to the command's standard input and returns the child process and the sending end.
 fn spawn_encoder(mut command: Command) -> std::io::Result<(Child, Option<FrameInput>)> {
     #[cfg(target_os = "macos")]
     match frame_socket() {
@@ -199,7 +199,7 @@ fn spawn_encoder(mut command: Command) -> std::io::Result<(Child, Option<FrameIn
             eprintln!("frame_transport=unix_socket");
             return Ok((child, Some(sender)));
         }
-        Err(error) => eprintln!("프레임 소켓 설정 실패: {error}"),
+        Err(error) => eprintln!("failed to set up the frame socket: {error}"),
     }
     let mut child = command.stdin(Stdio::piped()).spawn()?;
     let sender = child.stdin.take().map(FrameInput::Pipe);
@@ -207,7 +207,7 @@ fn spawn_encoder(mut command: Command) -> std::io::Result<(Child, Option<FrameIn
     Ok((child, sender))
 }
 
-/// 렌더 작업자와 FFmpeg가 공유하는 프레임 입력 형식이다.
+/// Frame input format shared by the render workers and FFmpeg.
 #[derive(Clone, Copy)]
 pub enum FrameInputFormat {
     Rgba,
@@ -216,7 +216,7 @@ pub enum FrameInputFormat {
 }
 
 impl FrameInputFormat {
-    /// size가 지원되는 기본 x264 출력에만 작업자 색상 변환을 적용한다.
+    /// Applies color conversion in the workers only for the default x264 output with a supported size.
     pub fn for_render(size: (u32, u32)) -> Self {
         match (CHOICE.get(), size) {
             #[cfg(frame_swscale)]
@@ -225,7 +225,7 @@ impl FrameInputFormat {
         }
     }
 
-    /// FFmpeg rawvideo 입력에 사용할 픽셀 형식 이름을 반환한다.
+    /// Returns the pixel format name for FFmpeg rawvideo input.
     fn name(self) -> &'static str {
         match self {
             Self::Rgba => "rgba",
@@ -234,7 +234,7 @@ impl FrameInputFormat {
         }
     }
 
-    /// 렌더용 RGBA 화면에 필요한 bytes만큼 초기화하고 변환 시 추가로 읽는 공간도 미리 확보한다.
+    /// Initializes the bytes needed for an RGBA render screen and reserves the extra space that conversion reads.
     pub fn rgba_buffer(self, bytes: usize) -> Vec<u8> {
         let padding = match self {
             Self::Rgba => 0,
@@ -246,7 +246,7 @@ impl FrameInputFormat {
         data
     }
 
-    /// 렌더가 끝난 rgba 바이트를 선택한 입력 형식으로 준비한다.
+    /// Prepares the rendered rgba bytes in the selected input format.
     pub fn prepare(self, rgba: Vec<u8>) -> Result<Vec<u8>> {
         match self {
             Self::Rgba => Ok(rgba),
@@ -264,7 +264,7 @@ pub struct Encoder {
 }
 
 impl Drop for Encoder {
-    /// 정상 종료(finish)가 아니면 ffmpeg를 끝내고 거둔 뒤 잘린 출력 파일을 지운다.
+    /// Unless it ended normally (finish), kills and reaps ffmpeg and removes the truncated output file.
     fn drop(&mut self) {
         if !self.finished {
             drop(self.stdin.take());
@@ -275,12 +275,12 @@ impl Drop for Encoder {
     }
 }
 
-/// 목표 음량(LUFS)과 트루 피크 상한(dBTP). 검수와 같은 값을 쓰도록 `ops/rules.json`의 `audio`에서 읽는다.
+/// Target loudness (LUFS) and true peak ceiling (dBTP). Read from `audio` in `ops/rules.json` so that review uses the same values.
 pub fn targets() -> (f64, f64) {
     let a = vengine_policy::audio();
     (a.target_lufs, a.true_peak_db)
 }
-/// 사전 리미터의 샘플 피크 상한(dBFS). 트루 피크(-1.5 dBTP) 아래에 샘플 사이 피크 여유를 남긴다.
+/// Sample peak ceiling of the pre-limiter (dBFS). Leaves room for inter-sample peaks below the true peak (-1.5 dBTP).
 const LIMIT_DB: f64 = -3.0;
 
 struct Loudness {
@@ -291,7 +291,7 @@ struct Loudness {
     offset: String,
 }
 
-/// `pre`(사전 필터 체인)를 거친 신호의 loudnorm 1차 측정값. 무음이면 None.
+/// First-pass loudnorm measurement of the signal after `pre` (the pre-filter chain). None for silence.
 fn loudnorm_measure(audio_wav: &Path, pre: Option<&str>) -> Result<Option<Loudness>> {
     let (target_i, target_tp) = targets();
     let measure = format!("loudnorm=I={target_i}:TP={target_tp}:LRA=11:print_format=json");
@@ -310,10 +310,10 @@ fn loudnorm_measure(audio_wav: &Path, pre: Option<&str>) -> Result<Option<Loudne
     let err = String::from_utf8_lossy(&out.stderr);
     let start = err
         .rfind('{')
-        .ok_or_else(|| Error::Ffmpeg("loudnorm JSON 없음".into()))?;
+        .ok_or_else(|| Error::Ffmpeg("no loudnorm JSON".into()))?;
     let end = err[start..]
         .find('}')
-        .ok_or_else(|| Error::Ffmpeg("loudnorm JSON 없음".into()))?
+        .ok_or_else(|| Error::Ffmpeg("no loudnorm JSON".into()))?
         + start;
     let v: serde_json::Value = serde_json::from_str(&err[start..=end])?;
     let g = |k: &str| {
@@ -339,8 +339,8 @@ fn loudnorm_measure(audio_wav: &Path, pre: Option<&str>) -> Result<Option<Loudne
     }))
 }
 
-/// 최종 오디오 필터. 2회 통과 선형 loudnorm(I=-14, TP=-1.5, LRA=11)이 기본이다.
-/// 목표까지 올리면 피크가 TP 상한을 넘는 신호(평균은 낮고 순간 피크가 큰 TTS 음성)는 선형 모드로 목표에 닿지 못하므로, 먼저 필요한 만큼 키우고 리미터로 피크만 누른 뒤 그 결과를 다시 측정해 선형 loudnorm을 건다.
+/// Final audio filter. The default is two-pass linear loudnorm (I=-14, TP=-1.5, LRA=11).
+/// A signal whose peak would exceed the TP ceiling at the target (TTS speech with a low average and high momentary peaks) cannot reach the target in linear mode, so it is first amplified as needed, only its peaks are pressed down with a limiter, and the result is measured again for linear loudnorm.
 fn loudness_filter(audio_wav: &Path) -> Result<Option<String>> {
     let Some(m) = loudnorm_measure(audio_wav, None)? else {
         return Ok(None);
@@ -373,7 +373,7 @@ fn loudness_filter(audio_wav: &Path) -> Result<Option<String>> {
     }))
 }
 
-/// 정규화할 원본 WAV와 그대로 복사할 AAC 트랙을 구분한다.
+/// Distinguishes a source WAV to normalize from an AAC track to copy as is.
 #[derive(Clone, Copy)]
 pub enum AudioInput<'a> {
     Wav(&'a Path),
@@ -381,7 +381,7 @@ pub enum AudioInput<'a> {
 }
 
 impl AudioInput<'_> {
-    /// FFmpeg가 열 입력 경로를 반환한다.
+    /// Returns the input path for FFmpeg to open.
     fn path(&self) -> &Path {
         match self {
             Self::Wav(path) | Self::Aac(path) => path,
@@ -389,7 +389,7 @@ impl AudioInput<'_> {
     }
 }
 
-/// 완성한 movie에서 AAC를 aac로 복사해 인코더 지연과 마지막 패킷 길이를 보존한다.
+/// Copies the AAC from the finished movie to aac, keeping the encoder delay and the last packet length.
 pub fn extract_audio(movie: &Path, aac: &Path) -> Result<()> {
     let result = Command::new("ffmpeg")
         .args([
@@ -423,14 +423,14 @@ pub fn extract_audio(movie: &Path, aac: &Path) -> Result<()> {
 }
 
 const AAC_BITRATE: &str = "192k";
-/// FFmpeg 9.1의 자체 AAC 인코더는 nmr(기본값)과 twoloop 방식에서 소리와 무음이 번갈아 나오면 끝없이 돈다.
-/// 맥에서는 시스템 인코더를 쓰고, 없는 곳에서는 멈추지 않는 fast 방식을 쓴다.
+/// FFmpeg 9.1's own AAC encoder loops forever in nmr (default) and twoloop modes when sound and silence alternate.
+/// Uses the system encoder on a Mac, and elsewhere the fast mode, which does not hang.
 #[cfg(target_os = "macos")]
 const AAC_CODEC: &[&str] = &["-c:a", "aac_at"];
 #[cfg(not(target_os = "macos"))]
 const AAC_CODEC: &[&str] = &["-c:a", "aac", "-aac_coder", "fast"];
 
-/// FFmpeg 명령 command에 audio의 음량 보정과 공통 출력 옵션을 적용한다.
+/// Applies the loudness correction for audio and the shared output options to the FFmpeg command.
 fn audio_args(command: &mut Command, audio: AudioInput<'_>) -> Result<()> {
     let AudioInput::Wav(audio_wav) = audio else {
         command.args(["-c:a", "copy", "-movflags", "+faststart"]);
@@ -451,7 +451,7 @@ fn audio_args(command: &mut Command, audio: AudioInput<'_>) -> Result<()> {
     Ok(())
 }
 
-/// wav를 기존 필터로 보정해 aac에 저장한다.
+/// Corrects wav with the existing filter and saves it to aac.
 fn encode_track(wav: &Path, aac: &Path) -> Result<()> {
     let mut command = Command::new("ffmpeg");
     command
@@ -465,7 +465,7 @@ fn encode_track(wav: &Path, aac: &Path) -> Result<()> {
     finish_file(command, aac)
 }
 
-/// 준비한 FFmpeg 명령 command를 실행해 out에 저장하고 실패한 이유를 전달한다.
+/// Runs the prepared FFmpeg command, saves to out and passes on the reason for a failure.
 fn finish_file(mut command: Command, out: &Path) -> Result<()> {
     let result = command.arg(out).output()?;
     if !result.status.success() {
@@ -476,7 +476,7 @@ fn finish_file(mut command: Command, out: &Path) -> Result<()> {
     Ok(())
 }
 
-/// dir에서 wav 음량 보정과 render 영상 생성을 병행한 뒤 두 트랙을 out에 복사한다.
+/// Corrects the loudness of wav and makes the video with render in parallel in dir, then copies both tracks into out.
 pub fn parallel_tracks(
     dir: &Path,
     wav: &Path,
@@ -490,7 +490,7 @@ pub fn parallel_tracks(
         let result = render(&video);
         let track = job
             .join()
-            .map_err(|_| Error::Ffmpeg("음성 인코딩 작업이 중단됐다".into()))?;
+            .map_err(|_| Error::Ffmpeg("the audio encoding job was aborted".into()))?;
         result?;
         track
     })?;
@@ -519,7 +519,7 @@ pub fn parallel_tracks(
 }
 
 impl Encoder {
-    /// 출력 경로 out에 프레임 크기 size, 초당 프레임 수 fps, 음원 audio_wav를 사용해 인코딩을 시작한다.
+    /// Starts encoding to the output path out with frame size size, frame rate fps and audio audio_wav.
     pub fn start(out: &Path, size: (u32, u32), fps: u32, audio_wav: &Path) -> Result<Self> {
         Self::start_input(
             out,
@@ -530,7 +530,7 @@ impl Encoder {
         )
     }
 
-    /// 출력 out의 해상도 size와 프레임률 fps, 음원 audio_wav에 맞춰 작업자와 같은 입력 형식으로 시작한다.
+    /// Starts with the same input format as the workers for the output out, resolution size, frame rate fps and audio audio_wav.
     pub fn start_render(
         out: &Path,
         size: (u32, u32),
@@ -542,7 +542,7 @@ impl Encoder {
         Ok((encoder, format))
     }
 
-    /// size와 fps에 맞춰 audio를 결합할 out의 렌더 인코더를 연다.
+    /// Opens a render encoder for out that combines audio, for size and fps.
     pub fn start_with_audio(
         out: &Path,
         size: (u32, u32),
@@ -558,12 +558,12 @@ impl Encoder {
         )
     }
 
-    /// 현재 렌더가 독립 구간을 지원하는 소프트웨어 인코더인지 확인한다.
+    /// Checks whether the current render uses a software encoder that supports independent segments.
     pub fn supports_segments() -> bool {
         CHOICE.get() == EncoderChoice::X264
     }
 
-    /// size 크기의 초당 fps 프레임을 format으로 받아 무음 구간 out을 만든다.
+    /// Takes frames of size at fps in format and makes the silent segment out.
     pub fn start_segment(
         out: &Path,
         size: (u32, u32),
@@ -573,12 +573,12 @@ impl Encoder {
         Self::start_input(out, size, fps, None, format)
     }
 
-    /// list의 구간을 재압축 없이 연결하고 audio_wav를 한 번만 정규화해 out에 저장한다.
+    /// Joins the segments in list without recompression, normalizes audio_wav only once and saves to out.
     pub fn join_segments(list: &Path, audio_wav: &Path, out: &Path) -> Result<()> {
         Self::join_with_audio(list, AudioInput::Wav(audio_wav), out)
     }
 
-    /// list의 영상 구간과 audio를 out에 결합한다.
+    /// Combines the video segments in list and audio into out.
     pub fn join_with_audio(list: &Path, audio: AudioInput<'_>, out: &Path) -> Result<()> {
         if let Some(dir) = out.parent() {
             std::fs::create_dir_all(dir)?;
@@ -603,7 +603,7 @@ impl Encoder {
         finish_file(command, out)
     }
 
-    /// 출력 out의 해상도 size와 프레임률 fps, 음원 audio_wav 및 원시 픽셀 형식 format을 설정한다.
+    /// Sets the resolution size, frame rate fps, audio audio_wav and raw pixel format format for the output out.
     fn start_input(
         out: &Path,
         size: (u32, u32),
@@ -656,12 +656,12 @@ impl Encoder {
         })
     }
 
-    /// 시작할 때 정한 입력 형식에 맞춰 준비한 한 프레임의 바이트 data를 전달한다.
+    /// Sends the bytes data of one frame prepared in the input format chosen at the start.
     pub fn push(&mut self, data: &[u8]) -> Result<()> {
         let stdin = self
             .stdin
             .as_mut()
-            .ok_or_else(|| Error::Ffmpeg("인코더가 이미 닫혔다".into()))?;
+            .ok_or_else(|| Error::Ffmpeg("the encoder is already closed".into()))?;
         if let Err(e) = stdin.write_all(data) {
             drop(self.stdin.take());
             let _ = self.child.kill();
@@ -670,12 +670,12 @@ impl Encoder {
             if let Some(mut se) = self.child.stderr.take() {
                 let _ = se.read_to_string(&mut msg);
             }
-            return Err(Error::Ffmpeg(format!("프레임 전달 실패: {e}: {msg}")));
+            return Err(Error::Ffmpeg(format!("failed to send a frame: {e}: {msg}")));
         }
         Ok(())
     }
 
-    /// 프레임 입력을 닫고 인코더가 출력을 완료했는지 확인한다.
+    /// Closes the frame input and checks that the encoder completed the output.
     pub fn finish(mut self) -> Result<()> {
         drop(self.stdin.take());
         let mut msg = String::new();
@@ -696,7 +696,7 @@ impl Encoder {
 mod tests {
     use super::*;
 
-    /// 일부 바이트를 받은 뒤 버퍼 부족을 재현하는 송신기다.
+    /// A sender that reproduces a full buffer after receiving some bytes.
     #[cfg(target_os = "macos")]
     struct BusyWriter {
         bytes: Vec<u8>,
@@ -705,7 +705,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     impl Write for BusyWriter {
-        /// 첫 바이트를 받은 뒤 지정된 횟수만큼 data 쓰기를 거절한다.
+        /// After the first byte, refuses to write data the given number of times.
         fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
             if !self.bytes.is_empty() && self.failures > 0 {
                 self.failures -= 1;
@@ -715,13 +715,13 @@ mod tests {
             Ok(1)
         }
 
-        /// 별도 버퍼가 없으므로 즉시 완료한다.
+        /// Completes immediately because there is no separate buffer.
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
     }
 
-    /// 부분 전송 후 중복 없이 복구하고 지속적인 버퍼 부족에는 실패하는지 확인한다.
+    /// Checks that it recovers without duplicates after a partial send and fails when the buffer stays full.
     #[cfg(target_os = "macos")]
     #[test]
     fn resumes_partial_write_with_bounded_retries() {
@@ -736,7 +736,7 @@ mod tests {
         assert_eq!(writer.bytes, b"rgba");
     }
 
-    /// 소켓 버퍼보다 큰 RGBA 프레임이 자식 표준 입력에 그대로 도착하고 EOF로 끝나는지 확인한다.
+    /// Checks that an RGBA frame larger than the socket buffer reaches the child's standard input unchanged and ends with EOF.
     #[cfg(target_os = "macos")]
     #[test]
     fn socket_preserves_rgba_and_eof() {
@@ -756,7 +756,7 @@ mod tests {
         assert!(output.stdout == rgba);
     }
 
-    /// 자식이 입력을 읽지 않고 종료하면 송신자가 쓰기 오류를 받는지 확인한다.
+    /// Checks that the sender gets a write error when the child exits without reading its input.
     #[cfg(target_os = "macos")]
     #[test]
     fn socket_reports_early_reader_exit() {
@@ -767,10 +767,10 @@ mod tests {
         assert!(sender.write_all(&[0; 4]).is_err());
     }
 
-    /// 장치 검사 실패 시 자동 모드에서만 대체 인코더를 선택하는지 확인한다.
+    /// Checks that only auto mode picks a fallback encoder when the device check fails.
     #[test]
     fn fallback_requires_auto() {
-        let unavailable = |_| Err(Error::Ffmpeg("장치 없음".into()));
+        let unavailable = |_| Err(Error::Ffmpeg("no device".into()));
         assert_eq!(
             select_codec(EncoderChoice::Auto, unavailable).unwrap(),
             Codec::X264
@@ -784,7 +784,7 @@ mod tests {
         assert!("unknown".parse::<EncoderChoice>().is_err());
     }
 
-    /// 장치 인코더와 표준 크기 밖의 입력에는 기존 RGBA 전송을 유지한다.
+    /// Keeps the existing RGBA transport for device encoders and input outside the standard sizes.
     #[test]
     fn render_input_matches_encoder() {
         assert_eq!(FrameInputFormat::for_render((1280, 720)).name(), "rgba");
@@ -805,7 +805,7 @@ mod tests {
         assert_eq!(FrameInputFormat::for_render((1080, 1920)).name(), expected);
     }
 
-    /// 중첩 호출을 마친 뒤 원래 선택과 기본 인코더를 복원하는지 확인한다.
+    /// Checks that nested calls restore the original choice and the default encoder.
     #[test]
     fn restores_encoder() {
         with_encoder(EncoderChoice::Auto, || {

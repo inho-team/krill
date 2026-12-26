@@ -1,23 +1,23 @@
-//! 입력 검사와 시각·이동 범위 해석
+//! Checks the input and resolves times and move ranges
 
 use super::*;
 
 pub(super) fn transfer_range(v: &Value) -> Result<std::ops::Range<usize>, String> {
     let spec = &v["transfer"];
     if string(v, "layout") != "disc" || v.get("mask").is_some() {
-        return Err("transfer는 layout: disc일 때만 쓸 수 있습니다".into());
+        return Err("transfer can only be used with layout: disc".into());
     }
     let count = spec["count"]
         .as_u64()
         .filter(|n| (1..=2000).contains(n))
-        .ok_or("transfer.count는 1부터 2000까지의 정수여야 합니다")? as usize;
+        .ok_or("transfer.count must be an integer from 1 to 2000")? as usize;
     let group = spec
         .get("group")
         .map(|value| {
             value
                 .as_str()
                 .filter(|s| !s.trim().is_empty())
-                .ok_or("transfer.group에는 이동할 묶음의 label을 적어야 합니다")
+                .ok_or("transfer.group must be the label of the group to move")
         })
         .transpose()?;
     let mut offset = 0usize;
@@ -25,7 +25,8 @@ pub(super) fn transfer_range(v: &Value) -> Result<std::ops::Range<usize>, String
     for item in rows(v, "data") {
         let n = num(item, "value")
             .filter(|n| *n >= 0.0 && *n <= 2000.0 && n.fract() == 0.0)
-            .ok_or("transfer는 칸 수가 정수인 인라인 data가 필요합니다")? as usize;
+            .ok_or("transfer needs inline data with whole numbers of cells")?
+            as usize;
         if group.is_none() {
             available += n;
         }
@@ -38,20 +39,22 @@ pub(super) fn transfer_range(v: &Value) -> Result<std::ops::Range<usize>, String
         }
     }
     if count > available {
-        return Err("transfer.count는 이동 대상 묶음의 칸 수 이하여야 합니다".into());
+        return Err(
+            "transfer.count must be at most the number of cells of the group to move".into(),
+        );
     }
     for (key, minimum) in [("at", 0.0), ("dur", 0.1)] {
         if spec.get(key).is_some()
             && !num(spec, key).is_some_and(|x| (minimum..=3600.0).contains(&x))
         {
             return Err(format!(
-                "transfer.{key}의 범위는 {minimum}초부터 3600초까지입니다"
+                "transfer.{key} must be from {minimum} to 3600 seconds"
             ));
         }
     }
     for key in ["from_label", "to_label"] {
         if spec.get(key).is_some() && spec[key].as_str().is_none() {
-            return Err(format!("transfer.{key}는 문자열이어야 합니다"));
+            return Err(format!("transfer.{key} must be a string"));
         }
     }
     Ok(offset..offset + count)
@@ -68,7 +71,7 @@ pub(super) fn transfer_progress(
     vengine_core::effects::ease(pr(time, start + offset, duration * 0.62))
 }
 
-/// "HH:MM"(00:00~23:59)을 자정부터의 분으로 바꾼다.
+/// Converts "HH:MM" (00:00–23:59) to minutes since midnight.
 pub(super) fn parse_hhmm(v: &Value) -> Option<u32> {
     let (h, m) = v.as_str()?.split_once(':')?;
     let digits = |t: &str, n: usize| t.len() == n && t.bytes().all(|b| b.is_ascii_digit());
@@ -83,11 +86,11 @@ fn clock_errors(v: &Value) -> Vec<String> {
     ["from", "to"]
         .into_iter()
         .filter(|key| parse_hhmm(&v[*key]).is_none())
-        .map(|key| format!("clock의 {key}는 \"HH:MM\"(00:00~23:59) 문자열이어야 합니다"))
+        .map(|key| format!("{key} of clock must be an \"HH:MM\" (00:00–23:59) string"))
         .collect()
 }
 
-/// scale의 shape·orient·markers 검사(숫자 범위 검사는 호출한 쪽이 한다).
+/// Checks shape, orient and markers of scale (the caller checks the number ranges).
 fn scale_errors(v: &Value, min: f64, max: f64) -> Vec<String> {
     let mut errors = Vec::new();
     let shape = if v.get("shape").is_some() {
@@ -96,49 +99,47 @@ fn scale_errors(v: &Value, min: f64, max: f64) -> Vec<String> {
         "line"
     };
     if !matches!(shape, "line" | "arc" | "clock") {
-        errors.push("shape은 line·arc·clock 중 하나를 써야 합니다".into());
+        errors.push("shape must be one of line, arc, clock".into());
         return errors;
     }
     if v.get("orient").is_some() {
         if shape != "line" {
-            errors.push("orient는 shape: line에서만 쓸 수 있습니다".into());
+            errors.push("orient can only be used with shape: line".into());
         } else if !matches!(string(v, "orient"), "horizontal" | "vertical") {
-            errors.push("orient는 horizontal·vertical 중 하나를 써야 합니다".into());
+            errors.push("orient must be horizontal or vertical".into());
         }
     }
     if let Some(list) = v.get("markers") {
         let rows = list.as_array().map(Vec::as_slice).unwrap_or(&[]);
         if shape != "line" {
-            errors.push("markers는 shape: line에서만 쓸 수 있습니다".into());
+            errors.push("markers can only be used with shape: line".into());
         }
         if !(1..=4).contains(&rows.len()) {
-            errors.push("markers에는 표지를 1개에서 4개까지 적어야 합니다".into());
+            errors.push("markers must have 1 to 4 entries".into());
         }
         let in_range = |x: Option<f64>| x.is_some_and(|x| (min..=max).contains(&x));
         for (i, m) in rows.iter().enumerate() {
             if string(m, "label").trim().is_empty() {
-                errors.push(format!("markers[{i}].label에 이름표를 적어야 합니다"));
+                errors.push(format!("markers[{i}].label needs a name"));
             }
             if !in_range(num(m, "value")) {
                 errors.push(format!(
-                    "markers[{i}].value는 min과 max 사이의 숫자여야 합니다"
+                    "markers[{i}].value must be a number between min and max"
                 ));
             }
             if m.get("from").is_some() && !in_range(num(m, "from")) {
                 errors.push(format!(
-                    "markers[{i}].from은 min과 max 사이의 숫자여야 합니다"
+                    "markers[{i}].from must be a number between min and max"
                 ));
             }
             if m.get("at").is_some()
                 && serde_json::from_value::<vengine_core::TimeRef>(m["at"].clone()).is_err()
             {
-                errors.push(format!("markers[{i}].at은 시각 참조여야 합니다"));
+                errors.push(format!("markers[{i}].at must be a time reference"));
             }
             if m.get("dur").is_some() && !num(m, "dur").is_some_and(|x| (0.1..=3600.0).contains(&x))
             {
-                errors.push(format!(
-                    "markers[{i}].dur의 범위는 0.1초부터 3600초까지입니다"
-                ));
+                errors.push(format!("markers[{i}].dur must be from 0.1 to 3600 seconds"));
             }
         }
     }
@@ -150,14 +151,14 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
     let mut errors = Vec::new();
     if ty == "waffle" {
         if v.get("layout").is_some() && !matches!(string(v, "layout"), "grid" | "disc" | "rings") {
-            errors.push("layout은 grid·disc·rings 중 하나를 써야 합니다".into());
+            errors.push("layout must be one of grid, disc, rings".into());
         }
         if v.get("mask").is_some() {
             if !matches!(string(v, "mask"), "ship" | "stadium") {
-                errors.push("mask는 ship·stadium 중 하나를 써야 합니다".into());
+                errors.push("mask must be ship or stadium".into());
             }
             if matches!(string(v, "layout"), "disc" | "rings") {
-                errors.push("mask는 disc·rings와 함께 쓸 수 없습니다".into());
+                errors.push("mask cannot be used together with disc or rings".into());
             }
         }
         if v.get("transfer").is_some()
@@ -168,7 +169,7 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
         return errors;
     }
     if string(v, "source").trim().is_empty() {
-        errors.push("source에 출처를 적어야 합니다".into());
+        errors.push("source must give the source of the data".into());
     }
     for key in [
         "title",
@@ -181,11 +182,11 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
         "outflow",
     ] {
         if v.get(key).is_some() && v[key].as_str().is_none() {
-            errors.push(format!("{key}는 문자열이어야 합니다"));
+            errors.push(format!("{key} must be a string"));
         }
     }
     if v.get("decimals").is_some() && !matches!(v["decimals"].as_u64(), Some(0..=4)) {
-        errors.push("decimals는 0부터 4까지의 정수여야 합니다".into());
+        errors.push("decimals must be an integer from 0 to 4".into());
     }
     if matches!(ty, "scale" | "fill") {
         let (min, max) = domain(v);
@@ -196,7 +197,7 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
             || min >= max
             || !(max - min).is_finite()
         {
-            errors.push("min과 max는 유한한 숫자여야 하며 min < max여야 합니다".into());
+            errors.push("min and max must be finite numbers with min < max".into());
         }
         let clock = ty == "scale" && string(v, "shape") == "clock";
         let markers = ty == "scale" && v.get("markers").is_some();
@@ -206,32 +207,32 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
             for key in ["value", "from"] {
                 if v.get(key).is_some() {
                     errors.push(format!(
-                        "markers와 {key}는 함께 쓸 수 없습니다(표지마다 from·value를 적습니다)"
+                        "markers and {key} cannot be used together (give from and value in each marker)"
                     ));
                 }
             }
         } else {
             for key in ["value", "from"] {
                 if (key == "value" || v.get(key).is_some()) && !in_range(num(v, key)) {
-                    errors.push(format!("{key}는 min과 max 사이의 숫자여야 합니다"));
+                    errors.push(format!("{key} must be a number between min and max"));
                 }
             }
         }
         if ty == "fill" {
             for key in ["shape", "orient", "markers"] {
                 if v.get(key).is_some() {
-                    errors.push(format!("{key}는 scale에서만 쓸 수 있습니다"));
+                    errors.push(format!("{key} can only be used with scale"));
                 }
             }
         }
         if ty == "scale" {
             errors.extend(scale_errors(v, min, max));
             if v.get("ticks").is_some() && !matches!(v["ticks"].as_u64(), Some(2..=10)) {
-                errors.push("ticks는 2부터 10까지의 정수여야 합니다".into());
+                errors.push("ticks must be an integer from 2 to 10".into());
             }
             if v.get("segments").is_some() && v["segments"].as_array().is_none_or(|a| a.len() > 12)
             {
-                errors.push("segments는 최대 12개 구간의 배열이어야 합니다".into());
+                errors.push("segments must be an array of at most 12 ranges".into());
             }
             let mut end = min;
             for (i, segment) in rows(v, "segments").iter().enumerate() {
@@ -242,7 +243,7 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
                     || a.is_some_and(|a| a < end)
                     || parse_hex(string(segment, "color")).is_none()
                 {
-                    errors.push(format!("segments[{i}]에는 오름차순의 겹치지 않는 범위 from·to와 #RRGGBB 색을 적어야 합니다"));
+                    errors.push(format!("segments[{i}] needs from and to in ascending order without overlap, and a #RRGGBB color"));
                 }
                 end = b.unwrap_or(end);
             }
@@ -251,7 +252,7 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
             && v.get("vessel").is_some()
             && !matches!(string(v, "vessel"), "beaker" | "hourglass")
         {
-            errors.push("vessel은 beaker·hourglass 중 하나를 써야 합니다".into());
+            errors.push("vessel must be beaker or hourglass".into());
         }
     } else if matches!(ty, "bubble" | "slope" | "dumbbell") {
         let data = rows(v, "data");
@@ -261,32 +262,32 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
             _ => 8,
         };
         if data.is_empty() || data.len() > max {
-            errors.push(format!("data에 항목을 1개에서 {max}개까지 적어야 합니다"));
+            errors.push(format!("data must have 1 to {max} items"));
         }
         let mut labels = std::collections::HashSet::new();
         for (i, item) in data.iter().enumerate() {
             let label = string(item, "label").trim();
             if label.is_empty() || !labels.insert(label) {
-                errors.push(format!("data[{i}].label은 비어 있거나 중복될 수 없습니다"));
+                errors.push(format!("data[{i}].label must not be empty or repeated"));
             }
             if ty == "bubble" && !num(item, "value").is_some_and(|x| x > 0.0) {
-                errors.push(format!("data[{i}].value는 양수여야 합니다"));
+                errors.push(format!("data[{i}].value must be positive"));
             }
             if ty != "bubble" && (num(item, "before").is_none() || num(item, "after").is_none()) {
-                errors.push(format!("data[{i}]에 before·after 숫자를 적어야 합니다"));
+                errors.push(format!("data[{i}] needs the numbers before and after"));
             }
             if item.get("color").is_some() && parse_hex(string(item, "color")).is_none() {
-                errors.push(format!("data[{i}].color는 #RRGGBB 색이어야 합니다"));
+                errors.push(format!("data[{i}].color must be a #RRGGBB color"));
             }
         }
         if !string(v, "highlight").is_empty() && !labels.contains(string(v, "highlight")) {
-            errors.push("highlight는 data의 label이어야 합니다".into());
+            errors.push("highlight must be a label in data".into());
         }
         if ty == "bubble" && v.get("layout").is_some() {
             match string(v, "layout") {
                 "row" => {}
                 "nested" if data.len() == 2 => {}
-                _ => errors.push("layout은 row 또는 두 항목을 쓰는 nested여야 합니다".into()),
+                _ => errors.push("layout must be row, or nested with two items".into()),
             }
         }
         if ty != "bubble" {
@@ -298,7 +299,7 @@ pub(crate) fn validate(v: &Value) -> Vec<String> {
                 (a.min(x), b.max(x))
             });
             if !data.is_empty() && min < max && !(max - min).is_finite() {
-                errors.push("before·after 값의 범위가 너무 큽니다".into());
+                errors.push("the range of the before and after values is too large".into());
             }
         }
     }

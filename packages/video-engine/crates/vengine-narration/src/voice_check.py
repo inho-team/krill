@@ -33,7 +33,7 @@ PHRASE_PAUSE_SECONDS, PHRASE_SILENCE_DB = .5, -40.
 VOICE_WORKERS = 4
 
 
-# 화자 검사의 판정. SKIP은 비교하지 못했다는 뜻이며 통과가 아니다.
+# Verdicts of the speaker check. SKIP means it could not be compared, not that it passed.
 class Verdict(StrEnum):
     PASS = 'PASS'
     WARN = 'WARN'
@@ -41,18 +41,18 @@ class Verdict(StrEnum):
     SKIP = 'SKIP'
 
 
-# 음높이 pitches와 화자 유사도 similarities에서 발화 일관성을 판단한다.
+# Judges speech consistency from pitches and speaker similarities.
 def judge(pitches, similarities):
     baseline = median(pitches[:2])
     semitones = [12*math.log2(p/baseline) for p in pitches]
     reasons = []
     for i in range(1,len(pitches)):
         if max(similarities[i-1:i+1]) < .52 or similarities[i] < .32:
-            reasons.append(f'{i*30}초 화자 유사도 저하')
+            reasons.append(f'speaker similarity drops at {i*30}s')
         if min(semitones[i-1:i+1]) > 3.5 or max(semitones[i-1:i+1]) < -3.5:
-            reasons.append(f'{(i-1)*30}초부터 음역 변화')
+            reasons.append(f'pitch range changes from {(i-1)*30}s')
     if len(pitches)>=4 and sorted(semitones)[-2]-sorted(semitones)[1]>4.5:
-        reasons.append('지속 음역 폭 4.5반음 초과')
+        reasons.append('sustained pitch range is wider than 4.5 semitones')
     return reasons
 
 
@@ -60,7 +60,7 @@ SEAM_SIMILARITY_Z, SEAM_PITCH_Z = 2.0, 3.0
 SEAM_CONTEXT, SEAM_SAMPLES, SEAM_MIN_SAMPLES = 3, 30, 5
 
 
-# 유사도 similarity와 반음 차이 semitone을 기준 녹음 references와 대조한다.
+# Compares similarity and the semitone difference with the reference recordings references.
 def seam_judge(similarity, semitone, references):
     """references: [(similarity, semitone)] of main-take windows. Returns (z_sim, z_pitch, reasons)."""
     import numpy as np
@@ -70,13 +70,13 @@ def seam_judge(similarity, semitone, references):
     z_pitch = float(abs(semitone - np.median(tones)) / max(float(tones.std()), .5))
     reasons = []
     if z_sim >= SEAM_SIMILARITY_Z:
-        reasons.append(f'화자 유사도 {similarity:.3f}(원래 녹음 중앙값 {float(np.median(sims)):.3f}, {z_sim:.1f}σ 낮음)')
+        reasons.append(f'speaker similarity {similarity:.3f} (original recording median {float(np.median(sims)):.3f}, {z_sim:.1f}σ lower)')
     if z_pitch >= SEAM_PITCH_Z:
-        reasons.append(f'음높이 {semitone:+.1f}반음({z_pitch:.1f}σ 벗어남)')
+        reasons.append(f'pitch {semitone:+.1f} semitones ({z_pitch:.1f}σ off)')
     return round(z_sim, 2), round(z_pitch, 2), reasons
 
 
-# 회차 episode의 녹음 폴더 audio_dir에서 only로 지정한 발화 연결부를 검사한다.
+# Checks the speech joins given in only, in the recording folder audio_dir of episode.
 def seam_report(audio_dir, episode, only=()):
     """Judge spliced runs against the main take. `only` limits the report to runs holding these ids."""
     import numpy as np
@@ -85,7 +85,7 @@ def seam_report(audio_dir, episode, only=()):
     lines = json.loads(Path(episode).read_bytes())['lines']
     split_path = audio_dir/'split.json'
     if not split_path.is_file():
-        return dict(verdict='PASS', skipped='split.json 없음', runs=[])
+        return dict(verdict='PASS', skipped='no split.json', runs=[])
     split = json.loads(split_path.read_bytes())
     take = [e['id'] for e in split if not e.get('patched')]
     speaker = {l['id']: l.get('speaker') for l in lines}
@@ -97,7 +97,7 @@ def seam_report(audio_dir, episode, only=()):
         if key not in cache:
             path = audio_dir/(key+'.wav')
             if not path.is_file():
-                raise ValueError(f'{key}.wav 없음')
+                raise ValueError(f'{key}.wav not found')
             cache[key] = parselmouth.Sound(str(path)).convert_to_mono().resample(16000).values[0]
         return cache[key]
 
@@ -116,7 +116,7 @@ def seam_report(audio_dir, episode, only=()):
                 time_step=.02, pitch_floor=70, pitch_ceiling=340).selected_array['frequency']
             voiced = pitch[pitch > 0]
             if not np.isfinite(vector).all() or np.linalg.norm(vector) < 1e-8 or len(voiced) < 20:
-                raise ValueError('화자 특징 추출 실패')
+                raise ValueError('failed to extract speaker features')
             vectors[keys] = (vector/np.linalg.norm(vector), float(np.median(voiced)))
         return vectors[keys]
 
@@ -153,7 +153,7 @@ def seam_report(audio_dir, episode, only=()):
             run = dict(lines=keys, seconds=round(seconds(keys), 2))
             measured = compare(keys, order)
             if measured is None:
-                run.update(verdict='FAIL', issues=['비교할 원래 녹음 문장이 없음'])
+                run.update(verdict='FAIL', issues=['no original recording sentences to compare'])
                 runs.append(run)
                 continue
             length, references = run['seconds'], []
@@ -171,7 +171,7 @@ def seam_report(audio_dir, episode, only=()):
                 windows = [windows[int(k)] for k in np.linspace(0, len(windows)-1, SEAM_SAMPLES)]
             references = [r for r in (compare(w, pool) for w in windows) if r is not None]
             if len(references) < SEAM_MIN_SAMPLES:
-                run.update(verdict='FAIL', issues=[f'비교할 원래 녹음 구간 부족({len(references)}개)'])
+                run.update(verdict='FAIL', issues=[f'not enough original recording sections to compare ({len(references)})'])
                 runs.append(run)
                 continue
             z_sim, z_pitch, reasons = seam_judge(*measured, references)
@@ -184,17 +184,17 @@ def seam_report(audio_dir, episode, only=()):
                 issues=[f"{'·'.join(r['lines'])}: {', '.join(r['issues'])}" for r in failed])
 
 
-# 캐시의 화자 모델이 검증된 파일인지 확인한 뒤 음성 특징 추출기를 연다.
+# Checks that the cached speaker model is the verified file, then opens the voice feature extractor.
 def speaker_model():
     import sherpa_onnx
     model = Path(os.getenv("VENGINE_CACHE_DIR") or Path.home() / ".cache/video-engine") / MODEL
     if hashlib.sha256(model.read_bytes()).hexdigest()!=DIGEST:
-        raise ValueError('화자 모델 체크섬 오류')
+        raise ValueError('speaker model checksum mismatch')
     return sherpa_onnx.SpeakerEmbeddingExtractor(
         sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(model), num_threads=2))
 
 
-# 화자 벡터 목록 vectors에서 전체 및 인접 구간의 음색 변화를 계산한다.
+# Computes the voice color change overall and between neighboring sections from the speaker vectors.
 def stability(vectors):
     """How steady one take is: the worst 30-second window against the take's own average voice,
     and the largest change between neighbouring windows (forum reports put drift steps ~2 min apart)."""
@@ -206,7 +206,7 @@ def stability(vectors):
     return dict(worst=round(worst, 3), jump=round(jump, 3))
 
 
-# 파일 path의 검토 기록이 현재 내용 해시 digest와 일치하는지 확인한다.
+# Checks that the review record of the file at path matches the current content hash digest.
 def review_status(path, digest):
     """Status of the gemini-audio review written next to the take, only when it is for these bytes."""
     record = Path(str(path)+'.review.json')
@@ -216,7 +216,7 @@ def review_status(path, digest):
     return data.get('status') if data.get('wav_sha256') == digest else 'stale'
 
 
-# 녹음 후보 take를 비교하기 위한 정렬 키를 만든다.
+# Makes a sort key for comparing recording candidates take.
 def rank_key(take):
     """Drift PASS first, then a passed listening review, then the steadiest voice."""
     review = {'pass': 0, None: 1}.get(take.get('review'), 2)
@@ -225,7 +225,7 @@ def rank_key(take):
     return ({'PASS': 0, 'SKIP': 1}.get(take['verdict'], 2), review, -worst, jump)
 
 
-# 경로 목록 paths에서 사용할 녹음 후보를 고른다.
+# Picks the recording candidate to use from paths.
 def pick(paths):
     takes = []
     for path in paths:
@@ -244,14 +244,14 @@ def pick(paths):
     return dict(verdict='PASS' if best else 'FAIL', best=best, ranking=takes)
 
 
-# 측정값 lines의 길이를 가중치로 삼아 평균 목소리의 단위 벡터를 구한다.
+# Computes the unit vector of the average voice, weighting the measurements lines by length.
 def mean_voice(lines):
     import numpy as np
     total = sum(min(line['seconds'], LINE_WEIGHT_SECONDS)*np.asarray(line['vector']) for line in lines)
     return total/max(float(np.linalg.norm(total)), 1e-9)
 
 
-# 문장 line이 나머지 문장 others의 목소리와 얼마나 다른지 유사도와 반음 차이로 판정한다.
+# Judges how much the sentence line differs from the other sentences others by similarity and semitone difference.
 def judge_line(line, others):
     import numpy as np
     similarity = float(np.asarray(line['vector'])@mean_voice(others))
@@ -267,7 +267,7 @@ def judge_line(line, others):
                 semitone=round(semitone, 1), verdict=verdict)
 
 
-# 문장 목록 lines에서 앞뒤 목소리가 가장 크게 갈리는 경계와 그 유사도를 찾는다. 비교할 길이가 모자라면 None이다.
+# Finds the boundary in lines where the voices before and after differ most, and their similarity. None when there is not enough length to compare.
 def voice_turn(lines):
     turns = []
     for index in range(1, len(lines)):
@@ -277,30 +277,30 @@ def voice_turn(lines):
     return min(turns, default=None)
 
 
-# 비교 결과 results 가운데 판정이 verdict인 문장을 사람이 읽을 문구로 바꾼다.
+# Turns the sentences in results whose verdict is verdict into human-readable text.
 def voice_notes(results, verdict):
-    return [f"{r['id']}: 나머지 문장과 화자 유사도 {r['similarity']:.3f}, 음높이 {r['semitone']:+.1f}반음"
+    return [f"{r['id']}: speaker similarity to the other sentences {r['similarity']:.3f}, pitch {r['semitone']:+.1f} semitones"
             for r in results if r['verdict'] == verdict]
 
 
-# 한 녹음의 문장별 측정값 lines(id, seconds, pitch, vector)에서 다른 사람처럼 들리는 문장과 전환을 찾는다.
+# Finds sentences and turns that sound like another person in lines, the per-sentence measurements (id, seconds, pitch, vector) of one recording.
 def line_judge(lines):
     import numpy as np
     measured = [line for line in lines if line['seconds'] >= LINE_MIN_SECONDS]
     unchecked = [line['id'] for line in lines if line['seconds'] < LINE_MIN_SECONDS]
     if len(measured) < LINE_MIN_COUNT:
-        return dict(verdict=Verdict.SKIP, skipped=f'비교할 문장이 {len(measured)}개뿐임', lines=[], issues=[],
+        return dict(verdict=Verdict.SKIP, skipped=f'only {len(measured)} sentences to compare', lines=[], issues=[],
                     warnings=[], unchecked=unchecked)
     results = [judge_line(line, [other for other in measured if other is not line]) for line in measured]
     issues, turn = voice_notes(results, Verdict.FAIL), voice_turn(measured)
     if turn and turn[0] < TURN_SIMILARITY:
-        issues.append(f'{turn[1]}부터 목소리가 바뀜(앞뒤 유사도 {turn[0]:.3f})')
+        issues.append(f'the voice changes from {turn[1]} (similarity before and after {turn[0]:.3f})')
     return dict(verdict=Verdict.FAIL if issues else Verdict.PASS, lines=results, issues=issues,
                 warnings=voice_notes(results, Verdict.WARN), unchecked=unchecked,
                 stability=stability([np.asarray(line['vector']) for line in measured]))
 
 
-# 16kHz 음성 samples를 0.5초 이상 쉬는 곳에서 나눠 (시작, 끝) 샘플 번호를 돌려준다.
+# Splits the 16kHz audio samples at pauses of at least 0.5 seconds and returns (start, end) sample numbers.
 def phrases(samples):
     import numpy as np
     frame = SAMPLE_RATE//100
@@ -314,7 +314,7 @@ def phrases(samples):
     return [(int(start)*frame, (int(end)+1)*frame) for start, end in zip(starts, ends)]
 
 
-# 이름 id와 16kHz 음성 samples의 화자 벡터와 음높이를 특징 추출기 extractor로 잰다.
+# Measures the speaker vector and pitch of the 16kHz audio samples named id with the feature extractor.
 def line_features(extractor, id, samples):
     import numpy as np
     import parselmouth
@@ -329,30 +329,30 @@ def line_features(extractor, id, samples):
         time_step=.02, pitch_floor=70, pitch_ceiling=340).selected_array['frequency']
     voiced = pitch[pitch > 0]
     if not np.isfinite(vector).all() or np.linalg.norm(vector) < 1e-8 or len(voiced) < 20:
-        raise ValueError(f'{id}: 화자 특징 추출 실패')
+        raise ValueError(f'{id}: failed to extract speaker features')
     return dict(id=id, seconds=seconds, vector=vector/np.linalg.norm(vector), pitch=float(np.median(voiced)))
 
 
-# (이름, 음성을 돌려주는 함수) 목록 sources를 나눠 재고 입력 순서대로 측정값을 돌려준다.
+# Measures sources, a list of (name, function returning audio), in parallel and returns the measurements in input order.
 def measure_lines(sources):
     extractor = speaker_model()
     with ThreadPoolExecutor(VOICE_WORKERS) as workers:
         return list(workers.map(lambda source: line_features(extractor, source[0], source[1]()), sources))
 
 
-# 회차 episode의 녹음 폴더 audio_dir에서 한 번에 합성한 문장끼리 화자별로 비교한다.
+# Compares sentences synthesized in one go with each other, per speaker, in the recording folder audio_dir of episode.
 def line_report(audio_dir, episode):
     audio_dir = Path(audio_dir)
     split_path = audio_dir/'split.json'
     empty = dict(lines=[], issues=[], warnings=[], unchecked=[])
     if not split_path.is_file():
-        return dict(empty, verdict=Verdict.SKIP, skipped='split.json 없음')
+        return dict(empty, verdict=Verdict.SKIP, skipped='no split.json')
     speakers = {line['id']: line.get('speaker') for line in json.loads(Path(episode).read_bytes())['lines']}
     take = [entry['id'] for entry in json.loads(split_path.read_bytes())
             if not entry.get('patched') and entry['id'] in speakers]
     missing = [id for id in take if not (audio_dir/f'{id}.wav').is_file()]
     if missing:
-        raise ValueError(f"{', '.join(missing)}.wav 없음")
+        raise ValueError(f"{', '.join(missing)}.wav not found")
     measured = measure_lines([(id, lambda id=id: decode(audio_dir/f'{id}.wav')) for id in take])
     groups = [line_judge([line for line in measured if speakers[line['id']] == speaker])
               for speaker in dict.fromkeys(speakers[id] for id in take)]
@@ -360,18 +360,18 @@ def line_report(audio_dir, episode):
     verdict = next((v for v in (Verdict.FAIL, Verdict.SKIP) if v in verdicts), Verdict.PASS if groups else Verdict.SKIP)
     report = {key: [item for group in groups for item in group[key]] for key in empty}
     skipped = '; '.join(group['skipped'] for group in groups if 'skipped' in group)
-    return dict(report, verdict=verdict, **({'skipped': skipped or '한 번에 합성한 문장 없음'} if verdict == Verdict.SKIP else {}))
+    return dict(report, verdict=verdict, **({'skipped': skipped or 'no sentences synthesized in one go'} if verdict == Verdict.SKIP else {}))
 
 
-# 분할하지 않은 녹음 samples를 쉼에서 나눠 구간끼리 비교한다. 구간 이름은 시작과 끝 초다.
+# Splits an unsplit recording samples at its pauses and compares the sections. A section is named by its start and end seconds.
 def phrase_report(samples):
     spans = phrases(samples)
     return line_judge(measure_lines([
-        (f'{start/SAMPLE_RATE:.1f}~{end/SAMPLE_RATE:.1f}초', lambda start=start, end=end: samples[start:end])
+        (f'{start/SAMPLE_RATE:.1f}–{end/SAMPLE_RATE:.1f}s', lambda start=start, end=end: samples[start:end])
         for start, end in spans]))
 
 
-# 분할 전 전체 녹음 samples를 검사한다. 60초 이상이면 30초 단위 장기 변화도 함께 본다.
+# Checks the whole recording samples before it is split. From 60 seconds on, it also looks at long-term changes in 30-second steps.
 def take_report(samples):
     seconds = len(samples)/SAMPLE_RATE
     report = phrase_report(samples)
@@ -383,7 +383,7 @@ def take_report(samples):
                 warnings=report['warnings'], lines=report['lines'])
 
 
-# 경로 path의 음성을 분석용 샘플로 디코딩한다.
+# Decodes the audio at path into samples for analysis.
 def decode(path):
     import numpy as np
     raw = subprocess.check_output(['ffmpeg','-nostdin','-v','error','-xerror','-i',str(path),
@@ -391,7 +391,7 @@ def decode(path):
     return np.frombuffer(raw,dtype='<f4')
 
 
-# 음성 샘플 samples에서 구간별 특징을 측정한다.
+# Measures the features of each section of the audio samples.
 def measure(samples):
     import numpy as np
     import parselmouth
@@ -410,17 +410,17 @@ def measure(samples):
                 silent = i
             continue
         if silent is not None:
-            raise ValueError(f'{silent//sr}초 유성음 부족')
+            raise ValueError(f'not enough voiced sound at {silent//sr}s')
         pitches.append(round(float(np.median(voiced)),1))
         stream=extractor.create_stream()
         stream.accept_waveform(sr,window)
         stream.input_finished()
         vector=np.array(extractor.compute(stream))
         if not np.isfinite(vector).all() or np.linalg.norm(vector)<1e-8:
-            raise ValueError('화자 특징 추출 실패')
+            raise ValueError('failed to extract speaker features')
         vectors.append(vector/np.linalg.norm(vector))
     if len(vectors)<2:
-        raise ValueError('비교 구간 부족')
+        raise ValueError('not enough sections to compare')
     ref=vectors[0]
     similarities=[round(float(v@ref),3) for v in vectors]
     reasons=judge(pitches,similarities)
@@ -457,7 +457,7 @@ if __name__=='__main__':
     if src.is_file() and src.suffix.lower()=='.wav':
         report=take_report(audio)
     elif len(audio)<60*16000:
-        report=dict(verdict='PASS',skipped='60초 미만',seconds=len(audio)/16000)
+        report=dict(verdict='PASS',skipped='shorter than 60 seconds',seconds=len(audio)/16000)
     else:
         report=measure(audio)
     if src.is_file():

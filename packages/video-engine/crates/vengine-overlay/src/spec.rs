@@ -28,19 +28,19 @@ pub(crate) enum Corner {
     Br,
 }
 
-/// 글자 등장 효과(`text`·`slate`의 `fx`)
+/// Text enter effect (`fx` of `text` and `slate`)
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Fx {
-    /// 한 글자씩 찍힌다(`cps` 초당 글자 수)
+    /// Prints one character at a time (`cps` characters per second)
     Type,
-    /// 색 번짐·흔들림과 함께 나타난다
+    /// Appears with color fringing and shaking
     Glitch,
 }
 
-/// 타자 효과 기본 속도(초당 글자 수)
+/// Default speed of the typing effect (characters per second)
 pub(crate) const TYPE_CPS: f32 = 14.0;
-/// 글리치 등장 길이(초)
+/// Length of the glitch entrance (seconds)
 pub(crate) const GLITCH_DUR: f32 = 0.5;
 
 #[derive(Deserialize, Clone, Copy, Default, PartialEq)]
@@ -189,10 +189,10 @@ pub(crate) struct CalloutSpec {
     pub(crate) px: f32,
     #[serde(default = "px36")]
     pub(crate) sub_px: f32,
-    /// 제목 글자색(기본 `w`)
+    /// Title text color (default `w`)
     #[serde(default = "ink_w")]
     pub(crate) ink: Ink,
-    /// 제목 안에서 강조색으로 칠할 구절(문자열 하나 또는 여러 개)
+    /// Phrases in the title to paint in the accent color (one string or several)
     #[serde(default)]
     pub(crate) em: Em,
     pub(crate) at: TimeRef,
@@ -202,7 +202,7 @@ pub(crate) struct CalloutSpec {
     pub(crate) dur: Option<f32>,
 }
 
-/// 강조 구절: `"em": "비현실적"` 또는 `"em": ["비핵", "견지"]`
+/// Emphasized phrases: `"em": "비현실적"` or `"em": ["비핵", "견지"]`
 #[derive(Deserialize, Default)]
 #[serde(untagged)]
 pub(crate) enum Em {
@@ -222,7 +222,7 @@ impl Em {
     }
 }
 
-/// `text`를 `em` 구절(나오는 곳마다)만 `accent`, 나머지는 `ink`로 칠한 조각들
+/// Pieces with `em` phrases of `text` (every occurrence) in `accent` and the rest in `ink`
 pub(crate) fn em_runs(text: &str, em: &[&str], ink: [u8; 4], accent: [u8; 4]) -> Vec<Run> {
     let mut marks = vec![false; text.len()];
     for e in em.iter().filter(|e| !e.is_empty()) {
@@ -289,15 +289,15 @@ pub(crate) struct ImageSpec {
     pub(crate) until: Option<TimeRef>,
     #[serde(default)]
     pub(crate) dur: Option<f32>,
-    /// 움직임 키(이동·크기·회전·투명도). 없으면 그림은 가만히 있다.
+    /// Movement keys (position, size, rotation, opacity). Without them the image stays still.
     #[serde(default)]
     pub(crate) keys: Vec<ImageKey>,
 }
 
-/// 그림 움직임 키 한 개의 기본 이동 시간(초)과 상한
+/// Default move time of one image movement key (seconds) and its limit
 pub(crate) const KEY_DUR: f32 = 1.0;
 pub(crate) const KEY_DUR_MAX: f32 = 10.0;
-/// 회전 범위(도)
+/// Rotation range (degrees)
 pub(crate) const ROTATE_MAX: f32 = 720.0;
 
 #[derive(Deserialize, Clone, Copy, Default, PartialEq, Debug)]
@@ -311,7 +311,7 @@ pub(crate) enum Ease {
     Bounce,
 }
 
-/// 그림 움직임 키: 그 시각의 현재 상태에서 `dur`초 동안 적은 값으로 간다. 생략한 값은 직전 값을 지킨다.
+/// Image movement key: goes from the current state at that time to the given values over `dur` seconds. Omitted values keep the previous ones.
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ImageKey {
@@ -332,7 +332,7 @@ pub(crate) struct ImageKey {
     pub(crate) dur: Option<f32>,
     #[serde(default)]
     pub(crate) ease: Option<Ease>,
-    /// "16:9" | "9:16": 그 화면 모양에서만 쓰는 키
+    /// "16:9" | "9:16": the key is used only for that screen shape
     #[serde(default)]
     pub(crate) aspect: Option<String>,
 }
@@ -347,7 +347,7 @@ impl ImageKey {
     }
 }
 
-/// 숫자 세는 방식: `ease`(기본, 값이 부드럽게 커진다) / `roll`(칸마다 위로 넘어간다)
+/// How the number counts: `ease` (default, the value grows smoothly) / `roll` (each digit cell rolls upward)
 #[derive(Deserialize, Clone, Copy, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum CountStyle {
@@ -450,18 +450,18 @@ pub(crate) fn de<T: DeserializeOwned>(v: Value) -> std::result::Result<T, String
     serde_json::from_value(v).map_err(|e| e.to_string())
 }
 
-/// 항목 하나를 푼다. 돌려주는 값: (type 이름, 항목). 오류는 사람이 읽는 문장.
+/// Parses one item. Returns (type name, item). Errors are human-readable messages.
 pub(crate) fn parse(v: &Value) -> std::result::Result<(String, Spec), String> {
     if v.get("follow_camera")
         .is_some_and(|value| !value.is_boolean())
     {
-        return Err("follow_camera는 불리언이어야 합니다".into());
+        return Err("follow_camera must be a boolean".into());
     }
     let Some(obj) = v.as_object() else {
-        return Err("항목은 객체여야 합니다".into());
+        return Err("an item must be an object".into());
     };
     let Some(ty) = obj.get("type").and_then(Value::as_str) else {
-        return Err(format!("type이 없습니다({TYPES} 중 하나)"));
+        return Err(format!("type is missing (one of {TYPES})"));
     };
     for (field, allowed) in [
         ("aspect", &["16:9", "9:16"][..]),
@@ -472,10 +472,7 @@ pub(crate) fn parse(v: &Value) -> std::result::Result<(String, Spec), String> {
     ] {
         if let Some(v) = obj.get(field) {
             if !v.as_str().is_some_and(|s| allowed.contains(&s)) {
-                return Err(format!(
-                    "{field} {v}는 {} 중 하나여야 합니다",
-                    allowed.join("·")
-                ));
+                return Err(format!("{field} {v} must be one of {}", allowed.join("·")));
             }
         }
     }
@@ -488,15 +485,13 @@ pub(crate) fn parse(v: &Value) -> std::result::Result<(String, Spec), String> {
                         .is_some_and(|s| ["inout", "linear", "in", "out", "bounce"].contains(&s))
                     {
                         return Err(format!(
-                            "keys[{i}].ease {v}는 inout·linear·in·out·bounce 중 하나여야 합니다"
+                            "keys[{i}].ease {v} must be one of inout, linear, in, out, bounce"
                         ));
                     }
                 }
                 if let Some(v) = k.get("aspect") {
                     if !v.as_str().is_some_and(|s| ["16:9", "9:16"].contains(&s)) {
-                        return Err(format!(
-                            "keys[{i}].aspect {v}는 16:9·9:16 중 하나여야 합니다"
-                        ));
+                        return Err(format!("keys[{i}].aspect {v} must be 16:9 or 9:16"));
                     }
                 }
             }
@@ -505,7 +500,7 @@ pub(crate) fn parse(v: &Value) -> std::result::Result<(String, Spec), String> {
     if ty == "count" {
         if let Some(v) = obj.get("style") {
             if !v.as_str().is_some_and(|s| ["ease", "roll"].contains(&s)) {
-                return Err(format!("style {v}는 ease·roll 중 하나여야 합니다"));
+                return Err(format!("style {v} must be ease or roll"));
             }
         }
     }
@@ -530,12 +525,12 @@ pub(crate) fn parse(v: &Value) -> std::result::Result<(String, Spec), String> {
         "band" => Spec::Band(de(rest)?),
         "receipt" => Spec::Receipt(de(rest)?),
         "search" => Spec::Search(de(rest)?),
-        other => return Err(format!("알 수 없는 type \"{other}\" ({TYPES} 중 하나)")),
+        other => return Err(format!("unknown type \"{other}\" (one of {TYPES})")),
     };
     Ok((ty.to_string(), spec))
 }
 
-/// 형식이 맞은 항목의 값 범위 검사
+/// Checks the value ranges of an item with a valid format
 pub(crate) fn spec_errors(spec: &Spec) -> Vec<String> {
     let mut out = Vec::new();
     for cps in [match spec {
@@ -549,14 +544,14 @@ pub(crate) fn spec_errors(spec: &Spec) -> Vec<String> {
     {
         if !(cps.is_finite() && cps > 0.0 && cps <= 100.0) {
             out.push(format!(
-                "cps {cps}는 0보다 크고 100 이하여야 합니다(초당 글자 수)"
+                "cps {cps} must be greater than 0 and at most 100 (characters per second)"
             ));
         }
     }
     let mut px = |name: &str, v: f32| {
         if v < MIN_PX {
             out.push(format!(
-                "{name} {v}는 {MIN_PX} 이상이어야 합니다(1080p 최소 글자 크기)"
+                "{name} {v} must be at least {MIN_PX} (minimum font size at 1080p)"
             ));
         }
     };
@@ -575,11 +570,11 @@ pub(crate) fn spec_errors(spec: &Spec) -> Vec<String> {
     }
     let blank = |s: &str| s.trim().is_empty();
     match spec {
-        Spec::Text(s) if blank(&s.text) => out.push("text가 비어 있습니다".into()),
-        Spec::Tag(s) if blank(&s.text) => out.push("text가 비어 있습니다".into()),
-        Spec::Band(s) if blank(&s.text) => out.push("text가 비어 있습니다".into()),
-        Spec::LowerThird(s) if blank(&s.name) => out.push("name이 비어 있습니다".into()),
-        Spec::Callout(s) if blank(&s.title) => out.push("title이 비어 있습니다".into()),
+        Spec::Text(s) if blank(&s.text) => out.push("text is empty".into()),
+        Spec::Tag(s) if blank(&s.text) => out.push("text is empty".into()),
+        Spec::Band(s) if blank(&s.text) => out.push("text is empty".into()),
+        Spec::LowerThird(s) if blank(&s.name) => out.push("name is empty".into()),
+        Spec::Callout(s) if blank(&s.title) => out.push("title is empty".into()),
         Spec::Callout(s)
             if s.em
                 .list()
@@ -592,18 +587,18 @@ pub(crate) fn spec_errors(spec: &Spec) -> Vec<String> {
                     .filter(|e| blank(e) || !s.title.contains(*e))
                     .collect();
             out.push(format!(
-                "em {bad:?}이 title에 없습니다(title 안의 구절을 그대로 적는다)"
+                "em {bad:?} is not in title (write a phrase exactly as it appears in title)"
             ));
         }
         Spec::Slate(s) if s.lines.is_empty() || s.lines.iter().all(|l| blank(l)) => {
-            out.push("lines가 비어 있습니다".into())
+            out.push("lines is empty".into())
         }
         Spec::Image(s) => {
             if blank(&s.file) {
-                out.push("file(그림 파일 경로)이 필요합니다".into());
+                out.push("file (the image path) is required".into());
             }
             if blank(&s.rights) {
-                out.push("rights(사용 근거)가 필요합니다".into());
+                out.push("rights (the basis for use) is required".into());
             }
             out.extend(key_errors(s));
         }
@@ -611,7 +606,7 @@ pub(crate) fn spec_errors(spec: &Spec) -> Vec<String> {
     }
     let size = |out: &mut Vec<String>, w: f32, h: f32| {
         if !(w > 0.0 && h > 0.0) {
-            out.push(format!("w({w}), h({h})는 0보다 커야 합니다"));
+            out.push(format!("w ({w}) and h ({h}) must be greater than 0"));
         }
     };
     match spec {
@@ -620,10 +615,10 @@ pub(crate) fn spec_errors(spec: &Spec) -> Vec<String> {
         }
         Spec::Image(s) => size(&mut out, s.w, s.h),
         Spec::Callout(s) if !(s.w > 0.0 && s.w <= 1.0) => {
-            out.push(format!("w {}는 0보다 크고 1 이하여야 합니다", s.w))
+            out.push(format!("w {} must be greater than 0 and at most 1", s.w))
         }
         Spec::Count(s) if s.decimals > 4 => {
-            out.push(format!("decimals {}는 0–4여야 합니다", s.decimals))
+            out.push(format!("decimals {} must be 0–4", s.decimals))
         }
         _ => {}
     }
@@ -645,38 +640,38 @@ pub(crate) fn spec_errors(spec: &Spec) -> Vec<String> {
         );
         if d < 0.0 || (strokes && d <= 0.0) {
             out.push(format!(
-                "dur {d}는 {}이어야 합니다",
+                "dur {d} must be {}",
                 if strokes {
-                    "0보다 커야"
+                    "greater than 0"
                 } else {
-                    "0 이상"
+                    "at least 0"
                 }
             ));
         }
     }
     if let Some(u) = until {
         if at.line.is_none() && u.line.is_none() && u.offset <= at.offset {
-            out.push(format!("until({u})은 at({at})보다 늦어야 합니다"));
+            out.push(format!("until ({u}) must be later than at ({at})"));
         }
     }
     out
 }
 
-/// 그림 움직임 키 검사: 값 범위, 절대 시각 순서, 그림 상자가 화면 밖으로 완전히 나가는 키.
-/// 순서·상자는 화면 모양(가로·세로)마다 그 모양에서 쓰는 키만 따로 본다.
+/// Checks image movement keys: value ranges, order of absolute times, and keys that move the image box completely off the screen.
+/// Order and boxes are checked per screen shape (landscape, portrait), using only the keys for that shape.
 fn key_errors(s: &ImageSpec) -> Vec<String> {
     let mut out = Vec::new();
     let finite = |v: Option<f32>| v.is_none_or(f32::is_finite);
     for (i, k) in s.keys.iter().enumerate() {
         for (name, v) in [("x", k.x), ("y", k.y)] {
             if !finite(v) {
-                out.push(format!("keys[{i}].{name}는 유한한 숫자여야 합니다"));
+                out.push(format!("keys[{i}].{name} must be a finite number"));
             }
         }
         for (name, v) in [("w", k.w), ("h", k.h)] {
             if !finite(v) || v.is_some_and(|v| v <= 0.0) {
                 out.push(format!(
-                    "keys[{i}].{name} {}는 0보다 커야 합니다",
+                    "keys[{i}].{name} {} must be greater than 0",
                     v.unwrap_or(0.0)
                 ));
             }
@@ -686,18 +681,18 @@ fn key_errors(s: &ImageSpec) -> Vec<String> {
             .filter(|r| !(r.is_finite() && r.abs() <= ROTATE_MAX))
         {
             out.push(format!(
-                "keys[{i}].rotate {r}는 -{ROTATE_MAX}~{ROTATE_MAX}도여야 합니다"
+                "keys[{i}].rotate {r} must be between -{ROTATE_MAX} and {ROTATE_MAX} degrees"
             ));
         }
         if let Some(o) = k.opacity.filter(|o| !(0.0..=1.0).contains(o)) {
-            out.push(format!("keys[{i}].opacity {o}는 0~1이어야 합니다"));
+            out.push(format!("keys[{i}].opacity {o} must be between 0 and 1"));
         }
         if let Some(d) = k
             .dur
             .filter(|d| !(d.is_finite() && *d > 0.0 && *d <= KEY_DUR_MAX))
         {
             out.push(format!(
-                "keys[{i}].dur {d}는 0보다 크고 {KEY_DUR_MAX} 이하여야 합니다"
+                "keys[{i}].dur {d} must be greater than 0 and at most {KEY_DUR_MAX}"
             ));
         }
     }
@@ -711,7 +706,7 @@ fn key_errors(s: &ImageSpec) -> Vec<String> {
             if k.at.line.is_none() {
                 if last.is_some_and(|p| k.at.offset < p) {
                     out.push(format!(
-                        "keys[{i}]: at {}이 앞 키보다 이릅니다(키는 시각 순서로)",
+                        "keys[{i}]: at {} is earlier than the previous key (list keys in time order)",
                         k.at.offset
                     ));
                 }
@@ -725,7 +720,7 @@ fn key_errors(s: &ImageSpec) -> Vec<String> {
             );
             if b.0 + b.2 < 0.0 || b.0 > 1.0 || b.1 + b.3 < 0.0 || b.1 > 1.0 {
                 out.push(format!(
-                    "keys[{i}]: 그림 상자(x {}, y {}, w {}, h {})가 화면 밖으로 완전히 나갑니다",
+                    "keys[{i}]: the image box (x {}, y {}, w {}, h {}) is completely off the screen",
                     b.0, b.1, b.2, b.3
                 ));
             }
@@ -741,10 +736,10 @@ fn key_errors(s: &ImageSpec) -> Vec<String> {
     out
 }
 
-/// `overlays` 값(배열) 검사. 오류 문장은 `overlays[i](type): ...` 꼴이다.
+/// Checks the `overlays` value (an array). Error messages look like `overlays[i](type): ...`.
 pub fn validate(list: &Value) -> Vec<String> {
     let Some(items) = list.as_array() else {
-        return vec!["overlays는 배열이어야 합니다".into()];
+        return vec!["overlays must be an array".into()];
     };
     let mut out = Vec::new();
     for (i, v) in items.iter().enumerate() {
@@ -761,7 +756,7 @@ pub fn validate(list: &Value) -> Vec<String> {
     out
 }
 
-/// 숫자 글자: 세 자리 쉼표, 소수 자릿수, 앞붙이(`$` 등)와 단위. 음수는 빼기 기호(U+2212).
+/// Number text: thousands separators, decimal places, prefix (`$` and so on) and unit. Negative numbers use the minus sign (U+2212).
 pub fn format_count(v: f64, decimals: u32, prefix: &str, unit: &str) -> String {
     let s = format!("{:.*}", decimals as usize, v.abs());
     let (int, frac) = s

@@ -38,8 +38,8 @@ struct Offsets {
     to: i64,
 }
 
-/// whisper.cpp `-ojf` JSON(`transcription[].offsets.from/to` 밀리초, `.text`)을 단어 목록으로 바꾼다.
-/// `[_BEG_]` 같은 특수 토큰과 글자가 없는(문장부호뿐인) 조각은 버린다.
+/// Converts whisper.cpp `-ojf` JSON (`transcription[].offsets.from/to` in milliseconds, `.text`) to a word list.
+/// Drops special tokens such as `[_BEG_]` and pieces without letters (only punctuation).
 pub fn parse_whisper_json(json: &str) -> Result<Vec<Word>> {
     let doc: WhisperJson = serde_json::from_str(json)?;
     Ok(doc
@@ -60,7 +60,7 @@ pub fn parse_whisper_json(json: &str) -> Result<Vec<Word>> {
         .collect())
 }
 
-/// 공백·문장부호를 빼고 글자·숫자만 남긴다.
+/// Drops spaces and punctuation and keeps only letters and digits.
 pub fn normalize(s: &str) -> Vec<char> {
     s.chars()
         .filter(|c| c.is_alphanumeric())
@@ -75,8 +75,8 @@ enum Op {
     Ins,
 }
 
-/// 전역 정렬(편집 거리). n·m이 2e7을 넘으면 대각선 주변 띠 안에서만 계산한다.
-/// 반환: 대본 글자 i ↔ 인식 글자 j 쌍과 비용 1짜리 삽입·삭제 목록을 담은 연산열(역추적 순서의 반대).
+/// Global alignment (edit distance). When n·m exceeds 2e7, computes only a band around the diagonal.
+/// Returns the operations holding the pairs of script character i ↔ recognized character j and the insertions and deletions of cost 1 (in reverse of the backtracking order).
 fn align_chars(s: &[char], w: &[char]) -> Vec<(Op, usize, usize)> {
     let (n, m) = (s.len(), w.len());
     let half = if n * m <= 20_000_000 {
@@ -148,7 +148,7 @@ fn align_chars(s: &[char], w: &[char]) -> Vec<(Op, usize, usize)> {
     ops
 }
 
-/// 문장별 첫·끝 단어를 정한다. score = 1 − 편집거리/문장 글자 수(0 미만이면 0).
+/// Decides the first and last word of each sentence. score = 1 − edit distance / characters in the sentence (0 when below 0).
 pub fn assign_lines(lines: &[String], words: &[Word]) -> Vec<LineAlign> {
     if lines.is_empty() {
         return Vec::new();
@@ -249,8 +249,8 @@ const WIN: usize = 960;
 const HOP: usize = 480;
 const MARGIN: f32 = 0.6;
 
-/// 문장 i의 끝 단어 end ~ 문장 i+1 첫 단어 start 구간(앞뒤 MARGIN만큼 넓힘)에서 20ms 창 RMS가 가장 낮은 연속 구간의 가운데(초)를 반환한다.
-/// 문장 수 − 1개를 돌려준다.
+/// Returns the middle (seconds) of the continuous stretch with the lowest 20ms-window RMS between the last word end of sentence i and the first word start of sentence i+1 (widened by MARGIN on both sides).
+/// Returns one fewer than the number of sentences.
 pub fn cut_points(samples: &[f32], aligns: &[LineAlign], words: &[Word]) -> Vec<f32> {
     aligns
         .windows(2)
@@ -296,8 +296,8 @@ fn quietest_center(samples: &[f32], from: f32, to: f32) -> f32 {
 mod tests {
     use super::*;
 
-    // 실제 `whisper-cli -m large-v3-turbo-q5_0 -l ko -ml 1 -sow -ojf` 출력에서 가져온 조각
-    // (`say -v Yuna`로 만든 "진시황이 중국을 통일했습니다. 그는 ..."; `tokens` 배열만 뺐다).
+    // A piece of real `whisper-cli -m large-v3-turbo-q5_0 -l ko -ml 1 -sow -ojf` output
+    // ("진시황이 중국을 통일했습니다. 그는 ..." made with `say -v Yuna`; only the `tokens` arrays were removed).
     const SAMPLE: &str = r#"{
 	"transcription": [
 		{ "timestamps": { "from": "00:00:00,000", "to": "00:00:00,060" }, "offsets": { "from": 0, "to": 60 }, "text": "" },

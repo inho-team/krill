@@ -8,7 +8,7 @@ use tiny_skia::{
 
 use crate::plates::{paint, polyline, stroke};
 
-/// 선 모양
+/// Line style
 #[derive(Deserialize, Default, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum LineStyle {
@@ -18,8 +18,8 @@ pub enum LineStyle {
     Dotted,
 }
 
-/// 메르카토르 점열을 구간마다 2차 곡선으로 휜다. `curve`는 구간 길이에 대한 휨 정도(−1..1)다.
-/// 양수는 극 쪽(북반구는 북, 남반구는 남)으로, 음수는 반대쪽으로 휜다. 0이면 그대로 돌려준다.
+/// Bends each segment of a line of Mercator points into a quadratic curve. `curve` is how far it bends relative to the segment length (−1..1).
+/// Positive values bend toward the pole (north in the northern hemisphere, south in the southern) and negative ones the other way. Returned as is when 0.
 pub fn bend(pts: &[(f64, f64)], curve: f64) -> Vec<(f64, f64)> {
     if curve == 0.0 || pts.len() < 2 {
         return pts.to_vec();
@@ -58,19 +58,19 @@ fn seg_len(a: (f32, f32), b: (f32, f32)) -> f32 {
     ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt()
 }
 
-/// 점 목록 pts를 순서대로 이은 경로의 길이를 계산한다.
+/// Computes the length of the path that joins the point list pts in order.
 pub fn length(pts: &[(f32, f32)]) -> f32 {
     pts.windows(2).map(|w| seg_len(w[0], w[1])).sum()
 }
 
-/// 누적 길이의 `frac` 자리 점
+/// Point at `frac` of the cumulative length
 pub fn point_at(pts: &[(f32, f32)], frac: f32) -> Option<(f32, f32)> {
     crate::partial_polyline(pts, frac.clamp(0.0, 1.0))
         .last()
         .copied()
 }
 
-/// 앞쪽 `start`px, 뒤쪽 `end`px을 잘라낸 점열(배지 테두리에서 선이 시작·끝나게)
+/// Points with `start`px cut from the front and `end`px from the back (so that lines start and end at the badge border)
 pub fn trim(pts: &[(f32, f32)], start: f32, end: f32) -> Vec<(f32, f32)> {
     let total = length(pts);
     if total <= start + end + 1.0 {
@@ -80,7 +80,7 @@ pub fn trim(pts: &[(f32, f32)], start: f32, end: f32) -> Vec<(f32, f32)> {
     sub_polyline(pts, a, b)
 }
 
-/// 누적 길이 [a, b] 구간의 점열
+/// Points in the range [a, b] of the cumulative length
 pub fn sub_polyline(pts: &[(f32, f32)], a: f32, b: f32) -> Vec<(f32, f32)> {
     let head = crate::partial_polyline(pts, b);
     if a <= 0.0 {
@@ -97,7 +97,7 @@ pub fn sub_polyline(pts: &[(f32, f32)], a: f32, b: f32) -> Vec<(f32, f32)> {
     rev
 }
 
-/// 선 모양대로 긋는다. 점선은 폭에 비례하는 간격, 점은 둥근 끝을 가진 짧은 대시다.
+/// Strokes in the line style. Dashes have gaps in proportion to the width, and dots are short dashes with round ends.
 pub fn stroke_styled(
     pm: &mut Pixmap,
     pts: &[(f32, f32)],
@@ -125,7 +125,7 @@ pub fn stroke_styled(
     );
 }
 
-/// 점열 끝 방향으로 채운 화살촉. 폭 6px일 때 길이 26·반폭 15(기존 경로 화살촉과 같다).
+/// Filled arrowhead in the direction of the end of the points. At a width of 6px, length 26 and half width 15 (same as the existing route arrowhead).
 pub fn arrow_head(pm: &mut Pixmap, pts: &[(f32, f32)], width: f32, color: [u8; 4], alpha: f32) {
     if pts.len() < 2 || alpha <= 0.0 {
         return;
@@ -162,18 +162,18 @@ pub fn arrow_head(pm: &mut Pixmap, pts: &[(f32, f32)], width: f32, color: [u8; 4
     }
 }
 
-/// 배지 테두리 두께(px)
+/// Thickness of the badge border (px)
 pub const BADGE_RING: f32 = 4.0;
 
-/// 원형으로 자른 이미지 배지(지름 `d`, 바깥 테두리 `ring` 색, 아래 그림자). 결과 크기는 d + 2·(테두리+그림자 여백).
+/// Image badge cropped to a circle (diameter `d`, outer border in the `ring` color, shadow below). The result size is d + 2·(border + shadow margin).
 pub fn make_badge(path: &Path, d: u32, ring: [u8; 4]) -> Result<Pixmap, String> {
     if !path.is_file() {
-        return Err(format!("image 그림이 없다: {}", path.display()));
+        return Err(format!("image not found: {}", path.display()));
     }
     let img = vengine_image::load_fitted(path, d.max(2), d.max(2), vengine_image::Fit::Cover)?;
     let pad = BADGE_RING + 6.0;
     let full = (d as f32 + 2.0 * pad).ceil() as u32;
-    let mut out = Pixmap::new(full, full).ok_or("배지 크기가 잘못됐다")?;
+    let mut out = Pixmap::new(full, full).ok_or("the badge size is invalid")?;
     let c = full as f32 / 2.0;
     let r = d as f32 / 2.0;
     let id = Transform::identity();
@@ -207,7 +207,7 @@ pub fn make_badge(path: &Path, d: u32, ring: [u8; 4]) -> Result<Pixmap, String> 
     Ok(out)
 }
 
-/// 배지를 화면 (x, y) 가운데에 배율 `scale`, 불투명도 `alpha`로 그린다.
+/// Draws the badge centered at (x, y) on the screen with the scale `scale` and opacity `alpha`.
 pub fn draw_badge(pm: &mut Pixmap, badge: &Pixmap, x: f32, y: f32, scale: f32, alpha: f32) {
     if scale <= 0.01 || alpha <= 0.0 {
         return;
@@ -226,7 +226,7 @@ pub fn draw_badge(pm: &mut Pixmap, badge: &Pixmap, x: f32, y: f32, scale: f32, a
     );
 }
 
-/// 콜아웃 카드가 붙는 쪽
+/// Side the callout card is attached to
 #[derive(Deserialize, Default, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
@@ -236,12 +236,12 @@ pub enum Side {
     Right,
 }
 
-/// 앵커에서 카드까지 가로 거리와 카드 가운데의 위쪽 거리(px)
+/// Horizontal distance from the anchor to the card, and how far above the anchor the middle of the card is (px)
 pub const CARD_DX: f32 = 110.0;
 pub const CARD_DY: f32 = 90.0;
 
-/// 앵커 (ax, ay)에 붙는 w×h 카드의 왼쪽 위 좌표. 화면 가장자리 안쪽으로 밀고 자막 자리를 피한다.
-/// 16:9 자막은 아래(위쪽 경계 약 78%), 9:16 자막은 세로 62% 가운데(55–70% 띠)다.
+/// Top left coordinates of a w×h card attached to the anchor (ax, ay). Pushed inside the screen edges and kept away from the subtitles.
+/// The 16:9 subtitles are at the bottom (upper edge at about 78%) and the 9:16 ones are centered at 62% of the height (the 55–70% band).
 pub fn place_card(
     ax: f32,
     ay: f32,
@@ -285,7 +285,7 @@ pub fn place_card(
     (x, y)
 }
 
-/// 자막이 놓이는 세로 띠(위, 아래). 16:9는 아래 22%, 9:16은 세로 55–70%.
+/// Vertical band of the subtitles (top, bottom). The bottom 22% at 16:9, 55–70% of the height at 9:16.
 pub fn caption_band(w: f32, h: f32) -> (f32, f32) {
     if w < h {
         (0.55 * h, 0.70 * h)
@@ -294,13 +294,13 @@ pub fn caption_band(w: f32, h: f32) -> (f32, f32) {
     }
 }
 
-/// 세로 구간 [y, y+bh]가 자막 띠에 걸리는지
+/// Whether the vertical range [y, y+bh] touches the subtitle band
 pub fn in_caption_band(y: f32, bh: f32, (w, h): (f32, f32)) -> bool {
     let (b0, b1) = caption_band(w, h);
     y < b1 && y + bh > b0
 }
 
-/// 직사각형 위에서 점과 가장 가까운 점
+/// Point on the rectangle closest to the point
 pub fn nearest_on_rect(px: f32, py: f32, x: f32, y: f32, w: f32, h: f32) -> (f32, f32) {
     (px.clamp(x, x + w), py.clamp(y, y + h))
 }
