@@ -26,6 +26,14 @@ while IFS= read -r file; do
       ;;
   esac
 done < <(find "$app/Contents" -path '*/Resources/web' -prune -o -type f \( -perm +111 -o -name '*.dylib' -o -name '*.node' \) -print)
+# 이 조건 없이 공개하면 이전 판이 이 앱의 키체인 항목을 연다. 숫자는 앱의 keyName과 같아야 한다.
+want=$(sed -n "s/.*: 'Pitter \([0-9]*\)').*/\1/p" "$here/src/old-key.ts")
+[[ "$want" =~ ^[0-9]+$ ]] || fail '앱의 키 이름에서 숫자를 읽지 못했다'
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :PitterKeyGeneration' "$app/Contents/Info.plist")" == "$want" ]] ||
+  fail 'PitterKeyGeneration이 키 이름의 숫자와 다르다'
+[[ "$(codesign -d -r- "$app" 2>/dev/null)" == *"info[PitterKeyGeneration] >= \"$want\""* ]] ||
+  fail '서명 조건에 PitterKeyGeneration이 없다'
+codesign --verify --strict "$app" || fail '앱이 자기 서명 조건에 맞지 않는다'
 fuses=$(pnpm --dir "$here" exec electron-fuses read --app "$app")
 for want in 'RunAsNode is Disabled' 'EnableNodeOptionsEnvironmentVariable is Disabled' \
   'EnableNodeCliInspectArguments is Disabled' 'EnableEmbeddedAsarIntegrityValidation is Enabled' \

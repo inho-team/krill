@@ -119,6 +119,18 @@ export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: 
     return out
   }
 
+  /** 잠근 비밀값을 하나씩 바꿔 잠근다. 그사이 고치거나 지운 것은 건드리지 않는다. */
+  async reseal(change: (data: Buffer) => Promise<Buffer | undefined>): Promise<void> {
+    for (const id of [...this.sealed.keys()])
+      for (const name of SECRET_NAMES) {
+        const before = this.sealed.get(id)?.[name]
+        if (before === undefined) continue
+        const next = await change(Buffer.from(before, 'base64'))
+        const now = this.sealed.get(id)
+        if (next && now?.[name] === before) this.saveSecrets(id, { ...now, [name]: next.toString('base64') })
+      }
+  }
+
   /** 사용자가 받아 둔 호스트 키. */
   hostKey(id: string): HostKey | undefined {
     return this.hostKeys.get(endpoint(this.saved(id)))?.key
