@@ -2,15 +2,15 @@ import { PausedOperation, type GitChange, type GitChangeStatus, type GitDiff, ty
 import { diffLines, foldDiff, type DiffLine } from '../../../web/src/git/diff'
 
 export type ChangeGroups = {
-  /** 풀지 않은 충돌. 커밋을 막는다. */
+  /** Unresolved conflicts. They block a commit. */
   conflicts: GitChange[]
-  /** 커밋에 담은 변경. */
+  /** Changes staged for the commit. */
   staged: GitChange[]
-  /** 아직 담지 않은 변경과 새 파일. */
+  /** Changes not staged yet, and new files. */
   rest: GitChange[]
 }
 
-/** 변경을 화면의 묶음으로 나눈다. 같은 파일이 담은 쪽과 담지 않은 쪽에 함께 있을 수 있다. */
+/** Splits changes into the groups on screen. The same file can be both staged and unstaged. */
 export function groupChanges(status: GitStatus): ChangeGroups {
   const byPath = (a: GitChange, b: GitChange) => a.path.localeCompare(b.path)
   const open = status.changes.filter((c) => !c.conflict)
@@ -21,11 +21,11 @@ export function groupChanges(status: GitStatus): ChangeGroups {
   }
 }
 
-/** 지금 멈춰 있는 merge나 rebase. 없으면 undefined다. */
+/** The merge or rebase that is stopped now. undefined if there is none. */
 export const pausedOf = (status: GitStatus): PausedOperation | undefined =>
   PausedOperation.safeParse(status.operation).data
 
-/** 커밋할 수 없는 까닭. 할 수 있으면 undefined다. */
+/** Why a commit is not possible. undefined if it is. */
 export type CommitBlock = 'conflicts' | 'paused' | 'nothing' | 'message'
 export function commitBlock(status: GitStatus, message: string): CommitBlock | undefined {
   const g = groupChanges(status)
@@ -35,7 +35,7 @@ export function commitBlock(status: GitStatus, message: string): CommitBlock | u
   return message.trim() ? undefined : 'message'
 }
 
-/** 담은 파일 가운데 담지 않은 변경도 남아 있는 것. 커밋에는 담은 부분만 들어간다. */
+/** Staged files that also have unstaged changes. Only the staged part goes into the commit. */
 export const partlyStaged = (g: ChangeGroups): string[] =>
   g.staged.map((c) => c.path).filter((path) => g.rest.some((c) => c.path === path))
 
@@ -43,7 +43,7 @@ export type DiffRow = ({ kind: 'line' } & { line: DiffLine }) | { kind: 'fold'; 
 export type DiffView =
   { state: 'text'; rows: DiffRow[]; added: number; removed: number } | { state: 'binary' | 'large' }
 
-/** 두 글을 견줘 화면의 줄로 만든다. 바뀐 곳 둘레만 남기고 접는다. */
+/** Compares two texts and makes lines for the screen. Keeps only the area around changes and collapses the rest. */
 export function textDiff(original: string, modified: string): Extract<DiffView, { state: 'text' }> {
   const lines = diffLines(original, modified)
   const rows = foldDiff(lines).flatMap((p): DiffRow[] =>
@@ -59,16 +59,16 @@ export function textDiff(original: string, modified: string): Extract<DiffView, 
   }
 }
 
-/** 비교를 화면의 줄로 만든다. */
+/** Makes lines for the screen from a diff. */
 export function diffView(diff: GitDiff): DiffView {
   if (diff.kind === 'binary') return { state: diff.tooLarge ? 'large' : 'binary' }
   return textDiff(diff.original, diff.modified)
 }
 
-/** 파일 목록에 붙일 표시. 폴더는 안에 바뀐 것이 있으면 'inside'다. */
+/** The mark for a file list entry. A folder is 'inside' if something in it changed. */
 export type Mark = GitChangeStatus | 'conflict' | 'inside'
 
-/** dir 폴더에 보이는 이름마다 바뀜 표시를 붙인다. */
+/** Puts a change mark on each name shown in the folder dir. */
 export function marksIn(status: GitStatus, dir: string): Map<string, Mark> {
   const marks = new Map<string, Mark>()
   const prefix = dir ? `${dir}/` : ''

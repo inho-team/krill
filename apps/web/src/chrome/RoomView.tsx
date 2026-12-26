@@ -1,3 +1,5 @@
+import { memberLabel } from '@pitter/protocol'
+import { RoomText, type RoomReader } from './RoomText.js'
 import { Configure } from './ChannelSetup.js'
 import { useCommandPicker } from '../agent/CommandPicker.js'
 import { BotTools, type BotToolsClient } from './BotTools.js'
@@ -8,6 +10,8 @@ import {
   channelAccessModes,
   defaultRecipient,
   isPending,
+  messagePlace,
+  messageSession,
   mentions,
   type Member,
   type Workflow,
@@ -15,11 +19,12 @@ import {
   type ChannelAccess,
   type ChannelMessage,
   type ChannelRef,
+  type ChannelRun,
   type ChannelSession,
 } from '@pitter/protocol'
 import { useEffect, useState, useRef, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { DialogFrame } from '../team/DialogFrame.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { Avatar } from './AgentsPanel.js'
 import { workspaceKey } from './panel-routing.js'
 import type { Rooms } from './rooms.js'
@@ -38,6 +43,7 @@ type Props = {
   tools: BotToolsClient
   updateInstructions: (id: string, instructions: string) => Promise<unknown>
   rooms: Rooms
+  reader: RoomReader
   members: Member[]
   spaces: Space[]
   selected: ChannelRef | undefined
@@ -49,8 +55,36 @@ type Props = {
   start?: ReactNode
   end?: ReactNode
 }
+/** Current state of a bot and the workers it started. */
+function runState(t: ReturnType<typeof useI18n>['t'], r: ChannelRun) {
+  return r.phase && isPending(r)
+    ? t(r.state === 'waiting' ? 'room.workerAsks' : `room.phase.${r.phase}`)
+    : t(`room.${r.state}`)
+}
+function Workers({ run, spaces, open }: { run: ChannelRun; spaces: Space[]; open: Props['openSession'] }) {
+  const { t } = useI18n()
+  return run.workers?.map((w) => {
+    const { hostId, worktreeId, sessionId } = w
+    const text = [t('room.worker'), w.title, t(w.asks ? 'room.workerAsks' : `room.task.${w.state}`)].join(' · ')
+    // There is no chat to open while the worktree is being created.
+    if (!worktreeId) return <span key={w.id}>{text}</span>
+    return (
+      <button
+        key={w.id}
+        className="room-link"
+        title={labelFor(spaces, { hostId, worktreeId })}
+        onClick={() => open({ hostId, worktreeId, sessionId })}
+      >
+        <TerminalIcon size={13} />
+        {text}
+      </button>
+    )
+  })
+}
 const labelFor = (spaces: Space[], ref: ChannelRef) =>
-  spaces.find((x) => workspaceKey(x) === workspaceKey(ref))?.label ?? ref.worktreeId
+  spaces.find((x) => workspaceKey(x) === workspaceKey(ref))?.label ??
+  // 목록에 없는 워크트리는 긴 id 대신 폴더 이름만 보인다.
+  (ref.worktreeId.split(/[\\/]/).findLast(Boolean) || ref.worktreeId)
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): void; phone(): void } | undefined }) {
@@ -90,6 +124,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
     busy,
   )
   const log = useRef<HTMLDivElement>(null)
+  const lines = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const { messages, byThread, byRun, jobs } = useMemo(() => {
     const messages = data.messages.filter((m) => m.roomId === roomId && (!thread || m.threadId === thread))
@@ -111,14 +146,50 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
     return { messages, byThread, byRun, jobs }
   }, [data, roomId, thread])
   const bindings = data.sessions.filter((s) => s.roomId === roomId && (!thread || s.threadId === thread))
+  // A bot's own chat is not a worker. Count only its tasks and sessions opened directly in a worktree.
+  const direct = bindings.filter((s) => !s.home)
+  const roomOf = new Map(data.messages.map((m) => [m.id, m]))
+  const workers = [
+    ...new Map(
+      data.runs.flatMap((x) => {
+        const from = roomOf.get(x.messageId)
+        if (from?.roomId !== roomId || (thread && from?.threadId !== thread)) return []
+        return (x.workers ?? []).map((w) => [w.id, { ...w, memberId: x.memberId }] as const)
+      }),
+    ).values(),
+  ]
   const last = messages.at(-1)
-  useLayoutEffect(() => {
+  /** 채널 목록에서 요청 바로 아래에 이미 펼쳐 보이는 답. */
+  const isShown = (m: ChannelMessage) => !!m.runId && byRun.get(m.runId)?.origin === m.threadId
+  const openThread = (id: string) => {
+    // 새로 볼 답글이 있으면 끝에서, 이미 다 본 스레드면 처음 요청부터 보인다.
+    stick.current = (byThread.get(id) ?? []).some((m) => !isShown(m))
+    if (!stick.current && log.current) log.current.scrollTop = 0
+    r.reply(id)
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
+  }
+  const closeThread = () => {
     stick.current = true
+    r.reply(undefined)
+  }
+  useLayoutEffect(() => {
+    const el = log.current
+    if (el) el.scrollTop = stick.current ? el.scrollHeight : 0
   }, [thread, roomId])
   useLayoutEffect(() => {
     const el = log.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
-  }, [last?.id, thread, roomId])
+  }, [last?.id])
+  // 그림은 글보다 늦게 자리를 잡는다. 끝을 보고 있었으면 계속 끝을 보인다.
+  useEffect(() => {
+    if (!lines.current || typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(() => {
+      const el = log.current
+      if (el && stick.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(lines.current)
+    return () => observer.disconnect()
+  }, [roomId])
   const prior = data.runs.find((run) => run.messageId === thread)
   const [chatOnly, setChatOnly] = useState(false)
   const at = dm
@@ -180,7 +251,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
   function line(msg: ChannelMessage) {
     const author = participants.find((m) => m.id === msg.author)
     const run = msg.runId ? byRun.get(msg.runId) : undefined
-    const session = run && bindings.find((s) => s.sessionId === run.sessionId)
+    const session = messageSession(data, msg)
     const runs = jobs.get(msg.id) ?? []
     return (
       <article key={msg.id} className="room-line">
@@ -196,7 +267,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
           <time dateTime={new Date(msg.at).toISOString()} title={new Date(msg.at).toLocaleString(lang)}>
             {new Date(msg.at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}
           </time>
-          <div className="room-text">{msg.text}</div>
+          <RoomText message={msg} session={session} place={messagePlace(data, msg)} reader={p.reader} scroller={log} />
           {!!msg.unassigned?.length && (
             <small>
               {t('room.recorded', {
@@ -207,8 +278,13 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
           {session && (
             <button className="room-link" onClick={() => p.openSession(session)}>
               <TerminalIcon size={13} />
-              {t('room.details')} · {labelFor(spaces, session)}
+              {t('room.details')} · {session.home ? t('room.home') : labelFor(spaces, session)}
             </button>
+          )}
+          {run?.workers && data.messages.findLast((x) => x.runId === run.id) === msg && (
+            <div className="room-run">
+              <Workers run={run} spaces={spaces} open={p.openSession} />
+            </div>
           )}
           {runs.map((x) => {
             const s = bindings.find((b) => b.sessionId === x.sessionId)
@@ -223,7 +299,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
                     disabled={!p.workflows.some((w) => w.id === x.flow?.id)}
                     onClick={() => p.openProcess(x.flow!.id)}
                   >
-                    {x.flow.name} #{x.flow.number} · {t(`room.${x.state}`)} {x.flow.step}
+                    {x.flow.name} #{x.flow.number} · {t(`room.${x.state}`)} {serverText(x.flow.step)}
                   </button>
                 ) : x.routing ? (
                   t('room.route')
@@ -231,10 +307,10 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
                   t('room.pickFlow')
                 ) : (
                   <>
-                    {members.find((m) => m.id === x.memberId)?.name} · {t(`room.${x.state}`)}
+                    {members.find((m) => m.id === x.memberId)?.name} · {runState(t, x)}
                   </>
                 )}{' '}
-                {x.reason}
+                {serverText(x.reason)}
                 {thread &&
                   msg.id === thread &&
                   x.flow &&
@@ -290,7 +366,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
                         disabled={w.work && !selectedTree}
                         onClick={() => void chooseFlow(x.id, w.id, w.work ? selectedTree : undefined)}
                       >
-                        {w.name}
+                        {x.recheck ? serverText(w.name) : w.name}
                         {w.approval ? ' · ' + t('room.approval') : ''}
                       </button>
                     ))}
@@ -339,7 +415,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
         </div>
       </>
     )
-  const title = dm ? dm.name : '# ' + room?.name
+  const title = dm ? memberLabel(dm) : '# ' + room?.name
   const root = messages.find((m) => m.id === thread)
   const explicit = dm ? [] : mentions(r.draft, participants, false, invited)
   const recipients = explicit.length
@@ -359,7 +435,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
       <div className="ch-head">
         {p.start}
         {thread && (
-          <button title={t('room.back')} onClick={() => r.reply(undefined)}>
+          <button title={t('room.back')} onClick={closeThread}>
             <BackIcon size={18} />
           </button>
         )}
@@ -422,13 +498,32 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
           )
         )}
         <button aria-expanded={showRuns} onClick={() => setShowRuns(!showRuns)}>
-          {t('room.sessions')} · {bindings.length}
+          {t('room.sessions')} · {direct.length + workers.length}
         </button>
       </div>
       {showRuns && (
         <div className="room-sessions">
-          {!bindings.length && <p>{t('room.noSessions')}</p>}
-          {bindings
+          {!direct.length && !workers.length && <p>{t('room.noSessions')}</p>}
+          {workers.toReversed().map(({ hostId, worktreeId, sessionId, ...w }) => (
+            <button
+              key={w.id}
+              disabled={!worktreeId}
+              onClick={() => worktreeId && p.openSession({ hostId, worktreeId, sessionId })}
+            >
+              <b>{members.find((m) => m.id === w.memberId)?.name ?? w.agent}</b>
+              <span>{w.title}</span>
+              <small>
+                {[
+                  w.agent,
+                  worktreeId && labelFor(spaces, { hostId, worktreeId }),
+                  t(w.asks ? 'room.workerAsks' : `room.task.${w.state}`),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </button>
+          ))}
+          {direct
             .slice()
             .reverse()
             .map((s) => {
@@ -459,7 +554,7 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
       >
         {!messages.length && (
           <div className="room-intro">
-            <h2>{title}</h2>
+            <h2>{dm?.name ?? title}</h2>
             {p.workflows.some(
               (w) =>
                 w.on &&
@@ -472,23 +567,35 @@ export function RoomView(p: Props & { firstUse?: { connect(): void; ticket(): vo
             <p>{dm ? dm.role : t('room.help', { name: lead?.name ?? '…' })}</p>
           </div>
         )}
-        {thread
-          ? messages.map(line)
-          : messages
-              .filter((m) => m.threadId === m.id)
-              .map((m) => {
-                const replies = byThread.get(m.id) ?? []
-                const firstReplies = replies.filter((a) => a.runId && byRun.get(a.runId)?.origin === m.id)
-                return (
-                  <section key={m.id}>
+        <div ref={lines}>
+          {thread
+            ? messages.map((m) =>
+                m.id === thread ? (
+                  <div key={m.id} className="room-root">
                     {line(m)}
-                    {firstReplies.map(line)}
-                    <button className="room-thread" onClick={() => r.reply(m.id)}>
-                      {replies.length ? t('room.replies', { count: replies.length }) : t('room.reply')}
-                    </button>
-                  </section>
-                )
-              })}
+                    <small>{t('room.replyCount', { count: messages.length - 1 })}</small>
+                  </div>
+                ) : (
+                  line(m)
+                ),
+              )
+            : messages
+                .filter((m) => m.threadId === m.id)
+                .map((m) => {
+                  const replies = byThread.get(m.id) ?? []
+                  const firstReplies = replies.filter(isShown)
+                  const more = replies.length - firstReplies.length
+                  return (
+                    <section key={m.id}>
+                      {line(m)}
+                      {firstReplies.map(line)}
+                      <button className="room-thread" onClick={() => openThread(m.id)}>
+                        {more ? t('room.replies', { count: more }) : t('room.reply')}
+                      </button>
+                    </section>
+                  )
+                })}
+        </div>
       </div>
       <form
         className="room-compose"

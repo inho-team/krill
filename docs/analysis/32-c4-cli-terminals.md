@@ -1,49 +1,49 @@
-# C4 krill 명령·스킬(터미널) 점검 결과
+# C4 krill command and skill (terminals) check results
 
-- 날짜: 2026-12-19
-- 설계: [2026-12-19-krill-cli-terminals-design.md](../superpowers/specs/2026-12-19-krill-cli-terminals-design.md)
-- 계획: [2026-12-19-krill-cli-terminals.md](../superpowers/plans/2026-12-19-krill-cli-terminals.md)
-- 브랜치: `c4-cli-terminals`
+- Date: 2026-12-19
+- Design: [2026-12-19-krill-cli-terminals-design.md](../superpowers/specs/2026-12-19-krill-cli-terminals-design.md)
+- Plan: [2026-12-19-krill-cli-terminals.md](../superpowers/plans/2026-12-19-krill-cli-terminals.md)
+- Branch: `c4-cli-terminals`
 
-## 만든 것
+## What was built
 
-- **명령**: `krill terminal list`·`create`·`read`·`send`·`close`.
-- **보호**: 입력과 닫기는 `krill terminal create`로 만든 터미널에만 된다. 거기서 에이전트가 돌거나, 도는지 확인하지 못하면 막는다.
-- **다시 만들기**: `--retry`로 다시 부르면 살아 있는 터미널을 새로 만들지 않고 돌려준다.
-- **스킬**: `krill-terminals`(안내문과 본문).
+- **Commands**: `krill terminal list`, `create`, `read`, `send`, `close`.
+- **Protection**: input and closing work only on terminals made with `krill terminal create`. They are blocked if an agent is running there or if that cannot be determined.
+- **Creating again**: calling again with `--retry` returns the live terminal instead of making a new one.
+- **Skill**: `krill-terminals` (stub and body).
 
-## 실제 orca에서 알게 된 것
+## Learned from real orca
 
-- 한가한 맥 셸의 `foregroundProcess`는 `null`이다. 이름이 없다고 막으면 평범한 셸에 입력할 수 없다. 프로세스 표를 읽었다는 근거(`foregroundProcessEvidence`)로 판정한다.
-- 맥북이 매우 바쁠 때 orca가 프로세스 표를 읽지 못했고, `sleep`이 도는데도 이름을 `zsh`로 답했다. 이때는 모르는 것으로 보고 다시 확인한다.
-- 막 켠 Claude를 `agentStatus`는 두 번 연속 놓쳤지만 같은 때의 근거에는 있었다.
-- 맥에서 `node`가 돌면 `agentStatus`가 6.5초 걸렸다. 프로세스 표를 읽었으면 2초까지만 기다린다.
-- Windows PowerShell은 Ctrl+C 직후에 보낸 글을 가끔 버리고 Enter만 받았다(이 순서로 한 적합성 시험 6번 가운데 3번). 프롬프트가 돌아온 뒤 입력하게 스킬에 적었다.
+- `foregroundProcess` of an idle Mac shell is `null`. Blocking because there is no name would make ordinary shells unusable for input. The decision uses the evidence that the process table was read (`foregroundProcessEvidence`).
+- When the local Mac was very busy, orca could not read the process table and answered `zsh` even though `sleep` was running. This is treated as unknown and checked again.
+- `agentStatus` missed a Claude that had just started twice in a row, but the evidence from the same moment had it.
+- With `node` running on the Mac, `agentStatus` took 6.5 seconds. If the process table was read, it waits only up to 2 seconds.
+- Windows PowerShell sometimes dropped text sent right after Ctrl+C and received only Enter (3 of 6 conformance runs in this order). The skill says to type after the prompt returns.
 
-## 검토에서 고친 것
+## Fixed in review
 
-- 근거를 주지 않는 orca의 프로그램 이름을 믿고 "에이전트 없음"으로 봤다. 이제 모르는 것으로 보고 막는다. Windows에서는 이름이 에이전트이면 막는다.
-- 에이전트 확인이 길어지면 명령이 포기한 뒤에 입력될 수 있었다. 확인에 15초 제한을 두고 넘으면 입력하지 않는다.
-- 생성 중 orca가 오류를 주면 요청 ID가 나오지 않아, 새로 만들면 둘이 될 수 있었다.
-- 글만 들어가고 Enter가 실패한 경우를 입력이 안 된 것으로 알렸다.
+- The program name from an orca that gives no evidence was trusted as "no agent". It is now treated as unknown and blocked. On Windows it is blocked if the name is an agent.
+- If the agent check took long, input could go in after the command had given up. The check is limited to 15 seconds, and past that nothing is typed.
+- If orca returned an error during creation, no request ID was printed, so creating again could make two.
+- When the text went in but Enter failed, it was reported as if nothing had been typed.
 
-## 시험
+## Tests
 
-| 시험 | 결과 |
+| Test | Result |
 | --- | --- |
-| 생성·재시도·읽기·입력·Ctrl+C·닫기·에이전트 확인 적합성(macbook·macmini·fileserver) | 통과 |
-| `pnpm check` 항목 | 통과. main을 합친 뒤 protocol 42, cli 151, orca-client 169, server 376, web 316, desktop 64, browser 37, daemon 92 |
-| 설치한 앱으로 실제 확인(이 컴퓨터) | 통과. 만들기·읽기·입력·Ctrl+C·닫기가 됐고, 같은 요청 ID로 두 번 만들어도 터미널은 하나였다. orca로 연 터미널과 `claude`가 도는 터미널에는 입력도 닫기도 거부됐다 |
-| 앱 재시작 | 통과. 앱을 껐다 켠 뒤에도 만든 터미널에는 입력되고 orca로 연 터미널은 거부됐다 |
-| Claude 실제 확인 | 통과. 새 세션 2개 가운데 2개가 `krill-terminals`를 골라 `krill`만으로 터미널을 띄우고, 출력을 확인하고, 닫았다. 서로의 터미널과 먼저 있던 터미널은 건드리지 않았다 |
-| Codex 실제 확인 | 아직(사용 한도, 12월 22일 08:13 이후) |
+| Conformance of create, retry, read, input, Ctrl+C, close and agent check (the local Mac, the remote Mac, the Windows host) | Passed |
+| `pnpm check` items | Passed. After merging main: protocol 42, cli 151, orca-client 169, server 376, web 316, desktop 64, browser 37, daemon 92 |
+| Real check with the installed app (this computer) | Passed. Create, read, input, Ctrl+C and close worked, and creating twice with the same request ID gave one terminal. Input and closing were refused for a terminal opened in orca and one running `claude` |
+| Restarting the app | Passed. After restarting the app, the created terminal still accepts input and the one opened in orca is refused |
+| Check with real Claude | Passed. 2 of 2 new sessions picked `krill-terminals` and, using only `krill`, opened a terminal, checked its output and closed it. They did not touch each other's terminals or existing ones |
+| Check with real Codex | Not yet (usage limit, after December 22 08:13) |
 
-## 남은 것
+## Remaining
 
-- 긴 명령이 화면에서 줄바꿈되면 첫 줄에 명령의 뒷부분만 남을 수 있다(`done`이 `one`으로 보였다). 이때 앞부분이 빠졌다는 표시가 없을 수 있다.
-- 확인과 입력 사이의 짧은 틈에 시작된 에이전트는 막지 못한다.
-- 생성 응답을 잃었고 그 터미널이 이미 닫혔으면 `--retry`가 새로 만들어 명령을 다시 실행한다.
-- Ctrl+Z로 멈춰 둔 에이전트는 알아보지 못한다.
-- 이미 닫힌 터미널도 같은 요청 ID로 `--retry`하면 "열었다"고 답한다.
-- `--json` 출력은 U+0080~U+009F 제어 문자를 그대로 낸다(ESC는 이스케이프된다). 다른 조회 명령도 같다.
-- krill 데몬의 Windows 터미널은 목록에 나오지 않고 다룰 수 없다. 스킬에 적었다.
+- If a long command wraps on screen, the first line may keep only its tail (`done` appeared as `one`). There may be no sign that the beginning is missing.
+- An agent started in the short gap between the check and the input cannot be blocked.
+- If the creation response was lost and that terminal has already closed, `--retry` makes a new one and runs the command again.
+- An agent suspended with Ctrl+Z is not recognized.
+- `--retry` with the same request ID answers "opened" even for a terminal that has already closed.
+- `--json` output passes control characters U+0080–U+009F through as they are (ESC is escaped). Other lookup commands do the same.
+- Windows terminals of the krill daemon do not appear in the list and cannot be used. The skill says so.

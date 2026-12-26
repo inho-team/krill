@@ -2,9 +2,9 @@ import { Terminal, type ILink } from '@xterm/xterm'
 import { expect, test, vi } from 'vitest'
 import { fileTargets, fileProvider } from '../src/terminal/terminal-files.js'
 
-test('컴파일러와 스택 추적의 경로에서 줄 번호를 읽는다', () => {
+test('reads line numbers from compiler and stack trace paths', () => {
   expect(
-    fileTargets('오류: ./src/한글.ts:15:2 (test/a-b.ts#L5) docs\\시작.md:8, README.md').map((x) => x.target),
+    fileTargets('Error: ./src/한글.ts:15:2 (test/a-b.ts#L5) docs\\시작.md:8, README.md').map((x) => x.target),
   ).toEqual([
     { path: 'src/한글.ts', line: 15, column: 2 },
     { path: 'test/a-b.ts', line: 5 },
@@ -12,14 +12,14 @@ test('컴파일러와 스택 추적의 경로에서 줄 번호를 읽는다', ()
     { path: 'README.md' },
   ])
 })
-test('워크트리를 벗어나는 경로, 웹 링크, 계정과 버전은 파일로 열지 않는다', () => {
+test('does not open paths outside the worktree, web links, accounts or versions as files', () => {
   expect(
     fileTargets(
       '../file.ts src/../other.js C:\\tmp\\a.txt /tmp/foo.md ~/notes.txt .git/config a/.git/config https://example.org/foo.md test@example.com 1.2.3 file:///tmp/item.txt',
     ),
   ).toEqual([])
 })
-test('한글이 앞에 있고 여러 줄로 이어진 링크의 양 끝은 실제 터미널 칸과 일치한다', async () => {
+test('both ends of a link that follows Hangul and spans lines match the actual terminal cells', async () => {
   const term = new Terminal({ cols: 12, rows: 5, allowProposedApi: true })
   try {
     await new Promise<void>((done) => term.write('오류 src/test.ts:2', done))
@@ -38,7 +38,7 @@ test('한글이 앞에 있고 여러 줄로 이어진 링크의 양 끝은 실�
   }
 })
 
-test('현재 폴더를 기준으로 따옴표 안의 공백, Python 오류와 TypeScript 위치를 해석한다', () => {
+test('resolves quoted spaces, Python errors and TypeScript positions against the current folder', () => {
   const context = { root: '/work', cwd: 'file://host/work/%ED%95%9C%EA%B8%80' }
   const input = 'File "my script.py", line 23, column 4 (../main.ts(7,12)) ./sub/x.ts#L5C3'
   const found = fileTargets(input, context)
@@ -49,7 +49,7 @@ test('현재 폴더를 기준으로 따옴표 안의 공백, Python 오류와 Ty
   ])
   for (const hit of found) expect(input.slice(hit.start, hit.start + hit.text.length)).toBe(hit.text)
 })
-test('절대 경로와 파일 URI는 같은 워크트리 안에서만 파일 링크로 쓴다', () => {
+test('links absolute paths and file URIs only within the same worktree', () => {
   const root = '/project'
   expect(fileTargets('/project/src/a.ts:2 file:///project/my%20file.txt:3:4', { root }).map((x) => x.target)).toEqual([
     { path: 'src/a.ts', line: 2 },
@@ -68,7 +68,7 @@ test('절대 경로와 파일 URI는 같은 워크트리 안에서만 파일 링
     column: 2,
   })
 })
-test('Git diff의 a와 b 접두어는 현재 하위 폴더와 무관하게 저장소 루트에서 찾는다', () => {
+test('resolves the a and b prefixes of a Git diff from the repository root regardless of the current subfolder', () => {
   expect(
     fileTargets('diff --git a/lib/a.ts b/lib/b.ts', { root: '/project', cwd: '/project/docs' }).map(
       (x) => x.target.path,
@@ -76,7 +76,7 @@ test('Git diff의 a와 b 접두어는 현재 하위 폴더와 무관하게 저�
   ).toEqual(['lib/a.ts', 'lib/b.ts'])
 })
 
-test('한글 앞에서 자동으로 줄을 바꿀 때 비워 둔 마지막 한 칸은 경로에 넣지 않는다', async () => {
+test('leaves the empty last cell out of the path when a line wraps before Hangul', async () => {
   const term = new Terminal({ cols: 8, rows: 4, allowProposedApi: true })
   try {
     await new Promise<void>((done) => term.write('src/js/한.ts', done))

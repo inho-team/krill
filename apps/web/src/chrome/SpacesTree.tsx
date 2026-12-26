@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode }
 import { EngineMark } from '../agent/EngineMark.js'
 import type { WorktreeRef } from '../api/store.js'
 import { SpaceList } from '../browser/SpaceList.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { ChevronDown, DefaultBranchIcon, PlusIcon, StarIcon, TerminalIcon, WorktreeIcon } from '../theme/icons.js'
 import type { RepoAt } from '../worktree/NewWorktreeDialog.js'
 import type { WorktreeAt } from '../worktree/RemoveWorktreeDialog.js'
@@ -320,7 +320,7 @@ export function SpacesTree({
           const inTerminal = (term: TreeTerminal) => terminalAgents.get(term.id)
           // 목록에 없는 워크트리의 세션도 열 수 있어야 한다. 트리를 받기 전에는 판단하지 않는다.
           const strays = trees[host.id]
-            ? here.filter((s) => (s.terminalId ? !terminals.has(s.terminalId) : !known.has(s.worktreeId)))
+            ? here.filter((s) => !s.hidden && (s.terminalId ? !terminals.has(s.terminalId) : !known.has(s.worktreeId)))
             : []
           const agentRow = (s: AgentSummary, level: number, guide: Guide) => (
             <AgentRow
@@ -868,7 +868,7 @@ function HostState({ host, now }: { host: HostSummary; now: number }) {
   if (host.state === 'disconnected') {
     const seconds = Math.max(0, Math.ceil(((host.retryAt ?? now) - now) / 1000))
     return (
-      <span title={host.reason ?? ''} style={{ ...right, color: 'var(--redtext)' }}>
+      <span title={serverText(host.reason) ?? ''} style={{ ...right, color: 'var(--redtext)' }}>
         <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#F2685E' }} />
         {t('host.disconnected')}
         <span style={{ color: 'var(--muted)' }}>{t('host.retryIn', { seconds })}</span>

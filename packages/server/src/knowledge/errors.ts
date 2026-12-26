@@ -1,4 +1,4 @@
-/** 지식 요청을 받지 못한 이유. status는 HTTP 상태다. */
+/** Why a knowledge request could not be accepted. status is the HTTP status. */
 export class KnowledgeError extends Error {
   constructor(
     readonly code: 'bad_request' | 'not_found' | 'conflict' | 'knowledge_unavailable',

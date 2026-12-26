@@ -41,23 +41,23 @@ const notFound = (label: string) => new Error(`launchctl print: Bad request.\nCo
 const printed = (state: string) => `${domain()}/x = {\n\tactive count = 1\n\tstate = ${state}\n\n\tpid = 1\n}\n`
 const infoPlist = (id = SCREEN) => `<plist><dict><key>CFBundleIdentifier</key>\n  <string>${id}</string></dict></plist>`
 
-/** 켜지면 바로 ready를 보내는 가짜 데몬. */
+/** A fake daemon that sends ready as soon as it starts. */
 const stub = (name: string) => `// ${name}
 process.on('message', () => process.exit(0))
 process.on('disconnect', () => process.exit(0))
 process.send({ type: 'ready' })
 `
 
-/** 묶음을 푼 폴더를 만든다. */
+/** Creates a folder like an unpacked bundle. */
 function makePack(dir: string, files: Record<string, string> = {}): string {
   const all: Record<string, string> = {
     'daemon.mjs': stub('a'),
     'runtime/node': 'node',
     'runtime/launcher.mjs': 'launcher',
-    'runtime/NOTICE.md': '고지',
+    'runtime/NOTICE.md': 'notice',
     [`${BUNDLE}/Contents/Info.plist`]: infoPlist(),
     [`${BUNDLE}/${EXE}`]: 'app 1',
-    [`${BUNDLE}/Contents/_CodeSignature/CodeResources`]: '서명',
+    [`${BUNDLE}/Contents/_CodeSignature/CodeResources`]: 'signature',
     ...files,
   }
   for (const [name, data] of Object.entries(all)) {
@@ -77,7 +77,7 @@ async function plist(path: string): Promise<Record<string, unknown>> {
   >
 }
 
-/** launchd 대신 launcher를 이 프로세스에서 돌린다. 진짜 launchctl, tailscale, tccutil은 부르지 않는다. */
+/** Runs the launcher in this process instead of launchd. The real launchctl, tailscale and tccutil are not called. */
 function world(onFinished: OnFinished) {
   const base = testDir()
   const home = join(base, '김 a&b')
@@ -90,11 +90,11 @@ function world(onFinished: OnFinished) {
   const calls: string[][] = []
   const logs: string[] = []
   const running: Promise<void>[] = []
-  /** 지운 권한 기록과, 그때 있던 앱과 launchd에 올린 것의 수 */
+  /** Permission records that were cleared, with the app present at that time and the number of items loaded in launchd */
   const resets: { args: string[]; app: string | false; loaded: number }[] = []
-  /** bootout 바로 뒤의 bootstrap이 실패하는 횟수 */
+  /** How many times bootstrap fails right after bootout */
   const busy = { left: 0 }
-  /** launchctl이 일부러 다르게 굴게 한다. */
+  /** Makes launchctl misbehave on purpose. */
   const odd: {
     onBootout?: (label: string) => void
     bootoutFails?: boolean
@@ -118,7 +118,7 @@ function world(onFinished: OnFinished) {
     calls.push([file, ...args])
     if (file === 'tailscale') return args[1] === 'status' ? JSON.stringify(serving) : ''
     if (file === 'tccutil') {
-      if (odd.tccutilFails) throw new Error('tccutil reset: 실패')
+      if (odd.tccutilFails) throw new Error('tccutil reset: failed')
       resets.push({ args, app: existsSync(app) && readFileSync(join(app, EXE), 'utf8'), loaded: loaded.size })
       return ''
     }
@@ -144,7 +144,7 @@ function world(onFinished: OnFinished) {
     if (args[0] === 'bootout') {
       if (label === DAEMON && service.running) stopDaemon()
       odd.onBootout?.(label)
-      // 내리는 일은 명령이 끝난 뒤에도 잠깐 이어진다.
+      // Unloading goes on for a moment after the command ends.
       if (odd.stays !== label) setTimeout(() => loaded.delete(label), 30)
       if (odd.bootoutFails) throw new Error('launchctl bootout: Boot-out failed: 36: Operation now in progress')
     }
@@ -153,7 +153,7 @@ function world(onFinished: OnFinished) {
   }
   const verbs = () => calls.filter(([file, verb]) => file === 'launchctl' && verb !== 'print').map((c) => c[1])
   const log = (line: string) => logs.push(line)
-  /** launcher가 멈춘 것처럼, 소켓은 받지만 답하지 않게 바꾼다. launchd가 내려야 끝난다. */
+  /** Makes it accept on the socket but not answer, like a stuck launcher. It ends only when launchd unloads it. */
   const hangLauncher = async () => {
     const current = readCurrent(root)!
     stopDaemon()
@@ -193,8 +193,8 @@ function world(onFinished: OnFinished) {
   }
 }
 
-describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
-  test('두 에이전트를 만들고 plutil 검사를 통과한다', async ({ onTestFinished }) => {
+describe.skipIf(process.platform !== 'darwin')('Mac installation', () => {
+  test('creates two agents and passes the plutil check', async ({ onTestFinished }) => {
     const w = world(onTestFinished)
     expect(await w.install(w.pack('p'))).toEqual({ appChanged: true })
     const { runtime, app } = readCurrent(w.root)!
@@ -211,7 +211,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
       LimitLoadToSessionType: 'Aqua',
       Umask: 0o77,
     })
-    // RunAtLoad와 KeepAlive가 없어야 데몬이 부를 때만 뜬다.
+    // Without RunAtLoad and KeepAlive, it starts only when the daemon calls for it.
     expect(await plist(files[1]!)).toEqual({
       Label: SCREEN,
       ProgramArguments: [join(w.app, EXE), '--dir', w.dataDir],
@@ -223,12 +223,14 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(statSync(join(w.root, 'current.json')).mode & 0o777).toBe(0o600)
     for (const dir of [w.root, w.dataDir]) expect(statSync(dir).mode & 0o777).toBe(0o700)
     for (const file of [join(at, 'node'), join(w.app, EXE)]) expect(statSync(file).mode & 0o777).toBe(0o755)
-    expect(readFileSync(join(w.app, 'Contents/_CodeSignature/CodeResources'), 'utf8')).toBe('서명')
+    expect(readFileSync(join(w.app, 'Contents/_CodeSignature/CodeResources'), 'utf8')).toBe('signature')
     expect([...w.loaded.keys()].sort()).toEqual([DAEMON, SCREEN])
     expect(w.verbs()).not.toContain('kickstart')
   })
 
-  test('홈 경로에 한글·공백·&가 있어도 plist가 맞다', async ({ onTestFinished }) => {
+  test('the plist is correct even with Korean characters, spaces and & in the home path', async ({
+    onTestFinished,
+  }) => {
     const dir = testDir()
     onTestFinished(() => cleanup(dir))
     mkdirSync(dir)
@@ -250,20 +252,20 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     ])
   })
 
-  test('앱이 같으면 바꾸지 않고, 다르면 appChanged', async ({ onTestFinished }) => {
+  test('does not replace the app if it is the same, and gives appChanged if it differs', async ({ onTestFinished }) => {
     const w = world(onTestFinished)
     await w.install(w.pack('p'))
-    const again = /다시 허용/
+    const again = /allowed again/
     expect(w.logs.join('\n')).not.toMatch(again)
     const before = statSync(w.app).ino
     w.calls.length = 0
     expect(await w.install(w.pack('q', { 'daemon.mjs': stub('b') }))).toEqual({ appChanged: false })
-    // 데몬 파일만 바뀌면 launchd를 건드리지 않고 켜진 launcher가 이어받는다.
+    // If only the daemon file changed, launchd is left alone and the running launcher takes over.
     expect(w.verbs()).toEqual([])
     expect(await askLauncher(w.root)).toMatchObject({ app: sha256(stub('b')).slice(0, 12), ready: true })
     expect(statSync(w.app).ino).toBe(before)
 
-    // 앱이 떠 있으면 끝난 다음에 바꾼다.
+    // If the app is running, it is replaced after it ends.
     w.loaded.get(SCREEN)!.running = true
     expect(await w.install(w.pack('r', { [`${BUNDLE}/${EXE}`]: 'app 2' }))).toEqual({ appChanged: true })
     expect(w.calls).toContainEqual(['launchctl', 'kill', 'SIGTERM', `${domain()}/${SCREEN}`])
@@ -274,9 +276,11 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(await askLauncher(w.root)).toMatchObject({ ready: true })
   })
 
-  test('앱이 바뀔 때만 그 앱의 권한 기록을 지우고, 실패해도 설치와 제거를 마친다', async ({ onTestFinished }) => {
+  test("clears that app's permission records only when the app changes, and finishes installing and removing even if that fails", async ({
+    onTestFinished,
+  }) => {
     const w = world(onTestFinished)
-    // 번들 ID가 빠지면 모든 앱의 권한이 지워진다. 앱이 있고 떠 있지 않을 때 지운다.
+    // Without the bundle ID, the permissions of every app are cleared. Clear while the app exists and is not running.
     const both = (app: string) =>
       ['ScreenCapture', 'Accessibility'].map((service) => ({
         args: ['reset', service, SCREEN],
@@ -288,7 +292,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     await w.install(w.pack('q', { 'daemon.mjs': stub('b'), 'runtime/launcher.mjs': 'launcher 2' }))
     expect(w.resets).toEqual([])
     await w.install(w.pack('r', { [`${BUNDLE}/${EXE}`]: 'app 2' }))
-    expect(w.resets.splice(0)).toEqual(both('app 1')) // 바꾸다 끊겨도 다음 설치가 다시 지우게, 바꾸기 전에 한다
+    expect(w.resets.splice(0)).toEqual(both('app 1')) // done before replacing, so that the next install clears again even if the replacement is interrupted
     expect(w.logs.join('\n')).not.toContain('tccutil')
     await w.uninstall()
     expect(w.resets.splice(0)).toEqual(both('app 2'))
@@ -307,7 +311,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(w.logs.join('\n')).toContain(byHand)
   })
 
-  test('다시 설치해도 등록 정보와 켜짐 상태가 남는다', async ({ onTestFinished }) => {
+  test('registrations and the on/off state remain after reinstalling', async ({ onTestFinished }) => {
     const w = world(onTestFinished)
     await w.install(w.pack('p'))
     writeFileSync(join(w.dataDir, 'clients.json'), '[1]')
@@ -317,7 +321,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     w.calls.length = 0
     w.busy.left = 2
     await w.install(pack)
-    // launcher나 node가 바뀌면 launchd에서 내렸다가 새 plist로 다시 올린다.
+    // If the launcher or node changed, unloads from launchd and loads again with the new plist.
     const after = readCurrent(w.root)!
     expect(after.runtime).not.toBe(before.runtime)
     expect(after.stopped).toBeUndefined()
@@ -325,7 +329,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     const { ProgramArguments } = await plist(join(w.agents, `${DAEMON}.plist`))
     expect((ProgramArguments as string[])[0]).toContain(after.runtime)
     expect(await askLauncher(w.root)).toEqual({ runtime: after.runtime, app: after.app, ready: true })
-    // 똑같은 묶음을 다시 설치하면 아무것도 멈추지 않는다.
+    // Installing the identical bundle again stops nothing.
     w.calls.length = 0
     expect(await w.install(pack)).toEqual({ appChanged: false })
     expect(w.verbs()).toEqual([])
@@ -333,11 +337,11 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(readFileSync(join(w.dataDir, 'screen.json'), 'utf8')).toBe('{"enabled":true}')
   })
 
-  test('제거한 뒤나 launcher가 꺼진 상태에서도 다시 설치된다', async ({ onTestFinished }) => {
+  test('can be installed again after removal or while the launcher is off', async ({ onTestFinished }) => {
     const w = world(onTestFinished)
     const pack = w.pack('p')
     await w.install(pack)
-    // 제거하다 멈춘 것처럼 stopped만 남긴다. launcher는 스스로 끝난다.
+    // Leaves only stopped, like a removal interrupted partway. The launcher ends on its own.
     writeCurrent(w.root, { ...readCurrent(w.root)!, stopped: true })
     await waitFor(() => expect(w.loaded.get(DAEMON)!.running).toBe(false))
     await w.install(pack)
@@ -348,7 +352,9 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(await askLauncher(w.root)).toMatchObject({ ready: true })
   })
 
-  test('제거는 Pitter 파일만 지우고 자료 폴더와 남의 serve 항목을 남긴다', async ({ onTestFinished }) => {
+  test('removal deletes only Pitter files and keeps the data folder and serve entries that are not ours', async ({
+    onTestFinished,
+  }) => {
     const w = world(onTestFinished)
     await w.install(w.pack('p'))
     writeFileSync(join(w.dataDir, 'clients.json'), '[]')
@@ -357,8 +363,8 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
       join(w.home, 'Applications/Other.app'),
       join(dirname(w.root), 'krill.db'),
     ]
-    for (const file of others) writeFileSync(file, '남의 것')
-    writeFileSync(join(w.root, 'screen.log'), '끝난 이유')
+    for (const file of others) writeFileSync(file, 'not ours')
+    writeFileSync(join(w.root, 'screen.log'), 'why it ended')
     w.serve({ TCP: { 47810: { TCPForward: '127.0.0.1:5432' }, 443: { HTTPS: true } } })
     w.logs.length = 0
     let before: string[] = []
@@ -366,9 +372,11 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
       if (before.length === 0) before = [...w.logs]
     }
     await w.uninstall()
-    // 내릴 것과 지울 것을 모두 알린 다음에 내린다.
+    // Unloads only after reporting everything that will be unloaded and deleted.
     expect(w.verbs().slice(-2)).toEqual(['bootout', 'bootout'])
-    expect(before).toEqual(expect.arrayContaining([DAEMON, SCREEN].map((l) => expect.stringContaining(`내린다: ${l}`))))
+    expect(before).toEqual(
+      expect.arrayContaining([DAEMON, SCREEN].map((l) => expect.stringContaining(`Unloading: ${l}`))),
+    )
     const removed = [w.app, join(w.agents, `${DAEMON}.plist`), join(w.agents, `${SCREEN}.plist`), w.root]
     for (const path of removed) {
       expect(existsSync(path)).toBe(false)
@@ -379,20 +387,22 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(await askLauncher(w.root)).toBeUndefined()
     expect(w.calls.filter(([file]) => file === 'tailscale')).toEqual([['tailscale', 'serve', 'status', '--json']])
 
-    // 우리 항목이면 그것만 끈다. 이미 지운 뒤에 또 불러도 된다.
+    // If the entry is ours, only that one is turned off. Calling it again after it is deleted is fine.
     w.serve({ TCP: { 47810: { TCPForward: '127.0.0.1:47810' }, 443: { HTTPS: true } } })
     await w.uninstall()
     expect(w.calls.at(-1)).toEqual(['tailscale', 'serve', '--tcp=47810', 'off'])
     expect(w.logs.join('\n')).toContain('47810')
   })
 
-  test('launcher가 멈춰 답하지 않아도 launchd로 내리고 다시 설치하거나 제거한다', async ({ onTestFinished }) => {
+  test('even if the launcher is stuck and does not answer, unloads it through launchd and installs again or removes', async ({
+    onTestFinished,
+  }) => {
     const w = world(onTestFinished)
     const pack = w.pack('p')
     await w.install(pack)
     await w.hangLauncher()
     await w.install(pack)
-    expect(w.logs.join('\n')).toContain('답하지 않는다')
+    expect(w.logs.join('\n')).toContain('does not answer')
     expect(await askLauncher(w.root)).toMatchObject({ ready: true })
 
     await w.hangLauncher()
@@ -401,13 +411,15 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     for (const path of [w.root, w.app]) expect(existsSync(path)).toBe(false)
   })
 
-  test('화면 앱이 끝나지 않아도 launchd로 내리고 다시 설치하거나 제거한다', async ({ onTestFinished }) => {
+  test('even if the screen app does not end, unloads it through launchd and installs again or removes', async ({
+    onTestFinished,
+  }) => {
     const w = world(onTestFinished)
     await w.install(w.pack('p'))
     w.odd.appIgnoresKill = true
     w.loaded.get(SCREEN)!.running = true
     expect(await w.install(w.pack('q', { [`${BUNDLE}/${EXE}`]: 'app 2' }))).toEqual({ appChanged: true })
-    expect(w.logs.join('\n')).toContain('화면 앱이 끝나지 않는다')
+    expect(w.logs.join('\n')).toContain('The screen app does not end')
     expect(readFileSync(join(w.app, EXE), 'utf8')).toBe('app 2')
 
     w.loaded.get(SCREEN)!.running = true
@@ -416,7 +428,9 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     for (const path of [w.root, w.app]) expect(existsSync(path)).toBe(false)
   })
 
-  test('bootout이 실패로 나와도 내려갔으면 계속하고, 남아 있으면 지우지 않는다', async ({ onTestFinished }) => {
+  test('if bootout reports failure but the item was unloaded, continues; if it is still there, deletes nothing', async ({
+    onTestFinished,
+  }) => {
     const w = world(onTestFinished)
     await w.install(w.pack('p'))
     w.odd.bootoutFails = true
@@ -432,14 +446,14 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(existsSync(w.root)).toBe(false)
   })
 
-  test('쓰다 만 준비 폴더가 남아 있어도 설치하고 제거한다', async ({ onTestFinished }) => {
+  test('installs and removes even if a partly written staging folder remains', async ({ onTestFinished }) => {
     const w = world(onTestFinished)
     const left = ['screen.new', 'screen.old'].map((name) => join(w.root, name))
-    // Info.plist 없이 남은 것도 우리 폴더 안이라 우리 것이다.
+    // A leftover without Info.plist is inside our folder, so it is ours too.
     const leave = () => {
       for (const dir of left) {
         mkdirSync(join(dir, 'Contents/MacOS'), { recursive: true })
-        writeFileSync(join(dir, EXE), '쓰다 맒')
+        writeFileSync(join(dir, EXE), 'partly written')
       }
     }
     leave()
@@ -448,7 +462,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     for (const dir of left) expect(existsSync(dir)).toBe(false)
     expect(readFileSync(join(w.app, EXE), 'utf8')).toBe('app 1')
     expect(readdirSync(dirname(w.app))).toEqual([BUNDLE])
-    // 앱이 그대로여도 정리한다.
+    // Cleans up even if the app is unchanged.
     leave()
     expect(await w.install(pack)).toEqual({ appChanged: false })
     for (const dir of left) expect(existsSync(dir)).toBe(false)
@@ -457,31 +471,33 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(existsSync(w.root)).toBe(false)
   })
 
-  test('새 앱을 넣지 못하면 앞의 앱을 되돌리고, 넣은 뒤 실패하면 권한 안내를 남긴다', async ({ onTestFinished }) => {
+  test('if the new app cannot be put in place, restores the previous one; if it fails after that, leaves the permission notice', async ({
+    onTestFinished,
+  }) => {
     const w = world(onTestFinished)
     await w.install(w.pack('p'))
     const pack = w.pack('q', { [`${BUNDLE}/${EXE}`]: 'app 2' })
     w.odd.onBootout = (label) => {
-      if (label === SCREEN) renameSync(join(w.root, 'screen.new'), join(w.root, '빼돌림'))
+      if (label === SCREEN) renameSync(join(w.root, 'screen.new'), join(w.root, 'moved away'))
     }
-    await expect(w.install(pack)).rejects.toThrow('다시 설치한다')
+    await expect(w.install(pack)).rejects.toThrow('install again')
     expect(readFileSync(join(w.app, EXE), 'utf8')).toBe('app 1')
-    expect(w.logs.join('\n')).not.toContain('다시 허용')
+    expect(w.logs.join('\n')).not.toContain('allowed again')
 
-    // 앞에서 이미 내렸으므로 다시 올려 둔다.
+    // It was already unloaded above, so load it again.
     w.loaded.set(SCREEN, { running: false })
     const blocked = join(w.agents, `${SCREEN}.plist.tmp`)
     w.odd.onBootout = () => mkdirSync(blocked, { recursive: true })
-    await expect(w.install(pack)).rejects.toThrow('다시 설치한다')
+    await expect(w.install(pack)).rejects.toThrow('install again')
     expect(readFileSync(join(w.app, EXE), 'utf8')).toBe('app 2')
-    expect(w.logs.join('\n')).toContain('다시 허용')
+    expect(w.logs.join('\n')).toContain('allowed again')
     rmdirSync(blocked)
     delete w.odd.onBootout
     await w.install(pack)
     expect(await askLauncher(w.root)).toMatchObject({ ready: true })
   })
 
-  test('이름이 같은 남의 앱과 에이전트는 바꾸지도 지우지도 않는다', async ({ onTestFinished }) => {
+  test("neither replaces nor deletes someone else's app or agents with the same name", async ({ onTestFinished }) => {
     const w = world(onTestFinished)
     const info = join(w.app, 'Contents/Info.plist')
     mkdirSync(dirname(info), { recursive: true })
@@ -508,35 +524,35 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     for (const path of [agent, w.app]) expect(w.logs.join('\n')).toContain(path)
   })
 
-  test('묶음이 깨졌거나 이름이 이상하면 아무것도 바꾸지 않는다', async ({ onTestFinished }) => {
+  test('changes nothing if the bundle is corrupt or has invalid names', async ({ onTestFinished }) => {
     const w = world(onTestFinished)
     const broken = w.pack('p')
-    writeFileSync(join(broken, BUNDLE, EXE), '바뀜')
+    writeFileSync(join(broken, BUNDLE, EXE), 'changed')
     await expect(w.install(broken)).rejects.toThrow('krill-screen')
     const missing = w.pack('q')
     unlinkSync(join(missing, 'runtime/node'))
     await expect(w.install(missing)).rejects.toThrow('runtime/node')
     for (const name of [`${BUNDLE}/../../x`, 'a b/x', `x/${BUNDLE}/y`])
-      await expect(w.install(w.pack('r', { [name]: 'x' }))).rejects.toThrow('이상하다')
+      await expect(w.install(w.pack('r', { [name]: 'x' }))).rejects.toThrow('Invalid file name')
     expect(existsSync(join(w.home, 'Library'))).toBe(false)
     expect(w.calls).toEqual([])
   })
 
-  test('설치된 node로는 자신을 지울 수 없다', () => {
-    expect(() => refuseSelf('/h/krill/daemon', '/h/krill/daemon/runtime/r/node')).toThrow('자신을 지울 수 없다')
+  test('the installed node cannot remove itself', () => {
+    expect(() => refuseSelf('/h/krill/daemon', '/h/krill/daemon/runtime/r/node')).toThrow('cannot remove themselves')
     expect(() => refuseSelf('/h/krill/daemon', '/h/krill/daemon-data/node')).not.toThrow()
   })
 })
 
-describe.skipIf(process.platform !== 'darwin')('맥의 화면 앱 launcher', () => {
-  /** states는 print를 부를 때마다 하나씩 쓰고 마지막 것을 계속 쓴다. undefined는 올리지 않은 것이다. */
+describe.skipIf(process.platform !== 'darwin')('launcher of the screen app on a Mac', () => {
+  /** states uses one entry per print call and keeps using the last one. undefined means not loaded. */
   function fake(states: (string | undefined)[], failing: string[] = [], graceMs = 150) {
     const calls: string[][] = []
     const exec: Exec = (file, args) => {
       expect(file).toBe('launchctl')
       expect(args.at(-1)).toBe(`${domain()}/${SCREEN}`)
       if (args[0] !== 'print') calls.push(args.slice(0, -1))
-      if (failing.includes(args[0]!)) return Promise.reject(new Error('launchctl 실패'))
+      if (failing.includes(args[0]!)) return Promise.reject(new Error('launchctl failed'))
       if (args[0] !== 'print') return Promise.resolve('')
       const state = states.length > 1 ? states.shift() : states[0]
       return state ? Promise.resolve(printed(state)) : Promise.reject(notFound(SCREEN))
@@ -544,16 +560,16 @@ describe.skipIf(process.platform !== 'darwin')('맥의 화면 앱 launcher', () 
     return { launcher: macLauncher(exec, graceMs), calls }
   }
 
-  test('launcher.stop은 앱이 이미 끝났으면 kill을 부르지 않는다', async () => {
+  test('launcher.stop does not call kill if the app has already ended', async () => {
     for (const states of [['not running'], [undefined], ['running', 'running', 'not running']]) {
-      // 느린 CI에서 세 번 묻기 전에 기다림이 끝나지 않게 넉넉히 준다. 끝난 것을 보면 바로 돌아온다.
+      // Allow plenty of time so the wait does not end before three checks on slow CI. It returns as soon as it sees the app has ended.
       const { launcher, calls } = fake(states, [], 10_000)
       await launcher.stop()
       expect(calls).toEqual([])
     }
   })
 
-  test('launcher.stop은 앱이 남아 있으면 라벨로 끝내고 사라질 때까지 기다린다', async () => {
+  test('launcher.stop ends a remaining app by label and waits until it is gone', async () => {
     const calls: string[] = []
     let dying = 3
     const exec: Exec = (_, args) => {
@@ -562,23 +578,23 @@ describe.skipIf(process.platform !== 'darwin')('맥의 화면 앱 launcher', () 
       const killed = calls.includes('kill')
       return Promise.resolve(printed(killed && dying-- <= 0 ? 'not running' : 'running'))
     }
-    // 느린 CI에서도 네 번 물어볼 만큼 둔다.
+    // Leave enough time for four checks even on slow CI.
     await macLauncher(exec, 1000).stop()
     expect(calls.filter((c) => c === 'kill')).toHaveLength(1)
     expect(dying).toBeLessThan(0)
   })
 
-  test('launcher.stop은 끝내지 못해도 멈춰 있지 않고 실패로 끝난다', async () => {
+  test('launcher.stop does not hang when it cannot end the app, but ends with failure', async () => {
     await expect(fake(['running']).launcher.stop()).rejects.toMatchObject({
       code: 'stop_timeout',
-      message: '화면 앱이 끝나지 않는다',
+      message: 'The screen app does not end',
     })
     const broken = fake(['running'], ['print', 'kill'])
     await expect(broken.launcher.stop()).rejects.toThrow()
     expect(broken.calls).toEqual([['kill', 'SIGTERM']])
   })
 
-  test('launcher.start는 앞의 앱이 남아 있으면 그것을 끝내고 새로 띄운다', async () => {
+  test('launcher.start ends the previous app if it remains and starts a new one', async () => {
     for (const [state, args] of [
       ['not running', ['kickstart']],
       ['running', ['kickstart', '-k']],
@@ -587,19 +603,21 @@ describe.skipIf(process.platform !== 'darwin')('맥의 화면 앱 launcher', () 
       await launcher.start()
       expect(calls).toEqual([args])
     }
-    await expect(fake(['not running'], ['kickstart']).launcher.start()).rejects.toThrow('launchctl 실패')
+    await expect(fake(['not running'], ['kickstart']).launcher.start()).rejects.toThrow('launchctl failed')
   })
 })
 
-describe.skipIf(process.platform !== 'darwin')('맥의 명령', () => {
-  test('serve --no-terminals는 화면을 맡고, screen on이면 launchd로 앱을 띄운다', async ({ onTestFinished }) => {
+describe.skipIf(process.platform !== 'darwin')('commands on a Mac', () => {
+  test('serve --no-terminals handles the screen, and with screen on starts the app through launchd', async ({
+    onTestFinished,
+  }) => {
     const base = testDir()
     onTestFinished(() => cleanup(base))
     const bin = join(base, 'bin')
     const dir = join(base, 'data')
     const calls = join(base, 'calls')
     mkdirSync(bin, { recursive: true })
-    // PATH에 이 폴더만 두어 진짜 launchctl에 닿지 않게 한다.
+    // Puts only this folder in PATH so the real launchctl is not reached.
     const fakeCtl = `#!/bin/sh\necho "$@" >> '${calls}'\n[ "$1" = print ] || exit 0\necho 'Could not find service "x"' >&2\nexit 113\n`
     writeFileSync(join(bin, 'launchctl'), fakeCtl, { mode: 0o755 })
     const serve = [script, 'serve', '--no-terminals', '--dir', dir, '--port', '0', '--no-tailscale']
@@ -619,21 +637,21 @@ describe.skipIf(process.platform !== 'darwin')('맥의 명령', () => {
     const { token } = clients.claim(clients.createCode())!
     const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/screen`, { headers: { authorization: `Bearer ${token}` } })
     const refused = await new Promise((r) => ws.once('error', (e) => r(e.message)))
-    // 화면을 맡지 않는 데몬은 404다.
+    // A daemon that does not handle the screen gives 404.
     expect(refused).toContain('403')
     expect(existsSync(calls)).toBe(false)
 
     const { stdout } = await run(process.execPath, [script, 'screen', 'on', '--dir', dir])
-    expect(stdout).toContain('앞에 앉은 것처럼')
+    expect(stdout).toContain('as if sitting in front of it')
     await waitFor(() => expect(readFileSync(calls, 'utf8')).toContain(`kickstart ${domain()}/${SCREEN}\n`))
   })
 
-  test('명령의 기본 자료 폴더는 Application Support다', async ({ onTestFinished }) => {
+  test('the default data folder of the commands is Application Support', async ({ onTestFinished }) => {
     const home = testDir()
     onTestFinished(() => cleanup(home))
     const command = async (...args: string[]) =>
       (await run(process.execPath, [script, ...args], { env: { HOME: home, PATH: '' } })).stdout
-    expect(await command('status')).toContain('설치하지 않았다')
+    expect(await command('status')).toContain('Not installed')
     expect(existsSync(home)).toBe(false)
     await command('screen', 'on')
     const dataDir = join(home, 'Library/Application Support/krill/daemon-data')
@@ -644,7 +662,7 @@ describe.skipIf(process.platform !== 'darwin')('맥의 명령', () => {
     await expect(command('uninstall', '--data')).rejects.toThrow('--data')
   })
 
-  test('tailscale은 앱에 든 것을 먼저 쓴다', () => {
+  test('tailscale uses the one inside the app first', () => {
     const bundled = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
     expect(tailscaleCli('darwin', (path) => path === bundled)).toBe(bundled)
     expect(tailscaleCli('darwin', () => false)).toBe('tailscale')

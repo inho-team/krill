@@ -4,9 +4,9 @@ import type { PitterClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 import { current, stateOf } from './checks.js'
 
-/** 검사가 도는 동안 다시 읽는 간격(ms). */
+/** Reread interval while checks are running (ms). */
 export const CHECKS_POLL_MS = 60_000
-/** 새 커밋을 올렸거나 다시 실행한 뒤, 검사가 시작되기를 기다리며 읽는 횟수. */
+/** How many reads to wait for checks to start after pushing a commit or rerunning. */
 const WAITS = 5
 
 type Seen = { status: ReviewStatus; checks: ReviewCheck[] }
@@ -20,7 +20,7 @@ export const askOf = (worktree: string, pr: NonNullable<ReviewStatus['pr']>) => 
   ...(pr.head ? { head: pr.head } : {}),
 })
 
-/** 패널을 닫았다 열 때 먼저 보일, 마지막으로 읽은 것. */
+/** The last read result, shown first when the panel is reopened. */
 const last = new WeakMap<PitterClient, Map<string, Seen>>()
 
 function createReviewWatcher(client: PitterClient, hostId: string, worktreeId: string) {
@@ -30,13 +30,13 @@ function createReviewWatcher(client: PitterClient, hostId: string, worktreeId: s
   let snap: Snapshot = { ...kept.get(key), loading: true }
   let run = 0
   let waits = WAITS
-  /** 다시 실행했다. 끝난 결과는 다시 돌기 전의 것일 수 있다. */
+  /** Rerun was requested. A finished result may be from before the rerun. */
   let rerun = false
   let polling = false
-  /** 모두 push한 브랜치의 커밋. PR의 커밋도 곧 이것이 된다. */
+  /** The commit of a fully pushed branch. The PR's commit will soon be this one too. */
   let pushed: string | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
-  /** 창이 가려져 미룬 읽기가 있다. */
+  /** A read was put off because the window was hidden. */
   let due = false
   const listeners = new Set<() => void>()
   const set = (next: Snapshot) => {
@@ -79,7 +79,7 @@ function createReviewWatcher(client: PitterClient, hostId: string, worktreeId: s
       set({ status, checks, loading: false })
     } catch (e) {
       if (my !== run) return
-      // 도는 검사를 보던 중이면 한 번 못 읽었다고 멈추지 않는다.
+      // If running checks were being watched, does not stop because of one failed read.
       set({ ...snap, loading: false, error: e instanceof Error ? e.message : String(e) })
     }
     if (polling) timer = setTimeout(tick, CHECKS_POLL_MS)
@@ -95,7 +95,7 @@ function createReviewWatcher(client: PitterClient, hostId: string, worktreeId: s
         document.removeEventListener('visibilitychange', shown)
       }
     },
-    /** 브랜치나 커밋이 바뀌었다. */
+    /** The branch or commit changed. */
     start(head: string | null) {
       pushed = head
       waits = WAITS
@@ -108,7 +108,7 @@ function createReviewWatcher(client: PitterClient, hostId: string, worktreeId: s
       stop()
     },
     refresh: () => load(true),
-    /** 다시 실행한 뒤: 새 검사가 보일 때까지 읽는다. */
+    /** After a rerun: reads until the new checks appear. */
     restarted() {
       waits = WAITS
       rerun = true
@@ -118,8 +118,8 @@ function createReviewWatcher(client: PitterClient, hostId: string, worktreeId: s
 }
 
 /**
- * 워크트리 브랜치의 PR과 검사. 화면에 있는 동안만 읽는다.
- * 브랜치나 커밋이 바뀌면 다시 읽고, 도는 검사가 있을 때만 60초마다 읽는다. 창이 가려지면 보일 때까지 미룬다.
+ * The PR and checks of the worktree branch. Read only while on screen.
+ * Rereads when the branch or commit changes, and every 60 seconds only while checks run. Put off while the window is hidden.
  */
 export function useReview(client: PitterClient, { hostId, worktreeId }: WorktreeRef, git: GitStatus) {
   const watcher = useMemo(() => createReviewWatcher(client, hostId, worktreeId), [client, hostId, worktreeId])

@@ -21,28 +21,24 @@ test('settings start at defaults and PATCH keeps other fields', async () => {
   expect(again).toMatchObject({ ...input, notify: { dnd: true } })
 })
 
-test('Claude 캐시 표시 시간과 앱 레일 설정을 저장하고 잘못된 값이 섞인 요청은 거부한다', async () => {
+test('saves the Claude cache display time and the skip-confirmation settings, and refuses a request that mixes in a bad value', async () => {
   const { req } = await rig()
   const patch = (body: unknown) => req('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(body) })
   const read = async () => (await req('/api/v1/settings')).json()
   expect(await read()).toMatchObject({
     promptCacheTimerEnabled: false,
     promptCacheTtlMs: 300000,
-    showTasksButton: true,
-    showPluginsButton: false,
+    skipDeleteAutomationConfirm: false,
   })
   const input = {
     promptCacheTimerEnabled: true,
     promptCacheTtlMs: 3600000,
-    showTasksButton: false,
-    showPluginsButton: true,
-    showAutomationsButton: false,
-    showMobileButton: false,
+    skipDeleteAutomationConfirm: true,
   }
   expect((await patch(input)).status).toBe(200)
   expect(await read()).toMatchObject(input)
-  expect((await patch({ promptCacheTtlMs: 60000, showTasksButton: true })).status).toBe(400)
-  expect((await patch({ showPluginsButton: 'false' })).status).toBe(400)
+  expect((await patch({ promptCacheTtlMs: 60000, skipDeleteAutomationConfirm: false })).status).toBe(400)
+  expect((await patch({ skipDeleteAutomationConfirm: 'false' })).status).toBe(400)
   expect(await read()).toMatchObject(input)
 })
 
@@ -100,7 +96,7 @@ test('host summaries carry latency', async () => {
   expect(list[0]?.latencyMs).toBe(12)
 })
 
-test('기기 설정은 지정한 연결로만 전달하고 허용하지 않은 키와 일괄 쓰기를 거절한다', async () => {
+test('device settings go only to the given connection, and keys that are not allowed and bulk writes are refused', async () => {
   const changes: unknown[] = []
   const { req } = await rig({
     hostPreferences: {
@@ -142,7 +138,7 @@ test('기기 설정은 지정한 연결로만 전달하고 허용하지 않은 �
   expect(await res.json()).toMatchObject({ values: { reviewBots: ['review-agent'] } })
   expect(changes).toEqual([{ autoName: false }, { reviewBots: { author: 'review-agent', isBot: true } }])
 })
-test('프로젝트와 에이전트 설정에서 실행 명령과 임의 권한 변경을 거부한다', async () => {
+test('project and agent settings refuse commands to run and arbitrary permission changes', async () => {
   const { req } = await rig()
   for (const [route, input] of [
     ['project-preferences', { id: 'demo', updates: { hookSettings: {} } }],
@@ -154,7 +150,7 @@ test('프로젝트와 에이전트 설정에서 실행 명령과 임의 권한 �
   }
 })
 
-test('빠른 명령은 별도 요청에서만 반환하고 캐시하지 않는다', async () => {
+test('quick commands are returned only on a separate request and are not cached', async () => {
   const { req } = await rig()
   const h = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
@@ -169,7 +165,7 @@ test('빠른 명령은 별도 요청에서만 반환하고 캐시하지 않는�
   )
 })
 
-test('기기 도구는 허용한 페이지와 변경 명령만 받아들이고 캐시하지 않는다', async () => {
+test('device tools accept only allowed pages and change commands, and are not cached', async () => {
   const { req } = await rig()
   const h = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
@@ -217,7 +213,7 @@ test('기기 도구는 허용한 페이지와 변경 명령만 받아들이고 �
   }
 })
 
-test('정리 기록은 캐시하지 않고 프로젝트별 규칙도 허용한 구조만 받는다', async () => {
+test('cleanup records are not cached, and project rules are accepted only in the allowed structure', async () => {
   const { req } = await rig()
   const h = (await (
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })

@@ -11,9 +11,9 @@ import {
 } from '../../../packages/orca-client/src/index.js'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
-// 실제 서버와 orca로 rebase 충돌을 풀고 이어 간다. 시험 워크트리에서만 커밋한다.
+// Resolves a rebase conflict with a real server and orca and continues. Commits only in the test worktree.
 const hostName = process.env.PITTER_E2E_HOST
-test.skip(!hostName, 'PITTER_E2E_HOST가 없으면 건너뛴다')
+test.skip(!hostName, 'Skipped without PITTER_E2E_HOST')
 test.setTimeout(150_000)
 test.use({ actionTimeout: 30_000 })
 
@@ -26,7 +26,7 @@ test.beforeAll(async () => {
   const found = (await listWorktrees(conn)).worktrees.find(
     (w) => !w.isMain && w.path.replace(/\\/g, '/').split('/').at(-1)!.startsWith(E2E_SCRATCH),
   )
-  if (!found) throw new Error('시험 워크트리가 없다')
+  if (!found) throw new Error('No test worktree')
   wt = found.id
   const made = (await raw(conn, 'terminal.create', { worktree: `id:${wt}`, title: 'krill-conflict' })) as {
     terminal: { handle: string }
@@ -47,7 +47,7 @@ const commit = async (text: string) => {
   return (await status()).head!
 }
 
-test('rebase 충돌을 풀고 이어 한다', async ({ page }) => {
+test('resolves a rebase conflict and continues', async ({ page }) => {
   const { branch } = await status()
   const base = await commit('base\n')
   await orcaGit.act(conn, wt, { op: 'checkout', commitId: base })

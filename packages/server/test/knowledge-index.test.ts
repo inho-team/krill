@@ -19,15 +19,15 @@ function temp() {
   return dir
 }
 
-describe('낱말과 조각', () => {
-  test('두 글자씩 끊고, 영어에 붙은 조사와 낱말 가운데서 바뀐 줄을 가른다', () => {
+describe('words and excerpts', () => {
+  test('splits into two-letter pieces, separates particles attached to English and joins lines broken inside a word', () => {
     expect(indexWords('API는 환불을')).toBe('api 는 환불 불을')
     expect(indexWords('정\n책연구')).toBe('정책 책연 연구')
     expect(indexWords('환불'.normalize('NFD'))).toBe('환불')
     expect(askWords('API는 뭐야')).toEqual(['api', '뭐야'])
   })
 
-  test('조각은 문단에서 나누고 쪽을 넘지 않으며, 자리가 원문과 같다', () => {
+  test('excerpts split at paragraphs, do not cross pages, and their places match the original', () => {
     const paragraph = `${'환불은 사흘 걸린다. '.repeat(50).trim()}`
     const text = pdfText([`${paragraph}\n\n${paragraph}\n\n${paragraph}`, '둘째 쪽'])
     const chunks = chunksOf(text, 'page')
@@ -38,7 +38,7 @@ describe('낱말과 조각', () => {
     expect(long[0]!.end).toBe(799)
   })
 
-  test('CSV는 행을 가르지 않고 이어진 행을 묶는다', () => {
+  test('CSV does not split rows and groups consecutive ones', () => {
     const text = csvText(
       `이름,설명\n${Array.from({ length: 30 }, (_, i) => `행${i + 2},${'글'.repeat(100)}`).join('\n')}`,
     )
@@ -59,7 +59,7 @@ const NOTES = {
   secret: '비밀 계약의 환불 조건은 따로 정한다.',
 }
 
-describe('색인', () => {
+describe('index', () => {
   function opened(file = join(temp(), 'knowledge.db')) {
     const db = new IndexDb(file)
     onTestFinished(() => db.close())
@@ -84,7 +84,7 @@ describe('색인', () => {
   }
   const ids = (hits: { sourceId: string }[]) => hits.map((h) => h.sourceId).sort()
 
-  test('화면 검색은 두 글자 낱말과 여러 낱말, 한 글자, 영어를 찾는다', () => {
+  test('screen search finds two-letter words, several words, one letter and English', () => {
     const { db } = filled()
     expect(ids(db.search('배포', undefined, 10))).toEqual(['deploy'])
     expect(ids(db.search('환불 승인', undefined, 10))).toEqual(['refund'])
@@ -95,7 +95,7 @@ describe('색인', () => {
     expect(db.search('  ?! ', undefined, 10)).toEqual([])
   })
 
-  test('묻기는 조사가 바뀐 말도 찾고, 보내지 않는 자료와 주제를 뺀다', () => {
+  test('asking finds words with other particles too, and leaves out sources and topics that are not sent', () => {
     const { db } = filled()
     const hits = db.forAi('환불이랑 배포에서는 뭘 확인해?', 'work', 10)
     expect(ids(hits)).toEqual(['deploy', 'refund'])
@@ -106,7 +106,7 @@ describe('색인', () => {
     expect(ids(db.search('환불', undefined, 10))).toEqual(['refund'])
   })
 
-  test('FTS5 문법 글자를 넣어도 낱말로만 찾는다', () => {
+  test('FTS5 syntax characters are searched only as words', () => {
     const { db } = filled()
     for (const text of [
       '"환불',
@@ -124,7 +124,7 @@ describe('색인', () => {
     expect(ids(db.search('"환불"*', 'work', 10))).toEqual(['refund', 'secret'])
   })
 
-  test('바뀐 자료만 다시 넣고, 목록에 없는 자료를 뺀다', () => {
+  test('puts in only changed sources again and removes those not in the list', () => {
     const { db } = filled()
     const source = (id: string, stamp: string) => ({ id, topicId: 'work', ai: true, stamp })
     const stale = db.sync(
@@ -138,7 +138,7 @@ describe('색인', () => {
     expect(ids(db.search('규칙', undefined, 10))).toEqual(['deploy'])
   })
 
-  test('흔한 말을 빼는 크기에서도, 지웠다 넣거나 다시 만든 결과와 순서가 같다', () => {
+  test('even at the size where common words are dropped, results after delete and insert or a rebuild match in order', () => {
     const word = (n: number) => String.fromCharCode(0xac00 + (n % 90) * 28, 0xac00 + ((n * 7) % 80) * 28 + 4)
     const texts = Array.from({ length: 60 }, (_, d) =>
       Array.from({ length: 25 }, (_, p) =>
@@ -167,7 +167,7 @@ describe('색인', () => {
     expect(seen(make(order.toReversed()))).toEqual(before)
   })
 
-  test('형식이 다르거나 깨진 파일은 지우고 빈 색인으로 연다', () => {
+  test('deletes a file with another format or a broken one and opens an empty index', () => {
     const file = join(temp(), 'knowledge.db')
     const first = new IndexDb(file)
     first.sync([{ id: 'work', ai: true }], [])
@@ -176,13 +176,13 @@ describe('색인', () => {
     const again = new IndexDb(file)
     expect(ids(again.search('환불', undefined, 10))).toEqual(['refund'])
     again.close()
-    writeFileSync(file, '깨진 파일'.repeat(1000))
+    writeFileSync(file, 'broken file'.repeat(1000))
     const { db } = opened(file)
     expect(db.search('환불', undefined, 10)).toEqual([])
     if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
   })
 
-  test('지운 자료의 글이 파일에 남지 않는다', () => {
+  test('text of a deleted source does not stay in the file', () => {
     const file = join(temp(), 'knowledge.db')
     const db = new IndexDb(file)
     db.sync([{ id: 'work', ai: true }], [])
@@ -196,7 +196,7 @@ describe('색인', () => {
   })
 })
 
-describe('작업 스레드', () => {
+describe('worker thread', () => {
   async function opened() {
     const base = temp()
     const folder = new KnowledgeFolder(join(base, '지식'))
@@ -222,7 +222,7 @@ describe('작업 스레드', () => {
     return { base, folder, topic, make, note, logs }
   }
 
-  test('폴더에 맞추고, 지우고 다시 만들어도 결과가 같다', async () => {
+  test('follows the folder, and gives the same result after being deleted and rebuilt', async () => {
     const { folder, topic, make, note } = await opened()
     const refund = await note('환불', NOTES.refund)
     await note('배포', NOTES.deploy)
@@ -240,7 +240,7 @@ describe('작업 스레드', () => {
     expect(await index.search('환불')).toEqual([])
   })
 
-  test('AI에 보내지 않게 바꾸면 색인을 맞추기 전에도 묻기에 나오지 않는다', async () => {
+  test('once set not to be sent to the AI, it does not appear in asking even before the index is brought up to date', async () => {
     const { folder, topic, make, note } = await opened()
     const refund = await note('환불', NOTES.refund)
     const index = make()
@@ -251,10 +251,10 @@ describe('작업 스레드', () => {
     expect(await index.search('환불')).toHaveLength(1)
   })
 
-  test('스레드가 죽으면 한 번 다시 띄우고, 또 죽으면 알린다', async () => {
+  test('when the thread dies it is started again once, and reported when it dies again', async () => {
     const { base, make, note, logs } = await opened()
     await note('환불', NOTES.refund)
-    // 처음 한 번만 죽는 스레드.
+    // A thread that dies only the first time.
     const once = join(base, 'once.mjs')
     writeFileSync(
       once,
@@ -267,10 +267,10 @@ describe('작업 스레드', () => {
     const index = make(once)
     await index.sync()
     expect(await index.search('환불')).toHaveLength(1)
-    expect(logs.join()).toContain('다시 띄운다')
+    expect(logs.join()).toContain('restarting')
 
     const dead = join(base, 'dead.mjs')
-    writeFileSync(dead, `throw new Error('죽음')`)
+    writeFileSync(dead, `dead`)
     await expect(make(dead).search('환불')).rejects.toMatchObject({ code: 'knowledge_unavailable' })
     await expect(make(join(base, 'none.mjs')).search('환불')).rejects.toMatchObject({ code: 'knowledge_unavailable' })
   })

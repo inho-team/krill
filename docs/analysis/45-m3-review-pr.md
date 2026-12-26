@@ -1,63 +1,63 @@
-# M3 검토와 PR 결과
+# M3 review and PR results
 
-2026-12-24에 orca 1.4.318에서 확인했다. 설계는 [끝까지 하기 설계 4절](../superpowers/specs/2026-12-23-krill-finish-work-design.md), 계획은 [M3 계획](../superpowers/plans/2026-12-24-krill-m3-review-pr.md)에 있다.
+Checked on 2026-12-24 with orca 1.4.318. The design is [section 4 of the finishing work design](../superpowers/specs/2026-12-23-krill-finish-work-design.md), and the plan is the [M3 plan](../superpowers/plans/2026-12-24-krill-m3-review-pr.md).
 
-## 바뀐 것
+## What changed
 
-| 전 | 지금 |
+| Before | Now |
 | --- | --- |
-| 커밋하지 않은 변경만 볼 수 있었다 | 기준 브랜치와 갈라진 뒤의 변경 전체를 보고, 양쪽 줄 번호와 접힌 곳이 있는 비교로 읽는다 |
-| 고칠 곳을 채팅에 말로 옮겨 적어야 했다 | 줄에 메모를 달아 열린 채팅이나 새 에이전트에게 한꺼번에 보낸다 |
-| 변경을 버리려면 터미널이 필요했다 | 파일을 골라 버린다. 확인하는 사이 파일이 바뀌면 버리지 않는다 |
-| `PR 만들기` 단추가 꺼져 있었다 | 저장소와 기준 브랜치를 확인하고 PR을 만든다. 만들 수 없으면 이유와 다음 할 일을 보인다 |
-| CI를 보려면 GitHub로 가야 했다 | 검사 목록과 실패한 출력을 보고, 다시 실행하거나 에이전트에게 맡긴다 |
+| Only uncommitted changes could be seen | You see all changes since diverging from the base branch, in a comparison with line numbers on both sides and folded parts |
+| You had to describe what to fix in the chat | You attach notes to lines and send them all at once to an open chat or a new agent |
+| Discarding changes needed a terminal | You choose files and discard them. If a file changes while you confirm, it is not discarded |
+| The `Create PR` button was disabled | It creates a PR after checking the repository and base branch. If it cannot, it shows why and what to do next |
+| Seeing CI meant going to GitHub | You see the list of checks and the output of failures, run them again or give them to an agent |
 
-맥 창과 폰에서 모두 된다.
+All of it works in the Mac window and on the phone.
 
-## 확인한 것
+## Confirmed
 
-| 확인 | 방법 | 결과 |
+| Check | Method | Result |
 | --- | --- | --- |
-| 메모 → Claude가 고침 → 커밋 → 초안 PR → 검사 실패 → Claude에게 맡김 → 고쳐 push → 검사 통과 | e2e `review`, 실제 GitHub 저장소 | 맥북 통과 |
-| 비교, 버리기 네 가지, 이름을 바꾼 파일 | 적합성 `git` | macOS 두 대와 Windows 한 대 통과 |
-| 막힌 이유, PR 만들기, 이미 있는 PR, 검사 출력, 다시 실행 | 적합성 `review` | macOS 두 대 통과 |
-| `gh`에 로그인하지 않은 기기 | 적합성 `review` | Windows 통과. 로그인하라고 알린다 |
-| 화면 폭 390, 820, 1440 | e2e `git-mock` | 통과 |
-| PR을 만들고 실패한 검사를 맡기는 창까지 | iOS 27.2 시뮬레이터의 Safari, API 36 에뮬레이터의 Chrome(320×640), 가짜 API | 통과 |
+| Note → Claude fixes → commit → draft PR → check fails → given to Claude → fixed and pushed → check passes | e2e `review`, real GitHub repository | Passed on the local Mac |
+| Comparison, four kinds of discard, renamed files | Conformance `git` | Passed on two macOS devices and one Windows device |
+| Reason for being blocked, creating a PR, an existing PR, check output, running again | Conformance `review` | Passed on two macOS devices |
+| Device not signed in to `gh` | Conformance `review` | Passed on Windows. It says to sign in |
+| Screen widths 390, 820, 1440 | e2e `git-mock` | Passed |
+| From creating a PR to the window for handing over a failed check | Safari in the iOS 27.2 simulator, Chrome on an API 36 emulator (320×640), fake API | Passed |
 
-다시 돌리는 방법:
+How to run it again:
 
-- 적합성: `KRILL_CONFORMANCE_HOST=<기기> pnpm --filter @krill/orca-client conformance review`
-- 화면: `KRILL_E2E_PORT=47990 KRILL_E2E_HOST=<기기> KRILL_E2E_REPO=pitter-conformance pnpm --filter @krill/web e2e review.spec --project chromium`
+- Conformance: `KRILL_CONFORMANCE_HOST=<device> pnpm --filter @krill/orca-client conformance review`
+- Screen: `KRILL_E2E_PORT=47990 KRILL_E2E_HOST=<device> KRILL_E2E_REPO=pitter-conformance pnpm --filter @krill/web e2e review.spec --project chromium`
 
-둘 다 비공개 저장소 `pitter-conformance`에 PR을 만들고, 끝나면 닫고 브랜치를 지운다. 이 컴퓨터의 `gh`가 그 저장소를 쓸 수 있어야 한다.
+Both create a PR in the private repository `pitter-conformance`, and close it and delete the branch at the end. `gh` on this computer must have access to that repository.
 
-확인하다가 결함 네 개를 찾아 고쳤다.
+Four defects were found and fixed during the check.
 
-- 820 폭에서 긴 줄이 화면 전체를 옆으로 밀었다.
-- iOS에서 커밋 메시지 칸을 누르면 화면이 확대돼 오른쪽이 잘렸다.
-- 폰에서 내용이 길면 커밋 메시지 칸이 납작하게 눌렸다.
-- PR 줄이 커밋 그래프 아래에 있어 폰에서는 한참 내려야 보였다.
+- At a width of 820, long lines pushed the whole screen sideways.
+- On iOS, tapping the commit message field zoomed the screen and cut off the right side.
+- On the phone, long content squashed the commit message field flat.
+- The PR row was below the commit graph, so on the phone it took a lot of scrolling to see.
 
-## 알아 둘 orca 동작
+## orca behavior to know
 
-- `hostedReview.getCreationEligibility`는 이미 있는 PR을 다른 이유보다 먼저 알린다. PR이 있는지 확인하지 못하면 `blockedReason`이 `null`이어도 `canCreate`가 `false`다.
-- PR 응답에 기준 브랜치가 오지 않는다. 기준은 자격 응답의 `defaultBaseRef`에서 읽고 `origin/`을 뗀다.
-- `git.push`는 원격에 없는 브랜치도 그대로 올린다.
-- `git.bulkDiscard`는 `stagedPaths`가 있으면 `filePaths`를 무시한다.
+- `hostedReview.getCreationEligibility` reports an existing PR before any other reason. If it cannot confirm whether there is a PR, `canCreate` is `false` even when `blockedReason` is `null`.
+- The PR response does not include the base branch. It is read from `defaultBaseRef` in the eligibility response, with `origin/` removed.
+- `git.push` pushes a branch even if it does not exist on the remote.
+- `git.bulkDiscard` ignores `filePaths` if `stagedPaths` is present.
 
-## 지킨 것
+## Rules kept
 
-- PR을 만들었는지 모르면 다시 만들지 않는다. 브랜치의 PR을 찾아보고, 그래도 모르면 만들기 단추를 끈다.
-- 확인 창에 보인 브랜치나 저장소가 바뀌었으면 push도 하지 않는다.
-- CI 출력은 코드 블록에 넣고 참고 자료라고 밝힌다. 사용자가 보내기를 눌러야 에이전트에게 간다.
-- 도는 검사가 있고 화면이 보일 때만 60초마다 읽는다.
+- If it is unknown whether the PR was created, it is not created again. It looks for a PR of the branch, and if still unknown, it disables the create button.
+- If the branch or repository shown in the confirmation window has changed, it does not push either.
+- CI output is put in a code block and labeled as reference material. It goes to the agent only when the user presses send.
+- It reads every 60 seconds only while checks are running and the screen is visible.
 
-## 한계
+## Limits
 
-- PR은 GitHub만 된다. 그 기기의 `gh`가 로그인돼 있어야 한다.
-- Windows에서는 PR을 실제로 만들어 보지 못했다. 시험 기기의 `gh`가 로그인돼 있지 않다.
-- 버리기는 다시 확인한 뒤 orca가 지우기까지 짧은 틈이 있다. 그 사이 바뀐 내용은 막지 못할 수 있다.
-- orca 앱에서 지운 워크트리의 메모는 서버에 남는다. 화면에는 보이지 않는다.
-- 폰의 `모든 Git 기능`에서 새 브랜치 이름 칸은 아직 글자가 작아 iOS가 화면을 확대한다.
-- 설치본이 아니라 같은 코드로 띄운 시험 서버에서 확인했다.
+- PRs work only on GitHub. `gh` on that device must be signed in.
+- A PR could not actually be created on Windows. `gh` on the test device is not signed in.
+- For discards, there is a short gap between the recheck and the deletion by orca. Changes made in that gap may not be blocked.
+- Notes on a worktree deleted in the orca app stay on the server. They do not appear on screen.
+- In `All Git actions` on the phone, the new branch name field still has small text, so iOS zooms the screen.
+- This was checked on a test server started from the same code, not on the installed build.

@@ -15,7 +15,7 @@ const page: PluginPage = { page: 'plugins', enabled: true, catalogs: [source], i
 const signal = new AbortController().signal
 afterEach(() => vi.unstubAllGlobals())
 
-test('Orca 확장자 판독과 최근 256개 규칙을 적용하고 잘못된 차단 목록은 거부한다', async () => {
+test('applies the Orca extension detection and latest-256 rules and refuses a bad blocklist', async () => {
   const rules = await suggestionRules()
   expect(['.env', 'a/archive.TAR.GZ', 'x.y\\file.C++', 'z.', 'file.#a'].map(rules.fileTypeOfPath)).toEqual([
     null,
@@ -32,7 +32,7 @@ test('Orca 확장자 판독과 최근 256개 규칙을 적용하고 잘못된 �
   expect(() => rules.blockedKeys({ version: 2, plugins: [] })).toThrow()
   expect(() => rules.blockedKeys({ version: 1, generatedAt: '2999-01-01T00:00:00Z', plugins: [] })).toThrow()
 })
-test('기기별로 분리하고 비공식 목록, 오래된 목록과 꺼진 시스템에는 요청하지 않는다', async () => {
+test('kept per device, and makes no request for unofficial or old lists or when the system is off', async () => {
   const get = vi.fn()
   vi.stubGlobal('fetch', get)
   for (const invalid of [
@@ -48,7 +48,7 @@ test('기기별로 분리하고 비공식 목록, 오래된 목록과 꺼진 시
   await loadSuggestions('h2', signal)
   expect(get).not.toHaveBeenCalled()
 })
-test('비활성 설치본도 추천에서 빼고 편집기와 구문 강조, 숨긴 형식을 구분한다', async () => {
+test('leaves disabled installs out of suggestions, and tells editors, syntax highlighting and hidden types apart', async () => {
   const entry = { id: 'demo.syntax', types: [], categories: [], fileTypes: ['md'], editorFileTypes: [] }
   const editor = { ...entry, id: 'demo.editor', editorFileTypes: ['md'] }
   const state = {

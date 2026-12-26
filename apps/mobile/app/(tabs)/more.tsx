@@ -2,6 +2,7 @@ import { View } from 'react-native'
 import { t } from '../../src/i18n'
 import { isOpen } from '../../src/state/layout'
 import { useGo, useOpened } from '../../src/ui/columns'
+import { MeButton } from '../../src/ui/head'
 import { Icon, type IconName } from '../../src/ui/icons'
 import { Card, Row, Screen } from '../../src/ui/parts'
 import { Text, useColors } from '../../src/ui/theme'
@@ -56,7 +57,7 @@ export default function More() {
   const go = useGo()
   const opened = useOpened()
   return (
-    <Screen brand title={t('tab.more')}>
+    <Screen brand title={t('tab.more')} action={<MeButton />}>
       <Card>
         {ITEMS.map((x, i) => (
           <Row

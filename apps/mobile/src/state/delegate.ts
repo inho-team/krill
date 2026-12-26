@@ -3,28 +3,28 @@ import type { Lists } from './lists'
 import { modelNow } from './talk'
 import { findSession, spacesView, type SessionRef, type SpaceRef } from './views'
 
-/** 누구에게 맡길지. */
+/** Who gets the task. */
 export type Who = { kind: 'member'; id: string } | { kind: 'agent'; agent: string } | { kind: 'assistant' }
 
 export type Plan =
-  /** 이미 열린 대화에 이어 말한다. */
+  /** Continues in a chat that is already open. */
   | { kind: 'continue'; session: SessionRef; member: Member }
   | { kind: 'create'; hostId: string; worktreeId: string; agent: string; model?: string; memberId?: string }
   | { kind: 'assistant'; hostId: string }
   | { kind: 'missing'; what: 'text' | 'who' | 'where' }
   | { kind: 'noAgent'; agent: string }
 
-/** 비서가 없고 이 컴퓨터가 연결돼 있으면 새로 시작할 수 있다. */
+/** If there is no assistant and this computer is connected, a new one can be started. */
 export const assistantHost = (l: Lists): string | undefined =>
   l.teams?.assistant ? undefined : l.hosts?.find((h) => h.isLocal && h.state === 'connected')?.id
 
-/** 새 채팅을 시작할 수 있는 에이전트. 컴퓨터를 골랐으면 그 컴퓨터의 것만이다. */
+/** Agents that can start a new chat. If a computer is chosen, only that computer's. */
 export function agentsAt(l: Lists, hostId?: string): string[] {
   const lists = hostId === undefined ? Object.values(l.available) : [l.available[hostId] ?? []]
   return [...new Set(lists.flat())].sort()
 }
 
-/** 연결된 컴퓨터의 워크트리. */
+/** Worktrees on connected computers. */
 export const places = (l: Lists): (SpaceRef & { host: string; repo: string; name: string })[] =>
   spacesView(l)
     .filter((s) => s.host.state === 'connected')
@@ -40,7 +40,7 @@ export const places = (l: Lists): (SpaceRef & { host: string; repo: string; name
       ),
     )
 
-/** 지금 적은 것으로 무엇을 할 수 있는지. */
+/** What can be done with what is written now. */
 export function planOf(
   l: Lists,
   d: { text: string; who?: Who | undefined; where?: SpaceRef | undefined; fresh: boolean },
@@ -68,20 +68,20 @@ export function planOf(
   }
 }
 
-/** Bot에게 묶여 아직 열려 있는 대화. 터미널에서 도는 것은 앱에서 이어 말할 수 없다. */
+/** Chats tied to a Bot that are still open. One running in a terminal cannot be continued from the app. */
 export function openChat(l: Lists, member: Member | undefined): SessionRef | undefined {
   const s = member?.session && findSession(l, member.session)
   return s && s.terminalId === undefined ? { hostId: s.hostId, sessionId: s.sessionId } : undefined
 }
 
-/** 새 대화에서 고를 수 있는 것. */
+/** The choices for a new chat. */
 export type StartOptions = { models: AgentModel[]; permissionModes: PermissionMode[] }
-/** 새 대화에 고른 것. 고르지 않은 것은 컴퓨터의 기본값을 따른다. */
+/** What was chosen for a new chat. Anything not chosen follows the computer's defaults. */
 export type StartPicks = { model?: string; effort?: string; permissionMode?: PermissionMode }
 
 /**
- * 새 대화와 함께 보낼 값. 지금 목록에 없는 것은 보내지 않는다.
- * Bot에 정해 둔 모델은 고르지 않았을 때 쓰고, 목록을 읽지 못했어도 보낸다.
+ * The values to send with a new chat. Anything not in the current list is not sent.
+ * The model set on a Bot is used when none is chosen, and is sent even if the list could not be read.
  */
 export function startSettings(o: StartOptions | undefined, picks: StartPicks, memberModel?: string): StartPicks {
   if (!o) return memberModel ? { model: memberModel } : {}

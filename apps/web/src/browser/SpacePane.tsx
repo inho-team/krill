@@ -12,8 +12,8 @@ import { usePlacedPage } from './usePlacedPage.js'
 import { pageLabel, useSpace } from './useSpace.js'
 
 /**
- * 에이전트 공간. 에이전트가 조작하는 동안에는 전송받은 화면만 보이므로 눌러도 입력이 들어가지 않는다.
- * 가져오면 맥의 Pitter 앱은 페이지를 이 칸에 놓고, 다른 브라우저는 화면 전송으로 조작한다.
+ * An agent space. While the agent operates it, only the streamed screen is shown, so presses do not reach it.
+ * After taking over, the Mac's Pitter app places the page in this pane; other browsers operate it through screen streaming.
  */
 export function SpacePane({ store, tab, active }: { store: PitterStore; tab: SpaceTab; active: boolean }) {
   const { t } = useI18n()
@@ -124,7 +124,7 @@ export function SpacePane({ store, tab, active }: { store: PitterStore; tab: Spa
       {voice.below}
       {space.ask && (
         <AskCard
-          // 요청이 바뀌면 새 카드다. 앞의 카드에서 누르던 것을 잇지 않는다.
+          // A changed request is a new card. Presses on the previous card do not carry over.
           key={space.ask.id}
           space={space}
           ask={space.ask}
@@ -228,7 +228,7 @@ const small: CSSProperties = {
 }
 const note: CSSProperties = { flex: 'none', padding: '8px 10px 0', fontSize: 12, color: 'var(--text4)' }
 
-/** 지금 누가 조작하는지. */
+/** Who is operating it now. */
 function Driver({ color, children }: { color: string; children: string }) {
   return (
     <span style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>

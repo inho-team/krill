@@ -1,8 +1,8 @@
 const { withAppBuildGradle } = require('expo/config-plugins')
 
 /**
- * android 폴더는 만들 때마다 새로 생기므로 배포 서명을 여기서 넣는다.
- * 키와 비밀번호의 위치는 환경 변수로만 받는다. 없으면 서명하지 않은 APK가 나온다(템플릿의 debug 키로 서명하지 않는다).
+ * The android folder is regenerated on every build, so release signing is added here.
+ * The locations of the key and password come only from environment variables. Without them the APK is unsigned (it is not signed with the template's debug key).
  */
 const CONFIG = `
         release {
@@ -22,7 +22,7 @@ const RELEASE_USE = /(buildTypes \{[\s\S]*?release \{[\s\S]*?)signingConfig sign
 function signRelease(gradle) {
   if (!DEBUG_BLOCK.test(gradle) || !RELEASE_USE.test(gradle))
     throw new Error(
-      'build.gradle의 서명 부분이 달라져 배포 서명을 넣지 못했다. plugins/with-release-signing.js를 고친다.',
+      'The signing section of build.gradle has changed, so release signing could not be added. Fix plugins/with-release-signing.js.',
     )
   return gradle
     .replace(DEBUG_BLOCK, (m) => m + CONFIG)

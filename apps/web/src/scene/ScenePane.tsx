@@ -7,12 +7,12 @@ import { useI18n } from '../i18n/index.js'
 import { SceneFrame, type SceneSend } from './SceneFrame.js'
 import './scene.css'
 
-/** 첫 화면을 기다리는 시간. */
+/** How long to wait for the first picture. */
 const READY_MS = 15_000
-/** 숨은 탭의 틀을 내리기까지. */
+/** How long before a hidden tab's frame is unloaded. */
 const UNLOAD_MS = 5 * 60_000
 
-/** 3D 탭. 장면을 고르지 않았으면 목록을 보인다. */
+/** The 3D tab. Shows the list when no scene is chosen. */
 export function ScenePane({ store, tab, active }: { store: PitterStore; tab: SceneTab; active: boolean }) {
   const scene = usePitter(store, (s) => s.scenes.find((x) => x.name === tab.name))
   if (!scene) return <SceneList store={store} />
@@ -28,7 +28,7 @@ function SceneView({ store, scene, active }: { store: PitterStore; scene: Scene;
   const latest = scene.versions.at(-1)!
   const [picked, setPicked] = useState<number>()
   const want = scene.versions.some((v) => v.n === picked) ? picked! : latest.n
-  // 보이는 틀이 앞에 있고, 바꿔 넣을 틀은 그 뒤에서 준비한다.
+  // The visible frame is in front, and the one that will replace it is prepared behind.
   const [frames, setFrames] = useState<Frame[]>([])
   const [problem, setProblem] = useState<Problem>()
   const [attempt, setAttempt] = useState(0)
@@ -36,13 +36,13 @@ function SceneView({ store, scene, active }: { store: PitterStore; scene: Scene;
   const pane = useRef<HTMLDivElement>(null)
   const ids = useRef(0)
   const sends = useRef(new Map<number, SceneSend>())
-  /** 마지막으로 본 자리. 다른 동네로 바뀌면 쓰지 않는다. */
+  /** The last viewed position. Not used when it changes to a different neighborhood. */
   const seat = useRef<{ place: string | undefined; view: View }>(undefined)
   const shown = frames.find((f) => f.ready)
   const shownN = shown?.n
   const waiting = frames.find((f) => !f.ready)?.id
 
-  // 보고 있을 때만 받는다. 숨은 틀은 브라우저가 그리지 않아 준비가 끝나지 않는다.
+  // Fetched only while being viewed. The browser does not draw hidden frames, so preparation would never finish.
   useEffect(() => {
     if (!active || shownN === want) return
     let gone = false
@@ -91,7 +91,7 @@ function SceneView({ store, scene, active }: { store: PitterStore; scene: Scene;
       const view = seatFor(f)
       send({ kind: 'start', payload: { ...source, kit: f.kit, lang, ...(view ? { view } : {}) } })
     } else if (m.kind === 'ready' && !f.ready) {
-      // 준비하는 동안 움직인 만큼 다시 맞춘다.
+      // Applies again whatever moved during preparation.
       const view = seatFor(f)
       if (view) send({ kind: 'view', view })
       setProblem(undefined)
@@ -144,7 +144,7 @@ function SceneView({ store, scene, active }: { store: PitterStore; scene: Scene;
           onChange={(e) => {
             const n = Number(e.target.value)
             setProblem(undefined)
-            // 가장 최근 판을 고르면 다음 판도 따라간다.
+            // Choosing the latest version also follows the next ones.
             setPicked(n === latest.n ? undefined : n)
           }}
         >

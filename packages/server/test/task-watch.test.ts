@@ -23,14 +23,14 @@ const KID = 'krill-1'
 const done: WaitResult = { status: 'done', outcome: 'success', shared: false }
 const saved = (over: Partial<SavedTask> = {}): SavedTask => ({
   id: 'tk_1',
-  title: '제목',
+  title: 'Title',
   agent: 'codex',
   state: 'working',
   owner: { hostId: 'mac', sessionId: 'boss', chat: true },
   hostId: 'mini',
   worktreeId: 'r1::/m/krill',
   sessionId: KID,
-  round: { requestId: 'q1', text: '첫 글', sent: true },
+  round: { requestId: 'q1', text: 'First text', sent: true },
   input: '',
   told: null,
   news: null,
@@ -39,9 +39,9 @@ const saved = (over: Partial<SavedTask> = {}): SavedTask => ({
   ...over,
 })
 const said = (text: string): ReadEntry => ({ kind: 'message', role: 'assistant', text, shortened: false })
-const asked = (text = '첫 글'): ReadEntry => ({ kind: 'message', role: 'user', text, shortened: false })
+const asked = (text = 'First text'): ReadEntry => ({ kind: 'message', role: 'user', text, shortened: false })
 
-/** 맥의 boss가 맥미니의 krill-1에 맡긴 상황. 값을 바꾸고 sweep을 부른다. */
+/** boss on the Mac handed work to krill-1 on the remote Mac. Change the values and call sweep. */
 function setup(tasks: SavedTask[] = [saved()]) {
   const store = openStore(mkdtempSync(join(tmpdir(), 'krill-task-')))
   cleanup.push(() => store.close())
@@ -52,17 +52,17 @@ function setup(tasks: SavedTask[] = [saved()]) {
   const w = {
     now: 1_000_000,
     hosts: [
-      { id: 'mac', name: '맥', state: 'connected' },
-      { id: 'mini', name: '미니', state: 'connected' },
+      { id: 'mac', name: 'Mac', state: 'connected' },
+      { id: 'mini', name: 'Mini', state: 'connected' },
     ] as HostSummary[],
     open: { mac: [boss], mini: [kid] } as Record<string, OpenAgent[]>,
     truncated: false,
     listFails: false,
     ready: true,
-    /** 목록에는 없어도 orca에 직접 물으면 열려 있는 곳의 수. */
+    /** The number of places where it is open when orca is asked directly, even if it is not in the list. */
     places: 0 as number | Error,
     turn: done as WaitResult,
-    entries: [asked(), said('아직')] as ReadEntry[],
+    entries: [asked(), said('not yet')] as ReadEntry[],
     send: (async () => undefined) as (text: string) => Promise<unknown>,
   }
   const sent: { to: string; text: string; requestId: string }[] = []
@@ -130,14 +130,14 @@ function setup(tasks: SavedTask[] = [saved()]) {
     sweep: async (n = 1) => {
       for (let i = 0; i < n; i++) await watch.sweep()
     },
-    /** 닫힌 것을 확인할 만큼 살핀다. */
+    /** Sweeps enough times to confirm that it is closed. */
     gone: async () => {
       await watch.sweep()
       w.now += 11_000
       await watch.sweep()
     },
-    /** 답을 마치고 쉰다. */
-    finish: (text: string, ask = '첫 글') => {
+    /** Finishes answering and goes idle. */
+    finish: (text: string, ask = 'First text') => {
       set({ status: 'idle' })
       w.entries = [asked(ask), said(text)]
     },
@@ -149,32 +149,34 @@ function setup(tasks: SavedTask[] = [saved()]) {
 }
 
 const text = (state: SavedTask['state'], answer: string | null) =>
-  newsText({ id: 'tk_1', title: '제목', state, host: '미니', worktreeId: 'r1::/m/krill', sessionId: KID, answer }).text
+  newsText({ id: 'tk_1', title: 'Title', state, host: 'Mini', worktreeId: 'r1::/m/krill', sessionId: KID, answer }).text
 
 test.each([
   ['끝냄', 'done'],
   ['못 끝냄', 'not_done'],
   ['질문', 'question'],
-] as const)('%s을 한 번만 알린다', async (mark, state) => {
+] as const)('tells about %s only once', async (mark, state) => {
   const t = setup()
   await t.sweep()
   expect(t.get().state).toBe('working')
-  t.finish(`답\npitter: ${mark}`)
+  t.finish(`answer\npitter: ${mark}`)
   await t.sweep(3)
   expect(t.get()).toMatchObject({ state, news: { how: 'sent' } })
-  expect(t.sent).toEqual([{ to: 'boss', text: text(state, `답\npitter: ${mark}`), requestId: t.get().news!.requestId }])
+  expect(t.sent).toEqual([
+    { to: 'boss', text: text(state, `answer\npitter: ${mark}`), requestId: t.get().news!.requestId },
+  ])
 })
 
-test('표시가 없으면 30초 동안 쉬었을 때 알린다', async () => {
+test('without a mark, tells after it has been idle for 30 seconds', async () => {
   const t = setup()
-  t.finish('다 했다')
+  t.finish('all done')
   await t.sweep()
   t.w.now += 29_000
   await t.sweep()
   expect(t.get().state).toBe('working')
   t.set({ status: 'working' })
   await t.sweep()
-  t.finish('다 했다')
+  t.finish('all done')
   await t.sweep()
   t.w.now += 29_000
   await t.sweep()
@@ -182,12 +184,12 @@ test('표시가 없으면 30초 동안 쉬었을 때 알린다', async () => {
   t.w.now += 2_000
   await t.sweep(2)
   expect(t.get().state).toBe('stopped')
-  expect(t.sent.map((s) => s.text)).toEqual([text('stopped', '다 했다')])
+  expect(t.sent.map((s) => s.text)).toEqual([text('stopped', 'all done')])
 })
 
-test('쉬는 동안 같은 대화를 되풀이해 읽지 않는다', async () => {
+test('does not read the same conversation over and over while it is idle', async () => {
   const t = setup()
-  t.finish('다 했다')
+  t.finish('all done')
   await t.sweep(5)
   expect(t.reads()).toBe(1)
   t.w.now += 31_000
@@ -196,11 +198,11 @@ test('쉬는 동안 같은 대화를 되풀이해 읽지 않는다', async () =>
 })
 
 test.each<[string, WaitResult, ReadEntry[]]>([
-  ['실패', { ...done, outcome: 'failure' } as WaitResult, [asked(), said('하다가')]],
-  ['중지', { ...done, outcome: 'cancellation' } as WaitResult, [asked()]],
-  ['거부', { status: 'refused', reason: 'rejected_before_turn' }, [asked()]],
-  ['오류', done, [asked(), { kind: 'error', text: '로그인이 필요하다', shortened: false }]],
-])('%s한 차례는 바로 알린다', async (_name, turn, entries) => {
+  ['failed', { ...done, outcome: 'failure' } as WaitResult, [asked(), said('on the way')]],
+  ['cancelled', { ...done, outcome: 'cancellation' } as WaitResult, [asked()]],
+  ['refused', { status: 'refused', reason: 'rejected_before_turn' }, [asked()]],
+  ['error', done, [asked(), { kind: 'error', text: 'A login is needed', shortened: false }]],
+])('tells at once about a turn that ended as: %s', async (_name, turn, entries) => {
   const t = setup()
   t.finish('')
   Object.assign(t.w, { turn, entries })
@@ -209,12 +211,12 @@ test.each<[string, WaitResult, ReadEntry[]]>([
   expect(t.sent).toHaveLength(1)
 })
 
-test('오류 글을 소식에 싣고, 표시가 있으면 표시가 이긴다', async () => {
+test('puts the error text in the news, and a mark wins when there is one', async () => {
   const t = setup()
   t.finish('')
-  t.w.entries = [asked(), { kind: 'error', text: '로그인이 필요하다', shortened: false }]
+  t.w.entries = [asked(), { kind: 'error', text: 'A login is needed', shortened: false }]
   await t.sweep()
-  expect(t.sent[0]!.text).toContain('로그인이 필요하다')
+  expect(t.sent[0]!.text).toContain('A login is needed')
   const u = setup()
   u.finish('pitter: 끝냄')
   u.w.turn = { ...done, outcome: 'cancellation' } as WaitResult
@@ -222,15 +224,15 @@ test('오류 글을 소식에 싣고, 표시가 있으면 표시가 이긴다', 
   expect(u.get().state).toBe('done')
 })
 
-test('실패를 알린 뒤 사용자가 이어 간 차례는 새로 판정한다', async () => {
+test('after a failure was told, a turn the user continued is judged anew', async () => {
   const t = setup()
-  t.finish('하다가')
+  t.finish('on the way')
   t.w.turn = { ...done, outcome: 'cancellation' } as WaitResult
   await t.sweep()
   t.set({ status: 'working' })
   await t.sweep()
   expect(t.get().state).toBe('working')
-  t.finish('다시 했다', '계속해')
+  t.finish('Did it again', 'go on')
   await t.sweep()
   expect(t.get().state).toBe('working')
   t.w.now += 31_000
@@ -238,7 +240,7 @@ test('실패를 알린 뒤 사용자가 이어 간 차례는 새로 판정한다
   expect(t.get().state).toBe('stopped')
 })
 
-test('연결이 끊기면 오래 지나도 바꾸지 않고 확인 못 함으로 보인다', async () => {
+test('when the connection drops, changes nothing however long it takes and shows as unconfirmed', async () => {
   const t = setup()
   t.w.hosts[1] = { ...t.w.hosts[1]!, state: 'disconnected' } as HostSummary
   t.w.open.mini = []
@@ -250,7 +252,7 @@ test('연결이 끊기면 오래 지나도 바꾸지 않고 확인 못 함으로
   expect(t.sent).toEqual([])
 })
 
-test('목록이 잘렸거나 읽지 못하면 닫혔다고 하지 않는다', async () => {
+test('does not say closed when the list was cut or could not be read', async () => {
   const t = setup()
   t.w.open.mini = []
   t.w.truncated = true
@@ -261,7 +263,7 @@ test('목록이 잘렸거나 읽지 못하면 닫혔다고 하지 않는다', as
   expect(t.view()).toMatchObject({ state: 'working', now: 'unknown' })
 })
 
-test('닫힌 것을 두 번 확인하면 알리고, 다시 열리면 하는 중으로 돌아간다', async () => {
+test('tells after confirming the close twice, and goes back to active when it opens again', async () => {
   const t = setup()
   const open = t.w.open.mini!
   t.w.open.mini = []
@@ -281,7 +283,7 @@ test('닫힌 것을 두 번 확인하면 알리고, 다시 열리면 하는 중�
   expect(t.sent).toHaveLength(2)
 })
 
-test('보지 못한 사이에 끝내고 닫혔으면 끝냄으로 알린다', async () => {
+test('tells it as done when it finished and closed while nobody was looking', async () => {
   const t = setup()
   t.finish('pitter: 끝냄')
   t.w.open.mini = []
@@ -289,32 +291,32 @@ test('보지 못한 사이에 끝내고 닫혔으면 끝냄으로 알린다', as
   expect(t.get().state).toBe('done')
 })
 
-test('이어서 맡긴 글의 차례가 오기 전에는 앞 답으로 정하지 않는다', async () => {
-  const t = setup([saved({ round: { requestId: 'q2', text: '둘째', sent: true } })])
+test('does not decide from the earlier answer before the turn of the follow-up text comes', async () => {
+  const t = setup([saved({ round: { requestId: 'q2', text: 'Second', sent: true } })])
   t.finish('pitter: 끝냄')
   t.w.turn = { status: 'timed_out', stage: 'queued' }
   await t.sweep(3)
   expect(t.get().state).toBe('working')
   expect(t.asks).toContain('q2')
-  t.finish('pitter: 못 끝냄', '둘째')
+  t.finish('pitter: 못 끝냄', 'Second')
   t.w.turn = done
   await t.sweep()
   expect(t.get().state).toBe('not_done')
 })
 
-test('사용자가 맡은 채팅에서 직접 답해 이어지면 다음 결과도 알린다', async () => {
+test('when the user answers directly in the chat that took the work and it goes on, tells the next result too', async () => {
   const t = setup()
-  t.finish('어느 쪽?\npitter: 질문')
+  t.finish('Which one?\npitter: 질문')
   await t.sweep()
   t.set({ status: 'working' })
   await t.sweep()
   expect(t.get().state).toBe('working')
-  t.finish('pitter: 끝냄', '왼쪽')
+  t.finish('pitter: 끝냄', 'the left one')
   await t.sweep(2)
-  expect(t.sent.map((s) => s.text.split('\n')[2])).toEqual(['결과: 질문', '결과: 끝냄'])
+  expect(t.sent.map((s) => s.text.split('\n')[2])).toEqual(['Result: 질문', 'Result: 끝냄'])
 })
 
-test('사람을 기다리면 알리지 않고 지금 모습만 바뀐다', async () => {
+test('while it waits for a person, tells nothing and only changes how it looks now', async () => {
   const t = setup()
   t.set({ status: 'attention' })
   await t.sweep()
@@ -324,7 +326,7 @@ test('사람을 기다리면 알리지 않고 지금 모습만 바뀐다', async
   expect(t.sent).toEqual([])
 })
 
-test('맡긴 채팅이 닫혀 있으면 보관했다가 다시 열릴 때 보낸다', async () => {
+test('keeps the news while the chat that handed out the work is closed, and sends it when it opens again', async () => {
   const t = setup()
   t.w.open.mac = []
   t.finish('pitter: 끝냄')
@@ -337,12 +339,12 @@ test('맡긴 채팅이 닫혀 있으면 보관했다가 다시 열릴 때 보낸
   expect(t.view().news).toMatchObject({ held: false })
 })
 
-test('소식의 결과를 모르면 30초 뒤 같은 요청 ID로 다시 보낸다', async () => {
+test('when the result of sending the news is unknown, sends it again after 30 seconds with the same request ID', async () => {
   const t = setup()
   t.w.send = async () => {
     throw new SendOutcomeUnknown('agent.send', new Error('ws://secret'))
   }
-  t.finish('비밀 답\npitter: 끝냄')
+  t.finish('secret answer\npitter: 끝냄')
   await t.sweep(3)
   expect(t.sent).toHaveLength(1)
   t.w.now += 31_000
@@ -350,10 +352,10 @@ test('소식의 결과를 모르면 30초 뒤 같은 요청 ID로 다시 보낸�
   await t.sweep(2)
   expect(t.sent).toHaveLength(2)
   expect(t.sent[1]).toEqual(t.sent[0])
-  expect(t.logs.join('\n')).not.toMatch(/비밀|secret/)
+  expect(t.logs.join('\n')).not.toMatch(/secret/)
 })
 
-test('보내다가 꺼져도 다시 켜면 같은 요청 ID로 보낸다', async () => {
+test('when it quits while sending, sends with the same request ID after a restart', async () => {
   const t = setup()
   t.w.send = () => Promise.reject(new SendOutcomeUnknown('agent.send', new Error('x')))
   t.finish('pitter: 끝냄')
@@ -365,10 +367,10 @@ test('보내다가 꺼져도 다시 켜면 같은 요청 ID로 보낸다', async
   expect(t.sent[1]).toEqual(t.sent[0])
 })
 
-test('꺼진 사이에 끝난 일을 켤 때 알리고, 이미 알린 차례는 다시 알리지 않는다', async () => {
+test('tells at startup about work that ended while it was off, and does not repeat turns already told', async () => {
   const t = setup()
   await t.sweep()
-  t.finish('무엇을?\npitter: 질문')
+  t.finish('What?\npitter: 질문')
   t.restart()
   await t.sweep(2)
   expect(t.sent).toHaveLength(1)
@@ -380,7 +382,7 @@ test('꺼진 사이에 끝난 일을 켤 때 알리고, 이미 알린 차례는 
   expect(t.get().state).toBe('question')
 })
 
-test('기다리는 명령이 받으면 채팅으로 보내지 않는다', async () => {
+test('does not send to the chat when a waiting command received it', async () => {
   const t = setup()
   const waiting = t.watch().wait('tk_1', 5000)
   t.finish('pitter: 끝냄')
@@ -391,7 +393,7 @@ test('기다리는 명령이 받으면 채팅으로 보내지 않는다', async 
   expect(await t.watch().wait('tk_1', 5000)).toMatchObject({ timedOut: false, task: { state: 'done' } })
 })
 
-test('나눠 묻는 틈 5초 동안에는 채팅으로 보내지 않는다', async () => {
+test('does not send to the chat during the 5-second gap between repeated asks', async () => {
   const t = setup()
   expect(await t.watch().wait('tk_1', 5)).toMatchObject({ timedOut: true })
   t.finish('pitter: 끝냄')
@@ -402,7 +404,7 @@ test('나눠 묻는 틈 5초 동안에는 채팅으로 보내지 않는다', asy
   expect(t.sent).toHaveLength(1)
 })
 
-test('끊긴 대기는 받지 않은 것으로 두고 채팅으로 보낸다', async () => {
+test('a wait that was cut counts as not received, and the news goes to the chat', async () => {
   const t = setup()
   const gone = new AbortController()
   const waiting = t.watch().wait('tk_1', 5000, gone.signal)
@@ -413,7 +415,7 @@ test('끊긴 대기는 받지 않은 것으로 두고 채팅으로 보낸다', a
   expect(t.sent).toHaveLength(1)
 })
 
-test('맡긴 쪽이 터미널이면 보내지 않고 전하지 못했다고 보인다', async () => {
+test('does not send when a terminal handed out the work, and shows that it could not be delivered', async () => {
   const t = setup([saved({ owner: { hostId: 'mac', sessionId: 'boss', chat: false } })])
   t.finish('pitter: 끝냄')
   await t.sweep(2)
@@ -421,7 +423,7 @@ test('맡긴 쪽이 터미널이면 보내지 않고 전하지 못했다고 보�
   expect(t.view().news).toMatchObject({ held: true })
 })
 
-test('그만 기다리는 일은 살피지도 보내지도 않는다', async () => {
+test('work no longer waited for is neither watched nor told about', async () => {
   const t = setup()
   t.w.open.mac = []
   t.finish('pitter: 질문')
@@ -432,13 +434,13 @@ test('그만 기다리는 일은 살피지도 보내지도 않는다', async () 
   expect(t.sent).toEqual([])
 })
 
-test('판정하는 사이에 이어서 맡기거나 그만두면 앞 판정을 버린다', async () => {
+test('drops the earlier decision when a follow-up or a drop comes while deciding', async () => {
   const t = setup()
   t.finish('pitter: 끝냄')
   const read = t.w.entries
   Object.defineProperty(t.w, 'entries', {
     get: () => {
-      t.list().update('tk_1', { round: { requestId: 'q2', text: '둘째', sent: false } })
+      t.list().update('tk_1', { round: { requestId: 'q2', text: 'Second', sent: false } })
       return read
     },
   })
@@ -446,7 +448,7 @@ test('판정하는 사이에 이어서 맡기거나 그만두면 앞 판정을 �
   expect(t.get()).toMatchObject({ state: 'working', news: null })
 })
 
-test('한 작업의 오류가 다른 작업을 막지 않는다', async () => {
+test('an error in one task does not block another', async () => {
   const t = setup([saved(), saved({ id: 'tk_2', sessionId: 'krill-2' })])
   t.w.open.mini!.push(agent({ sessionId: 'krill-2', status: 'idle' }))
   t.finish('pitter: 끝냄')
@@ -454,27 +456,27 @@ test('한 작업의 오류가 다른 작업을 막지 않는다', async () => {
   const turn = t.w.turn
   Object.defineProperty(t.w, 'turn', {
     get: () => {
-      if (!n++) throw new OrcaRpcError('agent.wait', 'x', '비밀')
+      if (!n++) throw new OrcaRpcError('agent.wait', 'x', 'secret')
       return turn
     },
   })
   await t.sweep()
   expect([t.get().state, t.get('tk_2').state].sort()).toEqual(['done', 'working'])
-  expect(t.logs.join('\n')).not.toContain('비밀')
+  expect(t.logs.join('\n')).not.toContain('secret')
 })
 
-test('새 소식이 생기면 전하지 못한 앞 소식 대신 마지막 것만 보낸다', async () => {
+test('when newer news comes, sends only the last one instead of the undelivered earlier one', async () => {
   const t = setup()
   t.w.open.mac = []
   t.finish('pitter: 질문')
   await t.sweep()
   t.set({ status: 'working' })
   await t.sweep()
-  t.finish('pitter: 끝냄', '왼쪽')
+  t.finish('pitter: 끝냄', 'the left one')
   await t.sweep()
   t.w.open.mac = [t.boss]
   await t.sweep(2)
-  expect(t.sent.map((s) => s.text.split('\n')[2])).toEqual(['결과: 끝냄'])
+  expect(t.sent.map((s) => s.text.split('\n')[2])).toEqual(['Result: 끝냄'])
 })
 
 test.each([
@@ -483,22 +485,25 @@ test.each([
   ['admission_unknown', true],
   ['host_stopped', true],
   ['unread', true],
-])('이어서 맡긴 글이 접수됐는지 모르면(%s) 앞 답으로 정하지 않는다', async (reason, sent) => {
-  const t = setup([saved({ round: { requestId: 'q2', text: '둘째', sent } })])
-  t.finish('pitter: 끝냄')
-  t.w.turn = { status: 'unproven', reason }
-  await t.sweep(2)
-  t.w.now += 31_000
-  await t.sweep(2)
-  expect(t.get().state).toBe('working')
-  expect(t.sent).toEqual([])
-  t.finish('pitter: 못 끝냄', '둘째')
-  t.w.turn = done
-  await t.sweep()
-  expect(t.get().state).toBe('not_done')
-})
+])(
+  'when it is unknown whether the follow-up text was accepted (%s), does not decide from the earlier answer',
+  async (reason, sent) => {
+    const t = setup([saved({ round: { requestId: 'q2', text: 'Second', sent } })])
+    t.finish('pitter: 끝냄')
+    t.w.turn = { status: 'unproven', reason }
+    await t.sweep(2)
+    t.w.now += 31_000
+    await t.sweep(2)
+    expect(t.get().state).toBe('working')
+    expect(t.sent).toEqual([])
+    t.finish('pitter: 못 끝냄', 'Second')
+    t.w.turn = done
+    await t.sweep()
+    expect(t.get().state).toBe('not_done')
+  },
+)
 
-test('보낸 글의 기록이 사라졌으면 지금 답으로 정한다', async () => {
+test('when the record of the sent text is gone, decides from the current answer', async () => {
   const t = setup()
   t.finish('pitter: 끝냄')
   t.w.turn = { status: 'unproven', reason: 'receipt_unavailable' }
@@ -506,10 +511,10 @@ test('보낸 글의 기록이 사라졌으면 지금 답으로 정한다', async
   expect(t.get().state).toBe('done')
 })
 
-test('거부된 소식은 새 요청 ID로 간격을 늘려 다시 보낸다', async () => {
+test('refused news is sent again with a new request ID at growing intervals', async () => {
   const t = setup()
   t.w.send = async () => {
-    throw new SendRefused('agent.send', 'agent_session_busy', '지금은 안 된다')
+    throw new SendRefused('agent.send', 'agent_session_busy', 'not now')
   }
   t.finish('pitter: 끝냄')
   await t.sweep()
@@ -528,10 +533,10 @@ test('거부된 소식은 새 요청 ID로 간격을 늘려 다시 보낸다', a
 })
 
 test.each<[string, (w: ReturnType<typeof setup>['w']) => void]>([
-  ['상태 목록을 아직 받지 못했으면', (w) => (w.ready = false)],
-  ['직접 물었을 때 열려 있으면', (w) => (w.places = 1)],
-  ['직접 묻지 못하면', (w) => (w.places = new Error('x'))],
-])('%s 목록에 없어도 닫혔다고 하지 않는다', async (_name, change) => {
+  ['the status list has not arrived yet', (w) => (w.ready = false)],
+  ['it is open when asked directly', (w) => (w.places = 1)],
+  ['it cannot be asked directly', (w) => (w.places = new Error('x'))],
+])('does not say closed even though it is not in the list: %s', async (_name, change) => {
   const t = setup()
   t.w.open.mini = []
   change(t.w)
@@ -541,9 +546,9 @@ test.each<[string, (w: ReturnType<typeof setup>['w']) => void]>([
   expect(t.sent).toEqual([])
 })
 
-test('이미 알린 차례는 채팅을 닫아도 또 알리지 않고, 그 뒤의 차례는 알린다', async () => {
+test('a turn already told is not told again when the chat closes, but a later turn is', async () => {
   const t = setup()
-  t.finish('어느 쪽?\npitter: 질문')
+  t.finish('Which one?\npitter: 질문')
   await t.sweep()
   const open = t.w.open.mini!
   t.w.open.mini = []
@@ -555,7 +560,7 @@ test('이미 알린 차례는 채팅을 닫아도 또 알리지 않고, 그 뒤�
   expect(t.sent).toHaveLength(1)
   t.w.open.mini = open
   t.set({ status: 'working' })
-  t.w.entries = [asked('왼쪽')]
+  t.w.entries = [asked('the left one')]
   await t.sweep()
   t.w.open.mini = []
   await t.gone()
@@ -563,14 +568,14 @@ test('이미 알린 차례는 채팅을 닫아도 또 알리지 않고, 그 뒤�
   expect(t.sent).toHaveLength(2)
 })
 
-test('첫 글을 다른 ID로 다시 보냈으면 그 ID로 기다린다', async () => {
-  const t = setup([saved({ round: { requestId: 'q1', sendId: 's2', text: '첫 글', sent: true } })])
+test('when the first text was sent again with another ID, waits on that ID', async () => {
+  const t = setup([saved({ round: { requestId: 'q1', sendId: 's2', text: 'First text', sent: true } })])
   t.finish('pitter: 끝냄')
   await t.sweep()
   expect(t.asks).toEqual(['s2'])
 })
 
-/** 정지를 보내면 맡은 채팅이 after의 모습이 된다. */
+/** When a stop is sent, the chat that took the work becomes what after says. */
 const halting = (t: ReturnType<typeof setup>, after: () => void = () => t.set({ status: 'idle' })) => {
   const cancels: number[] = []
   const halt = (ms = 3000) =>
@@ -587,7 +592,7 @@ const halting = (t: ReturnType<typeof setup>, after: () => void = () => t.set({ 
 const cancelled: WaitResult = { status: 'done', outcome: 'cancellation', shared: false }
 const running: WaitResult = { status: 'timed_out', stage: 'turn_running' }
 
-test('멈춤: 정지를 보내고 쉬는 것을 보면 멈춤으로 두고, 실패 소식을 만들지 않는다', async () => {
+test('stop: marks it stopped once the stop is sent and it is seen idle, and makes no news of failure', async () => {
   const t = setup()
   t.w.turn = cancelled
   const h = halting(t)
@@ -599,7 +604,7 @@ test('멈춤: 정지를 보내고 쉬는 것을 보면 멈춤으로 두고, 실�
   expect(t.view().now).toBe('ok')
 })
 
-test('멈춤: 바로 멈춰 목록에서 빠진 채팅도 열린 곳이 없으면 멈춘 것이다', async () => {
+test('stop: a chat that stopped at once and left the list also counts as stopped when it is open nowhere', async () => {
   const t = setup()
   t.w.turn = { status: 'unproven', reason: 'unattributed' }
   const h = halting(t, () => void (t.w.open.mini = []))
@@ -609,7 +614,7 @@ test('멈춤: 바로 멈춰 목록에서 빠진 채팅도 열린 곳이 없으�
   expect(t.sent).toEqual([])
 })
 
-test('멈춤: 상태가 남아도 마지막 글의 차례가 끝났으면 멈춘 것이다', async () => {
+test('stop: even if the state remains, it is stopped when the turn of the last text has ended', async () => {
   const t = setup()
   t.w.turn = running
   const h = halting(t, () => {
@@ -619,13 +624,13 @@ test('멈춤: 상태가 남아도 마지막 글의 차례가 끝났으면 멈춘
   expect((await h.halt()).outcome).toBe('halted')
 })
 
-test('멈춤: 대기로 남은 글을 알린다', async () => {
+test('stop: tells about texts left waiting', async () => {
   const t = setup()
   t.w.turn = { status: 'timed_out', stage: 'queued' }
   expect(await halting(t).halt()).toEqual({ outcome: 'halted', queued: true })
 })
 
-test('멈춤: 확인하지 못하면 그대로 두고, 그 뒤에는 평소처럼 정한다', async () => {
+test('stop: stays as is when it cannot be confirmed, and decides as usual after that', async () => {
   const t = setup()
   t.w.turn = running
   const h = halting(t, () => undefined)
@@ -637,7 +642,7 @@ test('멈춤: 확인하지 못하면 그대로 두고, 그 뒤에는 평소처�
   expect(t.get().state).toBe('done')
 })
 
-test('멈춤: 이미 쉬는 채팅은 정지를 보내지 않고, 방금 끝낸 결과를 덮지 않는다', async () => {
+test('stop: sends no stop to an idle chat, and does not overwrite a result that just came in', async () => {
   const t = setup()
   t.finish('pitter: 끝냄')
   const h = halting(t)
@@ -646,13 +651,13 @@ test('멈춤: 이미 쉬는 채팅은 정지를 보내지 않고, 방금 끝낸 
   expect(t.get().state).toBe('done')
 
   const u = setup()
-  u.finish('아직 표시가 없다')
+  u.finish('no mark yet')
   const k = halting(u)
   expect(await k.halt()).toEqual({ outcome: 'idle', queued: false })
   expect([k.cancels, u.get().state]).toEqual([[], 'halted'])
 })
 
-test('멈춤: 기기에 물어보지 못하면 정지를 보내지 않는다', async () => {
+test('stop: sends no stop when the device cannot be asked', async () => {
   const t = setup()
   t.w.hosts[1]!.state = 'disconnected'
   const h = halting(t)
@@ -660,7 +665,7 @@ test('멈춤: 기기에 물어보지 못하면 정지를 보내지 않는다', a
   expect(h.cancels).toEqual([])
 })
 
-test('멈춤: 기다리던 명령이 멈춤을 받고, 전하지 못한 소식은 받은 것으로 둔다', async () => {
+test('stop: a waiting command receives the stop, and undelivered news counts as received', async () => {
   const t = setup([
     saved({ news: { requestId: 'n', state: 'question', text: 'x', answer: null, cut: false, how: 'held' } }),
   ])
@@ -671,7 +676,7 @@ test('멈춤: 기다리던 명령이 멈춤을 받고, 전하지 못한 소식�
   expect(t.get().news!.how).toBe('taken')
 })
 
-test('멈추는 동안 감시가 그 차례를 실패로 정하지 않는다', async () => {
+test('the watcher does not decide the turn as failed while it is being stopped', async () => {
   const t = setup()
   t.w.turn = cancelled
   let swept: Promise<void> | undefined

@@ -1,20 +1,20 @@
 import { closeSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** 지금 쓸 runtime과 app. 설치 폴더의 current.json이다. */
+/** The runtime and app to use now. This is current.json in the install folder. */
 export type Current = {
   runtime: string
   app: string
-  /** 새 버전이 켜지지 않으면 돌아갈 app. 켜진 뒤 한동안 잘 돌면 launcher가 지운다. */
+  /** The app to go back to if the new version does not start. The launcher clears it once the new one has run well for a while. */
   previous?: string
-  /** previous와 함께 돌아갈 runtime. 없으면 launcher가 기억하는 것이나 지금 것을 쓴다. */
+  /** The runtime to go back to with previous. If missing, uses the one the launcher remembers or the current one. */
   previousRuntime?: string
   stopped?: boolean
-  /** 설치 명령이 launcher를 바꾸려고 멈춘 때(ms). 사용자가 멈춘 것이 아니라서, 오래되면 중단된 것으로 보고 다시 켠다. */
+  /** When the install command stopped it to replace the launcher (ms). The user did not stop it, so if this is old, treat it as interrupted and start again. */
   replacing?: number
 }
 
-/** 폴더 이름으로 쓰므로 다른 폴더를 가리킬 수 없는 것만 받는다. */
+/** Used as folder names, so accept only values that cannot point to another folder. */
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-z][0-9a-z.-]{0,39}$/.test(v)
 
 function isCurrent(v: unknown): v is Current {
@@ -29,7 +29,7 @@ function isCurrent(v: unknown): v is Current {
   )
 }
 
-/** 없거나 깨졌거나 지금 읽을 수 없으면 undefined다. */
+/** undefined if missing, corrupt or unreadable right now. */
 export function readCurrent(root: string): Current | undefined {
   try {
     const saved: unknown = JSON.parse(readFileSync(join(root, 'current.json'), 'utf8'))
@@ -40,17 +40,17 @@ export function readCurrent(root: string): Current | undefined {
 }
 
 export function writeCurrent(root: string, current: Current): void {
-  if (!isCurrent(current)) throw new Error('current.json에 쓸 수 없는 값이다')
+  if (!isCurrent(current)) throw new Error('This value cannot be written to current.json')
   const path = join(root, 'current.json')
   mkdirSync(root, { recursive: true })
   writeFileSync(`${path}.${process.pid}.tmp`, JSON.stringify(current), { mode: 0o600 })
   rename(`${path}.${process.pid}.tmp`, path)
 }
 
-/** launcher를 끝내고 작업을 등록하는 데 걸리는 가장 긴 시간보다 길다. */
+/** Longer than the longest time it takes to end the launcher and register the task. */
 const REPLACING_MS = 120_000
 
-/** 켜도 되는 상태로 만들고 알려 준다. 사용자가 멈췄거나 설치 명령이 지금 바꾸는 중이면 false다. */
+/** Makes it ready to start and reports whether it may. false if the user stopped it or the install command is replacing it now. */
 export function resume(root: string): boolean {
   if (!readCurrent(root)?.stopped) return true
   let on = false
@@ -63,11 +63,11 @@ export function resume(root: string): boolean {
   return on
 }
 
-/** 잠금을 쥐는 것은 파일 하나를 읽고 쓰는 동안뿐이다. 이보다 오래됐으면 쥔 프로세스가 강제로 끝난 것이다. */
+/** The lock is held only while reading and writing one file. If it is older than this, the process holding it was killed. */
 const LOCK_STALE_MS = 5000
 const LOCK_POLL_MS = 25
 
-/** 읽고 고쳐 쓰는 동안 launcher, 데몬, 설치 명령이 끼어들지 못하게 한다. change가 undefined를 돌려주면 쓰지 않는다. */
+/** Keeps the launcher, daemon and install command from cutting in during the read-modify-write. Nothing is written if change returns undefined. */
 export function changeCurrent(root: string, change: (now: Current | undefined) => Current | undefined): void {
   mkdirSync(root, { recursive: true })
   const lock = join(root, 'current.lock')
@@ -85,7 +85,7 @@ function takeLock(lock: string): void {
     try {
       return closeSync(openSync(lock, 'wx', 0o600))
     } catch (e) {
-      // Windows는 막 지워지는 파일을 EPERM이나 EACCES로 알린다. 정말 쓸 수 없는 폴더면 기다려도 풀리지 않는다.
+      // Windows reports a file being deleted as EPERM or EACCES. If the folder really is not writable, waiting will not help.
       if (!['EEXIST', 'EPERM', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '') || Date.now() > until)
         throw e
       if (isStale(lock)) remove(lock)
@@ -105,13 +105,13 @@ function remove(path: string): void {
   try {
     unlinkSync(path)
   } catch {
-    // 이미 없거나 누가 검사하는 중이다. 남으면 오래된 잠금으로 보고 지운다.
+    // Already gone, or something is scanning it. If it stays, it is treated as a stale lock and deleted.
   }
 }
 
 const pause = (ms: number) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
-/** Windows에서는 누가 읽거나 검사하는 중이면 잠깐 바꿀 수 없다. 0.5초까지 다시 해 본다. */
+/** On Windows it cannot be replaced for a moment while something reads or scans it. Retry for up to 0.5 seconds. */
 export function rename(from: string, to: string): void {
   for (let tries = 0; ; tries++) {
     try {

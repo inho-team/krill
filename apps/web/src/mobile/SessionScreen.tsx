@@ -31,17 +31,8 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
   }, [active?.id])
 
   const subtitle = (() => {
-    // 화면 탭은 제목이 이미 기기 이름이다.
-    if (
-      !active ||
-      active.kind === 'log' ||
-      active.kind === 'scene' ||
-      active.kind === 'files' ||
-      active.kind === 'remote-file' ||
-      active.kind === 'browser' ||
-      active.kind === 'space' ||
-      active.kind === 'screen'
-    )
+    // 다른 탭은 워크트리가 없거나 제목이 이미 기기 이름이다.
+    if (active?.kind !== 'terminal' && active?.kind !== 'agent' && active?.kind !== 'file' && active?.kind !== 'device')
       return ''
     const hostId = active.kind === 'terminal' ? active.panes[0]?.hostId : active.hostId
     const host = hosts.find((h) => h.id === hostId)?.name ?? ''

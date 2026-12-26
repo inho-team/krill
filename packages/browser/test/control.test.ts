@@ -4,14 +4,14 @@ import { ActionError, PageDriver } from '../src/index.js'
 import { page, type Sent } from './fake-page.js'
 
 const live = () => new AbortController().signal
-const taken = new ActionError('user_in_control', '사용자가 가져갔다.')
+const taken = new ActionError('user_in_control', 'The user took over.')
 const inputs = (sent: Sent[]) => sent.filter((s) => s.method.startsWith('Input.dispatch'))
 
-test('멈춘 뒤에는 명령을 하나도 보내지 않고, 멈춘 이유를 그대로 알린다', async () => {
+test('after a stop, sends no more commands and reports the reason as it is', async () => {
   const p = page()
   const d = await PageDriver.attach(p.cdp)
   const stop = new AbortController()
-  const going = d.run({ do: 'waitForText', text: '없는 글' }, stop.signal)
+  const going = d.run({ do: 'waitForText', text: 'missing text' }, stop.signal)
   await sleep(250)
   stop.abort(taken)
   const before = p.sent.length
@@ -22,7 +22,7 @@ test('멈춘 뒤에는 명령을 하나도 보내지 않고, 멈춘 이유를 �
   expect(p.sent.length).toBe(before)
 })
 
-test('누른 채 멈추면 화면 밖에서 놓아 클릭이 되지 않게 한다', async () => {
+test('when stopped while pressed, releases outside the screen so that it does not become a click', async () => {
   const stop = new AbortController()
   const p = page({
     'Input.dispatchMouseEvent': (e: { type: string }) => {
@@ -31,7 +31,7 @@ test('누른 채 멈추면 화면 밖에서 놓아 클릭이 되지 않게 한�
     },
   })
   const d = await PageDriver.attach(p.cdp)
-  await expect(d.run({ do: 'click', target: 'loc=role:button[name=저장]' }, stop.signal)).rejects.toBe(taken)
+  await expect(d.run({ do: 'click', target: 'loc=role:button[name=Save]' }, stop.signal)).rejects.toBe(taken)
   await sleep(20)
   const all = inputs(p.sent).map((s) => s.params)
   expect(all.map((e) => e.type)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased'])
@@ -39,7 +39,7 @@ test('누른 채 멈추면 화면 밖에서 놓아 클릭이 되지 않게 한�
   expect(all[2]).toMatchObject({ x: -1, y: -1 })
 })
 
-test('돌려받으면 예전 번호는 쓸 수 없고 같은 번호를 다시 쓰지 않는다', async () => {
+test('after control returns, old refs cannot be used and the same numbers are not used again', async () => {
   const p = page()
   const d = await PageDriver.attach(p.cdp)
   const read = async () => String((await d.run({ do: 'snapshot' }, live())).receipt.value)
@@ -50,7 +50,7 @@ test('돌려받으면 예전 번호는 쓸 수 없고 같은 번호를 다시 �
   expect(await read()).toContain('[ref=2]')
 })
 
-test('사용자가 조작하는 동안 가로채기를 풀고, 돌려받으면 다시 건다', async () => {
+test('releases the interception while the user is in control, and sets it again when control returns', async () => {
   const p = page()
   const d = await PageDriver.attach(p.cdp)
   await d.run({ do: 'snapshot' }, live())
@@ -66,7 +66,7 @@ test('사용자가 조작하는 동안 가로채기를 풀고, 돌려받으면 �
   expect(last('Page.addScriptToEvaluateOnNewDocument').source).toBe(guard)
 })
 
-test('사용자가 조작할 때 뜬 경고 창과, 가져올 때 떠 있던 경고 창은 사용자에게 묻는다', async () => {
+test('asks the user about a dialog that opens while the user is in control, and one that was open when taking over', async () => {
   const p = page()
   const asked: string[] = []
   const d = await PageDriver.attach(p.cdp, {
@@ -76,27 +76,27 @@ test('사용자가 조작할 때 뜬 경고 창과, 가져올 때 떠 있던 경
     },
   })
   await d.run({ do: 'snapshot' }, live())
-  p.emit('Page.javascriptDialogOpening', { type: 'alert', message: '처음' })
+  p.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'first' })
   await sleep(10)
   expect(asked).toEqual([])
   await d.control('user')
   await sleep(10)
   p.emit('Page.javascriptDialogClosed', {})
-  p.emit('Page.javascriptDialogOpening', { type: 'confirm', message: '둘째' })
+  p.emit('Page.javascriptDialogOpening', { type: 'confirm', message: 'second' })
   await sleep(10)
-  expect(asked).toEqual(['alert 처음', 'confirm 둘째'])
+  expect(asked).toEqual(['alert first', 'confirm second'])
   const answers = p.sent.filter((s) => s.method === 'Page.handleJavaScriptDialog').map((s) => s.params)
   expect(answers).toEqual([{ accept: false }, { accept: true }])
 })
 
-test('화면을 잠깐 찍지 못해도 연 페이지를 실패로 알리지 않는다', async () => {
+test('a brief failure to capture does not report an opened page as failed', async () => {
   const open = async (fails: number, action: Parameters<PageDriver['run']>[0]) => {
     let shots = 0
     const p = page({
       'Page.navigate': () => ({ frameId: 'f' }),
       'Page.captureScreenshot': () => {
         if (++shots <= fails) throw new Error('Unable to capture screenshot')
-        return { data: '그림' }
+        return { data: 'image' }
       },
       'Page.reload': () => {
         setTimeout(() => {
@@ -113,8 +113,8 @@ test('화면을 잠깐 찍지 못해도 연 페이지를 실패로 알리지 않
     return { shots, value: r.receipt.value }
   }
   expect(await open(1, { do: 'reload' })).toMatchObject({ shots: 2 })
-  // 끝내 찍지 못해도 페이지는 열렸다.
+  // Even if the capture never succeeds, the page did open.
   await open(99, { do: 'reload' })
-  expect(await open(1, { do: 'screenshot' })).toEqual({ shots: 2, value: '그림' })
+  expect(await open(1, { do: 'screenshot' })).toEqual({ shots: 2, value: 'image' })
   await expect(open(99, { do: 'screenshot' })).rejects.toThrow('Unable to capture screenshot')
 })

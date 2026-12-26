@@ -1,9 +1,9 @@
-// 옛 이름의 키체인 항목으로 표준 입력의 파일 하나를 열어 표준 출력에 쓰고 끝난다(old-key.ts가 띄운다).
+// Opens one file from stdin with the keychain item of an old name, writes it to stdout, and exits (started by old-key.ts).
 import { app, safeStorage } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isOldName } from './old-key.js'
+import { isOldName, macOldKeys, NOT_THIS_KEY } from './old-key.js'
 
 export async function openOld(name: string): Promise<void> {
   if (!isOldName(name, process.execPath)) return app.exit(1)
@@ -17,9 +17,15 @@ export async function openOld(name: string): Promise<void> {
     try {
       const chunks: Buffer[] = []
       for await (const c of process.stdin) chunks.push(c as Buffer)
-      const { result } = await safeStorage.decryptStringAsync(Buffer.concat(chunks))
-      await new Promise<void>((ok, fail) => process.stdout.write(result, (e) => (e ? fail(e) : ok())))
-      code = 0
+      // Electron creates a missing item when it opens one. Do not bring a deleted item back.
+      if ((await macOldKeys([name], process.execPath).left()).length) {
+        // Tells "could not open the key" apart from "the data does not fit this key".
+        await safeStorage.encryptStringAsync('x')
+        code = NOT_THIS_KEY
+        const { result } = await safeStorage.decryptStringAsync(Buffer.concat(chunks))
+        await new Promise<void>((ok, fail) => process.stdout.write(result, (e) => (e ? fail(e) : ok())))
+        code = 0
+      }
     } catch {
       // 부른 쪽이 종료 코드로 안다. 내용은 남기지 않는다.
     }

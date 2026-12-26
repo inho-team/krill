@@ -17,19 +17,19 @@ import {
 import { useReading } from './use-reading'
 import { useWork, type Act } from './use-work'
 
-/** 지식 요청. 등록이 풀리면 없다. */
+/** Knowledge requests. Absent if the registration was removed. */
 export function useKnowledgeApi(): Knowledge | undefined {
   const { session } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
   return useMemo(() => (c ? knowledge(fetch, c) : undefined), [c])
 }
 
-/** 지식에서 읽은 값을 지금 상태로 유지한다. */
+/** Keeps a value read from knowledge current. */
 export function useKnowledge<T>(key: string, load: (api: Knowledge) => Promise<T>) {
   return useReading(key, useKnowledgeApi(), load, 'knowledge.changed', (e) => knowledgeProblem(t, e))
 }
 
-/** 답이 가리키는 자료를 찾는다. 새 판의 목록에 없는 것만 따로 묻는다. */
+/** Finds the source an answer points to. Asks separately only for those not in the list of newest versions. */
 export function useFound(
   topicId: string,
   sources: KnowledgeSource[] | undefined,
@@ -61,12 +61,12 @@ export function useFound(
   }
 }
 
-/** 지식의 일. conflict는 이름이 겹칠 때처럼 하는 일마다 다른 문구다. */
+/** A knowledge action. conflict has different wording per action, such as a duplicate name. */
 export const useAct = (conflict?: TextKey): Act => useWork((e) => knowledgeProblem(t, e, conflict))
 
 const adder = new FileAdder()
 
-/** 고른 파일을 올려 넣는다. 화면을 옮겨도 이어진다. */
+/** Uploads and adds the chosen files. It continues even when moving to another screen. */
 export function useFileAdder(topicId: string) {
   const { session } = useConnection()
   const { now, notes } = useSyncExternalStore(adder.subscribe, () => adder.state)
@@ -91,7 +91,7 @@ export function useFileAdder(topicId: string) {
     void adder.add(topicId, files, one)
   }
   return {
-    /** 다른 주제에 올리는 중이어도 새로 고를 수 없다. */
+    /** New files cannot be chosen while uploading to another topic either. */
     busy: !!now,
     now: now?.topicId === topicId ? now : undefined,
     notes: notes.filter((n) => n.topicId === topicId),

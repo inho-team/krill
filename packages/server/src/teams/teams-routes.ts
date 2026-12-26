@@ -14,7 +14,7 @@ import { toApiError } from '../shared/http.js'
 import { TeamBadInput, TeamNotFound, type TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
 
-/** 팀·워크플로 경로가 함께 쓴다. 오류를 화면용 답으로 바꾼다. */
+/** Shared by the team and workflow routes. Turns errors into answers for the screen. */
 export const run = async (c: Context, fn: () => unknown) => {
   try {
     return c.json((await fn()) as object)
@@ -25,7 +25,7 @@ export const run = async (c: Context, fn: () => unknown) => {
     return c.json(body, status)
   }
 }
-/** 요청 본문을 형식에 맞춰 읽는다. */
+/** Reads the request body according to its schema. */
 export const body = async <T>(c: Context, schema: z.ZodType<T>): Promise<T> => {
   const r = schema.safeParse(await c.req.json().catch(() => null))
   if (!r.success) throw new TeamBadInput(r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; '))
@@ -33,7 +33,7 @@ export const body = async <T>(c: Context, schema: z.ZodType<T>): Promise<T> => {
 }
 export const id = (c: Context) => c.req.param('id')!
 
-/** 팀·팀원·티켓 REST. 모두 바뀐 뒤 전체 스냅샷을 돌려준다. 폰(기기 쿠키)도 쓴다. */
+/** REST for teams, members and tickets. All return the full snapshot after the change. Phones (device cookie) use it too. */
 export function mountTeamsRoutes(app: Hono, teams: TeamsService, tickets: TicketsService): void {
   app.get('/api/v1/teams', (c) => run(c, () => teams.snapshot()))
   app.post('/api/v1/teams', async (c) => run(c, async () => teams.createTeam(await body(c, TeamInput))))

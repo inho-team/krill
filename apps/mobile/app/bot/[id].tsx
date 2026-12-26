@@ -27,7 +27,7 @@ import { useNow } from '../../src/ui/use-now'
 const NEW = 'new'
 const AGENTS: Record<string, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
 
-/** Bot 하나를 고치거나(id) 새로 만든다(new). 비서(assistant)는 지우지 못하는 대신 새 대화로 시작할 수 있다. */
+/** Edits one Bot (id) or creates one (new). The assistant cannot be deleted, but it can start a new conversation instead. */
 export default function Bot() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { lists, session, phase } = useConnection()
@@ -36,7 +36,7 @@ export default function Bot() {
   const all = lists.teams
   const { bot: assistant } = id === ASSISTANT_ID ? assistantBot(lists) : {}
   const member = id === NEW ? undefined : (assistant ?? all?.members.find((m) => m.id === id))
-  // 화면을 연 뒤 컴퓨터에서 바뀐 것은 덮어쓰지 않게, 고친 칸만 보낸다.
+  // Send only the edited fields, so changes made on the computer after opening are not overwritten.
   const [edited, setEdited] = useState<BotForm>()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -94,7 +94,7 @@ export default function Bot() {
     void run(() => api.patchBot(member.id, change))
   }
 
-  // 지우기 확인은 긴 양식 아래에 두면 화면 밖으로 밀려서, 양식 대신 이 카드만 보인다.
+  // Below the long form, the delete confirmation would be pushed off screen, so show only this card instead of the form.
   if (member && removing)
     return (
       <Screen {...head} subtitle={member.name}>

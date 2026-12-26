@@ -1,6 +1,6 @@
 import type { ReviewPlugin } from './plugin-suggestions.js'
 import { UsageHistory } from './UsageHistory.js'
-import { AutomationShortcut } from './AutomationPanel.js'
+import { AutomationIntro } from './AutomationPanel.js'
 import { ChatPermissionsPanel } from './ChatPermissionsPanel.js'
 import { EmulatorPanel } from './EmulatorPanel.js'
 import { DesktopPanel } from './DesktopPanel.js'
@@ -144,7 +144,7 @@ export function SettingsDialog(props: Props & { store?: PitterStore; pluginRevie
       <>
         {' '}
         {section === 'launch' && props.local && <PreferencePanel page="launch" />}
-        {section === 'automations' && props.local && <AutomationShortcut />}
+        {section === 'automations' && props.local && <AutomationIntro />}
         {section === 'fonts' && <FontPanel />}
         {section === 'shortcuts' && <Shortcuts key={destination?.name} local={props.local} />}
         {section === 'ai' && <ConnectedAI hosts={hosts} />}

@@ -13,7 +13,7 @@ import { tempStore } from './temp-store.js'
 
 const b64 = (s: string) => Buffer.from(s).toString('base64')
 const folder = (over: object = {}, files: Record<string, string> = {}): SceneFiles => ({
-  'scene.json': b64(JSON.stringify({ kit: 1, name: 'snow', title: '눈', place: { id: 'pangyo' }, ...over })),
+  'scene.json': b64(JSON.stringify({ kit: 1, name: 'snow', title: 'Snow', place: { id: 'pangyo' }, ...over })),
   ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k, b64(v)])),
 })
 
@@ -23,14 +23,14 @@ function setup(kit = true) {
   const kitDir = join(dir, 'kit')
   mkdirSync(join(kitDir, 'places'), { recursive: true })
   if (kit) writeFileSync(join(kitDir, 'kit.js'), 'export const kit = 1')
-  writeFileSync(join(kitDir, 'places', 'pangyo.json'), JSON.stringify({ ...emptyPlace(), name: '판교' }))
+  writeFileSync(join(kitDir, 'places', 'pangyo.json'), JSON.stringify({ ...emptyPlace(), name: 'Pangyo' }))
   const store = tempStore()
   let clock = 100
   const make = () => new SceneService({ store, dir: join(dir, 'scenes'), kitDir, log: () => {}, now: () => clock++ })
   return { dir: join(dir, 'scenes'), store, scenes: make(), make }
 }
 
-test('같은 이름으로 올리면 새 판이 되고, 같은 내용이면 판을 늘리지 않는다', () => {
+test('uploading under the same name makes a new version, and the same content does not add one', () => {
   const t = setup()
   const told = vi.fn()
   t.scenes.on('scenes', told)
@@ -40,13 +40,13 @@ test('같은 이름으로 올리면 새 판이 되고, 같은 내용이면 판�
   expect(told).toHaveBeenCalledTimes(2)
   expect(Object.keys(t.scenes.source('snow').files).sort()).toEqual(['lib/a.js', 'main.js', 'scene.json'])
   expect(Object.keys(t.scenes.source('snow', 1).files)).toEqual(['scene.json'])
-  // 다시 켜도 그대로다.
+  // The same after a restart.
   expect(t.make().source('snow').n).toBe(2)
 })
 
-test('오래된 판은 파일까지 지우고 번호는 이어 간다', () => {
+test('old versions are deleted along with their files, and the numbers go on', () => {
   const t = setup()
-  for (let i = 1; i <= SCENE_KEEP_VERSIONS + 2; i++) t.scenes.save(folder({ title: `눈 ${i}` }))
+  for (let i = 1; i <= SCENE_KEEP_VERSIONS + 2; i++) t.scenes.save(folder({ title: `Snow ${i}` }))
   const nums = t.scenes.list()[0]!.versions.map((v) => v.n)
   expect(nums).toEqual(Array.from({ length: SCENE_KEEP_VERSIONS }, (_, i) => i + 3))
   expect(
@@ -54,30 +54,30 @@ test('오래된 판은 파일까지 지우고 번호는 이어 간다', () => {
       .map(Number)
       .sort((a, b) => a - b),
   ).toEqual(nums)
-  expect(() => t.scenes.source('snow', 1)).toThrow('1판이 없다')
+  expect(() => t.scenes.source('snow', 1)).toThrow('has no version 1')
 })
 
-test('저장에 실패하면 앞 판이 그대로고 쓰던 파일을 남기지 않는다', () => {
+test('when saving fails the earlier version stays and no half-written file is left', () => {
   const t = setup()
   t.scenes.save(folder())
   vi.spyOn(t.store.scenes, 'save').mockImplementationOnce(() => {
-    throw new Error('쓰기 실패')
+    throw new Error('write failed')
   })
-  expect(() => t.scenes.save(folder({ title: '다른 눈' }))).toThrow('쓰기 실패')
-  expect(t.scenes.load('snow')).toMatchObject({ n: 1, settings: { title: '눈' } })
+  expect(() => t.scenes.save(folder({ title: 'Another snow' }))).toThrow('write failed')
+  expect(t.scenes.load('snow')).toMatchObject({ n: 1, settings: { title: 'Snow' } })
   expect(readdirSync(t.dir)).toEqual(['snow'])
   expect(readdirSync(join(t.dir, 'snow'))).toEqual(['1'])
-  expect(t.scenes.save(folder({ title: '다른 눈' }))).toMatchObject({ n: 2 })
+  expect(t.scenes.save(folder({ title: 'Another snow' }))).toMatchObject({ n: 2 })
 })
 
-test('규칙에 어긋난 폴더와 모르는 장소를 거절한다', () => {
+test('refuses a folder that breaks the rules and an unknown place', () => {
   const t = setup()
   const no = (files: SceneFiles, why: string) => expect(() => t.scenes.save(files)).toThrow(why)
   no({}, 'scene.json이 없다')
   no(folder({ name: '../x' }), 'name')
   no(folder({ weather: 'rain' }), '모르는 칸이 있다: weather')
   no(folder({ kit: 2 }), 'kit')
-  no(folder({ place: { id: 'mars' } }), '쓸 수 있는 장소: pangyo')
+  no(folder({ place: { id: 'mars' } }), 'Places available now: pangyo')
   no(folder({}, { '../main.js': '' }), '받을 수 없는 경로')
   no(folder({}, { 'run.sh': '' }), '받지 않는 파일')
   no(folder({}, { 'main.js': '', 'Main.js': '' }), '대소문자만')
@@ -87,21 +87,23 @@ test('규칙에 어긋난 폴더와 모르는 장소를 거절한다', () => {
   expect(existsSync(t.dir)).toBe(false)
 })
 
-test('화면은 읽고 지우기만 하고, 명령은 올리고 받기만 한다', async () => {
+test('a screen only reads and deletes, and a command only uploads and fetches', async () => {
   const t = setup()
   const [web, cli] = [new Hono(), new Hono()]
   mountSceneRoutes(web, t.scenes)
   mountSceneCliRoutes(cli, { service: t.scenes, shots: {} as never })
   const post = (body: unknown) => cli.request('/scenes', { method: 'POST', body: JSON.stringify(body) })
-  expect((await post({ files: { 'scene.json': '한글' } })).status).toBe(400)
+  expect((await post({ files: { 'scene.json': 'not base64!' } })).status).toBe(400)
   expect(
-    await (await post({ files: folder({ credits: ['나무: 누구'], place: { id: 'pangyo', start: [1, 2] } }) })).json(),
+    await (
+      await post({ files: folder({ credits: ['Trees: someone'], place: { id: 'pangyo', start: [1, 2] } }) })
+    ).json(),
   ).toMatchObject({ n: 1 })
   expect(await (await web.request('/api/v1/scenes/snow/source')).json()).toMatchObject({
     n: 1,
-    settings: { title: '눈', start: { x: 1, z: 2, heading: 0 } },
-    place: { name: '판교' },
-    credits: ['지도 © OpenStreetMap 기여자', '나무: 누구'],
+    settings: { title: 'Snow', start: { x: 1, z: 2, heading: 0 } },
+    place: { name: 'Pangyo' },
+    credits: ['Map © OpenStreetMap contributors', 'Trees: someone'],
   })
   expect((await web.request('/api/v1/scenes/snow/source?n=9')).status).toBe(404)
   expect((await web.request('/api/v1/scenes/snow/source?n=x')).status).toBe(400)
@@ -116,14 +118,14 @@ test('화면은 읽고 지우기만 하고, 명령은 올리고 받기만 한다
   expect(t.make().list()).toEqual([])
 })
 
-test('키트가 없는 앱은 쓸 수 없다고 알린다', () => {
+test('an app without the kit says it is unavailable', () => {
   const t = setup(false)
   expect(t.scenes.snapshot().available).toBe(false)
-  expect(() => t.scenes.kit()).toThrow('키트가 없다')
-  expect(() => t.scenes.save(folder())).toThrow('키트가 없다')
+  expect(() => t.scenes.kit()).toThrow('no 3D scene kit')
+  expect(() => t.scenes.save(folder())).toThrow('no 3D scene kit')
 })
 
-/** 문서를 실제로 받아 보는 가짜 브라우저 공간. */
+/** A fake browser space that really fetches the document. */
 function fakeAgents(state: object, waits = true) {
   const seen = { html: '', csp: '', again: 0, closed: [] as string[], url: '' }
   const act = async (_run: string, a: CliBrowserAct): Promise<CliBrowserResult> => {
@@ -135,7 +137,7 @@ function fakeAgents(state: object, waits = true) {
     } else if ('action' in a) {
       if (a.action.do === 'waitForSelector') {
         expect(a.action.target).toMatch(/^loc=css:/)
-        if (!waits) throw new ActionError('timeout', '시간 초과')
+        if (!waits) throw new ActionError('timeout', 'timed out')
       }
       if (a.action.do === 'evaluate') value = state
       if (a.action.do === 'screenshot') value = 'cG5n'
@@ -151,7 +153,7 @@ function fakeAgents(state: object, waits = true) {
   return { agents, seen }
 }
 
-test('찍기: 가둔 문서를 한 번만 내주고, 끝나면 공간과 포트를 닫는다', async () => {
+test('shot: gives the confined document only once, and closes the space and the port when done', async () => {
   const t = setup()
   t.scenes.save(folder())
   const { agents, seen } = fakeAgents({ scene: 'ready', error: '', fps: '59.8' })
@@ -164,7 +166,7 @@ test('찍기: 가둔 문서를 한 번만 내주고, 끝나면 공간과 포트�
   await expect(fetch(seen.url)).rejects.toThrow()
 })
 
-test('찍기: 장면의 오류와 멈춘 장면을 알리고, 실패해도 공간을 닫는다', async () => {
+test('shot: tells about an error in the scene and a stuck scene, and closes the space even on failure', async () => {
   const t = setup()
   t.scenes.save(folder())
   const bad = fakeAgents({ scene: 'error', error: 'x is not defined', fps: '' })
@@ -174,16 +176,16 @@ test('찍기: 장면의 오류와 멈춘 장면을 알리고, 실패해도 공�
     error: 'x is not defined',
   })
   const stuck = fakeAgents({ scene: '', error: '', fps: '' }, false)
-  expect((await new SceneShots(t.scenes, stuck.agents, 1000).take('snow', {})).error).toContain('1초 안에')
+  expect((await new SceneShots(t.scenes, stuck.agents, 1000).take('snow', {})).error).toContain('within 1 seconds')
   const dead = fakeAgents({})
   dead.agents.act = async () => {
-    throw new Error('창이 닫혔다')
+    throw new Error('the window was closed')
   }
-  await expect(new SceneShots(t.scenes, dead.agents).take('snow', {})).rejects.toThrow('창이 닫혔다')
+  await expect(new SceneShots(t.scenes, dead.agents).take('snow', {})).rejects.toThrow('the window was closed')
   expect(dead.seen.closed).toEqual(['s1'])
 })
 
-test('동쪽을 90도로 읽는다', () => {
+test('reads east as 90 degrees', () => {
   const v = viewOf({ x: 0, z: 0, heading: 90 })
   expect(-Math.sin(v.yaw)).toBeCloseTo(1)
   expect(v.drone).toBe(false)

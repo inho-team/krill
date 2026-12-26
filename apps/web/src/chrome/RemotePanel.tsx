@@ -5,7 +5,7 @@ import { AdminLockSection } from '../admin/AdminLockSection.js'
 import { isDeclined } from '../admin/unlock.js'
 import type { PitterClient } from '../api/client.js'
 import { ApiFailure } from '../api/client.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, serverText } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { CloudflareSection } from './CloudflareSection.js'
 
@@ -191,7 +191,7 @@ export function RemotePanel({ client, local, cloudflarePollMs, settingsPage }: R
     status?.tailscale === 'ok'
       ? t('remote.tailscale.ok')
       : status?.tailscale === 'error'
-        ? t('remote.tailscale.error', { error: status.error ?? '' })
+        ? t('remote.tailscale.error', { error: serverText(status.error) ?? '' })
         : t('remote.tailscale.missing')
 
   return (

@@ -43,18 +43,18 @@ function setup(keys = [keyPair('k1')]) {
   }
 }
 
-test('설정한 팀 certs에서 받은 키로 서명된 올바른 토큰을 통과시킨다', async () => {
+test('lets through a valid token signed with a key from the configured team certs', async () => {
   const t = setup()
   expect(await t.v.verify(jwt(t.key))).toBe(true)
   expect(t.fetched).toEqual([`${ISS}/cdn-cgi/access/certs`])
 })
 
-test('aud가 문자열 하나여도 받는다', async () => {
+test('accepts aud as a single string', async () => {
   const t = setup()
   expect(await t.v.verify(jwt(t.key, { aud: AUD }))).toBe(true)
 })
 
-test('없거나 형식이 틀린 토큰은 거절한다', async () => {
+test('rejects a missing or malformed token', async () => {
   const t = setup()
   expect(await t.v.verify(undefined)).toBe(false)
   expect(await t.v.verify('')).toBe(false)
@@ -62,18 +62,18 @@ test('없거나 형식이 틀린 토큰은 거절한다', async () => {
   expect(await t.v.verify('!!.??.##')).toBe(false)
 })
 
-test('다른 iss·aud, 만료, 아직 유효하지 않은 토큰은 거절한다', async () => {
+test('rejects a token with another iss or aud, an expired one and one not valid yet', async () => {
   const t = setup()
   expect(await t.v.verify(jwt(t.key, { iss: 'https://evil.cloudflareaccess.com' }))).toBe(false)
   expect(await t.v.verify(jwt(t.key, { aud: ['b'.repeat(64)] }))).toBe(false)
   expect(await t.v.verify(jwt(t.key, { exp: NOW - 120 }))).toBe(false)
   expect(await t.v.verify(jwt(t.key, { nbf: NOW + 120 }))).toBe(false)
   expect(await t.v.verify(jwt(t.key, { exp: undefined }))).toBe(false)
-  // 60초 허용 오차 안은 받는다.
+  // Within the 60-second tolerance it is accepted.
   expect(await t.v.verify(jwt(t.key, { exp: NOW - 30 }))).toBe(true)
 })
 
-test('RS256이 아닌 토큰과 서명을 바꾼 토큰은 거절한다', async () => {
+test('rejects a token that is not RS256 or whose signature was changed', async () => {
   const t = setup()
   const good = jwt(t.key)
   const [h, p] = good.split('.')
@@ -86,7 +86,7 @@ test('RS256이 아닌 토큰과 서명을 바꾼 토큰은 거절한다', async 
   expect(await t.v.verify(jwt(other))).toBe(false)
 })
 
-test('키를 10분 캐시하고, 모르는 kid는 1분에 한 번까지만 다시 받는다', async () => {
+test('caches keys for 10 minutes and refetches for an unknown kid at most once a minute', async () => {
   const k1 = keyPair('k1')
   const t = setup([k1])
   await t.v.verify(jwt(k1))
@@ -105,7 +105,7 @@ test('키를 10분 캐시하고, 모르는 kid는 1분에 한 번까지만 다�
   expect(t.fetched).toHaveLength(3)
 })
 
-test('certs를 받지 못하면 거절한다(예외를 내지 않음)', async () => {
+test('rejects when certs cannot be fetched (without throwing)', async () => {
   const v = createAccessVerifier({
     team: TEAM,
     aud: AUD,
@@ -115,7 +115,7 @@ test('certs를 받지 못하면 거절한다(예외를 내지 않음)', async ()
   expect(await v.verify(jwt(keyPair('k1')))).toBe(false)
 })
 
-test('헤더·본문이 객체가 아닌 토큰은 예외 없이 거절한다', async () => {
+test('rejects a token whose header or body is not an object, without throwing', async () => {
   const t = setup()
   const n = b64('null')
   expect(await t.v.verify(`${n}.${n}.x`)).toBe(false)

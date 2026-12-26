@@ -8,20 +8,20 @@ type Options = {
   el: HTMLElement
   store: PitterStore
   pane: Pane
-  /** 지난 출력을 다시 그리는 중이면 클립보드를 건드리지 않는다. */
+  /** Does not touch the clipboard while past output is being replayed. */
   replaying(): boolean
   send(data: string): void
   onFont(step: 1 | -1 | 0): void
-  /** 파일을 받지 못하는 터미널일 때 알릴 말. 저장한 서버에 올리는 기능은 아직 없다. */
+  /** What to say when the terminal cannot receive files. Uploading to saved servers is not available yet. */
   noFiles(): string
-  /** 그림을 붙였다. pasted는 클립보드에서 온 것이다. */
+  /** An image was attached. pasted means it came from the clipboard. */
   onImage(file: File, path: string, pasted: boolean): void
 }
 
 export type TerminalTools = {
-  /** 메뉴의 붙여 넣기. 클립보드에 그림만 있으면 올리고 true를 준다. */
+  /** Paste from the menu. If the clipboard holds only an image, uploads it and returns true. */
   pasteImage(): Promise<boolean>
-  /** 파일을 붙이고, 글이 있으면 이어서 붙인다. */
+  /** Attaches files and then pastes the text, if any. */
   insert(files: File[], text?: string): Promise<void>
   dispose(): void
 }
@@ -34,7 +34,7 @@ const copyText = async (store: PitterStore, text: string) => {
   }
 }
 
-/** 파일 붙여 넣기와 끌어 놓기, 글꼴 단축키, 프로그램의 클립보드 쓰기를 잇는다. */
+/** Connects file paste and drop, font shortcuts, and clipboard writes by programs. */
 export function attachTools({
   term,
   el,
@@ -67,7 +67,7 @@ export function attachTools({
     onFont(step)
   }
 
-  /** 이 컴퓨터의 파일이면 그 경로를, 다른 기기의 터미널이면 올린 뒤 받은 경로를 넣는다. */
+  /** Inserts the path for files on this computer, or the path received after uploading for terminals on other devices. */
   const insertFiles = async (files: File[], pasted: boolean, text?: string) => {
     if (isSshTerminal(terminalId)) return store.notify(new Error(noFiles()))
     const local = store.get().hosts.find((h) => h.id === hostId)?.isLocal === true
@@ -89,14 +89,14 @@ export function attachTools({
   }
   const onPaste = (e: ClipboardEvent) => {
     const files = [...(e.clipboardData?.files ?? [])]
-    // 표나 글을 복사하면 그림이 함께 오기도 한다. 글이 있으면 글이 먼저다.
+    // Copying a table or text sometimes brings an image along. When there is text, the text comes first.
     if (!files.length || (e.clipboardData?.getData('text/plain') && !window.pitter?.filePath?.(files[0]!))) return
     e.preventDefault()
     e.stopPropagation()
     void insertFiles(files, true)
   }
   const pasteImage = async () => {
-    // 읽지 못하면 글 붙여 넣기가 이유를 알린다.
+    // If it cannot be read, the text paste reports the reason.
     const items = (await navigator.clipboard.read?.().catch(() => [])) ?? []
     const image = items.flatMap((i) => i.types.filter((t) => t.startsWith('image/')).map((t) => [i, t] as const))[0]
     if (!image || disposed || items.some((i) => i.types.includes('text/plain'))) return false
@@ -136,7 +136,7 @@ export function attachTools({
   const cwd = term.parser.registerOscHandler(7, (uri) => {
     const path = cwdFromUri(uri)
     if (path) store.setCwd(pane, path)
-    // 파일 링크도 이 신호로 현재 폴더를 안다.
+    // File links also learn the current folder from this signal.
     return false
   })
   const bell = term.onBell(() => !replaying() && store.ring(pane))
@@ -161,8 +161,8 @@ export function attachTools({
 const MAX_CLIPBOARD = 128 * 1024
 
 /**
- * 프로그램이 클립보드에 쓰라고 보낸 글(OSC 52). 읽기 요청(`?`)에는 답하지 않는다.
- * 어떤 프로그램이든 화면에 글자를 찍어 클립보드를 엿볼 수 있게 되기 때문이다.
+ * Text a program sent to write to the clipboard (OSC 52). Read requests (`?`) are not answered,
+ * because any program could then peek at the clipboard just by printing to the screen.
  */
 export function clipboardWrite(data: string): string | undefined {
   const [, kinds, body] = /^([cpqs0-7]*);([\s\S]*)$/.exec(data) ?? []

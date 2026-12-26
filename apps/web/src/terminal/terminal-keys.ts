@@ -14,7 +14,7 @@ type Key = Pick<
   'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'isComposing' | 'keyCode'
 >
 
-/** null이면 xterm이 현재 키보드 모드에 따라 직접 처리한다. */
+/** With null, xterm handles it according to the current keyboard mode. */
 export function terminalKey(e: Key, mode: Modes): string | null {
   if (e.isComposing || e.keyCode === 229) return null
   const { key, code, metaKey, ctrlKey, altKey, shiftKey } = e
@@ -51,7 +51,7 @@ function commandKey(key: string, kitty: boolean) {
 
 function controlKey(key: string, code: string, { host, kitty, mac }: Modes) {
   if (key === 'Backspace') return host === 'cmd' && !kitty ? '\x08' : '\x17'
-  // 한글 자판의 Ctrl 조합은 물리 키로 복원한다. Ctrl+C는 선택 복사와 중단 처리를 유지한다.
+  // Ctrl combinations on a Korean layout are restored from the physical key. Ctrl+C keeps its copy-selection and interrupt handling.
   if (mac && Array.from(key).length === 1 && key.charCodeAt(0) > 127 && /^Key[A-BD-Z]$/.test(code))
     return String.fromCharCode(code.charCodeAt(3) - 64)
 
@@ -71,8 +71,8 @@ function editingKey({ key, code, altKey, ctrlKey }: Key, mode: Modes) {
   return null
 }
 
-// 고정된 xterm 버전의 공개 API에는 Kitty 플래그와 지연 중인 조합 상태가 없다.
-// 내부 필드가 바뀌면 기본 키 처리로 돌아간다. 실제 PTY 시험에서 두 동작을 함께 검증한다.
+// The pinned xterm version's public API exposes neither the Kitty flags nor the pending composition state.
+// If the internal fields change, falls back to default key handling. A real PTY test verifies both behaviors together.
 type TerminalCore = {
   coreService?: { kittyKeyboard?: { flags: number } }
   _compositionHelper?: {
@@ -85,8 +85,8 @@ type TerminalCore = {
 }
 
 function syncComposition(term: Terminal, composition: TerminalCore['_compositionHelper']) {
-  // compositionupdate가 예약한 타이머보다 다음 키가 먼저 도착하면 xterm이 이전 끝 위치로 글을 자른다.
-  // 확정된 조합 뒤에 원래 있던 글은 제외하고, 전송은 xterm의 조합 처리기에 한 번만 맡긴다.
+  // If the next key arrives before the timer scheduled by compositionupdate, xterm cuts the text at the earlier end position.
+  // Leaves out text that was already there after the committed composition, and lets xterm's composition handler send exactly once.
   if (composition?._isSendingComposition && composition._compositionPosition && term.textarea) {
     const pos = composition._compositionPosition
     const value = term.textarea.value

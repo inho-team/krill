@@ -18,7 +18,7 @@ const floatingItems = ['terminal', 'browser', 'logs'] as const
 export function menuOrder(layout: NewTabMenuLayout, floating = false) {
   const defaults = floating ? floatingItems : main
   const order = [...new Set(layout.order)]
-  // 새 항목은 기본 순서의 앞 항목 뒤에 넣고, 다른 환경에서 저장한 항목도 유지한다.
+  // New items go after their predecessor in the default order, and items saved in other environments are kept.
   defaults.forEach((id, i) => {
     if (!order.includes(id)) order.splice(i ? order.indexOf(defaults[i - 1]!) + 1 : 0, 0, id)
   })

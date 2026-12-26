@@ -6,7 +6,7 @@ import { AskCard } from './AskCard.js'
 import { ScreenView, type ScreenHandle } from './ScreenView.js'
 import { pageLabel, useSpace } from './useSpace.js'
 
-/** 폰에서 보는 에이전트 공간(시안 5.4절). 이어받으면 화면 전송으로 조작한다. */
+/** An agent space viewed on a phone (mockup section 5.4). After taking over, it is operated through screen streaming. */
 export function MobileSpacePane({ store, tab, active }: { store: PitterStore; tab: SpaceTab; active: boolean }) {
   const { t } = useI18n()
   const s = useSpace(store, tab)
@@ -202,7 +202,7 @@ export function MobileSpacePane({ store, tab, active }: { store: PitterStore; ta
               {t(s.elsewhere ? 'space.takeHere' : 'space.ask.take')}
             </button>
           )}
-          {/* 에이전트가 쓰는 공간을 폰에서 잘못 눌러 지우지 않게, 남은 공간에만 둔다. */}
+          {/* Placed only on leftover spaces, so a space in use by an agent is not deleted by a stray tap on a phone. */}
           {(space.kept || space.state === 'interrupted') && (
             <button
               disabled={s.busy}
@@ -225,7 +225,7 @@ function Tool(p: { label: string; disabled?: boolean; pressed?: boolean; onClick
       title={p.label}
       disabled={p.disabled}
       {...(p.pressed === undefined ? {} : { 'aria-pressed': p.pressed })}
-      // 누르는 순간 초점이 옮겨 가 자판이 닫히지 않게 한다.
+      // Keeps the press from moving focus and closing the keyboard.
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
       onClick={p.onClick}

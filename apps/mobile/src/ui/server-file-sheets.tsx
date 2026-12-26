@@ -28,16 +28,16 @@ export type Sheet =
 
 export type SheetProps = {
   id: string
-  /** 지금 보는 폴더. */
+  /** The folder being viewed. */
   at: string
   run: RunFiles
   act: Act
   show(sheet: Sheet | undefined): void
-  /** 창을 닫고 목록을 다시 읽는다. */
+  /** Closes the dialog and reads the list again. */
   done(): Promise<void>
 }
 
-/** 폴더 화면에서 한 번에 하나씩 뜨는 창. */
+/** The dialogs that open one at a time on the folder screen. */
 export function FileSheets({ sheet, ...p }: SheetProps & { sheet: Sheet }) {
   if (sheet.kind === 'entry') return <EntrySheet {...p} entry={sheet.entry} />
   if (sheet.kind === 'mode') return <ModeSheet {...p} entry={sheet.entry} />
@@ -50,7 +50,7 @@ export function FileSheets({ sheet, ...p }: SheetProps & { sheet: Sheet }) {
 export const dateText = (ms: number) =>
   new Date(ms).toLocaleString(lang === 'ko' ? 'ko-KR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
-/** 이 이름에 대해 아는 것. */
+/** What is known about this name. */
 export const aboutEntry = (e: RemoteEntry, long = false) =>
   [
     e.kind === 'link' && t(e.target ? 'rf.link' : 'rf.brokenLink'),
@@ -66,7 +66,7 @@ function Stack({ children }: { children: ReactNode }) {
   return <View style={{ gap: SIZES['space.2'] }}>{children}</View>
 }
 
-/** 창의 닫기 단추와 하는 일의 문제. 일하는 동안에는 닫지 않는다. */
+/** The dialog's close button and problems with its action. It does not close while working. */
 function Shell({
   act,
   title,
@@ -108,7 +108,7 @@ function EntrySheet({ entry, ...p }: SheetProps & { entry: RemoteEntry }) {
   const share = () =>
     act.run(async () => {
       if (entry.kind === 'file' && !(await confirmBig(entry.size))) return
-      // 내려받기는 앱의 파일 부품이 하므로, 닫힌 연결은 그 전에 연다.
+      // The app's file component does the download, so open a closed connection before that.
       await run((f) => f.list(id, p.at))
       const stop = new AbortController()
       setSaving({ percent: 0, stop })
@@ -157,10 +157,10 @@ function EntrySheet({ entry, ...p }: SheetProps & { entry: RemoteEntry }) {
   )
 }
 
-/** 내려받지 못한 까닭. 화면에 그대로 보인다. */
+/** Why the download failed. Shown on screen as is. */
 export class ShareFailed extends Error {}
 
-/** 새 폴더의 이름이나 바꿀 이름. */
+/** The name for a new folder or the new name. */
 function NameSheet({ entry, ...p }: SheetProps & { entry: RemoteEntry | undefined }) {
   const [name, setName] = useState(entry?.name ?? '')
   const next = name.trim().normalize('NFC')
@@ -283,7 +283,7 @@ function RemoveSheet({ entry, count, ...p }: SheetProps & { entry: RemoteEntry; 
   )
 }
 
-/** 고른 파일을 줄에 세운다. 겹치는 이름은 그 직전에 서버에서 다시 본다. */
+/** Queues the chosen files. Name clashes are checked again on the server right before. */
 async function queue(p: SheetProps, files: PhoneFile[], how: OnSame | undefined): Promise<void> {
   const { entries } = await p.run((f) => f.list(p.id, p.at))
   const names = sameNames(files, entries)
@@ -297,7 +297,7 @@ async function queue(p: SheetProps, files: PhoneFile[], how: OnSame | undefined)
 function UploadSheet(p: SheetProps) {
   const pick = (open: () => Promise<PhoneFile[] | undefined>) =>
     p.act.run(async () => {
-      // 이 창 위에 고르는 창을 겹쳐 띄우면, 다음 창으로 바꿀 때 iOS가 화면을 덮은 채 멈춘다.
+      // If a picker is stacked on top of this dialog, iOS freezes with the screen covered when switching to the next dialog.
       p.show(undefined)
       await windowClosed()
       const files = await open().catch(() => {

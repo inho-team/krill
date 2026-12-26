@@ -12,13 +12,13 @@ import { encode, NativeSocket, pageSource } from './screen-view'
 
 type Page = NativeWebView<object>
 
-/** 화면이 처음 그려지기 전의 빈 자리. 그 전에는 붙지 않는다. */
+/** The empty area before the screen is first drawn. Nothing attaches before that. */
 const IDLE: DeviceDeps = {
   open: async () => {
-    throw new Error('등록이 없다')
+    throw new Error('not registered')
   },
   socket: () => {
-    throw new Error('등록이 없다')
+    throw new Error('not registered')
   },
   toPage: () => undefined,
   encode: () => '',
@@ -32,7 +32,7 @@ export type DeviceControl = {
   page: { ref: React.RefObject<Page | null>; receive(m: FromPage): void }
 }
 
-/** 기기 화면 하나를 붙이고 다루는 손잡이. 이 화면이 앞에 보일 때만 붙는다. */
+/** A handle for attaching and driving one device screen. Attached only while this screen is in front. */
 export function useDevice(hostId: string, deviceId: string): DeviceControl {
   const { session: paired } = useConnection()
   const c = paired.kind === 'paired' ? paired.credentials : undefined
@@ -46,7 +46,7 @@ export function useDevice(hostId: string, deviceId: string): DeviceControl {
     if (!c || !api) return
     session.use({
       open: () => api.open(deviceId),
-      // React Native의 WebSocket은 요청 헤더를 받는다. 토큰을 주소에 넣지 않는다.
+      // React Native's WebSocket accepts request headers. The token does not go in the address.
       socket: (id) =>
         new NativeSocket(
           `${c.origin.replace(/^http/, 'ws')}/api/v1/device-ws?session=${encodeURIComponent(id)}&h264=1`,

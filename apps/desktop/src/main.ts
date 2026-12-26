@@ -14,14 +14,13 @@ import {
   Notification,
   powerSaveBlocker,
   protocol,
-  safeStorage,
   screen,
   shell,
 } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
 import { listenBrowser } from './browser-ipc.js'
@@ -60,7 +59,8 @@ import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
 import { knowledgeParts } from './knowledge-reader.js'
 import { isHidden } from './hidden.js'
-import { oldName, openWith, withOldKey } from './old-key.js'
+import { createKeychain } from './keychain.js'
+import { keyName } from './old-key.js'
 import { touchId } from './passwords/owner.js'
 import { startUpdates } from './updates.js'
 import { guardLeave } from './leave.js'
@@ -82,9 +82,10 @@ const ownData = process.env.PITTER_USER_DATA
 const ko = () => (app.getLocale() || app.getPreferredSystemLanguages()[0] || '').startsWith('ko')
 const hidden = isHidden(process.env, app.isPackaged)
 // macOS의 safeStorage는 앱 이름으로 키체인 항목을 고른다. 별도 시험 빌드는 설치본의 키를 열지 않는다.
-const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && !!ownData
-const appName = isolatedMacBuild ? `${basename(process.execPath)} Test` : APP_TITLE
-app.setName(appName)
+// The name on screen comes from APP_TITLE and Info.plist.
+const macBuild = process.platform === 'darwin' && app.isPackaged
+const isolatedMacBuild = macBuild && !!ownData
+app.setName(macBuild ? keyName(process.execPath, isolatedMacBuild) : APP_TITLE)
 app.setPath('userData', ownData ?? join(app.getPath('appData'), APP_TITLE))
 app.setAboutPanelOptions({ applicationName: APP_TITLE })
 if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID)
@@ -161,15 +162,9 @@ const testCipher = Number(process.env.PITTER_TEST_CIPHER ?? 0)
  * 내 로그인을 암호화하는 키는 키체인에 Pitter 전용으로 둔다. 설치한 앱에서만 쓴다.
  * 개발 실행이 같은 이름의 키를 만들면 설치한 앱이 그 키를 열 때마다 확인 창이 뜬다.
  */
-const keychain: Cipher | undefined = app.isPackaged
-  ? withOldKey(
-      {
-        seal: (text) => safeStorage.encryptStringAsync(text),
-        open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
-      },
-      // 격리한 빌드는 설치본의 옛 키도 열지 않는다.
-      openWith(oldName(process.execPath, isolatedMacBuild), process.execPath),
-    )
+const packed = app.isPackaged ? createKeychain({ mac: macBuild, isolated: isolatedMacBuild }) : undefined
+const keychain: Cipher | undefined = packed
+  ? packed.cipher
   : testCipher && hidden
     ? // 시험은 키체인 대신 글자를 뒤집기만 한다. 값은 여는 데 걸리는 시간(ms)이다.
       {
@@ -418,6 +413,8 @@ void app.whenReady().then(async () => {
   server = await startPitterServer({
     calendar,
     dataDir: app.getPath('userData'),
+    // A hidden test instance must not touch the real bot folders.
+    botsDir: join(browsersHome, '.pitter', 'bots'),
     sessionToken,
     webRoot: webRoot(),
     daemonFile: daemonFile(),
@@ -441,6 +438,8 @@ void app.whenReady().then(async () => {
     awake: { get: () => caffeinate.get(), set: (s) => caffeinate.set(s) },
     ...(browser ? { browser } : {}),
   })
+  // Not awaited, because it lasts until the user answers if macOS asks for confirmation.
+  if (cipher && packed?.move) void ask(packed.move(app.getPath('userData'), cipher, server.resealSecrets))
   // Pitter 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
   const fromPitter = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
     const frame = e.senderFrame

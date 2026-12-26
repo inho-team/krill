@@ -1,5 +1,5 @@
-// 확장이 청한 권한을 사람이 읽을 말로 바꾼다. 분류는 orca(MIT)의 browser-extension-permission-warnings.ts를
-// 옮겼다(출처: packages/orca-client/NOTICE.md). 말이 없는 권한(storage, alarms 등)은 크롬도 알리지 않는다.
+// Turns the permissions an extension asks for into readable words. The categories are ported from orca's (MIT)
+// browser-extension-permission-warnings.ts (source: packages/orca-client/NOTICE.md). Chrome does not announce permissions without words (storage, alarms and so on) either.
 import type { Translate } from '../../i18n/index.js'
 
 const WARNINGS = {
@@ -27,18 +27,18 @@ const WARNINGS = {
 } as const
 type Known = keyof typeof WARNINGS
 
-/** `*://*.example.com/*`는 example.com이다. 모든 사이트면 undefined. */
+/** `*://*.example.com/*` means example.com. undefined for all sites. */
 export function siteOf(pattern: string): string | undefined {
   const host = pattern === '<all_urls>' ? '*' : (/^[^:]+:\/\/([^/]*)/.exec(pattern)?.[1] ?? '')
   return host === '*' || host === '' ? undefined : host.replace(/^\*\./, '')
 }
 
-/** 이만큼까지만 이름을 적고 나머지는 수로 적는다. */
+/** Names are listed up to this many; the rest are given as a count. */
 const SITES = 3
 
 export function accessLines(permissions: string[], hosts: string[], t: Translate): string[] {
   const kinds = new Set(permissions.flatMap((p) => (Object.hasOwn(WARNINGS, p) ? [WARNINGS[p as Known]] : [])))
-  // 읽고 바꾸는 권한이 읽는 권한을 담는다.
+  // The read-and-change permission includes the read permission.
   if (kinds.has('historyWrite')) kinds.delete('history')
   const all = hosts.map(siteOf)
   const sites = [...new Set(all.filter((h) => h !== undefined))]
@@ -52,5 +52,5 @@ export function accessLines(permissions: string[], hosts: string[], t: Translate
   return [...where, ...[...kinds].map((k) => t(`extensions.access.${k}`))]
 }
 
-/** Pitter에서 아직 되지 않는 것을 쓰는지. */
+/** Whether it uses something that does not work in Pitter yet. */
 export const needsLogin = (permissions: string[]) => permissions.some((p) => p === 'identity' || p === 'identity.email')

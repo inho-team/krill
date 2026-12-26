@@ -1,3 +1,4 @@
+export { botFolder } from './bot-folder.js'
 export { pinWorktree } from './worktree-pin.js'
 export { startTerminalAgent } from './launch-preferences.js'
 export { readLinkPreview } from './link-preview.js'
@@ -37,6 +38,7 @@ export {
   createTerminal,
   createTerminalAt,
   listProjectGroups,
+  inRepo,
   listRepos,
   listTerminals,
   listTerminalsPage,
@@ -174,6 +176,7 @@ export {
   type StartScrcpyOptions,
 } from './scrcpy.js'
 export { imagePath, readChatImage, withImages } from './chat-image.js'
+export { answerParts } from './answer-parts.js'
 export { readAgentVisual, type VisualLang } from './visual-read.js'
 export {
   computerNotSent,

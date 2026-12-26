@@ -1,76 +1,76 @@
-# M4 파일 편집과 충돌 해결 결과
+# M4 editing files and resolving conflicts results
 
-2026-12-24에 orca 1.4.318에서 확인했다. 설계는 [끝까지 하기 설계 5절](../superpowers/specs/2026-12-23-krill-finish-work-design.md), 계획은 [M4 계획](../superpowers/plans/2026-12-24-pitter-m4-edit-conflicts.md)에 있다.
+Checked on 2026-12-24 with orca 1.4.318. The design is [section 5 of the finishing work design](../superpowers/specs/2026-12-23-krill-finish-work-design.md), and the plan is the [M4 plan](../superpowers/plans/2026-12-24-pitter-m4-edit-conflicts.md).
 
-## 바뀐 것
+## What changed
 
-| 전 | 지금 |
+| Before | Now |
 | --- | --- |
-| 파일을 읽기만 했다 | 고치고 저장한다. 그 사이 에이전트가 고친 파일은 덮어쓰지 않고 두 글을 나란히 보인다 |
-| 파일을 만들거나 옮기거나 지울 수 없었다 | 파일 줄의 메뉴에서 한다. 폴더는 이름을 적어야 지운다 |
-| 파일을 찾으려면 폴더를 하나씩 열어야 했다 | ⌘P로 이름을, ⌘⇧F로 내용을 찾아 그 줄로 간다 |
-| 충돌하면 "orca에서 해결하세요"라고만 했다 | Git 패널에서 충돌을 풀고, 이어 하거나, 그만두거나, 에이전트에게 맡긴다 |
+| Files could only be read | You edit and save. A file that an agent changed in the meantime is not overwritten; both texts are shown side by side |
+| Files could not be created, moved or deleted | You do it from the menu of a file row. Deleting a folder requires typing its name |
+| Finding a file meant opening folders one by one | ⌘P finds by name and ⌘⇧F by content, and takes you to the line |
+| On a conflict it only said "resolve it in orca" | In the Git panel you resolve the conflict, continue, abort, or give it to an agent |
 
-맥 창(좁은 창 포함)과 넓은 화면에서 된다. 등록한 폰의 모바일 웹에는 넣지 않았다. 폰 화면은 네이티브 앱에서 만들고, 쓸 API는 외부 주소에도 있다.
+It works in the Mac window (including narrow windows) and on wide screens. It was not added to the mobile web on registered phones. The phone screen is built in the native app, and the APIs it will use are also on the remote access address.
 
-## 확인한 것
+## Confirmed
 
-| 확인 | 방법 | 결과 |
+| Check | Method | Result |
 | --- | --- | --- |
-| 저장, 바뀐 파일 거절, 만들기·옮기기·지우기·찾기 | 적합성 `files` | macOS 두 대와 Windows 통과 |
-| merge·rebase·cherry-pick·revert를 풀기, 이어 하기, 그만두기 | 적합성 `conflict`. 실제 충돌을 만든다 | macOS 두 대와 Windows 통과 |
-| 고치는 사이 바뀐 파일을 덮어쓰지 않기 | e2e `edit`, 실제 서버와 orca | 맥북과 Windows 통과 |
-| rebase 충돌을 화면에서 풀고 이어 하기 | e2e `conflict`, 실제 서버와 orca | 맥북과 Windows 통과 |
-| 원격 브랜치로 rebase | 적합성 `review`, 실제 GitHub 저장소 | 맥북 통과 |
-| 화면 폭 600, 820, 1440 | e2e `files-mock`, `git-mock` | 통과 |
+| Saving, rejecting a changed file, creating, moving, deleting and searching | Conformance `files` | Passed on two macOS devices and Windows |
+| Resolving, continuing and aborting merge, rebase, cherry-pick and revert | Conformance `conflict`. Makes real conflicts | Passed on two macOS devices and Windows |
+| Not overwriting a file changed while editing | e2e `edit`, real server and orca | Passed on the local Mac and Windows |
+| Resolving a rebase conflict on screen and continuing | e2e `conflict`, real server and orca | Passed on the local Mac and Windows |
+| Rebasing onto a remote branch | Conformance `review`, real GitHub repository | Passed on the local Mac |
+| Screen widths 600, 820, 1440 | e2e `files-mock`, `git-mock` | Passed |
 
-다시 돌리는 방법:
+How to run it again:
 
-- 적합성: `PITTER_CONFORMANCE_HOST=<기기> pnpm --filter @pitter/orca-client conformance conflict`
-- 화면: `apps/web`에서 `PITTER_E2E_PORT=47970 PITTER_E2E_HOST=<기기> pnpm exec playwright test conflict.spec --project chromium`
+- Conformance: `PITTER_CONFORMANCE_HOST=<device> pnpm --filter @pitter/orca-client conformance conflict`
+- Screen: in `apps/web`, `PITTER_E2E_PORT=47970 PITTER_E2E_HOST=<device> pnpm exec playwright test conflict.spec --project chromium`
 
-## 메모리
+## Memory
 
-M4 전(`5b5999c`)과 후의 데스크톱 앱을 번갈아 세 번씩 띄우고, 앱 전체 프로세스의 작업 집합을 더했다. 가짜 데이터 화면이고 창은 숨겼다. 공유 메모리가 겹쳐 세어졌을 수 있다.
+The desktop app before (`5b5999c`) and after M4 was started alternately three times each, and the working sets of all app processes were added up. The screen used fake data and the window was hidden. Shared memory may be counted more than once.
 
-| 상태 | 전(MB) | 후(MB) |
+| State | Before (MB) | After (MB) |
 | --- | --- | --- |
-| 파일 목록 | 556, 547, 548 | 549, 549, 552 |
-| 파일 읽기 | 568, 560, 560 | 562, 563, 566 |
-| 편집기 열기 | 없음 | 570, 571, 575 |
+| File list | 556, 547, 548 | 549, 549, 552 |
+| Reading a file | 568, 560, 560 | 562, 563, 566 |
+| Opening the editor | None | 570, 571, 575 |
 
-파일을 고치지 않으면 차이가 측정할 때마다 생기는 흔들림보다 작다. 작은 파일 하나의 편집기를 열면 읽을 때보다 8~9MB 는다. 큰 파일이나 여러 탭은 재지 않았다. 편집기 코드는 고칠 때만 받고, 처음 받는 코드는 38KB 늘었다.
+Without editing a file, the difference is smaller than the variation between measurements. Opening the editor for one small file uses 8–9MB more than reading. Large files and several tabs were not measured. The editor code is loaded only when editing, and the code loaded at first grew by 38KB.
 
-## 확인하다 찾아 고친 결함
+## Defects found and fixed during the check
 
-- `여기로 rebase`가 커밋 id를 넘겨 전부터 늘 실패했다. 원격 브랜치가 붙은 커밋에서만 켜고 그 이름을 넘긴다.
-- 충돌 파일을 스테이지하면 `<<<<<<<`가 남아도 해결한 것이 됐다. 충돌 파일은 `해결함`으로만 풀게 했다.
-- 멈춘 revert를 알아보지 못했다.
-- 저장 확인 창의 글자가 어두운 화면에서 검게 보였다.
-- 820 폭에서 파일 메뉴가 창 끝에 붙었다.
+- `Rebase here` passed a commit id and had always failed. It is now enabled only on commits with a remote branch and passes that name.
+- Staging a conflicted file marked it resolved even if `<<<<<<<` remained. Conflicted files can now be resolved only with `Mark resolved`.
+- A stopped revert was not recognized.
+- Text in the save confirmation window looked black on a dark screen.
+- At a width of 820, the file menu touched the edge of the window.
 
-## 알아 둘 orca 동작
+## orca behavior to know
 
-- `git.status`는 `git.conflict-operation.revert.v1`을 밝히지 않은 클라이언트에 멈춘 revert를 `unknown`으로 알린다.
-- 이어 하기에서 보던 지점이 맞는지는 rebase만 확인한다. 나머지는 작업 종류만 본다. Pitter 서버가 네 작업 모두에서 먼저 대조한다.
-- `git.pull`과 rebase는 충돌로 멈춰도 오류로 답한다. 상태를 다시 읽어야 충돌인지 안다.
-- `git.rebaseFromBase`는 원격 브랜치 이름만 받는다.
-- 분리된 커밋(detached)에서는 `git.switchBranch`를 거절한다.
-- `files.writeBase64`는 새 파일만 만든다. 이미 있는 이름은 오류 코드 없이 문구로만 알린다.
-- 잘못된 정규식은 `files.search`가 `rg`의 오류 문구로 알린다.
+- `git.status` reports a stopped revert as `unknown` to clients that do not declare `git.conflict-operation.revert.v1`.
+- When continuing, only rebase checks that you are at the point you were viewing. The others look only at the kind of operation. The Pitter server compares first for all four.
+- `git.pull` and rebase answer with an error even when they stop on a conflict. The status has to be read again to know that it is a conflict.
+- `git.rebaseFromBase` accepts only remote branch names.
+- On a detached commit, `git.switchBranch` is refused.
+- `files.writeBase64` creates only new files. For an existing name it reports only text, without an error code.
+- For an invalid regular expression, `files.search` reports the error text from `rg`.
 
-## 지킨 것
+## Rules kept
 
-- 조건 없는 덮어쓰기는 쓰지 않는다. 그럴 수 없는 기기에서는 편집을 끈다.
-- 저장, 이어 하기, 그만두기의 결과를 모르면 다시 보내지 않는다. 모른다고 알리고 다시 읽는다.
-- 화면이 본 지점이 바뀌었으면 이어 하지도, 그만두지도 않는다.
-- 저장하지 않은 글이 있는 파일은 해결한 것으로 받지 않는다.
+- Unconditional overwriting is never used. On devices where that cannot be ensured, editing is turned off.
+- If the result of a save, continue or abort is unknown, it is not sent again. It says that it is unknown and reads again.
+- If the point the screen was viewing has changed, it neither continues nor aborts.
+- A file with unsaved text is not accepted as resolved.
 
-## 한계
+## Limits
 
-- 충돌은 편집기에서 글로 고친다. 양쪽을 줄 단위로 고르는 화면은 없다.
-- 충돌 표시를 확인한 뒤 스테이지하기까지 짧은 틈이 있다.
-- rebase가 빈 커밋에서 멈추면 건너뛰는 RPC가 없어 터미널 명령을 알려 준다.
-- 멈춘 작업을 알아내지 못한 기기에서는 그만두기를 끈다.
-- 맥미니에서는 적합성 시험만 했고 화면으로는 확인하지 않았다.
-- 설치본이 아니라 같은 코드로 띄운 시험 서버에서 확인했다.
+- Conflicts are fixed as text in the editor. There is no screen for choosing sides line by line.
+- There is a short gap between checking for conflict markers and staging.
+- If a rebase stops at an empty commit, there is no RPC to skip it, so it shows a terminal command.
+- On devices where the stopped operation cannot be determined, abort is turned off.
+- On the remote Mac only the conformance tests were run; it was not checked on screen.
+- This was checked on a test server started from the same code, not on the installed build.

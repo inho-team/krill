@@ -1,7 +1,7 @@
 import type { Cdp } from './cdp.js'
 import type { AxNode, FrameInput } from './tree.js'
 
-/** 문서 하나를 가리키는 자리. 문서가 바뀌면 loaderId가 바뀐다. */
+/** Points to one document. When the document changes, loaderId changes. */
 export type FrameRef = { sessionId: string | undefined; frameId: string; loaderId: string }
 export type Page = { root: FrameInput; frames: Map<FrameInput, FrameRef> }
 
@@ -30,14 +30,14 @@ const cross = (a: Rect, b: Rect): Rect => {
 }
 const flat = (t: FrameTree): FrameTree['frame'][] => [t.frame, ...(t.childFrames ?? []).flatMap(flat)]
 
-/** 페이지와 다른 프로세스의 iframe까지 한 묶음으로 본다. */
+/** Treats a page and its iframes in other processes as one bundle. */
 export class Frames {
-  /** 다른 프로세스 iframe의 세션 → 부모 세션. 부모가 늘 앞에 있다. */
+  /** Session of an out-of-process iframe → parent session. Parents always come first. */
   private readonly children = new Map<string, string | undefined>()
   private readonly off: () => void
   private disposed = false
 
-  /** setup은 새 세션마다 문서가 실행되기 전에 부른다. 이미 열려 있던 iframe에 붙었으면 open이 참이다. */
+  /** setup is called for each new session before its document runs. open is true when attached to an iframe that was already open. */
   constructor(
     private readonly cdp: Cdp,
     private readonly setup: (sessionId: string | undefined, open: boolean) => Promise<void>,
@@ -62,8 +62,8 @@ export class Frames {
         { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'iframe' }] },
         sessionId,
       )
-    // iframe이 열리는 도중에 켜면 그 iframe이 멈춰 페이지의 로딩이 끝나지 않는 때가 있다(다시 읽어야 풀린다).
-    // 로딩 중이면 맨 위 페이지부터 다루고, iframe에는 다 열린 뒤에 붙는다.
+    // Turning this on while an iframe is opening sometimes freezes that iframe and the page never finishes loading (only a reload frees it).
+    // While loading, handle the top page first and attach to iframes after everything has opened.
     const loaded = sessionId === undefined ? this.cdp.loaded?.() : undefined
     if (!loaded) return void (await follow())
     void loaded.then(() => (this.disposed ? undefined : follow())).catch(() => {})
@@ -91,7 +91,7 @@ export class Frames {
     return flat(frameTree).map((f) => ({ ...f, url: f.url + (f.urlFragment ?? '') }))
   }
 
-  /** 모든 프레임의 접근성 트리와, 어느 요소가 화면에 보이는지를 모은다. */
+  /** Collects the accessibility trees of all frames and which elements are visible on screen. */
   async read(): Promise<Page> {
     const frames = new Map<FrameInput, FrameRef>()
     const byId = new Map<string, FrameInput>()
@@ -127,7 +127,7 @@ export class Frames {
         const view = sessionId === undefined ? await this.viewport() : await this.ownerView(top, sessionId, byId, views)
         await this.measure(sessionId, top, view, byId, views)
       } catch (e) {
-        // 읽는 사이 사라진 iframe은 건너뛴다. 맨 위 페이지의 실패는 알린다.
+        // Skip iframes that disappeared while reading. Report failures of the top page.
         if (sessionId === undefined) throw e
       }
     }
@@ -140,7 +140,7 @@ export class Frames {
     return { origin: all, clip: all }
   }
 
-  /** 다른 프로세스 iframe이 부모 안에서 차지하는 자리. 부모에 잇는 일도 함께 한다. */
+  /** The area an out-of-process iframe takes up inside its parent. Also links it to the parent. */
   private async ownerView(
     frameId: string,
     sessionId: string,
@@ -177,7 +177,7 @@ export class Frames {
       }>,
       this.cdp.send('Page.getLayoutMetrics', {}, sessionId),
     ])
-    // 좌표는 화면 픽셀이라 배율로 나눈다.
+    // Coordinates are in screen pixels, so divide by the scale.
     const scale = metrics.visualViewport.clientWidth / metrics.cssVisualViewport.clientWidth || 1
     const visit = (index: number, at: { origin: Rect; clip: Rect }): void => {
       const doc = documents[index]
@@ -191,7 +191,7 @@ export class Frames {
           for (let k = 0; k < attrs.length; k += 2) if (strings[attrs[k]!] === name) return strings[attrs[k + 1]!]
           return undefined
         }
-        // 값을 보이게 바꾼 비밀번호 칸도 가린다.
+        // Also mask password fields that were switched to show their value.
         if (get('type')?.toLowerCase() === 'password' || /password/i.test(get('autocomplete') ?? ''))
           input.passwords.add(ids[i]!)
       })

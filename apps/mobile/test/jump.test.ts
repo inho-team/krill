@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { findJumps, jumpItems } from '../src/state/jump'
+import { findJumps, jumpItems, roomJumps } from '../src/state/jump'
 import { applyMessage, applyTree, EMPTY, type Lists } from '../src/state/lists'
 import { greeting, trees } from './fixture'
 
@@ -46,4 +46,18 @@ test('묻지 않으면 종류마다 다섯 개, 물으면 제목 앞에서 맞�
   expect(findJumps(items, '없는말')).toEqual([])
   const chat = jumpItems(lists(), '비서')
   expect(findJumps(chat, 'git log')[0]?.title).toBe('서하')
+})
+
+test('숨긴 저장소의 대화는 찾기에 나오지 않는다', () => {
+  const l = lists()
+  l.sessions = Object.fromEntries(
+    Object.entries(l.sessions).map(([h, all]) => [h, all.map((s) => ({ ...s, hidden: true as const }))]),
+  )
+  expect(jumpItems(l, '비서').filter((x) => x.group === 'chats')).toEqual([])
+})
+
+test('finds a channel by name or #name', () => {
+  const rooms = roomJumps([{ id: 'r1', name: 'release', leadId: 'a', participants: [] }])
+  expect(findJumps(rooms, '#rel').map((x) => x.to)).toEqual([{ kind: 'room', id: 'r1' }])
+  expect(findJumps(rooms, 'release')).toHaveLength(1)
 })

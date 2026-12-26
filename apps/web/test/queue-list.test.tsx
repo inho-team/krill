@@ -8,7 +8,7 @@ import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js
 
 const card = (id: string, more: Partial<QueuedMessage> = {}): QueuedMessage => ({
   id,
-  text: `글 ${id}`,
+  text: `Text ${id}`,
   version: `${id}-1`,
   state: 'waiting',
   held: false,
@@ -51,7 +51,7 @@ const rewrite = (id: string, value: string) => {
   fireEvent.change(of(id).getByRole('textbox'), { target: { value } })
 }
 
-test('카드가 보낸 순서대로 보이고, 셋을 넘으면 접는다', async () => {
+test('cards appear in the order sent, and collapse past three', async () => {
   const { show } = await setup({ messages: [card('a', { files: ['a.png'] }), card('b')], paused: false })
   expect(list()).toEqual(['a', 'b'])
   expect(of('a').getByText('a.png')).toBeTruthy()
@@ -63,7 +63,7 @@ test('카드가 보낸 순서대로 보이고, 셋을 넘으면 접는다', asyn
   expect(document.querySelector('[data-queue]')).toBeNull()
 })
 
-test('대기열이 없는 갱신은 카드를 지우지 않는다', async () => {
+test('an update without a queue does not remove the cards', async () => {
   const { fake } = await setup({ messages: [card('a')], paused: false })
   await act(async () =>
     fake.emit({ v: 1, type: 'agent.items', hostId: 'h1', sessionId: 's1', items: [], removed: [], working: true }),
@@ -71,7 +71,7 @@ test('대기열이 없는 갱신은 카드를 지우지 않는다', async () => 
   expect(list()).toEqual(['a'])
 })
 
-test('빼기는 목록에서 사라질 때까지 기다린다', async () => {
+test('remove waits until it disappears from the list', async () => {
   const { show, sent, reply } = await setup({ messages: [card('a'), card('b')], paused: false })
   press('a', '빼기')
   expect(sent().at(-1)?.action).toEqual({ op: 'remove', messageId: 'a' })
@@ -83,7 +83,7 @@ test('빼기는 목록에서 사라질 때까지 기다린다', async () => {
   expect(list()).toEqual(['b'])
 })
 
-test('결과를 모르면 알리고 다시 누를 수 있다. 이미 전달됐으면 입력창에 알린다', async () => {
+test('an unknown result is reported and can be pressed again; if already delivered, the composer is told', async () => {
   const { reply } = await setup({ messages: [card('a')], paused: false })
   press('a', '지금 보내기')
   await reply('outcome_unknown')
@@ -93,55 +93,55 @@ test('결과를 모르면 알리고 다시 누를 수 있다. 이미 전달됐�
   expect(screen.getByRole('alert').textContent).toMatch(/이미 전달됐거나/)
 })
 
-test('고치면 처음 본 판과 함께 보내고, 취소하면 원래 글이 남는다', async () => {
+test('an edit is sent with the version first seen, and cancelling keeps the original text', async () => {
   const { sent, reply, show } = await setup({ messages: [card('a')], paused: false })
-  rewrite('a', '다른 글')
+  rewrite('a', 'other text')
   fireEvent.click(of('a').getByRole('button', { name: '취소' }))
-  expect(of('a').getByText('글 a')).toBeTruthy()
+  expect(of('a').getByText('Text a')).toBeTruthy()
   expect(sent()).toHaveLength(0)
-  rewrite('a', '고친 글')
+  rewrite('a', 'edited text')
   fireEvent.keyDown(of('a').getByRole('textbox'), { key: 'Enter', isComposing: true })
   expect(sent()).toHaveLength(0)
   fireEvent.keyDown(of('a').getByRole('textbox'), { key: 'Enter' })
-  expect(sent().at(-1)?.action).toEqual({ op: 'edit', messageId: 'a', version: 'a-1', text: '고친 글' })
-  await show([card('a', { text: '고친 글', version: 'a-2' })])
+  expect(sent().at(-1)?.action).toEqual({ op: 'edit', messageId: 'a', version: 'a-1', text: 'edited text' })
+  await show([card('a', { text: 'edited text', version: 'a-2' })])
   await reply()
-  expect(of('a').getByText('고친 글')).toBeTruthy()
+  expect(of('a').getByText('edited text')).toBeTruthy()
   expect(of('a').queryByRole('textbox')).toBeNull()
   expect(composer().value).toBe('')
 })
 
-test('고치는 사이 전달되면 쓰던 글을 입력창으로 옮긴다', async () => {
+test('if delivered while being edited, the text moves to the composer', async () => {
   const { show } = await setup({ messages: [card('a')], paused: false })
-  fireEvent.change(composer(), { target: { value: '먼저 쓴 글' } })
-  rewrite('a', '고치던 글')
+  fireEvent.change(composer(), { target: { value: 'written first' } })
+  rewrite('a', 'being edited')
   await show([])
-  expect(composer().value).toBe('먼저 쓴 글\n고치던 글')
+  expect(composer().value).toBe('written first\nbeing edited')
   expect(screen.getByRole('alert').textContent).toMatch(/입력창으로 옮겼어요/)
 })
 
-test('저장하는 사이 전달되면 결과를 보고 한 번만 옮긴다', async () => {
+test('if delivered while saving, moves the text only once after seeing the result', async () => {
   const { show, reply } = await setup({ messages: [card('a')], paused: false })
-  rewrite('a', '고친 글')
+  rewrite('a', 'edited text')
   fireEvent.click(of('a').getByRole('button', { name: '저장' }))
   await show([])
   expect(composer().value).toBe('')
   await reply('request_gone')
-  expect(composer().value).toBe('고친 글')
+  expect(composer().value).toBe('edited text')
 })
 
-test('다른 화면이 먼저 고쳤으면 덮어쓰지 않고 쓰던 글을 옮긴다', async () => {
+test('if another screen edited it first, does not overwrite and moves the text', async () => {
   const { show, reply, sent } = await setup({ messages: [card('a')], paused: false })
-  rewrite('a', '내 글')
-  await show([card('a', { text: '남의 글', version: 'a-2' })])
+  rewrite('a', 'my text')
+  await show([card('a', { text: 'their text', version: 'a-2' })])
   fireEvent.click(of('a').getByRole('button', { name: '저장' }))
   expect(sent().at(-1)?.action).toMatchObject({ version: 'a-1' })
   await reply('conflict')
-  expect(of('a').getByText('남의 글')).toBeTruthy()
-  expect(composer().value).toBe('내 글')
+  expect(of('a').getByText('their text')).toBeTruthy()
+  expect(composer().value).toBe('my text')
 })
 
-test('멈춘 대기열은 이어 보낸다. 다시 멈추면 단추가 다시 살아난다', async () => {
+test('a paused queue can resume, and the button works again when it pauses again', async () => {
   const { show, sent, reply } = await setup({ messages: [card('a')], paused: true })
   const resume = () => screen.getByRole<HTMLButtonElement>('button', { name: '이어 보내기' })
   fireEvent.click(resume())
@@ -154,7 +154,7 @@ test('멈춘 대기열은 이어 보낸다. 다시 멈추면 단추가 다시 �
   expect(resume().disabled).toBe(false)
 })
 
-test('고칠 수 없는 메시지에는 고치기가 없고, 폰에서는 동작을 메뉴 하나로 모은다', async () => {
+test('messages that cannot be edited have no edit, and phones gather the actions in one menu', async () => {
   await setup({ messages: [card('a', { editable: false, held: true })], paused: false }, true)
   expect(of('a').queryByRole('button', { name: '빼기' })).toBeNull()
   press('a', '메시지 동작')
@@ -163,7 +163,7 @@ test('고칠 수 없는 메시지에는 고치기가 없고, 폰에서는 동작
   expect(of('a').getByText(/저절로 보내지 않아요/)).toBeTruthy()
 })
 
-test('데스크톱에서는 보내기에만 글자가 보이고 각 단추의 이름과 툴팁이 남는다', async () => {
+test('on desktop only Send shows text, and every button keeps its name and tooltip', async () => {
   await setup({ messages: [card('a')], paused: false })
   for (const name of ['지금 보내기', '고치기', '빼기']) {
     const button = of('a').getByRole('button', { name })
@@ -174,16 +174,16 @@ test('데스크톱에서는 보내기에만 글자가 보이고 각 단추의 �
 
 const grip = (id: string) => of(id).getByRole('button', { name: '순서 바꾸기' })
 
-test('손잡이에서 화살표 키로 옮긴다. 기기가 받기 전에도 새 순서로 보이고 포커스가 따라간다', async () => {
+test('arrow keys on the handle move it, the new order shows before the device accepts it, and focus follows', async () => {
   const cards = [card('a'), card('b'), card('c'), card('d')]
   const { sent, reply, show } = await setup({ messages: cards, paused: false, movable: true })
   grip('c').focus()
   fireEvent.keyDown(grip('c'), { key: 'ArrowDown' })
   expect(sent().at(-1)?.action).toEqual({ op: 'move', messageId: 'c', side: 'after', anchorId: 'd' })
-  // 접힌 자리로 옮기면 펼친다.
+  // Moving into the collapsed part expands it.
   expect(list()).toEqual(['a', 'b', 'd', 'c'])
   expect(document.activeElement).toBe(grip('c'))
-  // 앞의 결과가 오기 전에는 또 보내지 않는다.
+  // Does not send again before the earlier result arrives.
   fireEvent.keyDown(grip('c'), { key: 'ArrowUp' })
   expect(sent()).toHaveLength(1)
   await reply()
@@ -193,11 +193,11 @@ test('손잡이에서 화살표 키로 옮긴다. 기기가 받기 전에도 새
   expect(sent()).toHaveLength(1)
 })
 
-test('끌어서 옮기고, 그 사이 목록이 바뀌었으면 되돌리고 알린다', async () => {
+test('dragging moves it, and if the list changed meanwhile it reverts and says so', async () => {
   const { sent, reply } = await setup({ messages: [card('a'), card('b'), card('c')], paused: false, movable: true })
   const dataTransfer = { types: ['application/x-pitter-queue'], setData: () => {}, setDragImage: () => {} }
   const row = (id: string) => document.querySelector(`[data-queued="${id}"]`)!
-  // jsdom에서는 모든 칸의 높이가 0이라 언제나 아래쪽 절반이다.
+  // In jsdom every row has height 0, so it is always the lower half.
   fireEvent.dragStart(grip('a'), { dataTransfer })
   fireEvent.dragOver(row('b'), { dataTransfer, clientY: 1 })
   fireEvent.drop(row('b'), { dataTransfer })
@@ -208,22 +208,22 @@ test('끌어서 옮기고, 그 사이 목록이 바뀌었으면 되돌리고 알
   expect(screen.getByRole('alert').textContent).toMatch(/옮기지 못했어요/)
 })
 
-test('순서 바꾸기를 모르는 기기와 하나뿐인 대기열에는 손잡이가 없다', async () => {
+test('devices that cannot reorder and queues with a single item have no handle', async () => {
   const { show } = await setup({ messages: [card('a'), card('b')], paused: false })
   expect(of('a').queryByRole('button', { name: '순서 바꾸기' })).toBeNull()
   await show([card('a')])
   expect(of('a').queryByRole('button', { name: '순서 바꾸기' })).toBeNull()
 })
 
-test('작업 중에는 같은 단추로 초안을 보내고 두 번째 클릭으로 정지하지 않는다', async () => {
+test('while working, the same button sends the draft, and a second click does not stop', async () => {
   const { fake } = await setup({ messages: [], paused: false })
   const stop = () => screen.getByRole('button', { name: /정지/ })
   const primary = stop()
-  fireEvent.change(composer(), { target: { value: '다음 일' } })
+  fireEvent.change(composer(), { target: { value: 'next task' } })
   expect(screen.queryByRole('button', { name: /정지/ })).toBeNull()
   expect(screen.getByRole('button', { name: '보내기' })).toBe(primary)
   fireEvent.click(primary, { detail: 1 })
-  expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.send', text: '다음 일' })
+  expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.send', text: 'next task' })
   expect(stop()).toBe(primary)
   fireEvent.click(primary, { detail: 2 })
   expect(fake.sent.some((m) => m.type === 'agent.stop')).toBe(false)
@@ -231,18 +231,18 @@ test('작업 중에는 같은 단추로 초안을 보내고 두 번째 클릭으
   expect(fake.sent.at(-1)?.type).toBe('agent.stop')
 })
 
-test('작성창에서 조합 중이거나 누르고 있는 Esc는 무시하고 새로 누르면 초안을 남기고 정지한다', async () => {
+test('in the composer, ignores Esc during composition or while held, and a fresh press keeps the draft and stops', async () => {
   const { fake } = await setup({ messages: [], paused: false })
-  fireEvent.change(composer(), { target: { value: '다음 일' } })
+  fireEvent.change(composer(), { target: { value: 'next task' } })
   fireEvent.keyDown(composer(), { key: 'Escape', isComposing: true })
   fireEvent.keyDown(composer(), { key: 'Escape', repeat: true })
   expect(fake.sent.some((m) => m.type === 'agent.stop')).toBe(false)
   fireEvent.keyDown(composer(), { key: 'Escape' })
   expect(fake.sent.at(-1)?.type).toBe('agent.stop')
-  expect(composer().value).toBe('다음 일')
+  expect(composer().value).toBe('next task')
 })
 
-test('다른 탭에 있는 동안 받은 첫 답변 앞에 한 번만 표시한다', async ({ onTestFinished }) => {
+test('marks once before the first answer received while on another tab', async ({ onTestFinished }) => {
   const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   onTestFinished(() => {
     focus.mockRestore()
@@ -272,28 +272,28 @@ test('다른 탭에 있는 동안 받은 첫 답변 앞에 한 번만 표시한�
   expect(screen.queryByText('새 메시지')).toBeNull()
 })
 
-test('보조 전송 키로 한 번만 바로 보내고 빈 작성창에서는 대기열 첫 글을 한 번만 보낸다', async () => {
+test('the alternate send key sends right away only once, and in an empty composer only the first queued message once', async () => {
   const { fake, sent, show } = await setup({ messages: [card('a'), card('b')], paused: false })
   const key = { key: 'Enter', ctrlKey: true }
-  fireEvent.change(composer(), { target: { value: '지금' } })
+  fireEvent.change(composer(), { target: { value: 'now' } })
   fireEvent.keyDown(composer(), { ...key, repeat: true })
   fireEvent.keyDown(composer(), { ...key, keyCode: 229 })
   expect(fake.sent.some((m) => m.type === 'agent.send')).toBe(false)
   fireEvent.keyDown(composer(), key)
-  expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.send', text: '지금', immediate: true })
+  expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.send', text: 'now', immediate: true })
   fireEvent.keyDown(composer(), key)
   fireEvent.keyDown(composer(), key)
   expect(sent().map((m) => m.action)).toEqual([{ op: 'send', messageId: 'a' }])
   await show([card('b')])
   fireEvent.keyDown(composer(), { ...key, repeat: true })
   expect(sent()).toHaveLength(1)
-  fireEvent.change(composer(), { target: { value: '보존' } })
+  fireEvent.change(composer(), { target: { value: 'keep this' } })
   fireEvent.keyDown(composer(), { ...key, shiftKey: true })
   expect(sent().at(-1)?.action).toEqual({ op: 'send', messageId: 'b' })
-  expect(composer().value).toBe('보존')
+  expect(composer().value).toBe('keep this')
 })
 
-test('첫 글을 단축키로 보낼 수 없을 때 다음 글도 보내지 않는다', async () => {
+test('when the first message cannot be sent with the shortcut, the next is not sent either', async () => {
   const { show, sent } = await setup({ messages: [], paused: false })
   const key = { key: 'Enter', ctrlKey: true }
   for (const props of [
@@ -313,7 +313,7 @@ test('첫 글을 단축키로 보낼 수 없을 때 다음 글도 보내지 않�
   expect(sent().at(-1)?.action).toEqual({ op: 'send', messageId: 'a' })
 })
 
-test('작업 중에 명령과 자동 실행을 보내지 않고 다음 차례일 때만 에이전트를 바꾼다', async () => {
+test('does not send commands or automatic runs while working, and switches the agent only when next in line', async () => {
   const messages = [
     card('a', { held: true }),
     card('b', { targetAgent: 'codex' }),

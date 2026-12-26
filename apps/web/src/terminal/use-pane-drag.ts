@@ -12,7 +12,7 @@ function stripTarget(e: PointerEvent, root: HTMLElement) {
   const row = hit?.closest('.workspace-tabs')
   if (!row || !hit?.closest('.tab-strip, .tab-add, .tab-drag-space')) return
   const tabs = Array.from(row.querySelectorAll<HTMLElement>('.tab-strip [data-tab]'))
-  // 탭이 넘치면 추가 단추 아래에도 화면에서 잘린 탭이 있을 수 있다.
+  // When tabs overflow, a clipped tab may lie under the add button too.
   const end = hit.closest<HTMLElement>('.tab-add, .tab-drag-space')
   const node = end ? tabs.at(-1) : (tabs.find((t) => t.getBoundingClientRect().right >= e.clientX) ?? tabs.at(-1))
   if (!node?.dataset.tab) return

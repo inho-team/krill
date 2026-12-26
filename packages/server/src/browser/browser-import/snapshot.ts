@@ -18,7 +18,7 @@ const mark = async (path: string) => {
     throw e
   }
 }
-/** 쓰다 만 거래가 있으면 본 파일만으로는 맞지 않는다. */
+/** With an unfinished transaction, the main file alone is not consistent. */
 const isHot = async (db: string) => {
   const f = await open(`${db}-journal`).catch((e: unknown) => {
     if (missing(e)) return undefined
@@ -43,7 +43,7 @@ const running = (pid: number) => {
   }
 }
 
-/** 가져오는 중에 강제로 끝난 앱이 남긴 복사본을 지운다. 켜져 있는 다른 Pitter의 것은 두고 간다. */
+/** Deletes copies left by an app that was killed during an import. Those of another running Pitter are left alone. */
 export async function sweepCopies(dir = tmpdir()): Promise<void> {
   for (const name of await readdir(dir).catch(() => [])) {
     const pid = name.startsWith(COPIES) ? /^(\d+)-/.exec(name.slice(COPIES.length))?.[1] : undefined
@@ -51,7 +51,7 @@ export async function sweepCopies(dir = tmpdir()): Promise<void> {
   }
 }
 
-/** 다른 브라우저가 쓰고 있는 SQLite를 임시 폴더에 복사해 읽고, 복사본을 지운다. */
+/** Copies a SQLite file that another browser is using to a temporary folder, reads it, and deletes the copy. */
 export async function readCopy<T>(path: string, read: (db: DatabaseSync) => T): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), `${COPIES}${process.pid}-`))
   const copy = join(dir, basename(path))

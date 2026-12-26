@@ -5,7 +5,7 @@ import { SIZES } from './tokens'
 
 export type FieldProps = ComponentProps<typeof TextInput> & { label: string; hint?: string }
 
-/** 이름이 붙은 글 칸. */
+/** A labeled text field. */
 export function Field({ label, hint, ...input }: FieldProps) {
   const colors = useColors()
   return (
@@ -38,7 +38,7 @@ export function Field({ label, hint, ...input }: FieldProps) {
   )
 }
 
-/** 고른 표시. 하나만 고르면 동그라미, 여러 개면 네모다. */
+/** The selection mark. A circle for a single choice, a square for several. */
 export function Mark({ on, square = false }: { on: boolean; square?: boolean }) {
   const colors = useColors()
   return (
@@ -61,7 +61,7 @@ export function Mark({ on, square = false }: { on: boolean; square?: boolean }) 
   )
 }
 
-/** 여럿 가운데 하나를 고르는 줄. 카드 안에 쌓는다. */
+/** A row for picking one of several. Stacked inside a card. */
 export function Choice({
   label,
   help,
@@ -73,7 +73,7 @@ export function Choice({
   label: string
   help?: string
   on: boolean
-  /** 카드의 첫 줄이면 위 선을 긋지 않는다. */
+  /** On the first row of a card, no line is drawn above. */
   first?: boolean
   disabled?: boolean
   onPress(): void
@@ -111,7 +111,7 @@ export function Choice({
   )
 }
 
-/** 고른 것만 보이다가 누르면 펼쳐지는 고르기. 고를 것이 많은 칸에 쓴다. */
+/** A picker that shows only the choice and expands when tapped. For fields with many options. */
 export function Picker({
   label,
   value,
@@ -123,12 +123,12 @@ export function Picker({
 }: {
   label: string
   value: string
-  /** 아직 고르지 않았을 때 보일 글. */
+  /** The text to show when nothing is chosen yet. */
   placeholder?: string
   options: { id: string; label: string; help?: string; disabled?: boolean }[]
   disabled?: boolean
   onPick(id: string): void
-  /** 펼치거나 접었다. 좁은 곳에서 다른 것을 접을 때 쓴다. */
+  /** Expanded or collapsed. Used to collapse other things where space is tight. */
   onOpen?(open: boolean): void
 }) {
   const colors = useColors()
@@ -156,7 +156,7 @@ export function Picker({
           accessibilityState={{ expanded: open, disabled }}
           disabled={disabled}
           onPress={() => {
-            // 펼친 줄이 자판에 가리지 않게 한다.
+            // Keep the expanded rows from being covered by the keyboard.
             if (!open) Keyboard.dismiss()
             turn(!open)
           }}
@@ -200,7 +200,7 @@ export function Picker({
   )
 }
 
-/** 여럿을 함께 고르는 줄. */
+/** A row for picking several together. */
 export function Check({
   label,
   help,
@@ -212,7 +212,7 @@ export function Check({
   label: string
   help?: string
   on: boolean
-  /** 카드의 첫 줄이면 위 선을 긋지 않는다. */
+  /** On the first row of a card, no line is drawn above. */
   first?: boolean
   disabled?: boolean
   onPress(): void
@@ -250,7 +250,7 @@ export function Check({
   )
 }
 
-/** 색 견본에서 하나를 고른다. names는 화면 낭독기가 읽을 색 이름이다. */
+/** Picks one color swatch. names are the color names a screen reader reads. */
 export function Swatches<T extends string>({
   colors: list,
   names,
@@ -289,7 +289,7 @@ export function Swatches<T extends string>({
               height: 32,
               borderRadius: 16,
               backgroundColor: c.css,
-              // 색이 없는 견본은 고르지 않았을 때도 테두리가 있어야 보인다.
+              // A swatch without a color needs a border to be visible even when not chosen.
               borderWidth: c.id === value ? 3 : c.css === 'transparent' ? 1 : 0,
               borderColor: c.id === value ? colors.strong : colors.lineControl,
             }}

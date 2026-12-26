@@ -23,13 +23,13 @@ export default function Diff() {
   const insets = useSafeAreaInsets()
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [turn, setTurn] = useState(0)
-  // 파일 보기에서 고른 글자 크기와 줄 바꿈을 따른다.
+  // Follow the text size and line wrapping chosen in the file view.
   const [fontSize] = useState(codeFont)
   const [wrap] = useState(codeWrap)
   const isStaged = staged === '1'
   const colors = useColors()
   const linked = useConnection().phase.kind === 'connected'
-  /** 버리기 전 확인. fresh면 새 파일이라 디스크에서 사라진다. */
+  /** Confirmation before discarding. If fresh, it is a new file and disappears from the disk. */
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -38,7 +38,7 @@ export default function Diff() {
     setBusy(true)
     setProblem('')
     try {
-      // 지금 상태를 확인하고 그 상태일 때만 버린다.
+      // Check the current state and discard only if it is still that state.
       const now = await source.discardable()
       const mine = now.find((c) => c.path === path && (c.area === 'staged') === isStaged)
       if (!mine) return setProblem(t('discard.gone'))
@@ -68,7 +68,7 @@ export default function Diff() {
 
   const view = useMemo(() => (loaded.state === 'ready' ? diffView(loaded.diff) : undefined), [loaded])
   const rows = useMemo(() => (view?.state === 'text' ? shownDiff(view.rows) : []), [view])
-  // 바탕이 비었으면 새로 생긴 파일이다.
+  // An empty base means a newly created file.
   const fresh = loaded.state === 'ready' && loaded.diff.kind === 'text' && loaded.diff.original === '' && !isStaged
   return (
     <Screen

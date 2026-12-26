@@ -18,7 +18,7 @@ import {
 import { joinPath, nameOf, parentOf, type RemoteFiles } from '@pitter/connections/files'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import type * as z from 'zod'
-import { ko } from 'zod/locales'
+import { en } from 'zod/locales'
 import type { ConnectionPhone } from './connection-routes.js'
 import { ConnectionRefused } from './connections-store.js'
 import { fileError, refuse } from './file-errors.js'
@@ -46,14 +46,14 @@ const STATUS: Partial<Record<FileFailure, 403 | 404 | 409 | 502 | 500>> = {
 }
 
 /**
- * 저장한 서버의 파일과 전송. 폰에서 운영 연결은 관리 잠금을 푼 뒤에만 연다.
- * 전송과 이 컴퓨터의 폴더는 컴퓨터의 파일 전부를 보이므로 폰에서는 늘 잠금을 푼 뒤에 쓴다.
+ * Files and transfers of saved servers. On phones, production connections open only after the admin lock is opened.
+ * Transfers and this computer's folders show all of the computer's files, so on phones they always require the lock to be opened.
  */
 export function mountRemoteFileRoutes(app: Hono, s: FileServices, phone?: ConnectionPhone): void {
-  const error = ko().localeError
+  const error = en().localeError
   const open = (c: Context) => !phone || phone.unlocked(c)
   const locked = (c: Context) =>
-    c.json({ code: 'locked', message: '원격 관리 잠금을 풀어야 한다.' } satisfies ApiError, 403)
+    c.json({ code: 'locked', message: 'The remote admin lock must be opened.' } satisfies ApiError, 403)
   const admin: MiddlewareHandler = async (c, next) => (open(c) ? next() : locked(c))
   const reply = async (c: Context, fn: () => object | Promise<object>) => {
     try {
@@ -78,23 +78,23 @@ export function mountRemoteFileRoutes(app: Hono, s: FileServices, phone?: Connec
     const message = q.error.issues.map((i) => [i.path.join('.'), i.message].filter(Boolean).join(' ')).join('; ')
     return c.json({ code: 'bad_request', message } satisfies ApiError, 400)
   }
-  /** 폰에서 잠금을 풀지 않고 운영 연결의 파일에 닿지 못하게 한다. */
+  /** Keeps phones from reaching files of a production connection without opening the lock. */
   const guard: MiddlewareHandler = async (c, next) => {
     if (open(c)) return next()
     try {
       return s.opener.production(c.req.param('id')!) ? locked(c) : next()
     } catch {
-      return c.json({ code: 'not_found', message: '연결을 찾을 수 없다.' } satisfies ApiError, 404)
+      return c.json({ code: 'not_found', message: 'The connection could not be found.' } satisfies ApiError, 404)
     }
   }
   const session = (c: Context) => {
     const found = s.sessions.find(c.req.param('id')!)
-    if (!found) throw refuse('closed', '파일용 연결이 열려 있지 않다')
+    if (!found) throw refuse('closed', 'The connection for files is not open')
     return found
   }
   const pathOf = (c: Context) => {
     const path = RemotePath.safeParse(c.req.query('path'))
-    if (!path.success) throw refuse('name', '서버의 절대 경로가 필요하다')
+    if (!path.success) throw refuse('name', 'An absolute path on the server is required')
     return path.data
   }
 
@@ -161,13 +161,13 @@ export function mountRemoteFileRoutes(app: Hono, s: FileServices, phone?: Connec
 async function* empty(): AsyncGenerator<Uint8Array> {}
 const ok = (p: Promise<void>) => p.then(() => ({ ok: true }))
 
-/** 운영 서버의 폴더는 이름을 적어야 지운다. 화면이 묻지 않고 보낸 요청도 여기서 막는다. */
+/** A folder on a production server is deleted only when its name is typed. Requests a screen sent without asking are blocked here too. */
 async function confirmed(files: RemoteFiles, q: { paths: string[]; confirm?: string | undefined }): Promise<void> {
   for (const path of q.paths) {
     if ((await files.lstat(path))?.kind !== 'dir') continue
     const name = nameOf(path)
     if (q.confirm?.normalize('NFC') !== name.normalize('NFC'))
-      throw refuse('denied', '운영 서버의 폴더는 이름을 적어야 지운다')
+      throw refuse('denied', 'To delete a folder on a production server, type its name')
     return
   }
 }

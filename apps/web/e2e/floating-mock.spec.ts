@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-test('플로팅 작업 공간의 시작 위치와 버튼 위치를 저장하고 탭을 재사용한다', async ({ page }) => {
+test('saves where the floating workspace starts and where its button is, and reuses tabs', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   const trigger = page.getByRole('button', { name: 'Floating workspace', exact: true })
   await expect(trigger).toHaveCount(0)
@@ -32,7 +32,7 @@ test('플로팅 작업 공간의 시작 위치와 버튼 위치를 저장하고 
   await expect(panel).toHaveCount(0)
   await expect(page.locator('.xterm-rows:visible').first()).toBeVisible()
 })
-test('로컬 데스크톱에서 프록시 변경을 확인하고 초기화한다', async ({ page }) => {
+test('reviews and resets a proxy change on the local desktop', async ({ page }) => {
   await page.addInitScript(() => {
     const defaults = { electronHttp1CompatibilityMode: false, httpProxyUrl: '', httpProxyBypassRules: '' }
     const network = {
@@ -62,7 +62,9 @@ test('로컬 데스크톱에서 프록시 변경을 확인하고 초기화한다
   await expect(dialog.getByRole('status')).toHaveCount(0)
 })
 
-test('진단 파일은 검토한 집계만 포함하고 알림 미리보기는 화면을 벗어나면 사라진다', async ({ page }) => {
+test('the diagnostics file contains only the reviewed totals, and the notification preview disappears on leaving the screen', async ({
+  page,
+}) => {
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
@@ -89,7 +91,9 @@ test('진단 파일은 검토한 집계만 포함하고 알림 미리보기는 �
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('데스크톱 설정의 절전 방지와 업데이트 정책을 변경하고 상태 줄에서 확인한다', async ({ page }) => {
+test('changes sleep prevention and the update policy in desktop settings and checks them in the status bar', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     let options = {
       showMenuBarIcon: true,
@@ -130,7 +134,7 @@ test('데스크톱 설정의 절전 방지와 업데이트 정책을 변경하�
     await page.getByRole('button', { name: '설정', exact: true }).click()
     await d.getByRole('button', { name: '데스크톱과 업데이트' }).click()
   }
-  // OS 알림을 꺼 두어도 새 버전을 상태 줄에서 안다.
+  // The status bar shows a new version even with OS notifications off.
   const news = page.getByRole('button', { name: '새 버전이 있어요: Pitter 9.0.0' })
   await news.click()
   await expect(page.locator('body')).toHaveAttribute('data-update-check', 'yes')
@@ -168,7 +172,9 @@ test('데스크톱 설정의 절전 방지와 업데이트 정책을 변경하�
   await expect(d.getByLabel('화면도 켜 두기', { exact: true })).toBeDisabled()
 })
 
-test('새 탭 메뉴는 설정과 탭에서 순서와 표시를 바꾸고 기본값을 복원한다', async ({ page }) => {
+test('changes the order and visibility of the new tab menu from settings and tabs, and restores defaults', async ({
+  page,
+}) => {
   await page.goto('/?mock=1&lang=ko')
   await page.locator('[data-terminal-id="t1"]').click()
   await page.getByRole('button', { name: '설정', exact: true }).click()
@@ -194,7 +200,7 @@ test('새 탭 메뉴는 설정과 탭에서 순서와 표시를 바꾸고 기본
   await expect(menu.getByRole('menuitem').first()).toContainText('터미널')
   await expect(menu.getByRole('menuitem', { name: '로그' })).toBeVisible()
 })
-test('플로팅 새 탭 메뉴는 따로 저장되며 로그와 터미널을 전환한다', async ({ page }) => {
+test('the floating new tab menu is saved separately, and logs and terminals can be switched', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
   await page.getByRole('button', { name: '설정', exact: true }).click()
   const d = page.getByRole('dialog', { name: '설정' })
@@ -218,7 +224,7 @@ test('플로팅 새 탭 메뉴는 따로 저장되며 로그와 터미널을 전
   await expect(panel.locator('.xterm-rows').first()).toBeVisible()
 })
 
-test('데스크톱의 플로팅 패널에서 브라우저를 열고 일반 탭으로 전환한다', async ({ page }) => {
+test('opens a browser in the desktop floating panel and turns it into a normal tab', async ({ page }) => {
   await page.addInitScript(() =>
     Object.assign(window, {
       pitter: {

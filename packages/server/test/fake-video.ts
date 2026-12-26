@@ -7,7 +7,7 @@ import { type VideoSnapshot } from '@pitter/protocol'
 import { VideoService, type EngineChild } from '../src/video/video.js'
 import { tempStore } from './temp-store.js'
 
-/** 가짜 엔진 한 번의 실행. 시험이 출력과 종료를 정한다. */
+/** One run of the fake engine. The test decides its output and exit. */
 export class FakeChild extends EventEmitter {
   stdout = new PassThrough()
   stderr = new PassThrough()
@@ -28,7 +28,7 @@ export class FakeChild extends EventEmitter {
     this.stderr.write(text)
   }
   async exit(code: number | null, signal: NodeJS.Signals | null = null) {
-    // 출력이 먼저 읽히게 한 박자 쉰다.
+    // Pauses a beat so that the output is read first.
     await new Promise((r) => setImmediate(r))
     this.exitCode = code
     this.signalCode = signal
@@ -75,7 +75,7 @@ export function setup(over: { store?: ReturnType<typeof tempStore>; tools?: stri
   return { dir, episode, known, video, children, store, snaps, tick: (ms: number) => (clock += ms) }
 }
 
-/** 렌더가 썼을 산출물을 만든다. */
+/** Makes the files a render would have written. */
 export function outputs(out: string) {
   writeFileSync(out, 'MP4-BYTES-0123456789')
   writeFileSync(out.replace(/\.mp4$/, '.srt'), '1\n')

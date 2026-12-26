@@ -9,7 +9,7 @@ import { FileEditor, type EditSource } from '../../../src/ui/file-editor'
 import { openChanges } from '../../../src/ui/parts'
 import { fileProblem, useFiles } from '../../../src/ui/use-files'
 
-/** 워크트리의 글 파일을 고친다. */
+/** Edits a text file in a worktree. */
 export default function Edit() {
   const { host, id, path } = useLocalSearchParams<{ host: string; id: string; path: string }>()
   const { lists } = useConnection()

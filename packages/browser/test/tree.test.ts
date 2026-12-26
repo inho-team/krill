@@ -7,7 +7,7 @@ type Spec = [
   kids?: Spec[],
   extra?: { value?: string; props?: Record<string, unknown>; ignored?: boolean },
 ]
-/** 짧게 적은 트리를 CDP 모양으로 바꾼다. DOM 번호는 앞에서부터 1, 2, 3. */
+/** Turns a tree in short form into the CDP shape. DOM numbers are 1, 2, 3 from the front. */
 function frame(id: string, spec: Spec, more: Partial<FrameInput> = {}): FrameInput {
   const nodes: AxNode[] = []
   const add = ([role, name, kids = [], extra = {}]: Spec, parentId?: string): string => {
@@ -40,40 +40,40 @@ function refs() {
 }
 const show = (f: FrameInput, o = {}, ref = refs()) => render(f, { ref, max: 12_000, ...o }).text
 
-test('역할, 이름, 값, 상태를 들여쓴 글로 만들고 겹치는 글자와 빈 묶음을 줄인다', () => {
+test('turns roles, names, values and states into indented text, and drops repeated text and empty groups', () => {
   const f = frame('m', [
     'RootWebArea',
-    '설정',
+    'Settings',
     [
-      ['heading', '내 정보', [['StaticText', '내 정보', [['InlineTextBox', '내 정보']]]], { props: { level: 2 } }],
-      ['generic', '', [['generic', '', [['StaticText', '안내  글']]]]],
+      ['heading', 'My info', [['StaticText', 'My info', [['InlineTextBox', 'My info']]]], { props: { level: 2 } }],
+      ['generic', '', [['generic', '', [['StaticText', 'Some  text']]]]],
       ['generic', '', []],
-      ['textbox', '이름', [['StaticText', 'krill']], { value: 'krill', props: { focusable: true, required: true } }],
-      ['checkbox', '동의', [], { props: { focusable: true, checked: 'true' } }],
-      ['button', '저장', [['StaticText', '저장']], { props: { focusable: true, disabled: true } }],
-      ['link', '도움말', [['StaticText', '도움말']], { props: { focusable: true, url: 'http://x.test/help?q=1' } }],
-      ['list', '', [['listitem', '', [['StaticText', '하나']]]]],
-      ['generic', '눌러 보기', [], { props: { focusable: true } }],
+      ['textbox', 'Name', [['StaticText', 'krill']], { value: 'krill', props: { focusable: true, required: true } }],
+      ['checkbox', 'Agree', [], { props: { focusable: true, checked: 'true' } }],
+      ['button', 'Save', [['StaticText', 'Save']], { props: { focusable: true, disabled: true } }],
+      ['link', 'Help', [['StaticText', 'Help']], { props: { focusable: true, url: 'http://x.test/help?q=1' } }],
+      ['list', '', [['listitem', '', [['StaticText', 'One']]]]],
+      ['generic', 'Try it', [], { props: { focusable: true } }],
     ],
   ])
   expect(show(f)).toBe(
     [
-      'page "설정" http://x.test/a',
-      '  heading "내 정보" level=2',
-      '  text "안내 글"',
-      '  textbox "이름" value="krill" required [ref=1]',
-      '  checkbox "동의" checked [ref=2]',
-      '  button "저장" disabled [ref=3]',
-      '  link "도움말" url=/help?q=1 [ref=4]',
+      'page "Settings" http://x.test/a',
+      '  heading "My info" level=2',
+      '  text "Some text"',
+      '  textbox "Name" value="krill" required [ref=1]',
+      '  checkbox "Agree" checked [ref=2]',
+      '  button "Save" disabled [ref=3]',
+      '  link "Help" url=/help?q=1 [ref=4]',
       '  list',
       '    listitem',
-      '      text "하나"',
-      '  generic "눌러 보기" [ref=5]',
+      '      text "One"',
+      '  generic "Try it" [ref=5]',
     ].join('\n'),
   )
 })
 
-test('두 번 읽으면 글과 번호가 같다', () => {
+test('reading twice gives the same text and refs', () => {
   const f = frame('m', [
     'RootWebArea',
     '',
@@ -86,15 +86,19 @@ test('두 번 읽으면 글과 번호가 같다', () => {
   expect(show(f, {}, ref)).toBe(show(f, {}, ref))
 })
 
-test('비밀번호 칸의 값과 안쪽 글자를 가린다', () => {
-  const f = frame('m', ['RootWebArea', '', [['textbox', '암호', [['StaticText', 'hunter2']], { value: 'hunter2' }]]])
+test('masks the value and inner text of a password field', () => {
+  const f = frame('m', [
+    'RootWebArea',
+    '',
+    [['textbox', 'Password', [['StaticText', 'hunter2']], { value: 'hunter2' }]],
+  ])
   f.passwords.add(2)
   const text = show(f)
   expect(text).not.toContain('hunter2')
-  expect(text).toContain('textbox "암호" value=(가림)')
+  expect(text).toContain('textbox "Password" value=(masked)')
 })
 
-test('보이는 영역만 읽되, 보이는 것을 품은 묶음은 남긴다', () => {
+test('reads only the visible area, but keeps groups that contain something visible', () => {
   const spec: Spec = [
     'RootWebArea',
     '',
@@ -103,82 +107,82 @@ test('보이는 영역만 읽되, 보이는 것을 품은 묶음은 남긴다', 
         'list',
         '',
         [
-          ['button', '위'],
-          ['button', '아래'],
+          ['button', 'Top'],
+          ['button', 'Bottom'],
         ],
       ],
-      ['button', '먼 곳'],
+      ['button', 'Far'],
     ],
   ]
   const f = frame('m', spec, { visible: new Set([3]) })
-  expect(show(f)).toBe('page "" http://x.test/a\n  list\n    button "위" [ref=1]')
-  expect(show(f, { full: true })).toContain('먼 곳')
+  expect(show(f)).toBe('page "" http://x.test/a\n  list\n    button "Top" [ref=1]')
+  expect(show(f, { full: true })).toContain('Far')
 })
 
-test('조작 요소만, 일부만 읽는다', () => {
+test('reads only controls, or only a part', () => {
   const f = frame('m', [
     'RootWebArea',
     '',
     [
       [
         'form',
-        '가입',
+        'Sign up',
         [
-          ['StaticText', '글'],
-          ['button', '보내기'],
+          ['StaticText', 'text'],
+          ['button', 'Send'],
         ],
       ],
-      ['button', '밖'],
+      ['button', 'Outside'],
     ],
   ])
   expect(show(f, { interactive: true })).toBe(
-    'page "" http://x.test/a\n  button "보내기" [ref=1]\n  button "밖" [ref=2]',
+    'page "" http://x.test/a\n  button "Send" [ref=1]\n  button "Outside" [ref=2]',
   )
-  expect(show(f, { within: { frame: f, node: 2 } })).toBe('form "가입"\n  text "글"\n  button "보내기" [ref=1]')
+  expect(show(f, { within: { frame: f, node: 2 } })).toBe('form "Sign up"\n  text "text"\n  button "Send" [ref=1]')
 })
 
-test('iframe 안을 그 자리에 이어 쓴다', () => {
-  const child = frame('c', ['RootWebArea', '안', [['button', '안쪽']]], { url: 'http://y.test/in' })
+test('writes the inside of an iframe in its place', () => {
+  const child = frame('c', ['RootWebArea', 'Inside', [['button', 'Inner']]], { url: 'http://y.test/in' })
   const f = frame('m', [
     'RootWebArea',
-    '밖',
+    'Outside',
     [
-      ['Iframe', '결제'],
-      ['button', '바깥'],
+      ['Iframe', 'Payment'],
+      ['button', 'Outer'],
     ],
   ])
   f.frames.set(2, child)
   expect(show(f)).toBe(
-    'page "밖" http://x.test/a\n  iframe "결제"\n    page "안" http://y.test/in\n      button "안쪽" [ref=1]\n  button "바깥" [ref=2]',
+    'page "Outside" http://x.test/a\n  iframe "Payment"\n    page "Inside" http://y.test/in\n      button "Inner" [ref=1]\n  button "Outer" [ref=2]',
   )
 })
 
-test('상한을 넘으면 줄 단위로 자르고 잘렸다고 적는다', () => {
-  const f = frame('m', ['RootWebArea', '', Array.from({ length: 100 }, (_, i): Spec => ['button', `버튼 ${i}`])])
+test('over the limit, cuts by line and says that it was truncated', () => {
+  const f = frame('m', ['RootWebArea', '', Array.from({ length: 100 }, (_, i): Spec => ['button', `button ${i}`])])
   const r = render(f, { ref: refs(), max: 500 })
   expect(r.truncated).toBe(true)
   expect(r.text.length).toBeLessThan(700)
-  expect(r.text.split('\n').at(-1)).toMatch(/^… 잘렸다/)
+  expect(r.text.split('\n').at(-1)).toMatch(/^… truncated/)
   expect(r.text.split('\n').at(-2)).toMatch(/\[ref=\d+\]$/)
 })
 
-test('역할과 이름, 글자로 찾는다. 이름은 공백만 줄여 정확히 비교한다', () => {
-  const child = frame('c', ['RootWebArea', '', [['button', '저장']]])
+test('finds by role and name, and by text. Names are compared exactly, with only whitespace collapsed', () => {
+  const child = frame('c', ['RootWebArea', '', [['button', 'Save']]])
   const f = frame('m', [
     'RootWebArea',
     '',
     [
-      ['button', ' 저장 '],
-      ['button', '저장하기'],
+      ['button', ' Save '],
+      ['button', 'Save as'],
       ['Iframe', ''],
-      ['button', '저장', [], { ignored: true }],
-      ['paragraph', '', [['StaticText', '저장']]],
+      ['button', 'Save', [], { ignored: true }],
+      ['paragraph', '', [['StaticText', 'Save']]],
     ],
   ])
   f.frames.set(4, child)
-  expect(findRole(f, 'button', '저장').map((h) => `${h.frame.id}${h.node.backendDOMNodeId}`)).toEqual(['m2', 'c2'])
+  expect(findRole(f, 'button', 'Save').map((h) => `${h.frame.id}${h.node.backendDOMNodeId}`)).toEqual(['m2', 'c2'])
   expect(findRole(f, 'button').length).toBe(3)
-  // 글자는 누를 수 있는 것이 있으면 그것을, 없으면 글자 자체를 고른다.
-  expect(findText(f, '저장').map((h) => h.node.role!.value)).toEqual(['button', 'button'])
-  expect(findText(f, '저장하')).toEqual([])
+  // For text, picks something clickable if there is any, otherwise the text itself.
+  expect(findText(f, 'Save').map((h) => h.node.role!.value)).toEqual(['button', 'button'])
+  expect(findText(f, 'Save a')).toEqual([])
 })

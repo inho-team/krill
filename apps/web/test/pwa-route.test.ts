@@ -6,7 +6,7 @@ const r = (path: string, navigate = false) => route(new URL(path, o), o, navigat
 
 test('api requests are never handled by the service worker', () => {
   expect(r('/api/v1/whoami')).toBe('bypass')
-  // 화면 이동처럼 보여도 /api는 거치지 않는다.
+  // /api is not intercepted even if it looks like a navigation.
   expect(r('/api/v1/whoami', true)).toBe('bypass')
 })
 

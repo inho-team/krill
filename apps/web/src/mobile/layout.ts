@@ -1,10 +1,10 @@
 import type { WhoAmI } from '@pitter/protocol'
 import { useSyncExternalStore } from 'react'
 
-/** 폰 화면 기준 너비(목업 390, 여유 있게 640까지). */
+/** The reference width for phone screens (390 in the mockup, up to 640 to be generous). */
 export const MOBILE_QUERY = '(max-width: 640px)'
 
-/** 좁은 창이면 모바일 화면을 쓴다. */
+/** Uses the mobile screen in a narrow window. */
 export function useMobileLayout(): boolean {
   return useSyncExternalStore(
     (cb) => {
@@ -17,14 +17,14 @@ export function useMobileLayout(): boolean {
 }
 
 /**
- * 터미널을 폰 크기로 맞출지. 등록한 기기가 모바일 화면일 때만 맞춘다.
- * 맥북 창을 좁게 줄인 것은 모바일 화면만 쓰고 크기는 그대로 둔다.
+ * Whether to fit the terminal to the phone's size. Only for a registered device on the mobile screen.
+ * A narrowed window on the local Mac uses only the mobile screen and keeps the size.
  */
 export function shouldPhoneFit(who: Pick<WhoAmI, 'kind'> | undefined, mobile: boolean): boolean {
   return who?.kind === 'device' && mobile
 }
 
-/** 손가락으로 쓰는 화면인지(태블릿·폰). */
+/** Whether the screen is used with fingers (tablet, phone). */
 export function useCoarsePointer(): boolean {
   const query = '(pointer: coarse)'
   return useSyncExternalStore(
@@ -37,7 +37,7 @@ export function useCoarsePointer(): boolean {
   )
 }
 
-/** 터미널 아래 단축키 줄을 둘지. 폰 화면에는 늘, 넓은 배치에는 등록한 기기가 터치 화면일 때만 둔다. */
+/** Whether to show the shortcut row under the terminal. Always on phone screens; in the wide layout, only for a registered device with a touch screen. */
 export function shouldShowKeys(who: Pick<WhoAmI, 'kind'>, mobile: boolean, coarse: boolean): boolean {
   return mobile || (who.kind === 'device' && coarse)
 }

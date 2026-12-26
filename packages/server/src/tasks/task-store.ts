@@ -3,14 +3,14 @@ import type { Store } from '../storage/store.js'
 import { type SavedTask } from '../storage/records.js'
 
 const OVER = new Set<CliTaskState>(['done', 'not_done', 'dropped', 'halted', 'retried'])
-/** 더 살피지 않고, 동시에 맡기는 수에서 빠지는 상태. */
+/** States that are no longer watched and do not count toward the number handed out at once. */
 export const isOver = (s: CliTaskState) => OVER.has(s)
-/** 맡은 쪽이 지금 일하고 있을 수 있는 상태. */
+/** States in which the agent that took the work may be working now. */
 export const isRunning = (s: CliTaskState) => s === 'starting' || s === 'working'
 
 const OVER_MAX = 200
 
-/** 맡긴 일의 기록. 끝난 일은 최근 것만 남긴다. */
+/** Records of handed-out work. Of finished work, only recent items are kept. */
 export class TaskStore {
   private readonly tasks = new Map<string, SavedTask>()
 
@@ -40,10 +40,10 @@ export class TaskStore {
     this.tasks.set(t.id, t)
   }
 
-  /** 지금 값에 덧쓴다. 기다리는 사이에 바뀐 다른 값을 되돌리지 않는다. */
+  /** Writes over the current value. Does not undo other values that changed while waiting. */
   update(id: string, patch: Partial<SavedTask>): SavedTask {
     const t = this.tasks.get(id)
-    if (!t) throw new Error(`맡긴 일이 없다: ${id}`)
+    if (!t) throw new Error(`No such task: ${id}`)
     const next = { ...t, ...patch, updatedAt: this.now() }
     this.save(next)
     return next

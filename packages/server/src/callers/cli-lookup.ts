@@ -17,27 +17,30 @@ import type { HostsService } from '../hosts/hosts-service.js'
 import { LookupError } from '../shared/errors.js'
 import { type At } from './cli-caller.js'
 
-/** 기기 하나가 제한 시간 안에 답하지 않았다. */
+/** One device did not answer within the time limit. */
 class Timeout extends Error {}
 
-// 명령의 제한(10초)보다 짧게 잡아, 한 기기가 멈춰도 나머지 결과를 낸다.
+// Shorter than the command's limit (10 seconds), so the other results come back even if one device hangs.
 const HOST_TIMEOUT_MS = 7000
 
 const realpathNative = promisify(realpath.native)
-/** 링크를 푼 경로. 없는 경로면 받은 그대로. */
+/** The path with links resolved. If it does not exist, the path as given. */
 const real = (path: string) => realpathNative(path).catch(() => path)
 
-/** 한 기기에만 있으면 그것. 한 기기에서 여러 곳에 열려 있는 것은 같은 세션이다. */
+/** If only one device has it, that one. Several open places on one device are the same session. */
 export function only<T extends At>(found: T[], what: string): T {
   const ids = [...new Set(found.map((f) => f.hostId))]
   if (ids.length > 1)
-    throw new LookupError(400, `같은 ${what}를 여러 기기에서 찾았다. --host로 지정한다: ${ids.join(', ')}`)
+    throw new LookupError(
+      400,
+      `The same ${what} was found on several devices. Choose one with --host: ${ids.join(', ')}`,
+    )
   return found[0]!
 }
 
 const order = (s: CliSession) => CLI_SESSION_STATUSES.indexOf(s.status)
 
-/** pitter 명령의 조회. 여러 기기를 함께 읽고, 읽지 못한 기기를 결과와 같이 알린다. */
+/** Lookups for the pitter command. Reads several devices together and reports the ones it could not read along with the results. */
 export class CliLookup {
   constructor(
     private readonly service: HostsService,
@@ -45,12 +48,12 @@ export class CliLookup {
     private readonly timeoutMs = HOST_TIMEOUT_MS,
   ) {}
 
-  /** 이 컴퓨터에서 부른 명령. */
+  /** A command called from this computer. */
   local(): CliCaller {
     return { hostId: this.service.summaries().find((h) => h.isLocal)?.id, local: true, everywhere: true }
   }
 
-  /** isLocal은 명령을 부른 기기다. */
+  /** isLocal marks the device that called the command. */
   hosts(caller: CliCaller): CliHost[] {
     return this.service.summaries().map((h) => ({
       id: h.id,
@@ -74,30 +77,32 @@ export class CliLookup {
     }
   }
 
-  /** 워크트리 하나. 여러 기기에 있으면 고르지 않는다. */
+  /** One worktree. If it is on several devices, does not choose. */
   async worktree(id: string, host?: string): Promise<CliWorktree> {
     const { hosts, worktrees } = await this.worktrees({ host })
     const found = worktrees.filter((w) => w.id === id)
-    if (found.length) return only(found, '워크트리')
+    if (found.length) return only(found, 'worktree')
     const missed = hosts.filter((h) => h.error || h.truncated).map((h) => h.name)
     throw new LookupError(
       404,
-      `워크트리가 없다: ${id}${missed.length ? `. 다 읽지 못한 기기: ${missed.join(', ')}` : ''}`,
+      `No such worktree: ${id}${missed.length ? `. Devices not fully read: ${missed.join(', ')}` : ''}`,
     )
   }
 
-  /** 부른 기기에서 부른 폴더를 품는 가장 깊은 워크트리. */
+  /** The deepest worktree on the calling device that contains the calling folder. */
   async current(here: CliHere, caller: CliCaller): Promise<CliWorktree> {
     const mine = this.service.summaries().filter((h) => h.id === caller.hostId)
     if (!mine.length)
       throw new LookupError(
         404,
-        caller.local ? '이 컴퓨터의 orca가 Pitter에 연결돼 있지 않다.' : '이 기기가 Pitter에 등록돼 있지 않다.',
+        caller.local
+          ? 'orca on this computer is not connected to Pitter.'
+          : 'This device is not registered with Pitter.',
       )
     const { rows, hosts } = await this.readAll(mine, (h) => this.worktreesOf(h))
     const all = await Promise.all(
       rows.map(async ({ worktree }) => {
-        // 다른 기기의 링크는 여기서 풀 수 없다. 대신 부른 폴더의 두 모양을 모두 대본다.
+        // Links on other devices cannot be resolved here. Compare both forms of the calling folder instead.
         const root = caller.local ? await real(worktree.path) : worktree.path
         const inside = [here.real, here.cwd].find((p) => contains(root, p))
         return { worktree, root, inside }
@@ -107,7 +112,7 @@ export class CliLookup {
     const longest = Math.max(...around.map((w) => w.root.length))
     const deepest = around.filter((w) => w.root.length === longest)
     const found = deepest.map((w) => w.worktree)
-    // orca는 일부 워크트리를 목록에서 숨긴다. 그 안에서 부르면 바깥 워크트리를 내 위치로 답하지 않는다.
+    // orca hides some worktrees from the list. When called inside one, do not answer with the outer worktree as the current location.
     const top = deepest[0]
     const unlisted =
       top && here.linked !== undefined && depthBelow(here.linked, here.real) < depthBelow(top.root, top.inside)
@@ -118,21 +123,21 @@ export class CliLookup {
       if (cut.length)
         throw new LookupError(
           502,
-          `${cut.join(', ')}: 워크트리 목록이 길어 일부만 읽었다. 현재 워크트리를 확정할 수 없다.`,
+          `${cut.join(', ')}: the worktree list is long and only part of it was read. The current worktree cannot be determined.`,
         )
       throw new LookupError(
         404,
         unlisted
-          ? `현재 폴더의 워크트리가 orca 목록에 없다(숨긴 워크트리일 수 있다): ${unlisted}`
-          : '현재 폴더는 orca가 관리하는 워크트리가 아니다.',
+          ? `The worktree of the current folder is not in orca's list (it may be hidden): ${unlisted}`
+          : 'The current folder is not a worktree managed by orca.',
       )
     }
     if (found.length > 1)
-      throw new LookupError(400, `같은 폴더의 워크트리가 여럿이다: ${found.map((w) => w.id).join(', ')}`)
+      throw new LookupError(400, `Several worktrees share the same folder: ${found.map((w) => w.id).join(', ')}`)
     return found[0]
   }
 
-  /** me는 caller의 기기에서 찾는다. caller가 없으면 내가 누구인지 모른다. */
+  /** me is looked up on the caller's device. Without a caller, it is unknown who I am. */
   async sessions(
     q: {
       host?: string | undefined
@@ -154,7 +159,7 @@ export class CliLookup {
     }
   }
 
-  /** 같은 세션이 여러 곳에 열려 있으면 모두 낸다. */
+  /** If the same session is open in several places, returns all of them. */
   async session(
     id: string,
     host?: string,
@@ -165,7 +170,10 @@ export class CliLookup {
     const sessions = rows.filter((s) => s.id === id)
     if (!sessions.length) {
       const missed = hosts.filter((h) => h.error).map((h) => h.name)
-      throw new LookupError(404, `세션이 없다: ${id}${missed.length ? `. 읽지 못한 기기: ${missed.join(', ')}` : ''}`)
+      throw new LookupError(
+        404,
+        `No such session: ${id}${missed.length ? `. Devices not read: ${missed.join(', ')}` : ''}`,
+      )
     }
     return { hosts, sessions, self }
   }
@@ -181,12 +189,12 @@ export class CliLookup {
     return {
       hosts: r.hosts,
       rows: r.rows.sort((a, b) => order(a) - order(b) || b.updatedAt - a.updatedAt),
-      // 첫 ID를 물어보지 못했어도 같은 ID가 목록에 있으면 그것이 나다. 아니면 모른다(null).
+      // Even if the first ID could not be asked for, the same ID in the list is me. Otherwise unknown (null).
       self: root ?? (r.rows.some((s) => s.id === me) ? (me ?? null) : null),
     }
   }
 
-  /** 명령을 부른 세션이 목록에 나오는 ID. 부른 기기에 물어본다. */
+  /** The list ID of the session that called the command. Asks the calling device. */
   private async rootOf(me: string | undefined, caller: CliCaller | undefined): Promise<string | undefined> {
     const host = this.service.summaries().find((h) => h.id === caller?.hostId && h.state === 'connected')
     if (!me || !host) return undefined
@@ -222,23 +230,23 @@ export class CliLookup {
     return { rows, truncated }
   }
 
-  /** 조회할 기기. ID가 먼저고, 이름이 겹치면 고르지 않는다. */
+  /** The device to look up. ID comes first; if names overlap, does not choose. */
   pick(host?: string): HostSummary[] {
     const all = this.service.summaries()
-    if (!all.length) throw new LookupError(404, '등록한 기기가 없다. Pitter에서 기기를 먼저 연결한다.')
+    if (!all.length) throw new LookupError(404, 'No devices are registered. Connect a device in Pitter first.')
     if (host === undefined) return all
     const byId = all.filter((h) => h.id === host)
     const found = byId.length ? byId : all.filter((h) => h.name === host)
-    if (!found.length) throw new LookupError(404, `기기가 없다: ${host}`)
+    if (!found.length) throw new LookupError(404, `No such device: ${host}`)
     if (found.length > 1)
       throw new LookupError(
         400,
-        `이름이 ${host}인 기기가 여럿이다. ID로 지정한다: ${found.map((h) => h.id).join(', ')}`,
+        `Several devices are named ${host}. Choose one by ID: ${found.map((h) => h.id).join(', ')}`,
       )
     return found
   }
 
-  /** 기기들을 동시에 읽는다. 하나도 읽지 못하면 실패다. */
+  /** Reads the devices at the same time. It fails only if none could be read. */
   async readAll<T>(
     hosts: HostSummary[],
     read: (h: HostSummary) => Promise<{ rows: T[]; truncated: boolean }>,
@@ -247,7 +255,7 @@ export class CliLookup {
       hosts.map(async (h): Promise<{ report: CliHostReport; rows: T[] }> => {
         const base = { id: h.id, name: h.name }
         if (h.state !== 'connected') {
-          const error = h.state === 'connecting' ? '아직 연결 중이다.' : '연결이 끊겼다.'
+          const error = h.state === 'connecting' ? 'Still connecting.' : 'Disconnected.'
           return { report: { ...base, error }, rows: [] }
         }
         try {
@@ -276,14 +284,14 @@ export class CliLookup {
     }
   }
 
-  /** 명령에 보일 이유. 주소가 섞일 수 있는 원문은 내지 않는다. */
+  /** The reason shown to the command. Raw text that may contain addresses is not given out. */
   private why(h: HostSummary, e: unknown): string {
-    this.log(`조회 실패: ${h.id.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}`)
-    if (e instanceof Timeout) return `${this.timeoutMs / 1000}초 안에 답하지 않았다.`
+    this.log(`lookup failed: ${h.id.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}`)
+    if (e instanceof Timeout) return `Did not answer within ${this.timeoutMs / 1000} seconds.`
     if (e instanceof OrcaRpcError && e.code === 'method_not_found')
-      return 'orca가 이 조회를 모른다. 그 기기의 orca를 업데이트한다.'
+      return 'orca does not know this lookup. Update orca on that device.'
     if (e instanceof OrcaRpcError || e instanceof UnexpectedOrcaResponse) return e.message
-    return '읽지 못했다.'
+    return 'Could not be read.'
   }
 }
 

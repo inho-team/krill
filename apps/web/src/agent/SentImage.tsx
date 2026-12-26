@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { BigView, useNear, type VisualSource } from './Visual.js'
 
-/** 미리 볼 수 없는 첨부. 이름만 보인다. */
+/** An attachment without a preview. Only the name is shown. */
 export const FileChip = ({ name }: { name: string }) => (
   <span
     data-attached
@@ -19,7 +19,7 @@ export const FileChip = ({ name }: { name: string }) => (
   </span>
 )
 
-/** 메시지에 붙인 그림. 화면 근처에 왔을 때 한 번 읽고, 읽지 못하면 이름만 보인다. */
+/** An image attached to a message. Read once when it nears the viewport; if that fails, only the name is shown. */
 export function SentImage(p: {
   local?: File | undefined
   source: VisualSource
@@ -30,7 +30,7 @@ export function SentImage(p: {
 }) {
   const { t } = useI18n()
   const { source, itemId, index } = p
-  // undefined는 아직, null은 볼 수 없음이다.
+  // undefined means not yet, null means it cannot be shown.
   const [src, setSrc] = useState<string | null>()
   const [big, setBig] = useState(false)
   const box = useRef<HTMLSpanElement>(null)

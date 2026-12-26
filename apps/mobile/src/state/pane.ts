@@ -1,18 +1,27 @@
-import type { ClientMessage, HostSummary, ServerMessage } from '@pitter/protocol'
+import { serverText } from '../i18n/server-text'
+import {
+  daemonFailureIn,
+  type ClientMessage,
+  type DaemonFailure,
+  type HostSummary,
+  type ServerMessage,
+} from '@pitter/protocol'
 import { isSshHost } from '../../../web/src/api/terminal-id'
 import { createInputBatcher } from '../../../web/src/terminal/input'
 import type { Live } from './live'
 
 export type TerminalRef = { hostId: string; terminalId: string }
 export type PaneView = {
-  /** live일 때만 입력을 보낸다. */
+  /** Input is sent only when live. */
   phase: 'loading' | 'live' | 'ended'
-  /** SSH 터미널이 끝난 까닭. lost는 서버와 끊긴 것, gone은 보지 않는 사이 끝난 것이다. 스스로 다시 붙지 않는다. */
+  /** Why the SSH terminal ended. lost means the server disconnected; gone means it ended while not being viewed. It does not reattach by itself. */
   end?: 'lost' | 'gone'
-  /** 컴퓨터의 터미널 연결이 다시 시작하는 사이 출력이 빠졌다. */
+  /** Output was lost while the computer's terminal connection restarted. */
   gap: boolean
-  /** 컴퓨터가 거절한 까닭. 다음 화면을 받으면 지운다. */
+  /** Why the computer refused. Cleared when the next screen arrives. */
   problem?: string
+  /** The reason, when the Pitter daemon refused. Shown instead of problem. */
+  daemon?: DaemonFailure | undefined
 }
 export type PaneSink = {
   snapshot(s: { data: string; cols: number; rows: number; answered: boolean }): void
@@ -21,13 +30,13 @@ export type PaneSink = {
 type Size = { cols: number; rows: number }
 
 const REATTACH_MS = [1000, 2000, 5000, 10_000]
-/** 출력을 이만큼 모아 한 번에 그린다. */
+/** Collects this much output and draws it at once. */
 const WRITE_MS = 16
 
-/** 터미널은 Pitter 데몬이 맡고 있으면 orca 앱이 꺼져 있어도 쓸 수 있다. */
+/** A terminal held by the Pitter daemon works even when the orca app is off. */
 export const servesTerminals = (h: HostSummary) => h.state === 'connected' || h.daemon?.state === 'connected'
 
-/** 터미널 하나를 보는 화면. 끊기면 스스로 다시 붙고, 붙을 때마다 화면을 처음부터 받는다. */
+/** The view of one terminal. It reattaches by itself after a disconnect and receives the screen from scratch each time. */
 export class Pane {
   view: PaneView = { phase: 'loading', gap: false }
   private readonly ref: TerminalRef
@@ -37,7 +46,7 @@ export class Pane {
   private leave: (() => void) | undefined
   private sink: PaneSink | undefined
   private size: Size | undefined
-  /** 컴퓨터에 마지막으로 알린 크기. */
+  /** The size last reported to the computer. */
   private told: Size | undefined
   private reachable = false
   private attaching: string | undefined
@@ -53,7 +62,7 @@ export class Pane {
     this.out = createInputBatcher((data) => this.sink?.write(data), { delayMs: WRITE_MS })
   }
 
-  /** 화면이 떠 있는 동안 잇는다. 돌려준 것을 부르면 뗀다. */
+  /** Stays connected while the screen is up. Calling the returned function detaches it. */
   open(sink: PaneSink): () => void {
     this.sink = sink
     this.leave = this.live.join({ closed: () => this.lost(), receive: (m) => this.receive(m) })
@@ -73,7 +82,7 @@ export class Pane {
     return () => void this.listeners.delete(fn)
   }
 
-  /** 그릴 준비가 됐다. 페이지가 다시 떴을 때도 처음부터 받는다. */
+  /** Ready to draw. It also receives from the start when the page reloads. */
   ready(size: Size): void {
     this.size = size
     this.attach()
@@ -85,7 +94,7 @@ export class Pane {
     if (this.view.phase === 'live') this.tell()
   }
 
-  /** 보내지 않았으면 false다. 끊긴 동안 친 글을 모아 두었다가 보내지 않는다. */
+  /** false if it was not sent. Text typed while disconnected is not queued to be sent later. */
   input(data: string): boolean {
     return this.view.phase === 'live' && this.send({ v: 1, type: 'terminal.input', ...this.ref, data })
   }
@@ -101,7 +110,7 @@ export class Pane {
   }
 
   private served(hosts: HostSummary[]): boolean {
-    // SSH 터미널은 Pitter 서버가 쥐고 있어 컴퓨터 목록에 없다.
+    // SSH terminals are held by the Pitter server and are not in the computer's list.
     if (this.ssh) return this.live.online
     return hosts.some((h) => h.id === this.ref.hostId && servesTerminals(h))
   }
@@ -117,9 +126,10 @@ export class Pane {
     }
     if (m.type === 'error') {
       if (m.reqId !== undefined && m.reqId === this.attaching)
-        return this.ssh ? this.finish('gone') : this.failed(m.message)
-      // 입력과 크기 변경에는 번호가 없다.
-      if (m.reqId === undefined && this.view.phase === 'live') this.show({ problem: m.message })
+        return this.ssh ? this.finish('gone') : this.failed(serverText(m.message), daemonFailureIn(m))
+      // Input and resizes have no number.
+      if (m.reqId === undefined && this.view.phase === 'live')
+        this.show({ problem: serverText(m.message), daemon: daemonFailureIn(m) })
       return
     }
     if (!('terminalId' in m) || m.hostId !== this.ref.hostId || m.terminalId !== this.ref.terminalId) return
@@ -127,12 +137,12 @@ export class Pane {
       this.attaching = undefined
       this.tries = 0
       clearTimeout(this.timer)
-      // 앞서 모은 출력은 이 화면에 이미 들어 있다.
+      // The output collected earlier is already in this screen.
       this.out.flush()
       this.sink?.snapshot({ data: m.serialized, cols: m.cols, rows: m.rows, answered: m.answered === true })
       this.view = { phase: 'live', gap: this.view.gap || m.gap === true }
       this.changed()
-      // 붙는 동안 자판이 열렸으면 크기가 그사이 바뀌었다.
+      // If the keyboard opened while attaching, the size changed in the meantime.
       this.tell()
     } else if (m.type === 'terminal.data') this.out.push(m.data)
     else if (m.type === 'terminal.ended') this.ended(m.reason)
@@ -155,7 +165,7 @@ export class Pane {
     this.told = this.size
   }
 
-  /** 연결이 끊겼다. 다시 이어지면 hosts.changed가 와서 붙는다. */
+  /** The connection was lost. When it is back, hosts.changed arrives and it reattaches. */
   private lost(): void {
     this.reachable = false
     this.attaching = undefined
@@ -163,7 +173,7 @@ export class Pane {
     if (!this.over) this.show({ phase: 'loading' })
   }
 
-  /** 끝난 SSH 터미널. 다시 붙을 곳이 없어 마지막 화면을 남긴다. */
+  /** An ended SSH terminal. There is nothing to reattach to, so keep the last screen. */
   private get over(): boolean {
     return this.ssh && this.view.phase === 'ended'
   }
@@ -174,9 +184,9 @@ export class Pane {
     this.show({ phase: 'ended', ...(end ? { end } : {}) })
   }
 
-  private failed(problem?: string): void {
+  private failed(problem?: string, daemon?: DaemonFailure): void {
     this.attaching = undefined
-    this.show({ phase: 'loading', ...(problem === undefined ? {} : { problem }) })
+    this.show({ phase: 'loading', ...(problem === undefined ? {} : { problem, daemon }) })
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.attach(), REATTACH_MS[Math.min(this.tries++, REATTACH_MS.length - 1)])
   }

@@ -8,7 +8,7 @@ import { fakeClient } from './fake-client.js'
 const REF = { hostId: 'h1', worktreeId: 'wt-1' }
 beforeEach(() => {
   vi.useFakeTimers()
-  // jsdom에는 없다.
+  // Absent in jsdom.
   Element.prototype.scrollIntoView = () => {}
 })
 afterEach(() => vi.useRealTimers())
@@ -34,7 +34,7 @@ function open(mode: FindMode, fake = fakeClient()) {
 const options = () => screen.queryAllByRole('option').map((o) => o.getAttribute('aria-label'))
 const named = (...paths: string[]) => ({ files: paths.map((path) => ({ path, binary: false })), truncated: false })
 
-test('새로 입력하면 앞 찾기를 끊고, 늦게 온 답은 버린다', async () => {
+test('new input cancels the previous search, and late answers are dropped', async () => {
   const { fake, type } = open('name')
   const asked: { query: string; signal: AbortSignal; answer(): void }[] = []
   fake.files.find = (query, signal) =>
@@ -53,7 +53,7 @@ test('새로 입력하면 앞 찾기를 끊고, 늦게 온 답은 버린다', as
   expect(options()).toEqual(['new.md'])
 })
 
-test('화살표로 고르고 Enter로 연다. 한글을 조합하는 Enter는 열지 않는다', async () => {
+test('arrows select and Enter opens; Enter during Hangul composition does not open', async () => {
   const { fake, type, field, onOpen } = open('name')
   fake.files.find = async () => named('a.md', 'b.md')
   type('m')
@@ -66,7 +66,7 @@ test('화살표로 고르고 Enter로 연다. 한글을 조합하는 Enter는 �
   expect(onOpen).toHaveBeenCalledWith('b.md', undefined)
 })
 
-test('답이 오기 전에 누른 Enter는 앞 결과가 아니라 새 결과를 연다', async () => {
+test('Enter pressed before the answer opens the new result, not the earlier one', async () => {
   const { fake, type, field, onOpen } = open('name')
   fake.files.find = async (query) => named(`${query}.md`)
   type('old')
@@ -78,7 +78,7 @@ test('답이 오기 전에 누른 Enter는 앞 결과가 아니라 새 결과를
   expect(onOpen.mock.calls).toEqual([['new.md', undefined]])
 })
 
-test('내용 찾기는 조건을 넘기고, 고른 줄로 연다. 결과가 잘리면 알린다', async () => {
+test('content search passes the options and opens at the chosen line, and says when results are truncated', async () => {
   const { fake, type, onOpen } = open('text')
   const asked: object[] = []
   const found: FoundText = {
@@ -96,7 +96,7 @@ test('내용 찾기는 조건을 넘기고, 고른 줄로 연다. 결과가 잘�
   expect(onOpen).toHaveBeenCalledWith('src/a.ts', 7)
 })
 
-test('쓰다 만 정규식은 오류가 아니라 안내로 보인다', async () => {
+test('an unfinished regular expression shows guidance, not an error', async () => {
   const { fake, type } = open('text')
   fake.files.search = async () => ({ files: [], total: 0, truncated: false, badPattern: true })
   type('(')
@@ -105,7 +105,7 @@ test('쓰다 만 정규식은 오류가 아니라 안내로 보인다', async ()
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('실패하면 이유를 보이고, 다시 열면 찾던 글이 남아 있다', async () => {
+test('shows the reason for a failure, and reopening keeps the search text', async () => {
   const { fake, type, view } = open('name')
   fake.files.find = async () => {
     throw new Error('offline')

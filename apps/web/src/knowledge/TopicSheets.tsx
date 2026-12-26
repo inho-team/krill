@@ -75,7 +75,7 @@ export function NewTopicSheet({ client, onClose, onMade }: Common & { onMade(top
   )
 }
 
-/** 이름, AI 전송, 지우기. */
+/** Name, sending to AI, deleting. */
 export function TopicSheet(p: Common & { topic: KnowledgeTopic; onDelete(): void }) {
   const { t } = useI18n()
   const { client, topic, onClose } = p
@@ -131,7 +131,7 @@ export function TopicSheet(p: Common & { topic: KnowledgeTopic; onDelete(): void
   )
 }
 
-/** 되돌릴 수 없는 일의 확인. 대상의 이름을 보인다. */
+/** Confirms something irreversible. Shows the target's name. */
 export function DeleteSheet(p: {
   title: string
   name: string
@@ -172,7 +172,7 @@ export function DeleteSheet(p: {
   )
 }
 
-/** 지식 폴더의 위치와 다시 색인. 위치는 맥 창에서만 온다. */
+/** The knowledge folder's location and reindexing. The location comes only in the Mac window. */
 export function FolderSheet({ client, dir, onClose }: Common & { dir: string | undefined }) {
   const { t } = useI18n()
   const [path, setPath] = useState(dir ?? '')

@@ -1,4 +1,4 @@
-/** 동작이 실패한 이유. 설계 6.4절의 코드에 이동 실패, 스크립트 오류, 잘못된 요청을 더했다. */
+/** Why an action failed. Adds navigation failure, script error and bad request to the codes in section 6.4 of the design. */
 export type ActionErrorCode =
   | 'bad_request'
   | 'page_closed'
@@ -11,11 +11,11 @@ export type ActionErrorCode =
   | 'navigation_failed'
   | 'script_error'
   | 'run_ended'
-  /** 제어권이 에이전트에게 없다. */
+  /** The agent does not have control. */
   | 'user_in_control'
   | 'waiting_approval'
 
-/** 문구에는 무엇이 잘못됐고 무엇을 하면 되는지를 함께 적는다. */
+/** The message says both what went wrong and what to do about it. */
 export class ActionError extends Error {
   constructor(
     readonly code: ActionErrorCode,

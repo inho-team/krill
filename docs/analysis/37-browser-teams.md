@@ -1,40 +1,40 @@
-# 브라우저 팀원·티켓(5단계) 결과
+# Browser members and tickets (stage 5) results
 
-- 날짜: 2026-12-20
-- 설계: [krill 브라우저 설계](../superpowers/specs/2026-12-19-krill-browser-design.md) 8·9절, 계획: [5단계 계획](../superpowers/plans/2026-12-20-krill-browser-5-teams.md)
-- 확인한 곳: 맥북, Electron 45.8.2, orca 1.4.310. 시험 페이지, 임시 사용자 데이터 폴더, 시험용 저장소의 워크트리와 채팅만 썼다.
+- Date: 2026-12-20
+- Design: [krill browser design](../superpowers/specs/2026-12-19-krill-browser-design.md) sections 8 and 9, plan: [stage 5 plan](../superpowers/plans/2026-12-20-krill-browser-5-teams.md)
+- Checked on: the local Mac, Electron 45.8.2, orca 1.4.310. Only test pages, a temporary user data folder, and worktrees and chats of a test repository were used.
 
-## 만든 것
+## What was built
 
-- **티켓에서 공간 열기:** `--ticket`으로 만든 공간이 티켓 창(데스크톱·폰)에 나오고, 누르면 열린다. 고친 글이 있으면 먼저 저장한다. 공간이 있는 티켓 줄, 공간을 만든 세션·팀원 줄에는 지구 아이콘을 붙인다.
-- **돌려준 소식:** 돌려주거나 요청에 답한 뒤 5초 동안 에이전트가 듣지 않으면 공간을 만든 채팅에 메시지를 보낸다. 공간 이름과 id, `krill browser wait` 안내만 담는다.
-- **화면 요소 보내기:** 주소 줄 끝의 버튼으로 요소를 고르면 할 말, 보낼 채팅, 그림, 보낼 글을 보여 준다. 보여 준 글을 그대로 보낸다. 맥의 krill 창에서만 된다.
+- **Opening a space from a ticket:** a space made with `--ticket` appears in the ticket window (desktop and phone) and opens when pressed. If the text was edited, it is saved first. Ticket rows with a space, and rows of the sessions and members that made one, get a globe icon.
+- **News of a hand-back:** if the agent does not listen within 5 seconds after a hand-back or an answer to a request, a message is sent to the chat that made the space. It contains only the space name and id and how to use `krill browser wait`.
+- **Sending page elements:** after choosing an element with the button at the end of the address bar, it shows what to say, the chat to send to, the picture and the text to send. The text is sent exactly as shown. It works only in the krill window on the Mac.
 
-## 확인한 것
+## Confirmed
 
-| 항목 | 결과 |
+| Item | Result |
 | --- | --- |
-| 완료 기준: 티켓에서 공간을 열고, 고른 요소를 에이전트가 받아 고친다 | 실제 Claude 채팅이 `KRL-1`로 공간을 만들고 넘긴 뒤 차례를 끝냄 → 티켓 창에서 공간을 열어 이어받고 돌려줌 → 약 5초 뒤 온 메시지로 에이전트가 이어 감 → 버튼을 골라 보내자 그림의 색을 맞히고 `index.html`의 그 버튼만 고침 |
-| 고르는 동안의 누름 | 페이지에 가지 않음. 다른 출처 iframe과 스크롤한 페이지에서도 됨 |
-| 내 탭의 디버거 | 고르는 동안만 붙고, 고르거나 취소하거나 탭을 닫으면 떨어짐 |
-| 비밀번호 | 값이 글에 없고, 글자로 보이는 칸이 걸리면 그림도 없음 |
-| 외부 포트 | 고르기와 보내기 경로가 없음(404) |
+| Completion criterion: open a space from a ticket, and the agent receives a chosen element and changes it | A real Claude chat made a space with `KRL-1`, handed it over and ended its turn → the space was opened from the ticket window, taken over and handed back → about 5 seconds later a message came and the agent continued → when a button was chosen and sent, it identified the color in the picture and changed only that button in `index.html` |
+| Presses while choosing | Do not reach the page. It also works in cross-origin iframes and scrolled pages |
+| Debugger on my tabs | Attached only while choosing, and detached on choosing, cancelling or closing the tab |
+| Passwords | The value is not in the text, and there is no picture if a field that shows it as text is included |
+| Remote access port | Has no routes for choosing or sending (404) |
 
-## 시험에서 찾아 고친 것
+## Found and fixed in testing
 
-| 문제 | 고친 내용 |
+| Problem | Fix |
 | --- | --- |
-| 고르는 동안의 강조 색이 그림에 남는 때가 있음(25번 중 2번) | 강조를 끈 뒤 화면이 다시 그려지기를 기다려 찍는다. 고친 뒤 75번 모두 깨끗함 |
-| `autocomplete` 표시가 없는 비밀번호 칸을 보이게 바꾸면 값이 글과 그림에 들어감 | 칸의 이름·id·안내 글·라벨까지 보고 비밀 칸을 가린다 |
-| 티켓 창을 연 사이 다른 곳에서 티켓이 바뀌면, 공간만 열어도 옛 값으로 되돌려 저장함 | 고친 것이 없으면 저장하지 않고, 있으면 지금 티켓에 고친 항목만 얹는다 |
-| 멈춘 페이지에서 취소하면 디버거가 남고 다른 탭의 고르기도 시작하지 못함 | 취소하면 답을 1초까지만 기다리고 뗀다. 새 고르기는 앞의 것을 2초까지만 기다린다 |
-| 고른 뒤 초점이 떼어 낸 페이지에 남을 수 있음 | 입력을 받던 페이지를 떼면 krill 창에 초점을 준다 |
-| 에이전트의 마지막 페이지를 닫을 때 드물게 앱 전체가 죽음(`observer_list.h`의 Chromium 검사) | 공간을 닫으며 투명 창을 없애던 일을 그만두고, 감췄다가 다시 쓴다. 이벤트 처리를 일부러 늦춘 폰 조작 시험에서 원래 코드는 9묶음 중 7묶음이 죽었고 고친 코드는 9묶음 모두 살아 있음. 죽은 7번은 모두 창을 없앤 직후였고, 기록을 본 것은 대부분 페이지가 입력을 처리하는 도중이었음 |
-| 고르기의 첫 클릭이 먹지 않고 실제 페이지가 눌리는 때가 있음(실제 마우스로 10번 중 4번) | Chromium의 요소 검사는 마우스가 움직일 때 본 요소를 고르는데, 떼었다 놓은 페이지에는 macOS가 움직임을 보내지 않는 때가 있다. 고르는 동안 누름과 뗌을 앱이 모두 막고(오른쪽 단추와 더블클릭 포함), 누른 자리로 움직임과 누름을 검사에 직접 보낸다. 고친 뒤 실제 마우스로 15번 모두 첫 클릭에 골랐고 페이지는 아무것도 받지 않음 |
+| The highlight color used while choosing sometimes remained in the picture (2 of 25) | After turning off the highlight, it waits for a repaint before capturing. After the fix all 75 were clean |
+| If a password field without an `autocomplete` mark is changed to visible, its value gets into the text and picture | The field's name, id, placeholder and label are also checked to mask secret fields |
+| If the ticket changed elsewhere while its window was open, just opening the space saved the old values back | It does not save if nothing was edited; otherwise only the edited fields are applied to the current ticket |
+| Cancelling on a hung page left the debugger attached and choosing in other tabs could not start | Cancelling waits up to 1 second for an answer and then detaches. A new choice waits up to 2 seconds for the previous one |
+| After choosing, focus could remain on the detached page | When a page that was receiving input is detached, focus goes to the krill window |
+| Closing an agent's last page rarely crashed the whole app (a Chromium check in `observer_list.h`) | The transparent window is no longer destroyed when a space closes; it is hidden and reused. In a phone control test with event handling deliberately slowed, 7 of 9 batches crashed with the original code and all 9 survived with the fix. All 7 crashes came right after the window was destroyed, and in most of those whose logs were examined the page was in the middle of handling input |
+| The first click when choosing sometimes had no effect and pressed the real page instead (4 of 10 with a real mouse) | Chromium's element inspection picks the element seen when the mouse moves, and for a page that was detached and reattached macOS sometimes sends no movement. While choosing, the app blocks all presses and releases (including the right button and double clicks) and sends the movement and press at that spot directly to the inspection. After the fix, all 15 tries with a real mouse chose on the first click and the page received nothing |
 
-## 알아 둘 한계
+## Limits to know
 
-- 채팅이 아니라 터미널에서 도는 에이전트에는 돌려준 소식을 보내지 못한다. 이때는 에이전트가 `wait`로 들어야 한다.
-- 에이전트가 다른 일을 하는 중이면 소식은 그 차례가 끝난 뒤 전달된다.
-- 채팅 그림을 받지 못하는 orca(`agent-session.attachments.v1` 없음)에는 그림을 빼고 보내야 한다. 화면이 그렇게 안내한다.
-- 비밀 값은 종류·이름·id·안내 글·라벨에 비밀번호·일회용 코드·카드라는 표시가 있는 입력 칸만 알아본다. 페이지가 본문에 글자로 적은 값이나, 고른 요소 안 iframe에 보이는 비밀번호는 알아보지 못한다. 보내기 전에 글과 그림을 확인한다.
+- News of a hand-back cannot be sent to an agent running in a terminal instead of a chat. The agent then has to listen with `wait`.
+- If the agent is busy with something else, the news is delivered after that turn ends.
+- An orca that cannot receive chat pictures (without `agent-session.attachments.v1`) needs the picture left out. The screen says so.
+- Secret values are recognized only in input fields whose type, name, id, placeholder or label marks them as a password, one-time code or card. A value written as text in the page, or a password visible in an iframe inside the chosen element, is not recognized. Check the text and picture before sending.

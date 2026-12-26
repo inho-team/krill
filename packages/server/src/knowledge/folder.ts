@@ -1,7 +1,7 @@
-// 지식 폴더. 원본은 모두 여기에 있고, 이 폴더만 있으면 주제와 자료 목록을 그대로 다시 읽는다.
+// The knowledge folder. All originals are here, and with this folder alone the topics and source list can be read back as they were.
 //
-//   <지식 폴더>/<주제 이름>/topic.json
-//   <지식 폴더>/<주제 이름>/sources/<자료 ID>/{source.json, original.*, text.md}
+//   <knowledge folder>/<topic name>/topic.json
+//   <knowledge folder>/<topic name>/sources/<source ID>/{source.json, original.*, text.md}
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdir, rename, rm, rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -18,42 +18,42 @@ import {
 import { KnowledgeError } from './errors.js'
 import { entries, isFolder, readPlain, writeWhole } from './files.js'
 
-/** 폴더 이름이 주제의 이름이고, 자료가 든 폴더가 그 자료의 주제다. 파일에는 다시 적지 않는다. */
+/** The folder name is the topic's name, and the folder holding a source is that source's topic. They are not written again in the files. */
 const SavedTopic = KnowledgeTopic.omit({ name: true })
 const SavedSource = KnowledgeSource.omit({ topicId: true })
 
 const ADDING = '.adding-'
 const REMOVING = '.removing-'
 
-/** 새로 넣을 자료. 웹 글은 주소만으로 넣고 받은 뒤에 `finish`로 내용을 채운다. */
+/** A new source to add. A web page is added with just its address, and its content is filled in with `finish` after it is fetched. */
 export type NewSource = {
   topicId: string
   title: string
 } & ({ kind: 'web'; url: string } | { kind: Exclude<KnowledgeSourceKind, 'web'>; original: Original })
 
-/** 받은 그대로의 파일. ext는 `pdf`처럼 점이 없는 확장자다. */
+/** The file as received. ext is the extension without a dot, such as `pdf`. */
 export type Original = { bytes: Uint8Array; ext: string }
 
-/** 자료를 넣은 결과. duplicate면 새로 만들지 않고 있던 자료를 돌려준다. */
+/** Result of adding a source. With duplicate, nothing new is made and the existing source is returned. */
 export type Added = { source: KnowledgeSource; duplicate: boolean }
 
 export const defaultKnowledgeDir = () => join(homedir(), 'Pitter Knowledge')
 
 const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex')
-/** 맥과 Windows의 기본 디스크는 대소문자를 구분하지 않는다. */
+/** The default disks on macOS and Windows do not distinguish case. */
 const sameName = (a: string, b: string) => fold(a) === fold(b)
 const fold = (name: string) => name.normalize('NFC').toLowerCase()
 const cutTitle = (title: string) =>
   title
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .trim()
-    .slice(0, 200) || '제목 없음'
+    .slice(0, 200) || 'Untitled'
 
 export class KnowledgeFolder {
-  /** 폴더 이름은 사용자가 만든 그대로 둔다. NFD일 수 있어 보이는 이름과 다를 수 있다. */
+  /** Folder names stay exactly as the user made them. They may be NFD, so they may differ from the displayed name. */
   private topicMap = new Map<string, { topic: KnowledgeTopic; dir: string }>()
   private sourceMap = new Map<string, KnowledgeSource>()
-  /** 읽지 못해 목록에 넣지 않은 폴더(지식 폴더에서의 경로). 지우지 않는다. */
+  /** Folders that could not be read and were left out of the list (paths within the knowledge folder). They are not deleted. */
   broken: string[] = []
   private tail: Promise<unknown> = Promise.resolve()
 
@@ -63,7 +63,7 @@ export class KnowledgeFolder {
     private readonly newId: () => string = () => randomBytes(8).toString('hex'),
   ) {}
 
-  /** 폴더를 읽어 목록을 새로 만들고, 쓰다 만 것을 치운다. 폴더가 없으면 만들지 않는다. */
+  /** Reads the folder to build the list anew and clears unfinished items. Does not create the folder if it is missing. */
   load(): Promise<void> {
     return this.alone(async () => {
       const topics: typeof this.topicMap = new Map()
@@ -75,7 +75,7 @@ export class KnowledgeFolder {
         if (entry.name.startsWith(ADDING)) await rm(dir, { recursive: true, force: true })
         if (entry.name.startsWith('.')) continue
         const topic = await this.readTopic(dir, entry.name)
-        // topic.json이 없는 폴더는 사용자가 다른 일로 둔 것이다.
+        // A folder without topic.json was put there by the user for something else.
         if (topic === undefined) continue
         if (topic === null || topics.has(topic.id)) broken.push(entry.name)
         else {
@@ -95,14 +95,14 @@ export class KnowledgeFolder {
       .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
   }
 
-  /** 앞 판까지 모두. */
+  /** All of them, including earlier versions. */
   sources(topicId?: string): KnowledgeSource[] {
     return [...this.sourceMap.values()]
       .filter((s) => topicId === undefined || s.topicId === topicId)
       .sort((a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id))
   }
 
-  /** 새 판만. 검색과 묻기는 이것만 쓴다. */
+  /** Only the latest versions. Searching and asking use only these. */
   current(topicId?: string): KnowledgeSource[] {
     const old = new Set([...this.sourceMap.values()].map((s) => s.replaces))
     return this.sources(topicId).filter((s) => !old.has(s.id))
@@ -114,18 +114,18 @@ export class KnowledgeFolder {
 
   source(id: string): KnowledgeSource {
     const source = this.sourceMap.get(id)
-    if (!source) throw new KnowledgeError('not_found', '없는 자료다.')
+    if (!source) throw new KnowledgeError('not_found', 'No such source.')
     return source
   }
 
-  /** 자료와 주제가 모두 AI에 보내도 되는가. */
+  /** Whether both the source and the topic may be sent to AI. */
   sendable(source: KnowledgeSource): boolean {
     return source.ai && this.topic(source.topicId).ai
   }
 
   createTopic({ name, kind }: KnowledgeTopicCreate): Promise<KnowledgeTopic> {
     return this.alone(async () => {
-      // 형식은 화면에서 온 값에서 이미 보았지만, 폴더를 벗어나는 이름은 여기서도 막는다.
+      // The format was already checked on values from the screen, but names that leave the folder are blocked here too.
       const topic = KnowledgeTopic.parse({
         id: this.newId(),
         name,
@@ -161,12 +161,12 @@ export class KnowledgeFolder {
     })
   }
 
-  /** 주제와 자료를 지운다. 사용자가 그 폴더에 따로 둔 파일은 남긴다. 지운 자료를 돌려준다. */
+  /** Deletes a topic and its sources. Files the user put in that folder separately are kept. Returns the deleted sources. */
   removeTopic(id: string): Promise<KnowledgeSource[]> {
     return this.alone(async () => {
       const { dir } = this.topicEntry(id)
       const gone = this.sources(id)
-      // topic.json을 먼저 지운다. 도중에 꺼져도 주제가 반만 남아 보이지 않는다.
+      // Delete topic.json first, so quitting partway does not leave a half-visible topic.
       await rm(join(dir, 'topic.json'), { force: true })
       this.topicMap.delete(id)
       for (const s of gone) this.sourceMap.delete(s.id)
@@ -185,18 +185,18 @@ export class KnowledgeFolder {
       const current = this.current(input.topicId)
       const base = { topicId: input.topicId, title: cutTitle(input.title), addedAt: this.now(), ai: true }
       if (input.kind === 'web') {
-        // 앞서 받지 못한 같은 주소는 그 자리에서 다시 받는다. 읽는 중이면 두 번 받지 않는다.
+        // The same address that failed before is fetched again in place. If it is being read, it is not fetched twice.
         const unread = current.find((s) => s.url === input.url && s.status !== 'ready')
         if (unread?.status === 'reading') return { source: unread, duplicate: true }
         if (unread) return { source: await this.save({ ...pick(unread), status: 'reading' }), duplicate: false }
-        // 앞 판을 AI에 보내지 않게 했으면 새 판도 보내지 않는다.
+        // If the earlier version was set not to be sent to AI, the new version is not sent either.
         const ai = current.find((s) => s.url === input.url)?.ai ?? true
         const source = { ...base, ai, id: this.newId(), kind: input.kind, url: input.url, status: 'reading' as const }
         return { source: await this.create(source), duplicate: false }
       }
       const { bytes, ext } = input.original
       if (bytes.byteLength > KNOWLEDGE_FILE_MAX)
-        throw new KnowledgeError('bad_request', '파일이 너무 크다. 50MB까지 넣을 수 있다.')
+        throw new KnowledgeError('bad_request', 'The file is too large. Files up to 50 MB can be added.')
       const hash = sha256(bytes)
       const same = current.find((s) => s.hash === hash)
       if (same) return { source: same, duplicate: true }
@@ -213,8 +213,8 @@ export class KnowledgeFolder {
   }
 
   /**
-   * 꺼낸 글을 넣어 읽을 수 있게 한다. 웹 글은 이때 원본과 제목을 함께 넣고, 본문의 해시로 중복과 새 판을 가린다.
-   * 본문이 그대로면 방금 넣은 자료를 지우고 있던 자료를 돌려준다.
+   * Adds the extracted text so it can be read. For a web page, the original and title are added now too, and the hash of the body tells duplicates and new versions apart.
+   * If the body is unchanged, deletes the source just added and returns the existing one.
    */
   finish(id: string, read: { text: string; title?: string; original?: Original }): Promise<Added> {
     return this.alone(async () => {
@@ -248,7 +248,7 @@ export class KnowledgeFolder {
     return this.alone(() => this.save({ ...pick(this.source(id)), status: 'unreadable', reason }))
   }
 
-  /** 판이 여럿이면 모두 같은 값으로 바꾼다. 앞 판의 글도 이어서 묻기에 실릴 수 있다. */
+  /** With several versions, all get the same value. Text of an earlier version can also be included in a follow-up question. */
   setAi(id: string, ai: boolean): Promise<KnowledgeSource> {
     return this.alone(async () => {
       for (const s of this.versions(id)) await this.save({ ...s, ai })
@@ -256,7 +256,7 @@ export class KnowledgeFolder {
     })
   }
 
-  /** 자료를 앞뒤 판까지 모두 지운다. 지운 자료를 돌려준다. */
+  /** Deletes a source with all its versions. Returns the deleted sources. */
   remove(id: string): Promise<KnowledgeSource[]> {
     return this.alone(async () => {
       const gone = this.versions(id)
@@ -265,10 +265,10 @@ export class KnowledgeFolder {
     })
   }
 
-  /** 꺼낸 글. 원문 자리는 이 글에서의 위치다. */
+  /** The extracted text. Positions in the original are positions in this text. */
   async text(id: string): Promise<string> {
     const source = this.source(id)
-    if (source.status !== 'ready') throw new KnowledgeError('conflict', '아직 읽지 못한 자료다.')
+    if (source.status !== 'ready') throw new KnowledgeError('conflict', 'This source has not been read yet.')
     return (await readPlain(this.textPath(source))).toString('utf8').normalize('NFC')
   }
 
@@ -278,11 +278,11 @@ export class KnowledgeFolder {
 
   async original(id: string): Promise<Buffer> {
     const source = this.source(id)
-    if (!source.original) throw new KnowledgeError('not_found', '받은 파일이 없다.')
+    if (!source.original) throw new KnowledgeError('not_found', 'There is no received file.')
     return readPlain(join(this.sourceDir(source), source.original))
   }
 
-  /** 같은 주소의 앞뒤 판을 모두 찾는다. */
+  /** Finds all versions of the same address. */
   private versions(id: string): KnowledgeSource[] {
     const found = new Set([this.source(id)])
     for (const s of found)
@@ -295,7 +295,7 @@ export class KnowledgeFolder {
     KnowledgeSource.parse(source)
     const sources = join(this.topicEntry(source.topicId).dir, 'sources')
     await mkdir(sources, { recursive: true, mode: 0o700 })
-    if (!(await isFolder(sources))) throw new KnowledgeError('conflict', '주제의 sources가 폴더가 아니다.')
+    if (!(await isFolder(sources))) throw new KnowledgeError('conflict', 'sources of the topic is not a folder.')
     const adding = join(sources, ADDING + source.id)
     await mkdir(adding, { mode: 0o700 })
     try {
@@ -316,7 +316,7 @@ export class KnowledgeFolder {
     return source
   }
 
-  /** 이름을 먼저 바꾸고 지운다. 도중에 꺼지면 다음에 켤 때 마저 지운다. */
+  /** Renames first, then deletes. If it quits partway, deletes the rest at the next start. */
   private async drop(gone: KnowledgeSource[]): Promise<void> {
     const moved: string[] = []
     for (const s of gone) {
@@ -331,7 +331,7 @@ export class KnowledgeFolder {
 
   private topicEntry(id: string) {
     const entry = this.topicMap.get(id)
-    if (!entry) throw new KnowledgeError('not_found', '없는 주제다.')
+    if (!entry) throw new KnowledgeError('not_found', 'No such topic.')
     return entry
   }
 
@@ -339,14 +339,14 @@ export class KnowledgeFolder {
     return join(this.topicEntry(source.topicId).dir, 'sources', source.id)
   }
 
-  /** 대소문자만 다른 이름도 같은 이름으로 본다. */
+  /** Names that differ only in case count as the same name. */
   private async freeName(name: string, own?: string): Promise<void> {
     const ownDir = own && this.topicEntry(own).dir
     const taken = (await entries(this.root)).some((e) => sameName(e.name, name) && join(this.root, e.name) !== ownDir)
-    if (taken) throw new KnowledgeError('conflict', `같은 이름의 폴더가 이미 있다: ${name}`)
+    if (taken) throw new KnowledgeError('conflict', `A folder with the same name already exists: ${name}`)
   }
 
-  /** undefined: 주제가 아니다, null: 주제인데 읽을 수 없다. */
+  /** undefined: not a topic, null: a topic that cannot be read. */
   private async readTopic(dir: string, name: string): Promise<KnowledgeTopic | null | undefined> {
     if (!(await entries(dir)).some((e) => e.name === 'topic.json')) return undefined
     try {
@@ -367,7 +367,8 @@ export class KnowledgeFolder {
       if (entry.name.startsWith('.')) continue
       try {
         const source = KnowledgeSource.parse({ ...parse(await readPlain(join(path, 'source.json'))), topicId })
-        if (source.id !== entry.name || into.has(source.id)) throw new Error('폴더 이름과 자료 ID가 다르다.')
+        if (source.id !== entry.name || into.has(source.id))
+          throw new Error('The folder name and the source ID differ.')
         into.set(source.id, source)
       } catch {
         broken.push(join(name, 'sources', entry.name))
@@ -375,7 +376,7 @@ export class KnowledgeFolder {
     }
   }
 
-  /** 폴더를 바꾸는 일은 한 번에 하나씩 한다. */
+  /** Changes to the folder run one at a time. */
   private alone<T>(work: () => Promise<T>): Promise<T> {
     const run = this.tail.then(work)
     this.tail = run.catch(() => {})
@@ -383,7 +384,7 @@ export class KnowledgeFolder {
   }
 }
 
-/** 다시 읽을 때 앞의 이유를 지운다. */
+/** Clears the earlier reason when reading again. */
 function pick(source: KnowledgeSource): KnowledgeSource {
   const next = { ...source }
   delete next.reason

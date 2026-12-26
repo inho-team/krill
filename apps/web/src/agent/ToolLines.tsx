@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/index.js'
 import { ChevronDown, FileIcon, GlobeIcon, PencilIcon, SearchIcon, TerminalIcon, ThoughtIcon } from '../theme/icons.js'
 import { Markdown } from './Markdown.js'
 
-// 도구와 생각을 상자 없이 한 줄로 보인다. 배치와 묶는 방식은 orca 채팅에서 가져왔다(NOTICE.md).
+// Shows tools and thinking as single lines without boxes. The layout and grouping come from orca chat (NOTICE.md).
 
 type Tool = NonNullable<AgentItem['tool']>
 
@@ -26,7 +26,7 @@ function ToolIcon({ name }: { name: string }) {
   return <Icon size={14} />
 }
 
-/** 아이콘 14 + 글 + 꺾쇠. 펼칠 것이 없으면 누를 수 없다. */
+/** Icon 14 + text + chevron. Not clickable when there is nothing to expand. */
 function Line(p: {
   icon: ReactNode
   open: boolean
@@ -73,7 +73,7 @@ function ToolOutput({ tool, item }: { tool: Tool; item: AgentItem }) {
   const [full, setFull] = useState<Output | null>(null)
   const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle')
   const source = full?.text ?? tool.output ?? ''
-  // 출력에 섞인 ANSI 색상과 커서 이동 명령만 제거한다.
+  // Removes only ANSI colors and cursor movement commands mixed into the output.
   // eslint-disable-next-line no-control-regex
   const text = source.replace(/(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]/g, '')
   const clipped = !full && (text.length > 4000 || tool.outputBytes !== undefined)
@@ -118,7 +118,7 @@ function ToolOutput({ tool, item }: { tool: Tool; item: AgentItem }) {
 
 export function ToolLine({ tool, item }: { tool: Tool; item: AgentItem }) {
   const [open, setOpen] = useState(false)
-  // 한 줄에 다 안 보이는 명령도 펼쳐 읽는다.
+  // Commands that do not fit on one line can also be expanded.
   const long = tool.input.length > 80 || tool.input.includes('\n')
   const more = !!tool.output || long
   return (
@@ -129,7 +129,7 @@ export function ToolLine({ tool, item }: { tool: Tool; item: AgentItem }) {
         live={tool.state === 'running'}
         onToggle={more ? () => setOpen((o) => !o) : undefined}
       >
-        {/* 명령은 아이콘이 이미 알려 준다. 이름은 화면 낭독기에만 남긴다. */}
+        {/* The icon already identifies a command. The name is kept only for screen readers. */}
         <span className={tool.input && isCommand(tool.name) ? 'sr-only' : 'tool-line-name'}>{tool.name} </span>
         <span className="tool-line-target" title={tool.input}>
           {tool.input}
@@ -146,7 +146,7 @@ export function ToolLine({ tool, item }: { tool: Tool; item: AgentItem }) {
   )
 }
 
-/** 끝난 도구는 표시를 붙이지 않는다. 실패와 진행만 눈에 띄게 한다. */
+/** Finished tools carry no mark. Only failures and progress stand out. */
 function State({ state }: { state: Tool['state'] }) {
   const { t } = useI18n()
   return (
@@ -178,7 +178,7 @@ export function Reasoning({ text, live }: { text?: string | undefined; live: boo
   )
 }
 
-/** 이어진 도구를 한 줄로 접는다. 일하는 중에는 지금 하는 일을, 끝나면 몇 개를 썼는지 보인다. */
+/** Folds consecutive tools into one line. Shows the current action while working, and how many were used when done. */
 export const ToolRun = memo(
   function ToolRun({ items, live }: { items: AgentItem[]; live: boolean }) {
     const { t } = useI18n()
@@ -237,17 +237,17 @@ export const ToolRun = memo(
   (a, b) => a.live === b.live && a.items.length === b.items.length && a.items.every((x, i) => x === b.items[i]),
 )
 
-/** 실패·취소처럼 사람이 알아야 할 턴의 끝. */
+/** The end of a turn that a person should know about, such as failure or cancellation. */
 export const badTurn = (item: AgentItem) => /fail|cancel|interrupt|abort|error/i.test(item.label ?? '')
 
-/** 도구가 둘 이상 이어지면 묶는다. 사이에 낀 생각과 보이지 않는 턴 경계는 묶음을 끊지 않는다. */
+/** Groups two or more consecutive tools. Thinking in between and invisible turn boundaries do not break the group. */
 export function groupTools(items: AgentItem[]): (AgentItem | AgentItem[])[] {
   const out: (AgentItem | AgentItem[])[] = []
   let run: AgentItem[] = []
   const flush = () => {
     if (run.filter((i) => i.tool).length < 2) out.push(...run)
     else {
-      // 도구 앞뒤에 붙은 생각은 묶음 밖에 그대로 둔다.
+      // Thinking before or after the tools stays outside the group.
       const first = run.findIndex((i) => i.tool)
       const last = run.findLastIndex((i) => i.tool)
       out.push(...run.slice(0, first), run.slice(first, last + 1), ...run.slice(last + 1))

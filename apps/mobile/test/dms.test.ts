@@ -47,7 +47,8 @@ test('DM에는 첫 말과 바로 온 답을 이어 보이고, 스레드로 가�
   const lines = roomLines(s, dmRoom('harin'), undefined, members, true)
   expect(lines.map((l) => [l.message.id, l.replies])).toEqual([
     ['m1', undefined],
-    ['a1', 3],
+    // a1은 이미 보이므로 스레드에서만 볼 수 있는 m2와 a2를 센다.
+    ['a1', 2],
     ['m3', 0],
   ])
   expect(roomLines(s, dmRoom('harin'), 'm1', members, true).map((l) => l.message.id)).toEqual(['m1', 'a1', 'm2', 'a2'])
@@ -121,4 +122,11 @@ test('빠른 이동은 DM을 아는 컴퓨터에서 메인 대화가 있는 Bot�
   const bots = (dms: boolean) => jumpItems(lists(), '비서', dms).filter((x) => x.group === 'bots')
   expect(bots(false).map((x) => x.title)).toEqual(['하린', '민재'])
   expect(bots(true).map((x) => x.title)).toEqual(['서하', '태오', '하린', '민재'])
+})
+
+test('a DM row keeps the character icon of its Bot', () => {
+  const l = lists()
+  l.teams!.members = members.map((m, i) => ({ ...m, iconId: i }))
+  expect(row(emptyChannels(), members[0]!.id, l).iconId).toBe(0)
+  expect(row(emptyChannels(), members[1]!.id, l).iconId).toBe(1)
 })

@@ -14,22 +14,22 @@ export type Finding = {
   message: string
   selector: string
   text: string
-  /** 잰 값. 보여 줄 글이다. */
+  /** The measured value, as text to show. */
   value: string
-  /** 규칙과 등급이 같을 때 이 값도 같으면 한 묶음이다. */
+  /** Findings with the same rule and level form one group when this value is the same too. */
   same: string
 }
 export type JudgeOptions = { rules: DesignRule[]; palette: string[] | null }
 export type Judged = { findings: Finding[]; unknown: DesignReport['unknown']; ignored: number }
 
 type Hit = Omit<Finding, 'rule' | 'selector' | 'text'>
-/** 'unknown'은 재지 못해 판정하지 않았다는 뜻이다. */
+/** 'unknown' means it could not be measured and was not judged. */
 type Verdict = Hit[] | 'unknown'
 
-/** WCAG 2.2의 큰 글자: 18pt(24px), 굵으면 14pt(18.66px). */
+/** Large text in WCAG 2.2: 18pt (24px), or 14pt (18.66px) if bold. */
 const BIG_PX = 24
 const BIG_BOLD_PX = 18.66
-/** WCAG 2.2 2.5.8의 누르는 자리(px). */
+/** Target size in WCAG 2.2 2.5.8 (px). */
 const TARGET_PX = 24
 const CLIP_PX = 6
 const NONE: Verdict = []
@@ -47,8 +47,8 @@ function contrast(n: MeasuredNode): Verdict {
   return [
     {
       level: 'error',
-      message: `글자 대비가 모자란다. 기준 ${least}:1`,
-      // 올리면 기준을 넘은 것처럼 보인다(4.497 → 4.50).
+      message: `Text contrast is too low. Required: ${least}:1`,
+      // Rounding up would look like it passes (4.497 → 4.50).
       value: `${(Math.floor(got * 100) / 100).toFixed(2)}:1`,
       same: `${n.shape} ${color} ${ground} ${least}`,
     },
@@ -56,12 +56,14 @@ function contrast(n: MeasuredNode): Verdict {
 }
 
 function clip(n: MeasuredNode): Verdict {
-  const over = [['가로', n.cut?.x ?? 0] as const, ['세로', n.cut?.y ?? 0] as const].filter(([, px]) => px > CLIP_PX)
+  const over = [['horizontal', n.cut?.x ?? 0] as const, ['vertical', n.cut?.y ?? 0] as const].filter(
+    ([, px]) => px > CLIP_PX,
+  )
   if (!over.length) return NONE
   return [
     {
       level: 'warn',
-      message: '글자가 상자에서 잘렸다. 말줄임표도 스크롤도 없다',
+      message: 'Text is cut off by its box, with no ellipsis and no scrolling',
       value: over.map(([side, px]) => `${side} ${Math.round(px)}px`).join(' · '),
       same: `${n.shape} ${over.map(([side]) => side).join()}`,
     },
@@ -73,7 +75,7 @@ function koBreak(n: MeasuredNode): Verdict {
   return [
     {
       level: n.kind === 'text' ? 'note' : 'warn',
-      message: '낱말 가운데에서 줄이 바뀐다',
+      message: 'A line breaks in the middle of a word',
       value: n.broken.slice(0, 3).join(', '),
       same: n.shape,
     },
@@ -84,7 +86,7 @@ function token(n: MeasuredNode, palette: Set<string>): Verdict {
   const colors = Object.values(n.paints ?? {}).map(parseColor)
   const odd = new Set(colors.flatMap((c) => (c && c.a > 0 && !palette.has(toHex(c)) ? [toHex(c)] : [])))
   if (!odd.size) return colors.includes(undefined) ? 'unknown' : NONE
-  return [...odd].map((c) => ({ level: 'note', message: 'DESIGN.md에 없는 색', value: c, same: c }))
+  return [...odd].map((c) => ({ level: 'note', message: 'Color is not in DESIGN.md', value: c, same: c }))
 }
 
 type Rect = MeasuredNode['rect']
@@ -92,9 +94,9 @@ const small = (r: Rect) => r.w < TARGET_PX || r.h < TARGET_PX
 const center = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
 const holds = (a: Rect, b: Rect) => a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h
 
-/** 작은 자리의 가운데에 그린 지름 24px 원이 이웃이나 이웃의 원과 겹치는지. 맞닿은 것은 겹친 것이 아니다. */
+/** Whether a 24px circle at the center of a small target overlaps a neighbor or the circle of a neighbor. Touching is not overlapping. */
 function crowded(r: Rect, other: Rect): boolean {
-  // 누르는 줄 안의 단추처럼 감싼 것은 이웃이 아니다.
+  // One that contains the other, like a button inside a clickable row, is not a neighbor.
   if (holds(r, other) || holds(other, r)) return false
   const c = center(r)
   const near = (x: number, y: number, limit: number) => Math.hypot(c.x - x, c.y - y) < limit
@@ -105,7 +107,7 @@ function crowded(r: Rect, other: Rect): boolean {
   return small(other) && near(o.x, o.y, TARGET_PX)
 }
 
-/** 스크롤에 가려진 줄은 자리만 이어질 뿐 보이는 단추의 이웃이 아니다. 가려진 것끼리는 온 자리로 견준다. */
+/** A row hidden by scrolling only continues the layout and is not a neighbor of a visible button. Hidden ones are compared by their full boxes. */
 function beside(n: MeasuredNode, other: MeasuredNode): boolean {
   const seen = other.target?.seen
   if (n.target?.seen) return !!seen && crowded(n.rect, other.rect)
@@ -119,14 +121,14 @@ function target(n: MeasuredNode, targets: MeasuredNode[]): Verdict {
   return [
     {
       level: 'error',
-      message: `누르는 자리가 ${TARGET_PX}×${TARGET_PX}px보다 작고 이웃과 붙어 있다`,
+      message: `The target is smaller than ${TARGET_PX}×${TARGET_PX}px and too close to its neighbor`,
       value,
       same: `${n.shape} ${value}`,
     },
   ]
 }
 
-/** 크기 하나에서 잰 값을 판정한다. */
+/** Judges the measurements of one size. */
 export function judge(m: Measured, { rules, palette }: JudgeOptions): Judged {
   const findings: Finding[] = []
   const missed = { contrast: 0, token: 0 }
@@ -141,7 +143,7 @@ export function judge(m: Measured, { rules, palette }: JudgeOptions): Judged {
     add('overflow', { selector: wide[0] ?? 'html', text: '' }, [
       {
         level: 'error',
-        message: '화면이 옆으로 밀린다. 내용의 폭/창의 폭',
+        message: 'The page scrolls sideways. Content width/window width',
         value: `${width}/${client}`,
         same: `${width}/${client}`,
       },
@@ -168,7 +170,7 @@ export function judge(m: Measured, { rules, palette }: JudgeOptions): Judged {
   if (focus)
     for (const f of m.focus.filter((x) => !x.changed))
       add('focus', f, [
-        { level: 'warn', message: 'Tab으로 가도 겉모습이 바뀌지 않는다', value: '변화 없음', same: f.shape },
+        { level: 'warn', message: 'The look does not change on Tab focus', value: 'no change', same: f.shape },
       ])
   const { frames, canvas, nodes } = m.skipped
   return { findings, ignored, unknown: { ...missed, frames, canvas, nodes, focus: focus && m.skipped.focus } }

@@ -22,19 +22,19 @@ async function rig(over: Parameters<typeof startTestServer>[0] = {}) {
   return { ...t, get }
 }
 
-test('그림을 읽어 그대로 준다', async () => {
+test('reads a picture and gives it unchanged', async () => {
   const { get, fake } = await rig()
-  const r = await get(`session=${encodeURIComponent('s:1/가')}&file=a.html&lang=en`)
+  const r = await get(`session=${encodeURIComponent('s:1/é')}&file=a.html&lang=en`)
   expect(r.status).toBe(200)
   expect(r.headers.get('cache-control')).toBe('no-store')
   expect(r.headers.get('content-type')).toMatch(/^application\/json/)
-  expect(await r.json()).toEqual({ ok: true, html: '<p>그림</p>', isolated: false, links: [] })
-  expect(fake.agentCalls).toContainEqual({ method: 'readAgentVisual', args: ['s:1/가', 'a.html', 'en'] })
+  expect(await r.json()).toEqual({ ok: true, html: '<p>picture</p>', isolated: false, links: [] })
+  expect(fake.agentCalls).toContainEqual({ method: 'readAgentVisual', args: ['s:1/é', 'a.html', 'en'] })
   for (const lang of ['', '&lang=fr']) await get(`session=s&file=b.html${lang}`)
   expect(fake.agentCalls.filter((c) => c.args[1] === 'b.html').map((c) => c.args[2])).toEqual(['ko', 'ko'])
 })
 
-test('빠진 값, 모르는 기기, 인증', async () => {
+test('missing values, an unknown device and authentication', async () => {
   const { get, server, auth } = await rig()
   for (const q of ['session=s', 'file=a.html']) {
     const r = await get(q)
@@ -43,14 +43,14 @@ test('빠진 값, 모르는 기기, 인증', async () => {
   }
   expect((await get('session=s&file=a.html', {}, 'nope')).status).toBe(404)
   expect((await get('session=s&file=a.html', { headers: {} })).status).toBe(401)
-  // 에이전트용 명령 경로에는 없다.
+  // It is not in the command routes for agents.
   expect([401, 404]).toContain((await fetch(`${server.url}/cli/v1/visual`, { headers: auth })).status)
 })
 
-test('orca 오류는 502이고 로그에 파일 이름을 남기지 않는다', async () => {
+test('an orca error is 502, and the file name is not left in the logs', async () => {
   const { get, logs } = await rig({
     readAgentVisual: async () => {
-      throw new OrcaRpcError('agentSession.readVisual', 'runtime_error', '끊김')
+      throw new OrcaRpcError('agentSession.readVisual', 'runtime_error', 'disconnected')
     },
   })
   const r = await get('session=s&file=secret-plan.html')
@@ -59,12 +59,12 @@ test('orca 오류는 502이고 로그에 파일 이름을 남기지 않는다', 
   expect(logs.join('\n')).not.toContain('secret-plan')
 })
 
-test('화면이 요청을 끊으면 읽기도 멈춘다', async () => {
+test('when the screen cuts the request, reading stops too', async () => {
   let seen: AbortSignal | undefined
   const { get } = await rig({
     readAgentVisual: (_c, _s, _f, o) => {
       seen = o.signal
-      return new Promise((_ok, fail) => o.signal?.addEventListener('abort', () => fail(new Error('중단'))))
+      return new Promise((_ok, fail) => o.signal?.addEventListener('abort', () => fail(new Error('aborted'))))
     },
   })
   const stop = new AbortController()
@@ -75,7 +75,7 @@ test('화면이 요청을 끊으면 읽기도 멈춘다', async () => {
   await expect.poll(() => seen?.aborted).toBe(true)
 })
 
-test('메시지에 붙인 그림은 열린 채팅의 것만 읽는다', async () => {
+test('pictures attached to messages are read only for an open chat', async () => {
   const { auth, fake, get } = await rig()
   const { url } = await get('session=s&file=a.html')
   const at = url.replace(/visual\?.*/, 'chat-image')
@@ -89,7 +89,7 @@ test('메시지에 붙인 그림은 열린 채팅의 것만 읽는다', async ()
   expect(fake.agentCalls.some((c) => c.method === 'readChatImage')).toBe(false)
 })
 
-test('터미널 그림은 인증을 요구하고 경로로 조회할 수 없으며 응답을 캐시하지 않는다', async () => {
+test('terminal pictures need authentication, cannot be looked up by path, and their responses are not cached', async () => {
   const { auth, get } = await rig()
   const { url } = await get('session=s&file=a.html')
   const route = url.replace(/visual\?.*/, 'terminal-image')
@@ -101,7 +101,7 @@ test('터미널 그림은 인증을 요구하고 경로로 조회할 수 없으�
   expect(await response.json()).toEqual({ ok: false })
 })
 
-test('폰 앱에는 틀 문서를 만들어 준다', async () => {
+test('makes a frame document for the phone app', async () => {
   const { server, auth, fake } = await rig()
   const hosts = (await (await fetch(`${server.url}/api/v1/hosts`, { headers: auth })).json()) as { id: string }[]
   const post = (body: unknown, id = hosts[0]!.id) =>
@@ -117,11 +117,11 @@ test('폰 앱에는 틀 문서를 만들어 준다', async () => {
   const v = (await r.json()) as { ok: true; page: string; channel: string; isolated: boolean; links: string[] }
   expect(v).toMatchObject({ ok: true, isolated: false, links: [] })
   expect(v.channel).toMatch(/^[0-9a-f]{32}$/)
-  expect(v.page).toContain('<p>그림</p>')
+  expect(v.page).toContain('<p>picture</p>')
   expect(v.page).toContain(v.channel)
   expect(v.page).toContain('--background:#08090a')
   expect(fake.agentCalls).toContainEqual({ method: 'readAgentVisual', args: ['s', 'a.html', 'en'] })
-  // 문서마다 표시가 다르다.
+  // Each document has a different mark.
   const again = (await (await post({ session: 's', file: 'a.html', theme })).json()) as { channel: string }
   expect(again.channel).not.toBe(v.channel)
 
@@ -134,7 +134,7 @@ test('폰 앱에는 틀 문서를 만들어 준다', async () => {
   expect((await post({ session: 's', file: 'a.html', theme }, 'nope')).status).toBe(404)
 })
 
-test('읽지 못한 그림은 까닭만 준다', async () => {
+test('a picture that could not be read gives only the reason', async () => {
   const { server, auth } = await rig({ readAgentVisual: async () => ({ ok: false, reason: 'missing' }) })
   const hosts = (await (await fetch(`${server.url}/api/v1/hosts`, { headers: auth })).json()) as { id: string }[]
   const r = await fetch(`${server.url}/api/v1/hosts/${hosts[0]!.id}/visual-page`, {

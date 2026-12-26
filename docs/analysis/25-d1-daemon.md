@@ -1,59 +1,59 @@
-# D1 데몬 세션 엔진 점검 결과
+# D1 daemon session engine check results
 
-- 날짜: 2026-12-19
-- 설계: [Windows 터미널 데몬 설계](../superpowers/specs/2026-12-19-krill-daemon-design.md), 계획: [D1 계획](../superpowers/plans/2026-12-19-krill-daemon-d1.md), 앞선 시험: [D0 결과](24-d0-windows-daemon.md)
-- 환경: Windows 11 빌드 26300(x64), 스마트 앱 컨트롤 켜짐, orca 1.4.314 서명 호스트, 번들 ConPTY 1.25.260303002, Node 24.11.0
+- Date: 2026-12-19
+- Design: [Windows terminal daemon design](../superpowers/specs/2026-12-19-krill-daemon-design.md), plan: [D1 plan](../superpowers/plans/2026-12-19-krill-daemon-d1.md), earlier trial: [D0 results](24-d0-windows-daemon.md)
+- Environment: Windows 11 build 26300 (x64), Smart App Control on, signed host from orca 1.4.314, bundled ConPTY 1.25.260303002, Node 24.11.0
 
-## 만든 것
+## What was built
 
-`packages/daemon`의 `SessionManager`다. 터미널 만들기, 쓰기, 크기 변경, 닫기, 여러 화면이 함께 보기, 데몬이 죽은 뒤 다시 붙기를 맡는다. 네트워크와 설치는 없어 krill 화면에서는 아직 쓸 수 없다(D2).
+`SessionManager` in `packages/daemon`. It creates, writes to, resizes and closes terminals, lets several screens view one terminal, and reattaches after the daemon dies. There is no networking or installation, so it cannot be used from the krill screen yet (D2).
 
-- **기록:** 세션마다 체크포인트와 출력 로그를 둔다. 쓰다가 죽어 잘린 기록은 버리고 나머지로 되살린다. 처음 크기와 크기 변경도 기록해, 출력마다 그때의 폭으로 다시 그린다.
-- **다시 붙기:** 호스트에 쌓인 출력을 먼저 받고 재생 버퍼로 대조한다. 살아 있는 셸은 약 4MiB까지 되살린다(D0는 512KiB). 끊긴 동안 끝난 셸은 호스트가 남기는 최근 512KiB까지다.
-- **빠진 출력 표시:** 빠지지 않았다고 증명할 수 없으면 `gap`을 켜고 저장한다. 끊긴 동안의 출력이 512KiB를 넘거나, 호스트가 죽었거나, 기록을 못 썼을 때다.
-- **되찾기:** 저장 정보가 깨지거나 폴더가 없어져도 살아 있는 셸을 같은 세션으로 되찾는다. 읽을 수 없는 기록이 있으면 그 세션만 빈 화면과 `gap`으로 시작하고, 파일은 지우지 않는다.
+- **Records:** each session has a checkpoint and an output log. A record cut off by a crash while writing is discarded and the rest is restored. The initial size and size changes are recorded too, so each piece of output is redrawn at the width it had at the time.
+- **Reattach:** it first takes the output queued in the host and compares it with the replay buffer. A live shell is restored up to about 4MiB (512KiB in D0). A shell that ended while disconnected is restored up to the latest 512KiB that the host keeps.
+- **Marking missing output:** if it cannot prove that nothing is missing, it sets and saves `gap`. This happens when output during the disconnect exceeds 512KiB, the host died, or the record could not be written.
+- **Recovery:** even if the saved information is corrupted or the folder is gone, live shells are recovered as the same sessions. If a record cannot be read, only that session starts with an empty screen and `gap`, and the file is not deleted.
 
-## Windows 확인
+## Windows checks
 
-스마트 앱 컨트롤 때문에 시험 도구(vitest)를 그대로 돌릴 수 없어, 같은 시나리오를 묶음(`packages/daemon/scripts/pack-check.mjs`)으로 돌렸다.
+Smart App Control prevents running the test tool (vitest) as is, so the same scenarios were run from a bundle (`packages/daemon/scripts/pack-check.mjs`).
 
-| 확인 | 결과 |
+| Check | Result |
 | --- | --- |
-| 데몬 강제 종료 뒤 다시 붙기 | 통과. 같은 PID, 출력 한 번, 빠짐 없음 |
-| 끊긴 동안 약 1.8MB, 6MB 출력 | 통과. 마지막 5,000줄이 순서대로 남고 빠졌을 수 있다고 표시 |
-| 끊긴 동안 끝난 셸 | 통과. 마지막 출력과 종료 코드 9 |
-| 계속 출력하는 셸에 세 번 다시 붙기 | 통과. 번호가 빠지거나 겹치지 않음 |
-| 크기를 바꾼 뒤 다시 붙기 | 통과(아래 문제를 고친 뒤) |
-| 실행 파일과 자료 폴더가 모두 한글·공백 경로 | 통과 |
-| 터미널 100번 닫기(`cmd` 80, PowerShell 20) | 통과. 남은 프로세스 0 |
-| 프로필을 읽는 기본 셸의 첫 프롬프트 | 첫 번째 약 2.5초(셸 고르기 포함), 그 뒤 1.3~1.5초 |
+| Reattach after the daemon is killed | Passed. Same PID, output once, nothing missing |
+| About 1.8MB and 6MB of output while disconnected | Passed. The last 5,000 lines remain in order, marked as possibly incomplete |
+| Shell that ended while disconnected | Passed. Last output and exit code 9 |
+| Reattaching three times to a shell that keeps printing | Passed. No number missing or repeated |
+| Reattaching after a resize | Passed (after fixing the problem below) |
+| Executable and data folders both on paths with Korean and spaces | Passed |
+| Closing terminals 100 times (`cmd` 80, PowerShell 20) | Passed. 0 processes left |
+| First prompt of the default shell with its profile | About 2.5 seconds the first time (including choosing the shell), then 1.3–1.5 seconds |
 
-## 찾아서 고친 것
+## Found and fixed
 
-- **크기를 바꾸면 입력이 거의 멈췄다.** ConPTY는 크기가 바뀐 뒤 커서 위치(`CSI 6n`)를 글자마다 묻고 답을 기다린다. 보는 화면이 없으면 답할 곳이 없었다. 데몬의 화면이 직접 답하게 했다. 되살린 옛 출력의 질의에는 답하지 않는다. 뒤늦은 답이 셸 입력으로 들어가기 때문이다.
-- **`cpSync`도 한글 경로에서 Node 24.11.0을 죽인다.** D0의 `rmSync`와 같은 종료 코드(0xC0000409)다. 둘 다 쓰지 않는다.
+- **Input almost stopped after a resize.** After a size change, ConPTY asks for the cursor position (`CSI 6n`) on every character and waits for an answer. With no screen viewing, nothing could answer. The daemon's own screen now answers. It does not answer queries in restored old output, because a late answer would go into the shell as input.
+- **`cpSync` also kills Node 24.11.0 on Korean paths.** Same exit code (0xC0000409) as `rmSync` in D0. Neither is used.
 
-마지막 검토에서 찾은 것도 시험으로 재현한 뒤 고쳤다.
+Problems found in the final review were also reproduced with a test and fixed.
 
-- **디스크가 가득 찼을 때 `gap` 표시까지 저장하지 못했다.** 출력 로그에 빠진 자리를 남기고, 세션 정보는 성공할 때까지 다시 저장한다. 다시 붙을 때 이미 기록한 출력을 한 번 더 붙이던 것도 막았다.
-- **크기를 바꾼 세션을 되살리면 앞부분이 어긋났다.** 처음 크기를 기록하지 않아 마지막 크기로 그렸다.
-- **출력이 빠졌는데 `gap`이 꺼질 수 있었다.** 같은 글자가 되풀이되면 기록과 재생 버퍼를 엉뚱한 자리에서 이었다. 이제 겹친 부분 전체가 같고 자리가 하나뿐일 때만 이어졌다고 본다.
-- **파일 하나를 못 읽으면 데몬 전체가 시작하지 못했다.**
-- **제어 문자나 한글이 조각 경계에서 잘린 순간에 붙은 화면이 깨졌다.** 나머지가 올 때까지 화면과 스냅샷에 반영하지 않는다.
+- **When the disk was full, even the `gap` mark could not be saved.** The output log now keeps a place for what is missing, and the session information is saved again until it succeeds. Appending already recorded output once more on reattach was also stopped.
+- **Restoring a resized session misaligned its beginning.** The initial size was not recorded, so it was drawn at the last size.
+- **`gap` could be off even though output was missing.** With repeated characters, the record and replay buffer were joined at the wrong place. They now count as joined only when the whole overlap matches and there is only one possible place.
+- **One unreadable file kept the whole daemon from starting.**
+- **A screen attached at the moment a control sequence or Korean character was split across chunks was garbled.** It is not applied to the screen or snapshot until the rest arrives.
 
-## 알고도 남긴 것
+## Known and left as is
 
-- 화면 쪽 콜백이 붙는 도중에 오류를 내면 그 화면이 목록에 남는다.
-- 셸을 띄우라는 요청의 응답이 15초를 넘기면, 뒤늦게 뜬 셸은 데몬이 다시 시작할 때까지 목록에 없다.
+- If a screen's callback throws while attaching, that screen stays in the list.
+- If the response to a request to start a shell takes more than 15 seconds, a shell that starts late is missing from the list until the daemon restarts.
 
-## 확인하지 못한 것
+## Not confirmed
 
-- `pwsh`(이 PC에 없다), Windows 10, ARM64
-- GitHub Actions의 Windows 시험(CI에 넣었지만 아직 푸시하지 않았다)
-- 실제 에이전트(Claude Code, Codex)를 띄운 채 다시 붙기
-- 디스크가 가득 찬 상태(맥에서 쓰기 실패를 흉내 내 확인했다)
+- `pwsh` (not on this PC), Windows 10, ARM64
+- The Windows tests in GitHub Actions (added to CI but not pushed yet)
+- Reattaching with a real agent (Claude Code, Codex) running
+- A full disk (write failures were simulated on the Mac)
 
-## D2로 넘기는 일
+## Handed to D2
 
-- 데몬이 단말 질의에 답하므로, krill 화면은 krill 터미널에서 xterm.js가 만드는 응답을 보내지 않아야 한다. 둘 다 답하면 셸에 두 번 입력된다.
-- 느린 화면 끊기, 크기 주도권, "일부 출력이 빠졌을 수 있습니다" 문구, 네트워크와 기기 등록.
+- The daemon answers terminal queries, so the krill screen must not send the responses xterm.js produces in krill terminals. If both answer, the shell gets the input twice.
+- Cutting off slow screens, who controls the size, the "Some output may be missing" text, networking and device registration.

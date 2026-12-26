@@ -8,19 +8,19 @@ import { kindOf } from './local-files.js'
 
 export type Node = { name: string; kind: FileKind; size: number; modifiedAt: number; mode?: number }
 
-/** 전송의 한쪽. 계획을 세우는 쪽은 서버인지 이 컴퓨터인지 모른다. */
+/** One side of a transfer. The planner does not know whether it is the server or this computer. */
 export type Side = {
   list(dir: string): Promise<Node[]>
-  /** 링크를 따라간다. */
+  /** Follows links. */
   stat(path: string): Promise<Node | undefined>
   realpath(path: string): Promise<string>
   mkdir(path: string): Promise<void>
   join(dir: string, name: string): string
-  /** 이쪽에 만들 이름. */
+  /** The name to create on this side. */
   fit(name: string): string
-  /** 같은 이름인지 견줄 때 쓴다. */
+  /** Used to compare whether names are the same. */
   key(name: string): string
-  /** 경로를 이쪽의 것으로 받아도 되는가. */
+  /** Whether the path can be accepted as this side's. */
   valid(path: string): boolean
 }
 
@@ -33,18 +33,18 @@ export const remoteSide = (files: RemoteFiles): Side => ({
   realpath: (path) => files.realpath(path),
   mkdir: (path) => files.mkdir(path),
   join: joinPath,
-  // macOS가 풀어 쓴 한글 이름을 합쳐서 올린다. 다른 운영체제에서 자모가 나뉘어 보이지 않게 한다.
+  // Upload Korean names that macOS decomposed in composed form, so other operating systems do not show the letters split apart.
   fit: (name) => name.normalize('NFC'),
   key: (name) => name.normalize('NFC'),
   valid: (path) => path.startsWith('/'),
 })
 
 const windows = process.platform === 'win32'
-/** 대문자와 소문자를 같은 이름으로 보는 운영체제. */
+/** Operating systems that treat upper and lower case as the same name. */
 const folds = windows || process.platform === 'darwin'
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
 
-/** Windows가 받지 않는 글자를 `_`로 바꾼다. */
+/** Replaces characters Windows does not accept with `_`. */
 export function fitWindows(name: string): string {
   // eslint-disable-next-line no-control-regex
   const clean = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, (x) => '_'.repeat(x.length))
@@ -77,7 +77,7 @@ export const localSide: Side = {
   mkdir: async (path) => void (await mkdir(path)),
   join,
   fit: (name) => {
-    if (!safeName(name)) throw refuse('name', '이 컴퓨터가 받지 않는 이름이 있다')
+    if (!safeName(name)) throw refuse('name', 'There is a name this computer does not accept')
     return windows ? fitWindows(name) : name
   },
   key: (name) => (folds ? name.normalize('NFC').toLowerCase() : name.normalize('NFC')),

@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/index.js'
 import { clampPercent } from '../settings/appearance.js'
 import { useNow } from '../settings/useNow.js'
 import { agoText, barEngines, chipTitle } from '../settings/usage-text.js'
-import { RefreshIcon, ServerIcon } from '../theme/icons.js'
+import { PhoneIcon, RefreshIcon, ServerIcon } from '../theme/icons.js'
 
 type Props = {
   floating?: React.ReactNode
@@ -19,9 +19,10 @@ type Props = {
   onUsage?(): void
   onRefresh?(): void
   onDaemons?(): void
+  onPhone?(): void
 }
 
-/** 상태 표시줄(h34): 사용량 칩·새로고침 | 절전 방지, 리소스, 포트, 업데이트, 원격 기기. 확인 필요와 설정은 왼쪽 아이콘 줄에 있다. */
+/** 상태 표시줄(h34): 사용량 칩·새로고침 | 절전 방지, 리소스, 포트, 업데이트, 폰 접속, 원격 기기. 확인 필요와 설정은 왼쪽 아이콘 줄에 있다. */
 export function StatusBar({
   floating,
   tools,
@@ -32,6 +33,7 @@ export function StatusBar({
   onUsage,
   onRefresh,
   onDaemons,
+  onPhone,
 }: Props) {
   const { t } = useI18n()
   const now = useNow(30_000)
@@ -117,6 +119,9 @@ export function StatusBar({
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
         {floating}
         {tools}
+        <button title={t('remote.title')} aria-label={t('remote.title')} onClick={onPhone} style={btn}>
+          <PhoneIcon size={16} />
+        </button>
         <button
           title={t('status.remote', { count: remoteConnected })}
           aria-label={t('status.remote', { count: remoteConnected })}

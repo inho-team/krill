@@ -6,7 +6,7 @@ import { t } from '../../src/i18n'
 import { needsOf } from '../../src/state/spaces'
 import { useColumns } from '../../src/ui/columns'
 import { Icon } from '../../src/ui/icons'
-import { Badge, TAB_ITEMS } from '../../src/ui/rail'
+import { TAB_ITEMS } from '../../src/ui/rail'
 import { Text, useColors } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
 
@@ -40,10 +40,10 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarLabelPosition: 'below-icon',
-        tabBarActiveTintColor: colors.accentText,
+        tabBarActiveTintColor: colors.strong,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
-          backgroundColor: colors.raised,
+          backgroundColor: colors.canvas,
           borderColor: colors.lineSubtle,
           height: SIZES['size.tabbar'] + insets.bottom,
         },
@@ -55,19 +55,35 @@ export default function TabsLayout() {
           name={name}
           options={{
             title: t(`tab.${key}`),
-            tabBarIcon: ({ color }) => (
+            tabBarIcon: ({ focused, color }) => (
               <View>
-                <Icon name={icon} color={String(color)} />
-                {key === 'activity' && needs > 0 && <Badge count={needs} />}
+                <Icon name={icon} size={25} color={String(color)} solid={focused ? colors.canvas : undefined} />
+                {/* The tab label reads out the count. Details are on the Activity screen. */}
+                {key === 'activity' && needs > 0 && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: -3,
+                      right: -4,
+                      width: 13,
+                      height: 13,
+                      borderRadius: 7,
+                      borderWidth: 2,
+                      borderColor: colors.canvas,
+                      backgroundColor: colors.badgeFill,
+                    }}
+                  />
+                )}
               </View>
             ),
             // 탭 이름은 줄바꿈하지 않는다. 큰 글자에서도 한 줄에 들어갈 만큼만 키운다.
             tabBarLabel: ({ focused }) => (
               <Text
                 kind="caption"
-                color={focused ? 'accentText' : 'muted'}
+                color={focused ? 'strong' : 'muted'}
                 numberOfLines={1}
                 maxFontSizeMultiplier={1.3}
+                {...(focused ? { style: { fontWeight: '700' } } : {})}
               >
                 {t(`tab.${key}`)}
               </Text>

@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { DeviceInput } from '@pitter/protocol'
 
-/** 가짜 API가 기록한 기기 입력. */
+/** Device input recorded by the mock API. */
 const inputs = (page: Page) =>
   page.evaluate(() => (window as unknown as { __pitterDeviceInputs?: DeviceInput[] }).__pitterDeviceInputs ?? [])
 
-// 가짜 API로 기기 탭(설계 §5.4·§9 가짜 API e2e): 고르기 → 탭 → 가짜 JPEG 그리기 → 화면 비율 맞춤 → 클릭.
+// The device tab with the mock API (design §5.4 and §9 mock API e2e): pick → tab → draw a fake JPEG → fit the aspect ratio → click.
 test('pick a simulator, draw fake frames and fit the device in the pane', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
@@ -18,15 +18,15 @@ test('pick a simulator, draw fake frames and fit the device in the pane', async 
   const pane = page.locator('[data-device-pane]')
   await expect(pane.locator('[data-device-state="live"]')).toBeVisible()
   const canvas = pane.locator('canvas')
-  // 가짜 프레임(390×844)을 그리면 캔버스 그림 크기가 그 크기가 된다.
+  // After a fake frame (390×844) is drawn, the canvas has that size.
   await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => `${c.width}x${c.height}`)).toBe('390x844')
-  // 화면 비율 그대로 칸 안에 맞춘다(contain).
+  // Fits inside the pane at the screen's own aspect ratio (contain).
   const c = (await canvas.boundingBox())!
   const center = (await page.locator('[data-region="center"]').boundingBox())!
   expect(Math.abs(c.width / c.height - 390 / 844)).toBeLessThan(0.01)
   expect(c.height).toBeLessThanOrEqual(center.height)
   expect(c.y + c.height).toBeLessThanOrEqual(center.y + center.height)
-  // 누르는 동안 가짜 기기가 누른 자리에 점을 그린다.
+  // The fake device draws a dot where it is pressed.
   await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
   await page.mouse.down()
   await expect
@@ -38,7 +38,7 @@ test('pick a simulator, draw fake frames and fit the device in the pane', async 
     )
     .toBe(true)
   await page.mouse.up()
-  // 클릭은 화면 가운데 좌표(0..1)의 touch begin·end로 가짜 API에 도착한다.
+  // A click reaches the mock API as touch begin and end at the centre of the screen (0..1).
   const touches = await inputs(page)
   const begin = touches.find((m) => m.type === 'touch' && m.phase === 'begin')
   expect(begin).toMatchObject({ type: 'touch', phase: 'begin' })
@@ -50,7 +50,7 @@ test('pick a simulator, draw fake frames and fit the device in the pane', async 
   await page.screenshot({ path: 'test-results/device-mock.png' })
 })
 
-// 느린 화면 흉내(CPU 10배 느리게): 그림이 계속 바뀌고(멈추지 않음) 입력도 곧 도착한다.
+// Simulates a slow screen (10x slower CPU): the picture keeps changing without stalling, and input arrives soon.
 test('a slow screen keeps drawing new frames and sending input', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
@@ -66,7 +66,7 @@ test('a slow screen keeps drawing new frames and sending input', async ({ page }
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 10 })
   try {
-    // 가짜 기기는 그림마다 "frame N"을 쓴다. 그 줄의 픽셀 합이 3초 동안 여러 번 바뀌어야 한다.
+    // The fake device writes "frame N" on each picture. The pixel sum of that line must change several times in 3 seconds.
     const seen = new Set<number>()
     const end = Date.now() + 3000
     while (Date.now() < end) {
@@ -90,7 +90,7 @@ test('a slow screen keeps drawing new frames and sending input', async ({ page }
   }
 })
 
-// 폰(390×844): + 시트에서 시뮬레이터를 고르고, 화면이 폭을 채우며 도구 줄이 화면 아래에 접혀 있다.
+// Phone (390×844): picks a simulator from the + sheet; the screen fills the width and the toolbar is collapsed below it.
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
@@ -108,7 +108,7 @@ test.describe('phone', () => {
     await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => `${c.width}x${c.height}`)).toBe('390x844')
     const c = (await canvas.boundingBox())!
     const toolbar = (await pane.getByRole('toolbar').boundingBox())!
-    // 화면은 비율을 지키며 폭 안에 들어가고(390×844 화면은 높이가 먼저 찬다), 도구 줄은 화면 아래에 있다.
+    // The screen keeps its ratio within the width (a 390×844 screen fills the height first), and the toolbar is below it.
     expect(c.width).toBeLessThanOrEqual(390)
     expect(toolbar.y - (c.y + c.height)).toBeLessThan(24)
     expect(Math.abs(c.width / c.height - 390 / 844)).toBeLessThan(0.01)
@@ -120,7 +120,7 @@ test.describe('phone', () => {
   })
 })
 
-test('워크트리 화면에 다녀와도 기기 화면이 칸 안에 놓인다', async ({ page }) => {
+test('the device screen stays inside its pane after a visit to the worktree screen', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
   await page.getByRole('button', { name: '새 탭', exact: true }).click()
   await page.getByRole('menuitem', { name: /시뮬레이터/ }).click()
@@ -144,7 +144,9 @@ test('워크트리 화면에 다녀와도 기기 화면이 칸 안에 놓인다'
   }
 })
 
-test('시뮬레이터 설정으로 기본 기기와 마지막 기기, 매번 선택 및 단축키를 전환한다', async ({ page }) => {
+test('switches between default device, last device and asking each time, and shortcuts, in simulator settings', async ({
+  page,
+}) => {
   await page.goto('/?mock=1&lang=ko')
   const d = page.getByRole('dialog', { name: '설정', exact: true })
   const open = async () => {
@@ -211,7 +213,7 @@ test('시뮬레이터 설정으로 기본 기기와 마지막 기기, 매번 선
   await expect(phone).toHaveAttribute('aria-selected', 'true')
 })
 
-test('시뮬레이터 설정에서 테스트 프롬프트를 복사한다', async ({ page }) => {
+test('copies the test prompt from simulator settings', async ({ page }) => {
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: async (value: string) => sessionStorage.setItem('copied-prompt', value) },

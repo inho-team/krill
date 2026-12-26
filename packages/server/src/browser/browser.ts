@@ -36,27 +36,27 @@ const TABS_KEY = 'browser.tabs'
 const MAX_CLOSED = 30
 
 /**
- * 공간과 페이지의 유일한 기준. 바뀌면 'pages'를 낸다.
- * 내 페이지의 콘솔은 'console'로 낸다.
- * 내 탭을 새로 열면 'mineOpened'(새 창이면 붙을 수 있게 된 뒤), 있던 탭의 페이지를 새로 띄우면 'mineWoken'을 낸다.
- * 에이전트 공간에서는 새 창('agentPopup', 붙을 수 있게 되면 'agentOpened')과 스스로 닫힌 페이지('agentClosed')도 알린다.
+ * The single source of truth for spaces and pages. Emits 'pages' on change.
+ * The console of my pages is emitted as 'console'.
+ * Opening my tab anew emits 'mineOpened' (for a new window, once it can be attached); creating the page of an existing tab anew emits 'mineWoken'.
+ * For agent spaces, also reports new windows ('agentPopup', then 'agentOpened' once attachable) and pages that closed themselves ('agentClosed').
  */
 export class BrowserService extends BrowserSettings {
   private readonly me: Space = { id: 'me', owner: 'user', control: 'user', name: '', seq: 0, pages: new Map() }
   private readonly spaces = new Map<string, Space>([['me', this.me]])
   private closing = false
   private readonly docs: BrowserDocs
-  /** 에이전트 공간을 화면에 보일 모양으로. BrowserAgents가 넣는다. */
+  /** Turns an agent space into the shape shown on screen. Set by BrowserAgents. */
   views: () => BrowserSpaceView[] = () => []
-  /** 에이전트 페이지의 권한 요청에 답한다. BrowserAgents가 넣는다. */
+  /** Answers an agent page's permission request. Set by BrowserAgents. */
   permission: BrowserHostEvents['permission'] = async () => undefined
   private login: BrowserLoginState | undefined
-  /** 마지막으로 저장한 탭 주소. 제목만 바뀔 때는 다시 쓰지 않는다. */
+  /** Tab addresses last saved. Not rewritten when only a title changes. */
   private saved = ''
   readonly history: BrowserHistory
-  /** 사용자가 닫은 탭의 주소. 마지막 것이 뒤다. */
+  /** Addresses of tabs the user closed. The latest is last. */
   private readonly closed: SavedTab[] = []
-  /** 탭마다 마지막으로 기록한 주소. 새로고침을 새 방문으로 세지 않는다. */
+  /** Address last recorded per tab. Keeps a reload from counting as a new visit. */
   private readonly visited = new Map<string, string>()
 
   constructor(opts: BrowserOptions) {
@@ -116,7 +116,7 @@ export class BrowserService extends BrowserSettings {
       },
       allows: (url, routed) => isAllowedRequest(url, opts.pitterPorts(), routed),
       route: async (hostId) => {
-        if (!opts.routes) throw new BrowserError('browser_unavailable', '다른 기기로 가는 길이 없다.')
+        if (!opts.routes) throw new BrowserError('browser_unavailable', 'There is no way to reach other devices.')
         return opts.routes.at(hostId)
       },
       permission: (id, site, what) => this.permission(id, site, what),
@@ -154,7 +154,7 @@ export class BrowserService extends BrowserSettings {
             sleeping: true,
           })
       } catch {
-        // 지금은 열 수 없는 주소(막은 포트 등)는 건너뛴다.
+        // Skip addresses that cannot be opened now (such as blocked ports).
       }
     }
   }
@@ -180,35 +180,35 @@ export class BrowserService extends BrowserSettings {
     return pageId.startsWith(`${this.me.id}-`)
   }
 
-  /** 프로필을 쓰던 탭도 닫는다. */
+  /** Closes the tabs that used the profile too. */
   async deleteProfile(id: string): Promise<void> {
     this.knownProfile(id)
     for (const p of this.me.pages.values()) if (p.profile === id) this.closePage(p.id)
     for (let i = this.closed.length; i--;) if (this.closed[i]!.profile === id) this.closed.splice(i, 1)
     this.profiles = this.profiles.filter((p) => p.id !== id)
-    // 없앤 프로필을 가리키던 설정은 읽을 때 걸러진다. 다시 적어 남기지 않는다.
+    // Settings that pointed to the removed profile are filtered out on reading. They are not rewritten.
     this.opts.store.setSetting(PREFS_KEY, this.prefs)
     this.refresh()
     await this.host().dropProfile(id)
   }
 
-  /** 보던 주소를 다른 프로필로 다시 연다. 적던 글과 앞뒤 기록은 사라진다. */
+  /** Opens the current address again in another profile. Typed text and the back and forward history are lost. */
   switchProfile(pageId: string, id: string): void {
     const page = this.mine(pageId)
-    if (page.doc) throw new BrowserError('bad_request', '미리보기 탭에는 프로필이 없다.')
+    if (page.doc) throw new BrowserError('bad_request', 'A preview tab has no profile.')
     if (id !== DEFAULT_PROFILE) this.knownProfile(id)
     if ((page.profile ?? DEFAULT_PROFILE) === id) return
     this.restart(page, { ...(page.via ? { via: page.via } : {}), ...this.inProfile(id) })
   }
 
-  /** 쿠키를 두는 곳이 달라져 페이지를 새로 만든다. 앞 페이지와 이어지는 것은 두고 간다. */
+  /** Creates the page anew because its cookie store changed. What ties it to the previous page is left behind. */
   private restart(page: BrowserPage, at: { profile?: string; via?: string }, url = page.url): void {
     this.host().close(page.id)
     this.me.pages.set(page.id, this.displayed(moved(page, at, url)))
     this.wake(this.me, this.me.pages.get(page.id)!)
   }
 
-  /** 열린 탭이나 방문 기록에 있는 아이콘만 받는다. */
+  /** Fetches only icons that are in open tabs or the visit history. */
   async icon(url: string): Promise<{ type: string; data: Uint8Array } | undefined> {
     if (!/^https?:/.test(url)) return undefined
     const page = [...this.me.pages.values()].find((p) => p.icon === url)
@@ -221,7 +221,7 @@ export class BrowserService extends BrowserSettings {
     return this.openIn(this.me, url, { ...this.inProfile(this.profileFor(at)), ...(via ? { via } : {}) })
   }
 
-  /** 워크트리의 파일을 새 탭에서 미리 본다. */
+  /** Previews a worktree file in a new tab. */
   openDoc(doc: BrowserDocOpen): BrowserPage {
     const host = this.host()
     this.checkLimit(this.me)
@@ -232,7 +232,7 @@ export class BrowserService extends BrowserSettings {
 
   private addDoc({ hostId, worktreeId, path }: BrowserDocOpen, init: { loading: boolean; sleeping?: true }) {
     const doc = { hostId, worktreeId, path }
-    // 읽지 못한 것 가운데 먼저 것만 알린다. 하나가 풀리면 다음 것을 묻는다.
+    // Of what could not be read, report only the first. Once one is resolved, ask about the next.
     const url = this.docs.open(doc, (problem) => {
       const page = this.me.pages.get(id)
       if (!page?.doc || page.doc.problem) return
@@ -244,7 +244,7 @@ export class BrowserService extends BrowserSettings {
     return page
   }
 
-  /** 마지막에 닫은 탭을 다시 연다. 없으면 undefined. */
+  /** Reopens the last closed tab. undefined if none. */
   reopen(): BrowserPage | undefined {
     const last = this.closed.at(-1)
     if (!last) return undefined
@@ -255,7 +255,7 @@ export class BrowserService extends BrowserSettings {
     return page
   }
 
-  /** 페이지에 시키는 일. 찾기는 찾은 수를 준다. */
+  /** Things to tell a page to do. Find gives the number found. */
   async act(pageId: string, a: BrowserAct): Promise<BrowserFound | void> {
     const { space, page } = this.operable(pageId)
     if (a.do === 'popup') return this.answerPopup(space, page, a.open)
@@ -268,7 +268,7 @@ export class BrowserService extends BrowserSettings {
     return this.host().act(pageId, a)
   }
 
-  /** 막은 새 창을 열거나 알림만 치운다. */
+  /** Opens a blocked new window or just clears the notice. */
   private answerPopup(space: Space, page: BrowserPage, open: boolean): void {
     const { blocked, ...rest } = page
     if (!blocked) return
@@ -279,7 +279,7 @@ export class BrowserService extends BrowserSettings {
 
   private allowDoc(space: Space, page: BrowserPage, path: string): void {
     const { problem, ...doc } = page.doc ?? {}
-    // 화면에서 본 것과 다르면 허락하지 않는다.
+    // Do not allow it if it differs from what was seen on the screen.
     if (problem?.why !== 'denied' || problem.path !== path) return
     this.docs.allow(page.url, path)
     space.pages.set(page.id, { ...page, doc: doc as NonNullable<BrowserPage['doc']> })
@@ -287,16 +287,16 @@ export class BrowserService extends BrowserSettings {
     this.host().reload(page.id)
   }
 
-  /** 보던 localhost를 다른 기기에서 연다. 비우면 이 컴퓨터다. */
+  /** Opens the localhost being viewed on another device. Empty means this computer. */
   private moveTo(space: Space, page: BrowserPage, host: string | undefined): void {
     if (space !== this.me || page.doc || page.via === host) return
     const at = { ...this.inProfile(page.profile), ...(host ? this.viaOf(page.url, host) : {}) }
-    if (host && !at.via) throw new BrowserError('bad_request', '그 기기에서 열 수 없는 주소다.')
+    if (host && !at.via) throw new BrowserError('bad_request', 'This address cannot be opened on that device.')
     this.address(page.url, !!at.via)
     this.restart(page, at)
   }
 
-  /** 바뀐 보기를 열린 탭에 적용한다. host가 없으면 모든 탭이다. */
+  /** Applies a changed view to open tabs. Without host, to all tabs. */
   protected show(host?: string): void {
     for (const [id, p] of this.me.pages) {
       this.me.pages.set(id, this.displayed(p))
@@ -318,24 +318,24 @@ export class BrowserService extends BrowserSettings {
         ...(background ? { background: true } : {}),
       })
     } catch {
-      // 한도를 넘었거나 막은 주소다. 새 창과 같이 조용히 거절한다.
+      // The limit was exceeded or the address is blocked. Refuse quietly, as with a new window.
     }
   }
 
-  /** typed: 주소 줄에 적은 글이라 주소가 아니면 검색한다. host: 보고 있는 워크트리의 기기. */
+  /** typed: text typed in the address bar, so search if it is not an address. host: the device of the worktree being viewed. */
   navigate(pageId: string, address: string, typed = false, host?: string): void {
     const { space, page } = this.operable(pageId)
-    // localhost끼리 옮길 때는 지금 보는 기기에 머문다. 사용자가 이 컴퓨터를 골랐을 수 있다.
+    // When moving between localhosts, stay on the device being viewed. The user may have chosen this computer.
     const here = isLoopbackHost(URL.parse(page.url)?.hostname ?? '')
     const text = this.typed(address, typed)
     const { url, via } =
-      // 다시 읽기. 로그인하러 옮겨 간 다른 사이트도 보던 세션에서 다시 연다.
+      // Reload. Another site it moved to for sign-in is also reopened in the session being viewed.
       text === page.url && page.via
         ? { url: this.address(text, true), via: page.via }
         : this.routed(text, space !== this.me ? undefined : here ? page.via : host)
     if (space === this.me && !page.doc && page.via !== via)
       return this.restart(page, { ...this.inProfile(page.profile), ...(via ? { via } : {}) }, url)
-    // 미리보기는 밖과 끊겨 있다. 웹 주소는 새로 만든 페이지에서 연다.
+    // A preview is cut off from the outside. Web addresses open in a newly created page.
     if (page.doc) {
       this.host().close(pageId)
       this.docs.close(page.url)
@@ -344,7 +344,7 @@ export class BrowserService extends BrowserSettings {
       return this.wake(space, { ...rest, ...at, title: '', canGoBack: false, canGoForward: false }, url)
     }
     if (page.sleeping) return this.wake(space, page, url)
-    // 느린 페이지도 바로 새 주소와 읽는 중을 보인다. 이동이 끝나면 호스트가 실제 주소를 알린다.
+    // Show the new address and loading right away even for a slow page. When the move finishes, the host reports the actual address.
     this.onState(pageId, { url, loading: true, error: null })
     this.host().navigate(pageId, url)
   }
@@ -354,14 +354,14 @@ export class BrowserService extends BrowserSettings {
     this.host().back(pageId)
   }
 
-  /** 새로고침. 잠든 탭이면 연다. */
+  /** Reload. Opens the tab if it is asleep. */
   reload(pageId: string): void {
     const { space, page } = this.operable(pageId)
     if (page.sleeping) return this.wake(space, page)
     this.host().reload(pageId)
   }
 
-  /** 내 탭을 폰에 빌려주거나 돌려받는다. 쉬던 탭이면 다시 연다. 누구에게 빌려줬는지는 LentTabs가 안다. */
+  /** Lends my tab to a phone or takes it back. Reopens it if it was idle. LentTabs knows who borrowed it. */
   lend(pageId: string, on: boolean): void {
     const page = this.mine(pageId)
     if (on && page.sleeping) this.wake(this.me, page)
@@ -376,7 +376,7 @@ export class BrowserService extends BrowserSettings {
     if (page.doc || /^https?:/.test(page.url)) this.closed.push(savedOf(page))
     if (this.closed.length > MAX_CLOSED) this.closed.shift()
     this.remove(this.me, pageId)
-    // 잠든 탭도 호스트가 앞뒤 기록을 들고 있다.
+    // For a sleeping tab too, the host holds the back and forward history.
     this.opts.host?.close(pageId)
   }
 
@@ -387,7 +387,7 @@ export class BrowserService extends BrowserSettings {
     return { id }
   }
 
-  /** 에이전트 페이지를 빈 채로 띄운다. 주소로 옮기는 일은 CDP로 한다(실패 이유를 알기 위해). */
+  /** Opens an agent page blank. Navigation is done over CDP (to learn the reason for failures). */
   openPage(spaceId: string, address: string): BrowserPage {
     return this.openIn(this.agentSpace(spaceId), address)
   }
@@ -399,12 +399,12 @@ export class BrowserService extends BrowserSettings {
   closeAgentPage(spaceId: string, pageId: string): void {
     const space = this.agentSpace(spaceId)
     const page = space.pages.get(pageId)
-    if (!page) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${pageId}`)
+    if (!page) throw new BrowserError('page_closed', `This page is closed or does not exist: ${pageId}`)
     this.remove(space, pageId)
     if (!page.sleeping) this.host().close(pageId)
   }
 
-  /** 쉬는 공간의 페이지를 내리고 주소와 제목만 남긴다. */
+  /** Unloads the pages of an idle space and keeps only addresses and titles. */
   sleepSpace(spaceId: string): void {
     const space = this.agentSpace(spaceId)
     for (const [id, page] of space.pages) {
@@ -416,14 +416,14 @@ export class BrowserService extends BrowserSettings {
     this.changed(space)
   }
 
-  /** 내렸던 페이지를 빈 채로 다시 띄운다. */
+  /** Opens unloaded pages again, blank. */
   wakePage(spaceId: string, pageId: string): void {
     const space = this.agentSpace(spaceId)
     checkAwake(space, this.spaces.values())
     this.wake(space, space.pages.get(pageId)!)
   }
 
-  /** 조작하는 쪽을 바꾼다. 사용자가 가져오면 쉬던 페이지를 다시 연다. */
+  /** Changes who is in control. When the user takes over, idle pages are reopened. */
   setControl(spaceId: string, who: Operator): void {
     const space = this.agentSpace(spaceId)
     space.control = who === 'agent' ? 'agent' : 'user'
@@ -431,19 +431,19 @@ export class BrowserService extends BrowserSettings {
     if (who !== 'agent') for (const p of space.pages.values()) if (p.sleeping) this.wake(space, p)
   }
 
-  /** 에이전트 페이지가 기다리는 패스키 요청을 취소한다. 기다리는 것이 없으면 false. */
+  /** Cancels the passkey request an agent page is waiting on. false if none is waiting. */
   cancelPasskey(spaceId: string, pageId: string): boolean {
     const id = this.agentSpace(spaceId).pages.get(pageId)?.passkey?.id
     if (id) void this.host().act(pageId, { do: 'passkey', id, to: 'cancel' })
     return !!id
   }
 
-  /** 내 탭. 없으면 undefined. */
+  /** My tab. undefined if none. */
   myPage(pageId: string): BrowserPage | undefined {
     return this.me.pages.get(pageId)
   }
 
-  /** 화면에 다시 알린다(실행 상태처럼 페이지 밖의 것이 바뀌었을 때). */
+  /** Tells the screens again (when something outside the pages changed, such as run state). */
   refresh(): void {
     if (!this.closing) this.emit('pages', this.snapshot())
   }
@@ -456,7 +456,7 @@ export class BrowserService extends BrowserSettings {
     await this.host().dropSpace(spaceId)
   }
 
-  /** 앱을 끌 때. 저장한 탭 주소는 남긴다. */
+  /** When the app quits. Saved tab addresses are kept. */
   async close(): Promise<void> {
     if (!this.opts.host) return
     this.closing = true
@@ -467,23 +467,23 @@ export class BrowserService extends BrowserSettings {
 
   private agentSpace(id: string): Space {
     const space = this.spaces.get(id)
-    if (space?.owner !== 'agent') throw new BrowserError('space_closed', `닫혔거나 없는 공간이다: ${id}`)
+    if (space?.owner !== 'agent') throw new BrowserError('space_closed', `This space is closed or missing: ${id}`)
     return space
   }
 
   private mine(pageId: string): BrowserPage {
     const page = this.me.pages.get(pageId)
-    if (!page) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${pageId}`)
+    if (!page) throw new BrowserError('page_closed', `This page is closed or does not exist: ${pageId}`)
     return page
   }
 
-  /** 화면에서 움직일 수 있는 페이지: 내 탭과, 가져온 공간의 페이지. */
+  /** Pages that can be moved from the screen: my tabs, and pages of spaces taken over. */
   private operable(pageId: string): { space: Space; page: BrowserPage } {
     for (const space of this.spaces.values()) {
       const page = space.control === 'user' ? space.pages.get(pageId) : undefined
       if (page) return { space, page }
     }
-    throw new BrowserError('page_closed', `닫혔거나 움직일 수 없는 페이지다: ${pageId}`)
+    throw new BrowserError('page_closed', `This page is closed or cannot be moved: ${pageId}`)
   }
 
   private spaceOf(pageId: string): Space | undefined {
@@ -505,7 +505,7 @@ export class BrowserService extends BrowserSettings {
   private checkLimit(space: Space): void {
     const max = MAX_PAGES[space.owner]
     if (space.pages.size >= max)
-      throw new BrowserError('limit_reached', `한 공간에는 페이지를 ${max}개까지 열 수 있다. 쓰지 않는 것을 닫는다.`)
+      throw new BrowserError('limit_reached', `Up to ${max} pages can be open in one space. Close ones you do not use.`)
     checkAwake(space, this.spaces.values())
   }
 
@@ -520,7 +520,7 @@ export class BrowserService extends BrowserSettings {
     const { sleeping: _, ...rest } = page
     space.pages.set(page.id, { ...rest, url, loading: true })
     this.host().open(opening(space, { ...page, url }))
-    // 새로 띄운 페이지에는 사용자가 고른 것이 없다.
+    // On a newly created page, nothing chosen by the user remains.
     if (page.view) void this.host().act(page.id, { do: 'view', id: page.view })
     if (page.muted) void this.host().act(page.id, { do: 'mute', on: true })
     this.changed(space)
@@ -543,15 +543,15 @@ export class BrowserService extends BrowserSettings {
     this.changed(space)
   }
 
-  /** 방문 기록에 남긴다. */
+  /** Records it in the visit history. */
   private record(next: BrowserPage, patch: PagePatch): void {
     const { id, url } = next
-    // 연 뒤의 주소만 남긴다. 주소 줄에 적은 주소는 아직 읽는 중이라 열리지 않을 수 있다.
+    // Record only addresses after they opened. An address typed in the bar is still loading and may not open.
     if (patch.loading === false && !next.error && this.visited.get(id) !== url) {
       this.visited.set(id, url)
       this.history.visit(url, next.title)
     } else if (patch.title && !next.error && this.visited.get(id) === url) this.history.retitle(url, patch.title)
-    // 다른 기기의 아이콘은 방문 기록에서 받을 수 없다.
+    // Icons on other devices cannot be fetched from the visit history.
     if (next.icon && !next.via && this.visited.get(id) === url) this.history.setIcon(url, next.icon)
   }
 
@@ -559,7 +559,7 @@ export class BrowserService extends BrowserSettings {
     const space = this.spaceOf(openerId)
     if (!space) return undefined
     try {
-      // blob은 연 페이지가 만든 문서다(영수증·PDF). 내용은 그 사이트의 것이라 그대로 연다.
+      // A blob is a document made by the opening page (receipts, PDFs). Its content belongs to that site, so open it as is.
       const { profile, via } = space.pages.get(openerId)!
       const url = /^blob:https?:/.test(raw) ? raw : this.address(raw || 'about:blank', !!via)
       this.checkLimit(space)
@@ -568,7 +568,7 @@ export class BrowserService extends BrowserSettings {
         loading: true,
         openerId,
         ...(profile ? { profile } : {}),
-        // 연 페이지와 같은 세션이다.
+        // The same session as the page that opened it.
         ...(via ? { via } : {}),
         ...(background ? { background: true } : {}),
       })

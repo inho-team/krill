@@ -5,6 +5,7 @@ import {
   defaultRecipient,
   emptyChannels,
   isPending,
+  messageSession,
   type AgentCommands,
   type ChannelAction,
   type ChannelMessage,
@@ -15,6 +16,7 @@ import {
   type RoomInput,
   type Team,
 } from '@pitter/protocol'
+import { plainText } from './markdown'
 import type { SessionRef, Status } from './views'
 
 /** 채널을 읽고 쓰는 길. 연결이 바뀌면 새로 받는다. */
@@ -111,21 +113,34 @@ export class Rooms {
   }
 }
 
-export type RoomRow = { id: string; name: string; people: number; waiting: boolean; working: boolean }
+export type RoomRow = {
+  id: string
+  name: string
+  people: number
+  /** How many runs wait for an answer. */
+  waits: number
+  working: boolean
+  /** The message behind the first waiting run. `choose` means a workflow has to be picked for it. */
+  asked?: { text: string; choose: boolean }
+}
 
 /** 첫 화면의 채널 줄. 답을 기다리는 일이 있는 채널을 표시한다. */
 export function roomRows(s: ChannelSnapshot): RoomRow[] {
-  const roomOf = new Map(s.messages.map((m) => [m.id, m.roomId]))
+  const messageOf = new Map(s.messages.map((m) => [m.id, m]))
   const pending = s.runs.filter(isPending)
-  const has = (roomId: string, waiting: boolean) =>
-    pending.some((r) => (r.state === 'waiting') === waiting && roomOf.get(r.messageId) === roomId)
-  return s.rooms.map((r) => ({
-    id: r.id,
-    name: r.name,
-    people: r.participants.length,
-    waiting: has(r.id, true),
-    working: has(r.id, false),
-  }))
+  return s.rooms.map((r) => {
+    const here = pending.filter((x) => messageOf.get(x.messageId)?.roomId === r.id)
+    const waiting = here.filter((x) => x.state === 'waiting')
+    const first = waiting[0]
+    return {
+      id: r.id,
+      name: r.name,
+      people: r.participants.length,
+      waits: waiting.length,
+      working: here.length > waiting.length,
+      ...(first ? { asked: { text: plainText(messageOf.get(first.messageId)!.text), choose: !!first.choices } } : {}),
+    }
+  })
 }
 
 export type RunLine = {
@@ -142,11 +157,33 @@ export type RoomLine = {
   /** 내가 쓴 말. */
   mine: boolean
   author?: Member
-  /** 스레드에 달린 답글 수. 스레드로 가는 단추를 둘 줄에만 있다. */
+  /** 스레드에서만 볼 수 있는 답글 수. 스레드로 가는 단추를 둘 줄에만 있다. */
   replies?: number
+  /** Who replied, in first-reply order; null is me. Only set when there are replies. */
+  repliers?: (string | null)[]
+  /** Time of the last reply. */
+  repliedAt?: number
   runs: RunLine[]
   /** Bot의 답이 나온 세션. */
   session?: SessionRef
+}
+
+const repliesOf = (all: ChannelMessage[]): Pick<RoomLine, 'replies' | 'repliers' | 'repliedAt'> => ({
+  replies: all.length,
+  ...(all.length ? { repliers: [...new Set(all.map((m) => m.author))], repliedAt: all.at(-1)!.at } : {}),
+})
+
+/** Splits out the names called with @name. Longer names match first. */
+export function splitCalls(text: string, names: string[]): { text: string; call: boolean }[] {
+  const known = names
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  if (!known.length) return [{ text, call: false }]
+  return text
+    .split(new RegExp(`(@(?:${known.join('|')}))`))
+    .map((part, i) => ({ text: part, call: i % 2 === 1 }))
+    .filter((p) => p.text)
 }
 
 const RUN_STATUS: Record<ChannelRun['state'], Status> = {
@@ -188,7 +225,10 @@ export function roomLines(
   }
   return shown.map((message, i) => {
     const author = members.find((m) => m.id === message.author)
-    const session = sessionOf(message.runId ? runOf.get(message.runId) : undefined)
+    const wrote = messageSession(s, message)
+    const session = wrote
+      ? { hostId: wrote.hostId, sessionId: wrote.sessionId }
+      : sessionOf(message.runId ? runOf.get(message.runId) : undefined)
     const runs = s.runs
       // 끝난 일은 답글로 보인다. 업무 절차는 끝난 뒤에도 남긴다.
       .filter((r) => r.messageId === message.id && (r.state !== 'done' || r.flow))
@@ -204,7 +244,7 @@ export function roomLines(
       // 한 스레드에서 이어 보인 말 가운데 마지막 줄에만 단추를 둔다.
       ...(thread || shown[i + 1]?.threadId === message.threadId
         ? {}
-        : { replies: here.filter((m) => m.threadId === message.threadId && m.id !== m.threadId).length }),
+        : repliesOf(here.filter((m) => m.threadId === message.threadId && !shown.includes(m)))),
       runs,
       ...(session ? { session } : {}),
     }

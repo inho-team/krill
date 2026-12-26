@@ -37,7 +37,7 @@ const dialog = (api: PasswordBridge) =>
     </I18nProvider>,
   )
 
-test('본인 확인을 마치지 못하면 비밀번호를 열지 않고 알린다', async () => {
+test('does not open passwords and says so when identity verification is not completed', async () => {
   const t = rig((a) => (a.do === 'list' ? list() : { failed: 'denied' }))
   dialog(t.api)
   fireEvent.click(await screen.findByRole('button', { name: 'a.example kim 열기' }))
@@ -47,7 +47,7 @@ test('본인 확인을 마치지 못하면 비밀번호를 열지 않고 알린�
   expect(t.calls).toContainEqual({ do: 'askAgain', profile: 'default', origin: 'https://b.example' })
 })
 
-test('키체인을 기다리면 답할 때까지 다시 보고, 열지 못한 파일은 새로 시작할 수 있다', async () => {
+test('while waiting for the keychain, checks again until answered, and a file that cannot be opened can be started anew', async () => {
   vi.useFakeTimers()
   try {
     let state: PasswordList['state'] = 'locked'
@@ -67,7 +67,7 @@ test('키체인을 기다리면 답할 때까지 다시 보고, 열지 못한 �
   }
 })
 
-test('이 페이지의 로그인만 저장할지 묻고, 고친 아이디로 답한다', async () => {
+test('asks whether to save only the login of this page, and answers with the edited user name', async () => {
   const t = rig((a) => (a.do === 'offers' ? [] : { failed: 'unavailable' }))
   const failed = vi.fn()
   function Bar() {

@@ -9,13 +9,13 @@ import { RequestFailed } from '../connection/api'
 import type { TextKey, Translate } from '../i18n/text'
 import { extOf, formatSize } from './files'
 
-/** 저장한 서버의 파일 화면이 쓰는 셈. */
+/** Calculations used by the file screens of saved servers. */
 
-/** 링크는 가리키는 것으로 본다. 폴더를 가리키면 들어갈 수 있다. */
+/** A link is treated as what it points to. If that is a folder, it can be entered. */
 export const isFolder = (e: RemoteEntry) => e.kind === 'dir' || (e.kind === 'link' && e.target === 'dir')
 export const isFile = (e: RemoteEntry) => e.kind === 'file' || (e.kind === 'link' && e.target === 'file')
 
-/** 폴더가 먼저 오고, 이름은 숫자를 수로 견준다. hidden은 감춘 이름의 수다. */
+/** Folders come first, and names compare digits as numbers. hidden is the number of hidden names. */
 export function shownEntries(l: FolderListing, all: boolean): { entries: RemoteEntry[]; hidden: number } {
   const seen = l.entries.filter((e) => !e.name.startsWith('.'))
   const entries = [...(all ? l.entries : seen)].sort(
@@ -30,32 +30,32 @@ export const childOf = (folder: string, name: string) => (folder.endsWith('/') ?
 export const folderName = (path: string) => path.split('/').filter(Boolean).pop() ?? '/'
 export const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
 
-/** 서버가 받는 이름인가. 한글은 서버와 같은 모양(NFC)으로 견준다. */
+/** Whether the server accepts this name. Hangul is compared in the same form as on the server (NFC). */
 export const goodName = (name: string) => name !== '' && name !== '.' && name !== '..' && !/[/\0]/.test(name)
 
-/** 사진처럼 폰의 글 편집으로 열 수 없는 것이 분명한 이름. */
+/** Names that clearly cannot be opened in the phone's text editor, such as photos. */
 const NOT_TEXT =
   /^(png|jpe?g|gif|webp|bmp|heic|avif|ico|pdf|mp4|m4v|mov|webm|mkv|mp3|m4a|wav|ogg|zip|gz|tgz|bz2|xz|7z|rar|jar|dmg|exe|so|dylib|woff2?|ttf|sqlite|db)$/
-/** 글 편집으로 열어 볼 만한 파일. 정말 글인지는 열어 봐야 안다. */
+/** Files worth trying in the text editor. Whether one really is text is known only after opening it. */
 export const maybeText = (e: Pick<RemoteEntry, 'name' | 'kind' | 'size'>) =>
-  // 링크의 크기는 가리키는 파일의 크기가 아니다.
+  // A link's size is not the size of the file it points to.
   !NOT_TEXT.test(extOf(e.name)) && !(e.kind === 'file' && e.size > REMOTE_TEXT_BYTES)
 
 /** 0o755 → rwxr-xr-x */
 export const modeText = (mode: number) => [...'rwxrwxrwx'].map((c, i) => (mode & (1 << (8 - i)) ? c : '-')).join('')
 
-/** 파일 일이 안 된 까닭. */
+/** Why a file operation failed. */
 export function fileFailureText(t: Translate, e: unknown): string {
   if (!(e instanceof RequestFailed)) throw e
   if (e.failure) return t(`rf.fail.${e.failure}`)
   if (e.code === 'locked') return t('knowledge.error.locked')
   if (e.code === 'not_found') return t('ssh.notFound')
   if (e.reason === 'refused') return e.detail ?? t('rf.fail.failed')
-  // 파일을 모르는 옛 서버는 이 주소에 다른 답을 준다.
+  // Old servers that do not know files give a different reply at this address.
   return t(e.status === 404 || e.status === 200 ? 'rf.unsupported' : 'files.offline')
 }
 
-/** 지울 것의 수. */
+/** The number of things to delete. */
 export function countText(t: Translate, c: RemoveCount): string {
   const parts = (['folders', 'files', 'links'] as const)
     .filter((k) => c[k] > 0)
@@ -64,10 +64,10 @@ export function countText(t: Translate, c: RemoveCount): string {
   return c.more ? t('rf.count.atLeast', { total }) : total
 }
 
-/** 전송 하나의 진행. 0에서 1까지. */
+/** The progress of one transfer, from 0 to 1. */
 export function ratioOf(x: Transfer): number {
   if (x.state === 'done') return 1
-  // 빈 파일만 옮기면 크기가 없다.
+  // Moving only empty files has no size.
   const { done, total } = x.bytes.total ? x.bytes : x.files
   return total ? Math.min(1, done / total) : 0
 }
@@ -83,7 +83,7 @@ export function transferText(t: Translate, x: Transfer): string {
     .join(' · ')
 }
 
-/** 이 전송에 할 수 있는 일. 원본이 바뀌었으면 이어서 옮길 수 없다. */
+/** What can be done with this transfer. If the original changed, it cannot be resumed. */
 export function nextAct(x: Transfer): 'pause' | 'resume' | 'restart' | undefined {
   if (x.state === 'running' || x.state === 'waiting') return 'pause'
   if (x.state === 'done') return undefined
@@ -94,11 +94,11 @@ export const ACT_TEXT = { pause: 'rf.pause', resume: 'rf.resume', restart: 'rf.r
   TextKey
 >
 
-/** 파일용 연결을 여는 창과 그 창을 기다리는 일을 잇는다. 같은 서버를 여럿이 기다려도 창은 하나다. */
+/** Links the dialog that opens a file connection with whatever waits for it. Even if several wait for the same server, there is one dialog. */
 export class FilesGate {
   private readonly waiting = new Map<string, { opened: Promise<string | undefined>; done(home?: string): void }>()
 
-  /** 처음 보일 폴더를 준다. 그만두면 undefined다. */
+  /** Returns the first folder to show. undefined if cancelled. */
   open(id: string, show: () => void): Promise<string | undefined> {
     const now = this.waiting.get(id)
     if (now) return now.opened
@@ -109,17 +109,17 @@ export class FilesGate {
     return opened
   }
 
-  /** 창이 닫혔다. */
+  /** The dialog was closed. */
   settle(id: string, home?: string): void {
     this.waiting.get(id)?.done(home)
     this.waiting.delete(id)
   }
 }
 
-/** 연결이 닫혔거나 운영 서버가 잠겼다. 창을 열어 다시 붙으면 된다. */
+/** The connection was closed or the production server is locked. Opening the dialog and reconnecting solves it. */
 const shut = (e: unknown) => e instanceof RequestFailed && (e.failure === 'closed' || e.code === 'locked')
 
-/** 파일용 연결은 쉬면 컴퓨터가 끊는다. 닫혀 있으면 다시 열고 하던 일을 한 번 더 한다. */
+/** The computer closes a file connection when it is idle. If it is closed, open it again and retry the operation once. */
 export async function withFiles<T>(
   run: () => Promise<T>,
   reopen: (locked: boolean) => Promise<string | undefined>,

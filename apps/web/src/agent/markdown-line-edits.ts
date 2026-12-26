@@ -1,4 +1,4 @@
-// Orca의 작성창 편집 규칙을 옮겼다. 출처와 라이선스는 apps/web/NOTICE.md에 있다.
+// Ported from Orca's composer editing rules. The source and license are in apps/web/NOTICE.md.
 import { indentListItem, listLineBreak } from './markdown-list-items.js'
 import {
   columns,
@@ -30,7 +30,7 @@ function codeBlockAt(text: string, offset: number): FencedBlock | null {
   return null
 }
 
-// 닫히지 않은 코드 블록 끝에서 두 줄을 비우면 여는 기호와 같은 기호로 닫는다.
+// Leaving two blank lines at the end of an unclosed code block closes it with the same marker that opened it.
 function codeLineBreak(text: string, start: number, end: number, block: FencedBlock) {
   const line = lineAt(text, start)
   const above = line.start > block.open.start ? lineAt(text, line.start - 1) : null
@@ -60,7 +60,7 @@ function containerPrefix(line: string, column: number): number {
 }
 
 function indentCode(text: string, start: number, end: number, block: FencedBlock, outdent: boolean) {
-  // 선택이 다음 줄 맨 앞에서 끝나면 그 줄은 들여쓰지 않는다.
+  // If the selection ends at the very start of the next line, that line is not indented.
   const stop = end > start && lineAt(text, end).start === end ? end - 1 : end
   const first = lineAt(text, start)
   const last = stop === start ? block : codeBlockAt(text, stop)

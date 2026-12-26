@@ -2,7 +2,7 @@ import { isInlineImage, type AgentItem } from '@pitter/protocol'
 import type { ChatIdentity } from '../api/store.js'
 import { sameTerminal } from './terminal-history.js'
 
-// 브라우저의 파일 객체와 임시 ID는 이 칸에서만 유효하다.
+// Browser file objects and temporary IDs are valid only in this pane.
 export type PendingRow = AgentItem & { localImages: File[] }
 type Entry = {
   row: PendingRow
@@ -64,7 +64,7 @@ export class TerminalDelivery {
   }
 }
 
-// 전송 확인에는 말풍선 중복 제거보다 엄격한 기준을 쓴다. 첨부 개수나 합쳐진 글만으로 초안을 지우지 않는다.
+// Delivery confirmation uses a stricter rule than bubble deduplication. A draft is not cleared by attachment count or merged text alone.
 function confirmsSubmission(entry: Entry, row: AgentItem, start: number, rows: AgentItem[]) {
   return (
     (!entry.after || (start > 0 && rows[start - 1]?.id === entry.after.id)) &&
@@ -73,7 +73,7 @@ function confirmsSubmission(entry: Entry, row: AgentItem, start: number, rows: A
   )
 }
 
-// 터미널에서 Enter가 누락되면 연속 입력이 한 행에 붙어 돌아오기도 한다.
+// If the terminal misses an Enter, consecutive inputs may come back joined in one row.
 function matchJoined(
   key: string,
   keys: string[],
@@ -96,8 +96,8 @@ function matchJoined(
   }
 }
 
-// 기기 시계는 서로 다를 수 있다. 전송 전에 보이던 마지막 행 이후에서만 같은 글을 찾는다.
-// 답변이 오기 전에 기록이 잠시 비면 임시 행을 다시 표시한다.
+// Device clocks can differ. Looks for the same text only after the last row visible before sending.
+// If the history is briefly empty before the answer arrives, shows the temporary row again.
 export function deliveryRows(entries: Entry[] | undefined, rows: AgentItem[]) {
   const confirmed: string[] = []
   if (!entries?.length) return { visible: [], keep: entries, confirmed }
@@ -143,7 +143,7 @@ export function deliveryRows(entries: Entry[] | undefined, rows: AgentItem[]) {
     else keep.push(entry)
   }
   if (!retired.length) return { visible, keep: entries, confirmed }
-  // 앞선 전송을 정리해도 뒤에 보낸 같은 글이 그 행을 다시 차지할 수 없다.
+  // Even after an earlier send is cleaned up, the same text sent later cannot claim that row again.
   return {
     visible,
     confirmed,

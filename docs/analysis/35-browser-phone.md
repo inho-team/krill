@@ -1,48 +1,48 @@
-# 브라우저 폰 화면과 Needs you(4단계) 결과
+# Browser phone screen and Needs you (stage 4) results
 
-- 날짜: 2026-12-20
-- 설계: [krill 브라우저 설계](../superpowers/specs/2026-12-19-krill-browser-design.md) 5.2·8·9절, 계획: [4단계 계획](../superpowers/plans/2026-12-20-krill-browser-4-phone.md)
-- 확인한 곳: 맥북, Electron 45.8.2, 폰 크기의 Chromium, iOS 27.2 시뮬레이터의 Safari. 시험 페이지와 임시 사용자 데이터 폴더를 썼다.
+- Date: 2026-12-20
+- Design: [krill browser design](../superpowers/specs/2026-12-19-krill-browser-design.md) sections 5.2, 8 and 9, plan: [stage 4 plan](../superpowers/plans/2026-12-20-krill-browser-4-phone.md)
+- Checked on: the local Mac, Electron 45.8.2, phone-size Chromium, Safari in the iOS 27.2 simulator. Test pages and a temporary user data folder were used.
 
-## 만든 것
+## What was built
 
-- **화면 전송:** 공간의 페이지를 JPEG로 폰과 다른 브라우저에 보낸다. 보는 화면이 있을 때만 켜고, 느린 화면에는 최신 그림 한 장만 남긴다. 맥의 공간 보기도 0.5초마다 찍던 그림 대신 이것을 쓴다.
-- **폰 조작:** 이어받으면 페이지가 폰 칸의 크기로 바뀌고 터치, 스크롤, 글자, 붙여넣기, 뒤로, 새로고침이 된다. 돌려주면 1280×800으로 돌아간다.
-- **폰에서 답하기:** 경고 창, 드롭다운, 날짜·시각·색 고르개는 맥에 띄우지 않고 폰에서 묻는다.
-- **한 번에 한 화면:** 다른 화면에서 조작 중이면 보기만 되고 `여기서 조작`으로 가져온다.
-- **Needs you:** 답이 필요한 공간을 헤더 수, 모바일 팀·스페이스 화면, 폰 알림에 더했다. 알림을 누르면 그 공간이 열린다.
-- **폰에 없는 것:** 내 탭의 주소·제목·화면·조작은 외부 포트에서 모두 거절한다.
+- **Screen streaming:** the page of a space is sent as JPEG to phones and other browsers. It runs only while a screen is viewing, and slow screens keep only the latest picture. The space view on the Mac also uses this instead of the picture taken every 0.5 seconds.
+- **Phone control:** taking over changes the page to the size of the phone pane, with touch, scrolling, typing, paste, back and reload. Handing back returns it to 1280×800.
+- **Answering on the phone:** alert windows, dropdowns, and date, time and color pickers are asked on the phone instead of appearing on the Mac.
+- **One screen at a time:** if another screen is in control, you can only watch, and take over with `Control here`.
+- **Needs you:** spaces that need an answer were added to the header count, the mobile Teams and Spaces screens, and phone notifications. Tapping the notification opens that space.
+- **Not on the phone:** addresses, titles, screens and control of my tabs are all rejected on the remote access port.
 
-## 확인한 것
+## Confirmed
 
-| 항목 | 결과 |
+| Item | Result |
 | --- | --- |
-| 완료 기준: 넘긴 로그인을 폰에서 마치고 돌려주기 | 390×844 화면의 단추만으로 이어받기 → 한글·암호 입력 → 드롭다운·날짜·확인 창 → 로그인 → 돌려주기. 에이전트의 `wait`가 끝나고 로그인한 페이지를 읽음 |
-| 다른 출처 iframe의 드롭다운, 팝업, 끌어 내리기, 파일 칸 | 됨. 파일은 맥에서 올리라고 안내 |
-| 폰에서 조작하는 동안의 맥 | 새 창 없음, 투명 창 그대로, 소리 꺼짐, 클립보드 쓰기 권한 없음 |
-| 조작 중 맥에서 가져가기 | 그 뒤 폰의 입력이 들어가지 않음 |
-| 기기 해제 | 등록 화면으로 돌아가고 이후 요청은 401 |
-| iOS Safari | 등록, 알림 주소로 열기, 이어받기, 터치, 초점, 한글 입력이 됨 |
+| Completion criterion: finish a handed-over sign-in on the phone and hand back | Using only the buttons on a 390×844 screen: take over → type Korean and a password → dropdown, date and confirm window → sign in → hand back. The agent's `wait` ended and it read the signed-in page |
+| Dropdown in a cross-origin iframe, popup, dragging down, file field | Work. For files it says to upload from the Mac |
+| The Mac while controlling from the phone | No new windows, the transparent window unchanged, sound off, no permission to write the clipboard |
+| Taking over from the Mac while in control | Input from the phone no longer goes in after that |
+| Removing the device | It returns to the registration screen and later requests get 401 |
+| iOS Safari | Registration, opening from a notification address, taking over, touch, focus and Korean input work |
 
-## 시험에서 찾아 고친 것
+## Found and fixed in testing
 
-| 문제 | 고친 내용 |
+| Problem | Fix |
 | --- | --- |
-| 정지한 페이지의 첫 그림이 약 절반 오지 않음 | 0.15초 안에 맞는 크기의 그림이 없으면 다시 그리게 한다(최대 5번). 고친 뒤 14회 모두 옴. Chromium 안쪽의 원인은 확정하지 못했다 |
-| iOS Safari에서 한글이 자모로 풀림(`ㅎㅏㄴ`) | iOS는 조합 이벤트 없이 앞 글자를 고쳐 쓴다. 칸이 바뀐 만큼 지우기와 글자를 보낸다. 기기 화면에도 적용된다 |
-| 드롭다운을 눌러도 폰에 묻지 않음 | 원격으로 조작하는 동안만 `Runtime.enable`을 켠다 |
-| 자판을 연 채 로그인 팝업이 오거나 맥에서 가져가면 폰의 단추가 사라짐 | 입력 칸이 사라질 때 자판도 닫힌 것으로 본다. Chromium과 WebKit에서 확인 |
-| 팝업이 닫히면 그 팝업을 열지 않은 페이지가 보일 수 있음(3단계부터) | 팝업을 연 페이지로 돌아간다 |
-| 맥에서 가져간 뒤 늦게 온 폰의 새로고침·돌려주기가 들어감 | 폰이 조작 중일 때만 듣고, 아니면 다른 화면에서 조작 중이라고 답한다 |
-| 누르는 중에 폰의 시스템 동작이 끼어들면 그 자리가 눌림 | 누른 것을 취소한다 |
-| 재운 페이지를 바로 다시 열면 새 페이지가 사라짐(3단계부터) | 늦게 닫힌 옛 페이지인지 확인한다 |
+| The first picture of a still page did not arrive about half the time | If there is no picture of the right size within 0.15 seconds, it is made to paint again (up to 5 times). After the fix it arrived in all 14 tries. The cause inside Chromium was not established |
+| In iOS Safari, Korean broke into separate letters (`ㅎㅏㄴ`) | iOS rewrites the previous character without composition events. Deletions and characters are sent for whatever changed in the field. This applies to the device screen too |
+| Pressing a dropdown did not ask on the phone | `Runtime.enable` is on only while controlling remotely |
+| If a sign-in popup came or the Mac took over with the keyboard open, the phone buttons disappeared | When the input field disappears, the keyboard counts as closed too. Checked in Chromium and WebKit |
+| When a popup closed, a page that had not opened it could be shown (since stage 3) | It returns to the page that opened the popup |
+| A late reload or hand-back from the phone went in after the Mac took over | They are accepted only while the phone is in control; otherwise it answers that another screen is in control |
+| If a system gesture on the phone interrupted a press, that spot was pressed | The press is cancelled |
+| Reopening an unloaded page right away made the new page disappear (since stage 3) | It checks whether the page that closed late is the old one |
 
-## 알아 둘 한계
+## Limits to know
 
-- Android는 확인하지 못했다. 이 맥에 Android SDK가 없다. 실제 iPhone과 실제 푸시 전달도 확인하지 않았다.
-- iOS 시뮬레이터는 하드웨어 자판으로 글을 넣어, 화면 자판이 페이지를 가리는 상황은 보지 못했다. 가린 높이만큼 줄이는 코드는 넣었다.
-- 맥 화면이 잠기거나 꺼진 동안의 화면 전송은 확인하지 않았다.
-- 폰에서 조작하는 동안 페이지가 카메라 같은 권한을 요청하면 안내 없이 거절된다.
-- 페이지가 여럿일 때 경고 창에 적힌 사이트 이름이 실제로 물은 페이지와 다를 수 있다.
-- 폰에서 파일 올리기, 두 손가락 확대, 글을 적는 `prompt` 창은 되지 않는다.
-- 원격으로 조작하는 동안에는 페이지가 자동화 도구를 알아챌 단서가 하나 늘어난다(`Runtime.enable`). 폰에서 Google 로그인이 되는지는 확인하지 않았다.
+- Android could not be checked. This Mac has no Android SDK. A real iPhone and real push delivery were not checked either.
+- The iOS simulator types with the hardware keyboard, so the on-screen keyboard covering the page was not seen. Code that shrinks by the covered height is in place.
+- Screen streaming while the Mac screen is locked or off was not checked.
+- While controlling from the phone, if the page asks for a permission such as the camera, it is refused without a notice.
+- With several pages, the site name in an alert window may differ from the page that actually asked.
+- Uploading files, pinch zoom and `prompt` windows that take text do not work from the phone.
+- While controlling remotely, a page has one more clue for detecting automation tools (`Runtime.enable`). Whether Google sign-in works from the phone was not checked.

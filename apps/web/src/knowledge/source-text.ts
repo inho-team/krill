@@ -1,4 +1,4 @@
-// 계산은 폰과 함께 쓰도록 protocol에 있다. 웹 화면에서 쓰는 짧은 이름만 붙인다.
+// The calculation lives in protocol so phones can share it. This only adds the short names used on the web.
 export {
   KNOWLEDGE_WINDOW as WINDOW,
   KNOWLEDGE_BEFORE as BEFORE,

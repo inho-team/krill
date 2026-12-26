@@ -8,13 +8,13 @@ import type { OrcaDeps } from '../src/orca/orca-deps.js'
 import { cleanup, rig } from './cli-fixture.js'
 
 export const app = (id: string, pid: number, name = id.split('.').at(-1)!): OrcaApp => ({ id, pid, name })
-export const TREE = '0 window 표\n\t1 button 저장\n\t2 text area 비밀 글'
+export const TREE = '0 window Table\n\t1 button Save\n\t2 text area secret text'
 
-/** 맥 두 대와 조작할 수 있는 가짜 앱. 채팅 s1·s2는 mac, s3은 mini에 있다. */
+/** Two Macs and fake apps that can be controlled. Chats s1 and s2 are on mac, s3 is on mini. */
 export async function control(over: { platform?: string } = {}) {
   const world = {
     apps: [app('com.apple.Numbers', 10), app('com.apple.mail', 11), app('com.apple.Terminal', 12)],
-    /** 응답에 나오는 앱. 없으면 pid로 찾는다. */
+    /** The app that appears in the response. Without it, it is looked up by pid. */
     answers: undefined as OrcaApp | undefined,
     tree: TREE,
     window: 1,
@@ -22,7 +22,7 @@ export async function control(over: { platform?: string } = {}) {
     reads: [] as ComputerTarget[],
     launched: [] as string[],
     launch: undefined as OrcaApp | undefined,
-    /** 보내기 직전에 일어나는 일. */
+    /** What happens just before sending. */
     before: undefined as (() => Promise<void>) | undefined,
     act: undefined as (() => Promise<object | void>) | undefined,
     read: undefined as (() => Promise<void>) | undefined,
@@ -32,7 +32,7 @@ export async function control(over: { platform?: string } = {}) {
   const byPid = (t: string) => world.answers ?? world.apps.find((a) => `pid:${a.pid}` === t)!
   const state = (t: string): OrcaComputerState => ({
     app: byPid(t),
-    window: { id: world.window, title: '비밀 제목', width: 800, height: 600 },
+    window: { id: world.window, title: 'secret title', width: 800, height: 600 },
     treeText: world.tree,
     disabled: [],
     partial: false,
@@ -52,7 +52,7 @@ export async function control(over: { platform?: string } = {}) {
       tellsDisabled: async () => true,
       windows: async (_c: unknown, a: string) => ({
         app: byPid(a),
-        windows: [{ id: 1, title: '비밀 제목', width: 800, height: 600, main: true, minimized: false }],
+        windows: [{ id: 1, title: 'secret title', width: 800, height: 600, main: true, minimized: false }],
       }),
       read: async (_c: unknown, target: ComputerTarget) => {
         world.reads.push(target)
@@ -104,12 +104,12 @@ export async function control(over: { platform?: string } = {}) {
   const c = make()
   const on = (appName: string, who = 's1') => ({ me: who, app: appName })
   const use = (appName = 'Numbers', who = 's1', by: CliCaller = me) =>
-    c.use({ ...on(appName, who), reason: '표 정리', timeoutMs: 30_000 }, by, signal)
-  /** 화면에서 답할 카드가 뜰 때까지. */
+    c.use({ ...on(appName, who), reason: 'tidy the table', timeoutMs: 30_000 }, by, signal)
+  /** Until a card to answer appears on the screen. */
   const card = () =>
     vi.waitFor(() => {
       const a = c.snapshot().asks.at(-1)
-      if (!a) throw new Error('카드가 없다')
+      if (!a) throw new Error('no card')
       return a
     })
   const allowed = async (appName = 'Numbers', who = 's1', by: CliCaller = me) => {

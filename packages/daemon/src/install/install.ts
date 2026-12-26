@@ -27,23 +27,23 @@ type Common = { root: string; dataDir: string; schtasks: Exec; log(line: string)
 const HOST = 'bin/orca-terminal-host.exe'
 const APP = 'daemon.mjs'
 const REQUIRED = ['node.exe', 'launcher.mjs', APP, HOST, 'bin/conpty/conpty.dll', 'bin/conpty/OpenConsole.exe']
-/** launcher가 새 데몬을 기다리는 30초에, 앞 데몬을 닫고 되돌리는 시간을 더한다. */
+/** The 30 seconds the launcher waits for a new daemon, plus time to close the previous daemon and roll back. */
 const READY_MS = 60_000
 const STOP_MS = 30_000
-/** 예약 작업을 켜 달라고 되풀이하는 시간과 간격 */
+/** How long and how often to keep asking for the scheduled task to start */
 const RUN_MS = 30_000
 const RUN_AGAIN_MS = 2000
 const HOST_STOP_MS = 10_000
-/** launcher를 바꾸는 동안 받아도 끝내지 않는 신호. Ctrl+C와 창 닫기도 여기에 든다. */
+/** Signals that do not end us while the launcher is being replaced. Ctrl+C and closing the window are among them. */
 const STAY = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? (['SIGBREAK'] as const) : [])] as const
-/** 설치 폴더에 우리가 만드는 것. 지울 때 이것만 지운다. */
+/** What we create in the install folder. Only these are deleted on removal. */
 export const INSTALLED = ['app', 'runtime', 'current.json', 'current.lock', LAUNCHER_ID, 'daemon.log', 'daemon.log.1']
 
 const Manifest = z.object({ sha256: z.record(z.string(), z.string()) })
 export const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
-/** 지금 설치된 버전. current.json이 깨졌으면 켜진 launcher가 알려 준 것을 쓴다. */
+/** The version installed now. If current.json is corrupt, uses what the running launcher reports. */
 function known(root: string, on: LauncherStatus | true | undefined): Current | undefined {
   const saved = readCurrent(root)
   if (saved) {
@@ -54,8 +54,8 @@ function known(root: string, on: LauncherStatus | true | undefined): Current | u
 }
 
 /**
- * 작업을 켜고 launcher가 답할 때까지 기다린다.
- * 방금 끝난 launcher의 작업이 아직 끝나는 중이면 IgnoreNew가 요청을 버리므로 되풀이한다.
+ * Starts the task and waits until the launcher answers.
+ * If the task of a launcher that just ended is still finishing, IgnoreNew drops the request, so keep asking.
  */
 async function run(root: string, schtasks: Exec): Promise<void> {
   for (const until = Date.now() + RUN_MS; ;) {
@@ -65,11 +65,11 @@ async function run(root: string, schtasks: Exec): Promise<void> {
     )
     for (const again = Date.now() + RUN_AGAIN_MS; Date.now() < again; await sleep(100))
       if (await askLauncher(root).catch(() => true)) return
-    if (Date.now() > until) throw failed ?? new Error('예약 작업이 launcher를 켜지 않는다')
+    if (Date.now() > until) throw failed ?? new Error('The scheduled task does not start the launcher')
   }
 }
 
-/** 바꾸다 실패했다. 새 launcher를 끝내고 앞 launcher를 다시 켠다. 다음 로그인 때도 앞 버전이 켜진다. */
+/** The replacement failed. Ends the new launcher and starts the previous one again. The previous version also starts at the next login. */
 async function goBack(
   root: string,
   old: Current,
@@ -79,24 +79,24 @@ async function goBack(
     () => true,
     () => false,
   )
-  // launcher.id를 모르는 launcher로 돌아간다. 남겨 두면 다른 이름으로 물어 꺼진 것으로 본다.
+  // Going back to a launcher that does not know launcher.id. If the file stayed, we would ask under a different name and think it is off.
   if (off && !opts.hadId) await rm(join(root, LAUNCHER_ID), { force: true })
   changeCurrent(root, () => old)
   await opts.register()
   await run(root, opts.schtasks)
 }
 
-/** 묶음의 모든 파일을 확인한 다음에만 설치한다. 켜져 있으면 터미널을 둔 채 새 버전으로 바꾼다. */
+/** Installs only after verifying every file in the bundle. If it is running, switches to the new version while keeping the terminals. */
 export async function install(
   opts: Common & { pack: string; hostSha256: string; userId: string; conhost: string },
 ): Promise<void> {
   const { root, pack, schtasks, log } = opts
   const files = readPack(pack)
-  if (files[HOST] !== opts.hostSha256) throw new Error('확인한 터미널 호스트가 아니라서 설치하지 않는다')
+  if (files[HOST] !== opts.hostSha256) throw new Error('Not installing because this is not the verified terminal host')
   const task = await findTask(root, schtasks)
-  if (task === 'other') throw new Error(`이름이 ${TASK_NAME}인 다른 예약 작업이 있어 설치하지 않는다`)
+  if (task === 'other') throw new Error(`Not installing because another scheduled task is named ${TASK_NAME}`)
 
-  // 답하지 않는 것도 켜져 있는 것이다. 꺼져 있으면 undefined다.
+  // One that does not answer is still running. undefined if it is off.
   const on = await askLauncher(root).catch(() => true as const)
   const old = known(root, on)
   const runtime = installRuntime(root, pack, files)
@@ -111,7 +111,7 @@ export async function install(
     const xml = taskXml({ ...opts, node: join(at, 'node.exe'), launcher: join(at, 'launcher.mjs') })
     writeFileSync(path, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')]))
     try {
-      // 확인한 뒤에 다른 작업이 생겼으면 덮어쓰지 않고 실패하게, 우리 것일 때만 /F를 쓴다.
+      // Use /F only when the task is ours, so that if another task appeared after the check this fails instead of overwriting it.
       await schtasks(['/Create', '/TN', TASK_NAME, '/XML', path, ...(ours ? ['/F'] : [])])
       ours = true
     } finally {
@@ -119,13 +119,13 @@ export async function install(
     }
   }
   if (on && old && old.runtime !== runtime) {
-    log('켜져 있는 데몬을 launcher까지 새 버전으로 바꾼다. 열린 터미널은 계속 돈다')
+    log('Replacing the running daemon and its launcher with the new version. Open terminals keep running')
     const hadId = existsSync(join(root, LAUNCHER_ID))
-    // 도중에 끝나면 데몬이 꺼진 채 남는다. 길어야 몇 분이라 끝까지 한다.
-    const stay = () => log('바꾸는 중이라 지금은 멈추지 않는다. 끝나면 알린다')
+    // Stopping partway would leave the daemon off. It takes a few minutes at most, so see it through.
+    const stay = () => log('Replacement in progress, so it cannot stop now. You will be told when it is done')
     for (const signal of STAY) process.on(signal, stay)
     try {
-      // 강제로 끝나도 새 launcher가 다시 켤 수 있게, 앞 launcher가 끝나기를 기다리기 전에 작업부터 바꾼다.
+      // Replace the task before waiting for the previous launcher to end, so that the new launcher can start things again even if we are killed.
       await markStopped(root, { replacing: Date.now() })
       await register(runtime)
       await stopLauncher(root, undefined, { replacing: Date.now() })
@@ -134,14 +134,14 @@ export async function install(
       await untilReady(root, next)
     } catch (e) {
       await goBack(root, old, { hadId, schtasks, register: () => register(old.runtime) }).catch((x: Error) =>
-        log(`앞 버전을 다시 켜지 못했다. 설치 명령을 다시 실행한다: ${x.message}`),
+        log(`Could not start the previous version again. Run the install command again: ${x.message}`),
       )
       throw e
     } finally {
       for (const signal of STAY) process.off(signal, stay)
     }
   } else if (on) {
-    log('켜져 있는 데몬을 새 버전으로 바꾼다. 열린 터미널은 계속 돈다')
+    log('Switching the running daemon to the new version. Open terminals keep running')
     changeCurrent(root, () => next)
     await untilReady(root, next)
     await register(runtime)
@@ -151,27 +151,29 @@ export async function install(
     await run(root, schtasks)
     await untilReady(root, next)
   }
-  // 켜진 뒤 곧 죽으면 launcher가 앞 버전으로 되돌린다.
+  // If it dies soon after starting, the launcher goes back to the previous version.
   pruneApps(root, [app, ...(old ? [old.app] : [])])
   await pruneRuntimes(root, [runtime, ...(old ? [old.runtime] : [])])
 }
 
-/** 묶음의 파일과 해시. 이름에 공백이 든 폴더는 spaced로 알려 준 것 하나만 받는다. */
+/** Files in the bundle and their hashes. Of folders with a space in the name, accepts only the one given as spaced. */
 export function readPack(pack: string, required = REQUIRED, spaced?: string): Record<string, string> {
   const raw = readIfExists(join(pack, 'manifest.json'))
-  if (!raw) throw new Error('설치 묶음이 아니다. 압축을 푼 폴더의 daemon.mjs로 실행한다')
+  if (!raw) throw new Error('Not an install bundle. Run it with daemon.mjs in the unpacked folder')
   const { sha256: files } = Manifest.parse(JSON.parse(raw.toString('utf8')))
-  for (const name of required) if (!files[name]) throw new Error(`설치 묶음에 ${name}이 없다`)
+  for (const name of required) if (!files[name]) throw new Error(`${name} is missing from the install bundle`)
   for (const [name, expected] of Object.entries(files)) {
     const plain = spaced && name.startsWith(`${spaced}/`) ? name.slice(spaced.length + 1) : name
-    if (!/^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(plain)) throw new Error(`설치 묶음의 파일 이름이 이상하다: ${name}`)
+    if (!/^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(plain))
+      throw new Error(`Invalid file name in the install bundle: ${name}`)
     const data = readIfExists(join(pack, name))
-    if (!data || sha256(data) !== expected) throw new Error(`설치 묶음의 ${name}이 빠졌거나 깨졌다. 다시 내려받는다`)
+    if (!data || sha256(data) !== expected)
+      throw new Error(`${name} in the install bundle is missing or corrupt. Download it again`)
   }
   return files
 }
 
-/** daemon.mjs를 뺀 나머지를 runtime\<id>에 둔다. id는 내용으로 정해져 실행 중인 파일을 덮어쓰지 않는다. */
+/** Puts everything except daemon.mjs in runtime\<id>. The id comes from the content, so running files are not overwritten. */
 export function installRuntime(root: string, pack: string, files: Record<string, string>): string {
   const names = Object.keys(files)
     .filter((n) => n !== APP)
@@ -181,7 +183,8 @@ export function installRuntime(root: string, pack: string, files: Record<string,
   const check = (at: string) => {
     for (const n of names) {
       const data = readIfExists(join(at, n))
-      if (!data || sha256(data) !== files[n]) throw new Error(`설치한 ${n}이 깨졌다: ${at} 폴더를 지우고 다시 설치한다`)
+      if (!data || sha256(data) !== files[n])
+        throw new Error(`Installed ${n} is corrupt: delete the ${at} folder and install again`)
     }
   }
   if (!existsSync(dir)) {
@@ -201,13 +204,15 @@ export async function untilReady(root: string, want: { runtime: string; app: str
   while (Date.now() < until) {
     const now = readCurrent(root)
     if (now && (now.app !== want.app || now.runtime !== want.runtime))
-      throw new Error(`새 버전이 켜지지 않아 앞 버전으로 돌아갔다. ${join(root, 'daemon.log')}를 확인한다`)
-    // 새 데몬을 띄우는 동안 launcher가 잠깐 답하지 못할 수 있다. READY_MS까지 다시 묻는다.
+      throw new Error(
+        `The new version did not start, so the previous version was restored. Check ${join(root, 'daemon.log')}`,
+      )
+    // The launcher may be unable to answer for a moment while starting the new daemon. Keep asking until READY_MS.
     const status = await askLauncher(root).catch(() => undefined)
     if (status?.ready && status.app === want.app && status.runtime === want.runtime) return
     await sleep(200)
   }
-  throw new Error(`데몬이 켜지지 않았다. ${join(root, 'daemon.log')}를 확인한다`)
+  throw new Error(`The daemon did not start. Check ${join(root, 'daemon.log')}`)
 }
 
 export async function pruneRuntimes(root: string, keep: string[]): Promise<void> {
@@ -216,29 +221,29 @@ export async function pruneRuntimes(root: string, keep: string[]): Promise<void>
     const dir = join(root, 'runtime', name)
     const trash = name.endsWith('.old') ? dir : `${dir}.old`
     try {
-      // 안의 파일을 쓰고 있으면 이름을 바꿀 수 없다. 반만 지워지지 않게 먼저 바꿔 본다.
+      // It cannot be renamed while a file inside is in use. Try renaming first so it is not left half deleted.
       if (trash !== dir) rename(dir, trash)
       await rm(trash, { recursive: true, force: true })
     } catch {
-      // 켜져 있는 launcher나 호스트가 쓰고 있다. 다음 설치 때 지운다.
+      // A running launcher or host is using it. It is deleted at the next install.
     }
   }
 }
 
-/** 이름으로 찾지 못한 것만으로는 없다고 보지 않는다. 있는데 조회만 실패했으면 남의 작업이나 켜진 데몬을 건드린다. */
+/** Not finding it by name is not enough to say it does not exist. If it exists and only the lookup failed, we would touch someone else's task or a running daemon. */
 async function findTask(root: string, schtasks: Exec): Promise<'none' | 'ours' | 'other'> {
   const xml = await schtasks(['/Query', '/TN', TASK_NAME, '/XML']).catch(() => undefined)
   if (xml !== undefined)
     return xml.replaceAll('\0', '').includes(`<Source>${taskMark(root)}</Source>`) ? 'ours' : 'other'
-  // 다른 작업의 이름이 들어 있으므로 목록은 기록하지 않는다.
+  // The list contains the names of other tasks, so it is not logged.
   const all = await schtasks(['/Query', '/FO', 'CSV', '/NH']).catch(() => undefined)
   const mine = `"\\${TASK_NAME}"`
   if (all === undefined || all.split(/\r?\n/).some((line) => line.split(',')[0]!.toLowerCase() === mine))
-    throw new Error('예약 작업을 확인하지 못해 아무것도 바꾸지 않았다. 잠시 뒤 다시 실행한다')
+    throw new Error('Could not check the scheduled tasks, so nothing was changed. Try again shortly')
   return 'none'
 }
 
-/** 지금 호스트가 쥐고 있는 터미널 수. 호스트가 이미 끝났으면 셸도 끝난 것이다. */
+/** Number of terminals the host holds now. If the host already ended, the shells ended too. */
 export function openTerminals(dataDir: string): number {
   const dir = join(dataDir, 'sessions')
   if (!existsSync(dir)) return 0
@@ -263,30 +268,30 @@ function isRunning(pid: number): boolean {
   }
 }
 
-/** 작업, 데몬, 호스트를 끝내고 설치한 파일을 지운다. 등록 정보와 터미널 기록은 data일 때만 지운다. */
+/** Ends the task, daemon and host and deletes the installed files. Registrations and terminal records are deleted only when data is set. */
 export async function uninstall(opts: Common & { tailscale: Exec; data?: boolean; yes?: boolean }): Promise<void> {
   const { root, dataDir, schtasks, tailscale, log } = opts
   refuseSelf(root)
   const open = openTerminals(dataDir)
-  if (open && !opts.yes) throw new Error(`열린 터미널 ${open}개가 끝난다. 그래도 제거하려면 --yes를 붙인다`)
+  if (open && !opts.yes) throw new Error(`This will end open terminals: ${open}. Add --yes to remove anyway`)
 
-  // 1분마다 다시 켜므로 작업부터 지운다.
+  // It is started again every minute, so delete the task first.
   const task = await findTask(root, schtasks)
   if (task === 'ours') await schtasks(['/Delete', '/TN', TASK_NAME, '/F'])
-  if (task === 'other') log(`이름이 ${TASK_NAME}인 다른 예약 작업은 그대로 둔다`)
-  // 대신 끝내 줄 launchd가 없으므로, 답하지 않는 것도 아직 켜져 있는 것으로 보고 기다린다.
+  if (task === 'other') log(`Leaving another scheduled task named ${TASK_NAME} as it is`)
+  // There is no launchd to end it for us, so treat one that does not answer as still running and wait.
   await stopLauncher(root, () => askLauncher(root).catch(() => true))
   await stopHost(dataDir)
-  await stopServing(tailscale).catch((e: Error) => log(`tailscale serve를 확인하지 못했다: ${e.message}`))
+  await stopServing(tailscale).catch((e: Error) => log(`Could not check tailscale serve: ${e.message}`))
 
   const gone = { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }
   for (const name of INSTALLED) await rm(join(root, name), gone)
   removeRoot(root, log)
   if (opts.data) await rm(dataDir, gone)
-  else log(`등록 정보와 터미널 기록은 ${dataDir}에 남겼다`)
+  else log(`Registrations and terminal records were kept in ${dataDir}`)
 }
 
-/** 실행 중인 node가 든 폴더는 지우지 않는다. */
+/** Does not delete the folder containing the running node. */
 export function refuseSelf(root: string, execPath = process.execPath): void {
   if (
     resolve(execPath)
@@ -294,7 +299,7 @@ export function refuseSelf(root: string, execPath = process.execPath): void {
       .startsWith(`${resolve(root)}${sep}`.toLowerCase())
   )
     throw new Error(
-      `설치된 파일로는 자신을 지울 수 없다. 압축을 푼 설치 묶음의 ${process.platform === 'win32' ? 'node.exe' : 'runtime/node'}로 실행한다`,
+      `Installed files cannot remove themselves. Run it with ${process.platform === 'win32' ? 'node.exe' : 'runtime/node'} from the unpacked install bundle`,
     )
 }
 
@@ -305,7 +310,7 @@ async function markStopped(root: string, extra: Partial<Current> = {}): Promise<
   return true
 }
 
-/** launcher에 멈추라고 알리고 데몬까지 닫힐 때까지 기다린다. 이미 꺼져 있으면 바로 끝난다. */
+/** Tells the launcher to stop and waits until the daemon closes too. Returns right away if it is already off. */
 export async function stopLauncher(
   root: string,
   isOn: () => Promise<unknown> = () => askLauncher(root),
@@ -313,22 +318,23 @@ export async function stopLauncher(
 ): Promise<void> {
   let marked = await markStopped(root, extra)
   for (const until = Date.now() + STOP_MS; await isOn(); await sleep(200)) {
-    if (Date.now() > until) throw new Error('데몬이 끝나지 않아 파일을 지우지 않았다. 잠시 뒤 다시 실행한다')
-    // current.json이 깨졌고 첫 조회가 실패했으면 launcher가 응답할 때 다시 복구한다.
+    if (Date.now() > until) throw new Error('The daemon did not end, so the files were not deleted. Try again shortly')
+    // If current.json was corrupt and the first lookup failed, repair it again once the launcher responds.
     if (!marked) marked = await markStopped(root, extra)
   }
 }
 
-/** 비운 설치 폴더를 지운다. */
+/** Deletes the emptied install folder. */
 export function removeRoot(root: string, log: (line: string) => void): void {
   try {
     rmdirSync(root)
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`다른 파일이 있어 ${root} 폴더는 남긴다`)
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
+      log(`Keeping the ${root} folder because it contains other files`)
   }
 }
 
-/** 데몬이 닫힌 뒤에도 남은 호스트를 끝낸다. 셸도 함께 끝난다. */
+/** Ends a host that remains after the daemon closed. Its shells end with it. */
 async function stopHost(dataDir: string): Promise<void> {
   const { endpoint, tokenPath } = hostAddress(dataDir)
   const until = Date.now() + HOST_STOP_MS
@@ -339,13 +345,13 @@ async function stopHost(dataDir: string): Promise<void> {
       await host.call({ op: 'shutdown' }).catch(() => undefined)
       host.destroy()
       while (isRunning(pid)) {
-        if (Date.now() > until) throw new Error('터미널 호스트가 끝나지 않아 파일을 지우지 않았다')
+        if (Date.now() > until) throw new Error('The terminal host did not end, so the files were not deleted')
         await sleep(100)
       }
       return
     } catch (e) {
       if (['ENOENT', 'ECONNREFUSED'].includes((e as NodeJS.ErrnoException).code ?? '')) return
-      // 방금 닫힌 데몬의 연결을 아직 쥐고 있으면 잠깐 거절한다.
+      // It refuses briefly while it still holds the connection of the daemon that just closed.
       if (!(e instanceof HostRefused) || Date.now() > until) throw e
       await sleep(100)
     }

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openView } from './open-view.js'
 
 const box = async (loc: import('@playwright/test').Locator) => (await loc.boundingBox())!
 
@@ -16,10 +17,8 @@ test('tickets panel matches mockup and badge counts open tickets', async ({ page
 
 test('kanban drag and drop moves a card and the panel follows', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Kanban board' }).click()
-  const board = page.getByRole('dialog', { name: 'Ticket board' })
-  const b = await box(board)
-  expect(b.width).toBeLessThanOrEqual(1180)
+  await openView(page, 'Kanban board')
+  const board = page.getByRole('region', { name: 'Kanban board' })
   const review = board.getByRole('group', { name: 'Review' })
   await expect(review.locator('[data-ticket]')).toHaveCount(1)
   await board.locator('[data-ticket="k41"]').dragTo(review)
@@ -28,7 +27,7 @@ test('kanban drag and drop moves a card and the panel follows', async ({ page })
   await board.getByRole('button', { name: 'Needs you', exact: true }).click()
   // 가짜 데이터에서 Needs you인 담당은 도윤(PIT-44)뿐이다.
   await expect(board.locator('[data-ticket]')).toHaveCount(1)
-  await board.getByRole('button', { name: 'Close' }).click()
+  // 보드를 연 채로 오른쪽 목록이 따라온다.
   await expect(page.locator('[data-region=right] h3')).toHaveText(['In progress 3', 'To do 2', 'Review 2', 'Done 2'])
 })
 

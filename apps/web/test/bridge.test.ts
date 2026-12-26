@@ -11,20 +11,20 @@ afterEach(() => {
   vi.resetModules()
 })
 
-it('옛 원격 앱이 krill로 넘긴 정보를 새 이름으로 잇는다', async () => {
+it('links information an old remote app passed as krill to the new name', async () => {
   ;(window as Old).krill = api
   await import('../src/bridge.js')
   expect(window.pitter).toBe(api)
 })
 
-it('새 앱이 넘긴 정보를 옛 이름으로 덮지 않는다', async () => {
+it('does not overwrite information from a new app with the old name', async () => {
   window.pitter = api
   ;(window as Old).krill = { ...api, appVersion: '0.4.0' }
   await import('../src/bridge.js')
   expect(window.pitter).toBe(api)
 })
 
-it('옛 이름으로 저장한 화면 설정을 옮기고, 새 값이 있으면 그것을 둔다', async () => {
+it('moves screen settings saved under the old name and keeps a new value if there is one', async () => {
   localStorage.setItem('krill.lang', 'en')
   localStorage.setItem('krill.panelWidths', '{"left":1}')
   localStorage.setItem('pitter.panelWidths', '{"left":2}')

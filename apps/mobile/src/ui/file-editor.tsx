@@ -16,26 +16,26 @@ import { Button, EDGE, Screen, Waiting } from './parts'
 import { mono, Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
-/** 폰의 글 칸이 버티는 크기. 더 큰 파일은 컴퓨터에서 고친다. */
+/** The size a phone's text field can handle. Larger files are edited on the computer. */
 const EDIT_MAX = 200_000
 const DRAFT_MS = 500
-/** 덮어쓰기 전에 다 적는 줄 수. */
+/** How many lines are listed in full before overwriting. */
 const LISTED = 8
 
-/** 고칠 파일이 있는 곳. 워크트리의 파일과 저장한 서버의 파일이 같은 화면을 쓴다. */
+/** Where the file being edited lives. Worktree files and files on saved servers use the same screen. */
 export type EditSource = {
-  /** why를 주면 고칠 수 없는 파일이다. */
+  /** If why is given, the file cannot be edited. */
   read(path: string, signal?: AbortSignal): Promise<FileContent & { why?: string }>
   write(q: { path: string; content: string; version: string; recreate?: true; inPlace?: true }): Promise<EditResult>
   problem(e: unknown): string
-  /** 파일이 지워졌을 수 있는 오류인가. */
+  /** Whether the error may mean the file was deleted. */
   gone(e: unknown): boolean
 }
-/** in-place면 새 파일로 바꿔 끼울 수 없어 그대로 덮어써야 한다. */
+/** With in-place, the file cannot be swapped for a new one and must be overwritten where it is. */
 export type EditResult =
   { state: 'saved'; version: string } | { state: 'conflict'; reason: 'changed' | 'missing' | 'not-utf8' | 'in-place' }
 
-/** 저장한 서버의 파일에서는 '컴퓨터' 대신 '서버'라고 적는다. */
+/** For files on a saved server, the text says 'server' instead of 'computer'. */
 const ON_SERVER: Partial<Record<TextKey, TextKey>> = {
   'edit.saved': 'edit.server.saved',
   'edit.changedBlocked': 'edit.server.changedBlocked',
@@ -58,15 +58,15 @@ type Phase =
   | { kind: 'loading' }
   | { kind: 'blocked'; why: string }
   | { kind: 'edit' }
-  /** 그 사이 바뀐 파일과 저절로 합쳤다. 보고 나서 저장한다. */
+  /** Merged automatically with a file that changed in the meantime. Review it, then save. */
   | { kind: 'merged'; disk: Disk; merged: Extract<Merged, { ok: true }> }
-  /** 같은 곳을 고쳐 합치지 못했다. */
+  /** Could not merge because the same place was edited. */
   | { kind: 'clash'; disk: Disk; mine: string }
   | { kind: 'overwrite'; disk: Disk; mine: string }
   | { kind: 'missing' }
   | { kind: 'in-place'; content: string; version: string }
 
-/** 고칠 수 없는 까닭. 고칠 수 있으면 undefined다. */
+/** Why it cannot be edited. undefined if it can. */
 function blockOf(file: FileContent & { why?: string }): string | undefined {
   if (file.why) return file.why
   if (file.binary) return t('edit.blockBinary')
@@ -76,7 +76,7 @@ function blockOf(file: FileContent & { why?: string }): string | undefined {
   return undefined
 }
 
-/** 글 파일 하나를 고친다. 파일이 바뀌면 key로 새로 만든다. */
+/** Edits one text file. When the file changes, key creates a new one. */
 export function FileEditor({
   source,
   draftKey,
@@ -89,9 +89,9 @@ export function FileEditor({
   draftKey: string
   path: string
   subtitle: string
-  /** 저장한 서버의 파일이다. */
+  /** A file on a saved server. */
   server?: boolean
-  /** 저장한 뒤 바뀐 파일을 보러 간다. */
+  /** Goes to view the changed file after saving. */
   onChanges?(): void
 }) {
   const link = useConnection().phase
@@ -100,11 +100,11 @@ export function FileEditor({
   const insets = useSafeAreaInsets()
   const store = useMemo(() => editDraft(draftKey), [draftKey])
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
-  /** 파일을 연 때의 글과 버전. 저장할 때 그 사이 바뀌었는지 가린다. */
+  /** The text and version from when the file was opened. Used when saving to tell whether it changed meanwhile. */
   const [origin, setOrigin] = useState({ base: '', version: '' })
   const text = useRef('')
   const [dirty, setDirty] = useState(false)
-  /** 글 칸을 다시 만들 때 넣을 글. 치는 동안의 글은 text에 있다. */
+  /** The text to put in when the text field is recreated. Text while typing is in text. */
   const [seed, setSeed] = useState({ n: 0, text: '' })
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -126,7 +126,7 @@ export function FileEditor({
     text.current = next
     setSeed((v) => ({ n: v.n + 1, text: next }))
   }
-  /** 글 칸으로 돌아간다. 다른 화면을 보는 동안 글 칸은 사라져 있었다. */
+  /** Returns to the text field. It had been gone while another screen was viewed. */
   const toEdit = () => {
     put(text.current)
     setPhase({ kind: 'edit' })
@@ -135,7 +135,7 @@ export function FileEditor({
   useEffect(() => {
     if (!source) return
     const stop = new AbortController()
-    /** 쓰다 만 글이 있으면 그 글과 그때의 바탕으로 이어 쓴다. 그 사이 파일이 바뀌었으면 저장할 때 알게 된다. */
+    /** If there is unfinished text, continue with it and its original base. If the file changed meanwhile, saving will find out. */
     const begin = (base: string, version: string) => {
       const draft = store.read()
       setOrigin(draft ? { base: draft.base, version: draft.version } : { base, version })
@@ -154,7 +154,7 @@ export function FileEditor({
       (e: unknown) => {
         if (stop.signal.aborted) return
         const draft = store.read()
-        // 파일이 지워졌어도 쓰던 글은 열어 준다. 저장할 때 다시 만들지 묻는다.
+        // Even if the file was deleted, open the unfinished text. Saving asks whether to create the file again.
         if (draft && source.gone(e)) begin(draft.base, draft.version)
         else setProblem(source.problem(e))
       },
@@ -162,7 +162,7 @@ export function FileEditor({
     return () => stop.abort()
   }, [source, path, store, turn])
 
-  // 화면을 나갈 때 기다리던 글을 마저 남긴다.
+  // When leaving the screen, save any text still waiting.
   const latest = useRef(origin)
   useEffect(() => {
     latest.current = origin
@@ -184,7 +184,7 @@ export function FileEditor({
     setNote(say('edit.saved'))
     setPhase({ kind: 'edit' })
   }
-  /** 디스크가 바뀌었다. 지금 내용을 읽어 합쳐 보거나 고르게 한다. */
+  /** The disk changed. Read the current content and try to merge, or let the user choose. */
   const meet = async (reason: 'changed' | 'missing' | 'not-utf8') => {
     if (reason === 'missing') return setPhase({ kind: 'missing' })
     if (reason === 'not-utf8') return setProblem(t('edit.blockEncoding'))
@@ -209,7 +209,7 @@ export function FileEditor({
       else if (r.reason === 'in-place') setPhase({ kind: 'in-place', content, version })
       else await meet(r.reason)
     } catch (e) {
-      // 같은 글을 다시 저장해도 덮어쓰지 않으므로 다시 해도 된다.
+      // Saving the same text again does not overwrite, so it is safe to repeat.
       const lost = e instanceof RequestFailed && (e.reason === 'unreachable' || e.code === 'outcome_unknown')
       setProblem(lost ? t('edit.unknown') : source.problem(e))
     } finally {
@@ -395,7 +395,7 @@ export function FileEditor({
           label={say('edit.takeDisk')}
           disabled={busy}
           onPress={() => {
-            // 내 글을 버리고 컴퓨터의 지금 내용에서 다시 시작한다.
+            // Discard my text and start again from what the computer has now.
             put(phase.disk.content)
             setOrigin({ base: phase.disk.content, version: phase.disk.version })
             setDirty(false)

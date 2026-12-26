@@ -48,7 +48,7 @@ function env(over: Partial<PushEnv> = {}) {
   return { e, api, server, subscribeCalls }
 }
 
-test('상태: 지원 안 함, iPhone 브라우저 탭은 설치 필요, 거절됨, 꺼짐', async () => {
+test('states: unsupported, install needed in an iPhone browser tab, denied, off', async () => {
   const a = env({ supported: false })
   expect(await pushState(a.e, a.api)).toBe('unsupported')
   const b = env({ supported: false, ios: true })
@@ -59,7 +59,7 @@ test('상태: 지원 안 함, iPhone 브라우저 탭은 설치 필요, 거절�
   expect(await pushState(d.e, d.api)).toBe('off')
 })
 
-test('켜면 VAPID 키로 구독해 서버에 언어와 함께 보내고, 끄면 둘 다 지운다', async () => {
+test('turning on subscribes with the VAPID key and sends it with the language; turning off deletes both', async () => {
   const t = env()
   expect(await enablePush(t.e, t.api, 'ko')).toBe('on')
   expect(t.subscribeCalls).toHaveLength(1)
@@ -73,13 +73,13 @@ test('켜면 VAPID 키로 구독해 서버에 언어와 함께 보내고, 끄면
   expect(await t.e.getSubscription()).toBeNull()
 })
 
-test('권한을 거절하면 구독하지 않는다', async () => {
+test('does not subscribe when permission is denied', async () => {
   const t = env({ requestPermission: async () => 'denied' })
   expect(await enablePush(t.e, t.api, 'en')).toBe('denied')
   expect(t.subscribeCalls).toEqual([])
 })
 
-test('서버는 구독을 잊었는데 브라우저에 남아 있으면 꺼짐으로 보고 켜면 다시 보낸다', async () => {
+test('when the server forgot a subscription still in the browser, shows off, and turning on sends it again', async () => {
   const t = env()
   await enablePush(t.e, t.api, 'en')
   t.server.subscribed = false
@@ -129,13 +129,13 @@ function runSw() {
   }
 }
 
-test('서비스 워커는 푸시마다 알림을 띄우고, 누르면 열린 창을 앞으로 또는 새로 연다', async () => {
+test('the service worker shows a notification for every push, and pressing it focuses an open window or opens one', async () => {
   const sw = runSw()
   await sw.fire('push', { data: { json: () => ({ title: 'Seoha needs you', body: 'Open', tag: 's1' }) } })
   expect(sw.shown).toEqual([
     { title: 'Seoha needs you', opts: expect.objectContaining({ body: 'Open', tag: 's1', icon: '/icon-192.png' }) },
   ])
-  // 내용이 없거나 깨져도 알림은 띄운다(iOS는 안 띄우면 구독을 끊는다).
+  // Shows a notification even if the content is missing or broken (iOS ends the subscription otherwise).
   await sw.fire('push', { data: { json: () => JSON.parse('{') } })
   expect(sw.shown[1]!.title).toBe('Pitter')
   const close = { closed: 0 }
@@ -147,13 +147,13 @@ test('서비스 워커는 푸시마다 알림을 띄우고, 누르면 열린 창
   expect(close.closed).toBe(2)
 })
 
-test('리뷰 1: 같은 tag의 새 알림도 다시 울린다', async () => {
+test('review 1: a new notification with the same tag alerts again', async () => {
   const sw = runSw()
   await sw.fire('push', { data: { json: () => ({ title: 'a', body: 'b', tag: 's1' }) } })
   expect(sw.shown[0]!.opts).toMatchObject({ tag: 's1', renotify: true })
 })
 
-test('리뷰 3: 브라우저 구독이 다른 VAPID 키로 묶여 있으면 지우고 새로 구독한다', async () => {
+test('review 3: a browser subscription tied to another VAPID key is deleted and subscribed anew', async () => {
   let old = true
   const t = env({
     getSubscription: async () =>
@@ -174,7 +174,7 @@ test('리뷰 3: 브라우저 구독이 다른 VAPID 키로 묶여 있으면 지�
   expect(t.server.sent[0]!.endpoint).toBe('https://push.test/1')
 })
 
-test('공간 알림을 누르면 열린 창에 알리고, 없으면 그 공간 주소로 연다', async () => {
+test('pressing a space notification tells an open window, or opens the address of that space', async () => {
   const sw = runSw()
   await sw.fire('push', { data: { json: () => ({ title: 'x', tag: 't', space: 'sp_a/1' }) } })
   expect(sw.shown[0]).toMatchObject({ opts: { data: { space: 'sp_a/1' } } })
@@ -188,7 +188,7 @@ test('공간 알림을 누르면 열린 창에 알리고, 없으면 그 공간 �
   expect(sw.focused).toHaveLength(1)
 })
 
-test('앱 조작 알림을 누르면 그 채팅을 연다', async () => {
+test('pressing an app control notification opens its chat', async () => {
   const sw = runSw()
   const chat = { hostId: 'h 1', sessionId: 's/1' }
   await sw.fire('push', { data: { json: () => ({ title: 'x', tag: 't', chat }) } })

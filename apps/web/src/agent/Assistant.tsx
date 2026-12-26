@@ -5,13 +5,13 @@ import { useI18n } from '../i18n/index.js'
 import { Avatar, iconBtn, MEMBER_BADGE } from '../chrome/AgentsPanel.js'
 import { PencilIcon } from '../theme/icons.js'
 
-/** 이름을 짓지 않은 비서는 화면 언어의 이름으로 부른다. */
+/** An assistant without a given name is called by the name in the UI language. */
 export const assistantName = (name: string, t: ReturnType<typeof useI18n>['t']) =>
   name === DEFAULT_ASSISTANT.name ? t('assistant.name') : name
 
 /**
- * Bots 목록 맨 위의 기본 Bot. 늘 있는 비서 대화 하나를 연다.
- * 워크플로우는 아직 지원하지 않아 단추를 두지 않는다.
+ * The default bot at the top of the Bots list. Opens the one assistant conversation that always exists.
+ * Workflows are not supported yet, so there is no button for them.
  */
 export function DefaultBotRow({
   store,

@@ -1,6 +1,7 @@
 import type { AgentCommand, AgentItem } from './agent.js'
 import * as z from 'zod'
 import { FileIds } from './composer.js'
+import type { DaemonFailure } from './errors.js'
 import { HostSummary } from './hosts.js'
 
 // Orca의 임시 파일 업로드는 Base64로 24MiB까지 받는다.
@@ -205,4 +206,12 @@ export type TerminalServerMessage =
     }
   | { v: 1; type: 'hosts.changed'; hosts: z.infer<typeof HostSummary>[] }
   | { v: 1; type: 'tree.changed'; hostId: string }
-  | { v: 1; type: 'error'; reqId?: string; code: string; message: string; orcaMethod?: string }
+  | {
+      v: 1
+      type: 'error'
+      reqId?: string
+      code: string
+      message: string
+      orcaMethod?: string
+      daemonFailure?: DaemonFailure
+    }

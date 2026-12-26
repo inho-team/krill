@@ -12,13 +12,13 @@ import type { BrowserService } from './browser.js'
 import { readDocUrl } from './browser-docs.js'
 import { BrowserError } from './browser-url.js'
 
-/** 앞의 고르기가 멈춰 끝나지 않을 때 기다리는 시간. 보통은 바로 끝난다. */
+/** How long to wait when an earlier pick hangs and does not end. Usually it ends right away. */
 const OLD_MS = 2000
 
-/** 사용자가 맥의 Pitter 창에 보이는 페이지에서 요소를 고르게 한다. 한 번에 하나만 고른다. */
+/** Lets the user pick an element on a page shown in the Pitter window on the Mac. Only one pick at a time. */
 export class BrowserPicker {
   private last: { stop: AbortController; done: Promise<unknown> } | undefined
-  /** 번호를 붙여 둔 페이지. 요소를 찍기 전에 지운다. */
+  /** Pages that have numbers attached. Cleared before an element is captured. */
   private readonly marked = new Set<string>()
 
   constructor(
@@ -26,7 +26,7 @@ export class BrowserPicker {
     private readonly agents: BrowserAgents,
   ) {}
 
-  /** 취소하거나, 페이지가 닫히거나, 공간을 다른 쪽이 가져가면 undefined. copy면 C와 S로도 고른다. */
+  /** undefined if canceled, the page closes, or someone else takes the space. With copy, C and S also pick. */
   async pick(pageId: string, signal: AbortSignal, copy = false): Promise<PickedElement | undefined> {
     const old = this.last
     old?.stop.abort()
@@ -43,7 +43,7 @@ export class BrowserPicker {
     }
   }
 
-  /** 고른 요소의 바깥이나 안의 요소. 페이지가 정지 화면에 가려 있으므로 그림은 화면이 스스로 자른다. */
+  /** The element outside or inside the picked one. The page is covered by a still image, so the screen crops the picture itself. */
   async step(pageId: string, step: BrowserPickStep): Promise<PickedElement | undefined> {
     const picked = await this.after(pageId, () =>
       this.browser.isMine(pageId)
@@ -54,7 +54,7 @@ export class BrowserPicker {
     return picked && now ? shaped(picked, now) : undefined
   }
 
-  /** 이 페이지에 붙인 번호를 바꾼다. 화면은 요소를 고른 뒤마다 다시 붙인다. */
+  /** Changes the numbers attached to this page. The screen attaches them again after every pick. */
   mark(pageId: string, marks: BrowserMark[]): Promise<void> {
     return this.after(pageId, () => this.markNow(pageId, marks))
   }
@@ -73,14 +73,14 @@ export class BrowserPicker {
     return p && !p.sleeping && !p.error ? p : undefined
   }
 
-  /** 디버거는 한 곳에서만 쓰므로 앞의 일이 끝난 다음에 한다. 고르는 중이면 다 고를 때까지 기다린다. */
+  /** The debugger can be used in only one place, so this runs after the previous work. If a pick is in progress, it waits for the pick to finish. */
   private async after<T>(pageId: string, work: () => Promise<T>): Promise<T> {
     const old = this.last
     const stop = new AbortController()
-    // 뒤에 온 고르기가 이 일을 밀어내면, 이 일이 기다리는 고르기를 끝낸다.
+    // If a later pick pushes this work aside, end the pick this work is waiting for.
     stop.signal.addEventListener('abort', () => old?.stop.abort())
     const run = Promise.resolve(old?.done).then(() => {
-      if (!this.page(pageId)) throw new BrowserError('page_closed', `고를 수 있는 페이지가 아니다: ${pageId}`)
+      if (!this.page(pageId)) throw new BrowserError('page_closed', `Elements cannot be picked on this page: ${pageId}`)
       return work()
     })
     const mine = { stop, done: run.catch(() => {}) }
@@ -99,7 +99,7 @@ export class BrowserPicker {
     copy: boolean,
   ): Promise<PickedElement | undefined> {
     const page = () => this.page(pageId)
-    if (!page()) throw new BrowserError('page_closed', `고를 수 있는 페이지가 아니다: ${pageId}`)
+    if (!page()) throw new BrowserError('page_closed', `Elements cannot be picked on this page: ${pageId}`)
     const watch = () => {
       if (!page()) abort()
     }
@@ -112,11 +112,11 @@ export class BrowserPicker {
         : await this.agents.pickOne(pageId, signal, mouse)
       const now = page()
       if (!picked || signal.aborted || !now) return undefined
-      // 붙여 둔 번호가 그림에 들어가지 않게 한다.
+      // Keep the attached numbers out of the picture.
       await this.markNow(pageId, []).catch(() => {})
       const { rect, secret } = picked
       const image = secret || !rect ? '' : await this.browser.shot(pageId, rect).catch(() => '')
-      // 찍는 사이 다른 쪽이 가져갔으면 보여 주지 않는다.
+      // If someone else took over while capturing, do not show it.
       if (signal.aborted || !page()) return undefined
       return shaped(picked, now, image)
     } finally {

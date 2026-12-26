@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Pitter 화면 확인</title>
+    <title>Pitter screen check</title>
     <style>
       html,
       body {
@@ -51,18 +51,18 @@
   </head>
   <body>
     <div id="bar">
-      <span id="status" role="status">연결 중</span>
+      <span id="status" role="status">Connecting</span>
       <span id="rate"></span>
-      <input id="text" maxlength="300" placeholder="보낼 글자" aria-label="보낼 글자" autocomplete="off" />
-      <button id="send">글자 보내기</button>
-      <button id="release">모두 놓기</button>
-      <button id="again">다시 연결</button>
-      <button id="fps">초당 장수</button>
-      <button id="keys">키 반응</button>
-      <button id="delay">지연 30초</button>
-      <button id="cut">Shift 누른 채 끊기</button>
-      <button id="silent">Shift 누른 채 멈추기</button>
-      <button id="end">끝내기(등록 해제)</button>
+      <input id="text" maxlength="300" placeholder="Text to send" aria-label="Text to send" autocomplete="off" />
+      <button id="send">Send text</button>
+      <button id="release">Release all</button>
+      <button id="again">Reconnect</button>
+      <button id="fps">Frame rate</button>
+      <button id="keys">Key response</button>
+      <button id="delay">Delay 30 s</button>
+      <button id="cut">Drop with Shift held</button>
+      <button id="silent">Freeze with Shift held</button>
+      <button id="end">End (revoke registration)</button>
     </div>
     <pre id="log"></pre>
     <div id="box"><canvas id="screen" tabindex="0" width="1920" height="1080"></canvas></div>
@@ -75,20 +75,24 @@
       const round = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : null)
       const at = (list, q) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * q))]
 
-      // ── 연결 ──
-      const REFUSED = { 401: '등록이 해제됐다', 403: '화면 모듈이 꺼져 있다', 404: '화면을 맡지 않는 데몬이다' }
+      // ── Connection ──
+      const REFUSED = {
+        401: 'The registration was revoked',
+        403: 'The screen module is off',
+        404: 'This daemon does not handle the screen',
+      }
       const CODES = {
-        no_screen_permission: '화면 기록 권한이 없다',
-        helper_failed: '화면 앱이 거듭 끊겨 멈췄다',
+        no_screen_permission: 'No screen recording permission',
+        helper_failed: 'The screen app kept disconnecting and was stopped',
       }
       const state = { connected: false, status: null, refused: null, closed: null, mbps: null, decodeError: false }
       const totals = { received: 0, bytes: 0, painted: 0 }
       let ws
-      /** 이 연결에서 받은 kind 3·4의 수와, 그중 디코더에 넣고 아직 나오지 않은 수. */
+      /** Count of kinds 3 and 4 received on this connection, and how many of them went into the decoder but have not come out yet. */
       let received = 0
       let decoding = 0
       let events = []
-      /** 도구가 보낸 답(rtt 등)을 기다리는 곳. */
+      /** Where replies from the tool (rtt and so on) are awaited. */
       let waiting = []
 
       const show = (text) => ($('status').textContent = text)
@@ -101,7 +105,7 @@
         config = undefined
         received = decoding = 0
         Object.assign(state, { connected: false, status: null, refused: null, closed: null, decodeError: false })
-        show('연결 중')
+        show('Connecting')
         const mine = (ws = new WebSocket(`${location.href.replace(/^http/, 'ws').split('#')[0]}ws`))
         mine.binaryType = 'arraybuffer'
         mine.onopen = () => mine === ws && (state.connected = true)
@@ -111,24 +115,24 @@
           const m = JSON.parse(data)
           if (m.type === 'status') onStatus(m)
           else if (m.type === 'check') onTool(m)
-          else show('모르는 메시지를 받았다')
+          else show('Received an unknown message')
         }
         mine.onclose = () => {
           if (mine !== ws) return
           state.connected = false
           resetDecoder()
           pressed.clear()
-          if (state.refused !== null) show(`거절됨(${state.refused}): ${REFUSED[state.refused] ?? '알 수 없는 이유'}`)
-          else if (!state.decodeError) show(`연결이 끊겼다(${state.closed ?? '도구가 끊음'})`)
+          if (state.refused !== null) show(`Refused (${state.refused}): ${REFUSED[state.refused] ?? 'unknown reason'}`)
+          else if (!state.decodeError) show(`Disconnected (${state.closed ?? 'dropped by the tool'})`)
           events.push('closed')
         }
       }
       function onStatus(m) {
         state.status = m
         events.push(m.code ?? m.state)
-        if (m.state === 'starting') show('화면 앱을 기다리는 중')
-        else if (m.state === 'error') show(CODES[m.code] ?? '화면 오류')
-        else show(m.canControl ? '연결됨' : '보기만 된다. 손쉬운 사용 권한이 없다')
+        if (m.state === 'starting') show('Waiting for the screen app')
+        else if (m.state === 'error') show(CODES[m.code] ?? 'Screen error')
+        else show(m.canControl ? 'Connected' : 'View only. No Accessibility permission')
       }
       function onTool(m) {
         if (m.event === 'mbps') state.mbps = m.mbps
@@ -136,7 +140,7 @@
         if (m.event === 'closed') state.closed = m.code
         waiting = waiting.filter((w) => !w(m))
       }
-      /** 도구의 답을 기다린다. 오지 않으면 undefined. */
+      /** Waits for the tool's reply. undefined if none comes. */
       const answer = (names, ms = 11_000) =>
         new Promise((done) => {
           const timer = setTimeout(() => done(undefined), ms)
@@ -148,17 +152,17 @@
           })
         })
 
-      // ── 재생: device-stream.ts처럼 kind 2로 설정하고 3부터 푼다. ──
-      // 데몬이 ack로 밀림을 재어 버리므로, 디코더가 밀려도 여기서는 버리지 않는다.
+      // ── Playback: like device-stream.ts, configure with kind 2 and decode from kind 3 on. ──
+      // The daemon measures lag from acks and drops frames itself, so nothing is dropped here even if the decoder falls behind.
       let decoder
       let codec
       let config
       let prepend = false
       let waitKey = true
       let latest
-      /** 마지막으로 그린 프레임을 캡처한 시각(보내는 기기의 시계). */
+      /** When the last painted frame was captured (clock of the sending device). */
       let shownPts = null
-      /** 받은 시각 - 캡처한 시각의 최솟값. 두 기기의 시계 차이와 가장 빠른 전송 시간이 함께 들어 있다. */
+      /** Minimum of receive time - capture time. Contains both the clock difference between the devices and the fastest transfer time. */
       let base = Infinity
       let baseThrottled = false
 
@@ -178,7 +182,7 @@
       function decodeFailed() {
         resetDecoder()
         state.decodeError = true
-        show('영상을 풀지 못했다. 다시 연결을 누른다')
+        show('Could not decode the video. Press Reconnect')
         events.push('decode_failed')
         ws.close()
       }
@@ -214,7 +218,7 @@
         let data = new Uint8Array(buffer, 16)
         totals.bytes += buffer.byteLength
         if (kind === 2) return onConfig(data)
-        if (kind !== 3 && kind !== 4) return show(`모르는 프레임 종류: ${kind}`)
+        if (kind !== 3 && kind !== 4) return show(`Unknown frame kind: ${kind}`)
         received++
         totals.received++
         if (wall() - pts < base) {
@@ -241,9 +245,9 @@
         }
       }
 
-      /** 새 그림을 그릴 때마다 그린 시각을 받는다. */
+      /** Receives the paint time each time a new picture is painted. */
       const onPaint = new Set()
-      /** 화면을 새로 고칠 때마다 부른다. */
+      /** Called on every display refresh. */
       const onTick = new Set()
       function tick() {
         if (latest) {
@@ -263,7 +267,7 @@
         requestAnimationFrame(tick)
       }
 
-      // ── 입력 ──
+      // ── Input ──
       const pressed = new Set()
       const modsOf = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0)
       const key = (code, down, mods = 0) => send({ type: 'key', code, down, mods })
@@ -280,7 +284,7 @@
       canvas.addEventListener('keyup', (e) => {
         e.preventDefault()
         if (!e.code) return
-        // 맥 브라우저는 Cmd를 누른 동안 뗀 글자 키를 알리지 않는다. Cmd를 뗄 때 함께 뗀다.
+        // Mac browsers do not report letter keys released while Cmd is held. Release them together when Cmd is released.
         if (e.key === 'Meta')
           for (const code of pressed) {
             if (/^(Shift|Control|Alt|Meta)/.test(code)) continue
@@ -329,10 +333,10 @@
         $('text').value = ''
       }
 
-      // ── 색 읽기: 시험 창(screen-motion.swift)의 두 막대 ──
+      // ── Color reading: the two bars of the test window (screen-motion.swift) ──
       const probe = new OffscreenCanvas(240, 135).getContext('2d', { willReadFrequently: true })
       probe.imageSmoothingEnabled = false
-      /** 색 공간이 달라도 구분되게 넉넉히 나눈다. */
+      /** Uses wide margins so colors can be told apart even in a different color space. */
       function colorOf(d, i) {
         const [r, g, b] = [d[i], d[i + 1], d[i + 2]]
         if (r > 160 && g < 110) return b > 160 ? 'magenta' : b < 110 ? 'red' : null
@@ -348,7 +352,7 @@
         probe.drawImage(canvas, Math.floor(x * canvas.width), Math.floor(y * canvas.height), 1, 1, 0, 0, 1, 1)
         return colorOf(probe.getImageData(0, 0, 1, 1).data, 0)
       }
-      /** 새로 그린 화면에서 check가 값을 줄 때까지 기다린다. 늦으면 undefined. */
+      /** Waits until check returns a value on a newly painted screen. undefined if it takes too long. */
       const painted = (check, ms) =>
         new Promise((done) => {
           const finish = (value) => {
@@ -363,7 +367,7 @@
           const timer = setTimeout(() => finish(undefined), ms)
           onPaint.add(look)
         })
-      /** act를 했을 때 두 색 사이에서 바뀐 막대의 가운데(화면에 대한 비율). */
+      /** Center of the bar that changed between two colors when act ran (as a ratio of the screen). */
       function locate(colors, act) {
         const before = grid()
         act()
@@ -380,21 +384,21 @@
         }, 3000)
       }
 
-      // ── 측정. 돌려주는 값은 숫자와 상태 이름뿐이다. ──
+      // ── Measurements. Only numbers and state names are returned. ──
       async function waitLive(ms = 20_000) {
         for (const until = performance.now() + ms; performance.now() < until; await sleep(20))
           if (state.status?.state === 'live' && shownPts !== null) return true
         return false
       }
       async function needLive() {
-        if (!(await waitLive())) throw new Error('화면이 나오지 않는다')
-        if (document.visibilityState !== 'visible') throw new Error('이 탭이 보여야 잴 수 있다')
+        if (!(await waitLive())) throw new Error('The screen does not appear')
+        if (document.visibilityState !== 'visible') throw new Error('This tab must be visible to measure')
       }
       const rtt = async () => {
         send({ check: 'rtt' })
         return round((await answer(['rtt']))?.ms ?? NaN)
       }
-      /** seconds 동안 그린 시각을 모은다. 가장 긴 틈에는 시작과 끝의 빈 시간도 들어간다. */
+      /** Collects paint times for the given seconds. The longest gap also counts the empty time at the start and end. */
       async function watch(seconds) {
         const from = { ...totals, time: performance.now() }
         let last = from.time
@@ -420,23 +424,24 @@
       const check = {
         state: () => ({ ...state, width: canvas.width, height: canvas.height, ...totals, decoding }),
         waitLive,
-        /** 움직이는 시험 창을 띄워 두고 잰다. */
+        /** Measure with the moving test window open. */
         async fps(seconds = 10, rounds = 3) {
           await needLive()
           const out = []
           for (let i = 0; i < rounds; i++) out.push(await watch(seconds))
           return out
         },
-        /** 키를 보낸 때부터 시험 창의 위 막대 색이 바뀐 그림을 그린 때까지. */
+        /** From sending a key until painting the picture in which the top bar of the test window changed color. */
         async keys(count = 16, code = 'Space') {
           await needLive()
           const tap = () => (key(code, true), key(code, false))
           const colors = ['blue', 'red']
           const bar = await locate(colors, tap)
-          if (!bar) throw new Error('키를 눌러도 시험 창의 위 막대가 바뀌지 않는다. 시험 창을 한 번 누른다')
+          if (!bar)
+            throw new Error('The top bar of the test window does not change on key press. Click the test window once')
           const times = []
           for (let i = 0; i < count; i++) {
-            // 프레임 간격과 박자가 맞지 않게 쉬는 시간을 흩뜨린다.
+            // Scatter the pauses so they do not fall in step with the frame interval.
             await sleep(300 + Math.random() * 300)
             const before = colorAt(bar)
             const from = performance.now()
@@ -457,7 +462,7 @@
             maxMs: round(sorted.at(-1)),
           }
         },
-        /** 보이는 그림이 가장 빨랐던 프레임보다 얼마나 더 낡았는지. 움직이는 시험 창이 있어야 한다. */
+        /** How much older the visible picture is than the fastest frame. Needs the moving test window. */
         async delay(seconds = 30) {
           await needLive()
           const samples = []
@@ -477,7 +482,7 @@
             rttMs: await rtt(),
           }
         },
-        /** 이 시간 동안 화면이 끊긴 가장 긴 틈과 그동안의 상태. 화면 앱을 끝내 볼 때 쓴다. */
+        /** The longest gap in the screen during this time, and the states meanwhile. Use it when trying to kill the screen app. */
         async gap(seconds = 20) {
           await needLive()
           events = []
@@ -485,41 +490,41 @@
           return { maxGapMs, fps, events: [...events], connected: state.connected, live: shownPts !== null }
         },
         rtt,
-        /** Mbps. null이면 제한을 푼다. */
+        /** Mbps. null removes the limit. */
         async throttle(mbps) {
           send({ check: 'throttle', mbps })
           const done = await answer(['mbps', 'bad_message'])
-          if (done?.event !== 'mbps') throw new Error('속도를 바꾸지 못했다')
+          if (done?.event !== 'mbps') throw new Error('Could not change the speed')
           return done.mbps
         },
         key,
         text: (text) => void send({ type: 'text', text }),
         release,
-        /** 앞서 보낸 입력이 닿은 뒤 끊는다. 'cut' 또는 'silent'. */
+        /** Drops the connection after the input sent earlier has arrived. 'cut' or 'silent'. */
         async drop(mode = 'cut') {
           send({ check: 'drop', mode })
           const done = await answer(['dropped', 'drop_failed', 'bad_message'])
-          if (done?.event !== 'dropped') throw new Error('연결을 끊지 못했다')
+          if (done?.event !== 'dropped') throw new Error('Could not drop the connection')
         },
         async reconnect() {
           connect()
           return waitLive()
         },
-        /** Shift를 누른 채 끊고 다시 붙어, 시험 창의 아래 막대가 Shift를 뗀 것으로 바뀔 때까지 잰다. */
+        /** Drops with Shift held, reconnects, and measures until the bottom bar of the test window shows Shift released. */
         async holdDrop(mode = 'cut', seconds = 30) {
           await needLive()
-          // 재는 동안 창을 옮겨 다녀도 release가 나가지 않게 한다.
+          // Keep release from being sent even if windows are switched while measuring.
           canvas.blur()
           const bar = await locate(['green', 'magenta'], () => key('ShiftLeft', true, 1))
           if (!bar || colorAt(bar) !== 'magenta') {
             release()
-            throw new Error('Shift를 눌러도 시험 창의 아래 막대가 자홍으로 바뀌지 않는다')
+            throw new Error('The bottom bar of the test window does not turn magenta when Shift is pressed')
           }
           await check.drop(mode)
           const from = performance.now()
           connect()
           const ms = await painted((now) => (colorAt(bar) === 'green' ? now - from : undefined), seconds * 1000)
-          // 남았으면 떼어 둔다. 앱이 이 키를 모르면 release로는 떨어지지 않아 눌렀다 뗀다.
+          // If it is stuck, release it. If the app does not know this key, release does not clear it, so press and let go.
           if (ms === undefined) (key('ShiftLeft', true, 1), key('ShiftLeft', false))
           return { mode, released: ms !== undefined, withinMs: ms === undefined ? null : round(ms) }
         },
@@ -531,7 +536,7 @@
         ($(id).onclick = async () => {
           for (const b of document.querySelectorAll('button.measure')) b.disabled = true
           const line = (text) => (($('log').textContent += `${name}: ${text}\n`), ($('log').scrollTop = 1e6))
-          line('재는 중')
+          line('Measuring')
           try {
             line(JSON.stringify(await measure()))
           } catch (e) {
@@ -540,11 +545,11 @@
           for (const b of document.querySelectorAll('button.measure')) b.disabled = false
         })
       for (const id of ['fps', 'keys', 'delay', 'cut', 'silent']) $(id).className = 'measure'
-      run('fps', '초당 장수', () => check.fps())
-      run('keys', '키 반응', () => check.keys())
-      run('delay', '지연', () => check.delay())
-      run('cut', '끊기', () => check.holdDrop('cut'))
-      run('silent', '멈추기', () => check.holdDrop('silent'))
+      run('fps', 'Frame rate', () => check.fps())
+      run('keys', 'Key response', () => check.keys())
+      run('delay', 'Delay', () => check.delay())
+      run('cut', 'Drop', () => check.holdDrop('cut'))
+      run('silent', 'Freeze', () => check.holdDrop('silent'))
       $('release').onclick = release
       $('again').onclick = connect
       $('end').onclick = check.end
@@ -553,12 +558,12 @@
       setInterval(() => {
         const mbps = ((totals.bytes - before.bytes) * 8) / 1e6
         $('rate').textContent =
-          `${canvas.width}×${canvas.height} · 초당 ${totals.painted - before.painted}장 · ${mbps.toFixed(1)} Mbps`
+          `${canvas.width}×${canvas.height} · ${totals.painted - before.painted} fps · ${mbps.toFixed(1)} Mbps`
         before = { ...totals }
       }, 1000)
       requestAnimationFrame(tick)
       if ('VideoDecoder' in window) connect()
-      else show('이 브라우저는 WebCodecs를 지원하지 않는다')
+      else show('This browser does not support WebCodecs')
     </script>
   </body>
 </html>

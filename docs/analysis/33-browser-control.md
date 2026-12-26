@@ -1,51 +1,51 @@
-# 브라우저 제어권과 로그인(3단계) 결과
+# Browser control and sign-in (stage 3) results
 
-- 날짜: 2026-12-19
-- 설계: [krill 브라우저 설계](../superpowers/specs/2026-12-19-krill-browser-design.md) 4.1·7·9절, 계획: [3단계 계획](../superpowers/plans/2026-12-19-krill-browser-3-control.md)
-- 확인한 곳: 맥북, Electron 45.8.2. 시험은 저장소 안의 시험 페이지와 임시 사용자 데이터 폴더로 했다.
+- Date: 2026-12-19
+- Design: [krill browser design](../superpowers/specs/2026-12-19-krill-browser-design.md) sections 4.1, 7 and 9, plan: [stage 3 plan](../superpowers/plans/2026-12-19-krill-browser-3-control.md)
+- Checked on: the local Mac, Electron 45.8.2. The tests used test pages in the repository and a temporary user data folder.
 
-## 만든 것
+## What was built
 
-- **가져오기·돌려주기:** 사용자가 공간을 가져오면 진행 중인 동작과 남은 동작이 모두 멈춘다. 멈춘 실행은 돌려준 뒤에도 이어지지 않고, 에이전트가 새로 시작해야 한다.
-- **승인:** 에이전트가 로그인, 넘기기(`handoff`), 카메라·마이크·위치·클립보드 읽기를 부탁하면 공간이 멈추고 화면에 카드가 뜬다. 답은 krill 화면에서만 할 수 있고, 명령 토큰으로는 할 수 없다.
-- **로그인 공유:** 허용한 사이트의 쿠키와 localStorage만 내 탭에서 그 공간으로 복사한다. 범위는 등록 도메인이다(`app.example.com`을 부탁하면 `example.com`).
-- **내 로그인 저장:** 쿠키와 localStorage를 krill 전용 키체인 키로 암호화해 파일 하나에 둔다. 설치한 앱에서만 저장한다.
-- **명령:** `krill browser login`·`handoff`(종료 코드 3), `wait`(0 이어 감, 3 아직 기다림, 1 거절·끝남), `create --login`, `finish --keep`.
+- **Taking over and handing back:** when the user takes over a space, the current action and all remaining ones stop. A stopped run does not continue after the space is handed back; the agent has to start again.
+- **Approval:** when an agent asks for a sign-in, a handover (`handoff`), or the camera, microphone, location or clipboard reading, the space stops and a card appears on screen. It can be answered only on the krill screen, not with the command token.
+- **Sharing sign-ins:** only the cookies and localStorage of allowed sites are copied from my tabs to that space. The scope is the registrable domain (asking for `app.example.com` gives `example.com`).
+- **Saving my sign-ins:** cookies and localStorage are encrypted with a krill-only keychain key and kept in one file. They are saved only in the installed app.
+- **Commands:** `krill browser login`, `handoff` (exit code 3), `wait` (0 continue, 3 still waiting, 1 rejected or ended), `create --login`, `finish --keep`.
 
-## 확인한 것
+## Confirmed
 
-| 항목 | 결과 |
+| Item | Result |
 | --- | --- |
-| 쉬지 않고 누르기·키·끌기를 하는 중에 가져오기 | 5회 모두 가져온 뒤 페이지에 들어온 입력 0개 |
-| 묶은 `krill` 명령으로 실행 중 가져오기 | 종료 3, 끝난 동작 수와 기다리는 명령을 알려 줌. 돌려준 뒤 `wait`가 0으로 끝나고 다시 실행됨 |
-| 승인한 공간만 로그인 | 허용한 공간만 시험 사이트에 로그인 상태. 다른 공간과, 같은 공간의 다른 사이트는 로그인 안 됨 |
-| 공간에서 새로 한 로그인 | 돌려줄 때 고른 사이트만 내 브라우저에 저장됨 |
-| 껐다 켜기 | 내 로그인이 남고, 파일 권한은 600이며 값이 그대로 보이지 않음(시험용 암호) |
-| 거절, 시간 초과, `finish --keep` 뒤 명령 | 각각 종료 1, 3, 1 |
-| 실제 Google 로그인 | 2단계 설치본의 내 탭에서 사용자가 직접 로그인함. 화면과 값은 보지 않았다 |
+| Taking over while clicks, keys and drags run without pause | In all 5 tries, 0 inputs reached the page after the takeover |
+| Taking over during a run with the bundled `krill` command | Exit 3, with the number of finished actions and the command to wait with. After handing back, `wait` ends with 0 and it can run again |
+| Sign-in only in approved spaces | Only the allowed space was signed in to the test site. Another space, and another site in the same space, were not |
+| A new sign-in made in a space | On handing back, only the chosen sites are saved to my browser |
+| Quitting and restarting | My sign-ins remain, the file mode is 600 and values are not visible as they are (with a test key) |
+| Commands after a rejection, a timeout and `finish --keep` | Exit 1, 3 and 1 |
+| Real Google sign-in | The user signed in personally in my tabs of the stage 2 installed build. The screen and values were not looked at |
 
-키체인 암호화는 따로 만든 시험 앱으로만 확인했다. 제품 코드의 저장과 되살리기는 시험용 암호로 확인했고, 실제 키체인은 설치한 뒤 확인해야 한다.
+Keychain encryption was confirmed only with a separate test app. Saving and restoring in the product code was confirmed with a test key; the real keychain has to be checked after installation.
 
-## 검토에서 찾아 고친 것
+## Found and fixed in review
 
-모두 실패하는 시험으로 먼저 재현했다.
+All were first reproduced with a failing test.
 
-| 문제 | 고친 내용 |
+| Problem | Fix |
 | --- | --- |
-| 여는 중인 페이지가 가져오거나 권한을 묻는 순간 닫힘 | 제어권이 바뀌어 멈춘 페이지는 남긴다 |
-| 내 탭을 열지 않고 돌려주면서 저장한 로그인이 꺼지면 사라짐 | 먼저 저장소를 열고, 옮긴 localStorage도 저장할 목록에 넣는다 |
-| 페이지 이동 없이 바뀐 localStorage가 끌 때 저장되지 않음 | 끌 때는 늘 다시 읽어 저장한다 |
-| 멈춘 탭 하나가 모든 로그인 저장을 막음 | 탭마다 1초까지만 기다리고 앞서 적은 값을 쓴다 |
-| 키체인 창에 답하기 전에 쓴 사이트가 저장된 값을 덮음 | 같은 사이트는 항목마다 합친다 |
-| 서버가 답하지 않는 페이지가 있으면 가져오기와 돌려주기가 끝나지 않음 | 3초까지만 기다리고, 돌려줄 때 열리지 않은 이동은 멈춘다 |
-| 허용한 뒤 복사하는 중에 거절하면 거절로 알리면서 로그인은 들어감 | 복사하는 중에는 다시 답할 수 없다 |
-| 가져온 공간에서 사이트의 복사 버튼이 막힘 | 사용자가 조작하는 동안 허용한다 |
-| 화면을 잠깐 찍지 못하면 열린 페이지를 실패로 알림(CI에서 한 번 실패) | 다시 찍고, 끝내 못 찍어도 이동은 성공으로 둔다 |
+| A page being opened closes at the moment of a takeover or a permission request | A page stopped by a change of control is kept |
+| A sign-in saved on hand-back without opening my tabs disappears on quitting | The store is opened first, and the moved localStorage is also put on the list to save |
+| localStorage changed without a page navigation is not saved on quitting | It is always read again and saved on quitting |
+| One stuck tab blocks saving all sign-ins | It waits up to 1 second per tab and then uses the value noted earlier |
+| A site used before answering the keychain window overwrites the saved value | The same site is merged item by item |
+| With a page whose server does not answer, taking over and handing back do not finish | It waits up to 3 seconds, and on hand-back a navigation that has not opened is stopped |
+| Rejecting while copying after an approval reports a rejection but the sign-in goes in | It cannot be answered again while copying |
+| A site's copy button is blocked in a space taken over | It is allowed while the user is in control |
+| Briefly failing to capture the screen reported an opened page as a failure (failed once in CI) | It captures again, and even if that never works the navigation counts as a success |
 
-## 알아 둘 한계
+## Limits to know
 
-- adhoc 서명이라 다시 설치한 뒤 처음 읽을 때 macOS 확인 창이 한 번 뜬다. 거절하면 로그인 없이 시작하고 저장한 파일은 남는다.
-- 로그인을 IndexedDB에만 두는 사이트는 저장도 공유도 되지 않는다.
-- 카메라·마이크·위치·클립보드 읽기가 아닌 권한(알림 등)은 묻지 않고 거절한다.
-- 답을 기다리는 공간은 Agents 목록의 배지로만 보인다. 알림과 Needs you 수, 폰 화면은 4단계에서 한다.
-- 공간 탭에서는 ⌘R이 동작하지 않는다. ↻ 버튼을 쓴다.
+- Because of the adhoc signature, macOS shows a confirmation window once on the first read after a reinstall. If refused, it starts without sign-ins and the saved file stays.
+- Sites that keep the sign-in only in IndexedDB can be neither saved nor shared.
+- Permissions other than camera, microphone, location and clipboard reading (notifications and so on) are refused without asking.
+- A space waiting for an answer shows only as a badge in the Agents list. Notifications, the Needs you count and the phone screen come in stage 4.
+- ⌘R does not work in a space tab. Use the ↻ button.

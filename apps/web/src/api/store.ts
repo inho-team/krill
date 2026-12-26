@@ -1,5 +1,5 @@
 import { trackPromptIdle, type TimedAgent } from './prompt-cache.js'
-import type { PitterSettings } from '@pitter/protocol'
+import { daemonFailureIn, type DaemonFailure, type PitterSettings } from '@pitter/protocol'
 import { transferPane, type TabDrop } from '../terminal/pane-transfer.js'
 import { TerminalDelivery } from '../terminal/terminal-delivery.js'
 import { sameTerminal, type TerminalCommand } from '../terminal/terminal-history.js'
@@ -86,6 +86,7 @@ import { createGroups, newGroupId } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
+import { serverText } from '../i18n/index.js'
 import { createRemoteFileTools } from './remote-files.js'
 import { createConnectionTools, NO_SSH, type SshState } from './connection-tools.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
@@ -246,6 +247,10 @@ export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: str
 export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string }
 /** 3D 장면을 보는 탭. name이 없으면 장면 목록이다. fresh: 새 장면이나 새 판을 아직 보지 않았다. */
 export type SceneTab = { id: string; kind: 'scene'; name?: string; title: string; fresh?: boolean }
+/** 탭으로 여는 작업 화면. */
+export type ViewName = 'work' | 'board' | 'calendar' | 'videos' | 'knowledge'
+/** 작업 화면 탭. 화면마다 하나다. pick은 영상에서 고를 작업이고, 같은 것을 다시 골라도 가게 고를 때마다 새로 만든다. */
+export type ViewTab = { id: string; kind: 'view'; view: ViewName; title: string; pick?: { id: string } }
 /** 저장한 서버의 파일을 다루는 탭. 연결마다 하나다. */
 export type FilesTab = { id: string; kind: 'files'; connectionId: string; title: string }
 /** 저장한 서버의 글 파일을 고치는 탭. */
@@ -260,6 +265,7 @@ export type Tab = (
   | ScreenTab
   | LogTab
   | SceneTab
+  | ViewTab
   | FilesTab
   | RemoteFileTab
 ) &
@@ -293,7 +299,23 @@ export type AgentOptions = {
 }
 /** error는 실패, warn은 곧 막힐 일, info는 알려 주기만 하는 말이다. */
 export type NoticeTone = 'info' | 'warn' | 'error'
-export type Notice = { id: string; message: string; orcaMethod?: string; tone?: NoticeTone }
+export type Notice = {
+  id: string
+  message: string
+  orcaMethod?: string
+  daemonFailure?: DaemonFailure
+  tone?: NoticeTone
+}
+/** What a notice shows from an error the server sent. */
+const noticeOf = (e: Pick<ApiError, 'message' | 'orcaMethod' | 'daemonFailure'>): Notice => {
+  const daemonFailure = daemonFailureIn(e)
+  return {
+    id: newId('n'),
+    message: serverText(e.message),
+    ...(e.orcaMethod ? { orcaMethod: e.orcaMethod } : {}),
+    ...(daemonFailure ? { daemonFailure } : {}),
+  }
+}
 export type WorktreeRef = { hostId: string; worktreeId: string }
 /** 터미널 화면(xterm)이 받는 쪽. */
 export type PaneSink = {
@@ -639,12 +661,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   const notify = (e: unknown, tone: NoticeTone = 'error') => {
     const n: Notice =
       e instanceof ApiFailure
-        ? {
-            id: newId('n'),
-            message: e.error.message,
-            ...(e.error.orcaMethod ? { orcaMethod: e.error.orcaMethod } : {}),
-          }
-        : { id: newId('n'), message: e instanceof Error ? e.message : String(e) }
+        ? noticeOf(e.error)
+        : { id: newId('n'), message: serverText(e instanceof Error ? e.message : String(e)) }
     set({ notices: [...state.notices, { ...n, tone }] })
   }
 
@@ -862,7 +880,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         break
       case 'error':
         if (m.reqId) {
-          pendingOpens.get(m.reqId)?.reject(new Error(m.message))
+          pendingOpens.get(m.reqId)?.reject(new ApiFailure(m as ApiError))
           pendingOpens.delete(m.reqId)
           const asked = pendingAgent.get(m.reqId)
           pendingAgent.delete(m.reqId)
@@ -872,12 +890,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             break
           }
         }
-        set({
-          notices: [
-            ...state.notices,
-            { id: newId('n'), message: m.message, ...(m.orcaMethod ? { orcaMethod: m.orcaMethod } : {}) },
-          ],
-        })
+        set({ notices: [...state.notices, noticeOf(m)] })
         break
       default:
         break
@@ -1634,6 +1647,14 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const scene = state.scenes.find((s) => s.name === name)
       if (name === undefined) openTab({ id, kind: 'scene', title })
       else if (scene) openTab(sceneTab(scene))
+    },
+    /** 작업 화면 탭을 연다. 이미 열었으면 그 탭으로 간다. jobId는 영상에서 고를 작업이다. */
+    openView: (view: ViewName, title: string, jobId?: string): void => {
+      const id = `view-${view}`
+      const pick = jobId === undefined ? {} : { pick: { id: jobId } }
+      if (!state.tabs.some((t) => t.id === id)) return openTab({ id, kind: 'view', view, title, ...pick })
+      if (jobId !== undefined) set({ tabs: state.tabs.map((t) => (t.id === id ? { ...t, ...pick } : t)) })
+      api.activate(id)
     },
     deleteScene: async (name: string): Promise<void> => {
       try {

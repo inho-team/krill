@@ -3,16 +3,16 @@ import type { ConnectionResult } from '@pitter/protocol'
 import type { Held } from './ssh-links.js'
 import type { SshOpener } from './ssh-opener.js'
 
-/** 파일을 보지 않는 채로 이만큼 지나면 끊는다. */
+/** Disconnects after this long without files being viewed. */
 const IDLE_MS = 5 * 60_000
 
 type Session = { held: Held; files: RemoteFiles; home: string; idle?: NodeJS.Timeout }
 export type Lease = { files: RemoteFiles; release(): void }
 
-/** 저장한 서버의 파일용 연결. 터미널이 열려 있으면 그 연결에 채널만 더한다. */
+/** Connections for files on saved servers. If a terminal is open, only adds a channel to its connection. */
 export class RemoteSessions {
   private readonly live = new Map<string, Session>()
-  /** 남은 전송이 있으면 보지 않아도 끊지 않는다. */
+  /** With transfers left, does not disconnect even when nobody is viewing. */
   busy: (connectionId: string) => boolean = () => false
 
   constructor(
@@ -22,7 +22,7 @@ export class RemoteSessions {
     opener.on('dropped', (id) => this.drop(id))
   }
 
-  /** 연다. 이미 열려 있으면 그것을 쓴다. */
+  /** Opens it. If already open, uses that one. */
   async open(connectionId: string): Promise<ConnectionResult> {
     const opened = (home: string) => ({ state: 'files', connectionId, home }) as const
     const now = this.find(connectionId)
@@ -30,7 +30,7 @@ export class RemoteSessions {
     return this.opener.open(connectionId, async (held) => {
       const files = await held.link.openFiles()
       const home = await files.home()
-      // 두 화면이 함께 열었으면 먼저 열린 것을 쓴다.
+      // If two screens opened it together, use the one that opened first.
       const other = this.find(connectionId)
       if (other) {
         files.close()
@@ -44,7 +44,7 @@ export class RemoteSessions {
     })
   }
 
-  /** 열려 있으면 준다. 쓸 때마다 끊는 시간을 미룬다. */
+  /** Gives it if open. Every use postpones the disconnect. */
   find(connectionId: string): { files: RemoteFiles; home: string } | undefined {
     const session = this.live.get(connectionId)
     if (!session) return undefined
@@ -56,7 +56,7 @@ export class RemoteSessions {
     return session
   }
 
-  /** 전송 하나가 쓸 채널. 큰 전송이 폴더 보기를 막지 않게 따로 연다. 열린 연결이 없으면 undefined. */
+  /** A channel for one transfer. Opened separately so a large transfer does not block folder viewing. undefined if no connection is open. */
   async lease(connectionId: string): Promise<Lease | undefined> {
     if (!this.find(connectionId)) return undefined
     const held = this.opener.links.share(this.live.get(connectionId)!.held)

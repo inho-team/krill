@@ -11,10 +11,10 @@ const BADGE = {
 }
 const cut = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
 
-/** 에이전트의 브라우저 공간 목록. 누르면 보는 탭이 열린다. */
+/** The list of agent browser spaces. Pressing one opens a viewing tab. */
 export function SpaceList({ spaces, onOpen }: { spaces: BrowserSpaceView[]; onOpen(id: string): void }) {
   const { t } = useI18n()
-  // 답이 필요한 공간을 먼저 보인다.
+  // Shows spaces that need an answer first.
   const sorted = spaces.toSorted((a, b) => Number(b.state === 'waiting') - Number(a.state === 'waiting'))
   return sorted.map((s) => {
     const status = s.state !== 'agent' ? s.state : s.running ? 'running' : 'idle'

@@ -3,10 +3,10 @@ import type { Cdp } from './cdp.js'
 import type { Frames } from './frames.js'
 import { read, stepElement, viewSize, type Picked, type Rect } from './pick.js'
 
-/** 원격 화면에서 고른 요소. 그 화면에는 페이지가 창에 놓여 있지 않으므로 그림도 여기서 찍는다. */
+/** An element picked on a remote screen. The page is not placed in a window there, so the image is captured here too. */
 export type PickedAt = Picked & { image?: string }
 
-/** 누른 자리의 요소. 자리는 화면의 비율(0..1)이다. 페이지에는 아무 입력도 가지 않는다. */
+/** The element at the tapped spot. The spot is a ratio of the screen (0..1). The page gets no input. */
 export async function pickAt(cdp: Cdp, frames: Frames, at: { x: number; y: number }): Promise<PickedAt | undefined> {
   const view = await viewSize(cdp, frames)
   let x = at.x * view.width
@@ -14,7 +14,7 @@ export async function pickAt(cdp: Cdp, frames: Frames, at: { x: number; y: numbe
   let sessionId: string | undefined
   for (;;) {
     await cdp.send('DOM.enable', {}, sessionId)
-    // 이 명령은 화면이 아니라 문서에서의 자리를 받는다.
+    // This command takes a position in the document, not on the screen.
     const { pageX, pageY } = (await cdp.send('Page.getLayoutMetrics', {}, sessionId)).cssLayoutViewport
     const hit = await cdp
       .send('DOM.getNodeForLocation', { x: Math.floor(x + pageX), y: Math.floor(y + pageY) }, sessionId)
@@ -22,20 +22,20 @@ export async function pickAt(cdp: Cdp, frames: Frames, at: { x: number; y: numbe
     if (!hit?.backendNodeId) return undefined
     const inner = await frameAt(cdp, frames, sessionId, hit.backendNodeId)
     if (!inner) return shot(cdp, await read(cdp, frames, { node: hit.backendNodeId, sessionId }))
-    // 다른 프로세스의 iframe이다. 그 안에서 다시 찾는다.
+    // It is an iframe in another process. Search again inside it.
     sessionId = inner.sessionId
     x -= inner.x
     y -= inner.y
   }
 }
 
-/** 고른 요소의 바깥이나 안의 요소를 그림과 함께 준다. */
+/** Returns an element outside or inside the picked one, with an image. */
 export async function stepAt(cdp: Cdp, frames: Frames, step: BrowserPickStep): Promise<PickedAt | undefined> {
   const picked = await stepElement(cdp, frames, step)
   return picked && shot(cdp, picked)
 }
 
-/** 이 요소가 다른 프로세스의 iframe이면 그 세션과, 부모 화면에서 안쪽이 시작하는 자리. */
+/** If this element is an out-of-process iframe: its session, and where its inside starts on the parent's screen. */
 async function frameAt(cdp: Cdp, frames: Frames, parent: string | undefined, node: number) {
   for (const s of frames.sessions()) {
     if (s === undefined || frames.parent(s) !== parent) continue
@@ -49,7 +49,7 @@ async function frameAt(cdp: Cdp, frames: Frames, parent: string | undefined, nod
   return undefined
 }
 
-/** 화면에 보이는 만큼만 찍는다. 비밀 값이 보이는 자리는 찍지 않는다. */
+/** Captures only what is visible on screen. Does not capture a spot where a secret value shows. */
 async function shot(cdp: Cdp, picked: Picked): Promise<PickedAt> {
   if (picked.secret || !picked.rect) return picked
   const image = await capture(cdp, picked.rect).catch(() => '')
@@ -63,7 +63,7 @@ async function capture(cdp: Cdp, r: Rect): Promise<string> {
   const width = Math.min(view.clientWidth, r.x + r.width) - left
   const height = Math.min(view.clientHeight, r.y + r.height) - top
   if (width < 1 || height < 1) return ''
-  // 찍을 자리는 문서에서의 자리이고, 사이트를 확대했으면 확대한 크기로 센다.
+  // The capture area is a position in the document, and if the site is zoomed, it is counted at the zoomed size.
   const zoom: number = cssVisualViewport?.zoom ?? 1
   const clip = {
     x: (view.pageX + left) * zoom,

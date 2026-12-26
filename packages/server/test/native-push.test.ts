@@ -29,9 +29,9 @@ const phone: AppSub = { platform: 'ios', token: 'ab'.repeat(32), lang: 'ko', dev
 const droid: AppSub = { ...phone, platform: 'android', token: 'token:abcdefghijklmnopqrstuvwxyz' }
 const alert: Alert = {
   kind: 'needsYou',
-  name: '비밀 제목',
-  detail: 'rm -rf 비밀',
-  bot: '서하',
+  name: 'secret title',
+  detail: 'rm -rf secret',
+  bot: 'Seoha',
   session: { hostId: 'h', sessionId: 's' },
   tag: 'session-h-s',
 }
@@ -50,7 +50,7 @@ const signed = (token: string, key: KeyObject) => {
   )
 }
 
-test('Apple에는 서명한 토큰과 종류, Bot 이름만 보낸다', async () => {
+test('Apple gets only a signed token, the kind and the bot name', async () => {
   const sent: { url: string; headers: Record<string, string>; body: string }[] = []
   let now = 1_000_000
   const push = new NativePush({
@@ -69,10 +69,10 @@ test('Apple에는 서명한 토큰과 종류, Bot 이름만 보낸다', async ()
     { iss: 'TEAM123456', iat: 1000 },
   ])
   expect(signed(token, apple.publicKey)).toBe(true)
-  expect(body).toContain('서하 님이 기다려요')
-  expect(body).not.toContain('비밀')
+  expect(body).toContain('Seoha 님이 기다려요')
+  expect(body).not.toContain('secret')
   expect(JSON.parse(body)).toMatchObject({ body: { kind: 'needsYou', hostId: 'h', sessionId: 's' } })
-  // 토큰은 40분 동안 다시 쓴다.
+  // The token is reused for 40 minutes.
   now += 39 * 60_000
   await push.send(phone, alert, 1000)
   expect(sent[1]!.headers.authorization).toBe(headers.authorization)
@@ -81,7 +81,7 @@ test('Apple에는 서명한 토큰과 종류, Bot 이름만 보낸다', async ()
   expect(sent[2]!.headers.authorization).not.toBe(headers.authorization)
 })
 
-test('개발용 앱의 토큰은 시험용 서버로 다시 보내고, 둘 다 모르면 등록을 지우게 한다', async () => {
+test('the token of a development app is sent again to the test server, and the registration is deleted when neither knows it', async () => {
   const hosts: string[] = []
   const bad = { status: 400, body: '{"reason":"BadDeviceToken"}' }
   const make = (sandbox: { status: number; body: string }) =>
@@ -111,7 +111,7 @@ function googleReply(send: () => Response) {
   return { calls, fetch }
 }
 
-test('Google에는 접근 토큰을 받아 보내고 한 시간 동안 다시 쓴다', async () => {
+test('Google gets an access token fetched for it, which is reused for an hour', async () => {
   const g = googleReply(() => Response.json({}))
   const push = new NativePush({ keyDir: keys(), now: () => 0, fetch: g.fetch })
   expect(await push.send(droid, alert, 1000)).toEqual({ kind: 'ok' })
@@ -124,42 +124,42 @@ test('Google에는 접근 토큰을 받아 보내고 한 시간 동안 다시 �
   const assertion = new URLSearchParams(g.calls[0]!.init.body as string).get('assertion')!
   expect(signed(assertion, google.publicKey)).toBe(true)
   const body = g.calls[1]!.init.body as string
-  expect(body).not.toContain('비밀')
+  expect(body).not.toContain('secret')
   expect(JSON.parse(body)).toMatchObject({
     message: { token: droid.token, data: { hostId: 'h' }, android: { priority: 'HIGH' } },
   })
 })
 
-test('앱을 지운 Android 폰은 gone, 다른 오류는 이유를 남긴다', async () => {
+test('an Android phone that deleted the app is gone, and other errors leave a reason', async () => {
   const send = (r: Response) =>
     new NativePush({ keyDir: keys(), now: () => 0, fetch: googleReply(() => r).fetch }).send(droid, alert, 1000)
   expect(await send(new Response('{"errorCode":"UNREGISTERED"}', { status: 404 }))).toEqual({ kind: 'gone' })
   expect(await send(new Response('', { status: 503 }))).toEqual({ kind: 'failed', why: 'FCM HTTP 503' })
 })
 
-test('키가 없거나 깨졌으면 보낼 수 없다고 하고 키 내용은 말하지 않는다', async () => {
+test('says it cannot send when the key is missing or broken, without telling the content of the key', async () => {
   const dir = temp()
   const push = new NativePush({ keyDir: dir, now: () => 0 })
   expect([push.ready('ios'), push.ready('android')]).toEqual([false, false])
-  expect(await push.send(phone, alert, 1000)).toEqual({ kind: 'failed', why: 'APNs 키가 없다' })
-  writeFileSync(join(dir, 'AuthKey_ABCDE12345.p8'), '비밀 내용')
-  expect(await push.send(phone, alert, 1000)).toMatchObject({ why: 'apple-team.txt에 10자리 팀 ID가 없다' })
+  expect(await push.send(phone, alert, 1000)).toEqual({ kind: 'failed', why: 'there is no APNs key' })
+  writeFileSync(join(dir, 'AuthKey_ABCDE12345.p8'), 'secret content')
+  expect(await push.send(phone, alert, 1000)).toMatchObject({ why: 'apple-team.txt has no 10-character team ID' })
   writeFileSync(join(dir, 'apple-team.txt'), 'TEAM123456')
   expect(await push.send(phone, alert, 1000)).toEqual({
     kind: 'failed',
-    why: 'AuthKey_ABCDE12345.p8의 키를 읽지 못했다',
+    why: 'could not read the AuthKey_ABCDE12345.p8 key',
   })
-  writeFileSync(join(dir, 'firebase.json'), '{"비밀":1}')
+  writeFileSync(join(dir, 'firebase.json'), '{"secret":1}')
   expect(await push.send(droid, alert, 1000)).toEqual({
     kind: 'failed',
-    why: 'firebase.json이 서비스 계정 키가 아니다',
+    why: 'firebase.json is not a service account key',
   })
 })
 
 const servers: { close(): void }[] = []
 afterEach(() => servers.splice(0).forEach((s) => s.close()))
 
-test('HTTP/2로 보내고 답을 읽는다. 답이 없으면 시간 초과다', async () => {
+test('sends over HTTP/2 and reads the answer; no answer is a timeout', async () => {
   const server = createServer((req, res) => {
     if (req.url === '/slow') return
     let body = ''
@@ -172,14 +172,14 @@ test('HTTP/2로 보내고 답을 읽는다. 답이 없으면 시간 초과다', 
   servers.push(server)
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  expect(await postHttp2(`${at}/3/device/x`, { 'apns-topic': 't' }, '안녕', 5000)).toEqual({
+  expect(await postHttp2(`${at}/3/device/x`, { 'apns-topic': 't' }, 'hello', 5000)).toEqual({
     status: 400,
-    body: 'POST t 안녕',
+    body: 'POST t hello',
   })
-  await expect(postHttp2(`${at}/slow`, {}, '', 50)).rejects.toThrow('시간 초과')
+  await expect(postHttp2(`${at}/slow`, {}, '', 50)).rejects.toThrow('timed out')
 })
 
-test('앱과 웹의 등록은 섞이지 않고, 만료된 앱 등록은 지운다', async () => {
+test('app and web registrations do not mix, and an expired app registration is deleted', async () => {
   const store = openStore(temp())
   let status = 200
   const apns: Post = async () => ({ status, body: '' })
@@ -187,10 +187,10 @@ test('앱과 웹의 등록은 섞이지 않고, 만료된 앱 등록은 지운�
   const push = make()
   push.subscribe('d1', { platform: 'ios', token: phone.token, lang: 'ko' })
   expect(push.appStatus('d1')).toEqual({ subscribed: true, ready: { ios: true, android: true } })
-  // 다시 켜도 남는다.
+  // It stays after a restart.
   expect(make().appStatus('d1').subscribed).toBe(true)
   expect(await push.testApp('d1')).toEqual({ kind: 'ok' })
-  expect(await push.testApp('없는 기기')).toBeUndefined()
+  expect(await push.testApp('missing device')).toBeUndefined()
   status = 410
   await push.send(alert)
   expect(push.appStatus('d1').subscribed).toBe(false)

@@ -6,7 +6,7 @@ import { openStore } from '../src/storage/store.js'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'krill-store-'))
 
-test('pitter.db를 0600으로, 폴더를 0700으로 만든다', () => {
+test('creates pitter.db as 0600 and its folder as 0700', () => {
   const dir = join(tmp(), 'data')
   const store = openStore(dir)
   expect(statSync(join(dir, 'pitter.db')).mode & 0o777).toBe(0o600)
@@ -14,12 +14,12 @@ test('pitter.db를 0600으로, 폴더를 0700으로 만든다', () => {
   store.close()
 })
 
-test('기기 연결 정보를 저장하고 다시 읽는다', () => {
+test('saves device connections and reads them again', () => {
   const dir = tmp()
   const store = openStore(dir)
   store.saveHost({
     id: 'h1',
-    name: '맥미니',
+    name: 'remote-mac',
     connection: { endpoint: 'ws://x' },
     pairedAt: '2026-12-19',
     isLocal: false,
@@ -27,14 +27,14 @@ test('기기 연결 정보를 저장하고 다시 읽는다', () => {
   store.close()
   const again = openStore(dir)
   expect(again.listHosts()).toEqual([
-    { id: 'h1', name: '맥미니', connection: { endpoint: 'ws://x' }, pairedAt: '2026-12-19', isLocal: false },
+    { id: 'h1', name: 'remote-mac', connection: { endpoint: 'ws://x' }, pairedAt: '2026-12-19', isLocal: false },
   ])
   again.deleteHost('h1')
   expect(again.listHosts()).toEqual([])
   again.close()
 })
 
-test('이름이 krill일 때의 DB와 설정을 이어받고 원본은 둔다', () => {
+test('takes over the DB and settings from when the name was krill, and leaves the originals', () => {
   const dir = tmp()
   const old = openStore(dir)
   old.setSetting('krill.settings', { a: 1 })
@@ -50,16 +50,16 @@ test('이름이 krill일 때의 DB와 설정을 이어받고 원본은 둔다', 
   store.close()
   expect(existsSync(join(dir, 'krill.db'))).toBe(true)
 
-  // 다시 열어도 옛 DB로 되돌아가지 않는다.
+  // Opening again does not go back to the old DB.
   const again = openStore(dir)
   expect(again.getSetting('pitter.settings', null)).toEqual({ a: 2 })
   again.close()
 })
 
-test('같은 밀리초에 생긴 기록은 넣은 순서대로 준다', () => {
+test('records made in the same millisecond are given in the order they were put in', () => {
   const store = openStore(tmp())
   const mark = (id: string, act: 'stop' | 'close', done = false) =>
-    store.sessionMarks.save(id, { id, hostId: 'h', sessionId: 's', act, done, by: '나', at: 1 }, 1)
+    store.sessionMarks.save(id, { id, hostId: 'h', sessionId: 's', act, done, by: 'me', at: 1 }, 1)
   mark('b', 'stop')
   mark('a', 'close')
   mark('b', 'stop', true)

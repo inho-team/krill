@@ -1,12 +1,12 @@
 import { EventEmitter } from 'node:events'
 
-/** 폰 크기 요청·폰 입력에 쓰는 client id(orca는 페어링 단위로 보므로 표시용에 가깝다). */
+/** The client id used for phone-size requests and phone input (mostly a label, since orca goes by pairing). */
 export const PHONE_CLIENT_ID = 'krill-phone'
 
 type Size = { cols: number; rows: number }
 type FitResult = { mode: 'mobile-fit' | 'desktop-fit'; cols: number; rows: number }
 
-/** 폰 화면(WebSocket 한 개)을 가리키는 키. 같은 객체면 같은 화면이다. */
+/** A key for one phone screen (one WebSocket). The same object means the same screen. */
 export type PhoneViewer = object
 
 export type FitEvent = {
@@ -15,16 +15,16 @@ export type FitEvent = {
   mode: 'phone' | 'desktop'
   cols?: number
   rows?: number
-  /** 폰이 떠난 뒤 복원 예정 시각(ms). */
+  /** When it will be restored after the phone leaves (ms). */
   restoreAt?: number
 }
 
 export type PhoneFitOptions = {
-  /** orca `terminal.resizeForClient`(폰 크기 또는 복원). */
+  /** orca `terminal.resizeForClient` (phone size or restore). */
   resize(hostId: string, terminalId: string, size: Size | 'restore'): Promise<FitResult>
   settings(): { keepPhoneSize: boolean; restoreMinutes: number }
   log(line: string): void
-  /** 복원 지연의 1분 길이(ms). 시험에서 짧게 줄인다. 기본 60000. */
+  /** Length of one minute (ms) in the restore delay. Shortened in tests. Default 60000. */
   minuteMs?: number
 }
 
@@ -40,9 +40,9 @@ type Entry = {
 const key = (hostId: string, terminalId: string) => `${hostId}\u0000${terminalId}`
 
 /**
- * 폰 크기 터미널(설계 6.4). 폰 화면이 보면 orca에 폰 크기를 요청하고,
- * 마지막 폰 화면이 떠나면 설정에 따라 N분 뒤 직접 복원한다(orca는 스스로 복원하지 않았다, B0).
- * 상태가 바뀔 때마다 'fit' 이벤트를 낸다.
+ * Phone-size terminals (design 6.4). While a phone screen is watching, asks orca for the phone size,
+ * and after the last phone screen leaves, restores it itself N minutes later as configured (orca did not restore by itself, B0).
+ * Emits a 'fit' event on every state change.
  */
 export class PhoneFit extends EventEmitter {
   private readonly entries = new Map<string, Entry>()
@@ -63,7 +63,7 @@ export class PhoneFit extends EventEmitter {
     try {
       await this.fit(e, size)
     } catch (err) {
-      // 맞추지 못했으면 이 화면을 남기지 않는다(늦게 붙은 데스크톱에 가짜 폰 크기 띠가 뜨지 않게).
+      // If it could not be fitted, do not keep this screen (so a desktop attaching late does not show a false phone-size bar).
       e.viewers.delete(viewer)
       if (e.viewers.size === 0 && this.entries.get(k) === e) this.entries.delete(k)
       throw err
@@ -74,7 +74,7 @@ export class PhoneFit extends EventEmitter {
     return this.entries.get(key(hostId, terminalId))?.viewers.has(viewer) ?? false
   }
 
-  /** 폰 화면 크기가 바뀌면(회전 등) 다시 맞춘다. */
+  /** Fits again when the phone screen's size changes (such as on rotation). */
   async resize(viewer: PhoneViewer, hostId: string, terminalId: string, size: Size): Promise<void> {
     const e = this.entries.get(key(hostId, terminalId))
     if (e?.viewers.has(viewer)) await this.fit(e, size)
@@ -95,7 +95,7 @@ export class PhoneFit extends EventEmitter {
     for (const e of this.entries.values()) if (e.viewers.has(viewer)) this.detach(viewer, e.hostId, e.terminalId)
   }
 
-  /** 지금 폰 크기인 터미널의 상태(늦게 붙은 데스크톱 화면에 알려 줄 것). */
+  /** State of terminals at phone size now (told to desktop screens that attach late). */
   state(hostId: string, terminalId: string): FitEvent | undefined {
     const e = this.entries.get(key(hostId, terminalId))
     return e ? this.event(e) : undefined
@@ -105,7 +105,7 @@ export class PhoneFit extends EventEmitter {
     return [...this.entries.values()].map((e) => this.event(e))
   }
 
-  /** 바로 되돌린다(데스크톱 Restore 버튼, 복원 타이머, 서버 종료). */
+  /** Restores right away (desktop Restore button, restore timer, server shutdown). */
   async restore(hostId: string, terminalId: string): Promise<void> {
     const k = key(hostId, terminalId)
     const e = this.entries.get(k)
@@ -115,12 +115,12 @@ export class PhoneFit extends EventEmitter {
       const r = await this.opts.resize(hostId, terminalId, 'restore')
       this.emit('fit', { hostId, terminalId, mode: 'desktop', cols: r.cols, rows: r.rows } satisfies FitEvent)
     } catch (err) {
-      this.opts.log(`폰 크기 복원 실패(${terminalId}): ${(err as Error).message}`)
+      this.opts.log(`could not restore from phone size (${terminalId}): ${(err as Error).message}`)
       this.emit('fit', { hostId, terminalId, mode: 'desktop' } satisfies FitEvent)
     }
   }
 
-  /** 서버를 끌 때 폰 크기로 남은 터미널을 모두 되돌린다. */
+  /** Restores every terminal left at phone size when the server shuts down. */
   async closeAll(): Promise<void> {
     await Promise.all([...this.entries.values()].map((e) => this.restore(e.hostId, e.terminalId)))
   }

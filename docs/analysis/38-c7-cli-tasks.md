@@ -1,68 +1,68 @@
-# C7 일 맡기기(`krill task`) 결과
+# C7 handing over tasks (`krill task`) results
 
-설계는 `docs/superpowers/specs/2026-12-20-krill-cli-tasks-design.md`, 계획은 `docs/superpowers/plans/2026-12-20-krill-cli-tasks.md`.
+The design is `docs/superpowers/specs/2026-12-20-krill-cli-tasks-design.md` and the plan is `docs/superpowers/plans/2026-12-20-krill-cli-tasks.md`.
 
-## 전제 확인(적합성 시험)
+## Checking the assumptions (conformance tests)
 
-`KRILL_CONFORMANCE_HOST=<기기> pnpm --filter @krill/orca-client conformance cli-tasks`
+`KRILL_CONFORMANCE_HOST=<device> pnpm --filter @krill/orca-client conformance cli-tasks`
 
-| 확인한 것 | 맥북 | 맥미니 | 파일서버 |
+| Checked | Local Mac | Remote Mac | Windows host |
 | --- | --- | --- | --- |
-| 부른 워크트리의 커밋에서 갈라진다 | 됨 | 됨 | 됨 |
-| 같은 요청은 만든 워크트리를 돌려주고, 모르는 요청은 새로 만들지 않는다 | 됨 | 됨 | 됨 |
-| 준비 스크립트가 저장소 설정대로 실행된다 | 됨 | 됨 | 됨 |
-| 1,500줄 답의 마지막 줄까지 읽는다 | 됨 | 됨 | 확인 못 함 |
-| 닫은 채팅이 목록에서 사라지고, 직접 물어도 열린 곳이 없다 | 됨 | 됨 | 확인 못 함 |
+| Branches off from the commit of the calling worktree | Yes | Yes | Yes |
+| The same request returns the worktree already made, and an unknown request does not make a new one | Yes | Yes | Yes |
+| The setup script runs as the repository settings say | Yes | Yes | Yes |
+| Reads a 1,500-line answer to its last line | Yes | Yes | Could not check |
+| A closed chat disappears from the list, and asking directly finds it open nowhere | Yes | Yes | Could not check |
 
-- 파일서버는 Claude가 로그아웃 상태라 첫 글이 `rejected_before_turn`으로 거부됐고, Codex는 답을 내지 않았다. 답이 필요한 확인만 하지 못했다.
-- orca는 준비 스크립트를 실행했다는 사실을 결과에 담지 않는다. 건너뛴 경우만 알 수 있어 그것만 알린다.
+- On the Windows host Claude was signed out, so the first message was rejected with `rejected_before_turn`, and Codex gave no answer. Only the checks that need an answer could not be done.
+- orca does not include in the result that it ran the setup script. Only a skipped one can be known, so only that is reported.
 
-## 만든 것
+## What was built
 
-| 명령 | 하는 일 |
+| Command | What it does |
 | --- | --- |
-| `krill task start` | 지금 워크트리, 정한 워크트리, 새 워크트리 중 한 곳에서 일을 맡긴다 |
-| `krill task list`·`show` | 맡긴 일의 상태와 마지막 소식을 본다 |
-| `krill task send` | 질문에 답하거나 이어서 맡긴다 |
-| `krill task wait` | 채팅으로 소식을 받을 수 없을 때 기다린다. `끝냄`만 종료 코드 0이다 |
-| `krill task drop` | 결과를 더 기다리지 않는다. 에이전트와 워크트리는 그대로 둔다 |
+| `krill task start` | Hands over a task in the current worktree, a chosen worktree or a new worktree |
+| `krill task list`, `show` | Shows the status and last news of tasks handed over |
+| `krill task send` | Answers a question or hands over a follow-up |
+| `krill task wait` | Waits when news cannot be received in a chat. Only `끝냄` ("done") has exit code 0 |
+| `krill task drop` | Stops waiting for the result. The agent and worktree are left as they are |
 
-스킬 `krill-team`이 이 명령을 쓰는 순서와 규칙을 안내한다.
+The `krill-team` skill explains the order and rules for using these commands.
 
-## 계획과 다르게 한 것
+## Done differently from the plan
 
-- 준비 스크립트의 결과는 실행하지 않은 경우만 알린다. orca가 실행했다는 사실을 돌려주지 않는다.
-- 차례가 오류로 끝나면 오류 글을 소식에 싣는다. 로그인이 풀린 것 같은 이유를 맡긴 쪽이 바로 안다.
-- 전하지 못한 소식이 있는데 새 소식이 생기면 새 소식만 보낸다.
-- 세션 닫힘으로 정하기 전에 마지막 답을 한 번 읽는다. 답하고 바로 닫힌 채팅의 결과를 잃지 않는다.
-- `task start --retry`에 서버가 답하면 그 안내만 보인다.
-- 워크트리를 만들기 전에 그 기기에 있는 에이전트인지 확인한다.
-- orca가 거부한 글은 새 요청 ID로 다시 보낸다. orca는 거부한 ID에 같은 거부를 되풀이한다.
-- 세션 닫힘은 상태 목록을 받은 뒤 10초 동안 보이지 않고, orca에 직접 물어도 열린 곳이 없을 때만 정한다.
+- The result of the setup script is reported only when it did not run. orca does not return that it ran.
+- If a turn ends with an error, the error text is included in the news. The side that handed over the task learns the reason at once, such as an expired sign-in.
+- If there is undelivered news and new news arises, only the new one is sent.
+- Before deciding that the session was closed, the last answer is read once. The result of a chat that answered and closed right away is not lost.
+- If the server answers `task start --retry`, only that message is shown.
+- Before making a worktree, it checks that the agent exists on that device.
+- A message that orca rejected is sent again with a new request ID. orca repeats the same rejection for a rejected ID.
+- A session counts as closed only if it stays unseen for 10 seconds after the status list arrives and asking orca directly also finds it open nowhere.
 
-## 검토에서 고친 것
+## Fixed in review
 
-새 검토자가 브랜치 전체를 한 번 검토했다. 고친 것은 모두 실패하는 시험을 먼저 썼다.
+A new reviewer reviewed the whole branch once. For every fix, a failing test was written first.
 
-| 문제 | 고친 뒤 |
+| Problem | After the fix |
 | --- | --- |
-| 이어서 맡기는 순간 앞 차례의 답으로 새 일을 끝냈다고 알렸다 | 새 글이 접수됐는지 모르면 정하지 않는다 |
-| 한 번 거부된 소식과 첫 글은 계속 거부됐다 | 새 요청 ID로, 간격을 늘려 다시 보낸다 |
-| 목록에서 잠깐 빠진 채팅을 닫혔다고 알렸다 | 시간을 두고 orca에 직접 확인한다 |
-| 이미 알린 차례인데 채팅을 닫으면 소식이 또 갔다 | 상태를 그대로 두고 알리지 않는다 |
-| 에이전트 이름이 틀리면 빈 워크트리가 남았다 | 만들기 전에 거부한다 |
-| 시작하다 만 일을 잇는 방법이 보이지 않았다 | `list`·`show`·`wait`에 `--retry`를 보인다 |
+| At the moment of handing over a follow-up, the answer from the previous turn was reported as finishing the new task | Nothing is decided while it is unknown whether the new message was accepted |
+| News and first messages rejected once kept being rejected | They are sent again with a new request ID at growing intervals |
+| A chat briefly missing from the list was reported as closed | It waits and then checks directly with orca |
+| Closing the chat for a turn already reported sent the news again | The status is left as is and nothing is reported |
+| A wrong agent name left an empty worktree | It is rejected before creating one |
+| How to continue a task whose start was interrupted was not shown | `list`, `show` and `wait` show `--retry` |
 
-## 설치본에서 실제로 확인한 것(2026-12-20)
+## Confirmed with the installed build (2026-12-20)
 
-시험용 저장소에 새 Claude 채팅을 만들고 사람이 쓰는 말로만 시켰다. 설치본은 이 브랜치에 원격 main(브라우저 수정, 화면 모듈, 에이전트 상태 표시)을 합친 빌드다.
+A new Claude chat was made in the test repository and instructed only in everyday language. The installed build was this branch merged with remote main (browser fixes, screen module, agent status display).
 
-| 확인한 것 | 결과 |
+| Checked | Result |
 | --- | --- |
-| 두 일을 새 워크트리의 Claude와 맥미니의 Claude에게 나눠 맡긴다 | `krill-team`을 골라 맡기고 차례를 끝냈다. 소식이 각각 한 번 왔고, 커밋과 실행 결과를 직접 확인해 정리했다. `orca` 명령 0번 |
-| 맡은 쪽이 파일을 고치고 커밋한다 | 허락을 묻지 않았다. 푸시와 병합은 하지 않았다 |
-| 맡은 쪽이 먼저 질문한다 | 질문과 끝냄 소식이 한 번씩 왔고, 사용자가 말해 둔 답을 보냈다 |
-| 일하는 동안 앱을 껐다가 끝난 뒤 켠다 | 켜고 몇 초 뒤 소식이 정확히 한 번 왔다 |
-| 맡긴 채팅을 닫고, 끝난 뒤 다시 연다 | 닫힌 동안 `아직 채팅에 알리지 못했다`로 남고, 다시 열자 한 번 왔다 |
+| Splitting two tasks between a Claude in a new worktree and a Claude on the remote Mac | It picked `krill-team`, handed them over and ended its turn. News came once for each, and it checked the commits and run results itself and summarized them. 0 `orca` commands |
+| The assignee edits files and commits | It did not ask for permission. It did not push or merge |
+| The assignee asks a question first | The question and the done news came once each, and it sent the answer the user had given beforehand |
+| Quitting the app during the work and starting it after the work ends | The news came exactly once, a few seconds after starting |
+| Closing the chat that handed over the task and reopening it after the work ends | While closed it stayed as `아직 채팅에 알리지 못했다` ("not reported to the chat yet"), and the news came once on reopening |
 
-시험용 저장소를 orca에서 숨겨 둔 채로 처음 시켰을 때는 맥미니 쪽 일이 `워크트리가 없다`로 거절됐다. krill은 숨긴 저장소를 보이지 않는다. 이때 에이전트가 원인을 찾으려고 `orca` 조회 명령을 썼고, 맡기지는 않고 사용자에게 물었다. 숨김을 풀고 다시 확인한 결과가 위의 표다.
+In the first try, with the test repository hidden in orca, the task on the remote Mac was refused with `워크트리가 없다` ("no worktree"). krill does not show hidden repositories. The agent then used `orca` lookup commands to find the cause, and asked the user instead of handing the task over. The table above is the result after unhiding the repository and checking again.

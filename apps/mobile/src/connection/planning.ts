@@ -13,7 +13,7 @@ import type {
 } from '@pitter/protocol'
 import { call, RequestFailed, type Credentials, type Fetch } from './api'
 
-/** 티켓을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
+/** Creates, edits and deletes tickets. The changed list also arrives over the connection. */
 export function tickets(doFetch: Fetch, c: Credentials) {
   const send = async (method: string, path: string, body?: unknown): Promise<TicketsSnapshot> => {
     const v = await call(doFetch, c.origin, `/api/v1/tickets${path}`, {
@@ -33,7 +33,7 @@ export function tickets(doFetch: Fetch, c: Credentials) {
 }
 export type Tickets = ReturnType<typeof tickets>
 
-/** 워크플로를 고치고 켜고 돌리고, 도는 실행에 답한다. 바뀐 목록은 연결로도 온다. */
+/** Edits, turns on and runs workflows, and answers running ones. The changed list also arrives over the connection. */
 export function workflows(doFetch: Fetch, c: Credentials) {
   const send = async (path: string, body: unknown = {}, method = 'POST'): Promise<WorkflowsSnapshot> => {
     const v = await call(doFetch, c.origin, `/api/v1${path}`, {
@@ -55,7 +55,7 @@ export function workflows(doFetch: Fetch, c: Credentials) {
     cancel: (id: string) => send(`${run(id)}/cancel`),
     create: (scope: WorkflowScope, ownerId: string, process: WorkflowInput) =>
       send('/workflows/ensure', { scope, ownerId, process }),
-    /** at은 고치기 시작할 때의 updatedAt이다. 그사이 다른 기기가 바꿨으면 conflict다. */
+    /** at is the updatedAt from when editing started. If another device changed it meanwhile, it is a conflict. */
     save: async (id: string, input: WorkflowInput, at: number) => {
       try {
         return await send(`${flow(id)}?base=${at}`, input, 'PUT')
@@ -69,7 +69,7 @@ export function workflows(doFetch: Fetch, c: Credentials) {
 }
 export type WorkflowsApi = ReturnType<typeof workflows>
 
-/** 일정과, 컴퓨터에 연결한 Google 캘린더. 계정을 연결하고 끊는 일은 컴퓨터에서만 된다. */
+/** The schedule, and the Google Calendar connected on the computer. Accounts can be connected and disconnected only on the computer. */
 export function schedule(doFetch: Fetch, c: Credentials) {
   const send = (path: string, body?: unknown, timeoutMs?: number) =>
     call(doFetch, c.origin, `/api/v1${path}`, {
@@ -85,7 +85,7 @@ export function schedule(doFetch: Fetch, c: Credentials) {
   }
   return {
     list: async () => read(await send('/schedule')),
-    /** 그사이 다른 기기가 바꿨으면 conflict다. */
+    /** If another device changed it meanwhile, it is a conflict. */
     save: async (change: ScheduleChange) => {
       try {
         return read(await send('/schedule', change))
@@ -94,7 +94,7 @@ export function schedule(doFetch: Fetch, c: Credentials) {
         throw e
       }
     },
-    // Google에 묻는 것은 느릴 수 있다.
+    // Asking Google can be slow.
     google: () => send('/calendar/status') as Promise<CalendarStatus>,
     events: async (month: string) => {
       const v = await send(`/calendar/events?month=${encodeURIComponent(month)}`, undefined, 30_000)

@@ -67,13 +67,13 @@ function endReason(why: TerminalEnd): string {
 }
 
 /**
- * 에이전트 세션 구독 하나를 화면 여럿이 나눠 본다. 항목은 itemId마다 가장 큰 revision만 든다.
- * 늦게 온 화면에는 현재 항목 전체(agent.snapshot), 이후 바뀐 항목(agent.items)을 준다.
- * 쓰기에 쓸 fence와 정지에 쓸 turnId도 여기서 든다.
+ * Several screens share one agent session subscription. For each itemId, only the item with the highest revision is kept.
+ * A screen that joins late gets all current items (agent.snapshot), then the items that change (agent.items).
+ * The fence used for writing and the turnId used for stopping are also kept here.
  */
 export class AgentRelay {
   private readonly entries = new Map<string, Entry>()
-  // 화면이 아직 붙지 않은 세션의 fence(만들기 응답). 첫 화면이 붙을 때 entry로 옮긴다.
+  // Fences of sessions no screen has attached to yet (from the create response). Moved to the entry when the first screen attaches.
   private readonly loose = new Map<string, number>()
 
   constructor(private readonly opts: AgentRelayOptions) {}
@@ -85,7 +85,7 @@ export class AgentRelay {
     for (const entry of this.entries.values()) this.syncStream(entry)
   }
 
-  // Orca는 구독이 시작될 때만 추천 여부를 받는다. 감시용 구독만 남으면 추천을 중단한다.
+  // Orca takes the choice about suggestions only when a subscription starts. When only the watching subscription is left, suggestions stop.
   private syncStream(e: Entry) {
     const wanted =
       this.suggestionsEnabled &&
@@ -152,7 +152,7 @@ export class AgentRelay {
     }
   }
 
-  /** 지금 열려 있는 채팅의 메시지에 붙은 그림 경로. 다른 경로는 읽게 하지 않는다. */
+  /** Paths of images attached to messages in the chats open now. No other path may be read. */
   imagePath(hostId: string, sessionId: string, itemId: string, index: number): string | undefined {
     const e = this.entries.get(key(hostId, sessionId))
     return imagePath(e?.items.get(itemId) ?? e?.historyImages.get(itemId), index)
@@ -167,11 +167,12 @@ export class AgentRelay {
   ): Promise<T> {
     const k = key(hostId, sessionId)
     const e = this.entries.get(k)
-    if (!e?.viewers.has(viewer) || e.older?.epoch !== epoch) throw new Error('열려 있는 대화의 기록이 아닙니다.')
+    if (!e?.viewers.has(viewer) || e.older?.epoch !== epoch)
+      throw new Error('This is not a record of the open conversation.')
     const images = e.historyImages
     const page = await read()
     if (this.entries.get(k) !== e || !e.viewers.has(viewer) || images !== e.historyImages)
-      throw new Error('기록을 읽는 동안 대화가 바뀌었습니다.')
+      throw new Error('The conversation changed while the history was being read.')
     for (const item of page.items) {
       if (item.images && !e.items.has(item.id)) images.set(item.id, item)
     }
@@ -186,12 +187,12 @@ export class AgentRelay {
     } else if (fence > (this.loose.get(k) ?? 0)) this.loose.set(k, fence)
   }
 
-  /** queue면 일하는 중일 때 기기가 맡아 둔다. 맡아 두지 못하는 옛 기기는 바로 받는다. */
+  /** With queue, the device holds the message while the agent is working. Older devices that cannot hold it take it right away. */
   async send(hostId: string, sessionId: string, text: string, images: string[] = [], queue = false): Promise<void> {
     const at = [this.opts.connection(hostId), sessionId, this.state(hostId, sessionId).fence] as const
-    // `/clear`는 에이전트에게 하는 말이 아니라 orca가 하는 일이다.
+    // `/clear` is not something said to the agent; orca carries it out.
     const clear = images.length ? null : /^\/clear(?:\s+(\S[\s\S]*))?$/i.exec(text.trim())
-    if (clear?.[1]) throw new Error('/clear 뒤에는 글을 쓸 수 없다. 대화를 비운 뒤 따로 보낸다.')
+    if (clear?.[1]) throw new Error('Text cannot follow /clear. Clear the conversation, then send the text separately.')
     const { fence } = clear
       ? await this.opts.deps.clearAgentSession(...at)
       : queue && this.opts.capabilities(hostId).includes(QUEUES)
@@ -207,13 +208,13 @@ export class AgentRelay {
       const { messageId } = a
       const card = e?.queue?.cards.find((c) => c.id === messageId)
       if (!card) throw new QueuedGone()
-      // 화면은 첨부 참조를 모른다. 고친 글 뒤에 다시 붙인다.
+      // The screen does not know attachment references. Put them back after the edited text.
       a = { ...a, text: a.text + card.tail }
     }
     await this.opts.deps.changeQueue(this.opts.connection(hostId), sessionId, e?.fence ?? 0, a)
   }
 
-  /** 화면에 보낼 대기열. 기기가 모르는 고치기와 순서 바꾸기는 할 수 없다고 한다. */
+  /** The queue to send to the screen. Edits and reordering the device does not know are reported as unavailable. */
   private queueOf(hostId: string, state: QueueState) {
     const can = this.opts.capabilities(hostId)
     const q = { ...publicQueue(state), ...(can.includes(QUEUE_MOVES) ? { movable: true } : {}) }
@@ -247,11 +248,11 @@ export class AgentRelay {
     const live = () => e.gen === gen && this.entries.get(key(e.hostId, e.sessionId)) === e
     try {
       const conn = this.opts.connection(e.hostId)
-      // 오래된 호스트는 구독이 세션을 띄우지 않는다. 먼저 hold로 띄운다.
+      // On older hosts a subscription does not start the session. Start it with hold first.
       if (!this.opts.capabilities(e.hostId).includes(INSTALLS_HOST))
         await this.opts.deps
           .holdAgentSession(conn, e.sessionId, this.opts.clientId)
-          .catch((err) => this.opts.log(`에이전트 hold 실패: ${(err as Error).message}`))
+          .catch((err) => this.opts.log(`agent hold failed: ${(err as Error).message}`))
       if (!live()) return
       const stream = await this.opts.deps.openAgentStream(
         conn,

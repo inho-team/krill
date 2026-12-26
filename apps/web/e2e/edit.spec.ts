@@ -4,9 +4,9 @@ import { raw } from '../../../packages/orca-client/conformance/raw.js'
 import { listWorktrees, orcaFiles, type OrcaConnection } from '../../../packages/orca-client/src/index.js'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
-// 실제 서버와 orca로 M4(편집)를 확인한다. 시험 워크트리의 파일만 바꾼다.
+// Checks M4 (editing) with a real server and orca. Changes only files in the test worktree.
 const hostName = process.env.PITTER_E2E_HOST
-test.skip(!hostName, 'PITTER_E2E_HOST가 없으면 건너뛴다')
+test.skip(!hostName, 'Skipped without PITTER_E2E_HOST')
 test.setTimeout(120_000)
 test.use({ actionTimeout: 30_000 })
 
@@ -18,18 +18,18 @@ test.beforeAll(async () => {
   const found = (await listWorktrees(conn)).worktrees.find(
     (w) => !w.isMain && w.path.replace(/\\/g, '/').split('/').at(-1)!.startsWith(E2E_SCRATCH),
   )
-  if (!found) throw new Error('시험 워크트리가 없다')
+  if (!found) throw new Error('No test worktree')
   wt = found.id
 })
 const at = (relativePath: string) => ({ worktree: `id:${wt}`, expectedExecutionHostId: 'local', relativePath })
-/** 에이전트가 고친 것처럼 밖에서 쓴다. */
+/** Writes from outside, as if an agent had edited the file. */
 const put = async (path: string, text: string) => {
   await raw(conn, 'files.delete', at(path))
   await raw(conn, 'files.writeBase64', { ...at(path), contentBase64: Buffer.from(text).toString('base64') })
 }
 const disk = async (path: string) => (await orcaFiles.read(conn, wt, path)).content
 
-test('에이전트가 동시에 고친 파일을 덮어쓰지 않고 저장한다', async ({ page }) => {
+test('saves without overwriting a file an agent edited at the same time', async ({ page }) => {
   await put('note.txt', 'first\r\n')
   await page.goto(E2E_URL)
   await page.locator('[data-kind="worktree"]', { hasText: E2E_SCRATCH }).first().click({ timeout: 20_000 })
@@ -57,7 +57,7 @@ test('에이전트가 동시에 고친 파일을 덮어쓰지 않고 저장한�
   expect(await disk('note.txt')).toBe('first\r\nmine again')
 })
 
-test('만든 파일을 내용으로 찾아 그 줄로 가고, 옮기고 지운다', async ({ page }) => {
+test('finds a created file by content, goes to that line, then moves and deletes it', async ({ page }) => {
   await raw(conn, 'files.delete', { ...at('made'), recursive: true })
   await page.goto(E2E_URL)
   await page.locator('[data-kind="worktree"]', { hasText: E2E_SCRATCH }).first().click({ timeout: 20_000 })

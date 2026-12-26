@@ -10,7 +10,7 @@ afterEach(removeBridge)
 const page = (n: number, over: Partial<BrowserPage> = {}): BrowserPage => ({
   id: `me-p${n}`,
   url: `https://site${n}.example/a`,
-  title: `사이트 ${n}`,
+  title: `Site ${n}`,
   loading: false,
   canGoBack: false,
   ...over,
@@ -28,25 +28,25 @@ function rig() {
   return { fake, store, push, view }
 }
 
-test('서버의 페이지 목록이 탭이 되고, 사라진 페이지의 탭은 닫힌다', () => {
+test('the server page list becomes tabs, and tabs for missing pages close', () => {
   const { push, view } = rig()
   push(page(1), page(2, { title: '' }))
-  expect(view()).toEqual({ tabs: ['me-p1:사이트 1', 'me-p2:site2.example'], active: 'browser-me-p2' })
-  push(page(1, { title: '바뀜' }))
-  expect(view()).toEqual({ tabs: ['me-p1:바뀜'], active: 'browser-me-p1' })
+  expect(view()).toEqual({ tabs: ['me-p1:Site 1', 'me-p2:site2.example'], active: 'browser-me-p2' })
+  push(page(1, { title: 'Changed' }))
+  expect(view()).toEqual({ tabs: ['me-p1:Changed'], active: 'browser-me-p1' })
   push()
   expect(view()).toEqual({ tabs: [], active: undefined })
 })
 
-test('보던 탭은 새 페이지가 생겨도 그대로다', () => {
+test('the current tab stays put when a new page appears', () => {
   const { store, push, view } = rig()
   store.attachTerminal('h1', 'term-1', 'zsh')
   const before = store.get().activeTabId
   push(page(1))
-  expect(view()).toEqual({ tabs: ['terminal', 'me-p1:사이트 1'], active: before })
+  expect(view()).toEqual({ tabs: ['terminal', 'me-p1:Site 1'], active: before })
 })
 
-test('새 탭을 열면 그 탭으로 간다(목록이 먼저 오든 나중에 오든)', async () => {
+test('opening a new tab goes to it, whether the list arrives before or after', async () => {
   const { fake, store, push, view } = rig()
   store.attachTerminal('h1', 'term-1', 'zsh')
   await store.openBrowser()
@@ -56,7 +56,7 @@ test('새 탭을 열면 그 탭으로 간다(목록이 먼저 오든 나중에 �
   expect(view()).toEqual({ tabs: ['terminal', 'me-p1:'], active: 'browser-me-p1' })
 })
 
-test('보던 탭이 연 새 창은 앞으로 오고, 뒤에서 연 것은 그대로, 닫히면 연 탭으로 돌아간다', () => {
+test('a window opened by the current tab comes forward, one opened in the background does not, and closing returns to the opener', () => {
   const { push, view } = rig()
   push(page(1))
   push(page(1), page(2, { openerId: 'me-p1', background: true }))
@@ -67,24 +67,24 @@ test('보던 탭이 연 새 창은 앞으로 오고, 뒤에서 연 것은 그대
   expect(view().active).toBe('browser-me-p1')
 })
 
-test('닫은 탭은 늦게 온 목록으로 되살아나지 않는다', () => {
+test('a closed tab is not revived by a late list', () => {
   const { fake, store, push, view } = rig()
   push(page(1), page(2))
   store.closeTab('browser-me-p1')
   expect(fake.browserCalls).toEqual(['close me-p1'])
-  push(page(1, { title: '늦음' }), page(2))
-  expect(view().tabs).toEqual(['me-p2:사이트 2'])
+  push(page(1, { title: 'Late' }), page(2))
+  expect(view().tabs).toEqual(['me-p2:Site 2'])
   push(page(2))
   expect(store.get().notices).toEqual([])
 })
 
-test('데스크톱 앱이 아니면 내 탭을 만들지 않는다', () => {
+test('does not create my tabs outside the desktop app', () => {
   removeBridge()
   const { push, view } = rig()
   push(page(1))
   expect(view().tabs).toEqual([])
 })
-test('오른쪽에서 링크를 열고 원래 터미널에 머무르며 페이지를 닫으면 분할을 해제한다', async () => {
+test('opens a link on the right, stays on the original terminal, and removes the split when the page closes', async () => {
   const { store, push, view } = rig()
   store.attachTerminal('h1', 'term-1', 'zsh')
   const source = view().active
@@ -97,7 +97,7 @@ test('오른쪽에서 링크를 열고 원래 터미널에 머무르며 페이�
     second: groups.of['browser-me-p1'],
   })
   expect(groups.shown[groups.of['browser-me-p1']!]).toBe('browser-me-p1')
-  // 다음 링크도 같은 칸에 연다.
+  // The next link opens in the same pane.
   push(page(1), page(2))
   store.openBeside('browser-me-p2', source!, false)
   expect(view().active).toBe('browser-me-p2')

@@ -1,11 +1,11 @@
-// 차: 지도의 도로망을 오른쪽 차로로 달리고, 앞차와 자전거 앞에서는 멈춘다.
+// Cars: drive in the right lanes of the map's road network, and stop behind the car ahead and the bicycle.
 import * as THREE from 'three'
 import { bus, car } from './car-models.js'
 import type { Edge, Network, Place } from './network.js'
 import { rng } from './world.js'
 
 type Car = Place & { e: Edge; at: number; lane: number; v: number; max: number; type: number; len: number }
-/** 차가 피해야 하는 것(자전거). */
+/** What cars must avoid (the bicycle). */
 export type Rider = { x: number; z: number; dx: number; dz: number; len: number }
 
 export function makeTraffic(net: Network, n: number) {
@@ -76,7 +76,7 @@ export function makeTraffic(net: Network, n: number) {
     return { mine, meshes }
   })
   const o = new THREE.Object3D()
-  /** 앞차나 자전거와의 거리에 맞춰 속도를 고른다. */
+  /** Chooses the speed from the distance to the car ahead or the bicycle. */
   const slow = (c: Car, dt: number, me: Rider | null) => {
     let gap = 60
     for (const q of me ? [...cars, me] : cars) {
@@ -84,20 +84,20 @@ export function makeTraffic(net: Network, n: number) {
       const [rx, rz] = [q.x - c.x, q.z - c.z]
       const f = rx * c.dx + rz * c.dz
       if (f <= 0 || f > 40) continue
-      // 나란히 가거나 자전거일 때만 앞차로 본다. 교차하는 차는 먼 쪽이 양보한다.
+      // Counts as the car ahead only when going the same way or when it is the bicycle. For crossing cars, the farther one yields.
       if (Math.abs(rx * c.dz - rz * c.dx) < 1.7 && (q === me || q.dx * c.dx + q.dz * c.dz > 0.3))
         gap = Math.min(gap, f - (c.len + q.len) / 2)
     }
     const want = Math.max(0, Math.min(c.max, (gap - 3) * 0.7))
     c.v += Math.max(-9 * dt, Math.min(2.2 * dt, want - c.v))
   }
-  /** 길을 따라 나아가고, 길이 끝나면 다음 길을 고른다. */
+  /** Moves along the road, and picks the next road when it ends. */
   const advance = (c: Car, dt: number, me: Rider | null) => {
     c.at += c.v * dt
     while (c.at > c.e.total) {
       const e = net.pick(c.e, random)
       c.at -= c.e.total
-      // 지도 끝에 닿으면 멀리 떨어진 다른 길에서 다시 나온다.
+      // On reaching the edge of the map, comes out again on another road far away.
       if (!e || Math.hypot(...e.pts[0]) > 760) {
         let t = 0
         do {
@@ -109,10 +109,10 @@ export function makeTraffic(net: Network, n: number) {
       } else c.e = e
     }
   }
-  /** 차로 위의 자리로 부드럽게 옮긴다. */
+  /** Moves smoothly to the position on the lane. */
   const follow = (c: Car, dt: number) => {
     net.spot(c.e, c.at, c.lane, s)
-    // 길이 바뀔 때 차로 차이를 부드럽게 메운다.
+    // Smooths out the lane difference when the road changes.
     const jump = Math.hypot(s.x - c.x, s.z - c.z) > 12
     const k = jump ? 1 : 1 - Math.exp(-dt * 6)
     c.x += (s.x - c.x) * k + (jump ? 0 : c.dx * c.v * dt * (1 - k))
